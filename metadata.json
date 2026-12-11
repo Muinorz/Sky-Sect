@@ -1,0 +1,6 @@
+{
+  "name": "Sky Sect: สำนักเซียนลอยฟ้า",
+  "description": "เกม 3D สำนักเซียนลอยฟ้า รับศิษย์ ปลุกสายพลัง พัฒนาสำนัก และรุมล่าบอสบนหมู่เกาะอสูร",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
