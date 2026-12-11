@@ -529,7 +529,7 @@ export class SectSystem {
     this.bossHP.push([{ hp: sv != null ? Math.min(sv, full) : full, rs: sv != null && sv <= 0 ? RSB[Math.min(i, 3)] : 0 }]);
 
     const b = buildBossMesh(i, o.c);
-    b.position.set(o.p[0], o.p[1] + 2, o.p[2]);
+    b.position.set(o.p[0], o.p[1] + 1.15, o.p[2]);
     b.userData = { i, k: 0 };
     this.scene.add(b);
     this.bms.push(b);
@@ -538,7 +538,7 @@ export class SectSystem {
     for (let k = 0; k < 6; k++) {
       const el = (k & 1) !== 0;
       const m = buildMonsterMesh(i, o.c, el);
-      m.position.set(o.p[0], o.p[1] + 0.4, o.p[2]);
+      m.position.set(o.p[0], o.p[1], o.p[2]);
       m.userData = { i, k, a0: (k / 6) * Math.PI * 2, r: 2.3 };
       m.visible = false;
       this.scene.add(m);
@@ -2262,7 +2262,7 @@ export class SectSystem {
         const u = Math.min(1, L.t / L.du);
         p.x = L.x0 + (tgx - L.x0) * u;
         p.z = L.z0 + (tgz - L.z0) * u;
-        p.y = L.y0 + (o[1] + 0.4 - L.y0) * u + Math.sin(Math.PI * u) * 3.4;
+        p.y = L.y0 + (o[1] - L.y0) * u + Math.sin(Math.PI * u) * 3.4;
         dx = tgx - p.x;
         dz = tgz - p.z;
         dd = Math.hypot(dx, dz);
@@ -2279,7 +2279,7 @@ export class SectSystem {
           a.ld = 1;
           a.ed = null;
           a.landT = 0.28;
-          this.world.fx.wave(p.x, p.z, 0x9ad8ff, 1.3, o[1] + 0.46);
+          this.world.fx.wave(p.x, p.z, 0x9ad8ff, 1.3, o[1] + 0.06);
           this.world.fx.burst(p.x, p.y + 0.2, p.z, 0xcff2ff, 14, 1.8, 0.08);
         }
       } else {
@@ -2295,7 +2295,7 @@ export class SectSystem {
           p.x += dx * kk;
           p.z += dz * kk;
         }
-        p.y += ((a.ld || !gap ? o[1] + 0.4 : 0) - p.y) * Math.min(1, dt * 3);
+        p.y += ((a.ld || !gap ? o[1] : 0) - p.y) * Math.min(1, dt * 3);
       }
 
       v.m.visible = false;
@@ -2492,14 +2492,14 @@ export class SectSystem {
       const c = this.IS[u.i].p;
       const an = u.a0 + k * (0.12 + 0.03 * (u.k % 3)) * (u.k & 1 ? 1 : -1);
       b.visible = u.i < this.st.un && o.hp > 0;
-      b.position.set(c[0] + Math.cos(an) * u.r, c[1] + 0.4 + Math.abs(Math.sin(k * 4 + u.k)) * 0.12, c[2] + Math.sin(an) * u.r);
+      b.position.set(c[0] + Math.cos(an) * u.r, c[1] + Math.abs(Math.sin(k * 4 + u.k)) * 0.07, c[2] + Math.sin(an) * u.r);
       b.rotation.y = -an + (u.k & 1 ? 0 : Math.PI);
     });
     this.bms.forEach((b) => {
       const o = this.bossHP[b.userData.i][b.userData.k];
       b.visible = b.userData.i < this.st.un && o.hp > 0;
       b.rotation.y = Math.sin(k + b.userData.k) * 0.4;
-      b.position.y = this.IS[b.userData.i].p[1] + 2 + Math.sin(k * 2) * 0.15;
+      b.position.y = this.IS[b.userData.i].p[1] + 1.15 + Math.sin(k * 2) * 0.12;
     });
   }
 

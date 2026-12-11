@@ -501,11 +501,12 @@ export function buildVillagerMesh(wk: number, role: number, existingCount: numbe
 export function buildBossMesh(zoneIdx: number, zoneColor: number): THREE.Group {
   const b = new THREE.Group();
   const z = Math.min(3, zoneIdx);
-  b.scale.setScalar(0.95 + z * 0.18);
+  b.scale.setScalar(0.68 + z * 0.1);
+  const bodyOpts = { ...CLOTH_OPTS, unique: true };
 
   if (z === 0) {
     // Cloud Spirit Ape King: Fur mane, golden tighten-crown, shoulder armor, spirit staff
-    mkMesh(gSph(0.98, 14, 12), 0xeef3f8, 0, 0.08, 0, b, 0x182838, CLOTH_OPTS);
+    mkMesh(gSph(0.98, 14, 12), 0xeef3f8, 0, 0.08, 0, b, 0x182838, bodyOpts);
     mkMesh(gSph(0.72, 12, 10), 0xd4dfec, 0, 0.72, 0.18, b, 0, CLOTH_OPTS);
     // Fur collar mane
     const mane = mkMesh(gTorus(0.74, 0.18, 6, 16), 0xf8fbff, 0, 0.48, 0.06, b, 0x203548, CLOTH_OPTS);
@@ -526,7 +527,7 @@ export function buildBossMesh(zoneIdx: number, zoneColor: number): THREE.Group {
     mkMesh(gCyl(0.11, 0.11, 0.32, 8), 0xffd23a, 1.25, -0.45, 0.25, b, 0x775500, METAL_GOLD);
   } else if (z === 1) {
     // Gale Tempest Garuda Demon: Feathered crest, golden beak, triple-tiered feathered wings, wind halo
-    mkMesh(gCyl(0.65, 0.85, 1.5, 10), 0x26645c, 0, 0.12, 0, b, 0x0a302c, CLOTH_OPTS);
+    mkMesh(gCyl(0.65, 0.85, 1.5, 10), 0x26645c, 0, 0.12, 0, b, 0x0a302c, bodyOpts);
     mkMesh(gSph(0.68, 12, 10), 0x358278, 0, 1.0, 0.1, b, 0x104038, CLOTH_OPTS);
     // Golden curved eagle beak + crest
     const beak = mkMesh(gCone(0.2, 0.46, 5), 0xffd23a, 0, 0.96, 0.76, b, 0x886600, METAL_GOLD);
@@ -554,7 +555,7 @@ export function buildBossMesh(zoneIdx: number, zoneColor: number): THREE.Group {
     }
   } else if (z === 2) {
     // Abyssal Flame Titan: Cracked obsidian armor plates over blazing molten core
-    mkMesh(new THREE.DodecahedronGeometry(1.12, 0), 0x2e1a1e, 0, 0.15, 0, b, 0x280600, { flatShading: true, tex: 'none' });
+    mkMesh(new THREE.DodecahedronGeometry(1.12, 0), 0x2e1a1e, 0, 0.15, 0, b, 0x280600, { flatShading: true, tex: 'none', unique: true });
     mkMesh(gSph(0.76, 12, 10), 0xff5a12, 0, 0.18, 0.12, b, 0xff4500, { tex: 'none' });
     // Glowing chest core rune & cracked obsidian shoulder blocks
     mkMesh(gBox(0.54, 0.54, 0.18), 0xffaa20, 0, 0.25, 0.78, b, 0xff6600, { tex: 'none' }).rotation.z = Math.PI / 4;
@@ -568,7 +569,7 @@ export function buildBossMesh(zoneIdx: number, zoneColor: number): THREE.Group {
     }
   } else {
     // Abyssal Dragon Sovereign (Zone 3): Scaled torso, dragon snout, branching golden antlers, ribbed wings & void pearl
-    mkMesh(gCyl(0.72, 0.98, 1.75, 12), 0x3a1856, 0, 0.08, 0, b, 0x200a35, CLOTH_OPTS);
+    mkMesh(gCyl(0.72, 0.98, 1.75, 12), 0x3a1856, 0, 0.08, 0, b, 0x200a35, bodyOpts);
     mkMesh(gBox(0.76, 1.15, 0.22), 0xd99f26, 0, 0.16, 0.65, b, 0x5a3a00, METAL_GOLD);
     mkMesh(gSph(0.75, 14, 10), 0x4d2172, 0, 0.98, 0.2, b, 0x2a1045, CLOTH_OPTS);
     // Dragon snout, fangs & floating void dragon pearl
@@ -601,32 +602,45 @@ export function buildBossMesh(zoneIdx: number, zoneColor: number): THREE.Group {
 export function buildMonsterMesh(zoneIdx: number, zoneColor: number, isElite: boolean): THREE.Group {
   const m = new THREE.Group();
   const z = Math.min(3, zoneIdx);
-  m.scale.setScalar(0.55 + z * 0.08);
-  const col = new THREE.Color(zoneColor).multiplyScalar(isElite ? 1.12 : 0.68).getHex();
-  const darkCol = new THREE.Color(col).multiplyScalar(0.58).getHex();
+  // Scaled to human-sized height (~0.51 - 0.59 world units, matching disciples ~0.54 and villagers ~0.53)
+  m.scale.setScalar(0.36 + z * 0.022);
+  const col = new THREE.Color(zoneColor).multiplyScalar(isElite ? 1.12 : 0.72).getHex();
+  const darkCol = new THREE.Color(col).multiplyScalar(0.55).getHex();
   const em = isElite ? new THREE.Color(zoneColor).multiplyScalar(0.36).getHex() : 0;
 
-  // Muscular beast torso + chest ridge + head
-  mkMesh(gSph(0.66, 12, 10), col, 0, 0.72, 0, m, em, CLOTH_OPTS);
-  mkMesh(gBox(0.7, 0.46, 0.68), darkCol, 0, 0.68, 0.08, m, 0, CLOTH_OPTS);
-  mkMesh(gSph(0.42, 10, 8), col, 0, 1.08, 0.24, m, em, CLOTH_OPTS);
-  mkMesh(gBox(0.36, 0.16, 0.28), darkCol, 0, 0.95, 0.52, m, 0, CLOTH_OPTS);
+  // Keep children[0] as the main body mesh with unique material so sect.ts aura() works cleanly
+  const torso = mkMesh(gCyl(0.3, 0.24, 0.56, 10), col, 0, 0.66, 0, m, em, { ...CLOTH_OPTS, unique: true });
+  torso.scale.set(1.18, 1, 0.86);
+  // Armored chest ridge & loincloth belt
+  mkMesh(gBox(0.52, 0.34, 0.38), darkCol, 0, 0.68, 0.06, m, 0, CLOTH_OPTS);
+  mkMesh(gBox(0.5, 0.1, 0.36), 0x362418, 0, 0.42, 0, m, 0, CLOTH_OPTS);
+
+  // Beast head + jaw + glowing eyes
+  mkMesh(gSph(0.28, 12, 10), col, 0, 1.12, 0.08, m, em, CLOTH_OPTS);
+  mkMesh(gBox(0.28, 0.13, 0.22), darkCol, 0, 1.0, 0.26, m, 0, CLOTH_OPTS);
 
   for (const d of [-1, 1]) {
-    // Spiked shoulder pads + clawed arms
-    mkMesh(gSph(0.24, 8, 6), darkCol, d * 0.66, 0.84, 0.05, m, 0, CLOTH_OPTS);
-    mkMesh(gCone(0.1, 0.34, 5), isElite ? 0xffd23a : 0xe8d8b8, d * 0.72, 1.08, 0.05, m, isElite ? 0x664400 : 0, { tex: 'none' }).rotation.z = -d * 0.35;
-    // Horns & glowing fierce eyes
-    mkMesh(gCone(0.14, 0.5, 5), isElite ? 0xffd23a : 0xf0e0c0, d * 0.32, 1.42, 0.08, m, isElite ? 0x664400 : 0, { tex: 'none' }).rotation.z = -d * 0.26;
-    mkMesh(gSph(0.092, 8, 6), 0xff4040, d * 0.2, 1.12, 0.58, m, 0xa01818, { tex: 'none' });
+    // Grounded beast legs & clawed feet sitting flush at y = 0
+    mkMesh(gCyl(0.11, 0.09, 0.38, 8), darkCol, d * 0.15, 0.21, 0, m, 0, CLOTH_OPTS);
+    mkMesh(gBox(0.19, 0.09, 0.26), 0x261d18, d * 0.15, 0.045, 0.04, m, 0, CLOTH_OPTS);
+
+    // Muscular shoulders + hanging clawed beast arms
+    mkMesh(gSph(0.15, 8, 6), darkCol, d * 0.38, 0.86, 0.02, m, 0, CLOTH_OPTS);
+    mkMesh(gCyl(0.085, 0.075, 0.38, 8), col, d * 0.42, 0.62, 0.05, m, em, CLOTH_OPTS);
+    mkMesh(gCone(0.065, 0.16, 5), isElite ? 0xffd23a : 0xe4d6b8, d * 0.42, 0.36, 0.08, m, isElite ? 0x664400 : 0, { tex: 'none' }).rotation.x = Math.PI * 0.88;
+
+    // Shoulder spikes, horns & glowing eyes
+    mkMesh(gCone(0.075, 0.22, 5), isElite ? 0xffd23a : 0xe8d8b8, d * 0.42, 1.02, 0.02, m, isElite ? 0x664400 : 0, { tex: 'none' }).rotation.z = -d * 0.38;
+    mkMesh(gCone(0.09, 0.34, 5), isElite ? 0xffd23a : 0xf0e0c0, d * 0.2, 1.38, 0.04, m, isElite ? 0x664400 : 0, { tex: 'none' }).rotation.z = -d * 0.28;
+    mkMesh(gSph(0.058, 8, 6), 0xff4040, d * 0.12, 1.15, 0.31, m, 0xa01818, { tex: 'none' });
   }
 
   if (isElite) {
-    const crest = mkMesh(gTorus(0.42, 0.04, 6, 18), 0xffd23a, 0, 1.48, -0.04, m, 0xaa7700, METAL_GOLD);
+    const crest = mkMesh(gTorus(0.28, 0.03, 6, 18), 0xffd23a, 0, 1.4, -0.02, m, 0xaa7700, METAL_GOLD);
     crest.rotation.x = Math.PI * 0.18;
   }
 
-  const blob = createBlobShadow(0.92);
+  const blob = createBlobShadow(0.74);
   m.add(blob);
 
   m.traverse((o) => {
