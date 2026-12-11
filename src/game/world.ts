@@ -1,0 +1,2017 @@
+import * as THREE from 'three';
+import {
+  COST,
+  COSTB,
+  DEC,
+  DSZ,
+  FN,
+  HTF,
+  N4,
+  NM,
+  ZN,
+} from './constants';
+import { gBox, gSph, grp, mkMesh, pbrMat } from './materials';
+import { buildBuildingMesh, buildResourceNode, buildTavern } from './models/buildings';
+import { buildVillagerMesh } from './models/characters';
+import { FxSystem } from './models/fx';
+import { buildFountainAndRiver, buildIslandCore, buildTileMesh } from './models/islands';
+import type { BuildingEntry, ResourceNode, TileCoord, VillagerEntity } from '../types/game';
+
+export const lerp = (a: number, b: number, k: number) => a + (b - a) * Math.max(0, Math.min(1, k));
+export const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+export const pick = <T,>(a: T[]): T => a[(Math.random() * a.length) | 0];
+export const turn = (o: THREE.Object3D, a: number, k: number) => {
+  o.rotation.y += Math.atan2(Math.sin(a - o.rotation.y), Math.cos(a - o.rotation.y)) * Math.min(1, k);
+};
+
+interface GroundPile {
+  t: number;
+  x: number;
+  z: number;
+  n: number;
+  m: THREE.Mesh;
+}
+
+interface ObstacleBox {
+  0: number;
+  1: number;
+  2: number;
+  3: number;
+}
+
+export interface WorldCallbacks {
+  toast: (msg: string) => void;
+  pop: (x: number, z: number, text: string) => void;
+  sfxBuild: () => void;
+  getNbProposal: (canBuild: boolean) => { t: number; L: number; b?: BuildingEntry; pay: () => void } | null;
+  getRestFlag: () => boolean;
+  getBuildSpeedBonus: () => number;
+  onExpandShadowFit: () => void;
+  onDiscipleStep?: (v: VillagerEntity, p: THREE.Vector3, dt: number) => void;
+  inRoutine?: (v: VillagerEntity) => boolean;
+}
+
+export class WorldState {
+  public scene: THREE.Scene;
+  public fx: FxSystem;
+  public cb: WorldCallbacks;
+
+  public tl: TileCoord[] = [];
+  public land: Record<string, TileCoord> = {};
+  public rising: THREE.Group[] = [];
+  public stage = 0;
+  public zoom = 1;
+
+  public coneGroup: THREE.Group;
+  public spire: THREE.Group;
+  public clouds: THREE.Group[];
+
+  public FT: [number, number];
+  public FX: number;
+  public FZ: number;
+  public BT: [number, number];
+  public BX: number;
+  public BZ: number;
+  public CP: [number, number];
+  public TG0: [number, number];
+  public TG1: [number, number];
+
+  private strMesh: THREE.Mesh;
+  private fallMesh: THREE.Mesh;
+  private drops: THREE.Mesh[] = [];
+  private crystalMesh: THREE.Mesh;
+  private crystalRing: THREE.Mesh;
+
+  public grid: Record<string, BuildingEntry | 1> = {};
+  public bl: BuildingEntry[] = [];
+  public rq: { i: number; j: number; t: number }[] = [];
+  public strm: Record<string, number> = {};
+  public nodes: ResourceNode[] = [];
+  public gp: GroundPile[] = [];
+  public vs: VillagerEntity[] = [];
+
+  public era = 0;
+  public popN = 1;
+  public eliteCap = 3;
+  public workCap = 5;
+  public OBS = 0;
+  public THL = 0;
+  public BAK = 0;
+  public STO = 0;
+  public MK = 0;
+  public SW = 0;
+  public capR = 90;
+  public capP = 6;
+
+  public wood = 0;
+  public stone = 0;
+  public food = 0;
+  public tools = 0;
+  public wave = 0;
+  public wt = 90;
+  public time = 0;
+  public atime = 0;
+  public shake = 0;
+
+  public job: { x: number; z: number; c: [number, number]; ht?: number; pay?: () => void; fn: () => void; rb?: { i: number; j: number; t: number } } | null = null;
+  public pt = 1;
+  public spT = 0;
+
+  private TV: { x: number; z: number; g: THREE.Group } | false | null = null;
+  private OBC: ObstacleBox[] = [];
+  private OW: ObstacleBox[] = [];
+  private SH: [number, number, number][];
+  private _origRandom: () => number;
+
+  // Preallocated scratch vectors for X-ray occlusion
+  private _vBase = new THREE.Vector3();
+  private _vTop = new THREE.Vector3();
+  private _vUnit = new THREE.Vector3();
+
+  constructor(scene: THREE.Scene, seed: number, fx: FxSystem, cb: WorldCallbacks) {
+    this.scene = scene;
+    this.fx = fx;
+    this.cb = cb;
+    this._origRandom = Math.random;
+
+    // Seeded deterministic island layout
+    let a = seed >>> 0;
+    Math.random = () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = t + Math.imul(t ^ (t >>> 7), 61 | t) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+
+    const core = buildIslandCore(scene);
+    this.coneGroup = core.coneGroup;
+    this.spire = core.spire;
+    this.clouds = core.clouds;
+
+    this.SH = [
+      [pick([2, 3, 4]), rnd(0.05, 0.1), rnd(0, 6.28)],
+      [pick([5, 6, 7]), rnd(0.03, 0.06), rnd(0, 6.28)],
+      [pick([8, 9, 10]), rnd(0, 0.03), rnd(0, 6.28)],
+    ];
+
+    const cand: [number, number][] = [];
+    for (let i = 0; i < 8; i++) {
+      for (let j = 0; j < 8; j++) {
+        if (Math.hypot(i - 3.5, j - 3.5) <= 3.5) cand.push([i, j]);
+      }
+    }
+    const take = (f: (c: [number, number]) => boolean) => {
+      const list = cand.filter(f);
+      const c = pick(list.length ? list : cand);
+      const idx = cand.indexOf(c);
+      if (idx >= 0) cand.splice(idx, 1);
+      return c;
+    };
+    const near1 = (p1: [number, number], p2: [number, number]) =>
+      Math.abs(p1[0] - p2[0]) + Math.abs(p1[1] - p2[1]) <= 1;
+
+    this.FT = take((c) => c[0] >= 1 && c[0] <= 2 && c[1] >= 1 && c[1] <= 6);
+    this.FX = this.FT[0] - 3.5;
+    this.FZ = this.FT[1] - 3.5;
+    for (let k = cand.length - 1; k >= 0; k--) {
+      if (cand[k][1] === this.FT[1] && cand[k][0] < this.FT[0]) cand.splice(k, 1);
+    }
+
+    this.BT = take(
+      (c) => Math.hypot(c[0] - 3.5, c[1] - 3.5) >= 2.4 && !near1(c, this.FT) && ((c[0] & 1) !== 0 || (c[1] & 1) !== 0)
+    );
+    this.BX = this.BT[0] - 3.5;
+    this.BZ = this.BT[1] - 3.5;
+
+    const TR = [0, 1, 2].map(() => take((c) => (c[0] & 1) !== 0 || (c[1] & 1) !== 0));
+    const RK = [0, 1, 2].map(() => take((c) => (c[0] & 1) !== 0 || (c[1] & 1) !== 0));
+
+    this.grow(false);
+    for (const [i, j] of [this.FT, this.BT, ...TR, ...RK]) {
+      this.tile(i, j, false);
+    }
+
+    this.grid[`${this.FT[0]},${this.FT[1]}`] = 1;
+    this.grid[`${this.BT[0]},${this.BT[1]}`] = 1;
+
+    const fr = buildFountainAndRiver(scene, this.FX, this.FZ);
+    this.strMesh = fr.str;
+    this.fallMesh = fr.fall;
+    this.drops = fr.drops;
+    this.crystalMesh = fr.crystal;
+    this.crystalRing = fr.ring;
+
+    for (const c of TR) this.mkNode(c[0], c[1], 0);
+    for (const c of RK) this.mkNode(c[0], c[1], 1);
+
+    const dc = (a1: [number, number], b1: [number, number]) => Math.hypot(a1[0] - b1[0], a1[1] - b1[1]);
+    this.CP = take(
+      (c) => (c[0] & 1) === 0 && (c[1] & 1) === 0 && dc(c, [0, 6.5]) < 3.2 && !near1(c, this.FT) && !near1(c, this.BT)
+    );
+    this.TG0 = take(
+      (c) => (c[0] & 1) === 0 && (c[1] & 1) === 0 && dc(c, [3.5, 3.5]) >= 1.2 && dc(c, this.CP) >= 1.4 && !near1(c, this.FT)
+    );
+    this.TG1 = take(
+      (c) =>
+        (c[0] & 1) === 0 &&
+        (c[1] & 1) === 0 &&
+        dc(c, [3.5, 3.5]) >= 1.2 &&
+        dc(c, this.CP) >= 1.4 &&
+        dc(c, this.TG0) >= 1.9 &&
+        !near1(c, this.FT)
+    );
+
+    this.flow();
+    Math.random = this._origRandom;
+  }
+
+  public rad(a: number): number {
+    return [4.5, 5.6, 6.7, 7.9, 9.1][this.stage] * (1 + this.SH.reduce((s, q) => s + q[1] * Math.sin(q[0] * a + q[2]), 0));
+  }
+
+  public tile(i: number, j: number, up: boolean): void {
+    const key = `${i},${j}`;
+    if (this.land[key]) return;
+    const tc = buildTileMesh(this.scene, i, j, up, this.rising);
+    this.tl.push(tc);
+    this.land[key] = tc;
+  }
+
+  public grow(up: boolean): void {
+    for (let i = -8; i < 16; i++) {
+      for (let j = -8; j < 16; j++) {
+        const x = i - 3.5;
+        const z = j - 3.5;
+        if (Math.hypot(x, z) <= this.rad(Math.atan2(z, x))) {
+          this.tile(i, j, up);
+        }
+      }
+    }
+  }
+
+  public onLand(x: number, z: number): TileCoord | undefined {
+    return this.land[`${Math.round(x + 3.5)},${Math.round(z + 3.5)}`];
+  }
+
+  public hasBr(i: number, j: number): boolean {
+    const g = this.grid[`${i},${j}`];
+    return typeof g === 'object' && g !== null && g.t === 26;
+  }
+
+  public onRiver(x: number, z: number, pad = 0): boolean {
+    if (Math.hypot(x - this.FX, z - this.FZ) < 0.46 + pad) return true;
+    if (x > this.FX + 0.1 + pad || Math.abs(z - this.FZ) > 0.27 + pad) return false;
+    const i = Math.round(x + 3.5);
+    if (!this.land[`${i},${this.FT[1]}`]) return false;
+    if (this.hasBr(i, this.FT[1]) && Math.abs(x - (i - 3.5)) < 0.38 - pad) return false;
+    return true;
+  }
+
+  public flow(): void {
+    const row = this.tl.filter((t) => t.j === this.FT[1]);
+    const ex = (row.length ? Math.min(...row.map((t) => t.x)) : this.FX - 1.5) - 0.5;
+    this.strMesh.scale.x = Math.max(0.2, (this.FX - ex) / 1.75);
+    this.strMesh.position.x = (ex + this.FX) / 2;
+    this.fallMesh.position.x = ex - 0.02;
+    for (const d of this.drops) d.position.x = ex - 0.08;
+    for (const t of this.tl) {
+      if (t.j === this.FT[1] && t.x <= this.FX) {
+        this.strm[`${t.i},${t.j}`] = 1;
+      }
+    }
+  }
+
+  public keep(p: THREE.Vector3, m = 0.2): void {
+    let ti = Math.round(p.x + 3.5);
+    let tj = Math.round(p.z + 3.5);
+    if (!this.land[`${ti},${tj}`]) {
+      let b: TileCoord | null = null;
+      let bd = 1e9;
+      for (const q of this.tl) {
+        const d = Math.hypot(q.x - p.x, q.z - p.z);
+        if (d < bd) {
+          bd = d;
+          b = q;
+        }
+      }
+      if (!b) return;
+      p.x = b.x + Math.max(-0.49, Math.min(0.49, p.x - b.x));
+      p.z = b.z + Math.max(-0.49, Math.min(0.49, p.z - b.z));
+      ti = b.i;
+      tj = b.j;
+    }
+    const cx = ti - 3.5;
+    const cz = tj - 3.5;
+    const L = 0.5 - m;
+    const has = (a: number, c: number) => this.land[`${ti + a},${tj + c}`];
+    let dx = p.x - cx;
+    let dz = p.z - cz;
+    if (dx > L && !has(1, 0)) dx = L;
+    if (dx < -L && !has(-1, 0)) dx = -L;
+    if (dz > L && !has(0, 1)) dz = L;
+    if (dz < -L && !has(0, -1)) dz = -L;
+    for (const [a, c] of [
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1],
+    ]) {
+      if (!has(a, c) && has(a, 0) && has(0, c) && dx * a > L && dz * c > L) {
+        if (dx * a < dz * c) dx = a * L;
+        else dz = c * L;
+      }
+    }
+    p.x = cx + dx;
+    p.z = cz + dz;
+    if (this.onRiver(p.x, p.z)) {
+      const up = this.FZ - 0.32;
+      const dn = this.FZ + 0.32;
+      const uOk = !!this.onLand(p.x, up) && !this.onRiver(p.x, up);
+      const dOk = !!this.onLand(p.x, dn) && !this.onRiver(p.x, dn);
+      if (uOk && (!dOk || Math.abs(p.z - up) <= Math.abs(p.z - dn))) p.z = up;
+      else if (dOk) p.z = dn;
+      else if (this.onLand(this.FX + 0.65, this.FZ) && !this.onRiver(this.FX + 0.65, this.FZ)) {
+        p.x = this.FX + 0.65;
+        p.z = this.FZ;
+      }
+    }
+  }
+
+  public spot(): { x: number; z: number } {
+    const f = this.tl.filter((t) => !this.grid[`${t.i},${t.j}`] && !this.strm[`${t.i},${t.j}`]);
+    const t = pick(f.length ? f : this.tl);
+    return { x: t.x + rnd(-0.25, 0.25), z: t.z + rnd(-0.25, 0.25) };
+  }
+
+  public sideSpot(x: number, z: number, p: { x: number; z: number }, off: number): { x: number; z: number } {
+    let best: { x: number; z: number } | null = null;
+    let bd = 1e9;
+    const i0 = Math.round(x + 3.5);
+    const j0 = Math.round(z + 3.5);
+    for (const [a, c] of N4) {
+      const i = i0 + a;
+      const j = j0 + c;
+      const k = `${i},${j}`;
+      if (!this.land[k] || this.grid[k] || this.strm[k]) continue;
+      const sx = x + a * off;
+      const sz = z + c * off;
+      if (this.onRiver(sx, sz, 0.08)) continue;
+      const d = Math.hypot(sx - p.x, sz - p.z);
+      if (d < bd) {
+        bd = d;
+        best = { x: sx, z: sz };
+      }
+    }
+    if (best) return best;
+    const fx = x + (x > 0 ? -off : off);
+    const fz = z;
+    return this.onLand(fx, fz) && !this.onRiver(fx, fz, 0.08) ? { x: fx, z: fz } : this.spot();
+  }
+
+  public edgeSpot(): { x: number; z: number; a: number } | null {
+    const c: { x: number; z: number; a: number }[] = [];
+    for (const q of this.tl) {
+      const k = `${q.i},${q.j}`;
+      if (this.grid[k] || this.strm[k]) continue;
+      for (const [a, b] of N4) {
+        if (!this.land[`${q.i + a},${q.j + b}`]) {
+          c.push({ x: q.x + a * 0.3, z: q.z + b * 0.3, a: Math.atan2(a, b) });
+        }
+      }
+    }
+    return c.length ? pick(c) : null;
+  }
+
+  public nearSpot(x: number, z: number): { x: number; z: number } {
+    let b: { x: number; z: number } | null = null;
+    let bd = 1e9;
+    for (let k = 0; k < 6; k++) {
+      const c = this.spot();
+      const d = Math.hypot(c.x - x, c.z - z) + rnd(0, 1.2);
+      if (d < bd) {
+        bd = d;
+        b = c;
+      }
+    }
+    return b || { x, z };
+  }
+
+  public pickNL(a: TileCoord[]): number {
+    const n: number[] = [];
+    a.forEach((t, k) => {
+      if ((t.i & 1) !== 0 || (t.j & 1) !== 0) n.push(k);
+    });
+    return n.length ? n[(Math.random() * n.length) | 0] : (Math.random() * a.length) | 0;
+  }
+
+  public mkNode(i: number, j: number, t: number): void {
+    const x = i - 3.5;
+    const z = j - 3.5;
+    this.grid[`${i},${j}`] = 1;
+    const g = buildResourceNode(t);
+    g.position.set(x, 0, z);
+    this.scene.add(g);
+    this.nodes.push({ x, z, t, m: g, hp: 3, re: 0, hit: 0, fa: Math.random() * 6.28 });
+  }
+
+  private nodeVis(n: ResourceNode): void {
+    const m = n.m;
+    const k = Math.max(0, n.hp) / 3;
+    const fa = n.fa || 0;
+    if (n.hp > 0) {
+      if (n.t) m.scale.set(0.55 + 0.45 * k, 0.35 + 0.65 * k, 0.55 + 0.45 * k);
+      else m.scale.set(0.82 + 0.18 * k, 0.4 + 0.6 * k, 0.82 + 0.18 * k);
+      m.visible = true;
+      m.rotation.set(0, fa, Math.sin(n.hit * 40) * n.hit * 0.5);
+      return;
+    }
+    const rt = n.rt || 25;
+    const el = Math.max(0, rt - n.re);
+    const rg = Math.max(0, Math.min(1, 1 - n.re / 14));
+    if (n.t) {
+      const f = Math.min(1, el / 0.35);
+      if (f < 1) {
+        const s = Math.max(0.001, 1 - f);
+        m.visible = true;
+        m.scale.set(0.55 * s, 0.35 * s, 0.55 * s);
+      } else if (rg > 0) {
+        const s = 0.2 + 0.35 * rg;
+        m.visible = true;
+        m.scale.set(s, s * 0.7, s);
+      } else m.visible = false;
+      m.rotation.set(0, fa, 0);
+    } else {
+      const f = Math.min(1, el / 0.9);
+      if (f < 1) {
+        const s = Math.max(0.001, 1 - Math.max(0, (f - 0.6) / 0.4));
+        m.visible = true;
+        m.rotation.set(0, fa, f * f * 1.5);
+        m.scale.set(0.88 * s, 0.6 * s, 0.88 * s);
+      } else if (rg > 0) {
+        const s = 0.15 + 0.85 * rg;
+        m.visible = true;
+        m.rotation.set(0, fa, 0);
+        m.scale.set(s, s, s);
+      } else m.visible = false;
+    }
+  }
+
+  public depot(): { x: number; z: number } | null {
+    const s = this.bl.find((b) => b.t === 4 && !b.dead);
+    return s ? { x: s.x, z: s.z } : null;
+  }
+
+  public clearPiles(): void {
+    for (const o of this.gp) {
+      this.fx.burst(o.x, 0.3, o.z, 0xffe08a, 4, 0.8, 0.05);
+      this.scene.remove(o.m);
+    }
+    this.gp.length = 0;
+  }
+
+  public groundPile(t: number, x: number, z: number): void {
+    let g = this.gp.find((o) => o.t === t && Math.hypot(o.x - x, o.z - z) < 0.5);
+    if (!g) {
+      if (this.gp.length >= 18) {
+        const o = this.gp.shift();
+        if (o) this.scene.remove(o.m);
+      }
+      const m = mkMesh(
+        t === 2 ? gSph(0.14, 8, 6) : gBox(0.2, 1, 0.2),
+        [0xa9713a, 0x9aa0a6, 0xf2c94c][t],
+        x,
+        0,
+        z,
+        this.scene
+      );
+      g = { t, x, z, n: 0, m };
+      this.gp.push(g);
+    }
+    g.n = Math.min(12, g.n + 1);
+    const h = t === 2 ? 0.3 + 0.03 * g.n : 0.07 + 0.05 * g.n;
+    if (t === 2) {
+      g.m.position.y = h / 2 + 0.04;
+      g.m.scale.setScalar(0.7 + 0.05 * g.n);
+    } else {
+      g.m.scale.y = h;
+      g.m.position.y = h / 2;
+    }
+  }
+
+  public setB(b: BuildingEntry, playSound = true): void {
+    if (b.in) b.m.remove(b.in);
+    if (b.bar) b.m.remove(b.bar);
+    b.in = buildBuildingMesh(b.t, b.l);
+    b.m.add(b.in);
+    this.face(b);
+    b.mh = b.hp = 120 * Math.min(b.l, 10) * (1 + this.wave * 0.08);
+    b.bar = mkMesh(
+      gBox(0.7, 0.07, 0.07),
+      0x66ff66,
+      0,
+      b.t === 2 ? [0.85, 1.05, 1.25, 2.35][b.l - 1] : b.t >= 15 && b.t <= 20 ? 1.2 + 0.1 * b.l : 1,
+      0,
+      b.m,
+      0x228822
+    );
+    b.bar.visible = false;
+    b.pop = 0;
+    if (playSound) this.cb.sfxBuild();
+  }
+
+  public addB(i: number, j: number, t: number, l: number, playSound = true): void {
+    const key = `${i},${j}`;
+    if (this.grid[key]) return;
+    if (t === 4) this.clearPiles();
+    const b: BuildingEntry = {
+      i,
+      j,
+      t,
+      l,
+      x: i - 3.5,
+      z: j - 3.5,
+      m: new THREE.Group(),
+      mh: 120,
+      hp: 120,
+      pop: 0,
+    };
+    b.m.position.set(b.x, 0, b.z);
+    this.scene.add(b.m);
+    this.setB(b, playSound);
+    this.bl.push(b);
+    this.grid[key] = b;
+    for (const o of this.bl) {
+      if (o !== b && Math.abs(o.i - i) + Math.abs(o.j - j) === 1) this.face(o);
+    }
+  }
+
+  public ensureCamp(): void {
+    let n = 0;
+    for (const [c, t] of [
+      [this.CP, 28],
+      [this.TG0, 29],
+      [this.TG1, 30],
+    ] as [[number, number], number][]) {
+      if (this.bl.some((b) => b.t === t) || this.grid[`${c[0]},${c[1]}`]) continue;
+      this.addB(c[0], c[1], t, 1, false);
+      n++;
+    }
+    if (n) this.cb.toast('⛺ ค่ายพักศิษย์ และลานฝึกส่วนตัว 2 ลาน พร้อมแล้ว!');
+  }
+
+  public tavern(): { x: number; z: number; g: THREE.Group } | null {
+    if (this.TV !== null) return this.TV || null;
+    let best: { i: number; j: number; x: number; z: number } | null = null;
+    let bd = 1e9;
+    for (let i = 0; i < 9; i++) {
+      for (let j = 0; j < 9; j++) {
+        const x = i - 3.5;
+        const z = j - 3.5;
+        const d = Math.hypot(x - this.BX, z - this.BZ);
+        const k = `${i},${j}`;
+        if (d < 1.2 || d > 4.5 || this.grid[k] || this.strm[k] || !this.onLand(x, z) || d >= bd) continue;
+        bd = d;
+        best = { i, j, x, z };
+      }
+    }
+    if (!best) {
+      this.TV = false;
+      return null;
+    }
+    this.grid[`${best.i},${best.j}`] = 1;
+    const g = buildTavern();
+    g.position.set(best.x, 0, best.z);
+    this.scene.add(g);
+    this.TV = { x: best.x, z: best.z, g };
+    return this.TV;
+  }
+
+  public expand(gems: number, auto: boolean, onSpend: (w: number, s: number, g: number) => void): boolean {
+    const c = COST[this.stage];
+    if (!c) {
+      if (!auto) this.cb.toast('เกาะใหญ่สุดแล้ว');
+      return false;
+    }
+    if (this.wood < c[0] || this.stone < c[1] || gems < c[2]) {
+      if (!auto) this.cb.toast(`ขยายเกาะต้องใช้ 🪵${c[0]} 🪨${c[1]} 💎${c[2]}`);
+      return false;
+    }
+    onSpend(c[0], c[1], c[2]);
+    this.stage++;
+    const n = this.tl.length;
+    this.grow(true);
+    this.flow();
+    this.cb.onExpandShadowFit();
+    const free = this.tl.slice(n).filter((t) => !this.grid[`${t.i},${t.j}`] && !this.strm[`${t.i},${t.j}`]);
+    for (let k = 0; k < 2 + this.stage * 2; k++) {
+      const idx = this.pickNL(free);
+      const t = free.splice(idx, 1)[0];
+      if (t) this.mkNode(t.i, t.j, k & 1);
+    }
+    this.shake = 0.7;
+    this.fx.wave(0, 0, 0x66e0ff, 6 + this.stage * 1.5);
+    this.cb.toast('🏝 ผลึกหัวใจดึงแผ่นดินใหม่ลอยขึ้นมา!');
+    return true;
+  }
+
+  public addV(wk = 0): VillagerEntity {
+    const existingWk = this.vs.filter((q) => q.wk).length;
+    const role = wk ? [0, 1, 2, 0, 1, 0, 2, 1, 0, 2][existingWk % 10] : -1;
+    const { g, u } = buildVillagerMesh(wk, role, existingWk);
+    const sp0 = this.spot();
+    g.userData = u;
+    g.position.set(sp0.x, 0, sp0.z);
+    this.scene.add(g);
+    const v: VillagerEntity = {
+      m: g,
+      tx: g.position.x,
+      tz: g.position.z,
+      job: null,
+      w: 0,
+      n: 0,
+      ph: rnd(0, 6),
+      wk: wk ? 1 : 0,
+      role,
+    };
+    this.vs.push(v);
+    return v;
+  }
+
+  public newV(wk = 0): void {
+    const v = this.addV(wk);
+    const p = v.m.position;
+    const hs = this.bl.filter((b) => b.t === 2);
+    const okPt = (x: number, z: number) => !!this.onLand(x, z) && !this.onRiver(x, z, 0.12);
+    if (hs.length) {
+      const b = pick(hs);
+      const q = okPt(b.x + 0.65, b.z) ? { x: b.x + 0.65, z: b.z } : this.sideSpot(b.x, b.z, { x: b.x + 0.65, z: b.z }, 0.65);
+      p.set(q.x, 0, q.z);
+      this.fx.wave(p.x, p.z, 0xffe08a, 0.9);
+      this.fx.burst(p.x, 0.5, p.z, 0xffe08a, 8, 1.2, 0.07);
+      this.cb.toast(wk ? '🏠 คนงานสำนักคนใหม่ย้ายเข้ามา!' : '🏠 ศิษย์เอกคนใหม่ย้ายเข้ามา!');
+    } else {
+      const q = okPt(this.BX + 0.7, this.BZ + 0.4)
+        ? { x: this.BX + 0.7, z: this.BZ + 0.4 }
+        : this.sideSpot(this.BX, this.BZ, { x: this.BX + 0.7, z: this.BZ + 0.4 }, 0.75);
+      p.set(q.x, 0, q.z);
+      this.fx.wave(p.x, p.z, 0xffe08a, 0.9);
+      this.fx.burst(p.x, 0.5, p.z, 0xffe08a, 8, 1.2, 0.07);
+      this.cb.toast(wk ? '🧑‍🌾 คนงานสำนักมาถึงแล้ว' : '🏯 ศิษย์เอกคนใหม่เดินออกจากสำนัก!');
+    }
+    v.tx = p.x;
+    v.tz = p.z;
+  }
+
+  public walk(i: number, j: number, ex?: [number, number] | null): boolean {
+    const k = `${i},${j}`;
+    if (!this.land[k] || (i === this.FT[0] && j === this.FT[1])) return false;
+    if (ex && ex[0] === i && ex[1] === j) return false;
+    const g = this.grid[k];
+    if (this.strm[k]) return typeof g === 'object' && g !== null && g.t === 26;
+    return !g || (typeof g === 'object' && g.t === 26);
+  }
+
+  public comps(ex: [number, number] | null): { n: number; id: Record<string, number> } {
+    const id: Record<string, number> = {};
+    let n = 0;
+    for (const t of this.tl) {
+      const k = `${t.i},${t.j}`;
+      if (id[k] != null || !this.walk(t.i, t.j, ex)) continue;
+      n++;
+      const q: [number, number][] = [[t.i, t.j]];
+      id[k] = n;
+      while (q.length) {
+        const [a, b] = q.pop()!;
+        for (const [x, y] of N4) {
+          const kk = `${a + x},${b + y}`;
+          if (id[kk] == null && this.walk(a + x, b + y, ex)) {
+            id[kk] = n;
+            q.push([a + x, b + y]);
+          }
+        }
+      }
+    }
+    return { n, id };
+  }
+
+  public access(i: number, j: number, id: Record<string, number>): boolean {
+    return N4.some(([a, e]) => id[`${i + a},${j + e}`] != null);
+  }
+
+  private street = (i: number, j: number) => ((i % 3) + 3) % 3 === 0 || ((j % 3) + 3) % 3 === 0;
+
+  private placeOld(t: number, free: [number, number][]): [number, number] | null {
+    free = free.filter((c) => !(c[0] === this.FT[0] && c[1] === this.FT[1]) && !(c[0] === this.BT[0] && c[1] === this.BT[1]));
+    if (!free.length) return null;
+    if (t === 26) return pick(free);
+    const base = this.comps(null);
+    const must: [number, number][] = [];
+    for (const b of this.bl) if (b.t !== 26 && this.access(b.i, b.j, base.id)) must.push([b.i, b.j]);
+    for (const nd of this.nodes) {
+      const i = Math.round(nd.x + 3.5);
+      const j = Math.round(nd.z + 3.5);
+      if (this.access(i, j, base.id)) must.push([i, j]);
+    }
+    const big = !DEC.includes(t);
+    let best: [number, number] | null = null;
+    let bs = -1e9;
+    for (const c of free) {
+      const d = Math.hypot(c[0] - 3.5, c[1] - 3.5);
+      let nb = 0;
+      let acc = 0;
+      for (const [a, e] of N4) {
+        const i = c[0] + a;
+        const j = c[1] + e;
+        const q = this.grid[`${i},${j}`];
+        if (typeof q === 'object' && q !== null && q.t !== 26) nb++;
+        if (this.walk(i, j, c) && this.street(i, j)) acc++;
+      }
+      let q = Math.random() * 0.35;
+      if ([2, 3, 4, 5, 15, 19, 21, 24].includes(t)) q -= d * 0.3;
+      else if (t === 7 || t === 17) q += d * 0.3;
+      else if (t === 0 || t === 20) q += nb * 0.3;
+      if (this.street(c[0], c[1])) q -= big ? 1.6 : 0.7;
+      q += Math.min(nb, 2) * 0.35 + (acc ? 0.5 : 0);
+      for (const [a, e] of [
+        [1, 1],
+        [1, -1],
+        [-1, 1],
+        [-1, -1],
+      ]) {
+        let blk = 0;
+        for (const [x, y] of [
+          [a, 0],
+          [0, e],
+          [a, e],
+        ]) {
+          const k = `${c[0] + x},${c[1] + y}`;
+          const g = this.grid[k];
+          if (!this.land[k] || (typeof g === 'object' && g !== null && g.t !== 26) || g === 1) blk++;
+        }
+        if (blk === 3) q -= 0.9;
+      }
+      if (q <= bs) continue;
+      const r = this.comps(c);
+      if (r.n > base.n) continue;
+      if (!this.access(c[0], c[1], r.id)) continue;
+      if (must.some(([i, j]) => !this.access(i, j, r.id))) continue;
+      bs = q;
+      best = c;
+    }
+    return best;
+  }
+
+  public placeTile(t: number, free: [number, number][]): [number, number] | null {
+    free = free.filter((c) => !(c[0] === this.FT[0] && c[1] === this.FT[1]) && !(c[0] === this.BT[0] && c[1] === this.BT[1]));
+    if (!free.length) return null;
+    if (t === 26) return this.placeOld(t, free);
+
+    const lat = (i: number, j: number) => (i & 1) === 0 && (j & 1) === 0;
+    const inner = (i: number, j: number) => N4.every(([a, e]) => !!this.land[`${i + a},${j + e}`]);
+    if (DEC.includes(t)) {
+      const f = free.filter((c) => !lat(c[0], c[1]));
+      return this.placeOld(t, f.length ? f : free);
+    }
+
+    const z = ZN.find((zz) => zz.t.includes(t));
+    const owner = (i: number, j: number) => {
+      const dx = i - 3.5;
+      const dz = j - 3.5;
+      let b = ZN[0];
+      let bd = 1e9;
+      for (const zz of ZN) {
+        const d = Math.hypot(dx - zz.a[0], dz - zz.a[1]) / zz.w;
+        if (d < bd) {
+          bd = d;
+          b = zz;
+        }
+      }
+      return b;
+    };
+
+    const sl = free.filter((c) => lat(c[0], c[1]) && inner(c[0], c[1]));
+    if (!sl.length) return this.placeOld(t, free);
+
+    const own = z ? sl.filter((c) => owner(c[0], c[1]) === z) : [];
+    const pool = own.length ? own : sl;
+    const a = z ? z.a : ([0, 0] as [number, number]);
+    const dd = (c: [number, number]) => Math.hypot(c[0] - 3.5 - a[0], c[1] - 3.5 - a[1]);
+    pool.sort((p, q) => dd(p) - dd(q));
+
+    const base = this.comps(null);
+    const must: [number, number][] = [];
+    for (const b of this.bl) if (b.t !== 26 && this.access(b.i, b.j, base.id)) must.push([b.i, b.j]);
+    for (const nd of this.nodes) {
+      const i = Math.round(nd.x + 3.5);
+      const j = Math.round(nd.z + 3.5);
+      if (this.access(i, j, base.id)) must.push([i, j]);
+    }
+    for (const c of pool) {
+      const r = this.comps(c);
+      if (r.n > base.n) continue;
+      if (!this.access(c[0], c[1], r.id)) continue;
+      if (must.some(([i, j]) => !this.access(i, j, r.id))) continue;
+      return c;
+    }
+    return this.placeOld(t, free);
+  }
+
+  public face(b: BuildingEntry): void {
+    if (b.t === 26 || !b.in) return;
+    let bd: [number, number] | null = null;
+    let bs = -1e9;
+    for (const [a, e] of N4) {
+      const i = b.i + a;
+      const j = b.j + e;
+      if (!this.walk(i, j)) continue;
+      const sc =
+        (this.street(i, j) ? 1 : 0) +
+        0.3 * (-(a * (b.i - 3.5) + e * (b.j - 3.5)) / (Math.hypot(b.i - 3.5, b.j - 3.5) || 1)) +
+        (e > 0 ? 0.15 : 0);
+      if (sc > bs) {
+        bs = sc;
+        bd = [a, e];
+      }
+    }
+    if (bd) b.in.rotation.y = Math.atan2(bd[0], bd[1]);
+  }
+
+  public plan(): void {
+    if (this.job || !this.tools) return;
+    let j: WorldState['job'] = null;
+    if (this.rq.length) {
+      const r = this.rq.shift()!;
+      j = { x: r.i - 3.5, z: r.j - 3.5, fn: () => this.addB(r.i, r.j, r.t, 1), c: [3, 1], rb: r };
+    } else {
+      const all = this.tl.filter((t) => !this.grid[`${t.i},${t.j}`]).map((t) => [t.i, t.j] as [number, number]);
+      const free = all.filter((c) => !this.strm[`${c[0]},${c[1]}`]);
+      const sfree = all.filter((c) => this.strm[`${c[0]},${c[1]}`]);
+      const cnt = Array<number>(48).fill(0);
+      for (const b of this.bl) cnt[b.t]++;
+      const rn = () => Math.random() * 0.5;
+      const opts: { t: number; s: number; nb?: ReturnType<WorldCallbacks['getNbProposal']> }[] = [];
+      const nb = this.cb.getNbProposal(free.length > 0);
+      if (nb) opts.push({ t: -2, s: 2.2 + Math.random() * 0.6, nb });
+      if (sfree.length && this.popN >= 3 && cnt[26] < 2 + (this.stage >> 1)) {
+        opts.push({ t: 26, s: 1.3 / (1 + cnt[26]) + rn() });
+      }
+      opts.sort((a, b) => b.s - a.s);
+      for (const o of opts) {
+        let jj: WorldState['job'] = null;
+        if (o.t === -2 && o.nb) {
+          const n = o.nb;
+          if (n.b) {
+            const b = n.b;
+            jj = {
+              x: b.x,
+              z: b.z,
+              c: [0, 0],
+              ht: HTF(n.t, n.L),
+              pay: n.pay,
+              fn: () => {
+                if (!b.dead) {
+                  b.l = n.L;
+                  this.setB(b);
+                  this.cb.pop(b.x, b.z, `⬆️Lv${n.L}`);
+                }
+              },
+            };
+          } else {
+            const c = this.placeTile(n.t, free);
+            if (!c) continue;
+            jj = {
+              x: c[0] - 3.5,
+              z: c[1] - 3.5,
+              c: [0, 0],
+              ht: HTF(n.t, 1),
+              pay: n.pay,
+              fn: () => {
+                this.addB(c[0], c[1], n.t, 1);
+                if (NM[n.t]) this.cb.toast(NM[n.t]);
+              },
+            };
+          }
+        } else {
+          const c = this.placeTile(o.t, sfree);
+          if (!c) continue;
+          jj = {
+            x: c[0] - 3.5,
+            z: c[1] - 3.5,
+            c: COSTB[o.t] || [4, 2],
+            fn: () => {
+              this.addB(c[0], c[1], o.t, 1);
+              if (NM[o.t]) this.cb.toast(NM[o.t]);
+            },
+          };
+        }
+        if (jj && this.wood >= jj.c[0] && this.stone >= jj.c[1]) {
+          j = jj;
+          break;
+        }
+        if (o.s >= 2) break;
+      }
+    }
+    if (!j) return;
+    if (this.wood < j.c[0] || this.stone < j.c[1]) {
+      if (j.rb) this.rq.unshift(j.rb);
+      return;
+    }
+    this.job = j;
+    let bv: VillagerEntity | null = null;
+    let bd = 1e9;
+    for (const v of this.vs) {
+      if (v.wk && !v.job && !v.rest) {
+        const d = Math.hypot(v.m.position.x - j.x, v.m.position.z - j.z) - (v.role === 1 ? 4 : 0);
+        if (d < bd) {
+          bd = d;
+          bv = v;
+        }
+      }
+    }
+    if (bv) {
+      this.wood -= j.c[0];
+      this.stone -= j.c[1];
+      if (j.pay) j.pay();
+      bv.task = null;
+      bv.w = bv.n = 0;
+      bv.job = j;
+      bv.look = rnd(3, 6);
+      bv.lk = null;
+      const q = this.sideSpot(j.x, j.z, bv.m.position, 0.62);
+      bv.tx = q.x;
+      bv.tz = q.z;
+      bv.jt = 0;
+    } else {
+      this.job = null;
+      if (j.rb) this.rq.unshift(j.rb);
+    }
+  }
+
+  public obsList(): ObstacleBox[] {
+    const O: ObstacleBox[] = [];
+    this.OW = [[this.FX, this.FZ, 0.5, 0.45]];
+    for (const t of this.tl) {
+      const k = `${t.i},${t.j}`;
+      if (!this.strm[k] || (t.i === this.FT[0] && t.j === this.FT[1])) continue;
+      if (!this.hasBr(t.i, t.j)) this.OW.push([t.x, t.z, 0.5, 0.28]);
+      else {
+        if (!this.hasBr(t.i - 1, t.j)) this.OW.push([t.x - 0.46, t.z, 0.04, 0.28]);
+        if (!this.hasBr(t.i + 1, t.j)) this.OW.push([t.x + 0.46, t.z, 0.04, 0.28]);
+      }
+    }
+    for (const o of this.OW) O.push(o);
+    for (const b of this.bl) {
+      if (b.t === 26 || (b.t >= 28 && b.t <= 30)) continue;
+      if (b.t === 27) {
+        const r = b.in ? b.in.rotation.y : 0;
+        for (const s of [-1, 1]) O.push([b.x + s * 0.3 * Math.cos(r), b.z - s * 0.3 * Math.sin(r), 0.06, 0.06]);
+        continue;
+      }
+      if (DEC.includes(b.t)) {
+        const q = DSZ[b.t] || 0.25;
+        O.push([b.x, b.z, q, q]);
+        continue;
+      }
+      O.push([b.x, b.z, 0.46, 0.46]);
+    }
+    for (const n of this.nodes) if (n.hp > 0 && n.m.visible) O.push([n.x, n.z, 0.28, 0.28]);
+    O.push([this.BX, this.BZ, 0.46, 0.46]);
+    if (this.job) O.push([this.job.x, this.job.z, 0.46, 0.46]);
+    return O;
+  }
+
+  private pushBox(a: THREE.Vector3, ra: number, o: ObstacleBox): void {
+    const dx = a.x - o[0];
+    const dz = a.z - o[1];
+    const qx = Math.max(-o[2], Math.min(o[2], dx));
+    const qz = Math.max(-o[3], Math.min(o[3], dz));
+    const ex = dx - qx;
+    const ez = dz - qz;
+    const d = Math.hypot(ex, ez);
+    if (d >= ra) return;
+    if (d > 1e-4) {
+      const k = (ra - d) / d;
+      a.x += ex * k;
+      a.z += ez * k;
+    } else {
+      const px = o[2] - Math.abs(dx);
+      const pz = o[3] - Math.abs(dz);
+      if (px < pz) a.x += (dx < 0 ? -1 : 1) * (px + ra);
+      else a.z += (dz < 0 ? -1 : 1) * (pz + ra);
+    }
+  }
+
+  private solid(p: THREE.Vector3, ra: number, OB: ObstacleBox[]): void {
+    for (const o of OB) {
+      const dx = p.x - o[0];
+      const dz = p.z - o[1];
+      const ex = o[2] + ra * 0.9;
+      const ez = o[3] + ra * 0.9;
+      if (Math.abs(dx) >= ex || Math.abs(dz) >= ez) continue;
+      const rawCandidates: [number, number][] = [
+        [o[0] + ex + 0.01, p.z],
+        [o[0] - ex - 0.01, p.z],
+        [p.x, o[1] + ez + 0.01],
+        [p.x, o[1] - ez - 0.01],
+      ];
+      const c = rawCandidates.sort(
+        (u, w) => Math.hypot(u[0] - p.x, u[1] - p.z) - Math.hypot(w[0] - p.x, w[1] - p.z)
+      );
+      let ok: [number, number] | null = null;
+      for (const q of c) {
+        if (!this.onLand(q[0], q[1]) || this.onRiver(q[0], q[1])) continue;
+        if (OB.some((o2) => o2 !== o && Math.abs(q[0] - o2[0]) < o2[2] + ra * 0.9 && Math.abs(q[1] - o2[1]) < o2[3] + ra * 0.9)) {
+          continue;
+        }
+        ok = q;
+        break;
+      }
+      if (!ok) ok = c.find((q) => this.onLand(q[0], q[1]) && !this.onRiver(q[0], q[1])) || c.find((q) => this.onLand(q[0], q[1])) || c[0];
+      p.x = ok[0];
+      p.z = ok[1];
+    }
+  }
+
+  public sepAll(): void {
+    const OB = (this.OBC = this.obsList());
+    const Ls: [THREE.Vector3 & { ghost?: number }, number][] = [];
+    for (const v of this.vs) if (!v.hold) Ls.push([v.m.position as THREE.Vector3 & { ghost?: number }, 0.12]);
+    for (let i = 0; i < Ls.length; i++) {
+      const [a, ra] = Ls[i];
+      if (!((a.ghost || 0) > 0)) {
+        for (const o of OB) this.pushBox(a, ra, o);
+      } else {
+        for (const o of this.OW) this.pushBox(a, ra, o);
+      }
+    }
+    for (const v of this.vs) if (!v.hold && !((v.drop || 0) > 0)) this.keep(v.m.position);
+    for (const [a, ra] of Ls) this.solid(a, ra, (a.ghost || 0) > 0 ? this.OW : OB);
+    for (const v of this.vs) if (!v.hold && !((v.drop || 0) > 0) && this.onRiver(v.m.position.x, v.m.position.z)) this.keep(v.m.position);
+  }
+
+  private crossRiverX(p: THREE.Vector3, tx: number, tz: number, ra: number): number | null {
+    if (Math.abs(p.z - this.FZ) <= 0.12 || (p.z - this.FZ) * (tz - this.FZ) >= 0) return null;
+    const f = (this.FZ - p.z) / (tz - p.z);
+    const xc = p.x + (tx - p.x) * f;
+    if (!this.onRiver(xc, this.FZ, ra * 0.5)) return null;
+    const cs: number[] = [];
+    for (const b of this.bl) if (b.t === 26 && !b.dead) cs.push(b.x);
+    for (let k = 1; k <= 4; k++) {
+      const px = this.FX + k;
+      if (this.onLand(px, this.FZ) && (!this.grid[`${this.FT[0] + k},${this.FT[1]}`] || this.hasBr(this.FT[0] + k, this.FT[1]))) {
+        cs.push(px);
+        break;
+      }
+    }
+    if (!cs.length && this.onLand(this.FX + 0.85, this.FZ)) cs.push(this.FX + 0.85);
+    let bx: number | null = null;
+    let bd = 1e9;
+    for (const x of cs) {
+      const dd = Math.hypot(x - p.x, this.FZ - p.z) + Math.hypot(tx - x, tz - this.FZ);
+      if (dd < bd) {
+        bd = dd;
+        bx = x;
+      }
+    }
+    return bx;
+  }
+
+  public steer(p: any, ux: number, uz: number, ra: number, d: number, land: boolean): [number, number] {
+    const tx0 = p.x + ux * d;
+    const tz0 = p.z + uz * d;
+    const cx = this.crossRiverX(p, tx0, tz0, ra);
+    if (cx != null && Math.hypot(cx - p.x, this.FZ - p.z) > 0.25) {
+      const dx = cx - p.x;
+      const dz = this.FZ - p.z;
+      const l = Math.hypot(dx, dz) || 1;
+      ux = dx / l;
+      uz = dz / l;
+    }
+    const a0 = Math.atan2(ux, uz);
+    const L = Math.min(ra + 0.55, d < 1.6 ? Math.max(0.26, d) : ra + 0.55);
+    if (p.ss == null) p.ss = Math.random() < 0.5 ? -1 : 1;
+    const full = d >= 1.6 && !(p.ghost > 0);
+    const bk = (a: number) => {
+      const x = p.x + Math.sin(a) * L;
+      const z = p.z + Math.cos(a) * L;
+      if (land && !this.onLand(x, z)) return true;
+      for (const o of this.OW) if (Math.abs(x - o[0]) < o[2] + ra && Math.abs(z - o[1]) < o[3] + ra) return true;
+      if (full) for (const o of this.OBC) if (Math.abs(x - o[0]) < o[2] + ra && Math.abs(z - o[1]) < o[3] + ra) return true;
+      return false;
+    };
+    let a = a0;
+    if (bk(a0)) {
+      let f: number | null = null;
+      for (const m of [0.5, 1, 1.5, 2.2]) {
+        for (const sg of [p.ss, -p.ss]) {
+          if (!bk(a0 + sg * m)) {
+            f = a0 + sg * m;
+            p.ss = sg;
+            break;
+          }
+        }
+        if (f !== null) break;
+      }
+      if (f !== null) a = f;
+    } else if (!full) {
+      p.sdx = ux;
+      p.sdz = uz;
+      return [ux, uz];
+    }
+    const tx = Math.sin(a);
+    const tz = Math.cos(a);
+    p.sdx = p.sdx == null ? tx : p.sdx + (tx - p.sdx) * 0.35;
+    p.sdz = p.sdz == null ? tz : p.sdz + (tz - p.sdz) * 0.35;
+    const n = Math.hypot(p.sdx, p.sdz) || 1;
+    return [p.sdx / n, p.sdz / n];
+  }
+
+  public jy(p: THREE.Vector3): number {
+    const d = Math.abs(p.z - this.FZ);
+    if (d > 0.48) return 0;
+    const ti = Math.round(p.x + 3.5);
+    if (this.hasBr(ti, this.FT[1]) && Math.abs(p.x - (ti - 3.5)) < 0.38) {
+      return d < 0.35 ? 0.115 : 0.115 * Math.max(0, (0.48 - d) / 0.13);
+    }
+    return 0;
+  }
+
+  public brEnd(v: VillagerEntity): void {
+    v.br = null;
+    v.w = v.n = 0;
+  }
+
+  public brStart(v: VillagerEntity, p: THREE.Vector3): void {
+    if (v.wk && v.tea) {
+      v.tea = 0;
+      const tv = this.tavern();
+      if (tv) {
+        let sx = tv.x;
+        let sz = tv.z;
+        for (let k = 0; k < 6; k++) {
+          const a = Math.random() * 6.283;
+          const qx = tv.x + Math.cos(a) * 0.55;
+          const qz = tv.z + Math.sin(a) * 0.55;
+          if (this.onLand(qx, qz) && !this.onRiver(qx, qz, 0.1)) {
+            sx = qx;
+            sz = qz;
+            break;
+          }
+        }
+        v.br = { k: 'sit', x: sx, z: sz, t: 0, d: rnd(7, 11), to: 14, o: (Math.random() * 5) | 0 };
+        v.task = null;
+        v.w = v.n = 0;
+        this.cb.pop(tv.x, tv.z, '🍵');
+        return;
+      }
+    }
+    const fr = this.vs.filter((u) => u !== v && !u.br && !u.pk && !u.job && !u.carry && !u.hold && !((u.drop || 0) > 0));
+    const op: [string, number][] = [
+      ['sit', 3],
+      ['drink', 3],
+      ['stretch', 3],
+      ['look', 2.5],
+    ];
+    if (fr.length) op.push(['chat', 5]);
+    if (this.food > 5) op.push(['eat', 2]);
+    if (this.popN >= 3 && this.food > 15) op.push(['dance', 1.6]);
+    let sm = 0;
+    for (const q of op) sm += q[1];
+    let r = Math.random() * sm;
+    let k = 'sit';
+    for (const q of op) {
+      if ((r -= q[1]) <= 0) {
+        k = q[0];
+        break;
+      }
+    }
+    if (k === 'chat') {
+      const u = pick(fr);
+      const a = u.m.position;
+      const dx = a.x - p.x;
+      const dz = a.z - p.z;
+      const l = Math.hypot(dx, dz) || 1;
+      const ux = dx / l;
+      const uz = dz / l;
+      const mx = (p.x + a.x) / 2;
+      const mz = (p.z + a.z) / 2;
+      const dd = rnd(7, 11);
+      const ax = mx - ux * 0.34;
+      const az = mz - uz * 0.34;
+      const bx = mx + ux * 0.34;
+      const bz = mz + uz * 0.34;
+      const bad = (X: number, Z: number) =>
+        !this.onLand(X, Z) || !!this.grid[`${Math.round(X + 3.5)},${Math.round(Z + 3.5)}`] || this.onRiver(X, Z, 0.12);
+      if (!bad(ax, az) && !bad(bx, bz)) {
+        v.br = { k, x: ax, z: az, t: 0, d: dd, to: 12, p: u, o: 0 };
+        u.br = { k, x: bx, z: bz, t: 0, d: dd, to: 12, p: v, o: 1 };
+        u.task = null;
+        u.w = u.n = 0;
+        v.task = null;
+        v.w = v.n = 0;
+        return;
+      }
+      k = 'look';
+    }
+    let x: number;
+    let z: number;
+    let d = rnd(3.5, 6);
+    if (k === 'drink') {
+      const q = this.sideSpot(this.FX, this.FZ, p, 0.62);
+      if (this.grid[`${Math.round(q.x + 3.5)},${Math.round(q.z + 3.5)}`] || !this.onLand(q.x, q.z) || this.onRiver(q.x, q.z, 0.08)) {
+        k = 'look';
+        const w = this.spot();
+        x = w.x;
+        z = w.z;
+      } else {
+        x = q.x;
+        z = q.z;
+      }
+    } else {
+      const q = this.spot();
+      x = q.x;
+      z = q.z;
+      if (k === 'sit' || k === 'eat') d = rnd(6, 10);
+      if (k === 'dance') d = rnd(4, 6.5);
+    }
+    v.br = { k, x, z, t: 0, d, to: 12, o: (Math.random() * 5) | 0 };
+    v.task = null;
+    v.w = v.n = 0;
+  }
+
+  private brPose(v: VillagerEntity, p: THREE.Vector3, dt: number) {
+    const b = v.br;
+    const k = b.k;
+    const adt = dt / 0.36;
+    const o = { a0: 0, a1: 0, ln: 0, by: 0, rz: 0, hop: 0, sitL: 0, sw: 0 };
+    const cl = (x: number) => Math.max(0, Math.min(1, x));
+    const ss = (x: number) => {
+      x = cl(x);
+      return x * x * (3 - 2 * x);
+    };
+    if (!(b.t > 0)) {
+      b.t = 0.001;
+      b.at = 0;
+      b.yaw = v.m.rotation.y;
+      const ic: Record<string, string> = { sit: '😮‍💨', eat: '🍞', stretch: '🥱', look: '👀', dance: '🎵', drink: '💧', chat: '💬' };
+      if (ic[k]) this.cb.pop(p.x, p.z, ic[k]);
+    }
+    b.t += dt;
+    b.at = (b.at || 0) + adt;
+    const t = b.t;
+    const e = Math.min(ss(t / 0.2), ss((b.d - t) / 0.2));
+    const br = Math.sin(this.atime * 2.2) * 0.02;
+    if (t >= b.d) {
+      if (k === 'chat' || k === 'drink') this.cb.pop(p.x, p.z, k === 'chat' ? '😄' : '😋');
+      this.brEnd(v);
+      return o;
+    }
+    if (k === 'sit' || k === 'eat') {
+      o.by = -0.2 * e;
+      o.sitL = -1.45 * e;
+      o.ln = 0.14 * e + br;
+      o.a0 = o.a1 = -0.55 * e;
+      if (k === 'sit') {
+        const w = (b.at + b.o) % 5;
+        if (w > 3 && w < 4.3 && e > 0.9) {
+          const q = ss((w - 3) / 0.3) * ss((4.3 - w) / 0.3);
+          o.a1 = -0.55 * (1 - q) - 2.7 * q + Math.sin(this.atime * 9) * 0.1 * q;
+          o.ln = 0.1;
+        }
+      } else {
+        const q = Math.sin(this.atime * 4.5) * 0.5 + 0.5;
+        o.a1 = -0.6 - 1.7 * q * e;
+        o.a0 = -0.5 * e;
+      }
+    } else if (k === 'stretch') {
+      const pr = t / b.d;
+      const up = ss(pr / 0.2) * (1 - ss((pr - 0.45) / 0.12));
+      const dn = ss((pr - 0.5) / 0.15) * (1 - ss((pr - 0.88) / 0.12));
+      o.a0 = o.a1 = -3.0 * up - 0.15 * dn;
+      o.ln = -0.28 * up + 1.0 * dn;
+      o.rz = Math.sin(this.atime * 2.8) * 0.1 * up;
+    } else if (k === 'look') {
+      o.a1 = -2.2 * e;
+      o.a0 = -0.12 * e;
+      o.ln = 0.06 * e;
+      turn(v.m, b.yaw + Math.sin(b.at * 1.4) * 1.2 * e, adt * 12);
+    } else if (k === 'dance') {
+      const sn = Math.sin(this.atime * 9) * e;
+      o.hop = Math.abs(Math.sin(this.atime * 9)) * 0.13 * e;
+      o.a0 = -1.5 * e - sn * 1.1;
+      o.a1 = -1.5 * e + sn * 1.1;
+      o.rz = sn * 0.16;
+      o.sw = sn * 0.7;
+      v.m.rotation.y += adt * 3.2 * e;
+    } else if (k === 'drink') {
+      turn(v.m, Math.atan2(this.FX - p.x, this.FZ - p.z), adt * 8);
+      const q = ss((t - b.d * 0.45) / 0.28);
+      o.ln = 0.85 * e * (1 - 0.7 * q);
+      o.a0 = o.a1 = (-1.0 * (1 - q) - 2.2 * q) * e;
+      o.a1 += Math.sin(this.atime * 6) * 0.12 * (1 - q) * e;
+      o.by = -0.05 * e * (1 - q);
+    } else if (k === 'chat') {
+      const u = b.p as VillagerEntity;
+      if (!u || !u.br || u.br.p !== v) {
+        this.cb.pop(p.x, p.z, '👋');
+        this.brEnd(v);
+        return o;
+      }
+      const pp = u.m.position;
+      turn(v.m, Math.atan2(pp.x - p.x, pp.z - p.z), adt * 8);
+      const talk = ((Math.floor(this.atime / 1.6) + b.o) & 1) === 0;
+      if (talk) {
+        o.a0 = -0.5 + Math.sin(this.atime * 8) * 0.3;
+        o.a1 = -1.0 + Math.cos(this.atime * 7) * 0.45;
+        o.ln = 0.07 + Math.sin(this.atime * 9) * 0.03;
+        if (!b.lt) {
+          b.lt = 1;
+          if (Math.random() < 0.6) this.cb.pop(p.x, p.z, '💬');
+        }
+      } else {
+        b.lt = 0;
+        o.ln = 0.04 + Math.sin(this.atime * 4.5) * 0.05;
+        o.a0 = -0.15;
+        o.a1 = -1.5 + Math.sin(this.atime * 1.8) * 0.08;
+      }
+      if (t > b.d - 1) o.hop = Math.abs(Math.sin(this.atime * 12)) * 0.07;
+    }
+    return o;
+  }
+
+  private gather(v: VillagerEntity, p: THREE.Vector3): void {
+    if (!v.wk) {
+      v.task = null;
+      return;
+    }
+    v.st = 0;
+    if (v.carry) {
+      v.task = { drop: 1 };
+      const d = this.depot();
+      if (d) {
+        const b = this.bl.find((x) => x.t === 4 && !x.dead);
+        const r = b && b.in ? b.in.rotation.y : 0;
+        v.tx = d.x + Math.sin(r) * 0.62;
+        v.tz = d.z + Math.cos(r) * 0.62;
+      } else {
+        v.tx = p.x;
+        v.tz = p.z;
+      }
+      return;
+    }
+    if (!v.task || v.task.drop || v.task.n.hp <= 0 || (v.task.n.b && v.task.n.b.dead)) {
+      const have = [this.wood, this.stone, this.food];
+      const list = this.nodes
+        .concat(this.bl.filter((b) => b.node).map((b) => b.node!))
+        .filter((n) => n.hp > 0 && have[n.t] < this.capR)
+        .sort(
+          (a, b) =>
+            have[a.t] - have[b.t] || Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)
+        );
+      v.task = list.length ? { n: list[0] } : null;
+      if (!v.task) v.rest = 0;
+      else {
+        v.look = rnd(2, 4.5);
+        v.lk = null;
+      }
+      v.w = v.n = 0;
+    }
+    if (v.task) {
+      const q =
+        v.task.q || (v.task.q = this.sideSpot(v.task.n.x, v.task.n.z, p, v.task.n.b ? 0.62 : 0.5));
+      v.tx = q.x;
+      v.tz = q.z;
+    }
+  }
+
+  private freeDir(p: THREE.Vector3, gx: number, gz: number): number | null {
+    const O = this.obsList();
+    const base = Math.atan2(gx - p.x, gz - p.z);
+    let best: number | null = null;
+    let bs = 1e9;
+    for (let k = 0; k < 16; k++) {
+      const a = (k * Math.PI) / 8;
+      const x = p.x + Math.sin(a) * 0.9;
+      const z = p.z + Math.cos(a) * 0.9;
+      if (!this.onLand(x, z) || this.onRiver(x, z, 0.1)) continue;
+      let ok = true;
+      for (const o of O) {
+        if (Math.abs(x - o[0]) < o[2] + 0.3 && Math.abs(z - o[1]) < o[3] + 0.3) {
+          ok = false;
+          break;
+        }
+      }
+      if (!ok) continue;
+      let df = Math.abs(a - base) % (Math.PI * 2);
+      df = Math.min(df, Math.PI * 2 - df);
+      if (df < 0.6) continue;
+      if (df < bs) {
+        bs = df;
+        best = a;
+      }
+    }
+    return best;
+  }
+
+  private stuck(p: any, mv: boolean, sp: number, dt: number): void {
+    if (p.ghost > 0) p.ghost -= dt;
+    if (mv) {
+      p.idle = 0;
+      if (!p.anc || Math.hypot(p.x - p.anc.x, p.z - p.anc.z) > 0.7) {
+        p.anc = { x: p.x, z: p.z };
+        p.anT = 0;
+      } else if ((p.anT += dt) > 1.6) {
+        p.ghost = 0.8;
+        p.anc = null;
+        p.stk = 0;
+      }
+    } else if ((p.idle = (p.idle || 0) + dt) > 1.5) {
+      p.anc = null;
+    }
+    if (!mv || !p.lp) {
+      p.lp = { x: p.x, z: p.z };
+      p.st = 0;
+      return;
+    }
+    p.st += dt;
+    if (p.st >= 0.45) {
+      if (Math.hypot(p.x - p.lp.x, p.z - p.lp.z) < sp * 0.15) {
+        p.stk = 1;
+        p.side = -(p.side || 1);
+      }
+      p.lp = { x: p.x, z: p.z };
+      p.st = 0;
+    }
+  }
+
+  public updWorld(dt: number): void {
+    for (let i = this.rising.length - 1; i >= 0; i--) {
+      const g = this.rising[i];
+      g.position.y = Math.min(0, g.position.y + dt * (1 - g.position.y * 1.5));
+      if (g.position.y >= 0) this.rising.splice(i, 1);
+    }
+    const zTarget = [1, 1.17, 1.36, 1.58, 1.8][this.stage];
+    if (Math.abs(this.zoom - zTarget) > 0.003) {
+      this.zoom += (zTarget - this.zoom) * Math.min(1, dt * 2);
+      const cs = 1 + (this.zoom - 1) * 1.55;
+      const hs = 1 + (this.zoom - 1) * 1.2;
+      this.coneGroup.scale.set(cs, hs, cs);
+      this.coneGroup.position.y = -0.45;
+      this.spire.position.y = -(hs - 1) * 3.8;
+      this.spire.scale.set(1 + (this.zoom - 1) * 0.9, 1, 1 + (this.zoom - 1) * 0.9);
+    }
+
+    // Gentle rotation of Spirit Crystal & ring
+    this.crystalMesh.rotation.y += dt * 1.2;
+    this.crystalMesh.position.y = 0.34 + Math.sin(this.time * 2.4) * 0.03;
+    this.crystalRing.rotation.z -= dt * 0.8;
+
+    for (const b of this.bl) {
+      if (b.t === 0) {
+        if (!b.node) {
+          const m = mkMesh(gSph(0.13, 8, 6), 0xffd23a, 0, 1, 0, b.m, 0x886600);
+          m.visible = false;
+          b.node = { x: b.x, z: b.z, t: 2, hp: 0, re: 0, m, b, hit: 0 };
+        }
+        const bNode = b.node;
+        b.ripe = (b.ripe || 0) + dt;
+        const rT = Math.max(10, 22 - 3 * b.l);
+        if (b.ripe > rT) {
+          bNode.hp = 1;
+          bNode.m.visible = true;
+          bNode.m.scale.setScalar(1);
+          bNode.m.position.y = 1 + Math.sin(this.time * 4) * 0.08;
+        } else if (bNode.hp <= 0) {
+          bNode.m.visible = b.ripe > 3;
+          bNode.m.scale.setScalar(0.25 + 0.65 * Math.min(1, b.ripe / rT));
+          bNode.m.position.y = 0.9;
+        }
+      }
+    }
+    for (const d of this.drops) {
+      d.position.y -= dt * 2.2;
+      if (d.position.y < -1.6) d.position.y = 0;
+    }
+    for (const n of this.nodes) {
+      n.hit = Math.max(0, n.hit - dt);
+      if (n.hp <= 0 && (n.re -= dt) <= 0) {
+        n.hp = 3;
+        n.m.visible = true;
+        n.m.rotation.set(0, n.fa || 0, 0);
+        this.fx.burst(n.x, 0.4, n.z, 0x9be06a, 6, 1, 0.07);
+      }
+      this.nodeVis(n);
+    }
+  }
+
+  public stepVillagers(dt: number, adt: number): void {
+    for (const v of this.vs) {
+      const p: any = v.m.position;
+      if (v.hold) continue;
+      if ((v.drop || 0) > 0) {
+        v.drop = (v.drop || 0) - dt;
+        p.y = (Math.max(0, v.drop) / 2.5) * 4;
+        if (v.bal) v.bal.position.set(p.x, p.y + 1.4, p.z);
+        if (v.drop <= 0) {
+          this.fx.wave(p.x, p.z, 0xffffff, 0.9);
+          this.fx.burst(p.x, 0.1, p.z, 0xcbb48a, 8, 1, 0.1);
+        }
+        continue;
+      }
+      if (v.bal) {
+        v.bal.position.y += dt * 2.5;
+        if (v.bal.position.y > 12) {
+          this.scene.remove(v.bal);
+          v.bal = null;
+        }
+      }
+      if (v.job) v.pk = null;
+      if (v.br && (v.job || v.carry)) this.brEnd(v);
+      if (this.cb.onDiscipleStep) this.cb.onDiscipleStep(v, p, dt);
+      const inRtNow = this.cb.inRoutine ? this.cb.inRoutine(v) : false;
+      if (!v.br && !v.pk && !v.job && !v.carry && this.tools && !((v.drop || 0) > 0) && !inRtNow) {
+        v.brT = (v.brT == null ? rnd(5, 16) : v.brT) - dt;
+        if (v.brT <= 0) {
+          v.brT = rnd(13, 30);
+          this.brStart(v, p);
+        }
+      }
+      if (!v.br && !v.pk && !v.job && !v.carry && this.tools && !((v.drop || 0) > 0) && !inRtNow) {
+        v.pkT = (v.pkT == null ? rnd(8, 25) : v.pkT) - dt;
+        if (v.pkT <= 0) {
+          v.pkT = v.wk ? (v.role === 0 ? rnd(4, 9) : rnd(7, 16)) : rnd(35, 80);
+          const fp = v.wk ? this.bl.filter((b) => b.t === 35 && !b.dead) : null;
+          if (fp && fp.length && Math.random() < 0.85) {
+            const b = pick(fp);
+            const q = this.sideSpot(b.x, b.z, p, 0.62);
+            v.pk = { x: q.x, z: q.z, a: Math.atan2(b.x - q.x, b.z - q.z), t: 0, to: 14, sl: 0, td: 1 };
+            v.task = null;
+            v.w = v.n = 0;
+          } else {
+            const es = this.edgeSpot();
+            if (es) {
+              v.pk = { x: es.x, z: es.z, a: es.a, t: 0, to: 14, sl: Math.random() < 0.3 ? 1 : 0 };
+              v.task = null;
+              v.w = v.n = 0;
+            }
+          }
+        }
+      }
+
+      if (v.zt && !v.job) {
+        v.tx = v.zt.x;
+        v.tz = v.zt.z;
+        v.st = 0;
+      } else if (v.br && !v.job) {
+        v.tx = v.br.x;
+        v.tz = v.br.z;
+        if (!(v.br.t > 0) && (v.br.to -= dt) <= 0) this.brEnd(v);
+      } else if (v.pk && !v.job) {
+        v.tx = v.pk.x;
+        v.tz = v.pk.z;
+        if ((v.pk.to -= dt) <= 0) v.pk = null;
+      } else if ((v.look || 0) > 0 && !v.carry && (v.job || v.task)) {
+        v.look = (v.look || 0) - dt;
+        v.st = 0;
+        const bx = v.job ? v.job.x : v.task.n.x;
+        const bz = v.job ? v.job.z : v.task.n.z;
+        if (!v.lk) {
+          v.lk = this.nearSpot(bx, bz);
+          v.lw = rnd(0.7, 1.6);
+          if (Math.random() < 0.35) this.cb.pop(p.x, p.z, pick(['🤔', '👀', '🧐']));
+        }
+        if (Math.hypot(v.lk.x - p.x, v.lk.z - p.z) < 0.4 && (v.lw = (v.lw || 0) - dt) <= 0) v.lk = null;
+        v.tx = v.lk ? v.lk.x : p.x;
+        v.tz = v.lk ? v.lk.z : p.z;
+        if ((v.look || 0) <= 0) {
+          v.lk = null;
+          if (v.job) {
+            const q = this.sideSpot(v.job.x, v.job.z, p, 0.62);
+            v.tx = q.x;
+            v.tz = q.z;
+            v.jt = 0;
+          }
+        }
+      } else if (!v.job) {
+        this.gather(v, p);
+      } else if ((v.jt = (v.jt || 0) + dt) > 14) {
+        p.set(v.tx, 0, v.tz);
+      }
+
+      if (v.wk) {
+        if (!v.rp) {
+          v.rp = 1;
+          this.cb.pop(p.x, p.z, ['🌿', '🔨', '🧺'][v.role | 0] || '🔨');
+        }
+        if (v._c && !v.carry) {
+          v.rn = (v.rn || 0) + 1;
+          this.cb.pop(p.x, p.z, '+🪙');
+          if (v.rn >= (v.rq || (v.rq = 3 + ((Math.random() * 2) | 0)))) {
+            v.rn = 0;
+            v.rq = 0;
+            v.brT = 0;
+            v.tea = 1;
+          }
+        }
+        v._c = !!v.carry;
+        v.hb = (v.hb || 0) - dt;
+        v.hc = (v.hc || 0) - dt;
+        if ((v.hc || 0) <= 0) {
+          v.hc = 0.6;
+          if ((v.hb || 0) <= 0) {
+            for (const o of this.vs) {
+              const q = o.sx;
+              if (q && q.rt && q.rt.ph === 1 && q.st !== 'raid' && Math.hypot(o.m.position.x - p.x, o.m.position.z - p.z) < 2.2) {
+                v.hb = 10;
+                v.hc = 14;
+                this.cb.pop(p.x, p.z, pick(['😊', '💪']));
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      const dx = v.tx - p.x;
+      const dz = v.tz - p.z;
+      const d = Math.hypot(dx, dz);
+      v.st = (v.st || 0) + dt;
+      if (!v.job && v.st > 5) {
+        v.st = 0;
+        const s0 = this.spot();
+        v.tx = s0.x;
+        v.tz = s0.z;
+      }
+
+      const u = v.m.userData;
+      v.sh = (v.sh || 0) - dt;
+      const arR = (v.look || 0) > 0 ? 0.35 : v.job ? 0.55 : v.task ? (v.task.drop ? 0.75 : 0.55) : 0.35;
+      const stopR =
+        (v.br && v.br.t > 0) || (v.pk && v.pk.t > 0)
+          ? arR + 0.28
+          : (v.job || v.task) && !((v.look || 0) > 0)
+          ? arR + 0.05
+          : arR + 0.12;
+      const mvI = d > (v._mv ? arR : stopR) && !((v.sh || 0) > 0);
+      v._mv = mvI;
+      {
+        const mq = Math.hypot(p.x - (p.qx == null ? p.x : p.qx), p.z - (p.qz == null ? p.z : p.qz));
+        p.qx = p.x;
+        p.qz = p.z;
+        v.av = (v.av || 0) + (mq / Math.max(dt, 0.001) - (v.av || 0)) * (1 - Math.exp(-8 * adt));
+        const mvG = mvI && !((v.mg || 0) > 0.6 && v.av < 0.15);
+        v.mg = mvI ? (v.mg || 0) + dt : 0;
+        v.wb = (v.wb || 0) + ((mvG ? 1 : 0) - (v.wb || 0)) * (1 - Math.exp(-(mvG ? 16 : 14) * adt));
+      }
+      u.hm.visible = this.tools > 0 && !v.br;
+      this.stuck(p, mvI, 1.3, dt);
+      if (p.stk) {
+        p.stk = 0;
+        v.task = null;
+        v.w = v.n = 0;
+        v.fa = this.freeDir(p, v.tx, v.tz);
+        v.sh = 0.6;
+        if (!v.job) {
+          const s0 = this.spot();
+          v.tx = s0.x;
+          v.tz = s0.z;
+        }
+      }
+      if ((v.sh || 0) > 0 && v.fa != null) turn(v.m, v.fa, adt * 10);
+
+      let sw = 0,
+        a0 = 0,
+        a1 = 0,
+        ln = 0,
+        by = 0,
+        rz = 0,
+        hop = 0,
+        sitL = 0,
+        wb = 0;
+      if (mvI) {
+        const vs_ = (v.carry ? 1.15 : 1.3) * (v.sx && v.sx.p === 1 ? 1.4 : 1) * ((v.hb || 0) > 0 ? 1.35 : 1);
+        v.vs_ = vs_;
+        const [ux, uz] = this.steer(p, dx / d, dz / d, 0.12, d, true);
+        p.x += ux * vs_ * dt;
+        p.z += uz * vs_ * dt;
+        turn(v.m, Math.atan2(ux, uz), adt * 10);
+        v.wph = (v.wph == null ? v.ph : v.wph) + adt * (5.5 * vs_) * (0.35 + 0.65 * (v.wb || 0));
+        const ws = Math.sin(v.wph);
+        sw = ws * 0.7 * (v.wb || 0);
+        a0 = -sw;
+        a1 = sw;
+        ln = 0.1 * (v.wb || 0);
+        wb = ws * ws * 0.055 * (v.wb || 0);
+        if (v.carry || v.zc) {
+          a0 = -1.0;
+          a1 = -1.0;
+          ln = 0.2;
+          sw *= 0.85;
+        }
+      } else if (v.zp && !v.job) {
+        a0 = v.zp.a0;
+        a1 = v.zp.a1;
+        ln = v.zp.ln;
+      } else if (v.br && !v.job) {
+        const o = this.brPose(v, p, dt);
+        a0 = o.a0;
+        a1 = o.a1;
+        ln = o.ln;
+        by = o.by;
+        rz = o.rz;
+        hop = o.hop;
+        sitL = o.sitL;
+        sw = o.sw || 0;
+      } else if (v.pk && v.pk.td && !v.job && d < 0.5) {
+        const k = v.pk;
+        if (k.t === 0) {
+          k.t = 0.001;
+          this.cb.pop(p.x, p.z, '🌿');
+        }
+        k.t += dt;
+        turn(v.m, k.a, adt * 8);
+        const hw = Math.sin(this.atime * 6.5);
+        a0 = -0.5;
+        a1 = -1.6 + hw * 0.9;
+        ln = 0.45 + hw * 0.12;
+        if (k.t > 5) {
+          v.pk = null;
+          v.w = v.n = 0;
+          v.rest = 0;
+        }
+      } else if (v.pk && !v.job && d < 0.5) {
+        const k = v.pk;
+        if (k.t === 0) {
+          k.t = 0.001;
+          this.cb.pop(p.x, p.z, '😮');
+        }
+        k.t += dt;
+        turn(v.m, k.a, adt * 8);
+        const lean = Math.min(1, k.t / 0.25) * (k.t > 3.2 ? Math.max(0, 1 - (k.t - 3.2) / 0.2) : 1);
+        ln = 0.78 * lean + Math.sin(this.atime * 2.5) * 0.04 * lean;
+        a0 = a1 = -0.78 * lean - 0.1 + Math.sin(this.atime * 3) * 0.05;
+        if (k.sl && k.t > 1.6 && k.t < 2.7) {
+          if (k.sl === 1) {
+            k.sl = 2;
+            this.cb.pop(p.x, p.z, '😱');
+            this.fx.burst(p.x + Math.sin(k.a) * 0.4, 0, p.z + Math.cos(k.a) * 0.4, 0x8a6a4a, 6, 0.7, 0.08);
+          }
+          const w = Math.sin(this.atime * 26);
+          a0 = w * 1.9;
+          a1 = -w * 1.9;
+          ln = 0.78 + Math.sin(this.atime * 15) * 0.3;
+        }
+        if (k.t > 3.6) {
+          v.pk = null;
+          v.w = v.n = 0;
+          v.rest = 0;
+        }
+      } else if ((v.look || 0) > 0 && !v.carry && (v.job || v.task)) {
+        rz = Math.sin(this.atime * 2.2 + v.ph) * 0.12;
+        a0 = a1 = -0.25;
+        ln = -0.05;
+        turn(v.m, v.m.rotation.y + Math.sin(this.atime * 1.6 + v.ph) * 0.9, adt * 2.5);
+      } else if ((v.job || v.task) && d > (v.task && v.task.drop ? 0.8 : 0.6)) {
+        // approaching
+      } else if (v.job) {
+        const j = v.job;
+        const HT = j.ht || 6;
+        turn(v.m, Math.atan2(j.x - p.x, j.z - p.z), adt * 12);
+        if (!v.sc) v.sc = this.fx.scaffold(j.x, j.z);
+        if (!v.w) v.swp = 0;
+        v.swp = (v.swp || 0) + adt;
+        v.w += dt * (1 + (this.cb.getRestFlag() ? 0.5 : 0) + this.cb.getBuildSpeedBonus());
+        const k = (v.swp * 1.8) % 1;
+        const ss_ = (x: number) => {
+          x = Math.max(0, Math.min(1, x));
+          return x * x * (3 - 2 * x);
+        };
+        const u_ = ss_(k / 0.65);
+        const s_ = ss_((k - 0.65) / 0.18);
+        const r_ = ss_((k - 0.83) / 0.17);
+        a1 = lerp(lerp(-0.55, -2.55, u_), -0.55, s_);
+        a0 = -0.8;
+        ln = lerp(lerp(0.05, 0.02, u_), lerp(0.35, 0.05, r_), s_);
+        const n = Math.floor(v.swp * 1.8 + 0.18);
+        if (n > v.n) {
+          v.n = n;
+          const hx = lerp(p.x, j.x, 0.5);
+          const hz = lerp(p.z, j.z, 0.5);
+          this.fx.burst(hx, 0.35, hz, 0xffd23a, 5, 1.3, 0.05);
+          this.fx.burst(hx, 0.1, hz, 0xcbb48a, 2, 0.6, 0.1);
+        }
+        const q = v.sc.userData.p as THREE.Mesh;
+        const h = Math.min(1, v.w / HT);
+        q.scale.y = Math.max(0.01, h * 0.7);
+        q.position.y = h * 0.35;
+        if (v.w > HT) {
+          this.scene.remove(v.sc);
+          v.sc = null;
+          j.fn();
+          this.fx.wave(j.x, j.z, 0xffe08a, 1.1);
+          this.fx.burst(j.x, 0.8, j.z, 0xffe08a, 14, 1.6, 0.08);
+          this.job = null;
+          v.job = null;
+          v.w = 0;
+          v.n = 0;
+          v.rest = 1;
+        }
+      } else if (v.task) {
+        if (v.task.drop) {
+          const c = v.carry;
+          if (c.t === 2) this.food += c.q;
+          else if (c.t) this.stone += c.y;
+          else this.wood += c.y;
+          u.b.remove(c.m);
+          v.carry = v.task = null;
+          v.rest = 0;
+          const d0 = this.depot();
+          if (d0) this.fx.burst(d0.x, 0.4, d0.z, 0xffe08a, 5, 1, 0.06);
+          else this.groundPile(c.t, p.x + rnd(-0.12, 0.12), p.z + rnd(-0.12, 0.12));
+        } else {
+          const n = v.task.n as ResourceNode;
+          turn(v.m, Math.atan2(n.x - p.x, n.z - p.z), adt * 12);
+          if (!v.w) v.swp = 0;
+          v.swp = (v.swp || 0) + adt;
+          v.w += dt;
+          const k = (v.swp * 1.8) % 1;
+          const ss_ = (x: number) => {
+            x = Math.max(0, Math.min(1, x));
+            return x * x * (3 - 2 * x);
+          };
+          const u_ = ss_(k / 0.65);
+          const s_ = ss_((k - 0.65) / 0.18);
+          const r_ = ss_((k - 0.83) / 0.17);
+          const ty = n.t;
+          if (ty === 2) {
+            a0 = -1.15 + Math.sin(this.atime * 9) * 0.18;
+            a1 = -1.3 + Math.cos(this.atime * 9) * 0.22;
+            ln = 0.6 + Math.sin(Math.min(1, (v.swp % 2) / 2) * Math.PI) * 0.3;
+            by = -0.03;
+          } else if (ty === 0) {
+            a1 = lerp(lerp(-0.5, -2.35, u_), -0.5, s_);
+            a0 = lerp(lerp(-0.9, -1.3, u_), -0.9, s_);
+            ln = lerp(lerp(0.02, -0.06, u_), lerp(0.3, 0.02, r_), s_);
+            rz = lerp(lerp(0, -0.14, u_), lerp(0.18, 0, r_), s_);
+          } else {
+            a1 = lerp(lerp(lerp(-0.4, -2.9, u_), 0.05, s_), -0.4, r_);
+            a0 = a1 * 0.85 - 0.05;
+            ln = lerp(lerp(0, -0.14, u_), lerp(0.52, 0, r_), s_);
+            by = lerp(0, lerp(-0.05, 0, r_), s_);
+            hop = u_ * (1 - s_) * 0.045;
+          }
+          const c = Math.floor(v.swp * 1.8 + 0.18);
+          if (c > v.n) {
+            v.n = c;
+            n.hit = 0.2;
+            this.fx.burst(n.x + 0.2, 0.35, n.z, [0xc98a4a, 0xc0c4c8, 0xf2c94c][n.t], 5, 1.2, 0.07);
+          }
+          if (v.w > (n.t === 2 || this.tools ? 2 : 3.5)) {
+            if (n.t === 2 && n.b) {
+              n.hp = 0;
+              n.m.visible = false;
+              n.b.ripe = 0;
+              v.carry = {
+                t: 2,
+                q: Math.round(4 * n.b.l * (1 + 0.2 * this.BAK)),
+                m: mkMesh(gSph(0.15, 8, 6), 0xf2c94c, 0, 0.46, -0.18, u.b),
+              };
+            } else {
+              if (--n.hp <= 0) {
+                n.re = n.rt = n.t ? 60 : 40;
+                this.fx.burst(n.x, 0.4, n.z, n.t ? 0x9aa0a6 : 0x3fae4a, 16, 1.8, 0.13);
+              }
+              const carryMesh = n.t
+                ? mkMesh(gBox(0.26, 0.22, 0.2), 0x9aa0a6, 0, 0.42, -0.2, u.b)
+                : mkMesh(new THREE.CylinderGeometry(0.08, 0.08, 0.42, 6), 0xa9713a, 0, 0.46, -0.18, u.b);
+              if (!n.t) carryMesh.rotation.z = Math.PI / 2;
+              v.carry = {
+                t: n.t,
+                y: (this.tools ? 3 : 1) + Math.min(3, Math.ceil(this.SW / 2)),
+                m: carryMesh,
+              };
+            }
+            v.task = null;
+            v.w = v.n = 0;
+          }
+        }
+      } else {
+        const s0 = this.spot();
+        v.tx = s0.x;
+        v.tz = s0.z;
+      }
+
+      const sk =
+        (mvI ? '1' : '0') +
+        (v.br ? v.br.k : '') +
+        (v.job ? 'j' : '') +
+        (v.task ? (v.task.drop ? 'd' : 'g' + v.task.n.t) : '') +
+        (v.carry ? 'c' : '') +
+        (v.pk ? 'p' : '');
+      if (sk !== v.sk) {
+        v.sk = sk;
+        v.bl = 0.3;
+      }
+      v.bl = Math.max(0, (v.bl || 0) - adt);
+      const P_ =
+        v.ps || (v.ps = { a0: 0, a1: 0, ln: 0, by: 0, rz: 0, hop: 0, sitL: 0, wb: 0, sw: 0 });
+      const kk = 1 - Math.exp(-((v.bl || 0) > 0 ? 11 : 18) * adt);
+      P_.sw = (P_.sw || 0) + (sw - (P_.sw || 0)) * kk;
+      sw = P_.sw;
+      P_.a0 += (a0 - P_.a0) * kk;
+      P_.a1 += (a1 - P_.a1) * kk;
+      P_.ln += (ln - P_.ln) * kk;
+      P_.by += (by - P_.by) * kk;
+      P_.rz += (rz - P_.rz) * kk;
+      P_.hop += (hop - P_.hop) * kk;
+      P_.sitL += (sitL - P_.sitL) * kk;
+      P_.wb += (wb - P_.wb) * kk;
+      a0 = P_.a0;
+      a1 = P_.a1;
+      ln = P_.ln;
+      by = P_.by;
+      rz = P_.rz;
+      hop = P_.hop;
+      sitL = P_.sitL;
+      wb = P_.wb;
+
+      const lg = Math.min(1, Math.abs(sitL) / 1.45);
+      u.leg[0].rotation.x = sitL + sw * (1 - lg);
+      u.leg[1].rotation.x = sitL - sw * (1 - lg);
+      u.arm[0].rotation.x = a0;
+      u.arm[1].rotation.x = a1;
+      u.b.rotation.x = ln;
+      u.b.rotation.z =
+        rz + (v.pk && v.pk.sl === 2 && v.pk.t > 1.6 && v.pk.t < 2.7 ? Math.sin(this.atime * 30) * 0.2 : 0);
+      u.b.position.y = by;
+      p.y = ((p.ghost || 0) > 0 ? Math.sin((p.ghost / 0.8) * Math.PI) * 0.8 : wb) + this.jy(p) + hop;
+    }
+
+    this.wave = Math.floor(this.popN / 2) + this.stage;
+    this.sepAll();
+    this.sepAll();
+    this.sepAll();
+  }
+
+  private bHeight(b: BuildingEntry): number {
+    if (b.t === 4) return [0.4, 0.5, 0.6, 0.9][Math.min(3, b.l - 1)];
+    if (b.t === 2) return [0.9, 1.25, 1.3, 3.4][Math.min(3, b.l - 1)];
+    if (b.t === 1) return [0.5, 0.6, 1.4, 1.6][Math.min(3, b.l - 1)];
+    if (b.t >= 15 && b.t <= 20) return [0.7, 0.85, 1.05, 1.3][Math.min(3, b.l - 1)];
+    if (DEC.includes(b.t)) {
+      return ({ 9: 0.2, 10: 0.6, 11: 0.55, 12: 0.9, 13: 1, 14: 0.7, 21: 0.5, 22: 0.9, 23: 1, 24: 0.75, 25: 0.3, 27: 0.7 } as Record<number, number>)[b.t] || 0.5;
+    }
+    if (b.t >= 5 && b.t <= 8) return 0.55 + 0.12 * b.l;
+    if (b.t === 3) return 0.45 + 0.12 * b.l;
+    return 0.6 + 0.08 * Math.min(4, b.l);
+  }
+
+  public xray(cam: THREE.Camera, xrEnabled: boolean): void {
+    cam.updateMatrixWorld();
+    const M = cam.matrixWorldInverse;
+    const us: [number, number, number][] = [];
+    for (const v of this.vs) {
+      if (!v.hold) {
+        this._vUnit.set(v.m.position.x, 0.4, v.m.position.z).applyMatrix4(M);
+        us.push([this._vUnit.x, this._vUnit.y, this._vUnit.z]);
+      }
+    }
+    const occ: [any, THREE.Object3D, number, number, number][] = [];
+    for (const b of this.bl) {
+      const bh = this.bHeight(b);
+      if (b.in && bh >= 0.45) occ.push([b, b.in, b.x, b.z, bh]);
+    }
+    for (const n of this.nodes) {
+      if (n.hp > 0 && !n.t) occ.push([n, n.m, n.x, n.z, 1.3]);
+    }
+    for (const [o, g, x, z, h] of occ) {
+      this._vBase.set(x, 0, z).applyMatrix4(M);
+      this._vTop.set(x, h, z).applyMatrix4(M);
+      let hit = false;
+      for (const u of us) {
+        if (Math.abs(u[0] - this._vBase.x) < 0.62 && u[1] > this._vBase.y - 0.2 && u[1] < this._vTop.y + 0.2 && u[2] < this._vBase.z - 0.1) {
+          hit = true;
+          break;
+        }
+      }
+      if (o.xg !== g) {
+        o.xg = g;
+        o.xo = 1;
+      }
+      const tg = hit && xrEnabled ? 0.3 : 1;
+      if (Math.abs(o.xo - tg) > 0.01) {
+        o.xo += (tg - o.xo) * 0.2;
+        const op = o.xo;
+        g.traverse((m) => {
+          const mesh = m as THREE.Mesh;
+          if (mesh.isMesh && mesh.material) {
+            const mat = mesh.material as THREE.MeshStandardMaterial;
+            mat.transparent = op < 0.99;
+            mat.opacity = op;
+            mat.depthWrite = true;
+          }
+        });
+      }
+    }
+  }
+}

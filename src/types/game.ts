@@ -1,0 +1,249 @@
+import type * as THREE from 'three';
+
+export interface TileCoord {
+  i: number;
+  j: number;
+  x: number;
+  z: number;
+}
+
+export interface BuildingEntry {
+  i: number;
+  j: number;
+  t: number;
+  l: number;
+  x: number;
+  z: number;
+  m: THREE.Group;
+  in?: THREE.Group;
+  bar?: THREE.Mesh;
+  mh: number;
+  hp: number;
+  pop: number;
+  hit?: number;
+  dead?: number;
+  ripe?: number;
+  node?: ResourceNode;
+  xg?: THREE.Group;
+  xo?: number;
+}
+
+export interface ResourceNode {
+  x: number;
+  z: number;
+  t: number; // 0: wood, 1: stone, 2: food
+  m: THREE.Object3D;
+  hp: number;
+  re: number;
+  rt?: number;
+  hit: number;
+  fa?: number;
+  b?: BuildingEntry;
+  xg?: THREE.Object3D;
+  xo?: number;
+}
+
+export type GearSlot = 'weapon' | 'helm' | 'armor' | 'boots' | 'bracelet';
+
+export interface GearItem {
+  id: string;
+  slot: GearSlot;
+  name: string;
+  rarity: 0 | 1 | 2 | 3; // 0: common, 1: spirit, 2: precious, 3: immortal
+  ln?: number; // 0..4 required only when slot === 'weapon'
+  lv: number; // power tier based on sect stage / world tier when rolled
+  stats: number[]; // [hp, atk, def, spd, qi, array]
+  icon: string;
+}
+
+export interface DiscipleData {
+  lv: number;
+  ex: number;
+  t: number; // tier 0..4
+  ln: number; // lineage -1..4
+  s: number[]; // [maxHp, atk, def, spd, qi, array]
+  hp: number;
+  st: 'home' | 'heal' | 'raid';
+  isl: number;
+  r?: number; // rarity 0..3
+  p?: number; // physique 0..3
+  eq?: Partial<Record<GearSlot, GearItem>>;
+  ko?: number | { ph: number; t: number; rc?: number; rs?: VillagerEntity | null; rp?: number; wv?: number; i?: number; tx?: number; tz?: number };
+  out?: number;
+  rt?: { ph: number; t: number; w: number; cam: number; dst?: any } | null;
+  bf?: { k: number; cam?: number } | null;
+  jb?: number;
+  mo?: number;
+  fm?: number;
+  ms?: number;
+  dao?: { t: number } | null;
+  as?: { ph: number; t: number; w: number; ex: number; ez: number; a: number; hx: number; hz: number; d?: number } | null;
+}
+
+export interface AvatarRig {
+  g: number;
+  w: number;
+  a: number;
+  plus: number;
+  ln?: number;
+  eqVis?: string;
+  master?: number;
+  grp: THREE.Group;
+  body?: THREE.Group;
+  leg: THREE.Group[];
+  arm: THREE.Group[];
+  sw?: THREE.Group;
+  cp?: THREE.Group;
+  ring?: THREE.Mesh | null;
+  bar?: THREE.Mesh;
+  blob?: THREE.Mesh;
+  hp: number;
+  tl?: THREE.Group;
+  tur?: THREE.Group;
+  lod?: THREE.Group;
+  lp?: any;
+  ed?: { x: number; z: number } | null;
+  ld?: number;
+  mvg?: boolean;
+  landT?: number;
+  wt?: number;
+  cd?: number;
+  swt?: number;
+  swD?: number;
+  ch?: number[];
+  ci?: number;
+  combo?: number;
+  drawn?: number;
+  pz?: number[];
+  cpk?: number;
+}
+
+export interface VillagerEntity {
+  m: THREE.Group;
+  tx: number;
+  tz: number;
+  job: any;
+  w: number;
+  n: number;
+  ph: number;
+  wk: number;
+  role: number;
+  sx?: DiscipleData;
+  av2?: AvatarRig;
+  ob?: THREE.Object3D | null;
+  au_?: THREE.Group | null;
+  hold?: number;
+  drop?: number;
+  bal?: THREE.Object3D | null;
+  task?: any;
+  carry?: any;
+  rest?: number;
+  look?: number;
+  lk?: any;
+  st?: number;
+  jt?: number;
+  br?: any;
+  pk?: any;
+  zt?: { x: number; z: number } | null;
+  zp?: { a0: number; a1: number; ln: number } | null;
+  zc?: number;
+  fe?: any;
+  ch?: any;
+  cD?: number;
+  cs?: number;
+  fT?: number;
+  brT?: number;
+  pkT?: number;
+  tea?: number;
+  rp?: number;
+  _c?: boolean;
+  rn?: number;
+  rq?: number;
+  hb?: number;
+  hc?: number;
+  sh?: number;
+  fa?: number | null;
+  _mv?: boolean;
+  av?: number;
+  mg?: number;
+  wb?: number;
+  wph?: number;
+  vs_?: number;
+  swp?: number;
+  sc?: THREE.Group | null;
+  sk?: any;
+  bl?: number;
+  ps?: any;
+  kr?: THREE.Group | null;
+  dg?: THREE.Group | null;
+  ds?: THREE.Group | null;
+  db?: THREE.Mesh | null;
+  dorb?: THREE.Mesh | null;
+  rsT?: { x: number; z: number; k: number } | null;
+  rsp?: number;
+  lw?: number;
+}
+
+export interface IslandZone {
+  lr: string;
+  n: string;
+  p: number[];
+  req: number;
+  hp: number;
+  atk: number;
+  mhp: number;
+  matk: number;
+  gv: number;
+  ess: number;
+  co: number;
+  u: number;
+  c: number;
+}
+
+export interface SectState {
+  es: number;
+  pol: number;
+  un: number;
+  m: number[];
+  au: number[];
+  dis: (DiscipleData | null)[];
+  sd: number[];
+  k: number[];
+  v3?: number;
+  v4?: number;
+  v5?: number;
+  v6?: number;
+  raid?: number;
+  rest?: number;
+  need?: number;
+  keep?: number;
+  wt?: number;
+  asc?: number;
+  tomb?: number;
+  bx?: number;
+  mat: { b: number; h: number; d: number; bv?: number };
+  bh?: number[][];
+  eqInv?: GearItem[];
+}
+
+export interface SaveData {
+  v: number;
+  at: number;
+  seed: number;
+  stage: number;
+  gems: number;
+  wood: number;
+  stone: number;
+  food: number;
+  tools: number;
+  wave: number;
+  wt: number;
+  time: number;
+  kills: number;
+  qi: number;
+  main: number;
+  won: number;
+  pop: number;
+  sx: SectState | null;
+  bl: { t: number; i: number; j: number; l: number }[];
+}

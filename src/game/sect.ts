@@ -1,0 +1,2510 @@
+import * as THREE from 'three';
+import {
+  AUC,
+  BN,
+  CH,
+  CP,
+  LN,
+  MV,
+  PH,
+  PI,
+  RSB,
+  RSM,
+  RT,
+  TC,
+  ZCOLS,
+} from './constants';
+import {
+  canEquipGear,
+  effStats,
+  GEAR_RARITY_NAME,
+  GEAR_SLOTS,
+  gearSalvageValue,
+  gearScore,
+  rollGearItem,
+} from './gear';
+import { createLabelSprite, gBox, gCyl, gSph, grp, mkMesh, pbrMat } from './materials';
+import { buildSectHall } from './models/buildings';
+import { buildBossMesh, buildMonsterMesh, dressAvatar } from './models/characters';
+import { buildMonsterIsland } from './models/islands';
+import { lerp, pick, rnd, turn, WorldState } from './world';
+import type {
+  AvatarRig,
+  BuildingEntry,
+  DiscipleData,
+  GearItem,
+  GearSlot,
+  IslandZone,
+  SectState,
+  VillagerEntity,
+} from '../types/game';
+
+export const MC = [0, 0.4, -22.5];
+export const ZP = (i: number): number[] =>
+  i < 4 ? [[0, 0.4, -17.5], [5, 0.4, -22.5], [-5, 0.4, -22.5], [0, 0.4, -27.5]][i] : [0, 0.4, -27.5];
+
+const gf = (L: number) => (L <= 0 ? 0 : L < 10 ? L : 15 * Math.pow(3, (L - 10) / 10));
+const ip = (P_: [number, number][], x: number) => {
+  if (x <= P_[0][0]) return P_[0][1];
+  for (let k = 1; k < P_.length; k++) {
+    if (x <= P_[k][0]) {
+      const a = P_[k - 1];
+      const b = P_[k];
+      return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]);
+    }
+  }
+  return P_[P_.length - 1][1];
+};
+export const NB: Record<number, { c: number; m: Record<string, number> }> = {
+  35: { c: 40, m: { b: 2 } },
+  36: { c: 50, m: { b: 3, h: 1 } },
+  37: { c: 60, m: { d: 2 } },
+  38: { c: 80, m: { h: 3, e: 2 } },
+  39: { c: 45, m: { b: 2, d: 1 } },
+  40: { c: 100, m: { e: 5 } },
+};
+
+const KCR = 7;
+const KMD = 8;
+const LR = ['Lv.1–15', 'Lv.16–35', 'Lv.36–60', 'Lv.61–999+'];
+
+export interface SectCallbacks {
+  getGems: () => number;
+  addGems: (delta: number) => void;
+  getMain: () => number;
+  getRun: () => boolean;
+  getPaused: () => boolean;
+  getUz: () => number;
+  toast: (s: string) => void;
+  tk: (msg: string, isl?: number) => void;
+  pop: (x: number, z: number, text: string) => void;
+  story: (k: number) => void;
+  onUiSync: () => void;
+  onExpandFromSect: (cost: [number, number, number]) => void;
+  onShake: (v: number) => void;
+  sfxLvl: () => void;
+}
+
+export class SectSystem {
+  public scene: THREE.Scene;
+  public world: WorldState;
+  public cb: SectCallbacks;
+
+  public st: SectState;
+  public IS: IslandZone[] = [];
+  public bossHP: { hp: number; rs: number }[][] = [];
+  public MN: { hp: number; mh: number; rs: number; k: number }[][] = [];
+  public bms: THREE.Group[] = [];
+  public mnm: THREE.Group[] = [];
+  public MG: THREE.Group & { au?: THREE.Mesh };
+
+  public v = 0; // 0 = Sky Sect, 1 = Monster Island
+  public vi = 0; // active monster zone 0..3
+  public q = 1; // pending recruit queue
+  public cps = 0;
+  public tn = 0;
+  public FAR = 0;
+
+  private hall: THREE.Group;
+  private sg: THREE.Sprite;
+  private ml: THREE.Sprite;
+  public MA: AvatarRig;
+  private MP: {
+    s: string;
+    t: number;
+    d: number;
+    ch: number[] | null;
+    ci: number;
+    cd: number;
+    swt: number;
+    swD: number;
+    cb: number;
+    dr: number;
+    fx: number;
+    bt: number;
+    pz: number[] | null;
+    hx: number;
+    hz: number;
+    x: number;
+    z: number;
+    gx: number;
+    gz: number;
+  };
+
+  private W_: Record<number, { t: number; gap: number; hp: number }> = {};
+  private fzW = 0;
+  private fz = 0;
+  private aT = 0;
+  private sT = 0;
+  private fH = 0;
+  private koHint = 0;
+  private frTime = 0;
+
+  private LB = gBox(0.24, 0.34, 0.16);
+  private LH = gSph(0.1, 6, 5);
+  private LHM = new THREE.MeshBasicMaterial({ color: 0xe8b48a });
+  private LM: Record<number, THREE.MeshBasicMaterial> = {};
+
+  constructor(scene: THREE.Scene, world: WorldState, savedSx: SectState | null, mainGender: number, cb: SectCallbacks) {
+    this.scene = scene;
+    this.world = world;
+    this.cb = cb;
+
+    this.st = {
+      es: 0,
+      pol: 2,
+      un: 4,
+      m: [1, 1, 1, 1],
+      au: [1, 1, 1, 0],
+      dis: [],
+      sd: [],
+      k: [0, 0, 0, 0],
+      mat: { b: 0, h: 0, d: 0 },
+      eqInv: [],
+    };
+    if (savedSx) {
+      Object.assign(this.st, savedSx);
+    }
+    this.st.sd = this.st.sd || [];
+    this.st.k = this.st.k || [0, 0, 0, 0];
+    this.st.eqInv = this.st.eqInv || [];
+    if (!this.st.v3) {
+      this.st.v3 = 1;
+      this.st.raid = 1;
+    }
+    if (!this.st.v6) {
+      this.st.v6 = 1;
+      (this.st.dis || []).forEach((d) => {
+        if (d && d.p === 2 && d.s) {
+          d.s[0] *= 1.35;
+          d.hp = d.s[0];
+        }
+      });
+    }
+    if (!this.st.v5) {
+      this.st.v5 = 1;
+      (this.st.dis || []).forEach((d) => {
+        if (d && d.ln === 2) d.ln = 4;
+      });
+    }
+    if (!this.st.v4) {
+      this.st.v4 = 1;
+      this.st.keep = Math.min(10, (this.st.dis || []).filter(Boolean).length);
+    }
+    this.st.mat = this.st.mat || { b: 0, h: 0, d: 0 };
+    this.st.un = 4;
+    this.st.wt = this.st.wt || 0;
+    this.st.asc = this.st.asc || 0;
+    for (const k of [10, 15, 20]) if (!this.st.sd.includes(k)) this.st.sd.push(k);
+
+    this.MG = buildMonsterIsland(scene, MC, ZP);
+    while (this.IS.length <= this.st.un) this.addIsland();
+
+    // Sect Hall + Master
+    this.hall = buildSectHall();
+    this.hall.position.set(world.BX, 0, world.BZ);
+    scene.add(this.hall);
+
+    this.sg = createLabelSprite('🏯 สำนักเซียนลอยฟ้า', 1.9);
+    this.sg.position.set(world.BX, 1.55, world.BZ);
+    scene.add(this.sg);
+
+    const mh = (() => {
+      const px = world.BX - 0.6;
+      const pz = world.BZ + 0.85;
+      if (world.onLand(px, pz) && !world.onRiver(px, pz, 0.18)) return { x: px, z: pz };
+      return world.sideSpot(world.BX, world.BZ, { x: px, z: pz }, 0.78);
+    })();
+    this.MA = { g: mainGender, w: 4, a: 4, plus: 3, master: 1, grp: new THREE.Group(), leg: [], arm: [], hp: 1 };
+    scene.add(this.MA.grp);
+    this.MA.grp.scale.setScalar(0.37);
+    dressAvatar(this.MA);
+    this.MA.grp.position.set(mh.x, 0, mh.z);
+    this.MA.grp.rotation.y = 0.5;
+
+    this.ml = createLabelSprite('🧙 อาจารย์', 1.15);
+    this.ml.position.set(mh.x, 0.92, mh.z);
+    scene.add(this.ml);
+
+    this.MP = {
+      s: 'idle',
+      t: 0,
+      d: 3,
+      ch: null,
+      ci: 0,
+      cd: 0,
+      swt: 0,
+      swD: 0.4,
+      cb: 0,
+      dr: 0,
+      fx: 0,
+      bt: 0,
+      pz: null,
+      hx: mh.x,
+      hz: mh.z,
+      x: mh.x,
+      z: mh.z,
+      gx: mh.x,
+      gz: mh.z,
+    };
+
+    this.aura();
+  }
+
+  public pack(): SectState {
+    this.st.dis = this.world.vs.map((v) =>
+      v.wk
+        ? null
+        : v.sx
+        ? Object.assign({}, v.sx, { s: v.sx.s.slice(), st: 'home' as const, isl: -1, ko: 0, out: 0 })
+        : this.fresh()
+    );
+    this.st.bh = this.bossHP.map((a) => a.map((b) => b.hp));
+    return JSON.parse(JSON.stringify(this.st));
+  }
+
+  public fresh(): DiscipleData {
+    return { lv: 1, ex: 0, t: 0, ln: -1, s: [40, 4, 2, 3, 3, 2], hp: 40, st: 'home', isl: -1, eq: {} };
+  }
+
+  public el_ = () => this.world.vs.filter((v) => !v.wk);
+  public eid = (v: VillagerEntity) => this.el_().indexOf(v) + 1;
+  public BL = (t: number) => {
+    const b = this.world.bl.find((x) => x.t === t && !x.dead);
+    return b ? b.l : 0;
+  };
+  public bc = (t: number) => this.world.bl.reduce((a, b) => a + (b.t === t ? b.l : 0), 0);
+  public drm = () => Math.min(10, Math.max(3 + this.BL(40), this.st.keep || 0));
+  public crf = () => Math.min(20, 0.1 * gf(this.BL(40)));
+  public dq = () => 1 + 0.05 * Math.max(0, this.BL(40) - 7);
+  public eqMul = () => {
+    const L = this.BL(40);
+    return L > 7 ? 1 + 0.1 * gf(L - 7) : 1;
+  };
+  public fgm = () => 1 + 0.12 * gf(this.BL(38));
+  public pdisc = () =>
+    ip(
+      [
+        [0, 0],
+        [1, 0.067],
+        [5, 0.267],
+        [10, 0.5],
+        [20, 0.667],
+        [30, 0.833],
+        [50, 1],
+      ],
+      this.BL(37)
+    );
+  public pc = (d: DiscipleData) =>
+    Math.ceil(30 * (d.t + 1) * (1 - 0.1 * Math.min(4, this.bc(32))) * (1 - this.pdisc()));
+
+  public maxHpOf(d: DiscipleData): number {
+    return effStats(d)[0];
+  }
+
+  public cp(d: DiscipleData): number {
+    const s = effStats(d);
+    return Math.round((s[0] / 4 + s[1] * 2 + s[2] * 2 + s[3] + s[4] + s[5]) * this.eqMul());
+  }
+
+  public sectCP = () => this.world.vs.reduce((n, v) => n + (v.sx ? this.cp(v.sx) : 0), 0);
+  private gmul = () => 1 + 0.06 * (this.st.tomb || 0);
+  private dmul = () => 1 + 0.04 * (this.st.tomb || 0);
+  private WTF = () => Math.pow(2, this.st.wt || 0);
+
+  public hv = (k: string) => (k === 'e' ? this.st.es : (this.st.mat as Record<string, number>)[k] || 0);
+
+  public nbCost(t: number, L: number) {
+    return {
+      c: Math.round(NB[t].c * Math.pow(1.18, L - 1)),
+      m: Object.entries(NB[t].m).map(([k, v]) => [k, v * L] as [string, number]),
+    };
+  }
+
+  public nbCan(o: { c: number; m: [string, number][] }): boolean {
+    return this.cb.getGems() >= o.c && o.m.every(([k, v]) => this.hv(k) >= v);
+  }
+
+  private useB(n: number): void {
+    const m = this.st.mat;
+    const a = m.b ? (m.bv || 0) / m.b : 0;
+    m.b -= n;
+    m.bv = Math.max(0, (m.bv || 0) - a * n);
+  }
+
+  private nbPay(o: { c: number; m: [string, number][] }): void {
+    this.cb.addGems(-o.c);
+    for (const [k, v] of o.m) {
+      if (k === 'e') this.st.es -= v;
+      else if (k === 'b') this.useB(v);
+      else (this.st.mat as Record<string, number>)[k] -= v;
+    }
+  }
+
+  public nbProposal(canBuild: boolean): { t: number; L: number; b?: BuildingEntry; pay: () => void } | null {
+    let best: { t: number; L: number; b?: BuildingEntry; o: { c: number; m: [string, number][] } } | null = null;
+    let bs = -1e9;
+    const near = this.el_().length >= this.world.eliteCap - 1;
+    const W: Record<number, number> = { 35: 3, 36: 2.4, 37: 2, 38: 2, 39: 1.6, 40: 2 };
+    for (const t of [35, 36, 37, 38, 39, 40]) {
+      const b = this.world.bl.find((x) => x.t === t && !x.dead);
+      if (!b && !canBuild) continue;
+      const L = b ? b.l + 1 : 1;
+      const o = this.nbCost(t, L);
+      if (!this.nbCan(o)) continue;
+      let sc = W[t] + (b ? 0 : 3) - (b ? L * 0.12 : 0) + Math.random() * 0.4;
+      if (t === 40 && near) sc += 4;
+      if (t === 36 && this.st.mat.b >= 3) sc += 1;
+      if (t === 37 && this.st.mat.d >= 2) sc += 0.8;
+      if (t === 38 && this.st.mat.h >= 3) sc += 0.8;
+      if (sc > bs) {
+        bs = sc;
+        best = { t, L, b, o };
+      }
+    }
+    return best ? { t: best.t, L: best.L, b: best.b, pay: () => this.nbPay(best!.o) } : null;
+  }
+
+  /* ===== Gear Gacha & Equipping ===== */
+  public gachaPull(mode: 'coin1' | 'coin5' | 'ess1'): GearItem[] | null {
+    const gems = this.cb.getGems();
+    if (mode === 'coin1') {
+      if (gems < 80) {
+        this.cb.toast('🪙 เหรียญไม่พอ (ต้องใช้ 80 🪙)');
+        return null;
+      }
+      this.cb.addGems(-80);
+    } else if (mode === 'coin5') {
+      if (gems < 360) {
+        this.cb.toast('🪙 เหรียญไม่พอ (ต้องใช้ 360 🪙)');
+        return null;
+      }
+      this.cb.addGems(-360);
+    } else {
+      if (this.st.es < 5) {
+        this.cb.toast('🔮 แก่นอสูรไม่พอ (ต้องใช้ 5 🔮)');
+        return null;
+      }
+      this.st.es -= 5;
+    }
+
+    const sectPower = 1 + this.world.stage + (this.st.wt || 0) * 2 + Math.floor(this.BL(38) / 3);
+    const count = mode === 'coin5' ? 5 : 1;
+    const tier = mode === 'ess1' ? 'premium' : 'normal';
+    const items: GearItem[] = [];
+    const inv = (this.st.eqInv = this.st.eqInv || []);
+    for (let i = 0; i < count; i++) {
+      const it = rollGearItem({ tier, sectLevel: sectPower });
+      inv.unshift(it);
+      items.push(it);
+    }
+    this.cb.sfxLvl();
+    this.cb.onUiSync();
+    return items;
+  }
+
+  public equipItem(v: VillagerEntity, itemId: string): boolean {
+    const d = v.sx;
+    if (!d) return false;
+    const inv = (this.st.eqInv = this.st.eqInv || []);
+    const idx = inv.findIndex((x) => x.id === itemId);
+    if (idx < 0) return false;
+    const item = inv[idx];
+    const check = canEquipGear(d, item);
+    if (!check.ok) {
+      this.cb.toast('❌ ' + (check.reason || 'ไม่สามารถสวมใส่ได้'));
+      return false;
+    }
+    d.eq = d.eq || {};
+    const prev = d.eq[item.slot];
+    inv.splice(idx, 1);
+    if (prev) inv.push(prev);
+    d.eq[item.slot] = item;
+    const maxHp = this.maxHpOf(d);
+    d.hp = Math.min(maxHp, d.hp + (item.stats[0] || 0));
+    this.orb(v);
+    this.cb.pop(v.m.position.x, v.m.position.z, `${item.icon} ${item.name}`);
+    this.cb.onUiSync();
+    return true;
+  }
+
+  public unequipItem(v: VillagerEntity, slot: GearSlot): boolean {
+    const d = v.sx;
+    if (!d || !d.eq || !d.eq[slot]) return false;
+    const prev = d.eq[slot]!;
+    delete d.eq[slot];
+    const inv = (this.st.eqInv = this.st.eqInv || []);
+    inv.unshift(prev);
+    d.hp = Math.min(this.maxHpOf(d), d.hp);
+    this.orb(v);
+    this.cb.onUiSync();
+    return true;
+  }
+
+  public autoEquipDisciple(v: VillagerEntity): number {
+    const d = v.sx;
+    if (!d) return 0;
+    const inv = (this.st.eqInv = this.st.eqInv || []);
+    d.eq = d.eq || {};
+    let changed = 0;
+    for (const slot of GEAR_SLOTS) {
+      const candidates = inv
+        .filter((it) => it.slot === slot && canEquipGear(d, it).ok)
+        .sort((a, b) => gearScore(b) - gearScore(a));
+      if (!candidates.length) continue;
+      const best = candidates[0];
+      const current = d.eq[slot];
+      if (!current || gearScore(best) > gearScore(current)) {
+        this.equipItem(v, best.id);
+        changed++;
+      }
+    }
+    if (changed) {
+      this.cb.toast(`✨ สวมใส่อุปกรณ์ที่ดีที่สุด ${changed} ชิ้นให้ศิษย์ #${this.eid(v)}`);
+    } else {
+      this.cb.toast('ยังไม่มีอุปกรณ์ที่แกร่งกว่าที่ใส่อยู่');
+    }
+    return changed;
+  }
+
+  public salvageItem(itemId: string): number {
+    const inv = (this.st.eqInv = this.st.eqInv || []);
+    const idx = inv.findIndex((x) => x.id === itemId);
+    if (idx < 0) return 0;
+    const it = inv[idx];
+    const val = gearSalvageValue(it);
+    inv.splice(idx, 1);
+    this.cb.addGems(val);
+    this.cb.onUiSync();
+    return val;
+  }
+
+  public salvageLowRarity(maxRarity: 0 | 1 = 0): number {
+    const inv = (this.st.eqInv = this.st.eqInv || []);
+    let total = 0;
+    let cnt = 0;
+    for (let i = inv.length - 1; i >= 0; i--) {
+      if (inv[i].rarity <= maxRarity) {
+        total += gearSalvageValue(inv[i]);
+        inv.splice(i, 1);
+        cnt++;
+      }
+    }
+    if (cnt > 0) {
+      this.cb.addGems(total);
+      this.cb.toast(`♻️ ย่อยยุทธภัณฑ์ ${cnt} ชิ้น ได้ +${total} 🪙`);
+      this.cb.onUiSync();
+    } else {
+      this.cb.toast('ไม่มีไอเทมระดับต่ำให้ย่อย');
+    }
+    return total;
+  }
+
+  /* ===== Monster Island & Bosses ===== */
+  private addIsland(): void {
+    const i = this.IS.length;
+    const x = Math.min(i, 3);
+    const n = Math.max(0, i - 3);
+    const o: IslandZone = {
+      lr: LR[Math.min(i, 3)],
+      n: ['ทุ่งหญ้าเมฆา', 'ป่าไผ่วายุ', 'บึงเพลิงอสูร', 'ยอดเขาจ้าวอสูร'][i] || 'อสูรชั้น ' + (i + 1),
+      p: ZP(i),
+      req: Math.round([40, 150, 400, 900][x] * Math.pow(2.2, n)),
+      hp: 7500 * Math.pow(6, i),
+      atk: 25 * Math.pow(2.8, i),
+      mhp: 200 * Math.pow(6, i),
+      matk: 4 * Math.pow(2.8, i),
+      gv: [8, 16, 30, 55][x] * Math.pow(1.6, n) * this.WTF(),
+      ess: [3, 9, 22, 60][x] * Math.pow(2, n) * this.WTF(),
+      co: [60, 150, 320, 650][x] * Math.pow(2, n) * this.WTF(),
+      u: [0, 5, 20, 60][x] * Math.pow(2, n),
+      c: ZCOLS[i % 4],
+    };
+    this.IS.push(o);
+    if (this.st.m[i] == null) this.st.m[i] = Math.pow(2.5, this.st.wt || 0);
+    if (this.st.k[i] == null) this.st.k[i] = 0;
+
+    const sv = this.st.bh && this.st.bh[i] && this.st.bh[i][0];
+    const full = o.hp * this.st.m[i];
+    this.bossHP.push([{ hp: sv != null ? Math.min(sv, full) : full, rs: sv != null && sv <= 0 ? RSB[Math.min(i, 3)] : 0 }]);
+
+    const b = buildBossMesh(i, o.c);
+    b.position.set(o.p[0], o.p[1] + 2, o.p[2]);
+    b.userData = { i, k: 0 };
+    this.scene.add(b);
+    this.bms.push(b);
+
+    this.MN.push(Array.from({ length: 6 }, (_, k) => ({ hp: o.mhp * this.st.m[i], mh: o.mhp, rs: 0, k })));
+    for (let k = 0; k < 6; k++) {
+      const el = (k & 1) !== 0;
+      const m = buildMonsterMesh(i, o.c, el);
+      m.position.set(o.p[0], o.p[1] + 0.4, o.p[2]);
+      m.userData = { i, k, a0: (k / 6) * Math.PI * 2, r: 2.3 };
+      m.visible = false;
+      this.scene.add(m);
+      this.mnm.push(m);
+    }
+  }
+
+  public aura(): void {
+    const wt = this.st.wt || 0;
+    if (!wt) return;
+    const c = AUC[Math.min(wt, 6)];
+    const em = new THREE.Color(c).multiplyScalar(0.45).getHex();
+    for (const m of this.mnm) {
+      const b = m.children[0] as THREE.Mesh | undefined;
+      if (b && b.material) (b.material as THREE.MeshStandardMaterial).emissive.setHex(em);
+    }
+    for (const m of this.bms) {
+      const b = m.children[0] as THREE.Mesh | undefined;
+      if (b && b.material) (b.material as THREE.MeshStandardMaterial).emissive.setHex(em);
+    }
+    if (!this.MG.au) {
+      this.MG.au = mkMesh(new THREE.TorusGeometry(9, 0.14, 6, 64), c, 0, 0.45, 0, this.MG, c);
+      this.MG.au.rotation.x = Math.PI / 2;
+    }
+    const mat = this.MG.au.material as THREE.MeshStandardMaterial;
+    mat.color.setHex(c);
+    mat.emissive.setHex(c);
+  }
+
+  public tierUp(): void {
+    this.st.wt = (this.st.wt || 0) + 1;
+    for (let i = 0; i < this.IS.length; i++) {
+      this.st.m[i] *= 2.5;
+      this.IS[i].gv *= 2;
+      this.IS[i].ess *= 2;
+      this.IS[i].co *= 2;
+      this.bossHP[i].forEach((b) => {
+        b.hp = this.IS[i].hp * this.st.m[i];
+        b.rs = 0;
+      });
+      this.MN[i].forEach((m) => {
+        m.hp = m.mh * this.st.m[i];
+        m.rs = 0;
+      });
+    }
+    this.aura();
+    this.cb.onShake(0.8);
+    this.world.fx.wave(MC[0], MC[2], AUC[Math.min(this.st.wt, 6)], 18);
+    this.cb.toast(`🌐 จุติโลกอสูร +${this.st.wt}! มอนสเตอร์แกร่ง ×2.5 · ดรอปแพง ×2 · ออร่าเปลี่ยนสี`);
+  }
+
+  public expand(): void {
+    const c = [
+      [30, 20, 200],
+      [60, 40, 500],
+      [110, 80, 800],
+      [160, 115, 1300],
+    ][this.world.stage] as [number, number, number] | undefined;
+    if (!c || this.st.es < 3 * (this.world.stage + 1) || !this.cb.getRun()) return;
+    this.st.es -= 3 * (this.world.stage + 1);
+    this.cb.onExpandFromSect(c);
+  }
+
+  private eqVisKey(d: DiscipleData): string {
+    return [d.eq?.weapon?.rarity ?? -1, d.eq?.helm?.rarity ?? -1, d.eq?.armor?.rarity ?? -1].join(',');
+  }
+
+  private mkAv(v: VillagerEntity): AvatarRig {
+    const d = v.sx!;
+    const t0 = Math.min(4, d.t);
+    const f: AvatarRig = {
+      g: this.world.vs.indexOf(v) % 2,
+      w: t0,
+      a: t0,
+      ln: d.ln,
+      plus: d.eq && d.eq.weapon ? d.eq.weapon.rarity : 0,
+      eqVis: this.eqVisKey(d),
+      grp: new THREE.Group(),
+      leg: [],
+      arm: [],
+      hp: 1,
+    };
+    this.scene.add(f.grp);
+    f.grp.scale.setScalar(0.37);
+    dressAvatar(f);
+    v.m.traverse((o) => o.layers.set(1));
+    return f;
+  }
+
+  public orb(v: VillagerEntity): void {
+    const d = v.sx!;
+    const h = v.av2 || (v.av2 = this.mkAv(v));
+    const t0 = Math.min(4, d.t);
+    const wPlus = d.eq && d.eq.weapon ? d.eq.weapon.rarity : 0;
+    const eqVis = this.eqVisKey(d);
+    if (h.w !== t0 || h.a !== t0 || h.ln !== d.ln || h.plus !== wPlus || h.eqVis !== eqVis) {
+      h.w = h.a = t0;
+      h.ln = d.ln;
+      h.plus = wPlus;
+      h.eqVis = eqVis;
+      dressAvatar(h);
+    }
+    if (v.ob) h.grp.remove(v.ob);
+    const c = d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c;
+    v.ob = mkMesh(
+      gSph(0.08 + 0.018 * d.t, 10, 8),
+      c,
+      0,
+      1.86,
+      0,
+      h.grp,
+      d.ln < 0 ? 0 : c,
+      { tex: 'none', roughness: 0.16, metalness: 0.2 }
+    );
+    if (v.au_) h.grp.remove(v.au_);
+    v.au_ = null;
+    const r_ = d.r || 0;
+    if (r_) {
+      const rc = [0, 0x5ae07a, 0x4ab0ff, 0xffd23a][r_];
+      const g = new THREE.Group();
+      h.grp.add(g);
+      v.au_ = g;
+      g.userData.sp = [];
+      const ring = mkMesh(
+        new THREE.TorusGeometry(r_ === 1 ? 0.4 : 0.55, r_ === 1 ? 0.02 : 0.035, 6, 24),
+        rc,
+        0,
+        r_ === 1 ? 0.04 : 0.08,
+        0,
+        g,
+        rc,
+        { transparent: r_ === 1, opacity: r_ === 1 ? 0.45 : 0.9, tex: 'none', unique: true }
+      );
+      ring.rotation.x = Math.PI / 2;
+      if (r_ === 3) {
+        const r2 = mkMesh(new THREE.TorusGeometry(0.4, 0.03, 6, 24), rc, 0, 1.1, 0, g, rc, { tex: 'none' });
+        r2.rotation.x = Math.PI / 2;
+      }
+      const n = [0, 4, 5, 8][r_];
+      for (let k = 0; k < n; k++) {
+        const a_ = (k / n) * 6.2832;
+        const rr = r_ === 1 ? 0.35 : 0.7;
+        const yy = r_ === 1 ? 0.1 : 0.8;
+        const m = mkMesh(
+          r_ === 3 ? gBox(0.1, 0.16, 0.02) : gSph(r_ === 1 ? 0.03 : 0.04, 8, 6),
+          rc,
+          Math.cos(a_) * rr,
+          yy,
+          Math.sin(a_) * rr,
+          g,
+          rc,
+          { tex: 'none' }
+        );
+        m.userData.y = yy;
+        g.userData.sp.push(m);
+      }
+    }
+  }
+
+  public pill(v: VillagerEntity): void {
+    const d = v.sx;
+    if (!d) return;
+    const c = this.pc(d);
+    if (this.cb.getGems() < c || d.lv < CP[d.t]) return;
+    this.cb.addGems(-c);
+    d.t++;
+    if (d.t === 1 && d.ln < 0) {
+      d.ln = Math.floor(Math.random() * 5);
+      this.cb.toast(`✨ ปลุกสายพลัง: ${LN[d.ln].n}`);
+      this.cb.tk(`✨ ศิษย์ #${this.eid(v)} ปลุกพลังสำเร็จ: ${LN[d.ln].n}!`, -1);
+      this.orb(v);
+      this.world.fx.altar(v.m.position.x, v.m.position.z, LN[d.ln].c);
+      v.sh = 3;
+      v.fa = null;
+    } else {
+      this.orb(v);
+    }
+  }
+
+  public mNext(ev?: string): void {
+    const p = this.MP;
+    p.t = p.ci = p.cd = p.swt = p.bt = p.fx = 0;
+    const MS = ['idle', 'greet', 'sit', 'combo', 'salute', 'raise', 'walk', 'combo'];
+    let s = ev;
+    if (!s) {
+      do {
+        s = MS[(Math.random() * MS.length) | 0];
+      } while (s === p.s && s !== 'combo');
+    }
+    p.s = s;
+    p.d = ({ idle: 3 + Math.random() * 2, greet: 3, sit: 7, salute: 2.8, raise: 2.6, cheer: 3.4, walk: 7, combo: 99 } as Record<string, number>)[s] ?? 3;
+    if (s === 'combo') p.ch = CH[(Math.random() * CH.length) | 0].m;
+    if (s === 'walk') {
+      const qx = p.hx + rnd(-0.4, 0.4);
+      const qz = p.hz + rnd(-0.2, 0.25);
+      if (this.world.onLand(qx, qz) && !this.world.onRiver(qx, qz, 0.18)) {
+        p.gx = qx;
+        p.gz = qz;
+      } else {
+        p.gx = p.hx;
+        p.gz = p.hz;
+      }
+    }
+  }
+
+  private swp(id: number, p: number, o: any): void {
+    const up = Math.min(1, p / 0.3);
+    const go = Math.max(0, Math.min(1, (p - 0.3) / 0.25));
+    const back = Math.max(0, (p - 0.7) / 0.3);
+    if (id < 2) {
+      const dir = id ? -1 : 1;
+      o.tw = (p < 0.3 ? -1.1 * up : lerp(-1.1, 1.1, go)) * dir * (1 - back);
+      o.a1 = lerp(-1.5, o.a1, back);
+      o.wr = lerp(2.9, o.wr, back);
+      o.ln = 0.18;
+      o.a0 = -0.9;
+    } else if (id === 2) {
+      o.a1 = p < 0.3 ? lerp(-0.5, -2.9, up) : lerp(lerp(-2.9, -0.5, go), o.a1, back);
+      o.wr = lerp(lerp(1.7, 2.8, go), o.wr, back);
+      o.ln = (p < 0.3 ? -0.25 : 0.45 * go) * (1 - back);
+      o.y = Math.sin(Math.min(1, p / 0.55) * Math.PI) * 0.45;
+      o.a0 = o.a1 * 0.7;
+    } else if (id === 3) {
+      o.a1 = lerp(-1.6, o.a1, back);
+      o.wr = lerp(p < 0.3 ? 2.2 : 1.5, o.wr, back);
+      o.ln = (p < 0.3 ? -0.18 * up : lerp(-0.18, 0.55, go)) * (1 - back);
+      o.tw = 0.3 * (1 - back);
+      o.a0 = -0.5;
+      o.y = Math.sin(Math.min(1, p / 0.5) * Math.PI) * 0.08;
+    } else if (id === 4) {
+      o.tw = Math.min(1, p / 0.85) * Math.PI * 2;
+      o.a1 = -1.5;
+      o.wr = 2.6;
+      o.ln = 0.12;
+      o.a0 = -1.2;
+      o.y = Math.sin(Math.min(1, p) * Math.PI) * 0.28;
+    } else {
+      o.a1 = p < 0.3 ? lerp(-0.2, 0.5, up) : lerp(lerp(0.5, -2.8, go), o.a1, back);
+      o.wr = lerp(lerp(2.2, 1.4, go), o.wr, back);
+      o.ln = (p < 0.3 ? 0.28 * up : lerp(0.28, -0.3, go)) * (1 - back);
+      o.tw = 0.5 * (1 - go) * (1 - back);
+      o.a0 = -0.6;
+      o.y = Math.sin(Math.min(1, p / 0.6) * Math.PI) * 0.22;
+    }
+    o.lx = -0.5 * (1 - back);
+    o.rx = 0.45 * (1 - back);
+  }
+
+  private masterAnim(dt: number, k: number): void {
+    const p = this.MP;
+    const g = this.MA.grp;
+    const s = p.s;
+    const t = (p.t += dt);
+    const br = Math.sin(k * 1.8);
+    const q = Math.min(1, t * 2.5);
+    const o = { lx: 0, rx: 0, a0: -0.15 + br * 0.04, a1: -1.3 + Math.sin(k * 0.9) * 0.15, wr: 1.15, tw: 0, ln: 0, y: br * 0.012, az: -0.12 };
+    let fin = false;
+    if (s === 'greet') {
+      o.tw = Math.sin(t * 2) * 0.9;
+      o.a0 = -2.3;
+      o.az = 0.35;
+    } else if (s === 'sit') {
+      o.y = -0.3 * q;
+      o.lx = o.rx = -1.45 * q;
+      o.a0 = lerp(o.a0, -0.55, q);
+      o.a1 = lerp(o.a1, -0.55, q);
+      o.ln = -0.08 * q + br * 0.03;
+      if ((p.bt -= dt) <= 0) {
+        p.bt = 0.5;
+        this.world.fx.burst(p.x, 0.8 + Math.random() * 0.4, p.z, 0x9fe8ff, 1, 0.35, 0.06);
+      }
+    } else if (s === 'salute') {
+      const b = Math.sin(Math.min(1, t / p.d) * Math.PI);
+      o.ln = 0.55 * b;
+      o.a0 = lerp(o.a0, -1.2, b);
+      o.a1 = lerp(o.a1, -1.2, b);
+    } else if (s === 'raise') {
+      const r = Math.min(1, t * 3);
+      o.a1 = lerp(o.a1, -2.5, r);
+      o.wr = lerp(1.15, 2.2, r);
+      o.ln = -0.3 * r;
+      if (t > 0.35 && !p.fx) {
+        p.fx = 1;
+        this.world.fx.wave(p.x, p.z, TC[4], 1.3);
+        this.world.fx.burst(p.x, 1.2, p.z, 0xffe08a, 8, 1.4, 0.07);
+      }
+    } else if (s === 'cheer') {
+      o.a0 = -2.7 + Math.sin(t * 10) * 0.2;
+      o.a1 = -2.7 - Math.sin(t * 10) * 0.2;
+      o.y = Math.abs(Math.sin(t * 7)) * 0.2;
+      o.tw = Math.sin(t * 5) * 0.3;
+      if ((p.bt -= dt) <= 0) {
+        p.bt = 0.15;
+        this.world.fx.burst(p.x, 1.4, p.z, [0xffd23a, 0xff6a6a, 0x6ad0ff][(Math.random() * 3) | 0], 2, 1.6, 0.07);
+      }
+    } else if (s === 'walk') {
+      const dx = p.gx - p.x;
+      const dz = p.gz - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.04) {
+        const m = Math.min(d, 0.9 * dt);
+        p.x += (dx / d) * m;
+        p.z += (dz / d) * m;
+        turn(g, Math.atan2(dx, dz), dt * 10);
+        const ph = k * 13;
+        const w = Math.sin(ph);
+        o.lx = w * 0.85;
+        o.rx = -w * 0.85;
+        o.a0 = -w * 0.7;
+        o.a1 = -0.5 + w * 0.35;
+        o.ln = 0.22;
+        o.y = Math.abs(Math.cos(ph)) * 0.09;
+      } else fin = true;
+    } else if (s === 'combo' && p.ch) {
+      p.swt -= dt;
+      p.cd -= dt;
+      if (p.swt <= 0 && p.cd <= 0) {
+        if (p.ci < p.ch.length) {
+          const id = p.ch[p.ci++];
+          const M = MV[id];
+          p.cb = id;
+          p.swD = p.swt = M.d;
+          p.cd = M.cd;
+          p.dr = 0;
+        } else fin = true;
+      }
+      if (p.swt > 0) {
+        const pp = 1 - p.swt / p.swD;
+        this.swp(p.cb, pp, o);
+        if (pp >= 0.3 && !p.dr) {
+          p.dr = 1;
+          const hv = p.cb === 2 || p.cb === 4;
+          this.world.fx.arc(p.x, 0.45, p.z, g.rotation.y, TC[4], hv, hv ? 0.95 : 0.8);
+          if (p.cb === 4) this.world.fx.wave(p.x, p.z, TC[4], 1.2);
+        }
+      }
+    }
+    if (s !== 'combo' && s !== 'walk' && t >= p.d) fin = true;
+    if (s === 'walk' && t > p.d) fin = true;
+    const R = [o.lx, o.rx, o.a0, o.a1, o.wr, o.tw, o.ln, o.y, o.az];
+    const Z = p.pz || (p.pz = R.slice());
+    const sw = s === 'combo' && p.swt > 0;
+    const kz = 1 - Math.exp(-(sw ? 32 : 12) * dt);
+    for (let i = 0; i < 9; i++) Z[i] += (R[i] - Z[i]) * kz;
+    if (sw && Z[5] > 3.2) Z[5] -= 6.2832;
+    this.MA.leg[0].rotation.x = Z[0];
+    this.MA.leg[1].rotation.x = Z[1];
+    this.MA.arm[0].rotation.set(Z[2], 0, Z[8]);
+    this.MA.arm[1].rotation.set(Z[3], 0, -Z[8]);
+    if (this.MA.sw) this.MA.sw.rotation.x = Z[4];
+    if (this.MA.body) {
+      this.MA.body.rotation.set(Z[6], Z[5], 0);
+      this.MA.body.position.y = Z[7];
+    }
+    g.position.set(p.x, 0, p.z);
+    this.ml.position.set(p.x, 0.92, p.z);
+    if (fin) this.mNext();
+  }
+
+  public masterHelp(v: VillagerEntity): void {
+    const p = v.m.position;
+    const m = this.MP;
+    this.mNext('raise');
+    this.cb.pop(m.x, m.z, '✋ ฝ่ามือสวรรค์');
+    const a = new THREE.Vector3(m.x, 1.1, m.z);
+    const b = new THREE.Vector3(p.x, p.y + 0.6, p.z);
+    const ln = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([a, new THREE.Vector3((a.x + b.x) / 2, Math.max(a.y, b.y) + 5, (a.z + b.z) / 2), b]),
+      new THREE.LineBasicMaterial({ color: 0xffd23a, transparent: true })
+    );
+    this.scene.add(ln);
+    this.world.fx.fx.push({ m: ln, l: 0.9, t: 0.9, line: 1 });
+    for (let i = 0; i < 8; i++) {
+      const f = i / 7;
+      this.world.fx.burst(a.x + (b.x - a.x) * f, a.y + (Math.max(a.y, b.y) + 3 - a.y) * Math.sin(f * Math.PI), a.z + (b.z - a.z) * f, 0xffe08a, 2, 0.5, 0.09);
+    }
+    this.world.fx.flash(p.x, p.y + 0.8, p.z, 0xffe08a, 1.6, 0.5);
+    this.world.fx.wave(p.x, p.z, 0xffd23a, 1.6);
+  }
+
+  private koWarp(v: VillagerEntity): void {
+    const d = v.sx!;
+    const p = v.m.position;
+    this.world.fx.burst(p.x, 0.5, p.z, 0x9ad8ff, 18, 2.2, 0.1);
+    this.world.fx.wave(p.x, p.z, 0x66e0ff, 1.6);
+    this.world.fx.flash(p.x, 0.8, p.z, 0xccf2ff, 1.4, 0.35);
+    if (v.kr) {
+      this.scene.remove(v.kr);
+      v.kr = null;
+    }
+    d.ko = 0;
+    d.st = 'heal';
+    d.out = 0;
+    d.isl = -1;
+    v.hold = 0;
+    v.m.visible = true;
+    const b = this.world.bl.find((x) => x.t === 39 && !x.dead) || this.world.bl.find((x) => x.t === 3 && !x.dead);
+    let x: number;
+    let z: number;
+    if (b) {
+      const q =
+        this.world.onLand(b.x, b.z + 0.7) && !this.world.onRiver(b.x, b.z + 0.7, 0.12)
+          ? { x: b.x + rnd(-0.3, 0.3), z: b.z + 0.7 }
+          : this.world.sideSpot(b.x, b.z, p, 0.7);
+      x = q.x;
+      z = q.z;
+      if (this.world.onRiver(x, z, 0.1) || !this.world.onLand(x, z)) {
+        const o = this.world.spot();
+        x = o.x;
+        z = o.z;
+      }
+    } else {
+      const o = this.world.spot();
+      x = o.x;
+      z = o.z;
+    }
+    p.set(x, 0, z);
+    this.world.fx.burst(x, 0.5, z, 0xccf2ff, 12, 1.6, 0.08);
+    this.cb.pop(x, z, '🛏 พักรักษาตัวที่เรือนหมอ');
+    d.rt = null;
+    d.bf = null;
+    v.br = { k: 'sit', x, z, t: 0, d: 999, to: 12, o: 0 };
+    v.task = null;
+    v.pk = null;
+    v.w = v.n = 0;
+    v.tx = x;
+    v.tz = z;
+  }
+
+  private lodOf(a: AvatarRig, c: number): THREE.Group {
+    let g = a.lod;
+    if (!g) {
+      g = a.lod = new THREE.Group();
+      g.scale.setScalar(0.76);
+      const b = new THREE.Mesh(this.LB, this.LM[c] || (this.LM[c] = new THREE.MeshBasicMaterial({ color: c })));
+      b.position.y = 0.3;
+      const h = new THREE.Mesh(this.LH, this.LHM);
+      h.position.y = 0.56;
+      g.add(b, h);
+      g.userData.b = b;
+      b.castShadow = h.castShadow = false;
+      this.scene.add(g);
+    }
+    const m = this.LM[c] || (this.LM[c] = new THREE.MeshBasicMaterial({ color: c }));
+    if (g.userData.b.material !== m) g.userData.b.material = m;
+    return g;
+  }
+
+  private toolOf(a: AvatarRig, k: string): void {
+    let g = a.tl;
+    if (!g || g.parent !== a.arm[1]) {
+      g = a.tl = new THREE.Group();
+      g.position.set(0, -0.37, 0.02);
+      g.rotation.x = 1.15;
+      a.arm[1].add(g);
+      g.userData = {};
+    }
+    if (k && !g.userData[k]) {
+      const o = (g.userData[k] = grp(g, 0, 0, 0));
+      mkMesh(gBox(0.05, 0.52, 0.05), 0x7a4a22, 0, 0.2, 0, o);
+      if (k === 'x') mkMesh(gBox(0.05, 0.18, 0.2), 0xaab4bc, 0, 0.4, 0.1, o);
+      else if (k === 'p') mkMesh(gBox(0.07, 0.07, 0.46), 0x8c949c, 0, 0.45, 0, o);
+      else mkMesh(gBox(0.15, 0.15, 0.26), 0x6f7780, 0, 0.45, 0, o);
+    }
+    for (const n in g.userData) g.userData[n].visible = n === k;
+  }
+
+  private koAnim(v: VillagerEntity, d: DiscipleData, a: AvatarRig, dt: number, k: number): void {
+    const p = v.m.position;
+    const o = this.IS[d.isl].p;
+    const K = d.ko as Exclude<DiscipleData['ko'], number | undefined>;
+    v.m.visible = false;
+    if (K.ph >= 2) {
+      this.koWarp(v);
+      return;
+    }
+    K.rc = (K.rc || 0) - dt;
+    if (K.rc <= 0) {
+      K.rc = 0.5;
+      K.rs = null;
+      if (d.isl >= 0) {
+        for (const w2 of this.world.vs) {
+          const q = w2.sx;
+          if (q && q !== d && q.st === 'raid' && !q.ko && q.isl === d.isl && q.hp > 0 && (q.ln === 1 || q.ln === 3) && Math.hypot(w2.m.position.x - p.x, w2.m.position.z - p.z) < 7) {
+            K.rs = w2;
+            break;
+          }
+        }
+      }
+    }
+    if (K.rs && !K.rp) {
+      K.rp = 1;
+      this.cb.pop(p.x, p.z, '🤝 พยุงสหาย');
+      const hs = K.rs.sx!;
+      const hp_ = K.rs.m.position;
+      hs.ex += hs.lv * 3 + 10;
+      this.world.fx.wave(hp_.x, hp_.z, 0x7dffb0, 1.1);
+      setTimeout(() => this.cb.pop(hp_.x, hp_.z, '💚 สามัคคี +EXP'), 350);
+      this.cb.tk(`🤝 ศิษย์ #${this.eid(K.rs)} เข้าช่วยพยุงศิษย์ #${this.eid(v)} หนีออกจากวงล้อม`, d.isl);
+    }
+    if (K.rs && Math.random() < dt * 6) {
+      const r = K.rs.m.position;
+      const f = Math.random();
+      this.world.fx.burst(r.x + (p.x - r.x) * f, p.y + 0.7, r.z + (p.z - r.z) * f, 0x7dffb0, 1, 0.4, 0.07);
+    }
+    K.t += dt * (K.rs ? 2 : 1);
+    if (K.rs) {
+      K.rs.rsT = { x: p.x, z: p.z, k };
+      if ((K.wv = (K.wv || 0) - dt) <= 0) {
+        K.wv = 0.9;
+        this.world.fx.wave(p.x, p.z, 0x7dffb0, 1.3);
+      }
+    }
+    if (!K.i) {
+      K.i = 1;
+      const ax = p.x - o[0];
+      const az = p.z - o[2];
+      const l = Math.hypot(ax, az) || 1;
+      const r = Math.min(3.1, Math.max(l + 1.2, 2.8));
+      K.tx = o[0] + (ax / l) * r;
+      K.tz = o[2] + (az / l) * r;
+      this.cb.pop(p.x, p.z, '💦');
+      if (!this.koHint) {
+        this.koHint = 1;
+        this.cb.toast('🤕 ศิษย์บาดเจ็บหนัก! แตะที่ตัวศิษย์เพื่อส่งปราณช่วยวาร์ปกลับ (ฟื้น 30%)');
+      }
+    }
+    if (a.bar) {
+      a.bar.visible = true;
+      a.bar.scale.x = Math.max(0.01, d.hp / this.maxHpOf(d));
+    }
+    if (a.sw) a.sw.visible = false;
+    if (a.tur) a.tur.visible = false;
+    if (this.FAR) {
+      a.grp.visible = false;
+      const lg = this.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
+      lg.visible = true;
+      lg.position.copy(p);
+    } else {
+      if (a.lod) a.lod.visible = false;
+      a.grp.visible = true;
+      a.grp.position.copy(p);
+    }
+    if (K.ph === 0) {
+      const dx = (K.tx || p.x) - p.x;
+      const dz = (K.tz || p.z) - p.z;
+      const dd = Math.hypot(dx, dz);
+      if (dd > 0.05) {
+        const s = Math.min(dd, dt * Math.max(0.5, dd / Math.max(0.3, KCR - K.t)));
+        p.x += (dx / dd) * s;
+        p.z += (dz / dd) * s;
+        turn(a.grp, Math.atan2(dx, dz), dt * 10);
+      }
+      const w = Math.sin(k * 7);
+      if (a.body) {
+        a.body.rotation.set(1.35, 0, 0);
+        a.body.position.y = 0.1;
+      }
+      a.leg[0].rotation.x = w * 0.3;
+      a.leg[1].rotation.x = -w * 0.3;
+      a.arm[0].rotation.set(2.5 + w * 0.5, 0, 0);
+      a.arm[1].rotation.set(2.5 - w * 0.5, 0, 0);
+      if (Math.random() < dt * 3) this.world.fx.burst(p.x, 0.25, p.z, 0x88c8ff, 1, 0.5, 0.05);
+      if (K.t >= KCR || (dd < 0.06 && K.t > 1.2)) {
+        K.ph = 1;
+        K.t = 0;
+      }
+    } else {
+      if (!v.kr) {
+        const g = new THREE.Group();
+        const mt = (c: number, o_: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o_, side: THREE.DoubleSide, depthWrite: false });
+        const m1 = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 28), mt(0x8fdcff, 0.75));
+        const m2 = new THREE.Mesh(new THREE.RingGeometry(0.78, 0.84, 6), mt(0xcff2ff, 0.6));
+        m1.rotation.x = m2.rotation.x = -Math.PI / 2;
+        g.add(m1, m2);
+        g.userData = { m1, m2 };
+        this.scene.add(g);
+        v.kr = g;
+        this.cb.pop(p.x, p.z, '🧘 กำลังร่ายยันต์กลับสำนัก...');
+      }
+      const g = v.kr;
+      const u = g.userData;
+      g.position.set(p.x, p.y + 0.06, p.z);
+      u.m1.rotation.z += dt * 2.4;
+      u.m2.rotation.z -= dt * 1.6;
+      g.scale.setScalar(1 + 0.08 * Math.sin(k * 5));
+      if (a.body) {
+        a.body.rotation.set(0.14, 0, 0);
+        a.body.position.y = -0.2;
+      }
+      a.leg[0].rotation.x = a.leg[1].rotation.x = -1.45;
+      a.arm[0].rotation.set(-0.9, 0, 0);
+      a.arm[1].rotation.set(-0.9, 0, 0);
+      if (Math.random() < dt * 6) this.world.fx.burst(p.x + rnd(-0.4, 0.4), 0.1, p.z + rnd(-0.4, 0.4), 0x9ad8ff, 1, 1.2, 0.06);
+      if (K.t >= KMD) K.ph = 2;
+    }
+  }
+
+  public inRt = (v: VillagerEntity): boolean => {
+    const d = v.sx;
+    return !!(d && d.rt && d.rt.ph >= 0 && d.rt.ph <= 2 && d.st !== 'raid');
+  };
+
+  private bfm(d: DiscipleData): number {
+    const b = d.bf;
+    let m = (d.mo || 0) > 0 ? 1.08 : 1;
+    if (!b) return m;
+    if (b.k === 0) m *= 1.15;
+    if (b.k === 2) m *= 1.25;
+    if (b.k === 4) m *= 1.3;
+    if (b.cam) m *= 1.15;
+    return m;
+  }
+
+  private hsb = () =>
+    (this.world.vs.some((v) => v.sx && v.sx.bf && v.sx.bf.k === 3) ? 1.3 : 1) *
+    (1 + 0.04 * this.world.vs.filter((v) => v.wk && v.role === 2).length);
+
+  private zoneGo(d: DiscipleData): number {
+    const z = Math.min(this.st.un - 1, d.lv <= 15 ? 0 : d.lv <= 35 ? 1 : d.lv <= 60 ? 2 : 3);
+    if (this.MN[z].some((m) => m.hp > 0) || this.bossHP[z].some((b) => b.hp > 0)) return z;
+    let mr = 1e9;
+    for (const m of this.MN[z]) if (m.hp <= 0 && m.rs > 0) mr = Math.min(mr, m.rs);
+    for (const b of this.bossHP[z]) if (b.hp <= 0 && b.rs > 0) mr = Math.min(mr, b.rs);
+    if (d.ms == null) d.ms = Math.random() < 0.5 ? 1 : 0;
+    return mr <= (d.st === 'raid' ? (d.ms ? 900 : 15) : 22) ? z : -1;
+  }
+
+  private rtSpot(v: VillagerEntity, b: BuildingEntry | undefined, off: number) {
+    const p = v.m.position;
+    if (b) {
+      const q = this.world.sideSpot(b.x, b.z, p, off);
+      const rx = q.x + rnd(-0.12, 0.12);
+      const rz = q.z + rnd(-0.12, 0.12);
+      const ok = !!this.world.onLand(rx, rz) && !this.world.onRiver(rx, rz, 0.1);
+      return { x: ok ? rx : q.x, z: ok ? rz : q.z, a: Math.atan2(b.x - q.x, b.z - q.z) };
+    }
+    const q = this.world.spot();
+    return { x: q.x, z: q.z, a: 0 };
+  }
+
+  private Bf = (t: number) => this.world.bl.find((b) => b.t === t && !b.dead);
+
+  private rtDest(v: VillagerEntity, d: DiscipleData, ph: number) {
+    const p = v.m.position;
+    if (ph === 0) {
+      const s = this.rtSpot(v, this.Bf(39) || this.Bf(3), 0.7);
+      return { x: s.x, z: s.z, k: 'sit' };
+    }
+    if (ph === 2) {
+      const s = this.rtSpot(v, [25, 19, 21, 24, 8].map((t) => this.Bf(t)).find(Boolean), 0.9);
+      return { x: s.x, z: s.z, k: 'sit' };
+    }
+    const map: Record<string, [number | 'fx', string][]> = {
+      '-1': [[29, 'dance'], [30, 'dance'], [35, 'pk']],
+      '0': [[29, 'dance'], [38, 'look']],
+      '1': [['fx', 'stretch'], [35, 'pk']],
+      '2': [[33, 'sit']],
+      '3': [[37, 'look'], [35, 'pk']],
+      '4': [[38, 'sit']],
+    };
+    const L = map[String(d.ln < 0 ? -1 : d.ln)];
+    const ok: [BuildingEntry | null, string][] = [];
+    for (const [t, k] of L) {
+      if (t === 'fx') ok.push([null, k]);
+      else {
+        const b = this.Bf(t);
+        if (b) ok.push([b, k]);
+      }
+    }
+    if (!ok.length) {
+      const s = this.rtSpot(v, undefined, 0.62);
+      return { x: s.x, z: s.z, k: 'look' };
+    }
+    const [b, k] = pick(ok);
+    if (!b) {
+      const q = this.world.sideSpot(this.world.FX, this.world.FZ, p, 0.62);
+      if (
+        !this.world.grid[`${Math.round(q.x + 3.5)},${Math.round(q.z + 3.5)}`] &&
+        this.world.onLand(q.x, q.z) &&
+        !this.world.onRiver(q.x, q.z, 0.08)
+      ) {
+        return { x: q.x, z: q.z, k: 'stretch' };
+      }
+      const s = this.rtSpot(v, undefined, 0.62);
+      return { x: s.x, z: s.z, k: 'look' };
+    }
+    const s = this.rtSpot(v, b, 0.62);
+    return { x: s.x, z: s.z, a: s.a, k: k === 'pk' ? 'look' : k, pk: k === 'pk' };
+  }
+
+  private rtGo(v: VillagerEntity, d: DiscipleData, r: NonNullable<DiscipleData['rt']>): void {
+    if (!r.dst) r.dst = this.rtDest(v, d, r.ph);
+    const q = r.dst;
+    if (v.br || v.pk || v.job || v.carry) return;
+    if (q.pk) v.pk = { x: q.x, z: q.z, a: q.a, t: 0, to: 14, sl: 0, td: 1 };
+    else v.br = { k: q.k, x: q.x, z: q.z, t: 0, d: 999, to: 12, o: (Math.random() * 5) | 0 };
+    v.task = null;
+    v.w = v.n = 0;
+  }
+
+  private rtNext(v: VillagerEntity, r: NonNullable<DiscipleData['rt']>, ph: number, t: number): void {
+    r.ph = ph;
+    r.t = t;
+    r.dst = null;
+    this.world.brEnd(v);
+    v.pk = null;
+  }
+
+  private rtTick(v: VillagerEntity, d: DiscipleData, tea: number): void {
+    const mhp = this.maxHpOf(d);
+    if (!d.rt) {
+      if (d.hp < mhp * 0.6 && d.st !== 'heal') d.st = 'heal';
+      d.rt = { ph: d.st === 'heal' ? 0 : 1, t: rnd(90, 120), w: 0, cam: 0 };
+    }
+    const r = d.rt;
+    const p = v.m.position;
+    if (d.st === 'heal') {
+      if (r.ph !== 0) {
+        this.rtNext(v, r, 0, 0);
+        r.cam = 0;
+        d.bf = null;
+      }
+      this.rtGo(v, d, r);
+      return;
+    }
+    if (r.ph === 0) this.rtNext(v, r, 1, rnd(90, 120));
+    if (r.ph === 1 || r.ph === 2) {
+      r.t -= 1;
+      if (r.ph === 2 && tea >= 3) r.cam = 1;
+      if (r.t > 0) {
+        this.rtGo(v, d, r);
+        if (r.ph === 2 && Math.random() < 0.3) this.cb.pop(p.x, p.z, pick(['🍵', '💬', '😊']));
+        return;
+      }
+      if (r.ph === 1) {
+        d.bf = { k: d.ln };
+        this.cb.pop(p.x, p.z, d.ln >= 0 ? '✨ ' + BN[d.ln] : '📈');
+        this.rtNext(v, r, 2, rnd(55, 65));
+        if (!d.dao && !d.as && d.st === 'home' && Math.random() < 0.05) {
+          d.dao = { t: 15 };
+          this.cb.pop(p.x, p.z, '✨ ตาแจ้งเห็นธรรม');
+        }
+      } else {
+        if (r.cam) {
+          d.bf = d.bf || { k: d.ln };
+          d.bf.cam = 1;
+          this.cb.pop(p.x, p.z, '🤝 ร่วมแรงร่วมใจ');
+        }
+        this.rtNext(v, r, 3, 0);
+        r.w = 0;
+        if (!d.dao && !d.as && d.st === 'home' && Math.random() < 0.05) {
+          d.dao = { t: 15 };
+          this.cb.pop(p.x, p.z, '✨ ตาแจ้งเห็นธรรม');
+        }
+      }
+      return;
+    }
+    if (r.ph === 3 && ++r.w > 25) {
+      r.cam = 0;
+      d.bf = null;
+      this.rtNext(v, r, 1, rnd(90, 120));
+    }
+  }
+
+  private kn(v: VillagerEntity, x: number): void {
+    const d = v.sx!;
+    if (d.bf && d.bf.k === 1) x *= 0.78;
+    d.hp = Math.max(1, d.hp - x);
+    if (!d.ko && d.st === 'raid' && d.hp <= this.maxHpOf(d) * 0.1) {
+      d.ko = { ph: 0, t: 0 };
+      this.cb.tk(`🤕 ศิษย์ #${this.eid(v)} บาดเจ็บหนัก กำลังคลานหนีและร่ายยันต์กลับสำนัก...`, d.isl);
+    }
+  }
+
+  private nbTick(): void {
+    this.cps = 0;
+    this.tn = 0;
+    for (const q of this.world.vs) if (q.pk && q.pk.td && q.pk.t > 0) this.tn++;
+    const m = this.st.mat;
+    const fL = this.BL(35);
+    const mL = this.BL(36);
+    const aL = this.BL(37);
+    const hL = this.BL(39);
+
+    const rsv = (k: string) => {
+      let r = 25;
+      for (const t of [35, 36, 37, 38, 39, 40]) {
+        const v = NB[t].m[k];
+        if (v) r = Math.max(r, v * (this.BL(t) + 1) * 1.5);
+      }
+      return r;
+    };
+
+    if (fL) {
+      if (this.fz <= 0 && m.b > 12 && (!this.world.vs.some((q) => q.wk && q.role === 0) || ++this.fzW > 25)) {
+        this.useB(1);
+        this.fz = 30;
+        this.fzW = 0;
+      }
+      this.fH += this.fz > 0 ? 2 : 1;
+      if (this.fz > 0) this.fz--;
+      const fk =
+        (1 + 0.08 * this.world.vs.filter((q) => q.wk && q.role === 0).length) *
+        (0.85 + 0.15 * Math.min(5, this.tn)) *
+        (this.fz > 0 ? 1.5 : 1);
+      this.cps = ((11.5 + 4 * (fL - 1)) * fk) / (this.fz > 0 ? 15 : 30);
+      if (this.fH >= 30) {
+        this.fH -= 30;
+        const amt = Math.round((8 + Math.random() * 7 + 4 * (fL - 1)) * fk);
+        this.cb.addGems(amt);
+        const b = this.world.bl.find((x) => x.t === 35 && !x.dead);
+        if (b) this.cb.pop(b.x, b.z, `+🪙${amt}`);
+      }
+    }
+
+    const bonus = (1 + 0.15 * gf(mL)) * (1 + 0.05 * this.world.vs.filter((v) => v.wk && v.role === 2).length);
+    let got = 0;
+    if (m.b > rsv('b')) {
+      const n = m.b - rsv('b');
+      const c = n * 3 * bonus;
+      this.useB(n);
+      this.cb.addGems(c);
+      got += c;
+    }
+    if (mL) {
+      for (const [k, v] of [
+        ['h', 8],
+        ['d', 18],
+      ] as [keyof SectState['mat'], number][]) {
+        if ((m[k] || 0) > rsv(k)) {
+          const n = (m[k] || 0) - rsv(k);
+          m[k] = (m[k] || 0) - n;
+          const c = n * v * bonus;
+          this.cb.addGems(c);
+          got += c;
+        }
+      }
+    }
+    if (got >= 1 && (this.sT = (this.sT + 1) % 3) === 0) {
+      const b = this.world.bl.find((x) => x.t === 36 && !x.dead);
+      if (b) this.cb.pop(b.x, b.z, `+🪙${Math.floor(got)}`);
+    }
+
+    if (hL) {
+      const beds = hL < 5 ? 3 : hL < 10 ? 5 : hL < 20 ? 8 : hL < 30 ? 12 : 999;
+      this.world.vs
+        .filter((v) => v.sx && v.sx.st !== 'raid' && v.sx.hp < this.maxHpOf(v.sx))
+        .sort((a, b) => a.sx!.hp / this.maxHpOf(a.sx!) - b.sx!.hp / this.maxHpOf(b.sx!))
+        .slice(0, beds)
+        .forEach((v) => {
+          const d = v.sx!;
+          const mhp = this.maxHpOf(d);
+          d.hp = Math.min(mhp, d.hp + mhp * (0.005 + 0.005 * Math.min(1, hL / 30)) * this.hsb() * (d.p === 2 ? 1.5 : 1));
+        });
+    }
+
+    if (aL >= 10 && ++this.aT >= 60) {
+      this.aT = 0;
+      const v = this.world.vs.find((v) => v.sx && CP[v.sx.t] < 1e9 && v.sx.lv >= CP[v.sx.t]);
+      if (v && v.sx) {
+        this.cb.addGems(this.pc(v.sx));
+        this.pill(v);
+        this.cb.toast('🧪 โรงปรุงโอสถแจกยาทะลวงขั้นฟรี!');
+      }
+    }
+  }
+
+  public fin(c: VillagerEntity): void {
+    const i = this.world.vs.indexOf(c);
+    if (i < 0) return;
+    for (const k of ['dg', 'db', 'dorb'] as const) {
+      if (c[k]) {
+        this.scene.remove(c[k]!);
+        c[k] = null;
+      }
+    }
+    const s_ = c.ds;
+    if (s_) setTimeout(() => this.scene.remove(s_), 2500);
+    if (c.kr) {
+      this.scene.remove(c.kr);
+      c.kr = null;
+    }
+    if (c.av2) {
+      this.scene.remove(c.av2.grp);
+      if (c.av2.lod) c.av2.lod.visible = false;
+    }
+    // Preserve unequipped gear back into inventory if ascending
+    if (c.sx && c.sx.eq) {
+      const inv = (this.st.eqInv = this.st.eqInv || []);
+      for (const slot of GEAR_SLOTS) {
+        const it = c.sx.eq[slot];
+        if (it) inv.unshift(it);
+      }
+    }
+    this.scene.remove(c.m);
+    this.world.vs.splice(i, 1);
+    this.st.dis.splice(i, 1);
+    this.st.tomb = (this.st.tomb || 0) + (c.sx && c.sx.r === 3 ? 2 : 1);
+    this.st.asc = (this.st.asc || 0) + 1;
+    this.q = Math.min(3, this.q + 1);
+    this.cb.toast(
+      `🪦 ศิลาจารึกเซียน! EXP +${8 * this.st.tomb}% · 🪙/ดรอป +${Math.round((this.gmul() - 1) * 100)}% ถาวร (${this.st.asc % 5}/5 สู่โลกถัดไป)`
+    );
+    if (this.st.asc % 5 === 0) this.tierUp();
+    this.cb.onUiSync();
+  }
+
+  public asc(quiet: boolean, targetV?: VillagerEntity): number {
+    if (this.world.vs.some((v) => v.sx && v.sx.as)) {
+      if (!quiet) this.cb.toast('🪦 มีศิษย์กำลังเดินทางสู่สุสานเซียนอยู่');
+      return 0;
+    }
+    const c = targetV
+      ? targetV.sx && targetV.sx.lv >= 100 && !targetV.sx.ko && !targetV.sx.dao
+        ? targetV
+        : null
+      : this.world.vs
+          .filter((w) => w.sx && w.sx.lv >= 100 && !w.sx.ko && !w.sx.dao)
+          .sort((a, b) => this.cp(b.sx!) - this.cp(a.sx!))[0];
+    if (!c || !c.sx) {
+      if (!quiet) this.cb.toast('ไม่มีศิษย์ที่พร้อมเข้าสุสาน (Lv.100+ และไม่บาดเจ็บ)');
+      return 0;
+    }
+    const d = c.sx;
+    if (d.st === 'raid' || c.hold) {
+      d.st = 'home';
+      d.isl = -1;
+      d.out = 0;
+      d.rt = null;
+      d.bf = null;
+      c.hold = 0;
+      c.m.visible = true;
+      if (c.kr) {
+        this.scene.remove(c.kr);
+        c.kr = null;
+      }
+      const sp_ = this.world.spot();
+      c.m.position.set(sp_.x, 0, sp_.z);
+      this.world.fx.burst(sp_.x, 0.4, sp_.z, 0xcff2ff, 10, 1.4, 0.08);
+    }
+    const es = this.world.edgeSpot() || { x: this.world.spot().x, z: this.world.spot().z, a: 0 };
+    const ox = Math.sin(es.a);
+    const oz = Math.cos(es.a);
+    d.as = { ph: 0, t: 0, w: 0, ex: es.x, ez: es.z, a: es.a, hx: es.x - ox * 0.85, hz: es.z - oz * 0.85 };
+    this.world.brEnd(c);
+    c.pk = null;
+    c.task = null;
+    c.job = null;
+    this.cb.toast(`🪦 ศิษย์ #${this.eid(c)} เดินสู่สุสานเซียนเพื่อจุติสืบทอดตบะ`);
+    this.cb.tk(`🪦 ศิษย์ #${this.eid(c)} กำลังเดินสู่หอจารึก...`, -1);
+    return 1;
+  }
+
+  public vstep(v: VillagerEntity, p: THREE.Vector3, dt: number): void {
+    v.zt = null;
+    v.zp = null;
+    v.zc = 0;
+    const d = v.sx;
+    const t = this.world.atime;
+    const adt = dt / 0.36;
+    const fzDrop = (u: VillagerEntity) => {
+      if (u.fe && u.fe.m) u.m.userData.b.remove(u.fe.m);
+      u.fe = null;
+    };
+
+    if (v.wk) {
+      v.cD = (v.cD || 0) - dt;
+      const free = !v.job && !v.carry;
+      if (v.fe && !free) fzDrop(v);
+      if (v.ch && !free) v.ch = null;
+      if (!v.ch && !v.fe && free && v.cD <= 0 && !v.br && !(v.pk && v.pk.td) && (v.cs = (v.cs || 0) - dt) <= 0) {
+        v.cs = 0.35;
+        for (const o of this.world.vs) {
+          const a = o.av2;
+          const L = a && a.lp;
+          if (!L || L.t > 1.4 || !o.sx || o.sx.st !== 'raid') continue;
+          if (Math.hypot(L.x0 - p.x, L.z0 - p.z) < 3.4) {
+            const e = Math.random() < 0.5 ? '🚩' : '💪';
+            v.ch = { t: 3.2, a: Math.atan2(o.m.position.x - p.x, o.m.position.z - p.z), e };
+            v.cD = 7;
+            v.pk = null;
+            v.task = null;
+            v.w = v.n = 0;
+            o.sx.mo = 45;
+            this.cb.pop(p.x, p.z, e);
+            break;
+          }
+        }
+      }
+      if (v.ch) {
+        const c = v.ch;
+        c.t -= dt;
+        if (c.t <= 0) v.ch = null;
+        else {
+          v.brT = v.pkT = 3;
+          turn(v.m, c.a, adt * 8);
+          if (!c.p && c.t < 1.6) {
+            c.p = 1;
+            this.cb.pop(p.x, p.z, c.e);
+          }
+          v.zt = { x: p.x, z: p.z };
+          v.zp = { a0: -0.3, a1: -2.7 + Math.sin(t * 9) * 0.45, ln: -0.05 };
+          return;
+        }
+      }
+
+      if (v.role === 0) {
+        const b35 = this.Bf(35);
+        if (v.fe) {
+          const f = v.fe;
+          f.w += dt;
+          if (!b35 || this.st.mat.b < 1 || f.w > 45) fzDrop(v);
+          else {
+            v.brT = v.pkT = 3;
+            if (f.ph === 0) {
+              const b = this.Bf(36);
+              if (!b) f.ph = 1;
+              else {
+                if (!f.q) f.q = this.world.sideSpot(b.x, b.z, p, 0.62);
+                v.zt = f.q;
+                if (Math.hypot(f.q.x - p.x, f.q.z - p.z) < 0.5) {
+                  v.zt = { x: p.x, z: p.z };
+                  f.t += dt;
+                  turn(v.m, Math.atan2(b.x - p.x, b.z - p.z), adt * 8);
+                  v.zp = { a0: -1, a1: -1.4, ln: 0.55 };
+                  if (f.t > 1.2) {
+                    f.ph = 1;
+                    f.q = null;
+                    f.t = 0;
+                  }
+                }
+              }
+            }
+            if (f.ph === 1) {
+              if (!f.m) {
+                f.m = mkMesh(gBox(0.1, 0.1, 0.34), 0xe8e0c8, 0, 0.46, -0.2, v.m.userData.b);
+                this.cb.pop(p.x, p.z, '🦴');
+              }
+              if (!f.q) f.q = this.world.sideSpot(b35.x, b35.z, p, 0.62);
+              v.zt = f.q;
+              v.zc = 1;
+              if (Math.hypot(f.q.x - p.x, f.q.z - p.z) < 0.5) {
+                f.ph = 2;
+                f.t = 0;
+              }
+            } else if (f.ph === 2) {
+              turn(v.m, Math.atan2(b35.x - p.x, b35.z - p.z), adt * 8);
+              f.t += dt;
+              const w = Math.sin(t * 11);
+              v.zt = { x: p.x, z: p.z };
+              v.zp = { a0: -0.5, a1: -1.5 + w * 0.8, ln: 0.4 + w * 0.1 };
+              if ((f.b = (f.b || 0) - dt) <= 0) {
+                f.b = 0.3;
+                this.world.fx.burst(b35.x + rnd(-0.3, 0.3), 0.55, b35.z + rnd(-0.3, 0.3), 0xe8e0c8, 3, 0.8, 0.05);
+              }
+              if (f.t >= 3) {
+                if (this.fz <= 0 && this.st.mat.b > 0) {
+                  this.useB(1);
+                  this.fz = 30;
+                  this.fzW = 0;
+                  this.cb.pop(b35.x, b35.z, '🌱 โรยปุ๋ย! เก็บเกี่ยวไว ×2 · 🪙×1.5');
+                }
+                fzDrop(v);
+                v.fT = rnd(8, 14);
+              }
+            }
+          }
+        } else if (
+          free &&
+          !v.br &&
+          !v.pk &&
+          b35 &&
+          this.fz <= 0 &&
+          this.st.mat.b > 12 &&
+          !this.world.vs.some((q) => q.fe) &&
+          (v.fT = (v.fT == null ? rnd(2, 6) : v.fT) - dt) <= 0
+        ) {
+          v.fe = { ph: 0, t: 0, w: 0 };
+          v.task = null;
+          v.w = v.n = 0;
+          this.cb.pop(p.x, p.z, '🌿 ไปเอาปุ๋ยกระดูก');
+        }
+      }
+      return;
+    }
+
+    if (!d) return;
+    const AC = 0xffd23a;
+    if (d.dao) {
+      const D = d.dao;
+      D.t -= dt;
+      v.brT = v.pkT = 3;
+      if (!v.dg) {
+        const g = new THREE.Group();
+        this.scene.add(g);
+        const r1 = this.world.fx.sparkRing(g, 0.1, 0.62, AC);
+        const r2 = this.world.fx.sparkRing(g, 0.9, 0.45, AC);
+        const sp: THREE.Mesh[] = [];
+        for (let k = 0; k < 6; k++) {
+          const m = mkMesh(gBox(0.07, 0.12, 0.02), AC, Math.cos(k * 1.047) * 0.7, 0.6, Math.sin(k * 1.047) * 0.7, g, AC);
+          m.castShadow = false;
+          sp.push(m);
+        }
+        g.userData = { r1, r2, sp };
+        v.dg = g;
+        this.world.fx.wave(p.x, p.z, AC, 1.4);
+      }
+      v.dg.position.set(p.x, 0, p.z);
+      v.dg.rotation.y += adt * 2.6;
+      v.dg.userData.r2.position.y = 0.9 + Math.sin(t * 3) * 0.18;
+      (v.dg.userData.sp as THREE.Mesh[]).forEach((m, k) => (m.position.y = 0.5 + 0.5 * Math.sin(t * 3 + k) + 0.15));
+      if (Math.random() < dt * 6) this.world.fx.burst(p.x + rnd(-0.4, 0.4), 0.3, p.z + rnd(-0.4, 0.4), AC, 1, 1, 0.06);
+      if (!v.br) v.br = { k: 'sit', x: p.x, z: p.z, t: 0, d: 999, to: 12, o: 0 };
+      if (D.t <= 0) {
+        const gain = Math.round(d.lv * 28 + 40);
+        d.ex += gain;
+        d.jb = 3;
+        d.dao = null;
+        this.scene.remove(v.dg);
+        v.dg = null;
+        if (v.br && v.br.k === 'sit') this.world.brEnd(v);
+        this.world.fx.wave(p.x, p.z, AC, 1.9);
+        this.world.fx.flash(p.x, 1, p.z, 0xffe08a, 1.8, 0.6);
+        this.world.fx.burst(p.x, 0.6, p.z, AC, 22, 2, 0.1);
+        this.cb.pop(p.x, p.z, '🌟 บรรลุเต๋า!');
+        this.cb.toast(`🌟 ศิษย์ #${this.eid(v)} ตาแจ้งเห็นธรรม! EXP +${gain} · ได้บัฟ “จิตกระบี่กระจ่าง” (คริ 100% ×3 ครั้งแรกที่ออกรบ)`);
+        this.cb.tk(`🌟 ศิษย์ #${this.eid(v)} บรรลุเต๋า ได้บัฟจิตกระบี่กระจ่าง`, -1);
+      }
+      return;
+    }
+    if (v.dg) {
+      this.scene.remove(v.dg);
+      v.dg = null;
+    }
+    if (d.as) {
+      const A = d.as;
+      v.brT = v.pkT = 3;
+      if (!v.ds) v.ds = this.world.fx.mkStele(A.ex, A.ez, A.a);
+      if (A.ph === 0) {
+        v.pk = null;
+        if (v.br) this.world.brEnd(v);
+        A.w += dt;
+        v.zt = { x: A.hx, z: A.hz };
+        if (Math.hypot(A.hx - p.x, A.hz - p.z) < 0.45 || A.w > 30) {
+          if (A.w > 30) p.set(A.hx, 0, A.hz);
+          A.ph = 1;
+          A.t = 0;
+          this.cb.pop(p.x, p.z, '🧘 นั่งประสานมือ');
+        }
+      } else if (A.ph === 1) {
+        A.t += dt;
+        turn(v.m, A.a, adt * 6);
+        if (!v.br) v.br = { k: 'sit', x: p.x, z: p.z, t: 0, d: 999, to: 12, o: 0 };
+        if (!v.dg) {
+          const g = new THREE.Group();
+          this.scene.add(g);
+          g.userData = { r1: this.world.fx.sparkRing(g, 0.12, 0.7, AC) };
+          v.dg = g;
+        }
+        v.dg.position.set(p.x, 0, p.z);
+        v.dg.rotation.y += adt * 2;
+        v.dg.scale.setScalar(1 + A.t * 0.18);
+        if (Math.random() < dt * 8) this.world.fx.burst(p.x + rnd(-0.4, 0.4), 0.2, p.z + rnd(-0.4, 0.4), AC, 1, 1.1, 0.06);
+        if (A.t > 3.4) {
+          A.ph = 2;
+          A.t = 0;
+        }
+      } else {
+        A.t += dt;
+        if (!v.db) {
+          this.world.brEnd(v);
+          v.m.visible = false;
+          if (v.dg) {
+            this.scene.remove(v.dg);
+            v.dg = null;
+          }
+          const bm = mkMesh(
+            gCyl(0.3, 0.3, 26, 10),
+            AC,
+            p.x,
+            13,
+            p.z,
+            this.scene,
+            AC,
+            { transparent: true, opacity: 0.5, depthWrite: false, unique: true }
+          );
+          bm.castShadow = false;
+          v.db = bm;
+          const dorb = mkMesh(gSph(0.3, 12, 10), 0xfff3c0, p.x, 0.9, p.z, this.scene, 0xffd23a);
+          dorb.castShadow = false;
+          v.dorb = dorb;
+          this.world.fx.flash(p.x, 1, p.z, 0xffe08a, 2.2, 0.7);
+          this.world.fx.wave(p.x, p.z, AC, 2);
+        }
+        const u = Math.min(1, A.t / 2.4);
+        if (v.dorb) v.dorb.position.y = 0.9 + u * u * 16;
+        if (v.db) {
+          v.db.scale.set(1 + Math.sin(u * Math.PI) * 0.6, 1, 1 + Math.sin(u * Math.PI) * 0.6);
+          (v.db.material as THREE.MeshStandardMaterial).opacity = 0.5 * (1 - u * 0.5);
+        }
+        if (Math.random() < dt * 14 && v.dorb) {
+          this.world.fx.burst(p.x + rnd(-0.3, 0.3), v.dorb.position.y, p.z + rnd(-0.3, 0.3), AC, 1, 0.8, 0.07);
+        }
+        if (A.t >= 2.4 && !A.d) {
+          A.d = 1;
+          setTimeout(() => this.fin(v), 0);
+        }
+      }
+    }
+  }
+
+  public tick(): void {
+    if (!this.cb.getRun() || this.cb.getPaused()) return;
+    if (this.st.au[3]) this.asc(true);
+
+    this.world.vs.forEach((v, i) => {
+      if (!v.wk && !v.sx) {
+        v.sx = this.st.dis[i] || this.fresh();
+        const d = v.sx;
+        d.eq = d.eq || {};
+        if (d.r == null) {
+          const x = Math.random();
+          d.r = x < 0.55 ? 0 : x < 0.83 ? 1 : x < 0.96 ? 2 : 3;
+          d.s = d.s.map((q) => q * RT[d.r!].m);
+          d.hp = d.s[0];
+          d.p = Math.floor(Math.random() * 4);
+          if (d.p === 2) {
+            d.s[0] *= 1.35;
+            d.hp = d.s[0];
+          }
+          if (d.ln >= 0) d.ln = [0, 1, 0, 1, 2][d.ln];
+          if (!this.st.dis[i]) {
+            this.cb.pop(v.m.position.x, v.m.position.z, `${RT[d.r].i} ${RT[d.r].n} · ${PI[d.p]}กายา${PH[d.p]}`);
+          }
+        }
+        this.orb(v);
+      }
+    });
+
+    for (const [k, cond] of [
+      [5, this.el_().some((v, i) => i >= 2 && v.sx && v.sx.ln >= 0)],
+      [10, this.st.un >= 2],
+      [15, this.st.un >= 3],
+      [20, this.st.un >= 4],
+      [25, this.world.vs.some((v) => v.sx && v.sx.t >= 3)],
+    ] as [number, boolean][]) {
+      if (cond && !this.st.sd.includes(k)) {
+        this.st.sd.push(k);
+        this.cb.story(k);
+        break;
+      }
+    }
+
+    const el = this.world.vs.filter((v) => v.sx && v.sx.lv >= 100).length;
+    const mult = (1 + 0.05 * el + 0.08 * this.bc(31) + 0.06 * this.bc(33) + 0.1 * gf(this.BL(37)) + 0.08 * (this.st.tomb || 0)) * this.dq();
+    const fr = [0.2, 1, 0.6][this.st.pol];
+    const on: VillagerEntity[][] = this.IS.map(() => []);
+    let bx = 0;
+
+    const teaN = this.world.vs.filter((u) => u.sx && u.sx.rt && u.sx.rt.ph === 2 && u.sx.st !== 'heal').length;
+    if (teaN >= 3) this.cb.toast(`🤝 ศิษย์ ${teaN} คนจิบชาร่วมวง — ได้บัฟร่วมแรงร่วมใจ`);
+
+    this.world.vs.forEach((v, idx) => {
+      const d = v.sx;
+      if (!d || (v.drop || 0) > 0 || d.ko) return;
+      const mhp = this.maxHpOf(d);
+      if ((d.mo || 0) > 0) d.mo!--;
+      if (d.st !== 'raid' && d.hp < mhp * 0.35) d.st = 'heal';
+      else if (d.st === 'heal' && d.hp > mhp * 0.98) d.st = 'home';
+
+      if (d.st !== 'raid' && !d.as && !d.dao) this.rtTick(v, d, teaN);
+
+      let g = -1;
+      if (
+        this.st.raid &&
+        !d.dao &&
+        !d.as &&
+        (!this.st.rest || idx % 2 === 0) &&
+        d.st !== 'heal' &&
+        d.lv >= 2 &&
+        ((idx * 37) % 100) / 100 < fr &&
+        (d.st === 'raid' || (d.rt && d.rt.ph === 3))
+      ) {
+        g = this.zoneGo(d);
+      }
+
+      const was = !!d.out;
+      if (d.st !== 'heal') d.st = g >= 0 ? 'raid' : 'home';
+      d.isl = g;
+      if (d.st === 'raid') {
+        v.hold = 1;
+        v.m.visible = false;
+        d.out = 1;
+      } else if (was) {
+        d.out = 0;
+        d.rt = null;
+        d.bf = null;
+        v.hold = 0;
+        v.m.visible = true;
+        const sp_ = this.world.spot();
+        v.m.position.set(sp_.x, 0, sp_.z);
+        v.tx = sp_.x;
+        v.tz = sp_.z;
+        this.world.fx.burst(sp_.x, 0.4, sp_.z, 0xcff2ff, 10, 1.4, 0.08);
+      }
+
+      if (d.st === 'heal') {
+        d.hp = Math.min(mhp, d.hp + mhp * (0.005 + 0.005 * Math.min(1, this.BL(39) / 30)) * (d.p === 2 ? 1.5 : 1));
+      } else if (d.st === 'home' && d.hp < mhp) {
+        d.hp = Math.min(mhp, d.hp + mhp * 0.008);
+      }
+
+      const rar = RT[d.r || 0];
+      const es = effStats(d);
+      if (d.lv < CP[d.t]) {
+        d.ex +=
+          0.25 *
+          (1 + es[4] * 0.05) *
+          rar.e *
+          mult *
+          (d.st === 'raid'
+            ? d.isl >= 0 && !this.MN[d.isl].some((m) => m.hp > 0) && !this.bossHP[d.isl].some((b) => b.hp > 0)
+              ? 1.5
+              : 0
+            : d.st === 'heal'
+            ? 0.5
+            : this.st.rest
+            ? 2
+            : 1);
+        while (d.ex >= d.lv * 14 && d.lv < CP[d.t]) {
+          d.ex -= d.lv * 14;
+          d.lv++;
+          (d.ln < 0 ? [2, 1, 1, 1, 1, 1] : LN[d.ln].g).forEach((x, k) => {
+            d.s[k] += x * rar.m * (k === 0 && d.p === 2 ? 1.35 : 1);
+          });
+        }
+      } else if (this.st.au[2]) {
+        this.pill(v);
+      }
+
+      if (d.ln < 0 && d.lv >= 10) {
+        d.ln = Math.floor(Math.random() * 5);
+        this.cb.toast(`✨ ศิษย์ #${this.eid(v)} ปลุกสายพลัง: ${LN[d.ln].n}`);
+        this.orb(v);
+        this.world.fx.altar(v.m.position.x, v.m.position.z, LN[d.ln].c);
+        v.sh = 3;
+        v.fa = null;
+      }
+
+      if (d.st === 'home' && d.ln === 4) bx += es[5] * 0.1 * (this.st.pol === 0 ? 1.5 : 1);
+      if (d.st === 'home' && d.ln === 1) this.cb.addGems(0.3);
+      if (d.st === 'raid') on[d.isl].push(v);
+    });
+
+    this.st.bx = (this.st.bx || 0) + bx;
+    const bw = Math.floor(this.st.bx);
+    this.st.bx -= bw;
+    this.world.wood = Math.floor(Math.min(this.world.capR, this.world.wood + bw));
+    this.world.stone = Math.floor(Math.min(this.world.capR, this.world.stone + bw));
+    this.nbTick();
+
+    on.forEach((a, i) => {
+      if (!a.length) return;
+      const bs = this.bossHP[i].filter((b) => b.hp > 0);
+      const mn = this.MN[i].filter((m) => m.hp > 0);
+      const thr = this.IS[i].req * 1.6;
+      const sup = a.filter((v) => v.sx!.ln === 3).length;
+      const fire = a.filter((v) => v.sx!.p === 0).length;
+      const art = a.filter((v) => v.sx!.ln === 4).length;
+      const buf = 1 + Math.min(0.5, 0.1 * sup);
+
+      const dmg = (d: DiscipleData) => {
+        const s = effStats(d);
+        return (
+          (s[1] * (0.5 + s[3] * 0.05) + (d.ln === 4 ? s[5] * 0.8 : 0) + (d.ln === 2 ? s[4] * 0.6 : 0)) *
+          this.fgm() *
+          1.2 *
+          this.eqMul() *
+          buf *
+          (d.p === 0 ? 1.25 : 1) *
+          (d.p === 1 ? 1.4 : 1) *
+          this.bfm(d) *
+          ((d.jb && d.jb > 0 && d.jb--) ||
+          Math.random() < (d.ln === 0 ? 0.2 + Math.min(0.4, s[3] * 0.004) : 0) + (d.bf && d.bf.k === 0 ? 0.2 : 0) + RT[d.r || 0].k
+            ? d.ln === 0
+              ? 2.5
+              : 2
+            : 1)
+        );
+      };
+
+      const ftn = (d: DiscipleData, g: number) => {
+        if (d.p !== 3) return;
+        const k = Math.random() < 0.5 ? 2 : 1;
+        this.cb.addGems(g * k);
+        if (Math.random() < 0.25) {
+          const q = Math.random();
+          if (q < 0.5) {
+            this.st.mat.b += k;
+            this.st.mat.bv = (this.st.mat.bv || 0) + this.IS[i].gv * k;
+          } else if (q < 0.8) this.st.mat.h += k;
+          else this.st.mat.d += k;
+        }
+      };
+
+      let bg = bs.length && !this.st.rest ? a.filter((v) => v.sx!.ln === 1 || this.cp(v.sx!) >= thr) : [];
+      if (!this.st.rest && bs.length && (bg.length >= 3 || !mn.length)) bg = a;
+      const fmr = a.filter((v) => !bg.includes(v));
+      a.forEach((v) => (v.sx!.fm = bg.includes(v) ? 0 : 1));
+
+      let hl = 0;
+      a.forEach((v) => {
+        const d = v.sx!;
+        const s = effStats(d);
+        if (d.ln === 3) hl += (s[4] * 0.25 + s[0] * 0.004) * (d.bf && d.bf.k === 3 ? 1.3 : 1);
+      });
+      if (!mn.length && !bs.length) a.forEach((v) => (v.sx!.ex += 0.4 * RT[v.sx!.r || 0].e * mult));
+
+      if (fmr.length && mn.length) {
+        let pk = 0;
+        const gv = this.IS[i].gv;
+        const onMinionKill = (d: DiscipleData, mIdx: number) => {
+          pk++;
+          d.ex += 12 * (i + 1) * RT[d.r || 0].e;
+          const lk = d.p === 3 && Math.random() < 0.5 ? 2 : 1;
+          const q2 = (2 + (Math.random() < 0.5 ? 1 : 0)) * lk;
+          this.st.mat.b += i === 0 ? q2 : lk;
+          this.st.mat.bv = (this.st.mat.bv || 0) + gv * lk;
+          if (i === 1) this.st.mat.h += q2;
+          else if (i >= 2) this.st.mat.d += q2;
+          // Elite minion gear drop chance
+          if ((mIdx & 1) === 1 && Math.random() < 0.14) {
+            const drop = rollGearItem({ tier: i >= 2 ? 'premium' : 'normal', sectLevel: 1 + i * 2 + (this.st.wt || 0) * 2 });
+            (this.st.eqInv = this.st.eqInv || []).unshift(drop);
+            this.cb.toast(`🎁 ดรอปจากอสูร: ${drop.icon} ${drop.name} [${GEAR_RARITY_NAME[drop.rarity]}]`);
+          }
+        };
+
+        fmr.forEach((v) => {
+          const d = v.sx!;
+          const hx = (1 + i * 2) * RT[d.r || 0].e * mult * 0.6 * (d.bf ? (d.bf.k === 2 ? 1.25 : 1) * (d.bf.cam ? 1.15 : 1) : 1);
+          d.ex += hx;
+          this.cb.addGems(gv * 0.06 * this.gmul());
+          if (Math.random() < 0.18 * this.dmul()) {
+            const q_ = Math.random();
+            if (q_ < 0.5) {
+              this.st.mat.b++;
+              this.st.mat.bv = (this.st.mat.bv || 0) + gv;
+            } else if (q_ < 0.8) this.st.mat.h++;
+            else this.st.mat.d++;
+          }
+          let rem = dmg(d) * (d.ln === 0 ? 2.5 : 1) * (d.p === 1 ? 1.4 : 1);
+          ftn(d, gv * 0.2);
+          if (d.ln === 2) {
+            let n = 0;
+            const x = rem * 0.75;
+            rem = 0;
+            for (const m of mn) {
+              if (n >= 3) break;
+              if (m.hp <= 0) continue;
+              n++;
+              if (x >= m.hp) {
+                m.hp = 0;
+                m.rs = RSM[Math.min(i, 3)];
+                onMinionKill(d, m.k);
+              } else m.hp -= x;
+            }
+          }
+          for (const m of mn) {
+            if (rem <= 0) break;
+            if (m.hp <= 0) continue;
+            if (rem >= m.hp) {
+              rem -= m.hp;
+              m.hp = 0;
+              m.rs = RSM[Math.min(i, 3)];
+              onMinionKill(d, m.k);
+            } else {
+              m.hp -= rem;
+              rem = 0;
+            }
+          }
+        });
+        if (pk) this.cb.pop(fmr[0].m.position.x, fmr[0].m.position.z, `🦴+${pk}`);
+        mn.filter((m) => m.hp > 0)
+          .slice(0, fmr.length * 2)
+          .forEach(() => {
+            const v = fmr[(Math.random() * fmr.length) | 0];
+            const def = effStats(v.sx!)[2];
+            this.kn(v, Math.max(1, this.IS[i].matk * this.st.m[i] - def * 0.6 * this.fgm()) / this.eqMul());
+          });
+      }
+
+      if (bs.length && bg.length) {
+        let dm = 0;
+        bg.forEach((v) => {
+          dm += dmg(v.sx!) * (v.sx!.r === 3 ? 1.25 : 1);
+          ftn(v.sx!, this.IS[i].gv * 0.3);
+        });
+        dm *= (1 + 0.05 * a.length) * (1 + Math.min(0.4, 0.1 * art)) * (1 + Math.min(0.3, 0.1 * fire));
+        const tk = bg.filter((v) => v.sx!.ln === 1);
+        const fr_ = bg.filter((v) => v.sx!.ln < 2);
+        const pool = tk.length ? tk : fr_.length ? fr_ : bg;
+        bs[0].hp -= dm;
+        this.cb.pop(bg[0].m.position.x, bg[0].m.position.z, `⚔️${Math.floor(dm)}`);
+        bs.forEach(() => {
+          const v = pool[(Math.random() * pool.length) | 0];
+          const def = effStats(v.sx!)[2];
+          this.kn(v, Math.max(1, this.IS[i].atk * this.st.m[i] - def * 0.6 * this.fgm()) / this.eqMul());
+        });
+        bg.forEach((v) => {
+          v.sx!.ex += (2 + i * 3) * RT[v.sx!.r || 0].e * mult * 0.6;
+          this.cb.addGems(this.IS[i].gv * 0.1 * this.gmul());
+        });
+      }
+
+      a.forEach((v) => (v.sx!.hp = Math.min(this.maxHpOf(v.sx!), v.sx!.hp + hl)));
+
+      if (bs.length && this.bossHP[i].every((b) => b.hp <= 0)) {
+        this.st.es += this.IS[i].ess;
+        this.cb.addGems(this.IS[i].co * this.gmul());
+        this.st.m[i] *= 1.1;
+        this.st.k[i]++;
+        this.mNext('cheer');
+        // Guaranteed Boss Equipment Drop
+        const drop = rollGearItem({
+          tier: i >= 1 || (this.st.wt || 0) > 0 ? 'premium' : 'normal',
+          sectLevel: 2 + i * 2 + (this.st.wt || 0) * 2,
+        });
+        (this.st.eqInv = this.st.eqInv || []).unshift(drop);
+        this.cb.toast(`🐉 ล้มบอส ${this.IS[i].n} +${this.IS[i].ess}🔮 +${this.IS[i].co}🪙 · 🎁 ได้ ${drop.icon} ${drop.name}!`);
+        this.cb.tk(`🐉 ปราบจ้าวอสูรสำเร็จ! ได้รับ แก่นอสูร +${this.IS[i].ess}🔮 และ ${drop.name}`, i);
+        this.bossHP[i].forEach((b) => (b.rs = RSB[Math.min(i, 3)]));
+      }
+    });
+
+    if (this.st.rest) {
+      this.cb.addGems(0.3 * this.world.vs.filter((v) => v.sx && v.sx.st === 'home').length);
+      if (this.sectCP() >= (this.st.need || 0)) {
+        this.st.rest = 0;
+        this.cb.toast('⚔️ ตบะถึงเกณฑ์แล้ว ยกทัพกลับไปปราบบอส!');
+      }
+    } else if (this.st.raid) {
+      let why = '';
+      on.forEach((a, i) => {
+        const bo = this.bossHP[i][0];
+        let w = this.W_[i];
+        if (bo.hp > 0 && a.some((v) => !v.sx!.fm)) {
+          w = w || (this.W_[i] = { t: 0, gap: 0, hp: bo.hp });
+          w.gap = 0;
+        } else if (!w) return;
+        else if (bo.hp <= 0 || ++w.gap > 20) {
+          delete this.W_[i];
+          return;
+        }
+        if (++w.t >= 60) {
+          if (w.hp - bo.hp < 0.1 * this.IS[i].hp * this.st.m[i]) why = 'บอส' + this.IS[i].n + 'แกร่งเกินไป';
+          delete this.W_[i];
+        }
+      });
+      if (why) {
+        this.st.rest = 1;
+        this.st.need = Math.ceil(this.sectCP() * 1.2);
+        for (const k in this.W_) delete this.W_[k];
+        this.cb.toast(`🛡️ ถอยทัพ: ${why} · พัฒนาสำนักจน CP รวม ${Math.floor(this.st.need)}`);
+      }
+    }
+
+    this.bossHP.forEach((a, i) =>
+      a.forEach((b) => {
+        if (b.hp <= 0 && b.rs > 0 && --b.rs === 0) b.hp = this.IS[i].hp * this.st.m[i];
+      })
+    );
+    this.MN.forEach((a, i) =>
+      a.forEach((m) => {
+        if (m.hp <= 0 && m.rs > 0 && --m.rs === 0) m.hp = m.mh * this.st.m[i];
+      })
+    );
+    if (this.q < 3 && this.el_().length + this.q < this.world.eliteCap + 2 && Math.random() < 0.25 + 0.1 * this.bc(34)) {
+      this.q++;
+    }
+    if (this.st.au[1] && this.st.es >= 3 * (this.world.stage + 1)) this.expand();
+    this.cb.onUiSync();
+  }
+
+  public frStep(dt: number): void {
+    this.frTime += dt;
+    const k = this.frTime;
+    this.FAR = this.cb.getUz() > 1.72 ? 1 : 0;
+    const on = this.cb.getRun();
+    const pz = this.cb.getPaused();
+    const main = this.cb.getMain();
+
+    this.hall.visible = this.sg.visible = this.ml.visible = this.MA.grp.visible = on;
+    if (this.MA.g !== main) {
+      this.MA.g = main;
+      dressAvatar(this.MA);
+    }
+    if (on && !pz && !this.FAR) this.masterAnim(dt, k);
+
+    for (const v of this.world.vs) {
+      const d = v.sx;
+      if (!d) continue;
+      const a = v.av2;
+      if (a && v.au_) {
+        const g = v.au_;
+        g.rotation.y += dt * (d.r === 3 ? 1.6 : d.r === 2 ? 1.1 : 0.7);
+        const sp = (g.userData.sp as THREE.Mesh[]) || [];
+        for (let q = 0; q < sp.length; q++) {
+          sp[q].position.y = sp[q].userData.y + Math.sin(k * 3 + q * 1.7) * (d.r === 1 ? 0.08 : 0.15);
+        }
+      }
+      if (!a) continue;
+      const ti = Math.min(4, d.t);
+      if (a.w !== ti || a.ln !== d.ln) {
+        this.orb(v);
+      }
+      if (d.ko && v.hold && d.st === 'raid') {
+        this.koAnim(v, d, a, dt, k);
+        continue;
+      }
+      const mhp = this.maxHpOf(d);
+      if (d.st !== 'raid' || !v.hold || (v.drop || 0) > 0) {
+        a.lp = null;
+        a.ed = null;
+        a.ld = 0;
+        if (a.tur) a.tur.visible = false;
+        const u = v.m.userData;
+        const pm = v.m.position;
+        if (this.FAR) {
+          a.grp.visible = false;
+          const lg = this.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
+          lg.visible = v.m.visible;
+          lg.position.copy(pm);
+          lg.rotation.y = v.m.rotation.y;
+          continue;
+        }
+        if (a.lod) a.lod.visible = false;
+        a.grp.visible = v.m.visible;
+        a.grp.position.copy(pm);
+        a.grp.rotation.y = v.m.rotation.y;
+        if (a.bar) a.bar.visible = false;
+        if (u.leg && u.arm && u.b && a.body) {
+          a.leg[0].rotation.x = u.leg[0].rotation.x;
+          a.leg[1].rotation.x = u.leg[1].rotation.x;
+          a.arm[0].rotation.copy(u.arm[0].rotation);
+          a.arm[1].rotation.copy(u.arm[1].rotation);
+          a.body.rotation.copy(u.b.rotation);
+          a.body.position.y = u.b.position.y;
+        }
+        if (a.sw) {
+          a.sw.rotation.x = 1.15;
+          a.sw.visible = false;
+        }
+        this.toolOf(a, v.job ? 'h' : v.task && !v.task.drop ? ['x', 'p'][v.task.n.t] || '' : '');
+        continue;
+      }
+
+      const p = v.m.position;
+      const o = this.IS[d.isl].p;
+      const i = this.world.vs.indexOf(v);
+      const an = i * 2.4;
+      if (a.tur) a.tur.visible = false;
+      const al = d.fm ? this.mnm.filter((b) => b.userData.i === d.isl && this.MN[d.isl][b.userData.k].hp > 0) : [];
+      const tm = al[i % (al.length || 1)];
+      const tb = this.bms.find((b) => b.userData.i === d.isl && this.bossHP[d.isl][b.userData.k].hp > 0);
+      const tt = tm || tb;
+      let gx = (tt ? tt.position.x - o[0] : 0) + Math.cos(an) * (1 + (i % 3) * 0.25);
+      let gz = (tt ? tt.position.z - o[2] : 0) + Math.sin(an) * (1 + (i % 3) * 0.25);
+      const gr = Math.hypot(gx, gz);
+      if (gr > 2.6) {
+        gx *= 2.6 / gr;
+        gz *= 2.6 / gr;
+      }
+      let tgx = o[0] + gx;
+      let tgz = o[2] + gz;
+      const rr = v.rsT && k - v.rsT.k < 0.35 && !d.ko ? v.rsT : null;
+      if (rr) {
+        tgx = rr.x + 0.9;
+        tgz = rr.z + 0.3;
+        if (Math.random() < dt * 5) this.world.fx.burst(p.x, p.y + 0.5, p.z, 0x7dffb0, 1, 0.6, 0.06);
+        if (!v.rsp) {
+          v.rsp = 1;
+          this.cb.pop(p.x, p.z, '🏃 วิ่งไปช่วยสหาย');
+        }
+      } else v.rsp = 0;
+
+      const onSect = p.z > -12;
+      const gap = !rr && onSect && Math.hypot(tgx - p.x, tgz - p.z) > 5;
+      let dx: number;
+      let dz: number;
+      let dd: number;
+      let far: boolean;
+      if (!a.lp && gap) {
+        if (!a.ld && !a.ed) {
+          let ex = p.x;
+          let ez = p.z;
+          const ux = tgx - p.x;
+          const uz = tgz - p.z;
+          const ul = Math.hypot(ux, uz) || 1;
+          for (let s_ = 0; s_ < 90; s_++) {
+            const nx = ex + (ux / ul) * 0.2;
+            const nz = ez + (uz / ul) * 0.2;
+            if (!this.world.onLand(nx, nz)) break;
+            ex = nx;
+            ez = nz;
+          }
+          a.ed = { x: ex, z: ez };
+        }
+        if (a.ld || (a.ed && Math.hypot(a.ed.x - p.x, a.ed.z - p.z) < 0.4)) {
+          a.lp = { t: 0, x0: p.x, z0: p.z, y0: p.y, du: rnd(2.5, 3.5), s2: 0 };
+          a.ld = 0;
+          this.cb.pop(p.x, p.z, '🌀 วิชาตัวเบา');
+          this.world.fx.wave(p.x, p.z, 0x9ad8ff, 1.1, p.y + 0.08);
+          this.world.fx.burst(p.x, p.y + 0.2, p.z, 0xcff2ff, 12, 1.6, 0.08);
+        }
+      }
+      if (a.lp) {
+        const L = a.lp;
+        L.t += dt;
+        const u = Math.min(1, L.t / L.du);
+        p.x = L.x0 + (tgx - L.x0) * u;
+        p.z = L.z0 + (tgz - L.z0) * u;
+        p.y = L.y0 + (o[1] + 0.4 - L.y0) * u + Math.sin(Math.PI * u) * 3.4;
+        dx = tgx - p.x;
+        dz = tgz - p.z;
+        dd = Math.hypot(dx, dz);
+        far = true;
+        a.mvg = true;
+        if (u >= 0.28 && !L.s2) {
+          L.s2 = 1;
+          this.world.fx.wave(p.x, p.z, 0xbfefff, 1.0, p.y + 0.05);
+          this.world.fx.burst(p.x, p.y + 0.1, p.z, 0xcff2ff, 10, 1.4, 0.07);
+        }
+        if (Math.random() < dt * 16) this.world.fx.burst(p.x + rnd(-0.18, 0.18), p.y + 0.35, p.z + rnd(-0.18, 0.18), 0x9ad8ff, 1, 0.4, 0.05);
+        if (u >= 1) {
+          a.lp = null;
+          a.ld = 1;
+          a.ed = null;
+          a.landT = 0.28;
+          this.world.fx.wave(p.x, p.z, 0x9ad8ff, 1.3, o[1] + 0.46);
+          this.world.fx.burst(p.x, p.y + 0.2, p.z, 0xcff2ff, 14, 1.8, 0.08);
+        }
+      } else {
+        const wx = a.ed && !a.ld && gap ? a.ed.x : tgx;
+        const wz = a.ed && !a.ld && gap ? a.ed.z : tgz;
+        dx = wx - p.x;
+        dz = wz - p.z;
+        dd = Math.hypot(dx, dz);
+        far = dd > (a.mvg ? 0.15 : 0.6);
+        a.mvg = far;
+        if (far) {
+          const kk = Math.min(1, (dt * (d.p === 1 ? 1.4 : 1) * Math.max(2.2, dd * 1.6)) / dd);
+          p.x += dx * kk;
+          p.z += dz * kk;
+        }
+        p.y += ((a.ld || !gap ? o[1] + 0.4 : 0) - p.y) * Math.min(1, dt * 3);
+      }
+
+      v.m.visible = false;
+      if (this.FAR) {
+        a.grp.visible = false;
+        const lg = this.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
+        lg.visible = true;
+        lg.position.copy(p);
+        lg.rotation.y = Math.atan2(dx, dz);
+        continue;
+      }
+      if (a.lod) a.lod.visible = false;
+      const h = a;
+      if (h.bar) h.bar.visible = true;
+      if (h.sw) h.sw.visible = true;
+      this.toolOf(h, '');
+      h.grp.visible = true;
+      h.grp.position.copy(p);
+      const mt = d.fm ? this.mnm.find((b) => b.userData.i === d.isl && this.MN[d.isl][b.userData.k].hp > 0) : null;
+      const bs = this.bossHP[d.isl].find((b) => b.hp > 0);
+      const bp = bs && this.bms.find((b) => b.userData.i === d.isl && this.bossHP[d.isl][b.userData.k] === bs);
+      const tx = mt ? mt.position.x : bp ? bp.position.x : o[0];
+      const tz = mt ? mt.position.z : bp ? bp.position.z : o[2];
+      turn(h.grp, far ? Math.atan2(dx, dz) : Math.atan2(tx - p.x, tz - p.z), dt * 10);
+
+      if (d.ln === 4) {
+        if (!h.tur) {
+          h.tur = new THREE.Group();
+          this.scene.add(h.tur);
+          const b1 = new THREE.Mesh(gBox(0.5, 0.18, 0.5), pbrMat(0x8a6a3a));
+          b1.position.y = 0.09;
+          const b2 = new THREE.Mesh(gBox(0.12, 0.12, 0.7), pbrMat(0x4a2f1a));
+          b2.position.set(0, 0.3, 0.2);
+          h.tur.add(b1, b2);
+        }
+        h.tur.visible = true;
+        h.tur.position.set(p.x - 0.9, p.y, p.z + 0.7);
+        h.tur.rotation.y = Math.atan2(tx - (p.x - 0.9), tz - (p.z + 0.7));
+      }
+
+      const ph = k * 13 + i;
+      const w = far ? Math.sin(ph) : 0;
+      const br = Math.sin(k * 3 + i * 2);
+      const q = {
+        lx: w * 0.85,
+        rx: -w * 0.85,
+        a0: far ? -w * 0.7 : -0.15 + br * 0.05,
+        a1: far ? -0.5 + w * 0.35 : -0.35 + br * 0.07,
+        wr: 1.15,
+        tw: 0,
+        ln: far ? 0.22 : 0,
+        y: far ? Math.abs(Math.cos(ph)) * 0.09 : br * 0.012,
+        az: -0.12,
+      };
+      if (!tt && !far) {
+        q.lx = q.rx = -1.45;
+        q.a0 = q.a1 = -0.55;
+        q.ln = 0.14;
+        q.y = -0.2;
+        if (!h.wt) {
+          h.wt = 1;
+          this.cb.pop(p.x, p.z, '🧘 โคจรลมปราณ');
+        }
+        if (Math.random() < dt * 3) this.world.fx.burst(p.x + rnd(-0.35, 0.35), p.y + 0.1, p.z + rnd(-0.35, 0.35), 0x9ad8ff, 1, 1, 0.05);
+      } else if (tt) h.wt = 0;
+
+      h.landT = Math.max(0, (h.landT || 0) - dt);
+      if (h.landT > 0 && !a.lp) {
+        const ld_ = h.landT / 0.28;
+        q.lx = -0.75 * ld_;
+        q.rx = -0.55 * ld_;
+        q.a0 = -0.5 * ld_;
+        q.a1 = -0.5 * ld_;
+        q.ln = 0.42 * ld_;
+        q.y = -0.18 * ld_;
+        q.az = -0.35 * ld_;
+      }
+      if (a.lp) {
+        const u = Math.min(1, a.lp.t / a.lp.du);
+        if (u < 0.14) {
+          const f = u / 0.14;
+          q.lx = lerp(-0.6, 0.85, f);
+          q.rx = lerp(-0.6, -0.95, f);
+          q.a0 = lerp(0.7, -2.2, f);
+          q.a1 = lerp(0.7, -2.1, f);
+          q.wr = lerp(1.4, 2.6, f);
+          q.ln = lerp(0.7, 0.45, f);
+          q.y = lerp(-0.18, 0.08, f);
+          q.az = -0.25;
+        } else if (u < 0.45) {
+          const f = (u - 0.14) / 0.31;
+          const sp = Math.min(1, f / 0.75);
+          const sw_ = Math.sin(f * Math.PI);
+          q.lx = lerp(0.85, -0.9, sw_);
+          q.rx = lerp(-0.95, 0.8, sw_);
+          q.a0 = -2.3;
+          q.a1 = lerp(-2.1, 0.85, f);
+          q.wr = 2.7;
+          q.tw = sp * 6.2832;
+          q.ln = 0.55;
+          q.y = 0.05;
+          q.az = -0.3;
+        } else if (u < 0.86) {
+          const g_ = Math.sin(k * 12 + i);
+          q.lx = 0.55 + g_ * 0.06;
+          q.rx = -0.75 - g_ * 0.06;
+          q.a0 = -2.35 + g_ * 0.05;
+          q.a1 = 0.85;
+          q.wr = 2.8;
+          q.tw = 0;
+          q.ln = 0.65 + g_ * 0.04;
+          q.y = 0;
+          q.az = -0.2;
+        } else {
+          const f = (u - 0.86) / 0.14;
+          q.lx = lerp(0.55, -0.45, f);
+          q.rx = lerp(-0.75, -0.25, f);
+          q.a0 = lerp(-2.35, -0.7, f);
+          q.a1 = lerp(0.85, -0.7, f);
+          q.wr = lerp(2.8, 1.3, f);
+          q.ln = lerp(0.65, 0.15, f);
+          q.y = -0.08 * f;
+          q.az = lerp(-0.2, -0.42, f);
+        }
+      }
+
+      const spdStat = effStats(d)[3];
+      h.cd = (h.cd || 0) - dt;
+      h.swt = (h.swt || 0) - dt;
+      if (!far && (bs || mt) && h.cd <= 0) {
+        if (!h.ch || (h.ci || 0) >= h.ch.length) {
+          h.ch = CH[(Math.random() * CH.length) | 0].m;
+          h.ci = 0;
+        }
+        const id = h.ch[h.ci!++];
+        const M = MV[id];
+        h.combo = id;
+        h.swD = h.swt = M.d;
+        h.cd = (M.cd * (1 - Math.min(0.5, spdStat * 0.004))) / (d.p === 1 ? 1.4 : 1) + (h.ci! >= h.ch.length ? 0.3 : 0);
+        h.drawn = 0;
+      }
+      if (h.swt > 0) {
+        const pp = 1 - h.swt / (h.swD || 0.4);
+        this.swp(h.combo || 0, pp, q);
+        if (pp >= 0.3 && !h.drawn) {
+          h.drawn = 1;
+          const hv = h.combo === 2 || h.combo === 4;
+          const col = ti ? TC[ti] : 0xffffff;
+          if (d.ln === 2) {
+            this.world.fx.burst(p.x, p.y + 1, p.z, 0xff9a3a, 5, 1.2, 0.07);
+            this.world.fx.burst(tx, p.y + 1, tz, Math.random() < 0.5 ? 0xff6a1a : 0x9ad0ff, 14, 2.2, 0.1);
+          } else if (d.ln === 3) {
+            this.world.fx.wave(p.x, p.z, 0x7affc8, 1.8);
+            this.world.fx.burst(p.x, p.y + 1.3, p.z, 0xff9ad8, 8, 1.2, 0.06);
+          } else if (d.ln === 4) {
+            this.world.fx.burst(h.tur ? h.tur.position.x : p.x, p.y + 0.5, h.tur ? h.tur.position.z : p.z, 0xf0a030, 4, 1, 0.05);
+            this.world.fx.burst(tx, p.y + 1, tz, 0xf0a030, 8, 2, 0.06);
+          } else {
+            this.world.fx.arc(p.x, p.y + 0.45, p.z, h.grp.rotation.y, col, hv, hv ? 0.95 : 0.8);
+            this.world.fx.burst(tx, p.y + 1, tz, d.ln === 0 ? 0xff8888 : 0xffee88, d.ln === 0 ? 9 : 6, 2, 0.07);
+          }
+          if (d.p === 0) this.world.fx.burst(tx, p.y + 0.8, tz, 0xff6a1a, 10, 1, 0.13);
+          if (d.p === 1) this.world.fx.burst(tx, p.y + 0.9, tz, 0x9ad8ff, 6, 1.6, 0.07);
+          if (d.p === 3 && Math.random() < 0.5) this.world.fx.burst(tx, p.y + 1, tz, 0xffd23a, 5, 1.5, 0.06);
+        }
+      }
+
+      const R = [q.lx, q.rx, q.a0, q.a1, q.wr, q.tw, q.ln, q.y, q.az];
+      const Z = h.pz || (h.pz = R.slice());
+      const sn = h.swt > 0 || !!a.lp;
+      const kz = 1 - Math.exp(-(sn ? 34 : 18) * dt);
+      for (let j = 0; j < 9; j++) Z[j] += (R[j] - Z[j]) * kz;
+      if (sn && Z[5] > 3.2 && !a.lp) Z[5] -= 6.2832;
+      if (h.cp) {
+        const q_ = a.lp ? 0.62 : far ? 0.26 : 0.05;
+        h.cpk = (h.cpk || 0) + (q_ - (h.cpk || 0)) * Math.min(1, dt * 8);
+        h.cp.rotation.x = 0.1 + h.cpk + Math.sin(k * (a.lp ? 18 : far ? 9 : 1.5) + i) * (a.lp ? 0.12 : far ? 0.04 : 0.015);
+      }
+      h.leg[0].rotation.x = Z[0];
+      h.leg[1].rotation.x = Z[1];
+      h.arm[0].rotation.set(Z[2], 0, Z[8]);
+      h.arm[1].rotation.set(Z[3], 0, -Z[8]);
+      if (h.sw) h.sw.rotation.x = Z[4];
+      if (h.body) {
+        h.body.rotation.set(Z[6], Z[5], 0);
+        h.body.position.y = Z[7];
+      }
+      if (h.bar) h.bar.scale.x = Math.max(0.01, d.hp / mhp);
+    }
+
+    this.mnm.forEach((b) => {
+      const u = b.userData;
+      const o = this.MN[u.i][u.k];
+      const c = this.IS[u.i].p;
+      const an = u.a0 + k * (0.12 + 0.03 * (u.k % 3)) * (u.k & 1 ? 1 : -1);
+      b.visible = u.i < this.st.un && o.hp > 0;
+      b.position.set(c[0] + Math.cos(an) * u.r, c[1] + 0.4 + Math.abs(Math.sin(k * 4 + u.k)) * 0.12, c[2] + Math.sin(an) * u.r);
+      b.rotation.y = -an + (u.k & 1 ? 0 : Math.PI);
+    });
+    this.bms.forEach((b) => {
+      const o = this.bossHP[b.userData.i][b.userData.k];
+      b.visible = b.userData.i < this.st.un && o.hp > 0;
+      b.rotation.y = Math.sin(k + b.userData.k) * 0.4;
+      b.position.y = this.IS[b.userData.i].p[1] + 2 + Math.sin(k * 2) * 0.15;
+    });
+  }
+
+  public tg(): number[] {
+    const p = this.IS[Math.min(this.vi, this.IS.length - 1)].p;
+    return [p[0] * 0.45, p[1], MC[2] + (p[2] - MC[2]) * 0.45];
+  }
+}

@@ -1,18 +1,568 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
+import { useEffect, useRef, useState } from 'react';
+import { BuildingsModal, DiscipleDetailModal, RosterModal } from './components/DiscipleModals';
+import { GearModal } from './components/GearModal';
+import { ManageModal, SettingsModal } from './components/ManageModal';
+import { SkySectEngine, type HudSnapshot } from './game/engine';
+import type { GearSlot } from './types/game';
+
+type ActiveModal =
+  | null
+  | { type: 'roster' }
+  | { type: 'disciple'; vsIdx: number }
+  | { type: 'buildings' }
+  | { type: 'gear'; targetVsIdx: number | null; slotFilter: GearSlot | 'all'; returnToDisciple?: number }
+  | { type: 'manage' }
+  | { type: 'settings' }
+  | { type: 'howToPlay' }
+  | { type: 'genderSelect' }
+  | { type: 'story'; title: string; bodyHtml: string; isStart: boolean }
+  | { type: 'victory' };
+
+function getFullscreenElement(): Element | null {
+  const doc = document as Document & { webkitFullscreenElement?: Element | null };
+  return document.fullscreenElement || doc.webkitFullscreenElement || null;
+}
+
+function enterAppFullscreen(): void {
+  const el = document.documentElement as HTMLElement & {
+    webkitRequestFullscreen?: () => Promise<void> | void;
+  };
+  try {
+    if (el.requestFullscreen) {
+      Promise.resolve(el.requestFullscreen()).catch(() => {});
+    } else if (el.webkitRequestFullscreen) {
+      Promise.resolve(el.webkitRequestFullscreen()).catch(() => {});
+    }
+  } catch {
+    // ignore fullscreen restriction errors
+  }
+}
+
+function exitAppFullscreen(): void {
+  const doc = document as Document & {
+    webkitExitFullscreen?: () => Promise<void> | void;
+  };
+  try {
+    if (document.exitFullscreen) {
+      Promise.resolve(document.exitFullscreen()).catch(() => {});
+    } else if (doc.webkitExitFullscreen) {
+      Promise.resolve(doc.webkitExitFullscreen()).catch(() => {});
+    }
+  } catch {
+    // ignore
+  }
+}
 
 export default function App() {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const spRef = useRef<HTMLDivElement | null>(null);
+  const topRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<SkySectEngine | null>(null);
+  const justExitedFsRef = useRef(0);
+
+  const [hud, setHud] = useState<HudSnapshot | null>(null);
+  const [toastMsg, setToastMsg] = useState('');
+  const [toastShow, setToastShow] = useState(false);
+  const [ticker, setTicker] = useState<{ msg: string; zoneIdx?: number }>({
+    msg: '⚔️ แตะรับศิษย์ หรือดูศิษย์กำลังฝึกวิชาบนเกาะ',
+  });
+  const [modal, setModal] = useState<ActiveModal>(null);
+  const [homeVisible, setHomeVisible] = useState(true);
+  const [hudLTop, setHudLTop] = useState(64);
+  const [isFullscreen, setIsFullscreen] = useState(() => !!getFullscreenElement());
+  const [, setUiTick] = useState(0);
+
+  const toastTimerRef = useRef<number>(0);
+
+  useEffect(() => {
+    const syncFs = () => setIsFullscreen(!!getFullscreenElement());
+    document.addEventListener('fullscreenchange', syncFs);
+    document.addEventListener('webkitfullscreenchange', syncFs);
+
+    const handleGestureFullscreen = (ev: Event) => {
+      if (getFullscreenElement()) return;
+      if (Date.now() - justExitedFsRef.current < 400) return;
+      const target = ev.target as HTMLElement | null;
+      if (target?.closest?.('[data-fs-toggle="1"]')) return;
+      enterAppFullscreen();
+    };
+
+    window.addEventListener('pointerup', handleGestureFullscreen, true);
+    window.addEventListener('click', handleGestureFullscreen, true);
+
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFs);
+      document.removeEventListener('webkitfullscreenchange', syncFs);
+      window.removeEventListener('pointerup', handleGestureFullscreen, true);
+      window.removeEventListener('click', handleGestureFullscreen, true);
+    };
+  }, []);
+
+  useEffect(() => {
+    const el = mountRef.current;
+    if (!el) return;
+
+    const eng = new SkySectEngine(el, {
+      onHud: (snap) => {
+        setHud(snap);
+      },
+      onToast: (msg) => {
+        setToastMsg(msg);
+        setToastShow(true);
+        if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = window.setTimeout(() => setToastShow(false), 2900);
+      },
+      onStory: (title, bodyHtml, isStart) => {
+        setModal({ type: 'story', title, bodyHtml, isStart });
+      },
+      onVictory: () => {
+        setModal({ type: 'victory' });
+      },
+      onTicker: (msg, zoneIdx) => {
+        setTicker({ msg, zoneIdx });
+      },
+    });
+    engineRef.current = eng;
+
+    const syncHeights = () => {
+      if (spRef.current) eng.setSpHeight(spRef.current.offsetHeight || 72);
+      if (topRef.current) setHudLTop((topRef.current.offsetHeight || 48) + 14);
+    };
+    syncHeights();
+    const ro = new ResizeObserver(syncHeights);
+    if (spRef.current) ro.observe(spRef.current);
+    if (topRef.current) ro.observe(topRef.current);
+
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      ro.disconnect();
+      eng.dispose();
+      engineRef.current = null;
+    };
+  }, []);
+
+  const engine = engineRef.current;
+  const forceRefresh = () => setUiTick((t) => t + 1);
+
+  const closeModal = (resume = true) => {
+    setModal(null);
+    if (resume && engine) engine.resumeFromModal();
+  };
+
+  const openModal = (next: ActiveModal, pause = false) => {
+    if (pause && engine) engine.pz = true;
+    setModal(next);
+  };
+
+  const toggleFullscreen = () => {
+    if (!getFullscreenElement()) {
+      enterAppFullscreen();
+    } else {
+      justExitedFsRef.current = Date.now();
+      exitAppFullscreen();
+    }
+  };
+
+  const eqInvCount = engine?.sect.st.eqInv?.length ?? 0;
+  const recruitQueue = engine?.sect.q ?? 0;
+  const pillReadyCount = engine
+    ? engine.sect.el_().filter((v) => v.sx && v.sx.ex >= 20 * v.sx.lv && engine.gems >= engine.sect.pc(v.sx)).length
+    : 0;
+  const bossZone = engine && hud ? engine.sect.IS[hud.zoneIdx] : null;
+  const bossEntry = engine && hud ? engine.sect.bossHP[hud.zoneIdx]?.[0] : null;
+  const bossMax = bossZone && engine && hud ? bossZone.hp * engine.sect.st.m[hud.zoneIdx] : 1;
+  const bossHp = bossEntry ? Math.max(0, Math.ceil(bossEntry.hp)) : 0;
+  const bossPct = bossEntry ? Math.max(0, (bossEntry.hp / Math.max(1, bossMax)) * 100) : 0;
+
   return (
-    <main className="fixed inset-0 h-full w-full overflow-hidden bg-[#e3d6b4]">
-      <iframe
-        src="/assets/aistudio/sky_sect_v20_2a5c4182.html"
-        title="Sky Sect: สำนักเซียนลอยฟ้า"
-        className="h-full w-full border-0 block"
-        allow="autoplay; fullscreen"
-        allowFullScreen
-      />
+    <main className="fixed inset-0 h-full w-full overflow-hidden">
+      {/* Dedicated WebGL Mount Container */}
+      <div ref={mountRef} className="fixed inset-0 h-full w-full" />
+
+      {/* Home Overlay */}
+      {homeVisible && hud && (
+        <div id="home">
+          <h1>⛩ สำนักเซียนลอยฟ้า</h1>
+          <div className="sub">รับศิษย์ ปลุกสายพลัง สุ่มยุทธภัณฑ์ พัฒนาสำนัก และรุมล่าบอสบนหมู่เกาะอสูร</div>
+          <div className="hb">
+            {hud.saveExists && (
+              <button
+                type="button"
+                className="go"
+                onClick={() => {
+                  setHomeVisible(false);
+                  engine?.continueSavedGame();
+                }}
+              >
+                ▶ เล่นต่อ ({hud.saveSummary})
+              </button>
+            )}
+            <button
+              type="button"
+              className={hud.saveExists ? 'go sec' : 'go'}
+              onClick={() => setModal({ type: 'genderSelect' })}
+            >
+              {hud.saveExists ? '✨ เริ่มใหม่' : '▶ เริ่มสร้างสำนัก'}
+            </button>
+            <button
+              type="button"
+              className="go sec"
+              onClick={() => setModal({ type: 'howToPlay' })}
+            >
+              ❓ วิธีเล่น
+            </button>
+          </div>
+          {!isFullscreen && (
+            <div className="fsHint">⛶ แตะที่ใดก็ได้บนหน้าจอเพื่อเข้าสู่โหมดเต็มจอ</div>
+          )}
+        </div>
+      )}
+
+      {/* Active HUD */}
+      {hud && hud.run && (
+        <>
+          <div id="top" ref={topRef}>
+            <div className="pan bar">
+              <span className="era">{hud.eraText}</span>
+              <span className="g">
+                🪙 <b>{Math.floor(hud.gems).toLocaleString('en')}</b>
+              </span>
+              <span className="r">
+                🪵 <b>{hud.wood}</b>
+                <span className="cap">/{hud.capR}</span>
+              </span>
+              <span className="s">
+                🪨 <b>{hud.stone}</b>
+                <span className="cap">/{hud.capR}</span>
+              </span>
+              <span className="f">
+                🌾 <b>{hud.food}</b>
+              </span>
+              <span>
+                👷 <b>{hud.popW}</b>
+                <span className="cap">/{hud.workCap}</span>
+              </span>
+              <span>
+                🌟 <b>{hud.popE}</b>/{hud.eliteCap}
+              </span>
+              <span className="e">
+                🔮 <b>{Math.floor(engine?.sect.st.es ?? 0)}</b>
+              </span>
+            </div>
+
+            <button
+              type="button"
+              id="topCfg"
+              className="pan"
+              title="ตั้งค่า & ระบบเกม"
+              onClick={() => openModal({ type: 'settings' }, true)}
+            >
+              ⚙️
+            </button>
+          </div>
+
+          {/* Sub-HUD Row: Left Quest/Ticker + Center/Right Monster Boss Bar */}
+          <div id="subHud" style={{ top: `${hudLTop}px` }}>
+            <div id="hudL">
+              <div id="qb" className="pan">
+                <span>🎯 {hud.questText}</span>
+                {!hud.questDone && hud.questReward > 0 && (
+                  <span id="qrew">(รางวัล +💎{hud.questReward})</span>
+                )}
+              </div>
+              <div
+                id="tick"
+                onClick={() => {
+                  if (ticker.zoneIdx != null && engine) {
+                    engine.setViewIsland(1);
+                    engine.setZoneIndex(ticker.zoneIdx);
+                  }
+                }}
+              >
+                {ticker.msg}
+              </div>
+            </div>
+
+            {hud.viewIsl === 1 && bossZone && bossEntry && (
+              <div id="bh">
+                <div className="zn">
+                  {hud.zoneIdx + 1}. {bossZone.n} ({bossZone.lr})
+                  {engine && engine.sect.st.wt ? ` · 🌐+${engine.sect.st.wt}` : ''}
+                </div>
+                <div className="hb">
+                  <div className="hf" style={{ width: `${bossPct}%` }} />
+                </div>
+                <div className="ht">
+                  {bossEntry.hp > 0
+                    ? `บอส HP ${bossHp.toLocaleString('en')} / ${Math.ceil(bossMax).toLocaleString('en')}`
+                    : `✨ บอสเกิดใหม่ใน ${Math.ceil(bossEntry.rs)} วิ`}
+                </div>
+                <div className="zb">
+                  {engine?.sect.IS.map((z, idx) => (
+                    <button
+                      key={z.n}
+                      type="button"
+                      className={hud.zoneIdx === idx ? 'on' : ''}
+                      onClick={() => engine.setZoneIndex(idx)}
+                    >
+                      เกาะ {idx + 1}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div id="svf" className={hud.savingFlash ? 'on' : ''}>
+            💾 บันทึกอัตโนมัติแล้ว
+          </div>
+
+          {/* Single-Row Bottom Dock */}
+          <div id="sp" ref={spRef} className="pan">
+            <button
+              type="button"
+              className={`bt ${hud.viewIsl === 1 ? 'islM' : 'islS'}`}
+              title="สลับเกาะสำนัก / เกาะอสูร"
+              onClick={() => engine?.setViewIsland(hud.viewIsl === 0 ? 1 : 0)}
+            >
+              <span className="ic">{hud.viewIsl === 0 ? '⚔️' : '⛩'}</span>
+              <span>{hud.viewIsl === 0 ? 'เกาะอสูร' : 'สำนัก'}</span>
+              <span className="co">{hud.viewIsl === 0 ? 'อยู่ที่สำนัก' : 'อยู่ที่เกาะอสูร'}</span>
+            </button>
+            <button
+              type="button"
+              className={`bt pri${recruitQueue && hud.popE < hud.eliteCap ? '' : ' off'}`}
+              onClick={() => {
+                engine?.recruitDisciple();
+                forceRefresh();
+              }}
+            >
+              <span className="ic">📜</span>
+              <span>รับศิษย์</span>
+              <span className="co">
+                {hud.popE}/{hud.eliteCap}
+              </span>
+              {recruitQueue > 0 && <span className="bdg">{recruitQueue}</span>}
+            </button>
+
+            <button
+              type="button"
+              className="bt"
+              onClick={() => openModal({ type: 'buildings' })}
+            >
+              <span className="ic">🏗</span>
+              <span>ตึกสำนัก</span>
+              <span className="co">Lv.{engine?.sect.BL(40) ?? 0}</span>
+            </button>
+
+            <button
+              type="button"
+              className="bt"
+              onClick={() => openModal({ type: 'roster' })}
+            >
+              <span className="ic">🌟</span>
+              <span>ศิษย์เอก</span>
+              <span className="co">⚔️ {engine?.sect.sectCP().toLocaleString('en') ?? 0}</span>
+              {pillReadyCount > 0 && <span className="bdg">{pillReadyCount}</span>}
+            </button>
+
+            <button
+              type="button"
+              className="bt gacha"
+              onClick={() => openModal({ type: 'gear', targetVsIdx: null, slotFilter: 'all' })}
+            >
+              <span className="ic">🎲</span>
+              <span>สุ่มของ</span>
+              <span className="co">คลัง {eqInvCount}</span>
+              {eqInvCount > 0 && <span className="bdg">{eqInvCount}</span>}
+            </button>
+
+            <button
+              type="button"
+              className="bt"
+              onClick={() => openModal({ type: 'manage' })}
+            >
+              <span className="ic">⚙️</span>
+              <span>จัดการ</span>
+              <span className="co">{engine?.sect.st.raid ? '⚔️ ลุย' : '🏠 พัก'}</span>
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* Toast */}
+      <div id="toast" className={toastShow ? 'show' : ''}>
+        {toastMsg}
+      </div>
+
+      {/* Master Gender Select Modal */}
+      {modal?.type === 'genderSelect' && (
+        <div id="mgc">
+          <div className="card">
+            <h2>🧙 เลือกรูปแบบอาจารย์เจ้าสำนัก</h2>
+            <p>ท่านจะปรากฏกายยืนสั่งการที่โถงสำนักและคอยชี้แนะศิษย์ทั้งสำนัก</p>
+            <div className="gch">
+              <button
+                type="button"
+                onClick={() => {
+                  setModal(null);
+                  setHomeVisible(false);
+                  engine?.startNewGame(0);
+                }}
+              >
+                🧙‍♂️ ท่านอาจารย์ชาย
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setModal(null);
+                  setHomeVisible(false);
+                  engine?.startNewGame(1);
+                }}
+              >
+                🧙‍♀️ ท่านอาจารย์หญิง
+              </button>
+            </div>
+            <button
+              type="button"
+              className="btn sec sm"
+              style={{ marginTop: 12 }}
+              onClick={() => setModal(null)}
+            >
+              ยกเลิก
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* How to Play Modal */}
+      {modal?.type === 'howToPlay' && (
+        <div className="ov" onClick={() => closeModal(true)}>
+          <div className="card" onClick={(e) => e.stopPropagation()}>
+            <h2>❓ คู่มือเจ้าสำนัก</h2>
+            <p style={{ textAlign: 'left' }}>
+              <b>1. การบังคับกล้อง 3D:</b> ลาก 1 นิ้วหรือคลิกซ้ายเพื่อหมุนมุมกล้อง · ลาก 2 นิ้วหรือคลิกขวา/ปุ่ม Shift+ลาก เพื่อเลื่อนกล้อง · หมุนลูกกลิ้งเมาส์หรือถ่างนิ้วเพื่อ <b>ซูมเข้าดูตัวละครและตึกใกล้ๆ ได้เต็มตา</b>!
+              <br />
+              <br />
+              <b>2. ศิษย์และสายพลัง 5 สาย:</b> กด <b>รับศิษย์</b> เพื่อฝึกศิษย์เอก เมื่อถึง Lv.10 จะปลุกพลัง 1 ใน 5 สาย (กระบี่, กายา, ธาตุ, โอสถ, ค่ายกล)
+              <br />
+              <br />
+              <b>3. 🎲 ระบบสุ่มของ &amp; ยุทธภัณฑ์:</b> ใช้เหรียญ 🪙 หรือแก่นอสูร 🔮 สุ่มอาวุธและเครื่องป้องกัน (บอสและมอนสเตอร์ชั้นสูงก็มีโอกาสดรอป!) โดย <b>อาวุธจะแยกตามสาย ใช้ข้ามสายไม่ได้</b> ส่วนหมวก เกราะ รองเท้า และกำไล ใช้ร่วมกันได้ทุกสาย!
+            </p>
+            <button type="button" className="btn" onClick={() => closeModal(true)}>
+              เข้าใจแล้ว
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Story Modal */}
+      {modal?.type === 'story' && (
+        <div className="ov">
+          <div className="card">
+            <h2>📜 {modal.title}</h2>
+            <p
+              style={{ textAlign: 'left' }}
+              dangerouslySetInnerHTML={{ __html: modal.bodyHtml }}
+            />
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                closeModal(true);
+              }}
+            >
+              {modal.isStart ? '⛩ เปิดสำนัก!' : 'ตกลง'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Victory Modal */}
+      {modal?.type === 'victory' && (
+        <div className="ov">
+          <div className="card">
+            <h1>🌟 นครลอยฟ้าเกรียงไกร!</h1>
+            <p>
+              ท่านและศิษย์เอกได้พิชิตภารกิจหลักทั้งหมด และสร้างสำนักเซียนลอยฟ้าให้รุ่งเรืองเหนือหมู่เมฆแล้ว
+              (ยังสามารถเล่นต่อ จุติโลกอสูร และสะสมยุทธภัณฑ์ระดับเซียนต่อได้!)
+            </p>
+            <button type="button" className="btn" onClick={() => closeModal(true)}>
+              เล่นต่ออย่างอิสระ
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Active In-Game Modals */}
+      {engine && modal?.type === 'roster' && (
+        <RosterModal
+          engine={engine}
+          onSelectDisciple={(vsIdx) => setModal({ type: 'disciple', vsIdx })}
+          onClose={() => closeModal(false)}
+          onRefresh={forceRefresh}
+        />
+      )}
+
+      {engine && modal?.type === 'disciple' && (
+        <DiscipleDetailModal
+          engine={engine}
+          vsIdx={modal.vsIdx}
+          onBackToRoster={() => setModal({ type: 'roster' })}
+          onOpenGearPicker={(slot) =>
+            setModal({
+              type: 'gear',
+              targetVsIdx: modal.vsIdx,
+              slotFilter: slot,
+              returnToDisciple: modal.vsIdx,
+            })
+          }
+          onClose={() => closeModal(false)}
+          onRefresh={forceRefresh}
+        />
+      )}
+
+      {engine && modal?.type === 'buildings' && (
+        <BuildingsModal engine={engine} onClose={() => closeModal(false)} />
+      )}
+
+      {engine && modal?.type === 'gear' && (
+        <GearModal
+          engine={engine}
+          targetVsIdx={modal.targetVsIdx}
+          initialFilter={modal.slotFilter}
+          onClose={() => {
+            if (modal.returnToDisciple != null) {
+              setModal({ type: 'disciple', vsIdx: modal.returnToDisciple });
+            } else {
+              closeModal(false);
+            }
+          }}
+          onRefresh={forceRefresh}
+        />
+      )}
+
+      {engine && modal?.type === 'manage' && (
+        <ManageModal
+          engine={engine}
+          onClose={() => closeModal(false)}
+          onRefresh={forceRefresh}
+        />
+      )}
+
+      {engine && modal?.type === 'settings' && hud && (
+        <SettingsModal
+          engine={engine}
+          lastSaveInfo={hud.lastSaveInfo}
+          spd={hud.spd}
+          xrOn={hud.xrOn}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={toggleFullscreen}
+          onRefresh={forceRefresh}
+          onClose={() => closeModal(true)}
+          onOpenHowToPlay={() => setModal({ type: 'howToPlay' })}
+        />
+      )}
     </main>
   );
 }
