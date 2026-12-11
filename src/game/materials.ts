@@ -115,118 +115,67 @@ function getSurfaceTextures(kind: SurfaceTexKind): TexPair {
       bctx.stroke();
     }
   } else if (kind === 'stone') {
-    ctx.fillStyle = '#dad6cd';
-    ctx.fillRect(0, 0, size, size);
-    bctx.fillStyle = '#888888';
-    bctx.fillRect(0, 0, size, size);
-
-    // Subtle stone block courses & mineral mottling
-    for (let row = 0; row < 6; row++) {
-      const y = (row / 6) * size;
-      ctx.fillStyle = 'rgba(95,88,78,0.2)';
-      ctx.fillRect(0, y, size, 2);
-      bctx.fillStyle = '#484848';
-      bctx.fillRect(0, y, size, 3);
-      const off = (row % 2) * 32;
-      for (let col = 0; col < 4; col++) {
-        const x = (col * 64 + off + rand() * 6) % size;
-        ctx.fillStyle = 'rgba(90,84,74,0.18)';
-        ctx.fillRect(x, y, 2, size / 6);
-        bctx.fillStyle = '#4a4a4a';
-        bctx.fillRect(x, y, 2, size / 6);
-      }
-    }
-    // Weathering stains, lichen & pitted pores
-    for (let i = 0; i < 420; i++) {
-      const x = rand() * size;
-      const y = rand() * size;
-      const r = 1.5 + rand() * 5;
-      const v = rand();
-      ctx.fillStyle =
-        v < 0.35
-          ? 'rgba(110,104,92,0.22)'
-          : v < 0.52
-          ? 'rgba(128,142,102,0.18)'
-          : 'rgba(248,244,235,0.18)';
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-
-      const bv = v < 0.4 ? 95 : 155;
-      bctx.fillStyle = `rgba(${bv},${bv},${bv},0.35)`;
-      bctx.beginPath();
-      bctx.arc(x, y, r * 0.8, 0, Math.PI * 2);
-      bctx.fill();
-    }
-    // Hairline cracks
-    for (let i = 0; i < 16; i++) {
-      let cx = rand() * size;
-      let cy = rand() * size;
-      ctx.strokeStyle = 'rgba(65,58,48,0.34)';
-      ctx.lineWidth = 1.1;
-      bctx.strokeStyle = 'rgba(42,42,42,0.55)';
-      bctx.lineWidth = 1.5;
-      ctx.beginPath();
-      bctx.beginPath();
-      ctx.moveTo(cx, cy);
-      bctx.moveTo(cx, cy);
-      for (let s = 0; s < 5; s++) {
-        cx += (rand() - 0.5) * 26;
-        cy += 6 + rand() * 14;
-        ctx.lineTo(cx, cy);
-        bctx.lineTo(cx, cy);
-      }
-      ctx.stroke();
-      bctx.stroke();
-    }
-  } else if (kind === 'wood') {
-    ctx.fillStyle = '#d6c8b8';
+    ctx.fillStyle = '#ebe6dc';
     ctx.fillRect(0, 0, size, size);
     bctx.fillStyle = '#848484';
     bctx.fillRect(0, 0, size, size);
 
-    // Aged split planks & wood grain streaks
-    for (let p = 0; p < 5; p++) {
-      const px = (p / 5) * size;
-      ctx.fillStyle = `rgba(${180 + Math.floor(rand() * 35)},${165 + Math.floor(rand() * 30)},${150 + Math.floor(rand() * 25)},0.35)`;
-      ctx.fillRect(px, 0, size / 5 - 2, size);
-      ctx.fillStyle = 'rgba(55,38,22,0.38)';
-      ctx.fillRect(px, 0, 2.2, size);
-      bctx.fillStyle = '#404040';
-      bctx.fillRect(px, 0, 2.5, size);
+    // Clean dressed ashlar stone courses
+    for (let row = 0; row < 6; row++) {
+      const y = (row / 6) * size;
+      ctx.fillStyle = 'rgba(130,122,108,0.16)';
+      ctx.fillRect(0, y, size, 2);
+      bctx.fillStyle = '#606060';
+      bctx.fillRect(0, y, size, 2);
+      const off = (row % 2) * 32;
+      for (let col = 0; col < 4; col++) {
+        const x = (col * 64 + off) % size;
+        ctx.fillStyle = 'rgba(130,122,108,0.14)';
+        ctx.fillRect(x, y, 2, size / 6);
+        bctx.fillStyle = '#646464';
+        bctx.fillRect(x, y, 2, size / 6);
+      }
     }
-    for (let i = 0; i < 180; i++) {
+    // Soft mineral speckles
+    for (let i = 0; i < 240; i++) {
       const x = rand() * size;
       const y = rand() * size;
-      const len = 24 + rand() * 70;
-      ctx.strokeStyle = rand() < 0.65 ? 'rgba(80,55,32,0.22)' : 'rgba(242,230,214,0.18)';
-      ctx.lineWidth = 1 + rand() * 1.4;
+      const r = 1.5 + rand() * 3.5;
+      ctx.fillStyle = rand() < 0.5 ? 'rgba(170,162,148,0.14)' : 'rgba(255,252,244,0.18)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (kind === 'wood') {
+    ctx.fillStyle = '#e6d6c3';
+    ctx.fillRect(0, 0, size, size);
+    bctx.fillStyle = '#848484';
+    bctx.fillRect(0, 0, size, size);
+
+    // Clean planed timber planks & gentle grain
+    for (let p = 0; p < 5; p++) {
+      const px = (p / 5) * size;
+      ctx.fillStyle = `rgba(${210 + Math.floor(rand() * 24)},${192 + Math.floor(rand() * 22)},${170 + Math.floor(rand() * 20)},0.3)`;
+      ctx.fillRect(px, 0, size / 5 - 2, size);
+      ctx.fillStyle = 'rgba(95,64,38,0.22)';
+      ctx.fillRect(px, 0, 2, size);
+      bctx.fillStyle = '#5c5c5c';
+      bctx.fillRect(px, 0, 2, size);
+    }
+    for (let i = 0; i < 140; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const len = 28 + rand() * 64;
+      ctx.strokeStyle = rand() < 0.55 ? 'rgba(120,84,50,0.14)' : 'rgba(255,244,230,0.18)';
+      ctx.lineWidth = 1 + rand();
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x + (rand() - 0.5) * 4, y + len);
-      ctx.stroke();
-
-      const bv = rand() < 0.5 ? 105 : 152;
-      bctx.strokeStyle = `rgba(${bv},${bv},${bv},0.35)`;
-      bctx.lineWidth = 1.1;
-      bctx.beginPath();
-      bctx.moveTo(x, y);
-      bctx.lineTo(x, y + len);
-      bctx.stroke();
-    }
-    // Wood knots & damp rot stains
-    for (let i = 0; i < 12; i++) {
-      const kx = rand() * size;
-      const ky = rand() * size;
-      ctx.strokeStyle = 'rgba(60,40,22,0.3)';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.ellipse(kx, ky, 4 + rand() * 4, 8 + rand() * 8, 0, 0, Math.PI * 2);
+      ctx.lineTo(x + (rand() - 0.5) * 2, y + len);
       ctx.stroke();
     }
   } else {
-    // 'roof' — weathered overlapping old shingles with moss & chipped tiles
-    ctx.fillStyle = '#cfc9be';
+    // 'roof' — clean glazed overlapping ceramic/slate roof tiles
+    ctx.fillStyle = '#e2dfd6';
     ctx.fillRect(0, 0, size, size);
     bctx.fillStyle = '#808080';
     bctx.fillRect(0, 0, size, size);
@@ -240,28 +189,19 @@ function getSurfaceTextures(kind: SurfaceTexKind): TexPair {
       const off = (r % 2) * (cw * 0.5);
       for (let col = -1; col <= cols; col++) {
         const x = col * cw + off;
-        const missing = rand() < 0.1;
-        const v = missing ? 112 : 184 + Math.floor(rand() * 42);
-        ctx.fillStyle = `rgb(${v},${v - 2},${v - 6})`;
+        const v = 212 + Math.floor(rand() * 24);
+        ctx.fillStyle = `rgb(${v},${v},${v - 3})`;
         ctx.fillRect(x + 1, y + 1, cw - 2, rh - 2);
 
-        const bv = missing ? 64 : 138 + Math.floor(rand() * 34);
+        const bv = 140 + Math.floor(rand() * 22);
         bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
         bctx.fillRect(x + 1, y + 1, cw - 2, rh - 3);
 
-        // Dark overlap shadow at bottom of shingle row
-        ctx.fillStyle = 'rgba(42,38,34,0.34)';
-        ctx.fillRect(x, y + rh - 3, cw, 3);
-        bctx.fillStyle = '#484848';
-        bctx.fillRect(x, y + rh - 3, cw, 3);
-
-        // Occasional moss blotch on old shingles
-        if (rand() < 0.24) {
-          ctx.fillStyle = 'rgba(116,144,92,0.3)';
-          ctx.beginPath();
-          ctx.arc(x + cw * 0.5, y + rh * 0.65, cw * 0.3, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        // Clean shadow line under each tile course
+        ctx.fillStyle = 'rgba(54,50,46,0.24)';
+        ctx.fillRect(x, y + rh - 2.5, cw, 2.5);
+        bctx.fillStyle = '#565656';
+        bctx.fillRect(x, y + rh - 2.5, cw, 2.5);
       }
     }
   }
@@ -301,6 +241,7 @@ function inferPbr(
   if (
     c === 0xffd23a ||
     c === 0xf2c94c ||
+    c === 0xe5b84b ||
     c === 0xd9a85c ||
     c === 0xc9a35a ||
     c === 0xffd08a ||
@@ -313,7 +254,7 @@ function inferPbr(
     c === 0x7d683e ||
     c === 0x685734
   ) {
-    return { roughness: 0.4, metalness: 0.72, emissiveIntensity: 0 };
+    return { roughness: 0.34, metalness: 0.76, emissiveIntensity: 0 };
   }
   // Steel / silver / wrought iron
   if (c === 0xcfd8dc || c === 0xb0b8c8 || c === 0xaab4bc || c === 0x8c949c || c === 0xaaaaaa) {
@@ -329,10 +270,19 @@ function inferPbr(
     c === 0x4a403a ||
     c === 0x343238
   ) {
-    return { roughness: 0.48, metalness: 0.68, emissiveIntensity: 0 };
+    return { roughness: 0.45, metalness: 0.68, emissiveIntensity: 0 };
   }
-  // Ancient weathered slate / terracotta / shingle roofs
+  // Glazed ceramic / slate / terracotta roofs
   if (
+    c === 0x3b5978 ||
+    c === 0x334d68 ||
+    c === 0x446688 ||
+    c === 0x9c4835 ||
+    c === 0x8a3e2d ||
+    c === 0xab543f ||
+    c === 0x2f7d5c ||
+    c === 0x286e50 ||
+    c === 0x388c68 ||
     c === 0x4b535e ||
     c === 0x3e4652 ||
     c === 0x56606d ||
@@ -367,13 +317,17 @@ function inferPbr(
     c === 0x5c4430 ||
     c === 0x45454e
   ) {
-    return { roughness: 0.82, metalness: 0.03, emissiveIntensity: 0, tex: 'roof' };
+    return { roughness: 0.62, metalness: 0.06, emissiveIntensity: 0, clearcoat: 0.25, tex: 'roof' };
   }
   if (c === 0x3ac0ff || c === 0x4fc3f7 || c === 0x66e0ff || c === 0x3ec6ff) {
     return { roughness: 0.14, metalness: 0.2, emissiveIntensity: 0, clearcoat: 0.82 };
   }
-  // Aged timber / wood
+  // Warm planed timber / cedar wood
   if (
+    c === 0x6b4426 ||
+    c === 0x5c391e ||
+    c === 0x784e2d ||
+    c === 0x4f3018 ||
     c === 0x6b4a2a ||
     c === 0x7a4a22 ||
     c === 0x8a5a2b ||
@@ -399,10 +353,16 @@ function inferPbr(
     c === 0x5c4632 ||
     c === 0x362415
   ) {
-    return { roughness: 0.86, metalness: 0.02, emissiveIntensity: 0, tex: 'wood' };
+    return { roughness: 0.78, metalness: 0.03, emissiveIntensity: 0, tex: 'wood' };
   }
-  // Weathered limestone / stone / crumbling plaster
+  // Clean limestone / ivory plaster
   if (
+    c === 0xf5ecd8 ||
+    c === 0xf0e6d2 ||
+    c === 0xeae0ca ||
+    c === 0xf8f1e2 ||
+    c === 0xbeb5a1 ||
+    c === 0xb5ac98 ||
     c === 0xcbc2ae ||
     c === 0xded6c4 ||
     c === 0xe6decb ||
@@ -442,9 +402,9 @@ function inferPbr(
     c === 0x9b9384 ||
     c === 0xa8a08e
   ) {
-    return { roughness: 0.9, metalness: 0.03, emissiveIntensity: 0, tex: 'stone' };
+    return { roughness: 0.84, metalness: 0.03, emissiveIntensity: 0, tex: 'stone' };
   }
-  return { roughness: 0.78, metalness: 0.04, emissiveIntensity: 0 };
+  return { roughness: 0.76, metalness: 0.04, emissiveIntensity: 0 };
 }
 
 function buildStdMaterial(c: number, e: number, opts: MatOpts): THREE.MeshStandardMaterial {
@@ -459,13 +419,11 @@ function buildStdMaterial(c: number, e: number, opts: MatOpts): THREE.MeshStanda
   const polygonOffset = opts.polygonOffset ?? false;
   const polygonOffsetFactor = opts.polygonOffsetFactor ?? 0;
   const polygonOffsetUnits = opts.polygonOffsetUnits ?? 0;
-  const flatShading = opts.flatShading ?? false;
+  const flatShading = opts.flatShading ?? true;
   const clearcoat = opts.clearcoat ?? inf.clearcoat ?? 0;
 
   const texKind = opts.tex === 'none' ? undefined : opts.tex ?? inf.tex;
   let map: THREE.Texture | undefined;
-  let bumpMap: THREE.Texture | undefined;
-  let bumpScale = 0;
 
   if (texKind) {
     const pair = getSurfaceTextures(texKind);
@@ -473,18 +431,9 @@ function buildStdMaterial(c: number, e: number, opts: MatOpts): THREE.MeshStanda
       map = pair.map.clone();
       map.repeat.set(opts.texRepeat, opts.texRepeat);
       map.needsUpdate = true;
-      if (pair.bump) {
-        bumpMap = pair.bump.clone();
-        bumpMap.repeat.set(opts.texRepeat, opts.texRepeat);
-        bumpMap.needsUpdate = true;
-      }
     } else {
       map = pair.map;
-      bumpMap = pair.bump;
     }
-    bumpScale =
-      opts.bumpScale ??
-      (texKind === 'stone' ? 0.028 : texKind === 'roof' ? 0.024 : texKind === 'wood' ? 0.02 : 0.012);
   }
 
   const common: THREE.MeshStandardMaterialParameters = {
@@ -502,7 +451,6 @@ function buildStdMaterial(c: number, e: number, opts: MatOpts): THREE.MeshStanda
     polygonOffsetUnits,
     flatShading,
     ...(map ? { map } : {}),
-    ...(bumpMap ? { bumpMap, bumpScale } : {}),
   };
   if (clearcoat > 0) {
     return new THREE.MeshPhysicalMaterial({
@@ -524,7 +472,7 @@ function matKey(c: number, e: number, opts: MatOpts): string {
   const dw = (opts.depthWrite ?? !opts.transparent) ? 1 : 0;
   const po = opts.polygonOffset ? 1 : 0;
   const pof = opts.polygonOffsetFactor ?? 0;
-  const fs = opts.flatShading ? 1 : 0;
+  const fs = (opts.flatShading ?? true) ? 1 : 0;
   const cc = (opts.clearcoat ?? inf.clearcoat ?? 0).toFixed(2);
   const tx = opts.tex === 'none' ? 'none' : opts.tex ?? inf.tex ?? '';
   const tr = opts.texRepeat ?? 1;
@@ -568,113 +516,148 @@ export function gBox(w: number, h: number, d: number): THREE.BoxGeometry {
   return g;
 }
 
-export function gCyl(rTop: number, rBot: number, h: number, s = 10, open = false): THREE.CylinderGeometry {
-  const key = `C|${rTop.toFixed(4)}|${rBot.toFixed(4)}|${h.toFixed(4)}|${s}|${open ? 1 : 0}`;
+export function gCyl(rTop: number, rBot: number, h: number, s = 6, open = false): THREE.CylinderGeometry {
+  const seg = Math.max(3, Math.min(8, s));
+  const key = `C|${rTop.toFixed(4)}|${rBot.toFixed(4)}|${h.toFixed(4)}|${seg}|${open ? 1 : 0}`;
   let g = geoCache.get(key) as THREE.CylinderGeometry | undefined;
   if (!g) {
-    g = new THREE.CylinderGeometry(rTop, rBot, h, s, 1, open);
+    g = new THREE.CylinderGeometry(rTop, rBot, h, seg, 1, open);
     geoCache.set(key, g);
   }
   return g;
 }
 
-export function gCone(r: number, h: number, s = 8, open = false): THREE.ConeGeometry {
-  const key = `K|${r.toFixed(4)}|${h.toFixed(4)}|${s}|${open ? 1 : 0}`;
+export function gCone(r: number, h: number, s = 5, open = false): THREE.ConeGeometry {
+  const seg = Math.max(3, Math.min(6, s));
+  const key = `K|${r.toFixed(4)}|${h.toFixed(4)}|${seg}|${open ? 1 : 0}`;
   let g = geoCache.get(key) as THREE.ConeGeometry | undefined;
   if (!g) {
-    g = new THREE.ConeGeometry(r, h, s, 1, open);
+    g = new THREE.ConeGeometry(r, h, seg, 1, open);
     geoCache.set(key, g);
   }
   return g;
 }
 
-export function gSph(r: number, w = 14, h = 10): THREE.SphereGeometry {
-  const key = `S|${r.toFixed(4)}|${w}|${h}`;
-  let g = geoCache.get(key) as THREE.SphereGeometry | undefined;
+export function gIco(r: number, detail = 0): THREE.IcosahedronGeometry {
+  const key = `ICO|${r.toFixed(4)}|${detail}`;
+  let g = geoCache.get(key) as THREE.IcosahedronGeometry | undefined;
   if (!g) {
-    g = new THREE.SphereGeometry(r, w, h);
+    g = new THREE.IcosahedronGeometry(r, detail);
     geoCache.set(key, g);
   }
   return g;
 }
 
-export function gTorus(r: number, tube: number, rs = 8, ts = 28, arc = Math.PI * 2): THREE.TorusGeometry {
-  const key = `T|${r.toFixed(4)}|${tube.toFixed(4)}|${rs}|${ts}|${arc.toFixed(4)}`;
+export function gDodeca(r: number, detail = 0): THREE.DodecahedronGeometry {
+  const key = `DOD|${r.toFixed(4)}|${detail}`;
+  let g = geoCache.get(key) as THREE.DodecahedronGeometry | undefined;
+  if (!g) {
+    g = new THREE.DodecahedronGeometry(r, detail);
+    geoCache.set(key, g);
+  }
+  return g;
+}
+
+export function gOcta(r: number, detail = 0): THREE.OctahedronGeometry {
+  const key = `OCT|${r.toFixed(4)}|${detail}`;
+  let g = geoCache.get(key) as THREE.OctahedronGeometry | undefined;
+  if (!g) {
+    g = new THREE.OctahedronGeometry(r, detail);
+    geoCache.set(key, g);
+  }
+  return g;
+}
+
+export function gSph(r: number, _w = 6, _h = 5): THREE.BufferGeometry {
+  return gIco(r, 0);
+}
+
+export function gTorus(r: number, tube: number, rs = 4, ts = 10, arc = Math.PI * 2): THREE.TorusGeometry {
+  const rSeg = Math.max(3, Math.min(5, rs));
+  const tSeg = Math.max(6, Math.min(12, ts));
+  const key = `T|${r.toFixed(4)}|${tube.toFixed(4)}|${rSeg}|${tSeg}|${arc.toFixed(4)}`;
   let g = geoCache.get(key) as THREE.TorusGeometry | undefined;
   if (!g) {
-    g = new THREE.TorusGeometry(r, tube, rs, ts, arc);
+    g = new THREE.TorusGeometry(r, tube, rSeg, tSeg, arc);
     geoCache.set(key, g);
   }
   return g;
 }
 
 /**
- * Classic Ancient pitched hipped / gabled roof (no upturned Chinese corners).
+ * Crisp low-poly faceted hipped / pyramidal roof.
  * Origin sits at y = 0 at the eave plane and rises cleanly to y = h at the ridge.
  */
 export function gAncientRoof(w: number, d: number, h: number): THREE.BufferGeometry {
-  const key = `AR2|${w.toFixed(3)}|${d.toFixed(3)}|${h.toFixed(3)}`;
+  const key = `ARLP|${w.toFixed(3)}|${d.toFixed(3)}|${h.toFixed(3)}`;
   const hit = geoCache.get(key);
   if (hit) return hit;
 
-  const seg = 6;
   const hw = w * 0.5;
   const hd = d * 0.5;
-  const lip = 0.016;
+  const lip = 0.018;
   const ridgeHalf = Math.max(0, (w - d) * 0.42);
 
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  for (let iz = 0; iz <= seg; iz++) {
-    const vz = iz / seg;
-    const nz = vz * 2 - 1;
-    for (let ix = 0; ix <= seg; ix++) {
-      const vx = ix / seg;
-      const nx = vx * 2 - 1;
+  const pushTri = (
+    p0: [number, number, number],
+    p1: [number, number, number],
+    p2: [number, number, number],
+    uv0: [number, number],
+    uv1: [number, number],
+    uv2: [number, number]
+  ) => {
+    const base = positions.length / 3;
+    positions.push(...p0, ...p1, ...p2);
+    uvs.push(...uv0, ...uv1, ...uv2);
+    indices.push(base, base + 1, base + 2);
+  };
 
-      const x = nx * hw;
-      const z = nz * hd;
-
-      const dxRidge = Math.max(0, Math.abs(x) - ridgeHalf);
-      const dxMax = Math.max(0.001, hw - ridgeHalf);
-      const rNorm = Math.min(1, Math.max(dxRidge / dxMax, Math.abs(nz)));
-      const y = h * Math.max(0, 1 - rNorm);
-
-      positions.push(x, y, z);
-      uvs.push(vx * 2.2, rNorm * 1.8);
-    }
-  }
-
-  for (let iz = 0; iz < seg; iz++) {
-    for (let ix = 0; ix < seg; ix++) {
-      const a = iz * (seg + 1) + ix;
-      const b = a + 1;
-      const c = a + (seg + 1);
-      const dIdx = c + 1;
-      indices.push(a, c, b, b, c, dIdx);
-    }
-  }
-
-  // Closed vertical eave fascia rim around all 4 edges (y: 0 down to -lip)
   const addQuad = (
     p0: [number, number, number],
     p1: [number, number, number],
     p2: [number, number, number],
-    p3: [number, number, number]
+    p3: [number, number, number],
+    uScale = 1,
+    vScale = 1
   ) => {
     const base = positions.length / 3;
     positions.push(...p0, ...p1, ...p2, ...p3);
-    uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+    uvs.push(0, 0, uScale, 0, uScale, vScale, 0, vScale);
     indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
   };
 
-  addQuad([-hw, 0, hd], [-hw, -lip, hd], [hw, -lip, hd], [hw, 0, hd]); // +Z front
-  addQuad([hw, 0, -hd], [hw, -lip, -hd], [-hw, -lip, -hd], [-hw, 0, -hd]); // -Z back
-  addQuad([hw, 0, hd], [hw, -lip, hd], [hw, -lip, -hd], [hw, 0, -hd]); // +X right
-  addQuad([-hw, 0, -hd], [-hw, -lip, -hd], [-hw, -lip, hd], [-hw, 0, hd]); // -X left
-  addQuad([-hw, -lip, -hd], [hw, -lip, -hd], [hw, -lip, hd], [-hw, -lip, hd]); // -Y soffit cap
+  const fl: [number, number, number] = [-hw, 0, hd];
+  const fr: [number, number, number] = [hw, 0, hd];
+  const br: [number, number, number] = [hw, 0, -hd];
+  const bl: [number, number, number] = [-hw, 0, -hd];
+
+  if (ridgeHalf > 0.008) {
+    const rl: [number, number, number] = [-ridgeHalf, h, 0];
+    const rr: [number, number, number] = [ridgeHalf, h, 0];
+    // Front & back trapezoidal slopes
+    addQuad(fl, fr, rr, rl, 2.0, 1.6);
+    addQuad(br, bl, rl, rr, 2.0, 1.6);
+    // Left & right hip triangles
+    pushTri(fr, br, rr, [0, 0], [1.4, 0], [0.7, 1.4]);
+    pushTri(bl, fl, rl, [0, 0], [1.4, 0], [0.7, 1.4]);
+  } else {
+    const apex: [number, number, number] = [0, h, 0];
+    pushTri(fl, fr, apex, [0, 0], [1.6, 0], [0.8, 1.6]);
+    pushTri(fr, br, apex, [0, 0], [1.6, 0], [0.8, 1.6]);
+    pushTri(br, bl, apex, [0, 0], [1.6, 0], [0.8, 1.6]);
+    pushTri(bl, fl, apex, [0, 0], [1.6, 0], [0.8, 1.6]);
+  }
+
+  // Closed vertical eave fascia rim around all 4 edges (y: 0 down to -lip)
+  addQuad([-hw, 0, hd], [-hw, -lip, hd], [hw, -lip, hd], [hw, 0, hd]);
+  addQuad([hw, 0, -hd], [hw, -lip, -hd], [-hw, -lip, -hd], [-hw, 0, -hd]);
+  addQuad([hw, 0, hd], [hw, -lip, hd], [hw, -lip, -hd], [hw, 0, -hd]);
+  addQuad([-hw, 0, -hd], [-hw, -lip, -hd], [-hw, -lip, hd], [-hw, 0, hd]);
+  addQuad([-hw, -lip, -hd], [hw, -lip, -hd], [hw, -lip, hd], [-hw, -lip, hd]);
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -686,7 +669,7 @@ export function gAncientRoof(w: number, d: number, h: number): THREE.BufferGeome
 }
 
 /**
- * Ancient Bronze Alchemy Cauldron via LatheGeometry.
+ * Faceted hexagonal Bronze Alchemy Cauldron via LatheGeometry.
  */
 export function gCauldron(scale = 1): THREE.LatheGeometry {
   const key = `CLD|${scale.toFixed(3)}`;
@@ -704,14 +687,14 @@ export function gCauldron(scale = 1): THREE.LatheGeometry {
     new THREE.Vector2(0.13 * scale, 0.19 * scale),
     new THREE.Vector2(0.0, 0.18 * scale),
   ];
-  const g = new THREE.LatheGeometry(pts, 16);
+  const g = new THREE.LatheGeometry(pts, 6);
   g.computeVertexNormals();
   geoCache.set(key, g);
   return g;
 }
 
 /**
- * Classical sculpted ceramic amphora / potion gourd via LatheGeometry.
+ * Faceted hexagonal ceramic amphora / potion gourd via LatheGeometry.
  */
 export function gGourd(scale = 1): THREE.LatheGeometry {
   const key = `GRD|${scale.toFixed(3)}`;
@@ -728,7 +711,7 @@ export function gGourd(scale = 1): THREE.LatheGeometry {
     new THREE.Vector2(0.024 * scale, 0.3 * scale),
     new THREE.Vector2(0.0, 0.3 * scale),
   ];
-  const g = new THREE.LatheGeometry(pts, 14);
+  const g = new THREE.LatheGeometry(pts, 6);
   g.computeVertexNormals();
   geoCache.set(key, g);
   return g;

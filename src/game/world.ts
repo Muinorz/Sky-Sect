@@ -3,11 +3,11 @@ import {
   COST,
   COSTB,
   DEC,
-  DSZ,
   FN,
   HTF,
   N4,
   NM,
+  VILLAGER_NAMES,
   ZN,
 } from './constants';
 import { gBox, gSph, grp, mkMesh, pbrMat } from './materials';
@@ -116,6 +116,7 @@ export class WorldState {
   public job: { x: number; z: number; c: [number, number]; ht?: number; pay?: () => void; fn: () => void; rb?: { i: number; j: number; t: number } } | null = null;
   public pt = 1;
   public spT = 0;
+  public masterPos: THREE.Vector3 | null = null;
 
   private TV: { x: number; z: number; g: THREE.Group } | false | null = null;
   private OBC: ObstacleBox[] = [];
@@ -169,22 +170,49 @@ export class WorldState {
     };
     const near1 = (p1: [number, number], p2: [number, number]) =>
       Math.abs(p1[0] - p2[0]) + Math.abs(p1[1] - p2[1]) <= 1;
+    const mod3 = (n: number) => ((n % 3) + 3) % 3;
+    const isSt = (i: number, j: number) => mod3(i) === 0 || mod3(j) === 0;
+    const takeBest = (...preds: ((c: [number, number]) => boolean)[]) => {
+      for (const p of preds) {
+        const list = cand.filter(p);
+        if (list.length) {
+          const c = pick(list);
+          const idx = cand.indexOf(c);
+          if (idx >= 0) cand.splice(idx, 1);
+          return c;
+        }
+      }
+      return take(() => true);
+    };
 
-    this.FT = take((c) => c[0] >= 1 && c[0] <= 2 && c[1] >= 1 && c[1] <= 6);
+    this.FT = takeBest(
+      (c) => c[0] === 1 && c[1] === 3,
+      (c) => c[0] >= 1 && c[0] <= 2 && c[1] === 3,
+      (c) => c[0] >= 1 && c[0] <= 2 && c[1] >= 1 && c[1] <= 6
+    );
     this.FX = this.FT[0] - 3.5;
     this.FZ = this.FT[1] - 3.5;
     for (let k = cand.length - 1; k >= 0; k--) {
       if (cand[k][1] === this.FT[1] && cand[k][0] < this.FT[0]) cand.splice(k, 1);
     }
 
-    this.BT = take(
-      (c) => Math.hypot(c[0] - 3.5, c[1] - 3.5) >= 2.4 && !near1(c, this.FT) && ((c[0] & 1) !== 0 || (c[1] & 1) !== 0)
+    this.BT = takeBest(
+      (c) => !isSt(c[0], c[1]) && mod3(c[1]) === 2 && c[1] <= 2 && c[0] >= 4 && !near1(c, this.FT),
+      (c) => !isSt(c[0], c[1]) && mod3(c[1]) === 2 && !near1(c, this.FT),
+      (c) => !isSt(c[0], c[1]) && !near1(c, this.FT)
     );
     this.BX = this.BT[0] - 3.5;
     this.BZ = this.BT[1] - 3.5;
 
-    const TR = [0, 1, 2].map(() => take((c) => (c[0] & 1) !== 0 || (c[1] & 1) !== 0));
-    const RK = [0, 1, 2].map(() => take((c) => (c[0] & 1) !== 0 || (c[1] & 1) !== 0));
+    const takeNode = () =>
+      takeBest(
+        (c) => !isSt(c[0], c[1]) && Math.hypot(c[0] - 3.5, c[1] - 3.5) >= 2.5 && !(c[0] >= 4 && c[1] >= 4),
+        (c) => !isSt(c[0], c[1]) && Math.hypot(c[0] - 3.5, c[1] - 3.5) >= 2.0,
+        (c) => !isSt(c[0], c[1]),
+        (c) => c[0] !== 3 && c[1] !== 3
+      );
+    const TR = [0, 1, 2].map(() => takeNode());
+    const RK = [0, 1, 2].map(() => takeNode());
 
     this.grow(false);
     for (const [i, j] of [this.FT, this.BT, ...TR, ...RK]) {
@@ -205,20 +233,17 @@ export class WorldState {
     for (const c of RK) this.mkNode(c[0], c[1], 1);
 
     const dc = (a1: [number, number], b1: [number, number]) => Math.hypot(a1[0] - b1[0], a1[1] - b1[1]);
-    this.CP = take(
-      (c) => (c[0] & 1) === 0 && (c[1] & 1) === 0 && dc(c, [0, 6.5]) < 3.2 && !near1(c, this.FT) && !near1(c, this.BT)
+    this.CP = takeBest(
+      (c) => !isSt(c[0], c[1]) && c[0] >= 4 && c[1] >= 4 && !near1(c, this.FT) && !near1(c, this.BT),
+      (c) => !isSt(c[0], c[1]) && dc(c, [3.5, 3.5]) >= 1.0 && !near1(c, this.FT) && !near1(c, this.BT)
     );
-    this.TG0 = take(
-      (c) => (c[0] & 1) === 0 && (c[1] & 1) === 0 && dc(c, [3.5, 3.5]) >= 1.2 && dc(c, this.CP) >= 1.4 && !near1(c, this.FT)
+    this.TG0 = takeBest(
+      (c) => !isSt(c[0], c[1]) && c[0] >= 4 && c[1] >= 4 && !near1(c, this.FT),
+      (c) => !isSt(c[0], c[1]) && dc(c, this.CP) >= 1.0 && !near1(c, this.FT)
     );
-    this.TG1 = take(
-      (c) =>
-        (c[0] & 1) === 0 &&
-        (c[1] & 1) === 0 &&
-        dc(c, [3.5, 3.5]) >= 1.2 &&
-        dc(c, this.CP) >= 1.4 &&
-        dc(c, this.TG0) >= 1.9 &&
-        !near1(c, this.FT)
+    this.TG1 = takeBest(
+      (c) => !isSt(c[0], c[1]) && c[0] >= 4 && c[1] >= 4 && !near1(c, this.FT),
+      (c) => !isSt(c[0], c[1]) && dc(c, this.CP) >= 1.0 && dc(c, this.TG0) >= 1.0 && !near1(c, this.FT)
     );
 
     this.flow();
@@ -278,6 +303,20 @@ export class WorldState {
       if (t.j === this.FT[1] && t.x <= this.FX) {
         this.strm[`${t.i},${t.j}`] = 1;
       }
+    }
+    this.syncTileProps();
+  }
+
+  public syncTileProps(): void {
+    for (const t of this.tl) {
+      if (!t.props) continue;
+      const k = `${t.i},${t.j}`;
+      const blocked =
+        !!this.strm[k] ||
+        !!this.grid[k] ||
+        Math.hypot(t.x - this.FX, t.z - this.FZ) < 0.72 ||
+        Math.hypot(t.x - this.BX, t.z - this.BZ) < 0.72;
+      t.props.visible = !blocked;
     }
   }
 
@@ -343,11 +382,30 @@ export class WorldState {
     return { x: t.x + rnd(-0.25, 0.25), z: t.z + rnd(-0.25, 0.25) };
   }
 
-  public sideSpot(x: number, z: number, p: { x: number; z: number }, off: number): { x: number; z: number } {
+  public sideSpot(
+    x: number,
+    z: number,
+    p: { x: number; z: number },
+    off: number,
+    owner?: VillagerEntity
+  ): { x: number; z: number } {
+    const isTaken = (sx: number, sz: number): boolean => {
+      if (this.masterPos && Math.hypot(sx - this.masterPos.x, sz - this.masterPos.z) < 0.34) return true;
+      for (const u of this.vs) {
+        if (u === owner || u.hold) continue;
+        if (Math.hypot(sx - u.m.position.x, sz - u.m.position.z) < 0.30) return true;
+        if (Math.hypot(sx - u.tx, sz - u.tz) < 0.28) return true;
+      }
+      return false;
+    };
+
     let best: { x: number; z: number } | null = null;
     let bd = 1e9;
+    let bestFree: { x: number; z: number } | null = null;
+    let bdFree = 1e9;
     const i0 = Math.round(x + 3.5);
     const j0 = Math.round(z + 3.5);
+
     for (const [a, c] of N4) {
       const i = i0 + a;
       const j = j0 + c;
@@ -357,11 +415,40 @@ export class WorldState {
       const sz = z + c * off;
       if (this.onRiver(sx, sz, 0.08)) continue;
       const d = Math.hypot(sx - p.x, sz - p.z);
+      if (!isTaken(sx, sz) && d < bdFree) {
+        bdFree = d;
+        bestFree = { x: sx, z: sz };
+      }
       if (d < bd) {
         bd = d;
         best = { x: sx, z: sz };
       }
     }
+    if (bestFree) return bestFree;
+
+    // Try 8 radial angles around target so multiple workers stand side-by-side close to target without overlapping
+    for (let ring = 0; ring < 2; ring++) {
+      const rOff = off + ring * 0.14;
+      for (let k = 0; k < 8; k++) {
+        const ang = (k * Math.PI) / 4;
+        const sx = x + Math.sin(ang) * rOff;
+        const sz = z + Math.cos(ang) * rOff;
+        if (!this.onLand(sx, sz) || this.onRiver(sx, sz, 0.08)) continue;
+        const ti = Math.round(sx + 3.5);
+        const tj = Math.round(sz + 3.5);
+        const gk = this.grid[`${ti},${tj}`];
+        if (gk && (typeof gk !== 'object' || (gk.t !== 26 && (gk.t < 28 || gk.t > 30) && (gk.t < 41 || gk.t > 43)))) {
+          if (Math.abs(sx - x) < 0.45 && Math.abs(sz - z) < 0.45) continue;
+        }
+        const d = Math.hypot(sx - p.x, sz - p.z);
+        if (!isTaken(sx, sz) && d < bdFree) {
+          bdFree = d;
+          bestFree = { x: sx, z: sz };
+        }
+      }
+      if (bestFree) return bestFree;
+    }
+
     if (best) return best;
     const fx = x + (x > 0 ? -off : off);
     const fz = z;
@@ -397,11 +484,19 @@ export class WorldState {
   }
 
   public pickNL(a: TileCoord[]): number {
-    const n: number[] = [];
+    const outer: number[] = [];
+    const block: number[] = [];
+    const nonAxis: number[] = [];
     a.forEach((t, k) => {
-      if ((t.i & 1) !== 0 || (t.j & 1) !== 0) n.push(k);
+      if (!this.street(t.i, t.j)) {
+        block.push(k);
+        if (Math.hypot(t.x, t.z) >= 2.6) outer.push(k);
+      } else if (t.i !== 3 && t.j !== 3) {
+        nonAxis.push(k);
+      }
     });
-    return n.length ? n[(Math.random() * n.length) | 0] : (Math.random() * a.length) | 0;
+    const pool = outer.length ? outer : block.length ? block : nonAxis;
+    return pool.length ? pool[(Math.random() * pool.length) | 0] : (Math.random() * a.length) | 0;
   }
 
   public mkNode(i: number, j: number, t: number): void {
@@ -412,23 +507,40 @@ export class WorldState {
     g.position.set(x, 0, z);
     this.scene.add(g);
     this.nodes.push({ x, z, t, m: g, hp: 3, re: 0, hit: 0, fa: Math.random() * 6.28 });
+    this.syncTileProps();
   }
 
   private nodeVis(n: ResourceNode): void {
     const m = n.m;
     const k = Math.max(0, n.hp) / 3;
     const fa = n.fa || 0;
+    const tree = m.userData?.tree as
+      | { stump: THREE.Group; upper: THREE.Group; cutCap: THREE.Group; baseScale: [number, number, number] }
+      | undefined;
+
     if (n.hp > 0) {
-      if (n.t) m.scale.set(0.55 + 0.45 * k, 0.35 + 0.65 * k, 0.55 + 0.45 * k);
-      else m.scale.set(0.82 + 0.18 * k, 0.4 + 0.6 * k, 0.82 + 0.18 * k);
+      if (n.t) {
+        m.scale.set(0.55 + 0.45 * k, 0.35 + 0.65 * k, 0.55 + 0.45 * k);
+      } else if (tree) {
+        const [bx, by, bz] = tree.baseScale;
+        m.scale.set(bx, by, bz);
+        tree.stump.visible = true;
+        tree.cutCap.visible = false;
+        tree.upper.visible = true;
+        tree.upper.rotation.set(0, 0, 0);
+        tree.upper.scale.set(1, 1, 1);
+      } else {
+        m.scale.set(0.82 + 0.18 * k, 0.4 + 0.6 * k, 0.82 + 0.18 * k);
+      }
       m.visible = true;
-      m.rotation.set(0, fa, Math.sin(n.hit * 40) * n.hit * 0.5);
+      m.rotation.set(0, fa, Math.sin(n.hit * 40) * n.hit * 0.42);
       return;
     }
-    const rt = n.rt || 25;
+
+    const rt = n.rt || 40;
     const el = Math.max(0, rt - n.re);
-    const rg = Math.max(0, Math.min(1, 1 - n.re / 14));
     if (n.t) {
+      const rg = Math.max(0, Math.min(1, 1 - n.re / 14));
       const f = Math.min(1, el / 0.35);
       if (f < 1) {
         const s = Math.max(0.001, 1 - f);
@@ -440,7 +552,36 @@ export class WorldState {
         m.scale.set(s, s * 0.7, s);
       } else m.visible = false;
       m.rotation.set(0, fa, 0);
+    } else if (tree) {
+      const [bx, by, bz] = tree.baseScale;
+      m.visible = true;
+      m.scale.set(bx, by, bz);
+      m.rotation.set(0, fa, 0);
+      tree.stump.visible = true;
+
+      const fallDur = 0.45;
+      const sproutDelay = 3.0;
+      if (el < fallDur) {
+        const f = el / fallDur;
+        const shrink = 1 - Math.max(0, (f - 0.65) / 0.35);
+        tree.cutCap.visible = true;
+        tree.upper.visible = shrink > 0.01;
+        tree.upper.rotation.set(0, 0, f * f * 1.48);
+        tree.upper.scale.set(shrink, shrink, shrink);
+      } else if (el < sproutDelay) {
+        tree.cutCap.visible = true;
+        tree.upper.visible = false;
+      } else {
+        const grow = Math.min(1, (el - sproutDelay) / Math.max(1, rt - sproutDelay));
+        const hScale = 0.08 + 0.92 * grow;
+        const wScale = 0.22 + 0.78 * Math.pow(grow, 0.65);
+        tree.cutCap.visible = grow < 0.75;
+        tree.upper.visible = true;
+        tree.upper.rotation.set(0, 0, 0);
+        tree.upper.scale.set(wScale, hScale, wScale);
+      }
     } else {
+      const rg = Math.max(0, Math.min(1, 1 - n.re / 14));
       const f = Math.min(1, el / 0.9);
       if (f < 1) {
         const s = Math.max(0.001, 1 - Math.max(0, (f - 0.6) / 0.4));
@@ -540,6 +681,7 @@ export class WorldState {
     this.setB(b, playSound);
     this.bl.push(b);
     this.grid[key] = b;
+    this.syncTileProps();
     for (const o of this.bl) {
       if (o !== b && Math.abs(o.i - i) + Math.abs(o.j - j) === 1) this.face(o);
     }
@@ -547,31 +689,64 @@ export class WorldState {
 
   public ensureCamp(): void {
     let n = 0;
+    const freePool = () =>
+      this.tl
+        .filter((q) => !this.grid[`${q.i},${q.j}`] && !this.strm[`${q.i},${q.j}`] && !this.street(q.i, q.j))
+        .map((q) => [q.i, q.j] as [number, number]);
     for (const [c, t] of [
       [this.CP, 28],
       [this.TG0, 29],
       [this.TG1, 30],
     ] as [[number, number], number][]) {
-      if (this.bl.some((b) => b.t === t) || this.grid[`${c[0]},${c[1]}`]) continue;
-      this.addB(c[0], c[1], t, 1, false);
-      n++;
+      if (this.bl.some((b) => b.t === t)) continue;
+      if (!this.grid[`${c[0]},${c[1]}`] && !this.street(c[0], c[1])) {
+        this.addB(c[0], c[1], t, 1, false);
+        n++;
+      } else {
+        const free = freePool();
+        const fallback = this.tl.filter((q) => !this.grid[`${q.i},${q.j}`] && !this.strm[`${q.i},${q.j}`]).map((q) => [q.i, q.j] as [number, number]);
+        const pt = this.placeTile(t, free.length ? free : fallback);
+        if (pt) {
+          this.addB(pt[0], pt[1], t, 1, false);
+          n++;
+        }
+      }
     }
-    if (n) this.cb.toast('⛺ ค่ายพักศิษย์ และลานฝึกส่วนตัว 2 ลาน พร้อมแล้ว!');
+    for (const t of [41, 42, 43]) {
+      if (this.bl.some((b) => b.t === t)) continue;
+      const free = freePool();
+      const fallback = this.tl.filter((q) => !this.grid[`${q.i},${q.j}`] && !this.strm[`${q.i},${q.j}`]).map((q) => [q.i, q.j] as [number, number]);
+      const pt = this.placeTile(t, free.length ? free : fallback);
+      if (pt) {
+        this.addB(pt[0], pt[1], t, 1, false);
+        n++;
+      }
+    }
+    if (n) this.cb.toast('⛺ ค่ายพักศิษย์ และลานฝึกครบทั้ง 5 สาย พร้อมแล้ว!');
   }
 
   public tavern(): { x: number; z: number; g: THREE.Group } | null {
     if (this.TV !== null) return this.TV || null;
     let best: { i: number; j: number; x: number; z: number } | null = null;
-    let bd = 1e9;
+    let bestScore = -1e9;
     for (let i = 0; i < 9; i++) {
       for (let j = 0; j < 9; j++) {
         const x = i - 3.5;
         const z = j - 3.5;
         const d = Math.hypot(x - this.BX, z - this.BZ);
         const k = `${i},${j}`;
-        if (d < 1.2 || d > 4.5 || this.grid[k] || this.strm[k] || !this.onLand(x, z) || d >= bd) continue;
-        bd = d;
-        best = { i, j, x, z };
+        if (d < 1.0 || d > 4.5 || this.grid[k] || this.strm[k] || !this.onLand(x, z)) continue;
+        if (this.street(i, j)) continue;
+        const hasStreet = N4.some(([a, e]) => this.walk(i + a, j + e) && this.street(i + a, j + e));
+        const sc =
+          (hasStreet ? 2.5 : 0) +
+          (this.mod3(j) === 2 ? 1.2 : 0) +
+          (j <= 2 || i <= 2 ? 0.8 : -0.6) -
+          d * 0.7;
+        if (sc > bestScore) {
+          bestScore = sc;
+          best = { i, j, x, z };
+        }
       }
     }
     if (!best) {
@@ -581,8 +756,13 @@ export class WorldState {
     this.grid[`${best.i},${best.j}`] = 1;
     const g = buildTavern();
     g.position.set(best.x, 0, best.z);
+    g.rotation.y = this.faceAngle(best.i, best.j);
     this.scene.add(g);
     this.TV = { x: best.x, z: best.z, g };
+    this.syncTileProps();
+    for (const o of this.bl) {
+      if (Math.abs(o.i - best.i) + Math.abs(o.j - best.j) === 1) this.face(o);
+    }
     return this.TV;
   }
 
@@ -632,6 +812,7 @@ export class WorldState {
       ph: rnd(0, 6),
       wk: wk ? 1 : 0,
       role,
+      name: wk ? VILLAGER_NAMES[existingWk % VILLAGER_NAMES.length] : undefined,
     };
     this.vs.push(v);
     return v;
@@ -668,7 +849,7 @@ export class WorldState {
     if (ex && ex[0] === i && ex[1] === j) return false;
     const g = this.grid[k];
     if (this.strm[k]) return typeof g === 'object' && g !== null && g.t === 26;
-    return !g || (typeof g === 'object' && g.t === 26);
+    return !g || (typeof g === 'object' && (g.t === 26 || DEC.includes(g.t)));
   }
 
   public comps(ex: [number, number] | null): { n: number; id: Record<string, number> } {
@@ -698,12 +879,17 @@ export class WorldState {
     return N4.some(([a, e]) => id[`${i + a},${j + e}`] != null);
   }
 
-  private street = (i: number, j: number) => ((i % 3) + 3) % 3 === 0 || ((j % 3) + 3) % 3 === 0;
+  private mod3 = (n: number) => ((n % 3) + 3) % 3;
+
+  private street = (i: number, j: number) => this.mod3(i) === 0 || this.mod3(j) === 0;
 
   private placeOld(t: number, free: [number, number][]): [number, number] | null {
     free = free.filter((c) => !(c[0] === this.FT[0] && c[1] === this.FT[1]) && !(c[0] === this.BT[0] && c[1] === this.BT[1]));
     if (!free.length) return null;
-    if (t === 26) return pick(free);
+    if (t === 26) {
+      const onWay = free.filter((c) => this.mod3(c[0]) === 0);
+      return pick(onWay.length ? onWay : free);
+    }
     const base = this.comps(null);
     const must: [number, number][] = [];
     for (const b of this.bl) if (b.t !== 26 && this.access(b.i, b.j, base.id)) must.push([b.i, b.j]);
@@ -726,30 +912,12 @@ export class WorldState {
         if (typeof q === 'object' && q !== null && q.t !== 26) nb++;
         if (this.walk(i, j, c) && this.street(i, j)) acc++;
       }
-      let q = Math.random() * 0.35;
+      let q = Math.random() * 0.15;
       if ([2, 3, 4, 5, 15, 19, 21, 24].includes(t)) q -= d * 0.3;
       else if (t === 7 || t === 17) q += d * 0.3;
       else if (t === 0 || t === 20) q += nb * 0.3;
-      if (this.street(c[0], c[1])) q -= big ? 1.6 : 0.7;
-      q += Math.min(nb, 2) * 0.35 + (acc ? 0.5 : 0);
-      for (const [a, e] of [
-        [1, 1],
-        [1, -1],
-        [-1, 1],
-        [-1, -1],
-      ]) {
-        let blk = 0;
-        for (const [x, y] of [
-          [a, 0],
-          [0, e],
-          [a, e],
-        ]) {
-          const k = `${c[0] + x},${c[1] + y}`;
-          const g = this.grid[k];
-          if (!this.land[k] || (typeof g === 'object' && g !== null && g.t !== 26) || g === 1) blk++;
-        }
-        if (blk === 3) q -= 0.9;
-      }
+      if (this.street(c[0], c[1])) q -= big ? 12 : 8;
+      q += Math.min(nb, 2) * 0.8 + (acc ? 1.2 : 0);
       if (q <= bs) continue;
       const r = this.comps(c);
       if (r.n > base.n) continue;
@@ -766,37 +934,42 @@ export class WorldState {
     if (!free.length) return null;
     if (t === 26) return this.placeOld(t, free);
 
-    const lat = (i: number, j: number) => (i & 1) === 0 && (j & 1) === 0;
-    const inner = (i: number, j: number) => N4.every(([a, e]) => !!this.land[`${i + a},${j + e}`]);
-    if (DEC.includes(t)) {
-      const f = free.filter((c) => !lat(c[0], c[1]));
-      return this.placeOld(t, f.length ? f : free);
-    }
+    const nonStreet = free.filter((c) => !this.street(c[0], c[1]));
+    const waySide = nonStreet.filter((c) =>
+      N4.some(([a, e]) => this.walk(c[0] + a, c[1] + e, c) && this.street(c[0] + a, c[1] + e))
+    );
+    const pool = waySide.length ? waySide : nonStreet;
+    if (!pool.length) return this.placeOld(t, free);
 
-    const z = ZN.find((zz) => zz.t.includes(t));
-    const owner = (i: number, j: number) => {
-      const dx = i - 3.5;
-      const dz = j - 3.5;
-      let b = ZN[0];
-      let bd = 1e9;
-      for (const zz of ZN) {
-        const d = Math.hypot(dx - zz.a[0], dz - zz.a[1]) / zz.w;
-        if (d < bd) {
-          bd = d;
-          b = zz;
+    const z = ZN.find((zz) => zz.t.includes(t)) || ZN[0];
+    const isDecor = DEC.includes(t) && !z.t.includes(t);
+
+    const scoreTile = (c: [number, number]): number => {
+      const bx = Math.floor(c[0] / 3);
+      const bz = Math.floor(c[1] / 3);
+      let s = 0;
+      for (const b of this.bl) {
+        if (b.t === 26 || DEC.includes(b.t)) continue;
+        const sameZone = z.t.includes(b.t);
+        if (Math.floor(b.i / 3) === bx && Math.floor(b.j / 3) === bz) {
+          s += isDecor ? 0.4 : sameZone ? 3.2 : -1.8;
+        }
+        if (Math.abs(b.i - c[0]) + Math.abs(b.j - c[1]) === 1) {
+          s += isDecor ? 0.9 : sameZone ? 1.8 : 0.3;
         }
       }
-      return b;
+      // Also cluster next to Sect Hall when placing plaza/civic structures
+      if (Math.floor(this.BT[0] / 3) === bx && Math.floor(this.BT[1] / 3) === bz) {
+        s += z.n === 'plaza' ? 3.0 : -1.4;
+      }
+      const dist = Math.hypot(c[0] - 3.5 - z.a[0], c[1] - 3.5 - z.a[1]);
+      s -= (dist * 0.75) / z.w;
+      if (this.mod3(c[1]) === 2) s += 0.35;
+      s += Math.random() * 0.04;
+      return s;
     };
 
-    const sl = free.filter((c) => lat(c[0], c[1]) && inner(c[0], c[1]));
-    if (!sl.length) return this.placeOld(t, free);
-
-    const own = z ? sl.filter((c) => owner(c[0], c[1]) === z) : [];
-    const pool = own.length ? own : sl;
-    const a = z ? z.a : ([0, 0] as [number, number]);
-    const dd = (c: [number, number]) => Math.hypot(c[0] - 3.5 - a[0], c[1] - 3.5 - a[1]);
-    pool.sort((p, q) => dd(p) - dd(q));
+    const scored = pool.map((c) => ({ c, s: scoreTile(c) })).sort((a, b) => b.s - a.s);
 
     const base = this.comps(null);
     const must: [number, number][] = [];
@@ -806,7 +979,7 @@ export class WorldState {
       const j = Math.round(nd.z + 3.5);
       if (this.access(i, j, base.id)) must.push([i, j]);
     }
-    for (const c of pool) {
+    for (const { c } of scored) {
       const r = this.comps(c);
       if (r.n > base.n) continue;
       if (!this.access(c[0], c[1], r.id)) continue;
@@ -816,24 +989,29 @@ export class WorldState {
     return this.placeOld(t, free);
   }
 
-  public face(b: BuildingEntry): void {
-    if (b.t === 26 || !b.in) return;
+  public faceAngle(i: number, j: number): number {
     let bd: [number, number] | null = null;
     let bs = -1e9;
     for (const [a, e] of N4) {
-      const i = b.i + a;
-      const j = b.j + e;
-      if (!this.walk(i, j)) continue;
-      const sc =
-        (this.street(i, j) ? 1 : 0) +
-        0.3 * (-(a * (b.i - 3.5) + e * (b.j - 3.5)) / (Math.hypot(b.i - 3.5, b.j - 3.5) || 1)) +
-        (e > 0 ? 0.15 : 0);
+      const ni = i + a;
+      const nj = j + e;
+      if (!this.walk(ni, nj)) continue;
+      const isWay = this.street(ni, nj) ? 10 : 0;
+      const orderPref = e === 1 ? 3.0 : a === 1 ? 2.0 : a === -1 ? 1.2 : 0.2;
+      const opp = this.grid[`${i - a},${j - e}`];
+      const backRow = typeof opp === 'object' && opp !== null && opp.t !== 26 ? 0.5 : 0;
+      const sc = isWay + orderPref + backRow;
       if (sc > bs) {
         bs = sc;
         bd = [a, e];
       }
     }
-    if (bd) b.in.rotation.y = Math.atan2(bd[0], bd[1]);
+    return bd ? Math.atan2(bd[0], bd[1]) : 0;
+  }
+
+  public face(b: BuildingEntry): void {
+    if (b.t === 26 || b.t === 12 || !b.in) return;
+    b.in.rotation.y = this.faceAngle(b.i, b.j);
   }
 
   public plan(): void {
@@ -935,9 +1113,9 @@ export class WorldState {
       bv.task = null;
       bv.w = bv.n = 0;
       bv.job = j;
-      bv.look = rnd(3, 6);
+      bv.look = rnd(2, 4);
       bv.lk = null;
-      const q = this.sideSpot(j.x, j.z, bv.m.position, 0.62);
+      const q = this.sideSpot(j.x, j.z, bv.m.position, 0.54, bv);
       bv.tx = q.x;
       bv.tz = q.z;
       bv.jt = 0;
@@ -961,20 +1139,28 @@ export class WorldState {
     }
     for (const o of this.OW) O.push(o);
     for (const b of this.bl) {
-      if (b.t === 26 || (b.t >= 28 && b.t <= 30)) continue;
-      if (b.t === 27) {
-        const r = b.in ? b.in.rotation.y : 0;
-        for (const s of [-1, 1]) O.push([b.x + s * 0.3 * Math.cos(r), b.z - s * 0.3 * Math.sin(r), 0.06, 0.06]);
-        continue;
-      }
+      if (b.t === 26 || (b.t >= 28 && b.t <= 30) || (b.t >= 41 && b.t <= 43)) continue;
       if (DEC.includes(b.t)) {
-        const q = DSZ[b.t] || 0.25;
-        O.push([b.x, b.z, q, q]);
+        const rad =
+          b.t === 21 || b.t === 24
+            ? 0.44
+            : b.t === 10 || b.t === 14 || b.t === 22 || b.t === 25 || b.t === 27
+            ? 0.34
+            : 0.22;
+        O.push([b.x, b.z, rad, rad]);
         continue;
       }
       O.push([b.x, b.z, 0.46, 0.46]);
     }
-    for (const n of this.nodes) if (n.hp > 0 && n.m.visible) O.push([n.x, n.z, 0.28, 0.28]);
+    if (this.TV && typeof this.TV === 'object') {
+      O.push([this.TV.x, this.TV.z, 0.42, 0.42]);
+    }
+    for (const n of this.nodes) {
+      if (n.hp > 0 && n.m.visible) {
+        const r = n.t === 0 ? 0.13 : 0.24;
+        O.push([n.x, n.z, r, r]);
+      }
+    }
     O.push([this.BX, this.BZ, 0.46, 0.46]);
     if (this.job) O.push([this.job.x, this.job.z, 0.46, 0.46]);
     return O;
@@ -1032,10 +1218,89 @@ export class WorldState {
     }
   }
 
+  public sepPoint(p: THREE.Vector3, ra = 0.16, avoidActors = false): void {
+    const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
+    if (avoidActors) {
+      for (let i = 0; i < this.vs.length; i++) {
+        const v = this.vs[i];
+        if (v.hold || (v.drop || 0) > 0) continue;
+        const u = v.m.position;
+        const dx = p.x - u.x;
+        const dz = p.z - u.z;
+        const d = Math.hypot(dx, dz);
+        const minD = 0.36;
+        if (d < minD) {
+          if (d < 1e-4) {
+            const ang = i * 2.1;
+            p.x += Math.sin(ang) * minD * 0.5;
+            p.z += Math.cos(ang) * minD * 0.5;
+          } else {
+            const push = (minD - d) * 0.4;
+            p.x += (dx / d) * push;
+            p.z += (dz / d) * push;
+          }
+        }
+      }
+    }
+    for (const o of OB) this.pushBox(p, ra, o);
+    this.keep(p, ra);
+    this.solid(p, ra, OB);
+    if (this.onRiver(p.x, p.z)) this.keep(p, ra);
+  }
+
   public sepAll(): void {
     const OB = (this.OBC = this.obsList());
     const Ls: [THREE.Vector3 & { ghost?: number }, number][] = [];
-    for (const v of this.vs) if (!v.hold) Ls.push([v.m.position as THREE.Vector3 & { ghost?: number }, 0.12]);
+    for (const v of this.vs) if (!v.hold && !((v.drop || 0) > 0)) Ls.push([v.m.position as THREE.Vector3 & { ghost?: number }, 0.12]);
+
+    // Pairwise person-to-person separation on Sect Island
+    const minActorDist = 0.36;
+    for (let i = 0; i < Ls.length; i++) {
+      const a = Ls[i][0];
+      for (let j = i + 1; j < Ls.length; j++) {
+        const b = Ls[j][0];
+        const dx = a.x - b.x;
+        const dz = a.z - b.z;
+        const d = Math.hypot(dx, dz);
+        if (d < minActorDist) {
+          if (d < 1e-4) {
+            const ang = (i * 2.3 + j * 1.7) % (Math.PI * 2);
+            const push = minActorDist * 0.5;
+            a.x += Math.sin(ang) * push;
+            a.z += Math.cos(ang) * push;
+            b.x -= Math.sin(ang) * push;
+            b.z -= Math.cos(ang) * push;
+          } else {
+            const push = (minActorDist - d) * 0.5;
+            const nx = dx / d;
+            const nz = dz / d;
+            a.x += nx * push;
+            a.z += nz * push;
+            b.x -= nx * push;
+            b.z -= nz * push;
+          }
+        }
+      }
+      // Also keep villagers/disciples from overlapping Master
+      if (this.masterPos) {
+        const dx = a.x - this.masterPos.x;
+        const dz = a.z - this.masterPos.z;
+        const d = Math.hypot(dx, dz);
+        const minMasterDist = 0.38;
+        if (d < minMasterDist) {
+          if (d < 1e-4) {
+            const ang = (i * 2.1) % (Math.PI * 2);
+            a.x += Math.sin(ang) * minMasterDist;
+            a.z += Math.cos(ang) * minMasterDist;
+          } else {
+            const push = minMasterDist - d;
+            a.x += (dx / d) * push;
+            a.z += (dz / d) * push;
+          }
+        }
+      }
+    }
+
     for (let i = 0; i < Ls.length; i++) {
       const [a, ra] = Ls[i];
       if (!((a.ghost || 0) > 0)) {
@@ -1044,9 +1309,9 @@ export class WorldState {
         for (const o of this.OW) this.pushBox(a, ra, o);
       }
     }
-    for (const v of this.vs) if (!v.hold && !((v.drop || 0) > 0)) this.keep(v.m.position);
+    for (const [a] of Ls) this.keep(a);
     for (const [a, ra] of Ls) this.solid(a, ra, (a.ghost || 0) > 0 ? this.OW : OB);
-    for (const v of this.vs) if (!v.hold && !((v.drop || 0) > 0) && this.onRiver(v.m.position.x, v.m.position.z)) this.keep(v.m.position);
+    for (const [a] of Ls) if (this.onRiver(a.x, a.z)) this.keep(a);
   }
 
   private crossRiverX(p: THREE.Vector3, tx: number, tz: number, ra: number): number | null {
@@ -1150,8 +1415,8 @@ export class WorldState {
         let sz = tv.z;
         for (let k = 0; k < 6; k++) {
           const a = Math.random() * 6.283;
-          const qx = tv.x + Math.cos(a) * 0.55;
-          const qz = tv.z + Math.sin(a) * 0.55;
+          const qx = tv.x + Math.cos(a) * 0.48;
+          const qz = tv.z + Math.sin(a) * 0.48;
           if (this.onLand(qx, qz) && !this.onRiver(qx, qz, 0.1)) {
             sx = qx;
             sz = qz;
@@ -1217,7 +1482,7 @@ export class WorldState {
     let z: number;
     let d = rnd(3.5, 6);
     if (k === 'drink') {
-      const q = this.sideSpot(this.FX, this.FZ, p, 0.62);
+      const q = this.sideSpot(this.FX, this.FZ, p, 0.48, v);
       if (this.grid[`${Math.round(q.x + 3.5)},${Math.round(q.z + 3.5)}`] || !this.onLand(q.x, q.z) || this.onRiver(q.x, q.z, 0.08)) {
         k = 'look';
         const w = this.spot();
@@ -1351,8 +1616,8 @@ export class WorldState {
       if (d) {
         const b = this.bl.find((x) => x.t === 4 && !x.dead);
         const r = b && b.in ? b.in.rotation.y : 0;
-        v.tx = d.x + Math.sin(r) * 0.62;
-        v.tz = d.z + Math.cos(r) * 0.62;
+        v.tx = d.x + Math.sin(r) * 0.50;
+        v.tz = d.z + Math.cos(r) * 0.50;
       } else {
         v.tx = p.x;
         v.tz = p.z;
@@ -1377,8 +1642,8 @@ export class WorldState {
       v.w = v.n = 0;
     }
     if (v.task) {
-      const q =
-        v.task.q || (v.task.q = this.sideSpot(v.task.n.x, v.task.n.z, p, v.task.n.b ? 0.62 : 0.5));
+      const off = v.task.n.b ? 0.48 : v.task.n.t === 0 ? 0.24 : 0.34;
+      const q = v.task.q || (v.task.q = this.sideSpot(v.task.n.x, v.task.n.z, p, off, v));
       v.tx = q.x;
       v.tz = q.z;
     }
@@ -1543,7 +1808,7 @@ export class WorldState {
           const fp = v.wk ? this.bl.filter((b) => b.t === 35 && !b.dead) : null;
           if (fp && fp.length && Math.random() < 0.85) {
             const b = pick(fp);
-            const q = this.sideSpot(b.x, b.z, p, 0.62);
+            const q = this.sideSpot(b.x, b.z, p, 0.48, v);
             v.pk = { x: q.x, z: q.z, a: Math.atan2(b.x - q.x, b.z - q.z), t: 0, to: 14, sl: 0, td: 1 };
             v.task = null;
             v.w = v.n = 0;
@@ -1586,10 +1851,12 @@ export class WorldState {
         if ((v.look || 0) <= 0) {
           v.lk = null;
           if (v.job) {
-            const q = this.sideSpot(v.job.x, v.job.z, p, 0.62);
+            const q = this.sideSpot(v.job.x, v.job.z, p, 0.54, v);
             v.tx = q.x;
             v.tz = q.z;
             v.jt = 0;
+          } else if (v.task && !v.task.drop) {
+            v.task.q = null;
           }
         }
       } else if (!v.job) {
@@ -1645,14 +1912,32 @@ export class WorldState {
 
       const u = v.m.userData;
       v.sh = (v.sh || 0) - dt;
-      const arR = (v.look || 0) > 0 ? 0.35 : v.job ? 0.55 : v.task ? (v.task.drop ? 0.75 : 0.55) : 0.35;
-      const stopR =
-        (v.br && v.br.t > 0) || (v.pk && v.pk.t > 0)
-          ? arR + 0.28
-          : (v.job || v.task) && !((v.look || 0) > 0)
-          ? arR + 0.05
-          : arR + 0.12;
-      const mvI = d > (v._mv ? arR : stopR) && !((v.sh || 0) > 0);
+      const arR =
+        (v.look || 0) > 0
+          ? 0.24
+          : v.job
+          ? 0.14
+          : v.task
+          ? v.task.drop
+            ? 0.36
+            : 0.10
+          : v.zt
+          ? 0.10
+          : v.br || v.pk
+          ? 0.12
+          : 0.22;
+      const stopR = arR + 0.05;
+      const peerBlocking =
+        d < 0.44 &&
+        this.vs.some(
+          (u) =>
+            u !== v &&
+            !u.hold &&
+            !u._mv &&
+            Math.hypot(u.m.position.x - p.x, u.m.position.z - p.z) < 0.38 &&
+            Math.hypot(u.m.position.x - v.tx, u.m.position.z - v.tz) <= d + 0.04
+        );
+      const mvI = !peerBlocking && d > (v._mv ? arR : stopR) && !((v.sh || 0) > 0);
       v._mv = mvI;
       {
         const mq = Math.hypot(p.x - (p.qx == null ? p.x : p.qx), p.z - (p.qz == null ? p.z : p.qz));
@@ -1771,7 +2056,7 @@ export class WorldState {
         a0 = a1 = -0.25;
         ln = -0.05;
         turn(v.m, v.m.rotation.y + Math.sin(this.atime * 1.6 + v.ph) * 0.9, adt * 2.5);
-      } else if ((v.job || v.task) && d > (v.task && v.task.drop ? 0.8 : 0.6)) {
+      } else if ((v.job || v.task) && d > (v.task && v.task.drop ? 0.46 : stopR + 0.08)) {
         // approaching
       } else if (v.job) {
         const j = v.job;
@@ -1864,7 +2149,9 @@ export class WorldState {
           if (c > v.n) {
             v.n = c;
             n.hit = 0.2;
-            this.fx.burst(n.x + 0.2, 0.35, n.z, [0xc98a4a, 0xc0c4c8, 0xf2c94c][n.t], 5, 1.2, 0.07);
+            const bx = n.t === 0 ? lerp(n.x, p.x, 0.28) : n.x + 0.2;
+            const bz = n.t === 0 ? lerp(n.z, p.z, 0.28) : n.z;
+            this.fx.burst(bx, 0.35, bz, [0xc98a4a, 0xc0c4c8, 0xf2c94c][n.t], 5, 1.2, 0.07);
           }
           if (v.w > (n.t === 2 || this.tools ? 2 : 3.5)) {
             if (n.t === 2 && n.b) {
@@ -1966,6 +2253,17 @@ export class WorldState {
     return 0.6 + 0.08 * Math.min(4, b.l);
   }
 
+  public getBuildingTopY(b: BuildingEntry): number {
+    if (b.t === 26) return 0.55;
+    if (b.t === 34) return 1.35;
+    if ((b.t >= 28 && b.t <= 30) || (b.t >= 41 && b.t <= 43)) return 0.95;
+    return Math.max(0.8, this.bHeight(b) + 0.45);
+  }
+
+  public getTavernInfo(): { x: number; z: number; g: THREE.Group } | null {
+    return this.TV || null;
+  }
+
   public xray(cam: THREE.Camera, xrEnabled: boolean): void {
     cam.updateMatrixWorld();
     const M = cam.matrixWorldInverse;
@@ -1982,16 +2280,18 @@ export class WorldState {
       if (b.in && bh >= 0.45) occ.push([b, b.in, b.x, b.z, bh]);
     }
     for (const n of this.nodes) {
-      if (n.hp > 0 && !n.t) occ.push([n, n.m, n.x, n.z, 1.3]);
+      if (!n.t && (n.hp > 0 || (n.xo ?? 1) < 0.99)) occ.push([n, n.m, n.x, n.z, 1.3]);
     }
     for (const [o, g, x, z, h] of occ) {
       this._vBase.set(x, 0, z).applyMatrix4(M);
       this._vTop.set(x, h, z).applyMatrix4(M);
       let hit = false;
-      for (const u of us) {
-        if (Math.abs(u[0] - this._vBase.x) < 0.62 && u[1] > this._vBase.y - 0.2 && u[1] < this._vTop.y + 0.2 && u[2] < this._vBase.z - 0.1) {
-          hit = true;
-          break;
+      if (o.hp == null || o.hp > 0) {
+        for (const u of us) {
+          if (Math.abs(u[0] - this._vBase.x) < 0.62 && u[1] > this._vBase.y - 0.2 && u[1] < this._vTop.y + 0.2 && u[2] < this._vBase.z - 0.1) {
+            hit = true;
+            break;
+          }
         }
       }
       if (o.xg !== g) {

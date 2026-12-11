@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { BuildingsModal, DiscipleDetailModal, RosterModal } from './components/DiscipleModals';
+import {
+  BuildingsModal,
+  DiscipleDetailModal,
+  MasterDetailModal,
+  RosterModal,
+  VillagerDetailModal,
+} from './components/DiscipleModals';
 import { GearModal } from './components/GearModal';
 import { ManageModal, SettingsModal } from './components/ManageModal';
 import { SkySectEngine, type HudSnapshot } from './game/engine';
@@ -9,6 +15,8 @@ type ActiveModal =
   | null
   | { type: 'roster' }
   | { type: 'disciple'; vsIdx: number }
+  | { type: 'villager'; vsIdx: number }
+  | { type: 'master' }
   | { type: 'buildings' }
   | { type: 'gear'; targetVsIdx: number | null; slotFilter: GearSlot | 'all'; returnToDisciple?: number }
   | { type: 'manage' }
@@ -120,6 +128,15 @@ export default function App() {
       },
       onTicker: (msg, zoneIdx) => {
         setTicker({ msg, zoneIdx });
+      },
+      onSelectActor: (actor) => {
+        if (actor.kind === 'disciple') {
+          setModal({ type: 'disciple', vsIdx: actor.vsIdx });
+        } else if (actor.kind === 'villager') {
+          setModal({ type: 'villager', vsIdx: actor.vsIdx });
+        } else {
+          setModal({ type: 'master' });
+        }
       },
     });
     engineRef.current = eng;
@@ -297,18 +314,6 @@ export default function App() {
                     ? `บอส HP ${bossHp.toLocaleString('en')} / ${Math.ceil(bossMax).toLocaleString('en')}`
                     : `✨ บอสเกิดใหม่ใน ${Math.ceil(bossEntry.rs)} วิ`}
                 </div>
-                <div className="zb">
-                  {engine?.sect.IS.map((z, idx) => (
-                    <button
-                      key={z.n}
-                      type="button"
-                      className={hud.zoneIdx === idx ? 'on' : ''}
-                      onClick={() => engine.setZoneIndex(idx)}
-                    >
-                      เกาะ {idx + 1}
-                    </button>
-                  ))}
-                </div>
               </div>
             )}
           </div>
@@ -319,16 +324,6 @@ export default function App() {
 
           {/* Single-Row Bottom Dock */}
           <div id="sp" ref={spRef} className="pan">
-            <button
-              type="button"
-              className={`bt ${hud.viewIsl === 1 ? 'islM' : 'islS'}`}
-              title="สลับเกาะสำนัก / เกาะอสูร"
-              onClick={() => engine?.setViewIsland(hud.viewIsl === 0 ? 1 : 0)}
-            >
-              <span className="ic">{hud.viewIsl === 0 ? '⚔️' : '⛩'}</span>
-              <span>{hud.viewIsl === 0 ? 'เกาะอสูร' : 'สำนัก'}</span>
-              <span className="co">{hud.viewIsl === 0 ? 'อยู่ที่สำนัก' : 'อยู่ที่เกาะอสูร'}</span>
-            </button>
             <button
               type="button"
               className={`bt pri${recruitQueue && hud.popE < hud.eliteCap ? '' : ' off'}`}
@@ -441,7 +436,7 @@ export default function App() {
           <div className="card" onClick={(e) => e.stopPropagation()}>
             <h2>❓ คู่มือเจ้าสำนัก</h2>
             <p style={{ textAlign: 'left' }}>
-              <b>1. การบังคับกล้อง 3D:</b> ลาก 1 นิ้วหรือคลิกซ้ายเพื่อหมุนมุมกล้อง · ลาก 2 นิ้วหรือคลิกขวา/ปุ่ม Shift+ลาก เพื่อเลื่อนกล้อง · หมุนลูกกลิ้งเมาส์หรือถ่างนิ้วเพื่อ <b>ซูมเข้าดูตัวละครและตึกใกล้ๆ ได้เต็มตา</b>!
+              <b>1. เลื่อนดูเกาะและบังคับกล้อง 3D:</b> ลาก 1 นิ้วหรือคลิกซ้ายลากเพื่อ <b>เลื่อนไปดูเกาะสำนักและหมู่เกาะอสูรได้อย่างอิสระ</b> · คลิกขวาหรือ Shift+ลาก เพื่อหมุนมุมกล้อง · ถ่างนิ้วหรือหมุนลูกกลิ้งเมาส์เพื่อซูมใกล้-ไกล · <b>แตะที่คนหรือตึกใดๆ</b> เพื่อดูชื่อและข้อมูลทันที!
               <br />
               <br />
               <b>2. ศิษย์และสายพลัง 5 สาย:</b> กด <b>รับศิษย์</b> เพื่อฝึกศิษย์เอก เมื่อถึง Lv.10 จะปลุกพลัง 1 ใน 5 สาย (กระบี่, กายา, ธาตุ, โอสถ, ค่ายกล)
@@ -519,6 +514,22 @@ export default function App() {
           }
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
+        />
+      )}
+
+      {engine && modal?.type === 'villager' && (
+        <VillagerDetailModal
+          engine={engine}
+          vsIdx={modal.vsIdx}
+          onClose={() => closeModal(false)}
+        />
+      )}
+
+      {engine && modal?.type === 'master' && hud && (
+        <MasterDetailModal
+          engine={engine}
+          eraText={hud.eraText}
+          onClose={() => closeModal(false)}
         />
       )}
 

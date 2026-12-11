@@ -81,7 +81,7 @@ export function RosterModal({
               <div key={vsIdx} className="dc" onClick={() => onSelectDisciple(vsIdx)}>
                 <div className="dn">
                   <b style={{ color: rc }}>
-                    {r.i}#{id} Lv.{d.lv} {TN[d.t]}
+                    {r.i} {d.name || `#${id}`} <span style={{ fontSize: 10.5, opacity: 0.75 }}>#{id}</span> Lv.{d.lv} {TN[d.t]}
                     {ph}
                     {eqCnt > 0 && <span style={{ fontSize: 10.5, color: '#ffd870' }}> · 🛡️{eqCnt}/5</span>}
                   </b>
@@ -164,11 +164,15 @@ export function DiscipleDetailModal({
 
   const inspectedItem = inspectSlot && d.eq?.[inspectSlot];
 
+  const actorMeta = engine.sect.getActorMeta(v);
+  const hpCur = Math.max(0, Math.ceil(d.hp));
+  const hpMax = Math.max(1, Math.round(stats[0]));
+
   return (
     <div className="ov" onClick={onClose}>
       <div className="card" onClick={(e) => e.stopPropagation()}>
         <h2>
-          🪪 ข้อมูลศิษย์ #{engine.sect.eid(v)}
+          🪪 {d.name || `ศิษย์ #${engine.sect.eid(v)}`} <span style={{ fontSize: 14, opacity: 0.8 }}>#{engine.sect.eid(v)}</span>
         </h2>
         <div className="dhd">
           <span className="drb" style={{ color: rc }}>
@@ -183,8 +187,11 @@ export function DiscipleDetailModal({
             </span>
           )}
         </div>
-        <div style={{ fontSize: 12, color: '#ffe28a', marginBottom: 6 }}>
-          {lnInfo} · ⚔️ พลังรบ <b>{engine.sect.cp(d)}</b>
+        <div style={{ fontSize: 12, color: '#ffe28a', marginBottom: 4 }}>
+          {lnInfo} · ⚔️ พลังรบ <b>{engine.sect.cp(d)}</b> · ❤️ {hpCur}/{hpMax}
+        </div>
+        <div style={{ fontSize: 11.5, color: '#a8f0b8', marginBottom: 6 }}>
+          📍 {actorMeta.activity}
         </div>
 
         <div className="ddesc">
@@ -419,3 +426,106 @@ export function BuildingsModal({ engine, onClose }: BuildingsModalProps) {
     </div>
   );
 }
+
+interface VillagerDetailModalProps {
+  engine: SkySectEngine;
+  vsIdx: number;
+  onClose: () => void;
+}
+
+export function VillagerDetailModal({ engine, vsIdx, onClose }: VillagerDetailModalProps) {
+  const v = engine.world.vs[vsIdx];
+  if (!v) return null;
+  const meta = engine.sect.getActorMeta(v);
+  const roleLabel =
+    v.role === 0 ? '🌾 ชาวบ้านสายเพาะปลูกและดูแลสมุนไพร' : v.role === 1 ? '🔨 ช่างก่อสร้างและต่อเติมสำนัก' : '🧺 ชาวบ้านสายเก็บเกี่ยวและขนส่ง';
+  const roleDesc =
+    v.role === 0
+      ? 'คอยดูแลแปลงผักสมุนไพร โรยปุ๋ยกระดูกอสูร และผลิตเสบียงให้สำนัก'
+      : v.role === 1
+      ? 'รับหน้าที่ก่อสร้างและอัปเกรดอาคารต่างๆ บนเกาะสำนักโดยอัตโนมัติ'
+      : 'ตัดไม้ ขุดหิน และขนส่งทรัพยากรเข้าคลังเก็บเสบียงของสำนัก';
+  const carryLabel = v.carry
+    ? v.carry.t === 2
+      ? '🌾 พืชผักสมุนไพร'
+      : v.carry.t === 1
+      ? '🪨 ศิลาปราณ'
+      : '🪵 ไม้ทิพย์'
+    : 'ไม่มีของที่ถืออยู่';
+
+  return (
+    <div className="ov" onClick={onClose}>
+      <div className="card" onClick={(e) => e.stopPropagation()}>
+        <h2>
+          {meta.icon} {meta.name}
+        </h2>
+        <div className="dhd">
+          <span className="drb" style={{ color: meta.color }}>
+            {roleLabel}
+          </span>
+        </div>
+        <div className="ddesc">
+          <div>
+            📍 <b>สถานะตอนนี้:</b> {meta.activity}
+          </div>
+          <div>
+            🎒 <b>กำลังถือ:</b> {carryLabel}
+          </div>
+          <div>
+            📌 <b>หน้าที่หลัก:</b> {roleDesc}
+          </div>
+        </div>
+        <button type="button" className="btn sec" style={{ marginTop: 8 }} onClick={onClose}>
+          ปิด
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface MasterDetailModalProps {
+  engine: SkySectEngine;
+  eraText: string;
+  onClose: () => void;
+}
+
+export function MasterDetailModal({ engine, eraText, onClose }: MasterDetailModalProps) {
+  const mm = engine.sect.getMasterMeta();
+  const eliteCount = engine.sect.el_().length;
+  const workerCount = engine.world.vs.filter((v) => v.wk).length;
+
+  return (
+    <div className="ov" onClick={onClose}>
+      <div className="card" onClick={(e) => e.stopPropagation()}>
+        <h2>
+          {mm.icon} {mm.name}เจ้าสำนัก
+        </h2>
+        <div className="dhd">
+          <span className="drb" style={{ color: '#ffd23a' }}>
+            {eraText}
+          </span>
+          <span>🌟 ศิษย์เอก {eliteCount}/{engine.world.eliteCap}</span>
+          <span>👷 ชาวบ้าน {workerCount}/{engine.world.workCap}</span>
+        </div>
+        <div className="ddesc">
+          <div>
+            📍 <b>อิริยาบถ:</b> {mm.activity}
+          </div>
+          <div>
+            ⚔️ <b>พลังรบสำนักรวม:</b> {engine.sect.sectCP().toLocaleString('en')}
+          </div>
+          <div>
+            🔮 <b>แก่นอสูรสะสม:</b> {Math.floor(engine.sect.st.es).toLocaleString('en')}
+          </div>
+          <div>
+            🏯 <b>บทบาท:</b> คอยเดินตรวจตราสำนัก ต้อนรับศิษย์ และส่งปราณช่วยชีวิตศิษย์ยามคับขัน
+          </div>
+        </div>
+        <button type="button" className="btn sec" style={{ marginTop: 8 }} onClick={onClose}>
+          ปิด
+        </button>
+      </div>
+    </div>
+  );
+}
+

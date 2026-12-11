@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { gBox, gCyl, gSph, gTorus, grp, mkMesh, pbrMat } from '../materials';
+import { gBox, gCyl, gIco, gTorus, grp, mkMesh, pbrMat } from '../materials';
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -26,7 +26,7 @@ export class FxSystem {
   public ps: ParticleItem[] = [];
   private scene: THREE.Scene;
   private boxGeo = gBox(1, 1, 1);
-  private sphGeo = gSph(1, 10, 8);
+  private sphGeo = gIco(1, 0);
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -58,7 +58,7 @@ export class FxSystem {
     const g = grp(this.scene, x, y, z);
     g.rotation.y = yaw;
     const m = new THREE.Mesh(
-      new THREE.RingGeometry(r * 0.55, r, 28, 1, vertical ? -0.5 : -Math.PI / 2 - 1.3, vertical ? 2.4 : 2.6),
+      new THREE.RingGeometry(r * 0.55, r, 10, 1, vertical ? -0.5 : -Math.PI / 2 - 1.3, vertical ? 2.4 : 2.6),
       new THREE.MeshBasicMaterial({
         color: c,
         transparent: true,
@@ -79,7 +79,7 @@ export class FxSystem {
 
   public wave(x: number, z: number, c: number, r: number, y?: number): void {
     const m = new THREE.Mesh(
-      new THREE.RingGeometry(0.78, 1, 36),
+      new THREE.RingGeometry(0.78, 1, 10),
       new THREE.MeshBasicMaterial({
         color: c,
         transparent: true,
@@ -112,7 +112,7 @@ export class FxSystem {
 
   public sparkRing(g: THREE.Group, y: number, r: number, c: number): THREE.Mesh {
     const m = mkMesh(
-      gTorus(r, 0.035, 8, 32),
+      gTorus(r, 0.035, 4, 10),
       c,
       0,
       y,
@@ -132,12 +132,12 @@ export class FxSystem {
     g.position.set(x, 0, z);
     g.rotation.y = a;
     this.scene.add(g);
-    mkMesh(gCyl(0.52, 0.56, 0.1, 10), 0x8c8a86, 0, 0.05, 0, g);
+    mkMesh(gCyl(0.52, 0.56, 0.1, 6), 0x8c8a86, 0, 0.05, 0, g);
     mkMesh(gBox(0.58, 1.3, 0.16), 0x9a968e, 0, 0.72, 0, g);
     mkMesh(gBox(0.64, 0.1, 0.24), 0x7a766e, 0, 1.38, 0, g);
     mkMesh(gBox(0.32, 0.64, 0.04), AC, 0, 0.78, 0.095, g, 0xffb000);
     const bm = mkMesh(
-      gCyl(0.14, 0.14, 3.4, 10),
+      gCyl(0.14, 0.14, 3.4, 6),
       AC,
       0,
       1.75,
@@ -154,13 +154,13 @@ export class FxSystem {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     this.scene.add(g);
-    mkMesh(gCyl(0.52, 0.56, 0.1, 10), 0x8c8a86, 0, 0.05, 0, g);
+    mkMesh(gCyl(0.52, 0.56, 0.1, 6), 0x8c8a86, 0, 0.05, 0, g);
     for (let k = 0; k < 4; k++) {
       const a = k * Math.PI / 2 + 0.8;
       mkMesh(gBox(0.1, 0.44, 0.1), 0x9a968e, Math.cos(a) * 0.55, 0.22, Math.sin(a) * 0.55, g);
     }
     const bm = mkMesh(
-      gCyl(0.22, 0.22, 2.8, 10),
+      gCyl(0.22, 0.22, 2.8, 6),
       c,
       0,
       1.4,

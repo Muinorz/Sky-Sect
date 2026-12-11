@@ -4,7 +4,10 @@ import {
   BN,
   CH,
   CP,
+  DISCIPLE_NAMES,
+  LINEAGE_ARENA,
   LN,
+  LN_MOVES,
   MV,
   PH,
   PI,
@@ -23,10 +26,10 @@ import {
   gearScore,
   rollGearItem,
 } from './gear';
-import { createLabelSprite, gBox, gCyl, gSph, grp, mkMesh, pbrMat } from './materials';
+import { createLabelSprite, gBox, gCyl, gOcta, gSph, grp, mkMesh, pbrMat } from './materials';
 import { buildSectHall } from './models/buildings';
 import { buildBossMesh, buildMonsterMesh, dressAvatar } from './models/characters';
-import { buildMonsterIsland } from './models/islands';
+import { buildMonsterIsland, type IslandCollider } from './models/islands';
 import { lerp, pick, rnd, turn, WorldState } from './world';
 import type {
   AvatarRig,
@@ -78,6 +81,7 @@ export interface SectCallbacks {
   toast: (s: string) => void;
   tk: (msg: string, isl?: number) => void;
   pop: (x: number, z: number, text: string) => void;
+  dmg: (x: number, y: number, z: number, text: string, kind: 'player' | 'crit' | 'enemy' | 'skill') => void;
   story: (k: number) => void;
   onUiSync: () => void;
   onExpandFromSect: (cost: [number, number, number]) => void;
@@ -105,7 +109,7 @@ export class SectSystem {
   public tn = 0;
   public FAR = 0;
 
-  private hall: THREE.Group;
+  public hall: THREE.Group;
   private sg: THREE.Sprite;
   private ml: THREE.Sprite;
   public MA: AvatarRig;
@@ -203,10 +207,12 @@ export class SectSystem {
     // Sect Hall + Master
     this.hall = buildSectHall();
     this.hall.position.set(world.BX, 0, world.BZ);
+    this.hall.rotation.y = world.faceAngle(world.BT[0], world.BT[1]);
     scene.add(this.hall);
 
     this.sg = createLabelSprite('🏯 สำนักเซียนลอยฟ้า', 1.9);
     this.sg.position.set(world.BX, 1.55, world.BZ);
+    this.sg.visible = false;
     scene.add(this.sg);
 
     const mh = (() => {
@@ -221,9 +227,10 @@ export class SectSystem {
     dressAvatar(this.MA);
     this.MA.grp.position.set(mh.x, 0, mh.z);
     this.MA.grp.rotation.y = 0.5;
+    this.world.masterPos = this.MA.grp.position;
 
     this.ml = createLabelSprite('🧙 อาจารย์', 1.15);
-    this.ml.position.set(mh.x, 0.92, mh.z);
+    this.ml.visible = false;
     scene.add(this.ml);
 
     this.MP = {
@@ -265,6 +272,119 @@ export class SectSystem {
 
   public fresh(): DiscipleData {
     return { lv: 1, ex: 0, t: 0, ln: -1, s: [40, 4, 2, 3, 3, 2], hp: 40, st: 'home', isl: -1, eq: {} };
+  }
+
+  private assignDiscipleName(d: DiscipleData, idx: number): void {
+    if (d.name) return;
+    const used = new Set(this.world.vs.map((q) => q.sx?.name).filter(Boolean));
+    d.name = DISCIPLE_NAMES.find((n) => !used.has(n)) || DISCIPLE_NAMES[idx % DISCIPLE_NAMES.length];
+  }
+
+  public getMasterMeta(): { icon: string; name: string; activity: string; color: string } {
+    const icon = this.cb.getMain() === 1 ? '🧙‍♀️' : '🧙‍♂️';
+    const actMap: Record<string, string> = {
+      walk: 'กำลังเดินตรวจสำนัก',
+      sit: 'กำลังโคจรลมปราณ',
+      greet: 'กำลังต้อนรับศิษย์',
+      salute: 'กำลังสำรวมจิต',
+      raise: 'กำลังส่งปราณช่วยศิษย์',
+      cheer: 'กำลังยินดีกับชัยชนะ',
+      idle: 'กำลังยืนชมสำนัก',
+    };
+    return {
+      icon,
+      name: 'ท่านอาจารย์',
+      activity: actMap[this.MP.s] || 'กำลังดูแลสำนัก',
+      color: '#ffd23a',
+    };
+  }
+
+  public getActorMeta(v: VillagerEntity): { icon: string; name: string; activity: string; color: string; isAtk?: boolean } {
+    if (v.wk) {
+      const icon = v.role === 0 ? '🌾' : v.role === 1 ? '🔨' : '🧺';
+      const name = v.name || (v.role === 0 ? 'คนปลูกผัก' : v.role === 1 ? 'ช่างก่อสร้าง' : 'คนเก็บของ');
+      const color = v.role === 0 ? '#8ee08a' : v.role === 1 ? '#f2b866' : '#80c8ff';
+      let activity = 'กำลังเดินตรวจงาน';
+      if ((v.drop || 0) > 0) activity = 'กำลังร่อนลงสู่เกาะ';
+      else if (v.job) activity = 'กำลังก่อสร้างตึก';
+      else if (v.carry) activity = v.carry.t === 2 ? 'กำลังขนพืชผัก' : v.carry.t === 1 ? 'กำลังขนหิน' : 'กำลังขนไม้';
+      else if (v.fe) activity = v.fe.ph === 0 ? 'กำลังไปเอาปุ๋ย' : v.fe.ph === 1 ? 'กำลังแบกปุ๋ยไปแปลงผัก' : 'กำลังใส่ปุ๋ยปลูกผัก';
+      else if (v.pk?.td) activity = 'กำลังปลูกผัก';
+      else if (v.task && !v.task.drop) {
+        activity = v.task.n?.t === 2 ? 'กำลังเก็บเกี่ยวผัก' : v.task.n?.t === 1 ? 'กำลังขุดหิน' : 'กำลังตัดไม้';
+      } else if (v.ch) activity = 'กำลังเชียร์ศิษย์';
+      else if (v.br) {
+        const brMap: Record<string, string> = {
+          sit: v.tea ? 'กำลังนั่งดื่มชา' : 'กำลังนั่งพักผ่อน',
+          drink: 'กำลังดื่มน้ำลำธาร',
+          eat: 'กำลังกินอาหาร',
+          chat: 'กำลังคุยกับเพื่อน',
+          stretch: 'กำลังยืดเส้นยืดสาย',
+          dance: 'กำลังเต้นรำรื่นเริง',
+          look: 'กำลังชมทิวทัศน์',
+        };
+        activity = brMap[v.br.k] || 'กำลังพักผ่อน';
+      } else if (v.pk) activity = 'กำลังชมวิวขอบเกาะ';
+      else if (!v._mv) activity = 'กำลังพักเตรียมงาน';
+      return { icon, name, activity, color };
+    }
+
+    const d = v.sx;
+    if (!d) {
+      return { icon: '🥋', name: 'ศิษย์ใหม่', activity: 'กำลังเข้าสำนัก', color: '#fff0c4' };
+    }
+    const ln = d.ln;
+    const icon = ln >= 0 && LN[ln] ? LN[ln].i : '🥋';
+    const color = ln >= 0 && LN[ln] ? '#' + LN[ln].c.toString(16).padStart(6, '0') : '#f4e8d0';
+    const name = d.name || `ศิษย์ #${this.eid(v)}`;
+    let activity = 'กำลังเดินในสำนัก';
+    let isAtk = false;
+
+    if ((v.drop || 0) > 0) activity = 'กำลังลงสู่สำนัก';
+    else if (d.ko && typeof d.ko === 'object') activity = d.ko.ph === 0 ? 'กำลังคลานหลบภัย' : 'กำลังร่ายยันต์กลับ';
+    else if (d.dao) activity = 'กำลังตรัสรู้เต๋า';
+    else if (d.as) activity = d.as.ph === 0 ? 'กำลังเดินสู่สุสาน' : d.as.ph === 1 ? 'กำลังประสานมือจุติ' : 'กำลังขึ้นสู่สุสานเซียน';
+    else if (d.st === 'raid' && v.hold) {
+      if (v.rsT && this.frTime - v.rsT.k < 0.35) activity = 'กำลังวิ่งช่วยสหาย';
+      else if (v.av2?.lp) activity = 'กำลังใช้วิชาตัวเบา';
+      else if (v.atkMove && v.atkMove.t > 0) {
+        activity = `⚡ ท่า: ${v.atkMove.name}`;
+        isAtk = true;
+      } else if (v.av2?.wt) activity = 'กำลังโคจรลมปราณ';
+      else if (d.fm) activity = 'กำลังปราบสมุนอสูร';
+      else activity = 'กำลังรุมตีบอส';
+    } else if (d.st === 'heal') {
+      activity = v._mv ? 'กำลังเดินไปเรือนหมอ' : 'กำลังพักรักษาตัว';
+    } else if (v.tr) {
+      if (v.tr.t <= 0 && v._mv) activity = 'กำลังเดินไปลานฝึก';
+      else if (v.atkMove && v.atkMove.t > 0) {
+        activity = `⚡ ท่า: ${v.atkMove.name}`;
+        isAtk = true;
+      } else {
+        const trMap: Record<number, string> = {
+          [-1]: 'กำลังฝึกพื้นฐานยุทธ',
+          0: 'กำลังฝึกเพลงกระบี่',
+          1: 'กำลังฝึกกายาเหล็ก',
+          2: 'กำลังฝึกคาถาธาตุ',
+          3: 'กำลังฝึกวิถีโอสถ',
+          4: 'กำลังฝึกยิงค่ายกล',
+        };
+        activity = trMap[d.ln] || 'กำลังฝึกวิชา';
+      }
+    } else if (v.pk?.td) activity = 'กำลังปลูกผักสมุนไพร';
+    else if (v.br) {
+      const brMap: Record<string, string> = {
+        sit: d.rt?.ph === 2 ? 'กำลังจิบชาสนทนา' : 'กำลังนั่งสมาธิ',
+        drink: 'กำลังดื่มน้ำพุวิญญาณ',
+        eat: 'กำลังทานอาหาร',
+        chat: 'กำลังสนทนากับสหาย',
+        stretch: 'กำลังโคจรลมปราณ',
+        dance: 'กำลังรำกระบวนท่า',
+        look: 'กำลังศึกษาคัมภีร์',
+      };
+      activity = brMap[v.br.k] || 'กำลังฝึกจิต';
+    } else if (v.pk) activity = 'กำลังชมวิวสำนัก';
+    return { icon, name, activity, color, isAtk };
   }
 
   public el_ = () => this.world.vs.filter((v) => !v.wk);
@@ -538,8 +658,12 @@ export class SectSystem {
     for (let k = 0; k < 6; k++) {
       const el = (k & 1) !== 0;
       const m = buildMonsterMesh(i, o.c, el);
-      m.position.set(o.p[0], o.p[1], o.p[2]);
-      m.userData = { i, k, a0: (k / 6) * Math.PI * 2, r: 2.3 };
+      const a0 = (k / 6) * Math.PI * 2;
+      const r = 1.85 + (k & 1) * 0.45;
+      const px = o.p[0] + Math.cos(a0) * r;
+      const pz = o.p[2] + Math.sin(a0) * r;
+      m.position.set(px, o.p[1], pz);
+      m.userData = { i, k, a0, r, px, pz };
       m.visible = false;
       this.scene.add(m);
       this.mnm.push(m);
@@ -560,7 +684,7 @@ export class SectSystem {
       if (b && b.material) (b.material as THREE.MeshStandardMaterial).emissive.setHex(em);
     }
     if (!this.MG.au) {
-      this.MG.au = mkMesh(new THREE.TorusGeometry(9, 0.14, 6, 64), c, 0, 0.45, 0, this.MG, c);
+      this.MG.au = mkMesh(new THREE.TorusGeometry(9, 0.14, 4, 16), c, 0, 0.45, 0, this.MG, c);
       this.MG.au.rotation.x = Math.PI / 2;
     }
     const mat = this.MG.au.material as THREE.MeshStandardMaterial;
@@ -644,7 +768,7 @@ export class SectSystem {
     if (v.ob) h.grp.remove(v.ob);
     const c = d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c;
     v.ob = mkMesh(
-      gSph(0.08 + 0.018 * d.t, 10, 8),
+      gOcta(0.085 + 0.018 * d.t, 0),
       c,
       0,
       1.86,
@@ -663,7 +787,7 @@ export class SectSystem {
       v.au_ = g;
       g.userData.sp = [];
       const ring = mkMesh(
-        new THREE.TorusGeometry(r_ === 1 ? 0.4 : 0.55, r_ === 1 ? 0.02 : 0.035, 6, 24),
+        new THREE.TorusGeometry(r_ === 1 ? 0.4 : 0.55, r_ === 1 ? 0.02 : 0.035, 4, 10),
         rc,
         0,
         r_ === 1 ? 0.04 : 0.08,
@@ -674,7 +798,7 @@ export class SectSystem {
       );
       ring.rotation.x = Math.PI / 2;
       if (r_ === 3) {
-        const r2 = mkMesh(new THREE.TorusGeometry(0.4, 0.03, 6, 24), rc, 0, 1.1, 0, g, rc, { tex: 'none' });
+        const r2 = mkMesh(new THREE.TorusGeometry(0.4, 0.03, 4, 10), rc, 0, 1.1, 0, g, rc, { tex: 'none' });
         r2.rotation.x = Math.PI / 2;
       }
       const n = [0, 4, 5, 8][r_];
@@ -683,7 +807,7 @@ export class SectSystem {
         const rr = r_ === 1 ? 0.35 : 0.7;
         const yy = r_ === 1 ? 0.1 : 0.8;
         const m = mkMesh(
-          r_ === 3 ? gBox(0.1, 0.16, 0.02) : gSph(r_ === 1 ? 0.03 : 0.04, 8, 6),
+          r_ === 3 ? gBox(0.1, 0.16, 0.02) : gOcta(r_ === 1 ? 0.035 : 0.045, 0),
           rc,
           Math.cos(a_) * rr,
           yy,
@@ -721,22 +845,27 @@ export class SectSystem {
   public mNext(ev?: string): void {
     const p = this.MP;
     p.t = p.ci = p.cd = p.swt = p.bt = p.fx = 0;
-    const MS = ['idle', 'greet', 'sit', 'combo', 'salute', 'raise', 'walk', 'combo'];
-    let s = ev;
+    const MS = ['walk', 'idle', 'walk', 'sit', 'greet', 'walk', 'salute'];
+    let s = ev === 'combo' ? 'walk' : ev;
     if (!s) {
       do {
         s = MS[(Math.random() * MS.length) | 0];
-      } while (s === p.s && s !== 'combo');
+      } while (s === p.s);
     }
     p.s = s;
-    p.d = ({ idle: 3 + Math.random() * 2, greet: 3, sit: 7, salute: 2.8, raise: 2.6, cheer: 3.4, walk: 7, combo: 99 } as Record<string, number>)[s] ?? 3;
-    if (s === 'combo') p.ch = CH[(Math.random() * CH.length) | 0].m;
+    p.d = ({ idle: 2.5 + Math.random() * 2, greet: 2.8, sit: 6, salute: 2.6, raise: 2.4, cheer: 3.4, walk: 8 + Math.random() * 5 } as Record<string, number>)[s] ?? 3;
+    p.ch = null;
     if (s === 'walk') {
-      const qx = p.hx + rnd(-0.4, 0.4);
-      const qz = p.hz + rnd(-0.2, 0.25);
-      if (this.world.onLand(qx, qz) && !this.world.onRiver(qx, qz, 0.18)) {
-        p.gx = qx;
-        p.gz = qz;
+      let target: { x: number; z: number } | null = null;
+      if (this.world.bl.length && Math.random() < 0.65) {
+        const b = pick(this.world.bl);
+        target = this.world.sideSpot(b.x, b.z, { x: p.x, z: p.z }, 0.62);
+      } else {
+        target = this.world.spot();
+      }
+      if (target && this.world.onLand(target.x, target.z) && !this.world.onRiver(target.x, target.z, 0.16)) {
+        p.gx = target.x;
+        p.gz = target.z;
       } else {
         p.gx = p.hx;
         p.gz = p.hz;
@@ -838,52 +967,37 @@ export class SectSystem {
       const dx = p.gx - p.x;
       const dz = p.gz - p.z;
       const d = Math.hypot(dx, dz);
-      if (d > 0.04) {
-        const m = Math.min(d, 0.9 * dt);
-        p.x += (dx / d) * m;
-        p.z += (dz / d) * m;
-        turn(g, Math.atan2(dx, dz), dt * 10);
-        const ph = k * 13;
+      if (d > 0.12) {
+        const [ux, uz] = this.world.steer(p, dx / d, dz / d, 0.14, d, true);
+        const m = Math.min(d, 0.95 * dt);
+        p.x += ux * m;
+        p.z += uz * m;
+        g.position.set(p.x, 0, p.z);
+        this.world.sepPoint(g.position, 0.16, true);
+        p.x = g.position.x;
+        p.z = g.position.z;
+        turn(g, Math.atan2(ux, uz), dt * 10);
+        const ph = k * 12;
         const w = Math.sin(ph);
         o.lx = w * 0.85;
         o.rx = -w * 0.85;
-        o.a0 = -w * 0.7;
-        o.a1 = -0.5 + w * 0.35;
-        o.ln = 0.22;
-        o.y = Math.abs(Math.cos(ph)) * 0.09;
+        o.a0 = -w * 0.65;
+        o.a1 = -0.35 + w * 0.35;
+        o.wr = 1.15;
+        o.ln = 0.16;
+        o.y = Math.abs(Math.cos(ph)) * 0.08;
       } else fin = true;
-    } else if (s === 'combo' && p.ch) {
-      p.swt -= dt;
-      p.cd -= dt;
-      if (p.swt <= 0 && p.cd <= 0) {
-        if (p.ci < p.ch.length) {
-          const id = p.ch[p.ci++];
-          const M = MV[id];
-          p.cb = id;
-          p.swD = p.swt = M.d;
-          p.cd = M.cd;
-          p.dr = 0;
-        } else fin = true;
-      }
-      if (p.swt > 0) {
-        const pp = 1 - p.swt / p.swD;
-        this.swp(p.cb, pp, o);
-        if (pp >= 0.3 && !p.dr) {
-          p.dr = 1;
-          const hv = p.cb === 2 || p.cb === 4;
-          this.world.fx.arc(p.x, 0.45, p.z, g.rotation.y, TC[4], hv, hv ? 0.95 : 0.8);
-          if (p.cb === 4) this.world.fx.wave(p.x, p.z, TC[4], 1.2);
-        }
-      }
     }
-    if (s !== 'combo' && s !== 'walk' && t >= p.d) fin = true;
+    if (s !== 'walk' && t >= p.d) fin = true;
     if (s === 'walk' && t > p.d) fin = true;
+    // Keep Master's sword sheathed/hidden so Master never swings randomly near villagers
+    if (this.MA.sw) this.MA.sw.visible = false;
+    if (this.MA.bar) this.MA.bar.visible = false;
+    this.ml.visible = false;
     const R = [o.lx, o.rx, o.a0, o.a1, o.wr, o.tw, o.ln, o.y, o.az];
     const Z = p.pz || (p.pz = R.slice());
-    const sw = s === 'combo' && p.swt > 0;
-    const kz = 1 - Math.exp(-(sw ? 32 : 12) * dt);
+    const kz = 1 - Math.exp(-12 * dt);
     for (let i = 0; i < 9; i++) Z[i] += (R[i] - Z[i]) * kz;
-    if (sw && Z[5] > 3.2) Z[5] -= 6.2832;
     this.MA.leg[0].rotation.x = Z[0];
     this.MA.leg[1].rotation.x = Z[1];
     this.MA.arm[0].rotation.set(Z[2], 0, Z[8]);
@@ -893,8 +1007,13 @@ export class SectSystem {
       this.MA.body.rotation.set(Z[6], Z[5], 0);
       this.MA.body.position.y = Z[7];
     }
-    g.position.set(p.x, 0, p.z);
-    this.ml.position.set(p.x, 0.92, p.z);
+    if (s !== 'walk') {
+      g.position.set(p.x, 0, p.z);
+      this.world.sepPoint(g.position, 0.16, false);
+      p.x = g.position.x;
+      p.z = g.position.z;
+    }
+    g.position.set(p.x, this.world.jy(g.position), p.z);
     if (fin) this.mNext();
   }
 
@@ -1066,10 +1185,7 @@ export class SectSystem {
         this.cb.toast('🤕 ศิษย์บาดเจ็บหนัก! แตะที่ตัวศิษย์เพื่อส่งปราณช่วยวาร์ปกลับ (ฟื้น 30%)');
       }
     }
-    if (a.bar) {
-      a.bar.visible = true;
-      a.bar.scale.x = Math.max(0.01, d.hp / this.maxHpOf(d));
-    }
+    if (a.bar) a.bar.visible = false;
     if (a.sw) a.sw.visible = false;
     if (a.tur) a.tur.visible = false;
     if (this.FAR) {
@@ -1110,7 +1226,7 @@ export class SectSystem {
       if (!v.kr) {
         const g = new THREE.Group();
         const mt = (c: number, o_: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o_, side: THREE.DoubleSide, depthWrite: false });
-        const m1 = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 28), mt(0x8fdcff, 0.75));
+        const m1 = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 8), mt(0x8fdcff, 0.75));
         const m2 = new THREE.Mesh(new THREE.RingGeometry(0.78, 0.84, 6), mt(0xcff2ff, 0.6));
         m1.rotation.x = m2.rotation.x = -Math.PI / 2;
         g.add(m1, m2);
@@ -1170,9 +1286,9 @@ export class SectSystem {
   private rtSpot(v: VillagerEntity, b: BuildingEntry | undefined, off: number) {
     const p = v.m.position;
     if (b) {
-      const q = this.world.sideSpot(b.x, b.z, p, off);
-      const rx = q.x + rnd(-0.12, 0.12);
-      const rz = q.z + rnd(-0.12, 0.12);
+      const q = this.world.sideSpot(b.x, b.z, p, off, v);
+      const rx = q.x + rnd(-0.04, 0.04);
+      const rz = q.z + rnd(-0.04, 0.04);
       const ok = !!this.world.onLand(rx, rz) && !this.world.onRiver(rx, rz, 0.1);
       return { x: ok ? rx : q.x, z: ok ? rz : q.z, a: Math.atan2(b.x - q.x, b.z - q.z) };
     }
@@ -1183,59 +1299,89 @@ export class SectSystem {
   private Bf = (t: number) => this.world.bl.find((b) => b.t === t && !b.dead);
 
   private rtDest(v: VillagerEntity, d: DiscipleData, ph: number) {
-    const p = v.m.position;
     if (ph === 0) {
-      const s = this.rtSpot(v, this.Bf(39) || this.Bf(3), 0.7);
+      const s = this.rtSpot(v, this.Bf(39) || this.Bf(3), 0.58);
       return { x: s.x, z: s.z, k: 'sit' };
     }
     if (ph === 2) {
-      const s = this.rtSpot(v, [25, 19, 21, 24, 8].map((t) => this.Bf(t)).find(Boolean), 0.9);
+      const s = this.rtSpot(v, [25, 19, 21, 24, 8].map((t) => this.Bf(t)).find(Boolean), 0.58);
       return { x: s.x, z: s.z, k: 'sit' };
     }
-    const map: Record<string, [number | 'fx', string][]> = {
-      '-1': [[29, 'dance'], [30, 'dance'], [35, 'pk']],
-      '0': [[29, 'dance'], [38, 'look']],
-      '1': [['fx', 'stretch'], [35, 'pk']],
-      '2': [[33, 'sit']],
+
+    // Prioritize dedicated lineage training arena (~85%) so disciples practice their lineage attacks often!
+    const arenaId = LINEAGE_ARENA[d.ln < 0 ? -1 : d.ln] ?? 29;
+    const arenaB = this.Bf(arenaId) || this.Bf(29) || this.Bf(41) || this.Bf(30);
+    if (arenaB && Math.random() < 0.85) {
+      const peers = this.world.vs.filter((q) => q !== v && !q.hold && q.tr?.b === arenaB);
+      let chosen: { x: number; z: number } | null = null;
+      for (let ring = 0; ring < 2 && !chosen; ring++) {
+        const dist = 0.42 + ring * 0.34;
+        for (let slot = 0; slot < 8; slot++) {
+          const ang = (slot / 8) * Math.PI * 2 + (ring ? Math.PI / 8 : 0);
+          const qx = arenaB.x + Math.sin(ang) * dist;
+          const qz = arenaB.z + Math.cos(ang) * dist;
+          if (!this.world.onLand(qx, qz) || this.world.onRiver(qx, qz, 0.1)) continue;
+          const busy = peers.some((q) => Math.hypot(q.tr!.tx - qx, q.tr!.tz - qz) < 0.34);
+          if (!busy) {
+            chosen = { x: qx, z: qz };
+            break;
+          }
+        }
+      }
+      const s = chosen || this.rtSpot(v, arenaB, 0.48);
+      return { x: s.x, z: s.z, k: 'train', trainB: arenaB };
+    }
+
+    const secMap: Record<string, [number, string][]> = {
+      '-1': [[35, 'pk']],
+      '0': [[38, 'look']],
+      '1': [[35, 'pk'], [38, 'stretch']],
+      '2': [[33, 'sit'], [37, 'look']],
       '3': [[37, 'look'], [35, 'pk']],
       '4': [[38, 'sit']],
     };
-    const L = map[String(d.ln < 0 ? -1 : d.ln)];
-    const ok: [BuildingEntry | null, string][] = [];
+    const L = secMap[String(d.ln < 0 ? -1 : d.ln)] || [];
+    const ok: [BuildingEntry, string][] = [];
     for (const [t, k] of L) {
-      if (t === 'fx') ok.push([null, k]);
-      else {
-        const b = this.Bf(t);
-        if (b) ok.push([b, k]);
-      }
+      const b = this.Bf(t);
+      if (b) ok.push([b, k]);
     }
-    if (!ok.length) {
-      const s = this.rtSpot(v, undefined, 0.62);
-      return { x: s.x, z: s.z, k: 'look' };
+    if (ok.length) {
+      const [b, k] = pick(ok);
+      const s = this.rtSpot(v, b, 0.58);
+      return { x: s.x, z: s.z, a: s.a, k: k === 'pk' ? 'look' : k, pk: k === 'pk' };
     }
-    const [b, k] = pick(ok);
-    if (!b) {
-      const q = this.world.sideSpot(this.world.FX, this.world.FZ, p, 0.62);
-      if (
-        !this.world.grid[`${Math.round(q.x + 3.5)},${Math.round(q.z + 3.5)}`] &&
-        this.world.onLand(q.x, q.z) &&
-        !this.world.onRiver(q.x, q.z, 0.08)
-      ) {
-        return { x: q.x, z: q.z, k: 'stretch' };
-      }
-      const s = this.rtSpot(v, undefined, 0.62);
-      return { x: s.x, z: s.z, k: 'look' };
+    if (arenaB) {
+      const s = this.rtSpot(v, arenaB, 0.48);
+      return { x: s.x, z: s.z, k: 'train', trainB: arenaB };
     }
-    const s = this.rtSpot(v, b, 0.62);
-    return { x: s.x, z: s.z, a: s.a, k: k === 'pk' ? 'look' : k, pk: k === 'pk' };
+    const s = this.rtSpot(v, undefined, 0.58);
+    return { x: s.x, z: s.z, k: 'look' };
   }
 
   private rtGo(v: VillagerEntity, d: DiscipleData, r: NonNullable<DiscipleData['rt']>): void {
     if (!r.dst) r.dst = this.rtDest(v, d, r.ph);
     const q = r.dst;
-    if (v.br || v.pk || v.job || v.carry) return;
-    if (q.pk) v.pk = { x: q.x, z: q.z, a: q.a, t: 0, to: 14, sl: 0, td: 1 };
-    else v.br = { k: q.k, x: q.x, z: q.z, t: 0, d: 999, to: 12, o: (Math.random() * 5) | 0 };
+    if (v.tr || v.br || v.pk || v.job || v.carry) return;
+    if (q.trainB) {
+      v.tr = {
+        ln: d.ln,
+        b: q.trainB,
+        tx: q.x,
+        tz: q.z,
+        t: 0,
+        cd: 0.2,
+        swt: 0,
+        swD: 0.4,
+        cb: 0,
+        ci: 0,
+        dr: 0,
+      };
+    } else if (q.pk) {
+      v.pk = { x: q.x, z: q.z, a: q.a, t: 0, to: 14, sl: 0, td: 1 };
+    } else {
+      v.br = { k: q.k, x: q.x, z: q.z, t: 0, d: 999, to: 12, o: (Math.random() * 5) | 0 };
+    }
     v.task = null;
     v.w = v.n = 0;
   }
@@ -1244,6 +1390,7 @@ export class SectSystem {
     r.ph = ph;
     r.t = t;
     r.dst = null;
+    v.tr = null;
     this.world.brEnd(v);
     v.pk = null;
   }
@@ -1252,7 +1399,7 @@ export class SectSystem {
     const mhp = this.maxHpOf(d);
     if (!d.rt) {
       if (d.hp < mhp * 0.6 && d.st !== 'heal') d.st = 'heal';
-      d.rt = { ph: d.st === 'heal' ? 0 : 1, t: rnd(90, 120), w: 0, cam: 0 };
+      d.rt = { ph: d.st === 'heal' ? 0 : 1, t: rnd(70, 100), w: 0, cam: 0 };
     }
     const r = d.rt;
     const p = v.m.position;
@@ -1265,7 +1412,7 @@ export class SectSystem {
       this.rtGo(v, d, r);
       return;
     }
-    if (r.ph === 0) this.rtNext(v, r, 1, rnd(90, 120));
+    if (r.ph === 0) this.rtNext(v, r, 1, rnd(70, 100));
     if (r.ph === 1 || r.ph === 2) {
       r.t -= 1;
       if (r.ph === 2 && tea >= 3) r.cam = 1;
@@ -1277,7 +1424,7 @@ export class SectSystem {
       if (r.ph === 1) {
         d.bf = { k: d.ln };
         this.cb.pop(p.x, p.z, d.ln >= 0 ? '✨ ' + BN[d.ln] : '📈');
-        this.rtNext(v, r, 2, rnd(55, 65));
+        this.rtNext(v, r, 2, rnd(22, 32));
         if (!d.dao && !d.as && d.st === 'home' && Math.random() < 0.05) {
           d.dao = { t: 15 };
           this.cb.pop(p.x, p.z, '✨ ตาแจ้งเห็นธรรม');
@@ -1297,10 +1444,10 @@ export class SectSystem {
       }
       return;
     }
-    if (r.ph === 3 && ++r.w > 25) {
+    if (r.ph === 3 && ++r.w > 14) {
       r.cam = 0;
       d.bf = null;
-      this.rtNext(v, r, 1, rnd(90, 120));
+      this.rtNext(v, r, 1, rnd(70, 100));
     }
   }
 
@@ -1308,6 +1455,7 @@ export class SectSystem {
     const d = v.sx!;
     if (d.bf && d.bf.k === 1) x *= 0.78;
     d.hp = Math.max(1, d.hp - x);
+    this.cb.dmg(v.m.position.x, v.m.position.y + 0.92, v.m.position.z, `-${Math.max(1, Math.round(x))}`, 'enemy');
     if (!d.ko && d.st === 'raid' && d.hp <= this.maxHpOf(d) * 0.1) {
       d.ko = { ph: 0, t: 0 };
       this.cb.tk(`🤕 ศิษย์ #${this.eid(v)} บาดเจ็บหนัก กำลังคลานหนีและร่ายยันต์กลับสำนัก...`, d.isl);
@@ -1410,6 +1558,7 @@ export class SectSystem {
   public fin(c: VillagerEntity): void {
     const i = this.world.vs.indexOf(c);
     if (i < 0) return;
+    c.tr = null;
     for (const k of ['dg', 'db', 'dorb'] as const) {
       if (c[k]) {
         this.scene.remove(c[k]!);
@@ -1488,6 +1637,7 @@ export class SectSystem {
     c.pk = null;
     c.task = null;
     c.job = null;
+    c.tr = null;
     this.cb.toast(`🪦 ศิษย์ #${this.eid(c)} เดินสู่สุสานเซียนเพื่อจุติสืบทอดตบะ`);
     this.cb.tk(`🪦 ศิษย์ #${this.eid(c)} กำลังเดินสู่หอจารึก...`, -1);
     return 1;
@@ -1558,9 +1708,9 @@ export class SectSystem {
               const b = this.Bf(36);
               if (!b) f.ph = 1;
               else {
-                if (!f.q) f.q = this.world.sideSpot(b.x, b.z, p, 0.62);
+                if (!f.q) f.q = this.world.sideSpot(b.x, b.z, p, 0.58, v);
                 v.zt = f.q;
-                if (Math.hypot(f.q.x - p.x, f.q.z - p.z) < 0.5) {
+                if (Math.hypot(f.q.x - p.x, f.q.z - p.z) < 0.25) {
                   v.zt = { x: p.x, z: p.z };
                   f.t += dt;
                   turn(v.m, Math.atan2(b.x - p.x, b.z - p.z), adt * 8);
@@ -1578,10 +1728,10 @@ export class SectSystem {
                 f.m = mkMesh(gBox(0.1, 0.1, 0.34), 0xe8e0c8, 0, 0.46, -0.2, v.m.userData.b);
                 this.cb.pop(p.x, p.z, '🦴');
               }
-              if (!f.q) f.q = this.world.sideSpot(b35.x, b35.z, p, 0.62);
+              if (!f.q) f.q = this.world.sideSpot(b35.x, b35.z, p, 0.58, v);
               v.zt = f.q;
               v.zc = 1;
-              if (Math.hypot(f.q.x - p.x, f.q.z - p.z) < 0.5) {
+              if (Math.hypot(f.q.x - p.x, f.q.z - p.z) < 0.25) {
                 f.ph = 2;
                 f.t = 0;
               }
@@ -1627,6 +1777,27 @@ export class SectSystem {
     }
 
     if (!d) return;
+    if (v.tr && (d.st !== 'home' || d.dao || d.as || v.job || v.carry || v.br || v.pk)) {
+      v.tr = null;
+    }
+    if (d.st === 'home' && !d.dao && !d.as && v.tr && !v.job && !v.carry && !v.br && !v.pk) {
+      const tr = v.tr;
+      v.brT = v.pkT = 3;
+      const dist = Math.hypot(tr.tx - p.x, tr.tz - p.z);
+      if (dist <= 0.16 || tr.t > 0) {
+        v.zt = { x: p.x, z: p.z };
+        turn(v.m, Math.atan2(tr.b.x - p.x, tr.b.z - p.z), adt * 10);
+        v.zp = { a0: -0.25, a1: -0.35, ln: 0.05 };
+        tr.t += dt;
+        if (tr.t > 16) {
+          v.tr = null;
+          if (d.rt) d.rt.dst = null;
+        }
+      } else {
+        v.zt = { x: tr.tx, z: tr.tz };
+      }
+      return;
+    }
     const AC = 0xffd23a;
     if (d.dao) {
       const D = d.dao;
@@ -1759,6 +1930,7 @@ export class SectSystem {
       if (!v.wk && !v.sx) {
         v.sx = this.st.dis[i] || this.fresh();
         const d = v.sx;
+        this.assignDiscipleName(d, i);
         d.eq = d.eq || {};
         if (d.r == null) {
           const x = Math.random();
@@ -1776,6 +1948,8 @@ export class SectSystem {
           }
         }
         this.orb(v);
+      } else if (!v.wk && v.sx && !v.sx.name) {
+        this.assignDiscipleName(v.sx, i);
       }
     });
 
@@ -1832,11 +2006,13 @@ export class SectSystem {
       if (d.st === 'raid') {
         v.hold = 1;
         v.m.visible = false;
+        v.tr = null;
         d.out = 1;
       } else if (was) {
         d.out = 0;
         d.rt = null;
         d.bf = null;
+        v.tr = null;
         v.hold = 0;
         v.m.visible = true;
         const sp_ = this.world.spot();
@@ -1855,11 +2031,13 @@ export class SectSystem {
       const rar = RT[d.r || 0];
       const es = effStats(d);
       if (d.lv < CP[d.t]) {
+        const trBonus = d.st === 'home' && v.tr && v.tr.t > 0 ? 1.25 : 1;
         d.ex +=
           0.25 *
           (1 + es[4] * 0.05) *
           rar.e *
           mult *
+          trBonus *
           (d.st === 'raid'
             ? d.isl >= 0 && !this.MN[d.isl].some((m) => m.hp > 0) && !this.bossHP[d.isl].some((b) => b.hp > 0)
               ? 1.5
@@ -1911,9 +2089,12 @@ export class SectSystem {
       const art = a.filter((v) => v.sx!.ln === 4).length;
       const buf = 1 + Math.min(0.5, 0.1 * sup);
 
-      const dmg = (d: DiscipleData) => {
+      const dmg = (d: DiscipleData): { val: number; crit: boolean } => {
         const s = effStats(d);
-        return (
+        const isCrit =
+          !!(d.jb && d.jb > 0 && d.jb-- > 0) ||
+          Math.random() < (d.ln === 0 ? 0.2 + Math.min(0.4, s[3] * 0.004) : 0) + (d.bf && d.bf.k === 0 ? 0.2 : 0) + RT[d.r || 0].k;
+        const val =
           (s[1] * (0.5 + s[3] * 0.05) + (d.ln === 4 ? s[5] * 0.8 : 0) + (d.ln === 2 ? s[4] * 0.6 : 0)) *
           this.fgm() *
           1.2 *
@@ -1922,13 +2103,8 @@ export class SectSystem {
           (d.p === 0 ? 1.25 : 1) *
           (d.p === 1 ? 1.4 : 1) *
           this.bfm(d) *
-          ((d.jb && d.jb > 0 && d.jb--) ||
-          Math.random() < (d.ln === 0 ? 0.2 + Math.min(0.4, s[3] * 0.004) : 0) + (d.bf && d.bf.k === 0 ? 0.2 : 0) + RT[d.r || 0].k
-            ? d.ln === 0
-              ? 2.5
-              : 2
-            : 1)
-        );
+          (isCrit ? (d.ln === 0 ? 2.5 : 2) : 1);
+        return { val, crit: isCrit };
       };
 
       const ftn = (d: DiscipleData, g: number) => {
@@ -1978,6 +2154,8 @@ export class SectSystem {
           }
         };
 
+        const mnDmg: Record<number, number> = {};
+        const mnCrit: Record<number, boolean> = {};
         fmr.forEach((v) => {
           const d = v.sx!;
           const hx = (1 + i * 2) * RT[d.r || 0].e * mult * 0.6 * (d.bf ? (d.bf.k === 2 ? 1.25 : 1) * (d.bf.cam ? 1.15 : 1) : 1);
@@ -1991,7 +2169,8 @@ export class SectSystem {
             } else if (q_ < 0.8) this.st.mat.h++;
             else this.st.mat.d++;
           }
-          let rem = dmg(d) * (d.ln === 0 ? 2.5 : 1) * (d.p === 1 ? 1.4 : 1);
+          const hit = dmg(d);
+          let rem = hit.val * (d.ln === 0 ? 2.5 : 1) * (d.p === 1 ? 1.4 : 1);
           ftn(d, gv * 0.2);
           if (d.ln === 2) {
             let n = 0;
@@ -2001,6 +2180,9 @@ export class SectSystem {
               if (n >= 3) break;
               if (m.hp <= 0) continue;
               n++;
+              const dealt = Math.min(m.hp, x);
+              mnDmg[m.k] = (mnDmg[m.k] || 0) + dealt;
+              if (hit.crit) mnCrit[m.k] = true;
               if (x >= m.hp) {
                 m.hp = 0;
                 m.rs = RSM[Math.min(i, 3)];
@@ -2011,6 +2193,9 @@ export class SectSystem {
           for (const m of mn) {
             if (rem <= 0) break;
             if (m.hp <= 0) continue;
+            const dealt = Math.min(m.hp, rem);
+            mnDmg[m.k] = (mnDmg[m.k] || 0) + dealt;
+            if (hit.crit) mnCrit[m.k] = true;
             if (rem >= m.hp) {
               rem -= m.hp;
               m.hp = 0;
@@ -2022,20 +2207,59 @@ export class SectSystem {
             }
           }
         });
+        for (const kStr in mnDmg) {
+          const mk = Number(kStr);
+          const amt = mnDmg[mk];
+          if (amt <= 0) continue;
+          const mm = this.mnm.find((x) => x.userData.i === i && x.userData.k === mk);
+          if (mm) {
+            mm.userData.hurtT = 0.2;
+            const isC = !!mnCrit[mk];
+            this.cb.dmg(
+              mm.position.x,
+              mm.position.y + 0.85,
+              mm.position.z,
+              `${isC ? '💥' : ''}${Math.max(1, Math.round(amt)).toLocaleString('en')}`,
+              isC ? 'crit' : 'player'
+            );
+          }
+        }
         if (pk) this.cb.pop(fmr[0].m.position.x, fmr[0].m.position.z, `🦴+${pk}`);
-        mn.filter((m) => m.hp > 0)
-          .slice(0, fmr.length * 2)
-          .forEach(() => {
-            const v = fmr[(Math.random() * fmr.length) | 0];
-            const def = effStats(v.sx!)[2];
-            this.kn(v, Math.max(1, this.IS[i].matk * this.st.m[i] - def * 0.6 * this.fgm()) / this.eqMul());
-          });
+        const cPos = this.IS[i].p;
+        const groundedFmr = fmr.filter(
+          (v) => !v.av2?.lp && Math.hypot(v.m.position.x - cPos[0], v.m.position.z - cPos[2]) <= 4.3
+        );
+        if (groundedFmr.length) {
+          let attacks = 0;
+          for (const m of mn) {
+            if (m.hp <= 0 || attacks >= fmr.length * 2) break;
+            const mm = this.mnm.find((x) => x.userData.i === i && x.userData.k === m.k);
+            let target = groundedFmr[(Math.random() * groundedFmr.length) | 0];
+            if (mm) {
+              let bestDist = Infinity;
+              for (const v of groundedFmr) {
+                const d_ = Math.hypot(v.m.position.x - mm.position.x, v.m.position.z - mm.position.z);
+                if (d_ < bestDist) {
+                  bestDist = d_;
+                  target = v;
+                }
+              }
+              if (bestDist > 2.4) continue;
+            }
+            attacks++;
+            const def = effStats(target.sx!)[2];
+            this.kn(target, Math.max(1, this.IS[i].matk * this.st.m[i] - def * 0.6 * this.fgm()) / this.eqMul());
+          }
+        }
       }
 
       if (bs.length && bg.length) {
         let dm = 0;
+        let bossCrit = false;
         bg.forEach((v) => {
-          dm += dmg(v.sx!) * (v.sx!.r === 3 ? 1.25 : 1);
+          const hit = dmg(v.sx!);
+          dm += hit.val * (v.sx!.r === 3 ? 1.25 : 1);
+          if (hit.crit) bossCrit = true;
           ftn(v.sx!, this.IS[i].gv * 0.3);
         });
         dm *= (1 + 0.05 * a.length) * (1 + Math.min(0.4, 0.1 * art)) * (1 + Math.min(0.3, 0.1 * fire));
@@ -2043,12 +2267,26 @@ export class SectSystem {
         const fr_ = bg.filter((v) => v.sx!.ln < 2);
         const pool = tk.length ? tk : fr_.length ? fr_ : bg;
         bs[0].hp -= dm;
-        this.cb.pop(bg[0].m.position.x, bg[0].m.position.z, `⚔️${Math.floor(dm)}`);
-        bs.forEach(() => {
-          const v = pool[(Math.random() * pool.length) | 0];
-          const def = effStats(v.sx!)[2];
-          this.kn(v, Math.max(1, this.IS[i].atk * this.st.m[i] - def * 0.6 * this.fgm()) / this.eqMul());
-        });
+        const bossMesh = this.bms.find((b) => b.userData.i === i);
+        if (bossMesh) bossMesh.userData.hurtT = 0.2;
+        this.cb.dmg(
+          bossMesh ? bossMesh.position.x : this.IS[i].p[0],
+          bossMesh ? bossMesh.position.y + 1.45 : this.IS[i].p[1] + 2.3,
+          bossMesh ? bossMesh.position.z : this.IS[i].p[2],
+          `⚔️${Math.max(1, Math.floor(dm)).toLocaleString('en')}`,
+          bossCrit ? 'crit' : 'player'
+        );
+        const cPos = this.IS[i].p;
+        const groundedPool = pool.filter(
+          (v) => !v.av2?.lp && Math.hypot(v.m.position.x - cPos[0], v.m.position.z - cPos[2]) <= 4.3
+        );
+        if (groundedPool.length) {
+          bs.forEach(() => {
+            const v = groundedPool[(Math.random() * groundedPool.length) | 0];
+            const def = effStats(v.sx!)[2];
+            this.kn(v, Math.max(1, this.IS[i].atk * this.st.m[i] - def * 0.6 * this.fgm()) / this.eqMul());
+          });
+        }
         bg.forEach((v) => {
           v.sx!.ex += (2 + i * 3) * RT[v.sx!.r || 0].e * mult * 0.6;
           this.cb.addGems(this.IS[i].gv * 0.1 * this.gmul());
@@ -2132,14 +2370,22 @@ export class SectSystem {
     const pz = this.cb.getPaused();
     const main = this.cb.getMain();
 
-    this.hall.visible = this.sg.visible = this.ml.visible = this.MA.grp.visible = on;
+    this.hall.visible = this.MA.grp.visible = on;
+    this.sg.visible = false;
+    this.ml.visible = false;
     if (this.MA.g !== main) {
       this.MA.g = main;
       dressAvatar(this.MA);
     }
     if (on && !pz && !this.FAR) this.masterAnim(dt, k);
 
+    const islandCols = (this.MG.userData.colliders as IslandCollider[] | undefined) || [];
+    const zoneSlot = [0, 0, 0, 0, 0];
     for (const v of this.world.vs) {
+      if (v.atkMove && !pz) {
+        v.atkMove.t -= dt;
+        if (v.atkMove.t <= 0) v.atkMove = null;
+      }
       const d = v.sx;
       if (!d) continue;
       const a = v.av2;
@@ -2181,6 +2427,89 @@ export class SectSystem {
         a.grp.position.copy(pm);
         a.grp.rotation.y = v.m.rotation.y;
         if (a.bar) a.bar.visible = false;
+
+        const tr = v.tr;
+        if (tr && tr.t > 0 && !v._mv && !pz && v.m.visible) {
+          this.toolOf(a, '');
+          if (a.sw) a.sw.visible = d.ln !== 1;
+          tr.cd -= dt;
+          tr.swt -= dt;
+          if (tr.cd <= 0) {
+            if (!tr.ch || tr.ci >= tr.ch.length) {
+              tr.ch = CH[(Math.random() * CH.length) | 0].m;
+              tr.ci = 0;
+            }
+            const id = tr.ch[tr.ci++];
+            const M = MV[id];
+            tr.cb = id;
+            tr.swD = tr.swt = M.d;
+            tr.cd = M.cd * 0.85 + (tr.ci >= tr.ch.length ? 0.35 : 0);
+            tr.dr = 0;
+            const moveName = (LN_MOVES[d.ln] || LN_MOVES[-1])[id] || 'ร่ายกระบวนท่า';
+            v.atkMove = { name: moveName, t: Math.max(M.d + 0.55, 1.15), hv: id === 2 || id === 4 || id === 5 };
+          }
+          const qPose = {
+            lx: -0.2,
+            rx: 0.25,
+            a0: -0.45,
+            a1: -0.55,
+            wr: 1.15,
+            tw: 0,
+            ln: 0.08,
+            y: 0,
+            az: -0.14,
+          };
+          if (tr.swt > 0) {
+            const pp = 1 - tr.swt / (tr.swD || 0.4);
+            this.swp(tr.cb, pp, qPose);
+            if (pp >= 0.3 && !tr.dr) {
+              tr.dr = 1;
+              if (tr.b.in) tr.b.in.userData.hit = 0.28;
+              const hv = tr.cb === 2 || tr.cb === 4;
+              if (v.atkMove?.hv && Math.random() < 0.32) {
+                this.cb.dmg(pm.x, pm.y + 1.05, pm.z, `⚡ ${v.atkMove.name}`, 'skill');
+              }
+              const bx = tr.b.x;
+              const bz = tr.b.z;
+              const col = ti ? TC[ti] : d.ln >= 0 ? LN[d.ln].c : 0xffffff;
+              if (d.ln === 0) {
+                this.world.fx.arc(pm.x, pm.y + 0.42, pm.z, a.grp.rotation.y, 0xff5a4a, hv, hv ? 0.92 : 0.78);
+                this.world.fx.burst(bx, 0.42, bz, 0xff8888, 7, 1.5, 0.06);
+              } else if (d.ln === 1) {
+                this.world.fx.wave(bx, bz, 0x58e882, 1.05, 0.08);
+                this.world.fx.burst(bx, 0.38, bz, 0xffee88, 8, 1.4, 0.07);
+              } else if (d.ln === 2) {
+                this.world.fx.burst(pm.x, pm.y + 0.65, pm.z, 0x4aa8ff, 4, 1.0, 0.06);
+                this.world.fx.burst(bx, 0.45, bz, Math.random() < 0.5 ? 0xff7030 : 0x58e0ff, 11, 1.8, 0.08);
+              } else if (d.ln === 3) {
+                this.world.fx.wave(pm.x, pm.z, 0x7affc8, 1.15, 0.08);
+                this.world.fx.burst(bx, 0.45, bz, 0xff9ad8, 8, 1.2, 0.06);
+              } else if (d.ln === 4) {
+                this.world.fx.burst(pm.x, pm.y + 0.52, pm.z, 0xf0a030, 4, 0.9, 0.05);
+                this.world.fx.burst(bx, 0.45, bz, 0xffd23a, 9, 1.8, 0.06);
+              } else {
+                this.world.fx.arc(pm.x, pm.y + 0.42, pm.z, a.grp.rotation.y, col, hv, 0.75);
+                this.world.fx.burst(bx, 0.42, bz, 0xffeeaa, 5, 1.2, 0.06);
+              }
+            }
+          }
+          const R = [qPose.lx, qPose.rx, qPose.a0, qPose.a1, qPose.wr, qPose.tw, qPose.ln, qPose.y, qPose.az];
+          const Z = tr.pz || (tr.pz = R.slice());
+          const kz = 1 - Math.exp(-(tr.swt > 0 ? 32 : 16) * dt);
+          for (let j = 0; j < 9; j++) Z[j] += (R[j] - Z[j]) * kz;
+          if (tr.swt > 0 && Z[5] > 3.2) Z[5] -= 6.2832;
+          a.leg[0].rotation.x = Z[0];
+          a.leg[1].rotation.x = Z[1];
+          a.arm[0].rotation.set(Z[2], 0, Z[8]);
+          a.arm[1].rotation.set(Z[3], 0, -Z[8]);
+          if (a.sw) a.sw.rotation.x = Z[4];
+          if (a.body) {
+            a.body.rotation.set(Z[6], Z[5], 0);
+            a.body.position.y = Z[7];
+          }
+          continue;
+        }
+
         if (u.leg && u.arm && u.b && a.body) {
           a.leg[0].rotation.x = u.leg[0].rotation.x;
           a.leg[1].rotation.x = u.leg[1].rotation.x;
@@ -2200,31 +2529,80 @@ export class SectSystem {
       const p = v.m.position;
       const o = this.IS[d.isl].p;
       const i = this.world.vs.indexOf(v);
-      const an = i * 2.4;
+      const slot = zoneSlot[d.isl < 5 ? d.isl : 4]++;
+      const an = slot * 2.399963;
       if (a.tur) a.tur.visible = false;
       const al = d.fm ? this.mnm.filter((b) => b.userData.i === d.isl && this.MN[d.isl][b.userData.k].hp > 0) : [];
-      const tm = al[i % (al.length || 1)];
+      const tm = al[slot % (al.length || 1)];
       const tb = this.bms.find((b) => b.userData.i === d.isl && this.bossHP[d.isl][b.userData.k].hp > 0);
       const tt = tm || tb;
-      let gx = (tt ? tt.position.x - o[0] : 0) + Math.cos(an) * (1 + (i % 3) * 0.25);
-      let gz = (tt ? tt.position.z - o[2] : 0) + Math.sin(an) * (1 + (i % 3) * 0.25);
+      const isRanged = d.ln === 2 || d.ln === 4;
+      const combatR = tt ? (isRanged ? (tm ? 1.18 : 1.55) : tm ? 0.76 : 1.14) : 1.15 + (slot % 3) * 0.35;
+      if (a.flankA == null) a.flankA = an;
+      if (!pz && tt) a.flankA += dt * (a.mvg ? 0.26 : 0.44) * (i & 1 ? 1 : -1);
+      const useA = tt ? a.flankA : an;
+      let gx = (tt ? tt.position.x - o[0] : 0) + Math.cos(useA) * combatR;
+      let gz = (tt ? tt.position.z - o[2] : 0) + Math.sin(useA) * combatR;
+
+      // Autonomous evasive / kite step if a minion walks right next to the disciple
+      if (tt && !a.lp && al.length) {
+        const comfortD = isRanged ? 0.96 : 0.62;
+        for (const mnM of al) {
+          const edx = p.x - mnM.position.x;
+          const edz = p.z - mnM.position.z;
+          const ed = Math.hypot(edx, edz);
+          if (ed > 1e-4 && ed < comfortD) {
+            const pushBack = (comfortD - ed) * 1.1;
+            gx += (edx / ed) * pushBack;
+            gz += (edz / ed) * pushBack;
+          }
+        }
+      }
+
       const gr = Math.hypot(gx, gz);
-      if (gr > 2.6) {
-        gx *= 2.6 / gr;
-        gz *= 2.6 / gr;
+      if (gr > 3.25) {
+        gx *= 3.25 / gr;
+        gz *= 3.25 / gr;
       }
       let tgx = o[0] + gx;
       let tgz = o[2] + gz;
       const rr = v.rsT && k - v.rsT.k < 0.35 && !d.ko ? v.rsT : null;
       if (rr) {
-        tgx = rr.x + 0.9;
-        tgz = rr.z + 0.3;
+        const angH = Math.atan2(p.z - rr.z, p.x - rr.x);
+        tgx = rr.x + Math.cos(angH) * 0.48;
+        tgz = rr.z + Math.sin(angH) * 0.48;
         if (Math.random() < dt * 5) this.world.fx.burst(p.x, p.y + 0.5, p.z, 0x7dffb0, 1, 0.6, 0.06);
         if (!v.rsp) {
           v.rsp = 1;
           this.cb.pop(p.x, p.z, '🏃 วิ่งไปช่วยสหาย');
         }
       } else v.rsp = 0;
+
+      // Keep target spot outside Monster Island shrine decorations & Boss body
+      for (const col of islandCols) {
+        const cdx = tgx - col.x;
+        const cdz = tgz - col.z;
+        const cd = Math.hypot(cdx, cdz);
+        const minC = col.r + 0.28;
+        if (cd < minC) {
+          if (cd < 1e-4) {
+            tgx = col.x + minC;
+          } else {
+            tgx = col.x + (cdx / cd) * minC;
+            tgz = col.z + (cdz / cd) * minC;
+          }
+        }
+      }
+      if (tb) {
+        const bdx = tgx - tb.position.x;
+        const bdz = tgz - tb.position.z;
+        const bd = Math.hypot(bdx, bdz);
+        const minB = 0.98;
+        if (bd < minB && bd > 1e-4) {
+          tgx = tb.position.x + (bdx / bd) * minB;
+          tgz = tb.position.z + (bdz / bd) * minB;
+        }
+      }
 
       const onSect = p.z > -12;
       const gap = !rr && onSect && Math.hypot(tgx - p.x, tgz - p.z) > 5;
@@ -2288,12 +2666,22 @@ export class SectSystem {
         dx = wx - p.x;
         dz = wz - p.z;
         dd = Math.hypot(dx, dz);
-        far = dd > (a.mvg ? 0.15 : 0.6);
+        far = dd > (a.mvg ? 0.10 : 0.22);
         a.mvg = far;
         if (far) {
           const kk = Math.min(1, (dt * (d.p === 1 ? 1.4 : 1) * Math.max(2.2, dd * 1.6)) / dd);
           p.x += dx * kk;
           p.z += dz * kk;
+        }
+        for (const col of islandCols) {
+          const cdx = p.x - col.x;
+          const cdz = p.z - col.z;
+          const cd = Math.hypot(cdx, cdz);
+          const minC = col.r + 0.22;
+          if (cd < minC && cd > 1e-4) {
+            p.x = col.x + (cdx / cd) * minC;
+            p.z = col.z + (cdz / cd) * minC;
+          }
         }
         p.y += ((a.ld || !gap ? o[1] : 0) - p.y) * Math.min(1, dt * 3);
       }
@@ -2436,6 +2824,8 @@ export class SectSystem {
         h.swD = h.swt = M.d;
         h.cd = (M.cd * (1 - Math.min(0.5, spdStat * 0.004))) / (d.p === 1 ? 1.4 : 1) + (h.ci! >= h.ch.length ? 0.3 : 0);
         h.drawn = 0;
+        const moveName = (LN_MOVES[d.ln] || LN_MOVES[-1])[id] || 'โจมตี';
+        v.atkMove = { name: moveName, t: Math.max(M.d + 0.55, 1.25), hv: id === 2 || id === 4 || id === 5 };
       }
       if (h.swt > 0) {
         const pp = 1 - h.swt / (h.swD || 0.4);
@@ -2443,6 +2833,9 @@ export class SectSystem {
         if (pp >= 0.3 && !h.drawn) {
           h.drawn = 1;
           const hv = h.combo === 2 || h.combo === 4;
+          if (!pz && v.atkMove && (hv || h.combo === 5 || (h.ci || 0) >= (h.ch?.length || 1))) {
+            this.cb.dmg(p.x, p.y + 1.1, p.z, `⚡ ${v.atkMove.name}`, 'skill');
+          }
           const col = ti ? TC[ti] : 0xffffff;
           if (d.ln === 2) {
             this.world.fx.burst(p.x, p.y + 1, p.z, 0xff9a3a, 5, 1.2, 0.07);
@@ -2483,24 +2876,274 @@ export class SectSystem {
         h.body.rotation.set(Z[6], Z[5], 0);
         h.body.position.y = Z[7];
       }
-      if (h.bar) h.bar.scale.x = Math.max(0.01, d.hp / mhp);
+      if (h.bar) h.bar.visible = false;
     }
+
+    const zoneRaiders: VillagerEntity[][] = [[], [], [], [], []];
+    for (const v of this.world.vs) {
+      const d = v.sx;
+      if (!d || !v.hold || d.st !== 'raid' || d.ko || v.av2?.lp) continue;
+      const zi = d.isl < 5 ? d.isl : 4;
+      const cp = this.IS[zi]?.p;
+      if (!cp) continue;
+      if (Math.hypot(v.m.position.x - cp[0], v.m.position.z - cp[2]) <= 4.1) {
+        zoneRaiders[zi].push(v);
+      }
+    }
+
+    this.bms.forEach((b) => {
+      const u = b.userData;
+      const zi = u.i as number;
+      const o = this.bossHP[zi][u.k];
+      const vis = zi < this.st.un && o.hp > 0;
+      b.visible = vis;
+      const c = this.IS[zi].p;
+      let nearest: VillagerEntity | null = null;
+      let nearDist = Infinity;
+      const raiders = zoneRaiders[zi] || [];
+      if (vis && !pz) {
+        for (const v of raiders) {
+          const dd = Math.hypot(v.m.position.x - b.position.x, v.m.position.z - b.position.z);
+          if (dd < nearDist) {
+            nearDist = dd;
+            nearest = v;
+          }
+        }
+      }
+      u.hurtT = Math.max(0, (u.hurtT || 0) - dt);
+      let tiltX = 0;
+      let slamY = 0;
+      if (vis && !pz && nearest && nearDist <= 3.8) {
+        turn(b, Math.atan2(nearest.m.position.x - b.position.x, nearest.m.position.z - b.position.z), dt * 4.5);
+        u.atkCd = (u.atkCd ?? 0.6) - dt;
+        if (nearDist <= 2.35 && u.atkCd <= 0 && (u.atkT || 0) <= 0) {
+          u.atkT = 0.44;
+          u.atkCd = 1.3;
+          u.hitDone = false;
+        }
+        if (u.atkT > 0) {
+          u.atkT = Math.max(0, u.atkT - dt);
+          const p = 1 - u.atkT / 0.44;
+          const s = Math.sin(p * Math.PI);
+          tiltX = s * 0.28;
+          slamY = -s * 0.16;
+          if (p >= 0.42 && !u.hitDone) {
+            u.hitDone = true;
+            this.world.fx.wave(nearest.m.position.x, nearest.m.position.z, 0xff4a3a, 1.05, c[1] + 0.08);
+            this.world.fx.burst(nearest.m.position.x, c[1] + 0.65, nearest.m.position.z, 0xff5a3a, 6, 1.5, 0.08);
+          }
+        }
+      } else {
+        b.rotation.y = Math.sin(k + u.k) * 0.4;
+      }
+      b.rotation.x += (tiltX - b.rotation.x) * Math.min(1, dt * 12);
+      const hitPulse = u.hurtT > 0 ? Math.sin((u.hurtT / 0.2) * Math.PI) * 0.06 : 0;
+      b.scale.setScalar(1 + hitPulse);
+      b.position.y = c[1] + 1.15 + Math.sin(k * 2) * 0.12 + slamY;
+    });
 
     this.mnm.forEach((b) => {
       const u = b.userData;
-      const o = this.MN[u.i][u.k];
-      const c = this.IS[u.i].p;
+      const zi = u.i as number;
+      const o = this.MN[zi][u.k];
+      const c = this.IS[zi].p;
+      const vis = zi < this.st.un && o.hp > 0;
       const an = u.a0 + k * (0.12 + 0.03 * (u.k % 3)) * (u.k & 1 ? 1 : -1);
-      b.visible = u.i < this.st.un && o.hp > 0;
-      b.position.set(c[0] + Math.cos(an) * u.r, c[1] + Math.abs(Math.sin(k * 4 + u.k)) * 0.07, c[2] + Math.sin(an) * u.r);
-      b.rotation.y = -an + (u.k & 1 ? 0 : Math.PI);
+      const goalX = c[0] + Math.cos(an) * u.r;
+      const goalZ = c[2] + Math.sin(an) * u.r;
+      const baseScale = 0.36 + Math.min(3, zi) * 0.022;
+      u.hurtT = Math.max(0, (u.hurtT || 0) - dt);
+
+      let hop = Math.abs(Math.sin(k * 4 + u.k)) * 0.06;
+      let tiltX = 0;
+
+      if (!vis || u.px == null || u.pz == null) {
+        u.px = goalX;
+        u.pz = goalZ;
+        u.atkT = 0;
+        u.atkCd = 0.25 + (u.k % 4) * 0.2;
+      } else if (!pz) {
+        const raiders = zoneRaiders[zi] || [];
+        let nearest: VillagerEntity | null = null;
+        let nearDist = Infinity;
+        for (const v of raiders) {
+          const dd = Math.hypot(v.m.position.x - u.px, v.m.position.z - u.pz);
+          if (dd < nearDist) {
+            nearDist = dd;
+            nearest = v;
+          }
+        }
+
+        if (nearest && nearDist <= 3.8) {
+          const dx = nearest.m.position.x - u.px;
+          const dz = nearest.m.position.z - u.pz;
+          const dist = Math.hypot(dx, dz);
+          turn(b, Math.atan2(dx, dz), dt * 11);
+
+          if (dist > 0.72) {
+            const speed = (u.k & 1 ? 1.75 : 1.5) * dt;
+            const step = Math.min(dist - 0.62, speed);
+            if (step > 0 && dist > 1e-4) {
+              u.px += (dx / dist) * step;
+              u.pz += (dz / dist) * step;
+            }
+            hop = Math.abs(Math.sin(k * 9 + u.k)) * 0.09;
+          }
+
+          u.atkCd = (u.atkCd ?? 0.3) - dt;
+          if (dist <= 1.0 && u.atkCd <= 0 && (u.atkT || 0) <= 0) {
+            u.atkT = 0.36;
+            u.atkCd = u.k & 1 ? 0.9 : 1.15;
+            u.hitDone = false;
+          }
+          if (u.atkT > 0) {
+            u.atkT = Math.max(0, u.atkT - dt);
+            const p = 1 - u.atkT / 0.36;
+            tiltX = Math.sin(p * Math.PI) * 0.42;
+            if (p >= 0.42 && !u.hitDone) {
+              u.hitDone = true;
+              this.world.fx.arc(u.px, c[1] + 0.34, u.pz, b.rotation.y, u.k & 1 ? 0xff7838 : 0xff4040, (u.k & 1) !== 0, 0.72);
+              this.world.fx.burst(nearest.m.position.x, c[1] + 0.55, nearest.m.position.z, 0xff5244, 4, 1.15, 0.06);
+            }
+          }
+        } else {
+          const steer = Math.min(1, dt * 3.5);
+          u.px += (goalX - u.px) * steer;
+          u.pz += (goalZ - u.pz) * steer;
+          turn(b, -an + (u.k & 1 ? 0 : Math.PI), dt * 6);
+          u.atkT = 0;
+        }
+      }
+
+      b.visible = vis;
+      b.position.set(u.px, c[1] + hop, u.pz);
+      b.rotation.x += (tiltX - b.rotation.x) * Math.min(1, dt * 14);
+      const hitPulse = u.hurtT > 0 ? Math.sin((u.hurtT / 0.2) * Math.PI) * 0.12 : 0;
+      b.scale.setScalar(baseScale * (1 + hitPulse));
     });
-    this.bms.forEach((b) => {
-      const o = this.bossHP[b.userData.i][b.userData.k];
-      b.visible = b.userData.i < this.st.un && o.hp > 0;
-      b.rotation.y = Math.sin(k + b.userData.k) * 0.4;
-      b.position.y = this.IS[b.userData.i].p[1] + 1.15 + Math.sin(k * 2) * 0.12;
-    });
+
+    // 3-pass non-overlapping separation for Shrines, Bosses, Minions, and grounded Raid Disciples
+    // Monsters NEVER shove disciples out of position (monsters yield 100% to disciples)
+    for (let z = 0; z < this.st.un && z < this.IS.length; z++) {
+      const c = this.IS[z].p;
+      const ents: {
+        x: number;
+        z: number;
+        r: number;
+        fixed: boolean;
+        minion?: THREE.Group;
+        disciple?: VillagerEntity;
+      }[] = [];
+
+      for (const col of islandCols) {
+        if (Math.hypot(col.x - c[0], col.z - c[2]) <= 4.4) {
+          ents.push({ x: col.x, z: col.z, r: col.r, fixed: true });
+        }
+      }
+      for (const b of this.bms) {
+        if (b.userData.i === z && b.visible) {
+          ents.push({ x: b.position.x, z: b.position.z, r: 0.72, fixed: true });
+        }
+      }
+      for (const b of this.mnm) {
+        if (b.userData.i === z && b.visible) {
+          ents.push({ x: b.userData.px, z: b.userData.pz, r: 0.36, fixed: false, minion: b });
+        }
+      }
+      for (const v of this.world.vs) {
+        const d = v.sx;
+        if (!d || !v.hold || d.st !== 'raid' || d.isl !== z || v.av2?.lp) continue;
+        if (Math.hypot(v.m.position.x - c[0], v.m.position.z - c[2]) > 4.5) continue;
+        ents.push({
+          x: v.m.position.x,
+          z: v.m.position.z,
+          r: d.ko ? 0.18 : 0.22,
+          fixed: false,
+          disciple: v,
+        });
+      }
+
+      const maxIslandR = 3.45;
+      for (let pass = 0; pass < 3; pass++) {
+        for (let i = 0; i < ents.length; i++) {
+          const eA = ents[i];
+          for (let j = i + 1; j < ents.length; j++) {
+            const eB = ents[j];
+            if (eA.fixed && eB.fixed) continue;
+            const dx = eA.x - eB.x;
+            const dz = eA.z - eB.z;
+            const d = Math.hypot(dx, dz);
+            const minD = eA.r + eB.r;
+            if (d < minD) {
+              let nx: number;
+              let nz: number;
+              if (d < 1e-4) {
+                const ang = (i * 2.3 + j * 1.7) % (Math.PI * 2);
+                nx = Math.cos(ang);
+                nz = Math.sin(ang);
+              } else {
+                nx = dx / d;
+                nz = dz / d;
+              }
+              const overlap = minD - d;
+              if (eA.fixed) {
+                eB.x -= nx * overlap;
+                eB.z -= nz * overlap;
+              } else if (eB.fixed) {
+                eA.x += nx * overlap;
+                eA.z += nz * overlap;
+              } else if (eA.minion && eB.disciple) {
+                // Monster yields 100% — never shoves disciple
+                eA.x += nx * overlap;
+                eA.z += nz * overlap;
+              } else if (eB.minion && eA.disciple) {
+                // Monster yields 100% — never shoves disciple
+                eB.x -= nx * overlap;
+                eB.z -= nz * overlap;
+              } else {
+                const half = overlap * 0.5;
+                eA.x += nx * half;
+                eA.z += nz * half;
+                eB.x -= nx * half;
+                eB.z -= nz * half;
+              }
+            }
+          }
+          if (!eA.fixed) {
+            const rx = eA.x - c[0];
+            const rz = eA.z - c[2];
+            const rd = Math.hypot(rx, rz);
+            if (rd > maxIslandR) {
+              const s = maxIslandR / rd;
+              eA.x = c[0] + rx * s;
+              eA.z = c[2] + rz * s;
+            }
+          }
+        }
+      }
+
+      for (const e of ents) {
+        if (e.fixed) continue;
+        if (e.minion) {
+          e.minion.userData.px = e.x;
+          e.minion.userData.pz = e.z;
+          e.minion.position.x = e.x;
+          e.minion.position.z = e.z;
+        } else if (e.disciple) {
+          const v = e.disciple;
+          v.m.position.x = e.x;
+          v.m.position.z = e.z;
+          if (v.av2) {
+            if (this.FAR && v.av2.lod) {
+              v.av2.lod.position.x = e.x;
+              v.av2.lod.position.z = e.z;
+            }
+            v.av2.grp.position.x = e.x;
+            v.av2.grp.position.z = e.z;
+          }
+        }
+      }
+    }
   }
 
   public tg(): number[] {

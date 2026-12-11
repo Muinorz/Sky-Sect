@@ -5,6 +5,7 @@ export interface TileCoord {
   j: number;
   x: number;
   z: number;
+  props?: THREE.Group;
 }
 
 export interface BuildingEntry {
@@ -57,6 +58,7 @@ export interface GearItem {
 }
 
 export interface DiscipleData {
+  name?: string;
   lv: number;
   ex: number;
   t: number; // tier 0..4
@@ -116,6 +118,7 @@ export interface AvatarRig {
   drawn?: number;
   pz?: number[];
   cpk?: number;
+  flankA?: number;
 }
 
 export interface VillagerEntity {
@@ -128,7 +131,24 @@ export interface VillagerEntity {
   ph: number;
   wk: number;
   role: number;
+  name?: string;
   sx?: DiscipleData;
+  tr?: {
+    ln: number;
+    b: BuildingEntry;
+    tx: number;
+    tz: number;
+    t: number;
+    cd: number;
+    swt: number;
+    swD: number;
+    cb: number;
+    ch?: number[];
+    ci: number;
+    dr: number;
+    pz?: number[];
+  } | null;
+  atkMove?: { name: string; t: number; hv?: boolean } | null;
   av2?: AvatarRig;
   ob?: THREE.Object3D | null;
   au_?: THREE.Group | null;

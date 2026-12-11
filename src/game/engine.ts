@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { AudioEngine } from './audio';
-import { COST, ERA, FN } from './constants';
+import { BUILDING_INFO, COST, ERA, FN, LR } from './constants';
 import { setMaxAnisotropy } from './materials';
 import { FxSystem } from './models/fx';
 import { SectSystem } from './sect';
 import { WorldState } from './world';
-import type { GearItem, GearSlot, SaveData } from '../types/game';
+import type { BuildingEntry, GearItem, GearSlot, SaveData } from '../types/game';
 
 export interface HudSnapshot {
   run: boolean;
@@ -40,12 +40,18 @@ export interface HudSnapshot {
   versionTick: number;
 }
 
+export type SelectedActor =
+  | { kind: 'disciple'; vsIdx: number }
+  | { kind: 'villager'; vsIdx: number }
+  | { kind: 'master' };
+
 export interface EngineCallbacks {
   onHud: (snap: HudSnapshot) => void;
   onToast: (msg: string) => void;
   onStory: (title: string, bodyHtml: string, isStart: boolean) => void;
   onVictory: () => void;
   onTicker: (msg: string, zoneIdx?: number) => void;
+  onSelectActor: (actor: SelectedActor) => void;
 }
 
 const STORY_MAP: Record<number, [string, string]> = {
@@ -121,7 +127,6 @@ export class SkySectEngine {
   // Camera state: expanded close zoom [0.12 .. 1.75] + smooth pan
   private uz = 1;
   private uzT = 1;
-  private islB = 0;
   private shS = 0;
   private az = 0.25;
   private azT = 0.25;
@@ -148,8 +153,75 @@ export class SkySectEngine {
   private lastToastTime: Record<string, number> = {};
   private spHeight = 72;
 
-  // Reusable projection vector for floating pops / tap rescue
+  // Reusable projection vector for floating pops / tap rescue / overhead labels & picking
   private _proj = new THREE.Vector3();
+  private _proj2 = new THREE.Vector3();
+  private _ndc = new THREE.Vector2();
+  private raycaster = new THREE.Raycaster();
+  private labelRoot: HTMLDivElement;
+  private hallLabelEl!: HTMLDivElement;
+  private hallLabelVisible = false;
+  private bldLabelEl!: HTMLDivElement;
+  private bldTitleEl!: HTMLDivElement;
+  private bldSubEl!: HTMLDivElement;
+  private bldLabelVisible = false;
+  private bldLastTitle = '';
+  private bldLastSub = '';
+  private selectedBuilding: {
+    key: string;
+    title: string;
+    sub: string;
+    x: number;
+    y: number;
+    z: number;
+    b?: BuildingEntry;
+    bossZoneIdx?: number;
+    minionInfo?: { z: number; k: number };
+  } | null = null;
+  private labelPool: {
+    el: HTMLDivElement;
+    iconEl: HTMLSpanElement;
+    nameEl: HTMLSpanElement;
+    subEl: HTMLDivElement;
+    hpWrapEl: HTMLDivElement;
+    hpNumEl: HTMLDivElement;
+    hpFillEl: HTMLDivElement;
+    lastIcon: string;
+    lastName: string;
+    lastSub: string;
+    lastColor: string;
+    lastMaster: boolean;
+    lastAtk: boolean;
+    lastHpShow: boolean;
+    lastHpNumShow: boolean;
+    lastHpNum: string;
+    lastHpPct: string;
+    lastHpState: number;
+    active: boolean;
+  }[] = [];
+  private hpBarPool: {
+    el: HTMLDivElement;
+    titleEl: HTMLDivElement;
+    trackEl: HTMLDivElement;
+    fillEl: HTMLDivElement;
+    lastTitle: string;
+    lastPct: string;
+    lastBoss: boolean;
+    lastElite: boolean;
+    active: boolean;
+  }[] = [];
+  private dmgRoot!: HTMLDivElement;
+  private dmgPool: {
+    el: HTMLDivElement;
+    active: boolean;
+    t: number;
+    dur: number;
+    wx: number;
+    wy: number;
+    wz: number;
+    ox: number;
+    kind: 'player' | 'crit' | 'enemy' | 'skill';
+  }[] = [];
 
   private quests: [string, () => boolean, number][];
 
@@ -192,6 +264,29 @@ export class SkySectEngine {
     this.renderer.domElement.style.height = '100%';
     this.renderer.domElement.style.touchAction = 'none';
     this.container.appendChild(this.renderer.domElement);
+
+    this.labelRoot = document.createElement('div');
+    this.labelRoot.id = 'actorLabels';
+    this.container.appendChild(this.labelRoot);
+
+    this.hallLabelEl = document.createElement('div');
+    this.hallLabelEl.id = 'hallLabel';
+    this.hallLabelEl.textContent = '🏯 สำนักเซียนลอยฟ้า';
+    this.labelRoot.appendChild(this.hallLabelEl);
+
+    this.bldLabelEl = document.createElement('div');
+    this.bldLabelEl.id = 'buildingLabel';
+    this.bldTitleEl = document.createElement('div');
+    this.bldTitleEl.className = 'bldTitle';
+    this.bldSubEl = document.createElement('div');
+    this.bldSubEl.className = 'bldSub';
+    this.bldLabelEl.appendChild(this.bldTitleEl);
+    this.bldLabelEl.appendChild(this.bldSubEl);
+    this.labelRoot.appendChild(this.bldLabelEl);
+
+    this.dmgRoot = document.createElement('div');
+    this.dmgRoot.id = 'dmgLayer';
+    this.container.appendChild(this.dmgRoot);
 
     // Scene & Painted Shan Shui Sky Backdrop + Environment IBL
     this.scene = new THREE.Scene();
@@ -273,6 +368,7 @@ export class SkySectEngine {
       toast: (s) => this.toast(s),
       tk: (m, i) => this.cb.onTicker(m, i),
       pop: (x, z, t) => this.pop(x, z, t),
+      dmg: (x, y, z, t, kind) => this.emitDamage(x, y, z, t, kind),
       story: (k) => this.triggerStory(k),
       onUiSync: () => this.emitHud(),
       onExpandFromSect: (cost) => {
@@ -325,9 +421,8 @@ export class SkySectEngine {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
     const a = w / h || 1;
-    const ik = a < 1 ? 1.15 : 0.92;
-    // Stage-compensated close-up capability: even on large island stages, close zoom (0.12) lets user inspect faces & details sharply
-    const baseScale = (a < 1 ? 8.4 : 10.5 * a) * (this.world.zoom + (ik - this.world.zoom) * this.islB);
+    // Stage-compensated close-up capability without jarring zoom jumps between islands
+    const baseScale = (a < 1 ? 8.4 : 10.5 * a) * this.world.zoom;
     const closeBias = this.uz < 0.45 ? Math.max(0.55, this.uz / 0.45) : 1;
     const hw = baseScale * this.uz * (1 / Math.max(0.65, 1 + (this.world.zoom - 1) * (1 - closeBias)));
     if (force || w !== this._fw || h !== this._fh) {
@@ -359,9 +454,8 @@ export class SkySectEngine {
   }
 
   private clampPan(): void {
-    const lim = this.sect.v ? 9 : 6.5 + this.world.stage * 1.1;
-    this.panXT = Math.max(-lim, Math.min(lim, this.panXT));
-    this.panZT = Math.max(-lim, Math.min(lim, this.panZT));
+    this.panXT = Math.max(-14, Math.min(14, this.panXT));
+    this.panZT = Math.max(-34, Math.min(13, this.panZT));
   }
 
   private setupControls(): void {
@@ -371,9 +465,10 @@ export class SkySectEngine {
     let midX = 0;
     let midY = 0;
     let drId: number | null = null;
-    let drMode: 'orbit' | 'pan' = 'orbit';
+    let drMode: 'orbit' | 'pan' = 'pan';
     let drX = 0;
     let drY = 0;
+    let drMoved = false;
     let tapDown: [number, number] | null = null;
 
     const onDown = (e: PointerEvent) => {
@@ -382,12 +477,14 @@ export class SkySectEngine {
       pts.set(e.pointerId, [e.clientX, e.clientY]);
       if (pts.size === 1) {
         drId = e.pointerId;
-        drMode = e.button === 2 || e.shiftKey ? 'pan' : 'orbit';
+        drMode = e.button === 2 || e.button === 1 || e.shiftKey ? 'orbit' : 'pan';
         drX = e.clientX;
         drY = e.clientY;
+        drMoved = false;
         tapDown = [e.clientX, e.clientY];
       } else {
         drId = null;
+        drMoved = false;
         tapDown = null;
         if (pts.size === 2) {
           const [a, b] = [...pts.values()];
@@ -413,13 +510,20 @@ export class SkySectEngine {
         midX = nx;
         midY = ny;
       } else if (pts.size === 1 && e.pointerId === drId) {
-        if (drMode === 'pan') {
-          this.applyScreenPan(e.clientX - drX, e.clientY - drY);
-        } else {
-          this.azT -= (e.clientX - drX) * 0.01;
+        if (!drMoved && tapDown && Math.hypot(e.clientX - tapDown[0], e.clientY - tapDown[1]) > 6) {
+          drMoved = true;
+          drX = e.clientX;
+          drY = e.clientY;
         }
-        drX = e.clientX;
-        drY = e.clientY;
+        if (drMoved) {
+          if (drMode === 'pan') {
+            this.applyScreenPan(e.clientX - drX, e.clientY - drY);
+          } else {
+            this.azT -= (e.clientX - drX) * 0.01;
+          }
+          drX = e.clientX;
+          drY = e.clientY;
+        }
       }
     };
 
@@ -428,6 +532,7 @@ export class SkySectEngine {
         this.handleCanvasTap(e.clientX, e.clientY);
       }
       tapDown = null;
+      drMoved = false;
       pts.delete(e.pointerId);
       if (e.pointerId === drId) drId = null;
       if (pts.size < 2) pd = 0;
@@ -482,30 +587,277 @@ export class SkySectEngine {
     this.clampPan();
   }
 
+  private pointSegDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+    const abx = bx - ax;
+    const aby = by - ay;
+    const lenSq = abx * abx + aby * aby;
+    const t = lenSq > 1e-4 ? Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq)) : 0;
+    return Math.hypot(px - (ax + abx * t), py - (ay + aby * t));
+  }
+
   private handleCanvasTap(cx: number, cy: number): void {
-    let best: typeof this.world.vs[0] | null = null;
-    let bd = 48;
+    if (!this.run) return;
     const rect = this.renderer.domElement.getBoundingClientRect();
+
+    // 1. Rescue KO'd raid disciple first
+    let bestKo: typeof this.world.vs[0] | null = null;
+    let bdKo = 46;
     for (const v of this.world.vs) {
       const d = v.sx;
       if (!d || !d.ko || typeof d.ko !== 'object' || d.ko.ph >= 2) continue;
-      this._proj.set(v.m.position.x, v.m.position.y + 0.6, v.m.position.z).project(this.cam);
+      this._proj.set(v.m.position.x, v.m.position.y + 0.55, v.m.position.z).project(this.cam);
       if (this._proj.z > 1) continue;
       const sx = ((this._proj.x + 1) / 2) * rect.width + rect.left;
       const sy = ((1 - this._proj.y) / 2) * rect.height + rect.top;
       const dd = Math.hypot(sx - cx, sy - cy);
-      if (dd < bd) {
-        bd = dd;
-        best = v;
+      if (dd < bdKo) {
+        bdKo = dd;
+        bestKo = v;
       }
     }
-    if (best && best.sx && typeof best.sx.ko === 'object' && best.sx.ko) {
-      const d = best.sx;
+    if (bestKo && bestKo.sx && typeof bestKo.sx.ko === 'object' && bestKo.sx.ko) {
+      const d = bestKo.sx;
       const ko = d.ko;
       d.hp = Math.max(d.hp, this.sect.maxHpOf(d) * 0.3);
       if (ko && typeof ko === 'object') ko.ph = 2;
-      this.sect.masterHelp(best);
-      this.toast(`✨ ส่งปราณช่วยศิษย์ #${this.sect.eid(best)} วาร์ปกลับเรือนหมอ · ฟื้น 30%`);
+      this.sect.masterHelp(bestKo);
+      this.toast(`✨ ส่งปราณช่วยศิษย์ ${d.name || `#${this.sect.eid(bestKo)}`} วาร์ปกลับเรือนหมอ · ฟื้น 30%`);
+      return;
+    }
+
+    // 2. Click / tap on visible person (Master, Elite Disciple, or Villager) to view info
+    let bestActor: { actor: SelectedActor; x: number; z: number; dist: number } | null = null;
+    const actorHitR = 34;
+
+    if (this.sect.MA.grp.visible) {
+      const mp = this.sect.MA.grp.position;
+      this._proj.set(mp.x, mp.y + 0.12, mp.z).project(this.cam);
+      this._proj2.set(mp.x, mp.y + 0.85, mp.z).project(this.cam);
+      if (this._proj.z >= -1 && this._proj.z <= 1) {
+        const ax = ((this._proj.x + 1) / 2) * rect.width + rect.left;
+        const ay = ((1 - this._proj.y) / 2) * rect.height + rect.top;
+        const bx = ((this._proj2.x + 1) / 2) * rect.width + rect.left;
+        const by = ((1 - this._proj2.y) / 2) * rect.height + rect.top;
+        const dd = this.pointSegDist(cx, cy, ax, ay, bx, by);
+        if (dd <= actorHitR) {
+          bestActor = { actor: { kind: 'master' }, x: mp.x, z: mp.z, dist: dd };
+        }
+      }
+    }
+
+    for (let i = 0; i < this.world.vs.length; i++) {
+      const v = this.world.vs[i];
+      const onSectVis = !v.hold && v.m.visible;
+      const onRaidVis = !!(v.hold && v.sx && v.sx.st === 'raid');
+      if (!onSectVis && !onRaidVis) continue;
+      const p = v.m.position;
+      this._proj.set(p.x, p.y + 0.1, p.z).project(this.cam);
+      this._proj2.set(p.x, p.y + (v.wk ? 0.8 : 0.88), p.z).project(this.cam);
+      if (this._proj.z < -1 || this._proj.z > 1) continue;
+      const ax = ((this._proj.x + 1) / 2) * rect.width + rect.left;
+      const ay = ((1 - this._proj.y) / 2) * rect.height + rect.top;
+      const bx = ((this._proj2.x + 1) / 2) * rect.width + rect.left;
+      const by = ((1 - this._proj2.y) / 2) * rect.height + rect.top;
+      const dd = this.pointSegDist(cx, cy, ax, ay, bx, by);
+      if (dd <= actorHitR && (!bestActor || dd < bestActor.dist)) {
+        bestActor = {
+          actor: v.wk ? { kind: 'villager', vsIdx: i } : { kind: 'disciple', vsIdx: i },
+          x: p.x,
+          z: p.z,
+          dist: dd,
+        };
+      }
+    }
+
+    if (bestActor) {
+      this.audio.sfx('ui');
+      this.selectedBuilding = null;
+      this.cb.onSelectActor(bestActor.actor);
+      return;
+    }
+
+    // 3. Click / tap on Building, Hall, Fountain, Tavern, Resource Node, or Monster Boss to show non-occluded name
+    this._ndc.set(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
+    this.raycaster.setFromCamera(this._ndc, this.cam);
+
+    const targets: THREE.Object3D[] = [];
+    const ownerMap = new Map<
+      THREE.Object3D,
+      {
+        key: string;
+        title: string;
+        sub: string;
+        x: number;
+        y: number;
+        z: number;
+        b?: BuildingEntry;
+        bossZoneIdx?: number;
+        minionInfo?: { z: number; k: number };
+      }
+    >();
+
+    const register = (
+      obj: THREE.Object3D,
+      info: {
+        key: string;
+        title: string;
+        sub: string;
+        x: number;
+        y: number;
+        z: number;
+        b?: BuildingEntry;
+        bossZoneIdx?: number;
+        minionInfo?: { z: number; k: number };
+      }
+    ) => {
+      targets.push(obj);
+      ownerMap.set(obj, info);
+      obj.traverse((ch) => ownerMap.set(ch, info));
+    };
+
+    if (this.sect.hall.visible) {
+      register(this.sect.hall, {
+        key: 'hall',
+        title: '🏯 หอใหญ่สำนักเซียนลอยฟ้า',
+        sub: 'ศูนย์กลางสำนักและที่พำนักท่านอาจารย์',
+        x: this.world.BX,
+        y: 2.35,
+        z: this.world.BZ,
+      });
+    }
+
+    const tv = this.world.getTavernInfo();
+    if (tv) {
+      register(tv.g, {
+        key: 'tavern',
+        title: '🍵 โรงน้ำชาสำนัก',
+        sub: 'จุดนั่งพักจิบชาของศิษย์และชาวบ้าน',
+        x: tv.x,
+        y: 1.25,
+        z: tv.z,
+      });
+    }
+
+    for (const b of this.world.bl) {
+      if (b.dead || !b.in) continue;
+      const meta = BUILDING_INFO[b.t];
+      const showLv = (FN(b.t) || b.t >= 35 || b.l > 1) && b.t !== 26 && b.t !== 28;
+      const title = meta ? `${meta.n}${showLv ? ` Lv.${b.l}` : ''}` : `🏛️ อาคาร Lv.${b.l}`;
+      const sub = meta?.d || 'สิ่งปลูกสร้างประจำสำนัก';
+      register(b.in, {
+        key: `b_${b.i}_${b.j}`,
+        title,
+        sub,
+        x: b.x,
+        y: this.world.getBuildingTopY(b),
+        z: b.z,
+        b,
+      });
+    }
+
+    for (const n of this.world.nodes) {
+      if (!n.m.visible) continue;
+      const name = n.t === 0 ? '🌳 ต้นไม้วิญญาณ' : n.t === 1 ? '🪨 ก้อนศิลาปราณ' : '🌾 แปลงสมุนไพร';
+      const sub =
+        n.hp > 0
+          ? n.t === 0
+            ? 'แหล่งตัด 🪵 ไม้'
+            : n.t === 1
+            ? 'แหล่งขุด 🪨 หิน'
+            : 'แหล่งเก็บ 🌾 อาหาร'
+          : 'กำลังงอกใหม่';
+      register(n.m, {
+        key: `n_${n.x.toFixed(1)}_${n.z.toFixed(1)}`,
+        title: name,
+        sub,
+        x: n.x,
+        y: n.t === 0 ? (n.hp > 0 ? 1.45 : 0.7) : 0.85,
+        z: n.z,
+      });
+    }
+
+    for (const b of this.sect.bms) {
+      if (!b.visible) continue;
+      const zi = b.userData.i as number;
+      const zone = this.sect.IS[zi];
+      const hp = this.sect.bossHP[zi]?.[b.userData.k]?.hp ?? 0;
+      register(b, {
+        key: `boss_${zi}`,
+        title: `🐉 จ้าวอสูร ${zone.n}`,
+        sub: `${LR[zi] || ''} · HP ${Math.ceil(hp).toLocaleString('en')}`,
+        x: b.position.x,
+        y: b.position.y + 1.45,
+        z: b.position.z,
+        bossZoneIdx: zi,
+      });
+    }
+
+    for (const m of this.sect.mnm) {
+      if (!m.visible) continue;
+      const zi = m.userData.i as number;
+      const k = m.userData.k as number;
+      const zone = this.sect.IS[zi];
+      const hp = this.sect.MN[zi]?.[k]?.hp ?? 0;
+      register(m, {
+        key: `mn_${zi}_${k}`,
+        title: `${k & 1 ? '👹 ยอดสมุนอสูร' : '👾 สมุนอสูร'} (${zone.n})`,
+        sub: `HP ${Math.ceil(hp).toLocaleString('en')}`,
+        x: m.position.x,
+        y: m.position.y + 0.95,
+        z: m.position.z,
+        minionInfo: { z: zi, k },
+      });
+    }
+
+    let picked: (typeof this.selectedBuilding) | null = null;
+    const hits = this.raycaster.intersectObjects(targets, true);
+    if (hits.length > 0) {
+      picked = ownerMap.get(hits[0].object) || null;
+    }
+
+    // Also allow tapping Spirit Fountain & fallback screen proximity check
+    if (!picked) {
+      let bestDist = 38;
+      this._proj.set(this.world.FX, 0.45, this.world.FZ).project(this.cam);
+      if (this._proj.z >= -1 && this._proj.z <= 1) {
+        const fx = ((this._proj.x + 1) / 2) * rect.width + rect.left;
+        const fy = ((1 - this._proj.y) / 2) * rect.height + rect.top;
+        const fd = Math.hypot(fx - cx, fy - cy);
+        if (fd < bestDist) {
+          bestDist = fd;
+          picked = {
+            key: 'fountain',
+            title: '💧 บ่อน้ำพุปราณวิญญาณ',
+            sub: 'แหล่งหล่อเลี้ยงลมปราณและสายน้ำทั่วเกาะ',
+            x: this.world.FX,
+            y: 1.25,
+            z: this.world.FZ,
+          };
+        }
+      }
+      for (const b of this.world.bl) {
+        if (b.dead) continue;
+        this._proj.set(b.x, 0.35, b.z).project(this.cam);
+        if (this._proj.z < -1 || this._proj.z > 1) continue;
+        const sx = ((this._proj.x + 1) / 2) * rect.width + rect.left;
+        const sy = ((1 - this._proj.y) / 2) * rect.height + rect.top;
+        const dd = Math.hypot(sx - cx, sy - cy);
+        if (dd < bestDist && b.in) {
+          bestDist = dd;
+          picked = ownerMap.get(b.in) || null;
+        }
+      }
+    }
+
+    if (picked) {
+      this.audio.sfx('ui');
+      if (this.selectedBuilding?.key === picked.key) {
+        this.selectedBuilding = null;
+      } else {
+        this.selectedBuilding = picked;
+      }
+    } else {
+      this.selectedBuilding = null;
     }
   }
 
@@ -525,6 +877,38 @@ export class SkySectEngine {
       d.style.opacity = '0';
     });
     setTimeout(() => d.remove(), 1050);
+  }
+
+  public emitDamage(x: number, y: number, z: number, text: string, kind: 'player' | 'crit' | 'enemy' | 'skill'): void {
+    if (!this.run) return;
+    this._proj.set(x, y, z).project(this.cam);
+    if (this._proj.z < -1 || this._proj.z > 1 || Math.abs(this._proj.x) > 1.15 || Math.abs(this._proj.y) > 1.15) return;
+
+    let slot = this.dmgPool.find((s) => !s.active);
+    if (!slot) {
+      if (this.dmgPool.length < 28) {
+        const el = document.createElement('div');
+        el.className = 'dmgPop';
+        this.dmgRoot.appendChild(el);
+        slot = { el, active: false, t: 0, dur: 0.9, wx: 0, wy: 0, wz: 0, ox: 0, kind: 'player' };
+        this.dmgPool.push(slot);
+      } else {
+        slot = this.dmgPool.reduce((a, b) => (b.t > a.t ? b : a));
+      }
+    }
+
+    slot.active = true;
+    slot.t = 0;
+    slot.dur = kind === 'crit' ? 1.05 : kind === 'skill' ? 1.0 : 0.88;
+    slot.wx = x;
+    slot.wy = y;
+    slot.wz = z;
+    slot.ox = kind === 'skill' ? 0 : (Math.random() - 0.5) * 26;
+    slot.kind = kind;
+    slot.el.textContent = text;
+    slot.el.className = `dmgPop ${kind}`;
+    slot.el.style.display = 'block';
+    slot.el.style.opacity = '1';
   }
 
   public toast(msg: string): void {
@@ -720,19 +1104,29 @@ export class SkySectEngine {
     this.emitHud();
   }
 
-  public setViewIsland(v: number): void {
-    this.sect.v = v;
-    if (v && this.sect.vi >= this.sect.st.un) this.sect.vi = 0;
-    this.panXT = 0;
-    this.panZT = 0;
+  public focusZone(vi: number): void {
+    const z = this.sect.IS[vi];
+    if (!z) return;
+    this.sect.vi = vi;
+    this.panXT = z.p[0];
+    this.panZT = z.p[2];
+    this.clampPan();
     this.emitHud();
   }
 
+  public setViewIsland(v: number): void {
+    if (v) {
+      const idx = Math.min(this.sect.vi, Math.max(0, this.sect.st.un - 1));
+      this.focusZone(idx);
+    } else {
+      this.panXT = 0;
+      this.panZT = 0;
+      this.emitHud();
+    }
+  }
+
   public setZoneIndex(vi: number): void {
-    this.sect.vi = vi;
-    this.panXT = 0;
-    this.panZT = 0;
-    this.emitHud();
+    this.focusZone(vi);
   }
 
   public recruitDisciple(): void {
@@ -762,18 +1156,12 @@ export class SkySectEngine {
 
   public viewDiscipleInScene(vsIdx: number): void {
     const v = this.world.vs[vsIdx];
-    if (!v || !v.sx) return;
-    const d = v.sx;
-    this.sect.v = d.st === 'raid' && d.isl >= 0 ? 1 : 0;
-    if (this.sect.v) {
-      this.sect.vi = d.isl;
-      this.panXT = 0;
-      this.panZT = 0;
-    } else {
-      this.panXT = Math.max(-7, Math.min(7, v.m.position.x));
-      this.panZT = Math.max(-7, Math.min(7, v.m.position.z));
-      this.pop(v.m.position.x, v.m.position.z, `👁️ #${this.sect.eid(v)}`);
-    }
+    if (!v) return;
+    this.panXT = v.m.position.x;
+    this.panZT = v.m.position.z;
+    this.clampPan();
+    const label = v.sx?.name || `#${this.sect.eid(v)}`;
+    this.pop(v.m.position.x, v.m.position.z, `👁️ ${label}`);
     this.emitHud();
   }
 
@@ -877,8 +1265,6 @@ export class SkySectEngine {
       this.az += (this.azT - this.az) * Math.min(1, raw * 16);
     }
 
-    const on = !!(this.sect.v && this.sect.tg);
-    const tb = on ? 1 : 0;
     const prevZoom = this.world.zoom;
 
     if (Math.abs(this.uzT - this.uz) > 0.0005) {
@@ -889,14 +1275,6 @@ export class SkySectEngine {
       this.fit();
     }
 
-    if (Math.abs(this.islB - tb) > 0.001) {
-      this.islB += (tb - this.islB) * Math.min(1, raw * 4);
-      this.fit();
-    } else if (this.islB !== tb) {
-      this.islB = tb;
-      this.fit();
-    }
-
     this.panX += (this.panXT - this.panX) * Math.min(1, raw * 10);
     this.panZ += (this.panZT - this.panZ) * Math.min(1, raw * 10);
 
@@ -904,16 +1282,11 @@ export class SkySectEngine {
     const sh = ((sp / (window.innerHeight || 720)) * this.cam.top) / 0.62;
     this.shS += (sh - this.shS) * Math.min(1, raw * 8);
 
-    let bx = this.panX;
-    let by = 0.6;
-    let bz = this.panZ;
-    if (on) {
-      const p = this.sect.tg();
-      bx = p[0] + this.panX;
-      by = p[1] + 0.8;
-      bz = p[2] + this.panZ;
-    }
-    const k_ = Math.min(1, raw * 6);
+    const islBlend = Math.max(0, Math.min(1, (-10 - this.panZ) / 6));
+    const bx = this.panX;
+    const by = 0.6 + islBlend * 0.4;
+    const bz = this.panZ;
+    const k_ = Math.min(1, raw * 8);
     this.camBase.x += (bx - this.camBase.x) * k_;
     this.camBase.y += (by - this.camBase.y) * k_;
     this.camBase.z += (bz - this.camBase.z) * k_;
@@ -1043,12 +1416,472 @@ export class SkySectEngine {
     this.sect.frStep(raw);
     this.world.xray(this.cam, this.xrOn);
     this.renderer.render(this.scene, this.cam);
+    this.updateActorLabels();
+    this.updateDamagePops(raw);
+  }
+
+  private setPooledLabel(
+    slotIdx: number,
+    wx: number,
+    wy: number,
+    wz: number,
+    icon: string,
+    name: string,
+    sub: string,
+    color: string,
+    isMaster: boolean,
+    isAtk: boolean,
+    hpCur: number | null,
+    hpMax: number | null,
+    showHpNum: boolean,
+    vw: number,
+    vh: number
+  ): number {
+    this._proj.set(wx, wy, wz).project(this.cam);
+    if (this._proj.z < -1 || this._proj.z > 1) return slotIdx;
+    const sx = (this._proj.x + 1) * 0.5 * vw;
+    const sy = (1 - this._proj.y) * 0.5 * vh;
+    if (sx < -60 || sx > vw + 60 || sy < -40 || sy > vh + 40) return slotIdx;
+
+    let slot = this.labelPool[slotIdx];
+    if (!slot) {
+      const el = document.createElement('div');
+      el.className = 'actorLbl';
+      const top = document.createElement('div');
+      top.className = 'actorTop';
+      const iconEl = document.createElement('span');
+      const nameEl = document.createElement('span');
+      top.appendChild(iconEl);
+      top.appendChild(nameEl);
+      const subEl = document.createElement('div');
+      subEl.className = 'actorSub';
+      const hpWrapEl = document.createElement('div');
+      hpWrapEl.className = 'actorHpWrap';
+      const hpNumEl = document.createElement('div');
+      hpNumEl.className = 'actorHpNum';
+      const hpTrackEl = document.createElement('div');
+      hpTrackEl.className = 'actorHpTrack';
+      const hpFillEl = document.createElement('div');
+      hpFillEl.className = 'actorHpFill';
+      hpTrackEl.appendChild(hpFillEl);
+      hpWrapEl.appendChild(hpNumEl);
+      hpWrapEl.appendChild(hpTrackEl);
+      el.appendChild(top);
+      el.appendChild(subEl);
+      el.appendChild(hpWrapEl);
+      this.labelRoot.appendChild(el);
+      slot = {
+        el,
+        iconEl,
+        nameEl,
+        subEl,
+        hpWrapEl,
+        hpNumEl,
+        hpFillEl,
+        lastIcon: '',
+        lastName: '',
+        lastSub: '',
+        lastColor: '',
+        lastMaster: false,
+        lastAtk: false,
+        lastHpShow: false,
+        lastHpNumShow: false,
+        lastHpNum: '',
+        lastHpPct: '',
+        lastHpState: 0,
+        active: false,
+      };
+      this.labelPool.push(slot);
+    }
+
+    if (slot.lastIcon !== icon) {
+      slot.lastIcon = icon;
+      slot.iconEl.textContent = icon;
+    }
+    if (slot.lastName !== name) {
+      slot.lastName = name;
+      slot.nameEl.textContent = name;
+    }
+    if (slot.lastSub !== sub) {
+      slot.lastSub = sub;
+      slot.subEl.textContent = sub;
+    }
+    if (slot.lastColor !== color) {
+      slot.lastColor = color;
+      slot.nameEl.style.color = color;
+    }
+    if (slot.lastMaster !== isMaster) {
+      slot.lastMaster = isMaster;
+      slot.el.classList.toggle('isMaster', isMaster);
+    }
+    if (slot.lastAtk !== isAtk) {
+      slot.lastAtk = isAtk;
+      slot.subEl.classList.toggle('isAtk', isAtk);
+    }
+
+    const hpShow = hpCur !== null && hpMax !== null && hpMax > 0;
+    if (slot.lastHpShow !== hpShow) {
+      slot.lastHpShow = hpShow;
+      slot.hpWrapEl.style.display = hpShow ? 'flex' : 'none';
+    }
+    if (hpShow && hpCur !== null && hpMax !== null) {
+      const ratio = Math.max(0, Math.min(1, hpCur / hpMax));
+      const pct = `${(ratio * 100).toFixed(1)}%`;
+      const state = ratio <= 0.25 ? 2 : ratio <= 0.55 ? 1 : 0;
+      if (slot.lastHpPct !== pct) {
+        slot.lastHpPct = pct;
+        slot.hpFillEl.style.width = pct;
+      }
+      if (slot.lastHpState !== state) {
+        slot.lastHpState = state;
+        slot.hpWrapEl.classList.toggle('isWarn', state === 1);
+        slot.hpWrapEl.classList.toggle('isCrit', state === 2);
+      }
+      if (slot.lastHpNumShow !== showHpNum) {
+        slot.lastHpNumShow = showHpNum;
+        slot.hpNumEl.style.display = showHpNum ? 'block' : 'none';
+      }
+      if (showHpNum) {
+        const txt = `${Math.ceil(hpCur).toLocaleString('en')} / ${Math.ceil(hpMax).toLocaleString('en')}`;
+        if (slot.lastHpNum !== txt) {
+          slot.lastHpNum = txt;
+          slot.hpNumEl.textContent = txt;
+        }
+      }
+    }
+
+    if (!slot.active) {
+      slot.active = true;
+      slot.el.style.display = 'flex';
+    }
+    slot.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+    return slotIdx + 1;
+  }
+
+  private updateActorLabels(): void {
+    let used = 0;
+    const vw = this._fw || this.container.clientWidth || window.innerWidth;
+    const vh = this._fh || this.container.clientHeight || window.innerHeight;
+
+    if (this.run) {
+      // Show Master label whenever visible on screen (never show HP bar for Master)
+      if (this.sect.MA.grp.visible) {
+        const mp = this.sect.MA.grp.position;
+        const mm = this.sect.getMasterMeta();
+        used = this.setPooledLabel(
+          used,
+          mp.x,
+          mp.y + 0.9,
+          mp.z,
+          mm.icon,
+          mm.name,
+          mm.activity,
+          mm.color,
+          true,
+          false,
+          null,
+          null,
+          false,
+          vw,
+          vh
+        );
+      }
+
+      // Show ALL on-screen Villagers, Sect Disciples, and Monster Island Raid Disciples freely
+      const vs = this.world.vs;
+      for (let i = 0; i < vs.length; i++) {
+        const v = vs[i];
+        const onSect = !v.hold && v.m.visible;
+        const onRaid = !!(v.hold && v.sx && v.sx.st === 'raid');
+        if (!onSect && !onRaid) continue;
+        const p = v.m.position;
+        const meta = this.sect.getActorMeta(v);
+        const yOff = onRaid ? 0.98 : v.wk ? 0.82 : 0.9;
+        let hpCur: number | null = null;
+        let hpMax: number | null = null;
+        let showHpNum = false;
+        if (!v.wk && v.sx) {
+          hpMax = this.sect.maxHpOf(v.sx);
+          hpCur = Math.max(0, v.sx.hp);
+          showHpNum = onRaid || v.sx.st === 'heal' || !!v.sx.ko || hpCur < hpMax * 0.995;
+        }
+        used = this.setPooledLabel(
+          used,
+          p.x,
+          p.y + yOff,
+          p.z,
+          meta.icon,
+          meta.name,
+          meta.activity,
+          meta.color,
+          false,
+          !!meta.isAtk,
+          hpCur,
+          hpMax,
+          showHpNum,
+          vw,
+          vh
+        );
+      }
+    }
+
+    for (let i = used; i < this.labelPool.length; i++) {
+      const slot = this.labelPool[i];
+      if (slot.active) {
+        slot.active = false;
+        slot.el.style.display = 'none';
+      }
+    }
+
+    // Monster & Boss overhead HP bars (always crisp above meshes)
+    let hpUsed = 0;
+    if (this.run) {
+      for (const b of this.sect.bms) {
+        if (!b.visible) continue;
+        const zi = b.userData.i as number;
+        const hp = this.sect.bossHP[zi]?.[b.userData.k]?.hp ?? 0;
+        if (hp <= 0) continue;
+        const maxHp = Math.max(1, (this.sect.IS[zi]?.hp || 1) * (this.sect.st.m[zi] || 1));
+        const pct = `${Math.max(2, Math.min(100, (hp / maxHp) * 100)).toFixed(1)}%`;
+        const title = `🐉 ${Math.ceil(hp).toLocaleString('en')} / ${Math.ceil(maxHp).toLocaleString('en')}`;
+        hpUsed = this.setPooledHpBar(hpUsed, b.position.x, b.position.y + 1.54, b.position.z, title, pct, true, false, vw, vh);
+      }
+
+      for (const m of this.sect.mnm) {
+        if (!m.visible) continue;
+        const zi = m.userData.i as number;
+        const k = m.userData.k as number;
+        const mnState = this.sect.MN[zi]?.[k];
+        const hp = mnState?.hp ?? 0;
+        if (hp <= 0) continue;
+        const maxHp = Math.max(1, (mnState?.mh || 1) * (this.sect.st.m[zi] || 1));
+        const pct = `${Math.max(2, Math.min(100, (hp / maxHp) * 100)).toFixed(1)}%`;
+        const isElite = (k & 1) !== 0;
+        const title = `${isElite ? '👹 ' : ''}${Math.ceil(hp).toLocaleString('en')}`;
+        hpUsed = this.setPooledHpBar(hpUsed, m.position.x, m.position.y + 0.9, m.position.z, title, pct, false, isElite, vw, vh);
+      }
+    }
+    for (let i = hpUsed; i < this.hpBarPool.length; i++) {
+      const slot = this.hpBarPool[i];
+      if (slot.active) {
+        slot.active = false;
+        slot.el.style.display = 'none';
+      }
+    }
+
+    // Always-on-top HTML Sect Hall label so no 3D roof/building ever blocks it
+    let showHall = this.run && this.sect.hall.visible && this.selectedBuilding?.key !== 'hall';
+    if (showHall) {
+      this._proj.set(this.world.BX, 2.35, this.world.BZ).project(this.cam);
+      const sx = (this._proj.x + 1) * 0.5 * vw;
+      const sy = (1 - this._proj.y) * 0.5 * vh;
+      if (this._proj.z < -1 || this._proj.z > 1 || sx < -120 || sx > vw + 120 || sy < -40 || sy > vh + 40) {
+        showHall = false;
+      } else {
+        if (!this.hallLabelVisible) {
+          this.hallLabelVisible = true;
+          this.hallLabelEl.style.display = 'block';
+        }
+        this.hallLabelEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      }
+    }
+    if (!showHall && this.hallLabelVisible) {
+      this.hallLabelVisible = false;
+      this.hallLabelEl.style.display = 'none';
+    }
+
+    // Selected building / object label rendered above all 3D geometry
+    const sb = this.run ? this.selectedBuilding : null;
+    let showBld = false;
+    if (sb) {
+      if (sb.b) {
+        if (sb.b.dead) {
+          this.selectedBuilding = null;
+        } else {
+          const meta = BUILDING_INFO[sb.b.t];
+          const showLv = (FN(sb.b.t) || sb.b.t >= 35 || sb.b.l > 1) && sb.b.t !== 26 && sb.b.t !== 28;
+          sb.title = meta ? `${meta.n}${showLv ? ` Lv.${sb.b.l}` : ''}` : sb.title;
+          sb.y = this.world.getBuildingTopY(sb.b);
+        }
+      } else if (sb.bossZoneIdx != null) {
+        const b = this.sect.bms[sb.bossZoneIdx];
+        const hp = this.sect.bossHP[sb.bossZoneIdx]?.[0]?.hp ?? 0;
+        if (!b || !b.visible || hp <= 0) {
+          this.selectedBuilding = null;
+        } else {
+          sb.x = b.position.x;
+          sb.y = b.position.y + 1.45;
+          sb.z = b.position.z;
+          sb.sub = `${LR[sb.bossZoneIdx] || ''} · HP ${Math.ceil(hp).toLocaleString('en')}`;
+        }
+      } else if (sb.minionInfo) {
+        const { z, k } = sb.minionInfo;
+        const m = this.sect.mnm.find((x) => x.userData.i === z && x.userData.k === k);
+        const hp = this.sect.MN[z]?.[k]?.hp ?? 0;
+        if (!m || !m.visible || hp <= 0) {
+          this.selectedBuilding = null;
+        } else {
+          sb.x = m.position.x;
+          sb.y = m.position.y + 0.95;
+          sb.z = m.position.z;
+          sb.sub = `HP ${Math.ceil(hp).toLocaleString('en')}`;
+        }
+      }
+
+      if (this.selectedBuilding) {
+        this._proj.set(sb.x, sb.y, sb.z).project(this.cam);
+        const sx = (this._proj.x + 1) * 0.5 * vw;
+        const sy = (1 - this._proj.y) * 0.5 * vh;
+        if (this._proj.z >= -1 && this._proj.z <= 1 && sx >= -140 && sx <= vw + 140 && sy >= -40 && sy <= vh + 40) {
+          showBld = true;
+          if (this.bldLastTitle !== sb.title) {
+            this.bldLastTitle = sb.title;
+            this.bldTitleEl.textContent = sb.title;
+          }
+          if (this.bldLastSub !== sb.sub) {
+            this.bldLastSub = sb.sub;
+            this.bldSubEl.textContent = sb.sub;
+          }
+          if (!this.bldLabelVisible) {
+            this.bldLabelVisible = true;
+            this.bldLabelEl.style.display = 'flex';
+          }
+          this.bldLabelEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+        }
+      }
+    }
+    if (!showBld && this.bldLabelVisible) {
+      this.bldLabelVisible = false;
+      this.bldLabelEl.style.display = 'none';
+    }
+  }
+
+  private setPooledHpBar(
+    slotIdx: number,
+    wx: number,
+    wy: number,
+    wz: number,
+    title: string,
+    pct: string,
+    isBoss: boolean,
+    isElite: boolean,
+    vw: number,
+    vh: number
+  ): number {
+    this._proj.set(wx, wy, wz).project(this.cam);
+    if (this._proj.z < -1 || this._proj.z > 1) return slotIdx;
+    const sx = (this._proj.x + 1) * 0.5 * vw;
+    const sy = (1 - this._proj.y) * 0.5 * vh;
+    if (sx < -60 || sx > vw + 60 || sy < -40 || sy > vh + 40) return slotIdx;
+
+    let slot = this.hpBarPool[slotIdx];
+    if (!slot) {
+      const el = document.createElement('div');
+      el.className = 'mobHpWrap';
+      const titleEl = document.createElement('div');
+      titleEl.className = 'mobHpTxt';
+      const trackEl = document.createElement('div');
+      trackEl.className = 'mobHpTrack';
+      const fillEl = document.createElement('div');
+      fillEl.className = 'mobHpFill';
+      trackEl.appendChild(fillEl);
+      el.appendChild(titleEl);
+      el.appendChild(trackEl);
+      this.labelRoot.appendChild(el);
+      slot = {
+        el,
+        titleEl,
+        trackEl,
+        fillEl,
+        lastTitle: '',
+        lastPct: '',
+        lastBoss: false,
+        lastElite: false,
+        active: false,
+      };
+      this.hpBarPool.push(slot);
+    }
+
+    if (slot.lastTitle !== title) {
+      slot.lastTitle = title;
+      slot.titleEl.textContent = title;
+    }
+    if (slot.lastPct !== pct) {
+      slot.lastPct = pct;
+      slot.fillEl.style.width = pct;
+    }
+    if (slot.lastBoss !== isBoss) {
+      slot.lastBoss = isBoss;
+      slot.el.classList.toggle('isBoss', isBoss);
+    }
+    if (slot.lastElite !== isElite) {
+      slot.lastElite = isElite;
+      slot.el.classList.toggle('isElite', isElite);
+    }
+    if (!slot.active) {
+      slot.active = true;
+      slot.el.style.display = 'flex';
+    }
+    slot.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+    return slotIdx + 1;
+  }
+
+  private updateDamagePops(raw: number): void {
+    const vw = this._fw || this.container.clientWidth || window.innerWidth;
+    const vh = this._fh || this.container.clientHeight || window.innerHeight;
+    for (let i = 0; i < this.dmgPool.length; i++) {
+      const slot = this.dmgPool[i];
+      if (!slot.active) continue;
+      slot.t += raw;
+      if (slot.t >= slot.dur || !this.run) {
+        slot.active = false;
+        slot.el.style.display = 'none';
+        continue;
+      }
+      this._proj.set(slot.wx, slot.wy, slot.wz).project(this.cam);
+      if (this._proj.z < -1 || this._proj.z > 1) {
+        slot.el.style.display = 'none';
+        continue;
+      }
+      const sx = (this._proj.x + 1) * 0.5 * vw;
+      const sy = (1 - this._proj.y) * 0.5 * vh;
+      const p = slot.t / slot.dur;
+      const dy = -p * 34 - Math.sin(Math.min(1, p * 3.2) * Math.PI) * 6;
+      const sc =
+        slot.kind === 'crit'
+          ? p < 0.16
+            ? 0.8 + (p / 0.16) * 0.52
+            : 1.32 - Math.max(0, p - 0.16) * 0.34
+          : p < 0.14
+          ? 0.82 + (p / 0.14) * 0.28
+          : 1.1 - Math.max(0, p - 0.14) * 0.16;
+      const op = p > 0.65 ? Math.max(0, (1 - p) / 0.35) : 1;
+      slot.el.style.display = 'block';
+      slot.el.style.opacity = op.toFixed(2);
+      slot.el.style.transform = `translate3d(${(sx + slot.ox).toFixed(1)}px, ${(sy + dy).toFixed(
+        1
+      )}px, 0) translate(-50%, -100%) scale(${sc.toFixed(2)})`;
+    }
   }
 
   public emitHud(): void {
     this.versionTick++;
     const n = this.quests[this.qi];
     const dn = this.ld?.sx?.dis ? this.ld.sx.dis.filter(Boolean).length : this.ld?.pop || 0;
+
+    // Contextually detect if camera is currently viewing a Monster Island without any lock
+    let nearZone = -1;
+    let nearDist = 6.2;
+    const limit = Math.min(this.sect.st.un, this.sect.IS.length);
+    for (let i = 0; i < limit; i++) {
+      const p = this.sect.IS[i].p;
+      const d = Math.hypot(this.camBase.x - p[0], this.camBase.z - p[2]);
+      if (d < nearDist) {
+        nearDist = d;
+        nearZone = i;
+      }
+    }
+
     this.cb.onHud({
       run: this.run,
       pz: this.pz,
@@ -1069,8 +1902,8 @@ export class SkySectEngine {
       spd: this.spd,
       xrOn: this.xrOn,
       uzDirty: Math.abs(this.uzT - 1) > 0.03 || Math.abs(this.panXT) > 0.1 || Math.abs(this.panZT) > 0.1,
-      viewIsl: this.sect.v,
-      zoneIdx: this.sect.vi,
+      viewIsl: nearZone >= 0 ? 1 : 0,
+      zoneIdx: nearZone >= 0 ? nearZone : this.sect.vi,
       questText: !this.world.tools
         ? '🪓 เก็บ 🪵3 + 🪨2 เพื่อทำขวานหิน'
         : n
@@ -1103,6 +1936,15 @@ export class SkySectEngine {
     this.envRT.dispose();
     this.pmrem.dispose();
     this.renderer.dispose();
+    if (this.labelRoot.parentElement === this.container) {
+      this.container.removeChild(this.labelRoot);
+    }
+    if (this.dmgRoot.parentElement === this.container) {
+      this.container.removeChild(this.dmgRoot);
+    }
+    this.labelPool.length = 0;
+    this.hpBarPool.length = 0;
+    this.dmgPool.length = 0;
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);
     }
