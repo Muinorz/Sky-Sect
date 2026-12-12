@@ -90,19 +90,25 @@ export function GearModal({
         </div>
 
         <div className="cardBody">
-          <div className="gachaPullRow">
-            <button type="button" className="gachaBtn" onClick={() => handlePull('coin1')}>
-              <span>🎲 สุ่ม ×1</span>
-              <small>80 🪙</small>
-            </button>
-            <button type="button" className="gachaBtn" onClick={() => handlePull('coin5')}>
-              <span>✨ สุ่ม ×5</span>
-              <small>360 🪙 (ประหยัด!)</small>
-            </button>
-            <button type="button" className="gachaBtn prem" onClick={() => handlePull('ess1')}>
-              <span>🔮 สุ่มระดับเซียน</span>
-              <small>5 🔮 (การันตี 🟢+)</small>
-            </button>
+          <div className="cardSection">
+            <div className="cardSecHead">
+              <span>🎲 สุ่มยุทธภัณฑ์</span>
+              <span className="cardSecMeta">เลือกจำนวนและระดับที่ต้องการ</span>
+            </div>
+            <div className="gachaPullRow" style={{ margin: 0 }}>
+              <button type="button" className="gachaBtn" onClick={() => handlePull('coin1')}>
+                <span>🎲 สุ่ม ×1</span>
+                <small>80 🪙</small>
+              </button>
+              <button type="button" className="gachaBtn" onClick={() => handlePull('coin5')}>
+                <span>✨ สุ่ม ×5</span>
+                <small>360 🪙 (ประหยัด!)</small>
+              </button>
+              <button type="button" className="gachaBtn prem" onClick={() => handlePull('ess1')}>
+                <span>🔮 สุ่มระดับเซียน</span>
+                <small>5 🔮 (การันตี 🟢+)</small>
+              </button>
+            </div>
           </div>
 
           {recentPull.length > 0 && (
@@ -186,52 +192,57 @@ export function GearModal({
             </div>
           )}
 
-          <div className="gearToolbar">
-            <div className="gearTabs">
+          <div className="cardSection">
+            <div className="cardSecHead">
+              <span>🎒 คลังยุทธภัณฑ์ ({inv.length} ชิ้น)</span>
               <button
                 type="button"
-                className={filter === 'all' ? 'on' : ''}
+                className="btn sec sm"
+                style={{ margin: 0, padding: '2px 8px', fontSize: 10.5 }}
                 onClick={() => {
-                  setFilter('all');
+                  engine.salvageLowGear(0);
                   setPage(0);
+                  onRefresh();
                 }}
               >
-                ทั้งหมด ({inv.length})
+                ♻️ ย่อยธรรมดา
               </button>
-              {GEAR_SLOTS.map((sl) => (
+            </div>
+
+            <div className="gearToolbar" style={{ marginTop: 0 }}>
+              <div className="gearTabs">
                 <button
-                  key={sl}
                   type="button"
-                  className={filter === sl ? 'on' : ''}
+                  className={filter === 'all' ? 'on' : ''}
                   onClick={() => {
-                    setFilter(sl);
+                    setFilter('all');
                     setPage(0);
                   }}
                 >
-                  {GEAR_SLOT_ICON[sl]} {sl === 'weapon' ? 'อาวุธ' : GEAR_SLOT_LABEL[sl]} (
-                  {inv.filter((x) => x.slot === sl).length})
+                  ทั้งหมด ({inv.length})
                 </button>
-              ))}
+                {GEAR_SLOTS.map((sl) => (
+                  <button
+                    key={sl}
+                    type="button"
+                    className={filter === sl ? 'on' : ''}
+                    onClick={() => {
+                      setFilter(sl);
+                      setPage(0);
+                    }}
+                  >
+                    {GEAR_SLOT_ICON[sl]} {sl === 'weapon' ? 'อาวุธ' : GEAR_SLOT_LABEL[sl]} (
+                    {inv.filter((x) => x.slot === sl).length})
+                  </button>
+                ))}
+              </div>
             </div>
-            <button
-              type="button"
-              className="btn sec sm"
-              style={{ margin: 0 }}
-              onClick={() => {
-                engine.salvageLowGear(0);
-                setPage(0);
-                onRefresh();
-              }}
-            >
-              ♻️ ย่อยธรรมดา
-            </button>
-          </div>
 
-          {filtered.length === 0 ? (
-            <div style={{ opacity: 0.78, fontSize: 11.5, padding: '22px 10px', textAlign: 'center' }}>
-              ยังไม่มีไอเทมในหมวดนี้ — กดปุ่มสุ่มด้านบนเพื่อหายุทธภัณฑ์เสริมพลังให้ศิษย์!
-            </div>
-          ) : (
+            {filtered.length === 0 ? (
+              <div style={{ opacity: 0.78, fontSize: 11.5, padding: '18px 10px', textAlign: 'center' }}>
+                ยังไม่มีไอเทมในหมวดนี้ — กดปุ่มสุ่มด้านบนเพื่อหายุทธภัณฑ์เสริมพลังให้ศิษย์!
+              </div>
+            ) : (
             <div className="gearGrid">
               {pagedItems.map((it) => {
                 const rc = GEAR_RARITY_COLOR[it.rarity];
@@ -329,6 +340,7 @@ export function GearModal({
               </button>
             </div>
           )}
+          </div>
         </div>
 
         <div className="cardFoot">

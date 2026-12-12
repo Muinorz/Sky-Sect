@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { LR } from '../game/constants';
+import { zoneUnlockLv } from '../game/constants';
 import type { SkySectEngine } from '../game/engine';
 
 interface ManageModalProps {
@@ -30,7 +30,10 @@ export function ManageModal({ engine, onClose, onRefresh }: ManageModalProps) {
   const tombCount = st.tomb || 0;
   const wt = st.wt || 0;
   const tombOk = st.es >= 10 && el.some((v) => v.sx && v.sx.t >= 2);
-  const allBossDown = engine.sect.bossHP.every((a) => a.every((b) => b.hp <= 0));
+  const allBossDown =
+    st.un >= 4 &&
+    engine.sect.bossHP.slice(0, st.un).every((a) => a.every((b) => b.hp <= 0));
+  const maxLv = el.reduce((m, v) => Math.max(m, v.sx ? v.sx.lv : 1), 1);
 
   return (
     <div className="ov" onClick={onClose}>
@@ -54,86 +57,93 @@ export function ManageModal({ engine, onClose, onRefresh }: ManageModalProps) {
         <div className="cardBody">
 
         {tab === 0 && (
-          <div>
-            <div style={{ textAlign: 'left', fontSize: 12, color: '#ffe28a', marginBottom: 4 }}>
-              📜 นโยบายสำนัก
-            </div>
-            <div className="pg">
-              {[
-                { i: 0, lbl: '🏛️ เร่งก่อสร้าง\nเน้นเศรษฐกิจ' },
-                { i: 2, lbl: '⚖️ สมดุล\nพัฒนาควบคู่' },
-                { i: 1, lbl: '⚔️ เน้นออกรบ\nส่งบุกเต็มกำลัง' },
-              ].map((p) => (
-                <button
-                  key={p.i}
-                  type="button"
-                  className={st.pol === p.i ? 'on' : ''}
-                  style={{ whiteSpace: 'pre-line' }}
-                  onClick={() => {
-                    engine.setPolicy(p.i);
-                    onRefresh();
-                  }}
-                >
-                  {p.lbl}
-                </button>
-              ))}
-            </div>
-
-            <div className="au">
-              <div>
-                <b>⚔️ กองกำลังออกรบ</b>
-                <br />
-                <small style={{ opacity: 0.85 }}>
-                  {st.rest
-                    ? '🩹 ศิษย์กำลังพักฟื้นหลังแพ้บอส'
-                    : st.raid
-                    ? 'กำลังรุกคืบบนเกาะอสูรอัตโนมัติ'
-                    : 'เรียกศิษย์ทั้งหมดกลับมารักษาตัว'}
-                </small>
+          <>
+            <div className="cardSection">
+              <div className="cardSecHead">
+                <span>📜 นโยบายและคำสั่งรบ</span>
               </div>
-              <button
-                type="button"
-                className={st.raid ? 'on' : ''}
-                onClick={() => {
-                  engine.toggleRaid();
-                  onRefresh();
-                }}
-              >
-                {st.rest ? '⚔️ สั่งบุกทันที' : st.raid ? '⚔️ ออกรบอยู่' : '🏠 พักอยู่สำนัก'}
-              </button>
-            </div>
+              <div className="pg">
+                {[
+                  { i: 0, lbl: '🏛️ เร่งก่อสร้าง\nเน้นเศรษฐกิจ' },
+                  { i: 2, lbl: '⚖️ สมดุล\nพัฒนาควบคู่' },
+                  { i: 1, lbl: '⚔️ เน้นออกรบ\nส่งบุกเต็มกำลัง' },
+                ].map((p) => (
+                  <button
+                    key={p.i}
+                    type="button"
+                    className={st.pol === p.i ? 'on' : ''}
+                    style={{ whiteSpace: 'pre-line' }}
+                    onClick={() => {
+                      engine.setPolicy(p.i);
+                      onRefresh();
+                    }}
+                  >
+                    {p.lbl}
+                  </button>
+                ))}
+              </div>
 
-            <div style={{ textAlign: 'left', fontSize: 12, color: '#ffe28a', margin: '8px 0 4px' }}>
-              🤖 ระบบอัตโนมัติ
-            </div>
-            {[
-              { idx: 0, title: 'รับศิษย์อัตโนมัติ', desc: 'รับศิษย์เมื่อมีที่ว่างทันที' },
-              { idx: 1, title: 'ทะลวงขั้นอัตโนมัติ', desc: 'ใช้เหรียญเมื่อศิษย์ EXP เต็ม' },
-              { idx: 2, title: 'ก่อสร้างอัตโนมัติ', desc: 'ชาวบ้านสร้าง/อัปเกรดตึกเอง' },
-            ].map((a) => (
-              <div key={a.idx} className="au">
+              <div className="au" style={{ marginBottom: 0 }}>
                 <div>
-                  <b>{a.title}</b>
+                  <b>⚔️ กองกำลังออกรบ</b>
                   <br />
-                  <small style={{ opacity: 0.82 }}>{a.desc}</small>
+                  <small style={{ opacity: 0.85 }}>
+                    {st.rest
+                      ? '🩹 ศิษย์กำลังพักฟื้นหลังแพ้บอส'
+                      : st.raid
+                      ? 'กำลังรุกคืบบนเกาะอสูรอัตโนมัติ'
+                      : 'เรียกศิษย์ทั้งหมดกลับมารักษาตัว'}
+                  </small>
                 </div>
                 <button
                   type="button"
-                  className={st.au[a.idx] ? 'on' : ''}
+                  className={st.raid ? 'on' : ''}
                   onClick={() => {
-                    engine.toggleAuto(a.idx);
+                    engine.toggleRaid();
                     onRefresh();
                   }}
                 >
-                  {st.au[a.idx] ? 'เปิด' : 'ปิด'}
+                  {st.rest ? '⚔️ สั่งบุกทันที' : st.raid ? '⚔️ ออกรบอยู่' : '🏠 พักอยู่สำนัก'}
                 </button>
               </div>
-            ))}
-          </div>
+            </div>
+
+            <div className="cardSection">
+              <div className="cardSecHead">
+                <span>🤖 ระบบอัตโนมัติ</span>
+              </div>
+              {[
+                { idx: 0, title: 'รับศิษย์อัตโนมัติ', desc: 'รับศิษย์เมื่อมีที่ว่างทันที' },
+                { idx: 1, title: 'ทะลวงขั้นอัตโนมัติ', desc: 'ใช้เหรียญเมื่อศิษย์ EXP เต็ม' },
+                { idx: 2, title: 'ก่อสร้างอัตโนมัติ', desc: 'ชาวบ้านสร้าง/อัปเกรดตึกเอง' },
+              ].map((a) => (
+                <div key={a.idx} className="au">
+                  <div>
+                    <b>{a.title}</b>
+                    <br />
+                    <small style={{ opacity: 0.82 }}>{a.desc}</small>
+                  </div>
+                  <button
+                    type="button"
+                    className={st.au[a.idx] ? 'on' : ''}
+                    onClick={() => {
+                      engine.toggleAuto(a.idx);
+                      onRefresh();
+                    }}
+                  >
+                    {st.au[a.idx] ? 'เปิด' : 'ปิด'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
         )}
 
         {tab === 1 && (
-          <div>
+          <div className="cardSection">
+            <div className="cardSecHead">
+              <span>🌟 จัดการศิษย์และสุสานเซียน</span>
+            </div>
             <div className="au">
               <div>
                 <b>🛏 เรือนพักศิษย์</b>
@@ -143,7 +153,7 @@ export function ManageModal({ engine, onClose, onRefresh }: ManageModalProps) {
                 </small>
               </div>
             </div>
-            <div className="au">
+            <div className="au" style={{ marginBottom: 0 }}>
               <div>
                 <b>⛩️ จุติสุสานเซียน ({tombCount})</b>
                 <br />
@@ -166,7 +176,10 @@ export function ManageModal({ engine, onClose, onRefresh }: ManageModalProps) {
         )}
 
         {tab === 2 && (
-          <div>
+          <div className="cardSection">
+            <div className="cardSecHead">
+              <span>🏝️ พัฒนาเกาะและคลังวัตถุดิบ</span>
+            </div>
             <div className="au">
               <div>
                 <b>🏝️ ขยายเกาะลอยฟ้า (ขั้น {engine.world.stage + 1}/5)</b>
@@ -190,7 +203,7 @@ export function ManageModal({ engine, onClose, onRefresh }: ManageModalProps) {
                 </button>
               )}
             </div>
-            <div className="au">
+            <div className="au" style={{ marginBottom: 0 }}>
               <div>
                 <b>🧬 วัตถุดิบอสูรในคลัง</b>
                 <br />
@@ -204,50 +217,91 @@ export function ManageModal({ engine, onClose, onRefresh }: ManageModalProps) {
         )}
 
         {tab === 3 && (
-          <div>
-            <div className="au">
-              <div>
-                <b>🌐 ระดับโลกอสูร +{wt}</b>
-                <br />
-                <small style={{ opacity: 0.85 }}>
-                  มอนแกร่ง ×{Math.pow(2.5, wt).toFixed(1)} · ดรอป ×{Math.pow(2, wt)}
-                </small>
+          <>
+            <div className="cardSection">
+              <div className="cardSecHead">
+                <span>🌐 ระดับโลกอสูร +{wt}</span>
+                <span className="cardSecMeta">ปลดล็อค {st.un} เกาะ</span>
               </div>
-              {allBossDown && (
-                <button
-                  type="button"
-                  className="on"
-                  onClick={() => {
-                    engine.sect.tierUp();
-                    onRefresh();
-                  }}
-                >
-                  🌐 จุติโลกอสูร
-                </button>
-              )}
+              <div className="au" style={{ marginBottom: 0 }}>
+                <div>
+                  <b>ความแกร่งและอัตราของดรอป</b>
+                  <br />
+                  <small style={{ opacity: 0.85 }}>
+                    มอนแกร่ง ×{Math.pow(2.5, wt).toFixed(1)} · ดรอป ×{Math.pow(2, wt)}
+                  </small>
+                </div>
+                {allBossDown && (
+                  <button
+                    type="button"
+                    className="on"
+                    onClick={() => {
+                      engine.sect.tierUp();
+                      onRefresh();
+                    }}
+                  >
+                    🌐 จุติโลกอสูร
+                  </button>
+                )}
+              </div>
             </div>
 
-            <div className="zoneGrid">
-              {engine.sect.IS.map((z, i) => {
-                const hp = engine.sect.bossHP[i][0].hp;
-                const full = z.hp * st.m[i];
-                return (
-                  <div key={z.n} className="zoneCard">
-                    <div style={{ fontWeight: 700, color: '#ffe8a3' }}>
-                      {i + 1}. {z.n} ({LR[Math.min(i, 3)]})
+            <div className="cardSection">
+              <div className="cardSecHead">
+                <span>🐉 รายชื่อหมู่เกาะอสูรและแดนหมอกนิรันดร์</span>
+              </div>
+              <div className="zoneGrid" style={{ marginTop: 0 }}>
+                {engine.sect.IS.map((z, i) => {
+                  const locked = i >= st.un;
+                  const hp = engine.sect.bossHP[i]?.[0]?.hp ?? 0;
+                  const full = z.hp * (st.m[i] ?? 1);
+                  const reqLv = zoneUnlockLv(i);
+                  const prevOk = i === 0 || (st.k[i - 1] || 0) > 0;
+                  return (
+                    <div key={`${i}-${z.n}`} className={`zoneCard${locked ? ' isLocked' : ''}`}>
+                      <div className="zoneCardHead">
+                        <div style={{ fontWeight: 700, color: locked ? '#cfdcf0' : '#ffe8a3' }}>
+                          {locked ? '🌫️ ' : ''}
+                          {i + 1}. {z.n} ({z.lr})
+                        </div>
+                        <button
+                          type="button"
+                          className="zoneJumpBtn"
+                          onClick={() => {
+                            engine.focusZone(i);
+                            onClose();
+                          }}
+                        >
+                          {locked ? '🌫️ ส่องหมอก' : '👁️ ดู'}
+                        </button>
+                      </div>
+                      {locked ? (
+                        <>
+                          <div style={{ fontSize: 10.5, color: '#b7cbe6', marginTop: 2 }}>
+                            🔒 ปกคลุมด้วยหมอกทมิฬ
+                          </div>
+                          <div style={{ fontSize: 10, color: '#dce6f5', marginTop: 2 }}>
+                            {i > 0 ? `ปราบบอสชั้น ${i} ${prevOk ? '✅' : '⏳'} · ` : ''}
+                            ศิษย์ Lv.{maxLv}/{reqLv} {maxLv >= reqLv ? '✅' : '⏳'}
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div style={{ fontSize: 10.5, opacity: 0.88, marginTop: 2 }}>
+                            บอส HP: {Math.max(0, Math.ceil(hp)).toLocaleString('en')} /{' '}
+                            {Math.ceil(full).toLocaleString('en')}
+                          </div>
+                          <div style={{ fontSize: 10, color: '#b8f5c8', marginTop: 1 }}>
+                            ฆ่าแล้ว: {st.k[i] || 0} ครั้ง
+                          </div>
+                        </>
+                      )}
                     </div>
-                    <div style={{ fontSize: 10.5, opacity: 0.88, marginTop: 2 }}>
-                      บอส HP: {Math.max(0, Math.ceil(hp)).toLocaleString('en')} /{' '}
-                      {Math.ceil(full).toLocaleString('en')}
-                    </div>
-                    <div style={{ fontSize: 10, color: '#b8f5c8', marginTop: 1 }}>
-                      ฆ่าแล้ว: {st.k[i] || 0} ครั้ง
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          </>
         )}
 
         </div>

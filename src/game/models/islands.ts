@@ -571,244 +571,473 @@ export interface IslandCollider {
   r: number;
 }
 
+interface MistPuff {
+  mesh: THREE.Mesh;
+  bx: number;
+  by: number;
+  bz: number;
+  phase: number;
+  spd: number;
+  ampX: number;
+  ampY: number;
+  sx: number;
+  sy: number;
+  sz: number;
+}
+
+export interface MonsterZoneVisual {
+  zi: number;
+  center: [number, number, number];
+  plateau: THREE.Group;
+  mist: THREE.Group;
+  puffs: MistPuff[];
+  coreMats: THREE.MeshStandardMaterial[];
+  mistAmt: number;
+}
+
+export interface MonsterIslandHandle {
+  group: THREE.Group & { au?: THREE.Mesh };
+  colliders: IslandCollider[];
+  zones: MonsterZoneVisual[];
+  ensureZone: (zi: number, center: number[], prevCenter: number[] | null, zoneColor: number) => void;
+  updateMist: (dt: number, time: number, unlockedCount: number, furthestZ: number) => void;
+}
+
 /**
- * Monster Island:
- * - Seamless organic rounded-disc terrain (zero Lego square stair corners!)
- * - Sculpted multi-spired abyssal basalt cliff underside with glowing spirit crystals
- * - Atmospheric ancient stone ruins, arches, lanterns & weathered boulders per zone
+ * Grand Endless Monster Archipelago:
+ * - Spacious sculpted floating plateaus per tier (radius ~5.6) connected by floating stone causeways
+ * - Unreached tiers (zi >= unlockedCount) are enveloped under swirling multi-layer 3D mist clouds
+ * - Endless northern sea of horizon mist shifts dynamically ahead of the frontier so progression never ends in empty void
  */
-export function buildMonsterIsland(
-  scene: THREE.Scene,
-  MC: number[],
-  ZP: (i: number) => number[]
-): THREE.Group & { au?: THREE.Mesh } {
-  const MG = grp(scene, MC[0], 0, MC[2]) as THREE.Group & { au?: THREE.Mesh };
+export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandle {
+  const root = grp(scene, 0, 0, 0) as THREE.Group & { au?: THREE.Mesh };
   const colliders: IslandCollider[] = [];
-  const tiles: [number, number][] = [];
-  for (let i = -9; i <= 9; i++) {
-    for (let j = -9; j <= 9; j++) {
-      if (Math.hypot(i, j) <= 8.6) tiles.push([i, j]);
+  const zones: MonsterZoneVisual[] = [];
+
+  const plateauTiles: [number, number][] = [];
+  for (let i = -5; i <= 5; i++) {
+    for (let j = -5; j <= 5; j++) {
+      if (Math.hypot(i, j) <= 5.45) plateauTiles.push([i, j]);
     }
   }
 
-  const n = tiles.length;
-  // Hexagonal faceted terrain tiles
-  const top = new THREE.InstancedMesh(
-    gCyl(0.72, 0.66, 0.16, 6),
-    pbrMat(0xffffff, 0, { roughness: 0.84, metalness: 0.04, flatShading: true, tex: 'grass', texRepeat: 1.3 }),
-    n
-  );
-  const mid = new THREE.InstancedMesh(
-    gCyl(0.66, 0.52, 0.32, 6),
-    pbrMat(0xffffff, 0, { roughness: 0.9, metalness: 0.03, flatShading: true, tex: 'stone' }),
-    n
-  );
-  const dirt = new THREE.InstancedMesh(
-    gCyl(0.58, 0.22, 1, 5),
-    pbrMat(0xffffff, 0, { roughness: 0.92, metalness: 0.04, flatShading: true, tex: 'stone' }),
-    n
-  );
+  // Shared geometries & materials for software-WebGL efficiency
+  const topGeo = gCyl(0.72, 0.66, 0.16, 6);
+  const midGeo = gCyl(0.66, 0.52, 0.34, 6);
+  const dirtGeo = gCyl(0.56, 0.2, 1.0, 5);
+  const topBaseMat = pbrMat(0xffffff, 0, { roughness: 0.85, metalness: 0.04, flatShading: true, tex: 'grass', texRepeat: 1.3 });
+  const midBaseMat = pbrMat(0xffffff, 0, { roughness: 0.9, metalness: 0.03, flatShading: true, tex: 'stone' });
+  const dirtBaseMat = pbrMat(0xffffff, 0, { roughness: 0.92, metalness: 0.04, flatShading: true, tex: 'stone' });
+  const abyssRockOpts = { roughness: 0.92, metalness: 0.04, flatShading: true, tex: 'stone' as const };
 
-  const zCols = ZCOLS.map((c) => new THREE.Color(c));
-  const d1 = new THREE.Color(0x6b5848);
-  const d2 = new THREE.Color(0x5b4a3c);
+  // Endless northern sea of billowing mist clouds beyond the frontier
+  const horizonGroup = grp(root, 0, 0, -52);
+  const horizonPuffs: MistPuff[] = [];
+  const horizonMat = pbrMat(0xd0e0ec, 0x7b96ad, {
+    roughness: 0.96,
+    metalness: 0,
+    emissiveIntensity: 0.42,
+    flatShading: true,
+    transparent: true,
+    opacity: 0.9,
+    tex: 'none',
+  });
+  const horizonWispMat = pbrMat(0xe6eff6, 0x9ab4c8, {
+    roughness: 0.96,
+    metalness: 0,
+    emissiveIntensity: 0.46,
+    flatShading: true,
+    transparent: true,
+    opacity: 0.64,
+    depthWrite: false,
+    tex: 'none',
+  });
+  for (let h = 0; h < 34; h++) {
+    const row = Math.floor(h / 7);
+    const col = h % 7;
+    const bx = (col - 3) * 9.5 + (row & 1 ? 4.4 : 0) + rnd(-1.8, 1.8);
+    const bz = -row * 8.5 + rnd(-2.0, 2.0);
+    const by = -0.2 + row * 0.45 + rnd(-0.6, 1.1);
+    const rad = rnd(3.2, 5.4);
+    const isWisp = h % 3 === 0;
+    const mesh = new THREE.Mesh(gIco(rad, 0), isWisp ? horizonWispMat : horizonMat);
+    mesh.position.set(bx, by, bz);
+    const sx = rnd(1.45, 2.25);
+    const sy = rnd(0.42, 0.72);
+    const sz = rnd(1.25, 1.85);
+    mesh.scale.set(sx, sy, sz);
+    mesh.rotation.set(rnd(-0.1, 0.1), rnd(0, Math.PI), rnd(-0.1, 0.1));
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    horizonGroup.add(mesh);
+    horizonPuffs.push({
+      mesh,
+      bx,
+      by,
+      bz,
+      phase: rnd(0, Math.PI * 2),
+      spd: rnd(0.28, 0.55),
+      ampX: rnd(0.6, 1.4),
+      ampY: rnd(0.14, 0.34),
+      sx,
+      sy,
+      sz,
+    });
+  }
 
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
+  const m4 = new THREE.Matrix4();
+  const q4 = new THREE.Quaternion();
   const sVec = new THREE.Vector3();
   const pVec = new THREE.Vector3();
   const yAxis = new THREE.Vector3(0, 1, 0);
   const cTmp = new THREE.Color();
   const cMidTmp = new THREE.Color();
-  const darkEarth = new THREE.Color(0x4a3d32);
-  const y0 = MC[1];
-  const zps = [0, 1, 2, 3].map(ZP);
+  const darkEarth = new THREE.Color(0x42362c);
+  const d1 = new THREE.Color(0x665242);
+  const d2 = new THREE.Color(0x554437);
 
-  tiles.forEach(([i, j], k) => {
-    const wx = MC[0] + i;
-    const wz = MC[2] + j;
-    let wSum = 0;
-    let rAcc = 0;
-    let gAcc = 0;
-    let bAcc = 0;
-    for (let zq = 0; zq < 4; zq++) {
-      const d = Math.hypot(wx - zps[zq][0], wz - zps[zq][2]) + 1.2;
-      const w = 1 / (d * d * d);
-      wSum += w;
-      rAcc += zCols[zq].r * w;
-      gAcc += zCols[zq].g * w;
-      bAcc += zCols[zq].b * w;
+  const ensureZone = (zi: number, center: number[], prevCenter: number[] | null, zoneColor: number) => {
+    if (zones[zi]) return;
+
+    const cx = center[0];
+    const cy = center[1];
+    const cz = center[2];
+    const plateau = grp(root, cx, 0, cz);
+
+    // Zone terrain palette tinted by zoneColor blended with dark mineral earth
+    const zCol = new THREE.Color(zoneColor);
+    const rimTint = new THREE.Color(zoneColor).lerp(new THREE.Color(0x4c4036), 0.42);
+    const nTiles = plateauTiles.length;
+    const top = new THREE.InstancedMesh(topGeo, topBaseMat, nTiles);
+    const mid = new THREE.InstancedMesh(midGeo, midBaseMat, nTiles);
+    const dirt = new THREE.InstancedMesh(dirtGeo, dirtBaseMat, nTiles);
+
+    plateauTiles.forEach(([i, j], k) => {
+      const dist = Math.hypot(i, j);
+      const edgeMix = Math.max(0, Math.min(1, (dist - 3.0) / 2.5));
+      const toneJitter = 0.91 + ((Math.abs(i * 11 + j * 17 + zi * 5) % 7) / 6) * 0.14;
+      cTmp.copy(zCol).lerp(rimTint, edgeMix * 0.55).multiplyScalar(toneJitter);
+      cMidTmp.copy(cTmp).lerp(darkEarth, 0.68);
+
+      const h = 1.05 + (((Math.abs(i * 13 + j * 7 + zi * 3) % 10) / 9) * 1.35);
+      const topStep = (Math.abs(i * 7 + j * 13) % 5) * 0.0012;
+      q4.setFromAxisAngle(yAxis, ((Math.abs(i * 5 + j * 9) % 6) / 6) * 0.42);
+      sVec.set(1, 1, 1);
+      pVec.set(i, cy - 0.08 + topStep, j);
+      m4.compose(pVec, q4, sVec);
+      top.setMatrixAt(k, m4);
+      top.setColorAt(k, cTmp);
+
+      pVec.set(i, cy - 0.32 + topStep, j);
+      m4.compose(pVec, q4, sVec);
+      mid.setMatrixAt(k, m4);
+      mid.setColorAt(k, cMidTmp);
+
+      q4.setFromAxisAngle(yAxis, ((i * 19 + j * 23) & 7) * 0.78);
+      sVec.set(1, h, 1);
+      pVec.set(i, cy - 0.46 - h / 2, j);
+      m4.compose(pVec, q4, sVec);
+      dirt.setMatrixAt(k, m4);
+      dirt.setColorAt(k, (i + j) & 1 ? d1 : d2);
+    });
+
+    top.instanceMatrix.needsUpdate = true;
+    mid.instanceMatrix.needsUpdate = true;
+    dirt.instanceMatrix.needsUpdate = true;
+    if (top.instanceColor) top.instanceColor.needsUpdate = true;
+    if (mid.instanceColor) mid.instanceColor.needsUpdate = true;
+    if (dirt.instanceColor) dirt.instanceColor.needsUpdate = true;
+    top.receiveShadow = mid.receiveShadow = true;
+    top.castShadow = mid.castShadow = dirt.castShadow = false;
+    top.frustumCulled = mid.frustumCulled = dirt.frustumCulled = false;
+    plateau.add(top, mid, dirt);
+
+    // Sculpted basalt cliff collar & deep jagged abyssal spires beneath each plateau
+    const collar = mkMesh(gCyl(5.55, 4.45, 1.45, 8, true), 0x624e3d, 0, cy - 1.05, 0, plateau, 0, abyssRockOpts);
+    collar.castShadow = false;
+
+    const spireSpecs: [number, number, number, number, number, number][] = [
+      [0, cy - 4.4, 0, 3.35, 7.6, 0x564334],
+      [1.8, cy - 3.3, 1.5, 2.05, 5.4, 0x634e3d],
+      [-1.9, cy - 3.5, 1.3, 2.0, 5.7, 0x503e30],
+      [1.4, cy - 3.4, -1.8, 1.95, 5.2, 0x5c4938],
+      [-1.7, cy - 3.2, -1.6, 2.1, 5.1, 0x544233],
+    ];
+    for (const [sx, sy, sz, sr, sh, col] of spireSpecs) {
+      const sp = mkMesh(gCone(sr, sh, 5, true), col, sx, sy, sz, plateau, 0, abyssRockOpts);
+      sp.rotation.x = Math.PI + rnd(-0.04, 0.04);
+      sp.rotation.y = rnd(0, Math.PI * 2);
+      sp.castShadow = false;
     }
-    const toneJitter = 0.93 + (((Math.abs(i * 11 + j * 17) % 7) / 6) * 0.12);
-    cTmp.setRGB((rAcc / wSum) * toneJitter, (gAcc / wSum) * toneJitter, (bAcc / wSum) * toneJitter);
-    cMidTmp.copy(cTmp).lerp(darkEarth, 0.65);
 
-    const h = 1.05 + Math.random() * 1.45;
-    const topStep = (Math.abs(i * 7 + j * 13) % 5) * 0.0012;
-    q.setFromAxisAngle(yAxis, ((Math.abs(i * 5 + j * 9) % 6) / 6) * 0.4);
-    sVec.set(1, 1, 1);
-    pVec.set(i, y0 - 0.08 + topStep, j);
-    m.compose(pVec, q, sVec);
-    top.setMatrixAt(k, m);
-    top.setColorAt(k, cTmp);
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2 + 0.15;
+      const rad = 3.7 + (k % 3) * 0.55;
+      const sh = 2.1 + (k % 3) * 0.75;
+      const rib = mkMesh(
+        gCone(1.0 + (k % 2) * 0.28, sh, 5, true),
+        k & 1 ? 0x594636 : 0x675240,
+        Math.cos(a) * rad,
+        cy - 0.55 - sh / 2,
+        Math.sin(a) * rad,
+        plateau,
+        0,
+        abyssRockOpts
+      );
+      rib.rotation.x = Math.PI;
+      rib.rotation.y = a;
+      rib.castShadow = false;
+    }
 
-    pVec.set(i, y0 - 0.31 + topStep, j);
-    m.compose(pVec, q, sVec);
-    mid.setMatrixAt(k, m);
-    mid.setColorAt(k, cMidTmp);
-
-    q.setFromAxisAngle(yAxis, Math.random() * Math.PI * 2);
-    sVec.set(1, h, 1);
-    pVec.set(i + rnd(-0.04, 0.04), y0 - 0.44 - rnd(0.01, 0.055) - h / 2, j + rnd(-0.04, 0.04));
-    m.compose(pVec, q, sVec);
-    dirt.setMatrixAt(k, m);
-    dirt.setColorAt(k, (i * j) & 1 ? d1 : d2);
-  });
-
-  top.instanceMatrix.needsUpdate = true;
-  mid.instanceMatrix.needsUpdate = true;
-  dirt.instanceMatrix.needsUpdate = true;
-  if (top.instanceColor) top.instanceColor.needsUpdate = true;
-  if (mid.instanceColor) mid.instanceColor.needsUpdate = true;
-  if (dirt.instanceColor) dirt.instanceColor.needsUpdate = true;
-
-  top.receiveShadow = true;
-  mid.receiveShadow = true;
-  top.frustumCulled = mid.frustumCulled = dirt.frustumCulled = false;
-  MG.add(top, mid, dirt);
-
-  // Sculpted jagged abyssal cliff under-mass
-  const abyssRockOpts = { roughness: 0.92, metalness: 0.04, flatShading: true, tex: 'stone' as const };
-  const collar = mkMesh(gCyl(8.55, 7.2, 1.8, 8, true), 0x675240, 0, y0 - 1.25, 0, MG, 0, abyssRockOpts);
-  collar.castShadow = false;
-
-  const demonSpires: [number, number, number, number, number, number][] = [
-    [0, y0 - 5.2, 0, 4.8, 9.2, 0x5c4838],
-    [2.6, y0 - 4.0, 2.1, 3.1, 7.2, 0x685240],
-    [-2.7, y0 - 4.2, 1.9, 3.0, 7.5, 0x564334],
-    [2.2, y0 - 4.1, -2.5, 2.9, 7.0, 0x624e3c],
-    [-2.4, y0 - 3.9, -2.3, 3.2, 6.8, 0x5b4737],
-  ];
-  for (const [sx, sy, sz, sr, sh, col] of demonSpires) {
-    const sp = mkMesh(gCone(sr, sh, 5, true), col, sx, sy, sz, MG, 0, abyssRockOpts);
-    sp.rotation.x = Math.PI + rnd(-0.05, 0.05);
-    sp.rotation.y = rnd(0, Math.PI * 2);
-  }
-
-  for (let k = 0; k < 18; k++) {
-    const a = (k / 18) * Math.PI * 2;
-    const rad = 5.4 + (k % 3) * 0.95;
-    const sh = 2.8 + (k % 4) * 0.85;
-    const rib = mkMesh(gCone(1.3 + (k % 2) * 0.35, sh, 5, true), k & 1 ? 0x5c4938 : 0x6b5542, Math.cos(a) * rad, y0 - 0.5 - sh / 2, Math.sin(a) * rad, MG, 0, abyssRockOpts);
-    rib.rotation.x = Math.PI;
-    rib.rotation.y = a;
-  }
-
-  const abyssCore = mkMesh(
-    gCone(1.25, 2.9, 5),
-    0xb040ff,
-    0,
-    y0 - 10.6,
-    0,
-    MG,
-    0x5a189a,
-    { roughness: 0.16, metalness: 0.3, clearcoat: 0.8, tex: 'none' }
-  );
-  abyssCore.rotation.x = Math.PI;
-
-  // Orbiting shattered demon-rock satellites around Monster Island
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2 + 0.3;
-    const rad = 9.7 + (k % 2) * 0.9;
-    const yy = y0 - 1.4 - (k % 3) * 0.7;
-    const chunk = mkMesh(
-      gDodeca(0.45 + (k % 3) * 0.15, 0),
-      0x5d4b3c,
-      Math.cos(a) * rad,
-      yy,
-      Math.sin(a) * rad,
-      MG,
+    // Glowing Demon Core Crystal suspended beneath the plateau spire
+    const coreCrystal = mkMesh(
+      gCone(0.82, 2.1, 5),
+      zoneColor,
       0,
-      abyssRockOpts
+      cy - 8.6,
+      0,
+      plateau,
+      zoneColor,
+      { roughness: 0.16, metalness: 0.3, clearcoat: 0.8, emissiveIntensity: 0.65, tex: 'none' }
     );
-    chunk.scale.set(1.1, 1.5, 1.0);
-    if (k % 2 === 0) {
-      mkMesh(gCone(0.14, 0.45, 5), ZCOLS[k % 4], Math.cos(a) * rad, yy + 0.65, Math.sin(a) * rad, MG, ZCOLS[k % 4], {
-        roughness: 0.2,
-        tex: 'none',
+    coreCrystal.rotation.x = Math.PI;
+    coreCrystal.castShadow = false;
+
+    // Subtle carved martial arena ring on plateau floor
+    const arenaRing = mkMesh(
+      gTorus(4.78, 0.055, 4, 16),
+      0x5a5146,
+      0,
+      cy + 0.015,
+      0,
+      plateau,
+      zoneColor,
+      { roughness: 0.72, emissiveIntensity: 0.22, tex: 'stone' }
+    );
+    arenaRing.rotation.x = Math.PI / 2;
+    arenaRing.castShadow = false;
+    arenaRing.receiveShadow = true;
+
+    // Zone-themed shrines & ancient pillars around the outer rim (r ~ 4.4, clear of battle arena center)
+    const themeIdx = zi % 4;
+    const shrineAngles = [0.65, 2.55, -1.85];
+    shrineAngles.forEach((ang, sIdx) => {
+      const ox = Math.cos(ang) * 4.45;
+      const oz = Math.sin(ang) * 4.45;
+      if (sIdx === 0) {
+        colliders.push({ x: cx + ox, z: cz + oz, r: 0.6 });
+        const pil = grp(plateau, ox, cy, oz);
+        mkMesh(gBox(0.76, 0.16, 0.76), 0x625d56, 0, 0.08, 0, pil, 0, { tex: 'stone' });
+        mkMesh(gCyl(0.055, 0.075, 0.36, 6), 0x3b3b42, -0.48, 0.18, 0, pil, 0, { tex: 'none' });
+        mkMesh(gOcta(0.07, 0), zoneColor, -0.48, 0.44, 0, pil, zoneColor, { tex: 'none' });
+        if (themeIdx === 0) {
+          mkMesh(gCone(0.28, 0.98, 5), 0xc4f2ff, 0, 0.64, 0, pil, 0x3a9ec0, { roughness: 0.18, clearcoat: 0.8, tex: 'none' });
+        } else if (themeIdx === 1) {
+          for (const s of [-1, 1]) mkMesh(gBox(0.14, 0.74, 0.16), 0x546858, s * 0.22, 0.52, 0, pil, 0, { tex: 'stone' });
+          mkMesh(gBox(0.68, 0.14, 0.22), 0x627466, 0, 0.93, 0, pil, 0, { tex: 'stone' });
+          mkMesh(gOcta(0.12, 0), zoneColor, 0, 0.65, 0, pil, zoneColor, { tex: 'none' });
+        } else if (themeIdx === 2) {
+          mkMesh(gCone(0.32, 1.15, 5), 0x2c2026, 0, 0.7, 0, pil, 0, { flatShading: true, tex: 'stone' });
+          mkMesh(gOcta(0.18, 0), zoneColor, 0, 1.32, 0, pil, zoneColor, { tex: 'none' });
+        } else {
+          mkMesh(gBox(0.38, 1.08, 0.38), 0x351a4c, 0, 0.7, 0, pil, 0x200a35, { tex: 'stone' });
+          mkMesh(gCone(0.24, 0.54, 4), zoneColor, 0, 1.46, 0, pil, zoneColor, { roughness: 0.2, metalness: 0.3, tex: 'none' });
+          const halo = mkMesh(gTorus(0.38, 0.025, 4, 8), 0xffd23a, 0, 1.28, 0, pil, 0xaa8000, { tex: 'none' });
+          halo.rotation.x = Math.PI / 2;
+        }
+      } else {
+        colliders.push({ x: cx + ox, z: cz + oz, r: 0.46 });
+        const ruin = grp(plateau, ox, cy, oz);
+        mkMesh(gBox(0.56, 0.14, 0.56), 0x58524a, 0, 0.07, 0, ruin, 0, { tex: 'stone' });
+        mkMesh(gCyl(0.14, 0.18, 0.85 + sIdx * 0.2, 6), 0x666057, 0, 0.54, 0, ruin, 0, { tex: 'stone' });
+        mkMesh(gOcta(0.12, 0), zoneColor, 0, 1.15 + sIdx * 0.12, 0, ruin, zoneColor, { tex: 'none' });
+      }
+    });
+
+    // Floating stepping-stone sky causeway connecting previous plateau (or Sky Sect on zi=0)
+    const fromP = prevCenter || [0, 0.1, -9.2];
+    const vx = fromP[0] - cx;
+    const vy = fromP[1] - cy;
+    const vz = fromP[2] - cz;
+    const dist = Math.hypot(vx, vz) || 1;
+    const ux = vx / dist;
+    const uz = vz / dist;
+    const startEdge = 5.4;
+    const endEdge = prevCenter ? 5.4 : 0.6;
+    const span = Math.max(2.0, dist - startEdge - endEdge);
+    const steps = Math.max(3, Math.floor(span / 1.8));
+    for (let s = 1; s <= steps; s++) {
+      const f = s / (steps + 1);
+      const dAlong = startEdge + span * f;
+      const sideSway = Math.sin(s * 1.4 + zi) * 0.35;
+      const sx = ux * dAlong - uz * sideSway;
+      const sz = uz * dAlong + ux * sideSway;
+      const sy = cy + vy * ((dAlong) / dist) - 0.1 + Math.sin(s * 1.1) * 0.08;
+      const stone = grp(plateau, sx, sy, sz);
+      const stTop = mkMesh(gCyl(0.54, 0.44, 0.16, 6), 0x6c655c, 0, 0, 0, stone, 0, { tex: 'stone' });
+      stTop.rotation.y = s * 0.5;
+      const stRoot = mkMesh(gCone(0.46, 0.85, 5), 0x4f4034, 0, -0.48, 0, stone, 0, abyssRockOpts);
+      stRoot.rotation.x = Math.PI;
+      if (s % 2 === 1) {
+        mkMesh(gOcta(0.08, 0), zoneColor, 0.32, 0.22, 0, stone, zoneColor, { tex: 'none' });
+      }
+    }
+
+    plateau.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        o.castShadow = false;
+        o.receiveShadow = true;
+      }
+    });
+
+    // Dense 3D Low-Poly Mist Veil covering this plateau until unlocked
+    const mist = grp(root, cx, cy, cz);
+    const puffs: MistPuff[] = [];
+    const coreMistMat = pbrMat(0xd4e2ec, 0x7b95ab, {
+      roughness: 0.96,
+      metalness: 0,
+      emissiveIntensity: 0.45,
+      flatShading: true,
+      transparent: true,
+      opacity: 0.95,
+      tex: 'none',
+    });
+    const wispMistMat = pbrMat(0xeef6fc, 0x9cb8cc, {
+      roughness: 0.95,
+      metalness: 0,
+      emissiveIntensity: 0.52,
+      flatShading: true,
+      transparent: true,
+      opacity: 0.68,
+      depthWrite: false,
+      tex: 'none',
+    });
+
+    // Inner dense mist canopy hiding the plateau & monsters completely
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * Math.PI * 2 + (k % 2) * 0.2;
+      const r = k < 4 ? k * 0.65 : k < 10 ? 2.8 + (k % 3) * 0.55 : 4.7 + (k % 2) * 0.7;
+      const bx = Math.cos(a) * r;
+      const bz = Math.sin(a) * r;
+      const by = k < 4 ? 1.35 + (k % 2) * 0.45 : k < 10 ? 0.95 + (k % 3) * 0.35 : 0.45 + (k % 2) * 0.35;
+      const rad = k < 4 ? 2.55 : k < 10 ? 2.15 : 1.75;
+      const mesh = new THREE.Mesh(gIco(rad, 0), coreMistMat);
+      mesh.position.set(bx, by, bz);
+      const sx = rnd(1.15, 1.55);
+      const sy = rnd(0.55, 0.82);
+      const sz = rnd(1.15, 1.5);
+      mesh.scale.set(sx, sy, sz);
+      mesh.rotation.set(rnd(-0.15, 0.15), rnd(0, Math.PI), rnd(-0.15, 0.15));
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mist.add(mesh);
+      puffs.push({
+        mesh,
+        bx,
+        by,
+        bz,
+        phase: k * 0.85,
+        spd: rnd(0.45, 0.85),
+        ampX: rnd(0.25, 0.55),
+        ampY: rnd(0.08, 0.2),
+        sx,
+        sy,
+        sz,
       });
     }
-  }
+    // Outer swirling translucent mist wisps
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + 0.35;
+      const r = 5.1 + (k % 2) * 1.1;
+      const bx = Math.cos(a) * r;
+      const bz = Math.sin(a) * r;
+      const by = 0.7 + (k % 3) * 0.55;
+      const mesh = new THREE.Mesh(gIco(rnd(1.5, 2.2), 0), wispMistMat);
+      mesh.position.set(bx, by, bz);
+      const sx = rnd(1.2, 1.6);
+      const sy = rnd(0.45, 0.68);
+      const sz = rnd(1.1, 1.45);
+      mesh.scale.set(sx, sy, sz);
+      mesh.rotation.y = a;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mist.add(mesh);
+      puffs.push({
+        mesh,
+        bx,
+        by,
+        bz,
+        phase: k * 1.1 + 2.0,
+        spd: rnd(0.55, 1.05),
+        ampX: rnd(0.4, 0.85),
+        ampY: rnd(0.12, 0.26),
+        sx,
+        sy,
+        sz,
+      });
+    }
 
-  // Low-poly zone shrines & angular crystal markers
-  const zoneMarkers: [number, number, number][] = [
-    [0, 7.4, 0],
-    [7.4, 0, 1],
-    [-7.4, 0, 2],
-    [0, -7.4, 3],
-  ];
-
-  // Sparse flat ground pebbles strictly in outer open areas away from bosses & shrines
-  for (let k = 0; k < 10; k++) {
-    const a = rnd(0, Math.PI * 2);
-    const rad = rnd(2.6, 7.2);
-    const rx = Math.cos(a) * rad;
-    const rz = Math.sin(a) * rad;
-    const wx = MC[0] + rx;
-    const wz = MC[2] + rz;
-    if (zps.some((z) => Math.hypot(wx - z[0], wz - z[2]) < 1.85)) continue;
-    if (zoneMarkers.some(([ox, oz]) => Math.hypot(rx - ox, rz - oz) < 1.45)) continue;
-    const r = rnd(0.06, 0.12);
-    const rk = mkMesh(
-      gDodeca(r, 0),
-      pick([0x6b675e, 0x5d5952, 0x787268]),
-      rx,
-      y0 + r * 0.14,
-      rz,
-      MG,
+    // Center dark misty whirl signifier floating softly above shrouded zones
+    const mistRing = mkMesh(
+      gTorus(2.2, 0.11, 4, 12),
+      0xaac6dc,
       0,
-      { roughness: 0.92, flatShading: true, tex: 'stone' }
+      2.35,
+      0,
+      mist,
+      0x587896,
+      { roughness: 0.7, transparent: true, opacity: 0.55, depthWrite: false, tex: 'none' }
     );
-    rk.scale.set(rnd(0.9, 1.25), rnd(0.22, 0.32), rnd(0.85, 1.2));
-    rk.rotation.set(rnd(-0.08, 0.08), rnd(0, 3), rnd(-0.08, 0.08));
-  }
-  for (const [ox, oz, zi] of zoneMarkers) {
-    colliders.push({ x: MC[0] + ox, z: MC[2] + oz, r: 0.62 });
-    colliders.push({ x: MC[0] + ox - 0.5, z: MC[2] + oz, r: 0.28 });
-    const zc = ZCOLS[zi];
-    const pil = grp(MG, ox, y0, oz);
-    mkMesh(gBox(0.76, 0.16, 0.76), 0x625d56, 0, 0.08, 0, pil, 0, { tex: 'stone' });
-    mkMesh(gCyl(0.06, 0.08, 0.38, 6), 0x3b3b42, -0.5, 0.19, 0, pil, 0, { tex: 'none' });
-    mkMesh(gCyl(0.11, 0.06, 0.1, 6), 0x2e2e34, -0.5, 0.42, 0, pil, 0, { tex: 'none' });
-    mkMesh(gOcta(0.07, 0), zc, -0.5, 0.5, 0, pil, zc, { tex: 'none' });
+    mistRing.rotation.x = Math.PI / 2;
 
-    if (zi === 0) {
-      mkMesh(gCone(0.28, 0.98, 5), 0xc4f2ff, 0, 0.64, 0, pil, 0x3a9ec0, { roughness: 0.18, clearcoat: 0.8, tex: 'none' });
-      mkMesh(gCone(0.15, 0.56, 4), 0xffffff, 0.22, 0.42, 0.12, pil, 0x40a0c0, { tex: 'none' }).rotation.z = -0.3;
-    } else if (zi === 1) {
-      for (const s of [-1, 1]) mkMesh(gBox(0.14, 0.72, 0.16), 0x546858, s * 0.22, 0.52, 0, pil, 0, { tex: 'stone' });
-      const lintel = mkMesh(gBox(0.68, 0.14, 0.22), 0x627466, 0, 0.93, 0, pil, 0, { tex: 'stone' });
-      lintel.rotation.z = 0.04;
-      mkMesh(gOcta(0.11, 0), 0x60f0b0, 0, 0.65, 0, pil, 0x20a070, { tex: 'none' });
-    } else if (zi === 2) {
-      mkMesh(gCone(0.32, 1.18, 5), 0x2c2026, 0, 0.72, 0, pil, 0, { flatShading: true, tex: 'stone' });
-      mkMesh(gOcta(0.17, 0), 0xff7020, 0, 1.35, 0, pil, 0xff4500, { tex: 'none' });
-    } else {
-      mkMesh(gBox(0.38, 1.1, 0.38), 0x351a4c, 0, 0.7, 0, pil, 0x200a35, { tex: 'stone' });
-      mkMesh(gCone(0.24, 0.54, 4), zc, 0, 1.48, 0, pil, zc, { roughness: 0.2, metalness: 0.3, tex: 'none' });
-      const halo = mkMesh(gTorus(0.38, 0.025, 4, 8), 0xffd23a, 0, 1.3, 0, pil, 0xaa8000, { tex: 'none' });
-      halo.rotation.x = Math.PI / 2;
+    zones[zi] = {
+      zi,
+      center: [cx, cy, cz],
+      plateau,
+      mist,
+      puffs,
+      coreMats: [coreMistMat, wispMistMat, mistRing.material as THREE.MeshStandardMaterial],
+      mistAmt: 1,
+    };
+  };
+
+  const updateMist = (dt: number, time: number, unlockedCount: number, furthestZ: number) => {
+    // Shift endless horizon mist smoothly beyond furthest frontier plateau
+    const targetHorizZ = furthestZ - 8;
+    horizonGroup.position.z += (targetHorizZ - horizonGroup.position.z) * Math.min(1, dt * 3);
+    for (const p of horizonPuffs) {
+      p.mesh.position.x = p.bx + Math.sin(time * p.spd + p.phase) * p.ampX;
+      p.mesh.position.y = p.by + Math.cos(time * p.spd * 0.7 + p.phase) * p.ampY;
     }
-  }
 
-  MG.userData.colliders = colliders;
+    for (const zv of zones) {
+      if (!zv) continue;
+      const locked = zv.zi >= unlockedCount;
+      const target = locked ? 1 : 0;
+      zv.mistAmt += (target - zv.mistAmt) * Math.min(1, dt * (locked ? 4 : 2.6));
+      if (zv.mistAmt < 0.015 && !locked) {
+        zv.mist.visible = false;
+        continue;
+      }
+      zv.mist.visible = true;
+      const revealSpread = 1 + (1 - zv.mistAmt) * 0.85;
+      const riseY = (1 - zv.mistAmt) * 2.2;
+      zv.mist.position.set(zv.center[0], zv.center[1] + riseY, zv.center[2]);
+      zv.mist.rotation.y = time * 0.05 * (zv.zi & 1 ? -1 : 1);
 
-  MG.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh) {
-      o.castShadow = false;
-      o.receiveShadow = true;
+      zv.coreMats[0].opacity = 0.95 * zv.mistAmt;
+      zv.coreMats[1].opacity = 0.68 * zv.mistAmt;
+      zv.coreMats[2].opacity = 0.55 * zv.mistAmt;
+
+      const puffScale = Math.max(0.05, zv.mistAmt);
+      for (const p of zv.puffs) {
+        p.mesh.position.x = p.bx * revealSpread + Math.sin(time * p.spd + p.phase) * p.ampX;
+        p.mesh.position.y = p.by + Math.cos(time * p.spd * 0.85 + p.phase) * p.ampY;
+        p.mesh.position.z = p.bz * revealSpread + Math.cos(time * p.spd * 0.6 + p.phase) * p.ampX * 0.5;
+        p.mesh.scale.set(p.sx * puffScale, p.sy * puffScale, p.sz * puffScale);
+      }
     }
-  });
+  };
 
-  return MG;
+  return { group: root, colliders, zones, ensureZone, updateMist };
 }

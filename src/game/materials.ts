@@ -717,6 +717,137 @@ export function gGourd(scale = 1): THREE.LatheGeometry {
   return g;
 }
 
+/**
+ * Faceted tapered box / trapezoidal frustum prism centered at (0, 0, 0).
+ * Great for sculpted torsos, flared robes, sleeves, coat-tails, capes, and boots.
+ */
+export function gTaperedBox(
+  wTop: number,
+  dTop: number,
+  wBot: number,
+  dBot: number,
+  h: number,
+  zOffTop = 0,
+  zOffBot = 0
+): THREE.BufferGeometry {
+  const key = `TB|${wTop.toFixed(4)}|${dTop.toFixed(4)}|${wBot.toFixed(4)}|${dBot.toFixed(4)}|${h.toFixed(4)}|${zOffTop.toFixed(4)}|${zOffBot.toFixed(4)}`;
+  const hit = geoCache.get(key);
+  if (hit) return hit;
+
+  const hy = h * 0.5;
+  const hwt = wTop * 0.5;
+  const hdt = dTop * 0.5;
+  const hwb = wBot * 0.5;
+  const hdb = dBot * 0.5;
+
+  const tfl: [number, number, number] = [-hwt, hy, hdt + zOffTop];
+  const tfr: [number, number, number] = [hwt, hy, hdt + zOffTop];
+  const tbr: [number, number, number] = [hwt, hy, -hdt + zOffTop];
+  const tbl: [number, number, number] = [-hwt, hy, -hdt + zOffTop];
+
+  const bfl: [number, number, number] = [-hwb, -hy, hdb + zOffBot];
+  const bfr: [number, number, number] = [hwb, -hy, hdb + zOffBot];
+  const bbr: [number, number, number] = [hwb, -hy, -hdb + zOffBot];
+  const bbl: [number, number, number] = [-hwb, -hy, -hdb + zOffBot];
+
+  const pos: number[] = [];
+  const pushTri = (
+    a: [number, number, number],
+    b: [number, number, number],
+    c: [number, number, number]
+  ) => {
+    pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+  };
+  const pushQuad = (
+    p0: [number, number, number],
+    p1: [number, number, number],
+    p2: [number, number, number],
+    p3: [number, number, number]
+  ) => {
+    pushTri(p0, p1, p2);
+    pushTri(p0, p2, p3);
+  };
+
+  pushQuad(bfl, bfr, tfr, tfl); // front +Z
+  pushQuad(bbr, bbl, tbl, tbr); // back -Z
+  pushQuad(bfr, bbr, tbr, tfr); // right +X
+  pushQuad(bbl, bfl, tfl, tbl); // left -X
+  pushQuad(tfl, tfr, tbr, tbl); // top +Y
+  pushQuad(bbl, bbr, bfr, bfl); // bottom -Y
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  geoCache.set(key, geo);
+  return geo;
+}
+
+/**
+ * Sculpted 8-sided stylized low-poly chibi head with tapered chin, angled cheek planes,
+ * flat front facial facet (for crisp eyes/brows/mouth placement), and beveled cranium.
+ */
+export function gLowPolyHead(
+  w: number,
+  h: number,
+  d: number,
+  slimChin = 0.56
+): THREE.BufferGeometry {
+  const key = `LPH|${w.toFixed(4)}|${h.toFixed(4)}|${d.toFixed(4)}|${slimChin.toFixed(3)}`;
+  const hit = geoCache.get(key);
+  if (hit) return hit;
+
+  // Ordered CCW from top (+Y) view: x = rx * sin(a), z = rz * cos(a)
+  const deg = [-150, -110, -66, -30, 30, 66, 110, 150];
+  const angs = deg.map((v) => (v * Math.PI) / 180);
+
+  const rings = [
+    { y: -h * 0.44, rx: w * 0.5 * slimChin, rz: d * 0.5 * 0.56, zc: d * 0.04 },
+    { y: -h * 0.16, rx: w * 0.5 * 0.94, rz: d * 0.5 * 0.9, zc: d * 0.015 },
+    { y: h * 0.18, rx: w * 0.5, rz: d * 0.5 * 0.98, zc: 0 },
+    { y: h * 0.42, rx: w * 0.5 * 0.78, rz: d * 0.5 * 0.8, zc: -d * 0.015 },
+  ];
+
+  const ringPts: [number, number, number][][] = rings.map((r) =>
+    angs.map((a) => [Math.sin(a) * r.rx, r.y, Math.cos(a) * r.rz + r.zc])
+  );
+  const botCenter: [number, number, number] = [0, -h * 0.5, d * 0.05];
+  const topCenter: [number, number, number] = [0, h * 0.5, -d * 0.015];
+
+  const pos: number[] = [];
+  const pushTri = (
+    a: [number, number, number],
+    b: [number, number, number],
+    c: [number, number, number]
+  ) => {
+    pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+  };
+
+  const n = angs.length;
+  for (let r = 0; r < ringPts.length - 1; r++) {
+    const lo = ringPts[r];
+    const hi = ringPts[r + 1];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      pushTri(lo[i], lo[j], hi[j]);
+      pushTri(lo[i], hi[j], hi[i]);
+    }
+  }
+
+  const botRing = ringPts[0];
+  const topRing = ringPts[ringPts.length - 1];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    pushTri(botCenter, botRing[j], botRing[i]);
+    pushTri(topCenter, topRing[i], topRing[j]);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  geoCache.set(key, geo);
+  return geo;
+}
+
 export function mkMesh(
   geo: THREE.BufferGeometry,
   c: number,

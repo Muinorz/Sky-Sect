@@ -57,6 +57,28 @@ export interface GearItem {
   icon: string;
 }
 
+export type SkillSlotKey = 'passive' | 's1' | 's2' | 's3' | 'ult';
+
+export interface LineageSkillDef {
+  slot: SkillSlotKey;
+  badge: string;
+  name: string;
+  icon: string;
+  unlockLv: number;
+  cd: number;
+  mul: number;
+  maxTargets?: number;
+  critBonus?: number;
+  guaranteeCrit?: boolean;
+  bossMul?: number;
+  selfHealPct?: number;
+  teamHealPct?: number;
+  shieldSec?: number;
+  teamAtkBuffSec?: number;
+  moveId: number;
+  desc: string;
+}
+
 export interface DiscipleData {
   name?: string;
   lv: number;
@@ -123,6 +145,9 @@ export interface AvatarRig {
   comboPause?: number;
   needReady?: number;
   lastTarget?: THREE.Object3D | null;
+  pendingSkill?: LineageSkillDef | null;
+  fa?: number | null;
+  sh?: number;
 }
 
 export interface VillagerEntity {
@@ -153,8 +178,12 @@ export interface VillagerEntity {
     pz?: number[];
     readyT?: number;
     comboPause?: number;
+    pendingSkill?: LineageSkillDef | null;
   } | null;
-  atkMove?: { name: string; t: number; hv?: boolean } | null;
+  atkMove?: { name: string; t: number; hv?: boolean; skillSlot?: SkillSlotKey } | null;
+  skCds?: [number, number, number, number];
+  shieldT?: number;
+  teamAtkBuffT?: number;
   av2?: AvatarRig;
   ob?: THREE.Object3D | null;
   au_?: THREE.Group | null;

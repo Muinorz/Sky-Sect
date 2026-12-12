@@ -150,16 +150,24 @@ export default function App() {
         eng.setSpHeight(h);
         setSpHeightPx(h);
       }
-      if (topRef.current) setHudLTop((topRef.current.offsetHeight || 48) + 14);
+      if (topRef.current) {
+        const rect = topRef.current.getBoundingClientRect();
+        const topBottom = rect.bottom > 0 ? Math.ceil(rect.bottom) : (topRef.current.offsetHeight || 48) + 10;
+        setHudLTop(topBottom + 8);
+      }
     };
     syncHeights();
     const ro = new ResizeObserver(syncHeights);
     if (spRef.current) ro.observe(spRef.current);
     if (topRef.current) ro.observe(topRef.current);
+    window.addEventListener('resize', syncHeights);
+    document.addEventListener('fullscreenchange', syncHeights);
 
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
       ro.disconnect();
+      window.removeEventListener('resize', syncHeights);
+      document.removeEventListener('fullscreenchange', syncHeights);
       eng.dispose();
       engineRef.current = null;
     };
@@ -313,24 +321,71 @@ export default function App() {
             </div>
 
             {hud.viewIsl === 1 && bossZone && bossEntry && (
-              <div id="bh">
+              <div id="bh" className={hud.zoneLocked ? 'isLocked' : ''}>
                 <div className="zn">
+                  {hud.zoneLocked ? '🌫️ ' : ''}
                   {hud.zoneIdx + 1}. {bossZone.n} ({bossZone.lr})
                   {engine && engine.sect.st.wt ? ` · 🌐+${engine.sect.st.wt}` : ''}
                 </div>
-                <div className="hb">
-                  <div className="hf" style={{ width: `${bossPct}%` }} />
-                </div>
-                <div className="ht">
-                  {bossEntry.hp > 0
-                    ? `บอส HP ${bossHp.toLocaleString('en')} / ${Math.ceil(bossMax).toLocaleString('en')}`
-                    : `✨ บอสเกิดใหม่ใน ${Math.ceil(bossEntry.rs)} วิ`}
-                </div>
+                {hud.zoneLocked ? (
+                  <>
+                    <div className="mistTag">🔒 ปกคลุมด้วยหมอกทมิฬ</div>
+                    <div className="mistReq">
+                      {hud.zoneIdx > 0 && (
+                        <span>
+                          ปราบบอสชั้น {hud.zoneIdx} {hud.zonePrevKilled ? '✅' : '⏳'}
+                        </span>
+                      )}
+                      <span>
+                        ศิษย์ Lv.{hud.maxDiscipleLv}/{hud.zoneUnlockReqLv}{' '}
+                        {hud.maxDiscipleLv >= hud.zoneUnlockReqLv ? '✅' : '⏳'}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="hb">
+                      <div className="hf" style={{ width: `${bossPct}%` }} />
+                    </div>
+                    <div className="ht">
+                      {bossEntry.hp > 0
+                        ? `บอส HP ${bossHp.toLocaleString('en')} / ${Math.ceil(bossMax).toLocaleString('en')}`
+                        : `✨ บอสเกิดใหม่ใน ${Math.ceil(bossEntry.rs)} วิ`}
+                    </div>
+                  </>
+                )}
+                {engine && (
+                  <div className="zb">
+                    <button
+                      type="button"
+                      className={hud.zoneIdx <= 0 ? 'lk' : ''}
+                      disabled={hud.zoneIdx <= 0}
+                      onClick={() => engine.focusZone(hud.zoneIdx - 1)}
+                    >
+                      ◀ ก่อนหน้า
+                    </button>
+                    <button type="button" onClick={() => engine.setViewIsland(0)}>
+                      ⛩️ สำนัก
+                    </button>
+                    <button
+                      type="button"
+                      className={hud.zoneIdx + 1 >= engine.sect.IS.length ? 'lk' : ''}
+                      disabled={hud.zoneIdx + 1 >= engine.sect.IS.length}
+                      onClick={() => engine.focusZone(hud.zoneIdx + 1)}
+                    >
+                      ถัดไป ▶
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
 
-          <div id="svf" className={hud.savingFlash ? 'on' : ''}>
+          <div
+            id="svf"
+            className={hud.savingFlash ? 'on' : ''}
+            style={{ bottom: `calc(max(10px, env(safe-area-inset-bottom)) + ${spHeightPx + 10}px)` }}
+          >
             💾 บันทึกอัตโนมัติแล้ว
           </div>
 
@@ -408,7 +463,11 @@ export default function App() {
       )}
 
       {/* Toast */}
-      <div id="toast" className={toastShow ? 'show' : ''}>
+      <div
+        id="toast"
+        className={toastShow ? 'show' : ''}
+        style={{ bottom: `calc(max(10px, env(safe-area-inset-bottom)) + ${hud?.run ? spHeightPx + 48 : 24}px)` }}
+      >
         {toastMsg}
       </div>
 
@@ -465,10 +524,13 @@ export default function App() {
                   <b>1. บังคับกล้อง 3D:</b> กดปุ่ม <b>✋ ย้าย / 🔄 หมุน</b> มุมขวาล่างเพื่อสลับโหมดลาก (หรือคลิกขวา/Shift+ลาก) · ถ่างนิ้ว/ลูกกลิ้งเพื่อซูม · แตะคนหรือตึกเพื่อดูข้อมูล
                 </div>
                 <div>
-                  <b>2. ศิษย์และสายพลัง 5 สาย:</b> กด <b>สุ่มรับศิษย์</b> เพื่อสุ่มพรสวรรค์และกายาพิเศษ เมื่อถึง Lv.10 จะปลุก 1 ใน 5 สาย (กระบี่, กายา, ธาตุ, โอสถ, ค่ายกล)
+                  <b>2. ศิษย์ สายพลัง และทักษะ:</b> กด <b>สุ่มรับศิษย์</b> เพื่อสุ่มพรสวรรค์และกายาพิเศษ เมื่อถึง Lv.10 จะปลุก 1 ใน 5 สาย (กระบี่, กายา, ธาตุ, โอสถ, ค่ายกล) พร้อมปลดล็อค <b>ทักษะติดตัว</b> และทักษะใช้งาน <b>1 (Lv.10) · 2 (Lv.20) · 3 (Lv.35) · อันติ (Lv.50)</b>
                 </div>
                 <div>
                   <b>3. ยุทธภัณฑ์:</b> ใช้ 🪙 หรือ 🔮 สุ่มอาวุธ/เกราะ (อาวุธแยกตามสาย · หมวก/เกราะ/รองเท้า/กำไล ใช้ได้ทุกสาย)
+                </div>
+                <div>
+                  <b>4. หมู่เกาะอสูรและหมอกนิรันดร์:</b> ปราบบอสแต่ละเกาะและพัฒนาศิษย์ถึงเลเวลที่กำหนด เพื่อสลายหมอกทมิฬเปิดเกาะอสูรชั้นถัดไปได้ไม่มีที่สิ้นสุด
                 </div>
               </div>
             </div>
@@ -574,6 +636,7 @@ export default function App() {
         <VillagerDetailModal
           engine={engine}
           vsIdx={modal.vsIdx}
+          onOpenBuildings={() => setModal({ type: 'buildings' })}
           onClose={() => closeModal(false)}
         />
       )}
@@ -582,6 +645,11 @@ export default function App() {
         <MasterDetailModal
           engine={engine}
           eraText={hud.eraText}
+          onOpenRoster={() => setModal({ type: 'roster' })}
+          onOpenRecruit={() => setModal({ type: 'recruit' })}
+          onOpenManage={() => setModal({ type: 'manage' })}
+          onOpenBuildings={() => setModal({ type: 'buildings' })}
+          onRefresh={forceRefresh}
           onClose={() => closeModal(false)}
         />
       )}

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { AudioEngine } from './audio';
-import { BUILDING_INFO, COST, ERA, FN, LR, RT } from './constants';
+import { BUILDING_INFO, COST, ERA, FN, RT, zoneUnlockLv } from './constants';
 import { setMaxAnisotropy } from './materials';
 import { FxSystem } from './models/fx';
 import { SectSystem } from './sect';
@@ -30,6 +30,10 @@ export interface HudSnapshot {
   camMode: 'pan' | 'orbit';
   viewIsl: number;
   zoneIdx: number;
+  zoneLocked: boolean;
+  zoneUnlockReqLv: number;
+  zonePrevKilled: boolean;
+  maxDiscipleLv: number;
   questText: string;
   questReward: number;
   questDone: boolean;
@@ -339,8 +343,8 @@ export class SkySectEngine {
     rim.position.set(-10, 8, -10);
     this.scene.add(rim);
 
-    // Tight camera frustum [-12 .. 72] for high orthographic depth buffer precision
-    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -12, 72);
+    // Tight camera frustum [-18 .. 88] for high orthographic depth buffer precision across elevated tiers
+    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -18, 88);
 
     // Initialize Fx, World, and Sect
     this.fx = new FxSystem(this.scene);
@@ -460,8 +464,12 @@ export class SkySectEngine {
   }
 
   private clampPan(): void {
-    this.panXT = Math.max(-14, Math.min(14, this.panXT));
-    this.panZT = Math.max(-34, Math.min(13, this.panZT));
+    const frontier = this.sect?.IS?.slice(0, Math.min(this.sect.IS.length, this.sect.st.un + 2)) || [];
+    const minZ = frontier.length ? Math.min(-42, ...frontier.map((z) => z.p[2] - 8)) : -42;
+    const minX = frontier.length ? Math.min(-18, ...frontier.map((z) => z.p[0] - 8)) : -18;
+    const maxX = frontier.length ? Math.max(18, ...frontier.map((z) => z.p[0] + 8)) : 18;
+    this.panXT = Math.max(minX, Math.min(maxX, this.panXT));
+    this.panZT = Math.max(minZ, Math.min(13, this.panZT));
   }
 
   private setupControls(): void {
@@ -612,13 +620,20 @@ export class SkySectEngine {
     if (!this.run) return;
     const rect = this.renderer.domElement.getBoundingClientRect();
 
+    const getVisPos = (v: typeof this.world.vs[0]) => {
+      if (v.av2?.grp.visible) return v.av2.grp.position;
+      if (v.av2?.lod?.visible) return v.av2.lod.position;
+      return v.m.position;
+    };
+
     // 1. Rescue KO'd raid disciple first
     let bestKo: typeof this.world.vs[0] | null = null;
-    let bdKo = 46;
+    let bdKo = Math.max(38, Math.min(62, 46 / Math.max(0.5, this.uz)));
     for (const v of this.world.vs) {
       const d = v.sx;
       if (!d || !d.ko || typeof d.ko !== 'object' || d.ko.ph >= 2) continue;
-      this._proj.set(v.m.position.x, v.m.position.y + 0.55, v.m.position.z).project(this.cam);
+      const vp = getVisPos(v);
+      this._proj.set(vp.x, vp.y + 0.45, vp.z).project(this.cam);
       if (this._proj.z > 1) continue;
       const sx = ((this._proj.x + 1) / 2) * rect.width + rect.left;
       const sy = ((1 - this._proj.y) / 2) * rect.height + rect.top;
@@ -638,60 +653,98 @@ export class SkySectEngine {
       return;
     }
 
-    // 2. Click / tap on visible person (Master, Elite Disciple, or Villager) to view info
-    let bestActor: { actor: SelectedActor; x: number; z: number; dist: number } | null = null;
-    const actorHitR = 34;
+    // 2. Click / tap on visible person (Master, Elite Disciple, or Villager) via 3D raycast + capsule fallback
+    this._ndc.set(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
+    this.raycaster.setFromCamera(this._ndc, this.cam);
+
+    const actorTargets: THREE.Object3D[] = [];
+    const actorMap = new Map<THREE.Object3D, SelectedActor>();
+    const regActor = (obj: THREE.Object3D | undefined, actor: SelectedActor) => {
+      if (!obj || !obj.visible) return;
+      actorTargets.push(obj);
+      actorMap.set(obj, actor);
+      obj.traverse((ch) => actorMap.set(ch, actor));
+    };
 
     if (this.sect.MA.grp.visible) {
-      const mp = this.sect.MA.grp.position;
-      this._proj.set(mp.x, mp.y + 0.12, mp.z).project(this.cam);
-      this._proj2.set(mp.x, mp.y + 0.85, mp.z).project(this.cam);
-      if (this._proj.z >= -1 && this._proj.z <= 1) {
+      regActor(this.sect.MA.grp, { kind: 'master' });
+    }
+
+    for (let i = 0; i < this.world.vs.length; i++) {
+      const v = this.world.vs[i];
+      const onSectVis = !v.hold && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+      const onRaidVis = !!(v.hold && v.sx && v.sx.st === 'raid');
+      if (!onSectVis && !onRaidVis) continue;
+      const actor: SelectedActor = v.wk ? { kind: 'villager', vsIdx: i } : { kind: 'disciple', vsIdx: i };
+      if (v.av2?.grp.visible) regActor(v.av2.grp, actor);
+      else if (v.av2?.lod?.visible) regActor(v.av2.lod, actor);
+      else if (v.m.visible) regActor(v.m, actor);
+    }
+
+    let pickedActor: SelectedActor | null = null;
+    if (actorTargets.length > 0) {
+      const actorHits = this.raycaster.intersectObjects(actorTargets, true);
+      if (actorHits.length > 0) {
+        pickedActor = actorMap.get(actorHits[0].object) || null;
+      }
+    }
+
+    if (!pickedActor) {
+      let bestActor: { actor: SelectedActor; dist: number } | null = null;
+      const actorHitR = Math.max(30, Math.min(56, 36 / Math.max(0.45, this.uz)));
+
+      if (this.sect.MA.grp.visible) {
+        const mp = this.sect.MA.grp.position;
+        this._proj.set(mp.x, mp.y + 0.05, mp.z).project(this.cam);
+        this._proj2.set(mp.x, mp.y + 1.15, mp.z).project(this.cam);
+        if (this._proj.z >= -1 && this._proj.z <= 1) {
+          const ax = ((this._proj.x + 1) / 2) * rect.width + rect.left;
+          const ay = ((1 - this._proj.y) / 2) * rect.height + rect.top;
+          const bx = ((this._proj2.x + 1) / 2) * rect.width + rect.left;
+          const by = ((1 - this._proj2.y) / 2) * rect.height + rect.top;
+          const dd = this.pointSegDist(cx, cy, ax, ay, bx, by);
+          if (dd <= actorHitR) {
+            bestActor = { actor: { kind: 'master' }, dist: dd };
+          }
+        }
+      }
+
+      for (let i = 0; i < this.world.vs.length; i++) {
+        const v = this.world.vs[i];
+        const onSectVis = !v.hold && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+        const onRaidVis = !!(v.hold && v.sx && v.sx.st === 'raid');
+        if (!onSectVis && !onRaidVis) continue;
+        const p = getVisPos(v);
+        this._proj.set(p.x, p.y + 0.04, p.z).project(this.cam);
+        this._proj2.set(p.x, p.y + (v.wk ? 1.05 : 1.15), p.z).project(this.cam);
+        if (this._proj.z < -1 || this._proj.z > 1) continue;
         const ax = ((this._proj.x + 1) / 2) * rect.width + rect.left;
         const ay = ((1 - this._proj.y) / 2) * rect.height + rect.top;
         const bx = ((this._proj2.x + 1) / 2) * rect.width + rect.left;
         const by = ((1 - this._proj2.y) / 2) * rect.height + rect.top;
         const dd = this.pointSegDist(cx, cy, ax, ay, bx, by);
-        if (dd <= actorHitR) {
-          bestActor = { actor: { kind: 'master' }, x: mp.x, z: mp.z, dist: dd };
+        if (dd <= actorHitR && (!bestActor || dd < bestActor.dist)) {
+          bestActor = {
+            actor: v.wk ? { kind: 'villager', vsIdx: i } : { kind: 'disciple', vsIdx: i },
+            dist: dd,
+          };
         }
       }
+      if (bestActor) pickedActor = bestActor.actor;
     }
 
-    for (let i = 0; i < this.world.vs.length; i++) {
-      const v = this.world.vs[i];
-      const onSectVis = !v.hold && v.m.visible;
-      const onRaidVis = !!(v.hold && v.sx && v.sx.st === 'raid');
-      if (!onSectVis && !onRaidVis) continue;
-      const p = v.m.position;
-      this._proj.set(p.x, p.y + 0.1, p.z).project(this.cam);
-      this._proj2.set(p.x, p.y + (v.wk ? 0.8 : 0.88), p.z).project(this.cam);
-      if (this._proj.z < -1 || this._proj.z > 1) continue;
-      const ax = ((this._proj.x + 1) / 2) * rect.width + rect.left;
-      const ay = ((1 - this._proj.y) / 2) * rect.height + rect.top;
-      const bx = ((this._proj2.x + 1) / 2) * rect.width + rect.left;
-      const by = ((1 - this._proj2.y) / 2) * rect.height + rect.top;
-      const dd = this.pointSegDist(cx, cy, ax, ay, bx, by);
-      if (dd <= actorHitR && (!bestActor || dd < bestActor.dist)) {
-        bestActor = {
-          actor: v.wk ? { kind: 'villager', vsIdx: i } : { kind: 'disciple', vsIdx: i },
-          x: p.x,
-          z: p.z,
-          dist: dd,
-        };
+    if (pickedActor) {
+      if (pickedActor.kind === 'disciple') {
+        const v = this.world.vs[pickedActor.vsIdx];
+        if (v && !v.wk) this.sect.ensureDiscipleInitialized(v, pickedActor.vsIdx);
       }
-    }
-
-    if (bestActor) {
       this.audio.sfx('ui');
       this.selectedBuilding = null;
-      this.cb.onSelectActor(bestActor.actor);
+      this.cb.onSelectActor(pickedActor);
       return;
     }
 
     // 3. Click / tap on Building, Hall, Fountain, Tavern, Resource Node, or Monster Boss to show non-occluded name
-    this._ndc.set(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
-    this.raycaster.setFromCamera(this._ndc, this.cam);
 
     const targets: THREE.Object3D[] = [];
     const ownerMap = new Map<
@@ -797,7 +850,7 @@ export class SkySectEngine {
       register(b, {
         key: `boss_${zi}`,
         title: `🐉 จ้าวอสูร ${zone.n}`,
-        sub: `${LR[zi] || ''} · HP ${Math.ceil(hp).toLocaleString('en')}`,
+        sub: `${zone.lr || ''} · HP ${Math.ceil(hp).toLocaleString('en')}`,
         x: b.position.x,
         y: b.position.y + 1.45,
         z: b.position.z,
@@ -1000,10 +1053,12 @@ export class SkySectEngine {
 
     for (let k = 0; k < (d.pop || 0); k++) {
       const dd = d.sx && d.sx.dis;
-      this.world.addV(dd && dd[k] === null ? 1 : 0);
+      const v = this.world.addV(dd && dd[k] === null ? 1 : 0);
+      if (!v.wk) this.sect.ensureDiscipleInitialized(v, this.world.vs.length - 1);
     }
 
     this.world.ensureCamp();
+    this.sect.syncZoneUnlocks(false);
     this.run = true;
     this.pz = false;
     this.emitHud();
@@ -1195,11 +1250,15 @@ export class SkySectEngine {
   public viewDiscipleInScene(vsIdx: number): void {
     const v = this.world.vs[vsIdx];
     if (!v) return;
-    this.panXT = v.m.position.x;
-    this.panZT = v.m.position.z;
+    if (v.sx?.st === 'raid' && v.sx.isl >= 0) {
+      this.sect.vi = v.sx.isl;
+    }
+    const pos = v.av2?.grp.visible ? v.av2.grp.position : v.m.position;
+    this.panXT = pos.x;
+    this.panZT = pos.z;
     this.clampPan();
-    const label = v.sx?.name || `#${this.sect.eid(v)}`;
-    this.pop(v.m.position.x, v.m.position.z, `👁️ ${label}`);
+    const label = v.wk ? v.name || 'ชาวบ้าน' : v.sx?.name || `#${this.sect.eid(v)}`;
+    this.pop(pos.x, pos.z, `👁️ ${label}`);
     this.emitHud();
   }
 
@@ -1293,7 +1352,7 @@ export class SkySectEngine {
   private tickFrame(raw: number): void {
     for (const c of this.world.clouds) {
       c.position.x += raw * 0.3;
-      if (c.position.x > 16) c.position.x = -16;
+      if (c.position.x > 26) c.position.x = -26;
     }
 
     if (!this.run) {
@@ -1320,9 +1379,18 @@ export class SkySectEngine {
     const sh = ((sp / (window.innerHeight || 720)) * this.cam.top) / 0.62;
     this.shS += (sh - this.shS) * Math.min(1, raw * 10);
 
+    let nearIslY = 0.4;
+    let nearIslD = 12;
+    for (const z of this.sect.IS) {
+      const d = Math.hypot(this.panX - z.p[0], this.panZ - z.p[2]);
+      if (d < nearIslD) {
+        nearIslD = d;
+        nearIslY = z.p[1];
+      }
+    }
     const islBlend = Math.max(0, Math.min(1, (-10 - this.panZ) / 6));
     const bx = this.panX;
-    const by = 0.6 + islBlend * 0.4;
+    const by = 0.6 + islBlend * nearIslY;
     const bz = this.panZ;
     const k_ = Math.min(1, raw * 18);
     this.camBase.x += (bx - this.camBase.x) * k_;
@@ -1402,7 +1470,8 @@ export class SkySectEngine {
           this.world.newV(1);
           this.world.spT = this.world.vs.length < 3 ? 1.2 : 65;
         } else if (ne < this.world.eliteCap && (ne < 2 || !!this.sect.st.au[0])) {
-          this.world.newV(0);
+          const spawned = this.world.newV(0);
+          this.sect.ensureDiscipleInitialized(spawned);
           this.world.spT = this.world.vs.length < 3 ? 1.2 : 65;
         }
       }
@@ -1741,7 +1810,7 @@ export class SkySectEngine {
           sb.x = b.position.x;
           sb.y = b.position.y + 1.45;
           sb.z = b.position.z;
-          sb.sub = `${LR[sb.bossZoneIdx] || ''} · HP ${Math.ceil(hp).toLocaleString('en')}`;
+          sb.sub = `${this.sect.IS[sb.bossZoneIdx]?.lr || ''} · HP ${Math.ceil(hp).toLocaleString('en')}`;
         }
       } else if (sb.minionInfo) {
         const { z, k } = sb.minionInfo;
@@ -1898,11 +1967,10 @@ export class SkySectEngine {
     const n = this.quests[this.qi];
     const dn = this.ld?.sx?.dis ? this.ld.sx.dis.filter(Boolean).length : this.ld?.pop || 0;
 
-    // Contextually detect if camera is currently viewing a Monster Island without any lock
+    // Contextually detect if camera is currently viewing a Monster Archipelago plateau (unlocked or mist-veiled)
     let nearZone = -1;
-    let nearDist = 6.2;
-    const limit = Math.min(this.sect.st.un, this.sect.IS.length);
-    for (let i = 0; i < limit; i++) {
+    let nearDist = 9.0;
+    for (let i = 0; i < this.sect.IS.length; i++) {
       const p = this.sect.IS[i].p;
       const d = Math.hypot(this.camBase.x - p[0], this.camBase.z - p[2]);
       if (d < nearDist) {
@@ -1910,6 +1978,11 @@ export class SkySectEngine {
         nearZone = i;
       }
     }
+    const zoneIdx = nearZone >= 0 ? nearZone : this.sect.vi;
+    const zoneLocked = nearZone >= 0 ? nearZone >= this.sect.st.un : false;
+    const zoneUnlockReqLv = zoneUnlockLv(zoneIdx);
+    const zonePrevKilled = zoneIdx <= 0 || (this.sect.st.k[zoneIdx - 1] || 0) > 0;
+    const maxDiscipleLv = this.sect.getMaxDiscipleLv();
 
     let goalText = '🌿 เป้าหมาย: ฝึกฝนศิษย์และสะสมทรัพยากรพัฒนาสำนัก';
     if (this.world.job?.title) {
@@ -1947,7 +2020,11 @@ export class SkySectEngine {
       xrOn: this.xrOn,
       camMode: this.camMode,
       viewIsl: nearZone >= 0 ? 1 : 0,
-      zoneIdx: nearZone >= 0 ? nearZone : this.sect.vi,
+      zoneIdx,
+      zoneLocked,
+      zoneUnlockReqLv,
+      zonePrevKilled,
+      maxDiscipleLv,
       questText: n ? n[0] : goalText,
       questReward: n ? n[2] : 0,
       questDone: !n,

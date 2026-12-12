@@ -1,3 +1,5 @@
+import type { LineageSkillDef } from '../types/game';
+
 export const ERA = [
   '🏕 ยุคหมู่บ้าน',
   '🏙 ยุคเมืองการค้า',
@@ -137,11 +139,49 @@ export const LN_MOVES: Record<number, string[]> = {
   4: ['ศรกลคู่พิฆาต', 'ศรยันต์แหวกอากาศ', 'ฝนธนูทลายค่าย', 'ศรเจาะเกราะสายฟ้า', 'ค่ายกลพายุศร', 'ศรอัสนีสะท้านฟ้า'],
 };
 
-export const ZCOLS = [0xeeeeee, 0x80d8c0, 0xe8683a, 0x9a5ae0];
+export const ZCOLS = [
+  0xeeeeee, // 0: Cloud Meadow
+  0x80d8c0, // 1: Gale Bamboo
+  0xe8683a, // 2: Abyssal Flame
+  0x9a5ae0, // 3: Dragon Peak
+  0x54b8ff, // 4: Astral Abyss
+  0xff5d9e, // 5: Crimson Rift
+  0xffc845, // 6: Golden Ruin
+  0x70f088, // 7: Jade Void
+];
 export const AUC = [0, 0x66e0ff, 0xa0ff70, 0xffd23a, 0xff6adf, 0xff4040, 0xffffff];
 export const RSM = [90, 180, 300, 450];
 export const RSB = [300, 420, 600, 900];
-export const LR = ['Lv.1–15', 'Lv.16–35', 'Lv.36–60', 'Lv.61–999+'];
+export const LR = ['Lv.1–15', 'Lv.16–35', 'Lv.36–60', 'Lv.61–90'];
+
+export function zoneUnlockLv(i: number): number {
+  if (i <= 0) return 1;
+  if (i === 1) return 16;
+  if (i === 2) return 36;
+  if (i === 3) return 61;
+  return 61 + (i - 3) * 30;
+}
+
+export function zoneLvRange(i: number): string {
+  const min = zoneUnlockLv(i);
+  const max = zoneUnlockLv(i + 1) - 1;
+  return `Lv.${min}–${max}`;
+}
+
+const ENDLESS_ZONE_NAMES = [
+  'หุบเหวหมอกนิรันดร์',
+  'สุสานดาราอสูร',
+  'วิหารอสูรไร้กาล',
+  'บัลลังก์เมฆาทมิฬ',
+  'เขตแดนสุญญตา',
+];
+
+export function zoneTitle(i: number): string {
+  const base = ['ทุ่งหญ้าเมฆา', 'ป่าไผ่วายุ', 'บึงเพลิงอสูร', 'ยอดเขาจ้าวอสูร'];
+  if (i < base.length) return base[i];
+  const nm = ENDLESS_ZONE_NAMES[(i - 4) % ENDLESS_ZONE_NAMES.length];
+  return `${nm} ชั้น ${i + 1}`;
+}
 
 export const DEC = [9, 10, 11, 12, 13, 14, 21, 22, 23, 24, 25, 27];
 export const FN = (t: number) => t < 9 || (t >= 15 && t <= 20) || (t >= 31 && t <= 40);
@@ -198,13 +238,388 @@ export const NBIC: Record<string, string> = {
 };
 
 export const LND: Record<number, string> = {
-  [-1]: 'ยังไม่ได้ปลุกสายพลัง — จะสุ่มปลุกพลังสายใดสายหนึ่งอัตโนมัติเมื่อถึง Lv.10',
-  0: '⚔️ สายกระบี่: คริแรง ×2.5 โอกาสคริสูง และฟาดฟันสมุนแรง ×2.5',
-  1: '🛡️ สายกายา: ยืนแนวหน้ารับมือบอส และช่วยหา 🪙 เมื่ออยู่ในสำนัก',
-  2: '🔮 สายธาตุ: โจมตีหมู่ใส่ศัตรูสูงสุด 3 ตัว พร้อมเสริมพลังจากปราณ',
-  3: '💊 สายโอสถ: ฟื้นฟู HP เพื่อนร่วมทีมในสนามรบ และเร่งการพักฟื้น',
-  4: '🏹 สายค่ายกล: ตั้งป้อมกลโจมตีช่วยทีม และผลิต 🪵/🪨 ขณะอยู่สำนัก',
+  [-1]: 'ยังไม่ได้ปลุกสายพลัง — จะสุ่มปลุกสายพลังอัตโนมัติเมื่อถึง Lv.10 (ปลดล็อคติดตัวและทักษะ 1)',
+  0: '⚔️ สายกระบี่: ยอดนักรบคริแรง ฟาดฟันสมุนและปิดฉากบอสด้วยคลื่นกระบี่',
+  1: '🛡️ สายกายา: แนวหน้ารับดาเมจ ฟื้นฟูและกางเกราะแกร่ง พร้อมหา 🪙 ในสำนัก',
+  2: '🔮 สายธาตุ: จอมเวทปราณธาตุ โจมตีหมู่รุนแรงและถล่มทั้งสนามด้วยเพลิงสุริยัน',
+  3: '💊 สายโอสถ: ผู้ฟื้นฟูประจำทีม ฮีลเลือดทั้งกลุ่มและมอบบัฟตีแรงในสนามรบ',
+  4: '🏹 สายค่ายกล: ตั้งป้อมกลยิงเสริมพลังค่ายกล ถล่มหมู่และช่วยผลิต 🪵/🪨',
 };
+
+export const SKILL_UNLOCK_LVS = {
+  passive: 10,
+  s1: 10,
+  s2: 20,
+  s3: 35,
+  ult: 50,
+} as const;
+
+export const NOVICE_PASSIVE: LineageSkillDef = {
+  slot: 'passive',
+  badge: 'ติดตัว',
+  name: 'จิตยุทธพื้นฐาน',
+  icon: '🥋',
+  unlockLv: 1,
+  cd: 0,
+  mul: 1,
+  moveId: 0,
+  desc: 'ฝึกฝนกระบวนท่าพื้นฐานเพื่อรอปลุกสายพลังและปลดล็อคทักษะ 1 ที่ Lv.10',
+};
+
+export const LINEAGE_KITS: Record<
+  number,
+  {
+    passive: LineageSkillDef;
+    actives: [LineageSkillDef, LineageSkillDef, LineageSkillDef, LineageSkillDef];
+  }
+> = {
+  0: {
+    passive: {
+      slot: 'passive',
+      badge: 'ติดตัว',
+      name: 'จิตกระบี่สังหาร',
+      icon: '🗡️',
+      unlockLv: 10,
+      cd: 0,
+      mul: 1,
+      moveId: 0,
+      desc: 'โอกาสคริ +20% (เพิ่มตาม SPD) · คริแรง ×2.5 · ฟันสมุนแรง ×2.5',
+    },
+    actives: [
+      {
+        slot: 's1',
+        badge: '1',
+        name: 'ดรรชนีกระบี่ทลาย',
+        icon: '⚡',
+        unlockLv: 10,
+        cd: 4,
+        mul: 1.5,
+        critBonus: 0.25,
+        moveId: 3,
+        desc: 'พุ่งแทงจุดตาย สร้างความเสียหาย 150% และเพิ่มโอกาสคริ +25%',
+      },
+      {
+        slot: 's2',
+        badge: '2',
+        name: 'กระบี่เงาจันทร์',
+        icon: '🌙',
+        unlockLv: 20,
+        cd: 7,
+        mul: 2.25,
+        maxTargets: 2,
+        critBonus: 0.2,
+        moveId: 1,
+        desc: 'ฟาดฟันคลื่นกระบี่ 225% กระแทกศัตรูสูงสุด 2 เป้าหมาย',
+      },
+      {
+        slot: 's3',
+        badge: '3',
+        name: 'พายุหมื่นกระบี่',
+        icon: '🌪️',
+        unlockLv: 35,
+        cd: 11,
+        mul: 3.05,
+        maxTargets: 4,
+        guaranteeCrit: true,
+        moveId: 4,
+        desc: 'ปล่อยพายุกระบี่โจมตีหมู่สูงสุด 4 เป้าหมาย 305% (คริ 100%)',
+      },
+      {
+        slot: 'ult',
+        badge: 'อันติ',
+        name: 'กระบี่สวรรค์ผ่าเมฆ',
+        icon: '☄️',
+        unlockLv: 50,
+        cd: 18,
+        mul: 5.2,
+        maxTargets: 3,
+        bossMul: 1.35,
+        guaranteeCrit: true,
+        moveId: 2,
+        desc: 'เรียกกระบี่สวรรค์ฟาดผ่า 520% (แรง ×1.35 ใส่บอส · คริ 100%)',
+      },
+    ],
+  },
+  1: {
+    passive: {
+      slot: 'passive',
+      badge: 'ติดตัว',
+      name: 'กายาเหล็กไหล',
+      icon: '🛡️',
+      unlockLv: 10,
+      cd: 0,
+      mul: 1,
+      moveId: 0,
+      desc: 'ยืนแนวหน้าต้านบอส รับดาเมจเบาลง 12% และช่วยหา 🪙 เมื่ออยู่สำนัก',
+    },
+    actives: [
+      {
+        slot: 's1',
+        badge: '1',
+        name: 'ทวนผ่าศิลา',
+        icon: '🪨',
+        unlockLv: 10,
+        cd: 4.5,
+        mul: 1.45,
+        selfHealPct: 0.08,
+        moveId: 3,
+        desc: 'กวาดทวนกระแทก 145% พร้อมฟื้นฟู HP ตัวเอง 8%',
+      },
+      {
+        slot: 's2',
+        badge: '2',
+        name: 'ขุนเขากดทับ',
+        icon: '⛰️',
+        unlockLv: 20,
+        cd: 7.5,
+        mul: 2.15,
+        maxTargets: 3,
+        shieldSec: 4,
+        moveId: 2,
+        desc: 'ทุบปฐพีหมู่ 3 ตัว 215% + กางเกราะกายาลดดาเมจ 45% นาน 4 วิ',
+      },
+      {
+        slot: 's3',
+        badge: '3',
+        name: 'กวาดล้างแปดทิศ',
+        icon: '🌀',
+        unlockLv: 35,
+        cd: 11,
+        mul: 2.95,
+        maxTargets: 4,
+        selfHealPct: 0.15,
+        moveId: 4,
+        desc: 'หมุนง้าวพยัคฆ์หมู่ 4 ตัว 295% และฟื้นฟู HP ตัวเอง 15%',
+      },
+      {
+        slot: 'ult',
+        badge: 'อันติ',
+        name: 'กายาเทพอมตะ',
+        icon: '🔱',
+        unlockLv: 50,
+        cd: 18,
+        mul: 4.8,
+        maxTargets: 5,
+        selfHealPct: 0.28,
+        shieldSec: 6,
+        moveId: 5,
+        desc: 'ระเบิดคลื่นกายาหมู่ 5 ตัว 480% ฟื้น HP 28% + เกราะแกร่ง 6 วิ',
+      },
+    ],
+  },
+  2: {
+    passive: {
+      slot: 'passive',
+      badge: 'ติดตัว',
+      name: 'ปราณธาตุนิรันดร์',
+      icon: '🔮',
+      unlockLv: 10,
+      cd: 0,
+      mul: 1,
+      moveId: 0,
+      desc: 'เสริมพลังโจมตีจากค่าปราณ +60% และฟาดสมุนกระจาย 3 เป้าหมาย',
+    },
+    actives: [
+      {
+        slot: 's1',
+        badge: '1',
+        name: 'ศรอัคคีเผาผลาญ',
+        icon: '🔥',
+        unlockLv: 10,
+        cd: 4,
+        mul: 1.55,
+        maxTargets: 2,
+        moveId: 3,
+        desc: 'ยิงปราณอัคคี 155% เผาผลาญศัตรูสูงสุด 2 เป้าหมาย',
+      },
+      {
+        slot: 's2',
+        badge: '2',
+        name: 'สายฟ้าฟาดปฐพี',
+        icon: '⚡',
+        unlockLv: 20,
+        cd: 7,
+        mul: 2.35,
+        maxTargets: 4,
+        critBonus: 0.2,
+        moveId: 2,
+        desc: 'เรียกอัสนีฟาดหมู่ 4 เป้าหมาย 235% (โอกาสคริ +20%)',
+      },
+      {
+        slot: 's3',
+        badge: '3',
+        name: 'วงแหวนห้าธาตุ',
+        icon: '🌐',
+        unlockLv: 35,
+        cd: 11,
+        mul: 3.2,
+        maxTargets: 5,
+        bossMul: 1.2,
+        moveId: 4,
+        desc: 'ร่ายมหาเวท 5 ธาตุ โจมตีหมู่ 5 ตัว 320% (แรง +20% ใส่บอส)',
+      },
+      {
+        slot: 'ult',
+        badge: 'อันติ',
+        name: 'เพลิงสุริยันพวยพุ่ง',
+        icon: '☀️',
+        unlockLv: 50,
+        cd: 18,
+        mul: 5.5,
+        maxTargets: 6,
+        bossMul: 1.2,
+        moveId: 5,
+        desc: 'เรียกดาวเพลิงสุริยันถล่มทั้งกลุ่ม (6 ตัว) 550% สะท้านฟ้า',
+      },
+    ],
+  },
+  3: {
+    passive: {
+      slot: 'passive',
+      badge: 'ติดตัว',
+      name: 'กลิ่นอายโอสถเซียน',
+      icon: '🌿',
+      unlockLv: 10,
+      cd: 0,
+      mul: 1,
+      moveId: 0,
+      desc: 'ฟื้นฟู HP เพื่อนร่วมทีมบนเกาะทุกวินาที + บัฟดาเมจทีมสูงสุด +50%',
+    },
+    actives: [
+      {
+        slot: 's1',
+        badge: '1',
+        name: 'ปราณหยกบริสุทธิ์',
+        icon: '💚',
+        unlockLv: 10,
+        cd: 4.5,
+        mul: 1.35,
+        teamHealPct: 0.1,
+        moveId: 1,
+        desc: 'ซัดคลื่นโอสถ 135% พร้อมฟื้น HP เพื่อนร่วมทีมทั้งเกาะ 10%',
+      },
+      {
+        slot: 's2',
+        badge: '2',
+        name: 'หมอกบุปผาร่ายรำ',
+        icon: '🌸',
+        unlockLv: 20,
+        cd: 7.5,
+        mul: 2.0,
+        maxTargets: 3,
+        teamHealPct: 0.14,
+        moveId: 4,
+        desc: 'ปล่อยหมอกโอสถหมู่ 3 ตัว 200% และฮีลทั้งทีมบนเกาะ 14%',
+      },
+      {
+        slot: 's3',
+        badge: '3',
+        name: 'น้ำเต้าเทพกดข่ม',
+        icon: '🏺',
+        unlockLv: 35,
+        cd: 11,
+        mul: 2.75,
+        maxTargets: 4,
+        teamAtkBuffSec: 6,
+        moveId: 2,
+        desc: 'พลังน้ำเต้าทอง 4 ตัว 275% + มอบบัฟทีมตีแรงขึ้น 6 วินาที',
+      },
+      {
+        slot: 'ult',
+        badge: 'อันติ',
+        name: 'แสงโอสถฟื้นฟ้า',
+        icon: '✨',
+        unlockLv: 50,
+        cd: 18,
+        mul: 4.2,
+        maxTargets: 5,
+        teamHealPct: 0.3,
+        teamAtkBuffSec: 8,
+        moveId: 5,
+        desc: 'ชำระล้างทั้งสนาม 420% ฮีลทั้งทีม 30% HP + บัฟตีแรง 8 วินาที',
+      },
+    ],
+  },
+  4: {
+    passive: {
+      slot: 'passive',
+      badge: 'ติดตัว',
+      name: 'กลไกค่ายกลเซียน',
+      icon: '⚙️',
+      unlockLv: 10,
+      cd: 0,
+      mul: 1,
+      moveId: 0,
+      desc: 'ตั้งป้อมกลช่วยรบ เสริมพลังค่ายกล +80% และผลิต 🪵/🪨 ที่สำนัก',
+    },
+    actives: [
+      {
+        slot: 's1',
+        badge: '1',
+        name: 'ศรกลคู่พิฆาต',
+        icon: '🏹',
+        unlockLv: 10,
+        cd: 4,
+        mul: 1.6,
+        bossMul: 1.15,
+        moveId: 3,
+        desc: 'ยิงศรกลเจาะเกราะ 160% (แรง ×1.15 ใส่บอส)',
+      },
+      {
+        slot: 's2',
+        badge: '2',
+        name: 'ฝนธนูทลายค่าย',
+        icon: '🌧️',
+        unlockLv: 20,
+        cd: 7,
+        mul: 2.3,
+        maxTargets: 4,
+        moveId: 1,
+        desc: 'ระดมฝนธนูจากป้อมกลถล่มสูงสุด 4 เป้าหมาย 230%',
+      },
+      {
+        slot: 's3',
+        badge: '3',
+        name: 'ค่ายกลพายุศร',
+        icon: '🌩️',
+        unlockLv: 35,
+        cd: 11,
+        mul: 3.1,
+        maxTargets: 5,
+        teamAtkBuffSec: 6,
+        moveId: 4,
+        desc: 'กางค่ายกลธนูสายฟ้า 5 ตัว 310% + เสริมพลังโจมตีทีม 6 วินาที',
+      },
+      {
+        slot: 'ult',
+        badge: 'อันติ',
+        name: 'ศรอัสนีสะท้านฟ้า',
+        icon: '🌠',
+        unlockLv: 50,
+        cd: 18,
+        mul: 5.1,
+        maxTargets: 5,
+        bossMul: 1.3,
+        critBonus: 0.35,
+        moveId: 5,
+        desc: 'ยิงมหาศรอัสนีผ่าปฐพี 510% (แรง ×1.30 ใส่บอส · คริ +35%)',
+      },
+    ],
+  },
+};
+
+export function getLineageSkills(ln: number): LineageSkillDef[] {
+  const kit = LINEAGE_KITS[ln];
+  if (!kit) {
+    const fallback = LINEAGE_KITS[0].actives.map((sk) => ({
+      ...sk,
+      name: `ยังไม่ปลุก (${sk.badge === 'อันติ' ? 'อันติ' : 'ทักษะ ' + sk.badge})`,
+      desc: `ปลุกสายพลังเมื่อถึง Lv.10 แล้วจะได้รับทักษะประจำสาย (ปลดล็อคที่ Lv.${sk.unlockLv})`,
+    }));
+    return [NOVICE_PASSIVE, ...fallback];
+  }
+  return [kit.passive, ...kit.actives];
+}
 
 export const PHD = [
   '🔥 กายาเพลิงสุริยัน: ดาเมจทั้งหมด +25% และเพิ่มพลังโจมตีบอสทั้งทีม',

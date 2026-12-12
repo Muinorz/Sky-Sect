@@ -448,8 +448,8 @@ export class WorldState {
         const ti = Math.round(sx + 3.5);
         const tj = Math.round(sz + 3.5);
         const gk = this.grid[`${ti},${tj}`];
-        if (gk && (typeof gk !== 'object' || (gk.t !== 26 && (gk.t < 28 || gk.t > 30) && (gk.t < 41 || gk.t > 44)))) {
-          if (Math.abs(sx - x) < 0.45 && Math.abs(sz - z) < 0.45) continue;
+        if (gk && (typeof gk !== 'object' || gk.t !== 26)) {
+          if (Math.abs(sx - x) < 0.48 && Math.abs(sz - z) < 0.48) continue;
         }
         const d = Math.hypot(sx - p.x, sz - p.z);
         if (!isTaken(sx, sz) && d < bdFree) {
@@ -842,9 +842,9 @@ export class WorldState {
       this.fx.burst(p.x, 0.5, p.z, 0xffe08a, 8, 1.2, 0.07);
       this.cb.toast(wk ? '🏠 คนงานสำนักคนใหม่ย้ายเข้ามา!' : '🏠 ศิษย์เอกคนใหม่ย้ายเข้ามา!');
     } else {
-      const q = okPt(this.BX + 0.7, this.BZ + 0.4)
-        ? { x: this.BX + 0.7, z: this.BZ + 0.4 }
-        : this.sideSpot(this.BX, this.BZ, { x: this.BX + 0.7, z: this.BZ + 0.4 }, 0.75);
+      const q = okPt(this.BX + 0.78, this.BZ + 0.4)
+        ? { x: this.BX + 0.78, z: this.BZ + 0.4 }
+        : this.sideSpot(this.BX, this.BZ, { x: this.BX + 0.78, z: this.BZ + 0.4 }, 0.78);
       p.set(q.x, 0, q.z);
       this.fx.wave(p.x, p.z, 0xffe08a, 0.9);
       this.fx.burst(p.x, 0.5, p.z, 0xffe08a, 8, 1.2, 0.07);
@@ -1153,7 +1153,7 @@ export class WorldState {
 
   public obsList(): ObstacleBox[] {
     const O: ObstacleBox[] = [];
-    this.OW = [[this.FX, this.FZ, 0.5, 0.45]];
+    this.OW = [[this.FX, this.FZ, 0.58, 0.58]];
     for (const t of this.tl) {
       const k = `${t.i},${t.j}`;
       if (!this.strm[k] || (t.i === this.FT[0] && t.j === this.FT[1])) continue;
@@ -1165,29 +1165,37 @@ export class WorldState {
     }
     for (const o of this.OW) O.push(o);
     for (const b of this.bl) {
-      if (b.t === 26 || (b.t >= 28 && b.t <= 30) || (b.t >= 41 && b.t <= 44)) continue;
+      if (b.t === 26 || b.dead) continue;
+      if (b.t === 28 || b.t === 29 || b.t === 30 || (b.t >= 41 && b.t <= 44)) {
+        O.push([b.x, b.z, 0.44, 0.44]);
+        continue;
+      }
       if (DEC.includes(b.t)) {
         const rad =
           b.t === 21 || b.t === 24
             ? 0.44
-            : b.t === 10 || b.t === 14 || b.t === 22 || b.t === 25 || b.t === 27
+            : b.t === 25
+            ? 0.38
+            : b.t === 10 || b.t === 14 || b.t === 22 || b.t === 27
             ? 0.34
-            : 0.22;
+            : b.t === 12
+            ? 0.28
+            : 0.3;
         O.push([b.x, b.z, rad, rad]);
         continue;
       }
       O.push([b.x, b.z, 0.46, 0.46]);
     }
     if (this.TV && typeof this.TV === 'object') {
-      O.push([this.TV.x, this.TV.z, 0.42, 0.42]);
+      O.push([this.TV.x, this.TV.z, 0.48, 0.48]);
     }
     for (const n of this.nodes) {
-      if (n.hp > 0 && n.m.visible) {
-        const r = n.t === 0 ? 0.13 : 0.24;
+      if (n.m.visible && (n.hp > 0 || n.t === 0)) {
+        const r = n.t === 0 ? 0.14 : 0.24;
         O.push([n.x, n.z, r, r]);
       }
     }
-    O.push([this.BX, this.BZ, 0.46, 0.46]);
+    O.push([this.BX, this.BZ, 0.58, 0.58]);
     if (this.job) O.push([this.job.x, this.job.z, 0.46, 0.46]);
     return O;
   }
@@ -1393,21 +1401,29 @@ export class WorldState {
       uz = dz / l;
     }
     const a0 = Math.atan2(ux, uz);
-    const L = Math.min(ra + 0.52, d < 1.0 ? Math.max(0.24, d * 0.85) : ra + 0.52);
+    const L = Math.min(ra + 0.56, d < 1.0 ? Math.max(0.24, d * 0.88) : ra + 0.56);
     if (p.ss == null) p.ss = Math.random() < 0.5 ? -1 : 1;
     const checkBuildings = !(p.ghost > 0);
+    const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
     const bk = (a: number) => {
       const sx = Math.sin(a);
       const sz = Math.cos(a);
-      for (const distScale of [0.55, 1]) {
+      for (const distScale of [0.28, 0.62, 1]) {
         const x = p.x + sx * L * distScale;
         const z = p.z + sz * L * distScale;
         if (land && !this.onLand(x, z)) return true;
         if (this.onRiver(x, z, ra * 0.45)) return true;
         for (const o of this.OW) if (Math.abs(x - o[0]) < o[2] + ra && Math.abs(z - o[1]) < o[3] + ra) return true;
         if (checkBuildings) {
-          for (const o of this.OBC) {
-            if (Math.abs(tx0 - o[0]) < o[2] + 0.36 && Math.abs(tz0 - o[1]) < o[3] + 0.36) continue;
+          for (const o of OB) {
+            // Only allow stepping toward target if the target itself sits inside/on the edge and actor is right beside it
+            if (
+              Math.abs(tx0 - o[0]) < o[2] + ra * 0.75 &&
+              Math.abs(tz0 - o[1]) < o[3] + ra * 0.75 &&
+              Math.hypot(p.x - tx0, p.z - tz0) <= Math.max(o[2], o[3]) + ra + 0.22
+            ) {
+              continue;
+            }
             if (Math.abs(x - o[0]) < o[2] + ra && Math.abs(z - o[1]) < o[3] + ra) return true;
           }
         }
@@ -1417,7 +1433,7 @@ export class WorldState {
     let a = a0;
     if (bk(a0)) {
       let f: number | null = null;
-      for (const m of [0.45, 0.9, 1.4, 1.95, 2.5]) {
+      for (const m of [0.42, 0.85, 1.32, 1.85, 2.38, 2.9]) {
         for (const sg of [p.ss, -p.ss]) {
           if (!bk(a0 + sg * m)) {
             f = a0 + sg * m;
@@ -1427,7 +1443,27 @@ export class WorldState {
         }
         if (f !== null) break;
       }
-      if (f !== null) a = f;
+      if (f !== null) {
+        a = f;
+      } else {
+        // Boxed in: choose probe direction with maximum clearance from nearest obstacle
+        let bestClear = -1e9;
+        for (let k = 0; k < 12; k++) {
+          const ca = (k / 12) * Math.PI * 2;
+          const px = p.x + Math.sin(ca) * 0.35;
+          const pz = p.z + Math.cos(ca) * 0.35;
+          if (land && !this.onLand(px, pz)) continue;
+          if (this.onRiver(px, pz, ra * 0.35)) continue;
+          let minGap = 1e9;
+          for (const o of OB) {
+            minGap = Math.min(minGap, Math.hypot(px - o[0], pz - o[1]) - Math.max(o[2], o[3]));
+          }
+          if (minGap > bestClear) {
+            bestClear = minGap;
+            a = ca;
+          }
+        }
+      }
     } else if (d < 0.9) {
       p.sdx = ux;
       p.sdz = uz;
@@ -1435,8 +1471,8 @@ export class WorldState {
     }
     const tx = Math.sin(a);
     const tz = Math.cos(a);
-    p.sdx = p.sdx == null ? tx : p.sdx + (tx - p.sdx) * 0.35;
-    p.sdz = p.sdz == null ? tz : p.sdz + (tz - p.sdz) * 0.35;
+    p.sdx = p.sdx == null ? tx : p.sdx + (tx - p.sdx) * 0.4;
+    p.sdz = p.sdz == null ? tz : p.sdz + (tz - p.sdz) * 0.4;
     const n = Math.hypot(p.sdx, p.sdz) || 1;
     return [p.sdx / n, p.sdz / n];
   }
@@ -1457,23 +1493,69 @@ export class WorldState {
   }
 
   public brStart(v: VillagerEntity, p: THREE.Vector3): void {
+    const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
+    const clearSpot = (X: number, Z: number) =>
+      this.onLand(X, Z) &&
+      !this.onRiver(X, Z, 0.12) &&
+      !OB.some((o) => Math.abs(X - o[0]) < o[2] + 0.16 && Math.abs(Z - o[1]) < o[3] + 0.16);
+
     if (v.wk && v.tea) {
       v.tea = 0;
       const tv = this.tavern();
       if (tv) {
+        const teaMate = this.vs.find(
+          (u) =>
+            u !== v &&
+            !u.hold &&
+            u.br &&
+            u.br.k === 'teachat' &&
+            !u.br.p &&
+            Math.hypot(u.br.x - tv.x, u.br.z - tv.z) < 1.35
+        );
         let sx = tv.x;
         let sz = tv.z;
-        for (let k = 0; k < 6; k++) {
-          const a = Math.random() * 6.283;
-          const qx = tv.x + Math.cos(a) * 0.48;
-          const qz = tv.z + Math.sin(a) * 0.48;
-          if (this.onLand(qx, qz) && !this.onRiver(qx, qz, 0.1)) {
-            sx = qx;
-            sz = qz;
-            break;
+        if (teaMate) {
+          for (let k = 0; k < 8; k++) {
+            const ang = Math.atan2(tv.z - teaMate.br.z, tv.x - teaMate.br.x) + (k - 3.5) * 0.55;
+            const qx = teaMate.br.x + Math.cos(ang) * 0.62;
+            const qz = teaMate.br.z + Math.sin(ang) * 0.62;
+            if (clearSpot(qx, qz)) {
+              sx = qx;
+              sz = qz;
+              break;
+            }
           }
         }
-        v.br = { k: 'sit', x: sx, z: sz, t: 0, d: rnd(7, 11), to: 14, o: (Math.random() * 5) | 0 };
+        if (Math.hypot(sx - tv.x, sz - tv.z) < 0.55) {
+          for (let k = 0; k < 8; k++) {
+            const a = Math.random() * 6.283;
+            const qx = tv.x + Math.cos(a) * 0.7;
+            const qz = tv.z + Math.sin(a) * 0.7;
+            if (clearSpot(qx, qz)) {
+              sx = qx;
+              sz = qz;
+              break;
+            }
+          }
+        }
+        if (Math.hypot(sx - tv.x, sz - tv.z) < 0.55) {
+          const q = this.sideSpot(tv.x, tv.z, p, 0.7, v);
+          sx = q.x;
+          sz = q.z;
+        }
+        v.br = {
+          k: 'teachat',
+          x: sx,
+          z: sz,
+          t: 0,
+          d: rnd(8, 12),
+          to: 14,
+          p: teaMate || undefined,
+          hubX: tv.x,
+          hubZ: tv.z,
+          o: (Math.random() * 5) | 0,
+        };
+        if (teaMate && !teaMate.br.p) teaMate.br.p = v;
         v.task = null;
         v.w = v.n = 0;
         this.cb.pop(tv.x, tv.z, '🍵');
@@ -1506,25 +1588,26 @@ export class WorldState {
       const dx = a.x - p.x;
       const dz = a.z - p.z;
       const l = Math.hypot(dx, dz) || 1;
-      const ux = dx / l;
-      const uz = dz / l;
+      const baseA = Math.atan2(dz / l, dx / l);
       const mx = (p.x + a.x) / 2;
       const mz = (p.z + a.z) / 2;
       const dd = rnd(7, 11);
-      const ax = mx - ux * 0.34;
-      const az = mz - uz * 0.34;
-      const bx = mx + ux * 0.34;
-      const bz = mz + uz * 0.34;
-      const bad = (X: number, Z: number) =>
-        !this.onLand(X, Z) || !!this.grid[`${Math.round(X + 3.5)},${Math.round(Z + 3.5)}`] || this.onRiver(X, Z, 0.12);
-      if (!bad(ax, az) && !bad(bx, bz)) {
-        v.br = { k, x: ax, z: az, t: 0, d: dd, to: 12, p: u, o: 0 };
-        u.br = { k, x: bx, z: bz, t: 0, d: dd, to: 12, p: v, o: 1 };
-        u.task = null;
-        u.w = u.n = 0;
-        v.task = null;
-        v.w = v.n = 0;
-        return;
+      for (const off of [0, 0.78, -0.78, 1.57]) {
+        const ux = Math.cos(baseA + off);
+        const uz = Math.sin(baseA + off);
+        const ax = mx - ux * 0.34;
+        const az = mz - uz * 0.34;
+        const bx = mx + ux * 0.34;
+        const bz = mz + uz * 0.34;
+        if (clearSpot(ax, az) && clearSpot(bx, bz)) {
+          v.br = { k, x: ax, z: az, t: 0, d: dd, to: 12, p: u, o: 0 };
+          u.br = { k, x: bx, z: bz, t: 0, d: dd, to: 12, p: v, o: 1 };
+          u.task = null;
+          u.w = u.n = 0;
+          v.task = null;
+          v.w = v.n = 0;
+          return;
+        }
       }
       k = 'look';
     }
@@ -1532,7 +1615,7 @@ export class WorldState {
     let z: number;
     let d = rnd(3.5, 6);
     if (k === 'drink') {
-      const q = this.sideSpot(this.FX, this.FZ, p, 0.64, v);
+      const q = this.sideSpot(this.FX, this.FZ, p, 0.74, v);
       if (this.grid[`${Math.round(q.x + 3.5)},${Math.round(q.z + 3.5)}`] || !this.onLand(q.x, q.z) || this.onRiver(q.x, q.z, 0.08)) {
         k = 'look';
         const w = this.spot();
@@ -1568,7 +1651,7 @@ export class WorldState {
       b.t = 0.001;
       b.at = 0;
       b.yaw = v.m.rotation.y;
-      const ic: Record<string, string> = { sit: '😮‍💨', eat: '🍞', stretch: '🥱', look: '👀', dance: '🎵', drink: '💧', chat: '💬' };
+      const ic: Record<string, string> = { sit: '😮‍💨', eat: '🍞', stretch: '🥱', look: '👀', dance: '🎵', drink: '💧', chat: '💬', teachat: '🍵' };
       if (ic[k]) this.cb.pop(p.x, p.z, ic[k]);
     }
     b.t += dt;
@@ -1577,11 +1660,16 @@ export class WorldState {
     const e = Math.min(ss(t / 0.2), ss((b.d - t) / 0.2));
     const br = Math.sin(this.atime * 2.2) * 0.02;
     if (t >= b.d) {
-      if (k === 'chat' || k === 'drink') this.cb.pop(p.x, p.z, k === 'chat' ? '😄' : '😋');
+      if (k === 'chat' || k === 'drink' || k === 'teachat') {
+        this.cb.pop(p.x, p.z, k === 'drink' ? '😋' : '😄');
+      }
       this.brEnd(v);
       return o;
     }
     if (k === 'sit' || k === 'eat') {
+      if (b.hubX != null && b.hubZ != null) {
+        turn(v.m, Math.atan2(b.hubX - p.x, b.hubZ - p.z), adt * 7);
+      }
       o.by = -0.2 * e;
       o.sitL = -1.45 * e;
       o.ln = 0.14 * e + br;
@@ -1597,6 +1685,44 @@ export class WorldState {
         const q = Math.sin(this.atime * 4.5) * 0.5 + 0.5;
         o.a1 = -0.6 - 1.7 * q * e;
         o.a0 = -0.5 * e;
+      }
+    } else if (k === 'teachat') {
+      const peer = b.p as VillagerEntity | undefined;
+      const peerAlive = !!(peer && peer.br && !peer.hold && !((peer.drop || 0) > 0));
+      if (!peerAlive && b.p) {
+        b.p = undefined;
+      }
+      if (peerAlive && peer) {
+        const pp = peer.m.position;
+        turn(v.m, Math.atan2(pp.x - p.x, pp.z - p.z), adt * 8);
+      } else if (b.hubX != null && b.hubZ != null) {
+        turn(v.m, Math.atan2(b.hubX - p.x, b.hubZ - p.z), adt * 7);
+      }
+      o.by = -0.2 * e;
+      o.sitL = -1.45 * e;
+      const slot = Math.floor(this.atime / 2.1 + b.o);
+      const mode = ((slot % 3) + 3) % 3; // 0: talking/gesturing, 1: sipping tea, 2: nodding/listening
+      if (mode === 0) {
+        o.ln = (0.1 + Math.sin(this.atime * 7.5) * 0.05) * e;
+        o.a0 = (-0.52 + Math.sin(this.atime * 7.2) * 0.34) * e;
+        o.a1 = (-0.98 + Math.cos(this.atime * 6.6) * 0.42) * e;
+        o.rz = Math.sin(this.atime * 4.2) * 0.05 * e;
+      } else if (mode === 1) {
+        const phase = ((this.atime / 2.1 + b.o) % 1);
+        const sip = ss(phase / 0.28) * (1 - ss((phase - 0.68) / 0.32));
+        o.ln = (0.14 - 0.05 * sip) * e + br;
+        o.a0 = -0.62 * e;
+        o.a1 = (-0.58 * (1 - sip) - 2.45 * sip + Math.sin(this.atime * 8) * 0.06 * sip) * e;
+      } else {
+        o.ln = (0.1 + Math.sin(this.atime * 5.2) * 0.08) * e;
+        o.a0 = (-0.42 + Math.sin(this.atime * 3.2) * 0.14) * e;
+        o.a1 = (-1.15 + Math.sin(this.atime * 3.8) * 0.18) * e;
+      }
+      if (b.ls !== slot) {
+        b.ls = slot;
+        if (Math.random() < 0.55) {
+          this.cb.pop(p.x, p.z, mode === 1 ? '🍵' : peerAlive ? (mode === 0 ? '💬' : '😄') : pick(['🍵', '💬', '😊']));
+        }
       }
     } else if (k === 'stretch') {
       const pr = t / b.d;
@@ -1699,8 +1825,8 @@ export class WorldState {
     }
   }
 
-  private freeDir(p: THREE.Vector3, gx: number, gz: number): number | null {
-    const O = this.obsList();
+  public freeDir(p: THREE.Vector3, gx: number, gz: number): number | null {
+    const O = this.OBC.length ? this.OBC : this.obsList();
     const base = Math.atan2(gx - p.x, gz - p.z);
     let best: number | null = null;
     let bs = 1e9;
@@ -1728,20 +1854,53 @@ export class WorldState {
     return best;
   }
 
-  private stuck(p: any, mv: boolean, sp: number, dt: number): void {
-    if (p.ghost > 0) p.ghost -= dt;
+  public vaultHeightAt(x: number, z: number): number {
+    let maxH = 0.8;
+    for (const b of this.bl) {
+      if (b.dead || b.t === 26) continue;
+      if (Math.hypot(b.x - x, b.z - z) < 1.35) {
+        maxH = Math.max(maxH, this.bHeight(b));
+      }
+    }
+    if (Math.hypot(this.BX - x, this.BZ - z) < 1.45) maxH = Math.max(maxH, 2.0);
+    if (this.TV && typeof this.TV === 'object' && Math.hypot(this.TV.x - x, this.TV.z - z) < 1.35) {
+      maxH = Math.max(maxH, 1.1);
+    }
+    for (const n of this.nodes) {
+      if (n.m.visible && Math.hypot(n.x - x, n.z - z) < 1.1) {
+        maxH = Math.max(maxH, n.t === 0 && n.hp > 0 ? 1.25 : 0.45);
+      }
+    }
+    return Math.min(3.8, maxH + 0.45);
+  }
+
+  public stuck(p: any, mv: boolean, sp: number, dt: number): void {
+    if (p.ghost > 0) p.ghost = Math.max(0, p.ghost - dt);
     if (mv) {
       p.idle = 0;
-      if (!p.anc || Math.hypot(p.x - p.anc.x, p.z - p.anc.z) > 0.7) {
+      if (!p.anc || Math.hypot(p.x - p.anc.x, p.z - p.anc.z) > 0.65) {
         p.anc = { x: p.x, z: p.z };
         p.anT = 0;
-      } else if ((p.anT += dt) > 1.6) {
-        p.ghost = 0.8;
-        p.anc = null;
-        p.stk = 0;
+        p.anDetour = 0;
+      } else {
+        p.anT += dt;
+        if (p.anT > 1.15 && !p.anDetour) {
+          p.anDetour = 1;
+          p.stk = 1;
+        } else if (p.anT > 2.8) {
+          const vh = this.vaultHeightAt(p.x, p.z);
+          const dur = Math.max(0.9, Math.min(1.45, 0.72 + vh * 0.22));
+          p.ghostH = vh;
+          p.ghostDur = dur;
+          p.ghost = dur;
+          p.anc = null;
+          p.stk = 0;
+          p.anDetour = 0;
+        }
       }
     } else if ((p.idle = (p.idle || 0) + dt) > 1.5) {
       p.anc = null;
+      p.anDetour = 0;
     }
     if (!mv || !p.lp) {
       p.lp = { x: p.x, z: p.z };
@@ -1911,8 +2070,10 @@ export class WorldState {
         }
       } else if (!v.job) {
         this.gather(v, p);
-      } else if ((v.jt = (v.jt || 0) + dt) > 14) {
+      } else if ((v.jt = (v.jt || 0) + dt) > 16) {
         p.set(v.tx, 0, v.tz);
+        this.sepPoint(p, 0.14, false);
+        v.jt = 0;
       }
 
       if (v.wk) {
@@ -2302,7 +2463,18 @@ export class WorldState {
       u.b.rotation.z =
         rz + (v.pk && v.pk.sl === 2 && v.pk.t > 1.6 && v.pk.t < 2.7 ? Math.sin(this.atime * 30) * 0.2 : 0);
       u.b.position.y = by;
-      p.y = ((p.ghost || 0) > 0 ? Math.sin((p.ghost / 0.8) * Math.PI) * 0.8 : wb) + this.jy(p) + hop;
+      const gDur = p.ghostDur || 0.9;
+      const gH = p.ghostH || 1.2;
+      if ((p.ghost || 0) > 0) {
+        const gf = Math.sin((p.ghost / gDur) * Math.PI);
+        u.arm[0].rotation.x = -1.65 * gf + a0 * (1 - gf);
+        u.arm[1].rotation.x = -1.65 * gf + a1 * (1 - gf);
+        u.leg[0].rotation.x = -0.65 * gf;
+        u.leg[1].rotation.x = 0.45 * gf;
+        p.y = gf * gH + this.jy(p) + hop;
+      } else {
+        p.y = wb + this.jy(p) + hop;
+      }
     }
 
     this.wave = Math.floor(this.popN / 2) + this.stage;
