@@ -105,7 +105,6 @@ export interface HudSnapshot {
   tiredWorkersCount: number;
   popE: number;
   eliteCap: number;
-  spd: number;
   xrOn: boolean;
   labelMode: SectLabelMode;
   camMode: 'pan' | 'orbit';
@@ -178,7 +177,6 @@ export class SkySectEngine {
   public run = false;
   public pz = false;
   public main = 0;
-  public spd = 1;
   public gems = 150;
   public kills = 0;
   public qi = 0;
@@ -1477,12 +1475,6 @@ export class SkySectEngine {
   }
 
   /* ===== Player Actions ===== */
-  public toggleSpeed(): void {
-    this.spd = this.spd === 1 ? 2 : 1;
-    this.audio.sfx('ui');
-    this.emitHud();
-  }
-
   public setSpHeight(h: number): void {
     this.spHeight = h;
   }
@@ -1671,6 +1663,32 @@ export class SkySectEngine {
     this.sect.pill(v);
     this.sect.mNext('raise');
     this.emitHud();
+  }
+
+  public pillAllDisciples(): number {
+    const candidates = this.sect
+      .el_()
+      .filter((v) => v.sx && v.sx.t < 4 && v.sx.lv >= (CP[v.sx.t] ?? 1e9))
+      .sort((a, b) => this.sect.pc(a.sx!) - this.sect.pc(b.sx!));
+    let count = 0;
+    for (const v of candidates) {
+      const d = v.sx;
+      if (!d || d.t >= 4 || d.lv < (CP[d.t] ?? 1e9)) continue;
+      const cost = this.sect.pc(d);
+      if (this.gems < cost) continue;
+      this.sect.pill(v);
+      count++;
+    }
+    if (count > 0) {
+      this.sect.mNext('raise');
+      this.audio.sfx('lvl');
+      this.toast(`💊 ทะลวงขั้นสำเร็จ ${count} คน!`);
+      this.emitHud();
+      this.saveGame(false);
+    } else {
+      this.toast('ยังไม่มีศิษย์ที่พร้อมทะลวงขั้น (หรือเหรียญไม่พอ)');
+    }
+    return count;
   }
 
   public ascendDisciple(vsIdx?: number): boolean {
@@ -1963,8 +1981,8 @@ export class SkySectEngine {
     this.cam.lookAt(this.camTg);
 
     if (this.run && !this.pz) {
-      const dt = raw * this.spd * 0.36;
-      const adt = raw * this.spd;
+      const dt = raw * 0.36;
+      const adt = raw;
       this.world.time += dt;
       this.world.atime += adt;
       this.gems += dt * 0.5 * (0.3 + this.world.popN * 0.06 + this.world.MK * 0.12 + this.world.OBS * 0.14);
@@ -3447,7 +3465,6 @@ export class SkySectEngine {
       tiredWorkersCount: this.world.vs.filter((v) => v.wk && (v.tired || v.manualRest)).length,
       popE: this.world.vs.filter((v) => !v.wk).length,
       eliteCap: this.world.eliteCap,
-      spd: this.spd,
       xrOn: this.xrOn,
       labelMode: this.labelMode,
       camMode: this.camMode,

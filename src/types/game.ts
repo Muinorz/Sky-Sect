@@ -106,6 +106,7 @@ export interface DiscipleData {
   isl: number;
   r?: number; // rarity 0..3
   p?: number; // physique 0..3
+  g?: number; // gender 0: male, 1: female
   eq?: Partial<Record<GearSlot, GearItem>>;
   ko?: number | { ph: number; t: number; rc?: number; rs?: VillagerEntity | null; rp?: number; wv?: number; i?: number; tx?: number; tz?: number };
   out?: number;
@@ -119,6 +120,12 @@ export interface DiscipleData {
   as?: { ph: number; t: number; w: number; ex: number; ez: number; a: number; hx: number; hz: number; d?: number } | null;
 }
 
+export interface EquippedSlotVisual {
+  rarity: number;
+  element?: ForgeElement;
+  fxColor?: number;
+}
+
 export interface AvatarRig {
   g: number;
   w: number;
@@ -126,6 +133,11 @@ export interface AvatarRig {
   plus: number;
   ln?: number;
   wStyle?: string;
+  wFxColor?: number;
+  eqHelm?: EquippedSlotVisual;
+  eqArmor?: EquippedSlotVisual;
+  eqBoots?: EquippedSlotVisual;
+  eqBracelet?: EquippedSlotVisual;
   eqVis?: string;
   master?: number;
   grp: THREE.Group;

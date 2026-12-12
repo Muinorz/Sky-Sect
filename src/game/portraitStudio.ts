@@ -1,0 +1,484 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { FORGE_ELEMENT_MAP, GEAR_RARITY_COLOR } from './gear';
+import {
+  dimColor,
+  gBox,
+  gCone,
+  gCyl,
+  gIco,
+  gLowPolyHead,
+  gOcta,
+  gTaperedBox,
+  gTorus,
+  grp,
+  mkMesh,
+} from './materials';
+import {
+  ELEMENT_PRIMARY_HEX,
+  GEAR_VISUAL_PALETTE,
+  buildVillagerMesh,
+  buildWeaponPreviewGroup,
+  dressAvatar,
+} from './models/characters';
+import type {
+  AvatarRig,
+  DiscipleData,
+  EquippedSlotVisual,
+  ForgeElement,
+  GearItem,
+  GearSlot,
+  VillagerEntity,
+} from '../types/game';
+
+const STUDIO_SIZE = 192;
+const MAX_CACHE_ENTRIES = 360;
+
+interface StudioContext {
+  canvas: HTMLCanvasElement;
+  renderer: THREE.WebGLRenderer;
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  subjectSlot: THREE.Group;
+  rimLight: THREE.DirectionalLight;
+}
+
+let studioCtx: StudioContext | null = null;
+let studioFailed = false;
+const renderCache = new Map<string, string>();
+
+const TMP_BOX = new THREE.Box3();
+const TMP_CENTER = new THREE.Vector3();
+const TMP_SIZE = new THREE.Vector3();
+
+function rememberCache(key: string, url: string): string {
+  if (renderCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = renderCache.keys().next().value;
+    if (oldestKey !== undefined) renderCache.delete(oldestKey);
+  }
+  renderCache.set(key, url);
+  return url;
+}
+
+function getStudio(): StudioContext | null {
+  if (studioFailed) return null;
+  if (studioCtx) return studioCtx;
+  if (typeof document === 'undefined') return null;
+
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = STUDIO_SIZE;
+    canvas.height = STUDIO_SIZE;
+
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      alpha: true,
+      antialias: true,
+      preserveDrawingBuffer: true,
+      powerPreference: 'default',
+    });
+    renderer.setPixelRatio(1);
+    renderer.setSize(STUDIO_SIZE, STUDIO_SIZE, false);
+    renderer.setClearColor(0x000000, 0);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+
+    const scene = new THREE.Scene();
+
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmrem.dispose();
+    } catch {
+      // Fallback to direct 3-point lights if PMREM fails in restricted software WebGL
+    }
+
+    const hemi = new THREE.HemisphereLight(0xfff5e4, 0x3b2618, 0.98);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xfff2dc, 1.85);
+    keyLight.position.set(1.65, 2.5, 2.6);
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xa6d4ff, 0.82);
+    fillLight.position.set(-2.0, 0.9, 1.45);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0xffcf70, 1.15);
+    rimLight.position.set(0.25, 1.8, -2.5);
+    scene.add(rimLight);
+
+    const subjectSlot = new THREE.Group();
+    scene.add(subjectSlot);
+
+    const camera = new THREE.PerspectiveCamera(30, 1, 0.04, 30);
+
+    studioCtx = { canvas, renderer, scene, camera, subjectSlot, rimLight };
+    return studioCtx;
+  } catch {
+    studioFailed = true;
+    return null;
+  }
+}
+
+function captureSnapshot(
+  rimHex = 0xffcf70,
+  camPos: [number, number, number],
+  lookAt: [number, number, number]
+): string | null {
+  const studio = getStudio();
+  if (!studio) return null;
+
+  try {
+    studio.rimLight.color.setHex(rimHex);
+    studio.camera.position.set(camPos[0], camPos[1], camPos[2]);
+    studio.camera.lookAt(lookAt[0], lookAt[1], lookAt[2]);
+    studio.camera.updateMatrixWorld(true);
+    studio.renderer.render(studio.scene, studio.camera);
+    const dataUrl = studio.canvas.toDataURL('image/png');
+    // IMPORTANT: Never dispose geometries/materials here — models share cached GPU assets in materials.ts
+    studio.subjectSlot.clear();
+    return dataUrl;
+  } catch {
+    studio.subjectSlot.clear();
+    return null;
+  }
+}
+
+function deterministicGender(name?: string): number {
+  if (!name) return 0;
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = (hash * 31 + name.charCodeAt(i)) | 0;
+  }
+  return Math.abs(hash) % 2;
+}
+
+function hexStringToNumber(hex: string | undefined, fallback: number): number {
+  if (!hex || !hex.startsWith('#')) return fallback;
+  const parsed = Number.parseInt(hex.slice(1), 16);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function slotVisKey(it?: GearItem | null): string {
+  return it ? `${it.rarity}:${it.element ?? ''}:${it.fxColor ?? ''}:${it.style ?? ''}` : '-';
+}
+
+function toSlotVisual(it?: GearItem | null): EquippedSlotVisual | undefined {
+  return it ? { rarity: it.rarity, element: it.element, fxColor: it.fxColor } : undefined;
+}
+
+export function getDisciplePortraitUrl(d: DiscipleData, vsIdx?: number): string | null {
+  const gender = d.g ?? (vsIdx != null && vsIdx >= 0 ? vsIdx % 2 : deterministicGender(d.name));
+  const tier = Math.min(4, Math.max(0, d.t || 0));
+  const wStyle = d.eq?.weapon?.style ?? '';
+  const wPlus = d.eq?.weapon ? d.eq.weapon.rarity : 0;
+  const wFx =
+    d.eq?.weapon?.fxColor ??
+    (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined);
+  const rIdx = d.r ?? 0;
+  const eqSig = [
+    slotVisKey(d.eq?.weapon),
+    slotVisKey(d.eq?.helm),
+    slotVisKey(d.eq?.armor),
+    slotVisKey(d.eq?.boots),
+    slotVisKey(d.eq?.bracelet),
+  ].join('|');
+  const key = `d|g=${gender}|t=${tier}|ln=${d.ln}|r=${rIdx}|eq=${eqSig}`;
+
+  const hit = renderCache.get(key);
+  if (hit) return hit;
+
+  const studio = getStudio();
+  if (!studio) return null;
+
+  const rig: AvatarRig = {
+    g: gender,
+    w: tier,
+    a: tier,
+    ln: d.ln,
+    wStyle: wStyle || undefined,
+    wFxColor: wFx,
+    plus: wPlus,
+    eqHelm: toSlotVisual(d.eq?.helm),
+    eqArmor: toSlotVisual(d.eq?.armor),
+    eqBoots: toSlotVisual(d.eq?.boots),
+    eqBracelet: toSlotVisual(d.eq?.bracelet),
+    grp: new THREE.Group(),
+    leg: [],
+    arm: [],
+    hp: 1,
+  };
+
+  dressAvatar(rig);
+
+  // Hide ground-plane accessories so they don't appear in portrait bust frame
+  if (rig.blob) rig.blob.visible = false;
+  if (rig.ring) rig.ring.visible = false;
+
+  // Heroic 3/4 portrait stance: angle right arm outward/forward so equipped weapon & bracelet show cleanly beside shoulder
+  if (rig.arm[1]) {
+    rig.arm[1].rotation.x = -0.58;
+    rig.arm[1].rotation.z = -0.22;
+  }
+  if (rig.arm[0]) {
+    rig.arm[0].rotation.z = 0.1;
+  }
+
+  studio.subjectSlot.clear();
+  studio.subjectSlot.add(rig.grp);
+  rig.grp.updateMatrixWorld(true);
+
+  const rimHex =
+    d.ln >= 0
+      ? [0x60d8ff, 0xffaa44, 0xc878ff, 0x60f0a0, 0xffe066][d.ln] ?? 0xffcf70
+      : [0xd8c8a8, 0x5ae07a, 0x4ab0ff, 0xffd23a][rIdx] ?? 0xffcf70;
+
+  const isAscended = tier >= 4;
+  const targetY = isAscended ? 1.21 : 1.15;
+  const camPos: [number, number, number] = isAscended
+    ? [0.42, 1.31, 1.44]
+    : [0.38, 1.24, 1.22];
+
+  const url = captureSnapshot(rimHex, camPos, [0, targetY, 0]);
+  return url ? rememberCache(key, url) : null;
+}
+
+export function getVillagerPortraitUrl(v: VillagerEntity, villagerIdx = 0): string | null {
+  const p = v.profile;
+  const spec = v.wStats?.specialty || 'novice';
+  const key = p
+    ? `v|wk=${v.wk}|sp=${spec}|g=${p.gender}|a=${p.age}|hs=${p.hairStyle}|hc=${p.hairColorIdx}|sk=${p.skinIdx}|cl=${p.clothIdx}|pa=${p.pantsIdx}|ha=${p.hatColorIdx}|ap=${p.hasApron ? 1 : 0}|bd=${p.hasBeard ? 1 : 0}|skt=${p.hasSkirt ? 1 : 0}`
+    : `v|wk=${v.wk}|sp=${spec}|idx=${villagerIdx}`;
+
+  const hit = renderCache.get(key);
+  if (hit) return hit;
+
+  const studio = getStudio();
+  if (!studio) return null;
+
+  const { g } = buildVillagerMesh(v.wk, villagerIdx, spec, v.profile);
+  g.traverse((obj) => {
+    if (obj.userData?.noHit) obj.visible = false;
+  });
+
+  studio.subjectSlot.clear();
+  studio.subjectSlot.add(g);
+  g.updateMatrixWorld(true);
+
+  TMP_BOX.setFromObject(g);
+  TMP_BOX.getCenter(TMP_CENTER);
+  TMP_BOX.getSize(TMP_SIZE);
+
+  // Frame head, hat/hair, face, and upper shoulders cleanly for youth/adult/elder scales
+  const targetY = TMP_BOX.min.y + TMP_SIZE.y * 0.71;
+  const halfSpan = Math.max(TMP_SIZE.y * 0.34, TMP_SIZE.x * 0.56, 0.14);
+  const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(15));
+  const dist = (halfSpan / tanHalfFov) + TMP_SIZE.z * 0.35;
+
+  const camPos: [number, number, number] = [
+    TMP_CENTER.x + dist * 0.3,
+    targetY + TMP_SIZE.y * 0.08,
+    TMP_CENTER.z + dist * 0.95,
+  ];
+
+  const url = captureSnapshot(0xffd088, camPos, [TMP_CENTER.x, targetY, TMP_CENTER.z]);
+  return url ? rememberCache(key, url) : null;
+}
+
+function buildArmorSlotPreview(
+  slot: Exclude<GearSlot, 'weapon'>,
+  rarity: number,
+  coreColorHex: number
+): THREE.Group {
+  const g = new THREE.Group();
+  const metalOpts = { tex: 'none' as const, roughness: 0.24, metalness: 0.84 };
+  const clothOpts = { tex: 'none' as const, roughness: 0.68, metalness: 0.06 };
+  const gemOpts = { tex: 'none' as const, roughness: 0.14, metalness: 0.3 };
+
+  const pal = GEAR_VISUAL_PALETTE[Math.max(0, Math.min(3, rarity))] ?? GEAR_VISUAL_PALETTE[0];
+  const primaryCol = pal.primary;
+  const trimCol = pal.trim;
+  const trimEm = pal.trimEm;
+  const gemEm = dimColor(coreColorHex);
+
+  if (slot === 'helm') {
+    if (rarity === 0) {
+      // Martial Headband & Top Crest
+      mkMesh(gLowPolyHead(0.38, 0.14, 0.38, 0.92), primaryCol, 0, 0.02, 0, g, 0, clothOpts);
+      mkMesh(gCyl(0.205, 0.212, 0.06, 8), trimCol, 0, -0.02, 0, g, 0, clothOpts);
+      mkMesh(gOcta(0.036, 0), coreColorHex, 0, -0.02, 0.2, g, gemEm, gemOpts);
+      const tail = mkMesh(gTaperedBox(0.05, 0.016, 0.075, 0.014, 0.18), trimCol, -0.09, -0.08, -0.19, g, 0, clothOpts);
+      tail.rotation.x = 0.25;
+      tail.rotation.z = -0.2;
+    } else {
+      // Jade/Dragon/Immortal War Crown & Helmet
+      mkMesh(gLowPolyHead(0.4, 0.24, 0.4, 0.92), primaryCol, 0, 0.04, 0, g, 0, rarity >= 2 ? metalOpts : clothOpts);
+      mkMesh(gCyl(0.21, 0.22, 0.058, 8), trimCol, 0, -0.035, 0, g, trimEm, metalOpts);
+      mkMesh(gCyl(0.082, 0.1, 0.11, 6), trimCol, 0, 0.18, -0.02, g, trimEm, metalOpts);
+      mkMesh(gOcta(0.048, 0), coreColorHex, 0, -0.03, 0.21, g, gemEm, gemOpts);
+      for (const s of [-1, 1]) {
+        const wing = mkMesh(
+          gTaperedBox(0.045, 0.02, 0.08, 0.024, rarity >= 2 ? 0.22 : 0.15),
+          trimCol,
+          s * 0.22,
+          0.07,
+          -0.02,
+          g,
+          trimEm,
+          metalOpts
+        );
+        wing.rotation.z = -s * 0.38;
+        wing.rotation.y = s * 0.25;
+      }
+      if (rarity >= 3) {
+        mkMesh(gCyl(0.012, 0.012, 0.36, 4), 0xffd23a, 0, 0.22, -0.02, g, 0x664400, metalOpts).rotation.z = Math.PI / 2;
+      }
+    }
+    g.rotation.set(0.24, -0.45, 0);
+    return g;
+  }
+
+  if (slot === 'armor') {
+    // Sculpted Xianxia Cuirass + Pauldrons + Waist Sash + Chest Spirit Gem
+    mkMesh(gTaperedBox(0.46, 0.26, 0.32, 0.2, 0.34), primaryCol, 0, 0.04, 0, g, 0, rarity >= 2 ? metalOpts : clothOpts);
+    mkMesh(gTaperedBox(0.22, 0.22, 0.13, 0.18, 0.3), 0xf6efe0, 0, 0.07, 0.03, g, 0, clothOpts);
+    for (const s of [-1, 1]) {
+      const lapel = mkMesh(gTaperedBox(0.048, 0.024, 0.032, 0.024, 0.28), trimCol, s * 0.068, 0.07, 0.14, g, trimEm, metalOpts);
+      lapel.rotation.z = s * 0.44;
+      lapel.rotation.x = -0.15;
+
+      const pauldron = mkMesh(
+        gTaperedBox(0.16, 0.19, 0.23, 0.24, 0.09),
+        trimCol,
+        s * 0.27,
+        0.16,
+        0,
+        g,
+        trimEm,
+        metalOpts
+      );
+      pauldron.rotation.z = -s * 0.32;
+      if (rarity >= 2) {
+        mkMesh(gCone(0.036, 0.1, 4), trimCol, s * 0.34, 0.22, 0, g, trimEm, metalOpts).rotation.z = -s * 0.5;
+      }
+    }
+    mkMesh(gTaperedBox(0.36, 0.23, 0.4, 0.26, 0.085), 0x3b2416, 0, -0.15, 0, g, 0, clothOpts);
+    mkMesh(gOcta(0.056, 0), coreColorHex, 0, 0.06, 0.165, g, gemEm, gemOpts);
+    g.rotation.set(0.18, -0.38, 0);
+    return g;
+  }
+
+  if (slot === 'boots') {
+    // Cloud-Stepping Martial Boot Pair (front angled hero silhouette)
+    for (const s of [-1, 1]) {
+      const b = grp(g, s * 0.13, 0, s * -0.03);
+      mkMesh(gCyl(0.085, 0.068, 0.3, 6), primaryCol, 0, 0.08, 0, b, 0, clothOpts);
+      mkMesh(gCyl(0.095, 0.088, 0.05, 6), trimCol, 0, 0.21, 0, b, trimEm, metalOpts);
+      mkMesh(gTaperedBox(0.125, 0.15, 0.15, 0.23, 0.11, 0, 0.028), 0x362014, 0, -0.09, 0.03, b, 0, clothOpts);
+      mkMesh(gCone(0.048, 0.095, 4), trimCol, 0, -0.095, 0.165, b, trimEm, metalOpts).rotation.x = Math.PI * 0.42;
+      if (rarity >= 1) {
+        mkMesh(gOcta(0.028, 0), coreColorHex, s * 0.04, 0.17, 0.068, b, gemEm, gemOpts);
+      }
+      if (rarity >= 2) {
+        const wing = mkMesh(gTaperedBox(0.022, 0.11, 0.016, 0.06, 0.12), trimCol, s * 0.095, 0.14, -0.03, b, trimEm, metalOpts);
+        wing.rotation.x = -0.35;
+        wing.rotation.z = -s * 0.3;
+      }
+    }
+    g.rotation.set(0.22, -0.46, 0);
+    return g;
+  }
+
+  // 'bracelet': Spirit Jade / Gold Engraved Bangle with Elemental Gem
+  const band = mkMesh(gTorus(0.22, 0.052, 6, 12), trimCol, 0, 0, 0, g, trimEm, metalOpts);
+  band.rotation.x = Math.PI * 0.35;
+  const inner = mkMesh(gTorus(0.195, 0.034, 6, 12), primaryCol, 0, 0, 0, g, 0, clothOpts);
+  inner.rotation.x = Math.PI * 0.35;
+  mkMesh(gOcta(0.075, 0), coreColorHex, 0, 0.105, 0.185, g, gemEm, gemOpts);
+  for (const s of [-1, 1]) {
+    mkMesh(gIco(0.036, 0), coreColorHex, s * 0.165, 0.06, 0.125, g, gemEm, gemOpts);
+  }
+  g.rotation.set(0.25, -0.32, 0.18);
+  return g;
+}
+
+export function getGearRenderUrl(opts: {
+  slot: GearSlot;
+  style?: string;
+  ln?: number;
+  rarity?: number;
+  element?: ForgeElement;
+  fxColor?: number;
+}): string | null {
+  const rarity = Math.max(0, Math.min(3, opts.rarity ?? 0));
+  const ln = opts.ln ?? -1;
+  const style = opts.style ?? '';
+  const el = opts.element ?? '';
+  const fx = opts.fxColor ?? -1;
+  const key = `g|s=${opts.slot}|st=${style}|ln=${ln}|r=${rarity}|el=${el}|fx=${fx}`;
+
+  const hit = renderCache.get(key);
+  if (hit) return hit;
+
+  const studio = getStudio();
+  if (!studio) return null;
+
+  const elDef = opts.element ? FORGE_ELEMENT_MAP[opts.element] : undefined;
+  const rarityHex = hexStringToNumber(GEAR_RARITY_COLOR[rarity], 0xffd23a);
+  const coreColorHex =
+    opts.fxColor ??
+    (elDef ? hexStringToNumber(elDef.primary, rarityHex) : rarityHex);
+
+  const pivot = new THREE.Group();
+  let model: THREE.Group;
+
+  if (opts.slot === 'weapon') {
+    model = buildWeaponPreviewGroup({
+      style: style || undefined,
+      ln,
+      plus: rarity,
+      fxColor: opts.fxColor ?? (elDef ? hexStringToNumber(elDef.primary, rarityHex) : undefined),
+    });
+
+    if (style === 'shield_xianxia' || style === 'shield_captain') {
+      model.rotation.set(-0.12, 0.38, 0.04);
+    } else if (style === 'bow_runic') {
+      model.rotation.set(0.1, -0.82, 0.24);
+    } else if (style === 'gauntlet_iron' || style === 'gauntlet_nano') {
+      model.rotation.set(0.55, -0.45, -0.35);
+    } else if (style === 'hammer_thor') {
+      model.rotation.set(0.18, 0.48, -0.52);
+    } else {
+      // Swords, staves, scepters, wands, alchemy gourds
+      model.rotation.set(0.14, 0.38, -0.62);
+    }
+  } else {
+    model = buildArmorSlotPreview(opts.slot, rarity, coreColorHex);
+  }
+
+  pivot.add(model);
+  studio.subjectSlot.clear();
+  studio.subjectSlot.add(pivot);
+  pivot.updateMatrixWorld(true);
+
+  TMP_BOX.setFromObject(pivot);
+  TMP_BOX.getCenter(TMP_CENTER);
+  TMP_BOX.getSize(TMP_SIZE);
+
+  // Shift model so bounding box center sits cleanly at world origin
+  pivot.position.sub(TMP_CENTER);
+  pivot.updateMatrixWorld(true);
+
+  const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(15));
+  const halfExtent = Math.max(TMP_SIZE.x, TMP_SIZE.y) * 0.57;
+  const dist = Math.max(0.45, halfExtent / tanHalfFov + TMP_SIZE.z * 0.52);
+
+  const url = captureSnapshot(
+    coreColorHex,
+    [0, dist * 0.08, dist],
+    [0, 0, 0]
+  );
+  return url ? rememberCache(key, url) : null;
+}

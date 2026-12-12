@@ -4,12 +4,15 @@ import {
   FORGE_ELEMENTS,
   FORGE_ELEMENT_MAP,
   FORGE_PITY_MAX,
+  FORGE_RARITY_RATES,
   GEAR_RARITY_COLOR,
   GEAR_RARITY_NAME,
   GEAR_SLOTS,
   GEAR_SLOT_ICON,
   GEAR_SLOT_LABEL,
   GEAR_SLOT_SHORT,
+  UNIVERSAL_TEMPLATES,
+  WEAPON_CATALOG,
   canEquipGear,
   formatGearStats,
   gearSalvageValue,
@@ -17,6 +20,7 @@ import {
 } from '../game/gear';
 import type { SkySectEngine } from '../game/engine';
 import type { ForgeElement, GearItem, GearSlot } from '../types/game';
+import { GearArtwork } from './SectArtwork';
 
 interface GearModalProps {
   engine: SkySectEngine;
@@ -26,31 +30,68 @@ interface GearModalProps {
   onRefresh: () => void;
 }
 
-type ModalTab = 'forge' | 'vault';
+type ModalTab = 'forge' | 'vault' | 'rates';
 
 const VAULT_PAGE_SIZE = 10;
 
+const STAT_SHORT_LABELS = ['HP', 'ATK', 'DEF', 'SPD', 'ปราณ', 'ค่ายกล'] as const;
+
+function summarizeWeights(weights: number[]): string {
+  return weights
+    .map((w, idx) => ({ w, label: STAT_SHORT_LABELS[idx] }))
+    .filter((x) => x.w > 0)
+    .sort((a, b) => b.w - a.w)
+    .slice(0, 3)
+    .map((x) => x.label)
+    .join(' · ');
+}
+
+function fmtRatePct(pct: number): string {
+  if (pct <= 0) return '0%';
+  if (pct < 0.1) return `${pct.toFixed(2)}%`;
+  if (pct < 1) return `${pct.toFixed(2).replace(/0$/, '')}%`;
+  return `${pct.toFixed(1).replace(/\.0$/, '')}%`;
+}
+
 function ForgeCauldronSvg({
   element,
-  isForging,
+  forgePhase,
+  forgeMode,
   pityReady,
 }: {
   element: ForgeElement;
-  isForging: boolean;
+  forgePhase: 'idle' | 'channel' | 'burst';
+  forgeMode: 'coin1' | 'coin5' | 'ess1' | null;
   pityReady: boolean;
 }) {
   const el = FORGE_ELEMENT_MAP[element];
-  const flamePrimary = pityReady ? '#ffe27a' : el.primary;
-  const flameCore = pityReady ? '#fffbe0' : el.core;
+  const isEss = forgeMode === 'ess1';
+  const flamePrimary = pityReady ? '#ffe27a' : isEss ? '#d682ff' : el.primary;
+  const flameCore = pityReady ? '#fffbe0' : isEss ? '#f8dcff' : el.core;
+  const isForging = forgePhase !== 'idle';
+
+  const orbCoords = [
+    { x: 90, y: 18, color: '#ff7a3c', glyph: '火' },
+    { x: 158, y: 68, color: '#dfa94c', glyph: '土' },
+    { x: 132, y: 148, color: '#5cd4a6', glyph: '風' },
+    { x: 48, y: 148, color: '#5db8ff', glyph: '水' },
+    { x: 22, y: 68, color: '#ffe28a', glyph: '金' },
+  ];
 
   return (
     <div
-      className={`forgeCauldronWrap${isForging ? ' isForging' : ''}${pityReady ? ' isPityReady' : ''}`}
+      className={`forgeCauldronWrap${isForging ? ' isForging' : ''}${
+        forgePhase === 'channel' ? ' isChannel' : forgePhase === 'burst' ? ' isBurst' : ''
+      }${pityReady ? ' isPityReady' : ''}${isEss ? ' isEss' : ''}`}
       style={
         {
           '--el-primary': flamePrimary,
           '--el-core': flameCore,
-          '--el-glow': pityReady ? 'rgba(255, 222, 108, 0.56)' : el.glow,
+          '--el-glow': pityReady
+            ? 'rgba(255, 222, 108, 0.62)'
+            : isEss
+            ? 'rgba(214, 130, 255, 0.54)'
+            : el.glow,
         } as React.CSSProperties
       }
       aria-hidden="true"
@@ -58,10 +99,15 @@ function ForgeCauldronSvg({
       <svg viewBox="0 0 180 180" className="forgeCauldronSvg">
         <defs>
           <radialGradient id="forgeAuraGrad" cx="50%" cy="48%" r="50%">
-            <stop offset="0%" stopColor={flameCore} stopOpacity="0.6" />
-            <stop offset="42%" stopColor={flamePrimary} stopOpacity="0.28" />
+            <stop offset="0%" stopColor={flameCore} stopOpacity="0.65" />
+            <stop offset="44%" stopColor={flamePrimary} stopOpacity="0.3" />
             <stop offset="100%" stopColor={flamePrimary} stopOpacity="0" />
           </radialGradient>
+          <linearGradient id="forgeBeamGrad" x1="50%" y1="100%" x2="50%" y2="0%">
+            <stop offset="0%" stopColor={flameCore} stopOpacity="0.96" />
+            <stop offset="55%" stopColor={flamePrimary} stopOpacity="0.62" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+          </linearGradient>
           <linearGradient id="bronzeBodyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#8d6833" />
             <stop offset="35%" stopColor="#583c1b" />
@@ -86,28 +132,79 @@ function ForgeCauldronSvg({
           </linearGradient>
         </defs>
 
-        <circle cx="90" cy="86" r="78" fill="url(#forgeAuraGrad)" className="forgeHalo" />
+        <circle cx="90" cy="86" r="80" fill="url(#forgeAuraGrad)" className="forgeHalo" />
 
+        {/* Outer Bagua Seal Ring */}
         <g className="forgeSealRing">
           <circle
             cx="90"
             cy="90"
-            r="74"
+            r="75"
             fill="none"
-            stroke="rgba(226, 188, 107, 0.34)"
+            stroke="rgba(226, 188, 107, 0.36)"
             strokeWidth="1.2"
             strokeDasharray="6 4"
           />
           <circle
             cx="90"
             cy="90"
-            r="65"
+            r="66"
             fill="none"
             stroke={flamePrimary}
-            strokeOpacity="0.32"
+            strokeOpacity="0.34"
             strokeWidth="1"
           />
         </g>
+
+        {/* Counter-rotating Inner Star Octagram */}
+        <g className="forgeInnerArray">
+          <polygon
+            points="90,26 135,45 154,90 135,135 90,154 45,135 26,90 45,45"
+            fill="none"
+            stroke="rgba(255, 224, 134, 0.28)"
+            strokeWidth="1"
+          />
+          <rect
+            x="48"
+            y="48"
+            width="84"
+            height="84"
+            fill="none"
+            stroke={flamePrimary}
+            strokeOpacity="0.22"
+            strokeWidth="0.9"
+            transform="rotate(22.5 90 90)"
+          />
+        </g>
+
+        {/* 5 Elemental Spirit Orbs Orbiting & Converging on Forge */}
+        <g className="forgeOrbitGroup">
+          {orbCoords.map((o) => (
+            <g key={o.glyph} className="forgeOrbitNode">
+              <circle cx={o.x} cy={o.y} r="7.5" fill={o.color} fillOpacity="0.22" />
+              <circle
+                cx={o.x}
+                cy={o.y}
+                r="4.2"
+                fill={o.color}
+                stroke="#fff6dc"
+                strokeWidth="0.7"
+              />
+            </g>
+          ))}
+        </g>
+
+        {/* Breakthrough Vertical Spirit Beam + Shockwave Ring */}
+        <rect x="64" y="-8" width="52" height="104" rx="22" fill="url(#forgeBeamGrad)" className="forgeBeam" />
+        <circle
+          cx="90"
+          cy="86"
+          r="26"
+          fill="none"
+          stroke={flameCore}
+          strokeWidth="2.5"
+          className="forgeShockRing"
+        />
 
         <g className="forgeEmbers">
           <circle cx="67" cy="60" r="2.2" fill={flameCore} className="forgeEmber e1" />
@@ -130,43 +227,45 @@ function ForgeCauldronSvg({
           </text>
         </g>
 
-        <ellipse cx="90" cy="154" rx="52" ry="8" fill="rgba(12, 6, 2, 0.72)" />
-        <path
-          d="M60 124 L52 149 C51 152 56 154 60 151 L70 128 Z"
-          fill="url(#bronzeBodyGrad)"
-          stroke="#c99d4a"
-          strokeWidth="1.1"
-        />
-        <path
-          d="M120 124 L128 149 C129 152 124 154 120 151 L110 128 Z"
-          fill="url(#bronzeBodyGrad)"
-          stroke="#c99d4a"
-          strokeWidth="1.1"
-        />
-        <path
-          d="M84 128 L86 153 C87 156 93 156 94 153 L96 128 Z"
-          fill="url(#bronzeBodyGrad)"
-          stroke="#c99d4a"
-          strokeWidth="1.1"
-        />
-        <path
-          d="M50 86 C48 118 65 135 90 135 C115 135 132 118 130 86 Z"
-          fill="url(#bronzeBodyGrad)"
-          stroke="#d7ae5a"
-          strokeWidth="1.6"
-        />
-        <circle cx="90" cy="112" r="9" fill="#241307" stroke="#e4be6d" strokeWidth="1.4" />
-        <circle cx="90" cy="112" r="5" fill={flamePrimary} className="forgeBellyGem" />
-        <ellipse
-          cx="90"
-          cy="86"
-          rx="42"
-          ry="7.5"
-          fill="#201005"
-          stroke="url(#bronzeRimGrad)"
-          strokeWidth="3.2"
-        />
-        <ellipse cx="90" cy="86" rx="34" ry="4.2" fill={flamePrimary} fillOpacity="0.45" />
+        <g className="forgeBronzeBody">
+          <ellipse cx="90" cy="154" rx="52" ry="8" fill="rgba(12, 6, 2, 0.72)" />
+          <path
+            d="M60 124 L52 149 C51 152 56 154 60 151 L70 128 Z"
+            fill="url(#bronzeBodyGrad)"
+            stroke="#c99d4a"
+            strokeWidth="1.1"
+          />
+          <path
+            d="M120 124 L128 149 C129 152 124 154 120 151 L110 128 Z"
+            fill="url(#bronzeBodyGrad)"
+            stroke="#c99d4a"
+            strokeWidth="1.1"
+          />
+          <path
+            d="M84 128 L86 153 C87 156 93 156 94 153 L96 128 Z"
+            fill="url(#bronzeBodyGrad)"
+            stroke="#c99d4a"
+            strokeWidth="1.1"
+          />
+          <path
+            d="M50 86 C48 118 65 135 90 135 C115 135 132 118 130 86 Z"
+            fill="url(#bronzeBodyGrad)"
+            stroke="#d7ae5a"
+            strokeWidth="1.6"
+          />
+          <circle cx="90" cy="112" r="9" fill="#241307" stroke="#e4be6d" strokeWidth="1.4" />
+          <circle cx="90" cy="112" r="5" fill={flamePrimary} className="forgeBellyGem" />
+          <ellipse
+            cx="90"
+            cy="86"
+            rx="42"
+            ry="7.5"
+            fill="#201005"
+            stroke="url(#bronzeRimGrad)"
+            strokeWidth="3.2"
+          />
+          <ellipse cx="90" cy="86" rx="34" ry="4.2" fill={flamePrimary} fillOpacity="0.45" />
+        </g>
       </svg>
     </div>
   );
@@ -183,25 +282,42 @@ export function GearModal({
     targetVsIdx != null && initialFilter !== 'all' ? 'vault' : 'forge',
   );
   const [filter, setFilter] = useState<GearSlot | 'all'>(initialFilter);
+  const [catalogFilter, setCatalogFilter] = useState<GearSlot | 'all'>('all');
+  const [catalogRarity, setCatalogRarity] = useState<0 | 1 | 2 | 3>(3);
   const [lnFilter, setLnFilter] = useState<number | null>(null);
   const [selectedVsIdx, setSelectedVsIdx] = useState<number | null>(targetVsIdx);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [pickByItem, setPickByItem] = useState<Record<string, number>>({});
   const [recentPull, setRecentPull] = useState<GearItem[]>([]);
   const [handledIds, setHandledIds] = useState<Record<string, 'equipped' | 'salvaged'>>({});
-  const [isForging, setIsForging] = useState(false);
+  const [forgePhase, setForgePhase] = useState<'idle' | 'channel' | 'burst'>('idle');
+  const [forgeMode, setForgeMode] = useState<'coin1' | 'coin5' | 'ess1' | null>(null);
+  const [revealSeq, setRevealSeq] = useState(0);
   const [page, setPage] = useState(0);
   const forgeTimerRef = useRef<number | null>(null);
+  const forgeBurstTimerRef = useRef<number | null>(null);
+  const activeModeRef = useRef<'coin1' | 'coin5' | 'ess1' | null>(null);
+
+  const isForging = forgePhase !== 'idle';
 
   useEffect(() => {
     setSelectedVsIdx(targetVsIdx);
   }, [targetVsIdx]);
 
+  const clearForgeTimers = () => {
+    if (forgeTimerRef.current != null) {
+      window.clearTimeout(forgeTimerRef.current);
+      forgeTimerRef.current = null;
+    }
+    if (forgeBurstTimerRef.current != null) {
+      window.clearTimeout(forgeBurstTimerRef.current);
+      forgeBurstTimerRef.current = null;
+    }
+  };
+
   useEffect(() => {
     return () => {
-      if (forgeTimerRef.current != null) {
-        window.clearTimeout(forgeTimerRef.current);
-      }
+      clearForgeTimers();
     };
   }, []);
 
@@ -257,6 +373,21 @@ export function GearModal({
   const commonCount = commonItems.length;
   const commonValue = commonItems.reduce((sum, x) => sum + gearSalvageValue(x), 0);
 
+  const finalizeForge = (mode: 'coin1' | 'coin5' | 'ess1') => {
+    clearForgeTimers();
+    activeModeRef.current = null;
+    const res = engine.gachaPull(mode);
+    setForgePhase('idle');
+    setForgeMode(null);
+    if (res && res.length) {
+      setRecentPull(res);
+      setHandledIds({});
+      setRevealSeq((s) => s + 1);
+      setPage(0);
+      onRefresh();
+    }
+  };
+
   const handleForge = (mode: 'coin1' | 'coin5' | 'ess1') => {
     if (isForging) return;
     if (mode === 'coin1' && engine.gems < 80) {
@@ -272,17 +403,21 @@ export function GearModal({
       return;
     }
 
-    setIsForging(true);
+    clearForgeTimers();
+    activeModeRef.current = mode;
+    setForgeMode(mode);
+    setForgePhase('channel');
+    forgeBurstTimerRef.current = window.setTimeout(() => {
+      setForgePhase('burst');
+    }, 390);
     forgeTimerRef.current = window.setTimeout(() => {
-      const res = engine.gachaPull(mode);
-      setIsForging(false);
-      if (res && res.length) {
-        setRecentPull(res);
-        setHandledIds({});
-        setPage(0);
-        onRefresh();
-      }
-    }, 240);
+      finalizeForge(mode);
+    }, 670);
+  };
+
+  const skipForgeAnimation = () => {
+    if (!isForging || !activeModeRef.current) return;
+    finalizeForge(activeModeRef.current);
   };
 
   const handleEquip = (itemId: string, overrideVsIdx?: number) => {
@@ -449,7 +584,7 @@ export function GearModal({
     );
   };
 
-  const renderRevealCard = (it: GearItem) => {
+  const renderRevealCard = (it: GearItem, idx: number) => {
     const rc = GEAR_RARITY_COLOR[it.rarity];
     const check = targetD ? canEquipGear(targetD, it) : { ok: true };
     const reqLn = it.slot === 'weapon' && it.ln != null ? LN[it.ln] : null;
@@ -466,22 +601,26 @@ export function GearModal({
 
     return (
       <div
-        key={it.id}
+        key={`${revealSeq}_${it.id}`}
         className={`forgeGearCard rarity-${it.rarity} isReveal${
           targetD && !check.ok && inInv ? ' isLocked' : ''
         }`}
-        style={{ '--rar-color': rc } as React.CSSProperties}
+        style={
+          {
+            '--rar-color': rc,
+            animationDelay: `${idx * 90}ms`,
+          } as React.CSSProperties
+        }
       >
         <div className="forgeGearTop">
-          <span className="forgeGearIcon" style={{ borderColor: rc }} aria-hidden="true">
-            {it.icon}
-          </span>
+          <GearArtwork item={it} slot={it.slot} className="isRevealThumb" />
           <div className="forgeGearTitleCol">
             <div className="forgeGearNameRow">
               <b className="forgeGearName" style={{ color: rc }}>
                 {it.name}
               </b>
               <span className="forgeGearRar" style={{ color: rc }}>
+                {it.rarity === 3 ? '🌟 ' : it.rarity === 2 ? '✨ ' : ''}
                 {GEAR_RARITY_NAME[it.rarity]}
               </span>
             </div>
@@ -508,9 +647,7 @@ export function GearModal({
         style={{ '--rar-color': rc } as React.CSSProperties}
       >
         <div className="vaultInspectMain">
-          <span className="vaultInspectIcon" style={{ borderColor: rc }} aria-hidden="true">
-            {it.icon}
-          </span>
+          <GearArtwork item={it} slot={it.slot} className="isVaultInspect" />
           <div className="vaultInspectBody">
             <div className="vaultInspectHead">
               <b style={{ color: rc }}>{it.name}</b>
@@ -572,25 +709,51 @@ export function GearModal({
             >
               🎒 คลังยุทธภัณฑ์ ({inv.length})
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'rates'}
+              className={tab === 'rates' ? 'on' : ''}
+              onClick={() => setTab('rates')}
+            >
+              📖 ของในสุ่ม &amp; %
+            </button>
           </div>
         </div>
 
         <div className="cardBody forgeBody">
           {tab === 'forge' ? (
             <div className="forgeSimpleWrap">
-              <div className="forgeBanner">
+              <div
+                className={`forgeBanner${
+                  forgePhase === 'channel'
+                    ? ' isChannel'
+                    : forgePhase === 'burst'
+                    ? ' isBurst'
+                    : ''
+                }`}
+                onClick={isForging ? skipForgeAnimation : undefined}
+                title={isForging ? 'แตะเพื่อข้ามแอนิเมชั่นหลอม' : undefined}
+              >
                 <ForgeCauldronSvg
                   element={displayEl}
-                  isForging={isForging}
+                  forgePhase={forgePhase}
+                  forgeMode={forgeMode}
                   pityReady={pityReady}
                 />
 
                 <div className="forgeBannerInfo">
                   <div className="forgeBannerTitle">
-                    {isForging ? 'กำลังหลอมสุ่มศาสตรา...' : 'เตาหลอมสุ่มรวมทุกชนิด'}
+                    {forgePhase === 'channel'
+                      ? '✨ รวบรวมปราณทั้ง 5 ธาตุ...'
+                      : forgePhase === 'burst'
+                      ? '🔥 ปลดปล่อยศาสตราศักดิ์สิทธิ์!'
+                      : 'เตาหลอมค่ายกลแปดทิศ'}
                   </div>
                   <div className="forgeBannerDesc">
-                    สุ่มรวมอาวุธทุกสาย ชุดเกราะทุกชิ้น และธาตุเสริมพลังในครั้งเดียว
+                    {isForging
+                      ? 'แตะที่เตาหลอมเพื่อเปิดผลสุ่มทันที'
+                      : 'สุ่มรวมอาวุธทุกสาย ชุดเกราะทุกชิ้น และธาตุเสริมพลังในครั้งเดียว'}
                   </div>
 
                   <div className="forgePityRow">
@@ -648,31 +811,72 @@ export function GearModal({
               </div>
 
               <div className="forgeNoteLine">
-                เรตปกติ: ธรรมดา 50% · วิญญาณ 32% · ล้ำค่า 14% · เซียน 4% · เกราะใช้ได้ทุกสาย แต่อาวุธใช้เฉพาะสาย
+                <span>
+                  เรตเหรียญ: ธรรมดา 50% · วิญญาณ 32% · ล้ำค่า 14% · เซียน 4%{' '}
+                </span>
+                <button
+                  type="button"
+                  className="forgeNoteLink"
+                  onClick={() => setTab('rates')}
+                >
+                  ดูของทั้งหมด &amp; % ▸
+                </button>
               </div>
 
               {recentPull.length > 0 && (
-                <div className="forgeRevealSection">
+                <div className={`forgeRevealSection${isForging ? ' isDimmed' : ''}`}>
                   <div className="forgeRevealHead">
                     <span>
-                      ของที่ได้ ({recentPull.length} ชิ้น)
+                      ✨ ของที่ได้ ({recentPull.length} ชิ้น)
                       {targetD ? ` · เป้าหมาย: ${targetD.name || `#${targetEid}`}` : ''}
                     </span>
-                    <button
-                      type="button"
-                      className="forgeClearBtn"
-                      onClick={() => setRecentPull([])}
-                    >
-                      ปิดผลสุ่ม
-                    </button>
+                    <div className="forgeRevealActions">
+                      {eliteList.length > 0 && inv.length > 0 && (
+                        <button
+                          type="button"
+                          className="forgeClearBtn isAccent"
+                          title="ใส่อุปกรณ์ที่ดีที่สุดให้ศิษย์ทุกคนทันที"
+                          onClick={() => {
+                            if (targetV) {
+                              engine.sect.autoEquipDisciple(targetV);
+                            } else {
+                              engine.autoEquipAll();
+                            }
+                            onRefresh();
+                          }}
+                        >
+                          ⚡ ใส่ของดีทุกคน
+                        </button>
+                      )}
+                      {commonCount > 0 && (
+                        <button
+                          type="button"
+                          className="forgeClearBtn"
+                          title={`ขายยุทธภัณฑ์ระดับธรรมดาทั้งหมด (${commonCount} ชิ้น)`}
+                          onClick={() => {
+                            engine.salvageLowGear(0);
+                            onRefresh();
+                          }}
+                        >
+                          🔥 ขายธรรมดา +{commonValue}🪙
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="forgeClearBtn"
+                        onClick={() => setRecentPull([])}
+                      >
+                        ปิดผลสุ่ม
+                      </button>
+                    </div>
                   </div>
                   <div className={`forgeRelicGrid${recentPull.length === 1 ? ' isSingle' : ''}`}>
-                    {recentPull.map((it) => renderRevealCard(it))}
+                    {recentPull.map((it, idx) => renderRevealCard(it, idx))}
                   </div>
                 </div>
               )}
             </div>
-          ) : (
+          ) : tab === 'vault' ? (
             <div className="forgeVault">
               {/* 1-row category tabs — zero wrap, zero scroll */}
               <div className="forgeVaultTabs" role="tablist" aria-label="หมวดหมู่ยุทธภัณฑ์">
@@ -859,9 +1063,9 @@ export function GearModal({
                             ) : null}
                           </div>
 
-                          <span className="vaultSlotIcon" aria-hidden="true">
-                            {it.icon}
-                          </span>
+                          <div className="vaultSlotIcon" aria-hidden="true">
+                            <GearArtwork item={it} slot={it.slot} className="isVaultSlot" />
+                          </div>
 
                           <div className="vaultSlotFoot">
                             <span className="vaultSlotName" style={{ color: rc }}>
@@ -878,7 +1082,245 @@ export function GearModal({
                 </>
               )}
             </div>
-          )}
+          ) : (() => {
+            const weaponEntries = Object.entries(WEAPON_CATALOG).flatMap(([lnStr, list]) => {
+              const lnIdx = Number(lnStr);
+              const totalW = list.reduce((sum, w) => sum + (w.weight ?? 1), 0);
+              return list.map((w) => {
+                const inLineagePct = ((w.weight ?? 1) / Math.max(0.01, totalW)) * 100;
+                const overallModelPct = 4 * ((w.weight ?? 1) / Math.max(0.01, totalW));
+                const coinTierPct = overallModelPct * FORGE_RARITY_RATES.normal[catalogRarity];
+                const essTierPct = overallModelPct * FORGE_RARITY_RATES.premium[catalogRarity];
+                return { w, lnIdx, inLineagePct, overallModelPct, coinTierPct, essTierPct };
+              });
+            });
+
+            const universalSlots = (['helm', 'armor', 'boots', 'bracelet'] as const);
+            const universalEntries = universalSlots.flatMap((slot) => {
+              const tpl = UNIVERSAL_TEMPLATES[slot];
+              return ([0, 1, 2, 3] as const).map((rar) => ({
+                slot,
+                rar,
+                name: tpl.names[rar],
+                icon: tpl.icon,
+                weights: tpl.weights,
+                coinPct: 20 * FORGE_RARITY_RATES.normal[rar],
+                essPct: 20 * FORGE_RARITY_RATES.premium[rar],
+              }));
+            });
+
+            const showWeapons = catalogFilter === 'all' || catalogFilter === 'weapon';
+            const visibleUniversal =
+              catalogFilter === 'all'
+                ? universalEntries
+                : catalogFilter === 'weapon'
+                ? []
+                : universalEntries.filter((x) => x.slot === catalogFilter);
+
+            return (
+              <div className="forgeCatalogWrap">
+                {/* Summary Drop Rates */}
+                <div className="forgeRateBoard">
+                  <div className="forgeRateCol">
+                    <div className="forgeRateHead">🪙 สุ่มเหรียญ (80 🪙 / 360 🪙 ×5)</div>
+                    <div className="forgeRateLine">
+                      {([0, 1, 2, 3] as const).map((r) => (
+                        <span key={r} className="forgeRateItem">
+                          <b style={{ color: GEAR_RARITY_COLOR[r] }}>{GEAR_RARITY_NAME[r]}</b>{' '}
+                          {Math.round(FORGE_RARITY_RATES.normal[r] * 100)}%
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="forgeRateCol">
+                    <div className="forgeRateHead">🔮 สุ่มแก่นอสูร (5 🔮 · +2 การันตี)</div>
+                    <div className="forgeRateLine">
+                      {([0, 1, 2, 3] as const).map((r) => (
+                        <span key={r} className="forgeRateItem">
+                          <b style={{ color: GEAR_RARITY_COLOR[r] }}>{GEAR_RARITY_NAME[r]}</b>{' '}
+                          {Math.round(FORGE_RARITY_RATES.premium[r] * 100)}%
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="forgeRateNote">
+                    ช่องอุปกรณ์ทั้ง 5 ช่องออกเท่ากัน <b>20%</b> ต่อช่อง (อาวุธ 20% แบ่ง 5 สาย สายละ <b>4%</b>) · สุ่มธาตุ 5 ธาตุเท่ากัน <b>20%</b> · ครบ <b>10</b> การันตีระดับเซียน <b>100%</b>
+                  </div>
+                </div>
+
+                {/* Category Filter Tabs */}
+                <div className="forgeVaultTabs" role="tablist" aria-label="เลือกดูหมวดหมู่ของในสุ่ม">
+                  <button
+                    type="button"
+                    className={catalogFilter === 'all' ? 'on' : ''}
+                    onClick={() => setCatalogFilter('all')}
+                  >
+                    <span className="vaultTabText">ทั้งหมด</span>
+                    <span className="vaultTabCnt">({weaponEntries.length + universalEntries.length})</span>
+                  </button>
+                  {GEAR_SLOTS.map((sl) => (
+                    <button
+                      key={sl}
+                      type="button"
+                      className={catalogFilter === sl ? 'on' : ''}
+                      onClick={() => setCatalogFilter(sl)}
+                    >
+                      <span className="vaultTabText">
+                        {GEAR_SLOT_ICON[sl]} {GEAR_SLOT_SHORT[sl]}
+                      </span>
+                      <span className="vaultTabCnt">
+                        ({sl === 'weapon' ? weaponEntries.length : 4})
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Weapon Catalog */}
+                {showWeapons && (
+                  <div className="forgeCatalogSection">
+                    <div className="forgeCatalogHead">
+                      <div>
+                        <b>⚔️ อาวุธประจำ 5 สาย ({weaponEntries.length} แบบ · โอกาสออกหมวดนี้ 20%)</b>
+                        <span>แบ่งสายละ 4% เท่ากัน · อาวุธใส่ได้เฉพาะศิษย์สายเดียวกัน</span>
+                      </div>
+                      <div className="forgeTierSwitch" role="group" aria-label="ดูตัวอย่างระดับความหายาก">
+                        {([0, 1, 2, 3] as const).map((r) => (
+                          <button
+                            key={r}
+                            type="button"
+                            className={catalogRarity === r ? 'on' : ''}
+                            style={{ '--rc': GEAR_RARITY_COLOR[r] } as React.CSSProperties}
+                            onClick={() => setCatalogRarity(r)}
+                          >
+                            {GEAR_RARITY_NAME[r]}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="forgeCatalogGrid">
+                      {weaponEntries.map(({ w, lnIdx, inLineagePct, overallModelPct, coinTierPct, essTierPct }) => {
+                        const rc = GEAR_RARITY_COLOR[catalogRarity];
+                        const previewItem: GearItem = {
+                          id: `cat_${w.style}_${catalogRarity}`,
+                          slot: 'weapon',
+                          name: w.names[catalogRarity],
+                          rarity: catalogRarity,
+                          ln: lnIdx,
+                          lv: 1,
+                          stats: w.weights,
+                          icon: w.icon,
+                          style: w.style,
+                          fxColor: w.fxColor,
+                        };
+                        return (
+                          <div
+                            key={w.style}
+                            className={`forgeCatalogCard rarity-${catalogRarity}`}
+                            style={{ '--rar-color': rc } as React.CSSProperties}
+                          >
+                            <GearArtwork
+                              item={previewItem}
+                              slot="weapon"
+                              ln={lnIdx}
+                              className="isCatalogThumb"
+                            />
+                            <div className="forgeCatalogInfo">
+                              <div className="forgeCatalogTitle">
+                                <b style={{ color: rc }}>{w.names[catalogRarity]}</b>
+                                <span className="forgeCatalogLn">
+                                  {LN[lnIdx].i} {LN[lnIdx].n}
+                                </span>
+                              </div>
+                              <div className="forgeCatalogRates">
+                                <span>
+                                  ในสาย <b>{inLineagePct.toFixed(1)}%</b>
+                                </span>
+                                <span>·</span>
+                                <span>
+                                  ทุกเรต <b>{fmtRatePct(overallModelPct)}</b>
+                                </span>
+                                <span>·</span>
+                                <span>
+                                  ระดับ{GEAR_RARITY_NAME[catalogRarity]}: 🪙 <b>{fmtRatePct(coinTierPct)}</b> / 🔮{' '}
+                                  <b>{fmtRatePct(essTierPct)}</b>
+                                </span>
+                              </div>
+                              <div className="forgeCatalogMeta">
+                                ค่าหลัก: {summarizeWeights(w.weights)} · 4 ขั้น: {w.names.join(' → ')}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Universal Gear Catalog */}
+                {visibleUniversal.length > 0 && (
+                  <div className="forgeCatalogSection">
+                    <div className="forgeCatalogHead">
+                      <div>
+                        <b>
+                          🛡️ ยุทธภัณฑ์สวมใส่ทุกสาย ({visibleUniversal.length} ชิ้น · ช่องละ 20%)
+                        </b>
+                        <span>หมวก เกราะ รองเท้า และกำไล สลับให้ศิษย์คนไหนใส่ก็ได้</span>
+                      </div>
+                    </div>
+
+                    <div className="forgeCatalogGrid">
+                      {visibleUniversal.map((entry) => {
+                        const rc = GEAR_RARITY_COLOR[entry.rar];
+                        const previewItem: GearItem = {
+                          id: `cat_${entry.slot}_${entry.rar}`,
+                          slot: entry.slot,
+                          name: entry.name,
+                          rarity: entry.rar,
+                          lv: 1,
+                          stats: entry.weights,
+                          icon: entry.icon,
+                        };
+                        return (
+                          <div
+                            key={`${entry.slot}_${entry.rar}`}
+                            className={`forgeCatalogCard rarity-${entry.rar}`}
+                            style={{ '--rar-color': rc } as React.CSSProperties}
+                          >
+                            <GearArtwork
+                              item={previewItem}
+                              slot={entry.slot}
+                              className="isCatalogThumb"
+                            />
+                            <div className="forgeCatalogInfo">
+                              <div className="forgeCatalogTitle">
+                                <b style={{ color: rc }}>{entry.name}</b>
+                                <span className="forgeCatalogLn" style={{ color: rc }}>
+                                  {GEAR_SLOT_ICON[entry.slot]} {GEAR_SLOT_SHORT[entry.slot]} · {GEAR_RARITY_NAME[entry.rar]}
+                                </span>
+                              </div>
+                              <div className="forgeCatalogRates">
+                                <span>
+                                  สุ่มเหรียญ 🪙 <b>{fmtRatePct(entry.coinPct)}</b>
+                                </span>
+                                <span>·</span>
+                                <span>
+                                  สุ่มแก่นอสูร 🔮 <b>{fmtRatePct(entry.essPct)}</b>
+                                </span>
+                              </div>
+                              <div className="forgeCatalogMeta">
+                                ค่าหลัก: {summarizeWeights(entry.weights)} · ใช้ได้ทุกสาย
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         <div className="cardFoot">

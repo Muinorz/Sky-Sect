@@ -40,13 +40,20 @@ import {
 } from './gear';
 import { createLabelSprite, gBox, gCyl, gLowPolyHead, gOcta, gSph, grp, mkMesh, pbrMat } from './materials';
 import { buildSectHall } from './models/buildings';
-import { buildBossMesh, buildMonsterMesh, dressAvatar, isElderMasterFemale } from './models/characters';
+import {
+  buildBossMesh,
+  buildMonsterMesh,
+  dressAvatar,
+  ELEMENT_PRIMARY_HEX,
+  isElderMasterFemale,
+} from './models/characters';
 import { createMonsterArchipelago, type IslandCollider, type MonsterIslandHandle } from './models/islands';
 import { lerp, pick, rnd, turn, WorldState } from './world';
 import type {
   AvatarRig,
   BuildingEntry,
   DiscipleData,
+  EquippedSlotVisual,
   ForgeAltarState,
   ForgeElement,
   ForgeMold,
@@ -425,6 +432,7 @@ export class SectSystem {
       ln,
       r,
       p,
+      g: Math.random() < 0.45 ? 1 : 0,
       s: base,
       hp: base[0],
       st: 'home',
@@ -1423,24 +1431,36 @@ export class SectSystem {
   }
 
   private eqVisKey(d: DiscipleData): string {
-    return [
-      d.eq?.weapon?.rarity ?? -1,
-      d.eq?.weapon?.style ?? '',
-      d.eq?.helm?.rarity ?? -1,
-      d.eq?.armor?.rarity ?? -1,
-    ].join(',');
+    const slotKey = (it?: GearItem | null) =>
+      it ? `${it.rarity}:${it.element ?? ''}:${it.fxColor ?? ''}:${it.style ?? ''}` : '-';
+    return GEAR_SLOTS.map((sl) => slotKey(d.eq?.[sl])).join('|');
+  }
+
+  private toSlotVisual(it?: GearItem | null): EquippedSlotVisual | undefined {
+    return it ? { rarity: it.rarity, element: it.element, fxColor: it.fxColor } : undefined;
+  }
+
+  private weaponFxHex(it?: GearItem | null): number | undefined {
+    if (!it) return undefined;
+    if (it.fxColor != null) return it.fxColor;
+    return it.element ? ELEMENT_PRIMARY_HEX[it.element] : undefined;
   }
 
   private mkAv(v: VillagerEntity): AvatarRig {
     const d = v.sx!;
     const t0 = Math.min(4, d.t);
     const f: AvatarRig = {
-      g: this.world.vs.indexOf(v) % 2,
+      g: d.g ?? (this.world.vs.indexOf(v) % 2),
       w: t0,
       a: t0,
       ln: d.ln,
       wStyle: d.eq?.weapon?.style,
+      wFxColor: this.weaponFxHex(d.eq?.weapon),
       plus: d.eq && d.eq.weapon ? d.eq.weapon.rarity : 0,
+      eqHelm: this.toSlotVisual(d.eq?.helm),
+      eqArmor: this.toSlotVisual(d.eq?.armor),
+      eqBoots: this.toSlotVisual(d.eq?.boots),
+      eqBracelet: this.toSlotVisual(d.eq?.bracelet),
       eqVis: this.eqVisKey(d),
       grp: new THREE.Group(),
       leg: [],
@@ -1466,6 +1486,11 @@ export class SectSystem {
       h.ln = d.ln;
       h.plus = wPlus;
       h.wStyle = wStyle;
+      h.wFxColor = this.weaponFxHex(d.eq?.weapon);
+      h.eqHelm = this.toSlotVisual(d.eq?.helm);
+      h.eqArmor = this.toSlotVisual(d.eq?.armor);
+      h.eqBoots = this.toSlotVisual(d.eq?.boots);
+      h.eqBracelet = this.toSlotVisual(d.eq?.bracelet);
       h.eqVis = eqVis;
       dressAvatar(h);
     }
@@ -1532,9 +1557,9 @@ export class SectSystem {
 
   public pill(v: VillagerEntity): void {
     const d = v.sx;
-    if (!d) return;
+    if (!d || d.t >= 4) return;
     const c = this.pc(d);
-    if (this.cb.getGems() < c || d.lv < CP[d.t]) return;
+    if (this.cb.getGems() < c || d.lv < (CP[d.t] ?? 1e9)) return;
     this.cb.addGems(-c);
     d.t++;
     if (d.t === 1 && d.ln < 0) {

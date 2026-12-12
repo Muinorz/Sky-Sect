@@ -1,14 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import {
   WORKER_CRAFTS,
   WORKER_PROF_RANKS,
   WORKER_SPECIALTIES,
-  getVillagerFaceEmoji,
   getWorkerCraftNextThreshold,
   getWorkerCraftRank,
 } from '../game/constants';
 import type { SkySectEngine } from '../game/engine';
 import type { VillagerEntity } from '../types/game';
+import { CharacterPortrait } from './SectArtwork';
 
 export interface FatigueDisplayInfo {
   stam: number;
@@ -91,8 +91,6 @@ export function getCarryLabel(v: VillagerEntity): string {
   return '🪵 ไม้ทิพย์';
 }
 
-type VillagerCardTab = 'stats' | 'crafts' | 'storage';
-
 interface VillagerDetailModalProps {
   engine: SkySectEngine;
   vsIdx: number;
@@ -110,7 +108,6 @@ export function VillagerDetailModal({
   onRefresh,
   onClose,
 }: VillagerDetailModalProps) {
-  const [tab, setTab] = useState<VillagerCardTab>('stats');
   const [, setTick] = useState(0);
 
   useEffect(() => {
@@ -141,7 +138,6 @@ export function VillagerDetailModal({
     { icon: '🌾', lbl: 'เสบียง', val: Math.floor(engine.world.food), cap: null as number | null },
   ];
 
-  // Top craft progress for the second vital bar (matches EXP bar on Disciple card)
   const topCraft =
     WORKER_CRAFTS.find((c) => c.key === specId) ||
     WORKER_CRAFTS.slice().sort((a, b) => (ws[b.expField] ?? 0) - (ws[a.expField] ?? 0))[0];
@@ -204,41 +200,55 @@ export function VillagerDetailModal({
     },
   ];
 
-  const cardStats = [
-    { label: '🧺 เก็บเร็ว', val: `${Math.round(ws.gatherSpd * spdMult * 100)}%` },
-    { label: '🔨 สร้างเร็ว', val: `${Math.round(ws.buildSpd * spdMult * 100)}%` },
-    { label: '💨 เดินเร็ว', val: `${Math.round(ws.moveSpd * spdMult * 100)}%` },
-    { label: '🪨 ความอึด', val: `${Math.round(ws.endurance * 100)}%` },
-    { label: '📦 แบกเพิ่ม', val: `+${ws.yieldBonus}` },
-    { label: '🚚 ส่งของ', val: `${ws.trips} รอบ` },
-  ];
+  const restStatusText = fat.isManualRest
+    ? 'กำลังพักตามคำสั่งเจ้าสำนัก เพื่อฟื้นฟูกำลังกายอย่างรวดเร็ว'
+    : fat.isTired
+    ? 'กำลังฟื้นแรงที่โรงน้ำชา และจะกลับไปทำงานอัตโนมัติเมื่อกำลังกายฟื้นถึง 92%'
+    : 'ช่วยงานทุกอย่างในสำนักได้ไม่จำกัดสาย และจะเดินไปพักที่โรงน้ำชาอัตโนมัติเมื่อล้า 100%';
 
   return (
     <div className="ov" onClick={onClose}>
-      <div className="card cardSteady cardDetail" onClick={(e) => e.stopPropagation()}>
-        <div className="cardHead">
-          <div className="detailHeadTop">
-            <h2 style={{ margin: 0 }}>
-              {getVillagerFaceEmoji(v.profile, meta.name)} {meta.name}{' '}
-              <span style={{ fontSize: 11, opacity: 0.72 }}>#{workerNumber}</span>
-            </h2>
-            <div className="detailHeadBadges">
-              <span className="detailRoleBadge isVillager">👷 ชาวบ้าน</span>
-              <span className={`workerStatePill ${fat.badgeClass}`}>{fat.stateLabel}</span>
+      <div className="card cardCompact cardDetail isProfile" onClick={(e) => e.stopPropagation()}>
+        {/* Profile Header Banner */}
+        <div className="cardHead profileHead">
+          <div className="profileTopRow">
+            <div className="profileIdentLeft">
+              <div className="profileAvatar" style={{ '--rc': specInfo.color } as CSSProperties}>
+                <CharacterPortrait
+                  kind="villager"
+                  villager={v}
+                  villagerIdx={vsIdx}
+                  accentColor={specInfo.color}
+                  alt={meta.name}
+                />
+                <span className="profileAvatarLv">{specId === 'novice' ? 'ทั่วไป' : specRank.title}</span>
+              </div>
+              <div className="profileIdentMeta">
+                <div className="profileNameRow">
+                  <h2 style={{ margin: 0 }}>
+                    {meta.name} <span className="profileIdNum">#{workerNumber}</span>
+                  </h2>
+                  <span className="detailRoleBadge isVillager">👷 ชาวบ้าน</span>
+                  <span className={`workerStatePill profileStBadge ${fat.badgeClass}`}>{fat.stateLabel}</span>
+                </div>
+                <div className="profileSubBadges">
+                  <span className="drb" style={{ color: specInfo.color }}>
+                    {specInfo.icon} {specInfo.fullName}
+                  </span>
+                  <span className="drb" style={{ color: '#ffe28a' }}>
+                    {ws.traitIcon} {ws.trait}
+                  </span>
+                  <span className="drb" style={{ color: '#e9d6b0' }}>
+                    👷 กำลังคน {workerCount}/{engine.world.workCap}
+                  </span>
+                </div>
+              </div>
             </div>
-          </div>
 
-          <div className="dhd">
-            <span className="drb" style={{ color: specInfo.color }}>
-              {specInfo.icon} {specInfo.fullName}
-              {specId !== 'novice' ? ` (${specRank.title})` : ''}
-            </span>
-            <span className="drb" style={{ color: '#ffe28a' }}>
-              {ws.traitIcon} {ws.trait}
-            </span>
-            <span className="drb" style={{ color: '#e9d6b0' }}>
-              👷 กำลังคน {workerCount}/{engine.world.workCap}
-            </span>
+            <div className="profileCpBox">
+              <span className="profileCpLbl">ส่งของ</span>
+              <b className="profileCpVal">📦 {ws.trips} รอบ</b>
+            </div>
           </div>
 
           <div className="detailVitals">
@@ -268,182 +278,37 @@ export function VillagerDetailModal({
             </div>
           </div>
 
-          <div className="cardActivity">📍 {meta.activity}</div>
-
-          {meta.progress && (
-            <div className="actTimerBox">
-              <div className="actTimerHead">
-                <span>⏱️ {meta.progress.label}</span>
-                <span>
-                  {meta.progress.pct}%
-                  {meta.progress.remSec != null && meta.progress.remSec > 0
-                    ? ` · เหลือ ${Math.max(1, Math.ceil(meta.progress.remSec))} วิ`
-                    : ''}
-                </span>
-              </div>
-              <div className="actTimerTrack">
-                <div
-                  className="actTimerFill"
-                  style={{
-                    width: `${Math.max(3, Math.min(100, meta.progress.pct))}%`,
-                    background: meta.progress.color,
-                  }}
-                />
-              </div>
-            </div>
-          )}
-
-          <div className="tabs detailTabs" role="tablist" aria-label="หมวดข้อมูลชาวบ้าน">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'stats'}
-              className={tab === 'stats' ? 'on' : ''}
-              onClick={() => setTab('stats')}
-            >
-              📊 ค่าพลัง
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'crafts'}
-              className={tab === 'crafts' ? 'on' : ''}
-              onClick={() => setTab('crafts')}
-            >
-              🎒 ความชำนาญ (4)
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'storage'}
-              className={tab === 'storage' ? 'on' : ''}
-              onClick={() => setTab('storage')}
-            >
-              📦 ของถือ &amp; คลัง
-            </button>
+          <div className="cardActivity">
+            <span>📍 สถานะปัจจุบัน: {meta.activity}</span>
+            {meta.progress && (
+              <span className="cardActivityTimer" style={{ color: meta.progress.color }}>
+                ⏱️ {meta.progress.label} {meta.progress.pct}%
+                {meta.progress.remSec != null && meta.progress.remSec > 0
+                  ? ` · เหลือ ${Math.max(1, Math.ceil(meta.progress.remSec))} วิ`
+                  : ''}
+              </span>
+            )}
           </div>
         </div>
 
-        <div className="cardBody detailCardBody">
-          {tab === 'stats' && (
-            <>
-              <div className="cardSection">
+        {/* 2-Column Complete Villager Profile */}
+        <div className="cardBody profileBody">
+          <div className="profileGrid">
+            {/* Left Column: Detailed Work Stats Table & Trait/Pack/Fatigue */}
+            <div className="profileCol">
+              <div className="cardSection isTight">
                 <div className="cardSecHead">
-                  <span>⚡ ค่าพลังทำงาน</span>
+                  <span>⚡ ค่าพลังทำงาน (ละเอียด)</span>
                   <span className="cardSecMeta">
-                    {fat.isLowStamSlow
-                      ? '⚠️ เหนื่อยจัด (-20% ความเร็ว)'
-                      : `ส่ง ${ws.trips} · เก็บ ${ws.gathered} · สร้าง ${ws.built}`}
+                    {fat.isLowStamSlow ? '⚠️ อ่อนล้า -20%' : 'พื้นฐาน + ฝึกทำบ่อย'}
                   </span>
-                </div>
-                <div className="sg" style={{ margin: 0 }}>
-                  {cardStats.map((st) => (
-                    <div key={st.label}>
-                      <span>{st.label}</span>
-                      <b>{st.val}</b>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="cardSection">
-                <div className="cardSecHead">
-                  <span>✨ คุณสมบัติประจำตัว</span>
-                  <span className="cardSecMeta" style={{ color: specInfo.color }}>
-                    {specInfo.icon} {specInfo.name}
-                  </span>
-                </div>
-                <div className="traitPairGrid">
-                  <div className="traitBox">
-                    <span className="kvKey">
-                      {ws.traitIcon} {ws.trait}
-                    </span>
-                    <span className="traitVal">{ws.traitDesc}</span>
-                  </div>
-                  <div className="traitBox">
-                    <span className="kvKey">🎒 {specInfo.packName}</span>
-                    <span className="traitVal">{specInfo.packDesc}</span>
-                  </div>
-                </div>
-                <div className="kvRow" style={{ marginTop: 4 }}>
-                  <span className="kvKey">😮‍💨 พักฟื้น ({fat.fatiguePct}% ล้า)</span>
-                  <span className="kvVal">
-                    {fat.isManualRest
-                      ? 'กำลังพักตามคำสั่งเจ้าสำนัก'
-                      : fat.isTired
-                      ? 'กำลังฟื้นแรงที่โรงน้ำชา (กลับลุยเมื่อถึง 92%)'
-                      : 'ช่วยงานทุกอย่างในสำนัก และพักอัตโนมัติเมื่อล้า 100%'}
-                  </span>
-                </div>
-              </div>
-            </>
-          )}
-
-          {tab === 'crafts' && (
-            <>
-              <div className="cardSection">
-                <div className="cardSecHead">
-                  <span>🎒 กระเป๋าเครื่องมือหลัง &amp; ความชำนาญ</span>
-                  <span className="cardSecMeta" style={{ color: specRank.color }}>
-                    {specId === 'novice' ? 'ฝึกหัด' : `ขั้น ${specRank.lv} · ${specRank.title}`}
-                  </span>
-                </div>
-
-                <div className="workerPackBanner">
-                  <div className="workerPackTop">
-                    <b>
-                      {specInfo.icon} {specInfo.packName}
-                    </b>
-                    <span>{specInfo.packDesc}</span>
-                  </div>
-                  <small>{specInfo.desc}</small>
-                </div>
-
-                <div className="workerCraftGrid">
-                  {WORKER_CRAFTS.map((c) => {
-                    const exp = ws[c.expField] ?? 0;
-                    const rank = getWorkerCraftRank(exp);
-                    const nextMin = getWorkerCraftNextThreshold(exp);
-                    const prevMin = rank.minExp;
-                    const pct = nextMin
-                      ? Math.max(4, Math.min(100, Math.round(((exp - prevMin) / (nextMin - prevMin)) * 100)))
-                      : 100;
-                    const isActiveSpec = specId === c.key;
-                    return (
-                      <div key={c.key} className={`workerCraftCard${isActiveSpec ? ' isActive' : ''}`}>
-                        <div className="workerCraftHead">
-                          <span>
-                            {c.icon} {c.label}
-                          </span>
-                          <b style={{ color: rank.color }}>{rank.title}</b>
-                        </div>
-                        <div className="workerCraftBarTrack">
-                          <div
-                            className="workerCraftBarFill"
-                            style={{ width: `${pct}%`, background: c.color }}
-                          />
-                        </div>
-                        <div className="workerCraftFoot">
-                          <span>{nextMin ? `${exp}/${nextMin} แต้ม` : `${exp} แต้ม (สูงสุด)`}</span>
-                          <span>{rank.spdBonus > 0 ? `ไว +${Math.round(rank.spdBonus * 100)}%` : c.hint}</span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="cardSection">
-                <div className="cardSecHead">
-                  <span>📈 รายละเอียดโบนัสค่าพลัง</span>
-                  <span className="cardSecMeta">พื้นฐาน + ฝึกทำบ่อย</span>
                 </div>
                 <div className="workerStatBreak">
                   <div className="wsbHead">
                     <span>ค่าพลัง</span>
                     <span>รวม</span>
                     <span>พื้นฐาน</span>
-                    <span>ฝึกทำบ่อย</span>
+                    <span>ฝึกทำ</span>
                     <span>ล้า</span>
                   </div>
                   {statRows.map((row) => (
@@ -457,38 +322,104 @@ export function VillagerDetailModal({
                   ))}
                 </div>
               </div>
-            </>
-          )}
 
-          {tab === 'storage' && (
-            <>
-              <div className="cardSection">
+              <div className="cardSection isTight profileGrow">
                 <div className="cardSecHead">
-                  <span>🎒 สิ่งของที่ถือ &amp; ผลงาน</span>
-                  <span className="cardSecMeta">ส่งแล้ว {ws.trips} รอบ</span>
+                  <span>📜 นิสัย, กระเป๋า &amp; พักฟื้น</span>
+                  <span className="cardSecMeta" style={{ color: '#ffe28a' }}>
+                    {ws.traitIcon} {ws.trait}
+                  </span>
                 </div>
-                <div className="kvList">
-                  <div className="kvRow">
-                    <span className="kvKey">🎒 สิ่งของที่ถือ</span>
-                    <span className="kvVal">{carryLabel}</span>
+                <div className="profileTraitList">
+                  <div className="profileTraitItem">
+                    <div className="profileTraitTitle" style={{ color: '#ffe28a' }}>
+                      {ws.traitIcon} นิสัย: {ws.trait}
+                    </div>
+                    <div className="profileTraitDesc">{ws.traitDesc}</div>
                   </div>
-                  <div className="kvRow">
-                    <span className="kvKey">🏅 สถิติการทำงาน</span>
-                    <span className="kvVal">
-                      เก็บ {ws.gathered} ครั้ง · ก่อสร้าง {ws.built} ครั้ง · ส่ง {ws.trips} รอบ
-                    </span>
+                  <div className="profileTraitItem">
+                    <div className="profileTraitTitle" style={{ color: specInfo.color }}>
+                      🎒 {specInfo.packName} ({specInfo.fullName})
+                    </div>
+                    <div className="profileTraitDesc">
+                      {specInfo.packDesc} · {specInfo.desc}
+                    </div>
+                  </div>
+                  <div className="profileTraitItem">
+                    <div className="profileTraitTitle" style={{ color: '#9be8ff' }}>
+                      😮‍💨 พักฟื้น (ความล้า {fat.fatiguePct}%)
+                    </div>
+                    <div className="profileTraitDesc">{restStatusText}</div>
                   </div>
                 </div>
               </div>
+            </div>
 
-              <div className="cardSection">
+            {/* Right Column: All 4 Specialties & Carried/Warehouse */}
+            <div className="profileCol">
+              <div className="cardSection isTight">
                 <div className="cardSecHead">
-                  <span>📦 คลังทรัพยากรสำนัก</span>
-                  <span className="cardSecMeta">ความจุ {capR}</span>
+                  <span>🎒 ความชำนาญทั้ง 4 สาย</span>
+                  <span className="cardSecMeta">อัปเกรดตามงานที่ทำ</span>
                 </div>
-                <div className="whMiniGrid">
+                <div className="workerCraftGrid isProfileCrafts">
+                  {WORKER_CRAFTS.map((c) => {
+                    const exp = ws[c.expField] ?? 0;
+                    const rank = getWorkerCraftRank(exp);
+                    const nextMin = getWorkerCraftNextThreshold(exp);
+                    const prevMin = rank.minExp;
+                    const pct = nextMin
+                      ? Math.max(4, Math.min(100, Math.round(((exp - prevMin) / (nextMin - prevMin)) * 100)))
+                      : 100;
+                    const isActiveSpec = specId === c.key;
+                    return (
+                      <div
+                        key={c.key}
+                        className={`workerCraftCard isProfileCraft${isActiveSpec ? ' isActive' : ''}`}
+                      >
+                        <div className="workerCraftHead">
+                          <span>
+                            {c.icon} {c.label}
+                          </span>
+                          <b style={{ color: rank.color }}>{rank.title}</b>
+                        </div>
+                        <div className="workerCraftBarTrack">
+                          <div
+                            className="workerCraftBarFill"
+                            style={{ width: `${pct}%`, background: c.color }}
+                          />
+                        </div>
+                        <div className="workerCraftFoot">
+                          <span>{nextMin ? `แต้ม ${exp}/${nextMin}` : `${exp} (สูงสุด)`}</span>
+                          <span style={{ color: rank.spdBonus > 0 ? '#82f09a' : undefined }}>
+                            {rank.spdBonus > 0 ? `ไว +${Math.round(rank.spdBonus * 100)}%` : 'ไว 0%'}
+                          </span>
+                        </div>
+                        <div className="workerCraftHint">{c.hint}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="cardSection isTight profileGrow">
+                <div className="cardSecHead">
+                  <span>📦 ของถือ &amp; คลังสำนัก</span>
+                  <span className="cardSecMeta">
+                    เก็บ {ws.gathered} · สร้าง {ws.built} · ส่ง {ws.trips}
+                  </span>
+                </div>
+                <div className="profileCarryLine">
+                  <span>ของที่ถืออยู่:</span>
+                  <b>{carryLabel}</b>
+                </div>
+                <div className="whMiniGrid isCompact5">
                   {whItems.map((w) => (
-                    <div key={w.lbl} className="whMiniChip">
+                    <div
+                      key={w.lbl}
+                      className="whMiniChip isCompact"
+                      title={`คลัง${w.lbl} ${w.val}${w.cap != null ? `/${w.cap}` : ''}`}
+                    >
                       <span>
                         {w.icon} {w.lbl}
                       </span>
@@ -500,8 +431,8 @@ export function VillagerDetailModal({
                   ))}
                 </div>
               </div>
-            </>
-          )}
+            </div>
+          </div>
         </div>
 
         <div className="cardFoot">

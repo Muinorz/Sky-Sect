@@ -331,7 +331,7 @@ function pickWeaponDef(ln: number): WeaponDef {
 }
 
 // Universal armor/accessory templates (any disciple can equip)
-const UNIVERSAL_TEMPLATES: Record<
+export const UNIVERSAL_TEMPLATES: Record<
   Exclude<GearSlot, 'weapon'>,
   { names: string[]; icon: string; weights: number[] }
 > = {
@@ -355,6 +355,11 @@ const UNIVERSAL_TEMPLATES: Record<
     icon: '📿',
     weights: [8, 4, 3, 3, 7, 5],
   },
+};
+
+export const FORGE_RARITY_RATES = {
+  normal: [0.5, 0.32, 0.14, 0.04] as const,
+  premium: [0, 0.36, 0.46, 0.18] as const,
 };
 
 let seq = 1;
@@ -389,10 +394,9 @@ export function rollGearItem(opts: {
   let rarity: 0 | 1 | 2 | 3;
   if (opts.forceRarity != null) {
     rarity = opts.forceRarity;
-  } else if (tier === 'premium') {
-    rarity = rRoll < 0.36 ? 1 : rRoll < 0.82 ? 2 : 3;
   } else {
-    rarity = rRoll < 0.5 ? 0 : rRoll < 0.82 ? 1 : rRoll < 0.96 ? 2 : 3;
+    const [r0, r1, r2] = FORGE_RARITY_RATES[tier];
+    rarity = rRoll < r0 ? 0 : rRoll < r0 + r1 ? 1 : rRoll < r0 + r1 + r2 ? 2 : 3;
   }
 
   let slot: GearSlot;

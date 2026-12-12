@@ -10,7 +10,7 @@ import {
 import { GearModal } from './components/GearModal';
 import { ManageModal, SettingsModal } from './components/ManageModal';
 import { VillagerDetailModal } from './components/VillagerModals';
-import { RSB, STORY } from './game/constants';
+import { CP, RSB, STORY } from './game/constants';
 import { SkySectEngine, computeHpTickBg, type HudSnapshot } from './game/engine';
 import type { GearSlot } from './types/game';
 
@@ -203,7 +203,15 @@ export default function App() {
   const eqInvCount = engine?.sect.st.eqInv?.length ?? 0;
   const recruitQueue = engine?.sect.q ?? 0;
   const pillReadyCount = engine
-    ? engine.sect.el_().filter((v) => v.sx && v.sx.ex >= 20 * v.sx.lv && engine.gems >= engine.sect.pc(v.sx)).length
+    ? engine.sect
+        .el_()
+        .filter(
+          (v) =>
+            v.sx &&
+            v.sx.t < 4 &&
+            v.sx.lv >= (CP[v.sx.t] ?? 1e9) &&
+            engine.gems >= engine.sect.pc(v.sx)
+        ).length
     : 0;
   const bossZone = engine && hud ? engine.sect.IS[hud.zoneIdx] : null;
   const bossEntry = engine && hud ? engine.sect.bossHP[hud.zoneIdx]?.[0] : null;
@@ -520,18 +528,44 @@ export default function App() {
             💾 บันทึกอัตโนมัติแล้ว
           </div>
 
-          {/* Single Compact On-screen Camera Mode Toggle (Move <-> Rotate) */}
-          <button
-            type="button"
-            id="camSwitch"
-            className={`pan${hud.camMode === 'orbit' ? ' isOrbit' : ''}`}
+          {/* Compact Quick Controls + Camera Toggle above bottom dock */}
+          <div
+            id="hudQuick"
             style={{ bottom: `calc(max(10px, env(safe-area-inset-bottom)) + ${spHeightPx + 10}px)` }}
-            title="แตะเพื่อสลับโหมดลากหน้าจอ ย้าย / หมุน"
-            aria-label={hud.camMode === 'pan' ? 'โหมดกล้อง: ย้าย (แตะเพื่อสลับเป็นหมุน)' : 'โหมดกล้อง: หมุน (แตะเพื่อสลับเป็นย้าย)'}
-            onClick={() => engine?.toggleCamMode()}
           >
-            {hud.camMode === 'pan' ? '✋ ย้าย' : '🔄 หมุน'}
-          </button>
+            <button
+              type="button"
+              className={`quickHudBtn${hud.viewIsl === 1 ? ' isWarn' : ''}`}
+              title={hud.viewIsl === 1 ? 'สลับมุมมองกลับสำนัก' : 'ส่องดูหมู่เกาะอสูร'}
+              onClick={() => {
+                engine?.setViewIsland(hud.viewIsl === 1 ? 0 : 1);
+                forceRefresh();
+              }}
+            >
+              {hud.viewIsl === 1 ? '⛩️ สำนัก' : '🐉 เกาะอสูร'}
+            </button>
+            <button
+              type="button"
+              className={`quickHudBtn${engine?.sect.st.raid && !engine?.sect.st.rest ? ' isActive' : ''}`}
+              title="สั่งศิษย์ออกบุกเกาะอสูร หรือเรียกกลับพักฟื้นในสำนัก"
+              onClick={() => {
+                engine?.toggleRaid();
+                forceRefresh();
+              }}
+            >
+              {engine?.sect.st.raid && !engine?.sect.st.rest ? '⚔️ กำลังบุก' : '🏠 พักสำนัก'}
+            </button>
+            <button
+              type="button"
+              id="camSwitch"
+              className={`pan${hud.camMode === 'orbit' ? ' isOrbit' : ''}`}
+              title="แตะเพื่อสลับโหมดลากหน้าจอ ย้าย / หมุน"
+              aria-label={hud.camMode === 'pan' ? 'โหมดกล้อง: ย้าย (แตะเพื่อสลับเป็นหมุน)' : 'โหมดกล้อง: หมุน (แตะเพื่อสลับเป็นย้าย)'}
+              onClick={() => engine?.toggleCamMode()}
+            >
+              {hud.camMode === 'pan' ? '✋ ย้าย' : '🔄 หมุน'}
+            </button>
+          </div>
 
           {/* Single-Row Bottom Dock */}
           <div id="sp" ref={spRef} className="pan">
@@ -837,7 +871,6 @@ export default function App() {
         <SettingsModal
           engine={engine}
           lastSaveInfo={hud.lastSaveInfo}
-          spd={hud.spd}
           xrOn={hud.xrOn}
           labelMode={hud.labelMode}
           isFullscreen={isFullscreen}

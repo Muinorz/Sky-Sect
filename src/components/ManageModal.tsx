@@ -575,7 +575,6 @@ export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRef
 interface SettingsModalProps {
   engine: SkySectEngine;
   lastSaveInfo: string;
-  spd: number;
   xrOn: boolean;
   labelMode: SectLabelMode;
   isFullscreen: boolean;
@@ -588,7 +587,6 @@ interface SettingsModalProps {
 export function SettingsModal({
   engine,
   lastSaveInfo,
-  spd,
   xrOn,
   labelMode,
   isFullscreen,
@@ -620,19 +618,6 @@ export function SettingsModal({
 
         <div className="cardBody">
           <div className="setToggleGrid">
-            <div className="setToggleItem">
-              <span>⏩ ความเร็ว</span>
-              <button
-                type="button"
-                className={`btn sm${spd > 1 ? '' : ' sec'}`}
-                onClick={() => {
-                  engine.toggleSpeed();
-                  onRefresh();
-                }}
-              >
-                {spd > 1 ? 'x2 เร็ว' : 'x1 ปกติ'}
-              </button>
-            </div>
             <div className="setToggleItem">
               <span>👁️ X-Ray หลังตึก</span>
               <button
@@ -667,7 +652,7 @@ export function SettingsModal({
                 {mute ? 'ปิดเสียง' : 'เปิดเสียง'}
               </button>
             </div>
-            <div className="setToggleItem" style={{ gridColumn: 'span 2' }}>
+            <div className="setToggleItem">
               <span>🏷️ ป้ายบนเกาะ</span>
               <button
                 type="button"
