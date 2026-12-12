@@ -56,7 +56,17 @@ export interface ForgeAltarState {
   lineageFocus: number | null;
 }
 
-export type WeaponAnimGroup = 'sword' | 'shield' | 'hammer' | 'gauntlet' | 'staff' | 'wand' | 'alchemy' | 'bow';
+export type WeaponAnimGroup =
+  | 'sword'
+  | 'shield'
+  | 'hammer'
+  | 'gauntlet'
+  | 'staff'
+  | 'wand'
+  | 'alchemy'
+  | 'bow'
+  | 'launcher'
+  | 'bot';
 
 export type SealTier = 'normal' | 'essence' | 'pity';
 
@@ -109,6 +119,12 @@ export interface LineageSkillDef {
   desc: string;
 }
 
+export interface DiscipleCombatStats {
+  dmg: number;
+  taken: number;
+  heal: number;
+}
+
 export interface DiscipleData {
   name?: string;
   lv: number;
@@ -132,6 +148,7 @@ export interface DiscipleData {
   dao?: { t: number } | null;
   as?: { ph: number; t: number; w: number; ex: number; ez: number; a: number; hx: number; hz: number; d?: number } | null;
   wStats?: WorkerStats;
+  cStats?: DiscipleCombatStats;
   stamina?: number;
   maxStamina?: number;
   tired?: boolean;
@@ -201,6 +218,13 @@ export interface AvatarRig {
   rvz?: number;
   rwb?: number;
   rph?: number;
+  jumpT?: number;
+  jumpDur?: number;
+  jumpH?: number;
+  jumpType?: 'leap' | 'dodge' | 'slam';
+  strafeDir?: number;
+  strafeT?: number;
+  jumpCd?: number;
 }
 
 export type WorkerSpecialtyId = 'novice' | 'farm' | 'build' | 'wood' | 'mine';
@@ -303,6 +327,11 @@ export interface VillagerEntity {
     readyT?: number;
     comboPause?: number;
     pendingSkill?: LineageSkillDef | null;
+    jumpT?: number;
+    jumpDur?: number;
+    jumpH?: number;
+    hopCd?: number;
+    stepPhase?: number;
   } | null;
   atkMove?: { name: string; t: number; hv?: boolean; skillSlot?: SkillSlotKey } | null;
   skCds?: [number, number, number, number];
@@ -354,6 +383,7 @@ export interface VillagerEntity {
   bl?: number;
   ps?: any;
   kr?: THREE.Group | null;
+  retWarp?: { isl: number; t: number; du: number; destSt: 'home' | 'heal' } | null;
   dg?: THREE.Group | null;
   ds?: THREE.Group | null;
   db?: THREE.Mesh | null;

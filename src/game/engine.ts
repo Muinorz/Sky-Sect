@@ -131,6 +131,26 @@ export interface HudSnapshot {
   unreadStoryCount: number;
   versionTick: number;
   followedActor: FollowedActorHud | null;
+  combatRows: CombatHudRow[];
+}
+
+export interface CombatHudRow {
+  vsIdx: number;
+  name: string;
+  icon: string;
+  color: string;
+  lv: number;
+  ln: number;
+  st: 'home' | 'heal' | 'raid';
+  ko: boolean;
+  isl: number;
+  islandLabel: string;
+  islandTitle: string;
+  hpPct: number;
+  dmg: number;
+  taken: number;
+  heal: number;
+  isFollowed: boolean;
 }
 
 export interface FollowedActorHud {
@@ -208,6 +228,8 @@ export class SkySectEngine {
   private shS = 0;
   private az = 0.25;
   private azT = 0.25;
+  private el = Math.atan2(14, 18);
+  private elT = Math.atan2(14, 18);
   private panX = 0;
   private panZ = 0;
   private panXT = 0;
@@ -740,10 +762,11 @@ export class SkySectEngine {
           drY = e.clientY;
         }
         if (drMoved) {
-          if (drMode === 'pan') {
-            this.applyScreenPan(e.clientX - drX, e.clientY - drY);
-          } else {
+          if (this.followedActor || drMode !== 'pan') {
             this.azT -= (e.clientX - drX) * 0.01;
+            this.elT = Math.max(0.28, Math.min(1.18, this.elT + (e.clientY - drY) * 0.007));
+          } else {
+            this.applyScreenPan(e.clientX - drX, e.clientY - drY);
           }
           drX = e.clientX;
           drY = e.clientY;
@@ -835,10 +858,6 @@ export class SkySectEngine {
   private cleanupListeners: () => void = () => {};
 
   private applyScreenPan(dxPx: number, dyPx: number): void {
-    if (this.followedActor && (Math.abs(dxPx) > 0.5 || Math.abs(dyPx) > 0.5)) {
-      this.followedActor = null;
-      this.emitHud();
-    }
     const scale = (this.cam.right - this.cam.left) / (this._fw || window.innerWidth);
     const zoomComp = this.uz < 1 ? Math.pow(1 / Math.max(0.12, this.uz), 0.62) : 1;
     const step = scale * zoomComp;
@@ -929,7 +948,7 @@ export class SkySectEngine {
     for (let i = 0; i < this.world.vs.length; i++) {
       const v = this.world.vs[i];
       const onSectVis = !v.hold && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
-      const onRaidVis = !!(v.hold && v.sx && v.sx.st === 'raid');
+      const onRaidVis = !!(v.hold && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
       if (!onSectVis && !onRaidVis) continue;
       const actor: SelectedActor = { kind: 'disciple', vsIdx: i };
       if (v.av2?.grp.visible) regActor(v.av2.grp, actor);
@@ -991,7 +1010,7 @@ export class SkySectEngine {
       for (let i = 0; i < this.world.vs.length; i++) {
         const v = this.world.vs[i];
         const onSectVis = !v.hold && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
-        const onRaidVis = !!(v.hold && v.sx && v.sx.st === 'raid');
+        const onRaidVis = !!(v.hold && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
         if (!onSectVis && !onRaidVis) continue;
         const p = getVisPos(v);
         this._proj.set(p.x, p.y + 0.04, p.z).project(this.cam);
@@ -1019,9 +1038,7 @@ export class SkySectEngine {
         this.followedActor.kind === pickedActor.kind &&
         (pickedActor.kind === 'master' ||
           (this.followedActor.kind !== 'master' && this.followedActor.vsIdx === pickedActor.vsIdx));
-      if (isSame) {
-        this.stopFollowing();
-      } else {
+      if (!isSame) {
         this.followActor(pickedActor);
       }
       return;
@@ -1721,6 +1738,25 @@ export class SkySectEngine {
     this.followActor({ kind: 'disciple', vsIdx });
   }
 
+  public toggleFollowDisciple(vsIdx: number): void {
+    const v = this.world.vs[vsIdx];
+    if (!v || v.wk) return;
+    const isSame =
+      this.followedActor?.kind === 'disciple' && this.followedActor.vsIdx === vsIdx;
+    this.audio.sfx('ui');
+    if (isSame) {
+      this.stopFollowing();
+    } else {
+      this.followActor({ kind: 'disciple', vsIdx });
+    }
+  }
+
+  public resetCombatStats(): void {
+    this.sect.resetCombatStats();
+    this.audio.sfx('ui');
+    this.emitHud();
+  }
+
   public setPolicy(pol: number): void {
     this.sect.st.pol = pol;
     if (pol === 1) {
@@ -2015,8 +2051,10 @@ export class SkySectEngine {
     if (!this.run) {
       this.azT += raw * 0.12;
       this.az = this.azT;
+      this.el = this.elT;
     } else {
       this.az += (this.azT - this.az) * Math.min(1, raw * 16);
+      this.el += (this.elT - this.el) * Math.min(1, raw * 16);
     }
 
     const prevZoom = this.world.zoom;
@@ -2037,7 +2075,9 @@ export class SkySectEngine {
         this.clampPan();
         if (this.followedActor.kind === 'disciple') {
           const fv = this.world.vs[this.followedActor.vsIdx];
-          if (fv?.sx?.st === 'raid' && fv.sx.isl >= 0) {
+          if (fv?.retWarp && fv.retWarp.isl >= 0) {
+            this.sect.vi = fv.retWarp.isl;
+          } else if (fv?.sx?.st === 'raid' && fv.sx.isl >= 0) {
             this.sect.vi = fv.sx.isl;
           }
         }
@@ -2077,10 +2117,13 @@ export class SkySectEngine {
       this.camBase.y,
       this.camBase.z + Math.cos(this.az) * this.shS
     );
+    const camDist = 22.8035;
+    const camHoriz = Math.cos(this.el) * camDist;
+    const camVert = Math.sin(this.el) * camDist;
     this.cam.position.set(
-      this.camTg.x + Math.sin(this.az) * 18,
-      this.camTg.y + 14,
-      this.camTg.z + Math.cos(this.az) * 18
+      this.camTg.x + Math.sin(this.az) * camHoriz,
+      this.camTg.y + camVert,
+      this.camTg.z + Math.cos(this.az) * camHoriz
     );
     this.cam.lookAt(this.camTg);
 
@@ -2599,7 +2642,7 @@ export class SkySectEngine {
       for (let i = 0; i < this.world.vs.length; i++) {
         const v = this.world.vs[i];
         const onSectVis = !v.hold && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
-        const onRaidVis = !!(v.hold && v.sx && v.sx.st === 'raid');
+        const onRaidVis = !!(v.hold && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
         if (!onSectVis && !onRaidVis) continue;
         const p = v.av2?.grp.visible ? v.av2.grp.position : v.av2?.lod?.visible ? v.av2.lod.position : v.m.position;
         this._proj.set(p.x, p.y + 0.04, p.z).project(this.cam);
@@ -2885,7 +2928,7 @@ export class SkySectEngine {
       for (let i = 0; i < vs.length; i++) {
         const v = vs[i];
         const onSect = !v.hold && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
-        const onRaid = !!(v.hold && v.sx && v.sx.st === 'raid');
+        const onRaid = !!(v.hold && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
         if (!onSect && !onRaid) continue;
         const p = v.av2?.grp.visible ? v.av2.grp.position : v.av2?.lod?.visible ? v.av2.lod.position : v.m.position;
         const actorKey = `v_${i}`;
@@ -3551,7 +3594,7 @@ export class SkySectEngine {
               name: meta.name,
               icon: meta.icon,
               sub: `Lv.${v.sx.lv} · ${
-                v.sx.ln === 5 ? 'สายบำรุง' : v.sx.ln < 0 ? 'ฝึกหัด' : LN[v.sx.ln]?.n.replace('สาย', '') || ''
+                v.sx.ln === 5 ? 'สายช่าง' : v.sx.ln < 0 ? 'ฝึกหัด' : LN[v.sx.ln]?.n.replace('สาย', '') || ''
               }`,
               activity: meta.activity,
               color: meta.color,
@@ -3562,6 +3605,59 @@ export class SkySectEngine {
           }
         }
       }
+    }
+
+    const combatRows: CombatHudRow[] = [];
+    if (this.run) {
+      for (let idx = 0; idx < this.world.vs.length; idx++) {
+        const v = this.world.vs[idx];
+        if (v.wk || !v.sx) continue;
+        const d = v.sx;
+        const maxHp = Math.max(1, this.sect.maxHpOf(d));
+        const hpPct = Math.max(0, Math.min(100, Math.round((d.hp / maxHp) * 100)));
+        const icon = d.ln >= 0 && LN[d.ln] ? LN[d.ln].i : '🥋';
+        const color = d.ln >= 0 && LN[d.ln] ? '#' + LN[d.ln].c.toString(16).padStart(6, '0') : '#f4e8d0';
+        const name = d.name || `ศิษย์ #${this.sect.eid(v)}`;
+        const isKo = !!d.ko;
+        let islandLabel = '⛩️ สำนัก';
+        let islandTitle = 'อยู่ในสำนัก';
+        if (d.st === 'raid' && d.isl >= 0) {
+          const zName = this.sect.IS[d.isl]?.n || `เกาะ ${d.isl + 1}`;
+          islandLabel = isKo ? `ก.${d.isl + 1} 🤕` : `เกาะ ${d.isl + 1}`;
+          islandTitle = `เกาะ ${d.isl + 1}: ${zName}${isKo ? ' (บาดเจ็บหนัก)' : ''}`;
+        } else if (d.st === 'heal') {
+          islandLabel = '🏥 หมอ';
+          islandTitle = 'พักฟื้นที่เรือนหมอ';
+        }
+        const cs = d.cStats;
+        const isFollowed =
+          this.followedActor?.kind === 'disciple' && this.followedActor.vsIdx === idx;
+        combatRows.push({
+          vsIdx: idx,
+          name,
+          icon,
+          color,
+          lv: d.lv,
+          ln: d.ln,
+          st: d.st,
+          ko: isKo,
+          isl: d.isl,
+          islandLabel,
+          islandTitle,
+          hpPct,
+          dmg: cs?.dmg || 0,
+          taken: cs?.taken || 0,
+          heal: cs?.heal || 0,
+          isFollowed,
+        });
+      }
+      combatRows.sort((a, b) => {
+        const aRaid = a.st === 'raid' ? 0 : 1;
+        const bRaid = b.st === 'raid' ? 0 : 1;
+        if (aRaid !== bRaid) return aRaid - bRaid;
+        if (b.dmg !== a.dmg) return b.dmg - a.dmg;
+        return a.vsIdx - b.vsIdx;
+      });
     }
 
     this.cb.onHud({
@@ -3605,6 +3701,7 @@ export class SkySectEngine {
       unreadStoryCount: this.unreadStoryKeys.size,
       versionTick: this.versionTick,
       followedActor: followedActorHud,
+      combatRows,
     });
   }
 

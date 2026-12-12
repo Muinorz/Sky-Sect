@@ -2649,13 +2649,39 @@ function buildTownOrLegacyBuilding(
       f1.scale.y = 0.85 + Math.sin(tm * 13) * 0.18;
       f2.scale.y = 0.9 + Math.sin(tm * 17 + 1) * 0.2;
     };
-  } else if (t === 29 || t === 30 || t === 41 || t === 42 || t === 43 || t === 44) {
-    // 🥋 5-Lineage + Novice Martial Training Courtyards (weathered/ruined at low level, progressively restored when upgraded)
+  } else if (t === 29 || t === 30 || t === 41 || t === 42 || t === 43 || t === 44 || t === 45) {
+    // 🥋 6-Lineage + Novice Martial Training Courtyards (weathered/ruined at low level, progressively restored when upgraded)
     const worn = wear >= 0.48;
     const floorCol =
-      t === 41 ? 0x9aa48a : t === 42 ? 0x89a3bd : t === 43 ? 0x9fb8aa : t === 44 ? 0xb39c70 : 0xaf9f7c;
+      t === 41 ? 0x9aa48a : t === 42 ? 0x89a3bd : t === 43 ? 0x9fb8aa : t === 44 ? 0xb39c70 : t === 45 ? 0x968c7a : 0xaf9f7c;
     const bannerCol =
-      t === 29 ? (worn ? 0x94332d : 0xc83a32) : t === 41 ? (worn ? 0x327846 : 0x389c54) : t === 42 ? (worn ? 0x2f6299 : 0x347cc8) : t === 43 ? (worn ? 0x9e4577 : 0xd8589e) : t === 44 ? (worn ? 0x326e7d : 0x3d8fa2) : worn ? 0xa36924 : 0xd88824;
+      t === 29
+        ? worn
+          ? 0x94332d
+          : 0xc83a32
+        : t === 41
+        ? worn
+          ? 0x327846
+          : 0x389c54
+        : t === 42
+        ? worn
+          ? 0x2f6299
+          : 0x347cc8
+        : t === 43
+        ? worn
+          ? 0x9e4577
+          : 0xd8589e
+        : t === 44
+        ? worn
+          ? 0x326e7d
+          : 0x3d8fa2
+        : t === 45
+        ? worn
+          ? 0x9e7428
+          : 0xd8a848
+        : worn
+        ? 0xa36924
+        : 0xd88824;
     addBrokenCylPlinth(mf, body, 0.46, 0.04, floorCol, 0, -0.01, 0, wear, 8);
     // Perimeter fence posts: several broken low stumps, crooked lean, plus partial snapped wooden rails
     const postPositions: [number, number, boolean][] = [];
@@ -2822,6 +2848,76 @@ function buildTownOrLegacyBuilding(
         grd.rotation.z = 0.42;
         addLowPolyMossCluster(mf, dg, -0.14, 0.03, 0.1, 0.65);
       }
+    } else if (t === 45) {
+      // 🔧 Artisan Workshop & Mechanical Arena: Riveted clockwork target-bot + spinning flywheel gear + vintage test launcher bench
+      const ironCol = worn ? 0x5c6166 : 0x727a84;
+      const brassCol = worn ? BRONZE_WARM : GOLD_TRIM;
+      // Heavy iron & brass pedestal
+      mkMesh(gCyl(0.14, 0.16, 0.055, 8), worn ? pick(WEATHER_STONE_COLS) : 0x626970, 0, 0.028, 0, dg, 0, { tex: 'stone' }, mf);
+      mkMesh(gCyl(0.045, 0.055, 0.2, 6), brassCol, 0, 0.13, 0, dg, 0x3b2606, { metalness: 0.65, roughness: 0.45 }, mf);
+      // Automaton torso with riveted chest plate
+      const torso = mkMesh(gCyl(0.095, 0.105, 0.22, 8), ironCol, 0, 0.3, 0, dg, 0, { metalness: 0.55, roughness: 0.52 }, mf);
+      if (worn) torso.rotation.z = -0.05;
+      mkMesh(gBox(0.12, 0.12, 0.045), brassCol, 0, 0.31, 0.075, dg, 0x3b2606, { metalness: 0.68, roughness: 0.42 }, mf);
+      // Spinning clockwork flywheel gear on chest/back
+      ringAnim = mkMesh(gTorus(0.082, 0.014, 4, 8), brassCol, 0, 0.31, -0.095, dg, 0x442c08, { metalness: 0.72, roughness: 0.38 }, mf);
+      // Stubby mechanical arms
+      for (const s of [-1, 1] as const) {
+        const arm = mkMesh(
+          gBox(0.045, 0.15, 0.045),
+          ironCol,
+          s * 0.13,
+          0.3,
+          0.015,
+          dg,
+          0,
+          { metalness: 0.52, roughness: 0.5 },
+          mf
+        );
+        arm.rotation.z = s * (worn ? 0.36 : 0.24);
+        arm.rotation.x = -0.22;
+      }
+      // Riveted automaton head + glowing cyan optic eye
+      const head = mkMesh(gBox(0.125, 0.105, 0.115), ironCol, 0, 0.46, 0, dg, 0, { metalness: 0.58, roughness: 0.46 }, mf);
+      if (worn) head.rotation.z = 0.08;
+      mkMesh(gBox(0.076, 0.03, 0.025), 0x44f0ff, 0, 0.465, 0.056, dg, 0x10a8cc, { roughness: 0.18 }, mf);
+      // Copper antenna rod & floating spark crystal
+      const ant = mkMesh(gCyl(0.008, 0.01, 0.1, 5), brassCol, 0, 0.54, 0, dg, 0x3b2606, { metalness: 0.7 }, mf);
+      if (worn) ant.rotation.z = -0.14;
+      orbAnim = mkMesh(gOcta(0.036, 0), 0x62f2ff, 0, 0.62, 0, dg, 0x1098cc, { roughness: 0.18 }, mf);
+
+      // Side workbench + miniature vintage mortar/launcher barrel + spare brass cog
+      const bench = bx(0.18, 0.095, 0.12, worn ? pick(WEATHER_WOOD_COLS) : woodCol, 0.26, 0.03, 0.2);
+      const barrel = mkMesh(
+        gCyl(0.032, 0.044, 0.16, 7),
+        brassCol,
+        0.26,
+        0.15,
+        0.19,
+        body,
+        0x3b2606,
+        { metalness: 0.68, roughness: 0.4 },
+        mf
+      );
+      barrel.rotation.x = -0.82;
+      barrel.rotation.z = 0.36;
+      const spareCog = mkMesh(
+        gTorus(0.072, 0.016, 4, 8),
+        brassCol,
+        -0.25,
+        0.095,
+        0.17,
+        body,
+        0x3b2606,
+        { metalness: 0.65, roughness: 0.48 },
+        mf
+      );
+      spareCog.rotation.y = 0.32;
+      spareCog.rotation.x = worn ? 0.34 : 0.18;
+      if (worn) {
+        bench.rotation.z = 0.09;
+        addLowPolyMossCluster(mf, body, -0.22, 0.03, 0.21, 0.6);
+      }
     } else {
       // 🏹 Formation/Archery Arena: Crooked stand legs, faded target, drooping arrow & tilted quiver
       for (const q of [-1, 1] as const) {
@@ -2871,7 +2967,7 @@ function buildTownOrLegacyBuilding(
     root.userData.an = (dt: number, tm: number) => {
       if (orbAnim) {
         orbAnim.rotation.y = tm * 1.5;
-        orbAnim.position.y = (t === 42 ? 0.45 : 0.42) + Math.sin(tm * 2.4) * 0.03;
+        orbAnim.position.y = (t === 45 ? 0.62 : t === 42 ? 0.45 : 0.42) + Math.sin(tm * 2.4) * 0.03;
       }
       if (ringAnim) ringAnim.rotation.z = tm * 1.3;
       if (root.userData.hit > 0) {

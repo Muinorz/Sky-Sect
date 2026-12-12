@@ -30,7 +30,7 @@ interface GearModalProps {
   onRefresh: () => void;
 }
 
-type ModalTab = 'forge' | 'vault' | 'rates';
+type ModalTab = 'forge' | 'vault';
 
 const VAULT_PAGE_SIZE = 10;
 
@@ -271,6 +271,7 @@ export function GearModal({
   const [tab, setTab] = useState<ModalTab>(
     targetVsIdx != null && initialFilter !== 'all' ? 'vault' : 'forge',
   );
+  const [showRates, setShowRates] = useState(false);
   const [catalogLnFilter, setCatalogLnFilter] = useState<number | null>(null);
   const [catalogRarity, setCatalogRarity] = useState<0 | 1 | 2 | 3>(3);
   const [lnFilter, setLnFilter] = useState<number | null>(null);
@@ -789,7 +790,10 @@ export function GearModal({
               role="tab"
               aria-selected={tab === 'forge'}
               className={tab === 'forge' ? 'on' : ''}
-              onClick={() => setTab('forge')}
+              onClick={() => {
+                setTab('forge');
+                setShowRates(false);
+              }}
             >
               🎲 สุ่มอาวุธ
             </button>
@@ -798,24 +802,18 @@ export function GearModal({
               role="tab"
               aria-selected={tab === 'vault'}
               className={tab === 'vault' ? 'on' : ''}
-              onClick={() => setTab('vault')}
+              onClick={() => {
+                setTab('vault');
+                setShowRates(false);
+              }}
             >
               ⚔️ คลังอาวุธ ({weaponInv.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'rates'}
-              className={tab === 'rates' ? 'on' : ''}
-              onClick={() => setTab('rates')}
-            >
-              📖 อาวุธในสุ่ม &amp; %
             </button>
           </div>
         </div>
 
         <div className="cardBody forgeBody">
-          {tab === 'forge' ? (
+          {tab === 'forge' && !showRates ? (
             <div className="forgeSimpleWrap">
               <div
                 className={`forgeBanner${
@@ -930,7 +928,7 @@ export function GearModal({
                   <button
                     type="button"
                     className="forgeNoteLink"
-                    onClick={() => setTab('rates')}
+                    onClick={() => setShowRates(true)}
                   >
                     ดูอาวุธทั้งหมด &amp; % ▸
                   </button>
@@ -1159,6 +1157,16 @@ export function GearModal({
 
             return (
               <div className="forgeCatalogWrap">
+                <div className="forgeCatalogTopBar">
+                  <b>📖 อาวุธในสุ่ม &amp; อัตราออก (%)</b>
+                  <button
+                    type="button"
+                    className="btn sec sm forgeMiniBtn"
+                    onClick={() => setShowRates(false)}
+                  >
+                    ◀ กลับหน้าสุ่ม
+                  </button>
+                </div>
                 {/* Summary Drop Rates */}
                 <div className="forgeRateBoard">
                   <div className="forgeRateCol">
@@ -1184,7 +1192,7 @@ export function GearModal({
                     </div>
                   </div>
                   <div className="forgeRateNote">
-                    หอหลอมสุ่มเปิดเผยระดับ <b>วิญญาณ–เซียน</b> ทันทีตอนสุ่ม (ทั้ง 6 สายพลังเท่ากัน สายละ ~16.7% รวมค้อนสายบำรุง) · สามารถกด <b>ปลุกและใส่อาวุธดีสุดอัตโนมัติ</b> หรือ <b>ขายชิ้นที่อ่อนกว่าในรอบนี้</b> ได้ทันที · ครบ <b>10</b> การันตีระดับเซียน <b>100%</b>
+                    หอหลอมสุ่มเปิดเผยระดับ <b>วิญญาณ–เซียน</b> ทันทีตอนสุ่ม (ทั้ง 6 สายพลังเท่ากัน สายละ ~16.7% รวมหุ่นยนต์เก่าและเครื่องยิงสายช่าง) · สามารถกด <b>ปลุกและใส่อาวุธดีสุดอัตโนมัติ</b> หรือ <b>ขายชิ้นที่อ่อนกว่าในรอบนี้</b> ได้ทันที · ครบ <b>10</b> การันตีระดับเซียน <b>100%</b>
                   </div>
                 </div>
 

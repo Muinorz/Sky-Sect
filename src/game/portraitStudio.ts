@@ -452,6 +452,15 @@ export function getGearRenderUrl(opts: {
       model.rotation.set(0.1, -0.82, 0.24);
     } else if (style === 'crossbow_dragon') {
       model.rotation.set(0.32, -0.68, 0.2);
+    } else if (
+      style === 'launcher_rust' ||
+      style === 'launcher_gatling' ||
+      style === 'launcher_mortar' ||
+      (!style && ln === 5)
+    ) {
+      model.rotation.set(0.24, -0.78, 0.14);
+    } else if (style === 'bot_clockwork' || style === 'bot_scrap') {
+      model.rotation.set(0.16, -0.44, 0.04);
     } else if (style === 'gauntlet_iron' || style === 'gauntlet_nano') {
       model.rotation.set(0.55, -0.45, -0.35);
     } else if (style === 'chakram_star') {

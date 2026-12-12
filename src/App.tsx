@@ -60,6 +60,14 @@ function exitAppFullscreen(): void {
   }
 }
 
+function fmtCombatNum(n: number): string {
+  const v = Math.max(0, Math.round(n));
+  if (v >= 1_000_000_000) return `${(v / 1_000_000_000).toFixed(2).replace(/\.?0+$/, '')}B`;
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2).replace(/\.?0+$/, '')}M`;
+  if (v >= 10_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+  return v.toLocaleString('en');
+}
+
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const spRef = useRef<HTMLDivElement | null>(null);
@@ -70,14 +78,12 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [toastMsg, setToastMsg] = useState('');
   const [toastShow, setToastShow] = useState(false);
-  const [ticker, setTicker] = useState<{ msg: string; zoneIdx?: number }>({
-    msg: '🌟 กด 👥 รับศิษย์ ด้านล่างเพื่อรับศิษย์คนแรกเข้าสำนัก',
-  });
   const [modal, setModal] = useState<ActiveModal>(null);
   const [homeVisible, setHomeVisible] = useState(true);
   const [hudLTop, setHudLTop] = useState(64);
   const [spHeightPx, setSpHeightPx] = useState(72);
   const [isFullscreen, setIsFullscreen] = useState(() => !!getFullscreenElement());
+  const [combatOpen, setCombatOpen] = useState(true);
   const [engineSession, setEngineSession] = useState(0);
   const [, setUiTick] = useState(0);
 
@@ -125,9 +131,7 @@ export default function App() {
       onVictory: () => {
         setModal({ type: 'victory' });
       },
-      onTicker: (msg, zoneIdx) => {
-        setTicker({ msg, zoneIdx });
-      },
+      onTicker: () => {},
       onSelectActor: (actor) => {
         if (actor.kind === 'disciple') {
           setModal({ type: 'disciple', vsIdx: actor.vsIdx });
@@ -281,7 +285,7 @@ export default function App() {
               className="pan bar isClickable"
               role="button"
               tabIndex={0}
-              title="แตะเพื่อเปิดคลัง & เพิ่ม/ลดเงินและทรัพยากร"
+              title={`ความจุคลัง ${hud.capR} · แตะเพื่อเปิดคลังเก็บของ & จัดการทรัพยากร`}
               onClick={() => openModal({ type: 'manage', initialTab: 1 })}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -291,33 +295,29 @@ export default function App() {
               }}
             >
               <span className="era">{hud.eraText}</span>
-              <span className="g">
+              <span className="g" title="เหรียญสำนัก">
                 🪙 <b>{Math.floor(hud.gems).toLocaleString('en')}</b>
               </span>
-              <span className="r">
+              <span className="r" title={`ไม้ ${hud.wood}/${hud.capR}`}>
                 🪵 <b>{hud.wood}</b>
-                <span className="cap">/{hud.capR}</span>
               </span>
-              <span className="s">
+              <span className="s" title={`หิน ${hud.stone}/${hud.capR}`}>
                 🪨 <b>{hud.stone}</b>
-                <span className="cap">/{hud.capR}</span>
               </span>
-              <span className="d">
+              <span className="d" title={`ดิน ${hud.dirt}/${hud.capR}`}>
                 🟤 <b>{hud.dirt}</b>
-                <span className="cap">/{hud.capR}</span>
               </span>
-              <span className="w">
+              <span className="w" title={`น้ำ ${hud.water}/${hud.capR}`}>
                 💧 <b>{hud.water}</b>
-                <span className="cap">/{hud.capR}</span>
               </span>
-              <span className="f">
+              <span className="f" title="อาหาร">
                 🌾 <b>{hud.food}</b>
               </span>
               <span title={`ศิษย์เอกในสำนัก (สูงสุด ${hud.totalPopCap} คน)`}>
                 🌟 <b>{hud.popE}</b>
                 <span className="cap">/{hud.eliteCap}</span>
               </span>
-              <span className="e">
+              <span className="e" title="หินวิญญาณ">
                 🔮 <b>{Math.floor(engine?.sect.st.es ?? 0)}</b>
               </span>
             </div>
@@ -326,32 +326,25 @@ export default function App() {
               <button
                 type="button"
                 id="topStory"
-                className={`pan topStoryBtn${hud.unreadStoryCount > 0 ? ' hasUnread' : ''}`}
+                className={`pan topIconBtn topStoryBtn${hud.unreadStoryCount > 0 ? ' hasUnread' : ''}`}
                 title="บันทึกเนื้อเรื่องสำนัก"
+                aria-label="บันทึกเนื้อเรื่องสำนัก"
                 onClick={() => {
                   engine?.markStoriesRead();
                   openModal({ type: 'story' });
                 }}
               >
-                <span>📜 เนื้อเรื่อง</span>
+                <span>📜</span>
                 {hud.unreadStoryCount > 0 && (
                   <span className="topStoryBadge">{hud.unreadStoryCount}</span>
                 )}
               </button>
               <button
                 type="button"
-                id="topWh"
-                className="pan topIconBtn"
-                title="คลังเก็บของสำนัก"
-                onClick={() => openModal({ type: 'manage', initialTab: 1 })}
-              >
-                📦
-              </button>
-              <button
-                type="button"
                 id="topCfg"
                 className="pan topIconBtn"
                 title="ตั้งค่า & ระบบเกม"
+                aria-label="ตั้งค่าและระบบเกม"
                 onClick={() => openModal({ type: 'settings' }, true)}
               >
                 ⚙️
@@ -359,118 +352,108 @@ export default function App() {
             </div>
           </div>
 
-          {/* Sub-HUD Row: Left Quest/Ticker + Center/Right Monster Boss Bar */}
+          {/* Sub-HUD Row: Left Combat Status Table + Center Monster Boss Bar */}
           <div id="subHud" style={{ top: `${hudLTop}px` }}>
             <div id="hudL">
-              <div id="qb" className="pan">
-                <div className="qbMain">
-                  <span>🎯 {hud.questText}</span>
-                  {!hud.questDone && hud.questReward > 0 && (
-                    <span id="qrew">(รางวัล +💎{hud.questReward})</span>
+              {hud.combatRows.length > 0 && (
+                <div id="combatHud" className="pan">
+                  <div className="combatHudHead">
+                    <button
+                      type="button"
+                      className="combatHudToggle"
+                      title={combatOpen ? 'ย่อหน้าต่างสถานะต่อสู้' : 'ขยายหน้าต่างสถานะต่อสู้'}
+                      onClick={() => setCombatOpen((v) => !v)}
+                    >
+                      <span>⚔️ สถานะต่อสู้</span>
+                      <span className="combatHudCount">
+                        {hud.combatRows.filter((r) => r.st === 'raid').length}/{hud.combatRows.length}
+                      </span>
+                      <span className="combatHudArrow">{combatOpen ? '▾' : '▸'}</span>
+                    </button>
+                    {combatOpen && (
+                      <button
+                        type="button"
+                        className="combatHudReset"
+                        title="รีเซ็ตตัวเลขดาเมจ / รับดาเมจ / รักษา"
+                        onClick={() => engine?.resetCombatStats()}
+                      >
+                        ↺
+                      </button>
+                    )}
+                  </div>
+
+                  {combatOpen && (
+                    <div className="combatHudBody">
+                      <table className="combatHudTable">
+                        <thead>
+                          <tr>
+                            <th className="chColName">ศิษย์</th>
+                            <th className="chColIsl">เกาะ</th>
+                            <th className="chColNum" title="ทำดาเมจรวม">ดาเมจ</th>
+                            <th className="chColNum" title="รับดาเมจรวม">รับ</th>
+                            <th className="chColNum" title="รักษารวม">รักษา</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {hud.combatRows.map((r) => (
+                            <tr
+                              key={r.vsIdx}
+                              role="button"
+                              tabIndex={0}
+                              className={`combatHudRow${r.isFollowed ? ' isFollowed' : ''}${
+                                r.st === 'raid' ? ' isRaid' : ''
+                              }${r.ko ? ' isKo' : ''}`}
+                              title="กดเพื่อติดตามศิษย์คนนี้ (กดซ้ำเพื่อเลิกติดตาม)"
+                              onClick={() => engine?.toggleFollowDisciple(r.vsIdx)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  engine?.toggleFollowDisciple(r.vsIdx);
+                                }
+                              }}
+                            >
+                              <td className="chColName">
+                                <div className="chNameWrap">
+                                  <span className="chNameLine">
+                                    <span className="chIcon">{r.isFollowed ? '👁️' : r.icon}</span>
+                                    <span className="chName" style={{ color: r.color }}>
+                                      {r.name}
+                                    </span>
+                                  </span>
+                                  <div className="chHpTrack">
+                                    <div
+                                      className={`chHpFill${r.hpPct <= 30 ? ' isLow' : r.hpPct <= 60 ? ' isMid' : ''}`}
+                                      style={{ width: `${r.hpPct}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="chColIsl" title={r.islandTitle}>
+                                <span
+                                  className={`chIslTag${
+                                    r.st === 'raid' ? (r.ko ? ' isKo' : ' isRaid') : r.st === 'heal' ? ' isHeal' : ''
+                                  }`}
+                                >
+                                  {r.islandLabel}
+                                </span>
+                              </td>
+                              <td className="chColNum isDmg" title={Math.round(r.dmg).toLocaleString('en')}>
+                                {fmtCombatNum(r.dmg)}
+                              </td>
+                              <td className="chColNum isTaken" title={Math.round(r.taken).toLocaleString('en')}>
+                                {fmtCombatNum(r.taken)}
+                              </td>
+                              <td className="chColNum isHeal" title={Math.round(r.heal).toLocaleString('en')}>
+                                {fmtCombatNum(r.heal)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   )}
                 </div>
-                {hud.buildStatus ? (
-                  hud.buildStatus.mode === 'building' ? (
-                    <button
-                      type="button"
-                      className="qbGoalBox isActive isOneRow"
-                      title="แตะเพื่อดูหรือเปลี่ยนเป้าหมายก่อสร้าง"
-                      onClick={() => openModal({ type: 'buildings' })}
-                    >
-                      <div
-                        className="qbOneRowFill"
-                        style={{ width: `${Math.max(4, hud.buildStatus.pct)}%` }}
-                      />
-                      <div className="qbGoalHead">
-                        <span className="qbGoalTitle">
-                          {`🔨 ${hud.buildStatus.upgrade ? 'อัปเกรด' : 'สร้าง'}: ${hud.buildStatus.title}`}
-                        </span>
-                        <span className="qbGoalPct">
-                          {hud.buildStatus.remSec != null && hud.buildStatus.remSec > 0
-                            ? `${hud.buildStatus.pct}% · ${Math.max(1, Math.ceil(hud.buildStatus.remSec))}วิ`
-                            : `${hud.buildStatus.pct}%`}
-                        </span>
-                      </div>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="qbGoalBox"
-                      title="แตะเพื่อดูหรือเปลี่ยนเป้าหมายก่อสร้าง"
-                      onClick={() => openModal({ type: 'buildings' })}
-                    >
-                      <div className="qbGoalHead">
-                        <span className="qbGoalTitle">
-                          {`📐 เป้าหมาย${hud.buildStatus.upgrade ? 'อัปเกรด' : 'สร้าง'}: ${hud.buildStatus.title}${
-                            hud.buildStatus.pinned ? ' 📌' : ''
-                          }`}
-                        </span>
-                        <span className="qbGoalPct">
-                          {hud.buildStatus.mode === 'paused' ? '⏸️ หยุด' : `${hud.buildStatus.pct}%`}
-                        </span>
-                      </div>
-                      {hud.buildStatus.reqs && hud.buildStatus.reqs.length > 0 && (
-                        <div className="qbReqs">
-                          {hud.buildStatus.reqs.map((r, idx) => (
-                            <span key={idx} className={r.ok ? 'ok' : ''}>
-                              {r.icon} {r.have}/{r.need}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                      <div className="qbProg">
-                        <div
-                          className="qbProgFill"
-                          style={{ width: `${Math.max(4, hud.buildStatus.pct)}%` }}
-                        />
-                      </div>
-                    </button>
-                  )
-                ) : (
-                  hud.subGoalText &&
-                  hud.subGoalText !== hud.questText && (
-                    <div className="qbGoal">{hud.subGoalText}</div>
-                  )
-                )}
-              </div>
-              {hud.nextLockedZone && (
-                <button
-                  type="button"
-                  id="nextIslHud"
-                  className="pan"
-                  title="แตะเพื่อส่องดูเกาะอสูรถัดไปและเงื่อนไขสลายหมอก"
-                  onClick={() => {
-                    engine?.focusZone(hud.nextLockedZone!.idx);
-                    forceRefresh();
-                  }}
-                >
-                  <span className="nextIslTitle">
-                    🌫️ เกาะ {hud.nextLockedZone.idx + 1}: {hud.nextLockedZone.name}
-                  </span>
-                  <span className="nextIslReqs">
-                    {hud.nextLockedZone.idx > 0 && (
-                      <span className={hud.nextLockedZone.prevKilled ? 'ok' : ''}>
-                        บอส {hud.nextLockedZone.idx} {hud.nextLockedZone.prevKilled ? '✅' : '⏳'}
-                      </span>
-                    )}
-                    <span className={hud.nextLockedZone.maxLv >= hud.nextLockedZone.reqLv ? 'ok' : ''}>
-                      Lv.{hud.nextLockedZone.maxLv}/{hud.nextLockedZone.reqLv}{' '}
-                      {hud.nextLockedZone.maxLv >= hud.nextLockedZone.reqLv ? '✅' : '⏳'}
-                    </span>
-                  </span>
-                </button>
               )}
-              <div
-                id="tick"
-                onClick={() => {
-                  if (ticker.zoneIdx != null && engine) {
-                    engine.setViewIsland(1);
-                    engine.setZoneIndex(ticker.zoneIdx);
-                  }
-                }}
-              >
-                {ticker.msg}
-              </div>
             </div>
 
             {hud.viewIsl === 1 && bossZone && bossEntry && (
@@ -717,7 +700,7 @@ export default function App() {
                   <b>1. บังคับกล้อง 3D &amp; ติดตาม:</b> กดปุ่ม <b>✋ ย้าย / 🔄 หมุน</b> มุมขวาล่างเพื่อสลับโหมดลาก (หรือคลิกขวา/Shift+ลาก) · ถ่างนิ้ว/ลูกกลิ้งเพื่อซูม · แตะคน 1 ครั้งเพื่อ<b>ติดตาม</b>และเลือกเปิดดูข้อมูลได้ทันที
                 </div>
                 <div>
-                  <b>2. ศิษย์เอก &amp; 6 สายพลัง:</b> กด <b>👥 รับศิษย์ / ทำเนียบศิษย์</b> เพื่อรับศิษย์เข้าสำนัก ช่วง <b>Lv.1–9</b> ศิษย์ฝึกหัดจะช่วยตัดไม้ ขุดหิน ตักน้ำ ทำไร่ และสร้างตึกควบคู่กับการฝึกวิชา ก่อนจะสุ่มปลุก <b>1 ใน 6 สายพลัง</b> อัตโนมัติที่ Lv.10 (กระบี่, กายา, ธาตุ, โอสถ, ค่ายกล และ <b>สายบำรุง</b> — ออกรบเกาะอสูรได้ทุกสาย โดยสายบำรุงยังช่วยสร้างและบำรุงสำนักได้ไวขึ้นด้วย)
+                  <b>2. ศิษย์เอก &amp; 6 สายพลัง:</b> กด <b>👥 รับศิษย์ / ทำเนียบศิษย์</b> เพื่อรับศิษย์เข้าสำนัก ช่วง <b>Lv.1–9</b> ศิษย์ฝึกหัดจะช่วยตัดไม้ ขุดหิน ตักน้ำ ทำไร่ และสร้างตึกควบคู่กับการฝึกวิชา ก่อนจะสุ่มปลุก <b>1 ใน 6 สายพลัง</b> อัตโนมัติที่ Lv.10 (กระบี่, กายา, ธาตุ, โอสถ, ค่ายกล และ <b>สายช่าง</b> — ออกรบเกาะอสูรได้ทุกสาย โดยสายช่างใช้หุ่นกลเก่า/เครื่องยิงโบราณและช่วยสร้างสำนักได้ไวขึ้นด้วย)
                 </div>
                 <div>
                   <b>3. อาวุธและชุดประจำสาย:</b> ใช้ 🪙 หรือ 🔮 <b>สุ่มอาวุธ</b> หลากสไตล์ที่หอหลอมศาสตรา (เปลี่ยนท่าโจมตีพื้นฐานตามอาวุธ) และฟาร์มวัตถุดิบจากเกาะอสูรมาอัปเกรด <b>อาวุธ/หมวก/เกราะ/รองเท้า/กำไล</b> ประจำตัวศิษย์ทั้ง 5 ช่องในหน้าข้อมูลศิษย์

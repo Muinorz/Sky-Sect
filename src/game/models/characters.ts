@@ -379,7 +379,7 @@ const DEFAULT_STYLE_BY_LN: Record<number, string> = {
   2: 'staff_lotus',
   3: 'gourd_jade',
   4: 'bow_runic',
-  5: 'steward_mallet',
+  5: 'launcher_rust',
 };
 
 /**
@@ -992,7 +992,150 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
       mkMesh(gOcta(0.056, 0), 0xd49eff, 0, -0.04, 0.08, sw, 0x9040ff, { tex: 'none', roughness: 0.1, unique: true });
     },
   },
-  // --- Steward (5) ---
+  // --- Artisan / Mechanic (5): Antique Robots & Vintage Launchers ---
+  launcher_rust: {
+    auraPos: [0, 0.26, 0.42],
+    build: ({ sw }) => {
+      // Vintage Rusted Iron & Tarnished Brass Steam Hand-Launcher (+Z barrel)
+      mkMesh(gCyl(0.025, 0.028, 0.2, 6), 0x4e301a, 0, 0.04, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gBox(0.065, 0.075, 0.14), 0x6e472c, 0, 0.16, 0.01, sw, 0, METAL_STEEL);
+      // Oxidized iron boiler chamber along +Z
+      const body = mkMesh(gCyl(0.074, 0.082, 0.44, 8), 0x5c4230, 0, 0.25, 0.12, sw, 0x22140c, METAL_STEEL);
+      body.rotation.x = Math.PI / 2;
+      // Tarnished iron/brass reinforcing rings
+      for (const zPos of [-0.05, 0.12, 0.29]) {
+        const ring = mkMesh(gCyl(0.088, 0.088, 0.036, 8), zPos === 0.12 ? 0xa87e38 : 0x454c54, 0, 0.25, zPos, sw, 0x3a2810, METAL_GOLD);
+        ring.rotation.x = Math.PI / 2;
+      }
+      // Flared tarnished brass bell muzzle (+Z) + glowing coal-amber core
+      const muzzle = mkMesh(gCyl(0.104, 0.072, 0.14, 8), 0xb88b3a, 0, 0.25, 0.4, sw, 0x4a320c, METAL_GOLD);
+      muzzle.rotation.x = Math.PI / 2;
+      mkMesh(gOcta(0.048, 0), 0xff8c2e, 0, 0.25, 0.45, sw, 0xe85a10, { tex: 'none', roughness: 0.15, unique: true });
+      // Crooked rear steam chimney & glowing brass pressure gauge
+      const pipe = mkMesh(gCyl(0.022, 0.026, 0.16, 6), 0x7c5334, 0, 0.36, -0.06, sw, 0, METAL_STEEL);
+      pipe.rotation.x = -0.35;
+      mkMesh(gCyl(0.038, 0.038, 0.022, 8), 0xffb848, 0.082, 0.27, 0.06, sw, 0xe07818, { tex: 'none', unique: true }).rotation.z = Math.PI / 2;
+    },
+  },
+  bot_clockwork: {
+    auraPos: [0, 0.44, 0.12],
+    build: ({ sw }) => {
+      // Antique Tarnished Bronze & Patinated Copper Wind-Up Automaton (upright +Y, facing +Z)
+      mkMesh(gCyl(0.023, 0.025, 0.16, 6), 0x4e301a, 0, 0.03, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gCyl(0.115, 0.075, 0.045, 8), 0x9c7634, 0, 0.14, 0, sw, 0x44300c, METAL_GOLD);
+      // Patinated verdigris-copper riveted chassis torso
+      mkMesh(gBox(0.24, 0.22, 0.18), 0x4e7468, 0, 0.28, 0, sw, 0x162c24, METAL_STEEL);
+      mkMesh(gBox(0.255, 0.045, 0.195), 0xa87e38, 0, 0.21, 0, sw, 0x4a340e, METAL_GOLD);
+      // Exposed clockwork brass gear + glowing furnace chest core
+      const gear = mkMesh(gCyl(0.065, 0.065, 0.026, 8), 0xd8a842, 0, 0.29, 0.095, sw, 0x664400, METAL_GOLD);
+      gear.rotation.x = Math.PI / 2;
+      mkMesh(gOcta(0.042, 0), 0x5ef0d4, 0, 0.29, 0.115, sw, 0x18c4a8, { tex: 'none', roughness: 0.12, unique: true });
+      // Slightly crooked vintage brass automaton head facing +Z
+      const head = mkMesh(gBox(0.18, 0.14, 0.16), 0x9c7636, 0, 0.47, 0.01, sw, 0x3c280c, METAL_GOLD);
+      head.rotation.z = 0.05;
+      // Mismatched retro glowing lens eyes (cyan CRT + small amber dial)
+      const eyeL = mkMesh(gCyl(0.034, 0.034, 0.03, 8), 0x72f6ff, -0.044, 0.48, 0.092, sw, 0x20d0ff, { tex: 'none', unique: true });
+      eyeL.rotation.x = Math.PI / 2;
+      const eyeR = mkMesh(gCyl(0.024, 0.024, 0.028, 8), 0xffb844, 0.046, 0.46, 0.092, sw, 0xe87818, { tex: 'none', unique: true });
+      eyeR.rotation.x = Math.PI / 2;
+      // Bent copper antenna on head + glowing bulb
+      const ant = mkMesh(gCyl(0.008, 0.012, 0.14, 5), 0x8c5234, -0.04, 0.6, -0.01, sw, 0, METAL_GOLD);
+      ant.rotation.z = 0.18;
+      mkMesh(gIco(0.024, 0), 0xff8c32, -0.055, 0.67, -0.01, sw, 0xe85a10, { tex: 'none', unique: true });
+      // Brass wind-up key on its back (-Z)
+      const stem = mkMesh(gCyl(0.014, 0.014, 0.1, 6), 0xd8a842, 0, 0.29, -0.12, sw, 0x664400, METAL_GOLD);
+      stem.rotation.x = Math.PI / 2;
+      mkMesh(gTorus(0.04, 0.01, 4, 8), 0xe6b84c, 0, 0.33, -0.165, sw, 0x664400, METAL_GOLD).rotation.y = Math.PI / 2;
+      mkMesh(gTorus(0.04, 0.01, 4, 8), 0xe6b84c, 0, 0.25, -0.165, sw, 0x664400, METAL_GOLD).rotation.y = Math.PI / 2;
+      // Twin stubby forearm cannon pods aiming +Z
+      for (const s of [-1, 1]) {
+        const arm = mkMesh(gCyl(0.032, 0.036, 0.18, 6), 0x6a503a, s * 0.155, 0.29, 0.07, sw, 0, METAL_STEEL);
+        arm.rotation.x = Math.PI / 2;
+        const nozzle = mkMesh(gCyl(0.024, 0.03, 0.05, 6), 0xd8a842, s * 0.155, 0.29, 0.17, sw, 0x664400, METAL_GOLD);
+        nozzle.rotation.x = Math.PI / 2;
+      }
+    },
+  },
+  bot_scrap: {
+    auraPos: [0, 0.42, 0.12],
+    build: ({ sw }) => {
+      // Weathered Riveted Scrap-Iron Repair Robot (upright +Y, facing +Z)
+      mkMesh(gCyl(0.023, 0.025, 0.16, 6), 0x4e301a, 0, 0.03, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gBox(0.16, 0.04, 0.14), 0x525860, 0, 0.14, 0, sw, 0, METAL_STEEL);
+      // Welded dark-iron scrap torso + rusted patch plate
+      mkMesh(gBox(0.24, 0.22, 0.18), 0x464a50, 0, 0.28, 0, sw, 0x161a1e, METAL_STEEL);
+      const patch = mkMesh(gBox(0.14, 0.12, 0.025), 0x8a4c2a, 0.04, 0.27, 0.09, sw, 0, METAL_STEEL);
+      patch.rotation.z = -0.14;
+      // Exposed glowing emerald spirit-repair core cylinder on left chest
+      mkMesh(gCyl(0.032, 0.032, 0.14, 6), 0x68f49c, -0.065, 0.29, 0.095, sw, 0x20c868, { tex: 'none', unique: true });
+      // Cylindrical welded-bucket head + single large green repair-visor lens
+      mkMesh(gCyl(0.095, 0.105, 0.15, 8), 0x5c646e, 0, 0.47, 0, sw, 0x1c2228, METAL_STEEL);
+      mkMesh(gCyl(0.108, 0.108, 0.032, 8), 0x7c4828, 0, 0.54, 0, sw, 0, METAL_STEEL);
+      const visor = mkMesh(gCyl(0.045, 0.045, 0.032, 8), 0x74ffaa, 0, 0.47, 0.096, sw, 0x26d872, { tex: 'none', unique: true });
+      visor.rotation.x = Math.PI / 2;
+      // Rear exhaust chimney pipe
+      const exh = mkMesh(gCyl(0.02, 0.024, 0.22, 6), 0x6e4a32, -0.07, 0.41, -0.11, sw, 0, METAL_STEEL);
+      exh.rotation.x = -0.32;
+      // Left wrench-claw arm + Right copper blaster arm aiming +Z
+      const armL = mkMesh(gBox(0.055, 0.055, 0.2), 0x7a5638, -0.155, 0.28, 0.08, sw, 0, METAL_STEEL);
+      armL.rotation.x = 0.08;
+      mkMesh(gBox(0.09, 0.03, 0.07), 0xb88b3a, -0.155, 0.27, 0.2, sw, 0x4a320c, METAL_GOLD);
+      const armR = mkMesh(gCyl(0.034, 0.038, 0.22, 6), 0x4f7868, 0.155, 0.28, 0.08, sw, 0, METAL_STEEL);
+      armR.rotation.x = Math.PI / 2;
+      mkMesh(gOcta(0.028, 0), 0x68f49c, 0.155, 0.28, 0.21, sw, 0x1ec868, { tex: 'none', unique: true });
+    },
+  },
+  launcher_gatling: {
+    auraPos: [0, 0.26, 0.48],
+    build: ({ sw }) => {
+      // Antique Wood & Rusted-Iron 4-Barrel Clockwork Repeater (+Z)
+      mkMesh(gCyl(0.024, 0.026, 0.2, 6), 0x4e301a, 0, 0.04, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gBox(0.11, 0.11, 0.24), 0x5c3e26, 0, 0.24, -0.02, sw, 0, CLOTH_OPTS);
+      // Brass side gear flywheel & crank
+      const flywheel = mkMesh(gCyl(0.088, 0.088, 0.03, 10), 0xc49438, 0.08, 0.24, 0.02, sw, 0x52380c, METAL_GOLD);
+      flywheel.rotation.z = Math.PI / 2;
+      // 4 clustered oxidized-iron rotary barrels pointing +Z
+      for (const [bx, by] of [
+        [-0.032, 0.285],
+        [0.032, 0.285],
+        [-0.032, 0.22],
+        [0.032, 0.22],
+      ]) {
+        const b = mkMesh(gCyl(0.02, 0.022, 0.46, 6), 0x4b535e, bx, by, 0.3, sw, 0x161c22, METAL_STEEL);
+        b.rotation.x = Math.PI / 2;
+      }
+      // Riveted tarnished copper barrel clamps
+      for (const zClamp of [0.18, 0.36, 0.49]) {
+        const clamp = mkMesh(gCyl(0.068, 0.068, 0.034, 8), zClamp === 0.49 ? 0xc48c36 : 0x7c4a2e, 0, 0.252, zClamp, sw, 0x3a240e, METAL_GOLD);
+        clamp.rotation.x = Math.PI / 2;
+      }
+      mkMesh(gOcta(0.042, 0), 0xffb844, 0, 0.252, 0.54, sw, 0xe88018, { tex: 'none', unique: true });
+    },
+  },
+  launcher_mortar: {
+    auraPos: [0, 0.3, 0.44],
+    build: ({ sw }) => {
+      // Heavy Antique Tarnished-Bronze Siege Cannon / Bombard (+Z)
+      mkMesh(gCyl(0.026, 0.028, 0.2, 6), 0x4a2c16, 0, 0.04, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gBox(0.14, 0.075, 0.32), 0x583c24, 0, 0.16, 0.06, sw, 0, CLOTH_OPTS);
+      // Heavy pot-bellied copper-iron bombard barrel
+      const breech = mkMesh(gCyl(0.108, 0.095, 0.26, 10), 0x6e4a34, 0, 0.28, 0.02, sw, 0x26160c, METAL_STEEL);
+      breech.rotation.x = Math.PI / 2;
+      const bore = mkMesh(gCyl(0.12, 0.105, 0.28, 10), 0x8e6432, 0, 0.28, 0.27, sw, 0x38240c, METAL_GOLD);
+      bore.rotation.x = Math.PI / 2;
+      // Heavy rusted iron hoops & flared bronze lip
+      for (const zHoop of [-0.08, 0.12, 0.36]) {
+        const hoop = mkMesh(gTorus(0.114, 0.018, 4, 10), 0x3e444c, 0, 0.28, zHoop, sw, 0x14181e, METAL_STEEL);
+        hoop.position.z = zHoop;
+      }
+      const rim = mkMesh(gTorus(0.118, 0.022, 5, 12), 0xd4a23c, 0, 0.28, 0.415, sw, 0x664400, METAL_GOLD);
+      rim.position.z = 0.415;
+      // Glowing molten spirit-shell peeking at mouth + fuse spark on top
+      mkMesh(gIco(0.074, 0), 0xff6e2e, 0, 0.28, 0.43, sw, 0xe84210, { tex: 'none', roughness: 0.18, unique: true });
+      mkMesh(gOcta(0.032, 0), 0xffcc48, 0, 0.39, -0.06, sw, 0xff9220, { tex: 'none', unique: true });
+    },
+  },
+  // Legacy Steward hammers kept for old save compatibility
   steward_mallet: {
     auraPos: [0, 0.44, 0.04],
     build: ({ sw }) => {

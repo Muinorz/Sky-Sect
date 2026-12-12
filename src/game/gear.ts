@@ -433,39 +433,89 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
     },
   ],
 
-  // 5: สายบำรุง (Steward / Artisan Hammer — 3 styles)
+  // 5: สายช่าง (Artisan Clockwork Robots & Antique Launchers — 5 styles)
   5: [
     {
-      style: 'steward_mallet',
+      style: 'launcher_rust',
       ln: 5,
-      animGroup: 'hammer',
-      names: ['ค้อนไม้ช่างฝึกหัด', 'ค้อนทองเหลืองสายบำรุง', 'ค้อนหยกปฐพี', 'ค้อนเซียนบูรณะฟ้า'],
-      icon: '⚒️',
-      weights: [10, 8, 6, 4, 3, 3],
-      fxColor: 0xd8a848,
+      animGroup: 'launcher',
+      names: ['เครื่องยิงท่อเหล็กเก่า', 'เครื่องยิงทองเหลืองสนิม', 'ปืนใหญ่ไอน้ำโบราณ', 'มหาเครื่องยิงปราณนิรันดร์'],
+      icon: '🧨',
+      weights: [10, 8, 6, 4, 3, 5],
+      fxColor: 0xd88838,
       weight: 1.05,
     },
     {
-      style: 'hammer_earth_anvil',
+      style: 'bot_clockwork',
       ln: 5,
-      animGroup: 'hammer',
-      names: ['ค้อนทั่งศิลา', 'ค้อนทั่งเหล็กกล้า', 'ค้อนทั่งมังกรปฐพี', 'มหาค้อนทั่งสร้างภพ'],
-      icon: '🔨',
-      weights: [12, 10, 8, 2, 2, 3],
-      fxColor: 0xffb83c,
+      animGroup: 'bot',
+      names: ['หุ่นยนต์ไขลานเก่า', 'หุ่นกลทองเหลืองสนิม', 'หุ่นจักรกลโบราณ', 'มหาหุ่นยนต์บรรพกาล'],
+      icon: '🤖',
+      weights: [9, 7, 6, 5, 4, 6],
+      fxColor: 0x58e2c4,
       weight: 1.0,
     },
     {
-      style: 'hammer_jade_chisel',
+      style: 'bot_scrap',
       ln: 5,
-      animGroup: 'hammer',
-      names: ['ค้อนหยกช่างสวรรค์', 'ค้อนหยกปราณพฤกษา', 'ค้อนหยกพิทักษ์สำนัก', 'ค้อนเซียนหยกนิรันดร์'],
-      icon: '⚒️',
-      weights: [11, 8, 6, 6, 4, 3],
-      fxColor: 0x3ce89e,
+      animGroup: 'bot',
+      names: ['หุ่นเศษเหล็กสนิม', 'หุ่นซ่อมบำรุงโบราณ', 'หุ่นจักรกลปราณเขียว', 'หุ่นเซียนนิรันดร์กาล'],
+      icon: '🤖',
+      weights: [12, 6, 8, 4, 3, 5],
+      fxColor: 0x68f09c,
+      weight: 0.98,
+    },
+    {
+      style: 'launcher_gatling',
+      ln: 5,
+      animGroup: 'launcher',
+      names: ['เครื่องยิงเฟืองไม้ผุ', 'ปืนกลเฟืองลานเก่า', 'เครื่องยิงสี่ลำกล้องโบราณ', 'ป้อมปืนกลเซียนจักรกล'],
+      icon: '⚙️',
+      weights: [7, 10, 5, 6, 2, 6],
+      fxColor: 0xffb444,
+      weight: 0.98,
+    },
+    {
+      style: 'launcher_mortar',
+      ln: 5,
+      animGroup: 'launcher',
+      names: ['ปืนครกทองแดงเก่า', 'เครื่องยิงกระสุนศิลา', 'มหาปืนใหญ่สนิมเหล็ก', 'ปืนใหญ่ทลายนภาโบราณ'],
+      icon: '💣',
+      weights: [11, 11, 7, 2, 2, 5],
+      fxColor: 0xff6830,
       weight: 0.95,
     },
   ],
+};
+
+const LEGACY_ARTISAN_DEFS: Record<string, WeaponDef> = {
+  steward_mallet: {
+    style: 'steward_mallet',
+    ln: 5,
+    animGroup: 'hammer',
+    names: ['ค้อนไม้ช่างฝึกหัด', 'ค้อนทองเหลืองสายบำรุง', 'ค้อนหยกปฐพี', 'ค้อนเซียนบูรณะฟ้า'],
+    icon: '⚒️',
+    weights: [10, 8, 6, 4, 3, 3],
+    fxColor: 0xd8a848,
+  },
+  hammer_earth_anvil: {
+    style: 'hammer_earth_anvil',
+    ln: 5,
+    animGroup: 'hammer',
+    names: ['ค้อนทั่งศิลา', 'ค้อนทั่งเหล็กกล้า', 'ค้อนทั่งมังกรปฐพี', 'มหาค้อนทั่งสร้างภพ'],
+    icon: '🔨',
+    weights: [12, 10, 8, 2, 2, 3],
+    fxColor: 0xffb83c,
+  },
+  hammer_jade_chisel: {
+    style: 'hammer_jade_chisel',
+    ln: 5,
+    animGroup: 'hammer',
+    names: ['ค้อนหยกช่างสวรรค์', 'ค้อนหยกปราณพฤกษา', 'ค้อนหยกพิทักษ์สำนัก', 'ค้อนเซียนหยกนิรันดร์'],
+    icon: '⚒️',
+    weights: [11, 8, 6, 6, 4, 3],
+    fxColor: 0x3ce89e,
+  },
 };
 
 const WEAPON_BY_STYLE: Record<string, WeaponDef> = (() => {
@@ -496,7 +546,12 @@ export type WeaponCombatFxStyle =
   | 'alchemy_censer'
   | 'alchemy_bell'
   | 'alchemy_scroll'
-  | 'bow';
+  | 'bow'
+  | 'launcher_rust'
+  | 'launcher_gatling'
+  | 'launcher_mortar'
+  | 'bot_clockwork'
+  | 'bot_scrap';
 
 export interface WeaponCombatProfile {
   style: string;
@@ -926,6 +981,82 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     critBonus: 0.16,
     fxStyle: 'shield_throw',
   },
+  launcher_rust: {
+    style: 'launcher_rust',
+    label: 'ยิงปืนใหญ่ไอน้ำเก่า 2 เป้า',
+    moves: ['ยิงลูกเหล็กสนิม', 'ยิงกระสุนไอน้ำ', 'ยิงปืนครกอัดพื้น', 'ยิงเจาะเกราะแรงดัน', 'ระดมยิงท่อเก่า 360°', 'มหาลูกไฟท่อโบราณ'],
+    isRanged: true,
+    rangeMinion: 1.24,
+    rangeBoss: 1.56,
+    comfortDist: 0.9,
+    aoeTargets: 2,
+    aoeRatio: 0.78,
+    dmgMul: 1.06,
+    spdMul: 0.98,
+    critBonus: 0.08,
+    fxStyle: 'launcher_rust',
+  },
+  bot_clockwork: {
+    style: 'bot_clockwork',
+    label: 'หุ่นยนต์ไขลานเก่าปล่อยลำแสง',
+    moves: ['ปล่อยหุ่นกลยิง', 'เลเซอร์ตาเดียวเก่า', 'หุ่นกระโดดทุบพื้น', 'ชาร์จแกนไขลานพุ่งยิง', 'ปลดปล่อยเฟืองรอบทิศ', 'โอเวอร์โหลดหุ่นโบราณ'],
+    isRanged: true,
+    rangeMinion: 1.28,
+    rangeBoss: 1.62,
+    comfortDist: 0.94,
+    aoeTargets: 2,
+    aoeRatio: 0.8,
+    dmgMul: 1.04,
+    spdMul: 0.9,
+    critBonus: 0.12,
+    fxStyle: 'bot_clockwork',
+  },
+  bot_scrap: {
+    style: 'bot_scrap',
+    label: 'หุ่นเศษเหล็กโบราณยิง & ซ่อมทีม',
+    moves: ['ยิงคีมเหล็กเก่า', 'คลื่นซ่อมบำรุงทีม', 'ทุบประแจยักษ์', 'ยิงประกายเชื่อมเหล็ก', 'พายุอะไหล่หมุน', 'หุ่นซ่อมฟื้นฟ้าดิน'],
+    isRanged: true,
+    rangeMinion: 1.22,
+    rangeBoss: 1.54,
+    comfortDist: 0.9,
+    aoeTargets: 3,
+    aoeRatio: 0.74,
+    dmgMul: 1.02,
+    spdMul: 0.94,
+    critBonus: 0.08,
+    teamHealPct: 0.024,
+    fxStyle: 'bot_scrap',
+  },
+  launcher_gatling: {
+    style: 'launcher_gatling',
+    label: 'ปืนกลเฟืองเก่ากราดยิง 3 เป้า',
+    moves: ['รัวกระสุนเฟืองเก่า', 'ยิงกราดสี่ลำกล้อง', 'พายุตะปูเหล็กร้อน', 'ยิงทะลุเกราะต่อเนื่อง', 'กราดยิงกวาดค่ายกล', 'ปลดล็อกลานยิงถล่มฟ้า'],
+    isRanged: true,
+    rangeMinion: 1.36,
+    rangeBoss: 1.7,
+    comfortDist: 1.0,
+    aoeTargets: 3,
+    aoeRatio: 0.76,
+    dmgMul: 1.02,
+    spdMul: 0.82,
+    critBonus: 0.14,
+    fxStyle: 'launcher_gatling',
+  },
+  launcher_mortar: {
+    style: 'launcher_mortar',
+    label: 'ปืนครกโบราณถล่มวงกว้าง 4 เป้า',
+    moves: ['ยิงลูกปรายทองแดง', 'ยิงระเบิดควันดำ', 'ยิงปืนครกถล่มพสุธา', 'กระสุนเจาะป้อมเหล็ก', 'ปืนใหญ่หมุนระเบิดวง', 'มหาลูกไฟปืนใหญ่โบราณ'],
+    isRanged: true,
+    rangeMinion: 1.38,
+    rangeBoss: 1.72,
+    comfortDist: 1.02,
+    aoeTargets: 4,
+    aoeRatio: 0.8,
+    dmgMul: 1.18,
+    spdMul: 1.08,
+    critBonus: 0.12,
+    fxStyle: 'launcher_mortar',
+  },
   steward_mallet: {
     style: 'steward_mallet',
     label: 'ค้อนเซียนฟาดวงกว้าง 3 เป้า',
@@ -974,22 +1105,14 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
   },
 };
 
-export const STEWARD_TOOL_DEF: WeaponDef = {
-  style: 'steward_mallet',
-  ln: 5,
-  animGroup: 'hammer',
-  names: ['ค้อนไม้ช่างฝึกหัด', 'ค้อนทองเหลืองสายบำรุง', 'ค้อนหยกปฐพี', 'ค้อนเซียนบูรณะฟ้า'],
-  icon: '⚒️',
-  weights: [10, 8, 6, 4, 3, 3],
-  fxColor: 0xd8a848,
-};
+export const STEWARD_TOOL_DEF: WeaponDef = WEAPON_CATALOG[5][0];
 
 export function getDefaultWeaponStyle(ln: number): string {
   if (ln === 1) return 'shield_xianxia';
   if (ln === 2) return 'staff_lotus';
   if (ln === 3) return 'gourd_jade';
   if (ln === 4) return 'bow_runic';
-  if (ln === 5) return 'steward_mallet';
+  if (ln === 5) return 'launcher_rust';
   return 'sword_classic';
 }
 
@@ -1000,7 +1123,7 @@ export function getWeaponCombatProfile(d?: DiscipleData | null): WeaponCombatPro
 
 export function getWeaponDef(style?: string): WeaponDef | undefined {
   if (!style) return undefined;
-  return WEAPON_BY_STYLE[style] || (style === 'steward_mallet' ? STEWARD_TOOL_DEF : undefined);
+  return WEAPON_BY_STYLE[style] || LEGACY_ARTISAN_DEFS[style];
 }
 
 export function getDefaultWeaponAnimGroup(ln: number): WeaponAnimGroup {
@@ -1008,7 +1131,7 @@ export function getDefaultWeaponAnimGroup(ln: number): WeaponAnimGroup {
   if (ln === 2) return 'staff';
   if (ln === 3) return 'alchemy';
   if (ln === 4) return 'bow';
-  if (ln === 5) return 'hammer';
+  if (ln === 5) return 'launcher';
   return 'sword';
 }
 
@@ -1078,7 +1201,7 @@ export const LINEAGE_ARMOR_BIAS: Record<number, number[]> = {
   2: [0.95, 1.25, 0.85, 1.05, 1.5, 0.5], // สายธาตุ: ปราณ + ATK
   3: [1.3, 0.75, 1.15, 0.95, 1.45, 0.5], // สายโอสถ: HP + ปราณ + DEF
   4: [1.0, 1.05, 1.15, 1.0, 0.9, 1.65], // สายค่ายกล: กล + DEF
-  5: [1.35, 0.8, 1.25, 1.2, 0.9, 1.1], // สายบำรุง: HP + DEF + SPD
+  5: [1.35, 0.85, 1.2, 1.15, 0.9, 1.25], // สายช่าง: HP + DEF + กล + SPD
 };
 
 export const LINEAGE_ARMOR_ELEMENT: Record<number, ForgeElement | undefined> = {
@@ -1229,6 +1352,31 @@ export function ensureDiscipleGear(d: DiscipleData): boolean {
       changed = true;
     } else if (slot === 'weapon' && (!cur.style || !getWeaponDef(cur.style))) {
       cur.style = getDefaultWeaponStyle(d.ln);
+      changed = true;
+    } else if (
+      slot === 'weapon' &&
+      d.ln === 5 &&
+      cur.personal &&
+      cur.style &&
+      LEGACY_ARTISAN_DEFS[cur.style]
+    ) {
+      const rar = rarityForGearLevel(cur.lv || 1, cur.rarity);
+      const nextStyle = getDefaultWeaponStyle(5);
+      const nextDef = getWeaponDef(nextStyle)!;
+      const elDef = cur.element ? FORGE_ELEMENT_MAP[cur.element] : undefined;
+      const suffix = elDef ? `·${elDef.name}` : '';
+      cur.style = nextStyle;
+      cur.icon = nextDef.icon;
+      cur.fxColor = nextDef.fxColor;
+      cur.name = `${nextDef.names[rar]}${suffix}`;
+      cur.stats = computeGearStats({
+        slot: 'weapon',
+        lv: cur.lv || 1,
+        rarity: rar,
+        ln: 5,
+        style: nextStyle,
+        element: cur.element,
+      });
       changed = true;
     }
   }

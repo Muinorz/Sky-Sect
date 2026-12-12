@@ -49,22 +49,21 @@ interface RosterModalProps {
 }
 
 const DISCIPLE_TABLE_COLS = [
-  { key: 'id', label: '#', width: 44, align: 'center' },
-  { key: 'name', label: 'ศิษย์เอก', width: 176, align: 'left' },
-  { key: 'lv', label: 'เลเวล', width: 58, align: 'center' },
-  { key: 'tier', label: 'ขั้น', width: 92, align: 'center' },
-  { key: 'ln', label: 'สายพลัง', width: 104, align: 'left' },
-  { key: 'cp', label: 'พลังรบ (CP)', width: 98, align: 'right' },
-  { key: 'hp', label: 'HP', width: 116, align: 'right' },
-  { key: 'atk', label: 'ATK', width: 72, align: 'right' },
-  { key: 'def', label: 'DEF', width: 72, align: 'right' },
-  { key: 'spd', label: 'SPD', width: 68, align: 'right' },
-  { key: 'qi', label: 'ปราณ', width: 72, align: 'right' },
-  { key: 'arr', label: 'ค่ายกล', width: 72, align: 'right' },
-  { key: 'gear', label: 'ชุด & อาวุธ', width: 144, align: 'center' },
-  { key: 'xp', label: 'EXP', width: 94, align: 'center' },
-  { key: 'status', label: 'สถานะ', width: 96, align: 'center' },
-  { key: 'pill', label: 'ทะลวงขั้น', width: 104, align: 'center' },
+  { key: 'name', label: 'ศิษย์เอก', width: 112, align: 'left' },
+  { key: 'lv', label: 'เลเวล', width: 56, align: 'center' },
+  { key: 'tier', label: 'ขั้น', width: 88, align: 'center' },
+  { key: 'ln', label: 'สายพลัง', width: 100, align: 'left' },
+  { key: 'cp', label: 'พลังรบ (CP)', width: 96, align: 'right' },
+  { key: 'hp', label: 'HP', width: 112, align: 'right' },
+  { key: 'atk', label: 'ATK', width: 68, align: 'right' },
+  { key: 'def', label: 'DEF', width: 68, align: 'right' },
+  { key: 'spd', label: 'SPD', width: 64, align: 'right' },
+  { key: 'qi', label: 'ปราณ', width: 68, align: 'right' },
+  { key: 'arr', label: 'ค่ายกล', width: 68, align: 'right' },
+  { key: 'gear', label: 'ชุด & อาวุธ', width: 140, align: 'center' },
+  { key: 'xp', label: 'EXP', width: 90, align: 'center' },
+  { key: 'status', label: 'สถานะ', width: 92, align: 'center' },
+  { key: 'pill', label: 'ทะลวงขั้น', width: 100, align: 'center' },
 ] as const;
 
 const DISCIPLE_TABLE_WIDTH = DISCIPLE_TABLE_COLS.reduce((sum, c) => sum + c.width, 0);
@@ -179,258 +178,255 @@ export function RosterModal({
   return (
     <div className="ov" onClick={onClose}>
       <div className="card cardSteady cardRoster" onClick={(e) => e.stopPropagation()}>
-        <div className="cardHead">
-          <div className="detailHeadTop">
-            <h2 style={{ margin: 0 }}>👥 ทำเนียบศิษย์สำนัก</h2>
-            <span className="detailCpPill">⚔️ {engine.sect.sectCP().toLocaleString('en')}</span>
+        <div className="cardHead rosterHead">
+          <div className="rosterHeadRow">
+            <div className="rosterHeadTitleWrap">
+              <h2>👥 ทำเนียบศิษย์</h2>
+              <div className="rosterHeadStats">
+                <span>
+                  🌟 <b>{el.length}/{elCap}</b>
+                </span>
+                <span className="rosterHeadCp">⚔️ {engine.sect.sectCP().toLocaleString('en')}</span>
+                <span>🪙 {Math.floor(engine.gems).toLocaleString('en')}</span>
+                <span>🔮 {Math.floor(engine.sect.st.es)}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              className={`btn sm rosterRecruitBtn${qCount > 0 ? ' isFree' : ''}`}
+              disabled={isElFull || !canAffordDisciple}
+              title="Lv.1–9 ช่วยงานสำนักควบคู่ฝึกวิชา · Lv.10 ปลุก 1 ใน 6 สาย"
+              onClick={() => {
+                const res = engine.recruitDirectDisciple();
+                if (res) onRefresh();
+              }}
+            >
+              {isElFull
+                ? `🏠 เต็ม ${el.length}/${elCap}`
+                : qCount > 0
+                ? `🎁 รับศิษย์ฟรี (${qCount})`
+                : `🌟 รับศิษย์ (${discipleCost}🪙)`}
+            </button>
           </div>
-          <div className="cardSubMeta">
-            🌟 ศิษย์เอก <b>{el.length}/{elCap}</b> คน (สูงสุด {engine.world.totalPopCap} คน) · 🪙{' '}
-            <b>{Math.floor(engine.gems).toLocaleString('en')}</b> · 🔮{' '}
-            <b>{Math.floor(engine.sect.st.es)}</b>
+
+          <div className="rosterToolbar">
+            <div className="rosterSummaryLine" title="Lv.1–9 ช่วยงานสำนักควบคู่ฝึกวิชา · Lv.10 ปลุก 1 ใน 6 สาย (สายช่างช่วยสร้างไวขึ้น)">
+              <span>⚔️ ปลุกสาย {awakenedCount}</span>
+              <span>·</span>
+              <span>🔧 ช่าง {stewardCount}</span>
+              <span>·</span>
+              <span>🔨 ฝึกหัด {apprenticeCount}</span>
+            </div>
+            <select
+              className="rosterSortSelect"
+              aria-label="เรียงลำดับศิษย์เอก"
+              value={sortKey}
+              onChange={(e) => setSortKey(e.target.value as RosterSortKey)}
+            >
+              <option value="cp">เรียง: พลังรบ (CP)</option>
+              <option value="lv">เรียง: เลเวลสูงสุด</option>
+              <option value="pill">เรียง: พร้อมทะลวงขั้น</option>
+              <option value="name">เรียง: ชื่อ (ก-ฮ)</option>
+              <option value="id">เรียง: ลำดับ (#)</option>
+            </select>
           </div>
         </div>
 
         <div className="cardBody rosterCardBody">
-          <div className="rosterFeed">
-            <div className="rosterRecruitBar">
-              <div className="rosterRecruitCard isDisciple">
-                <div className="rosterRecruitInfo">
-                  <b>
-                    🌟 รับศิษย์เอก ({el.length}/{elCap})
-                  </b>
-                  <small>Lv.1–9 ช่วยงานสำนักควบคู่ฝึกวิชา · Lv.10 ปลุก 1 ใน 6 สาย (ร่วมรบทุกสาย · สายบำรุงช่วยสร้างไวขึ้น)</small>
-                </div>
-                <button
-                  type="button"
-                  className={`btn sm rosterRecruitBtn${qCount > 0 ? ' isFree' : ''}`}
-                  disabled={isElFull || !canAffordDisciple}
-                  onClick={() => {
-                    const res = engine.recruitDirectDisciple();
-                    if (res) onRefresh();
-                  }}
-                >
-                  {isElFull
-                    ? `🏠 เต็ม ${el.length}/${elCap}`
-                    : qCount > 0
-                    ? `🎁 รับศิษย์ฟรี (${qCount})`
-                    : `🌟 รับศิษย์ (${discipleCost}🪙)`}
-                </button>
-              </div>
+          {sortedRows.length === 0 ? (
+            <div className="rosterEmpty">
+              ยังไม่มีศิษย์เอกในสำนัก — กดปุ่มรับศิษย์ด้านบนได้เลย
             </div>
-
-            <div className="rosterGroupBar">
-              <div className="rosterGroupTitle">
-                <span>🌟 ศิษย์เอก</span>
-                <small>
-                  {el.length}/{elCap} คน · ⚔️ปลุกสาย {awakenedCount} · ⚒️บำรุง {stewardCount} · 🔨ฝึกหัด {apprenticeCount}
-                </small>
-              </div>
-              <select
-                className="rosterSortSelect"
-                aria-label="เรียงลำดับศิษย์เอก"
-                value={sortKey}
-                onChange={(e) => setSortKey(e.target.value as RosterSortKey)}
+          ) : (
+            <div className="rosterTableScroll">
+              <table
+                className="rosterTable"
+                style={{ width: `${DISCIPLE_TABLE_WIDTH}px` }}
               >
-                <option value="cp">เรียง: พลังรบ (CP)</option>
-                <option value="lv">เรียง: เลเวลสูงสุด</option>
-                <option value="pill">เรียง: พร้อมทะลวงขั้น</option>
-                <option value="name">เรียง: ชื่อ (ก-ฮ)</option>
-                <option value="id">เรียง: ลำดับ (#)</option>
-              </select>
-            </div>
-
-            {sortedRows.length === 0 ? (
-              <div className="rosterEmpty">
-                ยังไม่มีศิษย์เอกในสำนัก — กดปุ่มรับศิษย์ด้านบนได้เลย
-              </div>
-            ) : (
-              <div className="rosterTableScroll">
-                <table
-                  className="rosterTable"
-                  style={{ width: `${DISCIPLE_TABLE_WIDTH}px` }}
-                >
-                  <colgroup>
+                <colgroup>
+                  {DISCIPLE_TABLE_COLS.map((col) => (
+                    <col key={col.key} style={{ width: `${col.width}px` }} />
+                  ))}
+                </colgroup>
+                <thead>
+                  <tr>
                     {DISCIPLE_TABLE_COLS.map((col) => (
-                      <col key={col.key} style={{ width: `${col.width}px` }} />
+                      <th
+                        key={col.key}
+                        className={`is-${col.align}${col.key === 'name' ? ' is-sticky-name' : ''}`}
+                      >
+                        {col.label}
+                      </th>
                     ))}
-                  </colgroup>
-                  <thead>
-                    <tr>
-                      {DISCIPLE_TABLE_COLS.map((col) => (
-                        <th key={col.key} className={`is-${col.align}`}>
-                          {col.label}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sortedRows.map((row) => {
-                      const {
-                        vsIdx,
-                        id,
-                        d,
-                        stats,
-                        maxHp,
-                        curHp,
-                        cost,
-                        cp,
-                        eqCnt,
-                        xpPct,
-                        needLv,
-                        isMaxTier,
-                        lvReady,
-                        canPill,
-                        stLabel,
-                        hasBuff,
-                      } = row;
-                      const tc = TH[Math.min(4, d.t || 0)] || TH[0];
-                      const lnText =
-                        d.ln < 0
-                          ? '👤 รอ Lv.10'
-                          : `${LN[d.ln].i} ${LN[d.ln].n.replace('สาย', '')}`;
+                  </tr>
+                </thead>
+                <tbody>
+                  {sortedRows.map((row) => {
+                    const {
+                      vsIdx,
+                      id,
+                      d,
+                      stats,
+                      maxHp,
+                      curHp,
+                      cost,
+                      cp,
+                      eqCnt,
+                      xpPct,
+                      needLv,
+                      isMaxTier,
+                      lvReady,
+                      canPill,
+                      stLabel,
+                      hasBuff,
+                    } = row;
+                    const tc = TH[Math.min(4, d.t || 0)] || TH[0];
+                    const lnText =
+                      d.ln < 0
+                        ? '👤 รอ Lv.10'
+                        : `${LN[d.ln].i} ${LN[d.ln].n.replace('สาย', '')}`;
 
-                      return (
-                        <tr
-                          key={`d-${vsIdx}`}
-                          className="rosterTr isDisciple"
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => onSelectDisciple(vsIdx, 'all')}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              onSelectDisciple(vsIdx, 'all');
-                            }
-                          }}
+                    return (
+                      <tr
+                        key={`d-${vsIdx}`}
+                        className="rosterTr isDisciple"
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => onSelectDisciple(vsIdx, 'all')}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onSelectDisciple(vsIdx, 'all');
+                          }
+                        }}
+                      >
+                        <td
+                          className="is-left is-sticky-name"
+                          title={`#${id} · ${TN[d.t] || 'ศิษย์ฝึกหัด'} · ${d.name || `#${id}`}`}
                         >
-                          <td className="is-center">
+                          <div className="rtPersonCell">
+                            <span className="rrPortrait" style={{ borderColor: tc }}>
+                              <CharacterPortrait
+                                kind="disciple"
+                                disciple={d}
+                                vsIdx={vsIdx}
+                                ln={d.ln}
+                                accentColor={tc}
+                                alt={d.name || `#${id}`}
+                              />
+                            </span>
                             <span className="rrIdx">#{id}</span>
-                          </td>
-                          <td className="is-left" title={`${TN[d.t] || 'ศิษย์ฝึกหัด'} · ${d.name || `#${id}`}`}>
-                            <div className="rtPersonCell">
-                              <span className="rrPortrait" style={{ borderColor: tc }}>
-                                <CharacterPortrait
-                                  kind="disciple"
-                                  disciple={d}
-                                  vsIdx={vsIdx}
-                                  ln={d.ln}
-                                  accentColor={tc}
-                                  alt={d.name || `#${id}`}
-                                />
-                              </span>
-                              <span className="rrName" style={{ color: tc }}>
-                                {d.name || `#${id}`}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="is-center">
-                            <span className="rrTag">Lv.{d.lv}</span>
-                          </td>
-                          <td className="is-center">
-                            <span className="rrTier" style={{ color: tc }}>{TN[d.t]}</span>
-                          </td>
-                          <td
-                            className="is-left"
-                            title={d.ln < 0 ? 'ปลุกสายพลังอัตโนมัติเมื่อถึง Lv.10' : LN[d.ln].n}
+                            <span className="rrName" style={{ color: tc }}>
+                              {d.name || `#${id}`}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="is-center">
+                          <span className="rrTag">Lv.{d.lv}</span>
+                        </td>
+                        <td className="is-center">
+                          <span className="rrTier" style={{ color: tc }}>{TN[d.t]}</span>
+                        </td>
+                        <td
+                          className="is-left"
+                          title={d.ln < 0 ? 'ปลุกสายพลังอัตโนมัติเมื่อถึง Lv.10' : LN[d.ln].n}
+                        >
+                          <span className="rrCellText">{lnText}</span>
+                        </td>
+                        <td className="is-right" title={`พลังรบ ${cp.toLocaleString('en')}`}>
+                          <span className="rrCp">⚔️ {cp.toLocaleString('en')}</span>
+                        </td>
+                        <td className="is-right" title={`พลังชีวิต ${curHp}/${maxHp}`}>
+                          <span className="rrStat">
+                            ❤️ {fmtCompact(curHp)}/{fmtCompact(maxHp)}
+                          </span>
+                        </td>
+                        <td className="is-right" title={`โจมตี ${Math.round(stats[1])}`}>
+                          <span className="rrStat">{fmtCompact(stats[1])}</span>
+                        </td>
+                        <td className="is-right" title={`ป้องกัน ${Math.round(stats[2])}`}>
+                          <span className="rrStat">{fmtCompact(stats[2])}</span>
+                        </td>
+                        <td className="is-right" title={`ความเร็ว ${Math.round(stats[3])}`}>
+                          <span className="rrStat">{fmtCompact(stats[3])}</span>
+                        </td>
+                        <td className="is-right" title={`พลังปราณ ${Math.round(stats[4])}`}>
+                          <span className="rrStat">{fmtCompact(stats[4])}</span>
+                        </td>
+                        <td className="is-right" title={`ค่ายกล ${Math.round(stats[5])}`}>
+                          <span className="rrStat">{fmtCompact(stats[5])}</span>
+                        </td>
+                        <td className="is-center">
+                          <span className="rrGearStrip" title={`อุปกรณ์ ${eqCnt}/5 ชิ้น`}>
+                            {GEAR_SLOTS.map((sl) => {
+                              const it = d.eq?.[sl];
+                              return (
+                                <span
+                                  key={sl}
+                                  className={`rrEqSlot${it ? ' on' : ''}`}
+                                  style={it ? { borderColor: GEAR_RARITY_COLOR[it.rarity] } : undefined}
+                                  title={
+                                    it
+                                      ? `${GEAR_SLOT_LABEL[sl]}: ${it.name} Lv.${it.lv || 1}`
+                                      : `${GEAR_SLOT_LABEL[sl]}: ว่าง`
+                                  }
+                                >
+                                  {GEAR_SLOT_ICON[sl]}
+                                </span>
+                              );
+                            })}
+                            <span className="rrEqCnt">{eqCnt}/5</span>
+                          </span>
+                        </td>
+                        <td className="is-center" title={`EXP ${Math.round(xpPct)}%`}>
+                          <div className="rtXpCell">
+                            <span className="rrXpBar">
+                              <i style={{ width: `${xpPct}%` }} />
+                            </span>
+                            <span className="rtXpPct">{Math.round(xpPct)}%</span>
+                          </div>
+                        </td>
+                        <td className="is-center" title={row.activity}>
+                          <span
+                            className={`rtStBadge rrStatus${
+                              d.ko ? ' isKo' : d.st === 'raid' ? ' isRaid' : d.st === 'heal' ? ' isHeal' : ''
+                            }`}
                           >
-                            <span className="rrCellText">{lnText}</span>
-                          </td>
-                          <td className="is-right" title={`พลังรบ ${cp.toLocaleString('en')}`}>
-                            <span className="rrCp">⚔️ {cp.toLocaleString('en')}</span>
-                          </td>
-                          <td className="is-right" title={`พลังชีวิต ${curHp}/${maxHp}`}>
-                            <span className="rrStat">
-                              ❤️ {fmtCompact(curHp)}/{fmtCompact(maxHp)}
-                            </span>
-                          </td>
-                          <td className="is-right" title={`โจมตี ${Math.round(stats[1])}`}>
-                            <span className="rrStat">{fmtCompact(stats[1])}</span>
-                          </td>
-                          <td className="is-right" title={`ป้องกัน ${Math.round(stats[2])}`}>
-                            <span className="rrStat">{fmtCompact(stats[2])}</span>
-                          </td>
-                          <td className="is-right" title={`ความเร็ว ${Math.round(stats[3])}`}>
-                            <span className="rrStat">{fmtCompact(stats[3])}</span>
-                          </td>
-                          <td className="is-right" title={`พลังปราณ ${Math.round(stats[4])}`}>
-                            <span className="rrStat">{fmtCompact(stats[4])}</span>
-                          </td>
-                          <td className="is-right" title={`ค่ายกล ${Math.round(stats[5])}`}>
-                            <span className="rrStat">{fmtCompact(stats[5])}</span>
-                          </td>
-                          <td className="is-center">
-                            <span className="rrGearStrip" title={`อุปกรณ์ ${eqCnt}/5 ชิ้น`}>
-                              {GEAR_SLOTS.map((sl) => {
-                                const it = d.eq?.[sl];
-                                return (
-                                  <span
-                                    key={sl}
-                                    className={`rrEqSlot${it ? ' on' : ''}`}
-                                    style={it ? { borderColor: GEAR_RARITY_COLOR[it.rarity] } : undefined}
-                                    title={
-                                      it
-                                        ? `${GEAR_SLOT_LABEL[sl]}: ${it.name} Lv.${it.lv || 1}`
-                                        : `${GEAR_SLOT_LABEL[sl]}: ว่าง`
-                                    }
-                                  >
-                                    {GEAR_SLOT_ICON[sl]}
-                                  </span>
-                                );
-                              })}
-                              <span className="rrEqCnt">{eqCnt}/5</span>
-                            </span>
-                          </td>
-                          <td className="is-center" title={`EXP ${Math.round(xpPct)}%`}>
-                            <div className="rtXpCell">
-                              <span className="rrXpBar">
-                                <i style={{ width: `${xpPct}%` }} />
-                              </span>
-                              <span className="rtXpPct">{Math.round(xpPct)}%</span>
-                            </div>
-                          </td>
-                          <td className="is-center" title={row.activity}>
-                            <span
-                              className={`rtStBadge rrStatus${
-                                d.ko ? ' isKo' : d.st === 'raid' ? ' isRaid' : d.st === 'heal' ? ' isHeal' : ''
-                              }`}
+                            {stLabel}
+                            {hasBuff ? '✨' : ''}
+                          </span>
+                        </td>
+                        <td className="is-center" onClick={(e) => e.stopPropagation()}>
+                          {isMaxTier ? (
+                            <span className="rrMaxTier">✨ ขั้นสูงสุด</span>
+                          ) : (
+                            <button
+                              type="button"
+                              className={`pillBtn rtPillBtn rrActBtn${!canPill ? ' off' : ''}`}
+                              disabled={!lvReady}
+                              title={
+                                !lvReady
+                                  ? `ต้องถึง Lv.${needLv} ก่อนจึงจะทะลวงขั้นได้`
+                                  : canPill
+                                  ? `ทะลวงขั้น (${cost}🪙)`
+                                  : `ต้องใช้ ${cost}🪙 (เหรียญไม่พอ)`
+                              }
+                              onClick={() => {
+                                engine.pillDisciple(vsIdx);
+                                onRefresh();
+                              }}
                             >
-                              {stLabel}
-                              {hasBuff ? '✨' : ''}
-                            </span>
-                          </td>
-                          <td className="is-center" onClick={(e) => e.stopPropagation()}>
-                            {isMaxTier ? (
-                              <span className="rrMaxTier">✨ ขั้นสูงสุด</span>
-                            ) : (
-                              <button
-                                type="button"
-                                className={`pillBtn rtPillBtn rrActBtn${!canPill ? ' off' : ''}`}
-                                disabled={!lvReady}
-                                title={
-                                  !lvReady
-                                    ? `ต้องถึง Lv.${needLv} ก่อนจึงจะทะลวงขั้นได้`
-                                    : canPill
-                                    ? `ทะลวงขั้น (${cost}🪙)`
-                                    : `ต้องใช้ ${cost}🪙 (เหรียญไม่พอ)`
-                                }
-                                onClick={() => {
-                                  engine.pillDisciple(vsIdx);
-                                  onRefresh();
-                                }}
-                              >
-                                {lvReady ? `💊 ${cost}🪙` : `Lv.${needLv}`}
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+                              {lvReady ? `💊 ${cost}🪙` : `Lv.${needLv}`}
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
         <div className="cardFoot">
@@ -608,7 +604,7 @@ export function DiscipleDetailModal({
                     <span className="profileIdNum">#{engine.sect.eid(v)}</span>
                   </h2>
                   <span className="detailRoleBadge isDisciple">
-                    {d.ln === 5 ? '⚒️ ศิษย์สายบำรุง' : d.ln < 0 ? '🔨 ศิษย์ฝึกหัด' : '⚔️ ศิษย์สายรบ'}
+                    {d.ln === 5 ? '🔧 ศิษย์สายช่าง' : d.ln < 0 ? '🔨 ศิษย์ฝึกหัด' : '⚔️ ศิษย์สายรบ'}
                   </span>
                   <span className={`rtStBadge profileStBadge ${stStatusClass}`}>{stStatusLabel}</span>
                   {d.dao && <span className="profileBuffTag">🧘 เข้าฌาน</span>}
@@ -719,7 +715,7 @@ export function DiscipleDetailModal({
                     <div className="profileTraitDesc">
                       {LND[d.ln]}
                       {d.ln === 5
-                        ? ` · ท่าพื้นฐาน: ${weaponProfile.label} · สายบำรุงในทีม ${stewardTeamCount} คน (เร่งสร้างรวม +${sectBuildBonusPct}%)`
+                        ? ` · ท่าพื้นฐาน: ${weaponProfile.label} · สายช่างในทีม ${stewardTeamCount} คน (เร่งสร้างรวม +${sectBuildBonusPct}%)`
                         : d.ln < 0
                         ? ' · ช่วยตัดไม้ ขุดหิน ตักน้ำ ทำไร่ และก่อสร้างควบคู่ฝึกวิชา'
                         : ` · ท่าพื้นฐาน: ${weaponProfile.label}`}
@@ -1064,7 +1060,7 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
                 <button
                   type="button"
                   className={`btn sm bldHeadBtn${autoBuild ? ' isAutoOn' : ' sec'}`}
-                  title="เปิด/ปิดระบบศิษย์สายบำรุงและศิษย์ฝึกหัดช่วยก่อสร้างและอัปเกรดอัตโนมัติ"
+                  title="เปิด/ปิดระบบศิษย์สายช่างและศิษย์ฝึกหัดช่วยก่อสร้างและอัปเกรดอัตโนมัติ"
                   onClick={() => {
                     engine.toggleAuto(2);
                     onRefresh();

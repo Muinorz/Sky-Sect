@@ -90,7 +90,7 @@ export function CharacterPortrait({
       : effectiveLn === 4
       ? '🏹'
       : effectiveLn === 5
-      ? '⚒️'
+      ? '🔧'
       : '🥋';
 
   if (!portraitUrl || imgFailed) {
@@ -146,13 +146,26 @@ function FallbackGearSvg({
   const visualType = (() => {
     if (slot === 'weapon') {
       if (
+        style === 'bot_clockwork' ||
+        style === 'bot_scrap'
+      ) {
+        return 'bot';
+      }
+      if (
+        style === 'launcher_rust' ||
+        style === 'launcher_gatling' ||
+        style === 'launcher_mortar' ||
+        (!style && ln === 5)
+      ) {
+        return 'launcher';
+      }
+      if (
         style === 'hammer_thor' ||
         style === 'axe_titan' ||
         style === 'halberd_sky' ||
         style === 'steward_mallet' ||
         style === 'hammer_earth_anvil' ||
-        style === 'hammer_jade_chisel' ||
-        (!style && ln === 5)
+        style === 'hammer_jade_chisel'
       ) {
         return 'hammer';
       }
@@ -281,6 +294,25 @@ function FallbackGearSvg({
         <g transform="rotate(-32 32 32)">
           <rect x="29" y="28" width="6" height="27" rx="2" fill="#6b4020" />
           <rect x="14" y="13" width="36" height="18" rx="3" fill={`url(#${metalId})`} stroke={`url(#${goldId})`} strokeWidth="2" />
+        </g>
+      )}
+      {visualType === 'launcher' && (
+        <g transform="rotate(-16 32 32)">
+          <rect x="18" y="32" width="7" height="16" rx="2" fill="#5e3418" />
+          <rect x="12" y="21" width="34" height="14" rx="4" fill="#6a4932" stroke={`url(#${goldId})`} strokeWidth="2" />
+          <polygon points="44,18 54,15 54,41 44,38" fill={`url(#${goldId})`} />
+          <circle cx="52" cy="28" r="4.5" fill={`url(#${coreId})`} />
+        </g>
+      )}
+      {visualType === 'bot' && (
+        <g>
+          <line x1="32" y1="8" x2="32" y2="16" stroke={`url(#${goldId})`} strokeWidth="2.5" strokeLinecap="round" />
+          <circle cx="32" cy="8" r="3" fill={`url(#${coreId})`} />
+          <rect x="21" y="16" width="22" height="15" rx="4" fill="#8b6935" stroke={`url(#${goldId})`} strokeWidth="2" />
+          <circle cx="27" cy="23" r="3.2" fill={`url(#${coreId})`} />
+          <circle cx="37" cy="23" r="2.4" fill="#ffb844" />
+          <rect x="18" y="33" width="28" height="20" rx="4" fill="#4f7466" stroke={`url(#${metalId})`} strokeWidth="2" />
+          <circle cx="32" cy="43" r="5" fill={`url(#${coreId})`} stroke={`url(#${goldId})`} strokeWidth="1.5" />
         </g>
       )}
       {visualType === 'gauntlet' && (

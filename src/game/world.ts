@@ -948,7 +948,7 @@ export class WorldState {
         }
       }
     }
-    for (const t of [41, 42, 43]) {
+    for (const t of [41, 42, 43, 45]) {
       if (this.bl.some((b) => b.t === t)) continue;
       const free = freePool();
       const fallback = this.tl.filter((q) => !this.grid[`${q.i},${q.j}`] && !this.strm[`${q.i},${q.j}`]).map((q) => [q.i, q.j] as [number, number]);
@@ -1642,7 +1642,7 @@ export class WorldState {
     for (const o of this.OW) O.push(o);
     for (const b of this.bl) {
       if (b.t === 26 || b.dead) continue;
-      if (b.t === 28 || b.t === 29 || b.t === 30 || (b.t >= 41 && b.t <= 44)) {
+      if (b.t === 28 || b.t === 29 || b.t === 30 || (b.t >= 41 && b.t <= 45)) {
         O.push([b.x, b.z, 0.44, 0.44]);
         continue;
       }
@@ -3297,7 +3297,7 @@ export class WorldState {
   public getBuildingTopY(b: BuildingEntry): number {
     if (b.t === 26) return 0.45;
     if (b.t === 34) return 1.12;
-    if ((b.t >= 28 && b.t <= 30) || (b.t >= 41 && b.t <= 44)) return 0.78;
+    if ((b.t >= 28 && b.t <= 30) || (b.t >= 41 && b.t <= 45)) return 0.78;
     return Math.max(0.62, this.bHeight(b) + 0.16);
   }
 
