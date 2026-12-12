@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { AudioEngine } from './audio';
-import { BUILDING_INFO, COST, ERA, FN, LR } from './constants';
+import { BUILDING_INFO, COST, ERA, FN, LR, RT } from './constants';
 import { setMaxAnisotropy } from './materials';
 import { FxSystem } from './models/fx';
 import { SectSystem } from './sect';
 import { WorldState } from './world';
-import type { BuildingEntry, GearItem, GearSlot, SaveData } from '../types/game';
+import type { BuildingEntry, DiscipleData, GearItem, GearSlot, SaveData } from '../types/game';
 
 export interface HudSnapshot {
   run: boolean;
@@ -27,12 +27,13 @@ export interface HudSnapshot {
   eliteCap: number;
   spd: number;
   xrOn: boolean;
-  uzDirty: boolean;
+  camMode: 'pan' | 'orbit';
   viewIsl: number;
   zoneIdx: number;
   questText: string;
   questReward: number;
   questDone: boolean;
+  subGoalText: string;
   savingFlash: boolean;
   saveExists: boolean;
   saveSummary: string;
@@ -123,6 +124,7 @@ export class SkySectEngine {
   public qi = 0;
   public won = 0;
   public xrOn = true;
+  public camMode: 'pan' | 'orbit' = 'pan';
 
   // Camera state: expanded close zoom [0.12 .. 1.75] + smooth pan
   private uz = 1;
@@ -447,10 +449,14 @@ export class SkySectEngine {
     this.uzT = Math.max(0.12, Math.min(1.75, v));
   }
 
-  public zoomReset(): void {
-    this.setZoom(1);
-    this.panXT = 0;
-    this.panZT = 0;
+  public setCamMode(mode: 'pan' | 'orbit'): void {
+    this.camMode = mode;
+    this.emitHud();
+  }
+
+  public toggleCamMode(): void {
+    this.camMode = this.camMode === 'pan' ? 'orbit' : 'pan';
+    this.emitHud();
   }
 
   private clampPan(): void {
@@ -477,7 +483,12 @@ export class SkySectEngine {
       pts.set(e.pointerId, [e.clientX, e.clientY]);
       if (pts.size === 1) {
         drId = e.pointerId;
-        drMode = e.button === 2 || e.button === 1 || e.shiftKey ? 'orbit' : 'pan';
+        drMode =
+          e.button === 2 || e.button === 1 || e.shiftKey
+            ? this.camMode === 'orbit'
+              ? 'pan'
+              : 'orbit'
+            : this.camMode;
         drX = e.clientX;
         drY = e.clientY;
         drMoved = false;
@@ -578,10 +589,12 @@ export class SkySectEngine {
 
   private applyScreenPan(dxPx: number, dyPx: number): void {
     const scale = (this.cam.right - this.cam.left) / (this._fw || window.innerWidth);
+    const zoomComp = this.uz < 1 ? Math.pow(1 / Math.max(0.12, this.uz), 0.62) : 1;
+    const step = scale * zoomComp;
     const cos = Math.cos(this.az);
     const sin = Math.sin(this.az);
-    const wx = (-dxPx * cos - dyPx * sin * 1.25) * scale;
-    const wz = (dxPx * sin - dyPx * cos * 1.25) * scale;
+    const wx = (-dxPx * cos - dyPx * sin * 1.25) * step;
+    const wz = (dxPx * sin - dyPx * cos * 1.25) * step;
     this.panXT += wx;
     this.panZT += wz;
     this.clampPan();
@@ -951,7 +964,7 @@ export class SkySectEngine {
     this.world.wood = d.wood || 0;
     this.world.stone = d.stone || 0;
     this.world.food = d.food || 0;
-    this.world.tools = d.tools || 0;
+    this.world.tools = 1;
     this.world.wave = d.wave || 0;
     this.world.wt = Math.max(15, d.wt || 90);
     this.world.time = d.time || 0;
@@ -1129,14 +1142,39 @@ export class SkySectEngine {
     this.focusZone(vi);
   }
 
-  public recruitDisciple(): void {
-    if (this.sect.q && this.sect.el_().length < this.world.eliteCap) {
-      this.sect.q--;
-      this.world.newV(0);
-      this.sect.mNext('greet');
-      this.audio.sfx('ui');
-      this.emitHud();
+  public recruitDisciple(mode: 'queue' | 'coin' | 'ess' = 'queue'): { vsIdx: number; d: DiscipleData } | null {
+    if (this.sect.el_().length >= this.world.eliteCap) {
+      this.toast('🏠 ศิษย์เอกเต็มจำนวนแล้ว — รออัปเกรดเรือนพักศิษย์เพื่อเพิ่มที่ว่าง');
+      return null;
     }
+    if (mode === 'queue') {
+      if (this.sect.q <= 0) {
+        this.toast('⏳ ยังไม่มีศิษย์ในคิวฟรี — ลองสุ่มเชิญด้วย 🪙 หรือ 🔮 ได้เลย');
+        return null;
+      }
+      this.sect.q--;
+    } else if (mode === 'coin') {
+      if (this.gems < 80) {
+        this.toast('🪙 เหรียญไม่พอ (ต้องการ 80 🪙)');
+        return null;
+      }
+      this.gems -= 80;
+    } else if (mode === 'ess') {
+      if (this.sect.st.es < 4) {
+        this.toast('🔮 แก่นอสูรไม่พอ (ต้องการ 4 🔮)');
+        return null;
+      }
+      this.sect.st.es -= 4;
+    }
+
+    const v = this.world.newV(0);
+    const d = this.sect.recruitWithRoll(v, mode === 'ess' ? 1 : 0);
+    this.sect.mNext('greet');
+    this.audio.sfx('lvl');
+    const rMeta = RT[d.r || 0];
+    this.toast(`✨ สุ่มได้ ${rMeta.i} ${d.name} (${rMeta.n}) เข้าสำนัก!`);
+    this.emitHud();
+    return { vsIdx: this.world.vs.indexOf(v), d };
   }
 
   public pillDisciple(vsIdx: number): void {
@@ -1275,18 +1313,18 @@ export class SkySectEngine {
       this.fit();
     }
 
-    this.panX += (this.panXT - this.panX) * Math.min(1, raw * 10);
-    this.panZ += (this.panZT - this.panZ) * Math.min(1, raw * 10);
+    this.panX += (this.panXT - this.panX) * Math.min(1, raw * 20);
+    this.panZ += (this.panZT - this.panZ) * Math.min(1, raw * 20);
 
     const sp = this.run ? this.spHeight || 72 : 0;
     const sh = ((sp / (window.innerHeight || 720)) * this.cam.top) / 0.62;
-    this.shS += (sh - this.shS) * Math.min(1, raw * 8);
+    this.shS += (sh - this.shS) * Math.min(1, raw * 10);
 
     const islBlend = Math.max(0, Math.min(1, (-10 - this.panZ) / 6));
     const bx = this.panX;
     const by = 0.6 + islBlend * 0.4;
     const bz = this.panZ;
-    const k_ = Math.min(1, raw * 8);
+    const k_ = Math.min(1, raw * 18);
     this.camBase.x += (bx - this.camBase.x) * k_;
     this.camBase.y += (by - this.camBase.y) * k_;
     this.camBase.z += (bz - this.camBase.z) * k_;
@@ -1367,15 +1405,6 @@ export class SkySectEngine {
           this.world.newV(0);
           this.world.spT = this.world.vs.length < 3 ? 1.2 : 65;
         }
-      }
-
-      if (!this.world.tools && this.world.wood >= 3 && this.world.stone >= 2) {
-        this.world.wood -= 3;
-        this.world.stone -= 2;
-        this.world.tools = 1;
-        this.toast('🪓 ชาวบ้านทำขวานหินกับค้อนได้แล้ว! เก็บของไวขึ้น และเริ่มสร้างตึกได้');
-        const d = this.world.depot() || { x: this.world.FX, z: this.world.FZ };
-        this.fx.burst(d.x, 0.5, d.z, 0xffe08a, 12, 1.4, 0.08);
       }
 
       this.world.pt -= dt;
@@ -1882,6 +1911,21 @@ export class SkySectEngine {
       }
     }
 
+    let goalText = '🌿 เป้าหมาย: ฝึกฝนศิษย์และสะสมทรัพยากรพัฒนาสำนัก';
+    if (this.world.job?.title) {
+      goalText = `🏗️ กำลัง${this.world.job.upgrade ? 'อัปเกรด' : 'สร้าง'}: ${this.world.job.title}`;
+    } else {
+      const prop = this.sect.nbProposal(true);
+      if (prop) {
+        const bName = BUILDING_INFO[prop.t]?.n || 'อาคาร';
+        goalText = `📐 เป้าหมายพัฒนา: ${prop.b ? 'อัปเกรด' : 'สร้าง'} ${bName} Lv.${prop.L}`;
+      } else if (this.sect.st.rest && this.sect.st.need) {
+        goalText = `🛡️ เป้าหมาย: พัฒนา CP รวมถึง ${Math.floor(this.sect.st.need).toLocaleString('en')}`;
+      } else if (this.sect.st.raid) {
+        goalText = '⚔️ เป้าหมาย: ปราบอสูรบนหมู่เกาะและพัฒนาศิษย์';
+      }
+    }
+
     this.cb.onHud({
       run: this.run,
       pz: this.pz,
@@ -1901,16 +1945,13 @@ export class SkySectEngine {
       eliteCap: this.world.eliteCap,
       spd: this.spd,
       xrOn: this.xrOn,
-      uzDirty: Math.abs(this.uzT - 1) > 0.03 || Math.abs(this.panXT) > 0.1 || Math.abs(this.panZT) > 0.1,
+      camMode: this.camMode,
       viewIsl: nearZone >= 0 ? 1 : 0,
       zoneIdx: nearZone >= 0 ? nearZone : this.sect.vi,
-      questText: !this.world.tools
-        ? '🪓 เก็บ 🪵3 + 🪨2 เพื่อทำขวานหิน'
-        : n
-        ? n[0]
-        : 'เล่นต่ออย่างอิสระ',
-      questReward: !this.world.tools ? 0 : n ? n[2] : 0,
+      questText: n ? n[0] : goalText,
+      questReward: n ? n[2] : 0,
       questDone: !n,
+      subGoalText: goalText,
       savingFlash: this.savingFlash,
       saveExists: !!this.ld,
       saveSummary: this.ld ? `👥 ${dn} ศิษย์ · 🪙 ${Math.floor(this.ld.gems || 0).toLocaleString('en')}` : '',

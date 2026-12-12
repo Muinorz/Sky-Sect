@@ -3,6 +3,7 @@ import {
   BuildingsModal,
   DiscipleDetailModal,
   MasterDetailModal,
+  RecruitModal,
   RosterModal,
   VillagerDetailModal,
 } from './components/DiscipleModals';
@@ -14,6 +15,7 @@ import type { GearSlot } from './types/game';
 type ActiveModal =
   | null
   | { type: 'roster' }
+  | { type: 'recruit' }
   | { type: 'disciple'; vsIdx: number }
   | { type: 'villager'; vsIdx: number }
   | { type: 'master' }
@@ -77,6 +79,7 @@ export default function App() {
   const [modal, setModal] = useState<ActiveModal>(null);
   const [homeVisible, setHomeVisible] = useState(true);
   const [hudLTop, setHudLTop] = useState(64);
+  const [spHeightPx, setSpHeightPx] = useState(72);
   const [isFullscreen, setIsFullscreen] = useState(() => !!getFullscreenElement());
   const [, setUiTick] = useState(0);
 
@@ -142,7 +145,11 @@ export default function App() {
     engineRef.current = eng;
 
     const syncHeights = () => {
-      if (spRef.current) eng.setSpHeight(spRef.current.offsetHeight || 72);
+      if (spRef.current) {
+        const h = spRef.current.offsetHeight || 72;
+        eng.setSpHeight(h);
+        setSpHeightPx(h);
+      }
       if (topRef.current) setHudLTop((topRef.current.offsetHeight || 48) + 14);
     };
     syncHeights();
@@ -282,9 +289,14 @@ export default function App() {
           <div id="subHud" style={{ top: `${hudLTop}px` }}>
             <div id="hudL">
               <div id="qb" className="pan">
-                <span>🎯 {hud.questText}</span>
-                {!hud.questDone && hud.questReward > 0 && (
-                  <span id="qrew">(รางวัล +💎{hud.questReward})</span>
+                <div className="qbMain">
+                  <span>🎯 {hud.questText}</span>
+                  {!hud.questDone && hud.questReward > 0 && (
+                    <span id="qrew">(รางวัล +💎{hud.questReward})</span>
+                  )}
+                </div>
+                {hud.subGoalText && hud.subGoalText !== hud.questText && (
+                  <div className="qbGoal">{hud.subGoalText}</div>
                 )}
               </div>
               <div
@@ -322,18 +334,28 @@ export default function App() {
             💾 บันทึกอัตโนมัติแล้ว
           </div>
 
+          {/* Single Compact On-screen Camera Mode Toggle (Move <-> Rotate) */}
+          <button
+            type="button"
+            id="camSwitch"
+            className={`pan${hud.camMode === 'orbit' ? ' isOrbit' : ''}`}
+            style={{ bottom: `calc(max(10px, env(safe-area-inset-bottom)) + ${spHeightPx + 10}px)` }}
+            title="แตะเพื่อสลับโหมดลากหน้าจอ ย้าย / หมุน"
+            aria-label={hud.camMode === 'pan' ? 'โหมดกล้อง: ย้าย (แตะเพื่อสลับเป็นหมุน)' : 'โหมดกล้อง: หมุน (แตะเพื่อสลับเป็นย้าย)'}
+            onClick={() => engine?.toggleCamMode()}
+          >
+            {hud.camMode === 'pan' ? '✋ ย้าย' : '🔄 หมุน'}
+          </button>
+
           {/* Single-Row Bottom Dock */}
           <div id="sp" ref={spRef} className="pan">
             <button
               type="button"
-              className={`bt pri${recruitQueue && hud.popE < hud.eliteCap ? '' : ' off'}`}
-              onClick={() => {
-                engine?.recruitDisciple();
-                forceRefresh();
-              }}
+              className={`bt pri${hud.popE < hud.eliteCap ? '' : ' off'}`}
+              onClick={() => openModal({ type: 'recruit' })}
             >
               <span className="ic">📜</span>
-              <span>รับศิษย์</span>
+              <span>สุ่มรับศิษย์</span>
               <span className="co">
                 {hud.popE}/{hud.eliteCap}
               </span>
@@ -434,19 +456,27 @@ export default function App() {
       {modal?.type === 'howToPlay' && (
         <div className="ov" onClick={() => closeModal(true)}>
           <div className="card" onClick={(e) => e.stopPropagation()}>
-            <h2>❓ คู่มือเจ้าสำนัก</h2>
-            <p style={{ textAlign: 'left' }}>
-              <b>1. เลื่อนดูเกาะและบังคับกล้อง 3D:</b> ลาก 1 นิ้วหรือคลิกซ้ายลากเพื่อ <b>เลื่อนไปดูเกาะสำนักและหมู่เกาะอสูรได้อย่างอิสระ</b> · คลิกขวาหรือ Shift+ลาก เพื่อหมุนมุมกล้อง · ถ่างนิ้วหรือหมุนลูกกลิ้งเมาส์เพื่อซูมใกล้-ไกล · <b>แตะที่คนหรือตึกใดๆ</b> เพื่อดูชื่อและข้อมูลทันที!
-              <br />
-              <br />
-              <b>2. ศิษย์และสายพลัง 5 สาย:</b> กด <b>รับศิษย์</b> เพื่อฝึกศิษย์เอก เมื่อถึง Lv.10 จะปลุกพลัง 1 ใน 5 สาย (กระบี่, กายา, ธาตุ, โอสถ, ค่ายกล)
-              <br />
-              <br />
-              <b>3. 🎲 ระบบสุ่มของ &amp; ยุทธภัณฑ์:</b> ใช้เหรียญ 🪙 หรือแก่นอสูร 🔮 สุ่มอาวุธและเครื่องป้องกัน (บอสและมอนสเตอร์ชั้นสูงก็มีโอกาสดรอป!) โดย <b>อาวุธจะแยกตามสาย ใช้ข้ามสายไม่ได้</b> ส่วนหมวก เกราะ รองเท้า และกำไล ใช้ร่วมกันได้ทุกสาย!
-            </p>
-            <button type="button" className="btn" onClick={() => closeModal(true)}>
-              เข้าใจแล้ว
-            </button>
+            <div className="cardHead">
+              <h2>❓ คู่มือเจ้าสำนัก</h2>
+            </div>
+            <div className="cardBody">
+              <div className="ddesc" style={{ gap: 5, padding: '7px 10px' }}>
+                <div>
+                  <b>1. บังคับกล้อง 3D:</b> กดปุ่ม <b>✋ ย้าย / 🔄 หมุน</b> มุมขวาล่างเพื่อสลับโหมดลาก (หรือคลิกขวา/Shift+ลาก) · ถ่างนิ้ว/ลูกกลิ้งเพื่อซูม · แตะคนหรือตึกเพื่อดูข้อมูล
+                </div>
+                <div>
+                  <b>2. ศิษย์และสายพลัง 5 สาย:</b> กด <b>สุ่มรับศิษย์</b> เพื่อสุ่มพรสวรรค์และกายาพิเศษ เมื่อถึง Lv.10 จะปลุก 1 ใน 5 สาย (กระบี่, กายา, ธาตุ, โอสถ, ค่ายกล)
+                </div>
+                <div>
+                  <b>3. ยุทธภัณฑ์:</b> ใช้ 🪙 หรือ 🔮 สุ่มอาวุธ/เกราะ (อาวุธแยกตามสาย · หมวก/เกราะ/รองเท้า/กำไล ใช้ได้ทุกสาย)
+                </div>
+              </div>
+            </div>
+            <div className="cardFoot">
+              <button type="button" className="btn sm" onClick={() => closeModal(true)}>
+                เข้าใจแล้ว
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -455,20 +485,26 @@ export default function App() {
       {modal?.type === 'story' && (
         <div className="ov">
           <div className="card">
-            <h2>📜 {modal.title}</h2>
-            <p
-              style={{ textAlign: 'left' }}
-              dangerouslySetInnerHTML={{ __html: modal.bodyHtml }}
-            />
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                closeModal(true);
-              }}
-            >
-              {modal.isStart ? '⛩ เปิดสำนัก!' : 'ตกลง'}
-            </button>
+            <div className="cardHead">
+              <h2>📜 {modal.title}</h2>
+            </div>
+            <div className="cardBody">
+              <p
+                style={{ textAlign: 'left' }}
+                dangerouslySetInnerHTML={{ __html: modal.bodyHtml }}
+              />
+            </div>
+            <div className="cardFoot">
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => {
+                  closeModal(true);
+                }}
+              >
+                {modal.isStart ? '⛩ เปิดสำนัก!' : 'ตกลง'}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -477,14 +513,20 @@ export default function App() {
       {modal?.type === 'victory' && (
         <div className="ov">
           <div className="card">
-            <h1>🌟 นครลอยฟ้าเกรียงไกร!</h1>
-            <p>
-              ท่านและศิษย์เอกได้พิชิตภารกิจหลักทั้งหมด และสร้างสำนักเซียนลอยฟ้าให้รุ่งเรืองเหนือหมู่เมฆแล้ว
-              (ยังสามารถเล่นต่อ จุติโลกอสูร และสะสมยุทธภัณฑ์ระดับเซียนต่อได้!)
-            </p>
-            <button type="button" className="btn" onClick={() => closeModal(true)}>
-              เล่นต่ออย่างอิสระ
-            </button>
+            <div className="cardHead">
+              <h1>🌟 นครลอยฟ้าเกรียงไกร!</h1>
+            </div>
+            <div className="cardBody">
+              <p>
+                ท่านและศิษย์เอกได้พิชิตภารกิจหลักทั้งหมด และสร้างสำนักเซียนลอยฟ้าให้รุ่งเรืองเหนือหมู่เมฆแล้ว
+                (ยังสามารถเล่นต่อ จุติโลกอสูร และสะสมยุทธภัณฑ์ระดับเซียนต่อได้!)
+              </p>
+            </div>
+            <div className="cardFoot">
+              <button type="button" className="btn sm" onClick={() => closeModal(true)}>
+                เล่นต่ออย่างอิสระ
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -494,6 +536,17 @@ export default function App() {
         <RosterModal
           engine={engine}
           onSelectDisciple={(vsIdx) => setModal({ type: 'disciple', vsIdx })}
+          onOpenRecruit={() => setModal({ type: 'recruit' })}
+          onClose={() => closeModal(false)}
+          onRefresh={forceRefresh}
+        />
+      )}
+
+      {engine && modal?.type === 'recruit' && (
+        <RecruitModal
+          engine={engine}
+          onSelectDisciple={(vsIdx) => setModal({ type: 'disciple', vsIdx })}
+          onOpenRoster={() => setModal({ type: 'roster' })}
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
         />

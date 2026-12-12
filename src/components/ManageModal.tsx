@@ -34,20 +34,24 @@ export function ManageModal({ engine, onClose, onRefresh }: ManageModalProps) {
 
   return (
     <div className="ov" onClick={onClose}>
-      <div className="card" onClick={(e) => e.stopPropagation()}>
-        <h2>⚙️ จัดการสำนัก</h2>
-        <div className="tabs">
-          {['⚙️ คำสั่ง', '🌟 ศิษย์', '🏝️ สำนัก', '🐉 อสูร'].map((lbl, idx) => (
-            <button
-              key={lbl}
-              type="button"
-              className={tab === idx ? 'on' : ''}
-              onClick={() => setTab(idx)}
-            >
-              {lbl}
-            </button>
-          ))}
+      <div className="card cardSteady" onClick={(e) => e.stopPropagation()}>
+        <div className="cardHead">
+          <h2>⚙️ จัดการสำนัก</h2>
+          <div className="tabs" style={{ marginBottom: 0 }}>
+            {['⚙️ คำสั่ง', '🌟 ศิษย์', '🏝️ สำนัก', '🐉 อสูร'].map((lbl, idx) => (
+              <button
+                key={lbl}
+                type="button"
+                className={tab === idx ? 'on' : ''}
+                onClick={() => setTab(idx)}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
         </div>
+
+        <div className="cardBody">
 
         {tab === 0 && (
           <div>
@@ -206,7 +210,7 @@ export function ManageModal({ engine, onClose, onRefresh }: ManageModalProps) {
                 <b>🌐 ระดับโลกอสูร +{wt}</b>
                 <br />
                 <small style={{ opacity: 0.85 }}>
-                  มอนสเตอร์แกร่ง ×{Math.pow(2.5, wt).toFixed(1)} · ดรอปแพง ×{Math.pow(2, wt)}
+                  มอนแกร่ง ×{Math.pow(2.5, wt).toFixed(1)} · ดรอป ×{Math.pow(2, wt)}
                 </small>
               </div>
               {allBossDown && (
@@ -223,30 +227,36 @@ export function ManageModal({ engine, onClose, onRefresh }: ManageModalProps) {
               )}
             </div>
 
-            {engine.sect.IS.map((z, i) => {
-              const hp = engine.sect.bossHP[i][0].hp;
-              const full = z.hp * st.m[i];
-              return (
-                <div key={z.n} className="au">
-                  <div>
-                    <b>
+            <div className="zoneGrid">
+              {engine.sect.IS.map((z, i) => {
+                const hp = engine.sect.bossHP[i][0].hp;
+                const full = z.hp * st.m[i];
+                return (
+                  <div key={z.n} className="zoneCard">
+                    <div style={{ fontWeight: 700, color: '#ffe8a3' }}>
                       {i + 1}. {z.n} ({LR[Math.min(i, 3)]})
-                    </b>
-                    <br />
-                    <small style={{ opacity: 0.85 }}>
+                    </div>
+                    <div style={{ fontSize: 10.5, opacity: 0.88, marginTop: 2 }}>
                       บอส HP: {Math.max(0, Math.ceil(hp)).toLocaleString('en')} /{' '}
-                      {Math.ceil(full).toLocaleString('en')} · ฆ่าแล้ว: {st.k[i] || 0}
-                    </small>
+                      {Math.ceil(full).toLocaleString('en')}
+                    </div>
+                    <div style={{ fontSize: 10, color: '#b8f5c8', marginTop: 1 }}>
+                      ฆ่าแล้ว: {st.k[i] || 0} ครั้ง
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         )}
 
-        <button type="button" className="btn sec" style={{ marginTop: 10 }} onClick={onClose}>
-          ปิด
-        </button>
+        </div>
+
+        <div className="cardFoot">
+          <button type="button" className="btn sec sm" onClick={onClose}>
+            ปิด
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -291,210 +301,198 @@ export function SettingsModal({
 
   return (
     <div className="ov" onClick={onClose}>
-      <div className="card" onClick={(e) => e.stopPropagation()}>
-        <h2>⚙️ ตั้งค่า &amp; ระบบเกม</h2>
-
-        <div className="row">
-          <span>⏩ ความเร็วเกม</span>
-          <button
-            type="button"
-            className={`btn sm${spd > 1 ? '' : ' sec'}`}
-            onClick={() => {
-              engine.toggleSpeed();
-              onRefresh();
-            }}
-          >
-            {spd > 1 ? 'x2 เร็ว' : 'x1 ปกติ'}
-          </button>
-        </div>
-        <div className="row">
-          <span>👁️ โปร่งแสงหลังตึก (X-Ray)</span>
-          <button
-            type="button"
-            className={`btn sm${xrOn ? '' : ' sec'}`}
-            onClick={() => {
-              engine.toggleXr();
-              onRefresh();
-            }}
-          >
-            {xrOn ? 'เปิดอยู่' : 'ปิดอยู่'}
-          </button>
-        </div>
-        <div className="row">
-          <span>⛶ โหมดเต็มจอ</span>
-          <button
-            type="button"
-            data-fs-toggle="1"
-            className={`btn sm${isFullscreen ? '' : ' sec'}`}
-            onClick={onToggleFullscreen}
-          >
-            {isFullscreen ? 'เต็มจออยู่' : 'ขยายเต็มจอ'}
-          </button>
-        </div>
-        <div className="row">
-          <span>🔍 มุมกล้องและซูม</span>
-          <button
-            type="button"
-            className="btn sec sm"
-            onClick={() => {
-              engine.zoomReset();
-              onClose();
-            }}
-          >
-            รีเซ็ตมุมกล้อง
-          </button>
+      <div className="card cardSteady" onClick={(e) => e.stopPropagation()}>
+        <div className="cardHead">
+          <h2>⚙️ ตั้งค่า &amp; ระบบเกม</h2>
         </div>
 
-        <hr style={{ border: 'none', borderTop: '1px solid #9a702c', margin: '10px 0' }} />
-
-        <div className="row">
-          <span>🎵 เพลงประกอบ</span>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={Math.round(mvol * 100)}
-            onChange={(e) => syncAudio(Number(e.target.value) / 100, svol, mute)}
-          />
-        </div>
-        <div className="row">
-          <span>🔊 เสียงเอฟเฟกต์</span>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={Math.round(svol * 100)}
-            onChange={(e) => syncAudio(mvol, Number(e.target.value) / 100, mute)}
-          />
-        </div>
-        <div className="row">
-          <span>🔇 ปิดเสียงทั้งหมด</span>
-          <button
-            type="button"
-            className="btn sec sm"
-            onClick={() => syncAudio(mvol, svol, !mute)}
-          >
-            {mute ? 'ปิดอยู่' : 'เปิดอยู่'}
-          </button>
-        </div>
-
-        <hr style={{ border: 'none', borderTop: '1px solid #9a702c', margin: '10px 0' }} />
-
-        <div className="row">
-          <span>💾 บันทึกล่าสุด</span>
-          <span style={{ opacity: 0.88, fontSize: 12 }}>{lastSaveInfo}</span>
-        </div>
-
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center', marginTop: 8 }}>
-          <button
-            type="button"
-            className="btn sec sm"
-            onClick={() => {
-              engine.saveGame(true);
-            }}
-          >
-            💾 บันทึกทันที
-          </button>
-          <button
-            type="button"
-            className="btn sec sm"
-            onClick={() => {
-              const code = engine.exportSaveCode();
-              setSaveCode(code);
-              setSaveIoOpen((v) => !v);
-            }}
-          >
-            📤 นำเข้า / ส่งออกเซฟ
-          </button>
-          <button type="button" className="btn sec sm" onClick={onOpenHowToPlay}>
-            ❓ วิธีเล่น
-          </button>
-          <button
-            type="button"
-            className="btn sec sm"
-            style={{ background: '#7c2b1e', borderColor: '#f08060' }}
-            onClick={() => setConfirmReset(true)}
-          >
-            🗑 ล้างเซฟเริ่มใหม่
-          </button>
-        </div>
-
-        {saveIoOpen && (
-          <div style={{ marginTop: 10 }}>
-            <textarea
-              value={saveCode}
-              onChange={(e) => setSaveCode(e.target.value)}
-              rows={3}
-              placeholder="วางรหัสเซฟที่นี่เพื่อนำเข้า หรือคัดลอกรหัสเพื่อสำรอง..."
-              style={{
-                width: '100%',
-                borderRadius: 10,
-                padding: 8,
-                fontSize: 11,
-                border: '1.5px solid #c79a44',
-                background: '#2a1808',
-                color: '#fff6dc',
-              }}
-            />
-            <div style={{ display: 'flex', gap: 6, justifyContent: 'center', marginTop: 6 }}>
+        <div className="cardBody">
+          <div className="setToggleGrid">
+            <div className="setToggleItem">
+              <span>⏩ ความเร็ว</span>
               <button
                 type="button"
-                className="btn sm"
+                className={`btn sm${spd > 1 ? '' : ' sec'}`}
                 onClick={() => {
-                  if (!engine.importSaveCode(saveCode)) {
-                    engine.toast('รหัสเซฟไม่ถูกต้อง');
-                  }
+                  engine.toggleSpeed();
+                  onRefresh();
                 }}
               >
-                📥 นำเข้า &amp; โหลด
+                {spd > 1 ? 'x2 เร็ว' : 'x1 ปกติ'}
               </button>
+            </div>
+            <div className="setToggleItem">
+              <span>👁️ X-Ray หลังตึก</span>
               <button
                 type="button"
-                className="btn sec sm"
-                onClick={() => setSaveIoOpen(false)}
+                className={`btn sm${xrOn ? '' : ' sec'}`}
+                onClick={() => {
+                  engine.toggleXr();
+                  onRefresh();
+                }}
               >
-                ซ่อน
+                {xrOn ? 'เปิด' : 'ปิด'}
+              </button>
+            </div>
+            <div className="setToggleItem">
+              <span>⛶ เต็มจอ</span>
+              <button
+                type="button"
+                data-fs-toggle="1"
+                className={`btn sm${isFullscreen ? '' : ' sec'}`}
+                onClick={onToggleFullscreen}
+              >
+                {isFullscreen ? 'เต็มจอ' : 'ขยาย'}
+              </button>
+            </div>
+            <div className="setToggleItem">
+              <span>🔇 เสียงเกม</span>
+              <button
+                type="button"
+                className={`btn sm${mute ? ' sec' : ''}`}
+                onClick={() => syncAudio(mvol, svol, !mute)}
+              >
+                {mute ? 'ปิดเสียง' : 'เปิดเสียง'}
               </button>
             </div>
           </div>
-        )}
 
-        {confirmReset && (
-          <div
-            style={{
-              marginTop: 10,
-              padding: 10,
-              borderRadius: 12,
-              background: 'rgba(110,30,18,0.45)',
-              border: '1.5px solid #f08060',
-            }}
-          >
-            <p style={{ marginBottom: 6 }}>ลบความคืบหน้าทั้งหมดและเริ่มเกมใหม่ใช่หรือไม่?</p>
+          <div className="setSliderGrid">
+            <div className="setSliderItem">
+              <span>🎵 เพลงประกอบ ({Math.round(mvol * 100)}%)</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round(mvol * 100)}
+                onChange={(e) => syncAudio(Number(e.target.value) / 100, svol, mute)}
+              />
+            </div>
+            <div className="setSliderItem">
+              <span>🔊 เสียงเอฟเฟกต์ ({Math.round(svol * 100)}%)</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round(svol * 100)}
+                onChange={(e) => syncAudio(mvol, Number(e.target.value) / 100, mute)}
+              />
+            </div>
+          </div>
+
+          <div className="row" style={{ marginTop: 6 }}>
+            <span>💾 บันทึกล่าสุด</span>
+            <span style={{ opacity: 0.88, fontSize: 11 }}>{lastSaveInfo}</span>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, justifyContent: 'center', marginTop: 5 }}>
             <button
               type="button"
-              className="btn sm"
-              onClick={() => engine.resetSaveAndReload()}
+              className="btn sec sm"
+              onClick={() => {
+                engine.saveGame(true);
+              }}
             >
-              ยืนยันล้างเซฟ
+              💾 บันทึกทันที
             </button>
             <button
               type="button"
               className="btn sec sm"
-              onClick={() => setConfirmReset(false)}
+              onClick={() => {
+                const code = engine.exportSaveCode();
+                setSaveCode(code);
+                setSaveIoOpen((v) => !v);
+              }}
             >
-              ยกเลิก
+              📤 นำเข้า/ส่งออกเซฟ
+            </button>
+            <button type="button" className="btn sec sm" onClick={onOpenHowToPlay}>
+              ❓ วิธีเล่น
+            </button>
+            <button
+              type="button"
+              className="btn sec sm"
+              style={{ background: '#7c2b1e', borderColor: '#f08060' }}
+              onClick={() => setConfirmReset(true)}
+            >
+              🗑 ล้างเซฟ
             </button>
           </div>
-        )}
 
-        <button
-          type="button"
-          className="btn"
-          style={{ marginTop: 12 }}
-          onClick={onClose}
-        >
-          กลับสู่เกม
-        </button>
+          {saveIoOpen && (
+            <div style={{ marginTop: 6 }}>
+              <textarea
+                value={saveCode}
+                onChange={(e) => setSaveCode(e.target.value)}
+                rows={2}
+                placeholder="วางรหัสเซฟที่นี่เพื่อนำเข้า หรือคัดลอกรหัสเพื่อสำรอง..."
+                style={{
+                  width: '100%',
+                  borderRadius: 8,
+                  padding: 6,
+                  fontSize: 10.5,
+                  border: '1.5px solid #c79a44',
+                  background: '#2a1808',
+                  color: '#fff6dc',
+                }}
+              />
+              <div style={{ display: 'flex', gap: 5, justifyContent: 'center', marginTop: 4 }}>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => {
+                    if (!engine.importSaveCode(saveCode)) {
+                      engine.toast('รหัสเซฟไม่ถูกต้อง');
+                    }
+                  }}
+                >
+                  📥 นำเข้า &amp; โหลด
+                </button>
+                <button
+                  type="button"
+                  className="btn sec sm"
+                  onClick={() => setSaveIoOpen(false)}
+                >
+                  ซ่อน
+                </button>
+              </div>
+            </div>
+          )}
+
+          {confirmReset && (
+            <div
+              style={{
+                marginTop: 6,
+                padding: 8,
+                borderRadius: 10,
+                background: 'rgba(110,30,18,0.45)',
+                border: '1.5px solid #f08060',
+              }}
+            >
+              <p style={{ marginBottom: 4 }}>ลบความคืบหน้าทั้งหมดและเริ่มเกมใหม่ใช่หรือไม่?</p>
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => engine.resetSaveAndReload()}
+              >
+                ยืนยันล้างเซฟ
+              </button>
+              <button
+                type="button"
+                className="btn sec sm"
+                onClick={() => setConfirmReset(false)}
+              >
+                ยกเลิก
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="cardFoot">
+          <button type="button" className="btn sm" onClick={onClose}>
+            กลับสู่เกม
+          </button>
+        </div>
       </div>
     </div>
   );

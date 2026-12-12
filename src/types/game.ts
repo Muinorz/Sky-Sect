@@ -119,6 +119,10 @@ export interface AvatarRig {
   pz?: number[];
   cpk?: number;
   flankA?: number;
+  readyT?: number;
+  comboPause?: number;
+  needReady?: number;
+  lastTarget?: THREE.Object3D | null;
 }
 
 export interface VillagerEntity {
@@ -147,6 +151,8 @@ export interface VillagerEntity {
     ci: number;
     dr: number;
     pz?: number[];
+    readyT?: number;
+    comboPause?: number;
   } | null;
   atkMove?: { name: string; t: number; hv?: boolean } | null;
   av2?: AvatarRig;
@@ -202,6 +208,7 @@ export interface VillagerEntity {
   rsT?: { x: number; z: number; k: number } | null;
   rsp?: number;
   lw?: number;
+  pbT?: number;
 }
 
 export interface IslandZone {

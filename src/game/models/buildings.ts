@@ -1156,12 +1156,12 @@ function buildTownOrLegacyBuilding(
       f1.scale.y = 0.85 + Math.sin(tm * 13) * 0.18;
       f2.scale.y = 0.9 + Math.sin(tm * 17 + 1) * 0.2;
     };
-  } else if (t === 29 || t === 30 || t === 41 || t === 42 || t === 43) {
-    // 🥋 5-Lineage Martial Training Courtyards with perimeter posts, lineage targets, racks & impact animations
+  } else if (t === 29 || t === 30 || t === 41 || t === 42 || t === 43 || t === 44) {
+    // 🥋 5-Lineage + Novice Martial Training Courtyards with perimeter posts, targets, racks & impact animations
     const floorCol =
-      t === 41 ? 0xaeb89d : t === 42 ? 0x9cb8d4 : t === 43 ? 0xb4cfc0 : 0xc4b58e;
+      t === 41 ? 0xaeb89d : t === 42 ? 0x9cb8d4 : t === 43 ? 0xb4cfc0 : t === 44 ? 0xcab384 : 0xc4b58e;
     const bannerCol =
-      t === 29 ? 0xc83a32 : t === 41 ? 0x389c54 : t === 42 ? 0x347cc8 : t === 43 ? 0xd8589e : 0xd88824;
+      t === 29 ? 0xc83a32 : t === 41 ? 0x389c54 : t === 42 ? 0x347cc8 : t === 43 ? 0xd8589e : t === 44 ? 0x3d8fa2 : 0xd88824;
     cy(0.46, 0.04, floorCol, 0, -0.01, 0, 0, 8);
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * 6.283;
@@ -1171,7 +1171,22 @@ function buildTownOrLegacyBuilding(
     let orbAnim: THREE.Mesh | null = null;
     let ringAnim: THREE.Mesh | null = null;
 
-    if (t === 29) {
+    if (t === 44) {
+      // 🥋 Novice Training Arena: Straw-bound practice dummy + bamboo sword rack + stone stance pad
+      mkMesh(gCyl(0.11, 0.13, 0.05, 8), 0x8a9198, 0, 0.025, 0, dg, 0, { tex: 'stone' }, mf);
+      mkMesh(gCyl(0.038, 0.044, 0.56, 6), 0x7d5029, 0, 0.28, 0, dg, 0, undefined, mf);
+      mkMesh(gCyl(0.095, 0.102, 0.25, 7), 0xd8b86a, 0, 0.34, 0, dg, 0, { tex: 'none' }, mf);
+      mkMesh(gCyl(0.1, 0.1, 0.035, 7), 0xc84032, 0, 0.33, 0, dg, 0, { roughness: 0.85 }, mf);
+      mkMesh(gBox(0.32, 0.034, 0.034), 0x7d5029, 0, 0.41, 0.01, dg, 0, undefined, mf);
+      mkMesh(gCyl(0.072, 0.078, 0.12, 7), 0xd8b86a, 0, 0.53, 0, dg, 0, { tex: 'none' }, mf);
+      // Bamboo practice weapon rack & stepping stone
+      bx(0.13, 0.03, 0.13, 0x8c939b, -0.25, 0.03, 0.16);
+      for (const s of [-1, 1]) bx(0.026, 0.28, 0.026, 0x6b4426, 0.29 + s * 0.09, 0.028, -0.34);
+      bx(0.24, 0.026, 0.026, 0x6b4426, 0.29, 0.26, -0.34);
+      for (let k = 0; k < 3; k++) {
+        bx(0.018, 0.22, 0.014, 0xd8be82, 0.22 + k * 0.07, 0.045, -0.318);
+      }
+    } else if (t === 29) {
       // ⚔️ Sword Lineage Arena: Wing Chun wooden dummy + sandbag + sword rack
       mkMesh(gCyl(0.044, 0.048, 0.54, 6), 0x8f5d32, 0, 0.27, 0, dg, 0, undefined, mf);
       mkMesh(gCyl(0.082, 0.088, 0.26, 6), 0xc4a25e, 0, 0.36, 0, dg, 0, undefined, mf);

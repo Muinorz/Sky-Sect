@@ -232,14 +232,18 @@ export function dressAvatar(h: AvatarRig): void {
     }
   }
 
-  // Flowing low-poly skirt / martial waist pleats + center tabard sash
+  // Flowing low-poly skirt for female disciples, or martial coat-tails & side guards for male disciples/Master
   if (f) {
     mkMesh(gCyl(0.19, 0.28, 0.28, 6), ac, 0, 0.42, 0, bd, ae, CLOTH_OPTS);
     mkMesh(gCyl(0.16, 0.23, 0.26, 6), 0xf8f1e2, 0, 0.41, 0.028, bd, 0, CLOTH_OPTS);
     mkMesh(gCyl(0.275, 0.285, 0.032, 6), trimCol, 0, 0.29, 0, bd, trimEm, trimOpts);
   } else {
-    mkMesh(gCyl(0.22, 0.27, 0.2, 6), ac, 0, 0.44, 0, bd, ae, CLOTH_OPTS);
-    mkMesh(gCyl(0.265, 0.275, 0.03, 6), trimCol, 0, 0.35, 0, bd, trimEm, trimOpts);
+    mkMesh(gBox(0.4, 0.2, 0.045), ac, 0, 0.41, -0.145, bd, ae, CLOTH_OPTS);
+    mkMesh(gBox(0.41, 0.032, 0.052), trimCol, 0, 0.315, -0.145, bd, trimEm, trimOpts);
+    for (const s of [-1, 1]) {
+      mkMesh(gBox(0.048, 0.16, 0.24), ac, s * 0.225, 0.43, 0, bd, ae, CLOTH_OPTS);
+      mkMesh(gBox(0.054, 0.03, 0.25), trimCol, s * 0.225, 0.355, 0, bd, trimEm, trimOpts);
+    }
   }
   // Ornate front waist tabard banner
   mkMesh(gBox(0.11, 0.22, 0.024), t >= 2 ? ac : 0x203a6c, 0, 0.37, f ? 0.16 : 0.195, bd, ae, CLOTH_OPTS);
@@ -416,7 +420,7 @@ export function buildVillagerMesh(wk: number, role: number, existingCount: numbe
   const pa = pick([0x4c4034, 0x3a3a4a, 0x6b5a3a, 0x4a3a2a, 0x2f3a2f]);
   const old = Math.random() < 0.18;
   const kid = !old && Math.random() < 0.12;
-  const skirt = Math.random() < 0.38;
+  const skirt = !old && !kid && !(wk && role === 1) && Math.random() < 0.38;
   const hc = old
     ? pick([0xd8d8d0, 0xbcbcb4])
     : pick([0x2a1a0e, 0x4a2f1a, 0x7a4a22, 0x1a1a1a, 0xa8823f]);
@@ -427,6 +431,7 @@ export function buildVillagerMesh(wk: number, role: number, existingCount: numbe
     cl: number;
     b: THREE.Group;
     hm: THREE.Group;
+    tools?: Record<string, THREE.Group>;
   } = { leg: [], arm: [], cl: c, b: new THREE.Group(), hm: new THREE.Group() };
   u.b = grp(g);
 
@@ -472,7 +477,15 @@ export function buildVillagerMesh(wk: number, role: number, existingCount: numbe
     mkMesh(gBox(0.24, 0.095, 0.24), hc, 0, 0.695, -0.008, u.b, 0, HAIR_OPTS);
     mkMesh(gBox(0.245, 0.14, 0.07), hc, 0, 0.64, -0.095, u.b, 0, HAIR_OPTS);
   };
-  const hs = wk && role === 0 ? 1 : old ? pick([0, 1, 5, 6]) : kid ? pick([3, 4, 5, 2]) : pick([0, 1, 2, 3, 4, 5]);
+  const hs = skirt
+    ? pick([2, 4, 5])
+    : wk && role === 0
+    ? 1
+    : old
+    ? pick([0, 1, 5, 6])
+    : kid
+    ? pick([3, 4, 5, 2])
+    : pick([0, 1, 2, 3, 4, 5]);
   if (hs === 0) {
     mkMesh(gCyl(0.2, 0.2, 0.022, 6), 0xd9b860, 0, 0.7, 0, u.b, 0, CLOTH_OPTS);
     mkMesh(gCyl(0.09, 0.11, 0.09, 6), 0xd9b860, 0, 0.75, 0, u.b, 0, CLOTH_OPTS);
@@ -507,11 +520,56 @@ export function buildVillagerMesh(wk: number, role: number, existingCount: numbe
   }
   if (old) u.b.rotation.x = 0.08;
 
-  // Iron-banded Carpenter Mallet / Tool
-  const hm = (u.hm = grp(u.arm[1], 0, -0.2, 0));
-  mkMesh(gBox(0.04, 0.04, 0.26), 0x7a4a22, 0, 0, 0.1, hm, 0, { tex: 'none' });
-  mkMesh(gBox(0.11, 0.17, 0.095), 0x8899aa, 0, 0, 0.22, hm, 0, METAL_STEEL);
-  mkMesh(gBox(0.12, 0.04, 0.105), 0x444b54, 0, 0, 0.22, hm, 0, METAL_STEEL);
+  // Task-specific handheld tools mounted to right hand:
+  // h = Builder Hammer, x = Woodcutter Axe, p = Miner Pickaxe, k = Harvest Sickle, w = Farming Hoe
+  const tWrap = grp(u.arm[1], 0, -0.2, 0);
+  const tools: Record<string, THREE.Group> = {};
+
+  // 'h' Builder Hammer / Mallet
+  const hTool = (tools.h = u.hm = grp(tWrap, 0, 0, 0));
+  mkMesh(gBox(0.04, 0.04, 0.28), 0x7a4a22, 0, 0, 0.11, hTool, 0, { tex: 'none' });
+  mkMesh(gBox(0.11, 0.16, 0.095), 0x8899aa, 0, 0, 0.23, hTool, 0, METAL_STEEL);
+  mkMesh(gBox(0.12, 0.04, 0.105), 0x444b54, 0, 0, 0.23, hTool, 0, METAL_STEEL);
+
+  // 'x' Woodcutter Axe
+  const xTool = (tools.x = grp(tWrap, 0, 0, 0));
+  mkMesh(gBox(0.038, 0.038, 0.34), 0x7a4a22, 0, 0, 0.14, xTool, 0, { tex: 'none' });
+  mkMesh(gBox(0.045, 0.09, 0.075), 0x4c545e, 0, 0.02, 0.27, xTool, 0, METAL_STEEL);
+  mkMesh(gBox(0.024, 0.15, 0.12), 0xc5cfd9, 0, 0.07, 0.29, xTool, 0, METAL_STEEL);
+  xTool.visible = false;
+
+  // 'p' Miner Pickaxe
+  const pTool = (tools.p = grp(tWrap, 0, 0, 0));
+  mkMesh(gBox(0.038, 0.038, 0.34), 0x7a4a22, 0, 0, 0.14, pTool, 0, { tex: 'none' });
+  mkMesh(gBox(0.05, 0.06, 0.06), 0x4c545e, 0, 0, 0.29, pTool, 0, METAL_STEEL);
+  const pLeft = mkMesh(gBox(0.03, 0.17, 0.042), 0x9aa6b2, 0, 0.09, 0.28, pTool, 0, METAL_STEEL);
+  pLeft.rotation.x = 0.28;
+  const pRight = mkMesh(gBox(0.03, 0.17, 0.042), 0x9aa6b2, 0, -0.09, 0.28, pTool, 0, METAL_STEEL);
+  pRight.rotation.x = -0.28;
+  pTool.visible = false;
+
+  // 'k' Harvesting Sickle (crescent steel hook blade)
+  const kTool = (tools.k = grp(tWrap, 0, 0, 0));
+  mkMesh(gCyl(0.02, 0.022, 0.17, 6), 0x8a582b, 0, 0, 0.07, kTool, 0, { tex: 'none' }).rotation.x = Math.PI / 2;
+  mkMesh(gBox(0.026, 0.036, 0.045), 0x4e555e, 0, 0, 0.16, kTool, 0, METAL_STEEL);
+  const kBlade1 = mkMesh(gBox(0.018, 0.14, 0.04), 0xd4dde6, 0, 0.06, 0.19, kTool, 0, METAL_STEEL);
+  kBlade1.rotation.x = -0.45;
+  const kBlade2 = mkMesh(gBox(0.016, 0.13, 0.035), 0xd4dde6, 0, 0.13, 0.14, kTool, 0, METAL_STEEL);
+  kBlade2.rotation.x = -1.25;
+  const kTip = mkMesh(gBox(0.014, 0.09, 0.025), 0xd4dde6, 0, 0.14, 0.06, kTool, 0, METAL_STEEL);
+  kTip.rotation.x = -2.0;
+  kTool.visible = false;
+
+  // 'w' Farming Hoe (long wood shaft + angled flat hoe blade)
+  const wTool = (tools.w = grp(tWrap, 0, 0, 0));
+  mkMesh(gCyl(0.018, 0.018, 0.42, 6), 0x845328, 0, 0, 0.18, wTool, 0, { tex: 'none' }).rotation.x = Math.PI / 2;
+  mkMesh(gBox(0.046, 0.05, 0.046), 0x4c545e, 0, 0, 0.37, wTool, 0, METAL_STEEL);
+  const wBlade = mkMesh(gBox(0.11, 0.13, 0.02), 0x9aa4ae, 0, -0.06, 0.38, wTool, 0, METAL_STEEL);
+  wBlade.rotation.x = 0.25;
+  wTool.visible = false;
+
+  hTool.visible = false;
+  u.tools = tools;
 
   const blob = createBlobShadow(0.52);
   g.add(blob);

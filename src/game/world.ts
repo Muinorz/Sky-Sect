@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  BUILDING_INFO,
   COST,
   COSTB,
   DEC,
@@ -106,14 +107,24 @@ export class WorldState {
   public wood = 0;
   public stone = 0;
   public food = 0;
-  public tools = 0;
+  public tools = 1;
   public wave = 0;
   public wt = 90;
   public time = 0;
   public atime = 0;
   public shake = 0;
 
-  public job: { x: number; z: number; c: [number, number]; ht?: number; pay?: () => void; fn: () => void; rb?: { i: number; j: number; t: number } } | null = null;
+  public job: {
+    x: number;
+    z: number;
+    c: [number, number];
+    ht?: number;
+    title?: string;
+    upgrade?: boolean;
+    pay?: () => void;
+    fn: () => void;
+    rb?: { i: number; j: number; t: number };
+  } | null = null;
   public pt = 1;
   public spT = 0;
   public masterPos: THREE.Vector3 | null = null;
@@ -379,7 +390,7 @@ export class WorldState {
   public spot(): { x: number; z: number } {
     const f = this.tl.filter((t) => !this.grid[`${t.i},${t.j}`] && !this.strm[`${t.i},${t.j}`]);
     const t = pick(f.length ? f : this.tl);
-    return { x: t.x + rnd(-0.25, 0.25), z: t.z + rnd(-0.25, 0.25) };
+    return { x: t.x + rnd(-0.22, 0.22), z: t.z + rnd(-0.22, 0.22) };
   }
 
   public sideSpot(
@@ -433,11 +444,11 @@ export class WorldState {
         const ang = (k * Math.PI) / 4;
         const sx = x + Math.sin(ang) * rOff;
         const sz = z + Math.cos(ang) * rOff;
-        if (!this.onLand(sx, sz) || this.onRiver(sx, sz, 0.08)) continue;
+        if (!this.onLand(sx, sz) || this.onRiver(sx, sz, 0.14)) continue;
         const ti = Math.round(sx + 3.5);
         const tj = Math.round(sz + 3.5);
         const gk = this.grid[`${ti},${tj}`];
-        if (gk && (typeof gk !== 'object' || (gk.t !== 26 && (gk.t < 28 || gk.t > 30) && (gk.t < 41 || gk.t > 43)))) {
+        if (gk && (typeof gk !== 'object' || (gk.t !== 26 && (gk.t < 28 || gk.t > 30) && (gk.t < 41 || gk.t > 44)))) {
           if (Math.abs(sx - x) < 0.45 && Math.abs(sz - z) < 0.45) continue;
         }
         const d = Math.hypot(sx - p.x, sz - p.z);
@@ -452,7 +463,7 @@ export class WorldState {
     if (best) return best;
     const fx = x + (x > 0 ? -off : off);
     const fz = z;
-    return this.onLand(fx, fz) && !this.onRiver(fx, fz, 0.08) ? { x: fx, z: fz } : this.spot();
+    return this.onLand(fx, fz) && !this.onRiver(fx, fz, 0.14) ? { x: fx, z: fz } : this.spot();
   }
 
   public edgeSpot(): { x: number; z: number; a: number } | null {
@@ -462,7 +473,7 @@ export class WorldState {
       if (this.grid[k] || this.strm[k]) continue;
       for (const [a, b] of N4) {
         if (!this.land[`${q.i + a},${q.j + b}`]) {
-          c.push({ x: q.x + a * 0.3, z: q.z + b * 0.3, a: Math.atan2(a, b) });
+          c.push({ x: q.x + a * 0.2, z: q.z + b * 0.2, a: Math.atan2(a, b) });
         }
       }
     }
@@ -712,7 +723,7 @@ export class WorldState {
         }
       }
     }
-    for (const t of [41, 42, 43]) {
+    for (const t of [41, 42, 43, 44]) {
       if (this.bl.some((b) => b.t === t)) continue;
       const free = freePool();
       const fallback = this.tl.filter((q) => !this.grid[`${q.i},${q.j}`] && !this.strm[`${q.i},${q.j}`]).map((q) => [q.i, q.j] as [number, number]);
@@ -722,7 +733,7 @@ export class WorldState {
         n++;
       }
     }
-    if (n) this.cb.toast('⛺ ค่ายพักศิษย์ และลานฝึกครบทั้ง 5 สาย พร้อมแล้ว!');
+    if (n) this.cb.toast('⛺ ค่ายพักศิษย์ ลานฝึกหัด และลานฝึกทั้ง 5 สาย พร้อมแล้ว!');
   }
 
   public tavern(): { x: number; z: number; g: THREE.Group } | null {
@@ -818,7 +829,7 @@ export class WorldState {
     return v;
   }
 
-  public newV(wk = 0): void {
+  public newV(wk = 0): VillagerEntity {
     const v = this.addV(wk);
     const p = v.m.position;
     const hs = this.bl.filter((b) => b.t === 2);
@@ -841,6 +852,7 @@ export class WorldState {
     }
     v.tx = p.x;
     v.tz = p.z;
+    return v;
   }
 
   public walk(i: number, j: number, ex?: [number, number] | null): boolean {
@@ -1015,11 +1027,19 @@ export class WorldState {
   }
 
   public plan(): void {
-    if (this.job || !this.tools) return;
+    if (this.job) return;
     let j: WorldState['job'] = null;
     if (this.rq.length) {
       const r = this.rq.shift()!;
-      j = { x: r.i - 3.5, z: r.j - 3.5, fn: () => this.addB(r.i, r.j, r.t, 1), c: [3, 1], rb: r };
+      j = {
+        x: r.i - 3.5,
+        z: r.j - 3.5,
+        title: BUILDING_INFO[r.t]?.n || 'สิ่งปลูกสร้าง',
+        upgrade: false,
+        fn: () => this.addB(r.i, r.j, r.t, 1),
+        c: [3, 1],
+        rb: r,
+      };
     } else {
       const all = this.tl.filter((t) => !this.grid[`${t.i},${t.j}`]).map((t) => [t.i, t.j] as [number, number]);
       const free = all.filter((c) => !this.strm[`${c[0]},${c[1]}`]);
@@ -1045,6 +1065,8 @@ export class WorldState {
               z: b.z,
               c: [0, 0],
               ht: HTF(n.t, n.L),
+              title: `${BUILDING_INFO[n.t]?.n || 'อาคารสำนัก'} Lv.${n.L}`,
+              upgrade: true,
               pay: n.pay,
               fn: () => {
                 if (!b.dead) {
@@ -1062,6 +1084,8 @@ export class WorldState {
               z: c[1] - 3.5,
               c: [0, 0],
               ht: HTF(n.t, 1),
+              title: BUILDING_INFO[n.t]?.n || 'อาคารสำนัก',
+              upgrade: false,
               pay: n.pay,
               fn: () => {
                 this.addB(c[0], c[1], n.t, 1);
@@ -1076,6 +1100,8 @@ export class WorldState {
             x: c[0] - 3.5,
             z: c[1] - 3.5,
             c: COSTB[o.t] || [4, 2],
+            title: BUILDING_INFO[o.t]?.n || 'สิ่งปลูกสร้าง',
+            upgrade: false,
             fn: () => {
               this.addB(c[0], c[1], o.t, 1);
               if (NM[o.t]) this.cb.toast(NM[o.t]);
@@ -1115,7 +1141,7 @@ export class WorldState {
       bv.job = j;
       bv.look = rnd(2, 4);
       bv.lk = null;
-      const q = this.sideSpot(j.x, j.z, bv.m.position, 0.54, bv);
+      const q = this.sideSpot(j.x, j.z, bv.m.position, 0.64, bv);
       bv.tx = q.x;
       bv.tz = q.z;
       bv.jt = 0;
@@ -1139,7 +1165,7 @@ export class WorldState {
     }
     for (const o of this.OW) O.push(o);
     for (const b of this.bl) {
-      if (b.t === 26 || (b.t >= 28 && b.t <= 30) || (b.t >= 41 && b.t <= 43)) continue;
+      if (b.t === 26 || (b.t >= 28 && b.t <= 30) || (b.t >= 41 && b.t <= 44)) continue;
       if (DEC.includes(b.t)) {
         const rad =
           b.t === 21 || b.t === 24
@@ -1250,30 +1276,44 @@ export class WorldState {
 
   public sepAll(): void {
     const OB = (this.OBC = this.obsList());
-    const Ls: [THREE.Vector3 & { ghost?: number }, number][] = [];
-    for (const v of this.vs) if (!v.hold && !((v.drop || 0) > 0)) Ls.push([v.m.position as THREE.Vector3 & { ghost?: number }, 0.12]);
+    const Ls: [THREE.Vector3 & { ghost?: number }, number, boolean][] = [];
+    for (const v of this.vs) {
+      if (!v.hold && !((v.drop || 0) > 0)) {
+        Ls.push([v.m.position as THREE.Vector3 & { ghost?: number }, 0.12, !v._mv]);
+      }
+    }
 
-    // Pairwise person-to-person separation on Sect Island
+    // Pairwise person-to-person separation on Sect Island:
+    // Stationary / busy workers & trainees hold their spot; walking passersby yield 100% around them.
     const minActorDist = 0.36;
     for (let i = 0; i < Ls.length; i++) {
-      const a = Ls[i][0];
+      const [a, , aBusy] = Ls[i];
       for (let j = i + 1; j < Ls.length; j++) {
-        const b = Ls[j][0];
+        const [b, , bBusy] = Ls[j];
         const dx = a.x - b.x;
         const dz = a.z - b.z;
         const d = Math.hypot(dx, dz);
-        if (d < minActorDist) {
+        const reqD = aBusy && bBusy ? 0.24 : minActorDist;
+        if (d < reqD) {
+          let nx: number;
+          let nz: number;
           if (d < 1e-4) {
             const ang = (i * 2.3 + j * 1.7) % (Math.PI * 2);
-            const push = minActorDist * 0.5;
-            a.x += Math.sin(ang) * push;
-            a.z += Math.cos(ang) * push;
-            b.x -= Math.sin(ang) * push;
-            b.z -= Math.cos(ang) * push;
+            nx = Math.sin(ang);
+            nz = Math.cos(ang);
           } else {
-            const push = (minActorDist - d) * 0.5;
-            const nx = dx / d;
-            const nz = dz / d;
+            nx = dx / d;
+            nz = dz / d;
+          }
+          const gap = reqD - d;
+          if (aBusy && !bBusy) {
+            b.x -= nx * gap;
+            b.z -= nz * gap;
+          } else if (!aBusy && bBusy) {
+            a.x += nx * gap;
+            a.z += nz * gap;
+          } else {
+            const push = gap * (aBusy && bBusy ? 0.25 : 0.5);
             a.x += nx * push;
             a.z += nz * push;
             b.x -= nx * push;
@@ -1353,21 +1393,31 @@ export class WorldState {
       uz = dz / l;
     }
     const a0 = Math.atan2(ux, uz);
-    const L = Math.min(ra + 0.55, d < 1.6 ? Math.max(0.26, d) : ra + 0.55);
+    const L = Math.min(ra + 0.52, d < 1.0 ? Math.max(0.24, d * 0.85) : ra + 0.52);
     if (p.ss == null) p.ss = Math.random() < 0.5 ? -1 : 1;
-    const full = d >= 1.6 && !(p.ghost > 0);
+    const checkBuildings = !(p.ghost > 0);
     const bk = (a: number) => {
-      const x = p.x + Math.sin(a) * L;
-      const z = p.z + Math.cos(a) * L;
-      if (land && !this.onLand(x, z)) return true;
-      for (const o of this.OW) if (Math.abs(x - o[0]) < o[2] + ra && Math.abs(z - o[1]) < o[3] + ra) return true;
-      if (full) for (const o of this.OBC) if (Math.abs(x - o[0]) < o[2] + ra && Math.abs(z - o[1]) < o[3] + ra) return true;
+      const sx = Math.sin(a);
+      const sz = Math.cos(a);
+      for (const distScale of [0.55, 1]) {
+        const x = p.x + sx * L * distScale;
+        const z = p.z + sz * L * distScale;
+        if (land && !this.onLand(x, z)) return true;
+        if (this.onRiver(x, z, ra * 0.45)) return true;
+        for (const o of this.OW) if (Math.abs(x - o[0]) < o[2] + ra && Math.abs(z - o[1]) < o[3] + ra) return true;
+        if (checkBuildings) {
+          for (const o of this.OBC) {
+            if (Math.abs(tx0 - o[0]) < o[2] + 0.36 && Math.abs(tz0 - o[1]) < o[3] + 0.36) continue;
+            if (Math.abs(x - o[0]) < o[2] + ra && Math.abs(z - o[1]) < o[3] + ra) return true;
+          }
+        }
+      }
       return false;
     };
     let a = a0;
     if (bk(a0)) {
       let f: number | null = null;
-      for (const m of [0.5, 1, 1.5, 2.2]) {
+      for (const m of [0.45, 0.9, 1.4, 1.95, 2.5]) {
         for (const sg of [p.ss, -p.ss]) {
           if (!bk(a0 + sg * m)) {
             f = a0 + sg * m;
@@ -1378,7 +1428,7 @@ export class WorldState {
         if (f !== null) break;
       }
       if (f !== null) a = f;
-    } else if (!full) {
+    } else if (d < 0.9) {
       p.sdx = ux;
       p.sdz = uz;
       return [ux, uz];
@@ -1482,7 +1532,7 @@ export class WorldState {
     let z: number;
     let d = rnd(3.5, 6);
     if (k === 'drink') {
-      const q = this.sideSpot(this.FX, this.FZ, p, 0.48, v);
+      const q = this.sideSpot(this.FX, this.FZ, p, 0.64, v);
       if (this.grid[`${Math.round(q.x + 3.5)},${Math.round(q.z + 3.5)}`] || !this.onLand(q.x, q.z) || this.onRiver(q.x, q.z, 0.08)) {
         k = 'look';
         const w = this.spot();
@@ -1642,7 +1692,7 @@ export class WorldState {
       v.w = v.n = 0;
     }
     if (v.task) {
-      const off = v.task.n.b ? 0.48 : v.task.n.t === 0 ? 0.24 : 0.34;
+      const off = v.task.n.b ? 0.62 : v.task.n.t === 0 ? 0.30 : 0.40;
       const q = v.task.q || (v.task.q = this.sideSpot(v.task.n.x, v.task.n.z, p, off, v));
       v.tx = q.x;
       v.tz = q.z;
@@ -1808,7 +1858,7 @@ export class WorldState {
           const fp = v.wk ? this.bl.filter((b) => b.t === 35 && !b.dead) : null;
           if (fp && fp.length && Math.random() < 0.85) {
             const b = pick(fp);
-            const q = this.sideSpot(b.x, b.z, p, 0.48, v);
+            const q = this.sideSpot(b.x, b.z, p, 0.62, v);
             v.pk = { x: q.x, z: q.z, a: Math.atan2(b.x - q.x, b.z - q.z), t: 0, to: 14, sl: 0, td: 1 };
             v.task = null;
             v.w = v.n = 0;
@@ -1851,7 +1901,7 @@ export class WorldState {
         if ((v.look || 0) <= 0) {
           v.lk = null;
           if (v.job) {
-            const q = this.sideSpot(v.job.x, v.job.z, p, 0.54, v);
+            const q = this.sideSpot(v.job.x, v.job.z, p, 0.64, v);
             v.tx = q.x;
             v.tz = q.z;
             v.jt = 0;
@@ -1926,9 +1976,9 @@ export class WorldState {
           : v.br || v.pk
           ? 0.12
           : 0.22;
-      const stopR = arR + 0.05;
-      const peerBlocking =
-        d < 0.44 &&
+      const stopR = arR + 0.08;
+      const peerHit =
+        d < 0.46 &&
         this.vs.some(
           (u) =>
             u !== v &&
@@ -1937,7 +1987,10 @@ export class WorldState {
             Math.hypot(u.m.position.x - p.x, u.m.position.z - p.z) < 0.38 &&
             Math.hypot(u.m.position.x - v.tx, u.m.position.z - v.tz) <= d + 0.04
         );
-      const mvI = !peerBlocking && d > (v._mv ? arR : stopR) && !((v.sh || 0) > 0);
+      if (peerHit) v.pbT = 0.32;
+      else v.pbT = Math.max(0, (v.pbT || 0) - dt);
+      const peerBlocking = peerHit || (v.pbT || 0) > 0;
+      const mvI = !peerBlocking && d > (v._mv ? arR : stopR + 0.06);
       v._mv = mvI;
       {
         const mq = Math.hypot(p.x - (p.qx == null ? p.x : p.qx), p.z - (p.qz == null ? p.z : p.qz));
@@ -1948,21 +2001,37 @@ export class WorldState {
         v.mg = mvI ? (v.mg || 0) + dt : 0;
         v.wb = (v.wb || 0) + ((mvG ? 1 : 0) - (v.wb || 0)) * (1 - Math.exp(-(mvG ? 16 : 14) * adt));
       }
-      u.hm.visible = this.tools > 0 && !v.br;
+      const vTool =
+        v.carry || v.br || (v.look || 0) > 0
+          ? ''
+          : v.job
+          ? 'h'
+          : v.task && !v.task.drop
+          ? ['x', 'p', 'k'][v.task.n.t] || ''
+          : v.pk?.td || v.fe?.ph === 2
+          ? 'w'
+          : '';
+      if (u.tools) {
+        for (const tk in u.tools) {
+          u.tools[tk].visible = tk === vTool;
+        }
+      } else if (u.hm) {
+        u.hm.visible = !!vTool;
+      }
       this.stuck(p, mvI, 1.3, dt);
       if (p.stk) {
         p.stk = 0;
-        v.task = null;
-        v.w = v.n = 0;
         v.fa = this.freeDir(p, v.tx, v.tz);
-        v.sh = 0.6;
-        if (!v.job) {
-          const s0 = this.spot();
-          v.tx = s0.x;
-          v.tz = s0.z;
+        v.sh = 0.75;
+        if (!v.job && !v.zt && !v.tr) {
+          if (v.task && !v.task.drop) v.task.q = null;
+          else if (!v.task) {
+            const s0 = this.spot();
+            v.tx = s0.x;
+            v.tz = s0.z;
+          }
         }
       }
-      if ((v.sh || 0) > 0 && v.fa != null) turn(v.m, v.fa, adt * 10);
 
       let sw = 0,
         a0 = 0,
@@ -1976,10 +2045,12 @@ export class WorldState {
       if (mvI) {
         const vs_ = (v.carry ? 1.15 : 1.3) * (v.sx && v.sx.p === 1 ? 1.4 : 1) * ((v.hb || 0) > 0 ? 1.35 : 1);
         v.vs_ = vs_;
-        const [ux, uz] = this.steer(p, dx / d, dz / d, 0.12, d, true);
+        const dirX = (v.sh || 0) > 0 && v.fa != null ? Math.sin(v.fa) : dx / d;
+        const dirZ = (v.sh || 0) > 0 && v.fa != null ? Math.cos(v.fa) : dz / d;
+        const [ux, uz] = this.steer(p, dirX, dirZ, 0.12, d, true);
         p.x += ux * vs_ * dt;
         p.z += uz * vs_ * dt;
-        turn(v.m, Math.atan2(ux, uz), adt * 10);
+        turn(v.m, Math.atan2(ux, uz), adt * 8);
         v.wph = (v.wph == null ? v.ph : v.wph) + adt * (5.5 * vs_) * (0.35 + 0.65 * (v.wb || 0));
         const ws = Math.sin(v.wph);
         sw = ws * 0.7 * (v.wb || 0);
@@ -2129,9 +2200,9 @@ export class WorldState {
           const r_ = ss_((k - 0.83) / 0.17);
           const ty = n.t;
           if (ty === 2) {
-            a0 = -1.15 + Math.sin(this.atime * 9) * 0.18;
-            a1 = -1.3 + Math.cos(this.atime * 9) * 0.22;
-            ln = 0.6 + Math.sin(Math.min(1, (v.swp % 2) / 2) * Math.PI) * 0.3;
+            a0 = -0.95 + Math.sin(this.atime * 7.5) * 0.14;
+            a1 = -1.55 + Math.cos(this.atime * 7.5) * 0.45;
+            ln = 0.56 + Math.sin(Math.min(1, (v.swp % 2) / 2) * Math.PI) * 0.28;
             by = -0.03;
           } else if (ty === 0) {
             a1 = lerp(lerp(-0.5, -2.35, u_), -0.5, s_);
@@ -2256,7 +2327,7 @@ export class WorldState {
   public getBuildingTopY(b: BuildingEntry): number {
     if (b.t === 26) return 0.55;
     if (b.t === 34) return 1.35;
-    if ((b.t >= 28 && b.t <= 30) || (b.t >= 41 && b.t <= 43)) return 0.95;
+    if ((b.t >= 28 && b.t <= 30) || (b.t >= 41 && b.t <= 44)) return 0.95;
     return Math.max(0.8, this.bHeight(b) + 0.45);
   }
 

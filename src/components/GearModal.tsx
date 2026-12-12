@@ -22,6 +22,8 @@ interface GearModalProps {
   onRefresh: () => void;
 }
 
+const PAGE_SIZE = 4;
+
 export function GearModal({
   engine,
   targetVsIdx,
@@ -31,10 +33,14 @@ export function GearModal({
 }: GearModalProps) {
   const [filter, setFilter] = useState<GearSlot | 'all'>(initialFilter);
   const [recentPull, setRecentPull] = useState<GearItem[]>([]);
+  const [page, setPage] = useState(0);
 
   const st = engine.sect.st;
   const inv = (st.eqInv || []).slice().sort((a, b) => gearScore(b) - gearScore(a));
   const filtered = filter === 'all' ? inv : inv.filter((it) => it.slot === filter);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pagedItems = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
 
   const targetV = targetVsIdx != null ? engine.world.vs[targetVsIdx] : undefined;
   const targetD = targetV?.sx;
@@ -44,6 +50,7 @@ export function GearModal({
     const res = engine.gachaPull(mode);
     if (res && res.length) {
       setRecentPull(res);
+      setPage(0);
       onRefresh();
     }
   };
@@ -65,209 +72,270 @@ export function GearModal({
 
   return (
     <div className="ov" onClick={onClose}>
-      <div className="card" onClick={(e) => e.stopPropagation()}>
-        <h2>🎲 หอสุ่มยุทธภัณฑ์</h2>
-        <p style={{ fontSize: 12, marginBottom: 6 }}>
-          🪙 <b>{Math.floor(engine.gems).toLocaleString('en')}</b> · 🔮 แก่นอสูร <b>{Math.floor(st.es)}</b>
-          <br />
-          <span style={{ color: '#ffe28a' }}>⚔️ อาวุธล็อกเฉพาะสายพลัง (ใช้ข้ามสายไม่ได้)</span> · หมวก/เกราะ/รองเท้า/กำไล ใช้ได้ทุกสาย
-        </p>
-
-        {targetD && (
-          <div
-            style={{
-              background: 'rgba(199,154,68,0.18)',
-              border: '1.5px solid #ffd26a',
-              borderRadius: 10,
-              padding: '6px 10px',
-              marginBottom: 8,
-              fontSize: 12,
-              textAlign: 'left',
-            }}
-          >
-            🎯 โหมดสวมใส่ให้ <b>ศิษย์ #{targetEid}</b>{' '}
-            {targetD.ln >= 0 ? (
-              <span style={{ color: '#ffe28a' }}>
-                ({LN[targetD.ln].i} {LN[targetD.ln].n})
-              </span>
-            ) : (
-              <span style={{ color: '#ffaaaa' }}>(ยังไม่ปลุกสาย — ใส่ได้เฉพาะหมวก/เกราะ/รองเท้า/กำไล)</span>
-            )}
+      <div className="card cardSteady" onClick={(e) => e.stopPropagation()}>
+        <div className="cardHead">
+          <h2>🎲 หอสุ่มยุทธภัณฑ์</h2>
+          <div className="cardSubMeta">
+            🪙 <b>{Math.floor(engine.gems).toLocaleString('en')}</b> · 🔮 แก่นอสูร <b>{Math.floor(st.es)}</b> ·{' '}
+            <span style={{ color: '#fff3c4' }}>⚔️ อาวุธเฉพาะสาย · อื่นๆ ใช้ได้ทุกสาย</span>
           </div>
-        )}
-
-        <div className="gachaPullRow">
-          <button type="button" className="gachaBtn" onClick={() => handlePull('coin1')}>
-            <span>🎲 สุ่ม ×1</span>
-            <small>80 🪙</small>
-          </button>
-          <button type="button" className="gachaBtn" onClick={() => handlePull('coin5')}>
-            <span>✨ สุ่ม ×5</span>
-            <small>360 🪙 (ประหยัด!)</small>
-          </button>
-          <button type="button" className="gachaBtn prem" onClick={() => handlePull('ess1')}>
-            <span>🔮 สุ่มระดับเซียน</span>
-            <small>5 🔮 (การันตี 🟢+)</small>
-          </button>
+          {targetD && (
+            <div style={{ fontSize: 11, color: '#ffe28a', marginTop: 2 }}>
+              🎯 สวมใส่ให้ <b>ศิษย์ #{targetEid}</b>{' '}
+              {targetD.ln >= 0
+                ? `(${LN[targetD.ln].i} ${LN[targetD.ln].n})`
+                : '(ยังไม่ปลุกสาย — ใส่ได้เฉพาะหมวก/เกราะ/รองเท้า/กำไล)'}
+            </div>
+          )}
         </div>
 
-        {recentPull.length > 0 && (
-          <div
-            style={{
-              background: 'rgba(20,10,4,0.72)',
-              border: '1.5px solid #ffd26a',
-              borderRadius: 12,
-              padding: 8,
-              marginBottom: 8,
-              textAlign: 'left',
-            }}
-          >
-            <div style={{ fontSize: 11.5, fontWeight: 700, color: '#ffe28a', marginBottom: 4 }}>
-              🎁 ผลการสุ่มล่าสุด
+        <div className="cardBody">
+          <div className="gachaPullRow">
+            <button type="button" className="gachaBtn" onClick={() => handlePull('coin1')}>
+              <span>🎲 สุ่ม ×1</span>
+              <small>80 🪙</small>
+            </button>
+            <button type="button" className="gachaBtn" onClick={() => handlePull('coin5')}>
+              <span>✨ สุ่ม ×5</span>
+              <small>360 🪙 (ประหยัด!)</small>
+            </button>
+            <button type="button" className="gachaBtn prem" onClick={() => handlePull('ess1')}>
+              <span>🔮 สุ่มระดับเซียน</span>
+              <small>5 🔮 (การันตี 🟢+)</small>
+            </button>
+          </div>
+
+          {recentPull.length > 0 && (
+            <div
+              style={{
+                background: 'rgba(20,10,4,0.72)',
+                border: '1px solid #ffd26a',
+                borderRadius: 9,
+                padding: '5px 8px',
+                marginBottom: 5,
+                textAlign: 'left',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  color: '#ffe28a',
+                  marginBottom: 3,
+                }}
+              >
+                <span>🎁 สุ่มล่าสุด ({recentPull.length} ชิ้น)</span>
+                <button
+                  type="button"
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#e8d7b6',
+                    cursor: 'pointer',
+                    fontSize: 11,
+                    padding: 0,
+                  }}
+                  onClick={() => setRecentPull([])}
+                >
+                  ✕ ซ่อน
+                </button>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                {recentPull.map((it) => {
+                  const rc = GEAR_RARITY_COLOR[it.rarity];
+                  const check = targetD ? canEquipGear(targetD, it) : { ok: true };
+                  return (
+                    <div
+                      key={it.id}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        padding: '2px 6px',
+                        borderRadius: 6,
+                        border: `1px solid ${rc}`,
+                        background: 'rgba(54,34,16,0.6)',
+                        fontSize: 10.5,
+                      }}
+                    >
+                      <b style={{ color: rc }}>
+                        {it.icon} {it.name}
+                      </b>
+                      <span style={{ opacity: 0.85, fontSize: 9.5 }}>
+                        [{GEAR_RARITY_NAME[it.rarity]}]
+                      </span>
+                      {targetD && (
+                        <button
+                          type="button"
+                          className="btn sm"
+                          style={{ margin: 0, padding: '1px 6px', fontSize: 9.5 }}
+                          disabled={!check.ok}
+                          title={check.reason}
+                          onClick={() => handleEquip(it.id)}
+                        >
+                          ใส่
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {recentPull.map((it) => {
+          )}
+
+          <div className="gearToolbar">
+            <div className="gearTabs">
+              <button
+                type="button"
+                className={filter === 'all' ? 'on' : ''}
+                onClick={() => {
+                  setFilter('all');
+                  setPage(0);
+                }}
+              >
+                ทั้งหมด ({inv.length})
+              </button>
+              {GEAR_SLOTS.map((sl) => (
+                <button
+                  key={sl}
+                  type="button"
+                  className={filter === sl ? 'on' : ''}
+                  onClick={() => {
+                    setFilter(sl);
+                    setPage(0);
+                  }}
+                >
+                  {GEAR_SLOT_ICON[sl]} {sl === 'weapon' ? 'อาวุธ' : GEAR_SLOT_LABEL[sl]} (
+                  {inv.filter((x) => x.slot === sl).length})
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="btn sec sm"
+              style={{ margin: 0 }}
+              onClick={() => {
+                engine.salvageLowGear(0);
+                setPage(0);
+                onRefresh();
+              }}
+            >
+              ♻️ ย่อยธรรมดา
+            </button>
+          </div>
+
+          {filtered.length === 0 ? (
+            <div style={{ opacity: 0.78, fontSize: 11.5, padding: '22px 10px', textAlign: 'center' }}>
+              ยังไม่มีไอเทมในหมวดนี้ — กดปุ่มสุ่มด้านบนเพื่อหายุทธภัณฑ์เสริมพลังให้ศิษย์!
+            </div>
+          ) : (
+            <div className="gearGrid">
+              {pagedItems.map((it) => {
                 const rc = GEAR_RARITY_COLOR[it.rarity];
                 const check = targetD ? canEquipGear(targetD, it) : { ok: true };
+                const reqLn = it.slot === 'weapon' && it.ln != null ? LN[it.ln] : null;
                 return (
                   <div
                     key={it.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 6,
-                      padding: '4px 7px',
-                      borderRadius: 8,
-                      border: `1px solid ${rc}`,
-                      background: 'rgba(54,34,16,0.55)',
-                      fontSize: 11.5,
-                    }}
+                    className={`gearCard${targetD && !check.ok ? ' locked' : ''}`}
+                    style={{ borderColor: rc }}
                   >
-                    <div>
-                      <b style={{ color: rc }}>
-                        {it.icon} {it.name}
-                      </b>{' '}
-                      <span style={{ fontSize: 10, opacity: 0.9 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+                        <span style={{ fontSize: 17, lineHeight: 1 }}>{it.icon}</span>
+                        <b
+                          style={{
+                            color: rc,
+                            fontSize: 11.5,
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {it.name}
+                        </b>
+                      </div>
+                      <span style={{ fontSize: 9.5, color: rc, fontWeight: 700, flexShrink: 0 }}>
                         [{GEAR_RARITY_NAME[it.rarity]}]
-                        {it.slot === 'weapon' && it.ln != null ? ` · 🔒 ${LN[it.ln].n}` : ' · ใช้ได้ทุกสาย'}
                       </span>
-                      <div style={{ fontSize: 10.5, color: '#fff3c4' }}>{formatGearStats(it.stats)}</div>
                     </div>
-                    {targetD && (
-                      <button
-                        type="button"
-                        className="btn sm"
-                        disabled={!check.ok}
-                        title={check.reason}
-                        onClick={() => handleEquip(it.id)}
-                      >
-                        ใส่
-                      </button>
-                    )}
+                    <div
+                      style={{
+                        fontSize: 10,
+                        color: reqLn ? '#ffd890' : '#bde8b0',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {reqLn ? `🔒 เฉพาะ${reqLn.i} ${reqLn.n}` : `✅ ${GEAR_SLOT_LABEL[it.slot]} · ทุกสาย`}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                      <span style={{ fontSize: 10.5, color: '#fff3c4', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {formatGearStats(it.stats)}
+                      </span>
+                      <div style={{ display: 'flex', gap: 3, flexShrink: 0 }}>
+                        {targetD && (
+                          <button
+                            type="button"
+                            className="btn sm"
+                            style={{ margin: 0, padding: '2px 7px', fontSize: 10 }}
+                            disabled={!check.ok}
+                            title={check.reason}
+                            onClick={() => handleEquip(it.id)}
+                          >
+                            ใส่
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn sec sm"
+                          style={{ margin: 0, padding: '2px 7px', fontSize: 10 }}
+                          onClick={() => handleSalvage(it.id)}
+                        >
+                          ♻️+{gearSalvageValue(it)}
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 );
               })}
             </div>
-          </div>
-        )}
+          )}
 
-        <div className="gearTabs">
-          <button
-            type="button"
-            className={filter === 'all' ? 'on' : ''}
-            onClick={() => setFilter('all')}
-          >
-            ทั้งหมด ({inv.length})
-          </button>
-          {GEAR_SLOTS.map((sl) => (
-            <button
-              key={sl}
-              type="button"
-              className={filter === sl ? 'on' : ''}
-              onClick={() => setFilter(sl)}
-            >
-              {GEAR_SLOT_ICON[sl]} {sl === 'weapon' ? 'อาวุธ' : GEAR_SLOT_LABEL[sl]} (
-              {inv.filter((x) => x.slot === sl).length})
-            </button>
-          ))}
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginBottom: 6 }}>
-          <button
-            type="button"
-            className="btn sec sm"
-            onClick={() => {
-              engine.salvageLowGear(0);
-              onRefresh();
-            }}
-          >
-            ♻️ ย่อยระดับธรรมดาทั้งหมด
-          </button>
-        </div>
-
-        <div className="dl" style={{ maxHeight: '34vh', overflowY: 'auto' }}>
-          {filtered.length === 0 ? (
-            <div style={{ opacity: 0.78, fontSize: 12, padding: 14, textAlign: 'center' }}>
-              ยังไม่มีไอเทมในหมวดนี้ — กดปุ่มสุ่มด้านบนเพื่อหายทธภัณฑ์เสริมพลังให้ศิษย์!
+          {totalPages > 1 && (
+            <div className="gearPager">
+              <button
+                type="button"
+                className="btn sec sm"
+                disabled={safePage <= 0}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+              >
+                ◀ ก่อนหน้า
+              </button>
+              <span>
+                หน้า {safePage + 1} / {totalPages} ({filtered.length} ชิ้น)
+              </span>
+              <button
+                type="button"
+                className="btn sec sm"
+                disabled={safePage >= totalPages - 1}
+                onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+              >
+                ถัดไป ▶
+              </button>
             </div>
-          ) : (
-            filtered.map((it) => {
-              const rc = GEAR_RARITY_COLOR[it.rarity];
-              const check = targetD ? canEquipGear(targetD, it) : { ok: true };
-              const reqLn = it.slot === 'weapon' && it.ln != null ? LN[it.ln] : null;
-              return (
-                <div
-                  key={it.id}
-                  className={`gearCard${targetD && !check.ok ? ' locked' : ''}`}
-                  style={{ borderColor: rc }}
-                >
-                  <div style={{ fontSize: 22 }}>{it.icon}</div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <b style={{ color: rc, fontSize: 12.5 }}>
-                      {it.name} <small>[{GEAR_RARITY_NAME[it.rarity]}]</small>
-                    </b>
-                    <div style={{ fontSize: 10.5, color: reqLn ? '#ffd890' : '#bde8b0' }}>
-                      {reqLn ? `🔒 เฉพาะ${reqLn.i} ${reqLn.n} (ห้ามข้ามสาย)` : `✅ ${GEAR_SLOT_LABEL[it.slot]} · ใช้ได้ทุกสาย`}
-                    </div>
-                    <div style={{ fontSize: 11, color: '#fff3c4', marginTop: 1 }}>
-                      {formatGearStats(it.stats)}
-                    </div>
-                    {targetD && !check.ok && (
-                      <div style={{ fontSize: 10, color: '#ff9c9c', marginTop: 2 }}>{check.reason}</div>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                    {targetD && (
-                      <button
-                        type="button"
-                        className="btn sm"
-                        style={{ margin: 0 }}
-                        disabled={!check.ok}
-                        title={check.reason}
-                        onClick={() => handleEquip(it.id)}
-                      >
-                        สวมใส่
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="btn sec sm"
-                      style={{ margin: 0, fontSize: 10.5 }}
-                      onClick={() => handleSalvage(it.id)}
-                    >
-                      ♻️ +{gearSalvageValue(it)}🪙
-                    </button>
-                  </div>
-                </div>
-              );
-            })
           )}
         </div>
 
-        <button type="button" className="btn sec" style={{ marginTop: 10 }} onClick={onClose}>
-          ปิด
-        </button>
+        <div className="cardFoot">
+          <button type="button" className="btn sec sm" onClick={onClose}>
+            ปิด
+          </button>
+        </div>
       </div>
     </div>
   );

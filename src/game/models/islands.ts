@@ -90,33 +90,35 @@ export function buildTileMesh(
   skirt.rotation.y = rnd(0, Math.PI * 2);
   skirt.castShadow = false;
 
-  // Angular cliff rock outcrops & hanging vines along outer rims
-  if (dist > 2.4) {
+  // Angular cliff rock outcrops & hanging vines strictly along outer underside rims (below turf y=0)
+  if (dist > 3.2 && Math.random() < 0.45) {
     const outAngle = Math.atan2(z, x);
-    const ox = Math.cos(outAngle) * rnd(0.28, 0.44);
-    const oz = Math.sin(outAngle) * rnd(0.28, 0.44);
+    const ox = Math.cos(outAngle) * rnd(0.32, 0.46);
+    const oz = Math.sin(outAngle) * rnd(0.32, 0.46);
+    const rkR = rnd(0.14, 0.21);
+    const rkSy = rnd(0.85, 1.15);
     const rockChunk = mkMesh(
-      gDodeca(rnd(0.22, 0.34), 0),
+      gDodeca(rkR, 0),
       pick([0x786754, 0x6b5c4a, 0x857460]),
       ox,
-      rnd(-0.36, -0.2),
+      -0.44 - rkR * rkSy * 0.4,
       oz,
       g,
       0,
       { roughness: 0.92, flatShading: true, tex: 'stone' }
     );
-    rockChunk.scale.set(rnd(0.9, 1.3), rnd(1.1, 1.7), rnd(0.9, 1.3));
-    rockChunk.rotation.set(rnd(-0.3, 0.3), rnd(0, 3), rnd(-0.3, 0.3));
+    rockChunk.scale.set(rnd(0.85, 1.15), rkSy, rnd(0.85, 1.15));
+    rockChunk.rotation.set(rnd(-0.25, 0.25), rnd(0, 3), rnd(-0.25, 0.25));
     rockChunk.castShadow = false;
 
-    if (Math.random() < 0.42) {
-      const vineLen = rnd(0.32, 0.78);
+    if (Math.random() < 0.45) {
+      const vineLen = rnd(0.32, 0.72);
       const vine = mkMesh(
         gCyl(0.022, 0.008, vineLen, 4),
         pick([0x4a8c3f, 0x5c9e4c, 0x3e7a35]),
-        ox * 1.18 + rnd(-0.08, 0.08),
-        -0.12 - vineLen / 2,
-        oz * 1.18 + rnd(-0.08, 0.08),
+        ox * 1.12 + rnd(-0.06, 0.06),
+        -0.18 - vineLen / 2,
+        oz * 1.12 + rnd(-0.06, 0.06),
         g,
         0,
         { roughness: 0.85, tex: 'none' }
@@ -279,18 +281,19 @@ export function buildIslandCore(scene: THREE.Scene) {
     spur.rotation.y = rnd(0, Math.PI);
     spur.castShadow = false;
 
-    if (k % 3 === 0) {
+    if (k % 4 === 0) {
+      const bR = rnd(0.32, 0.46);
       const boulder = mkMesh(
-        gDodeca(rnd(0.45, 0.72), 0),
+        gDodeca(bR, 0),
         0x705a44,
-        Math.cos(a + 0.14) * (rad + 0.55),
-        rnd(-1.4, -0.5),
-        Math.sin(a + 0.14) * (rad + 0.55),
+        Math.cos(a + 0.14) * (rad + 0.45),
+        rnd(-1.65, -1.15),
+        Math.sin(a + 0.14) * (rad + 0.45),
         coneGroup,
         0,
         rockMatOpts
       );
-      boulder.scale.set(1.1, 1.4, 1.0);
+      boulder.scale.set(1.05, 1.15, 1.0);
       boulder.castShadow = false;
     }
   }
@@ -745,29 +748,29 @@ export function buildMonsterIsland(
     [0, -7.4, 3],
   ];
 
-  // Low, flat walkable ground rocks avoiding boss centers and shrine markers
-  for (let k = 0; k < 28; k++) {
+  // Sparse flat ground pebbles strictly in outer open areas away from bosses & shrines
+  for (let k = 0; k < 10; k++) {
     const a = rnd(0, Math.PI * 2);
-    const rad = rnd(1.8, 7.5);
+    const rad = rnd(2.6, 7.2);
     const rx = Math.cos(a) * rad;
     const rz = Math.sin(a) * rad;
     const wx = MC[0] + rx;
     const wz = MC[2] + rz;
-    if (zps.some((z) => Math.hypot(wx - z[0], wz - z[2]) < 1.35)) continue;
-    if (zoneMarkers.some(([ox, oz]) => Math.hypot(rx - ox, rz - oz) < 1.15)) continue;
-    const r = rnd(0.08, 0.18);
+    if (zps.some((z) => Math.hypot(wx - z[0], wz - z[2]) < 1.85)) continue;
+    if (zoneMarkers.some(([ox, oz]) => Math.hypot(rx - ox, rz - oz) < 1.45)) continue;
+    const r = rnd(0.06, 0.12);
     const rk = mkMesh(
       gDodeca(r, 0),
       pick([0x6b675e, 0x5d5952, 0x787268]),
       rx,
-      y0 + r * 0.16,
+      y0 + r * 0.14,
       rz,
       MG,
       0,
       { roughness: 0.92, flatShading: true, tex: 'stone' }
     );
-    rk.scale.set(rnd(0.9, 1.35), rnd(0.24, 0.38), rnd(0.85, 1.25));
-    rk.rotation.set(rnd(-0.1, 0.1), rnd(0, 3), rnd(-0.1, 0.1));
+    rk.scale.set(rnd(0.9, 1.25), rnd(0.22, 0.32), rnd(0.85, 1.2));
+    rk.rotation.set(rnd(-0.08, 0.08), rnd(0, 3), rnd(-0.08, 0.08));
   }
   for (const [ox, oz, zi] of zoneMarkers) {
     colliders.push({ x: MC[0] + ox, z: MC[2] + oz, r: 0.62 });
