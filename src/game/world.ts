@@ -362,7 +362,7 @@ export class WorldState {
     }
   }
 
-  public keep(p: THREE.Vector3, m = 0.16): void {
+  public keep(p: THREE.Vector3, m = 0.16, ignoreRiver = false): void {
     let ti = Math.round(p.x + 3.5);
     let tj = Math.round(p.z + 3.5);
     if (!this.land[`${ti},${tj}`]) {
@@ -404,7 +404,7 @@ export class WorldState {
     }
     p.x = cx + dx;
     p.z = cz + dz;
-    if (this.onRiver(p.x, p.z)) {
+    if (!ignoreRiver && this.onRiver(p.x, p.z)) {
       const up = this.FZ - 0.34;
       const dn = this.FZ + 0.34;
       const uOk = !!this.onLand(p.x, up) && !this.onRiver(p.x, up);
@@ -449,6 +449,33 @@ export class WorldState {
       }
     }
     return true;
+  }
+
+  public isBlockedAt(x: number, z: number, ra = 0.12): boolean {
+    if (!this.onLand(x, z)) return true;
+    if (this.onRiver(x, z, ra * 0.45)) return true;
+    const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
+    for (const o of OB) {
+      if (Math.abs(x - o[0]) < o[2] + ra && Math.abs(z - o[1]) < o[3] + ra) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  public nearestWalkable(x: number, z: number, ra = 0.12): { x: number; z: number } | null {
+    if (this.isWalkable(x, z, ra)) return { x, z };
+    for (let ring = 1; ring <= 6; ring++) {
+      const r = ring * 0.32;
+      const steps = ring <= 2 ? 12 : 16;
+      for (let k = 0; k < steps; k++) {
+        const a = (k / steps) * Math.PI * 2;
+        const cx = x + Math.sin(a) * r;
+        const cz = z + Math.cos(a) * r;
+        if (this.isWalkable(cx, cz, ra)) return { x: cx, z: cz };
+      }
+    }
+    return null;
   }
 
   private isSpotOccupied(sx: number, sz: number, owner?: VillagerEntity, minDist = 0.36): boolean {
@@ -1916,8 +1943,10 @@ export class WorldState {
     const minActorDist = 0.34;
     for (let i = 0; i < Ls.length; i++) {
       const [a, , aBusy] = Ls[i];
+      if ((a.ghost || 0) > 0) continue;
       for (let j = i + 1; j < Ls.length; j++) {
         const [b, , bBusy] = Ls[j];
+        if ((b.ghost || 0) > 0) continue;
         const dx = a.x - b.x;
         const dz = a.z - b.z;
         const d = Math.hypot(dx, dz);
@@ -1970,15 +1999,16 @@ export class WorldState {
 
     for (let i = 0; i < Ls.length; i++) {
       const [a, ra] = Ls[i];
-      if (!((a.ghost || 0) > 0)) {
-        for (const o of OB) this.pushBox(a, ra, o);
-      } else {
-        for (const o of this.OW) this.pushBox(a, ra, o);
+      if ((a.ghost || 0) > 0) {
+        // Airborne actors vault freely over buildings, trees, fountain & river; only clamp to island edge
+        this.keep(a, 0.12, true);
+        continue;
       }
+      for (const o of OB) this.pushBox(a, ra, o);
+      this.keep(a, 0.16, false);
+      this.solid(a, ra, OB);
+      if (this.onRiver(a.x, a.z)) this.keep(a, 0.16, false);
     }
-    for (const [a] of Ls) this.keep(a, 0.16);
-    for (const [a, ra] of Ls) this.solid(a, ra, (a.ghost || 0) > 0 ? this.OW : OB);
-    for (const [a] of Ls) if (this.onRiver(a.x, a.z)) this.keep(a, 0.16);
   }
 
   private crossRiverX(p: THREE.Vector3, tx: number, tz: number, ra: number): number | null {
@@ -2590,53 +2620,114 @@ export class WorldState {
     return best;
   }
 
-  public vaultHeightAt(x: number, z: number): number {
-    let maxH = 0.8;
-    for (const b of this.bl) {
-      if (b.dead || b.t === 26) continue;
-      if (Math.hypot(b.x - x, b.z - z) < 1.35) {
-        maxH = Math.max(maxH, this.bHeight(b));
+  public vaultHeightAt(x: number, z: number, tx?: number, tz?: number): number {
+    let maxH = 0.85;
+    const pts: [number, number][] = [[x, z]];
+    if (tx !== undefined && tz !== undefined) {
+      const dx = tx - x;
+      const dz = tz - z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0.2) {
+        const s1 = Math.min(dist, 0.85);
+        pts.push([x + (dx / dist) * s1, z + (dz / dist) * s1]);
+        if (dist > 1.0) {
+          const s2 = Math.min(dist, 1.7);
+          pts.push([x + (dx / dist) * s2, z + (dz / dist) * s2]);
+        }
       }
     }
-    if (Math.hypot(this.BX - x, this.BZ - z) < 1.45) maxH = Math.max(maxH, 2.0);
-    if (this.TV && typeof this.TV === 'object' && Math.hypot(this.TV.x - x, this.TV.z - z) < 1.35) {
-      maxH = Math.max(maxH, 1.1);
-    }
-    for (const n of this.nodes) {
-      if (n.m.visible && Math.hypot(n.x - x, n.z - z) < 1.1) {
-        maxH = Math.max(maxH, n.t === 0 && n.hp > 0 ? 1.25 : 0.45);
+    for (const [px, pz] of pts) {
+      for (const b of this.bl) {
+        if (b.dead || b.t === 26) continue;
+        if (Math.hypot(b.x - px, b.z - pz) < 1.35) {
+          maxH = Math.max(maxH, this.bHeight(b));
+        }
+      }
+      if (Math.hypot(this.BX - px, this.BZ - pz) < 1.45) maxH = Math.max(maxH, 2.0);
+      if (this.TV && typeof this.TV === 'object' && Math.hypot(this.TV.x - px, this.TV.z - pz) < 1.35) {
+        maxH = Math.max(maxH, 1.1);
+      }
+      for (const n of this.nodes) {
+        if (n.m.visible && Math.hypot(n.x - px, n.z - pz) < 1.1) {
+          maxH = Math.max(maxH, n.t === 0 && n.hp > 0 ? 1.25 : 0.45);
+        }
       }
     }
-    return Math.min(3.8, maxH + 0.45);
+    return Math.min(3.8, maxH + 0.5);
   }
 
-  public stuck(p: any, mv: boolean, sp: number, dt: number): void {
-    if (p.ghost > 0) p.ghost = Math.max(0, p.ghost - dt);
+  public stuck(p: any, mv: boolean, sp: number, dt: number, tx?: number, tz?: number, windScale = 0.62): void {
+    if ((p.ghost || 0) > 0) {
+      p.ghost = Math.max(0, p.ghost - dt);
+      // Extend vault glide smoothly if still directly above an obstacle or river so actor never snaps backward
+      if (p.ghost <= 0.24 && this.isBlockedAt(p.x, p.z, 0.12) && (p.ghostExt || 0) < 2.4) {
+        p.ghost = 0.24;
+        p.ghostExt = (p.ghostExt || 0) + dt;
+      }
+      if (p.ghost <= 0) {
+        p.ghostExt = 0;
+        p.anc = { x: p.x, z: p.z };
+        p.anT = 0;
+        p.anDetour = 0;
+        p.progT = 0;
+        p.bestTargetD = null;
+        p.lp = { x: p.x, z: p.z };
+        p.st = 0;
+        this.fx.jumpWind(p.x, this.jy(p), p.z, 0xeaf8ff, windScale * 0.9, 'land');
+      }
+      return;
+    }
+
     if (mv) {
       p.idle = 0;
-      if (!p.anc || Math.hypot(p.x - p.anc.x, p.z - p.anc.z) > 0.65) {
+      if (!p.anc || Math.hypot(p.x - p.anc.x, p.z - p.anc.z) > 0.72) {
         p.anc = { x: p.x, z: p.z };
         p.anT = 0;
         p.anDetour = 0;
       } else {
-        p.anT += dt;
-        if (p.anT > 1.0 && !p.anDetour) {
-          p.anDetour = 1;
-          p.stk = 1;
-        } else if (p.anT > 2.2) {
-          const vh = this.vaultHeightAt(p.x, p.z);
-          const dur = Math.max(0.85, Math.min(1.4, 0.68 + vh * 0.2));
-          p.ghostH = vh;
-          p.ghostDur = dur;
-          p.ghost = dur;
-          p.anc = null;
-          p.stk = 0;
-          p.anDetour = 0;
-        }
+        p.anT = (p.anT || 0) + dt;
       }
-    } else if ((p.idle = (p.idle || 0) + dt) > 1.5) {
+
+      if (tx !== undefined && tz !== undefined) {
+        const curD = Math.hypot(tx - p.x, tz - p.z);
+        if (p.bestTargetD == null || curD < p.bestTargetD - 0.3 || curD > p.bestTargetD + 2.5) {
+          p.bestTargetD = curD;
+          p.progT = 0;
+        } else {
+          p.progT = (p.progT || 0) + dt;
+        }
+      } else {
+        p.progT = 0;
+        p.bestTargetD = null;
+      }
+
+      const trappedT = Math.max(p.anT || 0, (p.progT || 0) * 0.85);
+      if (trappedT > 0.85 && !p.anDetour) {
+        p.anDetour = 1;
+        p.stk = 1;
+      } else if (trappedT > 1.7) {
+        const vh = this.vaultHeightAt(p.x, p.z, tx, tz);
+        const dur = Math.max(0.92, Math.min(1.5, 0.78 + vh * 0.2));
+        p.ghostH = vh;
+        p.ghostDur = dur;
+        p.ghost = dur;
+        p.ghostExt = 0;
+        p.windT = 0.1;
+        p.anc = null;
+        p.anT = 0;
+        p.progT = 0;
+        p.bestTargetD = null;
+        p.stk = 0;
+        p.anDetour = 0;
+        this.fx.jumpWind(p.x, this.jy(p), p.z, 0xeaf8ff, windScale, 'takeoff');
+        return;
+      }
+    } else if ((p.idle = (p.idle || 0) + dt) > 1.2) {
       p.anc = null;
+      p.anT = 0;
       p.anDetour = 0;
+      p.progT = 0;
+      p.bestTargetD = null;
     }
     if (!mv || !p.lp) {
       p.lp = { x: p.x, z: p.z };
@@ -2644,8 +2735,8 @@ export class WorldState {
       return;
     }
     p.st += dt;
-    if (p.st >= 0.55) {
-      if (Math.hypot(p.x - p.lp.x, p.z - p.lp.z) < sp * 0.12) {
+    if (p.st >= 0.5) {
+      if (Math.hypot(p.x - p.lp.x, p.z - p.lp.z) < sp * 0.14) {
         p.stk = 1;
       }
       p.lp = { x: p.x, z: p.z };
@@ -3033,7 +3124,8 @@ export class WorldState {
       } else if (d > stopR + 0.24) {
         v._arrived = false;
       }
-      const mvI = !stayStillInAction && !v._arrived && d > arR;
+      const airborneBlocked = (p.ghost || 0) > 0 && this.isBlockedAt(p.x, p.z, 0.12);
+      const mvI = (!stayStillInAction && !v._arrived && d > arR) || airborneBlocked;
       v._mv = mvI;
       const atWorkSpot = !mvI && !v.carry && !v.br && (v.look || 0) <= 0;
       const toolForNode = (t: number) => ['x', 'p', 'k', 's', 'u'][t] || '';
@@ -3083,14 +3175,25 @@ export class WorldState {
       if (u.backStrap) {
         u.backStrap.visible = !!backTool;
       }
-      this.stuck(p, mvI, 1.3, dt);
+      this.stuck(p, mvI, 1.3, dt, v.tx, v.tz);
       if (p.stk) {
         p.stk = 0;
+        if (!this.isWalkable(v.tx, v.tz, 0.1)) {
+          const safe = this.nearestWalkable(v.tx, v.tz, 0.12);
+          if (safe) {
+            v.tx = safe.x;
+            v.tz = safe.z;
+          }
+        }
         v.fa = this.freeDir(p, v.tx, v.tz);
         v.sh = v.fa != null ? 0.95 : 0;
-        if (!v.job && !v.zt && !v.tr) {
+        if (v.job) {
+          const q = this.sideSpot(v.job.x, v.job.z, p, 0.66, v);
+          v.tx = q.x;
+          v.tz = q.z;
+        } else if (!v.zt && !v.tr) {
           if (v.task && !v.task.drop) v.task.q = null;
-          else if (!v.task) {
+          else if (!v.task && !v.br) {
             const s0 = this.spot();
             v.tx = s0.x;
             v.tz = s0.z;
@@ -3107,37 +3210,52 @@ export class WorldState {
         hop = 0,
         sitL = 0,
         wb = 0;
-      if (!mvI || d <= 1e-4) {
+      if (!mvI || (d <= 1e-4 && !airborneBlocked)) {
         const decay = Math.exp(-16 * adt);
         v.vx = (v.vx || 0) * decay;
         v.vz = (v.vz || 0) * decay;
         v.wb = (v.wb || 0) * Math.exp(-14 * adt);
       }
-      if (mvI && d > 1e-4) {
+      if (mvI && (d > 1e-4 || airborneBlocked)) {
+        let curDx = dx;
+        let curDz = dz;
+        let curD = d;
+        if (airborneBlocked && curD <= 0.25) {
+          const safe = this.nearestWalkable(v.tx, v.tz, 0.14);
+          if (safe) {
+            v.tx = safe.x;
+            v.tz = safe.z;
+            curDx = v.tx - p.x;
+            curDz = v.tz - p.z;
+            curD = Math.hypot(curDx, curDz);
+          }
+        }
         const wkMv = v.wk ? (v.wStats?.moveSpd ?? 1) * this.getWorkerSpeedFactor(v) : 1;
-        const vs_ = (v.carry ? 1.15 : 1.3) * wkMv * (v.sx && v.sx.p === 1 ? 1.4 : 1) * ((v.hb || 0) > 0 ? 1.35 : 1);
+        const baseSpd = (v.carry ? 1.15 : 1.3) * wkMv * (v.sx && v.sx.p === 1 ? 1.4 : 1) * ((v.hb || 0) > 0 ? 1.35 : 1);
+        const isVaulting = (p.ghost || 0) > 0;
+        const vs_ = isVaulting ? Math.max(baseSpd, 1.85) : baseSpd;
         v.vs_ = vs_;
-        const useDetour = (v.sh || 0) > 0 && v.fa != null && d > 0.55;
-        const dirX = useDetour ? Math.sin(v.fa!) : dx / d;
-        const dirZ = useDetour ? Math.cos(v.fa!) : dz / d;
+        const useDetour = !isVaulting && (v.sh || 0) > 0 && v.fa != null && curD > 0.55;
+        const dirX = useDetour ? Math.sin(v.fa!) : curD > 1e-4 ? curDx / curD : Math.sin(v.m.rotation.y);
+        const dirZ = useDetour ? Math.cos(v.fa!) : curD > 1e-4 ? curDz / curD : Math.cos(v.m.rotation.y);
         let ux = dirX;
         let uz = dirZ;
-        if (!((p.ghost || 0) > 0)) {
-          const steered = this.steer(p, dirX, dirZ, 0.12, d, true, v.tx, v.tz, dt, v);
+        if (!isVaulting) {
+          const steered = this.steer(p, dirX, dirZ, 0.12, curD, true, v.tx, v.tz, dt, v);
           ux = steered[0];
           uz = steered[1];
         } else {
           // Smooth flight straight toward destination while vaulting
-          ux = dx / d;
-          uz = dz / d;
+          ux = dirX;
+          uz = dirZ;
         }
-        const kv = 1 - Math.exp(-15 * adt);
+        const kv = 1 - Math.exp(-(isVaulting ? 22 : 15) * adt);
         v.vx = (v.vx ?? ux * vs_) + (ux * vs_ - (v.vx ?? ux * vs_)) * kv;
         v.vz = (v.vz ?? uz * vs_) + (uz * vs_ - (v.vz ?? uz * vs_)) * kv;
         const stepX = v.vx * dt;
         const stepZ = v.vz * dt;
         const stepLen = Math.hypot(stepX, stepZ);
-        if (stepLen > d && !((p.ghost || 0) > 0)) {
+        if (stepLen > curD && curD > 1e-4 && !airborneBlocked) {
           p.x = v.tx;
           p.z = v.tz;
         } else {
@@ -3507,6 +3625,13 @@ export class WorldState {
         u.b.rotation.x = lerp(ln, 0.18, gf);
         u.b.position.y = by + dip;
         p.y = arc * gH + this.jy(p) + hop;
+        if (arc * gH > 0.14) {
+          p.windT = (p.windT || 0) - dt;
+          if (p.windT <= 0) {
+            p.windT = 0.16;
+            this.fx.jumpWind(p.x, p.y, p.z, 0xe8f7ff, 0.56, 'glide', v.vx || 0, v.vz || 0);
+          }
+        }
       } else {
         u.arm[0].rotation.z = 0;
         u.arm[1].rotation.z = 0;
@@ -3533,10 +3658,10 @@ export class WorldState {
   }
 
   public getBuildingTopY(b: BuildingEntry): number {
-    if (b.t === 26) return 0.55;
-    if (b.t === 34) return 1.35;
-    if ((b.t >= 28 && b.t <= 30) || (b.t >= 41 && b.t <= 44)) return 0.95;
-    return Math.max(0.8, this.bHeight(b) + 0.45);
+    if (b.t === 26) return 0.45;
+    if (b.t === 34) return 1.12;
+    if ((b.t >= 28 && b.t <= 30) || (b.t >= 41 && b.t <= 44)) return 0.78;
+    return Math.max(0.62, this.bHeight(b) + 0.16);
   }
 
   public getTavernInfo(): { x: number; z: number; g: THREE.Group } | null {

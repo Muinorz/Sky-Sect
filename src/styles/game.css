@@ -183,8 +183,8 @@ canvas {
 }
 .qbGoalBox.isOneRow {
   position: relative;
-  overflow: hidden;
-  padding: 3.5px 8px;
+  overflow: visible;
+  padding: 2px 8px;
   gap: 0;
 }
 .qbOneRowFill {
@@ -192,6 +192,7 @@ canvas {
   left: 0;
   top: 0;
   bottom: 0;
+  border-radius: 4px 0 0 4px;
   background: linear-gradient(90deg, rgba(229, 148, 26, 0.34), rgba(255, 210, 74, 0.44));
   border-right: 1.5px solid rgba(255, 224, 130, 0.85);
   pointer-events: none;
@@ -212,7 +213,7 @@ canvas {
   font-size: 10.5px;
   font-weight: 700;
   color: #d6ffd0;
-  line-height: 1.2;
+  line-height: 1.25;
 }
 .qbGoalBox.isActive .qbGoalTitle {
   color: #ffe8a3;
@@ -223,6 +224,7 @@ canvas {
   font-weight: 800;
   color: #ffe28a;
   font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
 }
 .qbReqs {
   display: flex;
@@ -239,18 +241,22 @@ canvas {
 .qbProg {
   width: 100%;
   height: 4px;
-  border-radius: 99px;
-  background: rgba(12, 7, 3, 0.8);
+  border-radius: 1px;
+  background: rgba(10, 6, 2, 0.92);
+  border: 1px solid rgba(214, 168, 79, 0.28);
   overflow: hidden;
 }
 .qbProgFill {
   height: 100%;
-  border-radius: 99px;
-  background: linear-gradient(90deg, #43b572, #7ef09e);
+  border-radius: 0;
+  background: linear-gradient(90deg, #3bb06d, #7af09c);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset -1px 0 0 rgba(255, 255, 255, 0.72);
   transition: width 0.2s linear;
 }
 .qbProgFill.isBuilding {
-  background: linear-gradient(90deg, #e5941a, #ffd24a);
+  background: linear-gradient(90deg, #d88318, #ffd24a);
 }
 #qrew {
   color: #ffe28a;
@@ -621,7 +627,7 @@ canvas {
   display: none;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 1.5px;
   padding: 0;
   background: transparent;
   border: none;
@@ -633,15 +639,15 @@ canvas {
 .actorTop {
   display: inline-flex;
   align-items: center;
-  gap: 3.5px;
+  gap: 3px;
   padding: 0;
   background: transparent;
   border: none;
   border-radius: 0;
   box-shadow: none;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.15;
   color: #fff6dc;
   text-shadow:
     0 1px 0 #140802,
@@ -653,7 +659,7 @@ canvas {
 .actorLbl.isMaster .actorTop {
   background: transparent;
   border: none;
-  font-size: 11.5px;
+  font-size: 10.5px;
   color: #ffe89c;
 }
 .actorLv,
@@ -663,9 +669,9 @@ canvas {
   padding: 0;
   background: transparent;
   border: none;
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
 .actorLv {
@@ -715,8 +721,70 @@ canvas {
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  width: 56px;
+  width: auto;
   flex-shrink: 0;
+}
+.actorHpRow,
+.actorFatigueRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+.actorLvRing {
+  position: relative;
+  z-index: 3;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  padding: 1.5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: conic-gradient(
+    from 0deg,
+    #2f92f5 0deg,
+    #96f0ff var(--exp-deg, 0deg),
+    rgba(24, 15, 8, 0.84) var(--exp-deg, 0deg),
+    rgba(24, 15, 8, 0.84) 360deg
+  );
+  box-shadow:
+    0 0 0 0.75px rgba(10, 5, 2, 0.94),
+    0 1px 2.5px rgba(0, 0, 0, 0.78),
+    0 0 4px rgba(72, 196, 255, 0.34);
+}
+.actorLvRing.isBreakReady {
+  background: conic-gradient(from 0deg, #fff3b0 0deg, #ffb938 180deg, #fff3b0 360deg);
+  box-shadow:
+    0 0 0 0.75px rgba(10, 5, 2, 0.94),
+    0 1px 2.5px rgba(0, 0, 0, 0.82),
+    0 0 5px rgba(255, 212, 82, 0.68);
+}
+.actorLvInner {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 0.5px;
+  background: radial-gradient(circle at 32% 28%, #2e1f12 0%, #120904 100%);
+  box-shadow: inset 0 0.5px 0.8px rgba(255, 232, 168, 0.24);
+  font-family: system-ui, -apple-system, 'Noto Sans Thai', sans-serif;
+  font-size: 7.6px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.2px;
+  font-variant-numeric: tabular-nums;
+  color: #fff2c2;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.95);
+}
+.actorLvRing.isBreakReady .actorLvInner {
+  color: #ffe27a;
+}
+.actorLvRing.is3Digit .actorLvInner {
+  font-size: 6px;
+  letter-spacing: -0.45px;
 }
 .actorHpNum {
   display: none;
@@ -740,18 +808,25 @@ canvas {
 }
 .actorHpTrack {
   position: relative;
-  width: 56px;
-  height: 6.5px;
-  border-radius: 3px;
+  z-index: 1;
+  width: 58px;
+  height: 6px;
+  margin-left: -2.5px;
+  padding-left: 2.5px;
+  border-radius: 0 1px 1px 0;
   background: rgba(12, 7, 3, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.34);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  border-left: none;
+  box-shadow: 0 1px 2.5px rgba(0, 0, 0, 0.65);
   overflow: hidden;
 }
 .actorHpTrack::after {
   content: '';
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 2.5px;
   z-index: 2;
   pointer-events: none;
   background-image: var(--hp-ticks, none);
@@ -773,23 +848,30 @@ canvas {
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  width: 56px;
+  width: auto;
   flex-shrink: 0;
 }
 .actorFatigueTrack {
   position: relative;
-  width: 56px;
+  z-index: 1;
+  width: 58px;
   height: 6px;
-  border-radius: 3px;
+  margin-left: -2.5px;
+  padding-left: 2.5px;
+  border-radius: 0 1px 1px 0;
   background: rgba(12, 7, 3, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-left: none;
+  box-shadow: 0 1px 2.5px rgba(0, 0, 0, 0.6);
   overflow: hidden;
 }
 .actorFatigueTrack::after {
   content: '';
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 2.5px;
   z-index: 2;
   pointer-events: none;
   background-image: var(--fat-ticks, none);
@@ -813,14 +895,15 @@ canvas {
   position: relative;
   display: none;
   align-items: center;
-  width: 64px;
-  height: 12px;
+  width: 68px;
+  height: 11px;
   padding: 0 4px;
+  margin-bottom: 4px;
   border-radius: 3px;
   background: rgba(10, 6, 3, 0.86);
-  border: 1px solid rgba(255, 224, 148, 0.36);
+  border: 1px solid rgba(255, 224, 148, 0.38);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
-  overflow: hidden;
+  overflow: visible;
 }
 .actorTaskRow {
   position: relative;
@@ -845,15 +928,20 @@ canvas {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  padding: 3px 0;
+  margin: -3px 0;
+  line-height: 1.25;
 }
 .actorTaskTime {
   flex-shrink: 0;
   color: #ffe89e;
+  line-height: 1.25;
 }
 .actorTaskTrack {
   position: absolute;
   inset: 0;
   z-index: 0;
+  border-radius: 2px;
   pointer-events: none;
   overflow: hidden;
 }
@@ -940,25 +1028,26 @@ canvas {
   align-items: center;
   justify-content: center;
   min-width: 98px;
-  height: 15px;
+  height: 14px;
   padding: 0 7px;
-  border-radius: 4px;
+  border-radius: 3px;
   background: rgba(14, 8, 4, 0.84);
   border: 1px solid rgba(255, 210, 106, 0.45);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
-  overflow: hidden;
+  overflow: visible;
   white-space: nowrap;
   pointer-events: none;
   z-index: 9;
   transform-origin: 50% 100%;
   will-change: transform;
+  font-variant-numeric: tabular-nums;
 }
 #buildJobLabel .bjTitle {
   position: relative;
   z-index: 1;
-  font-size: 9.5px;
+  font-size: 9.2px;
   font-weight: 700;
-  line-height: 1;
+  line-height: 1.2;
   color: #fff2cc;
   text-shadow:
     0 1px 0 #140802,
@@ -970,6 +1059,7 @@ canvas {
   position: absolute;
   inset: 0;
   z-index: 0;
+  border-radius: 2px;
   pointer-events: none;
   overflow: hidden;
 }
@@ -988,7 +1078,7 @@ canvas {
   display: none;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 1.5px;
   padding: 0;
   background: transparent;
   border: none;
@@ -1005,9 +1095,9 @@ canvas {
   background: transparent;
   border: none;
   box-shadow: none;
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.15;
   color: #ffd6c8;
   text-shadow:
     0 1px 0 #140802,
@@ -1016,37 +1106,74 @@ canvas {
     -1px 0 0 #140802,
     0 1.5px 3px rgba(0, 0, 0, 0.9);
 }
-.mobLv {
-  display: inline-flex;
-  align-items: center;
-  padding: 0;
-  background: transparent;
-  border: none;
-  font-size: 8.5px;
-  font-weight: 800;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  color: #ffe38f;
-}
-.mobLv:empty,
 .mobIcon:empty,
 .mobName:empty {
   display: none;
 }
+.mobHpRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+.mobLvRing {
+  position: relative;
+  z-index: 3;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  padding: 1.5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: linear-gradient(145deg, #ff7e66 0%, #9b261c 100%);
+  box-shadow:
+    0 0 0 0.75px rgba(10, 4, 2, 0.94),
+    0 1px 2.5px rgba(0, 0, 0, 0.78);
+}
+.mobLvInner {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 0.5px;
+  background: radial-gradient(circle at 32% 28%, #34130f 0%, #160705 100%);
+  font-family: system-ui, -apple-system, 'Noto Sans Thai', sans-serif;
+  font-size: 7.6px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.2px;
+  font-variant-numeric: tabular-nums;
+  color: #ffe4d6;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.95);
+}
+.mobLvRing.is3Digit .mobLvInner {
+  font-size: 6px;
+  letter-spacing: -0.45px;
+}
 .mobHpTrack {
   position: relative;
-  width: 56px;
-  height: 6.5px;
-  border-radius: 3px;
+  z-index: 1;
+  width: 58px;
+  height: 6px;
+  margin-left: -2.5px;
+  padding-left: 2.5px;
+  border-radius: 0 1px 1px 0;
   background: rgba(24, 10, 6, 0.92);
   border: 1px solid rgba(255, 118, 96, 0.78);
+  border-left: none;
   overflow: hidden;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 1px 2.5px rgba(0, 0, 0, 0.65);
 }
 .mobHpTrack::after {
   content: '';
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 2.5px;
   z-index: 2;
   pointer-events: none;
   background-image: var(--hp-ticks, none);
@@ -1060,19 +1187,52 @@ canvas {
 .mobHpWrap.isElite .mobTop {
   color: #ffcf87;
 }
+.mobHpWrap.isElite .mobLvRing {
+  width: 16px;
+  height: 16px;
+  padding: 1.5px;
+  background: linear-gradient(145deg, #ffe799 0%, #c87b16 100%);
+  box-shadow:
+    0 0 0 0.75px rgba(10, 5, 2, 0.94),
+    0 1px 2.5px rgba(0, 0, 0, 0.8),
+    0 0 4px rgba(255, 208, 96, 0.36);
+}
+.mobHpWrap.isElite .mobLvInner {
+  background: radial-gradient(circle at 32% 28%, #341b08 0%, #160a03 100%);
+  color: #fff0b8;
+  font-size: 7.8px;
+}
 .mobHpWrap.isElite .mobHpTrack {
   width: 62px;
-  height: 7px;
+  height: 6.5px;
   border-color: #ffd26a;
 }
 .mobHpWrap.isBoss .mobTop {
-  font-size: 10px;
+  font-size: 10.5px;
   color: #ffe8a3;
+}
+.mobHpWrap.isBoss .mobLvRing {
+  width: 18px;
+  height: 18px;
+  padding: 1.75px;
+  background: linear-gradient(145deg, #fff3a8 0%, #f0a422 52%, #b52b18 100%);
+  box-shadow:
+    0 0 0 0.75px rgba(10, 4, 2, 0.94),
+    0 1px 3px rgba(0, 0, 0, 0.85),
+    0 0 5px rgba(255, 206, 84, 0.54);
+}
+.mobHpWrap.isBoss .mobLvInner {
+  background: radial-gradient(circle at 32% 28%, #3b130a 0%, #170604 100%);
+  color: #fff5c8;
+  font-size: 8.4px;
+}
+.mobHpWrap.isBoss .mobLvRing.is3Digit .mobLvInner {
+  font-size: 6.6px;
 }
 .mobHpWrap.isBoss .mobHpTrack {
   width: 76px;
-  height: 8px;
-  border-radius: 4px;
+  height: 7.5px;
+  border-radius: 0 1px 1px 0;
   border-color: #ffd26a;
 }
 .mobHpWrap.isBoss .mobHpFill {
@@ -2575,6 +2735,280 @@ canvas {
   justify-content: center;
   text-align: left;
 }
+.card.cardCompact.cardRecruit {
+  width: min(760px, 96vw);
+}
+.recruitFreeTag {
+  color: #7dffab;
+  font-weight: 700;
+}
+.recruitTopBar {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.recruitFocusBlock,
+.recruitPityBlock {
+  background: rgba(20, 11, 4, 0.62);
+  border: 1px solid rgba(212, 166, 74, 0.35);
+  border-radius: 9px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+.recruitMiniLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  color: #f3dfb8;
+  font-weight: 700;
+}
+.recruitMiniHint {
+  font-size: 9.5px;
+  font-weight: 400;
+  color: #d8c49c;
+  opacity: 0.9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recruitFocusRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.recruitFocusBtn {
+  flex: 1 1 auto;
+  padding: 3px 6px;
+  border-radius: 7px;
+  border: 1px solid rgba(212, 166, 74, 0.42);
+  background: rgba(54, 30, 12, 0.78);
+  color: #f5e6c8;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+.recruitFocusBtn:hover {
+  background: rgba(84, 48, 20, 0.9);
+}
+.recruitFocusBtn.on {
+  background: linear-gradient(180deg, #e0b34c, #b58024);
+  border-color: #ffe391;
+  color: #261404;
+  font-weight: 700;
+}
+.recruitPityTrack {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  border-radius: 5px;
+  background: rgba(12, 6, 2, 0.9);
+  border: 1px solid rgba(212, 166, 74, 0.42);
+  overflow: hidden;
+}
+.recruitPityFill {
+  height: 100%;
+  background: linear-gradient(90deg, #c78b24, #ffd859);
+  transition: width 0.25s ease;
+}
+.recruitPoolGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.recruitCandCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(44, 24, 10, 0.92), rgba(22, 12, 5, 0.96));
+  border: 1.5px solid var(--rc, rgba(212, 166, 74, 0.65));
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+  text-align: left;
+  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.recruitCandCard.r2 {
+  box-shadow: 0 3px 12px rgba(74, 176, 255, 0.22);
+}
+.recruitCandCard.r3 {
+  background: linear-gradient(180deg, rgba(72, 46, 12, 0.94), rgba(28, 16, 4, 0.96));
+  box-shadow: 0 0 16px rgba(255, 210, 58, 0.34);
+}
+.recruitCandCard.isLocked {
+  box-shadow: 0 0 0 1px #ffe28a, 0 4px 12px rgba(255, 210, 58, 0.24);
+}
+.recruitCandCard.isHired {
+  opacity: 0.72;
+  filter: saturate(0.7);
+}
+.recruitCandHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+}
+.recruitCandTitle {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.recruitCandName {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recruitCandRank {
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.92;
+}
+.recruitLockBtn {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid rgba(212, 166, 74, 0.45);
+  background: rgba(20, 10, 4, 0.75);
+  color: #f3dfb8;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0;
+}
+.recruitLockBtn.on {
+  background: rgba(212, 166, 74, 0.3);
+  border-color: #ffd859;
+}
+.recruitCandMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  background: rgba(12, 6, 2, 0.52);
+}
+.recruitCandLineage {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.recruitCandCp {
+  color: #9df0ff;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.recruitCandPhys {
+  font-size: 10px;
+  color: #f1dfbc;
+}
+.recruitCandDesc {
+  font-size: 9.5px;
+  color: #a8f0b8;
+  line-height: 1.25;
+  min-height: 13px;
+}
+.recruitStatGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+}
+.recruitStatGrid > div {
+  background: rgba(14, 7, 3, 0.65);
+  border: 1px solid rgba(212, 166, 74, 0.22);
+  border-radius: 6px;
+  padding: 2.5px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+}
+.recruitStatGrid span {
+  font-size: 8.5px;
+  color: #d6c096;
+}
+.recruitStatGrid b {
+  font-size: 10.5px;
+  color: #fff6dc;
+  font-variant-numeric: tabular-nums;
+}
+.recruitCandFoot {
+  margin-top: auto;
+  padding-top: 2px;
+}
+.recruitHireBtn {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid #d4a64a;
+  background: linear-gradient(180deg, #8b5620, #5e3510);
+  color: #fff6dc;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.14s, transform 0.1s;
+}
+.recruitHireBtn:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+.recruitHireBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.recruitHireBtn.isFree {
+  background: linear-gradient(180deg, #e5b73b, #b67e18);
+  border-color: #fff0a8;
+  color: #241203;
+}
+.recruitHireBtn.isQueue {
+  background: linear-gradient(180deg, #2e8e57, #1c6139);
+  border-color: #79e8a4;
+  color: #f4fff7;
+}
+.recruitHiredRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.recruitHiredBadge {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #7dffab;
+}
+.recruitRollSection {
+  margin-bottom: 0;
+}
+.gachaBtn.isFreeRefill {
+  background: linear-gradient(180deg, #2d7d52, #1b5234);
+  border-color: #7de8a6;
+}
+@media (max-width: 660px) {
+  .recruitTopBar {
+    grid-template-columns: 1fr;
+  }
+  .recruitPoolGrid {
+    grid-template-columns: 1fr;
+  }
+}
 .card.cardCompact.cardBuildings {
   width: min(600px, 96vw);
 }
@@ -3042,32 +3476,41 @@ canvas {
 /* Modal Activity Timer Bar & Warehouse UI */
 .actTimerBox {
   margin-top: 5px;
-  padding: 4px 8px 5px;
-  border-radius: 8px;
-  background: rgba(20, 11, 4, 0.7);
-  border: 1px solid rgba(212, 166, 74, 0.42);
+  padding: 4px 7px 5px;
+  border-radius: 4px;
+  background: rgba(18, 10, 4, 0.82);
+  border: 1px solid rgba(226, 180, 84, 0.46);
+  box-shadow: inset 0 1px 0 rgba(255, 228, 154, 0.12);
 }
 .actTimerHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
-  color: #ffe8a3;
+  color: #fff0c4;
   font-variant-numeric: tabular-nums;
   margin-bottom: 3px;
+}
+.actTimerHead span:last-child {
+  color: #ffe07d;
+  font-weight: 800;
 }
 .actTimerTrack {
   width: 100%;
   height: 5px;
-  border-radius: 99px;
-  background: rgba(10, 6, 2, 0.9);
+  border-radius: 1px;
+  background: rgba(8, 4, 1, 0.94);
+  border: 1px solid rgba(255, 222, 138, 0.25);
   overflow: hidden;
 }
 .actTimerFill {
   height: 100%;
-  border-radius: 99px;
+  border-radius: 0;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset -1px 0 0 rgba(255, 255, 255, 0.85);
   transition: width 0.2s linear;
 }
 .whGrid {
@@ -3357,11 +3800,11 @@ canvas {
 .workerMiniProg {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 3px 6px;
-  border-radius: 6px;
-  background: rgba(14, 8, 3, 0.62);
-  border: 1px solid rgba(212, 166, 74, 0.22);
+  gap: 2.5px;
+  padding: 3px 6px 4px;
+  border-radius: 3px;
+  background: rgba(16, 9, 3, 0.8);
+  border: 1px solid rgba(226, 180, 84, 0.34);
 }
 .workerMiniProgTop {
   display: flex;
@@ -3370,19 +3813,27 @@ canvas {
   gap: 6px;
   font-size: 9.5px;
   font-weight: 700;
-  color: #ffe6a6;
+  color: #fff2cc;
   font-variant-numeric: tabular-nums;
+}
+.workerMiniProgTop span:last-child {
+  color: #ffe07d;
+  font-weight: 800;
 }
 .workerMiniProgTrack {
   width: 100%;
-  height: 3.5px;
-  border-radius: 99px;
-  background: rgba(8, 5, 2, 0.9);
+  height: 4px;
+  border-radius: 1px;
+  background: rgba(8, 4, 1, 0.94);
+  border: 1px solid rgba(255, 222, 138, 0.22);
   overflow: hidden;
 }
 .workerMiniProgFill {
   height: 100%;
-  border-radius: 99px;
+  border-radius: 0;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset -1px 0 0 rgba(255, 255, 255, 0.82);
   transition: width 0.2s linear;
 }
 .fatigueBarBox {
@@ -3899,3 +4350,1080 @@ canvas {
     max-height: 94vh;
   }
 }
+
+/* ===== Ancient Five-Element Spirit Furnace & Armory Modal ===== */
+.card.cardSteady.cardForge {
+  width: min(680px, 96vw);
+  height: min(566px, 93vh);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(218, 162, 66, 0.14), transparent 55%),
+    linear-gradient(180deg, #3c2310 0%, #241307 100%);
+  border: 1.5px solid #d6a84f;
+  box-shadow:
+    0 18px 46px rgba(6, 3, 1, 0.86),
+    inset 0 1px 0 rgba(255, 228, 152, 0.24),
+    inset 0 0 0 3px rgba(20, 10, 4, 0.45);
+}
+
+.forgeHead {
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+}
+
+.forgeTitleRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.forgeTitleRow h2 {
+  margin: 0;
+  font-size: 16.5px;
+  letter-spacing: 0.04em;
+  color: #ffe8a6;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
+}
+.forgeTitleRule {
+  flex: 1;
+  max-width: 96px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(226, 184, 96, 0.72), transparent);
+}
+
+.forgeResBar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: #e9d6ae;
+}
+.forgeResBar b {
+  color: #fff6dc;
+}
+.forgeDot {
+  opacity: 0.45;
+}
+
+.forgeTargetStrip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 5px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: rgba(18, 10, 4, 0.62);
+  border: 1px solid rgba(214, 168, 79, 0.3);
+  font-size: 11px;
+  color: #ffe49b;
+  text-align: left;
+}
+.forgeMutedNote {
+  color: #cdb68a;
+  font-size: 10.5px;
+}
+.forgeAlignBtn {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(236, 193, 100, 0.65);
+  background: rgba(154, 102, 32, 0.42);
+  color: #fff3cf;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+.forgeAlignBtn:hover {
+  background: rgba(196, 134, 44, 0.58);
+  border-color: #ffe28a;
+}
+
+.forgeNavTabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+}
+.forgeNavTabs button {
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(186, 138, 56, 0.45);
+  background: rgba(20, 11, 4, 0.58);
+  color: #dcc495;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+.forgeNavTabs button:hover {
+  border-color: rgba(236, 193, 100, 0.75);
+  color: #fff3d1;
+}
+.forgeNavTabs button.on {
+  background: linear-gradient(180deg, #b88332 0%, #8b5b1c 100%);
+  border-color: #ffe08a;
+  color: #fff9e6;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 188, 0.35);
+}
+
+.forgeBody {
+  padding-right: 2px;
+}
+
+.forgeWorkspace {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+
+/* Altar Hero Grid */
+.forgeAltarPanel {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background:
+    radial-gradient(circle at 22% 45%, rgba(214, 152, 56, 0.12), transparent 62%),
+    rgba(19, 10, 4, 0.72);
+  border: 1px solid rgba(214, 168, 79, 0.32);
+}
+
+.forgeCauldronCol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-right: 1px solid rgba(214, 168, 79, 0.2);
+  padding-right: 8px;
+}
+
+.forgeCauldronWrap {
+  width: 144px;
+  height: 144px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.forgeCauldronSvg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.forgeSealRing {
+  transform-origin: 90px 90px;
+  animation: forgeRingSpin 26s linear infinite;
+}
+.forgeCauldronWrap.isForging .forgeSealRing {
+  animation: forgeRingSpin 1.4s linear infinite;
+}
+
+.forgeFlameGroup {
+  transform-origin: 90px 84px;
+  animation: forgeFlameBreathe 2.3s ease-in-out infinite;
+}
+.forgeCauldronWrap.isForging .forgeFlameGroup {
+  animation: forgeFlameBurst 0.32s ease-out forwards;
+}
+
+.forgeHalo {
+  transform-origin: 90px 86px;
+  animation: forgeHaloPulse 3s ease-in-out infinite;
+}
+.forgeCauldronWrap.isPityReady .forgeHalo {
+  animation: forgeHaloPulse 1.4s ease-in-out infinite;
+}
+
+.forgeFlameGlyph {
+  font-size: 16px;
+  font-weight: 800;
+  font-family: 'Noto Serif Thai', serif;
+  opacity: 0.85;
+}
+
+.forgeEmber {
+  opacity: 0;
+  animation: forgeEmberRise 2.4s ease-out infinite;
+}
+.forgeEmber.e2 {
+  animation-delay: 0.6s;
+  animation-duration: 2.1s;
+}
+.forgeEmber.e3 {
+  animation-delay: 1.15s;
+  animation-duration: 2.6s;
+}
+.forgeEmber.e4 {
+  animation-delay: 1.75s;
+  animation-duration: 2s;
+}
+
+.forgeCauldronCaption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 1px;
+  line-height: 1.25;
+}
+.forgeCauldronCaption b {
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+.forgeCauldronCaption span {
+  font-size: 10px;
+  color: #d6be92;
+}
+
+/* Right Controls Column */
+.forgeControlsCol {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.forgeHeatBox {
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(34, 19, 8, 0.72);
+  border: 1px solid rgba(214, 168, 79, 0.28);
+}
+.forgeHeatBox.isReady {
+  border-color: #ffe07c;
+  background: linear-gradient(90deg, rgba(114, 72, 18, 0.55), rgba(44, 24, 9, 0.78));
+}
+.forgeHeatTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+.forgeLabel {
+  font-size: 11px;
+  font-weight: 700;
+  color: #f3d58c;
+  white-space: nowrap;
+}
+.forgeHeatVal {
+  font-size: 10.5px;
+  color: #e4cfa3;
+  text-align: right;
+}
+.forgeHeatVal b {
+  color: #fff6dc;
+}
+.forgeHeatBox.isReady .forgeHeatVal {
+  color: #ffe89e;
+  font-weight: 700;
+}
+.forgeHeatPips {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 3px;
+}
+.forgeHeatPip {
+  height: 5px;
+  border-radius: 1px;
+  background: rgba(255, 226, 154, 0.14);
+  border: 1px solid rgba(214, 168, 79, 0.22);
+  transition: background-color 0.2s ease, opacity 0.2s ease;
+}
+.forgeHeatPip.on {
+  border-color: rgba(255, 245, 204, 0.65);
+}
+
+.forgeControlGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.forgeGroupHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+.forgeGroupHint {
+  font-size: 10px;
+  color: #c9b082;
+}
+
+/* Five-Element Selector */
+.forgeElGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+.forgeElBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 5px 3px 4px;
+  border-radius: 7px;
+  border: 1px solid rgba(186, 140, 58, 0.34);
+  background: rgba(24, 14, 6, 0.72);
+  color: #dfcaa0;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+.forgeElBtn:hover {
+  border-color: var(--el-primary);
+  background: rgba(42, 24, 10, 0.85);
+}
+.forgeElBtn.on {
+  border-color: var(--el-primary);
+  background: linear-gradient(180deg, rgba(64, 38, 16, 0.92), rgba(28, 15, 6, 0.95));
+  box-shadow: inset 0 0 0 1px var(--el-glow);
+  transform: translateY(-1px);
+}
+.forgeElGlyph {
+  font-size: 14px;
+  line-height: 1.1;
+  font-weight: 800;
+  color: var(--el-primary);
+}
+.forgeElBtn.on .forgeElGlyph {
+  color: var(--el-core);
+}
+.forgeElName {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fff4d8;
+  white-space: nowrap;
+}
+.forgeElBonus {
+  font-size: 8.8px;
+  color: #cdb68a;
+  white-space: nowrap;
+}
+.forgeElBtn.on .forgeElBonus {
+  color: var(--el-core);
+}
+
+/* Ancient Clay Mold & Lineage Seal */
+.forgeMoldRow {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3px;
+}
+.forgeMoldBtn {
+  padding: 4px 2px;
+  border-radius: 6px;
+  border: 1px solid rgba(180, 134, 56, 0.34);
+  background: rgba(24, 14, 6, 0.72);
+  color: #dcc598;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.forgeMoldBtn:hover {
+  border-color: rgba(235, 192, 98, 0.7);
+  color: #fff6dc;
+}
+.forgeMoldBtn.on {
+  background: #b98634;
+  border-color: #ffe394;
+  color: #1f1004;
+}
+
+.forgeLineageRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding-top: 2px;
+}
+.forgeLnBtn {
+  flex: 1 1 auto;
+  padding: 3px 5px;
+  border-radius: 5px;
+  border: 1px solid rgba(176, 132, 58, 0.3);
+  background: rgba(34, 20, 9, 0.78);
+  color: #d8c094;
+  font: inherit;
+  font-size: 9.8px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.forgeLnBtn.on {
+  border-color: #ffd875;
+  background: rgba(186, 128, 42, 0.45);
+  color: #fff5d4;
+}
+
+/* 3 Ritual Forging Actions */
+.forgeRitualRow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.forgeRitualBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 6px;
+  border-radius: 9px;
+  border: 1.5px solid #c79542;
+  background: linear-gradient(180deg, #683e16 0%, #46270c 100%);
+  color: #fff6dc;
+  font: inherit;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 228, 152, 0.24);
+  transition: transform 0.14s ease, border-color 0.16s ease, filter 0.16s ease;
+}
+.forgeRitualBtn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: #ffe392;
+  filter: brightness(1.08);
+}
+.forgeRitualBtn:active:not(:disabled) {
+  transform: translateY(0);
+}
+.forgeRitualBtn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.forgeRitualBtn.isFeatured {
+  background: linear-gradient(180deg, #8b5519 0%, #5b330d 100%);
+  border-color: #ffd970;
+  box-shadow:
+    0 3px 12px rgba(212, 146, 36, 0.26),
+    inset 0 1px 0 rgba(255, 236, 174, 0.36);
+}
+.forgeRitualBtn.isImperial {
+  background: linear-gradient(180deg, #5d2b6c 0%, #441b3f 100%);
+  border-color: #df9eff;
+  box-shadow:
+    0 3px 12px rgba(154, 72, 186, 0.26),
+    inset 0 1px 0 rgba(244, 206, 255, 0.28);
+}
+.forgeRitualBtn.isLow {
+  opacity: 0.72;
+}
+.forgeRitualTitle {
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}
+.forgeRitualCost {
+  font-size: 10px;
+  color: #ffe39b;
+  white-space: nowrap;
+}
+.forgeRitualBtn.isImperial .forgeRitualCost {
+  color: #f4d4ff;
+}
+
+/* Unveiled Relic Deck & Armory Plaques */
+.forgeRevealSection {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  background: rgba(16, 9, 3, 0.68);
+  border: 1px solid rgba(214, 168, 79, 0.32);
+}
+.forgeRevealHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffe49b;
+}
+.forgeClearBtn {
+  padding: 2px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(214, 168, 79, 0.35);
+  background: rgba(34, 19, 8, 0.7);
+  color: #e6d1a5;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.forgeClearBtn:hover {
+  border-color: #ffe08a;
+  color: #fff6dc;
+}
+
+.forgeRelicGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.forgeRelicGrid.isSingle {
+  grid-template-columns: minmax(0, 420px);
+  justify-content: center;
+}
+
+.forgeRelicCard {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(35, 20, 9, 0.9) 0%, rgba(22, 12, 5, 0.94) 100%);
+  border: 1px solid rgba(214, 168, 79, 0.3);
+  border-left: 3px solid var(--rar-color, #d4a64a);
+  min-width: 0;
+  text-align: left;
+}
+.forgeRelicCard.isReveal {
+  animation: forgeRelicPop 0.24s ease-out both;
+}
+.forgeRelicCard.rarity-3 {
+  background:
+    radial-gradient(circle at 88% 18%, rgba(255, 214, 102, 0.16), transparent 55%),
+    linear-gradient(180deg, rgba(46, 28, 10, 0.94) 0%, rgba(26, 14, 5, 0.96) 100%);
+  border-color: rgba(255, 214, 102, 0.55);
+}
+.forgeRelicCard.isLocked {
+  opacity: 0.62;
+}
+
+.forgeRelicTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+.forgeRelicTitleWrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.forgeRelicIcon {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: rgba(14, 8, 3, 0.72);
+  border: 1px solid rgba(214, 168, 79, 0.34);
+  font-size: 16px;
+  line-height: 1;
+}
+.forgeRelicElMark {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  background: #1c1006;
+  border: 1px solid;
+  font-style: normal;
+  font-size: 8.5px;
+  font-weight: 800;
+  line-height: 11px;
+  text-align: center;
+}
+.forgeRelicNameBlock {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.forgeRelicName {
+  font-size: 11.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.forgeRelicMeta {
+  font-size: 9.8px;
+  color: #d0ba8f;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.forgeWaxSeal {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid;
+  background: rgba(18, 9, 4, 0.78);
+  font-size: 9.2px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.forgeRelicBottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(214, 168, 79, 0.16);
+}
+.forgeRelicStats {
+  font-size: 10.2px;
+  color: #fff1c9;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.forgeRelicBtns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.forgeMiniBtn {
+  margin: 0;
+  padding: 2px 7px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.forgeRelicDone {
+  font-size: 10px;
+  font-weight: 700;
+  color: #a9e89f;
+  white-space: nowrap;
+}
+.forgeRelicDone.isMuted {
+  color: #bda87f;
+}
+
+/* Vault Tab */
+.forgeVault {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.forgeVaultBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.forgeVaultTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.forgeVaultTabs button {
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(180, 134, 56, 0.38);
+  background: rgba(22, 12, 5, 0.72);
+  color: #e2cca1;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.forgeVaultTabs button.on {
+  background: #c79a44;
+  color: #241305;
+  border-color: #ffe28a;
+}
+.forgeVaultTools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.forgeVaultEmpty {
+  padding: 32px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: #d7c196;
+  font-size: 12px;
+}
+.forgeVaultEmpty p {
+  margin: 0;
+}
+.forgeRarityLegend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding-top: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+@keyframes forgeRingSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes forgeFlameBreathe {
+  0%,
+  100% {
+    transform: scale(0.97, 0.96);
+  }
+  50% {
+    transform: scale(1.04, 1.08);
+  }
+}
+
+@keyframes forgeFlameBurst {
+  0% {
+    transform: scale(1, 1);
+  }
+  55% {
+    transform: scale(1.26, 1.38);
+  }
+  100% {
+    transform: scale(1.05, 1.08);
+  }
+}
+
+@keyframes forgeHaloPulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+}
+
+@keyframes forgeEmberRise {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.7);
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-24px) scale(0.35);
+  }
+}
+
+@keyframes forgeRelicPop {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 560px) {
+  .card.cardSteady.cardForge {
+    height: min(590px, 95vh);
+  }
+  .forgeAltarPanel {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .forgeCauldronCol {
+    border-right: none;
+    border-bottom: 1px solid rgba(214, 168, 79, 0.2);
+    padding-right: 0;
+    padding-bottom: 6px;
+  }
+  .forgeCauldronWrap {
+    width: 112px;
+    height: 112px;
+  }
+  .forgeMoldRow {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .forgeRitualRow {
+    grid-template-columns: 1fr;
+  }
+  .forgeRelicGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .forgeSealRing,
+  .forgeFlameGroup,
+  .forgeHalo,
+  .forgeEmber,
+  .forgeRelicCard.isReveal {
+    animation: none;
+  }
+}
+
+.pan.bar.isClickable {
+  cursor: pointer;
+  transition: border-color 0.14s, filter 0.14s;
+}
+.pan.bar.isClickable:hover {
+  border-color: rgba(255, 224, 130, 0.72);
+  filter: brightness(1.06);
+}
+
+.whStepBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 9px;
+  margin-bottom: 7px;
+  border-radius: 9px;
+  background: rgba(34, 19, 8, 0.72);
+  border: 1px solid rgba(199, 154, 68, 0.34);
+}
+.whStepGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.whStepLabel {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #ffe28a;
+  margin-right: 2px;
+}
+.whStepBtn {
+  border: 1px solid rgba(199, 154, 68, 0.38);
+  background: rgba(24, 13, 5, 0.76);
+  color: #e6d3ad;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+.whStepBtn:hover {
+  border-color: rgba(255, 218, 118, 0.7);
+  color: #fff4d8;
+}
+.whStepBtn.isOn {
+  background: linear-gradient(180deg, rgba(226, 165, 52, 0.92), rgba(164, 108, 24, 0.94));
+  border-color: #ffe28a;
+  color: #241204;
+}
+
+.whCardFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  margin-top: 2px;
+}
+.whAdjRow {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.whAdjBtn {
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 9.5px;
+  font-weight: 800;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  line-height: 1.25;
+  transition: transform 0.1s, filter 0.12s, opacity 0.12s;
+}
+.whAdjBtn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.whAdjBtn:disabled {
+  opacity: 0.36;
+  cursor: default;
+}
+.whAdjBtn.isSub {
+  background: rgba(124, 38, 28, 0.85);
+  border: 1px solid rgba(244, 128, 108, 0.55);
+  color: #ffe2dc;
+}
+.whAdjBtn.isAdd {
+  background: rgba(34, 102, 54, 0.88);
+  border: 1px solid rgba(114, 232, 146, 0.58);
+  color: #e4ffea;
+}
+.whAdjBtn.isSub:hover:not(:disabled),
+.whAdjBtn.isAdd:hover:not(:disabled) {
+  filter: brightness(1.16);
+}
+
+.forgeAssignStrip {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(30, 17, 7, 0.72);
+  border: 1px solid rgba(214, 168, 79, 0.3);
+}
+.forgeAssignHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  color: #f6e7c8;
+  flex-wrap: wrap;
+}
+.forgeAssignChips {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+.forgeAssignChip {
+  flex-shrink: 0;
+  border: 1px solid rgba(199, 154, 68, 0.36);
+  background: rgba(20, 11, 4, 0.76);
+  color: #e6d3ad;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+.forgeAssignChip:hover {
+  border-color: rgba(255, 224, 130, 0.72);
+  color: #fff6dc;
+}
+.forgeAssignChip.on {
+  background: linear-gradient(180deg, rgba(226, 165, 52, 0.92), rgba(164, 108, 24, 0.94));
+  border-color: #ffe28a;
+  color: #241204;
+}
+
+.forgeCardDrawer {
+  margin-top: 5px;
+  padding: 5px 6px;
+  border-radius: 7px;
+  background: rgba(16, 9, 4, 0.85);
+  border: 1px solid rgba(214, 168, 79, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 132px;
+  overflow-y: auto;
+}
+.forgeCardDrawerEmpty {
+  font-size: 10px;
+  color: #cbb68a;
+  text-align: center;
+  padding: 3px 4px;
+}
+.forgeCardDrawerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10px;
+  color: #f6e7c8;
+  padding: 2px 0;
+  border-bottom: 1px solid rgba(214, 168, 79, 0.12);
+}
+.forgeCardDrawerRow:last-child {
+  border-bottom: none;
+}
+.forgeDrawerWho {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.forgeDrawerCur {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #cfb98e;
+  font-size: 9.5px;
+}
+.forgeDiffPos {
+  font-style: normal;
+  font-weight: 800;
+  color: #7ff08f;
+}
+.forgeDiffNeg {
+  font-style: normal;
+  font-weight: 700;
+  color: #f49080;
+}
+
+.detailWeaponJump {
+  width: 100%;
+  margin-top: 5px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(214, 168, 79, 0.36);
+  background: rgba(34, 19, 8, 0.72);
+  color: #f6e7c8;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font: inherit;
+  font-size: 10.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s, filter 0.12s;
+}
+.detailWeaponJump:hover {
+  border-color: rgba(255, 224, 130, 0.75);
+  filter: brightness(1.08);
+}
+.detailWeaponJumpTag {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 800;
+  color: #ffe28a;
+}
+
+
+

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { COST, zoneUnlockLv } from '../game/constants';
 import { GEAR_RARITY_NAME } from '../game/gear';
-import type { SectLabelMode, SkySectEngine } from '../game/engine';
+import type { ResourceAdjustKey, SectLabelMode, SkySectEngine } from '../game/engine';
 
 interface ManageModalProps {
   engine: SkySectEngine;
@@ -16,6 +16,7 @@ const ZONE_PAGE_SIZE = 4;
 export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRefresh }: ManageModalProps) {
   const [tab, setTab] = useState(initialTab);
   const [zonePage, setZonePage] = useState(0);
+  const [adjStep, setAdjStep] = useState<number>(100);
   const st = engine.sect.st;
   const el = engine.sect.el_();
   const dr = engine.sect.drm();
@@ -144,19 +145,43 @@ export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRef
 
         {tab === 1 && (() => {
           const cap = engine.world.capR;
-          const basicRes = [
-            { icon: '🪵', name: 'ไม้ทิพย์', val: Math.floor(engine.world.wood), cap, color: '#78d968', hint: 'สร้างตึก & ขยายเกาะ' },
-            { icon: '🪨', name: 'ศิลาปราณ', val: Math.floor(engine.world.stone), cap, color: '#b4c6dc', hint: 'สร้างตึก & ขยายเกาะ' },
-            { icon: '🟤', name: 'ดินวิญญาณ', val: Math.floor(engine.world.dirt), cap, color: '#d49a62', hint: 'สร้างตึก & ขยายเกาะ' },
-            { icon: '💧', name: 'น้ำวิญญาณ', val: Math.floor(engine.world.water), cap, color: '#58d4ff', hint: 'สร้างตึก & ขยายเกาะ' },
-            { icon: '🌾', name: 'เสบียงสำนัก', val: Math.floor(engine.world.food), cap: null as number | null, color: '#f2cb54', hint: 'หล่อเลี้ยงสำนัก' },
+          const stepLabel = adjStep >= 1000 ? `${adjStep / 1000}k` : `${adjStep}`;
+          const handleAdj = (key: ResourceAdjustKey, delta: number) => {
+            engine.adjustResource(key, delta);
+            onRefresh();
+          };
+          const handleAdjAll = (delta: number) => {
+            engine.adjustAllResources(delta);
+            onRefresh();
+          };
+          const basicRes: Array<{
+            key: ResourceAdjustKey;
+            icon: string;
+            name: string;
+            val: number;
+            cap: number | null;
+            color: string;
+            hint: string;
+          }> = [
+            { key: 'wood', icon: '🪵', name: 'ไม้ทิพย์', val: Math.floor(engine.world.wood), cap, color: '#78d968', hint: 'สร้างตึก & ขยายเกาะ' },
+            { key: 'stone', icon: '🪨', name: 'ศิลาปราณ', val: Math.floor(engine.world.stone), cap, color: '#b4c6dc', hint: 'สร้างตึก & ขยายเกาะ' },
+            { key: 'dirt', icon: '🟤', name: 'ดินวิญญาณ', val: Math.floor(engine.world.dirt), cap, color: '#d49a62', hint: 'สร้างตึก & ขยายเกาะ' },
+            { key: 'water', icon: '💧', name: 'น้ำวิญญาณ', val: Math.floor(engine.world.water), cap, color: '#58d4ff', hint: 'สร้างตึก & ขยายเกาะ' },
+            { key: 'food', icon: '🌾', name: 'เสบียงสำนัก', val: Math.floor(engine.world.food), cap: null, color: '#f2cb54', hint: 'หล่อเลี้ยงสำนัก' },
           ];
-          const monsterDrops = [
-            { icon: '🪙', name: 'เหรียญสำนัก', val: Math.floor(engine.gems).toLocaleString('en'), hint: 'ก่อสร้าง · ทะลวงขั้น · สุ่มของ' },
-            { icon: '🦴', name: 'กระดูกอสูร', val: Math.floor(st.mat.b).toLocaleString('en'), hint: 'ตลาดค้าฯ · โรงหลอม · ปุ๋ยผัก' },
-            { icon: '🐺', name: 'หนังอสูร', val: Math.floor(st.mat.h).toLocaleString('en'), hint: 'โรงหลอม · เรือนหมอ · เรือนพัก' },
-            { icon: '🧪', name: 'ดีอสูร', val: Math.floor(st.mat.d).toLocaleString('en'), hint: 'โรงปรุงโอสถ · เรือนหมอ' },
-            { icon: '🔮', name: 'แก่นอสูร', val: Math.floor(st.es).toLocaleString('en'), hint: 'ขยายเกาะ · เรือนพัก · สุ่มของเซียน' },
+          const monsterDrops: Array<{
+            key: ResourceAdjustKey;
+            icon: string;
+            name: string;
+            raw: number;
+            val: string;
+            hint: string;
+          }> = [
+            { key: 'gems', icon: '🪙', name: 'เหรียญสำนัก', raw: Math.floor(engine.gems), val: Math.floor(engine.gems).toLocaleString('en'), hint: 'ก่อสร้าง · ทะลวงขั้น · สุ่มของ' },
+            { key: 'b', icon: '🦴', name: 'กระดูกอสูร', raw: Math.floor(st.mat.b), val: Math.floor(st.mat.b).toLocaleString('en'), hint: 'ตลาดค้าฯ · โรงหลอม · ปุ๋ยผัก' },
+            { key: 'h', icon: '🐺', name: 'หนังอสูร', raw: Math.floor(st.mat.h), val: Math.floor(st.mat.h).toLocaleString('en'), hint: 'โรงหลอม · เรือนหมอ · เรือนพัก' },
+            { key: 'd', icon: '🧪', name: 'ดีอสูร', raw: Math.floor(st.mat.d), val: Math.floor(st.mat.d).toLocaleString('en'), hint: 'โรงปรุงโอสถ · เรือนหมอ' },
+            { key: 'es', icon: '🔮', name: 'แก่นอสูร', raw: Math.floor(st.es), val: Math.floor(st.es).toLocaleString('en'), hint: 'ขยายเกาะ · เรือนพัก · สุ่มของเซียน' },
           ];
           const eqInv = st.eqInv || [];
           const rarCounts = [0, 1, 2, 3].map((r) => eqInv.filter((it) => it.rarity === r).length);
@@ -164,6 +189,40 @@ export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRef
 
           return (
             <>
+              <div className="whStepBar">
+                <div className="whStepGroup">
+                  <span className="whStepLabel">🎛️ ขั้นปรับ:</span>
+                  {[10, 100, 1000, 10000].map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      className={`whStepBtn${adjStep === v ? ' isOn' : ''}`}
+                      onClick={() => setAdjStep(v)}
+                    >
+                      ±{v.toLocaleString('en')}
+                    </button>
+                  ))}
+                </div>
+                <div className="whStepGroup">
+                  <button
+                    type="button"
+                    className="whAdjBtn isSub"
+                    title={`ลดทั้งหมดลง ${adjStep.toLocaleString('en')}`}
+                    onClick={() => handleAdjAll(-adjStep)}
+                  >
+                    −ทั้งหมด
+                  </button>
+                  <button
+                    type="button"
+                    className="whAdjBtn isAdd"
+                    title={`เพิ่มทั้งหมดขึ้น ${adjStep.toLocaleString('en')}`}
+                    onClick={() => handleAdjAll(adjStep)}
+                  >
+                    +ทั้งหมด
+                  </button>
+                </div>
+              </div>
+
               <div className="cardSection">
                 <div className="cardSecHead">
                   <span>📦 คลังทรัพยากรพื้นฐาน</span>
@@ -188,7 +247,28 @@ export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRef
                             <div className="whBarFill" style={{ width: `${pct}%`, background: r.color }} />
                           </div>
                         )}
-                        <div className="whSub">{r.hint}</div>
+                        <div className="whCardFoot">
+                          <div className="whSub">{r.hint}</div>
+                          <div className="whAdjRow">
+                            <button
+                              type="button"
+                              className="whAdjBtn isSub"
+                              disabled={r.val <= 0}
+                              title={`ลด ${r.name} -${adjStep.toLocaleString('en')}`}
+                              onClick={() => handleAdj(r.key, -adjStep)}
+                            >
+                              −{stepLabel}
+                            </button>
+                            <button
+                              type="button"
+                              className="whAdjBtn isAdd"
+                              title={`เพิ่ม ${r.name} +${adjStep.toLocaleString('en')}`}
+                              onClick={() => handleAdj(r.key, adjStep)}
+                            >
+                              +{stepLabel}
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     );
                   })}
@@ -207,7 +287,28 @@ export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRef
                         <span>{m.icon} {m.name}</span>
                         <b>{m.val}</b>
                       </div>
-                      <div className="whSub">{m.hint}</div>
+                      <div className="whCardFoot">
+                        <div className="whSub">{m.hint}</div>
+                        <div className="whAdjRow">
+                          <button
+                            type="button"
+                            className="whAdjBtn isSub"
+                            disabled={m.raw <= 0}
+                            title={`ลด ${m.name} -${adjStep.toLocaleString('en')}`}
+                            onClick={() => handleAdj(m.key, -adjStep)}
+                          >
+                            −{stepLabel}
+                          </button>
+                          <button
+                            type="button"
+                            className="whAdjBtn isAdd"
+                            title={`เพิ่ม ${m.name} +${adjStep.toLocaleString('en')}`}
+                            onClick={() => handleAdj(m.key, adjStep)}
+                          >
+                            +{stepLabel}
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   ))}
                 </div>

@@ -98,97 +98,345 @@ function buildCape(bd: THREE.Group, isMaster: boolean, f: number, tier: number):
   return pv;
 }
 
+interface WeaponBuildCtx {
+  sw: THREE.Group;
+  wc: number;
+  em: number;
+  ln: number;
+}
+
+interface WeaponBuilderEntry {
+  build: (ctx: WeaponBuildCtx) => void;
+  auraPos: [number, number, number];
+}
+
+const DEFAULT_STYLE_BY_LN: Record<number, string> = {
+  0: 'sword_classic',
+  1: 'shield_xianxia',
+  2: 'staff_lotus',
+  3: 'gourd_jade',
+  4: 'bow_runic',
+};
+
+/**
+ * Modular 3D Weapon Registry keyed by `style` (matches WEAPON_CATALOG in gear.ts).
+ * To add a new weapon 3D model, simply add a new entry here.
+ */
+const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
+  // --- Swords (0) ---
+  sword_classic: {
+    auraPos: [0, 0.88, 0],
+    build: ({ sw, wc, em }) => {
+      mkMesh(gTaperedBox(0.064, 0.022, 0.082, 0.028, 0.86), wc, 0, 0.5, 0, sw, em, METAL_STEEL);
+      mkMesh(gTaperedBox(0.02, 0.03, 0.028, 0.036, 0.74), 0xffd23a, 0, 0.47, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gCone(0.052, 0.16, 4), wc, 0, 0.99, 0, sw, em, METAL_STEEL);
+      mkMesh(gTaperedBox(0.28, 0.072, 0.22, 0.064, 0.048), 0xe0bd56, 0, 0.06, 0, sw, 0x664400, METAL_GOLD);
+      for (const s of [-1, 1]) {
+        mkMesh(gCone(0.024, 0.07, 4), 0xffd23a, s * 0.15, 0.08, 0, sw, 0x664400, METAL_GOLD).rotation.z = -s * 0.65;
+      }
+      mkMesh(gOcta(0.04, 0), 0x40e8ff, 0, 0.06, 0.038, sw, 0x1090b0, { tex: 'none' });
+      mkMesh(gCyl(0.024, 0.024, 0.15, 5), 0x4a2f1a, 0, -0.04, 0, sw, 0, { tex: 'none' });
+      mkMesh(gOcta(0.032, 0), 0xffd23a, 0, -0.11, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gTaperedBox(0.018, 0.02, 0.036, 0.03, 0.15), 0xc92c3e, 0, -0.18, 0, sw, 0x4a0c14, CLOTH_OPTS);
+    },
+  },
+  lightsaber_jade: {
+    auraPos: [0, 0.86, 0],
+    build: ({ sw }) => {
+      // Metallic sci-fi hilt + activation box + glowing energy plasma blade
+      mkMesh(gCyl(0.028, 0.03, 0.24, 8), 0x3b4450, 0, 0.01, 0, sw, 0, METAL_STEEL);
+      mkMesh(gCyl(0.036, 0.036, 0.04, 8), 0x1e2228, 0, 0.09, 0, sw, 0, { tex: 'none', roughness: 0.4 });
+      mkMesh(gCyl(0.042, 0.034, 0.035, 8), 0xc8d4e0, 0, 0.14, 0, sw, 0x304050, METAL_STEEL);
+      mkMesh(gBox(0.032, 0.055, 0.046), 0xffc848, 0, 0.03, 0.024, sw, 0x664400, METAL_GOLD);
+      // Inner white-hot core + cyan outer plasma blade
+      mkMesh(gCyl(0.018, 0.02, 0.86, 8), 0xeaffff, 0, 0.59, 0, sw, 0x80f8ff, {
+        tex: 'none',
+        roughness: 0.1,
+        unique: true,
+      });
+      const glow = mkMesh(gCyl(0.034, 0.036, 0.88, 8), 0x2de0ff, 0, 0.59, 0, sw, 0x20d4ff, {
+        tex: 'none',
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+        unique: true,
+      });
+      glow.castShadow = false;
+    },
+  },
+  sword_novice: {
+    auraPos: [0, 0.82, 0],
+    build: ({ sw }) => {
+      mkMesh(gTaperedBox(0.054, 0.022, 0.07, 0.028, 0.72), 0x9aa4b0, 0, 0.42, 0, sw, 0, METAL_STEEL);
+      mkMesh(gCone(0.044, 0.12, 4), 0x9aa4b0, 0, 0.84, 0, sw, 0, METAL_STEEL);
+      mkMesh(gTaperedBox(0.22, 0.065, 0.18, 0.06, 0.042), 0x8b6b3d, 0, 0.05, 0, sw, 0, { tex: 'none' });
+      mkMesh(gCyl(0.022, 0.022, 0.13, 5), 0x4a2f1a, 0, -0.04, 0, sw, 0, { tex: 'none' });
+    },
+  },
+
+  // --- Shields / Hammers / Gauntlets (1) ---
+  shield_xianxia: {
+    auraPos: [0, 0.08, 0.13],
+    build: ({ sw, wc, em }) => {
+      mkMesh(gCyl(0.018, 0.018, 0.18, 5), 0x4e2d18, 0, 0.02, -0.02, sw, 0, { tex: 'none', roughness: 0.7 });
+      mkMesh(gTaperedBox(0.09, 0.04, 0.09, 0.04, 0.04), 0x3b2616, 0, 0.14, 0.01, sw, 0, { tex: 'none' });
+      mkMesh(gTaperedBox(0.42, 0.042, 0.48, 0.048, 0.34), 0x263830, 0, 0.14, 0.06, sw, em, METAL_STEEL);
+      const lowerPlate = mkMesh(gTaperedBox(0.14, 0.036, 0.42, 0.044, 0.24), 0x263830, 0, -0.14, 0.06, sw, em, METAL_STEEL);
+      lowerPlate.castShadow = false;
+      mkMesh(gTaperedBox(0.5, 0.048, 0.46, 0.048, 0.055), 0xd9b860, 0, 0.31, 0.062, sw, 0x553d00, METAL_GOLD);
+      mkMesh(gTaperedBox(0.24, 0.046, 0.12, 0.046, 0.05), 0xffd23a, 0, 0.36, 0.064, sw, 0x664400, METAL_GOLD);
+      for (const s of [-1, 1]) {
+        const sideTrim = mkMesh(gTaperedBox(0.045, 0.046, 0.048, 0.048, 0.36), 0xd9b860, s * 0.225, 0.12, 0.064, sw, 0x553d00, METAL_GOLD);
+        sideTrim.rotation.z = s * 0.08;
+        mkMesh(gCone(0.036, 0.11, 4), 0xffd23a, s * 0.24, 0.33, 0.068, sw, 0x664400, METAL_GOLD).rotation.z = -s * 0.65;
+      }
+      mkMesh(gCone(0.075, 0.14, 4), 0xd9b860, 0, -0.29, 0.062, sw, 0x553d00, METAL_GOLD).rotation.x = Math.PI;
+      const bossRing = mkMesh(gCyl(0.125, 0.145, 0.035, 6), 0xe0bd56, 0, 0.08, 0.095, sw, 0x664400, METAL_GOLD);
+      bossRing.rotation.x = Math.PI / 2;
+      mkMesh(gOcta(0.072, 0), wc, 0, 0.08, 0.118, sw, em, {
+        tex: 'none',
+        roughness: 0.18,
+        metalness: 0.35,
+      });
+      mkMesh(gTaperedBox(0.034, 0.025, 0.04, 0.025, 0.42), 0xd9b860, 0, 0.06, 0.092, sw, 0x553d00, METAL_GOLD);
+      mkMesh(gTaperedBox(0.32, 0.025, 0.32, 0.025, 0.034), 0xd9b860, 0, 0.08, 0.092, sw, 0x553d00, METAL_GOLD);
+    },
+  },
+  shield_captain: {
+    auraPos: [0, 0.1, 0.15],
+    build: ({ sw }) => {
+      // Iconic Vibranium Round Star Shield facing +Z
+      mkMesh(gCyl(0.018, 0.018, 0.18, 5), 0x4e2d18, 0, 0.02, -0.02, sw, 0, { tex: 'none', roughness: 0.7 });
+      mkMesh(gTaperedBox(0.11, 0.04, 0.11, 0.04, 0.04), 0x3b2616, 0, 0.14, 0.01, sw, 0, { tex: 'none' });
+      // Concentric red / silver / red / navy discs facing +Z
+      const rimRed = mkMesh(gCyl(0.34, 0.34, 0.036, 16), 0xd8282f, 0, 0.1, 0.055, sw, 0x4a0808, METAL_STEEL);
+      rimRed.rotation.x = Math.PI / 2;
+      const ringWhite = mkMesh(gCyl(0.275, 0.275, 0.042, 16), 0xedf2f8, 0, 0.1, 0.062, sw, 0x354050, METAL_STEEL);
+      ringWhite.rotation.x = Math.PI / 2;
+      const ringRed = mkMesh(gCyl(0.21, 0.21, 0.048, 16), 0xd8282f, 0, 0.1, 0.068, sw, 0x4a0808, METAL_STEEL);
+      ringRed.rotation.x = Math.PI / 2;
+      const centerBlue = mkMesh(gCyl(0.145, 0.145, 0.054, 16), 0x1a4ca8, 0, 0.1, 0.074, sw, 0x0d2860, METAL_STEEL);
+      centerBlue.rotation.x = Math.PI / 2;
+      // 5-pointed star in silver/platinum at center (+Z)
+      for (let k = 0; k < 5; k++) {
+        const ang = (k * Math.PI * 2) / 5;
+        const tip = mkMesh(gCone(0.032, 0.11, 4), 0xf4f8ff, Math.sin(ang) * 0.055, 0.1 + Math.cos(ang) * 0.055, 0.105, sw, 0x6088cc, METAL_STEEL);
+        tip.rotation.z = -ang;
+      }
+      mkMesh(gOcta(0.048, 0), 0xf4f8ff, 0, 0.1, 0.108, sw, 0x5588dd, METAL_STEEL);
+    },
+  },
+  hammer_thor: {
+    auraPos: [0, 0.68, 0],
+    build: ({ sw }) => {
+      // Mjolnir: leather-wrapped handle, silver pommel loop & massive Uru hammer head with lightning runes
+      mkMesh(gCyl(0.025, 0.027, 0.56, 6), 0x5a341b, 0, 0.24, 0, sw, 0, { tex: 'none', roughness: 0.72 });
+      mkMesh(gCyl(0.036, 0.03, 0.055, 6), 0x9aa6b4, 0, -0.05, 0, sw, 0x203040, METAL_STEEL);
+      mkMesh(gTorus(0.04, 0.009, 4, 8), 0x6e4222, 0, -0.1, 0, sw, 0, { tex: 'none' });
+      mkMesh(gCyl(0.04, 0.034, 0.06, 6), 0xc0cad4, 0, 0.5, 0, sw, 0x304050, METAL_STEEL);
+      // Massive Uru steel head oriented along X axis
+      const head = mkMesh(gBox(0.46, 0.24, 0.24), 0x6e7b88, 0, 0.65, 0, sw, 0x1c2c3c, METAL_STEEL);
+      head.castShadow = true;
+      for (const s of [-1, 1]) {
+        const cap = mkMesh(gTaperedBox(0.2, 0.2, 0.15, 0.15, 0.07), 0x8d9aa8, s * 0.245, 0.65, 0, sw, 0x203848, METAL_STEEL);
+        cap.rotation.z = -s * Math.PI * 0.5;
+      }
+      // Glowing cyan Asgardian rune belt around the hammer head
+      mkMesh(gBox(0.18, 0.246, 0.246), 0x38d8ff, 0, 0.65, 0, sw, 0x20b8ff, {
+        tex: 'none',
+        roughness: 0.2,
+        metalness: 0.5,
+        unique: true,
+      });
+      mkMesh(gBox(0.12, 0.252, 0.252), 0x525d68, 0, 0.65, 0, sw, 0x101820, METAL_STEEL);
+    },
+  },
+  gauntlet_iron: {
+    auraPos: [0, -0.04, 0],
+    build: ({ sw }) => {
+      // Forearm-mounted Crimson & Gold Armored Gauntlet (wraps +Y up forearm, repulsor palm faces -Y)
+      mkMesh(gCyl(0.095, 0.088, 0.34, 8), 0xb81d24, 0, 0.18, 0, sw, 0x3a0608, METAL_STEEL);
+      mkMesh(gCyl(0.104, 0.096, 0.09, 8), 0xf0c248, 0, 0.28, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gBox(0.16, 0.18, 0.14), 0xd0262c, 0, 0.08, 0.02, sw, 0x400a0c, METAL_STEEL);
+      // Golden knuckle plates + articulated fingers
+      mkMesh(gBox(0.15, 0.06, 0.12), 0xf5cb52, 0, -0.01, 0.025, sw, 0x664400, METAL_GOLD);
+      // Glowing Arc Repulsor emitter on palm/knuckle tip facing -Y (aims +Z when arm points forward)
+      mkMesh(gCyl(0.065, 0.065, 0.032, 10), 0x9cf4ff, 0, -0.045, 0, sw, 0x38d8ff, {
+        tex: 'none',
+        roughness: 0.12,
+        unique: true,
+      });
+      mkMesh(gTorus(0.072, 0.012, 4, 10), 0xf5cb52, 0, -0.042, 0, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI / 2;
+    },
+  },
+  gauntlet_nano: {
+    auraPos: [0, -0.04, 0],
+    build: ({ sw }) => {
+      // Sleek Nano-Tech Repulsor Cannon Gauntlet for Tactician (4)
+      mkMesh(gCyl(0.088, 0.08, 0.36, 8), 0x8f1a24, 0, 0.19, 0, sw, 0x30080c, METAL_STEEL);
+      mkMesh(gCyl(0.098, 0.09, 0.1, 8), 0xd8a83c, 0, 0.29, 0, sw, 0x553800, METAL_GOLD);
+      for (const s of [-1, 1]) {
+        const fin = mkMesh(gTaperedBox(0.024, 0.14, 0.018, 0.08, 0.22), 0xff5a30, s * 0.105, 0.14, 0, sw, 0xaa2800, METAL_GOLD);
+        fin.rotation.z = s * 0.18;
+      }
+      mkMesh(gCyl(0.068, 0.058, 0.04, 10), 0xffa058, 0, -0.048, 0, sw, 0xff5a20, {
+        tex: 'none',
+        roughness: 0.12,
+        unique: true,
+      });
+      mkMesh(gTorus(0.074, 0.012, 4, 10), 0x5eeeff, 0, -0.045, 0, sw, 0x10a8e0, { tex: 'none' }).rotation.x = Math.PI / 2;
+    },
+  },
+
+  // --- Staves / Scepters / Wands (2 & 3) ---
+  staff_lotus: {
+    auraPos: [0, 0.88, 0],
+    build: ({ sw }) => {
+      mkMesh(gCyl(0.022, 0.026, 0.96, 6), 0x5a3668, 0, 0.34, 0, sw, 0, { tex: 'none', roughness: 0.55 });
+      mkMesh(gCyl(0.058, 0.034, 0.08, 6), 0xffd23a, 0, 0.82, 0, sw, 0x664400, METAL_GOLD);
+      for (const s of [-1, 1]) {
+        const prong = mkMesh(gTaperedBox(0.014, 0.016, 0.026, 0.024, 0.16), 0xffd23a, s * 0.068, 0.9, 0, sw, 0x664400, METAL_GOLD);
+        prong.rotation.z = -s * 0.3;
+        const prongZ = mkMesh(gTaperedBox(0.014, 0.014, 0.024, 0.022, 0.14), 0xffd23a, 0, 0.89, s * 0.06, sw, 0x664400, METAL_GOLD);
+        prongZ.rotation.x = s * 0.28;
+      }
+      const orb = mkMesh(gOcta(0.088, 0), 0x4aa8ff, 0, 0.96, 0, sw, 0x2680ee, {
+        tex: 'none',
+        roughness: 0.15,
+        metalness: 0.25,
+      });
+      orb.castShadow = false;
+      const ring = mkMesh(gTorus(0.12, 0.012, 4, 8), 0x80e8ff, 0, 0.96, 0, sw, 0x40b8ff, { tex: 'none' });
+      ring.rotation.x = Math.PI * 0.35;
+      const ring2 = mkMesh(gTorus(0.105, 0.01, 4, 8), 0xffd23a, 0, 0.96, 0, sw, 0x664400, METAL_GOLD);
+      ring2.rotation.y = Math.PI * 0.35;
+    },
+  },
+  scepter_loki: {
+    auraPos: [0, 0.95, 0],
+    build: ({ sw }) => {
+      // Loki's Golden Twin-Horn Mind-Stone Scepter
+      mkMesh(gCyl(0.022, 0.024, 0.88, 6), 0xd4a428, 0, 0.32, 0, sw, 0x553d00, METAL_GOLD);
+      mkMesh(gCyl(0.048, 0.03, 0.075, 6), 0xffd23a, 0, 0.78, 0, sw, 0x664400, METAL_GOLD);
+      // Twin curved golden crescent blades framing the blue Mind Stone
+      for (const s of [-1, 1]) {
+        const lowerHorn = mkMesh(gTaperedBox(0.022, 0.028, 0.03, 0.032, 0.24), 0xffd23a, s * 0.09, 0.9, 0, sw, 0x664400, METAL_GOLD);
+        lowerHorn.rotation.z = -s * 0.42;
+        const upperBlade = mkMesh(gTaperedBox(0.016, 0.024, 0.026, 0.026, 0.22), 0xffd23a, s * 0.115, 1.07, 0, sw, 0x664400, METAL_GOLD);
+        upperBlade.rotation.z = s * 0.35;
+      }
+      // Forward spear prong
+      mkMesh(gCone(0.03, 0.16, 4), 0xffd23a, 0, 1.15, 0, sw, 0x664400, METAL_GOLD);
+      // Glowing Cyan Mind Stone orb at heart of scepter
+      const stone = mkMesh(gOcta(0.086, 0), 0x64f0ff, 0, 0.96, 0, sw, 0x20b8ff, {
+        tex: 'none',
+        roughness: 0.1,
+        metalness: 0.2,
+        unique: true,
+      });
+      stone.castShadow = false;
+    },
+  },
+  wand_elder: {
+    auraPos: [0, 0.65, 0],
+    build: ({ sw }) => {
+      // Elder Wand: sculpted beaded walnut wand with glowing arcane tip
+      mkMesh(gCyl(0.012, 0.026, 0.62, 6), 0x4d3420, 0, 0.28, 0, sw, 0, { tex: 'none', roughness: 0.68 });
+      mkMesh(gCyl(0.03, 0.032, 0.08, 6), 0x362314, 0, 0.02, 0, sw, 0, { tex: 'none', roughness: 0.72 });
+      // Signature Elder Wand wooden bead nodes along the shaft
+      for (const [yPos, rad] of [
+        [0.14, 0.03],
+        [0.25, 0.027],
+        [0.36, 0.024],
+        [0.46, 0.02],
+      ]) {
+        mkMesh(gIco(rad, 0), 0x5c3e26, 0, yPos, 0, sw, 0, { tex: 'none', roughness: 0.6 });
+      }
+      // Lumos spell spark at tip
+      const spark = mkMesh(gOcta(0.052, 0), 0xc8fbff, 0, 0.63, 0, sw, 0x70e8ff, {
+        tex: 'none',
+        roughness: 0.1,
+        unique: true,
+      });
+      spark.castShadow = false;
+    },
+  },
+  wand_life: {
+    auraPos: [0, 0.65, 0],
+    build: ({ sw }) => {
+      // Verdant Life Elder Wand for Healer
+      mkMesh(gCyl(0.012, 0.026, 0.6, 6), 0x2f684e, 0, 0.27, 0, sw, 0, { tex: 'none', roughness: 0.55 });
+      for (const [yPos, rad] of [
+        [0.14, 0.03],
+        [0.27, 0.026],
+        [0.4, 0.022],
+      ]) {
+        mkMesh(gIco(rad, 0), 0xffd23a, 0, yPos, 0, sw, 0x664400, METAL_GOLD);
+      }
+      const bloom = mkMesh(gOcta(0.054, 0), 0x8affc8, 0, 0.62, 0, sw, 0x38e898, {
+        tex: 'none',
+        roughness: 0.12,
+        unique: true,
+      });
+      bloom.castShadow = false;
+    },
+  },
+  gourd_jade: {
+    auraPos: [0, 0.88, 0],
+    build: ({ sw }) => {
+      mkMesh(gCyl(0.022, 0.025, 0.92, 6), 0x2e6e58, 0, 0.32, 0, sw, 0, { tex: 'none', roughness: 0.45 });
+      mkMesh(gCyl(0.036, 0.036, 0.05, 6), 0xffd23a, 0, 0.78, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gGourd(0.88), 0xd9a830, 0, 0.79, 0, sw, 0x553800, METAL_GOLD);
+      mkMesh(gCyl(0.02, 0.024, 0.04, 5), 0x784e2d, 0, 1.03, 0, sw, 0, { tex: 'none' });
+      mkMesh(gTaperedBox(0.13, 0.035, 0.15, 0.04, 0.028), 0xd93a5a, 0, 0.92, 0, sw, 0x601020, CLOTH_OPTS);
+      mkMesh(gTaperedBox(0.02, 0.02, 0.036, 0.02, 0.14), 0xd93a5a, 0.075, 0.84, 0, sw, 0x601020, CLOTH_OPTS).rotation.z = 0.2;
+      mkMesh(gOcta(0.05, 0), 0xff8ad8, 0, 1.11, 0, sw, 0xe048a8, {
+        tex: 'none',
+        roughness: 0.14,
+        clearcoat: 0.85,
+        unique: true,
+      });
+    },
+  },
+
+  // --- Bows (4) ---
+  bow_runic: {
+    auraPos: [0, 0.42, 0.3],
+    build: ({ sw }) => {
+      mkMesh(gCyl(0.024, 0.024, 0.2, 5), 0x5a3a1a, 0, 0.06, 0, sw, 0, { tex: 'none' });
+      mkMesh(gTaperedBox(0.05, 0.26, 0.055, 0.28, 0.07), 0x4e2d18, 0, 0.36, 0.1, sw, 0, { tex: 'none' });
+      const bowFrame = mkMesh(gTorus(0.36, 0.028, 4, 8, Math.PI * 1.15), 0xd99f26, 0, 0.36, 0.08, sw, 0x664400, METAL_GOLD);
+      bowFrame.rotation.z = -Math.PI * 0.575;
+      bowFrame.rotation.y = Math.PI * 0.5;
+      mkMesh(gOcta(0.036, 0), 0x60e8ff, 0, 0.42, 0.18, sw, 0x1090cc, { tex: 'none' });
+      mkMesh(gCyl(0.012, 0.012, 0.55, 4), 0xffcf55, 0, 0.36, -0.04, sw, 0xffaa00, { tex: 'none' });
+      const bolt = mkMesh(gCyl(0.014, 0.014, 0.54, 4), 0xffb830, 0, 0.36, 0.2, sw, 0xe08010, { tex: 'none' });
+      bolt.rotation.x = Math.PI / 2;
+      mkMesh(gCone(0.04, 0.11, 4), 0xffe880, 0, 0.36, 0.49, sw, 0xffcc20, METAL_GOLD).rotation.x = Math.PI / 2;
+    },
+  },
+};
+
 function buildLineageWeapon(h: AvatarRig, sw: THREE.Group, wc: number): void {
   const ln = h.master ? 0 : (h.ln ?? -1);
   const plus = h.plus || 0;
   const em = ln >= 0 ? dimColor(LN[ln]?.c ?? wc) : dimColor(wc);
-
-  if (ln === 1) {
-    // สายกายา: Heavy Dragon Crescent Halberd with back spike, pommel & crimson silk tassel
-    mkMesh(gCyl(0.024, 0.028, 1.08, 6), 0x4e2d18, 0, 0.38, 0, sw, 0, { tex: 'none', roughness: 0.65 });
-    mkMesh(gCyl(0.036, 0.036, 0.06, 6), 0xd9b860, 0, 0.04, 0, sw, 0x553d00, METAL_GOLD);
-    mkMesh(gCone(0.04, 0.1, 4), 0xd9b860, 0, -0.18, 0, sw, 0x553d00, METAL_GOLD).rotation.x = Math.PI;
-    mkMesh(gCone(0.05, 0.26, 4), 0xdce4ec, 0, 1.0, 0, sw, em, METAL_STEEL);
-    const blade = mkMesh(gTaperedBox(0.16, 0.024, 0.25, 0.026, 0.34), wc, 0.12, 0.72, 0, sw, em, METAL_STEEL);
-    blade.rotation.z = -0.18;
-    mkMesh(gTaperedBox(0.16, 0.038, 0.19, 0.04, 0.064), 0xffd23a, 0.05, 0.72, 0, sw, 0x664400, METAL_GOLD);
-    mkMesh(gCone(0.048, 0.14, 4), 0xd9b860, -0.08, 0.72, 0, sw, 0x553d00, METAL_GOLD).rotation.z = Math.PI / 2;
-    mkMesh(gTaperedBox(0.02, 0.022, 0.042, 0.028, 0.14), 0xd92c3e, -0.03, 0.6, 0.03, sw, 0x550c14, CLOTH_OPTS).rotation.z = 0.25;
-  } else if (ln === 2) {
-    // สายธาตุ: Five-Element Arcane Lotus Staff with faceted crystal core & twin rune rings
-    mkMesh(gCyl(0.022, 0.026, 0.96, 6), 0x5a3668, 0, 0.34, 0, sw, 0, { tex: 'none', roughness: 0.55 });
-    mkMesh(gCyl(0.058, 0.034, 0.08, 6), 0xffd23a, 0, 0.82, 0, sw, 0x664400, METAL_GOLD);
-    for (const s of [-1, 1]) {
-      const prong = mkMesh(gTaperedBox(0.014, 0.016, 0.026, 0.024, 0.16), 0xffd23a, s * 0.068, 0.9, 0, sw, 0x664400, METAL_GOLD);
-      prong.rotation.z = -s * 0.3;
-      const prongZ = mkMesh(gTaperedBox(0.014, 0.014, 0.024, 0.022, 0.14), 0xffd23a, 0, 0.89, s * 0.06, sw, 0x664400, METAL_GOLD);
-      prongZ.rotation.x = s * 0.28;
-    }
-    const orb = mkMesh(gOcta(0.088, 0), 0x4aa8ff, 0, 0.96, 0, sw, 0x2680ee, {
-      tex: 'none',
-      roughness: 0.15,
-      metalness: 0.25,
-    });
-    orb.castShadow = false;
-    const ring = mkMesh(gTorus(0.12, 0.012, 4, 8), 0x80e8ff, 0, 0.96, 0, sw, 0x40b8ff, { tex: 'none' });
-    ring.rotation.x = Math.PI * 0.35;
-    const ring2 = mkMesh(gTorus(0.105, 0.01, 4, 8), 0xffd23a, 0, 0.96, 0, sw, 0x664400, METAL_GOLD);
-    ring2.rotation.y = Math.PI * 0.35;
-  } else if (ln === 3) {
-    // สายโอสถ: Jade Alchemy Gourd Staff with sash bow, stopper & floating pill bead
-    mkMesh(gCyl(0.022, 0.025, 0.92, 6), 0x2e6e58, 0, 0.32, 0, sw, 0, { tex: 'none', roughness: 0.45 });
-    mkMesh(gCyl(0.036, 0.036, 0.05, 6), 0xffd23a, 0, 0.78, 0, sw, 0x664400, METAL_GOLD);
-    mkMesh(gGourd(0.88), 0xd9a830, 0, 0.79, 0, sw, 0x553800, METAL_GOLD);
-    mkMesh(gCyl(0.02, 0.024, 0.04, 5), 0x784e2d, 0, 1.03, 0, sw, 0, { tex: 'none' });
-    mkMesh(gTaperedBox(0.13, 0.035, 0.15, 0.04, 0.028), 0xd93a5a, 0, 0.92, 0, sw, 0x601020, CLOTH_OPTS);
-    mkMesh(gTaperedBox(0.02, 0.02, 0.036, 0.02, 0.14), 0xd93a5a, 0.075, 0.84, 0, sw, 0x601020, CLOTH_OPTS).rotation.z = 0.2;
-    mkMesh(gOcta(0.05, 0), 0xff8ad8, 0, 1.11, 0, sw, 0xe048a8, {
-      tex: 'none',
-      roughness: 0.14,
-      clearcoat: 0.85,
-      unique: true,
-    });
-  } else if (ln === 4) {
-    // สายค่ายกล: Runic Repeating Spirit Bow with carved limbs, sight gem & energy bolt
-    mkMesh(gCyl(0.024, 0.024, 0.2, 5), 0x5a3a1a, 0, 0.06, 0, sw, 0, { tex: 'none' });
-    mkMesh(gTaperedBox(0.05, 0.26, 0.055, 0.28, 0.07), 0x4e2d18, 0, 0.36, 0.1, sw, 0, { tex: 'none' });
-    const bowFrame = mkMesh(gTorus(0.36, 0.028, 4, 8, Math.PI * 1.15), 0xd99f26, 0, 0.36, 0.08, sw, 0x664400, METAL_GOLD);
-    bowFrame.rotation.z = -Math.PI * 0.575;
-    bowFrame.rotation.y = Math.PI * 0.5;
-    mkMesh(gOcta(0.036, 0), 0x60e8ff, 0, 0.42, 0.18, sw, 0x1090cc, { tex: 'none' });
-    mkMesh(gCyl(0.012, 0.012, 0.55, 4), 0xffcf55, 0, 0.36, -0.04, sw, 0xffaa00, { tex: 'none' });
-    const bolt = mkMesh(gCyl(0.014, 0.014, 0.54, 4), 0xffb830, 0, 0.36, 0.2, sw, 0xe08010, { tex: 'none' });
-    bolt.rotation.x = Math.PI / 2;
-    mkMesh(gCone(0.04, 0.11, 4), 0xffe880, 0, 0.36, 0.49, sw, 0xffcc20, METAL_GOLD).rotation.x = Math.PI / 2;
-  } else if (ln === 0) {
-    // สายกระบี่ (or Master): Ornate Xianxia Spirit Sword with winged crossguard, fuller & crimson tassel
-    mkMesh(gTaperedBox(0.064, 0.022, 0.082, 0.028, 0.86), wc, 0, 0.5, 0, sw, em, METAL_STEEL);
-    mkMesh(gTaperedBox(0.02, 0.03, 0.028, 0.036, 0.74), 0xffd23a, 0, 0.47, 0, sw, 0x664400, METAL_GOLD);
-    mkMesh(gCone(0.052, 0.16, 4), wc, 0, 0.99, 0, sw, em, METAL_STEEL);
-    mkMesh(gTaperedBox(0.28, 0.072, 0.22, 0.064, 0.048), 0xe0bd56, 0, 0.06, 0, sw, 0x664400, METAL_GOLD);
-    for (const s of [-1, 1]) {
-      mkMesh(gCone(0.024, 0.07, 4), 0xffd23a, s * 0.15, 0.08, 0, sw, 0x664400, METAL_GOLD).rotation.z = -s * 0.65;
-    }
-    mkMesh(gOcta(0.04, 0), 0x40e8ff, 0, 0.06, 0.038, sw, 0x1090b0, { tex: 'none' });
-    mkMesh(gCyl(0.024, 0.024, 0.15, 5), 0x4a2f1a, 0, -0.04, 0, sw, 0, { tex: 'none' });
-    mkMesh(gOcta(0.032, 0), 0xffd23a, 0, -0.11, 0, sw, 0x664400, METAL_GOLD);
-    mkMesh(gTaperedBox(0.018, 0.02, 0.036, 0.03, 0.15), 0xc92c3e, 0, -0.18, 0, sw, 0x4a0c14, CLOTH_OPTS);
-  } else {
-    // Unawakened training sword
-    mkMesh(gTaperedBox(0.054, 0.022, 0.07, 0.028, 0.72), 0x9aa4b0, 0, 0.42, 0, sw, 0, METAL_STEEL);
-    mkMesh(gCone(0.044, 0.12, 4), 0x9aa4b0, 0, 0.84, 0, sw, 0, METAL_STEEL);
-    mkMesh(gTaperedBox(0.22, 0.065, 0.18, 0.06, 0.042), 0x8b6b3d, 0, 0.05, 0, sw, 0, { tex: 'none' });
-    mkMesh(gCyl(0.022, 0.022, 0.13, 5), 0x4a2f1a, 0, -0.04, 0, sw, 0, { tex: 'none' });
-  }
+  const styleKey =
+    !h.master && h.wStyle && WEAPON_BUILDERS[h.wStyle]
+      ? h.wStyle
+      : DEFAULT_STYLE_BY_LN[ln] || 'sword_novice';
+  const entry = WEAPON_BUILDERS[styleKey] || WEAPON_BUILDERS.sword_novice;
+  entry.build({ sw, wc, em, ln });
 
   if (plus > 0) {
     const auraCol = ln >= 0 ? (LN[ln]?.c ?? wc) : wc;
+    const [ax, ay, az] = entry.auraPos;
     const o = mkMesh(
       gIco(0.088 + 0.022 * plus, 0),
       auraCol,
-      0,
-      ln === 4 ? 0.42 : 0.88,
-      ln === 4 ? 0.3 : 0,
+      ax,
+      ay,
+      az,
       sw,
       auraCol,
       { transparent: true, opacity: 0.45, depthWrite: false, tex: 'none', unique: true }

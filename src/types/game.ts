@@ -46,6 +46,18 @@ export interface ResourceNode {
 
 export type GearSlot = 'weapon' | 'helm' | 'armor' | 'boots' | 'bracelet';
 
+export type ForgeElement = 'fire' | 'earth' | 'wind' | 'water' | 'metal';
+export type ForgeMold = 'all' | GearSlot;
+
+export interface ForgeAltarState {
+  pity: number;
+  element: ForgeElement;
+  mold: ForgeMold;
+  lineageFocus: number | null;
+}
+
+export type WeaponAnimGroup = 'sword' | 'shield' | 'hammer' | 'gauntlet' | 'staff' | 'wand' | 'bow';
+
 export interface GearItem {
   id: string;
   slot: GearSlot;
@@ -55,6 +67,9 @@ export interface GearItem {
   lv: number; // power tier based on sect stage / world tier when rolled
   stats: number[]; // [hp, atk, def, spd, qi, array]
   icon: string;
+  element?: ForgeElement;
+  style?: string; // 3D model & weapon family key (e.g. 'hammer_thor', 'shield_captain')
+  fxColor?: number; // optional custom combat FX hex color
 }
 
 export type SkillSlotKey = 'passive' | 's1' | 's2' | 's3' | 'ult';
@@ -110,6 +125,7 @@ export interface AvatarRig {
   a: number;
   plus: number;
   ln?: number;
+  wStyle?: string;
   eqVis?: string;
   master?: number;
   grp: THREE.Group;
@@ -337,6 +353,23 @@ export interface IslandZone {
   c: number;
 }
 
+export type RecruitFocus = 'any' | 'atk' | 'tank' | 'spd';
+
+export interface RecruitCandidate {
+  id: string;
+  d: DiscipleData;
+  locked: boolean;
+  hired: boolean;
+  premium?: boolean;
+}
+
+export interface RecruitBoardState {
+  pool: RecruitCandidate[];
+  freePicks: number;
+  pity: number;
+  focus: RecruitFocus;
+}
+
 export interface SectState {
   es: number;
   pol: number;
@@ -362,6 +395,8 @@ export interface SectState {
   bh?: number[][];
   eqInv?: GearItem[];
   buildGoal?: number | null;
+  recruit?: RecruitBoardState;
+  forge?: ForgeAltarState;
 }
 
 export interface SaveData {

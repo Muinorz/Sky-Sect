@@ -26,7 +26,7 @@ import {
   gearScore,
 } from '../game/gear';
 import { computeHpTickBg, type SkySectEngine } from '../game/engine';
-import type { DiscipleData, GearSlot } from '../types/game';
+import type { DiscipleData, GearSlot, RecruitFocus } from '../types/game';
 
 type RosterSortKey =
   | 'id'
@@ -466,6 +466,18 @@ export function RosterModal({
               </button>
             </div>
           )}
+          <button
+            type="button"
+            className="btn sec sm"
+            disabled={el.length === 0}
+            title="สวมใส่อาวุธและชุดที่ดีที่สุดจากคลังให้ศิษย์ทุกคนทันที"
+            onClick={() => {
+              engine.autoEquipAll();
+              onRefresh();
+            }}
+          >
+            ⚡ จัดชุดทั้งสำนัก
+          </button>
           <button type="button" className="btn sm" onClick={onOpenRecruit}>
             🎲 สุ่มรับศิษย์ ({engine.sect.q > 0 ? `ฟรี ${engine.sect.q}` : `${el.length}/${engine.world.eliteCap}`})
           </button>
@@ -486,6 +498,13 @@ interface RecruitModalProps {
   onRefresh: () => void;
 }
 
+const RECRUIT_FOCUS_OPTIONS: { id: RecruitFocus; icon: string; label: string; hint: string }[] = [
+  { id: 'any', icon: '✨', label: 'ทั่วไป', hint: 'สุ่มทุกสายเท่ากัน' },
+  { id: 'atk', icon: '⚔️', label: 'สายโจมตี', hint: 'เน้น ATK · เพลิงสุริยัน · กระบี่/ธาตุ' },
+  { id: 'tank', icon: '🛡️', label: 'สายอึด', hint: 'เน้น HP/DEF · ศิลาอมตะ · กายา/ค่ายกล' },
+  { id: 'spd', icon: '⚡', label: 'คล่อง/ปราณ', hint: 'เน้น SPD/ปราณ · อัสนีบาต/โชคลาภ · โอสถ' },
+];
+
 export function RecruitModal({
   engine,
   onSelectDisciple,
@@ -493,148 +512,279 @@ export function RecruitModal({
   onClose,
   onRefresh,
 }: RecruitModalProps) {
-  const [lastRoll, setLastRoll] = useState<{ vsIdx: number; d: DiscipleData } | null>(null);
+  const [hiredMap, setHiredMap] = useState<Record<string, number>>({});
+  const [rollAnimKey, setRollAnimKey] = useState(0);
+
+  const board = engine.getRecruitBoard();
   const elCount = engine.sect.el_().length;
   const cap = engine.world.eliteCap;
   const isFull = elCount >= cap;
   const qCount = engine.sect.q;
+  const freePicks = board.freePicks || 0;
+  const pity = Math.min(10, Math.max(0, board.pity || 0));
+  const pityLeft = Math.max(1, 10 - pity);
 
-  const doRecruit = (mode: 'queue' | 'coin' | 'ess') => {
-    const res = engine.recruitDisciple(mode);
-    if (res) {
-      setLastRoll(res);
+  const allHired = board.pool.length > 0 && board.pool.every((c) => c.hired);
+  const allLocked = board.pool.length > 0 && board.pool.every((c) => !c.hired && c.locked);
+  const unlockedCount = board.pool.filter((c) => c.hired || !c.locked).length;
+  const activeFocusMeta = RECRUIT_FOCUS_OPTIONS.find((f) => f.id === board.focus) || RECRUIT_FOCUS_OPTIONS[0];
+
+  const handleRefresh = (mode: 'free' | 'coin' | 'ess') => {
+    const res = engine.refreshRecruitBoard(mode);
+    if (res && res.rolled.length > 0) {
+      setRollAnimKey((k) => k + 1);
       onRefresh();
     }
   };
 
-  const rolled = lastRoll?.d;
-  const rolledStats = rolled ? effStats(rolled) : null;
-  const rolledR = rolled ? RT[rolled.r || 0] : null;
-  const rolledRc = rolled ? RH[rolled.r || 0] : '#fff6dc';
+  const handleHire = (candidateId: string) => {
+    const res = engine.hireRecruitCandidate(candidateId);
+    if (res) {
+      setHiredMap((prev) => ({ ...prev, [candidateId]: res.vsIdx }));
+      onRefresh();
+    }
+  };
+
+  const handleToggleLock = (candidateId: string) => {
+    engine.toggleRecruitLock(candidateId);
+    onRefresh();
+  };
+
+  const handleSetFocus = (focus: RecruitFocus) => {
+    engine.setRecruitFocus(focus);
+    onRefresh();
+  };
 
   return (
     <div className="ov" onClick={onClose}>
-      <div className="card cardCompact" onClick={(e) => e.stopPropagation()}>
+      <div className="card cardCompact cardRecruit" onClick={(e) => e.stopPropagation()}>
         <div className="cardHead">
-          <h2>📜 แท่นสุ่มรับศิษย์เข้าสำนัก</h2>
+          <h2>📜 ลานคัดเลือกศิษย์เข้าสำนัก</h2>
           <div className="cardSubMeta">
             ศิษย์เอก <b>{elCount}/{cap}</b> · 🪙 <b>{Math.floor(engine.gems).toLocaleString('en')}</b> · 🔮{' '}
             <b>{Math.floor(engine.sect.st.es)}</b> · คิวฟรี <b>{qCount}</b>
+            {freePicks > 0 && (
+              <span className="recruitFreeTag"> · 🎁 รับฟรี {freePicks} คน</span>
+            )}
           </div>
         </div>
 
         <div className="cardBody">
-          <div className="cardSection">
+          <div className="recruitTopBar">
+            <div className="recruitFocusBlock">
+              <div className="recruitMiniLabel">
+                <span>🏷️ ป้ายประกาศเน้นสาย</span>
+                <span className="recruitMiniHint">{activeFocusMeta.hint}</span>
+              </div>
+              <div className="recruitFocusRow">
+                {RECRUIT_FOCUS_OPTIONS.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    className={`recruitFocusBtn${board.focus === f.id ? ' on' : ''}`}
+                    onClick={() => handleSetFocus(f.id)}
+                  >
+                    {f.icon} {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="recruitPityBlock">
+              <div className="recruitMiniLabel">
+                <span>✨ การันตี 🟡 กายาเซียนจุติ</span>
+                <b style={{ color: pity >= 8 ? '#ffd23a' : '#f3dfb8' }}>
+                  {pity}/10 {pity >= 9 ? '(รอบหน้าการันตี!)' : `(อีก ${pityLeft})`}
+                </b>
+              </div>
+              <div className="recruitPityTrack">
+                <div className="recruitPityFill" style={{ width: `${(pity / 10) * 100}%` }} />
+              </div>
+            </div>
+          </div>
+
+          <div className="recruitPoolGrid" key={rollAnimKey}>
+            {board.pool.map((cand) => {
+              const d = cand.d;
+              const stats = effStats(d);
+              const rIdx = d.r || 0;
+              const rMeta = RT[rIdx];
+              const rc = RH[rIdx];
+              const cpVal = engine.sect.cp(d);
+              const payment = engine.getRecruitHireCost(cand);
+              const canAfford =
+                payment.type !== 'coin' || engine.gems >= payment.cost;
+              const hiredVsIdx = hiredMap[cand.id];
+
+              return (
+                <div
+                  key={cand.id}
+                  className={`recruitCandCard r${rIdx}${cand.locked ? ' isLocked' : ''}${cand.hired ? ' isHired' : ''}${
+                    cand.premium ? ' isPrem' : ''
+                  }`}
+                  style={{ '--rc': rc } as CSSProperties}
+                >
+                  <div className="recruitCandHead">
+                    <div className="recruitCandTitle">
+                      <span className="recruitCandName" style={{ color: rc }}>
+                        {rMeta.i} {d.name}
+                      </span>
+                      <span className="recruitCandRank" style={{ color: rc }}>
+                        [{rMeta.n}]
+                      </span>
+                    </div>
+                    {!cand.hired && (
+                      <button
+                        type="button"
+                        className={`recruitLockBtn${cand.locked ? ' on' : ''}`}
+                        title={cand.locked ? 'ปลดล็อกผู้สมัคร' : 'ล็อกเก็บไว้ไม่ให้หายตอนสุ่มชุดใหม่'}
+                        onClick={() => handleToggleLock(cand.id)}
+                      >
+                        {cand.locked ? '🔒' : '🔓'}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="recruitCandMeta">
+                    <div className="recruitCandLineage">
+                      {d.ln >= 0 ? (
+                        <span style={{ color: '#ffe28a' }}>
+                          {LN[d.ln].i} {LN[d.ln].n} (ตื่นสาย!)
+                        </span>
+                      ) : (
+                        <span style={{ color: '#cfc4ae' }}>👤 รอปลุกสาย Lv.10</span>
+                      )}
+                      <span className="recruitCandCp">⚔️ {cpVal}</span>
+                    </div>
+                    <div className="recruitCandPhys">
+                      {d.p != null ? `${PI[d.p]} ${PH[d.p]}` : ''}
+                      {rMeta.t ? ` · ${rMeta.t}` : ''}
+                    </div>
+                    <div className="recruitCandDesc">
+                      {d.ln >= 0
+                        ? `⚡ ติดตัว: ${LINEAGE_KITS[d.ln].passive.name}`
+                        : d.p != null
+                        ? PHD[d.p]
+                        : ''}
+                    </div>
+                  </div>
+
+                  <div className="recruitStatGrid">
+                    <div>
+                      <span>❤️ HP</span>
+                      <b>{Math.round(stats[0])}</b>
+                    </div>
+                    <div>
+                      <span>⚔️ ATK</span>
+                      <b>{Math.round(stats[1])}</b>
+                    </div>
+                    <div>
+                      <span>🛡️ DEF</span>
+                      <b>{Math.round(stats[2])}</b>
+                    </div>
+                    <div>
+                      <span>⚡ SPD</span>
+                      <b>{Math.round(stats[3])}</b>
+                    </div>
+                    <div>
+                      <span>🔮 ปราณ</span>
+                      <b>{Math.round(stats[4])}</b>
+                    </div>
+                    <div>
+                      <span>🏹 ค่ายกล</span>
+                      <b>{Math.round(stats[5])}</b>
+                    </div>
+                  </div>
+
+                  <div className="recruitCandFoot">
+                    {cand.hired ? (
+                      <div className="recruitHiredRow">
+                        <span className="recruitHiredBadge">✅ รับเข้าสำนักแล้ว</span>
+                        {hiredVsIdx != null && (
+                          <button
+                            type="button"
+                            className="btn sm"
+                            style={{ margin: 0, padding: '3px 8px' }}
+                            onClick={() => onSelectDisciple(hiredVsIdx)}
+                          >
+                            🪪 ดูข้อมูล
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className={`recruitHireBtn${
+                          payment.type === 'freePick'
+                            ? ' isFree'
+                            : payment.type === 'queue'
+                            ? ' isQueue'
+                            : ''
+                        }`}
+                        disabled={isFull || !canAfford}
+                        onClick={() => handleHire(cand.id)}
+                      >
+                        {isFull
+                          ? `🏠 ศิษย์เต็ม (${elCount}/${cap})`
+                          : payment.type === 'freePick'
+                          ? '🎁 รับเข้าสำนัก (ฟรี!)'
+                          : payment.type === 'queue'
+                          ? '📜 รับเข้าสำนัก (1 คิวฟรี)'
+                          : `🪙 รับเข้าสำนัก (${payment.cost} 🪙)`}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="cardSection recruitRollSection">
             <div className="cardSecHead">
-              <span>✨ วิธีสุ่มรับศิษย์</span>
-              <span className="cardSecMeta">ความจุ {elCount}/{cap} คน</span>
+              <span>🎲 เรียกผู้สมัครชุดใหม่</span>
+              <span className="cardSecMeta">
+                {allLocked
+                  ? '🔒 ล็อกครบทั้ง 3 ช่องแล้ว'
+                  : unlockedCount < 3
+                  ? `จะสุ่มใหม่ ${unlockedCount} ช่อง (เก็บช่อง 🔒 ไว้)`
+                  : 'สุ่มใหม่ทั้ง 3 ช่อง'}
+              </span>
             </div>
             <div className="gachaPullRow" style={{ marginBottom: 0 }}>
+              {allHired && (
+                <button
+                  type="button"
+                  className="gachaBtn isFreeRefill"
+                  onClick={() => handleRefresh('free')}
+                >
+                  <span>📜 เรียกชุดใหม่</span>
+                  <small>ฟรี! (รับครบชุดแล้ว)</small>
+                </button>
+              )}
               <button
                 type="button"
                 className="gachaBtn"
-                disabled={isFull || qCount <= 0}
-                style={isFull || qCount <= 0 ? { opacity: 0.45, cursor: 'not-allowed' } : undefined}
-                onClick={() => doRecruit('queue')}
+                disabled={allLocked || engine.gems < 40}
+                style={allLocked || engine.gems < 40 ? { opacity: 0.45, cursor: 'not-allowed' } : undefined}
+                onClick={() => handleRefresh('coin')}
               >
-                <span>📜 รับจากคิว</span>
-                <small>{qCount > 0 ? `ฟรี (${qCount} คนรอ)` : 'ไม่มีคิวฟรี'}</small>
-              </button>
-              <button
-                type="button"
-                className="gachaBtn"
-                disabled={isFull || engine.gems < 80}
-                style={isFull || engine.gems < 80 ? { opacity: 0.45, cursor: 'not-allowed' } : undefined}
-                onClick={() => doRecruit('coin')}
-              >
-                <span>🎲 สุ่มเชิญศิษย์</span>
-                <small>80 🪙</small>
+                <span>🎲 สุ่มชุดใหม่</span>
+                <small>40 🪙 · +1 การันตี</small>
               </button>
               <button
                 type="button"
                 className="gachaBtn prem"
-                disabled={isFull || engine.sect.st.es < 4}
-                style={isFull || engine.sect.st.es < 4 ? { opacity: 0.45, cursor: 'not-allowed' } : undefined}
-                onClick={() => doRecruit('ess')}
+                disabled={allLocked || engine.sect.st.es < 4}
+                style={allLocked || engine.sect.st.es < 4 ? { opacity: 0.45, cursor: 'not-allowed' } : undefined}
+                onClick={() => handleRefresh('ess')}
               >
                 <span>🔮 คัดเลือกชั้นยอด</span>
-                <small>4 🔮 (การันตี 🟢+)</small>
+                <small>4 🔮 · การันตี 🔵+ · แถมรับฟรี 1 คน · +2 การันตี</small>
               </button>
             </div>
             {isFull && (
               <div style={{ fontSize: 11, color: '#ffb399', marginTop: 5 }}>
-                ⚠️ ศิษย์เอกเต็มความจุ ({elCount}/{cap}) — อัปเกรดเรือนพักศิษย์หรือจุติเพื่อรับเพิ่ม
-              </div>
-            )}
-          </div>
-
-          <div className="recruitResultBox" style={rolled ? { borderColor: rolledRc } : undefined}>
-            {rolled && rolledStats && rolledR ? (
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 3 }}>
-                  <b style={{ color: rolledRc, fontSize: 13.5 }}>
-                    {rolledR.i} {rolled.name} · [{rolledR.n}]
-                  </b>
-                  <button
-                    type="button"
-                    className="btn sm"
-                    style={{ margin: 0 }}
-                    onClick={() => lastRoll && onSelectDisciple(lastRoll.vsIdx)}
-                  >
-                    🪪 ดูข้อมูล
-                  </button>
-                </div>
-                <div style={{ fontSize: 11, color: '#ffe28a', marginBottom: 3 }}>
-                  {rolled.ln >= 0 ? `${LN[rolled.ln].i} ${LN[rolled.ln].n} (ตื่นสายแล้ว!)` : '👤 รอปลุกสาย Lv.10'} ·{' '}
-                  {rolled.p != null ? `${PI[rolled.p]} ${PH[rolled.p]}` : ''} · ⚔️ <b>{engine.sect.cp(rolled)}</b>
-                </div>
-                <div style={{ fontSize: 10.5, color: '#e9d9b8', marginBottom: 4 }}>
-                  {rolledR.t ? `✨ ${rolledR.t} · ` : ''}
-                  {rolled.p != null ? PHD[rolled.p] : ''}
-                </div>
-                <div style={{ fontSize: 10, color: '#a8f0b8', marginBottom: 4 }}>
-                  {rolled.ln >= 0
-                    ? `⚡ ทักษะติดตัว: ${LINEAGE_KITS[rolled.ln].passive.name} · ปลดล็อคทักษะ 1/2/3/อันติ ที่ Lv.10/20/35/50`
-                    : '⚡ ปลุกสายพลัง Lv.10 เพื่อรับทักษะติดตัว · ทักษะ 1 (Lv.10) · 2 (Lv.20) · 3 (Lv.35) · อันติ (Lv.50)'}
-                </div>
-                <div className="sg">
-                  <div>
-                    <span>❤️ HP</span>
-                    <b>{Math.round(rolledStats[0])}</b>
-                  </div>
-                  <div>
-                    <span>⚔️ ATK</span>
-                    <b>{Math.round(rolledStats[1])}</b>
-                  </div>
-                  <div>
-                    <span>🛡️ DEF</span>
-                    <b>{Math.round(rolledStats[2])}</b>
-                  </div>
-                  <div>
-                    <span>⚡ SPD</span>
-                    <b>{Math.round(rolledStats[3])}</b>
-                  </div>
-                  <div>
-                    <span>🔮 ปราณ</span>
-                    <b>{Math.round(rolledStats[4])}</b>
-                  </div>
-                  <div>
-                    <span>🏹 ค่ายกล</span>
-                    <b>{Math.round(rolledStats[5])}</b>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div style={{ textAlign: 'center', opacity: 0.9 }}>
-                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#ffe28a', marginBottom: 3 }}>
-                  ✨ สุ่มพรสวรรค์ กายาพิเศษ และโอกาสตื่นสายพลังทันที
-                </div>
-                <div style={{ fontSize: 11, color: '#e8d7b6' }}>
-                  ⚪ ทั่วไป 48% · 🟢 มีแวว 30% · 🔵 อัจฉริยะ 16% · 🟡 เทพเซียน 6%
-                </div>
-                <div style={{ fontSize: 10.5, color: '#b8f5c8', marginTop: 3 }}>
-                  กดปุ่มด้านบนเพื่อสุ่มศิษย์และดูค่าพลังทันที
-                </div>
+                ⚠️ ศิษย์เอกเต็มความจุ ({elCount}/{cap}) — กด 🔒 ล็อกผู้สมัครที่ถูกใจเก็บไว้ก่อน แล้วค่อยอัปเกรดเรือนพักศิษย์ได้ครับ
               </div>
             )}
           </div>
@@ -704,7 +854,12 @@ export function DiscipleDetailModal({
   const bagForSlot = (engine.sect.st.eqInv || [])
     .filter((it) => it.slot === inspectSlot)
     .slice()
-    .sort((a, b) => gearScore(b) - gearScore(a));
+    .sort((a, b) => {
+      const aOk = canEquipGear(d, a).ok ? 1 : 0;
+      const bOk = canEquipGear(d, b).ok ? 1 : 0;
+      if (aOk !== bOk) return bOk - aOk;
+      return gearScore(b) - gearScore(a);
+    });
   const bagTotalPages = Math.max(1, Math.ceil(bagForSlot.length / BAG_PAGE_SIZE));
   const safeBagPage = Math.min(bagPage, bagTotalPages - 1);
   const pagedBag = bagForSlot.slice(safeBagPage * BAG_PAGE_SIZE, (safeBagPage + 1) * BAG_PAGE_SIZE);
@@ -884,6 +1039,23 @@ export function DiscipleDetailModal({
                   <span className="kvKey">🔮 สายพลัง</span>
                   <span className="kvVal">{LND[d.ln]}</span>
                 </div>
+                <button
+                  type="button"
+                  className="detailWeaponJump"
+                  onClick={() => {
+                    setInspectSlot('weapon');
+                    setBagPage(0);
+                    setTab('gear');
+                  }}
+                >
+                  <span>
+                    ⚔️ อาวุธที่สวม:{' '}
+                    <b style={{ color: d.eq?.weapon ? GEAR_RARITY_COLOR[d.eq.weapon.rarity] : '#cbb68a' }}>
+                      {d.eq?.weapon ? `${d.eq.weapon.icon} ${d.eq.weapon.name}` : 'ยังไม่สวม (ใช้ของพื้นฐาน)'}
+                    </b>
+                  </span>
+                  <span className="detailWeaponJumpTag">เปลี่ยนอาวุธ ▸</span>
+                </button>
               </div>
             </>
           )}

@@ -268,7 +268,19 @@ export default function App() {
       {hud && hud.run && (
         <>
           <div id="top" ref={topRef}>
-            <div className="pan bar">
+            <div
+              className="pan bar isClickable"
+              role="button"
+              tabIndex={0}
+              title="แตะเพื่อเปิดคลัง & เพิ่ม/ลดเงินและทรัพยากร"
+              onClick={() => openModal({ type: 'manage', initialTab: 1 })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  openModal({ type: 'manage', initialTab: 1 });
+                }
+              }}
+            >
               <span className="era">{hud.eraText}</span>
               <span className="g">
                 🪙 <b>{Math.floor(hud.gems).toLocaleString('en')}</b>
