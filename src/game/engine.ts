@@ -15,6 +15,7 @@ import {
   zoneUnlockLv,
 } from './constants';
 import { setMaxAnisotropy } from './materials';
+import { getDiscipleAttackSpeed, getWeaponCombatProfile } from './gear';
 import { FxSystem } from './models/fx';
 import { SectSystem } from './sect';
 import { WorldState } from './world';
@@ -161,6 +162,9 @@ export interface FollowedSkillCd {
   badge: string;
   icon: string;
   name: string;
+  desc: string;
+  mul: number;
+  baseCd: number;
   unlocked: boolean;
   unlockLv: number;
   cdMax: number;
@@ -178,7 +182,32 @@ export interface FollowedActorHud {
   pct: number;
   barKind: 'hp' | 'none';
   barLabel: string;
+  hpMax?: number;
   healRemSec?: number | null;
+  chargeCur?: number;
+  chargeMax?: number;
+  specialAttack?: {
+    icon: string;
+    name: string;
+    mul: number;
+    aoeTargets: number;
+    desc: string;
+  };
+  basicAtk?: {
+    icon: string;
+    label: string;
+    weaponName: string;
+    styleLabel: string;
+    normalDesc: string;
+    moveName: string;
+    dmgMul: number;
+    aoeTargets: number;
+    critBonus: number;
+    isSwinging: boolean;
+    cdRem: number;
+    cdMax: number;
+    hitsPerSec: number;
+  };
   skills?: FollowedSkillCd[];
 }
 
@@ -274,6 +303,8 @@ export class SkySectEngine {
   private hoverActive = false;
   private modalOpen = false;
   private followedActor: SelectedActor | null = null;
+  private followCamIdleT = 0;
+  private followCamDragging = false;
   private popRoot!: HTMLDivElement;
 
   // Reusable projection vector for floating pops / tap rescue / overhead labels & picking
@@ -321,6 +352,8 @@ export class SkySectEngine {
     hpTrackEl: HTMLDivElement;
     hpFillEl: HTMLDivElement;
     hpTimeEl: HTMLSpanElement;
+    stackRowEl: HTMLDivElement;
+    stackPips: HTMLDivElement[];
     fatWrapEl: HTMLDivElement;
     fatLvRingEl: HTMLDivElement;
     fatLvInnerEl: HTMLSpanElement;
@@ -349,6 +382,9 @@ export class SkySectEngine {
     lastHpTime: string;
     lastHpState: number;
     lastHpTicks: string;
+    lastStackShow: boolean;
+    lastStackCur: number;
+    lastStackMax: number;
     lastFatShow: boolean;
     lastFatLv: string;
     lastFatExpDeg: string;
@@ -763,6 +799,10 @@ export class SkySectEngine {
       pts.set(e.pointerId, [e.clientX, e.clientY]);
       if (pts.size === 2) {
         drId = null;
+        if (this.followedActor) {
+          this.followCamIdleT = 0;
+          this.followCamDragging = true;
+        }
         const [a, b] = [...pts.values()];
         const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
         if (pd > 0 && d > 0) this.setZoom((this.uzT * pd) / d);
@@ -783,6 +823,10 @@ export class SkySectEngine {
           if (this.followedActor || drMode !== 'pan') {
             this.azT -= (e.clientX - drX) * 0.01;
             this.elT = Math.max(0.28, Math.min(1.18, this.elT + (e.clientY - drY) * 0.007));
+            if (this.followedActor) {
+              this.followCamIdleT = 0;
+              this.followCamDragging = true;
+            }
           } else {
             this.applyScreenPan(e.clientX - drX, e.clientY - drY);
           }
@@ -811,6 +855,7 @@ export class SkySectEngine {
       pts.delete(e.pointerId);
       if (e.pointerId === drId) drId = null;
       if (pts.size < 2) pd = 0;
+      if (pts.size === 0) this.followCamDragging = false;
     };
 
     const onCancel = (e: PointerEvent) => {
@@ -823,12 +868,14 @@ export class SkySectEngine {
       pts.delete(e.pointerId);
       if (e.pointerId === drId) drId = null;
       if (pts.size < 2) pd = 0;
+      if (pts.size === 0) this.followCamDragging = false;
     };
 
     const onWheel = (e: WheelEvent) => {
       if (e.target !== dom) return;
       e.preventDefault();
       this.setZoom(this.uzT * Math.exp(e.deltaY * 0.0012));
+      if (this.followedActor) this.followCamIdleT = 0;
     };
 
     const onContext = (e: MouseEvent) => e.preventDefault();
@@ -1682,8 +1729,21 @@ export class SkySectEngine {
     return v.m.position;
   }
 
+  private getActorWorldYaw(actor: SelectedActor): number | null {
+    if (actor.kind === 'master') {
+      return this.sect.MA.grp.visible ? this.sect.MA.grp.rotation.y : null;
+    }
+    const v = this.world.vs[actor.vsIdx];
+    if (!v) return null;
+    if (v.av2?.grp.visible) return v.av2.grp.rotation.y;
+    if (v.av2?.lod?.visible) return v.av2.lod.rotation.y;
+    return v.m.rotation.y;
+  }
+
   public followActor(actor: SelectedActor | null): void {
     this.followedActor = actor;
+    this.followCamIdleT = 0;
+    this.followCamDragging = false;
     if (actor) {
       if (actor.kind === 'disciple') {
         const v = this.world.vs[actor.vsIdx];
@@ -1714,6 +1774,8 @@ export class SkySectEngine {
   public stopFollowing(): void {
     if (!this.followedActor) return;
     this.followedActor = null;
+    this.followCamIdleT = 0;
+    this.followCamDragging = false;
     this.emitHud();
   }
 
@@ -2048,6 +2110,26 @@ export class SkySectEngine {
       this.az = this.azT;
       this.el = this.elT;
     } else {
+      if (this.followedActor) {
+        if (this.followCamDragging) {
+          this.followCamIdleT = 0;
+        } else if (!this.modalOpen) {
+          this.followCamIdleT += raw;
+        }
+        const followIdleDelay = 2.0;
+        if (!this.followCamDragging && this.followCamIdleT > followIdleDelay) {
+          const actorYaw = this.getActorWorldYaw(this.followedActor);
+          if (actorYaw !== null) {
+            const targetAz = actorYaw + Math.PI;
+            const diff =
+              ((((targetAz - this.azT + Math.PI) % (Math.PI * 2)) + Math.PI * 2) %
+                (Math.PI * 2)) -
+              Math.PI;
+            const ramp = Math.min(1, (this.followCamIdleT - followIdleDelay) / 0.85);
+            this.azT += diff * (1 - Math.exp(-raw * 2.4 * ramp));
+          }
+        }
+      }
       this.az += (this.azT - this.az) * Math.min(1, raw * 16);
       this.el += (this.elT - this.el) * Math.min(1, raw * 16);
     }
@@ -2062,11 +2144,13 @@ export class SkySectEngine {
       this.fit();
     }
 
+    let followY: number | null = null;
     if (this.run && this.followedActor) {
       const fpos = this.getActorWorldPos(this.followedActor);
       if (fpos) {
         this.panXT = fpos.x;
         this.panZT = fpos.z;
+        followY = fpos.y;
         this.clampPan();
         if (this.followedActor.kind === 'disciple') {
           const fv = this.world.vs[this.followedActor.vsIdx];
@@ -2100,7 +2184,7 @@ export class SkySectEngine {
     }
     const islBlend = Math.max(0, Math.min(1, (-10 - this.panZ) / 6));
     const bx = this.panX;
-    const by = 0.6 + islBlend * nearIslY;
+    const by = followY !== null ? followY + 0.6 : 0.6 + islBlend * nearIslY;
     const bz = this.panZ;
     const k_ = Math.min(1, raw * 18);
     this.camBase.x += (bx - this.camBase.x) * k_;
@@ -2194,7 +2278,7 @@ export class SkySectEngine {
 
       this.hudTimer -= raw;
       if (this.hudTimer <= 0) {
-        this.hudTimer = 0.2;
+        this.hudTimer = this.followedActor ? 0.1 : 0.2;
         const q = this.quests[this.qi];
         if (q && q[1]()) {
           this.gems += q[2];
@@ -2300,7 +2384,9 @@ export class SkySectEngine {
     breakReady = false,
     isVillager = false,
     isFollowed = false,
-    hpTimeText = ''
+    hpTimeText = '',
+    chargeCur = 0,
+    chargeMax = 0
   ): number {
     let slot = this.labelPool[slotIdx];
     if (!slot) {
@@ -2331,15 +2417,28 @@ export class SkySectEngine {
       const hpLvInnerEl = document.createElement('span');
       hpLvInnerEl.className = 'actorLvInner';
       hpLvRingEl.appendChild(hpLvInnerEl);
+      const hpBarsColEl = document.createElement('div');
+      hpBarsColEl.className = 'actorHpBarsCol';
       const hpTrackEl = document.createElement('div');
       hpTrackEl.className = 'actorHpTrack';
       const hpFillEl = document.createElement('div');
       hpFillEl.className = 'actorHpFill';
       hpTrackEl.appendChild(hpFillEl);
+      const stackRowEl = document.createElement('div');
+      stackRowEl.className = 'actorStackRow';
+      const stackPips: HTMLDivElement[] = [];
+      for (let pi = 0; pi < 6; pi++) {
+        const pip = document.createElement('div');
+        pip.className = 'actorStackPip';
+        stackRowEl.appendChild(pip);
+        stackPips.push(pip);
+      }
+      hpBarsColEl.appendChild(hpTrackEl);
+      hpBarsColEl.appendChild(stackRowEl);
       const hpTimeEl = document.createElement('span');
       hpTimeEl.className = 'actorHpTime';
       hpRowEl.appendChild(hpLvRingEl);
-      hpRowEl.appendChild(hpTrackEl);
+      hpRowEl.appendChild(hpBarsColEl);
       hpRowEl.appendChild(hpTimeEl);
       hpWrapEl.appendChild(hpNumEl);
       hpWrapEl.appendChild(hpRowEl);
@@ -2398,6 +2497,8 @@ export class SkySectEngine {
         hpTrackEl,
         hpFillEl,
         hpTimeEl,
+        stackRowEl,
+        stackPips,
         fatWrapEl,
         fatLvRingEl,
         fatLvInnerEl,
@@ -2426,6 +2527,9 @@ export class SkySectEngine {
         lastHpTime: '',
         lastHpState: 0,
         lastHpTicks: 'none',
+        lastStackShow: false,
+        lastStackCur: -1,
+        lastStackMax: -1,
         lastFatShow: false,
         lastFatLv: '',
         lastFatExpDeg: '',
@@ -2531,6 +2635,27 @@ export class SkySectEngine {
         if (slot.lastHpNum !== txt) {
           slot.lastHpNum = txt;
           slot.hpNumEl.textContent = txt;
+        }
+      }
+      const clampedMax = Math.max(0, Math.min(6, chargeMax));
+      const clampedCur = Math.max(0, Math.min(clampedMax, chargeCur));
+      const stackShow = clampedMax > 0 && (isFollowed || clampedCur > 0);
+      if (slot.lastStackShow !== stackShow) {
+        slot.lastStackShow = stackShow;
+        slot.stackRowEl.style.display = stackShow ? 'flex' : 'none';
+      }
+      if (stackShow && (slot.lastStackCur !== clampedCur || slot.lastStackMax !== clampedMax)) {
+        slot.lastStackCur = clampedCur;
+        slot.lastStackMax = clampedMax;
+        slot.stackRowEl.classList.toggle('isFull', clampedCur >= clampedMax);
+        for (let pi = 0; pi < slot.stackPips.length; pi++) {
+          const pip = slot.stackPips[pi];
+          if (pi < clampedMax) {
+            pip.style.display = 'block';
+            pip.classList.toggle('isOn', pi < clampedCur);
+          } else {
+            pip.style.display = 'none';
+          }
         }
       }
     }
@@ -2862,6 +2987,8 @@ export class SkySectEngine {
         hpTimeText?: string;
         expPct?: number | null;
         breakReady?: boolean;
+        chargeCur?: number;
+        chargeMax?: number;
         progress?: { pct: number; remSec?: number; label: string; color: string };
         fatigue?: { cur: number; max: number; state: number };
         prio: number;
@@ -2968,6 +3095,9 @@ export class SkySectEngine {
           const sy = (1 - this._proj.y) * 0.5 * vh;
           if (!this.isInCameraView(sx, sy, vw, vh)) continue;
           const meta = this.sect.getActorMeta(v);
+          const atkSpd = getDiscipleAttackSpeed(d);
+          const chargeMax = atkSpd.chargeStacks;
+          const chargeCur = Math.max(0, Math.min(chargeMax, v.av2?.chg || 0));
           const lowHp = hpCur < hpMax * 0.65 || !!d.ko;
           updatePopTracker(actorKey, meta.popKey || '', meta.activity, !!meta.isAtk, true);
           raidCandidates.push({
@@ -2992,6 +3122,8 @@ export class SkySectEngine {
             hpLvNum: String(d.lv),
             expPct,
             breakReady: isMaxTier || lvReady,
+            chargeCur,
+            chargeMax,
             progress: meta.progress,
             prio: isFollowed ? 6 : isHovered ? 5 : lowHp ? 3 : meta.isAtk ? 2 : 1,
             centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
@@ -3022,6 +3154,9 @@ export class SkySectEngine {
         if (!this.isInCameraView(sx, sy, vw, vh)) continue;
 
         const meta = this.sect.getActorMeta(v);
+        const atkSpd = getDiscipleAttackSpeed(d);
+        const chargeMax = atkSpd.chargeStacks;
+        const chargeCur = Math.max(0, Math.min(chargeMax, v.tr?.chg || 0));
         const healRem = d.st === 'heal' && !d.ko ? this.sect.getHealRemainingSec(v) : null;
         const hpTimeText = healRem != null && healRem > 0 ? this.fmtShortHealSec(healRem) : '';
         updatePopTracker(actorKey, meta.popKey || '', meta.activity, !!meta.isAtk, true);
@@ -3049,6 +3184,8 @@ export class SkySectEngine {
           hpTimeText,
           expPct,
           breakReady: isMaxTier || lvReady,
+          chargeCur,
+          chargeMax,
           progress: meta.progress,
           prio: isFollowed ? 6 : isHovered ? 5 : isSpecial ? 3 : 2,
           centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
@@ -3254,9 +3391,11 @@ export class SkySectEngine {
               c.name.length * 6.2 +
               12
           ) * sc;
+        const hasStacks = (c.chargeMax || 0) > 0 && (c.isFollowed || (c.chargeCur || 0) > 0);
         const estH =
           (14 +
             (c.hpCur !== null ? (c.showHpNum ? 22 : c.hpLvNum ? 16 : 7) : 0) +
+            (hasStacks ? 4 : 0) +
             (c.fatigue ? (c.hpLvNum ? 13 : 5) : 0) +
             (c.progress ? 18 : 0)) *
           sc;
@@ -3301,7 +3440,9 @@ export class SkySectEngine {
           !!c.breakReady,
           isVil,
           c.isFollowed,
-          c.hpTimeText ?? ''
+          c.hpTimeText ?? '',
+          c.chargeCur ?? 0,
+          c.chargeMax ?? 0
         );
         tryRenderActPop(c, pos.sx, pos.sy, estH);
       };
@@ -3607,19 +3748,55 @@ export class SkySectEngine {
         if (v) {
           const meta = this.sect.getActorMeta(v);
           if (v.sx) {
-            const maxHp = Math.max(1, Math.round(this.sect.maxHpOf(v.sx)));
-            const curHp = Math.max(0, Math.ceil(v.sx.hp));
+            const d = v.sx;
+            const maxHp = Math.max(1, Math.round(this.sect.maxHpOf(d)));
+            const curHp = Math.max(0, Math.ceil(d.hp));
             const pct = Math.max(0, Math.min(100, Math.round((curHp / maxHp) * 100)));
-            const activeSkills = getLineageSkills(v.sx.ln).slice(1);
+            const atkSpd = getDiscipleAttackSpeed(d);
+            const wProf = getWeaponCombatProfile(d);
+            const chargeMax = atkSpd.chargeStacks;
+            const chargeCur = Math.max(
+              0,
+              Math.min(chargeMax, d.st === 'raid' ? v.av2?.chg || 0 : v.tr?.chg || 0)
+            );
+            const srcTiming = d.st === 'raid' ? v.av2 : v.tr;
+            const swt = Math.max(0, srcTiming?.swt || 0);
+            const swD = Math.max(0.25, srcTiming?.swD || 0.45);
+            const readyT = Math.max(0, srcTiming?.readyT || 0);
+            const comboPause = Math.max(0, srcTiming?.comboPause || 0);
+            const cd = Math.max(0, srcTiming?.cd || 0);
+            const isSwinging = swt > 0.04;
+            const basicCdRem = isSwinging
+              ? swt
+              : readyT > 0
+              ? readyT + comboPause + cd
+              : comboPause > 0
+              ? comboPause + cd
+              : cd;
+            const basicCdMax = isSwinging
+              ? swD
+              : Math.max(
+                  basicCdRem,
+                  comboPause > 0
+                    ? 2.5 * atkSpd.intervalScale + swD
+                    : swD + 0.72 * atkSpd.intervalScale
+                );
+            const weaponIcon = d.eq?.weapon?.icon || '⚔️';
+            const moveName =
+              v.atkMove && v.atkMove.t > 0 ? v.atkMove.name : wProf.label || 'โจมตีปกติ';
+            const activeSkills = getLineageSkills(d.ln).slice(1);
             const skills: FollowedSkillCd[] = activeSkills.map((sk, sIdx) => {
-              const unlocked = v.sx!.ln >= 0 && v.sx!.lv >= sk.unlockLv;
+              const unlocked = d.ln >= 0 && d.lv >= sk.unlockLv;
               const cdRem = v.skCds ? Math.max(0, v.skCds[sIdx] || 0) : 0;
-              const cdMax = Math.max(sk.cd, cdRem);
+              const cdMax = Math.max(sk.cd * atkSpd.skillCdScale, cdRem);
               return {
                 slot: sk.slot,
                 badge: sk.badge,
                 icon: sk.icon,
                 name: sk.name,
+                desc: sk.desc,
+                mul: sk.mul,
+                baseCd: sk.cd,
                 unlocked,
                 unlockLv: sk.unlockLv,
                 cdMax,
@@ -3627,21 +3804,46 @@ export class SkySectEngine {
               };
             });
             const healRemSec =
-              v.sx.st === 'heal' && !v.sx.ko ? this.sect.getHealRemainingSec(v) : null;
+              d.st === 'heal' && !d.ko ? this.sect.getHealRemainingSec(v) : null;
             followedActorHud = {
               kind: 'disciple',
               vsIdx: this.followedActor.vsIdx,
               name: meta.name,
               icon: meta.icon,
-              sub: `Lv.${v.sx.lv} · ${
-                v.sx.ln === 5 ? 'สายช่าง' : v.sx.ln < 0 ? 'ฝึกหัด' : LN[v.sx.ln]?.n.replace('สาย', '') || ''
+              sub: `Lv.${d.lv} · ${
+                d.ln === 5 ? 'สายช่าง' : d.ln < 0 ? 'ฝึกหัด' : LN[d.ln]?.n.replace('สาย', '') || ''
               }`,
               activity: meta.activity,
               color: meta.color,
               pct,
               barKind: 'hp',
-              barLabel: `❤️ ${curHp}/${maxHp}`,
+              barLabel: `❤️ ${curHp.toLocaleString('en')}/${maxHp.toLocaleString('en')}`,
+              hpMax: maxHp,
               healRemSec,
+              chargeCur,
+              chargeMax,
+              specialAttack: {
+                icon: wProf.specialAttack.icon,
+                name: wProf.specialAttack.name,
+                mul: wProf.specialAttack.mul,
+                aoeTargets: wProf.specialAttack.aoeTargets,
+                desc: wProf.specialAttack.desc,
+              },
+              basicAtk: {
+                icon: weaponIcon,
+                label: 'โจมตีปกติ',
+                weaponName: d.eq?.weapon?.name || 'อาวุธฝึกหัด',
+                styleLabel: wProf.label || 'โจมตีปกติ',
+                normalDesc: wProf.normalDesc || 'โจมตีพื้นฐานต่อเนื่องตามความเร็วอาวุธ',
+                moveName,
+                dmgMul: wProf.dmgMul,
+                aoeTargets: wProf.aoeTargets,
+                critBonus: wProf.critBonus,
+                isSwinging,
+                cdRem: basicCdRem,
+                cdMax: basicCdMax,
+                hitsPerSec: atkSpd.hitsPerSec,
+              },
               skills,
             };
           }

@@ -357,7 +357,7 @@ export interface VillagerEntity {
   br?: any;
   pk?: any;
   zt?: { x: number; z: number } | null;
-  zp?: { a0: number; a1: number; ln: number } | null;
+  zp?: { a0: number; a1: number; ln: number; az0?: number; az1?: number; ay0?: number; ay1?: number; tw?: number; by?: number } | null;
   zc?: number;
   fe?: any;
   ch?: any;

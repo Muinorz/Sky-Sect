@@ -110,6 +110,7 @@ export default function App() {
   const [spHeightPx, setSpHeightPx] = useState(72);
   const [isFullscreen, setIsFullscreen] = useState(() => !!getFullscreenElement());
   const [combatOpen, setCombatOpen] = useState(true);
+  const [followSkillKey, setFollowSkillKey] = useState<string | null>(null);
   const [engineSession, setEngineSession] = useState(0);
   const [, setUiTick] = useState(0);
 
@@ -207,7 +208,26 @@ export default function App() {
 
   useEffect(() => {
     engineRef.current?.setModalOpen(Boolean(modal));
+    if (modal) setFollowSkillKey(null);
   }, [modal]);
+
+  const followedActorId = hud?.followedActor
+    ? `${hud.followedActor.kind}:${hud.followedActor.vsIdx ?? 'm'}`
+    : '';
+  useEffect(() => {
+    setFollowSkillKey(null);
+  }, [followedActorId]);
+
+  useEffect(() => {
+    if (!followSkillKey) return;
+    const handleOutside = (ev: PointerEvent) => {
+      const target = ev.target as HTMLElement | null;
+      if (target?.closest?.('#followBar')) return;
+      setFollowSkillKey(null);
+    };
+    window.addEventListener('pointerdown', handleOutside);
+    return () => window.removeEventListener('pointerdown', handleOutside);
+  }, [followSkillKey]);
 
   const forceRefresh = () => setUiTick((t) => t + 1);
 
@@ -605,105 +625,306 @@ export default function App() {
             💾 บันทึกอัตโนมัติแล้ว
           </div>
 
-          {/* Followed Actor Floating Choice Bar */}
-          {hud.followedActor && !modal && (
-            <div
-              id="followBar"
-              className="pan"
-              style={{ bottom: `calc(max(10px, env(safe-area-inset-bottom)) + ${spHeightPx + 10}px)` }}
-            >
-              <div className="followMeta">
-                <div className="followHead">
-                  <span className="followTag">👁️ กำลังติดตาม</span>
-                  <span className="followName" style={{ color: hud.followedActor.color }}>
-                    {hud.followedActor.icon} {hud.followedActor.name}
-                  </span>
-                  <span className="followSub">{hud.followedActor.sub}</span>
-                </div>
-                <div className="followActRow">
-                  <span className="followAct">{hud.followedActor.activity}</span>
-                  {hud.followedActor.barKind !== 'none' && (
-                    <span className="followBarStat">{hud.followedActor.barLabel}</span>
-                  )}
-                </div>
-                {hud.followedActor.barKind !== 'none' && (
-                  <div className="followTrackRow">
-                    <div className={`followTrack ${hud.followedActor.barKind}`}>
-                      <i style={{ width: `${hud.followedActor.pct}%` }} />
+          {/* Followed Actor Compact Floating HUD Bar */}
+          {hud.followedActor && !modal && (() => {
+            const fa = hud.followedActor;
+            const chargeMax = fa.chargeMax ?? 0;
+            const chargeCur = fa.chargeCur ?? 0;
+            const chargeFull = chargeMax > 0 && chargeCur >= chargeMax;
+            const chargeDeg =
+              chargeMax > 0 ? `${Math.round((chargeCur / chargeMax) * 360)}deg` : '0deg';
+            const hpTicks =
+              fa.barKind === 'hp' && fa.hpMax ? computeHpTickBg(fa.hpMax, 10) : 'none';
+            const basic = fa.basicAtk;
+            const basicCooling = !!basic && !basic.isSwinging && basic.cdRem > 0.08;
+            const basicPct =
+              basic && basic.cdMax > 0
+                ? Math.max(0, Math.min(100, (basic.cdRem / basic.cdMax) * 100))
+                : 0;
+            const basicDeg = `${Math.round((basicPct / 100) * 360)}deg`;
+
+            let activeDetail: {
+              icon: string;
+              name: string;
+              badge: string;
+              chips: string[];
+              desc: string;
+              isLocked?: boolean;
+            } | null = null;
+
+            if (followSkillKey === 'basic' && basic) {
+              const bChips = [
+                `ความเร็ว ${basic.hitsPerSec.toFixed(2)} ครั้ง/วิ`,
+                `พลัง ${Math.round(basic.dmgMul * 100)}%`,
+                basic.aoeTargets > 1 ? `ตีหมู่ ${basic.aoeTargets} เป้า` : 'ตีเดี่ยว',
+              ];
+              if (basic.critBonus > 0) {
+                bChips.push(`คริ +${Math.round(basic.critBonus * 100)}%`);
+              }
+              if (chargeMax > 0) {
+                bChips.push(`+1 สแตก/ฮิต`);
+              }
+              activeDetail = {
+                icon: basic.icon,
+                name: `${basic.styleLabel || basic.label} (${basic.weaponName})`,
+                badge: basic.isSwinging ? `ออกท่า: ${basic.moveName}` : 'ตีธรรมดา',
+                chips: bChips,
+                desc:
+                  chargeMax > 0
+                    ? `${basic.normalDesc} · ทุกครั้งที่โจมตีโดนจะเก็บสแตกสีขาว +1 (ครบ ${chargeMax} จะปล่อยท่าชาร์จอัตโนมัติ)`
+                    : basic.normalDesc,
+              };
+            } else if (followSkillKey === 'special' && fa.specialAttack && chargeMax > 0) {
+              activeDetail = {
+                icon: fa.specialAttack.icon,
+                name: fa.specialAttack.name,
+                badge: `เก็บสแตก ${chargeCur}/${chargeMax}`,
+                chips: [
+                  `พลัง ${Math.round(fa.specialAttack.mul * 100)}%`,
+                  fa.specialAttack.aoeTargets > 1
+                    ? `ตีหมู่ ${fa.specialAttack.aoeTargets} เป้า`
+                    : 'ตีเดี่ยว',
+                  chargeFull ? '⚡ ชาร์จเต็มพร้อมปล่อย!' : `สะสมจากการตีธรรมดาครบ ${chargeMax} ที`,
+                ],
+                desc: fa.specialAttack.desc,
+              };
+            } else if (followSkillKey && fa.skills) {
+              const sk = fa.skills.find((s) => s.slot === followSkillKey);
+              if (sk) {
+                const isCooling = sk.unlocked && sk.cdRem > 0.05;
+                activeDetail = {
+                  icon: sk.icon,
+                  name: sk.name,
+                  badge: sk.slot === 'ult' ? 'ท่าไม้ตาย' : `ทักษะ ${sk.badge}`,
+                  isLocked: !sk.unlocked,
+                  chips: [
+                    `พลัง ${Math.round(sk.mul * 100)}%`,
+                    `คูลดาวน์ ${Math.round(sk.cdMax)} วิ`,
+                    !sk.unlocked
+                      ? `ปลดล็อค Lv.${sk.unlockLv}`
+                      : isCooling
+                      ? `กำลังโหลด (เหลือ ${Math.ceil(sk.cdRem)} วิ)`
+                      : 'พร้อมใช้งาน',
+                  ],
+                  desc: sk.desc,
+                };
+              }
+            }
+
+            return (
+              <div
+                id="followBar"
+                className="pan"
+                style={{ bottom: `calc(max(10px, env(safe-area-inset-bottom)) + ${spHeightPx + 10}px)` }}
+              >
+                {activeDetail && (
+                  <div className={`followSkillPop${activeDetail.isLocked ? ' isLocked' : ''}`}>
+                    <div className="followSkillPopHead">
+                      <span className="followSkillPopIcon">{activeDetail.icon}</span>
+                      <div className="followSkillPopTitleWrap">
+                        <span className="followSkillPopName">{activeDetail.name}</span>
+                        <span className="followSkillPopBadge">{activeDetail.badge}</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="followSkillPopClose"
+                        aria-label="ปิดรายละเอียดทักษะ"
+                        onClick={() => setFollowSkillKey(null)}
+                      >
+                        ✕
+                      </button>
                     </div>
-                    {hud.followedActor.healRemSec != null && hud.followedActor.healRemSec > 0 && (
-                      <span className="followHealTime">
-                        ⏱{fmtShortHealTime(hud.followedActor.healRemSec)}
+                    <div className="followSkillPopChips">
+                      {activeDetail.chips.map((ch, idx) => (
+                        <span key={idx} className="followSkillPopChip">
+                          {ch}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="followSkillPopDesc">{activeDetail.desc}</div>
+                  </div>
+                )}
+
+                <div className="followHeadRow">
+                  <div className="followHeadIdent">
+                    <span className="followTag" title="กำลังติดตาม">
+                      👁️
+                    </span>
+                    <span className="followName" style={{ color: fa.color }}>
+                      {fa.icon} {fa.name}
+                    </span>
+                    <span className="followSub">{fa.sub}</span>
+                  </div>
+                  <div className="followBtns">
+                    <button
+                      type="button"
+                      className="followInfoBtn"
+                      title="เปิดข้อมูลตัวละคร"
+                      onClick={() => engine?.openFollowedActorInfo()}
+                    >
+                      🪪 ข้อมูล
+                    </button>
+                    <button
+                      type="button"
+                      className="followStopBtn"
+                      title="เลิกติดตาม"
+                      aria-label="เลิกติดตาม"
+                      onClick={() => engine?.stopFollowing()}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+
+                <div className="followVitals">
+                  <div className="followActRow">
+                    <span className="followAct">{fa.activity}</span>
+                    {fa.barKind !== 'none' && (
+                      <span className="followBarStat">
+                        {fa.barLabel}
+                        {fa.healRemSec != null && fa.healRemSec > 0 && (
+                          <span className="followHealTime">
+                            {' '}· ⏱{fmtShortHealTime(fa.healRemSec)}
+                          </span>
+                        )}
                       </span>
                     )}
                   </div>
-                )}
-                {hud.followedActor.skills && hud.followedActor.skills.length > 0 && (
-                  <div className="followSkills">
-                    {hud.followedActor.skills.map((sk) => {
-                      const remSec = Math.ceil(sk.cdRem);
+
+                  {fa.barKind !== 'none' && (
+                    <div className="followTrackRow">
+                      <div
+                        className={`followTrack ${fa.barKind}`}
+                        style={{ '--hp-ticks': hpTicks } as CSSProperties}
+                      >
+                        <i style={{ width: `${fa.pct}%` }} />
+                      </div>
+                    </div>
+                  )}
+
+                  {fa.barKind === 'hp' && chargeMax > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFollowSkillKey((cur) => (cur === 'special' ? null : 'special'))
+                      }
+                      className={`followStackRow${chargeFull ? ' isFull' : ''}${
+                        followSkillKey === 'special' ? ' isSelected' : ''
+                      }`}
+                      title={
+                        fa.specialAttack
+                          ? `สแตกชาร์จอาวุธ ${chargeCur}/${chargeMax} → ${fa.specialAttack.name} (แตะเพื่อดูรายละเอียด)`
+                          : `สแตกชาร์จ ${chargeCur}/${chargeMax}`
+                      }
+                    >
+                      <div className="followStackPips">
+                        {Array.from({ length: chargeMax }).map((_, idx) => (
+                          <span
+                            key={idx}
+                            className={`followStackPip${idx < chargeCur ? ' isOn' : ''}`}
+                          />
+                        ))}
+                      </div>
+                      <span className="followStackTxt">
+                        {chargeFull ? '⚡' : `${chargeCur}/${chargeMax}`}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                {fa.kind === 'disciple' && (basic || (fa.skills && fa.skills.length > 0)) && (
+                  <div className="followCdStrip">
+                    {basic && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFollowSkillKey((cur) => (cur === 'basic' ? null : 'basic'))
+                        }
+                        className={`followCdTile${
+                          basic.isSwinging
+                            ? ' isActive'
+                            : basicCooling
+                            ? ' isCooling'
+                            : ' isReady'
+                        }${followSkillKey === 'basic' ? ' isSelected' : ''}`}
+                        title={`${basic.styleLabel || basic.label} · แตะเพื่อดูรายละเอียด`}
+                      >
+                        <div
+                          className="followCdIconBox"
+                          style={{ '--cd-deg': basicCooling ? basicDeg : '0deg' } as CSSProperties}
+                        >
+                          <span className="followCdEmoji">{basic.icon}</span>
+                          {basicCooling && <span className="followCdMask" />}
+                        </div>
+                        <span className="followCdLbl">{basic.isSwinging ? '⚡ตี' : 'ปกติ'}</span>
+                      </button>
+                    )}
+
+                    {fa.specialAttack && chargeMax > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFollowSkillKey((cur) => (cur === 'special' ? null : 'special'))
+                        }
+                        className={`followCdTile isSpecial${
+                          chargeFull ? ' isFull' : chargeCur > 0 ? ' isCharging' : ''
+                        }${followSkillKey === 'special' ? ' isSelected' : ''}`}
+                        title={`${fa.specialAttack.name} · แตะเพื่อดูรายละเอียด`}
+                      >
+                        <div
+                          className="followCdIconBox isChargeBox"
+                          style={{ '--chg-deg': chargeDeg } as CSSProperties}
+                        >
+                          <span className="followCdEmoji">{fa.specialAttack.icon}</span>
+                          {!chargeFull && <span className="followChargeMask" />}
+                        </div>
+                        <span className="followCdLbl">{chargeFull ? '⚡พร้อม' : 'ชาร์จ'}</span>
+                      </button>
+                    )}
+
+                    {fa.skills?.map((sk) => {
                       const isCooling = sk.unlocked && sk.cdRem > 0.05;
                       const isReady = sk.unlocked && !isCooling;
                       const cdPct =
                         sk.unlocked && sk.cdMax > 0
                           ? Math.max(0, Math.min(100, (sk.cdRem / sk.cdMax) * 100))
                           : 0;
-                      const title = !sk.unlocked
-                        ? `${sk.name} · ปลดล็อคที่ Lv.${sk.unlockLv}`
-                        : isCooling
-                        ? `${sk.name} · คูลดาวน์เหลือ ${remSec}/${sk.cdMax} วิ`
-                        : `${sk.name} · พร้อมใช้งาน (คูลดาวน์ ${sk.cdMax} วิ)`;
+                      const cdDeg = `${Math.round((cdPct / 100) * 360)}deg`;
+                      const shortBadge = sk.slot === 'ult' ? 'อันติ' : sk.badge;
+
                       return (
-                        <div
+                        <button
                           key={sk.slot}
-                          title={title}
-                          className={`followSkillChip${isReady ? ' isReady' : ''}${
+                          type="button"
+                          onClick={() =>
+                            setFollowSkillKey((cur) => (cur === sk.slot ? null : sk.slot))
+                          }
+                          title={`${sk.name} · แตะเพื่อดูรายละเอียด`}
+                          className={`followCdTile${isReady ? ' isReady' : ''}${
                             isCooling ? ' isCooling' : ''
                           }${!sk.unlocked ? ' isLocked' : ''}${
                             sk.slot === 'ult' ? ' isUlt' : ''
-                          }`}
+                          }${followSkillKey === sk.slot ? ' isSelected' : ''}`}
                         >
-                          <div className="followSkillTop">
-                            <span className="followSkillIc">{sk.icon}</span>
-                            <span className="followSkillVal">
-                              {!sk.unlocked
-                                ? `🔒${sk.unlockLv}`
-                                : isCooling
-                                ? `${remSec}วิ`
-                                : 'พร้อม'}
-                            </span>
+                          <div
+                            className="followCdIconBox"
+                            style={{ '--cd-deg': isCooling ? cdDeg : '0deg' } as CSSProperties}
+                          >
+                            <span className="followCdEmoji">{sk.icon}</span>
+                            {isCooling && <span className="followCdMask" />}
+                            {!sk.unlocked && <span className="followCdLock">🔒</span>}
                           </div>
-                          {sk.unlocked && (
-                            <div className="followSkillBar">
-                              <i style={{ width: `${isCooling ? cdPct : 100}%` }} />
-                            </div>
-                          )}
-                        </div>
+                          <span className="followCdLbl">
+                            {!sk.unlocked ? `Lv${sk.unlockLv}` : shortBadge}
+                          </span>
+                        </button>
                       );
                     })}
                   </div>
                 )}
               </div>
-              <div className="followBtns">
-                <button
-                  type="button"
-                  className="followInfoBtn"
-                  onClick={() => engine?.openFollowedActorInfo()}
-                >
-                  🪪 ดูข้อมูล
-                </button>
-                <button
-                  type="button"
-                  className="followStopBtn"
-                  title="เลิกติดตาม"
-                  aria-label="เลิกติดตาม"
-                  onClick={() => engine?.stopFollowing()}
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Compact Quick Controls + Camera Toggle above bottom dock */}
           <div

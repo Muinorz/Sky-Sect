@@ -49,7 +49,7 @@ import {
   type WeaponSpecialAttack,
   type WeaponSpecialChoreo,
 } from './gear';
-import { createLabelSprite, gBox, gCyl, gDodeca, gLowPolyHead, gOcta, gSph, grp, mkMesh, pbrMat } from './materials';
+import { createLabelSprite, gBox, gCone, gCyl, gDodeca, gIco, gLowPolyHead, gOcta, gSph, grp, mkMesh, pbrMat } from './materials';
 import { buildSectHall } from './models/buildings';
 import {
   buildBossMesh,
@@ -4631,14 +4631,14 @@ export class SectSystem {
         polygonOffsetFactor: -2,
         polygonOffsetUnits: -2,
       });
-    const m1 = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.56, 20), mt(c, 0.72));
-    const m2 = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.74, 6), mt(0xcff4ff, 0.58));
+    const m1 = new THREE.Mesh(new THREE.RingGeometry(0.44, 0.52, 20), mt(0x6d28d9, 0.56));
+    const m2 = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), mt(0x1e0836, 0.45));
     m1.rotation.x = m2.rotation.x = -Math.PI / 2;
     m1.renderOrder = 3;
-    m2.renderOrder = 4;
-    m2.position.y = 0.005;
+    m2.renderOrder = 2;
+    m2.position.y = 0.004;
     caster.add(m1, m2);
-    const rift = this.world.fx.createDimensionalRiftGroup(c, 0.94);
+    const rift = this.world.fx.createDimensionalRiftGroup(0x7c3aed, 0.94);
     root.add(caster, rift);
     root.userData = { caster, m1, m2, rift };
     return root;
@@ -4788,14 +4788,22 @@ export class SectSystem {
         if (k === 'x') {
           mkMesh(gBox(0.055, 0.12, 0.09), 0x4c545e, 0, 0.4, 0.03, o);
           mkMesh(gBox(0.035, 0.19, 0.16), 0xc5cfd9, 0, 0.41, 0.11, o);
+          mkMesh(gBox(0.022, 0.2, 0.035), 0xe8eff5, 0, 0.41, 0.185, o);
         } else if (k === 'p') {
-          mkMesh(gBox(0.07, 0.07, 0.46), 0x8c949c, 0, 0.45, 0, o);
+          mkMesh(gBox(0.065, 0.075, 0.085), 0x4c545e, 0, 0.44, 0, o);
+          const pFront = mkMesh(gCone(0.034, 0.22, 4), 0x9aa6b2, 0, 0.44, 0.13, o);
+          pFront.rotation.x = Math.PI / 2 + 0.22;
+          const pBack = mkMesh(gCone(0.034, 0.2, 4), 0x86929e, 0, 0.44, -0.12, o);
+          pBack.rotation.x = -Math.PI / 2 - 0.22;
         } else if (k === 's') {
           mkMesh(gBox(0.055, 0.055, 0.06), 0x4c545e, 0, 0.44, 0, o);
-          mkMesh(gBox(0.14, 0.18, 0.028), 0x9aa4ae, 0, 0.53, 0, o);
+          const blade = mkMesh(gBox(0.145, 0.19, 0.026), 0xb8c4d0, 0, 0.535, 0.015, o);
+          blade.rotation.x = 0.18;
         } else if (k === 'u') {
-          mkMesh(gCyl(0.11, 0.085, 0.16, 7), 0x9c6b38, 0, 0.44, 0.08, o);
-          mkMesh(gCyl(0.1, 0.1, 0.022, 7), 0x48d2ff, 0, 0.51, 0.08, o, 0x1896c8);
+          mkMesh(gBox(0.095, 0.028, 0.036), 0x6b4020, 0, -0.02, 0, o);
+          mkMesh(gCyl(0.115, 0.086, 0.165, 7), 0x9c6b38, 0, 0.44, 0.085, o);
+          mkMesh(gCyl(0.12, 0.12, 0.022, 7), 0x4b535c, 0, 0.48, 0.085, o);
+          mkMesh(gCyl(0.102, 0.102, 0.022, 7), 0x48d2ff, 0, 0.515, 0.085, o, 0x1896c8);
         } else {
           mkMesh(gBox(0.15, 0.15, 0.26), 0x6f7780, 0, 0.45, 0, o);
         }
@@ -4966,16 +4974,14 @@ export class SectSystem {
         const g = this.buildRiftChannelGroup(col);
         this.scene.add(g);
         v.kr = g;
-        this.world.fx.wave(p.x, p.z, col, 1.0, o[1] + 0.05);
+        this.world.fx.wave(p.x, p.z, 0x7c3aed, 0.9, o[1] + 0.05);
         this.cb.pop(p.x, p.z, '🌀 นั่งร่ายเปิดรอยแยกมิติ...');
       }
       const g = v.kr;
       const u = g.userData;
       const openFrac = 0.05 + 0.95 * Math.pow(Math.min(1, K.t / KMD), 0.85);
       u.caster.position.set(p.x, o[1] + 0.05, p.z);
-      u.m1.rotation.z += dt * 2.4;
-      u.m2.rotation.z -= dt * 1.6;
-      u.caster.scale.setScalar(1 + 0.08 * Math.sin(k * 4.2));
+      u.caster.scale.setScalar(1 + 0.06 * Math.sin(k * 4.2));
       u.rift.position.set(K.rx, o[1] + 0.78, K.rz);
       u.rift.rotation.y = K.ryaw;
       this.world.fx.animateDimensionalRiftGroup(u.rift, dt, openFrac, 1);
@@ -4998,7 +5004,7 @@ export class SectSystem {
           hx + (K.rx - hx) * f,
           o[1] + 0.42 + 0.36 * f,
           hz + (K.rz - hz) * f,
-          0x9ae8ff,
+          0x8b5cf6,
           1,
           0.55,
           0.055
@@ -5833,13 +5839,13 @@ export class SectSystem {
             const b = this.Bf(36);
             if (!b) f.ph = 1;
             else {
-              if (!f.q) f.q = this.world.sideSpot(b.x, b.z, p, 0.64, v);
+              if (!f.q) f.q = this.world.sideSpot(b.x, b.z, p, 0.56, v);
               v.zt = f.q;
-              if (Math.hypot(f.q.x - p.x, f.q.z - p.z) < 0.25) {
+              if (Math.hypot(f.q.x - p.x, f.q.z - p.z) < 0.14) {
                 v.zt = { x: p.x, z: p.z };
                 f.t += dt;
                 turn(v.m, Math.atan2(b.x - p.x, b.z - p.z), adt * 8);
-                v.zp = { a0: -1, a1: -1.4, ln: 0.55 };
+                v.zp = { a0: -0.95, a1: -1.35, ln: 0.48, az0: -0.18, az1: 0.18, by: -0.02 };
                 if (f.t > 1.2) {
                   f.ph = 1;
                   f.q = null;
@@ -5851,24 +5857,38 @@ export class SectSystem {
           if (f.ph === 1) {
             if (!f.m) {
               f.m = mkMesh(gBox(0.1, 0.1, 0.34), 0xe8e0c8, 0, 0.36, 0.19, v.m.userData.b);
+              if (v.av2) f.m.layers.set(1);
               this.cb.pop(p.x, p.z, '🦴');
             }
-            if (!f.q) f.q = this.world.sideSpot(b35.x, b35.z, p, 0.64, v);
+            if (!f.q) f.q = this.world.sideSpot(b35.x, b35.z, p, 0.52, v);
             v.zt = f.q;
             v.zc = 1;
-            if (Math.hypot(f.q.x - p.x, f.q.z - p.z) < 0.25) {
+            if (Math.hypot(f.q.x - p.x, f.q.z - p.z) < 0.14) {
               f.ph = 2;
               f.t = 0;
             }
           } else if (f.ph === 2) {
-            turn(v.m, Math.atan2(b35.x - p.x, b35.z - p.z), adt * 8);
+            turn(v.m, Math.atan2(b35.x - p.x, b35.z - p.z), adt * 10);
             f.t += dt;
-            const w = Math.sin(t * 11);
+            const swp = Math.sin(t * 5.6);
+            const dip = Math.cos(t * 11.2);
             v.zt = { x: p.x, z: p.z };
-            v.zp = { a0: -0.5, a1: -1.5 + w * 0.8, ln: 0.4 + w * 0.1 };
+            v.zp = {
+              a0: -0.82 + dip * 0.14,
+              a1: -1.18 + dip * 0.34,
+              az0: -0.2 + swp * 0.08,
+              az1: 0.16 + swp * 0.24,
+              ay0: 0.18,
+              ay1: -0.18 + swp * 0.26,
+              tw: swp * 0.24,
+              ln: 0.34 + dip * 0.08,
+              by: -0.02,
+            };
             if ((f.b = (f.b || 0) - dt) <= 0) {
-              f.b = 0.3;
-              this.world.fx.burst(b35.x + rnd(-0.3, 0.3), 0.55, b35.z + rnd(-0.3, 0.3), 0xe8e0c8, 3, 0.8, 0.05);
+              f.b = 0.28;
+              const fxX = lerp(p.x, b35.x, 0.62) + rnd(-0.14, 0.14);
+              const fxZ = lerp(p.z, b35.z, 0.62) + rnd(-0.14, 0.14);
+              this.world.fx.farmTendFx(fxX, 0.22, fxZ, 'fertilize');
             }
             if (f.t >= 3) {
               if (this.fz <= 0 && this.st.mat.b > 0) {
@@ -6796,7 +6816,7 @@ export class SectSystem {
           const g = this.buildRiftChannelGroup(col);
           this.scene.add(g);
           v.kr = g;
-          this.world.fx.wave(p.x, p.z, col, 1.0, o[1] + 0.05);
+          this.world.fx.wave(p.x, p.z, 0x7c3aed, 0.9, o[1] + 0.05);
           if (!rw.popSent) {
             rw.popSent = true;
             this.cb.pop(p.x, p.z, '🌀 นั่งร่ายเปิดรอยแยกมิติ');
@@ -6811,9 +6831,7 @@ export class SectSystem {
         if (rw.t < channelEnd) {
           const openFrac = 0.06 + 0.94 * Math.pow(Math.min(1, rw.t / Math.max(0.1, channelEnd)), 0.85);
           u.caster.position.set(p.x, o[1] + 0.05, p.z);
-          u.m1.rotation.z += dt * 2.5;
-          u.m2.rotation.z -= dt * 1.7;
-          u.caster.scale.setScalar(1 + 0.09 * Math.sin(k * 4.5 + i));
+          u.caster.scale.setScalar(1 + 0.06 * Math.sin(k * 4.5 + i));
           u.rift.position.set(rwx, o[1] + 0.78, rwz);
           u.rift.rotation.y = ryaw;
           this.world.fx.animateDimensionalRiftGroup(u.rift, dt, openFrac, 1);
@@ -6840,7 +6858,7 @@ export class SectSystem {
               hx + (rwx - hx) * f,
               o[1] + 0.42 + 0.36 * f,
               hz + (rwz - hz) * f,
-              0x9ae8ff,
+              0x8b5cf6,
               1,
               0.55,
               0.055
@@ -7212,8 +7230,10 @@ export class SectSystem {
         if (u.leg && u.arm && u.b && a.body) {
           a.leg[0].rotation.x = u.leg[0].rotation.x;
           a.leg[1].rotation.x = u.leg[1].rotation.x;
-          a.arm[0].rotation.set(u.arm[0].rotation.x, 0, u.arm[0].rotation.z);
-          a.arm[1].rotation.set(u.arm[1].rotation.x, 0, u.arm[1].rotation.z);
+          a.leg[0].rotation.z = u.leg[0].rotation.z;
+          a.leg[1].rotation.z = u.leg[1].rotation.z;
+          a.arm[0].rotation.copy(u.arm[0].rotation);
+          a.arm[1].rotation.copy(u.arm[1].rotation);
           a.body.rotation.copy(u.b.rotation);
           a.body.position.y = u.b.position.y;
         }
@@ -7228,6 +7248,8 @@ export class SectSystem {
           a.sw.visible = false;
         }
         this.toolOf(a, v._workTool || '');
+        if (v.carry?.m) v.carry.m.traverse((o: THREE.Object3D) => o.layers.set(1));
+        if (v.fe?.m) v.fe.m.traverse((o: THREE.Object3D) => o.layers.set(1));
         const desiredCargo = v.carry ? `c_${v.carry.t}` : v.fe && v.fe.ph >= 1 && v.fe.m ? 'fe' : '';
         if (a.body) {
           if (a.carryKey !== desiredCargo) {
@@ -7244,7 +7266,11 @@ export class SectSystem {
               } else {
                 const ct = Number(desiredCargo.slice(2));
                 if (ct === 2) {
-                  mkMesh(gSph(0.15, 8, 6), 0xf2c94c, 0, 0, 0, cg);
+                  mkMesh(gCyl(0.145, 0.11, 0.13, 8), 0x9c7036, 0, -0.02, 0, cg, 0, { roughness: 0.9 });
+                  mkMesh(gCyl(0.152, 0.146, 0.022, 8), 0x6b471e, 0, 0.045, 0, cg, 0, { roughness: 0.9 });
+                  const mound = mkMesh(gIco(0.125, 0), 0xebbf4d, 0, 0.055, 0, cg, 0x5c420c, { roughness: 0.78 });
+                  mound.scale.set(1.0, 0.62, 1.0);
+                  mkMesh(gIco(0.068, 0), 0x56b458, 0.045, 0.088, 0.035, cg, 0x164a14, { roughness: 0.82 });
                 } else if (ct === 1) {
                   const rock = mkMesh(gDodeca(0.14, 0), 0x848b92, 0, 0, 0, cg, 0, { roughness: 0.86, flatShading: true });
                   rock.scale.set(1.1, 0.85, 0.95);

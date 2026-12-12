@@ -55,6 +55,12 @@ export interface ParticleItem {
   vy: number;
   vz: number;
   l: number;
+  maxL?: number;
+  grav?: number;
+  drag?: number;
+  spin?: number;
+  floor?: number;
+  baseOp?: number;
 }
 
 export class FxSystem {
@@ -64,30 +70,506 @@ export class FxSystem {
   private boxGeo = gBox(1, 1, 1);
   private sphGeo = gIco(1, 0);
   private cylGeo = gCyl(0.5, 0.5, 1, 6);
+  private octGeo = new THREE.OctahedronGeometry(1, 0);
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
   }
 
+  private spawnParticle(
+    geo: THREE.BufferGeometry,
+    x: number,
+    y: number,
+    z: number,
+    c: number,
+    em: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    l: number,
+    opts?: {
+      roughness?: number;
+      metalness?: number;
+      opacity?: number;
+      grav?: number;
+      drag?: number;
+      spin?: number;
+      floor?: number;
+      rx?: number;
+      ry?: number;
+      rz?: number;
+    }
+  ): THREE.Mesh | null {
+    if (this.ps.length >= 190) return null;
+    const op = opts?.opacity;
+    const mat =
+      op != null && op < 1
+        ? new THREE.MeshBasicMaterial({
+            color: c,
+            transparent: true,
+            opacity: op,
+            depthWrite: false,
+          })
+        : pbrMat(c, em, {
+            roughness: opts?.roughness ?? 0.55,
+            metalness: opts?.metalness ?? 0.08,
+            unique: true,
+          });
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.scale.set(sx, sy, sz);
+    m.rotation.set(opts?.rx ?? rnd(0, Math.PI), opts?.ry ?? rnd(0, Math.PI), opts?.rz ?? rnd(0, Math.PI));
+    m.castShadow = false;
+    m.receiveShadow = false;
+    if (op != null && op < 1) m.renderOrder = 4;
+    this.scene.add(m);
+    this.ps.push({
+      m,
+      vx,
+      vy,
+      vz,
+      l,
+      maxL: l,
+      grav: opts?.grav,
+      drag: opts?.drag,
+      spin: opts?.spin,
+      floor: opts?.floor,
+      baseOp: op != null && op < 1 ? op : undefined,
+    });
+    return m;
+  }
+
   public burst(x: number, y: number, z: number, c: number, n: number, v: number, sz: number): void {
     const em = (c >> 1) & 0x7f7f7f;
     for (let i = 0; i < n && this.ps.length < 180; i++) {
-      const m = new THREE.Mesh(
+      const s = sz * rnd(0.6, 1.4);
+      this.spawnParticle(
         this.boxGeo,
-        pbrMat(c, em, { roughness: 0.5, metalness: 0.1, unique: true })
+        x,
+        y,
+        z,
+        c,
+        em,
+        s,
+        s,
+        s,
+        rnd(-v, v),
+        rnd(v * 0.5, v * 1.6),
+        rnd(-v, v),
+        rnd(0.35, 0.7)
       );
-      m.position.set(x, y, z);
-      m.castShadow = false;
-      m.receiveShadow = false;
-      m.scale.setScalar(sz * rnd(0.6, 1.4));
-      this.scene.add(m);
-      this.ps.push({
-        m,
-        vx: rnd(-v, v),
-        vy: rnd(v * 0.5, v * 1.6),
-        vz: rnd(-v, v),
-        l: rnd(0.35, 0.7),
-      });
+    }
+  }
+
+  private softRing(x: number, y: number, z: number, c: number, startScale: number, grow: number, dur: number, maxOp: number, tiltX = -Math.PI / 2, tiltZ = 0): void {
+    if (this.fx.length > 105) return;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.66, 0.96, 16),
+      new THREE.MeshBasicMaterial({
+        color: c,
+        transparent: true,
+        opacity: maxOp,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      })
+    );
+    ring.rotation.order = 'YXZ';
+    ring.rotation.x = tiltX;
+    ring.rotation.z = tiltZ;
+    ring.position.set(x, y, z);
+    ring.scale.setScalar(startScale);
+    ring.renderOrder = 3;
+    this.scene.add(ring);
+    this.fx.push({
+      m: ring,
+      l: dur,
+      t: dur,
+      wind: {
+        kind: 'ring',
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        maxOp,
+        sx: startScale,
+        sy: startScale,
+        sz: startScale,
+        grow,
+        spin: 0.9,
+      },
+    });
+  }
+
+  public waterScoopFx(x: number, y: number, z: number): void {
+    // Expanding aqua water ripples on well surface
+    this.softRing(x, y, z, 0x9ef0ff, 0.09, 1.85, 0.48, 0.56);
+    this.softRing(x, y + 0.01, z, 0xe2fbff, 0.06, 1.5, 0.36, 0.46);
+    // Translucent cyan splash droplets arcing up from bucket dip
+    for (let i = 0; i < 6; i++) {
+      const ang = rnd(0, Math.PI * 2);
+      const spd = rnd(0.28, 0.65);
+      const s = rnd(0.022, 0.038);
+      this.spawnParticle(
+        this.sphGeo,
+        x + Math.cos(ang) * 0.04,
+        y + 0.03,
+        z + Math.sin(ang) * 0.04,
+        i % 2 === 0 ? 0x62e2ff : 0xdaf9ff,
+        0x1896c8,
+        s,
+        s * 1.15,
+        s,
+        Math.cos(ang) * spd,
+        rnd(0.75, 1.35),
+        Math.sin(ang) * spd,
+        rnd(0.28, 0.44),
+        { opacity: 0.85, grav: 6.8, floor: y, spin: 2 }
+      );
+    }
+    // Delicate rising spirit-spring mist
+    for (let i = 0; i < 2; i++) {
+      const s = rnd(0.03, 0.048);
+      this.spawnParticle(
+        this.sphGeo,
+        x + rnd(-0.08, 0.08),
+        y + 0.05,
+        z + rnd(-0.08, 0.08),
+        0xc8f6ff,
+        0x4ac8f0,
+        s,
+        s,
+        s,
+        rnd(-0.12, 0.12),
+        rnd(0.45, 0.72),
+        rnd(-0.12, 0.12),
+        rnd(0.4, 0.58),
+        { opacity: 0.42, grav: -0.6, drag: 2.8, spin: 1, floor: y }
+      );
+    }
+  }
+
+  public earthDigFx(x: number, y: number, z: number, awayX = 0, awayZ = 0): void {
+    this.softRing(x, 0.045, z, 0xc9a574, 0.1, 1.75, 0.36, 0.3);
+    const soilCols = [0x7a502c, 0x946438, 0x5c3a1e, 0xa87846];
+    for (let i = 0; i < 6; i++) {
+      const ang = rnd(0, Math.PI * 2);
+      const spd = rnd(0.35, 0.85);
+      const s = rnd(0.03, 0.052);
+      const col = soilCols[i % soilCols.length];
+      this.spawnParticle(
+        i % 2 === 0 ? this.sphGeo : this.boxGeo,
+        x + rnd(-0.05, 0.05),
+        y + 0.02,
+        z + rnd(-0.05, 0.05),
+        col,
+        0x1a0f06,
+        s * rnd(0.9, 1.25),
+        s * rnd(0.75, 1.05),
+        s * rnd(0.9, 1.2),
+        Math.cos(ang) * spd + awayX * 0.25,
+        rnd(0.9, 1.65),
+        Math.sin(ang) * spd + awayZ * 0.25,
+        rnd(0.34, 0.55),
+        { roughness: 0.94, metalness: 0, grav: 10.2, spin: 7 }
+      );
+    }
+    for (let i = 0; i < 3; i++) {
+      const s = rnd(0.045, 0.072);
+      this.spawnParticle(
+        this.sphGeo,
+        x + rnd(-0.08, 0.08),
+        y + 0.04,
+        z + rnd(-0.08, 0.08),
+        0xcfb082,
+        0x44321c,
+        s,
+        s * 0.75,
+        s,
+        rnd(-0.28, 0.28),
+        rnd(0.28, 0.55),
+        rnd(-0.28, 0.28),
+        rnd(0.32, 0.48),
+        { opacity: 0.38, grav: 0.4, drag: 4.5, spin: 1.2 }
+      );
+    }
+  }
+
+  public woodChopFx(x: number, y: number, z: number, workerX: number, workerZ: number, treeX: number, treeZ: number): void {
+    const yaw = Math.atan2(x - workerX, z - workerZ);
+    this.slash(x, y, z, yaw, 0xffdf94, 0.55, 0.28, 1.6);
+    const chipCols = [0xe4bd7e, 0xc78f4d, 0x85532a];
+    for (let i = 0; i < 6; i++) {
+      const side = i % 2 === 0 ? 1 : -1;
+      const spread = yaw + side * rnd(0.65, 1.7);
+      const spd = rnd(0.55, 1.15);
+      const s = rnd(0.022, 0.036);
+      this.spawnParticle(
+        this.boxGeo,
+        x,
+        y + rnd(-0.03, 0.04),
+        z,
+        chipCols[i % chipCols.length],
+        0x2e1a08,
+        s * 1.9,
+        s * 0.55,
+        s * 0.75,
+        Math.sin(spread) * spd,
+        rnd(0.7, 1.35),
+        Math.cos(spread) * spd,
+        rnd(0.34, 0.54),
+        { roughness: 0.85, grav: 8.8, spin: 11 }
+      );
+    }
+    // 2 fluttering sage/jade leaves drifting down from the struck canopy
+    const leafCols = [0x5ab85c, 0x82d66a, 0x439649];
+    for (let i = 0; i < 2; i++) {
+      const s = rnd(0.03, 0.044);
+      this.spawnParticle(
+        this.boxGeo,
+        treeX + rnd(-0.22, 0.22),
+        rnd(0.66, 0.84),
+        treeZ + rnd(-0.22, 0.22),
+        leafCols[i % leafCols.length],
+        0x154018,
+        s * 1.4,
+        s * 0.26,
+        s * 0.9,
+        rnd(-0.32, 0.32),
+        rnd(0.05, 0.28),
+        rnd(-0.32, 0.32),
+        rnd(0.58, 0.85),
+        { roughness: 0.75, grav: 1.5, drag: 3.8, spin: 4.5 }
+      );
+    }
+  }
+
+  public stoneMineFx(x: number, y: number, z: number, workerX: number, workerZ: number): void {
+    const outYaw = Math.atan2(workerX - x, workerZ - z);
+    this.softRing(x, y - 0.04, z, 0x8aeaff, 0.08, 2.0, 0.28, 0.48);
+    // Sharp bright metallic & spirit-crystal sparks
+    const sparkCols = [0xfff6b0, 0xffffff, 0x72ebff, 0xffd252];
+    for (let i = 0; i < 6; i++) {
+      const ang = outYaw + rnd(-1.45, 1.45);
+      const spd = rnd(0.85, 1.55);
+      const s = rnd(0.018, 0.03);
+      const col = sparkCols[i % sparkCols.length];
+      this.spawnParticle(
+        this.octGeo,
+        x,
+        y,
+        z,
+        col,
+        col,
+        s,
+        s * 1.35,
+        s,
+        Math.sin(ang) * spd,
+        rnd(0.8, 1.55),
+        Math.cos(ang) * spd,
+        rnd(0.22, 0.36),
+        { roughness: 0.2, metalness: 0.4, grav: 5.5, drag: 2.0, spin: 12 }
+      );
+    }
+    // Angular stone & crystal chips
+    const rockCols = [0x888e96, 0x676d75, 0x56d0ee];
+    for (let i = 0; i < 4; i++) {
+      const ang = rnd(0, Math.PI * 2);
+      const spd = rnd(0.42, 0.92);
+      const s = rnd(0.026, 0.042);
+      this.spawnParticle(
+        this.octGeo,
+        x + rnd(-0.04, 0.04),
+        y,
+        z + rnd(-0.04, 0.04),
+        rockCols[i % rockCols.length],
+        i === 2 ? 0x167492 : 0x101418,
+        s * 1.15,
+        s * 0.85,
+        s,
+        Math.sin(ang) * spd,
+        rnd(0.7, 1.35),
+        Math.cos(ang) * spd,
+        rnd(0.32, 0.5),
+        { roughness: 0.88, grav: 10.5, spin: 9 }
+      );
+    }
+  }
+
+  public farmTendFx(x: number, y: number, z: number, mode: 'hoe' | 'harvest' | 'fertilize', yaw = 0): void {
+    if (mode === 'harvest') {
+      this.slash(x, y + 0.04, z, yaw, 0xffe680, 0.16, 0.34, 1.9);
+      for (let i = 0; i < 5; i++) {
+        const ang = rnd(0, Math.PI * 2);
+        const spd = rnd(0.28, 0.7);
+        const s = rnd(0.024, 0.038);
+        const isGold = i % 2 === 0;
+        this.spawnParticle(
+          isGold ? this.octGeo : this.boxGeo,
+          x + rnd(-0.08, 0.08),
+          y,
+          z + rnd(-0.08, 0.08),
+          isGold ? 0xffe066 : 0x68e080,
+          isGold ? 0x806010 : 0x1a5e28,
+          isGold ? s : s * 1.4,
+          isGold ? s : s * 0.35,
+          s,
+          Math.cos(ang) * spd,
+          rnd(0.45, 0.95),
+          Math.sin(ang) * spd,
+          rnd(0.35, 0.55),
+          { grav: isGold ? 1.8 : 2.6, drag: 3.2, spin: 6 }
+        );
+      }
+      return;
+    }
+
+    if (mode === 'fertilize') {
+      this.softRing(x, 0.09, z, 0x9ef8b8, 0.14, 1.7, 0.45, 0.32);
+      for (let i = 0; i < 5; i++) {
+        const ang = rnd(0, Math.PI * 2);
+        const spd = rnd(0.18, 0.48);
+        const s = rnd(0.022, 0.036);
+        const col = i % 3 === 0 ? 0xf6eed6 : i % 3 === 1 ? 0x8ef5a8 : 0xffe884;
+        this.spawnParticle(
+          this.octGeo,
+          x + rnd(-0.18, 0.18),
+          y + rnd(0.06, 0.18),
+          z + rnd(-0.18, 0.18),
+          col,
+          i % 3 === 0 ? 0x7a7054 : 0x267a42,
+          s,
+          s,
+          s,
+          Math.cos(ang) * spd,
+          rnd(0.2, 0.55),
+          Math.sin(ang) * spd,
+          rnd(0.42, 0.65),
+          { opacity: 0.78, grav: 1.4, drag: 3.0, spin: 4, floor: 0.1 }
+        );
+      }
+      return;
+    }
+
+    // 'hoe' tending
+    this.softRing(x, 0.09, z, 0x82ec9a, 0.1, 1.6, 0.38, 0.28);
+    for (let i = 0; i < 3; i++) {
+      const ang = rnd(0, Math.PI * 2);
+      const spd = rnd(0.24, 0.55);
+      const s = rnd(0.024, 0.038);
+      this.spawnParticle(
+        this.sphGeo,
+        x + rnd(-0.06, 0.06),
+        y,
+        z + rnd(-0.06, 0.06),
+        i === 0 ? 0x805630 : 0x6a4424,
+        0x1c1006,
+        s,
+        s * 0.85,
+        s,
+        Math.cos(ang) * spd,
+        rnd(0.55, 1.0),
+        Math.sin(ang) * spd,
+        rnd(0.3, 0.45),
+        { roughness: 0.94, grav: 9.0, spin: 6, floor: 0.09 }
+      );
+    }
+    for (let i = 0; i < 2; i++) {
+      const s = rnd(0.02, 0.03);
+      this.spawnParticle(
+        this.octGeo,
+        x + rnd(-0.1, 0.1),
+        y + 0.04,
+        z + rnd(-0.1, 0.1),
+        i === 0 ? 0x86f5a4 : 0xffe880,
+        0x2e8244,
+        s,
+        s,
+        s,
+        rnd(-0.16, 0.16),
+        rnd(0.5, 0.85),
+        rnd(-0.16, 0.16),
+        rnd(0.4, 0.58),
+        { opacity: 0.85, grav: -0.9, drag: 2.5, spin: 5, floor: 0.09 }
+      );
+    }
+  }
+
+  public buildHammerFx(x: number, y: number, z: number): void {
+    this.softRing(x, Math.max(0.06, y - 0.06), z, 0xffdc72, 0.08, 1.85, 0.3, 0.34);
+    for (let i = 0; i < 4; i++) {
+      const ang = rnd(0, Math.PI * 2);
+      const spd = rnd(0.55, 1.15);
+      const s = rnd(0.018, 0.03);
+      const col = i % 2 === 0 ? 0xffe373 : 0xffaa38;
+      this.spawnParticle(
+        this.octGeo,
+        x,
+        y,
+        z,
+        col,
+        col,
+        s,
+        s * 1.3,
+        s,
+        Math.cos(ang) * spd,
+        rnd(0.6, 1.25),
+        Math.sin(ang) * spd,
+        rnd(0.22, 0.36),
+        { roughness: 0.25, metalness: 0.3, grav: 6.2, drag: 2.2, spin: 10 }
+      );
+    }
+    for (let i = 0; i < 3; i++) {
+      const ang = rnd(0, Math.PI * 2);
+      const spd = rnd(0.28, 0.65);
+      const s = rnd(0.022, 0.034);
+      this.spawnParticle(
+        this.boxGeo,
+        x + rnd(-0.04, 0.04),
+        y,
+        z + rnd(-0.04, 0.04),
+        i === 0 ? 0xe6c388 : 0xc79a5b,
+        0x36240c,
+        s * 1.4,
+        s * 0.5,
+        s * 0.8,
+        Math.cos(ang) * spd,
+        rnd(0.35, 0.75),
+        Math.sin(ang) * spd,
+        rnd(0.32, 0.48),
+        { roughness: 0.88, grav: 7.5, spin: 8 }
+      );
+    }
+  }
+
+  public buildCompleteFx(x: number, z: number): void {
+    this.wave(x, z, 0xffe08a, 1.15);
+    this.softRing(x, 0.24, z, 0xfff2ba, 0.22, 2.2, 0.52, 0.52);
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2 + rnd(-0.15, 0.15);
+      const spd = rnd(0.55, 1.25);
+      const s = rnd(0.032, 0.056);
+      const col = i % 3 === 0 ? 0xfff0a8 : i % 3 === 1 ? 0xffd24c : 0x9ef6d8;
+      this.spawnParticle(
+        this.octGeo,
+        x + Math.cos(ang) * 0.16,
+        0.55,
+        z + Math.sin(ang) * 0.16,
+        col,
+        col,
+        s,
+        s,
+        s,
+        Math.cos(ang) * spd,
+        rnd(1.0, 1.9),
+        Math.sin(ang) * spd,
+        rnd(0.48, 0.72),
+        { roughness: 0.22, metalness: 0.35, grav: 4.5, drag: 1.6, spin: 7 }
+      );
     }
   }
 
@@ -374,7 +856,7 @@ export class FxSystem {
     this.fx.push({ m, l, t: l, s });
   }
 
-  public createDimensionalRiftGroup(c = 0x6ce8ff, scale = 1): THREE.Group {
+  public createDimensionalRiftGroup(_c = 0x7c3aed, scale = 1): THREE.Group {
     const g = new THREE.Group();
     g.scale.setScalar(scale);
 
@@ -387,58 +869,51 @@ export class FxSystem {
         depthWrite: false,
       });
 
-    // Core vertical oval container (rotates/scales independently from ground rune ring)
+    // Pointed top & bottom tear silhouette, gracefully opened in the center
+    const makeTearGeo = (hw: number, hh: number) => {
+      const s = new THREE.Shape();
+      s.moveTo(0, hh);
+      s.bezierCurveTo(hw * 0.52, hh * 0.5, hw, hh * 0.24, hw, 0);
+      s.bezierCurveTo(hw, -hh * 0.24, hw * 0.52, -hh * 0.5, 0, -hh);
+      s.bezierCurveTo(-hw * 0.52, -hh * 0.5, -hw, -hh * 0.24, -hw, 0);
+      s.bezierCurveTo(-hw, hh * 0.24, -hw * 0.52, hh * 0.5, 0, hh);
+      return new THREE.ShapeGeometry(s, 20);
+    };
+
     const portalCore = new THREE.Group();
     g.add(portalCore);
 
-    const voidMesh = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), mkPortalMat(0x070316, 0.94));
-    voidMesh.scale.set(0.56, 1.36, 1);
-    voidMesh.renderOrder = 3;
+    // Outer arcane dark-purple haze framing the rift
+    const outerAura = new THREE.Mesh(makeTearGeo(0.32, 0.78), mkPortalMat(0x5b21b6, 0.52));
+    outerAura.position.z = -0.006;
+    outerAura.renderOrder = 3;
+    portalCore.add(outerAura);
+
+    // Luminous mystic-violet rim outlining the dark tear
+    const rimGlow = new THREE.Mesh(makeTearGeo(0.255, 0.72), mkPortalMat(0xa855f7, 0.86));
+    rimGlow.position.z = 0;
+    rimGlow.renderOrder = 4;
+    portalCore.add(rimGlow);
+
+    // Deep pitch-black void core
+    const voidMesh = new THREE.Mesh(makeTearGeo(0.205, 0.65), mkPortalMat(0x04010a, 0.98));
+    voidMesh.position.z = 0.005;
+    voidMesh.renderOrder = 5;
     portalCore.add(voidMesh);
 
-    const innerGlow = new THREE.Mesh(new THREE.CircleGeometry(0.47, 24), mkPortalMat(c, 0.62));
-    innerGlow.scale.set(0.65, 1.46, 1);
-    innerGlow.position.z = 0.004;
-    innerGlow.renderOrder = 4;
-    portalCore.add(innerGlow);
+    // Subtle deep-violet arcane mist inside the black void
+    const innerWisp = new THREE.Mesh(makeTearGeo(0.115, 0.52), mkPortalMat(0x4c1d95, 0.52));
+    innerWisp.position.z = 0.009;
+    innerWisp.renderOrder = 6;
+    portalCore.add(innerWisp);
 
-    const coreSlit = new THREE.Mesh(new THREE.CircleGeometry(0.2, 16), mkPortalMat(0xe8fdff, 0.8));
-    coreSlit.scale.set(0.24, 1.24, 1);
-    coreSlit.position.z = 0.008;
-    coreSlit.renderOrder = 5;
-    portalCore.add(coreSlit);
-
-    const rimOuter = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.54, 24), mkPortalMat(0xa6f0ff, 0.88));
-    rimOuter.scale.set(0.7, 1.5, 1);
-    rimOuter.position.z = 0.012;
-    rimOuter.renderOrder = 5;
-    portalCore.add(rimOuter);
-
-    const runeRing = new THREE.Mesh(new THREE.RingGeometry(0.54, 0.62, 6), mkPortalMat(0xa974ff, 0.72));
-    runeRing.scale.set(0.78, 1.58, 1);
-    runeRing.position.z = 0.015;
-    runeRing.renderOrder = 6;
-    portalCore.add(runeRing);
-
-    const shards: THREE.Mesh[] = [];
-    for (let s = 0; s < 6; s++) {
-      const sh = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.048, 0),
-        mkPortalMat(s % 2 === 0 ? 0xcdf7ff : 0xb384ff, 0.88)
-      );
-      sh.scale.set(0.75, 1.65, 0.75);
-      sh.renderOrder = 6;
-      portalCore.add(sh);
-      shards.push(sh);
-    }
-
-    // Horizontal ground glow sigil beneath the floating tear
-    const groundRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.38, 0.54, 20),
+    // Soft static dark-purple ground glow (non-rotating)
+    const groundAura = new THREE.Mesh(
+      new THREE.CircleGeometry(0.34, 20),
       new THREE.MeshBasicMaterial({
-        color: c,
+        color: 0x4c1d95,
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.36,
         side: THREE.DoubleSide,
         depthWrite: false,
         polygonOffset: true,
@@ -446,21 +921,19 @@ export class FxSystem {
         polygonOffsetUnits: -2,
       })
     );
-    groundRing.rotation.x = -Math.PI / 2;
-    groundRing.position.y = -0.73;
-    groundRing.renderOrder = 3;
-    g.add(groundRing);
+    groundAura.rotation.x = -Math.PI / 2;
+    groundAura.position.y = -0.73;
+    groundAura.renderOrder = 3;
+    g.add(groundAura);
 
     g.userData = {
       portalCore,
+      outerAura,
+      rimGlow,
       voidMesh,
-      innerGlow,
-      coreSlit,
-      rimOuter,
-      runeRing,
-      shards,
-      groundRing,
-      spinTime: Math.random() * 6,
+      innerWisp,
+      groundAura,
+      animTime: Math.random() * 6,
     };
     return g;
   }
@@ -473,40 +946,31 @@ export class FxSystem {
   ): void {
     const u = g.userData;
     if (!u?.portalCore) return;
-    u.spinTime = (u.spinTime || 0) + dt;
-    const t = u.spinTime;
-    const op = Math.max(0.01, Math.min(1.08, openFrac));
+    u.animTime = (u.animTime || 0) + dt;
+    const t = u.animTime;
+    const op = Math.max(0.01, Math.min(1.06, openFrac));
     const vis = Math.max(0, Math.min(1, opacityMul));
 
-    const pulse = 1 + 0.06 * Math.sin(t * 7.2);
-    u.portalCore.scale.set(Math.max(0.04, op * pulse), Math.max(0.18, (0.32 + 0.68 * op) * pulse), 1);
+    const breathX = 1 + 0.05 * Math.sin(t * 5.2);
+    const breathY = 1 + 0.025 * Math.cos(t * 4.1);
+    u.portalCore.scale.set(
+      Math.max(0.05, op * breathX),
+      Math.max(0.24, (0.42 + 0.58 * op) * breathY),
+      1
+    );
 
-    u.rimOuter.rotation.z += dt * (1.8 + op * 1.4);
-    u.runeRing.rotation.z -= dt * (1.3 + op * 1.1);
-    u.coreSlit.scale.set((0.22 + 0.06 * Math.sin(t * 11)) * Math.max(0.25, op), 1.24, 1);
+    const wispPulse = 0.88 + 0.16 * Math.sin(t * 6.8);
+    u.innerWisp.scale.set(wispPulse, 1, 1);
 
-    (u.voidMesh.material as THREE.MeshBasicMaterial).opacity = 0.94 * vis;
-    (u.innerGlow.material as THREE.MeshBasicMaterial).opacity = (0.56 + 0.14 * Math.sin(t * 6)) * vis;
-    (u.coreSlit.material as THREE.MeshBasicMaterial).opacity = (0.72 + 0.2 * Math.sin(t * 9)) * vis;
-    (u.rimOuter.material as THREE.MeshBasicMaterial).opacity = 0.88 * vis;
-    (u.runeRing.material as THREE.MeshBasicMaterial).opacity = 0.72 * vis;
+    (u.outerAura.material as THREE.MeshBasicMaterial).opacity = (0.46 + 0.1 * Math.sin(t * 4.5)) * vis;
+    (u.rimGlow.material as THREE.MeshBasicMaterial).opacity = (0.78 + 0.14 * Math.sin(t * 6.2)) * vis;
+    (u.voidMesh.material as THREE.MeshBasicMaterial).opacity = 0.98 * vis;
+    (u.innerWisp.material as THREE.MeshBasicMaterial).opacity = (0.4 + 0.16 * Math.sin(t * 7.4)) * vis;
 
-    const shards = (u.shards as THREE.Mesh[]) || [];
-    for (let i = 0; i < shards.length; i++) {
-      const ang = t * 2.1 + (i / shards.length) * Math.PI * 2;
-      const rx = 0.42 * (0.4 + 0.6 * op);
-      const ry = 0.76 * (0.5 + 0.5 * op);
-      shards[i].position.set(Math.cos(ang) * rx, Math.sin(ang) * ry, 0.025 + Math.sin(ang * 2) * 0.03);
-      shards[i].rotation.z = ang + Math.PI * 0.5;
-      shards[i].rotation.y = t * 2.6 + i;
-      (shards[i].material as THREE.MeshBasicMaterial).opacity = 0.85 * vis * Math.min(1, op * 1.4);
-    }
-
-    if (u.groundRing) {
-      u.groundRing.rotation.z += dt * 1.6;
-      const grScale = 0.3 + 0.75 * op;
-      u.groundRing.scale.setScalar(grScale);
-      (u.groundRing.material as THREE.MeshBasicMaterial).opacity = 0.54 * vis * Math.min(1, op * 1.2);
+    if (u.groundAura) {
+      const grScale = 0.4 + 0.65 * op;
+      u.groundAura.scale.set(grScale, grScale * 0.68, 1);
+      (u.groundAura.material as THREE.MeshBasicMaterial).opacity = 0.36 * vis * Math.min(1, op * 1.2);
     }
   }
 
@@ -526,7 +990,7 @@ export class FxSystem {
     y: number,
     z: number,
     yaw: number,
-    c = 0x6ce8ff,
+    c = 0x7c3aed,
     life = 2.6,
     scale = 1,
     initialOpen = 0.08
@@ -547,8 +1011,7 @@ export class FxSystem {
       },
     });
     if (initialOpen < 0.5) {
-      this.wave(x, z, c, 1.25 * scale, y - 0.73 * scale);
-      this.burst(x, y, z, c, 12, 1.6, 0.075);
+      this.burst(x, y, z, 0x8b5cf6, 8, 1.15, 0.06);
     }
     return g;
   }
@@ -722,12 +1185,33 @@ export class FxSystem {
       const q = this.ps[i];
       const m = q.m;
       q.l -= dt;
-      q.vy -= 9 * dt;
+      const g = q.grav ?? 9;
+      q.vy -= g * dt;
+      if (q.drag) {
+        const damp = Math.exp(-q.drag * dt);
+        q.vx *= damp;
+        q.vz *= damp;
+        if (g <= 2) q.vy *= damp;
+      }
       m.position.x += q.vx * dt;
-      m.position.y = Math.max(0.03, m.position.y + q.vy * dt);
+      const fl = q.floor ?? 0.03;
+      const ny = m.position.y + q.vy * dt;
+      if (ny <= fl) {
+        m.position.y = fl;
+        if (q.vy < 0) q.vy = -q.vy * 0.16;
+        q.vx *= 0.82;
+        q.vz *= 0.82;
+      } else {
+        m.position.y = ny;
+      }
       m.position.z += q.vz * dt;
-      m.rotation.x += dt * 8;
-      m.rotation.z += dt * 6;
+      const sp = q.spin ?? 8;
+      m.rotation.x += dt * sp;
+      m.rotation.z += dt * (sp * 0.75);
+      if (q.baseOp != null && q.maxL) {
+        const frac = Math.max(0, Math.min(1, q.l / q.maxL));
+        (m.material as THREE.Material & { opacity: number }).opacity = q.baseOp * frac;
+      }
       if (q.l < 0.2) m.scale.multiplyScalar(Math.max(0, 1 - dt * 8));
       if (q.l <= 0) {
         this.scene.remove(m);
