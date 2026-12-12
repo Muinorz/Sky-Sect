@@ -5,21 +5,21 @@ import {
   MasterDetailModal,
   RecruitModal,
   RosterModal,
+  type RosterCategory,
 } from './components/DiscipleModals';
 import { GearModal } from './components/GearModal';
 import { ManageModal, SettingsModal } from './components/ManageModal';
-import { VillagerDetailModal, VillagerRosterModal } from './components/VillagerModals';
+import { VillagerDetailModal } from './components/VillagerModals';
 import { RSB, STORY } from './game/constants';
 import { SkySectEngine, computeHpTickBg, type HudSnapshot } from './game/engine';
 import type { GearSlot } from './types/game';
 
 type ActiveModal =
   | null
-  | { type: 'roster' }
-  | { type: 'villagers' }
+  | { type: 'roster'; category?: RosterCategory }
   | { type: 'recruit' }
-  | { type: 'disciple'; vsIdx: number }
-  | { type: 'villager'; vsIdx: number; returnToRoster?: boolean }
+  | { type: 'disciple'; vsIdx: number; returnCategory?: RosterCategory }
+  | { type: 'villager'; vsIdx: number; returnCategory?: RosterCategory }
   | { type: 'master' }
   | { type: 'buildings' }
   | { type: 'gear'; targetVsIdx: number | null; slotFilter: GearSlot | 'all'; returnToDisciple?: number }
@@ -561,25 +561,16 @@ export default function App() {
             <button
               type="button"
               className="bt"
-              onClick={() => openModal({ type: 'roster' })}
+              onClick={() => openModal({ type: 'roster', category: 'all' })}
             >
-              <span className="ic">🌟</span>
-              <span>ศิษย์เอก</span>
-              <span className="co">⚔️ {engine?.sect.sectCP().toLocaleString('en') ?? 0}</span>
-              {pillReadyCount > 0 && <span className="bdg">{pillReadyCount}</span>}
-            </button>
-
-            <button
-              type="button"
-              className="bt"
-              onClick={() => openModal({ type: 'villagers' })}
-            >
-              <span className="ic">👷</span>
-              <span>ชาวบ้าน</span>
+              <span className="ic">👥</span>
+              <span>ศิษย์ &amp; ชาวบ้าน</span>
               <span className="co">
-                {hud.popW}/{hud.workCap}
+                🌟{hud.popE} · 👷{hud.popW}
               </span>
-              {hud.tiredWorkersCount > 0 && <span className="bdg">{hud.tiredWorkersCount}</span>}
+              {pillReadyCount + hud.tiredWorkersCount > 0 && (
+                <span className="bdg">{pillReadyCount + hud.tiredWorkersCount}</span>
+              )}
             </button>
 
             <button
@@ -736,8 +727,15 @@ export default function App() {
       {engine && modal?.type === 'roster' && (
         <RosterModal
           engine={engine}
-          onSelectDisciple={(vsIdx) => setModal({ type: 'disciple', vsIdx })}
+          initialCategory={modal.category ?? 'all'}
+          onSelectDisciple={(vsIdx, fromCategory) =>
+            setModal({ type: 'disciple', vsIdx, returnCategory: fromCategory })
+          }
+          onSelectVillager={(vsIdx, fromCategory) =>
+            setModal({ type: 'villager', vsIdx, returnCategory: fromCategory })
+          }
           onOpenRecruit={() => setModal({ type: 'recruit' })}
+          onOpenBuildings={() => setModal({ type: 'buildings' })}
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
         />
@@ -746,8 +744,10 @@ export default function App() {
       {engine && modal?.type === 'recruit' && (
         <RecruitModal
           engine={engine}
-          onSelectDisciple={(vsIdx) => setModal({ type: 'disciple', vsIdx })}
-          onOpenRoster={() => setModal({ type: 'roster' })}
+          onSelectDisciple={(vsIdx) =>
+            setModal({ type: 'disciple', vsIdx, returnCategory: 'disciples' })
+          }
+          onOpenRoster={() => setModal({ type: 'roster', category: 'disciples' })}
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
         />
@@ -757,7 +757,9 @@ export default function App() {
         <DiscipleDetailModal
           engine={engine}
           vsIdx={modal.vsIdx}
-          onBackToRoster={() => setModal({ type: 'roster' })}
+          onBackToRoster={() =>
+            setModal({ type: 'roster', category: modal.returnCategory ?? 'all' })
+          }
           onOpenGearPicker={(slot) =>
             setModal({
               type: 'gear',
@@ -771,21 +773,13 @@ export default function App() {
         />
       )}
 
-      {engine && modal?.type === 'villagers' && (
-        <VillagerRosterModal
-          engine={engine}
-          onSelectVillager={(vsIdx) => setModal({ type: 'villager', vsIdx, returnToRoster: true })}
-          onOpenBuildings={() => setModal({ type: 'buildings' })}
-          onClose={() => closeModal(false)}
-          onRefresh={forceRefresh}
-        />
-      )}
-
       {engine && modal?.type === 'villager' && (
         <VillagerDetailModal
           engine={engine}
           vsIdx={modal.vsIdx}
-          onBackToRoster={modal.returnToRoster ? () => setModal({ type: 'villagers' }) : undefined}
+          onBackToRoster={() =>
+            setModal({ type: 'roster', category: modal.returnCategory ?? 'all' })
+          }
           onOpenBuildings={() => setModal({ type: 'buildings' })}
           onRefresh={forceRefresh}
           onClose={() => closeModal(false)}
@@ -796,8 +790,7 @@ export default function App() {
         <MasterDetailModal
           engine={engine}
           eraText={hud.eraText}
-          onOpenRoster={() => setModal({ type: 'roster' })}
-          onOpenVillagers={() => setModal({ type: 'villagers' })}
+          onOpenRoster={(category = 'all') => setModal({ type: 'roster', category })}
           onOpenRecruit={() => setModal({ type: 'recruit' })}
           onOpenManage={() => setModal({ type: 'manage' })}
           onOpenBuildings={() => setModal({ type: 'buildings' })}

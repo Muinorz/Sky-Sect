@@ -28,6 +28,7 @@ import {
 import {
   canEquipGear,
   effStats,
+  FORGE_ELEMENTS,
   FORGE_PITY_MAX,
   GEAR_RARITY_NAME,
   GEAR_SLOTS,
@@ -1134,13 +1135,14 @@ export class SectSystem {
         forge.pity = Math.max(0, forge.pity - FORGE_PITY_MAX);
         triggeredPity = true;
       }
+      const randomEl = FORGE_ELEMENTS[Math.floor(Math.random() * FORGE_ELEMENTS.length)].id;
       const it = rollGearItem({
         tier,
         sectLevel: sectPower,
         forceRarity,
-        element: forge.element,
-        focusSlot: forge.mold,
-        focusLineage: forge.mold === 'weapon' ? forge.lineageFocus : null,
+        element: randomEl,
+        focusSlot: 'all',
+        focusLineage: null,
       });
       inv.unshift(it);
       items.push(it);

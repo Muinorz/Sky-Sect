@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import {
   CP,
   LINEAGE_KITS,
@@ -11,22 +11,30 @@ import {
   RH,
   RT,
   TN,
+  WORKER_PROF_RANKS,
+  WORKER_SPECIALTIES,
+  WORKER_SPECIALTY_LIST,
   getLineageSkills,
+  getVillagerFaceEmoji,
 } from '../game/constants';
 import {
+  FORGE_ELEMENT_MAP,
   GEAR_RARITY_COLOR,
   GEAR_RARITY_NAME,
   GEAR_SLOTS,
   GEAR_SLOT_ICON,
   GEAR_SLOT_LABEL,
+  GEAR_SLOT_SHORT,
   canEquipGear,
   effStats,
   formatGearStats,
   gearBonus,
+  gearSalvageValue,
   gearScore,
 } from '../game/gear';
 import { computeHpTickBg, type SkySectEngine } from '../game/engine';
-import type { DiscipleData, GearSlot, RecruitFocus } from '../types/game';
+import type { DiscipleData, GearSlot, RecruitFocus, WorkerSpecialtyId } from '../types/game';
+import { getWorkerFatigueInfo } from './VillagerModals';
 
 type RosterSortKey =
   | 'id'
@@ -46,7 +54,9 @@ type RosterSortKey =
   | 'eq'
   | 'pill';
 
+export type RosterCategory = 'all' | 'disciples' | 'villagers';
 type RosterGroupTab = 'overview' | 'stats' | 'gearPill';
+type VillagerSortKey = 'id' | 'name' | 'spec' | 'energy' | 'status';
 
 const ROSTER_GROUPS: { id: RosterGroupTab; label: string; desc: string }[] = [
   { id: 'overview', label: '📋 ภาพรวม', desc: 'เกรด ขั้น เลเวล สายพลัง สถานะ และพลังรบ' },
@@ -54,36 +64,64 @@ const ROSTER_GROUPS: { id: RosterGroupTab; label: string; desc: string }[] = [
   { id: 'gearPill', label: '🎒 อุปกรณ์ & ทะลวง', desc: 'ยุทธภัณฑ์ที่สวมใส่ และปุ่มทะลวงขั้น' },
 ];
 
-const ROSTER_PAGE_SIZE = 10;
-
 interface RosterModalProps {
   engine: SkySectEngine;
-  onSelectDisciple: (vsIdx: number) => void;
+  initialCategory?: RosterCategory;
+  onSelectDisciple: (vsIdx: number, fromCategory: RosterCategory) => void;
+  onSelectVillager: (vsIdx: number, fromCategory: RosterCategory) => void;
   onOpenRecruit: () => void;
+  onOpenBuildings: () => void;
   onClose: () => void;
   onRefresh: () => void;
 }
 
 export function RosterModal({
   engine,
+  initialCategory = 'all',
   onSelectDisciple,
+  onSelectVillager,
   onOpenRecruit,
+  onOpenBuildings,
   onClose,
   onRefresh,
 }: RosterModalProps) {
+  const [category, setCategory] = useState<RosterCategory>(initialCategory);
   const [groupTab, setGroupTab] = useState<RosterGroupTab>('overview');
   const [sortKey, setSortKey] = useState<RosterSortKey>('cp');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
-  const [page, setPage] = useState(0);
+  const [specFilter, setSpecFilter] = useState<'all' | WorkerSpecialtyId>('all');
+  const [vSortKey, setVSortKey] = useState<VillagerSortKey>('id');
+  const [vSortDir, setVSortDir] = useState<'asc' | 'desc'>('asc');
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    setCategory(initialCategory);
+  }, [initialCategory]);
+
+  // Keep villager stamina & activity live while Roster is open
+  useEffect(() => {
+    if (category === 'disciples') return;
+    const id = window.setInterval(() => setTick((t) => t + 1), 450);
+    return () => window.clearInterval(id);
+  }, [category]);
+
   const el = engine.sect.el_();
 
   const toggleSort = (key: RosterSortKey, defaultDir: 'asc' | 'desc' = 'desc') => {
-    setPage(0);
     if (sortKey === key) {
       setSortDir((prev) => (prev === 'desc' ? 'asc' : 'desc'));
     } else {
       setSortKey(key);
       setSortDir(defaultDir);
+    }
+  };
+
+  const toggleVSort = (key: VillagerSortKey, defaultDir: 'asc' | 'desc' = 'desc') => {
+    if (vSortKey === key) {
+      setVSortDir((prev) => (prev === 'desc' ? 'asc' : 'desc'));
+    } else {
+      setVSortKey(key);
+      setVSortDir(defaultDir);
     }
   };
 
@@ -195,9 +233,72 @@ export function RosterModal({
     return sortDir === 'asc' ? cmp : -cmp;
   });
 
-  const totalPages = Math.max(1, Math.ceil(sortedRows.length / ROSTER_PAGE_SIZE));
-  const safePage = Math.min(page, totalPages - 1);
-  const pagedRows = sortedRows.slice(safePage * ROSTER_PAGE_SIZE, (safePage + 1) * ROSTER_PAGE_SIZE);
+  // Villagers data (always placed below Disciples in 'all' view)
+  const allWorkersRaw = engine.world.vs
+    .map((v, vsIdx) => ({ v, vsIdx }))
+    .filter(({ v }) => Boolean(v.wk));
+
+  const specCounts: Record<WorkerSpecialtyId, number> = {
+    novice: 0,
+    farm: 0,
+    build: 0,
+    wood: 0,
+    mine: 0,
+  };
+  const workerRows = allWorkersRaw.map(({ v, vsIdx }, idx) => {
+    const ws = engine.world.ensureWorkerStats(v);
+    const specId = ws.specialty || 'novice';
+    specCounts[specId] = (specCounts[specId] || 0) + 1;
+    const specInfo = WORKER_SPECIALTIES[specId];
+    const specLv = ws.specialtyLv || 0;
+    const specRank = WORKER_PROF_RANKS[specLv] || WORKER_PROF_RANKS[0];
+    const meta = engine.sect.getActorMeta(v);
+    const fat = getWorkerFatigueInfo(v);
+    const statusRank = fat.isManualRest ? 3 : fat.isResting ? 2 : fat.isLowStamSlow ? 1 : 0;
+
+    return {
+      id: idx + 1,
+      v,
+      vsIdx,
+      ws,
+      specId,
+      specInfo,
+      specLv,
+      specRank,
+      meta,
+      fat,
+      statusRank,
+    };
+  });
+
+  const restingWorkers = workerRows.filter((w) => w.fat.isTired || w.fat.isResting).length;
+  const workingWorkers = Math.max(0, workerRows.length - restingWorkers);
+  const filteredWorkers = (
+    specFilter === 'all' ? workerRows : workerRows.filter((w) => w.specId === specFilter)
+  )
+    .slice()
+    .sort((a, b) => {
+      let cmp = 0;
+      switch (vSortKey) {
+        case 'id':
+          cmp = a.id - b.id;
+          break;
+        case 'name':
+          cmp = a.meta.name.localeCompare(b.meta.name, 'th');
+          break;
+        case 'spec':
+          cmp = a.specId.localeCompare(b.specId) || a.specLv - b.specLv;
+          break;
+        case 'energy':
+          cmp = a.fat.energyPct - b.fat.energyPct;
+          break;
+        case 'status':
+          cmp = a.statusRank - b.statusRank;
+          break;
+      }
+      if (cmp === 0) cmp = a.id - b.id;
+      return vSortDir === 'asc' ? cmp : -cmp;
+    });
 
   const th = (
     key: RosterSortKey,
@@ -221,266 +322,464 @@ export function RosterModal({
     );
   };
 
+  const vth = (
+    key: VillagerSortKey,
+    label: string,
+    title: string,
+    defaultDir: 'asc' | 'desc' = 'desc',
+    className = ''
+  ) => {
+    const active = vSortKey === key;
+    return (
+      <th
+        className={`${className}${active ? ' isSorted' : ''}`}
+        title={title}
+        onClick={() => toggleVSort(key, defaultDir)}
+      >
+        <button type="button" className="rtSortBtn">
+          <span>{label}</span>
+          {active && <span className="rtArrow">{vSortDir === 'desc' ? '▼' : '▲'}</span>}
+        </button>
+      </th>
+    );
+  };
+
+  const showDisciples = category === 'all' || category === 'disciples';
+  const showVillagers = category === 'all' || category === 'villagers';
+  const totalPeople = el.length + workerRows.length;
+
   return (
     <div className="ov" onClick={onClose}>
       <div className="card cardSteady cardRoster" onClick={(e) => e.stopPropagation()}>
         <div className="cardHead">
           <div className="detailHeadTop">
-            <h2 style={{ margin: 0 }}>
-              📜 ทำเนียบศิษย์ ({el.length}/{engine.world.eliteCap})
-            </h2>
+            <h2 style={{ margin: 0 }}>👥 ทำเนียบศิษย์ &amp; ชาวบ้าน</h2>
             <span className="detailCpPill">⚔️ {engine.sect.sectCP().toLocaleString('en')}</span>
           </div>
           <div className="cardSubMeta">
-            ทะลวงขั้น: <b>{engine.sect.tn}</b> · 🔮 <b>{Math.floor(engine.sect.st.es)}</b>
-            {engine.sect.eqMul() > 1 && ` · ⚡ ×${engine.sect.eqMul().toFixed(1)}`}
-            <span className="rosterSortHint"> · แตะหัวข้อเพื่อเรียง · แตะแถวเพื่อดูการ์ด</span>
+            🌟 ศิษย์ <b>{el.length}/{engine.world.eliteCap}</b> · 👷 ชาวบ้าน{' '}
+            <b>{workerRows.length}/{engine.world.workCap}</b> (ทำงาน {workingWorkers}
+            {restingWorkers > 0 ? ` · พัก ${restingWorkers}` : ''}) · 🔮{' '}
+            <b>{Math.floor(engine.sect.st.es)}</b>
           </div>
-          <div className="tabs rosterTabs" role="tablist" aria-label="กลุ่มข้อมูลตารางศิษย์">
-            {ROSTER_GROUPS.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                role="tab"
-                aria-selected={groupTab === g.id}
-                className={groupTab === g.id ? 'on' : ''}
-                title={g.desc}
-                onClick={() => setGroupTab(g.id)}
-              >
-                {g.label}
-              </button>
-            ))}
+
+          {/* 1-Row Category Switcher */}
+          <div className="tabs rosterCatTabs" role="tablist" aria-label="หมวดหมู่รายชื่อในสำนัก">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={category === 'all'}
+              className={category === 'all' ? 'on' : ''}
+              onClick={() => setCategory('all')}
+            >
+              👥 ทั้งหมด ({totalPeople})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={category === 'disciples'}
+              className={category === 'disciples' ? 'on' : ''}
+              onClick={() => setCategory('disciples')}
+            >
+              🌟 ศิษย์เอก ({el.length}/{engine.world.eliteCap})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={category === 'villagers'}
+              className={category === 'villagers' ? 'on' : ''}
+              onClick={() => setCategory('villagers')}
+            >
+              👷 ชาวบ้าน ({workerRows.length}/{engine.world.workCap})
+            </button>
           </div>
         </div>
 
         <div className="cardBody rosterCardBody">
-          <div className="rosterTableWrap">
-            {el.length === 0 ? (
-              <div className="rosterEmpty">
-                ยังไม่มีศิษย์เอกในสำนัก — กดปุ่มสุ่มรับศิษย์ด้านล่างได้เลย!
+          {showDisciples && (
+            <section className="rosterSection" aria-label="หมวดศิษย์เอก">
+              <div className="rosterSecBar">
+                <div className="rosterSecTitle">
+                  <span>🌟 ศิษย์เอก</span>
+                  <small>
+                    {el.length}/{engine.world.eliteCap} คน · ขั้น {engine.sect.tn}
+                  </small>
+                </div>
+                <div className="rosterSubTabs" role="tablist" aria-label="มุมมองตารางศิษย์">
+                  {ROSTER_GROUPS.map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      className={groupTab === g.id ? 'on' : ''}
+                      title={g.desc}
+                      onClick={() => setGroupTab(g.id)}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            ) : (
-              <table className={`rosterTable isTab_${groupTab}`}>
-                <thead>
-                  <tr>
-                    {th('id', '#', 'เรียงตามลำดับศิษย์', 'asc', 'rtNum rtColId')}
-                    {th('name', 'ศิษย์', 'เรียงตามชื่อศิษย์', 'asc', 'rtName rtColName')}
-                    {groupTab === 'overview' && (
-                      <>
-                        {th('lv', 'ขั้น/Lv', 'เรียงตามเลเวล', 'desc', 'rtLv rtColLvTier')}
-                        {th('ln', 'สาย/กายา', 'เรียงตามสายพลังและกายา', 'asc', 'rtLn rtColLn')}
-                        {th('st', 'สถานะ', 'เรียงตามภารกิจปัจจุบัน', 'asc', 'rtCenter rtColSt')}
-                        {th('cp', 'CP', 'เรียงตามพลังรบ (CP)', 'desc', 'rtNum rtCp rtColCp')}
-                      </>
-                    )}
-                    {groupTab === 'stats' && (
-                      <>
-                        {th('hp', 'HP', 'เรียงตามพลังชีวิตสูงสุด', 'desc', 'rtHp rtColHp')}
-                        {th('atk', 'ATK', 'เรียงตามพลังโจมตี', 'desc', 'rtNum rtColStat')}
-                        {th('def', 'DEF', 'เรียงตามพลังป้องกัน', 'desc', 'rtNum rtColStat')}
-                        {th('spd', 'SPD', 'เรียงตามความเร็ว', 'desc', 'rtNum rtColStat')}
-                        {th('qi', 'ปราณ', 'เรียงตามพลังปราณ', 'desc', 'rtNum rtColStat')}
-                        {th('arr', 'ค่าย', 'เรียงตามพลังค่ายกล', 'desc', 'rtNum rtColStat')}
-                      </>
-                    )}
-                    {groupTab === 'gearPill' && (
-                      <>
-                        {th('lv', 'ขั้น/Lv', 'เรียงตามเลเวล', 'desc', 'rtLv rtColLvTier')}
-                        {th('eq', 'ยุทธภัณฑ์', 'เรียงตามจำนวนยุทธภัณฑ์ที่สวมใส่', 'desc', 'rtCenter rtColGear')}
-                        {th('pill', 'ทะลวงขั้น', 'เรียงตามความพร้อมทะลวงขั้น', 'desc', 'rtPill rtColPill')}
-                      </>
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {pagedRows.map((row) => {
-                    const {
-                      vsIdx,
-                      id,
-                      d,
-                      stats,
-                      maxHp,
-                      curHp,
-                      cost,
-                      cp,
-                      eqCnt,
-                      hpPct,
-                      xpPct,
-                      needLv,
-                      isMaxTier,
-                      lvReady,
-                      canPill,
-                      stLabel,
-                      hasBuff,
-                    } = row;
-                    const rar = RT[d.r || 0];
-                    const rc = RH[d.r || 0];
-                    const lnText = d.ln < 0 ? '👤รอปลุก' : `${LN[d.ln].i}${LN[d.ln].n.replace('สาย', '')}`;
-                    const phText = d.p != null ? `${PI[d.p]}` : '';
-                    const phTitle = d.p != null ? `กายา${PH[d.p]}` : '';
 
-                    return (
-                      <tr key={vsIdx} className="rtRow" onClick={() => onSelectDisciple(vsIdx)}>
-                        <td className="rtNum rtMuted rtColId">{id}</td>
-                        <td className="rtName rtColName">
-                          <span className="rtNameCell" title={`${rar.n} · ${d.name || `#${id}`}`}>
-                            <span className="rtGradeDot">{rar.i}</span>
-                            <span className="rtNameText" style={{ color: rc }}>
-                              {d.name || `#${id}`}
-                            </span>
-                          </span>
-                        </td>
-
+              <div className="rosterTableWrap">
+                {el.length === 0 ? (
+                  <div className="rosterEmpty">
+                    ยังไม่มีศิษย์เอกในสำนัก — กดปุ่มสุ่มรับศิษย์ด้านล่างได้เลย
+                  </div>
+                ) : (
+                  <table className={`rosterTable isTab_${groupTab}`}>
+                    <thead>
+                      <tr>
+                        {th('id', '#', 'เรียงตามลำดับศิษย์', 'asc', 'rtNum rtColId')}
+                        {th('name', 'ศิษย์', 'เรียงตามชื่อศิษย์', 'asc', 'rtName rtColName')}
                         {groupTab === 'overview' && (
                           <>
-                            <td className="rtLv rtColLvTier" title={`${TN[d.t]} Lv.${d.lv}`}>
-                              <div className="rtLvTop">
-                                <b>Lv.{d.lv}</b> <span className="rtTierInline">{TN[d.t]}</span>
-                              </div>
-                              <div className="rtMiniBar xp">
-                                <i style={{ width: `${xpPct}%` }} />
-                              </div>
-                            </td>
-                            <td
-                              className="rtLn rtColLn"
-                              title={`${d.ln < 0 ? 'ยังไม่ตื่นสาย' : LN[d.ln].n}${phTitle ? ` · ${phTitle}` : ''}`}
-                            >
-                              <span>{lnText}</span>
-                              {phText && <span className="rtPh">{phText}</span>}
-                            </td>
-                            <td className="rtCenter rtColSt">
-                              <span
-                                className={`rtStBadge${d.ko ? ' isKo' : d.st === 'raid' ? ' isRaid' : d.st === 'heal' ? ' isHeal' : ''}`}
-                              >
-                                {stLabel}
-                                {hasBuff ? '✨' : ''}
-                              </span>
-                            </td>
-                            <td className="rtNum rtCp rtColCp">{cp.toLocaleString('en')}</td>
+                            {th('lv', 'ขั้น/Lv', 'เรียงตามเลเวล', 'desc', 'rtLv rtColLvTier')}
+                            {th('ln', 'สาย/กายา', 'เรียงตามสายพลังและกายา', 'asc', 'rtLn rtColLn')}
+                            {th('st', 'สถานะ', 'เรียงตามภารกิจปัจจุบัน', 'asc', 'rtCenter rtColSt')}
+                            {th('cp', 'CP', 'เรียงตามพลังรบ (CP)', 'desc', 'rtNum rtCp rtColCp')}
                           </>
                         )}
-
                         {groupTab === 'stats' && (
                           <>
-                            <td className="rtHp rtColHp">
-                              <div className="rtHpTxt">
-                                {curHp}/{maxHp}
-                              </div>
-                              <div className="rtMiniBar hp">
-                                <i style={{ width: `${hpPct}%` }} />
-                              </div>
-                            </td>
-                            <td className="rtNum rtColStat">{Math.round(stats[1])}</td>
-                            <td className="rtNum rtColStat">{Math.round(stats[2])}</td>
-                            <td className="rtNum rtColStat">{Math.round(stats[3])}</td>
-                            <td className="rtNum rtColStat">{Math.round(stats[4])}</td>
-                            <td className="rtNum rtColStat">{Math.round(stats[5])}</td>
+                            {th('hp', 'HP', 'เรียงตามพลังชีวิตสูงสุด', 'desc', 'rtHp rtColHp')}
+                            {th('atk', 'ATK', 'เรียงตามพลังโจมตี', 'desc', 'rtNum rtColStat')}
+                            {th('def', 'DEF', 'เรียงตามพลังป้องกัน', 'desc', 'rtNum rtColStat')}
+                            {th('spd', 'SPD', 'เรียงตามความเร็ว', 'desc', 'rtNum rtColStat')}
+                            {th('qi', 'ปราณ', 'เรียงตามพลังปราณ', 'desc', 'rtNum rtColStat')}
+                            {th('arr', 'ค่าย', 'เรียงตามพลังค่ายกล', 'desc', 'rtNum rtColStat')}
                           </>
                         )}
-
                         {groupTab === 'gearPill' && (
                           <>
-                            <td className="rtLv rtColLvTier" title={`${TN[d.t]} Lv.${d.lv}`}>
-                              <div className="rtLvTop">
-                                <b>Lv.{d.lv}</b> <span className="rtTierInline">{TN[d.t]}</span>
-                              </div>
-                              <div className="rtMiniBar xp">
-                                <i style={{ width: `${xpPct}%` }} />
-                              </div>
-                            </td>
-                            <td className="rtCenter rtEq rtColGear" title={`สวมใส่ ${eqCnt}/5 ชิ้น`}>
-                              <span className="rtEqSlots">
-                                {GEAR_SLOTS.map((sl) => {
-                                  const it = d.eq?.[sl];
-                                  return (
-                                    <span
-                                      key={sl}
-                                      className={`rtEqSlot${it ? ' on' : ''}`}
-                                      style={it ? { borderColor: GEAR_RARITY_COLOR[it.rarity] } : undefined}
-                                      title={it ? `${GEAR_SLOT_LABEL[sl]}: ${it.name}` : `${GEAR_SLOT_LABEL[sl]}: ว่าง`}
-                                    >
-                                      {GEAR_SLOT_ICON[sl]}
-                                    </span>
-                                  );
-                                })}
-                                <span className="rtEqCnt">{eqCnt}/5</span>
-                              </span>
-                            </td>
-                            <td className="rtPill rtColPill">
-                              {isMaxTier ? (
-                                <span className="rtMaxTier">✨สูงสุด</span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className={`pillBtn rtPillBtn${!canPill ? ' off' : ''}`}
-                                  disabled={!lvReady}
-                                  title={
-                                    !lvReady
-                                      ? `ต้องถึง Lv.${needLv} ก่อนจึงจะทะลวงขั้นได้`
-                                      : canPill
-                                      ? `ทะลวงขั้น (${cost}🪙)`
-                                      : `ต้องใช้ ${cost}🪙 (เหรียญไม่พอ)`
-                                  }
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    engine.pillDisciple(vsIdx);
-                                    onRefresh();
-                                  }}
-                                >
-                                  {lvReady ? `💊${cost}🪙` : `Lv.${needLv}`}
-                                </button>
-                              )}
-                            </td>
+                            {th('lv', 'ขั้น/Lv', 'เรียงตามเลเวล', 'desc', 'rtLv rtColLvTier')}
+                            {th('eq', 'ยุทธภัณฑ์', 'เรียงตามจำนวนยุทธภัณฑ์ที่สวมใส่', 'desc', 'rtCenter rtColGear')}
+                            {th('pill', 'ทะลวงขั้น', 'เรียงตามความพร้อมทะลวงขั้น', 'desc', 'rtPill rtColPill')}
                           </>
                         )}
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </div>
+                    </thead>
+                    <tbody>
+                      {sortedRows.map((row) => {
+                        const {
+                          vsIdx,
+                          id,
+                          d,
+                          stats,
+                          maxHp,
+                          curHp,
+                          cost,
+                          cp,
+                          eqCnt,
+                          hpPct,
+                          xpPct,
+                          needLv,
+                          isMaxTier,
+                          lvReady,
+                          canPill,
+                          stLabel,
+                          hasBuff,
+                        } = row;
+                        const rar = RT[d.r || 0];
+                        const rc = RH[d.r || 0];
+                        const lnText =
+                          d.ln < 0 ? '👤รอปลุก' : `${LN[d.ln].i}${LN[d.ln].n.replace('สาย', '')}`;
+                        const phText = d.p != null ? `${PI[d.p]}` : '';
+                        const phTitle = d.p != null ? `กายา${PH[d.p]}` : '';
+
+                        return (
+                          <tr
+                            key={vsIdx}
+                            className="rtRow"
+                            onClick={() => onSelectDisciple(vsIdx, category)}
+                          >
+                            <td className="rtNum rtMuted rtColId">{id}</td>
+                            <td className="rtName rtColName">
+                              <span className="rtNameCell" title={`${rar.n} · ${d.name || `#${id}`}`}>
+                                <span className="rtGradeDot">{rar.i}</span>
+                                <span className="rtNameText" style={{ color: rc }}>
+                                  {d.name || `#${id}`}
+                                </span>
+                              </span>
+                            </td>
+
+                            {groupTab === 'overview' && (
+                              <>
+                                <td className="rtLv rtColLvTier" title={`${TN[d.t]} Lv.${d.lv}`}>
+                                  <div className="rtLvTop">
+                                    <b>Lv.{d.lv}</b>{' '}
+                                    <span className="rtTierInline">{TN[d.t]}</span>
+                                  </div>
+                                  <div className="rtMiniBar xp">
+                                    <i style={{ width: `${xpPct}%` }} />
+                                  </div>
+                                </td>
+                                <td
+                                  className="rtLn rtColLn"
+                                  title={`${d.ln < 0 ? 'ยังไม่ตื่นสาย' : LN[d.ln].n}${phTitle ? ` · ${phTitle}` : ''}`}
+                                >
+                                  <span>{lnText}</span>
+                                  {phText && <span className="rtPh">{phText}</span>}
+                                </td>
+                                <td className="rtCenter rtColSt">
+                                  <span
+                                    className={`rtStBadge${d.ko ? ' isKo' : d.st === 'raid' ? ' isRaid' : d.st === 'heal' ? ' isHeal' : ''}`}
+                                  >
+                                    {stLabel}
+                                    {hasBuff ? '✨' : ''}
+                                  </span>
+                                </td>
+                                <td className="rtNum rtCp rtColCp">{cp.toLocaleString('en')}</td>
+                              </>
+                            )}
+
+                            {groupTab === 'stats' && (
+                              <>
+                                <td className="rtHp rtColHp">
+                                  <div className="rtHpTxt">
+                                    {curHp}/{maxHp}
+                                  </div>
+                                  <div className="rtMiniBar hp">
+                                    <i style={{ width: `${hpPct}%` }} />
+                                  </div>
+                                </td>
+                                <td className="rtNum rtColStat">{Math.round(stats[1])}</td>
+                                <td className="rtNum rtColStat">{Math.round(stats[2])}</td>
+                                <td className="rtNum rtColStat">{Math.round(stats[3])}</td>
+                                <td className="rtNum rtColStat">{Math.round(stats[4])}</td>
+                                <td className="rtNum rtColStat">{Math.round(stats[5])}</td>
+                              </>
+                            )}
+
+                            {groupTab === 'gearPill' && (
+                              <>
+                                <td className="rtLv rtColLvTier" title={`${TN[d.t]} Lv.${d.lv}`}>
+                                  <div className="rtLvTop">
+                                    <b>Lv.{d.lv}</b>{' '}
+                                    <span className="rtTierInline">{TN[d.t]}</span>
+                                  </div>
+                                  <div className="rtMiniBar xp">
+                                    <i style={{ width: `${xpPct}%` }} />
+                                  </div>
+                                </td>
+                                <td className="rtCenter rtEq rtColGear" title={`สวมใส่ ${eqCnt}/5 ชิ้น`}>
+                                  <span className="rtEqSlots">
+                                    {GEAR_SLOTS.map((sl) => {
+                                      const it = d.eq?.[sl];
+                                      return (
+                                        <span
+                                          key={sl}
+                                          className={`rtEqSlot${it ? ' on' : ''}`}
+                                          style={it ? { borderColor: GEAR_RARITY_COLOR[it.rarity] } : undefined}
+                                          title={
+                                            it
+                                              ? `${GEAR_SLOT_LABEL[sl]}: ${it.name}`
+                                              : `${GEAR_SLOT_LABEL[sl]}: ว่าง`
+                                          }
+                                        >
+                                          {GEAR_SLOT_ICON[sl]}
+                                        </span>
+                                      );
+                                    })}
+                                    <span className="rtEqCnt">{eqCnt}/5</span>
+                                  </span>
+                                </td>
+                                <td className="rtPill rtColPill">
+                                  {isMaxTier ? (
+                                    <span className="rtMaxTier">✨สูงสุด</span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className={`pillBtn rtPillBtn${!canPill ? ' off' : ''}`}
+                                      disabled={!lvReady}
+                                      title={
+                                        !lvReady
+                                          ? `ต้องถึง Lv.${needLv} ก่อนจึงจะทะลวงขั้นได้`
+                                          : canPill
+                                          ? `ทะลวงขั้น (${cost}🪙)`
+                                          : `ต้องใช้ ${cost}🪙 (เหรียญไม่พอ)`
+                                      }
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        engine.pillDisciple(vsIdx);
+                                        onRefresh();
+                                      }}
+                                    >
+                                      {lvReady ? `💊${cost}🪙` : `Lv.${needLv}`}
+                                    </button>
+                                  )}
+                                </td>
+                              </>
+                            )}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </section>
+          )}
+
+          {showVillagers && (
+            <section className="rosterSection isVillagerSection" aria-label="หมวดชาวบ้าน">
+              <div className="rosterSecBar">
+                <div className="rosterSecTitle">
+                  <span>👷 ชาวบ้านสำนัก</span>
+                  <small>
+                    {workerRows.length}/{engine.world.workCap} คน · ⚡ {workingWorkers}
+                    {restingWorkers > 0 ? ` · 💤 ${restingWorkers}` : ''}
+                  </small>
+                </div>
+                <div className="rosterSubTabs isVillagerFilters" role="tablist" aria-label="กรองความชำนาญชาวบ้าน">
+                  <button
+                    type="button"
+                    className={specFilter === 'all' ? 'on' : ''}
+                    onClick={() => setSpecFilter('all')}
+                  >
+                    ทั้งหมด ({workerRows.length})
+                  </button>
+                  {WORKER_SPECIALTY_LIST.map((sp) => (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      className={specFilter === sp.id ? 'on' : ''}
+                      onClick={() => setSpecFilter(sp.id)}
+                    >
+                      {sp.icon} {sp.name} ({specCounts[sp.id]})
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rosterTableWrap">
+                {filteredWorkers.length === 0 ? (
+                  <div className="rosterEmpty">
+                    ยังไม่มีชาวบ้านในความชำนาญนี้ — ทุกคนทำได้ทุกงาน และจะเก่งขึ้นตามงานที่ทำบ่อย
+                  </div>
+                ) : (
+                  <table className="rosterTable isVillagerTable">
+                    <thead>
+                      <tr>
+                        {vth('id', '#', 'เรียงตามลำดับชาวบ้าน', 'asc', 'rtNum rtColId')}
+                        {vth('name', 'ชาวบ้าน', 'เรียงตามชื่อชาวบ้าน', 'asc', 'rtName rtColName')}
+                        {vth('spec', 'ความชำนาญ', 'เรียงตามความชำนาญ', 'asc', 'rtLn rtColLn')}
+                        {vth('energy', 'กำลังกาย', 'เรียงตามกำลังกายคงเหลือ', 'desc', 'rtHp rtColHp')}
+                        {vth('status', 'สถานะ', 'เรียงตามสถานะงาน', 'asc', 'rtCenter rtColSt')}
+                        <th className="rtCenter rtColAct" title="สั่งพักหรือกลับไปทำงาน">
+                          <span className="rtSortBtn">สั่งงาน</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredWorkers.map((w) => {
+                        const energyColor =
+                          w.fat.energyPct <= 25
+                            ? '#ff7a68'
+                            : w.fat.energyPct <= 55
+                            ? '#ffd068'
+                            : '#55d86a';
+
+                        return (
+                          <tr
+                            key={w.vsIdx}
+                            className="rtRow"
+                            onClick={() => onSelectVillager(w.vsIdx, category)}
+                          >
+                            <td className="rtNum rtMuted rtColId">{w.id}</td>
+                            <td className="rtName rtColName">
+                              <span
+                                className="rtNameCell"
+                                title={`${w.meta.name} · ${w.ws.traitIcon} ${w.ws.trait} · ${w.meta.activity}`}
+                              >
+                                <span className="rtGradeDot">
+                                  {getVillagerFaceEmoji(w.v.profile, w.meta.name)}
+                                </span>
+                                <span className="rtNameText" style={{ color: w.specInfo.color }}>
+                                  {w.meta.name}
+                                </span>
+                              </span>
+                            </td>
+                            <td
+                              className="rtLn rtColLn"
+                              title={`${w.specInfo.fullName} · ${w.ws.traitIcon} ${w.ws.trait}`}
+                            >
+                              <span>
+                                {w.specInfo.icon}{' '}
+                                {w.specId === 'novice' ? 'ทุกงาน' : `${w.specInfo.name} ${w.specRank.title}`}
+                              </span>
+                              <span className="rtPh">{w.ws.traitIcon}</span>
+                            </td>
+                            <td className="rtHp rtColHp" title={`กำลังกาย ${Math.round(w.fat.stam)}/${Math.round(w.fat.maxSt)}`}>
+                              <div className="rtHpTxt">{w.fat.energyPct}%</div>
+                              <div className="rtMiniBar hp">
+                                <i style={{ width: `${w.fat.energyPct}%`, background: energyColor }} />
+                              </div>
+                            </td>
+                            <td className="rtCenter rtColSt" title={w.meta.activity}>
+                              <span
+                                className={`rtStBadge${
+                                  w.fat.isManualRest || w.fat.isResting
+                                    ? ' isHeal'
+                                    : w.fat.isLowStamSlow || w.fat.isTired
+                                    ? ' isKo'
+                                    : ''
+                                }`}
+                              >
+                                {w.fat.stateLabel}
+                              </span>
+                            </td>
+                            <td
+                              className="rtCenter rtColAct"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                className={`btn sm rtActBtn${w.fat.isManualRest ? '' : ' sec'}`}
+                                title={w.fat.isManualRest ? 'สั่งกลับไปทำงาน' : 'สั่งพักผ่อน'}
+                                onClick={() => {
+                                  engine.toggleVillagerRest(w.vsIdx);
+                                  onRefresh();
+                                }}
+                              >
+                                {w.fat.isManualRest ? '▶️ ลุย' : '💤 พัก'}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </section>
+          )}
         </div>
 
         <div className="cardFoot">
-          {totalPages > 1 && (
-            <div className="inlinePager">
+          {category !== 'villagers' && (
+            <>
               <button
                 type="button"
                 className="btn sec sm"
-                disabled={safePage <= 0}
-                onClick={() => setPage((p) => Math.max(0, p - 1))}
+                disabled={el.length === 0}
+                title="สวมใส่อาวุธและชุดที่ดีที่สุดจากคลังให้ศิษย์ทุกคนทันที"
+                onClick={() => {
+                  engine.autoEquipAll();
+                  onRefresh();
+                }}
               >
-                ◀
+                ⚡ จัดชุดทั้งสำนัก
               </button>
-              <span>
-                {safePage + 1}/{totalPages}
-              </span>
-              <button
-                type="button"
-                className="btn sec sm"
-                disabled={safePage >= totalPages - 1}
-                onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-              >
-                ▶
+              <button type="button" className="btn sm" onClick={onOpenRecruit}>
+                🎲 สุ่มรับศิษย์ ({engine.sect.q > 0 ? `ฟรี ${engine.sect.q}` : `${el.length}/${engine.world.eliteCap}`})
               </button>
-            </div>
+            </>
           )}
-          <button
-            type="button"
-            className="btn sec sm"
-            disabled={el.length === 0}
-            title="สวมใส่อาวุธและชุดที่ดีที่สุดจากคลังให้ศิษย์ทุกคนทันที"
-            onClick={() => {
-              engine.autoEquipAll();
-              onRefresh();
-            }}
-          >
-            ⚡ จัดชุดทั้งสำนัก
-          </button>
-          <button type="button" className="btn sm" onClick={onOpenRecruit}>
-            🎲 สุ่มรับศิษย์ ({engine.sect.q > 0 ? `ฟรี ${engine.sect.q}` : `${el.length}/${engine.world.eliteCap}`})
-          </button>
+          {category !== 'disciples' && (
+            <button type="button" className="btn sec sm" onClick={onOpenBuildings}>
+              🏗️ ตึกสำนัก
+            </button>
+          )}
           <button type="button" className="btn sec sm" onClick={onClose}>
             ปิด
           </button>
@@ -814,7 +1113,7 @@ interface DiscipleDetailModalProps {
   onRefresh: () => void;
 }
 
-const BAG_PAGE_SIZE = 4;
+const BAG_PAGE_SIZE = 5;
 
 export function DiscipleDetailModal({
   engine,
@@ -828,6 +1127,7 @@ export function DiscipleDetailModal({
   const [inspectSlot, setInspectSlot] = useState<GearSlot>('weapon');
   const [inspectSkillIdx, setInspectSkillIdx] = useState<number>(0);
   const [bagPage, setBagPage] = useState<number>(0);
+  const [selectedBagId, setSelectedBagId] = useState<string | null>(null);
 
   const v = engine.world.vs[vsIdx];
   if (v && !v.wk && !v.sx) {
@@ -863,6 +1163,7 @@ export function DiscipleDetailModal({
   const bagTotalPages = Math.max(1, Math.ceil(bagForSlot.length / BAG_PAGE_SIZE));
   const safeBagPage = Math.min(bagPage, bagTotalPages - 1);
   const pagedBag = bagForSlot.slice(safeBagPage * BAG_PAGE_SIZE, (safeBagPage + 1) * BAG_PAGE_SIZE);
+  const selectedBagItem = pagedBag.find((it) => it.id === selectedBagId) ?? pagedBag[0] ?? null;
 
   const actorMeta = engine.sect.getActorMeta(v);
   const hpCur = Math.max(0, Math.ceil(d.hp));
@@ -890,7 +1191,10 @@ export function DiscipleDetailModal({
               🪪 {d.name || `ศิษย์ #${engine.sect.eid(v)}`}{' '}
               <span style={{ fontSize: 11, opacity: 0.72 }}>#{engine.sect.eid(v)}</span>
             </h2>
-            <span className="detailCpPill">⚔️ CP {engine.sect.cp(d).toLocaleString('en')}</span>
+            <div className="detailHeadBadges">
+              <span className="detailRoleBadge isDisciple">🌟 ศิษย์เอก</span>
+              <span className="detailCpPill">⚔️ CP {engine.sect.cp(d).toLocaleString('en')}</span>
+            </div>
           </div>
 
           <div className="dhd">
@@ -1164,6 +1468,7 @@ export function DiscipleDetailModal({
                         onClick={() => {
                           setInspectSlot(sl);
                           setBagPage(0);
+                          setSelectedBagId(null);
                         }}
                       >
                         <span className="eqIc">{it ? it.icon : GEAR_SLOT_ICON[sl]}</span>
@@ -1260,58 +1565,147 @@ export function DiscipleDetailModal({
                 </div>
                 {bagForSlot.length === 0 ? (
                   <div style={{ fontSize: 10.5, opacity: 0.78, textAlign: 'center', padding: '6px 4px' }}>
-                    ยังไม่มี{GEAR_SLOT_LABEL[inspectSlot]}ในคลัง — กดปุ่ม &quot;🎲 หอสุ่ม&quot; เพื่อสุ่มยุทธภัณฑ์เพิ่ม
+                    ยังไม่มี{GEAR_SLOT_SHORT[inspectSlot]}ในคลัง — กดปุ่ม &quot;🎲 หอสุ่ม&quot; เพื่อสุ่มยุทธภัณฑ์เพิ่ม
                   </div>
                 ) : (
-                  <div className="inlineBagGrid">
-                    {pagedBag.map((it) => {
-                      const check = canEquipGear(d, it);
-                      const rc = GEAR_RARITY_COLOR[it.rarity];
-                      return (
-                        <div key={it.id} className={`inlineBagItem${!check.ok ? ' locked' : ''}`}>
-                          <div style={{ minWidth: 0 }}>
+                  <>
+                    <div className="vaultSlotGrid isMini">
+                      {Array.from({ length: BAG_PAGE_SIZE }).map((_, slotIdx) => {
+                        const it = pagedBag[slotIdx];
+                        if (!it) {
+                          return (
                             <div
-                              style={{
-                                fontSize: 10.5,
-                                fontWeight: 700,
-                                color: rc,
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                              }}
+                              key={`bag_empty_${slotIdx}`}
+                              className="vaultSlot isMini isEmpty"
+                              aria-hidden="true"
                             >
-                              {it.icon} {it.name}
+                              <span className="vaultSlotEmptyDot" />
                             </div>
-                            <div
-                              style={{
-                                fontSize: 9.5,
-                                color: '#ead8b6',
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                              }}
-                            >
-                              {formatGearStats(it.stats)}
-                              {!check.ok && check.reason ? ` · 🔒` : ''}
+                          );
+                        }
+                        const check = canEquipGear(d, it);
+                        const rc = GEAR_RARITY_COLOR[it.rarity];
+                        const score = gearScore(it);
+                        const curScore = inspectedItem ? gearScore(inspectedItem) : 0;
+                        const isUp = check.ok && score > curScore;
+                        const isSel = selectedBagItem?.id === it.id;
+                        const itemEl = it.element ? FORGE_ELEMENT_MAP[it.element] : null;
+                        const reqLn = it.slot === 'weapon' && it.ln != null ? LN[it.ln] : null;
+
+                        return (
+                          <button
+                            key={it.id}
+                            type="button"
+                            className={`vaultSlot isMini rarity-${it.rarity}${isSel ? ' isSelected' : ''}${
+                              !check.ok ? ' isLocked' : ''
+                            }`}
+                            style={{ '--rar-color': rc } as CSSProperties}
+                            title={`${it.name} · พลัง ${score}`}
+                            onClick={() => setSelectedBagId(it.id)}
+                          >
+                            <div className="vaultSlotTop">
+                              <span className="vaultSlotCorner">
+                                {reqLn ? reqLn.i : itemEl ? itemEl.glyph : ''}
+                              </span>
+                              {!check.ok ? (
+                                <span className="vaultSlotMark isLock">🔒</span>
+                              ) : isUp ? (
+                                <span className="vaultSlotMark isUp">▲</span>
+                              ) : null}
+                            </div>
+                            <span className="vaultSlotIcon" aria-hidden="true">
+                              {it.icon}
+                            </span>
+                            <div className="vaultSlotFoot">
+                              <span className="vaultSlotName" style={{ color: rc }}>
+                                {it.name}
+                              </span>
+                              <span className="vaultSlotPower">⚡{score}</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {selectedBagItem &&
+                      (() => {
+                        const selCheck = canEquipGear(d, selectedBagItem);
+                        const selRc = GEAR_RARITY_COLOR[selectedBagItem.rarity];
+                        const selScore = gearScore(selectedBagItem);
+                        const curScore = inspectedItem ? gearScore(inspectedItem) : 0;
+                        const diff = selScore - curScore;
+                        const salvageVal = gearSalvageValue(selectedBagItem);
+
+                        return (
+                          <div
+                            className="detailBagInspect"
+                            style={{ '--rar-color': selRc } as CSSProperties}
+                          >
+                            <div className="detailBagHead">
+                              <span className="detailBagTitle" style={{ color: selRc }}>
+                                {selectedBagItem.icon} {selectedBagItem.name}
+                              </span>
+                              <span className="vaultInspectRar" style={{ color: selRc }}>
+                                {GEAR_RARITY_NAME[selectedBagItem.rarity]} · พลัง {selScore}
+                              </span>
+                            </div>
+                            <div className="detailBagStats">
+                              {formatGearStats(selectedBagItem.stats)}
+                            </div>
+                            <div className="detailBagFoot">
+                              <span
+                                className={`forgeCmp ${
+                                  !selCheck.ok
+                                    ? 'isBlocked'
+                                    : !inspectedItem || diff > 0
+                                    ? 'isUp'
+                                    : diff < 0
+                                    ? 'isDown'
+                                    : 'isMuted'
+                                }`}
+                              >
+                                {!selCheck.ok
+                                  ? `🔒 ${selCheck.reason}`
+                                  : !inspectedItem
+                                  ? `✨ ช่องว่าง (+${selScore})`
+                                  : diff > 0
+                                  ? `▲ แกร่งกว่าเดิม +${diff}`
+                                  : diff < 0
+                                  ? `▼ เบากว่าเดิม ${diff}`
+                                  : '═ เท่ากับที่ใส่อยู่'}
+                              </span>
+                              <div className="forgeGearBtns">
+                                <button
+                                  type="button"
+                                  className="btn sm forgeMiniBtn"
+                                  disabled={!selCheck.ok}
+                                  title={selCheck.reason}
+                                  onClick={() => {
+                                    engine.equipGear(vsIdx, selectedBagItem.id);
+                                    onRefresh();
+                                  }}
+                                >
+                                  {inspectedItem ? 'สลับใส่' : 'สวมใส่'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn sec sm forgeMiniBtn"
+                                  onClick={() => {
+                                    const got = engine.salvageGear(selectedBagItem.id);
+                                    if (got > 0) {
+                                      engine.toast(`🔥 ขายคืนได้ +${got} 🪙`);
+                                      onRefresh();
+                                    }
+                                  }}
+                                >
+                                  ขาย +{salvageVal}🪙
+                                </button>
+                              </div>
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            className="btn sm"
-                            style={{ margin: 0, padding: '2px 8px', fontSize: 10, flexShrink: 0 }}
-                            disabled={!check.ok}
-                            title={check.reason}
-                            onClick={() => {
-                              engine.equipGear(vsIdx, it.id);
-                              onRefresh();
-                            }}
-                          >
-                            ใส่
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
+                        );
+                      })()}
+                  </>
                 )}
               </div>
             </>
@@ -1599,8 +1993,7 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
 interface MasterDetailModalProps {
   engine: SkySectEngine;
   eraText: string;
-  onOpenRoster: () => void;
-  onOpenVillagers: () => void;
+  onOpenRoster: (category?: RosterCategory) => void;
   onOpenRecruit: () => void;
   onOpenManage: () => void;
   onOpenBuildings: () => void;
@@ -1612,7 +2005,6 @@ export function MasterDetailModal({
   engine,
   eraText,
   onOpenRoster,
-  onOpenVillagers,
   onOpenRecruit,
   onOpenManage,
   onOpenBuildings,
@@ -1713,14 +2105,11 @@ export function MasterDetailModal({
               <span>🧭 บัญชาการด่วน</span>
             </div>
             <div className="cmdGrid">
-              <button type="button" className="cmdBtn" onClick={onOpenRoster}>
-                <span>📜 ทำเนียบศิษย์</span>
-                <small>{eliteCount}/{engine.world.eliteCap} คน</small>
-              </button>
-              <button type="button" className="cmdBtn" onClick={onOpenVillagers}>
-                <span>👷 ชาวบ้านสำนัก</span>
+              <button type="button" className="cmdBtn" onClick={() => onOpenRoster('all')}>
+                <span>👥 ทำเนียบสำนัก</span>
                 <small>
-                  {workerCount}/{engine.world.workCap} คน{restingWorkers > 0 ? ` · พัก ${restingWorkers}` : ''}
+                  🌟{eliteCount}/{engine.world.eliteCap} · 👷{workerCount}/{engine.world.workCap}
+                  {restingWorkers > 0 ? ` (พัก ${restingWorkers})` : ''}
                 </small>
               </button>
               <button type="button" className="cmdBtn" onClick={onOpenRecruit}>

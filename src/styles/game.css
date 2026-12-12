@@ -1629,25 +1629,97 @@ canvas {
   opacity: 1;
 }
 
-/* Roster & Disciple Table / Cards */
+/* Roster & Disciple / Villager Unified Table */
 .card.cardSteady.cardRoster,
 .card.cardRoster {
-  width: min(640px, 96vw);
-  height: min(444px, 92vh);
+  width: min(680px, 96vw);
+  height: min(540px, 92vh);
 }
 .rosterSortHint {
   opacity: 0.78;
   font-size: 10px;
 }
-.rosterTabs {
-  margin: 4px 0 0;
+.rosterCatTabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+  margin: 5px 0 0;
 }
 .rosterCardBody {
   flex: 1 1 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.rosterSection {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.rosterSection.isVillagerSection {
+  padding-top: 2px;
+}
+.rosterSecBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.rosterSecTitle {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffe49b;
+}
+.rosterSecTitle small {
+  font-size: 10px;
+  font-weight: 600;
+  color: #cbb68c;
+}
+.rosterSubTabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.rosterSubTabs.isVillagerFilters {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3px;
+  width: 100%;
+}
+.rosterSubTabs button {
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(180, 134, 56, 0.36);
+  background: rgba(24, 13, 5, 0.74);
+  color: #e2cca1;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+.rosterSubTabs button:hover {
+  border-color: rgba(255, 224, 130, 0.7);
+  color: #fff6dc;
+}
+.rosterSubTabs button.on {
+  background: #c79a44;
+  border-color: #ffe28a;
+  color: #241305;
 }
 .rosterTableWrap {
   width: 100%;
@@ -1776,6 +1848,31 @@ canvas {
 }
 .rosterTable .rtColPill {
   width: 19%;
+}
+.rosterTable.isVillagerTable .rtColId {
+  width: 6%;
+}
+.rosterTable.isVillagerTable .rtColName {
+  width: 24%;
+}
+.rosterTable.isVillagerTable .rtColLn {
+  width: 24%;
+}
+.rosterTable.isVillagerTable .rtColHp {
+  width: 14%;
+}
+.rosterTable.isVillagerTable .rtColSt {
+  width: 18%;
+}
+.rosterTable.isVillagerTable .rtColAct {
+  width: 14%;
+}
+.rtActBtn {
+  margin: 0;
+  padding: 2px 6px;
+  font-size: 9.5px;
+  line-height: 1.25;
+  white-space: nowrap;
 }
 .rosterTable .rtNum {
   text-align: right;
@@ -1957,6 +2054,14 @@ canvas {
     width: 14px;
     height: 14px;
     font-size: 8.5px;
+  }
+  .rosterSubTabs.isVillagerFilters button {
+    padding: 3px 2px;
+    font-size: 8.8px;
+  }
+  .rtActBtn {
+    padding: 2px 4px;
+    font-size: 8.8px;
   }
 }
 .dl {
@@ -3218,6 +3323,32 @@ canvas {
   text-align: left;
   font-size: clamp(14px, 3.6vw, 16.5px);
 }
+.detailHeadBadges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.detailRoleBadge {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.35;
+  border: 1px solid;
+  white-space: nowrap;
+}
+.detailRoleBadge.isDisciple {
+  background: rgba(164, 114, 34, 0.32);
+  border-color: rgba(255, 214, 102, 0.62);
+  color: #ffe8a3;
+}
+.detailRoleBadge.isVillager {
+  background: rgba(54, 124, 72, 0.32);
+  border-color: rgba(124, 224, 148, 0.56);
+  color: #ccf7d6;
+}
 .detailCpPill {
   flex-shrink: 0;
   padding: 2px 9px;
@@ -3395,25 +3526,6 @@ canvas {
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-.inlineBagGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
-}
-.inlineBagItem {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 4px 6px;
-  border-radius: 7px;
-  background: rgba(34, 19, 8, 0.68);
-  border: 1px solid rgba(199, 154, 68, 0.35);
-  min-width: 0;
-}
-.inlineBagItem.locked {
-  opacity: 0.65;
 }
 .inlinePager {
   display: inline-flex;
@@ -4341,9 +4453,11 @@ canvas {
     text-align: left;
   }
   .card.cardSteady,
-  .card.cardSteady.cardDetail,
-  .card.cardSteady.cardRoster {
+  .card.cardSteady.cardDetail {
     height: min(478px, 94vh);
+  }
+  .card.cardSteady.cardRoster {
+    height: min(540px, 94vh);
   }
   .card.cardCompact {
     height: auto;
@@ -4351,18 +4465,17 @@ canvas {
   }
 }
 
-/* ===== Ancient Five-Element Spirit Furnace & Armory Modal ===== */
+/* ===== Simple & Clean Spirit Forge & Armory Modal ===== */
 .card.cardSteady.cardForge {
-  width: min(680px, 96vw);
-  height: min(566px, 93vh);
+  width: min(740px, 96vw);
+  height: min(580px, 92vh);
   background:
     radial-gradient(circle at 50% 0%, rgba(218, 162, 66, 0.14), transparent 55%),
     linear-gradient(180deg, #3c2310 0%, #241307 100%);
   border: 1.5px solid #d6a84f;
   box-shadow:
     0 18px 46px rgba(6, 3, 1, 0.86),
-    inset 0 1px 0 rgba(255, 228, 152, 0.24),
-    inset 0 0 0 3px rgba(20, 10, 4, 0.45);
+    inset 0 1px 0 rgba(255, 228, 152, 0.24);
 }
 
 .forgeHead {
@@ -4370,33 +4483,25 @@ canvas {
   margin-bottom: 6px;
 }
 
-.forgeTitleRow {
+.forgeHeaderTop {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 10px;
+  flex-wrap: wrap;
 }
-.forgeTitleRow h2 {
+.forgeHeaderTop h2 {
   margin: 0;
   font-size: 16.5px;
-  letter-spacing: 0.04em;
+  line-height: 1.25;
   color: #ffe8a6;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
 }
-.forgeTitleRule {
-  flex: 1;
-  max-width: 96px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(226, 184, 96, 0.72), transparent);
-}
-
 .forgeResBar {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 7px;
-  margin-top: 3px;
-  font-size: 11.5px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: #e9d6ae;
 }
 .forgeResBar b {
@@ -4406,43 +4511,6 @@ canvas {
   opacity: 0.45;
 }
 
-.forgeTargetStrip {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 5px;
-  padding: 4px 9px;
-  border-radius: 7px;
-  background: rgba(18, 10, 4, 0.62);
-  border: 1px solid rgba(214, 168, 79, 0.3);
-  font-size: 11px;
-  color: #ffe49b;
-  text-align: left;
-}
-.forgeMutedNote {
-  color: #cdb68a;
-  font-size: 10.5px;
-}
-.forgeAlignBtn {
-  flex-shrink: 0;
-  padding: 2px 8px;
-  border-radius: 5px;
-  border: 1px solid rgba(236, 193, 100, 0.65);
-  background: rgba(154, 102, 32, 0.42);
-  color: #fff3cf;
-  font: inherit;
-  font-size: 10.5px;
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 0.16s ease, border-color 0.16s ease;
-}
-.forgeAlignBtn:hover {
-  background: rgba(196, 134, 44, 0.58);
-  border-color: #ffe28a;
-}
-
 .forgeNavTabs {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -4450,14 +4518,15 @@ canvas {
   margin-top: 6px;
 }
 .forgeNavTabs button {
-  padding: 5px 8px;
+  padding: 6px 10px;
   border-radius: 8px;
-  border: 1px solid rgba(186, 138, 56, 0.45);
+  border: 1px solid rgba(186, 138, 56, 0.42);
   background: rgba(20, 11, 4, 0.58);
   color: #dcc495;
   font: inherit;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
+  line-height: 1.3;
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
@@ -4470,46 +4539,35 @@ canvas {
   background: linear-gradient(180deg, #b88332 0%, #8b5b1c 100%);
   border-color: #ffe08a;
   color: #fff9e6;
-  box-shadow: inset 0 1px 0 rgba(255, 240, 188, 0.35);
 }
 
 .forgeBody {
   padding-right: 2px;
 }
 
-.forgeWorkspace {
+/* Simple Forge Tab */
+.forgeSimpleWrap {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
   text-align: left;
 }
 
-/* Altar Hero Grid */
-.forgeAltarPanel {
+.forgeBanner {
   display: grid;
-  grid-template-columns: 168px minmax(0, 1fr);
-  gap: 10px;
-  padding: 9px 10px;
-  border-radius: 10px;
-  background:
-    radial-gradient(circle at 22% 45%, rgba(214, 152, 56, 0.12), transparent 62%),
-    rgba(19, 10, 4, 0.72);
-  border: 1px solid rgba(214, 168, 79, 0.32);
-}
-
-.forgeCauldronCol {
-  display: flex;
-  flex-direction: column;
+  grid-template-columns: 102px minmax(0, 1fr);
+  gap: 12px;
   align-items: center;
-  justify-content: center;
-  gap: 3px;
-  border-right: 1px solid rgba(214, 168, 79, 0.2);
-  padding-right: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(18, 10, 4, 0.68);
+  border: 1px solid rgba(214, 168, 79, 0.28);
 }
 
 .forgeCauldronWrap {
-  width: 144px;
-  height: 144px;
+  width: 96px;
+  height: 96px;
+  margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4520,7 +4578,6 @@ canvas {
   height: 100%;
   overflow: visible;
 }
-
 .forgeSealRing {
   transform-origin: 90px 90px;
   animation: forgeRingSpin 26s linear infinite;
@@ -4528,253 +4585,120 @@ canvas {
 .forgeCauldronWrap.isForging .forgeSealRing {
   animation: forgeRingSpin 1.4s linear infinite;
 }
-
 .forgeFlameGroup {
   transform-origin: 90px 84px;
   animation: forgeFlameBreathe 2.3s ease-in-out infinite;
 }
 .forgeCauldronWrap.isForging .forgeFlameGroup {
-  animation: forgeFlameBurst 0.32s ease-out forwards;
+  animation: forgeFlameBurst 0.3s ease-out forwards;
 }
-
 .forgeHalo {
   transform-origin: 90px 86px;
   animation: forgeHaloPulse 3s ease-in-out infinite;
 }
-.forgeCauldronWrap.isPityReady .forgeHalo {
-  animation: forgeHaloPulse 1.4s ease-in-out infinite;
-}
-
 .forgeFlameGlyph {
   font-size: 16px;
   font-weight: 800;
   font-family: 'Noto Serif Thai', serif;
   opacity: 0.85;
 }
-
 .forgeEmber {
   opacity: 0;
   animation: forgeEmberRise 2.4s ease-out infinite;
 }
 .forgeEmber.e2 {
   animation-delay: 0.6s;
-  animation-duration: 2.1s;
 }
 .forgeEmber.e3 {
-  animation-delay: 1.15s;
-  animation-duration: 2.6s;
+  animation-delay: 1.2s;
 }
 .forgeEmber.e4 {
-  animation-delay: 1.75s;
-  animation-duration: 2s;
+  animation-delay: 1.8s;
 }
 
-.forgeCauldronCaption {
+.forgeBannerInfo {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 1px;
-  line-height: 1.25;
-}
-.forgeCauldronCaption b {
-  font-size: 12px;
-  letter-spacing: 0.02em;
-}
-.forgeCauldronCaption span {
-  font-size: 10px;
-  color: #d6be92;
-}
-
-/* Right Controls Column */
-.forgeControlsCol {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 5px;
   min-width: 0;
 }
+.forgeBannerTitle {
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: #ffe8a6;
+}
+.forgeBannerDesc {
+  font-size: 11px;
+  line-height: 1.38;
+  color: #d8c398;
+  margin-bottom: 2px;
+}
 
-.forgeHeatBox {
-  padding: 6px 8px;
-  border-radius: 7px;
-  background: rgba(34, 19, 8, 0.72);
-  border: 1px solid rgba(214, 168, 79, 0.28);
-}
-.forgeHeatBox.isReady {
-  border-color: #ffe07c;
-  background: linear-gradient(90deg, rgba(114, 72, 18, 0.55), rgba(44, 24, 9, 0.78));
-}
-.forgeHeatTop {
+.forgePityRow {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 6px;
-  margin-bottom: 5px;
+  gap: 8px;
 }
 .forgeLabel {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
-  color: #f3d58c;
-  white-space: nowrap;
+  color: #ffe49b;
 }
-.forgeHeatVal {
+.forgePitySub {
   font-size: 10.5px;
-  color: #e4cfa3;
-  text-align: right;
-}
-.forgeHeatVal b {
-  color: #fff6dc;
-}
-.forgeHeatBox.isReady .forgeHeatVal {
-  color: #ffe89e;
-  font-weight: 700;
-}
-.forgeHeatPips {
-  display: grid;
-  grid-template-columns: repeat(10, 1fr);
-  gap: 3px;
-}
-.forgeHeatPip {
-  height: 5px;
-  border-radius: 1px;
-  background: rgba(255, 226, 154, 0.14);
-  border: 1px solid rgba(214, 168, 79, 0.22);
-  transition: background-color 0.2s ease, opacity 0.2s ease;
-}
-.forgeHeatPip.on {
-  border-color: rgba(255, 245, 204, 0.65);
-}
-
-.forgeControlGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.forgeGroupHead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
-}
-.forgeGroupHint {
-  font-size: 10px;
-  color: #c9b082;
-}
-
-/* Five-Element Selector */
-.forgeElGrid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 4px;
-}
-.forgeElBtn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  padding: 5px 3px 4px;
-  border-radius: 7px;
-  border: 1px solid rgba(186, 140, 58, 0.34);
-  background: rgba(24, 14, 6, 0.72);
+  font-variant-numeric: tabular-nums;
   color: #dfcaa0;
-  font: inherit;
-  cursor: pointer;
-  transition: transform 0.14s ease, border-color 0.16s ease, background-color 0.16s ease;
 }
-.forgeElBtn:hover {
-  border-color: var(--el-primary);
-  background: rgba(42, 24, 10, 0.85);
+.forgePityBar {
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(255, 226, 154, 0.14);
+  overflow: hidden;
 }
-.forgeElBtn.on {
-  border-color: var(--el-primary);
-  background: linear-gradient(180deg, rgba(64, 38, 16, 0.92), rgba(28, 15, 6, 0.95));
-  box-shadow: inset 0 0 0 1px var(--el-glow);
-  transform: translateY(-1px);
-}
-.forgeElGlyph {
-  font-size: 14px;
-  line-height: 1.1;
-  font-weight: 800;
-  color: var(--el-primary);
-}
-.forgeElBtn.on .forgeElGlyph {
-  color: var(--el-core);
-}
-.forgeElName {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #fff4d8;
-  white-space: nowrap;
-}
-.forgeElBonus {
-  font-size: 8.8px;
-  color: #cdb68a;
-  white-space: nowrap;
-}
-.forgeElBtn.on .forgeElBonus {
-  color: var(--el-core);
+.forgePityFill {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.25s ease, background-color 0.25s ease;
 }
 
-/* Ancient Clay Mold & Lineage Seal */
-.forgeMoldRow {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 3px;
-}
-.forgeMoldBtn {
-  padding: 4px 2px;
-  border-radius: 6px;
-  border: 1px solid rgba(180, 134, 56, 0.34);
-  background: rgba(24, 14, 6, 0.72);
-  color: #dcc598;
-  font: inherit;
-  font-size: 10px;
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-.forgeMoldBtn:hover {
-  border-color: rgba(235, 192, 98, 0.7);
-  color: #fff6dc;
-}
-.forgeMoldBtn.on {
-  background: #b98634;
-  border-color: #ffe394;
-  color: #1f1004;
-}
-
-.forgeLineageRow {
+.forgeChipRow {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px;
-  padding-top: 2px;
-}
-.forgeLnBtn {
+  gap: 4px;
   flex: 1 1 auto;
-  padding: 3px 5px;
-  border-radius: 5px;
-  border: 1px solid rgba(176, 132, 58, 0.3);
-  background: rgba(34, 20, 9, 0.78);
-  color: #d8c094;
+}
+.forgeChip {
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(186, 140, 58, 0.36);
+  background: rgba(28, 16, 6, 0.78);
+  color: #e0caa0;
   font: inherit;
-  font-size: 9.8px;
+  font-size: 10.5px;
   font-weight: 700;
+  line-height: 1.35;
   white-space: nowrap;
   cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 }
-.forgeLnBtn.on {
-  border-color: #ffd875;
-  background: rgba(186, 128, 42, 0.45);
-  color: #fff5d4;
+.forgeChip:hover {
+  border-color: rgba(255, 224, 130, 0.72);
+  color: #fff6dc;
+}
+.forgeChip.on {
+  background: #c79a44;
+  border-color: #ffe28a;
+  color: #241204;
 }
 
-/* 3 Ritual Forging Actions */
+/* 3 Summon Buttons */
 .forgeRitualRow {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
+  gap: 8px;
 }
 .forgeRitualBtn {
   display: flex;
@@ -4782,23 +4706,19 @@ canvas {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  padding: 8px 6px;
+  padding: 9px 8px;
   border-radius: 9px;
   border: 1.5px solid #c79542;
   background: linear-gradient(180deg, #683e16 0%, #46270c 100%);
   color: #fff6dc;
   font: inherit;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 228, 152, 0.24);
   transition: transform 0.14s ease, border-color 0.16s ease, filter 0.16s ease;
 }
 .forgeRitualBtn:hover:not(:disabled) {
   transform: translateY(-1px);
   border-color: #ffe392;
   filter: brightness(1.08);
-}
-.forgeRitualBtn:active:not(:disabled) {
-  transform: translateY(0);
 }
 .forgeRitualBtn:disabled {
   opacity: 0.65;
@@ -4807,28 +4727,24 @@ canvas {
 .forgeRitualBtn.isFeatured {
   background: linear-gradient(180deg, #8b5519 0%, #5b330d 100%);
   border-color: #ffd970;
-  box-shadow:
-    0 3px 12px rgba(212, 146, 36, 0.26),
-    inset 0 1px 0 rgba(255, 236, 174, 0.36);
 }
 .forgeRitualBtn.isImperial {
   background: linear-gradient(180deg, #5d2b6c 0%, #441b3f 100%);
   border-color: #df9eff;
-  box-shadow:
-    0 3px 12px rgba(154, 72, 186, 0.26),
-    inset 0 1px 0 rgba(244, 206, 255, 0.28);
 }
 .forgeRitualBtn.isLow {
   opacity: 0.72;
 }
 .forgeRitualTitle {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 800;
+  line-height: 1.3;
   white-space: nowrap;
-  letter-spacing: 0.01em;
 }
 .forgeRitualCost {
-  font-size: 10px;
+  font-size: 10.5px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
   color: #ffe39b;
   white-space: nowrap;
 }
@@ -4836,26 +4752,34 @@ canvas {
   color: #f4d4ff;
 }
 
-/* Unveiled Relic Deck & Armory Plaques */
+.forgeNoteLine {
+  text-align: center;
+  font-size: 10.2px;
+  line-height: 1.35;
+  color: #ccb588;
+}
+
+/* Pull Results & Vault Gear Cards */
 .forgeRevealSection {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 7px 8px;
+  gap: 6px;
+  padding: 8px;
   border-radius: 9px;
-  background: rgba(16, 9, 3, 0.68);
-  border: 1px solid rgba(214, 168, 79, 0.32);
+  background: rgba(16, 9, 3, 0.62);
+  border: 1px solid rgba(214, 168, 79, 0.28);
 }
 .forgeRevealHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   font-size: 11px;
   font-weight: 700;
   color: #ffe49b;
 }
 .forgeClearBtn {
-  padding: 2px 8px;
+  padding: 2px 9px;
   border-radius: 5px;
   border: 1px solid rgba(214, 168, 79, 0.35);
   background: rgba(34, 19, 8, 0.7);
@@ -4873,130 +4797,129 @@ canvas {
 .forgeRelicGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 7px;
 }
 .forgeRelicGrid.isSingle {
-  grid-template-columns: minmax(0, 420px);
+  grid-template-columns: minmax(0, 440px);
   justify-content: center;
 }
 
-.forgeRelicCard {
+.forgeGearCard {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 6px;
-  padding: 7px 9px;
+  padding: 8px 10px;
   border-radius: 8px;
-  background: linear-gradient(180deg, rgba(35, 20, 9, 0.9) 0%, rgba(22, 12, 5, 0.94) 100%);
-  border: 1px solid rgba(214, 168, 79, 0.3);
-  border-left: 3px solid var(--rar-color, #d4a64a);
+  background: linear-gradient(180deg, rgba(35, 20, 9, 0.92) 0%, rgba(22, 12, 5, 0.96) 100%);
+  border: 1px solid color-mix(in srgb, var(--rar-color, #d4a64a) 40%, rgba(214, 168, 79, 0.22));
   min-width: 0;
   text-align: left;
 }
-.forgeRelicCard.isReveal {
-  animation: forgeRelicPop 0.24s ease-out both;
+.forgeGearCard.isReveal {
+  animation: forgeRelicPop 0.22s ease-out both;
 }
-.forgeRelicCard.rarity-3 {
+.forgeGearCard.rarity-3 {
   background:
-    radial-gradient(circle at 88% 18%, rgba(255, 214, 102, 0.16), transparent 55%),
-    linear-gradient(180deg, rgba(46, 28, 10, 0.94) 0%, rgba(26, 14, 5, 0.96) 100%);
-  border-color: rgba(255, 214, 102, 0.55);
+    radial-gradient(circle at 88% 18%, rgba(255, 214, 102, 0.14), transparent 55%),
+    linear-gradient(180deg, rgba(48, 29, 10, 0.95) 0%, rgba(26, 14, 5, 0.97) 100%);
+  border-color: rgba(255, 214, 102, 0.56);
 }
-.forgeRelicCard.isLocked {
-  opacity: 0.62;
+.forgeGearCard.isLocked {
+  opacity: 0.66;
 }
 
-.forgeRelicTop {
+.forgeGearTop {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
 }
-.forgeRelicTitleWrap {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-.forgeRelicIcon {
-  position: relative;
-  width: 28px;
-  height: 28px;
+.forgeGearIcon {
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
-  background: rgba(14, 8, 3, 0.72);
-  border: 1px solid rgba(214, 168, 79, 0.34);
+  border-radius: 7px;
+  background: rgba(14, 8, 3, 0.8);
+  border: 1px solid rgba(214, 168, 79, 0.42);
   font-size: 16px;
   line-height: 1;
 }
-.forgeRelicElMark {
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
-  width: 13px;
-  height: 13px;
-  border-radius: 3px;
-  background: #1c1006;
-  border: 1px solid;
-  font-style: normal;
-  font-size: 8.5px;
-  font-weight: 800;
-  line-height: 11px;
-  text-align: center;
-}
-.forgeRelicNameBlock {
+.forgeGearTitleCol {
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
-.forgeRelicName {
-  font-size: 11.5px;
-  line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.forgeGearNameRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
 }
-.forgeRelicMeta {
-  font-size: 9.8px;
-  color: #d0ba8f;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.forgeWaxSeal {
-  flex-shrink: 0;
-  padding: 1px 5px;
-  border-radius: 3px;
-  border: 1px solid;
-  background: rgba(18, 9, 4, 0.78);
-  font-size: 9.2px;
+.forgeGearName {
+  font-size: 12px;
   font-weight: 800;
-  letter-spacing: 0.03em;
+  line-height: 1.32;
+  overflow-wrap: anywhere;
+}
+.forgeGearRar {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 800;
   white-space: nowrap;
 }
+.forgeGearMeta {
+  font-size: 10px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  color: #cbb58a;
+}
 
-.forgeRelicBottom {
+.forgeGearStats {
+  font-size: 10.8px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  color: #fff3cf;
+}
+
+.forgeGearFoot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding-top: 4px;
+  padding-top: 5px;
   border-top: 1px solid rgba(214, 168, 79, 0.16);
 }
-.forgeRelicStats {
-  font-size: 10.2px;
-  color: #fff1c9;
+.forgeGearStatus {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 1 1 auto;
 }
-.forgeRelicBtns {
+.forgeCmp {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.forgeCmp.isUp {
+  color: #82f094;
+}
+.forgeCmp.isDown {
+  color: #f39989;
+}
+.forgeCmp.isBlocked {
+  color: #f5aa6e;
+}
+.forgeCmp.isMuted {
+  color: #bca67c;
+  font-weight: 500;
+}
+
+.forgeGearBtns {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -5004,18 +4927,10 @@ canvas {
 }
 .forgeMiniBtn {
   margin: 0;
-  padding: 2px 7px;
-  font-size: 10px;
+  padding: 3px 9px;
+  font-size: 10.5px;
+  line-height: 1.3;
   white-space: nowrap;
-}
-.forgeRelicDone {
-  font-size: 10px;
-  font-weight: 700;
-  color: #a9e89f;
-  white-space: nowrap;
-}
-.forgeRelicDone.isMuted {
-  color: #bda87f;
 }
 
 /* Vault Tab */
@@ -5024,42 +4939,101 @@ canvas {
   flex-direction: column;
   gap: 7px;
 }
-.forgeVaultBar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  flex-wrap: wrap;
-}
 .forgeVaultTabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
 }
 .forgeVaultTabs button {
-  padding: 3px 7px;
-  border-radius: 6px;
+  padding: 5px 4px;
+  border-radius: 7px;
   border: 1px solid rgba(180, 134, 56, 0.38);
   background: rgba(22, 12, 5, 0.72);
   color: #e2cca1;
   font: inherit;
   font-size: 10.5px;
   font-weight: 700;
-  white-space: nowrap;
+  line-height: 1.35;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  overflow: hidden;
   cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+.forgeVaultTabs button:hover {
+  border-color: rgba(255, 224, 130, 0.72);
+  color: #fff6dc;
 }
 .forgeVaultTabs button.on {
   background: #c79a44;
   color: #241305;
   border-color: #ffe28a;
 }
+.vaultTabText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vaultTabCnt {
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.86;
+  flex-shrink: 0;
+}
+
+.forgeLnGrid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+}
+.forgeLnGrid button {
+  padding: 4px 3px;
+  border-radius: 6px;
+  border: 1px solid rgba(180, 134, 56, 0.34);
+  background: rgba(22, 12, 5, 0.66);
+  color: #dec79b;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+.forgeLnGrid button:hover {
+  border-color: rgba(255, 224, 130, 0.68);
+  color: #fff6dc;
+}
+.forgeLnGrid button.on {
+  background: rgba(199, 154, 68, 0.92);
+  color: #241305;
+  border-color: #ffe28a;
+}
+
+.forgeVaultUtilBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
 .forgeVaultTools {
   display: flex;
   align-items: center;
   gap: 5px;
+  flex-wrap: wrap;
 }
+
 .forgeVaultEmpty {
-  padding: 32px 12px;
+  padding: 36px 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -5070,15 +5044,268 @@ canvas {
 .forgeVaultEmpty p {
   margin: 0;
 }
-.forgeRarityLegend {
+
+/* RPG Inventory Slot Grid (5x2) & Inspector */
+.vaultSlotGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.vaultSlot {
+  position: relative;
+  height: 88px;
+  padding: 5px 6px;
+  border-radius: 9px;
+  border: 1.5px solid color-mix(in srgb, var(--rar-color, #9b8a70) 52%, rgba(214, 168, 79, 0.25));
+  background: linear-gradient(180deg, rgba(38, 22, 10, 0.92) 0%, rgba(21, 11, 4, 0.96) 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.vaultSlot:hover:not(.isEmpty) {
+  transform: translateY(-1px);
+  border-color: var(--rar-color, #ffe28a);
+}
+.vaultSlot.rarity-2 {
+  background:
+    radial-gradient(circle at 50% 35%, rgba(182, 124, 255, 0.16), transparent 65%),
+    linear-gradient(180deg, rgba(42, 23, 18, 0.94) 0%, rgba(22, 12, 9, 0.97) 100%);
+}
+.vaultSlot.rarity-3 {
+  background:
+    radial-gradient(circle at 50% 35%, rgba(255, 214, 102, 0.22), transparent 66%),
+    linear-gradient(180deg, rgba(54, 33, 11, 0.95) 0%, rgba(26, 14, 5, 0.98) 100%);
+}
+.vaultSlot.isSelected {
+  border-color: #ffe89e;
+  box-shadow:
+    0 0 0 2px rgba(255, 226, 122, 0.42),
+    inset 0 0 12px rgba(255, 216, 108, 0.16);
+}
+.vaultSlot.isLocked {
+  opacity: 0.54;
+}
+.vaultSlot.isEmpty {
+  cursor: default;
+  border: 1px dashed rgba(186, 140, 58, 0.22);
+  background: rgba(16, 9, 3, 0.42);
+  justify-content: center;
+}
+.vaultSlotEmptyDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(186, 140, 58, 0.18);
+}
+
+.vaultSlotTop {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 9.5px;
+  line-height: 1;
+  min-height: 11px;
+}
+.vaultSlotCorner {
+  color: #e6cf9e;
+  font-weight: 700;
+}
+.vaultSlotMark {
+  font-size: 9px;
+  font-weight: 800;
+}
+.vaultSlotMark.isUp {
+  color: #7df08f;
+}
+.vaultSlotMark.isLock {
+  font-size: 9px;
+}
+
+.vaultSlotIcon {
+  font-size: 25px;
+  line-height: 1;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55));
+}
+
+.vaultSlotFoot {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+}
+.vaultSlotName {
+  width: 100%;
+  font-size: 9.2px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+.vaultSlotPower {
+  font-size: 9.2px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  color: #ffe28a;
+}
+
+/* Selected Item Inspector */
+.vaultInspector {
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(28, 16, 7, 0.94) 0%, rgba(18, 10, 4, 0.96) 100%);
+  border: 1px solid color-mix(in srgb, var(--rar-color, #d4a64a) 48%, rgba(214, 168, 79, 0.25));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+.vaultInspectMain {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.vaultInspectIcon {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  border-radius: 8px;
+  background: rgba(14, 8, 3, 0.85);
+  border: 1.5px solid rgba(214, 168, 79, 0.45);
+  font-size: 22px;
+  line-height: 1;
+}
+.vaultInspectBody {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.vaultInspectHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.vaultInspectHead b {
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.vaultInspectRar {
+  font-size: 10.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.vaultInspectMeta {
+  font-size: 10.2px;
+  color: #cdb58a;
+  line-height: 1.35;
+}
+.vaultInspectStats {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #fff3cf;
+  line-height: 1.38;
+}
+.vaultSlotGrid.isMini {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+.vaultSlot.isMini {
+  height: 72px;
+  padding: 4px;
+  border-radius: 8px;
+}
+.vaultSlot.isMini .vaultSlotIcon {
+  font-size: 20px;
+}
+
+.cardEquipBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(214, 168, 79, 0.16);
+}
+.cardEquipMeta {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.cardDiscipleSelect {
+  width: 100%;
+  max-width: 245px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(214, 168, 79, 0.42);
+  background: #1a0e04;
+  color: #fff4d8;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.cardDiscipleSelect:focus {
+  outline: none;
+  border-color: #ffe28a;
+}
+
+.detailBagInspect {
+  margin-top: 6px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: rgba(20, 11, 4, 0.9);
+  border: 1px solid color-mix(in srgb, var(--rar-color, #d4a64a) 48%, rgba(214, 168, 79, 0.25));
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+.detailBagHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.detailBagTitle {
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.detailBagStats {
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #fff3cf;
+  line-height: 1.38;
+}
+.detailBagFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
   padding-top: 4px;
-  font-size: 10px;
-  font-weight: 700;
-  opacity: 0.85;
+  border-top: 1px solid rgba(214, 168, 79, 0.14);
 }
 
 @keyframes forgeRingSpin {
@@ -5151,30 +5378,55 @@ canvas {
 
 @media (max-width: 560px) {
   .card.cardSteady.cardForge {
-    height: min(590px, 95vh);
+    height: min(620px, 95vh);
   }
-  .forgeAltarPanel {
+  .forgeBanner {
     grid-template-columns: 1fr;
     gap: 8px;
   }
-  .forgeCauldronCol {
-    border-right: none;
-    border-bottom: 1px solid rgba(214, 168, 79, 0.2);
-    padding-right: 0;
-    padding-bottom: 6px;
-  }
   .forgeCauldronWrap {
-    width: 112px;
-    height: 112px;
-  }
-  .forgeMoldRow {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 80px;
+    height: 80px;
   }
   .forgeRitualRow {
     grid-template-columns: 1fr;
   }
   .forgeRelicGrid {
     grid-template-columns: 1fr;
+  }
+  .vaultSlotGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .vaultSlotGrid.isMini {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .vaultSlot {
+    height: 78px;
+  }
+  .vaultSlot.isMini {
+    height: 64px;
+    padding: 3px;
+  }
+  .forgeVaultTabs button {
+    flex-direction: column;
+    gap: 0;
+    padding: 3px 2px;
+    font-size: 9.2px;
+  }
+  .vaultTabCnt {
+    font-size: 8.5px;
+  }
+  .forgeLnGrid button {
+    padding: 3px 2px;
+    font-size: 9px;
+  }
+  .cardEquipBar {
+    flex-wrap: wrap;
+  }
+  .cardDiscipleSelect {
+    max-width: 100%;
   }
 }
 
@@ -5183,7 +5435,7 @@ canvas {
   .forgeFlameGroup,
   .forgeHalo,
   .forgeEmber,
-  .forgeRelicCard.isReveal {
+  .forgeGearCard.isReveal {
     animation: none;
   }
 }
@@ -5290,111 +5542,7 @@ canvas {
   filter: brightness(1.16);
 }
 
-.forgeAssignStrip {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  margin-top: 6px;
-  padding: 5px 8px;
-  border-radius: 8px;
-  background: rgba(30, 17, 7, 0.72);
-  border: 1px solid rgba(214, 168, 79, 0.3);
-}
-.forgeAssignHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 10.5px;
-  color: #f6e7c8;
-  flex-wrap: wrap;
-}
-.forgeAssignChips {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 4px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-  scrollbar-width: thin;
-}
-.forgeAssignChip {
-  flex-shrink: 0;
-  border: 1px solid rgba(199, 154, 68, 0.36);
-  background: rgba(20, 11, 4, 0.76);
-  color: #e6d3ad;
-  border-radius: 6px;
-  padding: 2px 7px;
-  font: inherit;
-  font-size: 10px;
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background 0.12s, border-color 0.12s, color 0.12s;
-}
-.forgeAssignChip:hover {
-  border-color: rgba(255, 224, 130, 0.72);
-  color: #fff6dc;
-}
-.forgeAssignChip.on {
-  background: linear-gradient(180deg, rgba(226, 165, 52, 0.92), rgba(164, 108, 24, 0.94));
-  border-color: #ffe28a;
-  color: #241204;
-}
 
-.forgeCardDrawer {
-  margin-top: 5px;
-  padding: 5px 6px;
-  border-radius: 7px;
-  background: rgba(16, 9, 4, 0.85);
-  border: 1px solid rgba(214, 168, 79, 0.3);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 132px;
-  overflow-y: auto;
-}
-.forgeCardDrawerEmpty {
-  font-size: 10px;
-  color: #cbb68a;
-  text-align: center;
-  padding: 3px 4px;
-}
-.forgeCardDrawerRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 10px;
-  color: #f6e7c8;
-  padding: 2px 0;
-  border-bottom: 1px solid rgba(214, 168, 79, 0.12);
-}
-.forgeCardDrawerRow:last-child {
-  border-bottom: none;
-}
-.forgeDrawerWho {
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.forgeDrawerCur {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #cfb98e;
-  font-size: 9.5px;
-}
-.forgeDiffPos {
-  font-style: normal;
-  font-weight: 800;
-  color: #7ff08f;
-}
-.forgeDiffNeg {
-  font-style: normal;
-  font-weight: 700;
-  color: #f49080;
-}
 
 .detailWeaponJump {
   width: 100%;
