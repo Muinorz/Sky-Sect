@@ -430,23 +430,53 @@ export function buildIslandCore(scene: THREE.Scene) {
 }
 
 export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number) {
-  // Ancient mossy carved octagonal limestone spirit fountain (sunk cleanly into turf)
-  mkMesh(gCyl(0.62, 0.66, 0.08, 8), 0x9c9480, FX, 0.025, FZ, scene, 0, {
-    roughness: 0.86,
+  // Ancient mossy carved octagonal limestone spirit fountain (weathered & chipped to match ruined structures)
+  mkMesh(gCyl(0.62, 0.66, 0.08, 8), 0x7c7462, FX, 0.025, FZ, scene, 0, {
+    roughness: 0.9,
     metalness: 0.04,
     tex: 'stone',
   });
-  mkMesh(gCyl(0.52, 0.56, 0.065, 8), 0xb7ae9b, FX, 0.082, FZ, scene, 0, {
-    roughness: 0.84,
+  mkMesh(gCyl(0.51, 0.55, 0.065, 8), 0x9c9480, FX, 0.082, FZ, scene, 0, {
+    roughness: 0.88,
     metalness: 0.04,
     tex: 'stone',
   });
+  const wCols = [0x8c8474, 0x766e60, 0x615a4f];
   for (let k = 0; k < 8; k++) {
     const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
     const px = FX + Math.cos(a) * 0.48;
     const pz = FZ + Math.sin(a) * 0.48;
-    mkMesh(gCyl(0.024, 0.028, 0.11, 6), 0xc2b8a3, px, 0.12, pz, scene, 0, { tex: 'stone' });
-    mkMesh(gOcta(0.026, 0), 0xa89f8c, px, 0.184, pz, scene, 0, { tex: 'stone' });
+    const isBroken = k === 1 || k === 4 || k === 6;
+    const postH = isBroken ? 0.055 : 0.11;
+    const post = mkMesh(
+      gCyl(0.024, 0.028, postH, 6),
+      isBroken ? pick(wCols) : 0xb3a994,
+      px,
+      0.068 + postH * 0.5,
+      pz,
+      scene,
+      0,
+      { roughness: 0.9, tex: 'stone' }
+    );
+    post.rotation.z = rnd(-0.09, 0.09);
+    post.rotation.x = rnd(-0.07, 0.07);
+    if (!isBroken) {
+      mkMesh(gOcta(0.026, 0), 0x9b927f, px, 0.184, pz, scene, 0, { tex: 'stone' });
+    } else {
+      // Fallen rubble shard & creeping moss patch beside broken balustrade post
+      const shard = mkMesh(gDodeca(0.026, 0), pick(wCols), FX + Math.cos(a) * 0.56, 0.036, FZ + Math.sin(a) * 0.56, scene, 0, {
+        roughness: 0.92,
+        flatShading: true,
+        tex: 'stone',
+      });
+      shard.scale.set(1.2, 0.65, 0.95);
+      shard.rotation.set(0.3, k, 0.2);
+      const moss = mkMesh(gIco(0.042, 0), pick([0x3d7236, 0x4b8540]), FX + Math.cos(a) * 0.53, 0.072, FZ + Math.sin(a) * 0.53, scene, 0, {
+        roughness: 0.92,
+        tex: 'none',
+      });
+      moss.scale.set(1.2, 0.45, 1.1);
+    }
   }
 
   const pool = mkMesh(gCyl(0.42, 0.42, 0.03, 8), 0x3ac0ff, FX, 0.106, FZ, scene, 0x0d6890, {

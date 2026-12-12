@@ -478,6 +478,7 @@ interface SettingsModalProps {
   onRefresh: () => void;
   onClose: () => void;
   onOpenHowToPlay: () => void;
+  onReturnHome: () => void;
 }
 
 export function SettingsModal({
@@ -490,6 +491,7 @@ export function SettingsModal({
   onRefresh,
   onClose,
   onOpenHowToPlay,
+  onReturnHome,
 }: SettingsModalProps) {
   const [mvol, setMvol] = useState(engine.audio.mvol);
   const [svol, setSvol] = useState(engine.audio.svol);
@@ -698,9 +700,12 @@ export function SettingsModal({
           )}
         </div>
 
-        <div className="cardFoot">
+        <div className="cardFoot" style={{ display: 'flex', justifyContent: 'center', gap: 8 }}>
+          <button type="button" className="btn sec sm" onClick={onReturnHome}>
+            🏠 กลับหน้าแรก
+          </button>
           <button type="button" className="btn sm" onClick={onClose}>
-            กลับสู่เกม
+            ▶ กลับสู่เกม
           </button>
         </div>
       </div>

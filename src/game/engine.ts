@@ -12,8 +12,6 @@ import {
   STORY_ORDER,
   WORKER_CRAFTS,
   WORKER_TRAIN_CRAFT,
-  WORKER_TRAIT_COST,
-  WORKER_TRAITS,
   computeWorkerSpecialty,
   getWorkerCraftNextThreshold,
   getWorkerCraftRank,
@@ -110,6 +108,7 @@ export interface HudSnapshot {
   tiredWorkersCount: number;
   popE: number;
   eliteCap: number;
+  totalPopCap: number;
   xrOn: boolean;
   labelMode: SectLabelMode;
   camMode: 'pan' | 'orbit';
@@ -119,6 +118,14 @@ export interface HudSnapshot {
   zoneUnlockReqLv: number;
   zonePrevKilled: boolean;
   maxDiscipleLv: number;
+  nextLockedZone: {
+    idx: number;
+    name: string;
+    lr: string;
+    reqLv: number;
+    prevKilled: boolean;
+    maxLv: number;
+  } | null;
   questText: string;
   questReward: number;
   questDone: boolean;
@@ -131,6 +138,20 @@ export interface HudSnapshot {
   storyCount: number;
   unreadStoryCount: number;
   versionTick: number;
+  followedActor: FollowedActorHud | null;
+}
+
+export interface FollowedActorHud {
+  kind: 'disciple' | 'villager' | 'master';
+  vsIdx?: number;
+  name: string;
+  icon: string;
+  sub: string;
+  activity: string;
+  color: string;
+  pct: number;
+  barKind: 'hp' | 'stam' | 'none';
+  barLabel: string;
 }
 
 export type SelectedActor =
@@ -222,6 +243,9 @@ export class SkySectEngine {
   private hoverX = -9999;
   private hoverY = -9999;
   private hoverActive = false;
+  private modalOpen = false;
+  private followedActor: SelectedActor | null = null;
+  private popRoot!: HTMLDivElement;
 
   // Reusable projection vector for floating pops / tap rescue / overhead labels & picking
   private _proj = new THREE.Vector3();
@@ -284,6 +308,7 @@ export class SkySectEngine {
     lastColor: string;
     lastMaster: boolean;
     lastVillager: boolean;
+    lastFollowed: boolean;
     lastHpShow: boolean;
     lastHpNumShow: boolean;
     lastHpNum: string;
@@ -439,6 +464,10 @@ export class SkySectEngine {
     this.dmgRoot = document.createElement('div');
     this.dmgRoot.id = 'dmgLayer';
     this.container.appendChild(this.dmgRoot);
+
+    this.popRoot = document.createElement('div');
+    this.popRoot.id = 'popLayer';
+    this.container.appendChild(this.popRoot);
 
     // Scene & Painted Shan Shui Sky Backdrop + Environment IBL
     this.scene = new THREE.Scene();
@@ -814,6 +843,10 @@ export class SkySectEngine {
   private cleanupListeners: () => void = () => {};
 
   private applyScreenPan(dxPx: number, dyPx: number): void {
+    if (this.followedActor && (Math.abs(dxPx) > 0.5 || Math.abs(dyPx) > 0.5)) {
+      this.followedActor = null;
+      this.emitHud();
+    }
     const scale = (this.cam.right - this.cam.left) / (this._fw || window.innerWidth);
     const zoomComp = this.uz < 1 ? Math.pow(1 / Math.max(0.12, this.uz), 0.62) : 1;
     const step = scale * zoomComp;
@@ -988,13 +1021,17 @@ export class SkySectEngine {
     }
 
     if (pickedActor) {
-      if (pickedActor.kind === 'disciple') {
-        const v = this.world.vs[pickedActor.vsIdx];
-        if (v && !v.wk) this.sect.ensureDiscipleInitialized(v, pickedActor.vsIdx);
-      }
       this.audio.sfx('ui');
-      this.selectedBuilding = null;
-      this.cb.onSelectActor(pickedActor);
+      const isSame =
+        this.followedActor &&
+        this.followedActor.kind === pickedActor.kind &&
+        (pickedActor.kind === 'master' ||
+          (this.followedActor.kind !== 'master' && this.followedActor.vsIdx === pickedActor.vsIdx));
+      if (isSame) {
+        this.stopFollowing();
+      } else {
+        this.followActor(pickedActor);
+      }
       return;
     }
 
@@ -1199,7 +1236,19 @@ export class SkySectEngine {
     }
   }
 
+  public setModalOpen(open: boolean): void {
+    this.modalOpen = open;
+    if (open) {
+      this.popRoot.style.display = 'none';
+      this.popRoot.replaceChildren();
+      this.popCount = 0;
+    } else {
+      this.popRoot.style.display = 'block';
+    }
+  }
+
   public pop(x: number, z: number, text: string): void {
+    if (this.modalOpen) return;
     const zoomR = this.getZoomOutRatio();
     if (this.labelMode === 'off' && text.length <= 4) return;
     if (zoomR >= 1.32 && text.length <= 4) return;
@@ -1207,13 +1256,17 @@ export class SkySectEngine {
     this._proj.set(x, 1.5, z).project(this.cam);
     if (this._proj.z < -1 || this._proj.z > 1 || Math.abs(this._proj.x) > 1 || Math.abs(this._proj.y) > 1) return;
     this.popCount++;
-    setTimeout(() => this.popCount--, 850);
+    setTimeout(() => {
+      this.popCount = Math.max(0, this.popCount - 1);
+    }, 850);
+    const vw = this._fw || this.container.clientWidth || window.innerWidth;
+    const vh = this._fh || this.container.clientHeight || window.innerHeight;
     const d = document.createElement('div');
     d.textContent = text;
-    d.style.cssText = `position:fixed;left:${((this._proj.x + 1) / 2) * window.innerWidth}px;top:${
-      ((1 - this._proj.y) / 2) * window.innerHeight
-    }px;font:700 ${text.length > 4 ? 10.5 : 13.5}px/1 "Noto Sans Thai",sans-serif;color:#fff6d8;text-shadow:0 1px 0 #000,0 2px 5px rgba(0,0,0,.72);white-space:nowrap;translate:-50% 0;pointer-events:none;transition:all 0.85s;z-index:5`;
-    document.body.appendChild(d);
+    d.style.cssText = `position:fixed;left:${((this._proj.x + 1) / 2) * vw}px;top:${
+      ((1 - this._proj.y) / 2) * vh
+    }px;font:700 ${text.length > 4 ? 10.5 : 13.5}px/1 "Noto Sans Thai",sans-serif;color:#fff6d8;text-shadow:0 1px 0 #000,0 2px 5px rgba(0,0,0,.72);white-space:nowrap;translate:-50% 0;pointer-events:none;transition:transform 0.85s ease-out,opacity 0.85s ease-out`;
+    this.popRoot.appendChild(d);
     requestAnimationFrame(() => {
       d.style.transform = 'translateY(-28px)';
       d.style.opacity = '0';
@@ -1300,6 +1353,7 @@ export class SkySectEngine {
     this.main = Math.floor(Math.random() * 1_000_000);
     this.run = true;
     this.pz = false;
+    this.followedActor = null;
     this.world.ensureCamp();
     this.triggerStory(0);
     this.emitHud();
@@ -1308,6 +1362,7 @@ export class SkySectEngine {
   public continueSavedGame(): void {
     const d = this.ld;
     if (!d) return;
+    this.followedActor = null;
     this.audio.unlock();
     this.audio.startMusic();
     this.gems = d.gems ?? 150;
@@ -1508,6 +1563,7 @@ export class SkySectEngine {
   public focusZone(vi: number): void {
     const z = this.sect.IS[vi];
     if (!z) return;
+    this.followedActor = null;
     this.sect.vi = vi;
     this.panXT = z.p[0];
     this.panZT = z.p[2];
@@ -1516,6 +1572,7 @@ export class SkySectEngine {
   }
 
   public setViewIsland(v: number): void {
+    this.followedActor = null;
     if (v) {
       const idx = Math.min(this.sect.vi, Math.max(0, this.sect.st.un - 1));
       this.focusZone(idx);
@@ -1564,6 +1621,10 @@ export class SkySectEngine {
   }
 
   public recruitDirectDisciple(): { vsIdx: number; d: DiscipleData } | null {
+    if (this.world.vs.length >= this.world.totalPopCap) {
+      this.toast(`🏠 สำนักเต็มแล้ว (ศิษย์ + ชาวบ้าน สูงสุด ${this.world.totalPopCap} คน)`);
+      return null;
+    }
     if (this.sect.el_().length >= this.world.eliteCap) {
       this.toast('🏠 ศิษย์เอกเต็มจำนวนแล้ว — อัปเกรดเรือนพักศิษย์เพื่อเพิ่มที่ว่าง');
       return null;
@@ -1588,9 +1649,13 @@ export class SkySectEngine {
   }
 
   public recruitDirectVillager(): { vsIdx: number } | null {
+    if (this.world.vs.length >= this.world.totalPopCap) {
+      this.toast(`🏠 สำนักเต็มแล้ว (ศิษย์ + ชาวบ้าน สูงสุด ${this.world.totalPopCap} คน)`);
+      return null;
+    }
     const nw = this.world.vs.filter((q) => q.wk).length;
     if (nw >= this.world.workCap) {
-      this.toast('🏠 ชาวบ้านเต็มจำนวนแล้ว — สร้าง/อัปเกรดเรือนพำนักชาวบ้านเพื่อเพิ่มที่ว่าง');
+      this.toast('🏠 ชาวบ้านเต็มจำนวนแล้ว');
       return null;
     }
     const cost = nw < 2 ? 0 : 20;
@@ -1607,37 +1672,6 @@ export class SkySectEngine {
     this.toast(`👷 ต้อนรับชาวบ้าน ${v.name || 'คนใหม่'} เข้าสำนักแล้ว!`);
     this.emitHud();
     return { vsIdx: this.world.vs.indexOf(v) };
-  }
-
-  public chooseDiscipleLineage(vsIdx: number, nextLn: 0 | 1 | 2 | 3 | 4): boolean {
-    const v = this.world.vs[vsIdx];
-    if (!v || v.wk) return false;
-    const ok = this.sect.chooseDiscipleLineage(v, nextLn);
-    if (ok) {
-      this.sect.mNext('raise');
-      this.emitHud();
-      this.saveGame(false);
-    }
-    return ok;
-  }
-
-  public setVillagerTrait(vsIdx: number, traitIdx: number): boolean {
-    const v = this.world.vs[vsIdx];
-    if (!v || !v.wk) return false;
-    const ws = this.world.ensureWorkerStats(v);
-    if (ws.traitIdx === traitIdx) return false;
-    if (this.gems < WORKER_TRAIT_COST) {
-      this.toast(`🪙 เหรียญไม่พอ (ต้องการ ${WORKER_TRAIT_COST} 🪙)`);
-      return false;
-    }
-    this.gems -= WORKER_TRAIT_COST;
-    this.world.applyWorkerTrait(v, traitIdx);
-    const tr = WORKER_TRAITS[Math.max(0, Math.min(WORKER_TRAITS.length - 1, traitIdx))];
-    this.audio.sfx('lvl');
-    this.toast(`📜 ${v.name || 'ชาวบ้าน'} เปลี่ยนนิสัยถนัดเป็น ${tr.icon} ${tr.trait}!`);
-    this.emitHud();
-    this.saveGame(false);
-    return true;
   }
 
   public trainVillagerCraft(vsIdx: number, craft: WorkerCraftKey): boolean {
@@ -1703,19 +1737,64 @@ export class SkySectEngine {
     return ok;
   }
 
+  private getActorWorldPos(actor: SelectedActor): THREE.Vector3 | null {
+    if (actor.kind === 'master') {
+      return this.sect.MA.grp.visible ? this.sect.MA.grp.position : null;
+    }
+    const v = this.world.vs[actor.vsIdx];
+    if (!v) return null;
+    if (v.av2?.grp.visible) return v.av2.grp.position;
+    if (v.av2?.lod?.visible) return v.av2.lod.position;
+    return v.m.position;
+  }
+
+  public followActor(actor: SelectedActor | null): void {
+    this.followedActor = actor;
+    if (actor) {
+      if (actor.kind === 'disciple') {
+        const v = this.world.vs[actor.vsIdx];
+        if (v && !v.wk) {
+          this.sect.ensureDiscipleInitialized(v, actor.vsIdx);
+          if (v.sx?.st === 'raid' && v.sx.isl >= 0) {
+            this.sect.vi = v.sx.isl;
+          }
+        }
+      }
+      const pos = this.getActorWorldPos(actor);
+      if (pos) {
+        this.panXT = pos.x;
+        this.panZT = pos.z;
+        this.clampPan();
+        const fv = actor.kind !== 'master' ? this.world.vs[actor.vsIdx] : null;
+        const label =
+          actor.kind === 'master'
+            ? 'ท่านอาจารย์'
+            : fv?.wk
+            ? fv.name || 'ชาวบ้าน'
+            : fv?.sx?.name || `#${fv ? this.sect.eid(fv) : ''}`;
+        this.pop(pos.x, pos.z, `👁️ ติดตาม ${label}`);
+      }
+      this.selectedBuilding = null;
+    }
+    this.emitHud();
+  }
+
+  public stopFollowing(): void {
+    if (!this.followedActor) return;
+    this.followedActor = null;
+    this.emitHud();
+  }
+
+  public openFollowedActorInfo(): void {
+    if (!this.followedActor) return;
+    this.audio.sfx('ui');
+    this.cb.onSelectActor(this.followedActor);
+  }
+
   public viewDiscipleInScene(vsIdx: number): void {
     const v = this.world.vs[vsIdx];
     if (!v) return;
-    if (v.sx?.st === 'raid' && v.sx.isl >= 0) {
-      this.sect.vi = v.sx.isl;
-    }
-    const pos = v.av2?.grp.visible ? v.av2.grp.position : v.m.position;
-    this.panXT = pos.x;
-    this.panZT = pos.z;
-    this.clampPan();
-    const label = v.wk ? v.name || 'ชาวบ้าน' : v.sx?.name || `#${this.sect.eid(v)}`;
-    this.pop(pos.x, pos.z, `👁️ ${label}`);
-    this.emitHud();
+    this.followActor(v.wk ? { kind: 'villager', vsIdx } : { kind: 'disciple', vsIdx });
   }
 
   public toggleVillagerRest(vsIdx: number): void {
@@ -1751,25 +1830,53 @@ export class SkySectEngine {
     this.emitHud();
   }
 
+  public enqueueBuildGoal(t: number): boolean {
+    const ok = this.sect.enqueueBuildGoal(t);
+    if (ok) {
+      const bName = BUILDING_INFO[t]?.n || 'อาคาร';
+      const qLen = this.sect.getBuildQueue().length;
+      if (this.sect.st.au[2] && !this.world.job) {
+        this.world.plan(false, undefined);
+      }
+      this.toast(`📋 เพิ่ม ${bName} เข้าคิวสร้าง (#${qLen})`);
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return ok;
+  }
+
+  public removeBuildQueueAt(idx: number): void {
+    this.sect.removeBuildQueueAt(idx);
+    this.emitHud();
+    this.saveGame(false);
+  }
+
+  public clearBuildQueue(): void {
+    this.sect.clearBuildQueue();
+    this.emitHud();
+    this.saveGame(false);
+  }
+
   public startBuildNow(t: number): boolean {
     if (this.world.job) {
-      this.sect.setBuildGoal(t);
-      const bName = BUILDING_INFO[t]?.n || 'อาคาร';
-      this.toast(`📌 ตั้ง ${bName} เป็นเป้าหมายถัดไปหลังสร้างหลังนี้เสร็จ`);
+      const ok = this.sect.enqueueBuildGoal(t);
+      if (ok) {
+        const bName = BUILDING_INFO[t]?.n || 'อาคาร';
+        this.toast(`📋 เพิ่ม ${bName} เข้าคิวต่อหลังสร้างหลังนี้เสร็จ`);
+      }
       this.emitHud();
       return false;
     }
     const plan = this.sect.getBuildPlan(true, true, t);
     if (!plan || !plan.ready) {
-      this.sect.setBuildGoal(t);
+      this.sect.enqueueBuildGoal(t);
       const bName = BUILDING_INFO[t]?.n || 'อาคาร';
-      this.toast(`📌 ตั้งเป้าหมาย: ${bName} (รอทรัพยากรครบจะสร้างให้อัตโนมัติ)`);
+      this.toast(`📋 เพิ่ม ${bName} เข้าคิว (รอทรัพยากรครบจะสร้างให้อัตโนมัติ)`);
       this.emitHud();
       return false;
     }
     const started = this.world.plan(true, t);
     if (started) {
-      this.sect.setBuildGoal(t);
       const bName = BUILDING_INFO[t]?.n || 'อาคาร';
       this.toast(`🔨 เริ่ม${plan.b ? 'อัปเกรด' : 'ก่อสร้าง'} ${bName} Lv.${plan.L}`);
     } else {
@@ -1877,25 +1984,37 @@ export class SkySectEngine {
   }
 
   public autoEquipAll(): number {
-    const disciples = this.sect.el_();
-    let total = 0;
-    let people = 0;
-    for (const v of disciples) {
-      const n = this.sect.autoEquipDisciple(v, true);
-      if (n > 0) {
-        total += n;
-        people++;
-      }
-    }
-    if (total > 0) {
+    const res = this.sect.autoAwakenAndEquipAll(undefined, false);
+    if (res.equipped > 0 || res.awakened > 0) {
       this.audio.sfx('ui');
-      this.toast(`⚡ สวมอาวุธที่ดีที่สุดให้ศิษย์ ${people} คน (${total} ชิ้น)`);
       this.emitHud();
       this.saveGame(false);
-    } else {
-      this.toast('ศิษย์ทุกคนถืออาวุธที่ดีที่สุดอยู่แล้ว');
     }
-    return total;
+    return res.equipped;
+  }
+
+  public autoAwakenAndEquipPull(targetVsIdx?: number | null): { awakened: number; equipped: number; people: number } {
+    const v = targetVsIdx != null ? this.world.vs[targetVsIdx] : undefined;
+    const res = this.sect.autoAwakenAndEquipAll(v, false);
+    if (res.equipped > 0 || res.awakened > 0) {
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return res;
+  }
+
+  public salvageWeakerPull(itemIds: string[]): { count: number; total: number } {
+    const weakerIds = this.sect.getWeakerPullItemIds(itemIds);
+    if (!weakerIds.length) {
+      this.toast('ไม่มีอาวุธที่อ่อนกว่าให้ขายในรอบนี้');
+      return { count: 0, total: 0 };
+    }
+    const res = this.sect.salvageItemsByIds(weakerIds);
+    if (res.count > 0) {
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return res;
   }
 
   public upgradeGearSlot(vsIdx: number, slot: GearSlot): boolean {
@@ -1918,6 +2037,15 @@ export class SkySectEngine {
       this.saveGame(false);
     }
     return count;
+  }
+
+  public autoUpgradeAllGear(): number {
+    const res = this.sect.autoUpgradeAllDisciplesGear();
+    if (res.upgraded > 0) {
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return res.upgraded;
   }
 
   public salvageGear(itemId: string): number {
@@ -1983,6 +2111,24 @@ export class SkySectEngine {
     } else if (this.uz !== this.uzT) {
       this.uz = this.uzT;
       this.fit();
+    }
+
+    if (this.run && this.followedActor) {
+      const fpos = this.getActorWorldPos(this.followedActor);
+      if (fpos) {
+        this.panXT = fpos.x;
+        this.panZT = fpos.z;
+        this.clampPan();
+        if (this.followedActor.kind === 'disciple') {
+          const fv = this.world.vs[this.followedActor.vsIdx];
+          if (fv?.sx?.st === 'raid' && fv.sx.isl >= 0) {
+            this.sect.vi = fv.sx.isl;
+          }
+        }
+      } else {
+        this.followedActor = null;
+        this.emitHud();
+      }
     }
 
     this.panX += (this.panXT - this.panX) * Math.min(1, raw * 20);
@@ -2056,30 +2202,34 @@ export class SkySectEngine {
 
       this.world.era = ci < 15 ? 0 : ci < 45 ? 1 : ci < 80 ? 2 : ci < 125 ? 3 : 4;
       const DRM_ = this.sect.drm();
-      this.world.capP = Math.min(10, 4 + this.world.stage);
+      const nwCur = this.world.vs.filter((q) => q.wk).length;
+      const neCur = this.world.vs.length - nwCur;
+      const remainingTotal = Math.max(0, this.world.totalPopCap - this.world.vs.length);
+      this.world.capP = Math.min(this.world.totalPopCap, 4 + this.world.stage);
       this.world.popN = Math.min(this.world.capP, Math.max(2, this.world.vs.length));
-      this.world.eliteCap = DRM_ || 3;
-      this.world.workCap = Math.min(
-        10,
-        Math.max(
-          5 + (this.world.popN >= 4 ? 1 : 0) + (this.world.popN >= 6 ? 1 : 0) + (this.world.popN >= 8 ? 1 : 0),
-          3 + this.world.bl.reduce((a, b) => a + (b.t === 40 && !b.dead ? b.l : 0), 0)
-        )
-      );
+      this.world.eliteCap = Math.min(DRM_ || 3, neCur + remainingTotal);
+      this.world.workCap = Math.max(nwCur, Math.min(5, nwCur + remainingTotal));
       this.world.capR = 90 + 30 * this.world.stage + 25 * this.world.STO;
 
       this.world.spT -= dt;
       if (this.world.spT <= 0) {
-        const nw = this.world.vs.filter((q) => q.wk).length;
-        const ne = this.world.vs.length - nw;
-        if (nw < this.world.workCap && (nw < 2 || !!this.sect.st.au[0])) {
-          const spawnedW = this.world.newV(1);
-          this.world.ensureWorkerStats(spawnedW);
-          this.world.spT = this.world.vs.length < 3 ? 1.2 : 45;
-        } else if (ne < this.world.eliteCap && (ne < 2 || !!this.sect.st.au[0])) {
-          const spawned = this.world.newV(0);
-          this.sect.ensureDiscipleInitialized(spawned);
-          this.world.spT = this.world.vs.length < 3 ? 1.2 : 45;
+        const totalPop = this.world.vs.length;
+        if (totalPop < this.world.totalPopCap) {
+          const nw = nwCur;
+          const ne = neCur;
+          const autoOn = !!this.sect.st.au[0];
+          const needStarterDisciple = ne < 1;
+          const canAutoDisciple = ne < this.world.eliteCap && (needStarterDisciple || autoOn);
+          const canAutoVillager = autoOn && nw < Math.min(this.world.workCap, 4);
+          if (canAutoVillager && (!canAutoDisciple || nw < Math.min(2, ne))) {
+            const spawnedW = this.world.newV(1);
+            this.world.ensureWorkerStats(spawnedW);
+            this.world.spT = this.world.vs.length < 3 ? 1.2 : 45;
+          } else if (canAutoDisciple) {
+            const spawned = this.world.newV(0);
+            this.sect.ensureDiscipleInitialized(spawned);
+            this.world.spT = this.world.vs.length < 3 ? 1.2 : 45;
+          }
         }
       }
 
@@ -2195,7 +2345,8 @@ export class SkySectEngine {
     hpLvNum = '',
     expPct: number | null = null,
     breakReady = false,
-    isVillager = false
+    isVillager = false,
+    isFollowed = false
   ): number {
     let slot = this.labelPool[slotIdx];
     if (!slot) {
@@ -2306,6 +2457,7 @@ export class SkySectEngine {
         lastColor: '',
         lastMaster: false,
         lastVillager: false,
+        lastFollowed: false,
         lastHpShow: false,
         lastHpNumShow: false,
         lastHpNum: '',
@@ -2359,6 +2511,10 @@ export class SkySectEngine {
     if (slot.lastVillager !== isVillager) {
       slot.lastVillager = isVillager;
       slot.el.classList.toggle('isVillager', isVillager);
+    }
+    if (slot.lastFollowed !== isFollowed) {
+      slot.lastFollowed = isFollowed;
+      slot.el.classList.toggle('isFollowed', isFollowed);
     }
 
     const hpShow = hpCur !== null && hpMax !== null && hpMax > 0;
@@ -2746,7 +2902,13 @@ export class SkySectEngine {
         prio: number;
         centerDist: number;
         isHovered: boolean;
+        isFollowed: boolean;
       };
+      const followedKey = this.followedActor
+        ? this.followedActor.kind === 'master'
+          ? 'master'
+          : `v_${this.followedActor.vsIdx}`
+        : '';
       const sectCandidates: LabelCand[] = [];
       const raidCandidates: LabelCand[] = [];
 
@@ -2784,6 +2946,7 @@ export class SkySectEngine {
           const sy = (1 - this._proj.y) * 0.5 * vh;
           if (this.isInCameraView(sx, sy, vw, vh)) {
             const mm = this.sect.getMasterMeta();
+            const isFollowed = followedKey === 'master';
             updatePopTracker('master', mm.popKey || '', mm.activity, false, true);
             sectCandidates.push({
               actor: { kind: 'master' },
@@ -2804,9 +2967,10 @@ export class SkySectEngine {
               hpCur: null,
               hpMax: null,
               showHpNum: false,
-              prio: isHovered ? 5 : 4,
+              prio: isFollowed ? 6 : isHovered ? 5 : 4,
               centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
               isHovered,
+              isFollowed,
             });
           }
         }
@@ -2822,9 +2986,10 @@ export class SkySectEngine {
         const p = v.av2?.grp.visible ? v.av2.grp.position : v.av2?.lod?.visible ? v.av2.lod.position : v.m.position;
         const actorKey = `v_${i}`;
         const isHovered = hoveredKey === actorKey;
+        const isFollowed = followedKey === actorKey;
 
         if (onRaid && v.sx) {
-          if (!showActorLabels && !isHovered) continue;
+          if (!showActorLabels && !isHovered && !isFollowed) continue;
           const d = v.sx;
           const hpMax = this.sect.maxHpOf(d);
           const hpCur = Math.max(0, d.hp);
@@ -2863,15 +3028,16 @@ export class SkySectEngine {
             expPct,
             breakReady: isMaxTier || lvReady,
             progress: meta.progress,
-            prio: isHovered ? 5 : lowHp ? 3 : meta.isAtk ? 2 : 1,
+            prio: isFollowed ? 6 : isHovered ? 5 : lowHp ? 3 : meta.isAtk ? 2 : 1,
             centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
             isHovered,
+            isFollowed,
           });
           continue;
         }
 
         if (v.wk) {
-          if (!showActorLabels && !isHovered) continue;
+          if (!showActorLabels && !isHovered && !isFollowed) continue;
           this.world.ensureWorkerStats(v);
           const meta = this.sect.getActorMeta(v);
           const baseY = ((v.m.position as { ghost?: number }).ghost || 0) > 0 ? p.y : this.world.jy(p);
@@ -2908,8 +3074,8 @@ export class SkySectEngine {
             color: meta.color,
             isMaster: false,
             isAtk: false,
-            mustShow: isHovered,
-            allowAutoPop: isHovered,
+            mustShow: isHovered || isFollowed,
+            allowAutoPop: isHovered || isFollowed,
             hpCur: null,
             hpMax: null,
             showHpNum: false,
@@ -2918,15 +3084,16 @@ export class SkySectEngine {
             breakReady: false,
             progress: meta.progress,
             fatigue: { cur: stam, max: maxSt, state: fatState },
-            prio: isHovered ? 5 : 0,
+            prio: isFollowed ? 6 : isHovered ? 5 : 0,
             centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
             isHovered,
+            isFollowed,
           });
           continue;
         }
 
         if (!v.sx) continue;
-        if (!showActorLabels && !isHovered) continue;
+        if (!showActorLabels && !isHovered && !isFollowed) continue;
 
         const d = v.sx;
         const hpMax = this.sect.maxHpOf(d);
@@ -2971,9 +3138,10 @@ export class SkySectEngine {
           expPct,
           breakReady: isMaxTier || lvReady,
           progress: meta.progress,
-          prio: isHovered ? 5 : isSpecial ? 3 : 2,
+          prio: isFollowed ? 6 : isHovered ? 5 : isSpecial ? 3 : 2,
           centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
           isHovered,
+          isFollowed,
         });
       }
 
@@ -3221,7 +3389,8 @@ export class SkySectEngine {
           c.hpLvNum ?? '',
           c.expPct ?? null,
           !!c.breakReady,
-          isVil
+          isVil,
+          c.isFollowed
         );
         tryRenderActPop(c, pos.sx, pos.sy, estH);
       };
@@ -3432,6 +3601,18 @@ export class SkySectEngine {
     const zoneUnlockReqLv = zoneUnlockLv(zoneIdx);
     const zonePrevKilled = zoneIdx <= 0 || (this.sect.st.k[zoneIdx - 1] || 0) > 0;
     const maxDiscipleLv = this.sect.getMaxDiscipleLv();
+    const nextLockedIdx = this.sect.st.un;
+    const nextLockedZ = this.sect.IS[nextLockedIdx];
+    const nextLockedZone = nextLockedZ
+      ? {
+          idx: nextLockedIdx,
+          name: nextLockedZ.n,
+          lr: nextLockedZ.lr,
+          reqLv: zoneUnlockLv(nextLockedIdx),
+          prevKilled: nextLockedIdx <= 0 || (this.sect.st.k[nextLockedIdx - 1] || 0) > 0,
+          maxLv: maxDiscipleLv,
+        }
+      : null;
 
     let goalText = '🌿 เป้าหมาย: ฝึกฝนศิษย์และสะสมทรัพยากรพัฒนาสำนัก';
     let buildStatus: BuildTargetStatus | null = null;
@@ -3495,6 +3676,62 @@ export class SkySectEngine {
       }
     }
 
+    let followedActorHud: FollowedActorHud | null = null;
+    if (this.run && this.followedActor) {
+      if (this.followedActor.kind === 'master') {
+        const mm = this.sect.getMasterMeta();
+        followedActorHud = {
+          kind: 'master',
+          name: `${mm.name}เจ้าสำนัก`,
+          icon: mm.icon,
+          sub: ERA[this.world.era] || 'เจ้าสำนัก',
+          activity: mm.activity,
+          color: mm.color,
+          pct: 100,
+          barKind: 'none',
+          barLabel: '',
+        };
+      } else {
+        const v = this.world.vs[this.followedActor.vsIdx];
+        if (v) {
+          const meta = this.sect.getActorMeta(v);
+          if (v.wk) {
+            const maxSt = Math.max(40, v.maxStamina || 100);
+            const stam = Math.max(0, Math.min(maxSt, v.stamina ?? maxSt));
+            const pct = Math.round((stam / maxSt) * 100);
+            followedActorHud = {
+              kind: 'villager',
+              vsIdx: this.followedActor.vsIdx,
+              name: meta.name,
+              icon: meta.icon,
+              sub: 'ชาวบ้าน',
+              activity: meta.activity,
+              color: meta.color,
+              pct,
+              barKind: 'stam',
+              barLabel: `⚡ ${pct}%`,
+            };
+          } else if (v.sx) {
+            const maxHp = Math.max(1, Math.round(this.sect.maxHpOf(v.sx)));
+            const curHp = Math.max(0, Math.ceil(v.sx.hp));
+            const pct = Math.max(0, Math.min(100, Math.round((curHp / maxHp) * 100)));
+            followedActorHud = {
+              kind: 'disciple',
+              vsIdx: this.followedActor.vsIdx,
+              name: meta.name,
+              icon: meta.icon,
+              sub: `Lv.${v.sx.lv}`,
+              activity: meta.activity,
+              color: meta.color,
+              pct,
+              barKind: 'hp',
+              barLabel: `❤️ ${curHp}/${maxHp}`,
+            };
+          }
+        }
+      }
+    }
+
     this.cb.onHud({
       run: this.run,
       pz: this.pz,
@@ -3515,6 +3752,7 @@ export class SkySectEngine {
       tiredWorkersCount: this.world.vs.filter((v) => v.wk && (v.tired || v.manualRest)).length,
       popE: this.world.vs.filter((v) => !v.wk).length,
       eliteCap: this.world.eliteCap,
+      totalPopCap: this.world.totalPopCap,
       xrOn: this.xrOn,
       labelMode: this.labelMode,
       camMode: this.camMode,
@@ -3524,6 +3762,7 @@ export class SkySectEngine {
       zoneUnlockReqLv,
       zonePrevKilled,
       maxDiscipleLv,
+      nextLockedZone,
       questText: n ? n[0] : goalText,
       questReward: n ? n[2] : 0,
       questDone: !n,
@@ -3536,6 +3775,7 @@ export class SkySectEngine {
       storyCount: this.getUnlockedStoryKeys().length,
       unreadStoryCount: this.unreadStoryKeys.size,
       versionTick: this.versionTick,
+      followedActor: followedActorHud,
     });
   }
 
@@ -3561,6 +3801,10 @@ export class SkySectEngine {
     }
     if (this.dmgRoot.parentElement === this.container) {
       this.container.removeChild(this.dmgRoot);
+    }
+    if (this.popRoot.parentElement === this.container) {
+      this.popRoot.replaceChildren();
+      this.container.removeChild(this.popRoot);
     }
     this.labelPool.length = 0;
     this.actPopPool.length = 0;

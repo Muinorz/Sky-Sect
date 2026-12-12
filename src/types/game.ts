@@ -114,7 +114,7 @@ export interface DiscipleData {
   lv: number;
   ex: number;
   t: number; // tier 0..4
-  ln: number; // lineage -1..4
+  ln: number; // -1 unawakened, 0..4 combat, 5 steward (6th lineage)
   s: number[]; // [maxHp, atk, def, spd, qi, array]
   hp: number;
   st: 'home' | 'heal' | 'raid';
@@ -131,6 +131,11 @@ export interface DiscipleData {
   ms?: number;
   dao?: { t: number } | null;
   as?: { ph: number; t: number; w: number; ex: number; ez: number; a: number; hx: number; hz: number; d?: number } | null;
+  wStats?: WorkerStats;
+  stamina?: number;
+  maxStamina?: number;
+  tired?: boolean;
+  manualRest?: boolean;
 }
 
 export interface EquippedSlotVisual {
@@ -421,6 +426,7 @@ export interface SectState {
   bh?: number[][];
   eqInv?: GearItem[];
   buildGoal?: number | null;
+  buildQueue?: number[];
   recruit?: RecruitBoardState;
   forge?: ForgeAltarState;
 }

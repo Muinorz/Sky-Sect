@@ -89,6 +89,8 @@ export function CharacterPortrait({
       ? '🌿'
       : effectiveLn === 4
       ? '🏹'
+      : effectiveLn === 5
+      ? '⚒️'
       : '🥋';
 
   if (!portraitUrl || imgFailed) {
@@ -143,7 +145,7 @@ function FallbackGearSvg({
 
   const visualType = (() => {
     if (slot === 'weapon') {
-      if (style === 'hammer_thor' || style === 'axe_titan' || style === 'halberd_sky') return 'hammer';
+      if (style === 'hammer_thor' || style === 'axe_titan' || style === 'halberd_sky' || style === 'steward_mallet' || (!style && ln === 5)) return 'hammer';
       if (style === 'gauntlet_iron' || style === 'gauntlet_nano') return 'gauntlet';
       if (style === 'chakram_star') return 'bracelet';
       if (style === 'bow_runic' || style === 'crossbow_dragon' || (!style && ln === 4)) return 'bow';

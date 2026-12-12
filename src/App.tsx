@@ -3,7 +3,6 @@ import {
   BuildingsModal,
   DiscipleDetailModal,
   MasterDetailModal,
-  RecruitModal,
   RosterModal,
   type RosterCategory,
 } from './components/DiscipleModals';
@@ -17,7 +16,6 @@ import type { GearSlot } from './types/game';
 type ActiveModal =
   | null
   | { type: 'roster'; category?: RosterCategory }
-  | { type: 'recruit' }
   | { type: 'disciple'; vsIdx: number; returnCategory?: RosterCategory }
   | { type: 'villager'; vsIdx: number; returnCategory?: RosterCategory }
   | { type: 'master' }
@@ -82,6 +80,7 @@ export default function App() {
   const [hudLTop, setHudLTop] = useState(64);
   const [spHeightPx, setSpHeightPx] = useState(72);
   const [isFullscreen, setIsFullscreen] = useState(() => !!getFullscreenElement());
+  const [engineSession, setEngineSession] = useState(0);
   const [, setUiTick] = useState(0);
 
   const toastTimerRef = useRef<number>(0);
@@ -148,7 +147,7 @@ export default function App() {
       eng.dispose();
       engineRef.current = null;
     };
-  }, []);
+  }, [engineSession]);
 
   const isRunning = !!hud?.run;
   useEffect(() => {
@@ -179,6 +178,11 @@ export default function App() {
   }, [isRunning]);
 
   const engine = engineRef.current;
+
+  useEffect(() => {
+    engineRef.current?.setModalOpen(Boolean(modal));
+  }, [modal]);
+
   const forceRefresh = () => setUiTick((t) => t + 1);
 
   const closeModal = (resume = true) => {
@@ -213,6 +217,8 @@ export default function App() {
             engine.gems >= engine.sect.pc(v.sx)
         ).length
     : 0;
+  const rosterBadgeCount =
+    recruitQueue + pillReadyCount + (hud?.tiredWorkersCount ?? 0);
   const bossZone = engine && hud ? engine.sect.IS[hud.zoneIdx] : null;
   const bossEntry = engine && hud ? engine.sect.bossHP[hud.zoneIdx]?.[0] : null;
   const bossMax = bossZone && engine && hud ? bossZone.hp * engine.sect.st.m[hud.zoneIdx] : 1;
@@ -311,6 +317,10 @@ export default function App() {
               </span>
               <span className="f">
                 🌾 <b>{hud.food}</b>
+              </span>
+              <span title="ประชากรรวมในสำนัก (ชาวบ้าน + ศิษย์ ไม่เกิน 10 คน)">
+                👥 <b>{hud.popW + hud.popE}</b>
+                <span className="cap">/{hud.totalPopCap}</span>
               </span>
               <span>
                 👷 <b>{hud.popW}</b>
@@ -435,6 +445,33 @@ export default function App() {
                   )
                 )}
               </div>
+              {hud.nextLockedZone && (
+                <button
+                  type="button"
+                  id="nextIslHud"
+                  className="pan"
+                  title="แตะเพื่อส่องดูเกาะอสูรถัดไปและเงื่อนไขสลายหมอก"
+                  onClick={() => {
+                    engine?.focusZone(hud.nextLockedZone!.idx);
+                    forceRefresh();
+                  }}
+                >
+                  <span className="nextIslTitle">
+                    🌫️ เกาะ {hud.nextLockedZone.idx + 1}: {hud.nextLockedZone.name}
+                  </span>
+                  <span className="nextIslReqs">
+                    {hud.nextLockedZone.idx > 0 && (
+                      <span className={hud.nextLockedZone.prevKilled ? 'ok' : ''}>
+                        บอส {hud.nextLockedZone.idx} {hud.nextLockedZone.prevKilled ? '✅' : '⏳'}
+                      </span>
+                    )}
+                    <span className={hud.nextLockedZone.maxLv >= hud.nextLockedZone.reqLv ? 'ok' : ''}>
+                      Lv.{hud.nextLockedZone.maxLv}/{hud.nextLockedZone.reqLv}{' '}
+                      {hud.nextLockedZone.maxLv >= hud.nextLockedZone.reqLv ? '✅' : '⏳'}
+                    </span>
+                  </span>
+                </button>
+              )}
               <div
                 id="tick"
                 onClick={() => {
@@ -528,6 +565,54 @@ export default function App() {
             💾 บันทึกอัตโนมัติแล้ว
           </div>
 
+          {/* Followed Actor Floating Choice Bar */}
+          {hud.followedActor && !modal && (
+            <div
+              id="followBar"
+              className="pan"
+              style={{ bottom: `calc(max(10px, env(safe-area-inset-bottom)) + ${spHeightPx + 10}px)` }}
+            >
+              <div className="followMeta">
+                <div className="followHead">
+                  <span className="followTag">👁️ กำลังติดตาม</span>
+                  <span className="followName" style={{ color: hud.followedActor.color }}>
+                    {hud.followedActor.icon} {hud.followedActor.name}
+                  </span>
+                  <span className="followSub">{hud.followedActor.sub}</span>
+                </div>
+                <div className="followActRow">
+                  <span className="followAct">{hud.followedActor.activity}</span>
+                  {hud.followedActor.barKind !== 'none' && (
+                    <span className="followBarStat">{hud.followedActor.barLabel}</span>
+                  )}
+                </div>
+                {hud.followedActor.barKind !== 'none' && (
+                  <div className={`followTrack ${hud.followedActor.barKind}`}>
+                    <i style={{ width: `${hud.followedActor.pct}%` }} />
+                  </div>
+                )}
+              </div>
+              <div className="followBtns">
+                <button
+                  type="button"
+                  className="followInfoBtn"
+                  onClick={() => engine?.openFollowedActorInfo()}
+                >
+                  🪪 ดูข้อมูล
+                </button>
+                <button
+                  type="button"
+                  className="followStopBtn"
+                  title="เลิกติดตาม"
+                  aria-label="เลิกติดตาม"
+                  onClick={() => engine?.stopFollowing()}
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Compact Quick Controls + Camera Toggle above bottom dock */}
           <div
             id="hudQuick"
@@ -571,15 +656,17 @@ export default function App() {
           <div id="sp" ref={spRef} className="pan">
             <button
               type="button"
-              className={`bt pri${hud.popE < hud.eliteCap || hud.popW < hud.workCap ? '' : ' off'}`}
-              onClick={() => openModal({ type: 'recruit' })}
+              className={`bt pri${
+                hud.popW + hud.popE < hud.totalPopCap && (hud.popE < hud.eliteCap || hud.popW < hud.workCap) ? '' : ' off'
+              }`}
+              onClick={() => openModal({ type: 'roster', category: 'all' })}
             >
-              <span className="ic">📜</span>
-              <span>รับศิษย์ &amp; ชาวบ้าน</span>
+              <span className="ic">👥</span>
+              <span>ศิษย์ &amp; ชาวบ้าน</span>
               <span className="co">
-                🌟{hud.popE}/{hud.eliteCap} · 👷{hud.popW}/{hud.workCap}
+                {hud.popW + hud.popE}/{hud.totalPopCap} (🌟{hud.popE} · 👷{hud.popW})
               </span>
-              {recruitQueue > 0 && <span className="bdg">{recruitQueue}</span>}
+              {rosterBadgeCount > 0 && <span className="bdg">{rosterBadgeCount}</span>}
             </button>
 
             <button
@@ -590,21 +677,6 @@ export default function App() {
               <span className="ic">🏗</span>
               <span>ตึกสำนัก</span>
               <span className="co">Lv.{engine?.sect.BL(40) ?? 0}</span>
-            </button>
-
-            <button
-              type="button"
-              className="bt"
-              onClick={() => openModal({ type: 'roster', category: 'all' })}
-            >
-              <span className="ic">👥</span>
-              <span>ศิษย์ &amp; ชาวบ้าน</span>
-              <span className="co">
-                🌟{hud.popE} · 👷{hud.popW}
-              </span>
-              {pillReadyCount + hud.tiredWorkersCount > 0 && (
-                <span className="bdg">{pillReadyCount + hud.tiredWorkersCount}</span>
-              )}
             </button>
 
             <button
@@ -650,10 +722,10 @@ export default function App() {
             <div className="cardBody">
               <div className="ddesc" style={{ gap: 5, padding: '7px 10px' }}>
                 <div>
-                  <b>1. บังคับกล้อง 3D:</b> กดปุ่ม <b>✋ ย้าย / 🔄 หมุน</b> มุมขวาล่างเพื่อสลับโหมดลาก (หรือคลิกขวา/Shift+ลาก) · ถ่างนิ้ว/ลูกกลิ้งเพื่อซูม · แตะคนหรือตึกเพื่อดูข้อมูล
+                  <b>1. บังคับกล้อง 3D &amp; ติดตาม:</b> กดปุ่ม <b>✋ ย้าย / 🔄 หมุน</b> มุมขวาล่างเพื่อสลับโหมดลาก (หรือคลิกขวา/Shift+ลาก) · ถ่างนิ้ว/ลูกกลิ้งเพื่อซูม · แตะคน 1 ครั้งเพื่อ<b>ติดตาม</b>และเลือกเปิดดูข้อมูลได้ทันที
                 </div>
                 <div>
-                  <b>2. ศิษย์ ชาวบ้าน &amp; สายพลัง (ไม่สุ่มเกลือ):</b> กด <b>รับศิษย์ &amp; ชาวบ้าน</b> เพื่อรับคนเข้าสำนักตรงๆ ทุกคนเริ่มเท่าเทียมกัน จากนั้นไปเลื่อนขั้น ⚪→🟡, ปรับนิสัยชาวบ้าน, ฝึกทักษะ, และเลือก 1 ใน 5 สายพลัง (กระบี่, กายา, ธาตุ, โอสถ, ค่ายกล) ที่ Lv.10 ได้เองในหน้าโปรไฟล์
+                  <b>2. ศิษย์ ชาวบ้าน &amp; สายพลัง:</b> กด <b>👥 ศิษย์ &amp; ชาวบ้าน</b> เพื่อรับศิษย์เอกและชาวบ้านเข้าสำนัก ชาวบ้านมีนิสัยติดตัวตามธรรมชาติและฝึกความชำนาญเพิ่มได้ ส่วนศิษย์เอกทุกคนเริ่ม Lv.1 เท่ากันและจะสุ่มปลุก 1 ใน 5 สายพลัง (กระบี่, กายา, ธาตุ, โอสถ, ค่ายกล) อัตโนมัติเมื่อถึง Lv.10
                 </div>
                 <div>
                   <b>3. อาวุธและชุดประจำสาย:</b> ใช้ 🪙 หรือ 🔮 <b>สุ่มอาวุธ</b> หลากสไตล์ที่หอหลอมศาสตรา (เปลี่ยนท่าโจมตีพื้นฐานตามอาวุธ) และฟาร์มวัตถุดิบจากเกาะอสูรมาอัปเกรด <b>อาวุธ/หมวก/เกราะ/รองเท้า/กำไล</b> ประจำตัวศิษย์ทั้ง 5 ช่องในหน้าข้อมูลศิษย์
@@ -768,23 +840,7 @@ export default function App() {
           onSelectVillager={(vsIdx, fromCategory) =>
             setModal({ type: 'villager', vsIdx, returnCategory: fromCategory })
           }
-          onOpenRecruit={() => setModal({ type: 'recruit' })}
           onOpenBuildings={() => setModal({ type: 'buildings' })}
-          onClose={() => closeModal(false)}
-          onRefresh={forceRefresh}
-        />
-      )}
-
-      {engine && modal?.type === 'recruit' && (
-        <RecruitModal
-          engine={engine}
-          onSelectDisciple={(vsIdx) =>
-            setModal({ type: 'disciple', vsIdx, returnCategory: 'disciples' })
-          }
-          onSelectVillager={(vsIdx) =>
-            setModal({ type: 'villager', vsIdx, returnCategory: 'villagers' })
-          }
-          onOpenRoster={() => setModal({ type: 'roster', category: 'all' })}
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
         />
@@ -875,6 +931,12 @@ export default function App() {
           onRefresh={forceRefresh}
           onClose={() => closeModal(true)}
           onOpenHowToPlay={() => setModal({ type: 'howToPlay' })}
+          onReturnHome={() => {
+            engine.saveGame(false);
+            setModal(null);
+            setHomeVisible(true);
+            setEngineSession((n) => n + 1);
+          }}
         />
       )}
     </main>

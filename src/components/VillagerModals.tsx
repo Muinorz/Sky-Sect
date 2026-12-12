@@ -4,11 +4,8 @@ import {
   WORKER_PROF_RANKS,
   WORKER_SPECIALTIES,
   WORKER_TRAIN_CRAFT,
-  WORKER_TRAITS,
-  WORKER_TRAIT_COST,
   getWorkerCraftNextThreshold,
   getWorkerCraftRank,
-  getWorkerTraitIndexByName,
 } from '../game/constants';
 import type { SkySectEngine } from '../game/engine';
 import type { VillagerEntity } from '../types/game';
@@ -127,7 +124,6 @@ export function VillagerDetailModal({
   const specId = ws.specialty || 'novice';
   const specInfo = WORKER_SPECIALTIES[specId];
   const specRank = WORKER_PROF_RANKS[ws.specialtyLv || 0] || WORKER_PROF_RANKS[0];
-  const activeTraitIdx = ws.traitIdx ?? getWorkerTraitIndexByName(ws.trait);
   const gems = Math.floor(engine.gems);
   const food = Math.floor(engine.world.food);
   const fat = getWorkerFatigueInfo(v);
@@ -339,38 +335,15 @@ export function VillagerDetailModal({
                 </div>
                 <div className="profileTraitList">
 
-                  {/* Deterministic Trait Selector */}
+                  {/* Natural Innate Trait (Read-Only) */}
                   <div className="profileTraitItem">
                     <div className="cultivHeadRow">
                       <div className="profileTraitTitle" style={{ color: '#ffe28a' }}>
                         {ws.traitIcon} นิสัยถนัด: {ws.trait}
                       </div>
-                      <span className="cultivCostHint">เปลี่ยนนิสัย {WORKER_TRAIT_COST}🪙</span>
+                      <span className="cultivCostHint">ติดตัวตามธรรมชาติ</span>
                     </div>
-                    <div className="profileTraitDesc" style={{ marginBottom: 4 }}>
-                      {ws.traitDesc}
-                    </div>
-                    <div className="cultivGrid is3">
-                      {WORKER_TRAITS.map((tr, tIdx) => {
-                        const isOn = activeTraitIdx === tIdx;
-                        const canPay = gems >= WORKER_TRAIT_COST;
-                        return (
-                          <button
-                            key={tr.trait}
-                            type="button"
-                            className={`cultivBtn${isOn ? ' on' : ''}`}
-                            disabled={isOn || !canPay}
-                            title={`${tr.icon} ${tr.trait}: ${tr.desc}`}
-                            onClick={() => {
-                              engine.setVillagerTrait(vsIdx, tIdx);
-                              onRefresh();
-                            }}
-                          >
-                            {tr.icon} {tr.trait}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <div className="profileTraitDesc">{ws.traitDesc}</div>
                   </div>
 
                   <div className="profileTraitItem">

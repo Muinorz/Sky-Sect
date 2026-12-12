@@ -1303,12 +1303,12 @@ export function buildResourcePileMesh(t: number): THREE.Group {
       const item = grp(g, bx, by, bz);
       if (isJar) {
         mkMesh(gCyl(0.055, 0.085, 0.16, 7), 0x3b6e9c, 0, 0.08, 0, item, 0x103050, { roughness: 0.35 }, mf);
-        mkMesh(gCyl(0.062, 0.048, 0.04, 7), 0x4b82b2, 0, 0.165, 0, item, 0x144068, { roughness: 0.3 }, mf);
-        mkMesh(gCyl(0.044, 0.044, 0.012, 7), 0x4ad2ff, 0, 0.18, 0, item, 0x1a9ad0, { roughness: 0.14 }, mf);
+        mkMesh(gCyl(0.062, 0.048, 0.036, 7), 0x4b82b2, 0, 0.162, 0, item, 0x144068, { roughness: 0.3 }, mf);
+        mkMesh(gCyl(0.046, 0.046, 0.014, 7), 0x4ad2ff, 0, 0.182, 0, item, 0x1a9ad0, { roughness: 0.14 }, mf);
       } else {
-        mkMesh(gCyl(0.075, 0.06, 0.125, 7), 0x9c6b38, 0, 0.062, 0, item, 0, { roughness: 0.82, tex: 'wood' }, mf);
-        mkMesh(gCyl(0.078, 0.078, 0.016, 7), 0x4b535c, 0, 0.085, 0, item, 0, { roughness: 0.5 }, mf);
-        mkMesh(gCyl(0.064, 0.064, 0.014, 7), 0x48d2ff, 0, 0.118, 0, item, 0x1896c8, { roughness: 0.12 }, mf);
+        mkMesh(gCyl(0.075, 0.06, 0.115, 7), 0x9c6b38, 0, 0.058, 0, item, 0, { roughness: 0.82, tex: 'wood' }, mf);
+        mkMesh(gCyl(0.078, 0.078, 0.016, 7), 0x4b535c, 0, 0.082, 0, item, 0, { roughness: 0.5 }, mf);
+        mkMesh(gCyl(0.064, 0.064, 0.016, 7), 0x48d2ff, 0, 0.118, 0, item, 0x1896c8, { roughness: 0.12 }, mf);
       }
       layers.push(item);
     }
@@ -2008,12 +2008,15 @@ export function buildSectHall(): THREE.Group {
   m(gCauldron(0.48), BRONZE_WARM, 0, 0.153, 0.4, 0, { roughness: 0.36, metalness: 0.76 });
   m(gOcta(0.036, 0), 0xffaa3a, 0, 0.255, 0.4, 0xd86600);
 
-  // Ceremonial jade banners & lantern posts
+  // Ceremonial jade banners & lantern posts (subtle ancient weathering)
   for (const s2 of [-1, 1]) {
-    const bh = 0.74;
-    m(gCyl(0.015, 0.018, bh, 5), 0x5c391e, s2 * 0.5, bh / 2 + 0.05, 0.48);
-    m(gBox(0.12, 0.25, 0.014), 0x2f7d5c, s2 * 0.578, bh - 0.13, 0.48);
-    m(gBox(0.05, 0.16, 0.024), GOLD_TRIM, s2 * 0.578, bh - 0.13, 0.48, 0x553d08);
+    const isBrokenBanner = s2 > 0;
+    const bh = isBrokenBanner ? 0.66 : 0.74;
+    const pole = m(gCyl(0.015, 0.018, bh, 5), isBrokenBanner ? pick(WEATHER_WOOD_COLS) : 0x5c391e, s2 * 0.5, bh / 2 + 0.05, 0.48);
+    if (isBrokenBanner) pole.rotation.z = -0.055;
+    const cloth = m(gBox(0.12, isBrokenBanner ? 0.19 : 0.25, 0.014), isBrokenBanner ? 0x266149 : 0x2f7d5c, s2 * 0.578, bh - (isBrokenBanner ? 0.11 : 0.13), 0.48);
+    if (isBrokenBanner) cloth.rotation.z = -0.06;
+    m(gBox(0.05, isBrokenBanner ? 0.12 : 0.16, 0.024), isBrokenBanner ? BRONZE_WARM : GOLD_TRIM, s2 * 0.578, bh - (isBrokenBanner ? 0.11 : 0.13), 0.48, 0x553d08);
     m(gBox(0.13, 0.034, 0.02), GOLD_TRIM, s2 * 0.578, bh + 0.005, 0.48, 0x443008);
     addLanternPost(mf, hall, s2 * 0.32, 0.155, 0.38, 0.28, hallWear);
   }
@@ -2059,12 +2062,24 @@ export function buildTavern(): THREE.Group {
   for (let k = 0; k < 4; k++) {
     const a = (k / 4) * Math.PI * 2 + 0.35;
     m(gCyl(0.018, 0.016, 0.026, 6), 0xf5ecd8, Math.cos(a) * 0.12, 0.274, Math.sin(a) * 0.12);
-    const stool = m(gCyl(0.056, 0.046, 0.085, 6), 0x5c391e, Math.cos(a) * 0.26, 0.152, Math.sin(a) * 0.26);
-    if (k === 1) stool.rotation.z = 0.12;
+    const stool = m(
+      gCyl(0.056, 0.046, 0.085, 6),
+      k === 3 ? pick(WEATHER_WOOD_COLS) : 0x5c391e,
+      Math.cos(a) * 0.26,
+      0.152,
+      Math.sin(a) * 0.26
+    );
+    if (k === 1) stool.rotation.z = 0.18;
+    if (k === 3) {
+      stool.rotation.x = -0.24;
+      stool.position.y = 0.145;
+    }
   }
-  // Small glowing charcoal tea stove in corner
-  m(gCyl(0.068, 0.074, 0.1, 6), 0x555560, -0.24, 0.16, -0.22, 0, { tex: 'stone' });
+  // Small glowing charcoal tea stove in corner (chipped/weathered stone body)
+  const stove = m(gCyl(0.068, 0.074, 0.1, 6), pick(WEATHER_STONE_COLS), -0.24, 0.16, -0.22, 0, { tex: 'stone' });
+  stove.rotation.z = -0.06;
   m(gOcta(0.028, 0), 0xff8a2a, -0.24, 0.215, -0.22, 0xcc4a10);
+  addLowPolyMossCluster(mf, g, -0.3, 0.11, -0.26, 0.65);
   return g;
 }
 
@@ -2126,8 +2141,8 @@ function buildCoreSectBuilding(
       if (sx > 0) rail.rotation.x = 0.06;
     }
     // Watering bucket prop at front corner
-    cy(0.045, 0.08, woodCol, -0.34, baseY, 0.35, 0, 6);
-    cy(0.036, 0.012, 0x48c8ff, -0.34, baseY + 0.072, 0.35, 0x106088, 6);
+    cy(0.045, 0.074, woodCol, -0.34, baseY, 0.35, 0, 6);
+    cy(0.038, 0.012, 0x48c8ff, -0.34, baseY + 0.076, 0.35, 0x106088, 6);
 
     const herbs: [THREE.Object3D, THREE.Mesh, number, number][] = [];
     const placedHerbs: FootprintCircle[] = [];
@@ -2333,10 +2348,10 @@ function buildCoreSectBuilding(
     bx(0.04, 0.025, 0.12, woodCol, anvilX + 0.09, baseY + 0.145, 0.3, 0, { tex: 'wood' });
 
     // Water quench tub
-    const tubH = 0.15;
+    const tubH = 0.142;
     cy(0.082, tubH + 0.004, woodCol, 0.29, baseY - 0.004, 0.27);
-    cy(0.086, 0.016, 0x555e68, 0.29, baseY + 0.08, 0.27, 0, 6);
-    cy(0.068, 0.014, 0x3ac0ff, 0.29, baseY + tubH - 0.002, 0.27, 0x0a5a80, 6);
+    cy(0.086, 0.016, 0x555e68, 0.29, baseY + 0.076, 0.27, 0, 6);
+    cy(0.07, 0.014, 0x3ac0ff, 0.29, baseY + tubH + 0.002, 0.27, 0x0a5a80, 6);
 
     // Stocked weapon rack with distinct blades & crossguards
     for (const sx of [-0.07, 0.17]) bx(0.024, 0.22, 0.024, woodCol, sx, baseY, 0.3);
@@ -2509,152 +2524,350 @@ function buildTownOrLegacyBuilding(
   const wear = Math.max(0.6, 1.02 - Math.min(4, l) * 0.11);
 
   if (t === 28) {
-    // ⛺ Twin Camp Tents with ridge poles, folded flaps, supply packs & tripod cooking pot
-    addBrokenCylPlinth(mf, body, 0.46, 0.04, 0x9b8c68, 0, -0.01, 0, wear, 8);
-    addPlinthWeathering(mf, body, 0.82, 0.82, 0.03, 0, 0, wear, true);
-    for (const s of [-1, 1]) {
+    // ⛺ Weathered Twin Camp Tents with patched/torn canvas, sagging ridge poles, crooked campfire & tattered banners
+    addBrokenCylPlinth(mf, body, 0.46, 0.04, 0x8d7f5e, 0, -0.01, 0, wear, 8);
+    addPlinthWeathering(mf, body, 0.84, 0.84, 0.03, 0, 0, wear, true);
+    const worn = wear >= 0.48;
+    for (const s of [-1, 1] as const) {
       const tg = grp(body, s * 0.23, 0.032, -0.17);
-      const col = s < 0 ? 0xa85828 : 0x3b6380;
-      for (const q of [-1, 1]) {
-        const p = mkMesh(gBox(0.024, 0.31, 0.4), col, q * 0.092, 0.145, 0, tg, 0, {}, mf);
-        p.rotation.z = q * 0.5;
-        mkMesh(gBox(0.035, 0.16, 0.022), 0xf0e2c4, q * 0.06, 0.09, 0.195, tg, 0, {}, mf);
+      if (worn) {
+        tg.rotation.z = s * rnd(0.03, 0.07);
+        tg.rotation.y = rnd(-0.08, 0.08);
       }
-      mkMesh(gCyl(0.018, 0.018, 0.46, 6), 0x5c391e, 0, 0.29, 0, tg, 0, undefined, mf).rotation.x = Math.PI / 2;
-      bx(0.14, 0.028, 0.22, s < 0 ? 0x803a2a : 0x32526e, s * 0.23, 0.03, 0.18);
-      // Rolled blanket & backpack beside sleeping mat
-      cy(0.032, 0.12, 0xd8c8a0, s * 0.23, 0.05, 0.09).rotation.z = Math.PI / 2;
+      const col = worn ? (s < 0 ? 0x7c482a : 0x334e63) : s < 0 ? 0xa85828 : 0x3b6380;
+      const patchCol = s < 0 ? 0x5c351e : 0x263b4c;
+      for (const q of [-1, 1] as const) {
+        const isTornPanel = worn && s > 0 && q > 0;
+        if (isTornPanel) {
+          // Split torn tarp into front/back ragged strips revealing dark interior cavity + wooden rib
+          const pFront = mkMesh(gBox(0.024, 0.29, 0.17), col, q * 0.088, 0.14, 0.11, tg, 0, { roughness: 0.92 }, mf);
+          pFront.rotation.z = q * 0.56;
+          const pBack = mkMesh(gBox(0.024, 0.25, 0.14), patchCol, q * 0.095, 0.125, -0.12, tg, 0, { roughness: 0.94 }, mf);
+          pBack.rotation.z = q * 0.46;
+          // Exposed splintered wooden tent rib across tear
+          const rib = mkMesh(gBox(0.014, 0.28, 0.016), pick(WEATHER_WOOD_COLS), q * 0.082, 0.14, 0, tg, 0, { tex: 'wood' }, mf);
+          rib.rotation.z = q * 0.48;
+        } else {
+          const p = mkMesh(gBox(0.024, 0.31, 0.4), col, q * 0.092, 0.145, 0, tg, 0, { roughness: 0.9 }, mf);
+          p.rotation.z = q * (worn ? 0.52 : 0.5);
+          if (worn && s < 0 && q < 0) {
+            // Sewn cloth patch & moss stain over worn tarp
+            const patch = mkMesh(gBox(0.012, 0.12, 0.13), patchCol, q * 0.098, 0.16, -0.04, tg, 0, { roughness: 0.95 }, mf);
+            patch.rotation.z = q * 0.52;
+          }
+        }
+        // Crooked/missing entrance flap when worn
+        if (!(worn && s < 0 && q > 0)) {
+          const flap = mkMesh(
+            gBox(0.035, worn ? 0.13 : 0.16, 0.022),
+            worn ? 0xcab996 : 0xf0e2c4,
+            q * 0.06,
+            0.085,
+            0.195,
+            tg,
+            0,
+            { roughness: 0.9 },
+            mf
+          );
+          if (worn) flap.rotation.z = q * rnd(0.08, 0.24);
+        }
+      }
+      const ridge = mkMesh(
+        gCyl(0.017, 0.018, worn ? 0.42 : 0.46, 6),
+        worn ? pick(WEATHER_WOOD_COLS) : 0x5c391e,
+        0,
+        worn ? 0.282 : 0.29,
+        0,
+        tg,
+        0,
+        { tex: 'wood' },
+        mf
+      );
+      ridge.rotation.x = Math.PI / 2 + (worn ? s * 0.045 : 0);
+      // Support tent posts (front/back) — front one skewed on worn tents
+      for (const pz of [-0.19, 0.19]) {
+        const tp = mkMesh(
+          gCyl(0.012, 0.014, 0.29, 5),
+          worn ? pick(WEATHER_WOOD_COLS) : 0x5c391e,
+          0,
+          0.145,
+          pz,
+          tg,
+          0,
+          { tex: 'wood' },
+          mf
+        );
+        if (worn && pz > 0) tp.rotation.z = s * 0.09;
+      }
+      // Skewed worn sleeping mat & rolled blanket
+      const mat = bx(0.14, 0.026, 0.21, worn ? (s < 0 ? 0x623025 : 0x284054) : s < 0 ? 0x803a2a : 0x32526e, s * 0.23, 0.03, 0.18);
+      if (worn) mat.rotation.y = s * rnd(0.08, 0.22);
+      const roll = cy(0.03, 0.115, worn ? 0xb5a47d : 0xd8c8a0, s * 0.23, 0.048, 0.09);
+      roll.rotation.z = Math.PI / 2 + (worn ? rnd(-0.18, 0.18) : 0);
+      if (worn) addLowPolyMossCluster(mf, body, s * 0.34, 0.032, -0.34, 0.72);
     }
+    // Weathered/chipped campfire stone ring (one stone displaced/missing)
     for (let k = 0; k < 7; k++) {
+      if (worn && k === 3) continue;
       const a = (k / 7) * 6.283;
-      sp(0.036, 0xcbc2ae, Math.cos(a) * 0.1, 0.046, 0.28 + Math.sin(a) * 0.1).scale.y = 0.7;
+      const stone = sp(
+        worn ? rnd(0.028, 0.038) : 0.036,
+        worn ? pick(WEATHER_STONE_COLS) : 0xcbc2ae,
+        Math.cos(a) * (worn ? rnd(0.09, 0.115) : 0.1),
+        0.044,
+        0.28 + Math.sin(a) * (worn ? rnd(0.09, 0.115) : 0.1)
+      );
+      stone.scale.y = 0.65;
+      if (worn) stone.rotation.set(rnd(-0.2, 0.2), rnd(0, 2), rnd(-0.2, 0.2));
     }
-    // Tripod sticks + hanging iron cooking pot over campfire
+    // Crooked tripod sticks + dented hanging iron cooking pot over campfire
     for (let k = 0; k < 3; k++) {
-      const a = (k / 3) * Math.PI * 2;
-      const pole = m(gCyl(0.008, 0.01, 0.28, 4), 0x4f3018, Math.cos(a) * 0.075, 0.14, 0.28 + Math.sin(a) * 0.075);
-      pole.rotation.z = Math.cos(a) * 0.4;
-      pole.rotation.x = -Math.sin(a) * 0.4;
+      const a = (k / 3) * Math.PI * 2 + (worn ? k * 0.14 : 0);
+      const pole = m(gCyl(0.008, 0.01, worn && k === 1 ? 0.25 : 0.28, 4), pick(WEATHER_WOOD_COLS), Math.cos(a) * 0.075, 0.135, 0.28 + Math.sin(a) * 0.075);
+      pole.rotation.z = Math.cos(a) * 0.4 + (worn ? rnd(-0.08, 0.08) : 0);
+      pole.rotation.x = -Math.sin(a) * 0.4 + (worn ? rnd(-0.08, 0.08) : 0);
     }
-    m(gIco(0.052, 0), 0x32363d, 0, 0.195, 0.28);
+    const pot = m(gIco(0.052, 0), 0x32363d, 0, 0.192, 0.28);
+    if (worn) pot.rotation.z = 0.22;
     const f1 = m(gCone(0.066, 0.16, 5), 0xff7a1a, 0, 0.12, 0.28, 0xff5500);
     const f2 = m(gCone(0.034, 0.1, 5), 0xffd23a, 0, 0.1, 0.28, 0xffaa00);
-    cy(0.014, 0.48, 0x5c391e, -0.39, 0.026, -0.39);
-    bx(0.02, 0.13, 0.17, 0xa85828, -0.39, 0.37, -0.29);
-    cy(0.014, 0.48, 0x5c391e, 0.39, 0.026, -0.39);
-    bx(0.02, 0.13, 0.17, 0x3b6380, 0.39, 0.37, -0.29);
+    // Twin camp banners — crooked/snapped poles & tattered muted cloth
+    for (const s of [-1, 1] as const) {
+      const isShort = worn && s > 0;
+      const bH = isShort ? 0.36 : 0.48;
+      const pole = cy(0.014, bH, worn ? pick(WEATHER_WOOD_COLS) : 0x5c391e, s * 0.39, 0.026, -0.39);
+      if (worn) {
+        pole.rotation.z = s * rnd(0.05, 0.11);
+        pole.rotation.x = rnd(-0.06, 0.06);
+      }
+      const bCol = worn ? (s < 0 ? 0x7c482a : 0x334e63) : s < 0 ? 0xa85828 : 0x3b6380;
+      const cloth = bx(0.02, isShort ? 0.1 : 0.12, isShort ? 0.13 : 0.16, bCol, s * 0.39, bH - 0.11, -0.3);
+      if (worn) cloth.rotation.z = s * 0.09;
+      if (worn) addLowPolyRubbleCluster(mf, body, s * 0.39, 0.026, -0.39, 0.035, 2);
+    }
     root.userData.an = (_dt: number, tm: number) => {
       f1.scale.y = 0.85 + Math.sin(tm * 13) * 0.18;
       f2.scale.y = 0.9 + Math.sin(tm * 17 + 1) * 0.2;
     };
   } else if (t === 29 || t === 30 || t === 41 || t === 42 || t === 43 || t === 44) {
-    // 🥋 5-Lineage + Novice Martial Training Courtyards with perimeter posts, targets, racks & impact animations
+    // 🥋 5-Lineage + Novice Martial Training Courtyards (weathered/ruined at low level, progressively restored when upgraded)
+    const worn = wear >= 0.48;
     const floorCol =
-      t === 41 ? 0xaeb89d : t === 42 ? 0x9cb8d4 : t === 43 ? 0xb4cfc0 : t === 44 ? 0xcab384 : 0xc4b58e;
+      t === 41 ? 0x9aa48a : t === 42 ? 0x89a3bd : t === 43 ? 0x9fb8aa : t === 44 ? 0xb39c70 : 0xaf9f7c;
     const bannerCol =
-      t === 29 ? 0xc83a32 : t === 41 ? 0x389c54 : t === 42 ? 0x347cc8 : t === 43 ? 0xd8589e : t === 44 ? 0x3d8fa2 : 0xd88824;
+      t === 29 ? (worn ? 0x94332d : 0xc83a32) : t === 41 ? (worn ? 0x327846 : 0x389c54) : t === 42 ? (worn ? 0x2f6299 : 0x347cc8) : t === 43 ? (worn ? 0x9e4577 : 0xd8589e) : t === 44 ? (worn ? 0x326e7d : 0x3d8fa2) : worn ? 0xa36924 : 0xd88824;
     addBrokenCylPlinth(mf, body, 0.46, 0.04, floorCol, 0, -0.01, 0, wear, 8);
+    // Perimeter fence posts: several broken low stumps, crooked lean, plus partial snapped wooden rails
+    const postPositions: [number, number, boolean][] = [];
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * 6.283;
-      const pPost = cy(0.02, k % 4 === 1 ? 0.068 : 0.095, woodCol, Math.cos(a) * 0.41, 0.028, Math.sin(a) * 0.41, 0, 5);
-      pPost.rotation.z = rnd(-0.08, 0.08);
+      const px = Math.cos(a) * 0.41;
+      const pz = Math.sin(a) * 0.41;
+      const isStump = worn && (k === 1 || k === 4 || k === 6);
+      const ph = isStump ? rnd(0.038, 0.062) : k % 4 === 1 ? 0.072 : 0.1;
+      const pPost = cy(0.02, ph, isStump ? pick(WEATHER_WOOD_COLS) : woodCol, px, 0.028, pz, 0, 5);
+      pPost.rotation.z = rnd(-0.11, 0.11);
+      pPost.rotation.x = rnd(-0.08, 0.08);
+      if (isStump && maybe(0.75)) addLowPolyMossCluster(mf, body, px, 0.028, pz, 0.52);
+      postPositions.push([px, pz, isStump]);
     }
+    if (worn) {
+      // Partial broken wooden rails spanning only a couple unbroken post pairs
+      for (const [aIdx, bIdx] of [
+        [2, 3],
+        [7, 0],
+      ]) {
+        const [ax, az] = postPositions[aIdx];
+        const [bxp, bzp] = postPositions[bIdx];
+        const len = Math.hypot(bxp - ax, bzp - az) * (aIdx === 7 ? 0.66 : 0.92);
+        const rail = mkMesh(
+          gBox(len, 0.016, 0.016),
+          pick(WEATHER_WOOD_COLS),
+          (ax + bxp) * 0.5,
+          0.082,
+          (az + bzp) * 0.5,
+          body,
+          0,
+          { tex: 'wood' },
+          mf
+        );
+        rail.rotation.y = -Math.atan2(bzp - az, bxp - ax);
+        rail.rotation.z = aIdx === 7 ? -0.16 : rnd(-0.05, 0.05);
+      }
+    }
+
     const dg = grp(body, 0, 0.03, -0.15);
+    const baseTiltZ = worn ? rnd(-0.07, 0.07) : 0;
+    const baseTiltX = worn ? rnd(-0.04, 0.04) : 0;
+    if (worn) dg.rotation.x = baseTiltX;
     let orbAnim: THREE.Mesh | null = null;
     let ringAnim: THREE.Mesh | null = null;
 
     if (t === 44) {
-      // 🥋 Novice Training Arena: Straw-bound practice dummy + bamboo sword rack + stone stance pad
-      mkMesh(gCyl(0.11, 0.13, 0.05, 8), 0x8a9198, 0, 0.025, 0, dg, 0, { tex: 'stone' }, mf);
-      mkMesh(gCyl(0.038, 0.044, 0.56, 6), 0x7d5029, 0, 0.28, 0, dg, 0, undefined, mf);
-      mkMesh(gCyl(0.095, 0.102, 0.25, 7), 0xd8b86a, 0, 0.34, 0, dg, 0, { tex: 'none' }, mf);
-      mkMesh(gCyl(0.1, 0.1, 0.035, 7), 0xc84032, 0, 0.33, 0, dg, 0, { roughness: 0.85 }, mf);
-      mkMesh(gBox(0.32, 0.034, 0.034), 0x7d5029, 0, 0.41, 0.01, dg, 0, undefined, mf);
-      mkMesh(gCyl(0.072, 0.078, 0.12, 7), 0xd8b86a, 0, 0.53, 0, dg, 0, { tex: 'none' }, mf);
-      // Bamboo practice weapon rack & stepping stone
-      bx(0.13, 0.03, 0.13, 0x8c939b, -0.25, 0.03, 0.16);
-      for (const s of [-1, 1]) bx(0.026, 0.28, 0.026, 0x6b4426, 0.29 + s * 0.09, 0.028, -0.34);
-      bx(0.24, 0.026, 0.026, 0x6b4426, 0.29, 0.26, -0.34);
+      // 🥋 Novice Training Arena: Weathered leaning straw dummy + broken-rail bamboo sword rack + chipped stance stone
+      mkMesh(gCyl(0.11, 0.13, 0.05, 8), worn ? pick(WEATHER_STONE_COLS) : 0x8a9198, 0, 0.025, 0, dg, 0, { tex: 'stone' }, mf);
+      mkMesh(gCyl(0.038, 0.044, 0.56, 6), worn ? pick(WEATHER_WOOD_COLS) : 0x7d5029, 0, 0.28, 0, dg, 0, { tex: 'wood' }, mf);
+      mkMesh(gCyl(0.095, 0.102, 0.25, 7), worn ? 0xb59856 : 0xd8b86a, 0, 0.34, 0, dg, 0, { roughness: 0.92, tex: 'none' }, mf);
+      const sash = mkMesh(gCyl(0.1, 0.1, 0.035, 7), worn ? 0x94362c : 0xc84032, 0, 0.33, 0, dg, 0, { roughness: 0.9 }, mf);
+      if (worn) sash.rotation.z = 0.08;
+      const arm = mkMesh(gBox(worn ? 0.27 : 0.32, 0.034, 0.034), worn ? pick(WEATHER_WOOD_COLS) : 0x7d5029, worn ? -0.02 : 0, 0.41, 0.01, dg, 0, { tex: 'wood' }, mf);
+      if (worn) arm.rotation.z = -0.09;
+      const head = mkMesh(gCyl(0.072, 0.078, 0.12, 7), worn ? 0xb59856 : 0xd8b86a, 0, 0.53, 0, dg, 0, { roughness: 0.92, tex: 'none' }, mf);
+      if (worn) head.rotation.z = 0.1;
+      // Chipped stepping stone + mossy tuft + crooked bamboo rack (1 blade missing, 2 tilted)
+      const stepStone = bx(0.13, 0.028, 0.13, worn ? pick(WEATHER_STONE_COLS) : 0x8c939b, -0.25, 0.028, 0.16);
+      if (worn) {
+        stepStone.rotation.y = 0.22;
+        addLowPolyMossCluster(mf, body, -0.22, 0.03, 0.2, 0.65);
+      }
+      for (const s of [-1, 1] as const) {
+        const rp = bx(0.026, worn && s > 0 ? 0.24 : 0.28, 0.026, worn ? pick(WEATHER_WOOD_COLS) : 0x6b4426, 0.29 + s * 0.09, 0.028, -0.34);
+        if (worn) rp.rotation.z = s * 0.06;
+      }
+      const rackBar = bx(0.24, 0.026, 0.026, worn ? pick(WEATHER_WOOD_COLS) : 0x6b4426, 0.29, worn ? 0.245 : 0.26, -0.34);
+      if (worn) rackBar.rotation.z = -0.09;
       for (let k = 0; k < 3; k++) {
-        bx(0.018, 0.22, 0.014, 0xd8be82, 0.22 + k * 0.07, 0.045, -0.318);
+        if (worn && k === 1) continue;
+        const b = bx(0.018, 0.21, 0.014, worn ? 0xb29a68 : 0xd8be82, 0.22 + k * 0.07, 0.045, -0.318);
+        if (worn) b.rotation.z = k === 0 ? 0.14 : -0.11;
       }
     } else if (t === 29) {
-      // ⚔️ Sword Lineage Arena: Wing Chun wooden dummy + sandbag + sword rack
-      mkMesh(gCyl(0.044, 0.048, 0.54, 6), 0x8f5d32, 0, 0.27, 0, dg, 0, undefined, mf);
-      mkMesh(gCyl(0.082, 0.088, 0.26, 6), 0xc4a25e, 0, 0.36, 0, dg, 0, undefined, mf);
-      mkMesh(gBox(0.38, 0.038, 0.038), 0x6b4426, 0, 0.44, 0.05, dg, 0, undefined, mf);
-      mkMesh(gCyl(0.018, 0.022, 0.2, 5), 0x6b4426, -0.09, 0.38, 0.11, dg, 0, undefined, mf).rotation.x = 1.05;
-      mkMesh(gCyl(0.018, 0.022, 0.2, 5), 0x6b4426, 0.09, 0.38, 0.11, dg, 0, undefined, mf).rotation.x = 1.05;
-      mkMesh(gBox(0.11, 0.12, 0.11), 0xc4a25e, 0, 0.58, 0, dg, 0, undefined, mf);
-      bx(0.1, 0.03, 0.1, 0x707882, -0.26, 0.03, 0.15);
-      for (const s of [-1, 1]) bx(0.03, 0.32, 0.03, 0x6b4426, 0.3 + s * 0.1, 0.028, -0.35);
-      bx(0.26, 0.03, 0.03, 0x6b4426, 0.3, 0.29, -0.35);
+      // ⚔️ Sword Lineage Arena: Weathered leaning Wing Chun wooden dummy + broken arm peg + rusty/tilted sword rack
+      mkMesh(gCyl(0.044, 0.048, 0.54, 6), worn ? pick(WEATHER_WOOD_COLS) : 0x8f5d32, 0, 0.27, 0, dg, 0, { tex: 'wood' }, mf);
+      mkMesh(gCyl(0.082, 0.088, 0.26, 6), worn ? 0xa3854d : 0xc4a25e, 0, 0.36, 0, dg, 0, { roughness: 0.9 }, mf);
+      const topBar = mkMesh(gBox(0.38, 0.038, 0.038), worn ? pick(WEATHER_WOOD_COLS) : 0x6b4426, 0, 0.44, 0.05, dg, 0, { tex: 'wood' }, mf);
+      if (worn) topBar.rotation.z = 0.07;
+      const pegL = mkMesh(gCyl(0.018, 0.022, worn ? 0.13 : 0.2, 5), 0x6b4426, -0.09, 0.38, 0.09, dg, 0, { tex: 'wood' }, mf);
+      pegL.rotation.x = 1.05;
+      if (worn) pegL.rotation.z = 0.15;
+      mkMesh(gCyl(0.018, 0.022, 0.2, 5), 0x6b4426, 0.09, 0.38, 0.11, dg, 0, { tex: 'wood' }, mf).rotation.x = 1.05;
+      const head = mkMesh(gBox(0.11, 0.12, 0.11), worn ? 0xa3854d : 0xc4a25e, 0, 0.58, 0, dg, 0, { roughness: 0.9 }, mf);
+      if (worn) head.rotation.y = 0.16;
+      const pad = bx(0.1, 0.03, 0.1, worn ? pick(WEATHER_STONE_COLS) : 0x707882, -0.26, 0.03, 0.15);
+      if (worn) pad.rotation.y = -0.18;
+      for (const s of [-1, 1] as const) {
+        const rp = bx(0.03, worn && s < 0 ? 0.27 : 0.32, 0.03, worn ? pick(WEATHER_WOOD_COLS) : 0x6b4426, 0.3 + s * 0.1, 0.028, -0.35);
+        if (worn) rp.rotation.z = s * 0.05;
+      }
+      const rBar = bx(0.26, 0.03, 0.03, worn ? pick(WEATHER_WOOD_COLS) : 0x6b4426, 0.3, worn ? 0.275 : 0.29, -0.35);
+      if (worn) rBar.rotation.z = 0.08;
       for (let k = 0; k < 3; k++) {
-        bx(0.022, 0.24, 0.014, 0xcfd8dc, 0.23 + k * 0.07, 0.05, -0.325);
-        bx(0.05, 0.015, 0.02, GOLD_TRIM, 0.23 + k * 0.07, 0.23, -0.325, 0x443008);
+        if (worn && k === 2) continue;
+        const bl = bx(0.022, 0.23, 0.014, worn ? 0x9aa4ab : 0xcfd8dc, 0.23 + k * 0.07, 0.05, -0.325);
+        const gd = bx(0.05, 0.015, 0.02, worn ? BRONZE_WARM : GOLD_TRIM, 0.23 + k * 0.07, 0.22, -0.325, 0x443008);
+        if (worn) {
+          bl.rotation.z = k === 0 ? -0.12 : 0.09;
+          gd.rotation.z = bl.rotation.z;
+        }
       }
     } else if (t === 41) {
-      // 🛡️ Body/Physique Lineage Arena: Reinforced granite strike pillar + stone dumbbells + bronze bell rack
-      mkMesh(gBox(0.22, 0.08, 0.22), 0x8e959c, 0, 0.04, 0, dg, 0, { tex: 'stone' }, mf);
-      mkMesh(gCyl(0.11, 0.13, 0.44, 6), 0x788088, 0, 0.28, 0, dg, 0, { tex: 'stone' }, mf);
-      mkMesh(gTorus(0.122, 0.016, 4, 8), GOLD_TRIM, 0, 0.38, 0, dg, 0x553d08, {}, mf).rotation.x = Math.PI / 2;
-      mkMesh(gOcta(0.055, 0), 0x50d070, 0, 0.56, 0, dg, 0x166e34, {}, mf);
-      // Heavy stone barbell + shield stand
-      bx(0.24, 0.024, 0.024, 0x4f3018, 0.22, 0.06, 0.24);
-      for (const s of [-1, 1]) cy(0.055, 0.055, 0x606870, 0.22 + s * 0.1, 0.03, 0.24, 0, 6);
-      // Halberd/Shield stand
-      cy(0.11, 0.022, 0xc9963b, -0.25, 0.09, 0.22, 0x443008, 6).rotation.z = Math.PI / 2;
+      // 🛡️ Body/Physique Arena: Cracked weathered granite strike pillar + crooked stone barbell + tilted bronze shield
+      mkMesh(gBox(0.22, 0.08, 0.22), worn ? pick(WEATHER_STONE_COLS) : 0x8e959c, 0, 0.04, 0, dg, 0, { tex: 'stone' }, mf);
+      mkMesh(gCyl(0.11, 0.13, 0.44, 6), worn ? 0x6c685e : 0x788088, 0, 0.28, 0, dg, 0, { tex: 'stone' }, mf);
+      if (worn) {
+        // Dark surface crack & chipped corner stone on strike pillar
+        const crk = mkMesh(gBox(0.014, 0.22, 0.014), CRACK_COL, 0.085, 0.26, 0.085, dg, 0, { tex: 'none' }, mf);
+        crk.rotation.z = 0.26;
+        addLowPolyMossCluster(mf, dg, -0.09, 0.08, 0.08, 0.6);
+      }
+      const bRing = mkMesh(gTorus(0.122, 0.016, 4, 8), worn ? BRONZE_WARM : GOLD_TRIM, 0, 0.38, 0, dg, 0x553d08, {}, mf);
+      bRing.rotation.x = Math.PI / 2 + (worn ? 0.14 : 0);
+      mkMesh(gOcta(0.055, 0), worn ? 0x3fa358 : 0x50d070, 0, 0.56, 0, dg, 0x166e34, {}, mf);
+      const bar = bx(0.24, 0.024, 0.024, worn ? pick(WEATHER_WOOD_COLS) : 0x4f3018, 0.22, 0.06, 0.24);
+      if (worn) bar.rotation.z = -0.14;
+      for (const s of [-1, 1] as const) {
+        const wt = cy(worn && s > 0 ? 0.044 : 0.055, 0.055, worn ? pick(WEATHER_STONE_COLS) : 0x606870, 0.22 + s * 0.1, s < 0 && worn ? 0.038 : 0.03, 0.24, 0, 6);
+        if (worn && s > 0) wt.rotation.z = 0.22;
+      }
+      const shield = cy(0.11, 0.022, worn ? 0x9c7634 : 0xc9963b, -0.25, 0.085, 0.22, 0x443008, 6);
+      shield.rotation.z = Math.PI / 2 + (worn ? 0.26 : 0);
+      if (worn) shield.rotation.y = 0.3;
     } else if (t === 42) {
-      // 🔮 Element Lineage Arena: Inscribed arcane rune dais + floating elemental crystal spire
-      mkMesh(gCyl(0.22, 0.25, 0.06, 8), 0x3b5978, 0, 0.03, 0, dg, 0x102840, { tex: 'stone' }, mf);
-      mkMesh(gCyl(0.13, 0.16, 0.22, 6), 0xeae0ca, 0, 0.17, 0, dg, 0, { tex: 'stone' }, mf);
-      orbAnim = mkMesh(gOcta(0.095, 0), 0x4aa8ff, 0, 0.45, 0, dg, 0x1870d0, { roughness: 0.15 }, mf);
+      // 🔮 Element Lineage Arena: Chipped arcane rune dais + one snapped obelisk & dimmed crystal
+      mkMesh(gCyl(0.22, 0.25, 0.06, 8), worn ? 0x33475c : 0x3b5978, 0, 0.03, 0, dg, 0x102840, { tex: 'stone' }, mf);
+      mkMesh(gCyl(0.13, 0.16, 0.22, 6), worn ? pick(WEATHER_STONE_COLS) : 0xeae0ca, 0, 0.17, 0, dg, 0, { tex: 'stone' }, mf);
+      if (worn) {
+        const crk = mkMesh(gBox(0.014, 0.14, 0.014), CRACK_COL, 0.11, 0.16, 0.08, dg, 0, { tex: 'none' }, mf);
+        crk.rotation.z = -0.24;
+        addLowPolyMossCluster(mf, dg, -0.15, 0.06, 0.12, 0.65);
+      }
+      orbAnim = mkMesh(gOcta(worn ? 0.082 : 0.095, 0), 0x4aa8ff, 0, 0.45, 0, dg, 0x1870d0, { roughness: 0.15 }, mf);
       ringAnim = mkMesh(gTorus(0.16, 0.014, 4, 8), 0x80e8ff, 0, 0.45, 0, dg, 0x2090d0, {}, mf);
       ringAnim.rotation.x = Math.PI * 0.38;
-      for (const s of [-1, 1]) {
-        cy(0.025, 0.26, 0xd4cbb6, s * 0.26, 0.028, 0.05, 0, 6);
-        m(gOcta(0.038, 0), s < 0 ? 0xff7030 : 0x58e0ff, s * 0.26, 0.32, 0.05, s < 0 ? 0xcc3800 : 0x1090c0);
+      for (const s of [-1, 1] as const) {
+        const isBrokenOb = worn && s > 0;
+        const obH = isBrokenOb ? 0.15 : 0.26;
+        const ob = cy(0.025, obH, isBrokenOb ? pick(WEATHER_STONE_COLS) : 0xd4cbb6, s * 0.26, 0.028, 0.05, 0, 6);
+        if (worn) ob.rotation.z = s * 0.09;
+        if (!isBrokenOb) {
+          m(gOcta(0.038, 0), s < 0 ? 0xff7030 : 0x58e0ff, s * 0.26, 0.32, 0.05, s < 0 ? 0xcc3800 : 0x1090c0);
+        } else {
+          // Fallen broken stone shard + dim crystal on the ground
+          addLowPolyRubbleCluster(mf, body, s * 0.29, 0.03, 0.09, 0.035, 2);
+          m(gOcta(0.028, 0), 0x4aa8cc, s * 0.31, 0.05, 0.11, 0x104a66).rotation.z = 0.85;
+        }
       }
     } else if (t === 43) {
-      // 💊 Alchemy Lineage Arena: Spirit alchemy cauldron pedestal + herb mortar table + healing lotus crystal
-      mkMesh(gCyl(0.18, 0.2, 0.06, 6), 0xd4cbb6, 0, 0.03, 0, dg, 0, { tex: 'stone' }, mf);
-      mkMesh(gCauldron(0.74), BRONZE_WARM, 0, 0.06, 0, dg, 0x3a2406, { roughness: 0.34, metalness: 0.72 }, mf);
+      // 💊 Alchemy Arena: Chipped pedestal + patinated bronze cauldron + crooked herb table & tipped gourd
+      mkMesh(gCyl(0.18, 0.2, 0.06, 6), worn ? pick(WEATHER_STONE_COLS) : 0xd4cbb6, 0, 0.03, 0, dg, 0, { tex: 'stone' }, mf);
+      const caul = mkMesh(gCauldron(0.74), worn ? 0x8f6b32 : BRONZE_WARM, 0, 0.06, 0, dg, 0x3a2406, { roughness: worn ? 0.55 : 0.34, metalness: 0.65 }, mf);
+      if (worn) caul.rotation.z = -0.05;
       mkMesh(gCyl(0.105, 0.105, 0.022, 8), 0x54e89a, 0, 0.24, 0, dg, 0x167844, {}, mf);
       orbAnim = mkMesh(gOcta(0.062, 0), 0xff8ad8, 0, 0.42, 0, dg, 0xd04098, { roughness: 0.18 }, mf);
-      // Side mortar table & spirit gourd
-      bx(0.16, 0.12, 0.11, woodCol, 0.26, 0.03, 0.2);
-      m(gGourd(0.24), 0x56a88a, 0.26, 0.15, 0.2);
-    } else {
-      // 🏹 Formation/Archery Lineage Arena: Bullseye archery target with arrows + quiver & spirit turret stand
-      for (const q of [-1, 1]) {
-        const leg = mkMesh(gCyl(0.015, 0.015, 0.48, 5), 0x6b4426, q * 0.12, 0.22, -0.06, dg, 0, undefined, mf);
-        leg.rotation.z = q * 0.25;
+      const tbl = bx(0.16, 0.11, 0.11, worn ? pick(WEATHER_WOOD_COLS) : woodCol, 0.26, 0.03, 0.2);
+      const grd = m(gGourd(0.24), worn ? 0x45806a : 0x56a88a, 0.26, 0.145, 0.2);
+      if (worn) {
+        tbl.rotation.z = 0.11;
+        tbl.rotation.y = -0.14;
+        grd.rotation.z = 0.42;
+        addLowPolyMossCluster(mf, dg, -0.14, 0.03, 0.1, 0.65);
       }
-      const d = mkMesh(gCyl(0.21, 0.21, 0.032, 8), 0xf0e6d2, 0, 0.42, 0, dg, 0, undefined, mf);
+    } else {
+      // 🏹 Formation/Archery Arena: Crooked stand legs, faded target, drooping arrow & tilted quiver
+      for (const q of [-1, 1] as const) {
+        const leg = mkMesh(gCyl(0.015, 0.015, worn && q > 0 ? 0.44 : 0.48, 5), worn ? pick(WEATHER_WOOD_COLS) : 0x6b4426, q * 0.12, 0.22, -0.06, dg, 0, { tex: 'wood' }, mf);
+        leg.rotation.z = q * (worn ? 0.32 : 0.25);
+      }
+      const d = mkMesh(gCyl(0.21, 0.21, 0.032, 8), worn ? 0xcfc4ac : 0xf0e6d2, 0, 0.42, 0, dg, 0, { roughness: 0.9 }, mf);
       d.rotation.x = Math.PI / 2;
       for (const [r, c, zOff] of [
-        [0.155, 0xb83a2a, 0.021],
-        [0.105, 0xf0e6d2, 0.028],
-        [0.055, 0xe5b84b, 0.035],
+        [0.155, worn ? 0x8f3428 : 0xb83a2a, 0.021],
+        [0.105, worn ? 0xcfc4ac : 0xf0e6d2, 0.028],
+        [0.055, worn ? 0xb5913c : 0xe5b84b, 0.035],
       ] as [number, number, number][]) {
         const ring = mkMesh(gCyl(r, r, 0.008, 8), c, 0, 0.42, zOff, dg, 0, undefined, mf);
         ring.rotation.x = Math.PI / 2;
       }
-      for (const [ax, ay] of [
-        [0.02, 0.43],
-        [-0.06, 0.38],
-      ]) {
+      for (const [ax, ay, droop] of [
+        [0.02, 0.43, false],
+        [-0.06, 0.38, true],
+      ] as [number, number, boolean][]) {
         const ar = mkMesh(gCyl(0.006, 0.006, 0.14, 4), 0x6b4426, ax, ay, 0.09, dg, 0, undefined, mf);
-        ar.rotation.x = Math.PI / 2 - 0.15;
-        mkMesh(gBox(0.022, 0.022, 0.026), 0xe84838, ax, ay + 0.01, 0.155, dg, 0, undefined, mf);
+        ar.rotation.x = Math.PI / 2 - (worn && droop ? -0.42 : 0.15);
+        mkMesh(gBox(0.022, 0.022, 0.026), worn && droop ? 0x9e342a : 0xe84838, ax, ay + (worn && droop ? -0.02 : 0.01), 0.155, dg, 0, undefined, mf);
       }
-      cy(0.062, 0.17, 0x784e2d, 0.32, 0.028, -0.32);
-      for (let k = 0; k < 5; k++) cy(0.006, 0.21, 0x6b4426, 0.29 + k * 0.015, 0.17, -0.32);
+      const quiv = cy(0.062, 0.16, worn ? pick(WEATHER_WOOD_COLS) : 0x784e2d, 0.32, 0.028, -0.32);
+      if (worn) quiv.rotation.z = 0.24;
+      const arrCount = worn ? 3 : 5;
+      for (let k = 0; k < arrCount; k++) {
+        const qa = cy(0.006, 0.2, 0x6b4426, 0.295 + k * 0.018, 0.165, -0.32);
+        if (worn) qa.rotation.z = 0.24 + (k - 1) * 0.08;
+      }
     }
-    cy(0.014, 0.5, 0x5c391e, -0.34, 0.028, -0.34);
-    bx(0.02, 0.14, 0.17, bannerCol, -0.34, 0.38, -0.24);
-    bx(0.024, 0.028, 0.18, GOLD_TRIM, -0.34, 0.5, -0.24, 0x443008);
-    addPlinthWeathering(mf, body, 0.82, 0.82, 0.03, 0, 0, wear * 0.85, false);
+    // Weathered corner banner pole & torn/ragged cloth
+    const bPoleH = worn ? 0.43 : 0.5;
+    const bPole = cy(0.014, bPoleH, worn ? pick(WEATHER_WOOD_COLS) : 0x5c391e, -0.34, 0.028, -0.34);
+    const bCloth = bx(0.02, worn ? 0.11 : 0.14, worn ? 0.14 : 0.17, bannerCol, -0.34, worn ? 0.34 : 0.38, -0.25);
+    const bTop = bx(0.024, 0.026, worn ? 0.14 : 0.18, worn ? BRONZE_WARM : GOLD_TRIM, -0.34, worn ? 0.43 : 0.5, -0.25, 0x443008);
+    if (worn) {
+      bPole.rotation.z = -0.09;
+      bPole.rotation.x = 0.06;
+      bCloth.rotation.z = -0.09;
+      bCloth.rotation.x = 0.12;
+      bTop.rotation.z = -0.09;
+      addLowPolyMossCluster(mf, body, -0.34, 0.028, -0.34, 0.7);
+    }
+    addPlinthWeathering(mf, body, 0.82, 0.82, 0.03, 0, 0, wear * 0.9, false);
     root.userData.an = (dt: number, tm: number) => {
       if (orbAnim) {
         orbAnim.rotation.y = tm * 1.5;
@@ -2663,9 +2876,9 @@ function buildTownOrLegacyBuilding(
       if (ringAnim) ringAnim.rotation.z = tm * 1.3;
       if (root.userData.hit > 0) {
         root.userData.hit -= dt;
-        dg.rotation.z = Math.sin(tm * 18) * 0.12 * Math.min(1, root.userData.hit * 4);
+        dg.rotation.z = baseTiltZ + Math.sin(tm * 18) * 0.12 * Math.min(1, root.userData.hit * 4);
       } else {
-        dg.rotation.z *= 0.9;
+        dg.rotation.z = baseTiltZ + (dg.rotation.z - baseTiltZ) * 0.9;
       }
     };
   } else if (t === 26) {
@@ -2864,16 +3077,24 @@ function buildTownOrLegacyBuilding(
     addBrokenWall(mf, body, w, h, d, [0xb0844e, 0x9c7242, 0x8a6646, 0x768290][tier], 0, bH, 0, wear);
     addAncientRoof(mf, body, w + 0.05, d + 0.05, 0.17 + tier * 0.02, bH + h, rCol, 0x5c391e, tier >= 2, 0, 0, wear);
     addWallWeathering(mf, body, w, h, d, bH, 0, 0, wear);
+    addPlinthWeathering(mf, body, plat, plat, bH, 0, 0, wear, true);
     addCozyWallProps(mf, body, -w / 2 - 0.055, bH, 0.04, 'logs', woodCol);
-    // Stacked crate, water jar & spirit-stone cluster neatly beside warehouse
+    // Stacked crate, water jar & spirit-stone cluster beside warehouse (skewed/weathered when low level)
     const rx = w / 2 + 0.062;
-    bx(0.11, 0.095, 0.1, 0x8a5e34, rx, bH - 0.002, 0.1);
-    bx(0.075, 0.065, 0.075, 0xa87540, rx - 0.01, bH + 0.09, 0.09);
+    const crate1 = bx(0.11, 0.095, 0.1, wear >= 0.65 ? pick(WEATHER_WOOD_COLS) : 0x8a5e34, rx, bH - 0.002, 0.1);
+    const crate2 = bx(0.075, 0.065, 0.075, wear >= 0.65 ? 0x7a542c : 0xa87540, rx - 0.01, bH + 0.09, 0.09);
+    if (wear >= 0.65) {
+      crate1.rotation.y = 0.18;
+      crate2.rotation.y = -0.32;
+      crate2.rotation.z = -0.09;
+      addLowPolyMossCluster(mf, body, rx + 0.04, bH, 0.15, 0.68);
+    }
     const st1 = m(gDodeca(0.056, 0), 0x848b92, rx, bH + 0.046, -0.05, 0, { roughness: 0.86, flatShading: true, tex: 'stone' });
     st1.scale.set(1.12, 0.78, 1.0);
     m(gCone(0.018, 0.065, 5), 0x7aeaff, rx, bH + 0.092, -0.05, 0x1a82a6, { roughness: 0.15 }).rotation.z = 0.25;
-    cy(0.046, 0.09, 0x3b6e9c, -w / 2 - 0.055, bH, -0.11, 0x103050, 6);
-    cy(0.036, 0.014, 0x4ad2ff, -w / 2 - 0.055, bH + 0.086, -0.11, 0x1a9ad0, 6);
+    const jar = cy(0.046, 0.082, 0x3b6e9c, -w / 2 - 0.055, bH, -0.11, 0x103050, 6);
+    if (wear >= 0.65) jar.rotation.z = 0.08;
+    cy(0.038, 0.014, 0x4ad2ff, -w / 2 - 0.055, bH + 0.084, -0.11, 0x1a9ad0, 6);
     addTimberDoor(mf, body, 0, bH, d / 2, 0.18 + tier * 0.015, h * 0.7, tier >= 2, wear);
   } else if (t === 2) {
     const bH = 0.06;

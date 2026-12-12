@@ -5,7 +5,6 @@ import {
   CH,
   COST,
   CP,
-  DISCIPLE_LINEAGE_SWITCH_COST,
   DISCIPLE_NAMES,
   LINEAGE_ARENA,
   LINEAGE_KITS,
@@ -42,6 +41,7 @@ import {
   getWeaponAnimGroup,
   getWeaponCombatProfile,
   getWeaponFxColor,
+  LINEAGE_ARMOR_ELEMENT,
   rollGearItem,
 } from './gear';
 import { createLabelSprite, gBox, gCyl, gLowPolyHead, gOcta, gSph, grp, mkMesh, pbrMat } from './materials';
@@ -225,12 +225,13 @@ export class SectSystem {
       pol: 2,
       un: 1,
       m: [1, 1, 1, 1],
-      au: [1, 1, 1, 0],
+      au: [0, 1, 1, 0],
       dis: [],
       sd: [],
       k: [0, 0, 0, 0],
       mat: { b: 0, h: 0, d: 0 },
       eqInv: [],
+      buildQueue: [],
     };
     if (savedSx) {
       Object.assign(this.st, savedSx);
@@ -238,6 +239,14 @@ export class SectSystem {
     this.st.sd = this.st.sd || [];
     this.st.k = this.st.k || [0, 0, 0, 0];
     this.st.eqInv = this.st.eqInv || [];
+    const validQueue = Array.isArray(this.st.buildQueue)
+      ? this.st.buildQueue.filter((t) => t === 4 || (t >= 35 && t <= 40)).slice(0, 10)
+      : [];
+    if (!validQueue.length && this.st.buildGoal != null && (this.st.buildGoal === 4 || (this.st.buildGoal >= 35 && this.st.buildGoal <= 40))) {
+      validQueue.push(this.st.buildGoal);
+    }
+    this.st.buildQueue = validQueue;
+    this.st.buildGoal = validQueue[0] ?? null;
     if (!this.st.v3) {
       this.st.v3 = 1;
       this.st.raid = 1;
@@ -431,27 +440,10 @@ export class SectSystem {
     return this.recruitFromData(v, d);
   }
 
-  public chooseDiscipleLineage(v: VillagerEntity, nextLn: 0 | 1 | 2 | 3 | 4): boolean {
+  public autoAwakenDiscipleLineage(v: VillagerEntity): boolean {
     const d = v.sx;
-    if (!d) return false;
-    if (d.lv < 10) {
-      this.cb.toast('⏳ ต้องฝึกถึง Lv.10 ก่อนจึงจะปลุกสายพลังได้');
-      return false;
-    }
-    if (d.ln === nextLn) return false;
-    const isSwitch = d.ln >= 0;
-    if (isSwitch) {
-      if (this.cb.getGems() < DISCIPLE_LINEAGE_SWITCH_COST.gems) {
-        this.cb.toast(`🪙 เหรียญไม่พอ (เปลี่ยนสายต้องการ ${DISCIPLE_LINEAGE_SWITCH_COST.gems} 🪙)`);
-        return false;
-      }
-      if (this.st.es < DISCIPLE_LINEAGE_SWITCH_COST.es) {
-        this.cb.toast(`🔮 แก่นอสูรไม่พอ (เปลี่ยนสายต้องการ ${DISCIPLE_LINEAGE_SWITCH_COST.es} 🔮)`);
-        return false;
-      }
-      this.cb.addGems(-DISCIPLE_LINEAGE_SWITCH_COST.gems);
-      this.st.es -= DISCIPLE_LINEAGE_SWITCH_COST.es;
-    }
+    if (!d || d.lv < 10 || d.ln >= 0) return false;
+    const nextLn = Math.floor(Math.random() * 5) as 0 | 1 | 2 | 3 | 4;
     d.ln = nextLn;
     adaptDiscipleGearToLineage(d);
     if (d.rt) d.rt.dst = null;
@@ -462,9 +454,10 @@ export class SectSystem {
     v.sh = 3;
     v.fa = null;
     this.cb.pop(v.m.position.x, v.m.position.z, `${LN[nextLn].i} ${LN[nextLn].n}!`);
-    this.cb.toast(`✨ ${d.name || `ศิษย์ #${this.eid(v)}`} ${isSwitch ? 'เปลี่ยนสู่' : 'ปลุกพลัง'}${LN[nextLn].n}!`);
-    this.cb.tk(`✨ ${d.name || `ศิษย์ #${this.eid(v)}`} ปลุกพลังสำเร็จ: ${LN[nextLn].n}!`, -1);
+    this.cb.toast(`✨ ${d.name || `ศิษย์ #${this.eid(v)}`} ถึง Lv.10 ปลุกพลังอัตโนมัติ: ${LN[nextLn].n}!`);
+    this.cb.tk(`✨ ${d.name || `ศิษย์ #${this.eid(v)}`} ปลุกพลังอัตโนมัติ: ${LN[nextLn].n}!`, -1);
     this.cb.sfxLvl();
+    this.mNext('raise');
     return true;
   }
 
@@ -986,19 +979,67 @@ export class SectSystem {
     }
   }
 
+  public getBuildQueue(): number[] {
+    if (!Array.isArray(this.st.buildQueue)) {
+      this.st.buildQueue = [];
+    }
+    return this.st.buildQueue;
+  }
+
   public setBuildGoal(t: number | null): void {
-    this.st.buildGoal = t;
+    if (t == null) {
+      this.st.buildQueue = [];
+      this.st.buildGoal = null;
+    } else if (t === 4 || (t >= 35 && t <= 40)) {
+      this.st.buildQueue = [t];
+      this.st.buildGoal = t;
+    }
     this.cb.onUiSync();
   }
 
+  public enqueueBuildGoal(t: number): boolean {
+    if (t !== 4 && (t < 35 || t > 40)) return false;
+    const q = this.getBuildQueue();
+    if (q.length >= 10) {
+      this.cb.toast('📋 คิวสร้างเต็มแล้ว (สูงสุด 10 หลัง)');
+      return false;
+    }
+    q.push(t);
+    this.st.buildGoal = q[0] ?? null;
+    this.cb.onUiSync();
+    return true;
+  }
+
+  public removeBuildQueueAt(idx: number): void {
+    const q = this.getBuildQueue();
+    if (idx < 0 || idx >= q.length) return;
+    q.splice(idx, 1);
+    this.st.buildGoal = q[0] ?? null;
+    this.cb.onUiSync();
+  }
+
+  public clearBuildQueue(): void {
+    this.st.buildQueue = [];
+    this.st.buildGoal = null;
+    this.cb.onUiSync();
+  }
+
+  public consumeBuildQueueHead(t?: number): void {
+    const q = this.getBuildQueue();
+    if (q.length > 0 && (t == null || q[0] === t)) {
+      q.shift();
+    }
+    this.st.buildGoal = q[0] ?? null;
+  }
+
   public onBuildComplete(t?: number): void {
-    if (t != null && this.st.buildGoal === t) {
+    if (t != null && this.st.buildGoal === t && (!this.st.buildQueue || !this.st.buildQueue.length)) {
       this.st.buildGoal = null;
     }
     this.cb.onUiSync();
   }
 
-  private evalBuildCandidate(t: number): BuildPlanItem {
+  private evalBuildCandidate(t: number, consumeQueueOnPay = false): BuildPlanItem {
     const b = this.world.bl.find((x) => x.t === t && !x.dead);
     const L = b ? b.l + 1 : 1;
     const cost = this.nbCost(t, L);
@@ -1011,15 +1052,21 @@ export class SectSystem {
       parts++;
     }
     const readiness = Math.max(0, Math.min(1, ratioSum / parts));
+    const head = this.getBuildQueue()[0] ?? this.st.buildGoal ?? null;
     return {
       t,
       L,
       b,
       cost,
       ready,
-      pinned: this.st.buildGoal === t,
+      pinned: head === t,
       readiness,
-      pay: () => this.nbPay(cost),
+      pay: () => {
+        this.nbPay(cost);
+        if (consumeQueueOnPay) {
+          this.consumeBuildQueueHead(t);
+        }
+      },
     };
   }
 
@@ -1028,9 +1075,10 @@ export class SectSystem {
     includeUnaffordable = false,
     requestedType?: number
   ): BuildPlanItem | null {
-    const targetType = requestedType ?? this.st.buildGoal;
+    const qHead = this.getBuildQueue()[0] ?? this.st.buildGoal ?? null;
+    const targetType = requestedType ?? qHead;
     if (targetType != null && (targetType === 4 || (targetType >= 35 && targetType <= 40))) {
-      const cand = this.evalBuildCandidate(targetType);
+      const cand = this.evalBuildCandidate(targetType, true);
       if (!cand.b && !canBuild) {
         return includeUnaffordable ? cand : null;
       }
@@ -1046,7 +1094,7 @@ export class SectSystem {
     const anyHealing = this.world.vs.some((v) => v.sx && (v.sx.st === 'heal' || v.sx.ko));
     const W: Record<number, number> = { 4: 1.6, 35: 3.2, 36: 2.5, 40: 2.3, 39: 2.1, 37: 2.0, 38: 1.9 };
     for (const t of [4, 35, 36, 37, 38, 39, 40]) {
-      const cand = this.evalBuildCandidate(t);
+      const cand = this.evalBuildCandidate(t, false);
       if (!cand.b && !canBuild) continue;
       if (!includeUnaffordable && !cand.ready) continue;
       let sc = W[t] + (cand.b ? 0 : 4.2) - cand.L * 1.15;
@@ -1170,19 +1218,21 @@ export class SectSystem {
         tier,
         sectLevel: sectPower,
         forceSlot: 'weapon',
+        forceRarity: hitPity ? 3 : undefined,
         element: randomEl,
         focusLineage: null,
-        sealed: true,
+        sealed: false,
         sealTier,
       });
       inv.unshift(it);
       items.push(it);
     }
 
-    if (triggeredPity) {
-      this.cb.toast('🔥 ปราณเตาหลอมสุกงอม! บังเกิดศาสตราผนึกเซียน (การันตีเซียนเมื่อเลือกเจ้าของ!)');
+    const gotImmortal = items.some((x) => x.rarity >= 3);
+    if (triggeredPity || gotImmortal) {
+      this.cb.toast('🔥 ปราณเตาหลอมสุกงอม! บังเกิดศาสตราระดับ [เซียน]!');
     } else if (isEss) {
-      this.cb.toast('🔮 หลอมศาสตราผนึกแก่นอสูรสำเร็จ! สวมใส่ให้ศิษย์เพื่อปลุกพลังที่แท้จริง');
+      this.cb.toast('🔮 หลอมศาสตราแก่นอสูรสำเร็จ! ปลุกพลังระดับจริงพร้อมสวมใส่ทันที');
     }
 
     this.cb.sfxLvl();
@@ -1371,6 +1421,220 @@ export class SectSystem {
       this.cb.toast('วัตถุดิบหรือเหรียญยังไม่พออัปเกรด (ฟาร์มเพิ่มที่เกาะอสูร)');
     }
     return upgraded;
+  }
+
+  public autoUpgradeAllDisciplesGear(): { people: number; upgraded: number; promoted: number } {
+    const disciples = this.el_();
+    if (!disciples.length) {
+      this.cb.toast('ยังไม่มีศิษย์เอกในสำนัก');
+      return { people: 0, upgraded: 0, promoted: 0 };
+    }
+    for (const v of disciples) {
+      if (v.sx) ensureDiscipleGear(v.sx);
+    }
+
+    const touchedPeople = new Set<VillagerEntity>();
+    let upgraded = 0;
+    let promoted = 0;
+
+    for (let round = 0; round < 120; round++) {
+      let best: {
+        v: VillagerEntity;
+        slot: GearSlot;
+        lv: number;
+        cp: number;
+        willPromote: boolean;
+      } | null = null;
+
+      for (const v of disciples) {
+        const d = v.sx;
+        if (!d) continue;
+        const dCp = this.cp(d);
+        for (const slot of GEAR_SLOTS) {
+          const it = d.eq?.[slot];
+          if (!it) continue;
+          const cost = getGearUpgradeCost(it, slot);
+          const canAfford =
+            this.cb.getGems() >= cost.gems &&
+            this.st.mat.b >= cost.b &&
+            this.st.mat.h >= cost.h &&
+            this.st.mat.d >= cost.d &&
+            this.st.es >= cost.es;
+          if (!canAfford) continue;
+          const lv = it.lv || 1;
+          if (
+            !best ||
+            lv < best.lv ||
+            (lv === best.lv &&
+              ((slot === 'weapon' && best.slot !== 'weapon') ||
+                (slot === best.slot && dCp < best.cp)))
+          ) {
+            best = { v, slot, lv, cp: dCp, willPromote: cost.willPromote };
+          }
+        }
+      }
+
+      if (!best) break;
+      if (!this.upgradeDiscipleGearSlot(best.v, best.slot, true)) break;
+      touchedPeople.add(best.v);
+      upgraded++;
+      if (best.willPromote) promoted++;
+    }
+
+    const people = touchedPeople.size;
+    if (upgraded > 0) {
+      this.cb.sfxLvl();
+      this.cb.toast(
+        promoted > 0
+          ? `🔨 อัปเกรดชุดทั้งสำนักให้ ${people} คน (+${upgraded} ขั้น · เลื่อนขั้นสี ${promoted} ชิ้น!)`
+          : `🔨 อัปเกรดชุดทั้งสำนักให้ ${people} คน (+${upgraded} ขั้น)`
+      );
+      this.cb.onUiSync();
+    } else {
+      this.cb.toast('วัตถุดิบหรือเหรียญยังไม่พออัปเกรดชุดให้ศิษย์');
+    }
+    return { people, upgraded, promoted };
+  }
+
+  public autoAwakenAndEquipAll(targetV?: VillagerEntity, silent = false): { awakened: number; equipped: number; people: number } {
+    const inv = (this.st.eqInv = this.st.eqInv || []);
+    const disciples = targetV ? [targetV] : this.el_();
+    const sectPower = 1 + this.world.stage + (this.st.wt || 0) * 2 + Math.floor(this.BL(38) / 3);
+
+    let awakened = 0;
+    for (const it of inv) {
+      if (it.slot === 'weapon' && it.sealed) {
+        const matchD =
+          disciples.find((v) => v.sx && (it.ln == null || v.sx.ln === it.ln) && it.element && LINEAGE_ARMOR_ELEMENT[v.sx.ln] === it.element)?.sx ||
+          disciples.find((v) => v.sx && (it.ln == null || v.sx.ln === it.ln))?.sx ||
+          ({ ln: it.ln != null && it.ln >= 0 ? it.ln : 0 } as DiscipleData);
+        awakenSealedWeapon(it, matchD, sectPower);
+        awakened++;
+      }
+    }
+
+    let equipped = 0;
+    const touched = new Set<VillagerEntity>();
+
+    if (targetV) {
+      const n = this.autoEquipDisciple(targetV, true);
+      if (n > 0) {
+        equipped += n;
+        touched.add(targetV);
+      }
+    } else {
+      // Assign strongest available weapons to eligible disciples in greedy best-upgrade order
+      const sortedDisciples = [...disciples].sort((a, b) => {
+        const sa = a.sx?.eq?.weapon ? gearScore(a.sx.eq.weapon) : 0;
+        const sb = b.sx?.eq?.weapon ? gearScore(b.sx.eq.weapon) : 0;
+        return sa - sb;
+      });
+      for (const v of sortedDisciples) {
+        const n = this.autoEquipDisciple(v, true);
+        if (n > 0) {
+          equipped += n;
+          touched.add(v);
+        }
+      }
+    }
+
+    if (!silent) {
+      if (equipped > 0 || awakened > 0) {
+        this.cb.sfxLvl();
+        if (equipped > 0) {
+          this.cb.toast(
+            `⚡ ${awakened > 0 ? `ปลุกพลัง ${awakened} ชิ้น และ` : ''}ใส่อาวุธดีสุดให้ศิษย์ ${touched.size} คน (${equipped} ชิ้น)`
+          );
+        } else {
+          this.cb.toast(`✨ ปลุกพลังอาวุธในคลัง ${awakened} ชิ้นเรียบร้อย (ศิษย์ถือชิ้นที่ดีที่สุดอยู่แล้ว)`);
+        }
+      } else {
+        this.cb.toast('ศิษย์ทุกคนถืออาวุธที่ดีที่สุดที่มีอยู่แล้ว');
+      }
+    }
+    this.cb.onUiSync();
+    return { awakened, equipped, people: touched.size };
+  }
+
+  public getWeakerPullItemIds(itemIds: string[]): string[] {
+    const inv = this.st.eqInv || [];
+    const idSet = new Set(itemIds);
+    const pulledInInv = inv.filter((it) => idSet.has(it.id) && it.slot === 'weapon' && !it.sealed);
+    if (!pulledInInv.length) return [];
+
+    const disciples = this.el_();
+    const sellIds: string[] = [];
+
+    for (let ln = 0; ln < 5; ln++) {
+      const groupPulled = pulledInInv
+        .filter((it) => it.ln === ln)
+        .sort((a, b) => gearScore(b) - gearScore(a));
+      if (!groupPulled.length) continue;
+
+      const lnDisciples = disciples.filter((v) => v.sx && v.sx.ln === ln);
+      if (lnDisciples.length > 0) {
+        const curScores = lnDisciples
+          .map((v) => (v.sx?.eq?.weapon ? gearScore(v.sx.eq.weapon) : 0))
+          .sort((a, b) => a - b);
+
+        // Assign top pulled weapons only where they beat a disciple's current weapon
+        const simulated = [...curScores];
+        for (const it of groupPulled) {
+          const sc = gearScore(it);
+          const weakest = simulated[0] ?? 0;
+          if (sc > weakest) {
+            simulated[0] = sc;
+            simulated.sort((a, b) => a - b);
+          } else {
+            sellIds.push(it.id);
+          }
+        }
+      } else {
+        // No disciple of this lineage yet: keep the single strongest copy in bag for this lineage, sell weaker copies from this pull
+        const bestInBagScore = inv
+          .filter((it) => it.slot === 'weapon' && !it.sealed && it.ln === ln)
+          .reduce((mx, it) => Math.max(mx, gearScore(it)), 0);
+        let keptBest = false;
+        for (const it of groupPulled) {
+          const sc = gearScore(it);
+          if (!keptBest && sc >= bestInBagScore) {
+            keptBest = true;
+          } else {
+            sellIds.push(it.id);
+          }
+        }
+      }
+    }
+
+    // Any weapon without lineage (defensive fallback)
+    for (const it of pulledInInv) {
+      if (it.ln == null || it.ln < 0 || it.ln > 4) {
+        if (it.rarity === 0) sellIds.push(it.id);
+      }
+    }
+
+    return sellIds;
+  }
+
+  public salvageItemsByIds(itemIds: string[]): { count: number; total: number } {
+    const inv = (this.st.eqInv = this.st.eqInv || []);
+    const idSet = new Set(itemIds);
+    let total = 0;
+    let count = 0;
+    for (let i = inv.length - 1; i >= 0; i--) {
+      if (idSet.has(inv[i].id)) {
+        total += gearSalvageValue(inv[i]);
+        inv.splice(i, 1);
+        count++;
+      }
+    }
+    if (count > 0) {
+      this.cb.addGems(total);
+      this.cb.sfxLvl();
+      this.cb.toast(`🔥 ขายอาวุธที่อ่อนกว่าในรอบนี้ ${count} ชิ้น ได้ +${total} 🪙`);
+      this.cb.onUiSync();
+    }
+    return { count, total };
   }
 
   public autoEquipDisciple(v: VillagerEntity, silent = false): number {
@@ -1756,8 +2020,8 @@ export class SectSystem {
     const p = v.m.position;
     this.world.fx.burst(p.x, 0.85, p.z, TC[Math.min(4, d.t)] ?? 0xffd23a, 12, 1.4, 0.07);
     this.cb.pop(p.x, p.z, `💊 ${TN[d.t] || 'ทะลวงขั้น!'}`);
-    if (d.t === 1 && d.ln < 0) {
-      this.cb.toast(`✨ ${d.name || `ศิษย์ #${this.eid(v)}`} ทะลวงขั้นสำเร็จ! เปิดหน้าศิษย์เพื่อเลือกปลุกสายพลังได้แล้ว`);
+    if (d.lv >= 10 && d.ln < 0) {
+      this.autoAwakenDiscipleLineage(v);
     }
   }
 
@@ -4359,12 +4623,16 @@ export class SectSystem {
           (d.ln < 0 ? [2, 1, 1, 1, 1, 1] : LN[d.ln].g).forEach((x, k) => {
             d.s[k] += x;
           });
-          if (d.lv === 10 && d.ln < 0) {
-            this.cb.toast(`⚡ ${d.name || `ศิษย์ #${this.eid(v)}`} ถึง Lv.10 แล้ว! เปิดหน้าข้อมูลเพื่อเลือกสายพลังทั้ง 5 วิถีได้เลย`);
+          if (d.lv >= 10 && d.ln < 0) {
+            this.autoAwakenDiscipleLineage(v);
           }
         }
       } else if (this.st.au[1]) {
         this.pill(v);
+      }
+
+      if (d.lv >= 10 && d.ln < 0) {
+        this.autoAwakenDiscipleLineage(v);
       }
 
       if (d.st === 'home' && d.ln === 4) bx += es[5] * 0.1 * (this.st.pol === 0 ? 1.5 : 1);
@@ -4449,7 +4717,7 @@ export class SectSystem {
         if (m.hp <= 0 && m.rs > 0 && --m.rs === 0) m.hp = m.mh * this.st.m[i];
       })
     );
-    if (this.q < 3 && this.el_().length + this.q < this.world.eliteCap + 2 && Math.random() < 0.25) {
+    if (this.q < 3 && this.world.vs.length + this.q < this.world.totalPopCap + 1 && Math.random() < 0.25) {
       this.q++;
     }
     if (this.st.au[2] && this.st.es >= 3 * (this.world.stage + 1)) this.expand(true);

@@ -894,11 +894,22 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
   },
 };
 
+export const STEWARD_TOOL_DEF: WeaponDef = {
+  style: 'steward_mallet',
+  ln: 5,
+  animGroup: 'hammer',
+  names: ['ค้อนไม้ช่างฝึกหัด', 'ค้อนทองเหลืองสายบำรุง', 'ค้อนหยกปฐพี', 'ค้อนเซียนบูรณะฟ้า'],
+  icon: '⚒️',
+  weights: [8, 2, 6, 3, 2, 4],
+  fxColor: 0xd8a848,
+};
+
 export function getDefaultWeaponStyle(ln: number): string {
   if (ln === 1) return 'shield_xianxia';
   if (ln === 2) return 'staff_lotus';
   if (ln === 3) return 'gourd_jade';
   if (ln === 4) return 'bow_runic';
+  if (ln === 5) return 'steward_mallet';
   return 'sword_classic';
 }
 
@@ -908,7 +919,9 @@ export function getWeaponCombatProfile(d?: DiscipleData | null): WeaponCombatPro
 }
 
 export function getWeaponDef(style?: string): WeaponDef | undefined {
-  return style ? WEAPON_BY_STYLE[style] : undefined;
+  if (!style) return undefined;
+  if (style === 'steward_mallet') return STEWARD_TOOL_DEF;
+  return WEAPON_BY_STYLE[style];
 }
 
 export function getDefaultWeaponAnimGroup(ln: number): WeaponAnimGroup {
@@ -987,6 +1000,7 @@ export const LINEAGE_ARMOR_BIAS: Record<number, number[]> = {
   2: [0.95, 1.25, 0.85, 1.05, 1.5, 0.5], // สายธาตุ: ปราณ + ATK
   3: [1.3, 0.75, 1.15, 0.95, 1.45, 0.5], // สายโอสถ: HP + ปราณ + DEF
   4: [1.0, 1.05, 1.15, 1.0, 0.9, 1.65], // สายค่ายกล: กล + DEF
+  5: [1.35, 0.8, 1.25, 1.2, 0.9, 1.1], // สายบำรุง: HP + DEF + SPD
 };
 
 export const LINEAGE_ARMOR_ELEMENT: Record<number, ForgeElement | undefined> = {
@@ -996,6 +1010,7 @@ export const LINEAGE_ARMOR_ELEMENT: Record<number, ForgeElement | undefined> = {
   2: 'water',
   3: 'wind',
   4: 'fire',
+  5: 'earth',
 };
 
 export const FORGE_RARITY_RATES = {
@@ -1069,7 +1084,7 @@ export function createStarterGearItem(
   if (slot === 'weapon') {
     const style = getDefaultWeaponStyle(ln);
     const wDef = getWeaponDef(style)!;
-    const wLn = ln >= 0 && ln < 5 ? ln : -1;
+    const wLn = ln >= 0 && ln <= 5 ? ln : -1;
     const stats = computeGearStats({
       slot: 'weapon',
       lv,
@@ -1134,7 +1149,7 @@ export function ensureDiscipleGear(d: DiscipleData): boolean {
         cur.element = LINEAGE_ARMOR_ELEMENT[d.ln];
       }
       changed = true;
-    } else if (slot === 'weapon' && (!cur.style || !WEAPON_BY_STYLE[cur.style])) {
+    } else if (slot === 'weapon' && (!cur.style || !getWeaponDef(cur.style))) {
       cur.style = getDefaultWeaponStyle(d.ln);
       changed = true;
     }
@@ -1143,12 +1158,12 @@ export function ensureDiscipleGear(d: DiscipleData): boolean {
 }
 
 export function adaptDiscipleGearToLineage(d: DiscipleData): void {
-  if (d.ln < 0 || d.ln > 4) return;
+  if (d.ln < 0 || d.ln > 5) return;
   d.eq = d.eq || {};
   for (const slot of GEAR_SLOTS) {
     const cur = d.eq[slot];
     if (slot === 'weapon') {
-      if (!cur || cur.ln == null || cur.ln < 0) {
+      if (!cur || cur.ln == null || cur.ln < 0 || (d.ln === 5 && cur.ln !== 5) || (d.ln < 5 && cur.ln === 5)) {
         const lv = cur ? Math.max(1, cur.lv || 1) : 1;
         const rar = cur ? cur.rarity : 0;
         d.eq.weapon = createStarterGearItem('weapon', d.ln, lv, rar);
@@ -1426,6 +1441,9 @@ export function canEquipGear(d: DiscipleData, item: GearItem): { ok: boolean; re
   if (item.slot === 'weapon') {
     if (d.ln < 0) {
       return { ok: false, reason: 'ต้องปลุกสายพลัง (Lv.10) ก่อนจึงจะใส่อาวุธจากหอสุ่มได้' };
+    }
+    if (d.ln === 5 && item.ln !== 5) {
+      return { ok: false, reason: 'สายบำรุงใช้อุปกรณ์ประจำสายบำรุงเท่านั้น (ไม่ใช้อาวุธสายต่อสู้)' };
     }
     if (item.ln !== d.ln) {
       const reqName = item.ln != null && LN[item.ln] ? LN[item.ln].n : 'สายอื่น';

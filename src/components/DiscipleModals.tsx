@@ -1,7 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import {
   CP,
-  DISCIPLE_LINEAGE_SWITCH_COST,
   LINEAGE_KITS,
   LN,
   LND,
@@ -50,7 +49,6 @@ interface RosterModalProps {
   initialCategory?: RosterCategory;
   onSelectDisciple: (vsIdx: number, fromCategory: RosterCategory) => void;
   onSelectVillager: (vsIdx: number, fromCategory: RosterCategory) => void;
-  onOpenRecruit: () => void;
   onOpenBuildings: () => void;
   onClose: () => void;
   onRefresh: () => void;
@@ -61,7 +59,7 @@ const DISCIPLE_TABLE_COLS = [
   { key: 'name', label: 'ศิษย์เอก', width: 176, align: 'left' },
   { key: 'lv', label: 'เลเวล', width: 58, align: 'center' },
   { key: 'tier', label: 'ขั้น', width: 92, align: 'center' },
-  { key: 'ln', label: 'สายพลัง', width: 96, align: 'left' },
+  { key: 'ln', label: 'สายพลัง', width: 104, align: 'left' },
   { key: 'cp', label: 'พลังรบ (CP)', width: 98, align: 'right' },
   { key: 'hp', label: 'HP', width: 116, align: 'right' },
   { key: 'atk', label: 'ATK', width: 72, align: 'right' },
@@ -94,7 +92,6 @@ export function RosterModal({
   engine,
   onSelectDisciple,
   onSelectVillager,
-  onOpenRecruit,
   onOpenBuildings,
   onClose,
   onRefresh,
@@ -215,6 +212,19 @@ export function RosterModal({
   const restingWorkers = workerRows.filter((w) => w.fat.isTired || w.fat.isResting).length;
   const workingWorkers = Math.max(0, workerRows.length - restingWorkers);
 
+  const totalPopCap = engine.world.totalPopCap;
+  const totalPop = el.length + workerRows.length;
+  const isTotalFull = totalPop >= totalPopCap;
+  const elCap = engine.world.eliteCap;
+  const wkCap = engine.world.workCap;
+  const qCount = engine.sect.q;
+  const discipleCost = qCount > 0 ? 0 : 30;
+  const villagerCost = workerRows.length < 2 ? 0 : 20;
+  const isElFull = isTotalFull || el.length >= elCap;
+  const isWkFull = isTotalFull || workerRows.length >= wkCap;
+  const canAffordDisciple = engine.gems >= discipleCost;
+  const canAffordVillager = engine.gems >= villagerCost;
+
   const sortedWorkers = workerRows.slice().sort((a, b) => {
     let cmp = 0;
     switch (vSortKey) {
@@ -244,20 +254,75 @@ export function RosterModal({
             <span className="detailCpPill">⚔️ {engine.sect.sectCP().toLocaleString('en')}</span>
           </div>
           <div className="cardSubMeta">
-            🌟 ศิษย์ <b>{el.length}/{engine.world.eliteCap}</b> · 👷 ชาวบ้าน{' '}
-            <b>{workerRows.length}/{engine.world.workCap}</b> (ทำงาน {workingWorkers}
-            {restingWorkers > 0 ? ` · พัก ${restingWorkers}` : ''}) · 🔮{' '}
+            👥 รวม <b>{totalPop}/{totalPopCap}</b> คน · 🌟 ศิษย์ <b>{el.length}/{elCap}</b> · 👷 ชาวบ้าน{' '}
+            <b>{workerRows.length}/{wkCap}</b> (ทำงาน {workingWorkers}
+            {restingWorkers > 0 ? ` · พัก ${restingWorkers}` : ''}) · 🪙{' '}
+            <b>{Math.floor(engine.gems).toLocaleString('en')}</b> · 🔮{' '}
             <b>{Math.floor(engine.sect.st.es)}</b>
           </div>
         </div>
 
         <div className="cardBody rosterCardBody">
           <div className="rosterFeed">
+            <div className="rosterRecruitBar">
+              <div className="rosterRecruitCard isDisciple">
+                <div className="rosterRecruitInfo">
+                  <b>
+                    🌟 รับศิษย์เอก ({el.length}/{elCap})
+                  </b>
+                  <small>เริ่มต้นเท่ากัน Lv.1 · ปลุก 1 ใน 5 สายพลังอัตโนมัติที่ Lv.10</small>
+                </div>
+                <button
+                  type="button"
+                  className={`btn sm rosterRecruitBtn${qCount > 0 ? ' isFree' : ''}`}
+                  disabled={isElFull || !canAffordDisciple}
+                  onClick={() => {
+                    const res = engine.recruitDirectDisciple();
+                    if (res) onRefresh();
+                  }}
+                >
+                  {isTotalFull
+                    ? `🏠 เต็ม ${totalPop}/${totalPopCap}`
+                    : isElFull
+                    ? '🏠 เต็ม'
+                    : qCount > 0
+                    ? `🎁 รับฟรี (${qCount})`
+                    : `🌟 รับ (${discipleCost}🪙)`}
+                </button>
+              </div>
+
+              <div className="rosterRecruitCard isVillager">
+                <div className="rosterRecruitInfo">
+                  <b>
+                    👷 รับชาวบ้าน ({workerRows.length}/{wkCap})
+                  </b>
+                  <small>ช่วยก่อสร้าง เก็บเกี่ยว ทำไร่ · รวมศิษย์ไม่เกิน {totalPopCap} คน</small>
+                </div>
+                <button
+                  type="button"
+                  className={`btn sm rosterRecruitBtn${workerRows.length < 2 ? ' isFree' : ''}`}
+                  disabled={isWkFull || !canAffordVillager}
+                  onClick={() => {
+                    const res = engine.recruitDirectVillager();
+                    if (res) onRefresh();
+                  }}
+                >
+                  {isTotalFull
+                    ? `🏠 เต็ม ${totalPop}/${totalPopCap}`
+                    : isWkFull
+                    ? '🏠 เต็ม'
+                    : workerRows.length < 2
+                    ? '🎁 รับฟรี!'
+                    : `👷 รับ (${villagerCost}🪙)`}
+                </button>
+              </div>
+            </div>
+
             <div className="rosterGroupBar">
               <div className="rosterGroupTitle">
                 <span>🌟 ศิษย์เอก</span>
                 <small>
-                  {el.length}/{engine.world.eliteCap} คน · ขั้น {engine.sect.tn} · เลื่อนซ้าย-ขวาเพื่อดูทุกค่าพลัง
+                  {el.length}/{elCap} คน · ขั้น {engine.sect.tn} · เลื่อนซ้าย-ขวาเพื่อดูทุกค่าพลัง
                 </small>
               </div>
               <select
@@ -276,7 +341,7 @@ export function RosterModal({
 
             {sortedRows.length === 0 ? (
               <div className="rosterEmpty">
-                ยังไม่มีศิษย์เอกในสำนัก — กดปุ่มรับศิษย์ด้านล่างได้เลย
+                ยังไม่มีศิษย์เอกในสำนัก — กดปุ่มรับศิษย์ด้านบนได้เลย
               </div>
             ) : (
               <div className="rosterTableScroll">
@@ -321,9 +386,7 @@ export function RosterModal({
                       const tc = TH[Math.min(4, d.t || 0)] || TH[0];
                       const lnText =
                         d.ln < 0
-                          ? d.lv >= 10
-                            ? '⚡ เลือกสาย!'
-                            : '👤 รอ Lv.10'
+                          ? '👤 รอ Lv.10'
                           : `${LN[d.ln].i} ${LN[d.ln].n.replace('สาย', '')}`;
 
                       return (
@@ -366,7 +429,10 @@ export function RosterModal({
                           <td className="is-center">
                             <span className="rrTier" style={{ color: tc }}>{TN[d.t]}</span>
                           </td>
-                          <td className="is-left" title={d.ln < 0 ? 'ยังไม่ตื่นสาย' : LN[d.ln].n}>
+                          <td
+                            className="is-left"
+                            title={d.ln < 0 ? 'ปลุกสายพลังอัตโนมัติเมื่อถึง Lv.10' : LN[d.ln].n}
+                          >
                             <span className="rrCellText">{lnText}</span>
                           </td>
                           <td className="is-right" title={`พลังรบ ${cp.toLocaleString('en')}`}>
@@ -487,7 +553,7 @@ export function RosterModal({
 
             {sortedWorkers.length === 0 ? (
               <div className="rosterEmpty">
-                ยังไม่มีชาวบ้านในสำนัก — ก่อสร้างเรือนพักเพิ่มเพื่อรับชาวบ้าน
+                ยังไม่มีชาวบ้านในสำนัก — กดปุ่ม 🎁 รับฟรี ด้านบนได้เลย
               </div>
             ) : (
               <div className="rosterTableScroll">
@@ -638,6 +704,18 @@ export function RosterModal({
           )}
           <button
             type="button"
+            className="btn sm"
+            disabled={el.length === 0}
+            title="ใช้วัตถุดิบและเหรียญที่มีอัปเกรดชุดเกราะและอาวุธให้ศิษย์ทุกคนอัตโนมัติ"
+            onClick={() => {
+              engine.autoUpgradeAllGear();
+              onRefresh();
+            }}
+          >
+            🔨 อัปเกรดชุดทั้งสำนัก
+          </button>
+          <button
+            type="button"
             className="btn sec sm"
             disabled={el.length === 0}
             title="สวมใส่อุปกรณ์และชุดที่ดีที่สุดจากคลังให้ศิษย์ทุกคนทันที"
@@ -647,9 +725,6 @@ export function RosterModal({
             }}
           >
             ⚡ จัดชุดทั้งสำนัก
-          </button>
-          <button type="button" className="btn sm" onClick={onOpenRecruit}>
-            📜 รับศิษย์ &amp; ชาวบ้าน ({el.length}/{engine.world.eliteCap})
           </button>
           <button type="button" className="btn sec sm" onClick={onOpenBuildings}>
             🏗️ ตึกสำนัก
@@ -685,11 +760,13 @@ export function RecruitModal({
 
   const elCount = engine.sect.el_().length;
   const elCap = engine.world.eliteCap;
-  const isElFull = elCount >= elCap;
-
   const wkCount = engine.world.vs.filter((q) => q.wk).length;
   const wkCap = engine.world.workCap;
-  const isWkFull = wkCount >= wkCap;
+  const totalPopCap = engine.world.totalPopCap;
+  const totalPop = elCount + wkCount;
+  const isTotalFull = totalPop >= totalPopCap;
+  const isElFull = isTotalFull || elCount >= elCap;
+  const isWkFull = isTotalFull || wkCount >= wkCap;
 
   const qCount = engine.sect.q;
   const discipleCost = qCount > 0 ? 0 : 30;
@@ -722,16 +799,16 @@ export function RecruitModal({
         <div className="cardHead">
           <h2>📜 ศาลาต้อนรับศิษย์ &amp; ชาวบ้าน</h2>
           <div className="cardSubMeta">
-            🌟 ศิษย์เอก <b>{elCount}/{elCap}</b> · 👷 ชาวบ้าน <b>{wkCount}/{wkCap}</b> · 🪙{' '}
-            <b>{Math.floor(engine.gems).toLocaleString('en')}</b>
+            👥 รวม <b>{totalPop}/{totalPopCap}</b> คน · 🌟 ศิษย์ <b>{elCount}/{elCap}</b> · 👷 ชาวบ้าน{' '}
+            <b>{wkCount}/{wkCap}</b> · 🪙 <b>{Math.floor(engine.gems).toLocaleString('en')}</b>
             {qCount > 0 && <span className="recruitFreeTag"> · 🎁 คิวศิษย์ฟรี {qCount} คน</span>}
           </div>
         </div>
 
         <div className="cardBody">
           <div className="recruitDirectBanner">
-            ✨ <b>ระบบปั้นคน 100% (ไม่สุ่มกาชา!)</b> — ทุกคนเริ่มต้นเท่าเทียมกัน
-            และเลือกปั้นสายพลังศิษย์ นิสัยชาวบ้าน และความชำนาญได้เองทั้งหมดในหน้าข้อมูล
+            ✨ <b>ระบบต้อนรับศิษย์ &amp; ชาวบ้าน (รวมสูงสุด {totalPopCap} คน)</b> — ศิษย์เริ่ม Lv.1 เท่ากันและปลุกสายพลังอัตโนมัติที่ Lv.10
+            ส่วนชาวบ้านมีนิสัยถนัดติดตัวมาตามธรรมชาติ
           </div>
 
           <div className="recruitDirectGrid">
@@ -750,7 +827,7 @@ export function RecruitModal({
               <div className="recruitDirectList">
                 <div>• เริ่มต้น: ศิษย์ฝึกหัด Lv.1 (HP 40 · ATK 4 · DEF 2)</div>
                 <div>• พัฒนา: ฝึกเลเวล &amp; ทะลวงขั้น ศิษย์ฝึกหัด → เซียน</div>
-                <div>• เลือกได้เอง: ปลุก 1 ใน 5 สายพลัง (Lv.10+)</div>
+                <div>• ปลุกสายพลัง: สุ่มปลุก 1 ใน 5 สายพลังอัตโนมัติที่ Lv.10</div>
                 <div>• อัตโนมัติ: เข้าสำนักเองตามเวลาเมื่อเปิดระบบอัตโนมัติ</div>
               </div>
 
@@ -776,7 +853,9 @@ export function RecruitModal({
                 disabled={isElFull || !canAffordDisciple}
                 onClick={handleHireDisciple}
               >
-                {isElFull
+                {isTotalFull
+                  ? `🏠 สำนักเต็มแล้ว (${totalPop}/${totalPopCap} คน)`
+                  : isElFull
                   ? `🏠 ศิษย์เต็มความจุ (${elCount}/${elCap})`
                   : qCount > 0
                   ? `🎁 รับศิษย์เอกทันที (ใช้คิวฟรี · เหลือ ${qCount})`
@@ -797,9 +876,8 @@ export function RecruitModal({
               </div>
 
               <div className="recruitDirectList">
-                <div>• เริ่มต้น: ชาวบ้านใหม่ (สมดุลรอบด้าน 100% เท่ากัน)</div>
+                <div>• นิสัยติดตัว: ได้รับนิสัยถนัดเฉพาะตัวตามธรรมชาติ</div>
                 <div>• พัฒนา: ฝึกความชำนาญ 4 สาย (ฝึกหัด → ปรมาจารย์)</div>
-                <div>• เลือกได้เอง: ปรับนิสัยถนัด 6 แบบตามงานที่ต้องการ</div>
                 <div>• อัตโนมัติ: เดินทางเข้าสำนักเองเมื่อมีที่พักว่าง</div>
               </div>
 
@@ -827,7 +905,9 @@ export function RecruitModal({
                 disabled={isWkFull || !canAffordVillager}
                 onClick={handleHireVillager}
               >
-                {isWkFull
+                {isTotalFull
+                  ? `🏠 สำนักเต็มแล้ว (${totalPop}/${totalPopCap} คน)`
+                  : isWkFull
                   ? `🏠 ชาวบ้านเต็มความจุ (${wkCount}/${wkCap})`
                   : wkCount < 2
                   ? '🎁 รับชาวบ้านทันที (ฟรี! กำลังหลักตั้งต้น)'
@@ -1060,49 +1140,19 @@ export function DiscipleDetailModal({
                   </span>
                 </div>
                 <div className="profileTraitList">
-                  {/* Deterministic Lineage Awakener / Switcher */}
-                  <div className={`profileTraitItem${d.lv >= 10 && d.ln < 0 ? ' isPulseChoice' : ''}`}>
+                  {/* Innate Awakened Lineage (Read-Only) */}
+                  <div className="profileTraitItem">
                     <div className="cultivHeadRow">
                       <div className="profileTraitTitle" style={{ color: d.ln >= 0 ? '#9be8ff' : '#ffd875' }}>
                         🔮 สายพลัง ({lnInfo})
                       </div>
                       <span className="cultivCostHint">
-                        {d.lv < 10
-                          ? `Lv.${d.lv}/10`
-                          : d.ln < 0
-                          ? '🎁 ปลุกสายแรก ฟรี!'
-                          : `เปลี่ยนสาย ${DISCIPLE_LINEAGE_SWITCH_COST.gems}🪙·${DISCIPLE_LINEAGE_SWITCH_COST.es}🔮`}
+                        {d.ln < 0 ? `Lv.${Math.min(10, d.lv)}/10 · ปลุกอัตโนมัติ` : 'ปลุกอัตโนมัติแล้ว'}
                       </span>
                     </div>
-                    <div className="profileTraitDesc" style={{ marginBottom: d.lv >= 10 ? 4 : 0 }}>
+                    <div className="profileTraitDesc">
                       {LND[d.ln]} · ท่าพื้นฐาน: {weaponProfile.label}
                     </div>
-                    {d.lv >= 10 && (
-                      <div className="cultivGrid is5">
-                        {([0, 1, 2, 3, 4] as const).map((lnIdx) => {
-                          const isOn = d.ln === lnIdx;
-                          const canPay =
-                            d.ln < 0 ||
-                            (gems >= DISCIPLE_LINEAGE_SWITCH_COST.gems &&
-                              matEs >= DISCIPLE_LINEAGE_SWITCH_COST.es);
-                          return (
-                            <button
-                              key={lnIdx}
-                              type="button"
-                              className={`cultivBtn${isOn ? ' on' : ''}`}
-                              disabled={isOn || !canPay}
-                              title={`${LN[lnIdx].i} ${LN[lnIdx].n}: ${LND[lnIdx]}`}
-                              onClick={() => {
-                                engine.chooseDiscipleLineage(vsIdx, lnIdx);
-                                onRefresh();
-                              }}
-                            >
-                              {LN[lnIdx].i} {LN[lnIdx].n.replace('สาย', '')}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
                   </div>
                 </div>
               </div>
@@ -1364,17 +1414,30 @@ const NB_META: Record<number, { n: string; d: string }> = {
   37: { n: '⚗️ โรงปรุงโอสถ', d: 'ยาทะลวงขั้นถูกลง ศิษย์ได้ EXP เพิ่ม' },
   38: { n: '🔨 โรงหลอมศาสตราวุธ', d: 'เพิ่ม ATK / DEF ทั้งสำนัก' },
   39: { n: '🏥 เรือนหมอเทวดา', d: 'ศิษย์บาดเจ็บฟื้น HP เร็วขึ้น' },
-  40: { n: '🛏 เรือนพักศิษย์', d: 'รับศิษย์เอกได้สูงสุด 10 คน + อัปเกรดพลังศิษย์' },
+  40: { n: '🛏 เรือนพักศิษย์', d: 'เพิ่มสล็อตศิษย์เอก (รวมชาวบ้าน+ศิษย์สูงสุด 10 คน) + อัปเกรดพลังศิษย์' },
 };
 
 export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalProps) {
   const autoBuild = !!engine.sect.st.au[2];
-  const pinnedType = engine.sect.st.buildGoal ?? null;
+  const queue = engine.sect.getBuildQueue();
+  const pinnedType = queue[0] ?? engine.sect.st.buildGoal ?? null;
   const activeBuild = engine.world.getActiveBuildProgress();
   const nextPlan = engine.sect.getBuildPlan(true, true);
   const nextTitle = nextPlan ? `${NB_META[nextPlan.t]?.n || 'อาคาร'} Lv.${nextPlan.L}` : '';
 
   const gems = Math.floor(engine.gems);
+
+  // Compute projected target level for each queued entry
+  const runningOffset: Record<number, number> = {};
+  const queueItems = queue.map((qt, idx) => {
+    const baseLv = engine.sect.BL(qt) + (activeBuild?.t === qt ? 1 : 0);
+    runningOffset[qt] = (runningOffset[qt] || 0) + 1;
+    const targetLv = baseLv + runningOffset[qt];
+    const fullName = NB_META[qt]?.n || 'อาคาร';
+    const shortName = fullName.replace(/^[^\s]+\s+/, '');
+    const icon = fullName.split(' ')[0] || '🏗';
+    return { t: qt, idx, targetLv, shortName, icon };
+  });
 
   return (
     <div className="ov" onClick={onClose}>
@@ -1410,28 +1473,28 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
                         ? nextPlan.ready
                           ? 'พร้อมสร้าง'
                           : `สะสม ${Math.round(nextPlan.readiness * 100)}%`
-                        : 'ก่อสร้างอัตโนมัติ: ปิด (ตั้งค่าได้ที่ ⚙️ จัดการ)'}
+                        : 'ก่อสร้างอัตโนมัติ: ปิด (กดเปิดที่ปุ่มขวาได้ทันที)'}
                     </span>
                   </>
                 ) : (
                   <b>🌿 กำลังตรวจหาเป้าหมายถัดไป</b>
                 )}
               </div>
-              {pinnedType != null && (
-                <div className="bldStatusBtns">
-                  <button
-                    type="button"
-                    className="btn sec sm bldHeadBtn"
-                    onClick={() => {
-                      engine.setBuildGoal(null);
-                      onRefresh();
-                    }}
-                  >
-                    🔄 อัตโนมัติ
-                  </button>
-                </div>
-              )}
+              <div className="bldStatusBtns">
+                <button
+                  type="button"
+                  className={`btn sm bldHeadBtn${autoBuild ? ' isAutoOn' : ' sec'}`}
+                  title="เปิด/ปิดระบบชาวบ้านก่อสร้างและอัปเกรดอัตโนมัติ"
+                  onClick={() => {
+                    engine.toggleAuto(2);
+                    onRefresh();
+                  }}
+                >
+                  {autoBuild ? '🤖 สร้างอัตโนมัติ: เปิด' : '🤖 สร้างอัตโนมัติ: ปิด'}
+                </button>
+              </div>
             </div>
+
             {(activeBuild || nextPlan) && (
               <div className="qbProg" style={{ marginTop: 4 }}>
                 <div
@@ -1440,6 +1503,42 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
                     width: `${Math.max(4, activeBuild ? activeBuild.pct : Math.round((nextPlan?.readiness || 0) * 100))}%`,
                   }}
                 />
+              </div>
+            )}
+
+            {queueItems.length > 0 && (
+              <div className="bldQueueBar">
+                <span className="bldQueueTitle">📋 คิว ({queueItems.length}):</span>
+                <div className="bldQueueChips">
+                  {queueItems.map((q) => (
+                    <span key={`${q.t}_${q.idx}`} className="bldQueueChip">
+                      <span>
+                        {q.idx + 1}. {q.icon} {q.shortName} Lv.{q.targetLv}
+                      </span>
+                      <button
+                        type="button"
+                        className="bldQueueDel"
+                        title="นำออกจากคิว"
+                        onClick={() => {
+                          engine.removeBuildQueueAt(q.idx);
+                          onRefresh();
+                        }}
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  ))}
+                  <button
+                    type="button"
+                    className="bldQueueClearBtn"
+                    onClick={() => {
+                      engine.clearBuildQueue();
+                      onRefresh();
+                    }}
+                  >
+                    ล้างคิว
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -1452,10 +1551,13 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
               const isBuildingThis = activeBuild?.t === t;
               const isNextTarget = !isBuildingThis && nextPlan?.t === t;
               const isPinned = pinnedType === t;
+              const qPositions = queue
+                .map((qt, idx) => (qt === t ? idx + 1 : -1))
+                .filter((pos) => pos > 0);
               const meta = NB_META[t];
               const cardCls = [
                 'bldCard',
-                isBuildingThis ? 'isBuilding' : isNextTarget ? 'isNext' : canUp ? 'isReady' : '',
+                isBuildingThis ? 'isBuilding' : isNextTarget || qPositions.length > 0 ? 'isNext' : canUp ? 'isReady' : '',
               ]
                 .filter(Boolean)
                 .join(' ');
@@ -1466,14 +1568,16 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
                     <span className="bldCardTitle">{meta.n}</span>
                     <span
                       className={`bldCardState${
-                        isBuildingThis ? ' isBuilding' : isNextTarget ? ' isNext' : ''
+                        isBuildingThis ? ' isBuilding' : isNextTarget || qPositions.length > 0 ? ' isNext' : ''
                       }`}
                     >
                       {isBuildingThis
                         ? `🔨 ${activeBuild!.pct}% · ${Math.max(1, Math.ceil(activeBuild!.remSec))}วิ`
-                        : isNextTarget
-                          ? `${isPinned ? '📌 ' : '🎯 '}ถัดไป`
-                          : `Lv.${lv}`}
+                        : qPositions.length > 0
+                          ? `📋 คิว #${qPositions.join(', #')}`
+                          : isNextTarget
+                            ? `${isPinned ? '📌 ' : '🎯 '}ถัดไป`
+                            : `Lv.${lv}`}
                     </span>
                   </div>
 
@@ -1494,47 +1598,53 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
 
                     <div className="bldCardAct">
                       {isBuildingThis ? (
-                        <div className="bldInlineProg">
-                          <div className="qbProg">
-                            <div
-                              className="qbProgFill isBuilding"
-                              style={{ width: `${Math.max(4, activeBuild!.pct)}%` }}
-                            />
+                        <div className="bldCardActGroup">
+                          <div className="bldInlineProg">
+                            <div className="qbProg">
+                              <div
+                                className="qbProgFill isBuilding"
+                                style={{ width: `${Math.max(4, activeBuild!.pct)}%` }}
+                              />
+                            </div>
                           </div>
+                          <button
+                            type="button"
+                            className="btn sec sm bldActBtn"
+                            title="เพิ่มคิวอัปเกรดหลังนี้อีกขั้น"
+                            onClick={() => {
+                              engine.enqueueBuildGoal(t);
+                              onRefresh();
+                            }}
+                          >
+                            ➕ คิว
+                          </button>
                         </div>
-                      ) : isPinned ? (
-                        <button
-                          type="button"
-                          className="btn sec sm bldActBtn"
-                          onClick={() => {
-                            engine.setBuildGoal(null);
-                            onRefresh();
-                          }}
-                        >
-                          📌 ยกเลิก
-                        </button>
-                      ) : !activeBuild && canUp ? (
-                        <button
-                          type="button"
-                          className="btn sm bldActBtn"
-                          onClick={() => {
-                            engine.startBuildNow(t);
-                            onRefresh();
-                          }}
-                        >
-                          {lv === 0 ? '⚡ สร้าง' : '⚡ อัปเกรด'}
-                        </button>
                       ) : (
-                        <button
-                          type="button"
-                          className="btn sec sm bldActBtn"
-                          onClick={() => {
-                            engine.setBuildGoal(t);
-                            onRefresh();
-                          }}
-                        >
-                          📌 ปักหมุด
-                        </button>
+                        <div className="bldCardActGroup">
+                          {!activeBuild && canUp && (
+                            <button
+                              type="button"
+                              className="btn sm bldActBtn"
+                              onClick={() => {
+                                engine.startBuildNow(t);
+                                onRefresh();
+                              }}
+                            >
+                              {lv === 0 ? '⚡ สร้าง' : '⚡ อัป'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn sec sm bldActBtn"
+                            title="เพิ่มเข้าคิวก่อสร้างอัตโนมัติ (ตั้งคิวซ้ำหลายหลังได้)"
+                            onClick={() => {
+                              engine.enqueueBuildGoal(t);
+                              onRefresh();
+                            }}
+                          >
+                            ➕ เข้าคิว
+                          </button>
+                        </div>
                       )}
                     </div>
                   </div>

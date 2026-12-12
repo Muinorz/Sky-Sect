@@ -460,22 +460,6 @@ export function GearModal({
     }
   };
 
-  const handleSalvageCommon = () => {
-    const got = engine.salvageLowGear(0);
-    if (got > 0) {
-      setHandledIds((prev) => {
-        const next = { ...prev };
-        for (const x of recentPull) {
-          if (x.rarity === 0 && !next[x.id]) {
-            next[x.id] = 'salvaged';
-          }
-        }
-        return next;
-      });
-      onRefresh();
-    }
-  };
-
   const getEligibleForCard = (it: GearItem) => {
     const score = gearScore(it);
     return eliteList
@@ -862,14 +846,14 @@ export function GearModal({
                   <div className="forgeBannerDesc">
                     {isForging
                       ? 'แตะที่เตาหลอมเพื่อเปิดผลสุ่มทันที'
-                      : 'สุ่มอาวุธเฉพาะสายหลากสไตล์ในสภาพผนึก — เมื่อนำไปสวมใส่ให้ศิษย์ ศาสตราจะเลือกเจ้าของและปลุกพลังระดับ วิญญาณ / ล้ำค่า / เซียน (อัปเกรดต่อได้ด้วยของดรอปจากอสูร)'}
+                      : 'สุ่มอาวุธเฉพาะสายหลากสไตล์ เปิดเผยระดับ [วิญญาณ / ล้ำค่า / เซียน] และค่าพลังทันที — ใส่อาวุธดีสุดหรือขายชิ้นที่อ่อนกว่าได้ครบจบในหน้าเดียว'}
                   </div>
 
                   <div className="forgePityRow">
                     <span className="forgeLabel">
                       {pityReady
-                        ? '✨ ครั้งถัดไปติดตราผนึกเซียน (การันตีเซียน 100% ตอนใส่)!'
-                        : `การันตีผนึกเซียน (${forge.pity}/${FORGE_PITY_MAX})`}
+                        ? '✨ ครั้งถัดไปการันตีศาสตราระดับ [เซียน] 100%!'
+                        : `การันตีระดับเซียน (${forge.pity}/${FORGE_PITY_MAX})`}
                     </span>
                     <span className="forgePitySub">
                       {pityReady ? 'พร้อมปลดปล่อย' : `อีก ${pityLeft} ครั้ง`}
@@ -931,7 +915,7 @@ export function GearModal({
 
               <div className="forgeNoteLine">
                 <span>
-                  เรตปลุกพลังตอนสวมใส่: วิญญาณ 45% · ล้ำค่า 40% · เซียน 15% (มีแต่ระดับเก่ง · ครบ 10 การันตีเซียน)
+                  เรตสุ่มอาวุธ: วิญญาณ 45% · ล้ำค่า 40% · เซียน 15% (เปิดเผยระดับทันที · ครบ 10 การันตีเซียน)
                 </span>
                 <div className="forgeNoteActions">
                   {recentPull.length > 0 && !showResultModal && (
@@ -1194,7 +1178,7 @@ export function GearModal({
                     </div>
                   </div>
                   <div className="forgeRateNote">
-                    หอหลอมสุ่มออก <b>อาวุธในสภาพผนึก 100%</b> (5 สายเท่ากัน สายละ 20%) · เมื่อนำไป <b>สวมใส่ให้ศิษย์</b> ศาสตราจะเลือกเจ้าของและปลุกพลังระดับ <b>วิญญาณ–เซียน</b> ทันที (พ้องธาตุมีโอกาสเลื่อนขั้น +25%) · ครบ <b>10</b> ติดตราผนึกเซียน <b>100%</b>
+                    หอหลอมสุ่มเปิดเผยระดับ <b>วิญญาณ–เซียน</b> ทันทีตอนสุ่ม (5 สายเท่ากัน สายละ 20%) · สามารถกด <b>ปลุกและใส่อาวุธดีสุดอัตโนมัติ</b> หรือ <b>ขายชิ้นที่อ่อนกว่าในรอบนี้</b> ได้ทันที · ครบ <b>10</b> การันตีระดับเซียน <b>100%</b>
                   </div>
                 </div>
 
@@ -1324,13 +1308,12 @@ export function GearModal({
         const focusedEl = focusedItem.element ? FORGE_ELEMENT_MAP[focusedItem.element] : null;
         const focusedAtk = focusedItem.style ? WEAPON_COMBAT_PROFILES[focusedItem.style] : null;
         const focusedScore = gearScore(focusedItem);
-        const pulledCommonInInv = recentPull.filter(
-          (x) => !x.sealed && x.rarity === 0 && invIdSet.has(x.id),
-        );
-        const pulledCommonVal = pulledCommonInInv.reduce(
-          (sum, x) => sum + gearSalvageValue(x),
-          0,
-        );
+        const pullIds = recentPull.map((x) => x.id);
+        const weakerIds = engine.sect.getWeakerPullItemIds(pullIds);
+        const weakerIdSet = new Set(weakerIds);
+        const weakerVal = recentPull
+          .filter((x) => weakerIdSet.has(x.id))
+          .reduce((sum, x) => sum + gearSalvageValue(x), 0);
         const pityCount = recentPull.filter((x) => x.sealed && x.sealTier === 'pity').length;
         const essCount = recentPull.filter((x) => x.sealed && x.sealTier === 'essence').length;
         const normCount = recentPull.filter(
@@ -1373,7 +1356,7 @@ export function GearModal({
               <div className="forgeResultHead">
                 <div className="forgeResultTitleWrap">
                   <h3>
-                    🃏 ศาสตราที่หลอมได้ ({recentPull.length} กล่อง · เลือกศิษย์สวมใส่เพื่อปลุกพลัง!)
+                    🃏 ศาสตราที่หลอมได้ ({recentPull.length} กล่อง)
                   </h3>
                   <div className="forgeResultSummary">
                     {targetD && (
@@ -1396,27 +1379,46 @@ export function GearModal({
                     <button
                       type="button"
                       className="forgeClearBtn isAccent"
-                      title="ปลุกพลังและสวมอาวุธที่ดีที่สุดให้ศิษย์ทุกคนทันที"
+                      title="ปลุกพลังชิ้นที่ยังผนึกและสวมอาวุธที่ดีที่สุดให้ศิษย์อัตโนมัติ"
                       onClick={() => {
-                        if (targetV) {
-                          engine.sect.autoEquipDisciple(targetV);
-                        } else {
-                          engine.autoEquipAll();
+                        engine.autoAwakenAndEquipPull(targetV ? selectedVsIdx : null);
+                        const eqIds = new Set<string>();
+                        for (const v of engine.sect.el_()) {
+                          if (v.sx?.eq?.weapon) eqIds.add(v.sx.eq.weapon.id);
                         }
+                        setHandledIds((prev) => {
+                          const next = { ...prev };
+                          for (const it of recentPull) {
+                            if (eqIds.has(it.id)) next[it.id] = 'equipped';
+                          }
+                          return next;
+                        });
                         onRefresh();
                       }}
                     >
-                      ⚡ ใส่อาวุธดีทุกคน
+                      ⚡ ปลุกและใส่อาวุธดีสุดอัตโนมัติ
                     </button>
                   )}
-                  {pulledCommonInInv.length > 0 && (
+                  {weakerIds.length > 0 && (
                     <button
                       type="button"
                       className="forgeClearBtn"
-                      title="ขายอาวุธระดับธรรมดาในคลังทั้งหมด"
-                      onClick={handleSalvageCommon}
+                      title="ขายอาวุธจากรอบนี้ที่อ่อนกว่าชิ้นที่ศิษย์ถืออยู่หรือซ้ำที่อ่อนกว่า"
+                      onClick={() => {
+                        const res = engine.salvageWeakerPull(pullIds);
+                        if (res.count > 0) {
+                          setHandledIds((prev) => {
+                            const next = { ...prev };
+                            for (const id of weakerIds) {
+                              if (!next[id]) next[id] = 'salvaged';
+                            }
+                            return next;
+                          });
+                          onRefresh();
+                        }
+                      }}
                     >
-                      🔥 ขายธรรมดา +{pulledCommonVal}🪙
+                      🔥 ขายชิ้นที่อ่อนกว่าในรอบนี้ ({weakerIds.length}) +{weakerVal}🪙
                     </button>
                   )}
                   <button

@@ -67,7 +67,7 @@ export interface LineageOutfitTheme {
   trim: number;
   gem: number;
   emissive: number;
-  capeStyle: 'scarf' | 'swallowtail' | 'mantle' | 'sorcerer' | 'shawl' | 'tactician';
+  capeStyle: 'scarf' | 'swallowtail' | 'mantle' | 'sorcerer' | 'shawl' | 'tactician' | 'artisan';
 }
 
 export const LINEAGE_OUTFIT_THEMES: Record<number, LineageOutfitTheme> = {
@@ -131,6 +131,16 @@ export const LINEAGE_OUTFIT_THEMES: Record<number, LineageOutfitTheme> = {
     emissive: 0x3a2006,
     capeStyle: 'tactician',
   },
+  5: {
+    primary: 0xb88438, // Warm Golden-Earth Artisan Steward
+    secondary: 0x366a58,
+    inner: 0xf7efde,
+    sash: 0x4a301a,
+    trim: 0xf0c254,
+    gem: 0x78e8a8,
+    emissive: 0x281a06,
+    capeStyle: 'artisan',
+  },
 };
 
 export function getLineageOutfitTheme(ln = -1): LineageOutfitTheme {
@@ -162,6 +172,21 @@ function buildLineageBackMount(
     scarfCol.scale.z = 0.68;
     mkMesh(gTaperedBox(f ? 0.22 : 0.28, 0.022, f ? 0.18 : 0.22, 0.018, 0.26), lin, 0, -0.12, 0, pv, 0, CLOTH_OPTS);
     mkMesh(gTaperedBox(0.06, 0.02, 0.04, 0.016, 0.16), tr, 0.06, -0.27, 0.01, pv, 0, CLOTH_OPTS).rotation.z = -0.16;
+    bd.userData.cp = pv;
+    return pv;
+  }
+
+  if (capeStyle === 'artisan') {
+    // สายบำรุง (ln=5): Artisan sage shoulder wrap + woven steward backpack & blueprint scroll
+    const shawl = mkMesh(gCyl(0.18, 0.275, 0.064, 8), lin, 0, 0.902, -0.012, bd, 0, CLOTH_OPTS);
+    shawl.scale.z = 0.68;
+    mkMesh(gTaperedBox(f ? 0.24 : 0.3, 0.022, f ? 0.22 : 0.26, 0.02, 0.28), lin, 0, -0.14, 0, pv, 0, CLOTH_OPTS);
+    // Woven steward supply pack + blueprint scroll + brass ruler
+    mkMesh(gTaperedBox(0.22, 0.12, 0.25, 0.14, 0.28), 0x8e5d32, 0, -0.16, -0.055, pv, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.23, 0.13, 0.24, 0.14, 0.05), 0x6b421f, 0, -0.02, -0.055, pv, 0, CLOTH_OPTS);
+    mkMesh(gCyl(0.026, 0.026, 0.24, 6), 0xf3e6c4, -0.09, -0.05, -0.12, pv, 0, CLOTH_OPTS).rotation.z = 0.34;
+    mkMesh(gOcta(0.036, 0), theme.gem, 0, -0.13, -0.13, pv, dimColor(theme.gem), { tex: 'none', roughness: 0.18 });
+    mkMesh(gOcta(0.038, 0), theme.gem, 0, 0.895, f ? 0.14 : 0.178, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.2 });
     bd.userData.cp = pv;
     return pv;
   }
@@ -354,6 +379,7 @@ const DEFAULT_STYLE_BY_LN: Record<number, string> = {
   2: 'staff_lotus',
   3: 'gourd_jade',
   4: 'bow_runic',
+  5: 'steward_mallet',
 };
 
 /**
@@ -966,6 +992,22 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
       mkMesh(gOcta(0.056, 0), 0xd49eff, 0, -0.04, 0.08, sw, 0x9040ff, { tex: 'none', roughness: 0.1, unique: true });
     },
   },
+  // --- Steward (5) ---
+  steward_mallet: {
+    auraPos: [0, 0.44, 0.04],
+    build: ({ sw }) => {
+      // Refined Xianxia artisan mallet with hardwood haft, brass bands & jade core
+      mkMesh(gCyl(0.024, 0.026, 0.56, 6), 0x5f381c, 0, 0.18, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gCyl(0.032, 0.032, 0.04, 6), 0xd8a848, 0, -0.08, 0, sw, 0x664400, METAL_GOLD);
+      const head = mkMesh(gCyl(0.088, 0.088, 0.24, 8), 0xc7923c, 0, 0.46, 0, sw, 0x4a2f08, METAL_GOLD);
+      head.rotation.z = Math.PI / 2;
+      for (const s of [-1, 1]) {
+        const cap = mkMesh(gCyl(0.095, 0.082, 0.045, 8), 0x5c6674, s * 0.12, 0.46, 0, sw, 0, METAL_STEEL);
+        cap.rotation.z = Math.PI / 2;
+      }
+      mkMesh(gOcta(0.038, 0), 0x62f0a8, 0, 0.46, 0.086, sw, 0x16a868, { tex: 'none', roughness: 0.15 });
+    },
+  },
 };
 
 function buildLineageWeapon(h: AvatarRig, sw: THREE.Group, wc: number): void {
@@ -1511,8 +1553,14 @@ export function dressAvatar(h: AvatarRig): void {
     // สายค่ายกล: golden Bagua compass disc + scroll tube
     mkMesh(gCyl(0.034, 0.034, 0.014, 8), 0xffd23a, -0.145, 0.43, zBelt, bd, 0x664400, METAL_GOLD).rotation.x = Math.PI / 2;
     mkMesh(gCyl(0.022, 0.022, 0.13, 6), 0x6e4420, 0.155, 0.43, zBelt - 0.02, bd, 0, CLOTH_OPTS);
+  } else if (ln === 5) {
+    // สายบำรุง: artisan cloth apron + carpenter tool pouch & brass measure
+    const apron = mkMesh(gTaperedBox(f ? 0.2 : 0.24, 0.02, f ? 0.24 : 0.28, 0.022, 0.28), innerCol, 0, 0.36, zBelt + 0.025, bd, 0, CLOTH_OPTS);
+    apron.rotation.x = -0.08;
+    mkMesh(gTaperedBox(0.068, 0.045, 0.076, 0.05, 0.095), 0x784a24, 0.15, 0.43, zBelt - 0.01, bd, 0, CLOTH_OPTS);
+    mkMesh(gBox(0.044, 0.068, 0.016), trimCol, -0.135, 0.42, zBelt, bd, 0, trimOpts);
   } else {
-    // สายกายา / ศิษย์ใหม่: sect wooden/bronze waist plaque
+    // ศิษย์ใหม่: sect wooden/bronze waist plaque
     mkMesh(gBox(0.044, 0.068, 0.016), trimCol, -0.135, 0.42, zBelt, bd, 0, trimOpts);
   }
 
@@ -2177,9 +2225,9 @@ export function buildVillagerMesh(
   // 'u' Wooden Water Bucket / Dipper for fetching water
   const uTool = (tools.u = grp(tWrap, 0, 0, 0));
   mkMesh(gCyl(0.016, 0.016, 0.2, 5), 0x7a4a22, 0, 0, 0.08, uTool, 0, { tex: 'none' }).rotation.x = Math.PI / 2;
-  mkMesh(gCyl(0.078, 0.062, 0.125, 7), 0x9c6b38, 0, -0.04, 0.19, uTool, 0, { tex: 'none' });
-  mkMesh(gCyl(0.082, 0.082, 0.016, 7), 0x4b535c, 0, -0.02, 0.19, uTool, 0, METAL_STEEL);
-  mkMesh(gCyl(0.068, 0.068, 0.012, 7), 0x48d2ff, 0, 0.018, 0.19, uTool, 0x1896c8, { tex: 'none' });
+  mkMesh(gCyl(0.078, 0.062, 0.11, 7), 0x9c6b38, 0, -0.045, 0.19, uTool, 0, { tex: 'none' });
+  mkMesh(gCyl(0.082, 0.082, 0.016, 7), 0x4b535c, 0, -0.022, 0.19, uTool, 0, METAL_STEEL);
+  mkMesh(gCyl(0.068, 0.068, 0.014, 7), 0x48d2ff, 0, 0.014, 0.19, uTool, 0x1896c8, { tex: 'none' });
   uTool.visible = false;
 
   hTool.visible = false;
@@ -2346,7 +2394,7 @@ export function buildVillagerMesh(
   const uBack = (backTools.u = grp(backMount, 0, 0, 0));
   mkMesh(gCyl(0.016, 0.016, 0.28, 5), 0x7a4a22, 0, -0.02, 0, uBack, 0, { tex: 'none' });
   mkMesh(gCyl(0.072, 0.058, 0.115, 7), 0x9c6b38, 0.04, 0.13, -0.03, uBack, 0, { tex: 'none' });
-  mkMesh(gCyl(0.075, 0.075, 0.016, 7), 0x4b535c, 0.04, 0.15, -0.03, uBack, 0, METAL_STEEL);
+  mkMesh(gCyl(0.078, 0.078, 0.016, 7), 0x4b535c, 0.04, 0.15, -0.03, uBack, 0, METAL_STEEL);
   uBack.visible = false;
 
   u.backTools = backTools;

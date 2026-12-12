@@ -118,6 +118,7 @@ export class WorldState {
 
   public era = 0;
   public popN = 1;
+  public totalPopCap = 10;
   public eliteCap = 3;
   public workCap = 5;
   public STO = 0;
@@ -3576,13 +3577,13 @@ export class WorldState {
                 sack.rotation.z = 0.08;
                 mkMesh(gDodeca(0.09, 0), 0x8a5c34, 0, 0.1, 0, carryMesh, 0, { roughness: 0.92, flatShading: true });
               } else if (n.t === 4) {
-                mkMesh(gCyl(0.13, 0.1, 0.21, 7), 0x9c6b38, 0, 0, 0, carryMesh, 0, { roughness: 0.82 });
-                mkMesh(gCyl(0.134, 0.134, 0.024, 7), 0x4b535c, 0, 0.04, 0, carryMesh, 0, { roughness: 0.5 });
-                mkMesh(gCyl(0.112, 0.112, 0.02, 7), 0x48d2ff, 0, 0.095, 0, carryMesh, 0x1896c8, { roughness: 0.14 });
+                mkMesh(gCyl(0.13, 0.1, 0.19, 7), 0x9c6b38, 0, -0.01, 0, carryMesh, 0, { roughness: 0.82 });
+                mkMesh(gCyl(0.134, 0.134, 0.024, 7), 0x4b535c, 0, 0.032, 0, carryMesh, 0, { roughness: 0.5 });
+                mkMesh(gCyl(0.114, 0.114, 0.022, 7), 0x48d2ff, 0, 0.092, 0, carryMesh, 0x1896c8, { roughness: 0.14 });
               } else {
                 const bark = mkMesh(gCyl(0.078, 0.082, 0.42, 6), 0x7a4c28, 0, 0, 0, carryMesh, 0, { roughness: 0.84 });
                 bark.rotation.z = Math.PI / 2;
-                const cut = mkMesh(gCyl(0.06, 0.06, 0.428, 6), 0xe6c38c, 0, 0, 0, carryMesh, 0, { roughness: 0.78 });
+                const cut = mkMesh(gCyl(0.06, 0.06, 0.436, 6), 0xe6c38c, 0, 0, 0, carryMesh, 0, { roughness: 0.78 });
                 cut.rotation.z = Math.PI / 2;
               }
               u.b.add(carryMesh);
