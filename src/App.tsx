@@ -8,7 +8,7 @@ import {
 } from './components/DiscipleModals';
 import { GearModal } from './components/GearModal';
 import { ManageModal, SettingsModal } from './components/ManageModal';
-import { CP, RSB, STORY } from './game/constants';
+import { CP, fmtMonsterRespawn, RSB, STORY } from './game/constants';
 import { SkySectEngine, computeHpTickBg, type HudSnapshot } from './game/engine';
 import type { GearSlot } from './types/game';
 
@@ -18,7 +18,13 @@ type ActiveModal =
   | { type: 'disciple'; vsIdx: number; returnCategory?: RosterCategory }
   | { type: 'master' }
   | { type: 'buildings' }
-  | { type: 'gear'; targetVsIdx: number | null; slotFilter: GearSlot | 'all'; returnToDisciple?: number }
+  | {
+      type: 'gear';
+      targetVsIdx: number | null;
+      slotFilter: GearSlot | 'all';
+      initialTab?: 'forge' | 'vault';
+      returnToDisciple?: number;
+    }
   | { type: 'manage'; initialTab?: number }
   | { type: 'settings' }
   | { type: 'howToPlay' }
@@ -285,7 +291,7 @@ export default function App() {
               className="pan bar isClickable"
               role="button"
               tabIndex={0}
-              title={`ความจุคลัง ${hud.capR} · แตะเพื่อเปิดคลังเก็บของ & จัดการทรัพยากร`}
+              title={`ความจุคลัง ${hud.capR} · แตะเพื่อเปิดหอคลังโบราณ & จัดการทรัพยากร`}
               onClick={() => openModal({ type: 'manage', initialTab: 1 })}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -403,7 +409,7 @@ export default function App() {
                               className={`combatHudRow${r.isFollowed ? ' isFollowed' : ''}${
                                 r.st === 'raid' ? ' isRaid' : ''
                               }${r.ko ? ' isKo' : ''}`}
-                              title="กดเพื่อติดตามศิษย์คนนี้ (กดซ้ำเพื่อเลิกติดตาม)"
+                              title="กดเพื่อล็อกกล้องติดตามศิษย์คนนี้ (กด ✕ ที่แถบด้านล่างเพื่อเลิกติดตาม)"
                               onClick={() => engine?.toggleFollowDisciple(r.vsIdx)}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' || e.key === ' ') {
@@ -458,28 +464,52 @@ export default function App() {
 
             {hud.viewIsl === 1 && bossZone && bossEntry && (
               <div id="bh" className={hud.zoneLocked ? 'isLocked' : ''}>
-                <div className="zn">
-                  {hud.zoneLocked ? '🌫️ ' : ''}
-                  {hud.zoneIdx + 1}. {bossZone.n} ({bossZone.lr})
-                  {engine && engine.sect.st.wt ? ` · 🌐+${engine.sect.st.wt}` : ''}
+                <div className="bhTop">
+                  <div className="zn" title={`${hud.zoneIdx + 1}. ${bossZone.n} (${bossZone.lr})`}>
+                    {hud.zoneLocked ? '🌫️ ' : ''}
+                    {hud.zoneIdx + 1}. {bossZone.n} <span className="znLv">({bossZone.lr})</span>
+                    {engine && engine.sect.st.wt ? ` · 🌐+${engine.sect.st.wt}` : ''}
+                  </div>
+                  {engine && (
+                    <button
+                      type="button"
+                      className="bhHomeBtn"
+                      title="กลับมุมมองสำนัก"
+                      onClick={() => engine.setViewIsland(0)}
+                    >
+                      ⛩️ สำนัก
+                    </button>
+                  )}
                 </div>
-                {hud.zoneLocked ? (
-                  <>
-                    <div className="mistTag">🔒 ปกคลุมด้วยหมอกทมิฬ</div>
-                    <div className="mistReq">
+
+                <div className="bhBot">
+                  {engine && (
+                    <button
+                      type="button"
+                      className={`bhNavBtn${hud.zoneIdx <= 0 ? ' lk' : ''}`}
+                      disabled={hud.zoneIdx <= 0}
+                      title="เกาะก่อนหน้า"
+                      aria-label="เกาะก่อนหน้า"
+                      onClick={() => engine.focusZone(hud.zoneIdx - 1)}
+                    >
+                      ◀
+                    </button>
+                  )}
+
+                  {hud.zoneLocked ? (
+                    <div className="mistCompact">
+                      <span>🔒</span>
                       {hud.zoneIdx > 0 && (
                         <span>
-                          ปราบบอสชั้น {hud.zoneIdx} {hud.zonePrevKilled ? '✅' : '⏳'}
+                          บอส {hud.zoneIdx} {hud.zonePrevKilled ? '✅' : '⏳'}
                         </span>
                       )}
                       <span>
-                        ศิษย์ Lv.{hud.maxDiscipleLv}/{hud.zoneUnlockReqLv}{' '}
+                        Lv.{hud.maxDiscipleLv}/{hud.zoneUnlockReqLv}{' '}
                         {hud.maxDiscipleLv >= hud.zoneUnlockReqLv ? '✅' : '⏳'}
                       </span>
                     </div>
-                  </>
-                ) : (
-                  <>
+                  ) : (
                     <div
                       className="hb"
                       style={
@@ -493,37 +523,27 @@ export default function App() {
                       ) : (
                         <div className="hf isRespawn" style={{ width: `${bossRespawnPct}%` }} />
                       )}
+                      <span className="ht">
+                        {bossEntry.hp > 0
+                          ? `HP ${fmtCombatNum(bossHp)} / ${fmtCombatNum(bossMax)}`
+                          : `✨ เกิดใน ${fmtMonsterRespawn(bossEntry.rs)}`}
+                      </span>
                     </div>
-                    <div className="ht">
-                      {bossEntry.hp > 0
-                        ? `บอส HP ${bossHp.toLocaleString('en')} / ${Math.ceil(bossMax).toLocaleString('en')}`
-                        : `✨ บอสเกิดใหม่ใน ${Math.ceil(bossEntry.rs)} วิ`}
-                    </div>
-                  </>
-                )}
-                {engine && (
-                  <div className="zb">
+                  )}
+
+                  {engine && (
                     <button
                       type="button"
-                      className={hud.zoneIdx <= 0 ? 'lk' : ''}
-                      disabled={hud.zoneIdx <= 0}
-                      onClick={() => engine.focusZone(hud.zoneIdx - 1)}
-                    >
-                      ◀ ก่อนหน้า
-                    </button>
-                    <button type="button" onClick={() => engine.setViewIsland(0)}>
-                      ⛩️ สำนัก
-                    </button>
-                    <button
-                      type="button"
-                      className={hud.zoneIdx + 1 >= engine.sect.IS.length ? 'lk' : ''}
+                      className={`bhNavBtn${hud.zoneIdx + 1 >= engine.sect.IS.length ? ' lk' : ''}`}
                       disabled={hud.zoneIdx + 1 >= engine.sect.IS.length}
+                      title="เกาะถัดไป"
+                      aria-label="เกาะถัดไป"
                       onClick={() => engine.focusZone(hud.zoneIdx + 1)}
                     >
-                      ถัดไป ▶
+                      ▶
                     </button>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -560,6 +580,51 @@ export default function App() {
                 {hud.followedActor.barKind !== 'none' && (
                   <div className={`followTrack ${hud.followedActor.barKind}`}>
                     <i style={{ width: `${hud.followedActor.pct}%` }} />
+                  </div>
+                )}
+                {hud.followedActor.skills && hud.followedActor.skills.length > 0 && (
+                  <div className="followSkills">
+                    {hud.followedActor.skills.map((sk) => {
+                      const remSec = Math.ceil(sk.cdRem);
+                      const isCooling = sk.unlocked && sk.cdRem > 0.05;
+                      const isReady = sk.unlocked && !isCooling;
+                      const cdPct =
+                        sk.unlocked && sk.cdMax > 0
+                          ? Math.max(0, Math.min(100, (sk.cdRem / sk.cdMax) * 100))
+                          : 0;
+                      const title = !sk.unlocked
+                        ? `${sk.name} · ปลดล็อคที่ Lv.${sk.unlockLv}`
+                        : isCooling
+                        ? `${sk.name} · คูลดาวน์เหลือ ${remSec}/${sk.cdMax} วิ`
+                        : `${sk.name} · พร้อมใช้งาน (คูลดาวน์ ${sk.cdMax} วิ)`;
+                      return (
+                        <div
+                          key={sk.slot}
+                          title={title}
+                          className={`followSkillChip${isReady ? ' isReady' : ''}${
+                            isCooling ? ' isCooling' : ''
+                          }${!sk.unlocked ? ' isLocked' : ''}${
+                            sk.slot === 'ult' ? ' isUlt' : ''
+                          }`}
+                        >
+                          <div className="followSkillTop">
+                            <span className="followSkillIc">{sk.icon}</span>
+                            <span className="followSkillVal">
+                              {!sk.unlocked
+                                ? `🔒${sk.unlockLv}`
+                                : isCooling
+                                ? `${remSec}วิ`
+                                : 'พร้อม'}
+                            </span>
+                          </div>
+                          {sk.unlocked && (
+                            <div className="followSkillBar">
+                              <i style={{ width: `${isCooling ? cdPct : 100}%` }} />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -859,6 +924,7 @@ export default function App() {
           engine={engine}
           targetVsIdx={modal.targetVsIdx}
           initialFilter={modal.slotFilter}
+          initialTab={modal.initialTab}
           onClose={() => {
             if (modal.returnToDisciple != null) {
               setModal({ type: 'disciple', vsIdx: modal.returnToDisciple });
@@ -874,6 +940,11 @@ export default function App() {
         <ManageModal
           engine={engine}
           initialTab={modal.initialTab}
+          onOpenBuildings={() => setModal({ type: 'buildings' })}
+          onOpenRoster={() => setModal({ type: 'roster', category: 'all' })}
+          onOpenVault={() =>
+            setModal({ type: 'gear', targetVsIdx: null, slotFilter: 'weapon', initialTab: 'vault' })
+          }
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
         />

@@ -26,6 +26,7 @@ interface GearModalProps {
   engine: SkySectEngine;
   targetVsIdx: number | null;
   initialFilter: GearSlot | 'all';
+  initialTab?: ModalTab;
   onClose: () => void;
   onRefresh: () => void;
 }
@@ -265,11 +266,12 @@ export function GearModal({
   engine,
   targetVsIdx,
   initialFilter,
+  initialTab,
   onClose,
   onRefresh,
 }: GearModalProps) {
   const [tab, setTab] = useState<ModalTab>(
-    targetVsIdx != null && initialFilter !== 'all' ? 'vault' : 'forge',
+    initialTab ?? (targetVsIdx != null && initialFilter !== 'all' ? 'vault' : 'forge'),
   );
   const [showRates, setShowRates] = useState(false);
   const [catalogLnFilter, setCatalogLnFilter] = useState<number | null>(null);

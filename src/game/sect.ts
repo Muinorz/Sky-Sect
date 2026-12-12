@@ -6,9 +6,12 @@ import {
   COST,
   CP,
   DISCIPLE_NAMES,
+  ERA,
+  FN,
   LINEAGE_ARENA,
   LINEAGE_CADENCE,
   LINEAGE_KITS,
+  LINEAGE_MOVE_SPD,
   LN,
   LN_MOVES,
   MV,
@@ -302,7 +305,7 @@ export class SectSystem {
     this.hall.rotation.y = world.faceAngle(world.BT[0], world.BT[1]);
     scene.add(this.hall);
 
-    this.sg = createLabelSprite('🏯 สำนักเซียนลอยฟ้า', 1.9);
+    this.sg = createLabelSprite('🏯 ตำหนักใหญ่สำนักโบราณ', 1.9);
     this.sg.position.set(world.BX, 1.55, world.BZ);
     this.sg.visible = false;
     scene.add(this.sg);
@@ -940,6 +943,69 @@ export class SectSystem {
   private gmul = () => 1 + 0.06 * (this.st.tomb || 0);
   private dmul = () => 1 + 0.04 * (this.st.tomb || 0);
   private WTF = () => Math.pow(2, this.st.wt || 0);
+
+  public getMarketBonus(): number {
+    const mL = this.BL(36);
+    const homeStewards = this.world.vs.filter(
+      (q) => !q.wk && q.sx && q.sx.ln === 5 && q.sx.st !== 'raid' && !q.sx.ko
+    );
+    const hasStewardS2 = homeStewards.some((q) => q.sx!.lv >= 20);
+    const hasStewardUlt = homeStewards.some((q) => q.sx!.lv >= 50);
+    const stewardCoinMul = (hasStewardS2 ? 1.25 : 1) * (hasStewardUlt ? 1.15 : 1);
+    const gatherSkillSum = this.world.vs.reduce(
+      (sum, q) => (q.sx && q.sx.ln === 5 && q.sx.st !== 'raid' && !q.sx.ko ? sum + 1.2 : sum),
+      0
+    );
+    return (1 + 0.15 * gf(mL)) * (1 + 0.05 * gatherSkillSum) * stewardCoinMul;
+  }
+
+  public getMatSellUnitPrice(key: 'b' | 'h' | 'd'): number {
+    const base = key === 'b' ? 3 : key === 'h' ? 8 : 18;
+    return Math.max(1, Math.round(base * this.getMarketBonus()));
+  }
+
+  public sellMat(key: 'b' | 'h' | 'd', qty: number): number {
+    const have = Math.floor(this.st.mat[key] || 0);
+    const sellCount = Math.min(have, Math.max(0, Math.floor(qty)));
+    if (sellCount <= 0) return 0;
+    const unitPrice = this.getMatSellUnitPrice(key);
+    const coins = sellCount * unitPrice;
+    if (key === 'b') {
+      this.useB(sellCount);
+    } else {
+      this.st.mat[key] = Math.max(0, have - sellCount);
+    }
+    this.cb.addGems(coins);
+    const label = key === 'b' ? '🦴 กระดูกอสูร' : key === 'h' ? '🐺 หนังอสูร' : '🧪 ดีอสูร';
+    this.cb.toast(`💰 ขาย ${label} ×${sellCount.toLocaleString('en')} ได้รับ +${coins.toLocaleString('en')} 🪙`);
+    this.cb.onUiSync();
+    return coins;
+  }
+
+  public getProsperityInfo(): {
+    score: number;
+    era: number;
+    eraName: string;
+    nextEraScore: number | null;
+    nextEraName: string | null;
+    prevEraScore: number;
+  } {
+    let score = 0;
+    for (const b of this.world.bl) {
+      if (!b.dead) score += FN(b.t) ? b.l : 0.5;
+    }
+    const era = score < 15 ? 0 : score < 45 ? 1 : score < 80 ? 2 : score < 125 ? 3 : 4;
+    const thresholds = [0, 15, 45, 80, 125];
+    const nextIdx = era < 4 ? era + 1 : null;
+    return {
+      score: Math.floor(score),
+      era,
+      eraName: ERA[era] || ERA[0],
+      prevEraScore: thresholds[era] ?? 0,
+      nextEraScore: nextIdx != null ? thresholds[nextIdx] : null,
+      nextEraName: nextIdx != null ? ERA[nextIdx] : null,
+    };
+  }
 
   public hv = (k: string): number => {
     if (k === 'w') return this.world.wood;
@@ -5006,7 +5072,7 @@ export class SectSystem {
       }
     }
 
-    const bonus = (1 + 0.15 * gf(mL)) * (1 + 0.05 * gatherSkillSum) * stewardCoinMul;
+    const bonus = this.getMarketBonus();
     let got = 0;
     if (m.b > rsv('b')) {
       const n = m.b - rsv('b');
@@ -5053,7 +5119,7 @@ export class SectSystem {
       if (v && v.sx) {
         this.cb.addGems(this.pc(v.sx));
         this.pill(v);
-        this.cb.toast('🧪 โรงปรุงโอสถแจกยาทะลวงขั้นฟรี!');
+        this.cb.toast('🧪 หอปรุงโอสถโบราณแจกยาทะลวงขั้นฟรี!');
       }
     }
   }
@@ -6431,6 +6497,9 @@ export class SectSystem {
       if (a.jumpCd == null) a.jumpCd = rnd(2.6, 4.8);
       const onSect = p.z > -12;
       const inComboBurst = (a.swt || 0) > 0 || (a.readyT || 0) > 0 || (!!a.ch && (a.ci || 0) > 0 && (a.ci || 0) < a.ch.length);
+      const linMoveMul = LINEAGE_MOVE_SPD[d.ln] ?? 1;
+      const spdStatMove = 1 + Math.min(0.24, effStats(d)[3] * 0.002);
+      const combatMoveMul = linMoveMul * spdStatMove;
       if (!pz && tt && !a.lp && !onSect) {
         a.strafeT -= dt;
         if (a.strafeT <= 0) {
@@ -6438,7 +6507,7 @@ export class SectSystem {
           a.strafeT = rnd(2.8, 4.8);
         }
         const orbitSpd =
-          (a.jumpT || 0) > 0
+          ((a.jumpT || 0) > 0
             ? 0.48
             : (a.swt || 0) > 0
             ? isRanged
@@ -6450,17 +6519,24 @@ export class SectSystem {
               : 0.28
             : isRanged
             ? 0.24
-            : 0.18;
+            : 0.18) * linMoveMul;
         a.flankA += dt * orbitSpd * (a.strafeDir || 1);
 
         if ((a.jumpT || 0) <= 0) {
           a.jumpCd -= dt;
           const enemyCrowd = al.some((mnM) => Math.hypot(p.x - mnM.position.x, p.z - mnM.position.z) < wProfCombat.comfortDist * 0.85);
           if (a.jumpCd <= 0 && (a.swt || 0) <= 0 && (a.readyT || 0) <= 0 && (enemyCrowd || !inComboBurst)) {
-            a.jumpCd = isRanged ? rnd(5.2, 8.2) : d.ln === 1 ? rnd(6.2, 9.5) : rnd(5.5, 8.5);
+            a.jumpCd =
+              d.ln === 0 || d.ln === 4
+                ? rnd(4.6, 7.2)
+                : d.ln === 1 || d.ln === 5
+                ? rnd(6.8, 10.2)
+                : isRanged
+                ? rnd(5.2, 8.2)
+                : rnd(5.5, 8.5);
             a.strafeDir = -(a.strafeDir || 1);
             a.flankA += a.strafeDir * rnd(0.32, 0.58);
-            a.jumpDur = rnd(0.88, 1.16);
+            a.jumpDur = rnd(0.88, 1.16) / Math.max(0.85, Math.min(1.18, linMoveMul));
             a.jumpT = a.jumpDur;
             a.jumpH = isRanged ? rnd(0.5, 0.68) : rnd(0.54, 0.76);
             a.jumpType = isRanged ? 'dodge' : 'leap';
@@ -6468,7 +6544,7 @@ export class SectSystem {
           }
         }
       } else if (!pz && tt && !inComboBurst && a.mvg) {
-        a.flankA += dt * 0.1 * (a.strafeDir || 1);
+        a.flankA += dt * 0.1 * linMoveMul * (a.strafeDir || 1);
       }
 
       let radPulse = 0;
@@ -6585,7 +6661,8 @@ export class SectSystem {
         }
         if (a.ld || (a.ed && Math.hypot(a.ed.x - p.x, a.ed.z - p.z) < 0.52)) {
           const flyDist = Math.hypot(tgx - p.x, tgz - p.z);
-          const du = Math.max(6.2, Math.min(9.5, flyDist * 0.28)) + rnd(0, 1.0);
+          const baseDu = Math.max(6.2, Math.min(9.5, flyDist * 0.28)) + rnd(0, 1.0);
+          const du = baseDu / Math.max(0.84, Math.min(1.18, linMoveMul));
           a.lp = { t: 0, x0: p.x, z0: p.z, y0: p.y, du, s2: 0 };
           a.jumpT = 0;
           a.ld = 0;
@@ -6645,7 +6722,7 @@ export class SectSystem {
         a.mvg = far;
         if (runningOnSect) {
           const pAny = p as any;
-          const runSpd = 1.05 + Math.min(0.35, dd * 0.14);
+          const runSpd = (1.05 + Math.min(0.35, dd * 0.14)) * combatMoveMul;
           const airborneBlocked = (pAny.ghost || 0) > 0 && this.world.isBlockedAt(p.x, p.z, 0.12);
           const wantMove = far || airborneBlocked;
           a.sh = Math.max(0, (a.sh || 0) - dt);
@@ -6760,9 +6837,9 @@ export class SectSystem {
             ux /= ul;
             uz /= ul;
             const runSpd =
-              (a.jumpT || 0) > 0
+              ((a.jumpT || 0) > 0
                 ? 1.32 + Math.min(0.45, dd * 0.2)
-                : 1.15 + Math.min(0.38, dd * 0.18);
+                : 1.15 + Math.min(0.38, dd * 0.18)) * combatMoveMul;
             const kv = 1 - Math.exp(-12 * dt);
             a.rvx = (a.rvx ?? ux * runSpd) + (ux * runSpd - (a.rvx ?? ux * runSpd)) * kv;
             a.rvz = (a.rvz ?? uz * runSpd) + (uz * runSpd - (a.rvz ?? uz * runSpd)) * kv;

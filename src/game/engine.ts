@@ -7,6 +7,7 @@ import {
   CP,
   ERA,
   FN,
+  getLineageSkills,
   LN,
   NBIC,
   STORY,
@@ -153,6 +154,17 @@ export interface CombatHudRow {
   isFollowed: boolean;
 }
 
+export interface FollowedSkillCd {
+  slot: string;
+  badge: string;
+  icon: string;
+  name: string;
+  unlocked: boolean;
+  unlockLv: number;
+  cdMax: number;
+  cdRem: number;
+}
+
 export interface FollowedActorHud {
   kind: 'disciple' | 'master';
   vsIdx?: number;
@@ -164,6 +176,7 @@ export interface FollowedActorHud {
   pct: number;
   barKind: 'hp' | 'none';
   barLabel: string;
+  skills?: FollowedSkillCd[];
 }
 
 export type SelectedActor =
@@ -448,7 +461,7 @@ export class SkySectEngine {
 
     this.hallLabelEl = document.createElement('div');
     this.hallLabelEl.id = 'hallLabel';
-    this.hallLabelEl.textContent = '🏯 สำนักเซียนลอยฟ้า';
+    this.hallLabelEl.textContent = '🏯 ตำหนักใหญ่สำนักโบราณ';
     this.labelRoot.appendChild(this.hallLabelEl);
 
     this.bldLabelEl = document.createElement('div');
@@ -778,6 +791,7 @@ export class SkySectEngine {
       releaseCap(e.pointerId);
       const tapSlack = e.pointerType === 'mouse' ? 10 : 16;
       if (
+        !drMoved &&
         tapDown &&
         e.pointerId === tapPointerId &&
         Math.hypot(e.clientX - tapDown[0], e.clientY - tapDown[1]) <= tapSlack
@@ -1086,8 +1100,8 @@ export class SkySectEngine {
     if (this.sect.hall.visible) {
       register(this.sect.hall, {
         key: 'hall',
-        title: '🏯 หอใหญ่สำนักเซียนลอยฟ้า',
-        sub: 'ศูนย์กลางสำนักและที่พำนักท่านอาจารย์',
+        title: '🏯 ตำหนักใหญ่สำนักโบราณ',
+        sub: 'ตำหนักเก่าศูนย์กลางสำนักและที่พำนักท่านอาจารย์',
         x: this.world.BX,
         y: 1.66,
         z: this.world.BZ,
@@ -1098,8 +1112,8 @@ export class SkySectEngine {
     if (tv) {
       register(tv.g, {
         key: 'tavern',
-        title: '🍵 โรงน้ำชาสำนัก',
-        sub: 'จุดนั่งพักจิบชาของศิษย์',
+        title: '🍵 โรงน้ำชาโบราณ',
+        sub: 'ศาลาไม้เปิดโล่งจุดนั่งพักจิบชาของศิษย์',
         x: tv.x,
         y: 1.02,
         z: tv.z,
@@ -1407,8 +1421,7 @@ export class SkySectEngine {
 
     const free = this.world.tl.filter((t) => !this.world.grid[`${t.i},${t.j}`] && !this.world.strm[`${t.i},${t.j}`]);
     const nodeTypes = [0, 1, 3, 4];
-    let n = 0;
-    for (let k = 1; k <= this.world.stage; k++) n += 2 + k * 2;
+    const n = Math.floor(this.world.stage / 3) * nodeTypes.length;
     for (let k = 0; k < n && free.length; k++) {
       const idx = this.world.pickNL(free);
       const t = free.splice(idx, 1)[0];
@@ -1617,7 +1630,7 @@ export class SkySectEngine {
       return null;
     }
     if (this.sect.el_().length >= this.world.eliteCap) {
-      this.toast('🏠 ศิษย์เอกเต็มจำนวนแล้ว — อัปเกรดเรือนพักศิษย์เพื่อเพิ่มที่ว่าง');
+      this.toast('🏠 ศิษย์เอกเต็มจำนวนแล้ว — อัปเกรดเรือนพักศิษย์โบราณเพื่อเพิ่มที่ว่าง');
       return null;
     }
     const useQueue = this.sect.q > 0;
@@ -1741,14 +1754,8 @@ export class SkySectEngine {
   public toggleFollowDisciple(vsIdx: number): void {
     const v = this.world.vs[vsIdx];
     if (!v || v.wk) return;
-    const isSame =
-      this.followedActor?.kind === 'disciple' && this.followedActor.vsIdx === vsIdx;
     this.audio.sfx('ui');
-    if (isSame) {
-      this.stopFollowing();
-    } else {
-      this.followActor({ kind: 'disciple', vsIdx });
-    }
+    this.followActor({ kind: 'disciple', vsIdx });
   }
 
   public resetCombatStats(): void {
@@ -1889,6 +1896,16 @@ export class SkySectEngine {
     this.audio.sfx('ui');
     this.emitHud();
     this.saveGame(false);
+  }
+
+  public sellMat(key: 'b' | 'h' | 'd', qty: number): number {
+    const coins = this.sect.sellMat(key, qty);
+    if (coins > 0) {
+      this.audio.sfx('ui');
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return coins;
   }
 
   public getForgeState(): ForgeAltarState {
@@ -3588,6 +3605,22 @@ export class SkySectEngine {
             const maxHp = Math.max(1, Math.round(this.sect.maxHpOf(v.sx)));
             const curHp = Math.max(0, Math.ceil(v.sx.hp));
             const pct = Math.max(0, Math.min(100, Math.round((curHp / maxHp) * 100)));
+            const activeSkills = getLineageSkills(v.sx.ln).slice(1);
+            const skills: FollowedSkillCd[] = activeSkills.map((sk, sIdx) => {
+              const unlocked = v.sx!.ln >= 0 && v.sx!.lv >= sk.unlockLv;
+              const cdRem = v.skCds ? Math.max(0, v.skCds[sIdx] || 0) : 0;
+              const cdMax = Math.max(sk.cd, cdRem);
+              return {
+                slot: sk.slot,
+                badge: sk.badge,
+                icon: sk.icon,
+                name: sk.name,
+                unlocked,
+                unlockLv: sk.unlockLv,
+                cdMax,
+                cdRem,
+              };
+            });
             followedActorHud = {
               kind: 'disciple',
               vsIdx: this.followedActor.vsIdx,
@@ -3601,6 +3634,7 @@ export class SkySectEngine {
               pct,
               barKind: 'hp',
               barLabel: `❤️ ${curHp}/${maxHp}`,
+              skills,
             };
           }
         }

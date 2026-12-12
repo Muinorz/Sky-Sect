@@ -995,7 +995,7 @@ export class WorldState {
       }
     }
 
-    if (n && !silent) this.cb.toast('⛺ ค่ายพักศิษย์ 📦 คลังเก็บของ และลานฝึกทั้ง 5 สาย พร้อมแล้ว!');
+    if (n && !silent) this.cb.toast('⛺ ค่ายกระโจมศิษย์โบราณ 📦 หอคลังโบราณ และลานฝึกทั้ง 5 สาย พร้อมแล้ว!');
   }
 
   public tavern(): { x: number; z: number; g: THREE.Group } | null {
@@ -1060,12 +1060,14 @@ export class WorldState {
     this.grow(true);
     this.flow();
     this.cb.onExpandShadowFit();
-    const free = this.tl.slice(n).filter((t) => !this.grid[`${t.i},${t.j}`] && !this.strm[`${t.i},${t.j}`]);
-    const nodeTypes = [0, 1, 3, 4];
-    for (let k = 0; k < 2 + this.stage * 2; k++) {
-      const idx = this.pickNL(free);
-      const t = free.splice(idx, 1)[0];
-      if (t) this.mkNode(t.i, t.j, nodeTypes[k % nodeTypes.length]);
+    if (this.stage % 3 === 0) {
+      const free = this.tl.slice(n).filter((t) => !this.grid[`${t.i},${t.j}`] && !this.strm[`${t.i},${t.j}`]);
+      const nodeTypes = [0, 1, 3, 4];
+      for (let k = 0; k < nodeTypes.length; k++) {
+        const idx = this.pickNL(free);
+        const t = free.splice(idx, 1)[0];
+        if (t) this.mkNode(t.i, t.j, nodeTypes[k]);
+      }
     }
     this.ensureCamp(true);
     this.shake = 0.7;
