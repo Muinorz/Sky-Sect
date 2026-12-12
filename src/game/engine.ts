@@ -10,6 +10,37 @@ import type { BuildingEntry, DiscipleData, GearItem, GearSlot, SaveData } from '
 
 export type SectLabelMode = 'clean' | 'off' | 'full';
 
+export function computeHpTickBg(hpMax: number, maxSegs = 12): string {
+  if (!Number.isFinite(hpMax) || hpMax <= 60) return 'none';
+  let step = 25;
+  let pow = 1;
+  const bases = [25, 50, 100];
+  outer: while (true) {
+    for (let i = 0; i < bases.length; i++) {
+      const candidate = bases[i] * pow;
+      if (hpMax / candidate <= maxSegs) {
+        step = candidate;
+        break outer;
+      }
+    }
+    pow *= 10;
+    if (pow > 1e12) {
+      step = hpMax / maxSegs;
+      break;
+    }
+  }
+  const segs = hpMax / step;
+  if (segs <= 1.2) return 'none';
+  const segPct = (100 / segs).toFixed(4);
+  const minor = `repeating-linear-gradient(90deg, transparent 0, transparent calc(${segPct}% - 1px), rgba(10, 5, 2, 0.72) calc(${segPct}% - 1px), rgba(10, 5, 2, 0.72) ${segPct}%)`;
+  if (segs >= 6) {
+    const majorPct = (100 / (segs / 5)).toFixed(4);
+    const major = `repeating-linear-gradient(90deg, transparent 0, transparent calc(${majorPct}% - 1.5px), rgba(8, 3, 0, 0.94) calc(${majorPct}% - 1.5px), rgba(8, 3, 0, 0.94) ${majorPct}%)`;
+    return `${major}, ${minor}`;
+  }
+  return minor;
+}
+
 export interface BuildTargetReq {
   icon: string;
   have: number;
@@ -153,7 +184,7 @@ export class SkySectEngine {
   public won = 0;
   public xrOn = true;
   public labelMode: SectLabelMode = 'clean';
-  public camMode: 'pan' | 'orbit' = 'pan';
+  public camMode: 'pan' | 'orbit' = 'orbit';
 
   // Camera state: expanded close zoom [0.12 .. 1.75] + smooth pan
   private uz = 1;
@@ -220,13 +251,16 @@ export class SkySectEngine {
   } | null = null;
   private labelPool: {
     el: HTMLDivElement;
-    badgeEl: HTMLSpanElement;
+    lvEl: HTMLSpanElement;
+    cpEl: HTMLSpanElement;
     iconEl: HTMLSpanElement;
     nameEl: HTMLSpanElement;
     hpWrapEl: HTMLDivElement;
     hpNumEl: HTMLDivElement;
+    hpTrackEl: HTMLDivElement;
     hpFillEl: HTMLDivElement;
-    lastBadge: string;
+    lastLv: string;
+    lastCp: string;
     lastIcon: string;
     lastName: string;
     lastColor: string;
@@ -236,6 +270,7 @@ export class SkySectEngine {
     lastHpNum: string;
     lastHpPct: string;
     lastHpState: number;
+    lastHpTicks: string;
     active: boolean;
   }[] = [];
   private actPopPool: {
@@ -251,13 +286,18 @@ export class SkySectEngine {
   >();
   private hpBarPool: {
     el: HTMLDivElement;
-    titleEl: HTMLDivElement;
+    lvEl: HTMLSpanElement;
+    iconEl: HTMLSpanElement;
+    nameEl: HTMLSpanElement;
     trackEl: HTMLDivElement;
     fillEl: HTMLDivElement;
-    lastTitle: string;
+    lastLv: string;
+    lastIcon: string;
+    lastName: string;
     lastPct: string;
     lastBoss: boolean;
     lastElite: boolean;
+    lastTicks: string;
     active: boolean;
   }[] = [];
   private dmgRoot!: HTMLDivElement;
@@ -1675,15 +1715,6 @@ export class SkySectEngine {
     return `${Math.round(n)}`;
   }
 
-  private fmtActorBadge(lv?: number, cp?: number, compact = false): string {
-    if (lv != null && cp != null) {
-      return compact ? `Lv.${lv}` : `Lv.${lv} ⚡${this.fmtCompactNum(cp)}`;
-    }
-    if (lv != null) return `Lv.${lv}`;
-    if (cp != null && !compact) return `⚡${this.fmtCompactNum(cp)}`;
-    return '';
-  }
-
   private setPooledActPop(
     slotIdx: number,
     sx: number,
@@ -1732,7 +1763,8 @@ export class SkySectEngine {
     slotIdx: number,
     sx: number,
     sy: number,
-    badge: string,
+    lvText: string,
+    cpText: string,
     icon: string,
     name: string,
     color: string,
@@ -1748,11 +1780,16 @@ export class SkySectEngine {
       el.className = 'actorLbl';
       const top = document.createElement('div');
       top.className = 'actorTop';
-      const badgeEl = document.createElement('span');
-      badgeEl.className = 'actorBadge';
+      const lvEl = document.createElement('span');
+      lvEl.className = 'actorLv';
+      const cpEl = document.createElement('span');
+      cpEl.className = 'actorCp';
       const iconEl = document.createElement('span');
+      iconEl.className = 'actorIcon';
       const nameEl = document.createElement('span');
-      top.appendChild(badgeEl);
+      nameEl.className = 'actorName';
+      top.appendChild(lvEl);
+      top.appendChild(cpEl);
       top.appendChild(iconEl);
       top.appendChild(nameEl);
       const hpWrapEl = document.createElement('div');
@@ -1771,13 +1808,16 @@ export class SkySectEngine {
       this.labelRoot.appendChild(el);
       slot = {
         el,
-        badgeEl,
+        lvEl,
+        cpEl,
         iconEl,
         nameEl,
         hpWrapEl,
         hpNumEl,
+        hpTrackEl,
         hpFillEl,
-        lastBadge: '',
+        lastLv: '',
+        lastCp: '',
         lastIcon: '',
         lastName: '',
         lastColor: '',
@@ -1787,14 +1827,19 @@ export class SkySectEngine {
         lastHpNum: '',
         lastHpPct: '',
         lastHpState: 0,
+        lastHpTicks: 'none',
         active: false,
       };
       this.labelPool.push(slot);
     }
 
-    if (slot.lastBadge !== badge) {
-      slot.lastBadge = badge;
-      slot.badgeEl.textContent = badge;
+    if (slot.lastLv !== lvText) {
+      slot.lastLv = lvText;
+      slot.lvEl.textContent = lvText;
+    }
+    if (slot.lastCp !== cpText) {
+      slot.lastCp = cpText;
+      slot.cpEl.textContent = cpText;
     }
     if (slot.lastIcon !== icon) {
       slot.lastIcon = icon;
@@ -1822,6 +1867,11 @@ export class SkySectEngine {
       const ratio = Math.max(0, Math.min(1, hpCur / hpMax));
       const pct = `${(ratio * 100).toFixed(1)}%`;
       const state = ratio <= 0.25 ? 2 : ratio <= 0.55 ? 1 : 0;
+      const ticks = computeHpTickBg(hpMax, 12);
+      if (slot.lastHpTicks !== ticks) {
+        slot.lastHpTicks = ticks;
+        slot.hpTrackEl.style.setProperty('--hp-ticks', ticks);
+      }
       if (slot.lastHpPct !== pct) {
         slot.lastHpPct = pct;
         slot.hpFillEl.style.width = pct;
@@ -2039,12 +2089,12 @@ export class SkySectEngine {
 
     if (this.run) {
       const mode = this.labelMode;
-      const compactBadge = zoomR >= 1.38;
       type LabelCand = {
         actorKey: string;
         sx: number;
         sy: number;
-        badge: string;
+        lvText: string;
+        cpText: string;
         icon: string;
         name: string;
         activity: string;
@@ -2052,6 +2102,7 @@ export class SkySectEngine {
         color: string;
         isMaster: boolean;
         isAtk: boolean;
+        mustShow: boolean;
         allowAutoPop: boolean;
         hpCur: number | null;
         hpMax: number | null;
@@ -2067,7 +2118,7 @@ export class SkySectEngine {
         if (!allowAutoPop || !popKey || !activity) return null;
         let st = this.actorPopState.get(actorKey);
         if (!st) {
-          st = { lastKey: popKey, text: activity, isAtk, t: 0, dur: 1.8, cd: 1.2 };
+          st = { lastKey: popKey, text: activity, isAtk, t: 0, dur: 1.8, cd: 0.8 };
           this.actorPopState.set(actorKey, st);
           return st;
         }
@@ -2076,9 +2127,9 @@ export class SkySectEngine {
           if (st.cd <= 0 || isAtk) {
             st.text = activity;
             st.isAtk = isAtk;
-            st.dur = isAtk ? 1.3 : 1.95;
+            st.dur = isAtk ? 1.35 : 1.95;
             st.t = st.dur;
-            st.cd = isAtk ? 0.65 : 3.2;
+            st.cd = isAtk ? 0.6 : 2.3;
           }
         } else if (st.t > 0) {
           st.text = activity;
@@ -2087,22 +2138,23 @@ export class SkySectEngine {
         return st;
       };
 
-      // 1. Collect Grandmaster label candidate on Sect Island
+      // 1. Collect Grandmaster label candidate on Sect Island (always show total power before name)
       if (this.sect.MA.grp.visible) {
         const isHovered = hoveredKey === 'master';
         if (isHovered || mode !== 'off') {
           const mp = this.sect.MA.grp.position;
-          this._proj.set(mp.x, mp.y + 0.9, mp.z).project(this.cam);
+          this._proj.set(mp.x, mp.y + 0.92, mp.z).project(this.cam);
           const sx = (this._proj.x + 1) * 0.5 * vw;
           const sy = (1 - this._proj.y) * 0.5 * vh;
-          if (this._proj.z >= -1 && this._proj.z <= 1 && sx >= -60 && sx <= vw + 60 && sy >= -40 && sy <= vh + 40) {
+          if (this._proj.z >= -1 && this._proj.z <= 1 && sx >= -80 && sx <= vw + 80 && sy >= -40 && sy <= vh + 40) {
             const mm = this.sect.getMasterMeta();
             updatePopTracker('master', mm.popKey || '', mm.activity, false, true);
             sectCandidates.push({
               actorKey: 'master',
               sx,
               sy,
-              badge: this.fmtActorBadge(undefined, mm.cp, compactBadge),
+              lvText: '',
+              cpText: mm.cp != null ? `⚡${this.fmtCompactNum(mm.cp)}` : '',
               icon: mm.icon,
               name: mm.name,
               activity: mm.activity,
@@ -2110,11 +2162,12 @@ export class SkySectEngine {
               color: mm.color,
               isMaster: true,
               isAtk: false,
+              mustShow: true,
               allowAutoPop: true,
               hpCur: null,
               hpMax: null,
               showHpNum: false,
-              prio: isHovered ? 4 : 3,
+              prio: isHovered ? 5 : 4,
               centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
               isHovered,
             });
@@ -2134,33 +2187,35 @@ export class SkySectEngine {
         const isHovered = hoveredKey === actorKey;
 
         if (onRaid && v.sx) {
+          if (mode === 'off' && !isHovered) continue;
           const hpMax = this.sect.maxHpOf(v.sx);
           const hpCur = Math.max(0, v.sx.hp);
           this._proj.set(p.x, p.y + 0.98, p.z).project(this.cam);
           const sx = (this._proj.x + 1) * 0.5 * vw;
           const sy = (1 - this._proj.y) * 0.5 * vh;
-          if (this._proj.z < -1 || this._proj.z > 1 || sx < -60 || sx > vw + 60 || sy < -40 || sy > vh + 40) continue;
+          if (this._proj.z < -1 || this._proj.z > 1 || sx < -80 || sx > vw + 80 || sy < -40 || sy > vh + 40) continue;
           const meta = this.sect.getActorMeta(v);
-          const lowHp = hpCur < hpMax * 0.55 || !!v.sx.ko;
-          const showRaidNum = isHovered || zoomR < 1.24 || lowHp;
+          const lowHp = hpCur < hpMax * 0.65 || !!v.sx.ko;
           updatePopTracker(actorKey, meta.popKey || '', meta.activity, !!meta.isAtk, true);
           raidCandidates.push({
             actorKey,
             sx,
             sy,
-            badge: this.fmtActorBadge(meta.lv, meta.cp, compactBadge),
-            icon: zoomR >= 1.48 && !isHovered ? '' : meta.icon,
-            name: zoomR >= 1.54 && !isHovered && !lowHp ? '' : meta.name,
+            lvText: meta.lv != null ? `Lv.${meta.lv}` : '',
+            cpText: meta.cp != null ? `⚡${this.fmtCompactNum(meta.cp)}` : '',
+            icon: meta.icon,
+            name: meta.name,
             activity: meta.activity,
             popKey: meta.popKey || '',
             color: meta.color,
             isMaster: false,
             isAtk: !!meta.isAtk,
+            mustShow: true,
             allowAutoPop: true,
             hpCur,
             hpMax,
-            showHpNum: showRaidNum,
-            prio: isHovered ? 4 : lowHp ? 3 : meta.isAtk ? 2 : 1,
+            showHpNum: false,
+            prio: isHovered ? 5 : lowHp ? 3 : meta.isAtk ? 2 : 1,
             centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
             isHovered,
           });
@@ -2168,18 +2223,20 @@ export class SkySectEngine {
         }
 
         if (v.wk) {
-          if (!isHovered && (mode !== 'full' || zoomR >= 1.3)) continue;
-          const yOff = 0.82;
-          this._proj.set(p.x, p.y + yOff, p.z).project(this.cam);
+          if (!isHovered && (mode !== 'full' || zoomR >= 1.35)) continue;
+          const baseY = ((p as { ghost?: number }).ghost || 0) > 0 ? p.y : this.world.jy(p);
+          const yOff = 0.84;
+          this._proj.set(p.x, baseY + yOff, p.z).project(this.cam);
           const sx = (this._proj.x + 1) * 0.5 * vw;
           const sy = (1 - this._proj.y) * 0.5 * vh;
-          if (this._proj.z < -1 || this._proj.z > 1 || sx < -60 || sx > vw + 60 || sy < -40 || sy > vh + 40) continue;
+          if (this._proj.z < -1 || this._proj.z > 1 || sx < -80 || sx > vw + 80 || sy < -40 || sy > vh + 40) continue;
           const meta = this.sect.getActorMeta(v);
           sectCandidates.push({
             actorKey,
             sx,
             sy,
-            badge: '',
+            lvText: '',
+            cpText: '',
             icon: meta.icon,
             name: meta.name,
             activity: meta.activity,
@@ -2187,11 +2244,12 @@ export class SkySectEngine {
             color: meta.color,
             isMaster: false,
             isAtk: false,
+            mustShow: isHovered,
             allowAutoPop: false,
             hpCur: null,
             hpMax: null,
             showHpNum: false,
-            prio: isHovered ? 4 : 0,
+            prio: isHovered ? 5 : 0,
             centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
             isHovered,
           });
@@ -2204,24 +2262,24 @@ export class SkySectEngine {
         const d = v.sx;
         const hpMax = this.sect.maxHpOf(d);
         const hpCur = Math.max(0, d.hp);
-        const isInjured = d.st === 'heal' || !!d.ko || hpCur < hpMax * 0.99;
+        const isInjured = d.st === 'heal' || !!d.ko || hpCur < hpMax * 0.985;
         const isSpecial = isInjured || !!d.dao || !!d.as;
-        const yOff = 0.9;
-        this._proj.set(p.x, p.y + yOff, p.z).project(this.cam);
+        const baseY = ((p as { ghost?: number }).ghost || 0) > 0 ? p.y : this.world.jy(p);
+        const yOff = 0.94;
+        this._proj.set(p.x, baseY + yOff, p.z).project(this.cam);
         const sx = (this._proj.x + 1) * 0.5 * vw;
         const sy = (1 - this._proj.y) * 0.5 * vh;
-        if (this._proj.z < -1 || this._proj.z > 1 || sx < -60 || sx > vw + 60 || sy < -40 || sy > vh + 40) continue;
+        if (this._proj.z < -1 || this._proj.z > 1 || sx < -80 || sx > vw + 80 || sy < -40 || sy > vh + 40) continue;
 
         const meta = this.sect.getActorMeta(v);
-        const showHp = isHovered || isInjured || (mode === 'full' && zoomR < 1.2);
-        const showHpNum = (isHovered || (isInjured && zoomR < 1.35)) && showHp;
         updatePopTracker(actorKey, meta.popKey || '', meta.activity, !!meta.isAtk, true);
 
         sectCandidates.push({
           actorKey,
           sx,
           sy,
-          badge: this.fmtActorBadge(meta.lv, meta.cp, compactBadge),
+          lvText: meta.lv != null ? `Lv.${meta.lv}` : '',
+          cpText: meta.cp != null ? `⚡${this.fmtCompactNum(meta.cp)}` : '',
           icon: meta.icon,
           name: meta.name,
           activity: meta.activity,
@@ -2229,101 +2287,141 @@ export class SkySectEngine {
           color: meta.color,
           isMaster: false,
           isAtk: !!meta.isAtk,
+          mustShow: true,
           allowAutoPop: true,
-          hpCur: showHp ? hpCur : null,
-          hpMax: showHp ? hpMax : null,
-          showHpNum,
-          prio: isHovered ? 4 : isSpecial ? 3 : 2,
+          hpCur,
+          hpMax,
+          showHpNum: false,
+          prio: isHovered ? 5 : isSpecial ? 3 : 2,
           centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
           isHovered,
         });
       }
 
-      // 3. Monster & Boss overhead HP bars (prioritize Bosses, Elites & damaged minions; scale & de-overlap when zoomed out)
+      // 3. Monster & Boss overhead labels (same style as disciples; visible only when zoomed in)
       let hpUsed = 0;
-      const bossZoomScale = zoomR > 1 ? Math.max(0.62, Math.min(1, 1 / Math.pow(zoomR, 0.65))) : 1;
-      for (const b of this.sect.bms) {
-        if (!b.visible) continue;
-        const zi = b.userData.i as number;
-        const hp = this.sect.bossHP[zi]?.[b.userData.k]?.hp ?? 0;
-        if (hp <= 0) continue;
-        const maxHp = Math.max(1, (this.sect.IS[zi]?.hp || 1) * (this.sect.st.m[zi] || 1));
-        const pct = `${Math.max(2, Math.min(100, (hp / maxHp) * 100)).toFixed(1)}%`;
-        const title =
-          zoomR >= 1.52
-            ? ''
-            : zoomR >= 1.26
-            ? `🐉 ${Math.ceil(hp).toLocaleString('en')}`
-            : `🐉 ${Math.ceil(hp).toLocaleString('en')} / ${Math.ceil(maxHp).toLocaleString('en')}`;
-        const prevUsed = hpUsed;
-        hpUsed = this.setPooledHpBar(hpUsed, b.position.x, b.position.y + 1.54, b.position.z, title, pct, true, false, vw, vh, bossZoomScale);
-        if (hpUsed > prevUsed) {
-          this._proj.set(b.position.x, b.position.y + 1.54, b.position.z).project(this.cam);
-          const bsx = (this._proj.x + 1) * 0.5 * vw;
-          const bsy = (1 - this._proj.y) * 0.5 * vh;
-          placedRects.push({
-            x1: bsx - 42 * bossZoomScale,
-            y1: bsy - 24 * bossZoomScale,
-            x2: bsx + 42 * bossZoomScale,
-            y2: bsy + 3,
+      const showMobLabels = mode !== 'off' && (this.uz <= 0.9 || zoomR <= 0.9);
+      if (showMobLabels) {
+        const mobScale = lblScale;
+        for (const b of this.sect.bms) {
+          if (!b.visible) continue;
+          const zi = b.userData.i as number;
+          const hp = this.sect.bossHP[zi]?.[b.userData.k]?.hp ?? 0;
+          if (hp <= 0) continue;
+          const maxHp = Math.max(1, (this.sect.IS[zi]?.hp || 1) * (this.sect.st.m[zi] || 1));
+          const pct = `${Math.max(2, Math.min(100, (hp / maxHp) * 100)).toFixed(1)}%`;
+          const minLv = zoneUnlockLv(zi);
+          const bossLv = Math.max(minLv, zoneUnlockLv(zi + 1) - 1);
+          const baseY = this.sect.IS[zi]?.p[1] ?? b.position.y - 1.15;
+          const prevUsed = hpUsed;
+          hpUsed = this.setPooledHpBar(
+            hpUsed,
+            b.position.x,
+            baseY + 2.68,
+            b.position.z,
+            `Lv.${bossLv}`,
+            '🐉',
+            'จ้าวอสูร',
+            pct,
+            maxHp,
+            true,
+            false,
+            vw,
+            vh,
+            mobScale
+          );
+          if (hpUsed > prevUsed) {
+            this._proj.set(b.position.x, baseY + 2.68, b.position.z).project(this.cam);
+            const bsx = (this._proj.x + 1) * 0.5 * vw;
+            const bsy = (1 - this._proj.y) * 0.5 * vh;
+            placedRects.push({
+              x1: bsx - 42 * mobScale,
+              y1: bsy - 22 * mobScale,
+              x2: bsx + 42 * mobScale,
+              y2: bsy + 3,
+            });
+          }
+        }
+
+        const minionCands: {
+          x: number;
+          y: number;
+          z: number;
+          zi: number;
+          k: number;
+          sx: number;
+          sy: number;
+          lvText: string;
+          icon: string;
+          name: string;
+          pct: string;
+          maxHp: number;
+          isElite: boolean;
+          prio: number;
+        }[] = [];
+        for (const m of this.sect.mnm) {
+          if (!m.visible) continue;
+          const zi = m.userData.i as number;
+          const k = m.userData.k as number;
+          const mnState = this.sect.MN[zi]?.[k];
+          const hp = mnState?.hp ?? 0;
+          if (hp <= 0) continue;
+          const maxHp = Math.max(1, (mnState?.mh || 1) * (this.sect.st.m[zi] || 1));
+          const isElite = (k & 1) !== 0;
+          const damaged = hp < maxHp * 0.985;
+          const baseY = this.sect.IS[zi]?.p[1] ?? m.position.y;
+          this._proj.set(m.position.x, baseY + 0.92, m.position.z).project(this.cam);
+          if (this._proj.z < -1 || this._proj.z > 1) continue;
+          const sx = (this._proj.x + 1) * 0.5 * vw;
+          const sy = (1 - this._proj.y) * 0.5 * vh;
+          if (sx < -60 || sx > vw + 60 || sy < -40 || sy > vh + 40) continue;
+          const minLv = zoneUnlockLv(zi);
+          const maxLv = Math.max(minLv, zoneUnlockLv(zi + 1) - 1);
+          const mobLv = isElite
+            ? Math.round(minLv + (maxLv - minLv) * (0.65 + (k % 3) * 0.1))
+            : Math.round(minLv + (maxLv - minLv) * (0.15 + ((k >> 1) % 3) * 0.18));
+          const pct = `${Math.max(2, Math.min(100, (hp / maxHp) * 100)).toFixed(1)}%`;
+          minionCands.push({
+            x: m.position.x,
+            y: baseY + 0.92,
+            z: m.position.z,
+            zi,
+            k,
+            sx,
+            sy,
+            lvText: `Lv.${mobLv}`,
+            icon: isElite ? '👹' : '👾',
+            name: isElite ? 'ยอดอสูร' : 'สมุนอสูร',
+            pct,
+            maxHp,
+            isElite,
+            prio: (damaged ? 2 : 0) + (isElite ? 1 : 0),
           });
         }
-      }
-
-      const minionZoomScale = zoomR > 1 ? Math.max(0.46, lblScale * 0.92) : 1;
-      const minionCands: {
-        x: number;
-        y: number;
-        z: number;
-        sx: number;
-        sy: number;
-        title: string;
-        pct: string;
-        isElite: boolean;
-        prio: number;
-      }[] = [];
-      for (const m of this.sect.mnm) {
-        if (!m.visible) continue;
-        const zi = m.userData.i as number;
-        const k = m.userData.k as number;
-        const mnState = this.sect.MN[zi]?.[k];
-        const hp = mnState?.hp ?? 0;
-        if (hp <= 0) continue;
-        const maxHp = Math.max(1, (mnState?.mh || 1) * (this.sect.st.m[zi] || 1));
-        const isElite = (k & 1) !== 0;
-        const damaged = hp < maxHp * 0.985;
-        if (zoomR >= 1.18 && !isElite && !damaged) continue;
-        if (zoomR >= 1.52 && !isElite && hp >= maxHp * 0.75) continue;
-        this._proj.set(m.position.x, m.position.y + 0.9, m.position.z).project(this.cam);
-        if (this._proj.z < -1 || this._proj.z > 1) continue;
-        const sx = (this._proj.x + 1) * 0.5 * vw;
-        const sy = (1 - this._proj.y) * 0.5 * vh;
-        if (sx < -60 || sx > vw + 60 || sy < -40 || sy > vh + 40) continue;
-        const pct = `${Math.max(2, Math.min(100, (hp / maxHp) * 100)).toFixed(1)}%`;
-        const title = zoomR >= 1.25 && !isElite ? '' : zoomR >= 1.44 ? '' : `${isElite ? '👹 ' : ''}${Math.ceil(hp).toLocaleString('en')}`;
-        minionCands.push({
-          x: m.position.x,
-          y: m.position.y + 0.9,
-          z: m.position.z,
-          sx,
-          sy,
-          title,
-          pct,
-          isElite,
-          prio: (damaged ? 2 : 0) + (isElite ? 1 : 0),
-        });
-      }
-      minionCands.sort((a, b) => b.prio - a.prio);
-      const maxMinionBars = zoomR >= 1.45 ? 6 : zoomR >= 1.2 ? 12 : 30;
-      let minionPlaced = 0;
-      for (let i = 0; i < minionCands.length && minionPlaced < maxMinionBars; i++) {
-        const mc = minionCands[i];
-        const hw = (mc.isElite ? 24 : 20) * minionZoomScale;
-        const hh = (mc.title ? 18 : 9) * minionZoomScale;
-        if (zoomR >= 1.12 && overlapsPlaced(mc.sx - hw, mc.sy - hh, mc.sx + hw, mc.sy + 2)) continue;
-        placedRects.push({ x1: mc.sx - hw, y1: mc.sy - hh, x2: mc.sx + hw, y2: mc.sy + 2 });
-        minionPlaced++;
-        hpUsed = this.setPooledHpBar(hpUsed, mc.x, mc.y, mc.z, mc.title, mc.pct, false, mc.isElite, vw, vh, minionZoomScale);
+        minionCands.sort((a, b) => b.prio - a.prio || a.zi - b.zi || a.k - b.k);
+        const maxMinionBars = 30;
+        for (let i = 0; i < minionCands.length && i < maxMinionBars; i++) {
+          const mc = minionCands[i];
+          const hw = (mc.isElite ? 34 : 30) * mobScale;
+          const hh = 20 * mobScale;
+          placedRects.push({ x1: mc.sx - hw, y1: mc.sy - hh, x2: mc.sx + hw, y2: mc.sy + 2 });
+          hpUsed = this.setPooledHpBar(
+            hpUsed,
+            mc.x,
+            mc.y,
+            mc.z,
+            mc.lvText,
+            mc.icon,
+            mc.name,
+            mc.pct,
+            mc.maxHp,
+            false,
+            mc.isElite,
+            vw,
+            vh,
+            mobScale
+          );
+        }
       }
       for (let i = hpUsed; i < this.hpBarPool.length; i++) {
         const slot = this.hpBarPool[i];
@@ -2339,7 +2437,7 @@ export class SkySectEngine {
           actPopUsed = this.setPooledActPop(
             actPopUsed,
             placeSx,
-            placeSy - plateH - 4 * lblScale,
+            placeSy - plateH - 3 * lblScale,
             c.activity,
             c.isAtk,
             lblScale,
@@ -2347,64 +2445,68 @@ export class SkySectEngine {
           );
           return;
         }
-        if (!c.allowAutoPop || mode === 'off' || zoomR >= 1.36 || autoPopCount >= 3) return;
+        if (!c.allowAutoPop || mode === 'off' || zoomR >= 1.42 || autoPopCount >= 4) return;
         const pst = this.actorPopState.get(c.actorKey);
         if (!pst || pst.t <= 0 || !pst.text) return;
         const p = Math.max(0, Math.min(1, 1 - pst.t / pst.dur));
-        const popScale = (p < 0.14 ? 0.82 + (p / 0.14) * 0.22 : 1.04 - p * 0.06) * lblScale;
-        const dy = -p * 7 * lblScale;
-        const op = p > 0.7 ? Math.max(0, (1 - p) / 0.3) : 1;
+        const op = p < 0.12 ? p / 0.12 : p > 0.75 ? Math.max(0, (1 - p) / 0.25) : 1;
         autoPopCount++;
         actPopUsed = this.setPooledActPop(
           actPopUsed,
           placeSx,
-          placeSy - plateH - 4 * lblScale + dy,
+          placeSy - plateH - 3 * lblScale,
           pst.text,
           pst.isAtk,
-          popScale,
+          lblScale,
           op
         );
       };
 
-      const placeWithGentleStagger = (
+      const placeLabelSteady = (
         sx: number,
         sy: number,
         estW: number,
         estH: number,
-        maxSteps: number,
-        isHovered: boolean
+        mustShow: boolean
       ): { sx: number; sy: number } | null => {
-        for (let step = 0; step <= maxSteps; step++) {
-          const tryY = sy - step * (estH + 3 * lblScale);
-          const x1 = sx - estW * 0.5 - 3;
-          const x2 = sx + estW * 0.5 + 3;
-          const y1 = tryY - estH - 3;
-          const y2 = tryY + 3;
-          if (isHovered || !overlapsPlaced(x1, y1, x2, y2)) {
-            placedRects.push({ x1, y1, x2, y2 });
-            return { sx, sy: tryY };
-          }
+        const x1 = sx - estW * 0.5 - 2;
+        const x2 = sx + estW * 0.5 + 2;
+        const y1 = sy - estH - 2;
+        const y2 = sy + 2;
+        if (!mustShow && overlapsPlaced(x1, y1, x2, y2)) {
+          return null;
         }
-        return null;
+        placedRects.push({ x1, y1, x2, y2 });
+        return { sx, sy };
       };
 
-      // 4. Priority sort + steady non-overlapping placement for Raid Island Disciples
-      raidCandidates.sort((a, b) => b.prio - a.prio || a.centerDist - b.centerDist);
-      const maxRaidLabels = zoomR >= 1.48 ? 6 : 16;
-      let raidPlaced = 0;
+      const calcEstSize = (c: LabelCand) => {
+        const estW =
+          Math.max(
+            58,
+            (c.lvText ? c.lvText.length * 5.2 + 4 : 0) +
+              (c.cpText ? c.cpText.length * 5.2 + 4 : 0) +
+              (c.icon ? 14 : 0) +
+              c.name.length * 5.8 +
+              4
+          ) * lblScale;
+        const estH = (13 + (c.hpCur !== null ? (c.showHpNum ? 16 : 7) : 0)) * lblScale;
+        return { estW, estH };
+      };
+
+      // 4. Steady head-anchored placement for Raid Island Disciples
+      raidCandidates.sort((a, b) => b.prio - a.prio || a.actorKey.localeCompare(b.actorKey));
       for (let i = 0; i < raidCandidates.length; i++) {
         const c = raidCandidates[i];
-        if (!c.isHovered && raidPlaced >= maxRaidLabels) continue;
-        const estW = Math.max(66, (c.badge ? c.badge.length * 5.2 + 8 : 0) + (c.icon ? 16 : 0) + c.name.length * 6 + 14) * lblScale;
-        const estH = ((c.name || c.icon ? 17 : 2) + (c.showHpNum ? 16 : 8)) * lblScale;
-        const pos = placeWithGentleStagger(c.sx, c.sy, estW, estH, zoomR < 1.24 ? 1 : 0, c.isHovered);
+        const { estW, estH } = calcEstSize(c);
+        const pos = placeLabelSteady(c.sx, c.sy, estW, estH, c.mustShow);
         if (!pos) continue;
-        if (!c.isHovered) raidPlaced++;
         used = this.setPooledLabel(
           used,
           pos.sx,
           pos.sy,
-          c.badge,
+          c.lvText,
+          c.cpText,
           c.icon,
           c.name,
           c.color,
@@ -2417,34 +2519,23 @@ export class SkySectEngine {
         tryRenderActPop(c, pos.sx, pos.sy, estH);
       }
 
-      // 5. Priority sort + steady non-overlapping placement for Sect Island (keep Master & Disciples attached neatly)
-      sectCandidates.sort((a, b) => b.prio - a.prio || a.centerDist - b.centerDist);
-      let sectPlaced = 0;
-      const maxSectLabels =
-        mode === 'clean'
-          ? zoomR >= 1.48
-            ? 5
-            : zoomR >= 1.26
-            ? 10
-            : 14
-          : zoomR >= 1.45
-          ? 6
-          : zoomR >= 1.2
-          ? 12
-          : 24;
+      // 5. Steady head-anchored placement for Sect Island (Master + Disciples always shown; Workers yield cleanly)
+      sectCandidates.sort((a, b) => b.prio - a.prio || a.actorKey.localeCompare(b.actorKey));
+      let workerPlaced = 0;
+      const maxWorkerLabels = zoomR >= 1.25 ? 4 : 10;
       for (let i = 0; i < sectCandidates.length; i++) {
         const c = sectCandidates[i];
-        if (!c.isHovered && sectPlaced >= maxSectLabels) continue;
-        const estW = Math.max(66, (c.badge ? c.badge.length * 5.2 + 8 : 0) + (c.icon ? 16 : 0) + c.name.length * 6 + 14) * lblScale;
-        const estH = (18 + (c.hpCur !== null ? (c.showHpNum ? 16 : 8) : 0)) * lblScale;
-        const pos = placeWithGentleStagger(c.sx, c.sy, estW, estH, zoomR < 1.34 ? 2 : 0, c.isHovered);
+        if (!c.mustShow && workerPlaced >= maxWorkerLabels) continue;
+        const { estW, estH } = calcEstSize(c);
+        const pos = placeLabelSteady(c.sx, c.sy, estW, estH, c.mustShow);
         if (!pos) continue;
-        if (!c.isHovered) sectPlaced++;
+        if (!c.mustShow) workerPlaced++;
         used = this.setPooledLabel(
           used,
           pos.sx,
           pos.sy,
-          c.badge,
+          c.lvText,
+          c.cpText,
           c.icon,
           c.name,
           c.color,
@@ -2487,8 +2578,11 @@ export class SkySectEngine {
     wx: number,
     wy: number,
     wz: number,
-    title: string,
+    lvText: string,
+    icon: string,
+    name: string,
     pct: string,
+    maxHp: number,
     isBoss: boolean,
     isElite: boolean,
     vw: number,
@@ -2499,43 +2593,70 @@ export class SkySectEngine {
     if (this._proj.z < -1 || this._proj.z > 1) return slotIdx;
     const sx = (this._proj.x + 1) * 0.5 * vw;
     const sy = (1 - this._proj.y) * 0.5 * vh;
-    if (sx < -60 || sx > vw + 60 || sy < -40 || sy > vh + 40) return slotIdx;
+    if (sx < -80 || sx > vw + 80 || sy < -40 || sy > vh + 40) return slotIdx;
 
     let slot = this.hpBarPool[slotIdx];
     if (!slot) {
       const el = document.createElement('div');
       el.className = 'mobHpWrap';
-      const titleEl = document.createElement('div');
-      titleEl.className = 'mobHpTxt';
+      const topEl = document.createElement('div');
+      topEl.className = 'mobTop';
+      const lvEl = document.createElement('span');
+      lvEl.className = 'mobLv';
+      const iconEl = document.createElement('span');
+      iconEl.className = 'mobIcon';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'mobName';
+      topEl.appendChild(lvEl);
+      topEl.appendChild(iconEl);
+      topEl.appendChild(nameEl);
       const trackEl = document.createElement('div');
       trackEl.className = 'mobHpTrack';
       const fillEl = document.createElement('div');
       fillEl.className = 'mobHpFill';
       trackEl.appendChild(fillEl);
-      el.appendChild(titleEl);
+      el.appendChild(topEl);
       el.appendChild(trackEl);
       this.labelRoot.appendChild(el);
       slot = {
         el,
-        titleEl,
+        lvEl,
+        iconEl,
+        nameEl,
         trackEl,
         fillEl,
-        lastTitle: '',
+        lastLv: '',
+        lastIcon: '',
+        lastName: '',
         lastPct: '',
         lastBoss: false,
         lastElite: false,
+        lastTicks: 'none',
         active: false,
       };
       this.hpBarPool.push(slot);
     }
 
-    if (slot.lastTitle !== title) {
-      slot.lastTitle = title;
-      slot.titleEl.textContent = title;
+    if (slot.lastLv !== lvText) {
+      slot.lastLv = lvText;
+      slot.lvEl.textContent = lvText;
+    }
+    if (slot.lastIcon !== icon) {
+      slot.lastIcon = icon;
+      slot.iconEl.textContent = icon;
+    }
+    if (slot.lastName !== name) {
+      slot.lastName = name;
+      slot.nameEl.textContent = name;
     }
     if (slot.lastPct !== pct) {
       slot.lastPct = pct;
       slot.fillEl.style.width = pct;
+    }
+    const ticks = computeHpTickBg(maxHp, isBoss ? 16 : isElite ? 12 : 10);
+    if (slot.lastTicks !== ticks) {
+      slot.lastTicks = ticks;
+      slot.trackEl.style.setProperty('--hp-ticks', ticks);
     }
     if (slot.lastBoss !== isBoss) {
       slot.lastBoss = isBoss;

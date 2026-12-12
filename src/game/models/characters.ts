@@ -612,6 +612,8 @@ export function buildVillagerMesh(wk: number, role: number, existingCount: numbe
     b: THREE.Group;
     hm: THREE.Group;
     tools?: Record<string, THREE.Group>;
+    backStrap?: THREE.Group;
+    backTools?: Record<string, THREE.Group>;
   } = { leg: [], arm: [], cl: c, b: new THREE.Group(), hm: new THREE.Group() };
   u.b = grp(g);
 
@@ -759,11 +761,12 @@ export function buildVillagerMesh(wk: number, role: number, existingCount: numbe
   mkMesh(gBox(0.11, 0.16, 0.095), 0x8899aa, 0, 0, 0.23, hTool, 0, METAL_STEEL);
   mkMesh(gBox(0.12, 0.04, 0.105), 0x444b54, 0, 0, 0.23, hTool, 0, METAL_STEEL);
 
-  // 'x' Woodcutter Axe
+  // 'x' Woodcutter Axe (blade faces -Y so it strikes forward into trees on downward chop)
   const xTool = (tools.x = grp(tWrap, 0, 0, 0));
   mkMesh(gBox(0.038, 0.038, 0.34), 0x7a4a22, 0, 0, 0.14, xTool, 0, { tex: 'none' });
-  mkMesh(gBox(0.045, 0.09, 0.075), 0x4c545e, 0, 0.02, 0.27, xTool, 0, METAL_STEEL);
-  mkMesh(gBox(0.024, 0.15, 0.12), 0xc5cfd9, 0, 0.07, 0.29, xTool, 0, METAL_STEEL);
+  mkMesh(gBox(0.045, 0.08, 0.072), 0x4c545e, 0, -0.025, 0.27, xTool, 0, METAL_STEEL);
+  mkMesh(gBox(0.024, 0.13, 0.115), 0xc5cfd9, 0, -0.075, 0.29, xTool, 0, METAL_STEEL);
+  mkMesh(gBox(0.014, 0.03, 0.125), 0xe8eff5, 0, -0.135, 0.295, xTool, 0, METAL_STEEL);
   xTool.visible = false;
 
   // 'p' Miner Pickaxe
@@ -798,6 +801,64 @@ export function buildVillagerMesh(wk: number, role: number, existingCount: numbe
 
   hTool.visible = false;
   u.tools = tools;
+
+  // Back-mounted tool harness & tools (slanted diagonally across the back when not in hand)
+  const backMount = grp(u.b, 0, 0.36, -0.104);
+  backMount.rotation.z = -0.52;
+  const backStrap = grp(backMount, 0, 0, 0);
+  mkMesh(gBox(0.036, 0.36, 0.022), 0x5a361a, 0, 0, 0.012, backStrap, 0, CLOTH_OPTS);
+  mkMesh(gBox(0.068, 0.075, 0.036), 0x472812, 0, 0, 0.004, backStrap, 0, CLOTH_OPTS);
+  backStrap.visible = false;
+  u.backStrap = backStrap;
+
+  const backTools: Record<string, THREE.Group> = {};
+
+  // 'h' Builder Hammer on back
+  const hBack = (backTools.h = grp(backMount, 0, 0, 0));
+  mkMesh(gBox(0.038, 0.34, 0.038), 0x7a4a22, 0, -0.02, 0, hBack, 0, { tex: 'none' });
+  mkMesh(gBox(0.16, 0.095, 0.095), 0x8899aa, 0, 0.15, -0.01, hBack, 0, METAL_STEEL);
+  mkMesh(gBox(0.04, 0.105, 0.105), 0x444b54, 0, 0.15, -0.01, hBack, 0, METAL_STEEL);
+  hBack.visible = false;
+
+  // 'x' Woodcutter Axe on back (head clears neck/hat to +X outer shoulder)
+  const xBack = (backTools.x = grp(backMount, 0, 0, 0));
+  mkMesh(gBox(0.036, 0.38, 0.036), 0x7a4a22, 0, -0.01, 0, xBack, 0, { tex: 'none' });
+  mkMesh(gBox(0.07, 0.072, 0.045), 0x4c545e, 0.02, 0.16, -0.005, xBack, 0, METAL_STEEL);
+  mkMesh(gBox(0.125, 0.115, 0.024), 0xc5cfd9, 0.07, 0.175, -0.005, xBack, 0, METAL_STEEL);
+  mkMesh(gBox(0.03, 0.125, 0.014), 0xe8eff5, 0.13, 0.178, -0.005, xBack, 0, METAL_STEEL);
+  xBack.visible = false;
+
+  // 'p' Miner Pickaxe on back
+  const pBack = (backTools.p = grp(backMount, 0, 0, 0));
+  mkMesh(gBox(0.036, 0.38, 0.036), 0x7a4a22, 0, -0.01, 0, pBack, 0, { tex: 'none' });
+  mkMesh(gBox(0.055, 0.06, 0.055), 0x4c545e, 0, 0.17, -0.008, pBack, 0, METAL_STEEL);
+  const pbLeft = mkMesh(gBox(0.16, 0.042, 0.03), 0x9aa6b2, 0.085, 0.16, -0.008, pBack, 0, METAL_STEEL);
+  pbLeft.rotation.z = -0.25;
+  const pbRight = mkMesh(gBox(0.16, 0.042, 0.03), 0x9aa6b2, -0.085, 0.16, -0.008, pBack, 0, METAL_STEEL);
+  pbRight.rotation.z = 0.25;
+  pBack.visible = false;
+
+  // 'k' Harvest Sickle on back
+  const kBack = (backTools.k = grp(backMount, 0, 0, 0));
+  mkMesh(gCyl(0.02, 0.022, 0.22, 6), 0x8a582b, 0, -0.04, 0, kBack, 0, { tex: 'none' });
+  mkMesh(gBox(0.036, 0.045, 0.028), 0x4e555e, 0, 0.08, 0, kBack, 0, METAL_STEEL);
+  const kb1 = mkMesh(gBox(0.12, 0.038, 0.018), 0xd4dde6, 0.055, 0.12, 0, kBack, 0, METAL_STEEL);
+  kb1.rotation.z = 0.42;
+  const kb2 = mkMesh(gBox(0.11, 0.034, 0.016), 0xd4dde6, 0.11, 0.07, 0, kBack, 0, METAL_STEEL);
+  kb2.rotation.z = 1.2;
+  const kbTip = mkMesh(gBox(0.08, 0.024, 0.014), 0xd4dde6, 0.11, 0.0, 0, kBack, 0, METAL_STEEL);
+  kbTip.rotation.z = 1.95;
+  kBack.visible = false;
+
+  // 'w' Farming Hoe on back
+  const wBack = (backTools.w = grp(backMount, 0, 0, 0));
+  mkMesh(gCyl(0.018, 0.018, 0.44, 6), 0x845328, 0, -0.01, 0, wBack, 0, { tex: 'none' });
+  mkMesh(gBox(0.046, 0.046, 0.046), 0x4c545e, 0, 0.19, -0.005, wBack, 0, METAL_STEEL);
+  const wbBlade = mkMesh(gBox(0.125, 0.02, 0.105), 0x9aa4ae, 0.055, 0.195, -0.02, wBack, 0, METAL_STEEL);
+  wbBlade.rotation.z = -0.25;
+  wBack.visible = false;
+
+  u.backTools = backTools;
 
   g.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {

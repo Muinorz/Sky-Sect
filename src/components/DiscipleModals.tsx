@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import {
   CP,
   LINEAGE_KITS,
@@ -25,7 +25,7 @@ import {
   gearBonus,
   gearScore,
 } from '../game/gear';
-import type { SkySectEngine } from '../game/engine';
+import { computeHpTickBg, type SkySectEngine } from '../game/engine';
 import type { DiscipleData, GearSlot } from '../types/game';
 
 type RosterSortKey =
@@ -763,7 +763,7 @@ export function DiscipleDetailModal({
                   {hpCur.toLocaleString('en')}/{hpMax.toLocaleString('en')}
                 </b>
               </div>
-              <div className="vitalTrack hp">
+              <div className="vitalTrack hp" style={{ '--hp-ticks': computeHpTickBg(hpMax, 16) } as CSSProperties}>
                 <i style={{ width: `${hpPct}%` }} />
               </div>
             </div>
@@ -1197,70 +1197,80 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
   const nextPlan = engine.sect.getBuildPlan(true, true);
   const nextTitle = nextPlan ? `${NB_META[nextPlan.t]?.n || 'อาคาร'} Lv.${nextPlan.L}` : '';
 
+  const gems = Math.floor(engine.gems);
+
   return (
     <div className="ov" onClick={onClose}>
-      <div className="card cardCompact" onClick={(e) => e.stopPropagation()}>
-        <div className="cardHead">
-          <h2>🏗 ตึกสำนัก</h2>
-          <div className="cardSubMeta">
-            คลังวัตถุดิบ: 🪙 <b>{Math.floor(engine.gems).toLocaleString('en')}</b> · 🦴 {engine.sect.hv('b')} · 🐺{' '}
-            {engine.sect.hv('h')} · 💧 {engine.sect.hv('d')} · 🔮 {Math.floor(engine.sect.hv('e'))}
+      <div className="card cardCompact cardBuildings" onClick={(e) => e.stopPropagation()}>
+        <div className="cardHead bldModalHead">
+          <div className="detailHeadTop">
+            <h2 style={{ margin: 0 }}>🏗 ตึกสำนัก</h2>
+            <div className="bldResStrip">
+              <span>🪙 {gems.toLocaleString('en')}</span>
+              <span aria-hidden="true">·</span>
+              <span>🦴 {Math.floor(engine.sect.hv('b'))}</span>
+              <span aria-hidden="true">·</span>
+              <span>🐺 {Math.floor(engine.sect.hv('h'))}</span>
+              <span aria-hidden="true">·</span>
+              <span>💧 {Math.floor(engine.sect.hv('d'))}</span>
+              <span aria-hidden="true">·</span>
+              <span>🔮 {Math.floor(engine.sect.hv('e'))}</span>
+            </div>
           </div>
         </div>
 
-        <div className="cardBody">
-          <div className="bldTargetBanner">
-            <div className="bldTargetTop">
-              <div className="bldTargetText">
+        <div className="cardBody bldModalBody">
+          <div className="bldStatusBar">
+            <div className="bldStatusRow">
+              <div className="bldStatusInfo">
                 {activeBuild ? (
                   <>
                     <b>
-                      🔨 กำลัง{activeBuild.upgrade ? 'อัปเกรด' : 'สร้าง'}: {activeBuild.title}
+                      🔨 {activeBuild.upgrade ? 'อัปเกรด' : 'สร้าง'} {activeBuild.title}
                     </b>
-                    <span>
-                      👷 {activeBuild.builderName} · คืบหน้า {activeBuild.pct}%
+                    <span className="bldStatusSub">
+                      {activeBuild.builderName} · {activeBuild.pct}%
                     </span>
                   </>
                 ) : nextPlan ? (
                   <>
                     <b>
-                      📐 เป้าหมายถัดไป: {nextPlan.b ? 'อัปเกรด' : 'สร้าง'} {nextTitle}
-                      {nextPlan.pinned ? ' 📌' : ''}
+                      {nextPlan.pinned ? '📌 ' : '🎯 '}ถัดไป: {nextTitle}
                     </b>
-                    <span>
+                    <span className="bldStatusSub">
                       {autoBuild
                         ? nextPlan.ready
-                          ? '✅ ทรัพยากรครบแล้ว กำลังส่งช่างไปดำเนินการ...'
-                          : `⏳ สะสมทรัพยากร ${Math.round(nextPlan.readiness * 100)}% (ครบแล้วสร้างทันที)`
-                        : '⏸️ ปิดก่อสร้างอัตโนมัติอยู่'}
+                          ? 'พร้อมสร้าง'
+                          : `สะสม ${Math.round(nextPlan.readiness * 100)}%`
+                        : 'หยุดอัตโนมัติ'}
                     </span>
                   </>
                 ) : (
-                  <b>🌿 กำลังตรวจหาเป้าหมายพัฒนาสำนักถัดไป...</b>
+                  <b>🌿 กำลังตรวจหาเป้าหมายถัดไป</b>
                 )}
               </div>
-              <div className="bldTargetActions">
+              <div className="bldStatusBtns">
                 {pinnedType != null && (
                   <button
                     type="button"
-                    className="btn sec sm"
+                    className="btn sec sm bldHeadBtn"
                     onClick={() => {
                       engine.setBuildGoal(null);
                       onRefresh();
                     }}
                   >
-                    🔄 เลือกอัตโนมัติ
+                    🔄 อัตโนมัติ
                   </button>
                 )}
                 <button
                   type="button"
-                  className={`btn sm${autoBuild ? '' : ' sec'}`}
+                  className={`btn sm bldHeadBtn${autoBuild ? '' : ' sec'}`}
                   onClick={() => {
                     engine.toggleAuto(2);
                     onRefresh();
                   }}
                 >
-                  {autoBuild ? '🤖 สร้างอัตโนมัติ: เปิด' : '⏸️ สร้างอัตโนมัติ: ปิด'}
+                  {autoBuild ? '🤖 อัตโนมัติ: เปิด' : '⏸️ อัตโนมัติ: ปิด'}
                 </button>
               </div>
             </div>
@@ -1276,104 +1286,103 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
             )}
           </div>
 
-          <div className="cardSection">
-            <div className="cardSecHead">
-              <span>🏛️ อาคารพัฒนาสำนัก (ทำทีละ 1 เป้าหมายอัตโนมัติ)</span>
-              <span className="cardSecMeta">เลือกปักหมุดเป้าหมายถัดไปได้</span>
-            </div>
-            <div className="bldGrid">
-              {NB_ORDER.map((t) => {
-                const lv = engine.sect.BL(t);
-                const o = engine.sect.nbCost(t, lv + 1);
-                const canUp = engine.sect.nbCan(o);
-                const isBuildingThis = activeBuild?.t === t;
-                const isNextTarget = !isBuildingThis && nextPlan?.t === t;
-                const isPinned = pinnedType === t;
-                const mstr = o.m.map(([k, q]) => `${NBIC[k]} ${Math.floor(engine.sect.hv(k))}/${q}`).join(' · ');
-                const meta = NB_META[t];
-                return (
-                  <div
-                    key={t}
-                    className="dcCompact"
-                    style={{
-                      cursor: 'default',
-                      borderColor: isBuildingThis
-                        ? '#ffd26a'
+          <div className="bldGrid">
+            {NB_ORDER.map((t) => {
+              const lv = engine.sect.BL(t);
+              const o = engine.sect.nbCost(t, lv + 1);
+              const canUp = engine.sect.nbCan(o);
+              const isBuildingThis = activeBuild?.t === t;
+              const isNextTarget = !isBuildingThis && nextPlan?.t === t;
+              const isPinned = pinnedType === t;
+              const meta = NB_META[t];
+              const cardCls = [
+                'bldCard',
+                isBuildingThis ? 'isBuilding' : isNextTarget ? 'isNext' : canUp ? 'isReady' : '',
+              ]
+                .filter(Boolean)
+                .join(' ');
+
+              return (
+                <div key={t} className={cardCls}>
+                  <div className="bldCardHead">
+                    <span className="bldCardTitle">{meta.n}</span>
+                    <span
+                      className={`bldCardState${
+                        isBuildingThis ? ' isBuilding' : isNextTarget ? ' isNext' : ''
+                      }`}
+                    >
+                      {isBuildingThis
+                        ? `🔨 ${activeBuild!.pct}%`
                         : isNextTarget
-                          ? '#7fe896'
-                          : canUp
-                            ? 'rgba(127,232,150,0.5)'
-                            : undefined,
-                      background: isBuildingThis
-                        ? 'rgba(110, 68, 22, 0.42)'
-                        : isNextTarget
-                          ? 'rgba(42, 86, 48, 0.32)'
-                          : undefined,
-                    }}
-                  >
-                    <div className="dcCompactTop">
-                      <span className="dcCompactName" style={{ color: '#ffe8a3' }}>
-                        {meta.n}
-                      </span>
-                      <span className="dcCompactSt">
-                        {isBuildingThis
-                          ? `🔨 ${activeBuild!.pct}%`
-                          : isNextTarget
-                            ? `🎯 เป้าหมาย${isPinned ? ' 📌' : ''}`
-                            : `Lv.${lv}`}
-                      </span>
+                          ? `${isPinned ? '📌 ' : '🎯 '}ถัดไป`
+                          : `Lv.${lv}`}
+                    </span>
+                  </div>
+
+                  <div className="bldCardDesc">{meta.d}</div>
+
+                  <div className="bldCardFoot">
+                    <div className="bldCardCost">
+                      <span className={gems >= o.c ? 'isOk' : 'isLack'}>🪙 {o.c}</span>
+                      {o.m.map(([k, q]) => {
+                        const have = Math.floor(engine.sect.hv(k));
+                        return (
+                          <span key={k} className={have >= q ? 'isOk' : 'isLack'}>
+                            {NBIC[k]} {have}/{q}
+                          </span>
+                        );
+                      })}
                     </div>
-                    <div className="dcCompactMeta">{meta.d}</div>
-                    <div className="dcCompactMeta" style={{ color: canUp ? '#9ff2af' : '#ffe28a' }}>
-                      {lv === 0 ? 'สร้าง ' : `อัป Lv.${lv + 1}: `}🪙 {o.c} · {mstr}
-                    </div>
-                    <div className="bldCardActions">
+
+                    <div className="bldCardAct">
                       {isBuildingThis ? (
-                        <div className="qbProg" style={{ flex: 1 }}>
-                          <div className="qbProgFill isBuilding" style={{ width: `${Math.max(4, activeBuild!.pct)}%` }} />
+                        <div className="bldInlineProg">
+                          <div className="qbProg">
+                            <div
+                              className="qbProgFill isBuilding"
+                              style={{ width: `${Math.max(4, activeBuild!.pct)}%` }}
+                            />
+                          </div>
                         </div>
                       ) : isPinned ? (
                         <button
                           type="button"
-                          className="btn sec sm"
-                          style={{ padding: '2px 7px', fontSize: 10 }}
+                          className="btn sec sm bldActBtn"
                           onClick={() => {
                             engine.setBuildGoal(null);
                             onRefresh();
                           }}
                         >
-                          📌 ปักหมุดอยู่ (กดเพื่อยกเลิก)
+                          📌 ยกเลิก
                         </button>
                       ) : !activeBuild && canUp ? (
                         <button
                           type="button"
-                          className="btn sm"
-                          style={{ padding: '2px 8px', fontSize: 10 }}
+                          className="btn sm bldActBtn"
                           onClick={() => {
                             engine.startBuildNow(t);
                             onRefresh();
                           }}
                         >
-                          ⚡ {lv === 0 ? 'สร้างเลย' : 'อัปเกรดเลย'}
+                          {lv === 0 ? '⚡ สร้าง' : '⚡ อัปเกรด'}
                         </button>
                       ) : (
                         <button
                           type="button"
-                          className="btn sec sm"
-                          style={{ padding: '2px 7px', fontSize: 10 }}
+                          className="btn sec sm bldActBtn"
                           onClick={() => {
                             engine.setBuildGoal(t);
                             onRefresh();
                           }}
                         >
-                          🎯 ตั้งเป็นเป้าหมายถัดไป
+                          📌 ปักหมุด
                         </button>
                       )}
                     </div>
                   </div>
-                );
-              })}
-            </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 

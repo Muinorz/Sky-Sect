@@ -592,11 +592,16 @@ export class SectSystem {
     else if (d.dao) popKey = 'dao';
     else if (d.as) popKey = `as_${d.as.ph}`;
     else if (isAtk && v.atkMove?.skillSlot && v.atkMove.skillSlot !== 'passive') popKey = `sk_${v.atkMove.name}`;
-    else if (d.st === 'raid') popKey = d.fm ? 'raid_m' : 'raid_b';
-    else if (d.st === 'heal') popKey = 'heal';
-    else if (v.tr) popKey = 'train';
-    else if (v.pk?.td) popKey = 'farm';
-    else if (v.br) popKey = `br_${d.rt?.ph ?? v.br.k}`;
+    else if (d.st === 'raid') {
+      if (v.rsT && this.frTime - v.rsT.k < 0.35) popKey = 'raid_help';
+      else if (v.av2?.lp) popKey = 'raid_leap';
+      else if (v.av2?.mvg) popKey = d.fm ? 'raid_go_m' : 'raid_go_b';
+      else if (v.av2?.wt) popKey = 'raid_med';
+      else popKey = d.fm ? 'raid_m' : 'raid_b';
+    } else if (d.st === 'heal') popKey = v._mv ? 'heal_go' : 'heal_do';
+    else if (v.tr) popKey = v.tr.t <= 0 && v._mv ? 'train_go' : 'train_do';
+    else if (v.pk?.td) popKey = v._mv ? 'farm_go' : 'farm_do';
+    else if (v.br) popKey = v._mv && !v.br.t ? 'br_go' : `br_${v.br.k}`;
     return { icon, name, activity, color, isAtk, lv: d.lv, cp: this.cp(d), popKey };
   }
 
@@ -1422,12 +1427,15 @@ export class SectSystem {
     this.ml.visible = false;
     const gDur = p.ghostDur || 0.9;
     const gH = p.ghostH || 1.2;
-    const vaultF = p.ghost && p.ghost > 0 ? Math.sin((p.ghost / gDur) * Math.PI) : 0;
+    const uVault = p.ghost && p.ghost > 0 ? 1 - Math.max(0, Math.min(1, p.ghost / gDur)) : 0;
+    const vaultF = p.ghost && p.ghost > 0 ? Math.sin(uVault * Math.PI) : 0;
     if (vaultF > 0) {
-      o.a0 = -1.65 * vaultF + o.a0 * (1 - vaultF);
-      o.a1 = -1.65 * vaultF + o.a1 * (1 - vaultF);
-      o.lx = -0.65 * vaultF;
-      o.rx = 0.45 * vaultF;
+      o.a0 = lerp(o.a0, -0.58, vaultF);
+      o.a1 = lerp(o.a1, 0.4, vaultF);
+      o.az = lerp(o.az, -0.22, vaultF);
+      o.lx = lerp(o.lx, -0.48, vaultF);
+      o.rx = lerp(o.rx, 0.36, vaultF);
+      o.ln = lerp(o.ln, 0.18, vaultF);
     }
 
     const R = [o.lx, o.rx, o.a0, o.a1, o.wr, o.tw, o.ln, o.y, o.az];
@@ -1455,7 +1463,8 @@ export class SectSystem {
       p.x = g.position.x;
       p.z = g.position.z;
     }
-    const vaultY = vaultF * gH;
+    const vaultArc = uVault > 0 ? (uVault < 0.08 ? 0 : Math.sin(((uVault - 0.08) / 0.92) * Math.PI)) : 0;
+    const vaultY = vaultArc * gH;
     g.position.set(p.x, vaultY + this.world.jy(g.position), p.z);
     if (fin) this.mNext();
   }
@@ -2335,7 +2344,7 @@ export class SectSystem {
             }
             if (f.ph === 1) {
               if (!f.m) {
-                f.m = mkMesh(gBox(0.1, 0.1, 0.34), 0xe8e0c8, 0, 0.46, -0.2, v.m.userData.b);
+                f.m = mkMesh(gBox(0.1, 0.1, 0.34), 0xe8e0c8, 0, 0.36, 0.19, v.m.userData.b);
                 this.cb.pop(p.x, p.z, '🦴');
               }
               if (!f.q) f.q = this.world.sideSpot(b35.x, b35.z, p, 0.64, v);
@@ -3250,8 +3259,8 @@ export class SectSystem {
         if (u.leg && u.arm && u.b && a.body) {
           a.leg[0].rotation.x = u.leg[0].rotation.x;
           a.leg[1].rotation.x = u.leg[1].rotation.x;
-          a.arm[0].rotation.set(u.arm[0].rotation.x, 0, 0);
-          a.arm[1].rotation.set(u.arm[1].rotation.x, 0, 0);
+          a.arm[0].rotation.set(u.arm[0].rotation.x, 0, u.arm[0].rotation.z);
+          a.arm[1].rotation.set(u.arm[1].rotation.x, 0, u.arm[1].rotation.z);
           a.body.rotation.copy(u.b.rotation);
           a.body.position.y = u.b.position.y;
         }
@@ -3265,17 +3274,7 @@ export class SectSystem {
           a.sw.rotation.x = 1.15;
           a.sw.visible = false;
         }
-        const workTool =
-          v.carry || v.br || (v.look || 0) > 0
-            ? ''
-            : v.job
-            ? 'h'
-            : v.task && !v.task.drop
-            ? ['x', 'p', 'k'][v.task.n.t] || ''
-            : v.pk?.td || v.fe?.ph === 2
-            ? 'w'
-            : '';
-        this.toolOf(a, workTool);
+        this.toolOf(a, v._workTool || '');
         continue;
       }
 
@@ -3414,10 +3413,11 @@ export class SectSystem {
         const L = a.lp;
         L.t += dt;
         const u = Math.min(1, L.t / L.du);
-        const easeU = u * u * (3 - 2 * u);
+        const flightU = Math.max(0, Math.min(1, (u - 0.04) / 0.94));
+        const easeU = flightU * flightU * (3 - 2 * flightU);
         p.x = L.x0 + (tgx - L.x0) * easeU;
         p.z = L.z0 + (tgz - L.z0) * easeU;
-        p.y = L.y0 + (o[1] - L.y0) * easeU + Math.sin(Math.PI * u) * 3.5;
+        p.y = L.y0 + (o[1] - L.y0) * easeU + Math.sin(Math.PI * flightU) * 3.4;
         dx = tgx - p.x;
         dz = tgz - p.z;
         dd = Math.hypot(dx, dz);
@@ -3483,7 +3483,8 @@ export class SectSystem {
           }
           const gDur = pAny.ghostDur || 0.9;
           const gH = pAny.ghostH || 1.2;
-          const vaultY = pAny.ghost > 0 ? Math.sin((pAny.ghost / gDur) * Math.PI) * gH : 0;
+          const uGhost = pAny.ghost > 0 ? 1 - Math.max(0, Math.min(1, pAny.ghost / gDur)) : 0;
+          const vaultY = pAny.ghost > 0 ? (uGhost < 0.08 ? 0 : Math.sin(((uGhost - 0.08) / 0.92) * Math.PI)) * gH : 0;
           p.y = vaultY + this.world.jy(p);
         } else {
           if (far && dd > 1e-4) {
@@ -3759,70 +3760,82 @@ export class SectSystem {
 
       h.landT = Math.max(0, (h.landT || 0) - dt);
       if (h.landT > 0 && !a.lp) {
-        const ld_ = h.landT / 0.42;
-        q.lx = -0.75 * ld_;
-        q.rx = -0.55 * ld_;
-        q.a0 = -0.5 * ld_;
-        q.a1 = -0.5 * ld_;
-        q.ln = 0.42 * ld_;
-        q.y = -0.18 * ld_;
-        q.az = -0.35 * ld_;
+        const ld_ = Math.sin((h.landT / 0.42) * Math.PI * 0.5);
+        q.lx = -0.46 * ld_;
+        q.rx = -0.32 * ld_;
+        q.a0 = -0.35 * ld_;
+        q.a1 = 0.22 * ld_;
+        q.ln = 0.24 * ld_;
+        q.y = -0.075 * ld_;
+        q.az = -0.26 * ld_;
       }
       if (a.lp) {
         const u = Math.min(1, a.lp.t / a.lp.du);
-        if (u < 0.14) {
-          const f = u / 0.14;
-          q.lx = lerp(-0.6, 0.85, f);
-          q.rx = lerp(-0.6, -0.95, f);
-          q.a0 = lerp(0.7, -2.2, f);
-          q.a1 = lerp(0.7, -2.1, f);
-          q.wr = lerp(1.4, 2.6, f);
-          q.ln = lerp(0.7, 0.45, f);
-          q.y = lerp(-0.18, 0.08, f);
-          q.az = -0.25;
-        } else if (u < 0.45) {
-          const f = (u - 0.14) / 0.31;
-          const sp = Math.min(1, f / 0.75);
-          const sw_ = Math.sin(f * Math.PI);
-          q.lx = lerp(0.85, -0.9, sw_);
-          q.rx = lerp(-0.95, 0.8, sw_);
-          q.a0 = -2.3;
-          q.a1 = lerp(-2.1, 0.85, f);
-          q.wr = 2.7;
-          q.tw = sp * 6.2832;
-          q.ln = 0.55;
-          q.y = 0.05;
-          q.az = -0.3;
-        } else if (u < 0.86) {
-          const g_ = Math.sin(k * 4.5 + i);
-          q.lx = 0.55 + g_ * 0.06;
-          q.rx = -0.75 - g_ * 0.06;
-          q.a0 = -2.35 + g_ * 0.05;
-          q.a1 = 0.85;
-          q.wr = 2.8;
+        if (u < 0.08) {
+          // Crisp takeoff crouch & spring off the cliff edge
+          const f = u / 0.08;
+          const spr = Math.max(0, (f - 0.35) / 0.65);
+          q.lx = lerp(-0.42, -0.52, spr);
+          q.rx = lerp(-0.42, 0.42, spr);
+          q.a0 = lerp(0.32, -0.62, spr);
+          q.a1 = lerp(0.32, 0.46, spr);
+          q.wr = lerp(1.15, 1.55, spr);
           q.tw = 0;
-          q.ln = 0.65 + g_ * 0.04;
+          q.ln = lerp(0.26, 0.32, spr);
+          q.y = lerp(-0.08, 0.02, spr);
+          q.az = -0.22;
+        } else if (u < 0.34) {
+          // Graceful 360-degree Xianxia spiral ascent
+          const f = (u - 0.08) / 0.26;
+          const sp = f * f * (3 - 2 * f);
+          q.lx = lerp(-0.52, 0.32, f);
+          q.rx = lerp(0.42, -0.34, f);
+          q.a0 = -0.68;
+          q.a1 = lerp(0.46, 0.62, f);
+          q.wr = 1.65;
+          q.tw = sp * Math.PI * 2;
+          q.ln = lerp(0.32, 0.44, f);
+          q.y = 0.02;
+          q.az = -0.28;
+        } else if (u < 0.84) {
+          // Poised Qinggong wind-glide across the clouds (maintain tw = 2*PI to prevent spin unwind)
+          const g_ = Math.sin(k * 4.2 + i);
+          q.lx = 0.52 + g_ * 0.04;
+          q.rx = -0.4 + g_ * 0.03;
+          q.a0 = -0.78 + g_ * 0.04;
+          q.a1 = 0.62 + g_ * 0.03;
+          q.wr = 1.75;
+          q.tw = Math.PI * 2;
+          q.ln = 0.46 + g_ * 0.03;
           q.y = 0;
-          q.az = -0.2;
+          q.az = -0.24;
         } else {
-          const f = (u - 0.86) / 0.14;
-          q.lx = lerp(0.55, -0.45, f);
-          q.rx = lerp(-0.75, -0.25, f);
-          q.a0 = lerp(-2.35, -0.7, f);
-          q.a1 = lerp(0.85, -0.7, f);
-          q.wr = lerp(2.8, 1.3, f);
-          q.ln = lerp(0.65, 0.15, f);
-          q.y = -0.08 * f;
-          q.az = lerp(-0.2, -0.42, f);
+          // Controlled two-foot balanced descent ready for touchdown
+          const f = (u - 0.84) / 0.16;
+          const e = f * f * (3 - 2 * f);
+          q.lx = lerp(0.52, -0.34, e);
+          q.rx = lerp(-0.4, -0.26, e);
+          q.a0 = lerp(-0.78, -0.36, e);
+          q.a1 = lerp(0.62, 0.26, e);
+          q.wr = lerp(1.75, 1.25, e);
+          q.tw = Math.PI * 2;
+          q.ln = lerp(0.46, 0.18, e);
+          q.y = -0.05 * e;
+          q.az = lerp(-0.24, -0.32, e);
         }
       }
 
       if ((p as any).ghost > 0 && !a.lp) {
-        const gf = Math.sin(((p as any).ghost / ((p as any).ghostDur || 0.9)) * Math.PI);
-        q.a0 = -1.65 * gf + q.a0 * (1 - gf);
-        q.a1 = -1.65 * gf + q.a1 * (1 - gf);
-        q.lx = -0.65 * gf;
-        q.rx = 0.45 * gf;
+        const gDur = (p as any).ghostDur || 0.9;
+        const uGhost = 1 - Math.max(0, Math.min(1, (p as any).ghost / gDur));
+        const gf = Math.sin(uGhost * Math.PI);
+        q.a0 = lerp(q.a0, -0.62, gf);
+        q.a1 = lerp(q.a1, 0.44, gf);
+        q.az = lerp(q.az, -0.24, gf);
+        q.wr = lerp(q.wr, 1.45, gf);
+        q.lx = lerp(q.lx, -0.5, gf);
+        q.rx = lerp(q.rx, 0.38, gf);
+        q.ln = lerp(q.ln, 0.2, gf);
       }
       if ((h.swt || 0) > 0) {
         const pp = 1 - (h.swt || 0) / (h.swD || 0.4);

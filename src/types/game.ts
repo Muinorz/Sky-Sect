@@ -238,6 +238,8 @@ export interface VillagerEntity {
   rsp?: number;
   lw?: number;
   pbT?: number;
+  _workTool?: string;
+  _lastGatherTool?: string;
 }
 
 export interface IslandZone {

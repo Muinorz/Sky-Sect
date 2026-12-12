@@ -11,8 +11,8 @@ import {
   VILLAGER_NAMES,
   ZN,
 } from './constants';
-import { gBox, gSph, grp, mkMesh, pbrMat } from './materials';
-import { buildBuildingMesh, buildResourceNode, buildTavern } from './models/buildings';
+import { gBox, gCyl, gDodeca, gSph, grp, mkMesh, pbrMat } from './materials';
+import { buildBuildingMesh, buildResourceNode, buildResourcePileMesh, buildTavern } from './models/buildings';
 import { buildVillagerMesh } from './models/characters';
 import { FxSystem } from './models/fx';
 import { buildFountainAndRiver, buildIslandCore, buildTileMesh } from './models/islands';
@@ -30,7 +30,7 @@ interface GroundPile {
   x: number;
   z: number;
   n: number;
-  m: THREE.Mesh;
+  m: THREE.Group;
 }
 
 interface ObstacleBox {
@@ -525,6 +525,7 @@ export class WorldState {
     g.position.set(x, 0, z);
     this.scene.add(g);
     this.nodes.push({ x, z, t, m: g, hp: 3, re: 0, hit: 0, fa: Math.random() * 6.28 });
+    this.relocatePilesNear(x, z);
     this.syncTileProps();
   }
 
@@ -626,35 +627,112 @@ export class WorldState {
       this.scene.remove(o.m);
     }
     this.gp.length = 0;
+    this.OBC = [];
+  }
+
+  public isCleanPileSpot(x: number, z: number, ignoreType?: number): boolean {
+    if (this.onRiver(x, z, 0.24)) return false;
+    const pad = 0.24;
+    for (const [ox, oz] of [
+      [0, 0],
+      [-pad, -pad],
+      [pad, -pad],
+      [-pad, pad],
+      [pad, pad],
+    ]) {
+      const ci = Math.round(x + ox + 3.5);
+      const cj = Math.round(z + oz + 3.5);
+      const ck = `${ci},${cj}`;
+      if (!this.land[ck] || this.street(ci, cj) || this.strm[ck] || this.grid[ck]) return false;
+    }
+    if (Math.hypot(x - this.BX, z - this.BZ) < 0.72) return false;
+    if (Math.hypot(x - this.FX, z - this.FZ) < 0.72) return false;
+    if (this.TV && typeof this.TV === 'object' && Math.hypot(x - this.TV.x, z - this.TV.z) < 0.72) return false;
+    if (this.job && Math.hypot(x - this.job.x, z - this.job.z) < 0.72) return false;
+    for (const b of this.bl) {
+      if (b.t !== 26 && !b.dead && Math.hypot(x - b.x, z - b.z) < 0.72) return false;
+    }
+    for (const n of this.nodes) {
+      if (n.m.visible && Math.hypot(x - n.x, z - n.z) < 0.56) return false;
+    }
+    for (const o of this.gp) {
+      if (o.t !== ignoreType && Math.hypot(x - o.x, z - o.z) < 0.48) return false;
+    }
+    return true;
+  }
+
+  private relocatePilesNear(x: number, z: number): void {
+    let moved = false;
+    for (const o of this.gp) {
+      if (Math.hypot(o.x - x, o.z - z) < 0.68 || !this.isCleanPileSpot(o.x, o.z, o.t)) {
+        const next = this.campPileSpot(o.t);
+        o.x = next.x;
+        o.z = next.z;
+        o.m.position.set(next.x, 0, next.z);
+        moved = true;
+      }
+    }
+    if (moved) this.OBC = [];
+  }
+
+  public campPileSpot(t: number, from?: THREE.Vector3): { x: number; z: number } {
+    const existing = this.gp.find((o) => o.t === t && this.isCleanPileSpot(o.x, o.z, t));
+    if (existing) return { x: existing.x, z: existing.z };
+
+    const grassTiles = this.tl
+      .filter((tl) => !this.street(tl.i, tl.j) && !this.grid[`${tl.i},${tl.j}`] && !this.strm[`${tl.i},${tl.j}`])
+      .sort((a, b) => Math.hypot(a.x - this.BX, a.z - this.BZ) - Math.hypot(b.x - this.BX, b.z - this.BZ));
+
+    // Prefer dedicated clean non-street grass tiles first, then clean corners inside nearby grass tiles
+    for (const tl of grassTiles) {
+      if (this.isCleanPileSpot(tl.x, tl.z, t)) return { x: tl.x, z: tl.z };
+    }
+    const subOffsets: [number, number][] = [
+      [-0.18, -0.16],
+      [0.18, -0.16],
+      [-0.18, 0.16],
+      [0.18, 0.16],
+    ];
+    for (const tl of grassTiles) {
+      for (const [ox, oz] of subOffsets) {
+        const px = tl.x + ox;
+        const pz = tl.z + oz;
+        if (this.isCleanPileSpot(px, pz, t)) return { x: px, z: pz };
+      }
+    }
+    return this.sideSpot(this.BX, this.BZ, from || { x: this.BX, z: this.BZ + 1 }, 0.92);
   }
 
   public groundPile(t: number, x: number, z: number): void {
-    let g = this.gp.find((o) => o.t === t && Math.hypot(o.x - x, o.z - z) < 0.5);
+    if (!this.isCleanPileSpot(x, z, t)) {
+      const clean = this.campPileSpot(t);
+      x = clean.x;
+      z = clean.z;
+    }
+    let g = this.gp.find((o) => o.t === t && Math.hypot(o.x - x, o.z - z) < 0.85);
     if (!g) {
       if (this.gp.length >= 18) {
         const o = this.gp.shift();
         if (o) this.scene.remove(o.m);
       }
-      const m = mkMesh(
-        t === 2 ? gSph(0.14, 8, 6) : gBox(0.2, 1, 0.2),
-        [0xa9713a, 0x9aa0a6, 0xf2c94c][t],
-        x,
-        0,
-        z,
-        this.scene
-      );
+      const m = buildResourcePileMesh(t);
+      m.position.set(x, 0, z);
+      m.rotation.y = t === 0 ? 0.25 : rnd(0, Math.PI * 2);
+      this.scene.add(m);
       g = { t, x, z, n: 0, m };
       this.gp.push(g);
+      this.OBC = [];
     }
     g.n = Math.min(12, g.n + 1);
-    const h = t === 2 ? 0.3 + 0.03 * g.n : 0.07 + 0.05 * g.n;
-    if (t === 2) {
-      g.m.position.y = h / 2 + 0.04;
-      g.m.scale.setScalar(0.7 + 0.05 * g.n);
-    } else {
-      g.m.scale.y = h;
-      g.m.position.y = h / 2;
+    const layers = (g.m.userData.layers as THREE.Object3D[] | undefined) || [];
+    if (layers.length > 0) {
+      const shownCount = Math.max(1, Math.min(layers.length, Math.ceil((g.n / 6) * layers.length)));
+      for (let i = 0; i < layers.length; i++) {
+        layers[i].visible = i < shownCount;
+      }
     }
+    const sc = 0.86 + Math.min(6, g.n) * 0.055;
+    g.m.scale.setScalar(sc);
   }
 
   public setB(b: BuildingEntry, playSound = true): void {
@@ -699,6 +777,7 @@ export class WorldState {
     this.setB(b, playSound);
     this.bl.push(b);
     this.grid[key] = b;
+    if (t !== 4) this.relocatePilesNear(b.x, b.z);
     this.syncTileProps();
     for (const o of this.bl) {
       if (o !== b && Math.abs(o.i - i) + Math.abs(o.j - j) === 1) this.face(o);
@@ -777,6 +856,7 @@ export class WorldState {
     g.rotation.y = this.faceAngle(best.i, best.j);
     this.scene.add(g);
     this.TV = { x: best.x, z: best.z, g };
+    this.relocatePilesNear(best.x, best.z);
     this.syncTileProps();
     for (const o of this.bl) {
       if (Math.abs(o.i - best.i) + Math.abs(o.j - best.j) === 1) this.face(o);
@@ -1236,6 +1316,11 @@ export class WorldState {
         const r = n.t === 0 ? 0.14 : 0.24;
         O.push([n.x, n.z, r, r]);
       }
+    }
+    for (const o of this.gp) {
+      const sc = 0.86 + Math.min(6, o.n) * 0.055;
+      const r = (o.t === 1 ? 0.27 : o.t === 0 ? 0.23 : 0.2) * sc;
+      O.push([o.x, o.z, r, r]);
     }
     O.push([this.BX, this.BZ, 0.58, 0.58]);
     if (this.job) O.push([this.job.x, this.job.z, 0.46, 0.46]);
@@ -1829,16 +1914,29 @@ export class WorldState {
     }
     v.st = 0;
     if (v.carry) {
-      v.task = { drop: 1 };
       const d = this.depot();
       if (d) {
+        v.task = { drop: 1 };
         const b = this.bl.find((x) => x.t === 4 && !x.dead);
         const r = b && b.in ? b.in.rotation.y : 0;
-        v.tx = d.x + Math.sin(r) * 0.50;
-        v.tz = d.z + Math.cos(r) * 0.50;
+        v.tx = d.x + Math.sin(r) * 0.5;
+        v.tz = d.z + Math.cos(r) * 0.5;
       } else {
-        v.tx = p.x;
-        v.tz = p.z;
+        const prev =
+          v.task &&
+          v.task.drop &&
+          v.task.px != null &&
+          v.task.pz != null &&
+          this.isCleanPileSpot(v.task.px, v.task.pz, v.carry.t)
+            ? { x: v.task.px, z: v.task.pz }
+            : null;
+        const ps = prev || this.campPileSpot(v.carry.t, p);
+        if (!v.task || !v.task.drop || v.task.px !== ps.x || v.task.pz !== ps.z || !v.task.q) {
+          const q = this.sideSpot(ps.x, ps.z, p, 0.52, v);
+          v.task = { drop: 1, px: ps.x, pz: ps.z, q };
+        }
+        v.tx = v.task.q.x;
+        v.tz = v.task.q.z;
       }
       return;
     }
@@ -2172,7 +2270,9 @@ export class WorldState {
           ? 0.14
           : v.task
           ? v.task.drop
-            ? 0.36
+            ? this.depot()
+              ? 0.36
+              : 0.24
             : 0.10
           : v.zt
           ? 0.10
@@ -2204,22 +2304,53 @@ export class WorldState {
         v.mg = mvI ? (v.mg || 0) + dt : 0;
         v.wb = (v.wb || 0) + ((mvG ? 1 : 0) - (v.wb || 0)) * (1 - Math.exp(-(mvG ? 16 : 14) * adt));
       }
-      const vTool =
-        v.carry || v.br || (v.look || 0) > 0
-          ? ''
-          : v.job
-          ? 'h'
-          : v.task && !v.task.drop
-          ? ['x', 'p', 'k'][v.task.n.t] || ''
-          : v.pk?.td || v.fe?.ph === 2
+      const atWorkSpot = !mvI && !peerBlocking && !v.carry && !v.br && (v.look || 0) <= 0;
+      const vTool = !atWorkSpot
+        ? ''
+        : v.job && d <= stopR + 0.08
+        ? 'h'
+        : v.task && !v.task.drop && d <= stopR + 0.08
+        ? ['x', 'p', 'k'][v.task.n.t] || ''
+        : v.pk?.td && d < 0.5
+        ? 'w'
+        : v.fe?.ph === 2
+        ? 'w'
+        : '';
+      v._workTool = vTool;
+      if (vTool === 'x' || vTool === 'p' || vTool === 'k') v._lastGatherTool = vTool;
+      const backTool = vTool
+        ? ''
+        : v.job
+        ? 'h'
+        : v.task
+        ? v.task.drop
+          ? v.carry
+            ? ['x', 'p', 'k'][v.carry.t] || ''
+            : ''
+          : ['x', 'p', 'k'][v.task.n.t] || ''
+        : v.pk?.td || v.fe
+        ? 'w'
+        : v.wk
+        ? v.role === 0
           ? 'w'
-          : '';
+          : v.role === 1
+          ? 'h'
+          : v._lastGatherTool || 'x'
+        : '';
       if (u.tools) {
         for (const tk in u.tools) {
           u.tools[tk].visible = tk === vTool;
         }
       } else if (u.hm) {
         u.hm.visible = !!vTool;
+      }
+      if (u.backTools) {
+        for (const tk in u.backTools) {
+          u.backTools[tk].visible = tk === backTool;
+        }
+      }
+      if (u.backStrap) {
+        u.backStrap.visible = !!backTool;
       }
       this.stuck(p, mvI, 1.3, dt);
       if (p.stk) {
@@ -2330,7 +2461,7 @@ export class WorldState {
         a0 = a1 = -0.25;
         ln = -0.05;
         turn(v.m, v.m.rotation.y + Math.sin(this.atime * 1.6 + v.ph) * 0.9, adt * 2.5);
-      } else if ((v.job || v.task) && d > (v.task && v.task.drop ? 0.46 : stopR + 0.08)) {
+      } else if ((v.job || v.task) && d > (v.task && v.task.drop ? (this.depot() ? 0.46 : 0.32) : stopR + 0.08)) {
         // approaching
       } else if (v.job) {
         const j = v.job;
@@ -2380,6 +2511,8 @@ export class WorldState {
       } else if (v.task) {
         if (v.task.drop) {
           const c = v.carry;
+          const dropPx = v.task.px;
+          const dropPz = v.task.pz;
           if (c.t === 2) this.food += c.q;
           else if (c.t) this.stone += c.y;
           else this.wood += c.y;
@@ -2388,7 +2521,14 @@ export class WorldState {
           v.rest = 0;
           const d0 = this.depot();
           if (d0) this.fx.burst(d0.x, 0.4, d0.z, 0xffe08a, 5, 1, 0.06);
-          else this.groundPile(c.t, p.x + rnd(-0.12, 0.12), p.z + rnd(-0.12, 0.12));
+          else {
+            const ps =
+              dropPx != null && dropPz != null && this.isCleanPileSpot(dropPx, dropPz, c.t)
+                ? { x: dropPx, z: dropPz }
+                : this.campPileSpot(c.t, p);
+            this.groundPile(c.t, ps.x, ps.z);
+            this.fx.burst(ps.x, 0.25, ps.z, 0xffe08a, 4, 0.9, 0.05);
+          }
         } else {
           const n = v.task.n as ResourceNode;
           turn(v.m, Math.atan2(n.x - p.x, n.z - p.z), adt * 12);
@@ -2437,17 +2577,26 @@ export class WorldState {
               v.carry = {
                 t: 2,
                 q: Math.round(4 * n.b.l * (1 + 0.2 * this.BAK)),
-                m: mkMesh(gSph(0.15, 8, 6), 0xf2c94c, 0, 0.46, -0.18, u.b),
+                m: mkMesh(gSph(0.15, 8, 6), 0xf2c94c, 0, 0.36, 0.19, u.b),
               };
             } else {
               if (--n.hp <= 0) {
                 n.re = n.rt = n.t ? 60 : 40;
                 this.fx.burst(n.x, 0.4, n.z, n.t ? 0x9aa0a6 : 0x3fae4a, 16, 1.8, 0.13);
               }
-              const carryMesh = n.t
-                ? mkMesh(gBox(0.26, 0.22, 0.2), 0x9aa0a6, 0, 0.42, -0.2, u.b)
-                : mkMesh(new THREE.CylinderGeometry(0.08, 0.08, 0.42, 6), 0xa9713a, 0, 0.46, -0.18, u.b);
-              if (!n.t) carryMesh.rotation.z = Math.PI / 2;
+              const carryMesh = new THREE.Group();
+              carryMesh.position.set(0, 0.36, 0.19);
+              if (n.t) {
+                const rock = mkMesh(gDodeca(0.14, 0), 0x848b92, 0, 0, 0, carryMesh, 0, { roughness: 0.86, flatShading: true });
+                rock.scale.set(1.1, 0.85, 0.95);
+                mkMesh(gDodeca(0.055, 0), 0x7aeaff, 0.05, 0.07, 0.04, carryMesh, 0x1a82a6);
+              } else {
+                const bark = mkMesh(gCyl(0.078, 0.082, 0.42, 6), 0x7a4c28, 0, 0, 0, carryMesh, 0, { roughness: 0.84 });
+                bark.rotation.z = Math.PI / 2;
+                const cut = mkMesh(gCyl(0.06, 0.06, 0.428, 6), 0xe6c38c, 0, 0, 0, carryMesh, 0, { roughness: 0.78 });
+                cut.rotation.z = Math.PI / 2;
+              }
+              u.b.add(carryMesh);
               v.carry = {
                 t: n.t,
                 y: (this.tools ? 3 : 1) + Math.min(3, Math.ceil(this.SW / 2)),
@@ -2510,13 +2659,30 @@ export class WorldState {
       const gDur = p.ghostDur || 0.9;
       const gH = p.ghostH || 1.2;
       if ((p.ghost || 0) > 0) {
-        const gf = Math.sin((p.ghost / gDur) * Math.PI);
-        u.arm[0].rotation.x = -1.65 * gf + a0 * (1 - gf);
-        u.arm[1].rotation.x = -1.65 * gf + a1 * (1 - gf);
-        u.leg[0].rotation.x = -0.65 * gf;
-        u.leg[1].rotation.x = 0.45 * gf;
-        p.y = gf * gH + this.jy(p) + hop;
+        const uProg = 1 - Math.max(0, Math.min(1, p.ghost / gDur));
+        const gf = Math.sin(uProg * Math.PI);
+        const arc = uProg < 0.08 ? 0 : Math.sin(((uProg - 0.08) / 0.92) * Math.PI);
+        const dip =
+          uProg < 0.08
+            ? Math.sin((uProg / 0.08) * Math.PI) * -0.045
+            : uProg > 0.9
+            ? Math.sin(((uProg - 0.9) / 0.1) * Math.PI) * -0.05
+            : 0;
+        if (v.carry || v.zc) {
+          u.arm[0].rotation.set(lerp(a0, -1.0, gf), 0, 0);
+          u.arm[1].rotation.set(lerp(a1, -1.0, gf), 0, 0);
+        } else {
+          u.arm[0].rotation.set(lerp(a0, -0.58, gf), 0, -0.22 * gf);
+          u.arm[1].rotation.set(lerp(a1, 0.42, gf), 0, 0.22 * gf);
+        }
+        u.leg[0].rotation.x = lerp(u.leg[0].rotation.x, -0.48, gf);
+        u.leg[1].rotation.x = lerp(u.leg[1].rotation.x, 0.36, gf);
+        u.b.rotation.x = lerp(ln, 0.18, gf);
+        u.b.position.y = by + dip;
+        p.y = arc * gH + this.jy(p) + hop;
       } else {
+        u.arm[0].rotation.z = 0;
+        u.arm[1].rotation.z = 0;
         p.y = wb + this.jy(p) + hop;
       }
     }
