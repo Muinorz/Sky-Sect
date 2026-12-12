@@ -5,23 +5,25 @@ import {
   MasterDetailModal,
   RecruitModal,
   RosterModal,
-  VillagerDetailModal,
 } from './components/DiscipleModals';
 import { GearModal } from './components/GearModal';
 import { ManageModal, SettingsModal } from './components/ManageModal';
+import { VillagerDetailModal, VillagerRosterModal } from './components/VillagerModals';
+import { RSB } from './game/constants';
 import { SkySectEngine, type HudSnapshot } from './game/engine';
 import type { GearSlot } from './types/game';
 
 type ActiveModal =
   | null
   | { type: 'roster' }
+  | { type: 'villagers' }
   | { type: 'recruit' }
   | { type: 'disciple'; vsIdx: number }
-  | { type: 'villager'; vsIdx: number }
+  | { type: 'villager'; vsIdx: number; returnToRoster?: boolean }
   | { type: 'master' }
   | { type: 'buildings' }
   | { type: 'gear'; targetVsIdx: number | null; slotFilter: GearSlot | 'all'; returnToDisciple?: number }
-  | { type: 'manage' }
+  | { type: 'manage'; initialTab?: number }
   | { type: 'settings' }
   | { type: 'howToPlay' }
   | { type: 'genderSelect' }
@@ -212,6 +214,11 @@ export default function App() {
   const bossMax = bossZone && engine && hud ? bossZone.hp * engine.sect.st.m[hud.zoneIdx] : 1;
   const bossHp = bossEntry ? Math.max(0, Math.ceil(bossEntry.hp)) : 0;
   const bossPct = bossEntry ? Math.max(0, (bossEntry.hp / Math.max(1, bossMax)) * 100) : 0;
+  const bossRespawnTotal = hud ? RSB[Math.min(hud.zoneIdx, 3)] || 45 : 45;
+  const bossRespawnPct =
+    bossEntry && bossEntry.hp <= 0
+      ? Math.max(0, Math.min(100, ((bossRespawnTotal - bossEntry.rs) / bossRespawnTotal) * 100))
+      : 0;
 
   return (
     <main className="fixed inset-0 h-full w-full overflow-hidden">
@@ -274,6 +281,14 @@ export default function App() {
                 🪨 <b>{hud.stone}</b>
                 <span className="cap">/{hud.capR}</span>
               </span>
+              <span className="d">
+                🟤 <b>{hud.dirt}</b>
+                <span className="cap">/{hud.capR}</span>
+              </span>
+              <span className="w">
+                💧 <b>{hud.water}</b>
+                <span className="cap">/{hud.capR}</span>
+              </span>
               <span className="f">
                 🌾 <b>{hud.food}</b>
               </span>
@@ -289,15 +304,26 @@ export default function App() {
               </span>
             </div>
 
-            <button
-              type="button"
-              id="topCfg"
-              className="pan"
-              title="ตั้งค่า & ระบบเกม"
-              onClick={() => openModal({ type: 'settings' }, true)}
-            >
-              ⚙️
-            </button>
+            <div className="topActions">
+              <button
+                type="button"
+                id="topWh"
+                className="pan topIconBtn"
+                title="คลังเก็บของสำนัก"
+                onClick={() => openModal({ type: 'manage', initialTab: 1 })}
+              >
+                📦
+              </button>
+              <button
+                type="button"
+                id="topCfg"
+                className="pan topIconBtn"
+                title="ตั้งค่า & ระบบเกม"
+                onClick={() => openModal({ type: 'settings' }, true)}
+              >
+                ⚙️
+              </button>
+            </div>
           </div>
 
           {/* Sub-HUD Row: Left Quest/Ticker + Center/Right Monster Boss Bar */}
@@ -326,7 +352,11 @@ export default function App() {
                             }`}
                       </span>
                       <span className="qbGoalPct">
-                        {hud.buildStatus.mode === 'paused' ? '⏸️ หยุด' : `${hud.buildStatus.pct}%`}
+                        {hud.buildStatus.mode === 'paused'
+                          ? '⏸️ หยุด'
+                          : hud.buildStatus.mode === 'building' && hud.buildStatus.remSec != null && hud.buildStatus.remSec > 0
+                            ? `${hud.buildStatus.pct}% · ${Math.max(1, Math.ceil(hud.buildStatus.remSec))}วิ`
+                            : `${hud.buildStatus.pct}%`}
                       </span>
                     </div>
                     {hud.buildStatus.reqs && hud.buildStatus.reqs.length > 0 && (
@@ -390,7 +420,11 @@ export default function App() {
                 ) : (
                   <>
                     <div className="hb">
-                      <div className="hf" style={{ width: `${bossPct}%` }} />
+                      {bossEntry.hp > 0 ? (
+                        <div className="hf" style={{ width: `${bossPct}%` }} />
+                      ) : (
+                        <div className="hf isRespawn" style={{ width: `${bossRespawnPct}%` }} />
+                      )}
                     </div>
                     <div className="ht">
                       {bossEntry.hp > 0
@@ -481,6 +515,23 @@ export default function App() {
               <span>ศิษย์เอก</span>
               <span className="co">⚔️ {engine?.sect.sectCP().toLocaleString('en') ?? 0}</span>
               {pillReadyCount > 0 && <span className="bdg">{pillReadyCount}</span>}
+            </button>
+
+            <button
+              type="button"
+              className="bt"
+              onClick={() => openModal({ type: 'villagers' })}
+            >
+              <span className="ic">👷</span>
+              <span>ชาวบ้าน</span>
+              <span className="co">
+                {hud.popW}/{hud.workCap}
+              </span>
+              {hud.pendingRoleReqsCount > 0 ? (
+                <span className="bdg">🙋{hud.pendingRoleReqsCount}</span>
+              ) : hud.tiredWorkersCount > 0 ? (
+                <span className="bdg">{hud.tiredWorkersCount}</span>
+              ) : null}
             </button>
 
             <button
@@ -677,11 +728,23 @@ export default function App() {
         />
       )}
 
+      {engine && modal?.type === 'villagers' && (
+        <VillagerRosterModal
+          engine={engine}
+          onSelectVillager={(vsIdx) => setModal({ type: 'villager', vsIdx, returnToRoster: true })}
+          onOpenBuildings={() => setModal({ type: 'buildings' })}
+          onClose={() => closeModal(false)}
+          onRefresh={forceRefresh}
+        />
+      )}
+
       {engine && modal?.type === 'villager' && (
         <VillagerDetailModal
           engine={engine}
           vsIdx={modal.vsIdx}
+          onBackToRoster={modal.returnToRoster ? () => setModal({ type: 'villagers' }) : undefined}
           onOpenBuildings={() => setModal({ type: 'buildings' })}
+          onRefresh={forceRefresh}
           onClose={() => closeModal(false)}
         />
       )}
@@ -691,6 +754,7 @@ export default function App() {
           engine={engine}
           eraText={hud.eraText}
           onOpenRoster={() => setModal({ type: 'roster' })}
+          onOpenVillagers={() => setModal({ type: 'villagers' })}
           onOpenRecruit={() => setModal({ type: 'recruit' })}
           onOpenManage={() => setModal({ type: 'manage' })}
           onOpenBuildings={() => setModal({ type: 'buildings' })}
@@ -726,6 +790,8 @@ export default function App() {
       {engine && modal?.type === 'manage' && (
         <ManageModal
           engine={engine}
+          initialTab={modal.initialTab}
+          onOpenGear={() => setModal({ type: 'gear', targetVsIdx: null, slotFilter: 'all' })}
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
         />

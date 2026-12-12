@@ -1,34 +1,34 @@
 import { useState } from 'react';
-import { zoneUnlockLv } from '../game/constants';
+import { COST, zoneUnlockLv } from '../game/constants';
+import { GEAR_RARITY_NAME } from '../game/gear';
 import type { SectLabelMode, SkySectEngine } from '../game/engine';
 
 interface ManageModalProps {
   engine: SkySectEngine;
+  initialTab?: number;
+  onOpenGear?: () => void;
   onClose: () => void;
   onRefresh: () => void;
 }
 
 const ZONE_PAGE_SIZE = 4;
 
-export function ManageModal({ engine, onClose, onRefresh }: ManageModalProps) {
-  const [tab, setTab] = useState(0);
+export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRefresh }: ManageModalProps) {
+  const [tab, setTab] = useState(initialTab);
   const [zonePage, setZonePage] = useState(0);
   const st = engine.sect.st;
   const el = engine.sect.el_();
   const dr = engine.sect.drm();
-  const c = [
-    [30, 20, 200],
-    [60, 40, 500],
-    [110, 80, 800],
-    [160, 115, 1300],
-  ][engine.world.stage];
+  const c = COST[engine.world.stage];
 
   const ec = 3 * (engine.world.stage + 1);
   const canExpand =
     !!c &&
     engine.world.wood >= c[0] &&
     engine.world.stone >= c[1] &&
-    engine.gems >= c[2] &&
+    engine.world.dirt >= c[2] &&
+    engine.world.water >= c[3] &&
+    engine.gems >= c[4] &&
     st.es >= ec;
   const tombCount = st.tomb || 0;
   const wt = st.wt || 0;
@@ -44,7 +44,7 @@ export function ManageModal({ engine, onClose, onRefresh }: ManageModalProps) {
         <div className="cardHead">
           <h2>⚙️ จัดการสำนัก</h2>
           <div className="tabs" style={{ marginBottom: 0 }}>
-            {['⚙️ คำสั่ง', '🌟 ศิษย์', '🏝️ สำนัก', '🐉 อสูร'].map((lbl, idx) => (
+            {['⚙️ คำสั่ง', '📦 คลัง', '🌟 ศิษย์', '🏝️ สำนัก', '🐉 อสูร'].map((lbl, idx) => (
               <button
                 key={lbl}
                 type="button"
@@ -142,7 +142,104 @@ export function ManageModal({ engine, onClose, onRefresh }: ManageModalProps) {
           </>
         )}
 
-        {tab === 1 && (
+        {tab === 1 && (() => {
+          const cap = engine.world.capR;
+          const basicRes = [
+            { icon: '🪵', name: 'ไม้ทิพย์', val: Math.floor(engine.world.wood), cap, color: '#78d968', hint: 'สร้างตึก & ขยายเกาะ' },
+            { icon: '🪨', name: 'ศิลาปราณ', val: Math.floor(engine.world.stone), cap, color: '#b4c6dc', hint: 'สร้างตึก & ขยายเกาะ' },
+            { icon: '🟤', name: 'ดินวิญญาณ', val: Math.floor(engine.world.dirt), cap, color: '#d49a62', hint: 'สร้างตึก & ขยายเกาะ' },
+            { icon: '💧', name: 'น้ำวิญญาณ', val: Math.floor(engine.world.water), cap, color: '#58d4ff', hint: 'สร้างตึก & ขยายเกาะ' },
+            { icon: '🌾', name: 'เสบียงสำนัก', val: Math.floor(engine.world.food), cap: null as number | null, color: '#f2cb54', hint: 'หล่อเลี้ยงสำนัก' },
+          ];
+          const monsterDrops = [
+            { icon: '🪙', name: 'เหรียญสำนัก', val: Math.floor(engine.gems).toLocaleString('en'), hint: 'ก่อสร้าง · ทะลวงขั้น · สุ่มของ' },
+            { icon: '🦴', name: 'กระดูกอสูร', val: Math.floor(st.mat.b).toLocaleString('en'), hint: 'ตลาดค้าฯ · โรงหลอม · ปุ๋ยผัก' },
+            { icon: '🐺', name: 'หนังอสูร', val: Math.floor(st.mat.h).toLocaleString('en'), hint: 'โรงหลอม · เรือนหมอ · เรือนพัก' },
+            { icon: '🧪', name: 'ดีอสูร', val: Math.floor(st.mat.d).toLocaleString('en'), hint: 'โรงปรุงโอสถ · เรือนหมอ' },
+            { icon: '🔮', name: 'แก่นอสูร', val: Math.floor(st.es).toLocaleString('en'), hint: 'ขยายเกาะ · เรือนพัก · สุ่มของเซียน' },
+          ];
+          const eqInv = st.eqInv || [];
+          const rarCounts = [0, 1, 2, 3].map((r) => eqInv.filter((it) => it.rarity === r).length);
+          const rarColors = ['#e8dcc8', '#7be3ff', '#dca2ff', '#ffe066'];
+
+          return (
+            <>
+              <div className="cardSection">
+                <div className="cardSecHead">
+                  <span>📦 คลังทรัพยากรพื้นฐาน</span>
+                  <span className="cardSecMeta">คลังเก็บเสบียง Lv.{engine.sect.BL(4)} · ความจุ {cap}</span>
+                </div>
+                <div className="whGrid">
+                  {basicRes.map((r) => {
+                    const pct = r.cap ? Math.max(0, Math.min(100, Math.round((r.val / r.cap) * 100))) : 100;
+                    return (
+                      <div key={r.name} className="whCard">
+                        <div className="whCardTop">
+                          <span>
+                            {r.icon} <b>{r.name}</b>
+                          </span>
+                          <span className="whVal">
+                            {r.val.toLocaleString('en')}
+                            {r.cap != null && <small>/{r.cap}</small>}
+                          </span>
+                        </div>
+                        {r.cap != null && (
+                          <div className="whBar">
+                            <div className="whBarFill" style={{ width: `${pct}%`, background: r.color }} />
+                          </div>
+                        )}
+                        <div className="whSub">{r.hint}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="cardSection">
+                <div className="cardSecHead">
+                  <span>🧬 วัตถุดิบดรอปจากอสูร &amp; การเงิน</span>
+                  <span className="cardSecMeta">ใช้ต่างกันตามชนิดอาคาร</span>
+                </div>
+                <div className="whMatGrid">
+                  {monsterDrops.map((m) => (
+                    <div key={m.name} className="whMatCard">
+                      <div className="whMatTop">
+                        <span>{m.icon} {m.name}</span>
+                        <b>{m.val}</b>
+                      </div>
+                      <div className="whSub">{m.hint}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="cardSection">
+                <div className="cardSecHead">
+                  <span>🎒 คลังยุทธภัณฑ์ ({eqInv.length} ชิ้น)</span>
+                  {onOpenGear && (
+                    <button
+                      type="button"
+                      className="btn sm"
+                      style={{ margin: 0, padding: '2px 9px', fontSize: 10 }}
+                      onClick={onOpenGear}
+                    >
+                      🎲 เปิดคลังยุทธภัณฑ์
+                    </button>
+                  )}
+                </div>
+                <div className="whGearRow">
+                  {rarCounts.map((cnt, r) => (
+                    <span key={r} className="whGearPill" style={{ color: rarColors[r] }}>
+                      {GEAR_RARITY_NAME[r as 0 | 1 | 2 | 3]}: <b>{cnt}</b>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </>
+          );
+        })()}
+
+        {tab === 2 && (
           <div className="cardSection">
             <div className="cardSecHead">
               <span>🌟 จัดการศิษย์และสุสานเซียน</span>
@@ -178,20 +275,40 @@ export function ManageModal({ engine, onClose, onRefresh }: ManageModalProps) {
           </div>
         )}
 
-        {tab === 2 && (
+        {tab === 3 && (
           <div className="cardSection">
             <div className="cardSecHead">
-              <span>🏝️ พัฒนาเกาะและคลังวัตถุดิบ</span>
+              <span>🏝️ พัฒนาเกาะและขยายพื้นที่</span>
             </div>
             <div className="au">
-              <div>
+              <div style={{ minWidth: 0, flex: 1 }}>
                 <b>🏝️ ขยายเกาะลอยฟ้า (ขั้น {engine.world.stage + 1}/5)</b>
-                <br />
-                <small style={{ opacity: 0.85 }}>
-                  {c
-                    ? `🪵 ${engine.world.wood | 0}/${c[0]} · 🪨 ${engine.world.stone | 0}/${c[1]} · 🪙 ${engine.gems | 0}/${c[2]} · 🔮 ${st.es | 0}/${ec}`
-                    : 'ขยายเกาะถึงขั้นสูงสุดแล้ว!'}
-                </small>
+                {c ? (
+                  <div className="expReqChips">
+                    <span className={engine.world.wood >= c[0] ? 'isOk' : 'isLack'}>
+                      🪵 {Math.floor(engine.world.wood)}/{c[0]}
+                    </span>
+                    <span className={engine.world.stone >= c[1] ? 'isOk' : 'isLack'}>
+                      🪨 {Math.floor(engine.world.stone)}/{c[1]}
+                    </span>
+                    <span className={engine.world.dirt >= c[2] ? 'isOk' : 'isLack'}>
+                      🟤 {Math.floor(engine.world.dirt)}/{c[2]}
+                    </span>
+                    <span className={engine.world.water >= c[3] ? 'isOk' : 'isLack'}>
+                      💧 {Math.floor(engine.world.water)}/{c[3]}
+                    </span>
+                    <span className={engine.gems >= c[4] ? 'isOk' : 'isLack'}>
+                      🪙 {Math.floor(engine.gems)}/{c[4]}
+                    </span>
+                    <span className={st.es >= ec ? 'isOk' : 'isLack'}>
+                      🔮 {Math.floor(st.es)}/{ec}
+                    </span>
+                  </div>
+                ) : (
+                  <div>
+                    <small style={{ opacity: 0.85 }}>ขยายเกาะถึงขั้นสูงสุดแล้ว!</small>
+                  </div>
+                )}
               </div>
               {c && (
                 <button
@@ -208,18 +325,21 @@ export function ManageModal({ engine, onClose, onRefresh }: ManageModalProps) {
             </div>
             <div className="au" style={{ marginBottom: 0 }}>
               <div>
-                <b>🧬 วัตถุดิบอสูรในคลัง</b>
+                <b>📦 คลังเก็บของสำนัก</b>
                 <br />
                 <small style={{ opacity: 0.9 }}>
-                  🦴 กระดูก: {st.mat.b} · 🐺 หนังอสูร: {st.mat.h} · 💧 ดีอสูร: {st.mat.d} · 🔮 แก่นอสูร:{' '}
-                  {Math.floor(st.es)}
+                  🪵 {Math.floor(engine.world.wood)} · 🪨 {Math.floor(engine.world.stone)} · 🟤{' '}
+                  {Math.floor(engine.world.dirt)} · 💧 {Math.floor(engine.world.water)} · 🔮 {Math.floor(st.es)}
                 </small>
               </div>
+              <button type="button" className="on" onClick={() => setTab(1)}>
+                📦 เปิดคลัง
+              </button>
             </div>
           </div>
         )}
 
-        {tab === 3 && (
+        {tab === 4 && (
           <>
             <div className="cardSection">
               <div className="cardSecHead">

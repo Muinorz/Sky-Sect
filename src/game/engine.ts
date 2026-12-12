@@ -6,7 +6,15 @@ import { setMaxAnisotropy } from './materials';
 import { FxSystem } from './models/fx';
 import { SectSystem } from './sect';
 import { WorldState } from './world';
-import type { BuildingEntry, DiscipleData, GearItem, GearSlot, SaveData } from '../types/game';
+import type {
+  BuildingEntry,
+  DiscipleData,
+  GearItem,
+  GearSlot,
+  ResourceNode,
+  SaveData,
+  WorkerRolePolicy,
+} from '../types/game';
 
 export type SectLabelMode = 'clean' | 'off' | 'full';
 
@@ -55,6 +63,8 @@ export interface BuildTargetStatus {
   title: string;
   upgrade: boolean;
   pct: number;
+  remSec?: number;
+  totalSec?: number;
   pinned: boolean;
   autoBuild: boolean;
   builderName?: string;
@@ -71,11 +81,16 @@ export interface HudSnapshot {
   gems: number;
   wood: number;
   stone: number;
+  dirt: number;
+  water: number;
   food: number;
   tools: number;
   capR: number;
   popW: number;
   workCap: number;
+  tiredWorkersCount: number;
+  workerRolePolicy: WorkerRolePolicy;
+  pendingRoleReqsCount: number;
   popE: number;
   eliteCap: number;
   spd: number;
@@ -246,6 +261,7 @@ export class SkySectEngine {
     y: number;
     z: number;
     b?: BuildingEntry;
+    node?: ResourceNode;
     bossZoneIdx?: number;
     minionInfo?: { z: number; k: number };
   } | null = null;
@@ -259,6 +275,14 @@ export class SkySectEngine {
     hpNumEl: HTMLDivElement;
     hpTrackEl: HTMLDivElement;
     hpFillEl: HTMLDivElement;
+    fatWrapEl: HTMLDivElement;
+    fatTrackEl: HTMLDivElement;
+    fatFillEl: HTMLDivElement;
+    taskWrapEl: HTMLDivElement;
+    taskLabelEl: HTMLSpanElement;
+    taskTimeEl: HTMLSpanElement;
+    taskTrackEl: HTMLDivElement;
+    taskFillEl: HTMLDivElement;
     lastLv: string;
     lastCp: string;
     lastIcon: string;
@@ -271,6 +295,15 @@ export class SkySectEngine {
     lastHpPct: string;
     lastHpState: number;
     lastHpTicks: string;
+    lastFatShow: boolean;
+    lastFatPct: string;
+    lastFatState: number;
+    lastFatTicks: string;
+    lastTaskShow: boolean;
+    lastTaskLabel: string;
+    lastTaskTime: string;
+    lastTaskPct: string;
+    lastTaskColor: string;
     active: boolean;
   }[] = [];
   private actPopPool: {
@@ -480,21 +513,14 @@ export class SkySectEngine {
       dmg: (x, y, z, t, kind) => this.emitDamage(x, y, z, t, kind),
       story: (k) => this.triggerStory(k),
       onUiSync: () => this.emitHud(),
-      onExpandFromSect: (cost) => {
-        const w = this.world.wood;
-        const s = this.world.stone;
-        const g = this.gems;
-        this.world.wood = cost[0];
-        this.world.stone = cost[1];
-        this.gems = cost[2];
-        this.world.expand(this.gems, true, (cw, cs, cg) => {
+      onExpandFromSect: () => {
+        return this.world.expand(this.gems, true, (cw, cs, cdt, cwa, cg) => {
           this.world.wood -= cw;
           this.world.stone -= cs;
+          this.world.dirt -= cdt;
+          this.world.water -= cwa;
           this.gems -= cg;
         });
-        this.world.wood = w;
-        this.world.stone = s;
-        this.gems = g;
       },
       onShake: (v) => {
         this.world.shake = v;
@@ -892,6 +918,7 @@ export class SkySectEngine {
         y: number;
         z: number;
         b?: BuildingEntry;
+        node?: ResourceNode;
         bossZoneIdx?: number;
         minionInfo?: { z: number; k: number };
       }
@@ -907,6 +934,7 @@ export class SkySectEngine {
         y: number;
         z: number;
         b?: BuildingEntry;
+        node?: ResourceNode;
         bossZoneIdx?: number;
         minionInfo?: { z: number; k: number };
       }
@@ -958,22 +986,38 @@ export class SkySectEngine {
 
     for (const n of this.world.nodes) {
       if (!n.m.visible) continue;
-      const name = n.t === 0 ? '🌳 ต้นไม้วิญญาณ' : n.t === 1 ? '🪨 ก้อนศิลาปราณ' : '🌾 แปลงสมุนไพร';
+      const name =
+        n.t === 0
+          ? '🌳 ต้นไม้วิญญาณ'
+          : n.t === 1
+          ? '🪨 ก้อนศิลาปราณ'
+          : n.t === 3
+          ? '🟤 กองดินวิญญาณ'
+          : n.t === 4
+          ? '💧 บ่อน้ำวิญญาณ'
+          : '🌾 แปลงสมุนไพร';
+      const srcSub =
+        n.t === 0
+          ? 'แหล่งตัด 🪵 ไม้'
+          : n.t === 1
+          ? 'แหล่งขุด 🪨 หิน'
+          : n.t === 3
+          ? 'แหล่งขุด 🟤 ดิน'
+          : n.t === 4
+          ? 'แหล่งตัก 💧 น้ำ'
+          : 'แหล่งเก็บ 🌾 เสบียง';
       const sub =
         n.hp > 0
-          ? n.t === 0
-            ? 'แหล่งตัด 🪵 ไม้'
-            : n.t === 1
-            ? 'แหล่งขุด 🪨 หิน'
-            : 'แหล่งเก็บ 🌾 อาหาร'
-          : 'กำลังงอกใหม่';
+          ? srcSub
+          : `กำลังฟื้นฟู · เหลือ ${Math.max(1, Math.ceil(n.re / 0.36))} วิ`;
       register(n.m, {
         key: `n_${n.x.toFixed(1)}_${n.z.toFixed(1)}`,
         title: name,
         sub,
         x: n.x,
-        y: n.t === 0 ? (n.hp > 0 ? 1.45 : 0.7) : 0.85,
+        y: n.t === 0 ? (n.hp > 0 ? 1.45 : 0.7) : n.t === 4 ? 1.05 : 0.85,
         z: n.z,
+        node: n,
       });
     }
 
@@ -1158,6 +1202,8 @@ export class SkySectEngine {
     this.gems = d.gems ?? 150;
     this.world.wood = d.wood || 0;
     this.world.stone = d.stone || 0;
+    this.world.dirt = d.dirt || 0;
+    this.world.water = d.water || 0;
     this.world.food = d.food || 0;
     this.world.tools = 1;
     this.world.wave = d.wave || 0;
@@ -1167,6 +1213,7 @@ export class SkySectEngine {
     this.qi = d.qi || 0;
     this.main = d.main || 0;
     this.won = d.won || 0;
+    this.world.workerRolePolicy = d.workerRolePolicy || 'auto';
 
     for (let k = 0; k < (d.stage || 0); k++) {
       this.world.stage++;
@@ -1185,18 +1232,24 @@ export class SkySectEngine {
     }
 
     const free = this.world.tl.filter((t) => !this.world.grid[`${t.i},${t.j}`] && !this.world.strm[`${t.i},${t.j}`]);
+    const nodeTypes = [0, 1, 3, 4];
     let n = 0;
     for (let k = 1; k <= this.world.stage; k++) n += 2 + k * 2;
     for (let k = 0; k < n && free.length; k++) {
       const idx = this.world.pickNL(free);
       const t = free.splice(idx, 1)[0];
-      this.world.mkNode(t.i, t.j, k & 1);
+      this.world.mkNode(t.i, t.j, nodeTypes[k % nodeTypes.length]);
     }
 
     for (let k = 0; k < (d.pop || 0); k++) {
       const dd = d.sx && d.sx.dis;
       const v = this.world.addV(dd && dd[k] === null ? 1 : 0);
-      if (!v.wk) this.sect.ensureDiscipleInitialized(v, this.world.vs.length - 1);
+      if (v.wk) {
+        const wSaved = d.workers?.find((w) => w.idx === k);
+        if (wSaved) this.world.applyWorkerSave(v, wSaved);
+      } else {
+        this.sect.ensureDiscipleInitialized(v, this.world.vs.length - 1);
+      }
     }
 
     this.world.ensureCamp();
@@ -1210,6 +1263,23 @@ export class SkySectEngine {
   public saveGame(manual = false): void {
     if (!this.run || this.noSv) return;
     try {
+      const workers = this.world.vs
+        .map((v, idx) =>
+          v.wk
+            ? {
+                idx,
+                name: v.name,
+                role: v.role,
+                roleLocked: !!v.roleLocked,
+                stamina: v.stamina,
+                maxStamina: v.maxStamina,
+                tired: !!v.tired,
+                manualRest: !!v.manualRest,
+                wStats: v.wStats ? { ...v.wStats } : undefined,
+              }
+            : null
+        )
+        .filter((x): x is NonNullable<typeof x> => x !== null);
       const payload: SaveData = {
         v: 1,
         at: Date.now(),
@@ -1218,6 +1288,8 @@ export class SkySectEngine {
         gems: this.gems,
         wood: this.world.wood,
         stone: this.world.stone,
+        dirt: this.world.dirt,
+        water: this.world.water,
         food: this.world.food,
         tools: this.world.tools,
         wave: this.world.wave,
@@ -1230,6 +1302,8 @@ export class SkySectEngine {
         pop: this.world.vs.length,
         sx: this.sect.pack(),
         bl: this.world.bl.map((b) => ({ t: b.t, i: b.i, j: b.j, l: b.l })),
+        workers,
+        workerRolePolicy: this.world.workerRolePolicy,
       };
       localStorage.setItem('skyisl_save', JSON.stringify(payload));
       this.ld = payload;
@@ -1411,6 +1485,52 @@ export class SkySectEngine {
     this.clampPan();
     const label = v.wk ? v.name || 'ชาวบ้าน' : v.sx?.name || `#${this.sect.eid(v)}`;
     this.pop(pos.x, pos.z, `👁️ ${label}`);
+    this.emitHud();
+  }
+
+  public setVillagerRole(vsIdx: number, role: number): void {
+    const v = this.world.vs[vsIdx];
+    if (!v || !v.wk) return;
+    this.world.setWorkerRole(v, role);
+    this.audio.sfx('ui');
+    this.emitHud();
+  }
+
+  public toggleVillagerRest(vsIdx: number): void {
+    const v = this.world.vs[vsIdx];
+    if (!v || !v.wk) return;
+    this.world.toggleWorkerRest(v);
+    this.audio.sfx('ui');
+    this.emitHud();
+  }
+
+  public setWorkerRolePolicy(policy: WorkerRolePolicy): void {
+    this.world.setWorkerRolePolicy(policy);
+    this.audio.sfx('ui');
+    this.emitHud();
+  }
+
+  public toggleVillagerLock(vsIdx: number): void {
+    const v = this.world.vs[vsIdx];
+    if (!v || !v.wk) return;
+    this.world.toggleWorkerLock(v);
+    this.audio.sfx('ui');
+    this.emitHud();
+  }
+
+  public approveVillagerRoleReq(vsIdx: number, chosenRole?: number): void {
+    const v = this.world.vs[vsIdx];
+    if (!v || !v.wk) return;
+    this.world.approveWorkerRoleReq(v, chosenRole);
+    this.audio.sfx('ui');
+    this.emitHud();
+  }
+
+  public declineVillagerRoleReq(vsIdx: number): void {
+    const v = this.world.vs[vsIdx];
+    if (!v || !v.wk) return;
+    this.world.declineWorkerRoleReq(v);
+    this.audio.sfx('ui');
     this.emitHud();
   }
 
@@ -1772,7 +1892,9 @@ export class SkySectEngine {
     hpCur: number | null,
     hpMax: number | null,
     showHpNum: boolean,
-    lblScale = 1
+    lblScale = 1,
+    taskProgress?: { pct: number; remSec?: number; label: string; color: string },
+    fatigue?: { cur: number; max: number; state: number }
   ): number {
     let slot = this.labelPool[slotIdx];
     if (!slot) {
@@ -1803,8 +1925,38 @@ export class SkySectEngine {
       hpTrackEl.appendChild(hpFillEl);
       hpWrapEl.appendChild(hpNumEl);
       hpWrapEl.appendChild(hpTrackEl);
+
+      const fatWrapEl = document.createElement('div');
+      fatWrapEl.className = 'actorFatigueWrap';
+      const fatTrackEl = document.createElement('div');
+      fatTrackEl.className = 'actorFatigueTrack';
+      const fatFillEl = document.createElement('div');
+      fatFillEl.className = 'actorFatigueFill';
+      fatTrackEl.appendChild(fatFillEl);
+      fatWrapEl.appendChild(fatTrackEl);
+
+      const taskWrapEl = document.createElement('div');
+      taskWrapEl.className = 'actorTaskWrap';
+      const taskRow = document.createElement('div');
+      taskRow.className = 'actorTaskRow';
+      const taskLabelEl = document.createElement('span');
+      taskLabelEl.className = 'actorTaskLabel';
+      const taskTimeEl = document.createElement('span');
+      taskTimeEl.className = 'actorTaskTime';
+      taskRow.appendChild(taskLabelEl);
+      taskRow.appendChild(taskTimeEl);
+      const taskTrackEl = document.createElement('div');
+      taskTrackEl.className = 'actorTaskTrack';
+      const taskFillEl = document.createElement('div');
+      taskFillEl.className = 'actorTaskFill';
+      taskTrackEl.appendChild(taskFillEl);
+      taskWrapEl.appendChild(taskRow);
+      taskWrapEl.appendChild(taskTrackEl);
+
       el.appendChild(top);
       el.appendChild(hpWrapEl);
+      el.appendChild(fatWrapEl);
+      el.appendChild(taskWrapEl);
       this.labelRoot.appendChild(el);
       slot = {
         el,
@@ -1816,6 +1968,14 @@ export class SkySectEngine {
         hpNumEl,
         hpTrackEl,
         hpFillEl,
+        fatWrapEl,
+        fatTrackEl,
+        fatFillEl,
+        taskWrapEl,
+        taskLabelEl,
+        taskTimeEl,
+        taskTrackEl,
+        taskFillEl,
         lastLv: '',
         lastCp: '',
         lastIcon: '',
@@ -1828,6 +1988,15 @@ export class SkySectEngine {
         lastHpPct: '',
         lastHpState: 0,
         lastHpTicks: 'none',
+        lastFatShow: false,
+        lastFatPct: '',
+        lastFatState: 0,
+        lastFatTicks: 'none',
+        lastTaskShow: false,
+        lastTaskLabel: '',
+        lastTaskTime: '',
+        lastTaskPct: '',
+        lastTaskColor: '',
         active: false,
       };
       this.labelPool.push(slot);
@@ -1891,6 +2060,60 @@ export class SkySectEngine {
           slot.lastHpNum = txt;
           slot.hpNumEl.textContent = txt;
         }
+      }
+    }
+
+    const fatShow = !!fatigue && fatigue.max > 0;
+    if (slot.lastFatShow !== fatShow) {
+      slot.lastFatShow = fatShow;
+      slot.fatWrapEl.style.display = fatShow ? 'flex' : 'none';
+    }
+    if (fatShow && fatigue) {
+      const ratio = Math.max(0, Math.min(1, fatigue.cur / fatigue.max));
+      const pctStr = `${(ratio * 100).toFixed(1)}%`;
+      const ticks = computeHpTickBg(fatigue.max, 12);
+      if (slot.lastFatTicks !== ticks) {
+        slot.lastFatTicks = ticks;
+        slot.fatTrackEl.style.setProperty('--fat-ticks', ticks);
+      }
+      if (slot.lastFatPct !== pctStr) {
+        slot.lastFatPct = pctStr;
+        slot.fatFillEl.style.width = pctStr;
+      }
+      if (slot.lastFatState !== fatigue.state) {
+        slot.lastFatState = fatigue.state;
+        slot.fatWrapEl.classList.toggle('isMid', fatigue.state === 1);
+        slot.fatWrapEl.classList.toggle('isHigh', fatigue.state === 2);
+        slot.fatWrapEl.classList.toggle('isRest', fatigue.state === 3);
+      }
+    }
+
+    const taskShow = !!taskProgress;
+    if (slot.lastTaskShow !== taskShow) {
+      slot.lastTaskShow = taskShow;
+      slot.taskWrapEl.style.display = taskShow ? 'flex' : 'none';
+    }
+    if (taskProgress) {
+      const pctStr = `${Math.max(2, Math.min(100, taskProgress.pct))}%`;
+      const timeStr =
+        taskProgress.remSec != null
+          ? `${Math.max(1, Math.ceil(taskProgress.remSec))}วิ`
+          : `${taskProgress.pct}%`;
+      if (slot.lastTaskLabel !== taskProgress.label) {
+        slot.lastTaskLabel = taskProgress.label;
+        slot.taskLabelEl.textContent = taskProgress.label;
+      }
+      if (slot.lastTaskTime !== timeStr) {
+        slot.lastTaskTime = timeStr;
+        slot.taskTimeEl.textContent = timeStr;
+      }
+      if (slot.lastTaskPct !== pctStr) {
+        slot.lastTaskPct = pctStr;
+        slot.taskFillEl.style.width = pctStr;
+      }
+      if (slot.lastTaskColor !== taskProgress.color) {
+        slot.lastTaskColor = taskProgress.color;
+        slot.taskFillEl.style.background = taskProgress.color;
       }
     }
 
@@ -1996,6 +2219,23 @@ export class SkySectEngine {
           sb.title = meta ? `${meta.n}${showLv ? ` Lv.${sb.b.l}` : ''}` : sb.title;
           sb.y = this.world.getBuildingTopY(sb.b);
         }
+      } else if (sb.node) {
+        const n = sb.node;
+        const srcSub =
+          n.t === 0
+            ? 'แหล่งตัด 🪵 ไม้'
+            : n.t === 1
+            ? 'แหล่งขุด 🪨 หิน'
+            : n.t === 3
+            ? 'แหล่งขุด 🟤 ดิน'
+            : n.t === 4
+            ? 'แหล่งตัก 💧 น้ำ'
+            : 'แหล่งเก็บ 🌾 เสบียง';
+        sb.sub =
+          n.hp > 0
+            ? srcSub
+            : `กำลังฟื้นฟู · เหลือ ${Math.max(1, Math.ceil(n.re / 0.36))} วิ`;
+        sb.y = n.t === 0 ? (n.hp > 0 ? 1.45 : 0.7) : n.t === 4 ? 1.05 : 0.85;
       } else if (sb.bossZoneIdx != null) {
         const b = this.sect.bms[sb.bossZoneIdx];
         const hp = this.sect.bossHP[sb.bossZoneIdx]?.[0]?.hp ?? 0;
@@ -2058,7 +2298,8 @@ export class SkySectEngine {
       const sy = (1 - this._proj.y) * 0.5 * vh;
       if (this._proj.z >= -1 && this._proj.z <= 1 && sx >= -120 && sx <= vw + 120 && sy >= -40 && sy <= vh + 40) {
         showBuildJob = true;
-        const txt = `🔨 ${activeBuild.upgrade ? 'อัปเกรด' : 'สร้าง'} ${activeBuild.title} · ${activeBuild.pct}%`;
+        const remTxt = activeBuild.remSec > 0 ? ` (${Math.max(1, Math.ceil(activeBuild.remSec))}วิ)` : '';
+        const txt = `🔨 ${activeBuild.upgrade ? 'อัปเกรด' : 'สร้าง'} ${activeBuild.title} · ${activeBuild.pct}%${remTxt}`;
         const pctStr = `${activeBuild.pct}%`;
         if (this.buildJobLastTitle !== txt) {
           this.buildJobLastTitle = txt;
@@ -2107,6 +2348,8 @@ export class SkySectEngine {
         hpCur: number | null;
         hpMax: number | null;
         showHpNum: boolean;
+        progress?: { pct: number; remSec?: number; label: string; color: string };
+        fatigue?: { cur: number; max: number; state: number };
         prio: number;
         centerDist: number;
         isHovered: boolean;
@@ -2215,6 +2458,7 @@ export class SkySectEngine {
             hpCur,
             hpMax,
             showHpNum: false,
+            progress: meta.progress,
             prio: isHovered ? 5 : lowHp ? 3 : meta.isAtk ? 2 : 1,
             centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
             isHovered,
@@ -2223,19 +2467,34 @@ export class SkySectEngine {
         }
 
         if (v.wk) {
-          if (!isHovered && (mode !== 'full' || zoomR >= 1.35)) continue;
+          if (mode === 'off' && !isHovered) continue;
+          this.world.ensureWorkerStats(v);
+          const meta = this.sect.getActorMeta(v);
           const baseY = ((p as { ghost?: number }).ghost || 0) > 0 ? p.y : this.world.jy(p);
           const yOff = 0.84;
           this._proj.set(p.x, baseY + yOff, p.z).project(this.cam);
           const sx = (this._proj.x + 1) * 0.5 * vw;
           const sy = (1 - this._proj.y) * 0.5 * vh;
           if (this._proj.z < -1 || this._proj.z > 1 || sx < -80 || sx > vw + 80 || sy < -40 || sy > vh + 40) continue;
-          const meta = this.sect.getActorMeta(v);
+          const maxSt = v.maxStamina || 100;
+          const stam = Math.max(0, Math.min(maxSt, v.stamina ?? maxSt));
+          const energyRatio = stam / maxSt;
+          const isResting = !!(v.br && (v.tired || v.manualRest));
+          const fatState = isResting ? 3 : v.tired || energyRatio <= 0.25 ? 2 : energyRatio <= 0.55 ? 1 : 0;
           sectCandidates.push({
             actorKey,
             sx,
             sy,
-            lvText: '',
+            lvText:
+              v.roleReq?.ph === 1
+                ? '🙋'
+                : v.roleReq?.ph === 0
+                ? '🙏'
+                : v.tired || v.manualRest
+                ? '💤'
+                : v.roleLocked
+                ? '🔒'
+                : '',
             cpText: '',
             icon: meta.icon,
             name: meta.name,
@@ -2244,12 +2503,14 @@ export class SkySectEngine {
             color: meta.color,
             isMaster: false,
             isAtk: false,
-            mustShow: isHovered,
-            allowAutoPop: false,
+            mustShow: true,
+            allowAutoPop: isHovered || v.roleReq?.ph === 1,
             hpCur: null,
             hpMax: null,
             showHpNum: false,
-            prio: isHovered ? 5 : 0,
+            progress: meta.progress,
+            fatigue: { cur: stam, max: maxSt, state: fatState },
+            prio: isHovered ? 5 : v.roleReq?.ph === 1 ? 4 : v.tired || v.manualRest ? 3 : 2,
             centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
             isHovered,
           });
@@ -2292,6 +2553,7 @@ export class SkySectEngine {
           hpCur,
           hpMax,
           showHpNum: false,
+          progress: meta.progress,
           prio: isHovered ? 5 : isSpecial ? 3 : 2,
           centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
           isHovered,
@@ -2483,14 +2745,19 @@ export class SkySectEngine {
       const calcEstSize = (c: LabelCand) => {
         const estW =
           Math.max(
-            58,
+            c.progress ? 74 : 58,
             (c.lvText ? c.lvText.length * 5.2 + 4 : 0) +
               (c.cpText ? c.cpText.length * 5.2 + 4 : 0) +
               (c.icon ? 14 : 0) +
               c.name.length * 5.8 +
               4
           ) * lblScale;
-        const estH = (13 + (c.hpCur !== null ? (c.showHpNum ? 16 : 7) : 0)) * lblScale;
+        const estH =
+          (13 +
+            (c.hpCur !== null ? (c.showHpNum ? 16 : 7) : 0) +
+            (c.fatigue ? 7 : 0) +
+            (c.progress ? 14 : 0)) *
+          lblScale;
         return { estW, estH };
       };
 
@@ -2514,22 +2781,20 @@ export class SkySectEngine {
           c.hpCur,
           c.hpMax,
           c.showHpNum,
-          lblScale
+          lblScale,
+          c.progress,
+          c.fatigue
         );
         tryRenderActPop(c, pos.sx, pos.sy, estH);
       }
 
-      // 5. Steady head-anchored placement for Sect Island (Master + Disciples always shown; Workers yield cleanly)
+      // 5. Steady head-anchored placement for Sect Island (Master, Disciples & Villagers always shown)
       sectCandidates.sort((a, b) => b.prio - a.prio || a.actorKey.localeCompare(b.actorKey));
-      let workerPlaced = 0;
-      const maxWorkerLabels = zoomR >= 1.25 ? 4 : 10;
       for (let i = 0; i < sectCandidates.length; i++) {
         const c = sectCandidates[i];
-        if (!c.mustShow && workerPlaced >= maxWorkerLabels) continue;
         const { estW, estH } = calcEstSize(c);
         const pos = placeLabelSteady(c.sx, c.sy, estW, estH, c.mustShow);
         if (!pos) continue;
-        if (!c.mustShow) workerPlaced++;
         used = this.setPooledLabel(
           used,
           pos.sx,
@@ -2543,7 +2808,9 @@ export class SkySectEngine {
           c.hpCur,
           c.hpMax,
           c.showHpNum,
-          lblScale
+          lblScale,
+          c.progress,
+          c.fatigue
         );
         tryRenderActPop(c, pos.sx, pos.sy, estH);
       }
@@ -2740,7 +3007,8 @@ export class SkySectEngine {
     const autoBuild = !!this.sect.st.au[2];
     const activeJob = this.world.getActiveBuildProgress();
     if (activeJob) {
-      goalText = `🔨 กำลัง${activeJob.upgrade ? 'อัปเกรด' : 'สร้าง'}: ${activeJob.title} (${activeJob.pct}%)`;
+      const remTxt = activeJob.remSec > 0 ? ` · เหลือ ${Math.max(1, Math.ceil(activeJob.remSec))} วิ` : '';
+      goalText = `🔨 กำลัง${activeJob.upgrade ? 'อัปเกรด' : 'สร้าง'}: ${activeJob.title} (${activeJob.pct}%${remTxt})`;
       buildStatus = {
         mode: 'building',
         t: activeJob.t,
@@ -2748,6 +3016,8 @@ export class SkySectEngine {
         title: activeJob.title,
         upgrade: activeJob.upgrade,
         pct: activeJob.pct,
+        remSec: activeJob.remSec,
+        totalSec: activeJob.totalSec,
         pinned: activeJob.t != null && this.sect.st.buildGoal === activeJob.t,
         autoBuild,
         builderName: activeJob.builderName,
@@ -2804,11 +3074,16 @@ export class SkySectEngine {
       gems: this.gems,
       wood: Math.floor(this.world.wood),
       stone: Math.floor(this.world.stone),
+      dirt: Math.floor(this.world.dirt),
+      water: Math.floor(this.world.water),
       food: Math.floor(this.world.food),
       tools: this.world.tools,
       capR: this.world.capR,
       popW: this.world.vs.filter((v) => v.wk).length,
       workCap: this.world.workCap,
+      tiredWorkersCount: this.world.vs.filter((v) => v.wk && (v.tired || v.manualRest)).length,
+      workerRolePolicy: this.world.workerRolePolicy,
+      pendingRoleReqsCount: this.world.vs.filter((v) => v.wk && v.roleReq?.ph === 1).length,
       popE: this.world.vs.filter((v) => !v.wk).length,
       eliteCap: this.world.eliteCap,
       spd: this.spd,

@@ -65,7 +65,7 @@ canvas {
   scrollbar-width: none;
   -ms-overflow-style: none;
   flex: 0 1 auto;
-  max-width: calc(100vw - 68px);
+  max-width: calc(100vw - 112px);
   min-width: 0;
 }
 .bar::-webkit-scrollbar {
@@ -94,6 +94,12 @@ canvas {
 }
 .s {
   color: #e8e0cc;
+}
+.d {
+  color: #e2b07d;
+}
+.w {
+  color: #8ee4ff;
 }
 .f {
   color: #ffca8a;
@@ -231,6 +237,13 @@ canvas {
   font-size: 11px;
 }
 
+.topActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.topIconBtn,
 #topCfg {
   width: 40px;
   height: 40px;
@@ -246,9 +259,11 @@ canvas {
   padding: 0;
   transition: transform 0.12s, background 0.15s;
 }
+.topIconBtn:hover,
 #topCfg:hover {
   background: rgba(84, 52, 24, 0.94);
 }
+.topIconBtn:active,
 #topCfg:active {
   transform: scale(0.93);
 }
@@ -469,6 +484,9 @@ canvas {
   background: #e05050;
   transition: width 0.2s;
 }
+#bh .hf.isRespawn {
+  background: linear-gradient(90deg, #4b94f0, #ffd26a);
+}
 #bh .ht {
   font-size: 11px;
   opacity: 0.92;
@@ -677,6 +695,92 @@ canvas {
 }
 .actorHpWrap.isCrit .actorHpFill {
   background: linear-gradient(90deg, #d63031, #ff6259);
+}
+.actorFatigueWrap {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  width: 54px;
+  flex-shrink: 0;
+}
+.actorFatigueTrack {
+  position: relative;
+  width: 54px;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(12, 7, 3, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+.actorFatigueTrack::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: var(--fat-ticks, none);
+}
+.actorFatigueFill {
+  height: 100%;
+  width: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #1f97e8, #5be0ff);
+  transition: width 0.14s linear;
+}
+.actorFatigueWrap.isMid .actorFatigueFill {
+  background: linear-gradient(90deg, #d98218, #ffb84d);
+}
+.actorFatigueWrap.isHigh .actorFatigueFill {
+  background: linear-gradient(90deg, #c92d62, #ff6b98);
+}
+.actorFatigueWrap.isRest .actorFatigueFill {
+  background: linear-gradient(90deg, #4f7ef5, #8ec5ff);
+}
+.actorTaskWrap {
+  display: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+  width: 66px;
+  padding: 2px 4px 2.5px;
+  border-radius: 5px;
+  background: rgba(20, 11, 4, 0.84);
+  border: 1px solid rgba(212, 166, 74, 0.55);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+.actorTaskRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  font-size: 7.5px;
+  font-weight: 700;
+  line-height: 1.05;
+  color: #fff2cc;
+  font-variant-numeric: tabular-nums;
+}
+.actorTaskLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.actorTaskTime {
+  flex-shrink: 0;
+  color: #ffe28a;
+}
+.actorTaskTrack {
+  width: 100%;
+  height: 3.5px;
+  border-radius: 99px;
+  background: rgba(8, 5, 2, 0.92);
+  overflow: hidden;
+}
+.actorTaskFill {
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  transition: width 0.14s linear;
 }
 #hallLabel {
   position: fixed;
@@ -2303,17 +2407,23 @@ canvas {
   margin-bottom: 6px;
 }
 .bldResStrip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 10.5px;
   font-weight: 700;
   color: #f4e4c4;
   font-variant-numeric: tabular-nums;
 }
-.bldResStrip span:first-child {
+.bldResGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.bldResGroup.isDrop span:first-child {
   color: #ffe28a;
 }
 .bldModalBody {
@@ -2752,6 +2862,697 @@ canvas {
   font-size: 9px;
 }
 
+/* Modal Activity Timer Bar & Warehouse UI */
+.actTimerBox {
+  margin-top: 5px;
+  padding: 4px 8px 5px;
+  border-radius: 8px;
+  background: rgba(20, 11, 4, 0.7);
+  border: 1px solid rgba(212, 166, 74, 0.42);
+}
+.actTimerHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #ffe8a3;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 3px;
+}
+.actTimerTrack {
+  width: 100%;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(10, 6, 2, 0.9);
+  overflow: hidden;
+}
+.actTimerFill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.2s linear;
+}
+.whGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.whCard {
+  padding: 5px 7px;
+  border-radius: 8px;
+  background: rgba(34, 19, 8, 0.68);
+  border: 1px solid rgba(199, 154, 68, 0.26);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.whCardTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10.5px;
+  color: #fff2d4;
+}
+.whVal {
+  font-weight: 800;
+  color: #ffe28a;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.whVal small {
+  opacity: 0.72;
+  font-weight: 600;
+}
+.whBar {
+  width: 100%;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(12, 7, 3, 0.9);
+  overflow: hidden;
+}
+.whBarFill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.2s linear;
+}
+.whSub {
+  font-size: 9px;
+  color: #d7c39c;
+  opacity: 0.88;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.whMatGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.whMatCard {
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(34, 19, 8, 0.62);
+  border: 1px solid rgba(199, 154, 68, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.whMatTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: #f7ead0;
+}
+.whMatTop b {
+  color: #ffe28a;
+  font-variant-numeric: tabular-nums;
+}
+.whGearRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.whGearPill {
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: rgba(34, 19, 8, 0.68);
+  border: 1px solid rgba(199, 154, 68, 0.26);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.whMiniGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.whMiniChip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  background: rgba(34, 19, 8, 0.64);
+  border: 1px solid rgba(199, 154, 68, 0.22);
+  font-size: 10px;
+  color: #f4e4c4;
+  font-variant-numeric: tabular-nums;
+}
+.whMiniChip b {
+  color: #ffe28a;
+}
+.whMiniChip small {
+  opacity: 0.72;
+  font-weight: 600;
+}
+.expReqChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.expReqChips .isOk {
+  color: #9ff2af;
+}
+.expReqChips .isLack {
+  color: #f3c485;
+}
+
+/* Villager Card Roster, Fatigue Bars & Worker Stats */
+.rosterHeadBadges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.workerRestSummaryPill {
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(44, 86, 128, 0.55);
+  border: 1px solid rgba(126, 216, 255, 0.55);
+  color: #cbeeff;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.workerSummaryStrip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px 10px;
+  margin-top: 4px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: rgba(20, 11, 4, 0.62);
+  border: 1px solid rgba(212, 166, 74, 0.22);
+  font-size: 10px;
+  font-weight: 700;
+  color: #f3dfb8;
+  font-variant-numeric: tabular-nums;
+}
+.workerCardGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  text-align: left;
+}
+.workerCard {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 9px;
+  border-radius: 10px;
+  background: rgba(24, 13, 5, 0.7);
+  border: 1.5px solid rgba(199, 154, 68, 0.45);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+  min-width: 0;
+}
+.workerCard:hover {
+  border-color: #ffd26a;
+  background: rgba(42, 24, 9, 0.85);
+}
+.workerCard.isResting {
+  border-color: rgba(120, 198, 255, 0.52);
+  background: rgba(18, 28, 42, 0.62);
+}
+.workerCardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.workerCardNameWrap {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+}
+.workerCardName {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #ffe8a3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.workerRoleBadge {
+  font-size: 9.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.workerStatePill {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1.5px 6px;
+  border-radius: 99px;
+  border: 1px solid rgba(212, 166, 74, 0.4);
+  background: rgba(66, 44, 16, 0.65);
+  color: #fff2cc;
+  white-space: nowrap;
+}
+.workerStatePill.isWork {
+  background: rgba(44, 118, 62, 0.42);
+  border-color: rgba(120, 230, 148, 0.52);
+  color: #c8ffd6;
+}
+.workerStatePill.isMid {
+  background: rgba(145, 98, 22, 0.48);
+  border-color: rgba(255, 210, 84, 0.52);
+  color: #ffeab0;
+}
+.workerStatePill.isHigh {
+  background: rgba(160, 52, 36, 0.52);
+  border-color: rgba(255, 130, 102, 0.6);
+  color: #ffd6cc;
+}
+.workerStatePill.isRest {
+  background: rgba(42, 86, 132, 0.54);
+  border-color: rgba(126, 216, 255, 0.6);
+  color: #d0f0ff;
+}
+.workerTraitRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10px;
+}
+.workerTraitChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1.5px 6px;
+  border-radius: 6px;
+  background: rgba(74, 46, 18, 0.72);
+  border: 1px solid rgba(212, 166, 74, 0.35);
+  color: #ffe39a;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.workerCarryMini {
+  font-size: 10px;
+  color: #dcc8a2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.workerActivityLine {
+  font-size: 10.5px;
+  color: #a8f0b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.workerMiniProg {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgba(14, 8, 3, 0.62);
+  border: 1px solid rgba(212, 166, 74, 0.22);
+}
+.workerMiniProgTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #ffe6a6;
+  font-variant-numeric: tabular-nums;
+}
+.workerMiniProgTrack {
+  width: 100%;
+  height: 3.5px;
+  border-radius: 99px;
+  background: rgba(8, 5, 2, 0.9);
+  overflow: hidden;
+}
+.workerMiniProgFill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.2s linear;
+}
+.fatigueBarBox {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  background: rgba(16, 9, 3, 0.72);
+  border: 1px solid rgba(199, 154, 68, 0.26);
+}
+.fatigueBarHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #f6e4bc;
+  font-variant-numeric: tabular-nums;
+  flex-wrap: wrap;
+}
+.fatigueTrack {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(12, 7, 3, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+.fatigueTrack.isLg {
+  height: 8px;
+}
+.fatigueFill {
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #1f97e8, #5be0ff);
+  transition: width 0.16s linear;
+}
+.fatigueFill.isMid {
+  background: linear-gradient(90deg, #d98218, #ffb84d);
+}
+.fatigueFill.isHigh {
+  background: linear-gradient(90deg, #c92d62, #ff6b98);
+}
+.fatigueFill.isRest {
+  background: linear-gradient(90deg, #4f7ef5, #8ec5ff);
+}
+.workerStatGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+}
+.workerStatGrid.isDetail {
+  gap: 5px;
+}
+.workerStatGrid > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 3px 2px;
+  border-radius: 6px;
+  background: rgba(34, 19, 8, 0.72);
+  border: 1px solid rgba(199, 154, 68, 0.22);
+  text-align: center;
+  min-width: 0;
+}
+.workerStatGrid > div span {
+  font-size: 8.5px;
+  color: #d8c49c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.workerStatGrid > div b {
+  font-size: 10.5px;
+  color: #ffe49c;
+  font-variant-numeric: tabular-nums;
+}
+.workerStatGrid.isDetail > div span {
+  font-size: 9.5px;
+}
+.workerStatGrid.isDetail > div b {
+  font-size: 11.5px;
+}
+.workerCardFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(212, 166, 74, 0.16);
+}
+.workerCounters {
+  font-size: 9.5px;
+  color: #d9c59d;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.workerCardActions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.workerCardActions .btn.sm {
+  padding: 2.5px 6px;
+  font-size: 9.5px;
+  margin: 0;
+}
+.fatigueDetailRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.workerRoleRow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.workerRoleBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(199, 154, 68, 0.36);
+  background: rgba(34, 19, 8, 0.65);
+  color: #f4e4c4;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.workerRoleBtn small {
+  font-size: 9px;
+  font-weight: 600;
+  color: #cbb68e;
+}
+.workerRoleBtn:hover {
+  border-color: #ffd26a;
+  background: rgba(66, 38, 16, 0.78);
+}
+.workerRoleBtn.isOn {
+  border-color: #ffd26a;
+  background: linear-gradient(180deg, rgba(145, 96, 32, 0.78), rgba(92, 56, 18, 0.85));
+  color: #fff6dc;
+}
+.workerRoleBtn.isOn small {
+  color: #ffe28a;
+}
+.workerRoleDesc {
+  margin-top: 4px;
+  font-size: 10.5px;
+  color: #e4d1ad;
+  text-align: left;
+  line-height: 1.35;
+}
+.workerTraitBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-bottom: 5px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: rgba(46, 28, 10, 0.7);
+  border: 1px solid rgba(212, 166, 74, 0.3);
+  font-size: 10.5px;
+  text-align: left;
+}
+.workerTraitBanner b {
+  color: #ffe396;
+}
+.workerTraitBanner span {
+  color: #ead8b2;
+}
+.workerStatePill.isAsk {
+  background: rgba(138, 92, 18, 0.65);
+  border-color: rgba(255, 212, 92, 0.72);
+  color: #fff3c4;
+}
+.workerPolicyBar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 8px;
+  margin-bottom: 7px;
+  border-radius: 9px;
+  background: rgba(22, 12, 4, 0.74);
+  border: 1px solid rgba(212, 166, 74, 0.34);
+  text-align: left;
+}
+.workerPolicyHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+.workerPolicyHead span {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffe28a;
+}
+.workerPolicyHead small {
+  font-size: 10px;
+  color: #d9c59d;
+}
+.workerPolicyBtns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.workerPolicyBtns button {
+  padding: 4px 6px;
+  border-radius: 7px;
+  border: 1px solid rgba(199, 154, 68, 0.34);
+  background: rgba(34, 19, 8, 0.7);
+  color: #e6d4b2;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.workerPolicyBtns button:hover {
+  border-color: #ffd26a;
+}
+.workerPolicyBtns button.on {
+  background: linear-gradient(180deg, rgba(145, 96, 32, 0.85), rgba(92, 56, 18, 0.9));
+  border-color: #ffd26a;
+  color: #fff7df;
+}
+.workerReqBanner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 9px;
+  margin-bottom: 8px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(112, 72, 18, 0.58), rgba(56, 32, 10, 0.82));
+  border: 1.5px solid rgba(255, 212, 92, 0.72);
+  text-align: left;
+}
+.workerReqTitle {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #ffe89e;
+}
+.workerReqItem {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: rgba(18, 10, 3, 0.68);
+  border: 1px solid rgba(212, 166, 74, 0.28);
+}
+.workerReqInfo {
+  font-size: 10.5px;
+  color: #f4e4c4;
+}
+.workerReqActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.workerReqActions .btn.sm {
+  margin: 0;
+  padding: 3px 7px;
+  font-size: 10px;
+}
+.workerLockBtn {
+  margin: 0 !important;
+  padding: 2px 7px !important;
+  font-size: 10px !important;
+}
+.workerStatBreak {
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(212, 166, 74, 0.28);
+  background: rgba(16, 9, 3, 0.72);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.wsbHead,
+.wsbRow {
+  display: grid;
+  grid-template-columns: 1.4fr 0.8fr 0.9fr 0.9fr 0.85fr 0.7fr;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 6px;
+  text-align: right;
+}
+.wsbHead span:first-child,
+.wsbRow span:first-child {
+  text-align: left;
+}
+.wsbHead {
+  background: rgba(68, 42, 14, 0.72);
+  color: #ffe28a;
+  font-weight: 700;
+  font-size: 9.5px;
+}
+.wsbRow {
+  border-top: 1px solid rgba(212, 166, 74, 0.14);
+  color: #ead8b2;
+}
+.wsbRow b {
+  color: #fff2c6;
+}
+.wsbRow .isPos {
+  color: #82f09a;
+  font-weight: 700;
+}
+.wsbRow .isNeg {
+  color: #ff9c88;
+  font-weight: 700;
+}
+.workerStatRuleNote {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(20, 11, 4, 0.65);
+  border: 1px solid rgba(212, 166, 74, 0.25);
+  font-size: 10px;
+  line-height: 1.45;
+  text-align: left;
+  color: #e2cfa9;
+}
+.workerStatRuleNote b {
+  color: #ffe28a;
+}
+
 @media (max-width: 520px) {
   .card {
     padding: 8px 9px 7px;
@@ -2760,8 +3561,30 @@ canvas {
   .zoneGrid,
   .setToggleGrid,
   .setSliderGrid,
-  .bldGrid {
+  .bldGrid,
+  .whMatGrid,
+  .workerCardGrid {
     grid-template-columns: 1fr;
+  }
+  .whGrid,
+  .whMiniGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .workerStatGrid.isDetail {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .workerPolicyBtns button {
+    font-size: 9.5px;
+    padding: 4px 3px;
+  }
+  .wsbHead,
+  .wsbRow {
+    font-size: 9px;
+    padding: 3.5px 4px;
+  }
+  .fatigueDetailRow {
+    flex-direction: column;
+    align-items: stretch;
   }
   .bldModalHead .detailHeadTop,
   .bldStatusRow {
@@ -2770,6 +3593,9 @@ canvas {
     gap: 4px;
   }
   .bldResStrip {
+    align-items: flex-start;
+  }
+  .bldResGroup {
     justify-content: flex-start;
   }
   .sg,

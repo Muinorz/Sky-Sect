@@ -9,14 +9,25 @@ import {
   N4,
   NM,
   VILLAGER_NAMES,
+  WORKER_ROLES,
   ZN,
+  getWorkerRoleModifier,
+  rollWorkerStats,
 } from './constants';
 import { gBox, gCyl, gDodeca, gSph, grp, mkMesh, pbrMat } from './materials';
 import { buildBuildingMesh, buildResourceNode, buildResourcePileMesh, buildTavern } from './models/buildings';
 import { buildVillagerMesh } from './models/characters';
 import { FxSystem } from './models/fx';
 import { buildFountainAndRiver, buildIslandCore, buildTileMesh } from './models/islands';
-import type { BuildingEntry, ResourceNode, TileCoord, VillagerEntity } from '../types/game';
+import type {
+  BuildingEntry,
+  ResourceNode,
+  TileCoord,
+  VillagerEntity,
+  WorkerRolePolicy,
+  WorkerSaveData,
+  WorkerStats,
+} from '../types/game';
 
 export const lerp = (a: number, b: number, k: number) => a + (b - a) * Math.max(0, Math.min(1, k));
 export const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -111,6 +122,8 @@ export class WorldState {
 
   public wood = 0;
   public stone = 0;
+  public dirt = 0;
+  public water = 0;
   public food = 0;
   public tools = 1;
   public wave = 0;
@@ -128,6 +141,7 @@ export class WorldState {
     lv?: number;
     title?: string;
     upgrade?: boolean;
+    savedW?: number;
     pay?: () => void;
     fn: () => void;
     rb?: { i: number; j: number; t: number };
@@ -135,6 +149,7 @@ export class WorldState {
   public pt = 1;
   public spT = 0;
   public masterPos: THREE.Vector3 | null = null;
+  public workerRolePolicy: WorkerRolePolicy = 'auto';
 
   private TV: { x: number; z: number; g: THREE.Group } | false | null = null;
   private OBC: ObstacleBox[] = [];
@@ -229,11 +244,13 @@ export class WorldState {
         (c) => !isSt(c[0], c[1]),
         (c) => c[0] !== 3 && c[1] !== 3
       );
-    const TR = [0, 1, 2].map(() => takeNode());
-    const RK = [0, 1, 2].map(() => takeNode());
+    const TR = [0, 1].map(() => takeNode());
+    const RK = [0, 1].map(() => takeNode());
+    const DT = [0, 1].map(() => takeNode());
+    const WT = [0, 1].map(() => takeNode());
 
     this.grow(false);
-    for (const [i, j] of [this.FT, this.BT, ...TR, ...RK]) {
+    for (const [i, j] of [this.FT, this.BT, ...TR, ...RK, ...DT, ...WT]) {
       this.tile(i, j, false);
     }
 
@@ -249,6 +266,8 @@ export class WorldState {
 
     for (const c of TR) this.mkNode(c[0], c[1], 0);
     for (const c of RK) this.mkNode(c[0], c[1], 1);
+    for (const c of DT) this.mkNode(c[0], c[1], 3);
+    for (const c of WT) this.mkNode(c[0], c[1], 4);
 
     const dc = (a1: [number, number], b1: [number, number]) => Math.hypot(a1[0] - b1[0], a1[1] - b1[1]);
     this.CP = takeBest(
@@ -394,10 +413,56 @@ export class WorldState {
     }
   }
 
+  private isSpotOccupied(sx: number, sz: number, owner?: VillagerEntity, minDist = 0.36): boolean {
+    if (this.masterPos && Math.hypot(sx - this.masterPos.x, sz - this.masterPos.z) < Math.max(0.36, minDist)) return true;
+    for (const u of this.vs) {
+      if (u === owner || u.hold) continue;
+      if (Math.hypot(sx - u.m.position.x, sz - u.m.position.z) < minDist) return true;
+      if ((u.tx || u.tz) && Math.hypot(sx - u.tx, sz - u.tz) < minDist) return true;
+      if (u.task?.q && Math.hypot(sx - u.task.q.x, sz - u.task.q.z) < minDist) return true;
+      if (u.br && Math.hypot(sx - u.br.x, sz - u.br.z) < minDist) return true;
+      if (u.pk && Math.hypot(sx - u.pk.x, sz - u.pk.z) < minDist) return true;
+      if (u.tr && Math.hypot(sx - u.tr.tx, sz - u.tr.tz) < minDist) return true;
+      if (u.zt && Math.hypot(sx - u.zt.x, sz - u.zt.z) < minDist) return true;
+      const dst = u.sx?.rt?.dst;
+      if (dst && Math.hypot(sx - dst.x, sz - dst.z) < minDist) return true;
+    }
+    return false;
+  }
+
+  private nearestPeerDist(sx: number, sz: number, owner?: VillagerEntity): number {
+    let minD = this.masterPos ? Math.hypot(sx - this.masterPos.x, sz - this.masterPos.z) : 1e9;
+    for (const u of this.vs) {
+      if (u === owner || u.hold) continue;
+      minD = Math.min(minD, Math.hypot(sx - u.m.position.x, sz - u.m.position.z));
+      if (u.tx || u.tz) minD = Math.min(minD, Math.hypot(sx - u.tx, sz - u.tz));
+      if (u.task?.q) minD = Math.min(minD, Math.hypot(sx - u.task.q.x, sz - u.task.q.z));
+      if (u.br) minD = Math.min(minD, Math.hypot(sx - u.br.x, sz - u.br.z));
+      if (u.pk) minD = Math.min(minD, Math.hypot(sx - u.pk.x, sz - u.pk.z));
+      if (u.tr) minD = Math.min(minD, Math.hypot(sx - u.tr.tx, sz - u.tr.tz));
+      const dst = u.sx?.rt?.dst;
+      if (dst) minD = Math.min(minD, Math.hypot(sx - dst.x, sz - dst.z));
+    }
+    return minD;
+  }
+
   public spot(): { x: number; z: number } {
     const f = this.tl.filter((t) => !this.grid[`${t.i},${t.j}`] && !this.strm[`${t.i},${t.j}`]);
-    const t = pick(f.length ? f : this.tl);
-    return { x: t.x + rnd(-0.22, 0.22), z: t.z + rnd(-0.22, 0.22) };
+    const pool = f.length ? f : this.tl;
+    let best = { x: pool[0].x, z: pool[0].z };
+    let bestSpace = -1;
+    for (let k = 0; k < 8; k++) {
+      const t = pick(pool);
+      const sx = t.x + rnd(-0.22, 0.22);
+      const sz = t.z + rnd(-0.22, 0.22);
+      if (!this.isSpotOccupied(sx, sz, undefined, 0.4)) return { x: sx, z: sz };
+      const sp = this.nearestPeerDist(sx, sz);
+      if (sp > bestSpace) {
+        bestSpace = sp;
+        best = { x: sx, z: sz };
+      }
+    }
+    return best;
   }
 
   public sideSpot(
@@ -407,22 +472,15 @@ export class WorldState {
     off: number,
     owner?: VillagerEntity
   ): { x: number; z: number } {
-    const isTaken = (sx: number, sz: number): boolean => {
-      if (this.masterPos && Math.hypot(sx - this.masterPos.x, sz - this.masterPos.z) < 0.34) return true;
-      for (const u of this.vs) {
-        if (u === owner || u.hold) continue;
-        if (Math.hypot(sx - u.m.position.x, sz - u.m.position.z) < 0.30) return true;
-        if (Math.hypot(sx - u.tx, sz - u.tz) < 0.28) return true;
-      }
-      return false;
-    };
+    const isTaken = (sx: number, sz: number): boolean => this.isSpotOccupied(sx, sz, owner, 0.36);
 
     let best: { x: number; z: number } | null = null;
-    let bd = 1e9;
+    let bestClearance = -1;
     let bestFree: { x: number; z: number } | null = null;
     let bdFree = 1e9;
     const i0 = Math.round(x + 3.5);
     const j0 = Math.round(z + 3.5);
+    const ownerIdx = owner ? Math.max(0, this.vs.indexOf(owner)) : 0;
 
     for (const [a, c] of N4) {
       const i = i0 + a;
@@ -437,18 +495,21 @@ export class WorldState {
         bdFree = d;
         bestFree = { x: sx, z: sz };
       }
-      if (d < bd) {
-        bd = d;
+      const clr = this.nearestPeerDist(sx, sz, owner);
+      if (clr > bestClearance) {
+        bestClearance = clr;
         best = { x: sx, z: sz };
       }
     }
     if (bestFree) return bestFree;
 
-    // Try 8 radial angles around target so multiple workers stand side-by-side close to target without overlapping
-    for (let ring = 0; ring < 2; ring++) {
-      const rOff = off + ring * 0.14;
-      for (let k = 0; k < 8; k++) {
-        const ang = (k * Math.PI) / 4;
+    // Try 3 radial rings around target so multiple workers/disciples stand side-by-side without overlapping
+    for (let ring = 0; ring < 3; ring++) {
+      const rOff = off + ring * 0.22;
+      const slots = ring === 0 ? 8 : 12;
+      const angShift = (ownerIdx % slots) * ((Math.PI * 2) / slots);
+      for (let k = 0; k < slots; k++) {
+        const ang = (k / slots) * Math.PI * 2 + angShift + (ring % 2 ? Math.PI / slots : 0);
         const sx = x + Math.sin(ang) * rOff;
         const sz = z + Math.cos(ang) * rOff;
         if (!this.onLand(sx, sz) || this.onRiver(sx, sz, 0.14)) continue;
@@ -462,6 +523,11 @@ export class WorldState {
         if (!isTaken(sx, sz) && d < bdFree) {
           bdFree = d;
           bestFree = { x: sx, z: sz };
+        }
+        const clr = this.nearestPeerDist(sx, sz, owner);
+        if (clr > bestClearance) {
+          bestClearance = clr;
+          best = { x: sx, z: sz };
         }
       }
       if (bestFree) return bestFree;
@@ -538,7 +604,9 @@ export class WorldState {
       | undefined;
 
     if (n.hp > 0) {
-      if (n.t) {
+      if (n.t === 4) {
+        m.scale.set(0.76 + 0.24 * k, 0.72 + 0.28 * k, 0.76 + 0.24 * k);
+      } else if (n.t !== 0) {
         m.scale.set(0.55 + 0.45 * k, 0.35 + 0.65 * k, 0.55 + 0.45 * k);
       } else if (tree) {
         const [bx, by, bz] = tree.baseScale;
@@ -558,10 +626,14 @@ export class WorldState {
 
     const rt = n.rt || 40;
     const el = Math.max(0, rt - n.re);
-    if (n.t) {
+    if (n.t !== 0) {
       const rg = Math.max(0, Math.min(1, 1 - n.re / 14));
       const f = Math.min(1, el / 0.35);
-      if (f < 1) {
+      if (n.t === 4) {
+        m.visible = true;
+        const s = 0.7 + 0.25 * rg;
+        m.scale.set(s, 0.72 + 0.22 * rg, s);
+      } else if (f < 1) {
         const s = Math.max(0.001, 1 - f);
         m.visible = true;
         m.scale.set(0.55 * s, 0.35 * s, 0.55 * s);
@@ -616,9 +688,22 @@ export class WorldState {
     }
   }
 
-  public depot(): { x: number; z: number } | null {
-    const s = this.bl.find((b) => b.t === 4 && !b.dead);
-    return s ? { x: s.x, z: s.z } : null;
+  public depot(from?: { x: number; z: number }, owner?: VillagerEntity): { x: number; z: number } | null {
+    const depots = this.bl.filter((b) => b.t === 4 && !b.dead);
+    if (!depots.length) return null;
+    if (depots.length === 1 || !from) return { x: depots[0].x, z: depots[0].z };
+    const busyAt = (b: BuildingEntry) =>
+      this.vs.reduce((cnt, u) => {
+        if (u === owner || u.hold) return cnt;
+        if (u.task?.drop && u.task.q && Math.hypot(u.task.q.x - b.x, u.task.q.z - b.z) < 1.25) return cnt + 1;
+        return cnt;
+      }, 0);
+    const chosen = depots.slice().sort((a, b) => {
+      const scoreA = busyAt(a) * 3.5 + Math.hypot(a.x - from.x, a.z - from.z);
+      const scoreB = busyAt(b) * 3.5 + Math.hypot(b.x - from.x, b.z - from.z);
+      return scoreA - scoreB;
+    })[0];
+    return { x: chosen.x, z: chosen.z };
   }
 
   public clearPiles(): void {
@@ -784,7 +869,7 @@ export class WorldState {
     }
   }
 
-  public ensureCamp(): void {
+  public ensureCamp(silent = false): void {
     let n = 0;
     const freePool = () =>
       this.tl
@@ -809,7 +894,7 @@ export class WorldState {
         }
       }
     }
-    for (const t of [41, 42, 43, 44]) {
+    for (const t of [41, 42, 43]) {
       if (this.bl.some((b) => b.t === t)) continue;
       const free = freePool();
       const fallback = this.tl.filter((q) => !this.grid[`${q.i},${q.j}`] && !this.strm[`${q.i},${q.j}`]).map((q) => [q.i, q.j] as [number, number]);
@@ -819,7 +904,26 @@ export class WorldState {
         n++;
       }
     }
-    if (n) this.cb.toast('⛺ ค่ายพักศิษย์ ลานฝึกหัด และลานฝึกทั้ง 5 สาย พร้อมแล้ว!');
+
+    // Place multiple novice training arenas (44) spaced apart so trainees never pile onto a single spot
+    const targetNoviceArenas = Math.min(3, 2 + Math.floor(this.stage / 2));
+    while (this.bl.filter((b) => b.t === 44 && !b.dead).length < targetNoviceArenas) {
+      const existing44 = this.bl.filter((b) => b.t === 44 && !b.dead);
+      const rawFree = freePool();
+      const fallback = this.tl
+        .filter((q) => !this.grid[`${q.i},${q.j}`] && !this.strm[`${q.i},${q.j}`])
+        .map((q) => [q.i, q.j] as [number, number]);
+      const basePool = rawFree.length ? rawFree : fallback;
+      const spreadPool = existing44.length
+        ? basePool.filter(([i, j]) => existing44.every((b) => Math.hypot(i - b.i, j - b.j) >= 2.2))
+        : basePool;
+      const pt = this.placeTile(44, spreadPool.length ? spreadPool : basePool);
+      if (!pt) break;
+      this.addB(pt[0], pt[1], 44, 1, false);
+      n++;
+    }
+
+    if (n && !silent) this.cb.toast('⛺ ค่ายพักศิษย์ ลานฝึกหัด และลานฝึกทั้ง 5 สาย พร้อมแล้ว!');
   }
 
   public tavern(): { x: number; z: number; g: THREE.Group } | null {
@@ -864,28 +968,34 @@ export class WorldState {
     return this.TV;
   }
 
-  public expand(gems: number, auto: boolean, onSpend: (w: number, s: number, g: number) => void): boolean {
+  public expand(
+    gems: number,
+    auto: boolean,
+    onSpend: (w: number, s: number, dt: number, wa: number, g: number) => void
+  ): boolean {
     const c = COST[this.stage];
     if (!c) {
       if (!auto) this.cb.toast('เกาะใหญ่สุดแล้ว');
       return false;
     }
-    if (this.wood < c[0] || this.stone < c[1] || gems < c[2]) {
-      if (!auto) this.cb.toast(`ขยายเกาะต้องใช้ 🪵${c[0]} 🪨${c[1]} 💎${c[2]}`);
+    if (this.wood < c[0] || this.stone < c[1] || this.dirt < c[2] || this.water < c[3] || gems < c[4]) {
+      if (!auto) this.cb.toast(`ขยายเกาะต้องใช้ 🪵${c[0]} 🪨${c[1]} 🟤${c[2]} 💧${c[3]} 🪙${c[4]}`);
       return false;
     }
-    onSpend(c[0], c[1], c[2]);
+    onSpend(c[0], c[1], c[2], c[3], c[4]);
     this.stage++;
     const n = this.tl.length;
     this.grow(true);
     this.flow();
     this.cb.onExpandShadowFit();
     const free = this.tl.slice(n).filter((t) => !this.grid[`${t.i},${t.j}`] && !this.strm[`${t.i},${t.j}`]);
+    const nodeTypes = [0, 1, 3, 4];
     for (let k = 0; k < 2 + this.stage * 2; k++) {
       const idx = this.pickNL(free);
       const t = free.splice(idx, 1)[0];
-      if (t) this.mkNode(t.i, t.j, k & 1);
+      if (t) this.mkNode(t.i, t.j, nodeTypes[k % nodeTypes.length]);
     }
+    this.ensureCamp(true);
     this.shake = 0.7;
     this.fx.wave(0, 0, 0x66e0ff, 6 + this.stage * 1.5);
     this.cb.toast('🏝 ผลึกหัวใจดึงแผ่นดินใหม่ลอยขึ้นมา!');
@@ -894,12 +1004,13 @@ export class WorldState {
 
   public addV(wk = 0): VillagerEntity {
     const existingWk = this.vs.filter((q) => q.wk).length;
-    const role = wk ? [0, 1, 2, 0, 1, 0, 2, 1, 0, 2][existingWk % 10] : -1;
+    const role = wk ? [2, 1, 0, 2, 2, 1, 0, 2, 2, 0][existingWk % 10] : -1;
     const { g, u } = buildVillagerMesh(wk, role, existingWk);
     const sp0 = this.spot();
     g.userData = u;
     g.position.set(sp0.x, 0, sp0.z);
     this.scene.add(g);
+    const rolled = wk ? rollWorkerStats(role, existingWk) : null;
     const v: VillagerEntity = {
       m: g,
       tx: g.position.x,
@@ -911,9 +1022,276 @@ export class WorldState {
       wk: wk ? 1 : 0,
       role,
       name: wk ? VILLAGER_NAMES[existingWk % VILLAGER_NAMES.length] : undefined,
+      stamina: rolled ? rolled.maxStamina : undefined,
+      maxStamina: rolled ? rolled.maxStamina : undefined,
+      tired: false,
+      manualRest: false,
+      wStats: rolled ? rolled.wStats : undefined,
     };
     this.vs.push(v);
     return v;
+  }
+
+  public recomputeWorkerStats(v: VillagerEntity, preserveStamRatio = true): void {
+    if (!v.wk || !v.wStats) return;
+    const ws = v.wStats;
+    const rm = getWorkerRoleModifier(v.role);
+    if (ws.baseGatherSpd == null) ws.baseGatherSpd = +(ws.gatherSpd - rm.gather).toFixed(2);
+    if (ws.baseBuildSpd == null) ws.baseBuildSpd = +(ws.buildSpd - rm.build).toFixed(2);
+    if (ws.baseMoveSpd == null) ws.baseMoveSpd = +(ws.moveSpd - rm.move).toFixed(2);
+    if (ws.baseEndurance == null) ws.baseEndurance = +(ws.endurance - rm.end).toFixed(2);
+    if (ws.baseYield == null) ws.baseYield = Math.max(0, ws.yieldBonus - rm.yieldB);
+    ws.trainGather = ws.trainGather ?? 0;
+    ws.trainBuild = ws.trainBuild ?? 0;
+    ws.trainMove = ws.trainMove ?? 0;
+    ws.trainEndurance = ws.trainEndurance ?? 0;
+
+    ws.gatherSpd = +Math.max(0.75, ws.baseGatherSpd + rm.gather + ws.trainGather).toFixed(2);
+    ws.buildSpd = +Math.max(0.75, ws.baseBuildSpd + rm.build + ws.trainBuild).toFixed(2);
+    ws.moveSpd = +Math.max(0.82, ws.baseMoveSpd + rm.move + ws.trainMove).toFixed(2);
+    ws.endurance = +Math.max(0.82, ws.baseEndurance + rm.end + ws.trainEndurance).toFixed(2);
+    ws.yieldBonus = Math.max(0, ws.baseYield + rm.yieldB);
+
+    const oldMax = v.maxStamina || 100;
+    const ratio = preserveStamRatio && oldMax > 0 ? Math.max(0, Math.min(1, (v.stamina ?? oldMax) / oldMax)) : null;
+    v.maxStamina = Math.round(100 * ws.endurance);
+    if (ratio !== null) v.stamina = Math.round(v.maxStamina * ratio);
+    else if (v.stamina == null) v.stamina = v.maxStamina;
+    else v.stamina = Math.min(v.maxStamina, v.stamina);
+  }
+
+  public getWorkerSpeedFactor(v: VillagerEntity): number {
+    if (!v.wk) return 1;
+    const maxSt = v.maxStamina || 100;
+    const stam = v.stamina ?? maxSt;
+    return stam <= maxSt * 0.25 ? 0.8 : 1;
+  }
+
+  public grantWorkerTraining(v: VillagerEntity, kind: 'trip' | 'build'): void {
+    if (!v.wk || !v.wStats) return;
+    const ws = v.wStats;
+    const p = v.m.position;
+    if (kind === 'trip') {
+      ws.trainGather = +Math.min(0.25, (ws.trainGather ?? 0) + 0.008).toFixed(3);
+      ws.trainMove = +Math.min(0.18, (ws.trainMove ?? 0) + 0.005).toFixed(3);
+      if (ws.trips > 0 && ws.trips % 3 === 0) {
+        ws.trainEndurance = +Math.min(0.22, (ws.trainEndurance ?? 0) + 0.01).toFixed(3);
+      }
+      if (ws.trips > 0 && ws.trips % 5 === 0) {
+        this.cb.pop(p.x, p.z, '📈 +ฝึกฝน');
+      }
+    } else {
+      ws.trainBuild = +Math.min(0.32, (ws.trainBuild ?? 0) + 0.03).toFixed(3);
+      ws.trainEndurance = +Math.min(0.22, (ws.trainEndurance ?? 0) + 0.012).toFixed(3);
+      this.cb.pop(p.x, p.z, '📈 +ชำนาญสร้าง');
+    }
+    this.recomputeWorkerStats(v, true);
+  }
+
+  public ensureWorkerStats(v: VillagerEntity): WorkerStats {
+    if (!v.wStats || !v.maxStamina) {
+      const idx = Math.max(0, this.vs.indexOf(v));
+      const rolled = rollWorkerStats(v.role, idx);
+      v.wStats = v.wStats || rolled.wStats;
+      v.maxStamina = v.maxStamina || rolled.maxStamina;
+      if (v.stamina == null) v.stamina = v.maxStamina;
+    }
+    if (v.wk && !v.name) {
+      const wkIdx = Math.max(
+        0,
+        this.vs.filter((q) => q.wk).indexOf(v)
+      );
+      v.name = VILLAGER_NAMES[wkIdx % VILLAGER_NAMES.length];
+    }
+    if (v.wk) this.recomputeWorkerStats(v, false);
+    if (v.stamina == null) v.stamina = v.maxStamina;
+    return v.wStats;
+  }
+
+  public applyWorkerSave(v: VillagerEntity, saved?: WorkerSaveData): void {
+    if (!v.wk || !saved) return;
+    if (saved.role != null && saved.role !== v.role) {
+      this.setWorkerRole(v, saved.role, true);
+    }
+    if (saved.name) v.name = saved.name;
+    v.roleLocked = !!saved.roleLocked;
+    if (saved.wStats) {
+      v.wStats = { ...saved.wStats };
+    }
+    if (saved.maxStamina != null && saved.maxStamina > 0) {
+      v.maxStamina = saved.maxStamina;
+    }
+    if (saved.stamina != null) {
+      v.stamina = Math.max(0, Math.min(v.maxStamina || 100, saved.stamina));
+    }
+    this.recomputeWorkerStats(v, false);
+    v.tired = !!saved.tired;
+    v.manualRest = !!saved.manualRest;
+  }
+
+  public pickNeededWorkerRole(excludeV?: VillagerEntity): { role: number; reason: string } | null {
+    const workers = this.vs.filter((u) => u.wk);
+    if (workers.length < 2) return null;
+    const counts = [0, 0, 0];
+    for (const u of workers) {
+      if (u === excludeV) continue;
+      if (u.role >= 0 && u.role <= 2) counts[u.role]++;
+    }
+    const curRole = excludeV?.role ?? -1;
+    // 1. Active building needs up to 2 builders
+    if (this.job && counts[1] < Math.min(2, workers.length)) {
+      if (curRole !== 1) return { role: 1, reason: 'มีงานก่อสร้าง/อัปเกรดรอช่างอยู่' };
+      return null;
+    }
+    // 2. Low food supply needs a farmer
+    if (this.food < 8 && counts[0] === 0 && curRole !== 0) {
+      return { role: 0, reason: 'เสบียงอาหารเริ่มเหลือน้อย' };
+    }
+    // 3. Low raw resources with active job or low stockpile needs gatherers
+    const minMat = Math.min(this.wood, this.stone, this.dirt, this.water);
+    if (minMat < 10 && counts[2] < Math.max(1, Math.floor(workers.length / 2)) && curRole !== 2) {
+      return { role: 2, reason: 'ทรัพยากรในคลังเริ่มลดลง' };
+    }
+    // 4. Rebalance overly crowded role when at least 3 workers exist
+    if (workers.length >= 3 && curRole >= 0 && curRole <= 2 && counts[curRole] >= Math.ceil(workers.length * 0.5)) {
+      if (counts[2] === 0) return { role: 2, reason: 'สำนักยังไม่มีสายเก็บเกี่ยว' };
+      if (counts[1] === 0) return { role: 1, reason: 'เตรียมพร้อมช่างก่อสร้างประจำสำนัก' };
+      if (counts[0] === 0 && this.food < 25) return { role: 0, reason: 'ช่วยเสริมสายเพาะปลูก' };
+    }
+    return null;
+  }
+
+  public setWorkerRolePolicy(policy: WorkerRolePolicy): void {
+    this.workerRolePolicy = policy;
+    if (policy === 'locked') {
+      for (const v of this.vs) {
+        if (v.wk && v.roleReq) {
+          v.roleReq = null;
+          v.roleReqCd = 15;
+        }
+      }
+    }
+  }
+
+  public toggleWorkerLock(v: VillagerEntity): void {
+    if (!v.wk) return;
+    v.roleLocked = !v.roleLocked;
+    if (v.roleLocked && v.roleReq) {
+      v.roleReq = null;
+    }
+    const p = v.m.position;
+    this.cb.pop(p.x, p.z, v.roleLocked ? '🔒 ล็อกสาย' : '🔓 ปลดล็อกสาย');
+  }
+
+  public approveWorkerRoleReq(v: VillagerEntity, chosenRole?: number): void {
+    if (!v.wk) return;
+    const role = chosenRole != null ? chosenRole : v.roleReq?.targetRole ?? v.role;
+    v.roleReq = null;
+    v.roleReqCd = 38;
+    if (role !== v.role) {
+      this.setWorkerRole(v, role, false);
+    } else {
+      const p = v.m.position;
+      this.cb.pop(p.x, p.z, '✅ คงสายเดิม');
+    }
+  }
+
+  public declineWorkerRoleReq(v: VillagerEntity): void {
+    if (!v.wk || !v.roleReq) return;
+    v.roleReq = null;
+    v.roleReqCd = 42;
+    const p = v.m.position;
+    this.cb.pop(p.x, p.z, '🙇 รับทราบครับ/ค่ะ');
+  }
+
+  public setWorkerRole(v: VillagerEntity, newRole: number, silent = false): void {
+    if (!v.wk || newRole < 0 || newRole > 2 || v.role === newRole) return;
+    v.role = newRole;
+    v.roleReq = null;
+    this.ensureWorkerStats(v);
+    this.recomputeWorkerStats(v, true);
+    if (!silent) {
+      // Clear current non-carry assignment so worker adopts the new role immediately
+      if (this.job && v.job && this.job === v.job) {
+        this.job.savedW = v.w;
+        if (v.sc) {
+          this.scene.remove(v.sc);
+          v.sc = null;
+        }
+        v.job = null;
+        v.w = v.n = 0;
+      }
+      if (!v.carry) {
+        v.task = null;
+        v.pk = null;
+        v.fe = null;
+        v.w = v.n = 0;
+      }
+    }
+    const wkIdx = Math.max(
+      0,
+      this.vs.filter((q) => q.wk).indexOf(v)
+    );
+    const oldM = v.m;
+    const oldPos = oldM.position.clone();
+    const oldRotY = oldM.rotation.y;
+    const carryMesh = v.carry?.m as THREE.Object3D | undefined;
+    if (carryMesh && oldM.userData?.b) {
+      oldM.userData.b.remove(carryMesh);
+    }
+    const { g, u } = buildVillagerMesh(1, newRole, wkIdx);
+    g.userData = u;
+    g.position.copy(oldPos);
+    g.rotation.y = oldRotY;
+    if (carryMesh && u.b) {
+      u.b.add(carryMesh);
+    }
+    this.scene.remove(oldM);
+    this.scene.add(g);
+    v.m = g;
+    v.sk = undefined;
+    if (!silent) {
+      const rMeta = WORKER_ROLES[newRole];
+      this.cb.pop(oldPos.x, oldPos.z, rMeta ? `${rMeta.icon} ${rMeta.name}` : '🔨');
+    }
+  }
+
+  public toggleWorkerRest(v: VillagerEntity): void {
+    if (!v.wk) return;
+    this.ensureWorkerStats(v);
+    const maxSt = v.maxStamina || 100;
+    const p = v.m.position;
+    if (v.manualRest || v.tired) {
+      if ((v.stamina || 0) < maxSt * 0.25) {
+        v.manualRest = false;
+        this.cb.toast(`😮‍💨 ${v.name || 'ชาวบ้าน'} ยังเหนื่อยมาก รอพักฟื้นอีกสักครู่`);
+        return;
+      }
+      v.manualRest = false;
+      v.tired = false;
+      this.brEnd(v);
+      this.cb.pop(p.x, p.z, '💪 พร้อมลุย!');
+    } else {
+      v.manualRest = true;
+      v.roleReq = null;
+      if (this.job && v.job && this.job === v.job) {
+        this.job.savedW = v.w;
+        if (v.sc) {
+          this.scene.remove(v.sc);
+          v.sc = null;
+        }
+        v.job = null;
+        v.w = v.n = 0;
+      }
+      if (!v.carry) {
+        v.task = null;
+        v.pk = null;
+        v.fe = null;
+        v.w = v.n = 0;
+        this.brStart(v, p);
+      }
+      this.cb.pop(p.x, p.z, '💤 สั่งพักผ่อน');
+    }
   }
 
   public newV(wk = 0): VillagerEntity {
@@ -1119,24 +1497,106 @@ export class WorldState {
     title: string;
     upgrade: boolean;
     pct: number;
+    remSec: number;
+    totalSec: number;
     x: number;
     z: number;
     builderName: string;
   } | null {
     if (!this.job) return null;
-    const bv = this.vs.find((v) => v.job === this.job);
+    const builders = this.vs.filter((v) => v.job === this.job);
+    const bv = builders[0];
     const ht = this.job.ht || 6;
-    const pct = bv ? Math.max(0, Math.min(100, Math.round((bv.w / ht) * 100))) : 0;
+    const activeBuilders = builders.filter((u) => !u._mv && (u.look || 0) <= 0);
+    const builderEffort = activeBuilders.length
+      ? activeBuilders.reduce((sum, u, idx) => sum + (u.wStats?.buildSpd ?? 1) * (idx === 0 ? 1 : 0.6), 0)
+      : bv?.wStats?.buildSpd ?? 1;
+    const speedMult = (1 + (this.cb.getRestFlag() ? 0.5 : 0) + this.cb.getBuildSpeedBonus()) * builderEffort;
+    const rate = 0.36 * speedMult;
+    const wCur = Math.max(0, this.job.savedW ?? bv?.w ?? 0);
+    const pct = Math.max(0, Math.min(100, Math.round((wCur / ht) * 100)));
+    const totalSec = Math.max(1, ht / rate);
+    const remSec = Math.max(0, (ht - wCur) / rate);
     return {
       t: this.job.t,
       lv: this.job.lv,
       title: this.job.title || 'สิ่งปลูกสร้าง',
       upgrade: !!this.job.upgrade,
       pct,
+      remSec,
+      totalSec,
       x: this.job.x,
       z: this.job.z,
-      builderName: bv?.name || 'ช่างก่อสร้าง',
+      builderName: bv
+        ? `${bv.name || 'ช่างก่อสร้าง'}${builders.length > 1 ? ` (+${builders.length - 1} ช่วย)` : ''}`
+        : 'รอช่างฟื้นพลัง',
     };
+  }
+
+  public getVillagerWorkProgress(v: VillagerEntity): {
+    pct: number;
+    remSec: number;
+    label: string;
+    color: string;
+  } | null {
+    if (v.job && !v._mv && (v.look || 0) <= 0) {
+      const ht = v.job.ht || 6;
+      const activeBuilders = this.vs.filter((u) => u.job === v.job && !u._mv && (u.look || 0) <= 0);
+      const effort = activeBuilders.length
+        ? activeBuilders.reduce(
+            (sum, u, idx) => sum + (u.wStats?.buildSpd ?? 1) * this.getWorkerSpeedFactor(u) * (idx === 0 ? 1 : 0.6),
+            0
+          )
+        : (v.wStats?.buildSpd ?? 1) * this.getWorkerSpeedFactor(v);
+      const rate = 0.36 * (1 + (this.cb.getRestFlag() ? 0.5 : 0) + this.cb.getBuildSpeedBonus()) * effort;
+      const curW = Math.max(0, v.job.savedW ?? v.w ?? 0);
+      const ratio = Math.max(0, Math.min(1, curW / ht));
+      return {
+        pct: Math.round(ratio * 100),
+        remSec: Math.max(0, (ht - curW) / rate),
+        label: v.job.upgrade ? 'กำลังอัปเกรด' : 'กำลังสร้าง',
+        color: '#f5b840',
+      };
+    }
+    if (v.task && !v.task.drop && !v._mv && (v.look || 0) <= 0 && (v.w || 0) > 0) {
+      const nType = v.task.n?.t ?? 0;
+      const dur = nType === 2 || this.tools ? 2 : 3.5;
+      const rate = 0.36 * (v.wStats?.gatherSpd ?? 1) * this.getWorkerSpeedFactor(v);
+      const ratio = Math.max(0, Math.min(1, (v.w || 0) / dur));
+      const labels: Record<number, [string, string]> = {
+        0: ['ตัดไม้', '#72cf5a'],
+        1: ['ขุดหิน', '#78c8f0'],
+        2: ['เก็บเกี่ยว', '#f2c94c'],
+        3: ['ขุดดิน', '#c88c4e'],
+        4: ['ตักน้ำ', '#4ad2ff'],
+      };
+      const [label, color] = labels[nType] || ['เก็บของ', '#80c8ff'];
+      return {
+        pct: Math.round(ratio * 100),
+        remSec: Math.max(0, (dur - (v.w || 0)) / rate),
+        label,
+        color,
+      };
+    }
+    if (v.pk?.td && v.pk.t > 0) {
+      const ratio = Math.max(0, Math.min(1, v.pk.t / 5));
+      return {
+        pct: Math.round(ratio * 100),
+        remSec: Math.max(0, (5 - v.pk.t) / 0.36),
+        label: 'ดูแลแปลง',
+        color: '#7cd96e',
+      };
+    }
+    if (v.br && v.br.t > 0 && v.br.d > 0 && v.br.d < 100) {
+      const ratio = Math.max(0, Math.min(1, v.br.t / v.br.d));
+      return {
+        pct: Math.round(ratio * 100),
+        remSec: Math.max(0, (v.br.d - v.br.t) / 0.36),
+        label: v.tea || v.br.k === 'teachat' ? 'จิบชา' : 'พักผ่อน',
+        color: '#c4b8e8',
+      };
+    }
+    return null;
   }
 
   public plan(forceManual = false, requestedType?: number): boolean {
@@ -1244,7 +1704,7 @@ export class WorldState {
     let bv: VillagerEntity | null = null;
     let bd = 1e9;
     for (const v of this.vs) {
-      if (v.wk && !v.job && !v.rest) {
+      if (v.wk && !v.job && !v.rest && !v.tired && !v.manualRest) {
         const d = Math.hypot(v.m.position.x - j.x, v.m.position.z - j.z) - (v.role === 1 ? 4 : 0);
         if (d < bd) {
           bd = d;
@@ -1319,7 +1779,7 @@ export class WorldState {
     }
     for (const o of this.gp) {
       const sc = 0.86 + Math.min(6, o.n) * 0.055;
-      const r = (o.t === 1 ? 0.27 : o.t === 0 ? 0.23 : 0.2) * sc;
+      const r = (o.t === 1 || o.t === 3 || o.t === 4 ? 0.27 : o.t === 0 ? 0.23 : 0.2) * sc;
       O.push([o.x, o.z, r, r]);
     }
     O.push([this.BX, this.BZ, 0.58, 0.58]);
@@ -1637,8 +2097,10 @@ export class WorldState {
             u.br &&
             u.br.k === 'teachat' &&
             !u.br.p &&
-            Math.hypot(u.br.x - tv.x, u.br.z - tv.z) < 1.35
+            Math.hypot(u.br.x - tv.x, u.br.z - tv.z) < 1.45
         );
+        const spotFree = (qx: number, qz: number) =>
+          clearSpot(qx, qz) && !this.isSpotOccupied(qx, qz, v, 0.44);
         let sx = tv.x;
         let sz = tv.z;
         if (teaMate) {
@@ -1646,7 +2108,7 @@ export class WorldState {
             const ang = Math.atan2(tv.z - teaMate.br.z, tv.x - teaMate.br.x) + (k - 3.5) * 0.55;
             const qx = teaMate.br.x + Math.cos(ang) * 0.62;
             const qz = teaMate.br.z + Math.sin(ang) * 0.62;
-            if (clearSpot(qx, qz)) {
+            if (spotFree(qx, qz)) {
               sx = qx;
               sz = qz;
               break;
@@ -1654,19 +2116,23 @@ export class WorldState {
           }
         }
         if (Math.hypot(sx - tv.x, sz - tv.z) < 0.55) {
-          for (let k = 0; k < 8; k++) {
-            const a = Math.random() * 6.283;
-            const qx = tv.x + Math.cos(a) * 0.7;
-            const qz = tv.z + Math.sin(a) * 0.7;
-            if (clearSpot(qx, qz)) {
-              sx = qx;
-              sz = qz;
-              break;
+          for (let ring = 0; ring < 2 && Math.hypot(sx - tv.x, sz - tv.z) < 0.55; ring++) {
+            const dist = 0.7 + ring * 0.24;
+            const offset = Math.random() * 6.283;
+            for (let k = 0; k < 10; k++) {
+              const a = offset + (k / 10) * Math.PI * 2;
+              const qx = tv.x + Math.cos(a) * dist;
+              const qz = tv.z + Math.sin(a) * dist;
+              if (spotFree(qx, qz)) {
+                sx = qx;
+                sz = qz;
+                break;
+              }
             }
           }
         }
         if (Math.hypot(sx - tv.x, sz - tv.z) < 0.55) {
-          const q = this.sideSpot(tv.x, tv.z, p, 0.7, v);
+          const q = this.sideSpot(tv.x, tv.z, p, 0.72, v);
           sx = q.x;
           sz = q.z;
         }
@@ -1787,11 +2253,15 @@ export class WorldState {
     const e = Math.min(ss(t / 0.2), ss((b.d - t) / 0.2));
     const br = Math.sin(this.atime * 2.2) * 0.02;
     if (t >= b.d) {
-      if (k === 'chat' || k === 'drink' || k === 'teachat') {
-        this.cb.pop(p.x, p.z, k === 'drink' ? '😋' : '😄');
+      if (v.wk && (v.tired || v.manualRest)) {
+        b.d = t + 4.5;
+      } else {
+        if (k === 'chat' || k === 'drink' || k === 'teachat') {
+          this.cb.pop(p.x, p.z, k === 'drink' ? '😋' : '😄');
+        }
+        this.brEnd(v);
+        return o;
       }
-      this.brEnd(v);
-      return o;
     }
     if (k === 'sit' || k === 'eat') {
       if (b.hubX != null && b.hubZ != null) {
@@ -1914,13 +2384,16 @@ export class WorldState {
     }
     v.st = 0;
     if (v.carry) {
-      const d = this.depot();
+      const d = this.depot(p, v);
       if (d) {
-        v.task = { drop: 1 };
-        const b = this.bl.find((x) => x.t === 4 && !x.dead);
-        const r = b && b.in ? b.in.rotation.y : 0;
-        v.tx = d.x + Math.sin(r) * 0.5;
-        v.tz = d.z + Math.cos(r) * 0.5;
+        const reuseQ =
+          v.task?.drop && v.task.q && Math.hypot(v.task.q.x - d.x, v.task.q.z - d.z) < 1.35
+            ? v.task.q
+            : null;
+        const q = reuseQ || this.sideSpot(d.x, d.z, p, 0.58, v);
+        v.task = { drop: 1, q };
+        v.tx = q.x;
+        v.tz = q.z;
       } else {
         const prev =
           v.task &&
@@ -1932,7 +2405,7 @@ export class WorldState {
             : null;
         const ps = prev || this.campPileSpot(v.carry.t, p);
         if (!v.task || !v.task.drop || v.task.px !== ps.x || v.task.pz !== ps.z || !v.task.q) {
-          const q = this.sideSpot(ps.x, ps.z, p, 0.52, v);
+          const q = this.sideSpot(ps.x, ps.z, p, 0.54, v);
           v.task = { drop: 1, px: ps.x, pz: ps.z, q };
         }
         v.tx = v.task.q.x;
@@ -1940,15 +2413,46 @@ export class WorldState {
       }
       return;
     }
+    if (v.tired || v.manualRest) {
+      v.task = null;
+      return;
+    }
     if (!v.task || v.task.drop || v.task.n.hp <= 0 || (v.task.n.b && v.task.n.b.dead)) {
-      const have = [this.wood, this.stone, this.food];
+      const have = [this.wood, this.stone, this.food, this.dirt, this.water];
+      const busyOnNode = (n: ResourceNode) =>
+        this.vs.reduce((cnt, u) => {
+          if (u === v || u.hold || !u.wk || !u.task || u.task.drop) return cnt;
+          return u.task.n === n ? cnt + 1 : cnt;
+        }, 0);
+      const roleBias = (nType: number): number => {
+        if (v.role === 0) {
+          // Farmers prioritize ripe crops (2) and spirit water (4); avoid rock/wood unless needed
+          if (nType === 2) return -14;
+          if (nType === 4) return -6;
+          return 12;
+        }
+        if (v.role === 1) {
+          // Builders waiting between jobs prioritize stone/wood/dirt for construction; avoid crops unless food is scarce
+          if (nType === 1 || nType === 0) return -6;
+          if (nType === 3) return -2;
+          if (nType === 2) return this.food < 10 ? 2 : 24;
+          return 4;
+        }
+        // Gatherers (role 2) focus on the 4 raw island resources; leave crops to farmers unless food < 12
+        if (nType === 2) return this.food < 12 ? 0 : 22;
+        return -4;
+      };
       const list = this.nodes
         .concat(this.bl.filter((b) => b.node).map((b) => b.node!))
-        .filter((n) => n.hp > 0 && have[n.t] < this.capR)
-        .sort(
-          (a, b) =>
-            have[a.t] - have[b.t] || Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)
-        );
+        .filter((n) => n.hp > 0 && (n.t === 2 || have[n.t] < this.capR))
+        .sort((a, b) => {
+          const ba = busyOnNode(a);
+          const bb = busyOnNode(b);
+          const scoreA = have[a.t] + ba * 5 + roleBias(a.t);
+          const scoreB = have[b.t] + bb * 5 + roleBias(b.t);
+          if (scoreA !== scoreB) return scoreA - scoreB;
+          return Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z);
+        });
       v.task = list.length ? { n: list[0] } : null;
       if (!v.task) v.rest = 0;
       else {
@@ -1958,7 +2462,7 @@ export class WorldState {
       v.w = v.n = 0;
     }
     if (v.task) {
-      const off = v.task.n.b ? 0.62 : v.task.n.t === 0 ? 0.30 : 0.40;
+      const off = v.task.n.b ? 0.62 : v.task.n.t === 0 ? 0.34 : 0.46;
       const q = v.task.q || (v.task.q = this.sideSpot(v.task.n.x, v.task.n.z, p, off, v));
       v.tx = q.x;
       v.tz = q.z;
@@ -2119,9 +2623,60 @@ export class WorldState {
   }
 
   public stepVillagers(dt: number, adt: number): void {
+    // Assign or co-assign Role 1 builders onto active construction job (up to 2 builders simultaneously)
+    if (this.job) {
+      const currentBuilders = this.vs.filter((u) => u.job === this.job);
+      if (currentBuilders.length === 0) {
+        let bv: VillagerEntity | null = null;
+        let bd = 1e9;
+        for (const u of this.vs) {
+          if (u.wk && !u.job && !u.carry && !u.tired && !u.manualRest) {
+            const d = Math.hypot(u.m.position.x - this.job.x, u.m.position.z - this.job.z) - (u.role === 1 ? 6 : 0);
+            if (d < bd) {
+              bd = d;
+              bv = u;
+            }
+          }
+        }
+        if (bv) {
+          if (bv.br) this.brEnd(bv);
+          bv.task = null;
+          bv.pk = null;
+          bv.fe = null;
+          bv.job = this.job;
+          bv.w = this.job.savedW || 0;
+          bv.n = 0;
+          bv.look = 0;
+          const q = this.sideSpot(this.job.x, this.job.z, bv.m.position, 0.64, bv);
+          bv.tx = q.x;
+          bv.tz = q.z;
+          bv.jt = 0;
+        }
+      } else if (currentBuilders.length === 1) {
+        const helper = this.vs.find(
+          (u) => u.wk && u.role === 1 && !u.job && !u.carry && !u.tired && !u.manualRest
+        );
+        if (helper) {
+          if (helper.br) this.brEnd(helper);
+          helper.task = null;
+          helper.pk = null;
+          helper.fe = null;
+          helper.job = this.job;
+          helper.w = this.job.savedW || 0;
+          helper.n = 0;
+          helper.look = 0;
+          const q = this.sideSpot(this.job.x, this.job.z, helper.m.position, 0.72, helper);
+          helper.tx = q.x;
+          helper.tz = q.z;
+          helper.jt = 0;
+        }
+      }
+    }
+
     for (const v of this.vs) {
       const p: any = v.m.position;
       if (v.hold) continue;
+      if (v.wk) this.ensureWorkerStats(v);
       if ((v.drop || 0) > 0) {
         v.drop = (v.drop || 0) - dt;
         p.y = (Math.max(0, v.drop) / 2.5) * 4;
@@ -2141,22 +2696,133 @@ export class WorldState {
       }
       if (v.job) v.pk = null;
       if (v.br && (v.job || v.carry)) this.brEnd(v);
+
+      // Villager fatigue/stamina tick & automatic rest cycle (food boosts rest recovery +45%)
+      if (v.wk) {
+        const maxSt = v.maxStamina || 100;
+        const end = v.wStats?.endurance ?? 1;
+        let stam = v.stamina ?? maxSt;
+        const isWorking = !!(v.job || v.carry || (v.task && !v.task.drop) || v.pk?.td || v.fe);
+        if (v.br) {
+          if (!v.br.fed && this.food >= 1 && stam < maxSt * 0.8) {
+            this.food = Math.max(0, this.food - 1);
+            v.br.fed = 1;
+            this.cb.pop(p.x, p.z, '🍚');
+          }
+          const foodBoost = v.br.fed ? 1.45 : 1;
+          const restRate =
+            (v.br.k === 'teachat' ? 11.5 : v.br.k === 'eat' || v.br.k === 'drink' ? 9.5 : 7.2) * foodBoost;
+          stam = Math.min(maxSt, stam + dt * restRate * (0.7 + 0.3 * end));
+          if (v.tired && !v.manualRest && stam >= maxSt * 0.92) {
+            v.tired = false;
+            this.cb.pop(p.x, p.z, '💪 พร้อมลุย!');
+            this.brEnd(v);
+          }
+        } else if (isWorking) {
+          const workDrain = v.carry
+            ? 2.8
+            : v.job && !v._mv && (v.look || 0) <= 0
+            ? 3.1
+            : v.task && !v.task.drop && !v._mv && (v.look || 0) <= 0
+            ? 3.4
+            : v.pk?.td || v.fe
+            ? 2.4
+            : 1.2;
+          stam = Math.max(0, stam - (dt * workDrain) / Math.max(0.75, end));
+        } else {
+          stam = Math.min(maxSt, stam + dt * 2.4 * (0.75 + 0.25 * end));
+          if (v.tired && !v.manualRest && stam >= maxSt * 0.92) {
+            v.tired = false;
+            this.cb.pop(p.x, p.z, '💪 หายเหนื่อย');
+          }
+        }
+        v.stamina = stam;
+
+        if (stam <= 0 && !v.tired) {
+          v.tired = true;
+          this.cb.pop(p.x, p.z, '😮‍💨 เหนื่อยแล้ว');
+        }
+        if ((v.tired || v.manualRest) && !v.carry) {
+          v.roleReq = null;
+          if (v.job) {
+            const ht = v.job.ht || 6;
+            const curW = v.job.savedW ?? v.w ?? 0;
+            if (curW / ht < 0.85) {
+              if (this.job && this.job === v.job) this.job.savedW = curW;
+              if (v.sc) {
+                this.scene.remove(v.sc);
+                v.sc = null;
+              }
+              v.job = null;
+              v.w = v.n = 0;
+            }
+          }
+          if (!v.job) {
+            v.task = null;
+            v.pk = null;
+            v.fe = null;
+            v.w = v.n = 0;
+            if (!v.br) {
+              v.tea = this.tavern() ? 1 : v.tea;
+              this.brStart(v, p);
+            }
+          }
+        }
+
+        // Autonomous Walk-to-Master Role Change logic
+        v.roleReqCd = Math.max(0, (v.roleReqCd || 0) - dt);
+        if (this.workerRolePolicy === 'locked' || v.roleLocked) {
+          if (v.roleReq) v.roleReq = null;
+        } else if (
+          !v.roleReq &&
+          (v.roleReqCd || 0) <= 0 &&
+          !v.carry &&
+          !v.job &&
+          !v.br &&
+          !v.tired &&
+          !v.manualRest &&
+          !v.zt &&
+          this.masterPos
+        ) {
+          v._rc = (v._rc == null ? rnd(3, 8) : v._rc) - dt;
+          if (v._rc <= 0) {
+            v._rc = rnd(6, 11);
+            const need = this.pickNeededWorkerRole(v);
+            if (need && need.role !== v.role) {
+              v.task = null;
+              v.pk = null;
+              v.fe = null;
+              v.look = 0;
+              v.w = v.n = 0;
+              v.roleReq = { targetRole: need.role, reason: need.reason, ph: 0, waitT: 0 };
+              this.cb.pop(p.x, p.z, '🙏 ขอเปลี่ยนสาย');
+            }
+          }
+        }
+      }
+
       if (this.cb.onDiscipleStep) this.cb.onDiscipleStep(v, p, dt);
       const inRtNow = this.cb.inRoutine ? this.cb.inRoutine(v) : false;
-      if (!v.br && !v.pk && !v.job && !v.carry && this.tools && !((v.drop || 0) > 0) && !inRtNow) {
+      if (!v.br && !v.pk && !v.job && !v.carry && !v.roleReq && this.tools && !((v.drop || 0) > 0) && !inRtNow) {
         v.brT = (v.brT == null ? rnd(5, 16) : v.brT) - dt;
         if (v.brT <= 0) {
           v.brT = rnd(13, 30);
           this.brStart(v, p);
         }
       }
-      if (!v.br && !v.pk && !v.job && !v.carry && this.tools && !((v.drop || 0) > 0) && !inRtNow) {
+      if (!v.br && !v.pk && !v.job && !v.carry && !v.roleReq && !v.tired && !v.manualRest && this.tools && !((v.drop || 0) > 0) && !inRtNow) {
         v.pkT = (v.pkT == null ? rnd(8, 25) : v.pkT) - dt;
         if (v.pkT <= 0) {
-          v.pkT = v.wk ? (v.role === 0 ? rnd(4, 9) : rnd(7, 16)) : rnd(35, 80);
-          const fp = v.wk ? this.bl.filter((b) => b.t === 35 && !b.dead) : null;
+          v.pkT = v.wk ? (v.role === 0 ? rnd(4, 9) : rnd(14, 28)) : rnd(35, 80);
+          const fp = v.wk && v.role === 0 ? this.bl.filter((b) => b.t === 35 && !b.dead) : null;
           if (fp && fp.length && Math.random() < 0.85) {
-            const b = pick(fp);
+            const busyFarm = (b: BuildingEntry) =>
+              this.vs.reduce((cnt, u) => {
+                if (u === v || u.hold) return cnt;
+                if (u.pk && Math.hypot(u.pk.x - b.x, u.pk.z - b.z) < 1.25) return cnt + 1;
+                return cnt;
+              }, 0);
+            const b = fp.slice().sort((a, c) => busyFarm(a) - busyFarm(c) || Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(c.x - p.x, c.z - p.z))[0];
             const q = this.sideSpot(b.x, b.z, p, 0.62, v);
             v.pk = { x: q.x, z: q.z, a: Math.atan2(b.x - q.x, b.z - q.z), t: 0, to: 14, sl: 0, td: 1 };
             v.task = null;
@@ -2172,7 +2838,26 @@ export class WorldState {
         }
       }
 
-      if (v.zt && !v.job) {
+      if (v.roleReq && !v.job) {
+        if (!this.masterPos || this.workerRolePolicy === 'locked' || v.roleLocked) {
+          v.roleReq = null;
+        } else if (v.roleReq.ph === 0) {
+          const mp = this.masterPos;
+          if (Math.hypot(mp.x - p.x, mp.z - p.z) <= 0.98) {
+            v.tx = p.x;
+            v.tz = p.z;
+          } else {
+            const q = this.sideSpot(mp.x, mp.z, p, 0.72, v);
+            v.tx = q.x;
+            v.tz = q.z;
+          }
+          v.st = 0;
+        } else {
+          v.tx = p.x;
+          v.tz = p.z;
+          v.st = 0;
+        }
+      } else if (v.zt && !v.job) {
         v.tx = v.zt.x;
         v.tz = v.zt.z;
         v.st = 0;
@@ -2305,19 +2990,22 @@ export class WorldState {
         v.wb = (v.wb || 0) + ((mvG ? 1 : 0) - (v.wb || 0)) * (1 - Math.exp(-(mvG ? 16 : 14) * adt));
       }
       const atWorkSpot = !mvI && !peerBlocking && !v.carry && !v.br && (v.look || 0) <= 0;
+      const toolForNode = (t: number) => ['x', 'p', 'k', 's', 'u'][t] || '';
       const vTool = !atWorkSpot
         ? ''
         : v.job && d <= stopR + 0.08
         ? 'h'
         : v.task && !v.task.drop && d <= stopR + 0.08
-        ? ['x', 'p', 'k'][v.task.n.t] || ''
+        ? toolForNode(v.task.n.t)
         : v.pk?.td && d < 0.5
         ? 'w'
         : v.fe?.ph === 2
         ? 'w'
         : '';
       v._workTool = vTool;
-      if (vTool === 'x' || vTool === 'p' || vTool === 'k') v._lastGatherTool = vTool;
+      if (vTool === 'x' || vTool === 'p' || vTool === 'k' || vTool === 's' || vTool === 'u') {
+        v._lastGatherTool = vTool;
+      }
       const backTool = vTool
         ? ''
         : v.job
@@ -2325,9 +3013,9 @@ export class WorldState {
         : v.task
         ? v.task.drop
           ? v.carry
-            ? ['x', 'p', 'k'][v.carry.t] || ''
+            ? toolForNode(v.carry.t)
             : ''
-          : ['x', 'p', 'k'][v.task.n.t] || ''
+          : toolForNode(v.task.n.t)
         : v.pk?.td || v.fe
         ? 'w'
         : v.wk
@@ -2377,7 +3065,8 @@ export class WorldState {
         sitL = 0,
         wb = 0;
       if (mvI) {
-        const vs_ = (v.carry ? 1.15 : 1.3) * (v.sx && v.sx.p === 1 ? 1.4 : 1) * ((v.hb || 0) > 0 ? 1.35 : 1);
+        const wkMv = v.wk ? (v.wStats?.moveSpd ?? 1) * this.getWorkerSpeedFactor(v) : 1;
+        const vs_ = (v.carry ? 1.15 : 1.3) * wkMv * (v.sx && v.sx.p === 1 ? 1.4 : 1) * ((v.hb || 0) > 0 ? 1.35 : 1);
         v.vs_ = vs_;
         const dirX = (v.sh || 0) > 0 && v.fa != null ? Math.sin(v.fa) : dx / d;
         const dirZ = (v.sh || 0) > 0 && v.fa != null ? Math.cos(v.fa) : dz / d;
@@ -2397,6 +3086,46 @@ export class WorldState {
           a1 = -1.0;
           ln = 0.2;
           sw *= 0.85;
+        }
+      } else if (v.roleReq && !v.job && this.masterPos) {
+        const mp = this.masterPos;
+        const distM = Math.hypot(mp.x - p.x, mp.z - p.z);
+        if (v.roleReq.ph === 0) {
+          if (distM <= 1.05 || d <= 0.32) {
+            if (this.workerRolePolicy === 'auto') {
+              const bestNeed = this.pickNeededWorkerRole(v);
+              const finalRole = bestNeed ? bestNeed.role : v.roleReq.targetRole;
+              v.roleReq = null;
+              v.roleReqCd = 38;
+              if (finalRole !== v.role) {
+                this.setWorkerRole(v, finalRole, false);
+                const rMeta = WORKER_ROLES[finalRole];
+                this.cb.toast(
+                  `🧙 อาจารย์เปลี่ยนสาย ${v.name || 'ชาวบ้าน'} เป็น ${rMeta?.icon || ''} ${rMeta?.name || ''} อัตโนมัติ`
+                );
+              }
+            } else if (this.workerRolePolicy === 'ask') {
+              v.roleReq.ph = 1;
+              v.roleReq.waitT = 26;
+              this.cb.pop(p.x, p.z, '🙋 ขอเปลี่ยนสาย');
+              this.cb.toast(
+                `🙋 ${v.name || 'ชาวบ้าน'} เดินมาขออาจารย์เลือกสายงาน (${v.roleReq.reason})`
+              );
+            } else {
+              v.roleReq = null;
+            }
+          }
+        } else {
+          turn(v.m, Math.atan2(mp.x - p.x, mp.z - p.z), adt * 8);
+          a0 = -0.85;
+          a1 = -0.85;
+          ln = 0.22 + Math.sin(this.atime * 2.4) * 0.04;
+          v.roleReq.waitT -= dt;
+          if (v.roleReq.waitT <= 0) {
+            v.roleReq = null;
+            v.roleReqCd = 30;
+            this.cb.pop(p.x, p.z, '🙇 กลับไปทำงาน');
+          }
         }
       } else if (v.zp && !v.job) {
         a0 = v.zp.a0;
@@ -2428,6 +3157,7 @@ export class WorldState {
           v.pk = null;
           v.w = v.n = 0;
           v.rest = 0;
+          if (v.wStats) v.wStats.gathered += 1;
         }
       } else if (v.pk && !v.job && d < 0.5) {
         const k = v.pk;
@@ -2466,11 +3196,22 @@ export class WorldState {
       } else if (v.job) {
         const j = v.job;
         const HT = j.ht || 6;
+        const jobBuilders = this.vs.filter((u) => u.job === j);
+        const activeBuilders = jobBuilders.filter((u) => !u._mv && (u.look || 0) <= 0);
+        const isLeadBuilder = (activeBuilders[0] || jobBuilders[0]) === v;
         turn(v.m, Math.atan2(j.x - p.x, j.z - p.z), adt * 12);
         if (!v.sc) v.sc = this.fx.scaffold(j.x, j.z);
         if (!v.w) v.swp = 0;
         v.swp = (v.swp || 0) + adt;
-        v.w += dt * (1 + (this.cb.getRestFlag() ? 0.5 : 0) + this.cb.getBuildSpeedBonus());
+        const assistFactor = isLeadBuilder ? 1 : 0.6;
+        const workAdd =
+          dt *
+          (1 + (this.cb.getRestFlag() ? 0.5 : 0) + this.cb.getBuildSpeedBonus()) *
+          (v.wStats?.buildSpd ?? 1) *
+          this.getWorkerSpeedFactor(v) *
+          assistFactor;
+        j.savedW = (j.savedW ?? v.w ?? 0) + workAdd;
+        v.w = j.savedW;
         const k = (v.swp * 1.8) % 1;
         const ss_ = (x: number) => {
           x = Math.max(0, Math.min(1, x));
@@ -2494,17 +3235,25 @@ export class WorldState {
         const h = Math.min(1, v.w / HT);
         q.scale.y = Math.max(0.01, h * 0.7);
         q.position.y = h * 0.35;
-        if (v.w > HT) {
-          this.scene.remove(v.sc);
-          v.sc = null;
+        if (j.savedW > HT) {
+          for (const bWorker of jobBuilders) {
+            if (bWorker.sc) {
+              this.scene.remove(bWorker.sc);
+              bWorker.sc = null;
+            }
+            bWorker.job = null;
+            bWorker.w = 0;
+            bWorker.n = 0;
+            bWorker.rest = 1;
+            if (bWorker.wStats) {
+              bWorker.wStats.built += 1;
+              this.grantWorkerTraining(bWorker, 'build');
+            }
+          }
           j.fn();
           this.fx.wave(j.x, j.z, 0xffe08a, 1.1);
           this.fx.burst(j.x, 0.8, j.z, 0xffe08a, 14, 1.6, 0.08);
           this.job = null;
-          v.job = null;
-          v.w = 0;
-          v.n = 0;
-          v.rest = 1;
           this.pt = Math.min(this.pt, 1.0);
           this.cb.onBuildComplete?.(j.t);
         }
@@ -2513,9 +3262,17 @@ export class WorldState {
           const c = v.carry;
           const dropPx = v.task.px;
           const dropPz = v.task.pz;
+          const qty = c.t === 2 ? c.q : c.y;
           if (c.t === 2) this.food += c.q;
-          else if (c.t) this.stone += c.y;
+          else if (c.t === 1) this.stone += c.y;
+          else if (c.t === 3) this.dirt += c.y;
+          else if (c.t === 4) this.water += c.y;
           else this.wood += c.y;
+          if (v.wStats) {
+            v.wStats.trips += 1;
+            v.wStats.gathered += qty || 0;
+            this.grantWorkerTraining(v, 'trip');
+          }
           u.b.remove(c.m);
           v.carry = v.task = null;
           v.rest = 0;
@@ -2534,7 +3291,7 @@ export class WorldState {
           turn(v.m, Math.atan2(n.x - p.x, n.z - p.z), adt * 12);
           if (!v.w) v.swp = 0;
           v.swp = (v.swp || 0) + adt;
-          v.w += dt;
+          v.w += dt * (v.wStats?.gatherSpd ?? 1) * this.getWorkerSpeedFactor(v);
           const k = (v.swp * 1.8) % 1;
           const ss_ = (x: number) => {
             x = Math.max(0, Math.min(1, x));
@@ -2554,6 +3311,19 @@ export class WorldState {
             a0 = lerp(lerp(-0.9, -1.3, u_), -0.9, s_);
             ln = lerp(lerp(0.02, -0.06, u_), lerp(0.3, 0.02, r_), s_);
             rz = lerp(lerp(0, -0.14, u_), lerp(0.18, 0, r_), s_);
+          } else if (ty === 3) {
+            // Shoveling dirt: push down into earth mound then scoop upward
+            a1 = lerp(lerp(-0.6, -1.85, u_), -0.25, s_);
+            a0 = lerp(lerp(-0.4, -1.1, u_), -0.35, s_);
+            ln = lerp(lerp(0.15, 0.58, u_), lerp(0.08, 0.15, r_), s_);
+            by = lerp(0, lerp(-0.06, 0, r_), s_);
+          } else if (ty === 4) {
+            // Scooping water from spirit well
+            const scoop = Math.sin(this.atime * 5.2);
+            a1 = -1.1 + scoop * 0.62;
+            a0 = -0.75 + Math.cos(this.atime * 5.2) * 0.25;
+            ln = 0.36 + scoop * 0.14;
+            by = -0.04;
           } else {
             a1 = lerp(lerp(lerp(-0.4, -2.9, u_), 0.05, s_), -0.4, r_);
             a0 = a1 * 0.85 - 0.05;
@@ -2567,7 +3337,8 @@ export class WorldState {
             n.hit = 0.2;
             const bx = n.t === 0 ? lerp(n.x, p.x, 0.28) : n.x + 0.2;
             const bz = n.t === 0 ? lerp(n.z, p.z, 0.28) : n.z;
-            this.fx.burst(bx, 0.35, bz, [0xc98a4a, 0xc0c4c8, 0xf2c94c][n.t], 5, 1.2, 0.07);
+            const burstCol = [0xc98a4a, 0xc0c4c8, 0xf2c94c, 0x9c6b3f, 0x4ad2ff][n.t] ?? 0xc0c4c8;
+            this.fx.burst(bx, 0.35, bz, burstCol, 5, 1.2, 0.07);
           }
           if (v.w > (n.t === 2 || this.tools ? 2 : 3.5)) {
             if (n.t === 2 && n.b) {
@@ -2576,20 +3347,30 @@ export class WorldState {
               n.b.ripe = 0;
               v.carry = {
                 t: 2,
-                q: Math.round(4 * n.b.l * (1 + 0.2 * this.BAK)),
+                q: Math.round(4 * n.b.l * (1 + 0.2 * this.BAK)) + (v.wStats?.yieldBonus ?? 0),
                 m: mkMesh(gSph(0.15, 8, 6), 0xf2c94c, 0, 0.36, 0.19, u.b),
               };
             } else {
               if (--n.hp <= 0) {
-                n.re = n.rt = n.t ? 60 : 40;
-                this.fx.burst(n.x, 0.4, n.z, n.t ? 0x9aa0a6 : 0x3fae4a, 16, 1.8, 0.13);
+                n.re = n.rt = n.t === 0 ? 40 : n.t === 4 ? 45 : 60;
+                const endCol =
+                  n.t === 0 ? 0x3fae4a : n.t === 3 ? 0x8a5c34 : n.t === 4 ? 0x4ad2ff : 0x9aa0a6;
+                this.fx.burst(n.x, 0.4, n.z, endCol, 16, 1.8, 0.13);
               }
               const carryMesh = new THREE.Group();
               carryMesh.position.set(0, 0.36, 0.19);
-              if (n.t) {
+              if (n.t === 1) {
                 const rock = mkMesh(gDodeca(0.14, 0), 0x848b92, 0, 0, 0, carryMesh, 0, { roughness: 0.86, flatShading: true });
                 rock.scale.set(1.1, 0.85, 0.95);
                 mkMesh(gDodeca(0.055, 0), 0x7aeaff, 0.05, 0.07, 0.04, carryMesh, 0x1a82a6);
+              } else if (n.t === 3) {
+                const sack = mkMesh(gCyl(0.11, 0.14, 0.22, 6), 0xb89660, 0, 0, 0, carryMesh, 0, { roughness: 0.9 });
+                sack.rotation.z = 0.08;
+                mkMesh(gDodeca(0.09, 0), 0x8a5c34, 0, 0.1, 0, carryMesh, 0, { roughness: 0.92, flatShading: true });
+              } else if (n.t === 4) {
+                mkMesh(gCyl(0.13, 0.1, 0.21, 7), 0x9c6b38, 0, 0, 0, carryMesh, 0, { roughness: 0.82 });
+                mkMesh(gCyl(0.134, 0.134, 0.024, 7), 0x4b535c, 0, 0.04, 0, carryMesh, 0, { roughness: 0.5 });
+                mkMesh(gCyl(0.112, 0.112, 0.02, 7), 0x48d2ff, 0, 0.095, 0, carryMesh, 0x1896c8, { roughness: 0.14 });
               } else {
                 const bark = mkMesh(gCyl(0.078, 0.082, 0.42, 6), 0x7a4c28, 0, 0, 0, carryMesh, 0, { roughness: 0.84 });
                 bark.rotation.z = Math.PI / 2;
@@ -2599,7 +3380,7 @@ export class WorldState {
               u.b.add(carryMesh);
               v.carry = {
                 t: n.t,
-                y: (this.tools ? 3 : 1) + Math.min(3, Math.ceil(this.SW / 2)),
+                y: (this.tools ? 3 : 1) + Math.min(3, Math.ceil(this.SW / 2)) + (v.wStats?.yieldBonus ?? 0),
                 m: carryMesh,
               };
             }
@@ -2733,7 +3514,7 @@ export class WorldState {
       if (b.in && bh >= 0.45) occ.push([b, b.in, b.x, b.z, bh]);
     }
     for (const n of this.nodes) {
-      if (!n.t && (n.hp > 0 || (n.xo ?? 1) < 0.99)) occ.push([n, n.m, n.x, n.z, 1.3]);
+      if (n.t === 0 && (n.hp > 0 || (n.xo ?? 1) < 0.99)) occ.push([n, n.m, n.x, n.z, 1.3]);
     }
     for (const [o, g, x, z, h] of occ) {
       this._vBase.set(x, 0, z).applyMatrix4(M);

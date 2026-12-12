@@ -799,11 +799,75 @@ export function buildVillagerMesh(wk: number, role: number, existingCount: numbe
   wBlade.rotation.x = 0.25;
   wTool.visible = false;
 
+  // 's' Shovel / Spade for digging dirt
+  const sTool = (tools.s = grp(tWrap, 0, 0, 0));
+  mkMesh(gCyl(0.018, 0.018, 0.34, 6), 0x7a4a22, 0, 0, 0.14, sTool, 0, { tex: 'none' }).rotation.x = Math.PI / 2;
+  mkMesh(gBox(0.042, 0.042, 0.046), 0x4c545e, 0, 0, 0.3, sTool, 0, METAL_STEEL);
+  mkMesh(gBox(0.11, 0.018, 0.13), 0xb8c4d0, 0, -0.01, 0.38, sTool, 0, METAL_STEEL).rotation.x = 0.14;
+  sTool.visible = false;
+
+  // 'u' Wooden Water Bucket / Dipper for fetching water
+  const uTool = (tools.u = grp(tWrap, 0, 0, 0));
+  mkMesh(gCyl(0.016, 0.016, 0.2, 5), 0x7a4a22, 0, 0, 0.08, uTool, 0, { tex: 'none' }).rotation.x = Math.PI / 2;
+  mkMesh(gCyl(0.078, 0.062, 0.125, 7), 0x9c6b38, 0, -0.04, 0.19, uTool, 0, { tex: 'none' });
+  mkMesh(gCyl(0.082, 0.082, 0.016, 7), 0x4b535c, 0, -0.02, 0.19, uTool, 0, METAL_STEEL);
+  mkMesh(gCyl(0.068, 0.068, 0.012, 7), 0x48d2ff, 0, 0.018, 0.19, uTool, 0x1896c8, { tex: 'none' });
+  uTool.visible = false;
+
   hTool.visible = false;
   u.tools = tools;
 
+  // Role-specific 3D tool backpacks on Sect Island workers (wk === 1)
+  if (wk) {
+    const pack = grp(u.b, 0, 0.34, -0.132);
+    // Shoulder straps wrapping around torso shoulders
+    for (const s of [-1, 1]) {
+      const strap = mkMesh(gBox(0.024, 0.19, 0.145), 0x4a2a14, s * 0.072, 0.075, 0.068, pack, 0, CLOTH_OPTS);
+      strap.rotation.x = 0.08;
+    }
+
+    if (role === 0) {
+      // Farmer (🌾 เพาะปลูก): Woven bamboo herb & seed basket with sprouting spirit herbs & water flask
+      mkMesh(gCyl(0.102, 0.078, 0.21, 7), 0xd8b468, 0, 0, 0, pack, 0, CLOTH_OPTS);
+      mkMesh(gCyl(0.11, 0.104, 0.028, 7), 0xa87c38, 0, 0.095, 0, pack, 0, CLOTH_OPTS);
+      mkMesh(gCyl(0.092, 0.092, 0.018, 7), 0x3b6e32, 0, 0.105, 0, pack, 0, CLOTH_OPTS);
+      const herb1 = mkMesh(gCone(0.028, 0.095, 4), 0x5ed458, -0.025, 0.15, 0.01, pack, 0x164a14, CLOTH_OPTS);
+      herb1.rotation.z = 0.28;
+      const herb2 = mkMesh(gCone(0.024, 0.085, 4), 0x8ef078, 0.032, 0.145, -0.01, pack, 0x205c18, CLOTH_OPTS);
+      herb2.rotation.z = -0.32;
+      mkMesh(gCyl(0.022, 0.028, 0.08, 6), 0x4ad2ff, 0.098, -0.01, 0.01, pack, 0x126b8c, { tex: 'none', roughness: 0.25 });
+    } else if (role === 1) {
+      // Builder (🔨 ก่อสร้าง): Stitched leather & wood craftsman tool pack with blueprint scroll & chisels
+      mkMesh(gTaperedBox(0.20, 0.19, 0.095, 0.085, 0.205), 0x6b3c1c, 0, 0, 0, pack, 0, CLOTH_OPTS);
+      mkMesh(gBox(0.21, 0.032, 0.102), 0x9c6b38, 0, 0.072, 0, pack, 0, CLOTH_OPTS);
+      mkMesh(gBox(0.21, 0.028, 0.102), 0x9c6b38, 0, -0.068, 0, pack, 0, CLOTH_OPTS);
+      mkMesh(gBox(0.036, 0.036, 0.02), 0xe8b848, 0, 0.072, -0.052, pack, 0x5c3e08, METAL_GOLD);
+      // Rolled architectural blueprint scroll with red ribbon
+      const scroll = mkMesh(gCyl(0.025, 0.025, 0.23, 7), 0xf4e8cb, 0, 0.122, 0, pack, 0, CLOTH_OPTS);
+      scroll.rotation.z = Math.PI / 2;
+      const ribbon = mkMesh(gCyl(0.028, 0.028, 0.028, 7), 0xc83828, 0, 0.122, 0, pack, 0, CLOTH_OPTS);
+      ribbon.rotation.z = Math.PI / 2;
+      // Steel chisel & square ruler handles sticking out of top pocket
+      mkMesh(gBox(0.02, 0.09, 0.02), 0xb8c4d0, -0.055, 0.12, 0.02, pack, 0, METAL_STEEL);
+      mkMesh(gBox(0.026, 0.075, 0.014), 0xe8b848, 0.058, 0.115, 0.02, pack, 0, METAL_GOLD);
+    } else {
+      // Gatherer (🧺 เก็บเกี่ยว): Heavy slate-navy expedition rucksack with rope coil, leather flap & ore vial
+      mkMesh(gTaperedBox(0.205, 0.195, 0.112, 0.102, 0.225), 0x385272, 0, 0.005, 0, pack, 0, CLOTH_OPTS);
+      mkMesh(gTaperedBox(0.212, 0.205, 0.118, 0.11, 0.065), 0x5a361a, 0, 0.095, -0.003, pack, 0, CLOTH_OPTS);
+      mkMesh(gBox(0.042, 0.038, 0.02), 0xe8b848, 0, 0.065, -0.062, pack, 0x5c3e08, METAL_GOLD);
+      // Side utility pouches
+      mkMesh(gBox(0.044, 0.11, 0.07), 0x2c425e, -0.112, -0.02, 0.005, pack, 0, CLOTH_OPTS);
+      mkMesh(gBox(0.044, 0.11, 0.07), 0x2c425e, 0.112, -0.02, 0.005, pack, 0, CLOTH_OPTS);
+      // Coiled hemp climbing rope strapped beneath rucksack
+      const rope = mkMesh(gTorus(0.056, 0.015, 5, 10), 0xc8a464, 0, -0.128, -0.01, pack, 0, CLOTH_OPTS);
+      rope.rotation.x = Math.PI / 2 - 0.22;
+      // Glowing spirit ore vial on side pouch
+      mkMesh(gOcta(0.024, 0), 0x5ee0ff, 0.115, 0.052, 0.005, pack, 0x168bb0, { tex: 'none', roughness: 0.18 });
+    }
+  }
+
   // Back-mounted tool harness & tools (slanted diagonally across the back when not in hand)
-  const backMount = grp(u.b, 0, 0.36, -0.104);
+  const backMount = grp(u.b, 0, 0.36, wk ? -0.195 : -0.104);
   backMount.rotation.z = -0.52;
   const backStrap = grp(backMount, 0, 0, 0);
   mkMesh(gBox(0.036, 0.36, 0.022), 0x5a361a, 0, 0, 0.012, backStrap, 0, CLOTH_OPTS);
@@ -857,6 +921,20 @@ export function buildVillagerMesh(wk: number, role: number, existingCount: numbe
   const wbBlade = mkMesh(gBox(0.125, 0.02, 0.105), 0x9aa4ae, 0.055, 0.195, -0.02, wBack, 0, METAL_STEEL);
   wbBlade.rotation.z = -0.25;
   wBack.visible = false;
+
+  // 's' Shovel on back
+  const sBack = (backTools.s = grp(backMount, 0, 0, 0));
+  mkMesh(gCyl(0.018, 0.018, 0.36, 6), 0x7a4a22, 0, -0.03, 0, sBack, 0, { tex: 'none' });
+  mkMesh(gBox(0.042, 0.046, 0.042), 0x4c545e, 0, 0.14, -0.005, sBack, 0, METAL_STEEL);
+  mkMesh(gBox(0.11, 0.13, 0.018), 0xb8c4d0, 0, 0.22, -0.006, sBack, 0, METAL_STEEL);
+  sBack.visible = false;
+
+  // 'u' Water Bucket on back
+  const uBack = (backTools.u = grp(backMount, 0, 0, 0));
+  mkMesh(gCyl(0.016, 0.016, 0.28, 5), 0x7a4a22, 0, -0.02, 0, uBack, 0, { tex: 'none' });
+  mkMesh(gCyl(0.072, 0.058, 0.115, 7), 0x9c6b38, 0.04, 0.13, -0.03, uBack, 0, { tex: 'none' });
+  mkMesh(gCyl(0.075, 0.075, 0.016, 7), 0x4b535c, 0.04, 0.15, -0.03, uBack, 0, METAL_STEEL);
+  uBack.visible = false;
 
   u.backTools = backTools;
 

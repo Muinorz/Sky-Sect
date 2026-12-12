@@ -32,7 +32,7 @@ export interface BuildingEntry {
 export interface ResourceNode {
   x: number;
   z: number;
-  t: number; // 0: wood, 1: stone, 2: food
+  t: number; // 0: wood, 1: stone, 2: food, 3: dirt, 4: water
   m: THREE.Object3D;
   hp: number;
   re: number;
@@ -150,6 +150,50 @@ export interface AvatarRig {
   sh?: number;
 }
 
+export type WorkerRolePolicy = 'auto' | 'ask' | 'locked';
+
+export interface WorkerStats {
+  gatherSpd: number;
+  buildSpd: number;
+  moveSpd: number;
+  endurance: number;
+  yieldBonus: number;
+  baseGatherSpd?: number;
+  baseBuildSpd?: number;
+  baseMoveSpd?: number;
+  baseEndurance?: number;
+  baseYield?: number;
+  trainGather?: number;
+  trainBuild?: number;
+  trainMove?: number;
+  trainEndurance?: number;
+  trait: string;
+  traitIcon: string;
+  traitDesc: string;
+  trips: number;
+  gathered: number;
+  built: number;
+}
+
+export interface WorkerSaveData {
+  idx: number;
+  name?: string;
+  role: number;
+  roleLocked?: boolean;
+  stamina?: number;
+  maxStamina?: number;
+  tired?: boolean;
+  manualRest?: boolean;
+  wStats?: WorkerStats;
+}
+
+export interface WorkerRoleRequest {
+  targetRole: number;
+  reason: string;
+  ph: 0 | 1;
+  waitT: number;
+}
+
 export interface VillagerEntity {
   m: THREE.Group;
   tx: number;
@@ -160,7 +204,15 @@ export interface VillagerEntity {
   ph: number;
   wk: number;
   role: number;
+  roleLocked?: boolean;
+  roleReq?: WorkerRoleRequest | null;
+  roleReqCd?: number;
   name?: string;
+  stamina?: number;
+  maxStamina?: number;
+  tired?: boolean;
+  manualRest?: boolean;
+  wStats?: WorkerStats;
   sx?: DiscipleData;
   tr?: {
     ln: number;
@@ -240,6 +292,7 @@ export interface VillagerEntity {
   pbT?: number;
   _workTool?: string;
   _lastGatherTool?: string;
+  _rc?: number;
 }
 
 export interface IslandZone {
@@ -293,6 +346,8 @@ export interface SaveData {
   gems: number;
   wood: number;
   stone: number;
+  dirt?: number;
+  water?: number;
   food: number;
   tools: number;
   wave: number;
@@ -305,4 +360,6 @@ export interface SaveData {
   pop: number;
   sx: SectState | null;
   bl: { t: number; i: number; j: number; l: number }[];
+  workers?: WorkerSaveData[];
+  workerRolePolicy?: WorkerRolePolicy;
 }

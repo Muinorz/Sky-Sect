@@ -8,11 +8,12 @@ export const ERA = [
   '🌌 ยุคนครลอยฟ้า',
 ];
 
-export const COST: [number, number, number][] = [
-  [30, 20, 200],
-  [60, 40, 500],
-  [110, 80, 800],
-  [160, 115, 1300],
+// [wood, stone, dirt, water, coins]
+export const COST: [number, number, number, number, number][] = [
+  [25, 18, 18, 18, 180],
+  [50, 36, 36, 36, 450],
+  [90, 70, 70, 70, 750],
+  [140, 100, 100, 100, 1200],
 ];
 
 export const COSTB: Record<number, [number, number]> = {
@@ -221,19 +222,23 @@ export const HTF = (t: number, L: number) => {
 };
 
 export const NB: Record<number, { c: number; m: Record<string, number> }> = {
-  35: { c: 40, m: { b: 2 } },
-  36: { c: 50, m: { b: 3, h: 1 } },
-  37: { c: 60, m: { d: 2 } },
-  38: { c: 80, m: { h: 3, e: 2 } },
-  39: { c: 45, m: { b: 2, d: 1 } },
-  40: { c: 100, m: { e: 5 } },
+  35: { c: 40, m: { w: 4, s: 4, dt: 4, wa: 4, b: 2 } },
+  36: { c: 50, m: { w: 5, s: 5, dt: 5, wa: 5, b: 3, h: 1 } },
+  37: { c: 60, m: { w: 6, s: 6, dt: 6, wa: 6, d: 2 } },
+  38: { c: 80, m: { w: 8, s: 8, dt: 8, wa: 8, h: 3, e: 2 } },
+  39: { c: 45, m: { w: 5, s: 5, dt: 5, wa: 5, b: 2, d: 1 } },
+  40: { c: 100, m: { w: 10, s: 10, dt: 10, wa: 10, e: 5 } },
 };
 
 export const NBIC: Record<string, string> = {
   c: '🪙',
+  w: '🪵',
+  s: '🪨',
+  dt: '🟤',
+  wa: '💧',
   b: '🦴',
   h: '🐺',
-  d: '💧',
+  d: '🧪',
   e: '🔮',
 };
 
@@ -713,12 +718,180 @@ export const VILLAGER_NAMES = [
   'น้าอิ่ม',
 ];
 
+export const WORKER_ROLES = [
+  {
+    role: 0,
+    icon: '🌾',
+    name: 'เพาะปลูก',
+    fullName: 'ชาวบ้านสายเพาะปลูก',
+    color: '#8ee08a',
+    desc: 'เน้นเก็บข้าวทิพย์ ตักน้ำ โรยปุ๋ยแปลงสมุนไพร (+8% รายได้สมุนไพร/คน) และผลิตเสบียงช่วยฟื้นแรงทั้งสำนัก',
+  },
+  {
+    role: 1,
+    icon: '🔨',
+    name: 'ก่อสร้าง',
+    fullName: 'ช่างก่อสร้างสำนัก',
+    color: '#f2b866',
+    desc: 'สร้างและอัปเกรดอาคารไว +25% ช่วยรุมตอกเร่งความเร็วร่วมกันได้ และช่วยหาหิน-ไม้เมื่อว่างงานสร้าง',
+  },
+  {
+    role: 2,
+    icon: '🧺',
+    name: 'เก็บเกี่ยว',
+    fullName: 'ชาวบ้านสายเก็บเกี่ยว',
+    color: '#80c8ff',
+    desc: 'เก็บไว +18% เดินไว +12% แบกเพิ่ม +1 ชิ้นเสมอ เน้นตัดไม้ ขุดหิน ขุดดิน ตักน้ำ และเพิ่มราคาขายของอสูร +5%/คน',
+  },
+] as const;
+
+export const WORKER_TRAITS = [
+  {
+    trait: 'มือไวใจเย็น',
+    icon: '⚡',
+    desc: 'เก็บเกี่ยว ขุดหิน ตักน้ำไวขึ้น +20% และเดินคล่องตัวขึ้น',
+    gather: 0.2,
+    build: 0.04,
+    move: 0.08,
+    end: 0.05,
+    yieldB: 0,
+  },
+  {
+    trait: 'ช่างฝีมือเอก',
+    icon: '🛠️',
+    desc: 'ก่อสร้างและอัปเกรดอาคารบนเกาะสำนักเร็วขึ้น +25%',
+    gather: 0.04,
+    build: 0.25,
+    move: 0.04,
+    end: 0.08,
+    yieldB: 0,
+  },
+  {
+    trait: 'อึดถึกทน',
+    icon: '🪨',
+    desc: 'ความอึดสูง เหนื่อยล้าช้าลงมาก และฟื้นตัวได้ไวขึ้น',
+    gather: 0.06,
+    build: 0.06,
+    move: 0.02,
+    end: 0.3,
+    yieldB: 0,
+  },
+  {
+    trait: 'บ่ากว้างจอมพลัง',
+    icon: '📦',
+    desc: 'แบกทรัพยากรกลับคลังได้เพิ่ม +1 ชิ้นต่อรอบ',
+    gather: 0.08,
+    build: 0.08,
+    move: 0,
+    end: 0.1,
+    yieldB: 1,
+  },
+  {
+    trait: 'ฝีเท้าลมกรด',
+    icon: '💨',
+    desc: 'เคลื่อนที่รับ-ส่งของทั่วเกาะสำนักไวขึ้น +20%',
+    gather: 0.08,
+    build: 0,
+    move: 0.2,
+    end: 0.06,
+    yieldB: 0,
+  },
+  {
+    trait: 'ช่ำชองสารพัดงาน',
+    icon: '🌟',
+    desc: 'สมดุลรอบด้าน ทั้งเก็บของ ก่อสร้าง เดินไว และทนเหนื่อย',
+    gather: 0.12,
+    build: 0.12,
+    move: 0.1,
+    end: 0.14,
+    yieldB: 0,
+  },
+] as const;
+
+export function getWorkerRoleModifier(role: number): {
+  gather: number;
+  build: number;
+  move: number;
+  end: number;
+  yieldB: number;
+} {
+  if (role === 0) return { gather: 0.14, build: 0, move: 0.02, end: 0.12, yieldB: 0 };
+  if (role === 1) return { gather: -0.04, build: 0.25, move: 0.04, end: 0.1, yieldB: 0 };
+  return { gather: 0.18, build: -0.04, move: 0.12, end: 0.04, yieldB: 1 };
+}
+
+export function rollWorkerStats(role: number, idx = 0): {
+  maxStamina: number;
+  wStats: {
+    gatherSpd: number;
+    buildSpd: number;
+    moveSpd: number;
+    endurance: number;
+    yieldBonus: number;
+    baseGatherSpd: number;
+    baseBuildSpd: number;
+    baseMoveSpd: number;
+    baseEndurance: number;
+    baseYield: number;
+    trainGather: number;
+    trainBuild: number;
+    trainMove: number;
+    trainEndurance: number;
+    trait: string;
+    traitIcon: string;
+    traitDesc: string;
+    trips: number;
+    gathered: number;
+    built: number;
+  };
+} {
+  const tr = WORKER_TRAITS[(idx + ((Math.random() * WORKER_TRAITS.length) | 0)) % WORKER_TRAITS.length];
+  const jitter = () => +(Math.random() * 0.12 - 0.04).toFixed(2);
+  const baseGatherSpd = +Math.max(0.75, 1 + tr.gather + jitter()).toFixed(2);
+  const baseBuildSpd = +Math.max(0.75, 1 + tr.build + jitter()).toFixed(2);
+  const baseMoveSpd = +Math.max(0.8, 1 + tr.move + jitter()).toFixed(2);
+  const baseEndurance = +Math.max(0.8, 1 + tr.end + jitter()).toFixed(2);
+  const baseYield = tr.yieldB;
+  const rm = getWorkerRoleModifier(role);
+  const gatherSpd = +Math.max(0.8, baseGatherSpd + rm.gather).toFixed(2);
+  const buildSpd = +Math.max(0.8, baseBuildSpd + rm.build).toFixed(2);
+  const moveSpd = +Math.max(0.85, baseMoveSpd + rm.move).toFixed(2);
+  const endurance = +Math.max(0.85, baseEndurance + rm.end).toFixed(2);
+  const yieldBonus = Math.max(0, baseYield + rm.yieldB);
+  const maxStamina = Math.round(100 * endurance);
+  return {
+    maxStamina,
+    wStats: {
+      gatherSpd,
+      buildSpd,
+      moveSpd,
+      endurance,
+      yieldBonus,
+      baseGatherSpd,
+      baseBuildSpd,
+      baseMoveSpd,
+      baseEndurance,
+      baseYield,
+      trainGather: 0,
+      trainBuild: 0,
+      trainMove: 0,
+      trainEndurance: 0,
+      trait: tr.trait,
+      traitIcon: tr.icon,
+      traitDesc: tr.desc,
+      trips: 0,
+      gathered: 0,
+      built: 0,
+    },
+  };
+}
+
 export const BUILDING_INFO: Record<number, { n: string; d: string }> = {
   0: { n: '🌾 แปลงข้าวทิพย์', d: 'ผลิตเสบียงอาหารให้สำนัก' },
   1: { n: '⛲ บ่อน้ำศักดิ์สิทธิ์', d: 'แหล่งน้ำและเพิ่มความอุดมสมบูรณ์' },
   2: { n: '🏠 เรือนพำนักชาวบ้าน', d: 'เพิ่มจำนวนประชากรชาวบ้าน' },
   3: { n: '🏯 เรือนศิษย์พื้นฐาน', d: 'ที่พักและจุดฟื้นฟูของศิษย์' },
-  4: { n: '📦 คลังเก็บเสบียง', d: 'เพิ่มความจุ 🪵 ไม้ และ 🪨 หิน' },
+  4: { n: '📦 คลังเก็บเสบียง', d: 'เพิ่มความจุ 🪵 ไม้ 🪨 หิน 🟤 ดิน 💧 น้ำ' },
   5: { n: '🏪 ตลาดการค้า', d: 'สร้างเหรียญ 🪙 อัตโนมัติ' },
   6: { n: '🪚 โรงเลื่อยไม้', d: 'เพิ่มประสิทธิภาพการเก็บไม้และหิน' },
   7: { n: '🗼 หอสายฟ้า', d: 'เสริมพลังป้องกันสำนัก' },

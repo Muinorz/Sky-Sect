@@ -3,6 +3,7 @@ import {
   AUC,
   BN,
   CH,
+  COST,
   CP,
   DISCIPLE_NAMES,
   LINEAGE_ARENA,
@@ -10,12 +11,14 @@ import {
   LN,
   LN_MOVES,
   MV,
+  NB,
   PH,
   PI,
   RSB,
   RSM,
   RT,
   TC,
+  WORKER_ROLES,
   ZCOLS,
   zoneLvRange,
   zoneTitle,
@@ -83,15 +86,6 @@ const ip = (P_: [number, number][], x: number) => {
   }
   return P_[P_.length - 1][1];
 };
-export const NB: Record<number, { c: number; m: Record<string, number> }> = {
-  35: { c: 40, m: { b: 2 } },
-  36: { c: 50, m: { b: 3, h: 1 } },
-  37: { c: 60, m: { d: 2 } },
-  38: { c: 80, m: { h: 3, e: 2 } },
-  39: { c: 45, m: { b: 2, d: 1 } },
-  40: { c: 100, m: { e: 5 } },
-};
-
 const KCR = 7;
 const KMD = 8;
 const LR = ['Lv.1–15', 'Lv.16–35', 'Lv.36–60', 'Lv.61–999+'];
@@ -109,7 +103,7 @@ export interface SectCallbacks {
   dmg: (x: number, y: number, z: number, text: string, kind: 'player' | 'crit' | 'enemy' | 'skill') => void;
   story: (k: number) => void;
   onUiSync: () => void;
-  onExpandFromSect: (cost: [number, number, number]) => void;
+  onExpandFromSect: (cost: [number, number, number, number, number]) => boolean;
   onShake: (v: number) => void;
   sfxLvl: () => void;
 }
@@ -424,9 +418,17 @@ export class SectSystem {
     };
   }
 
-  public getActorMeta(
-    v: VillagerEntity
-  ): { icon: string; name: string; activity: string; color: string; isAtk?: boolean; lv?: number; cp?: number; popKey?: string } {
+  public getActorMeta(v: VillagerEntity): {
+    icon: string;
+    name: string;
+    activity: string;
+    color: string;
+    isAtk?: boolean;
+    lv?: number;
+    cp?: number;
+    popKey?: string;
+    progress?: { pct: number; remSec?: number; label: string; color: string };
+  } {
     if (v.wk) {
       const icon = v.role === 0 ? '🌾' : v.role === 1 ? '🔨' : '🧺';
       const name = v.name || (v.role === 0 ? 'คนปลูกผัก' : v.role === 1 ? 'ช่างก่อสร้าง' : 'คนเก็บของ');
@@ -441,7 +443,11 @@ export class SectSystem {
         ? `เป้าหมาย: ช่วย${this.world.job.upgrade ? 'อัปเกรด' : 'สร้าง'} ${this.world.job.title}`
         : roleGoal;
 
+      const reqRoleName = v.roleReq ? WORKER_ROLES[v.roleReq.targetRole]?.fullName || 'สายใหม่' : '';
+      const isFatiguedSlow = (v.stamina ?? (v.maxStamina || 100)) <= (v.maxStamina || 100) * 0.25 && !v.tired;
       if ((v.drop || 0) > 0) activity = 'กำลังร่อนลงสู่เกาะ';
+      else if (v.roleReq?.ph === 1) activity = `🙋 รออาจารย์เลือกสาย (ขอเป็น ${reqRoleName})`;
+      else if (v.roleReq?.ph === 0) activity = `🙏 เดินไปขออาจารย์เปลี่ยนสาย (${reqRoleName})`;
       else if (v.job) {
         const jobAct = v.job.upgrade ? 'อัปเกรด' : 'ก่อสร้าง';
         const jobTarget = v.job.title ? ` ${v.job.title}` : 'อาคาร';
@@ -449,7 +455,16 @@ export class SectSystem {
         else if (v._mv) activity = `เป้าหมาย: ไป${jobAct}${jobTarget}`;
         else activity = `🔨 กำลัง${jobAct}${jobTarget}`;
       } else if (v.carry) {
-        activity = v.carry.t === 2 ? 'กำลังขนพืชผักเข้าคลัง' : v.carry.t === 1 ? 'กำลังขนหินเข้าคลัง' : 'กำลังขนไม้เข้าคลัง';
+        activity =
+          v.carry.t === 2
+            ? 'กำลังขนพืชผักเข้าคลัง'
+            : v.carry.t === 1
+            ? 'กำลังขนหินเข้าคลัง'
+            : v.carry.t === 3
+            ? 'กำลังขนดินเข้าคลัง'
+            : v.carry.t === 4
+            ? 'กำลังขนน้ำเข้าคลัง'
+            : 'กำลังขนไม้เข้าคลัง';
       } else if (v.fe) {
         activity =
           v.fe.ph === 0
@@ -466,17 +481,50 @@ export class SectSystem {
         const distToTarget = Math.hypot(v.tx - v.m.position.x, v.tz - v.m.position.z);
         const atNode = !v._mv && (v.look || 0) <= 0 && (v.w || 0) > 0 && distToTarget <= 0.36;
         if (atNode) {
-          activity = nType === 2 ? '🌾 กำลังเก็บเกี่ยวผัก' : nType === 1 ? '⛏️ กำลังขุดหิน' : '🪓 กำลังตัดไม้';
+          activity =
+            nType === 2
+              ? '🌾 กำลังเก็บเกี่ยวผัก'
+              : nType === 1
+              ? '⛏️ กำลังขุดหิน'
+              : nType === 3
+              ? '⛏️ กำลังขุดดิน'
+              : nType === 4
+              ? '🪣 กำลังตักน้ำ'
+              : '🪓 กำลังตัดไม้';
         } else if ((v.look || 0) > 0) {
-          activity = nType === 2 ? 'เป้าหมาย: มองหาสมุนไพร' : nType === 1 ? 'เป้าหมาย: มองหาศิลาปราณ' : 'เป้าหมาย: มองหาไม้ทิพย์';
+          activity =
+            nType === 2
+              ? 'เป้าหมาย: มองหาสมุนไพร'
+              : nType === 1
+              ? 'เป้าหมาย: มองหาศิลาปราณ'
+              : nType === 3
+              ? 'เป้าหมาย: มองหากองดินวิญญาณ'
+              : nType === 4
+              ? 'เป้าหมาย: มองหาบ่อน้ำวิญญาณ'
+              : 'เป้าหมาย: มองหาไม้ทิพย์';
         } else {
-          activity = nType === 2 ? 'เป้าหมาย: เดินไปเก็บสมุนไพร' : nType === 1 ? 'เป้าหมาย: เดินไปขุดศิลาปราณ' : 'เป้าหมาย: เดินไปตัดไม้ทิพย์';
+          activity =
+            nType === 2
+              ? 'เป้าหมาย: เดินไปเก็บสมุนไพร'
+              : nType === 1
+              ? 'เป้าหมาย: เดินไปขุดศิลาปราณ'
+              : nType === 3
+              ? 'เป้าหมาย: เดินไปขุดดิน'
+              : nType === 4
+              ? 'เป้าหมาย: เดินไปตักน้ำ'
+              : 'เป้าหมาย: เดินไปตัดไม้ทิพย์';
         }
       } else if (v.ch) {
         activity = 'กำลังเชียร์ศิษย์ฝึกวิชา';
       } else if (v.br) {
         if (v._mv && !v.br.t) {
-          activity = v.tea ? 'เป้าหมาย: เดินไปดื่มชาพักผ่อน' : 'เป้าหมาย: เดินไปพักผ่อน';
+          activity = v.tired
+            ? '😮‍💨 หมดแรง · เดินไปพักฟื้น'
+            : v.manualRest
+            ? '💤 เดินไปพักผ่อน'
+            : v.tea
+            ? 'เป้าหมาย: เดินไปดื่มชาพักผ่อน'
+            : 'เป้าหมาย: เดินไปพักผ่อน';
         } else {
           const brMap: Record<string, string> = {
             sit: v.tea ? 'กำลังนั่งดื่มชา' : 'กำลังนั่งพักผ่อน',
@@ -488,12 +536,17 @@ export class SectSystem {
             look: 'กำลังชมทิวทัศน์',
             teachat: 'กำลังจิบชาสนทนา',
           };
-          activity = brMap[v.br.k] || 'กำลังพักผ่อน';
+          const baseBr = brMap[v.br.k] || 'กำลังพักผ่อน';
+          activity = v.tired ? `😮‍💨 เหนื่อยล้า · ${baseBr}` : v.manualRest ? `💤 พักผ่อน · ${baseBr}` : baseBr;
         }
       } else if (v.pk) {
         activity = v._mv ? 'เป้าหมาย: เดินไปชมวิวขอบเกาะ' : 'กำลังชมวิวขอบเกาะ';
       }
-      return { icon, name, activity, color };
+      const progress = this.world.getVillagerWorkProgress(v) ?? undefined;
+      if (isFatiguedSlow && !v.br && !v.roleReq) {
+        activity = `${activity} · ⚠️ ช้าลง 20%`;
+      }
+      return { icon, name, activity, color, progress };
     }
 
     const d = v.sx;
@@ -602,7 +655,64 @@ export class SectSystem {
     else if (v.tr) popKey = v.tr.t <= 0 && v._mv ? 'train_go' : 'train_do';
     else if (v.pk?.td) popKey = v._mv ? 'farm_go' : 'farm_do';
     else if (v.br) popKey = v._mv && !v.br.t ? 'br_go' : `br_${v.br.k}`;
-    return { icon, name, activity, color, isAtk, lv: d.lv, cp: this.cp(d), popKey };
+
+    let progress: { pct: number; remSec?: number; label: string; color: string } | undefined;
+    if (d.ko && typeof d.ko === 'object') {
+      const rate = d.ko.rs ? 2 : 1;
+      if (d.ko.ph === 0) {
+        progress = {
+          pct: Math.round(Math.max(0, Math.min(1, d.ko.t / KCR)) * 100),
+          remSec: Math.max(0, (KCR - d.ko.t) / rate),
+          label: 'คลานหลบภัย',
+          color: '#7ac8ff',
+        };
+      } else {
+        progress = {
+          pct: Math.round(Math.max(0, Math.min(1, d.ko.t / KMD)) * 100),
+          remSec: Math.max(0, (KMD - d.ko.t) / rate),
+          label: 'ร่ายยันต์กลับ',
+          color: '#a8e6ff',
+        };
+      }
+    } else if (d.dao) {
+      progress = {
+        pct: Math.round(Math.max(0, Math.min(1, (15 - d.dao.t) / 15)) * 100),
+        remSec: Math.max(0, d.dao.t / 0.36),
+        label: 'ตรัสรู้เต๋า',
+        color: '#ffd23a',
+      };
+    } else if (d.as && d.as.ph > 0) {
+      const dur = d.as.ph === 1 ? 3.4 : 4.2;
+      progress = {
+        pct: Math.round(Math.max(0, Math.min(1, d.as.t / dur)) * 100),
+        remSec: Math.max(0, (dur - d.as.t) / 0.36),
+        label: d.as.ph === 1 ? 'ประสานมือจุติ' : 'ขึ้นสู่สุสานเซียน',
+        color: '#ffe08a',
+      };
+    } else if (v.tr && v.tr.t > 0) {
+      progress = {
+        pct: Math.round(Math.max(0, Math.min(1, v.tr.t / 16)) * 100),
+        remSec: Math.max(0, (16 - v.tr.t) / 0.36),
+        label: 'ฝึกวิชา',
+        color: '#6ec8ff',
+      };
+    } else if (d.st === 'heal' && !v._mv) {
+      const mhp = this.maxHpOf(d);
+      progress = {
+        pct: Math.round(Math.max(0, Math.min(1, d.hp / Math.max(1, mhp))) * 100),
+        label: 'ฟื้นฟูพลัง',
+        color: '#6ce87a',
+      };
+    } else if (v.br && v.br.t > 0 && v.br.d > 0 && v.br.d < 100) {
+      progress = {
+        pct: Math.round(Math.max(0, Math.min(1, v.br.t / v.br.d)) * 100),
+        remSec: Math.max(0, (v.br.d - v.br.t) / 0.36),
+        label: v.br.k === 'teachat' ? 'จิบชา' : 'พักฝึกจิต',
+        color: '#c4b8e8',
+      };
+    }
+
+    return { icon, name, activity, color, isAtk, lv: d.lv, cp: this.cp(d), popKey, progress };
   }
 
   public el_ = () => this.world.vs.filter((v) => !v.wk);
@@ -650,7 +760,14 @@ export class SectSystem {
   private dmul = () => 1 + 0.04 * (this.st.tomb || 0);
   private WTF = () => Math.pow(2, this.st.wt || 0);
 
-  public hv = (k: string) => (k === 'e' ? this.st.es : (this.st.mat as Record<string, number>)[k] || 0);
+  public hv = (k: string): number => {
+    if (k === 'w') return this.world.wood;
+    if (k === 's') return this.world.stone;
+    if (k === 'dt') return this.world.dirt;
+    if (k === 'wa') return this.world.water;
+    if (k === 'e') return this.st.es;
+    return (this.st.mat as Record<string, number>)[k] || 0;
+  };
 
   public nbCost(t: number, L: number) {
     return {
@@ -673,7 +790,11 @@ export class SectSystem {
   private nbPay(o: { c: number; m: [string, number][] }): void {
     this.cb.addGems(-o.c);
     for (const [k, v] of o.m) {
-      if (k === 'e') this.st.es -= v;
+      if (k === 'w') this.world.wood = Math.max(0, this.world.wood - v);
+      else if (k === 's') this.world.stone = Math.max(0, this.world.stone - v);
+      else if (k === 'dt') this.world.dirt = Math.max(0, this.world.dirt - v);
+      else if (k === 'wa') this.world.water = Math.max(0, this.world.water - v);
+      else if (k === 'e') this.st.es -= v;
       else if (k === 'b') this.useB(v);
       else (this.st.mat as Record<string, number>)[k] -= v;
     }
@@ -1036,16 +1157,30 @@ export class SectSystem {
     this.cb.toast(`🌐 จุติโลกอสูร +${this.st.wt}! มอนสเตอร์แกร่ง ×2.5 · ดรอปแพง ×2 · ออร่าเปลี่ยนสี`);
   }
 
-  public expand(): void {
-    const c = [
-      [30, 20, 200],
-      [60, 40, 500],
-      [110, 80, 800],
-      [160, 115, 1300],
-    ][this.world.stage] as [number, number, number] | undefined;
-    if (!c || this.st.es < 3 * (this.world.stage + 1) || !this.cb.getRun()) return;
-    this.st.es -= 3 * (this.world.stage + 1);
-    this.cb.onExpandFromSect(c);
+  public expand(auto = false): void {
+    const c = COST[this.world.stage];
+    if (!c) {
+      if (!auto) this.cb.toast('เกาะใหญ่สุดแล้ว');
+      return;
+    }
+    const needEs = 3 * (this.world.stage + 1);
+    if (!this.cb.getRun()) return;
+    if (
+      this.world.wood < c[0] ||
+      this.world.stone < c[1] ||
+      this.world.dirt < c[2] ||
+      this.world.water < c[3] ||
+      this.cb.getGems() < c[4] ||
+      this.st.es < needEs
+    ) {
+      if (!auto) {
+        this.cb.toast(`ขยายเกาะต้องใช้ 🪵${c[0]} 🪨${c[1]} 🟤${c[2]} 💧${c[3]} 🪙${c[4]} 🔮${needEs}`);
+      }
+      return;
+    }
+    if (this.cb.onExpandFromSect(c)) {
+      this.st.es -= needEs;
+    }
   }
 
   private eqVisKey(d: DiscipleData): string {
@@ -1506,16 +1641,28 @@ export class SectSystem {
     d.isl = -1;
     v.hold = 0;
     v.m.visible = true;
-    const b = this.world.bl.find((x) => x.t === 39 && !x.dead) || this.world.bl.find((x) => x.t === 3 && !x.dead);
+    const hospList = this.Bfs(39);
+    const campList = this.Bfs(3);
+    const healTargets = hospList.length ? hospList : campList;
+    const occupied = this.collectOccupiedSpots(v);
+    let b: BuildingEntry | undefined;
+    if (healTargets.length) {
+      b = healTargets
+        .slice()
+        .sort((a, c) => this.countNearBuilding(a, v) - this.countNearBuilding(c, v))[0];
+    }
     let x: number;
     let z: number;
     if (b) {
-      const q =
-        this.world.onLand(b.x, b.z + 0.7) && !this.world.onRiver(b.x, b.z + 0.7, 0.12)
-          ? { x: b.x + rnd(-0.3, 0.3), z: b.z + 0.7 }
-          : this.world.sideSpot(b.x, b.z, p, 0.7);
-      x = q.x;
-      z = q.z;
+      const slot = this.pickSpacedSlot(v, b, [0.68, 0.92, 1.14], 0.46, occupied);
+      if (slot) {
+        x = slot.x;
+        z = slot.z;
+      } else {
+        const q = this.world.sideSpot(b.x, b.z, p, 0.72, v);
+        x = q.x;
+        z = q.z;
+      }
       if (this.world.onRiver(x, z, 0.1) || !this.world.onLand(x, z)) {
         const o = this.world.spot();
         x = o.x;
@@ -1531,7 +1678,7 @@ export class SectSystem {
     this.cb.pop(x, z, '🛏 พักรักษาตัวที่เรือนหมอ');
     d.rt = null;
     d.bf = null;
-    v.br = { k: 'sit', x, z, t: 0, d: 999, to: 12, o: 0 };
+    v.br = { k: 'sit', x, z, t: 0, d: 999, to: 12, hubX: b?.x, hubZ: b?.z, o: 0 };
     v.task = null;
     v.pk = null;
     v.w = v.n = 0;
@@ -1826,42 +1973,113 @@ export class SectSystem {
   }
 
   private Bf = (t: number) => this.world.bl.find((b) => b.t === t && !b.dead);
+  private Bfs = (t: number) => this.world.bl.filter((b) => b.t === t && !b.dead);
+
+  private collectOccupiedSpots(exclude: VillagerEntity): { x: number; z: number }[] {
+    const spots: { x: number; z: number }[] = [];
+    for (const q of this.world.vs) {
+      if (q === exclude || q.hold) continue;
+      if (q.tr) spots.push({ x: q.tr.tx, z: q.tr.tz });
+      else if (q.br) spots.push({ x: q.br.x, z: q.br.z });
+      else if (q.pk) spots.push({ x: q.pk.x, z: q.pk.z });
+      else if (q.task?.q) spots.push({ x: q.task.q.x, z: q.task.q.z });
+      else if (q.sx?.rt?.dst) spots.push({ x: q.sx.rt.dst.x, z: q.sx.rt.dst.z });
+      else if (!q._mv) spots.push({ x: q.m.position.x, z: q.m.position.z });
+    }
+    return spots;
+  }
+
+  private countNearBuilding(b: { x: number; z: number }, exclude?: VillagerEntity): number {
+    return this.world.vs.reduce((cnt, q) => {
+      if (q === exclude || q.hold) return cnt;
+      if (q.tr?.b === b || q.sx?.rt?.dst?.trainB === b) return cnt + 1;
+      const pt = q.br || q.pk || q.task?.q || q.sx?.rt?.dst;
+      if (pt && Math.hypot(pt.x - b.x, pt.z - b.z) < 1.35) return cnt + 1;
+      if (!q._mv && Math.hypot(q.m.position.x - b.x, q.m.position.z - b.z) < 1.35) return cnt + 1;
+      return cnt;
+    }, 0);
+  }
+
+  private pickSpacedSlot(
+    v: VillagerEntity,
+    b: { x: number; z: number },
+    rings: number[],
+    minGap: number,
+    occupied: { x: number; z: number }[],
+    ob = this.world.obsList()
+  ): { x: number; z: number } | null {
+    const slotOffset = Math.abs(this.eid(v)) % 12;
+    for (let rIdx = 0; rIdx < rings.length; rIdx++) {
+      const dist = rings[rIdx];
+      const slots = rIdx === 0 ? 8 : 12;
+      for (let s = 0; s < slots; s++) {
+        const slot = (s + slotOffset) % slots;
+        const ang = (slot / slots) * Math.PI * 2 + (rIdx % 2 ? Math.PI / slots : 0);
+        const qx = b.x + Math.sin(ang) * dist;
+        const qz = b.z + Math.cos(ang) * dist;
+        if (!this.world.onLand(qx, qz) || this.world.onRiver(qx, qz, 0.12)) continue;
+        if (ob.some((o) => Math.abs(qx - o[0]) < o[2] + 0.14 && Math.abs(qz - o[1]) < o[3] + 0.14)) continue;
+        if (occupied.some((sp) => Math.hypot(sp.x - qx, sp.z - qz) < minGap)) continue;
+        return { x: qx, z: qz };
+      }
+    }
+    return null;
+  }
 
   private rtDest(v: VillagerEntity, d: DiscipleData, ph: number) {
+    const OB = this.world.obsList();
+    const occupiedSpots = this.collectOccupiedSpots(v);
+
     if (ph === 0) {
-      const s = this.rtSpot(v, this.Bf(39) || this.Bf(3), 0.64);
-      return { x: s.x, z: s.z, k: 'sit' };
+      const hosp = this.Bfs(39);
+      const camps = this.Bfs(3);
+      const candidates = [...hosp, ...camps].sort(
+        (a, b) => this.countNearBuilding(a, v) - this.countNearBuilding(b, v)
+      );
+      for (const b of candidates) {
+        const slot = this.pickSpacedSlot(v, b, [0.68, 0.92, 1.14], 0.46, occupiedSpots, OB);
+        if (slot) return { x: slot.x, z: slot.z, k: 'sit', hubX: b.x, hubZ: b.z };
+      }
+      const s = this.rtSpot(v, candidates[0], 0.72);
+      return { x: s.x, z: s.z, k: 'sit', hubX: candidates[0]?.x, hubZ: candidates[0]?.z };
     }
     if (ph === 2) {
-      const OB = this.world.obsList();
       const spotClear = (qx: number, qz: number) =>
         this.world.onLand(qx, qz) &&
         !this.world.onRiver(qx, qz, 0.12) &&
         !OB.some((o) => Math.abs(qx - o[0]) < o[2] + 0.16 && Math.abs(qz - o[1]) < o[3] + 0.16);
 
       const teaPeers = this.world.vs.filter(
-        (u) => u !== v && !u.hold && u.sx && u.sx.rt?.ph === 2 && u.sx.st !== 'heal' && u.br
+        (u) => u !== v && !u.hold && u.br && (u.br.k === 'teachat' || (u.sx?.rt?.ph === 2 && u.sx.st !== 'heal'))
       );
-      const anchor = teaPeers.find((u) => !u.br.p) || teaPeers[0] || null;
       const tv = this.world.getTavernInfo();
-      const hubBuilding = [25, 19, 21, 24, 8].map((t) => this.Bf(t)).find(Boolean);
-      const hubX =
-        anchor?.br?.hubX ?? (tv ? tv.x : hubBuilding ? hubBuilding.x : this.world.FX);
-      const hubZ =
-        anchor?.br?.hubZ ?? (tv ? tv.z : hubBuilding ? hubBuilding.z : this.world.FZ);
+      const hubBuildings = [25, 19, 21, 24, 8].flatMap((t) => this.Bfs(t));
+      const allHubs: { x: number; z: number; b?: BuildingEntry }[] = [];
+      if (tv) allHubs.push({ x: tv.x, z: tv.z });
+      for (const hb of hubBuildings) allHubs.push({ x: hb.x, z: hb.z, b: hb });
+      if (!allHubs.length) allHubs.push({ x: this.world.FX, z: this.world.FZ });
+      const sortedHubs = allHubs.slice().sort((a, b) => this.countNearBuilding(a, v) - this.countNearBuilding(b, v));
+
+      const anchor = teaPeers.find((u) => !u.br.p && this.countNearBuilding({ x: u.br.hubX ?? u.br.x, z: u.br.hubZ ?? u.br.z }, v) < 5) || null;
+      const chosenHub =
+        anchor && anchor.br?.hubX != null && anchor.br?.hubZ != null
+          ? { x: anchor.br.hubX, z: anchor.br.hubZ }
+          : sortedHubs[0];
+      const hubX = chosenHub.x;
+      const hubZ = chosenHub.z;
 
       if (anchor) {
         const ax = anchor.br.x;
         const az = anchor.br.z;
         for (let ring = 0; ring < 2; ring++) {
-          const dist = 0.62 + ring * 0.2;
+          const dist = 0.62 + ring * 0.22;
           const baseAng = Math.atan2(hubZ - az, hubX - ax);
           for (let k = 0; k < 8; k++) {
             const ang = baseAng + (k - 3.5) * 0.68;
             const qx = ax + Math.cos(ang) * dist;
             const qz = az + Math.sin(ang) * dist;
             if (!spotClear(qx, qz)) continue;
-            const clash = teaPeers.some((u) => Math.hypot(u.br.x - qx, u.br.z - qz) < 0.44);
+            const clash = occupiedSpots.some((sp) => Math.hypot(sp.x - qx, sp.z - qz) < 0.46);
             if (!clash) {
               if (!anchor.br.p) anchor.br.p = v;
               return { x: qx, z: qz, k: 'teachat', p: anchor, hubX, hubZ };
@@ -1870,53 +2088,65 @@ export class SectSystem {
         }
       }
 
-      for (let ring = 0; ring < 2; ring++) {
-        const dist = 0.72 + ring * 0.24;
-        for (let slot = 0; slot < 8; slot++) {
-          const ang = (slot / 8) * Math.PI * 2 + ring * 0.35;
-          const qx = hubX + Math.cos(ang) * dist;
-          const qz = hubZ + Math.sin(ang) * dist;
-          if (!spotClear(qx, qz)) continue;
-          const clash = teaPeers.some((u) => Math.hypot(u.br.x - qx, u.br.z - qz) < 0.44);
-          if (!clash) {
-            if (anchor && !anchor.br.p) anchor.br.p = v;
-            return { x: qx, z: qz, k: 'teachat', p: anchor || undefined, hubX, hubZ };
+      for (const hub of sortedHubs) {
+        for (let ring = 0; ring < 3; ring++) {
+          const dist = 0.72 + ring * 0.24;
+          const slots = ring === 0 ? 8 : 12;
+          const slotOffset = Math.abs(this.eid(v)) % slots;
+          for (let s = 0; s < slots; s++) {
+            const slot = (s + slotOffset) % slots;
+            const ang = (slot / slots) * Math.PI * 2 + ring * 0.35;
+            const qx = hub.x + Math.cos(ang) * dist;
+            const qz = hub.z + Math.sin(ang) * dist;
+            if (!spotClear(qx, qz)) continue;
+            const clash = occupiedSpots.some((sp) => Math.hypot(sp.x - qx, sp.z - qz) < 0.46);
+            if (!clash) {
+              if (anchor && !anchor.br.p) anchor.br.p = v;
+              return { x: qx, z: qz, k: 'teachat', p: anchor || undefined, hubX: hub.x, hubZ: hub.z };
+            }
           }
         }
       }
 
-      const s = this.rtSpot(v, hubBuilding, 0.72);
+      const fallbackBuilding = sortedHubs[0].b || hubBuildings[0];
+      const s = this.rtSpot(v, fallbackBuilding, 0.76);
       if (anchor && !anchor.br.p) anchor.br.p = v;
       return { x: s.x, z: s.z, k: 'teachat', p: anchor || undefined, hubX, hubZ };
     }
 
-    // Keep unawakened disciples (d.ln < 0) at novice training arena (44) instead of lineage-specific arenas
+    // Distribute trainees across all available training courtyards by lowest occupancy, with spaced ring slots
+    const countTraineesAt = (b: BuildingEntry) =>
+      this.world.vs.reduce((cnt, q) => {
+        if (q === v || q.hold || !q.sx) return cnt;
+        if (q.tr?.b === b || q.sx.rt?.dst?.trainB === b) return cnt + 1;
+        return cnt;
+      }, 0);
+
     const arenaId = LINEAGE_ARENA[d.ln] ?? 44;
-    const arenaB =
+    const primaryArenas = d.ln < 0 ? this.Bfs(44) : this.Bfs(arenaId);
+    const fallbackArenas =
       d.ln < 0
-        ? this.Bf(44) || this.Bf(17) || this.Bf(28) || this.Bf(31)
-        : this.Bf(arenaId) || this.Bf(29) || this.Bf(41) || this.Bf(30);
-    if (arenaB && Math.random() < 0.85) {
-      const peers = this.world.vs.filter((q) => q !== v && !q.hold && q.tr?.b === arenaB);
-      const OB = this.world.obsList();
-      let chosen: { x: number; z: number } | null = null;
-      for (let ring = 0; ring < 2 && !chosen; ring++) {
-        const dist = 0.62 + ring * 0.24;
-        for (let slot = 0; slot < 8; slot++) {
-          const ang = (slot / 8) * Math.PI * 2 + (ring ? Math.PI / 8 : 0);
-          const qx = arenaB.x + Math.sin(ang) * dist;
-          const qz = arenaB.z + Math.cos(ang) * dist;
-          if (!this.world.onLand(qx, qz) || this.world.onRiver(qx, qz, 0.1)) continue;
-          if (OB.some((o) => Math.abs(qx - o[0]) < o[2] + 0.14 && Math.abs(qz - o[1]) < o[3] + 0.14)) continue;
-          const busy = peers.some((q) => Math.hypot(q.tr!.tx - qx, q.tr!.tz - qz) < 0.34);
-          if (!busy) {
-            chosen = { x: qx, z: qz };
-            break;
-          }
+        ? [...this.Bfs(28), ...this.Bfs(29), ...this.Bfs(41), ...this.Bfs(31)]
+        : [...this.Bfs(44), ...this.Bfs(29), ...this.Bfs(41), ...this.Bfs(30), ...this.Bfs(42), ...this.Bfs(43)];
+    const candidateArenas = [
+      ...primaryArenas.sort((a, b) => countTraineesAt(a) - countTraineesAt(b)),
+      ...fallbackArenas
+        .filter((b) => !primaryArenas.includes(b))
+        .sort((a, b) => countTraineesAt(a) - countTraineesAt(b)),
+    ];
+
+    const pickTrainSlot = (b: BuildingEntry) =>
+      this.pickSpacedSlot(v, b, [0.68, 0.92, 1.14], 0.5, occupiedSpots, OB);
+
+    const arenaB = candidateArenas[0];
+    if (candidateArenas.length && Math.random() < 0.85) {
+      for (const b of candidateArenas) {
+        if (countTraineesAt(b) >= 4 && candidateArenas.some((alt) => countTraineesAt(alt) < 3)) continue;
+        const chosen = pickTrainSlot(b);
+        if (chosen) {
+          return { x: chosen.x, z: chosen.z, k: 'train', trainB: b };
         }
       }
-      const s = chosen || this.rtSpot(v, arenaB, 0.64);
-      return { x: s.x, z: s.z, k: 'train', trainB: arenaB };
     }
 
     const secMap: Record<string, [number, string][]> = {
@@ -1930,16 +2160,32 @@ export class SectSystem {
     const L = secMap[String(d.ln < 0 ? -1 : d.ln)] || [];
     const ok: [BuildingEntry, string][] = [];
     for (const [t, k] of L) {
-      const b = this.Bf(t);
-      if (b) ok.push([b, k]);
+      for (const b of this.Bfs(t)) ok.push([b, k]);
     }
     if (ok.length) {
-      const [b, k] = pick(ok);
-      const s = this.rtSpot(v, b, 0.64);
+      ok.sort((a, b) => this.countNearBuilding(a[0], v) - this.countNearBuilding(b[0], v));
+      for (const [b, k] of ok) {
+        const chosen = this.pickSpacedSlot(v, b, [0.68, 0.92, 1.14], 0.48, occupiedSpots, OB);
+        if (chosen) {
+          return {
+            x: chosen.x,
+            z: chosen.z,
+            a: Math.atan2(b.x - chosen.x, b.z - chosen.z),
+            k: k === 'pk' ? 'look' : k,
+            pk: k === 'pk',
+          };
+        }
+      }
+      const [b, k] = ok[0];
+      const s = this.rtSpot(v, b, 0.72);
       return { x: s.x, z: s.z, a: s.a, k: k === 'pk' ? 'look' : k, pk: k === 'pk' };
     }
     if (arenaB) {
-      const s = this.rtSpot(v, arenaB, 0.64);
+      for (const b of candidateArenas) {
+        const chosen = pickTrainSlot(b);
+        if (chosen) return { x: chosen.x, z: chosen.z, k: 'train', trainB: b };
+      }
+      const s = this.rtSpot(v, arenaB, 0.82);
       return { x: s.x, z: s.z, k: 'train', trainB: arenaB };
     }
     const s = this.rtSpot(v, undefined, 0.64);
@@ -2276,7 +2522,7 @@ export class SectSystem {
 
     if (v.wk) {
       v.cD = (v.cD || 0) - dt;
-      const free = !v.job && !v.carry;
+      const free = !v.job && !v.carry && !v.tired && !v.manualRest;
       if (v.fe && !free) fzDrop(v);
       if (v.ch && !free) v.ch = null;
       if (!v.ch && !v.fe && free && v.cD <= 0 && !v.br && !(v.pk && v.pk.td) && (v.cs = (v.cs || 0) - dt) <= 0) {
@@ -2716,6 +2962,8 @@ export class SectSystem {
     this.st.bx -= bw;
     this.world.wood = Math.floor(Math.min(this.world.capR, this.world.wood + bw));
     this.world.stone = Math.floor(Math.min(this.world.capR, this.world.stone + bw));
+    this.world.dirt = Math.floor(Math.min(this.world.capR, this.world.dirt + bw));
+    this.world.water = Math.floor(Math.min(this.world.capR, this.world.water + bw));
     this.nbTick();
     this.syncZoneUnlocks(true);
 
@@ -2789,7 +3037,7 @@ export class SectSystem {
     if (this.q < 3 && this.el_().length + this.q < this.world.eliteCap + 2 && Math.random() < 0.25 + 0.1 * this.bc(34)) {
       this.q++;
     }
-    if (this.st.au[2] && this.st.es >= 3 * (this.world.stage + 1)) this.expand();
+    if (this.st.au[2] && this.st.es >= 3 * (this.world.stage + 1)) this.expand(true);
     this.cb.onUiSync();
   }
 

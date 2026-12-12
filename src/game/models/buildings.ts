@@ -191,6 +191,45 @@ export function buildResourceNode(t: number): THREE.Group {
     const moss = mkMesh(gIco(rnd(0.085, 0.11), 0), pick(LEAF_COLS), -0.18, 0.055, 0.22, g, 0, {}, mf);
     moss.scale.set(1.25, 0.42, 1.1);
     mkMesh(gOcta(0.024, 0), pick(FLOWER_COLS), -0.18, 0.09, 0.24, g, 0x222210, {}, mf);
+  } else if (t === 3) {
+    // Rich clay & loam spirit-earth mound with clods, pebbles, and wooden excavation stake
+    g.rotation.y = rnd(0, Math.PI * 2);
+    const baseRim = mkMesh(gCyl(0.32, 0.36, 0.06, 8), 0x6e4a2b, 0, 0.03, 0, g, 0, { roughness: 0.94, flatShading: true, tex: 'none' }, mf);
+    baseRim.scale.set(1.06, 1, 0.96);
+    const m1 = mkMesh(gDodeca(0.24, 0), 0x8a5c34, -0.02, 0.14, 0.01, g, 0, { roughness: 0.92, flatShading: true }, mf);
+    m1.scale.set(1.22, 0.72, 1.12);
+    const m2 = mkMesh(gDodeca(0.15, 0), 0x9c6b3f, 0.15, 0.1, 0.12, g, 0, { roughness: 0.9, flatShading: true }, mf);
+    m2.scale.set(1.05, 0.65, 0.95);
+    const m3 = mkMesh(gDodeca(0.13, 0), 0x734926, -0.17, 0.09, -0.12, g, 0, { roughness: 0.94, flatShading: true }, mf);
+    m3.scale.set(1.1, 0.62, 1.0);
+    // Scattered earth clods & golden loam flecks
+    for (const [cx, cy, cz, cr, col] of [
+      [0.24, 0.06, -0.1, 0.055, 0x7d532d],
+      [-0.22, 0.05, 0.16, 0.05, 0x96673d],
+      [0.04, 0.25, -0.02, 0.085, 0xa37348],
+    ] as [number, number, number, number, number][]) {
+      const clod = mkMesh(gDodeca(cr, 0), col, cx, cy, cz, g, 0, { roughness: 0.92, flatShading: true }, mf);
+      clod.scale.set(1.1, 0.72, 1.0);
+    }
+    // Small wooden boundary stake + grass tuft
+    mkMesh(gCyl(0.018, 0.022, 0.24, 5), 0x5c391e, -0.22, 0.12, -0.02, g, 0, { tex: 'wood' }, mf).rotation.z = 0.14;
+    mkMesh(gIco(0.065, 0), pick(LEAF_COLS), 0.2, 0.06, 0.2, g, 0, { roughness: 0.86 }, mf).scale.set(1.1, 0.5, 1.1);
+  } else if (t === 4) {
+    // Carved stone spirit-water well / spring pool with glowing azure water & bamboo dipper
+    g.rotation.y = rnd(0, Math.PI * 2);
+    mkMesh(gCyl(0.36, 0.39, 0.05, 9), 0x9c9584, 0, 0.025, 0, g, 0, { roughness: 0.88, tex: 'stone' }, mf);
+    mkMesh(gTorus(0.27, 0.068, 5, 9), 0xbab3a0, 0, 0.11, 0, g, 0, { roughness: 0.84, flatShading: true, tex: 'stone' }, mf).rotation.x = Math.PI / 2;
+    mkMesh(gCyl(0.245, 0.245, 0.075, 9), 0x3ec8f8, 0, 0.085, 0, g, 0x1680b0, { roughness: 0.14, metalness: 0.16, clearcoat: 0.9 }, mf);
+    const ripple = mkMesh(gTorus(0.12, 0.014, 4, 8), 0xccf4ff, 0, 0.125, 0, g, 0x50d0ff, { roughness: 0.2 }, mf);
+    ripple.rotation.x = Math.PI / 2;
+    // Wooden crossbeam & hanging bucket/ladle post
+    for (const sx of [-0.26, 0.26]) {
+      mkMesh(gCyl(0.022, 0.026, 0.42, 5), 0x6b4426, sx, 0.24, 0, g, 0, { tex: 'wood' }, mf);
+    }
+    mkMesh(gCyl(0.02, 0.02, 0.6, 5), 0x784e2d, 0, 0.43, 0, g, 0, { tex: 'wood' }, mf).rotation.z = Math.PI / 2;
+    mkMesh(gBox(0.36, 0.03, 0.16), 0x3b5978, 0, 0.47, 0, g, 0, { tex: 'roof' }, mf);
+    // Small glowing crystal by spring rim
+    mkMesh(gOcta(0.04, 0), 0x7aeaff, 0.28, 0.12, 0.18, g, 0x1a82a6, { roughness: 0.14 }, mf);
   } else {
     g.rotation.y = rnd(0, Math.PI * 2);
     const lean = rnd(-0.06, 0.06);
@@ -339,6 +378,48 @@ export function buildResourcePileMesh(t: number): THREE.Group {
     );
     c2.rotation.z = -0.24;
     layers.push(c1, c2);
+  } else if (t === 3) {
+    // Timber earth bin & tied burlap soil sacks
+    mkMesh(gBox(0.38, 0.04, 0.36), 0x5c391e, 0, 0.02, 0, g, 0, { roughness: 0.88, tex: 'wood' }, mf);
+    for (const sx of [-0.18, 0.18]) {
+      mkMesh(gBox(0.026, 0.11, 0.34), 0x6b4426, sx, 0.065, 0, g, 0, { roughness: 0.86, tex: 'wood' }, mf);
+    }
+    const dirtCore = mkMesh(gDodeca(0.16, 0), 0x8a5c34, 0, 0.1, 0, g, 0, { roughness: 0.92, flatShading: true }, mf);
+    dirtCore.scale.set(1.15, 0.65, 1.05);
+    layers.push(dirtCore);
+    const sacks: [number, number, number][] = [
+      [-0.08, 0.12, 0.06],
+      [0.08, 0.12, -0.05],
+      [0.0, 0.21, 0.0],
+    ];
+    for (const [sx, sy, sz] of sacks) {
+      const sack = grp(g, sx, sy, sz);
+      mkMesh(gCyl(0.055, 0.075, 0.12, 6), 0xb89660, 0, 0, 0, sack, 0, { roughness: 0.9 }, mf);
+      mkMesh(gCone(0.042, 0.045, 6), 0xc8a46e, 0, 0.072, 0, sack, 0, { roughness: 0.9 }, mf);
+      layers.push(sack);
+    }
+  } else if (t === 4) {
+    // Wooden water stand with banded cedar buckets & glazed blue water jars
+    mkMesh(gBox(0.4, 0.03, 0.34), 0x6b4426, 0, 0.015, 0, g, 0, { roughness: 0.86, tex: 'wood' }, mf);
+    const specs: [number, number, number, boolean][] = [
+      [-0.095, 0.03, 0.06, false],
+      [0.095, 0.03, 0.06, false],
+      [0.0, 0.03, -0.08, true],
+      [0.0, 0.16, 0.04, false],
+    ];
+    for (const [bx, by, bz, isJar] of specs) {
+      const item = grp(g, bx, by, bz);
+      if (isJar) {
+        mkMesh(gCyl(0.055, 0.085, 0.16, 7), 0x3b6e9c, 0, 0.08, 0, item, 0x103050, { roughness: 0.35 }, mf);
+        mkMesh(gCyl(0.062, 0.048, 0.04, 7), 0x4b82b2, 0, 0.165, 0, item, 0x144068, { roughness: 0.3 }, mf);
+        mkMesh(gCyl(0.044, 0.044, 0.012, 7), 0x4ad2ff, 0, 0.18, 0, item, 0x1a9ad0, { roughness: 0.14 }, mf);
+      } else {
+        mkMesh(gCyl(0.075, 0.06, 0.125, 7), 0x9c6b38, 0, 0.062, 0, item, 0, { roughness: 0.82, tex: 'wood' }, mf);
+        mkMesh(gCyl(0.078, 0.078, 0.016, 7), 0x4b535c, 0, 0.085, 0, item, 0, { roughness: 0.5 }, mf);
+        mkMesh(gCyl(0.064, 0.064, 0.014, 7), 0x48d2ff, 0, 0.118, 0, item, 0x1896c8, { roughness: 0.12 }, mf);
+      }
+      layers.push(item);
+    }
   } else {
     // Woven bamboo harvest basket with golden grain / spirit herbs
     mkMesh(gCyl(0.16, 0.12, 0.15, 8), 0xb88642, 0, 0.075, 0, g, 0, { roughness: 0.85, tex: 'wood' }, mf);

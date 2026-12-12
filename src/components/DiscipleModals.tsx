@@ -786,6 +786,29 @@ export function DiscipleDetailModal({
 
           <div className="cardActivity">📍 {actorMeta.activity}</div>
 
+          {actorMeta.progress && (
+            <div className="actTimerBox">
+              <div className="actTimerHead">
+                <span>⏱️ {actorMeta.progress.label}</span>
+                <span>
+                  {actorMeta.progress.pct}%
+                  {actorMeta.progress.remSec != null && actorMeta.progress.remSec > 0
+                    ? ` · เหลือ ${Math.max(1, Math.ceil(actorMeta.progress.remSec))} วิ`
+                    : ''}
+                </span>
+              </div>
+              <div className="actTimerTrack">
+                <div
+                  className="actTimerFill"
+                  style={{
+                    width: `${Math.max(3, Math.min(100, actorMeta.progress.pct))}%`,
+                    background: actorMeta.progress.color,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
           <div className="tabs detailTabs" role="tablist" aria-label="หมวดข้อมูลศิษย์">
             <button
               type="button"
@@ -1206,15 +1229,19 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
           <div className="detailHeadTop">
             <h2 style={{ margin: 0 }}>🏗 ตึกสำนัก</h2>
             <div className="bldResStrip">
-              <span>🪙 {gems.toLocaleString('en')}</span>
-              <span aria-hidden="true">·</span>
-              <span>🦴 {Math.floor(engine.sect.hv('b'))}</span>
-              <span aria-hidden="true">·</span>
-              <span>🐺 {Math.floor(engine.sect.hv('h'))}</span>
-              <span aria-hidden="true">·</span>
-              <span>💧 {Math.floor(engine.sect.hv('d'))}</span>
-              <span aria-hidden="true">·</span>
-              <span>🔮 {Math.floor(engine.sect.hv('e'))}</span>
+              <div className="bldResGroup">
+                <span>🪵 {Math.floor(engine.world.wood)}</span>
+                <span>🪨 {Math.floor(engine.world.stone)}</span>
+                <span>🟤 {Math.floor(engine.world.dirt)}</span>
+                <span>💧 {Math.floor(engine.world.water)}</span>
+              </div>
+              <div className="bldResGroup isDrop">
+                <span>🪙 {gems.toLocaleString('en')}</span>
+                <span>🦴 {Math.floor(engine.sect.hv('b'))}</span>
+                <span>🐺 {Math.floor(engine.sect.hv('h'))}</span>
+                <span>🧪 {Math.floor(engine.sect.hv('d'))}</span>
+                <span>🔮 {Math.floor(engine.sect.hv('e'))}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -1230,6 +1257,7 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
                     </b>
                     <span className="bldStatusSub">
                       {activeBuild.builderName} · {activeBuild.pct}%
+                      {activeBuild.remSec > 0 ? ` · เหลือ ${Math.max(1, Math.ceil(activeBuild.remSec))} วิ` : ''}
                     </span>
                   </>
                 ) : nextPlan ? (
@@ -1312,7 +1340,7 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
                       }`}
                     >
                       {isBuildingThis
-                        ? `🔨 ${activeBuild!.pct}%`
+                        ? `🔨 ${activeBuild!.pct}% · ${Math.max(1, Math.ceil(activeBuild!.remSec))}วิ`
                         : isNextTarget
                           ? `${isPinned ? '📌 ' : '🎯 '}ถัดไป`
                           : `Lv.${lv}`}
@@ -1396,109 +1424,11 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
   );
 }
 
-interface VillagerDetailModalProps {
-  engine: SkySectEngine;
-  vsIdx: number;
-  onOpenBuildings: () => void;
-  onClose: () => void;
-}
-
-export function VillagerDetailModal({ engine, vsIdx, onOpenBuildings, onClose }: VillagerDetailModalProps) {
-  const v = engine.world.vs[vsIdx];
-  if (!v) return null;
-  const meta = engine.sect.getActorMeta(v);
-  const workerCount = engine.world.vs.filter((q) => q.wk).length;
-  const roleLabel =
-    v.role === 0 ? '🌾 ชาวบ้านสายเพาะปลูก' : v.role === 1 ? '🔨 ช่างก่อสร้างสำนัก' : '🧺 ชาวบ้านสายเก็บเกี่ยว';
-  const roleDesc =
-    v.role === 0
-      ? 'ดูแลแปลงผักสมุนไพร โรยปุ๋ยกระดูกอสูร และผลิตเสบียงให้สำนัก'
-      : v.role === 1
-      ? 'ก่อสร้างและอัปเกรดอาคารต่างๆ บนเกาะสำนักโดยอัตโนมัติ'
-      : 'ตัดไม้ ขุดหิน และขนส่งทรัพยากรเข้าคลังเก็บเสบียงของสำนัก';
-  const carryLabel = v.carry
-    ? v.carry.t === 2
-      ? '🌾 พืชผักสมุนไพร'
-      : v.carry.t === 1
-      ? '🪨 ศิลาปราณ'
-      : '🪵 ไม้ทิพย์'
-    : 'มือเปล่า (ไม่มีของที่ถือ)';
-
-  return (
-    <div className="ov" onClick={onClose}>
-      <div className="card cardCompact" onClick={(e) => e.stopPropagation()}>
-        <div className="cardHead">
-          <h2>
-            {meta.icon} {meta.name}
-          </h2>
-          <div className="dhd">
-            <span className="drb" style={{ color: meta.color }}>
-              {roleLabel}
-            </span>
-            <span className="drb" style={{ color: '#e9d6b0' }}>
-              👷 กำลังคน {workerCount}/{engine.world.workCap}
-            </span>
-          </div>
-          <div className="cardActivity">📍 {meta.activity}</div>
-        </div>
-
-        <div className="cardBody">
-          <div className="cardSection">
-            <div className="cardSecHead">
-              <span>📋 ภารกิจและคลังสำนัก</span>
-            </div>
-            <div className="kvList">
-              <div className="kvRow">
-                <span className="kvKey">🎒 สิ่งของที่ถือ</span>
-                <span className="kvVal">{carryLabel}</span>
-              </div>
-              <div className="kvRow">
-                <span className="kvKey">📦 คลังปัจจุบัน</span>
-                <span className="kvVal">
-                  🪵 {Math.floor(engine.world.wood)}/{engine.world.capR} · 🪨 {Math.floor(engine.world.stone)}/
-                  {engine.world.capR} · 🌾 {Math.floor(engine.world.food)}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="cardSection">
-            <div className="cardSecHead">
-              <span>📌 หน้าที่ประจำสำนัก</span>
-            </div>
-            <div style={{ fontSize: 11.5, color: '#f4e4c4', textAlign: 'left', lineHeight: 1.4 }}>
-              {roleDesc}
-            </div>
-          </div>
-        </div>
-
-        <div className="cardFoot">
-          <button
-            type="button"
-            className="btn sec sm"
-            onClick={() => {
-              engine.viewDiscipleInScene(vsIdx);
-              onClose();
-            }}
-          >
-            👁️ ดูบนเกาะ
-          </button>
-          <button type="button" className="btn sm" onClick={onOpenBuildings}>
-            🏗️ ดูตึกสำนัก
-          </button>
-          <button type="button" className="btn sec sm" onClick={onClose}>
-            ปิด
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 interface MasterDetailModalProps {
   engine: SkySectEngine;
   eraText: string;
   onOpenRoster: () => void;
+  onOpenVillagers: () => void;
   onOpenRecruit: () => void;
   onOpenManage: () => void;
   onOpenBuildings: () => void;
@@ -1510,6 +1440,7 @@ export function MasterDetailModal({
   engine,
   eraText,
   onOpenRoster,
+  onOpenVillagers,
   onOpenRecruit,
   onOpenManage,
   onOpenBuildings,
@@ -1520,6 +1451,14 @@ export function MasterDetailModal({
   const st = engine.sect.st;
   const eliteCount = engine.sect.el_().length;
   const workerCount = engine.world.vs.filter((v) => v.wk).length;
+  const restingWorkers = engine.world.vs.filter((v) => v.wk && (v.tired || v.manualRest)).length;
+  const pendingRoleReqs = engine.world.vs.filter((v) => v.wk && v.roleReq?.ph === 1).length;
+  const rolePolText =
+    engine.world.workerRolePolicy === 'auto'
+      ? '🤖 เปลี่ยนสายอัตโนมัติ'
+      : engine.world.workerRolePolicy === 'ask'
+      ? '🗣️ ถามอาจารย์ก่อน'
+      : '🔒 ห้ามเปลี่ยนเอง';
   const totalBossKills = (st.k || []).reduce((sum, n) => sum + (n || 0), 0);
   const polLabel = st.pol === 0 ? '🏛️ เร่งก่อสร้าง' : st.pol === 1 ? '⚔️ เน้นออกรบ' : '⚖️ สมดุล';
   const raidLabel = st.rest ? '🩹 พักฟื้นทัพ' : st.raid ? '⚔️ ออกรบอัตโนมัติ' : '🏠 พักอยู่สำนัก';
@@ -1596,8 +1535,11 @@ export function MasterDetailModal({
                 <span className="kvVal">แตะศิษย์ที่ล้มบนเกาะอสูรเพื่อส่งปราณวาร์ปกลับเรือนหมอ (+30% HP)</span>
               </div>
               <div className="kvRow">
-                <span className="kvKey">🎋 นำพาศิษย์</span>
-                <span className="kvVal">เดินตรวจสำนัก ต้อนรับศิษย์ใหม่ และสั่งการรบข้ามหมู่เกาะอสูร</span>
+                <span className="kvKey">🧭 คุมสายงานชาวบ้าน</span>
+                <span className="kvVal">
+                  {rolePolText}
+                  {pendingRoleReqs > 0 ? ` · 🙋 มีชาวบ้าน ${pendingRoleReqs} คนรออนุมัติเปลี่ยนสาย!` : ''}
+                </span>
               </div>
             </div>
           </div>
@@ -1610,6 +1552,18 @@ export function MasterDetailModal({
               <button type="button" className="cmdBtn" onClick={onOpenRoster}>
                 <span>📜 ทำเนียบศิษย์</span>
                 <small>{eliteCount}/{engine.world.eliteCap} คน</small>
+              </button>
+              <button
+                type="button"
+                className={`cmdBtn${pendingRoleReqs > 0 ? ' isActive' : ''}`}
+                onClick={onOpenVillagers}
+              >
+                <span>👷 ชาวบ้านสำนัก</span>
+                <small>
+                  {pendingRoleReqs > 0
+                    ? `🙋 รอเลือกสาย ${pendingRoleReqs} คน`
+                    : `${workerCount}/${engine.world.workCap} คน${restingWorkers > 0 ? ` · พัก ${restingWorkers}` : ''}`}
+                </small>
               </button>
               <button type="button" className="cmdBtn" onClick={onOpenRecruit}>
                 <span>🎲 สุ่มรับศิษย์</span>
