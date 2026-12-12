@@ -652,7 +652,7 @@ export function buildSectHall(): THREE.Group {
     const bh = 0.74;
     m(gCyl(0.015, 0.018, bh, 5), 0x5c391e, s2 * 0.5, bh / 2 + 0.05, 0.48);
     m(gBox(0.12, 0.25, 0.014), 0x2f7d5c, s2 * 0.578, bh - 0.13, 0.48);
-    m(gBox(0.05, 0.16, 0.018), GOLD_TRIM, s2 * 0.578, bh - 0.13, 0.48, 0x553d08);
+    m(gBox(0.05, 0.16, 0.024), GOLD_TRIM, s2 * 0.578, bh - 0.13, 0.48, 0x553d08);
     m(gBox(0.13, 0.034, 0.02), GOLD_TRIM, s2 * 0.578, bh + 0.005, 0.48, 0x443008);
     addLanternPost(mf, hall, s2 * 0.32, 0.155, 0.38, 0.28);
   }
@@ -975,7 +975,9 @@ function buildCoreSectBuilding(
       }
     }
     root.userData.an = (_dt: number, tm: number) => {
-      (gl.material as THREE.MeshStandardMaterial).emissive.setHex(Math.sin(tm * 5) > 0 ? 0xcc4a10 : 0xf07224);
+      const mGl = gl.material as THREE.MeshStandardMaterial;
+      mGl.emissive.setHex(0xe8621a);
+      mGl.emissiveIntensity = 0.75 + 0.35 * Math.sin(tm * 5);
       sm.forEach((s, i) => {
         const q = (tm * 0.4 + i / 3) % 1;
         s.position.set(cx + q * 0.1, baseY + totalChH + 0.08 + q * 0.42, cz);
@@ -1241,11 +1243,11 @@ function buildTownOrLegacyBuilding(
       const d = mkMesh(gCyl(0.21, 0.21, 0.032, 8), 0xf0e6d2, 0, 0.42, 0, dg, 0, undefined, mf);
       d.rotation.x = Math.PI / 2;
       for (const [r, c, zOff] of [
-        [0.155, 0xb83a2a, 0.012],
-        [0.105, 0xf0e6d2, 0.02],
-        [0.055, 0xe5b84b, 0.028],
+        [0.155, 0xb83a2a, 0.021],
+        [0.105, 0xf0e6d2, 0.028],
+        [0.055, 0xe5b84b, 0.035],
       ] as [number, number, number][]) {
-        const ring = mkMesh(gCyl(r, r, 0.012, 8), c, 0, 0.42, zOff, dg, 0, undefined, mf);
+        const ring = mkMesh(gCyl(r, r, 0.008, 8), c, 0, 0.42, zOff, dg, 0, undefined, mf);
         ring.rotation.x = Math.PI / 2;
       }
       for (const [ax, ay] of [

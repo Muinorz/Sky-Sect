@@ -280,6 +280,7 @@ export interface SectState {
   mat: { b: number; h: number; d: number; bv?: number };
   bh?: number[][];
   eqInv?: GearItem[];
+  buildGoal?: number | null;
 }
 
 export interface SaveData {

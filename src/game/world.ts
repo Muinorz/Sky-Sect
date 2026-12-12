@@ -44,7 +44,12 @@ export interface WorldCallbacks {
   toast: (msg: string) => void;
   pop: (x: number, z: number, text: string) => void;
   sfxBuild: () => void;
-  getNbProposal: (canBuild: boolean) => { t: number; L: number; b?: BuildingEntry; pay: () => void } | null;
+  getNbProposal: (
+    canBuild: boolean,
+    requestedType?: number
+  ) => { t: number; L: number; b?: BuildingEntry; pay: () => void } | null;
+  isAutoBuildEnabled: () => boolean;
+  onBuildComplete?: (t?: number) => void;
   getRestFlag: () => boolean;
   getBuildSpeedBonus: () => number;
   onExpandShadowFit: () => void;
@@ -119,6 +124,8 @@ export class WorldState {
     z: number;
     c: [number, number];
     ht?: number;
+    t?: number;
+    lv?: number;
     title?: string;
     upgrade?: boolean;
     pay?: () => void;
@@ -1026,14 +1033,42 @@ export class WorldState {
     b.in.rotation.y = this.faceAngle(b.i, b.j);
   }
 
-  public plan(): void {
-    if (this.job) return;
+  public getActiveBuildProgress(): {
+    t?: number;
+    lv?: number;
+    title: string;
+    upgrade: boolean;
+    pct: number;
+    x: number;
+    z: number;
+    builderName: string;
+  } | null {
+    if (!this.job) return null;
+    const bv = this.vs.find((v) => v.job === this.job);
+    const ht = this.job.ht || 6;
+    const pct = bv ? Math.max(0, Math.min(100, Math.round((bv.w / ht) * 100))) : 0;
+    return {
+      t: this.job.t,
+      lv: this.job.lv,
+      title: this.job.title || 'สิ่งปลูกสร้าง',
+      upgrade: !!this.job.upgrade,
+      pct,
+      x: this.job.x,
+      z: this.job.z,
+      builderName: bv?.name || 'ช่างก่อสร้าง',
+    };
+  }
+
+  public plan(forceManual = false, requestedType?: number): boolean {
+    if (this.job) return false;
     let j: WorldState['job'] = null;
-    if (this.rq.length) {
+    if (this.rq.length && requestedType == null) {
       const r = this.rq.shift()!;
       j = {
         x: r.i - 3.5,
         z: r.j - 3.5,
+        t: r.t,
+        lv: 1,
         title: BUILDING_INFO[r.t]?.n || 'สิ่งปลูกสร้าง',
         upgrade: false,
         fn: () => this.addB(r.i, r.j, r.t, 1),
@@ -1041,17 +1076,17 @@ export class WorldState {
         rb: r,
       };
     } else {
+      if (!forceManual && !this.cb.isAutoBuildEnabled()) return false;
       const all = this.tl.filter((t) => !this.grid[`${t.i},${t.j}`]).map((t) => [t.i, t.j] as [number, number]);
       const free = all.filter((c) => !this.strm[`${c[0]},${c[1]}`]);
       const sfree = all.filter((c) => this.strm[`${c[0]},${c[1]}`]);
       const cnt = Array<number>(48).fill(0);
       for (const b of this.bl) cnt[b.t]++;
-      const rn = () => Math.random() * 0.5;
       const opts: { t: number; s: number; nb?: ReturnType<WorldCallbacks['getNbProposal']> }[] = [];
-      const nb = this.cb.getNbProposal(free.length > 0);
-      if (nb) opts.push({ t: -2, s: 2.2 + Math.random() * 0.6, nb });
-      if (sfree.length && this.popN >= 3 && cnt[26] < 2 + (this.stage >> 1)) {
-        opts.push({ t: 26, s: 1.3 / (1 + cnt[26]) + rn() });
+      const nb = this.cb.getNbProposal(free.length > 0, requestedType);
+      if (nb) opts.push({ t: -2, s: 3.0, nb });
+      if (requestedType == null && sfree.length && this.popN >= 3 && cnt[26] < 2 + (this.stage >> 1)) {
+        opts.push({ t: 26, s: 1.3 / (1 + cnt[26]) });
       }
       opts.sort((a, b) => b.s - a.s);
       for (const o of opts) {
@@ -1065,6 +1100,8 @@ export class WorldState {
               z: b.z,
               c: [0, 0],
               ht: HTF(n.t, n.L),
+              t: n.t,
+              lv: n.L,
               title: `${BUILDING_INFO[n.t]?.n || 'อาคารสำนัก'} Lv.${n.L}`,
               upgrade: true,
               pay: n.pay,
@@ -1084,7 +1121,9 @@ export class WorldState {
               z: c[1] - 3.5,
               c: [0, 0],
               ht: HTF(n.t, 1),
-              title: BUILDING_INFO[n.t]?.n || 'อาคารสำนัก',
+              t: n.t,
+              lv: 1,
+              title: `${BUILDING_INFO[n.t]?.n || 'อาคารสำนัก'} Lv.1`,
               upgrade: false,
               pay: n.pay,
               fn: () => {
@@ -1100,6 +1139,8 @@ export class WorldState {
             x: c[0] - 3.5,
             z: c[1] - 3.5,
             c: COSTB[o.t] || [4, 2],
+            t: o.t,
+            lv: 1,
             title: BUILDING_INFO[o.t]?.n || 'สิ่งปลูกสร้าง',
             upgrade: false,
             fn: () => {
@@ -1112,13 +1153,12 @@ export class WorldState {
           j = jj;
           break;
         }
-        if (o.s >= 2) break;
       }
     }
-    if (!j) return;
+    if (!j) return false;
     if (this.wood < j.c[0] || this.stone < j.c[1]) {
       if (j.rb) this.rq.unshift(j.rb);
-      return;
+      return false;
     }
     this.job = j;
     let bv: VillagerEntity | null = null;
@@ -1139,15 +1179,17 @@ export class WorldState {
       bv.task = null;
       bv.w = bv.n = 0;
       bv.job = j;
-      bv.look = rnd(2, 4);
+      bv.look = rnd(0.5, 1.2);
       bv.lk = null;
       const q = this.sideSpot(j.x, j.z, bv.m.position, 0.64, bv);
       bv.tx = q.x;
       bv.tz = q.z;
       bv.jt = 0;
+      return true;
     } else {
       this.job = null;
       if (j.rb) this.rq.unshift(j.rb);
+      return false;
     }
   }
 
@@ -2332,6 +2374,8 @@ export class WorldState {
           v.w = 0;
           v.n = 0;
           v.rest = 1;
+          this.pt = Math.min(this.pt, 1.0);
+          this.cb.onBuildComplete?.(j.t);
         }
       } else if (v.task) {
         if (v.task.drop) {
@@ -2529,29 +2573,37 @@ export class WorldState {
       this._vBase.set(x, 0, z).applyMatrix4(M);
       this._vTop.set(x, h, z).applyMatrix4(M);
       let hit = false;
+      const th = o._xhit ? 0.66 : 0.56;
       if (o.hp == null || o.hp > 0) {
         for (const u of us) {
-          if (Math.abs(u[0] - this._vBase.x) < 0.62 && u[1] > this._vBase.y - 0.2 && u[1] < this._vTop.y + 0.2 && u[2] < this._vBase.z - 0.1) {
+          if (Math.abs(u[0] - this._vBase.x) < th && u[1] > this._vBase.y - 0.2 && u[1] < this._vTop.y + 0.2 && u[2] < this._vBase.z - 0.1) {
             hit = true;
             break;
           }
         }
       }
+      o._xhit = hit;
       if (o.xg !== g) {
         o.xg = g;
         o.xo = 1;
       }
       const tg = hit && xrEnabled ? 0.3 : 1;
-      if (Math.abs(o.xo - tg) > 0.01) {
-        o.xo += (tg - o.xo) * 0.2;
+      if (o.xo !== tg) {
+        o.xo = Math.abs(o.xo - tg) <= 0.015 ? tg : o.xo + (tg - o.xo) * 0.2;
         const op = o.xo;
+        const isTrans = op < 0.99;
         g.traverse((m) => {
           const mesh = m as THREE.Mesh;
           if (mesh.isMesh && mesh.material) {
             const mat = mesh.material as THREE.MeshStandardMaterial;
-            mat.transparent = op < 0.99;
+            if (mat.transparent !== isTrans) {
+              mat.transparent = isTrans;
+              mat.depthWrite = !isTrans;
+              mat.needsUpdate = true;
+            } else {
+              mat.depthWrite = !isTrans;
+            }
             mat.opacity = op;
-            mat.depthWrite = true;
           }
         });
       }

@@ -84,6 +84,7 @@ export default function App() {
   const [, setUiTick] = useState(0);
 
   const toastTimerRef = useRef<number>(0);
+  const lastFsAttemptRef = useRef(0);
 
   useEffect(() => {
     const syncFs = () => setIsFullscreen(!!getFullscreenElement());
@@ -92,19 +93,19 @@ export default function App() {
 
     const handleGestureFullscreen = (ev: Event) => {
       if (getFullscreenElement()) return;
-      if (Date.now() - justExitedFsRef.current < 400) return;
+      const now = Date.now();
+      if (now - justExitedFsRef.current < 400 || now - lastFsAttemptRef.current < 3000) return;
       const target = ev.target as HTMLElement | null;
       if (target?.closest?.('[data-fs-toggle="1"]')) return;
+      lastFsAttemptRef.current = now;
       enterAppFullscreen();
     };
 
-    window.addEventListener('pointerup', handleGestureFullscreen, true);
     window.addEventListener('click', handleGestureFullscreen, true);
 
     return () => {
       document.removeEventListener('fullscreenchange', syncFs);
       document.removeEventListener('webkitfullscreenchange', syncFs);
-      window.removeEventListener('pointerup', handleGestureFullscreen, true);
       window.removeEventListener('click', handleGestureFullscreen, true);
     };
   }, []);
@@ -144,10 +145,20 @@ export default function App() {
     });
     engineRef.current = eng;
 
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      eng.dispose();
+      engineRef.current = null;
+    };
+  }, []);
+
+  const isRunning = !!hud?.run;
+  useEffect(() => {
+    if (!isRunning) return;
     const syncHeights = () => {
       if (spRef.current) {
         const h = spRef.current.offsetHeight || 72;
-        eng.setSpHeight(h);
+        engineRef.current?.setSpHeight(h);
         setSpHeightPx(h);
       }
       if (topRef.current) {
@@ -162,16 +173,12 @@ export default function App() {
     if (topRef.current) ro.observe(topRef.current);
     window.addEventListener('resize', syncHeights);
     document.addEventListener('fullscreenchange', syncHeights);
-
     return () => {
-      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
       ro.disconnect();
       window.removeEventListener('resize', syncHeights);
       document.removeEventListener('fullscreenchange', syncHeights);
-      eng.dispose();
-      engineRef.current = null;
     };
-  }, []);
+  }, [isRunning]);
 
   const engine = engineRef.current;
   const forceRefresh = () => setUiTick((t) => t + 1);
@@ -303,8 +310,46 @@ export default function App() {
                     <span id="qrew">(รางวัล +💎{hud.questReward})</span>
                   )}
                 </div>
-                {hud.subGoalText && hud.subGoalText !== hud.questText && (
-                  <div className="qbGoal">{hud.subGoalText}</div>
+                {hud.buildStatus ? (
+                  <button
+                    type="button"
+                    className={`qbGoalBox${hud.buildStatus.mode === 'building' ? ' isActive' : ''}`}
+                    title="แตะเพื่อดูหรือเปลี่ยนเป้าหมายก่อสร้าง"
+                    onClick={() => openModal({ type: 'buildings' })}
+                  >
+                    <div className="qbGoalHead">
+                      <span className="qbGoalTitle">
+                        {hud.buildStatus.mode === 'building'
+                          ? `🔨 กำลัง${hud.buildStatus.upgrade ? 'อัปเกรด' : 'สร้าง'}: ${hud.buildStatus.title}`
+                          : `📐 เป้าหมาย${hud.buildStatus.upgrade ? 'อัปเกรด' : 'สร้าง'}: ${hud.buildStatus.title}${
+                              hud.buildStatus.pinned ? ' 📌' : ''
+                            }`}
+                      </span>
+                      <span className="qbGoalPct">
+                        {hud.buildStatus.mode === 'paused' ? '⏸️ หยุด' : `${hud.buildStatus.pct}%`}
+                      </span>
+                    </div>
+                    {hud.buildStatus.reqs && hud.buildStatus.reqs.length > 0 && (
+                      <div className="qbReqs">
+                        {hud.buildStatus.reqs.map((r, idx) => (
+                          <span key={idx} className={r.ok ? 'ok' : ''}>
+                            {r.icon} {r.have}/{r.need}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div className="qbProg">
+                      <div
+                        className={`qbProgFill${hud.buildStatus.mode === 'building' ? ' isBuilding' : ''}`}
+                        style={{ width: `${Math.max(4, hud.buildStatus.pct)}%` }}
+                      />
+                    </div>
+                  </button>
+                ) : (
+                  hud.subGoalText &&
+                  hud.subGoalText !== hud.questText && (
+                    <div className="qbGoal">{hud.subGoalText}</div>
+                  )
                 )}
               </div>
               <div
@@ -655,7 +700,11 @@ export default function App() {
       )}
 
       {engine && modal?.type === 'buildings' && (
-        <BuildingsModal engine={engine} onClose={() => closeModal(false)} />
+        <BuildingsModal
+          engine={engine}
+          onClose={() => closeModal(false)}
+          onRefresh={forceRefresh}
+        />
       )}
 
       {engine && modal?.type === 'gear' && (
@@ -688,6 +737,7 @@ export default function App() {
           lastSaveInfo={hud.lastSaveInfo}
           spd={hud.spd}
           xrOn={hud.xrOn}
+          labelMode={hud.labelMode}
           isFullscreen={isFullscreen}
           onToggleFullscreen={toggleFullscreen}
           onRefresh={forceRefresh}

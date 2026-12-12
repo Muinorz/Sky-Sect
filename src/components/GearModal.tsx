@@ -112,72 +112,36 @@ export function GearModal({
           </div>
 
           {recentPull.length > 0 && (
-            <div
-              style={{
-                background: 'rgba(20,10,4,0.72)',
-                border: '1px solid #ffd26a',
-                borderRadius: 9,
-                padding: '5px 8px',
-                marginBottom: 5,
-                textAlign: 'left',
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  fontSize: 10.5,
-                  fontWeight: 700,
-                  color: '#ffe28a',
-                  marginBottom: 3,
-                }}
-              >
+            <div className="recentPullBox">
+              <div className="recentPullHead">
                 <span>🎁 สุ่มล่าสุด ({recentPull.length} ชิ้น)</span>
                 <button
                   type="button"
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: '#e8d7b6',
-                    cursor: 'pointer',
-                    fontSize: 11,
-                    padding: 0,
-                  }}
+                  className="recentPullHide"
                   onClick={() => setRecentPull([])}
                 >
                   ✕ ซ่อน
                 </button>
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              <div className="recentPullChips">
                 {recentPull.map((it) => {
                   const rc = GEAR_RARITY_COLOR[it.rarity];
                   const check = targetD ? canEquipGear(targetD, it) : { ok: true };
                   return (
                     <div
                       key={it.id}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        padding: '2px 6px',
-                        borderRadius: 6,
-                        border: `1px solid ${rc}`,
-                        background: 'rgba(54,34,16,0.6)',
-                        fontSize: 10.5,
-                      }}
+                      className="recentPullChip"
+                      style={{ borderColor: rc }}
                     >
                       <b style={{ color: rc }}>
                         {it.icon} {it.name}
                       </b>
-                      <span style={{ opacity: 0.85, fontSize: 9.5 }}>
-                        [{GEAR_RARITY_NAME[it.rarity]}]
-                      </span>
+                      <span className="recentPullRar">[{GEAR_RARITY_NAME[it.rarity]}]</span>
                       {targetD && (
                         <button
                           type="button"
                           className="btn sm"
-                          style={{ margin: 0, padding: '1px 6px', fontSize: 9.5 }}
+                          style={{ margin: 0, padding: '1px 5px', fontSize: 9.5 }}
                           disabled={!check.ok}
                           title={check.reason}
                           onClick={() => handleEquip(it.id)}
@@ -195,18 +159,43 @@ export function GearModal({
           <div className="cardSection">
             <div className="cardSecHead">
               <span>🎒 คลังยุทธภัณฑ์ ({inv.length} ชิ้น)</span>
-              <button
-                type="button"
-                className="btn sec sm"
-                style={{ margin: 0, padding: '2px 8px', fontSize: 10.5 }}
-                onClick={() => {
-                  engine.salvageLowGear(0);
-                  setPage(0);
-                  onRefresh();
-                }}
-              >
-                ♻️ ย่อยธรรมดา
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                {totalPages > 1 && (
+                  <div className="inlinePager">
+                    <button
+                      type="button"
+                      className="btn sec sm"
+                      disabled={safePage <= 0}
+                      onClick={() => setPage((p) => Math.max(0, p - 1))}
+                    >
+                      ◀
+                    </button>
+                    <span>
+                      {safePage + 1}/{totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn sec sm"
+                      disabled={safePage >= totalPages - 1}
+                      onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+                    >
+                      ▶
+                    </button>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className="btn sec sm"
+                  style={{ margin: 0, padding: '2px 8px', fontSize: 10 }}
+                  onClick={() => {
+                    engine.salvageLowGear(0);
+                    setPage(0);
+                    onRefresh();
+                  }}
+                >
+                  ♻️ ย่อยธรรมดา
+                </button>
+              </div>
             </div>
 
             <div className="gearToolbar" style={{ marginTop: 0 }}>
@@ -314,30 +303,6 @@ export function GearModal({
                   </div>
                 );
               })}
-            </div>
-          )}
-
-          {totalPages > 1 && (
-            <div className="gearPager">
-              <button
-                type="button"
-                className="btn sec sm"
-                disabled={safePage <= 0}
-                onClick={() => setPage((p) => Math.max(0, p - 1))}
-              >
-                ◀ ก่อนหน้า
-              </button>
-              <span>
-                หน้า {safePage + 1} / {totalPages} ({filtered.length} ชิ้น)
-              </span>
-              <button
-                type="button"
-                className="btn sec sm"
-                disabled={safePage >= totalPages - 1}
-                onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-              >
-                ถัดไป ▶
-              </button>
             </div>
           )}
           </div>

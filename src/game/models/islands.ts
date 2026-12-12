@@ -30,10 +30,11 @@ export function buildTileMesh(
   const dist = Math.hypot(x, z);
   const meadowPalette = [0x6e9f48, 0x77a84f, 0x679642, 0x7eb056, 0x6c9b46];
   const grassCol = meadowPalette[Math.abs((i * 7 + j * 13) % meadowPalette.length)];
-  const microStep = (Math.abs(i * 7 + j * 13) % 5) * 0.0009;
+  const stepIdx = (((i % 3) + 3) % 3) * 3 + (((j % 3) + 3) % 3);
+  const microStep = -0.024 + stepIdx * 0.003;
   const yaw = ((Math.abs(i * 11 + j * 5) % 6) / 6) * Math.PI * 0.5;
 
-  // Crisp hexagonal low-poly meadow turf cap (top sits at y ≈ 0)
+  // Crisp hexagonal low-poly meadow turf cap (top sits cleanly in [-0.024 .. 0])
   const topCap = mkMesh(
     gCyl(0.72, 0.67, 0.14, 6),
     grassCol,
@@ -50,6 +51,7 @@ export function buildTileMesh(
     }
   );
   topCap.rotation.y = yaw;
+  topCap.castShadow = false;
 
   // Rich earth stratum directly beneath turf
   const soilCol = (i + j) & 1 ? 0x6e543b : 0x634b34;
@@ -68,6 +70,7 @@ export function buildTileMesh(
     }
   );
   soil.rotation.y = yaw + 0.3;
+  soil.castShadow = false;
 
   // Faceted pentagonal cliff spire underneath
   const rockCol = (i * 3 + j) & 1 ? 0x7a654f : 0x6b5844;
@@ -143,7 +146,7 @@ export function buildTileMesh(
         gCyl(0.24, 0.26, 0.014, 8),
         0xcbc2ae,
         0,
-        0.005,
+        0.006,
         0,
         props,
         0,
@@ -156,7 +159,7 @@ export function buildTileMesh(
         [0, 0.32],
         [0, -0.32],
       ]) {
-        const arm = mkMesh(gBox(0.18, 0.012, 0.18), pick(stoneCols), sx, 0.004, sz, props, 0, { roughness: 0.9, tex: 'stone' });
+        const arm = mkMesh(gBox(0.18, 0.012, 0.18), pick(stoneCols), sx, 0.002, sz, props, 0, { roughness: 0.9, tex: 'stone' });
         arm.castShadow = false;
       }
     } else {
@@ -168,7 +171,7 @@ export function buildTileMesh(
           gBox(mi === 0 ? 0.3 : 0.24, 0.012, mj === 0 ? 0.3 : 0.24),
           pick(stoneCols),
           px,
-          0.004,
+          0.004 + (s + 1) * 0.0025,
           pz,
           props,
           0,
@@ -446,7 +449,7 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
     mkMesh(gOcta(0.026, 0), 0xa89f8c, px, 0.184, pz, scene, 0, { tex: 'stone' });
   }
 
-  mkMesh(gCyl(0.42, 0.42, 0.03, 8), 0x3ac0ff, FX, 0.106, FZ, scene, 0x0d6890, {
+  const pool = mkMesh(gCyl(0.42, 0.42, 0.03, 8), 0x3ac0ff, FX, 0.106, FZ, scene, 0x0d6890, {
     roughness: 0.1,
     metalness: 0.22,
     clearcoat: 0.9,
@@ -454,6 +457,8 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
     opacity: 0.9,
     tex: 'none',
   });
+  pool.castShadow = false;
+  pool.renderOrder = 1;
 
   // Low-poly lily pads & geometric lotus flowers
   for (const [lx, lz, sc] of [
@@ -513,6 +518,7 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   );
   str.receiveShadow = true;
   str.castShadow = false;
+  str.renderOrder = 1;
 
   // Angular low-poly stones bordering the spirit stream
   for (const s of [-1, 1]) {
@@ -545,6 +551,7 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
     { roughness: 0.16, metalness: 0.12, transparent: true, opacity: 0.86, tex: 'none' }
   );
   fall.castShadow = false;
+  fall.renderOrder = 2;
 
   const drops: THREE.Mesh[] = [];
   for (let i = 0; i < 10; i++) {
@@ -556,7 +563,7 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
       FZ + rnd(-0.14, 0.14),
       scene,
       0x5599bb,
-      { roughness: 0.2, metalness: 0.05, transparent: true, opacity: 0.85, tex: 'none' }
+      { roughness: 0.2, metalness: 0.05, tex: 'none' }
     );
     d.castShadow = false;
     drops.push(d);
@@ -638,8 +645,6 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
     metalness: 0,
     emissiveIntensity: 0.42,
     flatShading: true,
-    transparent: true,
-    opacity: 0.9,
     tex: 'none',
   });
   const horizonWispMat = pbrMat(0xe6eff6, 0x9ab4c8, {
@@ -669,6 +674,7 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
     mesh.rotation.set(rnd(-0.1, 0.1), rnd(0, Math.PI), rnd(-0.1, 0.1));
     mesh.castShadow = false;
     mesh.receiveShadow = false;
+    if (isWisp) mesh.renderOrder = 10 + h;
     horizonGroup.add(mesh);
     horizonPuffs.push({
       mesh,
@@ -720,7 +726,8 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
       cMidTmp.copy(cTmp).lerp(darkEarth, 0.68);
 
       const h = 1.05 + (((Math.abs(i * 13 + j * 7 + zi * 3) % 10) / 9) * 1.35);
-      const topStep = (Math.abs(i * 7 + j * 13) % 5) * 0.0012;
+      const stepIdx = (((i % 3) + 3) % 3) * 3 + (((j % 3) + 3) % 3);
+      const topStep = -0.024 + stepIdx * 0.003;
       q4.setFromAxisAngle(yAxis, ((Math.abs(i * 5 + j * 9) % 6) / 6) * 0.42);
       sVec.set(1, 1, 1);
       pVec.set(i, cy - 0.08 + topStep, j);
@@ -898,9 +905,8 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
       metalness: 0,
       emissiveIntensity: 0.45,
       flatShading: true,
-      transparent: true,
-      opacity: 0.95,
       tex: 'none',
+      unique: true,
     });
     const wispMistMat = pbrMat(0xeef6fc, 0x9cb8cc, {
       roughness: 0.95,
@@ -911,6 +917,7 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
       opacity: 0.68,
       depthWrite: false,
       tex: 'none',
+      unique: true,
     });
 
     // Inner dense mist canopy hiding the plateau & monsters completely
@@ -930,6 +937,7 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
       mesh.rotation.set(rnd(-0.15, 0.15), rnd(0, Math.PI), rnd(-0.15, 0.15));
       mesh.castShadow = false;
       mesh.receiveShadow = false;
+      mesh.renderOrder = 20 + k;
       mist.add(mesh);
       puffs.push({
         mesh,
@@ -961,6 +969,7 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
       mesh.rotation.y = a;
       mesh.castShadow = false;
       mesh.receiveShadow = false;
+      mesh.renderOrder = 40 + k;
       mist.add(mesh);
       puffs.push({
         mesh,
@@ -986,9 +995,10 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
       0,
       mist,
       0x587896,
-      { roughness: 0.7, transparent: true, opacity: 0.55, depthWrite: false, tex: 'none' }
+      { roughness: 0.7, transparent: true, opacity: 0.55, depthWrite: false, tex: 'none', unique: true }
     );
     mistRing.rotation.x = Math.PI / 2;
+    mistRing.renderOrder = 60;
 
     zones[zi] = {
       zi,
@@ -1025,7 +1035,14 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
       zv.mist.position.set(zv.center[0], zv.center[1] + riseY, zv.center[2]);
       zv.mist.rotation.y = time * 0.05 * (zv.zi & 1 ? -1 : 1);
 
-      zv.coreMats[0].opacity = 0.95 * zv.mistAmt;
+      const coreMat = zv.coreMats[0];
+      const wantTrans = zv.mistAmt < 0.985;
+      if (coreMat.transparent !== wantTrans) {
+        coreMat.transparent = wantTrans;
+        coreMat.depthWrite = !wantTrans;
+        coreMat.needsUpdate = true;
+      }
+      coreMat.opacity = wantTrans ? 0.95 * zv.mistAmt : 1;
       zv.coreMats[1].opacity = 0.68 * zv.mistAmt;
       zv.coreMats[2].opacity = 0.55 * zv.mistAmt;
 

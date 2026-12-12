@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { zoneUnlockLv } from '../game/constants';
-import type { SkySectEngine } from '../game/engine';
+import type { SectLabelMode, SkySectEngine } from '../game/engine';
 
 interface ManageModalProps {
   engine: SkySectEngine;
@@ -8,8 +8,11 @@ interface ManageModalProps {
   onRefresh: () => void;
 }
 
+const ZONE_PAGE_SIZE = 4;
+
 export function ManageModal({ engine, onClose, onRefresh }: ManageModalProps) {
   const [tab, setTab] = useState(0);
+  const [zonePage, setZonePage] = useState(0);
   const st = engine.sect.st;
   const el = engine.sect.el_();
   const dr = engine.sect.drm();
@@ -248,10 +251,41 @@ export function ManageModal({ engine, onClose, onRefresh }: ManageModalProps) {
 
             <div className="cardSection">
               <div className="cardSecHead">
-                <span>🐉 รายชื่อหมู่เกาะอสูรและแดนหมอกนิรันดร์</span>
+                <span>🐉 หมู่เกาะอสูร ({engine.sect.IS.length} แห่ง)</span>
+                {engine.sect.IS.length > ZONE_PAGE_SIZE && (() => {
+                  const totalZonePages = Math.max(1, Math.ceil(engine.sect.IS.length / ZONE_PAGE_SIZE));
+                  const safeZP = Math.min(zonePage, totalZonePages - 1);
+                  return (
+                    <div className="inlinePager">
+                      <button
+                        type="button"
+                        className="btn sec sm"
+                        disabled={safeZP <= 0}
+                        onClick={() => setZonePage((p) => Math.max(0, p - 1))}
+                      >
+                        ◀
+                      </button>
+                      <span>
+                        {safeZP + 1}/{totalZonePages}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn sec sm"
+                        disabled={safeZP >= totalZonePages - 1}
+                        onClick={() => setZonePage((p) => Math.min(totalZonePages - 1, p + 1))}
+                      >
+                        ▶
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
               <div className="zoneGrid" style={{ marginTop: 0 }}>
-                {engine.sect.IS.map((z, i) => {
+                {(() => {
+                  const totalZonePages = Math.max(1, Math.ceil(engine.sect.IS.length / ZONE_PAGE_SIZE));
+                  const safeZP = Math.min(zonePage, totalZonePages - 1);
+                  return engine.sect.IS.slice(safeZP * ZONE_PAGE_SIZE, (safeZP + 1) * ZONE_PAGE_SIZE).map((z, idx) => {
+                  const i = safeZP * ZONE_PAGE_SIZE + idx;
                   const locked = i >= st.un;
                   const hp = engine.sect.bossHP[i]?.[0]?.hp ?? 0;
                   const full = z.hp * (st.m[i] ?? 1);
@@ -298,7 +332,8 @@ export function ManageModal({ engine, onClose, onRefresh }: ManageModalProps) {
                       )}
                     </div>
                   );
-                })}
+                });
+                })()}
               </div>
             </div>
           </>
@@ -321,6 +356,7 @@ interface SettingsModalProps {
   lastSaveInfo: string;
   spd: number;
   xrOn: boolean;
+  labelMode: SectLabelMode;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
   onRefresh: () => void;
@@ -333,6 +369,7 @@ export function SettingsModal({
   lastSaveInfo,
   spd,
   xrOn,
+  labelMode,
   isFullscreen,
   onToggleFullscreen,
   onRefresh,
@@ -407,6 +444,23 @@ export function SettingsModal({
                 onClick={() => syncAudio(mvol, svol, !mute)}
               >
                 {mute ? 'ปิดเสียง' : 'เปิดเสียง'}
+              </button>
+            </div>
+            <div className="setToggleItem" style={{ gridColumn: 'span 2' }}>
+              <span>🏷️ ป้ายบนเกาะ</span>
+              <button
+                type="button"
+                className={`btn sm${labelMode === 'off' ? ' sec' : ''}`}
+                onClick={() => {
+                  engine.cycleLabelMode();
+                  onRefresh();
+                }}
+              >
+                {labelMode === 'clean'
+                  ? 'กระชับ (แนะนำ)'
+                  : labelMode === 'off'
+                    ? 'ซ่อน'
+                    : 'ทั้งหมด'}
               </button>
             </div>
           </div>

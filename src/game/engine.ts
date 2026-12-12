@@ -1,12 +1,34 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { AudioEngine } from './audio';
-import { BUILDING_INFO, COST, ERA, FN, RT, zoneUnlockLv } from './constants';
+import { BUILDING_INFO, COST, ERA, FN, NBIC, RT, zoneUnlockLv } from './constants';
 import { setMaxAnisotropy } from './materials';
 import { FxSystem } from './models/fx';
 import { SectSystem } from './sect';
 import { WorldState } from './world';
 import type { BuildingEntry, DiscipleData, GearItem, GearSlot, SaveData } from '../types/game';
+
+export type SectLabelMode = 'clean' | 'off' | 'full';
+
+export interface BuildTargetReq {
+  icon: string;
+  have: number;
+  need: number;
+  ok: boolean;
+}
+
+export interface BuildTargetStatus {
+  mode: 'building' | 'waiting' | 'paused';
+  t?: number;
+  lv?: number;
+  title: string;
+  upgrade: boolean;
+  pct: number;
+  pinned: boolean;
+  autoBuild: boolean;
+  builderName?: string;
+  reqs?: BuildTargetReq[];
+}
 
 export interface HudSnapshot {
   run: boolean;
@@ -27,6 +49,7 @@ export interface HudSnapshot {
   eliteCap: number;
   spd: number;
   xrOn: boolean;
+  labelMode: SectLabelMode;
   camMode: 'pan' | 'orbit';
   viewIsl: number;
   zoneIdx: number;
@@ -38,6 +61,7 @@ export interface HudSnapshot {
   questReward: number;
   questDone: boolean;
   subGoalText: string;
+  buildStatus: BuildTargetStatus | null;
   savingFlash: boolean;
   saveExists: boolean;
   saveSummary: string;
@@ -128,6 +152,7 @@ export class SkySectEngine {
   public qi = 0;
   public won = 0;
   public xrOn = true;
+  public labelMode: SectLabelMode = 'clean';
   public camMode: 'pan' | 'orbit' = 'pan';
 
   // Camera state: expanded close zoom [0.12 .. 1.75] + smooth pan
@@ -158,6 +183,9 @@ export class SkySectEngine {
   private popCount = 0;
   private lastToastTime: Record<string, number> = {};
   private spHeight = 72;
+  private hoverX = -9999;
+  private hoverY = -9999;
+  private hoverActive = false;
 
   // Reusable projection vector for floating pops / tap rescue / overhead labels & picking
   private _proj = new THREE.Vector3();
@@ -173,6 +201,12 @@ export class SkySectEngine {
   private bldLabelVisible = false;
   private bldLastTitle = '';
   private bldLastSub = '';
+  private buildJobEl!: HTMLDivElement;
+  private buildJobTitleEl!: HTMLDivElement;
+  private buildJobFillEl!: HTMLDivElement;
+  private buildJobVisible = false;
+  private buildJobLastTitle = '';
+  private buildJobLastPct = '';
   private selectedBuilding: {
     key: string;
     title: string;
@@ -186,18 +220,17 @@ export class SkySectEngine {
   } | null = null;
   private labelPool: {
     el: HTMLDivElement;
+    badgeEl: HTMLSpanElement;
     iconEl: HTMLSpanElement;
     nameEl: HTMLSpanElement;
-    subEl: HTMLDivElement;
     hpWrapEl: HTMLDivElement;
     hpNumEl: HTMLDivElement;
     hpFillEl: HTMLDivElement;
+    lastBadge: string;
     lastIcon: string;
     lastName: string;
-    lastSub: string;
     lastColor: string;
     lastMaster: boolean;
-    lastAtk: boolean;
     lastHpShow: boolean;
     lastHpNumShow: boolean;
     lastHpNum: string;
@@ -205,6 +238,17 @@ export class SkySectEngine {
     lastHpState: number;
     active: boolean;
   }[] = [];
+  private actPopPool: {
+    el: HTMLDivElement;
+    lastText: string;
+    lastAtk: boolean;
+    lastOp: string;
+    active: boolean;
+  }[] = [];
+  private actorPopState = new Map<
+    string,
+    { lastKey: string; text: string; isAtk: boolean; t: number; dur: number; cd: number }
+  >();
   private hpBarPool: {
     el: HTMLDivElement;
     titleEl: HTMLDivElement;
@@ -246,6 +290,10 @@ export class SkySectEngine {
         seed = q.seed >>> 0;
       }
       this.xrOn = localStorage.getItem('skyisl_xr') !== '0';
+      const savedLbl = localStorage.getItem('skyisl_lbl');
+      if (savedLbl === 'clean' || savedLbl === 'off' || savedLbl === 'full') {
+        this.labelMode = savedLbl;
+      }
     } catch {
       // ignore
     }
@@ -289,6 +337,19 @@ export class SkySectEngine {
     this.bldLabelEl.appendChild(this.bldTitleEl);
     this.bldLabelEl.appendChild(this.bldSubEl);
     this.labelRoot.appendChild(this.bldLabelEl);
+
+    this.buildJobEl = document.createElement('div');
+    this.buildJobEl.id = 'buildJobLabel';
+    this.buildJobTitleEl = document.createElement('div');
+    this.buildJobTitleEl.className = 'bjTitle';
+    const bjTrack = document.createElement('div');
+    bjTrack.className = 'bjTrack';
+    this.buildJobFillEl = document.createElement('div');
+    this.buildJobFillEl.className = 'bjFill';
+    bjTrack.appendChild(this.buildJobFillEl);
+    this.buildJobEl.appendChild(this.buildJobTitleEl);
+    this.buildJobEl.appendChild(bjTrack);
+    this.labelRoot.appendChild(this.buildJobEl);
 
     this.dmgRoot = document.createElement('div');
     this.dmgRoot.id = 'dmgLayer';
@@ -354,7 +415,9 @@ export class SkySectEngine {
       sfxBuild: () => {
         if (this.run) this.audio.sfx('build');
       },
-      getNbProposal: (canBuild) => this.sect.nbProposal(canBuild),
+      getNbProposal: (canBuild, requestedType) => this.sect.nbProposal(canBuild, requestedType),
+      isAutoBuildEnabled: () => !!this.sect.st.au[2],
+      onBuildComplete: (t) => this.sect.onBuildComplete(t),
       getRestFlag: () => !!this.sect.st.rest,
       getBuildSpeedBonus: () => this.sect.crf(),
       onExpandShadowFit: () => this.shadowFit(),
@@ -458,6 +521,21 @@ export class SkySectEngine {
     this.emitHud();
   }
 
+  private getZoomOutRatio(): number {
+    const w = this._fw || this.container.clientWidth || window.innerWidth;
+    const h = this._fh || this.container.clientHeight || window.innerHeight;
+    const a = w / Math.max(1, h);
+    const refSpan = a < 1 ? 16.8 : 21 * a;
+    const curSpan = Math.max(1, this.cam.right - this.cam.left);
+    return curSpan / refSpan;
+  }
+
+  private getUiLabelScale(): number {
+    const r = this.getZoomOutRatio();
+    if (r <= 1.0) return 1;
+    return Math.max(0.52, Math.min(1, 1 / Math.pow(r, 0.78)));
+  }
+
   public toggleCamMode(): void {
     this.camMode = this.camMode === 'pan' ? 'orbit' : 'pan';
     this.emitHud();
@@ -515,6 +593,11 @@ export class SkySectEngine {
     };
 
     const onMove = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && pts.size === 0) {
+        this.hoverX = e.clientX;
+        this.hoverY = e.clientY;
+        this.hoverActive = e.target === dom;
+      }
       if (!pts.has(e.pointerId)) return;
       pts.set(e.pointerId, [e.clientX, e.clientY]);
       if (pts.size === 2) {
@@ -564,13 +647,24 @@ export class SkySectEngine {
     };
 
     const onContext = (e: MouseEvent) => e.preventDefault();
-    const onResize = () => this.fit(true);
+    const onPointerLeave = () => {
+      this.hoverActive = false;
+    };
+    const onResize = () => {
+      const prevW = this._fw;
+      const prevH = this._fh;
+      this.fit(false);
+      if (this._fw !== prevW || this._fh !== prevH) {
+        this.renderer.render(this.scene, this.cam);
+      }
+    };
     const onVisibility = () => {
       if (document.hidden) this.saveGame(false);
     };
     const onPageHide = () => this.saveGame(false);
 
     dom.addEventListener('pointerdown', onDown);
+    dom.addEventListener('pointerleave', onPointerLeave);
     dom.addEventListener('contextmenu', onContext);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
@@ -582,6 +676,7 @@ export class SkySectEngine {
 
     this.cleanupListeners = () => {
       dom.removeEventListener('pointerdown', onDown);
+      dom.removeEventListener('pointerleave', onPointerLeave);
       dom.removeEventListener('contextmenu', onContext);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
@@ -928,25 +1023,32 @@ export class SkySectEngine {
   }
 
   public pop(x: number, z: number, text: string): void {
-    if (this.popCount >= 5) return;
+    const zoomR = this.getZoomOutRatio();
+    if (this.labelMode === 'off' && text.length <= 4) return;
+    if (zoomR >= 1.32 && text.length <= 4) return;
+    if (this.popCount >= 3) return;
     this.popCount++;
-    setTimeout(() => this.popCount--, 1000);
+    setTimeout(() => this.popCount--, 850);
     this._proj.set(x, 1.5, z).project(this.cam);
+    if (this._proj.z < -1 || this._proj.z > 1) return;
     const d = document.createElement('div');
     d.textContent = text;
     d.style.cssText = `position:fixed;left:${((this._proj.x + 1) / 2) * window.innerWidth}px;top:${
       ((1 - this._proj.y) / 2) * window.innerHeight
-    }px;font:700 ${text.length > 4 ? 11 : 15}px/1 "Noto Sans Thai",sans-serif;color:#fff6d8;text-shadow:0 1px 0 #000,0 2px 6px rgba(0,0,0,.75);white-space:nowrap;translate:-50% 0;pointer-events:none;transition:all 1s;z-index:5`;
+    }px;font:700 ${text.length > 4 ? 10.5 : 13.5}px/1 "Noto Sans Thai",sans-serif;color:#fff6d8;text-shadow:0 1px 0 #000,0 2px 5px rgba(0,0,0,.72);white-space:nowrap;translate:-50% 0;pointer-events:none;transition:all 0.85s;z-index:5`;
     document.body.appendChild(d);
     requestAnimationFrame(() => {
-      d.style.transform = 'translateY(-36px)';
+      d.style.transform = 'translateY(-28px)';
       d.style.opacity = '0';
     });
-    setTimeout(() => d.remove(), 1050);
+    setTimeout(() => d.remove(), 900);
   }
 
   public emitDamage(x: number, y: number, z: number, text: string, kind: 'player' | 'crit' | 'enemy' | 'skill'): void {
     if (!this.run) return;
+    const zoomR = this.getZoomOutRatio();
+    if (zoomR >= 1.38 && (kind === 'player' || kind === 'enemy') && Math.random() < 0.72) return;
+    if (zoomR >= 1.52 && kind === 'skill' && Math.random() < 0.5) return;
     this._proj.set(x, y, z).project(this.cam);
     if (this._proj.z < -1 || this._proj.z > 1 || Math.abs(this._proj.x) > 1.15 || Math.abs(this._proj.y) > 1.15) return;
 
@@ -1172,6 +1274,16 @@ export class SkySectEngine {
     this.emitHud();
   }
 
+  public cycleLabelMode(): void {
+    this.labelMode = this.labelMode === 'clean' ? 'off' : this.labelMode === 'off' ? 'full' : 'clean';
+    try {
+      localStorage.setItem('skyisl_lbl', this.labelMode);
+    } catch {
+      // ignore
+    }
+    this.emitHud();
+  }
+
   public focusZone(vi: number): void {
     const z = this.sect.IS[vi];
     if (!z) return;
@@ -1273,7 +1385,46 @@ export class SkySectEngine {
 
   public toggleAuto(idx: number): void {
     this.sect.st.au[idx] = this.sect.st.au[idx] ? 0 : 1;
+    if (idx === 2 && this.sect.st.au[2] && !this.world.job) {
+      this.world.pt = Math.min(this.world.pt, 0.25);
+    }
     this.emitHud();
+  }
+
+  public setBuildGoal(t: number | null): void {
+    this.sect.setBuildGoal(t);
+    if (t != null && this.sect.st.au[2] && !this.world.job) {
+      this.world.plan(false, undefined);
+    }
+    this.emitHud();
+  }
+
+  public startBuildNow(t: number): boolean {
+    if (this.world.job) {
+      this.sect.setBuildGoal(t);
+      const bName = BUILDING_INFO[t]?.n || 'อาคาร';
+      this.toast(`📌 ตั้ง ${bName} เป็นเป้าหมายถัดไปหลังสร้างหลังนี้เสร็จ`);
+      this.emitHud();
+      return false;
+    }
+    const plan = this.sect.getBuildPlan(true, true, t);
+    if (!plan || !plan.ready) {
+      this.sect.setBuildGoal(t);
+      const bName = BUILDING_INFO[t]?.n || 'อาคาร';
+      this.toast(`📌 ตั้งเป้าหมาย: ${bName} (รอทรัพยากรครบจะสร้างให้อัตโนมัติ)`);
+      this.emitHud();
+      return false;
+    }
+    const started = this.world.plan(true, t);
+    if (started) {
+      this.sect.setBuildGoal(t);
+      const bName = BUILDING_INFO[t]?.n || 'อาคาร';
+      this.toast(`🔨 เริ่ม${plan.b ? 'อัปเกรด' : 'ก่อสร้าง'} ${bName} Lv.${plan.L}`);
+    } else {
+      this.toast('👷 ช่างก่อสร้างยังไม่ว่าง รอสักครู่');
+    }
+    this.emitHud();
+    return started;
   }
 
   public toggleRaid(): void {
@@ -1514,45 +1665,96 @@ export class SkySectEngine {
     this.sect.frStep(raw);
     this.world.xray(this.cam, this.xrOn);
     this.renderer.render(this.scene, this.cam);
-    this.updateActorLabels();
+    this.updateActorLabels(raw);
     this.updateDamagePops(raw);
+  }
+
+  private fmtCompactNum(n: number): string {
+    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+    if (n >= 1_000) return `${(n / 1_000).toFixed(n >= 10_000 ? 0 : 1).replace(/\.0$/, '')}K`;
+    return `${Math.round(n)}`;
+  }
+
+  private fmtActorBadge(lv?: number, cp?: number, compact = false): string {
+    if (lv != null && cp != null) {
+      return compact ? `Lv.${lv}` : `Lv.${lv} ⚡${this.fmtCompactNum(cp)}`;
+    }
+    if (lv != null) return `Lv.${lv}`;
+    if (cp != null && !compact) return `⚡${this.fmtCompactNum(cp)}`;
+    return '';
+  }
+
+  private setPooledActPop(
+    slotIdx: number,
+    sx: number,
+    sy: number,
+    text: string,
+    isAtk: boolean,
+    scale: number,
+    opacity: number
+  ): number {
+    let slot = this.actPopPool[slotIdx];
+    if (!slot) {
+      const el = document.createElement('div');
+      el.className = 'actPop';
+      this.labelRoot.appendChild(el);
+      slot = {
+        el,
+        lastText: '',
+        lastAtk: false,
+        lastOp: '',
+        active: false,
+      };
+      this.actPopPool.push(slot);
+    }
+    if (slot.lastText !== text) {
+      slot.lastText = text;
+      slot.el.textContent = text;
+    }
+    if (slot.lastAtk !== isAtk) {
+      slot.lastAtk = isAtk;
+      slot.el.classList.toggle('isAtk', isAtk);
+    }
+    const opStr = opacity.toFixed(2);
+    if (slot.lastOp !== opStr) {
+      slot.lastOp = opStr;
+      slot.el.style.opacity = opStr;
+    }
+    if (!slot.active) {
+      slot.active = true;
+      slot.el.style.display = 'block';
+    }
+    slot.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(2)})`;
+    return slotIdx + 1;
   }
 
   private setPooledLabel(
     slotIdx: number,
-    wx: number,
-    wy: number,
-    wz: number,
+    sx: number,
+    sy: number,
+    badge: string,
     icon: string,
     name: string,
-    sub: string,
     color: string,
     isMaster: boolean,
-    isAtk: boolean,
     hpCur: number | null,
     hpMax: number | null,
     showHpNum: boolean,
-    vw: number,
-    vh: number
+    lblScale = 1
   ): number {
-    this._proj.set(wx, wy, wz).project(this.cam);
-    if (this._proj.z < -1 || this._proj.z > 1) return slotIdx;
-    const sx = (this._proj.x + 1) * 0.5 * vw;
-    const sy = (1 - this._proj.y) * 0.5 * vh;
-    if (sx < -60 || sx > vw + 60 || sy < -40 || sy > vh + 40) return slotIdx;
-
     let slot = this.labelPool[slotIdx];
     if (!slot) {
       const el = document.createElement('div');
       el.className = 'actorLbl';
       const top = document.createElement('div');
       top.className = 'actorTop';
+      const badgeEl = document.createElement('span');
+      badgeEl.className = 'actorBadge';
       const iconEl = document.createElement('span');
       const nameEl = document.createElement('span');
+      top.appendChild(badgeEl);
       top.appendChild(iconEl);
       top.appendChild(nameEl);
-      const subEl = document.createElement('div');
-      subEl.className = 'actorSub';
       const hpWrapEl = document.createElement('div');
       hpWrapEl.className = 'actorHpWrap';
       const hpNumEl = document.createElement('div');
@@ -1565,23 +1767,21 @@ export class SkySectEngine {
       hpWrapEl.appendChild(hpNumEl);
       hpWrapEl.appendChild(hpTrackEl);
       el.appendChild(top);
-      el.appendChild(subEl);
       el.appendChild(hpWrapEl);
       this.labelRoot.appendChild(el);
       slot = {
         el,
+        badgeEl,
         iconEl,
         nameEl,
-        subEl,
         hpWrapEl,
         hpNumEl,
         hpFillEl,
+        lastBadge: '',
         lastIcon: '',
         lastName: '',
-        lastSub: '',
         lastColor: '',
         lastMaster: false,
-        lastAtk: false,
         lastHpShow: false,
         lastHpNumShow: false,
         lastHpNum: '',
@@ -1592,6 +1792,10 @@ export class SkySectEngine {
       this.labelPool.push(slot);
     }
 
+    if (slot.lastBadge !== badge) {
+      slot.lastBadge = badge;
+      slot.badgeEl.textContent = badge;
+    }
     if (slot.lastIcon !== icon) {
       slot.lastIcon = icon;
       slot.iconEl.textContent = icon;
@@ -1600,10 +1804,6 @@ export class SkySectEngine {
       slot.lastName = name;
       slot.nameEl.textContent = name;
     }
-    if (slot.lastSub !== sub) {
-      slot.lastSub = sub;
-      slot.subEl.textContent = sub;
-    }
     if (slot.lastColor !== color) {
       slot.lastColor = color;
       slot.nameEl.style.color = color;
@@ -1611,10 +1811,6 @@ export class SkySectEngine {
     if (slot.lastMaster !== isMaster) {
       slot.lastMaster = isMaster;
       slot.el.classList.toggle('isMaster', isMaster);
-    }
-    if (slot.lastAtk !== isAtk) {
-      slot.lastAtk = isAtk;
-      slot.subEl.classList.toggle('isAtk', isAtk);
     }
 
     const hpShow = hpCur !== null && hpMax !== null && hpMax > 0;
@@ -1652,123 +1848,72 @@ export class SkySectEngine {
       slot.active = true;
       slot.el.style.display = 'flex';
     }
-    slot.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+    slot.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%) scale(${lblScale.toFixed(2)})`;
     return slotIdx + 1;
   }
 
-  private updateActorLabels(): void {
+  private updateActorLabels(rawDt = 0.016): void {
     let used = 0;
+    let actPopUsed = 0;
     const vw = this._fw || this.container.clientWidth || window.innerWidth;
     const vh = this._fh || this.container.clientHeight || window.innerHeight;
+    const zoomR = this.getZoomOutRatio();
+    const lblScale = this.getUiLabelScale();
+    const placedRects: { x1: number; y1: number; x2: number; y2: number }[] = [];
+    const overlapsPlaced = (x1: number, y1: number, x2: number, y2: number): boolean => {
+      for (let k = 0; k < placedRects.length; k++) {
+        const r = placedRects[k];
+        if (x1 < r.x2 && x2 > r.x1 && y1 < r.y2 && y2 > r.y1) return true;
+      }
+      return false;
+    };
 
-    if (this.run) {
-      // Show Master label whenever visible on screen (never show HP bar for Master)
+    // Detect hovered actor (Sect OR Raid) for on-demand full details (zero extra raycasting)
+    let hoveredKey = '';
+    if (this.run && this.hoverActive) {
+      const rect = this.renderer.domElement.getBoundingClientRect();
+      const hx = this.hoverX;
+      const hy = this.hoverY;
+      let bestDist = 30;
       if (this.sect.MA.grp.visible) {
         const mp = this.sect.MA.grp.position;
-        const mm = this.sect.getMasterMeta();
-        used = this.setPooledLabel(
-          used,
-          mp.x,
-          mp.y + 0.9,
-          mp.z,
-          mm.icon,
-          mm.name,
-          mm.activity,
-          mm.color,
-          true,
-          false,
-          null,
-          null,
-          false,
-          vw,
-          vh
-        );
-      }
-
-      // Show ALL on-screen Villagers, Sect Disciples, and Monster Island Raid Disciples freely
-      const vs = this.world.vs;
-      for (let i = 0; i < vs.length; i++) {
-        const v = vs[i];
-        const onSect = !v.hold && v.m.visible;
-        const onRaid = !!(v.hold && v.sx && v.sx.st === 'raid');
-        if (!onSect && !onRaid) continue;
-        const p = v.m.position;
-        const meta = this.sect.getActorMeta(v);
-        const yOff = onRaid ? 0.98 : v.wk ? 0.82 : 0.9;
-        let hpCur: number | null = null;
-        let hpMax: number | null = null;
-        let showHpNum = false;
-        if (!v.wk && v.sx) {
-          hpMax = this.sect.maxHpOf(v.sx);
-          hpCur = Math.max(0, v.sx.hp);
-          showHpNum = onRaid || v.sx.st === 'heal' || !!v.sx.ko || hpCur < hpMax * 0.995;
+        this._proj.set(mp.x, mp.y + 0.05, mp.z).project(this.cam);
+        this._proj2.set(mp.x, mp.y + 1.15, mp.z).project(this.cam);
+        if (this._proj.z >= -1 && this._proj.z <= 1) {
+          const ax = ((this._proj.x + 1) / 2) * rect.width + rect.left;
+          const ay = ((1 - this._proj.y) / 2) * rect.height + rect.top;
+          const bx = ((this._proj2.x + 1) / 2) * rect.width + rect.left;
+          const by = ((1 - this._proj2.y) / 2) * rect.height + rect.top;
+          const dd = this.pointSegDist(hx, hy, ax, ay, bx, by);
+          if (dd <= bestDist) {
+            bestDist = dd;
+            hoveredKey = 'master';
+          }
         }
-        used = this.setPooledLabel(
-          used,
-          p.x,
-          p.y + yOff,
-          p.z,
-          meta.icon,
-          meta.name,
-          meta.activity,
-          meta.color,
-          false,
-          !!meta.isAtk,
-          hpCur,
-          hpMax,
-          showHpNum,
-          vw,
-          vh
-        );
+      }
+      for (let i = 0; i < this.world.vs.length; i++) {
+        const v = this.world.vs[i];
+        const onSectVis = !v.hold && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+        const onRaidVis = !!(v.hold && v.sx && v.sx.st === 'raid');
+        if (!onSectVis && !onRaidVis) continue;
+        const p = v.av2?.grp.visible ? v.av2.grp.position : v.av2?.lod?.visible ? v.av2.lod.position : v.m.position;
+        this._proj.set(p.x, p.y + 0.04, p.z).project(this.cam);
+        this._proj2.set(p.x, p.y + (v.wk ? 1.05 : 1.15), p.z).project(this.cam);
+        if (this._proj.z < -1 || this._proj.z > 1) continue;
+        const ax = ((this._proj.x + 1) / 2) * rect.width + rect.left;
+        const ay = ((1 - this._proj.y) / 2) * rect.height + rect.top;
+        const bx = ((this._proj2.x + 1) / 2) * rect.width + rect.left;
+        const by = ((1 - this._proj2.y) / 2) * rect.height + rect.top;
+        const dd = this.pointSegDist(hx, hy, ax, ay, bx, by);
+        if (dd <= bestDist) {
+          bestDist = dd;
+          hoveredKey = `v_${i}`;
+        }
       }
     }
 
-    for (let i = used; i < this.labelPool.length; i++) {
-      const slot = this.labelPool[i];
-      if (slot.active) {
-        slot.active = false;
-        slot.el.style.display = 'none';
-      }
-    }
-
-    // Monster & Boss overhead HP bars (always crisp above meshes)
-    let hpUsed = 0;
-    if (this.run) {
-      for (const b of this.sect.bms) {
-        if (!b.visible) continue;
-        const zi = b.userData.i as number;
-        const hp = this.sect.bossHP[zi]?.[b.userData.k]?.hp ?? 0;
-        if (hp <= 0) continue;
-        const maxHp = Math.max(1, (this.sect.IS[zi]?.hp || 1) * (this.sect.st.m[zi] || 1));
-        const pct = `${Math.max(2, Math.min(100, (hp / maxHp) * 100)).toFixed(1)}%`;
-        const title = `🐉 ${Math.ceil(hp).toLocaleString('en')} / ${Math.ceil(maxHp).toLocaleString('en')}`;
-        hpUsed = this.setPooledHpBar(hpUsed, b.position.x, b.position.y + 1.54, b.position.z, title, pct, true, false, vw, vh);
-      }
-
-      for (const m of this.sect.mnm) {
-        if (!m.visible) continue;
-        const zi = m.userData.i as number;
-        const k = m.userData.k as number;
-        const mnState = this.sect.MN[zi]?.[k];
-        const hp = mnState?.hp ?? 0;
-        if (hp <= 0) continue;
-        const maxHp = Math.max(1, (mnState?.mh || 1) * (this.sect.st.m[zi] || 1));
-        const pct = `${Math.max(2, Math.min(100, (hp / maxHp) * 100)).toFixed(1)}%`;
-        const isElite = (k & 1) !== 0;
-        const title = `${isElite ? '👹 ' : ''}${Math.ceil(hp).toLocaleString('en')}`;
-        hpUsed = this.setPooledHpBar(hpUsed, m.position.x, m.position.y + 0.9, m.position.z, title, pct, false, isElite, vw, vh);
-      }
-    }
-    for (let i = hpUsed; i < this.hpBarPool.length; i++) {
-      const slot = this.hpBarPool[i];
-      if (slot.active) {
-        slot.active = false;
-        slot.el.style.display = 'none';
-      }
-    }
-
-    // Always-on-top HTML Sect Hall label so no 3D roof/building ever blocks it
-    let showHall = this.run && this.sect.hall.visible && this.selectedBuilding?.key !== 'hall';
+    // Reserve screen rects for Hall Banner & Selected Building Popup before placing labels
+    let showHall = this.run && this.sect.hall.visible && this.selectedBuilding?.key !== 'hall' && this.labelMode !== 'off' && zoomR < 1.56;
     if (showHall) {
       this._proj.set(this.world.BX, 2.35, this.world.BZ).project(this.cam);
       const sx = (this._proj.x + 1) * 0.5 * vw;
@@ -1780,7 +1925,8 @@ export class SkySectEngine {
           this.hallLabelVisible = true;
           this.hallLabelEl.style.display = 'block';
         }
-        this.hallLabelEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+        this.hallLabelEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%) scale(${lblScale.toFixed(2)})`;
+        placedRects.push({ x1: sx - 72 * lblScale, y1: sy - 26 * lblScale, x2: sx + 72 * lblScale, y2: sy + 4 });
       }
     }
     if (!showHall && this.hallLabelVisible) {
@@ -1788,7 +1934,6 @@ export class SkySectEngine {
       this.hallLabelEl.style.display = 'none';
     }
 
-    // Selected building / object label rendered above all 3D geometry
     const sb = this.run ? this.selectedBuilding : null;
     let showBld = false;
     if (sb) {
@@ -1844,13 +1989,496 @@ export class SkySectEngine {
             this.bldLabelVisible = true;
             this.bldLabelEl.style.display = 'flex';
           }
-          this.bldLabelEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          this.bldLabelEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%) scale(${lblScale.toFixed(2)})`;
+          placedRects.push({ x1: sx - 94 * lblScale, y1: sy - 46 * lblScale, x2: sx + 94 * lblScale, y2: sy + 6 });
         }
       }
     }
     if (!showBld && this.bldLabelVisible) {
       this.bldLabelVisible = false;
       this.bldLabelEl.style.display = 'none';
+    }
+
+    // Active 3D construction progress badge above scaffold on Sect Island
+    const activeBuild = this.run && this.sect.v === 0 && this.labelMode !== 'off' && zoomR < 1.52 ? this.world.getActiveBuildProgress() : null;
+    let showBuildJob = false;
+    if (activeBuild) {
+      this._proj.set(activeBuild.x, 1.38, activeBuild.z).project(this.cam);
+      const sx = (this._proj.x + 1) * 0.5 * vw;
+      const sy = (1 - this._proj.y) * 0.5 * vh;
+      if (this._proj.z >= -1 && this._proj.z <= 1 && sx >= -120 && sx <= vw + 120 && sy >= -40 && sy <= vh + 40) {
+        showBuildJob = true;
+        const txt = `🔨 ${activeBuild.upgrade ? 'อัปเกรด' : 'สร้าง'} ${activeBuild.title} · ${activeBuild.pct}%`;
+        const pctStr = `${activeBuild.pct}%`;
+        if (this.buildJobLastTitle !== txt) {
+          this.buildJobLastTitle = txt;
+          this.buildJobTitleEl.textContent = txt;
+        }
+        if (this.buildJobLastPct !== pctStr) {
+          this.buildJobLastPct = pctStr;
+          this.buildJobFillEl.style.width = pctStr;
+        }
+        if (!this.buildJobVisible) {
+          this.buildJobVisible = true;
+          this.buildJobEl.style.display = 'flex';
+        }
+        this.buildJobEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%) scale(${lblScale.toFixed(2)})`;
+        placedRects.push({ x1: sx - 82 * lblScale, y1: sy - 32 * lblScale, x2: sx + 82 * lblScale, y2: sy + 4 });
+      }
+    }
+    if (!showBuildJob && this.buildJobVisible) {
+      this.buildJobVisible = false;
+      this.buildJobEl.style.display = 'none';
+    }
+
+    // Advance floating activity pop-up timers
+    this.actorPopState.forEach((st) => {
+      if (st.t > 0) st.t = Math.max(0, st.t - rawDt);
+      if (st.cd > 0) st.cd = Math.max(0, st.cd - rawDt);
+    });
+
+    if (this.run) {
+      const mode = this.labelMode;
+      const compactBadge = zoomR >= 1.38;
+      type LabelCand = {
+        actorKey: string;
+        sx: number;
+        sy: number;
+        badge: string;
+        icon: string;
+        name: string;
+        activity: string;
+        popKey: string;
+        color: string;
+        isMaster: boolean;
+        isAtk: boolean;
+        allowAutoPop: boolean;
+        hpCur: number | null;
+        hpMax: number | null;
+        showHpNum: boolean;
+        prio: number;
+        centerDist: number;
+        isHovered: boolean;
+      };
+      const sectCandidates: LabelCand[] = [];
+      const raidCandidates: LabelCand[] = [];
+
+      const updatePopTracker = (actorKey: string, popKey: string, activity: string, isAtk: boolean, allowAutoPop: boolean) => {
+        if (!allowAutoPop || !popKey || !activity) return null;
+        let st = this.actorPopState.get(actorKey);
+        if (!st) {
+          st = { lastKey: popKey, text: activity, isAtk, t: 0, dur: 1.8, cd: 1.2 };
+          this.actorPopState.set(actorKey, st);
+          return st;
+        }
+        if (st.lastKey !== popKey) {
+          st.lastKey = popKey;
+          if (st.cd <= 0 || isAtk) {
+            st.text = activity;
+            st.isAtk = isAtk;
+            st.dur = isAtk ? 1.3 : 1.95;
+            st.t = st.dur;
+            st.cd = isAtk ? 0.65 : 3.2;
+          }
+        } else if (st.t > 0) {
+          st.text = activity;
+          st.isAtk = isAtk;
+        }
+        return st;
+      };
+
+      // 1. Collect Grandmaster label candidate on Sect Island
+      if (this.sect.MA.grp.visible) {
+        const isHovered = hoveredKey === 'master';
+        if (isHovered || mode !== 'off') {
+          const mp = this.sect.MA.grp.position;
+          this._proj.set(mp.x, mp.y + 0.9, mp.z).project(this.cam);
+          const sx = (this._proj.x + 1) * 0.5 * vw;
+          const sy = (1 - this._proj.y) * 0.5 * vh;
+          if (this._proj.z >= -1 && this._proj.z <= 1 && sx >= -60 && sx <= vw + 60 && sy >= -40 && sy <= vh + 40) {
+            const mm = this.sect.getMasterMeta();
+            updatePopTracker('master', mm.popKey || '', mm.activity, false, true);
+            sectCandidates.push({
+              actorKey: 'master',
+              sx,
+              sy,
+              badge: this.fmtActorBadge(undefined, mm.cp, compactBadge),
+              icon: mm.icon,
+              name: mm.name,
+              activity: mm.activity,
+              popKey: mm.popKey || '',
+              color: mm.color,
+              isMaster: true,
+              isAtk: false,
+              allowAutoPop: true,
+              hpCur: null,
+              hpMax: null,
+              showHpNum: false,
+              prio: isHovered ? 4 : 3,
+              centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
+              isHovered,
+            });
+          }
+        }
+      }
+
+      // 2. Collect Raid Island Disciples & Sect Island Villagers/Disciples
+      const vs = this.world.vs;
+      for (let i = 0; i < vs.length; i++) {
+        const v = vs[i];
+        const onSect = !v.hold && v.m.visible;
+        const onRaid = !!(v.hold && v.sx && v.sx.st === 'raid');
+        if (!onSect && !onRaid) continue;
+        const p = v.m.position;
+        const actorKey = `v_${i}`;
+        const isHovered = hoveredKey === actorKey;
+
+        if (onRaid && v.sx) {
+          const hpMax = this.sect.maxHpOf(v.sx);
+          const hpCur = Math.max(0, v.sx.hp);
+          this._proj.set(p.x, p.y + 0.98, p.z).project(this.cam);
+          const sx = (this._proj.x + 1) * 0.5 * vw;
+          const sy = (1 - this._proj.y) * 0.5 * vh;
+          if (this._proj.z < -1 || this._proj.z > 1 || sx < -60 || sx > vw + 60 || sy < -40 || sy > vh + 40) continue;
+          const meta = this.sect.getActorMeta(v);
+          const lowHp = hpCur < hpMax * 0.55 || !!v.sx.ko;
+          const showRaidNum = isHovered || zoomR < 1.24 || lowHp;
+          updatePopTracker(actorKey, meta.popKey || '', meta.activity, !!meta.isAtk, true);
+          raidCandidates.push({
+            actorKey,
+            sx,
+            sy,
+            badge: this.fmtActorBadge(meta.lv, meta.cp, compactBadge),
+            icon: zoomR >= 1.48 && !isHovered ? '' : meta.icon,
+            name: zoomR >= 1.54 && !isHovered && !lowHp ? '' : meta.name,
+            activity: meta.activity,
+            popKey: meta.popKey || '',
+            color: meta.color,
+            isMaster: false,
+            isAtk: !!meta.isAtk,
+            allowAutoPop: true,
+            hpCur,
+            hpMax,
+            showHpNum: showRaidNum,
+            prio: isHovered ? 4 : lowHp ? 3 : meta.isAtk ? 2 : 1,
+            centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
+            isHovered,
+          });
+          continue;
+        }
+
+        if (v.wk) {
+          if (!isHovered && (mode !== 'full' || zoomR >= 1.3)) continue;
+          const yOff = 0.82;
+          this._proj.set(p.x, p.y + yOff, p.z).project(this.cam);
+          const sx = (this._proj.x + 1) * 0.5 * vw;
+          const sy = (1 - this._proj.y) * 0.5 * vh;
+          if (this._proj.z < -1 || this._proj.z > 1 || sx < -60 || sx > vw + 60 || sy < -40 || sy > vh + 40) continue;
+          const meta = this.sect.getActorMeta(v);
+          sectCandidates.push({
+            actorKey,
+            sx,
+            sy,
+            badge: '',
+            icon: meta.icon,
+            name: meta.name,
+            activity: meta.activity,
+            popKey: '',
+            color: meta.color,
+            isMaster: false,
+            isAtk: false,
+            allowAutoPop: false,
+            hpCur: null,
+            hpMax: null,
+            showHpNum: false,
+            prio: isHovered ? 4 : 0,
+            centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
+            isHovered,
+          });
+          continue;
+        }
+
+        if (!v.sx) continue;
+        if (mode === 'off' && !isHovered) continue;
+
+        const d = v.sx;
+        const hpMax = this.sect.maxHpOf(d);
+        const hpCur = Math.max(0, d.hp);
+        const isInjured = d.st === 'heal' || !!d.ko || hpCur < hpMax * 0.99;
+        const isSpecial = isInjured || !!d.dao || !!d.as;
+        const yOff = 0.9;
+        this._proj.set(p.x, p.y + yOff, p.z).project(this.cam);
+        const sx = (this._proj.x + 1) * 0.5 * vw;
+        const sy = (1 - this._proj.y) * 0.5 * vh;
+        if (this._proj.z < -1 || this._proj.z > 1 || sx < -60 || sx > vw + 60 || sy < -40 || sy > vh + 40) continue;
+
+        const meta = this.sect.getActorMeta(v);
+        const showHp = isHovered || isInjured || (mode === 'full' && zoomR < 1.2);
+        const showHpNum = (isHovered || (isInjured && zoomR < 1.35)) && showHp;
+        updatePopTracker(actorKey, meta.popKey || '', meta.activity, !!meta.isAtk, true);
+
+        sectCandidates.push({
+          actorKey,
+          sx,
+          sy,
+          badge: this.fmtActorBadge(meta.lv, meta.cp, compactBadge),
+          icon: meta.icon,
+          name: meta.name,
+          activity: meta.activity,
+          popKey: meta.popKey || '',
+          color: meta.color,
+          isMaster: false,
+          isAtk: !!meta.isAtk,
+          allowAutoPop: true,
+          hpCur: showHp ? hpCur : null,
+          hpMax: showHp ? hpMax : null,
+          showHpNum,
+          prio: isHovered ? 4 : isSpecial ? 3 : 2,
+          centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
+          isHovered,
+        });
+      }
+
+      // 3. Monster & Boss overhead HP bars (prioritize Bosses, Elites & damaged minions; scale & de-overlap when zoomed out)
+      let hpUsed = 0;
+      const bossZoomScale = zoomR > 1 ? Math.max(0.62, Math.min(1, 1 / Math.pow(zoomR, 0.65))) : 1;
+      for (const b of this.sect.bms) {
+        if (!b.visible) continue;
+        const zi = b.userData.i as number;
+        const hp = this.sect.bossHP[zi]?.[b.userData.k]?.hp ?? 0;
+        if (hp <= 0) continue;
+        const maxHp = Math.max(1, (this.sect.IS[zi]?.hp || 1) * (this.sect.st.m[zi] || 1));
+        const pct = `${Math.max(2, Math.min(100, (hp / maxHp) * 100)).toFixed(1)}%`;
+        const title =
+          zoomR >= 1.52
+            ? ''
+            : zoomR >= 1.26
+            ? `🐉 ${Math.ceil(hp).toLocaleString('en')}`
+            : `🐉 ${Math.ceil(hp).toLocaleString('en')} / ${Math.ceil(maxHp).toLocaleString('en')}`;
+        const prevUsed = hpUsed;
+        hpUsed = this.setPooledHpBar(hpUsed, b.position.x, b.position.y + 1.54, b.position.z, title, pct, true, false, vw, vh, bossZoomScale);
+        if (hpUsed > prevUsed) {
+          this._proj.set(b.position.x, b.position.y + 1.54, b.position.z).project(this.cam);
+          const bsx = (this._proj.x + 1) * 0.5 * vw;
+          const bsy = (1 - this._proj.y) * 0.5 * vh;
+          placedRects.push({
+            x1: bsx - 42 * bossZoomScale,
+            y1: bsy - 24 * bossZoomScale,
+            x2: bsx + 42 * bossZoomScale,
+            y2: bsy + 3,
+          });
+        }
+      }
+
+      const minionZoomScale = zoomR > 1 ? Math.max(0.46, lblScale * 0.92) : 1;
+      const minionCands: {
+        x: number;
+        y: number;
+        z: number;
+        sx: number;
+        sy: number;
+        title: string;
+        pct: string;
+        isElite: boolean;
+        prio: number;
+      }[] = [];
+      for (const m of this.sect.mnm) {
+        if (!m.visible) continue;
+        const zi = m.userData.i as number;
+        const k = m.userData.k as number;
+        const mnState = this.sect.MN[zi]?.[k];
+        const hp = mnState?.hp ?? 0;
+        if (hp <= 0) continue;
+        const maxHp = Math.max(1, (mnState?.mh || 1) * (this.sect.st.m[zi] || 1));
+        const isElite = (k & 1) !== 0;
+        const damaged = hp < maxHp * 0.985;
+        if (zoomR >= 1.18 && !isElite && !damaged) continue;
+        if (zoomR >= 1.52 && !isElite && hp >= maxHp * 0.75) continue;
+        this._proj.set(m.position.x, m.position.y + 0.9, m.position.z).project(this.cam);
+        if (this._proj.z < -1 || this._proj.z > 1) continue;
+        const sx = (this._proj.x + 1) * 0.5 * vw;
+        const sy = (1 - this._proj.y) * 0.5 * vh;
+        if (sx < -60 || sx > vw + 60 || sy < -40 || sy > vh + 40) continue;
+        const pct = `${Math.max(2, Math.min(100, (hp / maxHp) * 100)).toFixed(1)}%`;
+        const title = zoomR >= 1.25 && !isElite ? '' : zoomR >= 1.44 ? '' : `${isElite ? '👹 ' : ''}${Math.ceil(hp).toLocaleString('en')}`;
+        minionCands.push({
+          x: m.position.x,
+          y: m.position.y + 0.9,
+          z: m.position.z,
+          sx,
+          sy,
+          title,
+          pct,
+          isElite,
+          prio: (damaged ? 2 : 0) + (isElite ? 1 : 0),
+        });
+      }
+      minionCands.sort((a, b) => b.prio - a.prio);
+      const maxMinionBars = zoomR >= 1.45 ? 6 : zoomR >= 1.2 ? 12 : 30;
+      let minionPlaced = 0;
+      for (let i = 0; i < minionCands.length && minionPlaced < maxMinionBars; i++) {
+        const mc = minionCands[i];
+        const hw = (mc.isElite ? 24 : 20) * minionZoomScale;
+        const hh = (mc.title ? 18 : 9) * minionZoomScale;
+        if (zoomR >= 1.12 && overlapsPlaced(mc.sx - hw, mc.sy - hh, mc.sx + hw, mc.sy + 2)) continue;
+        placedRects.push({ x1: mc.sx - hw, y1: mc.sy - hh, x2: mc.sx + hw, y2: mc.sy + 2 });
+        minionPlaced++;
+        hpUsed = this.setPooledHpBar(hpUsed, mc.x, mc.y, mc.z, mc.title, mc.pct, false, mc.isElite, vw, vh, minionZoomScale);
+      }
+      for (let i = hpUsed; i < this.hpBarPool.length; i++) {
+        const slot = this.hpBarPool[i];
+        if (slot.active) {
+          slot.active = false;
+          slot.el.style.display = 'none';
+        }
+      }
+
+      let autoPopCount = 0;
+      const tryRenderActPop = (c: LabelCand, placeSx: number, placeSy: number, plateH: number) => {
+        if (c.isHovered && c.activity) {
+          actPopUsed = this.setPooledActPop(
+            actPopUsed,
+            placeSx,
+            placeSy - plateH - 4 * lblScale,
+            c.activity,
+            c.isAtk,
+            lblScale,
+            1
+          );
+          return;
+        }
+        if (!c.allowAutoPop || mode === 'off' || zoomR >= 1.36 || autoPopCount >= 3) return;
+        const pst = this.actorPopState.get(c.actorKey);
+        if (!pst || pst.t <= 0 || !pst.text) return;
+        const p = Math.max(0, Math.min(1, 1 - pst.t / pst.dur));
+        const popScale = (p < 0.14 ? 0.82 + (p / 0.14) * 0.22 : 1.04 - p * 0.06) * lblScale;
+        const dy = -p * 7 * lblScale;
+        const op = p > 0.7 ? Math.max(0, (1 - p) / 0.3) : 1;
+        autoPopCount++;
+        actPopUsed = this.setPooledActPop(
+          actPopUsed,
+          placeSx,
+          placeSy - plateH - 4 * lblScale + dy,
+          pst.text,
+          pst.isAtk,
+          popScale,
+          op
+        );
+      };
+
+      const placeWithGentleStagger = (
+        sx: number,
+        sy: number,
+        estW: number,
+        estH: number,
+        maxSteps: number,
+        isHovered: boolean
+      ): { sx: number; sy: number } | null => {
+        for (let step = 0; step <= maxSteps; step++) {
+          const tryY = sy - step * (estH + 3 * lblScale);
+          const x1 = sx - estW * 0.5 - 3;
+          const x2 = sx + estW * 0.5 + 3;
+          const y1 = tryY - estH - 3;
+          const y2 = tryY + 3;
+          if (isHovered || !overlapsPlaced(x1, y1, x2, y2)) {
+            placedRects.push({ x1, y1, x2, y2 });
+            return { sx, sy: tryY };
+          }
+        }
+        return null;
+      };
+
+      // 4. Priority sort + steady non-overlapping placement for Raid Island Disciples
+      raidCandidates.sort((a, b) => b.prio - a.prio || a.centerDist - b.centerDist);
+      const maxRaidLabels = zoomR >= 1.48 ? 6 : 16;
+      let raidPlaced = 0;
+      for (let i = 0; i < raidCandidates.length; i++) {
+        const c = raidCandidates[i];
+        if (!c.isHovered && raidPlaced >= maxRaidLabels) continue;
+        const estW = Math.max(66, (c.badge ? c.badge.length * 5.2 + 8 : 0) + (c.icon ? 16 : 0) + c.name.length * 6 + 14) * lblScale;
+        const estH = ((c.name || c.icon ? 17 : 2) + (c.showHpNum ? 16 : 8)) * lblScale;
+        const pos = placeWithGentleStagger(c.sx, c.sy, estW, estH, zoomR < 1.24 ? 1 : 0, c.isHovered);
+        if (!pos) continue;
+        if (!c.isHovered) raidPlaced++;
+        used = this.setPooledLabel(
+          used,
+          pos.sx,
+          pos.sy,
+          c.badge,
+          c.icon,
+          c.name,
+          c.color,
+          c.isMaster,
+          c.hpCur,
+          c.hpMax,
+          c.showHpNum,
+          lblScale
+        );
+        tryRenderActPop(c, pos.sx, pos.sy, estH);
+      }
+
+      // 5. Priority sort + steady non-overlapping placement for Sect Island (keep Master & Disciples attached neatly)
+      sectCandidates.sort((a, b) => b.prio - a.prio || a.centerDist - b.centerDist);
+      let sectPlaced = 0;
+      const maxSectLabels =
+        mode === 'clean'
+          ? zoomR >= 1.48
+            ? 5
+            : zoomR >= 1.26
+            ? 10
+            : 14
+          : zoomR >= 1.45
+          ? 6
+          : zoomR >= 1.2
+          ? 12
+          : 24;
+      for (let i = 0; i < sectCandidates.length; i++) {
+        const c = sectCandidates[i];
+        if (!c.isHovered && sectPlaced >= maxSectLabels) continue;
+        const estW = Math.max(66, (c.badge ? c.badge.length * 5.2 + 8 : 0) + (c.icon ? 16 : 0) + c.name.length * 6 + 14) * lblScale;
+        const estH = (18 + (c.hpCur !== null ? (c.showHpNum ? 16 : 8) : 0)) * lblScale;
+        const pos = placeWithGentleStagger(c.sx, c.sy, estW, estH, zoomR < 1.34 ? 2 : 0, c.isHovered);
+        if (!pos) continue;
+        if (!c.isHovered) sectPlaced++;
+        used = this.setPooledLabel(
+          used,
+          pos.sx,
+          pos.sy,
+          c.badge,
+          c.icon,
+          c.name,
+          c.color,
+          c.isMaster,
+          c.hpCur,
+          c.hpMax,
+          c.showHpNum,
+          lblScale
+        );
+        tryRenderActPop(c, pos.sx, pos.sy, estH);
+      }
+    } else {
+      for (let i = 0; i < this.hpBarPool.length; i++) {
+        const slot = this.hpBarPool[i];
+        if (slot.active) {
+          slot.active = false;
+          slot.el.style.display = 'none';
+        }
+      }
+    }
+
+    for (let i = used; i < this.labelPool.length; i++) {
+      const slot = this.labelPool[i];
+      if (slot.active) {
+        slot.active = false;
+        slot.el.style.display = 'none';
+      }
+    }
+    for (let i = actPopUsed; i < this.actPopPool.length; i++) {
+      const slot = this.actPopPool[i];
+      if (slot.active) {
+        slot.active = false;
+        slot.el.style.display = 'none';
+      }
     }
   }
 
@@ -1864,7 +2492,8 @@ export class SkySectEngine {
     isBoss: boolean,
     isElite: boolean,
     vw: number,
-    vh: number
+    vh: number,
+    scale = 1
   ): number {
     this._proj.set(wx, wy, wz).project(this.cam);
     if (this._proj.z < -1 || this._proj.z > 1) return slotIdx;
@@ -1920,13 +2549,14 @@ export class SkySectEngine {
       slot.active = true;
       slot.el.style.display = 'flex';
     }
-    slot.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+    slot.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(2)})`;
     return slotIdx + 1;
   }
 
   private updateDamagePops(raw: number): void {
     const vw = this._fw || this.container.clientWidth || window.innerWidth;
     const vh = this._fh || this.container.clientHeight || window.innerHeight;
+    const dmgScale = this.getUiLabelScale();
     for (let i = 0; i < this.dmgPool.length; i++) {
       const slot = this.dmgPool[i];
       if (!slot.active) continue;
@@ -1944,19 +2574,19 @@ export class SkySectEngine {
       const sx = (this._proj.x + 1) * 0.5 * vw;
       const sy = (1 - this._proj.y) * 0.5 * vh;
       const p = slot.t / slot.dur;
-      const dy = -p * 34 - Math.sin(Math.min(1, p * 3.2) * Math.PI) * 6;
+      const dy = (-p * 34 - Math.sin(Math.min(1, p * 3.2) * Math.PI) * 6) * dmgScale;
       const sc =
-        slot.kind === 'crit'
+        (slot.kind === 'crit'
           ? p < 0.16
             ? 0.8 + (p / 0.16) * 0.52
             : 1.32 - Math.max(0, p - 0.16) * 0.34
           : p < 0.14
           ? 0.82 + (p / 0.14) * 0.28
-          : 1.1 - Math.max(0, p - 0.14) * 0.16;
+          : 1.1 - Math.max(0, p - 0.14) * 0.16) * dmgScale;
       const op = p > 0.65 ? Math.max(0, (1 - p) / 0.35) : 1;
       slot.el.style.display = 'block';
       slot.el.style.opacity = op.toFixed(2);
-      slot.el.style.transform = `translate3d(${(sx + slot.ox).toFixed(1)}px, ${(sy + dy).toFixed(
+      slot.el.style.transform = `translate3d(${(sx + slot.ox * dmgScale).toFixed(1)}px, ${(sy + dy).toFixed(
         1
       )}px, 0) translate(-50%, -100%) scale(${sc.toFixed(2)})`;
     }
@@ -1985,13 +2615,57 @@ export class SkySectEngine {
     const maxDiscipleLv = this.sect.getMaxDiscipleLv();
 
     let goalText = '🌿 เป้าหมาย: ฝึกฝนศิษย์และสะสมทรัพยากรพัฒนาสำนัก';
-    if (this.world.job?.title) {
-      goalText = `🏗️ กำลัง${this.world.job.upgrade ? 'อัปเกรด' : 'สร้าง'}: ${this.world.job.title}`;
+    let buildStatus: BuildTargetStatus | null = null;
+    const autoBuild = !!this.sect.st.au[2];
+    const activeJob = this.world.getActiveBuildProgress();
+    if (activeJob) {
+      goalText = `🔨 กำลัง${activeJob.upgrade ? 'อัปเกรด' : 'สร้าง'}: ${activeJob.title} (${activeJob.pct}%)`;
+      buildStatus = {
+        mode: 'building',
+        t: activeJob.t,
+        lv: activeJob.lv,
+        title: activeJob.title,
+        upgrade: activeJob.upgrade,
+        pct: activeJob.pct,
+        pinned: activeJob.t != null && this.sect.st.buildGoal === activeJob.t,
+        autoBuild,
+        builderName: activeJob.builderName,
+      };
     } else {
-      const prop = this.sect.nbProposal(true);
-      if (prop) {
-        const bName = BUILDING_INFO[prop.t]?.n || 'อาคาร';
-        goalText = `📐 เป้าหมายพัฒนา: ${prop.b ? 'อัปเกรด' : 'สร้าง'} ${bName} Lv.${prop.L}`;
+      const nextPlan = this.sect.getBuildPlan(true, true);
+      if (nextPlan) {
+        const bName = BUILDING_INFO[nextPlan.t]?.n || 'อาคารสำนัก';
+        const title = `${bName} Lv.${nextPlan.L}`;
+        const upgrade = !!nextPlan.b;
+        goalText = `📐 เป้าหมาย${upgrade ? 'อัปเกรด' : 'สร้าง'}: ${title}`;
+        const reqs: BuildTargetReq[] = [
+          {
+            icon: '🪙',
+            have: Math.floor(this.gems),
+            need: nextPlan.cost.c,
+            ok: this.gems >= nextPlan.cost.c,
+          },
+          ...nextPlan.cost.m.map(([k, q]) => {
+            const hv = Math.floor(this.sect.hv(k));
+            return {
+              icon: NBIC[k] || k,
+              have: hv,
+              need: q,
+              ok: hv >= q,
+            };
+          }),
+        ];
+        buildStatus = {
+          mode: autoBuild ? 'waiting' : 'paused',
+          t: nextPlan.t,
+          lv: nextPlan.L,
+          title,
+          upgrade,
+          pct: Math.round(nextPlan.readiness * 100),
+          pinned: nextPlan.pinned,
+          autoBuild,
+          reqs,
+        };
       } else if (this.sect.st.rest && this.sect.st.need) {
         goalText = `🛡️ เป้าหมาย: พัฒนา CP รวมถึง ${Math.floor(this.sect.st.need).toLocaleString('en')}`;
       } else if (this.sect.st.raid) {
@@ -2018,6 +2692,7 @@ export class SkySectEngine {
       eliteCap: this.world.eliteCap,
       spd: this.spd,
       xrOn: this.xrOn,
+      labelMode: this.labelMode,
       camMode: this.camMode,
       viewIsl: nearZone >= 0 ? 1 : 0,
       zoneIdx,
@@ -2029,6 +2704,7 @@ export class SkySectEngine {
       questReward: n ? n[2] : 0,
       questDone: !n,
       subGoalText: goalText,
+      buildStatus,
       savingFlash: this.savingFlash,
       saveExists: !!this.ld,
       saveSummary: this.ld ? `👥 ${dn} ศิษย์ · 🪙 ${Math.floor(this.ld.gems || 0).toLocaleString('en')}` : '',
@@ -2061,6 +2737,8 @@ export class SkySectEngine {
       this.container.removeChild(this.dmgRoot);
     }
     this.labelPool.length = 0;
+    this.actPopPool.length = 0;
+    this.actorPopState.clear();
     this.hpBarPool.length = 0;
     this.dmgPool.length = 0;
     if (this.renderer.domElement.parentElement === this.container) {

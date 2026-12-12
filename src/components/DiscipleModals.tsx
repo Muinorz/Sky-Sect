@@ -50,9 +50,11 @@ type RosterGroupTab = 'overview' | 'stats' | 'gearPill';
 
 const ROSTER_GROUPS: { id: RosterGroupTab; label: string; desc: string }[] = [
   { id: 'overview', label: '📋 ภาพรวม', desc: 'เกรด ขั้น เลเวล สายพลัง สถานะ และพลังรบ' },
-  { id: 'stats', label: '⚔️ ค่าพลัง', desc: 'HP, ATK, DEF, SPD, ปราณ, ค่ายกล และ CP' },
+  { id: 'stats', label: '⚔️ ค่าพลัง', desc: 'HP, ATK, DEF, SPD, ปราณ และค่ายกล' },
   { id: 'gearPill', label: '🎒 อุปกรณ์ & ทะลวง', desc: 'ยุทธภัณฑ์ที่สวมใส่ และปุ่มทะลวงขั้น' },
 ];
+
+const ROSTER_PAGE_SIZE = 10;
 
 interface RosterModalProps {
   engine: SkySectEngine;
@@ -72,9 +74,11 @@ export function RosterModal({
   const [groupTab, setGroupTab] = useState<RosterGroupTab>('overview');
   const [sortKey, setSortKey] = useState<RosterSortKey>('cp');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [page, setPage] = useState(0);
   const el = engine.sect.el_();
 
   const toggleSort = (key: RosterSortKey, defaultDir: 'asc' | 'desc' = 'desc') => {
+    setPage(0);
     if (sortKey === key) {
       setSortDir((prev) => (prev === 'desc' ? 'asc' : 'desc'));
     } else {
@@ -191,6 +195,10 @@ export function RosterModal({
     return sortDir === 'asc' ? cmp : -cmp;
   });
 
+  const totalPages = Math.max(1, Math.ceil(sortedRows.length / ROSTER_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pagedRows = sortedRows.slice(safePage * ROSTER_PAGE_SIZE, (safePage + 1) * ROSTER_PAGE_SIZE);
+
   const th = (
     key: RosterSortKey,
     label: string,
@@ -217,14 +225,16 @@ export function RosterModal({
     <div className="ov" onClick={onClose}>
       <div className="card cardSteady cardRoster" onClick={(e) => e.stopPropagation()}>
         <div className="cardHead">
-          <h2>
-            📜 ทำเนียบศิษย์เอก ({el.length}/{engine.world.eliteCap})
-          </h2>
+          <div className="detailHeadTop">
+            <h2 style={{ margin: 0 }}>
+              📜 ทำเนียบศิษย์ ({el.length}/{engine.world.eliteCap})
+            </h2>
+            <span className="detailCpPill">⚔️ {engine.sect.sectCP().toLocaleString('en')}</span>
+          </div>
           <div className="cardSubMeta">
-            ⚔️ พลังรบสำนัก: <b>{engine.sect.sectCP().toLocaleString('en')}</b> · ทะลวงขั้น: {engine.sect.tn} · 🔮{' '}
-            {Math.floor(engine.sect.st.es)}
+            ทะลวงขั้น: <b>{engine.sect.tn}</b> · 🔮 <b>{Math.floor(engine.sect.st.es)}</b>
             {engine.sect.eqMul() > 1 && ` · ⚡ ×${engine.sect.eqMul().toFixed(1)}`}
-            <span className="rosterSortHint"> · แตะหัวคอลัมน์เพื่อเรียง · แตะแถวเพื่อดู/แต่งตัว</span>
+            <span className="rosterSortHint"> · แตะหัวข้อเพื่อเรียง · แตะแถวเพื่อดูการ์ด</span>
           </div>
           <div className="tabs rosterTabs" role="tablist" aria-label="กลุ่มข้อมูลตารางศิษย์">
             {ROSTER_GROUPS.map((g) => (
@@ -253,13 +263,11 @@ export function RosterModal({
               <table className={`rosterTable isTab_${groupTab}`}>
                 <thead>
                   <tr>
-                    {th('id', '#', 'เรียงตามลำดับศิษย์', 'asc', 'rtSticky rtStickyId rtNum rtColId')}
-                    {th('name', 'ศิษย์', 'เรียงตามชื่อศิษย์', 'asc', 'rtSticky rtStickyName rtName rtColName')}
+                    {th('id', '#', 'เรียงตามลำดับศิษย์', 'asc', 'rtNum rtColId')}
+                    {th('name', 'ศิษย์', 'เรียงตามชื่อศิษย์', 'asc', 'rtName rtColName')}
                     {groupTab === 'overview' && (
                       <>
-                        {th('r', 'เกรด', 'เรียงตามระดับพรสวรรค์', 'desc', 'rtCenter rtColGrade')}
-                        {th('t', 'ขั้น', 'เรียงตามขอบเขตวรยุทธ', 'desc', 'rtCenter rtColTier')}
-                        {th('lv', 'Lv', 'เรียงตามเลเวล', 'desc', 'rtLv rtColLv')}
+                        {th('lv', 'ขั้น/Lv', 'เรียงตามเลเวล', 'desc', 'rtLv rtColLvTier')}
                         {th('ln', 'สาย/กายา', 'เรียงตามสายพลังและกายา', 'asc', 'rtLn rtColLn')}
                         {th('st', 'สถานะ', 'เรียงตามภารกิจปัจจุบัน', 'asc', 'rtCenter rtColSt')}
                         {th('cp', 'CP', 'เรียงตามพลังรบ (CP)', 'desc', 'rtNum rtCp rtColCp')}
@@ -267,7 +275,6 @@ export function RosterModal({
                     )}
                     {groupTab === 'stats' && (
                       <>
-                        {th('cp', 'CP', 'เรียงตามพลังรบ (CP)', 'desc', 'rtNum rtCp rtColCp')}
                         {th('hp', 'HP', 'เรียงตามพลังชีวิตสูงสุด', 'desc', 'rtHp rtColHp')}
                         {th('atk', 'ATK', 'เรียงตามพลังโจมตี', 'desc', 'rtNum rtColStat')}
                         {th('def', 'DEF', 'เรียงตามพลังป้องกัน', 'desc', 'rtNum rtColStat')}
@@ -278,17 +285,15 @@ export function RosterModal({
                     )}
                     {groupTab === 'gearPill' && (
                       <>
-                        {th('t', 'ขั้น', 'เรียงตามขอบเขตวรยุทธ', 'desc', 'rtCenter rtColTier')}
-                        {th('lv', 'Lv', 'เรียงตามเลเวล', 'desc', 'rtLv rtColLv')}
+                        {th('lv', 'ขั้น/Lv', 'เรียงตามเลเวล', 'desc', 'rtLv rtColLvTier')}
                         {th('eq', 'ยุทธภัณฑ์', 'เรียงตามจำนวนยุทธภัณฑ์ที่สวมใส่', 'desc', 'rtCenter rtColGear')}
-                        {th('st', 'สถานะ', 'เรียงตามภารกิจปัจจุบัน', 'asc', 'rtCenter rtColSt')}
                         {th('pill', 'ทะลวงขั้น', 'เรียงตามความพร้อมทะลวงขั้น', 'desc', 'rtPill rtColPill')}
                       </>
                     )}
                   </tr>
                 </thead>
                 <tbody>
-                  {sortedRows.map((row) => {
+                  {pagedRows.map((row) => {
                     const {
                       vsIdx,
                       id,
@@ -316,22 +321,21 @@ export function RosterModal({
 
                     return (
                       <tr key={vsIdx} className="rtRow" onClick={() => onSelectDisciple(vsIdx)}>
-                        <td className="rtSticky rtStickyId rtNum rtMuted rtColId">{id}</td>
-                        <td className="rtSticky rtStickyName rtName rtColName">
-                          <span className="rtNameText" style={{ color: rc }} title={d.name || `#${id}`}>
-                            {d.name || `#${id}`}
+                        <td className="rtNum rtMuted rtColId">{id}</td>
+                        <td className="rtName rtColName">
+                          <span className="rtNameCell" title={`${rar.n} · ${d.name || `#${id}`}`}>
+                            <span className="rtGradeDot">{rar.i}</span>
+                            <span className="rtNameText" style={{ color: rc }}>
+                              {d.name || `#${id}`}
+                            </span>
                           </span>
                         </td>
 
                         {groupTab === 'overview' && (
                           <>
-                            <td className="rtCenter rtColGrade" title={rar.n}>
-                              {rar.i}
-                            </td>
-                            <td className="rtCenter rtTier rtColTier">{TN[d.t]}</td>
-                            <td className="rtLv rtColLv">
+                            <td className="rtLv rtColLvTier" title={`${TN[d.t]} Lv.${d.lv}`}>
                               <div className="rtLvTop">
-                                <b>{d.lv}</b>
+                                <b>Lv.{d.lv}</b> <span className="rtTierInline">{TN[d.t]}</span>
                               </div>
                               <div className="rtMiniBar xp">
                                 <i style={{ width: `${xpPct}%` }} />
@@ -358,7 +362,6 @@ export function RosterModal({
 
                         {groupTab === 'stats' && (
                           <>
-                            <td className="rtNum rtCp rtColCp">{cp.toLocaleString('en')}</td>
                             <td className="rtHp rtColHp">
                               <div className="rtHpTxt">
                                 {curHp}/{maxHp}
@@ -377,10 +380,9 @@ export function RosterModal({
 
                         {groupTab === 'gearPill' && (
                           <>
-                            <td className="rtCenter rtTier rtColTier">{TN[d.t]}</td>
-                            <td className="rtLv rtColLv">
+                            <td className="rtLv rtColLvTier" title={`${TN[d.t]} Lv.${d.lv}`}>
                               <div className="rtLvTop">
-                                <b>{d.lv}</b>
+                                <b>Lv.{d.lv}</b> <span className="rtTierInline">{TN[d.t]}</span>
                               </div>
                               <div className="rtMiniBar xp">
                                 <i style={{ width: `${xpPct}%` }} />
@@ -402,14 +404,6 @@ export function RosterModal({
                                   );
                                 })}
                                 <span className="rtEqCnt">{eqCnt}/5</span>
-                              </span>
-                            </td>
-                            <td className="rtCenter rtColSt">
-                              <span
-                                className={`rtStBadge${d.ko ? ' isKo' : d.st === 'raid' ? ' isRaid' : d.st === 'heal' ? ' isHeal' : ''}`}
-                              >
-                                {stLabel}
-                                {hasBuff ? '✨' : ''}
                               </span>
                             </td>
                             <td className="rtPill rtColPill">
@@ -449,6 +443,29 @@ export function RosterModal({
         </div>
 
         <div className="cardFoot">
+          {totalPages > 1 && (
+            <div className="inlinePager">
+              <button
+                type="button"
+                className="btn sec sm"
+                disabled={safePage <= 0}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+              >
+                ◀
+              </button>
+              <span>
+                {safePage + 1}/{totalPages}
+              </span>
+              <button
+                type="button"
+                className="btn sec sm"
+                disabled={safePage >= totalPages - 1}
+                onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+              >
+                ▶
+              </button>
+            </div>
+          )}
           <button type="button" className="btn sm" onClick={onOpenRecruit}>
             🎲 สุ่มรับศิษย์ ({engine.sect.q > 0 ? `ฟรี ${engine.sect.q}` : `${el.length}/${engine.world.eliteCap}`})
           </button>
@@ -497,7 +514,7 @@ export function RecruitModal({
 
   return (
     <div className="ov" onClick={onClose}>
-      <div className="card cardSteady" onClick={(e) => e.stopPropagation()}>
+      <div className="card cardCompact" onClick={(e) => e.stopPropagation()}>
         <div className="cardHead">
           <h2>📜 แท่นสุ่มรับศิษย์เข้าสำนัก</h2>
           <div className="cardSubMeta">
@@ -647,6 +664,8 @@ interface DiscipleDetailModalProps {
   onRefresh: () => void;
 }
 
+const BAG_PAGE_SIZE = 4;
+
 export function DiscipleDetailModal({
   engine,
   vsIdx,
@@ -658,6 +677,7 @@ export function DiscipleDetailModal({
   const [tab, setTab] = useState<DiscipleCardTab>('stats');
   const [inspectSlot, setInspectSlot] = useState<GearSlot>('weapon');
   const [inspectSkillIdx, setInspectSkillIdx] = useState<number>(0);
+  const [bagPage, setBagPage] = useState<number>(0);
 
   const v = engine.world.vs[vsIdx];
   if (v && !v.wk && !v.sx) {
@@ -670,7 +690,7 @@ export function DiscipleDetailModal({
   const rc = RH[d.r || 0];
   const stats = effStats(d);
   const bonus = gearBonus(d);
-  const lnInfo = d.ln < 0 ? '👤 ยังไม่ตื่นสาย (Lv.10)' : `${LN[d.ln].i} ${LN[d.ln].n}`;
+  const lnInfo = d.ln < 0 ? '👤 รอปลุก Lv.10' : `${LN[d.ln].i} ${LN[d.ln].n}`;
   const cost = engine.sect.pc(d);
   const needLv = CP[d.t] ?? 1e9;
   const isMaxTier = d.t >= 4;
@@ -685,6 +705,9 @@ export function DiscipleDetailModal({
     .filter((it) => it.slot === inspectSlot)
     .slice()
     .sort((a, b) => gearScore(b) - gearScore(a));
+  const bagTotalPages = Math.max(1, Math.ceil(bagForSlot.length / BAG_PAGE_SIZE));
+  const safeBagPage = Math.min(bagPage, bagTotalPages - 1);
+  const pagedBag = bagForSlot.slice(safeBagPage * BAG_PAGE_SIZE, (safeBagPage + 1) * BAG_PAGE_SIZE);
 
   const actorMeta = engine.sect.getActorMeta(v);
   const hpCur = Math.max(0, Math.ceil(d.hp));
@@ -700,6 +723,9 @@ export function DiscipleDetailModal({
   const selectedSkill = skills[inspectSkillIdx] || skills[0];
   const selectedUnlocked = isSkillUnlocked(inspectSkillIdx);
 
+  const shortGrades = ['ทั่วไป', 'หัวไว', 'อัจฉริยะ', 'เซียนจุติ'];
+  const shortGrade = shortGrades[d.r || 0] || r.n;
+
   return (
     <div className="ov" onClick={onClose}>
       <div className="card cardSteady cardDetail" onClick={(e) => e.stopPropagation()}>
@@ -707,14 +733,14 @@ export function DiscipleDetailModal({
           <div className="detailHeadTop">
             <h2 style={{ margin: 0 }}>
               🪪 {d.name || `ศิษย์ #${engine.sect.eid(v)}`}{' '}
-              <span style={{ fontSize: 12, opacity: 0.72 }}>#{engine.sect.eid(v)}</span>
+              <span style={{ fontSize: 11, opacity: 0.72 }}>#{engine.sect.eid(v)}</span>
             </h2>
             <span className="detailCpPill">⚔️ CP {engine.sect.cp(d).toLocaleString('en')}</span>
           </div>
 
-          <div className="dhd" style={{ marginTop: 4 }}>
-            <span className="drb" style={{ color: rc }}>
-              {r.i} {r.n}
+          <div className="dhd">
+            <span className="drb" style={{ color: rc }} title={r.n}>
+              {r.i} {shortGrade}
             </span>
             <span className="drb" style={{ color: '#ffe8a3' }}>
               Lv.{d.lv} {TN[d.t]}
@@ -768,7 +794,7 @@ export function DiscipleDetailModal({
               className={tab === 'stats' ? 'on' : ''}
               onClick={() => setTab('stats')}
             >
-              📊 ค่าพลัง &amp; ประวัติ
+              📊 ค่าพลัง
             </button>
             <button
               type="button"
@@ -819,23 +845,21 @@ export function DiscipleDetailModal({
                   <span>✨ คุณสมบัติประจำตัว</span>
                   <span className="cardSecMeta">{r.i} {r.n}</span>
                 </div>
-                <div className="kvList">
-                  <div className="kvRow">
+                <div className="traitPairGrid">
+                  <div className="traitBox">
                     <span className="kvKey">✨ พรสวรรค์</span>
-                    <span className="kvVal">{r.t || 'ไม่มีโบนัสพิเศษ'}</span>
+                    <span className="traitVal">{r.t || 'ไม่มีโบนัสพิเศษ'}</span>
                   </div>
-                  {d.p != null && (
-                    <div className="kvRow">
-                      <span className="kvKey">
-                        {PI[d.p]} กายา{PH[d.p]}
-                      </span>
-                      <span className="kvVal">{PHD[d.p]}</span>
-                    </div>
-                  )}
-                  <div className="kvRow">
-                    <span className="kvKey">🔮 สายพลัง</span>
-                    <span className="kvVal">{LND[d.ln]}</span>
+                  <div className="traitBox">
+                    <span className="kvKey">
+                      {d.p != null ? `${PI[d.p]} กายา${PH[d.p]}` : '🧬 กายาพิเศษ'}
+                    </span>
+                    <span className="traitVal">{d.p != null ? PHD[d.p] : 'ไม่มีกายาพิเศษ'}</span>
                   </div>
+                </div>
+                <div className="kvRow" style={{ marginTop: 4 }}>
+                  <span className="kvKey">🔮 สายพลัง</span>
+                  <span className="kvVal">{LND[d.ln]}</span>
                 </div>
               </div>
             </>
@@ -900,14 +924,14 @@ export function DiscipleDetailModal({
                       : `ทักษะ ${selectedSkill.badge} · คูลดาวน์ ${selectedSkill.cd} วิ`}
                   </span>
                 </div>
-                <div style={{ fontSize: 10.5, color: selectedUnlocked ? '#9ff2af' : '#f0b284', marginBottom: 4, textAlign: 'left' }}>
+                <div style={{ fontSize: 10.5, color: selectedUnlocked ? '#9ff2af' : '#f0b284', marginBottom: 3, textAlign: 'left' }}>
                   {selectedUnlocked
                     ? '✓ พร้อมใช้งานในการต่อสู้และฝึกฝน'
                     : d.ln < 0
                     ? `🔒 ตื่นสายพลัง Lv.10 + ถึง Lv.${selectedSkill.unlockLv} เพื่อปลดล็อค`
                     : `🔒 ปลดล็อคเมื่อศิษย์ถึง Lv.${selectedSkill.unlockLv}`}
                 </div>
-                <div className="skInspDesc" style={{ textAlign: 'left', fontSize: 11.5 }}>
+                <div className="skInspDesc" style={{ textAlign: 'left', fontSize: 11 }}>
                   {selectedSkill.desc}
                 </div>
               </div>
@@ -932,7 +956,7 @@ export function DiscipleDetailModal({
                   </button>
                 </div>
 
-                <div className="eqGrid" style={{ margin: '2px 0 6px' }}>
+                <div className="eqGrid" style={{ margin: '2px 0 5px' }}>
                   {GEAR_SLOTS.map((sl) => {
                     const it = d.eq?.[sl];
                     const bc = it ? GEAR_RARITY_COLOR[it.rarity] : '#7a5620';
@@ -942,7 +966,10 @@ export function DiscipleDetailModal({
                         key={sl}
                         className={`eqSlot${isSel ? ' isSel' : ''}`}
                         style={{ borderColor: bc }}
-                        onClick={() => setInspectSlot(sl)}
+                        onClick={() => {
+                          setInspectSlot(sl);
+                          setBagPage(0);
+                        }}
                       >
                         <span className="eqIc">{it ? it.icon : GEAR_SLOT_ICON[sl]}</span>
                         <span className="eqNm" style={{ color: it ? bc : '#cbb68a' }}>
@@ -973,21 +1000,19 @@ export function DiscipleDetailModal({
                         >
                           {inspectedItem.icon} {inspectedItem.name} [{GEAR_RARITY_NAME[inspectedItem.rarity]}]
                         </b>
-                        <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                          <button
-                            type="button"
-                            className="btn sec sm"
-                            style={{ margin: 0, padding: '2px 8px', fontSize: 10.5 }}
-                            onClick={() => {
-                              engine.unequipGear(vsIdx, inspectSlot);
-                              onRefresh();
-                            }}
-                          >
-                            ถอดออก
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          className="btn sec sm"
+                          style={{ margin: 0, padding: '2px 8px', fontSize: 10, flexShrink: 0 }}
+                          onClick={() => {
+                            engine.unequipGear(vsIdx, inspectSlot);
+                            onRefresh();
+                          }}
+                        >
+                          ถอดออก
+                        </button>
                       </div>
-                      <div style={{ color: '#fff3c4', marginTop: 2, fontSize: 10.5 }}>
+                      <div style={{ color: '#fff3c4', marginTop: 1, fontSize: 10 }}>
                         {formatGearStats(inspectedItem.stats)}
                       </div>
                     </>
@@ -1002,24 +1027,49 @@ export function DiscipleDetailModal({
               <div className="cardSection">
                 <div className="cardSecHead">
                   <span>
-                    📦 คลัง{GEAR_SLOT_LABEL[inspectSlot]} ({bagForSlot.length} ชิ้น)
+                    📦 คลัง{GEAR_SLOT_LABEL[inspectSlot]} ({bagForSlot.length})
                   </span>
-                  <button
-                    type="button"
-                    className="btn sec sm"
-                    style={{ margin: 0, padding: '2px 8px', fontSize: 10.5 }}
-                    onClick={() => onOpenGearPicker(inspectSlot)}
-                  >
-                    🎲 ไปหอสุ่มของ
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                    {bagTotalPages > 1 && (
+                      <div className="inlinePager">
+                        <button
+                          type="button"
+                          className="btn sec sm"
+                          disabled={safeBagPage <= 0}
+                          onClick={() => setBagPage((p) => Math.max(0, p - 1))}
+                        >
+                          ◀
+                        </button>
+                        <span>
+                          {safeBagPage + 1}/{bagTotalPages}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn sec sm"
+                          disabled={safeBagPage >= bagTotalPages - 1}
+                          onClick={() => setBagPage((p) => Math.min(bagTotalPages - 1, p + 1))}
+                        >
+                          ▶
+                        </button>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className="btn sec sm"
+                      style={{ margin: 0, padding: '2px 8px', fontSize: 10 }}
+                      onClick={() => onOpenGearPicker(inspectSlot)}
+                    >
+                      🎲 หอสุ่ม
+                    </button>
+                  </div>
                 </div>
                 {bagForSlot.length === 0 ? (
-                  <div style={{ fontSize: 11, opacity: 0.78, textAlign: 'center', padding: '8px 4px' }}>
-                    ยังไม่มี{GEAR_SLOT_LABEL[inspectSlot]}ในคลัง — กดปุ่ม &quot;🎲 ไปหอสุ่มของ&quot; เพื่อสุ่มยุทธภัณฑ์เพิ่ม
+                  <div style={{ fontSize: 10.5, opacity: 0.78, textAlign: 'center', padding: '6px 4px' }}>
+                    ยังไม่มี{GEAR_SLOT_LABEL[inspectSlot]}ในคลัง — กดปุ่ม &quot;🎲 หอสุ่ม&quot; เพื่อสุ่มยุทธภัณฑ์เพิ่ม
                   </div>
                 ) : (
-                  <div className="inlineBagList">
-                    {bagForSlot.slice(0, 8).map((it) => {
+                  <div className="inlineBagGrid">
+                    {pagedBag.map((it) => {
                       const check = canEquipGear(d, it);
                       const rc = GEAR_RARITY_COLOR[it.rarity];
                       return (
@@ -1027,7 +1077,7 @@ export function DiscipleDetailModal({
                           <div style={{ minWidth: 0 }}>
                             <div
                               style={{
-                                fontSize: 11,
+                                fontSize: 10.5,
                                 fontWeight: 700,
                                 color: rc,
                                 whiteSpace: 'nowrap',
@@ -1035,17 +1085,25 @@ export function DiscipleDetailModal({
                                 textOverflow: 'ellipsis',
                               }}
                             >
-                              {it.icon} {it.name} [{GEAR_RARITY_NAME[it.rarity]}]
+                              {it.icon} {it.name}
                             </div>
-                            <div style={{ fontSize: 10, color: '#ead8b6' }}>
+                            <div
+                              style={{
+                                fontSize: 9.5,
+                                color: '#ead8b6',
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                              }}
+                            >
                               {formatGearStats(it.stats)}
-                              {!check.ok && check.reason ? ` · 🔒 ${check.reason}` : ''}
+                              {!check.ok && check.reason ? ` · 🔒` : ''}
                             </div>
                           </div>
                           <button
                             type="button"
                             className="btn sm"
-                            style={{ margin: 0, padding: '3px 9px', fontSize: 10.5, flexShrink: 0 }}
+                            style={{ margin: 0, padding: '2px 8px', fontSize: 10, flexShrink: 0 }}
                             disabled={!check.ok}
                             title={check.reason}
                             onClick={() => {
@@ -1082,7 +1140,7 @@ export function DiscipleDetailModal({
               onRefresh();
             }}
           >
-            {isMaxTier ? '✨ ขั้นสูงสุด' : lvReady ? `💊 ทะลวง (${cost}🪙)` : `💊 ทะลวง (Lv.${needLv})`}
+            {isMaxTier ? '✨ สูงสุด' : lvReady ? `💊 ทะลวง ${cost}🪙` : `💊 Lv.${needLv}`}
           </button>
           <button
             type="button"
@@ -1119,6 +1177,7 @@ export function DiscipleDetailModal({
 interface BuildingsModalProps {
   engine: SkySectEngine;
   onClose: () => void;
+  onRefresh: () => void;
 }
 
 const NB_ORDER = [35, 36, 37, 38, 39, 40];
@@ -1131,10 +1190,16 @@ const NB_META: Record<number, { n: string; d: string }> = {
   40: { n: '🛏 เรือนพักศิษย์', d: 'รับศิษย์เอกได้สูงสุด 10 คน + อัปเกรดพลังศิษย์' },
 };
 
-export function BuildingsModal({ engine, onClose }: BuildingsModalProps) {
+export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalProps) {
+  const autoBuild = !!engine.sect.st.au[2];
+  const pinnedType = engine.sect.st.buildGoal ?? null;
+  const activeBuild = engine.world.getActiveBuildProgress();
+  const nextPlan = engine.sect.getBuildPlan(true, true);
+  const nextTitle = nextPlan ? `${NB_META[nextPlan.t]?.n || 'อาคาร'} Lv.${nextPlan.L}` : '';
+
   return (
     <div className="ov" onClick={onClose}>
-      <div className="card cardSteady" onClick={(e) => e.stopPropagation()}>
+      <div className="card cardCompact" onClick={(e) => e.stopPropagation()}>
         <div className="cardHead">
           <h2>🏗 ตึกสำนัก</h2>
           <div className="cardSubMeta">
@@ -1144,29 +1209,166 @@ export function BuildingsModal({ engine, onClose }: BuildingsModalProps) {
         </div>
 
         <div className="cardBody">
+          <div className="bldTargetBanner">
+            <div className="bldTargetTop">
+              <div className="bldTargetText">
+                {activeBuild ? (
+                  <>
+                    <b>
+                      🔨 กำลัง{activeBuild.upgrade ? 'อัปเกรด' : 'สร้าง'}: {activeBuild.title}
+                    </b>
+                    <span>
+                      👷 {activeBuild.builderName} · คืบหน้า {activeBuild.pct}%
+                    </span>
+                  </>
+                ) : nextPlan ? (
+                  <>
+                    <b>
+                      📐 เป้าหมายถัดไป: {nextPlan.b ? 'อัปเกรด' : 'สร้าง'} {nextTitle}
+                      {nextPlan.pinned ? ' 📌' : ''}
+                    </b>
+                    <span>
+                      {autoBuild
+                        ? nextPlan.ready
+                          ? '✅ ทรัพยากรครบแล้ว กำลังส่งช่างไปดำเนินการ...'
+                          : `⏳ สะสมทรัพยากร ${Math.round(nextPlan.readiness * 100)}% (ครบแล้วสร้างทันที)`
+                        : '⏸️ ปิดก่อสร้างอัตโนมัติอยู่'}
+                    </span>
+                  </>
+                ) : (
+                  <b>🌿 กำลังตรวจหาเป้าหมายพัฒนาสำนักถัดไป...</b>
+                )}
+              </div>
+              <div className="bldTargetActions">
+                {pinnedType != null && (
+                  <button
+                    type="button"
+                    className="btn sec sm"
+                    onClick={() => {
+                      engine.setBuildGoal(null);
+                      onRefresh();
+                    }}
+                  >
+                    🔄 เลือกอัตโนมัติ
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`btn sm${autoBuild ? '' : ' sec'}`}
+                  onClick={() => {
+                    engine.toggleAuto(2);
+                    onRefresh();
+                  }}
+                >
+                  {autoBuild ? '🤖 สร้างอัตโนมัติ: เปิด' : '⏸️ สร้างอัตโนมัติ: ปิด'}
+                </button>
+              </div>
+            </div>
+            {(activeBuild || nextPlan) && (
+              <div className="qbProg" style={{ marginTop: 4 }}>
+                <div
+                  className={`qbProgFill${activeBuild ? ' isBuilding' : ''}`}
+                  style={{
+                    width: `${Math.max(4, activeBuild ? activeBuild.pct : Math.round((nextPlan?.readiness || 0) * 100))}%`,
+                  }}
+                />
+              </div>
+            )}
+          </div>
+
           <div className="cardSection">
             <div className="cardSecHead">
-              <span>🏛️ อาคารพัฒนาสำนัก (ช่างอัปเกรดอัตโนมัติ)</span>
-              <span className="cardSecMeta">เปิดระบบอัตโนมัติในหน้าจัดการ</span>
+              <span>🏛️ อาคารพัฒนาสำนัก (ทำทีละ 1 เป้าหมายอัตโนมัติ)</span>
+              <span className="cardSecMeta">เลือกปักหมุดเป้าหมายถัดไปได้</span>
             </div>
             <div className="bldGrid">
               {NB_ORDER.map((t) => {
                 const lv = engine.sect.BL(t);
                 const o = engine.sect.nbCost(t, lv + 1);
                 const canUp = engine.sect.nbCan(o);
+                const isBuildingThis = activeBuild?.t === t;
+                const isNextTarget = !isBuildingThis && nextPlan?.t === t;
+                const isPinned = pinnedType === t;
                 const mstr = o.m.map(([k, q]) => `${NBIC[k]} ${Math.floor(engine.sect.hv(k))}/${q}`).join(' · ');
                 const meta = NB_META[t];
                 return (
-                  <div key={t} className="dcCompact" style={{ cursor: 'default', borderColor: canUp ? '#7fe896' : undefined }}>
+                  <div
+                    key={t}
+                    className="dcCompact"
+                    style={{
+                      cursor: 'default',
+                      borderColor: isBuildingThis
+                        ? '#ffd26a'
+                        : isNextTarget
+                          ? '#7fe896'
+                          : canUp
+                            ? 'rgba(127,232,150,0.5)'
+                            : undefined,
+                      background: isBuildingThis
+                        ? 'rgba(110, 68, 22, 0.42)'
+                        : isNextTarget
+                          ? 'rgba(42, 86, 48, 0.32)'
+                          : undefined,
+                    }}
+                  >
                     <div className="dcCompactTop">
                       <span className="dcCompactName" style={{ color: '#ffe8a3' }}>
                         {meta.n}
                       </span>
-                      <span className="dcCompactSt">Lv.{lv}</span>
+                      <span className="dcCompactSt">
+                        {isBuildingThis
+                          ? `🔨 ${activeBuild!.pct}%`
+                          : isNextTarget
+                            ? `🎯 เป้าหมาย${isPinned ? ' 📌' : ''}`
+                            : `Lv.${lv}`}
+                      </span>
                     </div>
                     <div className="dcCompactMeta">{meta.d}</div>
                     <div className="dcCompactMeta" style={{ color: canUp ? '#9ff2af' : '#ffe28a' }}>
-                      {canUp ? '✅ พร้อมอัป ' : 'อัป '}Lv.{lv + 1}: 🪙 {o.c} · {mstr}
+                      {lv === 0 ? 'สร้าง ' : `อัป Lv.${lv + 1}: `}🪙 {o.c} · {mstr}
+                    </div>
+                    <div className="bldCardActions">
+                      {isBuildingThis ? (
+                        <div className="qbProg" style={{ flex: 1 }}>
+                          <div className="qbProgFill isBuilding" style={{ width: `${Math.max(4, activeBuild!.pct)}%` }} />
+                        </div>
+                      ) : isPinned ? (
+                        <button
+                          type="button"
+                          className="btn sec sm"
+                          style={{ padding: '2px 7px', fontSize: 10 }}
+                          onClick={() => {
+                            engine.setBuildGoal(null);
+                            onRefresh();
+                          }}
+                        >
+                          📌 ปักหมุดอยู่ (กดเพื่อยกเลิก)
+                        </button>
+                      ) : !activeBuild && canUp ? (
+                        <button
+                          type="button"
+                          className="btn sm"
+                          style={{ padding: '2px 8px', fontSize: 10 }}
+                          onClick={() => {
+                            engine.startBuildNow(t);
+                            onRefresh();
+                          }}
+                        >
+                          ⚡ {lv === 0 ? 'สร้างเลย' : 'อัปเกรดเลย'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn sec sm"
+                          style={{ padding: '2px 7px', fontSize: 10 }}
+                          onClick={() => {
+                            engine.setBuildGoal(t);
+                            onRefresh();
+                          }}
+                        >
+                          🎯 ตั้งเป็นเป้าหมายถัดไป
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -1215,7 +1417,7 @@ export function VillagerDetailModal({ engine, vsIdx, onOpenBuildings, onClose }:
 
   return (
     <div className="ov" onClick={onClose}>
-      <div className="card cardSteady" onClick={(e) => e.stopPropagation()}>
+      <div className="card cardCompact" onClick={(e) => e.stopPropagation()}>
         <div className="cardHead">
           <h2>
             {meta.icon} {meta.name}
