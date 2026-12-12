@@ -145,7 +145,17 @@ function FallbackGearSvg({
 
   const visualType = (() => {
     if (slot === 'weapon') {
-      if (style === 'hammer_thor' || style === 'axe_titan' || style === 'halberd_sky' || style === 'steward_mallet' || (!style && ln === 5)) return 'hammer';
+      if (
+        style === 'hammer_thor' ||
+        style === 'axe_titan' ||
+        style === 'halberd_sky' ||
+        style === 'steward_mallet' ||
+        style === 'hammer_earth_anvil' ||
+        style === 'hammer_jade_chisel' ||
+        (!style && ln === 5)
+      ) {
+        return 'hammer';
+      }
       if (style === 'gauntlet_iron' || style === 'gauntlet_nano') return 'gauntlet';
       if (style === 'chakram_star') return 'bracelet';
       if (style === 'bow_runic' || style === 'crossbow_dragon' || (!style && ln === 4)) return 'bow';

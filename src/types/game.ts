@@ -123,7 +123,7 @@ export interface DiscipleData {
   eq?: Partial<Record<GearSlot, GearItem>>;
   ko?: number | { ph: number; t: number; rc?: number; rs?: VillagerEntity | null; rp?: number; wv?: number; i?: number; tx?: number; tz?: number };
   out?: number;
-  rt?: { ph: number; t: number; w: number; cam: number; dst?: any } | null;
+  rt?: { ph: number; t: number; w: number; cam: number; dst?: any; workT?: number; workMode?: 'work' | 'train' } | null;
   bf?: { k: number; cam?: number } | null;
   jb?: number;
   mo?: number;
@@ -164,6 +164,8 @@ export interface AvatarRig {
   arm: THREE.Group[];
   sw?: THREE.Group;
   cp?: THREE.Group;
+  carryGrp?: THREE.Group;
+  carryKey?: string;
   ring?: THREE.Mesh | null;
   bar?: THREE.Mesh;
   blob?: THREE.Mesh;

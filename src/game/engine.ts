@@ -7,16 +7,11 @@ import {
   CP,
   ERA,
   FN,
+  LN,
   NBIC,
   STORY,
   STORY_ORDER,
-  WORKER_CRAFTS,
-  WORKER_TRAIN_CRAFT,
-  computeWorkerSpecialty,
-  getWorkerCraftNextThreshold,
-  getWorkerCraftRank,
   zoneUnlockLv,
-  type WorkerCraftKey,
 } from './constants';
 import { setMaxAnisotropy } from './materials';
 import { FxSystem } from './models/fx';
@@ -103,9 +98,6 @@ export interface HudSnapshot {
   food: number;
   tools: number;
   capR: number;
-  popW: number;
-  workCap: number;
-  tiredWorkersCount: number;
   popE: number;
   eliteCap: number;
   totalPopCap: number;
@@ -142,7 +134,7 @@ export interface HudSnapshot {
 }
 
 export interface FollowedActorHud {
-  kind: 'disciple' | 'villager' | 'master';
+  kind: 'disciple' | 'master';
   vsIdx?: number;
   name: string;
   icon: string;
@@ -150,13 +142,12 @@ export interface FollowedActorHud {
   activity: string;
   color: string;
   pct: number;
-  barKind: 'hp' | 'stam' | 'none';
+  barKind: 'hp' | 'none';
   barLabel: string;
 }
 
 export type SelectedActor =
   | { kind: 'disciple'; vsIdx: number }
-  | { kind: 'villager'; vsIdx: number }
   | { kind: 'master' };
 
 export interface EngineCallbacks {
@@ -537,6 +528,7 @@ export class SkySectEngine {
       onExpandShadowFit: () => this.shadowFit(),
       onDiscipleStep: (v, p, dt) => this.sect.vstep(v, p, dt),
       inRoutine: (v) => this.sect.inRt(v),
+      onDiscipleChore: (v, kind, amt) => this.sect.onDiscipleChore(v, kind, amt),
     });
 
     this.sect = new SectSystem(this.scene, this.world, this.ld?.sx || null, this.main, {
@@ -939,7 +931,7 @@ export class SkySectEngine {
       const onSectVis = !v.hold && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
       const onRaidVis = !!(v.hold && v.sx && v.sx.st === 'raid');
       if (!onSectVis && !onRaidVis) continue;
-      const actor: SelectedActor = v.wk ? { kind: 'villager', vsIdx: i } : { kind: 'disciple', vsIdx: i };
+      const actor: SelectedActor = { kind: 'disciple', vsIdx: i };
       if (v.av2?.grp.visible) regActor(v.av2.grp, actor);
       else if (v.av2?.lod?.visible) regActor(v.av2.lod, actor);
       else if (v.m.visible) regActor(v.m, actor);
@@ -1003,7 +995,7 @@ export class SkySectEngine {
         if (!onSectVis && !onRaidVis) continue;
         const p = getVisPos(v);
         this._proj.set(p.x, p.y + 0.04, p.z).project(this.cam);
-        this._proj2.set(p.x, p.y + (v.wk ? 0.9 : 1.02), p.z).project(this.cam);
+        this._proj2.set(p.x, p.y + 1.02, p.z).project(this.cam);
         if (this._proj.z < -1 || this._proj.z > 1) continue;
         const ax = ((this._proj.x + 1) / 2) * rect.width + rect.left;
         const ay = ((1 - this._proj.y) / 2) * rect.height + rect.top;
@@ -1012,7 +1004,7 @@ export class SkySectEngine {
         const dd = this.pointSegDist(cx, cy, ax, ay, bx, by);
         if (dd <= actorHitR && (!bestActor || dd < bestActor.dist)) {
           bestActor = {
-            actor: v.wk ? { kind: 'villager', vsIdx: i } : { kind: 'disciple', vsIdx: i },
+            actor: { kind: 'disciple', vsIdx: i },
             dist: dd,
           };
         }
@@ -1090,7 +1082,7 @@ export class SkySectEngine {
       register(tv.g, {
         key: 'tavern',
         title: '🍵 โรงน้ำชาสำนัก',
-        sub: 'จุดนั่งพักจิบชาของศิษย์และชาวบ้าน',
+        sub: 'จุดนั่งพักจิบชาของศิษย์',
         x: tv.x,
         y: 1.02,
         z: tv.z,
@@ -1408,14 +1400,12 @@ export class SkySectEngine {
 
     for (let k = 0; k < (d.pop || 0); k++) {
       const dd = d.sx && d.sx.dis;
-      const isWorker = Boolean(dd && dd[k] === null);
-      const wSaved = isWorker ? d.workers?.find((w) => w.idx === k) : undefined;
-      const v = this.world.addV(isWorker ? 1 : 0, wSaved);
-      if (v.wk) {
-        if (wSaved) this.world.applyWorkerSave(v, wSaved);
-      } else {
-        this.sect.ensureDiscipleInitialized(v, this.world.vs.length - 1);
+      const isLegacyWorker = Boolean(dd && dd[k] === null);
+      const v = this.world.addV(0);
+      if (isLegacyWorker && dd) {
+        dd[k] = this.sect.createNoviceDisciple(k);
       }
+      this.sect.ensureDiscipleInitialized(v, this.world.vs.length - 1);
     }
 
     this.world.ensureCamp();
@@ -1433,22 +1423,6 @@ export class SkySectEngine {
   public saveGame(manual = false): void {
     if (!this.run || this.noSv) return;
     try {
-      const workers = this.world.vs
-        .map((v, idx) =>
-          v.wk
-            ? {
-                idx,
-                name: v.name,
-                profile: v.profile ? { ...v.profile } : undefined,
-                stamina: v.stamina,
-                maxStamina: v.maxStamina,
-                tired: !!v.tired,
-                manualRest: !!v.manualRest,
-                wStats: v.wStats ? { ...v.wStats } : undefined,
-              }
-            : null
-        )
-        .filter((x): x is NonNullable<typeof x> => x !== null);
       const payload: SaveData = {
         v: 1,
         at: Date.now(),
@@ -1471,7 +1445,7 @@ export class SkySectEngine {
         pop: this.world.vs.length,
         sx: this.sect.pack(),
         bl: this.world.bl.map((b) => ({ t: b.t, i: b.i, j: b.j, l: b.l })),
-        workers,
+        workers: [],
       };
       localStorage.setItem('skyisl_save', JSON.stringify(payload));
       this.ld = payload;
@@ -1622,7 +1596,7 @@ export class SkySectEngine {
 
   public recruitDirectDisciple(): { vsIdx: number; d: DiscipleData } | null {
     if (this.world.vs.length >= this.world.totalPopCap) {
-      this.toast(`🏠 สำนักเต็มแล้ว (ศิษย์ + ชาวบ้าน สูงสุด ${this.world.totalPopCap} คน)`);
+      this.toast(`🏠 ศิษย์เต็มจำนวนแล้ว (สูงสุด ${this.world.totalPopCap} คน)`);
       return null;
     }
     if (this.sect.el_().length >= this.world.eliteCap) {
@@ -1646,54 +1620,6 @@ export class SkySectEngine {
     this.toast(`🌟 ต้อนรับศิษย์เอก ${d.name} (ศิษย์ฝึกหัด Lv.1) เข้าสำนักแล้ว!`);
     this.emitHud();
     return { vsIdx: this.world.vs.indexOf(v), d };
-  }
-
-  public recruitDirectVillager(): { vsIdx: number } | null {
-    if (this.world.vs.length >= this.world.totalPopCap) {
-      this.toast(`🏠 สำนักเต็มแล้ว (ศิษย์ + ชาวบ้าน สูงสุด ${this.world.totalPopCap} คน)`);
-      return null;
-    }
-    const nw = this.world.vs.filter((q) => q.wk).length;
-    if (nw >= this.world.workCap) {
-      this.toast('🏠 ชาวบ้านเต็มจำนวนแล้ว');
-      return null;
-    }
-    const cost = nw < 2 ? 0 : 20;
-    if (this.gems < cost) {
-      this.toast(`🪙 เหรียญไม่พอ (ต้องการ ${cost} 🪙)`);
-      return null;
-    }
-    if (cost > 0) this.gems -= cost;
-
-    const v = this.world.newV(1);
-    this.world.ensureWorkerStats(v);
-    this.sect.mNext('greet');
-    this.audio.sfx('lvl');
-    this.toast(`👷 ต้อนรับชาวบ้าน ${v.name || 'คนใหม่'} เข้าสำนักแล้ว!`);
-    this.emitHud();
-    return { vsIdx: this.world.vs.indexOf(v) };
-  }
-
-  public trainVillagerCraft(vsIdx: number, craft: WorkerCraftKey): boolean {
-    const v = this.world.vs[vsIdx];
-    if (!v || !v.wk) return false;
-    if (this.gems < WORKER_TRAIN_CRAFT.gems) {
-      this.toast(`🪙 เหรียญไม่พอ (ต้องการ ${WORKER_TRAIN_CRAFT.gems} 🪙)`);
-      return false;
-    }
-    if (this.world.food < WORKER_TRAIN_CRAFT.food) {
-      this.toast(`🌾 เสบียงไม่พอ (ต้องการ ${WORKER_TRAIN_CRAFT.food} 🌾)`);
-      return false;
-    }
-    this.gems -= WORKER_TRAIN_CRAFT.gems;
-    this.world.food -= WORKER_TRAIN_CRAFT.food;
-    this.world.grantWorkerTraining(v, craft, WORKER_TRAIN_CRAFT.expGain, false);
-    const craftMeta = WORKER_CRAFTS.find((c) => c.key === craft);
-    this.audio.sfx('lvl');
-    this.toast(`📚 ฝึก${craftMeta?.label || 'ทักษะ'}ให้ ${v.name || 'ชาวบ้าน'} (+${WORKER_TRAIN_CRAFT.expGain} แต้ม)!`);
-    this.emitHud();
-    this.saveGame(false);
-    return true;
   }
 
   public pillDisciple(vsIdx: number): void {
@@ -1769,8 +1695,6 @@ export class SkySectEngine {
         const label =
           actor.kind === 'master'
             ? 'ท่านอาจารย์'
-            : fv?.wk
-            ? fv.name || 'ชาวบ้าน'
             : fv?.sx?.name || `#${fv ? this.sect.eid(fv) : ''}`;
         this.pop(pos.x, pos.z, `👁️ ติดตาม ${label}`);
       }
@@ -1794,15 +1718,7 @@ export class SkySectEngine {
   public viewDiscipleInScene(vsIdx: number): void {
     const v = this.world.vs[vsIdx];
     if (!v) return;
-    this.followActor(v.wk ? { kind: 'villager', vsIdx } : { kind: 'disciple', vsIdx });
-  }
-
-  public toggleVillagerRest(vsIdx: number): void {
-    const v = this.world.vs[vsIdx];
-    if (!v || !v.wk) return;
-    this.world.toggleWorkerRest(v);
-    this.audio.sfx('ui');
-    this.emitHud();
+    this.followActor({ kind: 'disciple', vsIdx });
   }
 
   public setPolicy(pol: number): void {
@@ -1893,7 +1809,7 @@ export class SkySectEngine {
       this.toast('⚔️ สั่งบุกทันที');
     } else {
       this.sect.st.raid = this.sect.st.raid ? 0 : 1;
-      this.toast(this.sect.st.raid ? '⚔️ ออกรบอัตโนมัติ' : '🏠 เรียกศิษย์กลับสำนัก');
+      this.toast(this.sect.st.raid ? '⚔️ ส่งสายรบออกบุกอัตโนมัติ' : '🏠 เรียกศิษย์สายรบกลับสำนัก');
     }
     this.sect.tick();
     this.emitHud();
@@ -2202,30 +2118,18 @@ export class SkySectEngine {
 
       this.world.era = ci < 15 ? 0 : ci < 45 ? 1 : ci < 80 ? 2 : ci < 125 ? 3 : 4;
       const DRM_ = this.sect.drm();
-      const nwCur = this.world.vs.filter((q) => q.wk).length;
-      const neCur = this.world.vs.length - nwCur;
-      const remainingTotal = Math.max(0, this.world.totalPopCap - this.world.vs.length);
       this.world.capP = Math.min(this.world.totalPopCap, 4 + this.world.stage);
       this.world.popN = Math.min(this.world.capP, Math.max(2, this.world.vs.length));
-      this.world.eliteCap = Math.min(DRM_ || 3, neCur + remainingTotal);
-      this.world.workCap = Math.max(nwCur, Math.min(5, nwCur + remainingTotal));
+      this.world.eliteCap = Math.min(this.world.totalPopCap, DRM_ || 3);
       this.world.capR = 90 + 30 * this.world.stage + 25 * this.world.STO;
 
       this.world.spT -= dt;
       if (this.world.spT <= 0) {
         const totalPop = this.world.vs.length;
         if (totalPop < this.world.totalPopCap) {
-          const nw = nwCur;
-          const ne = neCur;
           const autoOn = !!this.sect.st.au[0];
-          const needStarterDisciple = ne < 1;
-          const canAutoDisciple = ne < this.world.eliteCap && (needStarterDisciple || autoOn);
-          const canAutoVillager = autoOn && nw < Math.min(this.world.workCap, 4);
-          if (canAutoVillager && (!canAutoDisciple || nw < Math.min(2, ne))) {
-            const spawnedW = this.world.newV(1);
-            this.world.ensureWorkerStats(spawnedW);
-            this.world.spT = this.world.vs.length < 3 ? 1.2 : 45;
-          } else if (canAutoDisciple) {
+          const canAutoDisciple = autoOn && totalPop < this.world.eliteCap;
+          if (canAutoDisciple) {
             const spawned = this.world.newV(0);
             this.sect.ensureDiscipleInitialized(spawned);
             this.world.spT = this.world.vs.length < 3 ? 1.2 : 45;
@@ -2699,7 +2603,7 @@ export class SkySectEngine {
         if (!onSectVis && !onRaidVis) continue;
         const p = v.av2?.grp.visible ? v.av2.grp.position : v.av2?.lod?.visible ? v.av2.lod.position : v.m.position;
         this._proj.set(p.x, p.y + 0.04, p.z).project(this.cam);
-        this._proj2.set(p.x, p.y + (v.wk ? 0.92 : 1.05), p.z).project(this.cam);
+        this._proj2.set(p.x, p.y + 1.05, p.z).project(this.cam);
         if (this._proj.z < -1 || this._proj.z > 1) continue;
         const ax = ((this._proj.x + 1) / 2) * rect.width + rect.left;
         const ay = ((1 - this._proj.y) / 2) * rect.height + rect.top;
@@ -3036,62 +2940,6 @@ export class SkySectEngine {
           continue;
         }
 
-        if (v.wk) {
-          if (!showActorLabels && !isHovered && !isFollowed) continue;
-          this.world.ensureWorkerStats(v);
-          const meta = this.sect.getActorMeta(v);
-          const baseY = ((v.m.position as { ghost?: number }).ghost || 0) > 0 ? p.y : this.world.jy(p);
-          const yOff = (v.m.scale.y || 0.69) * 0.86 + 0.11;
-          this._proj.set(p.x, baseY + yOff, p.z).project(this.cam);
-          const sx = (this._proj.x + 1) * 0.5 * vw;
-          const sy = (1 - this._proj.y) * 0.5 * vh;
-          if (!this.isInCameraView(sx, sy, vw, vh)) continue;
-          const maxSt = v.maxStamina || 100;
-          const stam = Math.max(0, Math.min(maxSt, v.stamina ?? maxSt));
-          const energyRatio = stam / maxSt;
-          const isResting = !!(v.br && (v.tired || v.manualRest));
-          const fatState = isResting ? 3 : v.tired || energyRatio <= 0.25 ? 2 : energyRatio <= 0.55 ? 1 : 0;
-          const spec = v.wStats
-            ? computeWorkerSpecialty(v.wStats)
-            : { specialtyLv: 0, topExp: 0 };
-          const rank = getWorkerCraftRank(spec.topExp);
-          const nextTh = getWorkerCraftNextThreshold(spec.topExp);
-          const isMaxSpec = nextTh == null;
-          const specExpPct = isMaxSpec
-            ? 1
-            : Math.max(0, Math.min(1, (spec.topExp - rank.minExp) / Math.max(1, nextTh - rank.minExp)));
-          sectCandidates.push({
-            actor: { kind: 'villager', vsIdx: i },
-            actorKey,
-            sx,
-            sy,
-            lvText: v.tired || v.manualRest ? '💤' : '',
-            cpText: '',
-            icon: meta.icon,
-            name: meta.name,
-            activity: meta.activity,
-            popKey: '',
-            color: meta.color,
-            isMaster: false,
-            isAtk: false,
-            mustShow: isHovered || isFollowed,
-            allowAutoPop: isHovered || isFollowed,
-            hpCur: null,
-            hpMax: null,
-            showHpNum: false,
-            hpLvNum: String(spec.specialtyLv),
-            expPct: specExpPct,
-            breakReady: false,
-            progress: meta.progress,
-            fatigue: { cur: stam, max: maxSt, state: fatState },
-            prio: isFollowed ? 6 : isHovered ? 5 : 0,
-            centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
-            isHovered,
-            isFollowed,
-          });
-          continue;
-        }
-
         if (!v.sx) continue;
         if (!showActorLabels && !isHovered && !isFollowed) continue;
 
@@ -3329,32 +3177,30 @@ export class SkySectEngine {
         return { sx, sy };
       };
 
-      const candScaleOf = (c: LabelCand) =>
-        c.actor.kind === 'villager' ? lblScale * (c.isHovered ? 0.94 : 0.84) : lblScale;
+      const candScaleOf = (_c: LabelCand) => lblScale;
 
       const calcEstSize = (c: LabelCand) => {
         const sc = candScaleOf(c);
-        const isVil = c.actor.kind === 'villager';
         const estW =
           Math.max(
-            c.progress ? (isVil ? 62 : 78) : (c.hpCur !== null || c.fatigue) && c.hpLvNum ? (isVil ? 56 : 74) : 64,
+            c.progress ? 78 : (c.hpCur !== null || c.fatigue) && c.hpLvNum ? 74 : 64,
             (c.lvText ? c.lvText.length * 5.8 + 4 : 0) +
               (c.cpText ? c.cpText.length * 5.6 + 4 : 0) +
               (c.icon ? 14 : 0) +
-              c.name.length * (isVil ? 5.2 : 6.2) +
+              c.name.length * 6.2 +
               12
           ) * sc;
         const estH =
           (14 +
             (c.hpCur !== null ? (c.showHpNum ? 22 : c.hpLvNum ? 16 : 7) : 0) +
             (c.fatigue ? (c.hpLvNum ? 13 : 5) : 0) +
-            (c.progress ? (isVil ? 13 : 18) : 0)) *
+            (c.progress ? 18 : 0)) *
           sc;
         return { estW, estH };
       };
 
       const renderCand = (c: LabelCand) => {
-        const isVil = c.actor.kind === 'villager';
+        const isVil = false;
         const sc = candScaleOf(c);
         const { estW, estH } = calcEstSize(c);
         const pos = placeLabelSteady(c.sx, c.sy, estW, estH, c.mustShow);
@@ -3695,23 +3541,7 @@ export class SkySectEngine {
         const v = this.world.vs[this.followedActor.vsIdx];
         if (v) {
           const meta = this.sect.getActorMeta(v);
-          if (v.wk) {
-            const maxSt = Math.max(40, v.maxStamina || 100);
-            const stam = Math.max(0, Math.min(maxSt, v.stamina ?? maxSt));
-            const pct = Math.round((stam / maxSt) * 100);
-            followedActorHud = {
-              kind: 'villager',
-              vsIdx: this.followedActor.vsIdx,
-              name: meta.name,
-              icon: meta.icon,
-              sub: 'ชาวบ้าน',
-              activity: meta.activity,
-              color: meta.color,
-              pct,
-              barKind: 'stam',
-              barLabel: `⚡ ${pct}%`,
-            };
-          } else if (v.sx) {
+          if (v.sx) {
             const maxHp = Math.max(1, Math.round(this.sect.maxHpOf(v.sx)));
             const curHp = Math.max(0, Math.ceil(v.sx.hp));
             const pct = Math.max(0, Math.min(100, Math.round((curHp / maxHp) * 100)));
@@ -3720,7 +3550,9 @@ export class SkySectEngine {
               vsIdx: this.followedActor.vsIdx,
               name: meta.name,
               icon: meta.icon,
-              sub: `Lv.${v.sx.lv}`,
+              sub: `Lv.${v.sx.lv} · ${
+                v.sx.ln === 5 ? 'สายบำรุง' : v.sx.ln < 0 ? 'ฝึกหัด' : LN[v.sx.ln]?.n.replace('สาย', '') || ''
+              }`,
               activity: meta.activity,
               color: meta.color,
               pct,
@@ -3747,10 +3579,7 @@ export class SkySectEngine {
       food: Math.floor(this.world.food),
       tools: this.world.tools,
       capR: this.world.capR,
-      popW: this.world.vs.filter((v) => v.wk).length,
-      workCap: this.world.workCap,
-      tiredWorkersCount: this.world.vs.filter((v) => v.wk && (v.tired || v.manualRest)).length,
-      popE: this.world.vs.filter((v) => !v.wk).length,
+      popE: this.world.vs.length,
       eliteCap: this.world.eliteCap,
       totalPopCap: this.world.totalPopCap,
       xrOn: this.xrOn,

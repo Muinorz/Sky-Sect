@@ -1008,6 +1008,34 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
       mkMesh(gOcta(0.038, 0), 0x62f0a8, 0, 0.46, 0.086, sw, 0x16a868, { tex: 'none', roughness: 0.15 });
     },
   },
+  hammer_earth_anvil: {
+    auraPos: [0, 0.48, 0.04],
+    build: ({ sw }) => {
+      // Heavy bronze-iron earth anvil forge hammer with glowing amber earth core
+      mkMesh(gCyl(0.026, 0.028, 0.62, 6), 0x422a1a, 0, 0.2, 0, sw, 0, METAL_STEEL);
+      mkMesh(gCyl(0.036, 0.034, 0.05, 6), 0xe6a83c, 0, -0.09, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gBox(0.32, 0.17, 0.17), 0x4d545e, 0, 0.49, 0, sw, 0x1c222a, METAL_STEEL);
+      for (const s of [-1, 1]) {
+        mkMesh(gBox(0.042, 0.2, 0.19), 0xd99b38, s * 0.155, 0.49, 0, sw, 0x5c3c0a, METAL_GOLD);
+      }
+      mkMesh(gOcta(0.05, 0), 0xffb83c, 0, 0.49, 0.09, sw, 0xff8c1a, { tex: 'none', roughness: 0.12, unique: true });
+    },
+  },
+  hammer_jade_chisel: {
+    auraPos: [0, 0.48, 0.04],
+    build: ({ sw }) => {
+      // Celestial Jade Pillar War Hammer with gold lotus collar & emerald light core
+      mkMesh(gCyl(0.023, 0.025, 0.6, 6), 0x2d4a3a, 0, 0.19, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gCyl(0.035, 0.028, 0.06, 6), 0xffcf54, 0, 0.36, 0, sw, 0x664400, METAL_GOLD);
+      const head = mkMesh(gCyl(0.096, 0.096, 0.28, 6), 0x2eb87c, 0, 0.49, 0, sw, 0x146e48, METAL_STEEL);
+      head.rotation.z = Math.PI / 2;
+      for (const s of [-1, 1]) {
+        const cap = mkMesh(gCyl(0.108, 0.088, 0.05, 6), 0xffd258, s * 0.145, 0.49, 0, sw, 0x77520a, METAL_GOLD);
+        cap.rotation.z = Math.PI / 2;
+      }
+      mkMesh(gOcta(0.048, 0), 0x7bffcc, 0, 0.49, 0.096, sw, 0x26e89a, { tex: 'none', roughness: 0.1, unique: true });
+    },
+  },
 };
 
 function buildLineageWeapon(h: AvatarRig, sw: THREE.Group, wc: number): void {

@@ -131,7 +131,7 @@ export const FORGE_ELEMENT_MAP: Record<ForgeElement, ForgeElementDef> = {
 
 export interface WeaponDef {
   style: string; // matches key in WEAPON_BUILDERS (models/characters.ts)
-  ln: number; // 0..4 lineage index
+  ln: number; // 0..5 lineage index
   animGroup: WeaponAnimGroup;
   names: [string, string, string, string]; // common, spirit, precious, immortal
   icon: string;
@@ -141,7 +141,7 @@ export interface WeaponDef {
 }
 
 /**
- * Extensible Weapon Catalog per Lineage (0..4)
+ * Extensible Weapon Catalog per Lineage (0..5)
  * Adding a new weapon:
  * 1. Add a WeaponDef entry in the target lineage array below.
  * 2. Register a matching 3D builder under WEAPON_BUILDERS[style] in models/characters.ts.
@@ -429,6 +429,40 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       icon: '💫',
       weights: [3, 7, 4, 6, 2, 11],
       fxColor: 0xb682ff,
+      weight: 0.95,
+    },
+  ],
+
+  // 5: สายบำรุง (Steward / Artisan Hammer — 3 styles)
+  5: [
+    {
+      style: 'steward_mallet',
+      ln: 5,
+      animGroup: 'hammer',
+      names: ['ค้อนไม้ช่างฝึกหัด', 'ค้อนทองเหลืองสายบำรุง', 'ค้อนหยกปฐพี', 'ค้อนเซียนบูรณะฟ้า'],
+      icon: '⚒️',
+      weights: [10, 8, 6, 4, 3, 3],
+      fxColor: 0xd8a848,
+      weight: 1.05,
+    },
+    {
+      style: 'hammer_earth_anvil',
+      ln: 5,
+      animGroup: 'hammer',
+      names: ['ค้อนทั่งศิลา', 'ค้อนทั่งเหล็กกล้า', 'ค้อนทั่งมังกรปฐพี', 'มหาค้อนทั่งสร้างภพ'],
+      icon: '🔨',
+      weights: [12, 10, 8, 2, 2, 3],
+      fxColor: 0xffb83c,
+      weight: 1.0,
+    },
+    {
+      style: 'hammer_jade_chisel',
+      ln: 5,
+      animGroup: 'hammer',
+      names: ['ค้อนหยกช่างสวรรค์', 'ค้อนหยกปราณพฤกษา', 'ค้อนหยกพิทักษ์สำนัก', 'ค้อนเซียนหยกนิรันดร์'],
+      icon: '⚒️',
+      weights: [11, 8, 6, 6, 4, 3],
+      fxColor: 0x3ce89e,
       weight: 0.95,
     },
   ],
@@ -892,6 +926,52 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     critBonus: 0.16,
     fxStyle: 'shield_throw',
   },
+  steward_mallet: {
+    style: 'steward_mallet',
+    label: 'ค้อนเซียนฟาดวงกว้าง 3 เป้า',
+    moves: ['ฟาดค้อนขวา', 'เหวี่ยงค้อนซ้าย', 'ทุบค้อนแยกปฐพี', 'พุ่งค้อนทะลวง', 'พายุค้อนช่างเซียน', 'มหาค้อนพิทักษ์ฟ้า'],
+    isRanged: false,
+    rangeMinion: 0.84,
+    rangeBoss: 1.22,
+    comfortDist: 0.62,
+    aoeTargets: 3,
+    aoeRatio: 0.78,
+    dmgMul: 1.12,
+    spdMul: 1.0,
+    critBonus: 0.1,
+    fxStyle: 'hammer_thunder',
+  },
+  hammer_earth_anvil: {
+    style: 'hammer_earth_anvil',
+    label: 'ค้อนทั่งหนักสะเทือน 3 เป้า',
+    moves: ['ทุบทั่งปฐพี', 'กวาดทั่งเหล็กกล้า', 'ฟาดแผ่นดินแยก', 'พุ่งทั่งกระแทก', 'พายุค้อนทั่ง', 'มหาทั่งทลายภพ'],
+    isRanged: false,
+    rangeMinion: 0.88,
+    rangeBoss: 1.26,
+    comfortDist: 0.65,
+    aoeTargets: 3,
+    aoeRatio: 0.82,
+    dmgMul: 1.22,
+    spdMul: 1.06,
+    critBonus: 0.1,
+    fxStyle: 'hammer_thunder',
+  },
+  hammer_jade_chisel: {
+    style: 'hammer_jade_chisel',
+    label: 'ค้อนหยกปราณฟื้นหมู่ 3 เป้า',
+    moves: ['ฟาดหยกพฤกษา', 'เหวี่ยงค้อนมรกต', 'ปลุกชีพจรปฐพี', 'พุ่งค้อนหยก', 'วงแหวนหยกสวรรค์', 'พรพฤกษานิรันดร์'],
+    isRanged: false,
+    rangeMinion: 0.86,
+    rangeBoss: 1.24,
+    comfortDist: 0.64,
+    aoeTargets: 3,
+    aoeRatio: 0.78,
+    dmgMul: 1.08,
+    spdMul: 0.94,
+    critBonus: 0.12,
+    teamHealPct: 0.02,
+    fxStyle: 'hammer_thunder',
+  },
 };
 
 export const STEWARD_TOOL_DEF: WeaponDef = {
@@ -900,7 +980,7 @@ export const STEWARD_TOOL_DEF: WeaponDef = {
   animGroup: 'hammer',
   names: ['ค้อนไม้ช่างฝึกหัด', 'ค้อนทองเหลืองสายบำรุง', 'ค้อนหยกปฐพี', 'ค้อนเซียนบูรณะฟ้า'],
   icon: '⚒️',
-  weights: [8, 2, 6, 3, 2, 4],
+  weights: [10, 8, 6, 4, 3, 3],
   fxColor: 0xd8a848,
 };
 
@@ -920,8 +1000,7 @@ export function getWeaponCombatProfile(d?: DiscipleData | null): WeaponCombatPro
 
 export function getWeaponDef(style?: string): WeaponDef | undefined {
   if (!style) return undefined;
-  if (style === 'steward_mallet') return STEWARD_TOOL_DEF;
-  return WEAPON_BY_STYLE[style];
+  return WEAPON_BY_STYLE[style] || (style === 'steward_mallet' ? STEWARD_TOOL_DEF : undefined);
 }
 
 export function getDefaultWeaponAnimGroup(ln: number): WeaponAnimGroup {
@@ -929,15 +1008,14 @@ export function getDefaultWeaponAnimGroup(ln: number): WeaponAnimGroup {
   if (ln === 2) return 'staff';
   if (ln === 3) return 'alchemy';
   if (ln === 4) return 'bow';
+  if (ln === 5) return 'hammer';
   return 'sword';
 }
 
 export function getWeaponAnimGroup(d?: DiscipleData | null): WeaponAnimGroup {
   if (!d) return 'sword';
-  const style = d.eq?.weapon?.style;
-  if (style && WEAPON_BY_STYLE[style]) {
-    return WEAPON_BY_STYLE[style].animGroup;
-  }
+  const def = getWeaponDef(d.eq?.weapon?.style);
+  if (def) return def.animGroup;
   return getDefaultWeaponAnimGroup(d.ln);
 }
 
@@ -945,7 +1023,7 @@ export function getWeaponFxColor(d?: DiscipleData | null): number | undefined {
   const w = d?.eq?.weapon;
   if (!w) return undefined;
   if (w.fxColor != null) return w.fxColor;
-  const styleCol = w.style ? WEAPON_BY_STYLE[w.style]?.fxColor : undefined;
+  const styleCol = w.style ? getWeaponDef(w.style)?.fxColor : undefined;
   if (styleCol != null) return styleCol;
   if (w.element && FORGE_ELEMENT_MAP[w.element]) {
     const parsed = Number.parseInt(FORGE_ELEMENT_MAP[w.element].primary.slice(1), 16);
@@ -1356,11 +1434,11 @@ export function rollGearItem(opts: {
 
   if (slot === 'weapon') {
     const hasFocusLn =
-      opts.focusLineage != null && opts.focusLineage >= 0 && opts.focusLineage < 5;
+      opts.focusLineage != null && opts.focusLineage >= 0 && opts.focusLineage < 6;
     const ln =
       hasFocusLn && Math.random() < 0.72
         ? opts.focusLineage!
-        : Math.floor(Math.random() * 5);
+        : Math.floor(Math.random() * 6);
     const tpl = pickWeaponDef(ln);
     const stats = isSealed
       ? [0, 0, 0, 0, 0, 0]
@@ -1441,9 +1519,6 @@ export function canEquipGear(d: DiscipleData, item: GearItem): { ok: boolean; re
   if (item.slot === 'weapon') {
     if (d.ln < 0) {
       return { ok: false, reason: 'ต้องปลุกสายพลัง (Lv.10) ก่อนจึงจะใส่อาวุธจากหอสุ่มได้' };
-    }
-    if (d.ln === 5 && item.ln !== 5) {
-      return { ok: false, reason: 'สายบำรุงใช้อุปกรณ์ประจำสายบำรุงเท่านั้น (ไม่ใช้อาวุธสายต่อสู้)' };
     }
     if (item.ln !== d.ln) {
       const reqName = item.ln != null && LN[item.ln] ? LN[item.ln].n : 'สายอื่น';

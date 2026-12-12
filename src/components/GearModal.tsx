@@ -838,10 +838,10 @@ export function GearModal({
                 <div className="forgeBannerInfo">
                   <div className="forgeBannerTitle">
                     {forgePhase === 'channel'
-                      ? '✨ รวบรวมปราณทั้ง 5 ธาตุ...'
+                      ? '✨ รวบรวมปราณทั้ง 6 สาย...'
                       : forgePhase === 'burst'
                       ? '🔥 ปลดปล่อยศาสตราศักดิ์สิทธิ์!'
-                      : 'เตาหลอมศาสตรา 5 สาย'}
+                      : 'เตาหลอมศาสตรา 6 สายพลัง'}
                   </div>
                   <div className="forgeBannerDesc">
                     {isForging
@@ -973,7 +973,11 @@ export function GearModal({
                   <button
                     type="button"
                     className="btn sm forgeMiniBtn"
-                    disabled={weaponInv.length === 0 || eliteList.length === 0}
+                    disabled={
+                      weaponInv.length === 0 ||
+                      eliteList.length === 0 ||
+                      (!!targetD && targetD.ln < 0)
+                    }
                     onClick={() => {
                       if (targetV) {
                         engine.sect.autoEquipDisciple(targetV);
@@ -985,7 +989,9 @@ export function GearModal({
                     }}
                   >
                     {targetD
-                      ? `⚡ ใส่อาวุธดีสุดให้ ${targetD.name || `#${targetEid}`}`
+                      ? targetD.ln < 0
+                        ? '🔒 รอปลุกสาย Lv.10'
+                        : `⚡ ใส่อาวุธดีสุดให้ ${targetD.name || `#${targetEid}`}`
                       : '⚡ ใส่อาวุธดีสุดทั้งสำนัก'}
                   </button>
                   <button
@@ -1139,7 +1145,7 @@ export function GearModal({
               const totalW = list.reduce((sum, w) => sum + (w.weight ?? 1), 0);
               return list.map((w) => {
                 const inLineagePct = ((w.weight ?? 1) / Math.max(0.01, totalW)) * 100;
-                const overallModelPct = 20 * ((w.weight ?? 1) / Math.max(0.01, totalW));
+                const overallModelPct = (100 / 6) * ((w.weight ?? 1) / Math.max(0.01, totalW));
                 const coinTierPct = overallModelPct * FORGE_RARITY_RATES.normal[catalogRarity];
                 const essTierPct = overallModelPct * FORGE_RARITY_RATES.premium[catalogRarity];
                 return { w, lnIdx, inLineagePct, overallModelPct, coinTierPct, essTierPct };
@@ -1178,7 +1184,7 @@ export function GearModal({
                     </div>
                   </div>
                   <div className="forgeRateNote">
-                    หอหลอมสุ่มเปิดเผยระดับ <b>วิญญาณ–เซียน</b> ทันทีตอนสุ่ม (5 สายเท่ากัน สายละ 20%) · สามารถกด <b>ปลุกและใส่อาวุธดีสุดอัตโนมัติ</b> หรือ <b>ขายชิ้นที่อ่อนกว่าในรอบนี้</b> ได้ทันที · ครบ <b>10</b> การันตีระดับเซียน <b>100%</b>
+                    หอหลอมสุ่มเปิดเผยระดับ <b>วิญญาณ–เซียน</b> ทันทีตอนสุ่ม (ทั้ง 6 สายพลังเท่ากัน สายละ ~16.7% รวมค้อนสายบำรุง) · สามารถกด <b>ปลุกและใส่อาวุธดีสุดอัตโนมัติ</b> หรือ <b>ขายชิ้นที่อ่อนกว่าในรอบนี้</b> ได้ทันที · ครบ <b>10</b> การันตีระดับเซียน <b>100%</b>
                   </div>
                 </div>
 
@@ -1207,8 +1213,8 @@ export function GearModal({
                 <div className="forgeCatalogSection">
                   <div className="forgeCatalogHead">
                     <div>
-                      <b>⚔️ อาวุธประจำ 5 สาย ({visibleWeapons.length} แบบ · เปลี่ยนท่าโจมตีพื้นฐานตามอาวุธ)</b>
-                      <span>แต่ละสายมีโอกาสออก 20% · อาวุธสวมได้เฉพาะศิษย์สายเดียวกัน</span>
+                      <b>⚔️ อาวุธประจำ 6 สายพลัง ({visibleWeapons.length} แบบ · เปลี่ยนท่าโจมตีพื้นฐานตามอาวุธ)</b>
+                      <span>แต่ละสายมีโอกาสออก ~16.7% · อาวุธสวมได้เฉพาะศิษย์สายเดียวกัน</span>
                     </div>
                     <div className="forgeTierSwitch" role="group" aria-label="ดูตัวอย่างระดับความหายาก">
                       {([0, 1, 2, 3] as const).map((r) => (

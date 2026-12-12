@@ -232,7 +232,7 @@ export function getDisciplePortraitUrl(d: DiscipleData, vsIdx?: number): string 
 
   const rimHex =
     d.ln >= 0
-      ? [0x60d8ff, 0xffaa44, 0xc878ff, 0x60f0a0, 0xffe066][d.ln] ?? 0xffcf70
+      ? [0x60d8ff, 0xffaa44, 0xc878ff, 0x60f0a0, 0xffe066, 0xf59e0b][d.ln] ?? 0xffcf70
       : [0xd8c8a8, 0x5ae07a, 0x4ab0ff, 0xc97aff, 0xffd23a][tier] ?? 0xffcf70;
 
   const isAscended = tier >= 4;

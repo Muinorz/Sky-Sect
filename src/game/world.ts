@@ -6,26 +6,13 @@ import {
   DEC,
   FN,
   HTF,
-  LEGACY_VILLAGER_NAMES,
   N4,
   NM,
-  VILLAGER_PREFIXES,
-  WORKER_CRAFTS,
-  WORKER_SPECIALTIES,
-  WORKER_TRAITS,
   ZN,
-  computeWorkerBaseStats,
-  computeWorkerSpecialty,
-  getWorkerCraftRank,
-  getWorkerTraitIndexByName,
-  inferVillagerProfileFromName,
-  rollVillagerIdentity,
-  rollWorkerStats,
-  type WorkerCraftKey,
 } from './constants';
 import { gBox, gCyl, gDodeca, gSph, grp, mkMesh, pbrMat } from './materials';
 import { buildBuildingMesh, buildResourceNode, buildResourcePileMesh, buildTavern } from './models/buildings';
-import { buildVillagerMesh, setVillagerBackpack } from './models/characters';
+import { buildVillagerMesh } from './models/characters';
 import { FxSystem } from './models/fx';
 import { buildFountainAndRiver, buildIslandCore, buildTileMesh } from './models/islands';
 import type {
@@ -33,9 +20,6 @@ import type {
   ResourceNode,
   TileCoord,
   VillagerEntity,
-  VillagerProfile,
-  WorkerSaveData,
-  WorkerStats,
 } from '../types/game';
 
 export const lerp = (a: number, b: number, k: number) => a + (b - a) * Math.max(0, Math.min(1, k));
@@ -75,6 +59,7 @@ export interface WorldCallbacks {
   onExpandShadowFit: () => void;
   onDiscipleStep?: (v: VillagerEntity, p: THREE.Vector3, dt: number) => void;
   inRoutine?: (v: VillagerEntity) => boolean;
+  onDiscipleChore?: (v: VillagerEntity, kind: 'gather' | 'deliver' | 'farm' | 'buildTick' | 'build', amount?: number) => void;
 }
 
 export class WorldState {
@@ -120,7 +105,6 @@ export class WorldState {
   public popN = 1;
   public totalPopCap = 10;
   public eliteCap = 3;
-  public workCap = 5;
   public STO = 0;
   public capR = 90;
   public capP = 6;
@@ -1090,51 +1074,12 @@ export class WorldState {
     return true;
   }
 
-  private isValidPrefixedVillagerName(name?: string): boolean {
-    if (!name || LEGACY_VILLAGER_NAMES.includes(name)) return false;
-    return VILLAGER_PREFIXES.some((prefix) => name.startsWith(prefix));
-  }
-
-  private assignVillagerIdentity(fallbackIdx = 0): { name: string; profile: VillagerProfile } {
-    const used = new Set(this.vs.filter((q) => q.wk && q.name).map((q) => q.name!));
-    return rollVillagerIdentity(used, fallbackIdx);
-  }
-
-  private rebuildWorkerMesh(v: VillagerEntity, existingIdx = 0): void {
-    if (!v.wk || !v.m) return;
-    const pos = v.m.position.clone();
-    const rotY = v.m.rotation.y;
-    this.scene.remove(v.m);
-    const { g, u } = buildVillagerMesh(1, existingIdx, v.wStats?.specialty || 'novice', v.profile);
-    g.userData = u;
-    g.position.copy(pos);
-    g.rotation.y = rotY;
-    this.scene.add(g);
-    v.m = g;
-  }
-
-  public addV(wk = 0, savedWorker?: WorkerSaveData): VillagerEntity {
-    const existingWk = this.vs.filter((q) => q.wk).length;
-    let identity: { name: string; profile: VillagerProfile } | null = null;
-    if (wk) {
-      if (savedWorker && this.isValidPrefixedVillagerName(savedWorker.name)) {
-        const name = savedWorker.name!;
-        const profile =
-          savedWorker.profile ||
-          inferVillagerProfileFromName(name) ||
-          this.assignVillagerIdentity(existingWk).profile;
-        identity = { name, profile };
-      } else {
-        identity = this.assignVillagerIdentity(existingWk);
-      }
-    }
-    const initSpec = savedWorker?.wStats?.specialty || 'novice';
-    const { g, u } = buildVillagerMesh(wk, existingWk, initSpec, identity?.profile);
+  public addV(_wk = 0): VillagerEntity {
+    const { g, u } = buildVillagerMesh(0, this.vs.length);
     const sp0 = this.spot();
     g.userData = u;
     g.position.set(sp0.x, 0, sp0.z);
     this.scene.add(g);
-    const rolled = wk ? rollWorkerStats(existingWk) : null;
     const v: VillagerEntity = {
       m: g,
       tx: g.position.x,
@@ -1143,264 +1088,95 @@ export class WorldState {
       w: 0,
       n: 0,
       ph: rnd(0, 6),
-      wk: wk ? 1 : 0,
-      name: identity?.name,
-      profile: identity?.profile,
-      stamina: rolled ? rolled.maxStamina : undefined,
-      maxStamina: rolled ? rolled.maxStamina : undefined,
-      tired: false,
-      manualRest: false,
-      wStats: rolled ? rolled.wStats : undefined,
+      wk: 0,
     };
     this.vs.push(v);
     return v;
   }
 
-  public getWorkerCraftProficiency(v: VillagerEntity, craft: WorkerCraftKey): {
-    exp: number;
-    lv: number;
-    spdBonus: number;
-    yieldBonus: number;
-  } {
-    const ws = v.wStats;
-    const exp =
-      !ws
-        ? 0
-        : craft === 'farm'
-        ? ws.expFarm ?? 0
-        : craft === 'build'
-        ? ws.expBuild ?? 0
-        : craft === 'wood'
-        ? ws.expWood ?? 0
-        : ws.expMine ?? 0;
-    const r = getWorkerCraftRank(exp);
-    return { exp, lv: r.lv, spdBonus: r.spdBonus, yieldBonus: r.yieldBonus };
+  public isDiscipleWorker(v: VillagerEntity): boolean {
+    const d = v.sx;
+    return !!d && d.st === 'home' && !d.ko && !d.dao && !d.as && (d.ln < 0 || d.ln === 5);
   }
 
-  public recomputeWorkerStats(v: VillagerEntity, preserveStamRatio = true): void {
-    if (!v.wk || !v.wStats) return;
-    const ws = v.wStats;
-    ws.trainGather = ws.trainGather ?? 0;
-    ws.trainBuild = ws.trainBuild ?? 0;
-    ws.trainMove = ws.trainMove ?? 0;
-    ws.trainEndurance = ws.trainEndurance ?? 0;
-    ws.expFarm = ws.expFarm ?? 0;
-    ws.expBuild = ws.expBuild ?? 0;
-    ws.expWood = ws.expWood ?? 0;
-    ws.expMine = ws.expMine ?? 0;
-    if (ws.traitIdx == null) ws.traitIdx = getWorkerTraitIndexByName(ws.trait);
-    const base = computeWorkerBaseStats(ws.traitIdx);
-    ws.baseGatherSpd = base.baseGatherSpd;
-    ws.baseBuildSpd = base.baseBuildSpd;
-    ws.baseMoveSpd = base.baseMoveSpd;
-    ws.baseEndurance = base.baseEndurance;
-    ws.baseYield = base.baseYield;
-
-    const spec = computeWorkerSpecialty(ws);
-    ws.specialty = spec.specialty;
-    ws.specialtyLv = spec.specialtyLv;
-    ws.trainYield = spec.specialtyLv >= 3 ? 2 : spec.specialtyLv >= 2 ? 1 : 0;
-
-    ws.gatherSpd = +Math.max(0.8, ws.baseGatherSpd + ws.trainGather).toFixed(2);
-    ws.buildSpd = +Math.max(0.8, ws.baseBuildSpd + ws.trainBuild).toFixed(2);
-    ws.moveSpd = +Math.max(0.85, ws.baseMoveSpd + ws.trainMove).toFixed(2);
-    ws.endurance = +Math.max(0.85, ws.baseEndurance + ws.trainEndurance).toFixed(2);
-    ws.yieldBonus = Math.max(0, ws.baseYield + ws.trainYield);
-
-    const oldMax = v.maxStamina || 100;
-    const ratio = preserveStamRatio && oldMax > 0 ? Math.max(0, Math.min(1, (v.stamina ?? oldMax) / oldMax)) : null;
-    v.maxStamina = Math.round(100 * ws.endurance);
-    if (ratio !== null) v.stamina = Math.round(v.maxStamina * ratio);
-    else if (v.stamina == null) v.stamina = v.maxStamina;
-    else v.stamina = Math.min(v.maxStamina, v.stamina);
-
-    setVillagerBackpack(v.m?.userData as Record<string, any> | undefined, ws.specialty);
+  public isDiscipleSteward(v: VillagerEntity): boolean {
+    return !!v.sx && v.sx.ln === 5;
   }
 
-  public getWorkerSpeedFactor(v: VillagerEntity): number {
-    if (!v.wk) return 1;
-    const maxSt = v.maxStamina || 100;
-    const stam = v.stamina ?? maxSt;
-    return stam <= maxSt * 0.25 ? 0.8 : 1;
+  public isDiscipleAvailableToGather(v: VillagerEntity): boolean {
+    if (!this.isDiscipleWorker(v)) return false;
+    if (v.carry) return true;
+    if (v.tr || v.br || v.fe) return false;
+    const rt = v.sx?.rt;
+    if (rt && (rt.ph === 2 || rt.workMode === 'train')) return false;
+    return true;
   }
 
-  public grantWorkerTraining(v: VillagerEntity, craft: WorkerCraftKey, expGain?: number, silentPop = false): void {
-    if (!v.wk || !v.wStats) return;
-    const ws = v.wStats;
-    const p = v.m.position;
-    const prevSpec = ws.specialty || 'novice';
-    const prevCraftLv = this.getWorkerCraftProficiency(v, craft).lv;
-    const gain = expGain ?? (craft === 'build' ? 22 : 12);
-
-    if (craft === 'farm') {
-      ws.expFarm = (ws.expFarm ?? 0) + gain;
-      ws.trainGather = +Math.min(0.45, (ws.trainGather ?? 0) + gain * 0.0011).toFixed(3);
-      ws.trainEndurance = +Math.min(0.36, (ws.trainEndurance ?? 0) + gain * 0.0007).toFixed(3);
-      ws.trainMove = +Math.min(0.3, (ws.trainMove ?? 0) + gain * 0.0004).toFixed(3);
-    } else if (craft === 'build') {
-      ws.expBuild = (ws.expBuild ?? 0) + gain;
-      ws.trainBuild = +Math.min(0.55, (ws.trainBuild ?? 0) + gain * 0.0014).toFixed(3);
-      ws.trainEndurance = +Math.min(0.36, (ws.trainEndurance ?? 0) + gain * 0.0007).toFixed(3);
-      ws.trainMove = +Math.min(0.3, (ws.trainMove ?? 0) + gain * 0.0003).toFixed(3);
-    } else if (craft === 'wood') {
-      ws.expWood = (ws.expWood ?? 0) + gain;
-      ws.trainGather = +Math.min(0.45, (ws.trainGather ?? 0) + gain * 0.0011).toFixed(3);
-      ws.trainMove = +Math.min(0.3, (ws.trainMove ?? 0) + gain * 0.0006).toFixed(3);
-      ws.trainEndurance = +Math.min(0.36, (ws.trainEndurance ?? 0) + gain * 0.0007).toFixed(3);
-    } else {
-      ws.expMine = (ws.expMine ?? 0) + gain;
-      ws.trainGather = +Math.min(0.45, (ws.trainGather ?? 0) + gain * 0.0011).toFixed(3);
-      ws.trainEndurance = +Math.min(0.36, (ws.trainEndurance ?? 0) + gain * 0.001).toFixed(3);
-      ws.trainMove = +Math.min(0.3, (ws.trainMove ?? 0) + gain * 0.0005).toFixed(3);
-    }
-
-    this.recomputeWorkerStats(v, true);
-
-    const newSpec = ws.specialty || 'novice';
-    const newRank = getWorkerCraftRank(this.getWorkerCraftProficiency(v, craft).exp);
-    if (newSpec !== prevSpec) {
-      const specMeta = WORKER_SPECIALTIES[newSpec];
-      this.fx.burst(p.x, 0.72, p.z, 0xffe08a, 10, 1.35, 0.06);
-      this.cb.pop(p.x, p.z, `🎒 ${specMeta.icon} ชำนาญ${specMeta.name}!`);
-      this.cb.toast(`🎒 ${v.name || 'ชาวบ้าน'} ฝึกฝนจนชำนาญ${specMeta.name} ได้รับ${specMeta.packName}!`);
-    } else if (newRank.lv > prevCraftLv) {
-      const craftMeta = WORKER_CRAFTS.find((c) => c.key === craft);
-      this.fx.burst(p.x, 0.65, p.z, 0x8ef078, 8, 1.1, 0.05);
-      this.cb.pop(p.x, p.z, `🌟 ${newRank.title}${craftMeta?.shortLabel || ''}`);
-    } else if (!silentPop && ((craft === 'build' && gain >= 15) || (ws.trips > 0 && ws.trips % 4 === 0))) {
-      const craftMeta = WORKER_CRAFTS.find((c) => c.key === craft);
-      this.cb.pop(p.x, p.z, `📈 ${craftMeta?.icon || ''} +ชำนาญ`);
-    }
+  public isDiscipleAvailableToBuild(v: VillagerEntity): boolean {
+    if (!this.isDiscipleWorker(v)) return false;
+    if (v.job || v.carry || v.fe) return false;
+    if (v.sx?.rt?.ph === 2 && v.br) return false;
+    return true;
   }
 
-  public applyWorkerTrait(v: VillagerEntity, nextTraitIdx?: number): void {
-    if (!v.wk) return;
-    const ws = this.ensureWorkerStats(v);
-    const traitIdx = Math.max(
-      0,
-      Math.min(WORKER_TRAITS.length - 1, nextTraitIdx ?? ws.traitIdx ?? getWorkerTraitIndexByName(ws.trait))
-    );
-    const tr = WORKER_TRAITS[traitIdx];
-    const base = computeWorkerBaseStats(traitIdx);
-    ws.traitIdx = traitIdx;
-    ws.trait = tr.trait;
-    ws.traitIcon = tr.icon;
-    ws.traitDesc = tr.desc;
-    ws.baseGatherSpd = base.baseGatherSpd;
-    ws.baseBuildSpd = base.baseBuildSpd;
-    ws.baseMoveSpd = base.baseMoveSpd;
-    ws.baseEndurance = base.baseEndurance;
-    ws.baseYield = base.baseYield;
-    this.recomputeWorkerStats(v, true);
-    v.stamina = v.maxStamina;
-    v.tired = false;
-    const p = v.m.position;
-    this.fx.burst(p.x, 0.7, p.z, 0xffe066, 10, 1.3, 0.06);
-    this.cb.pop(p.x, p.z, `${tr.icon} ${tr.trait}`);
+  public getUnitBuildSpd(v: VillagerEntity): number {
+    const d = v.sx;
+    if (!d) return 1;
+    if (d.ln === 5) return 1.2 + Math.min(0.35, Math.max(0, Math.floor((d.lv - 10) / 10)) * 0.06);
+    if (d.ln < 0) return 0.95 + Math.min(0.25, d.lv * 0.025);
+    return 1;
   }
 
-  public ensureWorkerStats(v: VillagerEntity): WorkerStats {
-    if (!v.wStats || !v.maxStamina) {
-      const idx = Math.max(0, this.vs.indexOf(v));
-      const rolled = rollWorkerStats(idx);
-      v.wStats = v.wStats || rolled.wStats;
-      v.maxStamina = v.maxStamina || rolled.maxStamina;
-      if (v.stamina == null) v.stamina = v.maxStamina;
-    }
-    if (v.wk) {
-      const wkIdx = Math.max(
-        0,
-        this.vs.filter((q) => q.wk).indexOf(v)
-      );
-      if (!this.isValidPrefixedVillagerName(v.name)) {
-        const id = this.assignVillagerIdentity(wkIdx);
-        v.name = id.name;
-        v.profile = id.profile;
-        this.rebuildWorkerMesh(v, wkIdx);
-      } else if (!v.profile) {
-        v.profile = inferVillagerProfileFromName(v.name!) || this.assignVillagerIdentity(wkIdx).profile;
-        this.rebuildWorkerMesh(v, wkIdx);
+  public getUnitGatherSpd(v: VillagerEntity): number {
+    const d = v.sx;
+    if (!d) return 1;
+    if (d.ln === 5) return 1.2 + Math.min(0.35, Math.max(0, Math.floor((d.lv - 10) / 10)) * 0.06);
+    if (d.ln < 0) return 0.95 + Math.min(0.25, d.lv * 0.025);
+    return 1;
+  }
+
+  public getUnitMoveSpd(v: VillagerEntity): number {
+    const d = v.sx;
+    if (!d) return 1;
+    if (d.ln === 5) return d.lv >= 35 ? 1.22 : 1.12;
+    if (d.ln < 0) return 1.05;
+    return 1;
+  }
+
+  public getUnitYieldBonus(v: VillagerEntity): number {
+    const d = v.sx;
+    if (!d) return 0;
+    if (d.ln === 5) return d.lv >= 50 ? 4 : d.lv >= 20 ? 3 : 2;
+    if (d.ln < 0) return d.lv >= 5 ? 1 : 0;
+    return 0;
+  }
+
+  public abortDiscipleWork(v: VillagerEntity): void {
+    if (v.job) {
+      const curW = v.job.savedW ?? v.w ?? 0;
+      if (this.job && this.job === v.job) this.job.savedW = curW;
+      if (v.sc) {
+        this.scene.remove(v.sc);
+        v.sc = null;
       }
+      v.job = null;
     }
-    if (v.wk) this.recomputeWorkerStats(v, false);
-    if (v.stamina == null) v.stamina = v.maxStamina;
-    return v.wStats;
+    if (v.carry) {
+      if (v.carry.m && v.m?.userData?.b) v.m.userData.b.remove(v.carry.m);
+      v.carry = null;
+    }
+    if (v.fe) {
+      if (v.fe.m && v.m?.userData?.b) v.m.userData.b.remove(v.fe.m);
+      v.fe = null;
+    }
+    v.task = null;
+    v.pk = null;
+    v.w = v.n = 0;
+    v._workTool = '';
   }
 
-  public applyWorkerSave(v: VillagerEntity, saved?: WorkerSaveData): void {
-    if (!v.wk || !saved) return;
-    const wkIdx = Math.max(
-      0,
-      this.vs.filter((q) => q.wk).indexOf(v)
-    );
-    let needRebuild = false;
-    if (this.isValidPrefixedVillagerName(saved.name)) {
-      const nextProfile = saved.profile || inferVillagerProfileFromName(saved.name!) || v.profile;
-      if (v.name !== saved.name || (saved.profile && v.profile !== saved.profile)) {
-        needRebuild = v.profile !== nextProfile;
-      }
-      v.name = saved.name;
-      v.profile = nextProfile;
-    } else {
-      const id = this.assignVillagerIdentity(wkIdx);
-      v.name = id.name;
-      v.profile = id.profile;
-      needRebuild = true;
-    }
-    if (saved.wStats) {
-      v.wStats = { ...saved.wStats };
-    }
-    if (saved.maxStamina != null && saved.maxStamina > 0) {
-      v.maxStamina = saved.maxStamina;
-    }
-    if (saved.stamina != null) {
-      v.stamina = Math.max(0, Math.min(v.maxStamina || 100, saved.stamina));
-    }
-    if (needRebuild) this.rebuildWorkerMesh(v, wkIdx);
-    this.recomputeWorkerStats(v, false);
-    v.tired = !!saved.tired;
-    v.manualRest = !!saved.manualRest;
-  }
-
-  public toggleWorkerRest(v: VillagerEntity): void {
-    if (!v.wk) return;
-    this.ensureWorkerStats(v);
-    const maxSt = v.maxStamina || 100;
-    const p = v.m.position;
-    if (v.manualRest || v.tired) {
-      if ((v.stamina || 0) < maxSt * 0.25) {
-        v.manualRest = false;
-        this.cb.toast(`😮‍💨 ${v.name || 'ชาวบ้าน'} ยังเหนื่อยมาก รอพักฟื้นอีกสักครู่`);
-        return;
-      }
-      v.manualRest = false;
-      v.tired = false;
-      this.brEnd(v);
-      this.cb.pop(p.x, p.z, '💪 พร้อมลุย!');
-    } else {
-      v.manualRest = true;
-      if (this.job && v.job && this.job === v.job) {
-        this.job.savedW = v.w;
-        if (v.sc) {
-          this.scene.remove(v.sc);
-          v.sc = null;
-        }
-        v.job = null;
-        v.w = v.n = 0;
-      }
-      if (!v.carry) {
-        v.task = null;
-        v.pk = null;
-        v.fe = null;
-        v.w = v.n = 0;
-        this.brStart(v, p);
-      }
-      this.cb.pop(p.x, p.z, '💤 สั่งพักผ่อน');
-    }
-  }
-
-  public newV(wk = 0): VillagerEntity {
-    const v = this.addV(wk);
+  public newV(_wk = 0): VillagerEntity {
+    const v = this.addV(0);
     const p = v.m.position;
     const hs = this.bl.filter((b) => b.t === 2);
     const okPt = (x: number, z: number) => !!this.onLand(x, z) && !this.onRiver(x, z, 0.12);
@@ -1410,7 +1186,7 @@ export class WorldState {
       p.set(q.x, 0, q.z);
       this.fx.wave(p.x, p.z, 0xffe08a, 0.9);
       this.fx.burst(p.x, 0.5, p.z, 0xffe08a, 8, 1.2, 0.07);
-      this.cb.toast(wk ? `🏠 ชาวบ้าน "${v.name}" ย้ายเข้ามาช่วยงานสำนัก!` : '🏠 ศิษย์เอกคนใหม่ย้ายเข้ามา!');
+      this.cb.toast('🏠 ศิษย์คนใหม่ย้ายเข้าสำนัก!');
     } else {
       const q = okPt(this.BX + 0.78, this.BZ + 0.4)
         ? { x: this.BX + 0.78, z: this.BZ + 0.4 }
@@ -1418,7 +1194,7 @@ export class WorldState {
       p.set(q.x, 0, q.z);
       this.fx.wave(p.x, p.z, 0xffe08a, 0.9);
       this.fx.burst(p.x, 0.5, p.z, 0xffe08a, 8, 1.2, 0.07);
-      this.cb.toast(wk ? `🧑‍🌾 ชาวบ้าน "${v.name}" เดินทางมาถึงสำนักแล้ว` : '🏯 ศิษย์เอกคนใหม่เดินออกจากสำนัก!');
+      this.cb.toast('🏯 ศิษย์คนใหม่เดินออกจากสำนัก!');
     }
     v.tx = p.x;
     v.tz = p.z;
@@ -1614,14 +1390,17 @@ export class WorldState {
     const ht = this.job.ht || 6;
     const activeBuilders = builders.filter((u) => !u._mv && (u.look || 0) <= 0);
     const builderEffort = activeBuilders.length
-      ? activeBuilders.reduce((sum, u, idx) => sum + (u.wStats?.buildSpd ?? 1) * (idx === 0 ? 1 : 0.6), 0)
-      : bv?.wStats?.buildSpd ?? 1;
+      ? activeBuilders.reduce((sum, u, idx) => sum + this.getUnitBuildSpd(u) * (idx === 0 ? 1 : 0.6), 0)
+      : bv
+      ? this.getUnitBuildSpd(bv)
+      : 1;
     const speedMult = (1 + (this.cb.getRestFlag() ? 0.5 : 0) + this.cb.getBuildSpeedBonus()) * builderEffort;
     const rate = 0.36 * speedMult;
     const wCur = Math.max(0, this.job.savedW ?? bv?.w ?? 0);
     const pct = Math.max(0, Math.min(100, Math.round((wCur / ht) * 100)));
     const totalSec = Math.max(1, ht / rate);
     const remSec = Math.max(0, (ht - wCur) / rate);
+    const leadName = bv?.sx?.name || bv?.name || 'ช่างก่อสร้าง';
     return {
       t: this.job.t,
       lv: this.job.lv,
@@ -1633,7 +1412,7 @@ export class WorldState {
       x: this.job.x,
       z: this.job.z,
       builderName: bv
-        ? `${bv.name || 'ช่างก่อสร้าง'}${builders.length > 1 ? ` (+${builders.length - 1} ช่วย)` : ''}`
+        ? `${leadName}${builders.length > 1 ? ` (+${builders.length - 1} ช่วย)` : ''}`
         : 'รอช่างฟื้นพลัง',
     };
   }
@@ -1649,10 +1428,10 @@ export class WorldState {
       const activeBuilders = this.vs.filter((u) => u.job === v.job && !u._mv && (u.look || 0) <= 0);
       const effort = activeBuilders.length
         ? activeBuilders.reduce(
-            (sum, u, idx) => sum + (u.wStats?.buildSpd ?? 1) * this.getWorkerSpeedFactor(u) * (idx === 0 ? 1 : 0.6),
+            (sum, u, idx) => sum + this.getUnitBuildSpd(u) * (idx === 0 ? 1 : 0.6),
             0
           )
-        : (v.wStats?.buildSpd ?? 1) * this.getWorkerSpeedFactor(v);
+        : this.getUnitBuildSpd(v);
       const rate = 0.36 * (1 + (this.cb.getRestFlag() ? 0.5 : 0) + this.cb.getBuildSpeedBonus()) * effort;
       const curW = Math.max(0, v.job.savedW ?? v.w ?? 0);
       const ratio = Math.max(0, Math.min(1, curW / ht));
@@ -1666,7 +1445,7 @@ export class WorldState {
     if (v.task && !v.task.drop && !v._mv && (v.look || 0) <= 0 && (v.w || 0) > 0) {
       const nType = v.task.n?.t ?? 0;
       const dur = nType === 2 || this.tools ? 2 : 3.5;
-      const rate = 0.36 * (v.wStats?.gatherSpd ?? 1) * this.getWorkerSpeedFactor(v);
+      const rate = 0.36 * this.getUnitGatherSpd(v);
       const ratio = Math.max(0, Math.min(1, (v.w || 0) / dur));
       const labels: Record<number, [string, string]> = {
         0: ['ตัดไม้', '#72cf5a'],
@@ -1809,8 +1588,8 @@ export class WorldState {
     let bv: VillagerEntity | null = null;
     let bd = 1e9;
     for (const v of this.vs) {
-      if (v.wk && !v.job && !v.rest && !v.tired && !v.manualRest) {
-        const buildAffinity = ((v.wStats?.buildSpd ?? 1) - 1) * 4 + (v.wStats?.specialty === 'build' ? 2.5 : 0);
+      if (this.isDiscipleAvailableToBuild(v)) {
+        const buildAffinity = v.sx?.ln === 5 ? 3.5 : v.tr ? -5 : 0;
         const d = Math.hypot(v.m.position.x - j.x, v.m.position.z - j.z) - buildAffinity;
         if (d < bd) {
           bd = d;
@@ -1822,6 +1601,15 @@ export class WorldState {
       this.wood -= j.c[0];
       this.stone -= j.c[1];
       if (j.pay) j.pay();
+      if (bv.br) this.brEnd(bv);
+      if (bv.fe) {
+        if (bv.fe.m && bv.m?.userData?.b) bv.m.userData.b.remove(bv.fe.m);
+        bv.fe = null;
+      }
+      bv.tr = null;
+      bv.zt = null;
+      bv.zp = null;
+      bv.pk = null;
       bv.task = null;
       bv.w = bv.n = 0;
       bv.job = j;
@@ -2263,76 +2051,22 @@ export class WorldState {
       !this.onRiver(X, Z, 0.12) &&
       !OB.some((o) => Math.abs(X - o[0]) < o[2] + 0.16 && Math.abs(Z - o[1]) < o[3] + 0.16);
 
-    if (v.wk && v.tea) {
+    if (v.br && !v.job && v.tea) {
       v.tea = 0;
-      const tv = this.tavern();
-      if (tv) {
-        const teaMate = this.vs.find(
-          (u) =>
-            u !== v &&
-            !u.hold &&
-            u.br &&
-            u.br.k === 'teachat' &&
-            !u.br.p &&
-            Math.hypot(u.br.x - tv.x, u.br.z - tv.z) < 1.45
-        );
-        const spotFree = (qx: number, qz: number) =>
-          clearSpot(qx, qz) && !this.isSpotOccupied(qx, qz, v, 0.44);
-        let sx = tv.x;
-        let sz = tv.z;
-        if (teaMate) {
-          for (let k = 0; k < 8; k++) {
-            const ang = Math.atan2(tv.z - teaMate.br.z, tv.x - teaMate.br.x) + (k - 3.5) * 0.55;
-            const qx = teaMate.br.x + Math.cos(ang) * 0.62;
-            const qz = teaMate.br.z + Math.sin(ang) * 0.62;
-            if (spotFree(qx, qz)) {
-              sx = qx;
-              sz = qz;
-              break;
-            }
-          }
-        }
-        if (Math.hypot(sx - tv.x, sz - tv.z) < 0.55) {
-          for (let ring = 0; ring < 2 && Math.hypot(sx - tv.x, sz - tv.z) < 0.55; ring++) {
-            const dist = 0.7 + ring * 0.24;
-            const offset = Math.random() * 6.283;
-            for (let k = 0; k < 10; k++) {
-              const a = offset + (k / 10) * Math.PI * 2;
-              const qx = tv.x + Math.cos(a) * dist;
-              const qz = tv.z + Math.sin(a) * dist;
-              if (spotFree(qx, qz)) {
-                sx = qx;
-                sz = qz;
-                break;
-              }
-            }
-          }
-        }
-        if (Math.hypot(sx - tv.x, sz - tv.z) < 0.55) {
-          const q = this.sideSpot(tv.x, tv.z, p, 0.72, v);
-          sx = q.x;
-          sz = q.z;
-        }
-        v.br = {
-          k: 'teachat',
-          x: sx,
-          z: sz,
-          t: 0,
-          d: rnd(8, 12),
-          to: 14,
-          p: teaMate || undefined,
-          hubX: tv.x,
-          hubZ: tv.z,
-          o: (Math.random() * 5) | 0,
-        };
-        if (teaMate && !teaMate.br.p) teaMate.br.p = v;
-        v.task = null;
-        v.w = v.n = 0;
-        this.cb.pop(tv.x, tv.z, '🍵');
-        return;
-      }
     }
-    const fr = this.vs.filter((u) => u !== v && !u.br && !u.pk && !u.job && !u.carry && !u.hold && !((u.drop || 0) > 0));
+    const fr = this.vs.filter(
+      (u) =>
+        u !== v &&
+        !u.br &&
+        !u.pk &&
+        !u.job &&
+        !u.carry &&
+        !u.hold &&
+        !u.tr &&
+        !u.fe &&
+        !((u.drop || 0) > 0) &&
+        (!u.sx || (u.sx.st === 'home' && !u.sx.dao && !u.sx.as && !u.sx.ko))
+    );
     const op: [string, number][] = [
       ['sit', 3],
       ['drink', 3],
@@ -2430,15 +2164,11 @@ export class WorldState {
     const e = Math.min(ss(t / 0.2), ss((b.d - t) / 0.2));
     const br = Math.sin(this.atime * 2.2) * 0.02;
     if (t >= b.d) {
-      if (v.wk && (v.tired || v.manualRest)) {
-        b.d = t + 4.5;
-      } else {
-        if (k === 'chat' || k === 'drink' || k === 'teachat') {
-          this.cb.pop(p.x, p.z, k === 'drink' ? '😋' : '😄');
-        }
-        this.brEnd(v);
-        return o;
+      if (k === 'chat' || k === 'drink' || k === 'teachat') {
+        this.cb.pop(p.x, p.z, k === 'drink' ? '😋' : '😄');
       }
+      this.brEnd(v);
+      return o;
     }
     if (k === 'sit' || k === 'eat') {
       if (b.hubX != null && b.hubZ != null) {
@@ -2555,7 +2285,8 @@ export class WorldState {
   }
 
   private gather(v: VillagerEntity, p: THREE.Vector3): void {
-    if (!v.wk) {
+    const canGather = this.isDiscipleAvailableToGather(v);
+    if (!canGather) {
       v.task = null;
       return;
     }
@@ -2590,25 +2321,14 @@ export class WorldState {
       }
       return;
     }
-    if (v.tired || v.manualRest) {
-      v.task = null;
-      return;
-    }
     if (!v.task || v.task.drop || v.task.n.hp <= 0 || (v.task.n.b && v.task.n.b.dead)) {
       const have = [this.wood, this.stone, this.food, this.dirt, this.water];
       const busyOnNode = (n: ResourceNode) =>
         this.vs.reduce((cnt, u) => {
-          if (u === v || u.hold || !u.wk || !u.task || u.task.drop) return cnt;
+          if (u === v || u.hold || !this.isDiscipleWorker(u) || !u.task || u.task.drop) return cnt;
           return u.task.n === n ? cnt + 1 : cnt;
         }, 0);
-      const craftForNode = (nType: number): WorkerCraftKey =>
-        nType === 2 ? 'farm' : nType === 0 ? 'wood' : 'mine';
-      const affinityBias = (nType: number): number => {
-        const spec = v.wStats?.specialty || 'novice';
-        const nodeCraft = craftForNode(nType);
-        // Very light preference toward practiced specialty so masters lean to their craft without blocking any resource
-        return spec === nodeCraft ? -2.5 : 0;
-      };
+      const affinityBias = (nType: number): number => (v.sx?.ln === 5 && nType === 2 ? -1.5 : 0);
       const list = this.nodes
         .concat(this.bl.filter((b) => b.node).map((b) => b.node!))
         .filter((n) => n.hp > 0 && (n.t === 2 || have[n.t] < this.capR))
@@ -2623,7 +2343,7 @@ export class WorldState {
       v.task = list.length ? { n: list[0] } : null;
       if (!v.task) v.rest = 0;
       else {
-        v.look = rnd(2, 4.5);
+        v.look = rnd(0.4, 1.0);
         v.lk = null;
       }
       v.w = v.n = 0;
@@ -2854,13 +2574,17 @@ export class WorldState {
     // Any available villager can build or co-assist active construction (up to 2 builders simultaneously)
     if (this.job) {
       const currentBuilders = this.vs.filter((u) => u.job === this.job);
+      const isBuildCand = (u: VillagerEntity) => this.isDiscipleAvailableToBuild(u);
+      const scoreBuilder = (u: VillagerEntity) => {
+        const aff = u.sx?.ln === 5 ? 3.5 : u.tr ? -5 : 0;
+        return Math.hypot(u.m.position.x - this.job!.x, u.m.position.z - this.job!.z) - aff;
+      };
       if (currentBuilders.length === 0) {
         let bv: VillagerEntity | null = null;
         let bd = 1e9;
         for (const u of this.vs) {
-          if (u.wk && !u.job && !u.carry && !u.tired && !u.manualRest) {
-            const buildAffinity = ((u.wStats?.buildSpd ?? 1) - 1) * 4 + (u.wStats?.specialty === 'build' ? 3 : 0);
-            const d = Math.hypot(u.m.position.x - this.job.x, u.m.position.z - this.job.z) - buildAffinity;
+          if (isBuildCand(u)) {
+            const d = scoreBuilder(u);
             if (d < bd) {
               bd = d;
               bv = u;
@@ -2869,6 +2593,9 @@ export class WorldState {
         }
         if (bv) {
           if (bv.br) this.brEnd(bv);
+          bv.tr = null;
+          bv.zt = null;
+          bv.zp = null;
           bv.task = null;
           bv.pk = null;
           bv.fe = null;
@@ -2883,19 +2610,14 @@ export class WorldState {
         }
       } else if (currentBuilders.length === 1) {
         const candidates = this.vs
-          .filter((u) => u.wk && !u.job && !u.carry && !u.tired && !u.manualRest)
-          .sort((a, b) => {
-            const da =
-              Math.hypot(a.m.position.x - this.job!.x, a.m.position.z - this.job!.z) -
-              (a.wStats?.specialty === 'build' ? 3 : 0);
-            const db =
-              Math.hypot(b.m.position.x - this.job!.x, b.m.position.z - this.job!.z) -
-              (b.wStats?.specialty === 'build' ? 3 : 0);
-            return da - db;
-          });
+          .filter(isBuildCand)
+          .sort((a, b) => scoreBuilder(a) - scoreBuilder(b));
         const helper = candidates[0];
         if (helper) {
           if (helper.br) this.brEnd(helper);
+          helper.tr = null;
+          helper.zt = null;
+          helper.zp = null;
           helper.task = null;
           helper.pk = null;
           helper.fe = null;
@@ -2914,7 +2636,6 @@ export class WorldState {
     for (const v of this.vs) {
       const p: any = v.m.position;
       if (v.hold) continue;
-      if (v.wk) this.ensureWorkerStats(v);
       if ((v.drop || 0) > 0) {
         v.drop = (v.drop || 0) - dt;
         p.y = (Math.max(0, v.drop) / 2.5) * 4;
@@ -2935,93 +2656,15 @@ export class WorldState {
       if (v.job) v.pk = null;
       if (v.br && (v.job || v.carry)) this.brEnd(v);
 
-      // Villager fatigue/stamina tick & automatic rest cycle (food boosts rest recovery +45%)
-      if (v.wk) {
-        const maxSt = v.maxStamina || 100;
-        const end = v.wStats?.endurance ?? 1;
-        let stam = v.stamina ?? maxSt;
-        const isWorking = !!(v.job || v.carry || (v.task && !v.task.drop) || v.pk?.td || v.fe);
-        if (v.br) {
-          if (!v.br.fed && this.food >= 1 && stam < maxSt * 0.8) {
-            this.food = Math.max(0, this.food - 1);
-            v.br.fed = 1;
-            this.cb.pop(p.x, p.z, '🍚');
-          }
-          const foodBoost = v.br.fed ? 1.45 : 1;
-          const restRate =
-            (v.br.k === 'teachat' ? 11.5 : v.br.k === 'eat' || v.br.k === 'drink' ? 9.5 : 7.2) * foodBoost;
-          stam = Math.min(maxSt, stam + dt * restRate * (0.7 + 0.3 * end));
-          if (v.tired && !v.manualRest && stam >= maxSt * 0.92) {
-            v.tired = false;
-            this.cb.pop(p.x, p.z, '💪 พร้อมลุย!');
-            this.brEnd(v);
-          }
-        } else if (isWorking) {
-          const workDrain = v.carry
-            ? 2.8
-            : v.job && !v._mv && (v.look || 0) <= 0
-            ? 3.1
-            : v.task && !v.task.drop && !v._mv && (v.look || 0) <= 0
-            ? 3.4
-            : v.pk?.td || v.fe
-            ? 2.4
-            : 1.2;
-          stam = Math.max(0, stam - (dt * workDrain) / Math.max(0.75, end));
-        } else {
-          stam = Math.min(maxSt, stam + dt * 2.4 * (0.75 + 0.25 * end));
-          if (v.tired && !v.manualRest && stam >= maxSt * 0.92) {
-            v.tired = false;
-            this.cb.pop(p.x, p.z, '💪 หายเหนื่อย');
-          }
-        }
-        v.stamina = stam;
-
-        if (stam <= 0 && !v.tired) {
-          v.tired = true;
-          this.cb.pop(p.x, p.z, '😮‍💨 เหนื่อยแล้ว');
-        }
-        if ((v.tired || v.manualRest) && !v.carry) {
-          if (v.job) {
-            const ht = v.job.ht || 6;
-            const curW = v.job.savedW ?? v.w ?? 0;
-            if (curW / ht < 0.85) {
-              if (this.job && this.job === v.job) this.job.savedW = curW;
-              if (v.sc) {
-                this.scene.remove(v.sc);
-                v.sc = null;
-              }
-              v.job = null;
-              v.w = v.n = 0;
-            }
-          }
-          if (!v.job) {
-            v.task = null;
-            v.pk = null;
-            v.fe = null;
-            v.w = v.n = 0;
-            if (!v.br) {
-              v.tea = this.tavern() ? 1 : v.tea;
-              this.brStart(v, p);
-            }
-          }
-        }
-      }
-
       if (this.cb.onDiscipleStep) this.cb.onDiscipleStep(v, p, dt);
       const inRtNow = this.cb.inRoutine ? this.cb.inRoutine(v) : false;
       if (!v.br && !v.pk && !v.job && !v.carry && this.tools && !((v.drop || 0) > 0) && !inRtNow) {
-        v.brT = (v.brT == null ? rnd(5, 16) : v.brT) - dt;
-        if (v.brT <= 0) {
-          v.brT = rnd(13, 30);
-          this.brStart(v, p);
-        }
-      }
-      if (!v.br && !v.pk && !v.job && !v.carry && !v.tired && !v.manualRest && this.tools && !((v.drop || 0) > 0) && !inRtNow) {
         v.pkT = (v.pkT == null ? rnd(8, 25) : v.pkT) - dt;
         if (v.pkT <= 0) {
-          v.pkT = v.wk ? rnd(8, 18) : rnd(35, 80);
-          const fp = v.wk ? this.bl.filter((b) => b.t === 35 && !b.dead) : null;
-          if (fp && fp.length && Math.random() < (v.wStats?.specialty === 'farm' ? 0.75 : 0.45)) {
+          v.pkT = rnd(12, 22);
+          const canTendFarm = this.isDiscipleAvailableToGather(v);
+          const fp = canTendFarm ? this.bl.filter((b) => b.t === 35 && !b.dead) : null;
+          if (fp && fp.length && Math.random() < 0.75) {
             const busyFarm = (b: BuildingEntry) =>
               this.vs.reduce((cnt, u) => {
                 if (u === v || u.hold) return cnt;
@@ -3033,13 +2676,6 @@ export class WorldState {
             v.pk = { x: q.x, z: q.z, a: Math.atan2(b.x - q.x, b.z - q.z), t: 0, to: 14, sl: 0, td: 1 };
             v.task = null;
             v.w = v.n = 0;
-          } else {
-            const es = this.edgeSpot();
-            if (es) {
-              v.pk = { x: es.x, z: es.z, a: es.a, t: 0, to: 14, sl: Math.random() < 0.3 ? 1 : 0 };
-              v.task = null;
-              v.w = v.n = 0;
-            }
           }
         }
       }
@@ -3086,41 +2722,6 @@ export class WorldState {
         p.set(v.tx, 0, v.tz);
         this.sepPoint(p, 0.14, false);
         v.jt = 0;
-      }
-
-      if (v.wk) {
-        if (!v.rp) {
-          v.rp = 1;
-          const spId = v.wStats?.specialty || 'novice';
-          this.cb.pop(p.x, p.z, WORKER_SPECIALTIES[spId].icon || '🎒');
-        }
-        if (v._c && !v.carry) {
-          v.rn = (v.rn || 0) + 1;
-          this.cb.pop(p.x, p.z, '+🪙');
-          if (v.rn >= (v.rq || (v.rq = 3 + ((Math.random() * 2) | 0)))) {
-            v.rn = 0;
-            v.rq = 0;
-            v.brT = 0;
-            v.tea = 1;
-          }
-        }
-        v._c = !!v.carry;
-        v.hb = (v.hb || 0) - dt;
-        v.hc = (v.hc || 0) - dt;
-        if ((v.hc || 0) <= 0) {
-          v.hc = 0.6;
-          if ((v.hb || 0) <= 0) {
-            for (const o of this.vs) {
-              const q = o.sx;
-              if (q && q.rt && q.rt.ph === 1 && q.st !== 'raid' && Math.hypot(o.m.position.x - p.x, o.m.position.z - p.z) < 2.2) {
-                v.hb = 10;
-                v.hc = 14;
-                this.cb.pop(p.x, p.z, pick(['😊', '💪']));
-                break;
-              }
-            }
-          }
-        }
       }
 
       const dx = v.tx - p.x;
@@ -3189,7 +2790,6 @@ export class WorldState {
       if (vTool === 'h' || vTool === 'x' || vTool === 'p' || vTool === 'k' || vTool === 'w' || vTool === 's' || vTool === 'u') {
         v._lastGatherTool = vTool;
       }
-      const specMeta = WORKER_SPECIALTIES[v.wStats?.specialty || 'novice'];
       const backTool = vTool
         ? ''
         : v.job
@@ -3202,8 +2802,6 @@ export class WorldState {
           : toolForNode(v.task.n.t)
         : v.pk?.td || v.fe
         ? 'w'
-        : v.wk
-        ? (v.wStats?.specialty && v.wStats.specialty !== 'novice' ? specMeta.idleTool : v._lastGatherTool || 'x')
         : '';
       if (u.tools) {
         for (const tk in u.tools) {
@@ -3275,7 +2873,7 @@ export class WorldState {
             curD = Math.hypot(curDx, curDz);
           }
         }
-        const wkMv = v.wk ? (v.wStats?.moveSpd ?? 1) * this.getWorkerSpeedFactor(v) : 1;
+        const wkMv = this.getUnitMoveSpd(v);
         const baseSpd = (v.carry ? 1.15 : 1.3) * wkMv * ((v.hb || 0) > 0 ? 1.35 : 1);
         const isVaulting = (p.ghost || 0) > 0;
         const vs_ = isVaulting ? Math.max(baseSpd, 1.85) : baseSpd;
@@ -3355,9 +2953,8 @@ export class WorldState {
           v.pk = null;
           v.w = v.n = 0;
           v.rest = 0;
-          if (v.wStats) {
-            v.wStats.gathered += 1;
-            this.grantWorkerTraining(v, 'farm', 10);
+          if (v.sx) {
+            this.cb.onDiscipleChore?.(v, 'farm', 1);
           }
         }
       } else if (v.pk && !v.job && d < 0.5) {
@@ -3405,13 +3002,10 @@ export class WorldState {
         if (!v.w) v.swp = 0;
         v.swp = (v.swp || 0) + adt;
         const assistFactor = isLeadBuilder ? 1 : 0.6;
-        const buildProf = this.getWorkerCraftProficiency(v, 'build');
         const workAdd =
           dt *
           (1 + (this.cb.getRestFlag() ? 0.5 : 0) + this.cb.getBuildSpeedBonus()) *
-          (v.wStats?.buildSpd ?? 1) *
-          (1 + buildProf.spdBonus) *
-          this.getWorkerSpeedFactor(v) *
+          this.getUnitBuildSpd(v) *
           assistFactor;
         j.savedW = (j.savedW ?? v.w ?? 0) + workAdd;
         v.w = j.savedW;
@@ -3429,8 +3023,8 @@ export class WorldState {
         const n = Math.floor(v.swp * 1.8 + 0.18);
         if (n > v.n) {
           v.n = n;
-          if (v.wk && n % 4 === 0) {
-            this.grantWorkerTraining(v, 'build', 4, true);
+          if (v.sx && n % 4 === 0) {
+            this.cb.onDiscipleChore?.(v, 'buildTick', 1);
           }
           const hx = lerp(p.x, j.x, 0.5);
           const hz = lerp(p.z, j.z, 0.5);
@@ -3450,10 +3044,9 @@ export class WorldState {
             bWorker.job = null;
             bWorker.w = 0;
             bWorker.n = 0;
-            bWorker.rest = 1;
-            if (bWorker.wStats) {
-              bWorker.wStats.built += 1;
-              this.grantWorkerTraining(bWorker, 'build', 20);
+            bWorker.rest = 0;
+            if (bWorker.sx) {
+              this.cb.onDiscipleChore?.(bWorker, 'build', 1);
             }
           }
           j.fn();
@@ -3474,11 +3067,8 @@ export class WorldState {
           else if (c.t === 3) this.dirt += c.y;
           else if (c.t === 4) this.water += c.y;
           else this.wood += c.y;
-          if (v.wStats) {
-            v.wStats.trips += 1;
-            v.wStats.gathered += qty || 0;
-            const craft: WorkerCraftKey = c.t === 2 ? 'farm' : c.t === 0 ? 'wood' : 'mine';
-            this.grantWorkerTraining(v, craft, 12);
+          if (v.sx) {
+            this.cb.onDiscipleChore?.(v, 'deliver', qty || 1);
           }
           u.b.remove(c.m);
           v.carry = v.task = null;
@@ -3498,9 +3088,7 @@ export class WorldState {
           turn(v.m, Math.atan2(n.x - p.x, n.z - p.z), adt * 12);
           if (!v.w) v.swp = 0;
           v.swp = (v.swp || 0) + adt;
-          const nodeCraft: WorkerCraftKey = n.t === 2 ? 'farm' : n.t === 0 ? 'wood' : 'mine';
-          const gatherProf = this.getWorkerCraftProficiency(v, nodeCraft);
-          v.w += dt * (v.wStats?.gatherSpd ?? 1) * (1 + gatherProf.spdBonus) * this.getWorkerSpeedFactor(v);
+          v.w += dt * this.getUnitGatherSpd(v);
           const k = (v.swp * 1.8) % 1;
           const ss_ = (x: number) => {
             x = Math.max(0, Math.min(1, x));
@@ -3550,13 +3138,14 @@ export class WorldState {
             this.fx.burst(bx, 0.35, bz, burstCol, 5, 1.2, 0.07);
           }
           if (v.w > (n.t === 2 || this.tools ? 2 : 3.5)) {
+            const yieldExtra = this.getUnitYieldBonus(v);
             if (n.t === 2 && n.b) {
               n.hp = 0;
               n.m.visible = false;
               n.b.ripe = 0;
               v.carry = {
                 t: 2,
-                q: Math.round(4 * n.b.l) + (v.wStats?.yieldBonus ?? 0),
+                q: Math.round(4 * n.b.l) + yieldExtra,
                 m: mkMesh(gSph(0.15, 8, 6), 0xf2c94c, 0, 0.36, 0.19, u.b),
               };
             } else {
@@ -3589,9 +3178,12 @@ export class WorldState {
               u.b.add(carryMesh);
               v.carry = {
                 t: n.t,
-                y: (this.tools ? 3 : 1) + (v.wStats?.yieldBonus ?? 0),
+                y: (this.tools ? 3 : 1) + yieldExtra,
                 m: carryMesh,
               };
+            }
+            if (v.sx) {
+              this.cb.onDiscipleChore?.(v, 'gather', 1);
             }
             v.task = null;
             v.w = v.n = 0;

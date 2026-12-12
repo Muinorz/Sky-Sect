@@ -1,14 +1,11 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import {
   CP,
-  LINEAGE_KITS,
   LN,
   LND,
   NBIC,
   TH,
   TN,
-  WORKER_PROF_RANKS,
-  WORKER_SPECIALTIES,
   getLineageSkills,
 } from '../game/constants';
 import {
@@ -30,12 +27,10 @@ import {
 import { computeHpTickBg, type SkySectEngine } from '../game/engine';
 import type { GearSlot } from '../types/game';
 import { CharacterPortrait, GearArtwork } from './SectArtwork';
-import { getWorkerFatigueInfo } from './VillagerModals';
 
 type RosterSortKey = 'cp' | 'lv' | 'pill' | 'name' | 'id';
-type VillagerSortKey = 'id' | 'energy' | 'status' | 'name';
 
-export type RosterCategory = 'all' | 'disciples' | 'villagers';
+export type RosterCategory = 'all' | 'disciples';
 
 function fmtCompact(n: number): string {
   const v = Math.round(n);
@@ -48,7 +43,6 @@ interface RosterModalProps {
   engine: SkySectEngine;
   initialCategory?: RosterCategory;
   onSelectDisciple: (vsIdx: number, fromCategory: RosterCategory) => void;
-  onSelectVillager: (vsIdx: number, fromCategory: RosterCategory) => void;
   onOpenBuildings: () => void;
   onClose: () => void;
   onRefresh: () => void;
@@ -75,32 +69,17 @@ const DISCIPLE_TABLE_COLS = [
 
 const DISCIPLE_TABLE_WIDTH = DISCIPLE_TABLE_COLS.reduce((sum, c) => sum + c.width, 0);
 
-const VILLAGER_TABLE_COLS = [
-  { key: 'id', label: '#', width: 44, align: 'center' },
-  { key: 'name', label: 'ชาวบ้าน', width: 168, align: 'left' },
-  { key: 'spec', label: 'ความถนัด', width: 146, align: 'left' },
-  { key: 'trait', label: 'อุปนิสัย', width: 136, align: 'left' },
-  { key: 'stam', label: 'กำลังกาย', width: 174, align: 'left' },
-  { key: 'act', label: 'งานที่กำลังทำ', width: 210, align: 'left' },
-  { key: 'status', label: 'สถานะ', width: 96, align: 'center' },
-  { key: 'cmd', label: 'คำสั่ง', width: 98, align: 'center' },
-] as const;
-
-const VILLAGER_TABLE_WIDTH = VILLAGER_TABLE_COLS.reduce((sum, c) => sum + c.width, 0);
-
 export function RosterModal({
   engine,
   onSelectDisciple,
-  onSelectVillager,
   onOpenBuildings,
   onClose,
   onRefresh,
 }: RosterModalProps) {
   const [sortKey, setSortKey] = useState<RosterSortKey>('cp');
-  const [vSortKey, setVSortKey] = useState<VillagerSortKey>('id');
   const [, setTick] = useState(0);
 
-  // Keep villager stamina & activity live while Roster is open
+  // Keep disciple status & activity live while Roster is open
   useEffect(() => {
     const id = window.setInterval(() => setTick((t) => t + 1), 450);
     return () => window.clearInterval(id);
@@ -130,9 +109,14 @@ export function RosterModal({
       ? `⚔️ก${d.isl + 1}`
       : d.st === 'heal'
       ? '💚พัก'
+      : d.ln === 5
+      ? '⚒️บำรุง'
+      : d.ln < 0
+      ? '🔨ช่วยงาน'
       : '🏠ฝึก';
     const hasBuff = !!(d.dao || d.bf || (d.jb && d.jb > 0));
     const pillScore = isMaxTier ? -2 : canPill ? 2e9 - cost : lvReady ? 1e9 - cost : d.lv / Math.max(1, needLv);
+    const meta = engine.sect.getActorMeta(v);
 
     return {
       vsIdx,
@@ -152,8 +136,13 @@ export function RosterModal({
       stLabel,
       hasBuff,
       pillScore,
+      activity: meta.activity,
     };
   });
+
+  const awakenedCount = rows.filter((r) => r.d.ln >= 0).length;
+  const stewardCount = rows.filter((r) => r.d.ln === 5).length;
+  const apprenticeCount = rows.filter((r) => r.d.ln < 0).length;
 
   const sortedRows = rows.slice().sort((a, b) => {
     let cmp = 0;
@@ -178,85 +167,25 @@ export function RosterModal({
     return cmp !== 0 ? cmp : a.id - b.id;
   });
 
-  const allWorkersRaw = engine.world.vs
-    .map((v, vsIdx) => ({ v, vsIdx }))
-    .filter(({ v }) => Boolean(v.wk));
-
-  const workerRows = allWorkersRaw.map(({ v, vsIdx }, idx) => {
-    const ws = engine.world.ensureWorkerStats(v);
-    const specId = ws.specialty || 'novice';
-    const specInfo = WORKER_SPECIALTIES[specId];
-    const specLv = ws.specialtyLv || 0;
-    const specRank = WORKER_PROF_RANKS[specLv] || WORKER_PROF_RANKS[0];
-    const meta = engine.sect.getActorMeta(v);
-    const fat = getWorkerFatigueInfo(v);
-    const statusRank = fat.isManualRest ? 3 : fat.isResting ? 2 : fat.isLowStamSlow ? 1 : 0;
-
-    return {
-      id: idx + 1,
-      v,
-      vsIdx,
-      ws,
-      specId,
-      specInfo,
-      specLv,
-      specRank,
-      meta,
-      fat,
-      statusRank,
-    };
-  });
-
   const pillAffordableCount = rows.filter((r) => r.canPill).length;
   const pillLvReadyCount = rows.filter((r) => r.lvReady).length;
-  const restingWorkers = workerRows.filter((w) => w.fat.isTired || w.fat.isResting).length;
-  const workingWorkers = Math.max(0, workerRows.length - restingWorkers);
 
-  const totalPopCap = engine.world.totalPopCap;
-  const totalPop = el.length + workerRows.length;
-  const isTotalFull = totalPop >= totalPopCap;
   const elCap = engine.world.eliteCap;
-  const wkCap = engine.world.workCap;
   const qCount = engine.sect.q;
   const discipleCost = qCount > 0 ? 0 : 30;
-  const villagerCost = workerRows.length < 2 ? 0 : 20;
-  const isElFull = isTotalFull || el.length >= elCap;
-  const isWkFull = isTotalFull || workerRows.length >= wkCap;
+  const isElFull = el.length >= elCap || el.length >= engine.world.totalPopCap;
   const canAffordDisciple = engine.gems >= discipleCost;
-  const canAffordVillager = engine.gems >= villagerCost;
-
-  const sortedWorkers = workerRows.slice().sort((a, b) => {
-    let cmp = 0;
-    switch (vSortKey) {
-      case 'name':
-        cmp = a.meta.name.localeCompare(b.meta.name, 'th');
-        break;
-      case 'energy':
-        cmp = b.fat.energyPct - a.fat.energyPct;
-        break;
-      case 'status':
-        cmp = a.statusRank - b.statusRank;
-        break;
-      case 'id':
-      default:
-        cmp = a.id - b.id;
-        break;
-    }
-    return cmp !== 0 ? cmp : a.id - b.id;
-  });
 
   return (
     <div className="ov" onClick={onClose}>
       <div className="card cardSteady cardRoster" onClick={(e) => e.stopPropagation()}>
         <div className="cardHead">
           <div className="detailHeadTop">
-            <h2 style={{ margin: 0 }}>👥 ทำเนียบศิษย์ &amp; ชาวบ้าน</h2>
+            <h2 style={{ margin: 0 }}>👥 ทำเนียบศิษย์สำนัก</h2>
             <span className="detailCpPill">⚔️ {engine.sect.sectCP().toLocaleString('en')}</span>
           </div>
           <div className="cardSubMeta">
-            👥 รวม <b>{totalPop}/{totalPopCap}</b> คน · 🌟 ศิษย์ <b>{el.length}/{elCap}</b> · 👷 ชาวบ้าน{' '}
-            <b>{workerRows.length}/{wkCap}</b> (ทำงาน {workingWorkers}
-            {restingWorkers > 0 ? ` · พัก ${restingWorkers}` : ''}) · 🪙{' '}
+            🌟 ศิษย์เอก <b>{el.length}/{elCap}</b> คน (สูงสุด {engine.world.totalPopCap} คน) · 🪙{' '}
             <b>{Math.floor(engine.gems).toLocaleString('en')}</b> · 🔮{' '}
             <b>{Math.floor(engine.sect.st.es)}</b>
           </div>
@@ -270,7 +199,7 @@ export function RosterModal({
                   <b>
                     🌟 รับศิษย์เอก ({el.length}/{elCap})
                   </b>
-                  <small>เริ่มต้นเท่ากัน Lv.1 · ปลุก 1 ใน 5 สายพลังอัตโนมัติที่ Lv.10</small>
+                  <small>Lv.1–9 ช่วยงานสำนักควบคู่ฝึกวิชา · Lv.10 ปลุก 1 ใน 6 สาย (ร่วมรบทุกสาย · สายบำรุงช่วยสร้างไวขึ้น)</small>
                 </div>
                 <button
                   type="button"
@@ -281,39 +210,11 @@ export function RosterModal({
                     if (res) onRefresh();
                   }}
                 >
-                  {isTotalFull
-                    ? `🏠 เต็ม ${totalPop}/${totalPopCap}`
-                    : isElFull
-                    ? '🏠 เต็ม'
+                  {isElFull
+                    ? `🏠 เต็ม ${el.length}/${elCap}`
                     : qCount > 0
-                    ? `🎁 รับฟรี (${qCount})`
-                    : `🌟 รับ (${discipleCost}🪙)`}
-                </button>
-              </div>
-
-              <div className="rosterRecruitCard isVillager">
-                <div className="rosterRecruitInfo">
-                  <b>
-                    👷 รับชาวบ้าน ({workerRows.length}/{wkCap})
-                  </b>
-                  <small>ช่วยก่อสร้าง เก็บเกี่ยว ทำไร่ · รวมศิษย์ไม่เกิน {totalPopCap} คน</small>
-                </div>
-                <button
-                  type="button"
-                  className={`btn sm rosterRecruitBtn${workerRows.length < 2 ? ' isFree' : ''}`}
-                  disabled={isWkFull || !canAffordVillager}
-                  onClick={() => {
-                    const res = engine.recruitDirectVillager();
-                    if (res) onRefresh();
-                  }}
-                >
-                  {isTotalFull
-                    ? `🏠 เต็ม ${totalPop}/${totalPopCap}`
-                    : isWkFull
-                    ? '🏠 เต็ม'
-                    : workerRows.length < 2
-                    ? '🎁 รับฟรี!'
-                    : `👷 รับ (${villagerCost}🪙)`}
+                    ? `🎁 รับศิษย์ฟรี (${qCount})`
+                    : `🌟 รับศิษย์ (${discipleCost}🪙)`}
                 </button>
               </div>
             </div>
@@ -322,7 +223,7 @@ export function RosterModal({
               <div className="rosterGroupTitle">
                 <span>🌟 ศิษย์เอก</span>
                 <small>
-                  {el.length}/{elCap} คน · ขั้น {engine.sect.tn} · เลื่อนซ้าย-ขวาเพื่อดูทุกค่าพลัง
+                  {el.length}/{elCap} คน · ⚔️ปลุกสาย {awakenedCount} · ⚒️บำรุง {stewardCount} · 🔨ฝึกหัด {apprenticeCount}
                 </small>
               </div>
               <select
@@ -488,7 +389,7 @@ export function RosterModal({
                               <span className="rtXpPct">{Math.round(xpPct)}%</span>
                             </div>
                           </td>
-                          <td className="is-center">
+                          <td className="is-center" title={row.activity}>
                             <span
                               className={`rtStBadge rrStatus${
                                 d.ko ? ' isKo' : d.st === 'raid' ? ' isRaid' : d.st === 'heal' ? ' isHeal' : ''
@@ -521,157 +422,6 @@ export function RosterModal({
                                 {lvReady ? `💊 ${cost}🪙` : `Lv.${needLv}`}
                               </button>
                             )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            <div className="rosterGroupBar isVillager">
-              <div className="rosterGroupTitle">
-                <span>👷 ชาวบ้านสำนัก</span>
-                <small>
-                  {workerRows.length}/{engine.world.workCap} คน · ⚡ {workingWorkers}
-                  {restingWorkers > 0 ? ` · 💤 ${restingWorkers}` : ''}
-                </small>
-              </div>
-              <select
-                className="rosterSortSelect"
-                aria-label="เรียงลำดับชาวบ้าน"
-                value={vSortKey}
-                onChange={(e) => setVSortKey(e.target.value as VillagerSortKey)}
-              >
-                <option value="id">เรียง: ลำดับ (#)</option>
-                <option value="energy">เรียง: กำลังกาย</option>
-                <option value="status">เรียง: สถานะงาน</option>
-                <option value="name">เรียง: ชื่อ (ก-ฮ)</option>
-              </select>
-            </div>
-
-            {sortedWorkers.length === 0 ? (
-              <div className="rosterEmpty">
-                ยังไม่มีชาวบ้านในสำนัก — กดปุ่ม 🎁 รับฟรี ด้านบนได้เลย
-              </div>
-            ) : (
-              <div className="rosterTableScroll">
-                <table
-                  className="rosterTable"
-                  style={{ width: `${VILLAGER_TABLE_WIDTH}px` }}
-                >
-                  <colgroup>
-                    {VILLAGER_TABLE_COLS.map((col) => (
-                      <col key={col.key} style={{ width: `${col.width}px` }} />
-                    ))}
-                  </colgroup>
-                  <thead>
-                    <tr>
-                      {VILLAGER_TABLE_COLS.map((col) => (
-                        <th key={col.key} className={`is-${col.align}`}>
-                          {col.label}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sortedWorkers.map((w) => {
-                      const energyColor =
-                        w.fat.energyPct <= 25
-                          ? '#ff7a68'
-                          : w.fat.energyPct <= 55
-                          ? '#ffd068'
-                          : '#55d86a';
-
-                      return (
-                        <tr
-                          key={`w-${w.vsIdx}`}
-                          className="rosterTr isVillager"
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => onSelectVillager(w.vsIdx, 'all')}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              onSelectVillager(w.vsIdx, 'all');
-                            }
-                          }}
-                        >
-                          <td className="is-center">
-                            <span className="rrIdx">#{w.id}</span>
-                          </td>
-                          <td className="is-left" title={`${w.meta.name} · ${w.ws.traitIcon} ${w.ws.trait}`}>
-                            <div className="rtPersonCell">
-                              <span className="rrPortrait" style={{ borderColor: w.specInfo.color }}>
-                                <CharacterPortrait
-                                  kind="villager"
-                                  villager={w.v}
-                                  villagerIdx={w.vsIdx}
-                                  accentColor={w.specInfo.color}
-                                  alt={w.meta.name}
-                                />
-                              </span>
-                              <span className="rrName" style={{ color: w.specInfo.color }}>
-                                {w.meta.name}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="is-left" title={`${w.specInfo.fullName} (${w.specRank.title})`}>
-                            <span className="rrCellText" style={{ color: w.specRank.color }}>
-                              {w.specInfo.icon} {w.specId === 'novice' ? 'ทุกงาน' : w.specInfo.name} ·{' '}
-                              {w.specRank.title}
-                            </span>
-                          </td>
-                          <td className="is-left" title={`${w.ws.traitIcon} ${w.ws.trait}`}>
-                            <span className="rrCellText">
-                              {w.ws.traitIcon} {w.ws.trait}
-                            </span>
-                          </td>
-                          <td
-                            className="is-left"
-                            title={`กำลังกาย ${Math.round(w.fat.stam)}/${Math.round(w.fat.maxSt)}`}
-                          >
-                            <div className="rtStamCell">
-                              <span className="rrStamBar">
-                                <i style={{ width: `${w.fat.energyPct}%`, background: energyColor }} />
-                              </span>
-                              <b className="rrStamPct" style={{ color: energyColor }}>
-                                {w.fat.energyPct}%
-                              </b>
-                              <span className="rrStamNum">
-                                {Math.round(w.fat.stam)}/{Math.round(w.fat.maxSt)}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="is-left" title={w.meta.activity}>
-                            <span className="rrActivity">🔨 {w.meta.activity}</span>
-                          </td>
-                          <td className="is-center">
-                            <span
-                              className={`rtStBadge rrStatus${
-                                w.fat.isManualRest || w.fat.isResting
-                                  ? ' isHeal'
-                                  : w.fat.isLowStamSlow || w.fat.isTired
-                                  ? ' isKo'
-                                  : ''
-                              }`}
-                            >
-                              {w.fat.stateLabel}
-                            </span>
-                          </td>
-                          <td className="is-center" onClick={(e) => e.stopPropagation()}>
-                            <button
-                              type="button"
-                              className={`btn sm rtActBtn rrActBtn${w.fat.isManualRest ? '' : ' sec'}`}
-                              title={w.fat.isManualRest ? 'สั่งกลับไปทำงาน' : 'สั่งพักผ่อน'}
-                              onClick={() => {
-                                engine.toggleVillagerRest(w.vsIdx);
-                                onRefresh();
-                              }}
-                            >
-                              {w.fat.isManualRest ? '▶️ กลับลุย' : '💤 สั่งพัก'}
-                            </button>
                           </td>
                         </tr>
                       );
@@ -738,198 +488,6 @@ export function RosterModal({
   );
 }
 
-interface RecruitModalProps {
-  engine: SkySectEngine;
-  onSelectDisciple: (vsIdx: number) => void;
-  onSelectVillager?: (vsIdx: number) => void;
-  onOpenRoster: () => void;
-  onClose: () => void;
-  onRefresh: () => void;
-}
-
-export function RecruitModal({
-  engine,
-  onSelectDisciple,
-  onSelectVillager,
-  onOpenRoster,
-  onClose,
-  onRefresh,
-}: RecruitModalProps) {
-  const [recentDiscipleIdx, setRecentDiscipleIdx] = useState<number | null>(null);
-  const [recentVillagerIdx, setRecentVillagerIdx] = useState<number | null>(null);
-
-  const elCount = engine.sect.el_().length;
-  const elCap = engine.world.eliteCap;
-  const wkCount = engine.world.vs.filter((q) => q.wk).length;
-  const wkCap = engine.world.workCap;
-  const totalPopCap = engine.world.totalPopCap;
-  const totalPop = elCount + wkCount;
-  const isTotalFull = totalPop >= totalPopCap;
-  const isElFull = isTotalFull || elCount >= elCap;
-  const isWkFull = isTotalFull || wkCount >= wkCap;
-
-  const qCount = engine.sect.q;
-  const discipleCost = qCount > 0 ? 0 : 30;
-  const villagerCost = wkCount < 2 ? 0 : 20;
-  const canAffordDisciple = engine.gems >= discipleCost;
-  const canAffordVillager = engine.gems >= villagerCost;
-
-  const handleHireDisciple = () => {
-    const res = engine.recruitDirectDisciple();
-    if (res) {
-      setRecentDiscipleIdx(res.vsIdx);
-      onRefresh();
-    }
-  };
-
-  const handleHireVillager = () => {
-    const res = engine.recruitDirectVillager();
-    if (res) {
-      setRecentVillagerIdx(res.vsIdx);
-      onRefresh();
-    }
-  };
-
-  const recentDisciple = recentDiscipleIdx != null ? engine.world.vs[recentDiscipleIdx] : null;
-  const recentVillager = recentVillagerIdx != null ? engine.world.vs[recentVillagerIdx] : null;
-
-  return (
-    <div className="ov" onClick={onClose}>
-      <div className="card cardCompact cardRecruit" onClick={(e) => e.stopPropagation()}>
-        <div className="cardHead">
-          <h2>📜 ศาลาต้อนรับศิษย์ &amp; ชาวบ้าน</h2>
-          <div className="cardSubMeta">
-            👥 รวม <b>{totalPop}/{totalPopCap}</b> คน · 🌟 ศิษย์ <b>{elCount}/{elCap}</b> · 👷 ชาวบ้าน{' '}
-            <b>{wkCount}/{wkCap}</b> · 🪙 <b>{Math.floor(engine.gems).toLocaleString('en')}</b>
-            {qCount > 0 && <span className="recruitFreeTag"> · 🎁 คิวศิษย์ฟรี {qCount} คน</span>}
-          </div>
-        </div>
-
-        <div className="cardBody">
-          <div className="recruitDirectBanner">
-            ✨ <b>ระบบต้อนรับศิษย์ &amp; ชาวบ้าน (รวมสูงสุด {totalPopCap} คน)</b> — ศิษย์เริ่ม Lv.1 เท่ากันและปลุกสายพลังอัตโนมัติที่ Lv.10
-            ส่วนชาวบ้านมีนิสัยถนัดติดตัวมาตามธรรมชาติ
-          </div>
-
-          <div className="recruitDirectGrid">
-            {/* Disciple Direct Recruitment */}
-            <div className="recruitDirectCard isDisciple">
-              <div className="recruitDirectHead">
-                <span className="recruitDirectIcon">🌟</span>
-                <div>
-                  <h3>รับศิษย์เอกเข้าสำนัก</h3>
-                  <small>
-                    ความจุเรือนพักศิษย์: <b>{elCount}/{elCap}</b> คน
-                  </small>
-                </div>
-              </div>
-
-              <div className="recruitDirectList">
-                <div>• เริ่มต้น: ศิษย์ฝึกหัด Lv.1 (HP 40 · ATK 4 · DEF 2)</div>
-                <div>• พัฒนา: ฝึกเลเวล &amp; ทะลวงขั้น ศิษย์ฝึกหัด → เซียน</div>
-                <div>• ปลุกสายพลัง: สุ่มปลุก 1 ใน 5 สายพลังอัตโนมัติที่ Lv.10</div>
-                <div>• อัตโนมัติ: เข้าสำนักเองตามเวลาเมื่อเปิดระบบอัตโนมัติ</div>
-              </div>
-
-              {recentDisciple?.sx && recentDiscipleIdx != null && (
-                <div className="recruitRecentBox">
-                  <span>
-                    ✅ รับ <b>{recentDisciple.sx.name}</b> เข้าสำนักแล้ว
-                  </span>
-                  <button
-                    type="button"
-                    className="btn sm"
-                    style={{ margin: 0, padding: '2px 8px' }}
-                    onClick={() => onSelectDisciple(recentDiscipleIdx)}
-                  >
-                    🪪 เปิดโปรไฟล์
-                  </button>
-                </div>
-              )}
-
-              <button
-                type="button"
-                className={`recruitHireBtn${qCount > 0 ? ' isFree' : ''}`}
-                disabled={isElFull || !canAffordDisciple}
-                onClick={handleHireDisciple}
-              >
-                {isTotalFull
-                  ? `🏠 สำนักเต็มแล้ว (${totalPop}/${totalPopCap} คน)`
-                  : isElFull
-                  ? `🏠 ศิษย์เต็มความจุ (${elCount}/${elCap})`
-                  : qCount > 0
-                  ? `🎁 รับศิษย์เอกทันที (ใช้คิวฟรี · เหลือ ${qCount})`
-                  : `🌟 รับศิษย์เอกเข้าสำนัก (${discipleCost} 🪙)`}
-              </button>
-            </div>
-
-            {/* Villager Direct Recruitment */}
-            <div className="recruitDirectCard isVillager">
-              <div className="recruitDirectHead">
-                <span className="recruitDirectIcon">👷</span>
-                <div>
-                  <h3>รับชาวบ้านเข้าสำนัก</h3>
-                  <small>
-                    ความจุเรือนพำนัก: <b>{wkCount}/{wkCap}</b> คน
-                  </small>
-                </div>
-              </div>
-
-              <div className="recruitDirectList">
-                <div>• นิสัยติดตัว: ได้รับนิสัยถนัดเฉพาะตัวตามธรรมชาติ</div>
-                <div>• พัฒนา: ฝึกความชำนาญ 4 สาย (ฝึกหัด → ปรมาจารย์)</div>
-                <div>• อัตโนมัติ: เดินทางเข้าสำนักเองเมื่อมีที่พักว่าง</div>
-              </div>
-
-              {recentVillager && recentVillagerIdx != null && (
-                <div className="recruitRecentBox">
-                  <span>
-                    ✅ รับ <b>{recentVillager.name || 'ชาวบ้านใหม่'}</b> เข้าสำนักแล้ว
-                  </span>
-                  {onSelectVillager && (
-                    <button
-                      type="button"
-                      className="btn sm"
-                      style={{ margin: 0, padding: '2px 8px' }}
-                      onClick={() => onSelectVillager(recentVillagerIdx)}
-                    >
-                      🪪 เปิดข้อมูล
-                    </button>
-                  )}
-                </div>
-              )}
-
-              <button
-                type="button"
-                className={`recruitHireBtn${wkCount < 2 ? ' isFree' : ''}`}
-                disabled={isWkFull || !canAffordVillager}
-                onClick={handleHireVillager}
-              >
-                {isTotalFull
-                  ? `🏠 สำนักเต็มแล้ว (${totalPop}/${totalPopCap} คน)`
-                  : isWkFull
-                  ? `🏠 ชาวบ้านเต็มความจุ (${wkCount}/${wkCap})`
-                  : wkCount < 2
-                  ? '🎁 รับชาวบ้านทันที (ฟรี! กำลังหลักตั้งต้น)'
-                  : `👷 รับชาวบ้านเข้าสำนัก (${villagerCost} 🪙)`}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="cardFoot">
-          <button type="button" className="btn sm" onClick={onOpenRoster}>
-            👥 ทำเนียบศิษย์ &amp; ชาวบ้าน
-          </button>
-          <button type="button" className="btn sec sm" onClick={onClose}>
-            ปิด
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 interface DiscipleDetailModalProps {
   engine: SkySectEngine;
   vsIdx: number;
@@ -949,7 +507,7 @@ export function DiscipleDetailModal({
 }: DiscipleDetailModalProps) {
 
   const v = engine.world.vs[vsIdx];
-  if (v && !v.wk && !v.sx) {
+  if (v && !v.sx) {
     engine.sect.ensureDiscipleInitialized(v, vsIdx);
   }
   const d = v?.sx;
@@ -1015,9 +573,15 @@ export function DiscipleDetailModal({
     ? `⚔️ ออกรบเกาะ ${d.isl + 1}`
     : d.st === 'heal'
     ? '💚 พักฟื้นเรือนหมอ'
+    : d.ln === 5
+    ? '⚒️ บำรุง & พร้อมรบ'
+    : d.ln < 0
+    ? '🔨 ช่วยงาน & ฝึกฝน'
     : '🏠 ฝึกในสำนัก';
   const stStatusClass = d.ko ? 'isKo' : d.st === 'raid' ? 'isRaid' : d.st === 'heal' ? 'isHeal' : '';
   const totalBonusSum = bonus.reduce((s, x) => s + (x || 0), 0);
+  const stewardTeamCount = engine.sect.el_().filter((q) => q.sx && q.sx.ln === 5).length;
+  const sectBuildBonusPct = Math.max(0, Math.round((engine.sect.crf() - 1) * 100));
 
   return (
     <div className="ov" onClick={onClose}>
@@ -1043,7 +607,9 @@ export function DiscipleDetailModal({
                     {d.name || `ศิษย์ #${engine.sect.eid(v)}`}{' '}
                     <span className="profileIdNum">#{engine.sect.eid(v)}</span>
                   </h2>
-                  <span className="detailRoleBadge isDisciple">🌟 ศิษย์เอก</span>
+                  <span className="detailRoleBadge isDisciple">
+                    {d.ln === 5 ? '⚒️ ศิษย์สายบำรุง' : d.ln < 0 ? '🔨 ศิษย์ฝึกหัด' : '⚔️ ศิษย์สายรบ'}
+                  </span>
                   <span className={`rtStBadge profileStBadge ${stStatusClass}`}>{stStatusLabel}</span>
                   {d.dao && <span className="profileBuffTag">🧘 เข้าฌาน</span>}
                   {d.bf && <span className="profileBuffTag">✨ บัฟสำนัก</span>}
@@ -1151,7 +717,12 @@ export function DiscipleDetailModal({
                       </span>
                     </div>
                     <div className="profileTraitDesc">
-                      {LND[d.ln]} · ท่าพื้นฐาน: {weaponProfile.label}
+                      {LND[d.ln]}
+                      {d.ln === 5
+                        ? ` · ท่าพื้นฐาน: ${weaponProfile.label} · สายบำรุงในทีม ${stewardTeamCount} คน (เร่งสร้างรวม +${sectBuildBonusPct}%)`
+                        : d.ln < 0
+                        ? ' · ช่วยตัดไม้ ขุดหิน ตักน้ำ ทำไร่ และก่อสร้างควบคู่ฝึกวิชา'
+                        : ` · ท่าพื้นฐาน: ${weaponProfile.label}`}
                     </div>
                   </div>
                 </div>
@@ -1162,7 +733,9 @@ export function DiscipleDetailModal({
             <div className="profileCol">
               <div className="cardSection isTight">
                 <div className="cardSecHead">
-                  <span>⚡ กระบวนท่าประจำสาย ({unlockedSkillCount}/5)</span>
+                  <span>
+                    ⚡ กระบวนท่าประจำสาย ({unlockedSkillCount}/5)
+                  </span>
                   <span className="cardSecMeta">ปลดล็อคตามเลเวล</span>
                 </div>
                 <div className="profileSkillList">
@@ -1170,7 +743,11 @@ export function DiscipleDetailModal({
                     const unlocked = isSkillUnlocked(idx);
                     const activeCd = idx > 0 && v.skCds ? Math.ceil(v.skCds[idx - 1] || 0) : 0;
                     const slotLabel =
-                      sk.slot === 'passive' ? 'ติดตัว' : sk.slot === 'ult' ? 'อันติ' : `สกิล ${sk.badge}`;
+                      sk.slot === 'passive'
+                        ? 'ติดตัว'
+                        : sk.slot === 'ult'
+                        ? 'อันติ'
+                        : `สกิล ${sk.badge}`;
                     const stateTxt = !unlocked
                       ? `🔒 Lv.${sk.unlockLv}`
                       : activeCd > 0
@@ -1414,7 +991,7 @@ const NB_META: Record<number, { n: string; d: string }> = {
   37: { n: '⚗️ โรงปรุงโอสถ', d: 'ยาทะลวงขั้นถูกลง ศิษย์ได้ EXP เพิ่ม' },
   38: { n: '🔨 โรงหลอมศาสตราวุธ', d: 'เพิ่ม ATK / DEF ทั้งสำนัก' },
   39: { n: '🏥 เรือนหมอเทวดา', d: 'ศิษย์บาดเจ็บฟื้น HP เร็วขึ้น' },
-  40: { n: '🛏 เรือนพักศิษย์', d: 'เพิ่มสล็อตศิษย์เอก (รวมชาวบ้าน+ศิษย์สูงสุด 10 คน) + อัปเกรดพลังศิษย์' },
+  40: { n: '🛏 เรือนพักศิษย์', d: 'เพิ่มสล็อตศิษย์เอก (สูงสุด 10 คน) + อัปเกรดพลังศิษย์' },
 };
 
 export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalProps) {
@@ -1445,7 +1022,10 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
         <div className="cardHead bldModalHead">
           <div className="detailHeadTop">
             <h2 style={{ margin: 0 }}>🏗 ตึกสำนัก</h2>
-            <span className="cardSecMeta">เรือนพัก Lv.{engine.sect.BL(40)} · คลังเก็บ Lv.{engine.sect.BL(4)}</span>
+            <span className="cardSecMeta">
+              เรือนพัก Lv.{engine.sect.BL(40)} · คลังเก็บ Lv.{engine.sect.BL(4)}
+              {engine.sect.crf() > 1.005 ? ` · ⚒️ สร้างไว ×${engine.sect.crf().toFixed(2)}` : ''}
+            </span>
           </div>
         </div>
 
@@ -1484,7 +1064,7 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
                 <button
                   type="button"
                   className={`btn sm bldHeadBtn${autoBuild ? ' isAutoOn' : ' sec'}`}
-                  title="เปิด/ปิดระบบชาวบ้านก่อสร้างและอัปเกรดอัตโนมัติ"
+                  title="เปิด/ปิดระบบศิษย์สายบำรุงและศิษย์ฝึกหัดช่วยก่อสร้างและอัปเกรดอัตโนมัติ"
                   onClick={() => {
                     engine.toggleAuto(2);
                     onRefresh();
@@ -1677,9 +1257,12 @@ export function MasterDetailModal({
 }: MasterDetailModalProps) {
   const mm = engine.sect.getMasterMeta();
   const st = engine.sect.st;
-  const eliteCount = engine.sect.el_().length;
-  const workerCount = engine.world.vs.filter((v) => v.wk).length;
-  const specWorkers = engine.world.vs.filter((v) => v.wk && v.wStats?.specialty && v.wStats.specialty !== 'novice').length;
+  const elites = engine.sect.el_();
+  const eliteCount = elites.length;
+  const combatCount = elites.filter((v) => v.sx && v.sx.ln >= 0).length;
+  const stewardCount = elites.filter((v) => v.sx && v.sx.ln === 5).length;
+  const apprenticeCount = elites.filter((v) => v.sx && v.sx.ln < 0).length;
+  const sectBuildBonusPct = Math.max(0, Math.round((engine.sect.crf() - 1) * 100));
   const totalBossKills = (st.k || []).reduce((sum, n) => sum + (n || 0), 0);
   const tombCount = st.tomb || 0;
   const polLabel = st.pol === 0 ? '🏛️ เร่งก่อสร้าง' : st.pol === 1 ? '⚔️ เน้นออกรบ' : '⚖️ สมดุล';
@@ -1722,9 +1305,9 @@ export function MasterDetailModal({
                 </b>
               </div>
               <div>
-                <span>👷 ชาวบ้าน</span>
+                <span>⚔️ ปลุกสายแล้ว</span>
                 <b>
-                  {workerCount}/{engine.world.workCap}
+                  {combatCount}/{eliteCount}
                 </b>
               </div>
               <div>
@@ -1756,15 +1339,15 @@ export function MasterDetailModal({
                 <span className="kvVal">แตะศิษย์ที่ล้มบนเกาะอสูรเพื่อส่งปราณวาร์ปกลับเรือนหมอ (+30% HP)</span>
               </div>
               <div className="kvRow">
-                <span className="kvKey">⛩️ สุสานเซียน ({tombCount})</span>
+                <span className="kvKey">⚒️ กำลังคนสำนัก</span>
                 <span className="kvVal">
-                  โบนัสทั้งสำนัก EXP +{tombCount * 6}% · DMG +{tombCount * 4}% (จุติได้จากหน้าข้อมูลศิษย์)
+                  ⚔️ ปลุกสาย 6 สาย {combatCount} (⚒️ บำรุง {stewardCount}) · 🔨 ฝึกหัด Lv.1–9 {apprenticeCount} (เร่งสร้างสำนัก +{sectBuildBonusPct}%)
                 </span>
               </div>
               <div className="kvRow">
-                <span className="kvKey">🎒 ชาวบ้านสำนัก</span>
+                <span className="kvKey">⛩️ สุสานเซียน ({tombCount})</span>
                 <span className="kvVal">
-                  ทำได้ทุกงานโดยไม่จำกัดสาย · ชำนาญเฉพาะทางแล้ว {specWorkers}/{workerCount} คน
+                  โบนัสทั้งสำนัก EXP +{tombCount * 6}% · DMG +{tombCount * 4}% (จุติได้จากหน้าข้อมูลศิษย์)
                 </span>
               </div>
             </div>
