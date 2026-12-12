@@ -11,10 +11,17 @@ import {
   RT,
   STORY,
   STORY_ORDER,
+  WORKER_CRAFTS,
+  WORKER_RANK_COSTS,
+  WORKER_RANK_TIERS,
+  WORKER_TRAIN_CRAFT,
+  WORKER_TRAIT_COST,
+  WORKER_TRAITS,
   computeWorkerSpecialty,
   getWorkerCraftNextThreshold,
   getWorkerCraftRank,
   zoneUnlockLv,
+  type WorkerCraftKey,
 } from './constants';
 import { setMaxAnisotropy } from './materials';
 import { FxSystem } from './models/fx';
@@ -23,6 +30,7 @@ import { WorldState } from './world';
 import type {
   BuildingEntry,
   DiscipleData,
+  EquipAwakenResult,
   ForgeAltarState,
   ForgeElement,
   ForgeMold,
@@ -1528,133 +1536,190 @@ export class SkySectEngine {
     return this.sect.ensureRecruitBoard();
   }
 
-  public getRecruitHireCost(cand: RecruitCandidate): { type: 'freePick' | 'queue' | 'coin'; cost: number } {
-    const board = this.sect.ensureRecruitBoard();
-    if ((board.freePicks || 0) > 0) return { type: 'freePick', cost: 0 };
+  public getRecruitHireCost(_cand: RecruitCandidate): { type: 'freePick' | 'queue' | 'coin'; cost: number } {
     if (this.sect.q > 0) return { type: 'queue', cost: 0 };
-    return { type: 'coin', cost: this.sect.getCandidateHireCost(cand.d.r || 0) };
+    return { type: 'coin', cost: 30 };
   }
 
-  public setRecruitFocus(focus: RecruitFocus): void {
-    this.sect.setRecruitFocus(focus);
-    this.audio.sfx('ui');
-    this.emitHud();
+  public setRecruitFocus(_focus: RecruitFocus): void {
+    // Legacy no-op retained for compatibility
   }
 
-  public toggleRecruitLock(candidateId: string): void {
-    const locked = this.sect.toggleCandidateLock(candidateId);
-    this.audio.sfx('ui');
-    this.toast(locked ? '🔒 ล็อกผู้สมัครไว้แล้ว (ไม่หายเมื่อสุ่มชุดใหม่)' : '🔓 ปลดล็อกผู้สมัครแล้ว');
-    this.emitHud();
+  public toggleRecruitLock(_candidateId: string): void {
+    // Legacy no-op retained for compatibility
   }
 
-  public refreshRecruitBoard(mode: 'free' | 'coin' | 'ess'): { rolled: RecruitCandidate[]; hitPity: boolean } | null {
-    const board = this.sect.ensureRecruitBoard();
-    const hasUnlockedSlot = board.pool.some((c) => !c || c.hired || !c.locked);
-    if (!hasUnlockedSlot) {
-      this.toast('🔒 ผู้สมัครทั้ง 3 คนถูกล็อกอยู่ — ปลดล็อกอย่างน้อย 1 ช่องก่อนสุ่มใหม่');
+  public refreshRecruitBoard(_mode: 'free' | 'coin' | 'ess'): { rolled: RecruitCandidate[]; hitPity: boolean } | null {
+    return null;
+  }
+
+  public hireRecruitCandidate(_candidateId: string): { vsIdx: number; d: DiscipleData } | null {
+    return this.recruitDirectDisciple();
+  }
+
+  public recruitDisciple(mode: 'queue' | 'coin' | 'ess' = 'queue'): { vsIdx: number; d: DiscipleData } | null {
+    if (mode === 'queue' && this.sect.q <= 0) {
+      this.toast('⏳ ยังไม่มีศิษย์ในคิวฟรี — กดรับศิษย์ตรงด้วย 30 🪙 ได้เลย');
       return null;
     }
-
-    const allHired = board.pool.every((c) => c.hired);
-    if (mode === 'free') {
-      if (!allHired) return null;
-    } else if (mode === 'coin') {
-      if (this.gems < 40) {
-        this.toast('🪙 เหรียญไม่พอ (ต้องการ 40 🪙)');
-        return null;
-      }
-      this.gems -= 40;
-    } else if (mode === 'ess') {
-      if (this.sect.st.es < 4) {
-        this.toast('🔮 แก่นอสูรไม่พอ (ต้องการ 4 🔮)');
-        return null;
-      }
-      this.sect.st.es -= 4;
-    }
-
-    const res = this.sect.rollRecruitPool(mode);
-    if (res.hitPity) {
-      this.audio.sfx('lvl');
-      this.toast('✨ การันตีรอบทำงาน! 🟡 กายาเซียนจุติ มาสมัครเข้าสำนักแล้ว!');
-    } else if (mode === 'ess') {
-      this.audio.sfx('lvl');
-      this.toast('🔮 คัดเลือกชั้นยอดสำเร็จ! ได้รับสิทธิ์เลือกเข้าสำนักฟรี 1 คน');
-    } else {
-      this.audio.sfx('ui');
-    }
-    this.emitHud();
-    return res;
+    return this.recruitDirectDisciple();
   }
 
-  public hireRecruitCandidate(candidateId: string): { vsIdx: number; d: DiscipleData } | null {
+  public recruitDirectDisciple(): { vsIdx: number; d: DiscipleData } | null {
     if (this.sect.el_().length >= this.world.eliteCap) {
       this.toast('🏠 ศิษย์เอกเต็มจำนวนแล้ว — อัปเกรดเรือนพักศิษย์เพื่อเพิ่มที่ว่าง');
       return null;
     }
-    const board = this.sect.ensureRecruitBoard();
-    const cand = board.pool.find((c) => c.id === candidateId);
-    if (!cand || cand.hired) return null;
-
-    const payment = this.getRecruitHireCost(cand);
-    if (payment.type === 'freePick') {
-      board.freePicks = Math.max(0, (board.freePicks || 0) - 1);
-    } else if (payment.type === 'queue') {
-      this.sect.q = Math.max(0, this.sect.q - 1);
-    } else {
-      if (this.gems < payment.cost) {
-        this.toast(`🪙 เหรียญไม่พอ (ต้องการ ${payment.cost} 🪙)`);
-        return null;
-      }
-      this.gems -= payment.cost;
+    const useQueue = this.sect.q > 0;
+    const cost = useQueue ? 0 : 30;
+    if (!useQueue && this.gems < cost) {
+      this.toast(`🪙 เหรียญไม่พอ (ต้องการ ${cost} 🪙)`);
+      return null;
     }
-
-    cand.hired = true;
-    cand.locked = false;
+    if (useQueue) this.sect.q--;
+    else this.gems -= cost;
 
     const v = this.world.newV(0);
-    const d = this.sect.recruitFromData(v, cand.d);
+    const d = this.sect.createNoviceDisciple(this.world.vs.length);
+    this.sect.recruitFromData(v, d);
     this.sect.mNext('greet');
     this.audio.sfx('lvl');
-    const rMeta = RT[d.r || 0];
-    this.toast(`✨ รับ ${rMeta.i} ${d.name} (${rMeta.n}) เข้าสำนักแล้ว!`);
+    this.toast(`🌟 ต้อนรับศิษย์เอก ${d.name} (⚪ ชาวบ้านธรรมดา) เข้าสำนักแล้ว!`);
     this.emitHud();
     return { vsIdx: this.world.vs.indexOf(v), d };
   }
 
-  public recruitDisciple(mode: 'queue' | 'coin' | 'ess' = 'queue'): { vsIdx: number; d: DiscipleData } | null {
-    if (this.sect.el_().length >= this.world.eliteCap) {
-      this.toast('🏠 ศิษย์เอกเต็มจำนวนแล้ว — รออัปเกรดเรือนพักศิษย์เพื่อเพิ่มที่ว่าง');
+  public recruitDirectVillager(): { vsIdx: number } | null {
+    const nw = this.world.vs.filter((q) => q.wk).length;
+    if (nw >= this.world.workCap) {
+      this.toast('🏠 ชาวบ้านเต็มจำนวนแล้ว — สร้าง/อัปเกรดเรือนพำนักชาวบ้านเพื่อเพิ่มที่ว่าง');
       return null;
     }
-    if (mode === 'queue') {
-      if (this.sect.q <= 0) {
-        this.toast('⏳ ยังไม่มีศิษย์ในคิวฟรี — ลองสุ่มเชิญด้วย 🪙 หรือ 🔮 ได้เลย');
-        return null;
-      }
-      this.sect.q--;
-    } else if (mode === 'coin') {
-      if (this.gems < 80) {
-        this.toast('🪙 เหรียญไม่พอ (ต้องการ 80 🪙)');
-        return null;
-      }
-      this.gems -= 80;
-    } else if (mode === 'ess') {
-      if (this.sect.st.es < 4) {
-        this.toast('🔮 แก่นอสูรไม่พอ (ต้องการ 4 🔮)');
-        return null;
-      }
-      this.sect.st.es -= 4;
+    const cost = nw < 2 ? 0 : 20;
+    if (this.gems < cost) {
+      this.toast(`🪙 เหรียญไม่พอ (ต้องการ ${cost} 🪙)`);
+      return null;
     }
+    if (cost > 0) this.gems -= cost;
 
-    const v = this.world.newV(0);
-    const d = this.sect.recruitWithRoll(v, mode === 'ess' ? 1 : 0);
+    const v = this.world.newV(1);
+    this.world.ensureWorkerStats(v);
     this.sect.mNext('greet');
     this.audio.sfx('lvl');
-    const rMeta = RT[d.r || 0];
-    this.toast(`✨ สุ่มได้ ${rMeta.i} ${d.name} (${rMeta.n}) เข้าสำนัก!`);
+    this.toast(`👷 ต้อนรับชาวบ้าน ${v.name || 'คนใหม่'} (⚪ ชาวบ้านธรรมดา) เข้าสำนักแล้ว!`);
     this.emitHud();
-    return { vsIdx: this.world.vs.indexOf(v), d };
+    return { vsIdx: this.world.vs.indexOf(v) };
+  }
+
+  public promoteDiscipleRank(vsIdx: number): boolean {
+    const v = this.world.vs[vsIdx];
+    if (!v || v.wk) return false;
+    const ok = this.sect.promoteDiscipleRank(v);
+    if (ok) {
+      this.sect.mNext('raise');
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return ok;
+  }
+
+  public setDisciplePhysique(vsIdx: number, nextP: 0 | 1 | 2 | 3): boolean {
+    const v = this.world.vs[vsIdx];
+    if (!v || v.wk) return false;
+    const ok = this.sect.setDisciplePhysique(v, nextP);
+    if (ok) {
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return ok;
+  }
+
+  public chooseDiscipleLineage(vsIdx: number, nextLn: 0 | 1 | 2 | 3 | 4): boolean {
+    const v = this.world.vs[vsIdx];
+    if (!v || v.wk) return false;
+    const ok = this.sect.chooseDiscipleLineage(v, nextLn);
+    if (ok) {
+      this.sect.mNext('raise');
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return ok;
+  }
+
+  public promoteVillagerRank(vsIdx: number): boolean {
+    const v = this.world.vs[vsIdx];
+    if (!v || !v.wk) return false;
+    const ws = this.world.ensureWorkerStats(v);
+    const curRank = (ws.rank ?? 0) as 0 | 1 | 2 | 3;
+    if (curRank >= 3) {
+      this.toast('🟡 ชาวบ้านคนนี้อยู่ระดับสูงสุดแล้ว');
+      return false;
+    }
+    const cost = WORKER_RANK_COSTS[curRank];
+    if (this.gems < cost.gems) {
+      this.toast(`🪙 เหรียญไม่พอ (ต้องการ ${cost.gems} 🪙)`);
+      return false;
+    }
+    if (this.world.food < cost.food) {
+      this.toast(`🌾 เสบียงไม่พอ (ต้องการ ${cost.food} 🌾)`);
+      return false;
+    }
+    if (cost.es > 0 && this.sect.st.es < cost.es) {
+      this.toast(`🔮 แก่นอสูรไม่พอ (ต้องการ ${cost.es} 🔮)`);
+      return false;
+    }
+    this.gems -= cost.gems;
+    this.world.food -= cost.food;
+    if (cost.es > 0) this.sect.st.es -= cost.es;
+    const nextRank = (curRank + 1) as 1 | 2 | 3;
+    this.world.applyWorkerRankAndTrait(v, nextRank, undefined);
+    const rkMeta = WORKER_RANK_TIERS[nextRank];
+    this.audio.sfx('lvl');
+    this.toast(`✨ ${v.name || 'ชาวบ้าน'} เลื่อนขั้นเป็น ${rkMeta.i} ${rkMeta.n}!`);
+    this.emitHud();
+    this.saveGame(false);
+    return true;
+  }
+
+  public setVillagerTrait(vsIdx: number, traitIdx: number): boolean {
+    const v = this.world.vs[vsIdx];
+    if (!v || !v.wk) return false;
+    const ws = this.world.ensureWorkerStats(v);
+    if (ws.traitIdx === traitIdx) return false;
+    if (this.gems < WORKER_TRAIT_COST) {
+      this.toast(`🪙 เหรียญไม่พอ (ต้องการ ${WORKER_TRAIT_COST} 🪙)`);
+      return false;
+    }
+    this.gems -= WORKER_TRAIT_COST;
+    this.world.applyWorkerRankAndTrait(v, undefined, traitIdx);
+    const tr = WORKER_TRAITS[Math.max(0, Math.min(WORKER_TRAITS.length - 1, traitIdx))];
+    this.audio.sfx('lvl');
+    this.toast(`📜 ${v.name || 'ชาวบ้าน'} เปลี่ยนนิสัยถนัดเป็น ${tr.icon} ${tr.trait}!`);
+    this.emitHud();
+    this.saveGame(false);
+    return true;
+  }
+
+  public trainVillagerCraft(vsIdx: number, craft: WorkerCraftKey): boolean {
+    const v = this.world.vs[vsIdx];
+    if (!v || !v.wk) return false;
+    if (this.gems < WORKER_TRAIN_CRAFT.gems) {
+      this.toast(`🪙 เหรียญไม่พอ (ต้องการ ${WORKER_TRAIN_CRAFT.gems} 🪙)`);
+      return false;
+    }
+    if (this.world.food < WORKER_TRAIN_CRAFT.food) {
+      this.toast(`🌾 เสบียงไม่พอ (ต้องการ ${WORKER_TRAIN_CRAFT.food} 🌾)`);
+      return false;
+    }
+    this.gems -= WORKER_TRAIN_CRAFT.gems;
+    this.world.food -= WORKER_TRAIN_CRAFT.food;
+    this.world.grantWorkerTraining(v, craft, WORKER_TRAIN_CRAFT.expGain, false);
+    const craftMeta = WORKER_CRAFTS.find((c) => c.key === craft);
+    this.audio.sfx('lvl');
+    this.toast(`📚 ฝึก${craftMeta?.label || 'ทักษะ'}ให้ ${v.name || 'ชาวบ้าน'} (+${WORKER_TRAIN_CRAFT.expGain} แต้ม)!`);
+    this.emitHud();
+    this.saveGame(false);
+    return true;
   }
 
   public pillDisciple(vsIdx: number): void {
@@ -1843,7 +1908,7 @@ export class SkySectEngine {
     this.sect.setForgeLineage(ln);
   }
 
-  public gachaPull(mode: 'coin1' | 'coin5' | 'ess1'): GearItem[] | null {
+  public gachaPull(mode: 'coin1' | 'coin5' | 'coin10' | 'ess1' | 'ess10'): GearItem[] | null {
     return this.sect.gachaPull(mode);
   }
 
@@ -1851,6 +1916,12 @@ export class SkySectEngine {
     const v = this.world.vs[vsIdx];
     if (!v) return false;
     return this.sect.equipItem(v, itemId);
+  }
+
+  public equipGearWithAwaken(vsIdx: number, itemId: string, silent = false): EquipAwakenResult {
+    const v = this.world.vs[vsIdx];
+    if (!v) return { ok: false, wasSealed: false };
+    return this.sect.equipItemWithAwaken(v, itemId, silent);
   }
 
   public unequipGear(vsIdx: number, slot: GearSlot): boolean {
@@ -1878,13 +1949,35 @@ export class SkySectEngine {
     }
     if (total > 0) {
       this.audio.sfx('ui');
-      this.toast(`⚡ จัดชุดที่ดีที่สุดให้ศิษย์ ${people} คน (${total} ชิ้น)`);
+      this.toast(`⚡ สวมอาวุธที่ดีที่สุดให้ศิษย์ ${people} คน (${total} ชิ้น)`);
       this.emitHud();
       this.saveGame(false);
     } else {
-      this.toast('ศิษย์ทุกคนใส่อุปกรณ์ที่ดีที่สุดอยู่แล้ว');
+      this.toast('ศิษย์ทุกคนถืออาวุธที่ดีที่สุดอยู่แล้ว');
     }
     return total;
+  }
+
+  public upgradeGearSlot(vsIdx: number, slot: GearSlot): boolean {
+    const v = this.world.vs[vsIdx];
+    if (!v) return false;
+    const ok = this.sect.upgradeDiscipleGearSlot(v, slot, false);
+    if (ok) {
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return ok;
+  }
+
+  public autoUpgradeGear(vsIdx: number): number {
+    const v = this.world.vs[vsIdx];
+    if (!v) return 0;
+    const count = this.sect.autoUpgradeDiscipleGear(v);
+    if (count > 0) {
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return count;
   }
 
   public salvageGear(itemId: string): number {
@@ -1893,6 +1986,15 @@ export class SkySectEngine {
 
   public salvageLowGear(maxRarity: 0 | 1): number {
     return this.sect.salvageLowRarity(maxRarity);
+  }
+
+  public salvageLegacyArmor(): number {
+    const got = this.sect.salvageLegacyArmor();
+    if (got > 0) {
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return got;
   }
 
   public setAudio(mvol: number, svol: number, mute: boolean): void {
@@ -2037,13 +2139,14 @@ export class SkySectEngine {
       if (this.world.spT <= 0) {
         const nw = this.world.vs.filter((q) => q.wk).length;
         const ne = this.world.vs.length - nw;
-        if (nw < this.world.workCap) {
-          this.world.newV(1);
-          this.world.spT = this.world.vs.length < 3 ? 1.2 : 65;
+        if (nw < this.world.workCap && (nw < 2 || !!this.sect.st.au[0])) {
+          const spawnedW = this.world.newV(1);
+          this.world.ensureWorkerStats(spawnedW);
+          this.world.spT = this.world.vs.length < 3 ? 1.2 : 45;
         } else if (ne < this.world.eliteCap && (ne < 2 || !!this.sect.st.au[0])) {
           const spawned = this.world.newV(0);
           this.sect.ensureDiscipleInitialized(spawned);
-          this.world.spT = this.world.vs.length < 3 ? 1.2 : 65;
+          this.world.spT = this.world.vs.length < 3 ? 1.2 : 45;
         }
       }
 

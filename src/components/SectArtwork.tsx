@@ -144,12 +144,26 @@ function FallbackGearSvg({
 
   const visualType = (() => {
     if (slot === 'weapon') {
-      if (style === 'hammer_thor') return 'hammer';
+      if (style === 'hammer_thor' || style === 'axe_titan' || style === 'halberd_sky') return 'hammer';
       if (style === 'gauntlet_iron' || style === 'gauntlet_nano') return 'gauntlet';
-      if (style === 'bow_runic' || (!style && ln === 4)) return 'bow';
+      if (style === 'chakram_star') return 'bracelet';
+      if (style === 'bow_runic' || style === 'crossbow_dragon' || (!style && ln === 4)) return 'bow';
       if (style === 'shield_captain') return 'shield_star';
       if (style === 'shield_xianxia' || (!style && ln === 1)) return 'shield_dragon';
-      if (style === 'staff_lotus' || style === 'scepter_loki' || style === 'wand_elder' || style === 'wand_life' || style === 'gourd_jade' || (!style && (ln === 2 || ln === 3))) {
+      if (
+        style === 'staff_lotus' ||
+        style === 'scepter_loki' ||
+        style === 'wand_elder' ||
+        style === 'wand_life' ||
+        style === 'gourd_jade' ||
+        style === 'fan_phoenix' ||
+        style === 'trident_abyss' ||
+        style === 'censer_lotus' ||
+        style === 'bell_spirit' ||
+        style === 'scroll_alchemy' ||
+        style === 'compass_bagua' ||
+        (!style && (ln === 2 || ln === 3))
+      ) {
         return 'staff';
       }
       return 'sword';
@@ -270,8 +284,8 @@ export function GearArtwork({
   return (
     <div
       className={`gearArtFrame${muted ? ' isMuted' : ''}${
-        item ? ` rarity-${item.rarity}` : ''
-      } ${className}`.trim()}
+        item?.sealed ? ' isSealed' : ''
+      }${item ? ` rarity-${item.rarity}` : ''} ${className}`.trim()}
       style={{ '--rar-color': rarityColor } as CSSProperties}
     >
       {gearUrl && !imgFailed ? (

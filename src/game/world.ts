@@ -11,10 +11,14 @@ import {
   NM,
   VILLAGER_PREFIXES,
   WORKER_CRAFTS,
+  WORKER_RANK_TIERS,
   WORKER_SPECIALTIES,
+  WORKER_TRAITS,
   ZN,
+  computeWorkerBaseStats,
   computeWorkerSpecialty,
   getWorkerCraftRank,
+  getWorkerTraitIndexByName,
   inferVillagerProfileFromName,
   rollVillagerIdentity,
   rollWorkerStats,
@@ -994,7 +998,25 @@ export class WorldState {
       n++;
     }
 
-    if (n && !silent) this.cb.toast('⛺ ค่ายพักศิษย์ ลานฝึกหัด และลานฝึกทั้ง 5 สาย พร้อมแล้ว!');
+    // Starter small warehouse (t = 4) placed close to Sect Hall so all gathered goods stay in one place without cluttering the island
+    if (!this.bl.some((b) => b.t === 4 && !b.dead)) {
+      const nearDepotPool = this.tl
+        .filter((q) => !this.grid[`${q.i},${q.j}`] && !this.strm[`${q.i},${q.j}`] && !this.street(q.i, q.j))
+        .sort((a, b) => Math.hypot(a.x - this.BX, a.z - this.BZ) - Math.hypot(b.x - this.BX, b.z - this.BZ))
+        .map((q) => [q.i, q.j] as [number, number]);
+      const fallbackDepot = this.tl
+        .filter((q) => !this.grid[`${q.i},${q.j}`] && !this.strm[`${q.i},${q.j}`])
+        .sort((a, b) => Math.hypot(a.x - this.BX, a.z - this.BZ) - Math.hypot(b.x - this.BX, b.z - this.BZ))
+        .map((q) => [q.i, q.j] as [number, number]);
+      const depotPool = nearDepotPool.length ? nearDepotPool : fallbackDepot;
+      if (depotPool.length) {
+        const pt = depotPool[0];
+        this.addB(pt[0], pt[1], 4, 1, false);
+        n++;
+      }
+    }
+
+    if (n && !silent) this.cb.toast('⛺ ค่ายพักศิษย์ 📦 คลังเก็บของ และลานฝึกทั้ง 5 สาย พร้อมแล้ว!');
   }
 
   public tavern(): { x: number; z: number; g: THREE.Group } | null {
@@ -1176,6 +1198,8 @@ export class WorldState {
     ws.expBuild = ws.expBuild ?? 0;
     ws.expWood = ws.expWood ?? 0;
     ws.expMine = ws.expMine ?? 0;
+    ws.rank = (ws.rank ?? 0) as 0 | 1 | 2 | 3;
+    if (ws.traitIdx == null) ws.traitIdx = getWorkerTraitIndexByName(ws.trait);
 
     const spec = computeWorkerSpecialty(ws);
     ws.specialty = spec.specialty;
@@ -1252,6 +1276,39 @@ export class WorldState {
       const craftMeta = WORKER_CRAFTS.find((c) => c.key === craft);
       this.cb.pop(p.x, p.z, `📈 ${craftMeta?.icon || ''} +ชำนาญ`);
     }
+  }
+
+  public applyWorkerRankAndTrait(
+    v: VillagerEntity,
+    nextRank?: 0 | 1 | 2 | 3,
+    nextTraitIdx?: number
+  ): void {
+    if (!v.wk) return;
+    const ws = this.ensureWorkerStats(v);
+    const rank = (nextRank ?? ws.rank ?? 0) as 0 | 1 | 2 | 3;
+    const traitIdx = Math.max(
+      0,
+      Math.min(WORKER_TRAITS.length - 1, nextTraitIdx ?? ws.traitIdx ?? getWorkerTraitIndexByName(ws.trait))
+    );
+    const tr = WORKER_TRAITS[traitIdx];
+    const base = computeWorkerBaseStats(traitIdx, rank);
+    ws.rank = rank;
+    ws.traitIdx = traitIdx;
+    ws.trait = tr.trait;
+    ws.traitIcon = tr.icon;
+    ws.traitDesc = tr.desc;
+    ws.baseGatherSpd = base.baseGatherSpd;
+    ws.baseBuildSpd = base.baseBuildSpd;
+    ws.baseMoveSpd = base.baseMoveSpd;
+    ws.baseEndurance = base.baseEndurance;
+    ws.baseYield = base.baseYield;
+    this.recomputeWorkerStats(v, true);
+    v.stamina = v.maxStamina;
+    v.tired = false;
+    const p = v.m.position;
+    const rk = WORKER_RANK_TIERS[rank];
+    this.fx.burst(p.x, 0.7, p.z, rank >= 3 ? 0xffe066 : rank >= 2 ? 0x7be3ff : 0x7ff08f, 10, 1.3, 0.06);
+    this.cb.pop(p.x, p.z, `${rk.i} ${tr.icon} ${tr.trait}`);
   }
 
   public ensureWorkerStats(v: VillagerEntity): WorkerStats {

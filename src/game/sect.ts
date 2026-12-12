@@ -5,7 +5,10 @@ import {
   CH,
   COST,
   CP,
+  DISCIPLE_LINEAGE_SWITCH_COST,
   DISCIPLE_NAMES,
+  DISCIPLE_PHYSIQUE_COST,
+  DISCIPLE_RANK_COSTS,
   LINEAGE_ARENA,
   LINEAGE_KITS,
   LN,
@@ -26,15 +29,22 @@ import {
   zoneUnlockLv,
 } from './constants';
 import {
+  adaptDiscipleGearToLineage,
+  applyGearUpgrade,
+  awakenSealedWeapon,
   canEquipGear,
   effStats,
+  ensureDiscipleGear,
   FORGE_ELEMENTS,
   FORGE_PITY_MAX,
   GEAR_RARITY_NAME,
+  GEAR_SLOT_SHORT,
   GEAR_SLOTS,
   gearSalvageValue,
   gearScore,
+  getGearUpgradeCost,
   getWeaponAnimGroup,
+  getWeaponCombatProfile,
   getWeaponFxColor,
   rollGearItem,
 } from './gear';
@@ -53,6 +63,7 @@ import type {
   AvatarRig,
   BuildingEntry,
   DiscipleData,
+  EquipAwakenResult,
   EquippedSlotVisual,
   ForgeAltarState,
   ForgeElement,
@@ -63,6 +74,7 @@ import type {
   LineageSkillDef,
   RecruitBoardState,
   RecruitCandidate,
+  SealTier,
   WeaponAnimGroup,
   RecruitFocus,
   SectState,
@@ -372,75 +384,32 @@ export class SectSystem {
       : DISCIPLE_NAMES[(Math.floor(Math.random() * DISCIPLE_NAMES.length) + idx) % DISCIPLE_NAMES.length];
   }
 
-  public rollRandomDisciple(
-    minRarity: 0 | 1 | 2 | 3 = 0,
-    allowAwakened = true,
-    focus: RecruitFocus = 'any',
-    excludeNames?: Set<string>
-  ): DiscipleData {
-    const x = Math.random();
-    const r =
-      minRarity === 3
-        ? 3
-        : minRarity === 2
-        ? x < 0.72
-          ? 2
-          : 3
-        : minRarity === 1
-        ? x < 0.52
-          ? 1
-          : x < 0.86
-          ? 2
-          : 3
-        : x < 0.46
-        ? 0
-        : x < 0.77
-        ? 1
-        : x < 0.94
-        ? 2
-        : 3;
-
-    let p = Math.floor(Math.random() * 4);
-    if (focus === 'atk' && Math.random() < 0.55) p = 0;
-    else if (focus === 'tank' && Math.random() < 0.55) p = 2;
-    else if (focus === 'spd' && Math.random() < 0.6) p = Math.random() < 0.6 ? 1 : 3;
-
-    const base = [40, 4, 2, 3, 3, 2].map((q) => Math.round(q * RT[r].m * (0.92 + Math.random() * 0.16) * 10) / 10);
-    if (focus === 'atk') base[1] = Math.round(base[1] * 1.1 * 10) / 10;
-    else if (focus === 'tank') {
-      base[0] = Math.round(base[0] * 1.08 * 10) / 10;
-      base[2] = Math.round(base[2] * 1.1 * 10) / 10;
-    } else if (focus === 'spd') {
-      base[3] = Math.round(base[3] * 1.1 * 10) / 10;
-      base[4] = Math.round(base[4] * 1.08 * 10) / 10;
-    }
-    if (p === 2) base[0] = Math.round(base[0] * 1.35 * 10) / 10;
-
-    const wakeChance = !allowAwakened ? 0 : r === 3 ? 0.78 : r === 2 ? 0.48 : r === 1 ? 0.24 : 0.12;
-    let ln = -1;
-    if (Math.random() < wakeChance) {
-      if (focus === 'atk' && Math.random() < 0.65) ln = Math.random() < 0.55 ? 0 : 2;
-      else if (focus === 'tank' && Math.random() < 0.65) ln = Math.random() < 0.55 ? 1 : 4;
-      else if (focus === 'spd' && Math.random() < 0.65) ln = Math.random() < 0.5 ? 3 : 0;
-      else ln = Math.floor(Math.random() * 5);
-    }
-
+  public createNoviceDisciple(idxHint = 0, excludeNames?: Set<string>): DiscipleData {
+    const base = [40, 4, 2, 3, 3, 2];
     const d: DiscipleData = {
       lv: 1,
       ex: 0,
       t: 0,
-      ln,
-      r,
-      p,
-      g: Math.random() < 0.45 ? 1 : 0,
+      ln: -1,
+      r: 0,
+      g: idxHint % 2,
       s: base,
       hp: base[0],
       st: 'home',
       isl: -1,
       eq: {},
     };
-    this.assignDiscipleName(d, this.world.vs.length + (excludeNames?.size || 0), excludeNames);
+    this.assignDiscipleName(d, this.world.vs.length + idxHint + (excludeNames?.size || 0), excludeNames);
     return d;
+  }
+
+  public rollRandomDisciple(
+    _minRarity: 0 | 1 | 2 | 3 = 0,
+    _allowAwakened = true,
+    _focus: RecruitFocus = 'any',
+    excludeNames?: Set<string>
+  ): DiscipleData {
+    return this.createNoviceDisciple(this.world.vs.length, excludeNames);
   }
 
   public recruitFromData(v: VillagerEntity, data: DiscipleData): DiscipleData {
@@ -452,16 +421,115 @@ export class SectSystem {
       isl: -1,
       eq: {},
     };
+    ensureDiscipleGear(d);
+    d.hp = this.maxHpOf(d);
     v.sx = d;
     this.orb(v);
     const lnTxt = d.ln >= 0 ? ` · ${LN[d.ln].i}${LN[d.ln].n}` : '';
-    this.cb.pop(v.m.position.x, v.m.position.z, `${RT[d.r!].i} ${d.name}${lnTxt}`);
+    this.cb.pop(v.m.position.x, v.m.position.z, `${RT[d.r || 0].i} ${d.name}${lnTxt}`);
     return d;
   }
 
-  public recruitWithRoll(v: VillagerEntity, minRarity: 0 | 1 = 0): DiscipleData {
-    const d = this.rollRandomDisciple(minRarity, true);
+  public recruitWithRoll(v: VillagerEntity, _minRarity: 0 | 1 = 0): DiscipleData {
+    const d = this.createNoviceDisciple(this.world.vs.length);
     return this.recruitFromData(v, d);
+  }
+
+  public promoteDiscipleRank(v: VillagerEntity): boolean {
+    const d = v.sx;
+    if (!d) return false;
+    const curR = Math.max(0, Math.min(3, d.r ?? 0)) as 0 | 1 | 2 | 3;
+    if (curR >= 3) {
+      this.cb.toast('🟡 ศิษย์คนนี้อยู่ระดับพรสวรรค์สูงสุดแล้ว');
+      return false;
+    }
+    const cost = DISCIPLE_RANK_COSTS[curR];
+    if (this.cb.getGems() < cost.gems) {
+      this.cb.toast(`🪙 เหรียญไม่พอ (ต้องการ ${cost.gems} 🪙)`);
+      return false;
+    }
+    if (this.st.es < cost.es) {
+      this.cb.toast(`🔮 แก่นอสูรไม่พอ (ต้องการ ${cost.es} 🔮)`);
+      return false;
+    }
+    this.cb.addGems(-cost.gems);
+    this.st.es -= cost.es;
+    const nextR = (curR + 1) as 1 | 2 | 3;
+    const ratio = RT[nextR].m / Math.max(0.1, RT[curR].m);
+    d.s = d.s.map((val) => Math.round(val * ratio * 10) / 10);
+    d.r = nextR;
+    d.hp = this.maxHpOf(d);
+    this.orb(v);
+    const p = v.m.position;
+    const nextMeta = RT[nextR];
+    this.world.fx.burst(p.x, 0.85, p.z, nextR === 3 ? 0xffd23a : nextR === 2 ? 0x4ab0ff : 0x5ae07a, 14, 1.5, 0.07);
+    this.cb.pop(p.x, p.z, `${nextMeta.i} เลื่อนขั้น ${nextMeta.n}!`);
+    this.cb.toast(`✨ ${d.name || `ศิษย์ #${this.eid(v)}`} เลื่อนขั้นพรสวรรค์เป็น ${nextMeta.i} ${nextMeta.n}!`);
+    this.cb.sfxLvl();
+    return true;
+  }
+
+  public setDisciplePhysique(v: VillagerEntity, nextP: 0 | 1 | 2 | 3): boolean {
+    const d = v.sx;
+    if (!d) return false;
+    if (d.p === nextP) return false;
+    if (this.cb.getGems() < DISCIPLE_PHYSIQUE_COST) {
+      this.cb.toast(`🪙 เหรียญไม่พอ (ต้องการ ${DISCIPLE_PHYSIQUE_COST} 🪙)`);
+      return false;
+    }
+    this.cb.addGems(-DISCIPLE_PHYSIQUE_COST);
+    const oldP = d.p;
+    if (oldP === 2 && nextP !== 2) {
+      d.s[0] = Math.round((d.s[0] / 1.35) * 10) / 10;
+    } else if (oldP !== 2 && nextP === 2) {
+      d.s[0] = Math.round(d.s[0] * 1.35 * 10) / 10;
+    }
+    d.p = nextP;
+    d.hp = Math.min(this.maxHpOf(d), Math.max(d.hp, this.maxHpOf(d)));
+    this.orb(v);
+    const p = v.m.position;
+    this.world.fx.burst(p.x, 0.8, p.z, [0xff7a45, 0x7be3ff, 0x9fe09a, 0xffd859][nextP], 10, 1.3, 0.06);
+    this.cb.pop(p.x, p.z, `${PI[nextP]} กายา${PH[nextP]}`);
+    this.cb.toast(`🧬 ${d.name || `ศิษย์ #${this.eid(v)}`} หลอมกายาเป็น ${PI[nextP]} กายา${PH[nextP]}!`);
+    this.cb.sfxLvl();
+    return true;
+  }
+
+  public chooseDiscipleLineage(v: VillagerEntity, nextLn: 0 | 1 | 2 | 3 | 4): boolean {
+    const d = v.sx;
+    if (!d) return false;
+    if (d.lv < 10) {
+      this.cb.toast('⏳ ต้องฝึกถึง Lv.10 ก่อนจึงจะปลุกสายพลังได้');
+      return false;
+    }
+    if (d.ln === nextLn) return false;
+    const isSwitch = d.ln >= 0;
+    if (isSwitch) {
+      if (this.cb.getGems() < DISCIPLE_LINEAGE_SWITCH_COST.gems) {
+        this.cb.toast(`🪙 เหรียญไม่พอ (เปลี่ยนสายต้องการ ${DISCIPLE_LINEAGE_SWITCH_COST.gems} 🪙)`);
+        return false;
+      }
+      if (this.st.es < DISCIPLE_LINEAGE_SWITCH_COST.es) {
+        this.cb.toast(`🔮 แก่นอสูรไม่พอ (เปลี่ยนสายต้องการ ${DISCIPLE_LINEAGE_SWITCH_COST.es} 🔮)`);
+        return false;
+      }
+      this.cb.addGems(-DISCIPLE_LINEAGE_SWITCH_COST.gems);
+      this.st.es -= DISCIPLE_LINEAGE_SWITCH_COST.es;
+    }
+    d.ln = nextLn;
+    adaptDiscipleGearToLineage(d);
+    if (d.rt) d.rt.dst = null;
+    v.tr = null;
+    d.hp = this.maxHpOf(d);
+    this.orb(v);
+    this.world.fx.altar(v.m.position.x, v.m.position.z, LN[nextLn].c);
+    v.sh = 3;
+    v.fa = null;
+    this.cb.pop(v.m.position.x, v.m.position.z, `${LN[nextLn].i} ${LN[nextLn].n}!`);
+    this.cb.toast(`✨ ${d.name || `ศิษย์ #${this.eid(v)}`} ${isSwitch ? 'เปลี่ยนสู่' : 'ปลุกพลัง'}${LN[nextLn].n}!`);
+    this.cb.tk(`✨ ${d.name || `ศิษย์ #${this.eid(v)}`} ปลุกพลังสำเร็จ: ${LN[nextLn].n}!`, -1);
+    this.cb.sfxLvl();
+    return true;
   }
 
   public getCandidateHireCost(rarity: number): number {
@@ -1025,7 +1093,7 @@ export class SectSystem {
     requestedType?: number
   ): BuildPlanItem | null {
     const targetType = requestedType ?? this.st.buildGoal;
-    if (targetType != null && targetType >= 35 && targetType <= 40) {
+    if (targetType != null && (targetType === 4 || (targetType >= 35 && targetType <= 40))) {
       const cand = this.evalBuildCandidate(targetType);
       if (!cand.b && !canBuild) {
         return includeUnaffordable ? cand : null;
@@ -1036,13 +1104,17 @@ export class SectSystem {
 
     let best: { item: BuildPlanItem; sc: number } | null = null;
     const near = this.el_().length >= this.world.eliteCap - 1;
+    const nearCap =
+      Math.max(this.world.wood, this.world.stone, this.world.dirt, this.world.water) >=
+      this.world.capR * 0.85;
     const anyHealing = this.world.vs.some((v) => v.sx && (v.sx.st === 'heal' || v.sx.ko));
-    const W: Record<number, number> = { 35: 3.2, 36: 2.5, 40: 2.3, 39: 2.1, 37: 2.0, 38: 1.9 };
-    for (const t of [35, 36, 37, 38, 39, 40]) {
+    const W: Record<number, number> = { 4: 1.6, 35: 3.2, 36: 2.5, 40: 2.3, 39: 2.1, 37: 2.0, 38: 1.9 };
+    for (const t of [4, 35, 36, 37, 38, 39, 40]) {
       const cand = this.evalBuildCandidate(t);
       if (!cand.b && !canBuild) continue;
       if (!includeUnaffordable && !cand.ready) continue;
       let sc = W[t] + (cand.b ? 0 : 4.2) - cand.L * 1.15;
+      if (t === 4 && nearCap) sc += 2.6;
       if (t === 40 && near) sc += 3.8;
       if (t === 36 && this.st.mat.b >= 3) sc += 1.0;
       if (t === 37 && this.st.mat.d >= 2) sc += 0.9;
@@ -1104,7 +1176,7 @@ export class SectSystem {
     this.cb.onUiSync();
   }
 
-  public gachaPull(mode: 'coin1' | 'coin5' | 'ess1'): GearItem[] | null {
+  public gachaPull(mode: 'coin1' | 'coin5' | 'coin10' | 'ess1' | 'ess10'): GearItem[] | null {
     const gems = this.cb.getGems();
     if (mode === 'coin1') {
       if (gems < 80) {
@@ -1118,6 +1190,18 @@ export class SectSystem {
         return null;
       }
       this.cb.addGems(-360);
+    } else if (mode === 'coin10') {
+      if (gems < 700) {
+        this.cb.toast('🪙 เหรียญไม่พอ (ต้องใช้ 700 🪙)');
+        return null;
+      }
+      this.cb.addGems(-700);
+    } else if (mode === 'ess10') {
+      if (this.st.es < 45) {
+        this.cb.toast('🔮 แก่นอสูรไม่พอ (ต้องใช้ 45 🔮)');
+        return null;
+      }
+      this.st.es -= 45;
     } else {
       if (this.st.es < 5) {
         this.cb.toast('🔮 แก่นอสูรไม่พอ (ต้องใช้ 5 🔮)');
@@ -1128,38 +1212,41 @@ export class SectSystem {
 
     const forge = this.getForgeState();
     const sectPower = 1 + this.world.stage + (this.st.wt || 0) * 2 + Math.floor(this.BL(38) / 3);
-    const count = mode === 'coin5' ? 5 : 1;
-    const tier = mode === 'ess1' ? 'premium' : 'normal';
-    const heatPerItem = mode === 'ess1' ? 2 : 1;
+    const count = mode === 'coin10' || mode === 'ess10' ? 10 : mode === 'coin5' ? 5 : 1;
+    const isEss = mode === 'ess1' || mode === 'ess10';
+    const tier = isEss ? 'premium' : 'normal';
+    const heatPerItem = isEss ? 2 : 1;
     const items: GearItem[] = [];
     const inv = (this.st.eqInv = this.st.eqInv || []);
     let triggeredPity = false;
 
     for (let i = 0; i < count; i++) {
       forge.pity += heatPerItem;
-      let forceRarity: 0 | 1 | 2 | 3 | undefined;
+      let hitPity = false;
       if (forge.pity >= FORGE_PITY_MAX) {
-        forceRarity = 3;
+        hitPity = true;
         forge.pity = Math.max(0, forge.pity - FORGE_PITY_MAX);
         triggeredPity = true;
       }
+      const sealTier: SealTier = hitPity ? 'pity' : isEss ? 'essence' : 'normal';
       const randomEl = FORGE_ELEMENTS[Math.floor(Math.random() * FORGE_ELEMENTS.length)].id;
       const it = rollGearItem({
         tier,
         sectLevel: sectPower,
-        forceRarity,
+        forceSlot: 'weapon',
         element: randomEl,
-        focusSlot: 'all',
         focusLineage: null,
+        sealed: true,
+        sealTier,
       });
       inv.unshift(it);
       items.push(it);
     }
 
     if (triggeredPity) {
-      this.cb.toast('🔥 ปราณเตาหลอมสุกงอม! บังเกิดศาสตราระดับเซียน!');
-    } else if (items.some((x) => x.rarity === 3)) {
-      this.cb.toast('✨ เตาหลอมเปล่งแสงทอง! ได้รับศาสตราระดับเซียน!');
+      this.cb.toast('🔥 ปราณเตาหลอมสุกงอม! บังเกิดศาสตราผนึกเซียน (การันตีเซียนเมื่อเลือกเจ้าของ!)');
+    } else if (isEss) {
+      this.cb.toast('🔮 หลอมศาสตราผนึกแก่นอสูรสำเร็จ! สวมใส่ให้ศิษย์เพื่อปลุกพลังที่แท้จริง');
     }
 
     this.cb.sfxLvl();
@@ -1167,36 +1254,85 @@ export class SectSystem {
     return items;
   }
 
-  public equipItem(v: VillagerEntity, itemId: string): boolean {
+  public equipItemWithAwaken(v: VillagerEntity, itemId: string, silent = false): EquipAwakenResult {
     const d = v.sx;
-    if (!d) return false;
+    if (!d) return { ok: false, wasSealed: false };
+    ensureDiscipleGear(d);
     const inv = (this.st.eqInv = this.st.eqInv || []);
     const idx = inv.findIndex((x) => x.id === itemId);
-    if (idx < 0) return false;
+    if (idx < 0) return { ok: false, wasSealed: false };
     const item = inv[idx];
+    if (item.slot !== 'weapon') {
+      this.cb.toast('ชุดเกราะเป็นอุปกรณ์ประจำตัว — กดอัปเกรดด้วยวัตถุดิบที่หน้าข้อมูลศิษย์');
+      return { ok: false, wasSealed: false };
+    }
     const check = canEquipGear(d, item);
     if (!check.ok) {
       this.cb.toast('❌ ' + (check.reason || 'ไม่สามารถสวมใส่ได้'));
-      return false;
+      return { ok: false, wasSealed: false };
     }
+
+    const wasSealed = Boolean(item.sealed);
+    const sealTier = item.sealTier;
+    const prev = d.eq?.weapon;
+    const prevScore = prev ? gearScore(prev) : 0;
+    let resonated = false;
+
+    if (wasSealed) {
+      const sectPower = 1 + this.world.stage + (this.st.wt || 0) * 2 + Math.floor(this.BL(38) / 3);
+      const res = awakenSealedWeapon(item, d, sectPower);
+      resonated = res.resonated;
+    }
+
     d.eq = d.eq || {};
-    const prev = d.eq[item.slot];
     inv.splice(idx, 1);
-    if (prev) inv.push(prev);
-    d.eq[item.slot] = item;
+    if (prev && (!prev.personal || (prev.lv || 1) > 1 || prev.rarity > 0)) {
+      inv.push(prev);
+    }
+    d.eq.weapon = item;
     const maxHp = this.maxHpOf(d);
     d.hp = Math.min(maxHp, d.hp + (item.stats[0] || 0));
     this.orb(v);
     this.cb.pop(v.m.position.x, v.m.position.z, `${item.icon} ${item.name}`);
+
+    if (wasSealed && !silent) {
+      this.cb.sfxLvl();
+      const label = d.name || `ศิษย์ #${this.eid(v)}`;
+      this.cb.toast(
+        `⚔️ ศาสตราเลือก ${label}! ปลุกพลังระดับ [${GEAR_RARITY_NAME[item.rarity]}]${resonated ? ' · ✨ พ้องธาตุ!' : ''}`
+      );
+    }
+
     this.cb.onUiSync();
-    return true;
+    return {
+      ok: true,
+      wasSealed,
+      sealTier,
+      resonated,
+      item,
+      prevWeapon: prev,
+      prevScore,
+    };
+  }
+
+  public equipItem(v: VillagerEntity, itemId: string): boolean {
+    return this.equipItemWithAwaken(v, itemId, false).ok;
   }
 
   public unequipItem(v: VillagerEntity, slot: GearSlot): boolean {
     const d = v.sx;
     if (!d || !d.eq || !d.eq[slot]) return false;
-    const prev = d.eq[slot]!;
-    delete d.eq[slot];
+    if (slot !== 'weapon') {
+      this.cb.toast('ชุดเกราะประจำตัวถอดออกไม่ได้ — ใช้วัตถุดิบอัปเกรดได้ทันที');
+      return false;
+    }
+    const prev = d.eq.weapon!;
+    if (prev.personal && (prev.lv || 1) <= 1 && prev.rarity === 0) {
+      this.cb.toast('นี่คืออาวุธเริ่มต้นประจำตัว — สลับเป็นอาวุธอื่นจากคลังได้เลย');
+      return false;
+    }
+    delete d.eq.weapon;
+    ensureDiscipleGear(d);
     const inv = (this.st.eqInv = this.st.eqInv || []);
     inv.unshift(prev);
     d.hp = Math.min(this.maxHpOf(d), d.hp);
@@ -1205,19 +1341,115 @@ export class SectSystem {
     return true;
   }
 
+  public upgradeDiscipleGearSlot(v: VillagerEntity, slot: GearSlot, silent = false): boolean {
+    const d = v.sx;
+    if (!d) return false;
+    ensureDiscipleGear(d);
+    const item = d.eq?.[slot];
+    if (!item) return false;
+
+    const cost = getGearUpgradeCost(item, slot);
+    const gems = this.cb.getGems();
+    if (
+      gems < cost.gems ||
+      this.st.mat.b < cost.b ||
+      this.st.mat.h < cost.h ||
+      this.st.mat.d < cost.d ||
+      this.st.es < cost.es
+    ) {
+      if (!silent) {
+        const lack: string[] = [];
+        if (gems < cost.gems) lack.push(`🪙${Math.ceil(cost.gems - gems)}`);
+        if (this.st.mat.b < cost.b) lack.push(`🦴${cost.b - Math.floor(this.st.mat.b)}`);
+        if (this.st.mat.h < cost.h) lack.push(`🐺${cost.h - Math.floor(this.st.mat.h)}`);
+        if (this.st.mat.d < cost.d) lack.push(`🧪${cost.d - Math.floor(this.st.mat.d)}`);
+        if (this.st.es < cost.es) lack.push(`🔮${cost.es - Math.floor(this.st.es)}`);
+        this.cb.toast(`วัตถุดิบไม่พออัปเกรด (ขาด ${lack.join(' ')})`);
+      }
+      return false;
+    }
+
+    const prevMaxHp = this.maxHpOf(d);
+    this.cb.addGems(-cost.gems);
+    if (cost.b > 0) this.useB(cost.b);
+    if (cost.h > 0) this.st.mat.h = Math.max(0, this.st.mat.h - cost.h);
+    if (cost.d > 0) this.st.mat.d = Math.max(0, this.st.mat.d - cost.d);
+    if (cost.es > 0) this.st.es = Math.max(0, this.st.es - cost.es);
+
+    applyGearUpgrade(item, d.ln);
+    const newMaxHp = this.maxHpOf(d);
+    d.hp = Math.min(newMaxHp, d.hp + Math.max(0, newMaxHp - prevMaxHp));
+
+    this.orb(v);
+    if (!silent) {
+      this.cb.sfxLvl();
+      const msg = cost.willPromote
+        ? `✨ ${GEAR_SLOT_SHORT[slot]} เลื่อนขั้น [${GEAR_RARITY_NAME[item.rarity]}] Lv.${item.lv}!`
+        : `🔨 ${GEAR_SLOT_SHORT[slot]} +Lv.${item.lv}`;
+      this.cb.pop(v.m.position.x, v.m.position.z, msg);
+      if (cost.willPromote) {
+        this.cb.toast(`✨ ${d.name || `ศิษย์ #${this.eid(v)}`} อัปเกรด ${item.icon} ${item.name} เลื่อนขั้นระดับ [${GEAR_RARITY_NAME[item.rarity]}]!`);
+      }
+      this.cb.onUiSync();
+    }
+    return true;
+  }
+
+  public autoUpgradeDiscipleGear(v: VillagerEntity): number {
+    const d = v.sx;
+    if (!d) return 0;
+    ensureDiscipleGear(d);
+    let upgraded = 0;
+    let promoted = 0;
+    for (let round = 0; round < 35; round++) {
+      const candidates = GEAR_SLOTS.map((slot) => {
+        const it = d.eq![slot]!;
+        const cost = getGearUpgradeCost(it, slot);
+        const canAfford =
+          this.cb.getGems() >= cost.gems &&
+          this.st.mat.b >= cost.b &&
+          this.st.mat.h >= cost.h &&
+          this.st.mat.d >= cost.d &&
+          this.st.es >= cost.es;
+        return { slot, lv: it.lv || 1, cost, canAfford };
+      })
+        .filter((x) => x.canAfford)
+        .sort((a, b) => a.lv - b.lv || (a.slot === 'weapon' ? -1 : 1));
+      if (!candidates.length) break;
+      const pickSlot = candidates[0];
+      if (!this.upgradeDiscipleGearSlot(v, pickSlot.slot, true)) break;
+      upgraded++;
+      if (pickSlot.cost.willPromote) promoted++;
+    }
+    if (upgraded > 0) {
+      this.cb.sfxLvl();
+      const label = d.name || `ศิษย์ #${this.eid(v)}`;
+      this.cb.pop(v.m.position.x, v.m.position.z, `🔨 อัปเกรดชุด ×${upgraded}`);
+      this.cb.toast(
+        promoted > 0
+          ? `✨ อัปเกรดชุดให้ ${label} สำเร็จ +${upgraded} ขั้น (เลื่อนขั้นสี ${promoted} ชิ้น!)`
+          : `🔨 อัปเกรดชุดให้ ${label} สำเร็จ +${upgraded} ขั้น!`
+      );
+      this.cb.onUiSync();
+    } else {
+      this.cb.toast('วัตถุดิบหรือเหรียญยังไม่พออัปเกรด (ฟาร์มเพิ่มที่เกาะอสูร)');
+    }
+    return upgraded;
+  }
+
   public autoEquipDisciple(v: VillagerEntity, silent = false): number {
     const d = v.sx;
     if (!d) return 0;
+    ensureDiscipleGear(d);
     const inv = (this.st.eqInv = this.st.eqInv || []);
     d.eq = d.eq || {};
     let changed = 0;
-    for (const slot of GEAR_SLOTS) {
-      const candidates = inv
-        .filter((it) => it.slot === slot && canEquipGear(d, it).ok)
-        .sort((a, b) => gearScore(b) - gearScore(a));
-      if (!candidates.length) continue;
+    const candidates = inv
+      .filter((it) => it.slot === 'weapon' && canEquipGear(d, it).ok)
+      .sort((a, b) => gearScore(b) - gearScore(a));
+    if (candidates.length) {
       const best = candidates[0];
-      const current = d.eq[slot];
+      const current = d.eq.weapon;
       if (!current || gearScore(best) > gearScore(current)) {
         this.equipItem(v, best.id);
         changed++;
@@ -1225,9 +1457,9 @@ export class SectSystem {
     }
     if (!silent) {
       if (changed) {
-        this.cb.toast(`✨ สวมใส่อุปกรณ์ที่ดีที่สุด ${changed} ชิ้นให้ศิษย์ #${this.eid(v)}`);
+        this.cb.toast(`✨ สวมอาวุธที่ดีที่สุดให้ศิษย์ #${this.eid(v)}`);
       } else {
-        this.cb.toast('ยังไม่มีอุปกรณ์ที่แกร่งกว่าที่ใส่อยู่');
+        this.cb.toast('ศิษย์ถืออาวุธที่ดีที่สุดที่มีอยู่แล้ว');
       }
     }
     return changed;
@@ -1250,7 +1482,7 @@ export class SectSystem {
     let total = 0;
     let cnt = 0;
     for (let i = inv.length - 1; i >= 0; i--) {
-      if (inv[i].rarity <= maxRarity) {
+      if (inv[i].rarity <= maxRarity && !inv[i].sealed) {
         total += gearSalvageValue(inv[i]);
         inv.splice(i, 1);
         cnt++;
@@ -1262,6 +1494,26 @@ export class SectSystem {
       this.cb.onUiSync();
     } else {
       this.cb.toast('ไม่มีไอเทมระดับต่ำให้ย่อย');
+    }
+    return total;
+  }
+
+  public salvageLegacyArmor(): number {
+    const inv = (this.st.eqInv = this.st.eqInv || []);
+    let total = 0;
+    let cnt = 0;
+    for (let i = inv.length - 1; i >= 0; i--) {
+      if (inv[i].slot !== 'weapon') {
+        total += gearSalvageValue(inv[i]);
+        inv.splice(i, 1);
+        cnt++;
+      }
+    }
+    if (cnt > 0) {
+      this.cb.addGems(total);
+      this.cb.sfxLvl();
+      this.cb.toast(`♻️ หลอมคืนเกราะเก่า ${cnt} ชิ้น ได้ +${total} 🪙`);
+      this.cb.onUiSync();
     }
     return total;
   }
@@ -1562,18 +1814,9 @@ export class SectSystem {
     if (this.cb.getGems() < c || d.lv < (CP[d.t] ?? 1e9)) return;
     this.cb.addGems(-c);
     d.t++;
+    this.orb(v);
     if (d.t === 1 && d.ln < 0) {
-      d.ln = Math.floor(Math.random() * 5);
-      this.cb.toast(`✨ ปลุกสายพลัง: ${LN[d.ln].n}`);
-      this.cb.tk(`✨ ศิษย์ #${this.eid(v)} ปลุกพลังสำเร็จ: ${LN[d.ln].n}!`, -1);
-      if (d.rt) d.rt.dst = null;
-      v.tr = null;
-      this.orb(v);
-      this.world.fx.altar(v.m.position.x, v.m.position.z, LN[d.ln].c);
-      v.sh = 3;
-      v.fa = null;
-    } else {
-      this.orb(v);
+      this.cb.toast(`✨ ${d.name || `ศิษย์ #${this.eid(v)}`} ทะลวงขั้นสำเร็จ! เปิดหน้าศิษย์เพื่อเลือกปลุกสายพลังได้แล้ว`);
     }
   }
 
@@ -2240,60 +2483,106 @@ export class SectSystem {
     isRaid: boolean
   ): void {
     const ln = d.ln;
-    const animGroup = getWeaponAnimGroup(d);
+    const wProf = getWeaponCombatProfile(d);
     const customCol = getWeaponFxColor(d);
     const scaleR = isRaid ? 1 : 0.85;
+    const fxStyle = wProf.fxStyle;
 
-    if (animGroup === 'gauntlet') {
-      // Repulsor Gauntlet: glowing arc blast from extended palm + ground shockwave on slam
+    if (fxStyle === 'repulsor_iron' || fxStyle === 'repulsor_nano') {
       const sx = px + Math.sin(yaw) * 0.32;
       const sz = pz + Math.cos(yaw) * 0.32;
-      const repCol = customCol ?? 0x48e8ff;
+      const isNano = fxStyle === 'repulsor_nano';
+      const repCol = customCol ?? (isNano ? 0xff6a3d : 0xffc848);
       this.world.fx.burst(sx, py + 0.62, sz, repCol, 4, 1.0, 0.055);
-      this.world.fx.bolt(sx, py + 0.62, sz, tx, ty + 0.55, tz, repCol, sk?.slot === 'ult' ? 0.13 : 0.085, 16.5, true);
+      this.world.fx.bolt(sx, py + 0.62, sz, tx, ty + 0.55, tz, repCol, sk?.slot === 'ult' ? 0.13 : 0.085, isNano ? 18.0 : 16.5, true);
+      if (isNano || moveId === 1 || moveId === 4) {
+        const offX = Math.cos(yaw) * 0.14;
+        const offZ = -Math.sin(yaw) * 0.14;
+        this.world.fx.bolt(sx + offX, py + 0.64, sz + offZ, tx, ty + 0.52, tz, isNano ? 0xffe07a : 0x5ae8ff, 0.068, 17.5, false);
+      }
       if (moveId === 2 || moveId === 5 || sk?.slot === 'ult') {
         this.world.fx.wave(tx, tz, repCol, (sk?.slot === 'ult' ? 2.1 : 1.4) * scaleR, ty + 0.08);
         this.world.fx.beam(tx, ty, tz, repCol, sk?.slot === 'ult' ? 0.24 : 0.16, 4.0, 0.32);
       }
       this.world.fx.burst(tx, ty + (isRaid ? 0.72 : 0.45), tz, repCol, isRaid ? 8 : 6, 1.5, 0.065);
-    } else if (animGroup === 'wand') {
-      // Duelist Wand: crisp Lumos/spell cast from wand tip + swift magic bolt
+    } else if (fxStyle === 'wand_arcane' || fxStyle === 'wand_life') {
       const sx = px + Math.sin(yaw) * 0.3;
       const sz = pz + Math.cos(yaw) * 0.3;
-      const spellCol = customCol ?? (ln === 3 ? 0x7affc8 : 0xa0f8ff);
+      const isLife = fxStyle === 'wand_life';
+      const spellCol = customCol ?? (isLife ? 0x7affc8 : 0xa0f8ff);
       this.world.fx.burst(sx, py + 0.74, sz, spellCol, 4, 0.9, 0.05);
-      this.world.fx.bolt(sx, py + 0.74, sz, tx, ty + 0.56, tz, spellCol, isRaid ? 0.085 : 0.07, 16.0, true);
+      this.world.fx.bolt(sx, py + 0.74, sz, tx, ty + 0.56, tz, spellCol, isRaid ? 0.085 : 0.07, 16.5, true);
+      if (!isLife && (moveId === 1 || moveId === 4 || moveId === 5)) {
+        const ang2 = yaw + (moveId === 4 ? 0.22 : -0.14);
+        const dist = Math.max(0.8, Math.hypot(tx - sx, tz - sz));
+        this.world.fx.bolt(sx, py + 0.76, sz, sx + Math.sin(ang2) * dist, ty + 0.54, sz + Math.cos(ang2) * dist, 0xd8f8ff, 0.06, 16.0, false);
+      }
+      if (isLife) {
+        this.world.fx.wave(px, pz, spellCol, 1.2 * scaleR, py + 0.07);
+      }
       if (moveId === 2 || moveId === 5 || sk?.slot === 'ult') {
         this.world.fx.beam(tx, ty, tz, spellCol, sk?.slot === 'ult' ? 0.24 : 0.16, 3.8, 0.32);
         this.world.fx.wave(tx, tz, spellCol, (sk?.slot === 'ult' ? 2.0 : 1.35) * scaleR, ty + 0.08);
       }
       this.world.fx.burst(tx, ty + 0.55, tz, spellCol, isRaid ? 8 : 6, 1.35, 0.06);
-    } else if (animGroup === 'hammer') {
-      // Mjolnir Thunder Hammer: heavy metallic shock-slash + lightning storm bursts
+    } else if (fxStyle === 'hammer_thunder') {
       const boltCol = customCol ?? 0x6ce8ff;
-      const arcR = 1.15 * scaleR;
+      const arcR = 1.18 * scaleR;
       if (moveId === 3) {
-        this.world.fx.thrust(px, py + 0.52, pz, yaw, boltCol, 1.3 * scaleR, 0.11);
+        this.world.fx.thrust(px, py + 0.52, pz, yaw, boltCol, 1.35 * scaleR, 0.12);
       } else if (moveId === 4) {
-        this.world.fx.slash(px, py + 0.5, pz, yaw, boltCol, 0.08, arcR * 1.18, Math.PI * 2);
+        this.world.fx.slash(px, py + 0.5, pz, yaw, boltCol, 0.08, arcR * 1.22, Math.PI * 2);
       } else {
         const tilt = moveId === 0 ? -0.35 : moveId === 1 ? 0.35 : Math.PI * 0.5;
-        this.world.fx.slash(px, py + 0.52, pz, yaw, boltCol, tilt, arcR * (moveId === 2 ? 1.2 : 1), 2.5);
+        this.world.fx.slash(px, py + 0.52, pz, yaw, boltCol, tilt, arcR * (moveId === 2 ? 1.25 : 1), 2.5);
       }
-      if (moveId === 2 || moveId === 5 || sk?.slot === 'ult') {
-        this.world.fx.beam(tx, ty, tz, boltCol, sk?.slot === 'ult' ? 0.26 : 0.18, 4.4, 0.34);
-        this.world.fx.wave(tx, tz, boltCol, (sk?.slot === 'ult' ? 2.1 : 1.45) * scaleR, ty + 0.08);
+      // Every thunder hammer swing releases electric shockwave or lightning call
+      if (moveId === 2 || moveId === 4 || moveId === 5 || sk?.slot === 'ult') {
+        this.world.fx.beam(tx, ty, tz, boltCol, sk?.slot === 'ult' ? 0.26 : 0.17, 4.4, 0.32);
+        this.world.fx.wave(tx, tz, boltCol, (sk?.slot === 'ult' ? 2.15 : 1.55) * scaleR, ty + 0.08);
+      } else {
+        this.world.fx.wave(tx, tz, boltCol, 1.05 * scaleR, ty + 0.08);
       }
-      this.world.fx.burst(tx, ty + (isRaid ? 0.78 : 0.45), tz, boltCol, isRaid ? 9 : 7, 1.7, 0.075);
-    } else if (animGroup === 'staff' && ln === 2) {
-      // Elementalist Staff / Loki Scepter: cast sparkle + elemental/mind-stone bolt & beam
+      this.world.fx.burst(tx, ty + (isRaid ? 0.78 : 0.45), tz, boltCol, isRaid ? 10 : 7, 1.8, 0.075);
+    } else if (fxStyle === 'shield_throw') {
+      // Captain's Shield: mid-range spinning shield throw + ricochet shockwave
+      const sx = px + Math.sin(yaw) * 0.3;
+      const sz = pz + Math.cos(yaw) * 0.3;
+      const shCol = customCol ?? 0x4aa8ff;
+      if (moveId === 2 || moveId === 3) {
+        this.world.fx.thrust(px, py + 0.52, pz, yaw, shCol, 1.3 * scaleR, 0.12);
+        this.world.fx.wave(tx, tz, shCol, 1.3 * scaleR, ty + 0.08);
+      } else {
+        this.world.fx.bolt(sx, py + 0.62, sz, tx, ty + 0.56, tz, shCol, 0.12, 15.5, true);
+        this.world.fx.wave(tx, tz, shCol, 1.15 * scaleR, ty + 0.08);
+        if (moveId === 1 || moveId === 4 || moveId === 5) {
+          const ricYaw = yaw + (moveId === 1 ? 0.55 : -0.55);
+          this.world.fx.bolt(tx, ty + 0.56, tz, tx + Math.sin(ricYaw) * 0.9, ty + 0.56, tz + Math.cos(ricYaw) * 0.9, 0xffe07d, 0.095, 14.5, false);
+        }
+      }
+      if (sk?.slot === 'ult') {
+        this.world.fx.beam(tx, ty, tz, shCol, 0.22, 4.0, 0.32);
+      }
+      this.world.fx.burst(tx, ty + (isRaid ? 0.74 : 0.45), tz, 0xffe07d, isRaid ? 8 : 6, 1.65, 0.07);
+    } else if (fxStyle === 'staff_orb' || fxStyle === 'scepter_mind') {
       const sx = px + Math.sin(yaw) * 0.28;
       const sz = pz + Math.cos(yaw) * 0.28;
-      const castCol = customCol ?? (moveId === 2 ? 0x58e8ff : moveId === 3 ? 0xc0a0ff : moveId === 4 ? 0x60ffa8 : 0xff7a28);
+      const isMind = fxStyle === 'scepter_mind';
+      const castCol =
+        customCol ??
+        (isMind
+          ? 0x38d8ff
+          : moveId === 2
+          ? 0x58e8ff
+          : moveId === 3
+          ? 0xc0a0ff
+          : moveId === 4
+          ? 0x60ffa8
+          : 0xff7a28);
       this.world.fx.burst(sx, py + 0.86, sz, castCol, 4, 1.0, 0.055);
-      this.world.fx.bolt(sx, py + 0.86, sz, tx, ty + 0.55, tz, castCol, isRaid ? 0.09 : 0.075, 13.5, true);
-      if (sk?.slot === 's1' || sk?.slot === 's3') {
-        this.world.fx.bolt(sx + 0.18, py + 0.92, sz - 0.12, tx, ty + 0.5, tz, customCol ?? 0xffaa44, 0.07, 12.5, false);
+      this.world.fx.bolt(sx, py + 0.86, sz, tx, ty + 0.55, tz, castCol, isRaid ? 0.095 : 0.075, 14.0, true);
+      if (isMind || sk?.slot === 's1' || sk?.slot === 's3') {
+        this.world.fx.bolt(sx + 0.16, py + 0.9, sz - 0.12, tx, ty + 0.5, tz, customCol ?? (isMind ? 0xa0f8ff : 0xffaa44), 0.07, 13.0, false);
       }
       if (moveId === 2 || sk?.slot === 'ult') {
         this.world.fx.beam(tx, ty, tz, customCol ?? (sk?.slot === 'ult' ? 0xff8024 : 0x70e8ff), sk?.slot === 'ult' ? 0.26 : 0.17, 4.0, 0.34);
@@ -2303,8 +2592,7 @@ export class SectSystem {
       } else if (moveId === 4) {
         this.world.fx.wave(tx, tz, customCol ?? 0x60ffa8, 1.55 * scaleR, ty + 0.08);
       }
-    } else if (animGroup === 'staff' && ln === 3) {
-      // Healer Gourd Staff: jade aura wave + restorative blossom bolts / qi-needle thrust
+    } else if (fxStyle === 'gourd') {
       const sx = px + Math.sin(yaw) * 0.24;
       const sz = pz + Math.cos(yaw) * 0.24;
       const healCol = customCol ?? 0x7affc8;
@@ -2318,8 +2606,7 @@ export class SectSystem {
         this.world.fx.beam(px, py, pz, 0xffe488, 0.18, 3.4, 0.34);
       }
       this.world.fx.burst(tx, ty + 0.55, tz, 0xff9ad8, isRaid ? 8 : 6, 1.25, 0.06);
-    } else if (animGroup === 'bow') {
-      // Tactician / Spirit Bow: crisp bolts from bow tip (+ turret barrel when in raid)
+    } else if (fxStyle === 'bow') {
       const sx = px + Math.sin(yaw) * 0.3;
       const sz = pz + Math.cos(yaw) * 0.3;
       const boltCol = customCol ?? (sk?.slot === 'ult' ? 0x70f0ff : 0xffcf48);
@@ -2329,8 +2616,8 @@ export class SectSystem {
         const angL = yaw - 0.22;
         const angR = yaw + 0.22;
         const dDist = Math.max(0.8, Math.hypot(tx - sx, tz - sz));
-        this.world.fx.bolt(sx, py + 0.64, sz, sx + Math.sin(angL) * dDist, ty + 0.52, sz + Math.cos(angL) * dDist, 0xffb830, 0.06, 16, false);
-        this.world.fx.bolt(sx, py + 0.64, sz, sx + Math.sin(angR) * dDist, ty + 0.52, sz + Math.cos(angR) * dDist, 0xffb830, 0.06, 16, false);
+        this.world.fx.bolt(sx, py + 0.64, sz, sx + Math.sin(angL) * dDist, ty + 0.52, sz + Math.cos(angL) * dDist, customCol ?? 0xffb830, 0.06, 16, false);
+        this.world.fx.bolt(sx, py + 0.64, sz, sx + Math.sin(angR) * dDist, ty + 0.52, sz + Math.cos(angR) * dDist, customCol ?? 0xffb830, 0.06, 16, false);
       }
       if (a.tur && a.tur.visible) {
         const tx0 = a.tur.position.x;
@@ -2343,15 +2630,16 @@ export class SectSystem {
         this.world.fx.wave(tx, tz, 0x70f0ff, 1.85 * scaleR, ty + 0.08);
       }
     } else {
-      // Sword (0 / -1 / Lightsaber) & Guardian Shield (1 / Captain Shield)
-      const isShield = animGroup === 'shield';
-      const slashCol = customCol ?? (isShield ? 0x58e882 : ln === 0 ? 0xff5a4a : col);
-      const arcR = (isShield ? 1.18 : 0.88) * scaleR;
+      // Sword ('sword' | 'lightsaber') & Melee Shield ('shield_bash')
+      const isShield = fxStyle === 'shield_bash';
+      const isSaber = fxStyle === 'lightsaber';
+      const slashCol = customCol ?? (isShield ? 0x58e882 : isSaber ? 0x3ee8ff : ln === 0 ? 0xff5a4a : col);
+      const arcR = (isShield ? 1.18 : isSaber ? 1.02 : 0.88) * scaleR;
       const heavyMul = moveId === 2 || moveId === 4 ? 1.18 : 1;
       if (moveId === 3) {
-        this.world.fx.thrust(px, py + 0.52, pz, yaw, slashCol, (isShield ? 1.35 : 1.15) * scaleR, isShield ? 0.12 : 0.075);
-        if (isShield) {
-          this.world.fx.wave(tx, tz, customCol ?? 0xffe07d, 1.05 * scaleR, ty + 0.08);
+        this.world.fx.thrust(px, py + 0.52, pz, yaw, slashCol, (isShield ? 1.35 : isSaber ? 1.3 : 1.15) * scaleR, isShield ? 0.12 : isSaber ? 0.09 : 0.075);
+        if (isShield || isSaber) {
+          this.world.fx.wave(tx, tz, customCol ?? (isSaber ? 0x70f4ff : 0xffe07d), 1.05 * scaleR, ty + 0.08);
         }
       } else if (moveId === 4) {
         this.world.fx.slash(px, py + 0.46, pz, yaw, slashCol, 0.08, arcR * 1.16, Math.PI * 2);
@@ -2365,14 +2653,17 @@ export class SectSystem {
             ? Math.PI * 0.48
             : -Math.PI * 0.44;
         this.world.fx.slash(px, py + 0.48, pz, yaw, slashCol, tilt, arcR * heavyMul, 2.5);
+        if (isSaber) {
+          this.world.fx.slash(px, py + 0.5, pz, yaw, 0xe8ffff, tilt * 0.8, arcR * heavyMul * 0.88, 2.2);
+        }
       }
-      if (isShield && (moveId === 2 || moveId === 5)) {
+      if ((isShield || isSaber) && (moveId === 2 || moveId === 5)) {
         this.world.fx.wave(tx, tz, slashCol, 1.25 * scaleR, ty + 0.08);
       }
       if (sk?.slot === 'ult') {
         this.world.fx.beam(tx, ty, tz, customCol ?? col, 0.22, 4.2, 0.34);
       }
-      this.world.fx.burst(tx, ty + (isRaid ? 0.8 : 0.42), tz, customCol ?? (isShield ? 0xffee88 : 0xff8888), isRaid ? 8 : 6, 1.65, 0.07);
+      this.world.fx.burst(tx, ty + (isRaid ? 0.8 : 0.42), tz, customCol ?? (isShield ? 0xffee88 : isSaber ? 0x6ceeff : 0xff8888), isRaid ? 8 : 6, 1.65, 0.07);
     }
   }
 
@@ -3499,12 +3790,12 @@ export class SectSystem {
       this.scene.remove(c.av2.grp);
       if (c.av2.lod) c.av2.lod.visible = false;
     }
-    // Preserve unequipped gear back into inventory if ascending
+    // Preserve upgraded or forged weapon back into inventory when ascending
     if (c.sx && c.sx.eq) {
       const inv = (this.st.eqInv = this.st.eqInv || []);
-      for (const slot of GEAR_SLOTS) {
-        const it = c.sx.eq[slot];
-        if (it) inv.unshift(it);
+      const w = c.sx.eq.weapon;
+      if (w && (!w.personal || (w.lv || 1) > 1 || w.rarity > 0)) {
+        inv.unshift(w);
       }
     }
     this.scene.remove(c.m);
@@ -3862,28 +4153,25 @@ export class SectSystem {
     const i = idxHint ?? this.world.vs.indexOf(v);
     if (!v.sx) {
       const fromSave = i >= 0 ? this.st.dis[i] : undefined;
-      v.sx = fromSave || this.rollRandomDisciple(0, true);
+      v.sx = fromSave || this.createNoviceDisciple(Math.max(0, i));
       const d = v.sx;
       this.assignDiscipleName(d, Math.max(0, i));
       d.eq = d.eq || {};
+      ensureDiscipleGear(d);
       if (d.r == null) {
-        const x = Math.random();
-        d.r = x < 0.48 ? 0 : x < 0.78 ? 1 : x < 0.94 ? 2 : 3;
-        d.s = d.s.map((q) => q * RT[d.r!].m);
-        d.hp = d.s[0];
-        d.p = Math.floor(Math.random() * 4);
-        if (d.p === 2) {
-          d.s[0] *= 1.35;
-          d.hp = d.s[0];
-        }
-        if (d.ln >= 0) d.ln = [0, 1, 0, 1, 2][d.ln];
+        d.r = 0;
       }
-      if (!fromSave && d.r != null && d.p != null) {
-        this.cb.pop(v.m.position.x, v.m.position.z, `${RT[d.r].i} ${RT[d.r].n} · ${PI[d.p]}กายา${PH[d.p]}`);
+      if (!fromSave) {
+        this.cb.pop(v.m.position.x, v.m.position.z, `${RT[d.r].i} ${d.name || 'ศิษย์ใหม่'}`);
       }
       this.orb(v);
-    } else if (!v.sx.name) {
-      this.assignDiscipleName(v.sx, Math.max(0, i));
+    } else {
+      if (!v.sx.name) {
+        this.assignDiscipleName(v.sx, Math.max(0, i));
+      }
+      if (ensureDiscipleGear(v.sx)) {
+        this.orb(v);
+      }
     }
   }
 
@@ -3995,20 +4283,12 @@ export class SectSystem {
           (d.ln < 0 ? [2, 1, 1, 1, 1, 1] : LN[d.ln].g).forEach((x, k) => {
             d.s[k] += x * rar.m * (k === 0 && d.p === 2 ? 1.35 : 1);
           });
+          if (d.lv === 10 && d.ln < 0) {
+            this.cb.toast(`⚡ ${d.name || `ศิษย์ #${this.eid(v)}`} ถึง Lv.10 แล้ว! เปิดหน้าข้อมูลเพื่อเลือกสายพลังทั้ง 5 วิถีได้เลย`);
+          }
         }
       } else if (this.st.au[1]) {
         this.pill(v);
-      }
-
-      if (d.ln < 0 && d.lv >= 10) {
-        d.ln = Math.floor(Math.random() * 5);
-        if (d.rt) d.rt.dst = null;
-        v.tr = null;
-        this.cb.toast(`✨ ศิษย์ #${this.eid(v)} ปลุกสายพลัง: ${LN[d.ln].n}`);
-        this.orb(v);
-        this.world.fx.altar(v.m.position.x, v.m.position.z, LN[d.ln].c);
-        v.sh = 3;
-        v.fa = null;
       }
 
       if (d.st === 'home' && d.ln === 4) bx += es[5] * 0.1 * (this.st.pol === 0 ? 1.5 : 1);
@@ -4111,13 +4391,18 @@ export class SectSystem {
     this.st.m[i] *= 1.1;
     this.st.k[i]++;
     this.mNext('cheer');
-    const drop = rollGearItem({
-      tier: i >= 1 || (this.st.wt || 0) > 0 ? 'premium' : 'normal',
-      sectLevel: 2 + i * 2 + (this.st.wt || 0) * 2,
-    });
-    (this.st.eqInv = this.st.eqInv || []).unshift(drop);
-    this.cb.toast(`🐉 ล้มบอส ${this.IS[i].n} +${this.IS[i].ess}🔮 +${this.IS[i].co}🪙 · 🎁 ได้ ${drop.icon} ${drop.name}!`);
-    this.cb.tk(`🐉 ปราบจ้าวอสูรสำเร็จ! ได้รับ แก่นอสูร +${this.IS[i].ess}🔮 และ ${drop.name}`, i);
+    const dm = this.dmul();
+    const wtMul = 1 + (this.st.wt || 0) * 0.5;
+    const bDrop = Math.max(2, Math.round((4 + i * 3) * wtMul * dm));
+    const hDrop = Math.max(1, Math.round((i === 0 ? 1 : 2 + i * 2) * wtMul * dm));
+    const dDrop = i >= 1 ? Math.max(1, Math.round((i === 1 ? 1 : 2 + i * 2) * wtMul * dm)) : 0;
+    this.st.mat.b += bDrop;
+    this.st.mat.bv = (this.st.mat.bv || 0) + this.IS[i].gv * bDrop;
+    this.st.mat.h += hDrop;
+    if (dDrop > 0) this.st.mat.d += dDrop;
+    const matTxt = `+${bDrop}🦴 +${hDrop}🐺${dDrop > 0 ? ` +${dDrop}🧪` : ''}`;
+    this.cb.toast(`🐉 ล้มบอส ${this.IS[i].n} +${this.IS[i].ess}🔮 +${this.IS[i].co}🪙 · 🎁 วัตถุดิบอัปเกรด ${matTxt}!`);
+    this.cb.tk(`🐉 ปราบจ้าวอสูรสำเร็จ! ได้รับ แก่นอสูร +${this.IS[i].ess}🔮 และวัตถุดิบ ${matTxt}`, i);
     this.bossHP[i].forEach((b) => (b.rs = RSB[Math.min(i, 3)]));
     this.syncZoneUnlocks(true);
   }
@@ -4167,9 +4452,11 @@ export class SectSystem {
     const buf = 1 + Math.min(0.5, 0.1 * sup);
     const teamAtkBuff = raiders.some((r) => (r.teamAtkBuffT || 0) > 0) ? 1.28 : 1;
 
+    const wProf = getWeaponCombatProfile(d);
     const s = effStats(d);
     const critChance =
       (d.ln === 0 ? 0.2 + Math.min(0.4, s[3] * 0.004) : 0) +
+      (!activeSkill ? wProf.critBonus : 0) +
       (d.bf && d.bf.k === 0 ? 0.2 : 0) +
       RT[d.r || 0].k +
       (activeSkill?.critBonus || 0);
@@ -4179,7 +4466,7 @@ export class SectSystem {
       Math.random() < critChance;
     const moveMul = activeSkill
       ? activeSkill.mul
-      : 0.68 * (MV[moveId]?.k || 1) * (isFinisher ? 1.25 : 1);
+      : 0.68 * (MV[moveId]?.k || 1) * (isFinisher ? 1.25 : 1) * wProf.dmgMul;
     const baseVal =
       (s[1] * (0.5 + s[3] * 0.05) + (d.ln === 4 ? s[5] * 0.8 : 0) + (d.ln === 2 ? s[4] * 0.6 : 0)) *
       this.fgm() *
@@ -4192,6 +4479,27 @@ export class SectSystem {
       this.bfm(d) *
       moveMul *
       (isCrit ? (d.ln === 0 ? 2.5 : 2) : 1);
+
+    // Weapon-based basic attack micro-heal (e.g., Gourd / Wand of Life)
+    if (!activeSkill && wProf.teamHealPct && raiders.length) {
+      let lowest: VillagerEntity | null = null;
+      let lowestRatio = 1.01;
+      for (const r of raiders) {
+        const rd = r.sx;
+        if (!rd || rd.ko) continue;
+        const rMax = Math.max(1, this.maxHpOf(rd));
+        const ratio = rd.hp / rMax;
+        if (ratio < lowestRatio) {
+          lowestRatio = ratio;
+          lowest = r;
+        }
+      }
+      if (lowest?.sx && lowestRatio < 0.995) {
+        const lmhp = this.maxHpOf(lowest.sx);
+        const gain = lmhp * wProf.teamHealPct;
+        lowest.sx.hp = Math.min(lmhp, lowest.sx.hp + gain);
+      }
+    }
 
     // Apply utility effects from active skills (heals, shields, team buffs)
     if (activeSkill) {
@@ -4247,19 +4555,29 @@ export class SectSystem {
         const q2 = (2 + (Math.random() < 0.5 ? 1 : 0)) * lk;
         this.st.mat.b += i === 0 ? q2 : lk;
         this.st.mat.bv = (this.st.mat.bv || 0) + gv * lk;
-        if (i === 1) this.st.mat.h += q2;
-        else if (i >= 2) this.st.mat.d += q2;
-        if ((mIdx & 1) === 1 && Math.random() < 0.14) {
-          const drop = rollGearItem({ tier: i >= 2 ? 'premium' : 'normal', sectLevel: 1 + i * 2 + (this.st.wt || 0) * 2 });
-          (this.st.eqInv = this.st.eqInv || []).unshift(drop);
-          this.cb.toast(`🎁 ดรอปจากอสูร: ${drop.icon} ${drop.name} [${GEAR_RARITY_NAME[drop.rarity]}]`);
+        if (i === 0 && (mIdx & 1) === 1 && Math.random() < 0.35) {
+          this.st.mat.h += lk;
+        } else if (i === 1) {
+          this.st.mat.h += q2;
+        } else if (i >= 2) {
+          this.st.mat.h += lk;
+          this.st.mat.d += q2;
+        }
+        if ((mIdx & 1) === 1 && Math.random() < 0.25) {
+          if (i >= 1 && Math.random() < 0.35) {
+            this.st.es += lk;
+          } else {
+            this.st.mat.b += lk;
+            this.st.mat.bv = (this.st.mat.bv || 0) + gv * lk;
+            if (i >= 1) this.st.mat.h += lk;
+          }
         }
       };
 
       const hx = (1 + i * 2) * RT[d.r || 0].e * mult * 0.25 * (d.bf ? (d.bf.k === 2 ? 1.25 : 1) * (d.bf.cam ? 1.15 : 1) : 1);
       d.ex += hx;
       this.cb.addGems(gv * 0.025 * this.gmul());
-      if (Math.random() < 0.07 * this.dmul()) {
+      if (Math.random() < 0.09 * this.dmul()) {
         const q_ = Math.random();
         if (q_ < 0.5) {
           this.st.mat.b++;
@@ -4273,11 +4591,11 @@ export class SectSystem {
       const hitList: { k: number; amt: number }[] = [];
       const prefK = preferredTarget && preferredTarget.userData?.k != null ? (preferredTarget.userData.k as number) : -1;
       const ordered = [...mn].sort((a, b) => (a.k === prefK ? -1 : b.k === prefK ? 1 : 0));
-      const aoeCap = Math.max(activeSkill?.maxTargets || 1, d.ln === 2 ? 3 : 1);
+      const aoeCap = Math.max(activeSkill?.maxTargets || 1, activeSkill ? 1 : wProf.aoeTargets);
 
       if (aoeCap > 1) {
         let n = 0;
-        const x = rem * (activeSkill ? 0.85 : 0.75);
+        const x = rem * (activeSkill ? 0.85 : wProf.aoeRatio);
         rem = 0;
         for (const m of ordered) {
           if (n >= aoeCap) break;
@@ -4461,6 +4779,7 @@ export class SectSystem {
             tr.cd -= dt;
             if (tr.cd <= 0 && tr.swt <= 0) {
               const sk = this.pickReadySkill(v, d, 1, true);
+              const wProfTr = getWeaponCombatProfile(d);
               if (!tr.ch || tr.ci >= tr.ch.length) {
                 tr.ch = CH[(Math.random() * CH.length) | 0].m;
                 tr.ci = 0;
@@ -4468,20 +4787,21 @@ export class SectSystem {
               const id = sk ? sk.moveId : tr.ch[tr.ci++];
               const M = MV[id];
               const isEnd = tr.ci >= tr.ch.length;
+              const spdMulTr = sk ? 1 : wProfTr.spdMul;
               tr.cb = id;
               tr.pendingSkill = sk;
-              tr.swD = tr.swt = M.d;
+              tr.swD = tr.swt = M.d * spdMulTr;
               if (isEnd || sk) {
                 tr.cd = tr.swt;
-                tr.comboPause = tr.swt + rnd(1.35, 1.85);
+                tr.comboPause = tr.swt + rnd(1.35, 1.85) * spdMulTr;
               } else {
-                tr.cd = tr.swt + rnd(0.18, 0.28);
+                tr.cd = tr.swt + rnd(0.18, 0.28) * spdMulTr;
               }
               tr.dr = 0;
-              const moveName = sk ? sk.name : (LN_MOVES[d.ln] || LN_MOVES[-1])[id] || 'ร่ายกระบวนท่า';
+              const moveName = sk ? sk.name : wProfTr.moves[id] || (LN_MOVES[d.ln] || LN_MOVES[-1])[id] || 'ร่ายกระบวนท่า';
               v.atkMove = {
                 name: moveName,
-                t: Math.max(M.d + 0.28, 0.82),
+                t: Math.max(tr.swD + 0.28, 0.82),
                 hv: sk ? sk.slot === 's3' || sk.slot === 'ult' : id === 2 || id === 4 || id === 5,
                 skillSlot: sk?.slot,
               };
@@ -4592,8 +4912,9 @@ export class SectSystem {
       const tm = al[slot % (al.length || 1)];
       const tb = this.bms.find((b) => b.userData.i === d.isl && this.bossHP[d.isl][b.userData.k].hp > 0);
       const tt = tm || tb;
-      const isRanged = d.ln === 2 || d.ln === 4;
-      const combatR = tt ? (isRanged ? (tm ? 1.24 : 1.62) : tm ? 0.8 : 1.18) : 1.3 + (slot % 3) * 0.42;
+      const wProfCombat = getWeaponCombatProfile(d);
+      const isRanged = wProfCombat.isRanged;
+      const combatR = tt ? (tm ? wProfCombat.rangeMinion : wProfCombat.rangeBoss) : 1.3 + (slot % 3) * 0.42;
       if (a.flankA == null) a.flankA = an;
       const inComboBurst = (a.swt || 0) > 0 || (a.readyT || 0) > 0 || (!!a.ch && (a.ci || 0) > 0 && (a.ci || 0) < a.ch.length);
       if (!pz && tt && !inComboBurst && a.mvg) {
@@ -4605,7 +4926,7 @@ export class SectSystem {
 
       // Autonomous evasive / kite step if a minion walks right next to the disciple
       if (tt && !a.lp && al.length) {
-        const comfortD = isRanged ? 0.96 : 0.62;
+        const comfortD = wProfCombat.comfortDist;
         for (const mnM of al) {
           const edx = p.x - mnM.position.x;
           const edz = p.z - mnM.position.z;
@@ -4969,22 +5290,22 @@ export class SectSystem {
                 a.ch = CH[(Math.random() * CH.length) | 0].m;
                 a.ci = 0;
               }
-              const spdScale = Math.max(0.82, (1 - Math.min(0.32, spdStat * 0.003)) / (d.p === 1 ? 1.18 : 1));
+              const spdScale = Math.max(0.75, ((1 - Math.min(0.32, spdStat * 0.003)) / (d.p === 1 ? 1.18 : 1)) * wProfCombat.spdMul);
               const sk = this.pickReadySkill(v, d, spdScale, true);
               const id = sk ? sk.moveId : a.ch[a.ci!++];
               const M = MV[id];
               const isEnd = a.ci! >= a.ch.length;
               a.combo = id;
               a.pendingSkill = sk;
-              a.swD = a.swt = M.d * Math.max(0.86, spdScale) * (sk?.slot === 'ult' ? 1.15 : 1);
+              a.swD = a.swt = M.d * Math.max(0.75, spdScale) * (sk?.slot === 'ult' ? 1.15 : 1);
               if (isEnd || sk) {
                 a.cd = a.swt;
                 a.comboPause = a.swt + rnd(1.35, 1.85) * spdScale;
               } else {
-                a.cd = a.swt + rnd(0.18, 0.30) * Math.max(0.86, spdScale);
+                a.cd = a.swt + rnd(0.18, 0.30) * Math.max(0.75, spdScale);
               }
               a.drawn = 0;
-              const moveName = sk ? sk.name : (LN_MOVES[d.ln] || LN_MOVES[-1])[id] || 'โจมตี';
+              const moveName = sk ? sk.name : wProfCombat.moves[id] || (LN_MOVES[d.ln] || LN_MOVES[-1])[id] || 'โจมตี';
               v.atkMove = {
                 name: moveName,
                 t: Math.max(a.swt + 0.25, 0.82),

@@ -2,9 +2,15 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import {
   WORKER_CRAFTS,
   WORKER_PROF_RANKS,
+  WORKER_RANK_COSTS,
+  WORKER_RANK_TIERS,
   WORKER_SPECIALTIES,
+  WORKER_TRAIN_CRAFT,
+  WORKER_TRAITS,
+  WORKER_TRAIT_COST,
   getWorkerCraftNextThreshold,
   getWorkerCraftRank,
+  getWorkerTraitIndexByName,
 } from '../game/constants';
 import type { SkySectEngine } from '../game/engine';
 import type { VillagerEntity } from '../types/game';
@@ -123,6 +129,12 @@ export function VillagerDetailModal({
   const specId = ws.specialty || 'novice';
   const specInfo = WORKER_SPECIALTIES[specId];
   const specRank = WORKER_PROF_RANKS[ws.specialtyLv || 0] || WORKER_PROF_RANKS[0];
+  const wRank = Math.max(0, Math.min(3, ws.rank ?? 0)) as 0 | 1 | 2 | 3;
+  const wRankInfo = WORKER_RANK_TIERS[wRank];
+  const activeTraitIdx = ws.traitIdx ?? getWorkerTraitIndexByName(ws.trait);
+  const gems = Math.floor(engine.gems);
+  const food = Math.floor(engine.world.food);
+  const matEs = Math.floor(engine.sect.st.es);
   const fat = getWorkerFatigueInfo(v);
   const spdMult = fat.isLowStamSlow ? 0.8 : 1;
   const workerCount = engine.world.vs.filter((q) => q.wk).length;
@@ -232,6 +244,9 @@ export function VillagerDetailModal({
                   <span className={`workerStatePill profileStBadge ${fat.badgeClass}`}>{fat.stateLabel}</span>
                 </div>
                 <div className="profileSubBadges">
+                  <span className="drb" style={{ color: wRankInfo.c }}>
+                    {wRankInfo.i} {wRankInfo.n}
+                  </span>
                   <span className="drb" style={{ color: specInfo.color }}>
                     {specInfo.icon} {specInfo.fullName}
                   </span>
@@ -325,29 +340,81 @@ export function VillagerDetailModal({
 
               <div className="cardSection isTight profileGrow">
                 <div className="cardSecHead">
-                  <span>📜 นิสัย, กระเป๋า &amp; พักฟื้น</span>
-                  <span className="cardSecMeta" style={{ color: '#ffe28a' }}>
-                    {ws.traitIcon} {ws.trait}
+                  <span>📜 เลื่อนขั้นระดับ, นิสัย &amp; พักฟื้น</span>
+                  <span className="cardSecMeta" style={{ color: wRankInfo.c }}>
+                    {wRankInfo.i} {wRankInfo.n}
                   </span>
                 </div>
                 <div className="profileTraitList">
+                  {/* Villager Rank Promotion */}
                   <div className="profileTraitItem">
-                    <div className="profileTraitTitle" style={{ color: '#ffe28a' }}>
-                      {ws.traitIcon} นิสัย: {ws.trait}
+                    <div className="cultivHeadRow">
+                      <div className="profileTraitTitle" style={{ color: wRankInfo.c }}>
+                        ✨ ระดับชาวบ้าน: {wRankInfo.i} {wRankInfo.n}
+                      </div>
+                      {wRank < 3 ? (() => {
+                        const nextRkIdx = (wRank + 1) as 1 | 2 | 3;
+                        const nextRk = WORKER_RANK_TIERS[nextRkIdx];
+                        const rCost = WORKER_RANK_COSTS[wRank];
+                        const canUp = gems >= rCost.gems && food >= rCost.food && matEs >= rCost.es;
+                        return (
+                          <button
+                            type="button"
+                            className={`btn sm cultivActBtn${canUp ? '' : ' sec'}`}
+                            disabled={!canUp}
+                            onClick={() => {
+                              engine.promoteVillagerRank(vsIdx);
+                              onRefresh();
+                            }}
+                          >
+                            ⬆️ {nextRk.i} {nextRk.n} ({rCost.gems}🪙·{rCost.food}🌾
+                            {rCost.es > 0 ? `·${rCost.es}🔮` : ''})
+                          </button>
+                        );
+                      })() : (
+                        <span className="cultivMaxTag">✨ ระดับสูงสุด</span>
+                      )}
                     </div>
-                    <div className="profileTraitDesc">{ws.traitDesc}</div>
+                    <div className="profileTraitDesc">{wRankInfo.t}</div>
                   </div>
+
+                  {/* Deterministic Trait Selector */}
                   <div className="profileTraitItem">
-                    <div className="profileTraitTitle" style={{ color: specInfo.color }}>
-                      🎒 {specInfo.packName} ({specInfo.fullName})
+                    <div className="cultivHeadRow">
+                      <div className="profileTraitTitle" style={{ color: '#ffe28a' }}>
+                        {ws.traitIcon} นิสัยถนัด: {ws.trait}
+                      </div>
+                      <span className="cultivCostHint">เปลี่ยนนิสัย {WORKER_TRAIT_COST}🪙</span>
                     </div>
-                    <div className="profileTraitDesc">
-                      {specInfo.packDesc} · {specInfo.desc}
+                    <div className="profileTraitDesc" style={{ marginBottom: 4 }}>
+                      {ws.traitDesc}
+                    </div>
+                    <div className="cultivGrid is3">
+                      {WORKER_TRAITS.map((tr, tIdx) => {
+                        const isOn = activeTraitIdx === tIdx;
+                        const canPay = gems >= WORKER_TRAIT_COST;
+                        return (
+                          <button
+                            key={tr.trait}
+                            type="button"
+                            className={`cultivBtn${isOn ? ' on' : ''}`}
+                            disabled={isOn || !canPay}
+                            title={`${tr.icon} ${tr.trait}: ${tr.desc}`}
+                            onClick={() => {
+                              engine.setVillagerTrait(vsIdx, tIdx);
+                              onRefresh();
+                            }}
+                          >
+                            {tr.icon} {tr.trait}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
+
                   <div className="profileTraitItem">
                     <div className="profileTraitTitle" style={{ color: '#9be8ff' }}>
-                      😮‍💨 พักฟื้น (ความล้า {fat.fatiguePct}%)
+                      😮‍💨 พักฟื้น (ความล้า {fat.fatiguePct}%) · 🎒 {specInfo.packName}
                     </div>
                     <div className="profileTraitDesc">{restStatusText}</div>
                   </div>
@@ -360,7 +427,9 @@ export function VillagerDetailModal({
               <div className="cardSection isTight">
                 <div className="cardSecHead">
                   <span>🎒 ความชำนาญทั้ง 4 สาย</span>
-                  <span className="cardSecMeta">อัปเกรดตามงานที่ทำ</span>
+                  <span className="cardSecMeta">
+                    ทำจริง + กดฝึก ({WORKER_TRAIN_CRAFT.gems}🪙·{WORKER_TRAIN_CRAFT.food}🌾)
+                  </span>
                 </div>
                 <div className="workerCraftGrid isProfileCrafts">
                   {WORKER_CRAFTS.map((c) => {
@@ -372,6 +441,8 @@ export function VillagerDetailModal({
                       ? Math.max(4, Math.min(100, Math.round(((exp - prevMin) / (nextMin - prevMin)) * 100)))
                       : 100;
                     const isActiveSpec = specId === c.key;
+                    const canTrain =
+                      gems >= WORKER_TRAIN_CRAFT.gems && food >= WORKER_TRAIN_CRAFT.food;
                     return (
                       <div
                         key={c.key}
@@ -395,7 +466,21 @@ export function VillagerDetailModal({
                             {rank.spdBonus > 0 ? `ไว +${Math.round(rank.spdBonus * 100)}%` : 'ไว 0%'}
                           </span>
                         </div>
-                        <div className="workerCraftHint">{c.hint}</div>
+                        <div className="craftTrainRow">
+                          <span className="workerCraftHint">{c.hint}</span>
+                          <button
+                            type="button"
+                            className={`btn sm craftTrainBtn${canTrain ? '' : ' sec'}`}
+                            disabled={!canTrain}
+                            title={`ฝึก${c.label} +${WORKER_TRAIN_CRAFT.expGain} แต้ม (${WORKER_TRAIN_CRAFT.gems}🪙 · ${WORKER_TRAIN_CRAFT.food}🌾)`}
+                            onClick={() => {
+                              engine.trainVillagerCraft(vsIdx, c.key);
+                              onRefresh();
+                            }}
+                          >
+                            📚 +{WORKER_TRAIN_CRAFT.expGain}
+                          </button>
+                        </div>
                       </div>
                     );
                   })}

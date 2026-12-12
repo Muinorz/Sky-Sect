@@ -446,12 +446,18 @@ export function getGearRenderUrl(opts: {
       model.rotation.set(-0.12, 0.38, 0.04);
     } else if (style === 'bow_runic') {
       model.rotation.set(0.1, -0.82, 0.24);
+    } else if (style === 'crossbow_dragon') {
+      model.rotation.set(0.32, -0.68, 0.2);
     } else if (style === 'gauntlet_iron' || style === 'gauntlet_nano') {
       model.rotation.set(0.55, -0.45, -0.35);
-    } else if (style === 'hammer_thor') {
+    } else if (style === 'chakram_star') {
+      model.rotation.set(0.38, 0.36, -0.18);
+    } else if (style === 'hammer_thor' || style === 'axe_titan' || style === 'halberd_sky') {
       model.rotation.set(0.18, 0.48, -0.52);
+    } else if (style === 'compass_bagua' || style === 'fan_phoenix' || style === 'scroll_alchemy') {
+      model.rotation.set(0.16, -0.26, -0.28);
     } else {
-      // Swords, staves, scepters, wands, alchemy gourds
+      // Swords, katanas, staves, tridents, censers, bells, wands, alchemy gourds
       model.rotation.set(0.14, 0.38, -0.62);
     }
   } else {

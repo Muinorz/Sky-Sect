@@ -1614,25 +1614,28 @@ function buildTownOrLegacyBuilding(
     addGardenBorder(mf, body, w, d, bH, 0, 0, true);
     addAncientRoof(mf, body, w + 0.05, d + 0.05, 0.26, bH + h, pick(WARM_ROOF_COLS), 0x5c391e, l >= 3, 0, 0);
   } else if (t === 4) {
-    // 📦 Resource Warehouse with double cargo doors, stacked timber logs, spirit stones & crates
-    const bH = 0.06;
-    const w = 0.62 + 0.03 * l;
-    const h = 0.34 + 0.09 * l;
-    const d = 0.54;
+    // 📦 Compact Starter Warehouse (scales larger as upgraded) holding timber, stones, crates & spirit water in one spot
+    const tier = Math.min(3, Math.max(0, l - 1));
+    const bH = 0.055;
+    const plat = 0.74 + tier * 0.05;
+    const w = 0.46 + tier * 0.065;
+    const h = 0.28 + tier * 0.085;
+    const d = 0.4 + tier * 0.05;
     const rCol = pick(WARM_ROOF_COLS);
-    bx(0.88, bH + 0.01, 0.88, woodCol, 0, -0.01, 0);
-    bx(w, h + 0.004, d, [0xb0844e, 0x9c7242, 0x8a6646, 0x768290][l - 1], 0, bH - 0.004, 0);
-    addAncientRoof(mf, body, w + 0.05, d + 0.05, 0.21, bH + h, rCol, 0x5c391e, false, 0, 0);
-    addCozyWallProps(mf, body, -w / 2 - 0.06, bH, 0.06, 'logs', woodCol);
-    // Cut-wood end caps on warehouse log stack + stacked crate & spirit-stone pile on opposite side
-    const rx = w / 2 + 0.07;
-    bx(0.13, 0.11, 0.11, 0x8a5e34, rx, bH - 0.002, 0.13);
-    bx(0.09, 0.08, 0.09, 0xa87540, rx - 0.01, bH + 0.105, 0.12);
-    const st1 = m(gDodeca(0.07, 0), 0x848b92, rx, bH + 0.055, -0.06, 0, { roughness: 0.86, flatShading: true, tex: 'stone' });
-    st1.scale.set(1.15, 0.78, 1.0);
-    m(gDodeca(0.05, 0), 0x6f767d, rx + 0.03, bH + 0.04, -0.14, 0, { roughness: 0.86, flatShading: true, tex: 'stone' });
-    m(gCone(0.022, 0.08, 5), 0x7aeaff, rx, bH + 0.11, -0.06, 0x1a82a6, { roughness: 0.15 }).rotation.z = 0.25;
-    addTimberDoor(mf, body, 0, bH, d / 2, 0.22, h * 0.68);
+    bx(plat, bH + 0.01, plat, woodCol, 0, -0.01, 0);
+    bx(w, h + 0.004, d, [0xb0844e, 0x9c7242, 0x8a6646, 0x768290][tier], 0, bH - 0.004, 0);
+    addAncientRoof(mf, body, w + 0.05, d + 0.05, 0.17 + tier * 0.02, bH + h, rCol, 0x5c391e, tier >= 2, 0, 0);
+    addCozyWallProps(mf, body, -w / 2 - 0.055, bH, 0.04, 'logs', woodCol);
+    // Stacked crate, water jar & spirit-stone cluster neatly beside warehouse
+    const rx = w / 2 + 0.062;
+    bx(0.11, 0.095, 0.1, 0x8a5e34, rx, bH - 0.002, 0.1);
+    bx(0.075, 0.065, 0.075, 0xa87540, rx - 0.01, bH + 0.09, 0.09);
+    const st1 = m(gDodeca(0.056, 0), 0x848b92, rx, bH + 0.046, -0.05, 0, { roughness: 0.86, flatShading: true, tex: 'stone' });
+    st1.scale.set(1.12, 0.78, 1.0);
+    m(gCone(0.018, 0.065, 5), 0x7aeaff, rx, bH + 0.092, -0.05, 0x1a82a6, { roughness: 0.15 }).rotation.z = 0.25;
+    cy(0.046, 0.09, 0x3b6e9c, -w / 2 - 0.055, bH, -0.11, 0x103050, 6);
+    cy(0.036, 0.014, 0x4ad2ff, -w / 2 - 0.055, bH + 0.086, -0.11, 0x1a9ad0, 6);
+    addTimberDoor(mf, body, 0, bH, d / 2, 0.18 + tier * 0.015, h * 0.7, tier >= 2);
   } else if (t === 2) {
     const bH = 0.06;
     const h = [0.48, 0.66, 0.82, 1.45][l - 1];

@@ -58,6 +58,8 @@ export interface ForgeAltarState {
 
 export type WeaponAnimGroup = 'sword' | 'shield' | 'hammer' | 'gauntlet' | 'staff' | 'wand' | 'bow';
 
+export type SealTier = 'normal' | 'essence' | 'pity';
+
 export interface GearItem {
   id: string;
   slot: GearSlot;
@@ -70,6 +72,19 @@ export interface GearItem {
   element?: ForgeElement;
   style?: string; // 3D model & weapon family key (e.g. 'hammer_thor', 'shield_captain')
   fxColor?: number; // optional custom combat FX hex color
+  personal?: boolean; // bound personal slot (armor/starter weapon)
+  sealed?: boolean; // true until equipped to a disciple to awaken its true rarity
+  sealTier?: SealTier; // forge seal quality influencing awakening rarity roll
+}
+
+export interface EquipAwakenResult {
+  ok: boolean;
+  wasSealed: boolean;
+  sealTier?: SealTier;
+  resonated?: boolean;
+  item?: GearItem;
+  prevWeapon?: GearItem;
+  prevScore?: number;
 }
 
 export type SkillSlotKey = 'passive' | 's1' | 's2' | 's3' | 'ult';
@@ -208,6 +223,8 @@ export interface WorkerStats {
   expMine?: number;
   specialty?: WorkerSpecialtyId;
   specialtyLv?: number;
+  rank?: 0 | 1 | 2 | 3;
+  traitIdx?: number;
   trait: string;
   traitIcon: string;
   traitDesc: string;

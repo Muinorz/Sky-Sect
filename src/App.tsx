@@ -200,7 +200,7 @@ export default function App() {
     }
   };
 
-  const eqInvCount = engine?.sect.st.eqInv?.length ?? 0;
+  const eqInvCount = engine?.sect.st.eqInv?.filter((x) => x.slot === 'weapon').length ?? 0;
   const recruitQueue = engine?.sect.q ?? 0;
   const pillReadyCount = engine
     ? engine.sect
@@ -571,13 +571,13 @@ export default function App() {
           <div id="sp" ref={spRef} className="pan">
             <button
               type="button"
-              className={`bt pri${hud.popE < hud.eliteCap ? '' : ' off'}`}
+              className={`bt pri${hud.popE < hud.eliteCap || hud.popW < hud.workCap ? '' : ' off'}`}
               onClick={() => openModal({ type: 'recruit' })}
             >
               <span className="ic">📜</span>
-              <span>สุ่มรับศิษย์</span>
+              <span>รับศิษย์ &amp; ชาวบ้าน</span>
               <span className="co">
-                {hud.popE}/{hud.eliteCap}
+                🌟{hud.popE}/{hud.eliteCap} · 👷{hud.popW}/{hud.workCap}
               </span>
               {recruitQueue > 0 && <span className="bdg">{recruitQueue}</span>}
             </button>
@@ -610,10 +610,10 @@ export default function App() {
             <button
               type="button"
               className="bt gacha"
-              onClick={() => openModal({ type: 'gear', targetVsIdx: null, slotFilter: 'all' })}
+              onClick={() => openModal({ type: 'gear', targetVsIdx: null, slotFilter: 'weapon' })}
             >
               <span className="ic">🎲</span>
-              <span>สุ่มของ</span>
+              <span>สุ่มอาวุธ</span>
               <span className="co">คลัง {eqInvCount}</span>
               {eqInvCount > 0 && <span className="bdg">{eqInvCount}</span>}
             </button>
@@ -653,10 +653,10 @@ export default function App() {
                   <b>1. บังคับกล้อง 3D:</b> กดปุ่ม <b>✋ ย้าย / 🔄 หมุน</b> มุมขวาล่างเพื่อสลับโหมดลาก (หรือคลิกขวา/Shift+ลาก) · ถ่างนิ้ว/ลูกกลิ้งเพื่อซูม · แตะคนหรือตึกเพื่อดูข้อมูล
                 </div>
                 <div>
-                  <b>2. ศิษย์ สายพลัง และทักษะ:</b> กด <b>สุ่มรับศิษย์</b> เพื่อสุ่มพรสวรรค์และกายาพิเศษ เมื่อถึง Lv.10 จะปลุก 1 ใน 5 สาย (กระบี่, กายา, ธาตุ, โอสถ, ค่ายกล) พร้อมปลดล็อค <b>ทักษะติดตัว</b> และทักษะใช้งาน <b>1 (Lv.10) · 2 (Lv.20) · 3 (Lv.35) · อันติ (Lv.50)</b>
+                  <b>2. ศิษย์ ชาวบ้าน &amp; สายพลัง (ไม่สุ่มเกลือ):</b> กด <b>รับศิษย์ &amp; ชาวบ้าน</b> เพื่อรับคนเข้าสำนักตรงๆ ทุกคนเริ่มเท่าเทียมกัน จากนั้นไปเลื่อนขั้น ⚪→🟡, เลือกกายา/นิสัย, ฝึกทักษะ, และเลือก 1 ใน 5 สายพลัง (กระบี่, กายา, ธาตุ, โอสถ, ค่ายกล) ที่ Lv.10 ได้เองในหน้าโปรไฟล์
                 </div>
                 <div>
-                  <b>3. ยุทธภัณฑ์:</b> ใช้ 🪙 หรือ 🔮 สุ่มอาวุธ/เกราะ (อาวุธแยกตามสาย · หมวก/เกราะ/รองเท้า/กำไล ใช้ได้ทุกสาย)
+                  <b>3. อาวุธและชุดประจำสาย:</b> ใช้ 🪙 หรือ 🔮 <b>สุ่มอาวุธ</b> หลากสไตล์ที่หอหลอมศาสตรา (เปลี่ยนท่าโจมตีพื้นฐานตามอาวุธ) และฟาร์มวัตถุดิบจากเกาะอสูรมาอัปเกรด <b>อาวุธ/หมวก/เกราะ/รองเท้า/กำไล</b> ประจำตัวศิษย์ทั้ง 5 ช่องในหน้าข้อมูลศิษย์
                 </div>
                 <div>
                   <b>4. หมู่เกาะอสูรและหมอกนิรันดร์:</b> ปราบบอสแต่ละเกาะและพัฒนาศิษย์ถึงเลเวลที่กำหนด เพื่อสลายหมอกทมิฬเปิดเกาะอสูรชั้นถัดไปได้ไม่มีที่สิ้นสุด
@@ -781,7 +781,10 @@ export default function App() {
           onSelectDisciple={(vsIdx) =>
             setModal({ type: 'disciple', vsIdx, returnCategory: 'disciples' })
           }
-          onOpenRoster={() => setModal({ type: 'roster', category: 'disciples' })}
+          onSelectVillager={(vsIdx) =>
+            setModal({ type: 'villager', vsIdx, returnCategory: 'villagers' })
+          }
+          onOpenRoster={() => setModal({ type: 'roster', category: 'all' })}
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
         />
@@ -861,7 +864,7 @@ export default function App() {
         <ManageModal
           engine={engine}
           initialTab={modal.initialTab}
-          onOpenGear={() => setModal({ type: 'gear', targetVsIdx: null, slotFilter: 'all' })}
+          onOpenGear={() => setModal({ type: 'gear', targetVsIdx: null, slotFilter: 'weapon' })}
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
         />

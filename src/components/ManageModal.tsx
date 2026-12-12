@@ -117,7 +117,7 @@ export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRef
                 <span>🤖 ระบบอัตโนมัติ</span>
               </div>
               {[
-                { idx: 0, title: 'รับศิษย์อัตโนมัติ', desc: 'รับศิษย์เมื่อมีที่ว่างทันที' },
+                { idx: 0, title: 'รับศิษย์ & ชาวบ้านอัตโนมัติ', desc: 'ต้อนรับศิษย์เอกและชาวบ้านเมื่อมีที่ว่างทันที' },
                 { idx: 1, title: 'ทะลวงขั้นอัตโนมัติ', desc: 'ใช้เหรียญเมื่อศิษย์ EXP เต็ม' },
                 { idx: 2, title: 'ก่อสร้างอัตโนมัติ', desc: 'ชาวบ้านสร้าง/อัปเกรดตึกเอง' },
               ].map((a) => (
@@ -177,14 +177,14 @@ export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRef
             val: string;
             hint: string;
           }> = [
-            { key: 'gems', icon: '🪙', name: 'เหรียญสำนัก', raw: Math.floor(engine.gems), val: Math.floor(engine.gems).toLocaleString('en'), hint: 'ก่อสร้าง · ทะลวงขั้น · สุ่มของ' },
-            { key: 'b', icon: '🦴', name: 'กระดูกอสูร', raw: Math.floor(st.mat.b), val: Math.floor(st.mat.b).toLocaleString('en'), hint: 'ตลาดค้าฯ · โรงหลอม · ปุ๋ยผัก' },
-            { key: 'h', icon: '🐺', name: 'หนังอสูร', raw: Math.floor(st.mat.h), val: Math.floor(st.mat.h).toLocaleString('en'), hint: 'โรงหลอม · เรือนหมอ · เรือนพัก' },
-            { key: 'd', icon: '🧪', name: 'ดีอสูร', raw: Math.floor(st.mat.d), val: Math.floor(st.mat.d).toLocaleString('en'), hint: 'โรงปรุงโอสถ · เรือนหมอ' },
-            { key: 'es', icon: '🔮', name: 'แก่นอสูร', raw: Math.floor(st.es), val: Math.floor(st.es).toLocaleString('en'), hint: 'ขยายเกาะ · เรือนพัก · สุ่มของเซียน' },
+            { key: 'gems', icon: '🪙', name: 'เหรียญสำนัก', raw: Math.floor(engine.gems), val: Math.floor(engine.gems).toLocaleString('en'), hint: 'ก่อสร้าง · อัปเกรดชุด · สุ่มอาวุธ' },
+            { key: 'b', icon: '🦴', name: 'กระดูกอสูร', raw: Math.floor(st.mat.b), val: Math.floor(st.mat.b).toLocaleString('en'), hint: 'อัปเกรดอาวุธ/หมวก · ตลาดค้าฯ · ปุ๋ยผัก' },
+            { key: 'h', icon: '🐺', name: 'หนังอสูร', raw: Math.floor(st.mat.h), val: Math.floor(st.mat.h).toLocaleString('en'), hint: 'อัปเกรดเกราะ/รองเท้า · เรือนหมอ · เรือนพัก' },
+            { key: 'd', icon: '🧪', name: 'ดีอสูร', raw: Math.floor(st.mat.d), val: Math.floor(st.mat.d).toLocaleString('en'), hint: 'อัปเกรดกำไล/เลื่อนขั้น · โรงปรุงโอสถ' },
+            { key: 'es', icon: '🔮', name: 'แก่นอสูร', raw: Math.floor(st.es), val: Math.floor(st.es).toLocaleString('en'), hint: 'เลื่อนขั้นชุดเซียน · ขยายเกาะ · หลอมอาวุธ' },
           ];
-          const eqInv = st.eqInv || [];
-          const rarCounts = [0, 1, 2, 3].map((r) => eqInv.filter((it) => it.rarity === r).length);
+          const weaponInv = (st.eqInv || []).filter((it) => it.slot === 'weapon');
+          const rarCounts = [0, 1, 2, 3].map((r) => weaponInv.filter((it) => it.rarity === r).length);
           const rarColors = ['#e8dcc8', '#7be3ff', '#dca2ff', '#ffe066'];
 
           return (
@@ -316,7 +316,7 @@ export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRef
 
               <div className="cardSection">
                 <div className="cardSecHead">
-                  <span>🎒 คลังยุทธภัณฑ์ ({eqInv.length} ชิ้น)</span>
+                  <span>⚔️ คลังอาวุธสำรอง ({weaponInv.length} ชิ้น)</span>
                   {onOpenGear && (
                     <button
                       type="button"
@@ -324,7 +324,7 @@ export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRef
                       style={{ margin: 0, padding: '2px 9px', fontSize: 10 }}
                       onClick={onOpenGear}
                     >
-                      🎲 เปิดคลังยุทธภัณฑ์
+                      🎲 เปิดหอสุ่มอาวุธ
                     </button>
                   )}
                 </div>

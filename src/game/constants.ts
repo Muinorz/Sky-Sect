@@ -216,6 +216,7 @@ export const N4: [number, number][] = [
 ];
 
 export const HTR: Record<number, [number, number]> = {
+  4: [40, 120],
   35: [45, 120],
   36: [60, 180],
   39: [60, 180],
@@ -230,6 +231,7 @@ export const HTF = (t: number, L: number) => {
 };
 
 export const NB: Record<number, { c: number; m: Record<string, number> }> = {
+  4: { c: 30, m: { w: 4, s: 4, dt: 3, wa: 2 } },
   35: { c: 40, m: { w: 4, s: 4, dt: 4, wa: 4, b: 2 } },
   36: { c: 50, m: { w: 5, s: 5, dt: 5, wa: 5, b: 3, h: 1 } },
   37: { c: 60, m: { w: 6, s: 6, dt: 6, wa: 6, d: 2 } },
@@ -1200,31 +1202,77 @@ export const WORKER_TRAITS = [
   },
 ] as const;
 
-export function rollWorkerStats(idx = 0): {
+export const WORKER_RANK_TIERS = [
+  { r: 0 as const, n: 'ชาวบ้านธรรมดา', i: '⚪', c: '#d8d2c6', spdBonus: 0, endBonus: 0, yieldBonus: 0, t: 'กำลังหลักพื้นฐานของสำนัก' },
+  { r: 1 as const, n: 'ชาวบ้านชำนาญ', i: '🟢', c: '#7ff08f', spdBonus: 0.14, endBonus: 0.14, yieldBonus: 0, t: 'ทำงานคล่องแคล่ว +14% อึดขึ้น +14%' },
+  { r: 2 as const, n: 'ยอดฝีมือสำนัก', i: '🔵', c: '#7be3ff', spdBonus: 0.3, endBonus: 0.3, yieldBonus: 1, t: 'ความเร็ว +30% · อึด +30% · แบก +1 ชิ้น' },
+  { r: 3 as const, n: 'เซียนแรงงาน', i: '🟡', c: '#ffe066', spdBonus: 0.52, endBonus: 0.52, yieldBonus: 2, t: 'ความเร็ว +52% · อึด +52% · แบก +2 ชิ้น' },
+] as const;
+
+export const DISCIPLE_RANK_COSTS: ReadonlyArray<{ gems: number; es: number }> = [
+  { gems: 60, es: 1 },
+  { gems: 140, es: 3 },
+  { gems: 300, es: 8 },
+];
+export const DISCIPLE_PHYSIQUE_COST = 40;
+export const DISCIPLE_LINEAGE_SWITCH_COST = { gems: 60, es: 1 } as const;
+
+export const WORKER_RANK_COSTS: ReadonlyArray<{ gems: number; food: number; es: number }> = [
+  { gems: 45, food: 15, es: 0 },
+  { gems: 110, food: 35, es: 1 },
+  { gems: 240, food: 60, es: 3 },
+];
+export const WORKER_TRAIT_COST = 30;
+export const WORKER_TRAIN_CRAFT = { gems: 25, food: 10, expGain: 40 } as const;
+
+export function getWorkerTraitIndexByName(traitName?: string): number {
+  const idx = WORKER_TRAITS.findIndex((t) => t.trait === traitName);
+  return idx >= 0 ? idx : 5;
+}
+
+export function computeWorkerBaseStats(
+  traitIdx: number,
+  rank: 0 | 1 | 2 | 3
+): {
+  baseGatherSpd: number;
+  baseBuildSpd: number;
+  baseMoveSpd: number;
+  baseEndurance: number;
+  baseYield: number;
+} {
+  const tr = WORKER_TRAITS[Math.max(0, Math.min(WORKER_TRAITS.length - 1, traitIdx))];
+  const rk = WORKER_RANK_TIERS[Math.max(0, Math.min(3, rank))];
+  return {
+    baseGatherSpd: +Math.max(0.85, 1 + tr.gather + rk.spdBonus).toFixed(2),
+    baseBuildSpd: +Math.max(0.85, 1 + tr.build + rk.spdBonus).toFixed(2),
+    baseMoveSpd: +Math.max(0.85, 1 + tr.move + rk.spdBonus).toFixed(2),
+    baseEndurance: +Math.max(0.85, 1 + tr.end + rk.endBonus).toFixed(2),
+    baseYield: tr.yieldB + rk.yieldBonus,
+  };
+}
+
+export function rollWorkerStats(_idx = 0): {
   maxStamina: number;
   wStats: WorkerStats;
 } {
-  const tr = WORKER_TRAITS[(idx + ((Math.random() * WORKER_TRAITS.length) | 0)) % WORKER_TRAITS.length];
-  const jitter = () => +(Math.random() * 0.1 - 0.03).toFixed(2);
-  const baseGatherSpd = +Math.max(0.85, 1 + tr.gather + jitter()).toFixed(2);
-  const baseBuildSpd = +Math.max(0.85, 1 + tr.build + jitter()).toFixed(2);
-  const baseMoveSpd = +Math.max(0.85, 1 + tr.move + jitter()).toFixed(2);
-  const baseEndurance = +Math.max(0.85, 1 + tr.end + jitter()).toFixed(2);
-  const baseYield = tr.yieldB;
-  const maxStamina = Math.round(100 * baseEndurance);
+  const traitIdx = 5; // uniform balanced novice starter (zero gacha)
+  const rank = 0 as const;
+  const tr = WORKER_TRAITS[traitIdx];
+  const base = computeWorkerBaseStats(traitIdx, rank);
+  const maxStamina = Math.round(100 * base.baseEndurance);
   return {
     maxStamina,
     wStats: {
-      gatherSpd: baseGatherSpd,
-      buildSpd: baseBuildSpd,
-      moveSpd: baseMoveSpd,
-      endurance: baseEndurance,
-      yieldBonus: baseYield,
-      baseGatherSpd,
-      baseBuildSpd,
-      baseMoveSpd,
-      baseEndurance,
-      baseYield,
+      gatherSpd: base.baseGatherSpd,
+      buildSpd: base.baseBuildSpd,
+      moveSpd: base.baseMoveSpd,
+      endurance: base.baseEndurance,
+      yieldBonus: base.baseYield,
+      baseGatherSpd: base.baseGatherSpd,
+      baseBuildSpd: base.baseBuildSpd,
+      baseMoveSpd: base.baseMoveSpd,
+      baseEndurance: base.baseEndurance,
+      baseYield: base.baseYield,
       trainGather: 0,
       trainBuild: 0,
       trainMove: 0,
@@ -1236,6 +1284,8 @@ export function rollWorkerStats(idx = 0): {
       expMine: 0,
       specialty: 'novice',
       specialtyLv: 0,
+      rank,
+      traitIdx,
       trait: tr.trait,
       traitIcon: tr.icon,
       traitDesc: tr.desc,
@@ -1251,7 +1301,7 @@ export const BUILDING_INFO: Record<number, { n: string; d: string }> = {
   1: { n: '⛲ บ่อน้ำศักดิ์สิทธิ์', d: 'แหล่งน้ำและเพิ่มความอุดมสมบูรณ์' },
   2: { n: '🏠 เรือนพำนักชาวบ้าน', d: 'เพิ่มจำนวนประชากรชาวบ้าน' },
   3: { n: '🏯 เรือนศิษย์พื้นฐาน', d: 'ที่พักและจุดฟื้นฟูของศิษย์' },
-  4: { n: '📦 คลังเก็บเสบียง', d: 'เพิ่มความจุ 🪵 ไม้ 🪨 หิน 🟤 ดิน 💧 น้ำ' },
+  4: { n: '📦 คลังเก็บของสำนัก', d: 'เก็บทรัพยากรรวมที่เดียว & เพิ่มความจุ 🪵🪨🟤💧 (+25/ขั้น)' },
   5: { n: '🏪 ตลาดการค้า', d: 'สร้างเหรียญ 🪙 อัตโนมัติ' },
   6: { n: '🪚 โรงเลื่อยไม้', d: 'เพิ่มประสิทธิภาพการเก็บไม้และหิน' },
   7: { n: '🗼 หอสายฟ้า', d: 'เสริมพลังป้องกันสำนัก' },

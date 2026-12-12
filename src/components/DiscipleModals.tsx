@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import {
   CP,
+  DISCIPLE_LINEAGE_SWITCH_COST,
+  DISCIPLE_PHYSIQUE_COST,
+  DISCIPLE_RANK_COSTS,
   LINEAGE_KITS,
   LN,
   LND,
@@ -12,6 +15,7 @@ import {
   RT,
   TN,
   WORKER_PROF_RANKS,
+  WORKER_RANK_TIERS,
   WORKER_SPECIALTIES,
   getLineageSkills,
 } from '../game/constants';
@@ -23,17 +27,24 @@ import {
   GEAR_SLOT_ICON,
   GEAR_SLOT_LABEL,
   GEAR_SLOT_SHORT,
+  LINEAGE_ARMOR_ELEMENT,
+  SEAL_TIER_COLOR,
+  SEAL_TIER_LABEL,
   canEquipGear,
   effStats,
+  ensureDiscipleGear,
   formatGearStats,
   gearBonus,
   gearSalvageValue,
   gearScore,
+  getGearUpgradeCost,
+  getWeaponCombatProfile,
 } from '../game/gear';
 import { computeHpTickBg, type SkySectEngine } from '../game/engine';
-import type { DiscipleData, GearSlot, RecruitFocus } from '../types/game';
+import type { GearSlot } from '../types/game';
 import { CharacterPortrait, GearArtwork } from './SectArtwork';
 import { getWorkerFatigueInfo } from './VillagerModals';
+import { WeaponAwakenModal, type AwakenRitualData } from './WeaponAwakenModal';
 
 type RosterSortKey = 'cp' | 'lv' | 'pill' | 'name' | 'id';
 type VillagerSortKey = 'id' | 'energy' | 'status' | 'name';
@@ -57,6 +68,43 @@ interface RosterModalProps {
   onClose: () => void;
   onRefresh: () => void;
 }
+
+const DISCIPLE_TABLE_COLS = [
+  { key: 'id', label: '#', width: 44, align: 'center' },
+  { key: 'name', label: 'ศิษย์เอก', width: 176, align: 'left' },
+  { key: 'rar', label: 'พรสวรรค์', width: 78, align: 'center' },
+  { key: 'lv', label: 'เลเวล', width: 58, align: 'center' },
+  { key: 'tier', label: 'ขั้น', width: 88, align: 'center' },
+  { key: 'ln', label: 'สายพลัง', width: 96, align: 'left' },
+  { key: 'phys', label: 'กายา', width: 112, align: 'left' },
+  { key: 'cp', label: 'พลังรบ (CP)', width: 98, align: 'right' },
+  { key: 'hp', label: 'HP', width: 116, align: 'right' },
+  { key: 'atk', label: 'ATK', width: 72, align: 'right' },
+  { key: 'def', label: 'DEF', width: 72, align: 'right' },
+  { key: 'spd', label: 'SPD', width: 68, align: 'right' },
+  { key: 'qi', label: 'ปราณ', width: 72, align: 'right' },
+  { key: 'arr', label: 'ค่ายกล', width: 72, align: 'right' },
+  { key: 'gear', label: 'ชุด & อาวุธ', width: 144, align: 'center' },
+  { key: 'xp', label: 'EXP', width: 94, align: 'center' },
+  { key: 'status', label: 'สถานะ', width: 96, align: 'center' },
+  { key: 'pill', label: 'ทะลวงขั้น', width: 104, align: 'center' },
+] as const;
+
+const DISCIPLE_TABLE_WIDTH = DISCIPLE_TABLE_COLS.reduce((sum, c) => sum + c.width, 0);
+
+const VILLAGER_TABLE_COLS = [
+  { key: 'id', label: '#', width: 44, align: 'center' },
+  { key: 'name', label: 'ชาวบ้าน', width: 168, align: 'left' },
+  { key: 'rank', label: 'ระดับ', width: 92, align: 'left' },
+  { key: 'spec', label: 'ความถนัด', width: 128, align: 'left' },
+  { key: 'trait', label: 'อุปนิสัย', width: 136, align: 'left' },
+  { key: 'stam', label: 'กำลังกาย', width: 174, align: 'left' },
+  { key: 'act', label: 'งานที่กำลังทำ', width: 210, align: 'left' },
+  { key: 'status', label: 'สถานะ', width: 96, align: 'center' },
+  { key: 'cmd', label: 'คำสั่ง', width: 98, align: 'center' },
+] as const;
+
+const VILLAGER_TABLE_WIDTH = VILLAGER_TABLE_COLS.reduce((sum, c) => sum + c.width, 0);
 
 export function RosterModal({
   engine,
@@ -159,6 +207,8 @@ export function RosterModal({
     const specInfo = WORKER_SPECIALTIES[specId];
     const specLv = ws.specialtyLv || 0;
     const specRank = WORKER_PROF_RANKS[specLv] || WORKER_PROF_RANKS[0];
+    const wRank = (ws.rank ?? 0) as 0 | 1 | 2 | 3;
+    const wRankInfo = WORKER_RANK_TIERS[wRank];
     const meta = engine.sect.getActorMeta(v);
     const fat = getWorkerFatigueInfo(v);
     const statusRank = fat.isManualRest ? 3 : fat.isResting ? 2 : fat.isLowStamSlow ? 1 : 0;
@@ -172,6 +222,8 @@ export function RosterModal({
       specInfo,
       specLv,
       specRank,
+      wRank,
+      wRankInfo,
       meta,
       fat,
       statusRank,
@@ -225,7 +277,7 @@ export function RosterModal({
               <div className="rosterGroupTitle">
                 <span>🌟 ศิษย์เอก</span>
                 <small>
-                  {el.length}/{engine.world.eliteCap} คน · ขั้น {engine.sect.tn}
+                  {el.length}/{engine.world.eliteCap} คน · ขั้น {engine.sect.tn} · เลื่อนซ้าย-ขวาเพื่อดูทุกค่าพลัง
                 </small>
               </div>
               <select
@@ -244,169 +296,202 @@ export function RosterModal({
 
             {sortedRows.length === 0 ? (
               <div className="rosterEmpty">
-                ยังไม่มีศิษย์เอกในสำนัก — กดปุ่มสุ่มรับศิษย์ด้านล่างได้เลย
+                ยังไม่มีศิษย์เอกในสำนัก — กดปุ่มรับศิษย์ด้านล่างได้เลย
               </div>
             ) : (
-              sortedRows.map((row) => {
-                const {
-                  vsIdx,
-                  id,
-                  d,
-                  stats,
-                  maxHp,
-                  curHp,
-                  cost,
-                  cp,
-                  eqCnt,
-                  xpPct,
-                  needLv,
-                  isMaxTier,
-                  lvReady,
-                  canPill,
-                  stLabel,
-                  hasBuff,
-                } = row;
-                const rar = RT[d.r || 0];
-                const rc = RH[d.r || 0];
-                const lnText =
-                  d.ln < 0 ? '👤รอปลุก' : `${LN[d.ln].i}${LN[d.ln].n.replace('สาย', '')}`;
-                const phText = d.p != null ? `${PI[d.p]}` : '';
-                const phTitle = d.p != null ? `กายา${PH[d.p]}` : '';
+              <div className="rosterTableScroll">
+                <table
+                  className="rosterTable"
+                  style={{ width: `${DISCIPLE_TABLE_WIDTH}px` }}
+                >
+                  <colgroup>
+                    {DISCIPLE_TABLE_COLS.map((col) => (
+                      <col key={col.key} style={{ width: `${col.width}px` }} />
+                    ))}
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      {DISCIPLE_TABLE_COLS.map((col) => (
+                        <th key={col.key} className={`is-${col.align}`}>
+                          {col.label}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sortedRows.map((row) => {
+                      const {
+                        vsIdx,
+                        id,
+                        d,
+                        stats,
+                        maxHp,
+                        curHp,
+                        cost,
+                        cp,
+                        eqCnt,
+                        xpPct,
+                        needLv,
+                        isMaxTier,
+                        lvReady,
+                        canPill,
+                        stLabel,
+                        hasBuff,
+                      } = row;
+                      const rar = RT[d.r || 0];
+                      const rc = RH[d.r || 0];
+                      const lnText =
+                        d.ln < 0
+                          ? d.lv >= 10
+                            ? '⚡ เลือกสาย!'
+                            : '👤 รอ Lv.10'
+                          : `${LN[d.ln].i} ${LN[d.ln].n.replace('สาย', '')}`;
+                      const physText = d.p != null ? `${PI[d.p]} ${PH[d.p]}` : '— ปกติ';
 
-                return (
-                  <div
-                    key={`d-${vsIdx}`}
-                    className="rosterRow isDisciple"
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => onSelectDisciple(vsIdx, 'all')}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onSelectDisciple(vsIdx, 'all');
-                      }
-                    }}
-                  >
-                    <div className="rrIdentity">
-                      <div className="rrTop" title={`${rar.n} · ${d.name || `#${id}`}`}>
-                        <span className="rrPortrait" style={{ borderColor: rc }}>
-                          <CharacterPortrait
-                            kind="disciple"
-                            disciple={d}
-                            vsIdx={vsIdx}
-                            ln={d.ln}
-                            accentColor={rc}
-                            alt={d.name || `#${id}`}
-                          />
-                        </span>
-                        <span className="rrIdx">#{id}</span>
-                        <span className="rrName" style={{ color: rc }}>
-                          {d.name || `#${id}`}
-                        </span>
-                        <span className="rrTag">Lv.{d.lv}</span>
-                      </div>
-                      <div
-                        className="rrSub"
-                        title={`${TN[d.t]} · ${d.ln < 0 ? 'ยังไม่ตื่นสาย' : LN[d.ln].n}${
-                          phTitle ? ` · ${phTitle}` : ''
-                        }`}
-                      >
-                        <span className="rrTier">{TN[d.t]}</span>
-                        <span className="rrSep">·</span>
-                        <span className="rrLineage">
-                          {lnText}
-                          {phText ? ` ${phText}` : ''}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="rrMain">
-                      <div className="rrStatLine">
-                        <span className="rrCp" title={`พลังรบ ${cp.toLocaleString('en')}`}>
-                          ⚔️{cp.toLocaleString('en')}
-                        </span>
-                        <span className="rrStat" title={`พลังชีวิต ${curHp}/${maxHp}`}>
-                          ❤️{fmtCompact(curHp)}/{fmtCompact(maxHp)}
-                        </span>
-                        <span className="rrStat" title={`โจมตี ${Math.round(stats[1])}`}>
-                          ⚔️{fmtCompact(stats[1])}
-                        </span>
-                        <span className="rrStat" title={`ป้องกัน ${Math.round(stats[2])}`}>
-                          🛡️{fmtCompact(stats[2])}
-                        </span>
-                      </div>
-                      <div className="rrSubLine">
-                        <span className="rrStat" title={`ความเร็ว ${Math.round(stats[3])}`}>
-                          ⚡{fmtCompact(stats[3])}
-                        </span>
-                        <span className="rrStat" title={`พลังปราณ ${Math.round(stats[4])}`}>
-                          🔮{fmtCompact(stats[4])}
-                        </span>
-                        <span className="rrStat" title={`ค่ายกล ${Math.round(stats[5])}`}>
-                          🏹{fmtCompact(stats[5])}
-                        </span>
-                        <span className="rrGearStrip" title={`ยุทธภัณฑ์ ${eqCnt}/5 ชิ้น`}>
-                          {GEAR_SLOTS.map((sl) => {
-                            const it = d.eq?.[sl];
-                            return (
-                              <span
-                                key={sl}
-                                className={`rrEqSlot${it ? ' on' : ''}`}
-                                style={it ? { borderColor: GEAR_RARITY_COLOR[it.rarity] } : undefined}
-                                title={
-                                  it
-                                    ? `${GEAR_SLOT_LABEL[sl]}: ${it.name}`
-                                    : `${GEAR_SLOT_LABEL[sl]}: ว่าง`
-                                }
-                              >
-                                {GEAR_SLOT_ICON[sl]}
-                              </span>
-                            );
-                          })}
-                          <span className="rrEqCnt">{eqCnt}/5</span>
-                        </span>
-                        <span className="rrXpBar" title={`EXP ${Math.round(xpPct)}%`}>
-                          <i style={{ width: `${xpPct}%` }} />
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="rrActions">
-                      <span
-                        className={`rtStBadge rrStatus${
-                          d.ko ? ' isKo' : d.st === 'raid' ? ' isRaid' : d.st === 'heal' ? ' isHeal' : ''
-                        }`}
-                      >
-                        {stLabel}
-                        {hasBuff ? '✨' : ''}
-                      </span>
-                      {isMaxTier ? (
-                        <span className="rrMaxTier">✨ ขั้นสูงสุด</span>
-                      ) : (
-                        <button
-                          type="button"
-                          className={`pillBtn rtPillBtn rrActBtn${!canPill ? ' off' : ''}`}
-                          disabled={!lvReady}
-                          title={
-                            !lvReady
-                              ? `ต้องถึง Lv.${needLv} ก่อนจึงจะทะลวงขั้นได้`
-                              : canPill
-                              ? `ทะลวงขั้น (${cost}🪙)`
-                              : `ต้องใช้ ${cost}🪙 (เหรียญไม่พอ)`
-                          }
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            engine.pillDisciple(vsIdx);
-                            onRefresh();
+                      return (
+                        <tr
+                          key={`d-${vsIdx}`}
+                          className="rosterTr isDisciple"
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => onSelectDisciple(vsIdx, 'all')}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              onSelectDisciple(vsIdx, 'all');
+                            }
                           }}
                         >
-                          {lvReady ? `💊 ${cost}🪙` : `Lv.${needLv}`}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
+                          <td className="is-center">
+                            <span className="rrIdx">#{id}</span>
+                          </td>
+                          <td className="is-left" title={`${rar.n} · ${d.name || `#${id}`}`}>
+                            <div className="rtPersonCell">
+                              <span className="rrPortrait" style={{ borderColor: rc }}>
+                                <CharacterPortrait
+                                  kind="disciple"
+                                  disciple={d}
+                                  vsIdx={vsIdx}
+                                  ln={d.ln}
+                                  accentColor={rc}
+                                  alt={d.name || `#${id}`}
+                                />
+                              </span>
+                              <span className="rrName" style={{ color: rc }}>
+                                {d.name || `#${id}`}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="is-center">
+                            <span className="rtRarText" style={{ color: rc }}>
+                              {rar.i} {rar.n}
+                            </span>
+                          </td>
+                          <td className="is-center">
+                            <span className="rrTag">Lv.{d.lv}</span>
+                          </td>
+                          <td className="is-center">
+                            <span className="rrTier">{TN[d.t]}</span>
+                          </td>
+                          <td className="is-left" title={d.ln < 0 ? 'ยังไม่ตื่นสาย' : LN[d.ln].n}>
+                            <span className="rrCellText">{lnText}</span>
+                          </td>
+                          <td className="is-left" title={d.p != null ? `กายา${PH[d.p]}` : 'กายาปกติ'}>
+                            <span className="rrCellText">{physText}</span>
+                          </td>
+                          <td className="is-right" title={`พลังรบ ${cp.toLocaleString('en')}`}>
+                            <span className="rrCp">⚔️ {cp.toLocaleString('en')}</span>
+                          </td>
+                          <td className="is-right" title={`พลังชีวิต ${curHp}/${maxHp}`}>
+                            <span className="rrStat">
+                              ❤️ {fmtCompact(curHp)}/{fmtCompact(maxHp)}
+                            </span>
+                          </td>
+                          <td className="is-right" title={`โจมตี ${Math.round(stats[1])}`}>
+                            <span className="rrStat">{fmtCompact(stats[1])}</span>
+                          </td>
+                          <td className="is-right" title={`ป้องกัน ${Math.round(stats[2])}`}>
+                            <span className="rrStat">{fmtCompact(stats[2])}</span>
+                          </td>
+                          <td className="is-right" title={`ความเร็ว ${Math.round(stats[3])}`}>
+                            <span className="rrStat">{fmtCompact(stats[3])}</span>
+                          </td>
+                          <td className="is-right" title={`พลังปราณ ${Math.round(stats[4])}`}>
+                            <span className="rrStat">{fmtCompact(stats[4])}</span>
+                          </td>
+                          <td className="is-right" title={`ค่ายกล ${Math.round(stats[5])}`}>
+                            <span className="rrStat">{fmtCompact(stats[5])}</span>
+                          </td>
+                          <td className="is-center">
+                            <span className="rrGearStrip" title={`อุปกรณ์ ${eqCnt}/5 ชิ้น`}>
+                              {GEAR_SLOTS.map((sl) => {
+                                const it = d.eq?.[sl];
+                                return (
+                                  <span
+                                    key={sl}
+                                    className={`rrEqSlot${it ? ' on' : ''}`}
+                                    style={it ? { borderColor: GEAR_RARITY_COLOR[it.rarity] } : undefined}
+                                    title={
+                                      it
+                                        ? `${GEAR_SLOT_LABEL[sl]}: ${it.name} Lv.${it.lv || 1}`
+                                        : `${GEAR_SLOT_LABEL[sl]}: ว่าง`
+                                    }
+                                  >
+                                    {GEAR_SLOT_ICON[sl]}
+                                  </span>
+                                );
+                              })}
+                              <span className="rrEqCnt">{eqCnt}/5</span>
+                            </span>
+                          </td>
+                          <td className="is-center" title={`EXP ${Math.round(xpPct)}%`}>
+                            <div className="rtXpCell">
+                              <span className="rrXpBar">
+                                <i style={{ width: `${xpPct}%` }} />
+                              </span>
+                              <span className="rtXpPct">{Math.round(xpPct)}%</span>
+                            </div>
+                          </td>
+                          <td className="is-center">
+                            <span
+                              className={`rtStBadge rrStatus${
+                                d.ko ? ' isKo' : d.st === 'raid' ? ' isRaid' : d.st === 'heal' ? ' isHeal' : ''
+                              }`}
+                            >
+                              {stLabel}
+                              {hasBuff ? '✨' : ''}
+                            </span>
+                          </td>
+                          <td className="is-center" onClick={(e) => e.stopPropagation()}>
+                            {isMaxTier ? (
+                              <span className="rrMaxTier">✨ ขั้นสูงสุด</span>
+                            ) : (
+                              <button
+                                type="button"
+                                className={`pillBtn rtPillBtn rrActBtn${!canPill ? ' off' : ''}`}
+                                disabled={!lvReady}
+                                title={
+                                  !lvReady
+                                    ? `ต้องถึง Lv.${needLv} ก่อนจึงจะทะลวงขั้นได้`
+                                    : canPill
+                                    ? `ทะลวงขั้น (${cost}🪙)`
+                                    : `ต้องใช้ ${cost}🪙 (เหรียญไม่พอ)`
+                                }
+                                onClick={() => {
+                                  engine.pillDisciple(vsIdx);
+                                  onRefresh();
+                                }}
+                              >
+                                {lvReady ? `💊 ${cost}🪙` : `Lv.${needLv}`}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
 
             <div className="rosterGroupBar isVillager">
@@ -435,118 +520,134 @@ export function RosterModal({
                 ยังไม่มีชาวบ้านในสำนัก — ก่อสร้างเรือนพักเพิ่มเพื่อรับชาวบ้าน
               </div>
             ) : (
-              sortedWorkers.map((w) => {
-                const energyColor =
-                  w.fat.energyPct <= 25
-                    ? '#ff7a68'
-                    : w.fat.energyPct <= 55
-                    ? '#ffd068'
-                    : '#55d86a';
+              <div className="rosterTableScroll">
+                <table
+                  className="rosterTable"
+                  style={{ width: `${VILLAGER_TABLE_WIDTH}px` }}
+                >
+                  <colgroup>
+                    {VILLAGER_TABLE_COLS.map((col) => (
+                      <col key={col.key} style={{ width: `${col.width}px` }} />
+                    ))}
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      {VILLAGER_TABLE_COLS.map((col) => (
+                        <th key={col.key} className={`is-${col.align}`}>
+                          {col.label}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sortedWorkers.map((w) => {
+                      const energyColor =
+                        w.fat.energyPct <= 25
+                          ? '#ff7a68'
+                          : w.fat.energyPct <= 55
+                          ? '#ffd068'
+                          : '#55d86a';
 
-                return (
-                  <div
-                    key={`w-${w.vsIdx}`}
-                    className="rosterRow isVillager"
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => onSelectVillager(w.vsIdx, 'all')}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onSelectVillager(w.vsIdx, 'all');
-                      }
-                    }}
-                  >
-                    <div className="rrIdentity">
-                      <div
-                        className="rrTop"
-                        title={`${w.meta.name} · ${w.ws.traitIcon} ${w.ws.trait}`}
-                      >
-                        <span className="rrPortrait" style={{ borderColor: w.specInfo.color }}>
-                          <CharacterPortrait
-                            kind="villager"
-                            villager={w.v}
-                            villagerIdx={w.vsIdx}
-                            accentColor={w.specInfo.color}
-                            alt={w.meta.name}
-                          />
-                        </span>
-                        <span className="rrIdx">#{w.id}</span>
-                        <span className="rrName" style={{ color: w.specInfo.color }}>
-                          {w.meta.name}
-                        </span>
-                        <span className="rrTag">
-                          {w.specId === 'novice' ? 'ทั่วไป' : w.specRank.title}
-                        </span>
-                      </div>
-                      <div
-                        className="rrSub"
-                        title={`${w.specInfo.fullName} · ${w.ws.traitIcon} ${w.ws.trait}`}
-                      >
-                        <span className="rrTier">
-                          {w.specInfo.icon} {w.specId === 'novice' ? 'ทุกงาน' : w.specInfo.name}
-                        </span>
-                        <span className="rrSep">·</span>
-                        <span className="rrLineage">
-                          {w.ws.traitIcon} {w.ws.trait}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="rrMain">
-                      <div
-                        className="rrStatLine"
-                        title={`กำลังกาย ${Math.round(w.fat.stam)}/${Math.round(w.fat.maxSt)}`}
-                      >
-                        <span className="rrStamLbl">⚡ กำลังกาย</span>
-                        <span className="rrStamBar">
-                          <i style={{ width: `${w.fat.energyPct}%`, background: energyColor }} />
-                        </span>
-                        <b className="rrStamPct" style={{ color: energyColor }}>
-                          {w.fat.energyPct}%
-                        </b>
-                        <span className="rrStamNum">
-                          {Math.round(w.fat.stam)}/{Math.round(w.fat.maxSt)}
-                        </span>
-                      </div>
-                      <div className="rrSubLine" title={w.meta.activity}>
-                        <span className="rrActivity">🔨 {w.meta.activity}</span>
-                        <span className="rrProfBadge">
-                          {w.specId === 'novice' ? 'ฝึกได้ทุกสาย' : `ชำนาญ Lv.${w.specLv + 1}`}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div
-                      className="rrActions"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <span
-                        className={`rtStBadge rrStatus${
-                          w.fat.isManualRest || w.fat.isResting
-                            ? ' isHeal'
-                            : w.fat.isLowStamSlow || w.fat.isTired
-                            ? ' isKo'
-                            : ''
-                        }`}
-                      >
-                        {w.fat.stateLabel}
-                      </span>
-                      <button
-                        type="button"
-                        className={`btn sm rtActBtn rrActBtn${w.fat.isManualRest ? '' : ' sec'}`}
-                        title={w.fat.isManualRest ? 'สั่งกลับไปทำงาน' : 'สั่งพักผ่อน'}
-                        onClick={() => {
-                          engine.toggleVillagerRest(w.vsIdx);
-                          onRefresh();
-                        }}
-                      >
-                        {w.fat.isManualRest ? '▶️ กลับลุย' : '💤 สั่งพัก'}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })
+                      return (
+                        <tr
+                          key={`w-${w.vsIdx}`}
+                          className="rosterTr isVillager"
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => onSelectVillager(w.vsIdx, 'all')}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              onSelectVillager(w.vsIdx, 'all');
+                            }
+                          }}
+                        >
+                          <td className="is-center">
+                            <span className="rrIdx">#{w.id}</span>
+                          </td>
+                          <td className="is-left" title={`${w.meta.name} · ${w.ws.traitIcon} ${w.ws.trait}`}>
+                            <div className="rtPersonCell">
+                              <span className="rrPortrait" style={{ borderColor: w.specInfo.color }}>
+                                <CharacterPortrait
+                                  kind="villager"
+                                  villager={w.v}
+                                  villagerIdx={w.vsIdx}
+                                  accentColor={w.specInfo.color}
+                                  alt={w.meta.name}
+                                />
+                              </span>
+                              <span className="rrName" style={{ color: w.specInfo.color }}>
+                                {w.meta.name}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="is-left">
+                            <span className="rrRarText" style={{ color: w.wRankInfo.c }}>
+                              {w.wRankInfo.i} {w.wRankInfo.n.replace('ชาวบ้าน', '')}
+                            </span>
+                          </td>
+                          <td className="is-left" title={w.specInfo.fullName}>
+                            <span className="rrCellText">
+                              {w.specInfo.icon} {w.specId === 'novice' ? 'ทุกงาน' : w.specInfo.name} · Lv.
+                              {w.specLv + 1}
+                            </span>
+                          </td>
+                          <td className="is-left" title={`${w.ws.traitIcon} ${w.ws.trait}`}>
+                            <span className="rrCellText">
+                              {w.ws.traitIcon} {w.ws.trait}
+                            </span>
+                          </td>
+                          <td
+                            className="is-left"
+                            title={`กำลังกาย ${Math.round(w.fat.stam)}/${Math.round(w.fat.maxSt)}`}
+                          >
+                            <div className="rtStamCell">
+                              <span className="rrStamBar">
+                                <i style={{ width: `${w.fat.energyPct}%`, background: energyColor }} />
+                              </span>
+                              <b className="rrStamPct" style={{ color: energyColor }}>
+                                {w.fat.energyPct}%
+                              </b>
+                              <span className="rrStamNum">
+                                {Math.round(w.fat.stam)}/{Math.round(w.fat.maxSt)}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="is-left" title={w.meta.activity}>
+                            <span className="rrActivity">🔨 {w.meta.activity}</span>
+                          </td>
+                          <td className="is-center">
+                            <span
+                              className={`rtStBadge rrStatus${
+                                w.fat.isManualRest || w.fat.isResting
+                                  ? ' isHeal'
+                                  : w.fat.isLowStamSlow || w.fat.isTired
+                                  ? ' isKo'
+                                  : ''
+                              }`}
+                            >
+                              {w.fat.stateLabel}
+                            </span>
+                          </td>
+                          <td className="is-center" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              className={`btn sm rtActBtn rrActBtn${w.fat.isManualRest ? '' : ' sec'}`}
+                              title={w.fat.isManualRest ? 'สั่งกลับไปทำงาน' : 'สั่งพักผ่อน'}
+                              onClick={() => {
+                                engine.toggleVillagerRest(w.vsIdx);
+                                onRefresh();
+                              }}
+                            >
+                              {w.fat.isManualRest ? '▶️ กลับลุย' : '💤 สั่งพัก'}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         </div>
@@ -583,7 +684,7 @@ export function RosterModal({
             ⚡ จัดชุดทั้งสำนัก
           </button>
           <button type="button" className="btn sm" onClick={onOpenRecruit}>
-            🎲 สุ่มรับศิษย์ ({engine.sect.q > 0 ? `ฟรี ${engine.sect.q}` : `${el.length}/${engine.world.eliteCap}`})
+            📜 รับศิษย์ &amp; ชาวบ้าน ({el.length}/{engine.world.eliteCap})
           </button>
           <button type="button" className="btn sec sm" onClick={onOpenBuildings}>
             🏗️ ตึกสำนัก
@@ -600,453 +701,180 @@ export function RosterModal({
 interface RecruitModalProps {
   engine: SkySectEngine;
   onSelectDisciple: (vsIdx: number) => void;
+  onSelectVillager?: (vsIdx: number) => void;
   onOpenRoster: () => void;
   onClose: () => void;
   onRefresh: () => void;
 }
 
-const RECRUIT_FOCUS_OPTIONS: { id: RecruitFocus; icon: string; label: string; hint: string }[] = [
-  { id: 'any', icon: '✨', label: 'ทั่วไป', hint: 'สุ่มทุกสายเท่ากัน' },
-  { id: 'atk', icon: '⚔️', label: 'สายโจมตี', hint: 'เน้น ATK · เพลิงสุริยัน · กระบี่/ธาตุ' },
-  { id: 'tank', icon: '🛡️', label: 'สายอึด', hint: 'เน้น HP/DEF · ศิลาอมตะ · กายา/ค่ายกล' },
-  { id: 'spd', icon: '⚡', label: 'คล่อง/ปราณ', hint: 'เน้น SPD/ปราณ · อัสนีบาต/โชคลาภ · โอสถ' },
-];
-
 export function RecruitModal({
   engine,
   onSelectDisciple,
+  onSelectVillager,
   onOpenRoster,
   onClose,
   onRefresh,
 }: RecruitModalProps) {
-  const [hiredMap, setHiredMap] = useState<Record<string, number>>({});
-  const [rollAnimKey, setRollAnimKey] = useState(0);
-  const [showRates, setShowRates] = useState(false);
-  const [summonMode, setSummonMode] = useState<'free' | 'coin' | 'ess' | null>(null);
-  const summonTimerRef = useRef<number | null>(null);
-  const pendingModeRef = useRef<'free' | 'coin' | 'ess' | null>(null);
+  const [recentDiscipleIdx, setRecentDiscipleIdx] = useState<number | null>(null);
+  const [recentVillagerIdx, setRecentVillagerIdx] = useState<number | null>(null);
 
-  useEffect(() => {
-    return () => {
-      if (summonTimerRef.current != null) {
-        window.clearTimeout(summonTimerRef.current);
-      }
-    };
-  }, []);
-
-  const board = engine.getRecruitBoard();
   const elCount = engine.sect.el_().length;
-  const cap = engine.world.eliteCap;
-  const isFull = elCount >= cap;
+  const elCap = engine.world.eliteCap;
+  const isElFull = elCount >= elCap;
+
+  const wkCount = engine.world.vs.filter((q) => q.wk).length;
+  const wkCap = engine.world.workCap;
+  const isWkFull = wkCount >= wkCap;
+
   const qCount = engine.sect.q;
-  const freePicks = board.freePicks || 0;
-  const pity = Math.min(10, Math.max(0, board.pity || 0));
-  const pityLeft = Math.max(1, 10 - pity);
+  const discipleCost = qCount > 0 ? 0 : 30;
+  const villagerCost = wkCount < 2 ? 0 : 20;
+  const canAffordDisciple = engine.gems >= discipleCost;
+  const canAffordVillager = engine.gems >= villagerCost;
 
-  const allHired = board.pool.length > 0 && board.pool.every((c) => c.hired);
-  const allLocked = board.pool.length > 0 && board.pool.every((c) => !c.hired && c.locked);
-  const unlockedCount = board.pool.filter((c) => c.hired || !c.locked).length;
-  const activeFocusMeta = RECRUIT_FOCUS_OPTIONS.find((f) => f.id === board.focus) || RECRUIT_FOCUS_OPTIONS[0];
-  const isSummoning = summonMode != null;
-
-  const finalizeRefresh = (mode: 'free' | 'coin' | 'ess') => {
-    if (summonTimerRef.current != null) {
-      window.clearTimeout(summonTimerRef.current);
-      summonTimerRef.current = null;
-    }
-    pendingModeRef.current = null;
-    setSummonMode(null);
-    const res = engine.refreshRecruitBoard(mode);
-    if (res && res.rolled.length > 0) {
-      setRollAnimKey((k) => k + 1);
-      onRefresh();
-    }
-  };
-
-  const handleRefresh = (mode: 'free' | 'coin' | 'ess') => {
-    if (isSummoning || allLocked) return;
-    if (mode === 'coin' && engine.gems < 40) return;
-    if (mode === 'ess' && engine.sect.st.es < 4) return;
-    pendingModeRef.current = mode;
-    setSummonMode(mode);
-    summonTimerRef.current = window.setTimeout(() => {
-      finalizeRefresh(mode);
-    }, 390);
-  };
-
-  const skipSummonAnimation = () => {
-    if (!isSummoning || !pendingModeRef.current) return;
-    finalizeRefresh(pendingModeRef.current);
-  };
-
-  const handleHire = (candidateId: string) => {
-    const res = engine.hireRecruitCandidate(candidateId);
+  const handleHireDisciple = () => {
+    const res = engine.recruitDirectDisciple();
     if (res) {
-      setHiredMap((prev) => ({ ...prev, [candidateId]: res.vsIdx }));
+      setRecentDiscipleIdx(res.vsIdx);
       onRefresh();
     }
   };
 
-  const handleToggleLock = (candidateId: string) => {
-    engine.toggleRecruitLock(candidateId);
-    onRefresh();
+  const handleHireVillager = () => {
+    const res = engine.recruitDirectVillager();
+    if (res) {
+      setRecentVillagerIdx(res.vsIdx);
+      onRefresh();
+    }
   };
 
-  const handleSetFocus = (focus: RecruitFocus) => {
-    engine.setRecruitFocus(focus);
-    onRefresh();
-  };
+  const recentDisciple = recentDiscipleIdx != null ? engine.world.vs[recentDiscipleIdx] : null;
+  const recentVillager = recentVillagerIdx != null ? engine.world.vs[recentVillagerIdx] : null;
 
   return (
     <div className="ov" onClick={onClose}>
       <div className="card cardCompact cardRecruit" onClick={(e) => e.stopPropagation()}>
         <div className="cardHead">
-          <h2>📜 ลานคัดเลือกศิษย์เข้าสำนัก</h2>
+          <h2>📜 ศาลาต้อนรับศิษย์ &amp; ชาวบ้าน</h2>
           <div className="cardSubMeta">
-            ศิษย์เอก <b>{elCount}/{cap}</b> · 🪙 <b>{Math.floor(engine.gems).toLocaleString('en')}</b> · 🔮{' '}
-            <b>{Math.floor(engine.sect.st.es)}</b> · คิวฟรี <b>{qCount}</b>
-            {freePicks > 0 && (
-              <span className="recruitFreeTag"> · 🎁 รับฟรี {freePicks} คน</span>
-            )}
+            🌟 ศิษย์เอก <b>{elCount}/{elCap}</b> · 👷 ชาวบ้าน <b>{wkCount}/{wkCap}</b> · 🪙{' '}
+            <b>{Math.floor(engine.gems).toLocaleString('en')}</b>
+            {qCount > 0 && <span className="recruitFreeTag"> · 🎁 คิวศิษย์ฟรี {qCount} คน</span>}
           </div>
         </div>
 
         <div className="cardBody">
-          <div className="recruitTopBar">
-            <div className="recruitFocusBlock">
-              <div className="recruitMiniLabel">
-                <span>🏷️ ป้ายประกาศเน้นสาย</span>
-                <span className="recruitMiniHint">{activeFocusMeta.hint}</span>
+          <div className="recruitDirectBanner">
+            ✨ <b>ระบบปั้นคน 100% (ไม่สุ่มกาชา!)</b> — ทุกคนเริ่มต้นจากระดับ ⚪ ชาวบ้านธรรมดาเท่าเทียมกัน
+            และสามารถเลือกอัปเกรดระดับ ⚪→🟡, กายา/นิสัย, และสายพลังได้เองทั้งหมดในหน้าโปรไฟล์
+          </div>
+
+          <div className="recruitDirectGrid">
+            {/* Disciple Direct Recruitment */}
+            <div className="recruitDirectCard isDisciple">
+              <div className="recruitDirectHead">
+                <span className="recruitDirectIcon">🌟</span>
+                <div>
+                  <h3>รับศิษย์เอกเข้าสำนัก</h3>
+                  <small>
+                    ความจุเรือนพักศิษย์: <b>{elCount}/{elCap}</b> คน
+                  </small>
+                </div>
               </div>
-              <div className="recruitFocusRow">
-                {RECRUIT_FOCUS_OPTIONS.map((f) => (
+
+              <div className="recruitDirectList">
+                <div>• เริ่มต้น: ⚪ ชาวบ้านธรรมดา (HP 40 · ATK 4 · DEF 2)</div>
+                <div>• ปั้นต่อได้เอง: เลื่อนขั้น ⚪→🟢→🔵→🟡 ในหน้าศิษย์</div>
+                <div>• เลือกได้เอง: ปลุก 1 ใน 4 กายา &amp; 1 ใน 5 สายพลัง (Lv.10+)</div>
+                <div>• อัตโนมัติ: เข้าสำนักเองตามเวลาเมื่อเปิดระบบอัตโนมัติ</div>
+              </div>
+
+              {recentDisciple?.sx && recentDiscipleIdx != null && (
+                <div className="recruitRecentBox">
+                  <span>
+                    ✅ รับ <b>{recentDisciple.sx.name}</b> เข้าสำนักแล้ว
+                  </span>
                   <button
-                    key={f.id}
                     type="button"
-                    className={`recruitFocusBtn${board.focus === f.id ? ' on' : ''}`}
-                    onClick={() => handleSetFocus(f.id)}
+                    className="btn sm"
+                    style={{ margin: 0, padding: '2px 8px' }}
+                    onClick={() => onSelectDisciple(recentDiscipleIdx)}
                   >
-                    {f.icon} {f.label}
+                    🪪 เปิดโปรไฟล์
                   </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="recruitPityBlock">
-              <div className="recruitMiniLabel">
-                <span>✨ การันตี 🟡 กายาเซียนจุติ</span>
-                <b style={{ color: pity >= 8 ? '#ffd23a' : '#f3dfb8' }}>
-                  {pity}/10 {pity >= 9 ? '(รอบหน้าการันตี!)' : `(อีก ${pityLeft})`}
-                </b>
-              </div>
-              <div className="recruitPityTrack">
-                <div className="recruitPityFill" style={{ width: `${(pity / 10) * 100}%` }} />
-              </div>
-            </div>
-          </div>
-
-          <div
-            className={`recruitPoolGrid${isSummoning ? ' isSummoning' : ''}`}
-            key={rollAnimKey}
-            onClick={isSummoning ? skipSummonAnimation : undefined}
-            title={isSummoning ? 'แตะเพื่อเปิดรายชื่อทันที' : undefined}
-          >
-            {board.pool.map((cand, candIdx) => {
-              const d = cand.d;
-              const stats = effStats(d);
-              const rIdx = d.r || 0;
-              const rMeta = RT[rIdx];
-              const rc = RH[rIdx];
-              const cpVal = engine.sect.cp(d);
-              const payment = engine.getRecruitHireCost(cand);
-              const canAfford =
-                payment.type !== 'coin' || engine.gems >= payment.cost;
-              const hiredVsIdx = hiredMap[cand.id];
-              const willReroll = isSummoning && (!cand.locked || cand.hired);
-              const didUnfurl = rollAnimKey > 0 && !cand.locked && !isSummoning;
-
-              return (
-                <div
-                  key={cand.id}
-                  className={`recruitCandCard r${rIdx}${cand.locked ? ' isLocked' : ''}${
-                    cand.hired ? ' isHired' : ''
-                  }${cand.premium ? ' isPrem' : ''}${didUnfurl ? ' isUnfurl' : ''}${
-                    willReroll ? ' isChanneling' : isSummoning && cand.locked ? ' isLockedHold' : ''
-                  }`}
-                  style={
-                    {
-                      '--rc': rc,
-                      animationDelay: didUnfurl ? `${candIdx * 105}ms` : undefined,
-                    } as CSSProperties
-                  }
-                >
-                  {willReroll && (
-                    <div
-                      className={`recruitSealOverlay${summonMode === 'ess' ? ' isEss' : ''}`}
-                      aria-hidden="true"
-                    >
-                      <svg viewBox="0 0 100 100" className="recruitSealSvg">
-                        <circle
-                          cx="50"
-                          cy="50"
-                          r="40"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.5"
-                          strokeDasharray="6 4"
-                          className="recruitSealOuter"
-                        />
-                        <polygon
-                          points="50,14 75,25 86,50 75,75 50,86 25,75 14,50 25,25"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.2"
-                          className="recruitSealInner"
-                        />
-                        <circle cx="50" cy="50" r="14" fill="currentColor" fillOpacity="0.18" />
-                        <text x="50" y="55" textAnchor="middle" fontSize="16" fill="currentColor">
-                          {summonMode === 'ess' ? '🔮' : '📜'}
-                        </text>
-                      </svg>
-                      <span>{summonMode === 'ess' ? 'เบิกฟ้าชั้นยอด...' : 'คลี่คัมภีร์ศิษย์...'}</span>
-                    </div>
-                  )}
-                  <div className="recruitCandHead">
-                    <div className="recruitCandTitle">
-                      <span className="recruitCandThumb" style={{ borderColor: rc }}>
-                        <CharacterPortrait
-                          kind="disciple"
-                          disciple={d}
-                          vsIdx={hiredVsIdx}
-                          ln={d.ln}
-                          accentColor={rc}
-                          alt={d.name || 'ศิษย์ใหม่'}
-                        />
-                      </span>
-                      <span className="recruitCandName" style={{ color: rc }}>
-                        {d.name}
-                      </span>
-                      <span className="recruitCandRank" style={{ color: rc }}>
-                        [{rMeta.n}]
-                      </span>
-                    </div>
-                    {!cand.hired && (
-                      <button
-                        type="button"
-                        className={`recruitLockBtn${cand.locked ? ' on' : ''}`}
-                        title={cand.locked ? 'ปลดล็อกผู้สมัคร' : 'ล็อกเก็บไว้ไม่ให้หายตอนสุ่มชุดใหม่'}
-                        onClick={() => handleToggleLock(cand.id)}
-                      >
-                        {cand.locked ? '🔒' : '🔓'}
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="recruitCandMeta">
-                    <div className="recruitCandLineage">
-                      {d.ln >= 0 ? (
-                        <span style={{ color: '#ffe28a' }}>
-                          {LN[d.ln].i} {LN[d.ln].n} (ตื่นสาย!)
-                        </span>
-                      ) : (
-                        <span style={{ color: '#cfc4ae' }}>👤 รอปลุกสาย Lv.10</span>
-                      )}
-                      <span className="recruitCandCp">⚔️ {cpVal}</span>
-                    </div>
-                    <div className="recruitCandPhys">
-                      {d.p != null ? `${PI[d.p]} ${PH[d.p]}` : ''}
-                      {rMeta.t ? ` · ${rMeta.t}` : ''}
-                    </div>
-                    <div className="recruitCandDesc">
-                      {d.ln >= 0
-                        ? `⚡ ติดตัว: ${LINEAGE_KITS[d.ln].passive.name}`
-                        : d.p != null
-                        ? PHD[d.p]
-                        : ''}
-                    </div>
-                  </div>
-
-                  <div className="recruitStatGrid">
-                    <div>
-                      <span>❤️ HP</span>
-                      <b>{Math.round(stats[0])}</b>
-                    </div>
-                    <div>
-                      <span>⚔️ ATK</span>
-                      <b>{Math.round(stats[1])}</b>
-                    </div>
-                    <div>
-                      <span>🛡️ DEF</span>
-                      <b>{Math.round(stats[2])}</b>
-                    </div>
-                    <div>
-                      <span>⚡ SPD</span>
-                      <b>{Math.round(stats[3])}</b>
-                    </div>
-                    <div>
-                      <span>🔮 ปราณ</span>
-                      <b>{Math.round(stats[4])}</b>
-                    </div>
-                    <div>
-                      <span>🏹 ค่ายกล</span>
-                      <b>{Math.round(stats[5])}</b>
-                    </div>
-                  </div>
-
-                  <div className="recruitCandFoot">
-                    {cand.hired ? (
-                      <div className="recruitHiredRow">
-                        <span className="recruitHiredBadge">✅ รับเข้าสำนักแล้ว</span>
-                        {hiredVsIdx != null && (
-                          <button
-                            type="button"
-                            className="btn sm"
-                            style={{ margin: 0, padding: '3px 8px' }}
-                            onClick={() => onSelectDisciple(hiredVsIdx)}
-                          >
-                            🪪 ดูข้อมูล
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        className={`recruitHireBtn${
-                          payment.type === 'freePick'
-                            ? ' isFree'
-                            : payment.type === 'queue'
-                            ? ' isQueue'
-                            : ''
-                        }`}
-                        disabled={isFull || !canAfford}
-                        onClick={() => handleHire(cand.id)}
-                      >
-                        {isFull
-                          ? `🏠 ศิษย์เต็ม (${elCount}/${cap})`
-                          : payment.type === 'freePick'
-                          ? '🎁 รับเข้าสำนัก (ฟรี!)'
-                          : payment.type === 'queue'
-                          ? '📜 รับเข้าสำนัก (1 คิวฟรี)'
-                          : `🪙 รับเข้าสำนัก (${payment.cost} 🪙)`}
-                      </button>
-                    )}
-                  </div>
                 </div>
-              );
-            })}
-          </div>
-
-          <div className="cardSection recruitRollSection">
-            <div className="cardSecHead">
-              <span>🎲 เรียกผู้สมัครชุดใหม่</span>
-              <div className="recruitHeadRight">
-                <span className="cardSecMeta">
-                  {allLocked
-                    ? '🔒 ล็อกครบทั้ง 3 ช่องแล้ว'
-                    : unlockedCount < 3
-                    ? `จะสุ่มใหม่ ${unlockedCount} ช่อง (เก็บช่อง 🔒 ไว้)`
-                    : 'สุ่มใหม่ทั้ง 3 ช่อง'}
-                </span>
-                <button
-                  type="button"
-                  className={`forgeClearBtn${showRates ? ' isAccent' : ''}`}
-                  onClick={() => setShowRates((v) => !v)}
-                >
-                  {showRates ? 'ซ่อนเรตสุ่ม' : '📊 ดูเรต & สายศิษย์'}
-                </button>
-              </div>
-            </div>
-            {showRates && (
-              <div className="recruitRatesPanel">
-                <div className="recruitRatesText">
-                  <div>
-                    <b>สุ่มปกติ (40 🪙):</b> สามัญ <b>46%</b> (ตื่นสาย 12%) · ยอดเยี่ยม <b>31%</b> (24%) · อัจฉริยะ <b>17%</b> (48%) · เซียนจุติ <b>6%</b> (78%)
-                  </div>
-                  <div>
-                    <b>คัดเลือกชั้นยอด (4 🔮):</b> ช่องเด่น <b>อัจฉริยะ 72% / เซียนจุติ 28%</b> · อีก 2 ช่อง <b>ยอดเยี่ยม 52% / อัจฉริยะ 34% / เซียนจุติ 14%</b> · ครบ 10 การันตี <b>เซียนจุติ 100%</b>
-                  </div>
-                </div>
-                <div className="recruitLnStrip">
-                  {LN.map((ln, idx) => (
-                    <div key={ln.n} className="recruitLnMini">
-                      <span className="recruitLnPortrait">
-                        <CharacterPortrait
-                          kind="disciple"
-                          disciple={{
-                            lv: 10,
-                            ex: 0,
-                            t: 2,
-                            ln: idx,
-                            s: [40, 4, 2, 3, 3, 2],
-                            hp: 40,
-                            st: 'home',
-                            isl: -1,
-                          }}
-                          ln={idx}
-                          alt={ln.n}
-                        />
-                      </span>
-                      <b>
-                        {ln.i} {ln.n.replace('สาย', '')}
-                      </b>
-                      <span>20% เมื่อตื่นสาย</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-            <div className="gachaPullRow" style={{ marginBottom: 0 }}>
-              {allHired && (
-                <button
-                  type="button"
-                  className="gachaBtn isFreeRefill"
-                  disabled={isSummoning}
-                  onClick={() => handleRefresh('free')}
-                >
-                  <span>📜 เรียกชุดใหม่</span>
-                  <small>ฟรี! (รับครบชุดแล้ว)</small>
-                </button>
               )}
+
               <button
                 type="button"
-                className="gachaBtn"
-                disabled={isSummoning || allLocked || engine.gems < 40}
-                style={
-                  isSummoning || allLocked || engine.gems < 40
-                    ? { opacity: 0.45, cursor: 'not-allowed' }
-                    : undefined
-                }
-                onClick={() => handleRefresh('coin')}
+                className={`recruitHireBtn${qCount > 0 ? ' isFree' : ''}`}
+                disabled={isElFull || !canAffordDisciple}
+                onClick={handleHireDisciple}
               >
-                <span>🎲 สุ่มชุดใหม่</span>
-                <small>40 🪙 · +1 การันตี</small>
-              </button>
-              <button
-                type="button"
-                className="gachaBtn prem"
-                disabled={isSummoning || allLocked || engine.sect.st.es < 4}
-                style={
-                  isSummoning || allLocked || engine.sect.st.es < 4
-                    ? { opacity: 0.45, cursor: 'not-allowed' }
-                    : undefined
-                }
-                onClick={() => handleRefresh('ess')}
-              >
-                <span>🔮 คัดเลือกชั้นยอด</span>
-                <small>4 🔮 · การันตี 🔵+ · แถมรับฟรี 1 คน · +2 การันตี</small>
+                {isElFull
+                  ? `🏠 ศิษย์เต็มความจุ (${elCount}/${elCap})`
+                  : qCount > 0
+                  ? `🎁 รับศิษย์เอกทันที (ใช้คิวฟรี · เหลือ ${qCount})`
+                  : `🌟 รับศิษย์เอกเข้าสำนัก (${discipleCost} 🪙)`}
               </button>
             </div>
-            {isFull && (
-              <div style={{ fontSize: 11, color: '#ffb399', marginTop: 5 }}>
-                ⚠️ ศิษย์เอกเต็มความจุ ({elCount}/{cap}) — กด 🔒 ล็อกผู้สมัครที่ถูกใจเก็บไว้ก่อน แล้วค่อยอัปเกรดเรือนพักศิษย์ได้ครับ
+
+            {/* Villager Direct Recruitment */}
+            <div className="recruitDirectCard isVillager">
+              <div className="recruitDirectHead">
+                <span className="recruitDirectIcon">👷</span>
+                <div>
+                  <h3>รับชาวบ้านเข้าสำนัก</h3>
+                  <small>
+                    ความจุเรือนพำนัก: <b>{wkCount}/{wkCap}</b> คน
+                  </small>
+                </div>
               </div>
-            )}
+
+              <div className="recruitDirectList">
+                <div>• เริ่มต้น: ⚪ ชาวบ้านธรรมดา (สมดุลรอบด้าน 100% เท่ากัน)</div>
+                <div>• ปั้นต่อได้เอง: เลื่อนขั้น ⚪→🟢→🔵→🟡 เพิ่มความเร็ว &amp; แบกเพิ่ม</div>
+                <div>• เลือกได้เอง: ปรับนิสัย 6 แบบ &amp; ฝึกทักษะงานทั้ง 4 สาย</div>
+                <div>• อัตโนมัติ: เดินทางเข้าสำนักเองเมื่อมีที่พักว่าง</div>
+              </div>
+
+              {recentVillager && recentVillagerIdx != null && (
+                <div className="recruitRecentBox">
+                  <span>
+                    ✅ รับ <b>{recentVillager.name || 'ชาวบ้านใหม่'}</b> เข้าสำนักแล้ว
+                  </span>
+                  {onSelectVillager && (
+                    <button
+                      type="button"
+                      className="btn sm"
+                      style={{ margin: 0, padding: '2px 8px' }}
+                      onClick={() => onSelectVillager(recentVillagerIdx)}
+                    >
+                      🪪 เปิดข้อมูล
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <button
+                type="button"
+                className={`recruitHireBtn${wkCount < 2 ? ' isFree' : ''}`}
+                disabled={isWkFull || !canAffordVillager}
+                onClick={handleHireVillager}
+              >
+                {isWkFull
+                  ? `🏠 ชาวบ้านเต็มความจุ (${wkCount}/${wkCap})`
+                  : wkCount < 2
+                  ? '🎁 รับชาวบ้านทันที (ฟรี! กำลังหลักตั้งต้น)'
+                  : `👷 รับชาวบ้านเข้าสำนัก (${villagerCost} 🪙)`}
+              </button>
+            </div>
           </div>
         </div>
 
         <div className="cardFoot">
           <button type="button" className="btn sm" onClick={onOpenRoster}>
-            📜 ทำเนียบศิษย์ ({elCount}/{cap})
+            👥 ทำเนียบศิษย์ &amp; ชาวบ้าน
           </button>
           <button type="button" className="btn sec sm" onClick={onClose}>
             ปิด
@@ -1076,9 +904,10 @@ export function DiscipleDetailModal({
   onClose,
   onRefresh,
 }: DiscipleDetailModalProps) {
-  const [gearPickerSlot, setGearPickerSlot] = useState<GearSlot | null>(null);
+  const [weaponPickerOpen, setWeaponPickerOpen] = useState(false);
   const [bagPage, setBagPage] = useState<number>(0);
   const [selectedBagId, setSelectedBagId] = useState<string | null>(null);
+  const [awakenData, setAwakenData] = useState<AwakenRitualData | null>(null);
 
   const v = engine.world.vs[vsIdx];
   if (v && !v.wk && !v.sx) {
@@ -1086,6 +915,8 @@ export function DiscipleDetailModal({
   }
   const d = v?.sx;
   if (!v || !d) return null;
+
+  ensureDiscipleGear(d);
 
   const r = RT[d.r || 0];
   const rc = RH[d.r || 0];
@@ -1099,17 +930,23 @@ export function DiscipleDetailModal({
   const canAsc = engine.sect.st.es >= 10 && d.t >= 2;
   const fullStatLabels = ['❤️ พลังชีวิต', '⚔️ โจมตี', '🛡️ ป้องกัน', '⚡ ความเร็ว', '🔮 ปราณ', '🏹 ค่ายกล'];
 
-  const activeGearSlot: GearSlot = gearPickerSlot ?? 'weapon';
-  const inspectedItem = d.eq?.[activeGearSlot] ?? null;
-  const eqCount = GEAR_SLOTS.filter((sl) => !!d.eq?.[sl]).length;
+  const st = engine.sect.st;
+  const gems = Math.floor(engine.gems);
+  const matB = Math.floor(st.mat.b);
+  const matH = Math.floor(st.mat.h);
+  const matD = Math.floor(st.mat.d);
+  const matEs = Math.floor(st.es);
+
+  const inspectedWeapon = d.eq?.weapon ?? null;
+  const weaponProfile = getWeaponCombatProfile(d);
   const totalGearScore = GEAR_SLOTS.reduce((sum, sl) => {
     const it = d.eq?.[sl];
     return sum + (it ? gearScore(it) : 0);
   }, 0);
-  const invAll = engine.sect.st.eqInv || [];
+  const invAll = st.eqInv || [];
 
-  const bagForSlot = invAll
-    .filter((it) => it.slot === activeGearSlot)
+  const bagWeapons = invAll
+    .filter((it) => it.slot === 'weapon')
     .slice()
     .sort((a, b) => {
       const aOk = canEquipGear(d, a).ok ? 1 : 0;
@@ -1117,10 +954,25 @@ export function DiscipleDetailModal({
       if (aOk !== bOk) return bOk - aOk;
       return gearScore(b) - gearScore(a);
     });
-  const bagTotalPages = Math.max(1, Math.ceil(bagForSlot.length / BAG_PAGE_SIZE));
+  const bagTotalPages = Math.max(1, Math.ceil(bagWeapons.length / BAG_PAGE_SIZE));
   const safeBagPage = Math.min(bagPage, bagTotalPages - 1);
-  const pagedBag = bagForSlot.slice(safeBagPage * BAG_PAGE_SIZE, (safeBagPage + 1) * BAG_PAGE_SIZE);
+  const pagedBag = bagWeapons.slice(safeBagPage * BAG_PAGE_SIZE, (safeBagPage + 1) * BAG_PAGE_SIZE);
   const selectedBagItem = pagedBag.find((it) => it.id === selectedBagId) ?? pagedBag[0] ?? null;
+
+  const canAffordUpgrade = (up: ReturnType<typeof getGearUpgradeCost>) =>
+    gems >= up.gems && matB >= up.b && matH >= up.h && matD >= up.d && matEs >= up.es;
+  const hasAnyUpgradableSlot = GEAR_SLOTS.some((sl) => {
+    const it = d.eq?.[sl];
+    return !!it && canAffordUpgrade(getGearUpgradeCost(it, sl));
+  });
+  const hasBetterWeaponInBag =
+    !!inspectedWeapon &&
+    bagWeapons.some(
+      (w) => canEquipGear(d, w).ok && (w.sealed || gearScore(w) > gearScore(inspectedWeapon))
+    );
+  const canUnequipCurWeapon =
+    !!inspectedWeapon &&
+    (!inspectedWeapon.personal || (inspectedWeapon.lv || 1) > 1 || inspectedWeapon.rarity > 0);
 
   const actorMeta = engine.sect.getActorMeta(v);
   const hpCur = Math.max(0, Math.ceil(d.hp));
@@ -1265,33 +1117,122 @@ export function DiscipleDetailModal({
 
               <div className="cardSection isTight profileGrow">
                 <div className="cardSecHead">
-                  <span>📜 ข้อมูลเฉพาะตัว &amp; พรสวรรค์</span>
+                  <span>📜 ฝึกฝนพรสวรรค์, กายา &amp; สายพลัง</span>
                   <span className="cardSecMeta" style={{ color: rc }}>
-                    {r.i} {r.n}
+                    {r.i} {r.n} (×{r.m})
                   </span>
                 </div>
                 <div className="profileTraitList">
+                  {/* Talent Rank Promotion */}
                   <div className="profileTraitItem">
-                    <div className="profileTraitTitle" style={{ color: rc }}>
-                      ✨ พรสวรรค์ ({r.i} {r.n})
+                    <div className="cultivHeadRow">
+                      <div className="profileTraitTitle" style={{ color: rc }}>
+                        ✨ พรสวรรค์: {r.i} {r.n} (×{r.m})
+                      </div>
+                      {(d.r ?? 0) < 3 ? (() => {
+                        const curR = Math.max(0, Math.min(2, d.r ?? 0));
+                        const nextR = (curR + 1) as 1 | 2 | 3;
+                        const rankCost = DISCIPLE_RANK_COSTS[curR];
+                        const canRank = gems >= rankCost.gems && matEs >= rankCost.es;
+                        return (
+                          <button
+                            type="button"
+                            className={`btn sm cultivActBtn${canRank ? '' : ' sec'}`}
+                            disabled={!canRank}
+                            onClick={() => {
+                              engine.promoteDiscipleRank(vsIdx);
+                              onRefresh();
+                            }}
+                          >
+                            ⬆️ {RT[nextR].i} {RT[nextR].n} ({rankCost.gems}🪙·{rankCost.es}🔮)
+                          </button>
+                        );
+                      })() : (
+                        <span className="cultivMaxTag">✨ ระดับสูงสุด</span>
+                      )}
                     </div>
                     <div className="profileTraitDesc">
-                      {r.t || 'ระดับทั่วไป — สามารถฝึกฝน เก็บเลเวล ทะลวงขั้น และสวมยุทธภัณฑ์เพิ่มพลังได้'}
+                      {r.t || 'ระดับเริ่มต้น — ใช้ 🪙 และ 🔮 เพื่อเลื่อนขั้นพรสวรรค์เพิ่มพลังพื้นฐานได้แน่นอน'}
                     </div>
                   </div>
+
+                  {/* Deterministic Physique Selector */}
                   <div className="profileTraitItem">
-                    <div className="profileTraitTitle" style={{ color: d.p != null ? '#ffd26a' : '#cbb68a' }}>
-                      {d.p != null ? `${PI[d.p]} กายา${PH[d.p]}` : '🧬 กายาปกติ'}
+                    <div className="cultivHeadRow">
+                      <div className="profileTraitTitle" style={{ color: d.p != null ? '#ffd26a' : '#cbb68a' }}>
+                        {d.p != null ? `${PI[d.p]} กายา${PH[d.p]}` : '🧬 กายาปกติ (เลือกปลุกได้)'}
+                      </div>
+                      <span className="cultivCostHint">หลอมกายา {DISCIPLE_PHYSIQUE_COST}🪙</span>
                     </div>
-                    <div className="profileTraitDesc">
-                      {d.p != null ? PHD[d.p] : 'ไม่มีกายาพิเศษเฉพาะตัว'}
+                    <div className="profileTraitDesc" style={{ marginBottom: 4 }}>
+                      {d.p != null ? PHD[d.p] : 'เลือกหลอม 1 ใน 4 กายาพิเศษด้านล่างเพื่อรับบัฟถาวร'}
+                    </div>
+                    <div className="cultivGrid is4">
+                      {([0, 1, 2, 3] as const).map((pIdx) => {
+                        const isOn = d.p === pIdx;
+                        const canPay = gems >= DISCIPLE_PHYSIQUE_COST;
+                        return (
+                          <button
+                            key={pIdx}
+                            type="button"
+                            className={`cultivBtn${isOn ? ' on' : ''}`}
+                            disabled={isOn || !canPay}
+                            title={`${PI[pIdx]} กายา${PH[pIdx]}: ${PHD[pIdx]}`}
+                            onClick={() => {
+                              engine.setDisciplePhysique(vsIdx, pIdx);
+                              onRefresh();
+                            }}
+                          >
+                            {PI[pIdx]} {PH[pIdx]}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
-                  <div className="profileTraitItem">
-                    <div className="profileTraitTitle" style={{ color: d.ln >= 0 ? '#9be8ff' : '#d8c9a8' }}>
-                      🔮 สายพลัง ({lnInfo})
+
+                  {/* Deterministic Lineage Awakener / Switcher */}
+                  <div className={`profileTraitItem${d.lv >= 10 && d.ln < 0 ? ' isPulseChoice' : ''}`}>
+                    <div className="cultivHeadRow">
+                      <div className="profileTraitTitle" style={{ color: d.ln >= 0 ? '#9be8ff' : '#ffd875' }}>
+                        🔮 สายพลัง ({lnInfo})
+                      </div>
+                      <span className="cultivCostHint">
+                        {d.lv < 10
+                          ? `Lv.${d.lv}/10`
+                          : d.ln < 0
+                          ? '🎁 ปลุกสายแรก ฟรี!'
+                          : `เปลี่ยนสาย ${DISCIPLE_LINEAGE_SWITCH_COST.gems}🪙·${DISCIPLE_LINEAGE_SWITCH_COST.es}🔮`}
+                      </span>
                     </div>
-                    <div className="profileTraitDesc">{LND[d.ln]}</div>
+                    <div className="profileTraitDesc" style={{ marginBottom: d.lv >= 10 ? 4 : 0 }}>
+                      {LND[d.ln]} · ท่าพื้นฐาน: {weaponProfile.label}
+                    </div>
+                    {d.lv >= 10 && (
+                      <div className="cultivGrid is5">
+                        {([0, 1, 2, 3, 4] as const).map((lnIdx) => {
+                          const isOn = d.ln === lnIdx;
+                          const canPay =
+                            d.ln < 0 ||
+                            (gems >= DISCIPLE_LINEAGE_SWITCH_COST.gems &&
+                              matEs >= DISCIPLE_LINEAGE_SWITCH_COST.es);
+                          return (
+                            <button
+                              key={lnIdx}
+                              type="button"
+                              className={`cultivBtn${isOn ? ' on' : ''}`}
+                              disabled={isOn || !canPay}
+                              title={`${LN[lnIdx].i} ${LN[lnIdx].n}: ${LND[lnIdx]}`}
+                              onClick={() => {
+                                engine.chooseDiscipleLineage(vsIdx, lnIdx);
+                                onRefresh();
+                              }}
+                            >
+                              {LN[lnIdx].i} {LN[lnIdx].n.replace('สาย', '')}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1343,81 +1284,146 @@ export function DiscipleDetailModal({
               <div className="cardSection isTight profileGrow">
                 <div className="cardSecHead">
                   <span>
-                    🎒 ยุทธภัณฑ์ ({eqCount}/5 · ⚡{totalGearScore})
+                    🛡️ ชุด &amp; อาวุธประจำตัว (⚡{totalGearScore.toLocaleString('en')})
                   </span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     <button
                       type="button"
-                      className="btn sm"
+                      className={`btn sm${hasAnyUpgradableSlot ? '' : ' sec'}`}
                       style={{ margin: 0, padding: '1px 7px', fontSize: 9.5 }}
+                      disabled={!hasAnyUpgradableSlot}
+                      title="ใช้วัตถุดิบและเหรียญอัปเกรดช่องที่เลเวลต่ำสุดอัตโนมัติ"
                       onClick={() => {
-                        engine.autoEquip(vsIdx);
+                        engine.autoUpgradeGear(vsIdx);
                         onRefresh();
                       }}
                     >
-                      ⚡ ใส่ดีสุด
+                      🔨 อัปเกรดอัตโนมัติ
                     </button>
                     <button
                       type="button"
                       className="btn sec sm"
                       style={{ margin: 0, padding: '1px 7px', fontSize: 9.5 }}
-                      onClick={() => onOpenGearPicker(activeGearSlot)}
+                      onClick={() => onOpenGearPicker('weapon')}
                     >
-                      🎲 หอสุ่ม
+                      🎲 สุ่มอาวุธ
                     </button>
                   </div>
                 </div>
 
+                <div className="profileMatBar" title="วัตถุดิบที่มีสำหรับอัปเกรดชุดและอาวุธ">
+                  <span>
+                    🪙 <b>{fmtCompact(gems)}</b>
+                  </span>
+                  <span>
+                    🦴 <b>{fmtCompact(matB)}</b>
+                  </span>
+                  <span>
+                    🐺 <b>{fmtCompact(matH)}</b>
+                  </span>
+                  <span>
+                    🧪 <b>{fmtCompact(matD)}</b>
+                  </span>
+                  <span>
+                    🔮 <b>{fmtCompact(matEs)}</b>
+                  </span>
+                </div>
+
                 <div className="profileGearList">
                   {GEAR_SLOTS.map((sl) => {
-                    const it = d.eq?.[sl];
-                    const bc = it ? GEAR_RARITY_COLOR[it.rarity] : '#7a5620';
-                    const curScore = it ? gearScore(it) : 0;
-                    const slotItems = invAll.filter((bagIt) => bagIt.slot === sl);
-                    const hasUpgrade = slotItems.some(
-                      (bagIt) => canEquipGear(d, bagIt).ok && gearScore(bagIt) > curScore
-                    );
+                    const it = d.eq![sl]!;
+                    const bc = GEAR_RARITY_COLOR[it.rarity];
+                    const upCost = getGearUpgradeCost(it, sl);
+                    const affordable = canAffordUpgrade(upCost);
+                    const isWeaponSlot = sl === 'weapon';
+                    const nextLv = (it.lv || 1) + 1;
+                    const promoteHint = upCost.willPromote
+                      ? ` → เลื่อนขั้น [${GEAR_RARITY_NAME[Math.min(3, it.rarity + 1) as 0 | 1 | 2 | 3]}]`
+                      : '';
 
                     return (
-                      <div key={sl} className="profileGearRow" style={{ borderColor: it ? bc : undefined }}>
+                      <div key={sl} className="profileGearRow" style={{ borderColor: bc }}>
                         <GearArtwork
                           item={it}
                           slot={sl}
                           ln={d.ln}
                           className="isProfileRow"
-                          muted={!it}
                         />
                         <div className="profileGearInfo">
                           <div className="profileGearTop">
                             <span className="profileGearSlotLbl">{GEAR_SLOT_SHORT[sl]}:</span>
-                            <b style={{ color: it ? bc : '#a8946e' }}>
-                              {it ? it.name : `ว่าง (ในคลัง ${slotItems.length})`}
-                            </b>
-                            {it && (
-                              <span className="profileGearRar" style={{ color: bc }}>
-                                [{GEAR_RARITY_NAME[it.rarity]}]
-                              </span>
-                            )}
+                            <b style={{ color: bc }}>{it.name}</b>
+                            <span className="profileGearLv">Lv.{it.lv || 1}</span>
+                            <span className="profileGearRar" style={{ color: bc }}>
+                              [{GEAR_RARITY_NAME[it.rarity]}]
+                            </span>
                           </div>
-                          <div className="profileGearStats">
-                            {it
-                              ? formatGearStats(it.stats)
-                              : sl === 'weapon'
-                              ? `ใส่อาวุธตรงสาย${d.ln >= 0 ? LN[d.ln].n.replace('สาย', '') : 'พลัง'}`
-                              : 'เกราะใส่ร่วมกันได้ทุกสาย'}
+                          <div className="profileGearSubLine">
+                            <span className="profileGearStats">
+                              {formatGearStats(it.stats)}
+                              {isWeaponSlot ? ` · ${weaponProfile.label}` : ''}
+                            </span>
+                            <span className="profileGearCost">
+                              {upCost.gems > 0 && (
+                                <span className={gems >= upCost.gems ? 'isOk' : 'isLack'}>
+                                  🪙{upCost.gems}
+                                </span>
+                              )}
+                              {upCost.b > 0 && (
+                                <span className={matB >= upCost.b ? 'isOk' : 'isLack'}>
+                                  🦴{upCost.b}
+                                </span>
+                              )}
+                              {upCost.h > 0 && (
+                                <span className={matH >= upCost.h ? 'isOk' : 'isLack'}>
+                                  🐺{upCost.h}
+                                </span>
+                              )}
+                              {upCost.d > 0 && (
+                                <span className={matD >= upCost.d ? 'isOk' : 'isLack'}>
+                                  🧪{upCost.d}
+                                </span>
+                              )}
+                              {upCost.es > 0 && (
+                                <span className={matEs >= upCost.es ? 'isOk' : 'isLack'}>
+                                  🔮{upCost.es}
+                                </span>
+                              )}
+                            </span>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          className={`btn sm profileGearBtn${hasUpgrade ? ' isUp' : it ? ' sec' : ''}`}
-                          onClick={() => {
-                            setBagPage(0);
-                            setSelectedBagId(null);
-                            setGearPickerSlot(sl);
-                          }}
-                        >
-                          {hasUpgrade ? '▲ เปลี่ยน' : it ? 'เปลี่ยน' : 'สวมใส่'}
-                        </button>
+
+                        <div className="profileGearActs">
+                          <button
+                            type="button"
+                            className={`btn sm profileGearBtn${
+                              affordable ? (upCost.willPromote ? ' isPromote' : ' isUp') : ' sec'
+                            }`}
+                            disabled={!affordable}
+                            title={`อัปเกรดเป็น Lv.${nextLv}${promoteHint}`}
+                            onClick={() => {
+                              engine.upgradeGearSlot(vsIdx, sl);
+                              onRefresh();
+                            }}
+                          >
+                            {upCost.willPromote ? '✨ เลื่อนขั้น' : '🔨 อัป'}
+                          </button>
+
+                          {isWeaponSlot && (
+                            <button
+                              type="button"
+                              className={`btn sm profileGearBtn${hasBetterWeaponInBag ? ' isUp' : ' sec'}`}
+                              title={`เลือกเปลี่ยนอาวุธในคลัง (${bagWeapons.length} ชิ้น)`}
+                              onClick={() => {
+                                setBagPage(0);
+                                setSelectedBagId(null);
+                                setWeaponPickerOpen(true);
+                              }}
+                            >
+                              {hasBetterWeaponInBag ? '▲ เปลี่ยน' : 'เปลี่ยน'}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -1426,88 +1432,73 @@ export function DiscipleDetailModal({
             </div>
           </div>
 
-          {/* Bag Picker Overlay when clicking สวมใส่ / เปลี่ยน on any gear row */}
-          {gearPickerSlot && (
-            <div className="detailInspectBackdrop" onClick={() => setGearPickerSlot(null)}>
+          {/* Weapon Picker Overlay when clicking เปลี่ยน on Weapon row */}
+          {weaponPickerOpen && (
+            <div className="detailInspectBackdrop" onClick={() => setWeaponPickerOpen(false)}>
               <div className="detailInspectSheet" onClick={(e) => e.stopPropagation()}>
                 <div className="detailInspectHead">
                   <b>
-                    {GEAR_SLOT_ICON[activeGearSlot]} เลือกสวม{GEAR_SLOT_LABEL[activeGearSlot]}
+                    ⚔️ เลือกเปลี่ยนอาวุธ ({d.ln >= 0 ? LN[d.ln].n : 'ศิษย์ใหม่'})
                   </b>
                   <button
                     type="button"
                     className="btn sec sm detailInspectClose"
-                    onClick={() => setGearPickerSlot(null)}
+                    onClick={() => setWeaponPickerOpen(false)}
                   >
                     ✕ ปิด
                   </button>
-                </div>
-
-                <div className="detailInspectTabs">
-                  {GEAR_SLOTS.map((sl) => (
-                    <button
-                      key={sl}
-                      type="button"
-                      className={activeGearSlot === sl ? 'on' : ''}
-                      onClick={() => {
-                        setBagPage(0);
-                        setSelectedBagId(null);
-                        setGearPickerSlot(sl);
-                      }}
-                    >
-                      {GEAR_SLOT_ICON[sl]} {GEAR_SLOT_SHORT[sl]}
-                    </button>
-                  ))}
                 </div>
 
                 <div
                   className="eqInspectBox"
                   style={{
                     marginBottom: 0,
-                    borderColor: inspectedItem ? GEAR_RARITY_COLOR[inspectedItem.rarity] : undefined,
+                    borderColor: inspectedWeapon ? GEAR_RARITY_COLOR[inspectedWeapon.rarity] : undefined,
                   }}
                 >
-                  {inspectedItem ? (
+                  {inspectedWeapon ? (
                     <>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                          <GearArtwork item={inspectedItem} slot={activeGearSlot} ln={d.ln} className="isInspectSm" />
+                          <GearArtwork item={inspectedWeapon} slot="weapon" ln={d.ln} className="isInspectSm" />
                           <b
                             style={{
-                              color: GEAR_RARITY_COLOR[inspectedItem.rarity],
+                              color: GEAR_RARITY_COLOR[inspectedWeapon.rarity],
                               whiteSpace: 'nowrap',
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
                             }}
                           >
-                            {inspectedItem.name} [{GEAR_RARITY_NAME[inspectedItem.rarity]}]
+                            {inspectedWeapon.name} Lv.{inspectedWeapon.lv || 1} [{GEAR_RARITY_NAME[inspectedWeapon.rarity]}]
                           </b>
                         </div>
-                        <button
-                          type="button"
-                          className="btn sec sm"
-                          style={{ margin: 0, padding: '2px 8px', fontSize: 10, flexShrink: 0 }}
-                          onClick={() => {
-                            engine.unequipGear(vsIdx, activeGearSlot);
-                            onRefresh();
-                          }}
-                        >
-                          ถอดออก
-                        </button>
+                        {canUnequipCurWeapon && (
+                          <button
+                            type="button"
+                            className="btn sec sm"
+                            style={{ margin: 0, padding: '2px 8px', fontSize: 10, flexShrink: 0 }}
+                            onClick={() => {
+                              engine.unequipGear(vsIdx, 'weapon');
+                              onRefresh();
+                            }}
+                          >
+                            ถอดเก็บคลัง
+                          </button>
+                        )}
                       </div>
                       <div style={{ color: '#fff3c4', marginTop: 1, fontSize: 10 }}>
-                        {formatGearStats(inspectedItem.stats)}
+                        {formatGearStats(inspectedWeapon.stats)} · ท่าพื้นฐาน: {weaponProfile.label}
                       </div>
                     </>
                   ) : (
                     <div style={{ textAlign: 'center', opacity: 0.78, fontSize: 10.5 }}>
-                      ช่อง {GEAR_SLOT_ICON[activeGearSlot]} {GEAR_SLOT_LABEL[activeGearSlot]} ยังว่าง
+                      ยังไม่มีอาวุธสวมใส่
                     </div>
                   )}
                 </div>
 
                 <div className="cardSecHead" style={{ marginBottom: 0, borderBottom: 0, paddingBottom: 0 }}>
-                  <span>📦 ในคลัง ({bagForSlot.length})</span>
+                  <span>⚔️ อาวุธในคลัง ({bagWeapons.length})</span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                     {bagTotalPages > 1 && (
                       <div className="inlinePager">
@@ -1536,16 +1527,16 @@ export function DiscipleDetailModal({
                       type="button"
                       className="btn sec sm"
                       style={{ margin: 0, padding: '2px 8px', fontSize: 10 }}
-                      onClick={() => onOpenGearPicker(activeGearSlot)}
+                      onClick={() => onOpenGearPicker('weapon')}
                     >
-                      🎲 หอสุ่ม
+                      🎲 สุ่มอาวุธ
                     </button>
                   </div>
                 </div>
 
-                {bagForSlot.length === 0 ? (
+                {bagWeapons.length === 0 ? (
                   <div style={{ fontSize: 10.5, opacity: 0.78, textAlign: 'center', padding: '6px 4px' }}>
-                    ยังไม่มี{GEAR_SLOT_SHORT[activeGearSlot]}ในคลัง — กดปุ่ม &quot;🎲 หอสุ่ม&quot; เพื่อสุ่มเพิ่ม
+                    ยังไม่มีอาวุธสำรองในคลัง — กดปุ่ม &quot;🎲 สุ่มอาวุธ&quot; เพื่อสุ่มเพิ่ม
                   </div>
                 ) : (
                   <>
@@ -1564,23 +1555,25 @@ export function DiscipleDetailModal({
                           );
                         }
                         const check = canEquipGear(d, it);
-                        const rc2 = GEAR_RARITY_COLOR[it.rarity];
+                        const isSealed = Boolean(it.sealed);
+                        const sealTier = it.sealTier ?? 'normal';
+                        const rc2 = isSealed ? SEAL_TIER_COLOR[sealTier] : GEAR_RARITY_COLOR[it.rarity];
                         const score = gearScore(it);
-                        const curScore = inspectedItem ? gearScore(inspectedItem) : 0;
-                        const isUp = check.ok && score > curScore;
+                        const curScore = inspectedWeapon ? gearScore(inspectedWeapon) : 0;
+                        const isUp = !isSealed && check.ok && score > curScore;
                         const isSel = selectedBagItem?.id === it.id;
                         const itemEl = it.element ? FORGE_ELEMENT_MAP[it.element] : null;
-                        const reqLn = it.slot === 'weapon' && it.ln != null ? LN[it.ln] : null;
+                        const reqLn = it.ln != null ? LN[it.ln] : null;
 
                         return (
                           <button
                             key={it.id}
                             type="button"
-                            className={`vaultSlot isMini rarity-${it.rarity}${isSel ? ' isSelected' : ''}${
-                              !check.ok ? ' isLocked' : ''
-                            }`}
+                            className={`vaultSlot isMini rarity-${it.rarity}${isSealed ? ' isSealedSlot' : ''}${
+                              isSel ? ' isSelected' : ''
+                            }${!check.ok ? ' isLocked' : ''}`}
                             style={{ '--rar-color': rc2 } as CSSProperties}
-                            title={`${it.name} · พลัง ${score}`}
+                            title={isSealed ? `${it.name} · รอเลือกเจ้าของ` : `${it.name} · พลัง ${score}`}
                             onClick={() => setSelectedBagId(it.id)}
                           >
                             <div className="vaultSlotTop">
@@ -1589,6 +1582,8 @@ export function DiscipleDetailModal({
                               </span>
                               {!check.ok ? (
                                 <span className="vaultSlotMark isLock">🔒</span>
+                              ) : isSealed ? (
+                                <span className="vaultSlotMark isSeal">🔮</span>
                               ) : isUp ? (
                                 <span className="vaultSlotMark isUp">▲</span>
                               ) : null}
@@ -1600,7 +1595,9 @@ export function DiscipleDetailModal({
                               <span className="vaultSlotName" style={{ color: rc2 }}>
                                 {it.name}
                               </span>
-                              <span className="vaultSlotPower">⚡{score}</span>
+                              <span className="vaultSlotPower">
+                                {isSealed ? 'ผนึก' : `⚡${score}`}
+                              </span>
                             </div>
                           </button>
                         );
@@ -1610,11 +1607,21 @@ export function DiscipleDetailModal({
                     {selectedBagItem &&
                       (() => {
                         const selCheck = canEquipGear(d, selectedBagItem);
-                        const selRc = GEAR_RARITY_COLOR[selectedBagItem.rarity];
+                        const selSealed = Boolean(selectedBagItem.sealed);
+                        const selSealTier = selectedBagItem.sealTier ?? 'normal';
+                        const selRc = selSealed
+                          ? SEAL_TIER_COLOR[selSealTier]
+                          : GEAR_RARITY_COLOR[selectedBagItem.rarity];
                         const selScore = gearScore(selectedBagItem);
-                        const curScore = inspectedItem ? gearScore(inspectedItem) : 0;
+                        const curScore = inspectedWeapon ? gearScore(inspectedWeapon) : 0;
                         const diff = selScore - curScore;
                         const salvageVal = gearSalvageValue(selectedBagItem);
+                        const selResonated = Boolean(
+                          selSealed &&
+                            selectedBagItem.element &&
+                            d.ln >= 0 &&
+                            LINEAGE_ARMOR_ELEMENT[d.ln] === selectedBagItem.element
+                        );
 
                         return (
                           <div
@@ -1634,16 +1641,22 @@ export function DiscipleDetailModal({
                                 {selectedBagItem.name}
                               </span>
                               <span className="vaultInspectRar" style={{ color: selRc }}>
-                                {GEAR_RARITY_NAME[selectedBagItem.rarity]} · พลัง {selScore}
+                                {selSealed
+                                  ? `${SEAL_TIER_LABEL[selSealTier]} · ลุ้นระดับตอนใส่`
+                                  : `${GEAR_RARITY_NAME[selectedBagItem.rarity]} · พลัง ${selScore}`}
                               </span>
                             </div>
-                            <div className="detailBagStats">{formatGearStats(selectedBagItem.stats)}</div>
+                            <div className="detailBagStats">
+                              {selSealed
+                                ? '🔮 ยังผนึกอยู่ — กดสวมใส่เพื่อทำพิธีอาวุธเลือกเจ้าของ & ลุ้นระดับ [วิญญาณ / ล้ำค่า / เซียน]'
+                                : formatGearStats(selectedBagItem.stats)}
+                            </div>
                             <div className="detailBagFoot">
                               <span
                                 className={`forgeCmp ${
                                   !selCheck.ok
                                     ? 'isBlocked'
-                                    : !inspectedItem || diff > 0
+                                    : selSealed || !inspectedWeapon || diff > 0
                                     ? 'isUp'
                                     : diff < 0
                                     ? 'isDown'
@@ -1652,7 +1665,11 @@ export function DiscipleDetailModal({
                               >
                                 {!selCheck.ok
                                   ? `🔒 ${selCheck.reason}`
-                                  : !inspectedItem
+                                  : selSealed
+                                  ? selResonated
+                                    ? '✨ พ้องธาตุ! โอกาสเลื่อนขั้นสูงตอนปลุกพลัง'
+                                    : '✨ พร้อมเลือกเจ้าของ (ระดับ วิญญาณ~เซียน)'
+                                  : !inspectedWeapon
                                   ? `✨ ช่องว่าง (+${selScore})`
                                   : diff > 0
                                   ? `▲ แกร่งกว่าเดิม +${diff}`
@@ -1667,11 +1684,31 @@ export function DiscipleDetailModal({
                                   disabled={!selCheck.ok}
                                   title={selCheck.reason}
                                   onClick={() => {
-                                    engine.equipGear(vsIdx, selectedBagItem.id);
+                                    const res = engine.equipGearWithAwaken(
+                                      vsIdx,
+                                      selectedBagItem.id,
+                                      false
+                                    );
+                                    if (res.ok && res.wasSealed && res.item) {
+                                      setWeaponPickerOpen(false);
+                                      setAwakenData({
+                                        vsIdx,
+                                        disciple: d,
+                                        eid: engine.sect.eid(v),
+                                        item: res.item,
+                                        sealTier: res.sealTier,
+                                        resonated: res.resonated,
+                                        prevScore: res.prevScore,
+                                      });
+                                    }
                                     onRefresh();
                                   }}
                                 >
-                                  {inspectedItem ? 'สลับใส่' : 'สวมใส่'}
+                                  {selSealed
+                                    ? '⚔️ ปลุก & สวมใส่'
+                                    : inspectedWeapon
+                                    ? 'สลับใส่'
+                                    : 'สวมใส่'}
                                 </button>
                                 <button
                                   type="button"
@@ -1745,6 +1782,10 @@ export function DiscipleDetailModal({
           </button>
         </div>
       </div>
+
+      {awakenData && (
+        <WeaponAwakenModal data={awakenData} onClose={() => setAwakenData(null)} />
+      )}
     </div>
   );
 }
@@ -1755,8 +1796,9 @@ interface BuildingsModalProps {
   onRefresh: () => void;
 }
 
-const NB_ORDER = [35, 36, 37, 38, 39, 40];
+const NB_ORDER = [4, 35, 36, 37, 38, 39, 40];
 const NB_META: Record<number, { n: string; d: string }> = {
+  4: { n: '📦 คลังเก็บของสำนัก', d: 'เก็บทรัพยากรรวมที่เดียว & เพิ่มความจุ 🪵🪨🟤💧 +25/ขั้น' },
   35: { n: '🌿 แปลงสมุนไพรวิญญาณ', d: 'ผลิต 🪙 อัตโนมัติทุกวินาที' },
   36: { n: '🦴 ตลาดค้าชิ้นส่วนอสูร', d: 'ขายกระดูก/หนัง/ดีอสูรได้แพงขึ้น' },
   37: { n: '⚗️ โรงปรุงโอสถ', d: 'ยาทะลวงขั้นถูกลง ศิษย์ได้ EXP เพิ่ม' },
@@ -2099,8 +2141,8 @@ export function MasterDetailModal({
                 </small>
               </button>
               <button type="button" className="cmdBtn" onClick={onOpenRecruit}>
-                <span>🎲 สุ่มรับศิษย์</span>
-                <small>{engine.sect.q > 0 ? `คิวฟรี ${engine.sect.q}` : 'เชิญศิษย์ใหม่'}</small>
+                <span>📜 รับศิษย์ &amp; ชาวบ้าน</span>
+                <small>{engine.sect.q > 0 ? `คิวฟรี ${engine.sect.q}` : 'ต้อนรับคนเข้าสำนัก'}</small>
               </button>
               <button
                 type="button"
