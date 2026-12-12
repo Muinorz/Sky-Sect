@@ -625,7 +625,7 @@ export default function App() {
             >
               <span className="ic">⚙️</span>
               <span>จัดการ</span>
-              <span className="co">{engine?.sect.st.raid ? '⚔️ ลุย' : '🏠 พัก'}</span>
+              <span className="co">เกาะ {(engine?.world.stage ?? 0) + 1}/5</span>
             </button>
           </div>
         </>
@@ -653,7 +653,7 @@ export default function App() {
                   <b>1. บังคับกล้อง 3D:</b> กดปุ่ม <b>✋ ย้าย / 🔄 หมุน</b> มุมขวาล่างเพื่อสลับโหมดลาก (หรือคลิกขวา/Shift+ลาก) · ถ่างนิ้ว/ลูกกลิ้งเพื่อซูม · แตะคนหรือตึกเพื่อดูข้อมูล
                 </div>
                 <div>
-                  <b>2. ศิษย์ ชาวบ้าน &amp; สายพลัง (ไม่สุ่มเกลือ):</b> กด <b>รับศิษย์ &amp; ชาวบ้าน</b> เพื่อรับคนเข้าสำนักตรงๆ ทุกคนเริ่มเท่าเทียมกัน จากนั้นไปเลื่อนขั้น ⚪→🟡, เลือกกายา/นิสัย, ฝึกทักษะ, และเลือก 1 ใน 5 สายพลัง (กระบี่, กายา, ธาตุ, โอสถ, ค่ายกล) ที่ Lv.10 ได้เองในหน้าโปรไฟล์
+                  <b>2. ศิษย์ ชาวบ้าน &amp; สายพลัง (ไม่สุ่มเกลือ):</b> กด <b>รับศิษย์ &amp; ชาวบ้าน</b> เพื่อรับคนเข้าสำนักตรงๆ ทุกคนเริ่มเท่าเทียมกัน จากนั้นไปเลื่อนขั้น ⚪→🟡, ปรับนิสัยชาวบ้าน, ฝึกทักษะ, และเลือก 1 ใน 5 สายพลัง (กระบี่, กายา, ธาตุ, โอสถ, ค่ายกล) ที่ Lv.10 ได้เองในหน้าโปรไฟล์
                 </div>
                 <div>
                   <b>3. อาวุธและชุดประจำสาย:</b> ใช้ 🪙 หรือ 🔮 <b>สุ่มอาวุธ</b> หลากสไตล์ที่หอหลอมศาสตรา (เปลี่ยนท่าโจมตีพื้นฐานตามอาวุธ) และฟาร์มวัตถุดิบจากเกาะอสูรมาอัปเกรด <b>อาวุธ/หมวก/เกราะ/รองเท้า/กำไล</b> ประจำตัวศิษย์ทั้ง 5 ช่องในหน้าข้อมูลศิษย์
@@ -827,11 +827,6 @@ export default function App() {
         <MasterDetailModal
           engine={engine}
           eraText={hud.eraText}
-          onOpenRoster={(category = 'all') => setModal({ type: 'roster', category })}
-          onOpenRecruit={() => setModal({ type: 'recruit' })}
-          onOpenManage={() => setModal({ type: 'manage' })}
-          onOpenBuildings={() => setModal({ type: 'buildings' })}
-          onRefresh={forceRefresh}
           onClose={() => closeModal(false)}
         />
       )}
@@ -864,7 +859,6 @@ export default function App() {
         <ManageModal
           engine={engine}
           initialTab={modal.initialTab}
-          onOpenGear={() => setModal({ type: 'gear', targetVsIdx: null, slotFilter: 'weapon' })}
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
         />

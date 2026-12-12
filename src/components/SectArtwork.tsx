@@ -57,7 +57,6 @@ export function CharacterPortrait({
     disciple?.t,
     disciple?.ln,
     disciple?.g,
-    disciple?.r,
     disciple?.name,
     eqSig,
     vsIdx,
@@ -150,19 +149,19 @@ function FallbackGearSvg({
       if (style === 'bow_runic' || style === 'crossbow_dragon' || (!style && ln === 4)) return 'bow';
       if (style === 'shield_captain') return 'shield_star';
       if (style === 'shield_xianxia' || (!style && ln === 1)) return 'shield_dragon';
+      if (style === 'gourd_jade' || (!style && ln === 3)) return 'gourd';
+      if (style === 'censer_lotus') return 'censer';
+      if (style === 'bell_spirit') return 'bell';
+      if (style === 'scroll_alchemy') return 'scroll';
+      if (style === 'wand_life') return 'herb_branch';
+      if (style === 'fan_phoenix') return 'fan';
+      if (style === 'trident_abyss') return 'trident';
       if (
         style === 'staff_lotus' ||
         style === 'scepter_loki' ||
         style === 'wand_elder' ||
-        style === 'wand_life' ||
-        style === 'gourd_jade' ||
-        style === 'fan_phoenix' ||
-        style === 'trident_abyss' ||
-        style === 'censer_lotus' ||
-        style === 'bell_spirit' ||
-        style === 'scroll_alchemy' ||
         style === 'compass_bagua' ||
-        (!style && (ln === 2 || ln === 3))
+        (!style && ln === 2)
       ) {
         return 'staff';
       }
@@ -202,6 +201,58 @@ function FallbackGearSvg({
         <g transform="rotate(28 32 32)">
           <rect x="30" y="20" width="4" height="36" rx="2" fill={`url(#${goldId})`} />
           <circle cx="32" cy="17" r="7" fill={`url(#${coreId})`} stroke={`url(#${goldId})`} strokeWidth="2" />
+        </g>
+      )}
+      {visualType === 'fan' && (
+        <g transform="rotate(-18 32 34)">
+          <path d="M12 24 C20 12 44 12 52 24 L34 45 L30 45 Z" fill={`url(#${coreId})`} stroke={`url(#${goldId})`} strokeWidth="2" />
+          <rect x="30" y="43" width="4" height="12" rx="1.5" fill={`url(#${goldId})`} />
+        </g>
+      )}
+      {visualType === 'trident' && (
+        <g transform="rotate(28 32 32)">
+          <rect x="30" y="22" width="4" height="34" rx="2" fill={`url(#${goldId})`} />
+          <path d="M22 26 L22 14 M32 24 L32 8 M42 26 L42 14 M22 24 L42 24" stroke={`url(#${coreId})`} strokeWidth="3.2" strokeLinecap="round" fill="none" />
+        </g>
+      )}
+      {visualType === 'gourd' && (
+        <g transform="rotate(-14 32 32)">
+          <rect x="29" y="10" width="6" height="6" rx="2" fill={`url(#${goldId})`} />
+          <circle cx="32" cy="23" r="8" fill="#46a87c" stroke={`url(#${goldId})`} strokeWidth="2" />
+          <circle cx="32" cy="40" r="12" fill="#2c8c6c" stroke={`url(#${goldId})`} strokeWidth="2.4" />
+          <line x1="21" y1="30" x2="43" y2="30" stroke="#e45468" strokeWidth="3" strokeLinecap="round" />
+        </g>
+      )}
+      {visualType === 'herb_branch' && (
+        <g transform="rotate(24 32 32)">
+          <path d="M31 54 C30 39 36 27 28 13" fill="none" stroke="#704a2b" strokeWidth="4" strokeLinecap="round" />
+          <ellipse cx="23" cy="22" rx="6" ry="3" transform="rotate(-35 23 22)" fill="#4ed48c" />
+          <ellipse cx="38" cy="18" rx="6" ry="3" transform="rotate(28 38 18)" fill="#6af0a4" />
+          <circle cx="28" cy="13" r="5" fill="#ff94c8" stroke="#fff2b8" strokeWidth="1.4" />
+        </g>
+      )}
+      {visualType === 'censer' && (
+        <g>
+          <path d="M20 22 Q32 10 44 22" fill="none" stroke={`url(#${goldId})`} strokeWidth="2.6" />
+          <line x1="23" y1="22" x2="25" y2="33" stroke={`url(#${goldId})`} strokeWidth="1.6" />
+          <line x1="41" y1="22" x2="39" y2="33" stroke={`url(#${goldId})`} strokeWidth="1.6" />
+          <path d="M20 34 C20 46 25 51 32 51 C39 51 44 46 44 34 Z" fill="#4aa888" stroke={`url(#${goldId})`} strokeWidth="2.2" />
+          <circle cx="32" cy="30" r="4" fill="#ffa8d4" />
+        </g>
+      )}
+      {visualType === 'bell' && (
+        <g>
+          <rect x="30" y="39" width="4" height="16" rx="2" fill={`url(#${goldId})`} />
+          <path d="M20 36 L24 18 C25 14 39 14 40 18 L44 36 Z" fill={`url(#${goldId})`} stroke="#fff3c4" strokeWidth="1.6" />
+          <circle cx="32" cy="38" r="3.5" fill={`url(#${coreId})`} />
+        </g>
+      )}
+      {visualType === 'scroll' && (
+        <g transform="rotate(-16 32 32)">
+          <rect x="18" y="16" width="28" height="32" rx="2" fill="#f9eed2" stroke={`url(#${goldId})`} strokeWidth="2" />
+          <rect x="15" y="13" width="34" height="5" rx="2.5" fill={`url(#${goldId})`} />
+          <rect x="15" y="46" width="34" height="5" rx="2.5" fill={`url(#${goldId})`} />
+          <circle cx="32" cy="32" r="6" fill="#44c490" fillOpacity="0.65" />
         </g>
       )}
       {visualType === 'shield_dragon' && (

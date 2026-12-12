@@ -7,20 +7,16 @@ import {
   CP,
   DISCIPLE_LINEAGE_SWITCH_COST,
   DISCIPLE_NAMES,
-  DISCIPLE_PHYSIQUE_COST,
-  DISCIPLE_RANK_COSTS,
   LINEAGE_ARENA,
   LINEAGE_KITS,
   LN,
   LN_MOVES,
   MV,
   NB,
-  PH,
-  PI,
   RSB,
   RSM,
-  RT,
   TC,
+  TN,
   WORKER_SPECIALTIES,
   ZCOLS,
   getWorkerCraftRank,
@@ -246,15 +242,16 @@ export class SectSystem {
       this.st.v3 = 1;
       this.st.raid = 1;
     }
-    if (!this.st.v6) {
-      this.st.v6 = 1;
-      (this.st.dis || []).forEach((d) => {
-        if (d && d.p === 2 && d.s) {
-          d.s[0] *= 1.35;
-          d.hp = d.s[0];
-        }
-      });
-    }
+    this.st.v6 = 1;
+    (this.st.dis || []).forEach((d) => {
+      if (!d) return;
+      const legacy = d as DiscipleData & { p?: number };
+      if (legacy.p === 2 && d.s) {
+        d.s[0] = Math.round((d.s[0] / 1.35) * 10) / 10;
+        d.hp = Math.min(d.hp, d.s[0]);
+      }
+      if ('p' in legacy) delete legacy.p;
+    });
     if (!this.st.v5) {
       this.st.v5 = 1;
       (this.st.dis || []).forEach((d) => {
@@ -391,7 +388,6 @@ export class SectSystem {
       ex: 0,
       t: 0,
       ln: -1,
-      r: 0,
       g: idxHint % 2,
       s: base,
       hp: base[0],
@@ -426,73 +422,13 @@ export class SectSystem {
     v.sx = d;
     this.orb(v);
     const lnTxt = d.ln >= 0 ? ` · ${LN[d.ln].i}${LN[d.ln].n}` : '';
-    this.cb.pop(v.m.position.x, v.m.position.z, `${RT[d.r || 0].i} ${d.name}${lnTxt}`);
+    this.cb.pop(v.m.position.x, v.m.position.z, `🌟 ${d.name}${lnTxt}`);
     return d;
   }
 
   public recruitWithRoll(v: VillagerEntity, _minRarity: 0 | 1 = 0): DiscipleData {
     const d = this.createNoviceDisciple(this.world.vs.length);
     return this.recruitFromData(v, d);
-  }
-
-  public promoteDiscipleRank(v: VillagerEntity): boolean {
-    const d = v.sx;
-    if (!d) return false;
-    const curR = Math.max(0, Math.min(3, d.r ?? 0)) as 0 | 1 | 2 | 3;
-    if (curR >= 3) {
-      this.cb.toast('🟡 ศิษย์คนนี้อยู่ระดับพรสวรรค์สูงสุดแล้ว');
-      return false;
-    }
-    const cost = DISCIPLE_RANK_COSTS[curR];
-    if (this.cb.getGems() < cost.gems) {
-      this.cb.toast(`🪙 เหรียญไม่พอ (ต้องการ ${cost.gems} 🪙)`);
-      return false;
-    }
-    if (this.st.es < cost.es) {
-      this.cb.toast(`🔮 แก่นอสูรไม่พอ (ต้องการ ${cost.es} 🔮)`);
-      return false;
-    }
-    this.cb.addGems(-cost.gems);
-    this.st.es -= cost.es;
-    const nextR = (curR + 1) as 1 | 2 | 3;
-    const ratio = RT[nextR].m / Math.max(0.1, RT[curR].m);
-    d.s = d.s.map((val) => Math.round(val * ratio * 10) / 10);
-    d.r = nextR;
-    d.hp = this.maxHpOf(d);
-    this.orb(v);
-    const p = v.m.position;
-    const nextMeta = RT[nextR];
-    this.world.fx.burst(p.x, 0.85, p.z, nextR === 3 ? 0xffd23a : nextR === 2 ? 0x4ab0ff : 0x5ae07a, 14, 1.5, 0.07);
-    this.cb.pop(p.x, p.z, `${nextMeta.i} เลื่อนขั้น ${nextMeta.n}!`);
-    this.cb.toast(`✨ ${d.name || `ศิษย์ #${this.eid(v)}`} เลื่อนขั้นพรสวรรค์เป็น ${nextMeta.i} ${nextMeta.n}!`);
-    this.cb.sfxLvl();
-    return true;
-  }
-
-  public setDisciplePhysique(v: VillagerEntity, nextP: 0 | 1 | 2 | 3): boolean {
-    const d = v.sx;
-    if (!d) return false;
-    if (d.p === nextP) return false;
-    if (this.cb.getGems() < DISCIPLE_PHYSIQUE_COST) {
-      this.cb.toast(`🪙 เหรียญไม่พอ (ต้องการ ${DISCIPLE_PHYSIQUE_COST} 🪙)`);
-      return false;
-    }
-    this.cb.addGems(-DISCIPLE_PHYSIQUE_COST);
-    const oldP = d.p;
-    if (oldP === 2 && nextP !== 2) {
-      d.s[0] = Math.round((d.s[0] / 1.35) * 10) / 10;
-    } else if (oldP !== 2 && nextP === 2) {
-      d.s[0] = Math.round(d.s[0] * 1.35 * 10) / 10;
-    }
-    d.p = nextP;
-    d.hp = Math.min(this.maxHpOf(d), Math.max(d.hp, this.maxHpOf(d)));
-    this.orb(v);
-    const p = v.m.position;
-    this.world.fx.burst(p.x, 0.8, p.z, [0xff7a45, 0x7be3ff, 0x9fe09a, 0xffd859][nextP], 10, 1.3, 0.06);
-    this.cb.pop(p.x, p.z, `${PI[nextP]} กายา${PH[nextP]}`);
-    this.cb.toast(`🧬 ${d.name || `ศิษย์ #${this.eid(v)}`} หลอมกายาเป็น ${PI[nextP]} กายา${PH[nextP]}!`);
-    this.cb.sfxLvl();
-    return true;
   }
 
   public chooseDiscipleLineage(v: VillagerEntity, nextLn: 0 | 1 | 2 | 3 | 4): boolean {
@@ -994,7 +930,7 @@ export class SectSystem {
       this.BL(37)
     );
   public pc = (d: DiscipleData) =>
-    Math.ceil(30 * (d.t + 1) * (1 - 0.1 * Math.min(4, this.bc(32))) * (1 - this.pdisc()));
+    Math.ceil(30 * (d.t + 1) * (1 - this.pdisc()));
 
   public maxHpOf(d: DiscipleData): number {
     return effStats(d)[0];
@@ -1760,9 +1696,9 @@ export class SectSystem {
     );
     if (v.au_) h.grp.remove(v.au_);
     v.au_ = null;
-    const r_ = d.r || 0;
+    const r_ = Math.max(0, Math.min(3, d.t >= 4 ? 3 : d.t >= 3 ? 2 : d.t >= 2 ? 1 : 0));
     if (r_) {
-      const rc = [0, 0x5ae07a, 0x4ab0ff, 0xffd23a][r_];
+      const rc = [0, 0x4ab0ff, 0xc97aff, 0xffd23a][r_];
       const g = new THREE.Group();
       h.grp.add(g);
       v.au_ = g;
@@ -1814,7 +1750,12 @@ export class SectSystem {
     if (this.cb.getGems() < c || d.lv < (CP[d.t] ?? 1e9)) return;
     this.cb.addGems(-c);
     d.t++;
+    d.s = d.s.map((val) => Math.round(val * 1.15 * 10) / 10);
+    d.hp = this.maxHpOf(d);
     this.orb(v);
+    const p = v.m.position;
+    this.world.fx.burst(p.x, 0.85, p.z, TC[Math.min(4, d.t)] ?? 0xffd23a, 12, 1.4, 0.07);
+    this.cb.pop(p.x, p.z, `💊 ${TN[d.t] || 'ทะลวงขั้น!'}`);
     if (d.t === 1 && d.ln < 0) {
       this.cb.toast(`✨ ${d.name || `ศิษย์ #${this.eid(v)}`} ทะลวงขั้นสำเร็จ! เปิดหน้าศิษย์เพื่อเลือกปลุกสายพลังได้แล้ว`);
     }
@@ -1885,6 +1826,10 @@ export class SectSystem {
       if (id === 2 || id === 4) return 0.44;
       return 0.36;
     }
+    if (animGroup === 'alchemy') {
+      if (id === 2 || id === 4 || id === 5) return 0.46;
+      return 0.42;
+    }
     if (animGroup === 'hammer') {
       if (id === 2 || id === 4 || id === 5) return 0.52;
       return 0.48;
@@ -1952,19 +1897,33 @@ export class SectSystem {
       o.tw = -0.18;
       o.ln = 0.08;
       o.y = -0.02 + br * 0.012;
+    } else if (animGroup === 'alchemy') {
+      // สายโอสถ (ln=3): Gentle apothecary / healer posture — cradling gourd/censer/scroll near waist/heart, left palm soothingly raised
+      o.lx = -0.18;
+      o.rx = 0.2;
+      o.a0 = -0.62 - br * 0.04;
+      o.a1 = -0.58 + br * 0.04;
+      o.az0 = 0.28;
+      o.az1 = 0.24;
+      o.ay0 = -0.34;
+      o.ay1 = -0.18;
+      o.wr = 0.42;
+      o.swy = 0.14;
+      o.tw = -0.06;
+      o.ln = 0.04;
+      o.y = -0.01 + br * 0.015;
     } else if (animGroup === 'staff') {
-      // Elementalist / Healer upright staff poise
-      const isHeal = ln === 3;
-      o.lx = -0.22;
-      o.rx = 0.24;
-      o.a0 = (isHeal ? -0.68 : -0.78) - br * 0.04;
-      o.a1 = (isHeal ? -0.76 : -0.82) + br * 0.04;
-      o.az0 = isHeal ? 0.18 : -0.22;
-      o.az1 = 0.22;
-      o.ay0 = isHeal ? -0.22 : 0.14;
-      o.wr = isHeal ? 0.72 : 0.78;
-      o.tw = isHeal ? -0.08 : -0.1;
-      o.ln = isHeal ? 0.06 : 0.08;
+      // สายธาตุ (ln=2): Commanding Elementalist upright arcane staff poise
+      o.lx = -0.24;
+      o.rx = 0.26;
+      o.a0 = -0.82 - br * 0.04;
+      o.a1 = -0.88 + br * 0.04;
+      o.az0 = -0.24;
+      o.az1 = 0.24;
+      o.ay0 = 0.16;
+      o.wr = 0.82;
+      o.tw = -0.12;
+      o.ln = 0.08;
       o.y = -0.02 + br * 0.013;
     } else if (animGroup === 'bow') {
       // Tactician Spirit Bow leveled aim
@@ -2258,11 +2217,74 @@ export class SectSystem {
       return;
     }
 
-    if (animGroup === 'staff') {
-      // Elementalist & Healer: poised staff casting, overhead sky calls, and twirling rings
-      const isHeal = ln === 3;
+    if (animGroup === 'alchemy') {
+      // Alchemist / Healer (สายโอสถ): gourd pouring, censer swinging, bell ringing, blossom twirl & sky restoration
       if (id < 2) {
-        // Forehand / backhand staff arc & palm release
+        // Gentle apothecary tilt & blessing wave (pour elixir or swing incense censer)
+        const dir = id === 0 ? 1 : -1;
+        o.a1 = lerp(-0.62, -1.24, go) * hold + -0.62 * back;
+        o.wr = lerp(0.42, id === 0 ? 1.52 : 1.08, go) * hold + 0.42 * back;
+        o.az1 = lerp(0.38 * dir, -0.32 * dir, go) * hold + 0.14 * back;
+        o.a0 = lerp(-0.58, -1.16, go) * hold + -0.58 * back;
+        o.az0 = lerp(-0.22, 0.28, go) * hold;
+        o.tw = lerp(-0.24 * dir, 0.3 * dir, go) * hold;
+        o.ln = 0.14 * go * hold;
+        o.y = Math.sin(p * Math.PI) * 0.05;
+      } else if (id === 2) {
+        // Elixir Pour / Chime Toll: lift sacred vessel high then tilt downward to shower healing mist
+        o.a1 = p < 0.36 ? lerp(-0.62, -2.08, ss(p / 0.36)) : lerp(lerp(-2.08, -1.12, ss((p - 0.36) / 0.26)), -0.62, back);
+        o.wr = p < 0.36 ? lerp(0.42, 0.18, ss(p / 0.36)) : lerp(lerp(0.18, 1.85, ss((p - 0.36) / 0.26)), 0.42, back);
+        o.a0 = p < 0.36 ? lerp(-0.58, -1.45, ss(p / 0.36)) : lerp(-0.92, -0.58, back);
+        o.az0 = lerp(-0.18, 0.34, up) * hold;
+        o.az1 = -0.18 * hold;
+        o.ln = (p < 0.36 ? -0.12 * up : 0.22 * ss((p - 0.36) / 0.26)) * hold;
+        o.y = Math.sin(Math.min(1, p / 0.56) * Math.PI) * 0.12;
+      } else if (id === 3) {
+        // Lotus Palm & Scroll Unfurl: steady vessel with right, sweep golden herb palm with left
+        const thr = ss((p - 0.24) / 0.22);
+        o.a1 = lerp(-0.62, -0.94, thr) * hold + -0.62 * back;
+        o.wr = lerp(0.42, 0.88, thr) * hold + 0.42 * back;
+        o.a0 = lerp(-0.58, -1.68, thr) * hold + -0.58 * back;
+        o.az0 = 0.32 * thr;
+        o.az1 = 0.28 * thr;
+        o.tw = 0.42 * thr * hold;
+        o.ln = 0.18 * thr * hold;
+      } else if (id === 4) {
+        // Lotus Blossom Dance: graceful swirling herb-circle bless
+        const sp = ss(p / 0.88);
+        const peak = Math.sin(sp * Math.PI);
+        o.tw = sp * Math.PI * 2;
+        o.a1 = lerp(-0.72, -1.56, peak);
+        o.wr = lerp(0.48, 1.24, peak);
+        o.az1 = 0.46 * peak;
+        o.a0 = -1.48 * peak - 0.58 * (1 - peak);
+        o.az0 = -0.48 * peak;
+        o.y = peak * 0.18;
+        o.ln = 0.08 * peak;
+        o.lx = -0.28 * peak;
+        o.rx = 0.28 * peak;
+        return;
+      } else {
+        // Sky Restoration Ultimate: raise vessel & lotus hand overhead, bloom emerald canopy
+        const ch = ss(p / 0.38);
+        const rel = ss((p - 0.38) / 0.28);
+        o.a1 = lerp(-0.62, -2.38, ch) * (1 - rel * 0.35) * hold + -0.62 * back;
+        o.a0 = lerp(-0.58, -2.28, ch) * (1 - rel * 0.35) * hold + -0.58 * back;
+        o.wr = lerp(0.42, 1.05, rel);
+        o.az0 = lerp(0.16, -0.52, rel) * hold;
+        o.az1 = lerp(0.14, 0.58, rel) * hold;
+        o.ln = lerp(-0.18, 0.14, rel) * hold;
+        o.y = Math.sin(Math.min(1, p / 0.7) * Math.PI) * 0.24;
+      }
+      o.lx = -0.28 * hold;
+      o.rx = 0.28 * hold;
+      return;
+    }
+
+    if (animGroup === 'staff') {
+      // Elementalist (สายธาตุ): poised arcane staff casting, sky lightning calls, and five-element rings
+      if (id < 2) {
+        // Forehand / backhand arcane arc & spell release
         const dir = id === 0 ? 1 : -1;
         o.a1 = lerp(-0.92, -1.62, go) * hold + -0.82 * back;
         o.wr = lerp(0.95, 1.95, go) * hold + 0.76 * back;
@@ -2273,26 +2295,26 @@ export class SectSystem {
         o.ln = 0.22 * go * hold;
         o.y = Math.sin(p * Math.PI) * 0.06;
       } else if (id === 2) {
-        // Sky Call (Lightning / Gourd Pour): lift staff high then plunge tip forward/down
+        // Sky Call (Thunder / Meteor): lift staff high then plunge tip forward/down
         o.a1 = p < 0.38 ? lerp(-0.9, -2.55, ss(p / 0.38)) : lerp(lerp(-2.55, -1.25, ss((p - 0.38) / 0.24)), -0.8, back);
         o.wr = p < 0.38 ? lerp(0.8, 0.55, ss(p / 0.38)) : lerp(lerp(0.55, 2.05, ss((p - 0.38) / 0.24)), 0.76, back);
         o.a0 = p < 0.38 ? lerp(-0.75, -2.15, ss(p / 0.38)) : lerp(-1.1, -0.72, back);
         o.az0 = lerp(-0.15, 0.38, up) * hold;
         o.az1 = 0.16;
         o.ln = (p < 0.38 ? -0.22 * up : 0.32 * ss((p - 0.38) / 0.24)) * hold;
-        o.y = Math.sin(Math.min(1, p / 0.55) * Math.PI) * (isHeal ? 0.14 : 0.22);
+        o.y = Math.sin(Math.min(1, p / 0.55) * Math.PI) * 0.22;
       } else if (id === 3) {
-        // Focused Starbeam / Qi-Needle forward thrust
+        // Focused Starbeam forward thrust
         const thr = ss((p - 0.26) / 0.2);
-        o.a1 = isHeal ? lerp(-0.85, -0.52, thr) : lerp(-1.05, -1.58, thr) * hold + -0.8 * back;
-        o.wr = isHeal ? 0.85 : lerp(0.9, 1.72, thr) * hold + 0.78 * back;
-        o.a0 = isHeal ? lerp(-0.75, -1.62, thr) * hold : lerp(-0.75, -1.35, thr) * hold;
-        o.az0 = isHeal ? 0.24 : 0.36 * thr;
-        o.az1 = isHeal ? 0.35 : 0.1;
-        o.tw = (isHeal ? 0.36 : -0.22) * thr * hold;
+        o.a1 = lerp(-1.05, -1.58, thr) * hold + -0.8 * back;
+        o.wr = lerp(0.9, 1.72, thr) * hold + 0.78 * back;
+        o.a0 = lerp(-0.75, -1.35, thr) * hold;
+        o.az0 = 0.36 * thr;
+        o.az1 = 0.1;
+        o.tw = -0.22 * thr * hold;
         o.ln = 0.26 * thr * hold;
       } else if (id === 4) {
-        // Five-Element Ring / Blossom Dance: levitate & grand spin with staff held out
+        // Five-Element Ring: levitate & grand spin with staff held out
         const sp = ss(p / 0.88);
         o.tw = sp * Math.PI * 2;
         o.a1 = lerp(-1.1, -1.78, Math.sin(sp * Math.PI));
@@ -2306,7 +2328,7 @@ export class SectSystem {
         o.rx = 0.32 * Math.sin(sp * Math.PI);
         return;
       } else {
-        // Ultimate Sunburst / Sky Restoration: raise both arms high to heavens, surge outward
+        // Ultimate Sunburst: raise both arms high to heavens, surge outward
         const ch = ss(p / 0.38);
         const rel = ss((p - 0.38) / 0.28);
         o.a1 = lerp(-0.9, -2.65, ch) * (1 - rel * 0.45) * hold + -0.8 * back;
@@ -2505,26 +2527,53 @@ export class SectSystem {
         this.world.fx.beam(tx, ty, tz, repCol, sk?.slot === 'ult' ? 0.24 : 0.16, 4.0, 0.32);
       }
       this.world.fx.burst(tx, ty + (isRaid ? 0.72 : 0.45), tz, repCol, isRaid ? 8 : 6, 1.5, 0.065);
-    } else if (fxStyle === 'wand_arcane' || fxStyle === 'wand_life') {
+    } else if (fxStyle === 'wand_arcane') {
       const sx = px + Math.sin(yaw) * 0.3;
       const sz = pz + Math.cos(yaw) * 0.3;
-      const isLife = fxStyle === 'wand_life';
-      const spellCol = customCol ?? (isLife ? 0x7affc8 : 0xa0f8ff);
-      this.world.fx.burst(sx, py + 0.74, sz, spellCol, 4, 0.9, 0.05);
-      this.world.fx.bolt(sx, py + 0.74, sz, tx, ty + 0.56, tz, spellCol, isRaid ? 0.085 : 0.07, 16.5, true);
-      if (!isLife && (moveId === 1 || moveId === 4 || moveId === 5)) {
+      const spellCol = customCol ?? 0x8ae8ff;
+      this.world.fx.burst(sx, py + 0.74, sz, spellCol, 5, 1.0, 0.052);
+      this.world.fx.bolt(sx, py + 0.74, sz, tx, ty + 0.56, tz, spellCol, isRaid ? 0.09 : 0.072, 17.0, true);
+      if (moveId === 1 || moveId === 4 || moveId === 5) {
         const ang2 = yaw + (moveId === 4 ? 0.22 : -0.14);
         const dist = Math.max(0.8, Math.hypot(tx - sx, tz - sz));
-        this.world.fx.bolt(sx, py + 0.76, sz, sx + Math.sin(ang2) * dist, ty + 0.54, sz + Math.cos(ang2) * dist, 0xd8f8ff, 0.06, 16.0, false);
-      }
-      if (isLife) {
-        this.world.fx.wave(px, pz, spellCol, 1.2 * scaleR, py + 0.07);
+        this.world.fx.bolt(sx, py + 0.76, sz, sx + Math.sin(ang2) * dist, ty + 0.54, sz + Math.cos(ang2) * dist, 0xd8f8ff, 0.06, 16.5, false);
       }
       if (moveId === 2 || moveId === 5 || sk?.slot === 'ult') {
-        this.world.fx.beam(tx, ty, tz, spellCol, sk?.slot === 'ult' ? 0.24 : 0.16, 3.8, 0.32);
-        this.world.fx.wave(tx, tz, spellCol, (sk?.slot === 'ult' ? 2.0 : 1.35) * scaleR, ty + 0.08);
+        this.world.fx.beam(tx, ty, tz, spellCol, sk?.slot === 'ult' ? 0.25 : 0.17, 4.0, 0.32);
+        this.world.fx.wave(tx, tz, spellCol, (sk?.slot === 'ult' ? 2.1 : 1.4) * scaleR, ty + 0.08);
       }
-      this.world.fx.burst(tx, ty + 0.55, tz, spellCol, isRaid ? 8 : 6, 1.35, 0.06);
+      this.world.fx.burst(tx, ty + 0.55, tz, spellCol, isRaid ? 9 : 6, 1.4, 0.065);
+    } else if (fxStyle === 'fan_phoenix') {
+      // สายธาตุ (ln=2) Phoenix Feather Fan: blazing fiery wind-slash + 3 splayed fire bolts!
+      const sx = px + Math.sin(yaw) * 0.28;
+      const sz = pz + Math.cos(yaw) * 0.28;
+      const flameCol = customCol ?? 0xff6b2e;
+      this.world.fx.slash(px, py + 0.56, pz, yaw, flameCol, moveId === 1 ? 0.35 : -0.35, 1.1 * scaleR, 2.4);
+      const dist = Math.max(0.8, Math.hypot(tx - sx, tz - sz));
+      for (const angOff of [-0.22, 0, 0.22]) {
+        const aF = yaw + angOff;
+        this.world.fx.bolt(sx, py + 0.68, sz, sx + Math.sin(aF) * dist, ty + 0.55, sz + Math.cos(aF) * dist, angOff === 0 ? flameCol : 0xffbd38, 0.072, 15.5, angOff === 0);
+      }
+      if (moveId === 2 || moveId === 5 || sk?.slot === 'ult') {
+        this.world.fx.beam(tx, ty, tz, 0xff5420, sk?.slot === 'ult' ? 0.26 : 0.18, 4.2, 0.34);
+        this.world.fx.wave(tx, tz, 0xff922e, (sk?.slot === 'ult' ? 2.15 : 1.45) * scaleR, ty + 0.08);
+      }
+      this.world.fx.burst(tx, ty + 0.56, tz, flameCol, isRaid ? 9 : 6, 1.55, 0.068);
+    } else if (fxStyle === 'trident_abyss') {
+      // สายธาตุ (ln=2) Abyssal Trident: surging tidal thrust + water-geyser beam
+      const sx = px + Math.sin(yaw) * 0.3;
+      const sz = pz + Math.cos(yaw) * 0.3;
+      const seaCol = customCol ?? 0x30c8ff;
+      if (moveId === 3) {
+        this.world.fx.thrust(sx, py + 0.64, sz, yaw, seaCol, 1.45 * scaleR, 0.1);
+      } else {
+        this.world.fx.bolt(sx, py + 0.72, sz, tx, ty + 0.55, tz, seaCol, 0.095, 15.5, true);
+      }
+      this.world.fx.wave(tx, tz, 0x8ef2ff, (sk?.slot === 'ult' ? 2.1 : 1.35) * scaleR, ty + 0.08);
+      if (moveId === 2 || moveId === 5 || sk?.slot === 'ult') {
+        this.world.fx.beam(tx, ty, tz, seaCol, sk?.slot === 'ult' ? 0.26 : 0.18, 4.3, 0.34);
+      }
+      this.world.fx.burst(tx, ty + 0.6, tz, 0x70f0ff, isRaid ? 9 : 6, 1.5, 0.07);
     } else if (fxStyle === 'hammer_thunder') {
       const boltCol = customCol ?? 0x6ce8ff;
       const arcR = 1.18 * scaleR;
@@ -2592,20 +2641,50 @@ export class SectSystem {
       } else if (moveId === 4) {
         this.world.fx.wave(tx, tz, customCol ?? 0x60ffa8, 1.55 * scaleR, ty + 0.08);
       }
-    } else if (fxStyle === 'gourd') {
-      const sx = px + Math.sin(yaw) * 0.24;
-      const sz = pz + Math.cos(yaw) * 0.24;
-      const healCol = customCol ?? 0x7affc8;
-      this.world.fx.wave(px, pz, healCol, (isRaid ? 1.75 : 1.15) * scaleR, py + 0.07);
-      if (moveId === 3) {
-        this.world.fx.thrust(sx, py + 0.65, sz, yaw, 0xff9ad8, 1.15 * scaleR, 0.055);
+    } else if (
+      fxStyle === 'gourd' ||
+      fxStyle === 'wand_life' ||
+      fxStyle === 'alchemy_censer' ||
+      fxStyle === 'alchemy_bell' ||
+      fxStyle === 'alchemy_scroll'
+    ) {
+      // สายโอสถ (ln=3): Healing aura rings, lotus petals, chime soundwaves & golden elixir glow (NO mage lightning bolts!)
+      const sx = px + Math.sin(yaw) * 0.22;
+      const sz = pz + Math.cos(yaw) * 0.22;
+      const jadeCol = customCol ?? 0x56f2a8;
+      const lotusCol = 0xff92d0;
+      if (fxStyle === 'alchemy_bell') {
+        // Concentric golden-jade spirit chime rings echoing outward
+        this.world.fx.wave(px, pz, 0xffe474, (isRaid ? 1.85 : 1.25) * scaleR, py + 0.08);
+        this.world.fx.wave(px, pz, 0x7effc4, (isRaid ? 1.2 : 0.85) * scaleR, py + 0.14);
+        this.world.fx.wave(tx, tz, 0xffe474, 1.15 * scaleR, ty + 0.09);
+        this.world.fx.burst(tx, ty + 0.55, tz, 0xffe474, isRaid ? 8 : 5, 1.2, 0.055);
+      } else if (fxStyle === 'alchemy_censer') {
+        // Swinging fragrant lotus incense rings + warm pink-jade mist bursts
+        this.world.fx.wave(px, pz, lotusCol, (isRaid ? 1.9 : 1.3) * scaleR, py + 0.08);
+        this.world.fx.burst(sx, py + 0.68, sz, lotusCol, 5, 0.9, 0.055);
+        this.world.fx.burst(tx, ty + 0.56, tz, 0x68ffba, isRaid ? 9 : 6, 1.15, 0.06);
+        this.world.fx.wave(tx, tz, 0x68ffba, 1.1 * scaleR, ty + 0.08);
+      } else if (fxStyle === 'alchemy_scroll') {
+        // Radiant emerald-gold alchemy seal & jade brush arc
+        this.world.fx.wave(px, pz, 0x7eff9f, (isRaid ? 1.8 : 1.2) * scaleR, py + 0.08);
+        this.world.fx.slash(px, py + 0.56, pz, yaw, 0x80ffaa, 0.12, 0.95 * scaleR, 2.2);
+        this.world.fx.burst(tx, ty + 0.56, tz, 0xffdf70, isRaid ? 8 : 5, 1.2, 0.055);
+      } else if (fxStyle === 'wand_life') {
+        // Living Willow Branch: blossoming sakura-pink & jade rings + healing dewdrop arc
+        this.world.fx.wave(px, pz, jadeCol, (isRaid ? 1.75 : 1.18) * scaleR, py + 0.08);
+        this.world.fx.wave(tx, tz, lotusCol, 1.1 * scaleR, ty + 0.09);
+        this.world.fx.burst(px, py + 0.72, pz, lotusCol, 4, 0.85, 0.05);
+        this.world.fx.burst(tx, ty + 0.56, tz, jadeCol, isRaid ? 9 : 6, 1.2, 0.058);
       } else {
-        this.world.fx.bolt(sx, py + 0.8, sz, tx, ty + 0.55, tz, healCol, 0.07, 12.0, true);
+        // Jade Elixir Gourd: soothing emerald elixir ring around caster + gentle nectar orb
+        this.world.fx.wave(px, pz, jadeCol, (isRaid ? 1.8 : 1.2) * scaleR, py + 0.07);
+        this.world.fx.bolt(sx, py + 0.62, sz, tx, ty + 0.52, tz, jadeCol, 0.068, 10.5, false);
+        this.world.fx.burst(tx, ty + 0.55, tz, lotusCol, isRaid ? 8 : 5, 1.15, 0.058);
       }
-      if (moveId === 2 || sk?.slot === 'ult') {
-        this.world.fx.beam(px, py, pz, 0xffe488, 0.18, 3.4, 0.34);
+      if (moveId === 2 || moveId === 5 || sk?.slot === 'ult') {
+        this.world.fx.beam(px, py, pz, 0xffe488, 0.18, 3.2, 0.34);
       }
-      this.world.fx.burst(tx, ty + 0.55, tz, 0xff9ad8, isRaid ? 8 : 6, 1.25, 0.06);
     } else if (fxStyle === 'bow') {
       const sx = px + Math.sin(yaw) * 0.3;
       const sz = pz + Math.cos(yaw) * 0.3;
@@ -3755,7 +3834,7 @@ export class SectSystem {
         .forEach((v) => {
           const d = v.sx!;
           const mhp = this.maxHpOf(d);
-          d.hp = Math.min(mhp, d.hp + mhp * (0.005 + 0.005 * Math.min(1, hL / 30)) * this.hsb() * (d.p === 2 ? 1.5 : 1));
+          d.hp = Math.min(mhp, d.hp + mhp * (0.005 + 0.005 * Math.min(1, hL / 30)) * this.hsb());
         });
     }
 
@@ -3801,7 +3880,7 @@ export class SectSystem {
     this.scene.remove(c.m);
     this.world.vs.splice(i, 1);
     this.st.dis.splice(i, 1);
-    this.st.tomb = (this.st.tomb || 0) + (c.sx && c.sx.r === 3 ? 2 : 1);
+    this.st.tomb = (this.st.tomb || 0) + (c.sx && c.sx.t >= 4 ? 2 : 1);
     this.st.asc = (this.st.asc || 0) + 1;
     this.q = Math.min(3, this.q + 1);
     this.cb.toast(
@@ -4158,11 +4237,8 @@ export class SectSystem {
       this.assignDiscipleName(d, Math.max(0, i));
       d.eq = d.eq || {};
       ensureDiscipleGear(d);
-      if (d.r == null) {
-        d.r = 0;
-      }
       if (!fromSave) {
-        this.cb.pop(v.m.position.x, v.m.position.z, `${RT[d.r].i} ${d.name || 'ศิษย์ใหม่'}`);
+        this.cb.pop(v.m.position.x, v.m.position.z, `🌟 ${d.name || 'ศิษย์ใหม่'}`);
       }
       this.orb(v);
     } else {
@@ -4198,7 +4274,7 @@ export class SectSystem {
     }
 
     const el = this.world.vs.filter((v) => v.sx && v.sx.lv >= 100).length;
-    const mult = (1 + 0.05 * el + 0.08 * this.bc(31) + 0.06 * this.bc(33) + 0.1 * gf(this.BL(37)) + 0.08 * (this.st.tomb || 0)) * this.dq();
+    const mult = (1 + 0.05 * el + 0.1 * gf(this.BL(37)) + 0.08 * (this.st.tomb || 0)) * this.dq();
     const fr = [0.2, 1, 0.6][this.st.pol];
     const on: VillagerEntity[][] = this.IS.map(() => []);
     let bx = 0;
@@ -4253,19 +4329,19 @@ export class SectSystem {
       }
 
       if (d.st === 'heal') {
-        d.hp = Math.min(mhp, d.hp + mhp * (0.005 + 0.005 * Math.min(1, this.BL(39) / 30)) * (d.p === 2 ? 1.5 : 1));
+        d.hp = Math.min(mhp, d.hp + mhp * (0.005 + 0.005 * Math.min(1, this.BL(39) / 30)));
       } else if (d.st === 'home' && d.hp < mhp) {
         d.hp = Math.min(mhp, d.hp + mhp * 0.008);
       }
 
-      const rar = RT[d.r || 0];
+      const tierExpMul = 1 + 0.1 * Math.max(0, d.t || 0);
       const es = effStats(d);
       if (d.lv < CP[d.t]) {
         const trBonus = d.st === 'home' && v.tr && v.tr.t > 0 ? 1.25 : 1;
         d.ex +=
           0.25 *
           (1 + es[4] * 0.05) *
-          rar.e *
+          tierExpMul *
           mult *
           trBonus *
           (d.st === 'raid'
@@ -4281,7 +4357,7 @@ export class SectSystem {
           d.ex -= d.lv * 14;
           d.lv++;
           (d.ln < 0 ? [2, 1, 1, 1, 1, 1] : LN[d.ln].g).forEach((x, k) => {
-            d.s[k] += x * rar.m * (k === 0 && d.p === 2 ? 1.35 : 1);
+            d.s[k] += x;
           });
           if (d.lv === 10 && d.ln < 0) {
             this.cb.toast(`⚡ ${d.name || `ศิษย์ #${this.eid(v)}`} ถึง Lv.10 แล้ว! เปิดหน้าข้อมูลเพื่อเลือกสายพลังทั้ง 5 วิถีได้เลย`);
@@ -4322,7 +4398,7 @@ export class SectSystem {
         const s = effStats(d);
         if (d.ln === 3) hl += (s[4] * 0.25 + s[0] * 0.004) * (d.bf && d.bf.k === 3 ? 1.3 : 1);
       });
-      if (!mn.length && !bs.length) a.forEach((v) => (v.sx!.ex += 0.4 * RT[v.sx!.r || 0].e * mult));
+      if (!mn.length && !bs.length) a.forEach((v) => (v.sx!.ex += 0.4 * (1 + 0.1 * Math.max(0, v.sx!.t || 0)) * mult));
 
       a.forEach((v) => (v.sx!.hp = Math.min(this.maxHpOf(v.sx!), v.sx!.hp + hl)));
 
@@ -4373,7 +4449,7 @@ export class SectSystem {
         if (m.hp <= 0 && m.rs > 0 && --m.rs === 0) m.hp = m.mh * this.st.m[i];
       })
     );
-    if (this.q < 3 && this.el_().length + this.q < this.world.eliteCap + 2 && Math.random() < 0.25 + 0.1 * this.bc(34)) {
+    if (this.q < 3 && this.el_().length + this.q < this.world.eliteCap + 2 && Math.random() < 0.25) {
       this.q++;
     }
     if (this.st.au[2] && this.st.es >= 3 * (this.world.stage + 1)) this.expand(true);
@@ -4382,7 +4458,7 @@ export class SectSystem {
 
   private getExpMult(): number {
     const el = this.world.vs.filter((v) => v.sx && v.sx.lv >= 100).length;
-    return (1 + 0.05 * el + 0.08 * this.bc(31) + 0.06 * this.bc(33) + 0.1 * gf(this.BL(37)) + 0.08 * (this.st.tomb || 0)) * this.dq();
+    return (1 + 0.05 * el + 0.1 * gf(this.BL(37)) + 0.08 * (this.st.tomb || 0)) * this.dq();
   }
 
   private handleBossDefeated(i: number): void {
@@ -4447,7 +4523,6 @@ export class SectSystem {
     const mult = this.getExpMult();
     const gv = this.IS[i].gv;
     const sup = raiders.filter((r) => r.sx?.ln === 3).length;
-    const fire = raiders.filter((r) => r.sx?.p === 0).length;
     const art = raiders.filter((r) => r.sx?.ln === 4).length;
     const buf = 1 + Math.min(0.5, 0.1 * sup);
     const teamAtkBuff = raiders.some((r) => (r.teamAtkBuffT || 0) > 0) ? 1.28 : 1;
@@ -4458,7 +4533,7 @@ export class SectSystem {
       (d.ln === 0 ? 0.2 + Math.min(0.4, s[3] * 0.004) : 0) +
       (!activeSkill ? wProf.critBonus : 0) +
       (d.bf && d.bf.k === 0 ? 0.2 : 0) +
-      RT[d.r || 0].k +
+      0.04 * Math.max(0, d.t || 0) +
       (activeSkill?.critBonus || 0);
     const isCrit =
       !!(d.jb && d.jb > 0 && d.jb-- > 0) ||
@@ -4474,8 +4549,6 @@ export class SectSystem {
       this.eqMul() *
       buf *
       teamAtkBuff *
-      (d.p === 0 ? 1.25 : 1) *
-      (d.p === 1 ? 1.4 : 1) *
       this.bfm(d) *
       moveMul *
       (isCrit ? (d.ln === 0 ? 2.5 : 2) : 1);
@@ -4531,28 +4604,14 @@ export class SectSystem {
       }
     }
 
-    const ftn = (g: number) => {
-      if (d.p !== 3) return;
-      const k = Math.random() < 0.5 ? 2 : 1;
-      this.cb.addGems(g * k);
-      if (Math.random() < 0.14) {
-        const q = Math.random();
-        if (q < 0.5) {
-          this.st.mat.b += k;
-          this.st.mat.bv = (this.st.mat.bv || 0) + gv * k;
-        } else if (q < 0.8) this.st.mat.h += k;
-        else this.st.mat.d += k;
-      }
-    };
-
     const hitMinion = mn.length > 0 && (d.fm || !bs.length);
     if (hitMinion) {
       let pk = 0;
       const onMinionKill = (mIdx: number) => {
         pk++;
-        d.ex += 12 * (i + 1) * RT[d.r || 0].e;
-        const lk = d.p === 3 && Math.random() < 0.5 ? 2 : 1;
-        const q2 = (2 + (Math.random() < 0.5 ? 1 : 0)) * lk;
+        d.ex += 12 * (i + 1) * (1 + 0.1 * Math.max(0, d.t || 0));
+        const lk = 1;
+        const q2 = 2 + (Math.random() < 0.5 ? 1 : 0);
         this.st.mat.b += i === 0 ? q2 : lk;
         this.st.mat.bv = (this.st.mat.bv || 0) + gv * lk;
         if (i === 0 && (mIdx & 1) === 1 && Math.random() < 0.35) {
@@ -4574,7 +4633,7 @@ export class SectSystem {
         }
       };
 
-      const hx = (1 + i * 2) * RT[d.r || 0].e * mult * 0.25 * (d.bf ? (d.bf.k === 2 ? 1.25 : 1) * (d.bf.cam ? 1.15 : 1) : 1);
+      const hx = (1 + i * 2) * (1 + 0.1 * Math.max(0, d.t || 0)) * mult * 0.25 * (d.bf ? (d.bf.k === 2 ? 1.25 : 1) * (d.bf.cam ? 1.15 : 1) : 1);
       d.ex += hx;
       this.cb.addGems(gv * 0.025 * this.gmul());
       if (Math.random() < 0.09 * this.dmul()) {
@@ -4585,9 +4644,7 @@ export class SectSystem {
         } else if (q_ < 0.8) this.st.mat.h++;
         else this.st.mat.d++;
       }
-      ftn(gv * 0.08);
-
-      let rem = baseVal * (d.ln === 0 ? 2.5 : 1) * (d.p === 1 ? 1.4 : 1);
+      let rem = baseVal * (d.ln === 0 ? 2.5 : 1);
       const hitList: { k: number; amt: number }[] = [];
       const prefK = preferredTarget && preferredTarget.userData?.k != null ? (preferredTarget.userData.k as number) : -1;
       const ordered = [...mn].sort((a, b) => (a.k === prefK ? -1 : b.k === prefK ? 1 : 0));
@@ -4645,10 +4702,9 @@ export class SectSystem {
       const dm =
         baseVal *
         (activeSkill?.bossMul || 1) *
-        (d.r === 3 ? 1.25 : 1) *
+        (d.t >= 4 ? 1.2 : 1) *
         (1 + 0.05 * raiders.length) *
-        (1 + Math.min(0.4, 0.1 * art)) *
-        (1 + Math.min(0.3, 0.1 * fire));
+        (1 + Math.min(0.4, 0.1 * art));
       bs[0].hp -= dm;
       const bossMesh = this.bms.find((b) => b.userData.i === i);
       if (bossMesh) bossMesh.userData.hurtT = 0.2;
@@ -4659,8 +4715,7 @@ export class SectSystem {
         `${isCrit ? '💥' : activeSkill ? activeSkill.icon : isFinisher ? '⚔️' : ''}${Math.max(1, Math.floor(dm)).toLocaleString('en')}`,
         isCrit ? 'crit' : activeSkill?.slot === 'ult' ? 'skill' : 'player'
       );
-      ftn(gv * 0.12);
-      d.ex += (2 + i * 3) * RT[d.r || 0].e * mult * 0.25;
+      d.ex += (2 + i * 3) * (1 + 0.1 * Math.max(0, d.t || 0)) * mult * 0.25;
       this.cb.addGems(gv * 0.04 * this.gmul());
 
       if (this.bossHP[i].every((b) => b.hp <= 0 && b.rs === 0)) {
@@ -4729,10 +4784,10 @@ export class SectSystem {
       const a = v.av2;
       if (a && v.au_) {
         const g = v.au_;
-        g.rotation.y += dt * (d.r === 3 ? 1.6 : d.r === 2 ? 1.1 : 0.7);
+        g.rotation.y += dt * (d.t >= 4 ? 1.6 : d.t >= 3 ? 1.1 : 0.7);
         const sp = (g.userData.sp as THREE.Mesh[]) || [];
         for (let q = 0; q < sp.length; q++) {
-          sp[q].position.y = sp[q].userData.y + Math.sin(k * 3 + q * 1.7) * (d.r === 1 ? 0.08 : 0.15);
+          sp[q].position.y = sp[q].userData.y + Math.sin(k * 3 + q * 1.7) * (d.t <= 2 ? 0.08 : 0.15);
         }
       }
       if (!a) continue;
@@ -5082,7 +5137,7 @@ export class SectSystem {
         a.mvg = far;
         if (runningOnSect) {
           const pAny = p as any;
-          const runSpd = (d.p === 1 ? 1.35 : 1.05) + Math.min(0.35, dd * 0.14);
+          const runSpd = 1.05 + Math.min(0.35, dd * 0.14);
           const airborneBlocked = (pAny.ghost || 0) > 0 && this.world.isBlockedAt(p.x, p.z, 0.12);
           const wantMove = far || airborneBlocked;
           a.sh = Math.max(0, (a.sh || 0) - dt);
@@ -5196,7 +5251,7 @@ export class SectSystem {
             const ul = Math.hypot(ux, uz) || 1;
             ux /= ul;
             uz /= ul;
-            const runSpd = (d.p === 1 ? 1.35 : 1.05) + Math.min(0.35, dd * 0.14);
+            const runSpd = 1.05 + Math.min(0.35, dd * 0.14);
             const kv = 1 - Math.exp(-12 * dt);
             a.rvx = (a.rvx ?? ux * runSpd) + (ux * runSpd - (a.rvx ?? ux * runSpd)) * kv;
             a.rvz = (a.rvz ?? uz * runSpd) + (uz * runSpd - (a.rvz ?? uz * runSpd)) * kv;
@@ -5268,9 +5323,8 @@ export class SectSystem {
 
       if (!pz) {
         const spdStat = effStats(d)[3];
-        const spdBias = d.p === 1 ? 0.85 : 1;
         if (!far && !a.lp && curTarget && a.needReady) {
-          a.readyT = rnd(0.62, 0.92) * spdBias;
+          a.readyT = rnd(0.62, 0.92);
           a.needReady = 0;
           a.ch = undefined;
           a.ci = 0;
@@ -5290,7 +5344,7 @@ export class SectSystem {
                 a.ch = CH[(Math.random() * CH.length) | 0].m;
                 a.ci = 0;
               }
-              const spdScale = Math.max(0.75, ((1 - Math.min(0.32, spdStat * 0.003)) / (d.p === 1 ? 1.18 : 1)) * wProfCombat.spdMul);
+              const spdScale = Math.max(0.75, (1 - Math.min(0.32, spdStat * 0.003)) * wProfCombat.spdMul);
               const sk = this.pickReadySkill(v, d, spdScale, true);
               const id = sk ? sk.moveId : a.ch[a.ci!++];
               const M = MV[id];
@@ -5358,9 +5412,6 @@ export class SectSystem {
               }
               const aimYaw = Math.atan2(tx - p.x, tz - p.z);
               this.emitCombatFx(d, a, p.x, p.y, p.z, tx, o[1], tz, aimYaw, a.combo || 0, col, activeSk, true);
-              if (d.p === 0) this.world.fx.burst(tx, p.y + 0.8, tz, 0xff6a1a, 10, 1, 0.13);
-              if (d.p === 1) this.world.fx.burst(tx, p.y + 0.9, tz, 0x9ad8ff, 6, 1.6, 0.07);
-              if (d.p === 3 && Math.random() < 0.5) this.world.fx.burst(tx, p.y + 1, tz, 0xffd23a, 5, 1.5, 0.06);
             }
           }
         }

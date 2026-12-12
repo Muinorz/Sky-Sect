@@ -1,25 +1,22 @@
 import { useState } from 'react';
 import { COST, zoneUnlockLv } from '../game/constants';
-import { GEAR_RARITY_NAME } from '../game/gear';
 import type { ResourceAdjustKey, SectLabelMode, SkySectEngine } from '../game/engine';
 
 interface ManageModalProps {
   engine: SkySectEngine;
   initialTab?: number;
-  onOpenGear?: () => void;
   onClose: () => void;
   onRefresh: () => void;
 }
 
 const ZONE_PAGE_SIZE = 4;
 
-export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRefresh }: ManageModalProps) {
+export function ManageModal({ engine, initialTab = 0, onClose, onRefresh }: ManageModalProps) {
   const [tab, setTab] = useState(initialTab);
   const [zonePage, setZonePage] = useState(0);
   const [adjStep, setAdjStep] = useState<number>(100);
   const st = engine.sect.st;
   const el = engine.sect.el_();
-  const dr = engine.sect.drm();
   const c = COST[engine.world.stage];
 
   const ec = 3 * (engine.world.stage + 1);
@@ -31,9 +28,7 @@ export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRef
     engine.world.water >= c[3] &&
     engine.gems >= c[4] &&
     st.es >= ec;
-  const tombCount = st.tomb || 0;
   const wt = st.wt || 0;
-  const tombOk = st.es >= 10 && el.some((v) => v.sx && v.sx.t >= 2);
   const allBossDown =
     st.un >= 4 &&
     engine.sect.bossHP.slice(0, st.un).every((a) => a.every((b) => b.hp <= 0));
@@ -45,7 +40,7 @@ export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRef
         <div className="cardHead">
           <h2>⚙️ จัดการสำนัก</h2>
           <div className="tabs" style={{ marginBottom: 0 }}>
-            {['⚙️ คำสั่ง', '📦 คลัง', '🌟 ศิษย์', '🏝️ สำนัก', '🐉 อสูร'].map((lbl, idx) => (
+            {['⚙️ คำสั่ง', '📦 คลัง', '🏝️ สำนัก', '🐉 อสูร'].map((lbl, idx) => (
               <button
                 key={lbl}
                 type="button"
@@ -64,9 +59,9 @@ export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRef
           <>
             <div className="cardSection">
               <div className="cardSecHead">
-                <span>📜 นโยบายและคำสั่งรบ</span>
+                <span>📜 นโยบายสำนัก</span>
               </div>
-              <div className="pg">
+              <div className="pg" style={{ marginBottom: 0 }}>
                 {[
                   { i: 0, lbl: '🏛️ เร่งก่อสร้าง\nเน้นเศรษฐกิจ' },
                   { i: 2, lbl: '⚖️ สมดุล\nพัฒนาควบคู่' },
@@ -85,30 +80,6 @@ export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRef
                     {p.lbl}
                   </button>
                 ))}
-              </div>
-
-              <div className="au" style={{ marginBottom: 0 }}>
-                <div>
-                  <b>⚔️ กองกำลังออกรบ</b>
-                  <br />
-                  <small style={{ opacity: 0.85 }}>
-                    {st.rest
-                      ? '🩹 ศิษย์กำลังพักฟื้นหลังแพ้บอส'
-                      : st.raid
-                      ? 'กำลังรุกคืบบนเกาะอสูรอัตโนมัติ'
-                      : 'เรียกศิษย์ทั้งหมดกลับมารักษาตัว'}
-                  </small>
-                </div>
-                <button
-                  type="button"
-                  className={st.raid ? 'on' : ''}
-                  onClick={() => {
-                    engine.toggleRaid();
-                    onRefresh();
-                  }}
-                >
-                  {st.rest ? '⚔️ สั่งบุกทันที' : st.raid ? '⚔️ ออกรบอยู่' : '🏠 พักอยู่สำนัก'}
-                </button>
               </div>
             </div>
 
@@ -183,10 +154,6 @@ export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRef
             { key: 'd', icon: '🧪', name: 'ดีอสูร', raw: Math.floor(st.mat.d), val: Math.floor(st.mat.d).toLocaleString('en'), hint: 'อัปเกรดกำไล/เลื่อนขั้น · โรงปรุงโอสถ' },
             { key: 'es', icon: '🔮', name: 'แก่นอสูร', raw: Math.floor(st.es), val: Math.floor(st.es).toLocaleString('en'), hint: 'เลื่อนขั้นชุดเซียน · ขยายเกาะ · หลอมอาวุธ' },
           ];
-          const weaponInv = (st.eqInv || []).filter((it) => it.slot === 'weapon');
-          const rarCounts = [0, 1, 2, 3].map((r) => weaponInv.filter((it) => it.rarity === r).length);
-          const rarColors = ['#e8dcc8', '#7be3ff', '#dca2ff', '#ffe066'];
-
           return (
             <>
               <div className="whStepBar">
@@ -314,28 +281,6 @@ export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRef
                 </div>
               </div>
 
-              <div className="cardSection">
-                <div className="cardSecHead">
-                  <span>⚔️ คลังอาวุธสำรอง ({weaponInv.length} ชิ้น)</span>
-                  {onOpenGear && (
-                    <button
-                      type="button"
-                      className="btn sm"
-                      style={{ margin: 0, padding: '2px 9px', fontSize: 10 }}
-                      onClick={onOpenGear}
-                    >
-                      🎲 เปิดหอสุ่มอาวุธ
-                    </button>
-                  )}
-                </div>
-                <div className="whGearRow">
-                  {rarCounts.map((cnt, r) => (
-                    <span key={r} className="whGearPill" style={{ color: rarColors[r] }}>
-                      {GEAR_RARITY_NAME[r as 0 | 1 | 2 | 3]}: <b>{cnt}</b>
-                    </span>
-                  ))}
-                </div>
-              </div>
             </>
           );
         })()}
@@ -343,45 +288,9 @@ export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRef
         {tab === 2 && (
           <div className="cardSection">
             <div className="cardSecHead">
-              <span>🌟 จัดการศิษย์และสุสานเซียน</span>
-            </div>
-            <div className="au">
-              <div>
-                <b>🛏 เรือนพักศิษย์</b>
-                <br />
-                <small style={{ opacity: 0.85 }}>
-                  ศิษย์เอก {el.length}/{dr} คน · LV.{engine.sect.BL(40)}
-                </small>
-              </div>
-            </div>
-            <div className="au" style={{ marginBottom: 0 }}>
-              <div>
-                <b>⛩️ จุติสุสานเซียน ({tombCount})</b>
-                <br />
-                <small style={{ opacity: 0.85 }}>
-                  โบนัส EXP +{tombCount * 6}% · DMG +{tombCount * 4}% · ต้องการ 🔮 10 + ศิษย์ระดับยอดฝีมือขึ้นไป
-                </small>
-              </div>
-              <button
-                type="button"
-                className={tombOk ? 'on' : 'off'}
-                onClick={() => {
-                  engine.ascendDisciple();
-                  onRefresh();
-                }}
-              >
-                ⛩️ จุติ
-              </button>
-            </div>
-          </div>
-        )}
-
-        {tab === 3 && (
-          <div className="cardSection">
-            <div className="cardSecHead">
               <span>🏝️ พัฒนาเกาะและขยายพื้นที่</span>
             </div>
-            <div className="au">
+            <div className="au" style={{ marginBottom: 0 }}>
               <div style={{ minWidth: 0, flex: 1 }}>
                 <b>🏝️ ขยายเกาะลอยฟ้า (ขั้น {engine.world.stage + 1}/5)</b>
                 {c ? (
@@ -424,23 +333,10 @@ export function ManageModal({ engine, initialTab = 0, onOpenGear, onClose, onRef
                 </button>
               )}
             </div>
-            <div className="au" style={{ marginBottom: 0 }}>
-              <div>
-                <b>📦 คลังเก็บของสำนัก</b>
-                <br />
-                <small style={{ opacity: 0.9 }}>
-                  🪵 {Math.floor(engine.world.wood)} · 🪨 {Math.floor(engine.world.stone)} · 🟤{' '}
-                  {Math.floor(engine.world.dirt)} · 💧 {Math.floor(engine.world.water)} · 🔮 {Math.floor(st.es)}
-                </small>
-              </div>
-              <button type="button" className="on" onClick={() => setTab(1)}>
-                📦 เปิดคลัง
-              </button>
-            </div>
           </div>
         )}
 
-        {tab === 4 && (
+        {tab === 3 && (
           <>
             <div className="cardSection">
               <div className="cardSecHead">

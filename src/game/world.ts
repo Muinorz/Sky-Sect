@@ -11,7 +11,6 @@ import {
   NM,
   VILLAGER_PREFIXES,
   WORKER_CRAFTS,
-  WORKER_RANK_TIERS,
   WORKER_SPECIALTIES,
   WORKER_TRAITS,
   ZN,
@@ -121,12 +120,7 @@ export class WorldState {
   public popN = 1;
   public eliteCap = 3;
   public workCap = 5;
-  public OBS = 0;
-  public THL = 0;
-  public BAK = 0;
   public STO = 0;
-  public MK = 0;
-  public SW = 0;
   public capR = 90;
   public capP = 6;
 
@@ -1185,11 +1179,6 @@ export class WorldState {
   public recomputeWorkerStats(v: VillagerEntity, preserveStamRatio = true): void {
     if (!v.wk || !v.wStats) return;
     const ws = v.wStats;
-    if (ws.baseGatherSpd == null) ws.baseGatherSpd = +Math.max(0.85, ws.gatherSpd - (ws.trainGather ?? 0)).toFixed(2);
-    if (ws.baseBuildSpd == null) ws.baseBuildSpd = +Math.max(0.85, ws.buildSpd - (ws.trainBuild ?? 0)).toFixed(2);
-    if (ws.baseMoveSpd == null) ws.baseMoveSpd = +Math.max(0.85, ws.moveSpd - (ws.trainMove ?? 0)).toFixed(2);
-    if (ws.baseEndurance == null) ws.baseEndurance = +Math.max(0.85, ws.endurance - (ws.trainEndurance ?? 0)).toFixed(2);
-    if (ws.baseYield == null) ws.baseYield = Math.max(0, ws.yieldBonus - (ws.trainYield ?? 0));
     ws.trainGather = ws.trainGather ?? 0;
     ws.trainBuild = ws.trainBuild ?? 0;
     ws.trainMove = ws.trainMove ?? 0;
@@ -1198,8 +1187,13 @@ export class WorldState {
     ws.expBuild = ws.expBuild ?? 0;
     ws.expWood = ws.expWood ?? 0;
     ws.expMine = ws.expMine ?? 0;
-    ws.rank = (ws.rank ?? 0) as 0 | 1 | 2 | 3;
     if (ws.traitIdx == null) ws.traitIdx = getWorkerTraitIndexByName(ws.trait);
+    const base = computeWorkerBaseStats(ws.traitIdx);
+    ws.baseGatherSpd = base.baseGatherSpd;
+    ws.baseBuildSpd = base.baseBuildSpd;
+    ws.baseMoveSpd = base.baseMoveSpd;
+    ws.baseEndurance = base.baseEndurance;
+    ws.baseYield = base.baseYield;
 
     const spec = computeWorkerSpecialty(ws);
     ws.specialty = spec.specialty;
@@ -1278,21 +1272,15 @@ export class WorldState {
     }
   }
 
-  public applyWorkerRankAndTrait(
-    v: VillagerEntity,
-    nextRank?: 0 | 1 | 2 | 3,
-    nextTraitIdx?: number
-  ): void {
+  public applyWorkerTrait(v: VillagerEntity, nextTraitIdx?: number): void {
     if (!v.wk) return;
     const ws = this.ensureWorkerStats(v);
-    const rank = (nextRank ?? ws.rank ?? 0) as 0 | 1 | 2 | 3;
     const traitIdx = Math.max(
       0,
       Math.min(WORKER_TRAITS.length - 1, nextTraitIdx ?? ws.traitIdx ?? getWorkerTraitIndexByName(ws.trait))
     );
     const tr = WORKER_TRAITS[traitIdx];
-    const base = computeWorkerBaseStats(traitIdx, rank);
-    ws.rank = rank;
+    const base = computeWorkerBaseStats(traitIdx);
     ws.traitIdx = traitIdx;
     ws.trait = tr.trait;
     ws.traitIcon = tr.icon;
@@ -1306,9 +1294,8 @@ export class WorldState {
     v.stamina = v.maxStamina;
     v.tired = false;
     const p = v.m.position;
-    const rk = WORKER_RANK_TIERS[rank];
-    this.fx.burst(p.x, 0.7, p.z, rank >= 3 ? 0xffe066 : rank >= 2 ? 0x7be3ff : 0x7ff08f, 10, 1.3, 0.06);
-    this.cb.pop(p.x, p.z, `${rk.i} ${tr.icon} ${tr.trait}`);
+    this.fx.burst(p.x, 0.7, p.z, 0xffe066, 10, 1.3, 0.06);
+    this.cb.pop(p.x, p.z, `${tr.icon} ${tr.trait}`);
   }
 
   public ensureWorkerStats(v: VillagerEntity): WorkerStats {
@@ -3288,7 +3275,7 @@ export class WorldState {
           }
         }
         const wkMv = v.wk ? (v.wStats?.moveSpd ?? 1) * this.getWorkerSpeedFactor(v) : 1;
-        const baseSpd = (v.carry ? 1.15 : 1.3) * wkMv * (v.sx && v.sx.p === 1 ? 1.4 : 1) * ((v.hb || 0) > 0 ? 1.35 : 1);
+        const baseSpd = (v.carry ? 1.15 : 1.3) * wkMv * ((v.hb || 0) > 0 ? 1.35 : 1);
         const isVaulting = (p.ghost || 0) > 0;
         const vs_ = isVaulting ? Math.max(baseSpd, 1.85) : baseSpd;
         v.vs_ = vs_;
@@ -3568,7 +3555,7 @@ export class WorldState {
               n.b.ripe = 0;
               v.carry = {
                 t: 2,
-                q: Math.round(4 * n.b.l * (1 + 0.2 * this.BAK)) + (v.wStats?.yieldBonus ?? 0),
+                q: Math.round(4 * n.b.l) + (v.wStats?.yieldBonus ?? 0),
                 m: mkMesh(gSph(0.15, 8, 6), 0xf2c94c, 0, 0.36, 0.19, u.b),
               };
             } else {
@@ -3601,7 +3588,7 @@ export class WorldState {
               u.b.add(carryMesh);
               v.carry = {
                 t: n.t,
-                y: (this.tools ? 3 : 1) + Math.min(3, Math.ceil(this.SW / 2)) + (v.wStats?.yieldBonus ?? 0),
+                y: (this.tools ? 3 : 1) + (v.wStats?.yieldBonus ?? 0),
                 m: carryMesh,
               };
             }

@@ -56,7 +56,7 @@ export interface ForgeAltarState {
   lineageFocus: number | null;
 }
 
-export type WeaponAnimGroup = 'sword' | 'shield' | 'hammer' | 'gauntlet' | 'staff' | 'wand' | 'bow';
+export type WeaponAnimGroup = 'sword' | 'shield' | 'hammer' | 'gauntlet' | 'staff' | 'wand' | 'alchemy' | 'bow';
 
 export type SealTier = 'normal' | 'essence' | 'pity';
 
@@ -119,8 +119,6 @@ export interface DiscipleData {
   hp: number;
   st: 'home' | 'heal' | 'raid';
   isl: number;
-  r?: number; // rarity 0..3
-  p?: number; // physique 0..3
   g?: number; // gender 0: male, 1: female
   eq?: Partial<Record<GearSlot, GearItem>>;
   ko?: number | { ph: number; t: number; rc?: number; rs?: VillagerEntity | null; rp?: number; wv?: number; i?: number; tx?: number; tz?: number };
@@ -223,7 +221,6 @@ export interface WorkerStats {
   expMine?: number;
   specialty?: WorkerSpecialtyId;
   specialtyLv?: number;
-  rank?: 0 | 1 | 2 | 3;
   traitIdx?: number;
   trait: string;
   traitIcon: string;

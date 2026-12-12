@@ -835,13 +835,33 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
         colliders.push({ x: cx + ox, z: cz + oz, r: 0.6 });
         const pil = grp(plateau, ox, cy, oz);
         mkMesh(gBox(0.76, 0.16, 0.76), 0x625d56, 0, 0.08, 0, pil, 0, { tex: 'stone' });
+        mkMesh(gBox(0.56, 0.09, 0.56), 0x4f4941, 0.03, 0.18, -0.02, pil, 0, { tex: 'stone' }).rotation.y = 0.08;
+        // Cracked rubble & moss tufts around shrine pedestal
+        for (let r = 0; r < 4; r++) {
+          const ra = r * 1.65 + 0.3;
+          const rb = mkMesh(
+            gDodeca(0.085 + (r % 2) * 0.035, 0),
+            r & 1 ? 0x4b463f : 0x665e54,
+            Math.cos(ra) * 0.42,
+            0.05,
+            Math.sin(ra) * 0.42,
+            pil,
+            0,
+            { flatShading: true, tex: 'stone' }
+          );
+          rb.scale.set(1.2, 0.55, 0.95);
+          rb.rotation.set(0.2 * r, ra, 0.15);
+        }
+        const moss = mkMesh(gIco(0.11, 0), 0x3b5834, -0.3, 0.16, 0.24, pil, 0, { tex: 'none' });
+        moss.scale.set(1.3, 0.4, 1.1);
         mkMesh(gCyl(0.055, 0.075, 0.36, 6), 0x3b3b42, -0.48, 0.18, 0, pil, 0, { tex: 'none' });
         mkMesh(gOcta(0.07, 0), zoneColor, -0.48, 0.44, 0, pil, zoneColor, { tex: 'none' });
         if (themeIdx === 0) {
           mkMesh(gCone(0.28, 0.98, 5), 0xc4f2ff, 0, 0.64, 0, pil, 0x3a9ec0, { roughness: 0.18, clearcoat: 0.8, tex: 'none' });
         } else if (themeIdx === 1) {
           for (const s of [-1, 1]) mkMesh(gBox(0.14, 0.74, 0.16), 0x546858, s * 0.22, 0.52, 0, pil, 0, { tex: 'stone' });
-          mkMesh(gBox(0.68, 0.14, 0.22), 0x627466, 0, 0.93, 0, pil, 0, { tex: 'stone' });
+          const lintel = mkMesh(gBox(0.68, 0.14, 0.22), 0x627466, 0, 0.93, 0, pil, 0, { tex: 'stone' });
+          lintel.rotation.z = -0.07;
           mkMesh(gOcta(0.12, 0), zoneColor, 0, 0.65, 0, pil, zoneColor, { tex: 'none' });
         } else if (themeIdx === 2) {
           mkMesh(gCone(0.32, 1.15, 5), 0x2c2026, 0, 0.7, 0, pil, 0, { flatShading: true, tex: 'stone' });
@@ -855,9 +875,25 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
       } else {
         colliders.push({ x: cx + ox, z: cz + oz, r: 0.46 });
         const ruin = grp(plateau, ox, cy, oz);
-        mkMesh(gBox(0.56, 0.14, 0.56), 0x58524a, 0, 0.07, 0, ruin, 0, { tex: 'stone' });
-        mkMesh(gCyl(0.14, 0.18, 0.85 + sIdx * 0.2, 6), 0x666057, 0, 0.54, 0, ruin, 0, { tex: 'stone' });
-        mkMesh(gOcta(0.12, 0), zoneColor, 0, 1.15 + sIdx * 0.12, 0, ruin, zoneColor, { tex: 'none' });
+        // Cracked multi-step pedestal
+        mkMesh(gBox(0.58, 0.12, 0.58), 0x524c44, 0, 0.06, 0, ruin, 0, { tex: 'stone' });
+        mkMesh(gBox(0.42, 0.08, 0.38), 0x615a50, -0.03, 0.15, 0.02, ruin, 0, { tex: 'stone' }).rotation.y = 0.14;
+        // Fractured lower & upper shifted column drums with jagged broken top
+        const colBase = mkMesh(gCyl(0.16, 0.18, 0.46, 6), 0x666057, 0, 0.4, 0, ruin, 0, { tex: 'stone' });
+        colBase.rotation.z = sIdx === 1 ? 0.05 : -0.06;
+        const colTop = mkMesh(gCyl(0.11, 0.15, 0.36 + sIdx * 0.14, 6), 0x5c564e, 0.02, 0.78 + sIdx * 0.06, -0.01, ruin, 0, { tex: 'stone' });
+        colTop.rotation.set(0.08, 0.3, sIdx === 1 ? -0.14 : 0.12);
+        const capChip = mkMesh(gDodeca(0.11, 0), 0x6e685e, 0.03, 0.98 + sIdx * 0.12, 0, ruin, 0, { flatShading: true, tex: 'stone' });
+        capChip.scale.set(1.1, 0.7, 0.9);
+        // Fallen broken column drum & cracked stone slab on ground
+        const fallenDrum = mkMesh(gCyl(0.12, 0.13, 0.34, 6), 0x58524a, 0.34, 0.11, 0.24, ruin, 0, { tex: 'stone' });
+        fallenDrum.rotation.set(Math.PI * 0.46, 0.4, 0.52);
+        const fallenSlab = mkMesh(gBox(0.24, 0.07, 0.16), 0x4b463e, -0.32, 0.04, 0.22, ruin, 0, { tex: 'stone' });
+        fallenSlab.rotation.set(0.16, -0.5, 0.22);
+        // Moss cushions & glowing fissure crystal peeking from broken stone
+        const mossPatch = mkMesh(gIco(0.1, 0), 0x3b5834, -0.18, 0.14, -0.16, ruin, 0, { tex: 'none' });
+        mossPatch.scale.set(1.3, 0.45, 1.1);
+        mkMesh(gOcta(0.11, 0), zoneColor, 0.02, 1.18 + sIdx * 0.12, 0, ruin, zoneColor, { tex: 'none' });
       }
     });
 

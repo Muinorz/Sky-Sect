@@ -25,33 +25,7 @@ export const COST: [number, number, number, number, number][] = [
 ];
 
 export const COSTB: Record<number, [number, number]> = {
-  5: [8, 4],
-  6: [7, 3],
-  7: [8, 5],
-  8: [10, 6],
-  9: [2, 1],
-  10: [3, 2],
-  11: [3, 2],
-  12: [3, 1],
-  13: [4, 2],
-  14: [3, 2],
-  15: [10, 6],
-  16: [9, 8],
-  17: [10, 6],
-  18: [8, 10],
-  19: [16, 12],
-  20: [8, 3],
-  21: [5, 6],
-  22: [2, 1],
-  23: [4, 2],
-  24: [7, 4],
-  25: [3, 2],
   26: [4, 2],
-  27: [3, 2],
-  41: [2, 2],
-  42: [2, 2],
-  43: [2, 2],
-  44: [2, 2],
 };
 
 export const LINEAGE_ARENA: Record<number, number> = {
@@ -71,24 +45,7 @@ export const NM: Record<number, string> = {
   42: '🔮 ลานฝึกสายธาตุ',
   43: '💊 ลานฝึกสายโอสถ',
   44: '🥋 ลานฝึกหัด — ลานฝึกพื้นฐานศิษย์ใหม่',
-  31: '🔮 แท่นปลุกพลังเสร็จ — ศิษย์ฝึกเร็วขึ้น',
-  32: '🧪 โรงโอสถเสร็จ — ยาทะลวงขั้นถูกลง',
-  33: '📜 หอคัมภีร์เสร็จ — ศิษย์ทุกคนได้ EXP เพิ่ม',
-  34: '🛶 ท่าเรือเหาะเปิดแล้ว — ชาวบ้านมาสมัครบ่อยขึ้น',
   4: '📦 ชาวบ้านสร้างคลังเก็บของเสร็จแล้ว!',
-  5: '🏪 ตลาดเปิดแล้ว — ได้เพชรเพิ่มเรื่อยๆ',
-  6: '🪚 โรงเลื่อยเสร็จ — เก็บไม้หินได้มากขึ้น',
-  7: '🗼 หอสายฟ้าเสร็จ — ป้องกันสำนักอัตโนมัติ',
-  8: '⛩ ศาลเจ้าเสร็จ — บรรยากาศสำนักสงบร่มเย็น',
-  15: '🏫 โรงเรียนเปิดแล้ว — ศิษย์ได้ EXP เพิ่ม',
-  16: '⚒ โรงตีเหล็กเสร็จ — เสริมพลังอาวุธสำนัก',
-  17: '⚔ ค่ายฝึกเสร็จ — เพิ่มพลังป้องกันสำนัก',
-  18: '🔭 หอดูดาวเสร็จ — ได้เพชรจากดวงดาวเพิ่ม',
-  19: '🏛 ศาลาว่าการเสร็จ — เมืองรับประชากรได้มากขึ้น',
-  20: '🥖 เบเกอรี่เปิดแล้ว — ผลผลิตอาหารเพิ่มขึ้น',
-  21: '⛲ น้ำพุกลางเมืองเปิดแล้ว',
-  24: '🎠 ม้าหมุนเปิดให้เด็กๆ เล่นแล้ว!',
-  25: '🔥 กองไฟอบอุ่นตั้งขึ้นแล้ว',
   26: '🌉 สะพานไม้สร้างเสร็จ — เดินข้ามลำธารได้สบาย',
   35: '🌿 แปลงผักสมุนไพรวิญญาณพร้อมแล้ว — ได้เหรียญทุกวินาที',
   36: '🦴 โรงแล่และตลาดค้าอสูรเปิดแล้ว — ขายชิ้นส่วนอสูรได้ราคาดีขึ้น',
@@ -106,17 +63,9 @@ export const LN = [
   { n: 'สายค่ายกล', i: '🏹', c: 0xf0a030, g: [3, 1, 4, 1, 1, 4] },
 ];
 
-export const RT = [
-  { n: 'ชาวบ้านธรรมดา', i: '⚪', m: 1, e: 1, k: 0, t: 'กำลังหลักพื้นฐาน' },
-  { n: 'ศิษย์หัวไว', i: '🟢', m: 1.3, e: 1.25, k: 0, t: 'EXP +25%' },
-  { n: 'อัจฉริยะรอบร้อยปี', i: '🔵', m: 1.8, e: 1.5, k: 0.15, t: 'EXP +50% · คริ +15%' },
-  { n: 'กายาเซียนจุติ', i: '🟡', m: 2.5, e: 2, k: 0.3, t: 'EXP ×2 · คริ +30% · สุสาน ×2' },
-];
-
 export const RH = ['#d8d0bc', '#5ae07a', '#4ab0ff', '#ffd23a'];
-export const PH = ['เพลิงสุริยัน', 'อัสนีบาต', 'ศิลาอมตะ', 'โชคลาภสวรรค์'];
-export const PI = ['🔥', '⚡', '🛡️', '💰'];
 export const TN = ['ศิษย์ฝึกหัด', 'ผู้ฝึกยุทธ', 'ยอดฝีมือ', 'ปรมาจารย์', 'เซียน'];
+export const TH = ['#d8d0bc', '#5ae07a', '#4ab0ff', '#c97aff', '#ffd23a'];
 export const CP = [10, 30, 60, 99, 1e9];
 
 export const TC = [0x8b6b3d, 0x3aa0ff, 0xff5522, 0x6a1fb0, 0xffd23a];
@@ -193,7 +142,7 @@ export function zoneTitle(i: number): string {
 }
 
 export const DEC = [9, 10, 11, 12, 13, 14, 21, 22, 23, 24, 25, 27];
-export const FN = (t: number) => t < 9 || (t >= 15 && t <= 20) || (t >= 31 && t <= 40);
+export const FN = (t: number) => t === 4 || (t >= 35 && t <= 40);
 export const DSZ: Record<number, number> = {
   9: 0.36,
   10: 0.42,
@@ -636,13 +585,6 @@ export function getLineageSkills(ln: number): LineageSkillDef[] {
   return [kit.passive, ...kit.actives];
 }
 
-export const PHD = [
-  '🔥 กายาเพลิงสุริยัน: ดาเมจทั้งหมด +25% และเพิ่มพลังโจมตีบอสทั้งทีม',
-  '⚡ กายาอัสนีบาต: ดาเมจ +40% ออกท่าไว +40% และเคลื่อนที่คล่องตัว',
-  '🛡️ กายาศิลาอมตะ: HP สูงสุด +35% และฟื้นฟูตัวเองเร็วขึ้น 1.5 เท่า',
-  '💰 กายาโชคลาภสวรรค์: ดรอป 🪙 และวัตถุดิบอสูรเพิ่มเป็นพิเศษ',
-];
-
 export const BN = [
   'คมกระบี่ไร้เทียมทาน',
   'กายาเหล็กไหล',
@@ -652,11 +594,11 @@ export const BN = [
 ];
 
 export const ZN = [
-  { n: 'plaza', t: [19, 21, 24, 25, 8], a: [1.0, -2.0] as [number, number], w: 1 },
-  { n: 'home', t: [2, 3, 39, 40], a: [-2.0, 1.5] as [number, number], w: 1.4 },
-  { n: 'learn', t: [31, 32, 33, 37, 15, 16, 18], a: [-2.0, -2.0] as [number, number], w: 1.3 },
-  { n: 'train', t: [28, 29, 30, 41, 42, 43, 44, 7, 17, 38], a: [1.5, 1.5] as [number, number], w: 1.5 },
-  { n: 'econ', t: [0, 20, 4, 5, 6, 34, 35, 36], a: [2.5, -1.5] as [number, number], w: 1.2 },
+  { n: 'plaza', t: [21, 25, 8, 27], a: [1.0, -2.0] as [number, number], w: 1 },
+  { n: 'home', t: [39, 40], a: [-2.0, 1.5] as [number, number], w: 1.4 },
+  { n: 'learn', t: [37], a: [-2.0, -2.0] as [number, number], w: 1.3 },
+  { n: 'train', t: [28, 29, 30, 41, 42, 43, 44, 38], a: [1.5, 1.5] as [number, number], w: 1.5 },
+  { n: 'econ', t: [0, 4, 35, 36], a: [2.5, -1.5] as [number, number], w: 1.2 },
 ];
 
 export interface StoryChapter {
@@ -1202,26 +1144,8 @@ export const WORKER_TRAITS = [
   },
 ] as const;
 
-export const WORKER_RANK_TIERS = [
-  { r: 0 as const, n: 'ชาวบ้านธรรมดา', i: '⚪', c: '#d8d2c6', spdBonus: 0, endBonus: 0, yieldBonus: 0, t: 'กำลังหลักพื้นฐานของสำนัก' },
-  { r: 1 as const, n: 'ชาวบ้านชำนาญ', i: '🟢', c: '#7ff08f', spdBonus: 0.14, endBonus: 0.14, yieldBonus: 0, t: 'ทำงานคล่องแคล่ว +14% อึดขึ้น +14%' },
-  { r: 2 as const, n: 'ยอดฝีมือสำนัก', i: '🔵', c: '#7be3ff', spdBonus: 0.3, endBonus: 0.3, yieldBonus: 1, t: 'ความเร็ว +30% · อึด +30% · แบก +1 ชิ้น' },
-  { r: 3 as const, n: 'เซียนแรงงาน', i: '🟡', c: '#ffe066', spdBonus: 0.52, endBonus: 0.52, yieldBonus: 2, t: 'ความเร็ว +52% · อึด +52% · แบก +2 ชิ้น' },
-] as const;
-
-export const DISCIPLE_RANK_COSTS: ReadonlyArray<{ gems: number; es: number }> = [
-  { gems: 60, es: 1 },
-  { gems: 140, es: 3 },
-  { gems: 300, es: 8 },
-];
-export const DISCIPLE_PHYSIQUE_COST = 40;
 export const DISCIPLE_LINEAGE_SWITCH_COST = { gems: 60, es: 1 } as const;
 
-export const WORKER_RANK_COSTS: ReadonlyArray<{ gems: number; food: number; es: number }> = [
-  { gems: 45, food: 15, es: 0 },
-  { gems: 110, food: 35, es: 1 },
-  { gems: 240, food: 60, es: 3 },
-];
 export const WORKER_TRAIT_COST = 30;
 export const WORKER_TRAIN_CRAFT = { gems: 25, food: 10, expGain: 40 } as const;
 
@@ -1230,10 +1154,7 @@ export function getWorkerTraitIndexByName(traitName?: string): number {
   return idx >= 0 ? idx : 5;
 }
 
-export function computeWorkerBaseStats(
-  traitIdx: number,
-  rank: 0 | 1 | 2 | 3
-): {
+export function computeWorkerBaseStats(traitIdx: number): {
   baseGatherSpd: number;
   baseBuildSpd: number;
   baseMoveSpd: number;
@@ -1241,13 +1162,12 @@ export function computeWorkerBaseStats(
   baseYield: number;
 } {
   const tr = WORKER_TRAITS[Math.max(0, Math.min(WORKER_TRAITS.length - 1, traitIdx))];
-  const rk = WORKER_RANK_TIERS[Math.max(0, Math.min(3, rank))];
   return {
-    baseGatherSpd: +Math.max(0.85, 1 + tr.gather + rk.spdBonus).toFixed(2),
-    baseBuildSpd: +Math.max(0.85, 1 + tr.build + rk.spdBonus).toFixed(2),
-    baseMoveSpd: +Math.max(0.85, 1 + tr.move + rk.spdBonus).toFixed(2),
-    baseEndurance: +Math.max(0.85, 1 + tr.end + rk.endBonus).toFixed(2),
-    baseYield: tr.yieldB + rk.yieldBonus,
+    baseGatherSpd: +Math.max(0.85, 1 + tr.gather).toFixed(2),
+    baseBuildSpd: +Math.max(0.85, 1 + tr.build).toFixed(2),
+    baseMoveSpd: +Math.max(0.85, 1 + tr.move).toFixed(2),
+    baseEndurance: +Math.max(0.85, 1 + tr.end).toFixed(2),
+    baseYield: tr.yieldB,
   };
 }
 
@@ -1256,9 +1176,8 @@ export function rollWorkerStats(_idx = 0): {
   wStats: WorkerStats;
 } {
   const traitIdx = 5; // uniform balanced novice starter (zero gacha)
-  const rank = 0 as const;
   const tr = WORKER_TRAITS[traitIdx];
-  const base = computeWorkerBaseStats(traitIdx, rank);
+  const base = computeWorkerBaseStats(traitIdx);
   const maxStamina = Math.round(100 * base.baseEndurance);
   return {
     maxStamina,
@@ -1284,7 +1203,6 @@ export function rollWorkerStats(_idx = 0): {
       expMine: 0,
       specialty: 'novice',
       specialtyLv: 0,
-      rank,
       traitIdx,
       trait: tr.trait,
       traitIcon: tr.icon,
@@ -1299,12 +1217,7 @@ export function rollWorkerStats(_idx = 0): {
 export const BUILDING_INFO: Record<number, { n: string; d: string }> = {
   0: { n: '🌾 แปลงข้าวทิพย์', d: 'ผลิตเสบียงอาหารให้สำนัก' },
   1: { n: '⛲ บ่อน้ำศักดิ์สิทธิ์', d: 'แหล่งน้ำและเพิ่มความอุดมสมบูรณ์' },
-  2: { n: '🏠 เรือนพำนักชาวบ้าน', d: 'เพิ่มจำนวนประชากรชาวบ้าน' },
-  3: { n: '🏯 เรือนศิษย์พื้นฐาน', d: 'ที่พักและจุดฟื้นฟูของศิษย์' },
   4: { n: '📦 คลังเก็บของสำนัก', d: 'เก็บทรัพยากรรวมที่เดียว & เพิ่มความจุ 🪵🪨🟤💧 (+25/ขั้น)' },
-  5: { n: '🏪 ตลาดการค้า', d: 'สร้างเหรียญ 🪙 อัตโนมัติ' },
-  6: { n: '🪚 โรงเลื่อยไม้', d: 'เพิ่มประสิทธิภาพการเก็บไม้และหิน' },
-  7: { n: '🗼 หอสายฟ้า', d: 'เสริมพลังป้องกันสำนัก' },
   8: { n: '⛩ ศาลเจ้าเซียน', d: 'จุดนั่งสมาธิและสงบจิตใจ' },
   9: { n: '🌿 พุ่มไม้ประดับ', d: 'ตกแต่งทัศนียภาพสำนัก' },
   10: { n: '🪨 สวนหินเซียน', d: 'ตกแต่งทัศนียภาพสำนัก' },
@@ -1312,12 +1225,6 @@ export const BUILDING_INFO: Record<number, { n: string; d: string }> = {
   12: { n: '🌸 ต้นซากุระเซียน', d: 'ตกแต่งทัศนียภาพสำนัก' },
   13: { n: '🎍 กอไผ่หยก', d: 'ตกแต่งทัศนียภาพสำนัก' },
   14: { n: '🗿 แท่นศิลาจารึก', d: 'ตกแต่งทัศนียภาพสำนัก' },
-  15: { n: '🏫 สถานศึกษาเซียน', d: 'เพิ่มค่าประสบการณ์ EXP ศิษย์' },
-  16: { n: '⚒ โรงตีเหล็ก', d: 'เสริมอาวุธและอุปกรณ์สำนัก' },
-  17: { n: '⚔ ค่ายฝึกยุทธ', d: 'เสริมพลังป้องกันของสำนัก' },
-  18: { n: '🔭 หอดูดาว', d: 'สร้างเหรียญ 🪙 จากพลังดวงดาว' },
-  19: { n: '🏛 ศาลาว่าการสำนัก', d: 'เพิ่มเพดานประชากรในเมือง' },
-  20: { n: '🥖 โรงอบขนมปัง', d: 'เพิ่มผลผลิตเสบียงอาหาร' },
   21: { n: '⛲ น้ำพุลานกว้าง', d: 'จุดพักผ่อนหย่อนใจกลางลาน' },
   22: { n: '🪷 ศาลาพักใจ', d: 'ตกแต่งทัศนียภาพสำนัก' },
   23: { n: '🌲 สนโบราณประดับ', d: 'ตกแต่งทัศนียภาพสำนัก' },
@@ -1328,10 +1235,6 @@ export const BUILDING_INFO: Record<number, { n: string; d: string }> = {
   28: { n: '⛺ ค่ายพักศิษย์', d: 'จุดรวมพลศิษย์เอกประจำสำนัก' },
   29: { n: '⚔️ ลานฝึกสายกระบี่', d: 'ลานฝึกฟาดฟันกระบี่ของศิษย์สายกระบี่' },
   30: { n: '🏹 ลานฝึกสายค่ายกล', d: 'ลานฝึกยิงเป้าและค่ายกลของศิษย์สายค่ายกล' },
-  31: { n: '🔮 แท่นปลุกพลัง', d: 'เร่งความเร็วการฝึกวิชาทั้งสำนัก' },
-  32: { n: '🧪 โรงโอสถโบราณ', d: 'ลดต้นทุนยาทะลวงขั้น' },
-  33: { n: '📜 หอคัมภีร์', d: 'เพิ่มค่าประสบการณ์ EXP ให้ศิษย์ทุกคน' },
-  34: { n: '🛶 ท่าเรือเหาะ', d: 'ดึงดูดผู้รอดชีวิตมาสมัครเป็นศิษย์' },
   35: { n: '🌿 แปลงสมุนไพรวิญญาณ', d: 'ผลิตเหรียญ 🪙 อัตโนมัติทุกวินาที' },
   36: { n: '🦴 ตลาดค้าชิ้นส่วนอสูร', d: 'ขายกระดูก/หนัง/ดีอสูรได้ราคาสูงขึ้น' },
   37: { n: '⚗️ โรงปรุงโอสถ', d: 'ลดราคาทะลวงขั้น · ศิษย์ได้ EXP เพิ่ม' },

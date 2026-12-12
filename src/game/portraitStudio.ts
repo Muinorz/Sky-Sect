@@ -20,6 +20,7 @@ import {
   buildVillagerMesh,
   buildWeaponPreviewGroup,
   dressAvatar,
+  getLineageOutfitTheme,
 } from './models/characters';
 import type {
   AvatarRig,
@@ -177,7 +178,6 @@ export function getDisciplePortraitUrl(d: DiscipleData, vsIdx?: number): string 
   const wFx =
     d.eq?.weapon?.fxColor ??
     (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined);
-  const rIdx = d.r ?? 0;
   const eqSig = [
     slotVisKey(d.eq?.weapon),
     slotVisKey(d.eq?.helm),
@@ -185,7 +185,7 @@ export function getDisciplePortraitUrl(d: DiscipleData, vsIdx?: number): string 
     slotVisKey(d.eq?.boots),
     slotVisKey(d.eq?.bracelet),
   ].join('|');
-  const key = `d|g=${gender}|t=${tier}|ln=${d.ln}|r=${rIdx}|eq=${eqSig}`;
+  const key = `d|g=${gender}|t=${tier}|ln=${d.ln}|eq=${eqSig}`;
 
   const hit = renderCache.get(key);
   if (hit) return hit;
@@ -233,7 +233,7 @@ export function getDisciplePortraitUrl(d: DiscipleData, vsIdx?: number): string 
   const rimHex =
     d.ln >= 0
       ? [0x60d8ff, 0xffaa44, 0xc878ff, 0x60f0a0, 0xffe066][d.ln] ?? 0xffcf70
-      : [0xd8c8a8, 0x5ae07a, 0x4ab0ff, 0xffd23a][rIdx] ?? 0xffcf70;
+      : [0xd8c8a8, 0x5ae07a, 0x4ab0ff, 0xc97aff, 0xffd23a][tier] ?? 0xffcf70;
 
   const isAscended = tier >= 4;
   const targetY = isAscended ? 1.21 : 1.15;
@@ -290,7 +290,8 @@ export function getVillagerPortraitUrl(v: VillagerEntity, villagerIdx = 0): stri
 function buildArmorSlotPreview(
   slot: Exclude<GearSlot, 'weapon'>,
   rarity: number,
-  coreColorHex: number
+  coreColorHex: number,
+  ln = -1
 ): THREE.Group {
   const g = new THREE.Group();
   const metalOpts = { tex: 'none' as const, roughness: 0.24, metalness: 0.84 };
@@ -298,8 +299,11 @@ function buildArmorSlotPreview(
   const gemOpts = { tex: 'none' as const, roughness: 0.14, metalness: 0.3 };
 
   const pal = GEAR_VISUAL_PALETTE[Math.max(0, Math.min(3, rarity))] ?? GEAR_VISUAL_PALETTE[0];
-  const primaryCol = pal.primary;
-  const trimCol = pal.trim;
+  const theme = ln >= 0 ? getLineageOutfitTheme(ln) : null;
+  const primaryCol = theme ? theme.primary : pal.primary;
+  const trimCol = theme && rarity < 2 ? theme.trim : pal.trim;
+  const innerCol = theme ? theme.inner : 0xf6efe0;
+  const sashCol = theme ? theme.sash : 0x3b2416;
   const trimEm = pal.trimEm;
   const gemEm = dimColor(coreColorHex);
 
@@ -343,7 +347,7 @@ function buildArmorSlotPreview(
   if (slot === 'armor') {
     // Sculpted Xianxia Cuirass + Pauldrons + Waist Sash + Chest Spirit Gem
     mkMesh(gTaperedBox(0.46, 0.26, 0.32, 0.2, 0.34), primaryCol, 0, 0.04, 0, g, 0, rarity >= 2 ? metalOpts : clothOpts);
-    mkMesh(gTaperedBox(0.22, 0.22, 0.13, 0.18, 0.3), 0xf6efe0, 0, 0.07, 0.03, g, 0, clothOpts);
+    mkMesh(gTaperedBox(0.22, 0.22, 0.13, 0.18, 0.3), innerCol, 0, 0.07, 0.03, g, 0, clothOpts);
     for (const s of [-1, 1]) {
       const lapel = mkMesh(gTaperedBox(0.048, 0.024, 0.032, 0.024, 0.28), trimCol, s * 0.068, 0.07, 0.14, g, trimEm, metalOpts);
       lapel.rotation.z = s * 0.44;
@@ -351,20 +355,20 @@ function buildArmorSlotPreview(
 
       const pauldron = mkMesh(
         gTaperedBox(0.16, 0.19, 0.23, 0.24, 0.09),
-        trimCol,
+        theme ? theme.secondary : trimCol,
         s * 0.27,
         0.16,
         0,
         g,
         trimEm,
-        metalOpts
+        theme && (ln === 2 || ln === 3) ? clothOpts : metalOpts
       );
       pauldron.rotation.z = -s * 0.32;
       if (rarity >= 2) {
         mkMesh(gCone(0.036, 0.1, 4), trimCol, s * 0.34, 0.22, 0, g, trimEm, metalOpts).rotation.z = -s * 0.5;
       }
     }
-    mkMesh(gTaperedBox(0.36, 0.23, 0.4, 0.26, 0.085), 0x3b2416, 0, -0.15, 0, g, 0, clothOpts);
+    mkMesh(gTaperedBox(0.36, 0.23, 0.4, 0.26, 0.085), sashCol, 0, -0.15, 0, g, 0, clothOpts);
     mkMesh(gOcta(0.056, 0), coreColorHex, 0, 0.06, 0.165, g, gemEm, gemOpts);
     g.rotation.set(0.18, -0.38, 0);
     return g;
@@ -456,12 +460,14 @@ export function getGearRenderUrl(opts: {
       model.rotation.set(0.18, 0.48, -0.52);
     } else if (style === 'compass_bagua' || style === 'fan_phoenix' || style === 'scroll_alchemy') {
       model.rotation.set(0.16, -0.26, -0.28);
+    } else if (style === 'gourd_jade' || style === 'censer_lotus' || style === 'bell_spirit' || (!style && ln === 3)) {
+      model.rotation.set(0.14, 0.24, -0.18);
     } else {
-      // Swords, katanas, staves, tridents, censers, bells, wands, alchemy gourds
+      // Swords, katanas, staves, tridents, wands
       model.rotation.set(0.14, 0.38, -0.62);
     }
   } else {
-    model = buildArmorSlotPreview(opts.slot, rarity, coreColorHex);
+    model = buildArmorSlotPreview(opts.slot, rarity, coreColorHex, ln);
   }
 
   pivot.add(model);

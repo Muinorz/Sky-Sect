@@ -8,12 +8,9 @@ import {
   ERA,
   FN,
   NBIC,
-  RT,
   STORY,
   STORY_ORDER,
   WORKER_CRAFTS,
-  WORKER_RANK_COSTS,
-  WORKER_RANK_TIERS,
   WORKER_TRAIN_CRAFT,
   WORKER_TRAIT_COST,
   WORKER_TRAITS,
@@ -286,6 +283,7 @@ export class SkySectEngine {
     lastName: string;
     lastColor: string;
     lastMaster: boolean;
+    lastVillager: boolean;
     lastHpShow: boolean;
     lastHpNumShow: boolean;
     lastHpNum: string;
@@ -1584,7 +1582,7 @@ export class SkySectEngine {
     this.sect.recruitFromData(v, d);
     this.sect.mNext('greet');
     this.audio.sfx('lvl');
-    this.toast(`🌟 ต้อนรับศิษย์เอก ${d.name} (⚪ ชาวบ้านธรรมดา) เข้าสำนักแล้ว!`);
+    this.toast(`🌟 ต้อนรับศิษย์เอก ${d.name} (ศิษย์ฝึกหัด Lv.1) เข้าสำนักแล้ว!`);
     this.emitHud();
     return { vsIdx: this.world.vs.indexOf(v), d };
   }
@@ -1606,32 +1604,9 @@ export class SkySectEngine {
     this.world.ensureWorkerStats(v);
     this.sect.mNext('greet');
     this.audio.sfx('lvl');
-    this.toast(`👷 ต้อนรับชาวบ้าน ${v.name || 'คนใหม่'} (⚪ ชาวบ้านธรรมดา) เข้าสำนักแล้ว!`);
+    this.toast(`👷 ต้อนรับชาวบ้าน ${v.name || 'คนใหม่'} เข้าสำนักแล้ว!`);
     this.emitHud();
     return { vsIdx: this.world.vs.indexOf(v) };
-  }
-
-  public promoteDiscipleRank(vsIdx: number): boolean {
-    const v = this.world.vs[vsIdx];
-    if (!v || v.wk) return false;
-    const ok = this.sect.promoteDiscipleRank(v);
-    if (ok) {
-      this.sect.mNext('raise');
-      this.emitHud();
-      this.saveGame(false);
-    }
-    return ok;
-  }
-
-  public setDisciplePhysique(vsIdx: number, nextP: 0 | 1 | 2 | 3): boolean {
-    const v = this.world.vs[vsIdx];
-    if (!v || v.wk) return false;
-    const ok = this.sect.setDisciplePhysique(v, nextP);
-    if (ok) {
-      this.emitHud();
-      this.saveGame(false);
-    }
-    return ok;
   }
 
   public chooseDiscipleLineage(vsIdx: number, nextLn: 0 | 1 | 2 | 3 | 4): boolean {
@@ -1646,41 +1621,6 @@ export class SkySectEngine {
     return ok;
   }
 
-  public promoteVillagerRank(vsIdx: number): boolean {
-    const v = this.world.vs[vsIdx];
-    if (!v || !v.wk) return false;
-    const ws = this.world.ensureWorkerStats(v);
-    const curRank = (ws.rank ?? 0) as 0 | 1 | 2 | 3;
-    if (curRank >= 3) {
-      this.toast('🟡 ชาวบ้านคนนี้อยู่ระดับสูงสุดแล้ว');
-      return false;
-    }
-    const cost = WORKER_RANK_COSTS[curRank];
-    if (this.gems < cost.gems) {
-      this.toast(`🪙 เหรียญไม่พอ (ต้องการ ${cost.gems} 🪙)`);
-      return false;
-    }
-    if (this.world.food < cost.food) {
-      this.toast(`🌾 เสบียงไม่พอ (ต้องการ ${cost.food} 🌾)`);
-      return false;
-    }
-    if (cost.es > 0 && this.sect.st.es < cost.es) {
-      this.toast(`🔮 แก่นอสูรไม่พอ (ต้องการ ${cost.es} 🔮)`);
-      return false;
-    }
-    this.gems -= cost.gems;
-    this.world.food -= cost.food;
-    if (cost.es > 0) this.sect.st.es -= cost.es;
-    const nextRank = (curRank + 1) as 1 | 2 | 3;
-    this.world.applyWorkerRankAndTrait(v, nextRank, undefined);
-    const rkMeta = WORKER_RANK_TIERS[nextRank];
-    this.audio.sfx('lvl');
-    this.toast(`✨ ${v.name || 'ชาวบ้าน'} เลื่อนขั้นเป็น ${rkMeta.i} ${rkMeta.n}!`);
-    this.emitHud();
-    this.saveGame(false);
-    return true;
-  }
-
   public setVillagerTrait(vsIdx: number, traitIdx: number): boolean {
     const v = this.world.vs[vsIdx];
     if (!v || !v.wk) return false;
@@ -1691,7 +1631,7 @@ export class SkySectEngine {
       return false;
     }
     this.gems -= WORKER_TRAIT_COST;
-    this.world.applyWorkerRankAndTrait(v, undefined, traitIdx);
+    this.world.applyWorkerTrait(v, traitIdx);
     const tr = WORKER_TRAITS[Math.max(0, Math.min(WORKER_TRAITS.length - 1, traitIdx))];
     this.audio.sfx('lvl');
     this.toast(`📜 ${v.name || 'ชาวบ้าน'} เปลี่ยนนิสัยถนัดเป็น ${tr.icon} ${tr.trait}!`);
@@ -2087,20 +2027,13 @@ export class SkySectEngine {
       const adt = raw;
       this.world.time += dt;
       this.world.atime += adt;
-      this.gems += dt * 0.5 * (0.3 + this.world.popN * 0.06 + this.world.MK * 0.12 + this.world.OBS * 0.14);
+      this.gems += dt * 0.5 * (0.3 + this.world.popN * 0.06);
 
-      let hl = 0;
-      this.world.MK = this.world.SW = this.world.OBS = this.world.THL = this.world.BAK = this.world.STO = 0;
+      this.world.STO = 0;
       let ci = 0;
       for (const b of this.world.bl) {
-        ci += FN(b.t) ? (b.t >= 35 ? b.l : Math.min(b.l, 4)) : 0.5;
-        if (b.t === 5) this.world.MK += b.l;
-        if (b.t === 6) this.world.SW += b.l;
-        if (b.t === 18) this.world.OBS += b.l;
-        if (b.t === 19) this.world.THL += b.l;
-        if (b.t === 20) this.world.BAK += b.l;
+        ci += FN(b.t) ? b.l : 0.5;
         if (b.t === 4) this.world.STO += b.l;
-        if (b.t === 2) hl += b.l;
 
         const an_ = b.in && b.in.userData.an;
         if (an_) an_(adt, this.world.atime);
@@ -2123,8 +2056,8 @@ export class SkySectEngine {
 
       this.world.era = ci < 15 ? 0 : ci < 45 ? 1 : ci < 80 ? 2 : ci < 125 ? 3 : 4;
       const DRM_ = this.sect.drm();
-      this.world.capP = Math.min(10, 4 + this.world.stage + this.world.THL);
-      this.world.popN = Math.min(this.world.capP, Math.max(2, 1 + hl + this.world.THL));
+      this.world.capP = Math.min(10, 4 + this.world.stage);
+      this.world.popN = Math.min(this.world.capP, Math.max(2, this.world.vs.length));
       this.world.eliteCap = DRM_ || 3;
       this.world.workCap = Math.min(
         10,
@@ -2261,7 +2194,8 @@ export class SkySectEngine {
     showTicks = true,
     hpLvNum = '',
     expPct: number | null = null,
-    breakReady = false
+    breakReady = false,
+    isVillager = false
   ): number {
     let slot = this.labelPool[slotIdx];
     if (!slot) {
@@ -2371,6 +2305,7 @@ export class SkySectEngine {
         lastName: '',
         lastColor: '',
         lastMaster: false,
+        lastVillager: false,
         lastHpShow: false,
         lastHpNumShow: false,
         lastHpNum: '',
@@ -2420,6 +2355,10 @@ export class SkySectEngine {
     if (slot.lastMaster !== isMaster) {
       slot.lastMaster = isMaster;
       slot.el.classList.toggle('isMaster', isMaster);
+    }
+    if (slot.lastVillager !== isVillager) {
+      slot.lastVillager = isVillager;
+      slot.el.classList.toggle('isVillager', isVillager);
     }
 
     const hpShow = hpCur !== null && hpMax !== null && hpMax > 0;
@@ -2484,7 +2423,7 @@ export class SkySectEngine {
     if (fatShow && fatigue) {
       const ratio = Math.max(0, Math.min(1, fatigue.cur / fatigue.max));
       const pctStr = `${(ratio * 100).toFixed(1)}%`;
-      const ticks = showTicks ? computeHpTickBg(fatigue.max, 12) : 'none';
+      const ticks = showTicks ? computeHpTickBg(fatigue.max, 6) : 'none';
       if (slot.lastFatLv !== hpLvNum) {
         slot.lastFatLv = hpLvNum;
         slot.fatLvInnerEl.textContent = hpLvNum;
@@ -2969,17 +2908,17 @@ export class SkySectEngine {
             color: meta.color,
             isMaster: false,
             isAtk: false,
-            mustShow: true,
+            mustShow: isHovered,
             allowAutoPop: isHovered,
             hpCur: null,
             hpMax: null,
             showHpNum: false,
             hpLvNum: String(spec.specialtyLv),
             expPct: specExpPct,
-            breakReady: isMaxSpec,
+            breakReady: false,
             progress: meta.progress,
             fatigue: { cur: stam, max: maxSt, state: fatState },
-            prio: isHovered ? 5 : v.tired || v.manualRest ? 3 : 2,
+            prio: isHovered ? 5 : 0,
             centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
             isHovered,
           });
@@ -3222,26 +3161,33 @@ export class SkySectEngine {
         return { sx, sy };
       };
 
+      const candScaleOf = (c: LabelCand) =>
+        c.actor.kind === 'villager' ? lblScale * (c.isHovered ? 0.94 : 0.84) : lblScale;
+
       const calcEstSize = (c: LabelCand) => {
+        const sc = candScaleOf(c);
+        const isVil = c.actor.kind === 'villager';
         const estW =
           Math.max(
-            c.progress ? 78 : (c.hpCur !== null || c.fatigue) && c.hpLvNum ? 74 : 64,
+            c.progress ? (isVil ? 62 : 78) : (c.hpCur !== null || c.fatigue) && c.hpLvNum ? (isVil ? 56 : 74) : 64,
             (c.lvText ? c.lvText.length * 5.8 + 4 : 0) +
               (c.cpText ? c.cpText.length * 5.6 + 4 : 0) +
               (c.icon ? 14 : 0) +
-              c.name.length * 6.2 +
+              c.name.length * (isVil ? 5.2 : 6.2) +
               12
-          ) * lblScale;
+          ) * sc;
         const estH =
           (14 +
             (c.hpCur !== null ? (c.showHpNum ? 22 : c.hpLvNum ? 16 : 7) : 0) +
-            (c.fatigue ? (c.hpLvNum ? 16 : 7) : 0) +
-            (c.progress ? 18 : 0)) *
-          lblScale;
+            (c.fatigue ? (c.hpLvNum ? 13 : 5) : 0) +
+            (c.progress ? (isVil ? 13 : 18) : 0)) *
+          sc;
         return { estW, estH };
       };
 
       const renderCand = (c: LabelCand) => {
+        const isVil = c.actor.kind === 'villager';
+        const sc = candScaleOf(c);
         const { estW, estH } = calcEstSize(c);
         const pos = placeLabelSteady(c.sx, c.sy, estW, estH, c.mustShow);
         if (!pos) return;
@@ -3268,13 +3214,14 @@ export class SkySectEngine {
           c.hpCur,
           c.hpMax,
           c.showHpNum,
-          lblScale,
+          sc,
           c.progress,
           c.fatigue,
           showTicks,
           c.hpLvNum ?? '',
           c.expPct ?? null,
-          !!c.breakReady
+          !!c.breakReady,
+          isVil
         );
         tryRenderActPop(c, pos.sx, pos.sy, estH);
       };
