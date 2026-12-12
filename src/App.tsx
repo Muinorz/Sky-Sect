@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   BuildingsModal,
   DiscipleDetailModal,
@@ -9,8 +9,8 @@ import {
 import { GearModal } from './components/GearModal';
 import { ManageModal, SettingsModal } from './components/ManageModal';
 import { VillagerDetailModal, VillagerRosterModal } from './components/VillagerModals';
-import { RSB } from './game/constants';
-import { SkySectEngine, type HudSnapshot } from './game/engine';
+import { RSB, STORY } from './game/constants';
+import { SkySectEngine, computeHpTickBg, type HudSnapshot } from './game/engine';
 import type { GearSlot } from './types/game';
 
 type ActiveModal =
@@ -26,8 +26,7 @@ type ActiveModal =
   | { type: 'manage'; initialTab?: number }
   | { type: 'settings' }
   | { type: 'howToPlay' }
-  | { type: 'genderSelect' }
-  | { type: 'story'; title: string; bodyHtml: string; isStart: boolean }
+  | { type: 'story' }
   | { type: 'victory' };
 
 function getFullscreenElement(): Element | null {
@@ -125,9 +124,6 @@ export default function App() {
         setToastShow(true);
         if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
         toastTimerRef.current = window.setTimeout(() => setToastShow(false), 2900);
-      },
-      onStory: (title, bodyHtml, isStart) => {
-        setModal({ type: 'story', title, bodyHtml, isStart });
       },
       onVictory: () => {
         setModal({ type: 'victory' });
@@ -246,7 +242,11 @@ export default function App() {
             <button
               type="button"
               className={hud.saveExists ? 'go sec' : 'go'}
-              onClick={() => setModal({ type: 'genderSelect' })}
+              onClick={() => {
+                setModal(null);
+                setHomeVisible(false);
+                engine?.startNewGame();
+              }}
             >
               {hud.saveExists ? '✨ เริ่มใหม่' : '▶ เริ่มสร้างสำนัก'}
             </button>
@@ -307,6 +307,21 @@ export default function App() {
             <div className="topActions">
               <button
                 type="button"
+                id="topStory"
+                className={`pan topStoryBtn${hud.unreadStoryCount > 0 ? ' hasUnread' : ''}`}
+                title="บันทึกเนื้อเรื่องสำนัก"
+                onClick={() => {
+                  engine?.markStoriesRead();
+                  openModal({ type: 'story' });
+                }}
+              >
+                <span>📜 เนื้อเรื่อง</span>
+                {hud.unreadStoryCount > 0 && (
+                  <span className="topStoryBadge">{hud.unreadStoryCount}</span>
+                )}
+              </button>
+              <button
+                type="button"
                 id="topWh"
                 className="pan topIconBtn"
                 title="คลังเก็บของสำนัก"
@@ -337,44 +352,62 @@ export default function App() {
                   )}
                 </div>
                 {hud.buildStatus ? (
-                  <button
-                    type="button"
-                    className={`qbGoalBox${hud.buildStatus.mode === 'building' ? ' isActive' : ''}`}
-                    title="แตะเพื่อดูหรือเปลี่ยนเป้าหมายก่อสร้าง"
-                    onClick={() => openModal({ type: 'buildings' })}
-                  >
-                    <div className="qbGoalHead">
-                      <span className="qbGoalTitle">
-                        {hud.buildStatus.mode === 'building'
-                          ? `🔨 กำลัง${hud.buildStatus.upgrade ? 'อัปเกรด' : 'สร้าง'}: ${hud.buildStatus.title}`
-                          : `📐 เป้าหมาย${hud.buildStatus.upgrade ? 'อัปเกรด' : 'สร้าง'}: ${hud.buildStatus.title}${
-                              hud.buildStatus.pinned ? ' 📌' : ''
-                            }`}
-                      </span>
-                      <span className="qbGoalPct">
-                        {hud.buildStatus.mode === 'paused'
-                          ? '⏸️ หยุด'
-                          : hud.buildStatus.mode === 'building' && hud.buildStatus.remSec != null && hud.buildStatus.remSec > 0
-                            ? `${hud.buildStatus.pct}% · ${Math.max(1, Math.ceil(hud.buildStatus.remSec))}วิ`
-                            : `${hud.buildStatus.pct}%`}
-                      </span>
-                    </div>
-                    {hud.buildStatus.reqs && hud.buildStatus.reqs.length > 0 && (
-                      <div className="qbReqs">
-                        {hud.buildStatus.reqs.map((r, idx) => (
-                          <span key={idx} className={r.ok ? 'ok' : ''}>
-                            {r.icon} {r.have}/{r.need}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    <div className="qbProg">
+                  hud.buildStatus.mode === 'building' ? (
+                    <button
+                      type="button"
+                      className="qbGoalBox isActive isOneRow"
+                      title="แตะเพื่อดูหรือเปลี่ยนเป้าหมายก่อสร้าง"
+                      onClick={() => openModal({ type: 'buildings' })}
+                    >
                       <div
-                        className={`qbProgFill${hud.buildStatus.mode === 'building' ? ' isBuilding' : ''}`}
+                        className="qbOneRowFill"
                         style={{ width: `${Math.max(4, hud.buildStatus.pct)}%` }}
                       />
-                    </div>
-                  </button>
+                      <div className="qbGoalHead">
+                        <span className="qbGoalTitle">
+                          {`🔨 ${hud.buildStatus.upgrade ? 'อัปเกรด' : 'สร้าง'}: ${hud.buildStatus.title}`}
+                        </span>
+                        <span className="qbGoalPct">
+                          {hud.buildStatus.remSec != null && hud.buildStatus.remSec > 0
+                            ? `${hud.buildStatus.pct}% · ${Math.max(1, Math.ceil(hud.buildStatus.remSec))}วิ`
+                            : `${hud.buildStatus.pct}%`}
+                        </span>
+                      </div>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="qbGoalBox"
+                      title="แตะเพื่อดูหรือเปลี่ยนเป้าหมายก่อสร้าง"
+                      onClick={() => openModal({ type: 'buildings' })}
+                    >
+                      <div className="qbGoalHead">
+                        <span className="qbGoalTitle">
+                          {`📐 เป้าหมาย${hud.buildStatus.upgrade ? 'อัปเกรด' : 'สร้าง'}: ${hud.buildStatus.title}${
+                            hud.buildStatus.pinned ? ' 📌' : ''
+                          }`}
+                        </span>
+                        <span className="qbGoalPct">
+                          {hud.buildStatus.mode === 'paused' ? '⏸️ หยุด' : `${hud.buildStatus.pct}%`}
+                        </span>
+                      </div>
+                      {hud.buildStatus.reqs && hud.buildStatus.reqs.length > 0 && (
+                        <div className="qbReqs">
+                          {hud.buildStatus.reqs.map((r, idx) => (
+                            <span key={idx} className={r.ok ? 'ok' : ''}>
+                              {r.icon} {r.have}/{r.need}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <div className="qbProg">
+                        <div
+                          className="qbProgFill"
+                          style={{ width: `${Math.max(4, hud.buildStatus.pct)}%` }}
+                        />
+                      </div>
+                    </button>
+                  )
                 ) : (
                   hud.subGoalText &&
                   hud.subGoalText !== hud.questText && (
@@ -419,7 +452,14 @@ export default function App() {
                   </>
                 ) : (
                   <>
-                    <div className="hb">
+                    <div
+                      className="hb"
+                      style={
+                        {
+                          '--hp-ticks': bossEntry.hp > 0 ? computeHpTickBg(bossMax, 16) : 'none',
+                        } as CSSProperties
+                      }
+                    >
                       {bossEntry.hp > 0 ? (
                         <div className="hf" style={{ width: `${bossPct}%` }} />
                       ) : (
@@ -527,11 +567,7 @@ export default function App() {
               <span className="co">
                 {hud.popW}/{hud.workCap}
               </span>
-              {hud.pendingRoleReqsCount > 0 ? (
-                <span className="bdg">🙋{hud.pendingRoleReqsCount}</span>
-              ) : hud.tiredWorkersCount > 0 ? (
-                <span className="bdg">{hud.tiredWorkersCount}</span>
-              ) : null}
+              {hud.tiredWorkersCount > 0 && <span className="bdg">{hud.tiredWorkersCount}</span>}
             </button>
 
             <button
@@ -567,50 +603,10 @@ export default function App() {
         {toastMsg}
       </div>
 
-      {/* Master Gender Select Modal */}
-      {modal?.type === 'genderSelect' && (
-        <div id="mgc">
-          <div className="card">
-            <h2>🧙 เลือกรูปแบบอาจารย์เจ้าสำนัก</h2>
-            <p>ท่านจะปรากฏกายยืนสั่งการที่โถงสำนักและคอยชี้แนะศิษย์ทั้งสำนัก</p>
-            <div className="gch">
-              <button
-                type="button"
-                onClick={() => {
-                  setModal(null);
-                  setHomeVisible(false);
-                  engine?.startNewGame(0);
-                }}
-              >
-                🧙‍♂️ ท่านอาจารย์ชาย
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setModal(null);
-                  setHomeVisible(false);
-                  engine?.startNewGame(1);
-                }}
-              >
-                🧙‍♀️ ท่านอาจารย์หญิง
-              </button>
-            </div>
-            <button
-              type="button"
-              className="btn sec sm"
-              style={{ marginTop: 12 }}
-              onClick={() => setModal(null)}
-            >
-              ยกเลิก
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* How to Play Modal */}
       {modal?.type === 'howToPlay' && (
         <div className="ov" onClick={() => closeModal(true)}>
-          <div className="card" onClick={(e) => e.stopPropagation()}>
+          <div className="card cardCompact" onClick={(e) => e.stopPropagation()}>
             <div className="cardHead">
               <h2>❓ คู่มือเจ้าสำนัก</h2>
             </div>
@@ -639,46 +635,81 @@ export default function App() {
         </div>
       )}
 
-      {/* Story Modal */}
-      {modal?.type === 'story' && (
-        <div className="ov">
-          <div className="card">
-            <div className="cardHead">
-              <h2>📜 {modal.title}</h2>
-            </div>
-            <div className="cardBody">
-              <p
-                style={{ textAlign: 'left' }}
-                dangerouslySetInnerHTML={{ __html: modal.bodyHtml }}
-              />
-            </div>
-            <div className="cardFoot">
-              <button
-                type="button"
-                className="btn sm"
-                onClick={() => {
-                  closeModal(true);
-                }}
-              >
-                {modal.isStart ? '⛩ เปิดสำนัก!' : 'ตกลง'}
-              </button>
+      {/* Story Chronicle Modal — renders only unlocked chapters reached so far */}
+      {engine && modal?.type === 'story' && (() => {
+        const unlockedKeys = engine.getUnlockedStoryKeys();
+        return (
+          <div className="ov" onClick={() => closeModal(false)}>
+            <div className="card cardCompact cardStory" onClick={(e) => e.stopPropagation()}>
+              <div className="cardHead storyHead">
+                <h2>📜 บันทึกเนื้อเรื่องสำนัก</h2>
+                <div className="cardSubMeta">
+                  บันทึกเรื่องราวที่เดินทางมาถึงแล้ว {unlockedKeys.length} บท
+                </div>
+              </div>
+              <div className="cardBody storyBody">
+                {unlockedKeys.length === 0 ? (
+                  <div className="storyScrollPanel">
+                    <div className="storyProse">
+                      <p>ยังไม่มีบันทึกเนื้อเรื่องในตอนนี้</p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="storyChronicleList">
+                    {unlockedKeys.map((key) => {
+                      const entry = STORY[key];
+                      if (!entry) return null;
+                      return (
+                        <article key={key} className="storyScrollPanel">
+                          <div className="storyKicker">{entry.chapter}</div>
+                          <h3 className="storyChapterTitle">{entry.title}</h3>
+                          <div className="storyProse">
+                            {entry.paragraphs.map((para, idx) => (
+                              <p key={idx}>{para}</p>
+                            ))}
+                          </div>
+                          {entry.objective && (
+                            <div className="storyObjective">
+                              <span className="storyObjectiveLabel">เป้าหมาย</span>
+                              <span className="storyObjectiveText">{entry.objective}</span>
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+              <div className="cardFoot storyFoot">
+                <button
+                  type="button"
+                  className="btn storyActionBtn"
+                  onClick={() => closeModal(false)}
+                >
+                  ปิด
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Victory Modal */}
       {modal?.type === 'victory' && (
         <div className="ov">
-          <div className="card">
+          <div className="card cardCompact" onClick={(e) => e.stopPropagation()}>
             <div className="cardHead">
               <h1>🌟 นครลอยฟ้าเกรียงไกร!</h1>
             </div>
             <div className="cardBody">
-              <p>
-                ท่านและศิษย์เอกได้พิชิตภารกิจหลักทั้งหมด และสร้างสำนักเซียนลอยฟ้าให้รุ่งเรืองเหนือหมู่เมฆแล้ว
-                (ยังสามารถเล่นต่อ จุติโลกอสูร และสะสมยุทธภัณฑ์ระดับเซียนต่อได้!)
-              </p>
+              <div className="storyScrollPanel">
+                <div className="storyProse">
+                  <p>
+                    ท่านและศิษย์เอกได้พิชิตภารกิจหลักทั้งหมด และสร้างสำนักเซียนลอยฟ้าให้รุ่งเรืองเหนือหมู่เมฆแล้ว
+                    (ยังสามารถเล่นต่อ จุติโลกอสูร และสะสมยุทธภัณฑ์ระดับเซียนต่อได้!)
+                  </p>
+                </div>
+              </div>
             </div>
             <div className="cardFoot">
               <button type="button" className="btn sm" onClick={() => closeModal(true)}>

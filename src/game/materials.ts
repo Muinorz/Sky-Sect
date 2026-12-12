@@ -885,38 +885,13 @@ export function createLabelSprite(text: string, widthScale: number): THREE.Sprit
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, c.width, c.height);
 
-  const rx = 16;
-  const ry = 14;
-  const rw = c.width - 32;
-  const rh = c.height - 28;
-  const rad = 24;
-  ctx.beginPath();
-  ctx.moveTo(rx + rad, ry);
-  ctx.lineTo(rx + rw - rad, ry);
-  ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + rad);
-  ctx.lineTo(rx + rw, ry + rh - rad);
-  ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - rad, ry + rh);
-  ctx.lineTo(rx + rad, ry + rh);
-  ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - rad);
-  ctx.lineTo(rx, ry + rad);
-  ctx.quadraticCurveTo(rx, ry, rx + rad, ry);
-  ctx.closePath();
-
-  const grad = ctx.createLinearGradient(0, ry, 0, ry + rh);
-  grad.addColorStop(0, 'rgba(68, 42, 22, 0.94)');
-  grad.addColorStop(1, 'rgba(38, 22, 11, 0.95)');
-  ctx.fillStyle = grad;
-  ctx.fill();
-
-  ctx.strokeStyle = '#f2c663';
-  ctx.lineWidth = 4;
-  ctx.stroke();
-
   ctx.font = '700 58px "Noto Serif Thai", "Noto Sans Thai", serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-  ctx.fillText(text, c.width / 2, c.height / 2 + 3);
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#140802';
+  ctx.lineWidth = 10;
+  ctx.strokeText(text, c.width / 2, c.height / 2);
   ctx.fillStyle = '#faf0d7';
   ctx.fillText(text, c.width / 2, c.height / 2);
 
@@ -970,5 +945,6 @@ export function createBlobShadow(scale = 1): THREE.Mesh {
   m.castShadow = false;
   m.receiveShadow = false;
   m.renderOrder = 1;
+  m.userData.noHit = true;
   return m;
 }

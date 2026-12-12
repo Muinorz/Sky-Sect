@@ -1,4 +1,12 @@
-import type { LineageSkillDef } from '../types/game';
+import type {
+  LineageSkillDef,
+  VillagerAgeGroup,
+  VillagerGender,
+  VillagerPrefix,
+  VillagerProfile,
+  WorkerSpecialtyId,
+  WorkerStats,
+} from '../types/game';
 
 export const ERA = [
   '🏕 ยุคหมู่บ้าน',
@@ -133,11 +141,11 @@ export const CH = [
 
 export const LN_MOVES: Record<number, string[]> = {
   [-1]: ['ฟันดาบขวา', 'ฟันดาบซ้าย', 'กระโดดฟันหนัก', 'พุ่งแทงตรง', 'หมุนตัวฟาด', 'เสยดาบขึ้นฟ้า'],
-  0: ['คมกระบี่สะบั้น', 'กระบี่เงาจันทร์', 'ทะยานฟันนภา', 'ดรรชนีกระบี่ทะลวง', 'พายุหมื่นกระบี่', 'กระบี่สวรรค์ผ่าเมฆ'],
-  1: ['ง้าวมังกรสะบัด', 'ทวนผ่าศิลา', 'ขุนเขากดทับ', 'พุ่งทวนทลายทัพ', 'กวาดล้างแปดทิศ', 'ง้าวพยัคฆ์เสยฟ้า'],
-  2: ['ศรอัคคีเผาผลาญ', 'คลื่นวารีซัดสาด', 'สายฟ้าฟาดปฐพี', 'ลำแสงดาราทะลวง', 'วงแหวนห้าธาตุ', 'เพลิงสุริยันพวยพุ่ง'],
-  3: ['คลื่นโอสถสะบัด', 'ปราณหยกบริสุทธิ์', 'น้ำเต้าเทพกดข่ม', 'เข็มปราณทะลวงจุด', 'หมอกบุปผาร่ายรำ', 'แสงโอสถฟื้นฟ้า'],
-  4: ['ศรกลคู่พิฆาต', 'ศรยันต์แหวกอากาศ', 'ฝนธนูทลายค่าย', 'ศรเจาะเกราะสายฟ้า', 'ค่ายกลพายุศร', 'ศรอัสนีสะท้านฟ้า'],
+  0: ['ฟันกระบี่ขวา', 'ตวัดกระบี่ซ้าย', 'ผ่าเมฆลงทัณฑ์', 'พุ่งแทงจุดตาย', 'พายุกระบี่หมุน', 'เสยกระบี่ทะยานฟ้า'],
+  1: ['ฟาดง้าวมังกร', 'กวาดทวนครึ่งเสี้ยว', 'ทุบปฐพีสะเทือน', 'ทวนพุ่งทะลวง', 'ควงง้าวแปดทิศ', 'ง้าวเสยพยัคฆ์'],
+  2: ['ซัดศรปราณธาตุ', 'กวาดคลื่นวารี', 'เรียกอัสนีฟาด', 'ลำแสงดาราพุ่ง', 'ร่ายวงแหวนธาตุ', 'ปะทุเพลิงสุริยัน'],
+  3: ['สะบัดคลื่นโอสถ', 'พัดหมอกหยกซ้าย', 'น้ำเต้ากดปราณ', 'เข็มปราณเจาะจุด', 'รำหมอกบุปผา', 'ชูโอสถฟื้นฟ้า'],
+  4: ['ยิงศรกลเร็ว', 'ยิงศรคู่แฝด', 'ระดมศรขึ้นฟ้า', 'เล็งศรเจาะเกราะ', 'ควงยิงพายุศร', 'ศรอัสนีหนักหน่วง'],
 };
 
 export const ZCOLS = [
@@ -367,7 +375,7 @@ export const LINEAGE_KITS: Record<
         cd: 4.5,
         mul: 1.45,
         selfHealPct: 0.08,
-        moveId: 3,
+        moveId: 1,
         desc: 'กวาดทวนกระแทก 145% พร้อมฟื้นฟู HP ตัวเอง 8%',
       },
       {
@@ -579,7 +587,7 @@ export const LINEAGE_KITS: Record<
         cd: 7,
         mul: 2.3,
         maxTargets: 4,
-        moveId: 1,
+        moveId: 2,
         desc: 'ระดมฝนธนูจากป้อมกลถล่มสูงสุด 4 เป้าหมาย 230%',
       },
       {
@@ -649,31 +657,71 @@ export const ZN = [
   { n: 'econ', t: [0, 20, 4, 5, 6, 34, 35, 36], a: [2.5, -1.5] as [number, number], w: 1.2 },
 ];
 
-export const STORY: Record<number, [string, string]> = {
-  0: [
-    'อาจารย์แห่งสำนักเซียนลอยฟ้า',
-    'หมอกทมิฬกลืนแผ่นดินเบื้องล่างจนหมด เหลือเพียงเกาะที่ลอยอยู่ได้ด้วย “ผลึกปราณ” ที่นี่คือที่สุดท้ายที่วิชายุทธยังไม่สูญหาย<br><br>ท่านคืออาจารย์ผู้ก่อตั้ง “สำนักเซียนลอยฟ้า” ชาวบ้านผู้รอดชีวิตกำลังเดินมาขอเป็นศิษย์ จงคัดเลือก ปลุกสายพลัง แล้วให้ศิษย์ช่วยกันสร้างเมืองขึ้นใหม่<br><br>ศิษย์รุ่นบุกเบิก 2 คน (สายช่างและสายกระบี่) ติดตามท่านมาแล้ว<br><br>เหนือเมฆขึ้นไป อสูรผู้ครอบครองแก่นปราณกำลังรออยู่',
-  ],
-  5: [
-    'แท่นปลุกพลัง',
-    'ศิษย์รุ่นแรกเริ่มตื่นสายพลัง กระบี่ กายา ธาตุ โอสถ และช่าง ต่างมีวิถีของตน ส่งพวกเขาไปเกาะเมฆาขาวเพื่อชิงแก่นอสูรดวงแรก',
-  ],
-  10: [
-    'เสียงคำรามจากวายุ',
-    'อสูรบนเกาะวายุคลั่งรู้แล้วว่ามีสำนักใหม่ มันกักแก่นปราณไว้ ต้องรวมศิษย์ให้มากพอจึงจะบุกไปได้',
-  ],
-  15: [
-    'เพลิงที่ไม่มีวันดับ',
-    'ไฟจากเกาะเพลิงอัคคีส่องไปถึงฟากฟ้า ผู้เฒ่าเล่าว่านั่นคือแรงอาฆาตของเจ้าสำนักเก่า ที่ถูกอสูรกลืนไปพร้อมเกาะของเขา',
-  ],
-  20: [
-    'ความจริงของหมอก',
-    'หมอกทมิฬไม่ใช่ภัยธรรมชาติ มันมาจากมังกรบนบัลลังก์ที่ดูดแก่นปราณของแผ่นดินมานาน หากล้มมันได้ แสงจะกลับคืนสู่โลก',
-  ],
-  25: [
-    'ศึกชี้ชะตา',
-    'ปรมาจารย์ยืนเคียงยอดฝีมือ ศิษย์ทุกคนพร้อมแล้ว ถึงเวลาเหาะขึ้นสู่เกาะบัลลังก์มังกร',
-  ],
+export interface StoryChapter {
+  chapter: string;
+  title: string;
+  paragraphs: string[];
+  objective?: string;
+}
+
+export const STORY_ORDER = [0, 5, 10, 15, 20, 25] as const;
+
+export const STORY: Record<number, StoryChapter> = {
+  0: {
+    chapter: 'บทนำ · ปฐมบทสำนักลอยฟ้า',
+    title: 'อาจารย์แห่งสำนักเซียนลอยฟ้า',
+    paragraphs: [
+      'หมอกทมิฬกลืนแผ่นดินเบื้องล่างจนหมด เหลือเพียงเกาะที่ลอยอยู่ได้ด้วย “ผลึกปราณ” ที่นี่คือที่สุดท้ายที่วิชายุทธและผู้รอดชีวิตยังคงยืนหยัดอยู่ได้',
+      'ท่านคืออาจารย์ผู้ก่อตั้ง “สำนักเซียนลอยฟ้า” ชาวบ้านผู้รอดชีวิตจะช่วยกันทำไร่ ตัดไม้ ขุดหิน ตักน้ำ และก่อสร้างบ้านเรือนขึ้นใหม่ ขณะเดียวกันท่านสามารถคัดเลือกศิษย์ ปลุกสายพลังทั้ง 5 วิถี และหลอมยุทธภัณฑ์ให้พร้อมศึก',
+      'ศิษย์รุ่นบุกเบิก 2 คนได้เดินทางมาถึงลานฝึกพร้อมกับท่านแล้ว เหนือหมู่เมฆขึ้นไป อสูรผู้ครอบครองแก่นปราณกำลังเฝ้ารออยู่',
+    ],
+    objective: 'สร้างสำนัก ดูแลชาวบ้าน ฝึกศิษย์ และเตรียมบุกเกาะอสูรชั้นแรก',
+  },
+  5: {
+    chapter: 'บทที่ 1 · แท่นปลุกพลัง',
+    title: 'ห้าวิถีแห่งเซียน',
+    paragraphs: [
+      'ศิษย์รุ่นแรกเริ่มตื่นสายพลังอย่างเป็นรูปธรรม ทั้งกระบี่ กายา ธาตุ โอสถ และค่ายกล ต่างมีวิถีการฝึกฝนและบทบาทในสนามรบของตนเอง',
+      'จงจัดเตรียมศาสตราวุธและยุทธภัณฑ์ให้พร้อม แล้วส่งพวกเขาทะยานสู่เกาะเมฆาขาวเพื่อชิงแก่นอสูรดวงแรกกลับมาเสริมรากฐานสำนัก',
+    ],
+    objective: 'ส่งศิษย์บุกเกาะเมฆาขาวเพื่อปราบบอสชั้นที่ 1',
+  },
+  10: {
+    chapter: 'บทที่ 2 · เกาะวายุคลั่ง',
+    title: 'เสียงคำรามจากวายุ',
+    paragraphs: [
+      'พายุบนเกาะวายุคลั่งเริ่มปั่นป่วนรุนแรง เหล่าอสูรเบื้องบนล่วงรู้แล้วว่ามีสำนักเซียนถือกำเนิดขึ้นใหม่บนเกาะลอยฟ้า',
+      'พวกมันกักเก็บแก่นปราณบริสุทธิ์ไว้ใจกลางลานพายุ ต้องรวบรวมศิษย์ให้แข็งแกร่งและฝึกฝนจนชำนาญเสียก่อนจึงจะฝ่าคมลมขึ้นไปได้',
+    ],
+    objective: 'เพิ่มพลังรบของศิษย์และปลดล็อคเกาะวายุคลั่ง',
+  },
+  15: {
+    chapter: 'บทที่ 3 · เกาะเพลิงอัคคี',
+    title: 'เพลิงที่ไม่มีวันดับ',
+    paragraphs: [
+      'เปลวเพลิงสีชาดจากเกาะเพลิงอัคคีส่องสว่างตัดขอบฟ้า ผู้เฒ่าเล่าว่านั่นคือแรงอาฆาตของเจ้าสำนักโบราณที่ถูกอสูรกลืนกินไปพร้อมเกาะของเขา',
+      'ความร้อนจากแก่นไฟแผดเผาแม้กระทั่งปราณคุ้มกาย จงขัดเกลาวิชาและสวมใส่เกราะชั้นสูงก่อนก้าวเข้าสู่สมรภูมิเพลิง',
+    ],
+    objective: 'เตรียมพร้อมศิษย์สายต้านทานและบุกเกาะเพลิงอัคคี',
+  },
+  20: {
+    chapter: 'บทที่ 4 · เบื้องหลังหมอกทมิฬ',
+    title: 'ความจริงของหมอก',
+    paragraphs: [
+      'หมอกทมิฬที่ปกคลุมผืนพิภพไม่ใช่ภัยพิบัติตามธรรมชาติ หากเกิดจากมังกรร้ายบนบัลลังก์เมฆที่สูบกลืนแก่นปราณของแผ่นดินมานานนับศตวรรษ',
+      'ตราบใดที่มันยังครองบัลลังก์อยู่ แผ่นดินเบื้องล่างย่อมไม่อาจฟื้นคืน แต่หากโคนล้มมันลงได้ แสงสว่างและปราณบริสุทธิ์จะกลับคืนสู่โลกอีกครั้ง',
+    ],
+    objective: 'สะสมพลังเซียนและท้าชิงบัลลังก์แห่งมังกรทมิฬ',
+  },
+  25: {
+    chapter: 'บทที่ 5 · ศึกชี้ชะตา',
+    title: 'มุ่งสู่บัลลังก์มังกร',
+    paragraphs: [
+      'ศิษย์เอกก้าวขึ้นสู่ขั้นปรมาจารย์เคียงข้างท่านอาจารย์ เสียงกระบี่และพลังธาตุประสานกันทั่วทั้งลานสำนัก',
+      'ศิษย์ทุกคนพร้อมแล้ว ถึงเวลาเหาะทะยานผ่านหมอกนิรันดร์ขึ้นสู่เกาะบัลลังก์มังกร เพื่อปิดฉากความมืดมิดตลอดกาล',
+    ],
+    objective: 'นำทัพศิษย์เข้าสู่ศึกตัดสินบนเกาะบัลลังก์มังกร',
+  },
 };
 
 export const DISCIPLE_NAMES = [
@@ -703,65 +751,409 @@ export const DISCIPLE_NAMES = [
   'ชูหยุน',
 ];
 
-export const VILLAGER_NAMES = [
+export const LEGACY_VILLAGER_NAMES = [
   'ลุงไม้',
   'ช่างหิน',
-  'ป้าบัว',
   'อาตง',
   'พี่ดิน',
   'แม่มะลิ',
   'น้าเขียว',
   'ช่างสิน',
-  'ป้าแก้ว',
   'พี่ชัย',
   'ตาเพชร',
   'น้าอิ่ม',
+  // Old unprefixed modern villager names (auto-migrate to traditional prefixed names)
+  'ต้นกล้า',
+  'ใบบัว',
+  'ข้าวปั้น',
+  'สายลม',
+  'น้ำค้าง',
+  'แสงดาว',
+  'อุ่นใจ',
+  'ตะวัน',
+  'ม่านฟ้า',
+  'ขุนเขา',
+  'พิกุล',
+  'ไผ่หยก',
+  'ก้อนเมฆ',
+  'รุ่งอรุณ',
+  'แก้วตา',
+  'สุขใจ',
+  'ปุยเมฆ',
+  'สายน้ำ',
+  'พลอยใส',
+  'ทับทิม',
+  'จันทรา',
+  'ฟ้าใส',
+  'ใบหม่อน',
+  'ต้นสน',
+  'ช่อฟ้า',
+  'อรุณ',
+  'ลานทอง',
+  'หมอกอุ่น',
+  'อิงฟ้า',
+  'สมใจ',
+  'กาหลง',
+  'น้ำริน',
+  'หยกใส',
+  'ดินดี',
+  'บัวแก้ว',
+  'ลมเหนือ',
 ];
 
-export const WORKER_ROLES = [
+export interface VillagerNamePoolEntry {
+  prefix: VillagerPrefix;
+  gender: VillagerGender;
+  age: VillagerAgeGroup;
+  names: string[];
+}
+
+export const VILLAGER_NAME_POOLS: VillagerNamePoolEntry[] = [
   {
-    role: 0,
+    prefix: 'ลุง',
+    gender: 'm',
+    age: 'elder',
+    names: ['มั่น', 'อิน', 'ชุ่ม', 'บุญ', 'สิน', 'เพ็ง', 'จั่น', 'คำ', 'ทอง', 'แก้ว', 'สุข', 'ย้อย'],
+  },
+  {
+    prefix: 'ป้า',
+    gender: 'f',
+    age: 'elder',
+    names: ['บัว', 'อิ่ม', 'มะลิ', 'จันทร์', 'สาย', 'คำ', 'แสง', 'ช้อย', 'พวง', 'เย็น', 'จำปี', 'กิ่ง'],
+  },
+  {
+    prefix: 'นาย',
+    gender: 'm',
+    age: 'adult',
+    names: ['สิน', 'มั่น', 'ทอง', 'เกิด', 'ชิต', 'จัน', 'เดช', 'พล', 'คำ', 'รุ่ง', 'ยิ่ง', 'ยอด'],
+  },
+  {
+    prefix: 'อ้าย',
+    gender: 'm',
+    age: 'adult',
+    names: ['แก้ว', 'อิน', 'บุญ', 'แดง', 'จ้อย', 'เสือ', 'กล้า', 'มี', 'เพชร', 'เข้ม', 'ทิด', 'ขำ'],
+  },
+  {
+    prefix: 'นาง',
+    gender: 'f',
+    age: 'adult',
+    names: ['จันทร์', 'พิม', 'สาย', 'ศรี', 'แก้ว', 'น้อย', 'พุด', 'บัว', 'ช้อย', 'ลำไย', 'ตลับ', 'นวล'],
+  },
+  {
+    prefix: 'น้อง',
+    gender: 'm',
+    age: 'youth',
+    names: ['จุก', 'จ้อย', 'กล้า', 'ปั้น', 'ตุ่น', 'เปี๊ยก', 'แดง', 'มี', 'เบิ้ม', 'โทน'],
+  },
+  {
+    prefix: 'น้อง',
+    gender: 'f',
+    age: 'youth',
+    names: ['มะลิ', 'อิ่ม', 'ส้ม', 'ใบ', 'พลอย', 'แก้ว', 'พิม', 'ดา', 'ฝ้าย', 'นก'],
+  },
+];
+
+export const VILLAGER_NAMES: string[] = VILLAGER_NAME_POOLS.flatMap((pool) =>
+  pool.names.map((n) => `${pool.prefix}${n}`)
+);
+
+export const VILLAGER_PREFIXES: VillagerPrefix[] = ['ลุง', 'ป้า', 'นาย', 'นาง', 'อ้าย', 'น้อง'];
+
+const YOUTH_GIRL_NAMES = new Set(['มะลิ', 'อิ่ม', 'ส้ม', 'ใบ', 'พลอย', 'แก้ว', 'พิม', 'ดา', 'ฝ้าย', 'นก']);
+
+function pickVillagerHairStyle(gender: VillagerGender, age: VillagerAgeGroup): number {
+  // Note: Style 6 is now full combed-back hair + low bun (zero baldness across all styles)
+  if (gender === 'f') {
+    if (age === 'elder') return [2, 4, 6, 1][(Math.random() * 4) | 0];
+    if (age === 'youth') return [4, 5, 2, 3][(Math.random() * 4) | 0];
+    return [2, 4, 5, 6, 1][(Math.random() * 5) | 0];
+  }
+  if (age === 'elder') return [0, 1, 5, 6][(Math.random() * 4) | 0];
+  if (age === 'youth') return [3, 5, 1, 0][(Math.random() * 4) | 0];
+  return [0, 1, 3, 4, 5, 6][(Math.random() * 6) | 0];
+}
+
+export function buildVillagerProfileFor(
+  prefix: VillagerPrefix,
+  gender: VillagerGender,
+  age: VillagerAgeGroup
+): VillagerProfile {
+  return {
+    gender,
+    age,
+    prefix,
+    hairStyle: pickVillagerHairStyle(gender, age),
+    hairColorIdx: age === 'elder' ? (Math.random() * 3) | 0 : (Math.random() * 4) | 0,
+    skinIdx: (Math.random() * 5) | 0,
+    clothIdx: (Math.random() * 6) | 0,
+    pantsIdx: (Math.random() * 5) | 0,
+    hatColorIdx: (Math.random() * 5) | 0,
+    hasApron: gender === 'f' ? Math.random() < 0.55 : Math.random() < 0.28,
+    hasBeard: gender === 'm' && age !== 'youth' ? Math.random() < (age === 'elder' ? 0.65 : 0.25) : false,
+    hasSkirt: gender === 'f',
+  };
+}
+
+export function inferVillagerProfileFromName(name: string): VillagerProfile | null {
+  if (!name) return null;
+  if (name.startsWith('ลุง')) return buildVillagerProfileFor('ลุง', 'm', 'elder');
+  if (name.startsWith('ป้า')) return buildVillagerProfileFor('ป้า', 'f', 'elder');
+  if (name.startsWith('นาย')) return buildVillagerProfileFor('นาย', 'm', 'adult');
+  if (name.startsWith('อ้าย')) return buildVillagerProfileFor('อ้าย', 'm', 'adult');
+  if (name.startsWith('นาง')) return buildVillagerProfileFor('นาง', 'f', 'adult');
+  if (name.startsWith('น้อง')) {
+    const base = name.slice('น้อง'.length);
+    const g: VillagerGender = YOUTH_GIRL_NAMES.has(base) ? 'f' : 'm';
+    return buildVillagerProfileFor('น้อง', g, 'youth');
+  }
+  return null;
+}
+
+export function rollVillagerIdentity(usedNames: Set<string>, fallbackIdx = 0): {
+  name: string;
+  profile: VillagerProfile;
+} {
+  // Pick among balanced age/gender buckets so the village has a lively mix of ลุง/ป้า/นาย/อ้าย/นาง/น้อง
+  const candidates: { name: string; prefix: VillagerPrefix; gender: VillagerGender; age: VillagerAgeGroup }[] = [];
+  for (const pool of VILLAGER_NAME_POOLS) {
+    for (const raw of pool.names) {
+      const full = `${pool.prefix}${raw}`;
+      if (!usedNames.has(full)) {
+        candidates.push({ name: full, prefix: pool.prefix, gender: pool.gender, age: pool.age });
+      }
+    }
+  }
+  if (candidates.length) {
+    // Group by pool so adult/elder/youth have balanced selection chance regardless of pool size
+    const activePools = VILLAGER_NAME_POOLS.filter((p) =>
+      p.names.some((raw) => !usedNames.has(`${p.prefix}${raw}`))
+    );
+    const chosenPool = activePools[(Math.random() * activePools.length) | 0];
+    const poolChoices = chosenPool.names
+      .map((raw) => `${chosenPool.prefix}${raw}`)
+      .filter((full) => !usedNames.has(full));
+    const chosenName = poolChoices[(Math.random() * poolChoices.length) | 0];
+    return {
+      name: chosenName,
+      profile: buildVillagerProfileFor(chosenPool.prefix, chosenPool.gender, chosenPool.age),
+    };
+  }
+  const pool = VILLAGER_NAME_POOLS[fallbackIdx % VILLAGER_NAME_POOLS.length];
+  const raw = pool.names[fallbackIdx % pool.names.length];
+  return {
+    name: `${pool.prefix}${raw}`,
+    profile: buildVillagerProfileFor(pool.prefix, pool.gender, pool.age),
+  };
+}
+
+export function getVillagerFaceEmoji(profile?: VillagerProfile, name?: string): string {
+  const p = profile || (name ? inferVillagerProfileFromName(name) : null);
+  if (!p) return '🧑';
+  if (p.age === 'elder') return p.gender === 'f' ? '👵' : '👴';
+  if (p.age === 'youth') return p.gender === 'f' ? '👧' : '🧒';
+  return p.gender === 'f' ? '👩' : '👨';
+}
+
+export type WorkerCraftKey = 'farm' | 'build' | 'wood' | 'mine';
+
+export interface WorkerSpecialtyMeta {
+  id: WorkerSpecialtyId;
+  icon: string;
+  name: string;
+  fullName: string;
+  color: string;
+  packName: string;
+  packDesc: string;
+  desc: string;
+  idleTool: 'h' | 'x' | 'p' | 'k' | 'w';
+}
+
+export const WORKER_SPECIALTIES: Record<WorkerSpecialtyId, WorkerSpecialtyMeta> = {
+  novice: {
+    id: 'novice',
+    icon: '🎒',
+    name: 'สารพัดงาน',
+    fullName: 'ชาวบ้านฝึกหัดสารพัดงาน',
+    color: '#d9c59d',
+    packName: 'กระเป๋าผ้าเดินทางมือใหม่',
+    packDesc: 'เป้ผ้าใบรัดผ้านวมเรียบง่าย พกได้ทุกงานระหว่างสะสมความชำนาญ',
+    desc: 'ทำได้ทุกอย่างในสำนัก เมื่อทำงานด้านใดบ่อยๆ จะปลุกความชำนาญและเปลี่ยนกระเป๋าเครื่องมือเฉพาะทางอัตโนมัติ',
+    idleTool: 'x',
+  },
+  farm: {
+    id: 'farm',
     icon: '🌾',
     name: 'เพาะปลูก',
-    fullName: 'ชาวบ้านสายเพาะปลูก',
+    fullName: 'ผู้ชำนาญเพาะปลูก & สมุนไพร',
     color: '#8ee08a',
-    desc: 'เน้นเก็บข้าวทิพย์ ตักน้ำ โรยปุ๋ยแปลงสมุนไพร (+8% รายได้สมุนไพร/คน) และผลิตเสบียงช่วยฟื้นแรงทั้งสำนัก',
+    packName: 'ตะกร้าสานสมุนไพรทิพย์',
+    packDesc: 'ตะกร้าไม้ไผ่สานใส่สมุนไพรสด ถุงเมล็ดพันธุ์ และขวดน้ำทิพย์',
+    desc: 'ฝึกฝนจากการเก็บข้าวทิพย์ ดูแลและโรยปุ๋ยแปลงสมุนไพร เพิ่มความเร็วเก็บเกี่ยวและช่วยเสริมผลผลิตสมุนไพรให้สำนัก',
+    idleTool: 'w',
   },
-  {
-    role: 1,
+  build: {
+    id: 'build',
     icon: '🔨',
     name: 'ก่อสร้าง',
-    fullName: 'ช่างก่อสร้างสำนัก',
+    fullName: 'นายช่างก่อสร้างสำนัก',
     color: '#f2b866',
-    desc: 'สร้างและอัปเกรดอาคารไว +25% ช่วยรุมตอกเร่งความเร็วร่วมกันได้ และช่วยหาหิน-ไม้เมื่อว่างงานสร้าง',
+    packName: 'กระเป๋าหนังนายช่าง',
+    packDesc: 'หีบหนังติดม้วนแบบแปลนก่อสร้าง สิ่วเหล็ก และฉากวัดทองเหลือง',
+    desc: 'ฝึกฝนจากการสร้างและอัปเกรดอาคารบ่อยๆ เพิ่มความเร็วตอกสร้างและค่าความอึดในการทำงานหนัก',
+    idleTool: 'h',
+  },
+  wood: {
+    id: 'wood',
+    icon: '🪓',
+    name: 'ตัดไม้',
+    fullName: 'ผู้ชำนาญตัดไม้ทิพย์',
+    color: '#c99b5e',
+    packName: 'โครงเป้แบกซุงช่างตัดไม้',
+    packDesc: 'โครงไม้รัดฟืนไม้ทิพย์ พร้อมลิ่มเหล็กและสายรัดหนังสำหรับงานป่า',
+    desc: 'ฝึกฝนจากการโค่นและขนไม้ทิพย์บ่อยๆ เพิ่มความเร็วตัดไม้ ความไวเดิน และจำนวนไม้ที่ขนได้',
+    idleTool: 'x',
+  },
+  mine: {
+    id: 'mine',
+    icon: '⛏️',
+    name: 'ขุดแร่-ดินน้ำ',
+    fullName: 'ผู้ชำนาญขุดศิลา & ธาตุ',
+    color: '#80c8ff',
+    packName: 'เป้สำรวจศิลาปราณ',
+    packDesc: 'เป้ผ้าหนาพร้อมผลึกศิลาปราณเรืองแสง เชือกปีนเขา และถุงเครื่องมือขุด',
+    desc: 'ฝึกฝนจากการขุดศิลา ขุดดิน และตักน้ำทิพย์บ่อยๆ เพิ่มความอึด พลังขุด และจำนวนทรัพยากรที่ขนได้',
+    idleTool: 'p',
+  },
+};
+
+export const WORKER_SPECIALTY_LIST: WorkerSpecialtyMeta[] = [
+  WORKER_SPECIALTIES.novice,
+  WORKER_SPECIALTIES.farm,
+  WORKER_SPECIALTIES.build,
+  WORKER_SPECIALTIES.wood,
+  WORKER_SPECIALTIES.mine,
+];
+
+export const WORKER_CRAFTS: {
+  key: WorkerCraftKey;
+  expField: 'expFarm' | 'expBuild' | 'expWood' | 'expMine';
+  icon: string;
+  label: string;
+  shortLabel: string;
+  color: string;
+  hint: string;
+}[] = [
+  {
+    key: 'farm',
+    expField: 'expFarm',
+    icon: '🌾',
+    label: 'เพาะปลูก & สมุนไพร',
+    shortLabel: 'ปลูก',
+    color: '#8ee08a',
+    hint: 'เก็บข้าวทิพย์ · ดูแล/โรยปุ๋ยแปลงสมุนไพร',
   },
   {
-    role: 2,
-    icon: '🧺',
-    name: 'เก็บเกี่ยว',
-    fullName: 'ชาวบ้านสายเก็บเกี่ยว',
-    color: '#80c8ff',
-    desc: 'เก็บไว +18% เดินไว +12% แบกเพิ่ม +1 ชิ้นเสมอ เน้นตัดไม้ ขุดหิน ขุดดิน ตักน้ำ และเพิ่มราคาขายของอสูร +5%/คน',
+    key: 'build',
+    expField: 'expBuild',
+    icon: '🔨',
+    label: 'ก่อสร้าง & ซ่อมบำรุง',
+    shortLabel: 'สร้าง',
+    color: '#f2b866',
+    hint: 'สร้างและอัปเกรดอาคารสำนัก',
   },
+  {
+    key: 'wood',
+    expField: 'expWood',
+    icon: '🪓',
+    label: 'ตัดไม้ทิพย์',
+    shortLabel: 'ไม้',
+    color: '#d9a464',
+    hint: 'โค่นต้นไม้ทิพย์และขนซุงเข้าคลัง',
+  },
+  {
+    key: 'mine',
+    expField: 'expMine',
+    icon: '⛏️',
+    label: 'ขุดหิน · ดิน · ตักน้ำ',
+    shortLabel: 'แร่',
+    color: '#80c8ff',
+    hint: 'ขุดศิลาปราณ ขุดดินวิญญาณ และตักน้ำทิพย์',
+  },
+];
+
+export const WORKER_PROF_RANKS = [
+  { lv: 0, minExp: 0, title: 'ฝึกหัด', color: '#cbb68e', spdBonus: 0, yieldBonus: 0 },
+  { lv: 1, minExp: 20, title: 'ชำนาญ', color: '#80c8ff', spdBonus: 0.08, yieldBonus: 0 },
+  { lv: 2, minExp: 60, title: 'เชี่ยวชาญ', color: '#8ee08a', spdBonus: 0.16, yieldBonus: 1 },
+  { lv: 3, minExp: 140, title: 'ปรมาจารย์', color: '#ffd26a', spdBonus: 0.25, yieldBonus: 2 },
 ] as const;
+
+export function getWorkerCraftRank(exp: number): (typeof WORKER_PROF_RANKS)[number] {
+  for (let i = WORKER_PROF_RANKS.length - 1; i >= 0; i--) {
+    if (exp >= WORKER_PROF_RANKS[i].minExp) return WORKER_PROF_RANKS[i];
+  }
+  return WORKER_PROF_RANKS[0];
+}
+
+export function getWorkerCraftNextThreshold(exp: number): number | null {
+  for (let i = 1; i < WORKER_PROF_RANKS.length; i++) {
+    if (exp < WORKER_PROF_RANKS[i].minExp) return WORKER_PROF_RANKS[i].minExp;
+  }
+  return null;
+}
+
+export function computeWorkerSpecialty(ws: WorkerStats): {
+  specialty: WorkerSpecialtyId;
+  specialtyLv: number;
+  topExp: number;
+} {
+  const entries: { id: WorkerCraftKey; exp: number }[] = [
+    { id: 'farm', exp: ws.expFarm ?? 0 },
+    { id: 'build', exp: ws.expBuild ?? 0 },
+    { id: 'wood', exp: ws.expWood ?? 0 },
+    { id: 'mine', exp: ws.expMine ?? 0 },
+  ];
+  entries.sort((a, b) => b.exp - a.exp);
+  const top = entries[0];
+  if (top.exp < WORKER_PROF_RANKS[1].minExp) {
+    return { specialty: 'novice', specialtyLv: 0, topExp: top.exp };
+  }
+  const cur = ws.specialty;
+  if (cur && cur !== 'novice' && cur !== top.id) {
+    const curExp = entries.find((e) => e.id === cur)?.exp ?? 0;
+    // Slight +10 EXP hysteresis prevents oscillating back and forth between closely tied skills
+    if (top.exp < curExp + 10) {
+      return {
+        specialty: cur,
+        specialtyLv: getWorkerCraftRank(curExp).lv,
+        topExp: curExp,
+      };
+    }
+  }
+  return {
+    specialty: top.id,
+    specialtyLv: getWorkerCraftRank(top.exp).lv,
+    topExp: top.exp,
+  };
+}
 
 export const WORKER_TRAITS = [
   {
     trait: 'มือไวใจเย็น',
     icon: '⚡',
-    desc: 'เก็บเกี่ยว ขุดหิน ตักน้ำไวขึ้น +20% และเดินคล่องตัวขึ้น',
-    gather: 0.2,
+    desc: 'ทำงานเก็บเกี่ยวและหยิบจับคล่องตัว เติบโตไวในงานเก็บทรัพยากร',
+    gather: 0.16,
     build: 0.04,
     move: 0.08,
     end: 0.05,
     yieldB: 0,
   },
   {
-    trait: 'ช่างฝีมือเอก',
+    trait: 'หัวช่างแต่กำเนิด',
     icon: '🛠️',
-    desc: 'ก่อสร้างและอัปเกรดอาคารบนเกาะสำนักเร็วขึ้น +25%',
+    desc: 'จับค้อนและงานช่างได้คล่องตั้งแต่ต้น ช่วยงานก่อสร้างได้ดี',
     gather: 0.04,
-    build: 0.25,
+    build: 0.18,
     move: 0.04,
     end: 0.08,
     yieldB: 0,
@@ -773,15 +1165,15 @@ export const WORKER_TRAITS = [
     gather: 0.06,
     build: 0.06,
     move: 0.02,
-    end: 0.3,
+    end: 0.28,
     yieldB: 0,
   },
   {
     trait: 'บ่ากว้างจอมพลัง',
     icon: '📦',
-    desc: 'แบกทรัพยากรกลับคลังได้เพิ่ม +1 ชิ้นต่อรอบ',
-    gather: 0.08,
-    build: 0.08,
+    desc: 'แบกทรัพยากรกลับคลังได้เพิ่ม +1 ชิ้นต่อรอบตั้งแต่เริ่มต้น',
+    gather: 0.06,
+    build: 0.06,
     move: 0,
     end: 0.1,
     yieldB: 1,
@@ -789,84 +1181,45 @@ export const WORKER_TRAITS = [
   {
     trait: 'ฝีเท้าลมกรด',
     icon: '💨',
-    desc: 'เคลื่อนที่รับ-ส่งของทั่วเกาะสำนักไวขึ้น +20%',
-    gather: 0.08,
+    desc: 'เคลื่อนที่รับ-ส่งของทั่วเกาะสำนักไวขึ้น +18%',
+    gather: 0.06,
     build: 0,
-    move: 0.2,
+    move: 0.18,
     end: 0.06,
     yieldB: 0,
   },
   {
-    trait: 'ช่ำชองสารพัดงาน',
+    trait: 'พรสวรรค์สารพัดงาน',
     icon: '🌟',
     desc: 'สมดุลรอบด้าน ทั้งเก็บของ ก่อสร้าง เดินไว และทนเหนื่อย',
-    gather: 0.12,
-    build: 0.12,
-    move: 0.1,
-    end: 0.14,
+    gather: 0.1,
+    build: 0.1,
+    move: 0.08,
+    end: 0.12,
     yieldB: 0,
   },
 ] as const;
 
-export function getWorkerRoleModifier(role: number): {
-  gather: number;
-  build: number;
-  move: number;
-  end: number;
-  yieldB: number;
-} {
-  if (role === 0) return { gather: 0.14, build: 0, move: 0.02, end: 0.12, yieldB: 0 };
-  if (role === 1) return { gather: -0.04, build: 0.25, move: 0.04, end: 0.1, yieldB: 0 };
-  return { gather: 0.18, build: -0.04, move: 0.12, end: 0.04, yieldB: 1 };
-}
-
-export function rollWorkerStats(role: number, idx = 0): {
+export function rollWorkerStats(idx = 0): {
   maxStamina: number;
-  wStats: {
-    gatherSpd: number;
-    buildSpd: number;
-    moveSpd: number;
-    endurance: number;
-    yieldBonus: number;
-    baseGatherSpd: number;
-    baseBuildSpd: number;
-    baseMoveSpd: number;
-    baseEndurance: number;
-    baseYield: number;
-    trainGather: number;
-    trainBuild: number;
-    trainMove: number;
-    trainEndurance: number;
-    trait: string;
-    traitIcon: string;
-    traitDesc: string;
-    trips: number;
-    gathered: number;
-    built: number;
-  };
+  wStats: WorkerStats;
 } {
   const tr = WORKER_TRAITS[(idx + ((Math.random() * WORKER_TRAITS.length) | 0)) % WORKER_TRAITS.length];
-  const jitter = () => +(Math.random() * 0.12 - 0.04).toFixed(2);
-  const baseGatherSpd = +Math.max(0.75, 1 + tr.gather + jitter()).toFixed(2);
-  const baseBuildSpd = +Math.max(0.75, 1 + tr.build + jitter()).toFixed(2);
-  const baseMoveSpd = +Math.max(0.8, 1 + tr.move + jitter()).toFixed(2);
-  const baseEndurance = +Math.max(0.8, 1 + tr.end + jitter()).toFixed(2);
+  const jitter = () => +(Math.random() * 0.1 - 0.03).toFixed(2);
+  const baseGatherSpd = +Math.max(0.85, 1 + tr.gather + jitter()).toFixed(2);
+  const baseBuildSpd = +Math.max(0.85, 1 + tr.build + jitter()).toFixed(2);
+  const baseMoveSpd = +Math.max(0.85, 1 + tr.move + jitter()).toFixed(2);
+  const baseEndurance = +Math.max(0.85, 1 + tr.end + jitter()).toFixed(2);
   const baseYield = tr.yieldB;
-  const rm = getWorkerRoleModifier(role);
-  const gatherSpd = +Math.max(0.8, baseGatherSpd + rm.gather).toFixed(2);
-  const buildSpd = +Math.max(0.8, baseBuildSpd + rm.build).toFixed(2);
-  const moveSpd = +Math.max(0.85, baseMoveSpd + rm.move).toFixed(2);
-  const endurance = +Math.max(0.85, baseEndurance + rm.end).toFixed(2);
-  const yieldBonus = Math.max(0, baseYield + rm.yieldB);
-  const maxStamina = Math.round(100 * endurance);
+  const maxStamina = Math.round(100 * baseEndurance);
   return {
     maxStamina,
     wStats: {
-      gatherSpd,
-      buildSpd,
-      moveSpd,
-      endurance,
-      yieldBonus,
+      gatherSpd: baseGatherSpd,
+      buildSpd: baseBuildSpd,
+      moveSpd: baseMoveSpd,
+      endurance: baseEndurance,
+      yieldBonus: baseYield,
       baseGatherSpd,
       baseBuildSpd,
       baseMoveSpd,
@@ -876,6 +1229,13 @@ export function rollWorkerStats(role: number, idx = 0): {
       trainBuild: 0,
       trainMove: 0,
       trainEndurance: 0,
+      trainYield: 0,
+      expFarm: 0,
+      expBuild: 0,
+      expWood: 0,
+      expMine: 0,
+      specialty: 'novice',
+      specialtyLv: 0,
       trait: tr.trait,
       traitIcon: tr.icon,
       traitDesc: tr.desc,

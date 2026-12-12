@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { AudioEngine } from './audio';
-import { BUILDING_INFO, COST, ERA, FN, NBIC, RT, zoneUnlockLv } from './constants';
+import { BUILDING_INFO, COST, ERA, FN, NBIC, RT, STORY, STORY_ORDER, zoneUnlockLv } from './constants';
 import { setMaxAnisotropy } from './materials';
 import { FxSystem } from './models/fx';
 import { SectSystem } from './sect';
@@ -13,16 +13,15 @@ import type {
   GearSlot,
   ResourceNode,
   SaveData,
-  WorkerRolePolicy,
 } from '../types/game';
 
 export type SectLabelMode = 'clean' | 'off' | 'full';
 
-export function computeHpTickBg(hpMax: number, maxSegs = 12): string {
-  if (!Number.isFinite(hpMax) || hpMax <= 60) return 'none';
-  let step = 25;
+export function computeHpTickBg(hpMax: number, maxSegs = 10): string {
+  if (!Number.isFinite(hpMax) || hpMax < 15) return 'none';
+  let step = 10;
   let pow = 1;
-  const bases = [25, 50, 100];
+  const bases = [10, 20, 25, 50, 100];
   outer: while (true) {
     for (let i = 0; i < bases.length; i++) {
       const candidate = bases[i] * pow;
@@ -40,10 +39,10 @@ export function computeHpTickBg(hpMax: number, maxSegs = 12): string {
   const segs = hpMax / step;
   if (segs <= 1.2) return 'none';
   const segPct = (100 / segs).toFixed(4);
-  const minor = `repeating-linear-gradient(90deg, transparent 0, transparent calc(${segPct}% - 1px), rgba(10, 5, 2, 0.72) calc(${segPct}% - 1px), rgba(10, 5, 2, 0.72) ${segPct}%)`;
+  const minor = `repeating-linear-gradient(90deg, transparent 0, transparent calc(${segPct}% - 1.4px), rgba(6, 2, 0, 0.92) calc(${segPct}% - 1.4px), rgba(6, 2, 0, 0.92) ${segPct}%)`;
   if (segs >= 6) {
     const majorPct = (100 / (segs / 5)).toFixed(4);
-    const major = `repeating-linear-gradient(90deg, transparent 0, transparent calc(${majorPct}% - 1.5px), rgba(8, 3, 0, 0.94) calc(${majorPct}% - 1.5px), rgba(8, 3, 0, 0.94) ${majorPct}%)`;
+    const major = `repeating-linear-gradient(90deg, transparent 0, transparent calc(${majorPct}% - 2.2px), rgba(4, 1, 0, 0.98) calc(${majorPct}% - 2.2px), rgba(4, 1, 0, 0.98) ${majorPct}%)`;
     return `${major}, ${minor}`;
   }
   return minor;
@@ -89,8 +88,6 @@ export interface HudSnapshot {
   popW: number;
   workCap: number;
   tiredWorkersCount: number;
-  workerRolePolicy: WorkerRolePolicy;
-  pendingRoleReqsCount: number;
   popE: number;
   eliteCap: number;
   spd: number;
@@ -112,6 +109,8 @@ export interface HudSnapshot {
   saveExists: boolean;
   saveSummary: string;
   lastSaveInfo: string;
+  storyCount: number;
+  unreadStoryCount: number;
   versionTick: number;
 }
 
@@ -123,38 +122,10 @@ export type SelectedActor =
 export interface EngineCallbacks {
   onHud: (snap: HudSnapshot) => void;
   onToast: (msg: string) => void;
-  onStory: (title: string, bodyHtml: string, isStart: boolean) => void;
   onVictory: () => void;
   onTicker: (msg: string, zoneIdx?: number) => void;
   onSelectActor: (actor: SelectedActor) => void;
 }
-
-const STORY_MAP: Record<number, [string, string]> = {
-  0: [
-    'อาจารย์แห่งสำนักเซียนลอยฟ้า',
-    'หมอกทมิฬกลืนแผ่นดินเบื้องล่างจนหมด เหลือเพียงเกาะที่ลอยอยู่ได้ด้วย “ผลึกปราณ” ที่นี่คือที่สุดท้ายที่วิชายุทธยังไม่สูญหาย<br><br>ท่านคืออาจารย์ผู้ก่อตั้ง “สำนักเซียนลอยฟ้า” ชาวบ้านผู้รอดชีวิตกำลังเดินมาขอเป็นศิษย์ จงคัดเลือก ปลุกสายพลัง แล้วให้ศิษย์ช่วยกันสร้างเมืองขึ้นใหม่<br><br>ศิษย์รุ่นบุกเบิก 2 คน (สายช่างและสายกระบี่) ติดตามท่านมาแล้ว<br><br>เหนือเมฆขึ้นไป อสูรผู้ครอบครองแก่นปราณกำลังรออยู่',
-  ],
-  5: [
-    'แท่นปลุกพลัง',
-    'ศิษย์รุ่นแรกเริ่มตื่นสายพลัง กระบี่ กายา ธาตุ โอสถ และช่าง ต่างมีวิถีของตน ส่งพวกเขาไปเกาะเมฆาขาวเพื่อชิงแก่นอสูรดวงแรก',
-  ],
-  10: [
-    'เสียงคำรามจากวายุ',
-    'อสูรบนเกาะวายุคลั่งรู้แล้วว่ามีสำนักใหม่ มันกักแก่นปราณไว้ ต้องรวมศิษย์ให้มากพอจึงจะบุกไปได้',
-  ],
-  15: [
-    'เพลิงที่ไม่มีวันดับ',
-    'ไฟจากเกาะเพลิงอัคคีส่องไปถึงฟากฟ้า ผู้เฒ่าเล่าว่านั่นคือแรงอาฆาตของเจ้าสำนักเก่า ที่ถูกอสูรกลืนไปพร้อมเกาะของเขา',
-  ],
-  20: [
-    'ความจริงของหมอก',
-    'หมอกทมิฬไม่ใช่ภัยธรรมชาติ มันมาจากมังกรบนบัลลังก์ที่ดูดแก่นปราณของแผ่นดินมานาน หากล้มมันได้ แสงจะกลับคืนสู่โลก',
-  ],
-  25: [
-    'ศึกชี้ชะตา',
-    'ปรมาจารย์ยืนเคียงยอดฝีมือ ศิษย์ทุกคนพร้อมแล้ว ถึงเวลาเหาะขึ้นสู่เกาะบัลลังก์มังกร',
-  ],
-};
 
 function detectSoftwareGl(): boolean {
   try {
@@ -228,6 +199,7 @@ export class SkySectEngine {
   private versionTick = 0;
   private popCount = 0;
   private lastToastTime: Record<string, number> = {};
+  private unreadStoryKeys = new Set<number>();
   private spHeight = 72;
   private hoverX = -9999;
   private hoverY = -9999;
@@ -305,6 +277,16 @@ export class SkySectEngine {
     lastTaskPct: string;
     lastTaskColor: string;
     active: boolean;
+  }[] = [];
+  private lastLabelHits: {
+    actor: SelectedActor;
+    actorKey: string;
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+    cx: number;
+    cy: number;
   }[] = [];
   private actPopPool: {
     el: HTMLDivElement;
@@ -413,15 +395,15 @@ export class SkySectEngine {
 
     this.buildJobEl = document.createElement('div');
     this.buildJobEl.id = 'buildJobLabel';
-    this.buildJobTitleEl = document.createElement('div');
-    this.buildJobTitleEl.className = 'bjTitle';
     const bjTrack = document.createElement('div');
     bjTrack.className = 'bjTrack';
     this.buildJobFillEl = document.createElement('div');
     this.buildJobFillEl.className = 'bjFill';
     bjTrack.appendChild(this.buildJobFillEl);
-    this.buildJobEl.appendChild(this.buildJobTitleEl);
+    this.buildJobTitleEl = document.createElement('div');
+    this.buildJobTitleEl.className = 'bjTitle';
     this.buildJobEl.appendChild(bjTrack);
+    this.buildJobEl.appendChild(this.buildJobTitleEl);
     this.labelRoot.appendChild(this.buildJobEl);
 
     this.dmgRoot = document.createElement('div');
@@ -599,7 +581,7 @@ export class SkySectEngine {
   private getUiLabelScale(): number {
     const r = this.getZoomOutRatio();
     if (r <= 1.0) return 1;
-    return Math.max(0.52, Math.min(1, 1 / Math.pow(r, 0.78)));
+    return Math.max(0.76, Math.min(1, 1 / Math.pow(r, 0.52)));
   }
 
   public toggleCamMode(): void {
@@ -628,12 +610,22 @@ export class SkySectEngine {
     let drY = 0;
     let drMoved = false;
     let tapDown: [number, number] | null = null;
+    let tapPointerId: number | null = null;
+
+    const releaseCap = (pointerId: number) => {
+      try {
+        if (dom.hasPointerCapture?.(pointerId)) dom.releasePointerCapture(pointerId);
+      } catch {
+        // ignore pointer capture errors
+      }
+    };
 
     const onDown = (e: PointerEvent) => {
       this.audio.unlock();
       this.audio.startMusic();
       pts.set(e.pointerId, [e.clientX, e.clientY]);
       if (pts.size === 1) {
+        const isPrimary = e.pointerType !== 'mouse' || e.button === 0;
         drId = e.pointerId;
         drMode =
           e.button === 2 || e.button === 1 || e.shiftKey
@@ -644,11 +636,18 @@ export class SkySectEngine {
         drX = e.clientX;
         drY = e.clientY;
         drMoved = false;
-        tapDown = [e.clientX, e.clientY];
+        tapDown = isPrimary ? [e.clientX, e.clientY] : null;
+        tapPointerId = isPrimary ? e.pointerId : null;
+        try {
+          dom.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore if capture is unsupported
+        }
       } else {
         drId = null;
         drMoved = false;
         tapDown = null;
+        tapPointerId = null;
         if (pts.size === 2) {
           const [a, b] = [...pts.values()];
           pd = Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -662,7 +661,8 @@ export class SkySectEngine {
       if (e.pointerType === 'mouse' && pts.size === 0) {
         this.hoverX = e.clientX;
         this.hoverY = e.clientY;
-        this.hoverActive = e.target === dom;
+        const tgt = e.target as Node | null;
+        this.hoverActive = tgt === dom || (!!tgt && this.labelRoot.contains(tgt));
       }
       if (!pts.has(e.pointerId)) return;
       pts.set(e.pointerId, [e.clientX, e.clientY]);
@@ -678,7 +678,8 @@ export class SkySectEngine {
         midX = nx;
         midY = ny;
       } else if (pts.size === 1 && e.pointerId === drId) {
-        if (!drMoved && tapDown && Math.hypot(e.clientX - tapDown[0], e.clientY - tapDown[1]) > 6) {
+        const dragThresh = e.pointerType === 'mouse' ? 6 : 10;
+        if (!drMoved && tapDown && Math.hypot(e.clientX - tapDown[0], e.clientY - tapDown[1]) > dragThresh) {
           drMoved = true;
           drX = e.clientX;
           drY = e.clientY;
@@ -696,10 +697,31 @@ export class SkySectEngine {
     };
 
     const onUp = (e: PointerEvent) => {
-      if (tapDown && e.target === dom && Math.hypot(e.clientX - tapDown[0], e.clientY - tapDown[1]) <= 10) {
+      releaseCap(e.pointerId);
+      const tapSlack = e.pointerType === 'mouse' ? 10 : 16;
+      if (
+        tapDown &&
+        e.pointerId === tapPointerId &&
+        Math.hypot(e.clientX - tapDown[0], e.clientY - tapDown[1]) <= tapSlack
+      ) {
         this.handleCanvasTap(e.clientX, e.clientY);
       }
-      tapDown = null;
+      if (e.pointerId === tapPointerId) {
+        tapDown = null;
+        tapPointerId = null;
+      }
+      drMoved = false;
+      pts.delete(e.pointerId);
+      if (e.pointerId === drId) drId = null;
+      if (pts.size < 2) pd = 0;
+    };
+
+    const onCancel = (e: PointerEvent) => {
+      releaseCap(e.pointerId);
+      if (e.pointerId === tapPointerId) {
+        tapDown = null;
+        tapPointerId = null;
+      }
       drMoved = false;
       pts.delete(e.pointerId);
       if (e.pointerId === drId) drId = null;
@@ -715,6 +737,7 @@ export class SkySectEngine {
     const onContext = (e: MouseEvent) => e.preventDefault();
     const onPointerLeave = () => {
       this.hoverActive = false;
+      dom.style.cursor = '';
     };
     const onResize = () => {
       const prevW = this._fw;
@@ -734,7 +757,7 @@ export class SkySectEngine {
     dom.addEventListener('contextmenu', onContext);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('pointercancel', onCancel);
     window.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('resize', onResize);
     document.addEventListener('visibilitychange', onVisibility);
@@ -746,7 +769,7 @@ export class SkySectEngine {
       dom.removeEventListener('contextmenu', onContext);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('pointercancel', onCancel);
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -780,11 +803,22 @@ export class SkySectEngine {
   private handleCanvasTap(cx: number, cy: number): void {
     if (!this.run) return;
     const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    this.cam.updateMatrixWorld();
 
     const getVisPos = (v: typeof this.world.vs[0]) => {
       if (v.av2?.grp.visible) return v.av2.grp.position;
       if (v.av2?.lod?.visible) return v.av2.lod.position;
       return v.m.position;
+    };
+
+    const isObjVisibleInTree = (obj: THREE.Object3D): boolean => {
+      let cur: THREE.Object3D | null = obj;
+      while (cur) {
+        if (!cur.visible) return false;
+        cur = cur.parent;
+      }
+      return true;
     };
 
     // 1. Rescue KO'd raid disciple first
@@ -814,7 +848,8 @@ export class SkySectEngine {
       return;
     }
 
-    // 2. Click / tap on visible person (Master, Elite Disciple, or Villager) via 3D raycast + capsule fallback
+    // 2. Click / tap on visible person (Master, Elite Disciple, or Villager)
+    // Priority: solid 3D body raycast (ignoring blob/aura rings) -> overhead nameplate tap -> screen capsule fallback
     this._ndc.set(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(this._ndc, this.cam);
 
@@ -823,8 +858,9 @@ export class SkySectEngine {
     const regActor = (obj: THREE.Object3D | undefined, actor: SelectedActor) => {
       if (!obj || !obj.visible) return;
       actorTargets.push(obj);
-      actorMap.set(obj, actor);
-      obj.traverse((ch) => actorMap.set(ch, actor));
+      obj.traverse((ch) => {
+        if (!ch.userData?.noHit) actorMap.set(ch, actor);
+      });
     };
 
     if (this.sect.MA.grp.visible) {
@@ -845,19 +881,42 @@ export class SkySectEngine {
     let pickedActor: SelectedActor | null = null;
     if (actorTargets.length > 0) {
       const actorHits = this.raycaster.intersectObjects(actorTargets, true);
-      if (actorHits.length > 0) {
-        pickedActor = actorMap.get(actorHits[0].object) || null;
+      for (let h = 0; h < actorHits.length; h++) {
+        const hitObj = actorHits[h].object;
+        const matched = actorMap.get(hitObj);
+        if (matched && isObjVisibleInTree(hitObj)) {
+          pickedActor = matched;
+          break;
+        }
       }
     }
 
+    // Check tapping directly on an overhead name / bar box
+    if (!pickedActor && this.lastLabelHits.length > 0) {
+      const lx = cx - rect.left;
+      const ly = cy - rect.top;
+      let bestLblDist = Infinity;
+      for (let i = 0; i < this.lastLabelHits.length; i++) {
+        const hb = this.lastLabelHits[i];
+        if (lx >= hb.x1 - 6 && lx <= hb.x2 + 6 && ly >= hb.y1 - 6 && ly <= hb.y2 + 6) {
+          const dd = Math.hypot(lx - hb.cx, ly - hb.cy);
+          if (dd < bestLblDist) {
+            bestLblDist = dd;
+            pickedActor = hb.actor;
+          }
+        }
+      }
+    }
+
+    // Generous screen-space capsule fallback matched to visible person's body & head
     if (!pickedActor) {
       let bestActor: { actor: SelectedActor; dist: number } | null = null;
-      const actorHitR = Math.max(30, Math.min(56, 36 / Math.max(0.45, this.uz)));
+      const actorHitR = Math.max(32, Math.min(60, 42 / Math.max(0.42, this.uz)));
 
       if (this.sect.MA.grp.visible) {
         const mp = this.sect.MA.grp.position;
-        this._proj.set(mp.x, mp.y + 0.05, mp.z).project(this.cam);
-        this._proj2.set(mp.x, mp.y + 1.15, mp.z).project(this.cam);
+        this._proj.set(mp.x, mp.y + 0.04, mp.z).project(this.cam);
+        this._proj2.set(mp.x, mp.y + 1.05, mp.z).project(this.cam);
         if (this._proj.z >= -1 && this._proj.z <= 1) {
           const ax = ((this._proj.x + 1) / 2) * rect.width + rect.left;
           const ay = ((1 - this._proj.y) / 2) * rect.height + rect.top;
@@ -877,7 +936,7 @@ export class SkySectEngine {
         if (!onSectVis && !onRaidVis) continue;
         const p = getVisPos(v);
         this._proj.set(p.x, p.y + 0.04, p.z).project(this.cam);
-        this._proj2.set(p.x, p.y + (v.wk ? 1.05 : 1.15), p.z).project(this.cam);
+        this._proj2.set(p.x, p.y + (v.wk ? 0.9 : 1.02), p.z).project(this.cam);
         if (this._proj.z < -1 || this._proj.z > 1) continue;
         const ax = ((this._proj.x + 1) / 2) * rect.width + rect.left;
         const ay = ((1 - this._proj.y) / 2) * rect.height + rect.top;
@@ -1172,10 +1231,27 @@ export class SkySectEngine {
   }
 
   public triggerStory(k: number): void {
-    const entry = STORY_MAP[k];
+    const entry = STORY[k];
     if (!entry) return;
-    this.pz = true;
-    this.cb.onStory(entry[0], entry[1], k === 0);
+    if (!this.sect.st.sd.includes(k)) {
+      this.sect.st.sd.push(k);
+    }
+    this.unreadStoryKeys.add(k);
+    if (k > 0) {
+      this.toast(`📜 บันทึกเนื้อเรื่องใหม่: ${entry.title}`);
+    }
+    this.emitHud();
+  }
+
+  public getUnlockedStoryKeys(): number[] {
+    const sd = this.sect.st.sd || [];
+    return STORY_ORDER.filter((k) => sd.includes(k));
+  }
+
+  public markStoriesRead(): void {
+    if (this.unreadStoryKeys.size === 0) return;
+    this.unreadStoryKeys.clear();
+    this.emitHud();
   }
 
   public resumeFromModal(): void {
@@ -1184,11 +1260,12 @@ export class SkySectEngine {
   }
 
   /* ===== Game Lifecycle Actions ===== */
-  public startNewGame(gender: number): void {
+  public startNewGame(): void {
     this.audio.unlock();
     this.audio.startMusic();
-    this.main = gender;
+    this.main = Math.floor(Math.random() * 1_000_000);
     this.run = true;
+    this.pz = false;
     this.world.ensureCamp();
     this.triggerStory(0);
     this.emitHud();
@@ -1211,9 +1288,8 @@ export class SkySectEngine {
     this.world.time = d.time || 0;
     this.kills = d.kills || 0;
     this.qi = d.qi || 0;
-    this.main = d.main || 0;
+    this.main = d.main ?? 0;
     this.won = d.won || 0;
-    this.world.workerRolePolicy = d.workerRolePolicy || 'auto';
 
     for (let k = 0; k < (d.stage || 0); k++) {
       this.world.stage++;
@@ -1243,9 +1319,10 @@ export class SkySectEngine {
 
     for (let k = 0; k < (d.pop || 0); k++) {
       const dd = d.sx && d.sx.dis;
-      const v = this.world.addV(dd && dd[k] === null ? 1 : 0);
+      const isWorker = Boolean(dd && dd[k] === null);
+      const wSaved = isWorker ? d.workers?.find((w) => w.idx === k) : undefined;
+      const v = this.world.addV(isWorker ? 1 : 0, wSaved);
       if (v.wk) {
-        const wSaved = d.workers?.find((w) => w.idx === k);
         if (wSaved) this.world.applyWorkerSave(v, wSaved);
       } else {
         this.sect.ensureDiscipleInitialized(v, this.world.vs.length - 1);
@@ -1254,6 +1331,10 @@ export class SkySectEngine {
 
     this.world.ensureCamp();
     this.sect.syncZoneUnlocks(false);
+    if (!this.sect.st.sd.includes(0)) {
+      this.sect.st.sd.unshift(0);
+    }
+    this.unreadStoryKeys.clear();
     this.run = true;
     this.pz = false;
     this.emitHud();
@@ -1269,8 +1350,7 @@ export class SkySectEngine {
             ? {
                 idx,
                 name: v.name,
-                role: v.role,
-                roleLocked: !!v.roleLocked,
+                profile: v.profile ? { ...v.profile } : undefined,
                 stamina: v.stamina,
                 maxStamina: v.maxStamina,
                 tired: !!v.tired,
@@ -1303,7 +1383,6 @@ export class SkySectEngine {
         sx: this.sect.pack(),
         bl: this.world.bl.map((b) => ({ t: b.t, i: b.i, j: b.j, l: b.l })),
         workers,
-        workerRolePolicy: this.world.workerRolePolicy,
       };
       localStorage.setItem('skyisl_save', JSON.stringify(payload));
       this.ld = payload;
@@ -1488,48 +1567,10 @@ export class SkySectEngine {
     this.emitHud();
   }
 
-  public setVillagerRole(vsIdx: number, role: number): void {
-    const v = this.world.vs[vsIdx];
-    if (!v || !v.wk) return;
-    this.world.setWorkerRole(v, role);
-    this.audio.sfx('ui');
-    this.emitHud();
-  }
-
   public toggleVillagerRest(vsIdx: number): void {
     const v = this.world.vs[vsIdx];
     if (!v || !v.wk) return;
     this.world.toggleWorkerRest(v);
-    this.audio.sfx('ui');
-    this.emitHud();
-  }
-
-  public setWorkerRolePolicy(policy: WorkerRolePolicy): void {
-    this.world.setWorkerRolePolicy(policy);
-    this.audio.sfx('ui');
-    this.emitHud();
-  }
-
-  public toggleVillagerLock(vsIdx: number): void {
-    const v = this.world.vs[vsIdx];
-    if (!v || !v.wk) return;
-    this.world.toggleWorkerLock(v);
-    this.audio.sfx('ui');
-    this.emitHud();
-  }
-
-  public approveVillagerRoleReq(vsIdx: number, chosenRole?: number): void {
-    const v = this.world.vs[vsIdx];
-    if (!v || !v.wk) return;
-    this.world.approveWorkerRoleReq(v, chosenRole);
-    this.audio.sfx('ui');
-    this.emitHud();
-  }
-
-  public declineVillagerRoleReq(vsIdx: number): void {
-    const v = this.world.vs[vsIdx];
-    if (!v || !v.wk) return;
-    this.world.declineWorkerRoleReq(v);
     this.audio.sfx('ui');
     this.emitHud();
   }
@@ -1937,6 +1978,11 @@ export class SkySectEngine {
 
       const taskWrapEl = document.createElement('div');
       taskWrapEl.className = 'actorTaskWrap';
+      const taskTrackEl = document.createElement('div');
+      taskTrackEl.className = 'actorTaskTrack';
+      const taskFillEl = document.createElement('div');
+      taskFillEl.className = 'actorTaskFill';
+      taskTrackEl.appendChild(taskFillEl);
       const taskRow = document.createElement('div');
       taskRow.className = 'actorTaskRow';
       const taskLabelEl = document.createElement('span');
@@ -1945,13 +1991,8 @@ export class SkySectEngine {
       taskTimeEl.className = 'actorTaskTime';
       taskRow.appendChild(taskLabelEl);
       taskRow.appendChild(taskTimeEl);
-      const taskTrackEl = document.createElement('div');
-      taskTrackEl.className = 'actorTaskTrack';
-      const taskFillEl = document.createElement('div');
-      taskFillEl.className = 'actorTaskFill';
-      taskTrackEl.appendChild(taskFillEl);
-      taskWrapEl.appendChild(taskRow);
       taskWrapEl.appendChild(taskTrackEl);
+      taskWrapEl.appendChild(taskRow);
 
       el.appendChild(top);
       el.appendChild(hpWrapEl);
@@ -2036,7 +2077,7 @@ export class SkySectEngine {
       const ratio = Math.max(0, Math.min(1, hpCur / hpMax));
       const pct = `${(ratio * 100).toFixed(1)}%`;
       const state = ratio <= 0.25 ? 2 : ratio <= 0.55 ? 1 : 0;
-      const ticks = computeHpTickBg(hpMax, 12);
+      const ticks = computeHpTickBg(hpMax, 10);
       if (slot.lastHpTicks !== ticks) {
         slot.lastHpTicks = ticks;
         slot.hpTrackEl.style.setProperty('--hp-ticks', ticks);
@@ -2141,17 +2182,19 @@ export class SkySectEngine {
       return false;
     };
 
-    // Detect hovered actor (Sect OR Raid) for on-demand full details (zero extra raycasting)
+    // Detect hovered actor (Sect, Raid, or overhead nameplate) for on-demand details & pointer cursor
     let hoveredKey = '';
     if (this.run && this.hoverActive) {
       const rect = this.renderer.domElement.getBoundingClientRect();
       const hx = this.hoverX;
       const hy = this.hoverY;
-      let bestDist = 30;
+      const lx = hx - rect.left;
+      const ly = hy - rect.top;
+      let bestDist = 32;
       if (this.sect.MA.grp.visible) {
         const mp = this.sect.MA.grp.position;
-        this._proj.set(mp.x, mp.y + 0.05, mp.z).project(this.cam);
-        this._proj2.set(mp.x, mp.y + 1.15, mp.z).project(this.cam);
+        this._proj.set(mp.x, mp.y + 0.04, mp.z).project(this.cam);
+        this._proj2.set(mp.x, mp.y + 1.08, mp.z).project(this.cam);
         if (this._proj.z >= -1 && this._proj.z <= 1) {
           const ax = ((this._proj.x + 1) / 2) * rect.width + rect.left;
           const ay = ((1 - this._proj.y) / 2) * rect.height + rect.top;
@@ -2171,7 +2214,7 @@ export class SkySectEngine {
         if (!onSectVis && !onRaidVis) continue;
         const p = v.av2?.grp.visible ? v.av2.grp.position : v.av2?.lod?.visible ? v.av2.lod.position : v.m.position;
         this._proj.set(p.x, p.y + 0.04, p.z).project(this.cam);
-        this._proj2.set(p.x, p.y + (v.wk ? 1.05 : 1.15), p.z).project(this.cam);
+        this._proj2.set(p.x, p.y + (v.wk ? 0.92 : 1.05), p.z).project(this.cam);
         if (this._proj.z < -1 || this._proj.z > 1) continue;
         const ax = ((this._proj.x + 1) / 2) * rect.width + rect.left;
         const ay = ((1 - this._proj.y) / 2) * rect.height + rect.top;
@@ -2183,7 +2226,22 @@ export class SkySectEngine {
           hoveredKey = `v_${i}`;
         }
       }
+      if (!hoveredKey && this.lastLabelHits.length > 0) {
+        let bestLblDist = Infinity;
+        for (let i = 0; i < this.lastLabelHits.length; i++) {
+          const hb = this.lastLabelHits[i];
+          if (lx >= hb.x1 - 4 && lx <= hb.x2 + 4 && ly >= hb.y1 - 4 && ly <= hb.y2 + 4) {
+            const dd = Math.hypot(lx - hb.cx, ly - hb.cy);
+            if (dd < bestLblDist) {
+              bestLblDist = dd;
+              hoveredKey = hb.actorKey;
+            }
+          }
+        }
+      }
     }
+    this.renderer.domElement.style.cursor = this.run && this.hoverActive && hoveredKey ? 'pointer' : '';
+    this.lastLabelHits.length = 0;
 
     // Reserve screen rects for Hall Banner & Selected Building Popup before placing labels
     let showHall = this.run && this.sect.hall.visible && this.selectedBuilding?.key !== 'hall' && this.labelMode !== 'off' && zoomR < 1.56;
@@ -2331,6 +2389,7 @@ export class SkySectEngine {
     if (this.run) {
       const mode = this.labelMode;
       type LabelCand = {
+        actor: SelectedActor;
         actorKey: string;
         sx: number;
         sy: number;
@@ -2381,23 +2440,24 @@ export class SkySectEngine {
         return st;
       };
 
-      // 1. Collect Grandmaster label candidate on Sect Island (always show total power before name)
+      // 1. Collect Elder Master label candidate on Sect Island (no power/CP shown)
       if (this.sect.MA.grp.visible) {
         const isHovered = hoveredKey === 'master';
         if (isHovered || mode !== 'off') {
           const mp = this.sect.MA.grp.position;
-          this._proj.set(mp.x, mp.y + 0.92, mp.z).project(this.cam);
+          this._proj.set(mp.x, mp.y + 0.74, mp.z).project(this.cam);
           const sx = (this._proj.x + 1) * 0.5 * vw;
           const sy = (1 - this._proj.y) * 0.5 * vh;
           if (this._proj.z >= -1 && this._proj.z <= 1 && sx >= -80 && sx <= vw + 80 && sy >= -40 && sy <= vh + 40) {
             const mm = this.sect.getMasterMeta();
             updatePopTracker('master', mm.popKey || '', mm.activity, false, true);
             sectCandidates.push({
+              actor: { kind: 'master' },
               actorKey: 'master',
               sx,
               sy,
               lvText: '',
-              cpText: mm.cp != null ? `⚡${this.fmtCompactNum(mm.cp)}` : '',
+              cpText: '',
               icon: mm.icon,
               name: mm.name,
               activity: mm.activity,
@@ -2422,10 +2482,10 @@ export class SkySectEngine {
       const vs = this.world.vs;
       for (let i = 0; i < vs.length; i++) {
         const v = vs[i];
-        const onSect = !v.hold && v.m.visible;
+        const onSect = !v.hold && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
         const onRaid = !!(v.hold && v.sx && v.sx.st === 'raid');
         if (!onSect && !onRaid) continue;
-        const p = v.m.position;
+        const p = v.av2?.grp.visible ? v.av2.grp.position : v.av2?.lod?.visible ? v.av2.lod.position : v.m.position;
         const actorKey = `v_${i}`;
         const isHovered = hoveredKey === actorKey;
 
@@ -2441,6 +2501,7 @@ export class SkySectEngine {
           const lowHp = hpCur < hpMax * 0.65 || !!v.sx.ko;
           updatePopTracker(actorKey, meta.popKey || '', meta.activity, !!meta.isAtk, true);
           raidCandidates.push({
+            actor: { kind: 'disciple', vsIdx: i },
             actorKey,
             sx,
             sy,
@@ -2471,7 +2532,7 @@ export class SkySectEngine {
           this.world.ensureWorkerStats(v);
           const meta = this.sect.getActorMeta(v);
           const baseY = ((p as { ghost?: number }).ghost || 0) > 0 ? p.y : this.world.jy(p);
-          const yOff = 0.84;
+          const yOff = 0.86;
           this._proj.set(p.x, baseY + yOff, p.z).project(this.cam);
           const sx = (this._proj.x + 1) * 0.5 * vw;
           const sy = (1 - this._proj.y) * 0.5 * vh;
@@ -2481,19 +2542,17 @@ export class SkySectEngine {
           const energyRatio = stam / maxSt;
           const isResting = !!(v.br && (v.tired || v.manualRest));
           const fatState = isResting ? 3 : v.tired || energyRatio <= 0.25 ? 2 : energyRatio <= 0.55 ? 1 : 0;
+          const specLv = v.wStats?.specialtyLv ?? 0;
           sectCandidates.push({
+            actor: { kind: 'villager', vsIdx: i },
             actorKey,
             sx,
             sy,
             lvText:
-              v.roleReq?.ph === 1
-                ? '🙋'
-                : v.roleReq?.ph === 0
-                ? '🙏'
-                : v.tired || v.manualRest
+              v.tired || v.manualRest
                 ? '💤'
-                : v.roleLocked
-                ? '🔒'
+                : specLv > 0
+                ? `★${specLv}`
                 : '',
             cpText: '',
             icon: meta.icon,
@@ -2504,13 +2563,13 @@ export class SkySectEngine {
             isMaster: false,
             isAtk: false,
             mustShow: true,
-            allowAutoPop: isHovered || v.roleReq?.ph === 1,
+            allowAutoPop: isHovered,
             hpCur: null,
             hpMax: null,
             showHpNum: false,
             progress: meta.progress,
             fatigue: { cur: stam, max: maxSt, state: fatState },
-            prio: isHovered ? 5 : v.roleReq?.ph === 1 ? 4 : v.tired || v.manualRest ? 3 : 2,
+            prio: isHovered ? 5 : v.tired || v.manualRest ? 3 : 2,
             centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
             isHovered,
           });
@@ -2526,7 +2585,7 @@ export class SkySectEngine {
         const isInjured = d.st === 'heal' || !!d.ko || hpCur < hpMax * 0.985;
         const isSpecial = isInjured || !!d.dao || !!d.as;
         const baseY = ((p as { ghost?: number }).ghost || 0) > 0 ? p.y : this.world.jy(p);
-        const yOff = 0.94;
+        const yOff = 0.98;
         this._proj.set(p.x, baseY + yOff, p.z).project(this.cam);
         const sx = (this._proj.x + 1) * 0.5 * vw;
         const sy = (1 - this._proj.y) * 0.5 * vh;
@@ -2536,6 +2595,7 @@ export class SkySectEngine {
         updatePopTracker(actorKey, meta.popKey || '', meta.activity, !!meta.isAtk, true);
 
         sectCandidates.push({
+          actor: { kind: 'disciple', vsIdx: i },
           actorKey,
           sx,
           sy,
@@ -2745,15 +2805,15 @@ export class SkySectEngine {
       const calcEstSize = (c: LabelCand) => {
         const estW =
           Math.max(
-            c.progress ? 74 : 58,
-            (c.lvText ? c.lvText.length * 5.2 + 4 : 0) +
-              (c.cpText ? c.cpText.length * 5.2 + 4 : 0) +
-              (c.icon ? 14 : 0) +
-              c.name.length * 5.8 +
-              4
+            c.progress ? 78 : 66,
+            (c.lvText ? c.lvText.length * 6.0 + 5 : 0) +
+              (c.cpText ? c.cpText.length * 6.0 + 5 : 0) +
+              (c.icon ? 16 : 0) +
+              c.name.length * 6.8 +
+              16
           ) * lblScale;
         const estH =
-          (13 +
+          (18 +
             (c.hpCur !== null ? (c.showHpNum ? 16 : 7) : 0) +
             (c.fatigue ? 7 : 0) +
             (c.progress ? 14 : 0)) *
@@ -2761,13 +2821,20 @@ export class SkySectEngine {
         return { estW, estH };
       };
 
-      // 4. Steady head-anchored placement for Raid Island Disciples
-      raidCandidates.sort((a, b) => b.prio - a.prio || a.actorKey.localeCompare(b.actorKey));
-      for (let i = 0; i < raidCandidates.length; i++) {
-        const c = raidCandidates[i];
+      const renderCand = (c: LabelCand) => {
         const { estW, estH } = calcEstSize(c);
         const pos = placeLabelSteady(c.sx, c.sy, estW, estH, c.mustShow);
-        if (!pos) continue;
+        if (!pos) return;
+        this.lastLabelHits.push({
+          actor: c.actor,
+          actorKey: c.actorKey,
+          x1: pos.sx - estW * 0.5,
+          y1: pos.sy - estH,
+          x2: pos.sx + estW * 0.5,
+          y2: pos.sy,
+          cx: pos.sx,
+          cy: pos.sy - estH * 0.5,
+        });
         used = this.setPooledLabel(
           used,
           pos.sx,
@@ -2786,33 +2853,18 @@ export class SkySectEngine {
           c.fatigue
         );
         tryRenderActPop(c, pos.sx, pos.sy, estH);
+      };
+
+      // 4. Steady head-anchored placement for Raid Island Disciples
+      raidCandidates.sort((a, b) => b.prio - a.prio || a.actorKey.localeCompare(b.actorKey));
+      for (let i = 0; i < raidCandidates.length; i++) {
+        renderCand(raidCandidates[i]);
       }
 
       // 5. Steady head-anchored placement for Sect Island (Master, Disciples & Villagers always shown)
       sectCandidates.sort((a, b) => b.prio - a.prio || a.actorKey.localeCompare(b.actorKey));
       for (let i = 0; i < sectCandidates.length; i++) {
-        const c = sectCandidates[i];
-        const { estW, estH } = calcEstSize(c);
-        const pos = placeLabelSteady(c.sx, c.sy, estW, estH, c.mustShow);
-        if (!pos) continue;
-        used = this.setPooledLabel(
-          used,
-          pos.sx,
-          pos.sy,
-          c.lvText,
-          c.cpText,
-          c.icon,
-          c.name,
-          c.color,
-          c.isMaster,
-          c.hpCur,
-          c.hpMax,
-          c.showHpNum,
-          lblScale,
-          c.progress,
-          c.fatigue
-        );
-        tryRenderActPop(c, pos.sx, pos.sy, estH);
+        renderCand(sectCandidates[i]);
       }
     } else {
       for (let i = 0; i < this.hpBarPool.length; i++) {
@@ -2920,7 +2972,7 @@ export class SkySectEngine {
       slot.lastPct = pct;
       slot.fillEl.style.width = pct;
     }
-    const ticks = computeHpTickBg(maxHp, isBoss ? 16 : isElite ? 12 : 10);
+    const ticks = computeHpTickBg(maxHp, isBoss ? 14 : isElite ? 10 : 8);
     if (slot.lastTicks !== ticks) {
       slot.lastTicks = ticks;
       slot.trackEl.style.setProperty('--hp-ticks', ticks);
@@ -3082,8 +3134,6 @@ export class SkySectEngine {
       popW: this.world.vs.filter((v) => v.wk).length,
       workCap: this.world.workCap,
       tiredWorkersCount: this.world.vs.filter((v) => v.wk && (v.tired || v.manualRest)).length,
-      workerRolePolicy: this.world.workerRolePolicy,
-      pendingRoleReqsCount: this.world.vs.filter((v) => v.wk && v.roleReq?.ph === 1).length,
       popE: this.world.vs.filter((v) => !v.wk).length,
       eliteCap: this.world.eliteCap,
       spd: this.spd,
@@ -3105,6 +3155,8 @@ export class SkySectEngine {
       saveExists: !!this.ld,
       saveSummary: this.ld ? `👥 ${dn} ศิษย์ · 🪙 ${Math.floor(this.ld.gems || 0).toLocaleString('en')}` : '',
       lastSaveInfo: this.saveInfo(),
+      storyCount: this.getUnlockedStoryKeys().length,
+      unreadStoryCount: this.unreadStoryKeys.size,
       versionTick: this.versionTick,
     });
   }

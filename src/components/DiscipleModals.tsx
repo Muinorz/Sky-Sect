@@ -1452,13 +1452,7 @@ export function MasterDetailModal({
   const eliteCount = engine.sect.el_().length;
   const workerCount = engine.world.vs.filter((v) => v.wk).length;
   const restingWorkers = engine.world.vs.filter((v) => v.wk && (v.tired || v.manualRest)).length;
-  const pendingRoleReqs = engine.world.vs.filter((v) => v.wk && v.roleReq?.ph === 1).length;
-  const rolePolText =
-    engine.world.workerRolePolicy === 'auto'
-      ? '🤖 เปลี่ยนสายอัตโนมัติ'
-      : engine.world.workerRolePolicy === 'ask'
-      ? '🗣️ ถามอาจารย์ก่อน'
-      : '🔒 ห้ามเปลี่ยนเอง';
+  const specWorkers = engine.world.vs.filter((v) => v.wk && v.wStats?.specialty && v.wStats.specialty !== 'novice').length;
   const totalBossKills = (st.k || []).reduce((sum, n) => sum + (n || 0), 0);
   const polLabel = st.pol === 0 ? '🏛️ เร่งก่อสร้าง' : st.pol === 1 ? '⚔️ เน้นออกรบ' : '⚖️ สมดุล';
   const raidLabel = st.rest ? '🩹 พักฟื้นทัพ' : st.raid ? '⚔️ ออกรบอัตโนมัติ' : '🏠 พักอยู่สำนัก';
@@ -1471,7 +1465,6 @@ export function MasterDetailModal({
             <h2 style={{ margin: 0 }}>
               {mm.icon} {mm.name}เจ้าสำนัก
             </h2>
-            <span className="detailCpPill">⚔️ CP {engine.sect.sectCP().toLocaleString('en')}</span>
           </div>
           <div className="dhd" style={{ marginTop: 4 }}>
             <span className="drb" style={{ color: '#ffd23a' }}>
@@ -1535,10 +1528,9 @@ export function MasterDetailModal({
                 <span className="kvVal">แตะศิษย์ที่ล้มบนเกาะอสูรเพื่อส่งปราณวาร์ปกลับเรือนหมอ (+30% HP)</span>
               </div>
               <div className="kvRow">
-                <span className="kvKey">🧭 คุมสายงานชาวบ้าน</span>
+                <span className="kvKey">🎒 ชาวบ้านสำนัก</span>
                 <span className="kvVal">
-                  {rolePolText}
-                  {pendingRoleReqs > 0 ? ` · 🙋 มีชาวบ้าน ${pendingRoleReqs} คนรออนุมัติเปลี่ยนสาย!` : ''}
+                  ทำได้ทุกงานโดยไม่จำกัดสาย · ชำนาญเฉพาะทางแล้ว {specWorkers}/{workerCount} คน
                 </span>
               </div>
             </div>
@@ -1553,16 +1545,10 @@ export function MasterDetailModal({
                 <span>📜 ทำเนียบศิษย์</span>
                 <small>{eliteCount}/{engine.world.eliteCap} คน</small>
               </button>
-              <button
-                type="button"
-                className={`cmdBtn${pendingRoleReqs > 0 ? ' isActive' : ''}`}
-                onClick={onOpenVillagers}
-              >
+              <button type="button" className="cmdBtn" onClick={onOpenVillagers}>
                 <span>👷 ชาวบ้านสำนัก</span>
                 <small>
-                  {pendingRoleReqs > 0
-                    ? `🙋 รอเลือกสาย ${pendingRoleReqs} คน`
-                    : `${workerCount}/${engine.world.workCap} คน${restingWorkers > 0 ? ` · พัก ${restingWorkers}` : ''}`}
+                  {workerCount}/{engine.world.workCap} คน{restingWorkers > 0 ? ` · พัก ${restingWorkers}` : ''}
                 </small>
               </button>
               <button type="button" className="cmdBtn" onClick={onOpenRecruit}>

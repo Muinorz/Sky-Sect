@@ -1,7 +1,15 @@
 import { useEffect, useState } from 'react';
-import { WORKER_ROLES, getWorkerRoleModifier } from '../game/constants';
+import {
+  WORKER_CRAFTS,
+  WORKER_PROF_RANKS,
+  WORKER_SPECIALTIES,
+  WORKER_SPECIALTY_LIST,
+  getVillagerFaceEmoji,
+  getWorkerCraftNextThreshold,
+  getWorkerCraftRank,
+} from '../game/constants';
 import type { SkySectEngine } from '../game/engine';
-import type { VillagerEntity, WorkerRolePolicy } from '../types/game';
+import type { VillagerEntity, WorkerSpecialtyId } from '../types/game';
 
 interface FatigueDisplayInfo {
   stam: number;
@@ -31,13 +39,7 @@ function getWorkerFatigueInfo(v: VillagerEntity): FatigueDisplayInfo {
   let badgeClass = 'isWork';
   let barClass = '';
 
-  if (v.roleReq?.ph === 1) {
-    stateLabel = '🙋 รออาจารย์';
-    badgeClass = 'isAsk';
-  } else if (v.roleReq?.ph === 0) {
-    stateLabel = '🙏 ไปหาอาจารย์';
-    badgeClass = 'isAsk';
-  } else if (isManualRest) {
+  if (isManualRest) {
     stateLabel = '⏸️ สั่งพัก';
     badgeClass = 'isRest';
     barClass = 'isRest';
@@ -90,12 +92,6 @@ function getCarryLabel(v: VillagerEntity): string {
   return '🪵 ไม้ทิพย์';
 }
 
-const POLICY_OPTIONS: { id: WorkerRolePolicy; label: string; hint: string }[] = [
-  { id: 'auto', label: '🤖 เลือกให้อัตโนมัติ', hint: 'เดินมาหาอาจารย์แล้วเปลี่ยนเป็นสายที่สำนักขาดทันที' },
-  { id: 'ask', label: '🗣️ ถามอาจารย์ก่อน', hint: 'เดินมายืนรออาจารย์กดเลือกสายหรือปฏิเสธ' },
-  { id: 'locked', label: '🔒 ห้ามเปลี่ยนเอง', hint: 'ชาวบ้านทำงานสายเดิมตลอด (ปรับได้เฉพาะเจ้าสำนัก)' },
-];
-
 interface VillagerRosterModalProps {
   engine: SkySectEngine;
   onSelectVillager: (vsIdx: number) => void;
@@ -111,10 +107,10 @@ export function VillagerRosterModal({
   onClose,
   onRefresh,
 }: VillagerRosterModalProps) {
-  const [roleFilter, setRoleFilter] = useState<'all' | 0 | 1 | 2>('all');
+  const [specFilter, setSpecFilter] = useState<'all' | WorkerSpecialtyId>('all');
   const [, setTick] = useState(0);
 
-  // Live refresh every 400ms so fatigue bars, stamina recovery, role requests, and work progress stay live
+  // Live refresh every 400ms so fatigue bars, stamina recovery, proficiency, and work progress stay live
   useEffect(() => {
     const id = window.setInterval(() => setTick((t) => t + 1), 400);
     return () => window.clearInterval(id);
@@ -124,11 +120,18 @@ export function VillagerRosterModal({
     .map((v, vsIdx) => ({ v, vsIdx }))
     .filter(({ v }) => Boolean(v.wk));
 
-  const roleCounts = {
-    0: allWorkers.filter(({ v }) => v.role === 0).length,
-    1: allWorkers.filter(({ v }) => v.role === 1).length,
-    2: allWorkers.filter(({ v }) => v.role === 2).length,
+  const specCounts: Record<WorkerSpecialtyId, number> = {
+    novice: 0,
+    farm: 0,
+    build: 0,
+    wood: 0,
+    mine: 0,
   };
+  for (const { v } of allWorkers) {
+    const ws = engine.world.ensureWorkerStats(v);
+    const sp = ws.specialty || 'novice';
+    specCounts[sp] = (specCounts[sp] || 0) + 1;
+  }
 
   const restingCount = allWorkers.filter(
     ({ v }) => v.tired || v.manualRest || Boolean(v.br && v.br.k >= 0),
@@ -147,12 +150,10 @@ export function VillagerRosterModal({
     0,
   );
 
-  const policy = engine.world.workerRolePolicy;
-  const policyInfo = POLICY_OPTIONS.find((p) => p.id === policy) || POLICY_OPTIONS[0];
-  const pendingReqs = allWorkers.filter(({ v }) => v.roleReq?.ph === 1);
-
   const filtered =
-    roleFilter === 'all' ? allWorkers : allWorkers.filter(({ v }) => v.role === roleFilter);
+    specFilter === 'all'
+      ? allWorkers
+      : allWorkers.filter(({ v }) => (v.wStats?.specialty || 'novice') === specFilter);
 
   return (
     <div className="ov" onClick={onClose}>
@@ -180,107 +181,35 @@ export function VillagerRosterModal({
           <div className="gearTabs rosterTabs">
             <button
               type="button"
-              className={roleFilter === 'all' ? 'on' : ''}
-              onClick={() => setRoleFilter('all')}
+              className={specFilter === 'all' ? 'on' : ''}
+              onClick={() => setSpecFilter('all')}
             >
               ทั้งหมด ({allWorkers.length})
             </button>
-            {WORKER_ROLES.map((r) => (
+            {WORKER_SPECIALTY_LIST.map((sp) => (
               <button
-                key={r.role}
+                key={sp.id}
                 type="button"
-                className={roleFilter === r.role ? 'on' : ''}
-                onClick={() => setRoleFilter(r.role as 0 | 1 | 2)}
+                className={specFilter === sp.id ? 'on' : ''}
+                onClick={() => setSpecFilter(sp.id)}
               >
-                {r.icon} {r.name} ({roleCounts[r.role as 0 | 1 | 2]})
+                {sp.icon} {sp.name} ({specCounts[sp.id]})
               </button>
             ))}
           </div>
         </div>
 
         <div className="cardBody">
-          <div className="workerPolicyBar">
-            <div className="workerPolicyHead">
-              <span>🧙 นโยบายเดินมาขออาจารย์เปลี่ยนสาย</span>
-              <small>{policyInfo.hint}</small>
-            </div>
-            <div className="workerPolicyBtns">
-              {POLICY_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  className={policy === opt.id ? 'on' : ''}
-                  onClick={() => {
-                    engine.setWorkerRolePolicy(opt.id);
-                    onRefresh();
-                  }}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {pendingReqs.length > 0 && (
-            <div className="workerReqBanner">
-              <div className="workerReqTitle">
-                🙋 มีชาวบ้านเดินมารออาจารย์เลือกสายงาน ({pendingReqs.length} คน)
-              </div>
-              {pendingReqs.map(({ v, vsIdx }) => {
-                const curRole = WORKER_ROLES[v.role] || WORKER_ROLES[2];
-                const reqRole = WORKER_ROLES[v.roleReq?.targetRole ?? v.role] || WORKER_ROLES[2];
-                return (
-                  <div key={vsIdx} className="workerReqItem">
-                    <div className="workerReqInfo">
-                      <b>
-                        {curRole.icon} {v.name || 'ชาวบ้าน'}
-                      </b>{' '}
-                      <span>
-                        ขอเปลี่ยนเป็น{' '}
-                        <b style={{ color: reqRole.color }}>
-                          {reqRole.icon} {reqRole.name}
-                        </b>{' '}
-                        ({v.roleReq?.reason})
-                      </span>
-                    </div>
-                    <div className="workerReqActions">
-                      {WORKER_ROLES.map((r) => (
-                        <button
-                          key={r.role}
-                          type="button"
-                          className={`btn sm${v.roleReq?.targetRole === r.role ? '' : ' sec'}`}
-                          onClick={() => {
-                            engine.approveVillagerRoleReq(vsIdx, r.role);
-                            onRefresh();
-                          }}
-                        >
-                          {r.icon} {r.name}
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        className="btn sec sm"
-                        onClick={() => {
-                          engine.declineVillagerRoleReq(vsIdx);
-                          onRefresh();
-                        }}
-                      >
-                        ❌ ไม่เปลี่ยน
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
           {filtered.length === 0 ? (
-            <div className="rosterEmpty">ยังไม่มีชาวบ้านในหมวดนี้ — อัปเกรดเรือนพักคนงานเพื่อเพิ่มจำนวนชาวบ้าน</div>
+            <div className="rosterEmpty">ยังไม่มีชาวบ้านในความชำนาญนี้ — ทุกคนทำได้ทุกงาน และจะเชี่ยวชาญตามงานที่ทำบ่อยๆ</div>
           ) : (
             <div className="workerCardGrid">
               {filtered.map(({ v, vsIdx }) => {
                 const ws = engine.world.ensureWorkerStats(v);
-                const roleInfo = WORKER_ROLES[v.role] || WORKER_ROLES[2];
+                const specId = ws.specialty || 'novice';
+                const specInfo = WORKER_SPECIALTIES[specId];
+                const specLv = ws.specialtyLv || 0;
+                const specRank = WORKER_PROF_RANKS[specLv] || WORKER_PROF_RANKS[0];
                 const meta = engine.sect.getActorMeta(v);
                 const fat = getWorkerFatigueInfo(v);
                 const spdMult = fat.isLowStamSlow ? 0.8 : 1;
@@ -294,11 +223,13 @@ export function VillagerRosterModal({
                     <div className="workerCardHead">
                       <div className="workerCardNameWrap">
                         <span className="workerCardName">
-                          {roleInfo.icon} {meta.name}
+                          {getVillagerFaceEmoji(v.profile, meta.name)} {meta.name}
                         </span>
-                        <span className="workerRoleBadge" style={{ color: roleInfo.color }}>
-                          สาย{roleInfo.name}
-                          {v.roleLocked ? ' 🔒' : ''}
+                        <span className="workerRoleBadge" style={{ color: specInfo.color }}>
+                          {specInfo.icon}{' '}
+                          {specId === 'novice'
+                            ? 'ทำได้ทุกงาน'
+                            : `ชำนาญ${specInfo.name} · ${specRank.title}`}
                         </span>
                       </div>
                       <span className={`workerStatePill ${fat.badgeClass}`}>{fat.stateLabel}</span>
@@ -308,13 +239,14 @@ export function VillagerRosterModal({
                       <span className="workerTraitChip" title={ws.traitDesc}>
                         {ws.traitIcon} {ws.trait}
                       </span>
-                      <span className="workerCarryMini">
-                        {v.carry ? `ถือ ${getCarryLabel(v)}` : `กำลังกาย ${fat.energyPct}%`}
+                      <span className="workerCarryMini" title={specInfo.packDesc}>
+                        🎒 {specInfo.packName}
                       </span>
                     </div>
 
                     <div className="workerActivityLine" title={meta.activity}>
                       📍 {meta.activity}
+                      {v.carry ? ` · ถือ${getCarryLabel(v)}` : ''}
                     </div>
 
                     {meta.progress && (
@@ -339,6 +271,23 @@ export function VillagerRosterModal({
                         </div>
                       </div>
                     )}
+
+                    <div className="workerProfRow" title="ความชำนาญที่พัฒนาจากการทำบ่อยๆ">
+                      {WORKER_CRAFTS.map((c) => {
+                        const exp = ws[c.expField] ?? 0;
+                        const rank = getWorkerCraftRank(exp);
+                        return (
+                          <div key={c.key} className={`workerProfChip${specId === c.key ? ' isTop' : ''}`}>
+                            <span>
+                              {c.icon} {c.shortLabel}
+                            </span>
+                            <b style={{ color: rank.color }}>
+                              {rank.lv > 0 ? `Lv.${rank.lv}` : `${exp}`}
+                            </b>
+                          </div>
+                        );
+                      })}
+                    </div>
 
                     <div className="fatigueBarBox">
                       <div className="fatigueBarHead">
@@ -383,17 +332,6 @@ export function VillagerRosterModal({
                       <div className="workerCardActions">
                         <button
                           type="button"
-                          className={`btn sm${v.roleLocked ? '' : ' sec'}`}
-                          title={v.roleLocked ? 'ปลดล็อกให้ขอเปลี่ยนสายเองได้' : 'ล็อกไม่ให้เดินขอเปลี่ยนสายเอง'}
-                          onClick={() => {
-                            engine.toggleVillagerLock(vsIdx);
-                            onRefresh();
-                          }}
-                        >
-                          {v.roleLocked ? '🔒' : '🔓'}
-                        </button>
-                        <button
-                          type="button"
                           className="btn sec sm"
                           title="ดูชาวบ้านบนเกาะ"
                           onClick={() => {
@@ -430,11 +368,11 @@ export function VillagerRosterModal({
           )}
 
           <div className="workerStatRuleNote">
-            <b>📈 ค่าพลังแต่ละคนเพิ่ม-ลดยังไง:</b>
+            <b>🎒 ระบบความชำนาญ &amp; กระเป๋าเครื่องมือ:</b>
             <span>
-              • <b>เพิ่มขึ้น (+):</b> เก็บส่งของเข้าคลังจะฝึกความเร็วเก็บ/เดิน/ความอึดสะสมเรื่อยๆ (สูงสุด +25%) และสร้างตึกเสร็จจะเพิ่มความเร็วสร้าง +3%/หลัง ·
-              • <b>เปลี่ยนแปลงตามสาย:</b> เปลี่ยนสายจะรับโบนัสสายใหม่และถอดโบนัสสายเก่า (เช่น ออกจากสายเก็บเกี่ยว แบกเพิ่มลด -1) ·
-              • <b>ลดชั่วคราว (-):</b> เมื่อกำลังกาย ≤ 25% ความเร็วทำงานและเดินลดลง -20% จนกว่าจะพักฟื้น
+              • <b>ทำได้ทุกอย่าง:</b> ชาวบ้านทุกคนช่วยกันได้ทั้งปลูกผัก ก่อสร้าง ตัดไม้ ขุดหินดินน้ำ และโรยปุ๋ย ·
+              • <b>เก่งขึ้นจากการทำบ่อยๆ:</b> ทำสิ่งไหนซ้ำบ่อยๆ จะเพิ่มค่าพลังด้านนั้น (ความเร็วเก็บ/สร้าง/เดิน/ความอึด และจำนวนแบกเพิ่ม) ·
+              • <b>กระเป๋าเครื่องมือหลัง:</b> เมื่อสะสมความชำนาญครบ 20 แต้ม จะเปลี่ยนกระเป๋าเครื่องมือข้างหลังตามสิ่งที่ชำนาญที่สุด (เปลี่ยนได้ตลอดตามงานที่ทำมากสุด)
             </span>
           </div>
         </div>
@@ -481,8 +419,9 @@ export function VillagerDetailModal({
 
   const ws = engine.world.ensureWorkerStats(v);
   const meta = engine.sect.getActorMeta(v);
-  const roleInfo = WORKER_ROLES[v.role] || WORKER_ROLES[2];
-  const rm = getWorkerRoleModifier(v.role);
+  const specId = ws.specialty || 'novice';
+  const specInfo = WORKER_SPECIALTIES[specId];
+  const specRank = WORKER_PROF_RANKS[ws.specialtyLv || 0] || WORKER_PROF_RANKS[0];
   const fat = getWorkerFatigueInfo(v);
   const spdMult = fat.isLowStamSlow ? 0.8 : 1;
   const workerCount = engine.world.vs.filter((q) => q.wk).length;
@@ -508,7 +447,6 @@ export function VillagerDetailModal({
       label: '🧺 เก็บเร็ว',
       total: `${Math.round(ws.gatherSpd * spdMult * 100)}%`,
       base: `${Math.round((ws.baseGatherSpd ?? 1) * 100)}%`,
-      roleMod: fmtSign(rm.gather),
       train: fmtSign(ws.trainGather ?? 0),
       fatigue: fat.isLowStamSlow ? '-20%' : '—',
     },
@@ -516,7 +454,6 @@ export function VillagerDetailModal({
       label: '🔨 สร้างเร็ว',
       total: `${Math.round(ws.buildSpd * spdMult * 100)}%`,
       base: `${Math.round((ws.baseBuildSpd ?? 1) * 100)}%`,
-      roleMod: fmtSign(rm.build),
       train: fmtSign(ws.trainBuild ?? 0),
       fatigue: fat.isLowStamSlow ? '-20%' : '—',
     },
@@ -524,7 +461,6 @@ export function VillagerDetailModal({
       label: '💨 เดินเร็ว',
       total: `${Math.round(ws.moveSpd * spdMult * 100)}%`,
       base: `${Math.round((ws.baseMoveSpd ?? 1) * 100)}%`,
-      roleMod: fmtSign(rm.move),
       train: fmtSign(ws.trainMove ?? 0),
       fatigue: fat.isLowStamSlow ? '-20%' : '—',
     },
@@ -532,7 +468,6 @@ export function VillagerDetailModal({
       label: '🪨 ความอึด',
       total: `${Math.round(ws.endurance * 100)}%`,
       base: `${Math.round((ws.baseEndurance ?? 1) * 100)}%`,
-      roleMod: fmtSign(rm.end),
       train: fmtSign(ws.trainEndurance ?? 0),
       fatigue: '—',
     },
@@ -540,8 +475,7 @@ export function VillagerDetailModal({
       label: '📦 แบกเพิ่ม',
       total: `+${ws.yieldBonus}`,
       base: `+${ws.baseYield ?? 0}`,
-      roleMod: fmtSign(rm.yieldB, ''),
-      train: '—',
+      train: (ws.trainYield ?? 0) > 0 ? `+${ws.trainYield}` : '0',
       fatigue: '—',
     },
   ];
@@ -552,15 +486,15 @@ export function VillagerDetailModal({
         <div className="cardHead">
           <div className="detailHeadTop">
             <h2 style={{ margin: 0 }}>
-              {roleInfo.icon} {meta.name}
+              {getVillagerFaceEmoji(v.profile, meta.name)} {meta.name}
             </h2>
             <span className={`workerStatePill ${fat.badgeClass}`}>{fat.stateLabel}</span>
           </div>
 
           <div className="dhd" style={{ marginTop: 4 }}>
-            <span className="drb" style={{ color: roleInfo.color }}>
-              {roleInfo.fullName}
-              {v.roleLocked ? ' 🔒' : ''}
+            <span className="drb" style={{ color: specInfo.color }}>
+              {specInfo.icon} {specInfo.fullName}
+              {specId !== 'novice' ? ` (${specRank.title})` : ''}
             </span>
             <span className="drb" style={{ color: '#ffe28a' }}>
               {ws.traitIcon} {ws.trait}
@@ -597,42 +531,6 @@ export function VillagerDetailModal({
         </div>
 
         <div className="cardBody">
-          {v.roleReq?.ph === 1 && (
-            <div className="workerReqBanner">
-              <div className="workerReqTitle">
-                🙋 {meta.name} เดินมาขออาจารย์อนุมัติเปลี่ยนสาย
-              </div>
-              <div className="workerReqInfo" style={{ marginBottom: 4 }}>
-                เหตุผล: {v.roleReq.reason} · (เหลือเวลารอ {Math.max(1, Math.ceil(v.roleReq.waitT))} วิ)
-              </div>
-              <div className="workerReqActions">
-                {WORKER_ROLES.map((r) => (
-                  <button
-                    key={r.role}
-                    type="button"
-                    className={`btn sm${v.roleReq?.targetRole === r.role ? '' : ' sec'}`}
-                    onClick={() => {
-                      engine.approveVillagerRoleReq(vsIdx, r.role);
-                      onRefresh();
-                    }}
-                  >
-                    {r.icon} เปลี่ยนเป็น{r.name}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="btn sec sm"
-                  onClick={() => {
-                    engine.declineVillagerRoleReq(vsIdx);
-                    onRefresh();
-                  }}
-                >
-                  ❌ ไม่ให้เปลี่ยน
-                </button>
-              </div>
-            </div>
-          )}
-
           <div className="cardSection">
             <div className="cardSecHead">
               <span>😮‍💨 หลอดความเหนื่อยล้า &amp; พักผ่อน</span>
@@ -677,47 +575,63 @@ export function VillagerDetailModal({
 
           <div className="cardSection">
             <div className="cardSecHead">
-              <span>🔄 สายงาน &amp; กระเป๋าเครื่องมือหลัง</span>
-              <button
-                type="button"
-                className={`btn sm workerLockBtn${v.roleLocked ? '' : ' sec'}`}
-                onClick={() => {
-                  engine.toggleVillagerLock(vsIdx);
-                  onRefresh();
-                }}
-              >
-                {v.roleLocked ? '🔒 ล็อกสายไว้' : '🔓 ขอเปลี่ยนสายเองได้'}
-              </button>
+              <span>🎒 กระเป๋าเครื่องมือหลัง &amp; ความชำนาญจากการทำบ่อย</span>
+              <span className="cardSecMeta" style={{ color: specRank.color }}>
+                {specId === 'novice' ? 'ฝึกหัด' : `ขั้น ${specRank.lv} · ${specRank.title}`}
+              </span>
             </div>
-            <div className="workerRoleRow">
-              {WORKER_ROLES.map((r) => {
-                const isCur = v.role === r.role;
+
+            <div className="workerPackBanner">
+              <div className="workerPackTop">
+                <b>
+                  {specInfo.icon} {specInfo.packName}
+                </b>
+                <span>{specInfo.packDesc}</span>
+              </div>
+              <small>{specInfo.desc}</small>
+            </div>
+
+            <div className="workerCraftGrid">
+              {WORKER_CRAFTS.map((c) => {
+                const exp = ws[c.expField] ?? 0;
+                const rank = getWorkerCraftRank(exp);
+                const nextMin = getWorkerCraftNextThreshold(exp);
+                const prevMin = rank.minExp;
+                const pct = nextMin
+                  ? Math.max(4, Math.min(100, Math.round(((exp - prevMin) / (nextMin - prevMin)) * 100)))
+                  : 100;
+                const isActiveSpec = specId === c.key;
                 return (
-                  <button
-                    key={r.role}
-                    type="button"
-                    className={`workerRoleBtn${isCur ? ' isOn' : ''}`}
-                    onClick={() => {
-                      if (!isCur) {
-                        engine.setVillagerRole(vsIdx, r.role);
-                        onRefresh();
-                      }
-                    }}
-                  >
-                    <span>
-                      {r.icon} {r.name}
-                    </span>
-                    <small>{isCur ? 'กำลังทำสายนี้' : 'สลับสาย'}</small>
-                  </button>
+                  <div key={c.key} className={`workerCraftCard${isActiveSpec ? ' isActive' : ''}`}>
+                    <div className="workerCraftHead">
+                      <span>
+                        {c.icon} {c.label}
+                      </span>
+                      <b style={{ color: rank.color }}>{rank.title}</b>
+                    </div>
+                    <div className="workerCraftBarTrack">
+                      <div
+                        className="workerCraftBarFill"
+                        style={{ width: `${pct}%`, background: c.color }}
+                      />
+                    </div>
+                    <div className="workerCraftFoot">
+                      <span>
+                        {nextMin ? `${exp}/${nextMin} แต้ม` : `${exp} แต้ม (สูงสุด)`}
+                      </span>
+                      <span>
+                        {rank.spdBonus > 0 ? `ไว +${Math.round(rank.spdBonus * 100)}%` : c.hint}
+                      </span>
+                    </div>
+                  </div>
                 );
               })}
             </div>
-            <div className="workerRoleDesc">{roleInfo.desc}</div>
           </div>
 
           <div className="cardSection">
             <div className="cardSecHead">
-              <span>📊 ค่าพลัง &amp; ที่มาของการเพิ่ม-ลด</span>
+              <span>📊 ค่าพลัง &amp; การเติบโตจากการทำงาน</span>
               <span className="cardSecMeta">
                 ส่ง {ws.trips} รอบ · เก็บ {ws.gathered} · สร้าง {ws.built}
               </span>
@@ -735,8 +649,7 @@ export function VillagerDetailModal({
                 <span>ค่าพลัง</span>
                 <span>รวม</span>
                 <span>พื้นฐาน</span>
-                <span>โบนัสสาย</span>
-                <span>ฝึกงาน</span>
+                <span>ฝึกทำบ่อย</span>
                 <span>ล้า</span>
               </div>
               {statRows.map((row) => (
@@ -744,9 +657,6 @@ export function VillagerDetailModal({
                   <span>{row.label}</span>
                   <b>{row.total}</b>
                   <span>{row.base}</span>
-                  <span className={row.roleMod.startsWith('+') ? 'isPos' : row.roleMod.startsWith('-') ? 'isNeg' : ''}>
-                    {row.roleMod}
-                  </span>
                   <span className={row.train.startsWith('+') ? 'isPos' : ''}>{row.train}</span>
                   <span className={row.fatigue !== '—' ? 'isNeg' : ''}>{row.fatigue}</span>
                 </div>
@@ -798,7 +708,7 @@ export function VillagerDetailModal({
             👁️ ดูบนเกาะ
           </button>
           <button type="button" className="btn sm" onClick={onOpenBuildings}>
-            🏗️ ดูตึกสำนัก
+            🏗️ ตึกสำนัก
           </button>
           <button type="button" className="btn sec sm" onClick={onClose}>
             ปิด
@@ -808,4 +718,3 @@ export function VillagerDetailModal({
     </div>
   );
 }
-

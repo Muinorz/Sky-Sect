@@ -124,6 +124,7 @@ export interface AvatarRig {
   hp: number;
   tl?: THREE.Group;
   tur?: THREE.Group;
+  turRecoil?: number;
   lod?: THREE.Group;
   lp?: any;
   ed?: { x: number; z: number } | null;
@@ -148,9 +149,13 @@ export interface AvatarRig {
   pendingSkill?: LineageSkillDef | null;
   fa?: number | null;
   sh?: number;
+  rvx?: number;
+  rvz?: number;
+  rwb?: number;
+  rph?: number;
 }
 
-export type WorkerRolePolicy = 'auto' | 'ask' | 'locked';
+export type WorkerSpecialtyId = 'novice' | 'farm' | 'build' | 'wood' | 'mine';
 
 export interface WorkerStats {
   gatherSpd: number;
@@ -167,6 +172,14 @@ export interface WorkerStats {
   trainBuild?: number;
   trainMove?: number;
   trainEndurance?: number;
+  trainYield?: number;
+  // Practice-driven proficiency EXP per activity domain
+  expFarm?: number;
+  expBuild?: number;
+  expWood?: number;
+  expMine?: number;
+  specialty?: WorkerSpecialtyId;
+  specialtyLv?: number;
   trait: string;
   traitIcon: string;
   traitDesc: string;
@@ -175,23 +188,36 @@ export interface WorkerStats {
   built: number;
 }
 
+export type VillagerGender = 'm' | 'f';
+export type VillagerAgeGroup = 'elder' | 'adult' | 'youth';
+export type VillagerPrefix = 'ลุง' | 'ป้า' | 'นาย' | 'นาง' | 'อ้าย' | 'น้อง';
+
+export interface VillagerProfile {
+  gender: VillagerGender;
+  age: VillagerAgeGroup;
+  prefix: VillagerPrefix;
+  hairStyle: number;
+  hairColorIdx: number;
+  skinIdx: number;
+  clothIdx: number;
+  pantsIdx: number;
+  hatColorIdx: number;
+  hasApron: boolean;
+  hasBeard: boolean;
+  hasSkirt: boolean;
+}
+
 export interface WorkerSaveData {
   idx: number;
   name?: string;
-  role: number;
-  roleLocked?: boolean;
+  profile?: VillagerProfile;
   stamina?: number;
   maxStamina?: number;
   tired?: boolean;
   manualRest?: boolean;
   wStats?: WorkerStats;
-}
-
-export interface WorkerRoleRequest {
-  targetRole: number;
-  reason: string;
-  ph: 0 | 1;
-  waitT: number;
+  // Legacy optional field kept only for graceful old-save migration
+  role?: number;
 }
 
 export interface VillagerEntity {
@@ -203,11 +229,8 @@ export interface VillagerEntity {
   n: number;
   ph: number;
   wk: number;
-  role: number;
-  roleLocked?: boolean;
-  roleReq?: WorkerRoleRequest | null;
-  roleReqCd?: number;
   name?: string;
+  profile?: VillagerProfile;
   stamina?: number;
   maxStamina?: number;
   tired?: boolean;
@@ -293,6 +316,9 @@ export interface VillagerEntity {
   _workTool?: string;
   _lastGatherTool?: string;
   _rc?: number;
+  vx?: number;
+  vz?: number;
+  _arrived?: boolean;
 }
 
 export interface IslandZone {
@@ -361,5 +387,4 @@ export interface SaveData {
   sx: SectState | null;
   bl: { t: number; i: number; j: number; l: number }[];
   workers?: WorkerSaveData[];
-  workerRolePolicy?: WorkerRolePolicy;
 }

@@ -16,7 +16,7 @@ import {
   grp,
   mkMesh,
 } from '../materials';
-import type { AvatarRig } from '../../types/game';
+import type { AvatarRig, VillagerProfile, WorkerSpecialtyId } from '../../types/game';
 
 const pick = <T,>(a: T[]): T => a[(Math.random() * a.length) | 0];
 
@@ -197,10 +197,241 @@ function buildLineageWeapon(h: AvatarRig, sw: THREE.Group, wc: number): void {
   }
 }
 
+function seededRng(seed: number): () => number {
+  let a = ((seed | 0) + 0x9e3779b9) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = t + Math.imul(t ^ (t >>> 7), 61 | t) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function isElderMasterFemale(seed: number): boolean {
+  const r = seededRng(seed)();
+  return r >= 0.5;
+}
+
+function buildElderStaff(sw: THREE.Group, style: number, woodCol: number, accentCol: number): void {
+  // Vertical walking cane aligned with Y so when arm+wrist angle sums to 0, tip touches ground cleanly
+  const staffMat = { tex: 'none' as const, roughness: 0.72, metalness: 0.04 };
+  // Main slightly crooked wooden shaft from grip (y=0) down to ferrule tip (y=-0.50)
+  const lowerShaft = mkMesh(gCyl(0.022, 0.017, 0.44, 6), woodCol, 0, -0.24, 0, sw, 0, staffMat);
+  lowerShaft.rotation.z = 0.025;
+  // Brass ferrule tip touching the earth
+  mkMesh(gCyl(0.018, 0.014, 0.055, 6), 0xc49c48, -0.005, -0.475, 0, sw, 0, METAL_GOLD);
+  // Subtle wood knots along shaft
+  for (const ky of [-0.14, -0.32]) {
+    mkMesh(gCyl(0.026, 0.026, 0.024, 6), 0x4b2c14, 0, ky, 0, sw, 0, staffMat);
+  }
+  // Upper section above the hand grip
+  mkMesh(gCyl(0.024, 0.023, 0.22, 6), woodCol, 0, 0.09, 0, sw, 0, staffMat);
+
+  if (style === 0) {
+    // Classic gnarled shepherd's crook cane + hanging mini gourd
+    const hook = mkMesh(gTorus(0.068, 0.02, 5, 10, Math.PI * 1.15), woodCol, 0, 0.21, 0.062, sw, 0, staffMat);
+    hook.rotation.y = Math.PI / 2;
+    hook.rotation.z = -0.1;
+    mkMesh(gDodeca(0.026, 0), woodCol, 0, 0.165, 0.125, sw, 0, staffMat);
+    mkMesh(gGourd(0.2), 0xc88438, 0, 0.11, 0.068, sw, 0, staffMat);
+  } else if (style === 1) {
+    // Segmented bamboo hermit staff with red silk ribbon & jade bead
+    for (const ny of [-0.04, -0.22, -0.38, 0.14]) {
+      mkMesh(gCyl(0.028, 0.028, 0.018, 6), 0x8a6d30, 0, ny, 0, sw, 0, staffMat);
+    }
+    mkMesh(gCyl(0.032, 0.026, 0.06, 6), 0xd8b460, 0, 0.21, 0, sw, 0, staffMat);
+    mkMesh(gOcta(0.034, 0), accentCol, 0, 0.255, 0, sw, 0, { tex: 'none', roughness: 0.3, metalness: 0.12 });
+    const ribbon = mkMesh(gTaperedBox(0.018, 0.018, 0.032, 0.026, 0.13), 0xb83030, 0.025, 0.12, 0.015, sw, 0, CLOTH_OPTS);
+    ribbon.rotation.z = -0.24;
+  } else {
+    // Carved elder dragon-knot T-handle walking stick with amber jade cabochon
+    const handle = mkMesh(gCyl(0.022, 0.022, 0.17, 6), 0x5c361a, 0, 0.205, 0.02, sw, 0, staffMat);
+    handle.rotation.x = Math.PI / 2;
+    mkMesh(gDodeca(0.032, 0), 0xc49c48, 0, 0.205, 0.1, sw, 0, METAL_GOLD);
+    mkMesh(gDodeca(0.028, 0), 0xc49c48, 0, 0.205, -0.06, sw, 0, METAL_GOLD);
+    mkMesh(gOcta(0.03, 0), accentCol, 0, 0.232, 0.02, sw, 0, { tex: 'none', roughness: 0.25, metalness: 0.15 });
+  }
+}
+
+function dressElderMaster(h: AvatarRig): void {
+  const g = h.grp;
+  while (g.children.length) g.remove(g.children[0]);
+
+  const rng = seededRng(h.g || 0);
+  const f = rng() >= 0.5;
+
+  const palettes = [
+    { robe: 0x7c2632, inner: 0xf4ebd6, trim: 0xd6a844, sash: 0x3a2014 }, // Deep plum crimson
+    { robe: 0x2c6352, inner: 0xf3efe2, trim: 0xc9a452, sash: 0x2f2518 }, // Sage jade
+    { robe: 0x2f4368, inner: 0xeee9dc, trim: 0xd0a84c, sash: 0x231b16 }, // Ink indigo
+    { robe: 0x875128, inner: 0xf5ecd8, trim: 0xd9b25c, sash: 0x3b2212 }, // Autumn ochre
+    { robe: 0x54386c, inner: 0xf2ecf4, trim: 0xd4ac54, sash: 0x2c1b28 }, // Twilight plum
+  ];
+  const pal = palettes[(rng() * palettes.length) | 0];
+  const hairCols = [0xf2efe8, 0xe2ded6, 0xcfcfc8];
+  const hairCol = hairCols[(rng() * hairCols.length) | 0];
+  const skinCols = [0xf0c9a4, 0xe8bc92, 0xdfb084];
+  const skn = skinCols[(rng() * skinCols.length) | 0];
+  const headStyle = (rng() * 4) | 0; // 0: Daoist bun, 1: bamboo sage hat, 2: elder cloth cap, 3: twin/low bun
+  const beardStyle = (rng() * 3) | 0; // 0: long flowing sage beard, 1: goatee + mustache, 2: full beard
+  const staffStyle = (rng() * 3) | 0;
+  const staffWoods = [0x6e4320, 0x563418, 0x7a5429];
+  const staffWood = staffWoods[(rng() * staffWoods.length) | 0];
+  const staffAccents = [0x4cc48a, 0xe6a838, 0x62b8e0];
+  const staffAccent = staffAccents[(rng() * staffAccents.length) | 0];
+
+  const bd = grp(g);
+  // Cozy hunched elder upper torso group (slight elderly stoop without breaking hip leg pivots)
+  const hunch = grp(bd, 0, 0.44, 0);
+  hunch.rotation.x = 0.14;
+
+  // Compact elder robe torso (slightly wider/cozier, shorter overall reach)
+  mkMesh(gTaperedBox(0.41, 0.3, 0.37, 0.25, 0.26), pal.robe, 0, 0.24, 0, hunch, 0, CLOTH_OPTS);
+  mkMesh(gTaperedBox(0.37, 0.25, 0.42, 0.29, 0.14), pal.robe, 0, 0.08, 0, hunch, 0, CLOTH_OPTS);
+  mkMesh(gTaperedBox(0.18, 0.22, 0.11, 0.16, 0.24, 0.012, 0), pal.inner, 0, 0.26, 0.025, hunch, 0, CLOTH_OPTS);
+  // Soft elder collar & folded cloth lapel
+  mkMesh(gCyl(0.115, 0.148, 0.044, 8), pal.inner, 0, 0.41, 0.006, hunch, 0, CLOTH_OPTS);
+  for (const s of [-1, 1]) {
+    const lapel = mkMesh(gTaperedBox(0.042, 0.02, 0.026, 0.02, 0.24), pal.trim, s * 0.056, 0.27, 0.148, hunch, 0, METAL_GOLD);
+    lapel.rotation.z = s * 0.42;
+    lapel.rotation.x = -0.15;
+  }
+  // Cozy shoulder shawl / collar wrap instead of warrior cape
+  const shawl = mkMesh(gCyl(0.18, 0.28, 0.085, 8), pal.inner, 0, 0.355, -0.01, hunch, 0, CLOTH_OPTS);
+  shawl.scale.z = 0.72;
+  const shawlTrim = mkMesh(gCyl(0.275, 0.295, 0.025, 8), pal.trim, 0, 0.312, -0.01, hunch, 0, METAL_GOLD);
+  shawlTrim.scale.z = 0.72;
+
+  // Flowing lower elder robe hem + belt sash + medicine gourd at waist
+  mkMesh(gCyl(0.19, 0.31, 0.29, 8), pal.robe, 0, 0.34, 0, bd, 0, CLOTH_OPTS);
+  mkMesh(gCyl(0.295, 0.314, 0.032, 8), pal.trim, 0, 0.205, 0, bd, 0, METAL_GOLD);
+  mkMesh(gTaperedBox(0.38, 0.27, 0.42, 0.3, 0.085), pal.sash, 0, 0.47, 0, bd, 0, CLOTH_OPTS);
+  mkMesh(gTaperedBox(0.095, 0.03, 0.11, 0.032, 0.07), pal.trim, 0, 0.47, 0.148, bd, 0, METAL_GOLD);
+  mkMesh(gGourd(0.25), 0xb87634, -0.165, 0.37, 0.11, bd, 0, CLOTH_OPTS);
+
+  // Short sturdy legs & cloth elder slippers
+  h.body = bd;
+  h.leg = [];
+  h.arm = [];
+  for (const s of [-1, 1]) {
+    const l = grp(bd, s * 0.095, 0.36, 0);
+    mkMesh(gCyl(0.072, 0.056, 0.25, 6), 0x2a2520, 0, -0.13, 0, l, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.105, 0.13, 0.13, 0.185, 0.095, 0, 0.02), 0x362418, 0, -0.31, 0.02, l, 0, CLOTH_OPTS);
+    h.leg.push(l);
+
+    // Arms mounted onto hunched upper torso shoulder height
+    const r = grp(hunch, s * 0.265, 0.34, 0.01);
+    mkMesh(gIco(0.082, 0), pal.robe, 0, 0, 0, r, 0, CLOTH_OPTS);
+    // Wide cozy elder sleeves
+    mkMesh(gCyl(0.064, 0.115, 0.29, 6), pal.robe, 0, -0.15, 0, r, 0, CLOTH_OPTS);
+    mkMesh(gCyl(0.108, 0.118, 0.042, 6), pal.inner, 0, -0.275, 0, r, 0, CLOTH_OPTS);
+    mkMesh(gDodeca(0.052, 0), skn, 0, -0.325, 0, r, 0, SKIN_OPTS);
+    h.arm.push(r);
+  }
+
+  // Neck & warm wise elder head (slightly larger expressive head proportion for petite elder look)
+  mkMesh(gCyl(0.056, 0.07, 0.11, 6), skn, 0, 0.45, 0.01, hunch, 0, SKIN_OPTS);
+  const headY = 0.625;
+  const headZ = 0.032;
+  mkMesh(gLowPolyHead(0.38, 0.37, 0.37, 0.56), skn, 0, headY, headZ, hunch, 0, SKIN_OPTS);
+
+  const zEye = headZ + 0.155;
+  for (const s of [-1, 1]) {
+    const ear = mkMesh(gOcta(0.046, 0), skn, s * 0.19, headY - 0.01, headZ - 0.01, hunch, 0, SKIN_OPTS);
+    ear.scale.set(0.5, 1.12, 0.56);
+
+    // Bushy silver/white elder eyebrows + gentle smiling squint eyes
+    const brow = mkMesh(gTaperedBox(0.082, 0.016, 0.068, 0.016, 0.024), hairCol, s * 0.066, headY + 0.062, zEye + 0.005, hunch, 0, HAIR_OPTS);
+    brow.rotation.z = s * 0.14;
+    brow.rotation.x = -0.05;
+
+    const eye = mkMesh(gTaperedBox(0.06, 0.012, 0.046, 0.012, 0.022), 0x2b1d12, s * 0.064, headY + 0.012, zEye + 0.002, hunch, 0, HAIR_OPTS);
+    eye.rotation.z = s * 0.08;
+
+    const blush = mkMesh(gCyl(0.026, 0.026, 0.008, 6), 0xf09d88, s * 0.084, headY - 0.038, zEye - 0.008, hunch, 0, SKIN_OPTS);
+    blush.rotation.x = Math.PI / 2;
+  }
+  const nose = mkMesh(gCone(0.022, 0.042, 3), 0xdeb084, 0, headY - 0.016, zEye + 0.008, hunch, 0, SKIN_OPTS);
+  nose.rotation.x = Math.PI * 0.35;
+  mkMesh(gTaperedBox(0.048, 0.012, 0.036, 0.012, 0.012), 0x9c5242, 0, headY - 0.072, zEye - 0.005, hunch, 0, SKIN_OPTS);
+
+  // Elder male beard variations
+  if (!f) {
+    for (const s of [-1, 1]) {
+      const stache = mkMesh(gCone(0.022, 0.095, 4), hairCol, s * 0.045, headY - 0.055, zEye + 0.008, hunch, 0, HAIR_OPTS);
+      stache.rotation.z = -s * 1.24;
+      stache.rotation.y = s * 0.22;
+    }
+    if (beardStyle === 0) {
+      const longBeard = mkMesh(gCone(0.055, 0.24, 5), hairCol, 0, headY - 0.19, zEye - 0.005, hunch, 0, HAIR_OPTS);
+      longBeard.rotation.x = Math.PI - 0.14;
+    } else if (beardStyle === 1) {
+      const goatee = mkMesh(gCone(0.036, 0.14, 5), hairCol, 0, headY - 0.145, zEye - 0.004, hunch, 0, HAIR_OPTS);
+      goatee.rotation.x = Math.PI - 0.12;
+    } else {
+      const fullBeard = mkMesh(gTaperedBox(0.11, 0.06, 0.06, 0.04, 0.15), hairCol, 0, headY - 0.14, zEye - 0.01, hunch, 0, HAIR_OPTS);
+      fullBeard.rotation.x = -0.14;
+    }
+  }
+
+  // Silver/white elder hair cap & side locks
+  mkMesh(gLowPolyHead(0.405, 0.23, 0.405, 0.94), hairCol, 0, headY + 0.105, headZ - 0.018, hunch, 0, HAIR_OPTS);
+  mkMesh(gTaperedBox(0.36, 0.12, 0.32, 0.08, 0.2), hairCol, 0, headY + 0.01, headZ - 0.14, hunch, 0, HAIR_OPTS).rotation.x = 0.12;
+  for (const s of [-1, 1]) {
+    const lock = mkMesh(gTaperedBox(0.05, 0.068, 0.024, 0.034, 0.2), hairCol, s * 0.185, headY - 0.03, headZ + 0.04, hunch, 0, HAIR_OPTS);
+    lock.rotation.z = s * 0.1;
+  }
+
+  // Randomized elder headwear / hair bun style
+  if (headStyle === 1) {
+    // Broad woven bamboo hermit hat
+    mkMesh(gCone(0.38, 0.19, 8), 0xcda95e, 0, headY + 0.22, headZ - 0.01, hunch, 0, CLOTH_OPTS);
+    mkMesh(gCone(0.14, 0.075, 8), 0xa8823c, 0, headY + 0.29, headZ - 0.01, hunch, 0, CLOTH_OPTS);
+  } else if (headStyle === 2) {
+    // Soft cloth scholar cap with jade gem
+    mkMesh(gCyl(0.16, 0.215, 0.13, 8), pal.robe, 0, headY + 0.18, headZ - 0.01, hunch, 0, CLOTH_OPTS);
+    mkMesh(gCyl(0.215, 0.22, 0.038, 8), pal.trim, 0, headY + 0.12, headZ - 0.01, hunch, 0, METAL_GOLD);
+    mkMesh(gOcta(0.032, 0), staffAccent, 0, headY + 0.125, headZ + 0.195, hunch, 0, { tex: 'none', roughness: 0.28 });
+  } else if (headStyle === 3 && f) {
+    // Cozy grandmother twin side/back buns + jade pins
+    mkMesh(gDodeca(0.095, 0), hairCol, 0, headY + 0.21, headZ - 0.07, hunch, 0, HAIR_OPTS);
+    mkMesh(gCyl(0.012, 0.012, 0.34, 4), pal.trim, 0, headY + 0.22, headZ - 0.07, hunch, 0, METAL_GOLD).rotation.z = 1.25;
+    mkMesh(gCyl(0.2, 0.21, 0.035, 8), pal.robe, 0, headY + 0.145, headZ - 0.01, hunch, 0, CLOTH_OPTS);
+  } else {
+    // Classic elder silver topknot + wooden/jade hairpin
+    mkMesh(gDodeca(0.088, 0), hairCol, 0, headY + 0.225, headZ - 0.025, hunch, 0, HAIR_OPTS);
+    mkMesh(gCyl(0.076, 0.092, 0.075, 6), pal.trim, 0, headY + 0.21, headZ - 0.025, hunch, 0, METAL_GOLD);
+    mkMesh(gCyl(0.011, 0.011, 0.3, 4), 0x6b4322, 0, headY + 0.23, headZ - 0.025, hunch, 0, CLOTH_OPTS).rotation.z = Math.PI / 2;
+  }
+
+  // Right hand holds the Elder Walking Staff (no glowing sword, no wings, no power ring!)
+  const sw = new THREE.Group();
+  sw.position.set(0, -0.325, 0.025);
+  h.arm[1].add(sw);
+  h.sw = sw;
+  buildElderStaff(sw, staffStyle, staffWood, staffAccent);
+
+  h.cp = undefined;
+  h.ring = null;
+  h.bar = undefined;
+  h.grp.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) {
+      o.castShadow = false;
+      o.receiveShadow = false;
+    }
+  });
+  h.blob = createBlobShadow(0.84);
+  h.grp.add(h.blob);
+}
+
 /**
  * Rich, multi-layered faceted stylized low-poly Xianxia Disciple / Master rig.
  */
 export function dressAvatar(h: AvatarRig): void {
+  if (h.master) {
+    dressElderMaster(h);
+    return;
+  }
   const g = h.grp;
   while (g.children.length) g.remove(g.children[0]);
 
@@ -552,6 +783,7 @@ export function dressAvatar(h: AvatarRig): void {
     r.rotation.x = Math.PI / 2;
     r.scale.setScalar(1.5);
     r.renderOrder = 2;
+    r.userData.noHit = true;
     h.ring = r;
   } else {
     h.ring = null;
@@ -591,19 +823,47 @@ export function dressAvatar(h: AvatarRig): void {
   h.grp.add(h.blob);
 }
 
-export function buildVillagerMesh(wk: number, role: number, existingCount: number) {
+export function setVillagerBackpack(u: Record<string, any> | undefined, specialty: WorkerSpecialtyId = 'novice'): void {
+  if (!u || !u.packs) return;
+  const packs = u.packs as Record<string, THREE.Group>;
+  const target = packs[specialty] ? specialty : 'novice';
+  for (const key of Object.keys(packs)) {
+    packs[key].visible = key === target;
+  }
+}
+
+export function buildVillagerMesh(
+  wk: number,
+  existingCount: number,
+  specialty: WorkerSpecialtyId = 'novice',
+  profile?: VillagerProfile
+) {
   const g = new THREE.Group();
-  const sk = pick([0xffd8b5, 0xf1c08e, 0xe0a878, 0xc68e5e, 0x9a6440]);
+  const skinPalette = [0xffd8b5, 0xf1c08e, 0xe0a878, 0xc68e5e, 0x9a6440];
+  const wkMalePalette = [0x4c8a48, 0x3a648a, 0xb5651d, 0x6a5482, 0x8a5236, 0x3c7a6e];
+  const wkFemalePalette = [0x9e4b45, 0x4b7a78, 0xc47e3c, 0x76588c, 0x5c8552, 0xb25874];
+  const nonWkPalette = [0x8a3a2a, 0x5a7a4a, 0x3a5a7a, 0xb07a3a, 0x7a5a8a, 0xa8823f];
+  const pantsPalette = [0x4c4034, 0x3a3a4a, 0x6b5a3a, 0x4a3a2a, 0x2f3a2f];
+  const elderHairPalette = [0xe8e5dc, 0xd4d1c6, 0xbab7ac];
+  const youngHairPalette = [0x24170e, 0x3b2616, 0x1a1715, 0x4e321c];
+  const hatAccentPalette = [0xb03a2a, 0x3a6a8a, 0xd9a020, 0x7a5a8a, 0x5a7a4a];
+
+  const female = profile ? profile.gender === 'f' : Math.random() < 0.42;
+  const old = profile ? profile.age === 'elder' : Math.random() < 0.25;
+  const kid = profile ? profile.age === 'youth' : !old && Math.random() < 0.16;
+  const skirt = profile ? profile.hasSkirt : female;
+
+  const sk = profile ? skinPalette[profile.skinIdx % skinPalette.length] : pick(skinPalette);
+  const wkPalette = female ? wkFemalePalette : wkMalePalette;
   const c = wk
-    ? [0x4c8a48, 0xb5651d, 0x3a648a][role] || 0x5a7a4a
-    : pick([0x8a3a2a, 0x5a7a4a, 0x3a5a7a, 0xb07a3a, 0x7a5a8a, 0xa8823f]);
-  const pa = pick([0x4c4034, 0x3a3a4a, 0x6b5a3a, 0x4a3a2a, 0x2f3a2f]);
-  const old = Math.random() < 0.18;
-  const kid = !old && Math.random() < 0.12;
-  const skirt = !old && !kid && !(wk && role === 1) && Math.random() < 0.38;
-  const hc = old
-    ? pick([0xd8d8d0, 0xbcbcb4])
-    : pick([0x2a1a0e, 0x4a2f1a, 0x7a4a22, 0x1a1a1a, 0xa8823f]);
+    ? wkPalette[(profile ? profile.clothIdx : existingCount) % wkPalette.length]
+    : nonWkPalette[(profile ? profile.clothIdx : existingCount) % nonWkPalette.length];
+  const pa = profile ? pantsPalette[profile.pantsIdx % pantsPalette.length] : pick(pantsPalette);
+  const hairPool = old ? elderHairPalette : youngHairPalette;
+  const hc = profile ? hairPool[profile.hairColorIdx % hairPool.length] : pick(hairPool);
+  const hatAccent = profile ? hatAccentPalette[profile.hatColorIdx % hatAccentPalette.length] : pick(hatAccentPalette);
+  const showApron = profile ? profile.hasApron : Math.random() < 0.42;
+  const showBeard = profile ? profile.hasBeard && !female && !kid : !female && !kid && Math.random() < (old ? 0.65 : 0.25);
 
   const u: {
     leg: THREE.Group[];
@@ -612,6 +872,7 @@ export function buildVillagerMesh(wk: number, role: number, existingCount: numbe
     b: THREE.Group;
     hm: THREE.Group;
     tools?: Record<string, THREE.Group>;
+    packs?: Record<WorkerSpecialtyId, THREE.Group>;
     backStrap?: THREE.Group;
     backTools?: Record<string, THREE.Group>;
   } = { leg: [], arm: [], cl: c, b: new THREE.Group(), hm: new THREE.Group() };
@@ -647,7 +908,7 @@ export function buildVillagerMesh(wk: number, role: number, existingCount: numbe
   mkMesh(gTaperedBox(0.128, 0.138, 0.076, 0.118, 0.146, 0.01, 0), 0xf0e4ca, 0, 0.422, 0.018, u.b, 0, CLOTH_OPTS);
   mkMesh(
     gTaperedBox(0.225, 0.155, 0.275, 0.185, 0.042),
-    pick([0x4a2f1a, 0x6b4a2a, 0x2a1a0e]),
+    female ? 0x8a4536 : 0x4a2f1a,
     0,
     0.245,
     0,
@@ -657,12 +918,21 @@ export function buildVillagerMesh(wk: number, role: number, existingCount: numbe
   );
   mkMesh(gTaperedBox(0.048, 0.038, 0.06, 0.044, 0.07), 0x8a5e34, -0.115, 0.215, 0.075, u.b, 0, CLOTH_OPTS);
   if (skirt) {
-    mkMesh(gCyl(0.12, 0.2, 0.21, 8), pick([c, 0x6b3a3a, 0x4a5a3a, 0x5a4a6a]), 0, 0.16, 0, u.b, 0, CLOTH_OPTS);
+    mkMesh(
+      gCyl(0.12, 0.2, 0.225, 8),
+      female ? hatAccent : 0x5a4a6a,
+      0,
+      0.155,
+      0,
+      u.b,
+      0,
+      CLOTH_OPTS
+    );
   }
-  if (Math.random() < 0.45) {
+  if (showApron) {
     const apron = mkMesh(
       gTaperedBox(0.14, 0.014, 0.185, 0.014, 0.23),
-      pick([0xe8dcc0, 0xd8c8a0, 0xf2e6c8]),
+      0xe8dcc0,
       0,
       0.27,
       0.098,
@@ -673,15 +943,24 @@ export function buildVillagerMesh(wk: number, role: number, existingCount: numbe
     apron.rotation.x = -0.06;
   }
 
-  // Sculpted 8-sided low-poly head + ears + crisp facial features (cleanly above inner collar)
+  // Sculpted 8-sided low-poly head + ears + crisp facial features matched to age/gender
   mkMesh(gLowPolyHead(0.22, 0.225, 0.215, 0.56), sk, 0, 0.635, 0, u.b, 0, SKIN_OPTS);
   const vZEye = 0.092;
   for (const s of [-1, 1]) {
     const ear = mkMesh(gOcta(0.028, 0), sk, s * 0.112, 0.63, -0.005, u.b, 0, SKIN_OPTS);
     ear.scale.set(0.5, 1.05, 0.55);
 
-    const brow = mkMesh(gTaperedBox(0.034, 0.009, 0.026, 0.009, 0.01), 0x1e140c, s * 0.038, 0.668, vZEye + 0.003, u.b, 0, HAIR_OPTS);
-    brow.rotation.z = s * 0.08;
+    const brow = mkMesh(
+      gTaperedBox(0.034, 0.009, 0.026, 0.009, old ? 0.013 : 0.01),
+      hc,
+      s * 0.038,
+      0.668,
+      vZEye + 0.003,
+      u.b,
+      0,
+      HAIR_OPTS
+    );
+    brow.rotation.z = s * (female ? 0.11 : 0.07);
 
     const sclera = mkMesh(gTaperedBox(0.032, 0.008, 0.026, 0.008, 0.03), 0xffffff, s * 0.038, 0.648, vZEye, u.b, 0, { tex: 'none' });
     sclera.rotation.x = -0.04;
@@ -691,64 +970,116 @@ export function buildVillagerMesh(wk: number, role: number, existingCount: numbe
 
     mkMesh(gOcta(0.006, 0), 0xffffff, s * 0.042, 0.653, vZEye + 0.007, u.b, 0xffffff, { tex: 'none' });
 
-    const blush = mkMesh(gCyl(0.014, 0.014, 0.006, 6), 0xf0a088, s * 0.052, 0.612, vZEye - 0.004, u.b, 0, SKIN_OPTS);
+    const blush = mkMesh(
+      gCyl(kid || female ? 0.017 : 0.013, kid || female ? 0.017 : 0.013, 0.006, 6),
+      female || kid ? 0xf28f7e : 0xeb9e84,
+      s * 0.052,
+      0.612,
+      vZEye - 0.004,
+      u.b,
+      0,
+      SKIN_OPTS
+    );
     blush.rotation.x = Math.PI / 2;
   }
   const vNose = mkMesh(gCone(0.012, 0.024, 3), sk, 0, 0.625, vZEye + 0.006, u.b, 0, SKIN_OPTS);
   vNose.rotation.x = Math.PI * 0.35;
-  mkMesh(gTaperedBox(0.034, 0.009, 0.024, 0.009, 0.01), 0x7a3a2a, 0, 0.596, vZEye - 0.004, u.b, 0, SKIN_OPTS);
+  mkMesh(
+    gTaperedBox(0.032, 0.009, 0.022, 0.009, 0.01),
+    female ? 0xb44c44 : 0x7a3a2a,
+    0,
+    0.596,
+    vZEye - 0.004,
+    u.b,
+    0,
+    SKIN_OPTS
+  );
 
-  // Sculpted low-poly hats & hair styles
-  const cap = () => {
-    mkMesh(gLowPolyHead(0.242, 0.15, 0.242, 0.94), hc, 0, 0.702, -0.012, u.b, 0, HAIR_OPTS);
-    mkMesh(gTaperedBox(0.21, 0.075, 0.185, 0.055, 0.13), hc, 0, 0.645, -0.092, u.b, 0, HAIR_OPTS);
-    const bang = mkMesh(gCone(0.026, 0.065, 4), hc, 0, 0.702, 0.1, u.b, 0, HAIR_OPTS);
-    bang.rotation.x = Math.PI - 0.2;
+  // Full sculpted low-poly hair & hats (ZERO bald hairstyles — every character has full hair)
+  const underCap = () => {
+    mkMesh(gLowPolyHead(0.236, 0.145, 0.236, 0.94), hc, 0, 0.698, -0.012, u.b, 0, HAIR_OPTS);
+    mkMesh(gTaperedBox(0.215, 0.08, 0.185, 0.055, 0.145), hc, 0, 0.635, -0.095, u.b, 0, HAIR_OPTS);
+    for (const s of [-1, 1]) {
+      mkMesh(gTaperedBox(0.026, 0.04, 0.016, 0.022, 0.095), hc, s * 0.106, 0.635, 0.025, u.b, 0, HAIR_OPTS);
+    }
   };
-  const hs = skirt
-    ? pick([2, 4, 5])
-    : wk && role === 0
-    ? 1
+  const cap = () => {
+    underCap();
+    const bang = mkMesh(gCone(0.028, 0.068, 4), hc, 0, 0.702, 0.102, u.b, 0, HAIR_OPTS);
+    bang.rotation.x = Math.PI - 0.2;
+    for (const s of [-1, 1]) {
+      const sideBang = mkMesh(gTaperedBox(0.06, 0.032, 0.04, 0.022, 0.055), hc, s * 0.046, 0.708, 0.085, u.b, 0, HAIR_OPTS);
+      sideBang.rotation.z = s * 0.22;
+    }
+  };
+  const hs = profile
+    ? profile.hairStyle
+    : female
+    ? pick([2, 4, 5, 6])
     : old
     ? pick([0, 1, 5, 6])
     : kid
-    ? pick([3, 4, 5, 2])
-    : pick([0, 1, 2, 3, 4, 5]);
+    ? pick([3, 5, 0, 1])
+    : pick([0, 1, 3, 4, 5, 6]);
   if (hs === 0) {
-    mkMesh(gCyl(0.19, 0.205, 0.02, 8), 0xd9b860, 0, 0.715, 0, u.b, 0, CLOTH_OPTS);
-    mkMesh(gCyl(0.085, 0.112, 0.092, 8), 0xd9b860, 0, 0.765, 0, u.b, 0, CLOTH_OPTS);
-    mkMesh(gCyl(0.114, 0.118, 0.024, 8), pick([0x8a3a2a, 0x3a5a7a, 0x5a7a4a]), 0, 0.738, 0, u.b, 0, CLOTH_OPTS);
+    // Traditional woven straw hat over full hair
+    underCap();
+    mkMesh(gCyl(0.195, 0.21, 0.022, 8), 0xd9b860, 0, 0.722, 0, u.b, 0, CLOTH_OPTS);
+    mkMesh(gCyl(0.086, 0.114, 0.092, 8), 0xd9b860, 0, 0.772, 0, u.b, 0, CLOTH_OPTS);
+    mkMesh(gCyl(0.116, 0.12, 0.024, 8), hatAccent, 0, 0.745, 0, u.b, 0, CLOTH_OPTS);
   } else if (hs === 1) {
-    // Hexagonal Xianxia bamboo farmer hat with crown cap & chin cord
-    mkMesh(gCone(0.25, 0.145, 6), 0xd9c07a, 0, 0.785, 0, u.b, 0, CLOTH_OPTS);
-    mkMesh(gCone(0.09, 0.055, 6), 0xb89648, 0, 0.835, 0, u.b, 0, CLOTH_OPTS);
+    // Hexagonal bamboo farmer hat (งอบ) over full hair
+    underCap();
+    mkMesh(gCone(0.255, 0.145, 6), 0xd9c07a, 0, 0.788, 0, u.b, 0, CLOTH_OPTS);
+    mkMesh(gCone(0.092, 0.055, 6), 0xb89648, 0, 0.838, 0, u.b, 0, CLOTH_OPTS);
     mkMesh(gCyl(0.005, 0.005, 0.12, 4), 0x5a3a1a, 0, 0.62, 0.085, u.b, 0, CLOTH_OPTS);
   } else if (hs === 2) {
-    const sc = pick([0xb03a2a, 0x3a6a8a, 0xd9a020, 0x7a5a8a, 0x5a7a4a]);
-    mkMesh(gLowPolyHead(0.24, 0.15, 0.24, 0.94), sc, 0, 0.702, -0.015, u.b, 0, CLOTH_OPTS);
-    mkMesh(gTaperedBox(0.044, 0.025, 0.068, 0.032, 0.095), sc, 0, 0.625, -0.12, u.b, 0, CLOTH_OPTS).rotation.x = 0.25;
+    // Cloth headscarf over visible bangs, side locks & nape hair bun
+    cap();
+    mkMesh(gLowPolyHead(0.248, 0.152, 0.248, 0.94), hatAccent, 0, 0.708, -0.018, u.b, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.044, 0.025, 0.068, 0.032, 0.095), hatAccent, 0, 0.628, -0.125, u.b, 0, CLOTH_OPTS).rotation.x = 0.25;
   } else if (hs === 3) {
+    // Youthful traditional Thai top-knot ('จุก') or lively hair tuft
     cap();
-    const tuft = mkMesh(gCone(0.042, 0.085, 4), hc, 0.05, 0.77, 0.055, u.b, 0, HAIR_OPTS);
-    tuft.rotation.z = -0.35;
+    if (kid) {
+      mkMesh(gCyl(0.028, 0.036, 0.055, 6), hc, 0, 0.788, 0.012, u.b, 0, HAIR_OPTS);
+      mkMesh(gCyl(0.038, 0.038, 0.018, 6), 0xd83c2e, 0, 0.768, 0.012, u.b, 0, CLOTH_OPTS);
+      mkMesh(gDodeca(0.046, 0), hc, 0, 0.822, 0.012, u.b, 0, HAIR_OPTS);
+    } else {
+      const tuft = mkMesh(gCone(0.044, 0.088, 4), hc, 0.045, 0.775, 0.055, u.b, 0, HAIR_OPTS);
+      tuft.rotation.z = -0.32;
+    }
   } else if (hs === 4) {
+    // Classic hair bun + hairpin
     cap();
-    mkMesh(gCyl(0.04, 0.05, 0.082, 6), hc, 0, 0.775, -0.07, u.b, 0, HAIR_OPTS);
-    mkMesh(gCyl(0.009, 0.009, 0.16, 4), 0xe8b848, 0, 0.788, -0.07, u.b, 0, METAL_GOLD).rotation.x = Math.PI / 2;
+    mkMesh(gCyl(0.044, 0.054, 0.086, 6), hc, 0, 0.78, -0.072, u.b, 0, HAIR_OPTS);
+    mkMesh(gCyl(0.009, 0.009, 0.165, 4), female ? 0x52d688 : 0xe8b848, 0, 0.794, -0.072, u.b, 0, female ? CLOTH_OPTS : METAL_GOLD).rotation.x = Math.PI / 2;
   } else if (hs === 5) {
+    // Tied long hair + cloth headband
     cap();
-    mkMesh(gTaperedBox(0.2, 0.055, 0.23, 0.04, 0.18), hc, 0, 0.595, -0.116, u.b, 0, HAIR_OPTS);
-    mkMesh(gCyl(0.124, 0.128, 0.028, 8), pick([0xb03a2a, 0xd9a020, 0xe8dcc0]), 0, 0.725, -0.005, u.b, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.2, 0.055, 0.23, 0.04, 0.185), hc, 0, 0.595, -0.118, u.b, 0, HAIR_OPTS);
+    mkMesh(gCyl(0.125, 0.129, 0.028, 8), hatAccent, 0, 0.725, -0.005, u.b, 0, CLOTH_OPTS);
   } else {
-    mkMesh(gTaperedBox(0.036, 0.17, 0.028, 0.14, 0.06), hc, 0.118, 0.64, -0.015, u.b, 0, HAIR_OPTS);
-    mkMesh(gTaperedBox(0.036, 0.17, 0.028, 0.14, 0.06), hc, -0.118, 0.64, -0.015, u.b, 0, HAIR_OPTS);
+    // Full combed-back hair + neat low nape bun & cheek locks (replaces old bald look)
+    cap();
+    mkMesh(gDodeca(0.05, 0), hc, 0, 0.665, -0.132, u.b, 0, HAIR_OPTS);
+    for (const s of [-1, 1]) {
+      mkMesh(gTaperedBox(0.032, 0.15, 0.024, 0.12, 0.052), hc, s * 0.114, 0.642, -0.012, u.b, 0, HAIR_OPTS);
+    }
   }
 
-  if (!skirt && !kid && Math.random() < (old ? 0.7 : 0.25)) {
-    const beard = mkMesh(gCone(0.046, 0.11, 5), hc, 0, 0.555, 0.095, u.b, 0, HAIR_OPTS);
+  if (showBeard) {
+    const beard = mkMesh(gCone(0.044, old ? 0.115 : 0.078, 5), hc, 0, old ? 0.552 : 0.566, 0.095, u.b, 0, HAIR_OPTS);
     beard.rotation.x = Math.PI - 0.1;
+    if (old) {
+      for (const s of [-1, 1]) {
+        const stache = mkMesh(gCone(0.015, 0.045, 4), hc, s * 0.024, 0.602, vZEye + 0.008, u.b, 0, HAIR_OPTS);
+        stache.rotation.z = s * 1.15;
+        stache.rotation.x = 0.2;
+      }
+    }
   }
-  if (old) u.b.rotation.x = 0.08;
+  if (old) u.b.rotation.x = 0.06;
 
   // Task-specific handheld tools mounted to right hand:
   // h = Builder Hammer, x = Woodcutter Axe, p = Miner Pickaxe, k = Harvest Sickle, w = Farming Hoe
@@ -817,57 +1148,102 @@ export function buildVillagerMesh(wk: number, role: number, existingCount: numbe
   hTool.visible = false;
   u.tools = tools;
 
-  // Role-specific 3D tool backpacks on Sect Island workers (wk === 1)
+  // Proficiency-based 3D tool backpacks on Sect Island villagers (wk === 1)
+  // Built as switchable variants in u.packs so backpack swaps seamlessly as villagers develop specialties
   if (wk) {
-    const pack = grp(u.b, 0, 0.34, -0.132);
-    // Shoulder straps wrapping around torso shoulders
+    const packRoot = grp(u.b, 0, 0.34, -0.132);
+    // Shared shoulder straps wrapping around torso shoulders
     for (const s of [-1, 1]) {
-      const strap = mkMesh(gBox(0.024, 0.19, 0.145), 0x4a2a14, s * 0.072, 0.075, 0.068, pack, 0, CLOTH_OPTS);
+      const strap = mkMesh(gBox(0.024, 0.19, 0.145), 0x4a2a14, s * 0.072, 0.075, 0.068, packRoot, 0, CLOTH_OPTS);
       strap.rotation.x = 0.08;
     }
 
-    if (role === 0) {
-      // Farmer (🌾 เพาะปลูก): Woven bamboo herb & seed basket with sprouting spirit herbs & water flask
-      mkMesh(gCyl(0.102, 0.078, 0.21, 7), 0xd8b468, 0, 0, 0, pack, 0, CLOTH_OPTS);
-      mkMesh(gCyl(0.11, 0.104, 0.028, 7), 0xa87c38, 0, 0.095, 0, pack, 0, CLOTH_OPTS);
-      mkMesh(gCyl(0.092, 0.092, 0.018, 7), 0x3b6e32, 0, 0.105, 0, pack, 0, CLOTH_OPTS);
-      const herb1 = mkMesh(gCone(0.028, 0.095, 4), 0x5ed458, -0.025, 0.15, 0.01, pack, 0x164a14, CLOTH_OPTS);
-      herb1.rotation.z = 0.28;
-      const herb2 = mkMesh(gCone(0.024, 0.085, 4), 0x8ef078, 0.032, 0.145, -0.01, pack, 0x205c18, CLOTH_OPTS);
-      herb2.rotation.z = -0.32;
-      mkMesh(gCyl(0.022, 0.028, 0.08, 6), 0x4ad2ff, 0.098, -0.01, 0.01, pack, 0x126b8c, { tex: 'none', roughness: 0.25 });
-    } else if (role === 1) {
-      // Builder (🔨 ก่อสร้าง): Stitched leather & wood craftsman tool pack with blueprint scroll & chisels
-      mkMesh(gTaperedBox(0.20, 0.19, 0.095, 0.085, 0.205), 0x6b3c1c, 0, 0, 0, pack, 0, CLOTH_OPTS);
-      mkMesh(gBox(0.21, 0.032, 0.102), 0x9c6b38, 0, 0.072, 0, pack, 0, CLOTH_OPTS);
-      mkMesh(gBox(0.21, 0.028, 0.102), 0x9c6b38, 0, -0.068, 0, pack, 0, CLOTH_OPTS);
-      mkMesh(gBox(0.036, 0.036, 0.02), 0xe8b848, 0, 0.072, -0.052, pack, 0x5c3e08, METAL_GOLD);
-      // Rolled architectural blueprint scroll with red ribbon
-      const scroll = mkMesh(gCyl(0.025, 0.025, 0.23, 7), 0xf4e8cb, 0, 0.122, 0, pack, 0, CLOTH_OPTS);
-      scroll.rotation.z = Math.PI / 2;
-      const ribbon = mkMesh(gCyl(0.028, 0.028, 0.028, 7), 0xc83828, 0, 0.122, 0, pack, 0, CLOTH_OPTS);
-      ribbon.rotation.z = Math.PI / 2;
-      // Steel chisel & square ruler handles sticking out of top pocket
-      mkMesh(gBox(0.02, 0.09, 0.02), 0xb8c4d0, -0.055, 0.12, 0.02, pack, 0, METAL_STEEL);
-      mkMesh(gBox(0.026, 0.075, 0.014), 0xe8b848, 0.058, 0.115, 0.02, pack, 0, METAL_GOLD);
-    } else {
-      // Gatherer (🧺 เก็บเกี่ยว): Heavy slate-navy expedition rucksack with rope coil, leather flap & ore vial
-      mkMesh(gTaperedBox(0.205, 0.195, 0.112, 0.102, 0.225), 0x385272, 0, 0.005, 0, pack, 0, CLOTH_OPTS);
-      mkMesh(gTaperedBox(0.212, 0.205, 0.118, 0.11, 0.065), 0x5a361a, 0, 0.095, -0.003, pack, 0, CLOTH_OPTS);
-      mkMesh(gBox(0.042, 0.038, 0.02), 0xe8b848, 0, 0.065, -0.062, pack, 0x5c3e08, METAL_GOLD);
-      // Side utility pouches
-      mkMesh(gBox(0.044, 0.11, 0.07), 0x2c425e, -0.112, -0.02, 0.005, pack, 0, CLOTH_OPTS);
-      mkMesh(gBox(0.044, 0.11, 0.07), 0x2c425e, 0.112, -0.02, 0.005, pack, 0, CLOTH_OPTS);
-      // Coiled hemp climbing rope strapped beneath rucksack
-      const rope = mkMesh(gTorus(0.056, 0.015, 5, 10), 0xc8a464, 0, -0.128, -0.01, pack, 0, CLOTH_OPTS);
-      rope.rotation.x = Math.PI / 2 - 0.22;
-      // Glowing spirit ore vial on side pouch
-      mkMesh(gOcta(0.024, 0), 0x5ee0ff, 0.115, 0.052, 0.005, pack, 0x168bb0, { tex: 'none', roughness: 0.18 });
+    const packs = {} as Record<WorkerSpecialtyId, THREE.Group>;
+
+    // 1) 'novice' (🎒 มือใหม่สารพัดงาน): Compact tan canvas & leather traveler satchel with rolled blanket
+    const novicePack = (packs.novice = grp(packRoot, 0, 0, 0));
+    mkMesh(gTaperedBox(0.165, 0.155, 0.088, 0.08, 0.175), 0xb89660, 0, -0.005, 0, novicePack, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.172, 0.165, 0.094, 0.086, 0.052), 0x6b4222, 0, 0.062, -0.002, novicePack, 0, CLOTH_OPTS);
+    mkMesh(gBox(0.032, 0.03, 0.018), 0xe8b848, 0, 0.042, -0.049, novicePack, 0x5c3e08, METAL_GOLD);
+    const bedroll = mkMesh(gCyl(0.03, 0.03, 0.185, 7), 0x6c8054, 0, 0.11, 0.004, novicePack, 0, CLOTH_OPTS);
+    bedroll.rotation.z = Math.PI / 2;
+    for (const bs of [-0.05, 0.05]) {
+      const tie = mkMesh(gCyl(0.033, 0.033, 0.016, 7), 0x4a2a14, bs, 0.11, 0.004, novicePack, 0, CLOTH_OPTS);
+      tie.rotation.z = Math.PI / 2;
     }
+
+    // 2) 'farm' (🌾 ชำนาญเพาะปลูก & สมุนไพร): Woven bamboo herb & seed basket with sprouting spirit herbs & jade gourd
+    const farmPack = (packs.farm = grp(packRoot, 0, 0, 0));
+    mkMesh(gCyl(0.105, 0.078, 0.215, 7), 0xd8b468, 0, 0, 0, farmPack, 0, CLOTH_OPTS);
+    mkMesh(gCyl(0.112, 0.106, 0.028, 7), 0xa87c38, 0, 0.098, 0, farmPack, 0, CLOTH_OPTS);
+    mkMesh(gCyl(0.094, 0.094, 0.018, 7), 0x3b6e32, 0, 0.108, 0, farmPack, 0, CLOTH_OPTS);
+    const herb1 = mkMesh(gCone(0.028, 0.098, 4), 0x5ed458, -0.028, 0.155, 0.01, farmPack, 0x164a14, CLOTH_OPTS);
+    herb1.rotation.z = 0.28;
+    const herb2 = mkMesh(gCone(0.024, 0.088, 4), 0x8ef078, 0.032, 0.15, -0.01, farmPack, 0x205c18, CLOTH_OPTS);
+    herb2.rotation.z = -0.32;
+    const herb3 = mkMesh(gCone(0.02, 0.075, 4), 0xa4ff88, 0.0, 0.165, -0.025, farmPack, 0x1c5a18, CLOTH_OPTS);
+    herb3.rotation.x = -0.22;
+    mkMesh(gGourd(0.28), 0x3ec87a, 0.102, -0.045, 0.006, farmPack, 0x115230, { tex: 'none', roughness: 0.28 });
+    mkMesh(gDodeca(0.036, 0), 0xc99c58, -0.098, -0.03, 0.005, farmPack, 0, CLOTH_OPTS);
+
+    // 3) 'build' (🔨 ชำนาญก่อสร้าง): Stitched craftsman leather tool pack with blueprint scroll, chisel & brass square
+    const buildPack = (packs.build = grp(packRoot, 0, 0, 0));
+    mkMesh(gTaperedBox(0.205, 0.195, 0.096, 0.086, 0.21), 0x6b3c1c, 0, 0, 0, buildPack, 0, CLOTH_OPTS);
+    mkMesh(gBox(0.214, 0.032, 0.104), 0x9c6b38, 0, 0.072, 0, buildPack, 0, CLOTH_OPTS);
+    mkMesh(gBox(0.214, 0.028, 0.104), 0x9c6b38, 0, -0.068, 0, buildPack, 0, CLOTH_OPTS);
+    mkMesh(gBox(0.038, 0.038, 0.02), 0xe8b848, 0, 0.072, -0.053, buildPack, 0x5c3e08, METAL_GOLD);
+    const scroll = mkMesh(gCyl(0.026, 0.026, 0.24, 7), 0xf4e8cb, 0, 0.125, 0, buildPack, 0, CLOTH_OPTS);
+    scroll.rotation.z = Math.PI / 2;
+    const ribbon = mkMesh(gCyl(0.029, 0.029, 0.028, 7), 0xc83828, 0, 0.125, 0, buildPack, 0, CLOTH_OPTS);
+    ribbon.rotation.z = Math.PI / 2;
+    mkMesh(gBox(0.022, 0.095, 0.022), 0xb8c4d0, -0.058, 0.125, 0.02, buildPack, 0, METAL_STEEL);
+    mkMesh(gBox(0.026, 0.085, 0.014), 0xe8b848, 0.058, 0.12, 0.02, buildPack, 0, METAL_GOLD);
+    mkMesh(gBox(0.055, 0.018, 0.014), 0xe8b848, 0.072, 0.155, 0.02, buildPack, 0, METAL_GOLD);
+
+    // 4) 'wood' (🪓 ชำนาญตัดไม้ทิพย์): Timber carrier frame strapped with 3 stacked spirit logs & iron splitting wedge
+    const woodPack = (packs.wood = grp(packRoot, 0, 0, 0));
+    mkMesh(gBox(0.165, 0.22, 0.028), 0x4e2e16, 0, 0.005, 0.028, woodPack, 0, CLOTH_OPTS);
+    for (const s of [-1, 1]) {
+      mkMesh(gBox(0.024, 0.25, 0.036), 0x5c371c, s * 0.068, 0.01, 0.022, woodPack, 0, CLOTH_OPTS);
+    }
+    const logOffsets: [number, number][] = [
+      [-0.042, -0.032],
+      [0.042, -0.032],
+      [0, 0.038],
+    ];
+    for (const [ly, lz] of logOffsets) {
+      const bark = mkMesh(gCyl(0.04, 0.042, 0.235, 6), 0x7a4c28, 0, ly, -0.02 + lz, woodPack, 0, CLOTH_OPTS);
+      bark.rotation.z = Math.PI / 2;
+      const core = mkMesh(gCyl(0.029, 0.029, 0.242, 6), 0xe6c38c, 0, ly, -0.02 + lz, woodPack, 0, CLOTH_OPTS);
+      core.rotation.z = Math.PI / 2;
+    }
+    // Leather lashing bands + iron splitting wedge on side
+    for (const s of [-0.055, 0.055]) {
+      mkMesh(gBox(0.02, 0.175, 0.115), 0x3b2210, s, -0.01, -0.015, woodPack, 0, CLOTH_OPTS);
+    }
+    mkMesh(gCone(0.024, 0.08, 4), 0xb8c4d0, 0.105, 0.03, -0.01, woodPack, 0, METAL_STEEL).rotation.z = -0.18;
+
+    // 5) 'mine' (⛏️ ชำนาญขุดหิน-ดินน้ำ): Heavy slate-navy expedition rucksack with rope coil & glowing spirit crystals
+    const minePack = (packs.mine = grp(packRoot, 0, 0, 0));
+    mkMesh(gTaperedBox(0.205, 0.195, 0.112, 0.102, 0.225), 0x385272, 0, 0.005, 0, minePack, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.212, 0.205, 0.118, 0.11, 0.065), 0x5a361a, 0, 0.095, -0.003, minePack, 0, CLOTH_OPTS);
+    mkMesh(gBox(0.042, 0.038, 0.02), 0xe8b848, 0, 0.065, -0.062, minePack, 0x5c3e08, METAL_GOLD);
+    mkMesh(gBox(0.044, 0.11, 0.07), 0x2c425e, -0.112, -0.02, 0.005, minePack, 0, CLOTH_OPTS);
+    mkMesh(gBox(0.044, 0.11, 0.07), 0x2c425e, 0.112, -0.02, 0.005, minePack, 0, CLOTH_OPTS);
+    const rope = mkMesh(gTorus(0.056, 0.015, 5, 10), 0xc8a464, 0, -0.128, -0.01, minePack, 0, CLOTH_OPTS);
+    rope.rotation.x = Math.PI / 2 - 0.22;
+    const crys1 = mkMesh(gOcta(0.032, 0), 0x5ee0ff, -0.035, 0.145, -0.005, minePack, 0x168bb0, { tex: 'none', roughness: 0.18 });
+    crys1.rotation.z = 0.25;
+    const crys2 = mkMesh(gOcta(0.025, 0), 0x9ef4ff, 0.035, 0.138, -0.01, minePack, 0x1aa4cc, { tex: 'none', roughness: 0.16 });
+    crys2.rotation.z = -0.3;
+    mkMesh(gOcta(0.022, 0), 0x5ee0ff, 0.115, 0.052, 0.005, minePack, 0x168bb0, { tex: 'none', roughness: 0.18 });
+
+    u.packs = packs;
+    setVillagerBackpack(u, specialty);
   }
 
   // Back-mounted tool harness & tools (slanted diagonally across the back when not in hand)
-  const backMount = grp(u.b, 0, 0.36, wk ? -0.195 : -0.104);
+  const backMount = grp(u.b, 0, 0.36, wk ? -0.205 : -0.104);
   backMount.rotation.z = -0.52;
   const backStrap = grp(backMount, 0, 0, 0);
   mkMesh(gBox(0.036, 0.36, 0.022), 0x5a361a, 0, 0, 0.012, backStrap, 0, CLOTH_OPTS);
@@ -947,7 +1323,7 @@ export function buildVillagerMesh(wk: number, role: number, existingCount: numbe
   const blob = createBlobShadow(0.52);
   g.add(blob);
 
-  g.scale.setScalar(kid ? 0.49 : 0.685);
+  g.scale.setScalar(kid ? 0.55 : old ? 0.665 : 0.69);
   return { g, u, existingCount };
 }
 
@@ -962,137 +1338,192 @@ export function buildBossMesh(zoneIdx: number, _zoneColor: number): THREE.Group 
   const bodyOpts = { ...CLOTH_OPTS, unique: true };
 
   if (z === 0) {
-    // Cloud Spirit Ape King (พญาวานรเมฆา)
+    // Cloud Spirit Ape King (พญาวานรเมฆา) — children[0] MUST remain main body mesh
     mkMesh(gDodeca(0.98, 0), 0xeef3f8, 0, 0.12, 0, b, 0x182838, bodyOpts);
     mkMesh(gBox(1.52, 0.26, 0.98), 0x3a6494, 0, 0.14, 0.05, b, 0, CLOTH_OPTS);
     mkMesh(gBox(0.32, 0.26, 0.1), 0xffd23a, 0, 0.14, 0.54, b, 0x886600, METAL_GOLD);
     mkMesh(gOcta(0.16, 0), 0x40e8ff, 0, 0.14, 0.62, b, 0x10a0cc, { tex: 'none' });
-    // Flowing crimson waist sash + ape legs & clawed feet
     mkMesh(gBox(1.36, 0.18, 0.88), 0x9e1c2c, 0, -0.14, 0, b, 0x3a0810, CLOTH_OPTS);
+
+    const legs: THREE.Group[] = [];
     for (const d of [-1, 1]) {
-      mkMesh(gCyl(0.24, 0.2, 0.72, 5), 0xd4dfec, d * 0.44, -0.58, 0.02, b, 0, CLOTH_OPTS);
-      mkMesh(gBox(0.38, 0.18, 0.54), 0xffd23a, d * 0.44, -0.96, 0.12, b, 0x775500, METAL_GOLD);
+      const leg = grp(b, d * 0.44, -0.24, 0.02);
+      mkMesh(gCyl(0.24, 0.2, 0.72, 5), 0xd4dfec, 0, -0.34, 0, leg, 0, CLOTH_OPTS);
+      mkMesh(gBox(0.38, 0.18, 0.54), 0xffd23a, 0, -0.72, 0.1, leg, 0x775500, METAL_GOLD);
+      legs.push(leg);
     }
-    // Muscular ape head, roaring jaw & golden Fengchizijin headband
-    mkMesh(gDodeca(0.72, 0), 0xd4dfec, 0, 0.8, 0.18, b, 0, CLOTH_OPTS);
-    mkMesh(gBox(0.56, 0.26, 0.42), 0xf6d8b8, 0, 0.64, 0.56, b, 0, SKIN_OPTS);
+
+    const head = grp(b, 0, 0.54, 0.08);
+    mkMesh(gDodeca(0.72, 0), 0xd4dfec, 0, 0.26, 0.1, head, 0, CLOTH_OPTS);
+    mkMesh(gBox(0.56, 0.26, 0.42), 0xf6d8b8, 0, 0.1, 0.48, head, 0, SKIN_OPTS);
     for (const d of [-1, 1]) {
-      mkMesh(gCone(0.055, 0.14, 4), 0xffffff, d * 0.14, 0.72, 0.72, b, 0, { tex: 'none' });
+      mkMesh(gCone(0.055, 0.14, 4), 0xffffff, d * 0.14, 0.18, 0.64, head, 0, { tex: 'none' });
+      mkMesh(gCone(0.22, 0.82, 4), 0xffd23a, d * 0.48, 0.94, 0, head, 0x775500, METAL_GOLD).rotation.z = -d * 0.34;
+      mkMesh(gOcta(0.14, 0), 0x40e8ff, d * 0.32, 0.32, 0.76, head, 0x10a0cc, { tex: 'none' });
     }
-    const mane = mkMesh(gTorus(0.76, 0.18, 4, 8), 0xf8fbff, 0, 0.54, 0.06, b, 0x203548, CLOTH_OPTS);
+    const mane = mkMesh(gTorus(0.76, 0.18, 4, 8), 0xf8fbff, 0, 0.0, -0.02, head, 0x203548, CLOTH_OPTS);
     mane.rotation.x = Math.PI / 2;
-    const headband = mkMesh(gTorus(0.7, 0.07, 4, 8), 0xffd23a, 0, 1.04, 0.18, b, 0x886600, METAL_GOLD);
+    const headband = mkMesh(gTorus(0.7, 0.07, 4, 8), 0xffd23a, 0, 0.5, 0.1, head, 0x886600, METAL_GOLD);
     headband.rotation.x = Math.PI / 2;
+
+    const arms: THREE.Group[] = [];
     for (const d of [-1, 1]) {
-      // Golden pheasant crown feathers + layered shoulder armor + arms
-      mkMesh(gCone(0.22, 0.82, 4), 0xffd23a, d * 0.48, 1.48, 0.08, b, 0x775500, METAL_GOLD).rotation.z = -d * 0.34;
-      mkMesh(gBox(0.52, 0.34, 0.54), 0x3a6494, d * 0.98, 0.48, 0.04, b, 0, CLOTH_OPTS).rotation.z = -d * 0.22;
-      mkMesh(gIco(0.32, 0), 0xd4dfec, d * 0.98, 0.22, 0.05, b, 0, CLOTH_OPTS);
-      mkMesh(gCyl(0.2, 0.17, 0.64, 5), 0xd4dfec, d * 1.1, -0.2, 0.12, b, 0, CLOTH_OPTS);
-      mkMesh(gBox(0.34, 0.28, 0.34), 0xf6d8b8, d * 1.12, -0.58, 0.18, b, 0, SKIN_OPTS);
-      mkMesh(gOcta(0.14, 0), 0x40e8ff, d * 0.32, 0.86, 0.84, b, 0x10a0cc, { tex: 'none' });
+      const arm = grp(b, d * 0.98, 0.48, 0.04);
+      mkMesh(gBox(0.52, 0.34, 0.54), 0x3a6494, 0, 0, 0, arm, 0, CLOTH_OPTS).rotation.z = -d * 0.22;
+      mkMesh(gIco(0.32, 0), 0xd4dfec, 0, -0.26, 0.01, arm, 0, CLOTH_OPTS);
+      mkMesh(gCyl(0.2, 0.17, 0.64, 5), 0xd4dfec, d * 0.12, -0.68, 0.08, arm, 0, CLOTH_OPTS);
+      mkMesh(gBox(0.34, 0.28, 0.34), 0xf6d8b8, d * 0.14, -1.06, 0.14, arm, 0, SKIN_OPTS);
+      if (d === 1) {
+        // Giant Ruyi Jingu Bang golden-banded staff attached to right hand
+        const staff = grp(arm, 0.26, -0.96, 0.21);
+        mkMesh(gCyl(0.095, 0.095, 2.5, 6), 0xa83228, 0, 0.83, 0, staff, 0, CLOTH_OPTS);
+        mkMesh(gCyl(0.125, 0.125, 0.38, 6), 0xffd23a, 0, 1.96, 0, staff, 0x775500, METAL_GOLD);
+        mkMesh(gCyl(0.125, 0.125, 0.38, 6), 0xffd23a, 0, -0.3, 0, staff, 0x775500, METAL_GOLD);
+      }
+      arms.push(arm);
     }
-    // Giant Ruyi Jingu Bang golden-banded staff
-    mkMesh(gCyl(0.095, 0.095, 2.5, 6), 0xa83228, 1.24, 0.35, 0.25, b, 0, CLOTH_OPTS);
-    mkMesh(gCyl(0.125, 0.125, 0.38, 6), 0xffd23a, 1.24, 1.48, 0.25, b, 0x775500, METAL_GOLD);
-    mkMesh(gCyl(0.125, 0.125, 0.38, 6), 0xffd23a, 1.24, -0.78, 0.25, b, 0x775500, METAL_GOLD);
+
+    b.userData.anim = { kind: 0, head, lArm: arms[0], rArm: arms[1], lLeg: legs[0], rLeg: legs[1] };
   } else if (z === 1) {
-    // Gale Tempest Garuda Demon (ครุฑวายุคลั่ง)
+    // Gale Tempest Garuda Demon (ครุฑวายุคลั่ง) — children[0] MUST remain main body mesh
     mkMesh(gCyl(0.66, 0.86, 1.5, 6), 0x26645c, 0, 0.12, 0, b, 0x0a302c, bodyOpts);
     mkMesh(gBox(0.76, 0.32, 0.58), 0xd9a85c, 0, 0.44, 0.3, b, 0x664400, METAL_GOLD);
     mkMesh(gOcta(0.18, 0), 0x60ffda, 0, 0.44, 0.62, b, 0x10a080, { tex: 'none' });
-    // Taloned bird legs
+
+    const legs: THREE.Group[] = [];
     for (const d of [-1, 1]) {
-      mkMesh(gCyl(0.16, 0.12, 0.64, 5), 0xd9a85c, d * 0.38, -0.78, 0.04, b, 0x553d00, METAL_GOLD);
-      mkMesh(gCone(0.12, 0.26, 4), 0x22282c, d * 0.38, -1.04, 0.2, b, 0, METAL_STEEL).rotation.x = Math.PI * 0.45;
+      const leg = grp(b, d * 0.38, -0.46, 0.04);
+      mkMesh(gCyl(0.16, 0.12, 0.64, 5), 0xd9a85c, 0, -0.32, 0, leg, 0x553d00, METAL_GOLD);
+      mkMesh(gCone(0.12, 0.26, 4), 0x22282c, 0, -0.58, 0.16, leg, 0, METAL_STEEL).rotation.x = Math.PI * 0.45;
+      legs.push(leg);
     }
-    // Fierce eagle head, hooked golden beak & feathered crest
-    mkMesh(gDodeca(0.68, 0), 0x358278, 0, 1.0, 0.1, b, 0x104038, CLOTH_OPTS);
-    const beak = mkMesh(gCone(0.22, 0.5, 4), 0xffd23a, 0, 0.96, 0.78, b, 0x886600, METAL_GOLD);
+
+    const head = grp(b, 0, 0.86, 0.08);
+    mkMesh(gDodeca(0.68, 0), 0x358278, 0, 0.14, 0.02, head, 0x104038, CLOTH_OPTS);
+    const beak = mkMesh(gCone(0.22, 0.5, 4), 0xffd23a, 0, 0.1, 0.7, head, 0x886600, METAL_GOLD);
     beak.rotation.x = Math.PI * 0.48;
-    const windHalo = mkMesh(gTorus(1.25, 0.06, 4, 10), 0x80ffda, 0, 0.65, -0.35, b, 0x20b090, { tex: 'none' });
-    windHalo.rotation.x = Math.PI * 0.08;
+    for (const d of [-1, 1]) {
+      mkMesh(gCone(0.22, 0.9, 4), 0xf0e0b8, d * 0.42, 0.7, -0.13, head, 0, CLOTH_OPTS).rotation.z = -d * 0.35;
+      mkMesh(gOcta(0.14, 0), 0xffe066, d * 0.28, 0.22, 0.6, head, 0xaa8000, { tex: 'none' });
+    }
+
+    const windHalo = grp(b, 0, 0.65, -0.35);
+    const whRing = mkMesh(gTorus(1.25, 0.06, 4, 10), 0x80ffda, 0, 0, 0, windHalo, 0x20b090, { tex: 'none' });
+    whRing.rotation.x = Math.PI * 0.08;
     for (let k = 0; k < 6; k++) {
       const wa = (k / 6) * Math.PI * 2;
-      mkMesh(gOcta(0.14, 0), 0xa0ffea, Math.cos(wa) * 1.25, 0.65 + Math.sin(wa) * 1.25, -0.35, b, 0x20c090, { tex: 'none' });
+      mkMesh(gOcta(0.14, 0), 0xa0ffea, Math.cos(wa) * 1.25, Math.sin(wa) * 1.25, 0, windHalo, 0x20c090, { tex: 'none' });
     }
+
+    const arms: THREE.Group[] = [];
+    const wings: THREE.Group[] = [];
     for (const d of [-1, 1]) {
-      // Taloned wing-arms + wide 4-tier storm wings
-      mkMesh(gCyl(0.16, 0.14, 0.62, 5), 0x2f7d72, d * 0.92, 0.12, 0.16, b, 0x0a302c, CLOTH_OPTS).rotation.z = d * 0.35;
-      mkMesh(gCone(0.1, 0.3, 4), 0xffd23a, d * 1.06, -0.24, 0.24, b, 0x664400, METAL_GOLD).rotation.x = Math.PI;
+      const arm = grp(b, d * 0.86, 0.4, 0.12);
+      mkMesh(gCyl(0.16, 0.14, 0.62, 5), 0x2f7d72, d * 0.06, -0.28, 0.04, arm, 0x0a302c, CLOTH_OPTS).rotation.z = d * 0.35;
+      mkMesh(gCone(0.1, 0.3, 4), 0xffd23a, d * 0.2, -0.64, 0.12, arm, 0x664400, METAL_GOLD).rotation.x = Math.PI;
+      arms.push(arm);
+
+      const wg = grp(b, d * 0.44, 0.56, -0.26);
       for (let k = 0; k < 4; k++) {
         const wing = mkMesh(
           gBox(1.48 - k * 0.22, 0.11, 0.36 - k * 0.04),
           k === 0 ? 0x60e8c0 : 0x289a84,
-          d * (1.06 - k * 0.11),
-          0.66 - k * 0.2,
-          -0.28,
-          b,
+          d * (0.62 - k * 0.11),
+          0.1 - k * 0.2,
+          -0.02,
+          wg,
           0x107058,
           CLOTH_OPTS
         );
         wing.rotation.z = d * (0.44 - k * 0.18);
         wing.rotation.y = -d * 0.32;
       }
-      mkMesh(gCone(0.22, 0.9, 4), 0xf0e0b8, d * 0.42, 1.56, -0.05, b, 0, CLOTH_OPTS).rotation.z = -d * 0.35;
-      mkMesh(gOcta(0.14, 0), 0xffe066, d * 0.28, 1.08, 0.68, b, 0xaa8000, { tex: 'none' });
+      wings.push(wg);
     }
+
+    b.userData.anim = { kind: 1, head, lArm: arms[0], rArm: arms[1], lWing: wings[0], rWing: wings[1], windHalo, lLeg: legs[0], rLeg: legs[1] };
   } else if (z === 2) {
-    // Abyssal Flame Titan (ยักษ์อัคคีโลกันตร์)
+    // Abyssal Flame Titan (ยักษ์อัคคีโลกันตร์) — children[0] MUST remain main body mesh
     mkMesh(gDodeca(1.14, 0), 0x2e1a1e, 0, 0.15, 0, b, 0x280600, { flatShading: true, tex: 'none', unique: true });
     mkMesh(gIco(0.8, 0), 0xff5a12, 0, 0.18, 0.12, b, 0xff4500, { tex: 'none' });
     mkMesh(gBox(0.58, 0.58, 0.2), 0xffaa20, 0, 0.25, 0.8, b, 0xff6600, { tex: 'none' }).rotation.z = Math.PI / 4;
     mkMesh(gBox(1.36, 0.2, 1.1), 0x3b282c, 0, -0.45, 0, b, 0, METAL_STEEL);
-    mkMesh(gDodeca(0.58, 0), 0x2d181c, 0, 1.02, 0.08, b, 0x3a0800, { tex: 'none' });
-    mkMesh(gBox(0.46, 0.18, 0.34), 0xff6818, 0, 0.82, 0.36, b, 0xcc3800, { tex: 'none' });
+
+    const head = grp(b, 0, 0.85, 0.06);
+    mkMesh(gDodeca(0.58, 0), 0x2d181c, 0, 0.17, 0.02, head, 0x3a0800, { tex: 'none' });
+    mkMesh(gBox(0.46, 0.18, 0.34), 0xff6818, 0, -0.03, 0.3, head, 0xcc3800, { tex: 'none' });
     for (const d of [-1, 1]) {
-      // Heavy obsidian legs + colossal spiked magma gauntlets + volcano shoulder stacks
-      mkMesh(gBox(0.42, 0.68, 0.44), 0x2e1a1e, d * 0.46, -0.82, 0, b, 0x280600, { tex: 'none' });
-      const pld = mkMesh(gBox(0.64, 0.72, 0.64), 0x3b1b20, d * 1.12, 0.5, 0, b, 0x280800, { tex: 'none' });
-      pld.rotation.z = -d * 0.22;
-      mkMesh(gCone(0.26, 0.62, 4), 0xff7018, d * 1.18, 0.96, 0, b, 0xff4000, { tex: 'none' });
-      mkMesh(gBox(0.46, 0.68, 0.46), 0x2e1a1e, d * 1.24, -0.18, 0.12, b, 0x3a0800, { tex: 'none' });
-      mkMesh(gIco(0.32, 0), 0xff6a1a, d * 1.24, -0.58, 0.18, b, 0xff3800, { tex: 'none' });
-      mkMesh(gCone(0.28, 1.04, 4), 0xff8a2a, d * 0.52, 1.52, 0.05, b, 0xcc3800, { tex: 'none' }).rotation.z = -d * 0.26;
-      mkMesh(gOcta(0.15, 0), 0xffea60, d * 0.3, 1.04, 0.58, b, 0xffaa00, { tex: 'none' });
-      // Floating magma shard satellites
-      mkMesh(gDodeca(0.24, 0), 0xff5a12, d * 1.55, 1.15, -0.35, b, 0xcc3800, { tex: 'none' });
+      mkMesh(gCone(0.28, 1.04, 4), 0xff8a2a, d * 0.52, 0.67, -0.01, head, 0xcc3800, { tex: 'none' }).rotation.z = -d * 0.26;
+      mkMesh(gOcta(0.15, 0), 0xffea60, d * 0.3, 0.19, 0.52, head, 0xffaa00, { tex: 'none' });
     }
+
+    const legs: THREE.Group[] = [];
+    const arms: THREE.Group[] = [];
+    const shards: THREE.Mesh[] = [];
+    for (const d of [-1, 1]) {
+      const leg = grp(b, d * 0.46, -0.48, 0);
+      mkMesh(gBox(0.42, 0.68, 0.44), 0x2e1a1e, 0, -0.34, 0, leg, 0x280600, { tex: 'none' });
+      legs.push(leg);
+
+      const arm = grp(b, d * 1.12, 0.5, 0.02);
+      const pld = mkMesh(gBox(0.64, 0.72, 0.64), 0x3b1b20, 0, 0, -0.02, arm, 0x280800, { tex: 'none' });
+      pld.rotation.z = -d * 0.22;
+      mkMesh(gCone(0.26, 0.62, 4), 0xff7018, d * 0.06, 0.46, -0.02, arm, 0xff4000, { tex: 'none' });
+      mkMesh(gBox(0.46, 0.68, 0.46), 0x2e1a1e, d * 0.12, -0.68, 0.1, arm, 0x3a0800, { tex: 'none' });
+      mkMesh(gIco(0.32, 0), 0xff6a1a, d * 0.12, -1.08, 0.16, arm, 0xff3800, { tex: 'none' });
+      arms.push(arm);
+
+      shards.push(mkMesh(gDodeca(0.24, 0), 0xff5a12, d * 1.55, 1.15, -0.35, b, 0xcc3800, { tex: 'none' }));
+    }
+
+    b.userData.anim = { kind: 2, head, lArm: arms[0], rArm: arms[1], lLeg: legs[0], rLeg: legs[1], shards };
   } else {
-    // Abyssal Dragon Sovereign (จักรพรรดิมังกรทมิฬ - Zone 3)
+    // Abyssal Dragon Sovereign (จักรพรรดิมังกรทมิฬ - Zone 3) — children[0] MUST remain main body mesh
     mkMesh(gCyl(0.74, 1.0, 1.78, 6), 0x3a1856, 0, 0.08, 0, b, 0x200a35, bodyOpts);
     mkMesh(gBox(0.8, 1.18, 0.24), 0xd99f26, 0, 0.16, 0.66, b, 0x5a3a00, METAL_GOLD);
     mkMesh(gOcta(0.24, 0), 0xff3a88, 0, 0.28, 0.84, b, 0xd01868, { tex: 'none', roughness: 0.12 });
-    // Segmented dragon tail
+
+    const tail = grp(b, 0, -0.62, -0.45);
     for (let k = 0; k < 4; k++) {
-      mkMesh(gCone(0.26 - k * 0.04, 0.5, 5), 0x4d2172, 0, -0.68 - k * 0.12, -0.55 - k * 0.34, b, 0x2a1045, CLOTH_OPTS).rotation.x = -Math.PI * 0.45;
+      mkMesh(gCone(0.26 - k * 0.04, 0.5, 5), 0x4d2172, 0, -0.06 - k * 0.12, -0.1 - k * 0.34, tail, 0x2a1045, CLOTH_OPTS).rotation.x = -Math.PI * 0.45;
     }
-    // Dragon head, snout, fangs, third eye & floating void crown
-    mkMesh(gDodeca(0.76, 0), 0x4d2172, 0, 1.0, 0.2, b, 0x2a1045, CLOTH_OPTS);
-    mkMesh(gBox(0.56, 0.38, 0.68), 0x5c2b84, 0, 0.92, 0.74, b, 0x2a1045, CLOTH_OPTS);
+
+    const head = grp(b, 0, 0.88, 0.16);
+    mkMesh(gDodeca(0.76, 0), 0x4d2172, 0, 0.12, 0.04, head, 0x2a1045, CLOTH_OPTS);
+    mkMesh(gBox(0.56, 0.38, 0.68), 0x5c2b84, 0, 0.04, 0.58, head, 0x2a1045, CLOTH_OPTS);
     for (const d of [-1, 1]) {
-      mkMesh(gCone(0.065, 0.2, 4), 0xf6f0dc, d * 0.16, 0.72, 0.98, b, 0, { tex: 'none' }).rotation.x = Math.PI;
-      mkMesh(gCone(0.05, 0.34, 4), 0xffd23a, d * 0.32, 0.94, 0.96, b, 0x886600, METAL_GOLD).rotation.z = -d * 0.8;
+      mkMesh(gCone(0.065, 0.2, 4), 0xf6f0dc, d * 0.16, -0.16, 0.82, head, 0, { tex: 'none' }).rotation.x = Math.PI;
+      mkMesh(gCone(0.05, 0.34, 4), 0xffd23a, d * 0.32, 0.06, 0.8, head, 0x886600, METAL_GOLD).rotation.z = -d * 0.8;
+      mkMesh(gCone(0.22, 1.28, 5), 0xffd23a, d * 0.44, 0.78, -0.21, head, 0x886600, METAL_GOLD).rotation.z = -d * 0.28;
+      mkMesh(gCone(0.12, 0.56, 4), 0xffd23a, d * 0.68, 0.88, -0.21, head, 0x886600, METAL_GOLD).rotation.z = -d * 0.65;
+      mkMesh(gOcta(0.15, 0), 0xff4060, d * 0.26, 0.2, 0.78, head, 0xcc1030, { tex: 'none' });
     }
-    mkMesh(gOcta(0.26, 0), 0xff3a88, 0, 1.8, 0.45, b, 0xd01868, { tex: 'none', roughness: 0.12 });
-    const voidCrown = mkMesh(gTorus(0.54, 0.05, 4, 8), 0xd460ff, 0, 1.82, 0.2, b, 0x8020d0, { tex: 'none' });
+
+    const crown = grp(b, 0, 1.81, 0.25);
+    mkMesh(gOcta(0.26, 0), 0xff3a88, 0, -0.01, 0.2, crown, 0xd01868, { tex: 'none', roughness: 0.12 });
+    const voidCrown = mkMesh(gTorus(0.54, 0.05, 4, 8), 0xd460ff, 0, 0.01, -0.05, crown, 0x8020d0, { tex: 'none' });
     voidCrown.rotation.x = Math.PI / 2;
+
+    const arms: THREE.Group[] = [];
+    const wings: THREE.Group[] = [];
     for (const d of [-1, 1]) {
-      // Spiked imperial shoulder pauldrons & clawed arms
-      mkMesh(gBox(0.52, 0.36, 0.56), 0xd99f26, d * 0.96, 0.56, 0.04, b, 0x5a3a00, METAL_GOLD).rotation.z = -d * 0.24;
-      mkMesh(gCyl(0.2, 0.16, 0.68, 5), 0x4d2172, d * 1.05, 0.02, 0.16, b, 0x2a1045, CLOTH_OPTS);
-      mkMesh(gCone(0.12, 0.32, 4), 0xffd23a, d * 1.05, -0.4, 0.22, b, 0x886600, METAL_GOLD).rotation.x = Math.PI;
-      // Wide bat-dragon wings with gold wing-claws
-      const wing = mkMesh(gBox(1.64, 0.1, 0.74), 0x8636cc, d * 1.28, 0.58, -0.34, b, 0x401070, CLOTH_OPTS);
+      const arm = grp(b, d * 0.96, 0.56, 0.04);
+      mkMesh(gBox(0.52, 0.36, 0.56), 0xd99f26, 0, 0, 0, arm, 0x5a3a00, METAL_GOLD).rotation.z = -d * 0.24;
+      mkMesh(gCyl(0.2, 0.16, 0.68, 5), 0x4d2172, d * 0.09, -0.54, 0.12, arm, 0x2a1045, CLOTH_OPTS);
+      mkMesh(gCone(0.12, 0.32, 4), 0xffd23a, d * 0.09, -0.96, 0.18, arm, 0x886600, METAL_GOLD).rotation.x = Math.PI;
+      arms.push(arm);
+
+      const wg = grp(b, d * 0.52, 0.58, -0.32);
+      const wing = mkMesh(gBox(1.64, 0.1, 0.74), 0x8636cc, d * 0.76, 0, -0.02, wg, 0x401070, CLOTH_OPTS);
       wing.rotation.z = d * 0.42;
       wing.rotation.y = -d * 0.34;
-      const spine = mkMesh(gBox(1.68, 0.085, 0.11), 0xffd23a, d * 1.28, 0.72, -0.02, b, 0x886600, METAL_GOLD);
+      const spine = mkMesh(gBox(1.68, 0.085, 0.11), 0xffd23a, d * 0.76, 0.14, 0.3, wg, 0x886600, METAL_GOLD);
       spine.rotation.z = d * 0.42;
       spine.rotation.y = -d * 0.34;
-      mkMesh(gCone(0.22, 1.28, 5), 0xffd23a, d * 0.44, 1.66, -0.05, b, 0x886600, METAL_GOLD).rotation.z = -d * 0.28;
-      mkMesh(gCone(0.12, 0.56, 4), 0xffd23a, d * 0.68, 1.76, -0.05, b, 0x886600, METAL_GOLD).rotation.z = -d * 0.65;
-      mkMesh(gOcta(0.15, 0), 0xff4060, d * 0.26, 1.08, 0.94, b, 0xcc1030, { tex: 'none' });
+      wings.push(wg);
     }
+
+    b.userData.anim = { kind: 3, head, lArm: arms[0], rArm: arms[1], lWing: wings[0], rWing: wings[1], tail, crown };
   }
 
   b.traverse((m) => {
@@ -1123,55 +1554,72 @@ export function buildMonsterMesh(zoneIdx: number, zoneColor: number, isElite: bo
   torso.scale.set(1.18, 1, 0.86);
   mkMesh(gBox(0.54, 0.34, 0.4), darkCol, 0, 0.68, 0.06, m, 0, CLOTH_OPTS);
   mkMesh(gBox(0.52, 0.1, 0.38), 0x362418, 0, 0.42, 0, m, 0, CLOTH_OPTS);
-  // Glowing demon chest core on Zone 2/3 or Elites
   if (z >= 2 || isElite) {
     mkMesh(gOcta(0.095, 0), isElite ? 0xffd23a : 0xff6820, 0, 0.7, 0.27, m, isElite ? 0xaa6600 : 0xcc3800, { tex: 'none' });
   }
 
-  // Dorsal spine ridges & segmented spiked tail
   for (let spIdx = 0; spIdx < 3; spIdx++) {
     const sp = mkMesh(gCone(0.055, 0.18 - spIdx * 0.02, 4), hornCol, 0, 0.84 - spIdx * 0.16, -0.28, m, hornEm, { tex: 'none' });
     sp.rotation.x = -Math.PI * 0.4;
   }
-  const tail = mkMesh(gCone(0.085, 0.48, 5), darkCol, 0, 0.32, -0.34, m, 0, CLOTH_OPTS);
+
+  const tailPivot = grp(m, 0, 0.38, -0.26);
+  const tail = mkMesh(gCone(0.085, 0.48, 5), darkCol, 0, -0.06, -0.08, tailPivot, 0, CLOTH_OPTS);
   tail.rotation.x = -Math.PI * 0.62;
 
-  // Faceted beast head + roaring jaw + twin fangs + glowing eyes
-  mkMesh(gDodeca(0.28, 0), col, 0, 1.12, 0.08, m, em, CLOTH_OPTS);
-  mkMesh(gBox(0.28, 0.14, 0.24), darkCol, 0, 0.99, 0.26, m, 0, CLOTH_OPTS);
+  const head = grp(m, 0, 0.96, 0.06);
+  mkMesh(gDodeca(0.28, 0), col, 0, 0.16, 0.02, head, em, CLOTH_OPTS);
+  mkMesh(gBox(0.28, 0.14, 0.24), darkCol, 0, 0.03, 0.2, head, 0, CLOTH_OPTS);
 
+  const legs: THREE.Group[] = [];
+  const arms: THREE.Group[] = [];
+  const wings: THREE.Group[] = [];
   for (const d of [-1, 1]) {
-    // Legs, shin plates & clawed feet
-    mkMesh(gCyl(0.11, 0.09, 0.38, 5), darkCol, d * 0.15, 0.21, 0, m, 0, CLOTH_OPTS);
-    mkMesh(gBox(0.19, 0.09, 0.26), 0x261d18, d * 0.15, 0.045, 0.04, m, 0, CLOTH_OPTS);
+    const leg = grp(m, d * 0.15, 0.4, 0);
+    mkMesh(gCyl(0.11, 0.09, 0.38, 5), darkCol, 0, -0.19, 0, leg, 0, CLOTH_OPTS);
+    mkMesh(gBox(0.19, 0.09, 0.26), 0x261d18, 0, -0.355, 0.04, leg, 0, CLOTH_OPTS);
+    legs.push(leg);
 
-    // Armored shoulder plates + arms + twin forearm claws
-    mkMesh(gIco(0.16, 0), darkCol, d * 0.39, 0.86, 0.02, m, 0, CLOTH_OPTS);
-    mkMesh(gCyl(0.088, 0.078, 0.38, 5), col, d * 0.42, 0.62, 0.05, m, em, CLOTH_OPTS);
-    mkMesh(gCone(0.06, 0.17, 4), hornCol, d * 0.42, 0.36, 0.08, m, hornEm, { tex: 'none' }).rotation.x = Math.PI * 0.88;
+    const arm = grp(m, d * 0.39, 0.86, 0.02);
+    mkMesh(gIco(0.16, 0), darkCol, 0, 0, 0, arm, 0, CLOTH_OPTS);
+    mkMesh(gCyl(0.088, 0.078, 0.38, 5), col, d * 0.03, -0.24, 0.03, arm, em, CLOTH_OPTS);
+    mkMesh(gCone(0.06, 0.17, 4), hornCol, d * 0.03, -0.5, 0.06, arm, hornEm, { tex: 'none' }).rotation.x = Math.PI * 0.88;
+    mkMesh(gCone(0.075, 0.22, 4), hornCol, d * 0.04, 0.17, 0, arm, hornEm, { tex: 'none' }).rotation.z = -d * 0.42;
+    if (z === 1) {
+      mkMesh(gBox(0.04, 0.28, 0.14), 0x60e8c0, d * 0.09, -0.26, -0.08, arm, 0x107058, CLOTH_OPTS).rotation.x = -0.35;
+    }
+    arms.push(arm);
 
-    // Shoulder spikes, jaw fangs, glowing beast eyes & Zone-themed horns
-    mkMesh(gCone(0.075, 0.22, 4), hornCol, d * 0.43, 1.03, 0.02, m, hornEm, { tex: 'none' }).rotation.z = -d * 0.42;
-    mkMesh(gCone(0.03, 0.09, 4), 0xffffff, d * 0.08, 1.07, 0.36, m, 0, { tex: 'none' }).rotation.x = Math.PI;
-    mkMesh(gOcta(0.058, 0), z === 1 ? 0x60ffda : 0xff4040, d * 0.12, 1.15, 0.31, m, z === 1 ? 0x10a080 : 0xa01818, { tex: 'none' });
+    mkMesh(gCone(0.03, 0.09, 4), 0xffffff, d * 0.08, 0.11, 0.3, head, 0, { tex: 'none' }).rotation.x = Math.PI;
+    mkMesh(gOcta(0.058, 0), z === 1 ? 0x60ffda : 0xff4040, d * 0.12, 0.19, 0.25, head, z === 1 ? 0x10a080 : 0xa01818, { tex: 'none' });
 
     if (z === 1) {
-      // Swept wind-blade ear fins & winglet blades on arms
-      mkMesh(gBox(0.24, 0.08, 0.03), 0x60e8c0, d * 0.34, 1.24, 0.02, m, 0x107058, CLOTH_OPTS).rotation.z = d * 0.45;
-      mkMesh(gBox(0.04, 0.28, 0.14), 0x60e8c0, d * 0.48, 0.6, -0.06, m, 0x107058, CLOTH_OPTS).rotation.x = -0.35;
+      mkMesh(gBox(0.24, 0.08, 0.03), 0x60e8c0, d * 0.34, 0.28, -0.04, head, 0x107058, CLOTH_OPTS).rotation.z = d * 0.45;
     } else if (z === 3) {
-      // Abyssal void horns + back bat-wing spikes
-      mkMesh(gCone(0.095, 0.42, 4), 0xd460ff, d * 0.22, 1.42, 0.04, m, 0x7010c0, { tex: 'none' }).rotation.z = -d * 0.26;
-      mkMesh(gBox(0.46, 0.06, 0.22), 0x6a28a0, d * 0.48, 0.84, -0.18, m, 0x301060, CLOTH_OPTS).rotation.z = d * 0.42;
+      mkMesh(gCone(0.095, 0.42, 4), 0xd460ff, d * 0.22, 0.46, -0.02, head, 0x7010c0, { tex: 'none' }).rotation.z = -d * 0.26;
+      const wg = grp(m, d * 0.28, 0.84, -0.18);
+      mkMesh(gBox(0.46, 0.06, 0.22), 0x6a28a0, d * 0.2, 0, 0, wg, 0x301060, CLOTH_OPTS).rotation.z = d * 0.42;
+      wings.push(wg);
     } else {
-      mkMesh(gCone(0.09, 0.36, 4), hornCol, d * 0.2, 1.38, 0.04, m, hornEm, { tex: 'none' }).rotation.z = -d * 0.28;
+      mkMesh(gCone(0.09, 0.36, 4), hornCol, d * 0.2, 0.42, -0.02, head, hornEm, { tex: 'none' }).rotation.z = -d * 0.28;
     }
   }
 
   if (isElite) {
-    const crest = mkMesh(gTorus(0.28, 0.032, 4, 8), 0xffd23a, 0, 1.42, -0.02, m, 0xaa7700, METAL_GOLD);
+    const crest = mkMesh(gTorus(0.28, 0.032, 4, 8), 0xffd23a, 0, 0.46, -0.08, head, 0xaa7700, METAL_GOLD);
     crest.rotation.x = Math.PI * 0.18;
   }
+
+  m.userData.anim = {
+    head,
+    lArm: arms[0],
+    rArm: arms[1],
+    lLeg: legs[0],
+    rLeg: legs[1],
+    tail: tailPivot,
+    lWing: wings[0],
+    rWing: wings[1],
+  };
 
   const blob = createBlobShadow(0.74);
   m.add(blob);

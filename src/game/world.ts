@@ -6,17 +6,23 @@ import {
   DEC,
   FN,
   HTF,
+  LEGACY_VILLAGER_NAMES,
   N4,
   NM,
-  VILLAGER_NAMES,
-  WORKER_ROLES,
+  VILLAGER_PREFIXES,
+  WORKER_CRAFTS,
+  WORKER_SPECIALTIES,
   ZN,
-  getWorkerRoleModifier,
+  computeWorkerSpecialty,
+  getWorkerCraftRank,
+  inferVillagerProfileFromName,
+  rollVillagerIdentity,
   rollWorkerStats,
+  type WorkerCraftKey,
 } from './constants';
 import { gBox, gCyl, gDodeca, gSph, grp, mkMesh, pbrMat } from './materials';
 import { buildBuildingMesh, buildResourceNode, buildResourcePileMesh, buildTavern } from './models/buildings';
-import { buildVillagerMesh } from './models/characters';
+import { buildVillagerMesh, setVillagerBackpack } from './models/characters';
 import { FxSystem } from './models/fx';
 import { buildFountainAndRiver, buildIslandCore, buildTileMesh } from './models/islands';
 import type {
@@ -24,7 +30,7 @@ import type {
   ResourceNode,
   TileCoord,
   VillagerEntity,
-  WorkerRolePolicy,
+  VillagerProfile,
   WorkerSaveData,
   WorkerStats,
 } from '../types/game';
@@ -149,7 +155,6 @@ export class WorldState {
   public pt = 1;
   public spT = 0;
   public masterPos: THREE.Vector3 | null = null;
-  public workerRolePolicy: WorkerRolePolicy = 'auto';
 
   private TV: { x: number; z: number; g: THREE.Group } | false | null = null;
   private OBC: ObstacleBox[] = [];
@@ -357,7 +362,7 @@ export class WorldState {
     }
   }
 
-  public keep(p: THREE.Vector3, m = 0.2): void {
+  public keep(p: THREE.Vector3, m = 0.16): void {
     let ti = Math.round(p.x + 3.5);
     let tj = Math.round(p.z + 3.5);
     if (!this.land[`${ti},${tj}`]) {
@@ -400,8 +405,8 @@ export class WorldState {
     p.x = cx + dx;
     p.z = cz + dz;
     if (this.onRiver(p.x, p.z)) {
-      const up = this.FZ - 0.32;
-      const dn = this.FZ + 0.32;
+      const up = this.FZ - 0.34;
+      const dn = this.FZ + 0.34;
       const uOk = !!this.onLand(p.x, up) && !this.onRiver(p.x, up);
       const dOk = !!this.onLand(p.x, dn) && !this.onRiver(p.x, dn);
       if (uOk && (!dOk || Math.abs(p.z - up) <= Math.abs(p.z - dn))) p.z = up;
@@ -411,6 +416,39 @@ export class WorldState {
         p.z = this.FZ;
       }
     }
+  }
+
+  public isWalkable(x: number, z: number, ra = 0.14, ignorePos?: { x: number; z: number }): boolean {
+    const ti = Math.round(x + 3.5);
+    const tj = Math.round(z + 3.5);
+    if (!this.land[`${ti},${tj}`]) return false;
+    const L = 0.34;
+    const dx = x - (ti - 3.5);
+    const dz = z - (tj - 3.5);
+    if (dx > L && !this.land[`${ti + 1},${tj}`]) return false;
+    if (dx < -L && !this.land[`${ti - 1},${tj}`]) return false;
+    if (dz > L && !this.land[`${ti},${tj + 1}`]) return false;
+    if (dz < -L && !this.land[`${ti},${tj - 1}`]) return false;
+    for (const [a, c] of [
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1],
+    ]) {
+      if (!this.land[`${ti + a},${tj + c}`] && this.land[`${ti + a},${tj}`] && this.land[`${ti},${tj + c}`]) {
+        if (dx * a > L && dz * c > L) return false;
+      }
+    }
+    if (this.onRiver(x, z, ra + 0.03)) return false;
+    const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
+    for (const o of OB) {
+      const pad =
+        ignorePos && Math.hypot(o[0] - ignorePos.x, o[1] - ignorePos.z) < 0.2 ? 0.04 : ra + 0.02;
+      if (Math.abs(x - o[0]) < o[2] + pad && Math.abs(z - o[1]) < o[3] + pad) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private isSpotOccupied(sx: number, sz: number, owner?: VillagerEntity, minDist = 0.36): boolean {
@@ -451,16 +489,21 @@ export class WorldState {
     const pool = f.length ? f : this.tl;
     let best = { x: pool[0].x, z: pool[0].z };
     let bestSpace = -1;
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < 14; k++) {
       const t = pick(pool);
       const sx = t.x + rnd(-0.22, 0.22);
       const sz = t.z + rnd(-0.22, 0.22);
-      if (!this.isSpotOccupied(sx, sz, undefined, 0.4)) return { x: sx, z: sz };
+      if (!this.isWalkable(sx, sz, 0.14)) continue;
+      if (!this.isSpotOccupied(sx, sz, undefined, 0.42)) return { x: sx, z: sz };
       const sp = this.nearestPeerDist(sx, sz);
       if (sp > bestSpace) {
         bestSpace = sp;
         best = { x: sx, z: sz };
       }
+    }
+    if (bestSpace >= 0) return best;
+    for (const t of pool) {
+      if (this.isWalkable(t.x, t.z, 0.14)) return { x: t.x, z: t.z };
     }
     return best;
   }
@@ -473,6 +516,13 @@ export class WorldState {
     owner?: VillagerEntity
   ): { x: number; z: number } {
     const isTaken = (sx: number, sz: number): boolean => this.isSpotOccupied(sx, sz, owner, 0.36);
+    const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
+    let minTargetR = off;
+    for (const o of OB) {
+      if (Math.hypot(o[0] - x, o[1] - z) < 0.2) {
+        minTargetR = Math.max(minTargetR, Math.max(o[2], o[3]) + 0.18);
+      }
+    }
 
     let best: { x: number; z: number } | null = null;
     let bestClearance = -1;
@@ -487,9 +537,9 @@ export class WorldState {
       const j = j0 + c;
       const k = `${i},${j}`;
       if (!this.land[k] || this.grid[k] || this.strm[k]) continue;
-      const sx = x + a * off;
-      const sz = z + c * off;
-      if (this.onRiver(sx, sz, 0.08)) continue;
+      const sx = x + a * minTargetR;
+      const sz = z + c * minTargetR;
+      if (!this.isWalkable(sx, sz, 0.12, { x, z })) continue;
       const d = Math.hypot(sx - p.x, sz - p.z);
       if (!isTaken(sx, sz) && d < bdFree) {
         bdFree = d;
@@ -503,22 +553,16 @@ export class WorldState {
     }
     if (bestFree) return bestFree;
 
-    // Try 3 radial rings around target so multiple workers/disciples stand side-by-side without overlapping
+    // Try 3 radial rings around target so multiple workers/disciples stand side-by-side in genuinely walkable spots
     for (let ring = 0; ring < 3; ring++) {
-      const rOff = off + ring * 0.22;
+      const rOff = minTargetR + ring * 0.24;
       const slots = ring === 0 ? 8 : 12;
       const angShift = (ownerIdx % slots) * ((Math.PI * 2) / slots);
       for (let k = 0; k < slots; k++) {
         const ang = (k / slots) * Math.PI * 2 + angShift + (ring % 2 ? Math.PI / slots : 0);
         const sx = x + Math.sin(ang) * rOff;
         const sz = z + Math.cos(ang) * rOff;
-        if (!this.onLand(sx, sz) || this.onRiver(sx, sz, 0.14)) continue;
-        const ti = Math.round(sx + 3.5);
-        const tj = Math.round(sz + 3.5);
-        const gk = this.grid[`${ti},${tj}`];
-        if (gk && (typeof gk !== 'object' || gk.t !== 26)) {
-          if (Math.abs(sx - x) < 0.48 && Math.abs(sz - z) < 0.48) continue;
-        }
+        if (!this.isWalkable(sx, sz, 0.12, { x, z })) continue;
         const d = Math.hypot(sx - p.x, sz - p.z);
         if (!isTaken(sx, sz) && d < bdFree) {
           bdFree = d;
@@ -534,9 +578,9 @@ export class WorldState {
     }
 
     if (best) return best;
-    const fx = x + (x > 0 ? -off : off);
+    const fx = x + (x > 0 ? -minTargetR : minTargetR);
     const fz = z;
-    return this.onLand(fx, fz) && !this.onRiver(fx, fz, 0.14) ? { x: fx, z: fz } : this.spot();
+    return this.isWalkable(fx, fz, 0.12, { x, z }) ? { x: fx, z: fz } : this.spot();
   }
 
   public edgeSpot(): { x: number; z: number; a: number } | null {
@@ -1002,15 +1046,51 @@ export class WorldState {
     return true;
   }
 
-  public addV(wk = 0): VillagerEntity {
+  private isValidPrefixedVillagerName(name?: string): boolean {
+    if (!name || LEGACY_VILLAGER_NAMES.includes(name)) return false;
+    return VILLAGER_PREFIXES.some((prefix) => name.startsWith(prefix));
+  }
+
+  private assignVillagerIdentity(fallbackIdx = 0): { name: string; profile: VillagerProfile } {
+    const used = new Set(this.vs.filter((q) => q.wk && q.name).map((q) => q.name!));
+    return rollVillagerIdentity(used, fallbackIdx);
+  }
+
+  private rebuildWorkerMesh(v: VillagerEntity, existingIdx = 0): void {
+    if (!v.wk || !v.m) return;
+    const pos = v.m.position.clone();
+    const rotY = v.m.rotation.y;
+    this.scene.remove(v.m);
+    const { g, u } = buildVillagerMesh(1, existingIdx, v.wStats?.specialty || 'novice', v.profile);
+    g.userData = u;
+    g.position.copy(pos);
+    g.rotation.y = rotY;
+    this.scene.add(g);
+    v.m = g;
+  }
+
+  public addV(wk = 0, savedWorker?: WorkerSaveData): VillagerEntity {
     const existingWk = this.vs.filter((q) => q.wk).length;
-    const role = wk ? [2, 1, 0, 2, 2, 1, 0, 2, 2, 0][existingWk % 10] : -1;
-    const { g, u } = buildVillagerMesh(wk, role, existingWk);
+    let identity: { name: string; profile: VillagerProfile } | null = null;
+    if (wk) {
+      if (savedWorker && this.isValidPrefixedVillagerName(savedWorker.name)) {
+        const name = savedWorker.name!;
+        const profile =
+          savedWorker.profile ||
+          inferVillagerProfileFromName(name) ||
+          this.assignVillagerIdentity(existingWk).profile;
+        identity = { name, profile };
+      } else {
+        identity = this.assignVillagerIdentity(existingWk);
+      }
+    }
+    const initSpec = savedWorker?.wStats?.specialty || 'novice';
+    const { g, u } = buildVillagerMesh(wk, existingWk, initSpec, identity?.profile);
     const sp0 = this.spot();
     g.userData = u;
     g.position.set(sp0.x, 0, sp0.z);
     this.scene.add(g);
-    const rolled = wk ? rollWorkerStats(role, existingWk) : null;
+    const rolled = wk ? rollWorkerStats(existingWk) : null;
     const v: VillagerEntity = {
       m: g,
       tx: g.position.x,
@@ -1020,8 +1100,8 @@ export class WorldState {
       n: 0,
       ph: rnd(0, 6),
       wk: wk ? 1 : 0,
-      role,
-      name: wk ? VILLAGER_NAMES[existingWk % VILLAGER_NAMES.length] : undefined,
+      name: identity?.name,
+      profile: identity?.profile,
       stamina: rolled ? rolled.maxStamina : undefined,
       maxStamina: rolled ? rolled.maxStamina : undefined,
       tired: false,
@@ -1032,25 +1112,54 @@ export class WorldState {
     return v;
   }
 
+  public getWorkerCraftProficiency(v: VillagerEntity, craft: WorkerCraftKey): {
+    exp: number;
+    lv: number;
+    spdBonus: number;
+    yieldBonus: number;
+  } {
+    const ws = v.wStats;
+    const exp =
+      !ws
+        ? 0
+        : craft === 'farm'
+        ? ws.expFarm ?? 0
+        : craft === 'build'
+        ? ws.expBuild ?? 0
+        : craft === 'wood'
+        ? ws.expWood ?? 0
+        : ws.expMine ?? 0;
+    const r = getWorkerCraftRank(exp);
+    return { exp, lv: r.lv, spdBonus: r.spdBonus, yieldBonus: r.yieldBonus };
+  }
+
   public recomputeWorkerStats(v: VillagerEntity, preserveStamRatio = true): void {
     if (!v.wk || !v.wStats) return;
     const ws = v.wStats;
-    const rm = getWorkerRoleModifier(v.role);
-    if (ws.baseGatherSpd == null) ws.baseGatherSpd = +(ws.gatherSpd - rm.gather).toFixed(2);
-    if (ws.baseBuildSpd == null) ws.baseBuildSpd = +(ws.buildSpd - rm.build).toFixed(2);
-    if (ws.baseMoveSpd == null) ws.baseMoveSpd = +(ws.moveSpd - rm.move).toFixed(2);
-    if (ws.baseEndurance == null) ws.baseEndurance = +(ws.endurance - rm.end).toFixed(2);
-    if (ws.baseYield == null) ws.baseYield = Math.max(0, ws.yieldBonus - rm.yieldB);
+    if (ws.baseGatherSpd == null) ws.baseGatherSpd = +Math.max(0.85, ws.gatherSpd - (ws.trainGather ?? 0)).toFixed(2);
+    if (ws.baseBuildSpd == null) ws.baseBuildSpd = +Math.max(0.85, ws.buildSpd - (ws.trainBuild ?? 0)).toFixed(2);
+    if (ws.baseMoveSpd == null) ws.baseMoveSpd = +Math.max(0.85, ws.moveSpd - (ws.trainMove ?? 0)).toFixed(2);
+    if (ws.baseEndurance == null) ws.baseEndurance = +Math.max(0.85, ws.endurance - (ws.trainEndurance ?? 0)).toFixed(2);
+    if (ws.baseYield == null) ws.baseYield = Math.max(0, ws.yieldBonus - (ws.trainYield ?? 0));
     ws.trainGather = ws.trainGather ?? 0;
     ws.trainBuild = ws.trainBuild ?? 0;
     ws.trainMove = ws.trainMove ?? 0;
     ws.trainEndurance = ws.trainEndurance ?? 0;
+    ws.expFarm = ws.expFarm ?? 0;
+    ws.expBuild = ws.expBuild ?? 0;
+    ws.expWood = ws.expWood ?? 0;
+    ws.expMine = ws.expMine ?? 0;
 
-    ws.gatherSpd = +Math.max(0.75, ws.baseGatherSpd + rm.gather + ws.trainGather).toFixed(2);
-    ws.buildSpd = +Math.max(0.75, ws.baseBuildSpd + rm.build + ws.trainBuild).toFixed(2);
-    ws.moveSpd = +Math.max(0.82, ws.baseMoveSpd + rm.move + ws.trainMove).toFixed(2);
-    ws.endurance = +Math.max(0.82, ws.baseEndurance + rm.end + ws.trainEndurance).toFixed(2);
-    ws.yieldBonus = Math.max(0, ws.baseYield + rm.yieldB);
+    const spec = computeWorkerSpecialty(ws);
+    ws.specialty = spec.specialty;
+    ws.specialtyLv = spec.specialtyLv;
+    ws.trainYield = spec.specialtyLv >= 3 ? 2 : spec.specialtyLv >= 2 ? 1 : 0;
+
+    ws.gatherSpd = +Math.max(0.8, ws.baseGatherSpd + ws.trainGather).toFixed(2);
+    ws.buildSpd = +Math.max(0.8, ws.baseBuildSpd + ws.trainBuild).toFixed(2);
+    ws.moveSpd = +Math.max(0.85, ws.baseMoveSpd + ws.trainMove).toFixed(2);
+    ws.endurance = +Math.max(0.85, ws.baseEndurance + ws.trainEndurance).toFixed(2);
+    ws.yieldBonus = Math.max(0, ws.baseYield + ws.trainYield);
 
     const oldMax = v.maxStamina || 100;
     const ratio = preserveStamRatio && oldMax > 0 ? Math.max(0, Math.min(1, (v.stamina ?? oldMax) / oldMax)) : null;
@@ -1058,6 +1167,8 @@ export class WorldState {
     if (ratio !== null) v.stamina = Math.round(v.maxStamina * ratio);
     else if (v.stamina == null) v.stamina = v.maxStamina;
     else v.stamina = Math.min(v.maxStamina, v.stamina);
+
+    setVillagerBackpack(v.m?.userData as Record<string, any> | undefined, ws.specialty);
   }
 
   public getWorkerSpeedFactor(v: VillagerEntity): number {
@@ -1067,41 +1178,77 @@ export class WorldState {
     return stam <= maxSt * 0.25 ? 0.8 : 1;
   }
 
-  public grantWorkerTraining(v: VillagerEntity, kind: 'trip' | 'build'): void {
+  public grantWorkerTraining(v: VillagerEntity, craft: WorkerCraftKey, expGain?: number, silentPop = false): void {
     if (!v.wk || !v.wStats) return;
     const ws = v.wStats;
     const p = v.m.position;
-    if (kind === 'trip') {
-      ws.trainGather = +Math.min(0.25, (ws.trainGather ?? 0) + 0.008).toFixed(3);
-      ws.trainMove = +Math.min(0.18, (ws.trainMove ?? 0) + 0.005).toFixed(3);
-      if (ws.trips > 0 && ws.trips % 3 === 0) {
-        ws.trainEndurance = +Math.min(0.22, (ws.trainEndurance ?? 0) + 0.01).toFixed(3);
-      }
-      if (ws.trips > 0 && ws.trips % 5 === 0) {
-        this.cb.pop(p.x, p.z, '📈 +ฝึกฝน');
-      }
+    const prevSpec = ws.specialty || 'novice';
+    const prevCraftLv = this.getWorkerCraftProficiency(v, craft).lv;
+    const gain = expGain ?? (craft === 'build' ? 22 : 12);
+
+    if (craft === 'farm') {
+      ws.expFarm = (ws.expFarm ?? 0) + gain;
+      ws.trainGather = +Math.min(0.45, (ws.trainGather ?? 0) + gain * 0.0011).toFixed(3);
+      ws.trainEndurance = +Math.min(0.36, (ws.trainEndurance ?? 0) + gain * 0.0007).toFixed(3);
+      ws.trainMove = +Math.min(0.3, (ws.trainMove ?? 0) + gain * 0.0004).toFixed(3);
+    } else if (craft === 'build') {
+      ws.expBuild = (ws.expBuild ?? 0) + gain;
+      ws.trainBuild = +Math.min(0.55, (ws.trainBuild ?? 0) + gain * 0.0014).toFixed(3);
+      ws.trainEndurance = +Math.min(0.36, (ws.trainEndurance ?? 0) + gain * 0.0007).toFixed(3);
+      ws.trainMove = +Math.min(0.3, (ws.trainMove ?? 0) + gain * 0.0003).toFixed(3);
+    } else if (craft === 'wood') {
+      ws.expWood = (ws.expWood ?? 0) + gain;
+      ws.trainGather = +Math.min(0.45, (ws.trainGather ?? 0) + gain * 0.0011).toFixed(3);
+      ws.trainMove = +Math.min(0.3, (ws.trainMove ?? 0) + gain * 0.0006).toFixed(3);
+      ws.trainEndurance = +Math.min(0.36, (ws.trainEndurance ?? 0) + gain * 0.0007).toFixed(3);
     } else {
-      ws.trainBuild = +Math.min(0.32, (ws.trainBuild ?? 0) + 0.03).toFixed(3);
-      ws.trainEndurance = +Math.min(0.22, (ws.trainEndurance ?? 0) + 0.012).toFixed(3);
-      this.cb.pop(p.x, p.z, '📈 +ชำนาญสร้าง');
+      ws.expMine = (ws.expMine ?? 0) + gain;
+      ws.trainGather = +Math.min(0.45, (ws.trainGather ?? 0) + gain * 0.0011).toFixed(3);
+      ws.trainEndurance = +Math.min(0.36, (ws.trainEndurance ?? 0) + gain * 0.001).toFixed(3);
+      ws.trainMove = +Math.min(0.3, (ws.trainMove ?? 0) + gain * 0.0005).toFixed(3);
     }
+
     this.recomputeWorkerStats(v, true);
+
+    const newSpec = ws.specialty || 'novice';
+    const newRank = getWorkerCraftRank(this.getWorkerCraftProficiency(v, craft).exp);
+    if (newSpec !== prevSpec) {
+      const specMeta = WORKER_SPECIALTIES[newSpec];
+      this.fx.burst(p.x, 0.72, p.z, 0xffe08a, 10, 1.35, 0.06);
+      this.cb.pop(p.x, p.z, `🎒 ${specMeta.icon} ชำนาญ${specMeta.name}!`);
+      this.cb.toast(`🎒 ${v.name || 'ชาวบ้าน'} ฝึกฝนจนชำนาญ${specMeta.name} ได้รับ${specMeta.packName}!`);
+    } else if (newRank.lv > prevCraftLv) {
+      const craftMeta = WORKER_CRAFTS.find((c) => c.key === craft);
+      this.fx.burst(p.x, 0.65, p.z, 0x8ef078, 8, 1.1, 0.05);
+      this.cb.pop(p.x, p.z, `🌟 ${newRank.title}${craftMeta?.shortLabel || ''}`);
+    } else if (!silentPop && ((craft === 'build' && gain >= 15) || (ws.trips > 0 && ws.trips % 4 === 0))) {
+      const craftMeta = WORKER_CRAFTS.find((c) => c.key === craft);
+      this.cb.pop(p.x, p.z, `📈 ${craftMeta?.icon || ''} +ชำนาญ`);
+    }
   }
 
   public ensureWorkerStats(v: VillagerEntity): WorkerStats {
     if (!v.wStats || !v.maxStamina) {
       const idx = Math.max(0, this.vs.indexOf(v));
-      const rolled = rollWorkerStats(v.role, idx);
+      const rolled = rollWorkerStats(idx);
       v.wStats = v.wStats || rolled.wStats;
       v.maxStamina = v.maxStamina || rolled.maxStamina;
       if (v.stamina == null) v.stamina = v.maxStamina;
     }
-    if (v.wk && !v.name) {
+    if (v.wk) {
       const wkIdx = Math.max(
         0,
         this.vs.filter((q) => q.wk).indexOf(v)
       );
-      v.name = VILLAGER_NAMES[wkIdx % VILLAGER_NAMES.length];
+      if (!this.isValidPrefixedVillagerName(v.name)) {
+        const id = this.assignVillagerIdentity(wkIdx);
+        v.name = id.name;
+        v.profile = id.profile;
+        this.rebuildWorkerMesh(v, wkIdx);
+      } else if (!v.profile) {
+        v.profile = inferVillagerProfileFromName(v.name!) || this.assignVillagerIdentity(wkIdx).profile;
+        this.rebuildWorkerMesh(v, wkIdx);
+      }
     }
     if (v.wk) this.recomputeWorkerStats(v, false);
     if (v.stamina == null) v.stamina = v.maxStamina;
@@ -1110,11 +1257,24 @@ export class WorldState {
 
   public applyWorkerSave(v: VillagerEntity, saved?: WorkerSaveData): void {
     if (!v.wk || !saved) return;
-    if (saved.role != null && saved.role !== v.role) {
-      this.setWorkerRole(v, saved.role, true);
+    const wkIdx = Math.max(
+      0,
+      this.vs.filter((q) => q.wk).indexOf(v)
+    );
+    let needRebuild = false;
+    if (this.isValidPrefixedVillagerName(saved.name)) {
+      const nextProfile = saved.profile || inferVillagerProfileFromName(saved.name!) || v.profile;
+      if (v.name !== saved.name || (saved.profile && v.profile !== saved.profile)) {
+        needRebuild = v.profile !== nextProfile;
+      }
+      v.name = saved.name;
+      v.profile = nextProfile;
+    } else {
+      const id = this.assignVillagerIdentity(wkIdx);
+      v.name = id.name;
+      v.profile = id.profile;
+      needRebuild = true;
     }
-    if (saved.name) v.name = saved.name;
-    v.roleLocked = !!saved.roleLocked;
     if (saved.wStats) {
       v.wStats = { ...saved.wStats };
     }
@@ -1124,136 +1284,10 @@ export class WorldState {
     if (saved.stamina != null) {
       v.stamina = Math.max(0, Math.min(v.maxStamina || 100, saved.stamina));
     }
+    if (needRebuild) this.rebuildWorkerMesh(v, wkIdx);
     this.recomputeWorkerStats(v, false);
     v.tired = !!saved.tired;
     v.manualRest = !!saved.manualRest;
-  }
-
-  public pickNeededWorkerRole(excludeV?: VillagerEntity): { role: number; reason: string } | null {
-    const workers = this.vs.filter((u) => u.wk);
-    if (workers.length < 2) return null;
-    const counts = [0, 0, 0];
-    for (const u of workers) {
-      if (u === excludeV) continue;
-      if (u.role >= 0 && u.role <= 2) counts[u.role]++;
-    }
-    const curRole = excludeV?.role ?? -1;
-    // 1. Active building needs up to 2 builders
-    if (this.job && counts[1] < Math.min(2, workers.length)) {
-      if (curRole !== 1) return { role: 1, reason: 'มีงานก่อสร้าง/อัปเกรดรอช่างอยู่' };
-      return null;
-    }
-    // 2. Low food supply needs a farmer
-    if (this.food < 8 && counts[0] === 0 && curRole !== 0) {
-      return { role: 0, reason: 'เสบียงอาหารเริ่มเหลือน้อย' };
-    }
-    // 3. Low raw resources with active job or low stockpile needs gatherers
-    const minMat = Math.min(this.wood, this.stone, this.dirt, this.water);
-    if (minMat < 10 && counts[2] < Math.max(1, Math.floor(workers.length / 2)) && curRole !== 2) {
-      return { role: 2, reason: 'ทรัพยากรในคลังเริ่มลดลง' };
-    }
-    // 4. Rebalance overly crowded role when at least 3 workers exist
-    if (workers.length >= 3 && curRole >= 0 && curRole <= 2 && counts[curRole] >= Math.ceil(workers.length * 0.5)) {
-      if (counts[2] === 0) return { role: 2, reason: 'สำนักยังไม่มีสายเก็บเกี่ยว' };
-      if (counts[1] === 0) return { role: 1, reason: 'เตรียมพร้อมช่างก่อสร้างประจำสำนัก' };
-      if (counts[0] === 0 && this.food < 25) return { role: 0, reason: 'ช่วยเสริมสายเพาะปลูก' };
-    }
-    return null;
-  }
-
-  public setWorkerRolePolicy(policy: WorkerRolePolicy): void {
-    this.workerRolePolicy = policy;
-    if (policy === 'locked') {
-      for (const v of this.vs) {
-        if (v.wk && v.roleReq) {
-          v.roleReq = null;
-          v.roleReqCd = 15;
-        }
-      }
-    }
-  }
-
-  public toggleWorkerLock(v: VillagerEntity): void {
-    if (!v.wk) return;
-    v.roleLocked = !v.roleLocked;
-    if (v.roleLocked && v.roleReq) {
-      v.roleReq = null;
-    }
-    const p = v.m.position;
-    this.cb.pop(p.x, p.z, v.roleLocked ? '🔒 ล็อกสาย' : '🔓 ปลดล็อกสาย');
-  }
-
-  public approveWorkerRoleReq(v: VillagerEntity, chosenRole?: number): void {
-    if (!v.wk) return;
-    const role = chosenRole != null ? chosenRole : v.roleReq?.targetRole ?? v.role;
-    v.roleReq = null;
-    v.roleReqCd = 38;
-    if (role !== v.role) {
-      this.setWorkerRole(v, role, false);
-    } else {
-      const p = v.m.position;
-      this.cb.pop(p.x, p.z, '✅ คงสายเดิม');
-    }
-  }
-
-  public declineWorkerRoleReq(v: VillagerEntity): void {
-    if (!v.wk || !v.roleReq) return;
-    v.roleReq = null;
-    v.roleReqCd = 42;
-    const p = v.m.position;
-    this.cb.pop(p.x, p.z, '🙇 รับทราบครับ/ค่ะ');
-  }
-
-  public setWorkerRole(v: VillagerEntity, newRole: number, silent = false): void {
-    if (!v.wk || newRole < 0 || newRole > 2 || v.role === newRole) return;
-    v.role = newRole;
-    v.roleReq = null;
-    this.ensureWorkerStats(v);
-    this.recomputeWorkerStats(v, true);
-    if (!silent) {
-      // Clear current non-carry assignment so worker adopts the new role immediately
-      if (this.job && v.job && this.job === v.job) {
-        this.job.savedW = v.w;
-        if (v.sc) {
-          this.scene.remove(v.sc);
-          v.sc = null;
-        }
-        v.job = null;
-        v.w = v.n = 0;
-      }
-      if (!v.carry) {
-        v.task = null;
-        v.pk = null;
-        v.fe = null;
-        v.w = v.n = 0;
-      }
-    }
-    const wkIdx = Math.max(
-      0,
-      this.vs.filter((q) => q.wk).indexOf(v)
-    );
-    const oldM = v.m;
-    const oldPos = oldM.position.clone();
-    const oldRotY = oldM.rotation.y;
-    const carryMesh = v.carry?.m as THREE.Object3D | undefined;
-    if (carryMesh && oldM.userData?.b) {
-      oldM.userData.b.remove(carryMesh);
-    }
-    const { g, u } = buildVillagerMesh(1, newRole, wkIdx);
-    g.userData = u;
-    g.position.copy(oldPos);
-    g.rotation.y = oldRotY;
-    if (carryMesh && u.b) {
-      u.b.add(carryMesh);
-    }
-    this.scene.remove(oldM);
-    this.scene.add(g);
-    v.m = g;
-    v.sk = undefined;
-    if (!silent) {
-      const rMeta = WORKER_ROLES[newRole];
-      this.cb.pop(oldPos.x, oldPos.z, rMeta ? `${rMeta.icon} ${rMeta.name}` : '🔨');
-    }
   }
 
   public toggleWorkerRest(v: VillagerEntity): void {
@@ -1273,7 +1307,6 @@ export class WorldState {
       this.cb.pop(p.x, p.z, '💪 พร้อมลุย!');
     } else {
       v.manualRest = true;
-      v.roleReq = null;
       if (this.job && v.job && this.job === v.job) {
         this.job.savedW = v.w;
         if (v.sc) {
@@ -1305,7 +1338,7 @@ export class WorldState {
       p.set(q.x, 0, q.z);
       this.fx.wave(p.x, p.z, 0xffe08a, 0.9);
       this.fx.burst(p.x, 0.5, p.z, 0xffe08a, 8, 1.2, 0.07);
-      this.cb.toast(wk ? '🏠 คนงานสำนักคนใหม่ย้ายเข้ามา!' : '🏠 ศิษย์เอกคนใหม่ย้ายเข้ามา!');
+      this.cb.toast(wk ? `🏠 ชาวบ้าน "${v.name}" ย้ายเข้ามาช่วยงานสำนัก!` : '🏠 ศิษย์เอกคนใหม่ย้ายเข้ามา!');
     } else {
       const q = okPt(this.BX + 0.78, this.BZ + 0.4)
         ? { x: this.BX + 0.78, z: this.BZ + 0.4 }
@@ -1313,7 +1346,7 @@ export class WorldState {
       p.set(q.x, 0, q.z);
       this.fx.wave(p.x, p.z, 0xffe08a, 0.9);
       this.fx.burst(p.x, 0.5, p.z, 0xffe08a, 8, 1.2, 0.07);
-      this.cb.toast(wk ? '🧑‍🌾 คนงานสำนักมาถึงแล้ว' : '🏯 ศิษย์เอกคนใหม่เดินออกจากสำนัก!');
+      this.cb.toast(wk ? `🧑‍🌾 ชาวบ้าน "${v.name}" เดินทางมาถึงสำนักแล้ว` : '🏯 ศิษย์เอกคนใหม่เดินออกจากสำนัก!');
     }
     v.tx = p.x;
     v.tz = p.z;
@@ -1705,7 +1738,8 @@ export class WorldState {
     let bd = 1e9;
     for (const v of this.vs) {
       if (v.wk && !v.job && !v.rest && !v.tired && !v.manualRest) {
-        const d = Math.hypot(v.m.position.x - j.x, v.m.position.z - j.z) - (v.role === 1 ? 4 : 0);
+        const buildAffinity = ((v.wStats?.buildSpd ?? 1) - 1) * 4 + (v.wStats?.specialty === 'build' ? 2.5 : 0);
+        const d = Math.hypot(v.m.position.x - j.x, v.m.position.z - j.z) - buildAffinity;
         if (d < bd) {
           bd = d;
           bv = v;
@@ -1839,7 +1873,7 @@ export class WorldState {
     }
   }
 
-  public sepPoint(p: THREE.Vector3, ra = 0.16, avoidActors = false): void {
+  public sepPoint(p: THREE.Vector3, ra = 0.14, avoidActors = false): void {
     const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
     if (avoidActors) {
       for (let i = 0; i < this.vs.length; i++) {
@@ -1853,10 +1887,10 @@ export class WorldState {
         if (d < minD) {
           if (d < 1e-4) {
             const ang = i * 2.1;
-            p.x += Math.sin(ang) * minD * 0.5;
-            p.z += Math.cos(ang) * minD * 0.5;
+            p.x += Math.sin(ang) * minD * 0.35;
+            p.z += Math.cos(ang) * minD * 0.35;
           } else {
-            const push = (minD - d) * 0.4;
+            const push = Math.min(0.06, (minD - d) * 0.35);
             p.x += (dx / d) * push;
             p.z += (dz / d) * push;
           }
@@ -1864,13 +1898,13 @@ export class WorldState {
       }
     }
     for (const o of OB) this.pushBox(p, ra, o);
-    this.keep(p, ra);
+    this.keep(p, Math.max(0.14, ra));
     this.solid(p, ra, OB);
-    if (this.onRiver(p.x, p.z)) this.keep(p, ra);
+    if (this.onRiver(p.x, p.z)) this.keep(p, Math.max(0.14, ra));
   }
 
   public sepAll(): void {
-    const OB = (this.OBC = this.obsList());
+    const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
     const Ls: [THREE.Vector3 & { ghost?: number }, number, boolean][] = [];
     for (const v of this.vs) {
       if (!v.hold && !((v.drop || 0) > 0)) {
@@ -1878,9 +1912,8 @@ export class WorldState {
       }
     }
 
-    // Pairwise person-to-person separation on Sect Island:
-    // Stationary / busy workers & trainees hold their spot; walking passersby yield 100% around them.
-    const minActorDist = 0.36;
+    // Gentle pairwise separation on Sect Island: stationary actors keep their seat, passersby glide around smoothly
+    const minActorDist = 0.34;
     for (let i = 0; i < Ls.length; i++) {
       const [a, , aBusy] = Ls[i];
       for (let j = i + 1; j < Ls.length; j++) {
@@ -1900,7 +1933,7 @@ export class WorldState {
             nx = dx / d;
             nz = dz / d;
           }
-          const gap = reqD - d;
+          const gap = Math.min(0.08, (reqD - d) * 0.55);
           if (aBusy && !bBusy) {
             b.x -= nx * gap;
             b.z -= nz * gap;
@@ -1908,7 +1941,7 @@ export class WorldState {
             a.x += nx * gap;
             a.z += nz * gap;
           } else {
-            const push = gap * (aBusy && bBusy ? 0.25 : 0.5);
+            const push = gap * (aBusy && bBusy ? 0.3 : 0.5);
             a.x += nx * push;
             a.z += nz * push;
             b.x -= nx * push;
@@ -1916,19 +1949,18 @@ export class WorldState {
           }
         }
       }
-      // Also keep villagers/disciples from overlapping Master
       if (this.masterPos) {
         const dx = a.x - this.masterPos.x;
         const dz = a.z - this.masterPos.z;
         const d = Math.hypot(dx, dz);
-        const minMasterDist = 0.38;
+        const minMasterDist = 0.36;
         if (d < minMasterDist) {
           if (d < 1e-4) {
             const ang = (i * 2.1) % (Math.PI * 2);
-            a.x += Math.sin(ang) * minMasterDist;
-            a.z += Math.cos(ang) * minMasterDist;
+            a.x += Math.sin(ang) * 0.08;
+            a.z += Math.cos(ang) * 0.08;
           } else {
-            const push = minMasterDist - d;
+            const push = Math.min(0.08, (minMasterDist - d) * 0.5);
             a.x += (dx / d) * push;
             a.z += (dz / d) * push;
           }
@@ -1944,16 +1976,19 @@ export class WorldState {
         for (const o of this.OW) this.pushBox(a, ra, o);
       }
     }
-    for (const [a] of Ls) this.keep(a);
+    for (const [a] of Ls) this.keep(a, 0.16);
     for (const [a, ra] of Ls) this.solid(a, ra, (a.ghost || 0) > 0 ? this.OW : OB);
-    for (const [a] of Ls) if (this.onRiver(a.x, a.z)) this.keep(a);
+    for (const [a] of Ls) if (this.onRiver(a.x, a.z)) this.keep(a, 0.16);
   }
 
   private crossRiverX(p: THREE.Vector3, tx: number, tz: number, ra: number): number | null {
-    if (Math.abs(p.z - this.FZ) <= 0.12 || (p.z - this.FZ) * (tz - this.FZ) >= 0) return null;
-    const f = (this.FZ - p.z) / (tz - p.z);
+    const crossOpposite = (p.z - this.FZ) * (tz - this.FZ) < 0;
+    const onApproach = Math.abs(p.z - this.FZ) < 0.45 && Math.abs(tz - this.FZ) > 0.25;
+    if (!crossOpposite && !onApproach) return null;
+    const denom = tz - p.z;
+    const f = Math.abs(denom) > 1e-4 ? Math.max(0, Math.min(1, (this.FZ - p.z) / denom)) : 0.5;
     const xc = p.x + (tx - p.x) * f;
-    if (!this.onRiver(xc, this.FZ, ra * 0.5)) return null;
+    if (!this.onRiver(xc, this.FZ, ra * 0.6)) return null;
     const cs: number[] = [];
     for (const b of this.bl) if (b.t === 26 && !b.dead) cs.push(b.x);
     for (let k = 1; k <= 4; k++) {
@@ -1976,26 +2011,86 @@ export class WorldState {
     return bx;
   }
 
-  public steer(p: any, ux: number, uz: number, ra: number, d: number, land: boolean): [number, number] {
-    const tx0 = p.x + ux * d;
-    const tz0 = p.z + uz * d;
+  public steer(
+    p: any,
+    ux: number,
+    uz: number,
+    ra: number,
+    d: number,
+    land: boolean,
+    targetX?: number,
+    targetZ?: number,
+    dt = 0.016,
+    actorSelf?: VillagerEntity
+  ): [number, number] {
+    const tx0 = targetX ?? p.x + ux * d;
+    const tz0 = targetZ ?? p.z + uz * d;
     const cx = this.crossRiverX(p, tx0, tz0, ra);
-    if (cx != null && Math.hypot(cx - p.x, this.FZ - p.z) > 0.25) {
+    if (cx != null) {
+      const exitZ = this.FZ + (tz0 >= this.FZ ? 0.44 : -0.44);
       const dx = cx - p.x;
-      const dz = this.FZ - p.z;
+      const dz = Math.abs(p.x - cx) < 0.28 ? exitZ - p.z : this.FZ - p.z;
       const l = Math.hypot(dx, dz) || 1;
       ux = dx / l;
       uz = dz / l;
     }
+
+    // Gentle tangential + repulsive steering around neighboring actors on Sect Island
+    if (d > 0.34) {
+      let pax = 0;
+      let paz = 0;
+      const avoidR = 0.48;
+      for (let i = 0; i < this.vs.length; i++) {
+        const u = this.vs[i];
+        if (u === actorSelf || u.hold || (u.drop || 0) > 0) continue;
+        const up = u.m.position;
+        if (Math.hypot(up.x - tx0, up.z - tz0) < 0.28) continue;
+        const adx = p.x - up.x;
+        const adz = p.z - up.z;
+        const ad = Math.hypot(adx, adz);
+        if (ad > 1e-4 && ad < avoidR) {
+          const w = ((avoidR - ad) / avoidR) * (u._mv ? 0.55 : 0.9);
+          const rx = adx / ad;
+          const rz = adz / ad;
+          // Push slightly outward + slide tangentially along the side matching current heading
+          const side = ux * -rz + uz * rx >= 0 ? 1 : -1;
+          pax += (rx * 0.65 - rz * side * 0.55) * w;
+          paz += (rz * 0.65 + rx * side * 0.55) * w;
+        }
+      }
+      if (actorSelf && this.masterPos && Math.hypot(this.masterPos.x - tx0, this.masterPos.z - tz0) >= 0.3) {
+        const adx = p.x - this.masterPos.x;
+        const adz = p.z - this.masterPos.z;
+        const ad = Math.hypot(adx, adz);
+        if (ad > 1e-4 && ad < 0.5) {
+          const w = ((0.5 - ad) / 0.5) * 0.95;
+          const rx = adx / ad;
+          const rz = adz / ad;
+          const side = ux * -rz + uz * rx >= 0 ? 1 : -1;
+          pax += (rx * 0.65 - rz * side * 0.55) * w;
+          paz += (rz * 0.65 + rx * side * 0.55) * w;
+        }
+      }
+      if (pax !== 0 || paz !== 0) {
+        const ax = ux + pax;
+        const az = uz + paz;
+        const al = Math.hypot(ax, az);
+        if (al > 1e-4) {
+          ux = ax / al;
+          uz = az / al;
+        }
+      }
+    }
+
     const a0 = Math.atan2(ux, uz);
-    const L = Math.min(ra + 0.56, d < 1.0 ? Math.max(0.24, d * 0.88) : ra + 0.56);
+    const L = Math.min(ra + 0.6, d < 1.0 ? Math.max(0.26, d * 0.88) : ra + 0.6);
     if (p.ss == null) p.ss = Math.random() < 0.5 ? -1 : 1;
     const checkBuildings = !(p.ghost > 0);
     const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
     const bk = (a: number) => {
       const sx = Math.sin(a);
       const sz = Math.cos(a);
-      for (const distScale of [0.28, 0.62, 1]) {
+      for (const distScale of [0.3, 0.64, 1]) {
         const x = p.x + sx * L * distScale;
         const z = p.z + sz * L * distScale;
         if (land && !this.onLand(x, z)) return true;
@@ -2003,11 +2098,10 @@ export class WorldState {
         for (const o of this.OW) if (Math.abs(x - o[0]) < o[2] + ra && Math.abs(z - o[1]) < o[3] + ra) return true;
         if (checkBuildings) {
           for (const o of OB) {
-            // Only allow stepping toward target if the target itself sits inside/on the edge and actor is right beside it
             if (
-              Math.abs(tx0 - o[0]) < o[2] + ra * 0.75 &&
-              Math.abs(tz0 - o[1]) < o[3] + ra * 0.75 &&
-              Math.hypot(p.x - tx0, p.z - tz0) <= Math.max(o[2], o[3]) + ra + 0.22
+              Math.abs(tx0 - o[0]) < o[2] + ra * 0.85 &&
+              Math.abs(tz0 - o[1]) < o[3] + ra * 0.85 &&
+              Math.hypot(p.x - tx0, p.z - tz0) <= Math.max(o[2], o[3]) + ra + 0.28
             ) {
               continue;
             }
@@ -2017,21 +2111,30 @@ export class WorldState {
       }
       return false;
     };
+
     let a = a0;
     if (bk(a0)) {
-      let f: number | null = null;
-      for (const m of [0.42, 0.85, 1.32, 1.85, 2.38, 2.9]) {
+      let bestAng: number | null = null;
+      let bestScore = -1e9;
+      // Score all candidate detour rays; prefer keeping p.ss side to prevent left-right corner oscillation
+      for (const m of [0.38, 0.76, 1.16, 1.6, 2.08, 2.55, 2.95]) {
         for (const sg of [p.ss, -p.ss]) {
-          if (!bk(a0 + sg * m)) {
-            f = a0 + sg * m;
-            p.ss = sg;
-            break;
+          const candA = a0 + sg * m;
+          if (!bk(candA)) {
+            const sideBias = sg === p.ss ? 0.55 : 0;
+            const sc = Math.cos(m) + sideBias - m * 0.25;
+            if (sc > bestScore) {
+              bestScore = sc;
+              bestAng = candA;
+            }
           }
         }
-        if (f !== null) break;
+        if (bestAng !== null && m <= 1.2) break;
       }
-      if (f !== null) {
-        a = f;
+      if (bestAng !== null) {
+        const diff = Math.atan2(Math.sin(bestAng - a0), Math.cos(bestAng - a0));
+        if (Math.abs(diff) > 0.2) p.ss = diff >= 0 ? 1 : -1;
+        a = bestAng;
       } else {
         // Boxed in: choose probe direction with maximum clearance from nearest obstacle
         let bestClear = -1e9;
@@ -2051,15 +2154,14 @@ export class WorldState {
           }
         }
       }
-    } else if (d < 0.9) {
-      p.sdx = ux;
-      p.sdz = uz;
-      return [ux, uz];
     }
+
     const tx = Math.sin(a);
     const tz = Math.cos(a);
-    p.sdx = p.sdx == null ? tx : p.sdx + (tx - p.sdx) * 0.4;
-    p.sdz = p.sdz == null ? tz : p.sdz + (tz - p.sdz) * 0.4;
+    const rate = d < 0.3 ? 22 : 13;
+    const kSmooth = 1 - Math.exp(-rate * Math.max(0.008, dt));
+    p.sdx = p.sdx == null ? tx : p.sdx + (tx - p.sdx) * kSmooth;
+    p.sdz = p.sdz == null ? tz : p.sdz + (tz - p.sdz) * kSmooth;
     const n = Math.hypot(p.sdx, p.sdz) || 1;
     return [p.sdx / n, p.sdz / n];
   }
@@ -2424,23 +2526,13 @@ export class WorldState {
           if (u === v || u.hold || !u.wk || !u.task || u.task.drop) return cnt;
           return u.task.n === n ? cnt + 1 : cnt;
         }, 0);
-      const roleBias = (nType: number): number => {
-        if (v.role === 0) {
-          // Farmers prioritize ripe crops (2) and spirit water (4); avoid rock/wood unless needed
-          if (nType === 2) return -14;
-          if (nType === 4) return -6;
-          return 12;
-        }
-        if (v.role === 1) {
-          // Builders waiting between jobs prioritize stone/wood/dirt for construction; avoid crops unless food is scarce
-          if (nType === 1 || nType === 0) return -6;
-          if (nType === 3) return -2;
-          if (nType === 2) return this.food < 10 ? 2 : 24;
-          return 4;
-        }
-        // Gatherers (role 2) focus on the 4 raw island resources; leave crops to farmers unless food < 12
-        if (nType === 2) return this.food < 12 ? 0 : 22;
-        return -4;
+      const craftForNode = (nType: number): WorkerCraftKey =>
+        nType === 2 ? 'farm' : nType === 0 ? 'wood' : 'mine';
+      const affinityBias = (nType: number): number => {
+        const spec = v.wStats?.specialty || 'novice';
+        const nodeCraft = craftForNode(nType);
+        // Very light preference toward practiced specialty so masters lean to their craft without blocking any resource
+        return spec === nodeCraft ? -2.5 : 0;
       };
       const list = this.nodes
         .concat(this.bl.filter((b) => b.node).map((b) => b.node!))
@@ -2448,8 +2540,8 @@ export class WorldState {
         .sort((a, b) => {
           const ba = busyOnNode(a);
           const bb = busyOnNode(b);
-          const scoreA = have[a.t] + ba * 5 + roleBias(a.t);
-          const scoreB = have[b.t] + bb * 5 + roleBias(b.t);
+          const scoreA = have[a.t] + ba * 5 + affinityBias(a.t);
+          const scoreB = have[b.t] + bb * 5 + affinityBias(b.t);
           if (scoreA !== scoreB) return scoreA - scoreB;
           return Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z);
         });
@@ -2470,18 +2562,18 @@ export class WorldState {
   }
 
   public freeDir(p: THREE.Vector3, gx: number, gz: number): number | null {
-    const O = this.OBC.length ? this.OBC : this.obsList();
+    const O = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
     const base = Math.atan2(gx - p.x, gz - p.z);
     let best: number | null = null;
     let bs = 1e9;
     for (let k = 0; k < 16; k++) {
       const a = (k * Math.PI) / 8;
-      const x = p.x + Math.sin(a) * 0.9;
-      const z = p.z + Math.cos(a) * 0.9;
-      if (!this.onLand(x, z) || this.onRiver(x, z, 0.1)) continue;
+      const x = p.x + Math.sin(a) * 0.72;
+      const z = p.z + Math.cos(a) * 0.72;
+      if (!this.onLand(x, z) || this.onRiver(x, z, 0.14)) continue;
       let ok = true;
       for (const o of O) {
-        if (Math.abs(x - o[0]) < o[2] + 0.3 && Math.abs(z - o[1]) < o[3] + 0.3) {
+        if (Math.abs(x - o[0]) < o[2] + 0.18 && Math.abs(z - o[1]) < o[3] + 0.18) {
           ok = false;
           break;
         }
@@ -2489,7 +2581,7 @@ export class WorldState {
       if (!ok) continue;
       let df = Math.abs(a - base) % (Math.PI * 2);
       df = Math.min(df, Math.PI * 2 - df);
-      if (df < 0.6) continue;
+      if (df < 0.25) continue;
       if (df < bs) {
         bs = df;
         best = a;
@@ -2528,12 +2620,12 @@ export class WorldState {
         p.anDetour = 0;
       } else {
         p.anT += dt;
-        if (p.anT > 1.15 && !p.anDetour) {
+        if (p.anT > 1.0 && !p.anDetour) {
           p.anDetour = 1;
           p.stk = 1;
-        } else if (p.anT > 2.8) {
+        } else if (p.anT > 2.2) {
           const vh = this.vaultHeightAt(p.x, p.z);
-          const dur = Math.max(0.9, Math.min(1.45, 0.72 + vh * 0.22));
+          const dur = Math.max(0.85, Math.min(1.4, 0.68 + vh * 0.2));
           p.ghostH = vh;
           p.ghostDur = dur;
           p.ghost = dur;
@@ -2552,10 +2644,9 @@ export class WorldState {
       return;
     }
     p.st += dt;
-    if (p.st >= 0.45) {
-      if (Math.hypot(p.x - p.lp.x, p.z - p.lp.z) < sp * 0.15) {
+    if (p.st >= 0.55) {
+      if (Math.hypot(p.x - p.lp.x, p.z - p.lp.z) < sp * 0.12) {
         p.stk = 1;
-        p.side = -(p.side || 1);
       }
       p.lp = { x: p.x, z: p.z };
       p.st = 0;
@@ -2623,7 +2714,8 @@ export class WorldState {
   }
 
   public stepVillagers(dt: number, adt: number): void {
-    // Assign or co-assign Role 1 builders onto active construction job (up to 2 builders simultaneously)
+    this.OBC = this.obsList();
+    // Any available villager can build or co-assist active construction (up to 2 builders simultaneously)
     if (this.job) {
       const currentBuilders = this.vs.filter((u) => u.job === this.job);
       if (currentBuilders.length === 0) {
@@ -2631,7 +2723,8 @@ export class WorldState {
         let bd = 1e9;
         for (const u of this.vs) {
           if (u.wk && !u.job && !u.carry && !u.tired && !u.manualRest) {
-            const d = Math.hypot(u.m.position.x - this.job.x, u.m.position.z - this.job.z) - (u.role === 1 ? 6 : 0);
+            const buildAffinity = ((u.wStats?.buildSpd ?? 1) - 1) * 4 + (u.wStats?.specialty === 'build' ? 3 : 0);
+            const d = Math.hypot(u.m.position.x - this.job.x, u.m.position.z - this.job.z) - buildAffinity;
             if (d < bd) {
               bd = d;
               bv = u;
@@ -2653,9 +2746,18 @@ export class WorldState {
           bv.jt = 0;
         }
       } else if (currentBuilders.length === 1) {
-        const helper = this.vs.find(
-          (u) => u.wk && u.role === 1 && !u.job && !u.carry && !u.tired && !u.manualRest
-        );
+        const candidates = this.vs
+          .filter((u) => u.wk && !u.job && !u.carry && !u.tired && !u.manualRest)
+          .sort((a, b) => {
+            const da =
+              Math.hypot(a.m.position.x - this.job!.x, a.m.position.z - this.job!.z) -
+              (a.wStats?.specialty === 'build' ? 3 : 0);
+            const db =
+              Math.hypot(b.m.position.x - this.job!.x, b.m.position.z - this.job!.z) -
+              (b.wStats?.specialty === 'build' ? 3 : 0);
+            return da - db;
+          });
+        const helper = candidates[0];
         if (helper) {
           if (helper.br) this.brEnd(helper);
           helper.task = null;
@@ -2743,7 +2845,6 @@ export class WorldState {
           this.cb.pop(p.x, p.z, '😮‍💨 เหนื่อยแล้ว');
         }
         if ((v.tired || v.manualRest) && !v.carry) {
-          v.roleReq = null;
           if (v.job) {
             const ht = v.job.ht || 6;
             const curW = v.job.savedW ?? v.w ?? 0;
@@ -2768,54 +2869,23 @@ export class WorldState {
             }
           }
         }
-
-        // Autonomous Walk-to-Master Role Change logic
-        v.roleReqCd = Math.max(0, (v.roleReqCd || 0) - dt);
-        if (this.workerRolePolicy === 'locked' || v.roleLocked) {
-          if (v.roleReq) v.roleReq = null;
-        } else if (
-          !v.roleReq &&
-          (v.roleReqCd || 0) <= 0 &&
-          !v.carry &&
-          !v.job &&
-          !v.br &&
-          !v.tired &&
-          !v.manualRest &&
-          !v.zt &&
-          this.masterPos
-        ) {
-          v._rc = (v._rc == null ? rnd(3, 8) : v._rc) - dt;
-          if (v._rc <= 0) {
-            v._rc = rnd(6, 11);
-            const need = this.pickNeededWorkerRole(v);
-            if (need && need.role !== v.role) {
-              v.task = null;
-              v.pk = null;
-              v.fe = null;
-              v.look = 0;
-              v.w = v.n = 0;
-              v.roleReq = { targetRole: need.role, reason: need.reason, ph: 0, waitT: 0 };
-              this.cb.pop(p.x, p.z, '🙏 ขอเปลี่ยนสาย');
-            }
-          }
-        }
       }
 
       if (this.cb.onDiscipleStep) this.cb.onDiscipleStep(v, p, dt);
       const inRtNow = this.cb.inRoutine ? this.cb.inRoutine(v) : false;
-      if (!v.br && !v.pk && !v.job && !v.carry && !v.roleReq && this.tools && !((v.drop || 0) > 0) && !inRtNow) {
+      if (!v.br && !v.pk && !v.job && !v.carry && this.tools && !((v.drop || 0) > 0) && !inRtNow) {
         v.brT = (v.brT == null ? rnd(5, 16) : v.brT) - dt;
         if (v.brT <= 0) {
           v.brT = rnd(13, 30);
           this.brStart(v, p);
         }
       }
-      if (!v.br && !v.pk && !v.job && !v.carry && !v.roleReq && !v.tired && !v.manualRest && this.tools && !((v.drop || 0) > 0) && !inRtNow) {
+      if (!v.br && !v.pk && !v.job && !v.carry && !v.tired && !v.manualRest && this.tools && !((v.drop || 0) > 0) && !inRtNow) {
         v.pkT = (v.pkT == null ? rnd(8, 25) : v.pkT) - dt;
         if (v.pkT <= 0) {
-          v.pkT = v.wk ? (v.role === 0 ? rnd(4, 9) : rnd(14, 28)) : rnd(35, 80);
-          const fp = v.wk && v.role === 0 ? this.bl.filter((b) => b.t === 35 && !b.dead) : null;
-          if (fp && fp.length && Math.random() < 0.85) {
+          v.pkT = v.wk ? rnd(8, 18) : rnd(35, 80);
+          const fp = v.wk ? this.bl.filter((b) => b.t === 35 && !b.dead) : null;
+          if (fp && fp.length && Math.random() < (v.wStats?.specialty === 'farm' ? 0.75 : 0.45)) {
             const busyFarm = (b: BuildingEntry) =>
               this.vs.reduce((cnt, u) => {
                 if (u === v || u.hold) return cnt;
@@ -2838,26 +2908,7 @@ export class WorldState {
         }
       }
 
-      if (v.roleReq && !v.job) {
-        if (!this.masterPos || this.workerRolePolicy === 'locked' || v.roleLocked) {
-          v.roleReq = null;
-        } else if (v.roleReq.ph === 0) {
-          const mp = this.masterPos;
-          if (Math.hypot(mp.x - p.x, mp.z - p.z) <= 0.98) {
-            v.tx = p.x;
-            v.tz = p.z;
-          } else {
-            const q = this.sideSpot(mp.x, mp.z, p, 0.72, v);
-            v.tx = q.x;
-            v.tz = q.z;
-          }
-          v.st = 0;
-        } else {
-          v.tx = p.x;
-          v.tz = p.z;
-          v.st = 0;
-        }
-      } else if (v.zt && !v.job) {
+      if (v.zt && !v.job) {
         v.tx = v.zt.x;
         v.tz = v.zt.z;
         v.st = 0;
@@ -2904,7 +2955,8 @@ export class WorldState {
       if (v.wk) {
         if (!v.rp) {
           v.rp = 1;
-          this.cb.pop(p.x, p.z, ['🌿', '🔨', '🧺'][v.role | 0] || '🔨');
+          const spId = v.wStats?.specialty || 'novice';
+          this.cb.pop(p.x, p.z, WORKER_SPECIALTIES[spId].icon || '🎒');
         }
         if (v._c && !v.carry) {
           v.rn = (v.rn || 0) + 1;
@@ -2938,74 +2990,69 @@ export class WorldState {
       const dx = v.tx - p.x;
       const dz = v.tz - p.z;
       const d = Math.hypot(dx, dz);
-      v.st = (v.st || 0) + dt;
-      if (!v.job && v.st > 5) {
+      const isIdlingOnly = !v.job && !v.task && !v.br && !v.pk && !v.zt && !v.tr;
+      if (isIdlingOnly) {
+        v.st = (v.st || 0) + dt;
+        if (v.st > 5) {
+          v.st = 0;
+          const s0 = this.spot();
+          v.tx = s0.x;
+          v.tz = s0.z;
+        }
+      } else {
         v.st = 0;
-        const s0 = this.spot();
-        v.tx = s0.x;
-        v.tz = s0.z;
       }
 
       const u = v.m.userData;
-      v.sh = (v.sh || 0) - dt;
+      v.sh = Math.max(0, (v.sh || 0) - dt);
       const arR =
         (v.look || 0) > 0
           ? 0.24
           : v.job
-          ? 0.14
+          ? 0.16
           : v.task
           ? v.task.drop
             ? this.depot()
               ? 0.36
               : 0.24
-            : 0.10
+            : 0.14
           : v.zt
-          ? 0.10
+          ? 0.16
           : v.br || v.pk
-          ? 0.12
+          ? 0.16
           : 0.22;
-      const stopR = arR + 0.08;
-      const peerHit =
-        d < 0.46 &&
-        this.vs.some(
-          (u) =>
-            u !== v &&
-            !u.hold &&
-            !u._mv &&
-            Math.hypot(u.m.position.x - p.x, u.m.position.z - p.z) < 0.38 &&
-            Math.hypot(u.m.position.x - v.tx, u.m.position.z - v.tz) <= d + 0.04
-        );
-      if (peerHit) v.pbT = 0.32;
-      else v.pbT = Math.max(0, (v.pbT || 0) - dt);
-      const peerBlocking = peerHit || (v.pbT || 0) > 0;
-      const mvI = !peerBlocking && d > (v._mv ? arR : stopR + 0.06);
-      v._mv = mvI;
-      {
-        const mq = Math.hypot(p.x - (p.qx == null ? p.x : p.qx), p.z - (p.qz == null ? p.z : p.qz));
-        p.qx = p.x;
-        p.qz = p.z;
-        v.av = (v.av || 0) + (mq / Math.max(dt, 0.001) - (v.av || 0)) * (1 - Math.exp(-8 * adt));
-        const mvG = mvI && !((v.mg || 0) > 0.6 && v.av < 0.15);
-        v.mg = mvI ? (v.mg || 0) + dt : 0;
-        v.wb = (v.wb || 0) + ((mvG ? 1 : 0) - (v.wb || 0)) * (1 - Math.exp(-(mvG ? 16 : 14) * adt));
+      const stopR = arR + 0.06;
+      const stayStillInAction =
+        !!(v.br && v.br.t > 0 && !v.job) ||
+        !!(v.tr && v.tr.t > 0 && !v.job) ||
+        !!(v.pk && v.pk.t > 0 && !v.job);
+      if (stayStillInAction) {
+        v._arrived = true;
+      } else if (d <= stopR) {
+        v._arrived = true;
+      } else if (d > stopR + 0.24) {
+        v._arrived = false;
       }
-      const atWorkSpot = !mvI && !peerBlocking && !v.carry && !v.br && (v.look || 0) <= 0;
+      const mvI = !stayStillInAction && !v._arrived && d > arR;
+      v._mv = mvI;
+      const atWorkSpot = !mvI && !v.carry && !v.br && (v.look || 0) <= 0;
       const toolForNode = (t: number) => ['x', 'p', 'k', 's', 'u'][t] || '';
       const vTool = !atWorkSpot
         ? ''
-        : v.job && d <= stopR + 0.08
+        : v.job && d <= stopR + 0.24
         ? 'h'
-        : v.task && !v.task.drop && d <= stopR + 0.08
+        : v.task && !v.task.drop && d <= stopR + 0.24
         ? toolForNode(v.task.n.t)
-        : v.pk?.td && d < 0.5
+        : v.pk?.td && d < 0.55
         ? 'w'
         : v.fe?.ph === 2
         ? 'w'
         : '';
       v._workTool = vTool;
-      if (vTool === 'x' || vTool === 'p' || vTool === 'k' || vTool === 's' || vTool === 'u') {
+      if (vTool === 'h' || vTool === 'x' || vTool === 'p' || vTool === 'k' || vTool === 'w' || vTool === 's' || vTool === 'u') {
         v._lastGatherTool = vTool;
       }
+      const specMeta = WORKER_SPECIALTIES[v.wStats?.specialty || 'novice'];
       const backTool = vTool
         ? ''
         : v.job
@@ -3019,11 +3066,7 @@ export class WorldState {
         : v.pk?.td || v.fe
         ? 'w'
         : v.wk
-        ? v.role === 0
-          ? 'w'
-          : v.role === 1
-          ? 'h'
-          : v._lastGatherTool || 'x'
+        ? (v.wStats?.specialty && v.wStats.specialty !== 'novice' ? specMeta.idleTool : v._lastGatherTool || 'x')
         : '';
       if (u.tools) {
         for (const tk in u.tools) {
@@ -3044,7 +3087,7 @@ export class WorldState {
       if (p.stk) {
         p.stk = 0;
         v.fa = this.freeDir(p, v.tx, v.tz);
-        v.sh = 0.75;
+        v.sh = v.fa != null ? 0.95 : 0;
         if (!v.job && !v.zt && !v.tr) {
           if (v.task && !v.task.drop) v.task.q = null;
           else if (!v.task) {
@@ -3064,68 +3107,60 @@ export class WorldState {
         hop = 0,
         sitL = 0,
         wb = 0;
-      if (mvI) {
+      if (!mvI || d <= 1e-4) {
+        const decay = Math.exp(-16 * adt);
+        v.vx = (v.vx || 0) * decay;
+        v.vz = (v.vz || 0) * decay;
+        v.wb = (v.wb || 0) * Math.exp(-14 * adt);
+      }
+      if (mvI && d > 1e-4) {
         const wkMv = v.wk ? (v.wStats?.moveSpd ?? 1) * this.getWorkerSpeedFactor(v) : 1;
         const vs_ = (v.carry ? 1.15 : 1.3) * wkMv * (v.sx && v.sx.p === 1 ? 1.4 : 1) * ((v.hb || 0) > 0 ? 1.35 : 1);
         v.vs_ = vs_;
-        const dirX = (v.sh || 0) > 0 && v.fa != null ? Math.sin(v.fa) : dx / d;
-        const dirZ = (v.sh || 0) > 0 && v.fa != null ? Math.cos(v.fa) : dz / d;
-        const [ux, uz] = this.steer(p, dirX, dirZ, 0.12, d, true);
-        p.x += ux * vs_ * dt;
-        p.z += uz * vs_ * dt;
-        turn(v.m, Math.atan2(ux, uz), adt * 8);
-        v.wph = (v.wph == null ? v.ph : v.wph) + adt * (5.5 * vs_) * (0.35 + 0.65 * (v.wb || 0));
+        const useDetour = (v.sh || 0) > 0 && v.fa != null && d > 0.55;
+        const dirX = useDetour ? Math.sin(v.fa!) : dx / d;
+        const dirZ = useDetour ? Math.cos(v.fa!) : dz / d;
+        let ux = dirX;
+        let uz = dirZ;
+        if (!((p.ghost || 0) > 0)) {
+          const steered = this.steer(p, dirX, dirZ, 0.12, d, true, v.tx, v.tz, dt, v);
+          ux = steered[0];
+          uz = steered[1];
+        } else {
+          // Smooth flight straight toward destination while vaulting
+          ux = dx / d;
+          uz = dz / d;
+        }
+        const kv = 1 - Math.exp(-15 * adt);
+        v.vx = (v.vx ?? ux * vs_) + (ux * vs_ - (v.vx ?? ux * vs_)) * kv;
+        v.vz = (v.vz ?? uz * vs_) + (uz * vs_ - (v.vz ?? uz * vs_)) * kv;
+        const stepX = v.vx * dt;
+        const stepZ = v.vz * dt;
+        const stepLen = Math.hypot(stepX, stepZ);
+        if (stepLen > d && !((p.ghost || 0) > 0)) {
+          p.x = v.tx;
+          p.z = v.tz;
+        } else {
+          p.x += stepX;
+          p.z += stepZ;
+        }
+        const moveSpd = Math.hypot(v.vx, v.vz);
+        if (moveSpd > 0.12) {
+          turn(v.m, Math.atan2(v.vx, v.vz), adt * 9);
+        }
+        v.wb = (v.wb || 0) + (Math.min(1, moveSpd / Math.max(0.4, vs_ * 0.72)) - (v.wb || 0)) * (1 - Math.exp(-14 * adt));
+        v.wph = (v.wph == null ? v.ph : v.wph) + adt * (5.2 * Math.max(0.45, moveSpd)) * (0.4 + 0.6 * (v.wb || 0));
         const ws = Math.sin(v.wph);
-        sw = ws * 0.7 * (v.wb || 0);
+        sw = ws * 0.68 * (v.wb || 0);
         a0 = -sw;
         a1 = sw;
-        ln = 0.1 * (v.wb || 0);
-        wb = ws * ws * 0.055 * (v.wb || 0);
+        ln = 0.09 * (v.wb || 0);
+        wb = ws * ws * 0.048 * (v.wb || 0);
         if (v.carry || v.zc) {
           a0 = -1.0;
           a1 = -1.0;
           ln = 0.2;
           sw *= 0.85;
-        }
-      } else if (v.roleReq && !v.job && this.masterPos) {
-        const mp = this.masterPos;
-        const distM = Math.hypot(mp.x - p.x, mp.z - p.z);
-        if (v.roleReq.ph === 0) {
-          if (distM <= 1.05 || d <= 0.32) {
-            if (this.workerRolePolicy === 'auto') {
-              const bestNeed = this.pickNeededWorkerRole(v);
-              const finalRole = bestNeed ? bestNeed.role : v.roleReq.targetRole;
-              v.roleReq = null;
-              v.roleReqCd = 38;
-              if (finalRole !== v.role) {
-                this.setWorkerRole(v, finalRole, false);
-                const rMeta = WORKER_ROLES[finalRole];
-                this.cb.toast(
-                  `🧙 อาจารย์เปลี่ยนสาย ${v.name || 'ชาวบ้าน'} เป็น ${rMeta?.icon || ''} ${rMeta?.name || ''} อัตโนมัติ`
-                );
-              }
-            } else if (this.workerRolePolicy === 'ask') {
-              v.roleReq.ph = 1;
-              v.roleReq.waitT = 26;
-              this.cb.pop(p.x, p.z, '🙋 ขอเปลี่ยนสาย');
-              this.cb.toast(
-                `🙋 ${v.name || 'ชาวบ้าน'} เดินมาขออาจารย์เลือกสายงาน (${v.roleReq.reason})`
-              );
-            } else {
-              v.roleReq = null;
-            }
-          }
-        } else {
-          turn(v.m, Math.atan2(mp.x - p.x, mp.z - p.z), adt * 8);
-          a0 = -0.85;
-          a1 = -0.85;
-          ln = 0.22 + Math.sin(this.atime * 2.4) * 0.04;
-          v.roleReq.waitT -= dt;
-          if (v.roleReq.waitT <= 0) {
-            v.roleReq = null;
-            v.roleReqCd = 30;
-            this.cb.pop(p.x, p.z, '🙇 กลับไปทำงาน');
-          }
         }
       } else if (v.zp && !v.job) {
         a0 = v.zp.a0;
@@ -3157,7 +3192,10 @@ export class WorldState {
           v.pk = null;
           v.w = v.n = 0;
           v.rest = 0;
-          if (v.wStats) v.wStats.gathered += 1;
+          if (v.wStats) {
+            v.wStats.gathered += 1;
+            this.grantWorkerTraining(v, 'farm', 10);
+          }
         }
       } else if (v.pk && !v.job && d < 0.5) {
         const k = v.pk;
@@ -3191,7 +3229,7 @@ export class WorldState {
         a0 = a1 = -0.25;
         ln = -0.05;
         turn(v.m, v.m.rotation.y + Math.sin(this.atime * 1.6 + v.ph) * 0.9, adt * 2.5);
-      } else if ((v.job || v.task) && d > (v.task && v.task.drop ? (this.depot() ? 0.46 : 0.32) : stopR + 0.08)) {
+      } else if ((v.job || v.task) && d > (v.task && v.task.drop ? (this.depot() ? 0.62 : 0.48) : stopR + 0.26)) {
         // approaching
       } else if (v.job) {
         const j = v.job;
@@ -3204,10 +3242,12 @@ export class WorldState {
         if (!v.w) v.swp = 0;
         v.swp = (v.swp || 0) + adt;
         const assistFactor = isLeadBuilder ? 1 : 0.6;
+        const buildProf = this.getWorkerCraftProficiency(v, 'build');
         const workAdd =
           dt *
           (1 + (this.cb.getRestFlag() ? 0.5 : 0) + this.cb.getBuildSpeedBonus()) *
           (v.wStats?.buildSpd ?? 1) *
+          (1 + buildProf.spdBonus) *
           this.getWorkerSpeedFactor(v) *
           assistFactor;
         j.savedW = (j.savedW ?? v.w ?? 0) + workAdd;
@@ -3226,6 +3266,9 @@ export class WorldState {
         const n = Math.floor(v.swp * 1.8 + 0.18);
         if (n > v.n) {
           v.n = n;
+          if (v.wk && n % 4 === 0) {
+            this.grantWorkerTraining(v, 'build', 4, true);
+          }
           const hx = lerp(p.x, j.x, 0.5);
           const hz = lerp(p.z, j.z, 0.5);
           this.fx.burst(hx, 0.35, hz, 0xffd23a, 5, 1.3, 0.05);
@@ -3247,7 +3290,7 @@ export class WorldState {
             bWorker.rest = 1;
             if (bWorker.wStats) {
               bWorker.wStats.built += 1;
-              this.grantWorkerTraining(bWorker, 'build');
+              this.grantWorkerTraining(bWorker, 'build', 20);
             }
           }
           j.fn();
@@ -3271,7 +3314,8 @@ export class WorldState {
           if (v.wStats) {
             v.wStats.trips += 1;
             v.wStats.gathered += qty || 0;
-            this.grantWorkerTraining(v, 'trip');
+            const craft: WorkerCraftKey = c.t === 2 ? 'farm' : c.t === 0 ? 'wood' : 'mine';
+            this.grantWorkerTraining(v, craft, 12);
           }
           u.b.remove(c.m);
           v.carry = v.task = null;
@@ -3291,7 +3335,9 @@ export class WorldState {
           turn(v.m, Math.atan2(n.x - p.x, n.z - p.z), adt * 12);
           if (!v.w) v.swp = 0;
           v.swp = (v.swp || 0) + adt;
-          v.w += dt * (v.wStats?.gatherSpd ?? 1) * this.getWorkerSpeedFactor(v);
+          const nodeCraft: WorkerCraftKey = n.t === 2 ? 'farm' : n.t === 0 ? 'wood' : 'mine';
+          const gatherProf = this.getWorkerCraftProficiency(v, nodeCraft);
+          v.w += dt * (v.wStats?.gatherSpd ?? 1) * (1 + gatherProf.spdBonus) * this.getWorkerSpeedFactor(v);
           const k = (v.swp * 1.8) % 1;
           const ss_ = (x: number) => {
             x = Math.max(0, Math.min(1, x));
@@ -3469,7 +3515,6 @@ export class WorldState {
     }
 
     this.wave = Math.floor(this.popN / 2) + this.stage;
-    this.sepAll();
     this.sepAll();
     this.sepAll();
   }

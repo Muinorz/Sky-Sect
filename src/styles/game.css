@@ -64,8 +64,8 @@ canvas {
   overflow-x: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
-  flex: 0 1 auto;
-  max-width: calc(100vw - 112px);
+  flex: 1 1 auto;
+  max-width: none;
   min-width: 0;
 }
 .bar::-webkit-scrollbar {
@@ -181,6 +181,26 @@ canvas {
   border-color: rgba(255, 210, 106, 0.62);
   background: rgba(54, 34, 12, 0.52);
 }
+.qbGoalBox.isOneRow {
+  position: relative;
+  overflow: hidden;
+  padding: 3.5px 8px;
+  gap: 0;
+}
+.qbOneRowFill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, rgba(229, 148, 26, 0.34), rgba(255, 210, 74, 0.44));
+  border-right: 1.5px solid rgba(255, 224, 130, 0.85);
+  pointer-events: none;
+  transition: width 0.2s linear;
+}
+.qbGoalBox.isOneRow .qbGoalHead {
+  position: relative;
+  z-index: 1;
+}
 .qbGoalHead {
   display: flex;
   align-items: center;
@@ -264,8 +284,50 @@ canvas {
   background: rgba(84, 52, 24, 0.94);
 }
 .topIconBtn:active,
-#topCfg:active {
+#topCfg:active,
+.topStoryBtn:active {
   transform: scale(0.93);
+}
+.topStoryBtn {
+  position: relative;
+  height: 40px;
+  padding: 0 12px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  color: #fff6dc;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: transform 0.12s, background 0.15s, border-color 0.15s;
+}
+.topStoryBtn:hover {
+  background: rgba(84, 52, 24, 0.94);
+}
+.topStoryBtn.hasUnread {
+  border-color: #ffd26a;
+  background: rgba(114, 70, 22, 0.94);
+}
+.topStoryBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: #d94426;
+  border: 1px solid #ffd88a;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 #camSwitch {
@@ -471,17 +533,26 @@ canvas {
   color: #e6effa;
 }
 #bh .hb {
+  position: relative;
   width: 210px;
-  height: 10px;
+  height: 11px;
   border-radius: 6px;
   background: #2a1808;
   border: 1px solid #c79a44;
   overflow: hidden;
   margin: 0 auto 3px;
 }
+#bh .hb::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background-image: var(--hp-ticks, none);
+}
 #bh .hf {
   height: 100%;
-  background: #e05050;
+  background: linear-gradient(90deg, #d83b3b, #ff5d47);
   transition: width 0.2s;
 }
 #bh .hf.isRespawn {
@@ -562,14 +633,15 @@ canvas {
 .actorTop {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 3.5px;
   padding: 0;
   background: transparent;
   border: none;
+  border-radius: 0;
   box-shadow: none;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.25;
   color: #fff6dc;
   text-shadow:
     0 1px 0 #140802,
@@ -581,7 +653,7 @@ canvas {
 .actorLbl.isMaster .actorTop {
   background: transparent;
   border: none;
-  font-size: 10px;
+  font-size: 11.5px;
   color: #ffe89c;
 }
 .actorLv,
@@ -591,7 +663,7 @@ canvas {
   padding: 0;
   background: transparent;
   border: none;
-  font-size: 8.5px;
+  font-size: 9.5px;
   font-weight: 800;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
@@ -643,7 +715,7 @@ canvas {
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  width: 54px;
+  width: 56px;
   flex-shrink: 0;
 }
 .actorHpNum {
@@ -668,25 +740,25 @@ canvas {
 }
 .actorHpTrack {
   position: relative;
-  width: 54px;
-  height: 5px;
+  width: 56px;
+  height: 6.5px;
   border-radius: 3px;
-  background: rgba(12, 7, 3, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  background: rgba(12, 7, 3, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
   overflow: hidden;
 }
 .actorHpTrack::after {
   content: '';
   position: absolute;
   inset: 0;
+  z-index: 2;
   pointer-events: none;
   background-image: var(--hp-ticks, none);
 }
 .actorHpFill {
   height: 100%;
   width: 100%;
-  border-radius: 2px;
   background: linear-gradient(90deg, #2ecc71, #5cf09a);
   transition: width 0.14s linear;
 }
@@ -701,16 +773,16 @@ canvas {
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  width: 54px;
+  width: 56px;
   flex-shrink: 0;
 }
 .actorFatigueTrack {
   position: relative;
-  width: 54px;
-  height: 5px;
+  width: 56px;
+  height: 6px;
   border-radius: 3px;
-  background: rgba(12, 7, 3, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(12, 7, 3, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.3);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
   overflow: hidden;
 }
@@ -718,13 +790,13 @@ canvas {
   content: '';
   position: absolute;
   inset: 0;
+  z-index: 2;
   pointer-events: none;
   background-image: var(--fat-ticks, none);
 }
 .actorFatigueFill {
   height: 100%;
   width: 100%;
-  border-radius: 2px;
   background: linear-gradient(90deg, #1f97e8, #5be0ff);
   transition: width 0.14s linear;
 }
@@ -738,27 +810,36 @@ canvas {
   background: linear-gradient(90deg, #4f7ef5, #8ec5ff);
 }
 .actorTaskWrap {
+  position: relative;
   display: none;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 1px;
-  width: 66px;
-  padding: 2px 4px 2.5px;
-  border-radius: 5px;
-  background: rgba(20, 11, 4, 0.84);
-  border: 1px solid rgba(212, 166, 74, 0.55);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  align-items: center;
+  width: 64px;
+  height: 12px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(10, 6, 3, 0.86);
+  border: 1px solid rgba(255, 224, 148, 0.36);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
 }
 .actorTaskRow {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 3px;
-  font-size: 7.5px;
+  width: 100%;
+  font-size: 7.2px;
   font-weight: 700;
-  line-height: 1.05;
-  color: #fff2cc;
+  line-height: 1;
+  color: #fff6dc;
   font-variant-numeric: tabular-nums;
+  text-shadow:
+    0 1px 0 #140802,
+    0 -1px 0 #140802,
+    1px 0 0 #140802,
+    -1px 0 0 #140802;
 }
 .actorTaskLabel {
   overflow: hidden;
@@ -767,19 +848,19 @@ canvas {
 }
 .actorTaskTime {
   flex-shrink: 0;
-  color: #ffe28a;
+  color: #ffe89e;
 }
 .actorTaskTrack {
-  width: 100%;
-  height: 3.5px;
-  border-radius: 99px;
-  background: rgba(8, 5, 2, 0.92);
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
   overflow: hidden;
 }
 .actorTaskFill {
   height: 100%;
   width: 0%;
-  border-radius: 99px;
+  opacity: 0.72;
   transition: width 0.14s linear;
 }
 #hallLabel {
@@ -787,20 +868,26 @@ canvas {
   left: 0;
   top: 0;
   display: none;
-  padding: 3px 10px;
-  border-radius: 9px;
-  background: linear-gradient(180deg, rgba(64, 38, 18, 0.9), rgba(38, 22, 10, 0.92));
-  border: 1.5px solid #f2c663;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
   color: #faf0d7;
   font-family: "Noto Serif Thai", "Noto Sans Thai", serif;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
   pointer-events: none;
   z-index: 9;
   transform-origin: 50% 100%;
   will-change: transform;
+  text-shadow:
+    0 1px 0 #140802,
+    0 -1px 0 #140802,
+    1px 0 0 #140802,
+    -1px 0 0 #140802,
+    0 2px 4px rgba(0, 0, 0, 0.92);
 }
 #buildingLabel {
   position: fixed;
@@ -809,11 +896,11 @@ canvas {
   display: none;
   flex-direction: column;
   align-items: center;
-  padding: 5px 12px;
-  border-radius: 11px;
-  background: linear-gradient(180deg, rgba(62, 36, 16, 0.96), rgba(32, 18, 8, 0.96));
-  border: 2px solid #ffd26a;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.58);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
   white-space: nowrap;
   pointer-events: none;
   z-index: 10;
@@ -825,28 +912,41 @@ canvas {
   font-size: 13px;
   font-weight: 700;
   color: #ffe8a3;
-  text-shadow: 0 1px 2px #140802;
+  text-shadow:
+    0 1px 0 #140802,
+    0 -1px 0 #140802,
+    1px 0 0 #140802,
+    -1px 0 0 #140802,
+    0 2px 5px rgba(0, 0, 0, 0.92);
 }
 #buildingLabel .bldSub {
   font-size: 10.5px;
   font-weight: 600;
   color: #f3e4c2;
-  opacity: 0.94;
+  opacity: 0.96;
   margin-top: 1px;
+  text-shadow:
+    0 1px 0 #140802,
+    0 -1px 0 #140802,
+    1px 0 0 #140802,
+    -1px 0 0 #140802,
+    0 1.5px 4px rgba(0, 0, 0, 0.9);
 }
 #buildJobLabel {
   position: fixed;
   left: 0;
   top: 0;
   display: none;
-  flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 3px 8px;
-  border-radius: 8px;
-  background: rgba(34, 20, 8, 0.88);
-  border: 1.5px solid #ffd26a;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  justify-content: center;
+  min-width: 98px;
+  height: 15px;
+  padding: 0 7px;
+  border-radius: 4px;
+  background: rgba(14, 8, 4, 0.84);
+  border: 1px solid rgba(255, 210, 106, 0.45);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
   white-space: nowrap;
   pointer-events: none;
   z-index: 9;
@@ -854,22 +954,30 @@ canvas {
   will-change: transform;
 }
 #buildJobLabel .bjTitle {
-  font-size: 10px;
+  position: relative;
+  z-index: 1;
+  font-size: 9.5px;
   font-weight: 700;
-  color: #ffe8a3;
-  text-shadow: 0 1px 1px #140802;
+  line-height: 1;
+  color: #fff2cc;
+  text-shadow:
+    0 1px 0 #140802,
+    0 -1px 0 #140802,
+    1px 0 0 #140802,
+    -1px 0 0 #140802;
 }
 #buildJobLabel .bjTrack {
-  width: 78px;
-  height: 4px;
-  border-radius: 99px;
-  background: rgba(14, 8, 4, 0.9);
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
   overflow: hidden;
 }
 #buildJobLabel .bjFill {
   height: 100%;
   width: 0%;
-  background: linear-gradient(90deg, #e5941a, #ffd24a);
+  opacity: 0.7;
+  background: linear-gradient(90deg, #d47b12, #ffca3a);
   transition: width 0.15s linear;
 }
 
@@ -927,18 +1035,19 @@ canvas {
 }
 .mobHpTrack {
   position: relative;
-  width: 54px;
-  height: 5px;
+  width: 56px;
+  height: 6.5px;
   border-radius: 3px;
-  background: rgba(24, 10, 6, 0.88);
-  border: 1px solid rgba(255, 118, 96, 0.72);
+  background: rgba(24, 10, 6, 0.92);
+  border: 1px solid rgba(255, 118, 96, 0.78);
   overflow: hidden;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 .mobHpTrack::after {
   content: '';
   position: absolute;
   inset: 0;
+  z-index: 2;
   pointer-events: none;
   background-image: var(--hp-ticks, none);
 }
@@ -952,8 +1061,8 @@ canvas {
   color: #ffcf87;
 }
 .mobHpWrap.isElite .mobHpTrack {
-  width: 58px;
-  height: 5.5px;
+  width: 62px;
+  height: 7px;
   border-color: #ffd26a;
 }
 .mobHpWrap.isBoss .mobTop {
@@ -961,8 +1070,8 @@ canvas {
   color: #ffe8a3;
 }
 .mobHpWrap.isBoss .mobHpTrack {
-  width: 72px;
-  height: 6.5px;
+  width: 76px;
+  height: 8px;
   border-radius: 4px;
   border-color: #ffd26a;
 }
@@ -1076,12 +1185,15 @@ canvas {
   margin-bottom: 5px;
 }
 .cardBody {
-  flex: 1 1 0;
+  flex: 0 1 auto;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;
   scrollbar-color: #c79a44 #2a1808;
+}
+.card.cardSteady .cardBody {
+  flex: 1 1 0;
 }
 .card.cardCompact .cardBody {
   flex: 0 1 auto;
@@ -1168,6 +1280,95 @@ canvas {
 .card .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+/* Story & Narrative Modal */
+.card.cardCompact.cardStory {
+  width: min(540px, 95vw);
+  max-height: 88vh;
+  padding: 16px 18px 14px;
+  text-align: left;
+}
+.storyHead {
+  text-align: center;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+}
+.storyKicker {
+  font-size: 11px;
+  font-weight: 700;
+  color: #e6c989;
+  letter-spacing: 0.02em;
+  margin-bottom: 3px;
+}
+.storyChapterTitle {
+  font-family: "Noto Serif Thai", serif;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #ffe28a;
+  margin: 0 0 8px;
+  text-wrap: balance;
+}
+.storyHead h2 {
+  font-size: clamp(17px, 3.8vw, 20px);
+  line-height: 1.3;
+  margin: 0;
+  text-wrap: balance;
+}
+.storyBody {
+  padding: 2px 0;
+}
+.storyChronicleList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.storyScrollPanel {
+  background: rgba(20, 11, 4, 0.56);
+  border: 1px solid rgba(212, 166, 74, 0.34);
+  border-radius: 10px;
+  padding: 13px 15px;
+}
+.storyProse {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  text-align: left;
+}
+.card .storyProse p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.72;
+  color: #f7ebd2;
+}
+.storyObjective {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 11px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(212, 166, 74, 0.24);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.storyObjectiveLabel {
+  flex-shrink: 0;
+  font-weight: 700;
+  color: #ffe28a;
+}
+.storyObjectiveText {
+  color: #d7f2c9;
+  font-weight: 600;
+}
+.storyFoot {
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.card .btn.storyActionBtn {
+  padding: 7px 22px;
+  font-size: 13px;
+  border-radius: 10px;
 }
 
 .row {
@@ -1266,39 +1467,6 @@ canvas {
 }
 #svf.on {
   opacity: 1;
-}
-
-#mgc {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(24, 14, 6, 0.72);
-  padding: 12px;
-}
-.gch {
-  display: flex;
-  gap: 10px;
-  justify-content: center;
-  margin-top: 10px;
-}
-.gch button {
-  flex: 1;
-  padding: 14px 10px;
-  border-radius: 14px;
-  border: 2px solid #c79a44;
-  background: #5c3a1a;
-  color: #fff6dc;
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-  font-size: 14px;
-}
-.gch button:hover {
-  border-color: #ffd26a;
-  background: #7c5024;
 }
 
 /* Roster & Disciple Table / Cards */
@@ -2343,11 +2511,19 @@ canvas {
     min-width: 0;
     justify-content: space-between;
   }
+  .topIconBtn,
   #topCfg {
     width: 34px;
     height: 34px;
     border-radius: 12px;
     font-size: 16px;
+  }
+  .topStoryBtn {
+    height: 34px;
+    padding: 0 9px;
+    border-radius: 12px;
+    font-size: 11px;
+    gap: 4px;
   }
   #subHud {
     left: 6px;
@@ -2643,7 +2819,7 @@ canvas {
 .vitalTrack {
   position: relative;
   width: 100%;
-  height: 5px;
+  height: 7px;
   border-radius: 3px;
   background: #201206;
   overflow: hidden;
@@ -2652,6 +2828,7 @@ canvas {
   content: '';
   position: absolute;
   inset: 0;
+  z-index: 2;
   pointer-events: none;
   background-image: var(--hp-ticks, none);
 }
@@ -3491,6 +3668,108 @@ canvas {
   padding: 2px 7px !important;
   font-size: 10px !important;
 }
+.workerProfRow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+}
+.workerProfChip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: rgba(20, 11, 4, 0.72);
+  border: 1px solid rgba(199, 154, 68, 0.2);
+  font-size: 9px;
+  color: #dcc89e;
+  font-variant-numeric: tabular-nums;
+}
+.workerProfChip.isTop {
+  border-color: rgba(255, 210, 106, 0.65);
+  background: rgba(78, 48, 16, 0.72);
+}
+.workerPackBanner {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 7px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(34, 19, 8, 0.76);
+  border: 1px solid rgba(212, 166, 74, 0.34);
+  text-align: left;
+}
+.workerPackTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+  font-size: 11px;
+}
+.workerPackTop b {
+  color: #ffe396;
+}
+.workerPackTop span {
+  font-size: 10px;
+  color: #ead8b2;
+}
+.workerPackBanner small {
+  font-size: 10px;
+  color: #cdb992;
+  line-height: 1.35;
+}
+.workerCraftGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.workerCraftCard {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: rgba(18, 10, 3, 0.72);
+  border: 1px solid rgba(199, 154, 68, 0.24);
+  text-align: left;
+}
+.workerCraftCard.isActive {
+  border-color: rgba(255, 210, 106, 0.72);
+  background: rgba(68, 42, 14, 0.62);
+}
+.workerCraftHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #f4e4c4;
+}
+.workerCraftBarTrack {
+  width: 100%;
+  height: 4.5px;
+  border-radius: 99px;
+  background: rgba(8, 5, 2, 0.92);
+  overflow: hidden;
+}
+.workerCraftBarFill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.2s linear;
+}
+.workerCraftFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 9px;
+  color: #cbb68e;
+  font-variant-numeric: tabular-nums;
+}
 .workerStatBreak {
   display: flex;
   flex-direction: column;
@@ -3504,7 +3783,7 @@ canvas {
 .wsbHead,
 .wsbRow {
   display: grid;
-  grid-template-columns: 1.4fr 0.8fr 0.9fr 0.9fr 0.85fr 0.7fr;
+  grid-template-columns: 1.4fr 0.85fr 0.9fr 0.95fr 0.75fr;
   align-items: center;
   gap: 3px;
   padding: 4px 6px;

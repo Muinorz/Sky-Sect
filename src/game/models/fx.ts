@@ -11,6 +11,25 @@ export interface FxItem {
   s?: number;
   arc?: number;
   line?: number;
+  bolt?: {
+    x0: number;
+    y0: number;
+    z0: number;
+    x1: number;
+    y1: number;
+    z1: number;
+    c: number;
+    hitBurst?: boolean;
+  };
+  thrust?: {
+    sx: number;
+    sy: number;
+    sz: number;
+  };
+  beam?: {
+    r: number;
+    h: number;
+  };
 }
 
 export interface ParticleItem {
@@ -27,6 +46,7 @@ export class FxSystem {
   private scene: THREE.Scene;
   private boxGeo = gBox(1, 1, 1);
   private sphGeo = gIco(1, 0);
+  private cylGeo = gCyl(0.5, 0.5, 1, 6);
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -54,15 +74,26 @@ export class FxSystem {
     }
   }
 
-  public arc(x: number, y: number, z: number, yaw: number, c: number, vertical: boolean | number, r: number): void {
+  public slash(
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    c: number,
+    tiltZ: number,
+    r: number,
+    sweepRad = 2.5
+  ): void {
     const g = grp(this.scene, x, y, z);
     g.rotation.y = yaw;
+    const isFull = sweepRad >= Math.PI * 1.95;
+    const startAng = isFull ? 0 : -Math.PI / 2 - sweepRad * 0.5;
     const m = new THREE.Mesh(
-      new THREE.RingGeometry(r * 0.55, r, 10, 1, vertical ? -0.5 : -Math.PI / 2 - 1.3, vertical ? 2.4 : 2.6),
+      new THREE.RingGeometry(r * 0.56, r, isFull ? 16 : 10, 1, startAng, sweepRad),
       new THREE.MeshBasicMaterial({
         color: c,
         transparent: true,
-        opacity: 0.92,
+        opacity: 0.94,
         side: THREE.DoubleSide,
         depthWrite: false,
         polygonOffset: true,
@@ -70,16 +101,88 @@ export class FxSystem {
         polygonOffsetUnits: -2,
       })
     );
-    if (vertical) m.rotation.y = -Math.PI / 2;
-    else m.rotation.x = -Math.PI / 2;
+    m.rotation.order = 'ZXY';
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = tiltZ;
     m.renderOrder = 4;
     g.add(m);
-    this.fx.push({ m: g, mt: m, l: 0.22, t: 0.22, arc: 1 });
+    this.fx.push({ m: g, mt: m, l: isFull ? 0.28 : 0.22, t: isFull ? 0.28 : 0.22, arc: 1 });
+  }
+
+  public arc(x: number, y: number, z: number, yaw: number, c: number, vertical: boolean | number, r: number): void {
+    this.slash(x, y, z, yaw, c, vertical ? Math.PI * 0.48 : 0.14, r, 2.5);
+  }
+
+  public thrust(x: number, y: number, z: number, yaw: number, c: number, len = 1.1, w = 0.085): void {
+    const m = new THREE.Mesh(
+      this.cylGeo,
+      pbrMat(c, c, { transparent: true, opacity: 0.92, depthWrite: false, unique: true })
+    );
+    m.position.set(x + Math.sin(yaw) * (len * 0.45), y, z + Math.cos(yaw) * (len * 0.45));
+    m.rotation.order = 'YXZ';
+    m.rotation.y = yaw;
+    m.rotation.x = Math.PI / 2;
+    m.scale.set(w, len, w);
+    m.castShadow = false;
+    m.receiveShadow = false;
+    m.renderOrder = 4;
+    this.scene.add(m);
+    this.fx.push({ m, l: 0.2, t: 0.2, thrust: { sx: w, sy: len, sz: w } });
+  }
+
+  public bolt(
+    x0: number,
+    y0: number,
+    z0: number,
+    x1: number,
+    y1: number,
+    z1: number,
+    c: number,
+    sz = 0.08,
+    speed = 13.5,
+    hitBurst = true
+  ): void {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const dz = z1 - z0;
+    const dist = Math.hypot(dx, dy, dz);
+    const dur = Math.max(0.11, Math.min(0.32, dist / Math.max(4, speed)));
+    const m = new THREE.Mesh(
+      this.boxGeo,
+      pbrMat(c, c, { transparent: true, opacity: 0.96, depthWrite: false, unique: true })
+    );
+    m.position.set(x0, y0, z0);
+    m.lookAt(x1, y1, z1);
+    m.scale.set(sz * 0.72, sz * 0.72, Math.max(sz * 3.4, 0.24));
+    m.castShadow = false;
+    m.receiveShadow = false;
+    m.renderOrder = 4;
+    this.scene.add(m);
+    this.fx.push({
+      m,
+      l: dur,
+      t: dur,
+      bolt: { x0, y0, z0, x1, y1, z1, c, hitBurst },
+    });
+  }
+
+  public beam(x: number, y0: number, z: number, c: number, r = 0.16, h = 4.2, l = 0.34): void {
+    const m = new THREE.Mesh(
+      this.cylGeo,
+      pbrMat(c, c, { transparent: true, opacity: 0.88, depthWrite: false, unique: true })
+    );
+    m.position.set(x, y0 + h * 0.5, z);
+    m.scale.set(r, h, r);
+    m.castShadow = false;
+    m.receiveShadow = false;
+    m.renderOrder = 4;
+    this.scene.add(m);
+    this.fx.push({ m, l, t: l, beam: { r, h } });
   }
 
   public wave(x: number, z: number, c: number, r: number, y?: number): void {
     const m = new THREE.Mesh(
-      new THREE.RingGeometry(0.78, 1, 10),
+      new THREE.RingGeometry(0.78, 1, 12),
       new THREE.MeshBasicMaterial({
         color: c,
         transparent: true,
@@ -195,10 +298,33 @@ export class FxSystem {
   public update(dt: number): void {
     this.fx = this.fx.filter((f) => {
       f.t -= dt;
-      const k = 1 - f.t / f.l;
+      const k = Math.min(1, Math.max(0, 1 - f.t / f.l));
       if (f.arc && f.mt) {
-        (f.mt.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - k);
-        f.m.scale.setScalar(1 + k * 0.25);
+        (f.mt.material as THREE.MeshBasicMaterial).opacity = 0.92 * (1 - k);
+        f.m.scale.setScalar(1 + k * 0.26);
+      } else if (f.bolt) {
+        const b = f.bolt;
+        const m = f.m as THREE.Mesh;
+        m.position.set(
+          b.x0 + (b.x1 - b.x0) * k,
+          b.y0 + (b.y1 - b.y0) * k,
+          b.z0 + (b.z1 - b.z0) * k
+        );
+        (m.material as THREE.Material & { opacity: number }).opacity = 1 - k * 0.25;
+        if (f.t <= 0 && b.hitBurst) {
+          this.burst(b.x1, b.y1, b.z1, b.c, 4, 1.15, 0.05);
+        }
+      } else if (f.thrust) {
+        const m = f.m as THREE.Mesh;
+        const th = f.thrust;
+        m.scale.set(th.sx * (1 - k * 0.5), th.sy * (0.75 + k * 0.55), th.sz * (1 - k * 0.5));
+        (m.material as THREE.Material & { opacity: number }).opacity = 0.92 * (1 - k);
+      } else if (f.beam) {
+        const m = f.m as THREE.Mesh;
+        const bm = f.beam;
+        const fade = k < 0.25 ? k / 0.25 : 1 - (k - 0.25) / 0.75;
+        m.scale.set(bm.r * (1.25 - k * 0.6), bm.h, bm.r * (1.25 - k * 0.6));
+        (m.material as THREE.Material & { opacity: number }).opacity = 0.88 * Math.max(0, fade);
       } else if (!f.line) {
         const m = f.m as THREE.Mesh;
         m.scale.setScalar((f.s || 1) * (0.2 + k));
