@@ -1,4 +1,4 @@
-import { LN, RH } from './constants';
+import { LINEAGE_CADENCE, LINEAGE_CHARGE_STACKS, LN, RH } from './constants';
 import type { DiscipleData, ForgeElement, ForgeMold, GearItem, GearSlot, SealTier, WeaponAnimGroup } from '../types/game';
 
 export const GEAR_SLOTS: GearSlot[] = ['weapon', 'helm', 'armor', 'boots', 'bracelet'];
@@ -553,10 +553,40 @@ export type WeaponCombatFxStyle =
   | 'bot_clockwork'
   | 'bot_scrap';
 
+export type WeaponSpecialChoreo =
+  | 'flurry'
+  | 'cleave'
+  | 'pierce'
+  | 'barrage'
+  | 'cyclone'
+  | 'nova'
+  | 'sanctuary';
+
+export interface WeaponSpecialAttack {
+  name: string;
+  icon: string;
+  desc: string;
+  mul: number;
+  hits?: number;
+  aoeTargets: number;
+  aoeRatio: number;
+  critBonus?: number;
+  guaranteeCrit?: boolean;
+  bossMul?: number;
+  selfHealPct?: number;
+  teamHealPct?: number;
+  shieldSec?: number;
+  teamAtkBuffSec?: number;
+  fxColor: number;
+  choreo: WeaponSpecialChoreo;
+}
+
 export interface WeaponCombatProfile {
   style: string;
   label: string;
+  normalDesc: string;
   moves: [string, string, string, string, string, string];
+  comboPatterns: number[][];
   isRanged: boolean;
   rangeMinion: number;
   rangeBoss: number;
@@ -566,15 +596,24 @@ export interface WeaponCombatProfile {
   dmgMul: number;
   spdMul: number;
   critBonus: number;
+  bossMul?: number;
+  selfHealPct?: number;
   teamHealPct?: number;
   fxStyle: WeaponCombatFxStyle;
+  specialAttack: WeaponSpecialAttack;
 }
 
 export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
   sword_classic: {
     style: 'sword_classic',
     label: 'เพลงกระบี่',
+    normalDesc: 'ฟันสลับแทงจุดตายสมดุล รุกต่อเนื่อง',
     moves: ['ฟันกระบี่ขวา', 'ตวัดกระบี่ซ้าย', 'ผ่าเมฆลงทัณฑ์', 'พุ่งแทงจุดตาย', 'พายุกระบี่หมุน', 'เสยกระบี่ทะยานฟ้า'],
+    comboPatterns: [
+      [0, 1, 3],
+      [0, 3, 5],
+      [1, 0, 2],
+    ],
     isRanged: false,
     rangeMinion: 0.8,
     rangeBoss: 1.18,
@@ -585,11 +624,29 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     spdMul: 0.96,
     critBonus: 0.08,
     fxStyle: 'sword',
+    specialAttack: {
+      name: 'เก้ากระบี่ทะลวงเมฆ',
+      icon: '⚔️',
+      desc: 'แทงและฟันต่อเนื่อง 3 จังหวะ 2 เป้า คริ +25%',
+      mul: 2.35,
+      hits: 3,
+      aoeTargets: 2,
+      aoeRatio: 0.82,
+      critBonus: 0.25,
+      fxColor: 0xffe478,
+      choreo: 'flurry',
+    },
   },
   lightsaber_jade: {
     style: 'lightsaber_jade',
     label: 'เพลงดาบแสงพลาสมา',
+    normalDesc: 'ตวัดดาบแสง 2 เป้า ไว + คริสูง',
     moves: ['ฟันดาบแสงขวา', 'ตวัดพลาสมาซ้าย', 'ผ่าแสงดาวตก', 'พุ่งแทงลำแสง', 'พายุดาบแสง 360°', 'คลื่นดาบพลาสมา'],
+    comboPatterns: [
+      [0, 3, 1, 4],
+      [3, 1, 4],
+      [0, 4, 5],
+    ],
     isRanged: false,
     rangeMinion: 0.84,
     rangeBoss: 1.22,
@@ -600,11 +657,29 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     spdMul: 0.84,
     critBonus: 0.18,
     fxStyle: 'lightsaber',
+    specialAttack: {
+      name: 'พลาสมาโอเวอร์ไดรฟ์ 360°',
+      icon: '⚡',
+      desc: 'หมุนดาบพลาสมา 4 ครั้งรอบตัว 3 เป้า การันตีคริ',
+      mul: 2.55,
+      hits: 4,
+      aoeTargets: 3,
+      aoeRatio: 0.85,
+      guaranteeCrit: true,
+      fxColor: 0x3ee8ff,
+      choreo: 'cyclone',
+    },
   },
   shield_xianxia: {
     style: 'shield_xianxia',
     label: 'โล่กระแทกปฐพี',
+    normalDesc: 'กระแทกโล่หนัก 2 เป้า + ฟื้นเลือดตน 1.8%',
     moves: ['ฟาดโล่ขวา', 'กวาดโล่ซ้าย', 'ทุบโล่ปฐพี', 'พุ่งโล่กระแทก', 'ควงโล่แปดทิศ', 'โล่สะท้านพยัคฆ์'],
+    comboPatterns: [
+      [0, 3, 2],
+      [1, 3, 2],
+      [0, 1, 5],
+    ],
     isRanged: false,
     rangeMinion: 0.78,
     rangeBoss: 1.15,
@@ -614,12 +689,32 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     dmgMul: 1.08,
     spdMul: 1.02,
     critBonus: 0.04,
+    selfHealPct: 0.018,
     fxStyle: 'shield_bash',
+    specialAttack: {
+      name: 'ปราการเสวียนอู่สะท้านปฐพี',
+      icon: '🛡️',
+      desc: 'ทุบคลื่นปราการ 3 เป้า + เกราะลดดาเมจ 5 วิ + ฟื้นHP 12%',
+      mul: 2.35,
+      hits: 2,
+      aoeTargets: 3,
+      aoeRatio: 0.86,
+      selfHealPct: 0.12,
+      shieldSec: 5,
+      fxColor: 0x58e882,
+      choreo: 'nova',
+    },
   },
   shield_captain: {
     style: 'shield_captain',
     label: 'ขว้างโล่ดาวสะท้อนศัตรู',
+    normalDesc: 'ขว้างโล่ชิ่งระยะกลาง 3 เป้าต่อเนื่อง',
     moves: ['ขว้างโล่ดาว', 'ขว้างโล่ชิ่ง', 'ทุบโล่สั่นสะเทือน', 'พุ่งโล่กระแทก', 'ควงโล่สะท้อนคลื่น', 'ปาโล่ดาวคู่'],
+    comboPatterns: [
+      [0, 1, 5],
+      [0, 4, 1],
+      [1, 3, 0],
+    ],
     isRanged: true,
     rangeMinion: 1.18,
     rangeBoss: 1.46,
@@ -630,11 +725,30 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     spdMul: 0.94,
     critBonus: 0.1,
     fxStyle: 'shield_throw',
+    specialAttack: {
+      name: 'โล่ดาราชิ่งสังหาร 4 จังหวะ',
+      icon: '💫',
+      desc: 'ปาโล่ชิ่ง 4 ครั้งใส่สูงสุด 5 เป้า + เกราะ 3.5 วิ',
+      mul: 2.45,
+      hits: 4,
+      aoeTargets: 5,
+      aoeRatio: 0.86,
+      critBonus: 0.22,
+      shieldSec: 3.5,
+      fxColor: 0x4aa8ff,
+      choreo: 'barrage',
+    },
   },
   hammer_thor: {
     style: 'hammer_thor',
     label: 'ค้อนสายฟ้าทลายวงกว้าง',
+    normalDesc: 'ทุบค้อนช้า-หนัก 3 เป้า + ปลุกสายฟ้า',
     moves: ['ฟาดค้อนสายฟ้า', 'เหวี่ยงค้อนอสนี', 'ทุบฟ้าผ่าปฐพี', 'พุ่งค้อนทะลวง', 'พายุหมุนโยเนียร์', 'เรียกอัสนีลงทัณฑ์'],
+    comboPatterns: [
+      [2, 1, 2],
+      [0, 4, 2],
+      [3, 2, 5],
+    ],
     isRanged: false,
     rangeMinion: 0.86,
     rangeBoss: 1.24,
@@ -644,12 +758,32 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     dmgMul: 1.22,
     spdMul: 1.1,
     critBonus: 0.1,
+    bossMul: 1.08,
     fxStyle: 'hammer_thunder',
+    specialAttack: {
+      name: 'อัสนีพิพากษาโยเนียร์',
+      icon: '🌩️',
+      desc: 'ฟาดสายฟ้าลงทัณฑ์ 4 เป้า การันตีคริ + ตีบอส ×1.25',
+      mul: 2.85,
+      hits: 2,
+      aoeTargets: 4,
+      aoeRatio: 0.9,
+      guaranteeCrit: true,
+      bossMul: 1.25,
+      fxColor: 0x6ce8ff,
+      choreo: 'cleave',
+    },
   },
   gauntlet_iron: {
     style: 'gauntlet_iron',
     label: 'ยิงลำแสงรีพัลเซอร์',
+    normalDesc: 'ยิงถุงมือคู่ระยะกลาง 2 เป้าคล่องแคล่ว',
     moves: ['ยิงรีพัลเซอร์ขวา', 'ยิงรีพัลเซอร์ซ้าย', 'ทุบพื้นซูเปอร์ฮีโร่', 'พุ่งเจ็ตฝ่ามือ', 'ระดมยิง 360°', 'ลำแสงอกยูนิบีม'],
+    comboPatterns: [
+      [0, 1, 3],
+      [0, 1, 5],
+      [3, 0, 4],
+    ],
     isRanged: true,
     rangeMinion: 1.22,
     rangeBoss: 1.56,
@@ -660,11 +794,31 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     spdMul: 0.9,
     critBonus: 0.1,
     fxStyle: 'repulsor_iron',
+    specialAttack: {
+      name: 'โอเวอร์เบิร์สต์ยูนิบีม',
+      icon: '🔋',
+      desc: 'ระดมยิงรีพัลเซอร์ 3 นัด + ลำแสงเจาะบอส ×1.25',
+      mul: 2.6,
+      hits: 3,
+      aoeTargets: 3,
+      aoeRatio: 0.85,
+      critBonus: 0.25,
+      bossMul: 1.25,
+      shieldSec: 3,
+      fxColor: 0xffc848,
+      choreo: 'pierce',
+    },
   },
   gauntlet_nano: {
     style: 'gauntlet_nano',
     label: 'ระดมยิงนาโนพลาสมา',
+    normalDesc: 'รัวลำแสงนาโนแฝดไวมาก 2 เป้า',
     moves: ['ยิงลำแสงนาโน', 'ยิงพลาสมาแฝด', 'ปืนใหญ่ฝ่ามือนาโน', 'พุ่งยิงเจาะเกราะ', 'ป้อมปืนนาโน 360°', 'โอเวอร์ชาร์จยูนิบีม'],
+    comboPatterns: [
+      [0, 1, 0, 3],
+      [1, 4, 5],
+      [0, 3, 1],
+    ],
     isRanged: true,
     rangeMinion: 1.32,
     rangeBoss: 1.66,
@@ -675,11 +829,29 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     spdMul: 0.85,
     critBonus: 0.12,
     fxStyle: 'repulsor_nano',
+    specialAttack: {
+      name: 'พายุปืนใหญ่นาโน 5 นัด',
+      icon: '🚀',
+      desc: 'ปืนนาโนระดมยิง 5 นัดรวดใส่ 4 เป้า คริ +30%',
+      mul: 2.55,
+      hits: 5,
+      aoeTargets: 4,
+      aoeRatio: 0.84,
+      critBonus: 0.3,
+      fxColor: 0xff6a3d,
+      choreo: 'barrage',
+    },
   },
   staff_lotus: {
     style: 'staff_lotus',
     label: 'ศรปราณห้าธาตุ',
+    normalDesc: 'ซัดลูกแก้วเบญจธาตุสลับวงแหวน 3 เป้า',
     moves: ['ซัดลูกแก้วธาตุ', 'กวาดคลื่นวารี', 'เรียกอัสนีฟาด', 'ลำแสงดาราพุ่ง', 'ร่ายวงแหวนธาตุ', 'ปะทุเพลิงสุริยัน'],
+    comboPatterns: [
+      [0, 1, 3],
+      [1, 4, 5],
+      [0, 2, 5],
+    ],
     isRanged: true,
     rangeMinion: 1.28,
     rangeBoss: 1.64,
@@ -690,11 +862,29 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     spdMul: 0.98,
     critBonus: 0.05,
     fxStyle: 'staff_orb',
+    specialAttack: {
+      name: 'เบญจธาตุปะทุประสาน',
+      icon: '💠',
+      desc: 'ระเบิดพลัง 5 ธาตุต่อเนื่อง 3 ระลอกใส่ 5 เป้า',
+      mul: 2.65,
+      hits: 3,
+      aoeTargets: 5,
+      aoeRatio: 0.88,
+      critBonus: 0.2,
+      fxColor: 0x58e8ff,
+      choreo: 'nova',
+    },
   },
   scepter_loki: {
     style: 'scepter_loki',
     label: 'คลื่นมณีจิตสะกด',
+    normalDesc: 'ยิงคลื่นมณีแฝด 3 เป้า + ตีแรงและคริสูง',
     moves: ['ยิงคลื่นมณีมิติ', 'ฟาดคทาลวงตา', 'สายฟ้ามณีวิญญาณ', 'แทงคลื่นสะกดจิต', 'ระเบิดมิติรอบทิศ', 'ลำแสงมณีนิรันดร์'],
+    comboPatterns: [
+      [3, 0, 4],
+      [0, 1, 5],
+      [3, 2, 4],
+    ],
     isRanged: true,
     rangeMinion: 1.28,
     rangeBoss: 1.64,
@@ -704,12 +894,32 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     dmgMul: 1.1,
     spdMul: 0.95,
     critBonus: 0.1,
+    bossMul: 1.1,
     fxStyle: 'scepter_mind',
+    specialAttack: {
+      name: 'มายามณีสะกดมิติ',
+      icon: '🔮',
+      desc: 'ยิงลำแสงมณีจิต 3 จังหวะ 4 เป้า การันตีคริ + ตีบอสแรง',
+      mul: 2.75,
+      hits: 3,
+      aoeTargets: 4,
+      aoeRatio: 0.86,
+      guaranteeCrit: true,
+      bossMul: 1.22,
+      fxColor: 0x38d8ff,
+      choreo: 'pierce',
+    },
   },
   wand_elder: {
     style: 'wand_elder',
     label: 'ศรเวทจอมขมังเวท',
+    normalDesc: 'ร่ายศรเวทไวมาก 2 เป้า + คริสูง',
     moves: ['ร่ายศรเวทขวา', 'ร่ายศรเวทซ้าย', 'อัสนีเวทฟาด', 'ศรเวทเจาะทะลุ', 'พายุประกายเวท', 'ลำแสงพิทักษ์ฟ้า'],
+    comboPatterns: [
+      [0, 1, 0, 3],
+      [1, 3, 5],
+      [0, 2, 3],
+    ],
     isRanged: true,
     rangeMinion: 1.34,
     rangeBoss: 1.68,
@@ -720,11 +930,29 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     spdMul: 0.82,
     critBonus: 0.14,
     fxStyle: 'wand_arcane',
+    specialAttack: {
+      name: 'ศรเวทมหาปราชญ์ 5 ดอก',
+      icon: '🪄',
+      desc: 'ปล่อยศรเวทติดตาม 5 ดอกใส่ 4 เป้า คริ +35%',
+      mul: 2.6,
+      hits: 5,
+      aoeTargets: 4,
+      aoeRatio: 0.86,
+      critBonus: 0.35,
+      fxColor: 0x8ae8ff,
+      choreo: 'barrage',
+    },
   },
   gourd_jade: {
     style: 'gourd_jade',
     label: 'รินน้ำเต้าโอสถฟื้นหมู่',
+    normalDesc: 'รินปราณโอสถ + ฮีลเพื่อนเลือดน้อย 2.5%',
     moves: ['รินน้ำเต้าหยก', 'โปรยหมอกสมุนไพร', 'น้ำเต้ากดปราณ', 'กระแสโอสถบำบัด', 'ร่ายรำหมอกบุปผา', 'เปิดน้ำเต้าอมฤต'],
+    comboPatterns: [
+      [0, 1, 5],
+      [0, 2, 1],
+      [1, 3, 5],
+    ],
     isRanged: true,
     rangeMinion: 1.04,
     rangeBoss: 1.38,
@@ -736,11 +964,30 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     critBonus: 0.04,
     teamHealPct: 0.025,
     fxStyle: 'gourd',
+    specialAttack: {
+      name: 'รินน้ำเต้าอมฤตฟื้นสวรรค์',
+      icon: '🍶',
+      desc: 'ฟื้นHPทั้งทีม +16% พร้อมซัดคลื่นน้ำเต้า 3 เป้า',
+      mul: 2.05,
+      hits: 2,
+      aoeTargets: 3,
+      aoeRatio: 0.84,
+      teamHealPct: 0.16,
+      selfHealPct: 0.1,
+      fxColor: 0x56f2a8,
+      choreo: 'sanctuary',
+    },
   },
   wand_life: {
     style: 'wand_life',
     label: 'กิ่งหลิวบุปผาสมานแผล',
+    normalDesc: 'โบกบุปผา 2 เป้า + ฮีลเพื่อน 3%',
     moves: ['โบกกิ่งหลิวหยก', 'โปรยกลีบบุปผา', 'หยาดน้ำค้างฟ้า', 'รำกิ่งพฤกษา', 'วงแหวนบุปผาหมุน', 'พรพฤกษานิรันดร์'],
+    comboPatterns: [
+      [0, 1, 4],
+      [1, 5, 0],
+      [0, 3, 4],
+    ],
     isRanged: true,
     rangeMinion: 1.12,
     rangeBoss: 1.46,
@@ -752,11 +999,29 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     critBonus: 0.06,
     teamHealPct: 0.03,
     fxStyle: 'wand_life',
+    specialAttack: {
+      name: 'พฤกษาสวรรค์เบ่งบาน',
+      icon: '🌿',
+      desc: 'กลีบบุปผาฟื้นHPทีม +18% และโจมตี 4 เป้า',
+      mul: 2.1,
+      hits: 3,
+      aoeTargets: 4,
+      aoeRatio: 0.82,
+      teamHealPct: 0.18,
+      fxColor: 0xff92d0,
+      choreo: 'sanctuary',
+    },
   },
   bow_runic: {
     style: 'bow_runic',
     label: 'ยิงศรค่ายกลรวดเร็ว',
+    normalDesc: 'ยิงศรไวระยะไกล 2 เป้า + คริ +12%',
     moves: ['ยิงศรกลเร็ว', 'ยิงศรคู่แฝด', 'ระดมศรขึ้นฟ้า', 'เล็งศรเจาะเกราะ', 'ควงยิงพายุศร', 'ศรอัสนีหนักหน่วง'],
+    comboPatterns: [
+      [0, 1, 0],
+      [3, 0, 2],
+      [1, 4, 0],
+    ],
     isRanged: true,
     rangeMinion: 1.42,
     rangeBoss: 1.76,
@@ -767,11 +1032,29 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     spdMul: 0.86,
     critBonus: 0.12,
     fxStyle: 'bow',
+    specialAttack: {
+      name: 'ฝนศรค่ายกล 4 ระลอก',
+      icon: '🏹',
+      desc: 'ยิงพายุศรรูน 4 ชุดใส่สูงสุด 5 เป้า คริ +25%',
+      mul: 2.45,
+      hits: 4,
+      aoeTargets: 5,
+      aoeRatio: 0.84,
+      critBonus: 0.25,
+      fxColor: 0xffcf48,
+      choreo: 'barrage',
+    },
   },
   katana_crimson: {
     style: 'katana_crimson',
     label: 'อิไอเพลิงโลหิตคริสูง',
+    normalDesc: 'ชักดาบอิไอคริ +22% + ดูดเลือด 1.5%',
     moves: ['ชักดาบอิไอ', 'ฟันโลหิตซ้าย', 'ผ่าจันทราแดง', 'แทงทะลวงชีพจร', 'พายุดาบเพลิง', 'ดาบมารสะบั้นฟ้า'],
+    comboPatterns: [
+      [3, 1, 0],
+      [3, 5, 3],
+      [0, 4, 3],
+    ],
     isRanged: false,
     rangeMinion: 0.84,
     rangeBoss: 1.22,
@@ -781,12 +1064,34 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     dmgMul: 1.1,
     spdMul: 0.86,
     critBonus: 0.22,
+    bossMul: 1.1,
+    selfHealPct: 0.015,
     fxStyle: 'sword',
+    specialAttack: {
+      name: 'อิไอสะบั้นโลหิต 4 ดาบ',
+      icon: '🩸',
+      desc: 'พุ่งชักดาบ 4 จังหวะ การันตีคริ + ดูดเลือด 10% + บอส ×1.2',
+      mul: 2.7,
+      hits: 4,
+      aoeTargets: 2,
+      aoeRatio: 0.88,
+      guaranteeCrit: true,
+      bossMul: 1.2,
+      selfHealPct: 0.1,
+      fxColor: 0xff3b58,
+      choreo: 'flurry',
+    },
   },
   sword_frost: {
     style: 'sword_frost',
     label: 'เพลงกระบี่เหมันต์วงกว้าง',
+    normalDesc: 'คลื่นดาบน้ำแข็ง 3 เป้า + วงเหมันต์',
     moves: ['ฟันเหมันต์ขวา', 'ตวัดเกล็ดหิมะ', 'ผ่าธารน้ำแข็ง', 'แทงคมเยือกแข็ง', 'พายุหิมะหมุน', 'เสยยอดฟ้าเหมันต์'],
+    comboPatterns: [
+      [1, 0, 2],
+      [0, 4, 2],
+      [1, 5, 4],
+    ],
     isRanged: false,
     rangeMinion: 0.86,
     rangeBoss: 1.24,
@@ -797,11 +1102,29 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     spdMul: 0.92,
     critBonus: 0.14,
     fxStyle: 'lightsaber',
+    specialAttack: {
+      name: 'คมเหมันต์เยือกแข็ง 4 ทิศ',
+      icon: '❄️',
+      desc: 'ปลดปล่อยวงแหวนหิมะ 3 จังหวะใส่ 4 เป้า คริ +25%',
+      mul: 2.5,
+      hits: 3,
+      aoeTargets: 4,
+      aoeRatio: 0.88,
+      critBonus: 0.25,
+      fxColor: 0x7ef0ff,
+      choreo: 'cyclone',
+    },
   },
   greatsword_dragon: {
     style: 'greatsword_dragon',
     label: 'ฟันหนักมังกรทลายวงกว้าง',
+    normalDesc: 'ฟันดาบยักษ์หนัก 3 เป้า + ตีบอส +15%',
     moves: ['ฟาดดาบมังกร', 'กวาดเกล็ดทอง', 'ทุบผ่าปฐพี', 'พุ่งทะลวงเกราะ', 'กงจักรมังกร', 'สะบั้นฟ้าคำราม'],
+    comboPatterns: [
+      [2, 0, 2],
+      [0, 5, 2],
+      [1, 2, 4],
+    ],
     isRanged: false,
     rangeMinion: 0.9,
     rangeBoss: 1.28,
@@ -811,12 +1134,32 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     dmgMul: 1.2,
     spdMul: 1.08,
     critBonus: 0.12,
+    bossMul: 1.15,
     fxStyle: 'sword',
+    specialAttack: {
+      name: 'มังกรคำรามทลายภพ',
+      icon: '🐉',
+      desc: 'กระโดดฟันคลื่นมังกรทอง 4 เป้า ตีบอส ×1.35',
+      mul: 2.95,
+      hits: 2,
+      aoeTargets: 4,
+      aoeRatio: 0.9,
+      critBonus: 0.3,
+      bossMul: 1.35,
+      fxColor: 0xffb830,
+      choreo: 'cleave',
+    },
   },
   sword_lotus_twin: {
     style: 'sword_lotus_twin',
     label: 'รำกระบี่แสงจันทร์ว่องไว',
+    normalDesc: 'ร่ายดาบคู่ไวสุดในสายกระบี่ 4 จังหวะ',
     moves: ['ร่ายเสี้ยวเดือน', 'ตวัดกลีบบัว', 'ผ่าแสงจันทร์', 'แทงเงาดารา', 'พายุแสงจันทร์', 'กระบี่จันทร์สะท้อน'],
+    comboPatterns: [
+      [0, 1, 0, 4],
+      [1, 5, 4],
+      [0, 3, 1, 5],
+    ],
     isRanged: false,
     rangeMinion: 0.84,
     rangeBoss: 1.2,
@@ -827,11 +1170,29 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     spdMul: 0.78,
     critBonus: 0.16,
     fxStyle: 'lightsaber',
+    specialAttack: {
+      name: 'ระบำกระบี่จันทร์คู่ 5 จังหวะ',
+      icon: '🌙',
+      desc: 'ฟันสะท้อนแสงจันทร์ 5 ครั้งใส่ 3 เป้า คริ +30%',
+      mul: 2.55,
+      hits: 5,
+      aoeTargets: 3,
+      aoeRatio: 0.86,
+      critBonus: 0.3,
+      fxColor: 0xff8fe2,
+      choreo: 'flurry',
+    },
   },
   axe_titan: {
     style: 'axe_titan',
     label: 'ขวานยักษ์ผ่าวงกว้าง',
+    normalDesc: 'สับขวานหนักที่สุด 3 เป้า (ดาเมจ ×1.24)',
     moves: ['สับขวานภูผา', 'เหวี่ยงขวานโลกันตร์', 'ทุบแยกปฐพี', 'พุ่งฟาดทะลวง', 'พายุขวานคู่', 'ขวานเทพลงทัณฑ์'],
+    comboPatterns: [
+      [0, 2, 4],
+      [1, 2, 5],
+      [2, 4, 2],
+    ],
     isRanged: false,
     rangeMinion: 0.88,
     rangeBoss: 1.26,
@@ -841,12 +1202,32 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     dmgMul: 1.24,
     spdMul: 1.12,
     critBonus: 0.12,
+    bossMul: 1.12,
     fxStyle: 'hammer_thunder',
+    specialAttack: {
+      name: 'ขวานยักษ์ผ่าสุริยัน',
+      icon: '🪓',
+      desc: 'สับผ่าปฐพีรุนแรง 4 เป้า การันตีคริ + ตีบอส ×1.3',
+      mul: 3.1,
+      hits: 2,
+      aoeTargets: 4,
+      aoeRatio: 0.92,
+      guaranteeCrit: true,
+      bossMul: 1.3,
+      fxColor: 0xff7038,
+      choreo: 'cleave',
+    },
   },
   halberd_sky: {
     style: 'halberd_sky',
     label: 'ทวนง้าวระยะไกลทลายทัพ',
+    normalDesc: 'แทงทะลวงระยะไกล 3 เป้า + ตีบอส +14%',
     moves: ['ฟาดง้าวขวา', 'กวาดจันทร์เสี้ยว', 'สับทวนทลายฟ้า', 'พุ่งแทงจุดตาย', 'ควงทวนแปดทิศ', 'ง้าวเทพพิชิตศึก'],
+    comboPatterns: [
+      [3, 0, 3],
+      [1, 3, 2],
+      [3, 4, 5],
+    ],
     isRanged: false,
     rangeMinion: 0.96,
     rangeBoss: 1.32,
@@ -856,12 +1237,32 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     dmgMul: 1.12,
     spdMul: 0.98,
     critBonus: 0.14,
+    bossMul: 1.14,
     fxStyle: 'sword',
+    specialAttack: {
+      name: 'ทวนง้าวทะลวงแปดทิศ',
+      icon: '🔱',
+      desc: 'ควงทวนและแทงทะลวง 3 จังหวะ 4 เป้า + ตีบอส ×1.35',
+      mul: 2.75,
+      hits: 3,
+      aoeTargets: 4,
+      aoeRatio: 0.88,
+      critBonus: 0.25,
+      bossMul: 1.35,
+      fxColor: 0x58c4ff,
+      choreo: 'pierce',
+    },
   },
   fan_phoenix: {
     style: 'fan_phoenix',
     label: 'โบกพัดเพลิงหงส์ 4 เป้า',
+    normalDesc: 'พัดคลื่นเพลิง 3 แฉก 4 เป้ากว้าง',
     moves: ['สะบัดเพลิงหงส์', 'กรีดปีกอัคคี', 'พัดพายุเพลิง', 'ศรขนหงส์ทะลวง', 'วงแหวนหงส์รำ', 'เพลิงหงส์จุติ'],
+    comboPatterns: [
+      [0, 1, 4],
+      [1, 0, 5],
+      [0, 4, 2],
+    ],
     isRanged: true,
     rangeMinion: 1.26,
     rangeBoss: 1.6,
@@ -872,11 +1273,30 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     spdMul: 0.9,
     critBonus: 0.1,
     fxStyle: 'fan_phoenix',
+    specialAttack: {
+      name: 'ปีกหงส์เพลิงโหม 6 เป้า',
+      icon: '🪭',
+      desc: 'พัดพายุเพลิงหงส์ 3 ระลอก 6 เป้า + บัฟทีม +28% 4 วิ',
+      mul: 2.55,
+      hits: 3,
+      aoeTargets: 6,
+      aoeRatio: 0.88,
+      critBonus: 0.22,
+      teamAtkBuffSec: 4,
+      fxColor: 0xff6b2e,
+      choreo: 'nova',
+    },
   },
   trident_abyss: {
     style: 'trident_abyss',
     label: 'คลื่นสามง่ามจ้าวสมุทร',
+    normalDesc: 'แทงสามง่ามเรียกคลื่นวารี 3 เป้า + ตีบอส +12%',
     moves: ['ซัดคลื่นสมุทร', 'ฟาดสามง่ามวารี', 'เรียกเสาน้ำวน', 'แทงศรสายน้ำ', 'พายุคลื่นยักษ์', 'อัสนีใต้สมุทร'],
+    comboPatterns: [
+      [3, 0, 2],
+      [1, 3, 5],
+      [3, 4, 2],
+    ],
     isRanged: true,
     rangeMinion: 1.26,
     rangeBoss: 1.62,
@@ -886,12 +1306,32 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     dmgMul: 1.1,
     spdMul: 0.96,
     critBonus: 0.12,
+    bossMul: 1.12,
     fxStyle: 'trident_abyss',
+    specialAttack: {
+      name: 'มรสุมตรีศูลใต้สมุทร',
+      icon: '🔱',
+      desc: 'เรียกเสาน้ำวนยักษ์ 3 ง่ามใส่ 4 เป้า + ตีบอส ×1.3',
+      mul: 2.8,
+      hits: 3,
+      aoeTargets: 4,
+      aoeRatio: 0.88,
+      critBonus: 0.25,
+      bossMul: 1.3,
+      fxColor: 0x30c8ff,
+      choreo: 'pierce',
+    },
   },
   censer_lotus: {
     style: 'censer_lotus',
     label: 'กำยานดอกบัวฟื้นฟูทีมสูง',
+    normalDesc: 'ปล่อยหมอกบัว 2 เป้า + ฮีลทีมแรง 3.6%',
     moves: ['แกว่งกำยานดอกบัว', 'พัดควันหยกหอม', 'โปรยละอองอมฤต', 'คลื่นกลิ่นโอสถ', 'วงแหวนกำยานเซียน', 'พรแห่งบุปผาสวรรค์'],
+    comboPatterns: [
+      [1, 0, 4],
+      [0, 4, 5],
+      [1, 2, 4],
+    ],
     isRanged: true,
     rangeMinion: 1.06,
     rangeBoss: 1.4,
@@ -903,11 +1343,30 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     critBonus: 0.05,
     teamHealPct: 0.036,
     fxStyle: 'alchemy_censer',
+    specialAttack: {
+      name: 'ควันกำยานดอกบัวฟื้นฟ้า',
+      icon: '🪷',
+      desc: 'ฮีลทั้งทีม +22% + เกราะคุ้มกัน 4 วิ + ซัด 3 เป้า',
+      mul: 2.0,
+      hits: 2,
+      aoeTargets: 3,
+      aoeRatio: 0.84,
+      teamHealPct: 0.22,
+      shieldSec: 4,
+      fxColor: 0xff92d0,
+      choreo: 'sanctuary',
+    },
   },
   bell_spirit: {
     style: 'bell_spirit',
     label: 'เสียงระฆังฟื้นฟูว่องไว',
+    normalDesc: 'สั่นระฆังกังวานไว 2 เป้า + ฮีล 3.2%',
     moves: ['สั่นกระดิ่งขวัญ', 'คลื่นเสียงสวรรค์', 'ระฆังสะกดมาร', 'เสียงก้องชำระจิต', 'ทำนองกังวานหมุน', 'ระฆังวิญญาณนิรันดร์'],
+    comboPatterns: [
+      [0, 4, 1],
+      [1, 0, 5],
+      [0, 3, 4],
+    ],
     isRanged: true,
     rangeMinion: 1.14,
     rangeBoss: 1.48,
@@ -919,11 +1378,30 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     critBonus: 0.07,
     teamHealPct: 0.032,
     fxStyle: 'alchemy_bell',
+    specialAttack: {
+      name: 'ระฆังวิญญาณกังวาน 3 คลื่น',
+      icon: '🔔',
+      desc: 'คลื่นเสียง 3 ระลอกใส่ 4 เป้า + ฮีลทีม +15% + บัฟทีม 5 วิ',
+      mul: 2.25,
+      hits: 3,
+      aoeTargets: 4,
+      aoeRatio: 0.86,
+      teamHealPct: 0.15,
+      teamAtkBuffSec: 5,
+      fxColor: 0xffe474,
+      choreo: 'nova',
+    },
   },
   scroll_alchemy: {
     style: 'scroll_alchemy',
     label: 'ยันต์คัมภีร์โอสถมรกต',
+    normalDesc: 'ผนึกยันต์มรกต 2 เป้า + ฮีล 3% + ตีบอส +10%',
     moves: ['คลี่คัมภีร์โอสถ', 'วาดอักขระมรกต', 'ปลุกตำราฟื้นฟ้า', 'ผนึกยันต์สมานแผล', 'วงเวทมรกตหมุน', 'โอสถสวรรค์นิรันดร์'],
+    comboPatterns: [
+      [3, 1, 4],
+      [0, 3, 5],
+      [1, 4, 2],
+    ],
     isRanged: true,
     rangeMinion: 1.16,
     rangeBoss: 1.5,
@@ -933,13 +1411,34 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     dmgMul: 1.0,
     spdMul: 0.92,
     critBonus: 0.08,
+    bossMul: 1.1,
     teamHealPct: 0.03,
     fxStyle: 'alchemy_scroll',
+    specialAttack: {
+      name: 'มหาคัมภีร์โอสถมรกต',
+      icon: '📜',
+      desc: 'เปิดวงเวทอักขระ 4 เป้า + ฮีลทีม +16% + บัฟทีม +28% 5 วิ',
+      mul: 2.35,
+      hits: 3,
+      aoeTargets: 4,
+      aoeRatio: 0.86,
+      critBonus: 0.2,
+      teamHealPct: 0.16,
+      teamAtkBuffSec: 5,
+      fxColor: 0x7eff9f,
+      choreo: 'sanctuary',
+    },
   },
   crossbow_dragon: {
     style: 'crossbow_dragon',
     label: 'หน้าไม้มังกรยิงรัว 3 ศร',
+    normalDesc: 'ยิงรัวไวที่สุด 3 ศร + ตีบอส +10%',
     moves: ['ยิงศรมังกรรัว', 'ยิงศรชุดสาม', 'ระดมศรพยัคฆ์', 'เจาะเกราะมังกร', 'พายุหน้าไม้กล', 'ศรมังกรคำราม'],
+    comboPatterns: [
+      [0, 1, 0, 1],
+      [0, 3, 1],
+      [1, 0, 4],
+    ],
     isRanged: true,
     rangeMinion: 1.44,
     rangeBoss: 1.78,
@@ -949,12 +1448,32 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     dmgMul: 1.04,
     spdMul: 0.8,
     critBonus: 0.14,
+    bossMul: 1.1,
     fxStyle: 'bow',
+    specialAttack: {
+      name: 'หน้าไม้มังกรยิง 5 ศรทะลุเกราะ',
+      icon: '🎯',
+      desc: 'รัว 5 ศรมังกรใส่ 4 เป้า การันตีคริ + ตีบอส ×1.25',
+      mul: 2.6,
+      hits: 5,
+      aoeTargets: 4,
+      aoeRatio: 0.86,
+      guaranteeCrit: true,
+      bossMul: 1.25,
+      fxColor: 0xff6b35,
+      choreo: 'barrage',
+    },
   },
   compass_bagua: {
     style: 'compass_bagua',
     label: 'จานค่ายกลแปดทิศคุมสนาม',
+    normalDesc: 'หมุนค่ายกลแปดทิศ 3 เป้า + อัตราส่วนหมู่ 82%',
     moves: ['หมุนเข็มทิศยันต์', 'ซัดค่ายกลแปดทิศ', 'เปิดค่ายกลดารา', 'ลำแสงฮวงจุ้ย', 'วงแหวนดาราจักร', 'มหาค่ายกลสวรรค์'],
+    comboPatterns: [
+      [1, 4, 3],
+      [0, 4, 5],
+      [1, 2, 4],
+    ],
     isRanged: true,
     rangeMinion: 1.32,
     rangeBoss: 1.66,
@@ -965,11 +1484,30 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     spdMul: 0.92,
     critBonus: 0.12,
     fxStyle: 'scepter_mind',
+    specialAttack: {
+      name: 'ค่ายกลแปดทิศถล่มฟ้า',
+      icon: '🧭',
+      desc: 'เปิดมหาค่ายกลดารา 5 เป้า + บัฟพลังโจมตีทีม 6 วิ',
+      mul: 2.55,
+      hits: 3,
+      aoeTargets: 5,
+      aoeRatio: 0.9,
+      critBonus: 0.25,
+      teamAtkBuffSec: 6,
+      fxColor: 0xffcf48,
+      choreo: 'nova',
+    },
   },
   chakram_star: {
     style: 'chakram_star',
     label: 'ขว้างกงจักรดาราชิ่งเป้า',
+    normalDesc: 'กงจักรชิ่งไว 3 เป้า + คริ +16%',
     moves: ['ขว้างกงจักรดารา', 'กงจักรคู่ชิ่ง', 'กงจักรผ่ามิติ', 'พุ่งกงจักรเจาะ', 'พายุกงจักร 360°', 'กงจักรดารานิรันดร์'],
+    comboPatterns: [
+      [0, 1, 4],
+      [1, 0, 4],
+      [0, 3, 5],
+    ],
     isRanged: true,
     rangeMinion: 1.28,
     rangeBoss: 1.6,
@@ -980,11 +1518,29 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     spdMul: 0.84,
     critBonus: 0.16,
     fxStyle: 'shield_throw',
+    specialAttack: {
+      name: 'กงจักรดาราชิ่งสังหาร 4 จังหวะ',
+      icon: '☸️',
+      desc: 'กงจักรหมุนชิ่ง 4 รอบใส่ 5 เป้า การันตีคริ',
+      mul: 2.55,
+      hits: 4,
+      aoeTargets: 5,
+      aoeRatio: 0.88,
+      guaranteeCrit: true,
+      fxColor: 0xc07dff,
+      choreo: 'cyclone',
+    },
   },
   launcher_rust: {
     style: 'launcher_rust',
     label: 'ยิงปืนใหญ่ไอน้ำเก่า 2 เป้า',
+    normalDesc: 'ยิงปืนใหญ่แรงดันสูง 2 เป้า + ตีบอส +12%',
     moves: ['ยิงลูกเหล็กสนิม', 'ยิงกระสุนไอน้ำ', 'ยิงปืนครกอัดพื้น', 'ยิงเจาะเกราะแรงดัน', 'ระดมยิงท่อเก่า 360°', 'มหาลูกไฟท่อโบราณ'],
+    comboPatterns: [
+      [0, 1, 3],
+      [0, 3, 5],
+      [1, 0, 2],
+    ],
     isRanged: true,
     rangeMinion: 1.24,
     rangeBoss: 1.56,
@@ -994,12 +1550,32 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     dmgMul: 1.06,
     spdMul: 0.98,
     critBonus: 0.08,
+    bossMul: 1.12,
     fxStyle: 'launcher_rust',
+    specialAttack: {
+      name: 'ปืนใหญ่ไอน้ำแรงดันสูง',
+      icon: '💨',
+      desc: 'ยิงกระสุนแรงดันเจาะเกราะ 3 เป้า + ตีบอส ×1.35',
+      mul: 2.75,
+      hits: 2,
+      aoeTargets: 3,
+      aoeRatio: 0.88,
+      critBonus: 0.22,
+      bossMul: 1.35,
+      fxColor: 0xd88838,
+      choreo: 'pierce',
+    },
   },
   bot_clockwork: {
     style: 'bot_clockwork',
     label: 'หุ่นยนต์ไขลานเก่าปล่อยลำแสง',
+    normalDesc: 'หุ่นปล่อยเลเซอร์แฝด 2 เป้า + คริ +12%',
     moves: ['ปล่อยหุ่นกลยิง', 'เลเซอร์ตาเดียวเก่า', 'หุ่นกระโดดทุบพื้น', 'ชาร์จแกนไขลานพุ่งยิง', 'ปลดปล่อยเฟืองรอบทิศ', 'โอเวอร์โหลดหุ่นโบราณ'],
+    comboPatterns: [
+      [0, 1, 4],
+      [3, 0, 5],
+      [0, 2, 1],
+    ],
     isRanged: true,
     rangeMinion: 1.28,
     rangeBoss: 1.62,
@@ -1010,11 +1586,29 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     spdMul: 0.9,
     critBonus: 0.12,
     fxStyle: 'bot_clockwork',
+    specialAttack: {
+      name: 'หุ่นไขลานเลเซอร์ชุด 4 นัด',
+      icon: '🤖',
+      desc: 'โอเวอร์คล็อกหุ่นยิงเลเซอร์ 4 นัด 4 เป้า การันตีคริ',
+      mul: 2.6,
+      hits: 4,
+      aoeTargets: 4,
+      aoeRatio: 0.86,
+      guaranteeCrit: true,
+      fxColor: 0x58e2c4,
+      choreo: 'barrage',
+    },
   },
   bot_scrap: {
     style: 'bot_scrap',
     label: 'หุ่นเศษเหล็กโบราณยิง & ซ่อมทีม',
+    normalDesc: 'ยิงอะไหล่ 3 เป้า + ซ่อมแซมฟื้นเพื่อน 2.4%',
     moves: ['ยิงคีมเหล็กเก่า', 'คลื่นซ่อมบำรุงทีม', 'ทุบประแจยักษ์', 'ยิงประกายเชื่อมเหล็ก', 'พายุอะไหล่หมุน', 'หุ่นซ่อมฟื้นฟ้าดิน'],
+    comboPatterns: [
+      [1, 0, 2],
+      [0, 4, 1],
+      [1, 3, 5],
+    ],
     isRanged: true,
     rangeMinion: 1.22,
     rangeBoss: 1.54,
@@ -1026,11 +1620,30 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     critBonus: 0.08,
     teamHealPct: 0.024,
     fxStyle: 'bot_scrap',
+    specialAttack: {
+      name: 'หุ่นซ่อมบำรุงยิงประสาน',
+      icon: '🔧',
+      desc: 'ยิงคลื่นอะไหล่ 3 ชุด 4 เป้า + ฮีลทีม +14% + เกราะ 4 วิ',
+      mul: 2.35,
+      hits: 3,
+      aoeTargets: 4,
+      aoeRatio: 0.84,
+      teamHealPct: 0.14,
+      shieldSec: 4,
+      fxColor: 0x68f09c,
+      choreo: 'sanctuary',
+    },
   },
   launcher_gatling: {
     style: 'launcher_gatling',
     label: 'ปืนกลเฟืองเก่ากราดยิง 3 เป้า',
+    normalDesc: 'ปืนกลรัวกระสุนไวที่สุดในสายช่าง 3 เป้า',
     moves: ['รัวกระสุนเฟืองเก่า', 'ยิงกราดสี่ลำกล้อง', 'พายุตะปูเหล็กร้อน', 'ยิงทะลุเกราะต่อเนื่อง', 'กราดยิงกวาดค่ายกล', 'ปลดล็อกลานยิงถล่มฟ้า'],
+    comboPatterns: [
+      [0, 1, 0, 4],
+      [1, 0, 4],
+      [0, 3, 1, 4],
+    ],
     isRanged: true,
     rangeMinion: 1.36,
     rangeBoss: 1.7,
@@ -1041,11 +1654,29 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     spdMul: 0.82,
     critBonus: 0.14,
     fxStyle: 'launcher_gatling',
+    specialAttack: {
+      name: 'ปืนกลเฟืองระดมยิง 6 นัด',
+      icon: '🔫',
+      desc: 'กราดยิงกระสุนร้อน 6 นัดต่อเนื่องใส่ 5 เป้า คริ +25%',
+      mul: 2.65,
+      hits: 6,
+      aoeTargets: 5,
+      aoeRatio: 0.84,
+      critBonus: 0.25,
+      fxColor: 0xffb444,
+      choreo: 'barrage',
+    },
   },
   launcher_mortar: {
     style: 'launcher_mortar',
     label: 'ปืนครกโบราณถล่มวงกว้าง 4 เป้า',
+    normalDesc: 'ยิงกระสุนระเบิดวงกว้าง 4 เป้า ดาเมจหนัก',
     moves: ['ยิงลูกปรายทองแดง', 'ยิงระเบิดควันดำ', 'ยิงปืนครกถล่มพสุธา', 'กระสุนเจาะป้อมเหล็ก', 'ปืนใหญ่หมุนระเบิดวง', 'มหาลูกไฟปืนใหญ่โบราณ'],
+    comboPatterns: [
+      [2, 0, 2],
+      [2, 1, 5],
+      [0, 2, 5],
+    ],
     isRanged: true,
     rangeMinion: 1.38,
     rangeBoss: 1.72,
@@ -1055,12 +1686,31 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     dmgMul: 1.18,
     spdMul: 1.08,
     critBonus: 0.12,
+    bossMul: 1.12,
     fxStyle: 'launcher_mortar',
+    specialAttack: {
+      name: 'มหาปืนครกปูพรม 3 ลูก',
+      icon: '💣',
+      desc: 'ระดมยิงปืนครกหนัก 3 ลูกถล่ม 6 เป้า + ตีบอส ×1.25',
+      mul: 2.9,
+      hits: 3,
+      aoeTargets: 6,
+      aoeRatio: 0.9,
+      critBonus: 0.24,
+      bossMul: 1.25,
+      fxColor: 0xff6830,
+      choreo: 'nova',
+    },
   },
   steward_mallet: {
     style: 'steward_mallet',
     label: 'ค้อนเซียนฟาดวงกว้าง 3 เป้า',
+    normalDesc: 'ฟาดค้อนช่าง 3 เป้าสมดุล',
     moves: ['ฟาดค้อนขวา', 'เหวี่ยงค้อนซ้าย', 'ทุบค้อนแยกปฐพี', 'พุ่งค้อนทะลวง', 'พายุค้อนช่างเซียน', 'มหาค้อนพิทักษ์ฟ้า'],
+    comboPatterns: [
+      [0, 1, 2],
+      [1, 3, 5],
+    ],
     isRanged: false,
     rangeMinion: 0.84,
     rangeBoss: 1.22,
@@ -1071,11 +1721,29 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     spdMul: 1.0,
     critBonus: 0.1,
     fxStyle: 'hammer_thunder',
+    specialAttack: {
+      name: 'ค้อนเซียนพิทักษ์สำนัก',
+      icon: '🔨',
+      desc: 'ทุบคลื่นค้อนทอง 4 เป้า + เกราะ 4 วิ',
+      mul: 2.5,
+      hits: 2,
+      aoeTargets: 4,
+      aoeRatio: 0.86,
+      critBonus: 0.2,
+      shieldSec: 4,
+      fxColor: 0xffd23a,
+      choreo: 'cleave',
+    },
   },
   hammer_earth_anvil: {
     style: 'hammer_earth_anvil',
     label: 'ค้อนทั่งหนักสะเทือน 3 เป้า',
+    normalDesc: 'ทุบทั่งเหล็กหนัก 3 เป้า + ตีบอส +12%',
     moves: ['ทุบทั่งปฐพี', 'กวาดทั่งเหล็กกล้า', 'ฟาดแผ่นดินแยก', 'พุ่งทั่งกระแทก', 'พายุค้อนทั่ง', 'มหาทั่งทลายภพ'],
+    comboPatterns: [
+      [2, 0, 2],
+      [1, 2, 5],
+    ],
     isRanged: false,
     rangeMinion: 0.88,
     rangeBoss: 1.26,
@@ -1085,12 +1753,31 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     dmgMul: 1.22,
     spdMul: 1.06,
     critBonus: 0.1,
+    bossMul: 1.12,
     fxStyle: 'hammer_thunder',
+    specialAttack: {
+      name: 'มหาทั่งทลายพสุธา',
+      icon: '⚒️',
+      desc: 'ฟาดทั่งเหล็กหนัก 4 เป้า การันตีคริ + ตีบอส ×1.3',
+      mul: 2.9,
+      hits: 2,
+      aoeTargets: 4,
+      aoeRatio: 0.9,
+      guaranteeCrit: true,
+      bossMul: 1.3,
+      fxColor: 0xff9838,
+      choreo: 'cleave',
+    },
   },
   hammer_jade_chisel: {
     style: 'hammer_jade_chisel',
     label: 'ค้อนหยกปราณฟื้นหมู่ 3 เป้า',
+    normalDesc: 'ค้อนหยก 3 เป้า + ฟื้นทีม 2%',
     moves: ['ฟาดหยกพฤกษา', 'เหวี่ยงค้อนมรกต', 'ปลุกชีพจรปฐพี', 'พุ่งค้อนหยก', 'วงแหวนหยกสวรรค์', 'พรพฤกษานิรันดร์'],
+    comboPatterns: [
+      [0, 1, 4],
+      [1, 2, 5],
+    ],
     isRanged: false,
     rangeMinion: 0.86,
     rangeBoss: 1.24,
@@ -1102,6 +1789,20 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
     critBonus: 0.12,
     teamHealPct: 0.02,
     fxStyle: 'hammer_thunder',
+    specialAttack: {
+      name: 'ค้อนหยกปลุกชีพจรสวรรค์',
+      icon: '💎',
+      desc: 'ซัดคลื่นหยก 4 เป้า + ฮีลทีม +15% + บัฟทีม 4 วิ',
+      mul: 2.4,
+      hits: 2,
+      aoeTargets: 4,
+      aoeRatio: 0.86,
+      critBonus: 0.2,
+      teamHealPct: 0.15,
+      teamAtkBuffSec: 4,
+      fxColor: 0x56f2a8,
+      choreo: 'sanctuary',
+    },
   },
 };
 
@@ -1119,6 +1820,19 @@ export function getDefaultWeaponStyle(ln: number): string {
 export function getWeaponCombatProfile(d?: DiscipleData | null): WeaponCombatProfile {
   const style = d?.eq?.weapon?.style || getDefaultWeaponStyle(d?.ln ?? -1);
   return WEAPON_COMBAT_PROFILES[style] || WEAPON_COMBAT_PROFILES[getDefaultWeaponStyle(d?.ln ?? -1)] || WEAPON_COMBAT_PROFILES.sword_classic;
+}
+
+export function getWeaponChargeThreshold(ln: number): number {
+  return LINEAGE_CHARGE_STACKS[ln] ?? 5;
+}
+
+export function pickWeaponCombo(d?: DiscipleData | null): number[] {
+  const prof = getWeaponCombatProfile(d);
+  const pool = prof.comboPatterns;
+  if (pool && pool.length > 0) {
+    return pool[(Math.random() * pool.length) | 0];
+  }
+  return [0, 1, 2];
 }
 
 export function getWeaponDef(style?: string): WeaponDef | undefined {
@@ -1692,6 +2406,50 @@ export function gearBonus(d: DiscipleData): number[] {
 export function effStats(d: DiscipleData): number[] {
   const b = gearBonus(d);
   return d.s.map((v, k) => v + b[k]);
+}
+
+export interface AttackSpeedInfo {
+  intervalScale: number;
+  animScale: number;
+  skillCdScale: number;
+  speedMul: number;
+  hitsPerSec: number;
+  tierLabel: string;
+  chargeStacks: number;
+}
+
+export function getDiscipleAttackSpeed(d: DiscipleData): AttackSpeedInfo {
+  const s = effStats(d);
+  const spdStat = Math.max(0, s[3] || 0);
+  const wProf = getWeaponCombatProfile(d);
+  const linCadence = LINEAGE_CADENCE[d.ln] ?? 1.02;
+  const statSpdFactor = Math.max(0.76, 1 / (1 + spdStat * 0.0022));
+  const rawScale = statSpdFactor * wProf.spdMul * linCadence * 1.18;
+  const intervalScale = Math.max(0.68, Math.min(1.85, rawScale));
+  const animScale = Math.max(0.72, Math.min(1.55, intervalScale * 0.92));
+  const skillCdScale = Math.max(0.85, Math.min(1.25, intervalScale));
+  const speedMul = 1 / intervalScale;
+  const avgCycleSec = 3 * 0.62 * animScale + 2 * 0.58 * intervalScale + 2.2 * intervalScale;
+  const hitsPerSec = 3 / Math.max(0.4, avgCycleSec);
+  const chargeStacks = getWeaponChargeThreshold(d.ln);
+
+  let tierLabel = 'ปานกลาง';
+  if (speedMul >= 1.25) tierLabel = 'เร็วมาก';
+  else if (speedMul >= 1.05) tierLabel = 'เร็ว';
+  else if (speedMul >= 0.9) tierLabel = 'ค่อนข้างไว';
+  else if (speedMul >= 0.78) tierLabel = 'ปานกลาง';
+  else if (speedMul >= 0.68) tierLabel = 'ช้า';
+  else tierLabel = 'ช้า-หนักแน่น';
+
+  return {
+    intervalScale,
+    animScale,
+    skillCdScale,
+    speedMul,
+    hitsPerSec,
+    tierLabel,
+    chargeStacks,
+  };
 }
 
 export function formatGearStats(stats: number[]): string {

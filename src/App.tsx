@@ -8,6 +8,7 @@ import {
 } from './components/DiscipleModals';
 import { GearModal } from './components/GearModal';
 import { ManageModal, SettingsModal } from './components/ManageModal';
+import { CharacterPortrait } from './components/SectArtwork';
 import { CP, fmtMonsterRespawn, RSB, STORY } from './game/constants';
 import { SkySectEngine, computeHpTickBg, type HudSnapshot } from './game/engine';
 import type { GearSlot } from './types/game';
@@ -72,6 +73,25 @@ function fmtCombatNum(n: number): string {
   if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2).replace(/\.?0+$/, '')}M`;
   if (v >= 10_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
   return v.toLocaleString('en');
+}
+
+function fmtShortPower(n: number): string {
+  const v = Math.max(0, Math.round(n));
+  if (v >= 1_000_000_000) return `${(v / 1_000_000_000).toFixed(1).replace(/\.0$/, '')}B`;
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+  if (v >= 1_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+  return String(v);
+}
+
+function fmtShortHealTime(sec: number): string {
+  const t = Math.max(1, Math.ceil(sec));
+  if (t < 60) return `${t}วิ`;
+  const m = Math.floor(t / 60);
+  const s = t % 60;
+  if (m < 10 && s > 0) return `${m}น${s}`;
+  if (m < 60) return `${m}น`;
+  const h = Math.floor(m / 60);
+  return `${h}ชม`;
 }
 
 export default function App() {
@@ -419,18 +439,47 @@ export default function App() {
                               }}
                             >
                               <td className="chColName">
-                                <div className="chNameWrap">
-                                  <span className="chNameLine">
-                                    <span className="chIcon">{r.isFollowed ? '👁️' : r.icon}</span>
-                                    <span className="chName" style={{ color: r.color }}>
-                                      {r.name}
-                                    </span>
+                                <div className="chPersonCell">
+                                  <span
+                                    className="chPortrait"
+                                    style={{ borderColor: r.color }}
+                                    title={`${r.name} · Lv.${r.lv} · พลังรบ ${Math.round(r.cp).toLocaleString('en')}`}
+                                  >
+                                    <CharacterPortrait
+                                      kind="disciple"
+                                      disciple={engine?.world.vs[r.vsIdx]?.sx}
+                                      vsIdx={r.vsIdx}
+                                      ln={r.ln}
+                                      accentColor={r.color}
+                                      alt={r.name}
+                                    />
+                                    {r.isFollowed && <span className="chFollowPin">👁️</span>}
                                   </span>
-                                  <div className="chHpTrack">
+                                  <div className="chNameWrap">
                                     <div
-                                      className={`chHpFill${r.hpPct <= 30 ? ' isLow' : r.hpPct <= 60 ? ' isMid' : ''}`}
+                                      className={`chHpBg${r.hpPct <= 30 ? ' isLow' : r.hpPct <= 60 ? ' isMid' : ''}`}
                                       style={{ width: `${r.hpPct}%` }}
                                     />
+                                    <span className="chNameLine">
+                                      <span className="chIcon">{r.icon}</span>
+                                      <span className="chName" style={{ color: r.color }}>
+                                        {r.name}
+                                      </span>
+                                    </span>
+                                    <span
+                                      className="chMetaLine"
+                                      title={`HP ${r.hpPct}% · ระดับ Lv.${r.lv} · พลังรบ ${Math.round(r.cp).toLocaleString('en')}${
+                                        r.st === 'heal' && r.healRemSec != null && r.healRemSec > 0
+                                          ? ` · ฟื้นฟูเหลือ ${fmtShortHealTime(r.healRemSec)}`
+                                          : ''
+                                      }`}
+                                    >
+                                      <span className="chLvTag">Lv.{r.lv}</span>
+                                      <span className="chCpTag">⚔️{fmtShortPower(r.cp)}</span>
+                                      {r.st === 'heal' && r.healRemSec != null && r.healRemSec > 0 && (
+                                        <span className="chHealTime">⏱{fmtShortHealTime(r.healRemSec)}</span>
+                                      )}
+                                    </span>
                                   </div>
                                 </div>
                               </td>
@@ -578,8 +627,15 @@ export default function App() {
                   )}
                 </div>
                 {hud.followedActor.barKind !== 'none' && (
-                  <div className={`followTrack ${hud.followedActor.barKind}`}>
-                    <i style={{ width: `${hud.followedActor.pct}%` }} />
+                  <div className="followTrackRow">
+                    <div className={`followTrack ${hud.followedActor.barKind}`}>
+                      <i style={{ width: `${hud.followedActor.pct}%` }} />
+                    </div>
+                    {hud.followedActor.healRemSec != null && hud.followedActor.healRemSec > 0 && (
+                      <span className="followHealTime">
+                        ⏱{fmtShortHealTime(hud.followedActor.healRemSec)}
+                      </span>
+                    )}
                   </div>
                 )}
                 {hud.followedActor.skills && hud.followedActor.skills.length > 0 && (

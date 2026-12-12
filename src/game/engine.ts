@@ -141,6 +141,7 @@ export interface CombatHudRow {
   icon: string;
   color: string;
   lv: number;
+  cp: number;
   ln: number;
   st: 'home' | 'heal' | 'raid';
   ko: boolean;
@@ -148,6 +149,7 @@ export interface CombatHudRow {
   islandLabel: string;
   islandTitle: string;
   hpPct: number;
+  healRemSec?: number | null;
   dmg: number;
   taken: number;
   heal: number;
@@ -176,6 +178,7 @@ export interface FollowedActorHud {
   pct: number;
   barKind: 'hp' | 'none';
   barLabel: string;
+  healRemSec?: number | null;
   skills?: FollowedSkillCd[];
 }
 
@@ -317,6 +320,7 @@ export class SkySectEngine {
     hpLvInnerEl: HTMLSpanElement;
     hpTrackEl: HTMLDivElement;
     hpFillEl: HTMLDivElement;
+    hpTimeEl: HTMLSpanElement;
     fatWrapEl: HTMLDivElement;
     fatLvRingEl: HTMLDivElement;
     fatLvInnerEl: HTMLSpanElement;
@@ -342,6 +346,7 @@ export class SkySectEngine {
     lastExpDeg: string;
     lastBreakReady: boolean;
     lastHpPct: string;
+    lastHpTime: string;
     lastHpState: number;
     lastHpTicks: string;
     lastFatShow: boolean;
@@ -913,34 +918,7 @@ export class SkySectEngine {
       return true;
     };
 
-    // 1. Rescue KO'd raid disciple first
-    let bestKo: typeof this.world.vs[0] | null = null;
-    let bdKo = Math.max(38, Math.min(62, 46 / Math.max(0.5, this.uz)));
-    for (const v of this.world.vs) {
-      const d = v.sx;
-      if (!d || !d.ko || typeof d.ko !== 'object' || d.ko.ph >= 2) continue;
-      const vp = getVisPos(v);
-      this._proj.set(vp.x, vp.y + 0.45, vp.z).project(this.cam);
-      if (this._proj.z > 1) continue;
-      const sx = ((this._proj.x + 1) / 2) * rect.width + rect.left;
-      const sy = ((1 - this._proj.y) / 2) * rect.height + rect.top;
-      const dd = Math.hypot(sx - cx, sy - cy);
-      if (dd < bdKo) {
-        bdKo = dd;
-        bestKo = v;
-      }
-    }
-    if (bestKo && bestKo.sx && typeof bestKo.sx.ko === 'object' && bestKo.sx.ko) {
-      const d = bestKo.sx;
-      const ko = d.ko;
-      d.hp = Math.max(d.hp, this.sect.maxHpOf(d) * 0.3);
-      if (ko && typeof ko === 'object') ko.ph = 2;
-      this.sect.masterHelp(bestKo);
-      this.toast(`✨ ส่งปราณช่วยศิษย์ ${d.name || `#${this.sect.eid(bestKo)}`} วาร์ปกลับเรือนหมอ · ฟื้น 30%`);
-      return;
-    }
-
-    // 2. Click / tap on visible person (Master, Elite Disciple, or Villager)
+    // 1. Click / tap on visible person (Master, Elite Disciple, or Villager)
     // Priority: solid 3D body raycast (ignoring blob/aura rings) -> overhead nameplate tap -> screen capsule fallback
     this._ndc.set(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(this._ndc, this.cam);
@@ -961,7 +939,7 @@ export class SkySectEngine {
 
     for (let i = 0; i < this.world.vs.length; i++) {
       const v = this.world.vs[i];
-      const onSectVis = !v.hold && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+      const onSectVis = (!v.hold || !!v.riftExit) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
       const onRaidVis = !!(v.hold && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
       if (!onSectVis && !onRaidVis) continue;
       const actor: SelectedActor = { kind: 'disciple', vsIdx: i };
@@ -1023,7 +1001,7 @@ export class SkySectEngine {
 
       for (let i = 0; i < this.world.vs.length; i++) {
         const v = this.world.vs[i];
-        const onSectVis = !v.hold && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+        const onSectVis = (!v.hold || !!v.riftExit) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
         const onRaidVis = !!(v.hold && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
         if (!onSectVis && !onRaidVis) continue;
         const p = getVisPos(v);
@@ -2289,6 +2267,17 @@ export class SkySectEngine {
     return slotIdx + 1;
   }
 
+  private fmtShortHealSec(sec: number): string {
+    const t = Math.max(1, Math.ceil(sec));
+    if (t < 60) return `${t}วิ`;
+    const m = Math.floor(t / 60);
+    const s = t % 60;
+    if (m < 10 && s > 0) return `${m}น${s}`;
+    if (m < 60) return `${m}น`;
+    const h = Math.floor(m / 60);
+    return `${h}ชม`;
+  }
+
   private setPooledLabel(
     slotIdx: number,
     sx: number,
@@ -2310,7 +2299,8 @@ export class SkySectEngine {
     expPct: number | null = null,
     breakReady = false,
     isVillager = false,
-    isFollowed = false
+    isFollowed = false,
+    hpTimeText = ''
   ): number {
     let slot = this.labelPool[slotIdx];
     if (!slot) {
@@ -2346,8 +2336,11 @@ export class SkySectEngine {
       const hpFillEl = document.createElement('div');
       hpFillEl.className = 'actorHpFill';
       hpTrackEl.appendChild(hpFillEl);
+      const hpTimeEl = document.createElement('span');
+      hpTimeEl.className = 'actorHpTime';
       hpRowEl.appendChild(hpLvRingEl);
       hpRowEl.appendChild(hpTrackEl);
+      hpRowEl.appendChild(hpTimeEl);
       hpWrapEl.appendChild(hpNumEl);
       hpWrapEl.appendChild(hpRowEl);
 
@@ -2404,6 +2397,7 @@ export class SkySectEngine {
         hpLvInnerEl,
         hpTrackEl,
         hpFillEl,
+        hpTimeEl,
         fatWrapEl,
         fatLvRingEl,
         fatLvInnerEl,
@@ -2429,6 +2423,7 @@ export class SkySectEngine {
         lastExpDeg: '',
         lastBreakReady: false,
         lastHpPct: '',
+        lastHpTime: '',
         lastHpState: 0,
         lastHpTicks: 'none',
         lastFatShow: false,
@@ -2516,6 +2511,11 @@ export class SkySectEngine {
       if (slot.lastHpPct !== pct) {
         slot.lastHpPct = pct;
         slot.hpFillEl.style.width = pct;
+      }
+      if (slot.lastHpTime !== hpTimeText) {
+        slot.lastHpTime = hpTimeText;
+        slot.hpTimeEl.textContent = hpTimeText;
+        slot.hpTimeEl.style.display = hpTimeText ? 'inline-block' : 'none';
       }
       if (slot.lastHpState !== state) {
         slot.lastHpState = state;
@@ -2658,7 +2658,7 @@ export class SkySectEngine {
       }
       for (let i = 0; i < this.world.vs.length; i++) {
         const v = this.world.vs[i];
-        const onSectVis = !v.hold && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+        const onSectVis = (!v.hold || !!v.riftExit) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
         const onRaidVis = !!(v.hold && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
         if (!onSectVis && !onRaidVis) continue;
         const p = v.av2?.grp.visible ? v.av2.grp.position : v.av2?.lod?.visible ? v.av2.lod.position : v.m.position;
@@ -2859,6 +2859,7 @@ export class SkySectEngine {
         hpMax: number | null;
         showHpNum: boolean;
         hpLvNum?: string;
+        hpTimeText?: string;
         expPct?: number | null;
         breakReady?: boolean;
         progress?: { pct: number; remSec?: number; label: string; color: string };
@@ -2944,7 +2945,7 @@ export class SkySectEngine {
       const vs = this.world.vs;
       for (let i = 0; i < vs.length; i++) {
         const v = vs[i];
-        const onSect = !v.hold && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+        const onSect = (!v.hold || !!v.riftExit) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
         const onRaid = !!(v.hold && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
         if (!onSect && !onRaid) continue;
         const p = v.av2?.grp.visible ? v.av2.grp.position : v.av2?.lod?.visible ? v.av2.lod.position : v.m.position;
@@ -3021,6 +3022,8 @@ export class SkySectEngine {
         if (!this.isInCameraView(sx, sy, vw, vh)) continue;
 
         const meta = this.sect.getActorMeta(v);
+        const healRem = d.st === 'heal' && !d.ko ? this.sect.getHealRemainingSec(v) : null;
+        const hpTimeText = healRem != null && healRem > 0 ? this.fmtShortHealSec(healRem) : '';
         updatePopTracker(actorKey, meta.popKey || '', meta.activity, !!meta.isAtk, true);
 
         sectCandidates.push({
@@ -3043,6 +3046,7 @@ export class SkySectEngine {
           hpMax,
           showHpNum: false,
           hpLvNum: String(d.lv),
+          hpTimeText,
           expPct,
           breakReady: isMaxTier || lvReady,
           progress: meta.progress,
@@ -3296,7 +3300,8 @@ export class SkySectEngine {
           c.expPct ?? null,
           !!c.breakReady,
           isVil,
-          c.isFollowed
+          c.isFollowed,
+          c.hpTimeText ?? ''
         );
         tryRenderActPop(c, pos.sx, pos.sy, estH);
       };
@@ -3621,6 +3626,8 @@ export class SkySectEngine {
                 cdRem,
               };
             });
+            const healRemSec =
+              v.sx.st === 'heal' && !v.sx.ko ? this.sect.getHealRemainingSec(v) : null;
             followedActorHud = {
               kind: 'disciple',
               vsIdx: this.followedActor.vsIdx,
@@ -3634,6 +3641,7 @@ export class SkySectEngine {
               pct,
               barKind: 'hp',
               barLabel: `❤️ ${curHp}/${maxHp}`,
+              healRemSec,
               skills,
             };
           }
@@ -3653,6 +3661,7 @@ export class SkySectEngine {
         const color = d.ln >= 0 && LN[d.ln] ? '#' + LN[d.ln].c.toString(16).padStart(6, '0') : '#f4e8d0';
         const name = d.name || `ศิษย์ #${this.sect.eid(v)}`;
         const isKo = !!d.ko;
+        const healRemSec = d.st === 'heal' && !isKo ? this.sect.getHealRemainingSec(v) : null;
         let islandLabel = '⛩️ สำนัก';
         let islandTitle = 'อยู่ในสำนัก';
         if (d.st === 'raid' && d.isl >= 0) {
@@ -3672,6 +3681,7 @@ export class SkySectEngine {
           icon,
           color,
           lv: d.lv,
+          cp: this.sect.cp(d),
           ln: d.ln,
           st: d.st,
           ko: isKo,
@@ -3679,6 +3689,7 @@ export class SkySectEngine {
           islandLabel,
           islandTitle,
           hpPct,
+          healRemSec,
           dmg: cs?.dmg || 0,
           taken: cs?.taken || 0,
           heal: cs?.heal || 0,

@@ -21,6 +21,7 @@ import {
   formatGearStats,
   gearBonus,
   gearScore,
+  getDiscipleAttackSpeed,
   getGearUpgradeCost,
   getWeaponCombatProfile,
 } from '../game/gear';
@@ -116,6 +117,7 @@ export function RosterModal({
     const hasBuff = !!(d.dao || d.bf || (d.jb && d.jb > 0));
     const pillScore = isMaxTier ? -2 : canPill ? 2e9 - cost : lvReady ? 1e9 - cost : d.lv / Math.max(1, needLv);
     const meta = engine.sect.getActorMeta(v);
+    const atkSpd = getDiscipleAttackSpeed(d);
 
     return {
       vsIdx,
@@ -136,6 +138,7 @@ export function RosterModal({
       hasBuff,
       pillScore,
       activity: meta.activity,
+      atkSpd,
     };
   });
 
@@ -347,7 +350,10 @@ export function RosterModal({
                         <td className="is-right" title={`ป้องกัน ${Math.round(stats[2])}`}>
                           <span className="rrStat">{fmtCompact(stats[2])}</span>
                         </td>
-                        <td className="is-right" title={`ความเร็ว ${Math.round(stats[3])}`}>
+                        <td
+                          className="is-right"
+                          title={`ความเร็ว ${Math.round(stats[3])} · ความเร็วโจมตี ${row.atkSpd.hitsPerSec.toFixed(2)} ครั้ง/วิ (${row.atkSpd.tierLabel} ×${row.atkSpd.speedMul.toFixed(2)})`}
+                        >
                           <span className="rrStat">{fmtCompact(stats[3])}</span>
                         </td>
                         <td className="is-right" title={`พลังปราณ ${Math.round(stats[4])}`}>
@@ -531,6 +537,7 @@ export function DiscipleDetailModal({
 
   const inspectedWeapon = d.eq?.weapon ?? null;
   const weaponProfile = getWeaponCombatProfile(d);
+  const atkSpeed = getDiscipleAttackSpeed(d);
   const totalGearScore = GEAR_SLOTS.reduce((sum, sl) => {
     const it = d.eq?.[sl];
     return sum + (it ? gearScore(it) : 0);
@@ -678,7 +685,8 @@ export function DiscipleDetailModal({
                 <div className="cardSecHead">
                   <span>⚔️ ค่าพลังต่อสู้ (ทั้งหมด)</span>
                   <span className="cardSecMeta">
-                    {totalBonusSum > 0 ? 'ค่าหลัก (+โบนัสชุด)' : 'ค่าพลังพื้นฐาน'}
+                    ⏱️ ตี {atkSpeed.hitsPerSec.toFixed(2)}/วิ ({atkSpeed.tierLabel}) · ⚡ ชาร์จ {atkSpeed.chargeStacks} ที
+                    {totalBonusSum > 0 ? ' · +ชุด' : ''}
                   </span>
                 </div>
                 <div className="sg isProfileStats" style={{ margin: 0 }}>
@@ -715,10 +723,10 @@ export function DiscipleDetailModal({
                     <div className="profileTraitDesc">
                       {LND[d.ln]}
                       {d.ln === 5
-                        ? ` · ท่าพื้นฐาน: ${weaponProfile.label} · สายช่างในทีม ${stewardTeamCount} คน (เร่งสร้างรวม +${sectBuildBonusPct}%)`
+                        ? ` · ท่าปกติ: ${weaponProfile.label} (${weaponProfile.normalDesc}) · ⏱️ ${atkSpeed.hitsPerSec.toFixed(2)} ครั้ง/วิ (${atkSpeed.tierLabel} ×${atkSpeed.speedMul.toFixed(2)}) · ⚡ ชาร์จ ${atkSpeed.chargeStacks} ทีใช้ ${weaponProfile.specialAttack.icon} ${weaponProfile.specialAttack.name} (${weaponProfile.specialAttack.desc}) · สายช่างในทีม ${stewardTeamCount} คน (+${sectBuildBonusPct}%)`
                         : d.ln < 0
-                        ? ' · ช่วยตัดไม้ ขุดหิน ตักน้ำ ทำไร่ และก่อสร้างควบคู่ฝึกวิชา'
-                        : ` · ท่าพื้นฐาน: ${weaponProfile.label}`}
+                        ? ` · ท่าปกติ: ${weaponProfile.label} (${weaponProfile.normalDesc}) · ⏱️ ${atkSpeed.hitsPerSec.toFixed(2)} ครั้ง/วิ (${atkSpeed.tierLabel}) · ⚡ ชาร์จ ${atkSpeed.chargeStacks} ทีใช้ ${weaponProfile.specialAttack.icon} ${weaponProfile.specialAttack.name} (${weaponProfile.specialAttack.desc})`
+                        : ` · ท่าปกติ: ${weaponProfile.label} (${weaponProfile.normalDesc}) · ⏱️ ${atkSpeed.hitsPerSec.toFixed(2)} ครั้ง/วิ (${atkSpeed.tierLabel} ×${atkSpeed.speedMul.toFixed(2)}) · ⚡ ชาร์จ ${atkSpeed.chargeStacks} ทีใช้ ${weaponProfile.specialAttack.icon} ${weaponProfile.specialAttack.name} (${weaponProfile.specialAttack.desc})`}
                     </div>
                   </div>
                 </div>
@@ -854,7 +862,13 @@ export function DiscipleDetailModal({
                           <div className="profileGearSubLine">
                             <span className="profileGearStats">
                               {formatGearStats(it.stats)}
-                              {isWeaponSlot ? ` · ${weaponProfile.label}` : ''}
+                              {isWeaponSlot
+                                ? ` · ${weaponProfile.label} (${
+                                    d.st === 'raid' && v.av2
+                                      ? `⚡${v.av2.chg || 0}/${atkSpeed.chargeStacks}`
+                                      : `ชาร์จ ${atkSpeed.chargeStacks} ที`
+                                  })`
+                                : ''}
                             </span>
                             <span className="profileGearCost">
                               {upCost.gems > 0 && (
@@ -884,6 +898,14 @@ export function DiscipleDetailModal({
                               )}
                             </span>
                           </div>
+                          {isWeaponSlot && (
+                            <div
+                              className="profileGearStats"
+                              title={`${weaponProfile.normalDesc} · ${weaponProfile.specialAttack.icon} ${weaponProfile.specialAttack.name}: ${weaponProfile.specialAttack.desc}`}
+                            >
+                              {weaponProfile.specialAttack.icon} {weaponProfile.specialAttack.name}: {weaponProfile.specialAttack.desc}
+                            </div>
+                          )}
                         </div>
 
                         <div className="profileGearActs">
@@ -1331,8 +1353,10 @@ export function MasterDetailModal({
             </div>
             <div className="kvList">
               <div className="kvRow">
-                <span className="kvKey">🛡️ คุ้มครองศิษย์</span>
-                <span className="kvVal">แตะศิษย์ที่ล้มบนเกาะอสูรเพื่อส่งปราณวาร์ปกลับเรือนหมอ (+30% HP)</span>
+                <span className="kvKey">🌀 รอยแยกมิติ</span>
+                <span className="kvVal">
+                  เมื่อศิษย์บาดเจ็บหนักบนเกาะอสูร จะคลานหลบภัยแล้วนั่งร่ายเปิดรอยแยกมิติวาร์ปกลับมารักษาตัวที่เรือนหมออัตโนมัติ
+                </span>
               </div>
               <div className="kvRow">
                 <span className="kvKey">⚒️ กำลังคนสำนัก</span>

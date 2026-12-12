@@ -95,13 +95,24 @@ export const CH = [
 ];
 
 export const LINEAGE_CADENCE: Record<number, number> = {
-  [-1]: 1.06, // Novice: steady basic training pace
-  0: 0.85,    // สายกระบี่: fast flowing blade flurry
-  1: 1.14,    // สายกายา: heavy measured vanguard impacts
-  2: 1.04,    // สายธาตุ: poised spell-weaving cadence
-  3: 1.06,    // สายโอสถ: calm, flowing apothecary rhythm
-  4: 0.88,    // สายค่ายกล: crisp rapid bolts & tactical salutes
-  5: 1.02,    // สายช่าง: mechanical launcher salvo & clockwork bot deploy cadence
+  [-1]: 1.02, // ศิษย์ฝึกหัด: จังหวะพื้นฐานสมดุล
+  0: 0.92,    // สายกระบี่: พลังโจมตีและคริสูงมาก โจมตีคล่องแคล่วเร่งตาม SPD แต่ไม่รัวเกินสายค่ายกล
+  1: 1.30,    // สายกายา: แนวหน้ารับดาเมจและอาวุธหนัก จังหวะทุบช้าและหนักแน่นที่สุด
+  2: 1.32,    // สายธาตุ: พลังโจมตีเวทและสกิลหมู่รุนแรงที่สุด ร่ายคาถาช้าลงเพื่อสมดุลกับดาเมจหมู่
+  3: 0.86,    // สายโอสถ: พลังโจมตีเบา ร่ายคล่องตัวเพื่อประคองฮีลและบัฟทีมต่อเนื่อง
+  4: 0.74,    // สายค่ายกล: พลังโจมตีต่อนัดปานกลาง-เบา ยิงศรกลรัวต่อเนื่องไวที่สุด
+  5: 1.18,    // สายช่าง: พลังโจมตีหมู่จากเครื่องยิงและหุ่นกล จังหวะบรรจุกระสุนปานกลาง-ช้า
+};
+
+// จำนวนสแต๊กจากการโจมตีปกติเพื่อชาร์จท่าชุดพิเศษของอาวุธ — ปรับตามความเร็วโจมตีของแต่ละสาย
+export const LINEAGE_CHARGE_STACKS: Record<number, number> = {
+  [-1]: 5, // ศิษย์ฝึกหัด: ความเร็วปานกลาง · สะสม 5 ครั้ง
+  0: 6,    // สายกระบี่: โจมตีคล่องตัว · สะสม 6 ครั้ง
+  1: 4,    // สายกายา: โจมตีช้าและหนักแน่น · สะสม 4 ครั้ง
+  2: 4,    // สายธาตุ: ร่ายเวทหนักช้า · สะสม 4 ครั้ง
+  3: 6,    // สายโอสถ: ร่ายคล่องตัวต่อเนื่อง · สะสม 6 ครั้ง
+  4: 7,    // สายค่ายกล: ยิงรัวไวที่สุด · สะสม 7 ครั้ง
+  5: 5,    // สายช่าง: บรรจุยิงปานกลาง-ช้า · สะสม 5 ครั้ง
 };
 
 export const LINEAGE_MOVE_SPD: Record<number, number> = {
@@ -179,8 +190,8 @@ export const ZCOLS = [
   0x70f088, // 7: Jade Void
 ];
 export const AUC = [0, 0x66e0ff, 0xa0ff70, 0xffd23a, 0xff6adf, 0xff4040, 0xffffff];
-export const RSM = [90, 180, 300, 450];
-export const RSB = [300, 420, 600, 900];
+export const RSM = [18, 28, 40, 55];
+export const RSB = [45, 70, 100, 140];
 export const LR = ['Lv.1–15', 'Lv.16–35', 'Lv.36–60', 'Lv.61–90'];
 
 export function fmtMonsterRespawn(sec: number): string {
@@ -338,7 +349,7 @@ export const LINEAGE_KITS: Record<
         name: 'ดรรชนีกระบี่ทลาย',
         icon: '⚡',
         unlockLv: 10,
-        cd: 8,
+        cd: 22,
         mul: 1.5,
         critBonus: 0.25,
         moveId: 3,
@@ -350,7 +361,7 @@ export const LINEAGE_KITS: Record<
         name: 'กระบี่เงาจันทร์',
         icon: '🌙',
         unlockLv: 20,
-        cd: 14,
+        cd: 36,
         mul: 2.25,
         maxTargets: 2,
         critBonus: 0.2,
@@ -363,7 +374,7 @@ export const LINEAGE_KITS: Record<
         name: 'พายุหมื่นกระบี่',
         icon: '🌪️',
         unlockLv: 35,
-        cd: 23,
+        cd: 55,
         mul: 3.05,
         maxTargets: 4,
         guaranteeCrit: true,
@@ -376,7 +387,7 @@ export const LINEAGE_KITS: Record<
         name: 'กระบี่สวรรค์ผ่าเมฆ',
         icon: '☄️',
         unlockLv: 50,
-        cd: 36,
+        cd: 88,
         mul: 5.2,
         maxTargets: 3,
         bossMul: 1.35,
@@ -405,7 +416,7 @@ export const LINEAGE_KITS: Record<
         name: 'โล่ผ่าศิลา',
         icon: '🛡️',
         unlockLv: 10,
-        cd: 9.5,
+        cd: 24,
         mul: 1.45,
         selfHealPct: 0.08,
         moveId: 1,
@@ -417,7 +428,7 @@ export const LINEAGE_KITS: Record<
         name: 'ขุนเขากดทับ',
         icon: '⛰️',
         unlockLv: 20,
-        cd: 16,
+        cd: 40,
         mul: 2.15,
         maxTargets: 3,
         shieldSec: 4,
@@ -430,7 +441,7 @@ export const LINEAGE_KITS: Record<
         name: 'กวาดล้างแปดทิศ',
         icon: '🌀',
         unlockLv: 35,
-        cd: 21,
+        cd: 54,
         mul: 2.95,
         maxTargets: 4,
         selfHealPct: 0.15,
@@ -443,7 +454,7 @@ export const LINEAGE_KITS: Record<
         name: 'กายาเทพอมตะ',
         icon: '🔱',
         unlockLv: 50,
-        cd: 34,
+        cd: 85,
         mul: 4.8,
         maxTargets: 5,
         selfHealPct: 0.28,
@@ -472,7 +483,7 @@ export const LINEAGE_KITS: Record<
         name: 'ศรอัคคีเผาผลาญ',
         icon: '🔥',
         unlockLv: 10,
-        cd: 9,
+        cd: 24,
         mul: 1.55,
         maxTargets: 2,
         moveId: 3,
@@ -484,7 +495,7 @@ export const LINEAGE_KITS: Record<
         name: 'สายฟ้าฟาดปฐพี',
         icon: '⚡',
         unlockLv: 20,
-        cd: 15,
+        cd: 38,
         mul: 2.35,
         maxTargets: 4,
         critBonus: 0.2,
@@ -497,7 +508,7 @@ export const LINEAGE_KITS: Record<
         name: 'วงแหวนห้าธาตุ',
         icon: '🌐',
         unlockLv: 35,
-        cd: 25,
+        cd: 60,
         mul: 3.2,
         maxTargets: 5,
         bossMul: 1.2,
@@ -510,7 +521,7 @@ export const LINEAGE_KITS: Record<
         name: 'เพลิงสุริยันพวยพุ่ง',
         icon: '☀️',
         unlockLv: 50,
-        cd: 38,
+        cd: 94,
         mul: 5.5,
         maxTargets: 6,
         bossMul: 1.2,
@@ -538,7 +549,7 @@ export const LINEAGE_KITS: Record<
         name: 'ปราณหยกบริสุทธิ์',
         icon: '💚',
         unlockLv: 10,
-        cd: 11,
+        cd: 26,
         mul: 1.35,
         teamHealPct: 0.1,
         moveId: 1,
@@ -550,7 +561,7 @@ export const LINEAGE_KITS: Record<
         name: 'หมอกบุปผาร่ายรำ',
         icon: '🌸',
         unlockLv: 20,
-        cd: 17,
+        cd: 42,
         mul: 2.0,
         maxTargets: 3,
         teamHealPct: 0.14,
@@ -563,7 +574,7 @@ export const LINEAGE_KITS: Record<
         name: 'น้ำเต้าเทพกดข่ม',
         icon: '🏺',
         unlockLv: 35,
-        cd: 24,
+        cd: 58,
         mul: 2.75,
         maxTargets: 4,
         teamAtkBuffSec: 6,
@@ -576,7 +587,7 @@ export const LINEAGE_KITS: Record<
         name: 'แสงโอสถฟื้นฟ้า',
         icon: '✨',
         unlockLv: 50,
-        cd: 37,
+        cd: 90,
         mul: 4.2,
         maxTargets: 5,
         teamHealPct: 0.3,
@@ -605,7 +616,7 @@ export const LINEAGE_KITS: Record<
         name: 'ศรกลคู่พิฆาต',
         icon: '🏹',
         unlockLv: 10,
-        cd: 8.5,
+        cd: 23,
         mul: 1.6,
         bossMul: 1.15,
         moveId: 3,
@@ -617,7 +628,7 @@ export const LINEAGE_KITS: Record<
         name: 'ฝนธนูทลายค่าย',
         icon: '🌧️',
         unlockLv: 20,
-        cd: 14.5,
+        cd: 37,
         mul: 2.3,
         maxTargets: 4,
         moveId: 2,
@@ -629,7 +640,7 @@ export const LINEAGE_KITS: Record<
         name: 'ค่ายกลพายุศร',
         icon: '🌩️',
         unlockLv: 35,
-        cd: 25,
+        cd: 60,
         mul: 3.1,
         maxTargets: 5,
         teamAtkBuffSec: 6,
@@ -642,7 +653,7 @@ export const LINEAGE_KITS: Record<
         name: 'ศรอัสนีสะท้านฟ้า',
         icon: '🌠',
         unlockLv: 50,
-        cd: 36,
+        cd: 88,
         mul: 5.1,
         maxTargets: 5,
         bossMul: 1.3,
@@ -671,7 +682,7 @@ export const LINEAGE_KITS: Record<
         name: 'กระสุนสนิมทะลวงศึก',
         icon: '🧨',
         unlockLv: 10,
-        cd: 10,
+        cd: 25,
         mul: 1.55,
         maxTargets: 2,
         selfHealPct: 0.08,
@@ -684,7 +695,7 @@ export const LINEAGE_KITS: Record<
         name: 'ปล่อยหุ่นกลซ่อมบำรุง',
         icon: '🤖',
         unlockLv: 20,
-        cd: 15.5,
+        cd: 40,
         mul: 2.15,
         maxTargets: 3,
         teamHealPct: 0.08,
@@ -697,7 +708,7 @@ export const LINEAGE_KITS: Record<
         name: 'ป้อมปืนกลพิทักษ์สำนัก',
         icon: '⚙️',
         unlockLv: 35,
-        cd: 24.5,
+        cd: 58,
         mul: 2.95,
         maxTargets: 4,
         shieldSec: 4,
@@ -711,7 +722,7 @@ export const LINEAGE_KITS: Record<
         name: 'มหาหุ่นยนต์ปืนใหญ่โบราณ',
         icon: '💣',
         unlockLv: 50,
-        cd: 35,
+        cd: 86,
         mul: 4.8,
         maxTargets: 5,
         teamHealPct: 0.14,

@@ -16,6 +16,7 @@ import {
   formatGearStats,
   gearSalvageValue,
   gearScore,
+  getWeaponChargeThreshold,
 } from '../game/gear';
 import type { SkySectEngine } from '../game/engine';
 import type { ForgeElement, GearItem, GearSlot } from '../types/game';
@@ -694,7 +695,9 @@ export function GearModal({
               {it.name}
             </div>
             <div className="relicCardStyle">
-              {atkStyle ? atkStyle.label : 'อาวุธประจำสาย'}
+              {atkStyle
+                ? `${atkStyle.label} · ${atkStyle.specialAttack.icon} ${atkStyle.specialAttack.name}`
+                : 'อาวุธประจำสาย'}
             </div>
           </div>
 
@@ -749,13 +752,16 @@ export function GearModal({
             <div className="vaultInspectMeta">
               {reqLn ? `⚔️ อาวุธเฉพาะ${reqLn.n}` : '⚔️ อาวุธประจำสาย'}
               {itemEl ? ` · ธาตุ${itemEl.name}` : ''}
-              {atkStyle ? ` · ท่าพื้นฐาน: ${atkStyle.label}` : ''}
+              {atkStyle ? ` · ${atkStyle.label} (ชาร์จ ${getWeaponChargeThreshold(it.ln ?? -1)} ที)` : ''}
               {!isSealed ? ` · Lv.${it.lv}` : ''}
             </div>
             <div className="vaultInspectStats">
               {isSealed
                 ? '🔮 สวมใส่ให้ศิษย์เพื่อปลุกพลังระดับ [วิญญาณ / ล้ำค่า / เซียน] (ธาตุพ้องกันมีโอกาสเลื่อนขั้น!)'
                 : formatGearStats(it.stats)}
+              {atkStyle
+                ? ` · ตีปกติ: ${atkStyle.normalDesc} · ${atkStyle.specialAttack.icon} ${atkStyle.specialAttack.name}: ${atkStyle.specialAttack.desc}`
+                : ''}
             </div>
           </div>
         </div>
@@ -1291,7 +1297,9 @@ export function GearModal({
                               </span>
                             </div>
                             <div className="forgeCatalogMeta">
-                              {atkProfile ? `ท่าพื้นฐาน: ${atkProfile.label} · ` : ''}
+                              {atkProfile
+                                ? `ตีปกติ: ${atkProfile.label} (${atkProfile.normalDesc}) · ชาร์จ ${getWeaponChargeThreshold(w.ln)} ที: ${atkProfile.specialAttack.icon} ${atkProfile.specialAttack.name} (${atkProfile.specialAttack.desc}) · `
+                                : ''}
                               4 ขั้น: {w.names.join(' → ')}
                             </div>
                           </div>
@@ -1481,12 +1489,15 @@ export function GearModal({
                       <div className="relicSpotlightMeta">
                         {focusedLn ? `${focusedLn.i} เฉพาะ${focusedLn.n}` : '⚔️ อาวุธประจำสาย'}
                         {focusedEl ? ` · ธาตุ${focusedEl.name} (${focusedEl.bonusText})` : ''}
-                        {focusedAtk ? ` · ท่าพื้นฐาน: ${focusedAtk.label}` : ''}
+                        {focusedAtk ? ` · ${focusedAtk.label} (ชาร์จ ${getWeaponChargeThreshold(focusedItem.ln ?? -1)} ที)` : ''}
                       </div>
                       <div className="relicSpotlightStats">
                         {focusedSealed
                           ? '🔮 ยังผนึกอยู่ — กดสวมใส่ให้ศิษย์เพื่อทำพิธีอาวุธเลือกเจ้าของ & ลุ้นระดับ [วิญญาณ / ล้ำค่า / เซียน]'
                           : formatGearStats(focusedItem.stats)}
+                        {focusedAtk
+                          ? ` · ตีปกติ: ${focusedAtk.normalDesc} · ${focusedAtk.specialAttack.icon} ${focusedAtk.specialAttack.name}: ${focusedAtk.specialAttack.desc}`
+                          : ''}
                       </div>
                     </div>
                   </div>

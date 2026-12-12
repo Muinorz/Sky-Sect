@@ -8,6 +8,7 @@ import {
   WEAPON_COMBAT_PROFILES,
   formatGearStats,
   gearScore,
+  getWeaponChargeThreshold,
 } from '../game/gear';
 import type { DiscipleData, GearItem, SealTier } from '../types/game';
 import { CharacterPortrait, GearArtwork } from './SectArtwork';
@@ -254,10 +255,15 @@ export function WeaponAwakenModal({ data, onClose }: WeaponAwakenModalProps) {
             </div>
             <div className="awakenResultMeta">
               {elDef ? `ธาตุ${elDef.name} (${elDef.bonusText})` : 'ศาสตราประจำสาย'}
-              {atkProfile ? ` · ท่าพื้นฐาน: ${atkProfile.label}` : ''}
+              {atkProfile ? ` · ${atkProfile.label} (ชาร์จ ${getWeaponChargeThreshold(disciple.ln)} ที)` : ''}
               {` · Lv.${item.lv}`}
             </div>
-            <div className="awakenResultStats">{formatGearStats(item.stats)}</div>
+            <div className="awakenResultStats">
+              {formatGearStats(item.stats)}
+              {atkProfile
+                ? ` · ตีปกติ: ${atkProfile.normalDesc} · ${atkProfile.specialAttack.icon} ${atkProfile.specialAttack.name}: ${atkProfile.specialAttack.desc}`
+                : ''}
+            </div>
             <div className="awakenUpgradeHint">
               🔨 ใช้ของจากมอนสเตอร์ (🦴 🐺 🧪 🔮) อัปเกรดเลเวลและเลื่อนขั้นต่อได้ที่หน้าข้อมูลศิษย์
             </div>

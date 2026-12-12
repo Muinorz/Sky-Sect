@@ -137,7 +137,7 @@ export interface DiscipleData {
   isl: number;
   g?: number; // gender 0: male, 1: female
   eq?: Partial<Record<GearSlot, GearItem>>;
-  ko?: number | { ph: number; t: number; rc?: number; rs?: VillagerEntity | null; rp?: number; wv?: number; i?: number; tx?: number; tz?: number };
+  ko?: number | { ph: number; t: number; rc?: number; rs?: VillagerEntity | null; rp?: number; wv?: number; i?: number; tx?: number; tz?: number; rx?: number; rz?: number; ryaw?: number; enterX?: number; enterZ?: number };
   out?: number;
   rt?: { ph: number; t: number; w: number; cam: number; dst?: any; workT?: number; workMode?: 'work' | 'train' } | null;
   bf?: { k: number; cam?: number } | null;
@@ -212,6 +212,8 @@ export interface AvatarRig {
   needReady?: number;
   lastTarget?: THREE.Object3D | null;
   pendingSkill?: LineageSkillDef | null;
+  chg?: number;
+  pendingCharge?: boolean;
   fa?: number | null;
   sh?: number;
   rvx?: number;
@@ -332,8 +334,10 @@ export interface VillagerEntity {
     jumpH?: number;
     hopCd?: number;
     stepPhase?: number;
+    chg?: number;
+    pendingCharge?: boolean;
   } | null;
-  atkMove?: { name: string; t: number; hv?: boolean; skillSlot?: SkillSlotKey } | null;
+  atkMove?: { name: string; t: number; hv?: boolean; skillSlot?: SkillSlotKey; isCharged?: boolean } | null;
   skCds?: [number, number, number, number];
   shieldT?: number;
   teamAtkBuffT?: number;
@@ -383,7 +387,8 @@ export interface VillagerEntity {
   bl?: number;
   ps?: any;
   kr?: THREE.Group | null;
-  retWarp?: { isl: number; t: number; du: number; destSt: 'home' | 'heal' } | null;
+  retWarp?: { isl: number; t: number; du: number; destSt: 'home' | 'heal'; rx?: number; rz?: number; ryaw?: number; enterX?: number; enterZ?: number; popSent?: boolean; enterPopSent?: boolean } | null;
+  riftExit?: { t: number; du: number; sx: number; sz: number; ex: number; ez: number; yaw: number; col: number; destSt: 'home' | 'heal'; popLabel?: string; healBx?: number; healBz?: number } | null;
   dg?: THREE.Group | null;
   ds?: THREE.Group | null;
   db?: THREE.Mesh | null;

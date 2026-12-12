@@ -42,6 +42,11 @@ export interface FxItem {
     grow: number;
     spin: number;
   };
+  rift?: {
+    initialOpen: number;
+    closeWindow: number;
+    baseScale: number;
+  };
 }
 
 export interface ParticleItem {
@@ -369,6 +374,185 @@ export class FxSystem {
     this.fx.push({ m, l, t: l, s });
   }
 
+  public createDimensionalRiftGroup(c = 0x6ce8ff, scale = 1): THREE.Group {
+    const g = new THREE.Group();
+    g.scale.setScalar(scale);
+
+    const mkPortalMat = (col: number, op: number) =>
+      new THREE.MeshBasicMaterial({
+        color: col,
+        transparent: true,
+        opacity: op,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+
+    // Core vertical oval container (rotates/scales independently from ground rune ring)
+    const portalCore = new THREE.Group();
+    g.add(portalCore);
+
+    const voidMesh = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), mkPortalMat(0x070316, 0.94));
+    voidMesh.scale.set(0.56, 1.36, 1);
+    voidMesh.renderOrder = 3;
+    portalCore.add(voidMesh);
+
+    const innerGlow = new THREE.Mesh(new THREE.CircleGeometry(0.47, 24), mkPortalMat(c, 0.62));
+    innerGlow.scale.set(0.65, 1.46, 1);
+    innerGlow.position.z = 0.004;
+    innerGlow.renderOrder = 4;
+    portalCore.add(innerGlow);
+
+    const coreSlit = new THREE.Mesh(new THREE.CircleGeometry(0.2, 16), mkPortalMat(0xe8fdff, 0.8));
+    coreSlit.scale.set(0.24, 1.24, 1);
+    coreSlit.position.z = 0.008;
+    coreSlit.renderOrder = 5;
+    portalCore.add(coreSlit);
+
+    const rimOuter = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.54, 24), mkPortalMat(0xa6f0ff, 0.88));
+    rimOuter.scale.set(0.7, 1.5, 1);
+    rimOuter.position.z = 0.012;
+    rimOuter.renderOrder = 5;
+    portalCore.add(rimOuter);
+
+    const runeRing = new THREE.Mesh(new THREE.RingGeometry(0.54, 0.62, 6), mkPortalMat(0xa974ff, 0.72));
+    runeRing.scale.set(0.78, 1.58, 1);
+    runeRing.position.z = 0.015;
+    runeRing.renderOrder = 6;
+    portalCore.add(runeRing);
+
+    const shards: THREE.Mesh[] = [];
+    for (let s = 0; s < 6; s++) {
+      const sh = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.048, 0),
+        mkPortalMat(s % 2 === 0 ? 0xcdf7ff : 0xb384ff, 0.88)
+      );
+      sh.scale.set(0.75, 1.65, 0.75);
+      sh.renderOrder = 6;
+      portalCore.add(sh);
+      shards.push(sh);
+    }
+
+    // Horizontal ground glow sigil beneath the floating tear
+    const groundRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.38, 0.54, 20),
+      new THREE.MeshBasicMaterial({
+        color: c,
+        transparent: true,
+        opacity: 0.55,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      })
+    );
+    groundRing.rotation.x = -Math.PI / 2;
+    groundRing.position.y = -0.73;
+    groundRing.renderOrder = 3;
+    g.add(groundRing);
+
+    g.userData = {
+      portalCore,
+      voidMesh,
+      innerGlow,
+      coreSlit,
+      rimOuter,
+      runeRing,
+      shards,
+      groundRing,
+      spinTime: Math.random() * 6,
+    };
+    return g;
+  }
+
+  public animateDimensionalRiftGroup(
+    g: THREE.Group,
+    dt: number,
+    openFrac: number,
+    opacityMul = 1
+  ): void {
+    const u = g.userData;
+    if (!u?.portalCore) return;
+    u.spinTime = (u.spinTime || 0) + dt;
+    const t = u.spinTime;
+    const op = Math.max(0.01, Math.min(1.08, openFrac));
+    const vis = Math.max(0, Math.min(1, opacityMul));
+
+    const pulse = 1 + 0.06 * Math.sin(t * 7.2);
+    u.portalCore.scale.set(Math.max(0.04, op * pulse), Math.max(0.18, (0.32 + 0.68 * op) * pulse), 1);
+
+    u.rimOuter.rotation.z += dt * (1.8 + op * 1.4);
+    u.runeRing.rotation.z -= dt * (1.3 + op * 1.1);
+    u.coreSlit.scale.set((0.22 + 0.06 * Math.sin(t * 11)) * Math.max(0.25, op), 1.24, 1);
+
+    (u.voidMesh.material as THREE.MeshBasicMaterial).opacity = 0.94 * vis;
+    (u.innerGlow.material as THREE.MeshBasicMaterial).opacity = (0.56 + 0.14 * Math.sin(t * 6)) * vis;
+    (u.coreSlit.material as THREE.MeshBasicMaterial).opacity = (0.72 + 0.2 * Math.sin(t * 9)) * vis;
+    (u.rimOuter.material as THREE.MeshBasicMaterial).opacity = 0.88 * vis;
+    (u.runeRing.material as THREE.MeshBasicMaterial).opacity = 0.72 * vis;
+
+    const shards = (u.shards as THREE.Mesh[]) || [];
+    for (let i = 0; i < shards.length; i++) {
+      const ang = t * 2.1 + (i / shards.length) * Math.PI * 2;
+      const rx = 0.42 * (0.4 + 0.6 * op);
+      const ry = 0.76 * (0.5 + 0.5 * op);
+      shards[i].position.set(Math.cos(ang) * rx, Math.sin(ang) * ry, 0.025 + Math.sin(ang * 2) * 0.03);
+      shards[i].rotation.z = ang + Math.PI * 0.5;
+      shards[i].rotation.y = t * 2.6 + i;
+      (shards[i].material as THREE.MeshBasicMaterial).opacity = 0.85 * vis * Math.min(1, op * 1.4);
+    }
+
+    if (u.groundRing) {
+      u.groundRing.rotation.z += dt * 1.6;
+      const grScale = 0.3 + 0.75 * op;
+      u.groundRing.scale.setScalar(grScale);
+      (u.groundRing.material as THREE.MeshBasicMaterial).opacity = 0.54 * vis * Math.min(1, op * 1.2);
+    }
+  }
+
+  public disposeObjectTree(root: THREE.Object3D): void {
+    root.traverse((ch) => {
+      const mesh = ch as THREE.Mesh;
+      if (mesh.isMesh) {
+        mesh.geometry?.dispose?.();
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        mats.forEach((mat) => mat?.dispose?.());
+      }
+    });
+  }
+
+  public dimensionalRift(
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    c = 0x6ce8ff,
+    life = 2.6,
+    scale = 1,
+    initialOpen = 0.08
+  ): THREE.Group {
+    const g = this.createDimensionalRiftGroup(c, scale);
+    g.position.set(x, y, z);
+    g.rotation.y = yaw;
+    this.animateDimensionalRiftGroup(g, 0, initialOpen, 1);
+    this.scene.add(g);
+    this.fx.push({
+      m: g,
+      l: life,
+      t: life,
+      rift: {
+        initialOpen,
+        closeWindow: Math.min(0.68, life * 0.34),
+        baseScale: scale,
+      },
+    });
+    if (initialOpen < 0.5) {
+      this.wave(x, z, c, 1.25 * scale, y - 0.73 * scale);
+      this.burst(x, y, z, c, 12, 1.6, 0.075);
+    }
+    return g;
+  }
+
   public sparkRing(g: THREE.Group, y: number, r: number, c: number): THREE.Mesh {
     const m = mkMesh(
       gTorus(r, 0.035, 4, 10),
@@ -499,6 +683,22 @@ export class FxSystem {
           m.scale.set(w.sx * thin, w.sy * (0.85 + k * w.grow), w.sz * thin);
           (m.material as THREE.Material & { opacity: number }).opacity = w.maxOp * Math.max(0, fade);
         }
+      } else if (f.rift) {
+        const rf = f.rift;
+        const elapsed = f.l - f.t;
+        const openDur = 0.28;
+        let openFrac = 1;
+        let opMul = 1;
+        if (rf.initialOpen < 0.99 && elapsed < openDur) {
+          const u = elapsed / openDur;
+          openFrac = rf.initialOpen + (1 - rf.initialOpen) * (1 - (1 - u) * (1 - u));
+        }
+        if (f.t < rf.closeWindow) {
+          const cu = Math.max(0, f.t / Math.max(0.01, rf.closeWindow));
+          openFrac *= Math.pow(cu, 0.85);
+          opMul = cu;
+        }
+        this.animateDimensionalRiftGroup(f.m as THREE.Group, dt, openFrac, opMul);
       } else if (!f.line) {
         const m = f.m as THREE.Mesh;
         m.scale.setScalar((f.s || 1) * (0.2 + k));
@@ -506,9 +706,13 @@ export class FxSystem {
       }
       if (f.t <= 0) {
         this.scene.remove(f.m);
-        const o = (f.mt || f.m) as THREE.Mesh;
-        if (o.material) (o.material as THREE.Material).dispose();
-        if (o.geometry && o.geometry.type === 'RingGeometry') o.geometry.dispose();
+        if (f.rift) {
+          this.disposeObjectTree(f.m);
+        } else {
+          const o = (f.mt || f.m) as THREE.Mesh;
+          if (o.material) (o.material as THREE.Material).dispose();
+          if (o.geometry && o.geometry.type === 'RingGeometry') o.geometry.dispose();
+        }
         return false;
       }
       return true;
