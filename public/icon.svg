@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bgGrad" cx="50%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#5a3414" />
+      <stop offset="52%" stop-color="#2b1608" />
+      <stop offset="100%" stop-color="#120803" />
+    </radialGradient>
+    <radialGradient id="auraGlow" cx="50%" cy="44%" r="42%">
+      <stop offset="0%" stop-color="#ffe58f" stop-opacity="0.72" />
+      <stop offset="45%" stop-color="#d8962e" stop-opacity="0.26" />
+      <stop offset="100%" stop-color="#d8962e" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff4c4" />
+      <stop offset="45%" stop-color="#ffd264" />
+      <stop offset="100%" stop-color="#b8761c" />
+    </linearGradient>
+    <linearGradient id="crimsonGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#e3563a" />
+      <stop offset="100%" stop-color="#8b2116" />
+    </linearGradient>
+    <linearGradient id="rockGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#6b4b32" />
+      <stop offset="100%" stop-color="#2a180d" />
+    </linearGradient>
+    <linearGradient id="jadeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2e6f52" />
+      <stop offset="50%" stop-color="#4da87a" />
+      <stop offset="100%" stop-color="#265942" />
+    </linearGradient>
+  </defs>
+
+  <!-- Base Rounded Tile -->
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#bgGrad)" stroke="#d4a64a" stroke-width="10" />
+  <rect x="30" y="30" width="452" height="452" rx="94" fill="none" stroke="#ffd875" stroke-opacity="0.22" stroke-width="3" />
+
+  <!-- Celestial Sun & Halo -->
+  <circle cx="256" cy="224" r="176" fill="url(#auraGlow)" />
+  <circle cx="256" cy="212" r="118" fill="none" stroke="#ffd875" stroke-opacity="0.38" stroke-width="3" stroke-dasharray="14 10" />
+  <circle cx="256" cy="212" r="96" fill="none" stroke="#ffe7a3" stroke-opacity="0.55" stroke-width="2" />
+
+  <!-- Stars -->
+  <circle cx="116" cy="116" r="4" fill="#fff2c2" opacity="0.85" />
+  <circle cx="394" cy="108" r="3.5" fill="#fff2c2" opacity="0.8" />
+  <circle cx="412" cy="194" r="3" fill="#ffe28a" opacity="0.7" />
+  <circle cx="102" cy="204" r="3" fill="#ffe28a" opacity="0.7" />
+
+  <!-- Floating Island Base -->
+  <path d="M126 306 L386 306 L354 348 L314 366 L280 416 L256 444 L232 412 L198 370 L156 346 Z" fill="url(#rockGrad)" stroke="#9a7248" stroke-width="4" stroke-linejoin="round" />
+  <path d="M256 306 L256 444 L232 412 L198 370 L156 346 L126 306 Z" fill="#1d1008" opacity="0.34" />
+
+  <!-- Jade Grass Top -->
+  <path d="M116 306 Q142 284 256 284 Q370 284 396 306 Q388 318 358 314 Q306 322 256 316 Q204 322 154 314 Q124 318 116 306 Z" fill="url(#jadeGrad)" stroke="#88e0ae" stroke-opacity="0.5" stroke-width="3" />
+
+  <!-- Sect Torii Gate -->
+  <!-- Pillars -->
+  <rect x="190" y="180" width="20" height="114" rx="4" fill="url(#crimsonGrad)" stroke="#ffd264" stroke-width="2.5" />
+  <rect x="302" y="180" width="20" height="114" rx="4" fill="url(#crimsonGrad)" stroke="#ffd264" stroke-width="2.5" />
+  <!-- Pillar Bases -->
+  <rect x="184" y="282" width="32" height="14" rx="4" fill="#2c190c" stroke="#d4a64a" stroke-width="2" />
+  <rect x="296" y="282" width="32" height="14" rx="4" fill="#2c190c" stroke="#d4a64a" stroke-width="2" />
+  <!-- Lower Crossbeam -->
+  <rect x="166" y="198" width="180" height="16" rx="4" fill="url(#crimsonGrad)" stroke="#ffd264" stroke-width="2.5" />
+  <!-- Upper Swept Roof Beam -->
+  <path d="M138 158 Q256 176 374 158 L384 176 Q256 196 128 176 Z" fill="url(#goldGrad)" stroke="#5c330b" stroke-width="3" stroke-linejoin="round" />
+  <path d="M126 146 Q256 168 386 146 L376 162 Q256 180 136 162 Z" fill="#2d1709" stroke="#ffd875" stroke-width="3" stroke-linejoin="round" />
+
+  <!-- Central Spirit Sword Crest -->
+  <path d="M256 90 L268 134 L261 232 L256 244 L251 232 L244 134 Z" fill="url(#goldGrad)" stroke="#fff8dc" stroke-width="2" />
+  <path d="M234 148 L278 148 L270 158 L242 158 Z" fill="#fff2c2" stroke="#8a5212" stroke-width="2" />
+
+  <!-- Misty Clouds Around Island -->
+  <path d="M74 344 Q98 322 132 330 Q154 318 182 336 Q192 350 174 358 L82 358 Q66 356 74 344 Z" fill="#fff4da" opacity="0.88" />
+  <path d="M332 336 Q358 318 386 330 Q416 322 438 344 Q444 356 428 358 L338 358 Q320 350 332 336 Z" fill="#fff4da" opacity="0.88" />
+  <path d="M174 398 Q210 380 256 390 Q302 380 338 398 Q346 412 326 416 L186 416 Q166 412 174 398 Z" fill="#ffeec8" opacity="0.72" />
+</svg>

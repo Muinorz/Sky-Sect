@@ -11,7 +11,9 @@
     padding: 0;
     width: 100%;
     height: 100%;
+    height: 100dvh;
     overflow: hidden;
+    overscroll-behavior: none;
     background: #e6dcc2;
     font-family: "Noto Sans Thai", "Noto Serif Thai", "Sarabun", sans-serif;
     color: #fff6dc;
@@ -541,43 +543,65 @@ canvas {
 
 @media (max-width: 620px) {
   #zoneSwitchDock {
-    left: 6px;
+    left: max(6px, env(safe-area-inset-left));
     transform: none;
   }
   #hudQuick {
-    right: 6px;
-    gap: 4px;
+    right: max(6px, env(safe-area-inset-right));
+    gap: 5px;
   }
   .quickHudIconRow {
-    gap: 4px;
+    gap: 5px;
   }
   .quickHudBtn {
-    font-size: 9.8px;
-    height: 26px;
+    font-size: 10px;
+    height: 34px;
     min-width: 74px;
-    padding: 0 7px;
+    padding: 0 8px;
   }
   .quickHudBtn.isIconOnly,
   #camSwitch.isIconOnly {
-    width: 29px;
-    min-width: 29px;
-    height: 29px;
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
     padding: 0;
-    font-size: 14px;
+    font-size: 16px;
+    border-radius: 10px;
+    backdrop-filter: blur(6px);
   }
   .viewSwitchGroup {
-    height: 29px;
-    padding: 2px;
+    height: 36px;
+    padding: 2.5px;
     gap: 2px;
+    border-radius: 11px;
+    backdrop-filter: blur(6px);
+  }
+  .viewSwitchBtn {
+    font-size: 10.5px;
+    min-width: 56px;
+    padding: 0 7px;
+    gap: 3px;
+  }
+  #svf {
+    transform: translateY(-40px);
+  }
+}
+
+@media (max-width: 390px) {
+  .quickHudBtn.isIconOnly,
+  #camSwitch.isIconOnly {
+    width: 33px;
+    min-width: 33px;
+    height: 33px;
+    font-size: 15px;
+  }
+  .viewSwitchGroup {
+    height: 33px;
   }
   .viewSwitchBtn {
     font-size: 10px;
-    min-width: 58px;
-    padding: 0 6px;
-    gap: 2px;
-  }
-  #svf {
-    transform: translateY(-34px);
+    min-width: 48px;
+    padding: 0 5px;
   }
 }
 
@@ -1131,10 +1155,10 @@ canvas {
 @media (max-width: 720px) {
   #followBar {
     left: 50%;
-    transform: translateX(-50%) translateY(-40px);
-    width: min(296px, calc(100vw - 14px));
+    transform: translateX(-50%) translateY(-46px);
+    width: min(312px, calc(100vw - 14px));
     min-width: 0;
-    padding: 4.5px 7px 5px;
+    padding: 5px 8px 6px;
     gap: 3px;
   }
   .followTag {
@@ -2555,12 +2579,33 @@ canvas {
   align-items: center;
   justify-content: center;
   background: radial-gradient(
-    circle at 50% 48%,
-    rgba(24, 13, 4, 0.44) 0%,
-    rgba(18, 9, 3, 0.7) 100%
+    circle at 50% 44%,
+    rgba(24, 13, 4, 0.48) 0%,
+    rgba(14, 7, 2, 0.78) 100%
   );
   text-align: center;
-  padding: 20px;
+  padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  overflow-y: auto;
+}
+.homeCrest {
+  width: 74px;
+  height: 74px;
+  margin-bottom: 12px;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 2px solid #e6ba5a;
+  background: #1a0d05;
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.62),
+    0 0 22px rgba(255, 208, 102, 0.24);
+  flex-shrink: 0;
+}
+.homeCrest img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 #home h1 {
   font-family: "Noto Serif Thai", serif;
@@ -4270,35 +4315,46 @@ canvas {
 }
 
 @media (max-width: 600px) {
+  .homeCrest {
+    width: 64px;
+    height: 64px;
+    margin-bottom: 10px;
+    border-radius: 16px;
+  }
+  #home .sub {
+    font-size: 13.5px;
+    margin-bottom: 18px;
+  }
   #top {
     top: max(6px, env(safe-area-inset-top));
-    left: 6px;
-    right: 6px;
+    left: max(6px, env(safe-area-inset-left));
+    right: max(6px, env(safe-area-inset-right));
     gap: 5px;
     flex-wrap: nowrap;
   }
   .bar {
-    height: 32px;
+    height: 34px;
     padding: 0 8px;
     border-radius: 10px;
-    font-size: clamp(9.5px, 2.6vw, 11px);
+    font-size: clamp(10px, 2.7vw, 11.2px);
     gap: 5px;
     flex: 0 1 auto;
     width: auto;
     max-width: calc(100% - 76px);
     min-width: 0;
     justify-content: flex-start;
+    backdrop-filter: blur(6px);
   }
   .topIconBtn,
   #topCfg {
-    width: 32px;
-    height: 32px;
+    width: 34px;
+    height: 34px;
     border-radius: 10px;
-    font-size: 15px;
+    font-size: 16px;
   }
   #subHud {
-    left: 6px;
-    right: 6px;
+    left: max(6px, env(safe-area-inset-left));
+    right: max(6px, env(safe-area-inset-right));
     gap: 5px;
   }
   #qb {
@@ -4306,20 +4362,26 @@ canvas {
     padding: 4px 7px;
   }
   #sp {
-    width: calc(100vw - 12px);
-    height: 56px;
-    padding: 4px 5px;
+    width: calc(100vw - 12px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    height: 60px;
+    padding: 5px 5px;
     gap: 4px;
-    bottom: max(6px, env(safe-area-inset-bottom));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, rgba(58, 36, 17, 0.92) 0%, rgba(36, 21, 9, 0.95) 100%);
+    backdrop-filter: blur(8px);
   }
   #sp .bt {
     min-width: 0;
     padding: 4px 2px;
-    font-size: 10px;
+    font-size: 10.5px;
     border-radius: 10px;
+    transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1), filter 0.12s ease;
+  }
+  #sp .bt:active {
+    transform: scale(0.95);
   }
   #sp .bt .ic {
-    font-size: 14px;
+    font-size: 16px;
   }
   #sp .bt .co {
     font-size: 9px;
@@ -12739,4 +12801,157 @@ canvas {
     width: min(276px, calc(100vw - 12px));
   }
 }
+
+/* ======================== PWA Install & Mobile Ergonomics ======================== */
+#home .go.sec.isInstall {
+  border-color: rgba(126, 232, 168, 0.62);
+  background: linear-gradient(180deg, rgba(34, 84, 64, 0.94) 0%, rgba(20, 52, 39, 0.97) 100%);
+  color: #ecfff5;
+}
+#home .go.sec.isInstall:hover {
+  border-color: #8df2b8;
+  background: linear-gradient(180deg, rgba(44, 106, 80, 0.96) 0%, rgba(26, 68, 50, 0.98) 100%);
+  color: #ffffff;
+}
+#home .go.sec.isInstall .goIc {
+  border-color: rgba(141, 242, 184, 0.52);
+  color: #9ff8c6;
+}
+
+.setInstallRow {
+  margin-top: 7px;
+}
+.setInstallRow:empty {
+  display: none;
+}
+.card .btn.sm.isInstallSettings {
+  width: 100%;
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-color: #7ee8a8;
+  background: linear-gradient(180deg, #27644b 0%, #194432 100%);
+  color: #f0fff7;
+}
+.card .btn.sm.isInstallSettings:hover {
+  background: linear-gradient(180deg, #327c5e 0%, #215740 100%);
+}
+
+.ov.pwaGuideOv {
+  z-index: 80;
+}
+.card.cardCompact.pwaGuideCard {
+  width: min(410px, 94vw);
+}
+.pwaGuideBody {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 2px;
+}
+.pwaGuideAppRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(20, 11, 4, 0.62);
+  border: 1px solid rgba(212, 166, 74, 0.35);
+}
+.pwaGuideIcon {
+  width: 46px;
+  height: 46px;
+  border-radius: 11px;
+  border: 1px solid #d4a64a;
+  flex-shrink: 0;
+  object-fit: cover;
+}
+.pwaGuideAppInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pwaGuideAppInfo b {
+  font-size: 13px;
+  color: #ffe8a3;
+}
+.pwaGuideAppInfo span {
+  font-size: 11px;
+  line-height: 1.35;
+  color: #e6d6b8;
+}
+.pwaGuideSteps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.48;
+  color: #f7ebd2;
+}
+.pwaGuideSteps b {
+  color: #ffe28a;
+}
+
+.pwaOfflineBanner {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 75;
+  padding: 4px 11px;
+  border-radius: 10px;
+  background: rgba(34, 20, 9, 0.94);
+  border: 1px solid #e6ba5a;
+  color: #ffe7a3;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+@media (max-width: 640px) {
+  .ov {
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
+  .card {
+    max-height: 92dvh;
+    padding: 10px 11px 9px;
+  }
+  .card.cardSteady {
+    height: min(490px, 90dvh);
+  }
+  .card.cardCompact {
+    max-height: 90dvh;
+  }
+  .cardBody {
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .card .btn.sm {
+    min-height: 36px;
+  }
+  .cardFoot .btn.sm {
+    min-height: 36px;
+    padding: 5px 10px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 480px) {
+  .setToggleGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .setToggleGrid > :last-child:nth-child(odd) {
+    grid-column: span 2;
+  }
+}
+
 

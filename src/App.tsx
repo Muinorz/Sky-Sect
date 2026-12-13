@@ -9,11 +9,13 @@ import {
 import { GearModal } from './components/GearModal';
 import { LineageAwakenModal } from './components/LineageAwakenModal';
 import { ManageModal, SettingsModal } from './components/ManageModal';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { CharacterPortrait } from './components/SectArtwork';
 import { TowerModal } from './components/TowerModal';
 import { CP, fmtMonsterRespawn, RSB, STORY } from './game/constants';
 import { SkySectEngine, computeChargeVisual, computeHpTickBg, type HudSnapshot } from './game/engine';
 import { getTowerFloorConfig } from './game/tower';
+import { usePWAInstall } from './hooks/usePWAInstall';
 import type { GearSlot, LineageAwakenEvent } from './types/game';
 
 type ActiveModal =
@@ -37,19 +39,35 @@ type ActiveModal =
   | { type: 'victory' };
 
 function getFullscreenElement(): Element | null {
-  const doc = document as Document & { webkitFullscreenElement?: Element | null };
-  return document.fullscreenElement || doc.webkitFullscreenElement || null;
+  const doc = document as Document & {
+    webkitFullscreenElement?: Element | null;
+    mozFullScreenElement?: Element | null;
+    msFullscreenElement?: Element | null;
+  };
+  return (
+    document.fullscreenElement ||
+    doc.webkitFullscreenElement ||
+    doc.mozFullScreenElement ||
+    doc.msFullscreenElement ||
+    null
+  );
 }
 
 function enterAppFullscreen(): void {
   const el = document.documentElement as HTMLElement & {
     webkitRequestFullscreen?: () => Promise<void> | void;
+    mozRequestFullScreen?: () => Promise<void> | void;
+    msRequestFullscreen?: () => Promise<void> | void;
   };
   try {
     if (el.requestFullscreen) {
       Promise.resolve(el.requestFullscreen()).catch(() => {});
     } else if (el.webkitRequestFullscreen) {
       Promise.resolve(el.webkitRequestFullscreen()).catch(() => {});
+    } else if (el.mozRequestFullScreen) {
+      Promise.resolve(el.mozRequestFullScreen()).catch(() => {});
+    } else if (el.msRequestFullscreen) {
+      Promise.resolve(el.msRequestFullscreen()).catch(() => {});
     }
   } catch {
     // ignore fullscreen restriction errors
@@ -59,12 +77,18 @@ function enterAppFullscreen(): void {
 function exitAppFullscreen(): void {
   const doc = document as Document & {
     webkitExitFullscreen?: () => Promise<void> | void;
+    mozCancelFullScreen?: () => Promise<void> | void;
+    msExitFullscreen?: () => Promise<void> | void;
   };
   try {
     if (document.exitFullscreen) {
       Promise.resolve(document.exitFullscreen()).catch(() => {});
     } else if (doc.webkitExitFullscreen) {
       Promise.resolve(doc.webkitExitFullscreen()).catch(() => {});
+    } else if (doc.mozCancelFullScreen) {
+      Promise.resolve(doc.mozCancelFullScreen()).catch(() => {});
+    } else if (doc.msExitFullscreen) {
+      Promise.resolve(doc.msExitFullscreen()).catch(() => {});
     }
   } catch {
     // ignore
@@ -113,7 +137,10 @@ export default function App() {
   const [hudLTop, setHudLTop] = useState(64);
   const [spHeightPx, setSpHeightPx] = useState(72);
   const [isFullscreen, setIsFullscreen] = useState(() => !!getFullscreenElement());
-  const [combatOpen, setCombatOpen] = useState(true);
+  const { isInstalled } = usePWAInstall();
+  const [combatOpen, setCombatOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth > 640 : true
+  );
   const [followSkillKey, setFollowSkillKey] = useState<string | null>(null);
   const [lineageQueue, setLineageQueue] = useState<LineageAwakenEvent[]>([]);
   const [engineSession, setEngineSession] = useState(0);
@@ -128,6 +155,7 @@ export default function App() {
     const syncFs = () => setIsFullscreen(!!getFullscreenElement());
     document.addEventListener('fullscreenchange', syncFs);
     document.addEventListener('webkitfullscreenchange', syncFs);
+    document.addEventListener('mozfullscreenchange', syncFs);
 
     const handleGestureAudioAndFullscreen = (ev: Event) => {
       const target = ev.target as HTMLElement | null;
@@ -138,6 +166,14 @@ export default function App() {
           eng.audio.sfx('ui', { vol: 0.75 });
         }
       }
+      if (!getFullscreenElement()) {
+        const now = Date.now();
+        const skipFs = !!target?.closest?.('[data-fs-toggle="1"], [data-pwa-install="1"], input, textarea, select, option');
+        if (!skipFs && now - justExitedFsRef.current > 600 && now - lastFsAttemptRef.current > 350) {
+          lastFsAttemptRef.current = now;
+          enterAppFullscreen();
+        }
+      }
     };
 
     window.addEventListener('click', handleGestureAudioAndFullscreen, true);
@@ -145,6 +181,7 @@ export default function App() {
     return () => {
       document.removeEventListener('fullscreenchange', syncFs);
       document.removeEventListener('webkitfullscreenchange', syncFs);
+      document.removeEventListener('mozfullscreenchange', syncFs);
       window.removeEventListener('click', handleGestureAudioAndFullscreen, true);
     };
   }, []);
@@ -313,6 +350,7 @@ export default function App() {
     <main className="fixed inset-0 h-full w-full overflow-hidden">
       {/* Dedicated WebGL Mount Container */}
       <div ref={mountRef} className="fixed inset-0 h-full w-full" />
+      <OfflineIndicator />
 
       {/* Engine Init Fallback Overlay */}
       {engineError && (
@@ -352,6 +390,9 @@ export default function App() {
       {/* Home Overlay */}
       {!engineError && homeVisible && hud && (
         <div id="home">
+          <div className="homeCrest">
+            <img src="./pwa-192x192.png" alt="Sky Sect" referrerPolicy="no-referrer" />
+          </div>
           <h1>⛩ สำนักเซียนลอยฟ้า</h1>
           <div className="sub">รับศิษย์ ปลุกสายพลัง สุ่มยุทธภัณฑ์ พัฒนาสำนัก และรุมล่าบอสบนหมู่เกาะอสูร</div>
           <div className="hb">
@@ -422,8 +463,12 @@ export default function App() {
                 </button>
               </>
             )}
+            <PWAInstallButton
+              variant="home"
+              onInstalled={() => engine?.toast('ติดตั้งแอปลงเครื่องแล้ว!')}
+            />
           </div>
-          {!isFullscreen && (
+          {!isFullscreen && !isInstalled && (
             <div className="fsHint">แตะที่ใดก็ได้บนหน้าจอเพื่อเข้าสู่โหมดเต็มจอ</div>
           )}
         </div>
