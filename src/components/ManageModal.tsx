@@ -81,7 +81,7 @@ export function ManageModal({
             <div className="manageHeadMeta">
               <span>{prosperity.eraName}</span>
               <span aria-hidden="true">·</span>
-              <span>⚔️ {sectCP.toLocaleString('en')} CP</span>
+              <span>💥 {sectCP.toLocaleString('en')} CP</span>
               <span aria-hidden="true">·</span>
               <span>🪙 {Math.floor(engine.gems).toLocaleString('en')}</span>
             </div>
@@ -607,7 +607,7 @@ export function ManageModal({
 
                 <div className="cardSection">
                   <div className="cardSecHead">
-                    <span>⚔️ คลังอาวุธในสำนัก ({weaponInv.length} ชิ้น)</span>
+                    <span>🗡️ คลังอาวุธในสำนัก ({weaponInv.length} ชิ้น)</span>
                     <span className="cardSecMeta">แยกตามระดับความหายาก</span>
                   </div>
                   <div className="whArmoryRow">
@@ -644,7 +644,7 @@ export function ManageModal({
                             onRefresh();
                           }}
                         >
-                          ⚡ ใส่ดีสุด
+                          🎒 ใส่ดีสุด
                         </button>
                       )}
                       {onOpenVault && (
@@ -653,7 +653,7 @@ export function ManageModal({
                           className="btn sm"
                           onClick={onOpenVault}
                         >
-                          ⚔️ เปิดคลังอาวุธ
+                          🗡️ เปิดคลังอาวุธ
                         </button>
                       )}
                     </div>
@@ -825,7 +825,7 @@ export function ManageModal({
                       <small>สูงสุด {engine.world.totalPopCap}</small>
                     </div>
                     <div className="sectKpi">
-                      <span>⚔️ พลังรบรวม</span>
+                      <span>💥 พลังรบรวม</span>
                       <b>{sectCP.toLocaleString('en')}</b>
                       <small>ทั้งสำนัก</small>
                     </div>
@@ -957,7 +957,7 @@ export function ManageModal({
                       className={`sectLineageChip${apprentices.length === 0 ? ' isZero' : ''}`}
                     >
                       <div className="sectLineageTop">
-                        <span>🔨 ศิษย์ฝึกหัด</span>
+                        <span>🥋 ศิษย์ฝึกหัด</span>
                         <b>{apprentices.length}</b>
                       </div>
                       <div className="sectLineageSub">

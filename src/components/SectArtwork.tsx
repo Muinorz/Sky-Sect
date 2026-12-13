@@ -84,9 +84,9 @@ export function CharacterPortrait({
       : effectiveLn === 1
       ? '🛡️'
       : effectiveLn === 2
-      ? '🔮'
+      ? '🪄'
       : effectiveLn === 3
-      ? '🌿'
+      ? '🏺'
       : effectiveLn === 4
       ? '🏹'
       : effectiveLn === 5

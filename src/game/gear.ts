@@ -1,4 +1,4 @@
-import { LINEAGE_CADENCE, LINEAGE_CHARGE_STACKS, LN, RH } from './constants';
+import { LINEAGE_CADENCE, LINEAGE_CHARGE_STACKS, LINEAGE_MOVE_SPD, LN, RH } from './constants';
 import type { DiscipleData, ForgeElement, ForgeMold, GearItem, GearSlot, SealTier, WeaponAnimGroup } from '../types/game';
 
 export const GEAR_SLOTS: GearSlot[] = ['weapon', 'helm', 'armor', 'boots', 'bracelet'];
@@ -20,7 +20,7 @@ export const GEAR_SLOT_SHORT: Record<GearSlot, string> = {
 };
 
 export const GEAR_SLOT_ICON: Record<GearSlot, string> = {
-  weapon: '⚔️',
+  weapon: '🗡️',
   helm: '🪖',
   armor: '🦺',
   boots: '🥾',
@@ -88,7 +88,7 @@ export const FORGE_ELEMENTS: ForgeElementDef[] = [
     glyph: '風',
     name: 'วายุ',
     title: 'วายุเมฆา',
-    bonusText: 'SPD +16%',
+    bonusText: 'ความเร็วเคลื่อนที่ +16%',
     primary: '#5cd4a6',
     core: '#d8fff1',
     glow: 'rgba(92, 212, 166, 0.40)',
@@ -2418,13 +2418,34 @@ export interface AttackSpeedInfo {
   chargeStacks: number;
 }
 
-export function getDiscipleAttackSpeed(d: DiscipleData): AttackSpeedInfo {
+export interface MoveSpeedInfo {
+  statVal: number;
+  statMul: number;
+  lineageMul: number;
+  totalMul: number;
+  bonusPct: number;
+}
+
+export function getDiscipleMoveSpeed(d: DiscipleData): MoveSpeedInfo {
   const s = effStats(d);
-  const spdStat = Math.max(0, s[3] || 0);
+  const statVal = Math.max(0, s[3] || 0);
+  const statBonus = (0.65 * statVal) / (statVal + 160);
+  const statMul = 1 + statBonus;
+  const lineageMul = LINEAGE_MOVE_SPD[d.ln] ?? 1;
+  const totalMul = lineageMul * statMul;
+  return {
+    statVal,
+    statMul,
+    lineageMul,
+    totalMul,
+    bonusPct: Math.round(statBonus * 100),
+  };
+}
+
+export function getDiscipleAttackSpeed(d: DiscipleData): AttackSpeedInfo {
   const wProf = getWeaponCombatProfile(d);
   const linCadence = LINEAGE_CADENCE[d.ln] ?? 1.02;
-  const statSpdFactor = Math.max(0.76, 1 / (1 + spdStat * 0.0022));
-  const rawScale = statSpdFactor * wProf.spdMul * linCadence * 1.18;
+  const rawScale = wProf.spdMul * linCadence * 1.08;
   const intervalScale = Math.max(0.68, Math.min(1.85, rawScale));
   const animScale = Math.max(0.72, Math.min(1.55, intervalScale * 0.92));
   const skillCdScale = Math.max(0.85, Math.min(1.25, intervalScale));
@@ -2453,7 +2474,7 @@ export function getDiscipleAttackSpeed(d: DiscipleData): AttackSpeedInfo {
 }
 
 export function formatGearStats(stats: number[]): string {
-  const labels = ['❤HP', '⚔️ATK', '🛡DEF', '⚡SPD', '🔮ปราณ', '🏹กล'];
+  const labels = ['❤HP', '⚔️ATK', '🛡DEF', '💨ความเร็วเคลื่อนที่', '💫ปราณ', '🏹กล'];
   const out: string[] = [];
   for (let i = 0; i < 6; i++) {
     if (stats[i] > 0) out.push(`${labels[i]} +${stats[i]}`);

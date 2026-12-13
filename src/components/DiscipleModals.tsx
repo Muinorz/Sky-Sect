@@ -9,6 +9,7 @@ import {
   getLineageSkills,
 } from '../game/constants';
 import {
+  FORGE_ELEMENT_MAP,
   GEAR_RARITY_COLOR,
   GEAR_RARITY_NAME,
   GEAR_SLOTS,
@@ -18,10 +19,10 @@ import {
   canEquipGear,
   effStats,
   ensureDiscipleGear,
-  formatGearStats,
   gearBonus,
   gearScore,
   getDiscipleAttackSpeed,
+  getDiscipleMoveSpeed,
   getGearUpgradeCost,
   getWeaponCombatProfile,
 } from '../game/gear';
@@ -50,14 +51,14 @@ interface RosterModalProps {
 }
 
 const DISCIPLE_TABLE_COLS = [
-  { key: 'name', label: 'ศิษย์เอก', widthPct: '16%', align: 'left' },
-  { key: 'lv', label: 'ระดับ / ขั้น', widthPct: '11%', align: 'center' },
-  { key: 'ln', label: 'สายพลัง', widthPct: '9%', align: 'left' },
-  { key: 'cp', label: 'พลังรบ / HP', widthPct: '13%', align: 'right' },
-  { key: 'stats', label: 'ค่าพลัง (โจมตี·ป้องกัน·เร็ว·ปราณ·กล)', widthPct: '19%', align: 'left' },
-  { key: 'gear', label: 'ชุด & อาวุธ', widthPct: '11%', align: 'center' },
-  { key: 'xp', label: 'EXP', widthPct: '7%', align: 'center' },
-  { key: 'status', label: 'สถานะ', widthPct: '6%', align: 'center' },
+  { key: 'name', label: 'ศิษย์เอก', widthPct: '17%', align: 'left' },
+  { key: 'lv', label: 'ระดับ / ขั้น', widthPct: '10%', align: 'center' },
+  { key: 'ln', label: 'สายพลัง', widthPct: '10%', align: 'left' },
+  { key: 'cp', label: 'พลังรบ / HP', widthPct: '12%', align: 'right' },
+  { key: 'stats', label: 'ค่าพลัง', widthPct: '18%', align: 'left' },
+  { key: 'gear', label: 'ยุทธภัณฑ์', widthPct: '11%', align: 'center' },
+  { key: 'xp', label: 'EXP', widthPct: '6%', align: 'center' },
+  { key: 'status', label: 'สถานะ', widthPct: '8%', align: 'center' },
   { key: 'pill', label: 'ทะลวงขั้น', widthPct: '8%', align: 'center' },
 ] as const;
 
@@ -106,12 +107,13 @@ export function RosterModal({
       : d.ln === 5
       ? '⚒️บำรุง'
       : d.ln < 0
-      ? '🔨ช่วยงาน'
+      ? '🧹ช่วยงาน'
       : '🏠ฝึก';
     const hasBuff = !!(d.dao || d.bf || (d.jb && d.jb > 0));
     const pillScore = isMaxTier ? -2 : canPill ? 2e9 - cost : lvReady ? 1e9 - cost : d.lv / Math.max(1, needLv);
     const meta = engine.sect.getActorMeta(v);
     const atkSpd = getDiscipleAttackSpeed(d);
+    const moveSpd = getDiscipleMoveSpeed(d);
 
     return {
       vsIdx,
@@ -133,6 +135,7 @@ export function RosterModal({
       pillScore,
       activity: meta.activity,
       atkSpd,
+      moveSpd,
     };
   });
 
@@ -215,8 +218,11 @@ export function RosterModal({
                 <span>
                   🌟 <b>{el.length}/{elCap}</b>
                 </span>
-                <span className="rosterHeadCp">⚔️ {engine.sect.sectCP().toLocaleString('en')}</span>
+                <span className="rosterHeadDot" aria-hidden="true">·</span>
+                <span className="rosterHeadCp">💥 {engine.sect.sectCP().toLocaleString('en')}</span>
+                <span className="rosterHeadDot" aria-hidden="true">·</span>
                 <span>🪙 {Math.floor(engine.gems).toLocaleString('en')}</span>
+                <span className="rosterHeadDot" aria-hidden="true">·</span>
                 <span>🔮 {Math.floor(engine.sect.st.es)}</span>
               </div>
             </div>
@@ -250,7 +256,7 @@ export function RosterModal({
               <span>·</span>
               <span>🔧 ช่าง {stewardCount}</span>
               <span>·</span>
-              <span>🔨 ฝึกหัด {apprenticeCount}</span>
+              <span>🥋 ฝึกหัด {apprenticeCount}</span>
             </div>
             <div className="rosterSortWrap">
               <select
@@ -362,15 +368,17 @@ export function RosterModal({
                                 alt={d.name || `#${id}`}
                               />
                             </span>
-                            <span className="rrIdx">#{id}</span>
-                            <span className="rrName" style={{ color: tc }}>
-                              {d.name || `#${id}`}
-                            </span>
+                            <div className="rtPersonMeta">
+                              <span className="rrName" style={{ color: tc }}>
+                                {d.name || `#${id}`}
+                              </span>
+                              <span className="rrIdx">ศิษย์ #{id}</span>
+                            </div>
                           </div>
                         </td>
                         <td className="is-center">
                           <div className="rtStackCenter">
-                            <span className="rrTag">Lv.{d.lv}</span>
+                            <span className="rrLvText">Lv.{d.lv}</span>
                             <span className="rrTier" style={{ color: tc }}>
                               {TN[d.t]}
                             </span>
@@ -387,7 +395,7 @@ export function RosterModal({
                           title={`พลังรบ ${cp.toLocaleString('en')} · พลังชีวิต ${curHp}/${maxHp}`}
                         >
                           <div className="rtStackRight">
-                            <span className="rrCp">⚔️ {cp.toLocaleString('en')}</span>
+                            <span className="rrCp">💥 {cp.toLocaleString('en')}</span>
                             <span className="rrStat rrHpLine">
                               ❤️ {fmtCompact(curHp)}/{fmtCompact(maxHp)}
                             </span>
@@ -395,13 +403,13 @@ export function RosterModal({
                         </td>
                         <td
                           className="is-left"
-                          title={`โจมตี ${Math.round(stats[1])} · ป้องกัน ${Math.round(stats[2])} · ความเร็ว ${Math.round(stats[3])} (${row.atkSpd.hitsPerSec.toFixed(2)}/วิ) · ปราณ ${Math.round(stats[4])} · ค่ายกล ${Math.round(stats[5])}`}
+                          title={`โจมตี ${Math.round(stats[1])} · ป้องกัน ${Math.round(stats[2])} · ความเร็วเคลื่อนที่ ${Math.round(stats[3])} (+${row.moveSpd.bonusPct}%) · ปราณ ${Math.round(stats[4])} · ค่ายกล ${Math.round(stats[5])} · ความเร็วโจมตี ${row.atkSpd.hitsPerSec.toFixed(2)}/วิ`}
                         >
                           <div className="rtStatsMiniGrid">
                             <span>⚔️ {fmtCompact(stats[1])}</span>
                             <span>🛡️ {fmtCompact(stats[2])}</span>
-                            <span>⚡ {fmtCompact(stats[3])}</span>
-                            <span>🔮 {fmtCompact(stats[4])}</span>
+                            <span>💨 {fmtCompact(stats[3])}</span>
+                            <span>💫 {fmtCompact(stats[4])}</span>
                             <span>🏹 {fmtCompact(stats[5])}</span>
                           </div>
                         </td>
@@ -584,8 +592,10 @@ export function RosterModal({
                         <div className="rmStatsStrip">
                           <span>⚔️{fmtCompact(stats[1])}</span>
                           <span>🛡️{fmtCompact(stats[2])}</span>
-                          <span>⚡{fmtCompact(stats[3])}</span>
-                          <span>🔮{fmtCompact(stats[4])}</span>
+                          <span title={`ความเร็วเคลื่อนที่ ${Math.round(stats[3])} (+${row.moveSpd.bonusPct}%)`}>
+                            💨{fmtCompact(stats[3])}
+                          </span>
+                          <span>💫{fmtCompact(stats[4])}</span>
                           <span>🏹{fmtCompact(stats[5])}</span>
                         </div>
                         <div className="rmGearXp">
@@ -651,7 +661,7 @@ export function RosterModal({
               onRefresh();
             }}
           >
-            🔨 อัปเกรดชุดทั้งสำนัก
+            ⬆️ อัปเกรดชุดทั้งสำนัก
           </button>
           <button
             type="button"
@@ -664,7 +674,7 @@ export function RosterModal({
               onRefresh();
             }}
           >
-            ⚡ จัดชุดทั้งสำนัก
+            🎒 จัดชุดทั้งสำนัก
           </button>
           <button type="button" className="btn sec sm" onClick={onOpenBuildings}>
             🏗️ ตึกสำนัก
@@ -682,7 +692,7 @@ interface DiscipleDetailModalProps {
   engine: SkySectEngine;
   vsIdx: number;
   onBackToRoster: () => void;
-  onOpenGearPicker: (slot: GearSlot) => void;
+  onOpenGearPicker: (slot: GearSlot, tab?: 'forge' | 'vault') => void;
   onClose: () => void;
   onRefresh: () => void;
 }
@@ -695,7 +705,6 @@ export function DiscipleDetailModal({
   onClose,
   onRefresh,
 }: DiscipleDetailModalProps) {
-
   const v = engine.world.vs[vsIdx];
   if (v && !v.sx) {
     engine.sect.ensureDiscipleInitialized(v, vsIdx);
@@ -715,7 +724,7 @@ export function DiscipleDetailModal({
   const isMaxTier = d.t >= 4;
   const lvReady = !isMaxTier && d.lv >= needLv;
   const canAsc = engine.sect.st.es >= 10 && d.t >= 2;
-  const fullStatLabels = ['❤️ พลังชีวิต', '⚔️ โจมตี', '🛡️ ป้องกัน', '⚡ ความเร็ว', '🔮 ปราณ', '🏹 ค่ายกล'];
+  const fullStatLabels = ['❤️ พลังชีวิต', '⚔️ โจมตี', '🛡️ ป้องกัน', '💨 ความเร็วเคลื่อนที่', '💫 ปราณ', '🏹 ค่ายกล'];
 
   const st = engine.sect.st;
   const gems = Math.floor(engine.gems);
@@ -724,30 +733,41 @@ export function DiscipleDetailModal({
   const matD = Math.floor(st.mat.d);
   const matEs = Math.floor(st.es);
 
-  const inspectedWeapon = d.eq?.weapon ?? null;
+  const inspectedWeapon = d.eq!.weapon!;
+  const weaponBc = GEAR_RARITY_COLOR[inspectedWeapon.rarity];
+  const weaponEl = inspectedWeapon.element ? FORGE_ELEMENT_MAP[inspectedWeapon.element] : null;
+  const weaponScore = gearScore(inspectedWeapon);
   const weaponProfile = getWeaponCombatProfile(d);
   const atkSpeed = getDiscipleAttackSpeed(d);
+  const moveSpeed = getDiscipleMoveSpeed(d);
   const totalGearScore = GEAR_SLOTS.reduce((sum, sl) => {
     const it = d.eq?.[sl];
     return sum + (it ? gearScore(it) : 0);
   }, 0);
+  const armorSlots = GEAR_SLOTS.filter((sl) => sl !== 'weapon');
   const invAll = st.eqInv || [];
 
   const bagWeapons = invAll.filter((it) => it.slot === 'weapon');
+  const matchingBagWeapons = bagWeapons.filter((w) => canEquipGear(d, w).ok);
 
   const canAffordUpgrade = (up: ReturnType<typeof getGearUpgradeCost>) =>
     gems >= up.gems && matB >= up.b && matH >= up.h && matD >= up.d && matEs >= up.es;
+
+  const weaponUpCost = getGearUpgradeCost(inspectedWeapon, 'weapon');
+  const weaponAffordable = canAffordUpgrade(weaponUpCost);
+  const weaponNextLv = (inspectedWeapon.lv || 1) + 1;
+  const weaponPromoteHint = weaponUpCost.willPromote
+    ? ` → เลื่อนขั้น [${GEAR_RARITY_NAME[Math.min(3, inspectedWeapon.rarity + 1) as 0 | 1 | 2 | 3]}]`
+    : '';
+
   const hasAnyUpgradableSlot = GEAR_SLOTS.some((sl) => {
     const it = d.eq?.[sl];
     return !!it && canAffordUpgrade(getGearUpgradeCost(it, sl));
   });
-  const hasBetterWeaponInBag =
-    !!inspectedWeapon &&
-    bagWeapons.some(
-      (w) => canEquipGear(d, w).ok && (w.sealed || gearScore(w) > gearScore(inspectedWeapon))
-    );
+  const hasBetterWeaponInBag = matchingBagWeapons.some(
+    (w) => w.sealed || gearScore(w) > weaponScore
+  );
 
-  const actorMeta = engine.sect.getActorMeta(v);
   const hpCur = Math.max(0, Math.ceil(d.hp));
   const hpMax = Math.max(1, Math.round(stats[0]));
   const hpPct = Math.min(100, (d.hp / hpMax) * 100);
@@ -768,7 +788,7 @@ export function DiscipleDetailModal({
     : d.ln === 5
     ? '⚒️ บำรุง & พร้อมรบ'
     : d.ln < 0
-    ? '🔨 ช่วยงาน & ฝึกฝน'
+    ? '🧹 ช่วยงาน & ฝึกฝน'
     : '🏠 ฝึกในสำนัก';
   const stStatusClass = d.ko ? 'isKo' : d.st === 'raid' ? 'isRaid' : d.st === 'heal' ? 'isHeal' : '';
   const totalBonusSum = bonus.reduce((s, x) => s + (x || 0), 0);
@@ -776,15 +796,54 @@ export function DiscipleDetailModal({
   const sectBuildBonusPct = Math.max(0, Math.round((engine.sect.crf() - 1) * 100));
 
   const nextTierLabel = isMaxTier ? 'ขั้นสูงสุดแล้ว' : TN[d.t + 1] || 'ขั้นถัดไป';
-  const gearStatSummary = [
-    bonus[0] > 0 ? `HP +${fmtCompact(bonus[0])}` : null,
-    bonus[1] > 0 ? `ATK +${fmtCompact(bonus[1])}` : null,
-    bonus[2] > 0 ? `DEF +${fmtCompact(bonus[2])}` : null,
-    bonus[3] > 0 ? `SPD +${fmtCompact(bonus[3])}` : null,
-  ]
-    .filter(Boolean)
-    .slice(0, 3)
-    .join(' · ');
+  const weaponSlotLnLabel =
+    inspectedWeapon.ln != null && inspectedWeapon.ln >= 0 && LN[inspectedWeapon.ln]
+      ? `เฉพาะ${LN[inspectedWeapon.ln].n}`
+      : 'อาวุธฝึกหัด';
+
+  const statChipMeta = [
+    { icon: '❤️', full: 'พลังชีวิต' },
+    { icon: '⚔️', full: 'โจมตี' },
+    { icon: '🛡️', full: 'ป้องกัน' },
+    { icon: '💨', full: 'ความเร็วเคลื่อนที่' },
+    { icon: '💫', full: 'ปราณ' },
+    { icon: '🏹', full: 'ค่ายกล' },
+  ] as const;
+
+  const renderStatChips = (arr: number[], gridMode = false) => (
+    <div className={gridMode ? 'patStatGrid' : 'profileWeaponStatRow'}>
+      {statChipMeta.map((meta, idx) => {
+        const val = Math.round(arr[idx] || 0);
+        if (val <= 0) return null;
+        return (
+          <span
+            key={meta.full}
+            className="gearStatChip"
+            title={`${meta.full} +${val.toLocaleString('en')}`}
+          >
+            <span className="gearStatLbl" aria-label={meta.full}>
+              {meta.icon}
+            </span>
+            <b>+{fmtCompact(val)}</b>
+          </span>
+        );
+      })}
+    </div>
+  );
+
+  const renderCostPills = (upCost: ReturnType<typeof getGearUpgradeCost>) => (
+    <span className="profileGearCost">
+      {upCost.gems > 0 && (
+        <span className={gems >= upCost.gems ? 'isOk' : 'isLack'}>🪙{upCost.gems}</span>
+      )}
+      {upCost.b > 0 && <span className={matB >= upCost.b ? 'isOk' : 'isLack'}>🦴{upCost.b}</span>}
+      {upCost.h > 0 && <span className={matH >= upCost.h ? 'isOk' : 'isLack'}>🐺{upCost.h}</span>}
+      {upCost.d > 0 && <span className={matD >= upCost.d ? 'isOk' : 'isLack'}>🧪{upCost.d}</span>}
+      {upCost.es > 0 && (
+        <span className={matEs >= upCost.es ? 'isOk' : 'isLack'}>🔮{upCost.es}</span>
+      )}
+    </span>
+  );
 
   return (
     <div className="ov" onClick={onClose}>
@@ -816,7 +875,7 @@ export function DiscipleDetailModal({
                 </div>
                 <div className="profileSubMeta">
                   <span className="profileSubChip isRole">
-                    {d.ln === 5 ? '🔧 ศิษย์สายช่าง' : d.ln < 0 ? '🔨 ศิษย์ฝึกหัด' : '⚔️ ศิษย์สายรบ'}
+                    {d.ln === 5 ? '🔧 ศิษย์สายช่าง' : d.ln < 0 ? '🥋 ศิษย์ฝึกหัด' : '🎖️ ศิษย์สายรบ'}
                   </span>
                   <span className="profileSubDot">·</span>
                   <span className="profileSubChip" style={{ color: tc }}>
@@ -832,7 +891,7 @@ export function DiscipleDetailModal({
 
             <div className="profileCpBox">
               <span className="profileCpLbl">พลังรบรวม</span>
-              <b className="profileCpVal">⚔️ {engine.sect.cp(d).toLocaleString('en')}</b>
+              <b className="profileCpVal">💥 {engine.sect.cp(d).toLocaleString('en')}</b>
             </div>
           </div>
 
@@ -865,34 +924,30 @@ export function DiscipleDetailModal({
             </div>
           </div>
 
-          <div className="cardActivity profileActivityStrip">
-            <span>📍 {actorMeta.activity}</span>
-            {actorMeta.progress && (
-              <span className="cardActivityTimer" style={{ color: actorMeta.progress.color }}>
-                ⏱️ {actorMeta.progress.label} {actorMeta.progress.pct}%
-                {actorMeta.progress.remSec != null && actorMeta.progress.remSec > 0
-                  ? ` · เหลือ ${Math.max(1, Math.ceil(actorMeta.progress.remSec))} วิ`
-                  : ''}
-              </span>
-            )}
-          </div>
         </div>
 
         {/* 2-Column Balanced Profile Body */}
         <div className="cardBody profileBody">
           <div className="profileGrid">
-            {/* Left Column: Combat Stats, Lineage & Combat Style, Progression Summary */}
+            {/* Left Column: Combat Stats, Lineage Essence, 5 Lineage Skills */}
             <div className="profileCol">
               <div className="cardSection isTight">
                 <div className="cardSecHead">
-                  <span>⚔️ ค่าพลังต่อสู้ทั้งหมด</span>
+                  <span>📊 ค่าพลังต่อสู้ทั้งหมด</span>
                   <span className="cardSecMeta">
                     {totalBonusSum > 0 ? 'รวมโบนัสชุดแล้ว' : 'ค่าพลังพื้นฐาน'}
                   </span>
                 </div>
                 <div className="sg isProfileStats" style={{ margin: 0 }}>
                   {fullStatLabels.map((lbl, idx) => (
-                    <div key={lbl}>
+                    <div
+                      key={lbl}
+                      title={
+                        idx === 3
+                          ? `ความเร็วเคลื่อนที่ +${moveSpeed.bonusPct}% (รวมสายพลัง ×${moveSpeed.totalMul.toFixed(2)})`
+                          : undefined
+                      }
+                    >
                       <span>{lbl}</span>
                       <b>
                         {Math.round(stats[idx]).toLocaleString('en')}
@@ -902,48 +957,31 @@ export function DiscipleDetailModal({
                   ))}
                 </div>
                 <div className="profileTempoStrip">
-                  <div className="profileTempoCell">
+                  <div className="profileTempoCell" title="ความเร็วโจมตีขึ้นอยู่กับอาวุธและสายพลัง">
                     <span>⏱️ ความเร็วโจมตี</span>
                     <b>
                       {atkSpeed.hitsPerSec.toFixed(2)} ครั้ง/วิ <small>({atkSpeed.tierLabel})</small>
                     </b>
                   </div>
                   <div className="profileTempoCell">
-                    <span>⚡ ชาร์จท่าพิเศษ</span>
-                    <b>
-                      ครบ {atkSpeed.chargeStacks} ที <small>({weaponProfile.specialAttack.icon} {weaponProfile.specialAttack.name})</small>
-                    </b>
+                    <span>💠 พลังอุปกรณ์รวม</span>
+                    <b>{totalGearScore.toLocaleString('en')}</b>
                   </div>
                 </div>
               </div>
 
-              <div className="cardSection isTight profileGrow">
+              <div className="cardSection isTight">
                 <div className="cardSecHead">
-                  <span>🔮 สายพลัง &amp; สไตล์ต่อสู้</span>
-                  <span className="cardSecMeta" style={{ color: d.ln >= 0 ? '#9be8ff' : '#ffd875' }}>
-                    {d.ln < 0 ? `ปลุกอัตโนมัติที่ Lv.10 (${Math.min(10, d.lv)}/10)` : lnInfo}
-                  </span>
+                  <span>☯️ สายพลังประจำตัว</span>
+                  {d.ln < 0 && (
+                    <span className="cardSecMeta" style={{ color: '#ffd875' }}>
+                      ปลุกอัตโนมัติที่ Lv.10 ({Math.min(10, d.lv)}/10)
+                    </span>
+                  )}
                 </div>
                 <div className="profileInfoRows">
                   <div className="profileInfoItem">
-                    <div className="profileInfoLbl" style={{ color: d.ln >= 0 ? '#9be8ff' : '#ffd875' }}>
-                      {lnInfo}
-                    </div>
                     <div className="profileInfoText">{LND[d.ln] ?? LND[-1]}</div>
-                  </div>
-
-                  <div className="profileInfoItem">
-                    <div className="profileInfoLbl">
-                      🗡️ ท่าโจมตีปกติ · {weaponProfile.label}
-                    </div>
-                    <div className="profileInfoText">{weaponProfile.normalDesc}</div>
-                  </div>
-
-                  <div className="profileInfoItem">
-                    <div className="profileInfoLbl">
-                      {weaponProfile.specialAttack.icon} ท่าชาร์จอาวุธ · {weaponProfile.specialAttack.name}
-                    </div>
-                    <div className="profileInfoText">{weaponProfile.specialAttack.desc}</div>
                   </div>
 
                   {d.ln === 5 && (
@@ -957,34 +995,9 @@ export function DiscipleDetailModal({
                 </div>
               </div>
 
-              <div className="cardSection isTight">
-                <div className="profileProgressRow">
-                  <div className="profileProgCard">
-                    <span className="profileProgLbl">💊 ทะลวงขั้นถัดไป</span>
-                    <b className="profileProgVal">
-                      {isMaxTier
-                        ? '✨ ขั้นสูงสุดแล้ว'
-                        : lvReady
-                        ? `พร้อมทะลวง → ${nextTierLabel} (${cost}🪙)`
-                        : `${nextTierLabel} · Lv.${d.lv}/${needLv}`}
-                    </b>
-                  </div>
-                  <div className="profileProgCard">
-                    <span className="profileProgLbl">🛡️ พลังอุปกรณ์รวม</span>
-                    <b className="profileProgVal">
-                      ⚡ {totalGearScore.toLocaleString('en')}
-                      {gearStatSummary ? <small> ({gearStatSummary})</small> : ''}
-                    </b>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Column: All 5 Skills & All 5 Equipment Slots */}
-            <div className="profileCol">
-              <div className="cardSection isTight">
+              <div className="cardSection isTight profileGrow">
                 <div className="cardSecHead">
-                  <span>⚡ กระบวนท่าประจำสาย ({unlockedSkillCount}/5)</span>
+                  <span>📜 กระบวนท่าประจำสาย ({unlockedSkillCount}/5)</span>
                   <span className="cardSecMeta">ปลดล็อคตามเลเวล</span>
                 </div>
                 <div className="profileSkillList">
@@ -1026,34 +1039,12 @@ export function DiscipleDetailModal({
                   })}
                 </div>
               </div>
+            </div>
 
-              <div className="cardSection isTight profileGrow">
-                <div className="cardSecHead">
-                  <span>🛡️ ชุด &amp; อาวุธประจำตัว (5 ช่อง)</span>
-                  <div className="profileSecBtns">
-                    <button
-                      type="button"
-                      className={`btn sm profileHeadActBtn${hasAnyUpgradableSlot ? '' : ' sec'}`}
-                      disabled={!hasAnyUpgradableSlot}
-                      title="ใช้วัตถุดิบและเหรียญอัปเกรดช่องที่เลเวลต่ำสุดอัตโนมัติ"
-                      onClick={() => {
-                        engine.autoUpgradeGear(vsIdx);
-                        onRefresh();
-                      }}
-                    >
-                      🔨 อัปอัตโนมัติ
-                    </button>
-                    <button
-                      type="button"
-                      className="btn sec sm profileHeadActBtn"
-                      onClick={() => onOpenGearPicker('weapon')}
-                    >
-                      🎲 สุ่มอาวุธ
-                    </button>
-                  </div>
-                </div>
-
-                <div className="profileMatBar" title="วัตถุดิบที่มีสำหรับอัปเกรดชุดและอาวุธ">
+            {/* Right Column: Materials Bar + Upgraded Signature Weapon Slot + 4 Armor Slots */}
+            <div className="profileCol">
+              <div className="profileMatBar isTopBar" title="วัตถุดิบที่มีสำหรับอัปเกรดอาวุธและชุดเกราะ">
+                <div className="profileMatNums">
                   <span>
                     🪙 <b>{fmtCompact(gems)}</b>
                   </span>
@@ -1070,100 +1061,195 @@ export function DiscipleDetailModal({
                     🔮 <b>{fmtCompact(matEs)}</b>
                   </span>
                 </div>
+                <button
+                  type="button"
+                  className={`btn sm profileHeadActBtn${hasAnyUpgradableSlot ? '' : ' sec'}`}
+                  disabled={!hasAnyUpgradableSlot}
+                  title="ใช้วัตถุดิบและเหรียญอัปเกรดอาวุธและชุดช่องที่เลเวลต่ำสุดอัตโนมัติ"
+                  onClick={() => {
+                    engine.autoUpgradeGear(vsIdx);
+                    onRefresh();
+                  }}
+                >
+                  ⬆️ อัปอัตโนมัติ
+                </button>
+              </div>
 
-                <div className="profileGearList">
-                  {GEAR_SLOTS.map((sl) => {
+              {/* Dedicated Weapon Slot Card */}
+              <div
+                className="cardSection isTight profileWeaponCard"
+                style={{ '--rar-color': weaponBc } as CSSProperties}
+              >
+                <div className="cardSecHead">
+                  <span className="profileWeaponSecTitle">
+                    🗡️ อาวุธประจำกาย
+                    <small className="profileWeaponPow">💠 {weaponScore.toLocaleString('en')}</small>
+                  </span>
+                  <div className="profileSecBtns">
+                    <button
+                      type="button"
+                      className={`btn sm profileHeadActBtn${hasBetterWeaponInBag ? ' isUp' : ' sec'}`}
+                      title={
+                        d.ln < 0
+                          ? `คลังอาวุธ (ปลุกสาย Lv.10 ก่อนจึงจะเปลี่ยนอาวุธจากคลังได้)`
+                          : `เปิดคลังอาวุธ (ตรงสาย ${matchingBagWeapons.length} / ทั้งหมด ${bagWeapons.length} ชิ้น)`
+                      }
+                      onClick={() => onOpenGearPicker('weapon', 'vault')}
+                    >
+                      {hasBetterWeaponInBag
+                        ? `▲ เปลี่ยน (${matchingBagWeapons.length})`
+                        : `เปลี่ยน (${matchingBagWeapons.length})`}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn sec sm profileHeadActBtn"
+                      title="เปิดหอหลอมเพื่อสุ่มอาวุธใหม่"
+                      onClick={() => onOpenGearPicker('weapon', 'forge')}
+                    >
+                      🎲 สุ่มอาวุธ
+                    </button>
+                  </div>
+                </div>
+
+                <div className="profileWeaponBox">
+                  <div className="pacHead">
+                    <GearArtwork
+                      item={inspectedWeapon}
+                      slot="weapon"
+                      ln={d.ln}
+                      className="isArmorCard"
+                    />
+                    <div className="pacTitleWrap">
+                      <div className="pacNameLine">
+                        <span className="profileGearSlotLbl">อาวุธ</span>
+                        <b style={{ color: weaponBc }}>{inspectedWeapon.name}</b>
+                      </div>
+                      <div className="pacMetaLine">
+                        <span className="profileGearLv">Lv.{inspectedWeapon.lv || 1}</span>
+                        <span className="profileGearRar" style={{ color: weaponBc }}>
+                          [{GEAR_RARITY_NAME[inspectedWeapon.rarity]}]
+                        </span>
+                        <span className="profileWeaponChip">{weaponSlotLnLabel}</span>
+                        {weaponEl && (
+                          <span
+                            className="profileWeaponChip isElement"
+                            style={{
+                              borderColor: weaponEl.primary,
+                              color: weaponEl.core,
+                            }}
+                          >
+                            {weaponEl.glyph} {weaponEl.name} · {weaponEl.bonusText}
+                          </span>
+                        )}
+                        {d.st === 'raid' && v.av2 && (
+                          <span className="profileWeaponChip isCharge">
+                            ⚡ {v.av2.chg || 0}/{atkSpeed.chargeStacks}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="pacUpgradeTop">
+                      {renderCostPills(weaponUpCost)}
+                      <button
+                        type="button"
+                        className={`btn sm profileGearBtn${
+                          weaponAffordable ? (weaponUpCost.willPromote ? ' isPromote' : ' isUp') : ' sec'
+                        }`}
+                        disabled={!weaponAffordable}
+                        title={`อัปเกรดอาวุธเป็น Lv.${weaponNextLv}${weaponPromoteHint}`}
+                        onClick={() => {
+                          engine.upgradeGearSlot(vsIdx, 'weapon');
+                          onRefresh();
+                        }}
+                      >
+                        {weaponUpCost.willPromote ? '✨ เลื่อน' : '⬆️ อัป'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="pacStats">{renderStatChips(inspectedWeapon.stats, true)}</div>
+                </div>
+
+                <div className="profileWeaponCombat">
+                  <div className="profileWeaponMove">
+                    <span className="profileWeaponMoveLbl">🗡️ {weaponProfile.label}</span>
+                    <span className="profileWeaponMoveDesc">{weaponProfile.normalDesc}</span>
+                  </div>
+                  <div className="profileWeaponMove isSpecial">
+                    <span className="profileWeaponMoveLbl">
+                      {weaponProfile.specialAttack.icon} ชาร์จ {atkSpeed.chargeStacks} ที ·{' '}
+                      {weaponProfile.specialAttack.name}
+                    </span>
+                    <span className="profileWeaponMoveDesc">{weaponProfile.specialAttack.desc}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4 Personal Armor Slots */}
+              <div className="cardSection isTight profileGrow">
+                <div className="cardSecHead">
+                  <span>🔰 ชุดเกราะประจำตัว (4 ช่อง)</span>
+                  <span className="cardSecMeta">อัปเกรดติดตัวศิษย์</span>
+                </div>
+
+                <div className="profileArmorGrid">
+                  {armorSlots.map((sl) => {
                     const it = d.eq![sl]!;
                     const bc = GEAR_RARITY_COLOR[it.rarity];
                     const upCost = getGearUpgradeCost(it, sl);
                     const affordable = canAffordUpgrade(upCost);
-                    const isWeaponSlot = sl === 'weapon';
                     const nextLv = (it.lv || 1) + 1;
                     const promoteHint = upCost.willPromote
                       ? ` → เลื่อนขั้น [${GEAR_RARITY_NAME[Math.min(3, it.rarity + 1) as 0 | 1 | 2 | 3]}]`
                       : '';
 
                     return (
-                      <div key={sl} className="profileGearRow" style={{ borderColor: bc }}>
-                        <GearArtwork
-                          item={it}
-                          slot={sl}
-                          ln={d.ln}
-                          className="isProfileRow"
-                        />
-                        <div className="profileGearInfo">
-                          <div className="profileGearTop">
-                            <span className="profileGearSlotLbl">{GEAR_SLOT_SHORT[sl]}</span>
-                            <b style={{ color: bc }}>{it.name}</b>
-                            <span className="profileGearLv">Lv.{it.lv || 1}</span>
-                            <span className="profileGearRar" style={{ color: bc }}>
-                              [{GEAR_RARITY_NAME[it.rarity]}]
-                            </span>
+                      <div
+                        key={sl}
+                        className="profileArmorCard"
+                        style={{ '--rar-color': bc } as CSSProperties}
+                      >
+                        <div className="pacHead">
+                          <GearArtwork
+                            item={it}
+                            slot={sl}
+                            ln={d.ln}
+                            className="isArmorCard"
+                          />
+                          <div className="pacTitleWrap">
+                            <div className="pacNameLine">
+                              <span className="profileGearSlotLbl">{GEAR_SLOT_SHORT[sl]}</span>
+                              <b style={{ color: bc }}>{it.name}</b>
+                            </div>
+                            <div className="pacMetaLine">
+                              <span className="profileGearLv">Lv.{it.lv || 1}</span>
+                              <span className="profileGearRar" style={{ color: bc }}>
+                                [{GEAR_RARITY_NAME[it.rarity]}]
+                              </span>
+                            </div>
                           </div>
-                          <div className="profileGearSubLine">
-                            <span className="profileGearStats">
-                              {formatGearStats(it.stats)}
-                              {isWeaponSlot && d.st === 'raid' && v.av2
-                                ? ` · ⚡${v.av2.chg || 0}/${atkSpeed.chargeStacks}`
-                                : ''}
-                            </span>
-                            <span className="profileGearCost">
-                              {upCost.gems > 0 && (
-                                <span className={gems >= upCost.gems ? 'isOk' : 'isLack'}>
-                                  🪙{upCost.gems}
-                                </span>
-                              )}
-                              {upCost.b > 0 && (
-                                <span className={matB >= upCost.b ? 'isOk' : 'isLack'}>
-                                  🦴{upCost.b}
-                                </span>
-                              )}
-                              {upCost.h > 0 && (
-                                <span className={matH >= upCost.h ? 'isOk' : 'isLack'}>
-                                  🐺{upCost.h}
-                                </span>
-                              )}
-                              {upCost.d > 0 && (
-                                <span className={matD >= upCost.d ? 'isOk' : 'isLack'}>
-                                  🧪{upCost.d}
-                                </span>
-                              )}
-                              {upCost.es > 0 && (
-                                <span className={matEs >= upCost.es ? 'isOk' : 'isLack'}>
-                                  🔮{upCost.es}
-                                </span>
-                              )}
-                            </span>
-                          </div>
-                        </div>
 
-                        <div className="profileGearActs">
-                          <button
-                            type="button"
-                            className={`btn sm profileGearBtn${
-                              affordable ? (upCost.willPromote ? ' isPromote' : ' isUp') : ' sec'
-                            }`}
-                            disabled={!affordable}
-                            title={`อัปเกรดเป็น Lv.${nextLv}${promoteHint}`}
-                            onClick={() => {
-                              engine.upgradeGearSlot(vsIdx, sl);
-                              onRefresh();
-                            }}
-                          >
-                            {upCost.willPromote ? '✨ เลื่อน' : '🔨 อัป'}
-                          </button>
-
-                          {isWeaponSlot && (
+                          <div className="pacUpgradeTop">
+                            {renderCostPills(upCost)}
                             <button
                               type="button"
-                              className={`btn sm profileGearBtn${hasBetterWeaponInBag ? ' isUp' : ' sec'}`}
-                              title={`เปิดคลังอาวุธเพื่อเลือกเปลี่ยน (${bagWeapons.length} ชิ้น)`}
-                              onClick={() => onOpenGearPicker('weapon')}
+                              className={`btn sm profileGearBtn${
+                                affordable ? (upCost.willPromote ? ' isPromote' : ' isUp') : ' sec'
+                              }`}
+                              disabled={!affordable}
+                              title={`อัปเกรดเป็น Lv.${nextLv}${promoteHint}`}
+                              onClick={() => {
+                                engine.upgradeGearSlot(vsIdx, sl);
+                                onRefresh();
+                              }}
                             >
-                              {hasBetterWeaponInBag ? '▲ เปลี่ยน' : 'เปลี่ยน'}
+                              {upCost.willPromote ? '✨ เลื่อน' : '⬆️ อัป'}
                             </button>
-                          )}
+                          </div>
                         </div>
+
+                        <div className="pacStats">{renderStatChips(it.stats, true)}</div>
                       </div>
                     );
                   })}
@@ -1309,7 +1395,7 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
                     </span>
                   </>
                 ) : (
-                  <b>🌿 กำลังตรวจหาเป้าหมายถัดไป</b>
+                  <b>🔍 กำลังตรวจหาเป้าหมายถัดไป</b>
                 )}
               </div>
               <div className="bldStatusBtns">
@@ -1397,23 +1483,73 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
               return (
                 <div key={t} className={cardCls}>
                   <div className="bldCardHead">
-                    <span className="bldCardTitle">{meta.n}</span>
-                    <span
-                      className={`bldCardState${
-                        isBuildingThis ? ' isBuilding' : isNextTarget || qPositions.length > 0 ? ' isNext' : ''
-                      }`}
-                    >
-                      {isBuildingThis
-                        ? `🔨 ${activeBuild!.pct}% · ${Math.max(1, Math.ceil(activeBuild!.remSec))}วิ`
-                        : qPositions.length > 0
-                          ? `📋 คิว #${qPositions.join(', #')}`
-                          : isNextTarget
-                            ? `${isPinned ? '📌 ' : '🎯 '}ถัดไป`
-                            : `Lv.${lv}`}
-                    </span>
+                    <div className="bldCardTitleWrap">
+                      <span className="bldCardTitle" title={meta.n}>
+                        {meta.n}
+                      </span>
+                      <div className="bldCardMetaLine">
+                        <span className="bldCardLv">Lv.{lv}</span>
+                        {(isBuildingThis || qPositions.length > 0 || isNextTarget) && (
+                          <span
+                            className={`bldCardState${
+                              isBuildingThis ? ' isBuilding' : ' isNext'
+                            }`}
+                          >
+                            {isBuildingThis
+                              ? `· 🔨 ${activeBuild!.pct}% · ${Math.max(1, Math.ceil(activeBuild!.remSec))}วิ`
+                              : qPositions.length > 0
+                                ? `· 📋 คิว #${qPositions.join(', #')}`
+                                : `· ${isPinned ? '📌 ' : '🎯 '}ถัดไป`}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="bldCardAct">
+                      <div className="bldCardActGroup">
+                        {!isBuildingThis && !activeBuild && canUp && (
+                          <button
+                            type="button"
+                            className="btn sm bldActBtn"
+                            onClick={() => {
+                              engine.startBuildNow(t);
+                              onRefresh();
+                            }}
+                          >
+                            {lv === 0 ? '🏗️ สร้าง' : '🔨 อัป'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn sec sm bldActBtn"
+                          title={
+                            isBuildingThis
+                              ? 'เพิ่มคิวอัปเกรดหลังนี้อีกขั้น'
+                              : 'เพิ่มเข้าคิวก่อสร้างอัตโนมัติ (ตั้งคิวซ้ำหลายหลังได้)'
+                          }
+                          onClick={() => {
+                            engine.enqueueBuildGoal(t);
+                            onRefresh();
+                          }}
+                        >
+                          ➕ คิว
+                        </button>
+                      </div>
+                    </div>
                   </div>
 
                   <div className="bldCardDesc">{meta.d}</div>
+
+                  {isBuildingThis && (
+                    <div className="bldInlineProg">
+                      <div className="qbProg">
+                        <div
+                          className="qbProgFill isBuilding"
+                          style={{ width: `${Math.max(4, activeBuild!.pct)}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
 
                   <div className="bldCardFoot">
                     <div className="bldCardCost">
@@ -1426,58 +1562,6 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
                           </span>
                         );
                       })}
-                    </div>
-
-                    <div className="bldCardAct">
-                      {isBuildingThis ? (
-                        <div className="bldCardActGroup">
-                          <div className="bldInlineProg">
-                            <div className="qbProg">
-                              <div
-                                className="qbProgFill isBuilding"
-                                style={{ width: `${Math.max(4, activeBuild!.pct)}%` }}
-                              />
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            className="btn sec sm bldActBtn"
-                            title="เพิ่มคิวอัปเกรดหลังนี้อีกขั้น"
-                            onClick={() => {
-                              engine.enqueueBuildGoal(t);
-                              onRefresh();
-                            }}
-                          >
-                            ➕ คิว
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="bldCardActGroup">
-                          {!activeBuild && canUp && (
-                            <button
-                              type="button"
-                              className="btn sm bldActBtn"
-                              onClick={() => {
-                                engine.startBuildNow(t);
-                                onRefresh();
-                              }}
-                            >
-                              {lv === 0 ? '⚡ สร้าง' : '⚡ อัป'}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="btn sec sm bldActBtn"
-                            title="เพิ่มเข้าคิวก่อสร้างอัตโนมัติ (ตั้งคิวซ้ำหลายหลังได้)"
-                            onClick={() => {
-                              engine.enqueueBuildGoal(t);
-                              onRefresh();
-                            }}
-                          >
-                            ➕ เข้าคิว
-                          </button>
-                        </div>
-                      )}
                     </div>
                   </div>
                 </div>
@@ -1553,7 +1637,7 @@ export function MasterDetailModal({
 
             <div className="profileCpBox">
               <span className="profileCpLbl">พลังรบทั้งสำนัก</span>
-              <b className="profileCpVal">⚔️ {engine.sect.sectCP().toLocaleString('en')}</b>
+              <b className="profileCpVal">💥 {engine.sect.sectCP().toLocaleString('en')}</b>
             </div>
           </div>
 

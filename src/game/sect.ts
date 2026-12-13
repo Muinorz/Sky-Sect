@@ -10,7 +10,6 @@ import {
   FN,
   LINEAGE_ARENA,
   LINEAGE_KITS,
-  LINEAGE_MOVE_SPD,
   LN,
   LN_MOVES,
   MV,
@@ -40,6 +39,7 @@ import {
   gearScore,
   getGearUpgradeCost,
   getDiscipleAttackSpeed,
+  getDiscipleMoveSpeed,
   getWeaponAnimGroup,
   getWeaponCombatProfile,
   getWeaponFxColor,
@@ -7333,14 +7333,12 @@ export class SectSystem {
       if (a.jumpCd == null) a.jumpCd = rnd(2.6, 4.8);
       const onSect = p.z > -12;
       const inComboBurst = (a.swt || 0) > 0 || (a.readyT || 0) > 0 || (!!a.ch && (a.ci || 0) > 0 && (a.ci || 0) < a.ch.length);
-      const linMoveMul = LINEAGE_MOVE_SPD[d.ln] ?? 1;
-      const spdStatMove = 1 + Math.min(0.24, effStats(d)[3] * 0.002);
-      const combatMoveMul = linMoveMul * spdStatMove;
+      const combatMoveMul = getDiscipleMoveSpeed(d).totalMul;
       if (!pz && tt && !a.lp && !onSect) {
         a.strafeT -= dt;
         if (a.strafeT <= 0) {
           a.strafeDir = -(a.strafeDir || 1);
-          a.strafeT = rnd(2.8, 4.8);
+          a.strafeT = rnd(2.8, 4.6);
         }
         const orbitSpd =
           ((a.jumpT || 0) > 0
@@ -7355,7 +7353,7 @@ export class SectSystem {
               : 0.28
             : isRanged
             ? 0.24
-            : 0.18) * linMoveMul;
+            : 0.18) * combatMoveMul;
         a.flankA += dt * orbitSpd * (a.strafeDir || 1);
 
         if ((a.jumpT || 0) <= 0) {
@@ -7372,7 +7370,7 @@ export class SectSystem {
                 : rnd(5.5, 8.5);
             a.strafeDir = -(a.strafeDir || 1);
             a.flankA += a.strafeDir * rnd(0.32, 0.58);
-            a.jumpDur = rnd(0.88, 1.16) / Math.max(0.85, Math.min(1.18, linMoveMul));
+            a.jumpDur = rnd(0.88, 1.16) / Math.max(0.85, Math.min(1.32, combatMoveMul));
             a.jumpT = a.jumpDur;
             a.jumpH = isRanged ? rnd(0.5, 0.68) : rnd(0.54, 0.76);
             a.jumpType = isRanged ? 'dodge' : 'leap';
@@ -7380,7 +7378,7 @@ export class SectSystem {
           }
         }
       } else if (!pz && tt && !inComboBurst && a.mvg) {
-        a.flankA += dt * 0.1 * linMoveMul * (a.strafeDir || 1);
+        a.flankA += dt * 0.1 * combatMoveMul * (a.strafeDir || 1);
       }
 
       let radPulse = 0;
@@ -7498,7 +7496,7 @@ export class SectSystem {
         if (a.ld || (a.ed && Math.hypot(a.ed.x - p.x, a.ed.z - p.z) < 0.52)) {
           const flyDist = Math.hypot(tgx - p.x, tgz - p.z);
           const baseDu = Math.max(6.2, Math.min(9.5, flyDist * 0.28)) + rnd(0, 1.0);
-          const du = baseDu / Math.max(0.84, Math.min(1.18, linMoveMul));
+          const du = baseDu / Math.max(0.84, Math.min(1.32, combatMoveMul));
           a.lp = { t: 0, x0: p.x, z0: p.z, y0: p.y, du, s2: 0 };
           a.jumpT = 0;
           a.ld = 0;

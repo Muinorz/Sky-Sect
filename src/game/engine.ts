@@ -1740,9 +1740,21 @@ export class SkySectEngine {
     return v.m.rotation.y;
   }
 
+  private isFollowedActorInCombat(actor: SelectedActor): boolean {
+    if (actor.kind === 'master') return false;
+    const v = this.world.vs[actor.vsIdx];
+    const d = v?.sx;
+    if (!v || !d || d.ko || v.retWarp || v.riftExit) return false;
+    if (d.st !== 'raid' || d.isl < 0 || v.m.position.z > -12) return false;
+    const hasEnemyAlive =
+      this.sect.MN[d.isl]?.some((m) => m.hp > 0) ||
+      this.sect.bossHP[d.isl]?.some((b) => b.hp > 0);
+    return !!(hasEnemyAlive || (v.av2 && ((v.av2.swt || 0) > 0 || (v.av2.readyT || 0) > 0)));
+  }
+
   public followActor(actor: SelectedActor | null): void {
     this.followedActor = actor;
-    this.followCamIdleT = 0;
+    this.followCamIdleT = actor ? 1.85 : 0;
     this.followCamDragging = false;
     if (actor) {
       if (actor.kind === 'disciple') {
@@ -2120,7 +2132,8 @@ export class SkySectEngine {
         if (!this.followCamDragging && this.followCamIdleT > followIdleDelay) {
           const actorYaw = this.getActorWorldYaw(this.followedActor);
           if (actorYaw !== null) {
-            const targetAz = actorYaw + Math.PI;
+            const inCombat = this.isFollowedActorInCombat(this.followedActor);
+            const targetAz = inCombat ? actorYaw + Math.PI : actorYaw + 0.56;
             const diff =
               ((((targetAz - this.azT + Math.PI) % (Math.PI * 2)) + Math.PI * 2) %
                 (Math.PI * 2)) -
@@ -3722,7 +3735,7 @@ export class SkySectEngine {
           reqs,
         };
       } else if (this.sect.st.rest && this.sect.st.need) {
-        goalText = `🛡️ เป้าหมาย: พัฒนา CP รวมถึง ${Math.floor(this.sect.st.need).toLocaleString('en')}`;
+        goalText = `💥 เป้าหมาย: พัฒนา CP รวมถึง ${Math.floor(this.sect.st.need).toLocaleString('en')}`;
       } else if (this.sect.st.raid) {
         goalText = '⚔️ เป้าหมาย: ปราบอสูรบนหมู่เกาะและพัฒนาศิษย์';
       }
@@ -3781,7 +3794,7 @@ export class SkySectEngine {
                     ? 2.5 * atkSpd.intervalScale + swD
                     : swD + 0.72 * atkSpd.intervalScale
                 );
-            const weaponIcon = d.eq?.weapon?.icon || '⚔️';
+            const weaponIcon = d.eq?.weapon?.icon || '🗡️';
             const moveName =
               v.atkMove && v.atkMove.t > 0 ? v.atkMove.name : wProf.label || 'โจมตีปกติ';
             const activeSkills = getLineageSkills(d.ln).slice(1);

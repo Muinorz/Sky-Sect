@@ -10,6 +10,7 @@ import {
   NM,
   ZN,
 } from './constants';
+import { getDiscipleMoveSpeed } from './gear';
 import { gBox, gCyl, gDodeca, gIco, gSph, grp, mkMesh, pbrMat } from './materials';
 import { buildBuildingMesh, buildResourceNode, buildResourcePileMesh, buildTavern } from './models/buildings';
 import { buildVillagerMesh } from './models/characters';
@@ -1149,9 +1150,9 @@ export class WorldState {
   public getUnitMoveSpd(v: VillagerEntity): number {
     const d = v.sx;
     if (!d) return 1;
-    if (d.ln === 5) return d.lv >= 35 ? 1.22 : 1.12;
-    if (d.ln < 0) return 1.05;
-    return 1;
+    const statMove = getDiscipleMoveSpeed(d).statMul;
+    const roleMul = d.ln === 5 ? (d.lv >= 35 ? 1.22 : 1.12) : d.ln < 0 ? 1.05 : 1;
+    return roleMul * statMove;
   }
 
   public getUnitYieldBonus(v: VillagerEntity): number {

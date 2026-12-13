@@ -286,39 +286,74 @@ export default function App() {
           <h1>⛩ สำนักเซียนลอยฟ้า</h1>
           <div className="sub">รับศิษย์ ปลุกสายพลัง สุ่มยุทธภัณฑ์ พัฒนาสำนัก และรุมล่าบอสบนหมู่เกาะอสูร</div>
           <div className="hb">
-            {hud.saveExists && (
-              <button
-                type="button"
-                className="go"
-                onClick={() => {
-                  setHomeVisible(false);
-                  engine?.continueSavedGame();
-                }}
-              >
-                ▶ เล่นต่อ ({hud.saveSummary})
-              </button>
+            {hud.saveExists ? (
+              <>
+                <button
+                  type="button"
+                  className="go isPrimary"
+                  onClick={() => {
+                    setHomeVisible(false);
+                    engine?.continueSavedGame();
+                  }}
+                >
+                  <span className="goMain">
+                    <span className="goIc" aria-hidden="true">▶</span>
+                    <span>เล่นต่อ</span>
+                  </span>
+                  {hud.saveSummary && <span className="goMeta">{hud.saveSummary}</span>}
+                </button>
+                <div className="homeSubRow">
+                  <button
+                    type="button"
+                    className="go sec"
+                    onClick={() => {
+                      setModal(null);
+                      setHomeVisible(false);
+                      engine?.startNewGame();
+                    }}
+                  >
+                    <span className="goIc" aria-hidden="true">↺</span>
+                    <span>เริ่มใหม่</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="go sec"
+                    onClick={() => setModal({ type: 'howToPlay' })}
+                  >
+                    <span className="goIc" aria-hidden="true">?</span>
+                    <span>วิธีเล่น</span>
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="go isPrimary"
+                  onClick={() => {
+                    setModal(null);
+                    setHomeVisible(false);
+                    engine?.startNewGame();
+                  }}
+                >
+                  <span className="goMain">
+                    <span className="goIc" aria-hidden="true">▶</span>
+                    <span>เริ่มสร้างสำนัก</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="go sec isFull"
+                  onClick={() => setModal({ type: 'howToPlay' })}
+                >
+                  <span className="goIc" aria-hidden="true">?</span>
+                  <span>วิธีเล่น</span>
+                </button>
+              </>
             )}
-            <button
-              type="button"
-              className={hud.saveExists ? 'go sec' : 'go'}
-              onClick={() => {
-                setModal(null);
-                setHomeVisible(false);
-                engine?.startNewGame();
-              }}
-            >
-              {hud.saveExists ? '✨ เริ่มใหม่' : '▶ เริ่มสร้างสำนัก'}
-            </button>
-            <button
-              type="button"
-              className="go sec"
-              onClick={() => setModal({ type: 'howToPlay' })}
-            >
-              ❓ วิธีเล่น
-            </button>
           </div>
           {!isFullscreen && (
-            <div className="fsHint">⛶ แตะที่ใดก็ได้บนหน้าจอเพื่อเข้าสู่โหมดเต็มจอ</div>
+            <div className="fsHint">แตะที่ใดก็ได้บนหน้าจอเพื่อเข้าสู่โหมดเต็มจอ</div>
           )}
         </div>
       )}
@@ -473,7 +508,6 @@ export default function App() {
                                       accentColor={r.color}
                                       alt={r.name}
                                     />
-                                    {r.isFollowed && <span className="chFollowPin">👁️</span>}
                                   </span>
                                   <div className="chNameWrap">
                                     <div
@@ -485,6 +519,11 @@ export default function App() {
                                       <span className="chName" style={{ color: r.color }}>
                                         {r.name}
                                       </span>
+                                      {r.isFollowed && (
+                                        <span className="chFollowPin" title="กำลังติดตามกล้อง">
+                                          👁️
+                                        </span>
+                                      )}
                                     </span>
                                     <span
                                       className="chMetaLine"
@@ -495,7 +534,7 @@ export default function App() {
                                       }`}
                                     >
                                       <span className="chLvTag">Lv.{r.lv}</span>
-                                      <span className="chCpTag">⚔️{fmtShortPower(r.cp)}</span>
+                                      <span className="chCpTag">💥{fmtShortPower(r.cp)}</span>
                                       {r.st === 'heal' && r.healRemSec != null && r.healRemSec > 0 && (
                                         <span className="chHealTime">⏱{fmtShortHealTime(r.healRemSec)}</span>
                                       )}
@@ -654,7 +693,7 @@ export default function App() {
 
             if (followSkillKey === 'basic' && basic) {
               const bChips = [
-                `ความเร็ว ${basic.hitsPerSec.toFixed(2)} ครั้ง/วิ`,
+                `ความเร็วโจมตี ${basic.hitsPerSec.toFixed(2)} ครั้ง/วิ`,
                 `พลัง ${Math.round(basic.dmgMul * 100)}%`,
                 basic.aoeTargets > 1 ? `ตีหมู่ ${basic.aoeTargets} เป้า` : 'ตีเดี่ยว',
               ];
@@ -1167,11 +1206,12 @@ export default function App() {
           onBackToRoster={() =>
             setModal({ type: 'roster', category: modal.returnCategory ?? 'all' })
           }
-          onOpenGearPicker={(slot) =>
+          onOpenGearPicker={(slot, tab) =>
             setModal({
               type: 'gear',
               targetVsIdx: modal.vsIdx,
               slotFilter: slot,
+              initialTab: tab,
               returnToDisciple: modal.vsIdx,
             })
           }

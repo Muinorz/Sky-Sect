@@ -249,7 +249,7 @@ export function WeaponAwakenModal({ data, onClose }: WeaponAwakenModalProps) {
             <div className="awakenResultTop">
               <b style={{ color: rarColor }}>{item.name}</b>
               <span className="awakenPowBadge" style={{ color: rarColor }}>
-                [{GEAR_RARITY_NAME[item.rarity]}] · ⚡ {score.toLocaleString('en')}
+                [{GEAR_RARITY_NAME[item.rarity]}] · 💠 {score.toLocaleString('en')}
                 {diff > 0 ? ` (▲ +${diff})` : ''}
               </span>
             </div>
@@ -265,7 +265,7 @@ export function WeaponAwakenModal({ data, onClose }: WeaponAwakenModalProps) {
                 : ''}
             </div>
             <div className="awakenUpgradeHint">
-              🔨 ใช้ของจากมอนสเตอร์ (🦴 🐺 🧪 🔮) อัปเกรดเลเวลและเลื่อนขั้นต่อได้ที่หน้าข้อมูลศิษย์
+              ⬆️ ใช้ของจากมอนสเตอร์ (🦴 🐺 🧪 🔮) อัปเกรดเลเวลและเลื่อนขั้นต่อได้ที่หน้าข้อมูลศิษย์
             </div>
           </div>
         ) : (

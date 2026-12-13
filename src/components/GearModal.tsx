@@ -459,7 +459,7 @@ export function GearModal({
     const got = engine.salvageGear(itemId);
     if (got > 0) {
       setHandledIds((prev) => ({ ...prev, [itemId]: 'salvaged' }));
-      engine.toast(`🔥 ขายคืนได้ +${got} 🪙`);
+      engine.toast(`♻️ ขายคืนได้ +${got} 🪙`);
       onRefresh();
     }
   };
@@ -545,7 +545,7 @@ export function GearModal({
               title={check.reason}
               onClick={() => handleEquip(it.id)}
             >
-              {it.sealed ? '⚔️ ปลุก & สวมใส่' : curEq ? 'สลับใส่' : 'สวมใส่'}
+              {it.sealed ? '🎴 ปลุก & สวมใส่' : curEq ? 'สลับใส่' : 'สวมใส่'}
             </button>
             <button
               type="button"
@@ -591,27 +591,27 @@ export function GearModal({
                 return (
                   <option key={x.vsIdx} value={x.vsIdx}>
                     {x.d.ln >= 0 ? LN[x.d.ln].i : '👤'} {x.d.name || `ศิษย์ #${x.eid}`} ·{' '}
-                    {it.sealed
-                      ? matchEl
-                        ? '✨ พ้องธาตุ! รอลุ้นระดับ'
-                        : '🔮 พร้อมปลุกผนึก'
-                      : x.cur
-                      ? `${x.diff >= 0 ? `+${x.diff}` : x.diff} พลัง`
-                      : `ช่องว่าง +${score}`}
-                  </option>
-                );
-              })}
-            </select>
-          )}
-        </div>
-        <div className="forgeGearBtns">
-          {eligible.length > 0 && chosenVsIdx != null && (
-            <button
-              type="button"
-              className="btn sm forgeMiniBtn"
-              onClick={() => handleEquip(it.id, chosenVsIdx)}
-            >
-              {it.sealed ? '⚔️ ปลุก & สวมใส่' : 'สวมใส่'}
+                      {it.sealed
+                        ? matchEl
+                          ? '✨ พ้องธาตุ! รอลุ้นระดับ'
+                          : '🎴 พร้อมปลุกผนึก'
+                        : x.cur
+                        ? `${x.diff >= 0 ? `+${x.diff}` : x.diff} พลัง`
+                        : `ช่องว่าง +${score}`}
+                    </option>
+                  );
+                })}
+              </select>
+            )}
+          </div>
+          <div className="forgeGearBtns">
+            {eligible.length > 0 && chosenVsIdx != null && (
+              <button
+                type="button"
+                className="btn sm forgeMiniBtn"
+                onClick={() => handleEquip(it.id, chosenVsIdx)}
+              >
+                {it.sealed ? '🎴 ปลุก & สวมใส่' : 'สวมใส่'}
             </button>
           )}
           <button
@@ -676,7 +676,7 @@ export function GearModal({
         <div className="relicCardInner">
           <div className="relicCardTop">
             <span className="relicCardLn">
-              {reqLn ? `${reqLn.i} ${reqLn.n.replace('สาย', '')}` : '⚔️ ศาสตรา'}
+              {reqLn ? `${reqLn.i} ${reqLn.n.replace('สาย', '')}` : '🗡️ ศาสตรา'}
               {itemEl ? ` · ${itemEl.glyph}` : ''}
             </span>
             <span className="relicCardRar" style={{ color: rc }}>
@@ -703,7 +703,7 @@ export function GearModal({
 
           <div className="relicCardFoot">
             <span className="relicCardPow">
-              {isSealed ? '🔮 รอลุ้นระดับ' : `⚡ ${score.toLocaleString('en')}`}
+              {isSealed ? '🎴 รอลุ้นระดับ' : `💠 ${score.toLocaleString('en')}`}
             </span>
             <span
               className={`relicCardState${
@@ -750,14 +750,14 @@ export function GearModal({
               </span>
             </div>
             <div className="vaultInspectMeta">
-              {reqLn ? `⚔️ อาวุธเฉพาะ${reqLn.n}` : '⚔️ อาวุธประจำสาย'}
+              {reqLn ? `🗡️ อาวุธเฉพาะ${reqLn.n}` : '🗡️ อาวุธประจำสาย'}
               {itemEl ? ` · ธาตุ${itemEl.name}` : ''}
               {atkStyle ? ` · ${atkStyle.label} (ชาร์จ ${getWeaponChargeThreshold(it.ln ?? -1)} ที)` : ''}
               {!isSealed ? ` · Lv.${it.lv}` : ''}
             </div>
             <div className="vaultInspectStats">
               {isSealed
-                ? '🔮 สวมใส่ให้ศิษย์เพื่อปลุกพลังระดับ [วิญญาณ / ล้ำค่า / เซียน] (ธาตุพ้องกันมีโอกาสเลื่อนขั้น!)'
+                ? '🎴 สวมใส่ให้ศิษย์เพื่อปลุกพลังระดับ [วิญญาณ / ล้ำค่า / เซียน] (ธาตุพ้องกันมีโอกาสเลื่อนขั้น!)'
                 : formatGearStats(it.stats)}
               {atkStyle
                 ? ` · ตีปกติ: ${atkStyle.normalDesc} · ${atkStyle.specialAttack.icon} ${atkStyle.specialAttack.name}: ${atkStyle.specialAttack.desc}`
@@ -815,7 +815,7 @@ export function GearModal({
                 setShowRates(false);
               }}
             >
-              ⚔️ คลังอาวุธ ({weaponInv.length})
+              🗡️ คลังอาวุธ ({weaponInv.length})
             </button>
           </div>
         </div>
@@ -997,8 +997,8 @@ export function GearModal({
                     {targetD
                       ? targetD.ln < 0
                         ? '🔒 รอปลุกสาย Lv.10'
-                        : `⚡ ใส่อาวุธดีสุดให้ ${targetD.name || `#${targetEid}`}`
-                      : '⚡ ใส่อาวุธดีสุดทั้งสำนัก'}
+                        : `🎒 ใส่อาวุธดีสุดให้ ${targetD.name || `#${targetEid}`}`
+                      : '🎒 ใส่อาวุธดีสุดทั้งสำนัก'}
                   </button>
                   <button
                     type="button"
@@ -1118,7 +1118,7 @@ export function GearModal({
                             {targetD && !check.ok ? (
                               <span className="vaultSlotMark isLock">🔒</span>
                             ) : isSealed ? (
-                              <span className="vaultSlotMark isSeal">🔮</span>
+                              <span className="vaultSlotMark isSeal">🎴</span>
                             ) : isUp ? (
                               <span className="vaultSlotMark isUp">▲</span>
                             ) : null}
@@ -1133,7 +1133,7 @@ export function GearModal({
                               {it.name}
                             </span>
                             <span className="vaultSlotPower">
-                              {isSealed ? 'ผนึก' : `⚡${score}`}
+                              {isSealed ? 'ผนึก' : `💠${score}`}
                             </span>
                           </div>
                         </button>
@@ -1229,7 +1229,7 @@ export function GearModal({
                 <div className="forgeCatalogSection">
                   <div className="forgeCatalogHead">
                     <div>
-                      <b>⚔️ อาวุธประจำ 6 สายพลัง ({visibleWeapons.length} แบบ · เปลี่ยนท่าโจมตีพื้นฐานตามอาวุธ)</b>
+                      <b>🗡️ อาวุธประจำ 6 สายพลัง ({visibleWeapons.length} แบบ · เปลี่ยนท่าโจมตีพื้นฐานตามอาวุธ)</b>
                       <span>แต่ละสายมีโอกาสออก ~16.7% · อาวุธสวมได้เฉพาะศิษย์สายเดียวกัน</span>
                     </div>
                     <div className="forgeTierSwitch" role="group" aria-label="ดูตัวอย่างระดับความหายาก">
@@ -1420,7 +1420,7 @@ export function GearModal({
                         onRefresh();
                       }}
                     >
-                      ⚡ ปลุกและใส่อาวุธดีสุดอัตโนมัติ
+                      🎒 ปลุกและใส่อาวุธดีสุดอัตโนมัติ
                     </button>
                   )}
                   {weakerIds.length > 0 && (
@@ -1442,7 +1442,7 @@ export function GearModal({
                         }
                       }}
                     >
-                      🔥 ขายชิ้นที่อ่อนกว่าในรอบนี้ ({weakerIds.length}) +{weakerVal}🪙
+                      ♻️ ขายชิ้นที่อ่อนกว่าในรอบนี้ ({weakerIds.length}) +{weakerVal}🪙
                     </button>
                   )}
                   <button
@@ -1487,13 +1487,13 @@ export function GearModal({
                         </span>
                       </div>
                       <div className="relicSpotlightMeta">
-                        {focusedLn ? `${focusedLn.i} เฉพาะ${focusedLn.n}` : '⚔️ อาวุธประจำสาย'}
+                        {focusedLn ? `${focusedLn.i} เฉพาะ${focusedLn.n}` : '🗡️ อาวุธประจำสาย'}
                         {focusedEl ? ` · ธาตุ${focusedEl.name} (${focusedEl.bonusText})` : ''}
                         {focusedAtk ? ` · ${focusedAtk.label} (ชาร์จ ${getWeaponChargeThreshold(focusedItem.ln ?? -1)} ที)` : ''}
                       </div>
                       <div className="relicSpotlightStats">
                         {focusedSealed
-                          ? '🔮 ยังผนึกอยู่ — กดสวมใส่ให้ศิษย์เพื่อทำพิธีอาวุธเลือกเจ้าของ & ลุ้นระดับ [วิญญาณ / ล้ำค่า / เซียน]'
+                          ? '🎴 ยังผนึกอยู่ — กดสวมใส่ให้ศิษย์เพื่อทำพิธีอาวุธเลือกเจ้าของ & ลุ้นระดับ [วิญญาณ / ล้ำค่า / เซียน]'
                           : formatGearStats(focusedItem.stats)}
                         {focusedAtk
                           ? ` · ตีปกติ: ${focusedAtk.normalDesc} · ${focusedAtk.specialAttack.icon} ${focusedAtk.specialAttack.name}: ${focusedAtk.specialAttack.desc}`
