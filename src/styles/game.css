@@ -599,15 +599,32 @@ canvas {
   background: rgba(255, 224, 130, 0.14);
 }
 .followStackPips {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2.5px;
   flex: 1 1 auto;
   min-width: 0;
+  border-radius: 2px;
+  overflow: hidden;
+}
+.followStackRunFill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 0;
+  border-radius: 1.5px;
+  transition:
+    width 0.1s linear,
+    background 0.14s linear,
+    box-shadow 0.14s linear;
 }
 .followStackPip {
+  position: relative;
+  z-index: 1;
   flex: 1 1 0;
-  height: 3.5px;
+  height: 4px;
   border-radius: 1.5px;
   background: rgba(255, 255, 255, 0.14);
   border: 0.8px solid rgba(255, 255, 255, 0.26);
@@ -616,13 +633,20 @@ canvas {
     border-color 0.14s ease,
     box-shadow 0.14s ease;
 }
+.followStackRow.isCharging .followStackPip {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.34);
+}
 .followStackPip.isOn {
   background: linear-gradient(180deg, #ffffff 0%, #eaf2ff 100%);
   border-color: #ffffff;
   box-shadow: 0 0 6px rgba(255, 255, 255, 0.8);
 }
+.followStackRow.isFull .followStackPip {
+  border-color: rgba(255, 255, 255, 0.72);
+}
+.followStackRow.isFull .followStackRunFill,
 .followStackRow.isFull .followStackPip.isOn {
-  background: #ffffff;
   box-shadow:
     0 0 8px rgba(255, 255, 255, 0.95),
     0 0 12px rgba(255, 224, 130, 0.55);
@@ -743,12 +767,12 @@ canvas {
   padding: 1.5px;
   background: conic-gradient(
     from 0deg,
-    #ffffff 0deg,
-    #dff0ff var(--chg-deg, 0deg),
+    var(--chg-col, #ffffff) 0deg,
+    var(--chg-col, #dff0ff) var(--chg-deg, 0deg),
     rgba(255, 255, 255, 0.14) var(--chg-deg, 0deg),
     rgba(255, 255, 255, 0.14) 360deg
   );
-  border-color: rgba(255, 255, 255, 0.52);
+  border-color: var(--chg-col, rgba(255, 255, 255, 0.52));
 }
 .followCdIconBox.isChargeBox .followCdEmoji {
   width: 100%;
@@ -1537,30 +1561,47 @@ canvas {
   gap: 1.5px;
 }
 .actorStackRow {
+  position: relative;
   display: none;
   align-items: center;
   gap: 1.5px;
   width: 58px;
-  height: 3px;
+  height: 3.5px;
   margin-left: -2.5px;
   padding-left: 2.5px;
+  overflow: hidden;
+}
+.actorStackFill {
+  position: absolute;
+  left: 2.5px;
+  top: 0;
+  bottom: 0;
+  width: calc((100% - 2.5px) * var(--chg-frac, 0));
+  z-index: 0;
+  border-radius: 1px;
+  pointer-events: none;
 }
 .actorStackPip {
+  position: relative;
+  z-index: 1;
   flex: 1 1 0;
   height: 100%;
   border-radius: 1px;
   background: rgba(12, 8, 4, 0.88);
   border: 0.6px solid rgba(255, 255, 255, 0.3);
 }
+.actorStackRow.isCharging .actorStackPip {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.36);
+}
 .actorStackPip.isOn {
   background: #ffffff;
   border-color: #ffffff;
   box-shadow: 0 0 4px rgba(255, 255, 255, 0.85);
 }
-.actorStackRow.isFull .actorStackPip.isOn {
-  box-shadow:
-    0 0 5px #ffffff,
-    0 0 7px rgba(255, 224, 130, 0.8);
+.actorStackRow.isFull .actorStackPip.isOn,
+.actorStackRow.isFull .actorStackPip {
+  border-color: rgba(255, 255, 255, 0.78);
 }
 .actorHpTime {
   display: none;
@@ -7913,6 +7954,485 @@ canvas {
   }
 }
 
+/* Lineage Awakening Ceremony Modal */
+.lineageBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 42%, rgba(28, 44, 48, 0.56), rgba(4, 7, 10, 0.88) 76%);
+  backdrop-filter: blur(4px);
+  animation: forgeResultFadeIn 0.24s ease-out both;
+}
+
+.lineageModal {
+  position: relative;
+  overflow: hidden;
+  width: min(520px, 95vw);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px 17px 14px;
+  border-radius: 16px;
+  border: 1.5px solid color-mix(in srgb, var(--ln-color, #ffd23a) 58%, #e2b85b);
+  background:
+    radial-gradient(circle at 50% 34%, color-mix(in srgb, var(--ln-color, #ffd23a) 18%, transparent), transparent 64%),
+    linear-gradient(180deg, #1b2220 0%, #101516 55%, #090c0e 100%);
+  color: #f8f2df;
+  text-align: center;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.92),
+    0 0 46px color-mix(in srgb, var(--ln-color, #ffd23a) 22%, transparent),
+    inset 0 1px 0 rgba(255, 232, 175, 0.24);
+  transition: border-color 0.35s ease, box-shadow 0.35s ease;
+  animation: forgeResultPopIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lineageModal.phase-revealed {
+  border-color: var(--ln-color, #ffd23a);
+  box-shadow:
+    0 26px 68px rgba(0, 0, 0, 0.94),
+    0 0 58px color-mix(in srgb, var(--ln-color, #ffd23a) 34%, transparent),
+    inset 0 1px 0 rgba(255, 240, 194, 0.34);
+}
+
+.lineageHead {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.lineageSealRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lineageSealTag {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: color-mix(in srgb, var(--ln-color, #ffe399) 76%, #fff);
+}
+
+.lineageQueueTag {
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 9.8px;
+  font-weight: 700;
+  color: #ffe8a3;
+  background: rgba(255, 214, 110, 0.14);
+  border: 1px solid rgba(255, 214, 110, 0.32);
+}
+
+.lineageHead h3 {
+  margin: 0;
+  font-family: 'Noto Serif Thai', serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #ffe8a3;
+}
+
+.lineageModal.phase-revealed .lineageHead h3 {
+  color: color-mix(in srgb, var(--ln-color, #ffe8a3) 82%, #fff);
+}
+
+.lineageOmen {
+  margin: 0;
+  font-size: 11.4px;
+  line-height: 1.42;
+  color: #d6cbb3;
+  max-width: 440px;
+}
+
+.lineageStage {
+  position: relative;
+  min-height: 204px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 8px;
+}
+
+.lineageBaguaSvg {
+  position: absolute;
+  width: 248px;
+  height: 248px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.lineageRingOuter {
+  transform-origin: 140px 140px;
+  animation: relicSealSpin 16s linear infinite;
+}
+
+.lineageRingInner {
+  transform-origin: 140px 140px;
+  animation: awakenCounterSpin 11s linear infinite;
+}
+
+.lineageModal.phase-climax .lineageRingOuter {
+  animation-duration: 2.1s;
+}
+
+.lineageModal.phase-climax .lineageRingInner {
+  animation-duration: 1.5s;
+}
+
+.lineageShockRing {
+  transform-origin: 140px 140px;
+  opacity: 0;
+}
+
+.lineageModal.phase-climax .lineageShockRing,
+.lineageModal.phase-revealed .lineageShockRing {
+  animation: awakenShockBurst 0.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.lineageOrbitWheel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 2;
+  animation: lineageWheelOrbit 9s linear infinite;
+}
+
+.lineageModal.phase-climax .lineageOrbitWheel {
+  animation-duration: 2.2s;
+}
+
+.lineageModal.phase-revealed .lineageOrbitWheel {
+  animation-play-state: paused;
+}
+
+.lineageOrbitSigil {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  background: rgba(14, 18, 22, 0.9);
+  border: 1.5px solid color-mix(in srgb, var(--sigil-color, #ffd23a) 68%, #fff);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--sigil-color, #ffd23a) 36%, transparent);
+  transform: translate(var(--ox, 0px), var(--oy, 0px));
+  transition: opacity 0.38s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.38s ease;
+}
+
+.lineageOrbitSigil span {
+  display: inline-block;
+  animation: lineageSigilCounter 9s linear infinite;
+}
+
+.lineageModal.phase-climax .lineageOrbitSigil span {
+  animation-duration: 2.2s;
+}
+
+.lineageModal.phase-revealed .lineageOrbitSigil span {
+  animation-play-state: paused;
+}
+
+.lineageModal.phase-revealed .lineageOrbitSigil:not(.isChosen) {
+  opacity: 0.26;
+  transform: translate(var(--ox, 0px), var(--oy, 0px)) scale(0.8);
+}
+
+.lineageModal.phase-revealed .lineageOrbitSigil.isChosen {
+  transform: translate(var(--ox, 0px), var(--oy, 0px)) scale(1.22);
+  border-color: #fff3c4;
+  box-shadow:
+    0 0 18px var(--ln-color, #ffd23a),
+    0 0 30px color-mix(in srgb, var(--ln-color, #ffd23a) 55%, transparent);
+}
+
+.lineageHeroCore {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.lineageHeroHalo {
+  position: absolute;
+  top: -12px;
+  width: 102px;
+  height: 102px;
+  border-radius: 999px;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--ln-color, #ffd23a) 44%, transparent) 0%,
+    transparent 72%
+  );
+  pointer-events: none;
+  animation: awakenPulse 1.5s ease-in-out infinite;
+}
+
+.lineagePortraitWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lineageModal.phase-gathering .lineagePortraitWrap {
+  animation: awakenWeaponTremble 0.28s ease-in-out infinite alternate;
+}
+
+.lineageModal.phase-climax .lineagePortraitWrap {
+  animation: awakenWeaponAscend 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.lineageModal.phase-revealed .lineagePortraitWrap {
+  animation: awakenWeaponFloat 2.6s ease-in-out infinite;
+}
+
+.lineageHeroPortrait {
+  width: 78px;
+  height: 78px;
+  border-radius: 999px;
+  border: 2.5px solid color-mix(in srgb, var(--ln-color, #ffd23a) 72%, #fff);
+  box-shadow:
+    0 0 22px color-mix(in srgb, var(--ln-color, #ffd23a) 48%, transparent),
+    inset 0 0 12px rgba(0, 0, 0, 0.45);
+  background: #14191b;
+}
+
+.lineageGlyphSeal {
+  position: absolute;
+  right: -6px;
+  bottom: -4px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Noto Serif Thai', serif;
+  font-size: 13px;
+  font-weight: 800;
+  color: #1c1004;
+  background: radial-gradient(circle at 35% 30%, #fffbe8, var(--ln-color, #ffd23a));
+  border: 1.5px solid #fff5c8;
+  box-shadow: 0 0 12px var(--ln-color, #ffd23a);
+}
+
+.lineageHeroIdentity {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.lineageHeroIdentity b {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #fff6dc;
+}
+
+.lineageHeroIdentity span {
+  font-size: 10.6px;
+  font-weight: 700;
+}
+
+.lineageCrestStamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  padding: 3px 13px;
+  border-radius: 5px;
+  border: 1.5px solid var(--ln-color, #ffd23a);
+  background: rgba(12, 16, 18, 0.92);
+  font-family: 'Noto Serif Thai', serif;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  box-shadow: 0 0 16px color-mix(in srgb, var(--ln-color, #ffd23a) 42%, transparent);
+  animation: awakenStampSlam 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lineageResultBox {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ln-color, #ffd23a) 46%, rgba(214, 168, 79, 0.25));
+  background: rgba(11, 15, 18, 0.86);
+  text-align: left;
+  animation: forgeResultPopIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lineageRoleBanner {
+  font-size: 11px;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--ln-color, #ffe8a3) 82%, #fff);
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(255, 224, 150, 0.14);
+}
+
+.lineageUnlockGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.lineageUnlockCard {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 232, 175, 0.14);
+}
+
+.lineageUnlockLabel {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: #fff4d2;
+}
+
+.lineageUnlockLabel b {
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.lineageLvBadge {
+  margin-left: auto;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 9.2px;
+  font-weight: 800;
+  color: #b8f5c8;
+  background: rgba(74, 212, 128, 0.14);
+  border: 1px solid rgba(74, 212, 128, 0.34);
+}
+
+.lineageUnlockCard p {
+  margin: 0;
+  font-size: 10.2px;
+  line-height: 1.38;
+  color: #cfc4ac;
+}
+
+.lineageFutureStrip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 224, 150, 0.12);
+  font-size: 10px;
+  color: #bfb59f;
+}
+
+.lineageFutureTitle {
+  font-weight: 800;
+  color: #e4cf9c;
+}
+
+.lineageFutureStep {
+  white-space: nowrap;
+}
+
+.lineageChantBar {
+  position: relative;
+  z-index: 2;
+  padding: 12px 10px;
+  font-size: 11.2px;
+  color: #d6cbb2;
+}
+
+.lineageFoot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lineageTimerMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: #cfc3a9;
+  font-variant-numeric: tabular-nums;
+}
+
+.lineageTimerMeta b {
+  color: #ffe28a;
+  font-variant-numeric: tabular-nums;
+}
+
+.lineageCloseBtn {
+  margin: 0;
+  padding: 6px 16px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lineageAutoBarTrack {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 4px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.lineageAutoBarFill {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  border-radius: 99px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ln-color, #ffd23a) 80%, #fff), #ffe28a);
+  transition: transform 0.1s linear;
+}
+
+@keyframes lineageWheelOrbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes lineageSigilCounter {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
 @media (max-width: 780px) {
   .relicCardSpread {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -7994,6 +8514,13 @@ canvas {
     width: 58px;
     height: 58px;
   }
+  .lineageUnlockGrid {
+    grid-template-columns: 1fr;
+  }
+  .lineageHeroPortrait {
+    width: 68px;
+    height: 68px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -8029,7 +8556,18 @@ canvas {
   .recruitCandCard.isUnfurl::after,
   .recruitCandCard.isLockedHold,
   .recruitSealOuter,
-  .recruitSealInner {
+  .recruitSealInner,
+  .lineageBackdrop,
+  .lineageModal,
+  .lineageRingOuter,
+  .lineageRingInner,
+  .lineageShockRing,
+  .lineageOrbitWheel,
+  .lineageOrbitSigil span,
+  .lineageHeroHalo,
+  .lineagePortraitWrap,
+  .lineageCrestStamp,
+  .lineageResultBox {
     animation: none;
   }
 }

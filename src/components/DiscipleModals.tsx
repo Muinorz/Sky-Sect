@@ -1143,7 +1143,14 @@ export function DiscipleDetailModal({
                         )}
                         {d.st === 'raid' && v.av2 && (
                           <span className="profileWeaponChip isCharge">
-                            ⚡ {v.av2.chg || 0}/{atkSpeed.chargeStacks}
+                            {v.av2.chargeHold
+                              ? `⏳ ชาร์จ ${Math.round(
+                                  Math.max(
+                                    0,
+                                    Math.min(1, (v.av2.chargeT || 0) / Math.max(0.1, v.av2.chargeDur || 3.4))
+                                  ) * 100
+                                )}%`
+                              : `⚡ ${v.av2.chg || 0}/${atkSpeed.chargeStacks}`}
                           </span>
                         )}
                       </div>

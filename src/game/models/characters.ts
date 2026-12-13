@@ -368,9 +368,19 @@ interface WeaponBuildCtx {
   ln: number;
 }
 
+export interface WeaponEmitPoints {
+  guard: [number, number, number];
+  mid: [number, number, number];
+  tip: [number, number, number];
+  cast: [number, number, number];
+  alt?: [number, number, number];
+  altL?: [number, number, number];
+}
+
 interface WeaponBuilderEntry {
   build: (ctx: WeaponBuildCtx) => void;
   auraPos: [number, number, number];
+  emit: WeaponEmitPoints;
 }
 
 const DEFAULT_STYLE_BY_LN: Record<number, string> = {
@@ -390,6 +400,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   // --- Swords (0) ---
   sword_classic: {
     auraPos: [0, 0.88, 0],
+    emit: { guard: [0, 0.08, 0.02], mid: [0, 0.52, 0], tip: [0, 1.07, 0], cast: [0, 0.88, 0] },
     build: ({ sw, wc, em }) => {
       mkMesh(gTaperedBox(0.064, 0.022, 0.082, 0.028, 0.86), wc, 0, 0.5, 0, sw, em, METAL_STEEL);
       mkMesh(gTaperedBox(0.02, 0.03, 0.028, 0.036, 0.74), 0xffd23a, 0, 0.47, 0, sw, 0x664400, METAL_GOLD);
@@ -406,6 +417,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   lightsaber_jade: {
     auraPos: [0, 0.86, 0],
+    emit: { guard: [0, 0.15, 0], mid: [0, 0.59, 0], tip: [0, 1.03, 0], cast: [0, 0.86, 0] },
     build: ({ sw }) => {
       // Metallic sci-fi hilt + activation box + glowing energy plasma blade
       mkMesh(gCyl(0.028, 0.03, 0.24, 8), 0x3b4450, 0, 0.01, 0, sw, 0, METAL_STEEL);
@@ -430,6 +442,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   katana_crimson: {
     auraPos: [0.03, 0.9, 0],
+    emit: { guard: [0, 0.1, 0], mid: [0.022, 0.58, 0], tip: [0.061, 0.96, 0], cast: [0.045, 0.86, 0] },
     build: ({ sw }) => {
       // Dark wrapped tsuka grip + crimson diamond wrap + demon pommel
       mkMesh(gCyl(0.023, 0.025, 0.22, 6), 0x22181c, 0, -0.03, 0, sw, 0, CLOTH_OPTS);
@@ -455,6 +468,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   sword_frost: {
     auraPos: [0, 0.92, 0],
+    emit: { guard: [0, 0.09, 0], mid: [0, 0.53, 0], tip: [0, 1.09, 0], cast: [0, 0.92, 0] },
     build: ({ sw }) => {
       // Silver-cyan frost grip & pommel crystal
       mkMesh(gCyl(0.023, 0.025, 0.18, 6), 0xcce2f2, 0, -0.03, 0, sw, 0x203c58, METAL_STEEL);
@@ -485,6 +499,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   greatsword_dragon: {
     auraPos: [0, 0.94, 0],
+    emit: { guard: [0, 0.11, 0.03], mid: [0, 0.56, 0], tip: [0, 1.17, 0], cast: [0, 0.94, 0] },
     build: ({ sw }) => {
       // Heavy bronze-gold dragon hilt + massive dragon-tail pommel
       mkMesh(gCyl(0.028, 0.03, 0.22, 6), 0x4a2414, 0, -0.04, 0, sw, 0, CLOTH_OPTS);
@@ -506,6 +521,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   sword_lotus_twin: {
     auraPos: [0, 0.9, 0],
+    emit: { guard: [0, 0.11, 0.02], mid: [0, 0.53, 0], tip: [0, 1.1, 0], cast: [0, 0.9, 0] },
     build: ({ sw }) => {
       // Elegant silver-amethyst hilt + moonstone pommel
       mkMesh(gCyl(0.021, 0.023, 0.18, 6), 0x2e2248, 0, -0.03, 0, sw, 0, CLOTH_OPTS);
@@ -531,6 +547,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   sword_novice: {
     auraPos: [0, 0.82, 0],
+    emit: { guard: [0, 0.06, 0], mid: [0, 0.44, 0], tip: [0, 0.9, 0], cast: [0, 0.78, 0] },
     build: ({ sw }) => {
       mkMesh(gTaperedBox(0.054, 0.022, 0.07, 0.028, 0.72), 0x9aa4b0, 0, 0.42, 0, sw, 0, METAL_STEEL);
       mkMesh(gCone(0.044, 0.12, 4), 0x9aa4b0, 0, 0.84, 0, sw, 0, METAL_STEEL);
@@ -542,6 +559,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   // --- Shields / Hammers / Gauntlets / Axes / Halberds (1) ---
   shield_xianxia: {
     auraPos: [0, 0.08, 0.13],
+    emit: { guard: [0, 0.08, 0.09], mid: [0, 0.08, 0.12], tip: [0, 0.08, 0.15], cast: [0, 0.08, 0.14] },
     build: ({ sw, wc, em }) => {
       mkMesh(gCyl(0.018, 0.018, 0.18, 5), 0x4e2d18, 0, 0.02, -0.02, sw, 0, { tex: 'none', roughness: 0.7 });
       mkMesh(gTaperedBox(0.09, 0.04, 0.09, 0.04, 0.04), 0x3b2616, 0, 0.14, 0.01, sw, 0, { tex: 'none' });
@@ -569,6 +587,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   shield_captain: {
     auraPos: [0, 0.1, 0.15],
+    emit: { guard: [0, 0.1, 0.08], mid: [0, 0.1, 0.12], tip: [0, 0.1, 0.16], cast: [0, 0.1, 0.15] },
     build: ({ sw }) => {
       // Iconic Vibranium Round Star Shield facing +Z
       mkMesh(gCyl(0.018, 0.018, 0.18, 5), 0x4e2d18, 0, 0.02, -0.02, sw, 0, { tex: 'none', roughness: 0.7 });
@@ -593,6 +612,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   hammer_thor: {
     auraPos: [0, 0.68, 0],
+    emit: { guard: [0, 0.46, 0], mid: [0, 0.65, 0], tip: [0, 0.77, 0], cast: [0, 0.68, 0], alt: [-0.26, 0.65, 0] },
     build: ({ sw }) => {
       // Mjolnir: leather-wrapped handle, silver pommel loop & massive Uru hammer head with lightning runes
       mkMesh(gCyl(0.025, 0.027, 0.56, 6), 0x5a341b, 0, 0.24, 0, sw, 0, { tex: 'none', roughness: 0.72 });
@@ -618,6 +638,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   gauntlet_iron: {
     auraPos: [0, -0.04, 0],
+    emit: { guard: [0, 0.08, 0.02], mid: [0, -0.02, 0], tip: [0, -0.065, 0], cast: [0, -0.065, 0] },
     build: ({ sw }) => {
       // Forearm-mounted Crimson & Gold Armored Gauntlet (wraps +Y up forearm, repulsor palm faces -Y)
       mkMesh(gCyl(0.095, 0.088, 0.34, 8), 0xb81d24, 0, 0.18, 0, sw, 0x3a0608, METAL_STEEL);
@@ -636,6 +657,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   gauntlet_nano: {
     auraPos: [0, -0.04, 0],
+    emit: { guard: [0, 0.1, 0], mid: [0, -0.02, 0], tip: [0, -0.07, 0], cast: [0, -0.07, 0], alt: [0.11, 0.04, 0] },
     build: ({ sw }) => {
       // Sleek Nano-Tech Repulsor Cannon Gauntlet for Tactician (4)
       mkMesh(gCyl(0.088, 0.08, 0.36, 8), 0x8f1a24, 0, 0.19, 0, sw, 0x30080c, METAL_STEEL);
@@ -654,6 +676,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   axe_titan: {
     auraPos: [0, 0.72, 0],
+    emit: { guard: [0, 0.45, 0], mid: [0, 0.7, 0.04], tip: [0, 0.96, 0], cast: [0, 0.72, 0.06], alt: [0.28, 0.7, 0], altL: [-0.28, 0.7, 0] },
     build: ({ sw }) => {
       // Twin-bladed Titan Volcanic Battle Axe
       mkMesh(gCyl(0.026, 0.028, 0.86, 6), 0x2c2426, 0, 0.34, 0, sw, 0, METAL_STEEL);
@@ -677,6 +700,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   halberd_sky: {
     auraPos: [0, 0.88, 0],
+    emit: { guard: [0, 0.62, 0], mid: [0.08, 0.82, 0], tip: [0, 1.16, 0], cast: [0, 0.96, 0], alt: [0.17, 0.79, 0] },
     build: ({ sw }) => {
       // Skybreaker Dragon-Crescent Halberd with crimson silk tassel
       mkMesh(gCyl(0.022, 0.025, 1.02, 6), 0x5c1a1e, 0, 0.38, 0, sw, 0, CLOTH_OPTS);
@@ -703,6 +727,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   // --- Staves / Scepters / Fans / Tridents / Alchemy / Ritual (2 & 3) ---
   staff_lotus: {
     auraPos: [0, 0.88, 0],
+    emit: { guard: [0, 0.68, 0], mid: [0, 0.88, 0], tip: [0, 1.06, 0], cast: [0, 0.96, 0] },
     build: ({ sw }) => {
       mkMesh(gCyl(0.022, 0.026, 0.96, 6), 0x5a3668, 0, 0.34, 0, sw, 0, { tex: 'none', roughness: 0.55 });
       mkMesh(gCyl(0.058, 0.034, 0.08, 6), 0xffd23a, 0, 0.82, 0, sw, 0x664400, METAL_GOLD);
@@ -726,6 +751,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   scepter_loki: {
     auraPos: [0, 0.95, 0],
+    emit: { guard: [0, 0.78, 0], mid: [0, 0.96, 0], tip: [0, 1.23, 0], cast: [0, 0.96, 0], alt: [0.115, 1.07, 0], altL: [-0.115, 1.07, 0] },
     build: ({ sw }) => {
       // Loki's Golden Twin-Horn Mind-Stone Scepter
       mkMesh(gCyl(0.022, 0.024, 0.88, 6), 0xd4a428, 0, 0.32, 0, sw, 0x553d00, METAL_GOLD);
@@ -751,6 +777,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   wand_elder: {
     auraPos: [0, 0.65, 0],
+    emit: { guard: [0, 0.14, 0], mid: [0, 0.42, 0], tip: [0, 0.66, 0], cast: [0, 0.65, 0] },
     build: ({ sw }) => {
       // Elder Wand: sculpted beaded walnut wand with glowing arcane tip
       mkMesh(gCyl(0.012, 0.026, 0.62, 6), 0x4d3420, 0, 0.28, 0, sw, 0, { tex: 'none', roughness: 0.68 });
@@ -775,6 +802,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   fan_phoenix: {
     auraPos: [0, 0.56, 0],
+    emit: { guard: [0, 0.24, 0.03], mid: [0, 0.48, 0], tip: [0, 0.68, 0], cast: [0, 0.65, 0], alt: [0.26, 0.5, 0], altL: [-0.26, 0.5, 0] },
     build: ({ sw }) => {
       // Immortal Vermilion Phoenix Feather Fan
       mkMesh(gCyl(0.02, 0.024, 0.24, 6), 0x662218, 0, 0.04, 0, sw, 0, CLOTH_OPTS);
@@ -793,6 +821,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   trident_abyss: {
     auraPos: [0, 0.94, 0],
+    emit: { guard: [0, 0.78, 0], mid: [0, 0.92, 0], tip: [0, 1.21, 0], cast: [0, 0.86, 0.03], alt: [0.16, 1.12, 0], altL: [-0.16, 1.12, 0] },
     build: ({ sw }) => {
       // Abyssal Sea-Dragon Trident
       mkMesh(gCyl(0.022, 0.026, 0.88, 6), 0x1a566e, 0, 0.3, 0, sw, 0x0c2838, METAL_STEEL);
@@ -814,6 +843,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   wand_life: {
     auraPos: [0, 0.42, 0.04],
+    emit: { guard: [0, 0.14, 0], mid: [0.015, 0.32, 0.02], tip: [0.015, 0.49, 0.04], cast: [0.015, 0.42, 0.06] },
     build: ({ sw }) => {
       // Curved Living Jade-Willow Healing Branch with lotus blossoms & dangling dewdrop (distinct from arcane wand!)
       const b1 = mkMesh(gCyl(0.018, 0.025, 0.24, 6), 0x4b351e, 0, 0.08, 0, sw, 0, { tex: 'none', roughness: 0.7 });
@@ -843,6 +873,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   gourd_jade: {
     auraPos: [0, 0.24, 0.06],
+    emit: { guard: [0, 0.16, 0.03], mid: [0, 0.3, 0.03], tip: [0, 0.47, 0.03], cast: [0, 0.45, 0.03] },
     build: ({ sw }) => {
       // Grand Hand-Carried Jade & Gold Elixir Gourd (no wizard pole — unmistakably an alchemist's treasure vessel!)
       mkMesh(gGourd(1.18), 0x389c78, 0, 0.16, 0.03, sw, 0x124834, { tex: 'none', roughness: 0.28, metalness: 0.22 });
@@ -863,6 +894,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   censer_lotus: {
     auraPos: [0.14, 0.36, 0.04],
+    emit: { guard: [0, 0.25, 0], mid: [0.14, 0.27, 0], tip: [0.14, 0.4, 0], cast: [0.14, 0.31, 0.02] },
     build: ({ sw }) => {
       // Compact Handheld Ritual Lotus Incense Censer suspended from a gilded crane-hook handle
       mkMesh(gCyl(0.02, 0.024, 0.38, 6), 0x4c2e18, 0, 0.1, 0, sw, 0, CLOTH_OPTS);
@@ -884,6 +916,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   bell_spirit: {
     auraPos: [0, 0.54, 0],
+    emit: { guard: [0, 0.39, 0], mid: [0, 0.56, 0], tip: [0, 0.74, 0], cast: [0, 0.44, 0] },
     build: ({ sw }) => {
       // Ritual bronze-gold spirit bell on a lotus rod
       mkMesh(gCyl(0.02, 0.024, 0.46, 6), 0x52321c, 0, 0.14, 0, sw, 0, CLOTH_OPTS);
@@ -899,6 +932,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   scroll_alchemy: {
     auraPos: [0, 0.54, 0.04],
+    emit: { guard: [0, 0.28, 0], mid: [0, 0.52, 0.04], tip: [0, 0.71, 0.02], cast: [0, 0.52, 0.05] },
     build: ({ sw }) => {
       // Unfurled radiant jade-gold alchemy scroll mounted on an immortal handle
       mkMesh(gCyl(0.02, 0.022, 0.34, 6), 0x2a664c, 0, 0.1, 0, sw, 0, { tex: 'none', roughness: 0.45 });
@@ -919,6 +953,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   // --- Bows / Crossbows / Bagua / Chakrams (4) ---
   bow_runic: {
     auraPos: [0, 0.42, 0.3],
+    emit: { guard: [0, 0.36, 0.1], mid: [0, 0.36, 0.32], tip: [0, 0.36, 0.55], cast: [0, 0.36, 0.55] },
     build: ({ sw }) => {
       mkMesh(gCyl(0.024, 0.024, 0.2, 5), 0x5a3a1a, 0, 0.06, 0, sw, 0, { tex: 'none' });
       mkMesh(gTaperedBox(0.05, 0.26, 0.055, 0.28, 0.07), 0x4e2d18, 0, 0.36, 0.1, sw, 0, { tex: 'none' });
@@ -934,6 +969,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   crossbow_dragon: {
     auraPos: [0, 0.32, 0.38],
+    emit: { guard: [0, 0.26, 0.16], mid: [0, 0.305, 0.38], tip: [0, 0.305, 0.6], cast: [0, 0.305, 0.6], alt: [0.34, 0.26, 0.28], altL: [-0.34, 0.26, 0.28] },
     build: ({ sw }) => {
       // Repeating Mechanical Dragon Crossbow (horizontal bow arms along X, barrel along +Z)
       mkMesh(gCyl(0.023, 0.025, 0.2, 5), 0x3b2618, 0, 0.05, 0, sw, 0, CLOTH_OPTS);
@@ -956,6 +992,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   compass_bagua: {
     auraPos: [0, 0.52, 0.08],
+    emit: { guard: [0, 0.25, 0], mid: [0, 0.52, 0.04], tip: [0, 0.74, 0.02], cast: [0, 0.52, 0.07] },
     build: ({ sw }) => {
       // Celestial Octagonal Bagua Array Astrolabe on ritual rod
       mkMesh(gCyl(0.02, 0.023, 0.32, 6), 0x3b2a1c, 0, 0.08, 0, sw, 0, CLOTH_OPTS);
@@ -977,6 +1014,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   chakram_star: {
     auraPos: [0, -0.05, 0.12],
+    emit: { guard: [0, 0.14, 0], mid: [0, -0.04, 0.08], tip: [0, -0.08, 0.22], cast: [0, -0.05, 0.16], alt: [0.18, -0.04, 0.1], altL: [-0.18, -0.04, 0.1] },
     build: ({ sw }) => {
       // Forearm cuff + floating Astral Starlight Bladed Chakram Ring
       mkMesh(gCyl(0.082, 0.076, 0.24, 8), 0x3b2668, 0, 0.14, 0, sw, 0x1c1038, METAL_STEEL);
@@ -995,6 +1033,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   // --- Artisan / Mechanic (5): Antique Robots & Vintage Launchers ---
   launcher_rust: {
     auraPos: [0, 0.26, 0.42],
+    emit: { guard: [0, 0.25, 0.12], mid: [0, 0.25, 0.3], tip: [0, 0.25, 0.49], cast: [0, 0.25, 0.49] },
     build: ({ sw }) => {
       // Vintage Rusted Iron & Tarnished Brass Steam Hand-Launcher (+Z barrel)
       mkMesh(gCyl(0.025, 0.028, 0.2, 6), 0x4e301a, 0, 0.04, 0, sw, 0, CLOTH_OPTS);
@@ -1019,6 +1058,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   bot_clockwork: {
     auraPos: [0, 0.44, 0.12],
+    emit: { guard: [0, 0.28, 0], mid: [0, 0.29, 0.12], tip: [0.155, 0.29, 0.21], cast: [0.155, 0.29, 0.21], alt: [0.155, 0.29, 0.21], altL: [-0.155, 0.29, 0.21] },
     build: ({ sw }) => {
       // Antique Tarnished Bronze & Patinated Copper Wind-Up Automaton (upright +Y, facing +Z)
       mkMesh(gCyl(0.023, 0.025, 0.16, 6), 0x4e301a, 0, 0.03, 0, sw, 0, CLOTH_OPTS);
@@ -1058,6 +1098,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   bot_scrap: {
     auraPos: [0, 0.42, 0.12],
+    emit: { guard: [0, 0.28, 0], mid: [-0.065, 0.29, 0.1], tip: [0.155, 0.28, 0.23], cast: [0.155, 0.28, 0.23], alt: [-0.065, 0.29, 0.1], altL: [-0.155, 0.27, 0.22] },
     build: ({ sw }) => {
       // Weathered Riveted Scrap-Iron Repair Robot (upright +Y, facing +Z)
       mkMesh(gCyl(0.023, 0.025, 0.16, 6), 0x4e301a, 0, 0.03, 0, sw, 0, CLOTH_OPTS);
@@ -1087,6 +1128,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   launcher_gatling: {
     auraPos: [0, 0.26, 0.48],
+    emit: { guard: [0, 0.25, 0.1], mid: [0, 0.252, 0.35], tip: [0, 0.252, 0.56], cast: [0, 0.252, 0.56], alt: [0.034, 0.285, 0.55], altL: [-0.034, 0.22, 0.55] },
     build: ({ sw }) => {
       // Antique Wood & Rusted-Iron 4-Barrel Clockwork Repeater (+Z)
       mkMesh(gCyl(0.024, 0.026, 0.2, 6), 0x4e301a, 0, 0.04, 0, sw, 0, CLOTH_OPTS);
@@ -1114,6 +1156,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   launcher_mortar: {
     auraPos: [0, 0.3, 0.44],
+    emit: { guard: [0, 0.28, 0.1], mid: [0, 0.28, 0.3], tip: [0, 0.28, 0.48], cast: [0, 0.28, 0.48] },
     build: ({ sw }) => {
       // Heavy Antique Tarnished-Bronze Siege Cannon / Bombard (+Z)
       mkMesh(gCyl(0.026, 0.028, 0.2, 6), 0x4a2c16, 0, 0.04, 0, sw, 0, CLOTH_OPTS);
@@ -1138,6 +1181,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   // Legacy Steward hammers kept for old save compatibility
   steward_mallet: {
     auraPos: [0, 0.44, 0.04],
+    emit: { guard: [0, 0.2, 0], mid: [0, 0.46, 0], tip: [0, 0.56, 0], cast: [0, 0.46, 0.09] },
     build: ({ sw }) => {
       // Refined Xianxia artisan mallet with hardwood haft, brass bands & jade core
       mkMesh(gCyl(0.024, 0.026, 0.56, 6), 0x5f381c, 0, 0.18, 0, sw, 0, CLOTH_OPTS);
@@ -1153,6 +1197,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   hammer_earth_anvil: {
     auraPos: [0, 0.48, 0.04],
+    emit: { guard: [0, 0.2, 0], mid: [0, 0.49, 0], tip: [0, 0.59, 0], cast: [0, 0.49, 0.09] },
     build: ({ sw }) => {
       // Heavy bronze-iron earth anvil forge hammer with glowing amber earth core
       mkMesh(gCyl(0.026, 0.028, 0.62, 6), 0x422a1a, 0, 0.2, 0, sw, 0, METAL_STEEL);
@@ -1166,6 +1211,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   hammer_jade_chisel: {
     auraPos: [0, 0.48, 0.04],
+    emit: { guard: [0, 0.2, 0], mid: [0, 0.49, 0], tip: [0, 0.59, 0], cast: [0, 0.49, 0.1] },
     build: ({ sw }) => {
       // Celestial Jade Pillar War Hammer with gold lotus collar & emerald light core
       mkMesh(gCyl(0.023, 0.025, 0.6, 6), 0x2d4a3a, 0, 0.19, 0, sw, 0, CLOTH_OPTS);
@@ -1180,6 +1226,11 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
     },
   },
 };
+
+export function getWeaponEmitPoints(style?: string, ln = -1): WeaponEmitPoints {
+  const key = style && WEAPON_BUILDERS[style] ? style : DEFAULT_STYLE_BY_LN[ln] || 'sword_novice';
+  return (WEAPON_BUILDERS[key] || WEAPON_BUILDERS.sword_novice).emit;
+}
 
 function buildLineageWeapon(h: AvatarRig, sw: THREE.Group, wc: number): void {
   const ln = h.master ? 0 : (h.ln ?? -1);

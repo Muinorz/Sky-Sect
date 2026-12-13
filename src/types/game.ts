@@ -214,6 +214,10 @@ export interface AvatarRig {
   pendingSkill?: LineageSkillDef | null;
   chg?: number;
   pendingCharge?: boolean;
+  chargeHold?: boolean;
+  chargeT?: number;
+  chargeDur?: number;
+  chargeFxCd?: number;
   fa?: number | null;
   sh?: number;
   rvx?: number;
@@ -332,12 +336,17 @@ export interface VillagerEntity {
     jumpT?: number;
     jumpDur?: number;
     jumpH?: number;
+    landT?: number;
     hopCd?: number;
     stepPhase?: number;
     chg?: number;
     pendingCharge?: boolean;
+    chargeHold?: boolean;
+    chargeT?: number;
+    chargeDur?: number;
+    chargeFxCd?: number;
   } | null;
-  atkMove?: { name: string; t: number; hv?: boolean; skillSlot?: SkillSlotKey; isCharged?: boolean } | null;
+  atkMove?: { name: string; t: number; hv?: boolean; skillSlot?: SkillSlotKey; isCharged?: boolean; isCharging?: boolean } | null;
   skCds?: [number, number, number, number];
   shieldT?: number;
   teamAtkBuffT?: number;
@@ -365,6 +374,7 @@ export interface VillagerEntity {
   cs?: number;
   fT?: number;
   brT?: number;
+  landT?: number;
   pkT?: number;
   tea?: number;
   rp?: number;
@@ -491,4 +501,12 @@ export interface SaveData {
   sx: SectState | null;
   bl: { t: number; i: number; j: number; l: number }[];
   workers?: WorkerSaveData[];
+}
+
+export interface LineageAwakenEvent {
+  key: string;
+  vsIdx: number;
+  eid: number;
+  disciple: DiscipleData;
+  lineageIdx: number;
 }

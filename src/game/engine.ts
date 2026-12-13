@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { AudioEngine } from './audio';
+import { AudioEngine, type SfxKey, type SfxOptions } from './audio';
 import {
   BUILDING_INFO,
   COST,
@@ -28,6 +28,7 @@ import type {
   ForgeMold,
   GearItem,
   GearSlot,
+  LineageAwakenEvent,
   RecruitBoardState,
   RecruitCandidate,
   RecruitFocus,
@@ -186,6 +187,10 @@ export interface FollowedActorHud {
   healRemSec?: number | null;
   chargeCur?: number;
   chargeMax?: number;
+  chargePct?: number;
+  isChargingHold?: boolean;
+  chargeRemSec?: number;
+  isChargeUnleashing?: boolean;
   specialAttack?: {
     icon: string;
     name: string;
@@ -221,6 +226,52 @@ export interface EngineCallbacks {
   onVictory: () => void;
   onTicker: (msg: string, zoneIdx?: number) => void;
   onSelectActor: (actor: SelectedActor) => void;
+  onLineageAwakened?: (evt: LineageAwakenEvent) => void;
+}
+
+export function computeChargeVisual(pct: number, unleashing = false): {
+  color: string;
+  glow: string;
+  grad: string;
+} {
+  if (unleashing) {
+    return {
+      color: '#fff6c8',
+      glow: 'rgba(255, 240, 160, 0.95)',
+      grad: 'linear-gradient(90deg, #ffcf40 0%, #fff7cf 60%, #ffffff 100%)',
+    };
+  }
+  const p = Math.max(0, Math.min(1, pct));
+  const stops: [number, [number, number, number]][] = [
+    [0.0, [56, 217, 255]],   // Cyan
+    [0.34, [82, 242, 164]],  // Jade / Emerald
+    [0.62, [255, 212, 59]],  // Gold
+    [0.86, [255, 102, 28]],  // Blazing Flame Orange
+    [1.0, [255, 56, 136]],   // Crimson Surge
+  ];
+  let c0 = stops[0][1];
+  let c1 = stops[stops.length - 1][1];
+  let t = 0;
+  for (let i = 0; i < stops.length - 1; i++) {
+    const [p0, col0] = stops[i];
+    const [p1, col1] = stops[i + 1];
+    if (p >= p0 && p <= p1) {
+      c0 = col0;
+      c1 = col1;
+      t = (p - p0) / Math.max(1e-4, p1 - p0);
+      break;
+    }
+  }
+  const r = Math.round(c0[0] + (c1[0] - c0[0]) * t);
+  const g = Math.round(c0[1] + (c1[1] - c0[1]) * t);
+  const b = Math.round(c0[2] + (c1[2] - c0[2]) * t);
+  const color = `rgb(${r}, ${g}, ${b})`;
+  const glow = `rgba(${r}, ${g}, ${b}, 0.85)`;
+  const rStart = Math.round(56 + (r - 56) * 0.35);
+  const gStart = Math.round(217 + (g - 217) * 0.35);
+  const bStart = Math.round(255 + (b - 255) * 0.35);
+  const grad = `linear-gradient(90deg, rgb(${rStart}, ${gStart}, ${bStart}) 0%, ${color} 100%)`;
+  return { color, glow, grad };
 }
 
 function detectSoftwareGl(): boolean {
@@ -353,6 +404,7 @@ export class SkySectEngine {
     hpFillEl: HTMLDivElement;
     hpTimeEl: HTMLSpanElement;
     stackRowEl: HTMLDivElement;
+    stackFillEl: HTMLDivElement;
     stackPips: HTMLDivElement[];
     fatWrapEl: HTMLDivElement;
     fatLvRingEl: HTMLDivElement;
@@ -385,6 +437,8 @@ export class SkySectEngine {
     lastStackShow: boolean;
     lastStackCur: number;
     lastStackMax: number;
+    lastStackCharging: boolean;
+    lastStackPctKey: string;
     lastFatShow: boolean;
     lastFatLv: string;
     lastFatExpDeg: string;
@@ -596,6 +650,7 @@ export class SkySectEngine {
       sfxBuild: () => {
         if (this.run) this.audio.sfx('build');
       },
+      sfx: (key, wx, wz, opts) => this.playSpatialSfx(key, wx, wz, opts),
       getNbProposal: (canBuild, requestedType) => this.sect.nbProposal(canBuild, requestedType),
       isAutoBuildEnabled: () => !!this.sect.st.au[2],
       onBuildComplete: (t) => this.sect.onBuildComplete(t),
@@ -635,6 +690,8 @@ export class SkySectEngine {
         this.world.shake = v;
       },
       sfxLvl: () => this.audio.sfx('lvl'),
+      sfx: (key, wx, wz, opts) => this.playSpatialSfx(key, wx, wz, opts),
+      onLineageAwakened: (evt) => this.cb.onLineageAwakened?.(evt),
     });
 
     this.quests = [
@@ -717,7 +774,68 @@ export class SkySectEngine {
 
   public toggleCamMode(): void {
     this.camMode = this.camMode === 'pan' ? 'orbit' : 'pan';
+    this.audio.sfx('ui');
     this.emitHud();
+  }
+
+  private playSpatialSfx(key: SfxKey, wx?: number, wz?: number, opts?: SfxOptions): void {
+    const isGlobalMilestone =
+      key === 'ui' ||
+      key === 'boss_kill' ||
+      key === 'quest' ||
+      key === 'victory' ||
+      key === 'unlock' ||
+      key === 'expand' ||
+      key === 'forge' ||
+      key === 'awaken' ||
+      key === 'coin' ||
+      key === 'note' ||
+      key === 'wave' ||
+      (key === 'lvl' && wx === undefined) ||
+      (key === 'shield' && wx === undefined);
+
+    if (isGlobalMilestone) {
+      if (this.run || key === 'ui') {
+        this.audio.sfx(key, opts);
+      }
+      return;
+    }
+
+    if (!this.run || this.pz) return;
+
+    const baseVol = opts?.vol ?? 1;
+    let distAtten = 1;
+
+    if (wx !== undefined && wz !== undefined) {
+      const camInRaid = this.panZ <= -10;
+      const evInRaid = wz <= -10;
+
+      if (camInRaid !== evInRaid) {
+        if (this.uz <= 1.75 || (key !== 'ko' && key !== 'warp' && key !== 'lvl')) {
+          return;
+        }
+        distAtten *= 0.45;
+      }
+
+      const d = Math.hypot(wx - this.panX, wz - this.panZ);
+      const maxRange = evInRaid ? 14.5 : 16.5;
+      if (d > maxRange) return;
+      distAtten *= Math.max(0.32, 1 - (d / maxRange) * 0.65);
+
+      if (
+        this.uz > 1.85 &&
+        (key === 'chop' || key === 'mine' || key === 'dig' || key === 'splash' || key === 'harvest' || key === 'build_tick')
+      ) {
+        return;
+      }
+      if (this.uz > 1.8) {
+        distAtten *= 0.68;
+      }
+    }
+
+    const finalVol = baseVol * distAtten;
+    if (finalVol < 0.12) return;
+    this.audio.sfx(key, { ...opts, vol: finalVol });
   }
 
   private clampPan(): void {
@@ -1597,6 +1715,7 @@ export class SkySectEngine {
     this.panXT = z.p[0];
     this.panZT = z.p[2];
     this.clampPan();
+    this.audio.sfx('ui');
     this.emitHud();
   }
 
@@ -1608,6 +1727,7 @@ export class SkySectEngine {
     } else {
       this.panXT = 0;
       this.panZT = 0;
+      this.audio.sfx('ui');
       this.emitHud();
     }
   }
@@ -1822,6 +1942,7 @@ export class SkySectEngine {
       this.sect.st.raid = 1;
       this.sect.st.rest = 0;
     }
+    this.audio.sfx('ui');
     this.emitHud();
   }
 
@@ -1830,6 +1951,7 @@ export class SkySectEngine {
     if (idx === 2 && this.sect.st.au[2] && !this.world.job) {
       this.world.pt = Math.min(this.world.pt, 0.25);
     }
+    this.audio.sfx('ui');
     this.emitHud();
   }
 
@@ -2133,7 +2255,11 @@ export class SkySectEngine {
           const actorYaw = this.getActorWorldYaw(this.followedActor);
           if (actorYaw !== null) {
             const inCombat = this.isFollowedActorInCombat(this.followedActor);
-            const targetAz = inCombat ? actorYaw + Math.PI : actorYaw + 0.56;
+            const targetAz = inCombat
+              ? actorYaw + Math.PI
+              : this.followedActor.kind === 'master'
+                ? actorYaw + 0.56
+                : actorYaw + Math.PI + 0.56;
             const diff =
               ((((targetAz - this.azT + Math.PI) % (Math.PI * 2)) + Math.PI * 2) %
                 (Math.PI * 2)) -
@@ -2300,7 +2426,10 @@ export class SkySectEngine {
           if (this.qi >= this.quests.length && !this.won) {
             this.won = 1;
             this.pz = true;
+            this.audio.sfx('victory');
             this.cb.onVictory();
+          } else {
+            this.audio.sfx('quest');
           }
         }
         this.emitHud();
@@ -2399,7 +2528,10 @@ export class SkySectEngine {
     isFollowed = false,
     hpTimeText = '',
     chargeCur = 0,
-    chargeMax = 0
+    chargeMax = 0,
+    chargePct = 0,
+    isChargingHold = false,
+    isChargeUnleashing = false
   ): number {
     let slot = this.labelPool[slotIdx];
     if (!slot) {
@@ -2439,8 +2571,11 @@ export class SkySectEngine {
       hpTrackEl.appendChild(hpFillEl);
       const stackRowEl = document.createElement('div');
       stackRowEl.className = 'actorStackRow';
+      const stackFillEl = document.createElement('div');
+      stackFillEl.className = 'actorStackFill';
+      stackRowEl.appendChild(stackFillEl);
       const stackPips: HTMLDivElement[] = [];
-      for (let pi = 0; pi < 6; pi++) {
+      for (let pi = 0; pi < 7; pi++) {
         const pip = document.createElement('div');
         pip.className = 'actorStackPip';
         stackRowEl.appendChild(pip);
@@ -2511,6 +2646,7 @@ export class SkySectEngine {
         hpFillEl,
         hpTimeEl,
         stackRowEl,
+        stackFillEl,
         stackPips,
         fatWrapEl,
         fatLvRingEl,
@@ -2543,6 +2679,8 @@ export class SkySectEngine {
         lastStackShow: false,
         lastStackCur: -1,
         lastStackMax: -1,
+        lastStackCharging: false,
+        lastStackPctKey: '',
         lastFatShow: false,
         lastFatLv: '',
         lastFatExpDeg: '',
@@ -2650,24 +2788,47 @@ export class SkySectEngine {
           slot.hpNumEl.textContent = txt;
         }
       }
-      const clampedMax = Math.max(0, Math.min(6, chargeMax));
+      const clampedMax = Math.max(0, Math.min(7, chargeMax));
       const clampedCur = Math.max(0, Math.min(clampedMax, chargeCur));
-      const stackShow = clampedMax > 0 && (isFollowed || clampedCur > 0);
+      const chargingActive = isChargingHold || isChargeUnleashing;
+      const clampedPct = isChargeUnleashing ? 1 : isChargingHold ? Math.max(0, Math.min(1, chargePct)) : 0;
+      const stackShow = clampedMax > 0 && (isFollowed || clampedCur > 0 || chargingActive);
       if (slot.lastStackShow !== stackShow) {
         slot.lastStackShow = stackShow;
         slot.stackRowEl.style.display = stackShow ? 'flex' : 'none';
       }
-      if (stackShow && (slot.lastStackCur !== clampedCur || slot.lastStackMax !== clampedMax)) {
-        slot.lastStackCur = clampedCur;
-        slot.lastStackMax = clampedMax;
-        slot.stackRowEl.classList.toggle('isFull', clampedCur >= clampedMax);
-        for (let pi = 0; pi < slot.stackPips.length; pi++) {
-          const pip = slot.stackPips[pi];
-          if (pi < clampedMax) {
-            pip.style.display = 'block';
-            pip.classList.toggle('isOn', pi < clampedCur);
+      if (stackShow) {
+        const pctKey = chargingActive ? `${isChargeUnleashing ? 'u' : 'c'}_${Math.round(clampedPct * 200)}` : 'n';
+        if (
+          slot.lastStackCur !== clampedCur ||
+          slot.lastStackMax !== clampedMax ||
+          slot.lastStackCharging !== chargingActive ||
+          slot.lastStackPctKey !== pctKey
+        ) {
+          slot.lastStackCur = clampedCur;
+          slot.lastStackMax = clampedMax;
+          slot.lastStackCharging = chargingActive;
+          slot.lastStackPctKey = pctKey;
+          slot.stackRowEl.classList.toggle('isCharging', chargingActive);
+          slot.stackRowEl.classList.toggle('isFull', isChargeUnleashing || (chargingActive && clampedPct >= 0.98));
+          if (chargingActive) {
+            const vis = computeChargeVisual(clampedPct, isChargeUnleashing);
+            slot.stackRowEl.style.setProperty('--chg-frac', clampedPct.toFixed(3));
+            slot.stackFillEl.style.background = vis.grad;
+            slot.stackFillEl.style.boxShadow = `0 0 6px ${vis.glow}`;
           } else {
-            pip.style.display = 'none';
+            slot.stackRowEl.style.setProperty('--chg-frac', '0');
+            slot.stackFillEl.style.background = '';
+            slot.stackFillEl.style.boxShadow = '';
+          }
+          for (let pi = 0; pi < slot.stackPips.length; pi++) {
+            const pip = slot.stackPips[pi];
+            if (pi < clampedMax) {
+              pip.style.display = 'block';
+              pip.classList.toggle('isOn', !chargingActive && pi < clampedCur);
+            } else {
+              pip.style.display = 'none';
+            }
           }
         }
       }
@@ -3002,6 +3163,9 @@ export class SkySectEngine {
         breakReady?: boolean;
         chargeCur?: number;
         chargeMax?: number;
+        chargePct?: number;
+        isChargingHold?: boolean;
+        isChargeUnleashing?: boolean;
         progress?: { pct: number; remSec?: number; label: string; color: string };
         fatigue?: { cur: number; max: number; state: number };
         prio: number;
@@ -3111,6 +3275,13 @@ export class SkySectEngine {
           const atkSpd = getDiscipleAttackSpeed(d);
           const chargeMax = atkSpd.chargeStacks;
           const chargeCur = Math.max(0, Math.min(chargeMax, v.av2?.chg || 0));
+          const isChargeUnleashing = !!v.av2?.pendingCharge && (v.av2?.swt || 0) > 0;
+          const isChargingHold = !!v.av2?.chargeHold && chargeCur >= chargeMax;
+          const chargePct = isChargeUnleashing
+            ? 1
+            : isChargingHold
+            ? Math.max(0, Math.min(1, (v.av2?.chargeT || 0) / Math.max(0.1, v.av2?.chargeDur || 3.4)))
+            : 0;
           const lowHp = hpCur < hpMax * 0.65 || !!d.ko;
           updatePopTracker(actorKey, meta.popKey || '', meta.activity, !!meta.isAtk, true);
           raidCandidates.push({
@@ -3137,6 +3308,9 @@ export class SkySectEngine {
             breakReady: isMaxTier || lvReady,
             chargeCur,
             chargeMax,
+            chargePct,
+            isChargingHold,
+            isChargeUnleashing,
             progress: meta.progress,
             prio: isFollowed ? 6 : isHovered ? 5 : lowHp ? 3 : meta.isAtk ? 2 : 1,
             centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
@@ -3170,6 +3344,13 @@ export class SkySectEngine {
         const atkSpd = getDiscipleAttackSpeed(d);
         const chargeMax = atkSpd.chargeStacks;
         const chargeCur = Math.max(0, Math.min(chargeMax, v.tr?.chg || 0));
+        const isChargeUnleashing = !!v.tr?.pendingCharge && (v.tr?.swt || 0) > 0;
+        const isChargingHold = !!v.tr?.chargeHold && chargeCur >= chargeMax;
+        const chargePct = isChargeUnleashing
+          ? 1
+          : isChargingHold
+          ? Math.max(0, Math.min(1, (v.tr?.chargeT || 0) / Math.max(0.1, v.tr?.chargeDur || 3.4)))
+          : 0;
         const healRem = d.st === 'heal' && !d.ko ? this.sect.getHealRemainingSec(v) : null;
         const hpTimeText = healRem != null && healRem > 0 ? this.fmtShortHealSec(healRem) : '';
         updatePopTracker(actorKey, meta.popKey || '', meta.activity, !!meta.isAtk, true);
@@ -3199,6 +3380,9 @@ export class SkySectEngine {
           breakReady: isMaxTier || lvReady,
           chargeCur,
           chargeMax,
+          chargePct,
+          isChargingHold,
+          isChargeUnleashing,
           progress: meta.progress,
           prio: isFollowed ? 6 : isHovered ? 5 : isSpecial ? 3 : 2,
           centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
@@ -3455,7 +3639,10 @@ export class SkySectEngine {
           c.isFollowed,
           c.hpTimeText ?? '',
           c.chargeCur ?? 0,
-          c.chargeMax ?? 0
+          c.chargeMax ?? 0,
+          c.chargePct ?? 0,
+          !!c.isChargingHold,
+          !!c.isChargeUnleashing
         );
         tryRenderActPop(c, pos.sx, pos.sy, estH);
       };
@@ -3768,11 +3955,20 @@ export class SkySectEngine {
             const atkSpd = getDiscipleAttackSpeed(d);
             const wProf = getWeaponCombatProfile(d);
             const chargeMax = atkSpd.chargeStacks;
+            const srcTiming = d.st === 'raid' ? v.av2 : v.tr;
             const chargeCur = Math.max(
               0,
-              Math.min(chargeMax, d.st === 'raid' ? v.av2?.chg || 0 : v.tr?.chg || 0)
+              Math.min(chargeMax, srcTiming?.chg || 0)
             );
-            const srcTiming = d.st === 'raid' ? v.av2 : v.tr;
+            const isChargeUnleashing = !!srcTiming?.pendingCharge && (srcTiming?.swt || 0) > 0;
+            const isChargingHold = !!srcTiming?.chargeHold && chargeCur >= chargeMax;
+            const chargeDur = Math.max(0.1, srcTiming?.chargeDur || 3.4);
+            const chargePct = isChargeUnleashing
+              ? 1
+              : isChargingHold
+              ? Math.max(0, Math.min(1, (srcTiming?.chargeT || 0) / chargeDur))
+              : 0;
+            const chargeRemSec = isChargingHold ? Math.max(0, chargeDur - (srcTiming?.chargeT || 0)) : 0;
             const swt = Math.max(0, srcTiming?.swt || 0);
             const swD = Math.max(0.25, srcTiming?.swD || 0.45);
             const readyT = Math.max(0, srcTiming?.readyT || 0);
@@ -3835,6 +4031,10 @@ export class SkySectEngine {
               healRemSec,
               chargeCur,
               chargeMax,
+              chargePct,
+              isChargingHold,
+              chargeRemSec,
+              isChargeUnleashing,
               specialAttack: {
                 icon: wProf.specialAttack.icon,
                 name: wProf.specialAttack.name,

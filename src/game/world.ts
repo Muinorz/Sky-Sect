@@ -15,6 +15,7 @@ import { gBox, gCyl, gDodeca, gIco, gSph, grp, mkMesh, pbrMat } from './material
 import { buildBuildingMesh, buildResourceNode, buildResourcePileMesh, buildTavern } from './models/buildings';
 import { buildVillagerMesh } from './models/characters';
 import { FxSystem } from './models/fx';
+import type { SfxKey, SfxOptions } from './audio';
 import { buildFountainAndRiver, buildIslandCore, buildTileMesh } from './models/islands';
 import type {
   BuildingEntry,
@@ -29,6 +30,38 @@ export const pick = <T,>(a: T[]): T => a[(Math.random() * a.length) | 0];
 export const turn = (o: THREE.Object3D, a: number, k: number) => {
   o.rotation.y += Math.atan2(Math.sin(a - o.rotation.y), Math.cos(a - o.rotation.y)) * Math.min(1, k);
 };
+
+export interface QinggongSample {
+  arc: number;
+  env: number;
+  prep: number;
+  land: number;
+  ascent: number;
+  floatSway: number;
+}
+
+const smooth01 = (t: number): number => {
+  const x = Math.max(0, Math.min(1, t));
+  return x * x * (3 - 2 * x);
+};
+
+/**
+ * Smooth C1-continuous Xianxia qinggong jump curve over normalized progress u in [0..1].
+ * Blends pre-takeoff crouch coil -> buoyant apex float -> feather-soft touchdown cushion.
+ */
+export function evalQinggongJump(u: number, archPower = 1.32): QinggongSample {
+  const c = Math.max(0, Math.min(1, u));
+  const prep = c < 0.14 ? Math.pow(Math.sin((c / 0.14) * Math.PI), 1.25) : 0;
+  const flightU = Math.max(0, Math.min(1, (c - 0.10) / 0.80));
+  const sinF = Math.sin(flightU * Math.PI);
+  const arc = flightU > 0 && flightU < 1 ? Math.pow(sinF, archPower) : 0;
+  const envIn = smooth01(flightU / 0.22);
+  const envOut = smooth01((1 - flightU) / 0.24);
+  const env = flightU > 0 && flightU < 1 ? envIn * envOut : 0;
+  const land = c > 0.84 ? Math.pow(Math.sin(((c - 0.84) / 0.16) * Math.PI), 1.18) : 0;
+  const floatSway = Math.sin(flightU * Math.PI * 2) * sinF;
+  return { arc, env, prep, land, ascent: flightU, floatSway };
+}
 
 interface GroundPile {
   t: number;
@@ -49,6 +82,7 @@ export interface WorldCallbacks {
   toast: (msg: string) => void;
   pop: (x: number, z: number, text: string) => void;
   sfxBuild: () => void;
+  sfx?: (key: SfxKey, wx?: number, wz?: number, opts?: SfxOptions) => void;
   getNbProposal: (
     canBuild: boolean,
     requestedType?: number
@@ -1082,6 +1116,7 @@ export class WorldState {
     this.ensureCamp(true);
     this.shake = 0.7;
     this.fx.wave(0, 0, 0x66e0ff, 6 + this.stage * 1.5);
+    this.cb.sfx?.('expand', 0, 0);
     this.cb.toast('🏝 ผลึกหัวใจดึงแผ่นดินใหม่ลอยขึ้นมา!');
     return true;
   }
@@ -2452,6 +2487,7 @@ export class WorldState {
       }
       if (p.ghost <= 0) {
         p.ghostExt = 0;
+        p.landT = 0.28;
         p.anc = { x: p.x, z: p.z };
         p.anT = 0;
         p.anDetour = 0;
@@ -2493,12 +2529,12 @@ export class WorldState {
         p.stk = 1;
       } else if (trappedT > 1.7) {
         const vh = this.vaultHeightAt(p.x, p.z, tx, tz);
-        const dur = Math.max(0.92, Math.min(1.5, 0.78 + vh * 0.2));
+        const dur = Math.max(1.04, Math.min(1.62, 0.88 + vh * 0.22));
         p.ghostH = vh;
         p.ghostDur = dur;
         p.ghost = dur;
         p.ghostExt = 0;
-        p.windT = 0.1;
+        p.windT = 0.14;
         p.anc = null;
         p.anT = 0;
         p.progT = 0;
@@ -2506,6 +2542,7 @@ export class WorldState {
         p.stk = 0;
         p.anDetour = 0;
         this.fx.jumpWind(p.x, this.jy(p), p.z, 0xeaf8ff, windScale, 'takeoff');
+        this.cb.sfx?.('jump', p.x, p.z, { vol: 0.55 });
         return;
       }
     } else if ((p.idle = (p.idle || 0) + dt) > 1.2) {
@@ -2542,10 +2579,17 @@ export class WorldState {
       const cs = 1 + (this.zoom - 1) * 1.55;
       const hs = 1 + (this.zoom - 1) * 1.2;
       this.coneGroup.scale.set(cs, hs, cs);
-      this.coneGroup.position.y = -0.45;
-      this.spire.position.y = -(hs - 1) * 3.8;
-      this.spire.scale.set(1 + (this.zoom - 1) * 0.9, 1, 1 + (this.zoom - 1) * 0.9);
+      this.coneGroup.position.y = -0.648;
     }
+    const hs = 1 + (this.zoom - 1) * 1.2;
+    const coreScale = 0.96 + (this.zoom - 1) * 0.48;
+    this.spire.scale.setScalar(coreScale);
+    this.spire.position.y = -0.648 - 4.7 * hs - 0.84 * coreScale + Math.sin(this.time * 1.6) * 0.08;
+    this.spire.rotation.y += dt * 0.35;
+    const ringA = this.spire.userData.ringA as THREE.Object3D | undefined;
+    const ringB = this.spire.userData.ringB as THREE.Object3D | undefined;
+    if (ringA) ringA.rotation.y += dt * 0.45;
+    if (ringB) ringB.rotation.y -= dt * 0.62;
 
     // Gentle rotation of Spirit Crystal & ring
     this.crystalMesh.rotation.y += dt * 1.2;
@@ -3020,6 +3064,7 @@ export class WorldState {
           const tx = k.bx != null ? lerp(p.x, k.bx, 0.64) : p.x + Math.sin(k.a) * 0.36;
           const tz = k.bz != null ? lerp(p.z, k.bz, 0.64) : p.z + Math.cos(k.a) * 0.36;
           this.fx.farmTendFx(tx + sweep * 0.18, 0.16, tz, 'hoe');
+          this.cb.sfx?.('dig', tx, tz, { vol: 0.42 });
         }
         if (k.t > 5) {
           v.pk = null;
@@ -3116,6 +3161,7 @@ export class WorldState {
           const hz = lerp(p.z, j.z, 0.45);
           const hy = 0.22 + hCur * 0.42;
           this.fx.buildHammerFx(hx, hy, hz);
+          this.cb.sfx?.('build_tick', hx, hz, { vol: 0.52 });
         }
         const q = v.sc.userData.p as THREE.Mesh;
         const h = Math.min(1, v.w / HT);
@@ -3304,6 +3350,7 @@ export class WorldState {
             n.hit = 0.2;
             if (ty === 4) {
               this.fx.waterScoopFx(n.x, 0.13, n.z);
+              this.cb.sfx?.('splash', n.x, n.z, { vol: 0.56 });
             } else if (ty === 3) {
               const bx = lerp(n.x, p.x, 0.24);
               const bz = lerp(n.z, p.z, 0.24);
@@ -3311,18 +3358,22 @@ export class WorldState {
               const dzAway = p.z - n.z;
               const dLen = Math.hypot(dxAway, dzAway) || 1;
               this.fx.earthDigFx(bx, 0.15, bz, dxAway / dLen, dzAway / dLen);
+              this.cb.sfx?.('dig', bx, bz, { vol: 0.54 });
             } else if (ty === 0) {
               const bx = lerp(n.x, p.x, 0.22);
               const bz = lerp(n.z, p.z, 0.22);
               this.fx.woodChopFx(bx, 0.34, bz, p.x, p.z, n.x, n.z);
+              this.cb.sfx?.('chop', bx, bz, { vol: 0.58 });
             } else if (ty === 2) {
               const bx = lerp(n.x, p.x, 0.32);
               const bz = lerp(n.z, p.z, 0.32);
               this.fx.farmTendFx(bx, 0.22, bz, 'harvest', Math.atan2(n.x - p.x, n.z - p.z));
+              this.cb.sfx?.('harvest', bx, bz, { vol: 0.52 });
             } else {
               const bx = lerp(n.x, p.x, 0.32);
               const bz = lerp(n.z, p.z, 0.32);
               this.fx.stoneMineFx(bx, 0.28, bz, p.x, p.z);
+              this.cb.sfx?.('mine', bx, bz, { vol: 0.58 });
             }
           }
           if (v.w > (n.t === 2 || this.tools ? 2 : 3.5)) {
@@ -3471,40 +3522,60 @@ export class WorldState {
       u.b.rotation.z =
         rz + (v.pk && v.pk.sl === 2 && v.pk.t > 1.6 && v.pk.t < 2.7 ? Math.sin(this.atime * 30) * 0.2 : 0);
       u.b.position.y = by;
-      const gDur = p.ghostDur || 0.9;
+      const gDur = p.ghostDur || 1.05;
       const gH = p.ghostH || 1.2;
+      if ((p.landT || 0) > 0 && (p.ghost || 0) <= 0) {
+        p.landT = Math.max(0, (p.landT || 0) - dt);
+      }
       if ((p.ghost || 0) > 0) {
         const uProg = 1 - Math.max(0, Math.min(1, p.ghost / gDur));
-        const gf = Math.sin(uProg * Math.PI);
-        const arc = uProg < 0.08 ? 0 : Math.sin(((uProg - 0.08) / 0.92) * Math.PI);
-        const dip =
-          uProg < 0.08
-            ? Math.sin((uProg / 0.08) * Math.PI) * -0.045
-            : uProg > 0.9
-            ? Math.sin(((uProg - 0.9) / 0.1) * Math.PI) * -0.05
-            : 0;
+        const qj = evalQinggongJump(uProg, 1.32);
+        const dip = -0.068 * qj.prep - 0.064 * qj.land;
+        const prepOrLand = Math.max(qj.prep * 0.85, qj.land * 0.9);
+        const legFront = -0.76 + qj.ascent * 0.2;
+        const legBack = 0.5 - qj.ascent * 0.2;
+        let va0 = lerp(a0, prepOrLand > 0.02 ? 0.32 : a0, qj.prep * 0.55);
+        let va1 = lerp(a1, prepOrLand > 0.02 ? 0.32 : a1, qj.prep * 0.55);
+        let vaz0 = az0;
+        let vaz1 = az1;
         if (v.carry || v.zc) {
-          u.arm[0].rotation.set(lerp(a0, -1.0, gf), 0, 0);
-          u.arm[1].rotation.set(lerp(a1, -1.0, gf), 0, 0);
+          va0 = lerp(va0, -1.04, qj.env);
+          va1 = lerp(va1, -1.04, qj.env);
         } else {
-          u.arm[0].rotation.set(lerp(a0, -0.58, gf), 0, -0.22 * gf);
-          u.arm[1].rotation.set(lerp(a1, 0.42, gf), 0, 0.22 * gf);
+          va0 = lerp(va0, -0.72 + qj.floatSway * 0.08, qj.env);
+          va1 = lerp(va1, -0.34 - qj.floatSway * 0.06, qj.env);
+          vaz0 = lerp(vaz0, -0.34, qj.env) - 0.22 * qj.land;
+          vaz1 = lerp(vaz1, 0.34, qj.env) + 0.22 * qj.land;
         }
-        u.leg[0].rotation.x = lerp(u.leg[0].rotation.x, -0.48, gf);
-        u.leg[1].rotation.x = lerp(u.leg[1].rotation.x, 0.36, gf);
-        u.leg[0].rotation.z = 0;
-        u.leg[1].rotation.z = 0;
-        u.b.rotation.x = lerp(ln, 0.18, gf);
-        u.b.rotation.y = lerp(tw, 0, gf);
-        u.b.position.y = by + dip;
-        p.y = arc * gH + this.jy(p) + hop;
-        if (arc * gH > 0.14) {
+        u.arm[0].rotation.set(va0, ay0 * (1 - qj.env * 0.7), vaz0);
+        u.arm[1].rotation.set(va1, ay1 * (1 - qj.env * 0.7), vaz1);
+        let vlx = lerp(u.leg[0].rotation.x, -0.4, prepOrLand * 0.8);
+        let vrx = lerp(u.leg[1].rotation.x, -0.28, prepOrLand * 0.8);
+        vlx = lerp(vlx, legFront, qj.env);
+        vrx = lerp(vrx, legBack, qj.env);
+        u.leg[0].rotation.x = vlx;
+        u.leg[1].rotation.x = vrx;
+        u.leg[0].rotation.z = lerp(lz0, -0.06, qj.env);
+        u.leg[1].rotation.z = lerp(lz1, 0.06, qj.env);
+        u.b.rotation.x = lerp(ln + 0.2 * qj.prep, 0.18 + qj.floatSway * 0.04, qj.env) + 0.14 * qj.land;
+        u.b.rotation.y = lerp(tw, 0, qj.env * 0.85);
+        u.b.rotation.z = u.b.rotation.z + qj.floatSway * 0.055;
+        u.b.position.y = by + dip + qj.floatSway * 0.025;
+        p.y = qj.arc * gH + this.jy(p) + hop * (1 - qj.env);
+        if (qj.arc * gH > 0.16) {
           p.windT = (p.windT || 0) - dt;
           if (p.windT <= 0) {
-            p.windT = 0.16;
-            this.fx.jumpWind(p.x, p.y, p.z, 0xe8f7ff, 0.56, 'glide', v.vx || 0, v.vz || 0);
+            p.windT = 0.15;
+            this.fx.jumpWind(p.x, p.y, p.z, 0xe8f7ff, 0.58, 'glide', v.vx || 0, v.vz || 0);
           }
         }
+      } else if ((p.landT || 0) > 0) {
+        const ld = Math.pow(Math.sin((Math.min(0.28, p.landT) / 0.28) * Math.PI * 0.5), 1.2);
+        u.leg[0].rotation.x = lerp(u.leg[0].rotation.x, -0.34, ld * 0.58);
+        u.leg[1].rotation.x = lerp(u.leg[1].rotation.x, -0.22, ld * 0.58);
+        u.b.position.y = by - 0.048 * ld;
+        u.b.rotation.x = ln + 0.12 * ld;
+        p.y = wb + this.jy(p) + hop;
       } else {
         p.y = wb + this.jy(p) + hop;
       }

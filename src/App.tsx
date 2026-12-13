@@ -7,11 +7,12 @@ import {
   type RosterCategory,
 } from './components/DiscipleModals';
 import { GearModal } from './components/GearModal';
+import { LineageAwakenModal } from './components/LineageAwakenModal';
 import { ManageModal, SettingsModal } from './components/ManageModal';
 import { CharacterPortrait } from './components/SectArtwork';
 import { CP, fmtMonsterRespawn, RSB, STORY } from './game/constants';
-import { SkySectEngine, computeHpTickBg, type HudSnapshot } from './game/engine';
-import type { GearSlot } from './types/game';
+import { SkySectEngine, computeChargeVisual, computeHpTickBg, type HudSnapshot } from './game/engine';
+import type { GearSlot, LineageAwakenEvent } from './types/game';
 
 type ActiveModal =
   | null
@@ -111,6 +112,7 @@ export default function App() {
   const [isFullscreen, setIsFullscreen] = useState(() => !!getFullscreenElement());
   const [combatOpen, setCombatOpen] = useState(true);
   const [followSkillKey, setFollowSkillKey] = useState<string | null>(null);
+  const [lineageQueue, setLineageQueue] = useState<LineageAwakenEvent[]>([]);
   const [engineSession, setEngineSession] = useState(0);
   const [, setUiTick] = useState(0);
 
@@ -122,22 +124,30 @@ export default function App() {
     document.addEventListener('fullscreenchange', syncFs);
     document.addEventListener('webkitfullscreenchange', syncFs);
 
-    const handleGestureFullscreen = (ev: Event) => {
+    const handleGestureAudioAndFullscreen = (ev: Event) => {
+      const target = ev.target as HTMLElement | null;
+      const eng = engineRef.current;
+      if (eng) {
+        eng.audio.unlock();
+        if (target?.closest?.('button:not(:disabled), [role="button"]:not([aria-disabled="true"]), select')) {
+          eng.audio.sfx('ui', { vol: 0.75 });
+        }
+      }
+
       if (getFullscreenElement()) return;
       const now = Date.now();
       if (now - justExitedFsRef.current < 400 || now - lastFsAttemptRef.current < 3000) return;
-      const target = ev.target as HTMLElement | null;
       if (target?.closest?.('[data-fs-toggle="1"]')) return;
       lastFsAttemptRef.current = now;
       enterAppFullscreen();
     };
 
-    window.addEventListener('click', handleGestureFullscreen, true);
+    window.addEventListener('click', handleGestureAudioAndFullscreen, true);
 
     return () => {
       document.removeEventListener('fullscreenchange', syncFs);
       document.removeEventListener('webkitfullscreenchange', syncFs);
-      window.removeEventListener('click', handleGestureFullscreen, true);
+      window.removeEventListener('click', handleGestureAudioAndFullscreen, true);
     };
   }, []);
 
@@ -165,6 +175,9 @@ export default function App() {
         } else {
           setModal({ type: 'master' });
         }
+      },
+      onLineageAwakened: (evt) => {
+        setLineageQueue((prev) => [...prev, evt]);
       },
     });
     engineRef.current = eng;
@@ -308,6 +321,7 @@ export default function App() {
                     className="go sec"
                     onClick={() => {
                       setModal(null);
+                      setLineageQueue([]);
                       setHomeVisible(false);
                       engine?.startNewGame();
                     }}
@@ -332,6 +346,7 @@ export default function App() {
                   className="go isPrimary"
                   onClick={() => {
                     setModal(null);
+                    setLineageQueue([]);
                     setHomeVisible(false);
                     engine?.startNewGame();
                   }}
@@ -669,9 +684,18 @@ export default function App() {
             const fa = hud.followedActor;
             const chargeMax = fa.chargeMax ?? 0;
             const chargeCur = fa.chargeCur ?? 0;
-            const chargeFull = chargeMax > 0 && chargeCur >= chargeMax;
-            const chargeDeg =
-              chargeMax > 0 ? `${Math.round((chargeCur / chargeMax) * 360)}deg` : '0deg';
+            const isChargeUnleashing = !!fa.isChargeUnleashing;
+            const isChargingHold = !!fa.isChargingHold && chargeCur >= chargeMax;
+            const isRunningCharge = isChargingHold || isChargeUnleashing;
+            const chargePct = isChargeUnleashing ? 1 : isChargingHold ? Math.max(0, Math.min(1, fa.chargePct ?? 0)) : 0;
+            const chargeRemSec = fa.chargeRemSec ?? 0;
+            const chargeVis = isRunningCharge ? computeChargeVisual(chargePct, isChargeUnleashing) : null;
+            const chargeFull = isChargeUnleashing || (isChargingHold && chargePct >= 0.98);
+            const chargeDeg = isRunningCharge
+              ? `${Math.round(chargePct * 360)}deg`
+              : chargeMax > 0
+              ? `${Math.round((chargeCur / chargeMax) * 360)}deg`
+              : '0deg';
             const hpTicks =
               fa.barKind === 'hp' && fa.hpMax ? computeHpTickBg(fa.hpMax, 10) : 'none';
             const basic = fa.basicAtk;
@@ -710,20 +734,28 @@ export default function App() {
                 chips: bChips,
                 desc:
                   chargeMax > 0
-                    ? `${basic.normalDesc} · ทุกครั้งที่โจมตีโดนจะเก็บสแตกสีขาว +1 (ครบ ${chargeMax} จะปล่อยท่าชาร์จอัตโนมัติ)`
+                    ? `${basic.normalDesc} · ทุกครั้งที่โจมตีโดนจะเก็บสแตก +1 (ครบ ${chargeMax} จะร่ายชาร์จจนเต็มหลอดแล้วจึงปล่อยท่าชุดพิเศษ)`
                     : basic.normalDesc,
               };
             } else if (followSkillKey === 'special' && fa.specialAttack && chargeMax > 0) {
               activeDetail = {
                 icon: fa.specialAttack.icon,
                 name: fa.specialAttack.name,
-                badge: `เก็บสแตก ${chargeCur}/${chargeMax}`,
+                badge: isChargeUnleashing
+                  ? '⚡ กำลังปลดปล่อย!'
+                  : isChargingHold
+                  ? `⏳ ชาร์จ ${Math.round(chargePct * 100)}%`
+                  : `เก็บสแตก ${chargeCur}/${chargeMax}`,
                 chips: [
                   `พลัง ${Math.round(fa.specialAttack.mul * 100)}%`,
                   fa.specialAttack.aoeTargets > 1
                     ? `ตีหมู่ ${fa.specialAttack.aoeTargets} เป้า`
                     : 'ตีเดี่ยว',
-                  chargeFull ? '⚡ ชาร์จเต็มพร้อมปล่อย!' : `สะสมจากการตีธรรมดาครบ ${chargeMax} ที`,
+                  isChargeUnleashing
+                    ? '⚡ กำลังปล่อยท่าชุดพิเศษ!'
+                    : isChargingHold
+                    ? `⏳ กำลังชาร์จพลัง (เหลือ ${chargeRemSec.toFixed(1)} วิ)`
+                    : `สะสมสแตกครบ ${chargeMax} ทีแล้วชาร์จเต็มหลอด`,
                 ],
                 desc: fa.specialAttack.desc,
               };
@@ -847,25 +879,44 @@ export default function App() {
                       onClick={() =>
                         setFollowSkillKey((cur) => (cur === 'special' ? null : 'special'))
                       }
-                      className={`followStackRow${chargeFull ? ' isFull' : ''}${
-                        followSkillKey === 'special' ? ' isSelected' : ''
-                      }`}
+                      className={`followStackRow${isRunningCharge ? ' isCharging' : ''}${
+                        chargeFull ? ' isFull' : ''
+                      }${followSkillKey === 'special' ? ' isSelected' : ''}`}
                       title={
                         fa.specialAttack
-                          ? `สแตกชาร์จอาวุธ ${chargeCur}/${chargeMax} → ${fa.specialAttack.name} (แตะเพื่อดูรายละเอียด)`
+                          ? isChargingHold
+                            ? `กำลังชาร์จพลัง ${Math.round(chargePct * 100)}% → ${fa.specialAttack.name}`
+                            : `สแตกชาร์จอาวุธ ${chargeCur}/${chargeMax} → ${fa.specialAttack.name} (แตะเพื่อดูรายละเอียด)`
                           : `สแตกชาร์จ ${chargeCur}/${chargeMax}`
                       }
                     >
                       <div className="followStackPips">
+                        {isRunningCharge && chargeVis && (
+                          <span
+                            className="followStackRunFill"
+                            style={{
+                              width: `${Math.round(chargePct * 100)}%`,
+                              background: chargeVis.grad,
+                              boxShadow: `0 0 8px ${chargeVis.glow}`,
+                            }}
+                          />
+                        )}
                         {Array.from({ length: chargeMax }).map((_, idx) => (
                           <span
                             key={idx}
-                            className={`followStackPip${idx < chargeCur ? ' isOn' : ''}`}
+                            className={`followStackPip${!isRunningCharge && idx < chargeCur ? ' isOn' : ''}`}
                           />
                         ))}
                       </div>
-                      <span className="followStackTxt">
-                        {chargeFull ? '⚡' : `${chargeCur}/${chargeMax}`}
+                      <span
+                        className="followStackTxt"
+                        style={chargeVis ? { color: chargeVis.color } : undefined}
+                      >
+                        {isChargeUnleashing
+                          ? '⚡ใช้ท่า!'
+                          : isChargingHold
+                          ? `⏳${Math.round(chargePct * 100)}%`
+                          : `${chargeCur}/${chargeMax}`}
                       </span>
                     </button>
                   )}
@@ -906,18 +957,41 @@ export default function App() {
                           setFollowSkillKey((cur) => (cur === 'special' ? null : 'special'))
                         }
                         className={`followCdTile isSpecial${
-                          chargeFull ? ' isFull' : chargeCur > 0 ? ' isCharging' : ''
+                          chargeFull ? ' isFull' : isChargingHold || chargeCur > 0 ? ' isCharging' : ''
                         }${followSkillKey === 'special' ? ' isSelected' : ''}`}
+                        style={
+                          chargeVis
+                            ? ({
+                                '--chg-col': chargeVis.color,
+                                '--chg-glow': chargeVis.glow,
+                                borderColor: chargeVis.color,
+                              } as CSSProperties)
+                            : undefined
+                        }
                         title={`${fa.specialAttack.name} · แตะเพื่อดูรายละเอียด`}
                       >
                         <div
                           className="followCdIconBox isChargeBox"
-                          style={{ '--chg-deg': chargeDeg } as CSSProperties}
+                          style={
+                            {
+                              '--chg-deg': chargeDeg,
+                              '--chg-col': chargeVis?.color ?? '#ffffff',
+                            } as CSSProperties
+                          }
                         >
                           <span className="followCdEmoji">{fa.specialAttack.icon}</span>
                           {!chargeFull && <span className="followChargeMask" />}
                         </div>
-                        <span className="followCdLbl">{chargeFull ? '⚡พร้อม' : 'ชาร์จ'}</span>
+                        <span
+                          className="followCdLbl"
+                          style={chargeVis ? { color: chargeVis.color } : undefined}
+                        >
+                          {isChargeUnleashing
+                            ? '⚡ปล่อย'
+                            : isChargingHold
+                            ? `⏳${Math.round(chargePct * 100)}%`
+                            : `${chargeCur}/${chargeMax}`}
+                        </span>
                       </button>
                     )}
 
@@ -1281,9 +1355,20 @@ export default function App() {
           onReturnHome={() => {
             engine.saveGame(false);
             setModal(null);
+            setLineageQueue([]);
             setHomeVisible(true);
             setEngineSession((n) => n + 1);
           }}
+        />
+      )}
+
+      {/* Lineage Awakening Reveal Modal (30s Auto-Close) */}
+      {!homeVisible && lineageQueue[0] && (
+        <LineageAwakenModal
+          key={lineageQueue[0].key}
+          data={lineageQueue[0]}
+          queueCount={lineageQueue.length}
+          onClose={() => setLineageQueue((prev) => prev.slice(1))}
         />
       )}
     </main>
