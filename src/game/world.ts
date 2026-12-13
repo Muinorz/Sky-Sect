@@ -206,7 +206,8 @@ export class WorldState {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
 
-    const core = buildIslandCore(scene);
+    try {
+      const core = buildIslandCore(scene);
     this.coneGroup = core.coneGroup;
     this.spire = core.spire;
     this.isletsGroup = core.isletsGroup;
@@ -316,7 +317,9 @@ export class WorldState {
     );
 
     this.flow();
-    Math.random = this._origRandom;
+    } finally {
+      Math.random = this._origRandom;
+    }
   }
 
   public rad(a: number): number {

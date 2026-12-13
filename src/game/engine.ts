@@ -314,7 +314,7 @@ export class SkySectEngine {
   public sect: SectSystem;
 
   private pmrem: THREE.PMREMGenerator;
-  private envRT: THREE.WebGLRenderTarget;
+  private envRT: THREE.WebGLRenderTarget | null = null;
   private cb: EngineCallbacks;
 
   public seed: number;
@@ -549,9 +549,9 @@ export class SkySectEngine {
     let seed = (Math.random() * 4294967296) >>> 0;
     try {
       const q = JSON.parse(localStorage.getItem('skyisl_save') || 'null') as SaveData | null;
-      if (q && q.v === 1) {
+      if (q && typeof q === 'object' && q.v === 1 && Array.isArray(q.bl)) {
         this.ld = q;
-        seed = q.seed >>> 0;
+        seed = (Number(q.seed) || seed) >>> 0;
       }
       const savedLbl = localStorage.getItem('skyisl_lbl');
       if (savedLbl === 'clean' || savedLbl === 'off' || savedLbl === 'full') {
@@ -562,11 +562,15 @@ export class SkySectEngine {
     }
     this.seed = seed;
 
-    // Renderer setup for crisp PBR clarity
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSwGl,
-      powerPreference: 'high-performance',
-    });
+    // Renderer setup for crisp PBR clarity (with low-feature fallback)
+    try {
+      this.renderer = new THREE.WebGLRenderer({
+        antialias: !this.isSwGl,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      this.renderer = new THREE.WebGLRenderer({ antialias: false });
+    }
     const dpr = this.isSwGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
     this.renderer.setPixelRatio(dpr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -635,9 +639,14 @@ export class SkySectEngine {
     this.scene.fog = this.fogExp;
 
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.envRT = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
-    this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 0.62;
+    try {
+      this.envRT = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
+      this.scene.environment = this.envRT.texture;
+      this.scene.environmentIntensity = 0.62;
+    } catch {
+      this.envRT = null;
+      this.scene.environment = null;
+    }
 
     // Warm golden sunlight vs cool celestial sky & Dark Mist abyss fill
     this.hemiLight = new THREE.HemisphereLight(0xd2e9fc, 0x4b5a6d, 0.74);
@@ -1637,71 +1646,80 @@ export class SkySectEngine {
 
   public continueSavedGame(): void {
     const d = this.ld;
-    if (!d) return;
-    this.followedActor = null;
-    this.audio.unlock();
-    this.audio.startMusic();
-    this.gems = d.gems ?? 150;
-    this.world.wood = d.wood || 0;
-    this.world.stone = d.stone || 0;
-    this.world.dirt = d.dirt || 0;
-    this.world.water = d.water || 0;
-    this.world.food = d.food || 0;
-    this.world.tools = 1;
-    this.world.wave = d.wave || 0;
-    this.world.wt = Math.max(15, d.wt || 90);
-    this.world.time = d.time || 0;
-    this.kills = d.kills || 0;
-    this.qi = d.qi || 0;
-    this.main = d.main ?? 0;
-    this.won = d.won || 0;
-
-    for (let k = 0; k < (d.stage || 0); k++) {
-      this.world.stage++;
-      this.world.grow(false);
+    if (!d) {
+      this.startNewGame();
+      return;
     }
-    this.world.flow();
-    this.shadowFit();
+    try {
+      this.followedActor = null;
+      this.audio.unlock();
+      this.audio.startMusic();
+      this.gems = d.gems ?? 150;
+      this.world.wood = d.wood || 0;
+      this.world.stone = d.stone || 0;
+      this.world.dirt = d.dirt || 0;
+      this.world.water = d.water || 0;
+      this.world.food = d.food || 0;
+      this.world.tools = 1;
+      this.world.wave = d.wave || 0;
+      this.world.wt = Math.max(15, d.wt || 90);
+      this.world.time = d.time || 0;
+      this.kills = d.kills || 0;
+      this.qi = d.qi || 0;
+      this.main = d.main ?? 0;
+      this.won = d.won || 0;
 
-    for (const o of d.bl || []) {
-      if (o.t === 40) continue;
-      this.world.addB(
-        o.i,
-        o.j,
-        o.t,
-        1,
-        false,
-        o.t === 46 ? { houseLn: o.houseLn, ownerName: o.ownerName } : undefined
-      );
-      const b = this.world.grid[`${o.i},${o.j}`];
-      if (typeof b === 'object' && b !== null && b.t === o.t && o.l > 1) {
-        b.l = o.l;
-        this.world.setB(b, false);
+      for (let k = 0; k < (d.stage || 0); k++) {
+        this.world.stage++;
+        this.world.grow(false);
       }
-    }
+      this.world.flow();
+      this.shadowFit();
 
-    for (let k = 0; k < (d.pop || 0); k++) {
-      const dd = d.sx && d.sx.dis;
-      const isLegacyWorker = Boolean(dd && dd[k] === null);
-      const v = this.world.addV(0);
-      if (isLegacyWorker && dd) {
-        dd[k] = this.sect.createNoviceDisciple(k);
+      for (const o of d.bl || []) {
+        if (!o || o.t === 40) continue;
+        this.world.addB(
+          o.i,
+          o.j,
+          o.t,
+          1,
+          false,
+          o.t === 46 ? { houseLn: o.houseLn, ownerName: o.ownerName } : undefined
+        );
+        const b = this.world.grid[`${o.i},${o.j}`];
+        if (typeof b === 'object' && b !== null && b.t === o.t && o.l > 1) {
+          b.l = o.l;
+          this.world.setB(b, false);
+        }
       }
-      this.sect.ensureDiscipleInitialized(v, this.world.vs.length - 1);
-    }
 
-    this.world.ensureCamp();
-    this.sect.syncAllDiscipleHouses();
-    this.sect.syncZoneUnlocks(false);
-    if (!this.sect.st.sd.includes(0)) {
-      this.sect.st.sd.unshift(0);
+      for (let k = 0; k < (d.pop || 0); k++) {
+        const dd = d.sx && d.sx.dis;
+        const isLegacyWorker = Boolean(dd && dd[k] === null);
+        const v = this.world.addV(0);
+        if (isLegacyWorker && dd) {
+          dd[k] = this.sect.createNoviceDisciple(k);
+        }
+        this.sect.ensureDiscipleInitialized(v, this.world.vs.length - 1);
+      }
+
+      this.world.ensureCamp();
+      this.sect.syncAllDiscipleHouses();
+      this.sect.syncZoneUnlocks(false);
+      if (!this.sect.st.sd.includes(0)) {
+        this.sect.st.sd.unshift(0);
+      }
+      this.unreadStoryKeys.clear();
+      this.run = true;
+      this.pz = false;
+      this.resetCameraToSect();
+      this.emitHud();
+      this.toast('📂 โหลดเกมที่บันทึกไว้แล้ว');
+    } catch {
+      this.ld = null;
+      this.startNewGame();
+      this.toast('⚠️ เซฟเดิมไม่สมบูรณ์ เริ่มสร้างสำนักใหม่ให้แล้ว');
     }
-    this.unreadStoryKeys.clear();
-    this.run = true;
-    this.pz = false;
-    this.resetCameraToSect();
-    this.emitHud();
-    this.toast('📂 โหลดเกมที่บันทึกไว้แล้ว');
   }
 
   public saveGame(manual = false): void {
@@ -4624,7 +4642,7 @@ export class SkySectEngine {
       }
     });
     this.skyTex?.dispose();
-    this.envRT.dispose();
+    this.envRT?.dispose();
     this.pmrem.dispose();
     this.renderer.dispose();
     if (this.labelRoot.parentElement === this.container) {

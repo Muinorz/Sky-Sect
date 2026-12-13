@@ -117,6 +117,7 @@ export default function App() {
   const [followSkillKey, setFollowSkillKey] = useState<string | null>(null);
   const [lineageQueue, setLineageQueue] = useState<LineageAwakenEvent[]>([]);
   const [engineSession, setEngineSession] = useState(0);
+  const [engineError, setEngineError] = useState<string | null>(null);
   const [, setUiTick] = useState(0);
 
   const toastTimerRef = useRef<number>(0);
@@ -151,40 +152,47 @@ export default function App() {
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return;
+    setEngineError(null);
 
-    const eng = new SkySectEngine(el, {
-      onHud: (snap) => {
-        setHud(snap);
-      },
-      onToast: (msg) => {
-        setToastMsg(msg);
-        setToastShow(true);
-        if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-        toastTimerRef.current = window.setTimeout(() => setToastShow(false), 2900);
-      },
-      onVictory: () => {
-        setModal({ type: 'victory' });
-      },
-      onTicker: () => {},
-      onSelectActor: (actor) => {
-        if (actor.kind === 'disciple') {
-          setModal({ type: 'disciple', vsIdx: actor.vsIdx });
-        } else {
-          setModal({ type: 'master' });
-        }
-      },
-      onLineageAwakened: (evt) => {
-        setLineageQueue((prev) => [...prev, evt]);
-      },
-      onOpenTower: () => {
-        setModal({ type: 'tower' });
-      },
-    });
-    engineRef.current = eng;
+    let eng: SkySectEngine | null = null;
+    try {
+      eng = new SkySectEngine(el, {
+        onHud: (snap) => {
+          setHud(snap);
+        },
+        onToast: (msg) => {
+          setToastMsg(msg);
+          setToastShow(true);
+          if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+          toastTimerRef.current = window.setTimeout(() => setToastShow(false), 2900);
+        },
+        onVictory: () => {
+          setModal({ type: 'victory' });
+        },
+        onTicker: () => {},
+        onSelectActor: (actor) => {
+          if (actor.kind === 'disciple') {
+            setModal({ type: 'disciple', vsIdx: actor.vsIdx });
+          } else {
+            setModal({ type: 'master' });
+          }
+        },
+        onLineageAwakened: (evt) => {
+          setLineageQueue((prev) => [...prev, evt]);
+        },
+        onOpenTower: () => {
+          setModal({ type: 'tower' });
+        },
+      });
+      engineRef.current = eng;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'ไม่สามารถเริ่มเกม 3D ได้';
+      setEngineError(msg);
+    }
 
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-      eng.dispose();
+      eng?.dispose();
       engineRef.current = null;
     };
   }, [engineSession]);
@@ -306,8 +314,43 @@ export default function App() {
       {/* Dedicated WebGL Mount Container */}
       <div ref={mountRef} className="fixed inset-0 h-full w-full" />
 
+      {/* Engine Init Fallback Overlay */}
+      {engineError && (
+        <div id="home">
+          <h1>⛩ สำนักเซียนลอยฟ้า</h1>
+          <div className="sub">ไม่สามารถเปิดระบบแสดงผล 3D ได้ในขณะนี้ ({engineError})</div>
+          <div className="hb">
+            <button
+              type="button"
+              className="go isPrimary"
+              onClick={() => setEngineSession((s) => s + 1)}
+            >
+              <span className="goMain">
+                <span className="goIc" aria-hidden="true">↻</span>
+                <span>ลองใหม่อีกครั้ง</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="go sec isFull"
+              onClick={() => {
+                try {
+                  localStorage.removeItem('skyisl_save');
+                } catch {
+                  // ignore
+                }
+                setEngineSession((s) => s + 1);
+              }}
+            >
+              <span className="goIc" aria-hidden="true">🗑</span>
+              <span>ล้างเซฟแล้วเริ่มใหม่</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Home Overlay */}
-      {homeVisible && hud && (
+      {!engineError && homeVisible && hud && (
         <div id="home">
           <h1>⛩ สำนักเซียนลอยฟ้า</h1>
           <div className="sub">รับศิษย์ ปลุกสายพลัง สุ่มยุทธภัณฑ์ พัฒนาสำนัก และรุมล่าบอสบนหมู่เกาะอสูร</div>
