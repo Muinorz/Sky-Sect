@@ -429,7 +429,7 @@ export class WorldState {
         !!this.strm[k] ||
         !!this.grid[k] ||
         Math.hypot(t.x - this.FX, t.z - this.FZ) < 1.38 ||
-        Math.hypot(t.x - this.BX, t.z - this.BZ) < 0.72;
+        Math.hypot(t.x - this.BX, t.z - this.BZ) < 1.15;
       t.props.visible = !blocked;
     }
   }
@@ -2761,7 +2761,7 @@ export class WorldState {
       const questNeedType =
         qKind === 'wood' ? 0 : qKind === 'stone' ? 1 : qKind === 'herb' ? 2 : qKind === 'water' ? 4 : -1;
       const affinityBias = (nType: number): number =>
-        (nType === questNeedType ? -45 : 0) + (v.sx?.ln === 5 && nType === 2 ? -1.5 : 0);
+        (nType === questNeedType ? -1000 : 0) + (v.sx?.ln === 5 && nType === 2 ? -1.5 : 0);
       const list = this.nodes
         .concat(this.bl.filter((b) => b.node).map((b) => b.node!))
         .filter((n) => n.hp > 0 && (n.t === 2 || n.t === questNeedType || have[n.t] < this.capR))

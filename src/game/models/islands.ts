@@ -227,18 +227,18 @@ export function buildTileMesh(
   if (onStreet) {
     const stoneCols = [0xc4bba6, 0xb6ad98, 0xcfc6b2];
     if (mi === 0 && mj === 0) {
-      const hub = mkMesh(gCyl(0.24, 0.26, 0.014, 8), 0xcbc2ae, 0, 0.009, 0, props, 0, {
+      const hub = mkMesh(gCyl(0.21, 0.225, 0.016, 8), 0xcbc2ae, 0, 0.01, 0, props, 0, {
         roughness: 0.88,
         tex: 'stone',
       });
       hub.castShadow = false;
       for (const [sx, sz] of [
-        [0.32, 0],
-        [-0.32, 0],
-        [0, 0.32],
-        [0, -0.32],
+        [0.34, 0],
+        [-0.34, 0],
+        [0, 0.34],
+        [0, -0.34],
       ]) {
-        const arm = mkMesh(gBox(0.18, 0.012, 0.18), pick(stoneCols), sx, 0.008, sz, props, 0, {
+        const arm = mkMesh(gBox(0.17, 0.012, 0.17), pick(stoneCols), sx, 0.008, sz, props, 0, {
           roughness: 0.9,
           tex: 'stone',
         });
@@ -246,13 +246,13 @@ export function buildTileMesh(
       }
     } else {
       for (let s = -1; s <= 1; s++) {
-        const px = mi === 0 ? (s & 1) * 0.04 : s * 0.3;
-        const pz = mj === 0 ? (s & 1) * 0.04 : s * 0.3;
+        const px = mi === 0 ? (s & 1) * 0.04 : s * 0.31;
+        const pz = mj === 0 ? (s & 1) * 0.04 : s * 0.31;
         const st = mkMesh(
-          gBox(mi === 0 ? 0.3 : 0.24, 0.012, mj === 0 ? 0.3 : 0.24),
+          gBox(mi === 0 ? 0.24 : 0.22, 0.012, mj === 0 ? 0.24 : 0.22),
           pick(stoneCols),
           px,
-          0.008 + (s + 1) * 0.003,
+          0.008 + (s + 1) * 0.004,
           pz,
           props,
           0,
@@ -602,7 +602,7 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   plazaTerrace.castShadow = false;
 
   // Embedded multi-ritual Dao & spirit rune rings carved into the jade plaza floor
-  const outerRune = mkMesh(gTorus(1.14, 0.014, 4, 32), 0xb8964c, FX, 0.034, FZ, group, 0x3b2c0c, {
+  const outerRune = mkMesh(gTorus(1.14, 0.014, 4, 32), 0xb8964c, FX, 0.025, FZ, group, 0x3b2c0c, {
     roughness: 0.35,
     metalness: 0.65,
     tex: 'none',
@@ -610,7 +610,7 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   outerRune.rotation.x = Math.PI / 2;
   outerRune.castShadow = false;
 
-  const midRune = mkMesh(gTorus(0.76, 0.012, 4, 24), 0x4fd2be, FX, 0.035, FZ, group, 0x104c46, {
+  const midRune = mkMesh(gTorus(0.76, 0.012, 4, 24), 0x4fd2be, FX, 0.026, FZ, group, 0x104c46, {
     roughness: 0.25,
     metalness: 0.45,
     tex: 'none',
@@ -693,7 +693,7 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   });
   ring.rotation.x = Math.PI / 2;
 
-  const str = mkMesh(gBox(1.75, 0.016, 0.36), 0x3ec6ff, FX - 1.15, 0.042, FZ, group, 0x0c5b80, {
+  const str = mkMesh(gBox(1.46, 0.016, 0.36), 0x3ec6ff, FX - 1.29, 0.048, FZ, group, 0x0c5b80, {
     roughness: 0.12,
     metalness: 0.2,
     clearcoat: 0.85,
@@ -1456,13 +1456,13 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
     seg.receiveShadow = true;
   }
 
-  // Dim ancient etched battle rune lines across the worn floor (staggered in Y to avoid cross overlap)
+  // Dim ancient etched battle rune lines across the worn floor (raised cleanly above tilted flagstones)
   const crackLineOpts = { emissiveIntensity: 0.42, roughness: 0.65, metalness: 0.18, tex: 'none' as const };
-  mkMesh(gBox(4.7, 0.008, 0.042), 0x7c4a2e, 0, 0.372, 0, root, 0x9c461c, crackLineOpts);
-  mkMesh(gBox(0.042, 0.008, 4.7), 0x7c4a2e, 0, 0.376, 0, root, 0x9c461c, crackLineOpts);
+  mkMesh(gBox(4.7, 0.008, 0.042), 0x7c4a2e, 0, 0.382, 0, root, 0x9c461c, crackLineOpts);
+  mkMesh(gBox(0.042, 0.008, 4.7), 0x7c4a2e, 0, 0.387, 0, root, 0x9c461c, crackLineOpts);
 
   // Flush cracked center Martial Seal ring & fractured octagonal inner seal
-  const centerRing = mkMesh(gTorus(1.22, 0.042, 4, 24), 0xc46b38, 0, 0.374, 0, root, 0xb84a18, {
+  const centerRing = mkMesh(gTorus(1.22, 0.042, 4, 24), 0xc46b38, 0, 0.385, 0, root, 0xb84a18, {
     emissiveIntensity: 0.52,
     roughness: 0.55,
     metalness: 0.25,
@@ -1470,7 +1470,7 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
     unique: true,
   });
   centerRing.rotation.x = Math.PI / 2;
-  const innerSqRing = mkMesh(gTorus(0.7, 0.028, 4, 8), 0x8f6b46, 0, 0.377, 0, root, 0x8a4218, {
+  const innerSqRing = mkMesh(gTorus(0.7, 0.028, 4, 8), 0x8f6b46, 0, 0.39, 0, root, 0x8a4218, {
     emissiveIntensity: 0.46,
     roughness: 0.58,
     metalness: 0.35,

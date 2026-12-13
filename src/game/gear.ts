@@ -43,7 +43,15 @@ export const SEAL_TIER_COLOR: Record<SealTier, string> = {
   pity: '#ffe27a',
 };
 
-export const FORGE_PITY_MAX = 10;
+export const FORGE_PITY_MAX = 20;
+
+export const FORGE_COSTS = {
+  coin1: 200,
+  coin5: 950,
+  coin10: 1800,
+  ess1: 12,
+  ess10: 108,
+} as const;
 
 export interface ForgeElementDef {
   id: ForgeElement;
@@ -1929,8 +1937,8 @@ export const LINEAGE_ARMOR_ELEMENT: Record<number, ForgeElement | undefined> = {
 };
 
 export const FORGE_RARITY_RATES = {
-  normal: [0, 0.45, 0.4, 0.15] as const,
-  premium: [0, 0.15, 0.5, 0.35] as const,
+  normal: [0.35, 0.45, 0.16, 0.04] as const,
+  premium: [0, 0.32, 0.48, 0.2] as const,
 };
 
 let seq = 1;
@@ -1971,8 +1979,8 @@ export function computeGearStats(opts: {
   element?: ForgeElement;
 }): number[] {
   const lv = Math.max(1, opts.lv || 1);
-  const rarityMul = [1.0, 1.72, 2.85, 4.65][opts.rarity];
-  const lvMul = 1 + (lv - 1) * 0.28;
+  const rarityMul = [1.0, 2.05, 3.85, 6.9][opts.rarity];
+  const lvMul = 1 + (lv - 1) * 0.36;
   const scale = rarityMul * lvMul;
 
   if (opts.slot === 'weapon') {
@@ -2180,11 +2188,11 @@ export function getGearUpgradeCost(item: GearItem, slot: GearSlot): GearUpgradeC
   const willPromote = nextRarity > item.rarity;
   const slotMul = slot === 'weapon' ? 1.25 : slot === 'armor' ? 1.12 : slot === 'helm' ? 1.0 : slot === 'bracelet' ? 1.0 : 0.95;
 
-  const gems = Math.round((16 + nextLv * 14 + nextLv * nextLv * 2.2) * slotMul);
-  const b = Math.max(1, Math.round((1 + Math.min(nextLv, 10) * 1.1) * slotMul));
-  const h = nextLv >= 4 ? Math.max(1, Math.round((nextLv - 3) * 1.15 * slotMul)) : 0;
-  const d = nextLv >= 7 ? Math.max(1, Math.round((nextLv - 6) * 1.1 * slotMul)) : 0;
-  const es = nextLv >= 10 ? Math.max(1, Math.floor((nextLv - 8) / 2)) : 0;
+  const gems = Math.round((24 + nextLv * 18 + nextLv * nextLv * 2.8) * slotMul);
+  const b = Math.max(1, Math.round((2 + Math.min(nextLv, 10) * 1.35) * slotMul));
+  const h = nextLv >= 4 ? Math.max(1, Math.round((nextLv - 3) * 1.35 * slotMul)) : 0;
+  const d = nextLv >= 7 ? Math.max(1, Math.round((nextLv - 6) * 1.25 * slotMul)) : 0;
+  const es = nextLv >= 10 ? Math.max(1, Math.floor((nextLv - 7) / 2)) : 0;
 
   return {
     nextLv,
@@ -2267,8 +2275,9 @@ export function awakenSealedWeapon(
     rarity = 3;
   } else {
     const rates = sealTier === 'essence' ? FORGE_RARITY_RATES.premium : FORGE_RARITY_RATES.normal;
-    const r1 = rates[1];
-    const r2 = rates[2];
+    const nonCommonTotal = Math.max(0.01, rates[1] + rates[2] + rates[3]);
+    const r1 = rates[1] / nonCommonTotal;
+    const r2 = rates[2] / nonCommonTotal;
     rarity = rRoll < r1 ? 1 : rRoll < r1 + r2 ? 2 : 3;
   }
 
@@ -2417,10 +2426,10 @@ export function gearScore(item: GearItem): number {
 
 export function gearSalvageValue(item: GearItem): number {
   if (item.sealed) {
-    const base = item.sealTier === 'pity' ? 240 : item.sealTier === 'essence' ? 120 : 62;
-    return base + (item.lv || 1) * 8;
+    const base = item.sealTier === 'pity' ? 200 : item.sealTier === 'essence' ? 100 : 50;
+    return base + (item.lv || 1) * 4;
   }
-  return [22, 48, 105, 240][item.rarity] + (item.lv || 1) * 8;
+  return [15, 38, 85, 195][item.rarity] + (item.lv || 1) * 4;
 }
 
 export function canEquipGear(d: DiscipleData, item: GearItem): { ok: boolean; reason?: string } {

@@ -35,6 +35,7 @@ import {
   canEquipGear,
   effStats,
   ensureDiscipleGear,
+  FORGE_COSTS,
   FORGE_ELEMENTS,
   FORGE_PITY_MAX,
   GEAR_RARITY_NAME,
@@ -265,6 +266,7 @@ export class SectSystem {
   public v: 0 | 1 | 2 = 0; // 0 = Sky Sect, 1 = Monster Island, 2 = Eternal Arena Island
   public vi = 0; // active monster zone 0..3
   public q = 1; // pending recruit queue
+  private qRefillSec = 0;
   public cps = 0;
   public tn = 0;
   public FAR = 0;
@@ -612,6 +614,70 @@ export class SectSystem {
       this.cb.pop(v.m.position.x, v.m.position.z, `🌟 ${d.name}${lnTxt}`);
     }
     return d;
+  }
+
+  public resetForNewGame(): void {
+    this.st = {
+      es: 0,
+      pol: 2,
+      un: 1,
+      m: [1, 1, 1, 1],
+      au: [0, 1, 1, 0],
+      dis: [],
+      sd: [],
+      k: [0, 0, 0, 0],
+      mat: { b: 0, h: 0, d: 0 },
+      eqInv: [],
+      buildQueue: [],
+      pendingRecruits: [],
+      v3: 1,
+      raid: 1,
+      v6: 1,
+      v5: 1,
+      v4: 1,
+      keep: 0,
+      wt: 0,
+      asc: 0,
+      tower: {
+        ...defaultTowerState(),
+        squadIndices: [],
+      },
+    };
+    this.q = 1;
+    this.qRefillSec = 0;
+    this.W_ = {};
+    this.ceremonyQueue = [];
+    this.ceremonyActiveV = null;
+    if (this.MG.au) {
+      this.MG.remove(this.MG.au);
+      this.MG.au = undefined;
+    }
+    for (let i = 0; i < this.IS.length; i++) {
+      const x = Math.min(i, 3);
+      const n = Math.max(0, i - 3);
+      this.IS[i].gv = [3.5, 7, 13, 24][x] * Math.pow(1.5, n);
+      this.IS[i].ess = [2, 5, 12, 30][x] * Math.pow(1.85, n);
+      this.IS[i].co = [55, 130, 270, 540][x] * Math.pow(1.85, n);
+      this.st.m[i] = 1;
+      this.st.k[i] = 0;
+      this.bossHP[i]?.forEach((b) => {
+        b.hp = this.IS[i].hp;
+        b.rs = 0;
+      });
+      this.MN[i]?.forEach((m) => {
+        m.hp = m.mh;
+        m.rs = 0;
+      });
+      if (this.bms[i]) this.bms[i].visible = i < 1;
+    }
+    for (const m of this.mnm) {
+      const b = m.children[0] as THREE.Mesh | undefined;
+      if (b && b.material) (b.material as THREE.MeshStandardMaterial).emissive.setHex(0);
+    }
+    for (const m of this.bms) {
+      const b = m.children[0] as THREE.Mesh | undefined;
+      if (b && b.material) (b.material as THREE.MeshStandardMaterial).emissive.setHex(0);
+    }
   }
 
   private pickClearSectRiftPair(
@@ -2558,7 +2624,7 @@ export class SectSystem {
       this.BL(37)
     );
   public pc = (d: DiscipleData) =>
-    Math.ceil(30 * (d.t + 1) * (1 - this.pdisc()));
+    Math.ceil(55 * (d.t + 1) * (1 - this.pdisc()));
 
   public maxHpOf(d: DiscipleData): number {
     return Math.max(1, Math.round(effStats(d)[0] * this.getTowerBonus().statMul));
@@ -2622,7 +2688,7 @@ export class SectSystem {
   }
 
   public getMatSellUnitPrice(key: 'b' | 'h' | 'd'): number {
-    const base = key === 'b' ? 3 : key === 'h' ? 8 : 18;
+    const base = key === 'b' ? 2 : key === 'h' ? 6 : 14;
     return Math.max(1, Math.round(base * this.getMarketBonus()));
   }
 
@@ -2892,39 +2958,39 @@ export class SectSystem {
   public gachaPull(mode: 'coin1' | 'coin5' | 'coin10' | 'ess1' | 'ess10'): GearItem[] | null {
     const gems = this.cb.getGems();
     if (mode === 'coin1') {
-      if (gems < 80) {
-        this.cb.toast('🪙 เหรียญไม่พอ (ต้องใช้ 80 🪙)');
+      if (gems < FORGE_COSTS.coin1) {
+        this.cb.toast(`🪙 เหรียญไม่พอ (ต้องใช้ ${FORGE_COSTS.coin1.toLocaleString('en')} 🪙)`);
         return null;
       }
-      this.cb.addGems(-80);
+      this.cb.addGems(-FORGE_COSTS.coin1);
     } else if (mode === 'coin5') {
-      if (gems < 360) {
-        this.cb.toast('🪙 เหรียญไม่พอ (ต้องใช้ 360 🪙)');
+      if (gems < FORGE_COSTS.coin5) {
+        this.cb.toast(`🪙 เหรียญไม่พอ (ต้องใช้ ${FORGE_COSTS.coin5.toLocaleString('en')} 🪙)`);
         return null;
       }
-      this.cb.addGems(-360);
+      this.cb.addGems(-FORGE_COSTS.coin5);
     } else if (mode === 'coin10') {
-      if (gems < 700) {
-        this.cb.toast('🪙 เหรียญไม่พอ (ต้องใช้ 700 🪙)');
+      if (gems < FORGE_COSTS.coin10) {
+        this.cb.toast(`🪙 เหรียญไม่พอ (ต้องใช้ ${FORGE_COSTS.coin10.toLocaleString('en')} 🪙)`);
         return null;
       }
-      this.cb.addGems(-700);
+      this.cb.addGems(-FORGE_COSTS.coin10);
     } else if (mode === 'ess10') {
-      if (this.st.es < 45) {
-        this.cb.toast('🔮 แก่นอสูรไม่พอ (ต้องใช้ 45 🔮)');
+      if (this.st.es < FORGE_COSTS.ess10) {
+        this.cb.toast(`🔮 แก่นอสูรไม่พอ (ต้องใช้ ${FORGE_COSTS.ess10} 🔮)`);
         return null;
       }
-      this.st.es -= 45;
+      this.st.es -= FORGE_COSTS.ess10;
     } else {
-      if (this.st.es < 5) {
-        this.cb.toast('🔮 แก่นอสูรไม่พอ (ต้องใช้ 5 🔮)');
+      if (this.st.es < FORGE_COSTS.ess1) {
+        this.cb.toast(`🔮 แก่นอสูรไม่พอ (ต้องใช้ ${FORGE_COSTS.ess1} 🔮)`);
         return null;
       }
-      this.st.es -= 5;
+      this.st.es -= FORGE_COSTS.ess1;
     }
 
     const forge = this.getForgeState();
-    const sectPower = 1 + this.world.stage + (this.st.wt || 0) * 2 + Math.floor(this.BL(38) / 3);
+    const sectPower = 1 + this.world.stage * 2 + (this.st.wt || 0) * 3 + Math.floor(this.BL(38) / 2);
     const count = mode === 'coin10' || mode === 'ess10' ? 10 : mode === 'coin5' ? 5 : 1;
     const isEss = mode === 'ess1' || mode === 'ess10';
     const tier = isEss ? 'premium' : 'normal';
@@ -3339,7 +3405,7 @@ export class SectSystem {
 
     // Any weapon without lineage (defensive fallback)
     for (const it of pulledInInv) {
-      if (it.ln == null || it.ln < 0 || it.ln > 4) {
+      if (it.ln == null || it.ln < 0 || it.ln > 5) {
         if (it.rarity === 0) sellIds.push(it.id);
       }
     }
@@ -3503,13 +3569,13 @@ export class SectSystem {
       n: zoneTitle(i),
       p: ZP(i),
       req: Math.round([40, 150, 400, 900][x] * Math.pow(2.2, n)),
-      hp: 18000 * Math.pow(6, i),
-      atk: 82 * Math.pow(3.35, i),
-      mhp: 620 * Math.pow(6, i),
-      matk: 36 * Math.pow(3.35, i),
-      gv: [5, 10, 18, 34][x] * Math.pow(1.5, n) * this.WTF(),
+      hp: 42000 * Math.pow(6, i),
+      atk: 74 * Math.pow(3.35, i),
+      mhp: 1600 * Math.pow(6, i),
+      matk: 31 * Math.pow(3.35, i),
+      gv: [3.5, 7, 13, 24][x] * Math.pow(1.5, n) * this.WTF(),
       ess: [2, 5, 12, 30][x] * Math.pow(1.85, n) * this.WTF(),
-      co: [35, 85, 180, 360][x] * Math.pow(1.85, n) * this.WTF(),
+      co: [55, 130, 270, 540][x] * Math.pow(1.85, n) * this.WTF(),
       u: [0, 5, 20, 60][x] * Math.pow(2, n),
       c: ZCOLS[i % ZCOLS.length],
     };
@@ -7968,8 +8034,12 @@ export class SectSystem {
     const prev = q.cur;
     q.cur = Math.min(q.target, q.cur + delta);
     if (prev < q.target && q.cur >= q.target) {
-      this.cb.pop(v.m.position.x, v.m.position.z, '✅ ภารกิจครบ! พร้อมเลื่อนระดับ');
-      this.grantDiscipleExp(v, 0);
+      const questBonusExp =
+        d.lv < 10
+          ? Math.round(getDiscipleExpNeed(d.lv) * 0.72)
+          : Math.min(350, Math.round(getDiscipleExpNeed(d.lv) * 0.16));
+      this.cb.pop(v.m.position.x, v.m.position.z, `✅ ภารกิจครบ! +${questBonusExp} EXP`);
+      this.grantDiscipleExp(v, questBonusExp);
     }
   }
 
@@ -8029,11 +8099,11 @@ export class SectSystem {
     const mult = (1 + 0.05 * el + 0.1 * gf(this.BL(37)) + 0.08 * (this.st.tomb || 0)) * this.dq();
     const tierMul = 1 + 0.1 * Math.max(0, d.t || 0);
     let baseExp = 0;
-    if (kind === 'gather') baseExp = isNovice ? 6 : 4.5;
-    else if (kind === 'deliver') baseExp = (isNovice ? 10 : 7) + Math.min(5, amount * 1.4);
-    else if (kind === 'farm') baseExp = isNovice ? 11 : 8;
-    else if (kind === 'buildTick') baseExp = isNovice ? 2.2 : 1.6;
-    else if (kind === 'build') baseExp = isNovice ? 18 : 13;
+    if (kind === 'gather') baseExp = isNovice ? 3.0 : 1.1;
+    else if (kind === 'deliver') baseExp = (isNovice ? 4.5 : 1.8) + Math.min(2.2, amount * 0.55);
+    else if (kind === 'farm') baseExp = isNovice ? 4.5 : 2.0;
+    else if (kind === 'buildTick') baseExp = isNovice ? 0.9 : 0.35;
+    else if (kind === 'build') baseExp = isNovice ? 7.0 : 2.8;
 
     const mapResKind = (rt?: number): DiscipleQuestKind | null => {
       if (rt === 0) return 'wood';
@@ -8155,10 +8225,10 @@ export class SectSystem {
         (0.85 + 0.15 * Math.min(5, this.tn)) *
         (this.fz > 0 ? 1.5 : 1) *
         stewardCoinMul;
-      this.cps = ((7.5 + 2.6 * (fL - 1)) * fk) / (this.fz > 0 ? 15 : 30);
+      this.cps = ((5.5 + 2.0 * (fL - 1)) * fk) / (this.fz > 0 ? 15 : 30);
       if (this.fH >= 30) {
         this.fH -= 30;
-        const amt = Math.round((5 + Math.random() * 4.5 + 2.6 * (fL - 1)) * fk);
+        const amt = Math.round((3.8 + Math.random() * 3.2 + 2.0 * (fL - 1)) * fk);
         this.cb.addGems(amt);
         const b = this.world.bl.find((x) => x.t === 35 && !x.dead);
         if (b) this.cb.pop(b.x, b.z, `+🪙${amt}`);
@@ -8169,15 +8239,15 @@ export class SectSystem {
     let got = 0;
     if (m.b > rsv('b')) {
       const n = m.b - rsv('b');
-      const c = Math.round(n * 1.8 * bonus);
+      const c = Math.round(n * 1.2 * bonus);
       this.useB(n);
       this.cb.addGems(c);
       got += c;
     }
     if (mL) {
       for (const [k, v] of [
-        ['h', 5],
-        ['d', 11],
+        ['h', 3.5],
+        ['d', 8],
       ] as [keyof SectState['mat'], number][]) {
         if ((m[k] || 0) > rsv(k)) {
           const n = (m[k] || 0) - rsv(k);
@@ -8254,7 +8324,7 @@ export class SectSystem {
     this.st.dis.splice(i, 1);
     this.st.tomb = (this.st.tomb || 0) + (c.sx && c.sx.t >= 4 ? 2 : 1);
     this.st.asc = (this.st.asc || 0) + 1;
-    this.q = Math.min(3, this.q + 1);
+    this.q = Math.min(2, this.q + 1);
     this.cb.toast(
       `🪦 ศิลาจารึกเซียน! EXP +${8 * this.st.tomb}% · 🪙/ดรอป +${Math.round((this.gmul() - 1) * 100)}% ถาวร (${this.st.asc % 5}/5 สู่โลกถัดไป)`
     );
@@ -8394,7 +8464,7 @@ export class SectSystem {
                 this.fz = 30;
                 this.fzW = 0;
                 this.cb.pop(b35.x, b35.z, '🌱 โรยปุ๋ย! เก็บเกี่ยวไว ×2 · 🪙×1.5');
-                this.onDiscipleChore(v, 'farm', 2);
+                this.onDiscipleChore(v, 'farm', 2, 2);
               }
               fzDrop(v);
               v.fT = rnd(8, 14);
@@ -8586,7 +8656,7 @@ export class SectSystem {
       if (Math.random() < dt * 6) this.world.fx.burst(p.x + rnd(-0.4, 0.4), 0.3, p.z + rnd(-0.4, 0.4), AC, 1, 1, 0.06);
       if (!v.br) v.br = { k: 'sit', x: p.x, z: p.z, t: 0, d: 999, to: 12, o: 0 };
       if (D.t <= 0) {
-        const gain = Math.round(d.lv * 18 + 25);
+        const gain = Math.round(Math.min(160, d.lv * 5 + 18));
         this.grantDiscipleExp(v, gain);
         d.jb = 3;
         d.dao = null;
@@ -8937,7 +9007,7 @@ export class SectSystem {
           v._personalGather = null;
           v.zp = null;
           this.world.attachPersonalCarry(v, 'wood');
-          this.onDiscipleChore(v, 'gather', 1);
+          this.onDiscipleChore(v, 'gather', 1, 0);
           const hSpot = this.world.sideSpot(hx, hz, p, 0.56, v);
           ob.ex = hSpot.x;
           ob.ez = hSpot.z;
@@ -9038,7 +9108,7 @@ export class SectSystem {
         v._personalGather = null;
         v.zp = null;
         this.world.attachPersonalCarry(v, 'stone');
-        this.onDiscipleChore(v, 'gather', 1);
+        this.onDiscipleChore(v, 'gather', 1, 1);
         ob.step = 'house';
         ob.sub = 0;
         ob.t = 0;
@@ -9275,7 +9345,7 @@ export class SectSystem {
           v._personalGather = null;
           v.zp = null;
           this.world.attachPersonalCarry(v, 'wood');
-          this.onDiscipleChore(v, 'gather', 1);
+          this.onDiscipleChore(v, 'gather', 1, 0);
           const hSpot = this.world.sideSpot(hx, hz, p, 0.56, v);
           hu.ex = hSpot.x;
           hu.ez = hSpot.z;
@@ -9375,7 +9445,7 @@ export class SectSystem {
         v._personalGather = null;
         v.zp = null;
         this.world.attachPersonalCarry(v, 'stone');
-        this.onDiscipleChore(v, 'gather', 1);
+        this.onDiscipleChore(v, 'gather', 1, 1);
         hu.step = 'build';
         hu.sub = 0;
         hu.t = 0;
@@ -9561,7 +9631,7 @@ export class SectSystem {
     });
 
     for (const [k, cond] of [
-      [5, this.el_().some((v, i) => i >= 2 && v.sx && v.sx.ln >= 0)],
+      [5, this.el_().some((v) => v.sx && v.sx.ln >= 0)],
       [10, this.st.un >= 2],
       [15, this.st.un >= 3],
       [20, this.st.un >= 4],
@@ -9708,18 +9778,21 @@ export class SectSystem {
       const trBonus =
         d.st === 'home' && v.tr && v.tr.t > 0
           ? d.ln < 0
-            ? 2.6
+            ? 1.35
             : d.ln === 5
-            ? 1.6
-            : 1.15
+            ? 1.18
+            : 1.08
           : d.st === 'home' && d.ln < 0 && (v.job || v.task || v.fe || v.pk?.td)
-          ? 1.5
+          ? 1.2
           : d.st === 'home' && d.ln === 5 && (v.job || v.task || v.fe || v.pk?.td)
-          ? 1.4
+          ? 1.12
           : 1;
+      const isSectTraining = d.st !== 'raid';
+      const baseTickExp = isSectTraining ? 0.022 : 0.075;
+      const wisScale = isSectTraining ? 1 + Math.min(1.2, es[4] * 0.015) : 1 + es[4] * 0.03;
       const expGain =
-        0.12 *
-        (1 + es[4] * 0.03) *
+        baseTickExp *
+        wisScale *
         tierExpMul *
         mult *
         trBonus *
@@ -9730,12 +9803,12 @@ export class SectSystem {
           : d.st === 'heal'
           ? 0.45
           : this.st.rest
-          ? 1.5
+          ? 1.25
           : 1);
       this.grantDiscipleExp(v, expGain);
 
       if (d.st === 'home' && d.ln === 4) bx += es[5] * 0.1 * (this.st.pol === 0 ? 1.5 : 1);
-      if (d.st === 'home' && d.ln === 1) this.cb.addGems(0.2);
+      if (d.st === 'home' && d.ln === 1) this.cb.addGems(0.14);
       if (d.st === 'raid') on[d.isl].push(v);
     });
 
@@ -9767,7 +9840,7 @@ export class SectSystem {
         }
       });
       if (!mn.length && !bs.length) {
-        a.forEach((v) => this.grantDiscipleExp(v, 0.2 * (1 + 0.08 * Math.max(0, v.sx!.t || 0)) * mult));
+        a.forEach((v) => this.grantDiscipleExp(v, 0.12 * (1 + 0.08 * Math.max(0, v.sx!.t || 0)) * mult));
       }
 
       let totalRestored = 0;
@@ -9790,7 +9863,7 @@ export class SectSystem {
     });
 
     if (this.st.rest) {
-      this.cb.addGems(0.3 * this.world.vs.filter((v) => v.sx && v.sx.st === 'home').length);
+      this.cb.addGems(0.2 * this.world.vs.filter((v) => v.sx && v.sx.st === 'home').length);
       if (this.sectCP() >= (this.st.need || 0)) {
         this.st.rest = 0;
         this.cb.toast('⚔️ ตบะถึงเกณฑ์แล้ว ยกทัพกลับไปปราบบอส!');
@@ -9808,8 +9881,8 @@ export class SectSystem {
           delete this.W_[i];
           return;
         }
-        if (++w.t >= 60) {
-          if (w.hp - bo.hp < 0.1 * this.IS[i].hp * this.st.m[i]) why = 'บอส' + this.IS[i].n + 'แกร่งเกินไป';
+        if (++w.t >= 95) {
+          if (w.hp - bo.hp < 0.04 * this.IS[i].hp * this.st.m[i]) why = 'บอส' + this.IS[i].n + 'แกร่งเกินไป';
           delete this.W_[i];
         }
       });
@@ -9832,10 +9905,14 @@ export class SectSystem {
       })
     );
     const bookedCount = this.world.vs.length + this.getPendingRecruitCount();
-    if (this.q < 3 && bookedCount + this.q < this.world.totalPopCap + 1 && Math.random() < 0.25) {
-      this.q++;
+    if (this.q < 1 && bookedCount < this.world.totalPopCap) {
+      if (++this.qRefillSec >= 120) {
+        this.qRefillSec = 0;
+        this.q++;
+      }
+    } else {
+      this.qRefillSec = 0;
     }
-    if (this.st.au[2] && this.st.es >= 3 * (this.world.stage + 1)) this.expand(true);
     this.cb.onUiSync();
   }
 
@@ -9862,7 +9939,7 @@ export class SectSystem {
     for (const rv of this.world.vs) {
       if (rv.sx && rv.sx.st === 'raid' && rv.sx.isl === i && !rv.sx.ko) {
         this.advanceDiscipleQuest(rv, 'boss', 1, i);
-        this.grantDiscipleExp(rv, 16 * (i + 1) * this.getExpMult());
+        this.grantDiscipleExp(rv, 14 * (i + 1) * this.getExpMult());
       }
     }
     const matTxt = `+${bDrop}🦴 +${hDrop}🐺${dDrop > 0 ? ` +${dDrop}🧪` : ''}`;
@@ -10026,7 +10103,7 @@ export class SectSystem {
       let pk = 0;
       const onMinionKill = (mIdx: number) => {
         pk++;
-        this.grantDiscipleExp(v, 5 * (i + 1) * (1 + 0.08 * Math.max(0, d.t || 0)));
+        this.grantDiscipleExp(v, 3.5 * (i + 1) * (1 + 0.08 * Math.max(0, d.t || 0)));
         this.advanceDiscipleQuest(v, 'kill', 1, i);
         const boneAmt = i === 0 ? 2 : 1;
         this.st.mat.b += boneAmt;
@@ -10056,9 +10133,9 @@ export class SectSystem {
         }
       };
 
-      const hx = (0.75 + i * 1.1) * (1 + 0.08 * Math.max(0, d.t || 0)) * mult * 0.14 * (d.bf ? (d.bf.k === 2 ? 1.25 : 1) * (d.bf.cam ? 1.15 : 1) : 1);
+      const hx = (0.75 + i * 1.1) * (1 + 0.08 * Math.max(0, d.t || 0)) * mult * 0.1 * (d.bf ? (d.bf.k === 2 ? 1.25 : 1) * (d.bf.cam ? 1.15 : 1) : 1);
       this.grantDiscipleExp(v, hx);
-      this.cb.addGems(gv * 0.012 * this.gmul());
+      this.cb.addGems(gv * 0.008 * this.gmul());
       if (Math.random() < 0.06 * this.dmul()) {
         const q_ = Math.random();
         if (q_ < 0.5) {
@@ -10180,8 +10257,8 @@ export class SectSystem {
           dmgStyle
         );
       }
-      this.grantDiscipleExp(v, (1.2 + i * 1.4) * (1 + 0.08 * Math.max(0, d.t || 0)) * mult * 0.14);
-      this.cb.addGems(gv * 0.018 * this.gmul());
+      this.grantDiscipleExp(v, (1.2 + i * 1.4) * (1 + 0.08 * Math.max(0, d.t || 0)) * mult * 0.1);
+      this.cb.addGems(gv * 0.012 * this.gmul());
 
       if (this.bossHP[i].every((b) => b.hp <= 0 && b.rs === 0)) {
         this.handleBossDefeated(i);

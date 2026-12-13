@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { LN } from '../game/constants';
 import {
+  FORGE_COSTS,
   FORGE_ELEMENTS,
   FORGE_ELEMENT_MAP,
   FORGE_PITY_MAX,
@@ -396,19 +397,19 @@ export function GearModal({
 
   const handleForge = (mode: ForgePullMode) => {
     if (isForging) return;
-    if (mode === 'coin1' && engine.gems < 80) {
+    if (mode === 'coin1' && engine.gems < FORGE_COSTS.coin1) {
       engine.gachaPull(mode);
       return;
     }
-    if (mode === 'coin10' && engine.gems < 700) {
+    if (mode === 'coin10' && engine.gems < FORGE_COSTS.coin10) {
       engine.gachaPull(mode);
       return;
     }
-    if (mode === 'ess1' && st.es < 5) {
+    if (mode === 'ess1' && st.es < FORGE_COSTS.ess1) {
       engine.gachaPull(mode);
       return;
     }
-    if (mode === 'ess10' && st.es < 45) {
+    if (mode === 'ess10' && st.es < FORGE_COSTS.ess10) {
       engine.gachaPull(mode);
       return;
     }
@@ -855,7 +856,7 @@ export function GearModal({
                   <div className="forgeBannerDesc">
                     {isForging
                       ? 'แตะที่เตาหลอมเพื่อเปิดผลสุ่มทันที'
-                      : 'สุ่มอาวุธเฉพาะสายหลากสไตล์ เปิดเผยระดับ [วิญญาณ / ล้ำค่า / เซียน] และค่าพลังทันที — ใส่อาวุธดีสุดหรือขายชิ้นที่อ่อนกว่าได้ครบจบในหน้าเดียว'}
+                      : 'สุ่มอาวุธเฉพาะสายหลากสไตล์ เปิดเผยระดับ [ธรรมดา / วิญญาณ / ล้ำค่า / เซียน] และค่าพลังทันที — ใส่อาวุธดีสุดหรือขายชิ้นที่อ่อนกว่าได้ครบจบในหน้าเดียว'}
                   </div>
 
                   <div className="forgePityRow">
@@ -883,48 +884,59 @@ export function GearModal({
               <div className="forgeRitualRow isFour">
                 <button
                   type="button"
-                  className={`forgeRitualBtn${gems < 80 ? ' isLow' : ''}`}
+                  className={`forgeRitualBtn${gems < FORGE_COSTS.coin1 ? ' isLow' : ''}`}
                   disabled={isForging}
                   onClick={() => handleForge('coin1')}
                 >
                   <span className="forgeRitualTitle">สุ่ม 1 กล่อง</span>
-                  <span className="forgeRitualCost">80 🪙</span>
+                  <span className="forgeRitualCost">{FORGE_COSTS.coin1.toLocaleString('en')} 🪙</span>
                 </button>
 
                 <button
                   type="button"
-                  className={`forgeRitualBtn isFeatured${gems < 700 ? ' isLow' : ''}`}
+                  className={`forgeRitualBtn isFeatured${gems < FORGE_COSTS.coin10 ? ' isLow' : ''}`}
                   disabled={isForging}
                   onClick={() => handleForge('coin10')}
                 >
                   <span className="forgeRitualTitle">สุ่ม 10 กล่อง</span>
-                  <span className="forgeRitualCost">700 🪙 · ประหยัด 100</span>
+                  <span className="forgeRitualCost">
+                    {FORGE_COSTS.coin10.toLocaleString('en')} 🪙 · ประหยัด{' '}
+                    {(FORGE_COSTS.coin1 * 10 - FORGE_COSTS.coin10).toLocaleString('en')}
+                  </span>
                 </button>
 
                 <button
                   type="button"
-                  className={`forgeRitualBtn isImperial${ess < 5 ? ' isLow' : ''}`}
+                  className={`forgeRitualBtn isImperial${ess < FORGE_COSTS.ess1 ? ' isLow' : ''}`}
                   disabled={isForging}
                   onClick={() => handleForge('ess1')}
                 >
                   <span className="forgeRitualTitle">หลอมแก่น ×1</span>
-                  <span className="forgeRitualCost">5 🔮 · ล้ำค่า/เซียนสูง</span>
+                  <span className="forgeRitualCost">{FORGE_COSTS.ess1} 🔮 · ล้ำค่า/เซียนสูง</span>
                 </button>
 
                 <button
                   type="button"
-                  className={`forgeRitualBtn isImperial isFeatured${ess < 45 ? ' isLow' : ''}`}
+                  className={`forgeRitualBtn isImperial isFeatured${ess < FORGE_COSTS.ess10 ? ' isLow' : ''}`}
                   disabled={isForging}
                   onClick={() => handleForge('ess10')}
                 >
                   <span className="forgeRitualTitle">หลอมแก่น ×10</span>
-                  <span className="forgeRitualCost">45 🔮 · การันตีเซียน</span>
+                  <span className="forgeRitualCost">{FORGE_COSTS.ess10} 🔮 · การันตีเซียน</span>
                 </button>
               </div>
 
               <div className="forgeNoteLine">
                 <span>
-                  เรตสุ่มอาวุธ: วิญญาณ 45% · ล้ำค่า 40% · เซียน 15% (เปิดเผยระดับทันที · ครบ 10 การันตีเซียน)
+                  เรตสุ่มเหรียญ:{' '}
+                  {([0, 1, 2, 3] as const)
+                    .filter((r) => FORGE_RARITY_RATES.normal[r] > 0)
+                    .map(
+                      (r) =>
+                        `${GEAR_RARITY_NAME[r]} ${Math.round(FORGE_RARITY_RATES.normal[r] * 100)}%`
+                    )
+                    .join(' · ')}{' '}
+                  (ครบ {FORGE_PITY_MAX} การันตีเซียน)
                 </span>
                 <div className="forgeNoteActions">
                   {recentPull.length > 0 && !showResultModal && (
@@ -1181,18 +1193,25 @@ export function GearModal({
                 {/* Summary Drop Rates */}
                 <div className="forgeRateBoard">
                   <div className="forgeRateCol">
-                    <div className="forgeRateHead">🪙 ผนึกเหรียญ (80 🪙 / 700 🪙 ×10)</div>
+                    <div className="forgeRateHead">
+                      🪙 ผนึกเหรียญ ({FORGE_COSTS.coin1.toLocaleString('en')} 🪙 /{' '}
+                      {FORGE_COSTS.coin10.toLocaleString('en')} 🪙 ×10)
+                    </div>
                     <div className="forgeRateLine">
-                      {([1, 2, 3] as const).map((r) => (
-                        <span key={r} className="forgeRateItem">
-                          <b style={{ color: GEAR_RARITY_COLOR[r] }}>{GEAR_RARITY_NAME[r]}</b>{' '}
-                          {Math.round(FORGE_RARITY_RATES.normal[r] * 100)}%
-                        </span>
-                      ))}
+                      {([0, 1, 2, 3] as const)
+                        .filter((r) => FORGE_RARITY_RATES.normal[r] > 0)
+                        .map((r) => (
+                          <span key={r} className="forgeRateItem">
+                            <b style={{ color: GEAR_RARITY_COLOR[r] }}>{GEAR_RARITY_NAME[r]}</b>{' '}
+                            {Math.round(FORGE_RARITY_RATES.normal[r] * 100)}%
+                          </span>
+                        ))}
                     </div>
                   </div>
                   <div className="forgeRateCol">
-                    <div className="forgeRateHead">🔮 ผนึกแก่นอสูร (5 🔮 / 45 🔮 ×10 · +2 การันตี)</div>
+                    <div className="forgeRateHead">
+                      🔮 ผนึกแก่นอสูร ({FORGE_COSTS.ess1} 🔮 / {FORGE_COSTS.ess10} 🔮 ×10 · +2 การันตี)
+                    </div>
                     <div className="forgeRateLine">
                       {([1, 2, 3] as const).map((r) => (
                         <span key={r} className="forgeRateItem">
@@ -1203,7 +1222,7 @@ export function GearModal({
                     </div>
                   </div>
                   <div className="forgeRateNote">
-                    หอหลอมสุ่มเปิดเผยระดับ <b>วิญญาณ–เซียน</b> ทันทีตอนสุ่ม (ทั้ง 6 สายพลังเท่ากัน สายละ ~16.7% รวมหุ่นยนต์เก่าและเครื่องยิงสายช่าง) · สามารถกด <b>ปลุกและใส่อาวุธดีสุดอัตโนมัติ</b> หรือ <b>ขายชิ้นที่อ่อนกว่าในรอบนี้</b> ได้ทันที · ครบ <b>10</b> การันตีระดับเซียน <b>100%</b>
+                    หอหลอมสุ่มเปิดเผยระดับ <b>ธรรมดา–เซียน</b> ทันทีตอนสุ่ม (ทั้ง 6 สายพลังเท่ากัน สายละ ~16.7% รวมหุ่นยนต์เก่าและเครื่องยิงสายช่าง) · สามารถกด <b>ปลุกและใส่อาวุธดีสุดอัตโนมัติ</b> หรือ <b>ขายชิ้นที่อ่อนกว่าในรอบนี้</b> ได้ทันที · ครบ <b>{FORGE_PITY_MAX}</b> การันตีระดับเซียน <b>100%</b>
                   </div>
                 </div>
 
@@ -1522,27 +1541,27 @@ export function GearModal({
               <div className="forgeResultFoot">
                 <button
                   type="button"
-                  className={`btn sm forgeFootBtn${gems < 80 ? ' isLow' : ''}`}
+                  className={`btn sm forgeFootBtn${gems < FORGE_COSTS.coin1 ? ' isLow' : ''}`}
                   disabled={isForging}
                   onClick={() => handleForge('coin1')}
                 >
-                  🎲 สุ่ม ×1 · 80🪙
+                  🎲 สุ่ม ×1 · {FORGE_COSTS.coin1.toLocaleString('en')}🪙
                 </button>
                 <button
                   type="button"
-                  className={`btn sm forgeFootBtn isFeatured${gems < 700 ? ' isLow' : ''}`}
+                  className={`btn sm forgeFootBtn isFeatured${gems < FORGE_COSTS.coin10 ? ' isLow' : ''}`}
                   disabled={isForging}
                   onClick={() => handleForge('coin10')}
                 >
-                  🎲 สุ่ม ×10 · 700🪙
+                  🎲 สุ่ม ×10 · {FORGE_COSTS.coin10.toLocaleString('en')}🪙
                 </button>
                 <button
                   type="button"
-                  className={`btn sm forgeFootBtn isImperial${ess < 45 ? ' isLow' : ''}`}
+                  className={`btn sm forgeFootBtn isImperial${ess < FORGE_COSTS.ess10 ? ' isLow' : ''}`}
                   disabled={isForging}
                   onClick={() => handleForge('ess10')}
                 >
-                  🔮 หลอม ×10 · 45🔮
+                  🔮 หลอม ×10 · {FORGE_COSTS.ess10}🔮
                 </button>
                 <button
                   type="button"

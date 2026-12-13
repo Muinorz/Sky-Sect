@@ -21,13 +21,13 @@ export const ERA = [
 
 // [wood, stone, dirt, water, coins]
 export const COST: [number, number, number, number, number][] = [
-  [25, 18, 18, 18, 180],
-  [50, 36, 36, 36, 450],
-  [90, 70, 70, 70, 750],
-  [140, 100, 100, 100, 1200],
+  [40, 28, 28, 28, 320],
+  [80, 56, 56, 56, 850],
+  [140, 100, 100, 100, 1750],
+  [220, 160, 160, 160, 3200],
 ];
 
-export const ISLAND_DISCIPLE_CAP = [4, 7, 10, 13, 16] as const;
+export const ISLAND_DISCIPLE_CAP = [2, 4, 7, 10, 14] as const;
 
 export function getIslandDiscipleCap(stage: number): number {
   const idx = Math.max(0, Math.min(ISLAND_DISCIPLE_CAP.length - 1, Math.round(stage || 0)));
@@ -40,6 +40,7 @@ export const COSTB: Record<number, [number, number]> = {
 
 export const COMBAT_LINEAGE_COUNT = 5;
 export const TOTAL_LINEAGE_COUNT = 6;
+export const RECRUIT_COIN_COST = 100;
 
 export const LINEAGE_ARENA: Record<number, number> = {
   [-1]: 44,
@@ -199,13 +200,16 @@ export const ZCOLS = [
   0x70f088, // 7: Jade Void
 ];
 export const AUC = [0, 0x66e0ff, 0xa0ff70, 0xffd23a, 0xff6adf, 0xff4040, 0xffffff];
-export const RSM = [5, 7, 10, 14];
-export const RSB = [12, 18, 25, 34];
+export const RSM = [7, 11, 16, 22];
+export const RSB = [18, 28, 40, 56];
 export const LR = ['Lv.1–15', 'Lv.16–35', 'Lv.36–60', 'Lv.61–90'];
 
 export function getDiscipleExpNeed(lv: number): number {
   const safeLv = Math.max(1, Math.round(lv || 1));
-  return Math.max(40, Math.round(45 + safeLv * 32 + safeLv * safeLv * 1.1));
+  if (safeLv < 10) {
+    return Math.max(45, Math.round(50 + safeLv * 36 + safeLv * safeLv * 1.4));
+  }
+  return Math.max(45, Math.round(80 + safeLv * 50 + safeLv * safeLv * 2.15));
 }
 
 export function rollDisciplePersonalQuest(
@@ -225,28 +229,28 @@ export function rollDisciplePersonalQuest(
   if (lv <= 5) {
     const roll = (lv + ((Math.random() * 3) | 0)) % 3;
     if (roll === 0) {
-      const target = 80 + (lv - 1) * 25;
+      const target = 3 + (lv - 1) * 2;
       return { kind: 'wood', title: `ตัดไม้หล่อหลอมกาย ${target} ท่อน`, icon: '🪵', cur: 0, target };
     }
     if (roll === 1) {
-      const target = 60 + (lv - 1) * 20;
+      const target = 3 + (lv - 1) * 2;
       return { kind: 'stone', title: `สกัดศิลาฝึกจิต ${target} ก้อน`, icon: '🪨', cur: 0, target };
     }
-    const target = 45 + (lv - 1) * 15;
-    return { kind: 'herb', title: `เก็บสมุนไพรปราณ ${target} ต้น`, icon: '🌿', cur: 0, target };
+    const target = 2 + (lv - 1) * 2;
+    return { kind: 'water', title: `ตักน้ำพุปราณฝึกจิต ${target} ถัง`, icon: '💧', cur: 0, target };
   }
 
   if (lv <= 9) {
-    const roll = lv === 6 ? 0 : (lv + ((Math.random() * 3) | 0)) % 3;
+    const roll = (lv + ((Math.random() * 3) | 0)) % 3;
     if (roll === 0) {
-      const target = 500;
+      const target = 12 + (lv - 6) * 3;
       return { kind: 'wood', title: `ตัดไม้บำเพ็ญตบะ ${target.toLocaleString('en')} ท่อน`, icon: '🪵', cur: 0, target };
     }
     if (roll === 1) {
-      const target = 350 + (lv - 6) * 50;
+      const target = 10 + (lv - 6) * 3;
       return { kind: 'stone', title: `สกัดศิลาวิญญาณ ${target.toLocaleString('en')} ก้อน`, icon: '🪨', cur: 0, target };
     }
-    const target = 240 + (lv - 6) * 35;
+    const target = 8 + (lv - 6) * 2;
     return { kind: 'water', title: `ตักน้ำพุปราณหล่อจิต ${target.toLocaleString('en')} ถัง`, icon: '💧', cur: 0, target };
   }
 
@@ -355,7 +359,13 @@ export function ensureDiscipleQuest(
   d: DiscipleData,
   unlockedIslands = 1
 ): DisciplePersonalQuest {
-  if (d.quest && d.quest.target > 0 && d.quest.kind && d.quest.title) {
+  if (
+    d.quest &&
+    d.quest.target > 0 &&
+    d.quest.kind &&
+    d.quest.title &&
+    !(d.lv < 10 && (d.quest.target > 25 || d.quest.kind === 'herb'))
+  ) {
     return d.quest;
   }
   d.quest = rollDisciplePersonalQuest(d, unlockedIslands);
@@ -439,12 +449,12 @@ export const HTF = (t: number, L: number) => {
 };
 
 export const NB: Record<number, { c: number; m: Record<string, number> }> = {
-  4: { c: 30, m: { w: 4, s: 4, dt: 3, wa: 2 } },
-  35: { c: 40, m: { w: 4, s: 4, dt: 4, wa: 4, b: 2 } },
-  36: { c: 50, m: { w: 5, s: 5, dt: 5, wa: 5, b: 3, h: 1 } },
-  37: { c: 60, m: { w: 6, s: 6, dt: 6, wa: 6, d: 2 } },
-  38: { c: 80, m: { w: 8, s: 8, dt: 8, wa: 8, h: 3, e: 2 } },
-  39: { c: 45, m: { w: 5, s: 5, dt: 5, wa: 5, b: 2, d: 1 } },
+  4: { c: 45, m: { w: 5, s: 5, dt: 4, wa: 3 } },
+  35: { c: 65, m: { w: 5, s: 5, dt: 5, wa: 5, b: 3 } },
+  36: { c: 85, m: { w: 6, s: 6, dt: 6, wa: 6, b: 4, h: 1 } },
+  37: { c: 100, m: { w: 7, s: 7, dt: 7, wa: 7, d: 2 } },
+  38: { c: 140, m: { w: 9, s: 9, dt: 9, wa: 9, h: 4, e: 2 } },
+  39: { c: 75, m: { w: 6, s: 6, dt: 6, wa: 6, b: 3, d: 1 } },
 };
 
 export const NBIC: Record<string, string> = {
@@ -946,9 +956,9 @@ export const STORY: Record<number, StoryChapter> = {
     paragraphs: [
       'หมอกทมิฬกลืนแผ่นดินเบื้องล่างจนหมด เหลือเพียงเกาะที่ลอยอยู่ได้ด้วย “ผลึกปราณ” ที่นี่คือที่สุดท้ายที่วิชายุทธและผู้รอดชีวิตยังคงยืนหยัดอยู่ได้',
       'ท่านคืออาจารย์ผู้ก่อตั้ง “สำนักเซียนลอยฟ้า” ศิษย์ใหม่ที่เพิ่งเข้าสำนักจะช่วยกันทำไร่ ตัดไม้ ขุดหิน ตักน้ำ ก่อสร้างอาคาร และฝึกพื้นฐานยุทธ เมื่อถึง Lv.10 จะปลุกพลังสู่ 1 ใน 6 สายพลังอัตโนมัติ',
-      'ค่ายพักและลานฝึกได้ตั้งขึ้นบนเกาะแล้ว กดรับศิษย์เข้าสำนักเพื่อเริ่มต้นก่อสร้าง ฝึกฝน และเตรียมพิชิตอสูรเหนือหมู่เมฆ',
+      'ค่ายพักและลานฝึกได้ตั้งขึ้นบนเกาะแล้ว กด “รับศิษย์” เพื่อชักชวนศิษย์รุ่นแรก 1–2 คนเข้าสำนัก แล้วค่อยขยายเกาะเพื่อเพิ่มจำนวนศิษย์และออกล่าอสูรเหนือหมู่เมฆ',
     ],
-    objective: 'เก็บทรัพยากร สร้างสำนัก ฝึกศิษย์ให้ถึง Lv.10 และเตรียมบุกเกาะอสูรชั้นแรก',
+    objective: 'กดรับศิษย์รุ่นแรก ฝึกฝนจนถึง Lv.10 และขยายสำนักเพื่อบุกเกาะอสูร',
   },
   5: {
     chapter: 'บทที่ 1 · แท่นปลุกพลัง',

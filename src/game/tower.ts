@@ -325,8 +325,8 @@ export function getTowerFloorConfig(floorInput: number): TowerFloorConfig {
       ? TOWER_AFFIXES[0]
       : TOWER_AFFIXES[1 + ((floor * 7 + (isBoss ? 2 : 0)) % (TOWER_AFFIXES.length - 1))];
 
-  const hpScale = Math.pow(1.22, floor - 1) * (1 + (floor - 1) * 0.12);
-  const atkScale = Math.pow(1.165, floor - 1) * (1 + (floor - 1) * 0.08);
+  const hpScale = Math.pow(1.25, floor - 1) * (1 + (floor - 1) * 0.16);
+  const atkScale = Math.pow(1.16, floor - 1) * (1 + (floor - 1) * 0.075);
   const defBase = Math.round((2 + floor * 1.4) * Math.pow(1.06, Math.min(40, floor)) * affix.enemyDefMul);
 
   const enemies: TowerEnemySpec[] = [];
@@ -390,17 +390,17 @@ export function getTowerFloorConfig(floorInput: number): TowerFloorConfig {
   const rewardPow = Math.pow(1.045, Math.min(40, floor - 1));
   const bossMul = isGrandBoss ? 2.1 : isBoss ? 1.65 : 1;
   const baseRewards: TowerFloorRewards = {
-    gems: Math.round((10 + floor * 5) * rewardPow * bossMul),
+    gems: Math.round((14 + floor * 6) * rewardPow * bossMul),
     es: isBoss ? 1 + Math.floor(floor / 8) + (isGrandBoss ? 1 : 0) : floor % 3 === 0 ? 1 : 0,
-    b: Math.max(1, Math.round((0.8 + floor * 0.14) * (isBoss ? 1.5 : 1))),
-    h: floor >= 4 ? Math.max(1, Math.round((floor * 0.1) * (isBoss ? 1.4 : 1))) : 0,
-    d: floor >= 7 ? Math.max(1, Math.round(((floor - 5) * 0.08) * (isBoss ? 1.4 : 1))) : 0,
-    exp: Math.round((7 + floor * 4) * (isBoss ? 1.5 : 1)),
+    b: Math.max(1, Math.round((1 + floor * 0.16) * (isBoss ? 1.5 : 1))),
+    h: floor >= 4 ? Math.max(1, Math.round((floor * 0.11) * (isBoss ? 1.4 : 1))) : 0,
+    d: floor >= 7 ? Math.max(1, Math.round(((floor - 5) * 0.09) * (isBoss ? 1.4 : 1))) : 0,
+    exp: Math.round((6 + floor * 3.5) * (isBoss ? 1.5 : 1)),
     sealedRarity: null,
   };
 
   const firstClearBonus: TowerFloorRewards = {
-    gems: Math.round(baseRewards.gems * 0.75 + 12 + floor * 4),
+    gems: Math.round(baseRewards.gems * 0.75 + 16 + floor * 5),
     es: isBoss ? 1 + Math.floor(floor / 8) : 0,
     b: Math.max(1, Math.round(baseRewards.b * 0.65)),
     h: floor >= 3 ? Math.max(1, Math.round(0.6 + floor * 0.09)) : 0,
@@ -416,7 +416,7 @@ export function getTowerFloorConfig(floorInput: number): TowerFloorConfig {
     realm,
     affix,
     recommendedCp,
-    durationSec: isBoss ? 45 : 30,
+    durationSec: isBoss ? 50 : 35,
     enemies,
     baseRewards,
     firstClearBonus,

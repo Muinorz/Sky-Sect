@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react';
-import { COST, fmtMonsterRespawn, LN, zoneUnlockLv } from '../game/constants';
+import {
+  COST,
+  fmtMonsterRespawn,
+  getIslandDiscipleCap,
+  LN,
+  RECRUIT_COIN_COST,
+  zoneUnlockLv,
+} from '../game/constants';
 import { GEAR_RARITY_COLOR, GEAR_RARITY_NAME } from '../game/gear';
 import type { ResourceAdjustKey, SectLabelMode, SkySectEngine } from '../game/engine';
 import { PWAInstallButton, PWAUpdateButton } from './PWAInstallButton';
@@ -166,7 +173,7 @@ export function ManageModal({
                   {
                     idx: 0,
                     title: 'รับศิษย์เอกอัตโนมัติ',
-                    desc: 'ต้อนรับศิษย์ใหม่เข้าสำนักเมื่อมีที่ว่างทันที',
+                    desc: `ใช้สิทธิ์ฟรีหรือ ${RECRUIT_COIN_COST}🪙 รับศิษย์เข้าสำนักเมื่อมีที่ว่าง`,
                   },
                   {
                     idx: 1,
@@ -783,7 +790,7 @@ export function ManageModal({
                       <span className="sectHeroEra">{prosperity.eraName}</span>
                       <span className="sectHeroSub">
                         เกาะขั้น {stage + 1}/5 · 🌐 โลกอสูร +{wt} · ก่อสร้างไว ×
-                        {Math.max(1, engine.sect.crf()).toFixed(2)}
+                        {(1 + engine.sect.crf()).toFixed(2)}
                       </span>
                     </div>
                     <button
@@ -850,7 +857,9 @@ export function ManageModal({
                   <div className="cardSecHead">
                     <span>🏝️ ขยายเกาะลอยฟ้า (ขั้น {stage + 1}/5)</span>
                     <span className="cardSecMeta">
-                      +3 ศิษย์เอก · +พื้นที่เรือนส่วนตัว · +30 ความจุคลัง
+                      {c
+                        ? `+${Math.max(0, getIslandDiscipleCap(stage + 1) - getIslandDiscipleCap(stage))} ศิษย์เอก · +พื้นที่เรือนส่วนตัว · +30 ความจุคลัง`
+                        : 'ปลดล็อคขนาดเกาะสูงสุดแล้ว'}
                     </span>
                   </div>
 

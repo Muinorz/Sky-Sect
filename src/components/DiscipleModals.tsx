@@ -4,6 +4,7 @@ import {
   LN,
   LND,
   NBIC,
+  RECRUIT_COIN_COST,
   TH,
   TN,
   ensureDiscipleQuest,
@@ -208,7 +209,7 @@ export function RosterModal({
   const pendingCount = engine.sect.getPendingRecruitCount();
   const nextWaitSec = Math.max(1, Math.ceil(engine.sect.getNextRecruitRemainingSec()));
   const bookedCount = el.length + pendingCount;
-  const discipleCost = qCount > 0 ? 0 : 30;
+  const discipleCost = qCount > 0 ? 0 : RECRUIT_COIN_COST;
   const isElFull = bookedCount >= elCap || bookedCount >= engine.world.totalPopCap;
   const canAffordDisciple = engine.gems >= discipleCost;
 
@@ -820,7 +821,7 @@ export function DiscipleDetailModal({
   const stStatusClass = d.ko ? 'isKo' : d.st === 'raid' ? 'isRaid' : d.st === 'heal' ? 'isHeal' : '';
   const totalBonusSum = bonus.reduce((s, x) => s + (x || 0), 0);
   const stewardTeamCount = engine.sect.el_().filter((q) => q.sx && q.sx.ln === 5).length;
-  const sectBuildBonusPct = Math.max(0, Math.round((engine.sect.crf() - 1) * 100));
+  const sectBuildBonusPct = Math.max(0, Math.round(engine.sect.crf() * 100));
 
   const nextTierLabel = isMaxTier ? 'ขั้นสูงสุดแล้ว' : TN[d.t + 1] || 'ขั้นถัดไป';
   const weaponSlotLnLabel =
@@ -1584,7 +1585,7 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
             <h2 style={{ margin: 0 }}>🏗 ตึกสำนัก</h2>
             <span className="cardSecMeta">
               🏡 เรือนส่วนตัว {houseStats.count} หลัง (รวม Lv.{houseStats.totalLv}) · หอคลัง Lv.{engine.sect.BL(4)}
-              {engine.sect.crf() > 1.005 ? ` · ⚒️ สร้างไว ×${engine.sect.crf().toFixed(2)}` : ''}
+              {engine.sect.crf() > 0.005 ? ` · ⚒️ สร้างไว ×${(1 + engine.sect.crf()).toFixed(2)}` : ''}
             </span>
           </div>
         </div>
@@ -1820,7 +1821,7 @@ export function MasterDetailModal({
   const combatCount = elites.filter((v) => v.sx && v.sx.ln >= 0).length;
   const stewardCount = elites.filter((v) => v.sx && v.sx.ln === 5).length;
   const apprenticeCount = elites.filter((v) => v.sx && v.sx.ln < 0).length;
-  const sectBuildBonusPct = Math.max(0, Math.round((engine.sect.crf() - 1) * 100));
+  const sectBuildBonusPct = Math.max(0, Math.round(engine.sect.crf() * 100));
   const totalBossKills = (st.k || []).reduce((sum, n) => sum + (n || 0), 0);
   const tombCount = st.tomb || 0;
   const polLabel = st.pol === 0 ? '🏛️ เร่งก่อสร้าง' : st.pol === 1 ? '⚔️ เน้นออกรบ' : '⚖️ สมดุล';
@@ -1926,7 +1927,7 @@ export function MasterDetailModal({
               <div className="profileInfoItem">
                 <div className="profileInfoLbl">⛩️ สุสานเซียน ({tombCount} ดวงวิญญาณ)</div>
                 <div className="profileInfoText">
-                  โบนัสทั้งสำนัก EXP +{tombCount * 6}% · DMG +{tombCount * 4}% (ส่งศิษย์จุติได้จากหน้าโปรไฟล์ศิษย์)
+                  โบนัสทั้งสำนัก EXP +{tombCount * 8}% · เหรียญบอส +{tombCount * 6}% · ดรอป +{tombCount * 4}% (ส่งศิษย์จุติได้จากหน้าโปรไฟล์ศิษย์)
                 </div>
               </div>
             </div>

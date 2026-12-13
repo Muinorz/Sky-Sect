@@ -12,6 +12,7 @@ import {
   getLineageSkills,
   LN,
   NBIC,
+  RECRUIT_COIN_COST,
   STORY,
   STORY_ORDER,
   zoneUnlockLv,
@@ -682,7 +683,7 @@ export class SkySectEngine {
       onExpandShadowFit: () => this.shadowFit(),
       onDiscipleStep: (v, p, dt) => this.sect.vstep(v, p, dt),
       inRoutine: (v) => this.sect.inRt(v),
-      onDiscipleChore: (v, kind, amt) => this.sect.onDiscipleChore(v, kind, amt),
+      onDiscipleChore: (v, kind, amt, resourceType) => this.sect.onDiscipleChore(v, kind, amt, resourceType),
     });
 
     this.sect = new SectSystem(this.scene, this.world, this.ld?.sx || null, this.main, {
@@ -718,7 +719,7 @@ export class SkySectEngine {
     });
 
     this.quests = [
-      ['รับศิษย์เอก 3 คน', () => this.world.vs.filter((v) => !v.wk).length >= 3, 40],
+      ['รับศิษย์เอก 2 คน', () => this.world.vs.filter((v) => !v.wk).length >= 2, 40],
       ['ศิษย์ปลุกสายพลังคนแรก', () => this.world.vs.some((v) => v.sx && v.sx.ln >= 0), 50],
       ['สร้างตึกระดับ 3 สักหลัง', () => this.world.bl.some((b) => b.l >= 3), 60],
       ['ล้มบอสเกาะเมฆาขาว', () => this.sect.st.k[0] > 0, 80],
@@ -1629,6 +1630,13 @@ export class SkySectEngine {
   public startNewGame(): void {
     this.audio.unlock();
     this.audio.startMusic();
+    this.ld = null;
+    this.gems = 150;
+    this.kills = 0;
+    this.qi = 0;
+    this.won = 0;
+    this.unreadStoryKeys.clear();
+    this.sect.resetForNewGame();
     this.main = Math.floor(Math.random() * 1_000_000);
     this.run = true;
     this.pz = false;
@@ -1890,7 +1898,7 @@ export class SkySectEngine {
 
   public getRecruitHireCost(_cand: RecruitCandidate): { type: 'freePick' | 'queue' | 'coin'; cost: number } {
     if (this.sect.q > 0) return { type: 'queue', cost: 0 };
-    return { type: 'coin', cost: 30 };
+    return { type: 'coin', cost: RECRUIT_COIN_COST };
   }
 
   public setRecruitFocus(_focus: RecruitFocus): void {
@@ -1911,7 +1919,7 @@ export class SkySectEngine {
 
   public recruitDisciple(mode: 'queue' | 'coin' | 'ess' = 'queue'): { queued: true; pendingCount: number; waitSec: number } | null {
     if (mode === 'queue' && this.sect.q <= 0) {
-      this.toast('⏳ ยังไม่มีศิษย์ในคิวฟรี — กดรับศิษย์ตรงด้วย 30 🪙 ได้เลย');
+      this.toast(`⏳ ยังไม่มีศิษย์ในคิวฟรี — กดรับศิษย์ตรงด้วย ${RECRUIT_COIN_COST} 🪙 ได้เลย`);
       return null;
     }
     return this.recruitDirectDisciple();
@@ -1930,7 +1938,7 @@ export class SkySectEngine {
       return null;
     }
     const useQueue = this.sect.q > 0;
-    const cost = useQueue ? 0 : 30;
+    const cost = useQueue ? 0 : RECRUIT_COIN_COST;
     if (!useQueue && this.gems < cost) {
       this.toast(`🪙 เหรียญไม่พอ (ต้องการ ${cost} 🪙)`);
       return null;
@@ -1938,14 +1946,15 @@ export class SkySectEngine {
     if (useQueue) this.sect.q--;
     else this.gems -= cost;
 
+    const isFirstArrival = activeCount === 0 && pendingQ.length === 0;
     const lastRem = pendingQ.length ? pendingQ[pendingQ.length - 1].remSec : 0;
-    const waitSec = pendingQ.length ? Math.max(30, lastRem + 6) : 30;
+    const waitSec = isFirstArrival ? 6 : pendingQ.length ? Math.max(30, lastRem + 6) : 30;
     pendingQ.push({ remSec: waitSec });
     this.audio.sfx('ui');
     this.toast(
       pendingQ.length > 1
         ? `⏳ รับศิษย์เข้าคิว ${pendingQ.length} คน — จะค่อยๆ ออกมาทีละคน (~${Math.ceil(pendingQ[0].remSec)} วิ)`
-        : '⏳ ส่งเทียบเชิญศิษย์แล้ว! จะค่อยๆ เดินทางมาถึงใน ~30 วินาที'
+        : `⏳ ส่งเทียบเชิญศิษย์แล้ว! จะค่อยๆ เดินทางมาถึงใน ~${waitSec} วินาที`
     );
     this.emitHud();
     return { queued: true, pendingCount: pendingQ.length, waitSec };
@@ -2639,7 +2648,7 @@ export class SkySectEngine {
       const adt = raw;
       this.world.time += dt;
       this.world.atime += adt;
-      this.gems += dt * 0.5 * (0.3 + this.world.popN * 0.06);
+      this.gems += dt * 0.35 * (0.3 + this.world.popN * 0.06);
 
       this.world.STO = 0;
       let ci = 0;
@@ -2712,10 +2721,22 @@ export class SkySectEngine {
           const autoOn = !!this.sect.st.au[0];
           const canAutoDisciple = autoOn && bookedPop < this.world.eliteCap && pendingQ.length === 0;
           if (canAutoDisciple) {
-            pendingQ.push({ remSec: 30 });
-            this.world.spT = 45;
-            this.toast('⏳ ส่งเทียบเชิญศิษย์อัตโนมัติ — จะค่อยๆ มาถึงใน ~30 วินาที');
-            this.emitHud();
+            const useQueue = this.sect.q > 0;
+            if (useQueue || this.gems >= RECRUIT_COIN_COST) {
+              if (useQueue) this.sect.q--;
+              else this.gems -= RECRUIT_COIN_COST;
+              const waitSec = this.sect.el_().length === 0 ? 6 : 30;
+              pendingQ.push({ remSec: waitSec });
+              this.world.spT = 45;
+              this.toast(
+                useQueue
+                  ? `⏳ ส่งเทียบเชิญศิษย์อัตโนมัติ (ฟรี) — จะมาถึงใน ~${waitSec} วินาที`
+                  : `⏳ ส่งเทียบเชิญศิษย์อัตโนมัติ (-${RECRUIT_COIN_COST}🪙) — จะมาถึงใน ~${waitSec} วินาที`
+              );
+              this.emitHud();
+            } else {
+              this.world.spT = 5;
+            }
           }
         }
       }

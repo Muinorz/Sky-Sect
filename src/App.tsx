@@ -12,7 +12,7 @@ import { ManageModal, SettingsModal } from './components/ManageModal';
 import { OfflineIndicator, PWAInstallButton, PWAUpdateButton } from './components/PWAInstallButton';
 import { CharacterPortrait } from './components/SectArtwork';
 import { TowerModal } from './components/TowerModal';
-import { CP, fmtMonsterRespawn, RSB, STORY } from './game/constants';
+import { CP, fmtMonsterRespawn, RECRUIT_COIN_COST, RSB, STORY } from './game/constants';
 import { SkySectEngine, computeChargeVisual, computeHpTickBg, type HudSnapshot } from './game/engine';
 import { getTowerFloorConfig } from './game/tower';
 import { usePWAInstall } from './hooks/usePWAInstall';
@@ -1318,7 +1318,7 @@ export default function App() {
               const bookedPop = hud.popE + hud.pendingRecruits;
               const hasOpenSlot = bookedPop < hud.eliteCap && bookedPop < hud.totalPopCap;
               const isFree = hud.qCount > 0;
-              const canAfford = isFree || hud.gems >= 30;
+              const canAfford = isFree || hud.gems >= RECRUIT_COIN_COST;
               const etaSec = Math.max(1, Math.ceil(hud.nextRecruitSec));
               if (hasOpenSlot) {
                 return (
@@ -1328,13 +1328,13 @@ export default function App() {
                     disabled={!canAfford}
                     title={
                       hud.pendingRecruits > 0
-                        ? `รับศิษย์ด่วน (${isFree ? 'ฟรี' : '30🪙'}) · กำลังรอมา +${hud.pendingRecruits} (${etaSec}วิ)`
-                        : `รับศิษย์ด่วนเข้าสำนัก (${isFree ? 'รับฟรี' : 'ใช้ 30🪙'})`
+                        ? `รับศิษย์ด่วน (${isFree ? 'ฟรี' : `${RECRUIT_COIN_COST}🪙`}) · กำลังรอมา +${hud.pendingRecruits} (${etaSec}วิ)`
+                        : `รับศิษย์ด่วนเข้าสำนัก (${isFree ? 'รับฟรี' : `ใช้ ${RECRUIT_COIN_COST}🪙`})`
                     }
                     aria-label={
                       isFree
                         ? `รับศิษย์ด่วนฟรี${hud.pendingRecruits > 0 ? ` กำลังรอ ${hud.pendingRecruits} คน` : ''}`
-                        : `รับศิษย์ด่วน 30 เหรียญ${hud.pendingRecruits > 0 ? ` กำลังรอ ${hud.pendingRecruits} คน` : ''}`
+                        : `รับศิษย์ด่วน ${RECRUIT_COIN_COST} เหรียญ${hud.pendingRecruits > 0 ? ` กำลังรอ ${hud.pendingRecruits} คน` : ''}`
                     }
                     onClick={() => {
                       engine?.recruitDirectDisciple();
@@ -1344,7 +1344,7 @@ export default function App() {
                     <span aria-hidden="true">{isFree ? '🎁' : '🌟'}</span>
                     <span>รับด่วน</span>
                     <span className="quickRecruitCost">
-                      {isFree ? (hud.qCount > 1 ? `ฟรี ×${hud.qCount}` : 'ฟรี') : '30🪙'}
+                      {isFree ? (hud.qCount > 1 ? `ฟรี ×${hud.qCount}` : 'ฟรี') : `${RECRUIT_COIN_COST}🪙`}
                     </span>
                     {hud.pendingRecruits > 0 && (
                       <span className="quickRecruitPending">+{hud.pendingRecruits}</span>
