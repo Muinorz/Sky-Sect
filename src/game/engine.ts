@@ -7,6 +7,7 @@ import {
   CP,
   ERA,
   FN,
+  getIslandDiscipleCap,
   getLineageSkills,
   LN,
   NBIC,
@@ -104,6 +105,9 @@ export interface HudSnapshot {
   popE: number;
   eliteCap: number;
   totalPopCap: number;
+  qCount: number;
+  pendingRecruits: number;
+  nextRecruitSec: number;
   xrOn: boolean;
   labelMode: SectLabelMode;
   camMode: 'pan' | 'orbit';
@@ -354,8 +358,24 @@ export class SkySectEngine {
   private hoverActive = false;
   private modalOpen = false;
   private followedActor: SelectedActor | null = null;
-  private followCamIdleT = 0;
-  private followCamDragging = false;
+  private skyCanvas!: HTMLCanvasElement;
+  private skyCtx!: CanvasRenderingContext2D;
+  private skyTex!: THREE.CanvasTexture;
+  private skyGradKey = '';
+  private hemiLight!: THREE.HemisphereLight;
+  private fogExp!: THREE.FogExp2;
+  private atmWonMix = 0;
+  private atmFlameMix = 0;
+  private _colTmp = new THREE.Color();
+  private _colFogDark = new THREE.Color(0xb8cad3);
+  private _colFogFlame = new THREE.Color(0xc4b4b2);
+  private _colFogDawn = new THREE.Color(0xd4ded8);
+  private _colHemiSkyDark = new THREE.Color(0xd2e9fc);
+  private _colHemiSkyFlame = new THREE.Color(0xd8d6df);
+  private _colHemiSkyDawn = new THREE.Color(0xdef0ff);
+  private _colHemiGndDark = new THREE.Color(0x4b5a6d);
+  private _colHemiGndFlame = new THREE.Color(0x5e4a56);
+  private _colHemiGndDawn = new THREE.Color(0x768ca0);
   private popRoot!: HTMLDivElement;
 
   // Reusable projection vector for floating pops / tap rescue / overhead labels & picking
@@ -590,32 +610,27 @@ export class SkySectEngine {
     this.popRoot.id = 'popLayer';
     this.container.appendChild(this.popRoot);
 
-    // Scene & Painted Shan Shui Sky Backdrop + Environment IBL
+    // Scene & Painted Story Sky Backdrop (Celestial Sky above Dark Mist Abyss) + Environment IBL
     this.scene = new THREE.Scene();
-    const skyC = document.createElement('canvas');
-    skyC.width = 4;
-    skyC.height = 512;
-    const sctx = skyC.getContext('2d')!;
-    const sg = sctx.createLinearGradient(0, 0, 0, 512);
-    sg.addColorStop(0.0, '#b5cfe0');
-    sg.addColorStop(0.38, '#d4e2e6');
-    sg.addColorStop(0.68, '#ebe2ce');
-    sg.addColorStop(0.88, '#f0dec0');
-    sg.addColorStop(1.0, '#d8c9b0');
-    sctx.fillStyle = sg;
-    sctx.fillRect(0, 0, 4, 512);
-    const skyTex = new THREE.CanvasTexture(skyC);
-    skyTex.colorSpace = THREE.SRGBColorSpace;
-    this.scene.background = skyTex;
-    this.scene.fog = new THREE.FogExp2(0xdfe6e8, 0.0042);
+    this.skyCanvas = document.createElement('canvas');
+    this.skyCanvas.width = 4;
+    this.skyCanvas.height = 512;
+    this.skyCtx = this.skyCanvas.getContext('2d')!;
+    this.skyTex = new THREE.CanvasTexture(this.skyCanvas);
+    this.skyTex.colorSpace = THREE.SRGBColorSpace;
+    this.paintSkyGradient(0, 0);
+    this.scene.background = this.skyTex;
+    this.fogExp = new THREE.FogExp2(0xb8cad3, 0.0085);
+    this.scene.fog = this.fogExp;
 
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envRT = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.envRT.texture;
     this.scene.environmentIntensity = 0.62;
 
-    // Warm golden sunlight vs cool celestial sky fill
-    this.scene.add(new THREE.HemisphereLight(0xd4ebff, 0x7c6445, 0.72));
+    // Warm golden sunlight vs cool celestial sky & Dark Mist abyss fill
+    this.hemiLight = new THREE.HemisphereLight(0xd2e9fc, 0x4b5a6d, 0.74);
+    this.scene.add(this.hemiLight);
 
     this.dirLight = new THREE.DirectionalLight(0xffe7c0, 1.28);
     this.dirLight.position.set(10, 16, 8);
@@ -639,8 +654,8 @@ export class SkySectEngine {
     rim.position.set(-10, 8, -10);
     this.scene.add(rim);
 
-    // Tight camera frustum [-18 .. 88] for high orthographic depth buffer precision across elevated tiers
-    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -18, 88);
+    // Orthographic frustum [-24 .. 125] for crisp depth precision including the Dark Mist sea below
+    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -24, 125);
 
     // Initialize Fx, World, and Sect
     this.fx = new FxSystem(this.scene);
@@ -917,10 +932,6 @@ export class SkySectEngine {
       pts.set(e.pointerId, [e.clientX, e.clientY]);
       if (pts.size === 2) {
         drId = null;
-        if (this.followedActor) {
-          this.followCamIdleT = 0;
-          this.followCamDragging = true;
-        }
         const [a, b] = [...pts.values()];
         const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
         if (pd > 0 && d > 0) this.setZoom((this.uzT * pd) / d);
@@ -941,10 +952,6 @@ export class SkySectEngine {
           if (this.followedActor || drMode !== 'pan') {
             this.azT -= (e.clientX - drX) * 0.01;
             this.elT = Math.max(0.28, Math.min(1.18, this.elT + (e.clientY - drY) * 0.007));
-            if (this.followedActor) {
-              this.followCamIdleT = 0;
-              this.followCamDragging = true;
-            }
           } else {
             this.applyScreenPan(e.clientX - drX, e.clientY - drY);
           }
@@ -973,7 +980,6 @@ export class SkySectEngine {
       pts.delete(e.pointerId);
       if (e.pointerId === drId) drId = null;
       if (pts.size < 2) pd = 0;
-      if (pts.size === 0) this.followCamDragging = false;
     };
 
     const onCancel = (e: PointerEvent) => {
@@ -986,14 +992,12 @@ export class SkySectEngine {
       pts.delete(e.pointerId);
       if (e.pointerId === drId) drId = null;
       if (pts.size < 2) pd = 0;
-      if (pts.size === 0) this.followCamDragging = false;
     };
 
     const onWheel = (e: WheelEvent) => {
       if (e.target !== dom) return;
       e.preventDefault();
       this.setZoom(this.uzT * Math.exp(e.deltaY * 0.0012));
-      if (this.followedActor) this.followCamIdleT = 0;
     };
 
     const onContext = (e: MouseEvent) => e.preventDefault();
@@ -1265,10 +1269,18 @@ export class SkySectEngine {
 
     for (const b of this.world.bl) {
       if (b.dead || !b.in) continue;
-      const meta = BUILDING_INFO[b.t];
-      const showLv = (FN(b.t) || b.t >= 35 || b.l > 1) && b.t !== 26 && b.t !== 28;
-      const title = meta ? `${meta.n}${showLv ? ` Lv.${b.l}` : ''}` : `🏛️ อาคาร Lv.${b.l}`;
-      const sub = meta?.d || 'สิ่งปลูกสร้างประจำสำนัก';
+      let title: string;
+      let sub: string;
+      if (b.t === 46) {
+        const info = this.getPersonalHouseLabel(b);
+        title = info.title;
+        sub = info.sub;
+      } else {
+        const meta = BUILDING_INFO[b.t];
+        const showLv = (FN(b.t) || b.t >= 35 || b.l > 1) && b.t !== 26 && b.t !== 28;
+        title = meta ? `${meta.n}${showLv ? ` Lv.${b.l}` : ''}` : `🏛️ อาคาร Lv.${b.l}`;
+        sub = meta?.d || 'สิ่งปลูกสร้างประจำสำนัก';
+      }
       register(b.in, {
         key: `b_${b.i}_${b.j}`,
         title,
@@ -1525,6 +1537,19 @@ export class SkySectEngine {
     this.emitHud();
   }
 
+  private getPersonalHouseLabel(b: BuildingEntry): { title: string; sub: string } {
+    const owner = this.world.vs.find(
+      (v) => !v.wk && v.sx?.house?.built && v.sx.house.i === b.i && v.sx.house.j === b.j
+    )?.sx;
+    const ownerName = owner?.name || b.ownerName || 'ศิษย์สำนัก';
+    const ln = owner ? owner.ln : (b.houseLn ?? -1);
+    const lnInfo = ln >= 0 && LN[ln] ? `${LN[ln].i} ${LN[ln].n}` : '🥋 ศิษย์ฝึกหัด';
+    return {
+      title: `🏡 เรือนของ ${ownerName}`,
+      sub: `เรือนเปิดโล่งส่วนตัว · ${lnInfo}`,
+    };
+  }
+
   public continueSavedGame(): void {
     const d = this.ld;
     if (!d) return;
@@ -1554,7 +1579,14 @@ export class SkySectEngine {
     this.shadowFit();
 
     for (const o of d.bl || []) {
-      this.world.addB(o.i, o.j, o.t, 1, false);
+      this.world.addB(
+        o.i,
+        o.j,
+        o.t,
+        1,
+        false,
+        o.t === 46 ? { houseLn: o.houseLn, ownerName: o.ownerName } : undefined
+      );
       const b = this.world.grid[`${o.i},${o.j}`];
       if (typeof b === 'object' && b !== null && b.t === o.t && o.l > 1) {
         b.l = o.l;
@@ -1582,6 +1614,7 @@ export class SkySectEngine {
     }
 
     this.world.ensureCamp();
+    this.sect.syncAllDiscipleHouses();
     this.sect.syncZoneUnlocks(false);
     if (!this.sect.st.sd.includes(0)) {
       this.sect.st.sd.unshift(0);
@@ -1617,7 +1650,13 @@ export class SkySectEngine {
         won: this.won,
         pop: this.world.vs.length,
         sx: this.sect.pack(),
-        bl: this.world.bl.map((b) => ({ t: b.t, i: b.i, j: b.j, l: b.l })),
+        bl: this.world.bl.map((b) => ({
+          t: b.t,
+          i: b.i,
+          j: b.j,
+          l: b.l,
+          ...(b.t === 46 ? { houseLn: b.houseLn, ownerName: b.ownerName } : {}),
+        })),
         workers: [],
       };
       localStorage.setItem('skyisl_save', JSON.stringify(payload));
@@ -1757,11 +1796,11 @@ export class SkySectEngine {
     return null;
   }
 
-  public hireRecruitCandidate(_candidateId: string): { vsIdx: number; d: DiscipleData } | null {
+  public hireRecruitCandidate(_candidateId: string): { queued: true; pendingCount: number; waitSec: number } | null {
     return this.recruitDirectDisciple();
   }
 
-  public recruitDisciple(mode: 'queue' | 'coin' | 'ess' = 'queue'): { vsIdx: number; d: DiscipleData } | null {
+  public recruitDisciple(mode: 'queue' | 'coin' | 'ess' = 'queue'): { queued: true; pendingCount: number; waitSec: number } | null {
     if (mode === 'queue' && this.sect.q <= 0) {
       this.toast('⏳ ยังไม่มีศิษย์ในคิวฟรี — กดรับศิษย์ตรงด้วย 30 🪙 ได้เลย');
       return null;
@@ -1769,13 +1808,16 @@ export class SkySectEngine {
     return this.recruitDirectDisciple();
   }
 
-  public recruitDirectDisciple(): { vsIdx: number; d: DiscipleData } | null {
-    if (this.world.vs.length >= this.world.totalPopCap) {
-      this.toast(`🏠 ศิษย์เต็มจำนวนแล้ว (สูงสุด ${this.world.totalPopCap} คน)`);
-      return null;
-    }
-    if (this.sect.el_().length >= this.world.eliteCap) {
-      this.toast('🏠 ศิษย์เอกเต็มจำนวนแล้ว — อัปเกรดเรือนพักศิษย์โบราณเพื่อเพิ่มที่ว่าง');
+  public recruitDirectDisciple(): { queued: true; pendingCount: number; waitSec: number } | null {
+    const activeCount = this.sect.el_().length;
+    const pendingQ = this.sect.getPendingRecruits();
+    const effectiveCap = Math.min(this.world.eliteCap, this.world.totalPopCap);
+    if (activeCount + pendingQ.length >= effectiveCap) {
+      this.toast(
+        pendingQ.length > 0
+          ? `⏳ ศิษย์ที่รับกำลังเดินทางมาครบความจุเกาะแล้ว (${activeCount}+${pendingQ.length}/${effectiveCap}) — ขยายเกาะเพื่อเพิ่มที่ว่าง`
+          : `🏠 ศิษย์เต็มความจุเกาะแล้ว (${effectiveCap} คน) — ขยายเกาะลอยฟ้าเพื่อรับศิษย์เพิ่ม`
+      );
       return null;
     }
     const useQueue = this.sect.q > 0;
@@ -1787,14 +1829,17 @@ export class SkySectEngine {
     if (useQueue) this.sect.q--;
     else this.gems -= cost;
 
-    const v = this.world.newV(0);
-    const d = this.sect.createNoviceDisciple(this.world.vs.length);
-    this.sect.recruitFromData(v, d);
-    this.sect.mNext('greet');
-    this.audio.sfx('lvl');
-    this.toast(`🌟 ต้อนรับศิษย์เอก ${d.name} (ศิษย์ฝึกหัด Lv.1) เข้าสำนักแล้ว!`);
+    const lastRem = pendingQ.length ? pendingQ[pendingQ.length - 1].remSec : 0;
+    const waitSec = pendingQ.length ? Math.max(30, lastRem + 5) : 30;
+    pendingQ.push({ remSec: waitSec });
+    this.audio.sfx('ui');
+    this.toast(
+      pendingQ.length > 1
+        ? `⏳ รับคำเชิญศิษย์เข้าคิวแล้ว (${pendingQ.length} คน) — จะค่อยๆ เดินทางมาถึงทีละคน`
+        : '⏳ ส่งเทียบเชิญศิษย์แล้ว! จะเดินทางมาถึงสำนักใน ~30 วินาที'
+    );
     this.emitHud();
-    return { vsIdx: this.world.vs.indexOf(v), d };
+    return { queued: true, pendingCount: pendingQ.length, waitSec };
   }
 
   public pillDisciple(vsIdx: number): void {
@@ -1849,33 +1894,23 @@ export class SkySectEngine {
     return v.m.position;
   }
 
-  private getActorWorldYaw(actor: SelectedActor): number | null {
-    if (actor.kind === 'master') {
-      return this.sect.MA.grp.visible ? this.sect.MA.grp.rotation.y : null;
+  private getActorStableGroundY(pos: THREE.Vector3): number {
+    if (pos.z > -9.5) return 0;
+    let nearIslY = 0.4;
+    let nearIslD = 14;
+    for (const z of this.sect.IS) {
+      const d = Math.hypot(pos.x - z.p[0], pos.z - z.p[2]);
+      if (d < nearIslD) {
+        nearIslD = d;
+        nearIslY = z.p[1];
+      }
     }
-    const v = this.world.vs[actor.vsIdx];
-    if (!v) return null;
-    if (v.av2?.grp.visible) return v.av2.grp.rotation.y;
-    if (v.av2?.lod?.visible) return v.av2.lod.rotation.y;
-    return v.m.rotation.y;
-  }
-
-  private isFollowedActorInCombat(actor: SelectedActor): boolean {
-    if (actor.kind === 'master') return false;
-    const v = this.world.vs[actor.vsIdx];
-    const d = v?.sx;
-    if (!v || !d || d.ko || v.retWarp || v.riftExit) return false;
-    if (d.st !== 'raid' || d.isl < 0 || v.m.position.z > -12) return false;
-    const hasEnemyAlive =
-      this.sect.MN[d.isl]?.some((m) => m.hp > 0) ||
-      this.sect.bossHP[d.isl]?.some((b) => b.hp > 0);
-    return !!(hasEnemyAlive || (v.av2 && ((v.av2.swt || 0) > 0 || (v.av2.readyT || 0) > 0)));
+    const islBlend = Math.max(0, Math.min(1, (-9.5 - pos.z) / 6));
+    return islBlend * nearIslY;
   }
 
   public followActor(actor: SelectedActor | null): void {
     this.followedActor = actor;
-    this.followCamIdleT = actor ? 1.85 : 0;
-    this.followCamDragging = false;
     if (actor) {
       if (actor.kind === 'disciple') {
         const v = this.world.vs[actor.vsIdx];
@@ -1906,8 +1941,6 @@ export class SkySectEngine {
   public stopFollowing(): void {
     if (!this.followedActor) return;
     this.followedActor = null;
-    this.followCamIdleT = 0;
-    this.followCamDragging = false;
     this.emitHud();
   }
 
@@ -2233,50 +2266,80 @@ export class SkySectEngine {
     this.rafId = requestAnimationFrame(step);
   }
 
+  private paintSkyGradient(wonMix: number, flameMix: number): void {
+    const key = `${Math.round(wonMix * 16)}_${Math.round(flameMix * 16)}`;
+    if (key === this.skyGradKey) return;
+    this.skyGradKey = key;
+
+    const lerpRgb = (a: [number, number, number], b: [number, number, number], t: number): [number, number, number] => [
+      a[0] + (b[0] - a[0]) * t,
+      a[1] + (b[1] - a[1]) * t,
+      a[2] + (b[2] - a[2]) * t,
+    ];
+    const mixStop = (
+      dark: [number, number, number],
+      flame: [number, number, number],
+      dawn: [number, number, number]
+    ): string => {
+      const mid = lerpRgb(dark, flame, flameMix);
+      const fin = lerpRgb(mid, dawn, wonMix);
+      return `rgb(${Math.round(fin[0])},${Math.round(fin[1])},${Math.round(fin[2])})`;
+    };
+
+    const g = this.skyCtx.createLinearGradient(0, 0, 0, 512);
+    g.addColorStop(0.0, mixStop([120, 153, 176], [111, 135, 158], [126, 166, 191]));
+    g.addColorStop(0.34, mixStop([163, 188, 201], [157, 170, 184], [184, 209, 220]));
+    g.addColorStop(0.56, mixStop([184, 202, 211], [196, 180, 178], [212, 222, 216]));
+    g.addColorStop(0.78, mixStop([77, 94, 115], [76, 65, 82], [155, 178, 191]));
+    g.addColorStop(1.0, mixStop([28, 37, 52], [30, 32, 46], [103, 130, 150]));
+    this.skyCtx.fillStyle = g;
+    this.skyCtx.fillRect(0, 0, 4, 512);
+    this.skyTex.needsUpdate = true;
+  }
+
+  private updateAtmosphere(raw: number): void {
+    const targetWon = this.won ? 1 : 0;
+    const hasFlame = this.sect.st.un >= 3 && !this.won;
+    const targetFlame = hasFlame ? Math.max(0, Math.min(1, (-24 - this.panZ) / 16)) : 0;
+    const k = 1 - Math.exp(-raw * 1.2);
+    this.atmWonMix += (targetWon - this.atmWonMix) * k;
+    this.atmFlameMix += (targetFlame - this.atmFlameMix) * k;
+
+    this.paintSkyGradient(this.atmWonMix, this.atmFlameMix);
+
+    this._colTmp.copy(this._colFogDark).lerp(this._colFogFlame, this.atmFlameMix);
+    this.fogExp.color.copy(this._colTmp).lerp(this._colFogDawn, this.atmWonMix);
+
+    this._colTmp.copy(this._colHemiSkyDark).lerp(this._colHemiSkyFlame, this.atmFlameMix);
+    this.hemiLight.color.copy(this._colTmp).lerp(this._colHemiSkyDawn, this.atmWonMix);
+
+    this._colTmp.copy(this._colHemiGndDark).lerp(this._colHemiGndFlame, this.atmFlameMix);
+    this.hemiLight.groundColor.copy(this._colTmp).lerp(this._colHemiGndDawn, this.atmWonMix);
+
+    this.world.abyssMist.update(this.camBase.x, this.camBase.z, this.world.atime, this.atmWonMix, this.atmFlameMix);
+  }
+
   private tickFrame(raw: number): void {
     for (const c of this.world.clouds) {
-      c.position.x += raw * 0.3;
-      if (c.position.x > 26) c.position.x = -26;
+      c.position.x += raw * 0.08;
+      if (c.position.x > 28) c.position.x = -28;
     }
 
     if (!this.run) {
-      this.azT += raw * 0.12;
+      this.azT += raw * 0.1;
       this.az = this.azT;
       this.el = this.elT;
     } else {
-      if (this.followedActor) {
-        if (this.followCamDragging) {
-          this.followCamIdleT = 0;
-        } else if (!this.modalOpen) {
-          this.followCamIdleT += raw;
-        }
-        const followIdleDelay = 2.0;
-        if (!this.followCamDragging && this.followCamIdleT > followIdleDelay) {
-          const actorYaw = this.getActorWorldYaw(this.followedActor);
-          if (actorYaw !== null) {
-            const inCombat = this.isFollowedActorInCombat(this.followedActor);
-            const targetAz = inCombat
-              ? actorYaw + Math.PI
-              : this.followedActor.kind === 'master'
-                ? actorYaw + 0.56
-                : actorYaw + Math.PI + 0.56;
-            const diff =
-              ((((targetAz - this.azT + Math.PI) % (Math.PI * 2)) + Math.PI * 2) %
-                (Math.PI * 2)) -
-              Math.PI;
-            const ramp = Math.min(1, (this.followCamIdleT - followIdleDelay) / 0.85);
-            this.azT += diff * (1 - Math.exp(-raw * 2.4 * ramp));
-          }
-        }
-      }
-      this.az += (this.azT - this.az) * Math.min(1, raw * 16);
-      this.el += (this.elT - this.el) * Math.min(1, raw * 16);
+      // Keep camera azimuth/elevation rock-steady; follow mode never spins the world automatically
+      const angK = 1 - Math.exp(-raw * 14);
+      this.az += (this.azT - this.az) * angK;
+      this.el += (this.elT - this.el) * angK;
     }
 
     const prevZoom = this.world.zoom;
 
     if (Math.abs(this.uzT - this.uz) > 0.0005) {
-      this.uz += (this.uzT - this.uz) * Math.min(1, raw * 14);
+      this.uz += (this.uzT - this.uz) * (1 - Math.exp(-raw * 13));
       this.fit();
     } else if (this.uz !== this.uzT) {
       this.uz = this.uzT;
@@ -2287,10 +2350,13 @@ export class SkySectEngine {
     if (this.run && this.followedActor) {
       const fpos = this.getActorWorldPos(this.followedActor);
       if (fpos) {
-        this.panXT = fpos.x;
-        this.panZT = fpos.z;
-        followY = fpos.y;
-        this.clampPan();
+        if (Math.hypot(fpos.x - this.panXT, fpos.z - this.panZT) > 0.045) {
+          this.panXT = fpos.x;
+          this.panZT = fpos.z;
+          this.clampPan();
+        }
+        const groundY = this.getActorStableGroundY(fpos);
+        followY = groundY + Math.min(0.42, Math.max(0, fpos.y - groundY) * 0.12);
         if (this.followedActor.kind === 'disciple') {
           const fv = this.world.vs[this.followedActor.vsIdx];
           if (fv?.retWarp && fv.retWarp.isl >= 0) {
@@ -2305,12 +2371,13 @@ export class SkySectEngine {
       }
     }
 
-    this.panX += (this.panXT - this.panX) * Math.min(1, raw * 20);
-    this.panZ += (this.panZT - this.panZ) * Math.min(1, raw * 20);
+    const panK = 1 - Math.exp(-raw * (this.followedActor ? 6.0 : 16));
+    this.panX += (this.panXT - this.panX) * panK;
+    this.panZ += (this.panZT - this.panZ) * panK;
 
     const sp = this.run ? this.spHeight || 72 : 0;
     const sh = ((sp / (window.innerHeight || 720)) * this.cam.top) / 0.62;
-    this.shS += (sh - this.shS) * Math.min(1, raw * 10);
+    this.shS += (sh - this.shS) * (1 - Math.exp(-raw * 10));
 
     let nearIslY = 0.4;
     let nearIslD = 12;
@@ -2325,10 +2392,10 @@ export class SkySectEngine {
     const bx = this.panX;
     const by = followY !== null ? followY + 0.6 : 0.6 + islBlend * nearIslY;
     const bz = this.panZ;
-    const k_ = Math.min(1, raw * 18);
-    this.camBase.x += (bx - this.camBase.x) * k_;
-    this.camBase.y += (by - this.camBase.y) * k_;
-    this.camBase.z += (bz - this.camBase.z) * k_;
+    const baseK = 1 - Math.exp(-raw * (this.followedActor ? 6.5 : 15));
+    this.camBase.x += (bx - this.camBase.x) * baseK;
+    this.camBase.y += (by - this.camBase.y) * baseK;
+    this.camBase.z += (bz - this.camBase.z) * baseK;
 
     this.camTg.set(
       this.camBase.x + Math.sin(this.az) * this.shS,
@@ -2344,6 +2411,7 @@ export class SkySectEngine {
       this.camTg.z + Math.cos(this.az) * camHoriz
     );
     this.cam.lookAt(this.camTg);
+    this.updateAtmosphere(raw);
 
     if (this.run && !this.pz) {
       const dt = raw * 0.36;
@@ -2378,18 +2446,45 @@ export class SkySectEngine {
       }
 
       this.world.era = ci < 15 ? 0 : ci < 45 ? 1 : ci < 80 ? 2 : ci < 125 ? 3 : 4;
-      const DRM_ = this.sect.drm();
+      const islandCap = getIslandDiscipleCap(this.world.stage);
+      const activeElites = this.world.vs.filter((v) => !v.wk).length;
+      const effectiveCap = Math.max(islandCap, activeElites);
+      this.world.totalPopCap = effectiveCap;
+      this.world.eliteCap = effectiveCap;
       this.world.capP = Math.min(this.world.totalPopCap, 4 + this.world.stage);
       this.world.popN = Math.min(this.world.capP, Math.max(2, this.world.vs.length));
-      this.world.eliteCap = Math.min(this.world.totalPopCap, DRM_ || 3);
       this.world.capR = 90 + 30 * this.world.stage + 25 * this.world.STO;
+
+      const pendingQ = this.sect.getPendingRecruits();
+      if (pendingQ.length > 0) {
+        for (let qi = 0; qi < pendingQ.length; qi++) {
+          pendingQ[qi].remSec = Math.max(0, pendingQ[qi].remSec - adt);
+        }
+        if (pendingQ[0].remSec <= 0) {
+          pendingQ.shift();
+          if (this.sect.el_().length < this.world.totalPopCap && this.sect.el_().length < this.world.eliteCap) {
+            const v = this.world.newV(0);
+            const d = this.sect.createNoviceDisciple(this.world.vs.length);
+            this.sect.recruitFromData(v, d);
+            this.sect.mNext('greet');
+            this.audio.sfx('lvl');
+            this.toast(`🌟 ศิษย์เอก ${d.name} เดินทางมาถึงสำนักแล้ว!`);
+          }
+          if (pendingQ.length > 0 && pendingQ[0].remSec < 4.5) {
+            for (let qi = 0; qi < pendingQ.length; qi++) {
+              pendingQ[qi].remSec = Math.max(pendingQ[qi].remSec, 4.5 * (qi + 1));
+            }
+          }
+          this.emitHud();
+        }
+      }
 
       this.world.spT -= dt;
       if (this.world.spT <= 0) {
-        const totalPop = this.world.vs.length;
-        if (totalPop < this.world.totalPopCap) {
+        const bookedPop = this.world.vs.length + pendingQ.length;
+        if (bookedPop < this.world.totalPopCap) {
           const autoOn = !!this.sect.st.au[0];
-          const canAutoDisciple = autoOn && totalPop < this.world.eliteCap;
+          const canAutoDisciple = autoOn && bookedPop < this.world.eliteCap && pendingQ.length === 0;
           if (canAutoDisciple) {
             const spawned = this.world.newV(0);
             this.sect.ensureDiscipleInitialized(spawned);
@@ -3019,6 +3114,11 @@ export class SkySectEngine {
       if (sb.b) {
         if (sb.b.dead) {
           this.selectedBuilding = null;
+        } else if (sb.b.t === 46) {
+          const info = this.getPersonalHouseLabel(sb.b);
+          sb.title = info.title;
+          sb.sub = info.sub;
+          sb.y = this.world.getBuildingTopY(sb.b);
         } else {
           const meta = BUILDING_INFO[sb.b.t];
           const showLv = (FN(sb.b.t) || sb.b.t >= 35 || sb.b.l > 1) && sb.b.t !== 26 && sb.b.t !== 28;
@@ -4138,6 +4238,9 @@ export class SkySectEngine {
       popE: this.world.vs.length,
       eliteCap: this.world.eliteCap,
       totalPopCap: this.world.totalPopCap,
+      qCount: this.sect.q,
+      pendingRecruits: this.sect.getPendingRecruitCount(),
+      nextRecruitSec: this.sect.getNextRecruitRemainingSec(),
       xrOn: this.xrOn,
       labelMode: this.labelMode,
       camMode: this.camMode,
@@ -4176,9 +4279,14 @@ export class SkySectEngine {
       if (m.isMesh) {
         m.geometry?.dispose();
         const mats = Array.isArray(m.material) ? m.material : [m.material];
-        mats.forEach((mat) => mat?.dispose?.());
+        mats.forEach((mat) => {
+          const mb = mat as THREE.MeshBasicMaterial | undefined;
+          mb?.map?.dispose?.();
+          mat?.dispose?.();
+        });
       }
     });
+    this.skyTex?.dispose();
     this.envRT.dispose();
     this.pmrem.dispose();
     this.renderer.dispose();

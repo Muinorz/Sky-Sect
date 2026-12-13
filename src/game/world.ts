@@ -5,6 +5,7 @@ import {
   COSTB,
   DEC,
   FN,
+  getIslandDiscipleCap,
   HTF,
   N4,
   NM,
@@ -16,7 +17,7 @@ import { buildBuildingMesh, buildResourceNode, buildResourcePileMesh, buildTaver
 import { buildVillagerMesh } from './models/characters';
 import { FxSystem } from './models/fx';
 import type { SfxKey, SfxOptions } from './audio';
-import { buildFountainAndRiver, buildIslandCore, buildTileMesh } from './models/islands';
+import { type AbyssMistHandle, buildFountainAndRiver, buildIslandCore, buildTileMesh } from './models/islands';
 import type {
   BuildingEntry,
   ResourceNode,
@@ -111,6 +112,7 @@ export class WorldState {
   public coneGroup: THREE.Group;
   public spire: THREE.Group;
   public clouds: THREE.Group[];
+  public abyssMist: AbyssMistHandle;
 
   public FT: [number, number];
   public FX: number;
@@ -138,8 +140,8 @@ export class WorldState {
 
   public era = 0;
   public popN = 1;
-  public totalPopCap = 10;
-  public eliteCap = 3;
+  public totalPopCap = getIslandDiscipleCap(0);
+  public eliteCap = getIslandDiscipleCap(0);
   public STO = 0;
   public capR = 90;
   public capP = 6;
@@ -204,6 +206,7 @@ export class WorldState {
     this.coneGroup = core.coneGroup;
     this.spire = core.spire;
     this.clouds = core.clouds;
+    this.abyssMist = core.abyssMist;
 
     this.SH = [
       [pick([2, 3, 4]), rnd(0.05, 0.1), rnd(0, 6.28)],
@@ -921,7 +924,7 @@ export class WorldState {
   public setB(b: BuildingEntry, playSound = true): void {
     if (b.in) b.m.remove(b.in);
     if (b.bar) b.m.remove(b.bar);
-    b.in = buildBuildingMesh(b.t, b.l);
+    b.in = buildBuildingMesh(b.t, b.l, b.houseLn ?? -1);
     b.m.add(b.in);
     this.face(b);
     b.mh = b.hp = 120 * Math.min(b.l, 10) * (1 + this.wave * 0.08);
@@ -939,9 +942,16 @@ export class WorldState {
     if (playSound) this.cb.sfxBuild();
   }
 
-  public addB(i: number, j: number, t: number, l: number, playSound = true): void {
+  public addB(
+    i: number,
+    j: number,
+    t: number,
+    l: number,
+    playSound = true,
+    houseOpts?: { houseLn?: number; ownerName?: string }
+  ): BuildingEntry | null {
     const key = `${i},${j}`;
-    if (this.grid[key]) return;
+    if (this.grid[key]) return null;
     if (t === 4) this.clearPiles();
     const b: BuildingEntry = {
       i,
@@ -954,6 +964,8 @@ export class WorldState {
       mh: 120,
       hp: 120,
       pop: 0,
+      ...(houseOpts?.houseLn != null ? { houseLn: houseOpts.houseLn } : {}),
+      ...(houseOpts?.ownerName ? { ownerName: houseOpts.ownerName } : {}),
     };
     b.m.position.set(b.x, 0, b.z);
     this.scene.add(b.m);
@@ -965,6 +977,96 @@ export class WorldState {
     for (const o of this.bl) {
       if (o !== b && Math.abs(o.i - i) + Math.abs(o.j - j) === 1) this.face(o);
     }
+    return b;
+  }
+
+  public addDiscipleHouse(
+    i: number,
+    j: number,
+    ln: number,
+    ownerName: string,
+    playSound = true
+  ): BuildingEntry | null {
+    const key = `${i},${j}`;
+    if (this.grid[key] === 1) {
+      delete this.grid[key];
+    }
+    return this.addB(i, j, 46, 1, playSound, { houseLn: ln, ownerName });
+  }
+
+  public updateDiscipleHouseLineage(i: number, j: number, newLn: number, ownerName?: string): BuildingEntry | null {
+    const b = this.bl.find((x) => x.t === 46 && !x.dead && x.i === i && x.j === j);
+    if (!b) return null;
+    b.houseLn = newLn;
+    if (ownerName) b.ownerName = ownerName;
+    this.setB(b, false);
+    return b;
+  }
+
+  public removeDiscipleHouse(i: number, j: number): void {
+    const idx = this.bl.findIndex((x) => x.t === 46 && x.i === i && x.j === j);
+    if (idx < 0) return;
+    const b = this.bl[idx];
+    if (b.m.parent) this.scene.remove(b.m);
+    this.bl.splice(idx, 1);
+    const key = `${i},${j}`;
+    if (this.grid[key] === b) {
+      delete this.grid[key];
+    }
+    this.syncTileProps();
+  }
+
+  public spawnPersonalScaffold(i: number, j: number): THREE.Group {
+    return this.fx.scaffold(i - 3.5, j - 3.5);
+  }
+
+  public removePersonalScaffold(v: VillagerEntity): void {
+    if (v.hSc) {
+      if (v.hSc.parent) this.scene.remove(v.hSc);
+      v.hSc = null;
+    }
+    v._personalBuild = null;
+  }
+
+  public attachPersonalCarry(v: VillagerEntity, kind: 'wood' | 'stone'): void {
+    this.clearPersonalCarry(v);
+    const u = v.m?.userData;
+    if (!u?.b) return;
+    const carryMesh = new THREE.Group();
+    carryMesh.position.set(0, 0.36, 0.19);
+    if (kind === 'stone') {
+      const rock = mkMesh(gDodeca(0.14, 0), 0x848b92, 0, 0, 0, carryMesh, 0, { roughness: 0.86, flatShading: true });
+      rock.scale.set(1.1, 0.85, 0.95);
+      mkMesh(gDodeca(0.055, 0), 0x7aeaff, 0.05, 0.07, 0.04, carryMesh, 0x1a82a6);
+    } else {
+      const bark = mkMesh(gCyl(0.078, 0.082, 0.42, 6), 0x7a4c28, 0, 0, 0, carryMesh, 0, { roughness: 0.84 });
+      bark.rotation.z = Math.PI / 2;
+      const cut = mkMesh(gCyl(0.06, 0.06, 0.436, 6), 0xe6c38c, 0, 0, 0, carryMesh, 0, { roughness: 0.78 });
+      cut.rotation.z = Math.PI / 2;
+    }
+    if (v.av2) carryMesh.traverse((o) => o.layers.set(1));
+    u.b.add(carryMesh);
+    v.carry = { t: kind === 'stone' ? 1 : 0, y: 1, m: carryMesh };
+  }
+
+  public clearPersonalCarry(v: VillagerEntity): void {
+    if (v.carry) {
+      if (v.carry.m && v.m?.userData?.b) v.m.userData.b.remove(v.carry.m);
+      v.carry = null;
+    }
+  }
+
+  public findNearestGatherNode(p: THREE.Vector3, nType: 0 | 1): { x: number; z: number; node: ResourceNode | null } {
+    const alive = this.nodes.filter((n) => n.t === nType && n.hp > 0);
+    const pool = alive.length ? alive : this.nodes.filter((n) => n.t === nType);
+    if (pool.length) {
+      const sorted = pool
+        .slice()
+        .sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
+      return { x: sorted[0].x, z: sorted[0].z, node: sorted[0] };
+    }
+    const fb = this.spot();
+    return { x: fb.x, z: fb.z, node: null };
   }
 
   public ensureCamp(silent = false): void {
@@ -1152,6 +1254,7 @@ export class WorldState {
 
   public isDiscipleAvailableToGather(v: VillagerEntity): boolean {
     if (!this.isDiscipleWorker(v)) return false;
+    if (v.sx?.onboard && v.sx.onboard.step !== 'done') return false;
     if (v.carry) return true;
     if (v.tr || v.br || v.fe) return false;
     const rt = v.sx?.rt;
@@ -1161,6 +1264,7 @@ export class WorldState {
 
   public isDiscipleAvailableToBuild(v: VillagerEntity): boolean {
     if (!this.isDiscipleWorker(v)) return false;
+    if (v.sx?.onboard && v.sx.onboard.step !== 'done') return false;
     if (v.job || v.carry || v.fe) return false;
     if (v.sx?.rt?.ph === 2 && v.br) return false;
     return true;
@@ -1216,10 +1320,16 @@ export class WorldState {
       if (v.fe.m && v.m?.userData?.b) v.m.userData.b.remove(v.fe.m);
       v.fe = null;
     }
+    v.tr = null;
+    v.zt = null;
+    v.zp = null;
     v.task = null;
     v.pk = null;
     v.w = v.n = 0;
     v._workTool = '';
+    v._personalBuild = null;
+    v._personalGather = null;
+    v._personalGatherBack = null;
   }
 
   public newV(_wk = 0): VillagerEntity {
@@ -1233,7 +1343,6 @@ export class WorldState {
       p.set(q.x, 0, q.z);
       this.fx.wave(p.x, p.z, 0xffe08a, 0.9);
       this.fx.burst(p.x, 0.5, p.z, 0xffe08a, 8, 1.2, 0.07);
-      this.cb.toast('🏠 ศิษย์คนใหม่ย้ายเข้าสำนัก!');
     } else {
       const q = okPt(this.BX + 0.78, this.BZ + 0.4)
         ? { x: this.BX + 0.78, z: this.BZ + 0.4 }
@@ -1241,7 +1350,6 @@ export class WorldState {
       p.set(q.x, 0, q.z);
       this.fx.wave(p.x, p.z, 0xffe08a, 0.9);
       this.fx.burst(p.x, 0.5, p.z, 0xffe08a, 8, 1.2, 0.07);
-      this.cb.toast('🏯 ศิษย์คนใหม่เดินออกจากสำนัก!');
     }
     v.tx = p.x;
     v.tz = p.z;
@@ -1394,6 +1502,81 @@ export class WorldState {
     return this.placeOld(t, free);
   }
 
+  public placePersonalHouseTile(v: VillagerEntity): [number, number] | null {
+    const reserved = new Set<string>();
+    for (const u of this.vs) {
+      if (u === v) continue;
+      const ob = u.sx?.onboard;
+      if ((ob?.step === 'gather' || ob?.step === 'house') && ob.hi != null && ob.hj != null) {
+        reserved.add(`${ob.hi},${ob.hj}`);
+      }
+    }
+    const rawFree = this.tl
+      .filter((t) => {
+        const key = `${t.i},${t.j}`;
+        return (
+          !this.grid[key] &&
+          !this.strm[key] &&
+          !reserved.has(key) &&
+          !(t.i === this.FT[0] && t.j === this.FT[1]) &&
+          !(t.i === this.BT[0] && t.j === this.BT[1])
+        );
+      })
+      .map((t) => [t.i, t.j] as [number, number]);
+    if (!rawFree.length) return null;
+
+    const nonStreet = rawFree.filter((c) => !this.street(c[0], c[1]));
+    const waySide = nonStreet.filter((c) =>
+      N4.some(([a, e]) => this.walk(c[0] + a, c[1] + e, c) && this.street(c[0] + a, c[1] + e))
+    );
+    const pool = waySide.length ? waySide : nonStreet.length ? nonStreet : rawFree;
+
+    const scoreTile = (c: [number, number]): number => {
+      let s = 0;
+      const wx = c[0] - 3.5;
+      const wz = c[1] - 3.5;
+      if (this.street(c[0], c[1])) s -= 4.5;
+      // Group nicely near existing personal houses & living quarters, away from busy river edge
+      for (const b of this.bl) {
+        if (b.dead) continue;
+        const manhattan = Math.abs(b.i - c[0]) + Math.abs(b.j - c[1]);
+        if (b.t === 46 || b.t === 40 || b.t === 28 || b.t === 27) {
+          if (manhattan === 1) s += 2.6;
+          else if (manhattan === 2) s += 1.4;
+          else if (Math.hypot(b.x - wx, b.z - wz) < 3.2) s += 0.6;
+        } else if (b.t >= 41 && b.t <= 45) {
+          if (manhattan <= 1) s -= 1.0;
+        }
+      }
+      // Slight preference toward cozy residential side without piling directly on Hall entrance
+      const dHall = Math.hypot(wx - this.BX, wz - this.BZ);
+      s -= Math.abs(dHall - 2.6) * 0.45;
+      if (N4.some(([a, e]) => this.walk(c[0] + a, c[1] + e, c) && this.street(c[0] + a, c[1] + e))) {
+        s += 1.2;
+      }
+      s += Math.random() * 0.15;
+      return s;
+    };
+
+    const scored = pool.map((c) => ({ c, s: scoreTile(c) })).sort((a, b) => b.s - a.s);
+    const base = this.comps(null);
+    const must: [number, number][] = [];
+    for (const b of this.bl) if (b.t !== 26 && this.access(b.i, b.j, base.id)) must.push([b.i, b.j]);
+    for (const nd of this.nodes) {
+      const i = Math.round(nd.x + 3.5);
+      const j = Math.round(nd.z + 3.5);
+      if (this.access(i, j, base.id)) must.push([i, j]);
+    }
+    for (const { c } of scored) {
+      const r = this.comps(c);
+      if (r.n > base.n) continue;
+      if (!this.access(c[0], c[1], r.id)) continue;
+      if (must.some(([i, j]) => !this.access(i, j, r.id))) continue;
+      return c;
+    }
+    return scored[0]?.c || rawFree[0] || null;
+  }
+
   public faceAngle(i: number, j: number): number {
     let bd: [number, number] | null = null;
     let bs = -1e9;
@@ -1470,6 +1653,34 @@ export class WorldState {
     label: string;
     color: string;
   } | null {
+    if (v.sx?.onboard?.step === 'gather' && (v.sx.onboard.sub === 1 || v.sx.onboard.sub === 4)) {
+      const ob = v.sx.onboard;
+      const dur = 1.65;
+      const rate = 0.36 * this.getUnitGatherSpd(v);
+      const curW = Math.max(0, ob.gw ?? 0);
+      const ratio = Math.max(0, Math.min(1, curW / dur));
+      const isWood = ob.sub === 1;
+      return {
+        pct: Math.round(ratio * 100),
+        remSec: Math.max(0, (dur - curW) / rate),
+        label: isWood ? 'ตัดไม้สร้างเรือน' : 'ขุดหินสร้างเรือน',
+        color: isWood ? '#72cf5a' : '#78c8f0',
+      };
+    }
+    if (v.sx?.onboard?.step === 'house' && v.sx.onboard.sub === 1 && v.sx.onboard.ht) {
+      const ob = v.sx.onboard;
+      const ht = ob.ht || 4.2;
+      const speedMult = (1 + (this.cb.getRestFlag() ? 0.5 : 0) + this.cb.getBuildSpeedBonus()) * this.getUnitBuildSpd(v);
+      const rate = 0.36 * speedMult;
+      const curW = Math.max(0, ob.bw ?? 0);
+      const ratio = Math.max(0, Math.min(1, curW / ht));
+      return {
+        pct: Math.round(ratio * 100),
+        remSec: Math.max(0, (ht - curW) / rate),
+        label: 'สร้างเรือนส่วนตัว',
+        color: '#f5b840',
+      };
+    }
     if (v.job && !v._mv && (v.look || 0) <= 0) {
       const ht = v.job.ht || 6;
       const activeBuilders = this.vs.filter((u) => u.job === v.job && !u._mv && (u.look || 0) <= 0);
@@ -1707,6 +1918,10 @@ export class WorldState {
         O.push([b.x, b.z, rad, rad]);
         continue;
       }
+      if (b.t === 46) {
+        O.push([b.x, b.z, 0.41, 0.41]);
+        continue;
+      }
       const bRad = b.t === 35 ? 0.39 : 0.46;
       O.push([b.x, b.z, bRad, bRad]);
     }
@@ -1726,6 +1941,12 @@ export class WorldState {
     }
     O.push([this.BX, this.BZ, 0.58, 0.58]);
     if (this.job) O.push([this.job.x, this.job.z, 0.44, 0.44]);
+    for (const v of this.vs) {
+      const ob = v.sx?.onboard;
+      if ((ob?.step === 'gather' || ob?.step === 'house') && ob.hi != null && ob.hj != null) {
+        O.push([ob.hi - 3.5, ob.hj - 3.5, 0.4, 0.4]);
+      }
+    }
     return O;
   }
 
@@ -1859,7 +2080,7 @@ export class WorldState {
           }
         }
       }
-      if (this.masterPos) {
+      if (!aBusy && this.masterPos) {
         const dx = a.x - this.masterPos.x;
         const dz = a.z - this.masterPos.z;
         const d = Math.hypot(dx, dz);
@@ -2846,6 +3067,12 @@ export class WorldState {
         ? ''
         : v.job && d <= stopR + 0.12
         ? 'h'
+        : v._personalBuild === 'work'
+        ? 'h'
+        : v._personalGather === 'wood'
+        ? 'x'
+        : v._personalGather === 'stone'
+        ? 'p'
         : v.task && !v.task.drop && d <= stopR + 0.12
         ? toolForNode(v.task.n.t)
         : v.pk?.td && d < 0.28
@@ -2859,8 +3086,10 @@ export class WorldState {
       }
       const backTool = vTool
         ? ''
-        : v.job
+        : v.job || v._personalBuild === 'walk'
         ? 'h'
+        : v._personalGatherBack
+        ? v._personalGatherBack
         : v.task
         ? v.task.drop
           ? v.carry
@@ -3448,6 +3677,7 @@ export class WorldState {
         (mvI ? '1' : '0') +
         (v.br ? v.br.k : '') +
         (v.job ? 'j' : '') +
+        (v._personalBuild || '') +
         (v.task ? (v.task.drop ? 'd' : 'g' + v.task.n.t) : '') +
         (v.carry ? 'c' : '') +
         (v.pk ? 'p' : '');
@@ -3596,12 +3826,14 @@ export class WorldState {
     }
     if (b.t >= 5 && b.t <= 8) return 0.55 + 0.12 * b.l;
     if (b.t === 3) return 0.45 + 0.12 * b.l;
+    if (b.t === 46) return 0.72;
     return 0.6 + 0.08 * Math.min(4, b.l);
   }
 
   public getBuildingTopY(b: BuildingEntry): number {
     if (b.t === 26) return 0.45;
     if (b.t === 34) return 1.12;
+    if (b.t === 46) return 0.86;
     if ((b.t >= 28 && b.t <= 30) || (b.t >= 41 && b.t <= 45)) return 0.78;
     return Math.max(0.62, this.bHeight(b) + 0.16);
   }

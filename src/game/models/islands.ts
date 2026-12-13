@@ -5,7 +5,82 @@ import type { TileCoord } from '../../types/game';
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T,>(a: T[]): T => a[(Math.random() * a.length) | 0];
 
-const DISTANT_ROCK_COLS = [0x667880, 0x72858d, 0x586870];
+const DISTANT_ROCK_COLS = [0x586977, 0x647684, 0x4b5b69];
+
+export interface AbyssMistHandle {
+  group: THREE.Group;
+  update: (camX: number, camZ: number, time: number, wonMix: number, flameMix: number) => void;
+}
+
+function createMistTexture(seed: number, kind: 'base' | 'veil'): THREE.CanvasTexture {
+  const size = 512;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+
+  let s = seed >>> 0;
+  const rand = () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = t + Math.imul(t ^ (t >>> 7), 61 | t) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  if (kind === 'base') {
+    ctx.fillStyle = '#aeb6c0';
+    ctx.fillRect(0, 0, size, size);
+    const puffs = 26;
+    for (let i = 0; i < puffs; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const r = 90 + rand() * 130;
+      const bright = rand() > 0.42;
+      const centerCol = bright ? 'rgba(248, 252, 255, 0.24)' : 'rgba(130, 140, 154, 0.22)';
+      const edgeCol = bright ? 'rgba(248, 252, 255, 0)' : 'rgba(130, 140, 154, 0)';
+      for (const ox of [-size, 0, size]) {
+        for (const oy of [-size, 0, size]) {
+          const g = ctx.createRadialGradient(x + ox, y + oy, r * 0.1, x + ox, y + oy, r);
+          g.addColorStop(0, centerCol);
+          g.addColorStop(0.6, edgeCol);
+          g.addColorStop(1, edgeCol);
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  } else {
+    ctx.clearRect(0, 0, size, size);
+    const puffs = 28;
+    for (let i = 0; i < puffs; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const r = 75 + rand() * 125;
+      const alpha = (0.12 + rand() * 0.14).toFixed(3);
+      for (const ox of [-size, 0, size]) {
+        for (const oy of [-size, 0, size]) {
+          const g = ctx.createRadialGradient(x + ox, y + oy, r * 0.08, x + ox, y + oy, r);
+          g.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+          g.addColorStop(0.55, `rgba(255, 255, 255, ${(Number(alpha) * 0.35).toFixed(3)})`);
+          g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 function addDistantPeak(
   parent: THREE.Object3D,
@@ -19,68 +94,65 @@ function addDistantPeak(
   const pk = grp(parent, px, py, pz);
   const rockCol = DISTANT_ROCK_COLS[variant % DISTANT_ROCK_COLS.length];
   const twinCol = DISTANT_ROCK_COLS[(variant + 1) % DISTANT_ROCK_COLS.length];
-  const rootCol = 0x526169;
+  const rootCol = 0x475664;
 
-  // Main jagged mountain cone
-  const body = mkMesh(gCone(pr, ph, 6), rockCol, 0, ph * 0.2, 0, pk, 0, {
-    roughness: 0.93,
-    flatShading: true,
-    tex: 'stone',
+  // Serene Shan Shui distant mountain silhouette veiled in atmospheric mist
+  const body = mkMesh(gCone(pr, ph, 7), rockCol, 0, ph * 0.2, 0, pk, 0, {
+    roughness: 0.96,
+    metalness: 0.01,
+    flatShading: false,
+    tex: 'none',
   });
   body.rotation.y = variant * 0.65;
   body.castShadow = false;
   body.receiveShadow = false;
 
-  // Secondary twin spire
-  const twinX = pr * 0.58 * (variant & 1 ? -1 : 1);
+  // Secondary twin peak
+  const twinX = pr * 0.56 * (variant & 1 ? -1 : 1);
   const twinZ = pr * 0.24;
-  const twin = mkMesh(gCone(pr * 0.62, ph * 0.72, 5), twinCol, twinX, ph * 0.08, twinZ, pk, 0, {
-    roughness: 0.93,
-    flatShading: true,
-    tex: 'stone',
+  const twin = mkMesh(gCone(pr * 0.62, ph * 0.72, 6), twinCol, twinX, ph * 0.08, twinZ, pk, 0, {
+    roughness: 0.96,
+    metalness: 0.01,
+    flatShading: false,
+    tex: 'none',
   });
   twin.rotation.y = variant * 1.1;
   twin.castShadow = false;
   twin.receiveShadow = false;
 
-  // Clean tapered underside mountain root
-  const root = mkMesh(gCone(pr * 0.94, ph * 0.58, 5), rootCol, 0, -ph * 0.54, 0, pk, 0, {
-    roughness: 0.95,
-    flatShading: true,
-    tex: 'stone',
+  // Tapered underside root descending into the Dark Mist abyss
+  const root = mkMesh(gCone(pr * 0.94, ph * 0.58, 6), rootCol, 0, -ph * 0.54, 0, pk, 0, {
+    roughness: 0.96,
+    metalness: 0.01,
+    flatShading: false,
+    tex: 'none',
   });
   root.rotation.x = Math.PI;
   root.castShadow = false;
   root.receiveShadow = false;
 
-  // Lush moss crown cap
-  const foliage = mkMesh(gIco(pr * 0.26, 0), 0x457458, pr * 0.1, ph * 0.45, 0, pk, 0, { tex: 'grass' });
-  foliage.scale.set(1.3, 0.52, 1.1);
-  foliage.castShadow = false;
-  foliage.receiveShadow = false;
-
-  // Light low-poly cloud collar hugging the peak waist
+  // Soft smooth-shaded mist collar hugging the peak waist
   for (let c = 0; c < 2; c++) {
-    const ca = c * 2.7 + variant * 0.7;
+    const ca = c * 2.8 + variant * 0.7;
     const puff = mkMesh(
-      gIco(pr * rnd(0.34, 0.46), 0),
-      0xe6eef2,
-      Math.cos(ca) * pr * 0.78,
-      -ph * 0.1 + c * 0.32,
-      Math.sin(ca) * pr * 0.78,
+      gIco(pr * rnd(0.42, 0.56), 1),
+      0xc2d3de,
+      Math.cos(ca) * pr * 0.76,
+      -ph * 0.14 + c * 0.26,
+      Math.sin(ca) * pr * 0.76,
       pk,
-      0x99aebc,
+      0x768d9e,
       {
-        roughness: 0.96,
-        emissiveIntensity: 0.32,
+        roughness: 0.98,
+        emissiveIntensity: 0.28,
         transparent: true,
-        opacity: 0.56,
+        opacity: 0.32,
         depthWrite: false,
-        flatShading: true,
+        flatShading: false,
         tex: 'none',
       }
     );
-    puff.scale.set(1.5, 0.46, 1.2);
+    puff.scale.set(1.55, 0.42, 1.3);
     puff.rotation.y = ca;
     puff.castShadow = false;
     puff.receiveShadow = false;
@@ -404,52 +476,132 @@ export function buildIslandCore(scene: THREE.Scene) {
     crown2.castShadow = false;
   }
 
-  // Clean distant misty floating low-poly mountain peaks framing the horizon
+  // Distant misty Shan Shui peaks rising above the Dark Mist sea
   const peakCoords: [number, number, number, number, number, number][] = [
-    [-21, -7.5, -5, 11.5, 4.2, 0],
-    [22, -8.0, -4, 12.5, 4.4, 1],
-    [-24, -6.2, -19, 13.0, 4.6, 2],
-    [24, -6.5, -20, 12.0, 4.3, 3],
-    [-19, -9.2, 13, 9.5, 3.6, 1],
-    [20, -8.8, 12, 10.2, 3.8, 0],
-    [-15, -7.8, -36, 11.0, 4.0, 3],
-    [16, -7.2, -35, 11.8, 4.1, 2],
-    [-8, -9.4, 19.5, 8.8, 3.3, 2],
-    [10, -9.0, 18.5, 9.4, 3.5, 3],
-    [-27, -7.0, -32, 12.2, 4.3, 0],
-    [27, -6.8, -31, 12.6, 4.4, 1],
+    [-28, -9.2, -5, 12.2, 4.4, 0],
+    [29, -9.5, -4, 13.0, 4.6, 1],
+    [-31, -8.2, -20, 13.5, 4.8, 2],
+    [31, -8.5, -21, 12.6, 4.5, 3],
+    [-24, -10.4, 16, 10.2, 3.8, 1],
+    [25, -10.0, 15, 10.8, 4.0, 0],
+    [-19, -9.2, -40, 11.8, 4.2, 3],
+    [20, -8.8, -39, 12.4, 4.3, 2],
+    [-10, -10.8, 24.5, 9.5, 3.5, 2],
+    [12, -10.4, 23.5, 10.0, 3.7, 3],
+    [-34, -8.6, -34, 12.8, 4.5, 0],
+    [34, -8.4, -33, 13.2, 4.6, 1],
   ];
   for (const [px, py, pz, ph, pr, variant] of peakCoords) {
     addDistantPeak(scene, px, py, pz, ph, pr, variant);
   }
 
-  // Crisp faceted low-poly sky clouds drifting around & beneath the islands
+  // Soft, calm low-contrast mist banks drifting gently along the outer lower rim
   const clouds: THREE.Group[] = [];
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 8; i++) {
     const g = new THREE.Group();
-    const puffs = 4 + (i % 2);
+    const puffs = 3 + (i % 2);
     for (let k = 0; k < puffs; k++) {
       const m = mkMesh(
-        gIco(rnd(0.7, 1.25), 0),
-        0xfdfbf6,
-        (k - puffs / 2) * rnd(0.58, 0.82),
-        rnd(-0.08, 0.24),
-        rnd(-0.44, 0.44),
+        gIco(rnd(1.15, 1.85), 1),
+        0xc0d0da,
+        (k - puffs / 2) * rnd(0.85, 1.15),
+        rnd(-0.08, 0.18),
+        rnd(-0.52, 0.52),
         g,
-        0x929ea8,
-        { roughness: 0.95, metalness: 0, emissiveIntensity: 0.3, flatShading: true, tex: 'none' }
+        0x718596,
+        {
+          roughness: 0.98,
+          metalness: 0,
+          emissiveIntensity: 0.28,
+          flatShading: false,
+          transparent: true,
+          opacity: 0.28,
+          depthWrite: false,
+          tex: 'none',
+        }
       );
-      m.scale.set(rnd(1.05, 1.38), rnd(0.45, 0.6), rnd(0.92, 1.2));
-      m.rotation.set(rnd(0, 0.25), rnd(0, Math.PI), rnd(0, 0.25));
+      m.scale.set(rnd(1.25, 1.65), rnd(0.36, 0.48), rnd(1.05, 1.35));
+      m.rotation.set(0, rnd(0, Math.PI), 0);
       m.castShadow = false;
       m.receiveShadow = false;
     }
-    g.position.set(rnd(-24, 24), rnd(-8.4, -3.2), rnd(-30, 16));
+    const ringAng = (i / 8) * Math.PI * 2 + 0.4;
+    const ringRad = 15 + (i % 3) * 4.5;
+    g.position.set(Math.cos(ringAng) * ringRad, rnd(-7.8, -5.0), Math.sin(ringAng) * ringRad - 6);
     scene.add(g);
     clouds.push(g);
   }
 
-  return { coneGroup, spire, clouds };
+  // Deep Dark Mist Sea ("หมอกทมิฬ") blanketing the world below all floating islands
+  const abyssGroup = grp(scene, 0, 0, 0);
+  const planeSize = 320;
+  const baseRepeat = 3.2;
+  const veilRepeat = 2.4;
+
+  const baseTex = createMistTexture(77, 'base');
+  baseTex.repeat.set(baseRepeat, baseRepeat);
+  const baseMat = new THREE.MeshBasicMaterial({
+    map: baseTex,
+    color: 0x1e2838,
+    fog: true,
+    depthWrite: true,
+  });
+  const baseGeo = new THREE.PlaneGeometry(planeSize, planeSize);
+  const basePlane = new THREE.Mesh(baseGeo, baseMat);
+  basePlane.rotation.x = -Math.PI / 2;
+  basePlane.position.set(0, -16.8, 0);
+  basePlane.renderOrder = -20;
+  abyssGroup.add(basePlane);
+
+  const veilTex = createMistTexture(137, 'veil');
+  veilTex.repeat.set(veilRepeat, veilRepeat);
+  const veilMat = new THREE.MeshBasicMaterial({
+    map: veilTex,
+    color: 0x3b4d64,
+    transparent: true,
+    opacity: 0.44,
+    depthWrite: false,
+    fog: true,
+  });
+  const veilGeo = new THREE.PlaneGeometry(planeSize, planeSize);
+  const veilPlane = new THREE.Mesh(veilGeo, veilMat);
+  veilPlane.rotation.x = -Math.PI / 2;
+  veilPlane.position.set(0, -14.2, 0);
+  veilPlane.renderOrder = -10;
+  abyssGroup.add(veilPlane);
+
+  const cBaseDark = new THREE.Color(0x1d2636);
+  const cBaseFlame = new THREE.Color(0x2a2232);
+  const cBaseDawn = new THREE.Color(0x6e8b9f);
+  const cVeilDark = new THREE.Color(0x3a4b61);
+  const cVeilFlame = new THREE.Color(0x564352);
+  const cVeilDawn = new THREE.Color(0xc9dae4);
+  const cTmpA = new THREE.Color();
+
+  const abyssMist: AbyssMistHandle = {
+    group: abyssGroup,
+    update: (camX: number, camZ: number, time: number, wonMix: number, flameMix: number) => {
+      basePlane.position.x = camX;
+      basePlane.position.z = camZ;
+      veilPlane.position.x = camX;
+      veilPlane.position.z = camZ;
+
+      const baseScale = baseRepeat / planeSize;
+      baseTex.offset.set(camX * baseScale + time * 0.0024, -camZ * baseScale + time * 0.0014);
+
+      const veilScale = veilRepeat / planeSize;
+      veilTex.offset.set(camX * veilScale - time * 0.0032, -camZ * veilScale + time * 0.002);
+
+      cTmpA.copy(cBaseDark).lerp(cBaseFlame, flameMix);
+      baseMat.color.copy(cTmpA).lerp(cBaseDawn, wonMix);
+
+      cTmpA.copy(cVeilDark).lerp(cVeilFlame, flameMix);
+      veilMat.color.copy(cTmpA).lerp(cVeilDawn, wonMix);
+      veilMat.opacity = 0.42 + wonMix * 0.1;
+    },
+  };
+
+  return { coneGroup, spire, clouds, abyssMist };
 }
 
 export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number) {
@@ -634,44 +786,47 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
   const dirtBaseMat = pbrMat(0xffffff, 0, { roughness: 0.92, metalness: 0.04, flatShading: true, tex: 'stone' });
   const abyssRockOpts = { roughness: 0.92, metalness: 0.04, flatShading: true, tex: 'stone' as const };
 
-  // Endless northern sea of billowing mist clouds beyond the frontier
-  const horizonGroup = grp(root, 0, 0, -52);
+  // Tranquil northern sea of mist beyond the frontier
+  const horizonGroup = grp(root, 0, 0, -56);
   const horizonPuffs: MistPuff[] = [];
-  const horizonMat = pbrMat(0xd0e0ec, 0x7b96ad, {
-    roughness: 0.96,
+  const horizonMat = pbrMat(0xb6c7d4, 0x6b8294, {
+    roughness: 0.98,
     metalness: 0,
-    emissiveIntensity: 0.42,
-    flatShading: true,
-    tex: 'none',
-  });
-  const horizonWispMat = pbrMat(0xe6eff6, 0x9ab4c8, {
-    roughness: 0.96,
-    metalness: 0,
-    emissiveIntensity: 0.46,
-    flatShading: true,
+    emissiveIntensity: 0.36,
+    flatShading: false,
     transparent: true,
-    opacity: 0.64,
+    opacity: 0.66,
     depthWrite: false,
     tex: 'none',
   });
-  for (let h = 0; h < 28; h++) {
-    const row = Math.floor(h / 7);
-    const col = h % 7;
-    const bx = (col - 3) * 9.5 + (row & 1 ? 4.4 : 0) + rnd(-1.8, 1.8);
-    const bz = -row * 8.5 + rnd(-2.0, 2.0);
-    const by = -0.2 + row * 0.45 + rnd(-0.6, 1.1);
-    const rad = rnd(3.2, 5.4);
-    const isWisp = h % 3 === 0;
-    const mesh = new THREE.Mesh(gIco(rad, 0), isWisp ? horizonWispMat : horizonMat);
+  const horizonWispMat = pbrMat(0xcad8e2, 0x8299ab, {
+    roughness: 0.98,
+    metalness: 0,
+    emissiveIntensity: 0.4,
+    flatShading: false,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+    tex: 'none',
+  });
+  for (let h = 0; h < 16; h++) {
+    const row = Math.floor(h / 4);
+    const col = h % 4;
+    const bx = (col - 1.5) * 14.5 + (row & 1 ? 6.2 : 0) + rnd(-2.0, 2.0);
+    const bz = -row * 10.5 + rnd(-2.0, 2.0);
+    const by = -1.6 + row * 0.4 + rnd(-0.5, 0.8);
+    const rad = rnd(4.2, 6.4);
+    const isWisp = h % 2 === 0;
+    const mesh = new THREE.Mesh(gIco(rad, 1), isWisp ? horizonWispMat : horizonMat);
     mesh.position.set(bx, by, bz);
-    const sx = rnd(1.45, 2.25);
-    const sy = rnd(0.42, 0.72);
-    const sz = rnd(1.25, 1.85);
+    const sx = rnd(1.55, 2.35);
+    const sy = rnd(0.36, 0.56);
+    const sz = rnd(1.35, 1.95);
     mesh.scale.set(sx, sy, sz);
-    mesh.rotation.set(rnd(-0.1, 0.1), rnd(0, Math.PI), rnd(-0.1, 0.1));
+    mesh.rotation.set(0, rnd(0, Math.PI), 0);
     mesh.castShadow = false;
     mesh.receiveShadow = false;
-    if (isWisp) mesh.renderOrder = 10 + h;
+    mesh.renderOrder = 8 + h;
     horizonGroup.add(mesh);
     horizonPuffs.push({
       mesh,
@@ -679,21 +834,21 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
       by,
       bz,
       phase: rnd(0, Math.PI * 2),
-      spd: rnd(0.28, 0.55),
-      ampX: rnd(0.6, 1.4),
-      ampY: rnd(0.14, 0.34),
+      spd: rnd(0.08, 0.15),
+      ampX: rnd(0.16, 0.34),
+      ampY: rnd(0.04, 0.09),
       sx,
       sy,
       sz,
     });
   }
 
-  // Clean distant floating peaks emerging from the northern sea of mist
+  // Distant floating peaks emerging calmly from the northern mist
   const horizPeaks: [number, number, number, number, number, number][] = [
-    [-22, -4.8, -14, 11.2, 3.8, 0],
-    [-10, -5.6, -26, 12.6, 4.1, 1],
-    [12, -5.2, -24, 12.0, 4.0, 2],
-    [23, -4.6, -15, 10.8, 3.7, 3],
+    [-25, -6.2, -18, 11.6, 4.0, 0],
+    [-11, -6.8, -30, 13.0, 4.3, 1],
+    [13, -6.4, -28, 12.4, 4.2, 2],
+    [26, -6.0, -19, 11.2, 3.9, 3],
   ];
   for (const [hx, hy, hz, hh, hr, hv] of horizPeaks) {
     addDistantPeak(horizonGroup, hx, hy, hz, hh, hr, hv);
@@ -932,43 +1087,43 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
       }
     });
 
-    // Dense 3D Low-Poly Mist Veil covering this plateau until unlocked
+    // Soft Billowing Mist Veil covering this plateau until unlocked
     const mist = grp(root, cx, cy, cz);
     const puffs: MistPuff[] = [];
-    const coreMistMat = pbrMat(0xd4e2ec, 0x7b95ab, {
-      roughness: 0.96,
+    const coreMistMat = pbrMat(0xc8d8e4, 0x738da3, {
+      roughness: 0.98,
       metalness: 0,
-      emissiveIntensity: 0.45,
-      flatShading: true,
+      emissiveIntensity: 0.4,
+      flatShading: false,
       tex: 'none',
       unique: true,
     });
-    const wispMistMat = pbrMat(0xeef6fc, 0x9cb8cc, {
-      roughness: 0.95,
+    const wispMistMat = pbrMat(0xdfebf4, 0x92aec4, {
+      roughness: 0.98,
       metalness: 0,
-      emissiveIntensity: 0.52,
-      flatShading: true,
+      emissiveIntensity: 0.45,
+      flatShading: false,
       transparent: true,
-      opacity: 0.68,
+      opacity: 0.56,
       depthWrite: false,
       tex: 'none',
       unique: true,
     });
 
-    for (let k = 0; k < 14; k++) {
-      const a = (k / 14) * Math.PI * 2 + (k % 2) * 0.2;
-      const r = k < 4 ? k * 0.65 : k < 10 ? 2.8 + (k % 3) * 0.55 : 4.7 + (k % 2) * 0.7;
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2 + (k % 2) * 0.2;
+      const r = k < 4 ? k * 0.65 : k < 8 ? 2.8 + (k % 3) * 0.55 : 4.7 + (k % 2) * 0.7;
       const bx = Math.cos(a) * r;
       const bz = Math.sin(a) * r;
-      const by = k < 4 ? 1.35 + (k % 2) * 0.45 : k < 10 ? 0.95 + (k % 3) * 0.35 : 0.45 + (k % 2) * 0.35;
-      const rad = k < 4 ? 2.55 : k < 10 ? 2.15 : 1.75;
-      const mesh = new THREE.Mesh(gIco(rad, 0), coreMistMat);
+      const by = k < 4 ? 1.35 + (k % 2) * 0.4 : k < 8 ? 0.95 + (k % 3) * 0.3 : 0.45 + (k % 2) * 0.3;
+      const rad = k < 4 ? 2.6 : k < 8 ? 2.2 : 1.8;
+      const mesh = new THREE.Mesh(gIco(rad, 1), coreMistMat);
       mesh.position.set(bx, by, bz);
-      const sx = rnd(1.15, 1.55);
-      const sy = rnd(0.55, 0.82);
-      const sz = rnd(1.15, 1.5);
+      const sx = rnd(1.2, 1.55);
+      const sy = rnd(0.5, 0.74);
+      const sz = rnd(1.2, 1.5);
       mesh.scale.set(sx, sy, sz);
-      mesh.rotation.set(rnd(-0.15, 0.15), rnd(0, Math.PI), rnd(-0.15, 0.15));
+      mesh.rotation.set(0, rnd(0, Math.PI), 0);
       mesh.castShadow = false;
       mesh.receiveShadow = false;
       mesh.renderOrder = 20 + k;
@@ -979,25 +1134,25 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
         by,
         bz,
         phase: k * 0.85,
-        spd: rnd(0.45, 0.85),
-        ampX: rnd(0.25, 0.55),
-        ampY: rnd(0.08, 0.2),
+        spd: rnd(0.2, 0.38),
+        ampX: rnd(0.14, 0.28),
+        ampY: rnd(0.04, 0.1),
         sx,
         sy,
         sz,
       });
     }
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2 + 0.35;
-      const r = 5.1 + (k % 2) * 1.1;
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2 + 0.35;
+      const r = 5.0 + (k % 2) * 1.0;
       const bx = Math.cos(a) * r;
       const bz = Math.sin(a) * r;
-      const by = 0.7 + (k % 3) * 0.55;
-      const mesh = new THREE.Mesh(gIco(rnd(1.5, 2.2), 0), wispMistMat);
+      const by = 0.7 + (k % 3) * 0.5;
+      const mesh = new THREE.Mesh(gIco(rnd(1.6, 2.2), 1), wispMistMat);
       mesh.position.set(bx, by, bz);
-      const sx = rnd(1.2, 1.6);
-      const sy = rnd(0.45, 0.68);
-      const sz = rnd(1.1, 1.45);
+      const sx = rnd(1.25, 1.6);
+      const sy = rnd(0.42, 0.62);
+      const sz = rnd(1.15, 1.45);
       mesh.scale.set(sx, sy, sz);
       mesh.rotation.y = a;
       mesh.castShadow = false;
@@ -1010,9 +1165,9 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
         by,
         bz,
         phase: k * 1.1 + 2.0,
-        spd: rnd(0.55, 1.05),
-        ampX: rnd(0.4, 0.85),
-        ampY: rnd(0.12, 0.26),
+        spd: rnd(0.22, 0.42),
+        ampX: rnd(0.18, 0.34),
+        ampY: rnd(0.05, 0.12),
         sx,
         sy,
         sz,

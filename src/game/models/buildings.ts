@@ -3476,12 +3476,335 @@ function buildTownOrLegacyBuilding(
   }
 }
 
-export function buildBuildingMesh(t: number, l: number): THREE.Group {
+function buildDiscipleHouseMesh(
+  ln: number,
+  body: THREE.Group,
+  root: THREE.Group,
+  mf: ReturnType<typeof createLocalMatFactory>
+) {
+  // Palette & structural parameters per lineage (-1 = novice, 0..5 = lineages)
+  const cfg = (() => {
+    switch (ln) {
+      case 0: // Sword
+        return {
+          deckCol: 0xb8ad9a,
+          isWoodDeck: false,
+          pillarCol: 0x8e2420,
+          pillarR: 0.021,
+          roofCol: 0x2c3e50,
+          trimWood: 0x4b1d18,
+          goldTrim: true,
+          bedMat: 0x9e2c26,
+          bedBlanket: 0x3b4859,
+          cushionCol: 0xc2382e,
+          lanternCol: 0xff5a3c,
+        };
+      case 1: // Body
+        return {
+          deckCol: 0x8f887b,
+          isWoodDeck: false,
+          pillarCol: 0x54331d,
+          pillarR: 0.025,
+          roofCol: 0x9c552b,
+          trimWood: 0x422612,
+          goldTrim: false,
+          bedMat: 0x6b4228,
+          bedBlanket: 0x8f5d38,
+          cushionCol: 0xa65f30,
+          lanternCol: 0xff8a30,
+        };
+      case 2: // Element
+        return {
+          deckCol: 0xdcd7ca,
+          isWoodDeck: false,
+          pillarCol: 0x4d8c8a,
+          pillarR: 0.02,
+          roofCol: 0x267e8c,
+          trimWood: 0x2a5458,
+          goldTrim: true,
+          bedMat: 0x4ea6c8,
+          bedBlanket: 0x80d4ec,
+          cushionCol: 0x368eb8,
+          lanternCol: 0x48dcff,
+        };
+      case 3: // Alchemy
+        return {
+          deckCol: 0x9a6d43,
+          isWoodDeck: true,
+          pillarCol: 0x2e7d5b,
+          pillarR: 0.021,
+          roofCol: 0x286e50,
+          trimWood: 0x2b5038,
+          goldTrim: true,
+          bedMat: 0x459268,
+          bedBlanket: 0x76b888,
+          cushionCol: 0x397a54,
+          lanternCol: 0x4be884,
+        };
+      case 4: // Formation
+        return {
+          deckCol: 0x494f63,
+          isWoodDeck: false,
+          pillarCol: 0x2c3c68,
+          pillarR: 0.02,
+          roofCol: 0x28365c,
+          trimWood: 0x1e2845,
+          goldTrim: true,
+          bedMat: 0x3e4d82,
+          bedBlanket: 0x5d72b5,
+          cushionCol: 0x485896,
+          lanternCol: 0x88b4ff,
+        };
+      case 5: // Steward / Craft
+        return {
+          deckCol: 0x8d5e34,
+          isWoodDeck: true,
+          pillarCol: 0x4f3018,
+          pillarR: 0.022,
+          roofCol: 0xa64b2e,
+          trimWood: 0x4a2a14,
+          goldTrim: true,
+          bedMat: 0xc27b38,
+          bedBlanket: 0xd99b52,
+          cushionCol: 0xb56d2c,
+          lanternCol: 0xffb84d,
+        };
+      default: // -1 Novice
+        return {
+          deckCol: 0x9b7448,
+          isWoodDeck: true,
+          pillarCol: 0x6b8e4e,
+          pillarR: 0.019,
+          roofCol: 0x86613d,
+          trimWood: 0x5c3e20,
+          goldTrim: false,
+          bedMat: 0xcab276,
+          bedBlanket: 0x6b9484,
+          cushionCol: 0x7aa078,
+          lanternCol: 0xffc66b,
+        };
+    }
+  })();
+
+  const w = 0.78;
+  const d = 0.74;
+  const plinthH = 0.042;
+  const deckY = 0.034; // -0.008 + 0.042
+
+  // 1. Open-air raised terrace plinth + front entry step
+  addBrokenPlinth(mf, body, w, plinthH, d, cfg.deckCol, 0, -0.008, 0, 0.08, cfg.isWoodDeck);
+  mkMesh(
+    gBox(0.32, 0.02, 0.11),
+    cfg.isWoodDeck ? 0xc8bfa8 : cfg.deckCol,
+    0,
+    0.006,
+    d * 0.5 + 0.045,
+    body,
+    0,
+    { roughness: 0.85, tex: 'stone' },
+    mf
+  );
+
+  // Subtle corner garden tufts at outer back corners so front & sides stay cleanly open
+  addGardenBorder(mf, body, w * 0.96, d * 0.9, 0, 0, -0.14, ln >= 2 || ln === -1);
+
+  // 2. 4 open corner pillars + upper tie beams (no side/front walls -> completely airy open-air)
+  const px = 0.325;
+  const pz = 0.285;
+  const pH = 0.43;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      addAncientPillar(mf, body, sx * px, deckY, sz * pz, pH, cfg.pillarR, cfg.pillarCol, 0.05);
+      if (cfg.goldTrim) {
+        mkMesh(
+          gCyl(cfg.pillarR * 1.25, cfg.pillarR * 1.25, 0.018, 6),
+          GOLD_TRIM,
+          sx * px,
+          deckY + pH - 0.04,
+          sz * pz,
+          body,
+          0x443008,
+          { roughness: 0.35, metalness: 0.45 },
+          mf
+        );
+      }
+    }
+  }
+
+  // Open upper timber eaves frame connecting pillars
+  mkMesh(gBox(px * 2 + 0.02, 0.022, 0.026), cfg.trimWood, 0, deckY + pH - 0.015, pz, body, 0, { tex: 'wood' }, mf);
+  mkMesh(gBox(px * 2 + 0.02, 0.022, 0.026), cfg.trimWood, 0, deckY + pH - 0.015, -pz, body, 0, { tex: 'wood' }, mf);
+  mkMesh(gBox(0.026, 0.022, pz * 2 + 0.02), cfg.trimWood, -px, deckY + pH - 0.015, 0, body, 0, { tex: 'wood' }, mf);
+  mkMesh(gBox(0.026, 0.022, pz * 2 + 0.02), cfg.trimWood, px, deckY + pH - 0.015, 0, body, 0, { tex: 'wood' }, mf);
+
+  // Low waist-high open balustrade ONLY on the back edge (-Z) so front and both sides are wide open
+  const railZ = -pz - 0.005;
+  mkMesh(gBox(px * 2 - 0.04, 0.016, 0.022), cfg.trimWood, 0, deckY + 0.145, railZ, body, 0, { tex: 'wood' }, mf);
+  mkMesh(gBox(px * 2 - 0.04, 0.014, 0.018), cfg.trimWood, 0, deckY + 0.028, railZ, body, 0, { tex: 'wood' }, mf);
+  for (let k = -2; k <= 2; k++) {
+    mkMesh(gBox(0.014, 0.115, 0.014), cfg.pillarCol, k * 0.11, deckY + 0.086, railZ, body, 0, { tex: 'wood' }, mf);
+  }
+
+  // 3. Elevated Xianxia pavilion roof + warm hanging corner lantern
+  addAncientRoof(
+    mf,
+    body,
+    w - 0.02,
+    d - 0.02,
+    0.19,
+    deckY + pH,
+    cfg.roofCol,
+    cfg.trimWood,
+    cfg.goldTrim,
+    0,
+    0,
+    0.05
+  );
+  addHangingLantern(mf, body, px - 0.02, deckY + pH - 0.01, pz + 0.03, 0.72, cfg.lanternCol);
+
+  // 4. Shared cozy open-air interior: left sleeping cot + front-right low tea/study table + cushion
+  // Bed / sleeping mat on left side
+  const bedX = -0.155;
+  const bedZ = -0.05;
+  mkMesh(gBox(0.24, 0.036, 0.36), cfg.trimWood, bedX, deckY + 0.018, bedZ, body, 0, { tex: 'wood' }, mf);
+  mkMesh(gBox(0.21, 0.022, 0.33), cfg.bedMat, bedX, deckY + 0.044, bedZ, body, 0, { roughness: 0.85 }, mf);
+  mkMesh(gBox(0.215, 0.018, 0.21), cfg.bedBlanket, bedX, deckY + 0.056, bedZ + 0.055, body, 0, { roughness: 0.88 }, mf);
+  mkMesh(gBox(0.14, 0.026, 0.065), 0xf4ecd8, bedX, deckY + 0.062, bedZ - 0.105, body, 0, { roughness: 0.82 }, mf);
+
+  // Low wooden tea/study table + floor cushion on front-right
+  const tblX = 0.11;
+  const tblZ = 0.125;
+  mkMesh(gBox(0.2, 0.016, 0.14), cfg.trimWood, tblX, deckY + 0.064, tblZ, body, 0, { tex: 'wood' }, mf);
+  for (const lx of [-0.075, 0.075]) {
+    for (const lz of [-0.05, 0.05]) {
+      mkMesh(gBox(0.016, 0.056, 0.016), cfg.trimWood, tblX + lx, deckY + 0.028, tblZ + lz, body, 0, { tex: 'wood' }, mf);
+    }
+  }
+  mkMesh(gCyl(0.068, 0.074, 0.022, 8), cfg.cushionCol, tblX - 0.095, deckY + 0.011, tblZ + 0.02, body, 0, { roughness: 0.85 }, mf);
+  // Small teapot & cup on table
+  mkMesh(gCyl(0.02, 0.024, 0.028, 7), ln === 3 ? 0x3b8e64 : 0xd9cdb6, tblX + 0.03, deckY + 0.084, tblZ - 0.01, body, 0, { roughness: 0.4 }, mf);
+  mkMesh(gCyl(0.01, 0.008, 0.016, 6), 0xf3ead4, tblX - 0.03, deckY + 0.08, tblZ + 0.02, body, 0, { roughness: 0.4 }, mf);
+
+  // 5. Lineage-specific architectural accents & signature interactive props (right-back & corners)
+  if (ln === 0) {
+    // Sword: Upright twin-sword rack + whetstone + crimson banner accent
+    const rx = 0.16;
+    const rz = -0.15;
+    mkMesh(gBox(0.18, 0.018, 0.05), 0x4b1d18, rx, deckY + 0.009, rz, body, 0, { tex: 'wood' }, mf);
+    for (const sx of [-0.065, 0.065]) {
+      mkMesh(gBox(0.016, 0.17, 0.02), 0x4b1d18, rx + sx, deckY + 0.09, rz, body, 0, { tex: 'wood' }, mf);
+    }
+    mkMesh(gBox(0.16, 0.014, 0.018), 0x4b1d18, rx, deckY + 0.145, rz, body, 0, { tex: 'wood' }, mf);
+    for (let k = 0; k < 2; k++) {
+      const bz = rz + (k === 0 ? -0.008 : 0.012);
+      const by = deckY + (k === 0 ? 0.115 : 0.155);
+      mkMesh(gBox(0.22, 0.01, 0.014), 0xd8e4f0, rx - 0.015, by, bz, body, 0x162436, { roughness: 0.25, metalness: 0.72 }, mf);
+      mkMesh(gBox(0.012, 0.038, 0.022), GOLD_TRIM, rx + 0.095, by, bz, body, 0x443008, { roughness: 0.35, metalness: 0.5 }, mf);
+      mkMesh(gCyl(0.008, 0.008, 0.042, 5), 0x8e2420, rx + 0.12, by, bz, body, 0, {}, mf).rotation.z = Math.PI * 0.5;
+    }
+    mkMesh(gBox(0.07, 0.028, 0.045), 0x5c626e, tblX + 0.08, deckY + 0.014, tblZ - 0.13, body, 0, { tex: 'stone' }, mf);
+  } else if (ln === 1) {
+    // Body: Granite barbell + kettlebell + bronze buckler on back rail + glowing corner ember brazier
+    const bx = 0.165;
+    const bz = -0.145;
+    mkMesh(gBox(0.19, 0.014, 0.014), 0x3b3d42, bx, deckY + 0.036, bz, body, 0, { roughness: 0.45, metalness: 0.6 }, mf);
+    for (const sx of [-0.082, 0.082]) {
+      mkMesh(gCyl(0.038, 0.038, 0.026, 7), 0x6f6a60, bx + sx, deckY + 0.038, bz, body, 0, { tex: 'stone' }, mf).rotation.z = Math.PI * 0.5;
+    }
+    mkMesh(gDodeca(0.032, 0), 0x484b52, bx - 0.03, deckY + 0.03, bz + 0.09, body, 0, { roughness: 0.5, metalness: 0.4 }, mf);
+    const shield = mkMesh(gCyl(0.072, 0.072, 0.018, 8), BRONZE_WARM, 0, deckY + 0.105, railZ + 0.02, body, 0x382008, { roughness: 0.38, metalness: 0.5 }, mf);
+    shield.rotation.x = Math.PI * 0.5;
+    // Front-left warm iron brazier
+    const brX = -px + 0.06;
+    const brZ = pz - 0.04;
+    mkMesh(gCyl(0.045, 0.034, 0.065, 6), 0x3b3532, brX, deckY + 0.032, brZ, body, 0, { roughness: 0.7 }, mf);
+    const ember = mkMesh(gOcta(0.032, 0), 0xff6b22, brX, deckY + 0.078, brZ, body, 0xff4500, { roughness: 0.35 }, mf);
+    root.userData.an = (_dt: number, tm: number) => {
+      ember.scale.setScalar(0.88 + Math.sin(tm * 9.5) * 0.14);
+    };
+  } else if (ln === 2) {
+    // Element: Carved lotus pedestal with levitating glowing elemental crystal
+    const cx = 0.16;
+    const cz = -0.14;
+    mkMesh(gCyl(0.055, 0.068, 0.075, 8), 0xd8d2c4, cx, deckY + 0.038, cz, body, 0, { tex: 'stone' }, mf);
+    mkMesh(gCyl(0.066, 0.05, 0.02, 8), GOLD_TRIM, cx, deckY + 0.085, cz, body, 0x443008, { roughness: 0.35 }, mf);
+    const crystalBaseY = deckY + 0.165;
+    const crystal = mkMesh(gOcta(0.048, 0), 0x4ee6ff, cx, crystalBaseY, cz, body, 0x1694c8, { roughness: 0.25, metalness: 0.2 }, mf);
+    crystal.scale.set(0.75, 1.45, 0.75);
+    root.userData.an = (dt: number, tm: number) => {
+      crystal.rotation.y += dt * 1.35;
+      crystal.position.y = crystalBaseY + Math.sin(tm * 2.6) * 0.022;
+    };
+  } else if (ln === 3) {
+    // Alchemy: Miniature glowing bronze cauldron + herb shelf & jade gourds
+    const ax = 0.155;
+    const az = -0.135;
+    mkMesh(gCauldron(0.32), BRONZE_WARM, ax, deckY + 0.032, az, body, 0x3b2408, { roughness: 0.4, metalness: 0.5 }, mf);
+    const herbFlame = mkMesh(gOcta(0.032, 0), 0x45f088, ax, deckY + 0.025, az, body, 0x1fc460, { roughness: 0.35 }, mf);
+    // Herb shelf with two jade medicine gourds
+    mkMesh(gBox(0.16, 0.016, 0.055), 0x5c391e, 0.0, deckY + 0.12, railZ + 0.035, body, 0, { tex: 'wood' }, mf);
+    mkMesh(gGourd(0.22), 0x329c68, -0.04, deckY + 0.128, railZ + 0.035, body, 0x0b3a22, { roughness: 0.35 }, mf);
+    mkMesh(gGourd(0.18), 0x42b87e, 0.035, deckY + 0.128, railZ + 0.035, body, 0x0b3a22, { roughness: 0.35 }, mf);
+    root.userData.an = (_dt: number, tm: number) => {
+      herbFlame.scale.y = 0.85 + Math.sin(tm * 8.2) * 0.2;
+    };
+  } else if (ln === 4) {
+    // Formation: Inlaid golden Bagua center rune disc + floating spinning formation halo ring
+    mkMesh(gCyl(0.11, 0.11, 0.008, 8), GOLD_TRIM, 0.02, deckY + 0.004, -0.02, body, 0x443008, { roughness: 0.35, metalness: 0.5 }, mf);
+    mkMesh(gCyl(0.078, 0.078, 0.01, 8), 0x263259, 0.02, deckY + 0.006, -0.02, body, 0x101830, { roughness: 0.6 }, mf);
+    const fx = 0.165;
+    const fz = -0.145;
+    mkMesh(gCyl(0.046, 0.056, 0.075, 8), 0x36436e, fx, deckY + 0.038, fz, body, 0, { tex: 'stone' }, mf);
+    const ringBaseY = deckY + 0.165;
+    const halo = mkMesh(gTorus(0.052, 0.009, 6, 8), GOLD_TRIM, fx, ringBaseY, fz, body, 0x805e12, { roughness: 0.3, metalness: 0.65 }, mf);
+    halo.rotation.x = 0.55;
+    const orb = mkMesh(gOcta(0.022, 0), 0x7cb8ff, fx, ringBaseY, fz, body, 0x3478e8, { roughness: 0.25 }, mf);
+    root.userData.an = (dt: number, tm: number) => {
+      halo.rotation.z += dt * 1.4;
+      halo.rotation.y += dt * 0.7;
+      halo.position.y = ringBaseY + Math.sin(tm * 2.2) * 0.015;
+      orb.position.y = ringBaseY + Math.sin(tm * 2.2) * 0.015;
+      orb.rotation.y -= dt * 1.8;
+    };
+  } else if (ln === 5) {
+    // Steward / Craft: Artisan workbench + spinning brass cog & copper roof chimney finial
+    const wx = 0.16;
+    const wz = -0.14;
+    mkMesh(gBox(0.18, 0.078, 0.11), 0x5c391e, wx, deckY + 0.039, wz, body, 0, { tex: 'wood' }, mf);
+    mkMesh(gBox(0.2, 0.016, 0.125), 0x784e2d, wx, deckY + 0.084, wz, body, 0, { tex: 'wood' }, mf);
+    const cog = grp(body, wx - 0.02, deckY + 0.135, wz);
+    mkMesh(gCyl(0.04, 0.04, 0.014, 8), BRONZE_WARM, 0, 0, 0, cog, 0x3d2808, { roughness: 0.35, metalness: 0.65 }, mf).rotation.x = Math.PI * 0.5;
+    mkMesh(gBox(0.098, 0.016, 0.016), GOLD_TRIM, 0, 0, 0, cog, 0x3d2808, { roughness: 0.35, metalness: 0.65 }, mf);
+    mkMesh(gBox(0.016, 0.098, 0.016), GOLD_TRIM, 0, 0, 0, cog, 0x3d2808, { roughness: 0.35, metalness: 0.65 }, mf);
+    // Warm artisan core lamp
+    mkMesh(gCyl(0.018, 0.022, 0.036, 6), 0xffc45c, wx + 0.055, deckY + 0.11, wz + 0.01, body, 0xd87410, { roughness: 0.3 }, mf);
+    // Small copper chimney vent atop roof
+    mkMesh(gCyl(0.026, 0.032, 0.085, 6), 0xb05834, 0.16, deckY + pH + 0.145, -0.1, body, 0, { roughness: 0.55 }, mf);
+    root.userData.an = (dt: number) => {
+      cog.rotation.z += dt * 1.1;
+    };
+  } else {
+    // Novice (-1): Leaning bamboo quarterstaff, water jug & bamboo sprout planter
+    const staff = mkMesh(gCyl(0.008, 0.01, 0.34, 5), 0x7c5a32, px - 0.05, deckY + 0.165, -pz + 0.045, body, 0, { tex: 'wood' }, mf);
+    staff.rotation.z = 0.16;
+    staff.rotation.x = -0.08;
+    mkMesh(gGourd(0.22), 0xc49c62, tblX + 0.06, deckY, tblZ - 0.13, body, 0, { roughness: 0.6 }, mf);
+    mkMesh(gCyl(0.036, 0.028, 0.052, 6), 0x7d654b, -px + 0.05, deckY + 0.026, pz - 0.04, body, 0, { tex: 'stone' }, mf);
+    mkMesh(gCyl(0.008, 0.009, 0.16, 5), 0x5c8f42, -px + 0.05, deckY + 0.11, pz - 0.04, body, 0, {}, mf);
+    mkMesh(gCone(0.028, 0.06, 5), 0x4f9a44, -px + 0.05, deckY + 0.19, pz - 0.04, body, 0, {}, mf);
+  }
+}
+
+export function buildBuildingMesh(t: number, l: number, houseLn = -1): THREE.Group {
   const g = new THREE.Group();
   const body = new THREE.Group();
   g.add(body);
 
   const mf = createLocalMatFactory();
+  if (t === 46) {
+    buildDiscipleHouseMesh(houseLn, body, g, mf);
+    return g;
+  }
   if (t >= 35 && t <= 40) {
     buildCoreSectBuilding(t, l, body, g, mf);
   } else {

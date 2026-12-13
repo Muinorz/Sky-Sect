@@ -27,6 +27,8 @@ export interface BuildingEntry {
   node?: ResourceNode;
   xg?: THREE.Group;
   xo?: number;
+  ownerName?: string;
+  houseLn?: number;
 }
 
 export interface ResourceNode {
@@ -137,7 +139,7 @@ export interface DiscipleData {
   isl: number;
   g?: number; // gender 0: male, 1: female
   eq?: Partial<Record<GearSlot, GearItem>>;
-  ko?: number | { ph: number; t: number; rc?: number; rs?: VillagerEntity | null; rp?: number; wv?: number; i?: number; tx?: number; tz?: number; rx?: number; rz?: number; ryaw?: number; enterX?: number; enterZ?: number };
+  ko?: number | { ph: number; t: number; rc?: number; rs?: VillagerEntity | null; rp?: number; wv?: number; i?: number; tx?: number; tz?: number; rx?: number; rz?: number; ryaw?: number; enterX?: number; enterZ?: number; swallowFx?: boolean };
   out?: number;
   rt?: { ph: number; t: number; w: number; cam: number; dst?: any; workT?: number; workMode?: 'work' | 'train' } | null;
   bf?: { k: number; cam?: number } | null;
@@ -153,6 +155,36 @@ export interface DiscipleData {
   maxStamina?: number;
   tired?: boolean;
   manualRest?: boolean;
+  house?: DiscipleHouseInfo | null;
+  onboard?: DiscipleOnboardState | null;
+}
+
+export interface DiscipleHouseInfo {
+  i: number;
+  j: number;
+  built: boolean;
+  ln?: number;
+}
+
+export interface DiscipleOnboardState {
+  step: 'greet' | 'explore' | 'gather' | 'house' | 'done';
+  sub?: number;
+  t?: number;
+  ex?: number;
+  ez?: number;
+  pts?: [number, number][];
+  hi?: number;
+  hj?: number;
+  ht?: number;
+  bw?: number;
+  bn?: number;
+  bswp?: number;
+  gWood?: number;
+  gStone?: number;
+  gw?: number;
+  gn?: number;
+  gswp?: number;
+  popDone?: boolean;
 }
 
 export interface EquippedSlotVisual {
@@ -345,6 +377,7 @@ export interface VillagerEntity {
     chargeT?: number;
     chargeDur?: number;
     chargeFxCd?: number;
+    walkT?: number;
   } | null;
   atkMove?: { name: string; t: number; hv?: boolean; skillSlot?: SkillSlotKey; isCharged?: boolean; isCharging?: boolean } | null;
   skCds?: [number, number, number, number];
@@ -397,8 +430,8 @@ export interface VillagerEntity {
   bl?: number;
   ps?: any;
   kr?: THREE.Group | null;
-  retWarp?: { isl: number; t: number; du: number; destSt: 'home' | 'heal'; rx?: number; rz?: number; ryaw?: number; enterX?: number; enterZ?: number; popSent?: boolean; enterPopSent?: boolean } | null;
-  riftExit?: { t: number; du: number; sx: number; sz: number; ex: number; ez: number; yaw: number; col: number; destSt: 'home' | 'heal'; popLabel?: string; healBx?: number; healBz?: number } | null;
+  retWarp?: { isl: number; t: number; du: number; destSt: 'home' | 'heal'; rx?: number; rz?: number; ryaw?: number; enterX?: number; enterZ?: number; popSent?: boolean; enterPopSent?: boolean; swallowFx?: boolean } | null;
+  riftExit?: { t: number; du: number; sx: number; sz: number; ex: number; ez: number; yaw: number; col: number; destSt: 'home' | 'heal'; popLabel?: string; healBx?: number; healBz?: number; landed?: boolean } | null;
   dg?: THREE.Group | null;
   ds?: THREE.Group | null;
   db?: THREE.Mesh | null;
@@ -413,6 +446,10 @@ export interface VillagerEntity {
   vx?: number;
   vz?: number;
   _arrived?: boolean;
+  hSc?: THREE.Group | null;
+  _personalBuild?: 'walk' | 'work' | null;
+  _personalGather?: 'wood' | 'stone' | null;
+  _personalGatherBack?: 'x' | 'p' | null;
 }
 
 export interface IslandZone {
@@ -448,6 +485,10 @@ export interface RecruitBoardState {
   focus: RecruitFocus;
 }
 
+export interface PendingRecruitEntry {
+  remSec: number;
+}
+
 export interface SectState {
   es: number;
   pol: number;
@@ -474,6 +515,7 @@ export interface SectState {
   eqInv?: GearItem[];
   buildGoal?: number | null;
   buildQueue?: number[];
+  pendingRecruits?: PendingRecruitEntry[];
   recruit?: RecruitBoardState;
   forge?: ForgeAltarState;
 }
@@ -499,7 +541,7 @@ export interface SaveData {
   won: number;
   pop: number;
   sx: SectState | null;
-  bl: { t: number; i: number; j: number; l: number }[];
+  bl: { t: number; i: number; j: number; l: number; houseLn?: number; ownerName?: string }[];
   workers?: WorkerSaveData[];
 }
 
