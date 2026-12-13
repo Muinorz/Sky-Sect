@@ -1,11 +1,18 @@
 import { useId, useMemo, useState, type CSSProperties } from 'react';
 import { FORGE_ELEMENT_MAP, GEAR_RARITY_COLOR, GEAR_SLOT_ICON } from '../game/gear';
 import {
+  getActivePortraitSkins,
   getDisciplePortraitUrl,
   getGearRenderUrl,
+  getSkinPreviewPortraitUrl,
   getVillagerPortraitUrl,
 } from '../game/portraitStudio';
-import type { DiscipleData, GearItem, GearSlot, VillagerEntity } from '../types/game';
+import {
+  getCharSkinDef,
+  getWeaponSkinDef,
+  SKIN_RARITY_COLOR,
+} from '../game/skins';
+import type { DiscipleData, GearItem, GearSlot, SkinKind, VillagerEntity } from '../types/game';
 
 interface CharacterPortraitProps {
   kind: 'disciple' | 'villager';
@@ -14,6 +21,8 @@ interface CharacterPortraitProps {
   villager?: VillagerEntity | null;
   villagerIdx?: number;
   ln?: number;
+  charSkinId?: string;
+  weaponSkinId?: string;
   accentColor?: string;
   alt: string;
   className?: string;
@@ -26,6 +35,8 @@ export function CharacterPortrait({
   villager,
   villagerIdx = 0,
   ln = -1,
+  charSkinId,
+  weaponSkinId,
   accentColor,
   alt,
   className = '',
@@ -43,13 +54,23 @@ export function CharacterPortrait({
     : '';
   const p = villager?.profile;
   const spec = villager?.wStats?.specialty ?? 'novice';
+  const activeSkins = getActivePortraitSkins();
+  const resolvedCharSkinId =
+    charSkinId ??
+    (effectiveLn >= 0 ? activeSkins?.equippedCharSkinByLineage?.[effectiveLn] ?? '' : '');
+  const resolvedWeaponSkinId =
+    weaponSkinId ??
+    (effectiveLn >= 0 ? activeSkins?.equippedWeaponSkinByLineage?.[effectiveLn] ?? '' : '');
 
   const portraitUrl = useMemo(() => {
     if (kind === 'villager' && villager) {
       return getVillagerPortraitUrl(villager, villagerIdx);
     }
     if (kind === 'disciple' && disciple) {
-      return getDisciplePortraitUrl(disciple, vsIdx);
+      return getDisciplePortraitUrl(disciple, vsIdx, {
+        charSkinId: charSkinId || undefined,
+        weaponSkinId: weaponSkinId || undefined,
+      });
     }
     return null;
   }, [
@@ -60,6 +81,8 @@ export function CharacterPortrait({
     disciple?.name,
     eqSig,
     vsIdx,
+    resolvedCharSkinId,
+    resolvedWeaponSkinId,
     villager?.wk,
     villagerIdx,
     spec,
@@ -406,6 +429,70 @@ export function GearArtwork({
           style={{ background: elDef.primary }}
           title={`ธาตุ${elDef.name}`}
         />
+      )}
+    </div>
+  );
+}
+
+interface SkinArtworkProps {
+  kind: SkinKind;
+  skinId: string;
+  gender?: number;
+  className?: string;
+  alt?: string;
+}
+
+export function SkinArtwork({
+  kind,
+  skinId,
+  gender = 0,
+  className = '',
+  alt,
+}: SkinArtworkProps) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  const charDef = kind === 'char' ? getCharSkinDef(skinId) : undefined;
+  const wpnDef = kind === 'weapon' ? getWeaponSkinDef(skinId) : undefined;
+  const rarity = charDef?.rarity ?? wpnDef?.rarity ?? 0;
+  const rarColor = SKIN_RARITY_COLOR[rarity] ?? '#d8d0bc';
+  const icon = charDef?.icon ?? wpnDef?.icon ?? '✨';
+  const name = charDef?.name ?? wpnDef?.name ?? 'สกิน';
+
+  const artUrl = useMemo(() => {
+    if (kind === 'char' && charDef) {
+      return getSkinPreviewPortraitUrl({
+        ln: charDef.ln,
+        charSkinId: charDef.id,
+        gender,
+        tier: Math.max(1, Math.min(3, charDef.rarity + 1)),
+      });
+    }
+    if (kind === 'weapon' && wpnDef) {
+      return getGearRenderUrl({
+        slot: 'weapon',
+        style: wpnDef.style,
+        ln: wpnDef.ln,
+        rarity: wpnDef.rarity,
+        fxColor: wpnDef.fxColor,
+      });
+    }
+    return null;
+  }, [kind, skinId, charDef, wpnDef, gender]);
+
+  return (
+    <div
+      className={`gearArtFrame rarity-${rarity} ${className}`.trim()}
+      style={{ '--rar-color': rarColor } as CSSProperties}
+    >
+      {artUrl && !imgFailed ? (
+        <img
+          src={artUrl}
+          alt={alt ?? name}
+          className={kind === 'char' ? 'sectPortraitImg' : 'gearArtImg'}
+          onError={() => setImgFailed(true)}
+        />
+      ) : (
+        <span style={{ fontSize: 24 }}>{icon}</span>
       )}
     </div>
   );

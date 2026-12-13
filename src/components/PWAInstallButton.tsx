@@ -199,11 +199,10 @@ export function PWAUpdateButton({
 }
 
 interface PWAUpdateBannerProps {
-  topPx?: number;
   onBeforeUpdate?: () => void;
 }
 
-export function PWAUpdateBanner({ topPx = 56, onBeforeUpdate }: PWAUpdateBannerProps) {
+export function PWAUpdateBanner({ onBeforeUpdate }: PWAUpdateBannerProps) {
   const { updateAvailable, isUpdating, applyUpdate } = usePWAUpdate();
   const [dismissed, setDismissed] = useState(false);
 
@@ -215,7 +214,6 @@ export function PWAUpdateBanner({ topPx = 56, onBeforeUpdate }: PWAUpdateBannerP
       role="status"
       aria-live="polite"
       data-pwa-install="1"
-      style={{ top: `${topPx}px` }}
     >
       <div className="pwaUpdateBannerText">
         <span className="pwaUpdateBannerIc" aria-hidden="true">🔄</span>
@@ -253,7 +251,8 @@ export function OfflineIndicator() {
 
   return (
     <div className="pwaOfflineBanner" role="status" aria-live="polite">
-      ออฟไลน์ · กำลังเล่นจากข้อมูลที่บันทึกไว้ในเครื่อง
+      <span aria-hidden="true">📡</span>
+      <span>โหมดออฟไลน์ · กำลังเล่นจากข้อมูลที่บันทึกไว้ในเครื่อง</span>
     </div>
   );
 }

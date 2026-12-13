@@ -140,6 +140,17 @@ canvas {
   pointer-events: none;
   transition: top 0.2s;
 }
+.subHudCenter {
+  grid-column: 2;
+  justify-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: min(390px, calc(100vw - 24px));
+  pointer-events: none;
+}
 
 #hudL {
   grid-column: 1;
@@ -150,6 +161,10 @@ canvas {
   pointer-events: none;
   width: clamp(284px, 34vw, 352px);
   max-width: calc(100vw - 16px);
+  min-width: 0;
+}
+#hudL.isCollapsed {
+  width: auto;
   min-width: 0;
 }
 
@@ -656,9 +671,6 @@ canvas {
     padding: 0 7px;
     gap: 3px;
   }
-  #svf {
-    transform: translateY(-40px);
-  }
 }
 
 @media (max-width: 390px) {
@@ -700,6 +712,12 @@ canvas {
   box-shadow:
     inset 0 1px 0 rgba(255, 236, 180, 0.14),
     0 6px 18px rgba(8, 4, 1, 0.62);
+}
+@media (min-width: 721px) and (max-width: 1080px) {
+  #followBar {
+    width: min(304px, calc(50vw - 130px));
+    min-width: 215px;
+  }
 }
 .followHeadRow {
   display: flex;
@@ -1373,32 +1391,122 @@ canvas {
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
 }
 
-#toast {
+/* Unified Non-Overlapping Notification Rail */
+#notifRail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: min(380px, calc(100vw - 24px));
+  max-width: 100%;
+  pointer-events: none;
+}
+#notifRail:empty {
+  display: none;
+}
+#notifRail.isSubHud {
+  position: relative;
+  z-index: 18;
+  width: min(370px, 100%);
+}
+#notifRail.isHomeTop {
   position: fixed;
-  top: 56px;
+  top: max(10px, env(safe-area-inset-top));
   left: 50%;
-  transform: translateX(-50%) translateY(-6px);
-  z-index: 65;
-  padding: 5px 12px;
+  transform: translateX(-50%);
+  z-index: 95;
+  width: min(390px, calc(100vw - 20px));
+}
+#notifRail.isModalTop {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 95;
+  width: min(340px, calc(100vw - 92px));
+}
+.notifToastList {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  pointer-events: none;
+}
+.notifToast {
+  pointer-events: auto;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  max-width: 100%;
+  padding: 6px 9px 6px 11px;
+  border-radius: 10px;
+  font: inherit;
   font-size: 11.5px;
   font-weight: 700;
-  line-height: 1.3;
-  opacity: 0;
-  transition:
-    opacity 0.2s,
-    transform 0.2s;
-  pointer-events: none;
-  background: rgba(47, 26, 10, 0.94);
-  border: 1.5px solid #ffd26a;
+  line-height: 1.38;
+  text-align: left;
   color: #fff6dc;
-  border-radius: 10px;
-  box-shadow: 0 4px 12px rgba(14, 7, 2, 0.5);
-  max-width: min(380px, 86vw);
-  text-align: center;
+  background: linear-gradient(180deg, rgba(46, 27, 11, 0.95), rgba(28, 16, 6, 0.96));
+  border: 1.5px solid #ffd26a;
+  border-left: 4px solid #ffd26a;
+  box-shadow: 0 6px 18px rgba(8, 4, 1, 0.56);
+  backdrop-filter: blur(8px);
+  animation: notifSlideIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: filter 0.14s ease, transform 0.12s ease;
 }
-#toast.show {
-  opacity: 1;
-  transform: translateX(-50%) translateY(0);
+.notifToast:hover {
+  filter: brightness(1.07);
+}
+.notifToast:active {
+  transform: scale(0.98);
+}
+.notifToast.is-success {
+  border-color: #7ee8a8;
+  border-left-color: #6df09f;
+  background: linear-gradient(180deg, rgba(24, 52, 36, 0.95), rgba(16, 34, 24, 0.96));
+  color: #ebfff2;
+}
+.notifToast.is-warn {
+  border-color: #ff9c70;
+  border-left-color: #ff7a59;
+  background: linear-gradient(180deg, rgba(64, 26, 20, 0.95), rgba(40, 16, 12, 0.96));
+  color: #ffece6;
+}
+.notifToast.is-info {
+  border-color: #7fd4ff;
+  border-left-color: #63c7ff;
+  background: linear-gradient(180deg, rgba(22, 42, 60, 0.95), rgba(14, 26, 38, 0.96));
+  color: #eaf6ff;
+}
+.notifToastMsg {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.notifToastDismiss {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 246, 220, 0.8);
+  font-size: 9.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+@keyframes notifSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 #bh {
@@ -2670,7 +2778,7 @@ canvas {
     rgba(14, 7, 2, 0.78) 100%
   );
   text-align: center;
-  padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
+  padding: max(48px, calc(env(safe-area-inset-top) + 42px)) max(18px, env(safe-area-inset-right))
     max(20px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
   overflow-y: auto;
 }
@@ -4325,6 +4433,9 @@ canvas {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
+.setActionGrid.isThree {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .setActionGrid .btn {
   width: 100%;
   justify-content: center;
@@ -4388,15 +4499,57 @@ canvas {
     display: none;
   }
   #subHud {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 6px;
+  }
+  #hudL {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    width: auto;
+    max-width: 100%;
+  }
+  #hudL:not(.isCollapsed) {
+    width: min(340px, 100%);
+  }
+  .lineageDockWrap {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    max-width: 100%;
+  }
+  .subHudCenter {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: center;
+    width: 100%;
+    max-width: min(380px, 100%);
   }
   #bh {
     align-self: center;
     margin-top: 1px;
     padding: 0;
     max-width: min(312px, 94vw);
+  }
+}
+
+@media (max-width: 680px) {
+  #subHud.hasExpandedSide #hudL {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    width: min(340px, 100%);
+  }
+  #subHud.hasExpandedSide .lineageDockWrap {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: end;
+    width: 100%;
+  }
+  #subHud.hasExpandedSide .subHudCenter {
+    grid-column: 1 / -1;
+    grid-row: 3;
   }
 }
 
@@ -4869,11 +5022,16 @@ canvas {
   }
 }
 .card.cardCompact.cardBuildings {
-  width: min(740px, 96vw);
+  width: min(760px, 96vw);
+  max-height: 92dvh;
 }
 .bldModalHead {
   padding-bottom: 6px;
   margin-bottom: 6px;
+}
+.bldStatusBar.isPinned {
+  margin-top: 6px;
+  margin-bottom: 0;
 }
 .bldResStrip {
   display: flex;
@@ -6254,7 +6412,7 @@ canvas {
 /* ===== Simple & Clean Spirit Forge & Armory Modal ===== */
 .card.cardSteady.cardForge {
   width: min(740px, 96vw);
-  height: min(580px, 92vh);
+  height: min(620px, 92vh);
   background:
     radial-gradient(circle at 50% 0%, rgba(218, 162, 66, 0.14), transparent 55%),
     linear-gradient(180deg, #3c2310 0%, #241307 100%);
@@ -6329,6 +6487,17 @@ canvas {
 
 .forgeBody {
   padding-right: 2px;
+}
+.forgeBody.isCodex {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.forgePinnedSummonDock {
+  flex-shrink: 0;
+  padding: 7px 0 3px;
+  border-top: 1px solid rgba(212, 166, 74, 0.24);
+  margin-top: 4px;
 }
 
 .forgeCatalogTopBar {
@@ -6958,6 +7127,12 @@ canvas {
   gap: 4px;
   width: 100%;
 }
+.forgeLnGrid.isThree {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.forgeLnGrid.isSeven {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
 .forgeLnGrid button {
   padding: 4px 3px;
   border-radius: 6px;
@@ -7501,7 +7676,7 @@ canvas {
 .forgeResultModal {
   position: relative;
   width: min(860px, 96vw);
-  max-height: 92vh;
+  max-height: 94dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -7738,7 +7913,7 @@ canvas {
   position: relative;
   overflow: hidden;
   width: 100%;
-  min-height: 162px;
+  min-height: 148px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -7939,6 +8114,12 @@ canvas {
 }
 
 /* Focused Card Spotlight Inspector */
+.relicSpotlightPinned {
+  flex-shrink: 0;
+  padding: 8px 14px;
+  border-top: 1px solid rgba(226, 184, 91, 0.22);
+  background: rgba(14, 8, 3, 0.72);
+}
 .relicSpotlight {
   display: flex;
   flex-direction: column;
@@ -9068,7 +9249,13 @@ canvas {
 
 @media (max-width: 560px) {
   .card.cardSteady.cardForge {
-    height: min(620px, 95vh);
+    height: min(650px, 94dvh);
+  }
+  .forgeLnGrid.isSeven {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .relicSpotlightPinned {
+    padding: 7px 10px;
   }
   .forgeBanner {
     grid-template-columns: 1fr;
@@ -9489,6 +9676,42 @@ canvas {
 }
 .card.cardDetail.isMasterProfile .cardBody.profileBody {
   flex: 0 1 auto;
+}
+.profilePinnedActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(16, 9, 3, 0.76);
+  border: 1px solid rgba(212, 166, 74, 0.28);
+}
+.profilePinnedRes {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffe5a2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.profilePinnedBtns {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.profileMobileTabs {
+  display: none;
+}
+.lineageSwitchPanel.isFocusedModalView {
+  padding: 12px 13px;
+  gap: 10px;
 }
 .profileGrid {
   display: grid;
@@ -10479,11 +10702,42 @@ canvas {
 @media (max-width: 720px) {
   .card.cardDetail.isProfile {
     width: min(640px, 96vw);
-    height: min(660px, 93vh);
+    height: min(660px, 93dvh);
+  }
+  .profileMobileTabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .profileMobileTabs button {
+    padding: 5px 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(186, 138, 56, 0.42);
+    background: rgba(20, 11, 4, 0.66);
+    color: #dcc495;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  }
+  .profileMobileTabs button.on {
+    background: linear-gradient(180deg, #b88332 0%, #8b5b1c 100%);
+    border-color: #ffe08a;
+    color: #fff9e6;
   }
   .profileGrid {
     grid-template-columns: 1fr;
     min-height: auto;
+  }
+  .profileGrid.mobileTab-stats .profileCol.isGearCol,
+  .profileGrid.mobileTab-gear .profileCol.isStatsCol {
+    display: none;
   }
   .sg.isProfileStats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -11351,6 +11605,10 @@ canvas {
   flex-direction: column;
   gap: 2px;
 }
+#combatHud.isCollapsed {
+  width: fit-content;
+  max-width: 100%;
+}
 .combatHudHead {
   display: flex;
   align-items: center;
@@ -11708,8 +11966,34 @@ canvas {
 
 /* ===== Revamped Sect Management & Warehouse Modal ===== */
 .card.cardSteady.cardManage {
-  width: min(740px, 96vw);
-  height: min(568px, 92vh);
+  width: min(760px, 96vw);
+  height: min(615px, 92vh);
+}
+.cardBody.isWardrobeBody {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.whArmoryNotice {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(20, 11, 4, 0.64);
+  border: 1px solid rgba(212, 166, 74, 0.28);
+  font-size: 10.5px;
+  line-height: 1.38;
+  color: #e2cfa8;
+  text-align: left;
+}
+.sectExpandPct {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #ffe28a;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sectExpandPct.isReady {
+  color: #8ef7b4;
 }
 .cardHead.manageHead {
   padding-bottom: 6px;
@@ -12138,7 +12422,7 @@ canvas {
 
 @media (max-width: 600px) {
   .card.cardSteady.cardManage {
-    height: min(560px, 94vh);
+    height: min(650px, 94dvh);
   }
   .whMarketGrid,
   .whTreasuryRow {
@@ -12156,8 +12440,8 @@ canvas {
 
 /* ======================== Endless Tower Dungeon Modal ======================== */
 .card.cardSteady.cardTower {
-  width: min(700px, 96vw);
-  height: min(550px, 93vh);
+  width: min(740px, 96vw);
+  height: min(605px, 92vh);
 }
 .towerHead {
   padding-bottom: 8px;
@@ -12365,7 +12649,7 @@ canvas {
 }
 .towerSquadGrid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
 .towerPickCard {
@@ -12851,9 +13135,11 @@ canvas {
 
 @media (max-width: 600px) {
   .card.cardSteady.cardTower {
-    height: min(590px, 94vh);
+    height: min(640px, 94dvh);
   }
-  .towerSquadGrid,
+  .towerSquadGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .towerArenaSplit,
   .towerBlessingGrid {
     grid-template-columns: 1fr;
@@ -12873,17 +13159,15 @@ canvas {
 
 /* ======================== Non-Blocking Lineage Ceremony Dock ======================== */
 .lineageDockWrap {
-  position: fixed;
-  top: var(--lineage-dock-top, 56px);
-  right: 10px;
-  left: auto;
-  bottom: auto;
-  z-index: 62;
+  grid-column: 3;
+  justify-self: end;
+  position: relative;
+  z-index: 22;
   pointer-events: none;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  max-width: min(290px, calc(100vw - 20px));
+  max-width: min(306px, 100%);
 }
 
 .lineageDockCard {
@@ -13231,10 +13515,7 @@ canvas {
 
 @media (max-width: 600px) {
   .lineageDockWrap {
-    right: 6px;
-    left: auto;
-    bottom: auto;
-    max-width: calc(100vw - 12px);
+    max-width: 100%;
   }
   .lineageDockCard {
     width: min(276px, calc(100vw - 12px));
@@ -13373,21 +13654,24 @@ canvas {
 }
 
 .pwaOfflineBanner {
-  position: fixed;
-  top: max(8px, env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 75;
-  padding: 4px 11px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 12px;
   border-radius: 10px;
   background: rgba(34, 20, 9, 0.94);
-  border: 1px solid #e6ba5a;
+  border: 1.5px solid #e6ba5a;
   color: #ffe7a3;
   font-size: 11px;
   font-weight: 700;
-  white-space: nowrap;
+  line-height: 1.3;
+  text-align: center;
   pointer-events: none;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(8px);
 }
 
 @media (max-width: 640px) {
@@ -13396,14 +13680,14 @@ canvas {
       max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
   }
   .card {
-    max-height: 92dvh;
+    max-height: 93dvh;
     padding: 10px 11px 9px;
   }
   .card.cardSteady {
-    height: min(490px, 90dvh);
+    height: min(630px, 93dvh);
   }
   .card.cardCompact {
-    max-height: 90dvh;
+    max-height: 92dvh;
   }
   .cardBody {
     overscroll-behavior: contain;
@@ -13411,6 +13695,10 @@ canvas {
   }
   .card .btn.sm {
     min-height: 36px;
+  }
+  .cardFoot {
+    flex-wrap: wrap;
+    gap: 5px;
   }
   .cardFoot .btn.sm {
     min-height: 36px;
@@ -13420,26 +13708,26 @@ canvas {
 }
 
 @media (max-width: 480px) {
-  .setToggleGrid {
+  .setToggleGrid,
+  .setActionGrid.isThree {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .setToggleGrid > :last-child:nth-child(odd) {
+  .setToggleGrid > :last-child:nth-child(odd),
+  .setActionGrid.isThree > :last-child:nth-child(odd) {
     grid-column: span 2;
   }
 }
 
 .pwaUpdateBanner {
-  position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 76;
-  width: min(400px, calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+  position: relative;
+  pointer-events: auto;
+  width: min(390px, 100%);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   padding: 8px 10px;
-  border-radius: 13px;
+  border-radius: 12px;
   background: linear-gradient(180deg, rgba(42, 26, 11, 0.96) 0%, rgba(26, 15, 6, 0.98) 100%);
   border: 1.5px solid #ffd56b;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 18px rgba(255, 213, 107, 0.22);
@@ -13461,6 +13749,7 @@ canvas {
   flex-direction: column;
   gap: 1px;
   min-width: 0;
+  text-align: left;
 }
 .pwaUpdateBannerCopy b {
   font-size: 12px;
@@ -13469,11 +13758,9 @@ canvas {
 }
 .pwaUpdateBannerCopy span {
   font-size: 10.5px;
-  line-height: 1.25;
+  line-height: 1.3;
   color: #e6d6b8;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .pwaUpdateBannerActions {
   display: flex;
@@ -13564,3 +13851,529 @@ canvas {
     transform: rotate(0deg);
   }
 }
+
+/* Skin Summon Gacha, Codex & Sect Skin Wardrobe */
+.skinFocusRow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(24, 13, 5, 0.72);
+  border: 1px solid rgba(212, 166, 74, 0.34);
+  margin-bottom: 6px;
+}
+.skinFocusHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffe39a;
+}
+.skinFocusSub {
+  font-size: 10px;
+  font-weight: 600;
+  color: #d9c39a;
+}
+.skinCodexBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.skinGenderToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 9px;
+  background: rgba(18, 10, 4, 0.78);
+  border: 1px solid rgba(212, 166, 74, 0.35);
+  flex-shrink: 0;
+}
+.skinGenderBtn {
+  border: none;
+  border-radius: 7px;
+  padding: 4px 8px;
+  background: transparent;
+  color: #e6d2a8;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s;
+}
+.skinGenderBtn.on {
+  background: linear-gradient(180deg, #e0b34c, #b58024);
+  color: #241304;
+}
+.skinCodexGrid,
+.skinWardrobeGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+.skinCard {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(36, 20, 8, 0.86), rgba(20, 11, 4, 0.94));
+  border: 1.5px solid rgba(168, 126, 56, 0.38);
+  text-align: left;
+  color: #f6ead0;
+  min-width: 0;
+  transition: border-color 0.15s, transform 0.12s, box-shadow 0.15s;
+}
+.skinCard.isUnlocked {
+  border-color: var(--rar-color, rgba(212, 166, 74, 0.65));
+}
+.skinCard.isLocked {
+  opacity: 0.62;
+  filter: grayscale(0.35);
+}
+.skinCard.isEquipped {
+  background: linear-gradient(180deg, rgba(64, 42, 14, 0.95), rgba(32, 20, 6, 0.96));
+  box-shadow: 0 0 0 1px #ffd86b, 0 4px 12px rgba(255, 210, 72, 0.2);
+}
+.skinCard.isPickCard {
+  font: inherit;
+  cursor: pointer;
+}
+.skinCard.isPickCard.isUnlocked:not(.isEquipped):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(212, 166, 74, 0.24);
+}
+.skinCard.isPickCard:disabled {
+  cursor: default;
+}
+.skinCardTop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.isSkinThumb {
+  width: 50px;
+  height: 50px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 224, 142, 0.28);
+  background: radial-gradient(circle at 50% 35%, rgba(92, 62, 26, 0.55), rgba(18, 10, 4, 0.85));
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.skinCardInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.skinCardTitle {
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.skinCardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #dec9a0;
+}
+.skinCardRar {
+  font-weight: 800;
+}
+.skinCardDesc {
+  font-size: 9.5px;
+  line-height: 1.28;
+  color: #cbb68f;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.skinCardFoot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-top: 3px;
+  border-top: 1px solid rgba(212, 166, 74, 0.16);
+}
+.skinLockTag {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #b7a27d;
+}
+.skinEquippedTag {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #88f5ad;
+}
+.skinClickHint {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #ffd978;
+}
+.skinEquipBtn {
+  width: 100%;
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 10.5px;
+}
+
+.skinWardrobeTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(24, 13, 5, 0.72);
+  border: 1px solid rgba(212, 166, 74, 0.34);
+  margin-bottom: 6px;
+}
+.skinWardrobeSummary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+.skinWardrobeTitle {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #ffe59e;
+}
+.skinWardrobeSub {
+  font-size: 10px;
+  line-height: 1.3;
+  color: #dcc69b;
+}
+.skinWardrobeTopBtns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.skinShowcaseCard {
+  margin-top: 6px;
+  margin-bottom: 6px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: linear-gradient(180deg, rgba(46, 28, 12, 0.88), rgba(22, 12, 5, 0.94));
+  border: 1.5px solid var(--ln-col, rgba(212, 166, 74, 0.55));
+}
+.skinShowcaseHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  padding-bottom: 5px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid rgba(212, 166, 74, 0.22);
+}
+.skinShowcaseCount {
+  font-size: 10px;
+  color: #e4d1aa;
+}
+.skinShowcasePair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.skinShowcaseSlot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: rgba(16, 9, 3, 0.72);
+  border: 1px solid rgba(212, 166, 74, 0.26);
+  min-width: 0;
+}
+.isSkinShowcase {
+  width: 58px;
+  height: 58px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 224, 142, 0.34);
+  background: radial-gradient(circle at 50% 35%, rgba(102, 68, 28, 0.6), rgba(18, 10, 4, 0.9));
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.skinShowcaseInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  min-width: 0;
+}
+.skinShowcaseLbl {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #d7c197;
+}
+.skinShowcaseInfo b {
+  font-size: 11.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.skinShowcaseInfo small {
+  font-size: 9.5px;
+  line-height: 1.25;
+  color: #cbb68f;
+}
+
+@media (max-width: 640px) {
+  .skinCodexGrid,
+  .skinWardrobeGrid,
+  .skinShowcasePair {
+    grid-template-columns: 1fr;
+  }
+}
+
+.skinBonusLine {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #b7a27d;
+  line-height: 1.25;
+}
+.skinBonusLine.hasBonus {
+  color: #8df5b2;
+}
+.skinCardTarotBonus {
+  font-size: 9px;
+  font-weight: 700;
+  color: #93f7b8;
+  line-height: 1.2;
+  margin-top: 2px;
+}
+.skinShowcaseBonus {
+  color: #8df5b2 !important;
+  font-weight: 700;
+}
+.skinShowcaseTotalBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(212, 166, 74, 0.22);
+}
+.skinShowcaseTotalLbl {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #ffe39a;
+}
+.skinShowcaseChipList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.skinBonusChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(34, 82, 52, 0.45);
+  border: 1px solid rgba(114, 232, 158, 0.4);
+  font-size: 10px;
+  color: #e6fff0;
+}
+.skinBonusChip b {
+  color: #88f5ad;
+}
+.skinShowcaseEmptyBonus {
+  font-size: 10px;
+  color: #cbb68f;
+}
+.skinRateTierBox {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.skinRateTierRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: #f3e4c4;
+  padding: 4px 6px;
+  border-radius: 7px;
+  background: rgba(18, 10, 4, 0.52);
+}
+.statPlus.isSkin {
+  color: #ffcf6e;
+  margin-left: 2px;
+}
+.profileSkinBonusBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 5px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: rgba(20, 11, 4, 0.62);
+  border: 1px solid rgba(212, 166, 74, 0.28);
+  font-size: 10px;
+  color: #d6c39c;
+}
+.profileSkinBonusBar.isActive {
+  border-color: rgba(126, 235, 164, 0.48);
+  background: rgba(24, 56, 36, 0.36);
+}
+.profileSkinBonusBar b {
+  color: #93f7b8;
+  font-weight: 700;
+}
+
+/* Codex & Wardrobe Pinned Toolbars + Scrollable Lists */
+.forgeVault.isCodexPane {
+  flex: 1 1 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  gap: 6px;
+}
+.skinCodexToolbar {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.skinCodexToolbar .skinCodexBar {
+  margin-bottom: 0;
+  flex-wrap: nowrap;
+}
+.skinCodexToolbar .forgeLnGrid.isThree {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.skinCodexScroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  padding-right: 2px;
+}
+.skinWardrobePane {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  gap: 6px;
+}
+.skinWardrobePinned {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.skinWardrobePinned .skinWardrobeTop {
+  margin-bottom: 0;
+  padding: 6px 9px;
+}
+.skinWardrobeMetaCount {
+  font-weight: 600;
+  color: #dcc69b;
+  font-size: 10.5px;
+}
+.skinBonusInline {
+  color: #8df5b2;
+  font-weight: 700;
+}
+.skinShowcaseCard.isCompact {
+  margin: 0;
+  padding: 6px 8px;
+}
+.skinShowcaseCard.isCompact .skinShowcaseSlot {
+  padding: 4px 7px;
+  gap: 7px;
+}
+.skinShowcaseCard.isCompact .isSkinShowcase {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+}
+.skinWardrobeScroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  padding-right: 2px;
+}
+
+/* How to Play 2x2 Grid */
+.card.cardCompact.cardHowTo {
+  width: min(650px, 96vw);
+}
+.howToGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  text-align: left;
+}
+.howToItem {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(20, 11, 4, 0.64);
+  border: 1px solid rgba(212, 166, 74, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.howToTitle {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #ffe28a;
+  line-height: 1.25;
+}
+.card .howToText {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #f0dfc0;
+}
+
+@media (max-width: 560px) {
+  .skinCodexToolbar .skinCodexBar {
+    flex-wrap: wrap;
+  }
+  .howToGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+

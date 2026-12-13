@@ -25,9 +25,10 @@ import {
   type CombatHudRow,
   type HudSnapshot,
 } from './game/engine';
+import { getSkinCollectionStats } from './game/skins';
 import { getTowerFloorConfig } from './game/tower';
 import { usePWAInstall, usePWAUpdate } from './hooks/usePWAInstall';
-import type { GearSlot, LineageAwakenEvent } from './types/game';
+import type { LineageAwakenEvent } from './types/game';
 
 type ActiveModal =
   | null
@@ -37,12 +38,11 @@ type ActiveModal =
   | { type: 'buildings' }
   | {
       type: 'gear';
-      targetVsIdx: number | null;
-      slotFilter: GearSlot | 'all';
-      initialTab?: 'forge' | 'vault';
+      initialFocusLn?: number | null;
+      initialTab?: 'gacha' | 'codex';
       returnToDisciple?: number;
     }
-  | { type: 'manage'; initialTab?: number }
+  | { type: 'manage'; initialTab?: number; initialSkinLn?: number }
   | { type: 'tower' }
   | { type: 'settings' }
   | { type: 'howToPlay' }
@@ -194,20 +194,46 @@ function sortCombatHudRows(rows: CombatHudRow[], sort: CombatSortState): CombatH
   });
 }
 
+type ToastTone = 'gold' | 'success' | 'warn' | 'info';
+interface ToastEntry {
+  id: number;
+  msg: string;
+  tone: ToastTone;
+}
+
+function classifyToastTone(msg: string): ToastTone {
+  if (/ไม่พอ|ไม่ได้|ยังไม่|ไม่ถูกต้อง|ใหญ่สุด|ถอยทัพ|ต้องมี|สูงสุด|ก่อนจึงจะ|⚠️/.test(msg)) {
+    return 'warn';
+  }
+  if (
+    /สำเร็จ|พร้อมแล้ว|ติดตั้งแอป|เวอร์ชั่นล่าสุด|พิชิต|ตาแจ้งเห็นธรรม|ล้มบอส|ร่วมแรงร่วมใจ|แผ่นดินใหม่|✅/.test(
+      msg
+    )
+  ) {
+    return 'success';
+  }
+  if (/คิว|อัปเดต|พบเวอร์ชั่น|บันทึกเนื้อเรื่อง|โหลดเกม|บันทึกเกมแล้ว|คัดลอก|ตรวจหา|เปิดประตูมิติ|🔄|ℹ️/.test(msg)) {
+    return 'info';
+  }
+  return 'gold';
+}
+
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const spRef = useRef<HTMLDivElement | null>(null);
   const topRef = useRef<HTMLDivElement | null>(null);
+  const followBarRef = useRef<HTMLDivElement | null>(null);
+  const zoneSwitchRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<SkySectEngine | null>(null);
   const justExitedFsRef = useRef(0);
 
   const [hud, setHud] = useState<HudSnapshot | null>(null);
-  const [toastMsg, setToastMsg] = useState('');
-  const [toastShow, setToastShow] = useState(false);
+  const [toasts, setToasts] = useState<ToastEntry[]>([]);
   const [modal, setModal] = useState<ActiveModal>(null);
   const [homeVisible, setHomeVisible] = useState(true);
   const [hudLTop, setHudLTop] = useState(64);
   const [spHeightPx, setSpHeightPx] = useState(72);
+  const [svfBottomPx, setSvfBottomPx] = useState(90);
   const [isFullscreen, setIsFullscreen] = useState(() => !!getFullscreenElement());
   const { isInstalled } = usePWAInstall();
   const { updateAvailable } = usePWAUpdate();
@@ -215,6 +241,7 @@ export default function App() {
   const [combatOpen, setCombatOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth > 640 : true
   );
+  const [lineageExpanded, setLineageExpanded] = useState(false);
   const [combatSort, setCombatSort] = useState<CombatSortState>({ col: 'default', dir: 'desc' });
   const [followSkillKey, setFollowSkillKey] = useState<string | null>(null);
   const [lineageQueue, setLineageQueue] = useState<LineageAwakenEvent[]>([]);
@@ -222,11 +249,60 @@ export default function App() {
   const [engineError, setEngineError] = useState<string | null>(null);
   const [, setUiTick] = useState(0);
 
-  const toastTimerRef = useRef<number>(0);
+  const toastTimersRef = useRef<Map<number, number>>(new Map());
+  const toastSeqRef = useRef(1);
   const lastFsAttemptRef = useRef(0);
   const prevTowerPhaseRef = useRef<HudSnapshot['towerPhase']>('idle');
   const prevUpdateAvailRef = useRef(false);
   const prevLandscapeBlockedRef = useRef(false);
+
+  const dismissToast = (id: number) => {
+    const timer = toastTimersRef.current.get(id);
+    if (timer) {
+      window.clearTimeout(timer);
+      toastTimersRef.current.delete(id);
+    }
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const pushToast = (rawMsg: string) => {
+    const msg = rawMsg.trim();
+    if (!msg) return;
+    const id = toastSeqRef.current++;
+    const tone = classifyToastTone(msg);
+    setToasts((prev) => {
+      const deduped: ToastEntry[] = [];
+      for (const item of prev) {
+        if (item.msg === msg) {
+          const oldTimer = toastTimersRef.current.get(item.id);
+          if (oldTimer) {
+            window.clearTimeout(oldTimer);
+            toastTimersRef.current.delete(item.id);
+          }
+        } else {
+          deduped.push(item);
+        }
+      }
+      const next = [...deduped, { id, msg, tone }];
+      if (next.length > 3) {
+        const dropped = next.slice(0, next.length - 3);
+        for (const oldItem of dropped) {
+          const oldTimer = toastTimersRef.current.get(oldItem.id);
+          if (oldTimer) {
+            window.clearTimeout(oldTimer);
+            toastTimersRef.current.delete(oldItem.id);
+          }
+        }
+        return next.slice(-3);
+      }
+      return next;
+    });
+    const timer = window.setTimeout(() => {
+      toastTimersRef.current.delete(id);
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, 3400);
+    toastTimersRef.current.set(id, timer);
+  };
 
   useEffect(() => {
     const syncOrientation = () => {
@@ -315,10 +391,7 @@ export default function App() {
           setHud(snap);
         },
         onToast: (msg) => {
-          setToastMsg(msg);
-          setToastShow(true);
-          if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-          toastTimerRef.current = window.setTimeout(() => setToastShow(false), 2900);
+          pushToast(msg);
         },
         onVictory: () => {
           setModal({ type: 'victory' });
@@ -346,31 +419,59 @@ export default function App() {
     }
 
     return () => {
-      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      for (const timer of toastTimersRef.current.values()) {
+        window.clearTimeout(timer);
+      }
+      toastTimersRef.current.clear();
       eng?.dispose();
       engineRef.current = null;
     };
   }, [engineSession]);
 
   const isRunning = !engineError && !homeVisible && !!hud?.run;
+  const hasFollowedActorBar = Boolean(hud?.followedActor && !modal);
   useEffect(() => {
     if (!isRunning) return;
     const syncHeights = () => {
+      const vh = window.innerHeight;
+      let baseSpBottom = spHeightPx + 20;
       if (spRef.current) {
         const h = spRef.current.offsetHeight || 72;
+        const rect = spRef.current.getBoundingClientRect();
         engineRef.current?.setSpHeight(h);
         setSpHeightPx(h);
+        baseSpBottom = rect.top > 0 ? Math.max(h + 12, vh - rect.top) : h + 18;
       }
       if (topRef.current) {
         const rect = topRef.current.getBoundingClientRect();
-        const topBottom = rect.bottom > 0 ? Math.ceil(rect.bottom) : (topRef.current.offsetHeight || 48) + 10;
+        const topBottom =
+          rect.bottom > 0 ? Math.ceil(rect.bottom) : (topRef.current.offsetHeight || 48) + 10;
         setHudLTop(topBottom + 8);
       }
+      let nextSvfBottom = baseSpBottom + 10;
+      if (window.innerWidth <= 620 && zoneSwitchRef.current) {
+        const zRect = zoneSwitchRef.current.getBoundingClientRect();
+        if (zRect.top > 0) {
+          nextSvfBottom = Math.max(nextSvfBottom, Math.ceil(vh - zRect.top) + 8);
+        }
+      }
+      if (followBarRef.current) {
+        const fbRect = followBarRef.current.getBoundingClientRect();
+        const popEl = followBarRef.current.querySelector('.followSkillPop');
+        const popTop = popEl ? popEl.getBoundingClientRect().top : fbRect.top;
+        const effectiveTop = fbRect.top > 0 ? Math.min(fbRect.top, popTop > 0 ? popTop : fbRect.top) : 0;
+        if (effectiveTop > 0) {
+          nextSvfBottom = Math.max(nextSvfBottom, Math.ceil(vh - effectiveTop) + 8);
+        }
+      }
+      setSvfBottomPx(nextSvfBottom);
     };
     syncHeights();
     const ro = new ResizeObserver(syncHeights);
     if (spRef.current) ro.observe(spRef.current);
     if (topRef.current) ro.observe(topRef.current);
+    if (zoneSwitchRef.current) ro.observe(zoneSwitchRef.current);
+    if (followBarRef.current) ro.observe(followBarRef.current);
     window.addEventListener('resize', syncHeights);
     document.addEventListener('fullscreenchange', syncHeights);
     return () => {
@@ -378,7 +479,7 @@ export default function App() {
       window.removeEventListener('resize', syncHeights);
       document.removeEventListener('fullscreenchange', syncHeights);
     };
-  }, [isRunning]);
+  }, [isRunning, hasFollowedActorBar, followSkillKey, spHeightPx, hud?.pendingRecruits, hud?.eliteCap]);
 
   const engine = engineRef.current;
 
@@ -451,7 +552,7 @@ export default function App() {
 
   const sortedCombatRows = hud?.combatRows ? sortCombatHudRows(hud.combatRows, combatSort) : [];
 
-  const eqInvCount = engine?.sect.st.eqInv?.length ?? 0;
+  const skinStats = engine ? getSkinCollectionStats(engine.getSkinState()) : null;
   const recruitQueue = engine?.sect.q ?? 0;
   const pillReadyCount = engine
     ? engine.sect
@@ -476,11 +577,46 @@ export default function App() {
       ? Math.max(0, Math.min(100, ((bossRespawnTotal - bossEntry.rs) / bossRespawnTotal) * 100))
       : 0;
 
+  const renderNotifStack = (inSubHud: boolean) => {
+    const showSystemBanners = !modal;
+    const hasToasts = toasts.length > 0;
+    return (
+      <div
+        id="notifRail"
+        className={inSubHud ? 'isSubHud' : modal ? 'isModalTop' : 'isHomeTop'}
+        role="region"
+        aria-label="การแจ้งเตือน"
+      >
+        {showSystemBanners && <OfflineIndicator />}
+        {showSystemBanners && (
+          <PWAUpdateBanner onBeforeUpdate={() => engine?.saveGame(false)} />
+        )}
+        {hasToasts && (
+          <div className="notifToastList" role="status" aria-live="polite">
+            {toasts.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`notifToast is-${item.tone}`}
+                title="แตะเพื่อปิดการแจ้งเตือน"
+                onClick={() => dismissToast(item.id)}
+              >
+                <span className="notifToastMsg">{item.msg}</span>
+                <span className="notifToastDismiss" aria-hidden="true">
+                  ✕
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <main className="fixed inset-0 overflow-hidden">
       {/* Dedicated WebGL Mount Container */}
       <div ref={mountRef} className="fixed inset-0" />
-      <OfflineIndicator />
 
       {/* Engine Init Fallback Overlay */}
       {engineError && (
@@ -524,7 +660,7 @@ export default function App() {
             <img src="./pwa-192x192.png" alt="Sky Sect" referrerPolicy="no-referrer" />
           </div>
           <h1>⛩ สำนักเซียนลอยฟ้า</h1>
-          <div className="sub">รับศิษย์ ปลุกสายพลัง สุ่มยุทธภัณฑ์ พัฒนาสำนัก และรุมล่าบอสบนหมู่เกาะอสูร</div>
+          <div className="sub">รับศิษย์ ปลุกสายพลัง สุ่มสกิน พัฒนาสำนัก และรุมล่าบอสบนหมู่เกาะอสูร</div>
           <div className="hb">
             {hud.saveExists ? (
               <>
@@ -682,11 +818,15 @@ export default function App() {
             </div>
           </div>
 
-          {/* Sub-HUD Row: Left Combat Status Table + Center Monster Boss Bar */}
-          <div id="subHud" style={{ top: `${hudLTop}px` }}>
-            <div id="hudL">
+          {/* Sub-HUD Row: Left Combat Status Table + Center Live Arena/Boss & Notif Rail + Right Ceremony Dock */}
+          <div
+            id="subHud"
+            className={combatOpen || lineageExpanded ? 'hasExpandedSide' : ''}
+            style={{ top: `${hudLTop}px` }}
+          >
+            <div id="hudL" className={!combatOpen ? 'isCollapsed' : ''}>
               {hud.combatRows.length > 0 && (
-                <div id="combatHud" className="pan">
+                <div id="combatHud" className={`pan${!combatOpen ? ' isCollapsed' : ''}`}>
                   <div className="combatHudHead">
                     <button
                       type="button"
@@ -934,86 +1074,135 @@ export default function App() {
               )}
             </div>
 
-            {hud.viewIsl === 2 && hud.towerActive && !modal && engine && (() => {
-              const twRun = engine.sect.towerRun;
-              const floorCfg = getTowerFloorConfig(twRun.currentFloor);
-              const timeLeft = Math.max(0, twRun.floorDuration - twRun.floorElapsed);
-              const timePct = Math.max(
-                0,
-                Math.min(100, (timeLeft / Math.max(1, twRun.floorDuration)) * 100)
-              );
-              const partyAlive = twRun.party.filter((p) => !p.ko).length;
-              const enemiesAlive = twRun.enemies.filter((e) => e.hp > 0).length;
-              const partyHpCur = twRun.party.reduce((s, p) => s + Math.max(0, p.hp), 0);
-              const partyHpMax = Math.max(
-                1,
-                twRun.party.reduce((s, p) => s + Math.max(1, p.maxHp), 0)
-              );
-              const enemyHpCur = twRun.enemies.reduce((s, e) => s + Math.max(0, e.hp), 0);
-              const enemyHpMax = Math.max(
-                1,
-                twRun.enemies.reduce((s, e) => s + Math.max(1, e.maxHp), 0)
-              );
-              const partyPct = Math.max(0, Math.min(100, (partyHpCur / partyHpMax) * 100));
-              const enemyPct = Math.max(0, Math.min(100, (enemyHpCur / enemyHpMax) * 100));
+            <div className="subHudCenter">
+              {hud.viewIsl === 2 && hud.towerActive && !modal && engine && (() => {
+                const twRun = engine.sect.towerRun;
+                const floorCfg = getTowerFloorConfig(twRun.currentFloor);
+                const timeLeft = Math.max(0, twRun.floorDuration - twRun.floorElapsed);
+                const timePct = Math.max(
+                  0,
+                  Math.min(100, (timeLeft / Math.max(1, twRun.floorDuration)) * 100)
+                );
+                const partyAlive = twRun.party.filter((p) => !p.ko).length;
+                const enemiesAlive = twRun.enemies.filter((e) => e.hp > 0).length;
+                const partyHpCur = twRun.party.reduce((s, p) => s + Math.max(0, p.hp), 0);
+                const partyHpMax = Math.max(
+                  1,
+                  twRun.party.reduce((s, p) => s + Math.max(1, p.maxHp), 0)
+                );
+                const enemyHpCur = twRun.enemies.reduce((s, e) => s + Math.max(0, e.hp), 0);
+                const enemyHpMax = Math.max(
+                  1,
+                  twRun.enemies.reduce((s, e) => s + Math.max(1, e.maxHp), 0)
+                );
+                const partyPct = Math.max(0, Math.min(100, (partyHpCur / partyHpMax) * 100));
+                const enemyPct = Math.max(0, Math.min(100, (enemyHpCur / enemyHpMax) * 100));
 
-              return (
+                return (
+                  <div id="towerLiveHud" className="pan">
+                    <div className="tlhHead">
+                      <div className="tlhTitle">
+                        <span>🏝️ เกาะนิรันดร์</span>
+                        <b>ด่าน {twRun.currentFloor}</b>
+                        <span className="tlhRealm" style={{ color: floorCfg.realm.color }}>
+                          {floorCfg.realm.icon} {floorCfg.realm.name}
+                        </span>
+                      </div>
+                      <span className={`tlhTime${timeLeft <= 7 ? ' isLow' : ''}`}>
+                        ⏱ {timeLeft.toFixed(1)}วิ
+                      </span>
+                    </div>
+
+                    <div className="tlhTimerTrack">
+                      <div
+                        className={`tlhTimerFill${timeLeft <= 7 ? ' isLow' : ''}`}
+                        style={{ width: `${timePct}%` }}
+                      />
+                    </div>
+
+                    <div className="tlhBars">
+                      <div className="tlhBarCol">
+                        <div className="tlhBarMeta">
+                          <span>⚔️ ศิษย์ {partyAlive}/{twRun.party.length}</span>
+                          <span>{Math.round(partyPct)}%</span>
+                        </div>
+                        <div className="tlhTrack">
+                          <div className="tlhFill isParty" style={{ width: `${partyPct}%` }} />
+                        </div>
+                      </div>
+                      <div className="tlhBarCol">
+                        <div className="tlhBarMeta">
+                          <span>👹 ศัตรู {enemiesAlive}/{twRun.enemies.length}</span>
+                          <span>{Math.round(enemyPct)}%</span>
+                        </div>
+                        <div className="tlhTrack">
+                          <div className="tlhFill isEnemy" style={{ width: `${enemyPct}%` }} />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="tlhActions">
+                      {twRun.phase === 'blessing' && (
+                        <button
+                          type="button"
+                          className="tlhBtn isBlessing"
+                          onClick={() => openModal({ type: 'tower' })}
+                        >
+                          🌟 เลือกพร!
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="tlhBtn"
+                        title="สลับมุมมองกลับสำนัก"
+                        onClick={() => engine.setViewIsland(0)}
+                      >
+                        ⛩️ สำนัก
+                      </button>
+                      <button
+                        type="button"
+                        className="tlhBtn"
+                        title="จัดกล้องกึ่งกลางลานประลอง"
+                        onClick={() => engine.focusTowerIsland()}
+                      >
+                        🎯 กึ่งกลาง
+                      </button>
+                      <button
+                        type="button"
+                        className="tlhBtn"
+                        title="เปิดดูสถิติดาเมจและรางวัล"
+                        onClick={() => openModal({ type: 'tower' })}
+                      >
+                        📋 ทัพ &amp; รางวัล
+                      </button>
+                      <button
+                        type="button"
+                        className="tlhBtn isRetreat"
+                        title="ถอนทัพและรับของรางวัลที่สะสมไว้"
+                        onClick={() => {
+                          engine.retreatTowerRun();
+                          forceRefresh();
+                        }}
+                      >
+                        🏁 ถอน
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {hud.viewIsl === 2 && !hud.towerActive && hud.towerPhase === 'summary' && hud.towerEndReason !== 'retreat' && !modal && engine && (
                 <div id="towerLiveHud" className="pan">
                   <div className="tlhHead">
                     <div className="tlhTitle">
                       <span>🏝️ เกาะนิรันดร์</span>
-                      <b>ด่าน {twRun.currentFloor}</b>
-                      <span className="tlhRealm" style={{ color: floorCfg.realm.color }}>
-                        {floorCfg.realm.icon} {floorCfg.realm.name}
-                      </span>
-                    </div>
-                    <span className={`tlhTime${timeLeft <= 7 ? ' isLow' : ''}`}>
-                      ⏱ {timeLeft.toFixed(1)}วิ
-                    </span>
-                  </div>
-
-                  <div className="tlhTimerTrack">
-                    <div
-                      className={`tlhTimerFill${timeLeft <= 7 ? ' isLow' : ''}`}
-                      style={{ width: `${timePct}%` }}
-                    />
-                  </div>
-
-                  <div className="tlhBars">
-                    <div className="tlhBarCol">
-                      <div className="tlhBarMeta">
-                        <span>⚔️ ศิษย์ {partyAlive}/{twRun.party.length}</span>
-                        <span>{Math.round(partyPct)}%</span>
-                      </div>
-                      <div className="tlhTrack">
-                        <div className="tlhFill isParty" style={{ width: `${partyPct}%` }} />
-                      </div>
-                    </div>
-                    <div className="tlhBarCol">
-                      <div className="tlhBarMeta">
-                        <span>👹 ศัตรู {enemiesAlive}/{twRun.enemies.length}</span>
-                        <span>{Math.round(enemyPct)}%</span>
-                      </div>
-                      <div className="tlhTrack">
-                        <div className="tlhFill isEnemy" style={{ width: `${enemyPct}%` }} />
-                      </div>
+                      <b>กำลังรวมทัพเข้าท้าด่านใหม่อัตโนมัติ...</b>
                     </div>
                   </div>
-
                   <div className="tlhActions">
-                    {twRun.phase === 'blessing' && (
-                      <button
-                        type="button"
-                        className="tlhBtn isBlessing"
-                        onClick={() => openModal({ type: 'tower' })}
-                      >
-                        🌟 เลือกพร!
-                      </button>
-                    )}
                     <button
                       type="button"
                       className="tlhBtn"
-                      title="สลับมุมมองกลับสำนัก"
                       onClick={() => engine.setViewIsland(0)}
                     >
                       ⛩️ สำนัก
@@ -1021,152 +1210,127 @@ export default function App() {
                     <button
                       type="button"
                       className="tlhBtn"
-                      title="จัดกล้องกึ่งกลางลานประลอง"
-                      onClick={() => engine.focusTowerIsland()}
-                    >
-                      🎯 กึ่งกลาง
-                    </button>
-                    <button
-                      type="button"
-                      className="tlhBtn"
-                      title="เปิดดูสถิติดาเมจและรางวัล"
                       onClick={() => openModal({ type: 'tower' })}
                     >
-                      📋 ทัพ &amp; รางวัล
-                    </button>
-                    <button
-                      type="button"
-                      className="tlhBtn isRetreat"
-                      title="ถอนทัพและรับของรางวัลที่สะสมไว้"
-                      onClick={() => {
-                        engine.retreatTowerRun();
-                        forceRefresh();
-                      }}
-                    >
-                      🏁 ถอน
+                      📋 ดูผล &amp; จัดทัพ
                     </button>
                   </div>
                 </div>
-              );
-            })()}
+              )}
 
-            {hud.viewIsl === 2 && !hud.towerActive && hud.towerPhase === 'summary' && hud.towerEndReason !== 'retreat' && !modal && engine && (
-              <div id="towerLiveHud" className="pan">
-                <div className="tlhHead">
-                  <div className="tlhTitle">
-                    <span>🏝️ เกาะนิรันดร์</span>
-                    <b>กำลังรวมทัพเข้าท้าด่านใหม่อัตโนมัติ...</b>
+              {hud.viewIsl === 1 && bossZone && bossEntry && (
+                <div id="bh" className={hud.zoneLocked ? 'isLocked' : ''}>
+                  <div className="bhTop">
+                    <div className="zn" title={`${hud.zoneIdx + 1}. ${bossZone.n} (${bossZone.lr})`}>
+                      {hud.zoneLocked ? '🌫️ ' : ''}
+                      {hud.zoneIdx + 1}. {bossZone.n} <span className="znLv">({bossZone.lr})</span>
+                      {engine && engine.sect.st.wt ? ` · 🌐+${engine.sect.st.wt}` : ''}
+                    </div>
+                    {engine && (
+                      <button
+                        type="button"
+                        className="bhHomeBtn"
+                        title="กลับมุมมองสำนัก"
+                        onClick={() => engine.setViewIsland(0)}
+                      >
+                        ⛩️ สำนัก
+                      </button>
+                    )}
                   </div>
-                </div>
-                <div className="tlhActions">
-                  <button
-                    type="button"
-                    className="tlhBtn"
-                    onClick={() => engine.setViewIsland(0)}
-                  >
-                    ⛩️ สำนัก
-                  </button>
-                  <button
-                    type="button"
-                    className="tlhBtn"
-                    onClick={() => openModal({ type: 'tower' })}
-                  >
-                    📋 ดูผล &amp; จัดทัพ
-                  </button>
-                </div>
-              </div>
-            )}
 
-            {hud.viewIsl === 1 && bossZone && bossEntry && (
-              <div id="bh" className={hud.zoneLocked ? 'isLocked' : ''}>
-                <div className="bhTop">
-                  <div className="zn" title={`${hud.zoneIdx + 1}. ${bossZone.n} (${bossZone.lr})`}>
-                    {hud.zoneLocked ? '🌫️ ' : ''}
-                    {hud.zoneIdx + 1}. {bossZone.n} <span className="znLv">({bossZone.lr})</span>
-                    {engine && engine.sect.st.wt ? ` · 🌐+${engine.sect.st.wt}` : ''}
-                  </div>
-                  {engine && (
-                    <button
-                      type="button"
-                      className="bhHomeBtn"
-                      title="กลับมุมมองสำนัก"
-                      onClick={() => engine.setViewIsland(0)}
-                    >
-                      ⛩️ สำนัก
-                    </button>
-                  )}
-                </div>
+                  <div className="bhBot">
+                    {engine && (
+                      <button
+                        type="button"
+                        className={`bhNavBtn${hud.zoneIdx <= 0 ? ' lk' : ''}`}
+                        disabled={hud.zoneIdx <= 0}
+                        title="เกาะก่อนหน้า"
+                        aria-label="เกาะก่อนหน้า"
+                        onClick={() => engine.focusZone(hud.zoneIdx - 1)}
+                      >
+                        ◀
+                      </button>
+                    )}
 
-                <div className="bhBot">
-                  {engine && (
-                    <button
-                      type="button"
-                      className={`bhNavBtn${hud.zoneIdx <= 0 ? ' lk' : ''}`}
-                      disabled={hud.zoneIdx <= 0}
-                      title="เกาะก่อนหน้า"
-                      aria-label="เกาะก่อนหน้า"
-                      onClick={() => engine.focusZone(hud.zoneIdx - 1)}
-                    >
-                      ◀
-                    </button>
-                  )}
-
-                  {hud.zoneLocked ? (
-                    <div className="mistCompact">
-                      <span>🔒</span>
-                      {hud.zoneIdx > 0 && (
+                    {hud.zoneLocked ? (
+                      <div className="mistCompact">
+                        <span>🔒</span>
+                        {hud.zoneIdx > 0 && (
+                          <span>
+                            บอส {hud.zoneIdx} {hud.zonePrevKilled ? '✅' : '⏳'}
+                          </span>
+                        )}
                         <span>
-                          บอส {hud.zoneIdx} {hud.zonePrevKilled ? '✅' : '⏳'}
+                          Lv.{hud.maxDiscipleLv}/{hud.zoneUnlockReqLv}{' '}
+                          {hud.maxDiscipleLv >= hud.zoneUnlockReqLv ? '✅' : '⏳'}
                         </span>
-                      )}
-                      <span>
-                        Lv.{hud.maxDiscipleLv}/{hud.zoneUnlockReqLv}{' '}
-                        {hud.maxDiscipleLv >= hud.zoneUnlockReqLv ? '✅' : '⏳'}
-                      </span>
-                    </div>
-                  ) : (
-                    <div
-                      className="hb"
-                      style={
-                        {
-                          '--hp-ticks': bossEntry.hp > 0 ? computeHpTickBg(bossMax, 16) : 'none',
-                        } as CSSProperties
-                      }
-                    >
-                      {bossEntry.hp > 0 ? (
-                        <div className="hf" style={{ width: `${bossPct}%` }} />
-                      ) : (
-                        <div className="hf isRespawn" style={{ width: `${bossRespawnPct}%` }} />
-                      )}
-                      <span className="ht">
-                        {bossEntry.hp > 0
-                          ? `HP ${fmtCombatNum(bossHp)} / ${fmtCombatNum(bossMax)}`
-                          : `✨ เกิดใน ${fmtMonsterRespawn(bossEntry.rs)}`}
-                      </span>
-                    </div>
-                  )}
+                      </div>
+                    ) : (
+                      <div
+                        className="hb"
+                        style={
+                          {
+                            '--hp-ticks': bossEntry.hp > 0 ? computeHpTickBg(bossMax, 16) : 'none',
+                          } as CSSProperties
+                        }
+                      >
+                        {bossEntry.hp > 0 ? (
+                          <div className="hf" style={{ width: `${bossPct}%` }} />
+                        ) : (
+                          <div className="hf isRespawn" style={{ width: `${bossRespawnPct}%` }} />
+                        )}
+                        <span className="ht">
+                          {bossEntry.hp > 0
+                            ? `HP ${fmtCombatNum(bossHp)} / ${fmtCombatNum(bossMax)}`
+                            : `✨ เกิดใน ${fmtMonsterRespawn(bossEntry.rs)}`}
+                        </span>
+                      </div>
+                    )}
 
-                  {engine && (
-                    <button
-                      type="button"
-                      className={`bhNavBtn${hud.zoneIdx + 1 >= engine.sect.IS.length ? ' lk' : ''}`}
-                      disabled={hud.zoneIdx + 1 >= engine.sect.IS.length}
-                      title="เกาะถัดไป"
-                      aria-label="เกาะถัดไป"
-                      onClick={() => engine.focusZone(hud.zoneIdx + 1)}
-                    >
-                      ▶
-                    </button>
-                  )}
+                    {engine && (
+                      <button
+                        type="button"
+                        className={`bhNavBtn${hud.zoneIdx + 1 >= engine.sect.IS.length ? ' lk' : ''}`}
+                        disabled={hud.zoneIdx + 1 >= engine.sect.IS.length}
+                        title="เกาะถัดไป"
+                        aria-label="เกาะถัดไป"
+                        onClick={() => engine.focusZone(hud.zoneIdx + 1)}
+                      >
+                        ▶
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {!modal && renderNotifStack(true)}
+            </div>
+
+            {!modal && engine && ((hud?.lineageCeremonies?.length ?? 0) > 0 || lineageQueue[0]) && (
+              <LineageAwakenModal
+                key={lineageQueue[0]?.key ?? hud?.lineageCeremonies?.[0]?.key ?? 'lineage'}
+                activeCeremony={hud?.lineageCeremonies?.[0] ?? null}
+                data={lineageQueue[0] ?? null}
+                queueCount={hud?.lineageCeremonies?.length ?? 0}
+                topPx={hudLTop}
+                onExpandedChange={setLineageExpanded}
+                onWatch={() => {
+                  setModal(null);
+                  engine.focusLineageCeremony();
+                }}
+                onWatchDisciple={(vsIdx) => {
+                  setModal(null);
+                  engine.followActor({ kind: 'disciple', vsIdx });
+                }}
+                onClose={() => setLineageQueue((prev) => prev.slice(1))}
+              />
             )}
           </div>
 
           <div
             id="svf"
             className={hud.savingFlash ? 'on' : ''}
-            style={{ bottom: `calc(var(--sp-bottom) + ${spHeightPx + 10}px)` }}
+            style={{ bottom: `${svfBottomPx}px` }}
           >
             💾 บันทึกอัตโนมัติแล้ว
           </div>
@@ -1282,6 +1446,7 @@ export default function App() {
             return (
               <div
                 id="followBar"
+                ref={followBarRef}
                 className={`pan${hasQuickRecruitVisible ? ' hasQuickRecruit' : ''}`}
                 style={{ bottom: `calc(var(--sp-bottom) + ${spHeightPx + 10}px)` }}
               >
@@ -1539,6 +1704,7 @@ export default function App() {
           {/* Primary 3-Zone Switcher centered above bottom dock */}
           <div
             id="zoneSwitchDock"
+            ref={zoneSwitchRef}
             style={{ bottom: `calc(var(--sp-bottom) + ${spHeightPx + 8}px)` }}
           >
             <div className="viewSwitchGroup" role="group" aria-label="สลับมุมมองเกาะ">
@@ -1709,12 +1875,13 @@ export default function App() {
             <button
               type="button"
               className="bt gacha"
-              onClick={() => openModal({ type: 'gear', targetVsIdx: null, slotFilter: 'weapon' })}
+              onClick={() => openModal({ type: 'gear', initialFocusLn: null })}
             >
               <span className="ic">🎲</span>
-              <span>สุ่มอาวุธ</span>
-              <span className="co">คลัง {eqInvCount}</span>
-              {eqInvCount > 0 && <span className="bdg">{eqInvCount}</span>}
+              <span>สุ่มสกิน</span>
+              <span className="co">
+                สกิน {skinStats ? `${skinStats.unlockedTotal}/${skinStats.totalAll}` : ''}
+              </span>
             </button>
 
             <button
@@ -1751,14 +1918,6 @@ export default function App() {
         </>
       )}
 
-      {/* Floating Update Banner (auto-appears when a new version is ready) */}
-      {!homeVisible && hud?.run && (
-        <PWAUpdateBanner
-          topPx={hudLTop}
-          onBeforeUpdate={() => engine?.saveGame(false)}
-        />
-      )}
-
       {/* Portrait Orientation Lock Overlay for Mobile/Touch Landscape */}
       {isLandscapeBlocked && (
         <div id="portraitLock" role="dialog" aria-modal="true" aria-label="กรุณาหมุนเครื่องเป็นแนวตั้ง">
@@ -1770,37 +1929,42 @@ export default function App() {
         </div>
       )}
 
-      {/* Toast (top-center so bottom gameplay controls remain clear) */}
-      <div
-        id="toast"
-        className={toastShow ? 'show' : ''}
-        style={{
-          top: `${!homeVisible && hud?.run ? hudLTop + (hud.viewIsl !== 0 ? 64 : 0) : 16}px`,
-        }}
-      >
-        {toastMsg}
-      </div>
+      {/* Top Overlay Notification Rail (Home screen & active Modals) */}
+      {(homeVisible || Boolean(modal) || engineError) && renderNotifStack(false)}
 
       {/* How to Play Modal */}
       {modal?.type === 'howToPlay' && (
         <div className="ov" onClick={() => closeModal(true)}>
-          <div className="card cardCompact" onClick={(e) => e.stopPropagation()}>
+          <div className="card cardCompact cardHowTo" onClick={(e) => e.stopPropagation()}>
             <div className="cardHead">
               <h2>❓ คู่มือเจ้าสำนัก</h2>
+              <div className="cardSubMeta">สรุปวิธีควบคุมและระบบหลักของสำนักเซียนลอยฟ้า</div>
             </div>
             <div className="cardBody">
-              <div className="ddesc" style={{ gap: 5, padding: '7px 10px' }}>
-                <div>
-                  <b>1. บังคับกล้อง 3D &amp; ติดตาม:</b> กดปุ่ม <b>✋ / 🔄</b> มุมขวาล่างเพื่อสลับโหมดลาก ย้าย/หมุน (หรือคลิกขวา/Shift+ลาก) · ถ่างนิ้ว/ลูกกลิ้งเพื่อซูม · แตะคน 1 ครั้งเพื่อ<b>ติดตาม</b>และเลือกเปิดดูข้อมูลได้ทันที
+              <div className="howToGrid">
+                <div className="howToItem">
+                  <div className="howToTitle">1. บังคับกล้อง 3D &amp; ติดตาม</div>
+                  <p className="howToText">
+                    กด <b>✋ / 🔄</b> มุมขวาล่างเพื่อสลับลากย้ายหรือหมุนกล้อง ถ่างนิ้ว/หมุนลูกกลิ้งเพื่อซูม และแตะตัวละครเพื่อติดตามหรือเปิดดูข้อมูลได้ทันที
+                  </p>
                 </div>
-                <div>
-                  <b>2. ศิษย์เอก &amp; 6 สายพลัง:</b> กด <b>👥 รับศิษย์ / ทำเนียบศิษย์</b> เพื่อรับศิษย์เข้าสำนัก ช่วง <b>Lv.1–9</b> ศิษย์ฝึกหัดจะช่วยตัดไม้ ขุดหิน ตักน้ำ ทำไร่ และสร้างตึกควบคู่กับการฝึกวิชา ก่อนจะสุ่มปลุก <b>1 ใน 6 สายพลัง</b> อัตโนมัติที่ Lv.10 (กระบี่, กายา, ธาตุ, โอสถ, ค่ายกล และ <b>สายช่าง</b> — ออกรบเกาะอสูรได้ทุกสาย โดยสายช่างใช้หุ่นกลเก่า/เครื่องยิงโบราณและช่วยสร้างสำนักได้ไวขึ้นด้วย)
+                <div className="howToItem">
+                  <div className="howToTitle">2. ศิษย์เอก &amp; 6 สายพลัง</div>
+                  <p className="howToText">
+                    ช่วง <b>Lv.1–9</b> ศิษย์ฝึกหัดช่วยตัดไม้ ขุดหิน ตักน้ำ และสร้างตึก เมื่อถึง <b>Lv.10</b> จะปลุก 1 ใน 6 สายพลัง (กระบี่ กายา ธาตุ โอสถ ค่ายกล และสายช่าง)
+                  </p>
                 </div>
-                <div>
-                  <b>3. อาวุธและชุดเกราะดรอป:</b> ใช้ 🪙 หรือ 🔮 <b>สุ่มอาวุธ</b> หลากสไตล์ที่หอหลอมศาสตรา (เปลี่ยนท่าโจมตีพื้นฐานตามอาวุธ) หรือล่ามอนสเตอร์และบอสบนเกาะอสูร/เกาะนิรันดร์เพื่อหา <b>อาวุธ หมวก เกราะ รองเท้า และกำไล</b> เลเวลและระดับคงที่ สวมใส่หรือกด <b>จัดชุดดีสุด</b> ได้ทันทีทั้ง 5 ช่อง
+                <div className="howToItem">
+                  <div className="howToTitle">3. ดรอปชุดอัตโนมัติ &amp; สุ่มสกิน</div>
+                  <p className="howToText">
+                    ศิษย์ดรอปและใส่อาวุธ-เกราะที่แกร่งกว่าให้อัตโนมัติ (ของเก่าขายเป็น 🪙) ส่วน <b>🎲 สุ่มสกิน</b> ปลดล็อคสกินเพิ่มพลังแยกสาย ตั้งค่าได้ที่แท็บ <b>🎨 สกิน</b>
+                  </p>
                 </div>
-                <div>
-                  <b>4. หมู่เกาะอสูรและเกาะนิรันดร์:</b> ปราบบอสแต่ละเกาะเพื่อสลายหมอกทมิฬเปิดเกาะอสูรชั้นถัดไป หรือจัดทัพ 5 ศิษย์ขึ้นประลองบนลานสี่เหลี่ยมของ <b>🏝️ เกาะนิรันดร์</b> ดันเจี้ยนไร้ที่สิ้นสุด ชมการต่อสู้สดแบบ 3D เลือกพรฟ้าทุก 2 ด่าน สะสมบารมีถาวรทั้งสำนัก และลุ้นอาวุธผนึกทุก 10 ด่าน
+                <div className="howToItem">
+                  <div className="howToTitle">4. หมู่เกาะอสูร &amp; เกาะนิรันดร์</div>
+                  <p className="howToText">
+                    ปราบบอสเพื่อเปิดเกาะอสูรใหม่ หรือจัดทัพ 5 ศิษย์ขึ้นประลองสด 3D บน <b>🏝️ เกาะนิรันดร์</b> รับพรฟ้า บารมีถาวรทั้งสำนัก และอาวุธพิเศษทุก 10 ด่าน
+                  </p>
                 </div>
               </div>
             </div>
@@ -1919,12 +2083,11 @@ export default function App() {
           onBackToRoster={() =>
             setModal({ type: 'roster', category: modal.returnCategory ?? 'all' })
           }
-          onOpenGearPicker={(slot, tab) =>
+          onOpenSkins={(ln) => setModal({ type: 'manage', initialTab: 4, initialSkinLn: ln })}
+          onOpenSkinGacha={(ln) =>
             setModal({
               type: 'gear',
-              targetVsIdx: modal.vsIdx,
-              slotFilter: slot,
-              initialTab: tab,
+              initialFocusLn: ln ?? null,
               returnToDisciple: modal.vsIdx,
             })
           }
@@ -1937,6 +2100,7 @@ export default function App() {
         <MasterDetailModal
           engine={engine}
           eraText={hud.eraText}
+          onOpenSkins={() => setModal({ type: 'manage', initialTab: 4 })}
           onClose={() => closeModal(false)}
         />
       )}
@@ -1952,9 +2116,9 @@ export default function App() {
       {engine && modal?.type === 'gear' && (
         <GearModal
           engine={engine}
-          targetVsIdx={modal.targetVsIdx}
-          initialFilter={modal.slotFilter}
-          initialTab={modal.initialTab}
+          initialFocusLn={modal.initialFocusLn ?? null}
+          initialTab={modal.initialTab ?? 'gacha'}
+          onOpenWardrobe={(ln) => setModal({ type: 'manage', initialTab: 4, initialSkinLn: ln })}
           onClose={() => {
             if (modal.returnToDisciple != null) {
               setModal({ type: 'disciple', vsIdx: modal.returnToDisciple });
@@ -1970,11 +2134,10 @@ export default function App() {
         <ManageModal
           engine={engine}
           initialTab={modal.initialTab}
+          initialSkinLn={modal.initialSkinLn}
           onOpenBuildings={() => setModal({ type: 'buildings' })}
           onOpenRoster={() => setModal({ type: 'roster', category: 'all' })}
-          onOpenVault={() =>
-            setModal({ type: 'gear', targetVsIdx: null, slotFilter: 'all', initialTab: 'vault' })
-          }
+          onOpenSkinGacha={(ln) => setModal({ type: 'gear', initialFocusLn: ln ?? null })}
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
         />
@@ -2010,26 +2173,6 @@ export default function App() {
             setHud((prev) => (prev ? { ...prev, run: false } : prev));
             setEngineSession((n) => n + 1);
           }}
-        />
-      )}
-
-      {/* Non-blocking Lineage Ceremony Dock (top-right slim pill + completion reveal) */}
-      {!homeVisible && engine && ((hud?.lineageCeremonies?.length ?? 0) > 0 || lineageQueue[0]) && (
-        <LineageAwakenModal
-          key={lineageQueue[0]?.key ?? hud?.lineageCeremonies?.[0]?.key ?? 'lineage'}
-          activeCeremony={hud?.lineageCeremonies?.[0] ?? null}
-          data={lineageQueue[0] ?? null}
-          queueCount={hud?.lineageCeremonies?.length ?? 0}
-          topPx={hudLTop}
-          onWatch={() => {
-            setModal(null);
-            engine.focusLineageCeremony();
-          }}
-          onWatchDisciple={(vsIdx) => {
-            setModal(null);
-            engine.followActor({ kind: 'disciple', vsIdx });
-          }}
-          onClose={() => setLineageQueue((prev) => prev.slice(1))}
         />
       )}
     </main>

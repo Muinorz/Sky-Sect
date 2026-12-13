@@ -34,9 +34,6 @@ import {
   canEquipGear,
   effStats,
   ensureDiscipleGear,
-  FORGE_COSTS,
-  FORGE_ELEMENTS,
-  FORGE_PITY_MAX,
   GEAR_RARITY_NAME,
   GEAR_SLOT_SHORT,
   GEAR_SLOTS,
@@ -87,6 +84,18 @@ import {
   type TowerPartyMember,
   type TowerRunState,
 } from './tower';
+import { setActivePortraitSkins } from './portraitStudio';
+import {
+  ensureSectSkinState,
+  formatSkinBonusSummary,
+  getActiveCharSkin,
+  getActiveWeaponSkin,
+  getCharSkinDef,
+  getWeaponSkinDef,
+  rollSkinGachaEntry,
+  setActiveSectSkins,
+  SKIN_GACHA_COSTS,
+} from './skins';
 import type { SfxKey, SfxOptions } from './audio';
 import { evalQinggongJump, lerp, pick, rnd, turn, WorldState } from './world';
 import type {
@@ -114,7 +123,9 @@ import type {
   SkillSlotKey,
   WeaponAnimGroup,
   RecruitFocus,
+  SectSkinState,
   SectState,
+  SkinPullResultItem,
   VillagerEntity,
 } from '../types/game';
 
@@ -454,6 +465,8 @@ export class SectSystem {
         ? this.st.tower!.squadIndices.filter((n) => Number.isInteger(n) && n >= 0)
         : [],
     };
+    ensureSectSkinState(this.st);
+    setActivePortraitSkins(this.st.skins);
     this.towerRun = this.createIdleTowerRun();
 
     this.mgHandle = createMonsterArchipelago(scene);
@@ -649,6 +662,8 @@ export class SectSystem {
         squadIndices: [],
       },
     };
+    ensureSectSkinState(this.st);
+    setActivePortraitSkins(this.st.skins);
     this.q = 1;
     this.qRefillSec = 0;
     this.W_ = {};
@@ -1544,9 +1559,12 @@ export class SectSystem {
       const hpRatio = Math.max(0.1, Math.min(1, d.hp / oldMaxHp));
       d.ln = targetLn;
       d.s = this.computeBalancedLineageStats(d.lv, d.t || 0, targetLn);
-      const inv = (this.st.eqInv = this.st.eqInv || []);
-      const { stashedWeapon } = adaptGearOnLineageSwitch(d, inv);
-      if (stashedWeapon) stashedWeaponName = stashedWeapon.name;
+      const { stashedWeapon } = adaptGearOnLineageSwitch(d, []);
+      if (stashedWeapon) {
+        const soldCoins = this.getGearSellCoins(stashedWeapon);
+        if (soldCoins > 0) this.cb.addGems(soldCoins);
+        stashedWeaponName = `${stashedWeapon.name} (+${soldCoins}🪙)`;
+      }
       const newMaxHp = Math.max(1, this.maxHpOf(d));
       d.hp = hpRatio >= 0.99 ? newMaxHp : Math.max(1, Math.min(newMaxHp, Math.round(hpRatio * newMaxHp)));
       if (v.skCds) v.skCds = [0, 0, 0, 0];
@@ -1595,7 +1613,7 @@ export class SectSystem {
       this.cb.toast(`✨ ${dispName} เสร็จพิธีปลุกพลังที่ลานน้ำพุปราณวิญญาณ: ${LN[targetLn].i} ${lnName}!`);
       this.cb.tk(`✨ ${dispName} สำเร็จพิธีปลุกพลังเป็น ${LN[targetLn].i} ${lnName}!`, -1);
     } else {
-      const vaultNote = stashedWeaponName ? ` · เก็บ ${stashedWeaponName} เข้าคลังแล้ว` : '';
+      const vaultNote = stashedWeaponName ? ` · ขายอาวุธเดิม ${stashedWeaponName}` : '';
       this.cb.toast(`🔄 ${dispName} เสร็จพิธีเปลี่ยนสายที่ลานน้ำพุปราณวิญญาณ: ${LN[targetLn].i} ${lnName}${vaultNote}`);
       this.cb.tk(`🔄 ${dispName} สำเร็จพิธีเปลี่ยนสายเป็น ${LN[targetLn].i} ${lnName}!`, -1);
     }
@@ -2940,7 +2958,309 @@ export class SectSystem {
     return plan ? { t: plan.t, L: plan.L, b: plan.b, pay: plan.pay } : null;
   }
 
-  /* ===== Gear Forge Altar & Equipping ===== */
+  /* ===== Sect Skins & Skin Gacha ===== */
+  public getSkinState(): SectSkinState {
+    const s = ensureSectSkinState(this.st);
+    setActiveSectSkins(s);
+    setActivePortraitSkins(s);
+    return s;
+  }
+
+  public refreshAllDiscipleVisuals(): void {
+    const skins = this.getSkinState();
+    setActiveSectSkins(skins);
+    setActivePortraitSkins(skins);
+    for (const v of this.world.vs) {
+      if (!v.wk && v.sx) {
+        this.orb(v);
+      }
+    }
+    if (this.towerArenaParties.length > 0) {
+      for (const pv of this.towerArenaParties) {
+        const v = this.world.vs[pv.vsIdx];
+        const d = v?.sx;
+        if (!v || !d) continue;
+        const charSkin = d.ln >= 0 ? getActiveCharSkin(skins, d.ln) : undefined;
+        const wpnSkin = d.ln >= 0 ? getActiveWeaponSkin(skins, d.ln) : undefined;
+        const t0 = Math.min(4, d.t);
+        const wStyle = wpnSkin?.style ?? d.eq?.weapon?.style;
+        const wFxColor = wpnSkin ? wpnSkin.fxColor : this.weaponFxHex(d.eq?.weapon);
+        const wPlus = wpnSkin ? Math.max(d.eq?.weapon?.rarity ?? 0, wpnSkin.rarity) : d.eq?.weapon?.rarity ?? 0;
+        const skinKey = `${charSkin?.id ?? ''}:${wpnSkin?.id ?? ''}`;
+        if (
+          pv.rig.charSkinId !== charSkin?.id ||
+          pv.rig.wStyle !== wStyle ||
+          pv.rig.plus !== wPlus ||
+          pv.rig.skinKey !== skinKey
+        ) {
+          pv.rig.w = pv.rig.a = t0;
+          pv.rig.ln = d.ln;
+          pv.rig.charSkinId = charSkin?.id;
+          pv.rig.wStyle = wStyle;
+          pv.rig.wFxColor = wFxColor;
+          pv.rig.plus = wPlus;
+          pv.rig.skinKey = skinKey;
+          dressAvatar(pv.rig);
+        }
+      }
+    }
+    this.cb.onUiSync();
+  }
+
+  private snapshotLineageMaxHps(ln: number): Map<DiscipleData, number> {
+    const prev = new Map<DiscipleData, number>();
+    for (const v of this.world.vs) {
+      if (!v.wk && v.sx && v.sx.ln === ln) {
+        prev.set(v.sx, this.maxHpOf(v.sx));
+      }
+    }
+    return prev;
+  }
+
+  private syncLineageStatsAfterSkinChange(ln: number, prevMaxHps: Map<DiscipleData, number>): void {
+    const skins = this.getSkinState();
+    for (const v of this.world.vs) {
+      const d = v.sx;
+      if (v.wk || !d || d.ln !== ln) continue;
+      const prevMax = Math.max(1, prevMaxHps.get(d) ?? this.maxHpOf(d));
+      const newMax = Math.max(1, this.maxHpOf(d));
+      if (!d.ko) {
+        const ratio = Math.max(0, Math.min(1, d.hp / prevMax));
+        d.hp = Math.min(newMax, Math.max(1, Math.round(ratio * newMax)));
+      } else {
+        d.hp = Math.min(newMax, d.hp);
+      }
+    }
+
+    if (this.towerRun.phase === 'fighting' || this.towerRun.phase === 'blessing') {
+      const statMul = this.getTowerBonus().statMul;
+      for (const p of this.towerRun.party) {
+        if (p.ln !== ln) continue;
+        const d = this.world.vs[p.vsIdx]?.sx;
+        if (!d) continue;
+        const s = effStats(d, skins);
+        const prevMax = Math.max(1, p.maxHp);
+        const newMax = Math.max(20, Math.round(s[0] * statMul));
+        if (!p.ko) {
+          const ratio = Math.max(0, Math.min(1, p.hp / prevMax));
+          p.hp = Math.min(newMax, Math.max(1, Math.round(ratio * newMax)));
+        }
+        p.maxHp = newMax;
+        p.atk = s[1];
+        p.def = s[2];
+        p.spd = s[3];
+        p.qi = s[4];
+        p.mech = s[5];
+        p.cp = this.cp(d);
+      }
+    }
+  }
+
+  public setEquippedCharSkin(ln: number, skinId: string): boolean {
+    if (ln < 0 || ln > 5) return false;
+    const s = this.getSkinState();
+    const def = getCharSkinDef(skinId);
+    if (!def || def.ln !== ln || !s.unlockedCharSkins.includes(skinId)) {
+      this.cb.toast('❌ ยังไม่ได้ปลดล็อกสกินตัวละครนี้');
+      return false;
+    }
+    const prevMaxHps = this.snapshotLineageMaxHps(ln);
+    s.equippedCharSkinByLineage[ln] = skinId;
+    setActiveSectSkins(s);
+    this.syncLineageStatsAfterSkinChange(ln, prevMaxHps);
+    this.refreshAllDiscipleVisuals();
+    this.cb.sfx('shield', undefined, undefined, { vol: 0.45, pitch: 1.25 });
+    const bonStr = def.rarity > 0 ? ` (${formatSkinBonusSummary('char', def.rarity)})` : '';
+    this.cb.toast(`👘 เปลี่ยนสกินตัวละคร${LN[ln].n}: ${def.icon} ${def.name}${bonStr}`);
+    return true;
+  }
+
+  public setEquippedWeaponSkin(ln: number, skinId: string): boolean {
+    if (ln < 0 || ln > 5) return false;
+    const s = this.getSkinState();
+    const def = getWeaponSkinDef(skinId);
+    if (!def || def.ln !== ln || !s.unlockedWeaponSkins.includes(skinId)) {
+      this.cb.toast('❌ ยังไม่ได้ปลดล็อกสกินอาวุธนี้');
+      return false;
+    }
+    const prevMaxHps = this.snapshotLineageMaxHps(ln);
+    s.equippedWeaponSkinByLineage[ln] = skinId;
+    setActiveSectSkins(s);
+    this.syncLineageStatsAfterSkinChange(ln, prevMaxHps);
+    this.refreshAllDiscipleVisuals();
+    this.cb.sfx('forge');
+    const bonStr = def.rarity > 0 ? ` (${formatSkinBonusSummary('weapon', def.rarity)})` : '';
+    this.cb.toast(`⚔️ เปลี่ยนสกินอาวุธ${LN[ln].n}: ${def.icon} ${def.name}${bonStr}`);
+    return true;
+  }
+
+  public pullSkinGacha(
+    mode: 'coin1' | 'coin10' | 'ess1' | 'ess10',
+    focusLn: number | null = null
+  ): SkinPullResultItem[] | null {
+    const gems = this.cb.getGems();
+    if (mode === 'coin1') {
+      if (gems < SKIN_GACHA_COSTS.coin1) {
+        this.cb.toast(`🪙 เหรียญไม่พอ (ต้องใช้ ${SKIN_GACHA_COSTS.coin1.toLocaleString('en')} 🪙)`);
+        return null;
+      }
+      this.cb.addGems(-SKIN_GACHA_COSTS.coin1);
+    } else if (mode === 'coin10') {
+      if (gems < SKIN_GACHA_COSTS.coin10) {
+        this.cb.toast(`🪙 เหรียญไม่พอ (ต้องใช้ ${SKIN_GACHA_COSTS.coin10.toLocaleString('en')} 🪙)`);
+        return null;
+      }
+      this.cb.addGems(-SKIN_GACHA_COSTS.coin10);
+    } else if (mode === 'ess10') {
+      if (this.st.es < SKIN_GACHA_COSTS.ess10) {
+        this.cb.toast(`🔮 แก่นอสูรไม่พอ (ต้องใช้ ${SKIN_GACHA_COSTS.ess10} 🔮)`);
+        return null;
+      }
+      this.st.es -= SKIN_GACHA_COSTS.ess10;
+    } else {
+      if (this.st.es < SKIN_GACHA_COSTS.ess1) {
+        this.cb.toast(`🔮 แก่นอสูรไม่พอ (ต้องใช้ ${SKIN_GACHA_COSTS.ess1} 🔮)`);
+        return null;
+      }
+      this.st.es -= SKIN_GACHA_COSTS.ess1;
+    }
+
+    const skins = this.getSkinState();
+    const count = mode === 'coin10' || mode === 'ess10' ? 10 : 1;
+    const isEss = mode === 'ess1' || mode === 'ess10';
+    const results: SkinPullResultItem[] = [];
+    let totalRefundCoins = 0;
+    let totalRefundEs = 0;
+    let newCount = 0;
+    let gotImmortal = false;
+
+    for (let i = 0; i < count; i++) {
+      const entry = rollSkinGachaEntry({ skins, isEss, focusLn });
+      results.push(entry);
+      if (entry.isNew) {
+        newCount++;
+      } else {
+        totalRefundCoins += entry.refundCoins;
+        totalRefundEs += entry.refundEs;
+      }
+      if (entry.rarity >= 3) gotImmortal = true;
+    }
+
+    if (totalRefundCoins > 0) this.cb.addGems(totalRefundCoins);
+    if (totalRefundEs > 0) this.st.es += totalRefundEs;
+
+    if (newCount > 0 && gotImmortal) {
+      this.cb.toast(`🌟 ปลดล็อกสกินระดับ [เซียน] ใหม่! ตั้งค่าใช้งานได้ที่ 🏯 สำนัก → 🎨 สกิน`);
+    } else if (newCount > 0) {
+      this.cb.toast(`✨ ปลดล็อกสกินใหม่ ${newCount} แบบ! ไปตั้งค่าใช้งานได้ที่ 🏯 สำนัก → 🎨 สกิน`);
+    } else if (totalRefundCoins > 0 || totalRefundEs > 0) {
+      this.cb.toast(
+        `♻️ สุ่มได้สกินซ้ำ — คืนทุน ${totalRefundCoins > 0 ? `+${totalRefundCoins}🪙` : ''}${totalRefundEs > 0 ? ` +${totalRefundEs}🔮` : ''}`
+      );
+    }
+
+    setActivePortraitSkins(skins);
+    this.cb.sfx(gotImmortal ? 'awaken' : 'forge');
+    this.cb.onUiSync();
+    return results;
+  }
+
+  public migrateLegacyEqInv(): void {
+    const inv = this.st.eqInv;
+    if (!inv || inv.length === 0) {
+      this.st.eqInv = [];
+      return;
+    }
+    const leftovers = [...inv];
+    this.st.eqInv = [];
+    for (const it of leftovers) {
+      this.autoLootAndEquipGear(it, undefined, { silent: true });
+    }
+  }
+
+  public autoLootAndEquipGear(
+    item: GearItem,
+    preferredV?: VillagerEntity | null,
+    opts?: { silent?: boolean; depth?: number }
+  ): { equippedOn: VillagerEntity | null; equippedName?: string; upgraded: boolean; soldCoins: number } {
+    const depth = opts?.depth ?? 0;
+    const sectPower = 1 + this.world.stage + (this.st.wt || 0) * 2 + Math.floor(this.BL(38) / 3);
+    const disciples = this.el_();
+
+    if (item.sealed && item.slot === 'weapon') {
+      const matchD =
+        (preferredV?.sx && (item.ln == null || preferredV.sx.ln === item.ln) ? preferredV.sx : undefined) ??
+        disciples.find(
+          (v) => v.sx && (item.ln == null || v.sx.ln === item.ln) && item.element && LINEAGE_ARMOR_ELEMENT[v.sx.ln] === item.element
+        )?.sx ??
+        disciples.find((v) => v.sx && (item.ln == null || v.sx.ln === item.ln))?.sx ??
+        ({ ln: item.ln != null && item.ln >= 0 ? item.ln : 0 } as DiscipleData);
+      awakenSealedWeapon(item, matchD, sectPower);
+    }
+
+    const newScore = gearScore(item);
+    let target: VillagerEntity | null = null;
+    let targetCurScore = Infinity;
+
+    if (preferredV?.sx && canEquipGear(preferredV.sx, item).ok) {
+      ensureDiscipleGear(preferredV.sx);
+      const prefCur = preferredV.sx.eq?.[item.slot];
+      const prefScore = prefCur ? gearScore(prefCur) : 0;
+      if (newScore > prefScore) {
+        target = preferredV;
+        targetCurScore = prefScore;
+      }
+    }
+
+    if (!target) {
+      for (const v of disciples) {
+        const d = v.sx;
+        if (!d || !canEquipGear(d, item).ok) continue;
+        ensureDiscipleGear(d);
+        const cur = d.eq?.[item.slot];
+        const curScore = cur ? gearScore(cur) : 0;
+        if (newScore > curScore && curScore < targetCurScore) {
+          target = v;
+          targetCurScore = curScore;
+        }
+      }
+    }
+
+    if (!target || !target.sx) {
+      const soldCoins = this.getGearSellCoins(item);
+      if (soldCoins > 0) this.cb.addGems(soldCoins);
+      return { equippedOn: null, upgraded: false, soldCoins };
+    }
+
+    const td = target.sx;
+    const prev = td.eq?.[item.slot];
+    const prevMaxHp = Math.max(1, this.maxHpOf(td));
+    const hpRatio = Math.max(0.1, Math.min(1, td.hp / prevMaxHp));
+    td.eq = td.eq || {};
+    td.eq[item.slot] = item;
+    const newMaxHp = Math.max(1, this.maxHpOf(td));
+    td.hp = hpRatio >= 0.99 ? newMaxHp : Math.min(newMaxHp, Math.max(1, Math.round(hpRatio * newMaxHp)));
+    this.orb(target);
+
+    if (!opts?.silent && this.v === 1) {
+      this.cb.pop(target.m.position.x, target.m.position.z, `⬆️ ${item.icon} ${item.name}`);
+    }
+
+    let cascadedSold = 0;
+    if (prev && (!prev.personal || (prev.lv || 1) > 1 || prev.rarity > 0) && depth < 16) {
+      const sub = this.autoLootAndEquipGear(prev, undefined, { silent: true, depth: depth + 1 });
+      cascadedSold = sub.soldCoins;
+    }
+
+    return {
+      equippedOn: target,
+      equippedName: td.name || `ศิษย์ #${this.eid(target)}`,
+      upgraded: true,
+      soldCoins: cascadedSold,
+    };
+  }
+
+  /* ===== Legacy Gear Altar / Vault Compatibility Stubs ===== */
   public getForgeState(): ForgeAltarState {
     if (!this.st.forge) {
       this.st.forge = {
@@ -2950,25 +3270,16 @@ export class SectSystem {
         lineageFocus: null,
       };
     }
-    const f = this.st.forge;
-    if (!Number.isFinite(f.pity) || f.pity < 0) f.pity = 0;
-    if (!f.element) f.element = 'fire';
-    if (!f.mold) f.mold = 'all';
-    if (f.lineageFocus !== null && (f.lineageFocus < 0 || f.lineageFocus > 4)) {
-      f.lineageFocus = null;
-    }
-    return f;
+    return this.st.forge;
   }
 
   public setForgeElement(el: ForgeElement): void {
-    const f = this.getForgeState();
-    f.element = el;
+    this.getForgeState().element = el;
     this.cb.onUiSync();
   }
 
   public setForgeMold(mold: ForgeMold): void {
-    const f = this.getForgeState();
-    f.mold = mold;
+    this.getForgeState().mold = mold;
     this.cb.onUiSync();
   }
 
@@ -2978,385 +3289,57 @@ export class SectSystem {
     this.cb.onUiSync();
   }
 
-  public gachaPull(mode: 'coin1' | 'coin5' | 'coin10' | 'ess1' | 'ess10'): GearItem[] | null {
-    const gems = this.cb.getGems();
-    if (mode === 'coin1') {
-      if (gems < FORGE_COSTS.coin1) {
-        this.cb.toast(`🪙 เหรียญไม่พอ (ต้องใช้ ${FORGE_COSTS.coin1.toLocaleString('en')} 🪙)`);
-        return null;
-      }
-      this.cb.addGems(-FORGE_COSTS.coin1);
-    } else if (mode === 'coin5') {
-      if (gems < FORGE_COSTS.coin5) {
-        this.cb.toast(`🪙 เหรียญไม่พอ (ต้องใช้ ${FORGE_COSTS.coin5.toLocaleString('en')} 🪙)`);
-        return null;
-      }
-      this.cb.addGems(-FORGE_COSTS.coin5);
-    } else if (mode === 'coin10') {
-      if (gems < FORGE_COSTS.coin10) {
-        this.cb.toast(`🪙 เหรียญไม่พอ (ต้องใช้ ${FORGE_COSTS.coin10.toLocaleString('en')} 🪙)`);
-        return null;
-      }
-      this.cb.addGems(-FORGE_COSTS.coin10);
-    } else if (mode === 'ess10') {
-      if (this.st.es < FORGE_COSTS.ess10) {
-        this.cb.toast(`🔮 แก่นอสูรไม่พอ (ต้องใช้ ${FORGE_COSTS.ess10} 🔮)`);
-        return null;
-      }
-      this.st.es -= FORGE_COSTS.ess10;
-    } else {
-      if (this.st.es < FORGE_COSTS.ess1) {
-        this.cb.toast(`🔮 แก่นอสูรไม่พอ (ต้องใช้ ${FORGE_COSTS.ess1} 🔮)`);
-        return null;
-      }
-      this.st.es -= FORGE_COSTS.ess1;
-    }
-
-    const forge = this.getForgeState();
-    const sectPower = 1 + this.world.stage * 2 + (this.st.wt || 0) * 3 + Math.floor(this.BL(38) / 2);
-    const count = mode === 'coin10' || mode === 'ess10' ? 10 : mode === 'coin5' ? 5 : 1;
-    const isEss = mode === 'ess1' || mode === 'ess10';
-    const tier = isEss ? 'premium' : 'normal';
-    const heatPerItem = isEss ? 2 : 1;
-    const items: GearItem[] = [];
-    const inv = (this.st.eqInv = this.st.eqInv || []);
-    let triggeredPity = false;
-
-    for (let i = 0; i < count; i++) {
-      forge.pity += heatPerItem;
-      let hitPity = false;
-      if (forge.pity >= FORGE_PITY_MAX) {
-        hitPity = true;
-        forge.pity = Math.max(0, forge.pity - FORGE_PITY_MAX);
-        triggeredPity = true;
-      }
-      const sealTier: SealTier = hitPity ? 'pity' : isEss ? 'essence' : 'normal';
-      const randomEl = FORGE_ELEMENTS[Math.floor(Math.random() * FORGE_ELEMENTS.length)].id;
-      const it = rollGearItem({
-        tier,
-        sectLevel: sectPower,
-        forceSlot: 'weapon',
-        forceRarity: hitPity ? 3 : undefined,
-        element: randomEl,
-        focusLineage: null,
-        sealed: false,
-        sealTier,
-      });
-      inv.unshift(it);
-      items.push(it);
-    }
-
-    const gotImmortal = items.some((x) => x.rarity >= 3);
-    if (triggeredPity || gotImmortal) {
-      this.cb.toast('🔥 ปราณเตาหลอมสุกงอม! บังเกิดศาสตราระดับ [เซียน]!');
-    } else if (isEss) {
-      this.cb.toast('🔮 หลอมศาสตราแก่นอสูรสำเร็จ! ปลุกพลังระดับจริงพร้อมสวมใส่ทันที');
-    }
-
-    this.cb.sfx(gotImmortal || triggeredPity ? 'awaken' : 'forge');
-    this.cb.onUiSync();
-    return items;
+  public gachaPull(_mode: 'coin1' | 'coin5' | 'coin10' | 'ess1' | 'ess10'): GearItem[] | null {
+    return null;
   }
 
-  public equipItemWithAwaken(v: VillagerEntity, itemId: string, silent = false): EquipAwakenResult {
-    const d = v.sx;
-    if (!d) return { ok: false, wasSealed: false };
-    ensureDiscipleGear(d);
-    const inv = (this.st.eqInv = this.st.eqInv || []);
-    const idx = inv.findIndex((x) => x.id === itemId);
-    if (idx < 0) return { ok: false, wasSealed: false };
-    const item = inv[idx];
-    const check = canEquipGear(d, item);
-    if (!check.ok) {
-      this.cb.toast('❌ ' + (check.reason || 'ไม่สามารถสวมใส่ได้'));
-      return { ok: false, wasSealed: false };
-    }
-
-    const slot = item.slot;
-    const wasSealed = Boolean(item.sealed);
-    const sealTier = item.sealTier;
-    const prev = d.eq?.[slot];
-    const prevScore = prev ? gearScore(prev) : 0;
-    const prevMaxHp = this.maxHpOf(d);
-    let resonated = false;
-
-    if (wasSealed && slot === 'weapon') {
-      const sectPower = 1 + this.world.stage + (this.st.wt || 0) * 2 + Math.floor(this.BL(38) / 3);
-      const res = awakenSealedWeapon(item, d, sectPower);
-      resonated = res.resonated;
-    }
-
-    d.eq = d.eq || {};
-    inv.splice(idx, 1);
-    if (prev && (!prev.personal || (prev.lv || 1) > 1 || prev.rarity > 0)) {
-      inv.push(prev);
-    }
-    d.eq[slot] = item;
-    const newMaxHp = this.maxHpOf(d);
-    d.hp = Math.min(newMaxHp, Math.max(1, d.hp + Math.max(0, newMaxHp - prevMaxHp)));
-    this.orb(v);
-    this.cb.pop(v.m.position.x, v.m.position.z, `${item.icon} ${item.name}`);
-
-    if (wasSealed && !silent) {
-      this.cb.sfx('awaken');
-      const label = d.name || `ศิษย์ #${this.eid(v)}`;
-      this.cb.toast(
-        `⚔️ ศาสตราเลือก ${label}! ปลุกพลังระดับ [${GEAR_RARITY_NAME[item.rarity]}]${resonated ? ' · ✨ พ้องธาตุ!' : ''}`
-      );
-    } else if (!silent) {
-      this.cb.sfx('shield', undefined, undefined, { vol: 0.45, pitch: 1.25 });
-    }
-
-    this.cb.onUiSync();
-    return {
-      ok: true,
-      wasSealed,
-      sealTier,
-      resonated,
-      item,
-      prevWeapon: prev,
-      prevScore,
-    };
+  public equipItemWithAwaken(_v: VillagerEntity, _itemId: string, _silent = false): EquipAwakenResult {
+    return { ok: false, wasSealed: false };
   }
 
-  public equipItem(v: VillagerEntity, itemId: string): boolean {
-    return this.equipItemWithAwaken(v, itemId, false).ok;
+  public equipItem(_v: VillagerEntity, _itemId: string): boolean {
+    return false;
   }
 
-  public unequipItem(v: VillagerEntity, slot: GearSlot): boolean {
-    const d = v.sx;
-    if (!d || !d.eq || !d.eq[slot]) return false;
-    const prev = d.eq[slot]!;
-    if (prev.personal && (prev.lv || 1) <= 1 && prev.rarity === 0) {
-      this.cb.toast(`นี่คือ${GEAR_SLOT_SHORT[slot]}เริ่มต้นประจำตัว — สลับเป็นชิ้นอื่นจากคลังได้เลย`);
-      return false;
-    }
-    delete d.eq[slot];
-    ensureDiscipleGear(d);
-    const inv = (this.st.eqInv = this.st.eqInv || []);
-    inv.unshift(prev);
-    d.hp = Math.min(this.maxHpOf(d), d.hp);
-    this.orb(v);
-    this.cb.onUiSync();
-    return true;
+  public unequipItem(_v: VillagerEntity, _slot: GearSlot): boolean {
+    return false;
   }
 
-  public upgradeDiscipleGearSlot(_v: VillagerEntity, _slot: GearSlot, silent = false): boolean {
-    if (!silent) {
-      this.cb.toast('🔒 ยุทธภัณฑ์ทั้งหมดมีเลเวลคงที่ — ต้องล่ามอนสเตอร์หรือสุ่มหาดรอปใหม่');
-    }
+  public upgradeDiscipleGearSlot(_v: VillagerEntity, _slot: GearSlot, _silent = false): boolean {
     return false;
   }
 
   public autoUpgradeDiscipleGear(_v: VillagerEntity): number {
-    this.cb.toast('🔒 ยุทธภัณฑ์ทั้งหมดมีเลเวลคงที่ — ต้องล่ามอนสเตอร์หาดรอปใหม่');
     return 0;
   }
 
   public autoUpgradeAllDisciplesGear(): { people: number; upgraded: number; promoted: number } {
-    this.cb.toast('🔒 ยุทธภัณฑ์ทั้งหมดมีเลเวลคงที่ — ต้องล่ามอนสเตอร์หาดรอปใหม่');
     return { people: 0, upgraded: 0, promoted: 0 };
   }
 
-  public autoAwakenAndEquipAll(targetV?: VillagerEntity, silent = false): { awakened: number; equipped: number; people: number } {
-    const inv = (this.st.eqInv = this.st.eqInv || []);
-    const disciples = targetV ? [targetV] : this.el_();
-    const sectPower = 1 + this.world.stage + (this.st.wt || 0) * 2 + Math.floor(this.BL(38) / 3);
-
-    let awakened = 0;
-    for (const it of inv) {
-      if (it.slot === 'weapon' && it.sealed) {
-        const matchD =
-          disciples.find((v) => v.sx && (it.ln == null || v.sx.ln === it.ln) && it.element && LINEAGE_ARMOR_ELEMENT[v.sx.ln] === it.element)?.sx ||
-          disciples.find((v) => v.sx && (it.ln == null || v.sx.ln === it.ln))?.sx ||
-          ({ ln: it.ln != null && it.ln >= 0 ? it.ln : 0 } as DiscipleData);
-        awakenSealedWeapon(it, matchD, sectPower);
-        awakened++;
-      }
-    }
-
-    let equipped = 0;
-    const touched = new Set<VillagerEntity>();
-
-    if (targetV) {
-      const n = this.autoEquipDisciple(targetV, true);
-      if (n > 0) {
-        equipped += n;
-        touched.add(targetV);
-      }
-    } else {
-      const totalGearScore = (v: VillagerEntity) =>
-        GEAR_SLOTS.reduce((s, sl) => s + (v.sx?.eq?.[sl] ? gearScore(v.sx.eq[sl]!) : 0), 0);
-      const sortedDisciples = [...disciples].sort((a, b) => totalGearScore(a) - totalGearScore(b));
-      for (const v of sortedDisciples) {
-        const n = this.autoEquipDisciple(v, true);
-        if (n > 0) {
-          equipped += n;
-          touched.add(v);
-        }
-      }
-    }
-
-    if (!silent) {
-      if (equipped > 0 || awakened > 0) {
-        this.cb.sfx(awakened > 0 ? 'awaken' : 'shield', undefined, undefined, awakened > 0 ? undefined : { vol: 0.55, pitch: 1.2 });
-        if (equipped > 0) {
-          this.cb.toast(
-            `⚡ ${awakened > 0 ? `ปลุกพลัง ${awakened} ชิ้น และ` : ''}ใส่ยุทธภัณฑ์ดีสุดให้ศิษย์ ${touched.size} คน (${equipped} ชิ้น)`
-          );
-        } else {
-          this.cb.toast(`✨ ปลุกพลังอาวุธในคลัง ${awakened} ชิ้นเรียบร้อย (ศิษย์ใส่ชุดที่ดีที่สุดอยู่แล้ว)`);
-        }
-      } else {
-        this.cb.toast('ศิษย์ทุกคนสวมยุทธภัณฑ์ที่ดีที่สุดที่มีอยู่แล้ว');
-      }
-    }
-    this.cb.onUiSync();
-    return { awakened, equipped, people: touched.size };
+  public autoAwakenAndEquipAll(_targetV?: VillagerEntity, _silent = false): { awakened: number; equipped: number; people: number } {
+    this.migrateLegacyEqInv();
+    return { awakened: 0, equipped: 0, people: 0 };
   }
 
-  public getWeakerPullItemIds(itemIds: string[]): string[] {
-    const inv = this.st.eqInv || [];
-    const idSet = new Set(itemIds);
-    const pulledInInv = inv.filter((it) => idSet.has(it.id) && it.slot === 'weapon' && !it.sealed);
-    if (!pulledInInv.length) return [];
-
-    const disciples = this.el_();
-    const sellIds: string[] = [];
-
-    for (let ln = 0; ln < 6; ln++) {
-      const groupPulled = pulledInInv
-        .filter((it) => it.ln === ln)
-        .sort((a, b) => gearScore(b) - gearScore(a));
-      if (!groupPulled.length) continue;
-
-      const lnDisciples = disciples.filter((v) => v.sx && v.sx.ln === ln);
-      if (lnDisciples.length > 0) {
-        const curScores = lnDisciples
-          .map((v) => (v.sx?.eq?.weapon ? gearScore(v.sx.eq.weapon) : 0))
-          .sort((a, b) => a - b);
-
-        // Assign top pulled weapons only where they beat a disciple's current weapon
-        const simulated = [...curScores];
-        for (const it of groupPulled) {
-          const sc = gearScore(it);
-          const weakest = simulated[0] ?? 0;
-          if (sc > weakest) {
-            simulated[0] = sc;
-            simulated.sort((a, b) => a - b);
-          } else {
-            sellIds.push(it.id);
-          }
-        }
-      } else {
-        // No disciple of this lineage yet: keep the single strongest copy in bag for this lineage, sell weaker copies from this pull
-        const bestInBagScore = inv
-          .filter((it) => it.slot === 'weapon' && !it.sealed && it.ln === ln)
-          .reduce((mx, it) => Math.max(mx, gearScore(it)), 0);
-        let keptBest = false;
-        for (const it of groupPulled) {
-          const sc = gearScore(it);
-          if (!keptBest && sc >= bestInBagScore) {
-            keptBest = true;
-          } else {
-            sellIds.push(it.id);
-          }
-        }
-      }
-    }
-
-    // Any weapon without lineage (defensive fallback)
-    for (const it of pulledInInv) {
-      if (it.ln == null || it.ln < 0 || it.ln > 5) {
-        if (it.rarity === 0) sellIds.push(it.id);
-      }
-    }
-
-    return sellIds;
+  public getWeakerPullItemIds(_itemIds: string[]): string[] {
+    return [];
   }
 
-  public salvageItemsByIds(itemIds: string[]): { count: number; total: number } {
-    const inv = (this.st.eqInv = this.st.eqInv || []);
-    const idSet = new Set(itemIds);
-    let total = 0;
-    let count = 0;
-    for (let i = inv.length - 1; i >= 0; i--) {
-      if (idSet.has(inv[i].id)) {
-        total += this.getGearSellCoins(inv[i]);
-        inv.splice(i, 1);
-        count++;
-      }
-    }
-    if (count > 0) {
-      this.cb.addGems(total);
-      this.cb.sfx('coin');
-      this.cb.toast(`🔥 ขายยุทธภัณฑ์ที่อ่อนกว่าในรอบนี้ ${count} ชิ้น ได้ +${total} 🪙`);
-      this.cb.onUiSync();
-    }
-    return { count, total };
+  public salvageItemsByIds(_itemIds: string[]): { count: number; total: number } {
+    return { count: 0, total: 0 };
   }
 
-  public autoEquipDisciple(v: VillagerEntity, silent = false): number {
-    const d = v.sx;
-    if (!d) return 0;
-    ensureDiscipleGear(d);
-    const inv = (this.st.eqInv = this.st.eqInv || []);
-    d.eq = d.eq || {};
-    let changed = 0;
-    for (const slot of GEAR_SLOTS) {
-      const candidates = inv
-        .filter((it) => it.slot === slot && canEquipGear(d, it).ok)
-        .sort((a, b) => gearScore(b) - gearScore(a));
-      if (!candidates.length) continue;
-      const best = candidates[0];
-      const current = d.eq[slot];
-      if (!current || gearScore(best) > gearScore(current)) {
-        if (this.equipItem(v, best.id)) changed++;
-      }
-    }
-    if (!silent) {
-      if (changed) {
-        this.cb.toast(`✨ สวมยุทธภัณฑ์ที่ดีที่สุดให้ ${d.name || `ศิษย์ #${this.eid(v)}`} (${changed} ชิ้น)`);
-      } else {
-        this.cb.toast('ศิษย์สวมยุทธภัณฑ์ที่ดีที่สุดที่มีอยู่แล้ว');
-      }
-    }
-    return changed;
+  public autoEquipDisciple(_v: VillagerEntity, _silent = false): number {
+    return 0;
   }
 
-  public salvageItem(itemId: string): number {
-    const inv = (this.st.eqInv = this.st.eqInv || []);
-    const idx = inv.findIndex((x) => x.id === itemId);
-    if (idx < 0) return 0;
-    const it = inv[idx];
-    const val = this.getGearSellCoins(it);
-    inv.splice(idx, 1);
-    this.cb.addGems(val);
-    this.cb.sfx('coin');
-    this.cb.onUiSync();
-    return val;
+  public salvageItem(_itemId: string): number {
+    return 0;
   }
 
-  public salvageLowRarity(maxRarity: 0 | 1 = 0): number {
-    const inv = (this.st.eqInv = this.st.eqInv || []);
-    let total = 0;
-    let cnt = 0;
-    for (let i = inv.length - 1; i >= 0; i--) {
-      if (inv[i].rarity <= maxRarity && !inv[i].sealed) {
-        total += this.getGearSellCoins(inv[i]);
-        inv.splice(i, 1);
-        cnt++;
-      }
-    }
-    if (cnt > 0) {
-      this.cb.addGems(total);
-      this.cb.sfx('coin');
-      this.cb.toast(`♻️ ขายยุทธภัณฑ์ ${cnt} ชิ้น ได้ +${total} 🪙`);
-      this.cb.onUiSync();
-    } else {
-      this.cb.toast('ไม่มีไอเทมระดับต่ำให้ขาย');
-    }
-    return total;
+  public salvageLowRarity(_maxRarity: 0 | 1 = 0): number {
+    return 0;
   }
 
   /* ===== Monster Island & Bosses ===== */
@@ -3540,14 +3523,23 @@ export class SectSystem {
   private mkAv(v: VillagerEntity): AvatarRig {
     const d = v.sx!;
     const t0 = Math.min(4, d.t);
+    const skins = this.getSkinState();
+    const charSkin = d.ln >= 0 ? getActiveCharSkin(skins, d.ln) : undefined;
+    const wpnSkin = d.ln >= 0 ? getActiveWeaponSkin(skins, d.ln) : undefined;
+    const wStyle = wpnSkin?.style ?? d.eq?.weapon?.style;
+    const wFxColor = wpnSkin ? wpnSkin.fxColor : this.weaponFxHex(d.eq?.weapon);
+    const wPlus = wpnSkin ? Math.max(d.eq?.weapon?.rarity ?? 0, wpnSkin.rarity) : d.eq?.weapon?.rarity ?? 0;
+    const skinKey = `${charSkin?.id ?? ''}:${wpnSkin?.id ?? ''}`;
     const f: AvatarRig = {
       g: d.g ?? (this.world.vs.indexOf(v) % 2),
       w: t0,
       a: t0,
       ln: d.ln,
-      wStyle: d.eq?.weapon?.style,
-      wFxColor: this.weaponFxHex(d.eq?.weapon),
-      plus: d.eq && d.eq.weapon ? d.eq.weapon.rarity : 0,
+      charSkinId: charSkin?.id,
+      skinKey,
+      wStyle,
+      wFxColor,
+      plus: wPlus,
       eqHelm: this.toSlotVisual(d.eq?.helm),
       eqArmor: this.toSlotVisual(d.eq?.armor),
       eqBoots: this.toSlotVisual(d.eq?.boots),
@@ -3569,10 +3561,23 @@ export class SectSystem {
     const d = v.sx!;
     const h = v.av2 || (v.av2 = this.mkAv(v));
     const t0 = Math.min(4, d.t);
-    const wPlus = d.eq && d.eq.weapon ? d.eq.weapon.rarity : 0;
-    const wStyle = d.eq?.weapon?.style;
+    const skins = this.getSkinState();
+    const charSkin = d.ln >= 0 ? getActiveCharSkin(skins, d.ln) : undefined;
+    const wpnSkin = d.ln >= 0 ? getActiveWeaponSkin(skins, d.ln) : undefined;
+    const wPlus = wpnSkin ? Math.max(d.eq?.weapon?.rarity ?? 0, wpnSkin.rarity) : d.eq?.weapon?.rarity ?? 0;
+    const wStyle = wpnSkin?.style ?? d.eq?.weapon?.style;
+    const wFxColor = wpnSkin ? wpnSkin.fxColor : this.weaponFxHex(d.eq?.weapon);
+    const skinKey = `${charSkin?.id ?? ''}:${wpnSkin?.id ?? ''}`;
     const eqVis = this.eqVisKey(d);
-    if (h.w !== t0 || h.a !== t0 || h.ln !== d.ln || h.plus !== wPlus || h.wStyle !== wStyle || h.eqVis !== eqVis) {
+    if (
+      h.w !== t0 ||
+      h.a !== t0 ||
+      h.ln !== d.ln ||
+      h.plus !== wPlus ||
+      h.wStyle !== wStyle ||
+      h.eqVis !== eqVis ||
+      h.skinKey !== skinKey
+    ) {
       if (h.wStyle !== wStyle || h.ln !== d.ln) {
         h.chg = 0;
         h.pendingCharge = false;
@@ -3583,9 +3588,11 @@ export class SectSystem {
       }
       h.w = h.a = t0;
       h.ln = d.ln;
+      h.charSkinId = charSkin?.id;
+      h.skinKey = skinKey;
       h.plus = wPlus;
       h.wStyle = wStyle;
-      h.wFxColor = this.weaponFxHex(d.eq?.weapon);
+      h.wFxColor = wFxColor;
       h.eqHelm = this.toSlotVisual(d.eq?.helm);
       h.eqArmor = this.toSlotVisual(d.eq?.armor);
       h.eqBoots = this.toSlotVisual(d.eq?.boots);
@@ -5256,7 +5263,7 @@ export class SectSystem {
     yaw: number
   ) {
     const pts = this._wPts;
-    const ep = getWeaponEmitPoints(d.eq?.weapon?.style ?? a.wStyle, d.ln);
+    const ep = getWeaponEmitPoints(a.wStyle ?? d.eq?.weapon?.style, d.ln);
     const fx = Math.sin(yaw);
     const fz = Math.cos(yaw);
     const rx = Math.cos(yaw);
@@ -5564,7 +5571,7 @@ export class SectSystem {
     const ln = d.ln;
     const wProf = getWeaponCombatProfile(d);
     const wStyle = wProf.style;
-    const customCol = getWeaponFxColor(d);
+    const customCol = a.wFxColor ?? getWeaponFxColor(d);
     const scaleR = isRaid ? 1 : 0.85;
     const fxStyle = wProf.fxStyle;
     const pts = this.resolveWeaponFxPoints(d, a, px, py, pz, tx, ty, tz, yaw);
@@ -6045,7 +6052,7 @@ export class SectSystem {
     isRaid: boolean
   ): void {
     const wProf = getWeaponCombatProfile(d);
-    const customCol = getWeaponFxColor(d);
+    const customCol = a.wFxColor ?? getWeaponFxColor(d);
     const c = customCol ?? spec.fxColor;
     const sc = isRaid ? 1.08 : 0.84;
     const pts = this.resolveWeaponFxPoints(d, a, px, py, pz, tx, ty, tz, yaw);
@@ -6178,7 +6185,7 @@ export class SectSystem {
   ): void {
     const col = this.getChargeStageHex(p);
     const sc = isRaid ? 1.0 : 0.78;
-    const baseCol = getWeaponFxColor(d) ?? col;
+    const baseCol = a.wFxColor ?? getWeaponFxColor(d) ?? col;
     const ringCol = p >= 0.34 ? col : baseCol;
     const yaw = a.grp.rotation.y;
     const pts = this.resolveWeaponFxPoints(d, a, px, py, pz, px + Math.sin(yaw), py, pz + Math.cos(yaw), yaw);
@@ -8063,13 +8070,12 @@ export class SectSystem {
       this.scene.remove(c.av2.grp);
       if (c.av2.lod) c.av2.lod.visible = false;
     }
-    // Preserve all non-starter equipped gear back into inventory when ascending
+    // Hand down stronger non-starter equipped gear to remaining disciples or convert to coins when ascending
     if (c.sx && c.sx.eq) {
-      const inv = (this.st.eqInv = this.st.eqInv || []);
       for (const slot of GEAR_SLOTS) {
         const eqIt = c.sx.eq[slot];
         if (eqIt && (!eqIt.personal || (eqIt.lv || 1) > 1 || eqIt.rarity > 0)) {
-          inv.unshift(eqIt);
+          this.autoLootAndEquipGear(eqIt, undefined, { silent: true });
         }
       }
     }
@@ -9710,32 +9716,6 @@ export class SectSystem {
     return (1 + 0.05 * el + 0.1 * gf(this.BL(37)) + 0.08 * (this.st.tomb || 0)) * this.dq() * this.getTowerBonus().lootMul;
   }
 
-  private pushGearDropToInv(item: GearItem): void {
-    const inv = (this.st.eqInv = this.st.eqInv || []);
-    inv.unshift(item);
-    const MAX_UNSEALED_GEAR = 200;
-    const unsealed = inv.filter((x) => !x.sealed);
-    if (unsealed.length <= MAX_UNSEALED_GEAR) return;
-    const candidates = unsealed
-      .filter((x) => x.id !== item.id)
-      .sort((a, b) => gearScore(a) - gearScore(b));
-    let excess = unsealed.length - MAX_UNSEALED_GEAR;
-    let soldCoins = 0;
-    const removeIds = new Set<string>();
-    for (const c of candidates) {
-      if (excess <= 0) break;
-      removeIds.add(c.id);
-      soldCoins += this.getGearSellCoins(c);
-      excess--;
-    }
-    if (removeIds.size > 0) {
-      for (let idx = inv.length - 1; idx >= 0; idx--) {
-        if (removeIds.has(inv[idx].id)) inv.splice(idx, 1);
-      }
-      if (soldCoins > 0) this.cb.addGems(soldCoins);
-    }
-  }
-
   private handleBossDefeated(i: number): void {
     this.st.es += this.IS[i].ess;
     this.cb.addGems(this.IS[i].co * this.gmul());
@@ -9751,12 +9731,13 @@ export class SectSystem {
       }
     }
 
-    // Boss gear drops (weapons & armor) scaled to zone & world tier
+    // Boss gear drops (weapons & armor) automatically equip upgrades or convert excess to coins
     const zMin = zoneUnlockLv(i);
     const zMax = Math.max(zMin, zoneUnlockLv(i + 1) - 1);
     const focusPick = raidersOnIsl.find((r) => (r.sx?.ln ?? -1) >= 0)?.sx?.ln ?? null;
     const dropCount = Math.random() < (i >= 1 || (this.st.wt || 0) > 0 ? 0.45 : 0.28) ? 2 : 1;
-    const droppedGear: GearItem[] = [];
+    const dropSummaries: string[] = [];
+    let firstDroppedGear: GearItem | null = null;
     for (let di = 0; di < dropCount; di++) {
       const gear = rollMonsterDropGear({
         monsterLvMin: zMin,
@@ -9766,23 +9747,28 @@ export class SectSystem {
         worldTier: this.st.wt || 0,
         focusLineage: focusPick,
       });
-      this.pushGearDropToInv(gear);
-      droppedGear.push(gear);
+      if (!firstDroppedGear) firstDroppedGear = gear;
+      const prefRaider = raidersOnIsl.find((r) => gear.slot !== 'weapon' || r.sx?.ln === gear.ln) ?? raidersOnIsl[0];
+      const res = this.autoLootAndEquipGear(gear, prefRaider, { silent: false });
+      const baseLbl = `${gear.icon} ${gear.name} [${GEAR_RARITY_NAME[gear.rarity]} Lv.${gear.lv}]`;
+      dropSummaries.push(
+        res.upgraded
+          ? `${baseLbl} → ⬆️ ${res.equippedName}`
+          : `${baseLbl} → +${res.soldCoins}🪙`
+      );
     }
-    const dropTxt = droppedGear
-      .map((g) => `${g.icon} ${g.name} [${GEAR_RARITY_NAME[g.rarity]} Lv.${g.lv}]`)
-      .join(', ');
+    const dropTxt = dropSummaries.join(', ');
 
     this.cb.sfx('boss_kill');
-    if (this.v === 1 && droppedGear[0]) {
+    if (this.v === 1 && firstDroppedGear) {
       this.cb.pop(
         this.IS[i].p[0],
         this.IS[i].p[2],
-        `🎁 ${droppedGear[0].icon} ${droppedGear[0].name} Lv.${droppedGear[0].lv}`
+        `🎁 ${firstDroppedGear.icon} ${firstDroppedGear.name} Lv.${firstDroppedGear.lv}`
       );
     }
-    this.cb.toast(`🐉 ล้มบอส ${this.IS[i].n} · 🎁 ดรอป ${dropTxt}!`);
-    this.cb.tk(`🐉 ปราบจ้าวอสูรสำเร็จ! ได้รับ +${this.IS[i].ess}🔮 · 🎁 ดรอป ${dropTxt}`, i);
+    this.cb.toast(`🐉 ล้มบอส ${this.IS[i].n} · 🎁 ${dropTxt}`);
+    this.cb.tk(`🐉 ปราบจ้าวอสูรสำเร็จ! ได้รับ +${this.IS[i].ess}🔮 · 🎁 ${dropTxt}`, i);
     this.bossHP[i].forEach((b) => (b.rs = RSB[Math.min(i, 3)]));
     this.syncZoneUnlocks(true);
     this.cb.onUiSync();
@@ -9962,23 +9948,19 @@ export class SectSystem {
             worldTier: this.st.wt || 0,
             focusLineage: d.ln >= 0 ? d.ln : null,
           });
-          this.pushGearDropToInv(dropGear);
-          if (this.v === 1) {
-            this.cb.pop(v.m.position.x, v.m.position.z, `${dropGear.icon} ${dropGear.name} Lv.${dropGear.lv}`);
-          }
-          if (dropGear.rarity >= 2) {
-            this.cb.toast(
-              `🎁 ดรอป${GEAR_SLOT_SHORT[dropGear.slot]} [${GEAR_RARITY_NAME[dropGear.rarity]}] ${dropGear.icon} ${dropGear.name} Lv.${dropGear.lv}!`
-            );
+          const res = this.autoLootAndEquipGear(dropGear, v, { silent: false });
+          if (res.upgraded) {
+            if (dropGear.rarity >= 2) {
+              this.cb.toast(
+                `⬆️ ${res.equippedName} สวม${GEAR_SLOT_SHORT[dropGear.slot]}ใหม่ ${dropGear.icon} ${dropGear.name} [${GEAR_RARITY_NAME[dropGear.rarity]} Lv.${dropGear.lv}]!`
+              );
+            }
             this.cb.tk(
-              `🎁 ${this.IS[i].n} ดรอป ${dropGear.icon} ${dropGear.name} [${GEAR_RARITY_NAME[dropGear.rarity]} Lv.${dropGear.lv}]`,
+              `⬆️ ${res.equippedName} สวมดรอป ${dropGear.icon} ${dropGear.name} [${GEAR_RARITY_NAME[dropGear.rarity]} Lv.${dropGear.lv}]`,
               i
             );
-          } else if (dropGear.rarity === 1) {
-            this.cb.tk(
-              `🎁 ดรอป ${dropGear.icon} ${dropGear.name} [${GEAR_RARITY_NAME[dropGear.rarity]} Lv.${dropGear.lv}]`,
-              i
-            );
+          } else if (this.v === 1) {
+            this.cb.pop(v.m.position.x, v.m.position.z, `${dropGear.icon} +${res.soldCoins}🪙`);
           }
           this.cb.onUiSync();
         }
@@ -13125,6 +13107,7 @@ export class SectSystem {
     const cz = this.towerPagoda.position[2];
     const surfY = this.towerPagoda.getSurfaceY();
 
+    const skins = this.getSkinState();
     const pCount = run.party.length;
     for (let i = 0; i < pCount; i++) {
       const member = run.party[i];
@@ -13132,14 +13115,21 @@ export class SectSystem {
       const d = v?.sx;
       if (!v || !d) continue;
       const t0 = Math.min(4, d.t);
+      const charSkin = d.ln >= 0 ? getActiveCharSkin(skins, d.ln) : undefined;
+      const wpnSkin = d.ln >= 0 ? getActiveWeaponSkin(skins, d.ln) : undefined;
+      const wStyle = wpnSkin?.style ?? d.eq?.weapon?.style;
+      const wFxColor = wpnSkin ? wpnSkin.fxColor : this.weaponFxHex(d.eq?.weapon);
+      const wPlus = wpnSkin ? Math.max(d.eq?.weapon?.rarity ?? 0, wpnSkin.rarity) : d.eq?.weapon?.rarity ?? 0;
       const rig: AvatarRig = {
         g: d.g ?? (member.vsIdx % 2),
         w: t0,
         a: t0,
         ln: d.ln,
-        wStyle: d.eq?.weapon?.style,
-        wFxColor: this.weaponFxHex(d.eq?.weapon),
-        plus: d.eq?.weapon ? d.eq.weapon.rarity : 0,
+        charSkinId: charSkin?.id,
+        skinKey: `${charSkin?.id ?? ''}:${wpnSkin?.id ?? ''}`,
+        wStyle,
+        wFxColor,
+        plus: wPlus,
         eqHelm: this.toSlotVisual(d.eq?.helm),
         eqArmor: this.toSlotVisual(d.eq?.armor),
         eqBoots: this.toSlotVisual(d.eq?.boots),
@@ -13663,18 +13653,23 @@ export class SectSystem {
 
     let droppedWeaponName = '';
     if (isRecord && cfg.firstClearBonus.sealedRarity) {
+      const partyFocus =
+        this.towerRun.party
+          .map((m) => this.world.vs[m.vsIdx]?.sx?.ln ?? -1)
+          .find((ln) => ln >= 0) ?? null;
       const dropItem = rollGearItem({
         tier: cfg.firstClearBonus.sealedRarity >= 3 ? 'premium' : 'normal',
         sectLevel: Math.max(10, Math.round(floor * 2.2 + 2)),
         forceSlot: 'weapon',
         forceRarity: cfg.firstClearBonus.sealedRarity,
         forceLv: Math.max(10, Math.round(floor * 2.2 + 2)),
-        sealed: true,
-        sealTier: cfg.firstClearBonus.sealedRarity >= 3 ? 'pity' : 'essence',
+        focusLineage: partyFocus,
+        sealed: false,
       });
-      this.st.eqInv = this.st.eqInv || [];
-      this.st.eqInv.unshift(dropItem);
-      droppedWeaponName = `${dropItem.icon} ${dropItem.name} Lv.${dropItem.lv}`;
+      const res = this.autoLootAndEquipGear(dropItem, undefined, { silent: false });
+      droppedWeaponName = res.upgraded
+        ? `${dropItem.icon} ${dropItem.name} Lv.${dropItem.lv} → ⬆️ ${res.equippedName}`
+        : `${dropItem.icon} ${dropItem.name} Lv.${dropItem.lv} (+${res.soldCoins}🪙)`;
       this.towerRun.loot.weapons.push(droppedWeaponName);
     }
 
@@ -14331,8 +14326,11 @@ export class SectSystem {
                   worldTier: this.st.wt || 0,
                   focusLineage: p.ln >= 0 ? p.ln : null,
                 });
-                this.pushGearDropToInv(dropGear);
-                const dropLabel = `${dropGear.icon} ${dropGear.name} [${GEAR_RARITY_NAME[dropGear.rarity]} Lv.${dropGear.lv}]`;
+                const prefMember = this.world.vs[p.vsIdx];
+                const res = this.autoLootAndEquipGear(dropGear, prefMember, { silent: false });
+                const dropLabel = res.upgraded
+                  ? `${dropGear.icon} ${dropGear.name} [${GEAR_RARITY_NAME[dropGear.rarity]} Lv.${dropGear.lv}] → ⬆️ ${res.equippedName}`
+                  : `${dropGear.icon} ${dropGear.name} [${GEAR_RARITY_NAME[dropGear.rarity]} Lv.${dropGear.lv}] (+${res.soldCoins}🪙)`;
                 run.loot.weapons.push(dropLabel);
                 this.pushTowerLog(`🎁 ดรอป${GEAR_SLOT_SHORT[dropGear.slot]}: ${dropLabel}`, 'clear');
               }

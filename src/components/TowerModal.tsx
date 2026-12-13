@@ -170,7 +170,7 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
                       🎁 โบนัสสถิติใหม่: +{fmtNum(floorCfg.firstClearBonus.gems)}🪙 +
                       {floorCfg.firstClearBonus.es}🔮
                       {floorCfg.firstClearBonus.sealedRarity
-                        ? ` + อาวุธผนึก${floorCfg.firstClearBonus.sealedRarity >= 3 ? 'ระดับเซียน' : 'หายาก'}`
+                        ? ` + อาวุธพิเศษ${floorCfg.firstClearBonus.sealedRarity >= 3 ? 'ระดับเซียน' : 'หายาก'} (สวมอัตโนมัติ)`
                         : ''}
                     </span>
                   )}
@@ -183,16 +183,7 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
                   <span>
                     ⚔️ จัดทัพประลองเกาะนิรันดร์ ({squadIndices.length}/{TOWER_MAX_SQUAD} คน)
                   </span>
-                  <button
-                    type="button"
-                    className="sectHeadLinkBtn"
-                    onClick={() => {
-                      engine.autoPickTowerSquad();
-                      onRefresh();
-                    }}
-                  >
-                    ✨ จัดทีมแกร่งสุด
-                  </button>
+                  <span className="cardSecMeta">แตะเพื่อเลือก/ถอด</span>
                 </div>
 
                 {disciples.length === 0 ? (
@@ -447,7 +438,7 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
 
               {run.loot.weapons.length > 0 && (
                 <div className="towerWeaponDropBox">
-                  <b>🎁 อาวุธและยุทธภัณฑ์ที่ได้รับเข้าคลัง:</b> {run.loot.weapons.join(' · ')}
+                  <b>🎁 ยุทธภัณฑ์ที่ได้รับ (สวมใส่อัตโนมัติ/ขายเป็นเหรียญ):</b> {run.loot.weapons.join(' · ')}
                 </div>
               )}
             </div>
@@ -457,6 +448,18 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
         <div className="cardFoot">
           {run.phase === 'idle' && (
             <>
+              {disciples.length > 0 && (
+                <button
+                  type="button"
+                  className="btn sec sm"
+                  onClick={() => {
+                    engine.autoPickTowerSquad();
+                    onRefresh();
+                  }}
+                >
+                  ✨ จัดทีมแกร่งสุด
+                </button>
+              )}
               <button
                 type="button"
                 className="btn sm"

@@ -39,6 +39,8 @@ import type {
   RecruitFocus,
   ResourceNode,
   SaveData,
+  SectSkinState,
+  SkinPullResultItem,
 } from '../types/game';
 
 export type SectLabelMode = 'clean' | 'off' | 'full';
@@ -1942,6 +1944,7 @@ export class SkySectEngine {
       });
       this.world.ensureCamp();
       this.sect.syncAllDiscipleHouses();
+      this.sect.migrateLegacyEqInv();
       this.sect.syncZoneUnlocks(false);
       if (!this.sect.st.sd.includes(0)) {
         this.sect.st.sd.unshift(0);
@@ -2537,6 +2540,40 @@ export class SkySectEngine {
     this.audio.sfx('ui');
     this.emitHud();
     this.saveGame(false);
+  }
+
+  public getSkinState(): SectSkinState {
+    return this.sect.getSkinState();
+  }
+
+  public setEquippedCharSkin(ln: number, skinId: string): boolean {
+    const ok = this.sect.setEquippedCharSkin(ln, skinId);
+    if (ok) {
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return ok;
+  }
+
+  public setEquippedWeaponSkin(ln: number, skinId: string): boolean {
+    const ok = this.sect.setEquippedWeaponSkin(ln, skinId);
+    if (ok) {
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return ok;
+  }
+
+  public pullSkinGacha(
+    mode: 'coin1' | 'coin10' | 'ess1' | 'ess10',
+    focusLn: number | null = null
+  ): SkinPullResultItem[] | null {
+    const res = this.sect.pullSkinGacha(mode, focusLn);
+    if (res) {
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return res;
   }
 
   public getForgeState(): ForgeAltarState {

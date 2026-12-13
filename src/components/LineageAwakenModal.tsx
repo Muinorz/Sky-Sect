@@ -10,6 +10,7 @@ interface LineageAwakenModalProps {
   topPx?: number;
   onWatch: () => void;
   onWatchDisciple?: (vsIdx: number) => void;
+  onExpandedChange?: (expanded: boolean) => void;
   onClose: () => void;
 }
 
@@ -35,12 +36,22 @@ export function LineageAwakenModal({
   topPx = 56,
   onWatch,
   onWatchDisciple,
+  onExpandedChange,
   onClose,
 }: LineageAwakenModalProps) {
   const [minimized, setMinimized] = useState(true);
   const [doneRemMs, setDoneRemMs] = useState(COMPLETED_AUTO_CLOSE_MS);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+
+  const isVisible = Boolean(activeCeremony || data);
+  const isExpandedCard = Boolean(data) || (Boolean(activeCeremony) && !minimized);
+  useEffect(() => {
+    onExpandedChange?.(isVisible && isExpandedCard);
+    return () => {
+      onExpandedChange?.(false);
+    };
+  }, [isVisible, isExpandedCard, onExpandedChange]);
 
   // Auto-close the non-blocking completion banner after 5 seconds
   useEffect(() => {
@@ -113,7 +124,7 @@ export function LineageAwakenModal({
                 {kit.passive.icon} {kit.passive.name} · {kit.actives[0].icon} {kit.actives[0].name}
               </div>
               {data.stashedWeaponName && (
-                <div className="lineageDockNote">📦 เก็บ {data.stashedWeaponName} เข้าคลังแล้ว</div>
+                <div className="lineageDockNote">🪙 ขายอาวุธเดิมแล้ว: {data.stashedWeaponName}</div>
               )}
             </div>
           </div>

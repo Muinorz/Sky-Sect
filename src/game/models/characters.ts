@@ -16,6 +16,7 @@ import {
   grp,
   mkMesh,
 } from '../materials';
+import { getCharSkinDef } from '../skins';
 import type {
   AvatarRig,
   EquippedSlotVisual,
@@ -179,8 +180,18 @@ export const LINEAGE_OUTFIT_THEMES: Record<number, LineageOutfitTheme> = {
   },
 };
 
-export function getLineageOutfitTheme(ln = -1): LineageOutfitTheme {
-  return LINEAGE_OUTFIT_THEMES[ln] ?? LINEAGE_OUTFIT_THEMES[-1];
+export function getLineageOutfitTheme(ln = -1, charSkinId?: string): LineageOutfitTheme {
+  const base = LINEAGE_OUTFIT_THEMES[ln] ?? LINEAGE_OUTFIT_THEMES[-1];
+  if (ln >= 0 && charSkinId) {
+    const skin = getCharSkinDef(charSkinId);
+    if (skin && skin.ln === ln) {
+      return {
+        ...base,
+        ...skin.theme,
+      };
+    }
+  }
+  return base;
 }
 
 function buildLineageBackMount(
@@ -1581,24 +1592,44 @@ export function dressAvatar(h: AvatarRig): void {
   const ln = h.ln ?? -1;
   const SKN = f ? 0xffdfc0 : 0xebb98e;
   const t = tierOf(h);
-  const theme = getLineageOutfitTheme(ln);
+  const activeCharSkin = ln >= 0 && h.charSkinId ? getCharSkinDef(h.charSkinId) : undefined;
+  const theme = getLineageOutfitTheme(ln, h.charSkinId);
   const armVis = h.eqArmor;
   const armRar = armVis ? Math.max(0, Math.min(3, armVis.rarity)) : -1;
   const armPal = armRar >= 0 ? GEAR_VISUAL_PALETTE[armRar] : null;
-  // Preserve each path's signature robe palette! Armor rarity upgrades trim, metallic plating & elemental core.
+  // Preserve each path's signature robe palette or equipped Character Skin palette!
   const ac = theme.primary;
   const secCol = theme.secondary;
   const innerCol = theme.inner;
   const wc = TC[h.w] ?? TC[0];
-  const ae = armRar >= 2 ? dimColor(theme.primary) : theme.emissive;
-  const trimCol = armRar >= 3 ? 0xffd23a : armRar >= 2 ? theme.trim : armPal ? armPal.trim : t >= 3 ? 0xffd23a : theme.trim;
-  const trimEm = armRar >= 3 ? 0x664400 : armRar >= 2 ? dimColor(theme.trim) : t >= 3 ? 0x664400 : 0;
-  const armEffectTier = armRar >= 0 ? armRar : t;
+  const hasCustomSkin = !!(activeCharSkin && activeCharSkin.ln === ln && activeCharSkin.rarity > 0);
+  const ae = hasCustomSkin || armRar >= 2 ? dimColor(theme.primary) : theme.emissive;
+  const trimCol = hasCustomSkin
+    ? theme.trim
+    : armRar >= 3
+    ? 0xffd23a
+    : armRar >= 2
+    ? theme.trim
+    : armPal
+    ? armPal.trim
+    : t >= 3
+    ? 0xffd23a
+    : theme.trim;
+  const trimEm = hasCustomSkin
+    ? dimColor(theme.trim)
+    : armRar >= 3
+    ? 0x664400
+    : armRar >= 2
+    ? dimColor(theme.trim)
+    : t >= 3
+    ? 0x664400
+    : 0;
+  const armEffectTier = hasCustomSkin ? Math.max(activeCharSkin.rarity, armRar >= 0 ? armRar : 0) : armRar >= 0 ? armRar : t;
   const trimOpts = armEffectTier >= 3 ? METAL_GOLD : armEffectTier >= 1 ? METAL_STEEL : { tex: 'none' as const, roughness: 0.4, metalness: 0.3 };
   // สายกายา (ln=1) always starts with vanguard armored chest/shoulders; others scale up with tier & armor rarity
   const armPlastronLevel = ln === 1 ? Math.max(2, t, armRar) : ln === -1 ? 0 : Math.max(t, armRar >= 2 ? armRar : armRar === 1 ? 2 : 0);
-  const chestGemCol = armVis ? resolveGearAccentHex(armVis, theme.gem) : theme.gem;
-  const bodyOpts = ln === 1 && armRar >= 1 ? METAL_STEEL : armRar >= 3 ? METAL_STEEL : CLOTH_OPTS;
+  const chestGemCol = hasCustomSkin ? theme.gem : armVis ? resolveGearAccentHex(armVis, theme.gem) : theme.gem;
+  const bodyOpts = ln === 1 && (armRar >= 1 || hasCustomSkin) ? METAL_STEEL : armRar >= 3 ? METAL_STEEL : CLOTH_OPTS;
 
   // Sculpted neck connecting stand collar to low-poly head cleanly without Z-fighting
   mkMesh(gCyl(0.06, 0.074, 0.145, 6), SKN, 0, 0.996, 0.006, bd, 0, SKIN_OPTS);
@@ -1966,7 +1997,15 @@ export function dressAvatar(h: AvatarRig): void {
   mouth.rotation.x = -0.04;
 
   // Master's distinguished silver beard & elder mustache (male Grandmaster)
-  const hairCol = h.master ? (f ? 0x221814 : 0xe4e0d8) : f ? 0x5e2a14 : 0x24170d;
+  const hairCol = h.master
+    ? f
+      ? 0x221814
+      : 0xe4e0d8
+    : activeCharSkin?.ln === ln && activeCharSkin.hairCol != null
+    ? activeCharSkin.hairCol
+    : f
+    ? 0x5e2a14
+    : 0x24170d;
   if (h.master && !f) {
     const beard = mkMesh(gCone(0.05, 0.17, 5), hairCol, 0, 1.03, zEye - 0.008, bd, 0, HAIR_OPTS);
     beard.rotation.x = Math.PI - 0.14;
@@ -2115,6 +2154,8 @@ export function dressAvatar(h: AvatarRig): void {
   h.ring = null;
 
   if (t === 4) {
+    const ascHaloCol = activeCharSkin?.ln === ln && activeCharSkin.haloCol != null ? activeCharSkin.haloCol : 0xffee88;
+    const ascGemCol = activeCharSkin?.ln === ln ? theme.gem : 0x80f0ff;
     for (const s of [-1, 1]) {
       for (let k = 0; k < 4; k++) {
         const w = mkMesh(
@@ -2130,10 +2171,33 @@ export function dressAvatar(h: AvatarRig): void {
         w.rotation.z = s * (0.64 - k * 0.16);
         w.rotation.y = s * 0.36;
       }
-      mkMesh(gOcta(0.055, 0), 0x80f0ff, s * 0.98, 1.28, -0.26, bd, 0x20a0e0, { tex: 'none' });
+      mkMesh(gOcta(0.055, 0), ascGemCol, s * 0.98, 1.28, -0.26, bd, dimColor(ascGemCol), { tex: 'none' });
     }
-    const halo = mkMesh(gTorus(0.28, 0.028, 4, 8), 0xffee88, 0, 1.615, -0.1, bd, 0xffd23a, { tex: 'none' });
+    const halo = mkMesh(gTorus(0.28, 0.028, 4, 8), ascHaloCol, 0, 1.615, -0.1, bd, dimColor(ascHaloCol), { tex: 'none' });
     halo.rotation.x = Math.PI * 0.12;
+  } else if (activeCharSkin && activeCharSkin.ln === ln && activeCharSkin.haloCol != null) {
+    const hCol = activeCharSkin.haloCol;
+    const halo = mkMesh(gTorus(0.24, 0.02, 4, 12), hCol, 0, 1.5, -0.16, bd, dimColor(hCol), { tex: 'none', roughness: 0.2 });
+    halo.rotation.x = Math.PI * 0.08;
+    for (const s of [-1, 1]) {
+      mkMesh(gOcta(0.038, 0), theme.gem, s * 0.32, 1.38, -0.18, bd, dimColor(theme.gem), { tex: 'none' });
+    }
+    if (activeCharSkin.rarity >= 3) {
+      for (const s of [-1, 1]) {
+        const wing = mkMesh(
+          gTaperedBox(0.46, 0.022, 0.38, 0.016, 0.085),
+          hCol,
+          s * 0.34,
+          1.05,
+          -0.22,
+          bd,
+          dimColor(hCol),
+          { roughness: 0.24, tex: 'none' }
+        );
+        wing.rotation.z = s * 0.45;
+        wing.rotation.y = s * 0.28;
+      }
+    }
   }
 
   // Grounded soft contact shadow (disciple HP bars are rendered cleanly in the overhead HUD layer)

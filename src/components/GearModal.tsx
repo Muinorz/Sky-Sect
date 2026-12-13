@@ -1,54 +1,38 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { LN } from '../game/constants';
-import {
-  FORGE_COSTS,
-  FORGE_ELEMENTS,
-  FORGE_ELEMENT_MAP,
-  FORGE_PITY_MAX,
-  FORGE_RARITY_RATES,
-  GEAR_RARITY_COLOR,
-  GEAR_RARITY_NAME,
-  GEAR_SLOTS,
-  GEAR_SLOT_ICON,
-  GEAR_SLOT_SHORT,
-  LINEAGE_ARMOR_ELEMENT,
-  SEAL_TIER_COLOR,
-  SEAL_TIER_LABEL,
-  WEAPON_CATALOG,
-  WEAPON_COMBAT_PROFILES,
-  canEquipGear,
-  formatGearStats,
-  gearScore,
-  getWeaponChargeThreshold,
-} from '../game/gear';
+import { FORGE_ELEMENTS, FORGE_ELEMENT_MAP } from '../game/gear';
 import type { SkySectEngine } from '../game/engine';
-import type { ForgeElement, GearItem, GearSlot } from '../types/game';
-import { GearArtwork } from './SectArtwork';
-import { WeaponAwakenModal, type AwakenRitualData } from './WeaponAwakenModal';
+import {
+  CHAR_SKIN_CATALOG,
+  SKIN_GACHA_COSTS,
+  SKIN_PITY_MAX,
+  SKIN_RARITY_COLOR,
+  SKIN_RARITY_NAME,
+  SKIN_RARITY_RATES,
+  WEAPON_SKIN_CATALOG,
+  formatSkinBonusSummary,
+  getCharSkinDef,
+  getSkinCollectionStats,
+  getWeaponSkinDef,
+} from '../game/skins';
+import type { ForgeElement, SkinPullResultItem } from '../types/game';
+import { SkinArtwork } from './SectArtwork';
 
 interface GearModalProps {
   engine: SkySectEngine;
-  targetVsIdx: number | null;
-  initialFilter: GearSlot | 'all';
-  initialTab?: ModalTab;
+  initialFocusLn?: number | null;
+  initialTab?: 'gacha' | 'codex';
+  onOpenWardrobe: (ln?: number) => void;
   onClose: () => void;
   onRefresh: () => void;
 }
 
-type ModalTab = 'forge' | 'vault';
+type ModalTab = 'gacha' | 'codex';
+type SkinPullMode = 'coin1' | 'coin10' | 'ess1' | 'ess10';
 
-const VAULT_PAGE_SIZE = 10;
+const LINEAGE_FORGE_ELEMENT: ForgeElement[] = ['metal', 'earth', 'fire', 'wind', 'water', 'earth'];
 
-function fmtRatePct(pct: number): string {
-  if (pct <= 0) return '0%';
-  if (pct < 0.1) return `${pct.toFixed(2)}%`;
-  if (pct < 1) return `${pct.toFixed(2).replace(/0$/, '')}%`;
-  return `${pct.toFixed(1).replace(/\.0$/, '')}%`;
-}
-
-type ForgePullMode = 'coin1' | 'coin10' | 'ess1' | 'ess10';
-
-function ForgeCauldronSvg({
+function SkinCauldronSvg({
   element,
   forgePhase,
   forgeMode,
@@ -56,10 +40,10 @@ function ForgeCauldronSvg({
 }: {
   element: ForgeElement;
   forgePhase: 'idle' | 'channel' | 'burst';
-  forgeMode: ForgePullMode | null;
+  forgeMode: SkinPullMode | null;
   pityReady: boolean;
 }) {
-  const el = FORGE_ELEMENT_MAP[element];
+  const el = FORGE_ELEMENT_MAP[element] ?? FORGE_ELEMENTS[0];
   const isEss = forgeMode === 'ess1' || forgeMode === 'ess10';
   const flamePrimary = pityReady ? '#ffe27a' : isEss ? '#d682ff' : el.primary;
   const flameCore = pityReady ? '#fffbe0' : isEss ? '#f8dcff' : el.core;
@@ -87,49 +71,48 @@ function ForgeCauldronSvg({
             : isEss
             ? 'rgba(214, 130, 255, 0.54)'
             : el.glow,
-        } as React.CSSProperties
+        } as CSSProperties
       }
       aria-hidden="true"
     >
       <svg viewBox="0 0 180 180" className="forgeCauldronSvg">
         <defs>
-          <radialGradient id="forgeAuraGrad" cx="50%" cy="48%" r="50%">
+          <radialGradient id="skinAuraGrad" cx="50%" cy="48%" r="50%">
             <stop offset="0%" stopColor={flameCore} stopOpacity="0.65" />
             <stop offset="44%" stopColor={flamePrimary} stopOpacity="0.3" />
             <stop offset="100%" stopColor={flamePrimary} stopOpacity="0" />
           </radialGradient>
-          <linearGradient id="forgeBeamGrad" x1="50%" y1="100%" x2="50%" y2="0%">
+          <linearGradient id="skinBeamGrad" x1="50%" y1="100%" x2="50%" y2="0%">
             <stop offset="0%" stopColor={flameCore} stopOpacity="0.96" />
             <stop offset="55%" stopColor={flamePrimary} stopOpacity="0.62" />
             <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
           </linearGradient>
-          <linearGradient id="bronzeBodyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <linearGradient id="skinBronzeBodyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#8d6833" />
             <stop offset="35%" stopColor="#583c1b" />
             <stop offset="75%" stopColor="#35210e" />
             <stop offset="100%" stopColor="#6e4d23" />
           </linearGradient>
-          <linearGradient id="bronzeRimGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <linearGradient id="skinBronzeRimGrad" x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stopColor="#6b4a1f" />
             <stop offset="32%" stopColor="#e2bc6b" />
             <stop offset="55%" stopColor="#b08135" />
             <stop offset="80%" stopColor="#efd086" />
             <stop offset="100%" stopColor="#5f3f19" />
           </linearGradient>
-          <linearGradient id="flameOuterGrad" x1="50%" y1="100%" x2="50%" y2="0%">
+          <linearGradient id="skinFlameOuterGrad" x1="50%" y1="100%" x2="50%" y2="0%">
             <stop offset="0%" stopColor={flamePrimary} stopOpacity="0.96" />
             <stop offset="62%" stopColor={flameCore} stopOpacity="0.88" />
             <stop offset="100%" stopColor="#ffffff" stopOpacity="0.2" />
           </linearGradient>
-          <linearGradient id="flameInnerGrad" x1="50%" y1="100%" x2="50%" y2="0%">
+          <linearGradient id="skinFlameInnerGrad" x1="50%" y1="100%" x2="50%" y2="0%">
             <stop offset="0%" stopColor={flameCore} stopOpacity="0.98" />
             <stop offset="100%" stopColor="#ffffff" stopOpacity="0.88" />
           </linearGradient>
         </defs>
 
-        <circle cx="90" cy="86" r="80" fill="url(#forgeAuraGrad)" className="forgeHalo" />
+        <circle cx="90" cy="86" r="80" fill="url(#skinAuraGrad)" className="forgeHalo" />
 
-        {/* Outer Bagua Seal Ring */}
         <g className="forgeSealRing">
           <circle
             cx="90"
@@ -151,7 +134,6 @@ function ForgeCauldronSvg({
           />
         </g>
 
-        {/* Counter-rotating Inner Star Octagram */}
         <g className="forgeInnerArray">
           <polygon
             points="90,26 135,45 154,90 135,135 90,154 45,135 26,90 45,45"
@@ -172,7 +154,6 @@ function ForgeCauldronSvg({
           />
         </g>
 
-        {/* 5 Elemental Spirit Orbs Orbiting & Converging on Forge */}
         <g className="forgeOrbitGroup">
           {orbCoords.map((o) => (
             <g key={o.glyph} className="forgeOrbitNode">
@@ -189,8 +170,7 @@ function ForgeCauldronSvg({
           ))}
         </g>
 
-        {/* Breakthrough Vertical Spirit Beam + Shockwave Ring */}
-        <rect x="64" y="-8" width="52" height="104" rx="22" fill="url(#forgeBeamGrad)" className="forgeBeam" />
+        <rect x="64" y="-8" width="52" height="104" rx="22" fill="url(#skinBeamGrad)" className="forgeBeam" />
         <circle
           cx="90"
           cy="86"
@@ -211,14 +191,14 @@ function ForgeCauldronSvg({
         <g className="forgeFlameGroup">
           <path
             d="M64 84 C58 64 72 48 90 28 C108 48 122 64 116 84 C109 94 71 94 64 84 Z"
-            fill="url(#flameOuterGrad)"
+            fill="url(#skinFlameOuterGrad)"
           />
           <path
             d="M75 84 C72 70 81 58 90 44 C99 58 108 70 105 84 C100 90 80 90 75 84 Z"
-            fill="url(#flameInnerGrad)"
+            fill="url(#skinFlameInnerGrad)"
           />
           <text x="90" y="74" textAnchor="middle" className="forgeFlameGlyph" fill="#2b1404">
-            {el.glyph}
+            幻
           </text>
         </g>
 
@@ -226,25 +206,25 @@ function ForgeCauldronSvg({
           <ellipse cx="90" cy="154" rx="52" ry="8" fill="rgba(12, 6, 2, 0.72)" />
           <path
             d="M60 124 L52 149 C51 152 56 154 60 151 L70 128 Z"
-            fill="url(#bronzeBodyGrad)"
+            fill="url(#skinBronzeBodyGrad)"
             stroke="#c99d4a"
             strokeWidth="1.1"
           />
           <path
             d="M120 124 L128 149 C129 152 124 154 120 151 L110 128 Z"
-            fill="url(#bronzeBodyGrad)"
+            fill="url(#skinBronzeBodyGrad)"
             stroke="#c99d4a"
             strokeWidth="1.1"
           />
           <path
             d="M84 128 L86 153 C87 156 93 156 94 153 L96 128 Z"
-            fill="url(#bronzeBodyGrad)"
+            fill="url(#skinBronzeBodyGrad)"
             stroke="#c99d4a"
             strokeWidth="1.1"
           />
           <path
             d="M50 86 C48 118 65 135 90 135 C115 135 132 118 130 86 Z"
-            fill="url(#bronzeBodyGrad)"
+            fill="url(#skinBronzeBodyGrad)"
             stroke="#d7ae5a"
             strokeWidth="1.6"
           />
@@ -256,7 +236,7 @@ function ForgeCauldronSvg({
             rx="42"
             ry="7.5"
             fill="#201005"
-            stroke="url(#bronzeRimGrad)"
+            stroke="url(#skinBronzeRimGrad)"
             strokeWidth="3.2"
           />
           <ellipse cx="90" cy="86" rx="34" ry="4.2" fill={flamePrimary} fillOpacity="0.45" />
@@ -268,52 +248,44 @@ function ForgeCauldronSvg({
 
 export function GearModal({
   engine,
-  targetVsIdx,
-  initialFilter,
-  initialTab,
+  initialFocusLn = null,
+  initialTab = 'gacha',
+  onOpenWardrobe,
   onClose,
   onRefresh,
 }: GearModalProps) {
-  const [tab, setTab] = useState<ModalTab>(
-    initialTab ?? (targetVsIdx != null && initialFilter !== 'all' ? 'vault' : 'forge'),
+  const [tab, setTab] = useState<ModalTab>(initialTab);
+  const [focusLn, setFocusLn] = useState<number | null>(
+    initialFocusLn != null && initialFocusLn >= 0 && initialFocusLn <= 5 ? initialFocusLn : null,
   );
+  const [codexKind, setCodexKind] = useState<'all' | 'char' | 'weapon'>('all');
+  const [codexLn, setCodexLn] = useState<number | null>(null);
+  const [previewGender, setPreviewGender] = useState<0 | 1>(0);
   const [showRates, setShowRates] = useState(false);
-  const [catalogLnFilter, setCatalogLnFilter] = useState<number | null>(null);
-  const [catalogRarity, setCatalogRarity] = useState<0 | 1 | 2 | 3>(3);
-  const [slotFilter, setSlotFilter] = useState<GearSlot | 'all'>(initialFilter);
-  const [lnFilter, setLnFilter] = useState<number | null>(null);
-  const [selectedVsIdx, setSelectedVsIdx] = useState<number | null>(targetVsIdx);
-  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
-  const [pickByItem, setPickByItem] = useState<Record<string, number>>({});
-  const [recentPull, setRecentPull] = useState<GearItem[]>([]);
+
+  const [recentPull, setRecentPull] = useState<SkinPullResultItem[]>([]);
   const [showResultModal, setShowResultModal] = useState(false);
-  const [focusedResultId, setFocusedResultId] = useState<string | null>(null);
-  const [awakenData, setAwakenData] = useState<AwakenRitualData | null>(null);
-  const [handledIds, setHandledIds] = useState<Record<string, 'equipped' | 'salvaged'>>({});
+  const [focusedResultIdx, setFocusedResultIdx] = useState<number>(0);
   const [forgePhase, setForgePhase] = useState<'idle' | 'channel' | 'burst'>('idle');
-  const [forgeMode, setForgeMode] = useState<ForgePullMode | null>(null);
+  const [forgeMode, setForgeMode] = useState<SkinPullMode | null>(null);
   const [revealSeq, setRevealSeq] = useState(0);
-  const [page, setPage] = useState(0);
+
   const forgeTimerRef = useRef<number | null>(null);
   const forgeBurstTimerRef = useRef<number | null>(null);
-  const activeModeRef = useRef<ForgePullMode | null>(null);
-
-  const isForging = forgePhase !== 'idle';
-
-  useEffect(() => {
-    setSelectedVsIdx(targetVsIdx);
-  }, [targetVsIdx]);
+  const activeModeRef = useRef<SkinPullMode | null>(null);
+  const isPulling = forgePhase !== 'idle';
 
   useEffect(() => {
-    setSlotFilter(initialFilter);
-    if (initialTab) setTab(initialTab);
-    if (initialFilter !== 'all' && initialFilter !== 'weapon') {
-      setLnFilter(null);
+    setTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
+    if (initialFocusLn != null && initialFocusLn >= 0 && initialFocusLn <= 5) {
+      setFocusLn(initialFocusLn);
     }
-    setPage(0);
-  }, [initialFilter, initialTab]);
+  }, [initialFocusLn]);
 
-  const clearForgeTimers = () => {
+  const clearTimers = () => {
     if (forgeTimerRef.current != null) {
       window.clearTimeout(forgeTimerRef.current);
       forgeTimerRef.current = null;
@@ -324,483 +296,153 @@ export function GearModal({
     }
   };
 
-  useEffect(() => {
-    return () => {
-      clearForgeTimers();
-    };
-  }, []);
+  useEffect(() => () => clearTimers(), []);
 
   const st = engine.sect.st;
-  const forge = engine.getForgeState();
-  const displayEl =
-    recentPull[0]?.element && FORGE_ELEMENT_MAP[recentPull[0].element]
-      ? recentPull[0].element
-      : FORGE_ELEMENTS[0].id;
-  const activeEl = FORGE_ELEMENT_MAP[displayEl] ?? FORGE_ELEMENTS[0];
-  const gearInv = st.eqInv || [];
-  const invIdSet = new Set(gearInv.map((x) => x.id));
-
-  const eliteList = engine.sect
-    .el_()
-    .map((v) => ({
-      v,
-      vsIdx: engine.world.vs.indexOf(v),
-      eid: engine.sect.eid(v),
-      d: v.sx!,
-    }))
-    .filter((x) => x.vsIdx >= 0 && !!x.d);
-
-  const targetV = selectedVsIdx != null ? engine.world.vs[selectedVsIdx] : undefined;
-  const targetD = targetV?.sx;
-  const targetEid = targetV ? engine.sect.eid(targetV) : 0;
-
-  const showLnFilter = slotFilter === 'all' || slotFilter === 'weapon';
-  const slotMatched =
-    slotFilter === 'all' ? gearInv.slice() : gearInv.filter((it) => it.slot === slotFilter);
-  const filtered = (
-    showLnFilter && lnFilter != null
-      ? slotMatched.filter((it) => it.slot === 'weapon' && it.ln === lnFilter)
-      : slotMatched
-  ).sort((a, b) => {
-    if (targetD) {
-      const aOk = canEquipGear(targetD, a).ok ? 1 : 0;
-      const bOk = canEquipGear(targetD, b).ok ? 1 : 0;
-      if (aOk !== bOk) return bOk - aOk;
-    }
-    return gearScore(b) - gearScore(a);
-  });
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / VAULT_PAGE_SIZE));
-  const safePage = Math.min(page, totalPages - 1);
-  const pagedItems = filtered.slice(safePage * VAULT_PAGE_SIZE, (safePage + 1) * VAULT_PAGE_SIZE);
-  const inspectedItem = pagedItems.find((it) => it.id === selectedItemId) ?? pagedItems[0] ?? null;
+  const skins = engine.getSkinState();
+  const colStats = getSkinCollectionStats(skins);
+  const unlockedCharSet = new Set(skins.unlockedCharSkins);
+  const unlockedWpnSet = new Set(skins.unlockedWeaponSkins);
 
   const gems = Math.floor(engine.gems);
   const ess = Math.floor(st.es);
-  const pityLeft = Math.max(1, FORGE_PITY_MAX - forge.pity);
+  const pityLeft = Math.max(1, SKIN_PITY_MAX - skins.pity);
   const pityReady = pityLeft <= 1;
-  const pityPct = Math.min(100, Math.round((forge.pity / FORGE_PITY_MAX) * 100));
-  const commonItems = gearInv.filter((x) => x.rarity === 0 && !x.sealed);
-  const commonCount = commonItems.length;
-  const commonValue = commonItems.reduce((sum, x) => sum + engine.sect.getGearSellCoins(x), 0);
-  const hasEquippableForTarget = targetD
-    ? gearInv.some((it) => canEquipGear(targetD, it).ok)
-    : gearInv.length > 0 && eliteList.length > 0;
+  const pityPct = Math.min(100, Math.round((skins.pity / SKIN_PITY_MAX) * 100));
+  const displayEl: ForgeElement =
+    focusLn != null && LINEAGE_FORGE_ELEMENT[focusLn] ? LINEAGE_FORGE_ELEMENT[focusLn] : 'metal';
+  const activeEl = FORGE_ELEMENT_MAP[displayEl] ?? FORGE_ELEMENTS[0];
 
-  const finalizeForge = (mode: ForgePullMode) => {
-    clearForgeTimers();
+  const finalizePull = (mode: SkinPullMode) => {
+    clearTimers();
     activeModeRef.current = null;
-    const res = engine.gachaPull(mode);
+    const res = engine.pullSkinGacha(mode, focusLn);
     setForgePhase('idle');
     setForgeMode(null);
-    if (res && res.length) {
-      const sealRank = (it: GearItem) =>
-        it.sealed ? (it.sealTier === 'pity' ? 6 : it.sealTier === 'essence' ? 5 : 4) : it.rarity;
-      const bestPulled = res
-        .slice()
-        .sort((a, b) => sealRank(b) - sealRank(a) || gearScore(b) - gearScore(a))[0];
+    if (res && res.length > 0) {
+      let bestIdx = 0;
+      let bestRank = -1;
+      res.forEach((it, idx) => {
+        const rank = it.rarity * 10 + (it.isNew ? 5 : 0);
+        if (rank > bestRank) {
+          bestRank = rank;
+          bestIdx = idx;
+        }
+      });
       setRecentPull(res);
-      setFocusedResultId(bestPulled?.id ?? res[0].id);
+      setFocusedResultIdx(bestIdx);
       setShowResultModal(true);
-      setHandledIds({});
       setRevealSeq((s) => s + 1);
-      setPage(0);
       onRefresh();
     }
   };
 
-  const handleForge = (mode: ForgePullMode) => {
-    if (isForging) return;
-    if (mode === 'coin1' && engine.gems < FORGE_COSTS.coin1) {
-      engine.gachaPull(mode);
-      return;
-    }
-    if (mode === 'coin10' && engine.gems < FORGE_COSTS.coin10) {
-      engine.gachaPull(mode);
-      return;
-    }
-    if (mode === 'ess1' && st.es < FORGE_COSTS.ess1) {
-      engine.gachaPull(mode);
-      return;
-    }
-    if (mode === 'ess10' && st.es < FORGE_COSTS.ess10) {
-      engine.gachaPull(mode);
+  const handlePull = (mode: SkinPullMode) => {
+    if (isPulling) return;
+    if (
+      (mode === 'coin1' && engine.gems < SKIN_GACHA_COSTS.coin1) ||
+      (mode === 'coin10' && engine.gems < SKIN_GACHA_COSTS.coin10) ||
+      (mode === 'ess1' && st.es < SKIN_GACHA_COSTS.ess1) ||
+      (mode === 'ess10' && st.es < SKIN_GACHA_COSTS.ess10)
+    ) {
+      engine.pullSkinGacha(mode, focusLn);
       return;
     }
 
     setShowResultModal(false);
-    clearForgeTimers();
+    clearTimers();
     activeModeRef.current = mode;
     setForgeMode(mode);
     setForgePhase('channel');
     forgeBurstTimerRef.current = window.setTimeout(() => {
       setForgePhase('burst');
-    }, 390);
+    }, 360);
     forgeTimerRef.current = window.setTimeout(() => {
-      finalizeForge(mode);
-    }, 670);
+      finalizePull(mode);
+    }, 620);
   };
 
-  const skipForgeAnimation = () => {
-    if (!isForging || !activeModeRef.current) return;
-    finalizeForge(activeModeRef.current);
+  const skipPullAnim = () => {
+    if (!isPulling || !activeModeRef.current) return;
+    finalizePull(activeModeRef.current);
   };
 
-  const handleEquip = (itemId: string, overrideVsIdx?: number) => {
-    const destVsIdx = overrideVsIdx ?? selectedVsIdx;
-    if (destVsIdx == null) return;
-    const res = engine.equipGearWithAwaken(destVsIdx, itemId, false);
-    if (res.ok) {
-      setHandledIds((prev) => ({ ...prev, [itemId]: 'equipped' }));
-      if (res.wasSealed && res.item) {
-        const v = engine.world.vs[destVsIdx];
-        if (v?.sx) {
-          setAwakenData({
-            vsIdx: destVsIdx,
-            disciple: v.sx,
-            eid: engine.sect.eid(v),
-            item: res.item,
-            sealTier: res.sealTier,
-            resonated: res.resonated,
-            prevScore: res.prevScore,
-          });
-        }
+  const equipPulledSkin = (item: SkinPullResultItem) => {
+    const ok =
+      item.kind === 'char'
+        ? engine.setEquippedCharSkin(item.ln, item.id)
+        : engine.setEquippedWeaponSkin(item.ln, item.id);
+    if (ok) {
+      onRefresh();
+    }
+  };
+
+  const isSkinEquipped = (kind: 'char' | 'weapon', ln: number, id: string) =>
+    kind === 'char'
+      ? skins.equippedCharSkinByLineage[ln] === id
+      : skins.equippedWeaponSkinByLineage[ln] === id;
+
+  const equipAllNewFromPull = () => {
+    const bestByKey = new Map<string, SkinPullResultItem>();
+    for (const it of recentPull) {
+      if (!it.isNew) continue;
+      const key = `${it.kind}_${it.ln}`;
+      const prev = bestByKey.get(key);
+      if (!prev || it.rarity >= prev.rarity) {
+        bestByKey.set(key, it);
       }
+    }
+    let count = 0;
+    for (const it of bestByKey.values()) {
+      const ok =
+        it.kind === 'char'
+          ? engine.setEquippedCharSkin(it.ln, it.id)
+          : engine.setEquippedWeaponSkin(it.ln, it.id);
+      if (ok) count++;
+    }
+    if (count > 0) {
+      engine.toast(`✨ อัปเดตสกินใหม่ ${count} รายการให้ทั้งสายแล้ว!`);
       onRefresh();
     }
   };
 
-  const handleSalvage = (itemId: string) => {
-    const got = engine.salvageGear(itemId);
-    if (got > 0) {
-      setHandledIds((prev) => ({ ...prev, [itemId]: 'salvaged' }));
-      engine.toast(`♻️ ขายคืนได้ +${got} 🪙`);
-      onRefresh();
-    }
-  };
-
-  const getEligibleForCard = (it: GearItem) => {
-    const score = gearScore(it);
-    return eliteList
-      .filter((x) => canEquipGear(x.d, it).ok)
-      .sort((a, b) => {
-        const aCur = a.d.eq?.[it.slot];
-        const bCur = b.d.eq?.[it.slot];
-        if (!aCur && bCur) return -1;
-        if (aCur && !bCur) return 1;
-        return (aCur ? gearScore(aCur) : 0) - (bCur ? gearScore(bCur) : 0);
-      })
-      .map((x) => {
-        const cur = x.d.eq?.[it.slot];
-        const diff = score - (cur ? gearScore(cur) : 0);
-        return { ...x, cur, diff };
-      });
-  };
-
-  const renderCardEquipBar = (it: GearItem, showHandledState: boolean) => {
-    const inInv = invIdSet.has(it.id);
-    const handled = showHandledState ? handledIds[it.id] : undefined;
-    const score = gearScore(it);
-    const salvageVal = engine.sect.getGearSellCoins(it);
-    const reqLn = it.slot === 'weapon' && it.ln != null && it.ln >= 0 ? LN[it.ln] : null;
-
-    if (handled === 'equipped') {
-      return (
-        <div className="cardEquipBar">
-          <span className="forgeCmp isUp">✓ สวมใส่ให้ศิษย์แล้ว</span>
-        </div>
-      );
-    }
-    if (handled === 'salvaged') {
-      return (
-        <div className="cardEquipBar">
-          <span className="forgeCmp isMuted">ขายคืนเป็นเหรียญแล้ว</span>
-        </div>
-      );
-    }
-    if (!inInv) {
-      return (
-        <div className="cardEquipBar">
-          <span className="forgeCmp isMuted">ไม่อยู่ในคลัง</span>
-        </div>
-      );
-    }
-
-    if (targetD) {
-      const check = canEquipGear(targetD, it);
-      const curEq = targetD.eq?.[it.slot];
-      const diff = score - (curEq ? gearScore(curEq) : 0);
-      const isResonated = Boolean(
-        it.sealed && it.element && targetD.ln >= 0 && LINEAGE_ARMOR_ELEMENT[targetD.ln] === it.element
-      );
-      return (
-        <div className="cardEquipBar">
-          <div className="cardEquipMeta">
-            {!check.ok ? (
-              <span className="forgeCmp isBlocked">🔒 {check.reason}</span>
-            ) : it.sealed ? (
-              <span className="forgeCmp isUp">
-                ✨ พร้อมเลือกเจ้าของ{isResonated ? ' (พ้องธาตุ! โอกาสเลื่อนขั้นสูง)' : ' · ลุ้นระดับ วิญญาณ~เซียน'}
-              </span>
-            ) : !curEq ? (
-              <span className="forgeCmp isUp">✨ ช่องนี้ว่าง (+{score})</span>
-            ) : diff > 0 ? (
-              <span className="forgeCmp isUp">▲ แกร่งกว่าเดิม +{diff}</span>
-            ) : diff < 0 ? (
-              <span className="forgeCmp isDown">▼ เบากว่าเดิม {diff}</span>
-            ) : (
-              <span className="forgeCmp isMuted">═ เท่ากับที่ใส่อยู่</span>
-            )}
-          </div>
-          <div className="forgeGearBtns">
-            <button
-              type="button"
-              className="btn sm forgeMiniBtn"
-              disabled={!check.ok}
-              title={check.reason}
-              onClick={() => handleEquip(it.id)}
-            >
-              {it.sealed ? '🎴 ปลุก & สวมใส่' : curEq ? 'สลับใส่' : 'สวมใส่'}
-            </button>
-            <button
-              type="button"
-              className="btn sec sm forgeMiniBtn"
-              onClick={() => handleSalvage(it.id)}
-            >
-              ขาย +{salvageVal}🪙
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    const eligible = getEligibleForCard(it);
-    const chosenVsIdx =
-      pickByItem[it.id] != null && eligible.some((x) => x.vsIdx === pickByItem[it.id])
-        ? pickByItem[it.id]
-        : eligible[0]?.vsIdx;
-
-    return (
-      <div className="cardEquipBar">
-        <div className="cardEquipMeta">
-          {eligible.length === 0 ? (
-            <span className="forgeCmp isBlocked">
-              {reqLn
-                ? `🔒 ยังไม่มีศิษย์${reqLn.n} (ปลุกสาย Lv.10)`
-                : 'ยังไม่มีศิษย์เอกในสำนัก'}
-            </span>
-          ) : (
-            <label className="cardSelectField">
-              <span className="cardSelectLbl">เลือกศิษย์:</span>
-              <select
-                className="cardDiscipleSelect"
-                aria-label="เลือกศิษย์ที่จะสวมใส่"
-                value={chosenVsIdx ?? ''}
-                onChange={(e) => {
-                  const vIdx = Number(e.target.value);
-                  setPickByItem((prev) => ({ ...prev, [it.id]: vIdx }));
-                }}
-              >
-                {eligible.map((x) => {
-                  const matchEl = Boolean(
-                    it.sealed && it.element && LINEAGE_ARMOR_ELEMENT[x.d.ln] === it.element
-                  );
-                  return (
-                    <option key={x.vsIdx} value={x.vsIdx}>
-                      {x.d.ln >= 0 ? LN[x.d.ln].i : '👤'} {x.d.name || `ศิษย์ #${x.eid}`} ·{' '}
-                      {it.sealed
-                        ? matchEl
-                          ? '✨ พ้องธาตุ! รอลุ้นระดับ'
-                          : '🎴 พร้อมปลุกผนึก'
-                        : x.cur
-                        ? `${x.diff >= 0 ? `+${x.diff}` : x.diff} พลัง`
-                        : `ช่องว่าง +${score}`}
-                    </option>
-                  );
-                })}
-              </select>
-            </label>
-          )}
-        </div>
-        <div className="forgeGearBtns">
-          {eligible.length > 0 && chosenVsIdx != null && (
-            <button
-              type="button"
-              className="btn sm forgeMiniBtn isPrimaryEquip"
-              onClick={() => handleEquip(it.id, chosenVsIdx)}
-            >
-              {it.sealed ? '🎴 ปลุก & สวมใส่' : '⚔️ สวมใส่'}
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn sec sm forgeMiniBtn"
-            onClick={() => handleSalvage(it.id)}
-          >
-            ♻️ ขาย +{salvageVal}🪙
-          </button>
-        </div>
-      </div>
-    );
-  };
-
-  const renderTarotCard = (it: GearItem, idx: number, isFocused: boolean) => {
-    const isSealed = Boolean(it.sealed);
-    const sealTier = it.sealTier ?? 'normal';
-    const rc = isSealed ? SEAL_TIER_COLOR[sealTier] : GEAR_RARITY_COLOR[it.rarity];
-    const reqLn = it.ln != null ? LN[it.ln] : null;
-    const itemEl = it.element ? FORGE_ELEMENT_MAP[it.element] : null;
-    const atkStyle = it.style ? WEAPON_COMBAT_PROFILES[it.style] : null;
-    const inInv = invIdSet.has(it.id);
-    const handled = handledIds[it.id];
-    const check = targetD ? canEquipGear(targetD, it) : { ok: true };
-    const curEq = targetD?.eq?.weapon;
-    const score = gearScore(it);
-    const isUpgrade =
-      !isSealed && targetD && check.ok && inInv && score > (curEq ? gearScore(curEq) : 0);
-
-    const statusLabel =
-      handled === 'equipped'
-        ? `✓ ${GEAR_RARITY_NAME[it.rarity]}`
-        : handled === 'salvaged' || (!inInv && handled !== 'equipped')
-        ? 'ขายคืนแล้ว'
-        : targetD && !check.ok
-        ? '🔒 ต่างสาย'
-        : isSealed
-        ? '✨ ลุ้นตอนใส่'
-        : isUpgrade
-        ? '▲ แกร่งกว่าเดิม'
-        : reqLn
-        ? reqLn.n
-        : 'อาวุธ';
-
-    return (
-      <button
-        key={`${revealSeq}_${it.id}`}
-        type="button"
-        className={`relicCard rarity-${it.rarity}${isSealed ? ` isSealedCard seal-${sealTier}` : ''}${
-          isFocused ? ' isFocused' : ''
-        }${handled === 'salvaged' || (!inInv && handled !== 'equipped') ? ' isSpent' : ''}`}
-        style={
-          {
-            '--rar-color': rc,
-            '--el-color': itemEl?.primary ?? rc,
-            '--el-glow': itemEl?.glow ?? 'rgba(214, 168, 79, 0.35)',
-            animationDelay: `${idx * 52}ms`,
-          } as React.CSSProperties
-        }
-        onClick={() => setFocusedResultId(it.id)}
-      >
-        <div className="relicCardInner">
-          <div className="relicCardTop">
-            <span className="relicCardLn">
-              {reqLn ? `${reqLn.i} ${reqLn.n.replace('สาย', '')}` : '🗡️ ศาสตรา'}
-              {itemEl ? ` · ${itemEl.glyph}` : ''}
-            </span>
-            <span className="relicCardRar" style={{ color: rc }}>
-              {isSealed ? SEAL_TIER_LABEL[sealTier] : `Lv.${it.lv || 1} · ${GEAR_RARITY_NAME[it.rarity]}`}
-            </span>
-          </div>
-
-          <div className="relicCardStage">
-            <div className="relicCardHalo" aria-hidden="true" />
-            <div className="relicCardSeal" aria-hidden="true" />
-            <GearArtwork item={it} slot={it.slot} className="isTarotArt" />
-          </div>
-
-          <div className="relicCardBody">
-            <div className="relicCardTitle" style={{ color: rc }}>
-              {it.name}
-            </div>
-            <div className="relicCardStyle">
-              {atkStyle
-                ? `${atkStyle.label} · ${atkStyle.specialAttack.icon} ${atkStyle.specialAttack.name}`
-                : 'อาวุธประจำสาย'}
-            </div>
-          </div>
-
-          <div className="relicCardFoot">
-            <span className="relicCardPow">
-              {isSealed ? '🎴 รอลุ้นระดับ' : `💠 ${score.toLocaleString('en')}`}
-            </span>
-            <span
-              className={`relicCardState${
-                handled === 'equipped'
-                  ? ' isOk'
-                  : isUpgrade || isSealed
-                  ? ' isUp'
-                  : targetD && !check.ok
-                  ? ' isLock'
-                  : ''
-              }`}
-            >
-              {statusLabel}
-            </span>
-          </div>
-        </div>
-      </button>
-    );
-  };
-
-  const renderVaultInspector = (it: GearItem) => {
-    const isSealed = Boolean(it.sealed);
-    const sealTier = it.sealTier ?? 'normal';
-    const rc = isSealed ? SEAL_TIER_COLOR[sealTier] : GEAR_RARITY_COLOR[it.rarity];
-    const reqLn = it.slot === 'weapon' && it.ln != null && it.ln >= 0 ? LN[it.ln] : null;
-    const itemEl = it.element ? FORGE_ELEMENT_MAP[it.element] : null;
-    const atkStyle = it.slot === 'weapon' && it.style ? WEAPON_COMBAT_PROFILES[it.style] : null;
-    const score = gearScore(it);
-    const slotText =
-      it.slot === 'weapon'
-        ? reqLn
-          ? `🗡️ อาวุธเฉพาะ${reqLn.n}`
-          : '🗡️ อาวุธประจำสาย'
-        : `${GEAR_SLOT_ICON[it.slot]} ${GEAR_SLOT_SHORT[it.slot]} (สวมได้ทุกสาย)`;
-
-    return (
-      <div
-        className="vaultInspector"
-        style={{ '--rar-color': rc } as React.CSSProperties}
-      >
-        <div className="vaultInspectMain">
-          <GearArtwork item={it} slot={it.slot} className="isVaultInspect" />
-          <div className="vaultInspectBody">
-            <div className="vaultInspectHead">
-              <b style={{ color: rc }}>{it.name}</b>
-              <span className="vaultInspectRar" style={{ color: rc }}>
-                {isSealed
-                  ? `${SEAL_TIER_LABEL[sealTier]} · รอลุ้นระดับตอนสวมใส่`
-                  : `${GEAR_RARITY_NAME[it.rarity]} · Lv.${it.lv || 1} (คงที่) · พลัง ${score.toLocaleString('en')}`}
-              </span>
-            </div>
-            <div className="vaultInspectMeta">
-              {slotText}
-              {itemEl ? ` · ธาตุ${itemEl.name}` : ''}
-              {atkStyle ? ` · ${atkStyle.label} (ชาร์จ ${getWeaponChargeThreshold(it.ln ?? -1)} ที)` : ''}
-              {!isSealed ? ` · Lv.${it.lv || 1}` : ''}
-            </div>
-            <div className="vaultInspectStats">
-              {isSealed
-                ? '🎴 สวมใส่ให้ศิษย์เพื่อปลุกพลังระดับ [วิญญาณ / ล้ำค่า / เซียน] (ธาตุพ้องกันมีโอกาสเลื่อนขั้น!)'
-                : formatGearStats(it.stats)}
-              {atkStyle
-                ? ` · ตีปกติ: ${atkStyle.normalDesc} · ${atkStyle.specialAttack.icon} ${atkStyle.specialAttack.name}: ${atkStyle.specialAttack.desc}`
-                : ''}
-            </div>
-          </div>
-        </div>
-
-        {renderCardEquipBar(it, false)}
-      </div>
-    );
-  };
+  const allCodexEntries = [
+    ...(codexKind !== 'weapon'
+      ? CHAR_SKIN_CATALOG.map((c) => ({
+          kind: 'char' as const,
+          id: c.id,
+          ln: c.ln,
+          name: c.name,
+          rarity: c.rarity,
+          icon: c.icon,
+          desc: c.desc,
+          unlocked: unlockedCharSet.has(c.id),
+          equipped: isSkinEquipped('char', c.ln, c.id),
+        }))
+      : []),
+    ...(codexKind !== 'char'
+      ? WEAPON_SKIN_CATALOG.map((w) => ({
+          kind: 'weapon' as const,
+          id: w.id,
+          ln: w.ln,
+          name: w.name,
+          rarity: w.rarity,
+          icon: w.icon,
+          desc: w.desc,
+          unlocked: unlockedWpnSet.has(w.id),
+          equipped: isSkinEquipped('weapon', w.ln, w.id),
+        }))
+      : []),
+  ]
+    .filter((entry) => codexLn == null || entry.ln === codexLn)
+    .sort((a, b) => a.ln - b.ln || b.rarity - a.rarity || (a.kind === b.kind ? 0 : a.kind === 'char' ? -1 : 1));
 
   return (
     <div className="ov" onClick={onClose}>
       <div className="card cardSteady cardForge" onClick={(e) => e.stopPropagation()}>
         <div className="cardHead forgeHead">
           <div className="forgeHeaderTop">
-            <h2>หอหลอมศาสตรา</h2>
+            <h2>🎲 หออัญเชิญสกิน</h2>
             <div className="forgeResBar">
               <span>
                 🪙 <b>{gems.toLocaleString('en')}</b>
@@ -811,7 +453,7 @@ export function GearModal({
               </span>
               <span className="forgeDot">·</span>
               <span>
-                คลังยุทธภัณฑ์ <b>{gearInv.length}</b> ชิ้น
+                🎨 สะสม <b>{colStats.unlockedTotal}/{colStats.totalAll}</b>
               </span>
             </div>
           </div>
@@ -820,32 +462,32 @@ export function GearModal({
             <button
               type="button"
               role="tab"
-              aria-selected={tab === 'forge'}
-              className={tab === 'forge' ? 'on' : ''}
+              aria-selected={tab === 'gacha'}
+              className={tab === 'gacha' ? 'on' : ''}
               onClick={() => {
-                setTab('forge');
+                setTab('gacha');
                 setShowRates(false);
               }}
             >
-              🎲 สุ่มอาวุธ
+              🎲 สุ่มสกิน
             </button>
             <button
               type="button"
               role="tab"
-              aria-selected={tab === 'vault'}
-              className={tab === 'vault' ? 'on' : ''}
+              aria-selected={tab === 'codex'}
+              className={tab === 'codex' ? 'on' : ''}
               onClick={() => {
-                setTab('vault');
+                setTab('codex');
                 setShowRates(false);
               }}
             >
-              🎒 คลังยุทธภัณฑ์ ({gearInv.length})
+              📖 คลังสกิน ({colStats.unlockedTotal}/{colStats.totalAll})
             </button>
           </div>
         </div>
 
-        <div className="cardBody forgeBody">
-          {tab === 'forge' && !showRates ? (
+        <div className={`cardBody forgeBody${tab === 'codex' ? ' isCodex' : ''}`}>
+          {tab === 'gacha' && !showRates ? (
             <div className="forgeSimpleWrap">
               <div
                 className={`forgeBanner${
@@ -855,10 +497,10 @@ export function GearModal({
                     ? ' isBurst'
                     : ''
                 }`}
-                onClick={isForging ? skipForgeAnimation : undefined}
-                title={isForging ? 'แตะเพื่อข้ามแอนิเมชั่นหลอม' : undefined}
+                onClick={isPulling ? skipPullAnim : undefined}
+                title={isPulling ? 'แตะเพื่อข้ามแอนิเมชั่นอัญเชิญ' : undefined}
               >
-                <ForgeCauldronSvg
+                <SkinCauldronSvg
                   element={displayEl}
                   forgePhase={forgePhase}
                   forgeMode={forgeMode}
@@ -868,22 +510,22 @@ export function GearModal({
                 <div className="forgeBannerInfo">
                   <div className="forgeBannerTitle">
                     {forgePhase === 'channel'
-                      ? '✨ รวบรวมปราณทั้ง 6 สาย...'
+                      ? '✨ รวบรวมนิมิตสกินทั้ง 6 สาย...'
                       : forgePhase === 'burst'
-                      ? '🔥 ปลดปล่อยศาสตราศักดิ์สิทธิ์!'
-                      : 'เตาหลอมศาสตรา 6 สายพลัง'}
+                      ? '🌟 เผยโฉมรูปลักษณ์ศักดิ์สิทธิ์!'
+                      : 'สุ่มสกินตัวละคร & สกินอาวุธ (6 สายพลัง)'}
                   </div>
                   <div className="forgeBannerDesc">
-                    {isForging
-                      ? 'แตะที่เตาหลอมเพื่อเปิดผลสุ่มทันที'
-                      : 'สุ่มอาวุธเฉพาะสายหลากสไตล์ หรือล่าดรอปจากมอนสเตอร์และบอส — อาวุธแต่ละชิ้นมีเลเวลและระดับคงที่ ใส่อาวุธดีสุดหรือขายชิ้นที่อ่อนกว่าได้ครบจบในหน้าเดียว'}
+                    {isPulling
+                      ? 'แตะที่เตาอัญเชิญเพื่อเปิดผลสุ่มทันที'
+                      : 'อุปกรณ์หลักดรอปและสวมใส่อัตโนมัติเมื่อต่อสู้ · สกินเพิ่มพลังตามระดับเมื่อตั้งค่าใช้ที่สำนัก (ซ้ำคืน 🪙/🔮)'}
                   </div>
 
                   <div className="forgePityRow">
                     <span className="forgeLabel">
                       {pityReady
-                        ? '✨ ครั้งถัดไปการันตีศาสตราระดับ [เซียน] 100%!'
-                        : `การันตีระดับเซียน (${forge.pity}/${FORGE_PITY_MAX})`}
+                        ? '✨ ครั้งถัดไปการันตีระดับ [เซียน] 100%!'
+                        : `การันตีระดับเซียน (${skins.pity}/${SKIN_PITY_MAX})`}
                     </span>
                     <span className="forgePitySub">
                       {pityReady ? 'พร้อมปลดปล่อย' : `อีก ${pityLeft} ครั้ง`}
@@ -901,529 +543,344 @@ export function GearModal({
                 </div>
               </div>
 
-              <div className="forgeRitualRow isFour">
-                <button
-                  type="button"
-                  className={`forgeRitualBtn${gems < FORGE_COSTS.coin1 ? ' isLow' : ''}`}
-                  disabled={isForging}
-                  onClick={() => handleForge('coin1')}
-                >
-                  <span className="forgeRitualTitle">สุ่ม 1 กล่อง</span>
-                  <span className="forgeRitualCost">{FORGE_COSTS.coin1.toLocaleString('en')} 🪙</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`forgeRitualBtn isFeatured${gems < FORGE_COSTS.coin10 ? ' isLow' : ''}`}
-                  disabled={isForging}
-                  onClick={() => handleForge('coin10')}
-                >
-                  <span className="forgeRitualTitle">สุ่ม 10 กล่อง</span>
-                  <span className="forgeRitualCost">
-                    {FORGE_COSTS.coin10.toLocaleString('en')} 🪙 · ประหยัด{' '}
-                    {(FORGE_COSTS.coin1 * 10 - FORGE_COSTS.coin10).toLocaleString('en')}
+              {/* Focus Lineage Selector (65% rate-up for selected lineage) */}
+              <div className="skinFocusRow">
+                <div className="skinFocusHead">
+                  <span>🎯 โฟกัสสายพลังที่ต้องการ (เพิ่มโอกาสสายที่เลือก 65%)</span>
+                  <span className="skinFocusSub">
+                    👤 ชุด ({colStats.unlockedChar}/{colStats.totalChar}) · 🗡️ อาวุธ ({colStats.unlockedWeapon}/{colStats.totalWeapon})
                   </span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`forgeRitualBtn isImperial${ess < FORGE_COSTS.ess1 ? ' isLow' : ''}`}
-                  disabled={isForging}
-                  onClick={() => handleForge('ess1')}
-                >
-                  <span className="forgeRitualTitle">หลอมแก่น ×1</span>
-                  <span className="forgeRitualCost">{FORGE_COSTS.ess1} 🔮 · ล้ำค่า/เซียนสูง</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`forgeRitualBtn isImperial isFeatured${ess < FORGE_COSTS.ess10 ? ' isLow' : ''}`}
-                  disabled={isForging}
-                  onClick={() => handleForge('ess10')}
-                >
-                  <span className="forgeRitualTitle">หลอมแก่น ×10</span>
-                  <span className="forgeRitualCost">{FORGE_COSTS.ess10} 🔮 · การันตีเซียน</span>
-                </button>
-              </div>
-
-              <div className="forgeNoteLine">
-                <span>
-                  เรตสุ่มเหรียญ:{' '}
-                  {([0, 1, 2, 3] as const)
-                    .filter((r) => FORGE_RARITY_RATES.normal[r] > 0)
-                    .map(
-                      (r) =>
-                        `${GEAR_RARITY_NAME[r]} ${Math.round(FORGE_RARITY_RATES.normal[r] * 100)}%`
-                    )
-                    .join(' · ')}{' '}
-                  (ครบ {FORGE_PITY_MAX} การันตีเซียน)
-                </span>
-                <div className="forgeNoteActions">
-                  {recentPull.length > 0 && !showResultModal && (
-                    <button
-                      type="button"
-                      className="forgeNoteLink"
-                      onClick={() => setShowResultModal(true)}
-                    >
-                      🃏 เปิดดูผลสุ่มล่าสุด ({recentPull.length} กล่อง)
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="forgeNoteLink"
-                    onClick={() => setShowRates(true)}
-                  >
-                    ดูอาวุธทั้งหมด &amp; % ▸
-                  </button>
                 </div>
-              </div>
-            </div>
-          ) : tab === 'vault' ? (
-            <div className="forgeVault">
-              {/* Slot Filter Row: All + 5 gear slots */}
-              <div className="forgeLnGrid" role="tablist" aria-label="กรองตามช่องยุทธภัณฑ์">
-                <button
-                  type="button"
-                  className={slotFilter === 'all' ? 'on' : ''}
-                  onClick={() => {
-                    setSlotFilter('all');
-                    setPage(0);
-                  }}
-                >
-                  ทั้งหมด ({gearInv.length})
-                </button>
-                {GEAR_SLOTS.map((sl) => (
-                  <button
-                    key={sl}
-                    type="button"
-                    className={slotFilter === sl ? 'on' : ''}
-                    onClick={() => {
-                      setSlotFilter(sl);
-                      if (sl !== 'weapon') setLnFilter(null);
-                      setPage(0);
-                    }}
-                  >
-                    {GEAR_SLOT_ICON[sl]} {GEAR_SLOT_SHORT[sl]} (
-                    {gearInv.filter((x) => x.slot === sl).length})
-                  </button>
-                ))}
-              </div>
-
-              {/* 1-row lineage filter when viewing All or Weapons */}
-              {showLnFilter && (
-                <div className="forgeLnGrid" role="tablist" aria-label="กรองอาวุธตามสายพลัง">
+                <div className="forgeLnGrid isSeven" role="tablist" aria-label="โฟกัสสายพลัง">
                   <button
                     type="button"
-                    className={lnFilter == null ? 'on' : ''}
-                    onClick={() => {
-                      setLnFilter(null);
-                      setPage(0);
-                    }}
+                    className={focusLn == null ? 'on' : ''}
+                    onClick={() => setFocusLn(null)}
                   >
-                    ทุกสาย ({slotMatched.length})
+                    ✨ ทุกสาย
                   </button>
                   {LN.map((ln, idx) => (
                     <button
                       key={ln.n}
                       type="button"
-                      className={lnFilter === idx ? 'on' : ''}
-                      onClick={() => {
-                        setLnFilter(lnFilter === idx ? null : idx);
-                        setPage(0);
-                      }}
-                    >
-                      {ln.i} {ln.n.replace('สาย', '')} (
-                      {slotMatched.filter((x) => x.slot === 'weapon' && x.ln === idx).length})
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {/* Compact 1-line utility bar */}
-              <div className="forgeVaultUtilBar">
-                <div className="forgeVaultTools">
-                  <button
-                    type="button"
-                    className="btn sm forgeMiniBtn"
-                    disabled={!hasEquippableForTarget}
-                    onClick={() => {
-                      if (targetV) {
-                        engine.sect.autoEquipDisciple(targetV);
-                      } else {
-                        engine.autoEquipAll();
-                      }
-                      setPage(0);
-                      onRefresh();
-                    }}
-                  >
-                    {targetD
-                      ? `🎒 ใส่ชุดดีสุดให้ ${targetD.name || `#${targetEid}`}`
-                      : '🎒 ใส่ชุดดีสุดทั้งสำนัก'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn sec sm forgeMiniBtn"
-                    disabled={commonCount === 0}
-                    onClick={() => {
-                      engine.salvageLowGear(0);
-                      setPage(0);
-                      onRefresh();
-                    }}
-                  >
-                    ขายธรรมดา ({commonCount}){commonCount > 0 ? ` +${commonValue}🪙` : ''}
-                  </button>
-                  {targetD && (
-                    <button
-                      type="button"
-                      className="btn sec sm forgeMiniBtn"
-                      onClick={() => {
-                        setSelectedVsIdx(null);
-                        setPage(0);
-                      }}
-                    >
-                      ✕ เลิกเจาะจงศิษย์
-                    </button>
-                  )}
-                </div>
-
-                {totalPages > 1 && (
-                  <div className="inlinePager">
-                    <button
-                      type="button"
-                      className="btn sec sm"
-                      disabled={safePage <= 0}
-                      onClick={() => setPage((p) => Math.max(0, p - 1))}
-                    >
-                      ◀
-                    </button>
-                    <span>
-                      {safePage + 1}/{totalPages}
-                    </span>
-                    <button
-                      type="button"
-                      className="btn sec sm"
-                      disabled={safePage >= totalPages - 1}
-                      onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-                    >
-                      ▶
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {filtered.length === 0 ? (
-                <div className="forgeVaultEmpty">
-                  <p>
-                    {slotFilter !== 'all'
-                      ? `ยังไม่มี${GEAR_SLOT_SHORT[slotFilter]}ในคลัง (ดรอปจากมอนสเตอร์และบอส)`
-                      : showLnFilter && lnFilter != null
-                      ? `ยังไม่มีอาวุธ${LN[lnFilter].n}ในคลัง`
-                      : 'ยังมียุทธภัณฑ์สำรองในคลัง — ล่ามอนสเตอร์หรือสุ่มอาวุธเพื่อเก็บเข้าคลัง'}
-                  </p>
-                  <button type="button" className="btn sm" onClick={() => setTab('forge')}>
-                    ไปหน้าสุ่มอาวุธ
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <div className="vaultSlotGrid">
-                    {Array.from({ length: VAULT_PAGE_SIZE }).map((_, slotIdx) => {
-                      const it = pagedItems[slotIdx];
-                      if (!it) {
-                        return (
-                          <div key={`empty_${slotIdx}`} className="vaultSlot isEmpty" aria-hidden="true">
-                            <span className="vaultSlotEmptyDot" />
-                          </div>
-                        );
-                      }
-                      const isSealed = Boolean(it.sealed);
-                      const sealTier = it.sealTier ?? 'normal';
-                      const rc = isSealed ? SEAL_TIER_COLOR[sealTier] : GEAR_RARITY_COLOR[it.rarity];
-                      const isSel = inspectedItem?.id === it.id;
-                      const score = gearScore(it);
-                      const check = targetD ? canEquipGear(targetD, it) : { ok: true };
-                      const curEq = targetD?.eq?.[it.slot];
-                      const isUp =
-                        !isSealed && targetD && check.ok && score > (curEq ? gearScore(curEq) : 0);
-                      const itemEl = it.element ? FORGE_ELEMENT_MAP[it.element] : null;
-                      const reqLn = it.slot === 'weapon' && it.ln != null && it.ln >= 0 ? LN[it.ln] : null;
-
-                      return (
-                        <button
-                          key={it.id}
-                          type="button"
-                          className={`vaultSlot rarity-${it.rarity}${isSealed ? ' isSealedSlot' : ''}${
-                            isSel ? ' isSelected' : ''
-                          }${targetD && !check.ok ? ' isLocked' : ''}`}
-                          style={{ '--rar-color': rc } as React.CSSProperties}
-                          title={
-                            isSealed
-                              ? `${it.name} · รอเลือกเจ้าของ`
-                              : `${it.name} · ${GEAR_SLOT_SHORT[it.slot]} · Lv.${it.lv || 1} · พลัง ${score}`
-                          }
-                          onClick={() => setSelectedItemId(it.id)}
-                        >
-                          <div className="vaultSlotTop">
-                            <span className="vaultSlotCorner">
-                              {reqLn ? reqLn.i : it.slot !== 'weapon' ? GEAR_SLOT_ICON[it.slot] : itemEl ? itemEl.glyph : ''}
-                              {!isSealed ? ` Lv.${it.lv || 1}` : ''}
-                            </span>
-                            {targetD && !check.ok ? (
-                              <span className="vaultSlotMark isLock">🔒</span>
-                            ) : isSealed ? (
-                              <span className="vaultSlotMark isSeal">🎴</span>
-                            ) : isUp ? (
-                              <span className="vaultSlotMark isUp">▲</span>
-                            ) : null}
-                          </div>
-
-                          <div className="vaultSlotIcon" aria-hidden="true">
-                            <GearArtwork item={it} slot={it.slot} className="isVaultSlot" />
-                          </div>
-
-                          <div className="vaultSlotFoot">
-                            <span className="vaultSlotName" style={{ color: rc }}>
-                              {it.name}
-                            </span>
-                            <span className="vaultSlotPower">
-                              {isSealed ? 'ผนึก' : `💠${score}`}
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {inspectedItem && renderVaultInspector(inspectedItem)}
-                </>
-              )}
-            </div>
-          ) : (() => {
-            const allWeaponEntries = Object.entries(WEAPON_CATALOG).flatMap(([lnStr, list]) => {
-              const lnIdx = Number(lnStr);
-              const totalW = list.reduce((sum, w) => sum + (w.weight ?? 1), 0);
-              return list.map((w) => {
-                const inLineagePct = ((w.weight ?? 1) / Math.max(0.01, totalW)) * 100;
-                const overallModelPct = (100 / 6) * ((w.weight ?? 1) / Math.max(0.01, totalW));
-                const coinTierPct = overallModelPct * FORGE_RARITY_RATES.normal[catalogRarity];
-                const essTierPct = overallModelPct * FORGE_RARITY_RATES.premium[catalogRarity];
-                return { w, lnIdx, inLineagePct, overallModelPct, coinTierPct, essTierPct };
-              });
-            });
-
-            const visibleWeapons =
-              catalogLnFilter == null
-                ? allWeaponEntries
-                : allWeaponEntries.filter((x) => x.lnIdx === catalogLnFilter);
-
-            return (
-              <div className="forgeCatalogWrap">
-                <div className="forgeCatalogTopBar">
-                  <b>📖 อาวุธในสุ่ม &amp; อัตราออก (%)</b>
-                  <button
-                    type="button"
-                    className="btn sec sm forgeMiniBtn"
-                    onClick={() => setShowRates(false)}
-                  >
-                    ◀ กลับหน้าสุ่ม
-                  </button>
-                </div>
-                {/* Summary Drop Rates */}
-                <div className="forgeRateBoard">
-                  <div className="forgeRateCol">
-                    <div className="forgeRateHead">
-                      🪙 ผนึกเหรียญ ({FORGE_COSTS.coin1.toLocaleString('en')} 🪙 /{' '}
-                      {FORGE_COSTS.coin10.toLocaleString('en')} 🪙 ×10)
-                    </div>
-                    <div className="forgeRateLine">
-                      {([0, 1, 2, 3] as const)
-                        .filter((r) => FORGE_RARITY_RATES.normal[r] > 0)
-                        .map((r) => (
-                          <span key={r} className="forgeRateItem">
-                            <b style={{ color: GEAR_RARITY_COLOR[r] }}>{GEAR_RARITY_NAME[r]}</b>{' '}
-                            {Math.round(FORGE_RARITY_RATES.normal[r] * 100)}%
-                          </span>
-                        ))}
-                    </div>
-                  </div>
-                  <div className="forgeRateCol">
-                    <div className="forgeRateHead">
-                      🔮 ผนึกแก่นอสูร ({FORGE_COSTS.ess1} 🔮 / {FORGE_COSTS.ess10} 🔮 ×10 · +2 การันตี)
-                    </div>
-                    <div className="forgeRateLine">
-                      {([1, 2, 3] as const).map((r) => (
-                        <span key={r} className="forgeRateItem">
-                          <b style={{ color: GEAR_RARITY_COLOR[r] }}>{GEAR_RARITY_NAME[r]}</b>{' '}
-                          {Math.round(FORGE_RARITY_RATES.premium[r] * 100)}%
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="forgeRateNote">
-                    หอหลอมสุ่มเปิดเผยระดับ <b>ธรรมดา–เซียน</b> ทันทีตอนสุ่ม (ทั้ง 6 สายพลังเท่ากัน สายละ ~16.7% รวมหุ่นยนต์เก่าและเครื่องยิงสายช่าง) · สามารถกด <b>ปลุกและใส่อาวุธดีสุดอัตโนมัติ</b> หรือ <b>ขายชิ้นที่อ่อนกว่าในรอบนี้</b> ได้ทันที · ครบ <b>{FORGE_PITY_MAX}</b> การันตีระดับเซียน <b>100%</b>
-                  </div>
-                </div>
-
-                {/* Lineage Filter Tabs */}
-                <div className="forgeLnGrid" role="tablist" aria-label="เลือกดูอาวุธตามสาย">
-                  <button
-                    type="button"
-                    className={catalogLnFilter == null ? 'on' : ''}
-                    onClick={() => setCatalogLnFilter(null)}
-                  >
-                    ทุกสาย ({allWeaponEntries.length})
-                  </button>
-                  {LN.map((ln, idx) => (
-                    <button
-                      key={ln.n}
-                      type="button"
-                      className={catalogLnFilter === idx ? 'on' : ''}
-                      onClick={() => setCatalogLnFilter(catalogLnFilter === idx ? null : idx)}
+                      className={focusLn === idx ? 'on' : ''}
+                      onClick={() => setFocusLn(focusLn === idx ? null : idx)}
                     >
                       {ln.i} {ln.n.replace('สาย', '')}
                     </button>
                   ))}
                 </div>
+              </div>
 
-                {/* Weapon Catalog */}
-                <div className="forgeCatalogSection">
-                  <div className="forgeCatalogHead">
-                    <div>
-                      <b>🗡️ อาวุธประจำ 6 สายพลัง ({visibleWeapons.length} แบบ · เปลี่ยนท่าโจมตีพื้นฐานตามอาวุธ)</b>
-                      <span>แต่ละสายมีโอกาสออก ~16.7% · อาวุธสวมได้เฉพาะศิษย์สายเดียวกัน</span>
+              <div className="forgeNoteLine">
+                <span>
+                  เรตสุ่มเหรียญ:{' '}
+                  {([1, 2, 3] as const)
+                    .map((r) => `${SKIN_RARITY_NAME[r]} ${Math.round(SKIN_RARITY_RATES.coin[r] * 100)}%`)
+                    .join(' · ')}{' '}
+                  (ครบ {SKIN_PITY_MAX} การันตีเซียน)
+                </span>
+              </div>
+            </div>
+          ) : tab === 'gacha' && showRates ? (
+            <div className="forgeCatalogWrap">
+              <div className="forgeCatalogTopBar">
+                <b>อัตราการออกสกิน &amp; กติกาการคืนทรัพยากรเมื่อซ้ำ</b>
+              </div>
+
+              <div className="forgeRateBoard">
+                <div className="forgeRateCol">
+                  <div className="forgeRateHead">🪙 สุ่มด้วยเหรียญ ({SKIN_GACHA_COSTS.coin1} / {SKIN_GACHA_COSTS.coin10})</div>
+                  {([1, 2, 3] as const).map((r) => (
+                    <div key={r} className="forgeRateLine">
+                      <span style={{ color: SKIN_RARITY_COLOR[r], fontWeight: 700 }}>
+                        {SKIN_RARITY_NAME[r]}
+                      </span>
+                      <b>{Math.round(SKIN_RARITY_RATES.coin[r] * 100)}%</b>
                     </div>
-                    <div className="forgeTierSwitch" role="group" aria-label="ดูตัวอย่างระดับความหายาก">
-                      {([0, 1, 2, 3] as const).map((r) => (
-                        <button
-                          key={r}
-                          type="button"
-                          className={catalogRarity === r ? 'on' : ''}
-                          style={{ '--rc': GEAR_RARITY_COLOR[r] } as React.CSSProperties}
-                          onClick={() => setCatalogRarity(r)}
-                        >
-                          {GEAR_RARITY_NAME[r]}
-                        </button>
-                      ))}
+                  ))}
+                </div>
+                <div className="forgeRateCol">
+                  <div className="forgeRateHead">🔮 สุ่มด้วยแก่นอสูร ({SKIN_GACHA_COSTS.ess1} / {SKIN_GACHA_COSTS.ess10})</div>
+                  {([1, 2, 3] as const).map((r) => (
+                    <div key={r} className="forgeRateLine">
+                      <span style={{ color: SKIN_RARITY_COLOR[r], fontWeight: 700 }}>
+                        {SKIN_RARITY_NAME[r]}
+                      </span>
+                      <b>{Math.round(SKIN_RARITY_RATES.ess[r] * 100)}%</b>
                     </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="cardSection">
+                <div className="cardSecHead">
+                  <span>⚡ โบนัสเพิ่มพลังของสกินตามระดับ</span>
+                </div>
+                <div className="skinRateTierBox">
+                  {([1, 2, 3] as const).map((r) => (
+                    <div key={r} className="skinRateTierRow">
+                      <b style={{ color: SKIN_RARITY_COLOR[r] }}>[{SKIN_RARITY_NAME[r]}]</b>
+                      <span>
+                        👤 ตัวละคร: {formatSkinBonusSummary('char', r)} · 🗡️ อาวุธ:{' '}
+                        {formatSkinBonusSummary('weapon', r)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="cardSection">
+                <div className="cardSecHead">
+                  <span>✨ วิธีทำงานของสกิน &amp; อุปกรณ์</span>
+                </div>
+                <div className="ddesc" style={{ margin: 0, gap: 5 }}>
+                  <div>
+                    <b>• อุปกรณ์ต่อสู้ (อาวุธ &amp; เกราะ 4 ช่อง):</b> ดรอปจากมอนสเตอร์ บอส และเกาะนิรันดร์ จะปลุกผนึกและสวมให้ศิษย์ที่แกร่งขึ้นอัตโนมัติ (ชิ้นส่วนที่อ่อนกว่าถูกขายเป็น 🪙 ทันที)
                   </div>
-
-                  <div className="forgeCatalogGrid">
-                    {visibleWeapons.map(({ w, lnIdx, inLineagePct, overallModelPct, coinTierPct, essTierPct }) => {
-                      const rc = GEAR_RARITY_COLOR[catalogRarity];
-                      const atkProfile = WEAPON_COMBAT_PROFILES[w.style];
-                      const previewItem: GearItem = {
-                        id: `cat_${w.style}_${catalogRarity}`,
-                        slot: 'weapon',
-                        name: w.names[catalogRarity],
-                        rarity: catalogRarity,
-                        ln: lnIdx,
-                        lv: 1,
-                        stats: w.weights,
-                        icon: w.icon,
-                        style: w.style,
-                        fxColor: w.fxColor,
-                      };
-                      return (
-                        <div
-                          key={w.style}
-                          className={`forgeCatalogCard rarity-${catalogRarity}`}
-                          style={{ '--rar-color': rc } as React.CSSProperties}
-                        >
-                          <GearArtwork
-                            item={previewItem}
-                            slot="weapon"
-                            ln={lnIdx}
-                            className="isCatalogThumb"
-                          />
-                          <div className="forgeCatalogInfo">
-                            <div className="forgeCatalogTitle">
-                              <b style={{ color: rc }}>{w.names[catalogRarity]}</b>
-                              <span className="forgeCatalogLn">
-                                {LN[lnIdx].i} {LN[lnIdx].n}
-                              </span>
-                            </div>
-                            <div className="forgeCatalogRates">
-                              <span>
-                                ในสาย <b>{inLineagePct.toFixed(1)}%</b>
-                              </span>
-                              <span>·</span>
-                              <span>
-                                รวม <b>{fmtRatePct(overallModelPct)}</b>
-                              </span>
-                              <span>·</span>
-                              <span>
-                                ระดับ{GEAR_RARITY_NAME[catalogRarity]}: 🪙 <b>{fmtRatePct(coinTierPct)}</b> / 🔮{' '}
-                                <b>{fmtRatePct(essTierPct)}</b>
-                              </span>
-                            </div>
-                            <div className="forgeCatalogMeta">
-                              {atkProfile
-                                ? `ตีปกติ: ${atkProfile.label} (${atkProfile.normalDesc}) · ชาร์จ ${getWeaponChargeThreshold(w.ln)} ที: ${atkProfile.specialAttack.icon} ${atkProfile.specialAttack.name} (${atkProfile.specialAttack.desc}) · `
-                                : ''}
-                              4 ขั้น: {w.names.join(' → ')}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
+                  <div>
+                    <b>• สกินตัวละคร (24 แบบ) &amp; สกินอาวุธ (34 แบบ):</b> ปลดล็อคถาวรทั้งสำนัก ตั้งค่าแยกได้ทุกสายที่แท็บ <b>🎨 สกิน</b> ในหน้า <b>จัดการสำนัก</b> และเพิ่มค่าพลังตามระดับสกินที่เลือกใช้
+                  </div>
+                  <div>
+                    <b>• สกินซ้ำ:</b> เปลี่ยนเป็น 🪙 เหรียญ และ 🔮 แก่นอสูรคืนให้ทันที (ระดับเซียนคืนสูงสุด +480🪙 +2🔮)
                   </div>
                 </div>
               </div>
-            );
-          })()}
+            </div>
+          ) : (
+            <div className="forgeVault isCodexPane">
+              <div className="skinCodexToolbar">
+                <div className="skinCodexBar">
+                  <div className="forgeLnGrid isThree" role="tablist" aria-label="หมวดสกิน">
+                    <button
+                      type="button"
+                      className={codexKind === 'all' ? 'on' : ''}
+                      onClick={() => setCodexKind('all')}
+                    >
+                      ทั้งหมด ({colStats.unlockedTotal}/{colStats.totalAll})
+                    </button>
+                    <button
+                      type="button"
+                      className={codexKind === 'char' ? 'on' : ''}
+                      onClick={() => setCodexKind('char')}
+                    >
+                      👤 ตัวละคร ({colStats.unlockedChar}/{colStats.totalChar})
+                    </button>
+                    <button
+                      type="button"
+                      className={codexKind === 'weapon' ? 'on' : ''}
+                      onClick={() => setCodexKind('weapon')}
+                    >
+                      🗡️ อาวุธ ({colStats.unlockedWeapon}/{colStats.totalWeapon})
+                    </button>
+                  </div>
+
+                  <div className="skinGenderToggle">
+                    <button
+                      type="button"
+                      className={`skinGenderBtn${previewGender === 0 ? ' on' : ''}`}
+                      onClick={() => setPreviewGender(0)}
+                    >
+                      👨 ชาย
+                    </button>
+                    <button
+                      type="button"
+                      className={`skinGenderBtn${previewGender === 1 ? ' on' : ''}`}
+                      onClick={() => setPreviewGender(1)}
+                    >
+                      👩 หญิง
+                    </button>
+                  </div>
+                </div>
+
+                <div className="forgeLnGrid isSeven" role="tablist" aria-label="กรองตามสายพลัง">
+                  <button
+                    type="button"
+                    className={codexLn == null ? 'on' : ''}
+                    onClick={() => setCodexLn(null)}
+                  >
+                    ทุกสาย
+                  </button>
+                  {LN.map((ln, idx) => (
+                    <button
+                      key={ln.n}
+                      type="button"
+                      className={codexLn === idx ? 'on' : ''}
+                      onClick={() => setCodexLn(codexLn === idx ? null : idx)}
+                    >
+                      {ln.i} {ln.n.replace('สาย', '')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="skinCodexScroll">
+                <div className="skinCodexGrid">
+                  {allCodexEntries.map((entry) => {
+                    const rc = SKIN_RARITY_COLOR[entry.rarity];
+                    const lnInfo = LN[entry.ln];
+                    return (
+                      <div
+                        key={`${entry.kind}_${entry.id}`}
+                        className={`skinCard${entry.unlocked ? ' isUnlocked' : ' isLocked'}${
+                          entry.equipped ? ' isEquipped' : ''
+                        }`}
+                        style={{ '--rar-color': rc } as CSSProperties}
+                      >
+                        <div className="skinCardTop">
+                          <SkinArtwork
+                            kind={entry.kind}
+                            skinId={entry.id}
+                            gender={previewGender}
+                            className="isSkinThumb"
+                          />
+                          <div className="skinCardInfo">
+                            <div className="skinCardTitle" style={{ color: rc }}>
+                              {entry.name}
+                            </div>
+                            <div className="skinCardMeta">
+                              <span>
+                                {entry.kind === 'char' ? '👤 ชุด' : '🗡️ อาวุธ'} · {lnInfo?.i} {lnInfo?.n.replace('สาย', '')}
+                              </span>
+                              <span className="skinCardRar" style={{ color: rc }}>
+                                [{SKIN_RARITY_NAME[entry.rarity]}]
+                              </span>
+                            </div>
+                            <div className="skinCardDesc">{entry.desc}</div>
+                            <div className={`skinBonusLine${entry.rarity > 0 ? ' hasBonus' : ''}`}>
+                              ⚡ {formatSkinBonusSummary(entry.kind, entry.rarity)}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="skinCardFoot">
+                          {!entry.unlocked ? (
+                            <span className="skinLockTag">🔒 ปลดล็อคจากการสุ่มสกิน</span>
+                          ) : entry.equipped ? (
+                            <span className="skinEquippedTag">✅ ใช้งานอยู่กับ{lnInfo?.n}</span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn sm skinEquipBtn"
+                              onClick={() => {
+                                const ok =
+                                  entry.kind === 'char'
+                                    ? engine.setEquippedCharSkin(entry.ln, entry.id)
+                                    : engine.setEquippedWeaponSkin(entry.ln, entry.id);
+                                if (ok) {
+                                  onRefresh();
+                                }
+                              }}
+                            >
+                              ✨ ใช้งานสกินนี้
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
+        {/* Pinned Non-Scrolling Summon Action Dock */}
+        {tab === 'gacha' && !showRates && (
+          <div className="forgePinnedSummonDock">
+            <div className="forgeRitualRow isFour">
+              <button
+                type="button"
+                className={`forgeRitualBtn${gems < SKIN_GACHA_COSTS.coin1 ? ' isLow' : ''}`}
+                disabled={isPulling}
+                onClick={() => handlePull('coin1')}
+              >
+                <span className="forgeRitualTitle">สุ่มสกิน ×1</span>
+                <span className="forgeRitualCost">{SKIN_GACHA_COSTS.coin1.toLocaleString('en')} 🪙</span>
+              </button>
+
+              <button
+                type="button"
+                className={`forgeRitualBtn isFeatured${gems < SKIN_GACHA_COSTS.coin10 ? ' isLow' : ''}`}
+                disabled={isPulling}
+                onClick={() => handlePull('coin10')}
+              >
+                <span className="forgeRitualTitle">สุ่มสกิน ×10</span>
+                <span className="forgeRitualCost">
+                  {SKIN_GACHA_COSTS.coin10.toLocaleString('en')} 🪙 · ประหยัด{' '}
+                  {(SKIN_GACHA_COSTS.coin1 * 10 - SKIN_GACHA_COSTS.coin10).toLocaleString('en')}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={`forgeRitualBtn isImperial${ess < SKIN_GACHA_COSTS.ess1 ? ' isLow' : ''}`}
+                disabled={isPulling}
+                onClick={() => handlePull('ess1')}
+              >
+                <span className="forgeRitualTitle">แก่นอัญเชิญ ×1</span>
+                <span className="forgeRitualCost">{SKIN_GACHA_COSTS.ess1} 🔮 · เรตสูง</span>
+              </button>
+
+              <button
+                type="button"
+                className={`forgeRitualBtn isImperial isFeatured${ess < SKIN_GACHA_COSTS.ess10 ? ' isLow' : ''}`}
+                disabled={isPulling}
+                onClick={() => handlePull('ess10')}
+              >
+                <span className="forgeRitualTitle">แก่นอัญเชิญ ×10</span>
+                <span className="forgeRitualCost">{SKIN_GACHA_COSTS.ess10} 🔮 · ลุ้นเซียน</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="cardFoot">
+          {tab === 'gacha' && (
+            <button
+              type="button"
+              className="btn sec sm"
+              onClick={() => setShowRates((v) => !v)}
+            >
+              {showRates ? '← กลับหน้าสุ่ม' : '📊 เรต & กติกา'}
+            </button>
+          )}
+          {tab === 'gacha' && !showRates && recentPull.length > 0 && !showResultModal && (
+            <button
+              type="button"
+              className="btn sec sm"
+              onClick={() => setShowResultModal(true)}
+            >
+              🃏 ผลล่าสุด ({recentPull.length})
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => onOpenWardrobe(focusLn ?? codexLn ?? undefined)}
+          >
+            🎨 ตั้งค่าสกินที่สำนัก
+          </button>
           <button type="button" className="btn sec sm" onClick={onClose}>
             ปิด
           </button>
         </div>
       </div>
 
+      {/* Summon Results Spread Modal */}
       {showResultModal && recentPull.length > 0 && (() => {
-        const focusedItem =
-          recentPull.find((it) => it.id === focusedResultId) ?? recentPull[0];
-        const focusedSealed = Boolean(focusedItem.sealed);
-        const focusedSealTier = focusedItem.sealTier ?? 'normal';
-        const focusedRc = focusedSealed
-          ? SEAL_TIER_COLOR[focusedSealTier]
-          : GEAR_RARITY_COLOR[focusedItem.rarity];
-        const focusedLn = focusedItem.ln != null ? LN[focusedItem.ln] : null;
-        const focusedEl = focusedItem.element ? FORGE_ELEMENT_MAP[focusedItem.element] : null;
-        const focusedAtk = focusedItem.style ? WEAPON_COMBAT_PROFILES[focusedItem.style] : null;
-        const focusedScore = gearScore(focusedItem);
-        const pullIds = recentPull.map((x) => x.id);
-        const weakerIds = engine.sect.getWeakerPullItemIds(pullIds);
-        const weakerIdSet = new Set(weakerIds);
-        const weakerVal = recentPull
-          .filter((x) => weakerIdSet.has(x.id))
-          .reduce((sum, x) => sum + engine.sect.getGearSellCoins(x), 0);
-        const pityCount = recentPull.filter((x) => x.sealed && x.sealTier === 'pity').length;
-        const essCount = recentPull.filter((x) => x.sealed && x.sealTier === 'essence').length;
-        const normCount = recentPull.filter(
-          (x) => x.sealed && (!x.sealTier || x.sealTier === 'normal'),
-        ).length;
-        const awakenedCounts = ([3, 2, 1, 0] as const)
-          .map((rar) => ({
-            rar,
-            count: recentPull.filter((x) => !x.sealed && x.rarity === rar).length,
-          }))
-          .filter((x) => x.count > 0);
-        const summaryBadges: Array<{ label: string; color: string }> = [
-          ...(pityCount > 0
-            ? [{ label: `ผนึกเซียน 100% ×${pityCount}`, color: SEAL_TIER_COLOR.pity }]
-            : []),
-          ...(essCount > 0
-            ? [{ label: `ผนึกแก่นอสูร ×${essCount}`, color: SEAL_TIER_COLOR.essence }]
-            : []),
-          ...(normCount > 0
-            ? [{ label: `ผนึกชะตา ×${normCount}`, color: SEAL_TIER_COLOR.normal }]
-            : []),
-          ...awakenedCounts.map((t) => ({
-            label: `${GEAR_RARITY_NAME[t.rar]} ×${t.count}`,
-            color: GEAR_RARITY_COLOR[t.rar],
-          })),
-        ];
+        const safeIdx = Math.min(focusedResultIdx, recentPull.length - 1);
+        const focusedItem = recentPull[safeIdx] ?? recentPull[0];
+        const focusedRc = SKIN_RARITY_COLOR[focusedItem.rarity];
+        const focusedLn = LN[focusedItem.ln];
+        const focusedDef =
+          focusedItem.kind === 'char'
+            ? getCharSkinDef(focusedItem.id)
+            : getWeaponSkinDef(focusedItem.id);
+        const newCount = recentPull.filter((x) => x.isNew).length;
+        const dupCoins = recentPull.reduce((s, x) => s + (x.refundCoins || 0), 0);
+        const dupEs = recentPull.reduce((s, x) => s + (x.refundEs || 0), 0);
+        const alreadyEq = isSkinEquipped(focusedItem.kind, focusedItem.ln, focusedItem.id);
 
         return (
           <div
@@ -1433,15 +890,12 @@ export function GearModal({
               setShowResultModal(false);
             }}
           >
-            <div
-              className="forgeResultModal"
-              onClick={(e) => e.stopPropagation()}
-            >
+            <div className="forgeResultModal" onClick={(e) => e.stopPropagation()}>
               <div className="forgeResultHead">
                 <div className="forgeResultHeadTop">
                   <div className="forgeResultTitleWrap">
                     <div className="forgeResultTitleLine">
-                      <h3>🃏 ผลสุ่มศาสตรา ({recentPull.length} ชิ้น)</h3>
+                      <h3>✨ ผลอัญเชิญสกิน ({recentPull.length} ชิ้น)</h3>
                       <div className="forgeResultBalances">
                         <span>🪙 {gems.toLocaleString('en')}</span>
                         <span aria-hidden="true">·</span>
@@ -1449,21 +903,20 @@ export function GearModal({
                       </div>
                     </div>
                     <div className="forgeResultSummary">
-                      {targetD && (
+                      <span style={{ color: '#9ff2af' }}>
+                        <b>✨ ปลดล็อคใหม่ {newCount} ชิ้น</b>
+                      </span>
+                      {dupCoins > 0 && (
                         <>
-                          <span>เป้าหมาย: {targetD.name || `#${targetEid}`}</span>
                           <span aria-hidden="true">·</span>
+                          <span>
+                            ♻️ คืนซ้ำ +{dupCoins.toLocaleString('en')}🪙
+                            {dupEs > 0 ? ` +${dupEs}🔮` : ''}
+                          </span>
                         </>
                       )}
-                      {summaryBadges.map((b, idx) => (
-                        <span key={b.label}>
-                          {idx > 0 && <span aria-hidden="true"> · </span>}
-                          <b style={{ color: b.color }}>{b.label}</b>
-                        </span>
-                      ))}
                     </div>
                   </div>
-
                   <button
                     type="button"
                     className="forgeResultCloseBtn"
@@ -1474,132 +927,192 @@ export function GearModal({
                   </button>
                 </div>
 
-                {((eliteList.length > 0 && gearInv.length > 0) || weakerIds.length > 0) && (
+                {newCount > 0 && (
                   <div className="forgeResultHeadActs">
-                    {eliteList.length > 0 && gearInv.length > 0 && (
-                      <button
-                        type="button"
-                        className="forgeClearBtn isAccent"
-                        title="สวมอาวุธที่ดีที่สุดจากคลังให้ศิษย์ที่เข้าคู่กันอัตโนมัติ"
-                        onClick={() => {
-                          engine.autoAwakenAndEquipPull(targetV ? selectedVsIdx : null);
-                          const eqIds = new Set<string>();
-                          for (const v of engine.sect.el_()) {
-                            if (v.sx?.eq?.weapon) eqIds.add(v.sx.eq.weapon.id);
-                          }
-                          setHandledIds((prev) => {
-                            const next = { ...prev };
-                            for (const it of recentPull) {
-                              if (eqIds.has(it.id)) next[it.id] = 'equipped';
-                            }
-                            return next;
-                          });
-                          onRefresh();
-                        }}
-                      >
-                        🎒 ใส่อาวุธดีสุดอัตโนมัติ
-                      </button>
-                    )}
-                    {weakerIds.length > 0 && (
-                      <button
-                        type="button"
-                        className="forgeClearBtn isSalvage"
-                        title="ขายอาวุธจากรอบนี้ที่อ่อนกว่าชิ้นที่ศิษย์ถืออยู่หรือซ้ำที่อ่อนกว่า"
-                        onClick={() => {
-                          const res = engine.salvageWeakerPull(pullIds);
-                          if (res.count > 0) {
-                            setHandledIds((prev) => {
-                              const next = { ...prev };
-                              for (const id of weakerIds) {
-                                if (!next[id]) next[id] = 'salvaged';
-                              }
-                              return next;
-                            });
-                            onRefresh();
-                          }
-                        }}
-                      >
-                        ♻️ ขายชิ้นที่อ่อนกว่า ({weakerIds.length}) +{weakerVal}🪙
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className="forgeClearBtn isAccent"
+                      onClick={equipAllNewFromPull}
+                    >
+                      ✨ สวมใส่สกินใหม่ทันที
+                    </button>
+                    <button
+                      type="button"
+                      className="forgeClearBtn"
+                      onClick={() => {
+                        setShowResultModal(false);
+                        onOpenWardrobe(focusedItem.ln);
+                      }}
+                    >
+                      🎨 ไปตั้งค่าสกินที่สำนัก
+                    </button>
                   </div>
                 )}
               </div>
 
               <div className="forgeResultBody">
                 <div
-                  className={`relicCardSpread${
-                    recentPull.length === 1 ? ' isSingle' : ''
-                  }`}
+                  className={`relicCardSpread${recentPull.length === 1 ? ' isSingle' : ''}`}
                 >
-                  {recentPull.map((it, idx) =>
-                    renderTarotCard(it, idx, it.id === focusedItem.id),
-                  )}
-                </div>
+                  {recentPull.map((it, idx) => {
+                    const rc = SKIN_RARITY_COLOR[it.rarity];
+                    const lnInfo = LN[it.ln];
+                    const isFocused = idx === safeIdx;
+                    return (
+                      <button
+                        key={`${revealSeq}_${idx}_${it.id}`}
+                        type="button"
+                        className={`relicCard rarity-${it.rarity}${isFocused ? ' isFocused' : ''}`}
+                        style={
+                          {
+                            '--rar-color': rc,
+                            '--el-color': rc,
+                            '--el-glow': 'rgba(214, 168, 79, 0.35)',
+                            animationDelay: `${idx * 48}ms`,
+                          } as CSSProperties
+                        }
+                        onClick={() => setFocusedResultIdx(idx)}
+                      >
+                        <div className="relicCardInner">
+                          <div className="relicCardTop">
+                            <span className="relicCardLn">
+                              {lnInfo ? `${lnInfo.i} ${lnInfo.n.replace('สาย', '')}` : '✨'}
+                            </span>
+                            <span className="relicCardRar" style={{ color: rc }}>
+                              {SKIN_RARITY_NAME[it.rarity]}
+                            </span>
+                          </div>
 
+                          <div className="relicCardStage">
+                            <div className="relicCardHalo" aria-hidden="true" />
+                            <div className="relicCardSeal" aria-hidden="true" />
+                            <SkinArtwork
+                              kind={it.kind}
+                              skinId={it.id}
+                              gender={previewGender}
+                              className="isTarotArt"
+                            />
+                          </div>
+
+                          <div className="relicCardBody">
+                            <div className="relicCardTitle" style={{ color: rc }}>
+                              {it.name}
+                            </div>
+                            <div className="relicCardStyle">
+                              {it.kind === 'char' ? '👤 สกินตัวละคร' : '🗡️ สกินอาวุธ'}
+                            </div>
+                            <div className="skinCardTarotBonus">
+                              {formatSkinBonusSummary(it.kind, it.rarity)}
+                            </div>
+                          </div>
+
+                          <div className="relicCardFoot">
+                            <span className="relicCardPow">
+                              {it.isNew ? '✨ ปลดล็อคใหม่' : '♻️ ซ้ำ'}
+                            </span>
+                            <span className={`relicCardState${it.isNew ? ' isUp' : ''}`}>
+                              {it.isNew
+                                ? 'NEW!'
+                                : `+${it.refundCoins}🪙${it.refundEs > 0 ? `+${it.refundEs}🔮` : ''}`}
+                            </span>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Pinned Non-Scrolling Spotlight Inspector + Action Bar */}
+              <div className="relicSpotlightPinned">
                 <div
                   className="relicSpotlight"
-                  style={{ '--rar-color': focusedRc } as React.CSSProperties}
+                  style={{ '--rar-color': focusedRc } as CSSProperties}
                 >
                   <div className="relicSpotlightMain">
-                    <GearArtwork
-                      item={focusedItem}
-                      slot={focusedItem.slot}
+                    <SkinArtwork
+                      kind={focusedItem.kind}
+                      skinId={focusedItem.id}
+                      gender={previewGender}
                       className="isSpotlightArt"
                     />
                     <div className="relicSpotlightInfo">
                       <div className="relicSpotlightTitleRow">
                         <b style={{ color: focusedRc }}>{focusedItem.name}</b>
                         <span style={{ color: focusedRc }}>
-                          {focusedSealed
-                            ? `${SEAL_TIER_LABEL[focusedSealTier]} · รอลุ้นระดับตอนสวมใส่`
-                            : `${GEAR_RARITY_NAME[focusedItem.rarity]} · Lv.${focusedItem.lv || 1} · พลัง ${focusedScore.toLocaleString('en')}`}
+                          {SKIN_RARITY_NAME[focusedItem.rarity]} ·{' '}
+                          {focusedItem.isNew
+                            ? '✨ ปลดล็อคใหม่'
+                            : `♻️ ซ้ำคืน +${focusedItem.refundCoins}🪙${
+                                focusedItem.refundEs > 0 ? ` +${focusedItem.refundEs}🔮` : ''
+                              }`}
                         </span>
                       </div>
                       <div className="relicSpotlightMeta">
-                        {focusedLn ? `${focusedLn.i} เฉพาะ${focusedLn.n}` : '🗡️ อาวุธประจำสาย'}
-                        {focusedEl ? ` · ธาตุ${focusedEl.name} (${focusedEl.bonusText})` : ''}
-                        {focusedAtk ? ` · ${focusedAtk.label} (ชาร์จ ${getWeaponChargeThreshold(focusedItem.ln ?? -1)} ที)` : ''}
+                        {focusedItem.kind === 'char' ? '👤 สกินชุดตัวละคร' : '🗡️ สกินอาวุธ 3D'} ·{' '}
+                        {focusedLn ? `${focusedLn.i} เฉพาะ${focusedLn.n}` : ''}
                       </div>
                       <div className="relicSpotlightStats">
-                        {focusedSealed
-                          ? '🎴 ยังผนึกอยู่ — กดสวมใส่ให้ศิษย์เพื่อทำพิธีอาวุธเลือกเจ้าของ & ลุ้นระดับ [วิญญาณ / ล้ำค่า / เซียน]'
-                          : formatGearStats(focusedItem.stats)}
-                        {focusedAtk
-                          ? ` · ตีปกติ: ${focusedAtk.normalDesc} · ${focusedAtk.specialAttack.icon} ${focusedAtk.specialAttack.name}: ${focusedAtk.specialAttack.desc}`
-                          : ''}
+                        ⚡ {formatSkinBonusSummary(focusedItem.kind, focusedItem.rarity)}
+                        {focusedDef?.desc ? ` · ${focusedDef.desc}` : ''}
                       </div>
                     </div>
                   </div>
 
-                  {renderCardEquipBar(focusedItem, true)}
+                  <div className="cardEquipBar">
+                    <span className="forgeCmp isUp">
+                      {alreadyEq
+                        ? `✅ กำลังใช้งานกับ${focusedLn?.n ?? 'สายนี้'}อยู่`
+                        : `พร้อมใช้งานให้ศิษย์${focusedLn?.n ?? 'สายนี้'}ทุกคน`}
+                    </span>
+                    <div className="forgeGearBtns">
+                      <button
+                        type="button"
+                        className="btn sm forgeMiniBtn isPrimaryEquip"
+                        disabled={alreadyEq}
+                        onClick={() => equipPulledSkin(focusedItem)}
+                      >
+                        {alreadyEq ? '✓ ใช้งานอยู่แล้ว' : '✨ ใช้งานทันที'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn sec sm forgeMiniBtn"
+                        onClick={() => {
+                          setShowResultModal(false);
+                          onOpenWardrobe(focusedItem.ln);
+                        }}
+                      >
+                        🎨 ตั้งค่าในสำนัก
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
 
               <div className="forgeResultFoot">
                 <button
                   type="button"
-                  className={`btn sm forgeFootBtn${gems < FORGE_COSTS.coin1 ? ' isLow' : ''}`}
-                  disabled={isForging}
-                  onClick={() => handleForge('coin1')}
+                  className={`btn sm forgeFootBtn${gems < SKIN_GACHA_COSTS.coin1 ? ' isLow' : ''}`}
+                  disabled={isPulling}
+                  onClick={() => handlePull('coin1')}
                 >
-                  🎲 สุ่ม ×1 · {FORGE_COSTS.coin1.toLocaleString('en')}🪙
+                  🎲 สุ่ม ×1 · {SKIN_GACHA_COSTS.coin1.toLocaleString('en')}🪙
                 </button>
                 <button
                   type="button"
-                  className={`btn sm forgeFootBtn isFeatured${gems < FORGE_COSTS.coin10 ? ' isLow' : ''}`}
-                  disabled={isForging}
-                  onClick={() => handleForge('coin10')}
+                  className={`btn sm forgeFootBtn isFeatured${gems < SKIN_GACHA_COSTS.coin10 ? ' isLow' : ''}`}
+                  disabled={isPulling}
+                  onClick={() => handlePull('coin10')}
                 >
-                  🎲 สุ่ม ×10 · {FORGE_COSTS.coin10.toLocaleString('en')}🪙
+                  🎲 สุ่ม ×10 · {SKIN_GACHA_COSTS.coin10.toLocaleString('en')}🪙
                 </button>
                 <button
                   type="button"
-                  className={`btn sm forgeFootBtn isImperial${ess < FORGE_COSTS.ess10 ? ' isLow' : ''}`}
-                  disabled={isForging}
-                  onClick={() => handleForge('ess10')}
+                  className={`btn sm forgeFootBtn isImperial${ess < SKIN_GACHA_COSTS.ess10 ? ' isLow' : ''}`}
+                  disabled={isPulling}
+                  onClick={() => handlePull('ess10')}
                 >
-                  🔮 หลอม ×10 · {FORGE_COSTS.ess10}🔮
+                  🔮 แก่น ×10 · {SKIN_GACHA_COSTS.ess10}🔮
                 </button>
                 <button
                   type="button"
@@ -1613,10 +1126,6 @@ export function GearModal({
           </div>
         );
       })()}
-
-      {awakenData && (
-        <WeaponAwakenModal data={awakenData} onClose={() => setAwakenData(null)} />
-      )}
     </div>
   );
 }

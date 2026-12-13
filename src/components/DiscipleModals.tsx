@@ -20,7 +20,6 @@ import {
   GEAR_SLOT_ICON,
   GEAR_SLOT_LABEL,
   GEAR_SLOT_SHORT,
-  canEquipGear,
   effStats,
   ensureDiscipleGear,
   gearBonus,
@@ -28,9 +27,13 @@ import {
   getDiscipleAttackSpeed,
   getDiscipleMoveSpeed,
   getWeaponCombatProfile,
+  skinStatBonus,
 } from '../game/gear';
+import {
+  formatTotalSkinBonusSummary,
+  getLineageEquippedSkinBonus,
+} from '../game/skins';
 import { computeHpTickBg, type SkySectEngine } from '../game/engine';
-import type { GearSlot } from '../types/game';
 import { CharacterPortrait, GearArtwork } from './SectArtwork';
 
 type RosterSortKey = 'cp' | 'lv' | 'pill' | 'name' | 'id';
@@ -84,12 +87,13 @@ export function RosterModal({
   }, []);
 
   const el = engine.sect.el_();
+  const skins = engine.getSkinState();
 
   const rows = el.map((v) => {
     const vsIdx = engine.world.vs.indexOf(v);
     const id = engine.sect.eid(v);
     const d = v.sx!;
-    const stats = effStats(d);
+    const stats = effStats(d, skins);
     const maxHp = Math.max(1, Math.round(stats[0]));
     const curHp = Math.max(0, Math.ceil(d.hp));
     const cost = engine.sect.pc(d);
@@ -664,19 +668,6 @@ export function RosterModal({
           >
             💊 ทะลวงทั้งหมด ({pillAffordableCount})
           </button>
-          <button
-            type="button"
-            className="btn sec sm"
-            disabled={el.length === 0}
-            title="สวมใส่อุปกรณ์และชุดที่ดีที่สุดจากคลังให้ศิษย์ทุกคนทันที"
-            onClick={() => {
-              engine.autoEquipAll();
-              requestResort();
-              onRefresh();
-            }}
-          >
-            🎒 จัดชุดทั้งสำนัก
-          </button>
           <button type="button" className="btn sec sm" onClick={onOpenBuildings}>
             🏗️ ตึกสำนัก
           </button>
@@ -693,7 +684,8 @@ interface DiscipleDetailModalProps {
   engine: SkySectEngine;
   vsIdx: number;
   onBackToRoster: () => void;
-  onOpenGearPicker: (slot: GearSlot | 'all', tab?: 'forge' | 'vault') => void;
+  onOpenSkins?: (ln?: number) => void;
+  onOpenSkinGacha?: (ln?: number) => void;
   onClose: () => void;
   onRefresh: () => void;
 }
@@ -702,11 +694,13 @@ export function DiscipleDetailModal({
   engine,
   vsIdx,
   onBackToRoster,
-  onOpenGearPicker,
+  onOpenSkins,
+  onOpenSkinGacha,
   onClose,
   onRefresh,
 }: DiscipleDetailModalProps) {
   const [switchOpen, setSwitchOpen] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'stats' | 'gear'>('stats');
   const v = engine.world.vs[vsIdx];
   if (v && !v.sx) {
     engine.sect.ensureDiscipleInitialized(v, vsIdx);
@@ -717,6 +711,7 @@ export function DiscipleDetailModal({
 
   useEffect(() => {
     setSwitchOpen(false);
+    setMobileTab('stats');
     setTargetLn((prev) => {
       if (curLn >= 0 && prev === curLn) return (curLn + 1) % 6;
       return prev >= 0 && prev < 6 ? prev : 0;
@@ -728,8 +723,11 @@ export function DiscipleDetailModal({
   ensureDiscipleGear(d);
 
   const tc = TH[Math.min(4, d.t || 0)] || TH[0];
-  const stats = effStats(d);
+  const skins = engine.getSkinState();
+  const stats = effStats(d, skins);
   const bonus = gearBonus(d);
+  const sBonus = skinStatBonus(d, skins);
+  const skinBonusInfo = getLineageEquippedSkinBonus(skins, d.ln);
   const safeLnObj = d.ln >= 0 ? LN[d.ln] : null;
   const lnInfo = !safeLnObj ? '👤 รอปลุก Lv.10' : `${safeLnObj.i} ${safeLnObj.n}`;
   const cost = engine.sect.pc(d);
@@ -755,21 +753,6 @@ export function DiscipleDetailModal({
     return sum + (it ? gearScore(it) : 0);
   }, 0);
   const armorSlots = ARMOR_SLOTS;
-  const invAll = st.eqInv || [];
-
-  const bagWeapons = invAll.filter((it) => it.slot === 'weapon');
-  const matchingBagWeapons = bagWeapons.filter((w) => canEquipGear(d, w).ok);
-
-  const hasBetterWeaponInBag = matchingBagWeapons.some(
-    (w) => w.sealed || gearScore(w) > weaponScore
-  );
-  const hasBetterSlotInBag = (sl: GearSlot) => {
-    const curScore = d.eq?.[sl] ? gearScore(d.eq[sl]!) : 0;
-    return invAll.some(
-      (w) => w.slot === sl && canEquipGear(d, w).ok && (w.sealed || gearScore(w) > curScore)
-    );
-  };
-  const hasAnyBetterGear = hasBetterWeaponInBag || armorSlots.some(hasBetterSlotInBag);
 
   const hpCur = Math.max(0, Math.ceil(d.hp));
   const hpMax = Math.max(1, Math.round(stats[0]));
@@ -915,588 +898,621 @@ export function DiscipleDetailModal({
             </div>
           </div>
 
+          <div className="profilePinnedActions">
+            <div className="profilePinnedRes">
+              <span>🪙 {fmtCompact(gems)}</span>
+              <span>🔮 {fmtCompact(matEs)}</span>
+            </div>
+            <div className="profilePinnedBtns">
+              {d.ln >= 0 && (
+                <button
+                  type="button"
+                  className={`btn sm profileHeadActBtn${switchOpen ? '' : ' sec'}`}
+                  title="เปลี่ยนสายพลังใหม่แบบสมดุล (คงเลเวลและขั้นเดิม)"
+                  onClick={() => {
+                    if (!switchOpen && targetLn === d.ln) {
+                      setTargetLn((d.ln + 1) % 6);
+                    }
+                    setSwitchOpen((o) => !o);
+                  }}
+                >
+                  {switchOpen ? '← กลับโปรไฟล์' : '🔄 เปลี่ยนสาย'}
+                </button>
+              )}
+              {onOpenSkins && (
+                <button
+                  type="button"
+                  className="btn sec sm profileHeadActBtn"
+                  title="ตั้งค่าสกินชุดตัวละคร & อาวุธของสายนี้ที่สำนัก"
+                  onClick={() => onOpenSkins(d.ln >= 0 ? d.ln : 0)}
+                >
+                  🎨 สกินสายนี้
+                </button>
+              )}
+              {onOpenSkinGacha && (
+                <button
+                  type="button"
+                  className="btn sm profileHeadActBtn"
+                  title="เปิดหน้าต่างสุ่มสกิน"
+                  onClick={() => onOpenSkinGacha(d.ln >= 0 ? d.ln : 0)}
+                >
+                  🎲 สุ่มสกิน
+                </button>
+              )}
+            </div>
+          </div>
+
+          {!switchOpen && (
+            <div className="profileMobileTabs" role="tablist" aria-label="หมวดข้อมูลศิษย์">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobileTab === 'stats'}
+                className={mobileTab === 'stats' ? 'on' : ''}
+                onClick={() => setMobileTab('stats')}
+              >
+                📊 พลัง &amp; กระบวนท่า ({unlockedSkillCount}/5)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobileTab === 'gear'}
+                className={mobileTab === 'gear' ? 'on' : ''}
+                onClick={() => setMobileTab('gear')}
+              >
+                ⚔️ อาวุธ &amp; เกราะ (5 ชิ้น)
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* 2-Column Balanced Profile Body */}
-        <div className="cardBody profileBody">
-          <div className="profileGrid">
-            {/* Left Column: Combat Stats, Lineage Essence, 5 Lineage Skills */}
-            <div className="profileCol">
-              <div className="cardSection isTight">
-                <div className="cardSecHead">
-                  <span>📊 ค่าพลังต่อสู้ทั้งหมด</span>
-                  <span className="cardSecMeta">
-                    {totalBonusSum > 0 ? 'รวมโบนัสชุดแล้ว' : 'ค่าพลังพื้นฐาน'}
-                  </span>
-                </div>
-                <div className="sg isProfileStats" style={{ margin: 0 }}>
-                  {fullStatLabels.map((lbl, idx) => (
-                    <div
-                      key={lbl}
-                      title={
-                        idx === 3
-                          ? `ความเร็วเคลื่อนที่ +${moveSpeed.bonusPct}% (รวมสายพลัง ×${moveSpeed.totalMul.toFixed(2)})`
-                          : undefined
-                      }
-                    >
-                      <span>{lbl}</span>
-                      <b>
-                        {Math.round(stats[idx]).toLocaleString('en')}
-                        {bonus[idx] > 0 && <small className="statPlus">+{fmtCompact(bonus[idx])}</small>}
-                      </b>
+        {/* Body: Either Focused Lineage Switch Panel OR 2-Column Balanced Profile */}
+        {(() => {
+          const safeTarget =
+            d.ln >= 0
+              ? targetLn >= 0 && targetLn < 6 && targetLn !== d.ln
+                ? targetLn
+                : (d.ln + 1) % 6
+              : 0;
+          const switchCheck = d.ln >= 0 ? engine.sect.canChangeDiscipleLineage(v, safeTarget) : null;
+          const switchCost = d.ln >= 0 ? engine.sect.getLineageSwitchCost(d) : null;
+          const canAffordSwitch = switchCost
+            ? gems >= switchCost.gems && matEs >= switchCost.es
+            : false;
+          const preview = d.ln >= 0 ? engine.sect.previewDiscipleLineageSwitch(v, safeTarget) : null;
+          const curCp = engine.sect.cp(d);
+          const cpDiff = preview ? preview.cp - curCp : 0;
+
+          return (
+            <>
+              <div className="cardBody profileBody">
+                {switchOpen && d.ln >= 0 && switchCost && switchCheck ? (
+                  <div className="lineageSwitchPanel isFocusedModalView">
+                    <div className="lineageSwitchTop">
+                      <span className="lineageSwitchTitle">
+                        🔄 เลือกสายพลังใหม่ (คง Lv.{d.lv} และขั้นเดิม)
+                      </span>
+                      <span className="profileGearCost">
+                        <span className={gems >= switchCost.gems ? 'isOk' : 'isLack'}>
+                          🪙{switchCost.gems.toLocaleString('en')}
+                        </span>
+                        <span className={matEs >= switchCost.es ? 'isOk' : 'isLack'}>
+                          🔮{switchCost.es}
+                        </span>
+                      </span>
                     </div>
-                  ))}
-                </div>
-                <div className="profileTempoStrip">
-                  <div className="profileTempoCell" title="ความเร็วโจมตีขึ้นอยู่กับอาวุธและสายพลัง">
-                    <span>⏱️ ความเร็วโจมตี</span>
-                    <b>
-                      {atkSpeed.hitsPerSec.toFixed(2)} ครั้ง/วิ <small>({atkSpeed.tierLabel})</small>
-                    </b>
-                  </div>
-                  <div className="profileTempoCell">
-                    <span>💠 พลังอุปกรณ์รวม</span>
-                    <b>{totalGearScore.toLocaleString('en')}</b>
-                  </div>
-                </div>
-              </div>
 
-              <div className="cardSection isTight">
-                <div className="cardSecHead">
-                  <span>☯️ สายพลังประจำตัว</span>
-                  {d.ln < 0 ? (
-                    <span className="cardSecMeta" style={{ color: '#ffd875' }}>
-                      ปลุกอัตโนมัติที่ Lv.10 ({Math.min(10, d.lv)}/10)
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      className={`btn sm profileHeadActBtn${switchOpen ? ' sec' : ''}`}
-                      title="เปลี่ยนสายพลังใหม่แบบสมดุล (คงเลเวลและขั้นเดิม · ใช้เหรียญและแก่นอสูร)"
-                      onClick={() => {
-                        if (!switchOpen && targetLn === d.ln) {
-                          setTargetLn((d.ln + 1) % 6);
-                        }
-                        setSwitchOpen((o) => !o);
-                      }}
-                    >
-                      {switchOpen ? '✕ ปิดเปลี่ยนสาย' : '🔄 เปลี่ยนสาย'}
-                    </button>
-                  )}
-                </div>
-                <div className="profileInfoRows">
-                  <div className="profileInfoItem">
-                    <div className="profileInfoText">{LND[d.ln] ?? LND[-1]}</div>
-                  </div>
-
-                  {switchOpen && d.ln >= 0 && (() => {
-                    const safeTarget = targetLn >= 0 && targetLn < 6 && targetLn !== d.ln ? targetLn : (d.ln + 1) % 6;
-                    const switchCheck = engine.sect.canChangeDiscipleLineage(v, safeTarget);
-                    const switchCost = engine.sect.getLineageSwitchCost(d);
-                    const canAffordSwitch = gems >= switchCost.gems && matEs >= switchCost.es;
-                    const preview = engine.sect.previewDiscipleLineageSwitch(v, safeTarget);
-                    const curCp = engine.sect.cp(d);
-                    const cpDiff = preview ? preview.cp - curCp : 0;
-
-                    return (
-                      <div className="lineageSwitchPanel">
-                        <div className="lineageSwitchTop">
-                          <span className="lineageSwitchTitle">🔄 เลือกสายพลังใหม่ (คง Lv.{d.lv})</span>
-                          <span className="profileGearCost">
-                            <span className={gems >= switchCost.gems ? 'isOk' : 'isLack'}>
-                              🪙{switchCost.gems.toLocaleString('en')}
+                    <div className="lineagePickGrid">
+                      {LN.map((lnItem, idx) => {
+                        const isCur = idx === d.ln;
+                        const isSel = idx === safeTarget;
+                        const lnHex = `#${lnItem.c.toString(16).padStart(6, '0')}`;
+                        return (
+                          <button
+                            key={lnItem.n}
+                            type="button"
+                            disabled={isCur}
+                            className={`lineagePickBtn${isSel ? ' isSel' : ''}${isCur ? ' isCur' : ''}`}
+                            style={{ '--ln-col': lnHex } as CSSProperties}
+                            onClick={() => setTargetLn(idx)}
+                          >
+                            <span>
+                              {lnItem.i} {lnItem.n.replace('สาย', '')}
                             </span>
-                            <span className={matEs >= switchCost.es ? 'isOk' : 'isLack'}>
-                              🔮{switchCost.es}
-                            </span>
+                            {isCur && <small>สายเดิม</small>}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {preview && (
+                      <div className="lineagePreviewBox">
+                        <div className="lineagePreviewNote">{LND[safeTarget]}</div>
+                        <div className="lineagePreviewCpRow">
+                          <span>
+                            💥 พลังรบ <b>{curCp.toLocaleString('en')}</b> →{' '}
+                            <b className={cpDiff >= 0 ? 'isUp' : 'isDown'}>
+                              {preview.cp.toLocaleString('en')}
+                            </b>{' '}
+                            <small className={cpDiff >= 0 ? 'isUp' : 'isDown'}>
+                              ({cpDiff >= 0 ? `+${cpDiff.toLocaleString('en')}` : cpDiff.toLocaleString('en')})
+                            </small>
                           </span>
+                          <span className="lineageRuleTag">รีค่าพลังสมดุล · ไม่ลดเลเวล</span>
                         </div>
-
-                        <div className="lineagePickGrid">
-                          {LN.map((lnItem, idx) => {
-                            const isCur = idx === d.ln;
-                            const isSel = idx === safeTarget;
-                            const lnHex = `#${lnItem.c.toString(16).padStart(6, '0')}`;
+                        <div className="lineagePreviewStats">
+                          {statChipMeta.map((meta, idx) => {
+                            const oldVal = Math.round(stats[idx] || 0);
+                            const newVal = Math.round(preview.stats[idx] || 0);
+                            const diff = newVal - oldVal;
                             return (
-                              <button
-                                key={lnItem.n}
-                                type="button"
-                                disabled={isCur}
-                                className={`lineagePickBtn${isSel ? ' isSel' : ''}${isCur ? ' isCur' : ''}`}
-                                style={{ '--ln-col': lnHex } as CSSProperties}
-                                onClick={() => setTargetLn(idx)}
-                              >
-                                <span>{lnItem.i} {lnItem.n.replace('สาย', '')}</span>
-                                {isCur && <small>สายเดิม</small>}
-                              </button>
+                              <span key={meta.full} className="lineageStatPill" title={meta.full}>
+                                <span>{meta.icon}</span>
+                                <b>{fmtCompact(newVal)}</b>
+                                {diff !== 0 && (
+                                  <small className={diff > 0 ? 'isUp' : 'isDown'}>
+                                    {diff > 0 ? `+${fmtCompact(diff)}` : fmtCompact(diff)}
+                                  </small>
+                                )}
+                              </span>
                             );
                           })}
                         </div>
-
-                        {preview && (
-                          <div className="lineagePreviewBox">
-                            <div className="lineagePreviewNote">{LND[safeTarget]}</div>
-                            <div className="lineagePreviewCpRow">
-                              <span>
-                                💥 พลังรบ <b>{curCp.toLocaleString('en')}</b> →{' '}
-                                <b className={cpDiff >= 0 ? 'isUp' : 'isDown'}>
-                                  {preview.cp.toLocaleString('en')}
-                                </b>{' '}
-                                <small className={cpDiff >= 0 ? 'isUp' : 'isDown'}>
-                                  ({cpDiff >= 0 ? `+${cpDiff.toLocaleString('en')}` : cpDiff.toLocaleString('en')})
-                                </small>
-                              </span>
-                              <span className="lineageRuleTag">รีค่าพลังสมดุล · ไม่ลดเลเวล</span>
-                            </div>
-                            <div className="lineagePreviewStats">
-                              {statChipMeta.map((meta, idx) => {
-                                const oldVal = Math.round(stats[idx] || 0);
-                                const newVal = Math.round(preview.stats[idx] || 0);
-                                const diff = newVal - oldVal;
-                                return (
-                                  <span key={meta.full} className="lineageStatPill" title={meta.full}>
-                                    <span>{meta.icon}</span>
-                                    <b>{fmtCompact(newVal)}</b>
-                                    {diff !== 0 && (
-                                      <small className={diff > 0 ? 'isUp' : 'isDown'}>
-                                        {diff > 0 ? `+${fmtCompact(diff)}` : fmtCompact(diff)}
-                                      </small>
-                                    )}
-                                  </span>
-                                );
-                              })}
-                            </div>
-                            {preview.stashesWeapon && (
-                              <div className="lineageStashHint">
-                                📦 อาวุธเดิม ({preview.stashesWeapon.name}) จะถูกเก็บคืนเข้าคลังอัตโนมัติ
-                              </div>
-                            )}
+                        {preview.stashesWeapon && (
+                          <div className="lineageStashHint">
+                            🪙 อาวุธเดิม ({preview.stashesWeapon.name}) จะถูกขายเป็นเหรียญอัตโนมัติ
                           </div>
                         )}
+                      </div>
+                    )}
 
-                        {!switchCheck.ok && (
-                          <div className="lineageWarnMsg">⚠️ {switchCheck.reason}</div>
-                        )}
-                        {switchCheck.ok && !canAffordSwitch && (
-                          <div className="lineageWarnMsg">
-                            ⚠️ ต้องใช้ {switchCost.gems.toLocaleString('en')}🪙 และ {switchCost.es}🔮 เพื่อเปลี่ยนสาย
-                          </div>
-                        )}
-
-                        <div className="lineageSwitchActions">
-                          <button
-                            type="button"
-                            className={`btn sm${switchCheck.ok && canAffordSwitch ? '' : ' sec'}`}
-                            disabled={!switchCheck.ok || !canAffordSwitch}
-                            onClick={() => {
-                              if (engine.changeDiscipleLineage(vsIdx, safeTarget)) {
-                                setSwitchOpen(false);
-                                onRefresh();
-                                onClose();
+                    {!switchCheck.ok && (
+                      <div className="lineageWarnMsg">⚠️ {switchCheck.reason}</div>
+                    )}
+                    {switchCheck.ok && !canAffordSwitch && (
+                      <div className="lineageWarnMsg">
+                        ⚠️ ต้องใช้ {switchCost.gems.toLocaleString('en')}🪙 และ {switchCost.es}🔮 เพื่อเปลี่ยนสาย
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className={`profileGrid mobileTab-${mobileTab}`}>
+                    {/* Left Column: Combat Stats, Lineage Essence, 5 Lineage Skills */}
+                    <div className="profileCol isStatsCol">
+                      <div className="cardSection isTight">
+                        <div className="cardSecHead">
+                          <span>📊 ค่าพลังต่อสู้ทั้งหมด</span>
+                          <span className="cardSecMeta">
+                            {skinBonusInfo.hasBonus
+                              ? 'รวมโบนัสชุด + สกิน'
+                              : totalBonusSum > 0
+                              ? 'รวมโบนัสชุดแล้ว'
+                              : 'ค่าพลังพื้นฐาน'}
+                          </span>
+                        </div>
+                        <div className="sg isProfileStats" style={{ margin: 0 }}>
+                          {fullStatLabels.map((lbl, idx) => (
+                            <div
+                              key={lbl}
+                              title={
+                                idx === 3
+                                  ? `ความเร็วเคลื่อนที่ +${moveSpeed.bonusPct}% (รวมสายพลัง ×${moveSpeed.totalMul.toFixed(2)})`
+                                  : sBonus[idx] > 0
+                                  ? `อุปกรณ์ +${Math.round(bonus[idx]).toLocaleString('en')} · สกิน +${Math.round(sBonus[idx]).toLocaleString('en')}`
+                                  : undefined
                               }
-                            }}
-                          >
-                            ✅ เริ่มพิธีเปลี่ยนเป็น {LN[safeTarget].i} {LN[safeTarget].n.replace('สาย', '')} · 1 นาที ({switchCost.gems}🪙 + {switchCost.es}🔮)
-                          </button>
-                          <button
-                            type="button"
-                            className="btn sec sm"
-                            onClick={() => setSwitchOpen(false)}
-                          >
-                            ยกเลิก
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })()}
-
-                  {d.ln === 5 && (
-                    <div className="profileInfoItem isAccent">
-                      <div className="profileInfoLbl">🔧 โบนัสสายช่างทั้งสำนัก</div>
-                      <div className="profileInfoText">
-                        มีสายช่างในทีม {stewardTeamCount} คน · เร่งความเร็วก่อสร้างสำนัก +{sectBuildBonusPct}%
-                      </div>
-                    </div>
-                  )}
-
-                  {(() => {
-                    const houseBld = engine.sect.getDiscipleHouse(d);
-                    const houseLv = Math.max(1, Math.min(5, houseBld?.l || d.house?.lv || 1));
-                    const nextTargetLv = Math.min(5, 1 + Math.floor(d.lv / 5) + ((d.t || 0) > 0 ? 1 : 0));
-                    return (
-                      <div className="profileInfoItem">
-                        <div className="profileInfoLbl">
-                          🏡 เรือนพักส่วนตัว {d.house?.built ? `Lv.${houseLv}/5` : '(กำลังสร้างเอง)'}
-                        </div>
-                        <div className="profileInfoText">
-                          {d.houseUp
-                            ? `🔨 กำลังเก็บไม้/หินอัปเกรดเป็น Lv.${d.houseUp.targetLv} อัตโนมัติ`
-                            : !d.house?.built
-                            ? 'ศิษย์จะเก็บไม้และหินไปสร้างเรือนส่วนตัวของตัวเองอัตโนมัติ'
-                            : houseLv >= 5
-                            ? `✨ อัปเกรดถึงขั้นสูงสุดแล้ว · ฟื้นฟู HP ในสำนัก +${(houseLv - 1) * 12}%`
-                            : `ฟื้นฟู HP ในสำนัก +${(houseLv - 1) * 12}% · ${
-                                nextTargetLv > houseLv
-                                  ? `กำลังเตรียมเก็บของอัปเป็น Lv.${houseLv + 1}`
-                                  : `จะเก็บของอัป Lv.${houseLv + 1} เองเมื่อถึง Lv.${Math.max(1, houseLv * 5)}`
-                              }`}
-                        </div>
-                      </div>
-                    );
-                  })()}
-
-                  <div className="profileInfoItem isAccent">
-                    <div className="profileInfoLbl flex items-center justify-between gap-2">
-                      <span>📜 ภารกิจส่วนตัวเลื่อนสู่ Lv.{d.lv + 1}</span>
-                      <span className="text-amber-200 font-semibold">
-                        {quest.cur >= quest.target ? '✅ สำเร็จ' : `${questPct}%`}
-                      </span>
-                    </div>
-                    <div className="profileInfoText">
-                      {quest.icon} {quest.title} ({Math.floor(quest.cur).toLocaleString('en')} /{' '}
-                      {quest.target.toLocaleString('en')})
-                      <div className="mt-1 flex items-center justify-between text-xs opacity-80">
-                        <span>ตบะ EXP</span>
-                        <span>
-                          {Math.floor(d.ex).toLocaleString('en')} / {xpMax.toLocaleString('en')}
-                        </span>
-                      </div>
-                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-sm bg-black/40">
-                        <div
-                          className={`h-full transition-all duration-300 ${
-                            quest.cur >= quest.target ? 'bg-emerald-400' : 'bg-amber-400'
-                          }`}
-                          style={{ width: `${questPct}%` }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="cardSection isTight profileGrow">
-                <div className="cardSecHead">
-                  <span>📜 กระบวนท่าประจำสาย ({unlockedSkillCount}/5)</span>
-                  <span className="cardSecMeta">ปลดล็อคตามเลเวล</span>
-                </div>
-                <div className="profileSkillList">
-                  {skills.map((sk, idx) => {
-                    const unlocked = isSkillUnlocked(idx);
-                    const activeCd = idx > 0 && v.skCds ? Math.ceil(v.skCds[idx - 1] || 0) : 0;
-                    const slotLabel =
-                      sk.slot === 'passive'
-                        ? 'ติดตัว'
-                        : sk.slot === 'ult'
-                        ? 'อันติ'
-                        : `สกิล ${sk.badge}`;
-                    const stateTxt = !unlocked
-                      ? `🔒 Lv.${sk.unlockLv}`
-                      : activeCd > 0
-                      ? `⏳ ${activeCd}วิ`
-                      : sk.cd > 0
-                      ? `✓ คูลดาวน์ ${sk.cd}วิ`
-                      : '✓ ทำงานอัตโนมัติ';
-
-                    return (
-                      <div
-                        key={sk.slot}
-                        className={`profileSkillRow${unlocked ? ' on' : ' locked'}${
-                          sk.slot === 'ult' ? ' isUlt' : ''
-                        }`}
-                      >
-                        <div className="profileSkillTop">
-                          <span className="profileSkillName">
-                            <span className="profileSkillIc">{sk.icon}</span>
-                            <b>{sk.name}</b>
-                            <small className="profileSkillTag">{slotLabel}</small>
-                          </span>
-                          <span className={`profileSkillState${unlocked ? ' on' : ''}`}>{stateTxt}</span>
-                        </div>
-                        <div className="profileSkillDesc">{sk.desc}</div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {/* Right Column: Gear Vault Summary + Equipped Weapon + 4 Drop Armor Slots */}
-            <div className="profileCol">
-              <div className="profileMatBar isTopBar" title="คลังยุทธภัณฑ์และปุ่มจัดชุดดีสุดอัตโนมัติ">
-                <div className="profileMatNums">
-                  <span>
-                    🪙 <b>{fmtCompact(gems)}</b>
-                  </span>
-                  <span>
-                    🔮 <b>{fmtCompact(matEs)}</b>
-                  </span>
-                  <span>
-                    🎒 <b>{invAll.length}</b> ชิ้น
-                  </span>
-                </div>
-                <div className="profileSecBtns">
-                  <button
-                    type="button"
-                    className={`btn sm profileHeadActBtn${hasAnyBetterGear ? ' isUp' : ' sec'}`}
-                    disabled={invAll.length === 0}
-                    title="สวมใส่อาวุธและชุดเกราะที่ดีที่สุดจากคลังให้ศิษย์คนนี้ทันที"
-                    onClick={() => {
-                      engine.autoEquip(vsIdx);
-                      onRefresh();
-                    }}
-                  >
-                    🎒 จัดชุดดีสุด
-                  </button>
-                  <button
-                    type="button"
-                    className="btn sec sm profileHeadActBtn"
-                    title="เปิดคลังยุทธภัณฑ์รวมทั้งอาวุธและชุดเกราะ"
-                    onClick={() => onOpenGearPicker('all', 'vault')}
-                  >
-                    🛍️ คลัง
-                  </button>
-                </div>
-              </div>
-
-              {/* Dedicated Weapon Slot Card */}
-              <div
-                className="cardSection isTight profileWeaponCard"
-                style={{ '--rar-color': weaponBc } as CSSProperties}
-              >
-                <div className="cardSecHead">
-                  <span className="profileWeaponSecTitle">
-                    🗡️ อาวุธประจำกาย
-                    <small className="profileWeaponPow">💠 {weaponScore.toLocaleString('en')}</small>
-                  </span>
-                  <div className="profileSecBtns">
-                    <button
-                      type="button"
-                      className={`btn sm profileHeadActBtn${hasBetterWeaponInBag ? ' isUp' : ' sec'}`}
-                      title={
-                        d.ln < 0
-                          ? `คลังอาวุธ (ปลุกสาย Lv.10 ก่อนจึงจะเปลี่ยนอาวุธจากคลังได้)`
-                          : `เปิดคลังอาวุธ (ตรงสาย ${matchingBagWeapons.length} / ทั้งหมด ${bagWeapons.length} ชิ้น)`
-                      }
-                      onClick={() => onOpenGearPicker('weapon', 'vault')}
-                    >
-                      {hasBetterWeaponInBag
-                        ? `▲ เปลี่ยน (${matchingBagWeapons.length})`
-                        : `เปลี่ยน (${matchingBagWeapons.length})`}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn sec sm profileHeadActBtn"
-                      title="เปิดหอหลอมเพื่อสุ่มอาวุธใหม่"
-                      onClick={() => onOpenGearPicker('weapon', 'forge')}
-                    >
-                      🎲 สุ่มอาวุธ
-                    </button>
-                  </div>
-                </div>
-
-                <div className="profileWeaponBox">
-                  <div className="pacHead">
-                    <GearArtwork
-                      item={inspectedWeapon}
-                      slot="weapon"
-                      ln={d.ln}
-                      className="isArmorCard"
-                    />
-                    <div className="pacTitleWrap">
-                      <div className="pacNameLine">
-                        <span className="profileGearSlotLbl">อาวุธ</span>
-                        <b style={{ color: weaponBc }}>{inspectedWeapon.name}</b>
-                      </div>
-                      <div className="pacMetaLine">
-                        <span className="profileGearLv">Lv.{inspectedWeapon.lv || 1}</span>
-                        <span className="profileGearRar" style={{ color: weaponBc }}>
-                          [{GEAR_RARITY_NAME[inspectedWeapon.rarity]}]
-                        </span>
-                        <span className="profileWeaponChip">{weaponSlotLnLabel}</span>
-                        {weaponEl && (
-                          <span
-                            className="profileWeaponChip isElement"
-                            style={{
-                              borderColor: weaponEl.primary,
-                              color: weaponEl.core,
-                            }}
-                          >
-                            {weaponEl.glyph} {weaponEl.name} · {weaponEl.bonusText}
-                          </span>
-                        )}
-                        {d.st === 'raid' && v.av2 && (
-                          <span className="profileWeaponChip isCharge">
-                            {v.av2.chargeHold
-                              ? `⏳ ชาร์จ ${Math.round(
-                                  Math.max(
-                                    0,
-                                    Math.min(1, (v.av2.chargeT || 0) / Math.max(0.1, v.av2.chargeDur || 3.4))
-                                  ) * 100
-                                )}%`
-                              : `⚡ ${v.av2.chg || 0}/${atkSpeed.chargeStacks}`}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div
-                      className="pacFixedWeaponTag"
-                      title="อาวุธมีเลเวลคงที่ อัปเกรดไม่ได้ ต้องล่ามอนสเตอร์หรือสุ่มหาดรอปใหม่"
-                    >
-                      <span>🔒 เลเวลคงที่</span>
-                      <small>หาดรอปใหม่</small>
-                    </div>
-                  </div>
-
-                  <div className="pacStats">{renderStatChips(inspectedWeapon.stats, true)}</div>
-                </div>
-
-                <div className="profileWeaponCombat">
-                  <div className="profileWeaponMove">
-                    <span className="profileWeaponMoveLbl">🗡️ {weaponProfile.label}</span>
-                    <span className="profileWeaponMoveDesc">{weaponProfile.normalDesc}</span>
-                  </div>
-                  <div className="profileWeaponMove isSpecial">
-                    <span className="profileWeaponMoveLbl">
-                      {weaponProfile.specialAttack.icon} ชาร์จ {atkSpeed.chargeStacks} ที ·{' '}
-                      {weaponProfile.specialAttack.name}
-                    </span>
-                    <span className="profileWeaponMoveDesc">{weaponProfile.specialAttack.desc}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* 4 Drop Armor Slots */}
-              <div className="cardSection isTight profileGrow">
-                <div className="cardSecHead">
-                  <span>🔰 ชุดเกราะดรอป (4 ช่อง)</span>
-                  <span className="cardSecMeta">เลเวลคงที่ · สวมได้ทุกสาย</span>
-                </div>
-
-                <div className="profileArmorGrid">
-                  {armorSlots.map((sl) => {
-                    const it = d.eq![sl]!;
-                    const bc = GEAR_RARITY_COLOR[it.rarity];
-                    const armorEl = it.element ? FORGE_ELEMENT_MAP[it.element] : null;
-                    const bagCount = invAll.filter((w) => w.slot === sl).length;
-                    const hasBetter = hasBetterSlotInBag(sl);
-
-                    return (
-                      <div
-                        key={sl}
-                        className="profileArmorCard"
-                        style={{ '--rar-color': bc } as CSSProperties}
-                      >
-                        <div className="pacHead">
-                          <GearArtwork
-                            item={it}
-                            slot={sl}
-                            ln={d.ln}
-                            className="isArmorCard"
-                          />
-                          <div className="pacTitleWrap">
-                            <div className="pacNameLine">
-                              <span className="profileGearSlotLbl">{GEAR_SLOT_SHORT[sl]}</span>
-                              <b style={{ color: bc }}>{it.name}</b>
-                            </div>
-                            <div className="pacMetaLine">
-                              <span className="profileGearLv">Lv.{it.lv || 1}</span>
-                              <span className="profileGearRar" style={{ color: bc }}>
-                                [{GEAR_RARITY_NAME[it.rarity]}]
-                              </span>
-                              {armorEl && (
-                                <span
-                                  className="profileWeaponChip isElement"
-                                  style={{
-                                    borderColor: armorEl.primary,
-                                    color: armorEl.core,
-                                  }}
-                                >
-                                  {armorEl.glyph} {armorEl.name}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="pacArmorTop">
-                            <span
-                              className="pacFixedArmorHint"
-                              title="ชุดเกราะมีเลเวลคงที่ อัปเกรดไม่ได้ ต้องล่าดรอปชิ้นใหม่จากมอนสเตอร์"
                             >
-                              🔒 คงที่
+                              <span>{lbl}</span>
+                              <b>
+                                {Math.round(stats[idx]).toLocaleString('en')}
+                                {bonus[idx] > 0 && (
+                                  <small className="statPlus">+{fmtCompact(bonus[idx])}</small>
+                                )}
+                                {sBonus[idx] > 0 && (
+                                  <small className="statPlus isSkin" title="โบนัสจากสกินสายนี้">
+                                    +{fmtCompact(sBonus[idx])}
+                                  </small>
+                                )}
+                              </b>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="profileTempoStrip">
+                          <div className="profileTempoCell" title="ความเร็วโจมตีขึ้นอยู่กับอาวุธและสายพลัง">
+                            <span>⏱️ ความเร็วโจมตี</span>
+                            <b>
+                              {atkSpeed.hitsPerSec.toFixed(2)} ครั้ง/วิ <small>({atkSpeed.tierLabel})</small>
+                            </b>
+                          </div>
+                          <div className="profileTempoCell">
+                            <span>💠 พลังอุปกรณ์รวม</span>
+                            <b>{totalGearScore.toLocaleString('en')}</b>
+                          </div>
+                        </div>
+                        {d.ln >= 0 && (
+                          <div className={`profileSkinBonusBar${skinBonusInfo.hasBonus ? ' isActive' : ''}`}>
+                            <span>🎨 โบนัสสกินสายนี้:</span>
+                            <b>
+                              {skinBonusInfo.hasBonus
+                                ? formatTotalSkinBonusSummary(skinBonusInfo.totalRates)
+                                : 'ชุดดั้งเดิม (+0%)'}
+                            </b>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="cardSection isTight">
+                        <div className="cardSecHead">
+                          <span>☯️ สายพลัง &amp; ภารกิจประจำตัว</span>
+                          {d.ln < 0 && (
+                            <span className="cardSecMeta" style={{ color: '#ffd875' }}>
+                              ปลุกที่ Lv.10 ({Math.min(10, d.lv)}/10)
                             </span>
-                            <button
-                              type="button"
-                              className={`btn sm profileGearBtn${hasBetter ? ' isUp' : ' sec'}`}
-                              title={`เปิดคลัง${GEAR_SLOT_SHORT[sl]} (มีในคลัง ${bagCount} ชิ้น)`}
-                              onClick={() => onOpenGearPicker(sl, 'vault')}
-                            >
-                              {hasBetter ? `▲ เปลี่ยน (${bagCount})` : `เปลี่ยน (${bagCount})`}
-                            </button>
+                          )}
+                        </div>
+                        <div className="profileInfoRows">
+                          <div className="profileInfoItem">
+                            <div className="profileInfoText">{LND[d.ln] ?? LND[-1]}</div>
+                          </div>
+
+                          {d.ln === 5 && (
+                            <div className="profileInfoItem isAccent">
+                              <div className="profileInfoLbl">🔧 โบนัสสายช่างทั้งสำนัก</div>
+                              <div className="profileInfoText">
+                                มีสายช่างในทีม {stewardTeamCount} คน · เร่งความเร็วก่อสร้างสำนัก +{sectBuildBonusPct}%
+                              </div>
+                            </div>
+                          )}
+
+                          {(() => {
+                            const houseBld = engine.sect.getDiscipleHouse(d);
+                            const houseLv = Math.max(1, Math.min(5, houseBld?.l || d.house?.lv || 1));
+                            const nextTargetLv = Math.min(
+                              5,
+                              1 + Math.floor(d.lv / 5) + ((d.t || 0) > 0 ? 1 : 0)
+                            );
+                            return (
+                              <div className="profileInfoItem">
+                                <div className="profileInfoLbl">
+                                  🏡 เรือนพักส่วนตัว {d.house?.built ? `Lv.${houseLv}/5` : '(กำลังสร้างเอง)'}
+                                </div>
+                                <div className="profileInfoText">
+                                  {d.houseUp
+                                    ? `🔨 กำลังเก็บไม้/หินอัปเกรดเป็น Lv.${d.houseUp.targetLv} อัตโนมัติ`
+                                    : !d.house?.built
+                                    ? 'ศิษย์จะเก็บไม้และหินไปสร้างเรือนส่วนตัวของตัวเองอัตโนมัติ'
+                                    : houseLv >= 5
+                                    ? `✨ อัปเกรดถึงขั้นสูงสุดแล้ว · ฟื้นฟู HP ในสำนัก +${(houseLv - 1) * 12}%`
+                                    : `ฟื้นฟู HP ในสำนัก +${(houseLv - 1) * 12}% · ${
+                                        nextTargetLv > houseLv
+                                          ? `กำลังเตรียมเก็บของอัปเป็น Lv.${houseLv + 1}`
+                                          : `จะเก็บของอัป Lv.${houseLv + 1} เองเมื่อถึง Lv.${Math.max(1, houseLv * 5)}`
+                                      }`}
+                                </div>
+                              </div>
+                            );
+                          })()}
+
+                          <div className="profileInfoItem isAccent">
+                            <div className="profileInfoLbl flex items-center justify-between gap-2">
+                              <span>📜 ภารกิจส่วนตัวเลื่อนสู่ Lv.{d.lv + 1}</span>
+                              <span className="text-amber-200 font-semibold">
+                                {quest.cur >= quest.target ? '✅ สำเร็จ' : `${questPct}%`}
+                              </span>
+                            </div>
+                            <div className="profileInfoText">
+                              {quest.icon} {quest.title} ({Math.floor(quest.cur).toLocaleString('en')} /{' '}
+                              {quest.target.toLocaleString('en')})
+                              <div className="mt-1 flex items-center justify-between text-xs opacity-80">
+                                <span>ตบะ EXP</span>
+                                <span>
+                                  {Math.floor(d.ex).toLocaleString('en')} / {xpMax.toLocaleString('en')}
+                                </span>
+                              </div>
+                              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-sm bg-black/40">
+                                <div
+                                  className={`h-full transition-all duration-300 ${
+                                    quest.cur >= quest.target ? 'bg-emerald-400' : 'bg-amber-400'
+                                  }`}
+                                  style={{ width: `${questPct}%` }}
+                                />
+                              </div>
+                            </div>
                           </div>
                         </div>
-
-                        <div className="pacStats">{renderStatChips(it.stats, true)}</div>
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
 
-        <div className="cardFoot profileFoot">
-          <button
-            type="button"
-            className="btn sm"
-            disabled={isMaxTier || !lvReady}
-            title={
-              isMaxTier
-                ? 'ทะลวงถึงขั้นสูงสุดแล้ว'
-                : !lvReady
-                ? `ต้องถึง Lv.${needLv} ก่อนจึงจะทะลวงขั้นได้`
-                : `ทะลวงขั้น (${cost}🪙)`
-            }
-            onClick={() => {
-              engine.pillDisciple(vsIdx);
-              onRefresh();
-            }}
-          >
-            {isMaxTier ? '✨ สูงสุด' : lvReady ? `💊 ทะลวง ${cost}🪙` : `💊 Lv.${needLv}`}
-          </button>
-          <button
-            type="button"
-            className="btn sec sm"
-            onClick={() => {
-              engine.viewDiscipleInScene(vsIdx);
-              onClose();
-            }}
-          >
-            👁️ ดู 3D
-          </button>
-          <button
-            type="button"
-            className="btn sec sm"
-            style={!canAsc ? { opacity: 0.48 } : undefined}
-            title={
-              canAsc
-                ? 'ส่งศิษย์จุติสู่สุสานเซียน เพื่อรับโบนัส EXP +6% และ DMG +4% ทั้งสำนัก'
-                : `ต้องถึงขั้น ${TN[2]} และใช้หินวิญญาณ 10 🔮 เพื่อจุติ`
-            }
-            onClick={() => {
-              if (engine.ascendDisciple(vsIdx)) onBackToRoster();
-            }}
-          >
-            ⛩️ จุติ
-          </button>
-          <button type="button" className="btn sec sm" onClick={onBackToRoster}>
-            ◀ ทำเนียบ
-          </button>
-          <button type="button" className="btn sec sm" onClick={onClose}>
-            ปิด
-          </button>
-        </div>
+                      <div className="cardSection isTight profileGrow">
+                        <div className="cardSecHead">
+                          <span>📜 กระบวนท่าประจำสาย ({unlockedSkillCount}/5)</span>
+                          <span className="cardSecMeta">ปลดล็อคตามเลเวล</span>
+                        </div>
+                        <div className="profileSkillList">
+                          {skills.map((sk, idx) => {
+                            const unlocked = isSkillUnlocked(idx);
+                            const activeCd = idx > 0 && v.skCds ? Math.ceil(v.skCds[idx - 1] || 0) : 0;
+                            const slotLabel =
+                              sk.slot === 'passive'
+                                ? 'ติดตัว'
+                                : sk.slot === 'ult'
+                                ? 'อันติ'
+                                : `สกิล ${sk.badge}`;
+                            const stateTxt = !unlocked
+                              ? `🔒 Lv.${sk.unlockLv}`
+                              : activeCd > 0
+                              ? `⏳ ${activeCd}วิ`
+                              : sk.cd > 0
+                              ? `✓ คูลดาวน์ ${sk.cd}วิ`
+                              : '✓ ทำงานอัตโนมัติ';
+
+                            return (
+                              <div
+                                key={sk.slot}
+                                className={`profileSkillRow${unlocked ? ' on' : ' locked'}${
+                                  sk.slot === 'ult' ? ' isUlt' : ''
+                                }`}
+                              >
+                                <div className="profileSkillTop">
+                                  <span className="profileSkillName">
+                                    <span className="profileSkillIc">{sk.icon}</span>
+                                    <b>{sk.name}</b>
+                                    <small className="profileSkillTag">{slotLabel}</small>
+                                  </span>
+                                  <span className={`profileSkillState${unlocked ? ' on' : ''}`}>
+                                    {stateTxt}
+                                  </span>
+                                </div>
+                                <div className="profileSkillDesc">{sk.desc}</div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Right Column: Equipped Weapon + 4 Drop Armor Slots */}
+                    <div className="profileCol isGearCol">
+                      {/* Dedicated Weapon Slot Card */}
+                      <div
+                        className="cardSection isTight profileWeaponCard"
+                        style={{ '--rar-color': weaponBc } as CSSProperties}
+                      >
+                        <div className="cardSecHead">
+                          <span className="profileWeaponSecTitle">
+                            🗡️ อาวุธประจำกาย
+                            <small className="profileWeaponPow">💠 {weaponScore.toLocaleString('en')}</small>
+                          </span>
+                          <span className="cardSecMeta">ดรอป &amp; สวมอัตโนมัติ</span>
+                        </div>
+
+                        <div className="profileWeaponBox">
+                          <div className="pacHead">
+                            <GearArtwork
+                              item={inspectedWeapon}
+                              slot="weapon"
+                              ln={d.ln}
+                              className="isArmorCard"
+                            />
+                            <div className="pacTitleWrap">
+                              <div className="pacNameLine">
+                                <span className="profileGearSlotLbl">อาวุธ</span>
+                                <b style={{ color: weaponBc }}>{inspectedWeapon.name}</b>
+                              </div>
+                              <div className="pacMetaLine">
+                                <span className="profileGearLv">Lv.{inspectedWeapon.lv || 1}</span>
+                                <span className="profileGearRar" style={{ color: weaponBc }}>
+                                  [{GEAR_RARITY_NAME[inspectedWeapon.rarity]}]
+                                </span>
+                                <span className="profileWeaponChip">{weaponSlotLnLabel}</span>
+                                {weaponEl && (
+                                  <span
+                                    className="profileWeaponChip isElement"
+                                    style={{
+                                      borderColor: weaponEl.primary,
+                                      color: weaponEl.core,
+                                    }}
+                                  >
+                                    {weaponEl.glyph} {weaponEl.name} · {weaponEl.bonusText}
+                                  </span>
+                                )}
+                                {d.st === 'raid' && v.av2 && (
+                                  <span className="profileWeaponChip isCharge">
+                                    {v.av2.chargeHold
+                                      ? `⏳ ชาร์จ ${Math.round(
+                                          Math.max(
+                                            0,
+                                            Math.min(1, (v.av2.chargeT || 0) / Math.max(0.1, v.av2.chargeDur || 3.4))
+                                          ) * 100
+                                        )}%`
+                                      : `⚡ ${v.av2.chg || 0}/${atkSpeed.chargeStacks}`}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div
+                              className="pacFixedWeaponTag"
+                              title="อาวุธดรอปจากมอนสเตอร์และสวมใส่อัตโนมัติเมื่อแกร่งกว่าเดิม"
+                            >
+                              <span>⚔️ อัตโนมัติ</span>
+                              <small>ดรอปใช้เอง</small>
+                            </div>
+                          </div>
+
+                          <div className="pacStats">{renderStatChips(inspectedWeapon.stats, true)}</div>
+                        </div>
+
+                        <div className="profileWeaponCombat">
+                          <div className="profileWeaponMove">
+                            <span className="profileWeaponMoveLbl">🗡️ {weaponProfile.label}</span>
+                            <span className="profileWeaponMoveDesc">{weaponProfile.normalDesc}</span>
+                          </div>
+                          <div className="profileWeaponMove isSpecial">
+                            <span className="profileWeaponMoveLbl">
+                              {weaponProfile.specialAttack.icon} ชาร์จ {atkSpeed.chargeStacks} ที ·{' '}
+                              {weaponProfile.specialAttack.name}
+                            </span>
+                            <span className="profileWeaponMoveDesc">
+                              {weaponProfile.specialAttack.desc}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 4 Drop Armor Slots */}
+                      <div className="cardSection isTight profileGrow">
+                        <div className="cardSecHead">
+                          <span>🔰 ชุดเกราะดรอป (4 ช่อง)</span>
+                          <span className="cardSecMeta">หาดรอป &amp; ใส่ดีสุดอัตโนมัติ</span>
+                        </div>
+
+                        <div className="profileArmorGrid">
+                          {armorSlots.map((sl) => {
+                            const it = d.eq![sl]!;
+                            const bc = GEAR_RARITY_COLOR[it.rarity];
+                            const armorEl = it.element ? FORGE_ELEMENT_MAP[it.element] : null;
+
+                            return (
+                              <div
+                                key={sl}
+                                className="profileArmorCard"
+                                style={{ '--rar-color': bc } as CSSProperties}
+                              >
+                                <div className="pacHead">
+                                  <GearArtwork
+                                    item={it}
+                                    slot={sl}
+                                    ln={d.ln}
+                                    className="isArmorCard"
+                                  />
+                                  <div className="pacTitleWrap">
+                                    <div className="pacNameLine">
+                                      <span className="profileGearSlotLbl">{GEAR_SLOT_SHORT[sl]}</span>
+                                      <b style={{ color: bc }}>{it.name}</b>
+                                    </div>
+                                    <div className="pacMetaLine">
+                                      <span className="profileGearLv">Lv.{it.lv || 1}</span>
+                                      <span className="profileGearRar" style={{ color: bc }}>
+                                        [{GEAR_RARITY_NAME[it.rarity]}]
+                                      </span>
+                                      {armorEl && (
+                                        <span
+                                          className="profileWeaponChip isElement"
+                                          style={{
+                                            borderColor: armorEl.primary,
+                                            color: armorEl.core,
+                                          }}
+                                        >
+                                          {armorEl.glyph} {armorEl.name}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="pacArmorTop">
+                                    <span
+                                      className="pacFixedArmorHint"
+                                      title="ชุดเกราะดรอปจากมอนสเตอร์และเปลี่ยนใส่ชิ้นที่แกร่งกว่าให้อัตโนมัติ"
+                                    >
+                                      ⚔️ อัตโนมัติ
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div className="pacStats">{renderStatChips(it.stats, true)}</div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="cardFoot profileFoot">
+                {switchOpen && d.ln >= 0 && switchCost && switchCheck ? (
+                  <>
+                    <button
+                      type="button"
+                      className={`btn sm${switchCheck.ok && canAffordSwitch ? '' : ' sec'}`}
+                      disabled={!switchCheck.ok || !canAffordSwitch}
+                      onClick={() => {
+                        if (engine.changeDiscipleLineage(vsIdx, safeTarget)) {
+                          setSwitchOpen(false);
+                          onRefresh();
+                          onClose();
+                        }
+                      }}
+                    >
+                      ✅ ยืนยันเปลี่ยนเป็น {LN[safeTarget].i}{' '}
+                      {LN[safeTarget].n.replace('สาย', '')} ({switchCost.gems}🪙+{switchCost.es}🔮)
+                    </button>
+                    <button
+                      type="button"
+                      className="btn sec sm"
+                      onClick={() => setSwitchOpen(false)}
+                    >
+                      ยกเลิก
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="btn sm"
+                      disabled={isMaxTier || !lvReady}
+                      title={
+                        isMaxTier
+                          ? 'ทะลวงถึงขั้นสูงสุดแล้ว'
+                          : !lvReady
+                          ? `ต้องถึง Lv.${needLv} ก่อนจึงจะทะลวงขั้นได้`
+                          : `ทะลวงขั้น (${cost}🪙)`
+                      }
+                      onClick={() => {
+                        engine.pillDisciple(vsIdx);
+                        onRefresh();
+                      }}
+                    >
+                      {isMaxTier ? '✨ สูงสุด' : lvReady ? `💊 ทะลวง ${cost}🪙` : `💊 Lv.${needLv}`}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn sec sm"
+                      onClick={() => {
+                        engine.viewDiscipleInScene(vsIdx);
+                        onClose();
+                      }}
+                    >
+                      👁️ ดู 3D
+                    </button>
+                    <button
+                      type="button"
+                      className="btn sec sm"
+                      style={!canAsc ? { opacity: 0.48 } : undefined}
+                      title={
+                        canAsc
+                          ? 'ส่งศิษย์จุติสู่สุสานเซียน เพื่อรับโบนัส EXP +6% และ DMG +4% ทั้งสำนัก'
+                          : `ต้องถึงขั้น ${TN[2]} และใช้หินวิญญาณ 10 🔮 เพื่อจุติ`
+                      }
+                      onClick={() => {
+                        if (engine.ascendDisciple(vsIdx)) onBackToRoster();
+                      }}
+                    >
+                      ⛩️ จุติ
+                    </button>
+                    <button type="button" className="btn sec sm" onClick={onBackToRoster}>
+                      ◀ ทำเนียบ
+                    </button>
+                    <button type="button" className="btn sec sm" onClick={onClose}>
+                      ปิด
+                    </button>
+                  </>
+                )}
+              </div>
+            </>
+          );
+        })()}
       </div>
     </div>
   );
@@ -1552,10 +1568,7 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
               {engine.sect.crf() > 0.005 ? ` · ⚒️ สร้างไว ×${(1 + engine.sect.crf()).toFixed(2)}` : ''}
             </span>
           </div>
-        </div>
-
-        <div className="cardBody bldModalBody">
-          <div className="bldStatusBar">
+          <div className="bldStatusBar isPinned">
             <div className="bldStatusRow">
               <div className="bldStatusInfo">
                 {activeBuild ? (
@@ -1578,7 +1591,7 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
                         ? nextPlan.ready
                           ? 'พร้อมสร้าง'
                           : `สะสม ${Math.round(nextPlan.readiness * 100)}%`
-                        : 'ก่อสร้างอัตโนมัติ: ปิด (กดเปิดที่ปุ่มขวาได้ทันที)'}
+                        : 'ก่อสร้างอัตโนมัติ: ปิด'}
                     </span>
                   </>
                 ) : (
@@ -1595,7 +1608,7 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
                     onRefresh();
                   }}
                 >
-                  {autoBuild ? '🤖 สร้างอัตโนมัติ: เปิด' : '🤖 สร้างอัตโนมัติ: ปิด'}
+                  {autoBuild ? '🤖 อัตโนมัติ: เปิด' : '🤖 อัตโนมัติ: ปิด'}
                 </button>
               </div>
             </div>
@@ -1647,7 +1660,9 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
               </div>
             )}
           </div>
+        </div>
 
+        <div className="cardBody bldModalBody">
           <div className="bldGrid">
             {NB_ORDER.map((t) => {
               const lv = engine.sect.BL(t);
@@ -1770,12 +1785,14 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
 interface MasterDetailModalProps {
   engine: SkySectEngine;
   eraText: string;
+  onOpenSkins?: () => void;
   onClose: () => void;
 }
 
 export function MasterDetailModal({
   engine,
   eraText,
+  onOpenSkins,
   onClose,
 }: MasterDetailModalProps) {
   const mm = engine.sect.getMasterMeta();
@@ -1899,6 +1916,11 @@ export function MasterDetailModal({
         </div>
 
         <div className="cardFoot">
+          {onOpenSkins && (
+            <button type="button" className="btn sm" onClick={onOpenSkins}>
+              🎨 ตั้งค่าสกินสำนัก
+            </button>
+          )}
           <button type="button" className="btn sec sm" onClick={onClose}>
             ปิดตำหนัก
           </button>

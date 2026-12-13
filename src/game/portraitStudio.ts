@@ -22,6 +22,12 @@ import {
   dressAvatar,
   getLineageOutfitTheme,
 } from './models/characters';
+import {
+  getActiveCharSkin,
+  getActiveWeaponSkin,
+  getCharSkinDef,
+  getWeaponSkinDef,
+} from './skins';
 import type {
   AvatarRig,
   DiscipleData,
@@ -29,6 +35,7 @@ import type {
   ForgeElement,
   GearItem,
   GearSlot,
+  SectSkinState,
   VillagerEntity,
 } from '../types/game';
 
@@ -47,6 +54,15 @@ interface StudioContext {
 let studioCtx: StudioContext | null = null;
 let studioFailed = false;
 const renderCache = new Map<string, string>();
+let activePortraitSkins: SectSkinState | null = null;
+
+export function setActivePortraitSkins(skins?: SectSkinState | null): void {
+  activePortraitSkins = skins ?? null;
+}
+
+export function getActivePortraitSkins(): SectSkinState | null {
+  return activePortraitSkins;
+}
 
 const TMP_BOX = new THREE.Box3();
 const TMP_CENTER = new THREE.Vector3();
@@ -189,14 +205,36 @@ function toSlotVisual(it?: GearItem | null): EquippedSlotVisual | undefined {
   return it ? { rarity: it.rarity, element: it.element, fxColor: it.fxColor } : undefined;
 }
 
-export function getDisciplePortraitUrl(d: DiscipleData, vsIdx?: number): string | null {
+export function getDisciplePortraitUrl(
+  d: DiscipleData,
+  vsIdx?: number,
+  skinOverride?: { charSkinId?: string; weaponSkinId?: string }
+): string | null {
   const gender = d.g ?? (vsIdx != null && vsIdx >= 0 ? vsIdx % 2 : deterministicGender(d.name));
   const tier = Math.min(4, Math.max(0, d.t || 0));
-  const wStyle = d.eq?.weapon?.style ?? '';
-  const wPlus = d.eq?.weapon ? d.eq.weapon.rarity : 0;
-  const wFx =
-    d.eq?.weapon?.fxColor ??
-    (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined);
+  const charSkin =
+    d.ln >= 0
+      ? (skinOverride?.charSkinId
+          ? getCharSkinDef(skinOverride.charSkinId)
+          : getActiveCharSkin(activePortraitSkins, d.ln))
+      : undefined;
+  const wpnSkin =
+    d.ln >= 0
+      ? (skinOverride?.weaponSkinId
+          ? getWeaponSkinDef(skinOverride.weaponSkinId)
+          : getActiveWeaponSkin(activePortraitSkins, d.ln))
+      : undefined;
+
+  const wStyle = wpnSkin?.style ?? d.eq?.weapon?.style ?? '';
+  const wPlus = wpnSkin
+    ? Math.max(d.eq?.weapon?.rarity ?? 0, wpnSkin.rarity)
+    : d.eq?.weapon
+    ? d.eq.weapon.rarity
+    : 0;
+  const wFx = wpnSkin
+    ? wpnSkin.fxColor
+    : d.eq?.weapon?.fxColor ??
+      (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined);
   const eqSig = [
     slotVisKey(d.eq?.weapon),
     slotVisKey(d.eq?.helm),
@@ -204,7 +242,7 @@ export function getDisciplePortraitUrl(d: DiscipleData, vsIdx?: number): string 
     slotVisKey(d.eq?.boots),
     slotVisKey(d.eq?.bracelet),
   ].join('|');
-  const key = `d|g=${gender}|t=${tier}|ln=${d.ln}|eq=${eqSig}`;
+  const key = `d|g=${gender}|t=${tier}|ln=${d.ln}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}`;
 
   const hit = renderCache.get(key);
   if (hit) return hit;
@@ -217,6 +255,7 @@ export function getDisciplePortraitUrl(d: DiscipleData, vsIdx?: number): string 
     w: tier,
     a: tier,
     ln: d.ln,
+    charSkinId: charSkin?.id,
     wStyle: wStyle || undefined,
     wFxColor: wFx,
     plus: wPlus,
@@ -250,18 +289,44 @@ export function getDisciplePortraitUrl(d: DiscipleData, vsIdx?: number): string 
   rig.grp.updateMatrixWorld(true);
 
   const rimHex =
-    d.ln >= 0
+    charSkin?.haloCol ??
+    (d.ln >= 0
       ? [0x60d8ff, 0xffaa44, 0xc878ff, 0x60f0a0, 0xffe066, 0xf59e0b][d.ln] ?? 0xffcf70
-      : [0xd8c8a8, 0x5ae07a, 0x4ab0ff, 0xc97aff, 0xffd23a][tier] ?? 0xffcf70;
+      : [0xd8c8a8, 0x5ae07a, 0x4ab0ff, 0xc97aff, 0xffd23a][tier] ?? 0xffcf70);
 
-  const isAscended = tier >= 4;
-  const targetY = isAscended ? 1.21 : 1.15;
+  const isAscended = tier >= 4 || (charSkin?.rarity ?? 0) >= 3;
+  const targetY = isAscended ? 1.2 : 1.15;
   const camPos: [number, number, number] = isAscended
     ? [0.42, 1.31, 1.44]
     : [0.38, 1.24, 1.22];
 
   const url = captureSnapshot(rimHex, camPos, [0, targetY, 0]);
   return url ? rememberCache(key, url) : null;
+}
+
+export function getSkinPreviewPortraitUrl(opts: {
+  ln: number;
+  charSkinId?: string;
+  weaponSkinId?: string;
+  gender?: number;
+  tier?: number;
+}): string | null {
+  const synth: DiscipleData = {
+    name: `ln_${opts.ln}`,
+    lv: 20,
+    ex: 0,
+    t: opts.tier ?? 2,
+    ln: opts.ln,
+    s: [100, 10, 10, 10, 10, 10],
+    hp: 100,
+    st: 'home',
+    isl: 0,
+    g: opts.gender ?? 0,
+  };
+  return getDisciplePortraitUrl(synth, undefined, {
+    charSkinId: opts.charSkinId,
+    weaponSkinId: opts.weaponSkinId,
+  });
 }
 
 export function getVillagerPortraitUrl(v: VillagerEntity, villagerIdx = 0): string | null {

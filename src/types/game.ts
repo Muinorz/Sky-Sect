@@ -253,6 +253,8 @@ export interface AvatarRig {
   ln?: number;
   wStyle?: string;
   wFxColor?: number;
+  charSkinId?: string;
+  skinKey?: string;
   eqHelm?: EquippedSlotVisual;
   eqArmor?: EquippedSlotVisual;
   eqBoots?: EquippedSlotVisual;
@@ -601,6 +603,33 @@ export interface SectState {
   recruit?: RecruitBoardState;
   forge?: ForgeAltarState;
   tower?: EndlessTowerState;
+  skins?: SectSkinState;
+}
+
+export type SkinKind = 'char' | 'weapon';
+
+export interface SectSkinState {
+  unlockedCharSkins: string[];
+  unlockedWeaponSkins: string[];
+  equippedCharSkinByLineage: Record<number, string>;
+  equippedWeaponSkinByLineage: Record<number, string>;
+  pity: number;
+  totalPulls?: number;
+}
+
+export interface SkinPullResultItem {
+  kind: SkinKind;
+  id: string;
+  ln: number;
+  name: string;
+  rarity: 0 | 1 | 2 | 3;
+  icon: string;
+  isNew: boolean;
+  isDuplicate: boolean;
+  refundCoins: number;
+  refundEs: number;
+  style?: string;
+  fxColor?: number;
 }
 
 export interface SaveData {

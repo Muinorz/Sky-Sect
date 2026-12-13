@@ -1,5 +1,6 @@
 import { LINEAGE_CADENCE, LINEAGE_CHARGE_STACKS, LINEAGE_MOVE_SPD, LN, RH } from './constants';
-import type { DiscipleData, ForgeElement, ForgeMold, GearItem, GearSlot, SealTier, WeaponAnimGroup } from '../types/game';
+import { getActiveSectSkins, getLineageEquippedSkinBonus } from './skins';
+import type { DiscipleData, ForgeElement, ForgeMold, GearItem, GearSlot, SealTier, SectSkinState, WeaponAnimGroup } from '../types/game';
 
 export const GEAR_SLOTS: GearSlot[] = ['weapon', 'helm', 'armor', 'boots', 'bracelet'];
 export const ARMOR_SLOTS: Exclude<GearSlot, 'weapon'>[] = ['helm', 'armor', 'boots', 'bracelet'];
@@ -2569,9 +2570,22 @@ export function gearBonus(d: DiscipleData): number[] {
   return b;
 }
 
-export function effStats(d: DiscipleData): number[] {
+export function effStats(d: DiscipleData, skins?: SectSkinState | null): number[] {
   const b = gearBonus(d);
-  return d.s.map((v, k) => v + b[k]);
+  const basePlusGear = d.s.map((v, k) => v + b[k]);
+  if (d.ln < 0 || d.ln > 5) return basePlusGear;
+  const resolvedSkins = skins === undefined ? getActiveSectSkins() : skins;
+  const { totalArr } = getLineageEquippedSkinBonus(resolvedSkins, d.ln);
+  return basePlusGear.map((v, k) => {
+    const pct = totalArr[k] || 0;
+    return pct > 0 ? Math.round(v * (1 + pct)) : v;
+  });
+}
+
+export function skinStatBonus(d: DiscipleData, skins?: SectSkinState | null): number[] {
+  const b = gearBonus(d);
+  const total = effStats(d, skins);
+  return total.map((v, k) => Math.max(0, v - (d.s[k] + b[k])));
 }
 
 export interface AttackSpeedInfo {
