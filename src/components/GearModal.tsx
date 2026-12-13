@@ -575,22 +575,24 @@ export function GearModal({
                 : 'ยังไม่มีศิษย์เอกในสำนัก'}
             </span>
           ) : (
-            <select
-              className="cardDiscipleSelect"
-              aria-label="เลือกศิษย์ที่จะสวมใส่"
-              value={chosenVsIdx ?? ''}
-              onChange={(e) => {
-                const vIdx = Number(e.target.value);
-                setPickByItem((prev) => ({ ...prev, [it.id]: vIdx }));
-              }}
-            >
-              {eligible.map((x) => {
-                const matchEl = Boolean(
-                  it.sealed && it.element && LINEAGE_ARMOR_ELEMENT[x.d.ln] === it.element
-                );
-                return (
-                  <option key={x.vsIdx} value={x.vsIdx}>
-                    {x.d.ln >= 0 ? LN[x.d.ln].i : '👤'} {x.d.name || `ศิษย์ #${x.eid}`} ·{' '}
+            <label className="cardSelectField">
+              <span className="cardSelectLbl">เลือกศิษย์:</span>
+              <select
+                className="cardDiscipleSelect"
+                aria-label="เลือกศิษย์ที่จะสวมใส่"
+                value={chosenVsIdx ?? ''}
+                onChange={(e) => {
+                  const vIdx = Number(e.target.value);
+                  setPickByItem((prev) => ({ ...prev, [it.id]: vIdx }));
+                }}
+              >
+                {eligible.map((x) => {
+                  const matchEl = Boolean(
+                    it.sealed && it.element && LINEAGE_ARMOR_ELEMENT[x.d.ln] === it.element
+                  );
+                  return (
+                    <option key={x.vsIdx} value={x.vsIdx}>
+                      {x.d.ln >= 0 ? LN[x.d.ln].i : '👤'} {x.d.name || `ศิษย์ #${x.eid}`} ·{' '}
                       {it.sealed
                         ? matchEl
                           ? '✨ พ้องธาตุ! รอลุ้นระดับ'
@@ -602,16 +604,17 @@ export function GearModal({
                   );
                 })}
               </select>
-            )}
-          </div>
-          <div className="forgeGearBtns">
-            {eligible.length > 0 && chosenVsIdx != null && (
-              <button
-                type="button"
-                className="btn sm forgeMiniBtn"
-                onClick={() => handleEquip(it.id, chosenVsIdx)}
-              >
-                {it.sealed ? '🎴 ปลุก & สวมใส่' : 'สวมใส่'}
+            </label>
+          )}
+        </div>
+        <div className="forgeGearBtns">
+          {eligible.length > 0 && chosenVsIdx != null && (
+            <button
+              type="button"
+              className="btn sm forgeMiniBtn isPrimaryEquip"
+              onClick={() => handleEquip(it.id, chosenVsIdx)}
+            >
+              {it.sealed ? '🎴 ปลุก & สวมใส่' : '⚔️ สวมใส่'}
             </button>
           )}
           <button
@@ -619,7 +622,7 @@ export function GearModal({
             className="btn sec sm forgeMiniBtn"
             onClick={() => handleSalvage(it.id)}
           >
-            ขาย +{salvageVal}🪙
+            ♻️ ขาย +{salvageVal}🪙
           </button>
         </div>
       </div>
@@ -1378,82 +1381,92 @@ export function GearModal({
               onClick={(e) => e.stopPropagation()}
             >
               <div className="forgeResultHead">
-                <div className="forgeResultTitleWrap">
-                  <h3>
-                    🃏 ศาสตราที่หลอมได้ ({recentPull.length} กล่อง)
-                  </h3>
-                  <div className="forgeResultSummary">
-                    {targetD && (
-                      <>
-                        <span>เป้าหมาย: {targetD.name || `#${targetEid}`}</span>
+                <div className="forgeResultHeadTop">
+                  <div className="forgeResultTitleWrap">
+                    <div className="forgeResultTitleLine">
+                      <h3>🃏 ผลสุ่มศาสตรา ({recentPull.length} ชิ้น)</h3>
+                      <div className="forgeResultBalances">
+                        <span>🪙 {gems.toLocaleString('en')}</span>
                         <span aria-hidden="true">·</span>
-                      </>
-                    )}
-                    {summaryBadges.map((b, idx) => (
-                      <span key={b.label}>
-                        {idx > 0 && <span aria-hidden="true"> · </span>}
-                        <b style={{ color: b.color }}>{b.label}</b>
-                      </span>
-                    ))}
+                        <span>🔮 {ess.toLocaleString('en')}</span>
+                      </div>
+                    </div>
+                    <div className="forgeResultSummary">
+                      {targetD && (
+                        <>
+                          <span>เป้าหมาย: {targetD.name || `#${targetEid}`}</span>
+                          <span aria-hidden="true">·</span>
+                        </>
+                      )}
+                      {summaryBadges.map((b, idx) => (
+                        <span key={b.label}>
+                          {idx > 0 && <span aria-hidden="true"> · </span>}
+                          <b style={{ color: b.color }}>{b.label}</b>
+                        </span>
+                      ))}
+                    </div>
                   </div>
+
+                  <button
+                    type="button"
+                    className="forgeResultCloseBtn"
+                    aria-label="ปิดหน้าต่างผลสุ่ม"
+                    onClick={() => setShowResultModal(false)}
+                  >
+                    ✕
+                  </button>
                 </div>
 
-                <div className="forgeResultHeadActs">
-                  {eliteList.length > 0 && weaponInv.length > 0 && (
-                    <button
-                      type="button"
-                      className="forgeClearBtn isAccent"
-                      title="ปลุกพลังชิ้นที่ยังผนึกและสวมอาวุธที่ดีที่สุดให้ศิษย์อัตโนมัติ"
-                      onClick={() => {
-                        engine.autoAwakenAndEquipPull(targetV ? selectedVsIdx : null);
-                        const eqIds = new Set<string>();
-                        for (const v of engine.sect.el_()) {
-                          if (v.sx?.eq?.weapon) eqIds.add(v.sx.eq.weapon.id);
-                        }
-                        setHandledIds((prev) => {
-                          const next = { ...prev };
-                          for (const it of recentPull) {
-                            if (eqIds.has(it.id)) next[it.id] = 'equipped';
+                {((eliteList.length > 0 && weaponInv.length > 0) || weakerIds.length > 0) && (
+                  <div className="forgeResultHeadActs">
+                    {eliteList.length > 0 && weaponInv.length > 0 && (
+                      <button
+                        type="button"
+                        className="forgeClearBtn isAccent"
+                        title="สวมอาวุธที่ดีที่สุดจากคลังให้ศิษย์ที่เข้าคู่กันอัตโนมัติ"
+                        onClick={() => {
+                          engine.autoAwakenAndEquipPull(targetV ? selectedVsIdx : null);
+                          const eqIds = new Set<string>();
+                          for (const v of engine.sect.el_()) {
+                            if (v.sx?.eq?.weapon) eqIds.add(v.sx.eq.weapon.id);
                           }
-                          return next;
-                        });
-                        onRefresh();
-                      }}
-                    >
-                      🎒 ปลุกและใส่อาวุธดีสุดอัตโนมัติ
-                    </button>
-                  )}
-                  {weakerIds.length > 0 && (
-                    <button
-                      type="button"
-                      className="forgeClearBtn"
-                      title="ขายอาวุธจากรอบนี้ที่อ่อนกว่าชิ้นที่ศิษย์ถืออยู่หรือซ้ำที่อ่อนกว่า"
-                      onClick={() => {
-                        const res = engine.salvageWeakerPull(pullIds);
-                        if (res.count > 0) {
                           setHandledIds((prev) => {
                             const next = { ...prev };
-                            for (const id of weakerIds) {
-                              if (!next[id]) next[id] = 'salvaged';
+                            for (const it of recentPull) {
+                              if (eqIds.has(it.id)) next[it.id] = 'equipped';
                             }
                             return next;
                           });
                           onRefresh();
-                        }
-                      }}
-                    >
-                      ♻️ ขายชิ้นที่อ่อนกว่าในรอบนี้ ({weakerIds.length}) +{weakerVal}🪙
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn sec sm"
-                    style={{ margin: 0, padding: '3px 10px', fontSize: 10.5 }}
-                    onClick={() => setShowResultModal(false)}
-                  >
-                    ✕ ปิด
-                  </button>
-                </div>
+                        }}
+                      >
+                        🎒 ใส่อาวุธดีสุดอัตโนมัติ
+                      </button>
+                    )}
+                    {weakerIds.length > 0 && (
+                      <button
+                        type="button"
+                        className="forgeClearBtn isSalvage"
+                        title="ขายอาวุธจากรอบนี้ที่อ่อนกว่าชิ้นที่ศิษย์ถืออยู่หรือซ้ำที่อ่อนกว่า"
+                        onClick={() => {
+                          const res = engine.salvageWeakerPull(pullIds);
+                          if (res.count > 0) {
+                            setHandledIds((prev) => {
+                              const next = { ...prev };
+                              for (const id of weakerIds) {
+                                if (!next[id]) next[id] = 'salvaged';
+                              }
+                              return next;
+                            });
+                            onRefresh();
+                          }
+                        }}
+                      >
+                        ♻️ ขายชิ้นที่อ่อนกว่า ({weakerIds.length}) +{weakerVal}🪙
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="forgeResultBody">
@@ -1509,31 +1522,31 @@ export function GearModal({
               <div className="forgeResultFoot">
                 <button
                   type="button"
-                  className={`btn sm${gems < 80 ? ' sec' : ''}`}
+                  className={`btn sm forgeFootBtn${gems < 80 ? ' isLow' : ''}`}
                   disabled={isForging}
                   onClick={() => handleForge('coin1')}
                 >
-                  🎲 สุ่ม 1 กล่อง (80 🪙)
+                  🎲 สุ่ม ×1 · 80🪙
                 </button>
                 <button
                   type="button"
-                  className={`btn sm${gems < 700 ? ' sec' : ''}`}
+                  className={`btn sm forgeFootBtn isFeatured${gems < 700 ? ' isLow' : ''}`}
                   disabled={isForging}
                   onClick={() => handleForge('coin10')}
                 >
-                  🎲 สุ่ม 10 กล่อง (700 🪙)
+                  🎲 สุ่ม ×10 · 700🪙
                 </button>
                 <button
                   type="button"
-                  className={`btn sm${ess < 45 ? ' sec' : ''}`}
+                  className={`btn sm forgeFootBtn isImperial${ess < 45 ? ' isLow' : ''}`}
                   disabled={isForging}
                   onClick={() => handleForge('ess10')}
                 >
-                  🔮 หลอมแก่น ×10 (45 🔮)
+                  🔮 หลอม ×10 · 45🔮
                 </button>
                 <button
                   type="button"
-                  className="btn sec sm"
+                  className="btn sec sm forgeFootBtn isClose"
                   onClick={() => setShowResultModal(false)}
                 >
                   ปิดหน้าต่าง

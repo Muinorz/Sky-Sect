@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { COST, fmtMonsterRespawn, LN, zoneUnlockLv } from '../game/constants';
 import { GEAR_RARITY_COLOR, GEAR_RARITY_NAME } from '../game/gear';
 import type { ResourceAdjustKey, SectLabelMode, SkySectEngine } from '../game/engine';
-import { PWAInstallButton } from './PWAInstallButton';
+import { PWAInstallButton, PWAUpdateButton } from './PWAInstallButton';
 
 interface ManageModalProps {
   engine: SkySectEngine;
@@ -1264,6 +1264,11 @@ export function SettingsModal({
               </div>
             </div>
             <div className="setInstallRow">
+              <PWAUpdateButton
+                variant="settings"
+                onBeforeUpdate={() => engine.saveGame(false)}
+                onStatusMessage={(msg) => engine.toast(msg)}
+              />
               <PWAInstallButton
                 variant="settings"
                 onInstalled={() => engine.toast('ติดตั้งแอปลงเครื่องแล้ว!')}

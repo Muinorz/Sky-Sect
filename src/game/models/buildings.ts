@@ -180,24 +180,25 @@ function addBrokenWall(
 ) {
   const wg = grp(g, ox, baseY, oz);
   const shell = Math.min(0.036, Math.min(w, d) * 0.14);
-  const cw = Math.max(0.06, w - shell * 2);
-  const cd = Math.max(0.06, d - shell * 2);
-  const fullH = h + 0.004;
+  const cw = Math.max(0.058, w - shell * 2 - 0.002);
+  const cd = Math.max(0.058, d - shell * 2 - 0.002);
+  const fullH = h + 0.002;
+  const frontFullH = h + 0.001;
 
   // Inner dark stone/interior shadow core revealed wherever outer wall plaster breaks away
   mkMesh(
-    gBox(cw, Math.max(0.05, h - 0.014), cd),
+    gBox(cw, Math.max(0.05, h - 0.016), cd),
     0x221a14,
     0,
-    (h - 0.014) * 0.5 - 0.002,
+    (h - 0.016) * 0.5 - 0.002,
     0,
     wg,
     0,
     { roughness: 0.96, tex: 'none' },
     mf
   );
-  // Top cap under eaves
-  mkMesh(gBox(cw, 0.014, cd), wallCol, 0, h - 0.007, 0, wg, 0, { roughness: 0.9 }, mf);
+  // Top cap under eaves (recessed slightly below side/front walls to avoid top-edge coplanar shimmer)
+  mkMesh(gBox(cw, 0.012, cd), wallCol, 0, h - 0.009, 0, wg, 0, { roughness: 0.9 }, mf);
 
   const sxBreach: -1 | 1 = maybe() ? 1 : -1;
   const wallBox = (bw: number, bh: number, bd: number, col: number, x: number, yBottom: number, z: number) => {
@@ -309,7 +310,7 @@ function addBrokenWall(
     }
   }
 
-  // 2. Front (+Z) & Back (-Z) outer slabs (span cw = w - 2*shell between side slabs)
+  // 2. Front (+Z) & Back (-Z) outer slabs (span cw inside side slabs, stepped 0.001 lower in height)
   for (const sz of [-1, 1] as const) {
     const slabZ = sz * (d * 0.5 - shell * 0.5);
     if (sz === 1) {
@@ -321,7 +322,7 @@ function addBrokenWall(
         // Intact opposite wing + center
         const mainSpan = cw - wingW - crackGap;
         const mainCenterX = -sxBreach * ((wingW + crackGap) * 0.5);
-        wallBox(mainSpan, fullH, shell, wallCol, mainCenterX, -0.004, slabZ);
+        wallBox(mainSpan, frontFullH, shell, wallCol, mainCenterX, -0.004, slabZ);
 
         // Breached front corner wing (meets broken primary side-corner!)
         const wingX = sxBreach * (cw * 0.5 - wingW * 0.5);
@@ -329,7 +330,7 @@ function addBrokenWall(
         wallBox(wingW, stubH + 0.004, shell, wallCol, wingX, -0.004, slabZ);
         populateBreachCavity(wingX, stubH, h - 0.015, slabZ, 'z', 1, Math.max(wingW, 0.06));
       } else {
-        wallBox(cw, fullH, shell, wallCol, 0, -0.004, slabZ);
+        wallBox(cw, frontFullH, shell, wallCol, 0, -0.004, slabZ);
       }
     } else {
       // Back face: large structural split/breach when worn
@@ -338,13 +339,13 @@ function addBrokenWall(
         const midW = cw * 0.34;
         const rightW = cw - leftW - midW;
         const midX = -cw * 0.5 + leftW + midW * 0.5;
-        wallBox(leftW, fullH, shell, wallCol, -cw * 0.5 + leftW * 0.5, -0.004, slabZ);
-        wallBox(rightW, fullH, shell, wallCol, cw * 0.5 - rightW * 0.5, -0.004, slabZ);
+        wallBox(leftW, frontFullH, shell, wallCol, -cw * 0.5 + leftW * 0.5, -0.004, slabZ);
+        wallBox(rightW, frontFullH, shell, wallCol, cw * 0.5 - rightW * 0.5, -0.004, slabZ);
         const backStubH = h * rnd(0.32, 0.54);
         wallBox(midW, backStubH + 0.004, shell, wallCol, midX, -0.004, slabZ);
         populateBreachCavity(midX, backStubH, h - 0.02, slabZ, 'z', -1, midW);
       } else {
-        wallBox(cw, fullH, shell, wallCol, 0, -0.004, slabZ);
+        wallBox(cw, frontFullH, shell, wallCol, 0, -0.004, slabZ);
       }
     }
   }
@@ -412,18 +413,19 @@ function addBrokenPlinth(
     return;
   }
 
-  // Central solid inner slab (kept intact under building walls while split by narrow crack seams)
+  // Central solid inner slab (slightly lower than perimeter curb blocks to eliminate coplanar flicker)
   const rim = Math.min(0.11, Math.min(w, d) * 0.14);
   const innerW = Math.max(0.1, w - rim * 2);
   const innerD = Math.max(0.1, d - rim * 2);
   const gap = wear >= 0.5 ? 0.012 : 0.006;
   const halfInnerW = (innerW - gap) * 0.5;
+  const innerH = Math.max(0.012, h - 0.005);
   for (const sx of [-1, 1] as const) {
     const slab = mkMesh(
-      gBox(halfInnerW, h, innerD),
+      gBox(halfInnerW, innerH, innerD),
       col,
       sx * (halfInnerW * 0.5 + gap * 0.5),
-      h * 0.5 + (sx > 0 && wear >= 0.65 ? -0.003 : 0),
+      innerH * 0.5 + (sx > 0 && wear >= 0.65 ? -0.003 : 0),
       0,
       pg,
       0,
@@ -444,6 +446,7 @@ function addBrokenPlinth(
     [-1, -1],
     [1, -1],
   ];
+  const cornerH = h + 0.002;
   for (let idx = 0; idx < 4; idx++) {
     const [sx, sz] = corners[idx];
     const cx = sx * (w * 0.5 - rim * 0.5);
@@ -467,12 +470,12 @@ function addBrokenPlinth(
       addLowPolyRubbleCluster(mf, pg, cx + sx * 0.015, 0, cz + sz * 0.015, 0.036, 2);
       if (maybe(0.65)) addLowPolyMossCluster(mf, pg, cx, stubH, cz, 0.72);
     } else {
-      const blk = mkMesh(gBox(rim - 0.005, h, rim - 0.005), col, cx, h * 0.5, cz, pg, 0, { roughness: 0.88, tex: 'stone' }, mf);
+      const blk = mkMesh(gBox(rim - 0.006, cornerH, rim - 0.006), col, cx, cornerH * 0.5, cz, pg, 0, { roughness: 0.88, tex: 'stone' }, mf);
       blk.rotation.y = rnd(-0.04, 0.04);
     }
   }
 
-  // Front/Back & Left/Right edge masonry runs split into uneven stone slabs with dark gaps
+  // Front/Back & Left/Right edge masonry runs split into uneven stone slabs with distinct micro-heights
   for (const sz of [-1, 1] as const) {
     const ez = sz * (d * 0.5 - rim * 0.5);
     const segs = 3;
@@ -480,9 +483,9 @@ function addBrokenPlinth(
     for (let k = 0; k < segs; k++) {
       const ex = -innerW * 0.5 + segW * (k + 0.5);
       const isChipped = wear >= 0.5 && k === 1 && maybe(0.6);
-      const sh = isChipped ? h * rnd(0.65, 0.84) : h;
+      const sh = isChipped ? h * rnd(0.65, 0.84) : Math.max(0.012, h - (k === 1 ? 0.002 : 0.001));
       const edge = mkMesh(
-        gBox(segW - 0.008, sh, rim - 0.004),
+        gBox(segW - 0.01, sh, rim - 0.008),
         isChipped ? edgeMatCol : col,
         ex,
         sh * 0.5,
@@ -502,9 +505,9 @@ function addBrokenPlinth(
     for (let k = 0; k < segs; k++) {
       const ez = -innerD * 0.5 + segD * (k + 0.5);
       const isChipped = wear >= 0.5 && k === 1 && maybe(0.65);
-      const sh = isChipped ? h * rnd(0.62, 0.84) : h;
+      const sh = isChipped ? h * rnd(0.62, 0.84) : Math.max(0.012, h - (k === 1 ? 0.003 : 0.0015));
       const edge = mkMesh(
-        gBox(rim - 0.004, sh, segD - 0.008),
+        gBox(rim - 0.008, sh, segD - 0.01),
         isChipped ? edgeMatCol : col,
         ex,
         sh * 0.5,
@@ -611,10 +614,10 @@ function addWallWeathering(
     for (let s = 0; s < segs; s++) {
       const sy = cy + (s - 1) * (segLen * 0.78);
       const zig = (s % 2 === 0 ? 1 : -1) * 0.011;
-      const sx = normalAxis === 'x' ? cx + normalDir * 0.002 : cx + zig;
-      const sz = normalAxis === 'z' ? cz + normalDir * 0.002 : cz + zig;
+      const sx = normalAxis === 'x' ? cx + normalDir * 0.003 : cx + zig;
+      const sz = normalAxis === 'z' ? cz + normalDir * 0.003 : cz + zig;
       const crk = mkMesh(
-        gBox(normalAxis === 'x' ? 0.01 : 0.014, segLen * 1.15, normalAxis === 'z' ? 0.01 : 0.014),
+        gBox(normalAxis === 'x' ? 0.007 : 0.014, segLen * 1.15, normalAxis === 'z' ? 0.007 : 0.014),
         0x1d1610,
         sx,
         sy,
@@ -632,9 +635,9 @@ function addWallWeathering(
       if (s === 1 && wear >= 0.45) {
         const brick = mkMesh(
           gBox(
-            normalAxis === 'x' ? 0.012 : 0.044,
+            normalAxis === 'x' ? 0.009 : 0.044,
             0.026,
-            normalAxis === 'z' ? 0.012 : 0.044
+            normalAxis === 'z' ? 0.009 : 0.044
           ),
           pick(WEATHER_STONE_COLS),
           sx + (normalAxis === 'z' ? 0.024 : normalDir * 0.002),
@@ -684,11 +687,11 @@ function addWallWeathering(
   // 2. Exposed masonry / weathered plaster patches & zig-zag side wall cracks
   const patchSides: (-1 | 1)[] = wear >= 0.5 ? [-1, 1] : [maybe() ? -1 : 1];
   for (const sx of patchSides) {
-    const px = sx * (hw + 0.002);
+    const px = sx * (hw + 0.005);
     const py = baseY + h * rnd(0.28, 0.64);
     const pz = rnd(-hd * 0.36, hd * 0.36);
     const brick1 = mkMesh(
-      gBox(0.012, 0.046, 0.088),
+      gBox(0.008, 0.046, 0.088),
       pick(WEATHER_STONE_COLS),
       px,
       py,
@@ -700,9 +703,9 @@ function addWallWeathering(
     );
     brick1.rotation.x = rnd(-0.08, 0.08);
     mkMesh(
-      gBox(0.011, 0.032, 0.054),
+      gBox(0.007, 0.032, 0.054),
       pick(WEATHER_STONE_COLS),
-      px,
+      px + sx * 0.001,
       py + 0.036,
       pz + 0.018,
       wg,
@@ -716,13 +719,13 @@ function addWallWeathering(
   // Front/back zig-zag cracks & exposed masonry chunks
   if (wear >= 0.36) {
     for (const sz of [-1, 1] as const) {
-      const fz = sz * (hd + 0.002);
+      const fz = sz * (hd + 0.005);
       const fx = sz > 0 ? pick([-hw * 0.68, hw * 0.68]) : rnd(-hw * 0.42, hw * 0.42);
       const fy = baseY + h * rnd(0.28, 0.66);
       addZigZagCrack(fx, fy, fz, 'z', sz, Math.min(0.16, h * 0.42));
       if (wear >= 0.65) {
         mkMesh(
-          gBox(0.074, 0.038, 0.011),
+          gBox(0.074, 0.038, 0.008),
           pick(WEATHER_STONE_COLS),
           fx + (fx > 0 ? -0.022 : 0.022),
           baseY + 0.034,
@@ -2066,8 +2069,8 @@ export function buildSectHall(): THREE.Group {
   addBrokenPlinth(mf, hall, 1.18, 0.06, 1.16, 0x8f8776, 0, -0.01, 0, hallWear, false);
   addBrokenPlinth(mf, hall, 1.04, 0.055, 1.02, 0xa39a87, 0, 0.05, 0, 0.85, false);
   addBrokenPlinth(mf, hall, 0.92, 0.05, 0.9, 0xb5ac98, 0, 0.105, 0, 0.82, false);
-  addBrokenPlinth(mf, hall, 0.42, 0.052, 0.22, 0xa39a87, 0, -0.01, 0.68, 0.85, false);
-  addBrokenPlinth(mf, hall, 0.34, 0.052, 0.16, 0xb5ac98, 0, 0.044, 0.57, 0.82, false);
+  addBrokenPlinth(mf, hall, 0.42, 0.052, 0.14, 0xa39a87, 0, -0.01, 0.695, 0.85, false);
+  addBrokenPlinth(mf, hall, 0.34, 0.052, 0.13, 0xb5ac98, 0, 0.044, 0.585, 0.82, false);
   addStoneBalustrade(mf, hall, 0.44, 0.43, 0.155, 0.34, hallWear);
   for (const sx of [-1, 1]) {
     addGuardianLion(mf, hall, sx * 0.23, 0.048, 0.65, sx, hallWear);
@@ -3755,7 +3758,7 @@ function buildDiscipleHouseMesh(
     const cog = grp(body, wx - 0.02, deckY + 0.135, wz);
     mkMesh(gCyl(0.04, 0.04, 0.014, 8), BRONZE_WARM, 0, 0, 0, cog, 0x3d2808, { roughness: 0.35, metalness: 0.65 }, mf).rotation.x = Math.PI * 0.5;
     mkMesh(gBox(0.098, 0.016, 0.016), GOLD_TRIM, 0, 0, 0, cog, 0x3d2808, { roughness: 0.35, metalness: 0.65 }, mf);
-    mkMesh(gBox(0.016, 0.098, 0.016), GOLD_TRIM, 0, 0, 0, cog, 0x3d2808, { roughness: 0.35, metalness: 0.65 }, mf);
+    mkMesh(gBox(0.016, 0.098, 0.014), GOLD_TRIM, 0, 0, 0, cog, 0x3d2808, { roughness: 0.35, metalness: 0.65 }, mf);
     // Warm artisan core lamp
     mkMesh(gCyl(0.018, 0.022, 0.036, 6), 0xffc45c, wx + 0.055, deckY + 0.11, wz + 0.01, body, 0xd87410, { roughness: 0.3 }, mf);
     // Small copper chimney vent atop roof
@@ -3844,7 +3847,7 @@ export function buildBuildingMesh(t: number, l: number, houseLn = -1): THREE.Gro
         gCyl(0.062, 0.068, 0.018, 5),
         k === 1 ? pick(WEATHER_STONE_COLS) : 0xd4cbb6,
         k & 1 ? 0.045 : -0.045,
-        0.006,
+        0.011,
         0.54 + k * 0.15,
         g,
         0,

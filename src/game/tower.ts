@@ -387,25 +387,25 @@ export function getTowerFloorConfig(floorInput: number): TowerFloorConfig {
     220 * Math.pow(1.205, floor - 1) * (1 + (floor - 1) * 0.1) * (isGrandBoss ? 1.5 : isBoss ? 1.32 : 1)
   );
 
-  const rewardPow = Math.pow(1.065, Math.min(45, floor - 1));
-  const bossMul = isGrandBoss ? 2.8 : isBoss ? 2.2 : 1;
+  const rewardPow = Math.pow(1.045, Math.min(40, floor - 1));
+  const bossMul = isGrandBoss ? 2.1 : isBoss ? 1.65 : 1;
   const baseRewards: TowerFloorRewards = {
-    gems: Math.round((24 + floor * 12) * rewardPow * bossMul),
-    es: isBoss ? 2 + Math.floor(floor / 5) * 2 + (isGrandBoss ? 3 : 0) : floor % 2 === 0 ? 1 + Math.floor(floor / 15) : 0,
-    b: Math.max(1, Math.round((1 + floor * 0.32) * (isBoss ? 2 : 1))),
-    h: floor >= 3 ? Math.max(1, Math.round((floor * 0.22) * (isBoss ? 1.8 : 1))) : 0,
-    d: floor >= 6 ? Math.max(1, Math.round(((floor - 4) * 0.16) * (isBoss ? 1.8 : 1))) : 0,
-    exp: Math.round((18 + floor * 11) * (isBoss ? 2.1 : 1)),
+    gems: Math.round((10 + floor * 5) * rewardPow * bossMul),
+    es: isBoss ? 1 + Math.floor(floor / 8) + (isGrandBoss ? 1 : 0) : floor % 3 === 0 ? 1 : 0,
+    b: Math.max(1, Math.round((0.8 + floor * 0.14) * (isBoss ? 1.5 : 1))),
+    h: floor >= 4 ? Math.max(1, Math.round((floor * 0.1) * (isBoss ? 1.4 : 1))) : 0,
+    d: floor >= 7 ? Math.max(1, Math.round(((floor - 5) * 0.08) * (isBoss ? 1.4 : 1))) : 0,
+    exp: Math.round((7 + floor * 4) * (isBoss ? 1.5 : 1)),
     sealedRarity: null,
   };
 
   const firstClearBonus: TowerFloorRewards = {
-    gems: Math.round(baseRewards.gems * 1.2 + 25 + floor * 10),
-    es: isBoss ? 3 + Math.floor(floor / 5) * 2 : 1,
-    b: Math.max(1, Math.round(baseRewards.b * 1.1)),
-    h: floor >= 2 ? Math.max(1, Math.round(1 + floor * 0.2)) : 0,
-    d: floor >= 5 ? Math.max(1, Math.round(1 + floor * 0.14)) : 0,
-    exp: Math.round(baseRewards.exp * 0.8),
+    gems: Math.round(baseRewards.gems * 0.75 + 12 + floor * 4),
+    es: isBoss ? 1 + Math.floor(floor / 8) : 0,
+    b: Math.max(1, Math.round(baseRewards.b * 0.65)),
+    h: floor >= 3 ? Math.max(1, Math.round(0.6 + floor * 0.09)) : 0,
+    d: floor >= 6 ? Math.max(1, Math.round(0.6 + floor * 0.07)) : 0,
+    exp: Math.round(baseRewards.exp * 0.5),
     sealedRarity: floor % 10 === 0 ? (floor >= 20 ? 3 : 2) : null,
   };
 

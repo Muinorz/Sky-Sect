@@ -46,6 +46,7 @@ export interface FxItem {
     initialOpen: number;
     closeWindow: number;
     baseScale: number;
+    color: number;
   };
 }
 
@@ -942,20 +943,21 @@ export class FxSystem {
     g: THREE.Group,
     dt: number,
     openFrac: number,
-    opacityMul = 1
+    opacityMul = 1,
+    stretchY = 1
   ): void {
     const u = g.userData;
     if (!u?.portalCore) return;
     u.animTime = (u.animTime || 0) + dt;
     const t = u.animTime;
-    const op = Math.max(0.01, Math.min(1.06, openFrac));
+    const op = Math.max(0.01, Math.min(1.22, openFrac));
     const vis = Math.max(0, Math.min(1, opacityMul));
 
     const breathX = 1 + 0.05 * Math.sin(t * 5.2);
     const breathY = 1 + 0.025 * Math.cos(t * 4.1);
     u.portalCore.scale.set(
-      Math.max(0.05, op * breathX),
-      Math.max(0.24, (0.42 + 0.58 * op) * breathY),
+      Math.max(0.02, op * breathX),
+      Math.max(0.18, (0.42 + 0.58 * Math.min(1.06, op)) * breathY * stretchY),
       1
     );
 
@@ -963,14 +965,14 @@ export class FxSystem {
     u.innerWisp.scale.set(wispPulse, 1, 1);
 
     (u.outerAura.material as THREE.MeshBasicMaterial).opacity = (0.46 + 0.1 * Math.sin(t * 4.5)) * vis;
-    (u.rimGlow.material as THREE.MeshBasicMaterial).opacity = (0.78 + 0.14 * Math.sin(t * 6.2)) * vis;
+    (u.rimGlow.material as THREE.MeshBasicMaterial).opacity = (0.82 + 0.14 * Math.sin(t * 6.2)) * vis;
     (u.voidMesh.material as THREE.MeshBasicMaterial).opacity = 0.98 * vis;
-    (u.innerWisp.material as THREE.MeshBasicMaterial).opacity = (0.4 + 0.16 * Math.sin(t * 7.4)) * vis;
+    (u.innerWisp.material as THREE.MeshBasicMaterial).opacity = (0.44 + 0.16 * Math.sin(t * 7.4)) * vis;
 
     if (u.groundAura) {
-      const grScale = 0.4 + 0.65 * op;
+      const grScale = 0.36 + 0.68 * Math.min(1.1, op);
       u.groundAura.scale.set(grScale, grScale * 0.68, 1);
-      (u.groundAura.material as THREE.MeshBasicMaterial).opacity = 0.36 * vis * Math.min(1, op * 1.2);
+      (u.groundAura.material as THREE.MeshBasicMaterial).opacity = 0.36 * vis * Math.min(1, op * 1.35);
     }
   }
 
@@ -983,6 +985,33 @@ export class FxSystem {
         mats.forEach((mat) => mat?.dispose?.());
       }
     });
+  }
+
+  private riftResidueFx(x: number, y: number, z: number, c: number, scale = 1): void {
+    const s = Math.max(0.65, scale);
+    this.softRing(x, y, z, 0xd8b4fe, 0.12 * s, 1.55, 0.24, 0.55);
+    const hues = [c, 0xc084fc, 0x93c5fd];
+    for (let i = 0; i < 6 && this.ps.length < 185; i++) {
+      const ang = (i / 6) * Math.PI * 2 + rnd(-0.35, 0.35);
+      const spd = rnd(0.28, 0.72) * s;
+      const sz = rnd(0.022, 0.038) * s;
+      this.spawnParticle(
+        this.octGeo,
+        x + Math.cos(ang) * 0.08 * s,
+        y + rnd(-0.22, 0.22) * s,
+        z + Math.sin(ang) * 0.08 * s,
+        hues[i % hues.length],
+        0x5b21b6,
+        sz,
+        sz * 1.45,
+        sz,
+        Math.cos(ang) * spd,
+        rnd(0.18, 0.56),
+        Math.sin(ang) * spd,
+        rnd(0.3, 0.52),
+        { opacity: 0.92, grav: 0.45, drag: 4.4, spin: 9, floor: Math.max(0.03, y - 0.68) }
+      );
+    }
   }
 
   public dimensionalRift(
@@ -1006,12 +1035,14 @@ export class FxSystem {
       t: life,
       rift: {
         initialOpen,
-        closeWindow: Math.min(0.68, life * 0.34),
+        closeWindow: Math.min(0.14, life * 0.28),
         baseScale: scale,
+        color: c,
       },
     });
     if (initialOpen < 0.5) {
-      this.burst(x, y, z, 0x8b5cf6, 8, 1.15, 0.06);
+      this.softRing(x, y - 0.68, z, 0xa855f7, 0.16 * scale, 1.8, 0.22, 0.52);
+      this.burst(x, y, z, 0xc084fc, 5, 0.95, 0.042);
     }
     return g;
   }
@@ -1149,25 +1180,39 @@ export class FxSystem {
       } else if (f.rift) {
         const rf = f.rift;
         const elapsed = f.l - f.t;
-        const openDur = 0.28;
+        const openDur = 0.12;
         let openFrac = 1;
         let opMul = 1;
+        let stretchY = 1;
         if (rf.initialOpen < 0.99 && elapsed < openDur) {
           const u = elapsed / openDur;
-          openFrac = rf.initialOpen + (1 - rf.initialOpen) * (1 - (1 - u) * (1 - u));
+          if (u < 0.65) {
+            const k1 = u / 0.65;
+            openFrac = rf.initialOpen + (1.16 - rf.initialOpen) * (1 - (1 - k1) * (1 - k1));
+            stretchY = 1.2 - 0.14 * k1;
+          } else {
+            const k2 = (u - 0.65) / 0.35;
+            openFrac = 1.16 - 0.16 * k2;
+            stretchY = 1.06 - 0.06 * k2;
+          }
         }
         if (f.t < rf.closeWindow) {
           const cu = Math.max(0, f.t / Math.max(0.01, rf.closeWindow));
-          openFrac *= Math.pow(cu, 0.85);
-          opMul = cu;
+          openFrac *= Math.pow(cu, 1.55);
+          stretchY = cu > 0.45 ? 1 + (1 - cu) * 0.25 : 0.35 + (cu / 0.45) * 0.78;
+          opMul = cu > 0.22 ? 1 : cu / 0.22;
         }
-        this.animateDimensionalRiftGroup(f.m as THREE.Group, dt, openFrac, opMul);
+        this.animateDimensionalRiftGroup(f.m as THREE.Group, dt, openFrac, opMul, stretchY);
       } else if (!f.line) {
         const m = f.m as THREE.Mesh;
         m.scale.setScalar((f.s || 1) * (0.2 + k));
         (m.material as THREE.Material & { opacity: number }).opacity = 1 - k;
       }
       if (f.t <= 0) {
+        if (f.rift) {
+          const p = f.m.position;
+          this.riftResidueFx(p.x, p.y, p.z, f.rift.color, f.rift.baseScale);
+        }
         this.scene.remove(f.m);
         if (f.rift) {
           this.disposeObjectTree(f.m);

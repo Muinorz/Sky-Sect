@@ -6,6 +6,8 @@ import {
   NBIC,
   TH,
   TN,
+  ensureDiscipleQuest,
+  getDiscipleExpNeed,
   getLineageSkills,
 } from '../game/constants';
 import {
@@ -96,7 +98,7 @@ export function RosterModal({
     const isMaxTier = d.t >= 4;
     const lvReady = !isMaxTier && d.lv >= needLv;
     const canPill = lvReady && engine.gems >= cost;
-    const xpMax = Math.max(1, d.lv * 14);
+    const xpMax = Math.max(1, getDiscipleExpNeed(d.lv));
     const xpPct = d.lv >= needLv ? 100 : Math.min(100, (d.ex / xpMax) * 100);
     const stLabel = d.ko
       ? '🤕คลาน'
@@ -794,8 +796,10 @@ export function DiscipleDetailModal({
   const hpCur = Math.max(0, Math.ceil(d.hp));
   const hpMax = Math.max(1, Math.round(stats[0]));
   const hpPct = Math.min(100, (d.hp / hpMax) * 100);
-  const xpMax = Math.max(1, d.lv * 14);
+  const xpMax = Math.max(1, getDiscipleExpNeed(d.lv));
   const xpPct = isMaxTier ? 100 : lvReady ? 100 : Math.min(100, (d.ex / xpMax) * 100);
+  const quest = ensureDiscipleQuest(d);
+  const questPct = Math.min(100, Math.round((quest.cur / Math.max(1, quest.target)) * 100));
 
   const skills = getLineageSkills(d.ln);
   const isSkillUnlocked = (idx: number) =>
@@ -807,7 +811,7 @@ export function DiscipleDetailModal({
     : d.st === 'raid'
     ? `⚔️ ออกรบเกาะ ${d.isl + 1}`
     : d.st === 'heal'
-    ? '💚 พักฟื้นเรือนหมอ'
+    ? '💧 พักฟื้นบ่อน้ำพุปราณ'
     : d.ln === 5
     ? '⚒️ บำรุง & พร้อมรบ'
     : d.ln < 0
@@ -1176,6 +1180,33 @@ export function DiscipleDetailModal({
                       </div>
                     );
                   })()}
+
+                  <div className="profileInfoItem isAccent">
+                    <div className="profileInfoLbl flex items-center justify-between gap-2">
+                      <span>📜 ภารกิจส่วนตัวเลื่อนสู่ Lv.{d.lv + 1}</span>
+                      <span className="text-amber-200 font-semibold">
+                        {quest.cur >= quest.target ? '✅ สำเร็จ' : `${questPct}%`}
+                      </span>
+                    </div>
+                    <div className="profileInfoText">
+                      {quest.icon} {quest.title} ({Math.floor(quest.cur).toLocaleString('en')} /{' '}
+                      {quest.target.toLocaleString('en')})
+                      <div className="mt-1 flex items-center justify-between text-xs opacity-80">
+                        <span>ตบะ EXP</span>
+                        <span>
+                          {Math.floor(d.ex).toLocaleString('en')} / {xpMax.toLocaleString('en')}
+                        </span>
+                      </div>
+                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-sm bg-black/40">
+                        <div
+                          className={`h-full transition-all duration-300 ${
+                            quest.cur >= quest.target ? 'bg-emerald-400' : 'bg-amber-400'
+                          }`}
+                          style={{ width: `${questPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
 

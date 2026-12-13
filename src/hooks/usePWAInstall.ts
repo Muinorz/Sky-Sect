@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { registerSW } from 'virtual:pwa-register';
 
 export interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -18,6 +19,188 @@ if (typeof window !== 'undefined') {
     cachedDeferredPrompt = null;
     promptListeners.forEach((cb) => cb(null));
   });
+}
+
+let swInitialized = false;
+let swRegistration: ServiceWorkerRegistration | null = null;
+let updateSWCallback: ((reloadPage?: boolean) => Promise<void>) | null = null;
+let updateAvailableState = false;
+let isCheckingState = false;
+let isUpdatingState = false;
+
+interface UpdateStateSnapshot {
+  updateAvailable: boolean;
+  isChecking: boolean;
+  isUpdating: boolean;
+}
+
+const updateListeners = new Set<(snap: UpdateStateSnapshot) => void>();
+
+function emitUpdateState(): void {
+  const snap: UpdateStateSnapshot = {
+    updateAvailable: updateAvailableState,
+    isChecking: isCheckingState,
+    isUpdating: isUpdatingState,
+  };
+  updateListeners.forEach((cb) => cb(snap));
+}
+
+function setUpdateAvailable(next: boolean): void {
+  if (updateAvailableState === next) return;
+  updateAvailableState = next;
+  emitUpdateState();
+}
+
+function watchRegistration(reg: ServiceWorkerRegistration): void {
+  swRegistration = reg;
+  if (reg.waiting && navigator.serviceWorker?.controller) {
+    setUpdateAvailable(true);
+  }
+  reg.addEventListener('updatefound', () => {
+    const installing = reg.installing;
+    if (!installing) return;
+    installing.addEventListener('statechange', () => {
+      if (installing.state === 'installed' && navigator.serviceWorker?.controller) {
+        setUpdateAvailable(true);
+      }
+    });
+  });
+}
+
+export function initPWAUpdates(): void {
+  if (swInitialized || typeof window === 'undefined') return;
+  swInitialized = true;
+
+  try {
+    updateSWCallback = registerSW({
+      immediate: true,
+      onNeedRefresh() {
+        setUpdateAvailable(true);
+      },
+      onRegisteredSW(_swUrl, reg) {
+        if (!reg) return;
+        watchRegistration(reg);
+      },
+    });
+  } catch {
+    // ignore registration failure in restricted environments
+  }
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistration?.().then((reg) => {
+      if (reg) watchRegistration(reg);
+    }).catch(() => {});
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && navigator.onLine && swRegistration) {
+        swRegistration.update().catch(() => {});
+      }
+    });
+  }
+}
+
+export type UpdateCheckOutcome = 'update' | 'latest' | 'unavailable';
+
+export function usePWAUpdate() {
+  const [snap, setSnap] = useState<UpdateStateSnapshot>(() => ({
+    updateAvailable: updateAvailableState,
+    isChecking: isCheckingState,
+    isUpdating: isUpdatingState,
+  }));
+
+  useEffect(() => {
+    const onChange = (next: UpdateStateSnapshot) => setSnap(next);
+    updateListeners.add(onChange);
+    setSnap({
+      updateAvailable: updateAvailableState,
+      isChecking: isCheckingState,
+      isUpdating: isUpdatingState,
+    });
+    return () => {
+      updateListeners.delete(onChange);
+    };
+  }, []);
+
+  const checkForUpdate = async (): Promise<UpdateCheckOutcome> => {
+    if (updateAvailableState) return 'update';
+    if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+      return 'unavailable';
+    }
+    if (isCheckingState) {
+      return updateAvailableState ? 'update' : 'latest';
+    }
+    isCheckingState = true;
+    emitUpdateState();
+    try {
+      const reg = swRegistration ?? (await navigator.serviceWorker.getRegistration()) ?? null;
+      if (!reg) return 'unavailable';
+      watchRegistration(reg);
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        setUpdateAvailable(true);
+        return 'update';
+      }
+      await reg.update();
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        setUpdateAvailable(true);
+        return 'update';
+      }
+      const installing = reg.installing;
+      if (installing) {
+        await new Promise<void>((resolve) => {
+          const timer = window.setTimeout(resolve, 4000);
+          const onState = () => {
+            if (installing.state === 'installed' || installing.state === 'redundant' || installing.state === 'activated') {
+              window.clearTimeout(timer);
+              installing.removeEventListener('statechange', onState);
+              resolve();
+            }
+          };
+          installing.addEventListener('statechange', onState);
+        });
+      }
+      if ((reg.waiting && navigator.serviceWorker.controller) || updateAvailableState) {
+        setUpdateAvailable(true);
+        return 'update';
+      }
+      return 'latest';
+    } catch {
+      return 'unavailable';
+    } finally {
+      isCheckingState = false;
+      emitUpdateState();
+    }
+  };
+
+  const applyUpdate = async (onBeforeReload?: () => void): Promise<void> => {
+    if (isUpdatingState) return;
+    isUpdatingState = true;
+    emitUpdateState();
+    try {
+      onBeforeReload?.();
+    } catch {
+      // keep updating even if save callback throws
+    }
+    try {
+      if (updateSWCallback) {
+        await updateSWCallback(true);
+      } else if (swRegistration?.waiting) {
+        swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
+      }
+    } catch {
+      // fall through to reload fallback
+    }
+    window.setTimeout(() => {
+      window.location.reload();
+    }, 900);
+  };
+
+  return {
+    updateAvailable: snap.updateAvailable,
+    isChecking: snap.isChecking,
+    isUpdating: snap.isUpdating,
+    checkForUpdate,
+    applyUpdate,
+  };
 }
 
 function checkIsStandalone(): boolean {

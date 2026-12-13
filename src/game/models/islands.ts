@@ -182,10 +182,10 @@ export function buildTileMesh(
   const meadowPalette = [0x6e9f48, 0x77a84f, 0x679642, 0x7eb056, 0x6c9b46];
   const grassCol = meadowPalette[Math.abs((i * 7 + j * 13) % meadowPalette.length)];
   const stepIdx = (((i % 3) + 3) % 3) * 3 + (((j % 3) + 3) % 3);
-  const microStep = -0.024 + stepIdx * 0.003;
+  const microStep = -0.04 + stepIdx * 0.005;
   const yaw = ((Math.abs(i * 11 + j * 5) % 6) / 6) * Math.PI * 0.5;
 
-  // Crisp hexagonal low-poly meadow turf cap (spans [-0.164 .. 0])
+  // Crisp hexagonal low-poly meadow turf cap
   const topCap = mkMesh(gCyl(0.72, 0.67, 0.14, 6), grassCol, 0, -0.07 + microStep, 0, g, 0, {
     roughness: 0.86,
     metalness: 0.02,
@@ -195,7 +195,7 @@ export function buildTileMesh(
   topCap.rotation.y = yaw;
   topCap.castShadow = false;
 
-  // Rich earth stratum directly beneath turf (spans [-0.394 .. -0.13])
+  // Rich earth stratum directly beneath turf
   const soilCol = (i + j) & 1 ? 0x6e543b : 0x634b34;
   const soil = mkMesh(gCyl(0.66, 0.52, 0.24, 6), soilCol, 0, -0.25 + microStep, 0, g, 0, {
     roughness: 0.9,
@@ -205,7 +205,7 @@ export function buildTileMesh(
   soil.rotation.y = yaw + 0.3;
   soil.castShadow = false;
 
-  // Clean shallow beveled rock cliff edge beneath soil (spans [-0.684 .. -0.360], overlaps collar top -0.648 seamlessly)
+  // Clean shallow beveled rock cliff edge beneath soil (overlaps collar top -0.648 seamlessly)
   const rockCol = (i * 3 + j) & 1 ? 0x7a654f : 0x6b5844;
   const rockBase = mkMesh(gCyl(0.58, 0.42, 0.3, 6), rockCol, 0, -0.51 + microStep, 0, g, 0, {
     roughness: 0.92,
@@ -216,8 +216,9 @@ export function buildTileMesh(
   rockBase.rotation.y = yaw + 0.5;
   rockBase.castShadow = false;
 
-  // Faceted surface details (stepping flagstones, wildflowers, low-poly moss, flat pebbles) in a toggleable group
+  // Faceted surface details (stepping flagstones, wildflowers, low-poly moss, flat pebbles) seated flush on this tile's topCap
   const props = new THREE.Group();
+  props.position.y = microStep;
   g.add(props);
   const mi = ((i % 3) + 3) % 3;
   const mj = ((j % 3) + 3) % 3;
@@ -226,7 +227,7 @@ export function buildTileMesh(
   if (onStreet) {
     const stoneCols = [0xc4bba6, 0xb6ad98, 0xcfc6b2];
     if (mi === 0 && mj === 0) {
-      const hub = mkMesh(gCyl(0.24, 0.26, 0.014, 8), 0xcbc2ae, 0, 0.006, 0, props, 0, {
+      const hub = mkMesh(gCyl(0.24, 0.26, 0.014, 8), 0xcbc2ae, 0, 0.009, 0, props, 0, {
         roughness: 0.88,
         tex: 'stone',
       });
@@ -237,7 +238,7 @@ export function buildTileMesh(
         [0, 0.32],
         [0, -0.32],
       ]) {
-        const arm = mkMesh(gBox(0.18, 0.012, 0.18), pick(stoneCols), sx, 0.002, sz, props, 0, {
+        const arm = mkMesh(gBox(0.18, 0.012, 0.18), pick(stoneCols), sx, 0.008, sz, props, 0, {
           roughness: 0.9,
           tex: 'stone',
         });
@@ -251,7 +252,7 @@ export function buildTileMesh(
           gBox(mi === 0 ? 0.3 : 0.24, 0.012, mj === 0 ? 0.3 : 0.24),
           pick(stoneCols),
           px,
-          0.004 + (s + 1) * 0.0025,
+          0.008 + (s + 1) * 0.003,
           pz,
           props,
           0,
@@ -582,26 +583,76 @@ export function buildIslandCore(scene: THREE.Scene) {
 export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number) {
   const group = new THREE.Group();
   scene.add(group);
-  // Clean octagonal carved limestone spirit fountain
-  mkMesh(gCyl(0.62, 0.66, 0.08, 8), 0x7c7462, FX, 0.025, FZ, group, 0, {
+
+  // Wide stepped octagonal Jade Spirit Plaza (walkable outer terrace r ~0.62..1.45, pool at center)
+  const plazaBase = mkMesh(gCyl(1.48, 1.54, 0.03, 8), 0x6f6858, FX, 0.005, FZ, group, 0, {
+    roughness: 0.92,
+    metalness: 0.04,
+    tex: 'stone',
+  });
+  plazaBase.receiveShadow = true;
+  plazaBase.castShadow = false;
+
+  const plazaTerrace = mkMesh(gCyl(1.38, 1.44, 0.022, 8), 0x8d8573, FX, 0.021, FZ, group, 0, {
+    roughness: 0.88,
+    metalness: 0.05,
+    tex: 'stone',
+  });
+  plazaTerrace.receiveShadow = true;
+  plazaTerrace.castShadow = false;
+
+  // Embedded multi-ritual Dao & spirit rune rings carved into the jade plaza floor
+  const outerRune = mkMesh(gTorus(1.14, 0.014, 4, 32), 0xb8964c, FX, 0.034, FZ, group, 0x3b2c0c, {
+    roughness: 0.35,
+    metalness: 0.65,
+    tex: 'none',
+  });
+  outerRune.rotation.x = Math.PI / 2;
+  outerRune.castShadow = false;
+
+  const midRune = mkMesh(gTorus(0.76, 0.012, 4, 24), 0x4fd2be, FX, 0.035, FZ, group, 0x104c46, {
+    roughness: 0.25,
+    metalness: 0.45,
+    tex: 'none',
+  });
+  midRune.rotation.x = Math.PI / 2;
+  midRune.castShadow = false;
+
+  // 4 Spirit Jade Pillars on NE/SE/NW/SW plaza corners (clear of N/S/E cardinal ceremony/heal lanes & -X river)
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+    const px = FX + Math.cos(a) * 1.24;
+    const pz = FZ + Math.sin(a) * 1.24;
+    mkMesh(gCyl(0.055, 0.068, 0.06, 6), 0x7c7462, px, 0.056, pz, group, 0, { roughness: 0.9, tex: 'stone' });
+    mkMesh(gCyl(0.032, 0.04, 0.2, 6), 0xb6ad98, px, 0.176, pz, group, 0, { roughness: 0.88, tex: 'stone' });
+    const lantern = mkMesh(gOcta(0.042, 0), 0x62f2d2, px, 0.316, pz, group, 0x168872, {
+      roughness: 0.18,
+      emissiveIntensity: 0.85,
+      tex: 'none',
+    });
+    lantern.castShadow = false;
+  }
+
+  // Central carved Spirit Qi Fountain basin
+  mkMesh(gCyl(0.56, 0.6, 0.075, 8), 0x7c7462, FX, 0.055, FZ, group, 0, {
     roughness: 0.9,
     metalness: 0.04,
     tex: 'stone',
   });
-  mkMesh(gCyl(0.51, 0.55, 0.065, 8), 0x9c9480, FX, 0.082, FZ, group, 0, {
+  mkMesh(gCyl(0.49, 0.53, 0.06, 8), 0xa49b87, FX, 0.105, FZ, group, 0, {
     roughness: 0.88,
     metalness: 0.04,
     tex: 'stone',
   });
   for (let k = 0; k < 8; k++) {
     const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
-    const px = FX + Math.cos(a) * 0.48;
-    const pz = FZ + Math.sin(a) * 0.48;
-    mkMesh(gCyl(0.024, 0.028, 0.11, 6), 0xb3a994, px, 0.123, pz, group, 0, { roughness: 0.9, tex: 'stone' });
-    mkMesh(gOcta(0.026, 0), 0x9b927f, px, 0.184, pz, group, 0, { tex: 'stone' });
+    const px = FX + Math.cos(a) * 0.46;
+    const pz = FZ + Math.sin(a) * 0.46;
+    mkMesh(gCyl(0.022, 0.026, 0.1, 6), 0xb3a994, px, 0.142, pz, group, 0, { roughness: 0.9, tex: 'stone' });
+    mkMesh(gOcta(0.024, 0), 0x9b927f, px, 0.2, pz, group, 0, { tex: 'stone' });
   }
 
-  const pool = mkMesh(gCyl(0.42, 0.42, 0.03, 8), 0x3ac0ff, FX, 0.106, FZ, group, 0x0d6890, {
+  const pool = mkMesh(gCyl(0.41, 0.41, 0.03, 8), 0x3ac0ff, FX, 0.128, FZ, group, 0x0d6890, {
     roughness: 0.1,
     metalness: 0.22,
     clearcoat: 0.9,
@@ -613,36 +664,36 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   pool.renderOrder = 1;
 
   for (const [lx, lz, sc] of [
-    [0.2, 0.16, 1],
-    [-0.18, -0.15, 0.82],
+    [0.19, 0.15, 1],
+    [-0.17, -0.14, 0.82],
   ]) {
-    const pad = mkMesh(gCyl(0.09 * sc, 0.09 * sc, 0.01, 6), 0x3ea855, FX + lx, 0.134, FZ + lz, group, 0, {
+    const pad = mkMesh(gCyl(0.088 * sc, 0.088 * sc, 0.01, 6), 0x3ea855, FX + lx, 0.152, FZ + lz, group, 0, {
       tex: 'none',
     });
     pad.castShadow = false;
-    const lotus = mkMesh(gOcta(0.04 * sc, 0), 0xffb5cb, FX + lx, 0.155, FZ + lz, group, 0x662238, {
+    const lotus = mkMesh(gOcta(0.038 * sc, 0), 0xffb5cb, FX + lx, 0.172, FZ + lz, group, 0x662238, {
       tex: 'none',
     });
     lotus.scale.y = 0.68;
     lotus.castShadow = false;
   }
 
-  mkMesh(gCyl(0.11, 0.15, 0.14, 8), 0xb7ae9b, FX, 0.15, FZ, group, 0, { tex: 'stone' });
-  const crystal = mkMesh(gOcta(0.19, 0), 0x82eeff, FX, 0.4, FZ, group, 0x2094be, {
+  mkMesh(gCyl(0.11, 0.15, 0.14, 8), 0xb7ae9b, FX, 0.17, FZ, group, 0, { tex: 'stone' });
+  const crystal = mkMesh(gOcta(0.19, 0), 0x82eeff, FX, 0.42, FZ, group, 0x2094be, {
     roughness: 0.1,
     metalness: 0.3,
     clearcoat: 0.9,
     emissiveIntensity: 0.95,
     tex: 'none',
   });
-  const ring = mkMesh(gTorus(0.3, 0.018, 4, 8), 0x8e7444, FX, 0.26, FZ, group, 0x553d10, {
+  const ring = mkMesh(gTorus(0.3, 0.018, 4, 8), 0x8e7444, FX, 0.28, FZ, group, 0x553d10, {
     roughness: 0.3,
     metalness: 0.8,
     tex: 'none',
   });
   ring.rotation.x = Math.PI / 2;
 
-  const str = mkMesh(gBox(1.75, 0.03, 0.36), 0x3ec6ff, FX - 0.9, 0.026, FZ, group, 0x0c5b80, {
+  const str = mkMesh(gBox(1.75, 0.016, 0.36), 0x3ec6ff, FX - 1.15, 0.042, FZ, group, 0x0c5b80, {
     roughness: 0.12,
     metalness: 0.2,
     clearcoat: 0.85,
@@ -655,14 +706,14 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   str.renderOrder = 1;
 
   for (const s of [-1, 1]) {
-    for (let k = 0; k < 7; k++) {
-      const bx = FX - 0.16 - k * 0.29 + rnd(-0.04, 0.04);
+    for (let k = 0; k < 6; k++) {
+      const bx = FX - 0.58 - k * 0.27 + rnd(-0.04, 0.04);
       const bank = mkMesh(
         gDodeca(rnd(0.065, 0.115), 0),
         pick([0x8b8476, 0x7a7365, 0x627854]),
         bx,
-        0.022,
-        FZ + s * (0.2 + rnd(-0.02, 0.03)),
+        0.036,
+        FZ + s * (0.21 + rnd(-0.02, 0.03)),
         group,
         0,
         { roughness: 0.88, flatShading: true, tex: 'stone' }
@@ -867,7 +918,7 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
       cMidTmp.copy(cTmp).lerp(darkEarth, 0.68);
 
       const stepIdx = (((i % 3) + 3) % 3) * 3 + (((j % 3) + 3) % 3);
-      const topStep = -0.024 + stepIdx * 0.003;
+      const topStep = -0.04 + stepIdx * 0.005;
       q4.setFromAxisAngle(yAxis, ((Math.abs(i * 5 + j * 9) % 6) / 6) * 0.42);
       sVec.set(1, 1, 1);
 
@@ -1314,7 +1365,7 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
   terrace2.receiveShadow = true;
 
   // Recessed ancient cracked ash-slate fighting mat (5.92 x 5.92)
-  const arenaFloor = mkMesh(gBox(5.92, 0.036, 5.92), 0x242220, 0, 0.334, 0, root, 0x0b0a09, {
+  const arenaFloor = mkMesh(gBox(5.92, 0.036, 5.92), 0x242220, 0, 0.324, 0, root, 0x0b0a09, {
     roughness: 0.92,
     metalness: 0.06,
     flatShading: true,
@@ -1334,10 +1385,10 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
       const sx = chipped ? 1.2 : 1.3;
       const sz = hash === 5 ? 1.18 : 1.29;
       const tile = mkMesh(
-        gBox(sx, 0.016, sz),
+        gBox(sx, 0.014, sz),
         tilePalette[(gx + gz * 3) % tilePalette.length],
         ix + ((hash % 3) - 1) * 0.02,
-        0.347 + (hash === 2 ? -0.004 : hash === 6 ? 0.004 : 0),
+        0.36 + (hash === 2 ? -0.002 : hash === 6 ? 0.002 : 0),
         iz + (((gx + gz) % 3) - 1) * 0.02,
         root,
         0,
@@ -1363,7 +1414,7 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
     [2.78, -0.45, 0.3, 0.4],
   ];
   for (const [mx, mz, sx, sz] of mossSpots) {
-    const patch = mkMesh(gBox(sx, 0.022, sz), 0x3b4e30, mx, 0.358, mz, root, 0, mossRockOpts);
+    const patch = mkMesh(gBox(sx, 0.022, sz), 0x3b4e30, mx, 0.374, mz, root, 0, mossRockOpts);
     patch.rotation.y = mx * 0.6 + mz * 0.4;
     patch.castShadow = false;
     patch.receiveShadow = true;
@@ -1379,7 +1430,7 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
   ];
   for (let i = 0; i < rubbleSpots.length; i++) {
     const [rx, rz, rr] = rubbleSpots[i];
-    const rock = mkMesh(gDodeca(rr, 0), i & 1 ? 0x565047 : 0x454038, rx, 0.36 + rr * 0.42, rz, root, 0, stoneRockOpts);
+    const rock = mkMesh(gDodeca(rr, 0), i & 1 ? 0x565047 : 0x454038, rx, 0.37 + rr * 0.42, rz, root, 0, stoneRockOpts);
     rock.scale.set(1.25, 0.68, 0.92);
     rock.rotation.set(i * 0.4, i * 1.1, i * 0.3);
     rock.castShadow = false;
@@ -1399,19 +1450,19 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
     [borderHalf, 1.95, 0.22, 0.11, 1.45, 0.06, 0],
   ];
   for (const [rx, rz, rw, rh, rd, ry, rzz] of railSegments) {
-    const seg = mkMesh(gBox(rw, rh, rd), 0x564f45, rx, 0.34 + rh * 0.5, rz, root, 0, stoneRockOpts);
+    const seg = mkMesh(gBox(rw, rh, rd), 0x564f45, rx, 0.345 + rh * 0.5, rz, root, 0, stoneRockOpts);
     seg.rotation.set(0, ry, rzz);
     seg.castShadow = false;
     seg.receiveShadow = true;
   }
 
-  // Dim ancient etched battle rune lines across the worn floor
+  // Dim ancient etched battle rune lines across the worn floor (staggered in Y to avoid cross overlap)
   const crackLineOpts = { emissiveIntensity: 0.42, roughness: 0.65, metalness: 0.18, tex: 'none' as const };
-  mkMesh(gBox(4.7, 0.01, 0.042), 0x7c4a2e, 0, 0.357, 0, root, 0x9c461c, crackLineOpts);
-  mkMesh(gBox(0.042, 0.01, 4.7), 0x7c4a2e, 0, 0.357, 0, root, 0x9c461c, crackLineOpts);
+  mkMesh(gBox(4.7, 0.008, 0.042), 0x7c4a2e, 0, 0.372, 0, root, 0x9c461c, crackLineOpts);
+  mkMesh(gBox(0.042, 0.008, 4.7), 0x7c4a2e, 0, 0.376, 0, root, 0x9c461c, crackLineOpts);
 
   // Flush cracked center Martial Seal ring & fractured octagonal inner seal
-  const centerRing = mkMesh(gTorus(1.22, 0.042, 4, 24), 0xc46b38, 0, 0.36, 0, root, 0xb84a18, {
+  const centerRing = mkMesh(gTorus(1.22, 0.042, 4, 24), 0xc46b38, 0, 0.374, 0, root, 0xb84a18, {
     emissiveIntensity: 0.52,
     roughness: 0.55,
     metalness: 0.25,
@@ -1419,7 +1470,7 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
     unique: true,
   });
   centerRing.rotation.x = Math.PI / 2;
-  const innerSqRing = mkMesh(gTorus(0.7, 0.028, 4, 8), 0x8f6b46, 0, 0.362, 0, root, 0x8a4218, {
+  const innerSqRing = mkMesh(gTorus(0.7, 0.028, 4, 8), 0x8f6b46, 0, 0.377, 0, root, 0x8a4218, {
     emissiveIntensity: 0.46,
     roughness: 0.58,
     metalness: 0.35,

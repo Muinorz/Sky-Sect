@@ -160,6 +160,26 @@ export interface DiscipleData {
   houseUp?: DiscipleHouseUpgradeState | null;
   onboard?: DiscipleOnboardState | null;
   ceremony?: DiscipleCeremonyState | null;
+  quest?: DisciplePersonalQuest | null;
+}
+
+export type DiscipleQuestKind =
+  | 'wood'
+  | 'stone'
+  | 'herb'
+  | 'water'
+  | 'kill'
+  | 'bone'
+  | 'hide'
+  | 'boss';
+
+export interface DisciplePersonalQuest {
+  kind: DiscipleQuestKind;
+  title: string;
+  icon: string;
+  cur: number;
+  target: number;
+  islandIdx?: number;
 }
 
 export interface DiscipleCeremonyState {
@@ -489,6 +509,8 @@ export interface VillagerEntity {
   _workTool?: string;
   _lastGatherTool?: string;
   _rc?: number;
+  _approachT?: number;
+  _approachD?: number;
   vx?: number;
   vz?: number;
   _arrived?: boolean;

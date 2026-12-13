@@ -1,4 +1,7 @@
 import type {
+  DiscipleData,
+  DisciplePersonalQuest,
+  DiscipleQuestKind,
   LineageSkillDef,
   VillagerAgeGroup,
   VillagerGender,
@@ -196,9 +199,168 @@ export const ZCOLS = [
   0x70f088, // 7: Jade Void
 ];
 export const AUC = [0, 0x66e0ff, 0xa0ff70, 0xffd23a, 0xff6adf, 0xff4040, 0xffffff];
-export const RSM = [18, 28, 40, 55];
-export const RSB = [45, 70, 100, 140];
+export const RSM = [5, 7, 10, 14];
+export const RSB = [12, 18, 25, 34];
 export const LR = ['Lv.1–15', 'Lv.16–35', 'Lv.36–60', 'Lv.61–90'];
+
+export function getDiscipleExpNeed(lv: number): number {
+  const safeLv = Math.max(1, Math.round(lv || 1));
+  return Math.max(40, Math.round(45 + safeLv * 32 + safeLv * safeLv * 1.1));
+}
+
+export function rollDisciplePersonalQuest(
+  d: Pick<DiscipleData, 'lv' | 'ln' | 't' | 'isl'>,
+  unlockedIslands = 1
+): DisciplePersonalQuest {
+  const lv = Math.max(1, Math.round(d.lv || 1));
+  const ln = d.ln ?? -1;
+  const maxIsl = Math.max(0, unlockedIslands - 1);
+  const pickZone = (pref?: number) => {
+    if (maxIsl <= 0) return 0;
+    if (pref !== undefined && pref >= 0 && pref <= maxIsl) return pref;
+    const minZ = Math.max(0, maxIsl - 1);
+    return minZ + ((Math.random() * (maxIsl - minZ + 1)) | 0);
+  };
+
+  if (lv <= 5) {
+    const roll = (lv + ((Math.random() * 3) | 0)) % 3;
+    if (roll === 0) {
+      const target = 80 + (lv - 1) * 25;
+      return { kind: 'wood', title: `ตัดไม้หล่อหลอมกาย ${target} ท่อน`, icon: '🪵', cur: 0, target };
+    }
+    if (roll === 1) {
+      const target = 60 + (lv - 1) * 20;
+      return { kind: 'stone', title: `สกัดศิลาฝึกจิต ${target} ก้อน`, icon: '🪨', cur: 0, target };
+    }
+    const target = 45 + (lv - 1) * 15;
+    return { kind: 'herb', title: `เก็บสมุนไพรปราณ ${target} ต้น`, icon: '🌿', cur: 0, target };
+  }
+
+  if (lv <= 9) {
+    const roll = lv === 6 ? 0 : (lv + ((Math.random() * 3) | 0)) % 3;
+    if (roll === 0) {
+      const target = 500;
+      return { kind: 'wood', title: `ตัดไม้บำเพ็ญตบะ ${target.toLocaleString('en')} ท่อน`, icon: '🪵', cur: 0, target };
+    }
+    if (roll === 1) {
+      const target = 350 + (lv - 6) * 50;
+      return { kind: 'stone', title: `สกัดศิลาวิญญาณ ${target.toLocaleString('en')} ก้อน`, icon: '🪨', cur: 0, target };
+    }
+    const target = 240 + (lv - 6) * 35;
+    return { kind: 'water', title: `ตักน้ำพุปราณหล่อจิต ${target.toLocaleString('en')} ถัง`, icon: '💧', cur: 0, target };
+  }
+
+  // Lv.10+: Island combat & material farming quotas (or mixed craft/combat for stewards)
+  if (ln === 5 && Math.random() < 0.45) {
+    const target = Math.min(1200, 500 + Math.floor((lv - 10) / 3) * 100);
+    const kind: DiscipleQuestKind = Math.random() < 0.55 ? 'wood' : 'stone';
+    return {
+      kind,
+      title:
+        kind === 'wood'
+          ? `ตัดไม้ซ่อมบำรุงสำนัก ${target.toLocaleString('en')} ท่อน`
+          : `สกัดศิลาสร้างค่ายกล ${target.toLocaleString('en')} ก้อน`,
+      icon: kind === 'wood' ? '🪵' : '🪨',
+      cur: 0,
+      target,
+    };
+  }
+
+  if (lv <= 25) {
+    const z = pickZone();
+    const zName = zoneTitle(z);
+    const roll = lv >= 14 && Math.random() < 0.5 ? 0 : (lv + ((Math.random() * 3) | 0)) % 3;
+    if (roll === 0) {
+      const target = lv >= 16 ? 1000 : Math.min(900, 400 + (lv - 10) * 80);
+      return {
+        kind: 'bone',
+        title: `ล่ากระดูกอสูร (${zName}) ${target.toLocaleString('en')} ชิ้น`,
+        icon: '🦴',
+        cur: 0,
+        target,
+        islandIdx: z,
+      };
+    }
+    if (roll === 1) {
+      const target = 60 + (lv - 10) * 8;
+      return {
+        kind: 'kill',
+        title: `ปราบอสูรบน ${zName} ${target.toLocaleString('en')} ตัว`,
+        icon: '⚔️',
+        cur: 0,
+        target,
+        islandIdx: z,
+      };
+    }
+    const target = Math.min(700, 260 + (lv - 10) * 45);
+    return {
+      kind: 'hide',
+      title: `ล่าหนังอสูร (${zName}) ${target.toLocaleString('en')} ผืน`,
+      icon: '🐺',
+      cur: 0,
+      target,
+      islandIdx: z,
+    };
+  }
+
+  // Lv.26+ Veteran cultivation trials across unlocked Monster Islands
+  const z = pickZone();
+  const zName = zoneTitle(z);
+  const roll = (lv + ((Math.random() * 4) | 0)) % 4;
+  if (roll === 0) {
+    const target = Math.min(2000, 1000 + Math.floor((lv - 26) / 6) * 150);
+    return {
+      kind: 'bone',
+      title: `สะสมกระดูกอสูร (${zName}) ${target.toLocaleString('en')} ชิ้น`,
+      icon: '🦴',
+      cur: 0,
+      target,
+      islandIdx: z,
+    };
+  }
+  if (roll === 1) {
+    const target = Math.min(1400, 650 + Math.floor((lv - 26) / 6) * 100);
+    return {
+      kind: 'hide',
+      title: `สะสมหนังอสูร (${zName}) ${target.toLocaleString('en')} ผืน`,
+      icon: '🐺',
+      cur: 0,
+      target,
+      islandIdx: z,
+    };
+  }
+  if (roll === 2) {
+    const target = Math.min(260, 120 + Math.floor((lv - 26) / 5) * 20);
+    return {
+      kind: 'kill',
+      title: `กวาดล้างอสูร (${zName}) ${target.toLocaleString('en')} ตัว`,
+      icon: '⚔️',
+      cur: 0,
+      target,
+      islandIdx: z,
+    };
+  }
+  const target = Math.min(8, 3 + Math.floor((lv - 26) / 14));
+  return {
+    kind: 'boss',
+    title: `ร่วมสยบจ้าวอสูร (${zName}) ${target} ครั้ง`,
+    icon: '👹',
+    cur: 0,
+    target,
+    islandIdx: z,
+  };
+}
+
+export function ensureDiscipleQuest(
+  d: DiscipleData,
+  unlockedIslands = 1
+): DisciplePersonalQuest {
+  if (d.quest && d.quest.target > 0 && d.quest.kind && d.quest.title) {
+    return d.quest;
+  }
+  d.quest = rollDisciplePersonalQuest(d, unlockedIslands);
+  return d.quest;
+}
 
 export function fmtMonsterRespawn(sec: number): string {
   const totalSec = Math.max(0, Math.ceil(sec));

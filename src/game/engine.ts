@@ -7,6 +7,7 @@ import {
   CP,
   ERA,
   FN,
+  getDiscipleExpNeed,
   getIslandDiscipleCap,
   getLineageSkills,
   LN,
@@ -571,13 +572,13 @@ export class SkySectEngine {
     } catch {
       this.renderer = new THREE.WebGLRenderer({ antialias: false });
     }
-    const dpr = this.isSwGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+    const dpr = this.isSwGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     this.renderer.setPixelRatio(dpr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = false;
-    setMaxAnisotropy(Math.min(4, this.renderer.capabilities.getMaxAnisotropy()));
+    setMaxAnisotropy(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
 
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
@@ -661,8 +662,8 @@ export class SkySectEngine {
     rim.position.set(-10, 8, -10);
     this.scene.add(rim);
 
-    // Orthographic frustum [-24 .. 125] for crisp depth precision including the Dark Mist sea below
-    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -24, 125);
+    // Orthographic frustum [-8 .. 104] for crisp depth precision including the Dark Mist sea below
+    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -8, 104);
 
     // Initialize Fx, World, and Sect
     this.fx = new FxSystem(this.scene);
@@ -748,7 +749,12 @@ export class SkySectEngine {
     const baseScale = (a < 1 ? 8.4 : 10.5 * a) * this.world.zoom;
     const closeBias = this.uz < 0.45 ? Math.max(0.55, this.uz / 0.45) : 1;
     const hw = baseScale * this.uz * (1 / Math.max(0.65, 1 + (this.world.zoom - 1) * (1 - closeBias)));
-    if (force || w !== this._fw || h !== this._fh) {
+    const nextDpr = this.isSwGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    const dprChanged = Math.abs(this.renderer.getPixelRatio() - nextDpr) > 0.01;
+    if (dprChanged) {
+      this.renderer.setPixelRatio(nextDpr);
+    }
+    if (force || dprChanged || w !== this._fw || h !== this._fh) {
       this._fw = w;
       this._fh = h;
       this.renderer.setSize(w, h, false);
@@ -1058,6 +1064,8 @@ export class SkySectEngine {
         this.renderer.render(this.scene, this.cam);
       }
     };
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
+    ro?.observe(this.container);
     const onVisibility = () => {
       if (document.hidden) this.saveGame(false);
     };
@@ -1075,6 +1083,7 @@ export class SkySectEngine {
     window.addEventListener('pagehide', onPageHide);
 
     this.cleanupListeners = () => {
+      ro?.disconnect();
       dom.removeEventListener('pointerdown', onDown);
       dom.removeEventListener('pointerleave', onPointerLeave);
       dom.removeEventListener('contextmenu', onContext);
@@ -3612,7 +3621,7 @@ export class SkySectEngine {
           const needLv = CP[d.t] ?? 1e9;
           const isMaxTier = d.t >= 4;
           const lvReady = !isMaxTier && d.lv >= needLv;
-          const xpMax = Math.max(1, d.lv * 14);
+          const xpMax = Math.max(1, getDiscipleExpNeed(d.lv));
           const expPct = isMaxTier || lvReady ? 1 : Math.max(0, Math.min(1, d.ex / xpMax));
           this._proj.set(p.x, p.y + 0.68, p.z).project(this.cam);
           const sx = (this._proj.x + 1) * 0.5 * vw;
@@ -3676,7 +3685,7 @@ export class SkySectEngine {
         const needLv = CP[d.t] ?? 1e9;
         const isMaxTier = d.t >= 4;
         const lvReady = !isMaxTier && d.lv >= needLv;
-        const xpMax = Math.max(1, d.lv * 14);
+        const xpMax = Math.max(1, getDiscipleExpNeed(d.lv));
         const expPct = isMaxTier || lvReady ? 1 : Math.max(0, Math.min(1, d.ex / xpMax));
         const isInjured = d.st === 'heal' || !!d.ko || hpCur < hpMax * 0.985;
         const isSpecial = isInjured || !!d.dao || !!d.as;

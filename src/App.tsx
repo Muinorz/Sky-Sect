@@ -9,7 +9,7 @@ import {
 import { GearModal } from './components/GearModal';
 import { LineageAwakenModal } from './components/LineageAwakenModal';
 import { ManageModal, SettingsModal } from './components/ManageModal';
-import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator, PWAInstallButton, PWAUpdateButton } from './components/PWAInstallButton';
 import { CharacterPortrait } from './components/SectArtwork';
 import { TowerModal } from './components/TowerModal';
 import { CP, fmtMonsterRespawn, RSB, STORY } from './game/constants';
@@ -347,9 +347,9 @@ export default function App() {
       : 0;
 
   return (
-    <main className="fixed inset-0 h-full w-full overflow-hidden">
+    <main className="fixed inset-0 overflow-hidden">
       {/* Dedicated WebGL Mount Container */}
-      <div ref={mountRef} className="fixed inset-0 h-full w-full" />
+      <div ref={mountRef} className="fixed inset-0" />
       <OfflineIndicator />
 
       {/* Engine Init Fallback Overlay */}
@@ -463,6 +463,11 @@ export default function App() {
                 </button>
               </>
             )}
+            <PWAUpdateButton
+              variant="home"
+              onBeforeUpdate={() => engine?.saveGame(false)}
+              onStatusMessage={(msg) => engine?.toast(msg)}
+            />
             <PWAInstallButton
               variant="home"
               onInstalled={() => engine?.toast('ติดตั้งแอปลงเครื่องแล้ว!')}
@@ -507,28 +512,17 @@ export default function App() {
               <span className="w" title={`น้ำ ${hud.water}/${hud.capR}`}>
                 💧 <b>{hud.water}</b>
               </span>
-              <span className="f" title="อาหาร">
-                🌾 <b>{hud.food}</b>
-              </span>
-              <span
-                title={
-                  hud.pendingRecruits > 0
-                    ? `ศิษย์เอกในสำนัก ${hud.popE}/${hud.eliteCap} (กำลังเดินทางมา +${hud.pendingRecruits} คน · ~${Math.max(1, Math.ceil(hud.nextRecruitSec))} วิ)`
-                    : `ศิษย์เอกในสำนัก (สูงสุดตามขนาดเกาะ ${hud.eliteCap} คน)`
-                }
-              >
-                🌟 <b>{hud.popE}</b>
-                {hud.pendingRecruits > 0 && (
-                  <small style={{ color: '#ffd98a', fontWeight: 700 }}>+{hud.pendingRecruits}</small>
-                )}
-                <span className="cap">/{hud.eliteCap}</span>
-              </span>
               <span className="e" title="หินวิญญาณ">
                 🔮 <b>{Math.floor(engine?.sect.st.es ?? 0)}</b>
               </span>
             </div>
 
             <div className="topActions">
+              <PWAUpdateButton
+                variant="hud"
+                onBeforeUpdate={() => engine?.saveGame(false)}
+                onStatusMessage={(msg) => engine?.toast(msg)}
+              />
               <button
                 type="button"
                 id="topStory"
@@ -900,7 +894,7 @@ export default function App() {
           <div
             id="svf"
             className={hud.savingFlash ? 'on' : ''}
-            style={{ bottom: `calc(max(10px, env(safe-area-inset-bottom)) + ${spHeightPx + 10}px)` }}
+            style={{ bottom: `calc(var(--sp-bottom) + ${spHeightPx + 10}px)` }}
           >
             💾 บันทึกอัตโนมัติแล้ว
           </div>
@@ -1008,11 +1002,16 @@ export default function App() {
               }
             }
 
+            const hasQuickRecruitVisible =
+              (hud.popE + hud.pendingRecruits < hud.eliteCap &&
+                hud.popE + hud.pendingRecruits < hud.totalPopCap) ||
+              hud.pendingRecruits > 0;
+
             return (
               <div
                 id="followBar"
-                className="pan"
-                style={{ bottom: `calc(max(10px, env(safe-area-inset-bottom)) + ${spHeightPx + 10}px)` }}
+                className={`pan${hasQuickRecruitVisible ? ' hasQuickRecruit' : ''}`}
+                style={{ bottom: `calc(var(--sp-bottom) + ${spHeightPx + 10}px)` }}
               >
                 {activeDetail && (
                   <div className={`followSkillPop${activeDetail.isLocked ? ' isLocked' : ''}`}>
@@ -1268,7 +1267,7 @@ export default function App() {
           {/* Primary 3-Zone Switcher centered above bottom dock */}
           <div
             id="zoneSwitchDock"
-            style={{ bottom: `calc(max(10px, env(safe-area-inset-bottom)) + ${spHeightPx + 8}px)` }}
+            style={{ bottom: `calc(var(--sp-bottom) + ${spHeightPx + 8}px)` }}
           >
             <div className="viewSwitchGroup" role="group" aria-label="สลับมุมมองเกาะ">
               <button
@@ -1310,56 +1309,65 @@ export default function App() {
             </div>
           </div>
 
-          {/* Secondary Utility Controls in compact bottom-right icon row */}
+          {/* Secondary Utility Controls + Separated Full Quick-Recruit Button */}
           <div
             id="hudQuick"
-            style={{ bottom: `calc(max(10px, env(safe-area-inset-bottom)) + ${spHeightPx + 8}px)` }}
+            style={{ bottom: `calc(var(--sp-bottom) + ${spHeightPx + 8}px)` }}
           >
-            <div className="quickHudIconRow">
-              {(() => {
-                const bookedPop = hud.popE + hud.pendingRecruits;
-                const hasOpenSlot = bookedPop < hud.eliteCap && bookedPop < hud.totalPopCap;
-                const isFree = hud.qCount > 0;
-                const canAfford = isFree || hud.gems >= 30;
-                const etaSec = Math.max(1, Math.ceil(hud.nextRecruitSec));
-                if (hasOpenSlot) {
-                  return (
-                    <button
-                      type="button"
-                      className={`quickHudBtn isIconOnly${isFree ? ' isActive' : ' isRecruit'}`}
-                      disabled={!canAfford}
-                      title={
-                        hud.pendingRecruits > 0
-                          ? `รับศิษย์ด่วน (${isFree ? 'ฟรี' : '30🪙'}) · กำลังรอมา +${hud.pendingRecruits} (${etaSec}วิ)`
-                          : `รับศิษย์ด่วนเข้าสำนัก (${isFree ? 'รับฟรี' : 'ใช้ 30🪙'})`
-                      }
-                      aria-label={
-                        isFree
-                          ? `รับศิษย์ด่วนฟรี${hud.pendingRecruits > 0 ? ` กำลังรอ ${hud.pendingRecruits} คน` : ''}`
-                          : `รับศิษย์ด่วน 30 ทอง${hud.pendingRecruits > 0 ? ` กำลังรอ ${hud.pendingRecruits} คน` : ''}`
-                      }
-                      onClick={() => {
-                        engine?.recruitDirectDisciple();
-                        forceRefresh();
-                      }}
-                    >
-                      {isFree ? '🎁' : '🌟'}
-                    </button>
-                  );
-                }
-                if (hud.pendingRecruits > 0) {
-                  return (
-                    <span
-                      className="quickHudBtn isIconOnly isWaiting"
-                      title={`ศิษย์ที่รับกำลังค่อยๆ เดินทางมาถึง (+${hud.pendingRecruits} · ${etaSec}วิ)`}
-                      aria-label={`ศิษย์กำลังเดินทางมา +${hud.pendingRecruits} คน (${etaSec} วินาที)`}
-                    >
-                      ⏳
+            {(() => {
+              const bookedPop = hud.popE + hud.pendingRecruits;
+              const hasOpenSlot = bookedPop < hud.eliteCap && bookedPop < hud.totalPopCap;
+              const isFree = hud.qCount > 0;
+              const canAfford = isFree || hud.gems >= 30;
+              const etaSec = Math.max(1, Math.ceil(hud.nextRecruitSec));
+              if (hasOpenSlot) {
+                return (
+                  <button
+                    type="button"
+                    className={`quickHudBtn quickRecruitBtn${isFree ? ' isActive' : ' isRecruit'}`}
+                    disabled={!canAfford}
+                    title={
+                      hud.pendingRecruits > 0
+                        ? `รับศิษย์ด่วน (${isFree ? 'ฟรี' : '30🪙'}) · กำลังรอมา +${hud.pendingRecruits} (${etaSec}วิ)`
+                        : `รับศิษย์ด่วนเข้าสำนัก (${isFree ? 'รับฟรี' : 'ใช้ 30🪙'})`
+                    }
+                    aria-label={
+                      isFree
+                        ? `รับศิษย์ด่วนฟรี${hud.pendingRecruits > 0 ? ` กำลังรอ ${hud.pendingRecruits} คน` : ''}`
+                        : `รับศิษย์ด่วน 30 เหรียญ${hud.pendingRecruits > 0 ? ` กำลังรอ ${hud.pendingRecruits} คน` : ''}`
+                    }
+                    onClick={() => {
+                      engine?.recruitDirectDisciple();
+                      forceRefresh();
+                    }}
+                  >
+                    <span aria-hidden="true">{isFree ? '🎁' : '🌟'}</span>
+                    <span>รับด่วน</span>
+                    <span className="quickRecruitCost">
+                      {isFree ? (hud.qCount > 1 ? `ฟรี ×${hud.qCount}` : 'ฟรี') : '30🪙'}
                     </span>
-                  );
-                }
-                return null;
-              })()}
+                    {hud.pendingRecruits > 0 && (
+                      <span className="quickRecruitPending">+{hud.pendingRecruits}</span>
+                    )}
+                  </button>
+                );
+              }
+              if (hud.pendingRecruits > 0) {
+                return (
+                  <div
+                    className="quickHudBtn quickRecruitBtn isWaiting"
+                    title={`ศิษย์ที่รับกำลังค่อยๆ เดินทางมาถึง (+${hud.pendingRecruits} · ${etaSec}วิ)`}
+                    aria-label={`ศิษย์กำลังเดินทางมา +${hud.pendingRecruits} คน (${etaSec} วินาที)`}
+                  >
+                    <span aria-hidden="true">⏳</span>
+                    <span>รอศิษย์เข้า +{hud.pendingRecruits}</span>
+                    <span className="quickRecruitCost">{etaSec}วิ</span>
+                  </div>
+                );
+              }
+              return null;
+            })()}
+            <div className="quickHudIconRow">
               {(() => {
                 const isRaiding = Boolean(engine?.sect.st.raid && !engine?.sect.st.rest);
                 const hasBattleReady = Boolean(engine?.sect.el_().some((v) => v.sx && v.sx.ln >= 0));

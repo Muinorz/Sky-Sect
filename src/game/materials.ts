@@ -23,19 +23,23 @@ export interface MatOpts {
 }
 
 const sharedMats = new Map<string, THREE.MeshStandardMaterial>();
-let maxAnisotropy = 4;
+const clonedMaps = new Set<THREE.CanvasTexture>();
+let maxAnisotropy = 8;
 
 export function setMaxAnisotropy(val: number): void {
-  maxAnisotropy = Math.max(1, val);
-  texCache.forEach(({ map, bump }) => {
+  maxAnisotropy = Math.max(1, Math.min(8, val));
+  texCache.forEach(({ map }) => {
     map.anisotropy = maxAnisotropy;
-    if (bump) bump.anisotropy = maxAnisotropy;
+    map.needsUpdate = true;
+  });
+  clonedMaps.forEach((map) => {
+    map.anisotropy = maxAnisotropy;
+    map.needsUpdate = true;
   });
 }
 
 interface TexPair {
   map: THREE.CanvasTexture;
-  bump?: THREE.CanvasTexture;
 }
 
 const texCache = new Map<SurfaceTexKind, TexPair>();
@@ -54,16 +58,12 @@ function getSurfaceTextures(kind: SurfaceTexKind): TexPair {
   const hit = texCache.get(kind);
   if (hit) return hit;
 
-  const size = 256;
+  const size = 512;
+  const sc = size / 256;
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
   const ctx = c.getContext('2d')!;
-
-  const b = document.createElement('canvas');
-  b.width = size;
-  b.height = size;
-  const bctx = b.getContext('2d')!;
 
   const rand = seededNoise(
     kind === 'grass' ? 101 : kind === 'stone' ? 202 : kind === 'wood' ? 303 : 404
@@ -72,18 +72,16 @@ function getSurfaceTextures(kind: SurfaceTexKind): TexPair {
   if (kind === 'grass') {
     ctx.fillStyle = '#e4ead8';
     ctx.fillRect(0, 0, size, size);
-    bctx.fillStyle = '#808080';
-    bctx.fillRect(0, 0, size, size);
 
     // Soft dappled meadow patches
     for (let i = 0; i < 42; i++) {
       const x = rand() * size;
       const y = rand() * size;
-      const r = 18 + rand() * 36;
+      const r = (18 + rand() * 36) * sc;
       const tone = rand() < 0.5 ? 'rgba(195,212,175,0.28)' : 'rgba(248,252,238,0.24)';
       for (const ox of [-size, 0, size]) {
         for (const oy of [-size, 0, size]) {
-          const g = ctx.createRadialGradient(x + ox, y + oy, 2, x + ox, y + oy, r);
+          const g = ctx.createRadialGradient(x + ox, y + oy, 2 * sc, x + ox, y + oy, r);
           g.addColorStop(0, tone);
           g.addColorStop(1, 'rgba(230,235,220,0)');
           ctx.fillStyle = g;
@@ -93,55 +91,41 @@ function getSurfaceTextures(kind: SurfaceTexKind): TexPair {
         }
       }
     }
-    // Fine grass blades & clover flecks
-    for (let i = 0; i < 650; i++) {
+    // Fine crisp grass blades & clover flecks
+    for (let i = 0; i < 820; i++) {
       const x = rand() * size;
       const y = rand() * size;
-      const h = 4 + rand() * 7;
-      const lean = (rand() - 0.5) * 4;
-      ctx.strokeStyle = rand() < 0.5 ? 'rgba(165,186,142,0.45)' : 'rgba(252,255,244,0.4)';
-      ctx.lineWidth = 1.2;
+      const h = (4 + rand() * 7) * sc;
+      const lean = (rand() - 0.5) * 4 * sc;
+      ctx.strokeStyle = rand() < 0.5 ? 'rgba(162,184,138,0.48)' : 'rgba(252,255,244,0.42)';
+      ctx.lineWidth = 1.15 * sc;
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.lineTo(x + lean, y - h);
       ctx.stroke();
-
-      const bv = Math.floor(110 + rand() * 50);
-      bctx.strokeStyle = `rgb(${bv},${bv},${bv})`;
-      bctx.lineWidth = 1.2;
-      bctx.beginPath();
-      bctx.moveTo(x, y);
-      bctx.lineTo(x + lean, y - h);
-      bctx.stroke();
     }
   } else if (kind === 'stone') {
     ctx.fillStyle = '#ebe6dc';
     ctx.fillRect(0, 0, size, size);
-    bctx.fillStyle = '#848484';
-    bctx.fillRect(0, 0, size, size);
 
     // Clean dressed ashlar stone courses
     for (let row = 0; row < 6; row++) {
       const y = (row / 6) * size;
-      ctx.fillStyle = 'rgba(130,122,108,0.16)';
-      ctx.fillRect(0, y, size, 2);
-      bctx.fillStyle = '#606060';
-      bctx.fillRect(0, y, size, 2);
-      const off = (row % 2) * 32;
+      ctx.fillStyle = 'rgba(130,122,108,0.18)';
+      ctx.fillRect(0, y, size, 2 * sc);
+      const off = (row % 2) * 32 * sc;
       for (let col = 0; col < 4; col++) {
-        const x = (col * 64 + off) % size;
-        ctx.fillStyle = 'rgba(130,122,108,0.14)';
-        ctx.fillRect(x, y, 2, size / 6);
-        bctx.fillStyle = '#646464';
-        bctx.fillRect(x, y, 2, size / 6);
+        const x = (col * 64 * sc + off) % size;
+        ctx.fillStyle = 'rgba(130,122,108,0.15)';
+        ctx.fillRect(x, y, 2 * sc, size / 6);
       }
     }
-    // Soft mineral speckles
-    for (let i = 0; i < 240; i++) {
+    // Crisp mineral speckles
+    for (let i = 0; i < 280; i++) {
       const x = rand() * size;
       const y = rand() * size;
-      const r = 1.5 + rand() * 3.5;
-      ctx.fillStyle = rand() < 0.5 ? 'rgba(170,162,148,0.14)' : 'rgba(255,252,244,0.18)';
+      const r = (1.4 + rand() * 3.0) * sc;
+      ctx.fillStyle = rand() < 0.5 ? 'rgba(170,162,148,0.15)' : 'rgba(255,252,244,0.19)';
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
@@ -149,36 +133,30 @@ function getSurfaceTextures(kind: SurfaceTexKind): TexPair {
   } else if (kind === 'wood') {
     ctx.fillStyle = '#e6d6c3';
     ctx.fillRect(0, 0, size, size);
-    bctx.fillStyle = '#848484';
-    bctx.fillRect(0, 0, size, size);
 
     // Clean planed timber planks & gentle grain
     for (let p = 0; p < 5; p++) {
       const px = (p / 5) * size;
       ctx.fillStyle = `rgba(${210 + Math.floor(rand() * 24)},${192 + Math.floor(rand() * 22)},${170 + Math.floor(rand() * 20)},0.3)`;
-      ctx.fillRect(px, 0, size / 5 - 2, size);
-      ctx.fillStyle = 'rgba(95,64,38,0.22)';
-      ctx.fillRect(px, 0, 2, size);
-      bctx.fillStyle = '#5c5c5c';
-      bctx.fillRect(px, 0, 2, size);
+      ctx.fillRect(px, 0, size / 5 - 2 * sc, size);
+      ctx.fillStyle = 'rgba(95,64,38,0.24)';
+      ctx.fillRect(px, 0, 2 * sc, size);
     }
-    for (let i = 0; i < 140; i++) {
+    for (let i = 0; i < 180; i++) {
       const x = rand() * size;
       const y = rand() * size;
-      const len = 28 + rand() * 64;
-      ctx.strokeStyle = rand() < 0.55 ? 'rgba(120,84,50,0.14)' : 'rgba(255,244,230,0.18)';
-      ctx.lineWidth = 1 + rand();
+      const len = (28 + rand() * 64) * sc;
+      ctx.strokeStyle = rand() < 0.55 ? 'rgba(120,84,50,0.15)' : 'rgba(255,244,230,0.19)';
+      ctx.lineWidth = (0.9 + rand() * 0.9) * sc;
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x + (rand() - 0.5) * 2, y + len);
+      ctx.lineTo(x + (rand() - 0.5) * 2 * sc, y + len);
       ctx.stroke();
     }
   } else {
     // 'roof' — clean glazed overlapping ceramic/slate roof tiles
     ctx.fillStyle = '#e2dfd6';
     ctx.fillRect(0, 0, size, size);
-    bctx.fillStyle = '#808080';
-    bctx.fillRect(0, 0, size, size);
 
     const rows = 8;
     const cols = 8;
@@ -191,17 +169,11 @@ function getSurfaceTextures(kind: SurfaceTexKind): TexPair {
         const x = col * cw + off;
         const v = 212 + Math.floor(rand() * 24);
         ctx.fillStyle = `rgb(${v},${v},${v - 3})`;
-        ctx.fillRect(x + 1, y + 1, cw - 2, rh - 2);
-
-        const bv = 140 + Math.floor(rand() * 22);
-        bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
-        bctx.fillRect(x + 1, y + 1, cw - 2, rh - 3);
+        ctx.fillRect(x + 1 * sc, y + 1 * sc, cw - 2 * sc, rh - 2 * sc);
 
         // Clean shadow line under each tile course
-        ctx.fillStyle = 'rgba(54,50,46,0.24)';
-        ctx.fillRect(x, y + rh - 2.5, cw, 2.5);
-        bctx.fillStyle = '#565656';
-        bctx.fillRect(x, y + rh - 2.5, cw, 2.5);
+        ctx.fillStyle = 'rgba(54,50,46,0.26)';
+        ctx.fillRect(x, y + rh - 2.4 * sc, cw, 2.4 * sc);
       }
     }
   }
@@ -210,16 +182,12 @@ function getSurfaceTextures(kind: SurfaceTexKind): TexPair {
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.magFilter = THREE.LinearFilter;
   map.anisotropy = maxAnisotropy;
   map.needsUpdate = true;
 
-  const bump = new THREE.CanvasTexture(b);
-  bump.wrapS = THREE.RepeatWrapping;
-  bump.wrapT = THREE.RepeatWrapping;
-  bump.anisotropy = maxAnisotropy;
-  bump.needsUpdate = true;
-
-  const pair = { map, bump };
+  const pair = { map };
   texCache.set(kind, pair);
   return pair;
 }
@@ -428,9 +396,14 @@ function buildStdMaterial(c: number, e: number, opts: MatOpts): THREE.MeshStanda
   if (texKind) {
     const pair = getSurfaceTextures(texKind);
     if (opts.texRepeat && opts.texRepeat !== 1) {
-      map = pair.map.clone();
-      map.repeat.set(opts.texRepeat, opts.texRepeat);
-      map.needsUpdate = true;
+      const cloned = pair.map.clone();
+      cloned.repeat.set(opts.texRepeat, opts.texRepeat);
+      cloned.anisotropy = maxAnisotropy;
+      cloned.minFilter = THREE.LinearMipmapLinearFilter;
+      cloned.magFilter = THREE.LinearFilter;
+      cloned.needsUpdate = true;
+      clonedMaps.add(cloned);
+      map = cloned;
     } else {
       map = pair.map;
     }
@@ -468,10 +441,11 @@ function matKey(c: number, e: number, opts: MatOpts): string {
   const dw = (opts.depthWrite ?? !opts.transparent) ? 1 : 0;
   const po = opts.polygonOffset ? 1 : 0;
   const pof = opts.polygonOffsetFactor ?? 0;
+  const pou = opts.polygonOffsetUnits ?? 0;
   const fs = (opts.flatShading ?? true) ? 1 : 0;
   const tx = opts.tex === 'none' ? 'none' : opts.tex ?? inf.tex ?? '';
   const tr = opts.texRepeat ?? 1;
-  return `${c}|${e}|${r}|${m}|${t}|${o}|${s}|${dw}|${po}|${pof}|${fs}|${tx}|${tr}`;
+  return `${c}|${e}|${r}|${m}|${t}|${o}|${s}|${dw}|${po}|${pof}|${pou}|${fs}|${tx}|${tr}`;
 }
 
 export function pbrMat(c: number, e = 0, opts: MatOpts = {}): THREE.MeshStandardMaterial {

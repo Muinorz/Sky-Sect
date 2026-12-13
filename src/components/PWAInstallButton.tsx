@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
+import { useOnlineStatus, usePWAInstall, usePWAUpdate } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
   variant?: 'home' | 'settings';
@@ -112,6 +112,89 @@ export function PWAInstallButton({ variant = 'home', onInstalled }: PWAInstallBu
         </div>
       )}
     </>
+  );
+}
+
+interface PWAUpdateButtonProps {
+  variant?: 'home' | 'hud' | 'settings';
+  onBeforeUpdate?: () => void;
+  onStatusMessage?: (msg: string) => void;
+}
+
+export function PWAUpdateButton({
+  variant = 'settings',
+  onBeforeUpdate,
+  onStatusMessage,
+}: PWAUpdateButtonProps) {
+  const { updateAvailable, isChecking, isUpdating, checkForUpdate, applyUpdate } = usePWAUpdate();
+
+  if ((variant === 'home' || variant === 'hud') && !updateAvailable) {
+    return null;
+  }
+
+  const handleClick = async () => {
+    if (updateAvailable) {
+      await applyUpdate(onBeforeUpdate);
+      return;
+    }
+    const res = await checkForUpdate();
+    if (res === 'update') {
+      onStatusMessage?.('🔄 พบเวอร์ชั่นใหม่แล้ว! กดปุ่มอัปเดตอีกครั้งเพื่อรีโหลดเกม');
+    } else if (res === 'latest') {
+      onStatusMessage?.('✅ เกมเป็นเวอร์ชั่นล่าสุดแล้ว');
+    } else {
+      onStatusMessage?.('ℹ️ ยังไม่พบการอัปเดตในสภาพแวดล้อมนี้');
+    }
+  };
+
+  if (variant === 'home') {
+    return (
+      <button
+        type="button"
+        data-pwa-install="1"
+        className="go sec isFull isUpdateHome"
+        disabled={isUpdating}
+        onClick={handleClick}
+      >
+        <span className="goIc" aria-hidden="true">🔄</span>
+        <span>{isUpdating ? 'กำลังอัปเดตเวอร์ชั่นใหม่...' : 'มีเวอร์ชั่นใหม่! แตะเพื่ออัปเดต'}</span>
+      </button>
+    );
+  }
+
+  if (variant === 'hud') {
+    return (
+      <button
+        type="button"
+        data-pwa-install="1"
+        className="pan topUpdateBtn"
+        disabled={isUpdating}
+        title="มีเวอร์ชั่นใหม่พร้อมใช้งาน · แตะเพื่อบันทึกและอัปเดตเกม"
+        aria-label="อัปเดตเวอร์ชั่นใหม่"
+        onClick={handleClick}
+      >
+        <span>{isUpdating ? '⏳' : '🔄'}</span>
+        <span>{isUpdating ? 'กำลังอัปเดต' : 'อัปเดต'}</span>
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      data-pwa-install="1"
+      className={`btn sm ${updateAvailable ? 'isUpdateSettingsReady' : 'sec isUpdateSettingsCheck'}`}
+      disabled={isChecking || isUpdating}
+      onClick={handleClick}
+    >
+      {isUpdating
+        ? '⏳ กำลังบันทึกและอัปเดตเกม...'
+        : updateAvailable
+          ? '🔄 มีเวอร์ชั่นใหม่! แตะเพื่ออัปเดตเลย'
+          : isChecking
+            ? '🔍 กำลังตรวจหาเวอร์ชั่นใหม่...'
+            : '🔍 ตรวจหาเวอร์ชั่นใหม่'}
+    </button>
   );
 }
 

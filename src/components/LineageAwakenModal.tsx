@@ -178,7 +178,7 @@ export function LineageAwakenModal({
             type="button"
             className="lineageDockWatchBtn isTiny"
             onClick={onWatch}
-            title="เลื่อนกล้องไปชมพิธีที่หน้าสำนัก"
+            title="เลื่อนกล้องไปชมพิธีที่ลานน้ำพุปราณวิญญาณ"
           >
             👁️
           </button>
@@ -237,12 +237,12 @@ export function LineageAwakenModal({
             </div>
             <div className="lineageDockSub">
               {c.phase === 'walk'
-                ? 'เดินไปหน้าสำนักให้อาจารย์ทำพิธี'
+                ? 'เดินไปลานน้ำพุปราณวิญญาณให้อาจารย์ทำพิธี'
                 : isSwitch && oldInfo
                 ? `อาจารย์กำลังทำพิธี: ${oldInfo.i} → ${targetInfo.i} ${targetInfo.n}`
                 : c.remSec <= 10
                 ? `ชะตาเปิดผนึก! ${targetInfo.i} ${targetInfo.n}`
-                : 'อาจารย์กำลังทำพิธีเลือกสายที่หน้าสำนัก...'}
+                : 'อาจารย์กำลังทำพิธีเลือกสายที่ลานน้ำพุปราณวิญญาณ...'}
             </div>
           </div>
         </div>
@@ -259,9 +259,9 @@ export function LineageAwakenModal({
             type="button"
             className="lineageDockWatchBtn isPrimary"
             onClick={onWatch}
-            title="เลื่อนกล้องไปที่หน้าสำนักเพื่อชมอาจารย์ทำพิธี"
+            title="เลื่อนกล้องไปที่ลานน้ำพุปราณวิญญาณเพื่อชมอาจารย์ทำพิธี"
           >
-            👁️ ดูพิธีหน้าสำนัก
+            👁️ ดูพิธีลานน้ำพุปราณวิญญาณ
           </button>
           <button
             type="button"
