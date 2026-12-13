@@ -156,6 +156,7 @@ export interface DiscipleData {
   tired?: boolean;
   manualRest?: boolean;
   house?: DiscipleHouseInfo | null;
+  houseUp?: DiscipleHouseUpgradeState | null;
   onboard?: DiscipleOnboardState | null;
 }
 
@@ -164,6 +165,23 @@ export interface DiscipleHouseInfo {
   j: number;
   built: boolean;
   ln?: number;
+  lv?: number;
+}
+
+export interface DiscipleHouseUpgradeState {
+  targetLv: number;
+  step: 'gather' | 'build';
+  sub?: number;
+  t?: number;
+  ex?: number;
+  ez?: number;
+  gw?: number;
+  gn?: number;
+  gswp?: number;
+  bw?: number;
+  bn?: number;
+  bswp?: number;
+  ht?: number;
 }
 
 export interface DiscipleOnboardState {
@@ -489,6 +507,21 @@ export interface PendingRecruitEntry {
   remSec: number;
 }
 
+export type EndlessTowerBlessingId =
+  | 'fury'
+  | 'aegis'
+  | 'swift'
+  | 'crit'
+  | 'vitality'
+  | 'bossSlayer';
+
+export interface EndlessTowerState {
+  bestFloor: number;
+  totalClears: number;
+  squadIndices: number[];
+  autoClimb: boolean;
+}
+
 export interface SectState {
   es: number;
   pol: number;
@@ -518,6 +551,7 @@ export interface SectState {
   pendingRecruits?: PendingRecruitEntry[];
   recruit?: RecruitBoardState;
   forge?: ForgeAltarState;
+  tower?: EndlessTowerState;
 }
 
 export interface SaveData {

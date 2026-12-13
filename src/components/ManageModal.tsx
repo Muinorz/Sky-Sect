@@ -765,11 +765,11 @@ export function ManageModal({
                 bonus: clinicLv ? `ฟื้น ${clinicPct}%/วิ` : 'ยังไม่สร้าง',
               },
               {
-                t: 40,
-                icon: '🛏',
-                name: 'เรือนพักศิษย์โบราณ',
-                lv: engine.sect.BL(40),
-                bonus: `สล็อต ${engine.world.eliteCap}/10`,
+                t: 46,
+                icon: '🏡',
+                name: 'เรือนส่วนตัวศิษย์',
+                lv: engine.sect.getPersonalHouseStats().totalLv,
+                bonus: `${engine.sect.getPersonalHouseStats().count} หลัง · สร้าง/อัปเอง`,
               },
             ];
 
@@ -822,7 +822,7 @@ export function ManageModal({
                       <b>
                         {el.length}/{engine.world.eliteCap}
                       </b>
-                      <small>สูงสุด {engine.world.totalPopCap}</small>
+                      <small>ตามขนาดเกาะ (ขั้น {stage + 1}/5)</small>
                     </div>
                     <div className="sectKpi">
                       <span>💥 พลังรบรวม</span>
@@ -849,7 +849,7 @@ export function ManageModal({
                   <div className="cardSecHead">
                     <span>🏝️ ขยายเกาะลอยฟ้า (ขั้น {stage + 1}/5)</span>
                     <span className="cardSecMeta">
-                      +พื้นที่ก่อสร้าง · +4 แหล่งทรัพยากร · +30 ความจุคลัง
+                      +3 ศิษย์เอก · +พื้นที่เรือนส่วนตัว · +4 แหล่งทรัพยากร · +30 ความจุคลัง
                     </span>
                   </div>
 

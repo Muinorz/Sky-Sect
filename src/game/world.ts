@@ -985,13 +985,30 @@ export class WorldState {
     j: number,
     ln: number,
     ownerName: string,
-    playSound = true
+    playSound = true,
+    lv = 1
   ): BuildingEntry | null {
     const key = `${i},${j}`;
     if (this.grid[key] === 1) {
       delete this.grid[key];
     }
-    return this.addB(i, j, 46, 1, playSound, { houseLn: ln, ownerName });
+    return this.addB(i, j, 46, Math.max(1, Math.min(5, lv)), playSound, { houseLn: ln, ownerName });
+  }
+
+  public upgradeDiscipleHouse(
+    i: number,
+    j: number,
+    newLv: number,
+    ln?: number,
+    ownerName?: string
+  ): BuildingEntry | null {
+    const b = this.bl.find((x) => x.t === 46 && !x.dead && x.i === i && x.j === j);
+    if (!b) return null;
+    b.l = Math.max(1, Math.min(5, newLv));
+    if (ln != null) b.houseLn = ln;
+    if (ownerName) b.ownerName = ownerName;
+    this.setB(b, true);
+    return b;
   }
 
   public updateDiscipleHouseLineage(i: number, j: number, newLn: number, ownerName?: string): BuildingEntry | null {
@@ -1255,6 +1272,7 @@ export class WorldState {
   public isDiscipleAvailableToGather(v: VillagerEntity): boolean {
     if (!this.isDiscipleWorker(v)) return false;
     if (v.sx?.onboard && v.sx.onboard.step !== 'done') return false;
+    if (v.sx?.houseUp) return false;
     if (v.carry) return true;
     if (v.tr || v.br || v.fe) return false;
     const rt = v.sx?.rt;
@@ -1265,6 +1283,7 @@ export class WorldState {
   public isDiscipleAvailableToBuild(v: VillagerEntity): boolean {
     if (!this.isDiscipleWorker(v)) return false;
     if (v.sx?.onboard && v.sx.onboard.step !== 'done') return false;
+    if (v.sx?.houseUp) return false;
     if (v.job || v.carry || v.fe) return false;
     if (v.sx?.rt?.ph === 2 && v.br) return false;
     return true;
@@ -1330,6 +1349,7 @@ export class WorldState {
     v._personalBuild = null;
     v._personalGather = null;
     v._personalGatherBack = null;
+    this.removePersonalScaffold(v);
   }
 
   public newV(_wk = 0): VillagerEntity {
@@ -1540,7 +1560,7 @@ export class WorldState {
       for (const b of this.bl) {
         if (b.dead) continue;
         const manhattan = Math.abs(b.i - c[0]) + Math.abs(b.j - c[1]);
-        if (b.t === 46 || b.t === 40 || b.t === 28 || b.t === 27) {
+        if (b.t === 46 || b.t === 28 || b.t === 27) {
           if (manhattan === 1) s += 2.6;
           else if (manhattan === 2) s += 1.4;
           else if (Math.hypot(b.x - wx, b.z - wz) < 3.2) s += 0.6;
@@ -1653,6 +1673,35 @@ export class WorldState {
     label: string;
     color: string;
   } | null {
+    if (v.sx?.houseUp) {
+      const hu = v.sx.houseUp;
+      if (hu.step === 'gather' && (hu.sub === 1 || hu.sub === 4)) {
+        const dur = 1.65;
+        const rate = 0.36 * this.getUnitGatherSpd(v);
+        const curW = Math.max(0, hu.gw ?? 0);
+        const ratio = Math.max(0, Math.min(1, curW / dur));
+        const isWood = hu.sub === 1;
+        return {
+          pct: Math.round(ratio * 100),
+          remSec: Math.max(0, (dur - curW) / rate),
+          label: isWood ? `ตัดไม้อัปเรือน Lv.${hu.targetLv}` : `ขุดหินอัปเรือน Lv.${hu.targetLv}`,
+          color: isWood ? '#72cf5a' : '#78c8f0',
+        };
+      }
+      if (hu.step === 'build' && hu.sub === 1 && hu.ht) {
+        const ht = hu.ht || 3.4;
+        const speedMult = (1 + (this.cb.getRestFlag() ? 0.5 : 0) + this.cb.getBuildSpeedBonus()) * this.getUnitBuildSpd(v);
+        const rate = 0.36 * speedMult;
+        const curW = Math.max(0, hu.bw ?? 0);
+        const ratio = Math.max(0, Math.min(1, curW / ht));
+        return {
+          pct: Math.round(ratio * 100),
+          remSec: Math.max(0, (ht - curW) / rate),
+          label: `อัปเรือน Lv.${hu.targetLv}`,
+          color: '#f5b840',
+        };
+      }
+    }
     if (v.sx?.onboard?.step === 'gather' && (v.sx.onboard.sub === 1 || v.sx.onboard.sub === 4)) {
       const ob = v.sx.onboard;
       const dur = 1.65;
@@ -3826,14 +3875,14 @@ export class WorldState {
     }
     if (b.t >= 5 && b.t <= 8) return 0.55 + 0.12 * b.l;
     if (b.t === 3) return 0.45 + 0.12 * b.l;
-    if (b.t === 46) return 0.72;
+    if (b.t === 46) return 0.72 + Math.max(0, (b.l || 1) - 1) * 0.05;
     return 0.6 + 0.08 * Math.min(4, b.l);
   }
 
   public getBuildingTopY(b: BuildingEntry): number {
     if (b.t === 26) return 0.45;
     if (b.t === 34) return 1.12;
-    if (b.t === 46) return 0.86;
+    if (b.t === 46) return 0.86 + Math.max(0, (b.l || 1) - 1) * 0.06;
     if ((b.t >= 28 && b.t <= 30) || (b.t >= 41 && b.t <= 45)) return 0.78;
     return Math.max(0.62, this.bHeight(b) + 0.16);
   }

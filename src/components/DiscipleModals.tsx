@@ -203,8 +203,11 @@ export function RosterModal({
 
   const elCap = engine.world.eliteCap;
   const qCount = engine.sect.q;
+  const pendingCount = engine.sect.getPendingRecruitCount();
+  const nextWaitSec = Math.max(1, Math.ceil(engine.sect.getNextRecruitRemainingSec()));
+  const bookedCount = el.length + pendingCount;
   const discipleCost = qCount > 0 ? 0 : 30;
-  const isElFull = el.length >= elCap || el.length >= engine.world.totalPopCap;
+  const isElFull = bookedCount >= elCap || bookedCount >= engine.world.totalPopCap;
   const canAffordDisciple = engine.gems >= discipleCost;
 
   return (
@@ -216,8 +219,14 @@ export function RosterModal({
               <h2>👥 ทำเนียบศิษย์</h2>
               <div className="rosterHeadStats">
                 <span>
-                  🌟 <b>{el.length}/{elCap}</b>
+                  🌟 <b>{el.length}{pendingCount > 0 ? `+${pendingCount}` : ''}/{elCap}</b>
                 </span>
+                {pendingCount > 0 && (
+                  <>
+                    <span className="rosterHeadDot" aria-hidden="true">·</span>
+                    <span style={{ color: '#ffd98a' }}>⏳ รอมา +{pendingCount} ({nextWaitSec}วิ)</span>
+                  </>
+                )}
                 <span className="rosterHeadDot" aria-hidden="true">·</span>
                 <span className="rosterHeadCp">💥 {engine.sect.sectCP().toLocaleString('en')}</span>
                 <span className="rosterHeadDot" aria-hidden="true">·</span>
@@ -230,7 +239,7 @@ export function RosterModal({
               type="button"
               className={`btn sm rosterRecruitBtn${qCount > 0 ? ' isFree' : ''}`}
               disabled={isElFull || !canAffordDisciple}
-              title="Lv.1–9 ช่วยงานสำนักควบคู่ฝึกวิชา · Lv.10 ปลุก 1 ใน 6 สาย"
+              title="กดรับแล้วรอ ~30 วิ ศิษย์จะค่อยๆ เดินทางมาถึง · ขยายเกาะเพื่อเพิ่มความจุ"
               onClick={() => {
                 const res = engine.recruitDirectDisciple();
                 if (res) {
@@ -240,7 +249,9 @@ export function RosterModal({
               }}
             >
               {isElFull
-                ? `🏠 เต็ม ${el.length}/${elCap}`
+                ? pendingCount > 0
+                  ? `⏳ กำลังมา (${el.length}+${pendingCount}/${elCap})`
+                  : `🏠 เต็ม ${el.length}/${elCap}`
                 : qCount > 0
                 ? `🎁 รับศิษย์ฟรี (${qCount})`
                 : `🌟 รับศิษย์ (${discipleCost}🪙)`}
@@ -705,11 +716,23 @@ export function DiscipleDetailModal({
   onClose,
   onRefresh,
 }: DiscipleDetailModalProps) {
+  const [switchOpen, setSwitchOpen] = useState(false);
   const v = engine.world.vs[vsIdx];
   if (v && !v.sx) {
     engine.sect.ensureDiscipleInitialized(v, vsIdx);
   }
   const d = v?.sx;
+  const curLn = d?.ln ?? -1;
+  const [targetLn, setTargetLn] = useState<number>(() => (curLn >= 0 ? (curLn + 1) % 6 : 0));
+
+  useEffect(() => {
+    setSwitchOpen(false);
+    setTargetLn((prev) => {
+      if (curLn >= 0 && prev === curLn) return (curLn + 1) % 6;
+      return prev >= 0 && prev < 6 ? prev : 0;
+    });
+  }, [vsIdx, curLn]);
+
   if (!v || !d) return null;
 
   ensureDiscipleGear(d);
@@ -973,16 +996,150 @@ export function DiscipleDetailModal({
               <div className="cardSection isTight">
                 <div className="cardSecHead">
                   <span>☯️ สายพลังประจำตัว</span>
-                  {d.ln < 0 && (
+                  {d.ln < 0 ? (
                     <span className="cardSecMeta" style={{ color: '#ffd875' }}>
                       ปลุกอัตโนมัติที่ Lv.10 ({Math.min(10, d.lv)}/10)
                     </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className={`btn sm profileHeadActBtn${switchOpen ? ' sec' : ''}`}
+                      title="เปลี่ยนสายพลังใหม่แบบสมดุล (คงเลเวลและขั้นเดิม · ใช้เหรียญและแก่นอสูร)"
+                      onClick={() => {
+                        if (!switchOpen && targetLn === d.ln) {
+                          setTargetLn((d.ln + 1) % 6);
+                        }
+                        setSwitchOpen((o) => !o);
+                      }}
+                    >
+                      {switchOpen ? '✕ ปิดเปลี่ยนสาย' : '🔄 เปลี่ยนสาย'}
+                    </button>
                   )}
                 </div>
                 <div className="profileInfoRows">
                   <div className="profileInfoItem">
                     <div className="profileInfoText">{LND[d.ln] ?? LND[-1]}</div>
                   </div>
+
+                  {switchOpen && d.ln >= 0 && (() => {
+                    const safeTarget = targetLn >= 0 && targetLn < 6 && targetLn !== d.ln ? targetLn : (d.ln + 1) % 6;
+                    const switchCheck = engine.sect.canChangeDiscipleLineage(v, safeTarget);
+                    const switchCost = engine.sect.getLineageSwitchCost(d);
+                    const canAffordSwitch = gems >= switchCost.gems && matEs >= switchCost.es;
+                    const preview = engine.sect.previewDiscipleLineageSwitch(v, safeTarget);
+                    const curCp = engine.sect.cp(d);
+                    const cpDiff = preview ? preview.cp - curCp : 0;
+
+                    return (
+                      <div className="lineageSwitchPanel">
+                        <div className="lineageSwitchTop">
+                          <span className="lineageSwitchTitle">🔄 เลือกสายพลังใหม่ (คง Lv.{d.lv})</span>
+                          <span className="profileGearCost">
+                            <span className={gems >= switchCost.gems ? 'isOk' : 'isLack'}>
+                              🪙{switchCost.gems.toLocaleString('en')}
+                            </span>
+                            <span className={matEs >= switchCost.es ? 'isOk' : 'isLack'}>
+                              🔮{switchCost.es}
+                            </span>
+                          </span>
+                        </div>
+
+                        <div className="lineagePickGrid">
+                          {LN.map((lnItem, idx) => {
+                            const isCur = idx === d.ln;
+                            const isSel = idx === safeTarget;
+                            const lnHex = `#${lnItem.c.toString(16).padStart(6, '0')}`;
+                            return (
+                              <button
+                                key={lnItem.n}
+                                type="button"
+                                disabled={isCur}
+                                className={`lineagePickBtn${isSel ? ' isSel' : ''}${isCur ? ' isCur' : ''}`}
+                                style={{ '--ln-col': lnHex } as CSSProperties}
+                                onClick={() => setTargetLn(idx)}
+                              >
+                                <span>{lnItem.i} {lnItem.n.replace('สาย', '')}</span>
+                                {isCur && <small>สายเดิม</small>}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {preview && (
+                          <div className="lineagePreviewBox">
+                            <div className="lineagePreviewNote">{LND[safeTarget]}</div>
+                            <div className="lineagePreviewCpRow">
+                              <span>
+                                💥 พลังรบ <b>{curCp.toLocaleString('en')}</b> →{' '}
+                                <b className={cpDiff >= 0 ? 'isUp' : 'isDown'}>
+                                  {preview.cp.toLocaleString('en')}
+                                </b>{' '}
+                                <small className={cpDiff >= 0 ? 'isUp' : 'isDown'}>
+                                  ({cpDiff >= 0 ? `+${cpDiff.toLocaleString('en')}` : cpDiff.toLocaleString('en')})
+                                </small>
+                              </span>
+                              <span className="lineageRuleTag">รีค่าพลังสมดุล · ไม่ลดเลเวล</span>
+                            </div>
+                            <div className="lineagePreviewStats">
+                              {statChipMeta.map((meta, idx) => {
+                                const oldVal = Math.round(stats[idx] || 0);
+                                const newVal = Math.round(preview.stats[idx] || 0);
+                                const diff = newVal - oldVal;
+                                return (
+                                  <span key={meta.full} className="lineageStatPill" title={meta.full}>
+                                    <span>{meta.icon}</span>
+                                    <b>{fmtCompact(newVal)}</b>
+                                    {diff !== 0 && (
+                                      <small className={diff > 0 ? 'isUp' : 'isDown'}>
+                                        {diff > 0 ? `+${fmtCompact(diff)}` : fmtCompact(diff)}
+                                      </small>
+                                    )}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                            {preview.stashesWeapon && (
+                              <div className="lineageStashHint">
+                                📦 อาวุธเดิม ({preview.stashesWeapon.name}) จะถูกเก็บคืนเข้าคลังอัตโนมัติ
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {!switchCheck.ok && (
+                          <div className="lineageWarnMsg">⚠️ {switchCheck.reason}</div>
+                        )}
+                        {switchCheck.ok && !canAffordSwitch && (
+                          <div className="lineageWarnMsg">
+                            ⚠️ ต้องใช้ {switchCost.gems.toLocaleString('en')}🪙 และ {switchCost.es}🔮 เพื่อเปลี่ยนสาย
+                          </div>
+                        )}
+
+                        <div className="lineageSwitchActions">
+                          <button
+                            type="button"
+                            className={`btn sm${switchCheck.ok && canAffordSwitch ? '' : ' sec'}`}
+                            disabled={!switchCheck.ok || !canAffordSwitch}
+                            onClick={() => {
+                              if (engine.changeDiscipleLineage(vsIdx, safeTarget)) {
+                                setSwitchOpen(false);
+                                onRefresh();
+                              }
+                            }}
+                          >
+                            ✅ ยืนยันเปลี่ยนเป็น {LN[safeTarget].i} {LN[safeTarget].n.replace('สาย', '')} ({switchCost.gems}🪙 + {switchCost.es}🔮)
+                          </button>
+                          <button
+                            type="button"
+                            className="btn sec sm"
+                            onClick={() => setSwitchOpen(false)}
+                          >
+                            ยกเลิก
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {d.ln === 5 && (
                     <div className="profileInfoItem isAccent">
@@ -992,6 +1149,32 @@ export function DiscipleDetailModal({
                       </div>
                     </div>
                   )}
+
+                  {(() => {
+                    const houseBld = engine.sect.getDiscipleHouse(d);
+                    const houseLv = Math.max(1, Math.min(5, houseBld?.l || d.house?.lv || 1));
+                    const nextTargetLv = Math.min(5, 1 + Math.floor(d.lv / 5) + ((d.t || 0) > 0 ? 1 : 0));
+                    return (
+                      <div className="profileInfoItem">
+                        <div className="profileInfoLbl">
+                          🏡 เรือนพักส่วนตัว {d.house?.built ? `Lv.${houseLv}/5` : '(กำลังสร้างเอง)'}
+                        </div>
+                        <div className="profileInfoText">
+                          {d.houseUp
+                            ? `🔨 กำลังเก็บไม้/หินอัปเกรดเป็น Lv.${d.houseUp.targetLv} อัตโนมัติ`
+                            : !d.house?.built
+                            ? 'ศิษย์จะเก็บไม้และหินไปสร้างเรือนส่วนตัวของตัวเองอัตโนมัติ'
+                            : houseLv >= 5
+                            ? `✨ อัปเกรดถึงขั้นสูงสุดแล้ว · ฟื้นฟู HP ในสำนัก +${(houseLv - 1) * 12}%`
+                            : `ฟื้นฟู HP ในสำนัก +${(houseLv - 1) * 12}% · ${
+                                nextTargetLv > houseLv
+                                  ? `กำลังเตรียมเก็บของอัปเป็น Lv.${houseLv + 1}`
+                                  : `จะเก็บของอัป Lv.${houseLv + 1} เองเมื่อถึง Lv.${Math.max(1, houseLv * 5)}`
+                              }`}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -1328,7 +1511,7 @@ interface BuildingsModalProps {
   onRefresh: () => void;
 }
 
-const NB_ORDER = [4, 35, 36, 37, 38, 39, 40];
+const NB_ORDER = [4, 35, 36, 37, 38, 39];
 const NB_META: Record<number, { n: string; d: string }> = {
   4: { n: '📦 หอคลังโบราณ', d: 'ศาลาคลังเปิดโล่งเก็บเสบียงและทรัพยากรโบราณ & เพิ่มความจุ 🪵🪨🟤💧 +25/ขั้น' },
   35: { n: '🌿 แปลงสมุนไพรวิญญาณโบราณ', d: 'ผลิต 🪙 อัตโนมัติทุกวินาที' },
@@ -1336,7 +1519,6 @@ const NB_META: Record<number, { n: string; d: string }> = {
   37: { n: '⚗️ หอปรุงโอสถโบราณ', d: 'ยาทะลวงขั้นถูกลง ศิษย์ได้ EXP เพิ่ม' },
   38: { n: '🔨 โรงหลอมศาสตราวุธโบราณ', d: 'เพิ่ม ATK / DEF ทั้งสำนัก' },
   39: { n: '🏥 เรือนหมอเทวดาโบราณ', d: 'ศิษย์บาดเจ็บฟื้น HP เร็วขึ้น' },
-  40: { n: '🛏 เรือนพักศิษย์โบราณ', d: 'เพิ่มสล็อตศิษย์เอก (สูงสุด 10 คน) + อัปเกรดพลังศิษย์' },
 };
 
 export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalProps) {
@@ -1346,6 +1528,7 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
   const activeBuild = engine.world.getActiveBuildProgress();
   const nextPlan = engine.sect.getBuildPlan(true, true);
   const nextTitle = nextPlan ? `${NB_META[nextPlan.t]?.n || 'อาคาร'} Lv.${nextPlan.L}` : '';
+  const houseStats = engine.sect.getPersonalHouseStats();
 
   const gems = Math.floor(engine.gems);
 
@@ -1368,7 +1551,7 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
           <div className="detailHeadTop">
             <h2 style={{ margin: 0 }}>🏗 ตึกสำนัก</h2>
             <span className="cardSecMeta">
-              เรือนพักโบราณ Lv.{engine.sect.BL(40)} · หอคลังโบราณ Lv.{engine.sect.BL(4)}
+              🏡 เรือนส่วนตัว {houseStats.count} หลัง (รวม Lv.{houseStats.totalLv}) · หอคลัง Lv.{engine.sect.BL(4)}
               {engine.sect.crf() > 1.005 ? ` · ⚒️ สร้างไว ×${engine.sect.crf().toFixed(2)}` : ''}
             </span>
           </div>

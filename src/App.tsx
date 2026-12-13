@@ -10,8 +10,10 @@ import { GearModal } from './components/GearModal';
 import { LineageAwakenModal } from './components/LineageAwakenModal';
 import { ManageModal, SettingsModal } from './components/ManageModal';
 import { CharacterPortrait } from './components/SectArtwork';
+import { TowerModal } from './components/TowerModal';
 import { CP, fmtMonsterRespawn, RSB, STORY } from './game/constants';
 import { SkySectEngine, computeChargeVisual, computeHpTickBg, type HudSnapshot } from './game/engine';
+import { getTowerFloorConfig } from './game/tower';
 import type { GearSlot, LineageAwakenEvent } from './types/game';
 
 type ActiveModal =
@@ -28,6 +30,7 @@ type ActiveModal =
       returnToDisciple?: number;
     }
   | { type: 'manage'; initialTab?: number }
+  | { type: 'tower' }
   | { type: 'settings' }
   | { type: 'howToPlay' }
   | { type: 'story' }
@@ -118,6 +121,7 @@ export default function App() {
 
   const toastTimerRef = useRef<number>(0);
   const lastFsAttemptRef = useRef(0);
+  const prevTowerPhaseRef = useRef<HudSnapshot['towerPhase']>('idle');
 
   useEffect(() => {
     const syncFs = () => setIsFullscreen(!!getFullscreenElement());
@@ -178,6 +182,9 @@ export default function App() {
       },
       onLineageAwakened: (evt) => {
         setLineageQueue((prev) => [...prev, evt]);
+      },
+      onOpenTower: () => {
+        setModal({ type: 'tower' });
       },
     });
     engineRef.current = eng;
@@ -241,6 +248,19 @@ export default function App() {
     window.addEventListener('pointerdown', handleOutside);
     return () => window.removeEventListener('pointerdown', handleOutside);
   }, [followSkillKey]);
+
+  const curTowerPhase = hud?.towerPhase ?? 'idle';
+  const curTowerAuto = !!hud?.towerAutoClimb;
+  useEffect(() => {
+    const prev = prevTowerPhaseRef.current;
+    prevTowerPhaseRef.current = curTowerPhase;
+    if (!isRunning || homeVisible || modal) return;
+    if ((prev === 'fighting' || prev === 'blessing') && curTowerPhase === 'summary') {
+      setModal({ type: 'tower' });
+    } else if (prev === 'fighting' && curTowerPhase === 'blessing' && !curTowerAuto) {
+      setModal({ type: 'tower' });
+    }
+  }, [curTowerPhase, curTowerAuto, isRunning, homeVisible, modal]);
 
   const forceRefresh = () => setUiTick((t) => t + 1);
 
@@ -409,8 +429,17 @@ export default function App() {
               <span className="f" title="อาหาร">
                 🌾 <b>{hud.food}</b>
               </span>
-              <span title={`ศิษย์เอกในสำนัก (สูงสุด ${hud.totalPopCap} คน)`}>
+              <span
+                title={
+                  hud.pendingRecruits > 0
+                    ? `ศิษย์เอกในสำนัก ${hud.popE}/${hud.eliteCap} (กำลังเดินทางมา +${hud.pendingRecruits} คน · ~${Math.max(1, Math.ceil(hud.nextRecruitSec))} วิ)`
+                    : `ศิษย์เอกในสำนัก (สูงสุดตามขนาดเกาะ ${hud.eliteCap} คน)`
+                }
+              >
                 🌟 <b>{hud.popE}</b>
+                {hud.pendingRecruits > 0 && (
+                  <small style={{ color: '#ffd98a', fontWeight: 700 }}>+{hud.pendingRecruits}</small>
+                )}
                 <span className="cap">/{hud.eliteCap}</span>
               </span>
               <span className="e" title="หินวิญญาณ">
@@ -584,6 +613,114 @@ export default function App() {
                 </div>
               )}
             </div>
+
+            {hud.viewIsl === 0 && hud.towerActive && !modal && engine && (() => {
+              const twRun = engine.sect.towerRun;
+              const floorCfg = getTowerFloorConfig(twRun.currentFloor);
+              const timeLeft = Math.max(0, twRun.floorDuration - twRun.floorElapsed);
+              const timePct = Math.max(
+                0,
+                Math.min(100, (timeLeft / Math.max(1, twRun.floorDuration)) * 100)
+              );
+              const partyAlive = twRun.party.filter((p) => !p.ko).length;
+              const enemiesAlive = twRun.enemies.filter((e) => e.hp > 0).length;
+              const partyHpCur = twRun.party.reduce((s, p) => s + Math.max(0, p.hp), 0);
+              const partyHpMax = Math.max(
+                1,
+                twRun.party.reduce((s, p) => s + Math.max(1, p.maxHp), 0)
+              );
+              const enemyHpCur = twRun.enemies.reduce((s, e) => s + Math.max(0, e.hp), 0);
+              const enemyHpMax = Math.max(
+                1,
+                twRun.enemies.reduce((s, e) => s + Math.max(1, e.maxHp), 0)
+              );
+              const partyPct = Math.max(0, Math.min(100, (partyHpCur / partyHpMax) * 100));
+              const enemyPct = Math.max(0, Math.min(100, (enemyHpCur / enemyHpMax) * 100));
+
+              return (
+                <div id="towerLiveHud" className="pan">
+                  <div className="tlhHead">
+                    <div className="tlhTitle">
+                      <span>🏝️ เกาะนิรันดร์</span>
+                      <b>ด่าน {twRun.currentFloor}</b>
+                      <span className="tlhRealm" style={{ color: floorCfg.realm.color }}>
+                        {floorCfg.realm.icon} {floorCfg.realm.name}
+                      </span>
+                    </div>
+                    <span className={`tlhTime${timeLeft <= 7 ? ' isLow' : ''}`}>
+                      ⏱ {timeLeft.toFixed(1)}วิ
+                    </span>
+                  </div>
+
+                  <div className="tlhTimerTrack">
+                    <div
+                      className={`tlhTimerFill${timeLeft <= 7 ? ' isLow' : ''}`}
+                      style={{ width: `${timePct}%` }}
+                    />
+                  </div>
+
+                  <div className="tlhBars">
+                    <div className="tlhBarCol">
+                      <div className="tlhBarMeta">
+                        <span>⚔️ ศิษย์ {partyAlive}/{twRun.party.length}</span>
+                        <span>{Math.round(partyPct)}%</span>
+                      </div>
+                      <div className="tlhTrack">
+                        <div className="tlhFill isParty" style={{ width: `${partyPct}%` }} />
+                      </div>
+                    </div>
+                    <div className="tlhBarCol">
+                      <div className="tlhBarMeta">
+                        <span>👹 ศัตรู {enemiesAlive}/{twRun.enemies.length}</span>
+                        <span>{Math.round(enemyPct)}%</span>
+                      </div>
+                      <div className="tlhTrack">
+                        <div className="tlhFill isEnemy" style={{ width: `${enemyPct}%` }} />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="tlhActions">
+                    {twRun.phase === 'blessing' && (
+                      <button
+                        type="button"
+                        className="tlhBtn isBlessing"
+                        onClick={() => openModal({ type: 'tower' })}
+                      >
+                        🌟 เลือกพร!
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="tlhBtn"
+                      title="เลื่อนกล้องไปยังลานประลองสี่เหลี่ยมเกาะนิรันดร์"
+                      onClick={() => engine.focusTowerIsland()}
+                    >
+                      👁️ โฟกัสลาน
+                    </button>
+                    <button
+                      type="button"
+                      className="tlhBtn"
+                      title="เปิดดูสถิติดาเมจและรางวัล"
+                      onClick={() => openModal({ type: 'tower' })}
+                    >
+                      📋 ทัพ &amp; รางวัล
+                    </button>
+                    <button
+                      type="button"
+                      className="tlhBtn isRetreat"
+                      title="ถอนทัพและรับของรางวัลที่สะสมไว้"
+                      onClick={() => {
+                        engine.retreatTowerRun();
+                        forceRefresh();
+                      }}
+                    >
+                      🏁 ถอน
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
 
             {hud.viewIsl === 1 && bossZone && bossEntry && (
               <div id="bh" className={hud.zoneLocked ? 'isLocked' : ''}>
@@ -1044,6 +1181,49 @@ export default function App() {
             id="hudQuick"
             style={{ bottom: `calc(max(10px, env(safe-area-inset-bottom)) + ${spHeightPx + 10}px)` }}
           >
+            {(() => {
+              const bookedPop = hud.popE + hud.pendingRecruits;
+              const hasOpenSlot = bookedPop < hud.eliteCap && bookedPop < hud.totalPopCap;
+              const isFree = hud.qCount > 0;
+              const canAfford = isFree || hud.gems >= 30;
+              const etaSec = Math.max(1, Math.ceil(hud.nextRecruitSec));
+              if (hasOpenSlot) {
+                return (
+                  <button
+                    type="button"
+                    className={`quickHudBtn${isFree ? ' isActive' : ' isRecruit'}`}
+                    disabled={!canAfford}
+                    title={
+                      hud.pendingRecruits > 0
+                        ? `รับศิษย์ด่วนเข้าคิว (~30 วิ จะค่อยๆ ออกมา) · กำลังรอมา +${hud.pendingRecruits} (${etaSec}วิ)`
+                        : 'รับศิษย์ด่วนเข้าสำนัก (~30 วินาทีจะค่อยๆ เดินทางมาถึง)'
+                    }
+                    onClick={() => {
+                      engine?.recruitDirectDisciple();
+                      forceRefresh();
+                    }}
+                  >
+                    {isFree ? '🎁 รับด่วน (ฟรี)' : '🌟 รับด่วน 30🪙'}
+                    {hud.pendingRecruits > 0 && (
+                      <span className="quickHudEta">
+                        · ⏳{hud.pendingRecruits} ({etaSec}วิ)
+                      </span>
+                    )}
+                  </button>
+                );
+              }
+              if (hud.pendingRecruits > 0) {
+                return (
+                  <span
+                    className="quickHudBtn isWaiting"
+                    title={`ศิษย์ที่รับกำลังค่อยๆ เดินทางมาถึง (${hud.popE}+${hud.pendingRecruits}/${hud.eliteCap})`}
+                  >
+                    ⏳ กำลังมา +{hud.pendingRecruits} ({etaSec}วิ)
+                  </span>
+                );
+              }
+              return null;
+            })()}
             <button
               type="button"
               className={`quickHudBtn${hud.viewIsl === 1 ? ' isWarn' : ''}`}
@@ -1087,14 +1267,15 @@ export default function App() {
             <button
               type="button"
               className={`bt pri${
-                hud.popE < hud.eliteCap && hud.popE < hud.totalPopCap ? '' : ' off'
+                hud.popE + hud.pendingRecruits < hud.eliteCap && hud.popE + hud.pendingRecruits < hud.totalPopCap ? '' : ' off'
               }`}
               onClick={() => openModal({ type: 'roster', category: 'all' })}
             >
               <span className="ic">👥</span>
               <span>{hud.popE === 0 ? 'รับศิษย์' : 'ทำเนียบศิษย์'}</span>
               <span className="co">
-                {hud.popE}/{hud.eliteCap}
+                {hud.popE}
+                {hud.pendingRecruits > 0 ? `+${hud.pendingRecruits}` : ''}/{hud.eliteCap}
               </span>
               {rosterBadgeCount > 0 && <span className="bdg">{rosterBadgeCount}</span>}
             </button>
@@ -1106,7 +1287,9 @@ export default function App() {
             >
               <span className="ic">🏗</span>
               <span>ตึกสำนัก</span>
-              <span className="co">Lv.{engine?.sect.BL(40) ?? 0}</span>
+              <span className="co">
+                รวม Lv.{[4, 35, 36, 37, 38, 39].reduce((sum, bt) => sum + (engine?.sect.BL(bt) ?? 0), 0)}
+              </span>
             </button>
 
             <button
@@ -1118,6 +1301,27 @@ export default function App() {
               <span>สุ่มอาวุธ</span>
               <span className="co">คลัง {eqInvCount}</span>
               {eqInvCount > 0 && <span className="bdg">{eqInvCount}</span>}
+            </button>
+
+            <button
+              type="button"
+              className="bt tower"
+              onClick={() => openModal({ type: 'tower' })}
+            >
+              <span className="ic">🏝️</span>
+              <span>เกาะนิรันดร์</span>
+              <span className="co">
+                {hud.towerActive
+                  ? `ลุยด่าน ${hud.towerCurrentFloor}`
+                  : hud.towerBestFloor > 0
+                  ? `สูงสุด ${hud.towerBestFloor}`
+                  : 'ด่าน 1'}
+              </span>
+              {hud.towerPhase === 'blessing' ? (
+                <span className="bdg">🌟</span>
+              ) : hud.towerActive ? (
+                <span className="bdg">⚔️</span>
+              ) : null}
             </button>
 
             <button
@@ -1161,7 +1365,7 @@ export default function App() {
                   <b>3. อาวุธและชุดประจำสาย:</b> ใช้ 🪙 หรือ 🔮 <b>สุ่มอาวุธ</b> หลากสไตล์ที่หอหลอมศาสตรา (เปลี่ยนท่าโจมตีพื้นฐานตามอาวุธ) และฟาร์มวัตถุดิบจากเกาะอสูรมาอัปเกรด <b>อาวุธ/หมวก/เกราะ/รองเท้า/กำไล</b> ประจำตัวศิษย์ทั้ง 5 ช่องในหน้าข้อมูลศิษย์
                 </div>
                 <div>
-                  <b>4. หมู่เกาะอสูรและหมอกนิรันดร์:</b> ปราบบอสแต่ละเกาะและพัฒนาศิษย์ถึงเลเวลที่กำหนด เพื่อสลายหมอกทมิฬเปิดเกาะอสูรชั้นถัดไปได้ไม่มีที่สิ้นสุด
+                  <b>4. หมู่เกาะอสูรและเกาะนิรันดร์:</b> ปราบบอสแต่ละเกาะเพื่อสลายหมอกทมิฬเปิดเกาะอสูรชั้นถัดไป หรือจัดทัพ 5 ศิษย์ขึ้นประลองบนลานสี่เหลี่ยมของ <b>🏝️ เกาะนิรันดร์</b> ดันเจี้ยนไร้ที่สิ้นสุด ชมการต่อสู้สดแบบ 3D เลือกพรฟ้าทุก 2 ด่าน สะสมบารมีถาวรทั้งสำนัก และลุ้นอาวุธผนึกทุก 10 ด่าน
                 </div>
               </div>
             </div>
@@ -1336,6 +1540,14 @@ export default function App() {
           onOpenVault={() =>
             setModal({ type: 'gear', targetVsIdx: null, slotFilter: 'weapon', initialTab: 'vault' })
           }
+          onClose={() => closeModal(false)}
+          onRefresh={forceRefresh}
+        />
+      )}
+
+      {engine && modal?.type === 'tower' && (
+        <TowerModal
+          engine={engine}
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
         />

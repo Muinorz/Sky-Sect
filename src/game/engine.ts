@@ -23,6 +23,7 @@ import { WorldState } from './world';
 import type {
   BuildingEntry,
   DiscipleData,
+  EndlessTowerBlessingId,
   EquipAwakenResult,
   ForgeAltarState,
   ForgeElement,
@@ -139,6 +140,11 @@ export interface HudSnapshot {
   versionTick: number;
   followedActor: FollowedActorHud | null;
   combatRows: CombatHudRow[];
+  towerBestFloor: number;
+  towerActive: boolean;
+  towerCurrentFloor: number;
+  towerPhase: 'idle' | 'fighting' | 'blessing' | 'summary';
+  towerAutoClimb: boolean;
 }
 
 export interface CombatHudRow {
@@ -231,6 +237,7 @@ export interface EngineCallbacks {
   onTicker: (msg: string, zoneIdx?: number) => void;
   onSelectActor: (actor: SelectedActor) => void;
   onLineageAwakened?: (evt: LineageAwakenEvent) => void;
+  onOpenTower?: () => void;
 }
 
 export function computeChargeVisual(pct: number, unleashing = false): {
@@ -822,7 +829,7 @@ export class SkySectEngine {
     let distAtten = 1;
 
     if (wx !== undefined && wz !== undefined) {
-      const camInRaid = this.panZ <= -10;
+      const camInRaid = this.sect.v === 1 || this.panZ <= -13.5;
       const evInRaid = wz <= -10;
 
       if (camInRaid !== evInRaid) {
@@ -854,12 +861,18 @@ export class SkySectEngine {
   }
 
   private clampPan(): void {
-    const frontier = this.sect?.IS?.slice(0, Math.min(this.sect.IS.length, this.sect.st.un + 2)) || [];
-    const minZ = frontier.length ? Math.min(-42, ...frontier.map((z) => z.p[2] - 8)) : -42;
-    const minX = frontier.length ? Math.min(-18, ...frontier.map((z) => z.p[0] - 8)) : -18;
-    const maxX = frontier.length ? Math.max(18, ...frontier.map((z) => z.p[0] + 8)) : 18;
-    this.panXT = Math.max(minX, Math.min(maxX, this.panXT));
-    this.panZT = Math.max(minZ, Math.min(13, this.panZT));
+    if (this.sect?.v === 1) {
+      const frontier = this.sect.IS.slice(0, Math.min(this.sect.IS.length, this.sect.st.un + 2));
+      const minZ = frontier.length ? Math.min(-42, ...frontier.map((z) => z.p[2] - 8)) : -42;
+      const minX = frontier.length ? Math.min(-18, ...frontier.map((z) => z.p[0] - 8)) : -18;
+      const maxX = frontier.length ? Math.max(18, ...frontier.map((z) => z.p[0] + 8)) : 18;
+      this.panXT = Math.max(minX, Math.min(maxX, this.panXT));
+      this.panZT = Math.max(minZ, Math.min(-12.5, this.panZT));
+      return;
+    }
+    // Keep Sect-view panning bounded to the Sect Island + Eternal Arena Island neighborhood
+    this.panXT = Math.max(-13, Math.min(18.5, this.panXT));
+    this.panZT = Math.max(-13, Math.min(12, this.panZT));
   }
 
   private setupControls(): void {
@@ -887,6 +900,7 @@ export class SkySectEngine {
     const onDown = (e: PointerEvent) => {
       this.audio.unlock();
       this.audio.startMusic();
+      if (!this.run || this.modalOpen) return;
       pts.set(e.pointerId, [e.clientX, e.clientY]);
       if (pts.size === 1) {
         const isPrimary = e.pointerType !== 'mouse' || e.button === 0;
@@ -995,7 +1009,7 @@ export class SkySectEngine {
     };
 
     const onWheel = (e: WheelEvent) => {
-      if (e.target !== dom) return;
+      if (!this.run || this.modalOpen || e.target !== dom) return;
       e.preventDefault();
       this.setZoom(this.uzT * Math.exp(e.deltaY * 0.0012));
     };
@@ -1255,6 +1269,22 @@ export class SkySectEngine {
       });
     }
 
+    if (this.sect.towerPagoda?.group.visible) {
+      const tp = this.sect.towerPagoda.position;
+      const twBest = this.sect.getTowerState().bestFloor;
+      register(this.sect.towerPagoda.group, {
+        key: 'endless_tower',
+        title: '🏝️ เกาะนิรันดร์',
+        sub:
+          twBest > 0
+            ? `สถิติสูงสุด ด่าน ${twBest} · ลานประลองสี่เหลี่ยม · แตะเพื่อเข้าศึก`
+            : 'ลานประลองสี่เหลี่ยมไร้สิ้นสุด · แตะเพื่อเปิดหน้าต่างศึก',
+        x: tp[0],
+        y: tp[1] + 2.2,
+        z: tp[2],
+      });
+    }
+
     const tv = this.world.getTavernInfo();
     if (tv) {
       register(tv.g, {
@@ -1404,6 +1434,11 @@ export class SkySectEngine {
 
     if (picked) {
       this.audio.sfx('ui');
+      if (picked.key === 'endless_tower') {
+        this.selectedBuilding = picked;
+        this.cb.onOpenTower?.();
+        return;
+      }
       if (this.selectedBuilding?.key === picked.key) {
         this.selectedBuilding = null;
       } else {
@@ -1525,13 +1560,37 @@ export class SkySectEngine {
   }
 
   /* ===== Game Lifecycle Actions ===== */
+  public resetCameraToSect(): void {
+    this.followedActor = null;
+    this.sect.v = 0;
+    this.panX = 0;
+    this.panZ = 0;
+    this.panXT = 0;
+    this.panZT = 0;
+    this.uz = 1;
+    this.uzT = 1;
+    this.az = 0.25;
+    this.azT = 0.25;
+    this.el = Math.atan2(14, 18);
+    this.elT = Math.atan2(14, 18);
+    this.camBase.set(0, 0.6, 0);
+    this.fit(true);
+    const sp = this.run ? this.spHeight || 72 : 0;
+    this.shS = ((sp / (window.innerHeight || 720)) * this.cam.top) / 0.62;
+    this.camTg.set(
+      Math.sin(this.az) * this.shS,
+      0.6,
+      Math.cos(this.az) * this.shS
+    );
+  }
+
   public startNewGame(): void {
     this.audio.unlock();
     this.audio.startMusic();
     this.main = Math.floor(Math.random() * 1_000_000);
     this.run = true;
     this.pz = false;
-    this.followedActor = null;
+    this.resetCameraToSect();
     this.world.ensureCamp();
     this.triggerStory(0);
     this.emitHud();
@@ -1544,9 +1603,11 @@ export class SkySectEngine {
     const ownerName = owner?.name || b.ownerName || 'ศิษย์สำนัก';
     const ln = owner ? owner.ln : (b.houseLn ?? -1);
     const lnInfo = ln >= 0 && LN[ln] ? `${LN[ln].i} ${LN[ln].n}` : '🥋 ศิษย์ฝึกหัด';
+    const houseLv = Math.max(1, Math.min(5, b.l || owner?.house?.lv || 1));
+    const upNote = owner?.houseUp ? ` · 🔨 กำลังอัป Lv.${owner.houseUp.targetLv}` : '';
     return {
-      title: `🏡 เรือนของ ${ownerName}`,
-      sub: `เรือนเปิดโล่งส่วนตัว · ${lnInfo}`,
+      title: `🏡 เรือนของ ${ownerName} Lv.${houseLv}`,
+      sub: `เรือนส่วนตัว Lv.${houseLv}/5 · ${lnInfo}${upNote}`,
     };
   }
 
@@ -1579,6 +1640,7 @@ export class SkySectEngine {
     this.shadowFit();
 
     for (const o of d.bl || []) {
+      if (o.t === 40) continue;
       this.world.addB(
         o.i,
         o.j,
@@ -1622,6 +1684,7 @@ export class SkySectEngine {
     this.unreadStoryKeys.clear();
     this.run = true;
     this.pz = false;
+    this.resetCameraToSect();
     this.emitHud();
     this.toast('📂 โหลดเกมที่บันทึกไว้แล้ว');
   }
@@ -1750,6 +1813,7 @@ export class SkySectEngine {
     const z = this.sect.IS[vi];
     if (!z) return;
     this.followedActor = null;
+    this.sect.v = 1;
     this.sect.vi = vi;
     this.panXT = z.p[0];
     this.panZT = z.p[2];
@@ -1764,8 +1828,10 @@ export class SkySectEngine {
       const idx = Math.min(this.sect.vi, Math.max(0, this.sect.st.un - 1));
       this.focusZone(idx);
     } else {
+      this.sect.v = 0;
       this.panXT = 0;
       this.panZT = 0;
+      this.clampPan();
       this.audio.sfx('ui');
       this.emitHud();
     }
@@ -1830,13 +1896,13 @@ export class SkySectEngine {
     else this.gems -= cost;
 
     const lastRem = pendingQ.length ? pendingQ[pendingQ.length - 1].remSec : 0;
-    const waitSec = pendingQ.length ? Math.max(30, lastRem + 5) : 30;
+    const waitSec = pendingQ.length ? Math.max(30, lastRem + 6) : 30;
     pendingQ.push({ remSec: waitSec });
     this.audio.sfx('ui');
     this.toast(
       pendingQ.length > 1
-        ? `⏳ รับคำเชิญศิษย์เข้าคิวแล้ว (${pendingQ.length} คน) — จะค่อยๆ เดินทางมาถึงทีละคน`
-        : '⏳ ส่งเทียบเชิญศิษย์แล้ว! จะเดินทางมาถึงสำนักใน ~30 วินาที'
+        ? `⏳ รับศิษย์เข้าคิว ${pendingQ.length} คน — จะค่อยๆ ออกมาทีละคน (~${Math.ceil(pendingQ[0].remSec)} วิ)`
+        : '⏳ ส่งเทียบเชิญศิษย์แล้ว! จะค่อยๆ เดินทางมาถึงใน ~30 วินาที'
     );
     this.emitHud();
     return { queued: true, pendingCount: pendingQ.length, waitSec };
@@ -1883,6 +1949,76 @@ export class SkySectEngine {
     return ok;
   }
 
+  public changeDiscipleLineage(vsIdx: number, newLn: number): boolean {
+    const v = this.world.vs[vsIdx];
+    if (!v) return false;
+    const ok = this.sect.changeDiscipleLineage(v, newLn);
+    if (ok) {
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return ok;
+  }
+
+  public focusTowerIsland(): void {
+    const tp = this.sect.towerPagoda?.position;
+    if (!tp) return;
+    this.followedActor = null;
+    this.sect.v = 0;
+    this.panXT = tp[0];
+    this.panZT = tp[2];
+    this.uzT = 0.74;
+    this.clampPan();
+    this.audio.sfx('ui');
+    this.emitHud();
+  }
+
+  public startTowerRun(startFloor?: number): boolean {
+    const ok = this.sect.startTowerRun(startFloor);
+    if (ok) {
+      this.emitHud();
+    }
+    return ok;
+  }
+
+  public chooseTowerBlessing(id: EndlessTowerBlessingId): void {
+    this.sect.chooseTowerBlessing(id);
+    this.emitHud();
+    this.saveGame(false);
+  }
+
+  public retreatTowerRun(): void {
+    this.sect.retreatTowerRun();
+    this.emitHud();
+    this.saveGame(false);
+  }
+
+  public resetTowerRunToIdle(): void {
+    this.sect.resetTowerRunToIdle();
+    this.emitHud();
+  }
+
+  public toggleTowerSquadMember(vsIdx: number): boolean {
+    const ok = this.sect.toggleTowerSquadMember(vsIdx);
+    if (ok) {
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return ok;
+  }
+
+  public autoPickTowerSquad(): void {
+    this.sect.autoPickTowerSquad();
+    this.emitHud();
+    this.saveGame(false);
+  }
+
+  public setTowerAutoClimb(on: boolean): void {
+    this.sect.setTowerAutoClimb(on);
+    this.emitHud();
+    this.saveGame(false);
+  }
+
   private getActorWorldPos(actor: SelectedActor): THREE.Vector3 | null {
     if (actor.kind === 'master') {
       return this.sect.MA.grp.visible ? this.sect.MA.grp.position : null;
@@ -1923,6 +2059,7 @@ export class SkySectEngine {
       }
       const pos = this.getActorWorldPos(actor);
       if (pos) {
+        this.sect.v = pos.z <= -13 ? 1 : 0;
         this.panXT = pos.x;
         this.panZT = pos.z;
         this.clampPan();
@@ -2350,6 +2487,20 @@ export class SkySectEngine {
     if (this.run && this.followedActor) {
       const fpos = this.getActorWorldPos(this.followedActor);
       if (fpos) {
+        if (this.followedActor.kind === 'disciple') {
+          const fv = this.world.vs[this.followedActor.vsIdx];
+          if (fv?.retWarp && fv.retWarp.isl >= 0) {
+            this.sect.vi = fv.retWarp.isl;
+            this.sect.v = fpos.z <= -13 ? 1 : 0;
+          } else if (fv?.sx?.st === 'raid' && fv.sx.isl >= 0) {
+            this.sect.vi = fv.sx.isl;
+            this.sect.v = fpos.z <= -13 ? 1 : 0;
+          } else if (fpos.z >= -11.5) {
+            this.sect.v = 0;
+          }
+        } else {
+          this.sect.v = 0;
+        }
         if (Math.hypot(fpos.x - this.panXT, fpos.z - this.panZT) > 0.045) {
           this.panXT = fpos.x;
           this.panZT = fpos.z;
@@ -2357,14 +2508,6 @@ export class SkySectEngine {
         }
         const groundY = this.getActorStableGroundY(fpos);
         followY = groundY + Math.min(0.42, Math.max(0, fpos.y - groundY) * 0.12);
-        if (this.followedActor.kind === 'disciple') {
-          const fv = this.world.vs[this.followedActor.vsIdx];
-          if (fv?.retWarp && fv.retWarp.isl >= 0) {
-            this.sect.vi = fv.retWarp.isl;
-          } else if (fv?.sx?.st === 'raid' && fv.sx.isl >= 0) {
-            this.sect.vi = fv.sx.isl;
-          }
-        }
       } else {
         this.followedActor = null;
         this.emitHud();
@@ -2388,7 +2531,7 @@ export class SkySectEngine {
         nearIslY = z.p[1];
       }
     }
-    const islBlend = Math.max(0, Math.min(1, (-10 - this.panZ) / 6));
+    const islBlend = this.sect.v === 1 ? Math.max(0, Math.min(1, (-11.5 - this.panZ) / 6)) : 0;
     const bx = this.panX;
     const by = followY !== null ? followY + 0.6 : 0.6 + islBlend * nearIslY;
     const bz = this.panZ;
@@ -2470,9 +2613,9 @@ export class SkySectEngine {
             this.audio.sfx('lvl');
             this.toast(`🌟 ศิษย์เอก ${d.name} เดินทางมาถึงสำนักแล้ว!`);
           }
-          if (pendingQ.length > 0 && pendingQ[0].remSec < 4.5) {
+          if (pendingQ.length > 0 && pendingQ[0].remSec < 6) {
             for (let qi = 0; qi < pendingQ.length; qi++) {
-              pendingQ[qi].remSec = Math.max(pendingQ[qi].remSec, 4.5 * (qi + 1));
+              pendingQ[qi].remSec = Math.max(pendingQ[qi].remSec, 6 * (qi + 1));
             }
           }
           this.emitHud();
@@ -2486,9 +2629,10 @@ export class SkySectEngine {
           const autoOn = !!this.sect.st.au[0];
           const canAutoDisciple = autoOn && bookedPop < this.world.eliteCap && pendingQ.length === 0;
           if (canAutoDisciple) {
-            const spawned = this.world.newV(0);
-            this.sect.ensureDiscipleInitialized(spawned);
-            this.world.spT = this.world.vs.length < 3 ? 1.2 : 45;
+            pendingQ.push({ remSec: 30 });
+            this.world.spT = 45;
+            this.toast('⏳ ส่งเทียบเชิญศิษย์อัตโนมัติ — จะค่อยๆ มาถึงใน ~30 วินาที');
+            this.emitHud();
           }
         }
       }
@@ -3618,6 +3762,89 @@ export class SkySectEngine {
           );
         }
       }
+
+      // 3b. Eternal Island square-arena live fighters (enemies + party disciples)
+      const twRun = this.sect.towerRun;
+      if (
+        this.sect.v === 0 &&
+        mode !== 'off' &&
+        zoomR <= 1.35 &&
+        (twRun.phase === 'fighting' || twRun.phase === 'blessing')
+      ) {
+        const arenaSurfY = this.sect.towerPagoda.getSurfaceY();
+        const arenaMobScale = Math.max(0.74, lblScale);
+        for (const ev of this.sect.towerArenaEnemies) {
+          if (!ev.mesh.visible) continue;
+          const rt = twRun.enemies.find((e) => e.id === ev.id);
+          if (!rt || rt.hp <= 0) continue;
+          const topY = arenaSurfY + (ev.isBoss ? 1.12 : ev.isElite ? 0.84 : 0.72);
+          const pct = `${Math.max(1, Math.min(100, (rt.hp / Math.max(1, rt.maxHp)) * 100)).toFixed(1)}%`;
+          const prevUsed = hpUsed;
+          hpUsed = this.setPooledHpBar(
+            hpUsed,
+            ev.x,
+            topY,
+            ev.z,
+            `ด.${twRun.currentFloor}`,
+            rt.icon,
+            rt.name,
+            pct,
+            rt.maxHp,
+            ev.isBoss,
+            ev.isElite,
+            vw,
+            vh,
+            arenaMobScale
+          );
+          if (hpUsed > prevUsed) {
+            this._proj.set(ev.x, topY, ev.z).project(this.cam);
+            const esx = (this._proj.x + 1) * 0.5 * vw;
+            const esy = (1 - this._proj.y) * 0.5 * vh;
+            const hw = (ev.isBoss ? 48 : 34) * arenaMobScale;
+            const hh = (ev.isBoss ? 32 : 20) * arenaMobScale;
+            placedRects.push({ x1: esx - hw, y1: esy - hh, x2: esx + hw, y2: esy + 3 });
+          }
+        }
+
+        for (const pv of this.sect.towerArenaParties) {
+          if (!pv.rig.grp.visible) continue;
+          const pm = twRun.party.find((p) => p.vsIdx === pv.vsIdx);
+          if (!pm) continue;
+          this._proj.set(pv.x, arenaSurfY + 0.68, pv.z).project(this.cam);
+          const psx = (this._proj.x + 1) * 0.5 * vw;
+          const psy = (1 - this._proj.y) * 0.5 * vh;
+          if (!this.isInCameraView(psx, psy, vw, vh)) continue;
+          sectCandidates.push({
+            actor: { kind: 'disciple', vsIdx: pm.vsIdx },
+            actorKey: `twp_${pm.vsIdx}`,
+            sx: psx,
+            sy: psy,
+            lvText: '',
+            cpText: `⚡${this.fmtCompactNum(pm.cp)}`,
+            icon: pm.icon,
+            name: pm.name,
+            activity: pm.ko ? 'หมดสติ' : 'ศึกเกาะนิรันดร์',
+            popKey: '',
+            color: pm.color,
+            isMaster: false,
+            isAtk: !pm.ko,
+            mustShow: true,
+            allowAutoPop: false,
+            hpCur: Math.max(0, pm.hp),
+            hpMax: Math.max(1, pm.maxHp),
+            showHpNum: false,
+            hpLvNum: String(pm.lv),
+            chargeCur: pm.chargeCur,
+            chargeMax: pm.chargeMax,
+            chargePct: pm.chargeMax > 0 ? pm.chargeCur / pm.chargeMax : 0,
+            prio: 5,
+            centerDist: Math.hypot(psx - vw * 0.5, psy - vh * 0.5),
+            isHovered: false,
+            isFollowed: false,
+          });
+        }
+      }
+
       for (let i = hpUsed; i < this.hpBarPool.length; i++) {
         const slot = this.hpBarPool[i];
         if (slot.active) {
@@ -3937,19 +4164,21 @@ export class SkySectEngine {
     const n = this.quests[this.qi];
     const dn = this.ld?.sx?.dis ? this.ld.sx.dis.filter(Boolean).length : this.ld?.pop || 0;
 
-    // Contextually detect if camera is currently viewing a Monster Archipelago plateau (unlocked or mist-veiled)
+    // Contextually detect which Monster Archipelago plateau is centered ONLY while viewing Monster Island
     let nearZone = -1;
-    let nearDist = 9.0;
-    for (let i = 0; i < this.sect.IS.length; i++) {
-      const p = this.sect.IS[i].p;
-      const d = Math.hypot(this.camBase.x - p[0], this.camBase.z - p[2]);
-      if (d < nearDist) {
-        nearDist = d;
-        nearZone = i;
+    if (this.sect.v === 1) {
+      let nearDist = 11.5;
+      for (let i = 0; i < this.sect.IS.length; i++) {
+        const p = this.sect.IS[i].p;
+        const d = Math.hypot(this.camBase.x - p[0], this.camBase.z - p[2]);
+        if (d < nearDist) {
+          nearDist = d;
+          nearZone = i;
+        }
       }
     }
     const zoneIdx = nearZone >= 0 ? nearZone : this.sect.vi;
-    const zoneLocked = nearZone >= 0 ? nearZone >= this.sect.st.un : false;
+    const zoneLocked = this.sect.v === 1 ? zoneIdx >= this.sect.st.un : false;
     const zoneUnlockReqLv = zoneUnlockLv(zoneIdx);
     const zonePrevKilled = zoneIdx <= 0 || (this.sect.st.k[zoneIdx - 1] || 0) > 0;
     const maxDiscipleLv = this.sect.getMaxDiscipleLv();
@@ -4244,7 +4473,7 @@ export class SkySectEngine {
       xrOn: this.xrOn,
       labelMode: this.labelMode,
       camMode: this.camMode,
-      viewIsl: nearZone >= 0 ? 1 : 0,
+      viewIsl: this.sect.v === 1 ? 1 : 0,
       zoneIdx,
       zoneLocked,
       zoneUnlockReqLv,
@@ -4265,6 +4494,12 @@ export class SkySectEngine {
       versionTick: this.versionTick,
       followedActor: followedActorHud,
       combatRows,
+      towerBestFloor: this.sect.getTowerState().bestFloor,
+      towerActive:
+        this.sect.towerRun.phase === 'fighting' || this.sect.towerRun.phase === 'blessing',
+      towerCurrentFloor: this.sect.towerRun.currentFloor,
+      towerPhase: this.sect.towerRun.phase,
+      towerAutoClimb: this.sect.getTowerState().autoClimb,
     });
   }
 

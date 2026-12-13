@@ -26,6 +26,7 @@ import {
 } from './constants';
 import {
   adaptDiscipleGearToLineage,
+  adaptGearOnLineageSwitch,
   applyGearUpgrade,
   awakenSealedWeapon,
   canEquipGear,
@@ -46,6 +47,7 @@ import {
   getWeaponFxColor,
   LINEAGE_ARMOR_ELEMENT,
   pickWeaponCombo,
+  previewLineageSwitchGear,
   rollGearItem,
   type WeaponSpecialAttack,
   type WeaponSpecialChoreo,
@@ -60,13 +62,33 @@ import {
   getWeaponEmitPoints,
   isElderMasterFemale,
 } from './models/characters';
-import { createMonsterArchipelago, type IslandCollider, type MonsterIslandHandle } from './models/islands';
+import {
+  createEternalArenaIsland,
+  createMonsterArchipelago,
+  type EternalArenaIslandHandle,
+  type IslandCollider,
+  type MonsterIslandHandle,
+} from './models/islands';
+import {
+  createEmptyBlessings,
+  defaultTowerState,
+  getTowerFloorConfig,
+  getTowerSectBonus,
+  pickTowerBlessingChoices,
+  TOWER_BLESSINGS,
+  TOWER_MAX_SQUAD,
+  type TowerCombatLogEntry,
+  type TowerPartyMember,
+  type TowerRunState,
+} from './tower';
 import type { SfxKey, SfxOptions } from './audio';
 import { evalQinggongJump, lerp, pick, rnd, turn, WorldState } from './world';
 import type {
   AvatarRig,
   BuildingEntry,
   DiscipleData,
+  EndlessTowerBlessingId,
+  EndlessTowerState,
   EquipAwakenResult,
   EquippedSlotVisual,
   ForgeAltarState,
@@ -162,6 +184,41 @@ export class SectSystem {
   public mnm: THREE.Group[] = [];
   public MG: THREE.Group & { au?: THREE.Mesh };
   public mgHandle: MonsterIslandHandle;
+  public towerPagoda: EternalArenaIslandHandle;
+  public towerRun: TowerRunState;
+  private towerLogSeq = 1;
+  public towerArenaParties: {
+    vsIdx: number;
+    rig: AvatarRig;
+    baseX: number;
+    baseZ: number;
+    x: number;
+    z: number;
+    yaw: number;
+    tx: number;
+    tz: number;
+    swt: number;
+    swD: number;
+    hurtT: number;
+    isSkill: boolean;
+  }[] = [];
+  public towerArenaEnemies: {
+    id: string;
+    mesh: THREE.Group;
+    isBoss: boolean;
+    isElite: boolean;
+    baseX: number;
+    baseZ: number;
+    x: number;
+    z: number;
+    yaw: number;
+    tx: number;
+    tz: number;
+    swt: number;
+    swD: number;
+    hurtT: number;
+    baseScale: number;
+  }[] = [];
 
   public v = 0; // 0 = Sky Sect, 1 = Monster Island
   public vi = 0; // active monster zone 0..3
@@ -277,9 +334,9 @@ export class SectSystem {
           .map((r) => ({ remSec: Math.max(0.1, Number(r.remSec)) }))
       : [];
     const validQueue = Array.isArray(this.st.buildQueue)
-      ? this.st.buildQueue.filter((t) => t === 4 || (t >= 35 && t <= 40)).slice(0, 10)
+      ? this.st.buildQueue.filter((t) => t === 4 || (t >= 35 && t <= 39)).slice(0, 10)
       : [];
-    if (!validQueue.length && this.st.buildGoal != null && (this.st.buildGoal === 4 || (this.st.buildGoal >= 35 && this.st.buildGoal <= 40))) {
+    if (!validQueue.length && this.st.buildGoal != null && (this.st.buildGoal === 4 || (this.st.buildGoal >= 35 && this.st.buildGoal <= 39))) {
       validQueue.push(this.st.buildGoal);
     }
     this.st.buildQueue = validQueue;
@@ -328,8 +385,19 @@ export class SectSystem {
       if (this.st.un >= 4 && !this.st.sd.includes(20)) this.st.sd.push(20);
     }
 
+    this.st.tower = {
+      ...defaultTowerState(),
+      ...(this.st.tower || {}),
+      squadIndices: Array.isArray(this.st.tower?.squadIndices)
+        ? this.st.tower!.squadIndices.filter((n) => Number.isInteger(n) && n >= 0)
+        : [],
+    };
+    this.towerRun = this.createIdleTowerRun();
+
     this.mgHandle = createMonsterArchipelago(scene);
     this.MG = this.mgHandle.group;
+    this.towerPagoda = createEternalArenaIsland(scene);
+    this.towerPagoda.group.visible = false;
     this.ensureFrontierZones();
 
     // Sect Hall + Master
@@ -551,6 +619,174 @@ export class SectSystem {
         lineageIdx: nextLn,
       });
     }
+    return true;
+  }
+
+  public computeBalancedLineageStats(lv: number, tier: number, ln: number): number[] {
+    let s = [40, 4, 2, 3, 3, 2];
+    const safeLv = Math.max(1, Math.round(lv || 1));
+    const safeTier = Math.max(0, Math.min(4, Math.round(tier || 0)));
+    let appliedTiers = 0;
+
+    for (let curLv = 2; curLv <= safeLv; curLv++) {
+      const growth = curLv <= 10 || ln < 0 || !LN[ln] ? [2, 1, 1, 1, 1, 1] : LN[ln].g;
+      for (let k = 0; k < 6; k++) {
+        s[k] += growth[k];
+      }
+      while (appliedTiers < safeTier && curLv >= (CP[appliedTiers] ?? 1e9)) {
+        s = s.map((val) => Math.round(val * 1.15 * 10) / 10);
+        appliedTiers++;
+      }
+    }
+
+    while (appliedTiers < safeTier) {
+      s = s.map((val) => Math.round(val * 1.15 * 10) / 10);
+      appliedTiers++;
+    }
+
+    return s;
+  }
+
+  public getLineageSwitchCost(d: DiscipleData): { gems: number; es: number } {
+    const t = Math.max(0, Math.min(4, d.t || 0));
+    const lv = Math.max(10, d.lv || 10);
+    const gems = 80 + t * 60 + Math.floor(Math.max(0, lv - 10) / 10) * 20;
+    const es = 2 + t * 2;
+    return { gems, es };
+  }
+
+  public canChangeDiscipleLineage(
+    v?: VillagerEntity | null,
+    newLn?: number
+  ): { ok: boolean; reason?: string } {
+    const d = v?.sx;
+    if (!v || v.wk || !d) {
+      return { ok: false, reason: 'ไม่พบข้อมูลศิษย์' };
+    }
+    if (d.lv < 10 || d.ln < 0) {
+      return { ok: false, reason: 'ศิษย์ต้องถึง Lv.10 และปลุกสายพลังก่อนจึงจะเปลี่ยนสายได้' };
+    }
+    if (newLn != null && (!Number.isInteger(newLn) || newLn < 0 || newLn > 5 || newLn === d.ln)) {
+      return { ok: false, reason: 'กรุณาเลือกสายพลังใหม่ที่ต่างจากสายเดิม' };
+    }
+    if (d.st === 'raid' || v.hold || v.retWarp || v.riftExit) {
+      return { ok: false, reason: 'ต้องรอให้ศิษย์กลับจากเกาะอสูรมาที่สำนักก่อน' };
+    }
+    if (d.ko) {
+      return { ok: false, reason: 'ศิษย์กำลังบาดเจ็บหนัก ต้องรอพักฟื้นในสำนักก่อน' };
+    }
+    if (d.dao) {
+      return { ok: false, reason: 'ศิษย์กำลังตรัสรู้เต๋า รอให้เสร็จสิ้นก่อน' };
+    }
+    if (d.as) {
+      return { ok: false, reason: 'ศิษย์กำลังจุติสู่สุสานเซียน' };
+    }
+    if (this.isDiscipleOnboarding(d)) {
+      return { ok: false, reason: 'รอให้ศิษย์สร้างเรือนพักเริ่มต้นเสร็จก่อน' };
+    }
+    if (d.houseUp) {
+      return { ok: false, reason: 'รอให้ศิษย์อัปเกรดเรือนพักส่วนตัวเสร็จก่อน' };
+    }
+    return { ok: true };
+  }
+
+  public previewDiscipleLineageSwitch(
+    v: VillagerEntity | undefined,
+    newLn: number
+  ): {
+    stats: number[];
+    cp: number;
+    maxHp: number;
+    cost: { gems: number; es: number };
+    stashesWeapon: GearItem | null;
+  } | null {
+    const d = v?.sx;
+    if (!v || !d || newLn < 0 || newLn > 5) return null;
+    ensureDiscipleGear(d);
+    const baseStats = this.computeBalancedLineageStats(d.lv, d.t || 0, newLn);
+    const { eq, stashedWeapon } = previewLineageSwitchGear(d, newLn);
+    const temp: DiscipleData = {
+      ...d,
+      ln: newLn,
+      s: baseStats,
+      eq,
+    };
+    const stats = effStats(temp);
+    return {
+      stats,
+      cp: this.cp(temp),
+      maxHp: this.maxHpOf(temp),
+      cost: this.getLineageSwitchCost(d),
+      stashesWeapon: stashedWeapon,
+    };
+  }
+
+  public changeDiscipleLineage(v: VillagerEntity | undefined, newLn: number): boolean {
+    const check = this.canChangeDiscipleLineage(v, newLn);
+    if (!check.ok || !v || !v.sx) {
+      this.cb.toast(`❌ ${check.reason || 'ไม่สามารถเปลี่ยนสายพลังได้ในตอนนี้'}`);
+      return false;
+    }
+
+    const d = v.sx;
+    ensureDiscipleGear(d);
+    const cost = this.getLineageSwitchCost(d);
+    const gems = this.cb.getGems();
+    if (gems < cost.gems || this.st.es < cost.es) {
+      const lack: string[] = [];
+      if (gems < cost.gems) lack.push(`${Math.ceil(cost.gems - gems)}🪙`);
+      if (this.st.es < cost.es) lack.push(`${Math.ceil(cost.es - this.st.es)}🔮`);
+      this.cb.toast(`❌ ทรัพยากรไม่พอเปลี่ยนสายพลัง (ขาด ${lack.join(' · ')})`);
+      return false;
+    }
+
+    this.cb.addGems(-cost.gems);
+    this.st.es = Math.max(0, this.st.es - cost.es);
+
+    const oldMaxHp = Math.max(1, this.maxHpOf(d));
+    const hpRatio = Math.max(0.1, Math.min(1, d.hp / oldMaxHp));
+
+    d.ln = newLn;
+    d.s = this.computeBalancedLineageStats(d.lv, d.t || 0, newLn);
+    const inv = (this.st.eqInv = this.st.eqInv || []);
+    const { stashedWeapon } = adaptGearOnLineageSwitch(d, inv);
+
+    const newMaxHp = Math.max(1, this.maxHpOf(d));
+    d.hp = hpRatio >= 0.99 ? newMaxHp : Math.max(1, Math.min(newMaxHp, Math.round(hpRatio * newMaxHp)));
+
+    this.world.abortDiscipleWork(v);
+    v.tr = null;
+    v.fa = null;
+    v.sh = 2.8;
+    if (v.skCds) v.skCds = [0, 0, 0, 0];
+    if (d.rt) {
+      d.rt.dst = null;
+      if (newLn === 5) {
+        d.rt.ph = 1;
+        d.rt.t = rnd(60, 85);
+        d.rt.workMode = 'work';
+        d.rt.workT = rnd(45, 65);
+      } else {
+        d.rt.ph = 1;
+        d.rt.t = rnd(50, 80);
+        d.rt.workMode = undefined;
+        d.rt.workT = undefined;
+      }
+    }
+
+    this.orb(v);
+    this.syncDiscipleHouse(v, true);
+    this.world.fx.altar(v.m.position.x, v.m.position.z, LN[newLn].c);
+    this.cb.sfx('awaken');
+    this.mNext('raise');
+
+    const dispName = d.name || `ศิษย์ #${this.eid(v)}`;
+    const lnName = LN[newLn].n;
+    const vaultNote = stashedWeapon ? ` · เก็บ ${stashedWeapon.name} เข้าคลังแล้ว` : '';
+    this.cb.pop(v.m.position.x, v.m.position.z, `${LN[newLn].i} ${lnName}!`);
+    this.cb.toast(`🔄 ${dispName} เปลี่ยนเป็น ${LN[newLn].i} ${lnName} (ใช้ ${cost.gems}🪙 + ${cost.es}🔮)${vaultNote}`);
+    this.cb.tk(`🔄 ${dispName} เปลี่ยนสายพลังเป็น ${LN[newLn].i} ${lnName}!`, -1);
+    this.cb.onUiSync();
     return true;
   }
 
@@ -777,6 +1013,27 @@ export class SectSystem {
             ? '🪨 กำลังขนหินไปสร้างเรือนส่วนตัว'
             : 'เป้าหมาย: เดินไปสร้างเรือนส่วนตัว';
       }
+    } else if (d.houseUp) {
+      const hu = d.houseUp;
+      if (hu.step === 'gather') {
+        activity =
+          hu.sub === 1
+            ? `🪓 กำลังตัดไม้อัปเรือน Lv.${hu.targetLv}`
+            : hu.sub === 2
+            ? `🪵 กำลังขนไม้ไปอัปเรือน Lv.${hu.targetLv}`
+            : hu.sub === 3
+            ? `เป้าหมาย: เดินไปขุดหินอัปเรือน Lv.${hu.targetLv}`
+            : hu.sub === 4
+            ? `⛏️ กำลังขุดหินอัปเรือน Lv.${hu.targetLv}`
+            : `เป้าหมาย: เดินไปตัดไม้อัปเรือน Lv.${hu.targetLv}`;
+      } else {
+        activity =
+          hu.sub === 1
+            ? `🔨 กำลังอัปเกรดเรือนเป็น Lv.${hu.targetLv}`
+            : v.carry
+            ? `🪨 กำลังขนหินไปอัปเรือน Lv.${hu.targetLv}`
+            : `เป้าหมาย: เดินไปอัปเรือน Lv.${hu.targetLv}`;
+      }
     } else if (d.st === 'heal') {
       activity = v._mv ? 'เป้าหมาย: เดินไปเรือนหมอ' : 'กำลังพักรักษาตัว';
     } else if (v.job) {
@@ -930,6 +1187,20 @@ export class SectSystem {
         : ob.sub === 1
         ? 'onb_house_work'
         : 'onb_house_go';
+    } else if (d.houseUp) {
+      const hu = d.houseUp;
+      popKey =
+        hu.step === 'gather'
+          ? hu.sub === 1
+            ? 'hu_gath_wood'
+            : hu.sub === 2
+            ? 'hu_carry_wood'
+            : hu.sub === 4
+            ? 'hu_gath_stone'
+            : 'hu_gath_go'
+          : hu.sub === 1
+          ? 'hu_build_work'
+          : 'hu_build_go';
     } else if (isAtk && v.atkMove?.isCharging) popKey = `chg_hold_${v.atkMove.name}`;
     else if (isAtk && v.atkMove?.isCharged) popKey = `chg_${v.atkMove.name}`;
     else if (isAtk && v.atkMove?.skillSlot && v.atkMove.skillSlot !== 'passive') popKey = `sk_${v.atkMove.name}`;
@@ -997,6 +1268,8 @@ export class SectSystem {
         color: '#ffe08a',
       };
     } else if (
+      (d.houseUp?.step === 'build' && d.houseUp.sub === 1) ||
+      (d.houseUp?.step === 'gather' && (d.houseUp.sub === 1 || d.houseUp.sub === 4)) ||
       (d.onboard?.step === 'house' && d.onboard.sub === 1) ||
       (d.onboard?.step === 'gather' && (d.onboard.sub === 1 || d.onboard.sub === 4)) ||
       v.job ||
@@ -1043,19 +1316,33 @@ export class SectSystem {
   };
   public bc = (t: number) => this.world.bl.reduce((a, b) => a + (b.t === t ? b.l : 0), 0);
   public drm = () => Math.max(getIslandDiscipleCap(this.world.stage), this.el_().length);
-  public dormBonusPct = () => Math.round(0.1 * gf(this.BL(40)) * 100);
+  public getPersonalHouseStats(): { count: number; totalLv: number; avgLv: number; maxLv: number } {
+    let count = 0;
+    let totalLv = 0;
+    let maxLv = 0;
+    for (const b of this.world.bl) {
+      if (b.t === 46 && !b.dead) {
+        const lv = Math.max(1, Math.min(5, b.l || 1));
+        count++;
+        totalLv += lv;
+        if (lv > maxLv) maxLv = lv;
+      }
+    }
+    return { count, totalLv, avgLv: count > 0 ? totalLv / count : 0, maxLv };
+  }
+  public dormBonusPct = () => Math.round(Math.min(2.5, 0.04 * this.getPersonalHouseStats().totalLv) * 100);
   public crf = () => {
-    const dormBonus = 0.1 * gf(this.BL(40));
+    const houseBonus = Math.min(2.5, 0.04 * this.getPersonalHouseStats().totalLv);
     const stewardBonus = this.world.vs.reduce((sum, v) => {
       if (v.wk || !v.sx || v.sx.ln !== 5 || v.sx.st === 'raid' || v.sx.ko) return sum;
       return sum + 0.18 + (v.sx.lv >= 50 ? 0.17 : 0);
     }, 0);
-    return Math.min(20, dormBonus + stewardBonus);
+    return Math.min(20, houseBonus + stewardBonus);
   };
-  public dq = () => 1 + 0.05 * Math.max(0, this.BL(40) - 7);
+  public dq = () => 1 + 0.015 * Math.max(0, this.getPersonalHouseStats().totalLv - 4);
   public eqMul = () => {
-    const L = this.BL(40);
-    return L > 7 ? 1 + 0.1 * gf(L - 7) : 1;
+    const bonusLv = Math.max(0, this.getPersonalHouseStats().totalLv - 4);
+    return 1 + 0.02 * bonusLv;
   };
   public fgm = () => 1 + 0.12 * gf(this.BL(38));
   public pdisc = () =>
@@ -1075,7 +1362,7 @@ export class SectSystem {
     Math.ceil(30 * (d.t + 1) * (1 - this.pdisc()));
 
   public maxHpOf(d: DiscipleData): number {
-    return effStats(d)[0];
+    return Math.max(1, Math.round(effStats(d)[0] * this.getTowerBonus().statMul));
   }
 
   public getHealRemainingSec(v: VillagerEntity): number | null {
@@ -1112,11 +1399,11 @@ export class SectSystem {
 
   public cp(d: DiscipleData): number {
     const s = effStats(d);
-    return Math.round((s[0] / 4 + s[1] * 2 + s[2] * 2 + s[3] + s[4] + s[5]) * this.eqMul());
+    return Math.round((s[0] / 4 + s[1] * 2 + s[2] * 2 + s[3] + s[4] + s[5]) * this.eqMul() * this.getTowerBonus().statMul);
   }
 
   public sectCP = () => this.world.vs.reduce((n, v) => n + (v.sx ? this.cp(v.sx) : 0), 0);
-  private gmul = () => 1 + 0.06 * (this.st.tomb || 0);
+  private gmul = () => (1 + 0.06 * (this.st.tomb || 0)) * this.getTowerBonus().lootMul;
   private dmul = () => 1 + 0.04 * (this.st.tomb || 0);
   private WTF = () => Math.pow(2, this.st.wt || 0);
 
@@ -1235,7 +1522,7 @@ export class SectSystem {
     if (t == null) {
       this.st.buildQueue = [];
       this.st.buildGoal = null;
-    } else if (t === 4 || (t >= 35 && t <= 40)) {
+    } else if (t === 4 || (t >= 35 && t <= 39)) {
       this.st.buildQueue = [t];
       this.st.buildGoal = t;
     }
@@ -1243,7 +1530,7 @@ export class SectSystem {
   }
 
   public enqueueBuildGoal(t: number): boolean {
-    if (t !== 4 && (t < 35 || t > 40)) return false;
+    if (t !== 4 && (t < 35 || t > 39)) return false;
     const q = this.getBuildQueue();
     if (q.length >= 10) {
       this.cb.toast('📋 คิวสร้างเต็มแล้ว (สูงสุด 10 หลัง)');
@@ -1322,7 +1609,7 @@ export class SectSystem {
   ): BuildPlanItem | null {
     const qHead = this.getBuildQueue()[0] ?? this.st.buildGoal ?? null;
     const targetType = requestedType ?? qHead;
-    if (targetType != null && (targetType === 4 || (targetType >= 35 && targetType <= 40))) {
+    if (targetType != null && (targetType === 4 || (targetType >= 35 && targetType <= 39))) {
       const cand = this.evalBuildCandidate(targetType, true);
       if (!cand.b && !canBuild) {
         return includeUnaffordable ? cand : null;
@@ -1336,8 +1623,8 @@ export class SectSystem {
       Math.max(this.world.wood, this.world.stone, this.world.dirt, this.world.water) >=
       this.world.capR * 0.85;
     const anyHealing = this.world.vs.some((v) => v.sx && (v.sx.st === 'heal' || v.sx.ko));
-    const W: Record<number, number> = { 4: 1.6, 35: 3.2, 36: 2.5, 40: 1.8, 39: 2.1, 37: 2.0, 38: 1.9 };
-    for (const t of [4, 35, 36, 37, 38, 39, 40]) {
+    const W: Record<number, number> = { 4: 1.6, 35: 3.2, 36: 2.5, 39: 2.1, 37: 2.0, 38: 1.9 };
+    for (const t of [4, 35, 36, 37, 38, 39]) {
       const cand = this.evalBuildCandidate(t, false);
       if (!cand.b && !canBuild) continue;
       if (!includeUnaffordable && !cand.ready) continue;
@@ -5768,7 +6055,10 @@ export class SectSystem {
     const ownerName = d.name || `ศิษย์ #${this.eid(v)}`;
     const existing = this.getDiscipleHouse(d);
     if (existing) {
-      if ((existing.houseLn ?? -1) !== d.ln || existing.ownerName !== ownerName) {
+      d.house.lv = Math.max(1, Math.min(5, existing.l || d.house.lv || 1));
+      if (existing.l !== d.house.lv) {
+        this.world.upgradeDiscipleHouse(existing.i, existing.j, d.house.lv, d.ln, ownerName);
+      } else if ((existing.houseLn ?? -1) !== d.ln || existing.ownerName !== ownerName) {
         this.world.updateDiscipleHouseLineage(existing.i, existing.j, d.ln, ownerName);
         d.house.ln = d.ln;
         if (playFx) {
@@ -5778,20 +6068,22 @@ export class SectSystem {
       }
       return;
     }
+    const houseLv = Math.max(1, Math.min(5, d.house.lv || 1));
     const key = `${d.house.i},${d.house.j}`;
     const cell = this.world.grid[key];
     if (!cell || cell === 1) {
-      const rebuilt = this.world.addDiscipleHouse(d.house.i, d.house.j, d.ln, ownerName, false);
+      const rebuilt = this.world.addDiscipleHouse(d.house.i, d.house.j, d.ln, ownerName, false, houseLv);
       if (rebuilt) {
         d.house.ln = d.ln;
+        d.house.lv = houseLv;
         return;
       }
     }
     const alt = this.world.placePersonalHouseTile(v);
     if (alt) {
-      const rebuilt = this.world.addDiscipleHouse(alt[0], alt[1], d.ln, ownerName, false);
+      const rebuilt = this.world.addDiscipleHouse(alt[0], alt[1], d.ln, ownerName, false, houseLv);
       if (rebuilt) {
-        d.house = { i: alt[0], j: alt[1], built: true, ln: d.ln };
+        d.house = { i: alt[0], j: alt[1], built: true, ln: d.ln, lv: houseLv };
       }
     }
   }
@@ -5818,6 +6110,7 @@ export class SectSystem {
     const d = v.sx;
     if (!d) return false;
     if (this.isDiscipleOnboarding(d)) return true;
+    if (d.houseUp) return true;
     if (d.ln >= 0 && d.ln !== 5) {
       return !!(d.rt && d.rt.ph >= 0 && d.rt.ph <= 2 && d.st !== 'raid');
     }
@@ -6392,7 +6685,7 @@ export class SectSystem {
 
     const rsv = (k: string) => {
       let r = 25;
-      for (const t of [35, 36, 37, 38, 39, 40]) {
+      for (const t of [35, 36, 37, 38, 39]) {
         const v = NB[t].m[k];
         if (v) r = Math.max(r, v * (this.BL(t) + 1) * 1.5);
       }
@@ -6707,6 +7000,45 @@ export class SectSystem {
       if (v.br) this.world.brEnd(v);
       v.brT = v.pkT = 3;
       this.stepOnboard(v, d, p, dt, adt);
+      return;
+    }
+    if (
+      d.st === 'home' &&
+      !d.dao &&
+      !d.as &&
+      !d.ko &&
+      !this.isDiscipleOnboarding(d) &&
+      d.house?.built &&
+      !d.houseUp &&
+      !v.job &&
+      !v.carry &&
+      !v.fe &&
+      !(v.tr && v.tr.t > 0)
+    ) {
+      const hBld = this.getDiscipleHouse(d);
+      const curHouseLv = Math.max(1, hBld?.l || d.house.lv || 1);
+      const targetMaxLv = Math.min(5, 1 + Math.floor(d.lv / 5) + ((d.t || 0) > 0 ? 1 : 0));
+      if (hBld && curHouseLv < targetMaxLv) {
+        const nextLv = curHouseLv + 1;
+        d.houseUp = { targetLv: nextLv, step: 'gather', sub: 0, t: 0 };
+        v.tr = null;
+        v.task = null;
+        v.pk = null;
+        v.zt = null;
+        v.zp = null;
+        fzDrop(v);
+        if (v.br) this.world.brEnd(v);
+        this.cb.pop(p.x, p.z, `🏡 เก็บของอัปเรือน Lv.${nextLv}!`);
+      }
+    }
+    if (d.st === 'home' && !d.dao && !d.as && !d.ko && d.houseUp) {
+      v.tr = null;
+      v.task = null;
+      v.pk = null;
+      fzDrop(v);
+      if (v.br) this.world.brEnd(v);
+      v.brT = v.pkT = 3;
+      this.stepHouseUpgrade(v, d, p, dt, adt);
       return;
     }
     this.world.removePersonalScaffold(v);
@@ -7378,9 +7710,9 @@ export class SectSystem {
         this.world.removePersonalScaffold(v);
         this.world.clearPersonalCarry(v);
         const ownerName = d.name || `ศิษย์ #${this.eid(v)}`;
-        const built = this.world.addDiscipleHouse(hi, hj, d.ln, ownerName, true);
+        const built = this.world.addDiscipleHouse(hi, hj, d.ln, ownerName, true, 1);
         if (built) {
-          d.house = { i: hi, j: hj, built: true, ln: d.ln };
+          d.house = { i: hi, j: hj, built: true, ln: d.ln, lv: 1 };
         }
         d.onboard = { step: 'done' };
         this.world.fx.buildCompleteFx(hx, hz);
@@ -7388,6 +7720,309 @@ export class SectSystem {
         this.cb.pop(hx, hz, `🏡 เรือนของ ${ownerName}!`);
         this.cb.toast(`🏡 ${ownerName} เก็บของสร้างเรือนส่วนตัวสำเร็จ!`);
       }
+    }
+  }
+
+  private stepHouseUpgrade(
+    v: VillagerEntity,
+    d: DiscipleData,
+    p: THREE.Vector3,
+    dt: number,
+    adt: number
+  ): void {
+    const hu = d.houseUp;
+    const house = d.house;
+    if (!hu || !house?.built) {
+      d.houseUp = null;
+      this.world.removePersonalScaffold(v);
+      this.world.clearPersonalCarry(v);
+      return;
+    }
+    const hBld = this.getDiscipleHouse(d);
+    if (!hBld || (hBld.l || 1) >= hu.targetLv) {
+      if (hBld) house.lv = Math.max(1, Math.min(5, hBld.l || 1));
+      d.houseUp = null;
+      this.world.removePersonalScaffold(v);
+      this.world.clearPersonalCarry(v);
+      return;
+    }
+    const hx = house.i - 3.5;
+    const hz = house.j - 3.5;
+    const ss_ = (x: number) => {
+      const c = Math.max(0, Math.min(1, x));
+      return c * c * (3 - 2 * c);
+    };
+
+    if (hu.step === 'gather') {
+      const sub = hu.sub || 0;
+      if (sub === 0) {
+        v._personalGatherBack = 'x';
+        if (hu.ex == null || hu.ez == null) {
+          const nd = this.world.findNearestGatherNode(p, 0);
+          const sp = this.world.sideSpot(nd.x, nd.z, p, 0.34, v);
+          hu.ex = sp.x;
+          hu.ez = sp.z;
+        }
+        v.zt = { x: hu.ex, z: hu.ez };
+        hu.t = (hu.t || 0) + adt;
+        if (Math.hypot(hu.ex - p.x, hu.ez - p.z) <= 0.28 || hu.t > 12) {
+          const nd = this.world.findNearestGatherNode(p, 0);
+          hu.sub = 1;
+          hu.t = 0;
+          hu.gw = 0;
+          hu.gn = 0;
+          hu.gswp = 0;
+          hu.ex = nd.x;
+          hu.ez = nd.z;
+          v.zt = { x: p.x, z: p.z };
+          this.cb.pop(p.x, p.z, `🪓 ตัดไม้อัปเรือน Lv.${hu.targetLv}!`);
+        }
+        return;
+      }
+
+      if (sub === 1) {
+        v._personalGather = 'wood';
+        v.zt = { x: p.x, z: p.z };
+        const tx = hu.ex ?? p.x;
+        const tz = hu.ez ?? p.z;
+        turn(v.m, Math.atan2(tx - p.x, tz - p.z), adt * 12);
+        hu.gswp = (hu.gswp || 0) + adt;
+        hu.gw = (hu.gw || 0) + dt * this.world.getUnitGatherSpd(v);
+        const k = (hu.gswp * 1.75) % 1;
+        const u_ = ss_(k / 0.58);
+        const s_ = ss_((k - 0.58) / 0.22);
+        const r_ = ss_((k - 0.8) / 0.2);
+        v.zp = {
+          a1: lerp(lerp(-0.78, -2.18, u_), -0.92, s_),
+          a0: lerp(lerp(-0.92, -1.78, u_), -0.95, s_),
+          az0: -0.28,
+          az1: lerp(lerp(0.16, 0.34, u_), -0.08, s_),
+          ay0: lerp(lerp(0.2, 0.42, u_), 0.15, s_),
+          ay1: lerp(lerp(-0.18, -0.34, u_), 0.12, s_),
+          tw: lerp(lerp(-0.08, -0.34, u_), lerp(0.24, -0.08, r_), s_),
+          ln: lerp(lerp(0.06, -0.04, u_), lerp(0.28, 0.06, r_), s_),
+          by: lerp(0, lerp(-0.02, 0, r_), s_),
+        };
+        const hitC = Math.floor(hu.gswp * 1.75 + 0.25);
+        if (hitC > (hu.gn || 0)) {
+          hu.gn = hitC;
+          const bx = lerp(tx, p.x, 0.22);
+          const bz = lerp(tz, p.z, 0.22);
+          this.world.fx.woodChopFx(bx, 0.34, bz, p.x, p.z, tx, tz);
+          this.cb.sfx('chop', bx, bz, { vol: 0.5 });
+        }
+        if (hu.gw >= 1.65) {
+          hu.sub = 2;
+          hu.t = 0;
+          hu.gw = 0;
+          hu.gn = 0;
+          v._personalGather = null;
+          v.zp = null;
+          this.world.attachPersonalCarry(v, 'wood');
+          this.onDiscipleChore(v, 'gather', 1);
+          const hSpot = this.world.sideSpot(hx, hz, p, 0.56, v);
+          hu.ex = hSpot.x;
+          hu.ez = hSpot.z;
+          v.zt = { x: hSpot.x, z: hSpot.z };
+          this.cb.pop(p.x, p.z, '🪵 ขนไม้กลับเรือน!');
+        }
+        return;
+      }
+
+      if (sub === 2) {
+        v._personalGatherBack = 'x';
+        if (!v.carry) this.world.attachPersonalCarry(v, 'wood');
+        if (hu.ex == null || hu.ez == null) {
+          const hSpot = this.world.sideSpot(hx, hz, p, 0.56, v);
+          hu.ex = hSpot.x;
+          hu.ez = hSpot.z;
+        }
+        v.zt = { x: hu.ex, z: hu.ez };
+        hu.t = (hu.t || 0) + adt;
+        if (
+          Math.hypot(hu.ex - p.x, hu.ez - p.z) <= 0.28 ||
+          Math.hypot(hx - p.x, hz - p.z) <= 0.78 ||
+          hu.t > 14
+        ) {
+          this.world.clearPersonalCarry(v);
+          this.world.fx.burst(hx, 0.25, hz, 0xc99654, 8, 1.1, 0.06);
+          this.cb.pop(hx, hz, '🪵 วางไม้ไว้แล้ว ไปขุดหินต่อ!');
+          const rk = this.world.findNearestGatherNode(p, 1);
+          const rSpot = this.world.sideSpot(rk.x, rk.z, p, 0.4, v);
+          hu.sub = 3;
+          hu.t = 0;
+          hu.ex = rSpot.x;
+          hu.ez = rSpot.z;
+          v.zt = { x: rSpot.x, z: rSpot.z };
+        }
+        return;
+      }
+
+      if (sub === 3) {
+        v._personalGatherBack = 'p';
+        if (hu.ex == null || hu.ez == null) {
+          const rk = this.world.findNearestGatherNode(p, 1);
+          const rSpot = this.world.sideSpot(rk.x, rk.z, p, 0.4, v);
+          hu.ex = rSpot.x;
+          hu.ez = rSpot.z;
+        }
+        v.zt = { x: hu.ex, z: hu.ez };
+        hu.t = (hu.t || 0) + adt;
+        if (Math.hypot(hu.ex - p.x, hu.ez - p.z) <= 0.28 || hu.t > 12) {
+          const rk = this.world.findNearestGatherNode(p, 1);
+          hu.sub = 4;
+          hu.t = 0;
+          hu.gw = 0;
+          hu.gn = 0;
+          hu.gswp = 0;
+          hu.ex = rk.x;
+          hu.ez = rk.z;
+          v.zt = { x: p.x, z: p.z };
+          this.cb.pop(p.x, p.z, `⛏️ ขุดศิลาอัปเรือน Lv.${hu.targetLv}!`);
+        }
+        return;
+      }
+
+      v._personalGather = 'stone';
+      v.zt = { x: p.x, z: p.z };
+      const rx = hu.ex ?? p.x;
+      const rz = hu.ez ?? p.z;
+      turn(v.m, Math.atan2(rx - p.x, rz - p.z), adt * 12);
+      hu.gswp = (hu.gswp || 0) + adt;
+      hu.gw = (hu.gw || 0) + dt * this.world.getUnitGatherSpd(v);
+      const k = (hu.gswp * 1.75) % 1;
+      const u_ = ss_(k / 0.58);
+      const s_ = ss_((k - 0.58) / 0.22);
+      const r_ = ss_((k - 0.8) / 0.2);
+      v.zp = {
+        a1: lerp(lerp(lerp(-0.52, -2.75, u_), -0.32, s_), -0.52, r_),
+        a0: lerp(lerp(-0.62, -2.35, u_), -0.48, s_),
+        az0: -0.22,
+        az1: 0.2,
+        ay0: 0.24,
+        ay1: -0.2,
+        tw: lerp(lerp(0, -0.14, u_), lerp(0.08, 0, r_), s_),
+        ln: lerp(lerp(0.06, -0.16, u_), lerp(0.48, 0.06, r_), s_),
+        by: lerp(0, lerp(-0.05, 0, r_), s_),
+      };
+      const hitC = Math.floor(hu.gswp * 1.75 + 0.25);
+      if (hitC > (hu.gn || 0)) {
+        hu.gn = hitC;
+        const bx = lerp(rx, p.x, 0.32);
+        const bz = lerp(rz, p.z, 0.32);
+        this.world.fx.stoneMineFx(bx, 0.28, bz, p.x, p.z);
+        this.cb.sfx('mine', bx, bz, { vol: 0.5 });
+      }
+      if (hu.gw >= 1.65) {
+        hu.gw = 0;
+        hu.gn = 0;
+        v._personalGather = null;
+        v.zp = null;
+        this.world.attachPersonalCarry(v, 'stone');
+        this.onDiscipleChore(v, 'gather', 1);
+        hu.step = 'build';
+        hu.sub = 0;
+        hu.t = 0;
+        hu.ht = 2.8 + hu.targetLv * 0.35;
+        hu.bw = 0;
+        hu.bn = 0;
+        hu.bswp = 0;
+        const hSpot = this.world.sideSpot(hx, hz, p, 0.56, v);
+        hu.ex = hSpot.x;
+        hu.ez = hSpot.z;
+        v.zt = { x: hSpot.x, z: hSpot.z };
+        this.cb.pop(p.x, p.z, `🪨 กลับไปอัปเรือน Lv.${hu.targetLv}!`);
+      }
+      return;
+    }
+
+    if (!hu.sub) {
+      v._personalBuild = 'walk';
+      if (hu.ex == null || hu.ez == null) {
+        const sp = this.world.sideSpot(hx, hz, p, 0.56, v);
+        hu.ex = sp.x;
+        hu.ez = sp.z;
+      }
+      v.zt = { x: hu.ex, z: hu.ez };
+      hu.t = (hu.t || 0) + adt;
+      const distSpot = Math.hypot(hu.ex - p.x, hu.ez - p.z);
+      const distCenter = Math.hypot(hx - p.x, hz - p.z);
+      if (distSpot <= 0.24 || (distCenter <= 0.72 && distSpot <= 0.36) || hu.t > 14) {
+        if (hu.t > 14 && distCenter > 0.85) {
+          const safe = this.world.nearestWalkable(hu.ex, hu.ez, 0.12) || { x: hu.ex, z: hu.ez };
+          p.set(safe.x, 0, safe.z);
+        }
+        this.world.clearPersonalCarry(v);
+        hu.sub = 1;
+        hu.t = 0;
+        hu.ex = p.x;
+        hu.ez = p.z;
+        v.zt = { x: p.x, z: p.z };
+        this.cb.pop(p.x, p.z, `🔨 อัปเกรดเรือน Lv.${hu.targetLv}!`);
+      }
+      return;
+    }
+
+    this.world.clearPersonalCarry(v);
+    v._personalBuild = 'work';
+    v.zt = { x: p.x, z: p.z };
+    turn(v.m, Math.atan2(hx - p.x, hz - p.z), adt * 12);
+    if (!v.hSc) {
+      v.hSc = this.world.spawnPersonalScaffold(house.i, house.j);
+    }
+    hu.bswp = (hu.bswp || 0) + adt;
+    const ht = hu.ht || 3.4;
+    const workAdd =
+      dt *
+      (1 + (this.st.rest ? 0.5 : 0) + this.crf()) *
+      this.world.getUnitBuildSpd(v);
+    hu.bw = (hu.bw || 0) + workAdd;
+
+    const kPhase = (hu.bswp * 1.85) % 1;
+    const u_ = ss_(kPhase / 0.58);
+    const s_ = ss_((kPhase - 0.58) / 0.2);
+    const r_ = ss_((kPhase - 0.78) / 0.22);
+    v.zp = {
+      a1: lerp(lerp(-0.72, -2.42, u_), -0.68, s_),
+      a0: lerp(lerp(-0.92, -1.08, u_), -0.84, s_),
+      az0: -0.22,
+      az1: lerp(lerp(0.12, 0.24, u_), 0.06, s_),
+      ay0: 0.25,
+      ay1: lerp(lerp(-0.08, -0.18, u_), -0.05, s_),
+      tw: lerp(lerp(-0.04, -0.18, u_), lerp(0.12, -0.04, r_), s_),
+      ln: lerp(lerp(0.08, -0.02, u_), lerp(0.3, 0.08, r_), s_),
+      by: lerp(0, lerp(-0.025, 0, r_), s_),
+    };
+
+    const n = Math.floor(hu.bswp * 1.85 + 0.22);
+    if (n > (hu.bn || 0)) {
+      hu.bn = n;
+      const hCur = Math.min(1, hu.bw / ht);
+      const fxX = lerp(p.x, hx, 0.45);
+      const fxZ = lerp(p.z, hz, 0.45);
+      const fxY = 0.22 + hCur * 0.46;
+      this.world.fx.buildHammerFx(fxX, fxY, fxZ);
+      this.cb.sfx('build_tick', fxX, fxZ, { vol: 0.5 });
+    }
+    const qMesh = v.hSc.userData.p as THREE.Mesh;
+    const hProg = Math.min(1, hu.bw / ht);
+    qMesh.scale.y = Math.max(0.01, hProg * 0.75);
+    qMesh.position.y = hProg * 0.37;
+
+    if (hu.bw >= ht) {
+      const hi = house.i;
+      const hj = house.j;
+      const nextLv = Math.max(2, Math.min(5, hu.targetLv));
+      this.world.removePersonalScaffold(v);
+      this.world.clearPersonalCarry(v);
+      const ownerName = d.name || `ศิษย์ #${this.eid(v)}`;
+      this.world.upgradeDiscipleHouse(hi, hj, nextLv, d.ln, ownerName);
+      house.lv = nextLv;
+      d.houseUp = null;
+      this.world.fx.buildCompleteFx(hx, hz);
+      this.onDiscipleChore(v, 'build', nextLv);
+      this.cb.pop(hx, hz, `🏡 เรือนของ ${ownerName} Lv.${nextLv}!`);
+      this.cb.toast(`🏡 ${ownerName} เก็บของอัปเกรดเรือนส่วนตัวเป็น Lv.${nextLv}!`);
     }
   }
 
@@ -7404,6 +8039,7 @@ export class SectSystem {
       if (fromSave) {
         if (!d.house?.built && !d.onboard) {
           d.onboard = { step: 'gather', sub: 0, t: 0 };
+          d.houseUp = null;
         } else if (
           (d.onboard?.step === 'gather' || d.onboard?.step === 'house') &&
           d.onboard.hi != null &&
@@ -7428,6 +8064,19 @@ export class SectSystem {
             d.onboard.ez = undefined;
           }
         }
+        if (d.houseUp) {
+          if (!d.house?.built) {
+            d.houseUp = null;
+          } else {
+            d.houseUp.ex = undefined;
+            d.houseUp.ez = undefined;
+            if (d.houseUp.step === 'gather') {
+              d.houseUp.sub = (d.houseUp.sub || 0) >= 3 ? 3 : 0;
+            } else {
+              d.houseUp.sub = 0;
+            }
+          }
+        }
       } else {
         this.cb.pop(v.m.position.x, v.m.position.z, `🌟 ${d.name || 'ศิษย์ใหม่'}`);
       }
@@ -7438,6 +8087,7 @@ export class SectSystem {
       }
       if (!v.sx.house?.built && !v.sx.onboard) {
         v.sx.onboard = { step: 'gather', sub: 0, t: 0 };
+        v.sx.houseUp = null;
       }
       if (ensureDiscipleGear(v.sx)) {
         this.orb(v);
@@ -7492,12 +8142,14 @@ export class SectSystem {
       } else if (d.st === 'heal' && d.hp > mhp * 0.98) d.st = 'home';
 
       const isOnboarding = this.isDiscipleOnboarding(d);
-      if (d.st !== 'raid' && !d.as && !d.dao && !isOnboarding) this.rtTick(v, d, teaN);
+      const isHouseUpgrading = !!d.houseUp;
+      if (d.st !== 'raid' && !d.as && !d.dao && !isOnboarding && !isHouseUpgrading) this.rtTick(v, d, teaN);
 
       let g = -1;
       if (
         this.st.raid &&
         !isOnboarding &&
+        !isHouseUpgrading &&
         !d.dao &&
         !d.as &&
         d.ln >= 0 &&
@@ -7556,10 +8208,11 @@ export class SectSystem {
         }
       }
 
+      const houseHealMul = 1 + 0.12 * Math.max(0, (d.house?.lv ?? 1) - 1);
       if (d.st === 'heal') {
-        d.hp = Math.min(mhp, d.hp + mhp * (0.005 + 0.005 * Math.min(1, this.BL(39) / 30)));
+        d.hp = Math.min(mhp, d.hp + mhp * (0.005 + 0.005 * Math.min(1, this.BL(39) / 30)) * houseHealMul);
       } else if (d.st === 'home' && d.hp < mhp) {
-        d.hp = Math.min(mhp, d.hp + mhp * 0.008);
+        d.hp = Math.min(mhp, d.hp + mhp * 0.008 * houseHealMul);
       }
 
       const tierExpMul = 1 + 0.1 * Math.max(0, d.t || 0);
@@ -7698,7 +8351,7 @@ export class SectSystem {
 
   private getExpMult(): number {
     const el = this.world.vs.filter((v) => v.sx && v.sx.lv >= 100).length;
-    return (1 + 0.05 * el + 0.1 * gf(this.BL(37)) + 0.08 * (this.st.tomb || 0)) * this.dq();
+    return (1 + 0.05 * el + 0.1 * gf(this.BL(37)) + 0.08 * (this.st.tomb || 0)) * this.dq() * this.getTowerBonus().lootMul;
   }
 
   private handleBossDefeated(i: number): void {
@@ -7793,6 +8446,7 @@ export class SectSystem {
       this.fgm() *
       1.2 *
       this.eqMul() *
+      this.getTowerBonus().statMul *
       buf *
       teamAtkBuff *
       this.bfm(d) *
@@ -8039,13 +8693,22 @@ export class SectSystem {
     const main = this.cb.getMain();
 
     this.hall.visible = this.MA.grp.visible = on;
+    this.towerPagoda.group.visible = on;
     this.sg.visible = false;
     this.ml.visible = false;
     if (this.MA.g !== main) {
       this.MA.g = main;
       dressAvatar(this.MA);
     }
-    if (on && !pz) this.masterAnim(dt, k);
+    const towerActive = this.towerRun.phase === 'fighting' || this.towerRun.phase === 'blessing';
+    const curTowerCfg = towerActive ? getTowerFloorConfig(this.towerRun.currentFloor) : null;
+    const realmColorHex = curTowerCfg ? parseInt(curTowerCfg.realm.color.slice(1), 16) : undefined;
+    this.towerPagoda.update(k, this.getTowerState().bestFloor, towerActive, realmColorHex);
+    if (on && !pz) {
+      this.masterAnim(dt, k);
+      this.stepTowerRun(dt);
+    }
+    this.updateTowerArenaVisuals(dt, k, on);
 
     const furthestZ = Math.min(-48.5, ...this.IS.map((z) => z.p[2]));
     this.mgHandle.updateMist(dt, k, this.st.un, furthestZ);
@@ -10382,5 +11045,953 @@ export class SectSystem {
   public tg(): number[] {
     const p = this.IS[Math.min(this.vi, this.IS.length - 1)].p;
     return [p[0], p[1], p[2]];
+  }
+
+  /* ===== Endless Tower Dungeon (หอคอยนิรันดร์) ===== */
+  private createIdleTowerRun(floor = 1): TowerRunState {
+    const cfg = getTowerFloorConfig(floor);
+    return {
+      phase: 'idle',
+      startFloor: floor,
+      currentFloor: floor,
+      floorElapsed: 0,
+      floorDuration: cfg.durationSec,
+      floorsClearedInRun: 0,
+      newRecordsInRun: 0,
+      healTickAcc: 0,
+      affix: cfg.affix,
+      blessings: createEmptyBlessings(),
+      blessingChoices: [],
+      autoPickTimer: 0,
+      party: [],
+      enemies: [],
+      loot: { gems: 0, es: 0, b: 0, h: 0, d: 0, exp: 0, weapons: [] },
+      logs: [],
+    };
+  }
+
+  public getTowerState(): EndlessTowerState {
+    if (!this.st.tower) {
+      this.st.tower = defaultTowerState();
+    }
+    return this.st.tower;
+  }
+
+  public getTowerBonus() {
+    return getTowerSectBonus(this.getTowerState().bestFloor);
+  }
+
+  public getTowerSquadIndices(): number[] {
+    const tw = this.getTowerState();
+    const valid = tw.squadIndices.filter((idx) => {
+      const v = this.world.vs[idx];
+      return Boolean(v && !v.wk && v.sx);
+    });
+    if (valid.length > 0) {
+      tw.squadIndices = Array.from(new Set(valid)).slice(0, TOWER_MAX_SQUAD);
+      return tw.squadIndices;
+    }
+    const candidates = this.world.vs
+      .map((v, idx) => ({ v, idx }))
+      .filter((item) => !item.v.wk && item.v.sx)
+      .sort((a, b) => {
+        const aAw = a.v.sx!.ln >= 0 ? 0 : 1;
+        const bAw = b.v.sx!.ln >= 0 ? 0 : 1;
+        if (aAw !== bAw) return aAw - bAw;
+        return this.cp(b.v.sx!) - this.cp(a.v.sx!);
+      })
+      .slice(0, TOWER_MAX_SQUAD)
+      .map((item) => item.idx);
+    tw.squadIndices = candidates;
+    return tw.squadIndices;
+  }
+
+  public getTowerSquadCp(): number {
+    return this.getTowerSquadIndices().reduce((sum, idx) => {
+      const d = this.world.vs[idx]?.sx;
+      return sum + (d ? this.cp(d) : 0);
+    }, 0);
+  }
+
+  public toggleTowerSquadMember(vsIdx: number): boolean {
+    if (this.towerRun.phase === 'fighting' || this.towerRun.phase === 'blessing') {
+      this.cb.toast('⏳ จบหรือถอนตัวจากรอบหอคอยก่อนจึงจะจัดทัพใหม่ได้');
+      return false;
+    }
+    const v = this.world.vs[vsIdx];
+    if (!v || v.wk || !v.sx) return false;
+    const squad = this.getTowerSquadIndices().slice();
+    const pos = squad.indexOf(vsIdx);
+    if (pos >= 0) {
+      if (squad.length <= 1) {
+        this.cb.toast('ต้องมีศิษย์ในทีมอย่างน้อย 1 คน');
+        return false;
+      }
+      squad.splice(pos, 1);
+    } else {
+      if (squad.length >= TOWER_MAX_SQUAD) {
+        this.cb.toast(`ทีมเกาะนิรันดร์ลงได้สูงสุด ${TOWER_MAX_SQUAD} คน`);
+        return false;
+      }
+      squad.push(vsIdx);
+    }
+    this.getTowerState().squadIndices = squad;
+    this.cb.sfx('ui');
+    this.cb.onUiSync();
+    return true;
+  }
+
+  public autoPickTowerSquad(): void {
+    if (this.towerRun.phase === 'fighting' || this.towerRun.phase === 'blessing') return;
+    const tw = this.getTowerState();
+    tw.squadIndices = this.world.vs
+      .map((v, idx) => ({ v, idx }))
+      .filter((item) => !item.v.wk && item.v.sx)
+      .sort((a, b) => {
+        const aAw = a.v.sx!.ln >= 0 ? 0 : 1;
+        const bAw = b.v.sx!.ln >= 0 ? 0 : 1;
+        if (aAw !== bAw) return aAw - bAw;
+        return this.cp(b.v.sx!) - this.cp(a.v.sx!);
+      })
+      .slice(0, TOWER_MAX_SQUAD)
+      .map((item) => item.idx);
+    this.cb.sfx('ui');
+    this.cb.onUiSync();
+  }
+
+  public setTowerAutoClimb(on: boolean): void {
+    this.getTowerState().autoClimb = on;
+    this.cb.sfx('ui');
+    this.cb.onUiSync();
+  }
+
+  private clearTowerArenaVisuals(): void {
+    for (const pv of this.towerArenaParties) {
+      this.scene.remove(pv.rig.grp);
+    }
+    this.towerArenaParties = [];
+    for (const ev of this.towerArenaEnemies) {
+      this.scene.remove(ev.mesh);
+    }
+    this.towerArenaEnemies = [];
+  }
+
+  private rebuildTowerArenaVisuals(floor: number): void {
+    this.clearTowerArenaVisuals();
+    const run = this.towerRun;
+    if (run.phase !== 'fighting' && run.phase !== 'blessing') return;
+
+    const cfg = getTowerFloorConfig(floor);
+    const realmHex = parseInt(cfg.realm.color.slice(1), 16) || 0x7ce2ff;
+    const cx = this.towerPagoda.position[0];
+    const cz = this.towerPagoda.position[2];
+    const surfY = this.towerPagoda.getSurfaceY();
+
+    // Allied disciples positioned cleanly on the West side of the square arena
+    const pCount = run.party.length;
+    for (let i = 0; i < pCount; i++) {
+      const member = run.party[i];
+      const v = this.world.vs[member.vsIdx];
+      const d = v?.sx;
+      if (!v || !d) continue;
+      const t0 = Math.min(4, d.t);
+      const rig: AvatarRig = {
+        g: d.g ?? (member.vsIdx % 2),
+        w: t0,
+        a: t0,
+        ln: d.ln,
+        wStyle: d.eq?.weapon?.style,
+        wFxColor: this.weaponFxHex(d.eq?.weapon),
+        plus: d.eq?.weapon ? d.eq.weapon.rarity : 0,
+        eqHelm: this.toSlotVisual(d.eq?.helm),
+        eqArmor: this.toSlotVisual(d.eq?.armor),
+        eqBoots: this.toSlotVisual(d.eq?.boots),
+        eqBracelet: this.toSlotVisual(d.eq?.bracelet),
+        eqVis: this.eqVisKey(d),
+        grp: new THREE.Group(),
+        leg: [],
+        arm: [],
+        hp: 1,
+      };
+      rig.grp.scale.setScalar(0.34);
+      dressAvatar(rig);
+
+      const zNorm = pCount === 1 ? 0 : (i / (pCount - 1) - 0.5) * 2.9;
+      const lx = cx - 1.55 - (i % 2) * 0.34;
+      const lz = cz + zNorm;
+      rig.grp.position.set(lx, surfY, lz);
+      rig.grp.rotation.y = Math.PI / 2;
+      this.scene.add(rig.grp);
+
+      this.towerArenaParties.push({
+        vsIdx: member.vsIdx,
+        rig,
+        baseX: lx,
+        baseZ: lz,
+        x: lx,
+        z: lz,
+        yaw: Math.PI / 2,
+        tx: cx + 1.4,
+        tz: lz,
+        swt: 0,
+        swD: 0.34,
+        hurtT: 0,
+        isSkill: false,
+      });
+    }
+
+    // Enemies / Boss positioned cleanly on the East side of the square arena
+    const eCount = run.enemies.length;
+    const zoneStyleIdx = Math.max(0, Math.floor((floor - 1) / 5));
+    for (let i = 0; i < eCount; i++) {
+      const e = run.enemies[i];
+      const mesh = e.isBoss
+        ? buildBossMesh(zoneStyleIdx, realmHex)
+        : buildMonsterMesh(zoneStyleIdx % 8, realmHex, e.isElite);
+      const baseScale = e.isBoss ? (floor % 10 === 0 ? 0.56 : 0.48) : e.isElite ? 0.42 : 0.34;
+      mesh.scale.setScalar(baseScale);
+
+      const zNorm = eCount === 1 ? 0 : (i / (eCount - 1) - 0.5) * 2.9;
+      const ex = cx + (e.isBoss ? 1.8 : 1.32 + (i % 2) * 0.25);
+      const ez = cz + (e.isBoss && eCount > 1 ? 0 : zNorm);
+      mesh.position.set(ex, surfY + (e.isBoss ? 0.48 : 0), ez);
+      mesh.rotation.y = -Math.PI / 2;
+      this.scene.add(mesh);
+
+      this.towerArenaEnemies.push({
+        id: e.id,
+        mesh,
+        isBoss: e.isBoss,
+        isElite: e.isElite,
+        baseX: ex,
+        baseZ: ez,
+        x: ex,
+        z: ez,
+        yaw: -Math.PI / 2,
+        tx: ex,
+        tz: ez,
+        swt: 0,
+        swD: 0.32,
+        hurtT: 0,
+        baseScale,
+      });
+    }
+  }
+
+  private updateTowerArenaVisuals(dt: number, time: number, visible: boolean): void {
+    const active = visible && (this.towerRun.phase === 'fighting' || this.towerRun.phase === 'blessing');
+    if (!active) {
+      for (const pv of this.towerArenaParties) pv.rig.grp.visible = false;
+      for (const ev of this.towerArenaEnemies) ev.mesh.visible = false;
+      return;
+    }
+
+    const surfY = this.towerPagoda.getSurfaceY();
+    const run = this.towerRun;
+
+    for (let i = 0; i < this.towerArenaParties.length; i++) {
+      const pv = this.towerArenaParties[i];
+      const member = run.party.find((m) => m.vsIdx === pv.vsIdx);
+      const rig = pv.rig;
+      if (!member) {
+        rig.grp.visible = false;
+        continue;
+      }
+      rig.grp.visible = true;
+      if (pv.hurtT > 0) pv.hurtT = Math.max(0, pv.hurtT - dt);
+
+      if (member.ko || member.hp <= 0) {
+        rig.grp.position.set(pv.x, surfY + 0.08, pv.z);
+        rig.grp.rotation.set(-Math.PI / 2, pv.yaw, 0);
+        continue;
+      }
+
+      rig.grp.rotation.x = 0;
+      if (pv.swt > 0) {
+        pv.swt = Math.max(0, pv.swt - dt);
+        const p = 1 - pv.swt / Math.max(0.08, pv.swD);
+        const lunge = Math.sin(p * Math.PI);
+        const dx = pv.tx - pv.baseX;
+        const dz = pv.tz - pv.baseZ;
+        const dist = Math.max(0.01, Math.hypot(dx, dz));
+        const reach = Math.min(dist * 0.58, 1.35);
+        pv.x = pv.baseX + (dx / dist) * reach * lunge;
+        pv.z = pv.baseZ + (dz / dist) * reach * lunge;
+        pv.yaw = Math.atan2(dx, dz);
+
+        const swingAngle = Math.sin(p * Math.PI) * (pv.isSkill ? 1.85 : 1.45);
+        if (rig.arm[1]) rig.arm[1].rotation.x = -swingAngle;
+        if (rig.arm[0]) rig.arm[0].rotation.x = swingAngle * 0.45;
+        if (rig.leg[0]) rig.leg[0].rotation.x = Math.sin(p * Math.PI * 2) * 0.45;
+        if (rig.leg[1]) rig.leg[1].rotation.x = -Math.sin(p * Math.PI * 2) * 0.45;
+        rig.grp.position.set(pv.x, surfY + (pv.isSkill ? lunge * 0.18 : 0), pv.z);
+      } else {
+        pv.x += (pv.baseX - pv.x) * Math.min(1, dt * 8);
+        pv.z += (pv.baseZ - pv.z) * Math.min(1, dt * 8);
+        const idleBob = Math.abs(Math.sin(time * 3.4 + i * 1.1)) * 0.025;
+        const knock = pv.hurtT > 0 ? Math.sin(time * 42) * 0.06 : 0;
+        if (rig.arm[1]) rig.arm[1].rotation.x = -0.25 + Math.sin(time * 2.5 + i) * 0.08;
+        if (rig.arm[0]) rig.arm[0].rotation.x = 0.15;
+        if (rig.leg[0]) rig.leg[0].rotation.x = 0;
+        if (rig.leg[1]) rig.leg[1].rotation.x = 0;
+        rig.grp.position.set(pv.x + knock, surfY + idleBob, pv.z);
+      }
+      rig.grp.rotation.y = pv.yaw;
+      rig.grp.rotation.z = pv.hurtT > 0 ? Math.sin(time * 45) * 0.18 : 0;
+    }
+
+    for (let i = 0; i < this.towerArenaEnemies.length; i++) {
+      const ev = this.towerArenaEnemies[i];
+      const e = run.enemies.find((x) => x.id === ev.id);
+      if (!e || e.hp <= 0) {
+        if (ev.mesh.visible) {
+          ev.mesh.scale.multiplyScalar(Math.max(0.05, 1 - dt * 8));
+          if (ev.mesh.scale.x < 0.08) ev.mesh.visible = false;
+        }
+        continue;
+      }
+
+      ev.mesh.visible = true;
+      ev.mesh.scale.setScalar(ev.baseScale);
+      if (ev.hurtT > 0) ev.hurtT = Math.max(0, ev.hurtT - dt);
+
+      const bossFloat = ev.isBoss ? 0.44 + Math.sin(time * 2.2 + i) * 0.08 : Math.abs(Math.sin(time * 2.8 + i)) * 0.03;
+      if (ev.swt > 0) {
+        ev.swt = Math.max(0, ev.swt - dt);
+        const p = 1 - ev.swt / Math.max(0.08, ev.swD);
+        const lunge = Math.sin(p * Math.PI);
+        const dx = ev.tx - ev.baseX;
+        const dz = ev.tz - ev.baseZ;
+        const dist = Math.max(0.01, Math.hypot(dx, dz));
+        const reach = Math.min(dist * 0.45, 1.05);
+        ev.x = ev.baseX + (dx / dist) * reach * lunge;
+        ev.z = ev.baseZ + (dz / dist) * reach * lunge;
+        ev.yaw = Math.atan2(dx, dz);
+        ev.mesh.rotation.x = lunge * 0.24;
+      } else {
+        ev.x += (ev.baseX - ev.x) * Math.min(1, dt * 8);
+        ev.z += (ev.baseZ - ev.z) * Math.min(1, dt * 8);
+        ev.mesh.rotation.x = 0;
+      }
+      const knock = ev.hurtT > 0 ? Math.sin(time * 45) * 0.08 : 0;
+      ev.mesh.position.set(ev.x + knock, surfY + bossFloat, ev.z);
+      ev.mesh.rotation.y = ev.yaw;
+      ev.mesh.rotation.z = ev.hurtT > 0 ? Math.sin(time * 42) * 0.16 : 0;
+    }
+  }
+
+  private pushTowerLog(text: string, tone: TowerCombatLogEntry['tone']): void {
+    this.towerRun.logs.unshift({ id: this.towerLogSeq++, text, tone });
+    if (this.towerRun.logs.length > 10) {
+      this.towerRun.logs.length = 10;
+    }
+  }
+
+  private buildTowerPartyMember(vsIdx: number): TowerPartyMember | null {
+    const v = this.world.vs[vsIdx];
+    const d = v?.sx;
+    if (!v || v.wk || !d) return null;
+    const s = effStats(d);
+    const statMul = this.getTowerBonus().statMul;
+    const maxHp = Math.max(20, Math.round(s[0] * statMul));
+    const atkSpd = getDiscipleAttackSpeed(d);
+    const atkInterval = Math.max(0.45, Math.min(2.2, 1.18 * atkSpd.intervalScale));
+    const icon = d.ln >= 0 && LN[d.ln] ? LN[d.ln].i : '🥋';
+    const color = d.ln >= 0 && LN[d.ln] ? '#' + LN[d.ln].c.toString(16).padStart(6, '0') : '#f4e8d0';
+    return {
+      vsIdx,
+      name: d.name || `ศิษย์ #${this.eid(v)}`,
+      icon,
+      color,
+      ln: d.ln,
+      lv: d.lv,
+      tier: d.t || 0,
+      cp: this.cp(d),
+      maxHp,
+      hp: maxHp,
+      atk: s[1],
+      def: s[2],
+      spd: s[3],
+      qi: s[4],
+      mech: s[5],
+      atkInterval,
+      atkTimer: 0.15 + Math.random() * 0.25,
+      chargeCur: 0,
+      chargeMax: atkSpd.chargeStacks,
+      skCds: [0, 0, 0, 0],
+      shieldT: 0,
+      teamAtkBuffT: 0,
+      dmgDealt: 0,
+      healDone: 0,
+      takenDmg: 0,
+      ko: false,
+    };
+  }
+
+  private setupTowerFloor(floor: number): void {
+    const cfg = getTowerFloorConfig(floor);
+    this.towerRun.currentFloor = floor;
+    this.towerRun.floorElapsed = 0;
+    this.towerRun.floorDuration = cfg.durationSec;
+    this.towerRun.affix = cfg.affix;
+    this.towerRun.healTickAcc = 0;
+    this.towerRun.enemies = cfg.enemies.map((spec, idx) => ({
+      ...spec,
+      hp: spec.maxHp,
+      atkTimer: 0.65 + idx * 0.22,
+    }));
+    const aegisStacks = this.towerRun.blessings.aegis || 0;
+    for (const p of this.towerRun.party) {
+      if (p.ko) continue;
+      p.atkTimer = 0.2 + Math.random() * 0.28;
+      if (aegisStacks > 0) {
+        p.shieldT = Math.max(p.shieldT, 4 + aegisStacks * 1.5);
+      }
+    }
+    this.rebuildTowerArenaVisuals(floor);
+    const realmHex = parseInt(cfg.realm.color.slice(1), 16) || 0x7ce2ff;
+    this.world.fx.wave(
+      this.towerPagoda.position[0],
+      this.towerPagoda.position[2],
+      realmHex,
+      3.4,
+      this.towerPagoda.getSurfaceY() + 0.08
+    );
+    this.pushTowerLog(
+      `${cfg.realm.icon} เข้าสู่ด่าน ${floor}${cfg.isBoss ? ' (ด่านบอส!)' : ''} · ${cfg.affix.icon} ${cfg.affix.name}`,
+      'clear'
+    );
+  }
+
+  public startTowerRun(requestedStartFloor?: number): boolean {
+    const tw = this.getTowerState();
+    const maxAllowed = Math.max(1, tw.bestFloor + 1);
+    const startFloor = Math.max(1, Math.min(maxAllowed, Math.floor(requestedStartFloor ?? maxAllowed)));
+    const squad = this.getTowerSquadIndices();
+    const party = squad
+      .map((idx) => this.buildTowerPartyMember(idx))
+      .filter((m): m is TowerPartyMember => Boolean(m));
+
+    if (!party.length) {
+      this.cb.toast('👥 ต้องรับศิษย์เข้าสำนักอย่างน้อย 1 คนก่อนจึงจะขึ้นเกาะนิรันดร์ได้');
+      return false;
+    }
+
+    this.towerRun = this.createIdleTowerRun(startFloor);
+    this.towerRun.phase = 'fighting';
+    this.towerRun.party = party;
+    this.setupTowerFloor(startFloor);
+    this.cb.sfx('unlock');
+    this.cb.onUiSync();
+    return true;
+  }
+
+  public chooseTowerBlessing(id: EndlessTowerBlessingId): void {
+    if (this.towerRun.phase !== 'blessing') return;
+    if (!TOWER_BLESSINGS[id]) return;
+    this.towerRun.blessings[id] = (this.towerRun.blessings[id] || 0) + 1;
+    const def = TOWER_BLESSINGS[id];
+    if (id === 'vitality') {
+      for (const p of this.towerRun.party) {
+        if (!p.ko) {
+          const gain = p.maxHp * 0.35;
+          p.hp = Math.min(p.maxHp, p.hp + gain);
+          p.healDone += gain;
+        }
+      }
+    }
+    this.pushTowerLog(`${def.icon} รับพรเกาะนิรันดร์: ${def.name} (ขั้น ${this.towerRun.blessings[id]})`, 'heal');
+    this.towerRun.phase = 'fighting';
+    this.towerRun.blessingChoices = [];
+    this.setupTowerFloor(this.towerRun.currentFloor + 1);
+    this.cb.sfx('lvl');
+    this.cb.onUiSync();
+  }
+
+  public retreatTowerRun(): void {
+    if (this.towerRun.phase !== 'fighting' && this.towerRun.phase !== 'blessing') return;
+    this.towerRun.phase = 'summary';
+    this.towerRun.endReason = 'retreat';
+    this.clearTowerArenaVisuals();
+    this.pushTowerLog('🏁 ถอนทัพจากเกาะนิรันดร์พร้อมรางวัลทั้งหมดที่เก็บได้', 'clear');
+    this.cb.sfx('ui');
+    this.cb.onUiSync();
+  }
+
+  public resetTowerRunToIdle(): void {
+    const nextFloor = Math.max(1, this.getTowerState().bestFloor + 1);
+    this.towerRun = this.createIdleTowerRun(nextFloor);
+    this.clearTowerArenaVisuals();
+    this.cb.onUiSync();
+  }
+
+  private handleTowerFloorClear(): void {
+    const floor = this.towerRun.currentFloor;
+    const cfg = getTowerFloorConfig(floor);
+    const tw = this.getTowerState();
+    const isRecord = floor > tw.bestFloor;
+    const lootMul = this.getTowerBonus().lootMul;
+
+    const coins = Math.round(
+      (cfg.baseRewards.gems + (isRecord ? cfg.firstClearBonus.gems : 0)) * lootMul
+    );
+    const es = cfg.baseRewards.es + (isRecord ? cfg.firstClearBonus.es : 0);
+    const b = cfg.baseRewards.b + (isRecord ? cfg.firstClearBonus.b : 0);
+    const h = cfg.baseRewards.h + (isRecord ? cfg.firstClearBonus.h : 0);
+    const d = cfg.baseRewards.d + (isRecord ? cfg.firstClearBonus.d : 0);
+    const exp = Math.round(
+      (cfg.baseRewards.exp + (isRecord ? cfg.firstClearBonus.exp : 0)) * lootMul
+    );
+
+    this.cb.addGems(coins);
+    this.st.es += es;
+    this.st.mat.b += b;
+    this.st.mat.bv = (this.st.mat.bv || 0) + (2 + floor * 0.5) * b;
+    this.st.mat.h += h;
+    this.st.mat.d += d;
+
+    for (const member of this.towerRun.party) {
+      const v = this.world.vs[member.vsIdx];
+      if (v && !v.wk && v.sx) {
+        this.grantDiscipleExp(v, exp);
+      }
+    }
+
+    let droppedWeaponName = '';
+    if (isRecord && cfg.firstClearBonus.sealedRarity) {
+      const dropItem = rollGearItem({
+        tier: cfg.firstClearBonus.sealedRarity >= 3 ? 'premium' : 'normal',
+        sectLevel: Math.max(10, floor * 2 + this.getMaxDiscipleLv()),
+        forceSlot: 'weapon',
+        forceRarity: cfg.firstClearBonus.sealedRarity,
+        sealed: true,
+        sealTier: cfg.firstClearBonus.sealedRarity >= 3 ? 'pity' : 'essence',
+      });
+      this.st.eqInv = this.st.eqInv || [];
+      this.st.eqInv.unshift(dropItem);
+      droppedWeaponName = `${dropItem.icon} ${dropItem.name}`;
+      this.towerRun.loot.weapons.push(droppedWeaponName);
+    }
+
+    this.towerRun.loot.gems += coins;
+    this.towerRun.loot.es += es;
+    this.towerRun.loot.b += b;
+    this.towerRun.loot.h += h;
+    this.towerRun.loot.d += d;
+    this.towerRun.loot.exp += exp;
+    this.towerRun.floorsClearedInRun++;
+    if (isRecord) {
+      tw.bestFloor = floor;
+      this.towerRun.newRecordsInRun++;
+    }
+    tw.totalClears = (tw.totalClears || 0) + 1;
+
+    const realmHex = parseInt(cfg.realm.color.slice(1), 16) || 0x7ce2ff;
+    this.world.fx.wave(
+      this.towerPagoda.position[0],
+      this.towerPagoda.position[2],
+      realmHex,
+      4.2,
+      this.towerPagoda.getSurfaceY() + 0.1
+    );
+
+    this.pushTowerLog(
+      `🏆 ผ่านด่าน ${floor}! +${coins}🪙${es > 0 ? ` +${es}🔮` : ''}${isRecord ? ' (สถิติใหม่!)' : ''}${
+        droppedWeaponName ? ` · 🎁 ${droppedWeaponName}` : ''
+      }`,
+      'clear'
+    );
+    this.cb.sfx(cfg.isBoss ? 'boss_kill' : 'quest');
+
+    if (isRecord && (cfg.isBoss || floor === 1)) {
+      this.cb.toast(`🏝️ พิชิตเกาะนิรันดร์ด่าน ${floor}! บารมีสำนักเพิ่มขึ้นถาวร`);
+    }
+
+    // Small recovery between floors
+    for (const p of this.towerRun.party) {
+      if (!p.ko) {
+        p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.12);
+      }
+    }
+
+    if (this.towerRun.floorsClearedInRun % 2 === 0) {
+      this.towerRun.blessingChoices = pickTowerBlessingChoices(this.towerRun.blessings);
+      if (this.towerRun.blessingChoices.length > 0) {
+        this.towerRun.phase = 'blessing';
+        this.towerRun.autoPickTimer = 2.4;
+        this.cb.onUiSync();
+        return;
+      }
+    }
+
+    if (!this.getTowerState().autoClimb) {
+      this.towerRun.phase = 'summary';
+      this.towerRun.endReason = 'retreat';
+      this.clearTowerArenaVisuals();
+      this.cb.onUiSync();
+      return;
+    }
+
+    this.setupTowerFloor(floor + 1);
+    this.cb.onUiSync();
+  }
+
+  public stepTowerRun(dt: number): void {
+    const run = this.towerRun;
+    if (run.phase === 'blessing') {
+      if (this.getTowerState().autoClimb && run.blessingChoices.length > 0) {
+        run.autoPickTimer -= dt;
+        if (run.autoPickTimer <= 0) {
+          const avgHpRatio =
+            run.party.reduce((s, p) => s + (p.ko ? 0 : p.hp / Math.max(1, p.maxHp)), 0) /
+            Math.max(1, run.party.filter((p) => !p.ko).length);
+          const priority: EndlessTowerBlessingId[] =
+            avgHpRatio < 0.65
+              ? ['vitality', 'aegis', 'fury', 'bossSlayer', 'swift', 'crit']
+              : ['fury', 'bossSlayer', 'swift', 'crit', 'aegis', 'vitality'];
+          const pickId = priority.find((id) => run.blessingChoices.includes(id)) ?? run.blessingChoices[0];
+          this.chooseTowerBlessing(pickId);
+        }
+      }
+      return;
+    }
+    if (run.phase !== 'fighting') return;
+
+    run.floorElapsed += dt;
+    if (run.floorElapsed >= run.floorDuration) {
+      run.phase = 'summary';
+      run.endReason = 'timeout';
+      this.clearTowerArenaVisuals();
+      this.pushTowerLog(`⏱️ หมดเวลาที่ด่าน ${run.currentFloor}`, 'enemy');
+      this.cb.onUiSync();
+      return;
+    }
+
+    const affix = run.affix;
+    const blessings = run.blessings;
+    const furyMul = 1 + 0.22 * (blessings.fury || 0);
+    const swiftSpdMul = 1 + 0.18 * (blessings.swift || 0);
+    const swiftCdMul = 1 + 0.12 * (blessings.swift || 0);
+    const critChanceBonus = 0.15 * (blessings.crit || 0);
+    const critDmgBonus = 0.35 * (blessings.crit || 0);
+    const aegisReduce = Math.min(0.56, 0.14 * (blessings.aegis || 0));
+    const bossSlayerMul = 1 + 0.32 * (blessings.bossSlayer || 0);
+    const towerStatMul = this.getTowerBonus().statMul;
+    const surfY = this.towerPagoda.getSurfaceY();
+
+    const aliveParty = run.party.filter((p) => !p.ko && p.hp > 0);
+    const aliveEnemies = run.enemies.filter((e) => e.hp > 0);
+    if (!aliveParty.length) {
+      run.phase = 'summary';
+      run.endReason = 'defeat';
+      this.clearTowerArenaVisuals();
+      this.pushTowerLog(`💥 ทัพพ่ายแพ้ที่ด่าน ${run.currentFloor}`, 'enemy');
+      this.cb.onUiSync();
+      return;
+    }
+    if (!aliveEnemies.length) {
+      this.handleTowerFloorClear();
+      return;
+    }
+
+    // Periodic team heals (Alchemist lineage & Vitality blessing)
+    run.healTickAcc += dt;
+    if (run.healTickAcc >= 1.0) {
+      run.healTickAcc -= 1.0;
+      const vitStacks = blessings.vitality || 0;
+      if (vitStacks > 0) {
+        for (const p of aliveParty) {
+          const heal = p.maxHp * 0.025 * vitStacks;
+          const actual = Math.min(Math.max(0, p.maxHp - p.hp), heal);
+          p.hp += actual;
+          p.healDone += actual;
+        }
+      }
+      for (const healer of aliveParty) {
+        if (healer.ln !== 3) continue;
+        let lowest = aliveParty[0];
+        for (const cand of aliveParty) {
+          if (cand.hp / cand.maxHp < lowest.hp / lowest.maxHp) lowest = cand;
+        }
+        const rawHeal = (healer.qi * 0.55 + lowest.maxHp * 0.018) * towerStatMul;
+        const actual = Math.min(Math.max(0, lowest.maxHp - lowest.hp), rawHeal);
+        lowest.hp += actual;
+        healer.healDone += actual;
+        if (actual >= 1) {
+          const pv = this.towerArenaParties.find((x) => x.vsIdx === lowest.vsIdx);
+          if (pv) {
+            this.world.fx.flash(pv.x, surfY + 0.45, pv.z, 0x62f5a8, 0.4, 0.25);
+          }
+        }
+      }
+    }
+
+    const supCount = aliveParty.filter((p) => p.ln === 3).length;
+    const supAtkAura = 1 + Math.min(0.45, 0.09 * supCount);
+    const hasTeamBuff = aliveParty.some((p) => p.teamAtkBuffT > 0) ? 1.25 : 1;
+
+    // Party combat actions
+    for (const p of aliveParty) {
+      for (let sIdx = 0; sIdx < 4; sIdx++) {
+        if (p.skCds[sIdx] > 0) {
+          p.skCds[sIdx] = Math.max(0, p.skCds[sIdx] - dt * swiftCdMul);
+        }
+      }
+      if (p.shieldT > 0) p.shieldT = Math.max(0, p.shieldT - dt);
+      if (p.teamAtkBuffT > 0) p.teamAtkBuffT = Math.max(0, p.teamAtkBuffT - dt);
+
+      p.atkTimer -= dt * swiftSpdMul * affix.playerSpdMul;
+      if (p.atkTimer > 0) continue;
+      p.atkTimer = p.atkInterval;
+
+      const curEnemies = run.enemies.filter((e) => e.hp > 0);
+      if (!curEnemies.length) break;
+
+      const v = this.world.vs[p.vsIdx];
+      const d = v?.sx;
+      const wProf = d ? getWeaponCombatProfile(d) : null;
+
+      // Pick highest ready lineage skill
+      let activeSkill = null as (typeof LINEAGE_KITS)[number]['actives'][number] | null;
+      if (p.ln >= 0 && LINEAGE_KITS[p.ln]) {
+        const kit = LINEAGE_KITS[p.ln];
+        for (let idx = 3; idx >= 0; idx--) {
+          const sk = kit.actives[idx];
+          if (p.lv >= sk.unlockLv && p.skCds[idx] <= 0) {
+            activeSkill = sk;
+            p.skCds[idx] = sk.cd;
+            break;
+          }
+        }
+      }
+
+      const useCharged = !activeSkill && p.chargeCur >= p.chargeMax && !!wProf?.specialAttack;
+      if (useCharged) {
+        p.chargeCur = 0;
+      } else if (!activeSkill) {
+        p.chargeCur = Math.min(p.chargeMax, p.chargeCur + 1);
+      }
+
+      const chargedSpec = useCharged && wProf ? wProf.specialAttack : null;
+      const utilSrc = activeSkill || chargedSpec;
+
+      if (utilSrc) {
+        if (utilSrc.selfHealPct) {
+          const heal = p.maxHp * utilSrc.selfHealPct;
+          const actual = Math.min(Math.max(0, p.maxHp - p.hp), heal);
+          p.hp += actual;
+          p.healDone += actual;
+        }
+        if (utilSrc.teamHealPct) {
+          let sumHeal = 0;
+          for (const ally of aliveParty) {
+            const gain = ally.maxHp * utilSrc.teamHealPct;
+            const actual = Math.min(Math.max(0, ally.maxHp - ally.hp), gain);
+            ally.hp += actual;
+            sumHeal += actual;
+          }
+          p.healDone += sumHeal;
+          if (sumHeal >= 1) {
+            this.pushTowerLog(`💚 ${p.name} ฟื้นฟูทีม +${Math.round(sumHeal).toLocaleString('en')}`, 'heal');
+          }
+        }
+        if (utilSrc.shieldSec) p.shieldT = Math.max(p.shieldT, utilSrc.shieldSec);
+        if (utilSrc.teamAtkBuffSec) p.teamAtkBuffT = Math.max(p.teamAtkBuffT, utilSrc.teamAtkBuffSec);
+      }
+
+      const critChance =
+        (p.ln === 0 ? 0.2 + Math.min(0.35, p.spd * 0.004) : 0.06) +
+        (wProf && !activeSkill ? wProf.critBonus : 0) +
+        0.04 * p.tier +
+        critChanceBonus +
+        (activeSkill?.critBonus || 0) +
+        (chargedSpec?.critBonus || 0);
+      const isCrit =
+        Boolean(activeSkill?.guaranteeCrit || chargedSpec?.guaranteeCrit) || Math.random() < critChance;
+      const critMul = (p.ln === 0 ? 2.45 : 2.0) + critDmgBonus;
+
+      const moveMul = activeSkill
+        ? activeSkill.mul * affix.playerSkillDmgMul
+        : chargedSpec
+        ? chargedSpec.mul * (wProf?.dmgMul || 1)
+        : (wProf?.dmgMul || 1);
+
+      const rawBase =
+        (p.atk * (0.55 + p.spd * 0.048) + (p.ln === 4 ? p.mech * 0.85 : 0) + (p.ln === 2 ? p.qi * 0.65 : 0)) *
+        this.fgm() *
+        this.eqMul() *
+        towerStatMul *
+        furyMul *
+        supAtkAura *
+        hasTeamBuff *
+        moveMul *
+        (isCrit ? critMul : 1);
+
+      const maxTargets = chargedSpec
+        ? Math.max(1, chargedSpec.aoeTargets)
+        : activeSkill
+        ? Math.max(1, activeSkill.maxTargets || 1)
+        : Math.max(1, wProf?.aoeTargets || 1);
+      const aoeRatio = chargedSpec ? chargedSpec.aoeRatio : activeSkill ? 0.85 : wProf?.aoeRatio || 1;
+
+      const targets = [...curEnemies].sort((a, b) => a.hp - b.hp).slice(0, maxTargets);
+      let totalDealt = 0;
+
+      const pVis = this.towerArenaParties.find((x) => x.vsIdx === p.vsIdx);
+      const primaryEnemyVis = targets[0]
+        ? this.towerArenaEnemies.find((x) => x.id === targets[0].id)
+        : undefined;
+      const fxCol = p.ln >= 0 && LN[p.ln] ? LN[p.ln].c : 0xffdf80;
+
+      if (pVis && primaryEnemyVis) {
+        pVis.tx = primaryEnemyVis.x;
+        pVis.tz = primaryEnemyVis.z;
+        pVis.swD = activeSkill || chargedSpec ? 0.4 : 0.3;
+        pVis.swt = pVis.swD;
+        pVis.isSkill = Boolean(activeSkill || chargedSpec);
+        const yaw = Math.atan2(primaryEnemyVis.x - pVis.x, primaryEnemyVis.z - pVis.z);
+
+        if (activeSkill || chargedSpec) {
+          this.world.fx.arc(primaryEnemyVis.x, surfY + 0.42, primaryEnemyVis.z, yaw, fxCol, true, 0.78);
+          this.world.fx.bolt(
+            pVis.x,
+            surfY + 0.42,
+            pVis.z,
+            primaryEnemyVis.x,
+            surfY + 0.45,
+            primaryEnemyVis.z,
+            fxCol,
+            0.06,
+            13.5,
+            true
+          );
+        } else if (p.ln === 2 || p.ln === 4 || p.ln === 5) {
+          this.world.fx.bolt(
+            pVis.x,
+            surfY + 0.36,
+            pVis.z,
+            primaryEnemyVis.x,
+            surfY + 0.38,
+            primaryEnemyVis.z,
+            fxCol,
+            0.045,
+            12.5,
+            true
+          );
+        } else {
+          this.world.fx.slash(primaryEnemyVis.x, surfY + 0.38, primaryEnemyVis.z, yaw, fxCol, 0.24, 0.68);
+        }
+      }
+
+      for (let ti = 0; ti < targets.length; ti++) {
+        const tgt = targets[ti];
+        const bossBonus = tgt.isBoss || tgt.isElite ? bossSlayerMul * (activeSkill?.bossMul || chargedSpec?.bossMul || 1) : 1;
+        const defMit = 100 / (100 + tgt.def * 0.85);
+        const dmg = Math.max(1, rawBase * (ti === 0 ? 1 : aoeRatio) * bossBonus * defMit);
+        const actual = Math.min(tgt.hp, dmg);
+        tgt.hp = Math.max(0, tgt.hp - actual);
+        totalDealt += actual;
+
+        const ev = this.towerArenaEnemies.find((x) => x.id === tgt.id);
+        if (ev) {
+          ev.hurtT = 0.22;
+          if (ti === 0 || targets.length <= 3) {
+            this.cb.dmg(
+              ev.x,
+              surfY + (ev.isBoss ? 1.05 : 0.65),
+              ev.z,
+              `${activeSkill ? activeSkill.icon : isCrit ? '💥' : ''}${Math.round(actual).toLocaleString('en')}`,
+              activeSkill ? 'skill' : isCrit ? 'crit' : 'player'
+            );
+          }
+          if (tgt.hp <= 0) {
+            this.world.fx.burst(ev.x, surfY + 0.35, ev.z, fxCol, 8, 2.2, 0.08);
+          }
+        }
+      }
+      p.dmgDealt += totalDealt;
+
+      if (activeSkill) {
+        this.pushTowerLog(
+          `${activeSkill.icon} ${p.name} ใช้ ${activeSkill.name} (${Math.round(totalDealt).toLocaleString('en')})`,
+          'skill'
+        );
+      } else if (chargedSpec) {
+        this.pushTowerLog(
+          `${chargedSpec.icon} ${p.name} ปลดปล่อย ${chargedSpec.name} (${Math.round(totalDealt).toLocaleString('en')})`,
+          'crit'
+        );
+      }
+    }
+
+    // Enemy actions
+    const postAliveEnemies = run.enemies.filter((e) => e.hp > 0);
+    if (!postAliveEnemies.length) {
+      this.handleTowerFloorClear();
+      return;
+    }
+
+    for (const e of postAliveEnemies) {
+      e.atkTimer -= dt;
+      if (e.atkTimer > 0) continue;
+      e.atkTimer = e.atkInterval;
+
+      const targetsAlive = run.party.filter((p) => !p.ko && p.hp > 0);
+      if (!targetsAlive.length) break;
+
+      const ev = this.towerArenaEnemies.find((x) => x.id === e.id);
+      const sweepCount = e.isBoss && run.currentFloor % 10 === 0 ? 2 : 1;
+      for (let hitIdx = 0; hitIdx < sweepCount; hitIdx++) {
+        const pool = run.party.filter((p) => !p.ko && p.hp > 0);
+        if (!pool.length) break;
+        const totalWeight = pool.reduce((sum, p) => sum + (p.ln === 1 ? 3.5 : 1), 0);
+        let roll = Math.random() * totalWeight;
+        let chosen = pool[0];
+        for (const cand of pool) {
+          roll -= cand.ln === 1 ? 3.5 : 1;
+          if (roll <= 0) {
+            chosen = cand;
+            break;
+          }
+        }
+        const defMit = 100 / (100 + chosen.def * 1.15);
+        const tankMul = chosen.ln === 1 ? 0.82 : 1;
+        const shieldMul = chosen.shieldT > 0 ? 0.55 : 1;
+        const rawDmg = e.atk * (hitIdx === 0 ? 1 : 0.72) * defMit * tankMul * shieldMul * (1 - aegisReduce);
+        const dmg = Math.max(1, rawDmg);
+        const actual = Math.min(chosen.hp, dmg);
+        chosen.hp = Math.max(0, chosen.hp - actual);
+        chosen.takenDmg += actual;
+        if (affix.enemyLifestealPct > 0) {
+          e.hp = Math.min(e.maxHp, e.hp + actual * affix.enemyLifestealPct);
+        }
+
+        const pv = this.towerArenaParties.find((x) => x.vsIdx === chosen.vsIdx);
+        if (pv) {
+          pv.hurtT = 0.22;
+          if (ev && hitIdx === 0) {
+            ev.tx = pv.x;
+            ev.tz = pv.z;
+            ev.swD = 0.32;
+            ev.swt = 0.32;
+          }
+          this.world.fx.flash(pv.x, surfY + 0.36, pv.z, 0xff5a48, 0.36, 0.16);
+          this.cb.dmg(pv.x, surfY + 0.65, pv.z, `-${Math.round(actual).toLocaleString('en')}`, 'enemy');
+        }
+
+        if (chosen.hp <= 0) {
+          chosen.ko = true;
+          this.pushTowerLog(`💥 ${chosen.name} พ่ายในด่าน ${run.currentFloor}!`, 'enemy');
+        }
+      }
+    }
+
+    if (run.party.every((p) => p.ko || p.hp <= 0)) {
+      run.phase = 'summary';
+      run.endReason = 'defeat';
+      this.clearTowerArenaVisuals();
+      this.pushTowerLog(`💥 ทัพพ่ายแพ้ที่ด่าน ${run.currentFloor}`, 'enemy');
+      this.cb.onUiSync();
+    }
   }
 }

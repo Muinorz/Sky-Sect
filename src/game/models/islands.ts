@@ -1250,3 +1250,213 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
 
   return { group: root, colliders, zones, ensureZone, updateMist };
 }
+
+export interface EternalArenaIslandHandle {
+  group: THREE.Group;
+  position: [number, number, number];
+  arenaHalf: number;
+  getSurfaceY: () => number;
+  update: (time: number, bestFloor: number, activeRun: boolean, realmColorHex?: number) => void;
+}
+
+export type EndlessTowerPagodaHandle = EternalArenaIslandHandle;
+
+export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIslandHandle {
+  const pos: [number, number, number] = [13.8, 0.9, -5.8];
+  const root = grp(scene, pos[0], pos[1], pos[2]);
+
+  // Floating Sky Island rock strata & underside spire matching Sect & Monster islands
+  mkMesh(gBox(6.8, 0.34, 6.8), 0x456b5e, 0, -0.04, 0, root, 0x162922, {
+    roughness: 0.84,
+    metalness: 0.06,
+    flatShading: true,
+    tex: 'stone',
+  });
+  mkMesh(gBox(6.1, 0.24, 6.1), 0x566470, 0, -0.32, 0, root, 0, {
+    roughness: 0.9,
+    metalness: 0.04,
+    flatShading: true,
+    tex: 'stone',
+  });
+  mkMesh(gCyl(3.35, 2.05, 0.68, 8), 0x4a5562, 0, -0.76, 0, root, 0, {
+    roughness: 0.92,
+    metalness: 0.04,
+    flatShading: true,
+    tex: 'stone',
+  });
+  const underSpike = mkMesh(gCone(2.05, 2.65, 6), 0x3b444f, 0, -2.35, 0, root, 0x14202c, {
+    roughness: 0.93,
+    metalness: 0.04,
+    flatShading: true,
+    tex: 'stone',
+  });
+  underSpike.rotation.x = Math.PI;
+
+  // Hovering Spirit Power Core beneath the island
+  const core = mkMesh(gOcta(0.42, 0), 0x6ef2ff, 0, -3.9, 0, root, 0x24d2f0, {
+    emissiveIntensity: 1.0,
+    roughness: 0.2,
+    metalness: 0.25,
+    tex: 'none',
+    unique: true,
+  });
+
+  // Stepped Square Martial Terrace & Carved Square Battleground (top surface y = 0.34 local)
+  mkMesh(gBox(6.35, 0.16, 6.35), 0xcfc4aa, 0, 0.19, 0, root, 0, {
+    roughness: 0.78,
+    metalness: 0.06,
+    flatShading: true,
+    tex: 'stone',
+  });
+  mkMesh(gBox(5.75, 0.12, 5.75), 0xe4dac2, 0, 0.28, 0, root, 0, {
+    roughness: 0.72,
+    metalness: 0.07,
+    flatShading: true,
+    tex: 'stone',
+  });
+  // Recessed dark slate-jade square fighting mat
+  const arenaFloor = mkMesh(gBox(5.15, 0.03, 5.15), 0x2f3d4a, 0, 0.335, 0, root, 0x101c26, {
+    roughness: 0.82,
+    metalness: 0.1,
+    flatShading: true,
+    tex: 'stone',
+    unique: true,
+  });
+  arenaFloor.receiveShadow = true;
+
+  // Golden-jade square border rails enclosing the battle arena
+  const railMatOpts = {
+    emissiveIntensity: 0.48,
+    roughness: 0.35,
+    metalness: 0.58,
+    tex: 'none' as const,
+  };
+  const borderHalf = 2.62;
+  mkMesh(gBox(5.38, 0.06, 0.12), 0xd8b154, 0, 0.355, -borderHalf, root, 0x6b4b12, railMatOpts);
+  mkMesh(gBox(5.38, 0.06, 0.12), 0xd8b154, 0, 0.355, borderHalf, root, 0x6b4b12, railMatOpts);
+  mkMesh(gBox(0.12, 0.06, 5.38), 0xd8b154, -borderHalf, 0.355, 0, root, 0x6b4b12, railMatOpts);
+  mkMesh(gBox(0.12, 0.06, 5.38), 0xd8b154, borderHalf, 0.355, 0, root, 0x6b4b12, railMatOpts);
+
+  // Flush center Martial Array rune ring & cross lines on the arena floor
+  const centerRing = mkMesh(gTorus(1.18, 0.032, 4, 28), 0x66e8d4, 0, 0.356, 0, root, 0x28caa8, {
+    emissiveIntensity: 0.65,
+    roughness: 0.25,
+    metalness: 0.35,
+    tex: 'none',
+    unique: true,
+  });
+  centerRing.rotation.x = Math.PI / 2;
+  mkMesh(gBox(2.2, 0.012, 0.045), 0x52c8b8, 0, 0.354, 0, root, 0x1a786c, {
+    emissiveIntensity: 0.45,
+    roughness: 0.4,
+    tex: 'none',
+  });
+  mkMesh(gBox(0.045, 0.012, 2.2), 0x52c8b8, 0, 0.354, 0, root, 0x1a786c, {
+    emissiveIntensity: 0.45,
+    roughness: 0.4,
+    tex: 'none',
+  });
+
+  // 4 Corner Jade Guard Pillars & Glowing Spirit Lanterns
+  const cornerOrbs: THREE.Mesh[] = [];
+  const corners: [number, number][] = [
+    [-2.88, -2.88],
+    [2.88, -2.88],
+    [-2.88, 2.88],
+    [2.88, 2.88],
+  ];
+  for (const [cx, cz] of corners) {
+    mkMesh(gBox(0.46, 0.26, 0.46), 0x8d8370, cx, 0.42, cz, root, 0, { roughness: 0.85, tex: 'stone' });
+    mkMesh(gCyl(0.13, 0.16, 0.92, 6), 0x3b6e5e, cx, 0.98, cz, root, 0x0f241e, {
+      roughness: 0.72,
+      metalness: 0.1,
+      tex: 'stone',
+    });
+    mkMesh(gBox(0.32, 0.1, 0.32), 0xe0b653, cx, 1.47, cz, root, 0x5c410d, {
+      roughness: 0.35,
+      metalness: 0.65,
+      tex: 'none',
+    });
+    const lantern = mkMesh(gOcta(0.16, 0), 0x7effdc, cx, 1.72, cz, root, 0x34e8b4, {
+      emissiveIntensity: 0.95,
+      roughness: 0.2,
+      tex: 'none',
+      unique: true,
+    });
+    cornerOrbs.push(lantern);
+  }
+
+  // Carved Stone Stele on North edge (back of arena)
+  mkMesh(gBox(1.55, 0.22, 0.42), 0x867e6d, 0, 0.42, -3.12, root, 0, { roughness: 0.86, tex: 'stone' });
+  mkMesh(gBox(1.1, 1.25, 0.22), 0x455360, 0, 1.12, -3.14, root, 0x172430, { roughness: 0.82, tex: 'stone' });
+  mkMesh(gBox(0.76, 0.88, 0.25), 0x5ef0d0, 0, 1.14, -3.14, root, 0x26bfa0, {
+    emissiveIntensity: 0.55,
+    roughness: 0.35,
+    tex: 'none',
+  });
+  mkMesh(gBox(1.38, 0.18, 0.34), 0x2d6050, 0, 1.82, -3.14, root, 0x102820, { roughness: 0.65, tex: 'none' });
+
+  // Outer Floating Celestial Halo Ring around the Island
+  const haloRing = mkMesh(gTorus(4.45, 0.048, 4, 36), 0x72ebff, 0, -0.02, 0, root, 0x26b4dc, {
+    emissiveIntensity: 0.72,
+    roughness: 0.28,
+    metalness: 0.55,
+    tex: 'none',
+    unique: true,
+  });
+  haloRing.rotation.x = Math.PI / 2;
+
+  const coreMat = core.material as THREE.MeshStandardMaterial;
+  const ringMat = centerRing.material as THREE.MeshStandardMaterial;
+  const haloMat = haloRing.material as THREE.MeshStandardMaterial;
+  const orbMats = cornerOrbs.map((o) => o.material as THREE.MeshStandardMaterial);
+
+  let currentSurfaceY = pos[1] + 0.35;
+
+  const update = (time: number, bestFloor: number, activeRun: boolean, realmColorHex?: number) => {
+    const bob = Math.sin(time * 1.15) * 0.045;
+    root.position.y = pos[1] + bob;
+    currentSurfaceY = root.position.y + 0.35;
+
+    const speedMul = activeRun ? 2.2 : bestFloor > 0 ? 1.2 : 0.8;
+    core.rotation.y = time * 0.9 * speedMul;
+    core.position.y = -3.9 + Math.sin(time * 2.0) * 0.08;
+    centerRing.rotation.z = time * 0.28 * speedMul;
+    haloRing.rotation.z = -time * 0.16 * speedMul;
+
+    if (realmColorHex != null && activeRun) {
+      ringMat.color.setHex(realmColorHex);
+      ringMat.emissive.setHex(realmColorHex);
+      haloMat.color.setHex(realmColorHex);
+      haloMat.emissive.setHex(realmColorHex);
+    } else {
+      ringMat.color.setHex(0x66e8d4);
+      ringMat.emissive.setHex(0x28caa8);
+      haloMat.color.setHex(0x72ebff);
+      haloMat.emissive.setHex(0x26b4dc);
+    }
+
+    const pulse = 0.75 + Math.sin(time * 3.0) * 0.18 + (activeRun ? 0.55 : Math.min(0.35, bestFloor * 0.012));
+    coreMat.emissiveIntensity = pulse;
+    ringMat.emissiveIntensity = activeRun ? 0.95 + Math.sin(time * 4.2) * 0.2 : 0.52;
+    haloMat.emissiveIntensity = activeRun ? 0.95 : 0.55 + Math.min(0.35, bestFloor * 0.01);
+
+    for (let i = 0; i < cornerOrbs.length; i++) {
+      cornerOrbs[i].rotation.y = time * 1.2 + i;
+      cornerOrbs[i].position.y = 1.72 + Math.sin(time * 2.4 + i * 1.4) * 0.04;
+      orbMats[i].emissiveIntensity = activeRun ? 1.35 + Math.sin(time * 4 + i) * 0.25 : 0.85;
+    }
+  };
+
+  return {
+    group: root,
+    position: pos,
+    arenaHalf: 2.35,
+    getSurfaceY: () => currentSurfaceY,
+    update,
+  };
+}
+
+export const createEndlessTowerPagoda = createEternalArenaIsland;
+
+

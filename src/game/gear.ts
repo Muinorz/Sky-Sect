@@ -2116,6 +2116,52 @@ export function adaptDiscipleGearToLineage(d: DiscipleData): void {
   }
 }
 
+export function previewLineageSwitchGear(
+  d: DiscipleData,
+  newLn: number
+): { eq: Partial<Record<GearSlot, GearItem>>; stashedWeapon: GearItem | null } {
+  const nextEq: Partial<Record<GearSlot, GearItem>> = {};
+  let stashedWeapon: GearItem | null = null;
+  for (const slot of GEAR_SLOTS) {
+    const cur = d.eq?.[slot];
+    if (slot === 'weapon') {
+      if (!cur || cur.ln == null || cur.ln < 0) {
+        const lv = cur ? Math.max(1, cur.lv || 1) : 1;
+        const rar = cur ? cur.rarity : 0;
+        nextEq.weapon = createStarterGearItem('weapon', newLn, lv, rar);
+      } else if (cur.ln !== newLn) {
+        if (!cur.personal) {
+          stashedWeapon = cur;
+          nextEq.weapon = createStarterGearItem('weapon', newLn, 1, 0);
+        } else {
+          nextEq.weapon = createStarterGearItem('weapon', newLn, Math.max(1, cur.lv || 1), cur.rarity);
+        }
+      } else {
+        nextEq.weapon = cur;
+      }
+      continue;
+    }
+    const lv = cur ? Math.max(1, cur.lv || 1) : 1;
+    const rar = cur ? cur.rarity : 0;
+    nextEq[slot] = createStarterGearItem(slot, newLn, lv, rar);
+  }
+  return { eq: nextEq, stashedWeapon };
+}
+
+export function adaptGearOnLineageSwitch(
+  d: DiscipleData,
+  inv: GearItem[]
+): { stashedWeapon: GearItem | null } {
+  if (d.ln < 0 || d.ln > 5) return { stashedWeapon: null };
+  d.eq = d.eq || {};
+  const { eq, stashedWeapon } = previewLineageSwitchGear(d, d.ln);
+  if (stashedWeapon) {
+    inv.unshift(stashedWeapon);
+  }
+  d.eq = eq;
+  return { stashedWeapon };
+}
+
 export interface GearUpgradeCost {
   nextLv: number;
   nextRarity: 0 | 1 | 2 | 3;

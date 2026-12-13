@@ -2580,76 +2580,6 @@ function buildCoreSectBuilding(
         });
       };
     }
-  } else {
-    // 🛏 Tiered Disciple Pagoda Quarters with grounded balcony decks, corner bells & courtyard mat
-    const floors = tr;
-    let curY = baseY;
-    let curW = 0.6;
-    let curD = 0.5;
-    const roofCol = tr >= 4 ? pick(SLATE_ROOF_COLS) : pick(WARM_ROOF_COLS);
-    for (let fl = 0; fl < floors; fl++) {
-      const fh = 0.25;
-      const flWear = wear * (fl === 0 ? 1 : 0.9);
-      addBrokenWall(mf, body, curW, fh, curD, wallCol, 0, curY, 0, flWear);
-      for (const sx of [-1, 1]) {
-        for (const sz of [-1, 1]) {
-          addAncientPillar(mf, body, sx * (curW / 2 + 0.028), curY, sz * (curD / 2 + 0.028), fh, 0.018, woodCol, flWear);
-        }
-      }
-      if (fl === 0) {
-        addTimberDoor(mf, body, 0, curY, curD / 2, 0.14, 0.185, tr >= 3, wear);
-        addCozySideAwning(mf, body, curW / 2, 1, curY, 0, curD * 0.56, fh * 0.72, woodCol, roofCol, 0.085, wear);
-        // Front courtyard meditation mat & low table
-        cy(0.085, 0.02, 0x9c382a, -0.22, baseY, 0.34, 0, 6);
-        bx(0.11, 0.05, 0.09, woodCol, 0.22, baseY, 0.34);
-      }
-      for (const k of [-1, 1]) {
-        addTimberWindow(mf, body, k * curW * 0.28, curY + fh * 0.52, curD / 2, 0.08, 0.095, 0, flWear);
-      }
-      const isTop = fl === floors - 1;
-      const roofH = isTop ? 0.22 : 0.075;
-      const rf = addAncientRoof(mf, body, curW + 0.04, curD + 0.04, roofH, curY + fh, roofCol, 0x4a2d17, false, 0, 0, flWear);
-      addWallWeathering(mf, body, curW, fh, curD, curY, 0, 0, flWear);
-
-      // Tiny bronze wind-bells hanging at front roof corners
-      for (const sx of [-1, 1]) {
-        m(gCone(0.014, 0.026, 4), BRONZE_WARM, sx * ((curW + 0.16) * 0.47), curY + fh + 0.028, (curD + 0.16) * 0.47, 0x332206);
-      }
-
-      if (isTop) {
-        m(gCyl(0.015, 0.03, 0.11, 6), BRONZE_WARM, 0, rf.ridgeY + 0.04, 0, 0x332206);
-        m(gOcta(0.042, 0), 0x9e7a34, 0, rf.ridgeY + 0.115, 0, 0x332206);
-      } else {
-        const nextW = curW * 0.8;
-        const nextD = curD * 0.82;
-        const deckY = rf.ridgeY - 0.042;
-        bx(nextW * 0.92, 0.072, nextD * 0.92, 0x2a1d14, 0, deckY - 0.055, 0, 0, { tex: 'wood' });
-        addBrokenPlinth(mf, body, nextW + 0.06, 0.032, nextD + 0.06, 0x4a2d17, 0, deckY, 0, flWear, true);
-        // Balcony rail posts on upper deck (one cracked/shorter)
-        for (const sx of [-1, 1]) {
-          const rLen = sx > 0 ? (nextD + 0.05) * 0.72 : nextD + 0.05;
-          const rRail = bx(0.016, 0.045, rLen, woodCol, sx * (nextW * 0.5 + 0.022), deckY + 0.03, sx > 0 ? -0.02 : 0);
-          if (sx > 0) rRail.rotation.x = 0.07;
-        }
-        curY = deckY + 0.032;
-        curW = nextW;
-        curD = nextD;
-      }
-    }
-    if (tr >= 2) {
-      addLanternPost(mf, body, -0.37, baseY, 0.37, 0.25, wear);
-      addLanternPost(mf, body, 0.37, baseY, 0.37, 0.25, wear);
-    }
-    if (tr >= 4) {
-      const qiRing = m(gTorus(0.36, 0.018, 4, 10), 0x70e8ff, 0, curY + 0.7, 0, 0x2090d0);
-      qiRing.rotation.x = Math.PI / 2;
-      const cry = m(new THREE.OctahedronGeometry(0.105, 0), 0x80f0ff, 0, curY + 0.74, 0, 0x20a0e0);
-      root.userData.an = (_dt: number, tm: number) => {
-        qiRing.rotation.z = tm * 1.1;
-        cry.rotation.y = -tm * 1.6;
-        cry.position.y = curY + 0.74 + Math.sin(tm * 2.4) * 0.04;
-      };
-    }
   }
 }
 
@@ -3478,10 +3408,12 @@ function buildTownOrLegacyBuilding(
 
 function buildDiscipleHouseMesh(
   ln: number,
+  lv: number,
   body: THREE.Group,
   root: THREE.Group,
   mf: ReturnType<typeof createLocalMatFactory>
 ) {
+  const houseLv = Math.max(1, Math.min(5, Math.round(lv || 1)));
   // Palette & structural parameters per lineage (-1 = novice, 0..5 = lineages)
   const cfg = (() => {
     switch (ln) {
@@ -3586,10 +3518,10 @@ function buildDiscipleHouseMesh(
     }
   })();
 
-  const w = 0.78;
-  const d = 0.74;
-  const plinthH = 0.042;
-  const deckY = 0.034; // -0.008 + 0.042
+  const w = 0.78 + (houseLv >= 3 ? 0.04 : 0);
+  const d = 0.74 + (houseLv >= 3 ? 0.04 : 0);
+  const plinthH = 0.042 + (houseLv - 1) * 0.008;
+  const deckY = -0.008 + plinthH;
 
   // 1. Open-air raised terrace plinth + front entry step
   addBrokenPlinth(mf, body, w, plinthH, d, cfg.deckCol, 0, -0.008, 0, 0.08, cfg.isWoodDeck);
@@ -3606,16 +3538,16 @@ function buildDiscipleHouseMesh(
   );
 
   // Subtle corner garden tufts at outer back corners so front & sides stay cleanly open
-  addGardenBorder(mf, body, w * 0.96, d * 0.9, 0, 0, -0.14, ln >= 2 || ln === -1);
+  addGardenBorder(mf, body, w * 0.96, d * 0.9, 0, 0, -0.14, ln >= 2 || ln === -1 || houseLv >= 2);
 
   // 2. 4 open corner pillars + upper tie beams (no side/front walls -> completely airy open-air)
-  const px = 0.325;
-  const pz = 0.285;
-  const pH = 0.43;
+  const px = 0.325 + (houseLv >= 3 ? 0.015 : 0);
+  const pz = 0.285 + (houseLv >= 3 ? 0.015 : 0);
+  const pH = 0.43 + (houseLv - 1) * 0.025;
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       addAncientPillar(mf, body, sx * px, deckY, sz * pz, pH, cfg.pillarR, cfg.pillarCol, 0.05);
-      if (cfg.goldTrim) {
+      if (cfg.goldTrim || houseLv >= 3) {
         mkMesh(
           gCyl(cfg.pillarR * 1.25, cfg.pillarR * 1.25, 0.018, 6),
           GOLD_TRIM,
@@ -3645,22 +3577,70 @@ function buildDiscipleHouseMesh(
     mkMesh(gBox(0.014, 0.115, 0.014), cfg.pillarCol, k * 0.11, deckY + 0.086, railZ, body, 0, { tex: 'wood' }, mf);
   }
 
-  // 3. Elevated Xianxia pavilion roof + warm hanging corner lantern
-  addAncientRoof(
+  // 3. Elevated Xianxia pavilion roof + warm hanging corner lantern(s)
+  const roofMeta = addAncientRoof(
     mf,
     body,
     w - 0.02,
     d - 0.02,
-    0.19,
+    0.19 + (houseLv >= 3 ? 0.025 : 0),
     deckY + pH,
     cfg.roofCol,
     cfg.trimWood,
-    cfg.goldTrim,
+    cfg.goldTrim || houseLv >= 3,
     0,
     0,
     0.05
   );
   addHangingLantern(mf, body, px - 0.02, deckY + pH - 0.01, pz + 0.03, 0.72, cfg.lanternCol);
+  if (houseLv >= 2) {
+    addHangingLantern(mf, body, -px + 0.02, deckY + pH - 0.01, pz + 0.03, 0.72, cfg.lanternCol);
+    addCozyWallProps(mf, body, px + 0.03, 0, -0.06, 'planter', cfg.trimWood);
+  }
+  if (houseLv >= 3) {
+    // Upper double-eave ridge finial & corner wind-bells
+    for (const sx of [-1, 1]) {
+      mkMesh(
+        gCone(0.014, 0.028, 4),
+        BRONZE_WARM,
+        sx * (px + 0.075),
+        deckY + pH - 0.01,
+        pz + 0.075,
+        body,
+        0x332206,
+        { roughness: 0.4, metalness: 0.5 },
+        mf
+      );
+      mkMesh(
+        gOcta(0.024, 0),
+        GOLD_TRIM,
+        sx * (w * 0.24),
+        roofMeta.ridgeY + 0.022,
+        0,
+        body,
+        0x553d08,
+        { roughness: 0.3, metalness: 0.6 },
+        mf
+      );
+    }
+  }
+  if (houseLv >= 4) {
+    // Twin front stone lantern posts & glowing spirit floor seal
+    addLanternPost(mf, body, -px - 0.035, 0, d * 0.5 + 0.04, 0.22, 0.04);
+    addLanternPost(mf, body, px + 0.035, 0, d * 0.5 + 0.04, 0.22, 0.04);
+    const seal = mkMesh(
+      gTorus(0.145, 0.008, 5, 16),
+      cfg.lanternCol,
+      0,
+      deckY + 0.006,
+      0.04,
+      body,
+      cfg.lanternCol,
+      { roughness: 0.25 },
+      mf
+    );
+    seal.rotation.x = Math.PI * 0.5;
+  }
 
   // 4. Shared cozy open-air interior: left sleeping cot + front-right low tea/study table + cushion
   // Bed / sleeping mat on left side
@@ -3793,6 +3773,52 @@ function buildDiscipleHouseMesh(
     mkMesh(gCyl(0.008, 0.009, 0.16, 5), 0x5c8f42, -px + 0.05, deckY + 0.11, pz - 0.04, body, 0, {}, mf);
     mkMesh(gCone(0.028, 0.06, 5), 0x4f9a44, -px + 0.05, deckY + 0.19, pz - 0.04, body, 0, {}, mf);
   }
+
+  // Lv.5 apex spirit spire + levitating halo jewel above ridge (chaining any existing lineage animation)
+  if (houseLv >= 5) {
+    const spireY = roofMeta.ridgeY + 0.03;
+    mkMesh(
+      gCyl(0.014, 0.028, 0.08, 6),
+      GOLD_TRIM,
+      0,
+      spireY + 0.03,
+      0,
+      body,
+      0x5a420a,
+      { roughness: 0.3, metalness: 0.65 },
+      mf
+    );
+    const apexRing = mkMesh(
+      gTorus(0.115, 0.01, 5, 14),
+      GOLD_TRIM,
+      0,
+      spireY + 0.135,
+      0,
+      body,
+      0x7a580e,
+      { roughness: 0.25, metalness: 0.65 },
+      mf
+    );
+    apexRing.rotation.x = Math.PI * 0.42;
+    const apexOrb = mkMesh(
+      gOcta(0.042, 0),
+      cfg.lanternCol,
+      0,
+      spireY + 0.14,
+      0,
+      body,
+      cfg.lanternCol,
+      { roughness: 0.2 },
+      mf
+    );
+    const prevAn = root.userData.an as ((dt: number, tm: number) => void) | undefined;
+    root.userData.an = (dt: number, tm: number) => {
+      if (prevAn) prevAn(dt, tm);
+      apexRing.rotation.z = tm * 1.2;
+      apexOrb.rotation.y = -tm * 1.5;
+      apexOrb.position.y = spireY + 0.14 + Math.sin(tm * 2.5) * 0.024;
+    };
+  }
 }
 
 export function buildBuildingMesh(t: number, l: number, houseLn = -1): THREE.Group {
@@ -3802,10 +3828,10 @@ export function buildBuildingMesh(t: number, l: number, houseLn = -1): THREE.Gro
 
   const mf = createLocalMatFactory();
   if (t === 46) {
-    buildDiscipleHouseMesh(houseLn, body, g, mf);
+    buildDiscipleHouseMesh(houseLn, l, body, g, mf);
     return g;
   }
-  if (t >= 35 && t <= 40) {
+  if (t >= 35 && t <= 39) {
     buildCoreSectBuilding(t, l, body, g, mf);
   } else {
     buildTownOrLegacyBuilding(t, l, body, g, mf);
