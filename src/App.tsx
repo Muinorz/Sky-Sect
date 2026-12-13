@@ -1426,11 +1426,13 @@ export default function App() {
         </>
       )}
 
-      {/* Toast */}
+      {/* Toast (top-center so bottom gameplay controls remain clear) */}
       <div
         id="toast"
         className={toastShow ? 'show' : ''}
-        style={{ bottom: `calc(max(10px, env(safe-area-inset-bottom)) + ${hud?.run ? spHeightPx + 48 : 24}px)` }}
+        style={{
+          top: `${hud?.run ? hudLTop + (hud.viewIsl !== 0 ? 64 : 0) : 16}px`,
+        }}
       >
         {toastMsg}
       </div>
@@ -1662,13 +1664,14 @@ export default function App() {
         />
       )}
 
-      {/* Non-blocking Lineage Ceremony Dock Card (1-min in-world ceremony + completion reveal) */}
+      {/* Non-blocking Lineage Ceremony Dock (top-right slim pill + completion reveal) */}
       {!homeVisible && engine && ((hud?.lineageCeremonies?.length ?? 0) > 0 || lineageQueue[0]) && (
         <LineageAwakenModal
           key={lineageQueue[0]?.key ?? hud?.lineageCeremonies?.[0]?.key ?? 'lineage'}
           activeCeremony={hud?.lineageCeremonies?.[0] ?? null}
           data={lineageQueue[0] ?? null}
           queueCount={hud?.lineageCeremonies?.length ?? 0}
+          topPx={hudLTop}
           onWatch={() => {
             setModal(null);
             engine.focusLineageCeremony();

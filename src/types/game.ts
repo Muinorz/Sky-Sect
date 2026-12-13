@@ -433,7 +433,18 @@ export interface VillagerEntity {
   br?: any;
   pk?: any;
   zt?: { x: number; z: number } | null;
-  zp?: { a0: number; a1: number; ln: number; az0?: number; az1?: number; ay0?: number; ay1?: number; tw?: number; by?: number } | null;
+  zp?: { a0: number; a1: number; ln: number; az0?: number; az1?: number; ay0?: number; ay1?: number; tw?: number; by?: number; sitL?: number; lz0?: number; lz1?: number } | null;
+  ceremonyStill?: boolean;
+  ceremonyFloatY?: number;
+  ceremonyFinish?: {
+    t: number;
+    du: number;
+    col: number;
+    baseYaw: number;
+    x: number;
+    z: number;
+    startFloatY: number;
+  } | null;
   zc?: number;
   fe?: any;
   ch?: any;

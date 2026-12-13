@@ -7,12 +7,13 @@ interface LineageAwakenModalProps {
   activeCeremony?: LineageCeremonySnapshot | null;
   data?: LineageAwakenEvent | null;
   queueCount?: number;
+  topPx?: number;
   onWatch: () => void;
   onWatchDisciple?: (vsIdx: number) => void;
   onClose: () => void;
 }
 
-const COMPLETED_AUTO_CLOSE_MS = 10_000;
+const COMPLETED_AUTO_CLOSE_MS = 5_000;
 
 function formatSecThai(sec: number): string {
   const s = Math.max(0, Math.ceil(sec));
@@ -28,27 +29,20 @@ export function LineageAwakenModal({
   activeCeremony = null,
   data = null,
   queueCount = 0,
+  topPx = 56,
   onWatch,
   onWatchDisciple,
   onClose,
 }: LineageAwakenModalProps) {
-  const [minimized, setMinimized] = useState(false);
+  const [minimized, setMinimized] = useState(true);
   const [doneRemMs, setDoneRemMs] = useState(COMPLETED_AUTO_CLOSE_MS);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  // Auto-expand when a new ceremony starts
-  useEffect(() => {
-    if (activeCeremony?.key) {
-      setMinimized(false);
-    }
-  }, [activeCeremony?.key]);
-
-  // Auto-close the non-blocking completion reveal card after 10 seconds
+  // Auto-close the non-blocking completion banner after 5 seconds
   useEffect(() => {
     if (!data) return;
     setDoneRemMs(COMPLETED_AUTO_CLOSE_MS);
-    setMinimized(false);
     const started = Date.now();
     const id = window.setInterval(() => {
       const left = Math.max(0, COMPLETED_AUTO_CLOSE_MS - (Date.now() - started));
@@ -77,7 +71,7 @@ export function LineageAwakenModal({
       <aside
         className="lineageDockWrap"
         aria-live="polite"
-        style={{ '--ln-color': lnColor } as CSSProperties}
+        style={{ '--ln-color': lnColor, '--lineage-dock-top': `${topPx}px` } as CSSProperties}
       >
         <div className="lineageDockCard isDone">
           <div className="lineageDockHead">
@@ -166,7 +160,7 @@ export function LineageAwakenModal({
       <aside
         className="lineageDockWrap"
         aria-live="polite"
-        style={{ '--ln-color': lnColor } as CSSProperties}
+        style={{ '--ln-color': lnColor, '--lineage-dock-top': `${topPx}px` } as CSSProperties}
       >
         <div className="lineageDockPill">
           <button
@@ -178,6 +172,7 @@ export function LineageAwakenModal({
             <span>☯️</span>
             <b>{c.name}</b>
             <small>{c.phase === 'walk' ? 'เดินไป...' : formatSecThai(c.remSec)}</small>
+            {totalQ > 1 && <span className="lineageQueueTag">+{totalQ - 1}</span>}
           </button>
           <button
             type="button"
@@ -185,8 +180,14 @@ export function LineageAwakenModal({
             onClick={onWatch}
             title="เลื่อนกล้องไปชมพิธีที่หน้าสำนัก"
           >
-            👁️ ดู
+            👁️
           </button>
+          <div className="lineageDockPillTrack" aria-hidden="true">
+            <div
+              className={`lineageDockBarFill${c.phase === 'walk' ? ' isWalk' : ''}`}
+              style={{ width: `${c.phase === 'walk' ? 18 : pct.toFixed(1)}%` }}
+            />
+          </div>
         </div>
       </aside>
     );
@@ -196,7 +197,7 @@ export function LineageAwakenModal({
     <aside
       className="lineageDockWrap"
       aria-live="polite"
-      style={{ '--ln-color': lnColor } as CSSProperties}
+      style={{ '--ln-color': lnColor, '--lineage-dock-top': `${topPx}px` } as CSSProperties}
     >
       <div className={`lineageDockCard isRitual${c.phase === 'ritual' ? ' isActive' : ''}`}>
         <div className="lineageDockHead">

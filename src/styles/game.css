@@ -1265,24 +1265,25 @@ canvas {
 
 #toast {
   position: fixed;
-  bottom: 120px;
+  top: 56px;
   left: 50%;
-  transform: translateX(-50%) translateY(10px);
+  transform: translateX(-50%) translateY(-6px);
   z-index: 65;
-  padding: 7px 15px;
-  font-size: 12.5px;
+  padding: 5px 12px;
+  font-size: 11.5px;
   font-weight: 700;
+  line-height: 1.3;
   opacity: 0;
   transition:
-    opacity 0.22s,
-    transform 0.22s;
+    opacity 0.2s,
+    transform 0.2s;
   pointer-events: none;
-  background: rgba(47, 26, 10, 0.96);
+  background: rgba(47, 26, 10, 0.94);
   border: 1.5px solid #ffd26a;
   color: #fff6dc;
-  border-radius: 12px;
-  box-shadow: 0 4px 14px rgba(14, 7, 2, 0.58);
-  max-width: min(440px, 90vw);
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(14, 7, 2, 0.5);
+  max-width: min(380px, 86vw);
   text-align: center;
 }
 #toast.show {
@@ -12440,14 +12441,16 @@ canvas {
 /* ======================== Non-Blocking Lineage Ceremony Dock ======================== */
 .lineageDockWrap {
   position: fixed;
-  left: 12px;
-  bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  top: var(--lineage-dock-top, 56px);
+  right: 10px;
+  left: auto;
+  bottom: auto;
   z-index: 62;
   pointer-events: none;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  max-width: min(312px, calc(100vw - 24px));
+  align-items: flex-end;
+  max-width: min(290px, calc(100vw - 20px));
 }
 
 .lineageDockCard {
@@ -12663,17 +12666,39 @@ canvas {
   background: rgba(255, 255, 255, 0.16);
 }
 
+.lineageQueueTag {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #ffe28a;
+  background: rgba(255, 210, 90, 0.16);
+  border: 1px solid rgba(255, 210, 90, 0.4);
+  border-radius: 999px;
+  padding: 0 5px;
+  line-height: 1.35;
+}
+
 .lineageDockPill {
+  position: relative;
+  overflow: hidden;
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 6px 4px 9px;
-  border-radius: 999px;
-  background: rgba(14, 21, 24, 0.9);
+  gap: 5px;
+  padding: 4px 6px 6px 9px;
+  border-radius: 12px;
+  background: rgba(14, 21, 24, 0.88);
   border: 1.5px solid color-mix(in srgb, var(--ln-color, #ffd23a) 65%, #d8b154);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.44);
   color: #f8f0dc;
+}
+
+.lineageDockPillTrack {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: rgba(6, 10, 12, 0.85);
 }
 
 .lineageDockPillOpen {
@@ -12691,7 +12716,7 @@ canvas {
 
 .lineageDockPillOpen b {
   font-weight: 700;
-  max-width: 110px;
+  max-width: 96px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -12705,12 +12730,13 @@ canvas {
 
 @media (max-width: 600px) {
   .lineageDockWrap {
-    left: 8px;
-    bottom: calc(90px + env(safe-area-inset-bottom, 0px));
-    max-width: calc(100vw - 16px);
+    right: 6px;
+    left: auto;
+    bottom: auto;
+    max-width: calc(100vw - 12px);
   }
   .lineageDockCard {
-    width: min(290px, calc(100vw - 16px));
+    width: min(276px, calc(100vw - 12px));
   }
 }
 

@@ -2130,21 +2130,22 @@ export class WorldState {
 
   public sepAll(): void {
     const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
-    const Ls: [THREE.Vector3 & { ghost?: number }, number, boolean][] = [];
+    const Ls: [THREE.Vector3 & { ghost?: number }, number, boolean, boolean][] = [];
     for (const v of this.vs) {
       if (!v.hold && !((v.drop || 0) > 0)) {
-        Ls.push([v.m.position as THREE.Vector3 & { ghost?: number }, 0.12, !v._mv]);
+        Ls.push([v.m.position as THREE.Vector3 & { ghost?: number }, 0.12, !v._mv, !!(v.ceremonyStill || v.ceremonyFinish)]);
       }
     }
 
-    // Gentle pairwise separation on Sect Island: stationary actors keep their seat, passersby glide around smoothly
+    // Gentle pairwise separation on Sect Island: stationary/ceremony actors keep their spot, passersby glide around smoothly
     const minActorDist = 0.34;
     for (let i = 0; i < Ls.length; i++) {
-      const [a, , aBusy] = Ls[i];
+      const [a, , aBusy, aStill] = Ls[i];
       if ((a.ghost || 0) > 0) continue;
       for (let j = i + 1; j < Ls.length; j++) {
-        const [b, , bBusy] = Ls[j];
+        const [b, , bBusy, bStill] = Ls[j];
         if ((b.ghost || 0) > 0) continue;
+        if (aStill && bStill) continue;
         const dx = a.x - b.x;
         const dz = a.z - b.z;
         const d = Math.hypot(dx, dz);
@@ -2161,7 +2162,13 @@ export class WorldState {
             nz = dz / d;
           }
           const gap = Math.min(0.08, (reqD - d) * 0.55);
-          if (aBusy && !bBusy) {
+          if (aStill && !bStill) {
+            b.x -= nx * gap;
+            b.z -= nz * gap;
+          } else if (!aStill && bStill) {
+            a.x += nx * gap;
+            a.z += nz * gap;
+          } else if (aBusy && !bBusy) {
             b.x -= nx * gap;
             b.z -= nz * gap;
           } else if (!aBusy && bBusy) {
@@ -2176,7 +2183,7 @@ export class WorldState {
           }
         }
       }
-      if (!aBusy && this.masterPos) {
+      if (!aBusy && !aStill && this.masterPos) {
         const dx = a.x - this.masterPos.x;
         const dz = a.z - this.masterPos.z;
         const d = Math.hypot(dx, dz);
@@ -2196,7 +2203,8 @@ export class WorldState {
     }
 
     for (let i = 0; i < Ls.length; i++) {
-      const [a, ra] = Ls[i];
+      const [a, ra, , aStill] = Ls[i];
+      if (aStill) continue;
       if ((a.ghost || 0) > 0) {
         // Airborne actors vault freely over buildings, trees, fountain & river; only clamp to island edge
         this.keep(a, 0.12, true);
@@ -3139,7 +3147,9 @@ export class WorldState {
           ? 0.15
           : 0.22;
       const stopR = arR + (arR <= 0.1 ? 0.04 : 0.06);
+      const isCeremonyLocked = !!(v.ceremonyStill || v.ceremonyFinish);
       const stayStillInAction =
+        isCeremonyLocked ||
         !!(v.br && v.br.t > 0 && !v.job) ||
         !!(v.tr && v.tr.t > 0 && !v.job) ||
         !!(v.pk && v.pk.t > 0 && !v.job);
@@ -3150,7 +3160,7 @@ export class WorldState {
       } else if (d > stopR + (arR <= 0.1 ? 0.11 : 0.22)) {
         v._arrived = false;
       }
-      const airborneBlocked = (p.ghost || 0) > 0 && this.isBlockedAt(p.x, p.z, 0.12);
+      const airborneBlocked = !isCeremonyLocked && (p.ghost || 0) > 0 && this.isBlockedAt(p.x, p.z, 0.12);
       const mvI = (!stayStillInAction && !v._arrived && d > arR) || airborneBlocked;
       v._mv = mvI;
       const atWorkSpot = !mvI && !v.carry && !v.br && (v.look || 0) <= 0;
@@ -3249,10 +3259,16 @@ export class WorldState {
         sitL = 0,
         wb = 0;
       if (!mvI || (d <= 1e-4 && !airborneBlocked)) {
-        const decay = Math.exp(-16 * adt);
-        v.vx = (v.vx || 0) * decay;
-        v.vz = (v.vz || 0) * decay;
-        v.wb = (v.wb || 0) * Math.exp(-14 * adt);
+        if (v.ceremonyStill || v.ceremonyFinish) {
+          v.vx = 0;
+          v.vz = 0;
+          v.wb = 0;
+        } else {
+          const decay = Math.exp(-16 * adt);
+          v.vx = (v.vx || 0) * decay;
+          v.vz = (v.vz || 0) * decay;
+          v.wb = (v.wb || 0) * Math.exp(-14 * adt);
+        }
       }
       if (mvI && (d > 1e-4 || airborneBlocked)) {
         let curDx = dx;
@@ -3328,6 +3344,9 @@ export class WorldState {
         ay1 = v.zp.ay1 || 0;
         tw = v.zp.tw || 0;
         by = v.zp.by || 0;
+        sitL = v.zp.sitL || 0;
+        lz0 = v.zp.lz0 || 0;
+        lz1 = v.zp.lz1 || 0;
       } else if (v.br && !v.job) {
         const o = this.brPose(v, p, dt);
         a0 = o.a0;
@@ -3897,9 +3916,9 @@ export class WorldState {
         u.leg[1].rotation.x = lerp(u.leg[1].rotation.x, -0.22, ld * 0.58);
         u.b.position.y = by - 0.048 * ld;
         u.b.rotation.x = ln + 0.12 * ld;
-        p.y = wb + this.jy(p) + hop;
+        p.y = wb + this.jy(p) + hop + (v.ceremonyFloatY || 0);
       } else {
-        p.y = wb + this.jy(p) + hop;
+        p.y = wb + this.jy(p) + hop + (v.ceremonyFloatY || 0);
       }
     }
 
