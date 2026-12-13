@@ -2973,8 +2973,8 @@ canvas {
 /* Roster & Disciple Steady Fixed-Layout Tables (No Horizontal Scroll / No Shift) */
 .card.cardSteady.cardRoster,
 .card.cardRoster {
-  width: min(960px, 96vw);
-  height: min(680px, 92vh);
+  width: min(980px, 96vw);
+  height: min(760px, 93dvh);
 }
 .cardHead.rosterHead {
   display: flex;
@@ -6401,7 +6401,7 @@ canvas {
     height: min(478px, 94vh);
   }
   .card.cardSteady.cardRoster {
-    height: min(660px, 94vh);
+    height: min(760px, 95dvh);
   }
   .card.cardCompact {
     height: auto;
@@ -14374,6 +14374,891 @@ canvas {
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== Full-Screen-Proportioned Hero Preview Stage + Floating Grouped Panels ===== */
+.card.cardSteady.cardForge.isSkinGalleryModal {
+  width: min(960px, 96vw);
+  height: min(760px, 93dvh);
+}
+.rosterGalleryBody,
+.skinGalleryPane {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow: hidden;
+  padding-right: 0;
+}
+.skinGalleryToolbar {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.skinGalleryToolbar .skinCodexBar {
+  margin-bottom: 0;
+  flex-wrap: nowrap;
+}
+.skinGalleryToolbar .forgeLnGrid.isThree {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.galleryShowcase.isHeroFloatStage {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 240px;
+  border-radius: 12px;
+  background:
+    radial-gradient(ellipse at 50% 48%, rgba(255, 224, 134, 0.16), rgba(34, 19, 7, 0.35) 54%, rgba(12, 7, 3, 0.97) 92%),
+    linear-gradient(180deg, rgba(38, 22, 8, 0.94), rgba(14, 8, 3, 0.98));
+  border: 1.5px solid var(--rc, rgba(212, 166, 74, 0.55));
+  overflow: hidden;
+}
+.fullBodyStageHero {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  overflow: hidden;
+}
+.fullBodyStageHero.isLockedPreview .fullBodyRenderImg {
+  filter: grayscale(0.45) brightness(0.84);
+}
+.fullBodyAuraGlow {
+  position: absolute;
+  top: 48%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(44vh, 300px);
+  height: min(44vh, 300px);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 224, 134, 0.18), rgba(212, 166, 74, 0.04) 58%, transparent 74%);
+  border: 1px solid rgba(255, 224, 134, 0.13);
+  pointer-events: none;
+}
+.fullBodyPedestal {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(230px, 46%);
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(255, 214, 112, 0.36), rgba(212, 166, 74, 0.08) 65%, transparent 78%);
+  border: 1px solid rgba(255, 222, 130, 0.28);
+  pointer-events: none;
+}
+.fullBodyRenderImg {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.fullBodyStageHero .fullBodyRenderImg.sectPortraitImg,
+.fullBodyStageHero .fullBodyRenderImg .sectPortraitImg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center center;
+  padding: 44px 128px 46px;
+  box-sizing: border-box;
+  filter: drop-shadow(0 14px 24px rgba(0, 0, 0, 0.72));
+}
+
+/* Floating Glass Group Containers */
+.floatGroupCard {
+  background: rgba(16, 9, 4, 0.74);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(214, 168, 79, 0.36);
+  border-radius: 10px;
+  box-shadow:
+    0 8px 20px rgba(0, 0, 0, 0.46),
+    inset 0 1px 0 rgba(255, 232, 165, 0.12);
+  pointer-events: auto;
+}
+.floatGroupTop {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+.floatGroupCard.isIdentity {
+  padding: 6px 10px;
+  min-width: 0;
+  max-width: 62%;
+  text-align: left;
+}
+.floatTitleLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.floatLvBadge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(24, 13, 5, 0.92);
+  border: 1px solid rgba(255, 224, 134, 0.44);
+  font-size: 10px;
+  font-weight: 800;
+  color: #ffe49b;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+.floatTitleLine h3 {
+  margin: 0;
+  font-size: clamp(13px, 2.7vw, 16px);
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.floatTitleLine h3 small {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #cbb68f;
+}
+.gallerySubText {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  font-size: 10.2px;
+  font-weight: 700;
+  color: #e6d2aa;
+}
+.galleryStText.isRaid {
+  color: #ffb899;
+}
+.galleryStText.isHeal {
+  color: #8df5b2;
+}
+.galleryStText.isKo {
+  color: #ff9c9c;
+}
+.galleryStText.isStatusFloat {
+  font-size: 10px;
+  font-weight: 800;
+}
+.floatGroupCard.isVitalsCard {
+  flex-shrink: 0;
+  padding: 6px 9px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  min-width: 136px;
+  text-align: right;
+}
+.floatCpTop {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.floatCpTop small {
+  font-size: 9.2px;
+  color: #cbb68c;
+  font-weight: 600;
+}
+.floatCpTop b {
+  font-size: 12px;
+  color: #ffe28a;
+  font-weight: 800;
+  line-height: 1.15;
+}
+.floatVitalsBars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(56px, 1fr));
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+}
+.galleryVitalItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 9.4px;
+  font-weight: 700;
+  color: #efdcb6;
+  font-variant-numeric: tabular-nums;
+}
+.galleryBarTrack {
+  width: 100%;
+  height: 4px;
+  border-radius: 3px;
+  background: #1b0e04;
+  border: 1px solid rgba(212, 166, 74, 0.22);
+  overflow: hidden;
+}
+.galleryBarTrack i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+.galleryBarTrack.isHp i {
+  background: linear-gradient(90deg, #52d97b, #8df5ad);
+}
+.galleryBarTrack.isXp i {
+  background: linear-gradient(90deg, #42a8ff, #7ce0ff);
+}
+
+/* Floating Left & Right Icon Groups */
+.floatGroupSide {
+  position: absolute;
+  top: 52%;
+  transform: translateY(-50%);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: calc(100% - 118px);
+  overflow-y: auto;
+  scrollbar-width: none;
+  pointer-events: none;
+}
+.floatGroupSide::-webkit-scrollbar {
+  display: none;
+}
+.floatGroupSide.isLeft {
+  left: 8px;
+  align-items: flex-start;
+}
+.floatGroupSide.isRight {
+  right: 8px;
+  align-items: flex-end;
+}
+.floatGroupCard.isDock {
+  padding: 6px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: max-content;
+}
+.floatGroupLabel {
+  font-size: 9.2px;
+  font-weight: 800;
+  color: #d8be90;
+  text-align: center;
+  line-height: 1.1;
+  padding-bottom: 3px;
+  border-bottom: 1px solid rgba(214, 168, 79, 0.2);
+}
+.floatIconGrid.isTwoCol {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+.floatIconGrid.isSingleCol {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.floatIconGrid.isSquareGrid {
+  display: grid;
+  grid-template-columns: repeat(2, 28px);
+  gap: 4px;
+  justify-content: center;
+}
+.galleryIconBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 25px;
+  padding: 2px 5px;
+  border-radius: 7px;
+  border: 1px solid var(--ic-rar, rgba(212, 166, 74, 0.34));
+  background: rgba(20, 11, 4, 0.78);
+  color: #f4e4c4;
+  font: inherit;
+  font-size: 9.8px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: border-color 0.14s, background-color 0.14s, transform 0.12s, box-shadow 0.14s;
+}
+.galleryIconBtn:hover {
+  border-color: #ffe28a;
+  background: rgba(56, 33, 12, 0.88);
+}
+.galleryIconBtn.isActive {
+  border-color: #ffe28a;
+  background: linear-gradient(180deg, rgba(112, 74, 24, 0.94), rgba(62, 38, 12, 0.96));
+  box-shadow: 0 0 0 1px rgba(255, 226, 138, 0.45);
+  color: #fff6da;
+}
+.galleryIconBtn.isFullSpan {
+  grid-column: 1 / -1;
+  justify-content: center;
+}
+.galleryIconBtn.isCompactStat {
+  min-width: 52px;
+  justify-content: space-between;
+}
+.galleryIconBtn.isWide {
+  width: 100%;
+  min-width: 74px;
+  justify-content: flex-start;
+  padding: 3px 7px;
+  gap: 5px;
+}
+.galleryIconBtn.isSquare {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+.galleryIconBtn.hasItem {
+  background: rgba(38, 23, 8, 0.88);
+}
+.galleryIconBtn.isEmpty,
+.galleryIconBtn.isLocked {
+  opacity: 0.48;
+}
+.galleryIconBtn.isEmpty.isActive,
+.galleryIconBtn.isLocked.isActive {
+  opacity: 0.92;
+}
+.giIc {
+  font-size: 12px;
+  line-height: 1;
+}
+.giVal {
+  font-size: 9.5px;
+  line-height: 1;
+}
+
+/* Bottom Floating Inspector & Action Dock */
+.floatGroupBottom {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+}
+.galleryInspectorPop {
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: rgba(16, 9, 3, 0.82);
+  border: 1px solid rgba(212, 166, 74, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.galleryInspectorPop.isFloatPop {
+  pointer-events: auto;
+  width: min(440px, 100%);
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(14, 8, 3, 0.9);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-color: rgba(214, 168, 79, 0.56);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.65);
+  text-align: left;
+}
+.galleryInspectorHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.galleryInspectorRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.galleryInspectorTitle {
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffe49b;
+}
+.galleryInspectorVal {
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff3cf;
+  font-variant-numeric: tabular-nums;
+}
+.galleryInspectorVal small.isGear {
+  color: #8fd4ff;
+  font-weight: 700;
+}
+.galleryInspectorVal small.isSkin {
+  color: #8df5b2;
+  font-weight: 700;
+}
+.galleryInspectorMeta {
+  font-size: 9.8px;
+  font-weight: 700;
+  color: #d6c29a;
+}
+.galleryInspectorMeta.isOk {
+  color: #8df5b2;
+}
+.galleryInspectorClose {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid rgba(214, 168, 79, 0.34);
+  background: rgba(34, 18, 7, 0.9);
+  color: #e6cfa1;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.galleryInspectorClose:hover {
+  border-color: #ffe28a;
+  color: #fff6da;
+}
+.galleryInspectorDesc {
+  font-size: 10.2px;
+  line-height: 1.35;
+  color: #e6d5b2;
+}
+.floatActionBar {
+  pointer-events: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: rgba(16, 9, 4, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(214, 168, 79, 0.38);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+}
+.fullBodyRotateBtn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid rgba(214, 168, 79, 0.55);
+  background: rgba(24, 13, 5, 0.9);
+  color: #ffe49b;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.14s, border-color 0.14s, transform 0.14s;
+}
+.fullBodyRotateBtn:hover {
+  background: #42260d;
+  border-color: #ffe28a;
+  transform: rotate(35deg);
+}
+.skinEquippedPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: rgba(28, 72, 44, 0.56);
+  border: 1px solid rgba(114, 232, 158, 0.48);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #93f7b8;
+}
+.bottomGalleryWrap {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 2px;
+}
+.bottomGalleryHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffe39a;
+}
+.bottomGalleryTitle {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.bottomLnFilterRow {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  padding: 1px 0;
+}
+.bottomLnFilterRow::-webkit-scrollbar {
+  display: none;
+}
+.bottomLnBtn {
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(214, 168, 79, 0.34);
+  background: rgba(24, 13, 5, 0.9);
+  color: #f4e4c4;
+  font: inherit;
+  font-size: 9.8px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  transition: border-color 0.14s, background-color 0.14s, color 0.14s;
+}
+.bottomLnBtn:hover {
+  border-color: #ffe28a;
+  background: rgba(58, 34, 14, 0.95);
+  color: #fff6dc;
+}
+.bottomLnBtn.on {
+  border-color: #ffe28a;
+  background: linear-gradient(180deg, rgba(142, 94, 30, 0.96), rgba(86, 52, 16, 0.96));
+  color: #fff8e2;
+  box-shadow: 0 2px 8px rgba(255, 210, 72, 0.24);
+}
+.bottomGalleryArrows {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.galleryArrowBtn {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid rgba(214, 168, 79, 0.42);
+  background: #241307;
+  color: #ffe39a;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.galleryArrowBtn:hover {
+  background: #3d220d;
+  border-color: #ffe28a;
+}
+.bottomGalleryEmptyNote {
+  flex: 1 1 auto;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbb68f;
+}
+.bottomGalleryRail {
+  display: flex;
+  align-items: stretch;
+  gap: 7px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 2px 5px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(214, 168, 79, 0.45) rgba(20, 11, 4, 0.72);
+}
+.bottomGalleryRail::-webkit-scrollbar {
+  height: 6px;
+}
+.bottomGalleryRail::-webkit-scrollbar-track {
+  background: rgba(20, 11, 4, 0.72);
+  border-radius: 4px;
+}
+.bottomGalleryRail::-webkit-scrollbar-thumb {
+  background: rgba(214, 168, 79, 0.45);
+  border-radius: 4px;
+}
+.galleryCard {
+  flex: 0 0 88px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(36, 20, 8, 0.88), rgba(18, 10, 4, 0.96));
+  border: 1.5px solid rgba(168, 126, 56, 0.36);
+  cursor: pointer;
+  scroll-snap-align: start;
+  text-align: center;
+  color: #f5e6c8;
+  font: inherit;
+  transition: border-color 0.14s, transform 0.12s, box-shadow 0.14s;
+}
+.galleryCard:hover {
+  border-color: rgba(255, 224, 134, 0.72);
+  transform: translateY(-1px);
+}
+.galleryCard.isSelected {
+  border-color: #ffe27a;
+  background: linear-gradient(180deg, rgba(84, 52, 16, 0.96), rgba(38, 22, 7, 0.98));
+  box-shadow: 0 0 0 1px #ffe27a, 0 4px 12px rgba(255, 210, 72, 0.25);
+}
+.galleryCard.isPillReady:not(.isSelected) {
+  border-color: #5ce696;
+}
+.galleryCard.isEquipped:not(.isSelected) {
+  border-color: #7ee8a8;
+}
+.galleryCard.isLocked {
+  opacity: 0.68;
+}
+.galleryCard.isLocked.isSelected {
+  opacity: 1;
+}
+.galleryCardThumb {
+  position: relative;
+  width: 100%;
+  height: 58px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 35%, rgba(84, 54, 22, 0.55), rgba(14, 8, 3, 0.92));
+  border: 1px solid rgba(255, 224, 142, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.galleryCardThumb .sectPortraitImg,
+.galleryCardThumb .gearArtImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.galleryCardThumb .isGalleryMiniArt {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+  border-radius: 0;
+}
+.galleryCardLv {
+  position: absolute;
+  bottom: 2px;
+  left: 2px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(14, 8, 3, 0.86);
+  font-size: 8.6px;
+  font-weight: 800;
+  color: #ffe8a6;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.galleryCardFlag {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  font-size: 10px;
+  line-height: 1;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85));
+}
+.galleryCardName {
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.galleryCardMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  font-size: 8.8px;
+  font-weight: 700;
+  color: #d8c29a;
+  font-variant-numeric: tabular-nums;
+}
+
+.fullBodyCloudMist {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 22% 84%, rgba(255, 218, 128, 0.08), transparent 54%),
+    radial-gradient(ellipse at 78% 82%, rgba(126, 232, 168, 0.06), transparent 52%),
+    radial-gradient(ellipse at 50% 12%, rgba(255, 232, 168, 0.08), transparent 58%);
+}
+.fullBodyBaguaRing {
+  position: absolute;
+  top: 48%;
+  left: 50%;
+  width: min(38vh, 260px);
+  height: min(38vh, 260px);
+  border-radius: 50%;
+  border: 1.5px dashed rgba(255, 214, 112, 0.24);
+  box-shadow:
+    0 0 22px rgba(255, 200, 88, 0.1),
+    inset 0 0 18px rgba(255, 226, 138, 0.07);
+  pointer-events: none;
+  animation: celestialRingSpin 46s linear infinite;
+}
+@keyframes celestialRingSpin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@media (max-width: 680px) {
+  .card.cardSteady.cardForge.isSkinGalleryModal {
+    height: min(760px, 95dvh);
+  }
+  .skinGalleryToolbar .skinCodexBar {
+    flex-wrap: wrap;
+  }
+  .bottomGalleryHead {
+    gap: 5px;
+  }
+  .bottomGalleryTitle {
+    font-size: 10.2px;
+  }
+  .bottomLnBtn {
+    height: 21px;
+    padding: 0 6px;
+    font-size: 9.2px;
+  }
+  .fullBodyStageHero .fullBodyRenderImg.sectPortraitImg,
+  .fullBodyStageHero .fullBodyRenderImg .sectPortraitImg {
+    padding: 44px 58px 44px;
+  }
+  .floatGroupTop {
+    top: 6px;
+    left: 6px;
+    right: 6px;
+    gap: 5px;
+  }
+  .floatGroupCard.isIdentity {
+    padding: 5px 7px;
+    max-width: 58%;
+  }
+  .floatGroupCard.isVitalsCard {
+    padding: 5px 7px;
+    min-width: 104px;
+  }
+  .floatVitalsBars {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .floatGroupSide {
+    top: 53%;
+    max-height: calc(100% - 114px);
+    gap: 5px;
+  }
+  .floatGroupSide.isLeft {
+    left: 6px;
+  }
+  .floatGroupSide.isRight {
+    right: 6px;
+  }
+  .floatGroupCard.isDock {
+    padding: 4px 5px;
+    gap: 4px;
+  }
+  .floatIconGrid.isTwoCol {
+    grid-template-columns: 1fr;
+  }
+  .galleryIconBtn.isCompactStat {
+    min-width: 48px;
+    padding: 2px 4px;
+    font-size: 9.2px;
+  }
+  .galleryIconBtn.isWide {
+    min-width: 58px;
+    padding: 2px 5px;
+    gap: 4px;
+  }
+  .floatIconGrid.isSquareGrid {
+    grid-template-columns: repeat(2, 26px);
+    gap: 3px;
+  }
+  .galleryIconBtn.isSquare {
+    width: 26px;
+    min-height: 24px;
+  }
+  .floatGroupBottom {
+    left: 6px;
+    right: 6px;
+    bottom: 6px;
+  }
+  .galleryCard {
+    flex: 0 0 80px;
+    padding: 4px;
+  }
+  .galleryCardThumb {
+    height: 52px;
+  }
+}
+
+@media (max-width: 440px) {
+  .fullBodyStageHero .fullBodyRenderImg.sectPortraitImg,
+  .fullBodyStageHero .fullBodyRenderImg .sectPortraitImg {
+    padding: 40px 46px 42px;
+  }
+  .floatGroupLabel {
+    font-size: 8.6px;
+  }
+  .galleryIconBtn.isCompactStat {
+    min-width: 42px;
+  }
+  .floatIconGrid.isSquareGrid {
+    grid-template-columns: repeat(2, 24px);
+  }
+  .galleryIconBtn.isSquare {
+    width: 24px;
+    min-height: 22px;
+  }
+}
+
 
 
 

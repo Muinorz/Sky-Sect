@@ -6,14 +6,12 @@ import {
   RosterModal,
   type RosterCategory,
 } from './components/DiscipleModals';
-import { GearModal } from './components/GearModal';
+import { GearModal, type SkinModalTab } from './components/GearModal';
 import { LineageAwakenModal } from './components/LineageAwakenModal';
 import { ManageModal, SettingsModal } from './components/ManageModal';
 import {
   OfflineIndicator,
   PWAInstallButton,
-  PWAUpdateBanner,
-  PWAUpdateButton,
 } from './components/PWAInstallButton';
 import { CharacterPortrait } from './components/SectArtwork';
 import { TowerModal } from './components/TowerModal';
@@ -27,7 +25,7 @@ import {
 } from './game/engine';
 import { getSkinCollectionStats } from './game/skins';
 import { getTowerFloorConfig } from './game/tower';
-import { usePWAInstall, usePWAUpdate } from './hooks/usePWAInstall';
+import { usePWAInstall } from './hooks/usePWAInstall';
 import type { LineageAwakenEvent } from './types/game';
 
 type ActiveModal =
@@ -39,10 +37,10 @@ type ActiveModal =
   | {
       type: 'gear';
       initialFocusLn?: number | null;
-      initialTab?: 'gacha' | 'codex';
+      initialTab?: SkinModalTab;
       returnToDisciple?: number;
     }
-  | { type: 'manage'; initialTab?: number; initialSkinLn?: number }
+  | { type: 'manage'; initialTab?: number }
   | { type: 'tower' }
   | { type: 'settings' }
   | { type: 'howToPlay' }
@@ -236,7 +234,6 @@ export default function App() {
   const [svfBottomPx, setSvfBottomPx] = useState(90);
   const [isFullscreen, setIsFullscreen] = useState(() => !!getFullscreenElement());
   const { isInstalled } = usePWAInstall();
-  const { updateAvailable } = usePWAUpdate();
   const [isLandscapeBlocked, setIsLandscapeBlocked] = useState(() => checkIsLandscapeBlocked());
   const [combatOpen, setCombatOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth > 640 : true
@@ -253,7 +250,6 @@ export default function App() {
   const toastSeqRef = useRef(1);
   const lastFsAttemptRef = useRef(0);
   const prevTowerPhaseRef = useRef<HudSnapshot['towerPhase']>('idle');
-  const prevUpdateAvailRef = useRef(false);
   const prevLandscapeBlockedRef = useRef(false);
 
   const dismissToast = (id: number) => {
@@ -357,15 +353,6 @@ export default function App() {
       window.removeEventListener('click', handleGestureAudioAndFullscreen, true);
     };
   }, [isInstalled]);
-
-  useEffect(() => {
-    if (updateAvailable && !prevUpdateAvailRef.current) {
-      prevUpdateAvailRef.current = true;
-      if (isInstalled) {
-        engineRef.current?.toast('🔄 มีอัปเดตเวอร์ชั่นใหม่แล้ว! แตะปุ่มอัปเดตเพื่อโหลดเวอร์ชั่นล่าสุด');
-      }
-    }
-  }, [updateAvailable, isInstalled]);
 
   useEffect(() => {
     const wasBlocked = prevLandscapeBlockedRef.current;
@@ -588,9 +575,6 @@ export default function App() {
         aria-label="การแจ้งเตือน"
       >
         {showSystemBanners && <OfflineIndicator />}
-        {showSystemBanners && (
-          <PWAUpdateBanner onBeforeUpdate={() => engine?.saveGame(false)} />
-        )}
         {hasToasts && (
           <div className="notifToastList" role="status" aria-live="polite">
             {toasts.map((item) => (
@@ -729,11 +713,6 @@ export default function App() {
                 </button>
               </>
             )}
-            <PWAUpdateButton
-              variant="home"
-              onBeforeUpdate={() => engine?.saveGame(false)}
-              onStatusMessage={(msg) => engine?.toast(msg)}
-            />
             <PWAInstallButton
               variant="home"
               onInstalled={() => engine?.toast('ติดตั้งแอปลงเครื่องแล้ว!')}
@@ -784,11 +763,6 @@ export default function App() {
             </div>
 
             <div className="topActions">
-              <PWAUpdateButton
-                variant="hud"
-                onBeforeUpdate={() => engine?.saveGame(false)}
-                onStatusMessage={(msg) => engine?.toast(msg)}
-              />
               <button
                 type="button"
                 id="topStory"
@@ -1875,12 +1849,12 @@ export default function App() {
             <button
               type="button"
               className="bt gacha"
-              onClick={() => openModal({ type: 'gear', initialFocusLn: null })}
+              onClick={() => openModal({ type: 'gear', initialTab: 'gallery', initialFocusLn: null })}
             >
-              <span className="ic">🎲</span>
-              <span>สุ่มสกิน</span>
+              <span className="ic">🎨</span>
+              <span>สกิน</span>
               <span className="co">
-                สกิน {skinStats ? `${skinStats.unlockedTotal}/${skinStats.totalAll}` : ''}
+                {skinStats ? `${skinStats.unlockedTotal}/${skinStats.totalAll}` : ''}
               </span>
             </button>
 
@@ -1957,7 +1931,7 @@ export default function App() {
                 <div className="howToItem">
                   <div className="howToTitle">3. ดรอปชุดอัตโนมัติ &amp; สุ่มสกิน</div>
                   <p className="howToText">
-                    ศิษย์ดรอปและใส่อาวุธ-เกราะที่แกร่งกว่าให้อัตโนมัติ (ของเก่าขายเป็น 🪙) ส่วน <b>🎲 สุ่มสกิน</b> ปลดล็อคสกินเพิ่มพลังแยกสาย ตั้งค่าได้ที่แท็บ <b>🎨 สกิน</b>
+                    ศิษย์ดรอปและใส่อาวุธ-เกราะที่แกร่งกว่าให้อัตโนมัติ (ของเก่าขายเป็น 🪙) ส่วนเมนู <b>🎨 สกิน</b> ใช้ดูพรีวิวเต็มตัว ใส่สกินแยกสาย และสุ่มสกินใหม่ได้ครบในหน้าเดียว
                   </p>
                 </div>
                 <div className="howToItem">
@@ -2070,7 +2044,6 @@ export default function App() {
           onSelectDisciple={(vsIdx, fromCategory) =>
             setModal({ type: 'disciple', vsIdx, returnCategory: fromCategory })
           }
-          onOpenBuildings={() => setModal({ type: 'buildings' })}
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
         />
@@ -2083,10 +2056,10 @@ export default function App() {
           onBackToRoster={() =>
             setModal({ type: 'roster', category: modal.returnCategory ?? 'all' })
           }
-          onOpenSkins={(ln) => setModal({ type: 'manage', initialTab: 4, initialSkinLn: ln })}
-          onOpenSkinGacha={(ln) =>
+          onOpenSkins={(ln) =>
             setModal({
               type: 'gear',
+              initialTab: 'gallery',
               initialFocusLn: ln ?? null,
               returnToDisciple: modal.vsIdx,
             })
@@ -2100,7 +2073,7 @@ export default function App() {
         <MasterDetailModal
           engine={engine}
           eraText={hud.eraText}
-          onOpenSkins={() => setModal({ type: 'manage', initialTab: 4 })}
+          onOpenSkins={() => setModal({ type: 'gear', initialTab: 'gallery' })}
           onClose={() => closeModal(false)}
         />
       )}
@@ -2117,8 +2090,7 @@ export default function App() {
         <GearModal
           engine={engine}
           initialFocusLn={modal.initialFocusLn ?? null}
-          initialTab={modal.initialTab ?? 'gacha'}
-          onOpenWardrobe={(ln) => setModal({ type: 'manage', initialTab: 4, initialSkinLn: ln })}
+          initialTab={modal.initialTab ?? 'gallery'}
           onClose={() => {
             if (modal.returnToDisciple != null) {
               setModal({ type: 'disciple', vsIdx: modal.returnToDisciple });
@@ -2134,10 +2106,6 @@ export default function App() {
         <ManageModal
           engine={engine}
           initialTab={modal.initialTab}
-          initialSkinLn={modal.initialSkinLn}
-          onOpenBuildings={() => setModal({ type: 'buildings' })}
-          onOpenRoster={() => setModal({ type: 'roster', category: 'all' })}
-          onOpenSkinGacha={(ln) => setModal({ type: 'gear', initialFocusLn: ln ?? null })}
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
         />

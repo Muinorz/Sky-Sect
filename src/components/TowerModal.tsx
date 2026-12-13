@@ -31,6 +31,7 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
   const maxFrontier = Math.max(1, tw.bestFloor + 1);
   const checkpoints = getTowerCheckpoints(tw.bestFloor);
   const [selectedStartFloor, setSelectedStartFloor] = useState<number>(maxFrontier);
+  const [squadPage, setSquadPage] = useState(0);
 
   useEffect(() => {
     const id = window.setInterval(() => setTick((t) => t + 1), 150);
@@ -178,62 +179,99 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
               </div>
 
               {/* Squad Picker */}
-              <div className="cardSection">
-                <div className="cardSecHead">
-                  <span>
-                    ⚔️ จัดทัพประลองเกาะนิรันดร์ ({squadIndices.length}/{TOWER_MAX_SQUAD} คน)
-                  </span>
-                  <span className="cardSecMeta">แตะเพื่อเลือก/ถอด</span>
-                </div>
+              {(() => {
+                const squadPageSize = 12;
+                const totalSquadPages = Math.max(1, Math.ceil(disciples.length / squadPageSize));
+                const safeSquadPage = Math.min(squadPage, totalSquadPages - 1);
+                const visibleDisciples = disciples.slice(
+                  safeSquadPage * squadPageSize,
+                  (safeSquadPage + 1) * squadPageSize
+                );
+                return (
+                  <div className="cardSection">
+                    <div className="cardSecHead">
+                      <span>
+                        ⚔️ จัดทัพประลองเกาะนิรันดร์ ({squadIndices.length}/{TOWER_MAX_SQUAD} คน)
+                      </span>
+                      <div className="inlinePager">
+                        {totalSquadPages > 1 ? (
+                          <>
+                            <button
+                              type="button"
+                              className="btn sec sm"
+                              disabled={safeSquadPage <= 0}
+                              onClick={() => setSquadPage((p) => Math.max(0, p - 1))}
+                            >
+                              ◀
+                            </button>
+                            <span>
+                              {safeSquadPage + 1}/{totalSquadPages}
+                            </span>
+                            <button
+                              type="button"
+                              className="btn sec sm"
+                              disabled={safeSquadPage >= totalSquadPages - 1}
+                              onClick={() => setSquadPage((p) => Math.min(totalSquadPages - 1, p + 1))}
+                            >
+                              ▶
+                            </button>
+                          </>
+                        ) : (
+                          <span className="cardSecMeta">แตะเพื่อเลือก/ถอด</span>
+                        )}
+                      </div>
+                    </div>
 
-                {disciples.length === 0 ? (
-                  <div className="towerEmptyNotice">
-                    ยังไม่มีศิษย์ในสำนัก — เมื่อรับศิษย์เข้าสำนักแล้ว ระบบจะรวมทีมและส่งลงเกาะนิรันดร์ให้อัตโนมัติทันที
+                    {disciples.length === 0 ? (
+                      <div className="towerEmptyNotice">
+                        ยังไม่มีศิษย์ในสำนัก — เมื่อรับศิษย์เข้าสำนักแล้ว ระบบจะรวมทีมและส่งลงเกาะนิรันดร์ให้อัตโนมัติทันที
+                      </div>
+                    ) : (
+                      <div className="towerSquadGrid isFour">
+                        {visibleDisciples.map(({ v, vsIdx }) => {
+                          const d = v.sx!;
+                          const selected = squadIndices.includes(vsIdx);
+                          const lnInfo = d.ln >= 0 ? LN[d.ln] : null;
+                          const color = lnInfo ? `#${lnInfo.c.toString(16).padStart(6, '0')}` : '#f4e8d0';
+                          const icon = lnInfo?.i || '🥋';
+                          const cp = engine.sect.cp(d);
+                          return (
+                            <button
+                              key={vsIdx}
+                              type="button"
+                              className={`towerPickCard${selected ? ' isSelected' : ''}`}
+                              onClick={() => {
+                                engine.toggleTowerSquadMember(vsIdx);
+                                onRefresh();
+                              }}
+                            >
+                              <span className="towerPickPortrait" style={{ borderColor: color }}>
+                                <CharacterPortrait
+                                  kind="disciple"
+                                  disciple={d}
+                                  vsIdx={vsIdx}
+                                  ln={d.ln}
+                                  accentColor={color}
+                                  alt={d.name || 'ศิษย์'}
+                                />
+                              </span>
+                              <span className="towerPickInfo">
+                                <span className="towerPickName" style={{ color }}>
+                                  {icon} {d.name || `ศิษย์ #${engine.sect.eid(v)}`}
+                                </span>
+                                <span className="towerPickMeta">
+                                  Lv.{d.lv} · 💥 {fmtNum(cp)}
+                                </span>
+                              </span>
+                              <span className="towerPickCheck">{selected ? '✓' : '+'}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
-                ) : (
-                  <div className="towerSquadGrid">
-                    {disciples.map(({ v, vsIdx }) => {
-                      const d = v.sx!;
-                      const selected = squadIndices.includes(vsIdx);
-                      const lnInfo = d.ln >= 0 ? LN[d.ln] : null;
-                      const color = lnInfo ? `#${lnInfo.c.toString(16).padStart(6, '0')}` : '#f4e8d0';
-                      const icon = lnInfo?.i || '🥋';
-                      const cp = engine.sect.cp(d);
-                      return (
-                        <button
-                          key={vsIdx}
-                          type="button"
-                          className={`towerPickCard${selected ? ' isSelected' : ''}`}
-                          onClick={() => {
-                            engine.toggleTowerSquadMember(vsIdx);
-                            onRefresh();
-                          }}
-                        >
-                          <span className="towerPickPortrait" style={{ borderColor: color }}>
-                            <CharacterPortrait
-                              kind="disciple"
-                              disciple={d}
-                              vsIdx={vsIdx}
-                              ln={d.ln}
-                              accentColor={color}
-                              alt={d.name || 'ศิษย์'}
-                            />
-                          </span>
-                          <span className="towerPickInfo">
-                            <span className="towerPickName" style={{ color }}>
-                              {icon} {d.name || `ศิษย์ #${engine.sect.eid(v)}`}
-                            </span>
-                            <span className="towerPickMeta">
-                              Lv.{d.lv} · 💥 {fmtNum(cp)}
-                            </span>
-                          </span>
-                          <span className="towerPickCheck">{selected ? '✓' : '+'}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+                );
+              })()}
             </>
           )}
 

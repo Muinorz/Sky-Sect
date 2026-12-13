@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useState } from 'react';
 import {
   COST,
   fmtMonsterRespawn,
@@ -7,29 +7,12 @@ import {
   RECRUIT_COIN_COST,
   zoneUnlockLv,
 } from '../game/constants';
-import {
-  CHAR_SKINS_BY_LINEAGE,
-  SKIN_RARITY_COLOR,
-  SKIN_RARITY_NAME,
-  WEAPON_SKINS_BY_LINEAGE,
-  formatSkinBonusChips,
-  formatSkinBonusSummary,
-  getActiveCharSkin,
-  getActiveWeaponSkin,
-  getLineageEquippedSkinBonus,
-  getSkinCollectionStats,
-} from '../game/skins';
 import type { ResourceAdjustKey, SectLabelMode, SkySectEngine } from '../game/engine';
 import { PWAInstallButton, PWAUpdateButton } from './PWAInstallButton';
-import { SkinArtwork } from './SectArtwork';
 
 interface ManageModalProps {
   engine: SkySectEngine;
   initialTab?: number;
-  initialSkinLn?: number;
-  onOpenBuildings?: () => void;
-  onOpenRoster?: () => void;
-  onOpenSkinGacha?: (ln?: number) => void;
   onClose: () => void;
   onRefresh: () => void;
 }
@@ -39,33 +22,18 @@ const ZONE_PAGE_SIZE = 4;
 export function ManageModal({
   engine,
   initialTab = 0,
-  initialSkinLn,
-  onOpenBuildings,
-  onOpenRoster,
-  onOpenSkinGacha,
   onClose,
   onRefresh,
 }: ManageModalProps) {
-  const [tab, setTab] = useState(initialTab);
-  const [skinLn, setSkinLn] = useState<number>(
-    initialSkinLn != null && initialSkinLn >= 0 && initialSkinLn <= 5 ? initialSkinLn : 0,
-  );
-  const [skinGender, setSkinGender] = useState<0 | 1>(0);
-  const [skinKindFilter, setSkinKindFilter] = useState<'all' | 'char' | 'weapon'>('all');
+  const [tab, setTab] = useState(Math.min(3, Math.max(0, initialTab)));
   const [zonePage, setZonePage] = useState(0);
   const [sandboxOpen, setSandboxOpen] = useState(false);
   const [adjStep, setAdjStep] = useState<number>(100);
   const [, setLiveTick] = useState(0);
 
   useEffect(() => {
-    setTab(initialTab);
+    setTab(Math.min(3, Math.max(0, initialTab)));
   }, [initialTab]);
-
-  useEffect(() => {
-    if (initialSkinLn != null && initialSkinLn >= 0 && initialSkinLn <= 5) {
-      setSkinLn(initialSkinLn);
-    }
-  }, [initialSkinLn]);
 
   // Live refresh while modal is open so storage, node respawns, and sect activity stay current
   useEffect(() => {
@@ -122,7 +90,7 @@ export function ManageModal({
           </div>
 
           <div className="tabs manageTabs" style={{ marginBottom: 0 }}>
-            {['⚙️ คำสั่ง', '📦 คลัง', '🏝️ สำนัก', '🐉 อสูร', '🎨 สกิน'].map((lbl, idx) => (
+            {['⚙️ คำสั่ง', '📦 คลัง', '🏝️ สำนัก', '🐉 อสูร'].map((lbl, idx) => (
               <button
                 key={lbl}
                 type="button"
@@ -135,7 +103,7 @@ export function ManageModal({
           </div>
         </div>
 
-        <div className={`cardBody${tab === 4 ? ' isWardrobeBody' : ''}`}>
+        <div className="cardBody">
           {tab === 0 && (
             <>
               <div className="cardSection">
@@ -378,14 +346,14 @@ export function ManageModal({
                   </div>
                 )}
 
-                <div className="cardSection">
+                <div className="cardSection isCompactSec">
                   <div className="cardSecHead">
                     <span>🌲 คลังทรัพยากรพื้นฐานบนเกาะ</span>
                     <span className="cardSecMeta">
                       ความจุพื้นฐาน 90 + เกาะ {engine.world.stage * 30} + คลัง {engine.world.STO * 25}
                     </span>
                   </div>
-                  <div className="whGrid">
+                  <div className="whGrid isFive">
                     {basicRes.map((r) => {
                       const pct = r.cap
                         ? Math.max(0, Math.min(100, Math.round((r.val / r.cap) * 100)))
@@ -652,16 +620,6 @@ export function ManageModal({
                         {(1 + engine.sect.crf()).toFixed(2)}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      className={`btn sm${isRaiding ? '' : ' sec'}`}
-                      onClick={() => {
-                        engine.toggleRaid();
-                        onRefresh();
-                      }}
-                    >
-                      {isRaiding ? '⚔️ กำลังออกรบ' : '🏠 ประจำสำนัก'}
-                    </button>
                   </div>
 
                   <div className="sectEraBarWrap">
@@ -986,343 +944,21 @@ export function ManageModal({
               </div>
             </>
           )}
-
-          {tab === 4 && (() => {
-            const skinState = engine.getSkinState();
-            const colStats = getSkinCollectionStats(skinState);
-            const unlockedChars = new Set(skinState.unlockedCharSkins);
-            const unlockedWpns = new Set(skinState.unlockedWeaponSkins);
-            const charList = CHAR_SKINS_BY_LINEAGE[skinLn] || [];
-            const wpnList = WEAPON_SKINS_BY_LINEAGE[skinLn] || [];
-            const activeChar = getActiveCharSkin(skinState, skinLn) ?? charList[0];
-            const activeWpn = getActiveWeaponSkin(skinState, skinLn) ?? wpnList[0];
-            const lnInfo = LN[skinLn] ?? LN[0];
-            const lnColor = `#${(lnInfo.c >>> 0).toString(16).padStart(6, '0')}`;
-            const memberCount = el.filter((v) => v.sx && v.sx.ln === skinLn).length;
-            const lineageBonus = getLineageEquippedSkinBonus(skinState, skinLn);
-            const totalChips = formatSkinBonusChips(lineageBonus.totalRates);
-
-            return (
-              <div className="skinWardrobePane">
-                <div className="skinWardrobePinned">
-                  <div className="skinWardrobeTop">
-                    <div className="skinWardrobeSummary">
-                      <div className="skinWardrobeTitle">
-                        🎨 ตั้งค่าสกิน — <span style={{ color: lnColor }}>{lnInfo.i} {lnInfo.n}</span>{' '}
-                        <small className="skinWardrobeMetaCount">
-                          (ศิษย์ {memberCount} คน · สะสม {colStats.unlockedTotal}/{colStats.totalAll})
-                        </small>
-                      </div>
-                      <div className="skinWardrobeSub">
-                        {totalChips.length > 0 ? (
-                          <span className="skinBonusInline">
-                            ⚡ โบนัสสายนี้:{' '}
-                            {totalChips.map((c) => `${c.icon} ${c.label} +${c.pct}%`).join(' · ')}
-                          </span>
-                        ) : (
-                          <span>เลือกสกินตัวละคร &amp; อาวุธเพื่อรับโบนัสพลังตามระดับ (ชุดดั้งเดิม +0%)</span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="skinWardrobeTopBtns">
-                      <div className="skinGenderToggle">
-                        <button
-                          type="button"
-                          className={`skinGenderBtn${skinGender === 0 ? ' on' : ''}`}
-                          onClick={() => setSkinGender(0)}
-                        >
-                          👨 ชาย
-                        </button>
-                        <button
-                          type="button"
-                          className={`skinGenderBtn${skinGender === 1 ? ' on' : ''}`}
-                          onClick={() => setSkinGender(1)}
-                        >
-                          👩 หญิง
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Lineage Selector */}
-                  <div className="forgeLnGrid" role="tablist" aria-label="เลือกสายพลังตั้งค่าสกิน">
-                    {LN.map((ln, idx) => {
-                      const cList = CHAR_SKINS_BY_LINEAGE[idx] || [];
-                      const wList = WEAPON_SKINS_BY_LINEAGE[idx] || [];
-                      const owned =
-                        cList.filter((x) => unlockedChars.has(x.id)).length +
-                        wList.filter((x) => unlockedWpns.has(x.id)).length;
-                      const tot = cList.length + wList.length;
-                      return (
-                        <button
-                          key={ln.n}
-                          type="button"
-                          className={skinLn === idx ? 'on' : ''}
-                          onClick={() => setSkinLn(idx)}
-                        >
-                          {ln.i} {ln.n.replace('สาย', '')} ({owned}/{tot})
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Compact Live Pair Strip + Category Filter */}
-                  <div
-                    className="skinShowcaseCard isCompact"
-                    style={{ '--ln-col': lnColor } as CSSProperties}
-                  >
-                    <div className="skinShowcasePair">
-                      {activeChar && (
-                        <div className="skinShowcaseSlot">
-                          <SkinArtwork
-                            kind="char"
-                            skinId={activeChar.id}
-                            gender={skinGender}
-                            className="isSkinShowcase"
-                          />
-                          <div className="skinShowcaseInfo">
-                            <span className="skinShowcaseLbl">
-                              👤 ตัวละคร ·{' '}
-                              <span style={{ color: SKIN_RARITY_COLOR[activeChar.rarity] }}>
-                                [{SKIN_RARITY_NAME[activeChar.rarity]}]
-                              </span>
-                            </span>
-                            <b style={{ color: SKIN_RARITY_COLOR[activeChar.rarity] }}>
-                              {activeChar.name}
-                            </b>
-                            <small className={activeChar.rarity > 0 ? 'skinShowcaseBonus' : ''}>
-                              ⚡ {formatSkinBonusSummary('char', activeChar.rarity)}
-                            </small>
-                          </div>
-                        </div>
-                      )}
-                      {activeWpn && (
-                        <div className="skinShowcaseSlot">
-                          <SkinArtwork
-                            kind="weapon"
-                            skinId={activeWpn.id}
-                            className="isSkinShowcase"
-                          />
-                          <div className="skinShowcaseInfo">
-                            <span className="skinShowcaseLbl">
-                              🗡️ อาวุธ ·{' '}
-                              <span style={{ color: SKIN_RARITY_COLOR[activeWpn.rarity] }}>
-                                [{SKIN_RARITY_NAME[activeWpn.rarity]}]
-                              </span>
-                            </span>
-                            <b style={{ color: SKIN_RARITY_COLOR[activeWpn.rarity] }}>
-                              {activeWpn.name}
-                            </b>
-                            <small className={activeWpn.rarity > 0 ? 'skinShowcaseBonus' : ''}>
-                              ⚡ {formatSkinBonusSummary('weapon', activeWpn.rarity)}
-                            </small>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="forgeLnGrid isThree" role="tablist" aria-label="หมวดสกิน">
-                    <button
-                      type="button"
-                      className={skinKindFilter === 'all' ? 'on' : ''}
-                      onClick={() => setSkinKindFilter('all')}
-                    >
-                      ทั้งหมด ({charList.length + wpnList.length})
-                    </button>
-                    <button
-                      type="button"
-                      className={skinKindFilter === 'char' ? 'on' : ''}
-                      onClick={() => setSkinKindFilter('char')}
-                    >
-                      👤 ตัวละคร ({charList.filter((x) => unlockedChars.has(x.id)).length}/{charList.length})
-                    </button>
-                    <button
-                      type="button"
-                      className={skinKindFilter === 'weapon' ? 'on' : ''}
-                      onClick={() => setSkinKindFilter('weapon')}
-                    >
-                      🗡️ อาวุธ ({wpnList.filter((x) => unlockedWpns.has(x.id)).length}/{wpnList.length})
-                    </button>
-                  </div>
-                </div>
-
-                <div className="skinWardrobeScroll">
-                  {skinKindFilter !== 'weapon' && (
-                    <div className="cardSection">
-                      <div className="cardSecHead">
-                        <span>👤 สกินตัวละคร — {lnInfo.n}</span>
-                        <span className="cardSecMeta">
-                          ปลดล็อค {charList.filter((x) => unlockedChars.has(x.id)).length}/{charList.length} แบบ
-                        </span>
-                      </div>
-                      <div className="skinWardrobeGrid">
-                        {charList.map((c) => {
-                          const unlocked = unlockedChars.has(c.id);
-                          const equipped = activeChar?.id === c.id;
-                          const rc = SKIN_RARITY_COLOR[c.rarity];
-                          return (
-                            <button
-                              key={c.id}
-                              type="button"
-                              disabled={!unlocked}
-                              className={`skinCard isPickCard${unlocked ? ' isUnlocked' : ' isLocked'}${
-                                equipped ? ' isEquipped' : ''
-                              }`}
-                              style={{ '--rar-color': rc } as CSSProperties}
-                              onClick={() => {
-                                if (!unlocked || equipped) return;
-                                if (engine.setEquippedCharSkin(skinLn, c.id)) {
-                                  onRefresh();
-                                }
-                              }}
-                            >
-                              <div className="skinCardTop">
-                                <SkinArtwork
-                                  kind="char"
-                                  skinId={c.id}
-                                  gender={skinGender}
-                                  className="isSkinThumb"
-                                />
-                                <div className="skinCardInfo">
-                                  <div className="skinCardTitle" style={{ color: rc }}>
-                                    {c.name}
-                                  </div>
-                                  <div className="skinCardMeta">
-                                    <span style={{ color: rc }}>[{SKIN_RARITY_NAME[c.rarity]}]</span>
-                                    {equipped ? (
-                                      <span className="skinEquippedTag">✅ กำลังใช้</span>
-                                    ) : unlocked ? (
-                                      <span className="skinClickHint">แตะเพื่อใช้งาน</span>
-                                    ) : (
-                                      <span className="skinLockTag">🔒 สุ่มปลดล็อค</span>
-                                    )}
-                                  </div>
-                                  <div className={`skinBonusLine${c.rarity > 0 ? ' hasBonus' : ''}`}>
-                                    ⚡ {formatSkinBonusSummary('char', c.rarity)}
-                                  </div>
-                                  <div className="skinCardDesc">{c.desc}</div>
-                                </div>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {skinKindFilter !== 'char' && (
-                    <div className="cardSection">
-                      <div className="cardSecHead">
-                        <span>🗡️ สกินอาวุธ — {lnInfo.n}</span>
-                        <span className="cardSecMeta">
-                          ปลดล็อค {wpnList.filter((x) => unlockedWpns.has(x.id)).length}/{wpnList.length} แบบ
-                        </span>
-                      </div>
-                      <div className="skinWardrobeGrid">
-                        {wpnList.map((w) => {
-                          const unlocked = unlockedWpns.has(w.id);
-                          const equipped = activeWpn?.id === w.id;
-                          const rc = SKIN_RARITY_COLOR[w.rarity];
-                          return (
-                            <button
-                              key={w.id}
-                              type="button"
-                              disabled={!unlocked}
-                              className={`skinCard isPickCard${unlocked ? ' isUnlocked' : ' isLocked'}${
-                                equipped ? ' isEquipped' : ''
-                              }`}
-                              style={{ '--rar-color': rc } as CSSProperties}
-                              onClick={() => {
-                                if (!unlocked || equipped) return;
-                                if (engine.setEquippedWeaponSkin(skinLn, w.id)) {
-                                  onRefresh();
-                                }
-                              }}
-                            >
-                              <div className="skinCardTop">
-                                <SkinArtwork
-                                  kind="weapon"
-                                  skinId={w.id}
-                                  className="isSkinThumb"
-                                />
-                                <div className="skinCardInfo">
-                                  <div className="skinCardTitle" style={{ color: rc }}>
-                                    {w.name}
-                                  </div>
-                                  <div className="skinCardMeta">
-                                    <span style={{ color: rc }}>[{SKIN_RARITY_NAME[w.rarity]}]</span>
-                                    {equipped ? (
-                                      <span className="skinEquippedTag">✅ กำลังใช้</span>
-                                    ) : unlocked ? (
-                                      <span className="skinClickHint">แตะเพื่อใช้งาน</span>
-                                    ) : (
-                                      <span className="skinLockTag">🔒 สุ่มปลดล็อค</span>
-                                    )}
-                                  </div>
-                                  <div className={`skinBonusLine${w.rarity > 0 ? ' hasBonus' : ''}`}>
-                                    ⚡ {formatSkinBonusSummary('weapon', w.rarity)}
-                                  </div>
-                                  <div className="skinCardDesc">{w.desc}</div>
-                                </div>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })()}
         </div>
 
         <div className="cardFoot">
-          {tab === 1 && (
-            <>
-              {onOpenBuildings && (
-                <button type="button" className="btn sec sm" onClick={onOpenBuildings}>
-                  🏗️ อัปเกรดหอคลัง
-                </button>
-              )}
-              <button type="button" className="btn sec sm" onClick={() => setTab(4)}>
-                🎨 ตั้งค่าสกิน
-              </button>
-              {onOpenSkinGacha && (
-                <button type="button" className="btn sm" onClick={() => onOpenSkinGacha(skinLn)}>
-                  🎲 สุ่มสกิน
-                </button>
-              )}
-            </>
-          )}
-
-          {tab === 2 && (
-            <>
-              {c && (
-                <button
-                  type="button"
-                  className={`btn sm${canExpand ? '' : ' sec'}`}
-                  disabled={!canExpand}
-                  onClick={() => {
-                    engine.expandIsland();
-                    onRefresh();
-                  }}
-                >
-                  🏝️ ขยายเกาะขั้น {engine.world.stage + 2}/5
-                </button>
-              )}
-              {onOpenRoster && (
-                <button type="button" className="btn sec sm" onClick={onOpenRoster}>
-                  👥 ทำเนียบศิษย์
-                </button>
-              )}
-              {onOpenBuildings && (
-                <button type="button" className="btn sec sm" onClick={onOpenBuildings}>
-                  🏗️ ตึกสำนัก
-                </button>
-              )}
-            </>
+          {tab === 2 && c && (
+            <button
+              type="button"
+              className={`btn sm${canExpand ? '' : ' sec'}`}
+              disabled={!canExpand}
+              onClick={() => {
+                engine.expandIsland();
+                onRefresh();
+              }}
+            >
+              🏝️ ขยายเกาะขั้น {engine.world.stage + 2}/5
+            </button>
           )}
 
           {tab === 3 && allBossDown && (
@@ -1335,16 +971,6 @@ export function ManageModal({
               }}
             >
               🌐 จุติโลกอสูร +{wt + 1}
-            </button>
-          )}
-
-          {tab === 4 && onOpenSkinGacha && (
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => onOpenSkinGacha(skinLn)}
-            >
-              🎲 สุ่มสกินสายนี้
             </button>
           )}
 
@@ -1408,7 +1034,7 @@ export function SettingsModal({
 
   return (
     <div className="ov" onClick={onClose}>
-      <div className="card cardCompact cardSettings" onClick={(e) => e.stopPropagation()}>
+      <div className="card cardSteady cardSettings" onClick={(e) => e.stopPropagation()}>
         <div className="cardHead">
           <h2>⚙️ ตั้งค่า &amp; ระบบเกม</h2>
         </div>

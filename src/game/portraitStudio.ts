@@ -40,7 +40,9 @@ import type {
 } from '../types/game';
 
 const STUDIO_SIZE = 192;
-const MAX_CACHE_ENTRIES = 360;
+const FULL_BODY_W = 360;
+const FULL_BODY_H = 480;
+const MAX_CACHE_ENTRIES = 520;
 
 interface StudioContext {
   canvas: HTMLCanvasElement;
@@ -113,7 +115,7 @@ function getStudio(): StudioContext | null {
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.14;
 
     const scene = new THREE.Scene();
 
@@ -125,19 +127,19 @@ function getStudio(): StudioContext | null {
       // Fallback to direct 3-point lights if PMREM fails in restricted software WebGL
     }
 
-    const hemi = new THREE.HemisphereLight(0xfff5e4, 0x3b2618, 0.98);
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x5c9b8e, 1.18);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfff2dc, 1.85);
-    keyLight.position.set(1.65, 2.5, 2.6);
+    const keyLight = new THREE.DirectionalLight(0xfffaf0, 1.72);
+    keyLight.position.set(1.75, 2.55, 2.55);
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xa6d4ff, 0.82);
-    fillLight.position.set(-2.0, 0.9, 1.45);
+    const fillLight = new THREE.DirectionalLight(0xb2f5ea, 0.92);
+    fillLight.position.set(-2.1, 1.05, 1.55);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(0xffcf70, 1.15);
-    rimLight.position.set(0.25, 1.8, -2.5);
+    const rimLight = new THREE.DirectionalLight(0x7af5dc, 1.05);
+    rimLight.position.set(0.25, 1.85, -2.45);
     scene.add(rimLight);
 
     const subjectSlot = new THREE.Group();
@@ -156,12 +158,21 @@ function getStudio(): StudioContext | null {
 function captureSnapshot(
   rimHex = 0xffcf70,
   camPos: [number, number, number],
-  lookAt: [number, number, number]
+  lookAt: [number, number, number],
+  width = STUDIO_SIZE,
+  height = STUDIO_SIZE
 ): string | null {
   const studio = getStudio();
   if (!studio) return null;
 
   try {
+    if (studio.canvas.width !== width || studio.canvas.height !== height) {
+      studio.canvas.width = width;
+      studio.canvas.height = height;
+      studio.renderer.setSize(width, height, false);
+      studio.camera.aspect = width / height;
+      studio.camera.updateProjectionMatrix();
+    }
     studio.rimLight.color.setHex(rimHex);
     studio.camera.position.set(camPos[0], camPos[1], camPos[2]);
     studio.camera.lookAt(lookAt[0], lookAt[1], lookAt[2]);
@@ -242,7 +253,7 @@ export function getDisciplePortraitUrl(
     slotVisKey(d.eq?.boots),
     slotVisKey(d.eq?.bracelet),
   ].join('|');
-  const key = `d|g=${gender}|t=${tier}|ln=${d.ln}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}`;
+  const key = `d6|g=${gender}|t=${tier}|ln=${d.ln}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}`;
 
   const hit = renderCache.get(key);
   if (hit) return hit;
@@ -329,12 +340,156 @@ export function getSkinPreviewPortraitUrl(opts: {
   });
 }
 
+export function getDiscipleFullBodyUrl(
+  d: DiscipleData,
+  vsIdx?: number,
+  skinOverride?: { charSkinId?: string; weaponSkinId?: string; yawDeg?: number }
+): string | null {
+  const gender = d.g ?? (vsIdx != null && vsIdx >= 0 ? vsIdx % 2 : deterministicGender(d.name));
+  const tier = Math.min(4, Math.max(0, d.t || 0));
+  const yawDeg = skinOverride?.yawDeg ?? 18;
+  const charSkin =
+    d.ln >= 0
+      ? (skinOverride?.charSkinId
+          ? getCharSkinDef(skinOverride.charSkinId)
+          : getActiveCharSkin(activePortraitSkins, d.ln))
+      : undefined;
+  const wpnSkin =
+    d.ln >= 0
+      ? (skinOverride?.weaponSkinId
+          ? getWeaponSkinDef(skinOverride.weaponSkinId)
+          : getActiveWeaponSkin(activePortraitSkins, d.ln))
+      : undefined;
+
+  const wStyle = wpnSkin?.style ?? d.eq?.weapon?.style ?? '';
+  const wPlus = wpnSkin
+    ? Math.max(d.eq?.weapon?.rarity ?? 0, wpnSkin.rarity)
+    : d.eq?.weapon
+    ? d.eq.weapon.rarity
+    : 0;
+  const wFx = wpnSkin
+    ? wpnSkin.fxColor
+    : d.eq?.weapon?.fxColor ??
+      (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined);
+  const eqSig = [
+    slotVisKey(d.eq?.weapon),
+    slotVisKey(d.eq?.helm),
+    slotVisKey(d.eq?.armor),
+    slotVisKey(d.eq?.boots),
+    slotVisKey(d.eq?.bracelet),
+  ].join('|');
+  const key = `fb7|g=${gender}|t=${tier}|ln=${d.ln}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}|y=${yawDeg}`;
+
+  const hit = renderCache.get(key);
+  if (hit) return hit;
+
+  const studio = getStudio();
+  if (!studio) return null;
+
+  const rig: AvatarRig = {
+    g: gender,
+    w: tier,
+    a: tier,
+    ln: d.ln,
+    charSkinId: charSkin?.id,
+    wStyle: wStyle || undefined,
+    wFxColor: wFx,
+    plus: wPlus,
+    eqHelm: toSlotVisual(d.eq?.helm),
+    eqArmor: toSlotVisual(d.eq?.armor),
+    eqBoots: toSlotVisual(d.eq?.boots),
+    eqBracelet: toSlotVisual(d.eq?.bracelet),
+    grp: new THREE.Group(),
+    leg: [],
+    arm: [],
+    hp: 1,
+  };
+
+  dressAvatar(rig);
+
+  if (rig.blob) rig.blob.visible = false;
+  if (rig.ring) rig.ring.visible = false;
+
+  if (rig.arm[1]) {
+    rig.arm[1].rotation.x = -0.46;
+    rig.arm[1].rotation.z = -0.22;
+  }
+  if (rig.arm[0]) {
+    rig.arm[0].rotation.x = 0.08;
+    rig.arm[0].rotation.z = 0.12;
+  }
+
+  rig.grp.rotation.y = THREE.MathUtils.degToRad(yawDeg);
+
+  studio.subjectSlot.clear();
+  studio.subjectSlot.add(rig.grp);
+  rig.grp.updateMatrixWorld(true);
+
+  TMP_BOX.setFromObject(rig.grp);
+  TMP_BOX.getCenter(TMP_CENTER);
+  TMP_BOX.getSize(TMP_SIZE);
+
+  const aspect = FULL_BODY_W / FULL_BODY_H;
+  const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(15));
+  const halfH = Math.max(TMP_SIZE.y * 0.525, (TMP_SIZE.x * 0.56) / aspect, 0.52);
+  const dist = halfH / tanHalfFov + TMP_SIZE.z * 0.4;
+  const lookY = TMP_CENTER.y + TMP_SIZE.y * 0.015;
+
+  const rimHex =
+    charSkin?.haloCol ??
+    (d.ln >= 0
+      ? [0x60d8ff, 0xffaa44, 0xc878ff, 0x60f0a0, 0xffe066, 0xf59e0b][d.ln] ?? 0xffcf70
+      : [0xd8c8a8, 0x5ae07a, 0x4ab0ff, 0xc97aff, 0xffd23a][tier] ?? 0xffcf70);
+
+  const camPos: [number, number, number] = [
+    TMP_CENTER.x + dist * 0.04,
+    lookY + TMP_SIZE.y * 0.05,
+    TMP_CENTER.z + dist * 0.98,
+  ];
+
+  const url = captureSnapshot(
+    rimHex,
+    camPos,
+    [TMP_CENTER.x, lookY, TMP_CENTER.z],
+    FULL_BODY_W,
+    FULL_BODY_H
+  );
+  return url ? rememberCache(key, url) : null;
+}
+
+export function getSkinFullBodyPreviewUrl(opts: {
+  ln: number;
+  charSkinId?: string;
+  weaponSkinId?: string;
+  gender?: number;
+  tier?: number;
+  yawDeg?: number;
+}): string | null {
+  const synth: DiscipleData = {
+    name: `ln_${opts.ln}`,
+    lv: 20,
+    ex: 0,
+    t: opts.tier ?? 2,
+    ln: opts.ln,
+    s: [100, 10, 10, 10, 10, 10],
+    hp: 100,
+    st: 'home',
+    isl: 0,
+    g: opts.gender ?? 0,
+  };
+  return getDiscipleFullBodyUrl(synth, undefined, {
+    charSkinId: opts.charSkinId,
+    weaponSkinId: opts.weaponSkinId,
+    yawDeg: opts.yawDeg,
+  });
+}
+
 export function getVillagerPortraitUrl(v: VillagerEntity, villagerIdx = 0): string | null {
   const p = v.profile;
   const spec = v.wStats?.specialty || 'novice';
   const key = p
-    ? `v|wk=${v.wk}|sp=${spec}|g=${p.gender}|a=${p.age}|hs=${p.hairStyle}|hc=${p.hairColorIdx}|sk=${p.skinIdx}|cl=${p.clothIdx}|pa=${p.pantsIdx}|ha=${p.hatColorIdx}|ap=${p.hasApron ? 1 : 0}|bd=${p.hasBeard ? 1 : 0}|skt=${p.hasSkirt ? 1 : 0}`
-    : `v|wk=${v.wk}|sp=${spec}|idx=${villagerIdx}`;
+    ? `v4|wk=${v.wk}|sp=${spec}|g=${p.gender}|a=${p.age}|hs=${p.hairStyle}|hc=${p.hairColorIdx}|sk=${p.skinIdx}|cl=${p.clothIdx}|pa=${p.pantsIdx}|ha=${p.hatColorIdx}|ap=${p.hasApron ? 1 : 0}|bd=${p.hasBeard ? 1 : 0}|skt=${p.hasSkirt ? 1 : 0}`
+    : `v4|wk=${v.wk}|sp=${spec}|idx=${villagerIdx}`;
 
   const hit = renderCache.get(key);
   if (hit) return hit;

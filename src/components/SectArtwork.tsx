@@ -2,8 +2,10 @@ import { useId, useMemo, useState, type CSSProperties } from 'react';
 import { FORGE_ELEMENT_MAP, GEAR_RARITY_COLOR, GEAR_SLOT_ICON } from '../game/gear';
 import {
   getActivePortraitSkins,
+  getDiscipleFullBodyUrl,
   getDisciplePortraitUrl,
   getGearRenderUrl,
+  getSkinFullBodyPreviewUrl,
   getSkinPreviewPortraitUrl,
   getVillagerPortraitUrl,
 } from '../game/portraitStudio';
@@ -23,6 +25,8 @@ interface CharacterPortraitProps {
   ln?: number;
   charSkinId?: string;
   weaponSkinId?: string;
+  fullBody?: boolean;
+  yawDeg?: number;
   accentColor?: string;
   alt: string;
   className?: string;
@@ -37,6 +41,8 @@ export function CharacterPortrait({
   ln = -1,
   charSkinId,
   weaponSkinId,
+  fullBody = false,
+  yawDeg = 18,
   accentColor,
   alt,
   className = '',
@@ -67,6 +73,13 @@ export function CharacterPortrait({
       return getVillagerPortraitUrl(villager, villagerIdx);
     }
     if (kind === 'disciple' && disciple) {
+      if (fullBody) {
+        return getDiscipleFullBodyUrl(disciple, vsIdx, {
+          charSkinId: charSkinId || undefined,
+          weaponSkinId: weaponSkinId || undefined,
+          yawDeg,
+        });
+      }
       return getDisciplePortraitUrl(disciple, vsIdx, {
         charSkinId: charSkinId || undefined,
         weaponSkinId: weaponSkinId || undefined,
@@ -75,6 +88,8 @@ export function CharacterPortrait({
     return null;
   }, [
     kind,
+    fullBody,
+    yawDeg,
     disciple?.t,
     disciple?.ln,
     disciple?.g,
@@ -438,6 +453,9 @@ interface SkinArtworkProps {
   kind: SkinKind;
   skinId: string;
   gender?: number;
+  fullBody?: boolean;
+  partnerSkinId?: string;
+  yawDeg?: number;
   className?: string;
   alt?: string;
 }
@@ -446,6 +464,9 @@ export function SkinArtwork({
   kind,
   skinId,
   gender = 0,
+  fullBody = false,
+  partnerSkinId,
+  yawDeg = 18,
   className = '',
   alt,
 }: SkinArtworkProps) {
@@ -459,6 +480,17 @@ export function SkinArtwork({
   const name = charDef?.name ?? wpnDef?.name ?? 'สกิน';
 
   const artUrl = useMemo(() => {
+    if (fullBody) {
+      const ln = charDef?.ln ?? wpnDef?.ln ?? 0;
+      return getSkinFullBodyPreviewUrl({
+        ln,
+        charSkinId: kind === 'char' ? charDef?.id : partnerSkinId,
+        weaponSkinId: kind === 'weapon' ? wpnDef?.id : partnerSkinId,
+        gender,
+        tier: Math.max(1, Math.min(3, rarity + 1)),
+        yawDeg,
+      });
+    }
     if (kind === 'char' && charDef) {
       return getSkinPreviewPortraitUrl({
         ln: charDef.ln,
@@ -477,7 +509,7 @@ export function SkinArtwork({
       });
     }
     return null;
-  }, [kind, skinId, charDef, wpnDef, gender]);
+  }, [kind, skinId, charDef, wpnDef, gender, fullBody, partnerSkinId, yawDeg, rarity]);
 
   return (
     <div
@@ -488,7 +520,7 @@ export function SkinArtwork({
         <img
           src={artUrl}
           alt={alt ?? name}
-          className={kind === 'char' ? 'sectPortraitImg' : 'gearArtImg'}
+          className={fullBody || kind === 'char' ? 'sectPortraitImg' : 'gearArtImg'}
           onError={() => setImgFailed(true)}
         />
       ) : (

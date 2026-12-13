@@ -64,10 +64,42 @@ function triggerBackgroundUpdateCheck(force = false): void {
   swRegistration.update().catch(() => {});
 }
 
-function watchRegistration(reg: ServiceWorkerRegistration): void {
+const SW_RELOAD_GUARD_KEY = 'skysect_sw_reloaded_at';
+
+function canSafelyAutoReload(): boolean {
+  try {
+    const raw = sessionStorage.getItem(SW_RELOAD_GUARD_KEY);
+    const prev = raw ? Number(raw) : 0;
+    if (Number.isFinite(prev) && Date.now() - prev < 15_000) {
+      return false;
+    }
+    sessionStorage.setItem(SW_RELOAD_GUARD_KEY, String(Date.now()));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function activateWaitingWorker(reg: ServiceWorkerRegistration): boolean {
+  if (reg.waiting && navigator.serviceWorker?.controller) {
+    try {
+      reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+      return true;
+    } catch {
+      // fall through
+    }
+  }
+  return false;
+}
+
+function watchRegistration(reg: ServiceWorkerRegistration, autoActivate: boolean): void {
   swRegistration = reg;
   if (reg.waiting && navigator.serviceWorker?.controller) {
-    setUpdateAvailable(true);
+    if (autoActivate) {
+      activateWaitingWorker(reg);
+    } else {
+      setUpdateAvailable(true);
+    }
   }
   if (watchedRegistrations.has(reg)) return;
   watchedRegistrations.add(reg);
@@ -77,7 +109,11 @@ function watchRegistration(reg: ServiceWorkerRegistration): void {
     if (!installing) return;
     installing.addEventListener('statechange', () => {
       if (installing.state === 'installed' && navigator.serviceWorker?.controller) {
-        setUpdateAvailable(true);
+        if (autoActivate) {
+          activateWaitingWorker(reg);
+        } else {
+          setUpdateAvailable(true);
+        }
       }
     });
   });
@@ -87,15 +123,24 @@ export function initPWAUpdates(): void {
   if (swInitialized || typeof window === 'undefined') return;
   swInitialized = true;
 
+  const bootTime = performance.now();
+  const hadControllerAtBoot =
+    'serviceWorker' in navigator && !!navigator.serviceWorker.controller;
+
   try {
     updateSWCallback = registerSW({
       immediate: true,
       onNeedRefresh() {
-        setUpdateAvailable(true);
+        // With autoUpdate, immediately activate on startup/refresh; otherwise flag availability
+        if (performance.now() - bootTime < 8000 && updateSWCallback) {
+          updateSWCallback(true).catch(() => {});
+        } else {
+          setUpdateAvailable(true);
+        }
       },
       onRegisteredSW(_swUrl, reg) {
         if (!reg) return;
-        watchRegistration(reg);
+        watchRegistration(reg, true);
         triggerBackgroundUpdateCheck(true);
       },
     });
@@ -108,14 +153,18 @@ export function initPWAUpdates(): void {
       .getRegistration?.()
       .then((reg) => {
         if (!reg) return;
-        watchRegistration(reg);
+        watchRegistration(reg, true);
         triggerBackgroundUpdateCheck(true);
       })
       .catch(() => {});
 
     let reloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (isUpdatingState && !reloading) {
+      setUpdateAvailable(false);
+      if (reloading) return;
+      const isInitialBootUpdate =
+        hadControllerAtBoot && performance.now() - bootTime < 8000;
+      if (isUpdatingState || (isInitialBootUpdate && canSafelyAutoReload())) {
         reloading = true;
         window.location.reload();
       }
@@ -170,7 +219,7 @@ export function usePWAUpdate() {
     try {
       const reg = swRegistration ?? (await navigator.serviceWorker.getRegistration()) ?? null;
       if (!reg) return 'unavailable';
-      watchRegistration(reg);
+      watchRegistration(reg, false);
       if (reg.waiting && navigator.serviceWorker.controller) {
         setUpdateAvailable(true);
         return 'update';

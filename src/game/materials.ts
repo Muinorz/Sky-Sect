@@ -506,7 +506,7 @@ export function gBox(w: number, h: number, d: number): THREE.BoxGeometry {
 }
 
 export function gCyl(rTop: number, rBot: number, h: number, s = 6, open = false): THREE.CylinderGeometry {
-  const seg = Math.max(3, Math.min(8, s));
+  const seg = Math.max(3, Math.min(12, s));
   const key = `C|${rTop.toFixed(4)}|${rBot.toFixed(4)}|${h.toFixed(4)}|${seg}|${open ? 1 : 0}`;
   let g = geoCache.get(key) as THREE.CylinderGeometry | undefined;
   if (!g) {
@@ -772,8 +772,8 @@ export function gTaperedBox(
 }
 
 /**
- * Sculpted 8-sided stylized low-poly chibi head with tapered chin, angled cheek planes,
- * flat front facial facet (for crisp eyes/brows/mouth placement), and beveled cranium.
+ * Sculpted 6-sided chiseled low-poly chibi head with sharp tapered chin, crisp angular
+ * cheekbones, flat front facial facet (for clean eyes/brows/mouth), and faceted cranium.
  */
 export function gLowPolyHead(
   w: number,
@@ -781,25 +781,24 @@ export function gLowPolyHead(
   d: number,
   slimChin = 0.56
 ): THREE.BufferGeometry {
-  const key = `LPH|${w.toFixed(4)}|${h.toFixed(4)}|${d.toFixed(4)}|${slimChin.toFixed(3)}`;
+  const key = `LPH6|${w.toFixed(4)}|${h.toFixed(4)}|${d.toFixed(4)}|${slimChin.toFixed(3)}`;
   const hit = geoCache.get(key);
   if (hit) return hit;
 
-  // Ordered CCW from top (+Y) view: x = rx * sin(a), z = rz * cos(a)
-  const deg = [-150, -110, -66, -30, 30, 66, 110, 150];
+  // Ordered CCW from top (+Y) view: flat front face (-34..+34), crisp angled cheeks/temples
+  const deg = [-146, -92, -34, 34, 92, 146];
   const angs = deg.map((v) => (v * Math.PI) / 180);
 
   const rings = [
-    { y: -h * 0.44, rx: w * 0.5 * slimChin, rz: d * 0.5 * 0.56, zc: d * 0.04 },
-    { y: -h * 0.16, rx: w * 0.5 * 0.94, rz: d * 0.5 * 0.9, zc: d * 0.015 },
-    { y: h * 0.18, rx: w * 0.5, rz: d * 0.5 * 0.98, zc: 0 },
-    { y: h * 0.42, rx: w * 0.5 * 0.78, rz: d * 0.5 * 0.8, zc: -d * 0.015 },
+    { y: -h * 0.44, rx: w * 0.5 * slimChin, rz: d * 0.5 * 0.54, zc: d * 0.045 },
+    { y: -h * 0.04, rx: w * 0.5, rz: d * 0.5 * 0.96, zc: d * 0.01 },
+    { y: h * 0.4, rx: w * 0.5 * 0.78, rz: d * 0.5 * 0.8, zc: -d * 0.015 },
   ];
 
   const ringPts: [number, number, number][][] = rings.map((r) =>
     angs.map((a) => [Math.sin(a) * r.rx, r.y, Math.cos(a) * r.rz + r.zc])
   );
-  const botCenter: [number, number, number] = [0, -h * 0.5, d * 0.05];
+  const botCenter: [number, number, number] = [0, -h * 0.5, d * 0.055];
   const topCenter: [number, number, number] = [0, h * 0.5, -d * 0.015];
 
   const pos: number[] = [];
