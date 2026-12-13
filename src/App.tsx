@@ -137,13 +137,6 @@ export default function App() {
           eng.audio.sfx('ui', { vol: 0.75 });
         }
       }
-
-      if (getFullscreenElement()) return;
-      const now = Date.now();
-      if (now - justExitedFsRef.current < 400 || now - lastFsAttemptRef.current < 3000) return;
-      if (target?.closest?.('[data-fs-toggle="1"]')) return;
-      lastFsAttemptRef.current = now;
-      enterAppFullscreen();
     };
 
     window.addEventListener('click', handleGestureAudioAndFullscreen, true);
@@ -614,7 +607,7 @@ export default function App() {
               )}
             </div>
 
-            {hud.viewIsl === 0 && hud.towerActive && !modal && engine && (() => {
+            {hud.viewIsl === 2 && hud.towerActive && !modal && engine && (() => {
               const twRun = engine.sect.towerRun;
               const floorCfg = getTowerFloorConfig(twRun.currentFloor);
               const timeLeft = Math.max(0, twRun.floorDuration - twRun.floorElapsed);
@@ -693,10 +686,18 @@ export default function App() {
                     <button
                       type="button"
                       className="tlhBtn"
-                      title="เลื่อนกล้องไปยังลานประลองสี่เหลี่ยมเกาะนิรันดร์"
+                      title="สลับมุมมองกลับสำนัก"
+                      onClick={() => engine.setViewIsland(0)}
+                    >
+                      ⛩️ สำนัก
+                    </button>
+                    <button
+                      type="button"
+                      className="tlhBtn"
+                      title="จัดกล้องกึ่งกลางลานประลอง"
                       onClick={() => engine.focusTowerIsland()}
                     >
-                      👁️ โฟกัสลาน
+                      🎯 กึ่งกลาง
                     </button>
                     <button
                       type="button"
@@ -1176,64 +1177,65 @@ export default function App() {
             );
           })()}
 
-          {/* Compact Quick Controls + Camera Toggle above bottom dock */}
+          {/* Primary 3-Zone Switcher centered above bottom dock */}
+          <div
+            id="zoneSwitchDock"
+            style={{ bottom: `calc(max(10px, env(safe-area-inset-bottom)) + ${spHeightPx + 8}px)` }}
+          >
+            <div className="viewSwitchGroup" role="group" aria-label="สลับมุมมองเกาะ">
+              <button
+                type="button"
+                className={`viewSwitchBtn${hud.viewIsl === 0 ? ' isCurrent' : ''}`}
+                title="สลับมุมมองไปที่สำนัก"
+                onClick={() => {
+                  engine?.setViewIsland(0);
+                  forceRefresh();
+                }}
+              >
+                ⛩️ สำนัก
+              </button>
+              <button
+                type="button"
+                className={`viewSwitchBtn isMonster${hud.viewIsl === 1 ? ' isCurrent' : ''}`}
+                title="สลับมุมมองไปที่หมู่เกาะอสูร"
+                onClick={() => {
+                  engine?.setViewIsland(1);
+                  forceRefresh();
+                }}
+              >
+                🐉 อสูร
+              </button>
+              <button
+                type="button"
+                className={`viewSwitchBtn isArena${hud.viewIsl === 2 ? ' isCurrent' : ''}${hud.towerActive ? ' isLive' : ''}`}
+                title="สลับมุมมองไปที่ลานต่อสู้เก่าเกาะนิรันดร์"
+                onClick={() => {
+                  engine?.focusTowerIsland();
+                  forceRefresh();
+                }}
+              >
+                🏟️ ลานสู้
+                {hud.towerActive && (
+                  <span className="viewSwitchFloor">ด.{hud.towerCurrentFloor}</span>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Secondary Utility Controls stacked along right edge */}
           <div
             id="hudQuick"
-            style={{ bottom: `calc(max(10px, env(safe-area-inset-bottom)) + ${spHeightPx + 10}px)` }}
+            style={{ bottom: `calc(max(10px, env(safe-area-inset-bottom)) + ${spHeightPx + 8}px)` }}
           >
-            {(() => {
-              const bookedPop = hud.popE + hud.pendingRecruits;
-              const hasOpenSlot = bookedPop < hud.eliteCap && bookedPop < hud.totalPopCap;
-              const isFree = hud.qCount > 0;
-              const canAfford = isFree || hud.gems >= 30;
-              const etaSec = Math.max(1, Math.ceil(hud.nextRecruitSec));
-              if (hasOpenSlot) {
-                return (
-                  <button
-                    type="button"
-                    className={`quickHudBtn${isFree ? ' isActive' : ' isRecruit'}`}
-                    disabled={!canAfford}
-                    title={
-                      hud.pendingRecruits > 0
-                        ? `รับศิษย์ด่วนเข้าคิว (~30 วิ จะค่อยๆ ออกมา) · กำลังรอมา +${hud.pendingRecruits} (${etaSec}วิ)`
-                        : 'รับศิษย์ด่วนเข้าสำนัก (~30 วินาทีจะค่อยๆ เดินทางมาถึง)'
-                    }
-                    onClick={() => {
-                      engine?.recruitDirectDisciple();
-                      forceRefresh();
-                    }}
-                  >
-                    {isFree ? '🎁 รับด่วน (ฟรี)' : '🌟 รับด่วน 30🪙'}
-                    {hud.pendingRecruits > 0 && (
-                      <span className="quickHudEta">
-                        · ⏳{hud.pendingRecruits} ({etaSec}วิ)
-                      </span>
-                    )}
-                  </button>
-                );
-              }
-              if (hud.pendingRecruits > 0) {
-                return (
-                  <span
-                    className="quickHudBtn isWaiting"
-                    title={`ศิษย์ที่รับกำลังค่อยๆ เดินทางมาถึง (${hud.popE}+${hud.pendingRecruits}/${hud.eliteCap})`}
-                  >
-                    ⏳ กำลังมา +{hud.pendingRecruits} ({etaSec}วิ)
-                  </span>
-                );
-              }
-              return null;
-            })()}
             <button
               type="button"
-              className={`quickHudBtn${hud.viewIsl === 1 ? ' isWarn' : ''}`}
-              title={hud.viewIsl === 1 ? 'สลับมุมมองกลับสำนัก' : 'ส่องดูหมู่เกาะอสูร'}
-              onClick={() => {
-                engine?.setViewIsland(hud.viewIsl === 1 ? 0 : 1);
-                forceRefresh();
-              }}
+              id="camSwitch"
+              className={`pan${hud.camMode === 'orbit' ? ' isOrbit' : ''}`}
+              title="แตะเพื่อสลับโหมดลากหน้าจอ ย้าย / หมุน"
+              aria-label={hud.camMode === 'pan' ? 'โหมดกล้อง: ย้าย (แตะเพื่อสลับเป็นหมุน)' : 'โหมดกล้อง: หมุน (แตะเพื่อสลับเป็นย้าย)'}
+              onClick={() => engine?.toggleCamMode()}
             >
-              {hud.viewIsl === 1 ? '⛩️ สำนัก' : '🐉 เกาะอสูร'}
+              {hud.camMode === 'pan' ? '✋ ย้าย' : '🔄 หมุน'}
             </button>
             <button
               type="button"
@@ -1250,16 +1252,50 @@ export default function App() {
                   : '⚔️ รอ Lv.10'
                 : '🏠 พักสำนัก'}
             </button>
-            <button
-              type="button"
-              id="camSwitch"
-              className={`pan${hud.camMode === 'orbit' ? ' isOrbit' : ''}`}
-              title="แตะเพื่อสลับโหมดลากหน้าจอ ย้าย / หมุน"
-              aria-label={hud.camMode === 'pan' ? 'โหมดกล้อง: ย้าย (แตะเพื่อสลับเป็นหมุน)' : 'โหมดกล้อง: หมุน (แตะเพื่อสลับเป็นย้าย)'}
-              onClick={() => engine?.toggleCamMode()}
-            >
-              {hud.camMode === 'pan' ? '✋ ย้าย' : '🔄 หมุน'}
-            </button>
+            {(() => {
+              const bookedPop = hud.popE + hud.pendingRecruits;
+              const hasOpenSlot = bookedPop < hud.eliteCap && bookedPop < hud.totalPopCap;
+              const isFree = hud.qCount > 0;
+              const canAfford = isFree || hud.gems >= 30;
+              const etaSec = Math.max(1, Math.ceil(hud.nextRecruitSec));
+              if (hasOpenSlot) {
+                return (
+                  <button
+                    type="button"
+                    className={`quickHudBtn isStackBtn${isFree ? ' isActive' : ' isRecruit'}`}
+                    disabled={!canAfford}
+                    title={
+                      hud.pendingRecruits > 0
+                        ? `รับศิษย์ด่วนเข้าคิว (~30 วิ จะค่อยๆ ออกมา) · กำลังรอมา +${hud.pendingRecruits} (${etaSec}วิ)`
+                        : 'รับศิษย์ด่วนเข้าสำนัก (~30 วินาทีจะค่อยๆ เดินทางมาถึง)'
+                    }
+                    onClick={() => {
+                      engine?.recruitDirectDisciple();
+                      forceRefresh();
+                    }}
+                  >
+                    <span>{isFree ? '🎁 รับฟรี' : '🌟 30🪙'}</span>
+                    {hud.pendingRecruits > 0 && (
+                      <span className="quickHudEta">
+                        ⏳{hud.pendingRecruits} · {etaSec}วิ
+                      </span>
+                    )}
+                  </button>
+                );
+              }
+              if (hud.pendingRecruits > 0) {
+                return (
+                  <span
+                    className="quickHudBtn isStackBtn isWaiting"
+                    title={`ศิษย์ที่รับกำลังค่อยๆ เดินทางมาถึง (${hud.popE}+${hud.pendingRecruits}/${hud.eliteCap})`}
+                  >
+                    <span>⏳ +{hud.pendingRecruits} ศิษย์</span>
+                    <span className="quickHudEta">{etaSec}วิ</span>
+                  </span>
+                );
+              }
+              return null;
+            })()}
           </div>
 
           {/* Single-Row Bottom Dock */}
@@ -1272,7 +1308,7 @@ export default function App() {
               onClick={() => openModal({ type: 'roster', category: 'all' })}
             >
               <span className="ic">👥</span>
-              <span>{hud.popE === 0 ? 'รับศิษย์' : 'ทำเนียบศิษย์'}</span>
+              <span>{hud.popE === 0 ? 'รับศิษย์' : 'ศิษย์'}</span>
               <span className="co">
                 {hud.popE}
                 {hud.pendingRecruits > 0 ? `+${hud.pendingRecruits}` : ''}/{hud.eliteCap}
@@ -1309,13 +1345,13 @@ export default function App() {
               onClick={() => openModal({ type: 'tower' })}
             >
               <span className="ic">🏝️</span>
-              <span>เกาะนิรันดร์</span>
+              <span>นิรันดร์</span>
               <span className="co">
                 {hud.towerActive
-                  ? `ลุยด่าน ${hud.towerCurrentFloor}`
+                  ? `ด.${hud.towerCurrentFloor}`
                   : hud.towerBestFloor > 0
                   ? `สูงสุด ${hud.towerBestFloor}`
-                  : 'ด่าน 1'}
+                  : 'ด.1'}
               </span>
               {hud.towerPhase === 'blessing' ? (
                 <span className="bdg">🌟</span>
@@ -1557,7 +1593,6 @@ export default function App() {
         <SettingsModal
           engine={engine}
           lastSaveInfo={hud.lastSaveInfo}
-          xrOn={hud.xrOn}
           labelMode={hud.labelMode}
           isFullscreen={isFullscreen}
           onToggleFullscreen={toggleFullscreen}
@@ -1574,12 +1609,21 @@ export default function App() {
         />
       )}
 
-      {/* Lineage Awakening Reveal Modal (30s Auto-Close) */}
-      {!homeVisible && lineageQueue[0] && (
+      {/* Non-blocking Lineage Ceremony Dock Card (1-min in-world ceremony + completion reveal) */}
+      {!homeVisible && engine && ((hud?.lineageCeremonies?.length ?? 0) > 0 || lineageQueue[0]) && (
         <LineageAwakenModal
-          key={lineageQueue[0].key}
-          data={lineageQueue[0]}
-          queueCount={lineageQueue.length}
+          key={lineageQueue[0]?.key ?? hud?.lineageCeremonies?.[0]?.key ?? 'lineage'}
+          activeCeremony={hud?.lineageCeremonies?.[0] ?? null}
+          data={lineageQueue[0] ?? null}
+          queueCount={hud?.lineageCeremonies?.length ?? 0}
+          onWatch={() => {
+            setModal(null);
+            engine.focusLineageCeremony();
+          }}
+          onWatchDisciple={(vsIdx) => {
+            setModal(null);
+            engine.followActor({ kind: 'disciple', vsIdx });
+          }}
           onClose={() => setLineageQueue((prev) => prev.slice(1))}
         />
       )}

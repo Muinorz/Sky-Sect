@@ -98,6 +98,7 @@ import type {
   GearSlot,
   IslandZone,
   LineageAwakenEvent,
+  LineageCeremonySnapshot,
   LineageSkillDef,
   PendingRecruitEntry,
   RecruitBoardState,
@@ -150,6 +151,7 @@ const KCR = 5.5;
 const KMD = 6.5;
 const KENTER = 1.0;
 const LR = ['Lv.1–15', 'Lv.16–35', 'Lv.36–60', 'Lv.61–999+'];
+export const LINEAGE_CEREMONY_DURATION_SEC = 60;
 
 export interface SectCallbacks {
   getGems: () => number;
@@ -220,7 +222,7 @@ export class SectSystem {
     baseScale: number;
   }[] = [];
 
-  public v = 0; // 0 = Sky Sect, 1 = Monster Island
+  public v: 0 | 1 | 2 = 0; // 0 = Sky Sect, 1 = Monster Island, 2 = Eternal Arena Island
   public vi = 0; // active monster zone 0..3
   public q = 1; // pending recruit queue
   public cps = 0;
@@ -231,6 +233,10 @@ export class SectSystem {
   private sg: THREE.Sprite;
   private ml: THREE.Sprite;
   public MA: AvatarRig;
+  private ceremonyQueue: VillagerEntity[] = [];
+  private ceremonyFx: THREE.Group | null = null;
+  private ceremonyActiveV: VillagerEntity | null = null;
+  private ceremonyLastUiEmit = 0;
   private MP: {
     s: string;
     t: number;
@@ -280,6 +286,10 @@ export class SectSystem {
   private sT = 0;
   private fH = 0;
   private frTime = 0;
+  private _zoneRaiders: VillagerEntity[][] = [];
+  private _zoneAllRaiders: VillagerEntity[][] = [];
+  private _zoneKoDisciples: VillagerEntity[][] = [];
+  private _zoneSlot: number[] = [];
 
   private LB = gCyl(0.11, 0.17, 0.36, 6);
   private LH = gLowPolyHead(0.21, 0.21, 0.21);
@@ -557,11 +567,443 @@ export class SectSystem {
     return this.recruitFromData(v, d);
   }
 
+  public getHallFrontSpots(): {
+    center: { x: number; z: number };
+    master: { x: number; z: number };
+    disciple: { x: number; z: number };
+  } {
+    const yaw = this.hall.rotation.y;
+    const fx = Math.sin(yaw);
+    const fz = Math.cos(yaw);
+    const rx = fz;
+    const rz = -fx;
+    const hx = this.world.BX;
+    const hz = this.world.BZ;
+
+    const rawCenter = { x: hx + fx * 1.48, z: hz + fz * 1.48 };
+    const safeCenter = this.world.nearestWalkable(rawCenter.x, rawCenter.z, 0.16) || rawCenter;
+
+    const rawM = { x: safeCenter.x - rx * 0.44, z: safeCenter.z - rz * 0.44 };
+    const rawD = { x: safeCenter.x + rx * 0.44, z: safeCenter.z + rz * 0.44 };
+    const master = this.world.nearestWalkable(rawM.x, rawM.z, 0.16) || rawM;
+    const disciple = this.world.nearestWalkable(rawD.x, rawD.z, 0.16) || rawD;
+
+    return { center: safeCenter, master, disciple };
+  }
+
+  public getActiveCeremonyState(): {
+    v: VillagerEntity;
+    masterSpot: { x: number; z: number };
+    discSpot: { x: number; z: number };
+    center: { x: number; z: number };
+  } | null {
+    const v = this.ceremonyActiveV;
+    if (!v || v.wk || !v.sx?.ceremony) return null;
+    const spots = this.getHallFrontSpots();
+    return {
+      v,
+      masterSpot: spots.master,
+      discSpot: spots.disciple,
+      center: spots.center,
+    };
+  }
+
+  public getLineageCeremonies(): LineageCeremonySnapshot[] {
+    const list: LineageCeremonySnapshot[] = [];
+    const seen = new Set<VillagerEntity>();
+
+    const pushV = (v: VillagerEntity) => {
+      if (seen.has(v) || v.wk || !v.sx?.ceremony) return;
+      seen.add(v);
+      const vsIdx = this.world.vs.indexOf(v);
+      if (vsIdx < 0) return;
+      const d = v.sx;
+      const c = d.ceremony!;
+      list.push({
+        key: c.key,
+        vsIdx,
+        eid: this.eid(v),
+        disciple: { ...d, s: [...d.s], eq: { ...d.eq } },
+        name: d.name || `ศิษย์ #${this.eid(v)}`,
+        mode: c.mode,
+        targetLn: c.targetLn,
+        oldLn: c.oldLn,
+        phase: c.phase,
+        remSec: Math.max(0, c.remSec),
+        totalSec: Math.max(1, c.totalSec),
+        queueCount: 1,
+      });
+    };
+
+    if (this.ceremonyActiveV) pushV(this.ceremonyActiveV);
+    for (const qv of this.ceremonyQueue) pushV(qv);
+    for (const wv of this.world.vs) pushV(wv);
+
+    const total = list.length;
+    for (const item of list) item.queueCount = total;
+    return list;
+  }
+
+  private enqueueLineageCeremony(v: VillagerEntity): void {
+    if (!this.ceremonyQueue.includes(v) && this.ceremonyActiveV !== v) {
+      this.ceremonyQueue.push(v);
+    }
+    this.world.abortDiscipleWork(v);
+    v.tr = null;
+    v.task = null;
+    v.pk = null;
+    v.fe = null;
+    v.zt = null;
+    v.zp = null;
+    if (v.br) this.world.brEnd(v);
+    if (v.sx && (v.hold || v.sx.st === 'raid')) {
+      const spots = this.getHallFrontSpots();
+      v.hold = 0;
+      v.raidWarp = null;
+      v.retWarp = null;
+      v.riftExit = null;
+      this.disposeKr(v);
+      v.m.visible = true;
+      v.sx.st = 'home';
+      v.sx.out = 0;
+      v.sx.isl = -1;
+      v.m.position.set(spots.disciple.x, 0, spots.disciple.z);
+    }
+  }
+
+  private ensureCeremonyFx(): THREE.Group {
+    if (this.ceremonyFx) return this.ceremonyFx;
+    const g = new THREE.Group();
+    const outerRing = this.world.fx.sparkRing(g, 0.04, 0.92, 0xffd23a);
+    const innerRing = this.world.fx.sparkRing(g, 0.06, 0.56, 0x6ef2dc);
+
+    const beamGeo = gCyl(0.46, 0.62, 2.8, 12);
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xffdf80,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const beam = new THREE.Mesh(beamGeo, beamMat);
+    beam.position.set(0, 1.4, 0);
+    g.add(beam);
+
+    const orbs: THREE.Mesh[] = [];
+    for (let k = 0; k < 6; k++) {
+      const cHex = LN[k]?.c ?? 0xffd23a;
+      const orb = mkMesh(
+        gOcta(0.085, 0),
+        cHex,
+        Math.cos((k / 6) * Math.PI * 2) * 0.72,
+        0.55,
+        Math.sin((k / 6) * Math.PI * 2) * 0.72,
+        g,
+        cHex,
+        { emissiveIntensity: 1.0, roughness: 0.2, tex: 'none', unique: true }
+      );
+      orb.castShadow = false;
+      orbs.push(orb);
+    }
+
+    g.userData = { outerRing, innerRing, beam, beamMat, orbs };
+    g.visible = false;
+    this.scene.add(g);
+    this.ceremonyFx = g;
+    return g;
+  }
+
+  private hideCeremonyFx(): void {
+    if (this.ceremonyFx) this.ceremonyFx.visible = false;
+  }
+
+  private completeLineageCeremony(v: VillagerEntity): void {
+    const d = v.sx;
+    const c = d?.ceremony;
+    if (!d || !c) return;
+
+    const targetLn = Math.max(0, Math.min(5, c.targetLn));
+    const oldLn = c.oldLn;
+    const mode = c.mode;
+    let stashedWeaponName = c.stashedWeaponName;
+
+    d.ceremony = null;
+    if (this.ceremonyActiveV === v) this.ceremonyActiveV = null;
+    this.ceremonyQueue = this.ceremonyQueue.filter((q) => q !== v);
+    this.hideCeremonyFx();
+
+    if (mode === 'awaken') {
+      d.ln = targetLn;
+      adaptDiscipleGearToLineage(d);
+      if (d.rt) {
+        d.rt.dst = null;
+        if (targetLn === 5) {
+          d.rt.ph = 1;
+          d.rt.t = rnd(60, 85);
+          d.rt.workMode = 'work';
+          d.rt.workT = rnd(45, 65);
+        } else {
+          d.rt.workMode = undefined;
+          d.rt.workT = undefined;
+        }
+      }
+      v.tr = null;
+      if (targetLn !== 5) this.world.abortDiscipleWork(v);
+      d.hp = this.maxHpOf(d);
+    } else {
+      const oldMaxHp = Math.max(1, this.maxHpOf(d));
+      const hpRatio = Math.max(0.1, Math.min(1, d.hp / oldMaxHp));
+      d.ln = targetLn;
+      d.s = this.computeBalancedLineageStats(d.lv, d.t || 0, targetLn);
+      const inv = (this.st.eqInv = this.st.eqInv || []);
+      const { stashedWeapon } = adaptGearOnLineageSwitch(d, inv);
+      if (stashedWeapon) stashedWeaponName = stashedWeapon.name;
+      const newMaxHp = Math.max(1, this.maxHpOf(d));
+      d.hp = hpRatio >= 0.99 ? newMaxHp : Math.max(1, Math.min(newMaxHp, Math.round(hpRatio * newMaxHp)));
+      if (v.skCds) v.skCds = [0, 0, 0, 0];
+      if (d.rt) {
+        d.rt.dst = null;
+        d.rt.ph = 1;
+        d.rt.t = rnd(50, 80);
+        if (targetLn === 5) {
+          d.rt.workMode = 'work';
+          d.rt.workT = rnd(45, 65);
+        } else {
+          d.rt.workMode = undefined;
+          d.rt.workT = undefined;
+        }
+      }
+    }
+
+    v.zt = null;
+    v.zp = null;
+    v.sh = 2.8;
+    v.fa = null;
+
+    this.orb(v);
+    this.syncDiscipleHouse(v, true);
+    const fxCol = LN[targetLn].c;
+    this.world.fx.altar(v.m.position.x, v.m.position.z, fxCol);
+    this.world.fx.wave(v.m.position.x, v.m.position.z, fxCol, 2.2);
+    this.world.fx.burst(v.m.position.x, 0.9, v.m.position.z, fxCol, 18, 2.0, 0.08);
+    this.cb.sfx('awaken');
+    this.mNext('raise');
+
+    const dispName = d.name || `ศิษย์ #${this.eid(v)}`;
+    const lnName = LN[targetLn].n;
+    this.cb.pop(v.m.position.x, v.m.position.z, `${LN[targetLn].i} ${lnName}!`);
+    if (mode === 'awaken') {
+      this.cb.toast(`✨ ${dispName} เสร็จพิธีปลุกพลังที่หน้าสำนัก: ${LN[targetLn].i} ${lnName}!`);
+      this.cb.tk(`✨ ${dispName} สำเร็จพิธีปลุกพลังเป็น ${LN[targetLn].i} ${lnName}!`, -1);
+    } else {
+      const vaultNote = stashedWeaponName ? ` · เก็บ ${stashedWeaponName} เข้าคลังแล้ว` : '';
+      this.cb.toast(`🔄 ${dispName} เสร็จพิธีเปลี่ยนสายที่หน้าสำนัก: ${LN[targetLn].i} ${lnName}${vaultNote}`);
+      this.cb.tk(`🔄 ${dispName} สำเร็จพิธีเปลี่ยนสายเป็น ${LN[targetLn].i} ${lnName}!`, -1);
+    }
+
+    const vsIdx = this.world.vs.indexOf(v);
+    if (vsIdx >= 0 && this.cb.getRun()) {
+      this.cb.onLineageAwakened?.({
+        key: `${c.key}-done`,
+        vsIdx,
+        eid: this.eid(v),
+        disciple: { ...d, s: [...d.s], eq: { ...d.eq } },
+        lineageIdx: targetLn,
+        mode,
+        oldLn,
+        stashedWeaponName,
+      });
+    }
+    this.cb.onUiSync();
+  }
+
+  private stepLineageCeremony(dt: number): void {
+    // Re-enqueue any disciples whose saved ceremony is still pending
+    for (const v of this.world.vs) {
+      if (!v.wk && v.sx?.ceremony && v !== this.ceremonyActiveV && !this.ceremonyQueue.includes(v)) {
+        this.ceremonyQueue.push(v);
+      }
+    }
+
+    // Drop invalid active ceremony
+    if (this.ceremonyActiveV && (this.ceremonyActiveV.wk || !this.ceremonyActiveV.sx?.ceremony)) {
+      this.ceremonyActiveV = null;
+      this.hideCeremonyFx();
+    }
+
+    // Promote next disciple from queue if none active
+    while (!this.ceremonyActiveV && this.ceremonyQueue.length > 0) {
+      const next = this.ceremonyQueue.shift()!;
+      if (!next.wk && next.sx?.ceremony && this.world.vs.includes(next)) {
+        this.ceremonyActiveV = next;
+        this.enqueueLineageCeremony(next);
+        this.ceremonyQueue = this.ceremonyQueue.filter((q) => q !== next);
+        this.MP.s = 'ceremony_walk';
+        this.MP.t = 0;
+        this.MP.d = 999;
+        this.MP.fx = 0;
+        this.MP.bt = 0;
+        this.cb.pop(
+          next.m.position.x,
+          next.m.position.z,
+          '🙏 กำลังเดินไปหน้าสำนักรับพิธีเลือกสาย'
+        );
+      }
+    }
+
+    const v = this.ceremonyActiveV;
+    const d = v?.sx;
+    const c = d?.ceremony;
+    if (!v || !d || !c) {
+      this.hideCeremonyFx();
+      if (this.MP.s === 'ceremony_walk' || this.MP.s === 'ceremony') {
+        this.mNext('idle');
+      }
+      return;
+    }
+
+    const spots = this.getHallFrontSpots();
+    const discPos = v.m.position;
+    const mPos = this.MP;
+
+    if (c.phase === 'walk') {
+      this.MP.s = 'ceremony_walk';
+      this.MP.gx = spots.master.x;
+      this.MP.gz = spots.master.z;
+      this.MP.d = 999;
+
+      v.zt = { x: spots.disciple.x, z: spots.disciple.z };
+      v.zp = null;
+      c.walkT = (c.walkT || 0) + dt;
+
+      const dDist = Math.hypot(spots.disciple.x - discPos.x, spots.disciple.z - discPos.z);
+      const mDist = Math.hypot(spots.master.x - mPos.x, spots.master.z - mPos.z);
+
+      // Gentle failsafe after 11s so ceremony never stalls behind obstacles
+      if (c.walkT >= 11 && (dDist > 0.36 || mDist > 0.36)) {
+        if (dDist > 0.36) {
+          this.world.fx.burst(discPos.x, 0.5, discPos.z, 0x9fe8ff, 6, 1.2, 0.06);
+          discPos.set(spots.disciple.x, 0, spots.disciple.z);
+          this.world.fx.burst(discPos.x, 0.5, discPos.z, 0x9fe8ff, 6, 1.2, 0.06);
+        }
+        if (mDist > 0.36) {
+          mPos.x = spots.master.x;
+          mPos.z = spots.master.z;
+          this.MA.grp.position.set(mPos.x, 0, mPos.z);
+        }
+      }
+
+      if (
+        (dDist <= 0.38 && mDist <= 0.38) ||
+        c.walkT >= 11.2
+      ) {
+        c.phase = 'ritual';
+        c.milestone = 0;
+        c.fxT = 0;
+        this.MP.s = 'ceremony';
+        this.MP.t = 0;
+        this.MP.d = 999;
+        this.MP.vx = 0;
+        this.MP.vz = 0;
+        this.world.fx.wave(spots.disciple.x, spots.disciple.z, 0xffd23a, 1.6);
+        this.cb.pop(spots.master.x, spots.master.z, '☯️ เริ่มพิธีเลือกสายพลัง (1 นาที)');
+        this.cb.sfx('ui', spots.center.x, spots.center.z);
+        this.cb.onUiSync();
+      }
+      this.hideCeremonyFx();
+      return;
+    }
+
+    // Phase: ritual (60s exact real-time countdown)
+    this.MP.s = 'ceremony';
+    this.MP.d = 999;
+    this.MP.gx = spots.master.x;
+    this.MP.gz = spots.master.z;
+    this.MP.vx *= Math.exp(-10 * dt);
+    this.MP.vz *= Math.exp(-10 * dt);
+    // Keep disciple neatly at ceremony spot facing Master
+    discPos.x += (spots.disciple.x - discPos.x) * Math.min(1, dt * 6);
+    discPos.z += (spots.disciple.z - discPos.z) * Math.min(1, dt * 6);
+    v.zt = { x: spots.disciple.x, z: spots.disciple.z };
+    turn(v.m, Math.atan2(this.MP.x - discPos.x, this.MP.z - discPos.z), dt * 8);
+    turn(this.MA.grp, Math.atan2(discPos.x - this.MP.x, discPos.z - this.MP.z), dt * 8);
+
+    c.remSec = Math.max(0, c.remSec - dt);
+    const prog = Math.max(0, Math.min(1, 1 - c.remSec / Math.max(1, c.totalSec)));
+    const fxCol = LN[c.targetLn]?.c ?? 0xffd23a;
+
+    // Gentle bowing / qi meditation posture for disciple
+    const nod = Math.sin(this.frTime * 2.6) * 0.08;
+    const kneel = prog > 0.12 && prog < 0.9 ? 1 : 0;
+    v.zp = {
+      a0: -0.92 + nod * 0.8,
+      a1: -0.92 + nod * 0.8,
+      az0: 0.28,
+      az1: -0.28,
+      ln: 0.18 + kneel * 0.1 + nod * 0.4,
+      tw: Math.sin(this.frTime * 1.4) * 0.05,
+    };
+
+    // Update rotating 3D ritual circle & 6 orbiting lineage orbs
+    const fxG = this.ensureCeremonyFx();
+    fxG.visible = this.cb.getRun();
+    fxG.position.set(discPos.x, 0, discPos.z);
+    const spinSpd = 0.8 + prog * 3.8;
+    fxG.rotation.y += dt * spinSpd;
+    const ud = fxG.userData as {
+      outerRing: THREE.Mesh;
+      innerRing: THREE.Mesh;
+      beam: THREE.Mesh;
+      beamMat: THREE.MeshBasicMaterial;
+      orbs: THREE.Mesh[];
+    };
+    const finalReveal = c.remSec <= 10;
+    ud.innerRing.position.y = 0.1 + Math.sin(this.frTime * 2.6) * 0.08 + prog * 0.35;
+    ud.beamMat.color.setHex(finalReveal ? fxCol : 0xffdf80);
+    ud.beamMat.opacity = 0.08 + prog * 0.16 + (finalReveal ? Math.sin(this.frTime * 8) * 0.05 + 0.05 : 0);
+    ud.orbs.forEach((orb, idx) => {
+      const ang = (idx / 6) * Math.PI * 2;
+      const rad = finalReveal ? (idx === c.targetLn ? 0.38 : 0.92) : 0.72 - prog * 0.12;
+      orb.position.set(
+        Math.cos(ang) * rad,
+        0.5 + Math.sin(this.frTime * 3.2 + idx * 1.04) * 0.16 + (finalReveal && idx === c.targetLn ? 0.35 : 0),
+        Math.sin(ang) * rad
+      );
+      const s = finalReveal ? (idx === c.targetLn ? 1.55 : 0.6) : 1.0;
+      orb.scale.setScalar(s);
+    });
+
+    // Periodic ambient qi pulses & milestone waves
+    c.fxT = (c.fxT || 0) + dt;
+    if (c.fxT >= 2.2) {
+      c.fxT = 0;
+      if (!this.FAR) {
+        this.world.fx.burst(discPos.x, 0.45, discPos.z, finalReveal ? fxCol : 0xffdf80, 3, 0.9, 0.055);
+      }
+    }
+    const nextMs = prog >= 0.75 ? 3 : prog >= 0.5 ? 2 : prog >= 0.25 ? 1 : 0;
+    if (nextMs > (c.milestone || 0)) {
+      c.milestone = nextMs;
+      const msCol = nextMs === 3 ? fxCol : 0xffd23a;
+      this.world.fx.wave(discPos.x, discPos.z, msCol, 1.8);
+      this.world.fx.burst(discPos.x, 0.65, discPos.z, msCol, 10, 1.4, 0.065);
+    }
+
+    if (this.frTime - this.ceremonyLastUiEmit >= 0.45) {
+      this.ceremonyLastUiEmit = this.frTime;
+      this.cb.onUiSync();
+    }
+
+    if (c.remSec <= 0) {
+      this.completeLineageCeremony(v);
+    }
+  }
+
   public autoAwakenDiscipleLineage(v: VillagerEntity): boolean {
     const d = v.sx;
-    if (!d || d.lv < 10 || d.ln >= 0) return false;
-    const awakened = this.world.vs.filter((u) => !u.wk && u.sx && u.sx.ln >= 0);
-    const stewards = awakened.filter((u) => u.sx!.ln === 5).length;
+    if (!d || d.lv < 10 || d.ln >= 0 || d.ceremony) return false;
+    const awakened = this.world.vs.filter((u) => !u.wk && u.sx && (u.sx.ln >= 0 || u.sx.ceremony));
+    const stewards = awakened.filter((u) => u.sx!.ln === 5 || u.sx!.ceremony?.targetLn === 5).length;
     let nextLn: 0 | 1 | 2 | 3 | 4 | 5;
     if (awakened.length === 0 || stewards >= 3) {
       nextLn = Math.floor(Math.random() * 5) as 0 | 1 | 2 | 3 | 4;
@@ -574,51 +1016,25 @@ export class SectSystem {
       else stewardChance = 0.18;
       nextLn = Math.random() < stewardChance ? 5 : (Math.floor(Math.random() * 5) as 0 | 1 | 2 | 3 | 4);
     }
-    d.ln = nextLn;
-    adaptDiscipleGearToLineage(d);
-    if (d.rt) {
-      d.rt.dst = null;
-      if (nextLn === 5) {
-        d.rt.ph = 1;
-        d.rt.t = rnd(60, 85);
-        d.rt.workMode = 'work';
-        d.rt.workT = rnd(45, 65);
-      } else {
-        d.rt.workMode = undefined;
-        d.rt.workT = undefined;
-      }
-    }
-    v.tr = null;
-    if (nextLn !== 5) {
-      this.world.abortDiscipleWork(v);
-    }
-    d.hp = this.maxHpOf(d);
-    this.orb(v);
-    this.syncDiscipleHouse(v, true);
-    this.world.fx.altar(v.m.position.x, v.m.position.z, LN[nextLn].c);
-    v.sh = 3;
-    v.fa = null;
+
+    d.ceremony = {
+      key: `${this.eid(v)}-${nextLn}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      mode: 'awaken',
+      targetLn: nextLn,
+      oldLn: -1,
+      remSec: LINEAGE_CEREMONY_DURATION_SEC,
+      totalSec: LINEAGE_CEREMONY_DURATION_SEC,
+      phase: 'walk',
+      walkT: 0,
+      milestone: 0,
+      fxT: 0,
+    };
+    this.enqueueLineageCeremony(v);
     const dispName = d.name || `ศิษย์ #${this.eid(v)}`;
-    this.cb.pop(v.m.position.x, v.m.position.z, `${LN[nextLn].i} ${LN[nextLn].n}!`);
-    if (nextLn === 5) {
-      this.cb.toast(`🔧 ${dispName} ถึง Lv.10 ปลุกสายพลัง: ${LN[nextLn].n}! (ช่วยบำรุงสำนัก & ออกรบด้วยหุ่นกลและเครื่องยิงโบราณ!)`);
-      this.cb.tk(`🔧 ${dispName} ปลุกสาย${LN[nextLn].n.replace('สาย', '')} — ทั้งบำรุงสำนัก & ยิงถล่มเกาะอสูร!`, -1);
-    } else {
-      this.cb.toast(`✨ ${dispName} ถึง Lv.10 ปลุกพลังอัตโนมัติ: ${LN[nextLn].n}!`);
-      this.cb.tk(`✨ ${dispName} ปลุกพลังอัตโนมัติ: ${LN[nextLn].n}!`, -1);
-    }
-    this.cb.sfx('awaken');
-    this.mNext('raise');
-    const vsIdx = this.world.vs.indexOf(v);
-    if (vsIdx >= 0 && this.cb.getRun()) {
-      this.cb.onLineageAwakened?.({
-        key: `${this.eid(v)}-${nextLn}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        vsIdx,
-        eid: this.eid(v),
-        disciple: { ...d, s: [...d.s], eq: { ...d.eq } },
-        lineageIdx: nextLn,
-      });
-    }
+    this.cb.toast(`☯️ ${dispName} ถึง Lv.10! กำลังเดินไปหน้าสำนักให้อาจารย์ทำพิธีเลือกสาย (1 นาที)`);
+    this.cb.tk(`☯️ ${dispName} เข้าคิวพิธีเลือกสายพลังที่หน้าสำนัก (1 นาที)`, -1);
+    this.cb.sfx('ui');
+    this.cb.onUiSync();
     return true;
   }
 
@@ -669,7 +1085,7 @@ export class SectSystem {
     if (newLn != null && (!Number.isInteger(newLn) || newLn < 0 || newLn > 5 || newLn === d.ln)) {
       return { ok: false, reason: 'กรุณาเลือกสายพลังใหม่ที่ต่างจากสายเดิม' };
     }
-    if (d.st === 'raid' || v.hold || v.retWarp || v.riftExit) {
+    if (d.st === 'raid' || v.hold || v.raidWarp || v.retWarp || v.riftExit) {
       return { ok: false, reason: 'ต้องรอให้ศิษย์กลับจากเกาะอสูรมาที่สำนักก่อน' };
     }
     if (d.ko) {
@@ -680,6 +1096,9 @@ export class SectSystem {
     }
     if (d.as) {
       return { ok: false, reason: 'ศิษย์กำลังจุติสู่สุสานเซียน' };
+    }
+    if (d.ceremony) {
+      return { ok: false, reason: 'ศิษย์กำลังเข้าพิธีเลือกสายพลังอยู่ที่หน้าสำนัก' };
     }
     if (this.isDiscipleOnboarding(d)) {
       return { ok: false, reason: 'รอให้ศิษย์สร้างเรือนพักเริ่มต้นเสร็จก่อน' };
@@ -743,49 +1162,30 @@ export class SectSystem {
     this.cb.addGems(-cost.gems);
     this.st.es = Math.max(0, this.st.es - cost.es);
 
-    const oldMaxHp = Math.max(1, this.maxHpOf(d));
-    const hpRatio = Math.max(0.1, Math.min(1, d.hp / oldMaxHp));
+    const preview = previewLineageSwitchGear(d, newLn);
+    d.ceremony = {
+      key: `${this.eid(v)}-sw-${newLn}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      mode: 'switch',
+      targetLn: newLn,
+      oldLn: d.ln,
+      remSec: LINEAGE_CEREMONY_DURATION_SEC,
+      totalSec: LINEAGE_CEREMONY_DURATION_SEC,
+      phase: 'walk',
+      walkT: 0,
+      milestone: 0,
+      fxT: 0,
+      stashedWeaponName: preview.stashedWeapon?.name,
+    };
 
-    d.ln = newLn;
-    d.s = this.computeBalancedLineageStats(d.lv, d.t || 0, newLn);
-    const inv = (this.st.eqInv = this.st.eqInv || []);
-    const { stashedWeapon } = adaptGearOnLineageSwitch(d, inv);
-
-    const newMaxHp = Math.max(1, this.maxHpOf(d));
-    d.hp = hpRatio >= 0.99 ? newMaxHp : Math.max(1, Math.min(newMaxHp, Math.round(hpRatio * newMaxHp)));
-
-    this.world.abortDiscipleWork(v);
-    v.tr = null;
-    v.fa = null;
-    v.sh = 2.8;
-    if (v.skCds) v.skCds = [0, 0, 0, 0];
-    if (d.rt) {
-      d.rt.dst = null;
-      if (newLn === 5) {
-        d.rt.ph = 1;
-        d.rt.t = rnd(60, 85);
-        d.rt.workMode = 'work';
-        d.rt.workT = rnd(45, 65);
-      } else {
-        d.rt.ph = 1;
-        d.rt.t = rnd(50, 80);
-        d.rt.workMode = undefined;
-        d.rt.workT = undefined;
-      }
-    }
-
-    this.orb(v);
-    this.syncDiscipleHouse(v, true);
-    this.world.fx.altar(v.m.position.x, v.m.position.z, LN[newLn].c);
-    this.cb.sfx('awaken');
-    this.mNext('raise');
-
+    this.enqueueLineageCeremony(v);
     const dispName = d.name || `ศิษย์ #${this.eid(v)}`;
     const lnName = LN[newLn].n;
-    const vaultNote = stashedWeapon ? ` · เก็บ ${stashedWeapon.name} เข้าคลังแล้ว` : '';
-    this.cb.pop(v.m.position.x, v.m.position.z, `${LN[newLn].i} ${lnName}!`);
-    this.cb.toast(`🔄 ${dispName} เปลี่ยนเป็น ${LN[newLn].i} ${lnName} (ใช้ ${cost.gems}🪙 + ${cost.es}🔮)${vaultNote}`);
-    this.cb.tk(`🔄 ${dispName} เปลี่ยนสายพลังเป็น ${LN[newLn].i} ${lnName}!`, -1);
+    this.cb.pop(v.m.position.x, v.m.position.z, `☯️ ไปหน้าสำนักเปลี่ยนสาย`);
+    this.cb.toast(
+      `☯️ ${dispName} กำลังเดินไปหน้าสำนักให้อาจารย์ทำพิธีเปลี่ยนเป็น ${LN[newLn].i} ${lnName} (1 นาที · ใช้ ${cost.gems}🪙 + ${cost.es}🔮)`
+    );
+    this.cb.tk(`☯️ ${dispName} กำลังเข้าพิธีเปลี่ยนเป็น ${LN[newLn].i} ${lnName} หน้าสำนัก (1 นาที)`, -1);
+    this.cb.sfx('ui');
     this.cb.onUiSync();
     return true;
   }
@@ -905,6 +1305,8 @@ export class SectSystem {
       salute: 'กำลังสำรวมจิต',
       raise: 'กำลังส่งปราณช่วยศิษย์',
       cheer: 'กำลังยินดีกับชัยชนะ',
+      ceremony_walk: 'กำลังเดินไปหน้าสำนักทำพิธี',
+      ceremony: '☯️ กำลังทำพิธีเลือกสายพลัง',
       idle: 'กำลังยืนชมสำนัก',
     };
     return {
@@ -956,13 +1358,23 @@ export class SectSystem {
           : d.ko.ph === 1
           ? '🌀 กำลังนั่งร่ายเปิดรอยแยกมิติ'
           : '🌀 กำลังเข้าสู่รอยแยกมิติ';
+    } else if (v.raidWarp) {
+      activity =
+        v.raidWarp.t < v.raidWarp.du * 0.66
+          ? '🌀 กำลังเปิดรอยแยกสู่เกาะอสูร'
+          : '🌀 กำลังก้าวเข้าสู่รอยแยกมิติ';
     } else if (v.retWarp) {
       activity =
         v.retWarp.t < v.retWarp.du * 0.68
           ? '🌀 กำลังนั่งร่ายเปิดรอยแยกมิติ'
           : '🌀 กำลังเข้าสู่รอยแยกมิติ';
     }
-    else if (d.dao) activity = 'กำลังตรัสรู้เต๋า';
+    else if (d.ceremony) {
+      activity =
+        d.ceremony.phase === 'walk'
+          ? 'เป้าหมาย: เดินไปหน้าสำนักทำพิธี'
+          : `☯️ กำลังเข้าพิธีเลือกสาย (${Math.max(1, Math.ceil(d.ceremony.remSec))}วิ)`;
+    } else if (d.dao) activity = 'กำลังตรัสรู้เต๋า';
     else if (d.as) activity = d.as.ph === 0 ? 'กำลังเดินสู่สุสาน' : d.as.ph === 1 ? 'กำลังประสานมือจุติ' : 'กำลังขึ้นสู่สุสานเซียน';
     else if (d.st === 'raid' && v.hold) {
       if (v.rsT && this.frTime - v.rsT.k < 0.35) activity = 'กำลังวิ่งช่วยสหาย';
@@ -1163,7 +1575,9 @@ export class SectSystem {
     if ((v.drop || 0) > 0) popKey = 'drop';
     else if (v.riftExit) popKey = 'rift_exit';
     else if (d.ko && typeof d.ko === 'object') popKey = `ko_${d.ko.ph}`;
+    else if (v.raidWarp) popKey = 'raid_warp';
     else if (v.retWarp) popKey = 'ret_warp';
+    else if (d.ceremony) popKey = `ceremony_${d.ceremony.phase}`;
     else if (d.dao) popKey = 'dao';
     else if (d.as) popKey = `as_${d.as.ph}`;
     else if (this.isDiscipleOnboarding(d)) {
@@ -1244,6 +1658,14 @@ export class SectSystem {
           color: '#b4f0ff',
         };
       }
+    } else if (v.raidWarp) {
+      const isEntering = v.raidWarp.t >= v.raidWarp.du * 0.66;
+      progress = {
+        pct: Math.round(Math.max(0, Math.min(1, v.raidWarp.t / Math.max(0.1, v.raidWarp.du))) * 100),
+        remSec: Math.max(0, v.raidWarp.du - v.raidWarp.t),
+        label: isEntering ? 'เข้าสู่รอยแยกมิติ' : 'เปิดรอยแยกสู่เกาะอสูร',
+        color: '#88e6ff',
+      };
     } else if (v.retWarp) {
       const isEntering = v.retWarp.t >= v.retWarp.du * 0.68;
       progress = {
@@ -1251,6 +1673,14 @@ export class SectSystem {
         remSec: Math.max(0, v.retWarp.du - v.retWarp.t),
         label: isEntering ? 'เข้าสู่รอยแยกมิติ' : 'เปิดรอยแยกมิติ',
         color: '#88e6ff',
+      };
+    } else if (d.ceremony && d.ceremony.phase === 'ritual') {
+      const total = Math.max(1, d.ceremony.totalSec);
+      progress = {
+        pct: Math.round(Math.max(0, Math.min(1, (total - d.ceremony.remSec) / total)) * 100),
+        remSec: Math.max(0, d.ceremony.remSec),
+        label: 'พิธีเลือกสาย',
+        color: '#ffe08a',
       };
     } else if (d.dao) {
       progress = {
@@ -5171,7 +5601,9 @@ export class SectSystem {
         greetV = u;
       }
     }
-    if (greetV && s !== 'raise' && s !== 'cheer') {
+    if (s === 'ceremony_walk' || s === 'ceremony') {
+      p.d = Math.max(p.d, t + 10);
+    } else if (greetV && s !== 'raise' && s !== 'cheer') {
       if (s !== 'greet') {
         this.mNext('greet');
         return;
@@ -5249,7 +5681,24 @@ export class SectSystem {
           this.world.fx.burst(p.x, 1.4, p.z, [0xffd23a, 0xff6a6a, 0x6ad0ff][(Math.random() * 3) | 0], 2, 1.6, 0.07);
         }
       }
-    } else if (s === 'walk') {
+    } else if (s === 'ceremony') {
+      // Solemn Elder Master lineage selection ceremony: raised blessing palm pulsing qi rhythmically
+      const wave = Math.sin(t * 2.1);
+      o.a0 = -2.05 + wave * 0.24;
+      o.a1 = -0.34 + Math.cos(t * 1.4) * 0.08;
+      o.wr = 0.26;
+      o.az0 = -0.22;
+      o.az1 = 0.18;
+      o.ay0 = -0.18;
+      o.ln = 0.06 + wave * 0.06;
+      o.tw = Math.sin(t * 1.1) * 0.09;
+      if ((p.bt -= dt) <= 0) {
+        p.bt = 2.2;
+        if (!this.FAR) {
+          this.world.fx.burst(p.x, 1.18, p.z, 0xffe08a, 3, 0.8, 0.055);
+        }
+      }
+    } else if (s === 'walk' || s === 'ceremony_walk') {
       let dx = p.gx - p.x;
       let dz = p.gz - p.z;
       let d = Math.hypot(dx, dz);
@@ -5350,7 +5799,7 @@ export class SectSystem {
       }
     }
 
-    if (s !== 'walk' || fin) {
+    if ((s !== 'walk' && s !== 'ceremony_walk') || fin) {
       if (p.ghost && p.ghost > 0) {
         p.ghost = Math.max(0, p.ghost - dt);
         if (p.ghost <= 0) p.landT = 0.28;
@@ -5361,7 +5810,7 @@ export class SectSystem {
     }
 
     const spd = Math.hypot(p.vx, p.vz);
-    const tgtWb = s === 'walk' && !fin ? Math.min(1, spd / 0.24) : 0;
+    const tgtWb = (s === 'walk' || s === 'ceremony_walk') && !fin ? Math.min(1, spd / 0.24) : 0;
     p.wb += (tgtWb - p.wb) * Math.min(1, dt * 6.5);
     if (p.wb > 0.02) {
       // Footstep cadence locked smoothly to ground speed for zero foot-sliding
@@ -5380,7 +5829,7 @@ export class SectSystem {
       o.y = lerp(o.y, Math.abs(Math.cos(p.wph)) * 0.022, p.wb);
     }
 
-    if (s !== 'walk' && t >= p.d) fin = true;
+    if (s !== 'walk' && s !== 'ceremony_walk' && s !== 'ceremony' && t >= p.d) fin = true;
     if (s === 'walk' && t > p.d) fin = true;
     if (this.MA.sw) this.MA.sw.visible = true;
     if (this.MA.bar) this.MA.bar.visible = false;
@@ -5424,7 +5873,7 @@ export class SectSystem {
       ma.cpk = (ma.cpk || 0) + (tgtCp - (ma.cpk || 0)) * Math.min(1, dt * 8);
       this.MA.cp.rotation.x = 0.1 + ma.cpk + Math.sin(k * (p.wb > 0.2 ? 5.2 : 1.6)) * (p.wb > 0.2 ? 0.04 : 0.015);
     }
-    if (s !== 'walk') {
+    if (s !== 'walk' && s !== 'ceremony_walk') {
       g.position.set(p.x, 0, p.z);
       this.world.sepPoint(g.position, 0.14, false);
       p.x = g.position.x;
@@ -5592,6 +6041,96 @@ export class SectSystem {
 
   private koWarp(v: VillagerEntity): void {
     this.spawnSectRiftReturn(v, 'heal');
+  }
+
+  private spawnRaidRiftArrival(v: VillagerEntity, targetIsl: number): void {
+    const d = v.sx!;
+    const islIdx = Math.max(0, Math.min(this.IS.length - 1, targetIsl));
+    const o = this.IS[islIdx].p;
+    this.disposeKr(v);
+    v.raidWarp = null;
+    v.retWarp = null;
+    d.st = 'raid';
+    d.out = 1;
+    d.isl = islIdx;
+    d.rt = null;
+    d.bf = null;
+    v.tr = null;
+    v.task = null;
+    v.pk = null;
+
+    // Pick a clear southern landing spot on the destination monster island
+    const baseAng = Math.PI * 0.5 + rnd(-0.65, 0.65);
+    const landR = rnd(2.1, 3.0);
+    let destX = o[0] + Math.cos(baseAng) * landR;
+    let destZ = o[2] + Math.sin(baseAng) * landR;
+    for (const col of this.mgHandle.colliders) {
+      const cdx = destX - col.x;
+      const cdz = destZ - col.z;
+      const cd = Math.hypot(cdx, cdz);
+      const minC = col.r + 0.42;
+      if (cd < minC) {
+        if (cd < 1e-4) destX = col.x + minC;
+        else {
+          destX = col.x + (cdx / cd) * minC;
+          destZ = col.z + (cdz / cd) * minC;
+        }
+      }
+    }
+    const ey = o[1];
+    const yaw = Math.atan2(o[0] - destX, o[2] - destZ);
+    const sx = destX - Math.sin(yaw) * 0.85;
+    const sz = destZ - Math.cos(yaw) * 0.85;
+    const col = d.ln < 0 ? 0x6ce8ff : LN[d.ln].c;
+
+    if (this.v === 1) {
+      this.world.fx.dimensionalRift(sx, ey + 0.78, sz, yaw, col, 1.9, 0.96, 0.08);
+      this.cb.sfx('warp', sx, sz, { vol: 0.65 });
+    }
+    v.hold = 1;
+    v.m.visible = false;
+    v.m.position.set(sx, ey, sz);
+    v.tx = destX;
+    v.tz = destZ;
+    v.riftExit = {
+      t: 0,
+      du: 1.02,
+      sx,
+      sz,
+      ex: destX,
+      ez: destZ,
+      ey,
+      isl: islIdx,
+      yaw,
+      col,
+      destSt: 'raid',
+      popLabel: '🌀 ออกจากรอยแยกมิติ',
+    };
+  }
+
+  private cancelRaidWarpOnSect(v: VillagerEntity): void {
+    this.disposeKr(v);
+    v.raidWarp = null;
+    v.hold = 0;
+    v.m.visible = true;
+    const a = v.av2;
+    if (a) {
+      a.grp.scale.setScalar(0.37);
+      if (a.lod) a.lod.scale.setScalar(0.76);
+      if (a.body) {
+        a.body.rotation.set(0, 0, 0);
+        a.body.position.y = 0;
+      }
+      a.leg[0].rotation.set(0, 0, 0);
+      a.leg[1].rotation.set(0, 0, 0);
+      a.arm[0].rotation.set(0, 0, 0);
+      a.arm[1].rotation.set(0, 0, 0);
+      if (a.blob) {
+        a.blob.position.y = 0.014;
+        a.blob.scale.setScalar(0.84);
+      }
+      a.pz = undefined;
+    }
   }
 
   private lodOf(a: AvatarRig, c: number): THREE.Group {
@@ -6109,6 +6648,7 @@ export class SectSystem {
   public inRt = (v: VillagerEntity): boolean => {
     const d = v.sx;
     if (!d) return false;
+    if (d.ceremony) return true;
     if (this.isDiscipleOnboarding(d)) return true;
     if (d.houseUp) return true;
     if (d.ln >= 0 && d.ln !== 5) {
@@ -6804,6 +7344,7 @@ export class SectSystem {
     const s_ = c.ds;
     if (s_) setTimeout(() => this.scene.remove(s_), 2500);
     this.disposeKr(c);
+    c.raidWarp = null;
     c.retWarp = null;
     c.riftExit = null;
     if (c.av2) {
@@ -6848,13 +7389,14 @@ export class SectSystem {
       return 0;
     }
     const d = c.sx;
-    if (d.st === 'raid' || c.hold || c.retWarp || c.riftExit) {
+    if (d.st === 'raid' || c.hold || c.raidWarp || c.retWarp || c.riftExit) {
       d.st = 'home';
       d.isl = -1;
       d.out = 0;
       d.rt = null;
       d.bf = null;
       c.hold = 0;
+      c.raidWarp = null;
       c.retWarp = null;
       c.riftExit = null;
       c.m.visible = true;
@@ -6992,6 +7534,19 @@ export class SectSystem {
     if (!d) return;
     v._personalGather = null;
     v._personalGatherBack = null;
+    if (d.ceremony) {
+      v.tr = null;
+      v.task = null;
+      v.pk = null;
+      fzDrop(v);
+      if (v.br) this.world.brEnd(v);
+      v.brT = v.pkT = 3;
+      if (v !== this.ceremonyActiveV) {
+        const spots = this.getHallFrontSpots();
+        v.zt = { x: spots.disciple.x, z: spots.disciple.z };
+      }
+      return;
+    }
     if (d.st === 'home' && !d.dao && !d.as && !d.ko && this.isDiscipleOnboarding(d)) {
       v.tr = null;
       v.task = null;
@@ -8143,13 +8698,15 @@ export class SectSystem {
 
       const isOnboarding = this.isDiscipleOnboarding(d);
       const isHouseUpgrading = !!d.houseUp;
-      if (d.st !== 'raid' && !d.as && !d.dao && !isOnboarding && !isHouseUpgrading) this.rtTick(v, d, teaN);
+      const inCeremony = !!d.ceremony;
+      if (d.st !== 'raid' && !d.as && !d.dao && !isOnboarding && !isHouseUpgrading && !inCeremony) this.rtTick(v, d, teaN);
 
       let g = -1;
       if (
         this.st.raid &&
         !isOnboarding &&
         !isHouseUpgrading &&
+        !inCeremony &&
         !d.dao &&
         !d.as &&
         d.ln >= 0 &&
@@ -8173,15 +8730,44 @@ export class SectSystem {
       d.isl = g;
       if (d.st === 'raid' && !wantHealReturn) {
         this.world.abortDiscipleWork(v);
-        v.hold = 1;
-        v.m.visible = false;
-        v.tr = null;
-        v.zt = null;
-        v.zp = null;
-        d.out = 1;
+        if (v.m.position.z > -12) {
+          // On Sect Island: always warp through a dimensional rift instead of jumping across
+          if (!v.raidWarp) {
+            v.raidWarp = { isl: g, t: 0, du: 2.35 };
+            v.tr = null;
+            v.zt = null;
+            v.zp = null;
+            v.pk = null;
+            v.task = null;
+            if (v.br) this.world.brEnd(v);
+          } else {
+            v.raidWarp.isl = g;
+          }
+          v.hold = 1;
+          v.m.visible = false;
+          d.out = 1;
+        } else {
+          v.raidWarp = null;
+          v.hold = 1;
+          v.m.visible = false;
+          v.tr = null;
+          v.zt = null;
+          v.zp = null;
+          d.out = 1;
+        }
       } else if (was) {
         const destSt: 'home' | 'heal' = d.st === 'heal' || wantHealReturn ? 'heal' : 'home';
-        if (v.hold && prevIsl >= 0 && v.m.position.z < -12) {
+        if (v.raidWarp) {
+          this.cancelRaidWarpOnSect(v);
+          d.out = 0;
+          d.isl = -1;
+          d.st = destSt;
+          d.rt = null;
+          d.bf = null;
+          v.tr = null;
+          v.zt = null;
+          v.zp = null;
+        } else if (v.hold && prevIsl >= 0 && v.m.position.z < -12) {
           v.retWarp = { isl: prevIsl, t: 0, du: 3.1, destSt };
           d.out = 1;
           d.isl = prevIsl;
@@ -8692,8 +9278,14 @@ export class SectSystem {
     const pz = this.cb.getPaused();
     const main = this.cb.getMain();
 
-    this.hall.visible = this.MA.grp.visible = on;
-    this.towerPagoda.group.visible = on;
+    const showSect = on ? this.v === 0 : true;
+    const showMonster = on && this.v === 1;
+    const showArena = on && this.v === 2;
+
+    this.hall.visible = this.MA.grp.visible = showSect;
+    this.towerPagoda.group.visible = showArena;
+    this.mgHandle.group.visible = showMonster;
+    if (!showSect && this.ceremonyFx) this.ceremonyFx.visible = false;
     this.sg.visible = false;
     this.ml.visible = false;
     if (this.MA.g !== main) {
@@ -8701,26 +9293,46 @@ export class SectSystem {
       dressAvatar(this.MA);
     }
     const towerActive = this.towerRun.phase === 'fighting' || this.towerRun.phase === 'blessing';
-    const curTowerCfg = towerActive ? getTowerFloorConfig(this.towerRun.currentFloor) : null;
-    const realmColorHex = curTowerCfg ? parseInt(curTowerCfg.realm.color.slice(1), 16) : undefined;
-    this.towerPagoda.update(k, this.getTowerState().bestFloor, towerActive, realmColorHex);
+    if (showArena) {
+      const curTowerCfg = towerActive ? getTowerFloorConfig(this.towerRun.currentFloor) : null;
+      const realmColorHex = curTowerCfg ? parseInt(curTowerCfg.realm.color.slice(1), 16) : undefined;
+      this.towerPagoda.update(k, this.getTowerState().bestFloor, towerActive, realmColorHex);
+    }
     if (on && !pz) {
+      this.stepLineageCeremony(dt);
       this.masterAnim(dt, k);
       this.stepTowerRun(dt);
     }
-    this.updateTowerArenaVisuals(dt, k, on);
+    if (!showSect && this.ceremonyFx) this.ceremonyFx.visible = false;
+    this.updateTowerArenaVisuals(dt, k, showArena);
 
-    const furthestZ = Math.min(-48.5, ...this.IS.map((z) => z.p[2]));
-    this.mgHandle.updateMist(dt, k, this.st.un, furthestZ);
+    if (showMonster) {
+      let furthestZ = -48.5;
+      for (let zi = 0; zi < this.IS.length; zi++) {
+        const zp = this.IS[zi].p[2];
+        if (zp < furthestZ) furthestZ = zp;
+      }
+      this.mgHandle.updateMist(dt, k, this.st.un, furthestZ);
+    }
 
-    const zoneRaiders: VillagerEntity[][] = this.IS.map(() => []);
-    const zoneAllRaiders: VillagerEntity[][] = this.IS.map(() => []);
-    const zoneKoDisciples: VillagerEntity[][] = this.IS.map(() => []);
+    const nZones = this.IS.length;
+    while (this._zoneRaiders.length < nZones) this._zoneRaiders.push([]);
+    while (this._zoneAllRaiders.length < nZones) this._zoneAllRaiders.push([]);
+    while (this._zoneKoDisciples.length < nZones) this._zoneKoDisciples.push([]);
+    for (let zi = 0; zi < nZones; zi++) {
+      this._zoneRaiders[zi].length = 0;
+      this._zoneAllRaiders[zi].length = 0;
+      this._zoneKoDisciples[zi].length = 0;
+      this._zoneSlot[zi] = 0;
+    }
+    const zoneRaiders = this._zoneRaiders;
+    const zoneAllRaiders = this._zoneAllRaiders;
+    const zoneKoDisciples = this._zoneKoDisciples;
     for (const v of this.world.vs) {
       const d = v.sx;
-      if (!d || !v.hold || d.st !== 'raid' || v.av2?.lp || v.retWarp || v.riftExit) continue;
+      if (!d || !v.hold || d.st !== 'raid' || v.av2?.lp || v.raidWarp || v.retWarp || v.riftExit) continue;
       const zi = d.isl;
-      if (zi < 0 || zi >= this.IS.length) continue;
+      if (zi < 0 || zi >= nZones) continue;
       if (d.ko) {
         zoneKoDisciples[zi].push(v);
         continue;
@@ -8733,7 +9345,7 @@ export class SectSystem {
     }
 
     const islandCols = this.mgHandle.colliders;
-    const zoneSlot: number[] = Array(this.IS.length).fill(0);
+    const zoneSlot = this._zoneSlot;
     for (const v of this.world.vs) {
       if (!pz) {
         if (v.atkMove) {
@@ -8771,6 +9383,176 @@ export class SectSystem {
         a.chargeFxCd = 0;
         a.pendingCharge = false;
         this.koAnim(v, d, a, dt, k);
+        continue;
+      }
+      if (v.raidWarp && v.hold) {
+        const rw = v.raidWarp;
+        const p = v.m.position;
+        const i = this.world.vs.indexOf(v);
+        const col = d.ln < 0 ? 0x6ce8ff : LN[d.ln].c;
+        a.lp = null;
+        a.jumpT = 0;
+        a.swt = 0;
+        a.chargeHold = false;
+        a.chargeT = 0;
+        a.chargeDur = 0;
+        a.chargeFxCd = 0;
+        a.pendingCharge = false;
+        a.ed = null;
+        a.ld = 0;
+        v.m.visible = false;
+        if (a.bar) a.bar.visible = false;
+        if (a.sw) a.sw.visible = false;
+        if (a.tur) a.tur.visible = false;
+        if (a.carryGrp) a.carryGrp.visible = false;
+        this.toolOf(a, '');
+        if (!this.world.onLand(p.x, p.z) || p.z <= -11.5) {
+          const sp_ = this.world.spot();
+          p.set(sp_.x, 0, sp_.z);
+        }
+        const groundY = this.world.jy(p);
+        if (rw.enterX == null) {
+          p.y += (groundY - p.y) * Math.min(1, dt * 14);
+        }
+        if (rw.rx == null || rw.rz == null || rw.ryaw == null) {
+          let ryaw = Math.atan2(-p.x * 0.4, -p.z * 0.4 - 1.2);
+          let rx = p.x + Math.sin(ryaw) * 0.92;
+          let rz = p.z + Math.cos(ryaw) * 0.92;
+          if (!this.world.onLand(rx, rz) || this.world.onRiver(rx, rz, 0.1)) {
+            ryaw = Math.atan2(-p.x, -p.z);
+            rx = p.x + Math.sin(ryaw) * 0.92;
+            rz = p.z + Math.cos(ryaw) * 0.92;
+            if (!this.world.onLand(rx, rz)) {
+              rx = p.x;
+              rz = p.z;
+            }
+          }
+          rw.ryaw = ryaw;
+          rw.rx = rx;
+          rw.rz = rz;
+        }
+        let lg: THREE.Group | null = null;
+        if (this.FAR) {
+          a.grp.visible = false;
+          lg = this.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
+          lg.visible = true;
+          lg.position.copy(p);
+          lg.scale.setScalar(0.76);
+        } else {
+          if (a.lod) a.lod.visible = false;
+          a.grp.visible = true;
+          a.grp.position.copy(p);
+          a.grp.scale.setScalar(0.37);
+        }
+        if (a.blob) {
+          a.blob.position.y = 0.014;
+          a.blob.scale.setScalar(0.84);
+        }
+        if (!v.kr) {
+          const g = this.buildRiftChannelGroup(col);
+          this.scene.add(g);
+          v.kr = g;
+          if (this.v === 0) {
+            this.world.fx.wave(p.x, p.z, 0x7c3aed, 0.9, groundY + 0.05);
+            this.cb.sfx('warp', p.x, p.z, { vol: 0.6 });
+          }
+          if (!rw.popSent) {
+            rw.popSent = true;
+            this.cb.pop(p.x, p.z, '🌀 เปิดรอยแยกมิติสู่เกาะอสูร');
+          }
+        }
+        const g = v.kr;
+        const u = g.userData;
+        const channelEnd = rw.du * 0.66;
+        const ryaw = rw.ryaw;
+        const rwx = rw.rx;
+        const rwz = rw.rz;
+        if (rw.t < channelEnd) {
+          const chanFrac = Math.min(1, rw.t / Math.max(0.1, channelEnd));
+          const openFrac = 0.06 + 0.94 * Math.pow(chanFrac, 0.85);
+          const { sitIn, coilU } = this.poseRiftChannel(a, dt, k, i, chanFrac, false);
+          u.caster.position.set(p.x, groundY + 0.05, p.z);
+          u.caster.scale.setScalar((0.45 + 0.55 * sitIn) * (1 - coilU * 0.08 + 0.04 * Math.sin(k * 4.5 + i)));
+          (u.m1.material as THREE.MeshBasicMaterial).opacity = 0.56 * sitIn;
+          (u.m2.material as THREE.MeshBasicMaterial).opacity = 0.45 * sitIn;
+          u.rift.position.set(rwx, groundY + 0.78, rwz);
+          u.rift.rotation.y = ryaw;
+          this.world.fx.animateDimensionalRiftGroup(u.rift, dt, openFrac, 1);
+          turn(a.grp, ryaw, dt * 10);
+          if (this.v === 0 && !this.FAR && Math.random() < dt * (coilU > 0.2 ? 3 : 6.5)) {
+            const f = Math.random();
+            const hx = p.x + Math.sin(ryaw) * 0.24;
+            const hz = p.z + Math.cos(ryaw) * 0.24;
+            this.world.fx.burst(
+              hx + (rwx - hx) * f,
+              groundY + 0.42 + 0.36 * f,
+              hz + (rwz - hz) * f,
+              0x8b5cf6,
+              1,
+              0.55,
+              0.055
+            );
+          }
+        } else {
+          if (rw.enterX == null) {
+            rw.enterX = p.x;
+            rw.enterZ = p.z;
+          }
+          if (!rw.enterPopSent) {
+            rw.enterPopSent = true;
+            this.cb.pop(p.x, p.z, '🌀 เข้าสู่รอยแยกมิติ');
+          }
+          const enterFrac = Math.min(1, (rw.t - channelEnd) / Math.max(0.1, rw.du - channelEnd));
+          const pose = this.poseRiftEnter(a, dt, enterFrac);
+          p.x = rw.enterX + (rwx - rw.enterX) * pose.pathT;
+          p.z = (rw.enterZ ?? p.z) + (rwz - (rw.enterZ ?? p.z)) * pose.pathT;
+          const liftY = groundY + pose.liftOff;
+          if (this.FAR && lg) {
+            lg.position.set(p.x, liftY, p.z);
+            lg.scale.setScalar(0.76 * pose.scaleMul);
+          } else {
+            a.grp.position.set(p.x, liftY, p.z);
+            a.grp.scale.setScalar(0.37 * pose.scaleMul);
+            turn(a.grp, ryaw, dt * 14);
+          }
+          if (enterFrac >= 0.74 && !rw.swallowFx) {
+            rw.swallowFx = true;
+            if (this.v === 0) {
+              this.world.fx.wave(rwx, rwz, col, 0.9, groundY + 0.06);
+              this.world.fx.burst(rwx, groundY + 0.76, rwz, col, 8, 1.2, 0.06);
+            }
+          }
+          const cFade = Math.max(0, 1 - Math.max(0, (enterFrac - 0.32) / 0.52));
+          u.caster.scale.setScalar(Math.max(0.05, cFade * 0.96));
+          (u.m1.material as THREE.MeshBasicMaterial).opacity = 0.62 * cFade;
+          (u.m2.material as THREE.MeshBasicMaterial).opacity = 0.48 * cFade;
+          u.rift.position.set(rwx, groundY + 0.78, rwz);
+          u.rift.rotation.y = ryaw;
+          this.world.fx.animateDimensionalRiftGroup(u.rift, dt, 1.0, 1);
+        }
+        if (!pz) rw.t += dt;
+        if (rw.t >= rw.du) {
+          a.grp.scale.setScalar(0.37);
+          if (a.lod) a.lod.scale.setScalar(0.76);
+          if (a.body) {
+            a.body.rotation.set(0, 0, 0);
+            a.body.position.y = 0;
+          }
+          a.leg[0].rotation.set(0, 0, 0);
+          a.leg[1].rotation.set(0, 0, 0);
+          a.arm[0].rotation.set(0, 0, 0);
+          a.arm[1].rotation.set(0, 0, 0);
+          if (a.blob) {
+            a.blob.position.y = 0.014;
+            a.blob.scale.setScalar(0.84);
+          }
+          if (this.v === 0) {
+            this.world.fx.dimensionalRift(rwx, groundY + 0.78, rwz, ryaw, col, 1.15, 0.94, 1.0);
+            this.cb.sfx('warp', rwx, rwz, { vol: 0.72 });
+          }
+          a.pz = undefined;
+          this.spawnRaidRiftArrival(v, rw.isl);
+        }
         continue;
       }
       if (v.retWarp && v.hold) {
@@ -8943,6 +9725,7 @@ export class SectSystem {
           const c = Math.max(0, Math.min(1, x));
           return c * c * (3 - 2 * c);
         };
+        const baseY = re.ey ?? 0;
         const u = Math.min(1, re.t / Math.max(0.1, re.du));
         const emergeU = Math.max(0, Math.min(1, (u - 0.18) / 0.44));
         const landU = Math.max(0, Math.min(1, (u - 0.62) / 0.38));
@@ -8950,15 +9733,17 @@ export class SectSystem {
           u < 0.62 ? 0.84 * (1 - Math.pow(1 - emergeU, 1.7)) : 0.84 + 0.16 * smooth01(landU / 0.55);
         const cx = re.sx + (re.ex - re.sx) * pathProgress;
         const cz = re.sz + (re.ez - re.sz) * pathProgress;
-        const emergeY = u < 0.62 ? 0.24 * Math.pow(1 - emergeU, 1.55) : 0;
+        const emergeRelY = u < 0.62 ? 0.24 * Math.pow(1 - emergeU, 1.55) : 0;
+        const emergeY = baseY + emergeRelY;
         const scMul = u <= 0.18 ? 0.1 : 0.16 + 0.84 * smooth01(emergeU / 0.56);
         const vis = u > 0.19;
         const absorb = u >= 0.62 ? Math.pow(Math.sin(Math.min(1, landU / 0.48) * Math.PI), 0.85) : 0;
         const recover = smooth01((landU - 0.36) / 0.64);
         const stepInU = smooth01(landU / 0.55);
+        const inVisibleZone = re.destSt === 'raid' ? this.v === 1 : this.v === 0;
 
         v.m.visible = false;
-        v.m.position.set(cx, 0, cz);
+        v.m.position.set(cx, baseY, cz);
         if (a.bar) a.bar.visible = false;
         if (a.sw) a.sw.visible = false;
         if (a.tur) a.tur.visible = false;
@@ -8967,22 +9752,22 @@ export class SectSystem {
 
         if (u >= 0.62 && !re.landed) {
           re.landed = true;
-          if (!this.FAR) {
-            this.world.fx.jumpWind(cx, 0.03, cz, 0xdff6ff, 0.56, 'land');
-            this.world.fx.burst(cx, 0.08, cz, re.col, 6, 0.95, 0.055);
+          if (inVisibleZone && !this.FAR) {
+            this.world.fx.jumpWind(cx, baseY + 0.03, cz, 0xdff6ff, 0.56, 'land');
+            this.world.fx.burst(cx, baseY + 0.08, cz, re.col, 6, 0.95, 0.055);
           }
-          this.cb.sfx('hit', cx, cz, { vol: 0.42, pitch: 0.68 });
+          if (inVisibleZone) this.cb.sfx('hit', cx, cz, { vol: 0.42, pitch: 0.68 });
         }
 
         if (this.FAR) {
           a.grp.visible = false;
           const lg = this.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
-          lg.visible = vis;
+          lg.visible = vis && inVisibleZone;
           lg.position.set(cx, emergeY, cz);
           lg.scale.setScalar(0.76 * scMul);
         } else {
           if (a.lod) a.lod.visible = false;
-          a.grp.visible = vis;
+          a.grp.visible = vis && inVisibleZone;
           a.grp.position.set(cx, emergeY, cz);
           a.grp.rotation.y = re.yaw;
           a.grp.scale.setScalar(0.37 * scMul);
@@ -9016,16 +9801,16 @@ export class SectSystem {
             a.cp.rotation.x = 0.1 + a.cpk;
           }
           if (a.blob) {
-            a.blob.position.y = 0.014 - emergeY / Math.max(0.05, 0.37 * scMul);
+            a.blob.position.y = 0.014 - emergeRelY / Math.max(0.05, 0.37 * scMul);
             a.blob.scale.setScalar(u < 0.62 ? 0.35 + 0.49 * emergeU : 0.84 + 0.14 * absorb);
           }
         }
-        if (vis && u < 0.65 && Math.random() < dt * 5) {
-          this.world.fx.burst(cx + rnd(-0.18, 0.18), 0.34 + emergeY, cz + rnd(-0.18, 0.18), re.col, 1, 0.7, 0.055);
+        if (inVisibleZone && vis && u < 0.65 && Math.random() < dt * 5) {
+          this.world.fx.burst(cx + rnd(-0.18, 0.18), baseY + 0.34 + emergeRelY, cz + rnd(-0.18, 0.18), re.col, 1, 0.7, 0.055);
         }
         if (re.t >= re.du) {
           a.grp.scale.setScalar(0.37);
-          a.grp.position.set(re.ex, 0, re.ez);
+          a.grp.position.set(re.ex, baseY, re.ez);
           a.grp.rotation.y = re.yaw;
           if (a.lod) a.lod.scale.setScalar(0.76);
           if (a.body) {
@@ -9040,40 +9825,63 @@ export class SectSystem {
             a.blob.position.y = 0.014;
             a.blob.scale.setScalar(0.84);
           }
-          v.hold = 0;
-          v.m.visible = true;
-          v.m.position.set(re.ex, 0, re.ez);
+          v.m.position.set(re.ex, baseY, re.ez);
           v.m.rotation.y = re.yaw;
           v.tx = re.ex;
           v.tz = re.ez;
           v.riftExit = null;
-          v.sk = re.destSt === 'heal' ? '0sit' : '0';
-          v.bl = 0.25;
-          v.ps = {
-            a0: 0,
-            a1: 0,
-            az0: 0,
-            az1: 0,
-            ay0: 0,
-            ay1: 0,
-            tw: 0,
-            ln: 0,
-            by: 0,
-            rz: 0,
-            lz0: 0,
-            lz1: 0,
-            hop: 0,
-            sitL: 0,
-            wb: 0,
-            sw: 0,
-          };
-          if (re.destSt === 'heal') {
-            v.br = { k: 'sit', x: re.ex, z: re.ez, t: 0, d: 999, to: 12, hubX: re.healBx, hubZ: re.healBz, o: 0 };
-            this.cb.pop(re.ex, re.ez, '🛏 พักรักษาตัวที่เรือนหมอ');
+          if (re.destSt === 'raid') {
+            v.hold = 1;
+            v.m.visible = false;
+            a.ld = 1;
+            a.ed = null;
+            a.lp = null;
+            a.landT = 0.34;
+            a.needReady = 1;
+            a.readyT = 0;
+            a.comboPause = 0;
+            a.ch = undefined;
+            a.ci = 0;
+            a.swt = 0;
+            a.cd = 0;
+            a.pz = undefined;
+            if (inVisibleZone) {
+              this.cb.pop(re.ex, re.ez, re.popLabel || '🌀 ถึงเกาะอสูร');
+              this.world.fx.burst(re.ex, baseY + 0.35, re.ez, 0xcff2ff, 8, 1.15, 0.065);
+            }
           } else {
-            this.cb.pop(re.ex, re.ez, re.popLabel || '🌀 กลับจากรอยแยกมิติ');
+            v.hold = 0;
+            v.m.visible = true;
+            v.sk = re.destSt === 'heal' ? '0sit' : '0';
+            v.bl = 0.25;
+            v.ps = {
+              a0: 0,
+              a1: 0,
+              az0: 0,
+              az1: 0,
+              ay0: 0,
+              ay1: 0,
+              tw: 0,
+              ln: 0,
+              by: 0,
+              rz: 0,
+              lz0: 0,
+              lz1: 0,
+              hop: 0,
+              sitL: 0,
+              wb: 0,
+              sw: 0,
+            };
+            if (re.destSt === 'heal') {
+              v.br = { k: 'sit', x: re.ex, z: re.ez, t: 0, d: 999, to: 12, hubX: re.healBx, hubZ: re.healBz, o: 0 };
+              this.cb.pop(re.ex, re.ez, '🛏 พักรักษาตัวที่เรือนหมอ');
+            } else {
+              this.cb.pop(re.ex, re.ez, re.popLabel || '🌀 กลับจากรอยแยกมิติ');
+            }
+            if (inVisibleZone) {
+              this.world.fx.burst(re.ex, baseY + 0.35, re.ez, 0xcff2ff, 8, 1.15, 0.065);
+            }
           }
-          this.world.fx.burst(re.ex, 0.35, re.ez, 0xcff2ff, 8, 1.15, 0.065);
         }
         continue;
       }
@@ -9647,7 +10455,17 @@ export class SectSystem {
         }
       }
 
-      const gap = !rr && onSect && Math.hypot(tgx - p.x, tgz - p.z) > 5;
+      // Never jump from Sect Island to a Monster Island — always warp via dimensional rift
+      if (onSect) {
+        a.lp = null;
+        a.ed = null;
+        a.ld = 0;
+        v.raidWarp = { isl: Math.max(0, d.isl), t: 0, du: 2.35 };
+        continue;
+      }
+
+      // Qinggong leap (a.lp) is allowed ONLY between Monster Islands
+      const gap = !rr && !onSect && Math.hypot(tgx - p.x, tgz - p.z) > 5;
       let dx: number;
       let dz: number;
       let dd: number;
@@ -9655,48 +10473,19 @@ export class SectSystem {
       let moveUx = 0;
       let moveUz = 0;
       if (!a.lp && gap) {
-        if (!a.ld && !a.ed) {
-          const OB = this.world.obsList();
-          let ex = p.x;
-          let ez = p.z;
-          const ux = tgx - p.x;
-          const uz = tgz - p.z;
-          const ul = Math.hypot(ux, uz) || 1;
-          for (let s_ = 1; s_ <= 90; s_++) {
-            const nx = p.x + (ux / ul) * 0.2 * s_;
-            const nz = p.z + (uz / ul) * 0.2 * s_;
-            if (!this.world.onLand(nx, nz)) break;
-            if (
-              !this.world.onRiver(nx, nz, 0.14) &&
-              !OB.some((o) => Math.abs(nx - o[0]) < o[2] + 0.16 && Math.abs(nz - o[1]) < o[3] + 0.16)
-            ) {
-              ex = nx;
-              ez = nz;
-            }
-          }
-          if (Math.hypot(ex - p.x, ez - p.z) < 0.45) {
-            const es = this.world.edgeSpot();
-            if (es) {
-              ex = es.x;
-              ez = es.z;
-            }
-          }
-          a.ed = { x: ex, z: ez };
-        }
-        if (a.ld || (a.ed && Math.hypot(a.ed.x - p.x, a.ed.z - p.z) < 0.52)) {
-          const flyDist = Math.hypot(tgx - p.x, tgz - p.z);
-          const baseDu = Math.max(6.2, Math.min(9.5, flyDist * 0.28)) + rnd(0, 1.0);
-          const du = baseDu / Math.max(0.84, Math.min(1.32, combatMoveMul));
-          a.lp = { t: 0, x0: p.x, z0: p.z, y0: p.y, du, s2: 0 };
-          a.jumpT = 0;
-          a.ld = 0;
-          a.sh = 0;
-          a.fa = null;
-          (p as any).ghost = 0;
-          this.cb.pop(p.x, p.z, '🌀 วิชาตัวเบา');
-          this.world.fx.wave(p.x, p.z, 0x9ad8ff, 1.1, p.y + 0.08);
-          this.world.fx.burst(p.x, p.y + 0.2, p.z, 0xcff2ff, 12, 1.6, 0.08);
-        }
+        const flyDist = Math.hypot(tgx - p.x, tgz - p.z);
+        const baseDu = Math.max(2.2, Math.min(4.8, flyDist * 0.24)) + rnd(0, 0.5);
+        const du = baseDu / Math.max(0.84, Math.min(1.32, combatMoveMul));
+        a.lp = { t: 0, x0: p.x, z0: p.z, y0: p.y, du, s2: 0 };
+        a.jumpT = 0;
+        a.ld = 0;
+        a.sh = 0;
+        a.fa = null;
+        a.ed = null;
+        (p as any).ghost = 0;
+        this.cb.pop(p.x, p.z, '🌀 วิชาตัวเบา');
+        this.world.fx.wave(p.x, p.z, 0x9ad8ff, 1.1, p.y + 0.08);
+        this.world.fx.burst(p.x, p.y + 0.2, p.z, 0xcff2ff, 12, 1.6, 0.08);
       }
       if (a.lp) {
         const L = a.lp;
@@ -9704,9 +10493,10 @@ export class SectSystem {
         const u = Math.min(1, L.t / L.du);
         const flightU = Math.max(0, Math.min(1, (u - 0.04) / 0.94));
         const easeU = flightU * flightU * (3 - 2 * flightU);
+        const arcH = Math.min(4.4, Math.max(2.6, Math.hypot(tgx - L.x0, tgz - L.z0) * 0.22));
         p.x = L.x0 + (tgx - L.x0) * easeU;
         p.z = L.z0 + (tgz - L.z0) * easeU;
-        p.y = L.y0 + (o[1] - L.y0) * easeU + Math.pow(Math.sin(Math.PI * flightU), 1.12) * 3.4;
+        p.y = L.y0 + (o[1] - L.y0) * easeU + Math.pow(Math.sin(Math.PI * flightU), 1.12) * arcH;
         dx = tgx - p.x;
         dz = tgz - p.z;
         dd = Math.hypot(dx, dz);
@@ -10450,7 +11240,7 @@ export class SectSystem {
       const zi = u.i as number;
       const o = this.bossHP[zi][u.k];
       const vis = zi < this.st.un && o.hp > 0;
-      b.visible = vis;
+      b.visible = vis && showMonster;
       const c = this.IS[zi].p;
       let nearest: VillagerEntity | null = null;
       let nearScore = Infinity;
@@ -10533,13 +11323,15 @@ export class SectSystem {
             u.hitDone = true;
             const zType = zi % 4;
             const fxCol = zType === 0 ? 0xffb830 : zType === 1 ? 0x60ffda : zType === 2 ? 0xff5a18 : 0xd460ff;
-            if (zType === 0 || zType === 2) {
-              this.world.fx.wave(nearest.m.position.x, nearest.m.position.z, fxCol, u.isFin ? 1.35 : 1.0, c[1] + 0.08);
-            } else {
-              this.world.fx.slash(b.position.x, c[1] + 0.65, b.position.z, b.rotation.y, fxCol, u.isFin ? 0.12 : -0.32, 1.45, u.isFin ? Math.PI * 1.4 : 2.3);
-              this.world.fx.wave(nearest.m.position.x, nearest.m.position.z, fxCol, u.isFin ? 1.2 : 0.9, c[1] + 0.08);
+            if (showMonster) {
+              if (zType === 0 || zType === 2) {
+                this.world.fx.wave(nearest.m.position.x, nearest.m.position.z, fxCol, u.isFin ? 1.35 : 1.0, c[1] + 0.08);
+              } else {
+                this.world.fx.slash(b.position.x, c[1] + 0.65, b.position.z, b.rotation.y, fxCol, u.isFin ? 0.12 : -0.32, 1.45, u.isFin ? Math.PI * 1.4 : 2.3);
+                this.world.fx.wave(nearest.m.position.x, nearest.m.position.z, fxCol, u.isFin ? 1.2 : 0.9, c[1] + 0.08);
+              }
+              this.world.fx.burst(nearest.m.position.x, c[1] + 0.65, nearest.m.position.z, fxCol, u.isFin ? 9 : 6, 1.6, 0.08);
             }
-            this.world.fx.burst(nearest.m.position.x, c[1] + 0.65, nearest.m.position.z, fxCol, u.isFin ? 9 : 6, 1.6, 0.08);
             this.cb.sfx('boss_atk', b.position.x, b.position.z, { vol: u.isFin ? 0.95 : 0.72 });
             if (nearest.sx && !nearest.sx.ko) {
               const rawBase = this.IS[zi].atk * this.st.m[zi];
@@ -10661,7 +11453,10 @@ export class SectSystem {
         }
         u.lockedTarget = nearest;
 
-        const zoneBoss = this.bms.find((bm) => bm.userData.i === zi && bm.visible);
+        const zoneBoss = this.bms.find((bm) => {
+          const bzi = bm.userData.i as number;
+          return bzi === zi && bzi < this.st.un && (this.bossHP[bzi]?.[bm.userData.k]?.hp ?? 0) > 0;
+        });
         let desVx = 0;
         let desVz = 0;
 
@@ -10890,7 +11685,7 @@ export class SectSystem {
       const targetHop = (walkF > 0 ? Math.abs(Math.sin(stridePh)) * 0.048 * walkF : 0) + atkHop;
       u.hop = (u.hop || 0) + (targetHop - (u.hop || 0)) * Math.min(1, dt * 16);
 
-      b.visible = vis;
+      b.visible = vis && showMonster;
       if (!u.wasVis && vis) {
         b.position.set(u.px, c[1] + u.hop, u.pz);
         u.wasVis = true;
@@ -10922,12 +11717,14 @@ export class SectSystem {
         }
       }
       for (const b of this.bms) {
-        if (b.userData.i === z && b.visible) {
+        const bzi = b.userData.i as number;
+        if (bzi === z && bzi < this.st.un && (this.bossHP[bzi]?.[b.userData.k]?.hp ?? 0) > 0) {
           ents.push({ x: b.position.x, z: b.position.z, r: 0.72, fixed: true });
         }
       }
       for (const b of this.mnm) {
-        if (b.userData.i === z && b.visible) {
+        const mzi = b.userData.i as number;
+        if (mzi === z && mzi < this.st.un && (this.MN[mzi]?.[b.userData.k]?.hp ?? 0) > 0) {
           ents.push({ x: b.userData.px, z: b.userData.pz, r: 0.36, fixed: false, minion: b });
         }
       }
@@ -11040,6 +11837,30 @@ export class SectSystem {
         }
       }
     }
+
+    // Strictly cull off-zone actors so GPU/CPU never renders characters belonging to hidden islands
+    for (const v of this.world.vs) {
+      const onSectActor = !v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid');
+      if (onSectActor && !showSect) {
+        if (v.m.visible) v.m.visible = false;
+        if (v.sc && v.sc.visible) v.sc.visible = false;
+        if (v.dg && v.dg.visible) v.dg.visible = false;
+        if (v.av2) {
+          if (v.av2.grp.visible) v.av2.grp.visible = false;
+          if (v.av2.lod && v.av2.lod.visible) v.av2.lod.visible = false;
+        }
+        if (v.kr && v.kr.visible) v.kr.visible = false;
+      } else if (!onSectActor && !showMonster) {
+        if (v.m.visible) v.m.visible = false;
+        if (v.av2) {
+          if (v.av2.grp.visible) v.av2.grp.visible = false;
+          if (v.av2.lod && v.av2.lod.visible) v.av2.lod.visible = false;
+        }
+        if (v.kr && v.kr.visible) v.kr.visible = false;
+      } else if (v.kr && !v.kr.visible) {
+        v.kr.visible = true;
+      }
+    }
   }
 
   public tg(): number[] {
@@ -11115,7 +11936,7 @@ export class SectSystem {
 
   public toggleTowerSquadMember(vsIdx: number): boolean {
     if (this.towerRun.phase === 'fighting' || this.towerRun.phase === 'blessing') {
-      this.cb.toast('⏳ จบหรือถอนตัวจากรอบหอคอยก่อนจึงจะจัดทัพใหม่ได้');
+      this.cb.toast('⏳ จบหรือถอนตัวจากรอบเกาะนิรันดร์ก่อนจึงจะจัดทัพใหม่ได้');
       return false;
     }
     const v = this.world.vs[vsIdx];
@@ -11213,11 +12034,11 @@ export class SectSystem {
         arm: [],
         hp: 1,
       };
-      rig.grp.scale.setScalar(0.34);
+      rig.grp.scale.setScalar(0.36);
       dressAvatar(rig);
 
-      const zNorm = pCount === 1 ? 0 : (i / (pCount - 1) - 0.5) * 2.9;
-      const lx = cx - 1.55 - (i % 2) * 0.34;
+      const zNorm = pCount === 1 ? 0 : (i / (pCount - 1) - 0.5) * 3.35;
+      const lx = cx - 1.72 - (i % 2) * 0.36;
       const lz = cz + zNorm;
       rig.grp.position.set(lx, surfY, lz);
       rig.grp.rotation.y = Math.PI / 2;
@@ -11231,7 +12052,7 @@ export class SectSystem {
         x: lx,
         z: lz,
         yaw: Math.PI / 2,
-        tx: cx + 1.4,
+        tx: cx + 1.5,
         tz: lz,
         swt: 0,
         swD: 0.34,
@@ -11248,11 +12069,11 @@ export class SectSystem {
       const mesh = e.isBoss
         ? buildBossMesh(zoneStyleIdx, realmHex)
         : buildMonsterMesh(zoneStyleIdx % 8, realmHex, e.isElite);
-      const baseScale = e.isBoss ? (floor % 10 === 0 ? 0.56 : 0.48) : e.isElite ? 0.42 : 0.34;
+      const baseScale = e.isBoss ? (floor % 10 === 0 ? 0.58 : 0.5) : e.isElite ? 0.44 : 0.36;
       mesh.scale.setScalar(baseScale);
 
-      const zNorm = eCount === 1 ? 0 : (i / (eCount - 1) - 0.5) * 2.9;
-      const ex = cx + (e.isBoss ? 1.8 : 1.32 + (i % 2) * 0.25);
+      const zNorm = eCount === 1 ? 0 : (i / (eCount - 1) - 0.5) * 3.35;
+      const ex = cx + (e.isBoss ? 1.92 : 1.48 + (i % 2) * 0.3);
       const ez = cz + (e.isBoss && eCount > 1 ? 0 : zNorm);
       mesh.position.set(ex, surfY + (e.isBoss ? 0.48 : 0), ez);
       mesh.rotation.y = -Math.PI / 2;
@@ -11717,7 +12538,7 @@ export class SectSystem {
         const actual = Math.min(Math.max(0, lowest.maxHp - lowest.hp), rawHeal);
         lowest.hp += actual;
         healer.healDone += actual;
-        if (actual >= 1) {
+        if (actual >= 1 && this.v === 2) {
           const pv = this.towerArenaParties.find((x) => x.vsIdx === lowest.vsIdx);
           if (pv) {
             this.world.fx.flash(pv.x, surfY + 0.45, pv.z, 0x62f5a8, 0.4, 0.25);
@@ -11851,35 +12672,38 @@ export class SectSystem {
         pVis.isSkill = Boolean(activeSkill || chargedSpec);
         const yaw = Math.atan2(primaryEnemyVis.x - pVis.x, primaryEnemyVis.z - pVis.z);
 
-        if (activeSkill || chargedSpec) {
-          this.world.fx.arc(primaryEnemyVis.x, surfY + 0.42, primaryEnemyVis.z, yaw, fxCol, true, 0.78);
-          this.world.fx.bolt(
-            pVis.x,
-            surfY + 0.42,
-            pVis.z,
-            primaryEnemyVis.x,
-            surfY + 0.45,
-            primaryEnemyVis.z,
-            fxCol,
-            0.06,
-            13.5,
-            true
-          );
-        } else if (p.ln === 2 || p.ln === 4 || p.ln === 5) {
-          this.world.fx.bolt(
-            pVis.x,
-            surfY + 0.36,
-            pVis.z,
-            primaryEnemyVis.x,
-            surfY + 0.38,
-            primaryEnemyVis.z,
-            fxCol,
-            0.045,
-            12.5,
-            true
-          );
-        } else {
-          this.world.fx.slash(primaryEnemyVis.x, surfY + 0.38, primaryEnemyVis.z, yaw, fxCol, 0.24, 0.68);
+        if (this.v === 2) {
+          if (activeSkill || chargedSpec) {
+            this.world.fx.arc(primaryEnemyVis.x, surfY + 0.42, primaryEnemyVis.z, yaw, fxCol, true, 0.84);
+            this.world.fx.wave(primaryEnemyVis.x, primaryEnemyVis.z, fxCol, 1.35, surfY + 0.08);
+            this.world.fx.bolt(
+              pVis.x,
+              surfY + 0.42,
+              pVis.z,
+              primaryEnemyVis.x,
+              surfY + 0.45,
+              primaryEnemyVis.z,
+              fxCol,
+              0.06,
+              13.5,
+              true
+            );
+          } else if (p.ln === 2 || p.ln === 4 || p.ln === 5) {
+            this.world.fx.bolt(
+              pVis.x,
+              surfY + 0.36,
+              pVis.z,
+              primaryEnemyVis.x,
+              surfY + 0.38,
+              primaryEnemyVis.z,
+              fxCol,
+              0.045,
+              12.5,
+              true
+            );
+          } else {
+            this.world.fx.slash(primaryEnemyVis.x, surfY + 0.38, primaryEnemyVis.z, yaw, fxCol, 0.24, 0.68);
+          }
         }
       }
 
@@ -11904,7 +12728,7 @@ export class SectSystem {
               activeSkill ? 'skill' : isCrit ? 'crit' : 'player'
             );
           }
-          if (tgt.hp <= 0) {
+          if (tgt.hp <= 0 && this.v === 2) {
             this.world.fx.burst(ev.x, surfY + 0.35, ev.z, fxCol, 8, 2.2, 0.08);
           }
         }
@@ -11975,8 +12799,10 @@ export class SectSystem {
             ev.swD = 0.32;
             ev.swt = 0.32;
           }
-          this.world.fx.flash(pv.x, surfY + 0.36, pv.z, 0xff5a48, 0.36, 0.16);
-          this.cb.dmg(pv.x, surfY + 0.65, pv.z, `-${Math.round(actual).toLocaleString('en')}`, 'enemy');
+          if (this.v === 2) {
+            this.world.fx.flash(pv.x, surfY + 0.36, pv.z, 0xff5a48, 0.36, 0.16);
+            this.cb.dmg(pv.x, surfY + 0.65, pv.z, `-${Math.round(actual).toLocaleString('en')}`, 'enemy');
+          }
         }
 
         if (chosen.hp <= 0) {

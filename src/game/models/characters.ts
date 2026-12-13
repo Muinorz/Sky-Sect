@@ -621,7 +621,7 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
       mkMesh(gCyl(0.04, 0.034, 0.06, 6), 0xc0cad4, 0, 0.5, 0, sw, 0x304050, METAL_STEEL);
       // Massive Uru steel head oriented along X axis
       const head = mkMesh(gBox(0.46, 0.24, 0.24), 0x6e7b88, 0, 0.65, 0, sw, 0x1c2c3c, METAL_STEEL);
-      head.castShadow = true;
+      head.castShadow = false;
       for (const s of [-1, 1]) {
         const cap = mkMesh(gTaperedBox(0.2, 0.2, 0.15, 0.15, 0.07), 0x8d9aa8, s * 0.245, 0.65, 0, sw, 0x203848, METAL_STEEL);
         cap.rotation.z = -s * Math.PI * 0.5;

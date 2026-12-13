@@ -1124,10 +1124,11 @@ export function DiscipleDetailModal({
                               if (engine.changeDiscipleLineage(vsIdx, safeTarget)) {
                                 setSwitchOpen(false);
                                 onRefresh();
+                                onClose();
                               }
                             }}
                           >
-                            ✅ ยืนยันเปลี่ยนเป็น {LN[safeTarget].i} {LN[safeTarget].n.replace('สาย', '')} ({switchCost.gems}🪙 + {switchCost.es}🔮)
+                            ✅ เริ่มพิธีเปลี่ยนเป็น {LN[safeTarget].i} {LN[safeTarget].n.replace('สาย', '')} · 1 นาที ({switchCost.gems}🪙 + {switchCost.es}🔮)
                           </button>
                           <button
                             type="button"

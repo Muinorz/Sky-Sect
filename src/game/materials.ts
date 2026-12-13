@@ -440,8 +440,8 @@ function buildStdMaterial(c: number, e: number, opts: MatOpts): THREE.MeshStanda
     color: c,
     emissive: e,
     emissiveIntensity,
-    roughness,
-    metalness,
+    roughness: clearcoat > 0 ? Math.max(0.08, roughness * (1 - clearcoat * 0.28)) : roughness,
+    metalness: clearcoat > 0 ? Math.min(0.95, metalness + clearcoat * 0.08) : metalness,
     transparent,
     opacity,
     side,
@@ -452,20 +452,16 @@ function buildStdMaterial(c: number, e: number, opts: MatOpts): THREE.MeshStanda
     flatShading,
     ...(map ? { map } : {}),
   };
-  if (clearcoat > 0) {
-    return new THREE.MeshPhysicalMaterial({
-      ...common,
-      clearcoat,
-      clearcoatRoughness: opts.clearcoatRoughness ?? 0.24,
-    });
-  }
   return new THREE.MeshStandardMaterial(common);
 }
 
 function matKey(c: number, e: number, opts: MatOpts): string {
   const inf = inferPbr(c, e);
-  const r = (opts.roughness ?? inf.roughness).toFixed(2);
-  const m = (opts.metalness ?? inf.metalness).toFixed(2);
+  const cc = opts.clearcoat ?? inf.clearcoat ?? 0;
+  const baseR = opts.roughness ?? inf.roughness;
+  const baseM = opts.metalness ?? inf.metalness;
+  const r = (cc > 0 ? Math.max(0.08, baseR * (1 - cc * 0.28)) : baseR).toFixed(2);
+  const m = (cc > 0 ? Math.min(0.95, baseM + cc * 0.08) : baseM).toFixed(2);
   const t = opts.transparent ? 1 : 0;
   const o = (opts.opacity ?? 1).toFixed(2);
   const s = opts.side ?? THREE.FrontSide;
@@ -473,10 +469,9 @@ function matKey(c: number, e: number, opts: MatOpts): string {
   const po = opts.polygonOffset ? 1 : 0;
   const pof = opts.polygonOffsetFactor ?? 0;
   const fs = (opts.flatShading ?? true) ? 1 : 0;
-  const cc = (opts.clearcoat ?? inf.clearcoat ?? 0).toFixed(2);
   const tx = opts.tex === 'none' ? 'none' : opts.tex ?? inf.tex ?? '';
   const tr = opts.texRepeat ?? 1;
-  return `${c}|${e}|${r}|${m}|${t}|${o}|${s}|${dw}|${po}|${pof}|${fs}|${cc}|${tx}|${tr}`;
+  return `${c}|${e}|${r}|${m}|${t}|${o}|${s}|${dw}|${po}|${pof}|${fs}|${tx}|${tr}`;
 }
 
 export function pbrMat(c: number, e = 0, opts: MatOpts = {}): THREE.MeshStandardMaterial {
@@ -861,7 +856,7 @@ export function mkMesh(
 ): THREE.Mesh {
   const m = new THREE.Mesh(geo, matFactory ? matFactory(c, e, opts) : pbrMat(c, e, opts));
   m.position.set(x, y, z);
-  m.castShadow = true;
+  m.castShadow = false;
   m.receiveShadow = true;
   if (parent) parent.add(m);
   return m;

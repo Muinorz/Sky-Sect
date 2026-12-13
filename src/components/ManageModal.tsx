@@ -1163,7 +1163,6 @@ export function ManageModal({
 interface SettingsModalProps {
   engine: SkySectEngine;
   lastSaveInfo: string;
-  xrOn: boolean;
   labelMode: SectLabelMode;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
@@ -1176,7 +1175,6 @@ interface SettingsModalProps {
 export function SettingsModal({
   engine,
   lastSaveInfo,
-  xrOn,
   labelMode,
   isFullscreen,
   onToggleFullscreen,
@@ -1208,19 +1206,6 @@ export function SettingsModal({
 
         <div className="cardBody">
           <div className="setToggleGrid">
-            <div className="setToggleItem">
-              <span>👁️ X-Ray หลังตึก</span>
-              <button
-                type="button"
-                className={`btn sm${xrOn ? '' : ' sec'}`}
-                onClick={() => {
-                  engine.toggleXr();
-                  onRefresh();
-                }}
-              >
-                {xrOn ? 'เปิด' : 'ปิด'}
-              </button>
-            </div>
             <div className="setToggleItem">
               <span>⛶ เต็มจอ</span>
               <button

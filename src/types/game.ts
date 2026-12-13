@@ -6,6 +6,7 @@ export interface TileCoord {
   x: number;
   z: number;
   props?: THREE.Group;
+  root?: THREE.Group;
 }
 
 export interface BuildingEntry {
@@ -158,6 +159,21 @@ export interface DiscipleData {
   house?: DiscipleHouseInfo | null;
   houseUp?: DiscipleHouseUpgradeState | null;
   onboard?: DiscipleOnboardState | null;
+  ceremony?: DiscipleCeremonyState | null;
+}
+
+export interface DiscipleCeremonyState {
+  key: string;
+  mode: 'awaken' | 'switch';
+  targetLn: number;
+  oldLn: number;
+  remSec: number;
+  totalSec: number;
+  phase: 'walk' | 'ritual';
+  walkT?: number;
+  milestone?: number;
+  fxT?: number;
+  stashedWeaponName?: string;
 }
 
 export interface DiscipleHouseInfo {
@@ -448,8 +464,9 @@ export interface VillagerEntity {
   bl?: number;
   ps?: any;
   kr?: THREE.Group | null;
+  raidWarp?: { isl: number; t: number; du: number; rx?: number; rz?: number; ryaw?: number; enterX?: number; enterZ?: number; popSent?: boolean; enterPopSent?: boolean; swallowFx?: boolean } | null;
   retWarp?: { isl: number; t: number; du: number; destSt: 'home' | 'heal'; rx?: number; rz?: number; ryaw?: number; enterX?: number; enterZ?: number; popSent?: boolean; enterPopSent?: boolean; swallowFx?: boolean } | null;
-  riftExit?: { t: number; du: number; sx: number; sz: number; ex: number; ez: number; yaw: number; col: number; destSt: 'home' | 'heal'; popLabel?: string; healBx?: number; healBz?: number; landed?: boolean } | null;
+  riftExit?: { t: number; du: number; sx: number; sz: number; ex: number; ez: number; ey?: number; isl?: number; yaw: number; col: number; destSt: 'home' | 'heal' | 'raid'; popLabel?: string; healBx?: number; healBz?: number; landed?: boolean } | null;
   dg?: THREE.Group | null;
   ds?: THREE.Group | null;
   db?: THREE.Mesh | null;
@@ -585,4 +602,22 @@ export interface LineageAwakenEvent {
   eid: number;
   disciple: DiscipleData;
   lineageIdx: number;
+  mode?: 'awaken' | 'switch';
+  oldLn?: number;
+  stashedWeaponName?: string;
+}
+
+export interface LineageCeremonySnapshot {
+  key: string;
+  vsIdx: number;
+  eid: number;
+  disciple: DiscipleData;
+  name: string;
+  mode: 'awaken' | 'switch';
+  targetLn: number;
+  oldLn: number;
+  phase: 'walk' | 'ritual';
+  remSec: number;
+  totalSec: number;
+  queueCount: number;
 }
