@@ -1658,7 +1658,7 @@ function addAncientRoof(
     mf
   );
 
-  // Upturned low-poly Xianxia flying corner eave tips (1 corner tip broken/drooping on worn roofs)
+  // Upturned low-poly Xianxia flying corner eave tips (1 corner tip shortened/drooping on worn roofs)
   const tipCol = goldTrim ? GOLD_TRIM : col;
   const tipEm = goldTrim ? 0x443008 : 0;
   const brokenTipCorner = wear >= 0.48 ? (maybe() ? 0 : 1) : -1;
@@ -1668,8 +1668,20 @@ function addAncientRoof(
       const isBrokenTip = tipIdx === brokenTipCorner;
       tipIdx++;
       if (isBrokenTip && maybe(0.55)) {
-        // Snapped/missing corner eave tip showing dark wood fascia edge
-        mkMesh(gBox(0.05, 0.02, 0.05), pick(WEATHER_WOOD_COLS), sx * (ew * 0.44), slopeBase + 0.01, sz * (ed * 0.44), rg, 0, { tex: 'wood' }, mf);
+        // Chipped/shortened roof corner tip flush along eave slope (no protruding wood block)
+        const stub = mkMesh(
+          gCone(0.022, 0.048, 4),
+          tipCol,
+          sx * (ew * 0.46),
+          slopeBase + 0.008,
+          sz * (ed * 0.46),
+          rg,
+          tipEm,
+          { roughness: 0.58, tex: goldTrim ? 'none' : 'roof' },
+          mf
+        );
+        stub.rotation.z = -sx * 1.15;
+        stub.rotation.x = sz * 1.1;
         continue;
       }
       const tip = mkMesh(
@@ -1688,24 +1700,30 @@ function addAncientRoof(
     }
   }
 
-  // Faceted tile ribs down front/back slopes
-  const ribN = ew > 0.68 ? 3 : 2;
-  for (let k = 0; k < ribN; k++) {
-    const rx = ((k / (ribN - 1)) - 0.5) * (ew * 0.62);
-    for (const sz of [-1, 1]) {
-      const slopeLen = Math.hypot(ed * 0.46, rh);
-      const rib = mkMesh(
-        gBox(0.018, 0.016, slopeLen * 0.85),
-        goldTrim ? 0x5c391e : 0x2c3e52,
-        rx,
-        slopeBase + rh * 0.52,
-        sz * (ed * 0.24),
-        rg,
-        0,
-        { tex: 'roof' },
-        mf
-      );
-      rib.rotation.x = sz * Math.atan2(rh, ed * 0.46);
+  // Faceted tile ribs strictly within the top ridge span so they never protrude past pyramidal/hip edges
+  const ridgeHalf = Math.max(0, (ew - ed) * 0.42);
+  if (ridgeHalf > 0.04) {
+    const ribN = ridgeHalf > 0.11 ? 3 : 2;
+    const spanX = ridgeHalf * 1.44;
+    const slopeLen = Math.hypot(ed * 0.5, rh);
+    const slopeAng = Math.atan2(rh, ed * 0.5);
+    const ribCol = goldTrim ? 0x8c6828 : 0x2c3e52;
+    for (let k = 0; k < ribN; k++) {
+      const rx = ((k / (ribN - 1)) - 0.5) * spanX;
+      for (const sz of [-1, 1]) {
+        const rib = mkMesh(
+          gBox(0.016, 0.012, slopeLen * 0.84),
+          ribCol,
+          rx,
+          slopeBase + rh * 0.5 + 0.002,
+          sz * (ed * 0.25),
+          rg,
+          0,
+          { tex: 'roof' },
+          mf
+        );
+        rib.rotation.x = sz * slopeAng;
+      }
     }
   }
 
@@ -1722,49 +1740,50 @@ function addAncientRoof(
     }
   }
 
-  // Low-poly roof weathering: loose crooked shingles, dark roof holes with exposed rafters & moss
+  // Subtle low-poly roof weathering: weathered shingles & moss seated flush inside the slope trapezoid
   if (wear > 0.15) {
     const slopeAng = Math.atan2(rh, ed * 0.5);
-    const tilePatches = wear >= 0.6 ? 3 : 2;
+    const ny = Math.cos(slopeAng);
+    const nz = Math.sin(slopeAng);
+    const tilePatches = wear >= 0.6 ? 2 : 1;
     for (let k = 0; k < tilePatches; k++) {
       const sz = k & 1 ? -1 : 1;
-      const frac = rnd(0.24, 0.62);
-      const tx = rnd(-ew * 0.28, ew * 0.28);
-      const ty = slopeBase + rh * frac + 0.01;
-      const tz = sz * (ed * 0.5) * (1 - frac);
-      const isHole = k === 0 && wear >= 0.45;
+      const frac = rnd(0.24, 0.52);
+      const faceHalfW = ridgeHalf + (ew * 0.5 - ridgeHalf) * (1 - frac);
+      const maxTx = Math.max(0, faceHalfW - 0.07);
+      if (maxTx < 0.015) continue;
+      const tx = rnd(-maxTx, maxTx);
+      const ty = slopeBase + rh * frac + ny * 0.003;
+      const tz = sz * ((ed * 0.5) * (1 - frac) + nz * 0.003);
       const tile = mkMesh(
-        gBox(rnd(0.06, 0.095), 0.016, rnd(0.06, 0.09)),
-        isHole ? 0x1a1c22 : pick(WEATHER_STONE_COLS),
+        gBox(rnd(0.05, 0.075), 0.008, rnd(0.05, 0.072)),
+        pick(WEATHER_STONE_COLS),
         tx,
         ty,
         tz,
         rg,
         0,
-        { roughness: 0.9, tex: isHole ? 'none' : 'roof' },
+        { roughness: 0.9, tex: 'roof' },
         mf
       );
-      tile.rotation.x = sz * slopeAng + rnd(-0.16, 0.16);
-      tile.rotation.y = rnd(-0.28, 0.28);
-      tile.rotation.z = rnd(-0.14, 0.14);
-      if (isHole) {
-        // Exposed wooden roof lath across the hole
-        const lath = mkMesh(gBox(0.08, 0.01, 0.014), pick(WEATHER_WOOD_COLS), tx, ty + 0.008, tz, rg, 0, { tex: 'wood' }, mf);
-        lath.rotation.x = sz * slopeAng;
-      }
+      tile.rotation.x = sz * slopeAng + rnd(-0.04, 0.04);
+      tile.rotation.y = rnd(-0.1, 0.1);
     }
     const mossCount = wear >= 0.55 ? 2 : 1;
     for (let mIdx = 0; mIdx < mossCount; mIdx++) {
       const sz = mIdx === 0 ? 1 : -1;
-      const frac = rnd(0.14, 0.34);
-      const mfPos = slopeBase + rh * frac + 0.008;
+      const frac = rnd(0.14, 0.3);
+      const faceHalfW = ridgeHalf + (ew * 0.5 - ridgeHalf) * (1 - frac);
+      const maxMx = Math.max(0, faceHalfW - 0.05);
+      const mx = maxMx > 0.01 ? rnd(-maxMx, maxMx) : 0;
+      const my = slopeBase + rh * frac;
       addLowPolyMossCluster(
         mf,
         rg,
-        rnd(-ew * 0.3, ew * 0.3),
-        mfPos,
+        mx,
+        my,
         sz * (ed * 0.5) * (1 - frac),
-        0.78 + wear * 0.28
+        0.72 + wear * 0.24
       );
     }
   }

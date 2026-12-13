@@ -38,6 +38,26 @@ export function setMaxAnisotropy(val: number): void {
   });
 }
 
+export function restoreMaterialsAfterContextLoss(): void {
+  texCache.forEach(({ map }) => {
+    map.anisotropy = maxAnisotropy;
+    map.needsUpdate = true;
+  });
+  clonedMaps.forEach((map) => {
+    map.anisotropy = maxAnisotropy;
+    map.needsUpdate = true;
+  });
+  if (sharedShadowTex) {
+    sharedShadowTex.needsUpdate = true;
+  }
+  sharedMats.forEach((mat) => {
+    mat.needsUpdate = true;
+  });
+  if (sharedShadowMat) {
+    sharedShadowMat.needsUpdate = true;
+  }
+}
+
 interface TexPair {
   map: THREE.CanvasTexture;
 }

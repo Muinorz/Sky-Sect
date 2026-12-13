@@ -3770,51 +3770,6 @@ export class SectSystem {
     );
     if (v.au_) h.grp.remove(v.au_);
     v.au_ = null;
-    const r_ = Math.max(0, Math.min(3, d.t >= 4 ? 3 : d.t >= 3 ? 2 : d.t >= 2 ? 1 : 0));
-    if (r_) {
-      const rc = [0, 0x4ab0ff, 0xc97aff, 0xffd23a][r_];
-      const g = new THREE.Group();
-      h.grp.add(g);
-      v.au_ = g;
-      g.userData.sp = [];
-      const ring = mkMesh(
-        new THREE.TorusGeometry(r_ === 1 ? 0.4 : 0.55, r_ === 1 ? 0.02 : 0.035, 4, 10),
-        rc,
-        0,
-        r_ === 1 ? 0.04 : 0.08,
-        0,
-        g,
-        rc,
-        { transparent: r_ === 1, opacity: r_ === 1 ? 0.45 : 0.9, depthWrite: r_ !== 1, tex: 'none', unique: true }
-      );
-      ring.rotation.x = Math.PI / 2;
-      ring.renderOrder = 2;
-      if (r_ === 3) {
-        const r2 = mkMesh(new THREE.TorusGeometry(0.4, 0.03, 4, 10), rc, 0, 1.1, 0, g, rc, { tex: 'none' });
-        r2.rotation.x = Math.PI / 2;
-      }
-      const n = [0, 4, 5, 8][r_];
-      for (let k = 0; k < n; k++) {
-        const a_ = (k / n) * 6.2832;
-        const rr = r_ === 1 ? 0.35 : 0.7;
-        const yy = r_ === 1 ? 0.1 : 0.8;
-        const m = mkMesh(
-          r_ === 3 ? gBox(0.1, 0.16, 0.02) : gOcta(r_ === 1 ? 0.035 : 0.045, 0),
-          rc,
-          Math.cos(a_) * rr,
-          yy,
-          Math.sin(a_) * rr,
-          g,
-          rc,
-          { tex: 'none' }
-        );
-        m.userData.y = yy;
-        g.userData.sp.push(m);
-      }
-      g.traverse((o) => {
-        o.userData.noHit = true;
-      });
-    }
   }
 
   public pill(v: VillagerEntity): void {

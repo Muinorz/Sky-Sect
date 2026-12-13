@@ -17,7 +17,7 @@ import {
   STORY_ORDER,
   zoneUnlockLv,
 } from './constants';
-import { setMaxAnisotropy } from './materials';
+import { restoreMaterialsAfterContextLoss, setMaxAnisotropy } from './materials';
 import { getDiscipleAttackSpeed, getWeaponCombatProfile } from './gear';
 import { FxSystem } from './models/fx';
 import { SectSystem } from './sect';
@@ -350,9 +350,13 @@ export class SkySectEngine {
 
   private isSwGl: boolean;
   private rafId = 0;
+  private swTimeoutId: number | null = null;
   private secTimer = 0;
   private disposed = false;
   private lastTs = 0;
+  private lastFrameTimeMs = 0;
+  private contextLost = false;
+  private contextRestoreTimer: number | null = null;
   private hudTimer = 0;
   private svT = 20;
   private noSv = false;
@@ -565,26 +569,7 @@ export class SkySectEngine {
     this.seed = seed;
 
     // Renderer setup for crisp PBR clarity (with low-feature fallback)
-    try {
-      this.renderer = new THREE.WebGLRenderer({
-        antialias: !this.isSwGl,
-        powerPreference: 'high-performance',
-      });
-    } catch {
-      this.renderer = new THREE.WebGLRenderer({ antialias: false });
-    }
-    const dpr = this.isSwGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
-    this.renderer.setPixelRatio(dpr);
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
-    this.renderer.shadowMap.enabled = false;
-    setMaxAnisotropy(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
-
-    this.renderer.domElement.style.display = 'block';
-    this.renderer.domElement.style.width = '100%';
-    this.renderer.domElement.style.height = '100%';
-    this.renderer.domElement.style.touchAction = 'none';
+    this.renderer = this.createRenderer();
     this.container.appendChild(this.renderer.domElement);
 
     this.labelRoot = document.createElement('div');
@@ -745,6 +730,7 @@ export class SkySectEngine {
   public fit(force = false): void {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
+    if (w <= 0 || h <= 0) return;
     const a = w / h || 1;
     // Stage-compensated close-up capability without jarring zoom jumps between islands
     const baseScale = (a < 1 ? 8.4 : 10.5 * a) * this.world.zoom;
@@ -913,8 +899,169 @@ export class SkySectEngine {
     this.panZT = Math.max(-10.5, Math.min(10.5, this.panZT));
   }
 
+  private createRenderer(): THREE.WebGLRenderer {
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !this.isSwGl,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      renderer = new THREE.WebGLRenderer({ antialias: false });
+    }
+    const dpr = this.isSwGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    renderer.setPixelRatio(dpr);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
+    renderer.shadowMap.enabled = false;
+    renderer.setClearColor(0x7899b0, 1);
+    setMaxAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.touchAction = 'none';
+    return renderer;
+  }
+
+  private rebuildGpuResourcesAfterRestore(): void {
+    if (this.disposed) return;
+    this.contextLost = false;
+    setMaxAnisotropy(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
+    restoreMaterialsAfterContextLoss();
+
+    try {
+      this.envRT?.dispose();
+    } catch {
+      // ignore
+    }
+    try {
+      this.pmrem?.dispose();
+    } catch {
+      // ignore
+    }
+    this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    try {
+      this.envRT = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
+      this.scene.environment = this.envRT.texture;
+      this.scene.environmentIntensity = 0.62;
+    } catch {
+      this.envRT = null;
+      this.scene.environment = null;
+    }
+
+    this.skyGradKey = '';
+    this.paintSkyGradient(this.atmWonMix, this.atmFlameMix);
+    this.scene.background = this.skyTex;
+
+    const texKeys = [
+      'map',
+      'alphaMap',
+      'emissiveMap',
+      'roughnessMap',
+      'metalnessMap',
+      'bumpMap',
+      'normalMap',
+      'envMap',
+    ] as const;
+    const markMat = (mat: THREE.Material | null | undefined) => {
+      if (!mat) return;
+      const rec = mat as unknown as Record<string, unknown>;
+      for (const k of texKeys) {
+        const tex = rec[k] as THREE.Texture | undefined;
+        if (tex && tex.isTexture) {
+          tex.needsUpdate = true;
+        }
+      }
+      mat.needsUpdate = true;
+    };
+    this.scene.traverse((obj) => {
+      const m = obj as THREE.Mesh & THREE.Sprite;
+      if (m.material) {
+        if (Array.isArray(m.material)) {
+          for (const mat of m.material) markMat(mat);
+        } else {
+          markMat(m.material);
+        }
+      }
+    });
+
+    this._fw = 0;
+    this._fh = 0;
+    this.lastTs = 0;
+    this.fit(true);
+    this.ensureRenderLoop();
+    if (!this.renderer.getContext().isContextLost()) {
+      this.renderer.render(this.scene, this.cam);
+    }
+  }
+
+  private recreateRenderer(): void {
+    if (this.disposed) return;
+    if (this.contextRestoreTimer !== null) {
+      window.clearTimeout(this.contextRestoreTimer);
+      this.contextRestoreTimer = null;
+    }
+    const oldDom = this.renderer.domElement;
+    this.cleanupDomListeners();
+    try {
+      this.envRT?.dispose();
+    } catch {
+      // ignore
+    }
+    try {
+      this.pmrem?.dispose();
+    } catch {
+      // ignore
+    }
+    try {
+      this.renderer.dispose();
+    } catch {
+      // ignore
+    }
+    if (oldDom.parentElement === this.container) {
+      this.container.removeChild(oldDom);
+    }
+
+    this.renderer = this.createRenderer();
+    if (this.container.firstChild) {
+      this.container.insertBefore(this.renderer.domElement, this.container.firstChild);
+    } else {
+      this.container.appendChild(this.renderer.domElement);
+    }
+    this.bindRendererDomListeners(this.renderer.domElement);
+    this.rebuildGpuResourcesAfterRestore();
+  }
+
+  private handleResumeFromBackground(): void {
+    if (this.disposed || document.hidden) return;
+    this.lastTs = 0;
+    this.fit(false);
+    this.ensureRenderLoop();
+
+    const glLost = this.contextLost || this.renderer.getContext().isContextLost();
+    if (glLost) {
+      this.contextLost = true;
+      if (this.contextRestoreTimer === null) {
+        this.contextRestoreTimer = window.setTimeout(() => {
+          this.contextRestoreTimer = null;
+          if (!this.disposed && !document.hidden && (this.contextLost || this.renderer.getContext().isContextLost())) {
+            this.recreateRenderer();
+          }
+        }, 900);
+      }
+      return;
+    }
+
+    this.skyTex.needsUpdate = true;
+    restoreMaterialsAfterContextLoss();
+    this.renderer.render(this.scene, this.cam);
+  }
+
+  private bindRendererDomListeners: (dom: HTMLCanvasElement) => void = () => {};
+
   private setupControls(): void {
-    const dom = this.renderer.domElement;
     const pts = new Map<number, [number, number]>();
     let pd = 0;
     let midX = 0;
@@ -927,7 +1074,17 @@ export class SkySectEngine {
     let tapDown: [number, number] | null = null;
     let tapPointerId: number | null = null;
 
+    const resetPointers = () => {
+      pts.clear();
+      pd = 0;
+      drId = null;
+      drMoved = false;
+      tapDown = null;
+      tapPointerId = null;
+    };
+
     const releaseCap = (pointerId: number) => {
+      const dom = this.renderer.domElement;
       try {
         if (dom.hasPointerCapture?.(pointerId)) dom.releasePointerCapture(pointerId);
       } catch {
@@ -936,6 +1093,7 @@ export class SkySectEngine {
     };
 
     const onDown = (e: PointerEvent) => {
+      const dom = this.renderer.domElement;
       this.audio.unlock();
       this.audio.startMusic();
       if (!this.run || this.modalOpen) return;
@@ -974,6 +1132,7 @@ export class SkySectEngine {
     };
 
     const onMove = (e: PointerEvent) => {
+      const dom = this.renderer.domElement;
       if (e.pointerType === 'mouse' && pts.size === 0) {
         this.hoverX = e.clientX;
         this.hoverY = e.clientY;
@@ -1047,7 +1206,7 @@ export class SkySectEngine {
     };
 
     const onWheel = (e: WheelEvent) => {
-      if (!this.run || this.modalOpen || e.target !== dom) return;
+      if (!this.run || this.modalOpen || e.target !== this.renderer.domElement) return;
       e.preventDefault();
       this.setZoom(this.uzT * Math.exp(e.deltaY * 0.0012));
     };
@@ -1055,26 +1214,73 @@ export class SkySectEngine {
     const onContext = (e: MouseEvent) => e.preventDefault();
     const onPointerLeave = () => {
       this.hoverActive = false;
-      dom.style.cursor = '';
+      this.renderer.domElement.style.cursor = '';
     };
     const onResize = () => {
       const prevW = this._fw;
       const prevH = this._fh;
       this.fit(false);
-      if (this._fw !== prevW || this._fh !== prevH) {
+      if (
+        (this._fw !== prevW || this._fh !== prevH) &&
+        !this.contextLost &&
+        !this.renderer.getContext().isContextLost()
+      ) {
         this.renderer.render(this.scene, this.cam);
       }
     };
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
     ro?.observe(this.container);
     const onVisibility = () => {
-      if (document.hidden) this.saveGame(false);
+      if (document.hidden) {
+        resetPointers();
+        this.saveGame(false);
+      } else {
+        this.handleResumeFromBackground();
+      }
     };
-    const onPageHide = () => this.saveGame(false);
+    const onPageHide = () => {
+      resetPointers();
+      this.saveGame(false);
+    };
+    const onPageShow = () => this.handleResumeFromBackground();
+    const onFocus = () => this.handleResumeFromBackground();
 
-    dom.addEventListener('pointerdown', onDown);
-    dom.addEventListener('pointerleave', onPointerLeave);
-    dom.addEventListener('contextmenu', onContext);
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      this.contextLost = true;
+      this.lastTs = 0;
+      resetPointers();
+      if (this.contextRestoreTimer !== null) {
+        window.clearTimeout(this.contextRestoreTimer);
+        this.contextRestoreTimer = null;
+      }
+      this.saveGame(false);
+    };
+    const onContextRestored = () => {
+      if (this.contextRestoreTimer !== null) {
+        window.clearTimeout(this.contextRestoreTimer);
+        this.contextRestoreTimer = null;
+      }
+      this.rebuildGpuResourcesAfterRestore();
+    };
+
+    this.bindRendererDomListeners = (dom: HTMLCanvasElement) => {
+      this.cleanupDomListeners();
+      dom.addEventListener('pointerdown', onDown);
+      dom.addEventListener('pointerleave', onPointerLeave);
+      dom.addEventListener('contextmenu', onContext);
+      dom.addEventListener('webglcontextlost', onContextLost);
+      dom.addEventListener('webglcontextrestored', onContextRestored);
+      this.cleanupDomListeners = () => {
+        dom.removeEventListener('pointerdown', onDown);
+        dom.removeEventListener('pointerleave', onPointerLeave);
+        dom.removeEventListener('contextmenu', onContext);
+        dom.removeEventListener('webglcontextlost', onContextLost);
+        dom.removeEventListener('webglcontextrestored', onContextRestored);
+      };
+    };
+
+    this.bindRendererDomListeners(this.renderer.domElement);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
@@ -1082,12 +1288,12 @@ export class SkySectEngine {
     window.addEventListener('resize', onResize);
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('focus', onFocus);
 
     this.cleanupListeners = () => {
       ro?.disconnect();
-      dom.removeEventListener('pointerdown', onDown);
-      dom.removeEventListener('pointerleave', onPointerLeave);
-      dom.removeEventListener('contextmenu', onContext);
+      this.cleanupDomListeners();
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
@@ -1095,9 +1301,12 @@ export class SkySectEngine {
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('focus', onFocus);
     };
   }
 
+  private cleanupDomListeners: () => void = () => {};
   private cleanupListeners: () => void = () => {};
 
   private applyScreenPan(dxPx: number, dyPx: number): void {
@@ -2471,21 +2680,45 @@ export class SkySectEngine {
   }
 
   /* ===== Main Loop ===== */
+  private loopStep = (ts: number): void => {
+    if (this.disposed) return;
+    this.rafId = 0;
+    this.lastFrameTimeMs = performance.now();
+    const raw = this.lastTs ? Math.max(0, Math.min((ts - this.lastTs) / 1000, 0.05)) : 0;
+    this.lastTs = ts;
+    this.tickFrame(raw);
+    if (this.isSwGl) {
+      if (this.swTimeoutId !== null) window.clearTimeout(this.swTimeoutId);
+      this.swTimeoutId = window.setTimeout(() => {
+        this.swTimeoutId = null;
+        if (!this.disposed && !this.rafId) {
+          this.rafId = requestAnimationFrame(this.loopStep);
+        }
+      }, 16);
+    } else if (!this.disposed) {
+      this.rafId = requestAnimationFrame(this.loopStep);
+    }
+  };
+
+  private ensureRenderLoop(): void {
+    if (this.disposed) return;
+    if (this.rafId && performance.now() - this.lastFrameTimeMs > 250) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+    if (this.swTimeoutId !== null && performance.now() - this.lastFrameTimeMs > 250) {
+      window.clearTimeout(this.swTimeoutId);
+      this.swTimeoutId = null;
+    }
+    if (!this.rafId && this.swTimeoutId === null) {
+      this.lastFrameTimeMs = performance.now();
+      this.rafId = requestAnimationFrame(this.loopStep);
+    }
+  }
+
   private startLoop(): void {
-    const step = (ts: number) => {
-      if (this.disposed) return;
-      const raw = Math.min((ts - (this.lastTs || ts)) / 1000, 0.05);
-      this.lastTs = ts;
-      this.tickFrame(raw);
-      if (this.isSwGl) {
-        setTimeout(() => {
-          if (!this.disposed) this.rafId = requestAnimationFrame(step);
-        }, 16);
-      } else {
-        this.rafId = requestAnimationFrame(step);
-      }
-    };
-    this.rafId = requestAnimationFrame(step);
+    this.lastFrameTimeMs = performance.now();
+    this.rafId = requestAnimationFrame(this.loopStep);
   }
 
   private paintSkyGradient(wonMix: number, flameMix: number): void {
@@ -2789,7 +3022,11 @@ export class SkySectEngine {
 
     this.world.setSectVisible(this.run ? this.sect.v === 0 : true);
     this.sect.frStep(raw);
-    this.renderer.render(this.scene, this.cam);
+    if (!this.contextLost && !this.renderer.getContext().isContextLost()) {
+      this.renderer.render(this.scene, this.cam);
+    } else if (!this.contextLost) {
+      this.contextLost = true;
+    }
     this.updateActorLabels(raw);
     this.updateDamagePops(raw);
   }
@@ -4665,7 +4902,16 @@ export class SkySectEngine {
   public dispose(): void {
     this.disposed = true;
     if (this.rafId) cancelAnimationFrame(this.rafId);
+    if (this.swTimeoutId !== null) {
+      window.clearTimeout(this.swTimeoutId);
+      this.swTimeoutId = null;
+    }
+    if (this.contextRestoreTimer !== null) {
+      window.clearTimeout(this.contextRestoreTimer);
+      this.contextRestoreTimer = null;
+    }
     if (this.secTimer) clearInterval(this.secTimer);
+    this.cleanupDomListeners();
     this.cleanupListeners();
     this.audio.stop();
     this.scene.traverse((obj) => {

@@ -63,13 +63,27 @@ function rememberCache(key: string, url: string): string {
 
 function getStudio(): StudioContext | null {
   if (studioFailed) return null;
-  if (studioCtx) return studioCtx;
+  if (studioCtx) {
+    if (!studioCtx.renderer.getContext().isContextLost()) {
+      return studioCtx;
+    }
+    try {
+      studioCtx.renderer.dispose();
+    } catch {
+      // ignore
+    }
+    studioCtx = null;
+  }
   if (typeof document === 'undefined') return null;
 
   try {
     const canvas = document.createElement('canvas');
     canvas.width = STUDIO_SIZE;
     canvas.height = STUDIO_SIZE;
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      studioCtx = null;
+    });
 
     const renderer = new THREE.WebGLRenderer({
       canvas,
@@ -137,6 +151,11 @@ function captureSnapshot(
     studio.camera.lookAt(lookAt[0], lookAt[1], lookAt[2]);
     studio.camera.updateMatrixWorld(true);
     studio.renderer.render(studio.scene, studio.camera);
+    if (studio.renderer.getContext().isContextLost()) {
+      studio.subjectSlot.clear();
+      studioCtx = null;
+      return null;
+    }
     const dataUrl = studio.canvas.toDataURL('image/png');
     // IMPORTANT: Never dispose geometries/materials here — models share cached GPU assets in materials.ts
     studio.subjectSlot.clear();

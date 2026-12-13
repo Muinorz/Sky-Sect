@@ -281,12 +281,16 @@ export class WorldState {
     this.BZ = this.BT[1] - 3.5;
 
     // Place 4 outer perimeter resource nodes, well separated from each other, Plaza, Hall front, and central blocks
+    const nearFountainRim = (q: [number, number]) =>
+      inPlaza(q) ||
+      Math.hypot(q[0] - this.FT[0], q[1] - this.FT[1]) < 2.2 ||
+      (q[1] === this.FT[1] && q[0] <= this.FT[0]);
     const pickedNodes: [number, number][] = [];
     const takeNode = () => {
       const c = takeBest(
         (q) =>
           !isSt(q[0], q[1]) &&
-          !inPlaza(q) &&
+          !nearFountainRim(q) &&
           !(q[0] === this.BT[0] && q[1] === this.BT[1] + 1) &&
           !near1(q, this.BT) &&
           Math.hypot(q[0] - 3.5, q[1] - 3.5) >= 3.35 &&
@@ -294,14 +298,14 @@ export class WorldState {
           pickedNodes.every((pn) => Math.hypot(q[0] - pn[0], q[1] - pn[1]) >= 2.6),
         (q) =>
           !isSt(q[0], q[1]) &&
-          !inPlaza(q) &&
+          !nearFountainRim(q) &&
           !near1(q, this.BT) &&
           Math.hypot(q[0] - 3.5, q[1] - 3.5) >= 2.6 &&
           !(q[0] >= 4 && q[0] <= 5 && q[1] >= 4 && q[1] <= 5) &&
           pickedNodes.every((pn) => Math.hypot(q[0] - pn[0], q[1] - pn[1]) >= 1.8),
-        (q) => !isSt(q[0], q[1]) && !inPlaza(q) && Math.hypot(q[0] - 3.5, q[1] - 3.5) >= 2.1,
-        (q) => !isSt(q[0], q[1]) && !inPlaza(q),
-        (q) => !inPlaza(q) && q[0] !== 3 && q[1] !== 3
+        (q) => !isSt(q[0], q[1]) && !nearFountainRim(q) && Math.hypot(q[0] - 3.5, q[1] - 3.5) >= 2.1,
+        (q) => !isSt(q[0], q[1]) && !nearFountainRim(q),
+        (q) => !nearFountainRim(q) && q[0] !== 3 && q[1] !== 3
       );
       pickedNodes.push(c);
       return c;
@@ -358,6 +362,14 @@ export class WorldState {
 
   public isInFountainPlaza(i: number, j: number): boolean {
     return Math.abs(i - this.FT[0]) <= 1 && Math.abs(j - this.FT[1]) <= 1;
+  }
+
+  public isNearFountainPlaza(i: number, j: number, minDist = 2.2): boolean {
+    return (
+      this.isInFountainPlaza(i, j) ||
+      Math.hypot(i - this.FT[0], j - this.FT[1]) < minDist ||
+      (j === this.FT[1] && i <= this.FT[0])
+    );
   }
 
   public rad(a: number): number {
@@ -773,6 +785,23 @@ export class WorldState {
   }
 
   public mkNode(i: number, j: number, t: number): void {
+    if (this.isNearFountainPlaza(i, j) || this.strm[`${i},${j}`]) {
+      const safe = this.tl
+        .filter(
+          (tl) =>
+            !this.isNearFountainPlaza(tl.i, tl.j) &&
+            !this.strm[`${tl.i},${tl.j}`] &&
+            !this.grid[`${tl.i},${tl.j}`] &&
+            !this.street(tl.i, tl.j)
+        )
+        .sort(
+          (a, b) =>
+            Math.hypot(a.i - i, a.j - j) - Math.hypot(b.i - i, b.j - j)
+        );
+      if (!safe.length) return;
+      i = safe[0].i;
+      j = safe[0].j;
+    }
     const x = i - 3.5;
     const z = j - 3.5;
     this.grid[`${i},${j}`] = 1;
@@ -914,8 +943,8 @@ export class WorldState {
   }
 
   public isCleanPileSpot(x: number, z: number, ignoreType?: number): boolean {
-    if (this.onRiver(x, z, 0.24)) return false;
-    const pad = 0.24;
+    if (this.onRiver(x, z, 0.28)) return false;
+    const pad = 0.26;
     for (const [ox, oz] of [
       [0, 0],
       [-pad, -pad],
@@ -926,10 +955,18 @@ export class WorldState {
       const ci = Math.round(x + ox + 3.5);
       const cj = Math.round(z + oz + 3.5);
       const ck = `${ci},${cj}`;
-      if (!this.land[ck] || this.street(ci, cj) || this.strm[ck] || this.grid[ck] || this.isInFountainPlaza(ci, cj)) return false;
+      if (
+        !this.land[ck] ||
+        this.street(ci, cj) ||
+        this.strm[ck] ||
+        this.grid[ck] ||
+        this.isInFountainPlaza(ci, cj)
+      ) {
+        return false;
+      }
     }
     if (Math.hypot(x - this.BX, z - this.BZ) < 0.85) return false;
-    if (Math.hypot(x - this.FX, z - this.FZ) < 1.85) return false;
+    if (Math.hypot(x - this.FX, z - this.FZ) < 2.15) return false;
     if (this.TV && typeof this.TV === 'object' && Math.hypot(x - this.TV.x, z - this.TV.z) < 0.72) return false;
     if (this.job && Math.hypot(x - this.job.x, z - this.job.z) < 0.72) return false;
     for (const b of this.bl) {
@@ -963,7 +1000,13 @@ export class WorldState {
     if (existing) return { x: existing.x, z: existing.z };
 
     const grassTiles = this.tl
-      .filter((tl) => !this.street(tl.i, tl.j) && !this.grid[`${tl.i},${tl.j}`] && !this.strm[`${tl.i},${tl.j}`])
+      .filter(
+        (tl) =>
+          !this.street(tl.i, tl.j) &&
+          !this.grid[`${tl.i},${tl.j}`] &&
+          !this.strm[`${tl.i},${tl.j}`] &&
+          !this.isNearFountainPlaza(tl.i, tl.j, 2.15)
+      )
       .sort((a, b) => Math.hypot(a.x - this.BX, a.z - this.BZ) - Math.hypot(b.x - this.BX, b.z - this.BZ));
 
     // Prefer dedicated clean non-street grass tiles first, then clean corners inside nearby grass tiles
@@ -983,7 +1026,25 @@ export class WorldState {
         if (this.isCleanPileSpot(px, pz, t)) return { x: px, z: pz };
       }
     }
-    return this.sideSpot(this.BX, this.BZ, from || { x: this.BX, z: this.BZ + 1 }, 0.92);
+    // Safe non-fountain fallback across all free non-river tiles before ever touching sideSpot
+    const anyFree = this.tl
+      .filter(
+        (tl) =>
+          !this.grid[`${tl.i},${tl.j}`] &&
+          !this.strm[`${tl.i},${tl.j}`] &&
+          !this.isNearFountainPlaza(tl.i, tl.j, 2.15)
+      )
+      .sort((a, b) => Math.hypot(a.x - this.BX, a.z - this.BZ) - Math.hypot(b.x - this.BX, b.z - this.BZ));
+    for (const tl of anyFree) {
+      if (!this.onRiver(tl.x, tl.z, 0.24) && Math.hypot(tl.x - this.FX, tl.z - this.FZ) >= 2.15) {
+        return { x: tl.x, z: tl.z };
+      }
+    }
+    const fb = this.sideSpot(this.BX, this.BZ, from || { x: this.BX, z: this.BZ + 1 }, 0.92);
+    if (!this.onRiver(fb.x, fb.z, 0.24) && Math.hypot(fb.x - this.FX, fb.z - this.FZ) >= 2.15) {
+      return fb;
+    }
+    return anyFree[0] ? { x: anyFree[0].x, z: anyFree[0].z } : fb;
   }
 
   public groundPile(t: number, x: number, z: number): void {
@@ -991,6 +1052,9 @@ export class WorldState {
       const clean = this.campPileSpot(t);
       x = clean.x;
       z = clean.z;
+    }
+    if (this.onRiver(x, z, 0.2) || Math.hypot(x - this.FX, z - this.FZ) < 2.15) {
+      return;
     }
     let g = this.gp.find((o) => o.t === t && Math.hypot(o.x - x, o.z - z) < 0.85);
     if (!g) {
@@ -1786,6 +1850,35 @@ export class WorldState {
         moved++;
       }
     }
+    for (const nd of this.nodes) {
+      const ni = Math.round(nd.x + 3.5);
+      const nj = Math.round(nd.z + 3.5);
+      if (this.isNearFountainPlaza(ni, nj)) {
+        const safe = this.tl
+          .filter(
+            (tl) =>
+              !this.isNearFountainPlaza(tl.i, tl.j) &&
+              !this.strm[`${tl.i},${tl.j}`] &&
+              !this.grid[`${tl.i},${tl.j}`] &&
+              !this.street(tl.i, tl.j)
+          )
+          .sort(
+            (a, b) =>
+              Math.hypot(a.i - ni, a.j - nj) - Math.hypot(b.i - ni, b.j - nj)
+          );
+        if (safe.length) {
+          const oldKey = `${ni},${nj}`;
+          if (this.grid[oldKey] === 1) delete this.grid[oldKey];
+          const dest = safe[0];
+          nd.x = dest.x;
+          nd.z = dest.z;
+          nd.m.position.set(dest.x, 0, dest.z);
+          this.grid[`${dest.i},${dest.j}`] = 1;
+          moved++;
+        }
+      }
+    }
+    this.relocatePilesNear(this.FX, this.FZ);
     this.syncTileProps();
     this.obcDirty = true;
     return moved;

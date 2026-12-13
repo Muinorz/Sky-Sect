@@ -2111,26 +2111,8 @@ export function dressAvatar(h: AvatarRig): void {
   h.sw = sw;
   buildLineageWeapon(h, sw, wc);
 
-  // High-tier Ground Ring & Multi-Feathered Immortal Halo/Wings
-  if (t >= 3) {
-    const r = mkMesh(
-      gTorus(2.2, 0.032, 4, 12),
-      TC[t],
-      0,
-      0.08,
-      0,
-      g,
-      TC[t],
-      { transparent: true, opacity: 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, tex: 'none', unique: true }
-    );
-    r.rotation.x = Math.PI / 2;
-    r.scale.setScalar(1.5);
-    r.renderOrder = 2;
-    r.userData.noHit = true;
-    h.ring = r;
-  } else {
-    h.ring = null;
-  }
+  // Ground aura rings removed per user preference
+  h.ring = null;
 
   if (t === 4) {
     for (const s of [-1, 1]) {
