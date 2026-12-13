@@ -77,8 +77,8 @@ export function ManageModal({
     return { total: list.length, ready };
   };
 
-  const weaponInv = (st.eqInv || []).filter((it) => it.slot === 'weapon');
-  const commonWeapons = weaponInv.filter((it) => it.rarity === 0);
+  const gearInv = st.eqInv || [];
+  const commonGear = gearInv.filter((it) => it.rarity === 0 && !it.sealed);
 
   return (
     <div className="ov" onClick={onClose}>
@@ -287,42 +287,8 @@ export function ManageModal({
               },
             ];
 
-            const sellableDrops: Array<{
-              key: 'b' | 'h' | 'd';
-              icon: string;
-              name: string;
-              raw: number;
-              unitPrice: number;
-              hint: string;
-            }> = [
-              {
-                key: 'b',
-                icon: '🦴',
-                name: 'กระดูกอสูร',
-                raw: Math.floor(st.mat.b),
-                unitPrice: engine.sect.getMatSellUnitPrice('b'),
-                hint: 'อัปอาวุธ/หมวก · ปุ๋ยสมุนไพร',
-              },
-              {
-                key: 'h',
-                icon: '🐺',
-                name: 'หนังอสูร',
-                raw: Math.floor(st.mat.h),
-                unitPrice: engine.sect.getMatSellUnitPrice('h'),
-                hint: 'อัปเกราะ/รองเท้า · เรือนหมอ',
-              },
-              {
-                key: 'd',
-                icon: '🧪',
-                name: 'ดีอสูร',
-                raw: Math.floor(st.mat.d),
-                unitPrice: engine.sect.getMatSellUnitPrice('d'),
-                hint: 'อัปกำไล · เลื่อนขั้นชุดเซียน',
-              },
-            ];
-
             const rarCounts = [0, 1, 2, 3].map(
-              (r) => weaponInv.filter((w) => w.rarity === r).length
+              (r) => gearInv.filter((w) => w.rarity === r).length
             );
 
             return (
@@ -338,8 +304,8 @@ export function ManageModal({
                       <b className="whBannerV">+{cps.toFixed(1)} 🪙/วิ</b>
                     </div>
                     <div className="whBannerStat">
-                      <span className="whBannerK">🦴 ตลาดค้าอสูรโบราณ Lv.{engine.sect.BL(36)}</span>
-                      <b className="whBannerV">ราคาขาย +{marketBonusPct}%</b>
+                      <span className="whBannerK">🏪 ตลาดค้ายุทธภัณฑ์โบราณ Lv.{engine.sect.BL(36)}</span>
+                      <b className="whBannerV">ขายชุด/อาวุธ +{marketBonusPct}%</b>
                     </div>
                   </div>
                   <div className="whBannerActs">
@@ -477,8 +443,8 @@ export function ManageModal({
 
                 <div className="cardSection">
                   <div className="cardSecHead">
-                    <span>💰 ท้องพระคลัง &amp; ตลาดแลกเปลี่ยนวัตถุดิบอสูร</span>
-                    <span className="cardSecMeta">ขายวัตถุดิบส่วนเกินเป็นเหรียญได้ทันที</span>
+                    <span>💰 ท้องพระคลังสำนัก</span>
+                    <span className="cardSecMeta">เหรียญและแก่นอสูรสำหรับพัฒนาสำนัก</span>
                   </div>
 
                   <div className="whTreasuryRow">
@@ -488,7 +454,7 @@ export function ManageModal({
                         <b>{Math.floor(engine.gems).toLocaleString('en')}</b>
                       </div>
                       <div className="whCardFoot">
-                        <div className="whSub">ก่อสร้าง · อัปเกรดชุด · สุ่มอาวุธ · ทะลวงขั้น</div>
+                        <div className="whSub">ก่อสร้าง · สุ่มอาวุธ · ทะลวงขั้น · เปลี่ยนสาย</div>
                         {sandboxOpen && (
                           <div className="whAdjRow">
                             <button
@@ -517,7 +483,7 @@ export function ManageModal({
                         <b>{Math.floor(st.es).toLocaleString('en')}</b>
                       </div>
                       <div className="whCardFoot">
-                        <div className="whSub">หลอมอาวุธระดับสูง · เลื่อนขั้นชุด · ขยายเกาะ</div>
+                        <div className="whSub">หลอมอาวุธระดับสูง · เปลี่ยนสาย · ขยายเกาะ</div>
                         {sandboxOpen && (
                           <div className="whAdjRow">
                             <button
@@ -540,83 +506,12 @@ export function ManageModal({
                       </div>
                     </div>
                   </div>
-
-                  <div className="whMarketGrid">
-                    {sellableDrops.map((m) => (
-                      <div key={m.key} className="whMatCard">
-                        <div className="whMatTop">
-                          <span>
-                            {m.icon} {m.name}
-                          </span>
-                          <b>{m.raw.toLocaleString('en')}</b>
-                        </div>
-                        <div className="whMetaLine">
-                          <span>{m.hint}</span>
-                          <span className="whPriceTag">ราคา {m.unitPrice} 🪙/ชิ้น</span>
-                        </div>
-                        <div className="whMarketBtns">
-                          <button
-                            type="button"
-                            className="whSellBtn"
-                            disabled={m.raw < 1}
-                            onClick={() => {
-                              engine.sellMat(m.key, 1);
-                              onRefresh();
-                            }}
-                          >
-                            ขาย 1 (+{m.unitPrice}🪙)
-                          </button>
-                          <button
-                            type="button"
-                            className="whSellBtn"
-                            disabled={m.raw < 10}
-                            onClick={() => {
-                              engine.sellMat(m.key, 10);
-                              onRefresh();
-                            }}
-                          >
-                            ×10
-                          </button>
-                          <button
-                            type="button"
-                            className="whSellBtn isAll"
-                            disabled={m.raw < 1}
-                            onClick={() => {
-                              engine.sellMat(m.key, m.raw);
-                              onRefresh();
-                            }}
-                          >
-                            ทั้งหมด
-                          </button>
-                          {sandboxOpen && (
-                            <>
-                              <button
-                                type="button"
-                                className="whAdjBtn isSub"
-                                disabled={m.raw <= 0}
-                                onClick={() => handleAdj(m.key, -adjStep)}
-                              >
-                                −{stepLabel}
-                              </button>
-                              <button
-                                type="button"
-                                className="whAdjBtn isAdd"
-                                onClick={() => handleAdj(m.key, adjStep)}
-                              >
-                                +{stepLabel}
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
                 </div>
 
                 <div className="cardSection">
                   <div className="cardSecHead">
-                    <span>🗡️ คลังอาวุธในสำนัก ({weaponInv.length} ชิ้น)</span>
-                    <span className="cardSecMeta">แยกตามระดับความหายาก</span>
+                    <span>🎒 คลังยุทธภัณฑ์ในสำนัก ({gearInv.length} ชิ้น)</span>
+                    <span className="cardSecMeta">อาวุธ &amp; ชุดเกราะดรอป · แยกตามความหายาก</span>
                   </div>
                   <div className="whArmoryRow">
                     <div className="whArmoryCounts">
@@ -631,7 +526,7 @@ export function ManageModal({
                       ))}
                     </div>
                     <div className="whArmoryBtns">
-                      {commonWeapons.length > 0 && (
+                      {commonGear.length > 0 && (
                         <button
                           type="button"
                           className="btn sec sm"
@@ -640,10 +535,10 @@ export function ManageModal({
                             onRefresh();
                           }}
                         >
-                          ขายธรรมดา ({commonWeapons.length})
+                          ขายธรรมดา ({commonGear.length})
                         </button>
                       )}
-                      {weaponInv.length > 0 && (
+                      {gearInv.length > 0 && (
                         <button
                           type="button"
                           className="btn sec sm"
@@ -661,7 +556,7 @@ export function ManageModal({
                           className="btn sm"
                           onClick={onOpenVault}
                         >
-                          🗡️ เปิดคลังอาวุธ
+                          🎒 เปิดคลังยุทธภัณฑ์
                         </button>
                       )}
                     </div>
@@ -746,10 +641,10 @@ export function ManageModal({
               },
               {
                 t: 36,
-                icon: '🦴',
-                name: 'ตลาดค้าอสูรโบราณ',
+                icon: '🏪',
+                name: 'ตลาดค้ายุทธภัณฑ์โบราณ',
                 lv: engine.sect.BL(36),
-                bonus: `ราคาขาย +${mktPct}%`,
+                bonus: `ขายชุด/อาวุธ +${mktPct}%`,
               },
               {
                 t: 37,

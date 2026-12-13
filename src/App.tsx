@@ -9,13 +9,24 @@ import {
 import { GearModal } from './components/GearModal';
 import { LineageAwakenModal } from './components/LineageAwakenModal';
 import { ManageModal, SettingsModal } from './components/ManageModal';
-import { OfflineIndicator, PWAInstallButton, PWAUpdateButton } from './components/PWAInstallButton';
+import {
+  OfflineIndicator,
+  PWAInstallButton,
+  PWAUpdateBanner,
+  PWAUpdateButton,
+} from './components/PWAInstallButton';
 import { CharacterPortrait } from './components/SectArtwork';
 import { TowerModal } from './components/TowerModal';
 import { CP, fmtMonsterRespawn, RECRUIT_COIN_COST, RSB, STORY } from './game/constants';
-import { SkySectEngine, computeChargeVisual, computeHpTickBg, type HudSnapshot } from './game/engine';
+import {
+  SkySectEngine,
+  computeChargeVisual,
+  computeHpTickBg,
+  type CombatHudRow,
+  type HudSnapshot,
+} from './game/engine';
 import { getTowerFloorConfig } from './game/tower';
-import { usePWAInstall } from './hooks/usePWAInstall';
+import { usePWAInstall, usePWAUpdate } from './hooks/usePWAInstall';
 import type { GearSlot, LineageAwakenEvent } from './types/game';
 
 type ActiveModal =
@@ -53,6 +64,28 @@ function getFullscreenElement(): Element | null {
   );
 }
 
+function lockPortraitOrientation(): void {
+  try {
+    const ori = window.screen?.orientation as
+      | (ScreenOrientation & { lock?: (orientation: string) => Promise<void> })
+      | undefined;
+    if (ori?.lock) {
+      Promise.resolve(ori.lock('portrait')).catch(() => {});
+    }
+  } catch {
+    // ignore browsers without screen orientation lock support
+  }
+}
+
+function checkIsLandscapeBlocked(): boolean {
+  if (typeof window === 'undefined') return false;
+  const isLandscape = window.matchMedia('(orientation: landscape)').matches;
+  if (!isLandscape) return false;
+  const isTouch = window.matchMedia('(pointer: coarse)').matches;
+  const isShort = window.innerHeight <= 520;
+  return isTouch || isShort;
+}
+
 function enterAppFullscreen(): void {
   const el = document.documentElement as HTMLElement & {
     webkitRequestFullscreen?: () => Promise<void> | void;
@@ -61,13 +94,21 @@ function enterAppFullscreen(): void {
   };
   try {
     if (el.requestFullscreen) {
-      Promise.resolve(el.requestFullscreen()).catch(() => {});
+      Promise.resolve(el.requestFullscreen())
+        .then(() => lockPortraitOrientation())
+        .catch(() => {});
     } else if (el.webkitRequestFullscreen) {
-      Promise.resolve(el.webkitRequestFullscreen()).catch(() => {});
+      Promise.resolve(el.webkitRequestFullscreen())
+        .then(() => lockPortraitOrientation())
+        .catch(() => {});
     } else if (el.mozRequestFullScreen) {
-      Promise.resolve(el.mozRequestFullScreen()).catch(() => {});
+      Promise.resolve(el.mozRequestFullScreen())
+        .then(() => lockPortraitOrientation())
+        .catch(() => {});
     } else if (el.msRequestFullscreen) {
-      Promise.resolve(el.msRequestFullscreen()).catch(() => {});
+      Promise.resolve(el.msRequestFullscreen())
+        .then(() => lockPortraitOrientation())
+        .catch(() => {});
     }
   } catch {
     // ignore fullscreen restriction errors
@@ -122,6 +163,37 @@ function fmtShortHealTime(sec: number): string {
   return `${h}ชม`;
 }
 
+type CombatSortCol = 'default' | 'name' | 'isl' | 'dmg' | 'taken' | 'heal';
+type CombatSortState = { col: CombatSortCol; dir: 'asc' | 'desc' };
+
+function getCombatIslandRank(row: CombatHudRow): number {
+  if (row.st === 'raid' && row.isl >= 0) return row.isl * 2 + (row.ko ? 1 : 0);
+  if (row.st === 'heal') return 100;
+  return 200;
+}
+
+function sortCombatHudRows(rows: CombatHudRow[], sort: CombatSortState): CombatHudRow[] {
+  if (sort.col === 'default') return rows;
+  const mul = sort.dir === 'asc' ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    let diff = 0;
+    if (sort.col === 'name') {
+      diff = a.name.localeCompare(b.name, 'th');
+    } else if (sort.col === 'isl') {
+      diff = getCombatIslandRank(a) - getCombatIslandRank(b);
+    } else if (sort.col === 'dmg') {
+      diff = a.dmg - b.dmg;
+    } else if (sort.col === 'taken') {
+      diff = a.taken - b.taken;
+    } else if (sort.col === 'heal') {
+      diff = a.heal - b.heal;
+    }
+    if (diff !== 0) return diff * mul;
+    if (b.dmg !== a.dmg) return b.dmg - a.dmg;
+    return a.vsIdx - b.vsIdx;
+  });
+}
+
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const spRef = useRef<HTMLDivElement | null>(null);
@@ -138,9 +210,12 @@ export default function App() {
   const [spHeightPx, setSpHeightPx] = useState(72);
   const [isFullscreen, setIsFullscreen] = useState(() => !!getFullscreenElement());
   const { isInstalled } = usePWAInstall();
+  const { updateAvailable } = usePWAUpdate();
+  const [isLandscapeBlocked, setIsLandscapeBlocked] = useState(() => checkIsLandscapeBlocked());
   const [combatOpen, setCombatOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth > 640 : true
   );
+  const [combatSort, setCombatSort] = useState<CombatSortState>({ col: 'default', dir: 'desc' });
   const [followSkillKey, setFollowSkillKey] = useState<string | null>(null);
   const [lineageQueue, setLineageQueue] = useState<LineageAwakenEvent[]>([]);
   const [engineSession, setEngineSession] = useState(0);
@@ -150,12 +225,28 @@ export default function App() {
   const toastTimerRef = useRef<number>(0);
   const lastFsAttemptRef = useRef(0);
   const prevTowerPhaseRef = useRef<HudSnapshot['towerPhase']>('idle');
+  const prevUpdateAvailRef = useRef(false);
+  const prevLandscapeBlockedRef = useRef(false);
 
   useEffect(() => {
-    const syncFs = () => setIsFullscreen(!!getFullscreenElement());
+    const syncOrientation = () => {
+      setIsLandscapeBlocked(checkIsLandscapeBlocked());
+      if (isInstalled || getFullscreenElement()) {
+        lockPortraitOrientation();
+      }
+    };
+    const syncFs = () => {
+      const fs = !!getFullscreenElement();
+      setIsFullscreen(fs);
+      if (fs) lockPortraitOrientation();
+    };
+    syncOrientation();
+
     document.addEventListener('fullscreenchange', syncFs);
     document.addEventListener('webkitfullscreenchange', syncFs);
     document.addEventListener('mozfullscreenchange', syncFs);
+    window.addEventListener('resize', syncOrientation);
+    window.addEventListener('orientationchange', syncOrientation);
 
     const handleGestureAudioAndFullscreen = (ev: Event) => {
       const target = ev.target as HTMLElement | null;
@@ -165,6 +256,9 @@ export default function App() {
         if (target?.closest?.('button:not(:disabled), [role="button"]:not([aria-disabled="true"]), select')) {
           eng.audio.sfx('ui', { vol: 0.75 });
         }
+      }
+      if (isInstalled) {
+        lockPortraitOrientation();
       }
       if (!getFullscreenElement()) {
         const now = Date.now();
@@ -182,9 +276,32 @@ export default function App() {
       document.removeEventListener('fullscreenchange', syncFs);
       document.removeEventListener('webkitfullscreenchange', syncFs);
       document.removeEventListener('mozfullscreenchange', syncFs);
+      window.removeEventListener('resize', syncOrientation);
+      window.removeEventListener('orientationchange', syncOrientation);
       window.removeEventListener('click', handleGestureAudioAndFullscreen, true);
     };
-  }, []);
+  }, [isInstalled]);
+
+  useEffect(() => {
+    if (updateAvailable && !prevUpdateAvailRef.current) {
+      prevUpdateAvailRef.current = true;
+      if (isInstalled) {
+        engineRef.current?.toast('🔄 มีอัปเดตเวอร์ชั่นใหม่แล้ว! แตะปุ่มอัปเดตเพื่อโหลดเวอร์ชั่นล่าสุด');
+      }
+    }
+  }, [updateAvailable, isInstalled]);
+
+  useEffect(() => {
+    const wasBlocked = prevLandscapeBlockedRef.current;
+    prevLandscapeBlockedRef.current = isLandscapeBlocked;
+    const eng = engineRef.current;
+    if (!eng) return;
+    if (isLandscapeBlocked) {
+      eng.pz = true;
+    } else if (wasBlocked && !modal && !homeVisible) {
+      eng.resumeFromModal();
+    }
+  }, [isLandscapeBlocked, modal, homeVisible]);
 
   useEffect(() => {
     const el = mountRef.current;
@@ -290,16 +407,17 @@ export default function App() {
 
   const curTowerPhase = hud?.towerPhase ?? 'idle';
   const curTowerAuto = !!hud?.towerAutoClimb;
+  const curTowerEndReason = hud?.towerEndReason;
   useEffect(() => {
     const prev = prevTowerPhaseRef.current;
     prevTowerPhaseRef.current = curTowerPhase;
     if (!isRunning || homeVisible || modal) return;
-    if ((prev === 'fighting' || prev === 'blessing') && curTowerPhase === 'summary') {
+    if ((prev === 'fighting' || prev === 'blessing') && curTowerPhase === 'summary' && curTowerEndReason === 'retreat') {
       setModal({ type: 'tower' });
     } else if (prev === 'fighting' && curTowerPhase === 'blessing' && !curTowerAuto) {
       setModal({ type: 'tower' });
     }
-  }, [curTowerPhase, curTowerAuto, isRunning, homeVisible, modal]);
+  }, [curTowerPhase, curTowerAuto, curTowerEndReason, isRunning, homeVisible, modal]);
 
   const forceRefresh = () => setUiTick((t) => t + 1);
 
@@ -322,7 +440,18 @@ export default function App() {
     }
   };
 
-  const eqInvCount = engine?.sect.st.eqInv?.filter((x) => x.slot === 'weapon').length ?? 0;
+  const handleCombatSort = (col: Exclude<CombatSortCol, 'default'>) => {
+    const primaryDir: 'asc' | 'desc' = col === 'name' || col === 'isl' ? 'asc' : 'desc';
+    setCombatSort((prev) => {
+      if (prev.col !== col) return { col, dir: primaryDir };
+      if (prev.dir === primaryDir) return { col, dir: primaryDir === 'asc' ? 'desc' : 'asc' };
+      return { col: 'default', dir: 'desc' };
+    });
+  };
+
+  const sortedCombatRows = hud?.combatRows ? sortCombatHudRows(hud.combatRows, combatSort) : [];
+
+  const eqInvCount = engine?.sect.st.eqInv?.length ?? 0;
   const recruitQueue = engine?.sect.q ?? 0;
   const pillReadyCount = engine
     ? engine.sect
@@ -588,15 +717,130 @@ export default function App() {
                       <table className="combatHudTable">
                         <thead>
                           <tr>
-                            <th className="chColName">ศิษย์</th>
-                            <th className="chColIsl">เกาะ</th>
-                            <th className="chColNum" title="ทำดาเมจรวม">ดาเมจ</th>
-                            <th className="chColNum" title="รับดาเมจรวม">รับ</th>
-                            <th className="chColNum" title="รักษารวม">รักษา</th>
+                            <th
+                              className="chColName"
+                              aria-sort={
+                                combatSort.col === 'name'
+                                  ? combatSort.dir === 'asc'
+                                    ? 'ascending'
+                                    : 'descending'
+                                  : 'none'
+                              }
+                            >
+                              <button
+                                type="button"
+                                className={`chSortBtn${combatSort.col === 'name' ? ' isActive' : ''}`}
+                                title="กดเพื่อเรียงตามชื่อศิษย์"
+                                onClick={() => handleCombatSort('name')}
+                              >
+                                <span>ศิษย์</span>
+                                {combatSort.col === 'name' && (
+                                  <span className="chSortArrow" aria-hidden="true">
+                                    {combatSort.dir === 'asc' ? '▴' : '▾'}
+                                  </span>
+                                )}
+                              </button>
+                            </th>
+                            <th
+                              className="chColIsl"
+                              aria-sort={
+                                combatSort.col === 'isl'
+                                  ? combatSort.dir === 'asc'
+                                    ? 'ascending'
+                                    : 'descending'
+                                  : 'none'
+                              }
+                            >
+                              <button
+                                type="button"
+                                className={`chSortBtn${combatSort.col === 'isl' ? ' isActive' : ''}`}
+                                title="กดเพื่อเรียงตามเกาะ / สถานะ"
+                                onClick={() => handleCombatSort('isl')}
+                              >
+                                <span>เกาะ</span>
+                                {combatSort.col === 'isl' && (
+                                  <span className="chSortArrow" aria-hidden="true">
+                                    {combatSort.dir === 'asc' ? '▴' : '▾'}
+                                  </span>
+                                )}
+                              </button>
+                            </th>
+                            <th
+                              className="chColNum"
+                              aria-sort={
+                                combatSort.col === 'dmg'
+                                  ? combatSort.dir === 'asc'
+                                    ? 'ascending'
+                                    : 'descending'
+                                  : 'none'
+                              }
+                            >
+                              <button
+                                type="button"
+                                className={`chSortBtn${combatSort.col === 'dmg' ? ' isActive' : ''}`}
+                                title="ทำดาเมจรวม · กดเพื่อเรียง"
+                                onClick={() => handleCombatSort('dmg')}
+                              >
+                                {combatSort.col === 'dmg' && (
+                                  <span className="chSortArrow" aria-hidden="true">
+                                    {combatSort.dir === 'asc' ? '▴' : '▾'}
+                                  </span>
+                                )}
+                                <span>ดาเมจ</span>
+                              </button>
+                            </th>
+                            <th
+                              className="chColNum"
+                              aria-sort={
+                                combatSort.col === 'taken'
+                                  ? combatSort.dir === 'asc'
+                                    ? 'ascending'
+                                    : 'descending'
+                                  : 'none'
+                              }
+                            >
+                              <button
+                                type="button"
+                                className={`chSortBtn${combatSort.col === 'taken' ? ' isActive' : ''}`}
+                                title="รับดาเมจรวม · กดเพื่อเรียง"
+                                onClick={() => handleCombatSort('taken')}
+                              >
+                                {combatSort.col === 'taken' && (
+                                  <span className="chSortArrow" aria-hidden="true">
+                                    {combatSort.dir === 'asc' ? '▴' : '▾'}
+                                  </span>
+                                )}
+                                <span>รับ</span>
+                              </button>
+                            </th>
+                            <th
+                              className="chColNum"
+                              aria-sort={
+                                combatSort.col === 'heal'
+                                  ? combatSort.dir === 'asc'
+                                    ? 'ascending'
+                                    : 'descending'
+                                  : 'none'
+                              }
+                            >
+                              <button
+                                type="button"
+                                className={`chSortBtn${combatSort.col === 'heal' ? ' isActive' : ''}`}
+                                title="รักษารวม · กดเพื่อเรียง"
+                                onClick={() => handleCombatSort('heal')}
+                              >
+                                {combatSort.col === 'heal' && (
+                                  <span className="chSortArrow" aria-hidden="true">
+                                    {combatSort.dir === 'asc' ? '▴' : '▾'}
+                                  </span>
+                                )}
+                                <span>รักษา</span>
+                              </button>
+                            </th>
                           </tr>
                         </thead>
                         <tbody>
-                          {hud.combatRows.map((r) => (
+                          {sortedCombatRows.map((r) => (
                             <tr
                               key={r.vsIdx}
                               role="button"
@@ -805,6 +1049,33 @@ export default function App() {
                 </div>
               );
             })()}
+
+            {hud.viewIsl === 2 && !hud.towerActive && hud.towerPhase === 'summary' && hud.towerEndReason !== 'retreat' && !modal && engine && (
+              <div id="towerLiveHud" className="pan">
+                <div className="tlhHead">
+                  <div className="tlhTitle">
+                    <span>🏝️ เกาะนิรันดร์</span>
+                    <b>กำลังรวมทัพเข้าท้าด่านใหม่อัตโนมัติ...</b>
+                  </div>
+                </div>
+                <div className="tlhActions">
+                  <button
+                    type="button"
+                    className="tlhBtn"
+                    onClick={() => engine.setViewIsland(0)}
+                  >
+                    ⛩️ สำนัก
+                  </button>
+                  <button
+                    type="button"
+                    className="tlhBtn"
+                    onClick={() => openModal({ type: 'tower' })}
+                  >
+                    📋 ดูผล &amp; จัดทัพ
+                  </button>
+                </div>
+              </div>
+            )}
 
             {hud.viewIsl === 1 && bossZone && bossEntry && (
               <div id="bh" className={hud.zoneLocked ? 'isLocked' : ''}>
@@ -1480,6 +1751,25 @@ export default function App() {
         </>
       )}
 
+      {/* Floating Update Banner (auto-appears when a new version is ready) */}
+      {!homeVisible && hud?.run && (
+        <PWAUpdateBanner
+          topPx={hudLTop}
+          onBeforeUpdate={() => engine?.saveGame(false)}
+        />
+      )}
+
+      {/* Portrait Orientation Lock Overlay for Mobile/Touch Landscape */}
+      {isLandscapeBlocked && (
+        <div id="portraitLock" role="dialog" aria-modal="true" aria-label="กรุณาหมุนเครื่องเป็นแนวตั้ง">
+          <div className="portraitLockCard">
+            <div className="portraitLockIcon" aria-hidden="true">📱</div>
+            <h2>กรุณาหมุนหน้าจอเป็นแนวตั้ง</h2>
+            <p>เกมสำนักเซียนลอยฟ้าล็อคการเล่นในแนวตั้งเพื่อการควบคุมที่ถนัดที่สุด</p>
+          </div>
+        </div>
+      )}
+
       {/* Toast (top-center so bottom gameplay controls remain clear) */}
       <div
         id="toast"
@@ -1507,7 +1797,7 @@ export default function App() {
                   <b>2. ศิษย์เอก &amp; 6 สายพลัง:</b> กด <b>👥 รับศิษย์ / ทำเนียบศิษย์</b> เพื่อรับศิษย์เข้าสำนัก ช่วง <b>Lv.1–9</b> ศิษย์ฝึกหัดจะช่วยตัดไม้ ขุดหิน ตักน้ำ ทำไร่ และสร้างตึกควบคู่กับการฝึกวิชา ก่อนจะสุ่มปลุก <b>1 ใน 6 สายพลัง</b> อัตโนมัติที่ Lv.10 (กระบี่, กายา, ธาตุ, โอสถ, ค่ายกล และ <b>สายช่าง</b> — ออกรบเกาะอสูรได้ทุกสาย โดยสายช่างใช้หุ่นกลเก่า/เครื่องยิงโบราณและช่วยสร้างสำนักได้ไวขึ้นด้วย)
                 </div>
                 <div>
-                  <b>3. อาวุธและชุดประจำสาย:</b> ใช้ 🪙 หรือ 🔮 <b>สุ่มอาวุธ</b> หลากสไตล์ที่หอหลอมศาสตรา (เปลี่ยนท่าโจมตีพื้นฐานตามอาวุธ) และฟาร์มวัตถุดิบจากเกาะอสูรมาอัปเกรด <b>อาวุธ/หมวก/เกราะ/รองเท้า/กำไล</b> ประจำตัวศิษย์ทั้ง 5 ช่องในหน้าข้อมูลศิษย์
+                  <b>3. อาวุธและชุดเกราะดรอป:</b> ใช้ 🪙 หรือ 🔮 <b>สุ่มอาวุธ</b> หลากสไตล์ที่หอหลอมศาสตรา (เปลี่ยนท่าโจมตีพื้นฐานตามอาวุธ) หรือล่ามอนสเตอร์และบอสบนเกาะอสูร/เกาะนิรันดร์เพื่อหา <b>อาวุธ หมวก เกราะ รองเท้า และกำไล</b> เลเวลและระดับคงที่ สวมใส่หรือกด <b>จัดชุดดีสุด</b> ได้ทันทีทั้ง 5 ช่อง
                 </div>
                 <div>
                   <b>4. หมู่เกาะอสูรและเกาะนิรันดร์:</b> ปราบบอสแต่ละเกาะเพื่อสลายหมอกทมิฬเปิดเกาะอสูรชั้นถัดไป หรือจัดทัพ 5 ศิษย์ขึ้นประลองบนลานสี่เหลี่ยมของ <b>🏝️ เกาะนิรันดร์</b> ดันเจี้ยนไร้ที่สิ้นสุด ชมการต่อสู้สดแบบ 3D เลือกพรฟ้าทุก 2 ด่าน สะสมบารมีถาวรทั้งสำนัก และลุ้นอาวุธผนึกทุก 10 ด่าน
@@ -1683,7 +1973,7 @@ export default function App() {
           onOpenBuildings={() => setModal({ type: 'buildings' })}
           onOpenRoster={() => setModal({ type: 'roster', category: 'all' })}
           onOpenVault={() =>
-            setModal({ type: 'gear', targetVsIdx: null, slotFilter: 'weapon', initialTab: 'vault' })
+            setModal({ type: 'gear', targetVsIdx: null, slotFilter: 'all', initialTab: 'vault' })
           }
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
@@ -1693,7 +1983,10 @@ export default function App() {
       {engine && modal?.type === 'tower' && (
         <TowerModal
           engine={engine}
-          onClose={() => closeModal(false)}
+          onClose={() => {
+            engine.setTowerManualHold(false);
+            closeModal(false);
+          }}
           onRefresh={forceRefresh}
         />
       )}

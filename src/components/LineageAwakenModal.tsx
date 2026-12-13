@@ -15,7 +15,10 @@ interface LineageAwakenModalProps {
 
 const COMPLETED_AUTO_CLOSE_MS = 5_000;
 
-function formatSecThai(sec: number): string {
+function formatSecThai(sec: number, showTenths = false): string {
+  if (showTenths && sec > 0 && sec <= 3.5) {
+    return `${sec.toFixed(1)} วิ`;
+  }
   const s = Math.max(0, Math.ceil(sec));
   if (s >= 60) {
     const m = Math.floor(s / 60);
@@ -144,10 +147,17 @@ export function LineageAwakenModal({
   const isSwitch = c.mode === 'switch';
   const oldInfo = c.oldLn >= 0 ? LN[c.oldLn] : null;
   const targetInfo = LN[c.targetLn] ?? LN[0];
+  const isSuspense = c.phase === 'ritual' && c.remSec <= 8;
+  const isFinalLock = c.phase === 'ritual' && c.remSec <= 1.2;
+  const reelStep = isSuspense
+    ? Math.floor(Math.pow(Math.max(0, 8 - c.remSec), 0.68) * 3.8)
+    : 0;
+  const reelIdx = isFinalLock ? c.targetLn : reelStep % LN.length;
+  const reelInfo = LN[reelIdx] ?? targetInfo;
   const lnColor = isSwitch
     ? `#${(targetInfo.c >>> 0).toString(16).padStart(6, '0')}`
-    : c.remSec <= 10
-    ? `#${(targetInfo.c >>> 0).toString(16).padStart(6, '0')}`
+    : isSuspense
+    ? `#${((isFinalLock ? targetInfo.c : reelInfo.c) >>> 0).toString(16).padStart(6, '0')}`
     : '#ffd23a';
   const pct =
     c.phase === 'walk'
@@ -162,16 +172,16 @@ export function LineageAwakenModal({
         aria-live="polite"
         style={{ '--ln-color': lnColor, '--lineage-dock-top': `${topPx}px` } as CSSProperties}
       >
-        <div className="lineageDockPill">
+        <div className={`lineageDockPill${isSuspense ? ' isSuspense' : ''}`}>
           <button
             type="button"
             className="lineageDockPillOpen"
             onClick={() => setMinimized(false)}
             title="ขยายดูรายละเอียดพิธีเลือกสาย"
           >
-            <span>☯️</span>
+            <span>{isSuspense && !isSwitch ? reelInfo.i : '☯️'}</span>
             <b>{c.name}</b>
-            <small>{c.phase === 'walk' ? 'เดินไป...' : formatSecThai(c.remSec)}</small>
+            <small>{c.phase === 'walk' ? 'เดินไป...' : formatSecThai(c.remSec, isSuspense)}</small>
             {totalQ > 1 && <span className="lineageQueueTag">+{totalQ - 1}</span>}
           </button>
           <button
@@ -184,7 +194,7 @@ export function LineageAwakenModal({
           </button>
           <div className="lineageDockPillTrack" aria-hidden="true">
             <div
-              className={`lineageDockBarFill${c.phase === 'walk' ? ' isWalk' : ''}`}
+              className={`lineageDockBarFill${c.phase === 'walk' ? ' isWalk' : ''}${isSuspense ? ' isSuspense' : ''}`}
               style={{ width: `${c.phase === 'walk' ? 18 : pct.toFixed(1)}%` }}
             />
           </div>
@@ -199,11 +209,19 @@ export function LineageAwakenModal({
       aria-live="polite"
       style={{ '--ln-color': lnColor, '--lineage-dock-top': `${topPx}px` } as CSSProperties}
     >
-      <div className={`lineageDockCard isRitual${c.phase === 'ritual' ? ' isActive' : ''}`}>
+      <div
+        className={`lineageDockCard isRitual${c.phase === 'ritual' ? ' isActive' : ''}${
+          isSuspense ? ' isSuspense' : ''
+        }`}
+      >
         <div className="lineageDockHead">
           <div className="lineageDockBadges">
             <span className="lineageDockBadge">
-              {isSwitch ? '🔄 พิธีเปลี่ยนสายพลัง' : '☯️ พิธีเลือกสาย Lv.10'}
+              {isSwitch
+                ? '🔄 พิธีเปลี่ยนสายพลัง'
+                : isSuspense
+                ? '✨ ชะตาใกล้เปิดผนึก!'
+                : '☯️ พิธีเลือกสาย Lv.10'}
             </span>
             {totalQ > 1 && <span className="lineageQueueTag">คิว +{totalQ - 1}</span>}
           </div>
@@ -231,8 +249,8 @@ export function LineageAwakenModal({
           <div className="lineageDockInfo">
             <div className="lineageDockTitle">
               <b>{c.name}</b>
-              <span className="lineageDockTimer">
-                {c.phase === 'walk' ? 'กำลังเดิน...' : formatSecThai(c.remSec)}
+              <span className={`lineageDockTimer${isSuspense ? ' isSuspense' : ''}`}>
+                {c.phase === 'walk' ? 'กำลังเดิน...' : formatSecThai(c.remSec, isSuspense)}
               </span>
             </div>
             <div className="lineageDockSub">
@@ -240,16 +258,38 @@ export function LineageAwakenModal({
                 ? 'เดินไปลานน้ำพุปราณวิญญาณให้อาจารย์ทำพิธี'
                 : isSwitch && oldInfo
                 ? `อาจารย์กำลังทำพิธี: ${oldInfo.i} → ${targetInfo.i} ${targetInfo.n}`
-                : c.remSec <= 10
-                ? `ชะตาเปิดผนึก! ${targetInfo.i} ${targetInfo.n}`
+                : isFinalLock
+                ? `ผนึกชะตาคลี่คลาย! ${targetInfo.i} ${targetInfo.n}`
+                : isSuspense
+                ? 'พลังชะตากำลังชะลอตัวลง... รอลุ้นสายพลังที่แท้จริง!'
                 : 'อาจารย์กำลังทำพิธีเลือกสายที่ลานน้ำพุปราณวิญญาณ...'}
             </div>
           </div>
         </div>
 
+        {isSuspense && !isSwitch && (
+          <div className="lineageSuspenseReel" aria-hidden="true">
+            {LN.map((ln, idx) => {
+              const active = idx === reelIdx;
+              const col = `#${(ln.c >>> 0).toString(16).padStart(6, '0')}`;
+              return (
+                <span
+                  key={ln.n}
+                  className={`lineageReelCell${active ? ' isActive' : ''}${
+                    isFinalLock && active ? ' isLocked' : ''
+                  }`}
+                  style={{ '--cell-col': col } as CSSProperties}
+                >
+                  {ln.i}
+                </span>
+              );
+            })}
+          </div>
+        )}
+
         <div className="lineageDockBarTrack" aria-hidden="true">
           <div
-            className={`lineageDockBarFill${c.phase === 'walk' ? ' isWalk' : ''}`}
+            className={`lineageDockBarFill${c.phase === 'walk' ? ' isWalk' : ''}${isSuspense ? ' isSuspense' : ''}`}
             style={{ width: `${c.phase === 'walk' ? 18 : pct.toFixed(1)}%` }}
           />
         </div>

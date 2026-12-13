@@ -2,6 +2,7 @@ import { LINEAGE_CADENCE, LINEAGE_CHARGE_STACKS, LINEAGE_MOVE_SPD, LN, RH } from
 import type { DiscipleData, ForgeElement, ForgeMold, GearItem, GearSlot, SealTier, WeaponAnimGroup } from '../types/game';
 
 export const GEAR_SLOTS: GearSlot[] = ['weapon', 'helm', 'armor', 'boots', 'bracelet'];
+export const ARMOR_SLOTS: Exclude<GearSlot, 'weapon'>[] = ['helm', 'armor', 'boots', 'bracelet'];
 
 export const GEAR_SLOT_LABEL: Record<GearSlot, string> = {
   weapon: 'อาวุธ (เฉพาะสาย)',
@@ -2063,15 +2064,6 @@ export function ensureDiscipleGear(d: DiscipleData): boolean {
     if (!cur) {
       d.eq[slot] = createStarterGearItem(slot, d.ln, 1, 0);
       changed = true;
-    } else if (slot !== 'weapon' && !cur.personal) {
-      // Preserve legacy equipped armor stats/rarity while marking as personal upgradable slot
-      cur.personal = true;
-      cur.lv = Math.max(1, cur.lv || (cur.rarity === 3 ? 10 : cur.rarity === 2 ? 7 : cur.rarity === 1 ? 4 : 1));
-      if (cur.ln == null) cur.ln = d.ln;
-      if (!cur.element && LINEAGE_ARMOR_ELEMENT[d.ln]) {
-        cur.element = LINEAGE_ARMOR_ELEMENT[d.ln];
-      }
-      changed = true;
     } else if (slot === 'weapon' && (!cur.style || !getWeaponDef(cur.style))) {
       cur.style = getDefaultWeaponStyle(d.ln);
       changed = true;
@@ -2118,9 +2110,9 @@ export function adaptDiscipleGearToLineage(d: DiscipleData): void {
       }
       continue;
     }
-    const lv = cur ? Math.max(1, cur.lv || 1) : 1;
-    const rar = cur ? cur.rarity : 0;
-    d.eq[slot] = createStarterGearItem(slot, d.ln, lv, rar);
+    if (!cur || (cur.personal && (cur.lv || 1) <= 1 && cur.rarity === 0)) {
+      d.eq[slot] = createStarterGearItem(slot, d.ln, 1, 0);
+    }
   }
 }
 
@@ -2149,9 +2141,11 @@ export function previewLineageSwitchGear(
       }
       continue;
     }
-    const lv = cur ? Math.max(1, cur.lv || 1) : 1;
-    const rar = cur ? cur.rarity : 0;
-    nextEq[slot] = createStarterGearItem(slot, newLn, lv, rar);
+    if (!cur || (cur.personal && (cur.lv || 1) <= 1 && cur.rarity === 0)) {
+      nextEq[slot] = createStarterGearItem(slot, newLn, 1, 0);
+    } else {
+      nextEq[slot] = cur;
+    }
   }
   return { eq: nextEq, stashedWeapon };
 }
@@ -2318,9 +2312,11 @@ export function rollGearItem(opts: {
   sectLevel?: number;
   forceSlot?: GearSlot;
   forceRarity?: 0 | 1 | 2 | 3;
+  forceLv?: number;
   element?: ForgeElement;
   focusSlot?: ForgeMold;
   focusLineage?: number | null;
+  exactLineage?: number | null;
   sealed?: boolean;
   sealTier?: SealTier;
 }): GearItem {
@@ -2343,19 +2339,25 @@ export function rollGearItem(opts: {
   // Forge rolls weapons only by default
   const slot: GearSlot = opts.forceSlot ?? 'weapon';
   const baseLvForRarity = rarity === 3 ? 10 : rarity === 2 ? 7 : rarity === 1 ? 4 : 1;
-  const lv = isSealed
-    ? Math.max(1, opts.sectLevel ?? 1)
-    : Math.max(baseLvForRarity, opts.sectLevel ?? 1);
+  const lv =
+    opts.forceLv != null
+      ? Math.max(1, Math.round(opts.forceLv))
+      : isSealed
+      ? Math.max(1, opts.sectLevel ?? 1)
+      : Math.max(baseLvForRarity, opts.sectLevel ?? 1);
   const elDef = opts.element ? FORGE_ELEMENT_MAP[opts.element] : undefined;
   const suffix = elDef ? `·${elDef.name}` : '';
 
   if (slot === 'weapon') {
+    const hasExactLn =
+      opts.exactLineage != null && opts.exactLineage >= 0 && opts.exactLineage < 6;
     const hasFocusLn =
       opts.focusLineage != null && opts.focusLineage >= 0 && opts.focusLineage < 6;
-    const ln =
-      hasFocusLn && Math.random() < 0.72
-        ? opts.focusLineage!
-        : Math.floor(Math.random() * 6);
+    const ln = hasExactLn
+      ? opts.exactLineage!
+      : hasFocusLn && Math.random() < 0.72
+      ? opts.focusLineage!
+      : Math.floor(Math.random() * 6);
     const tpl = pickWeaponDef(ln);
     const stats = isSealed
       ? [0, 0, 0, 0, 0, 0]
@@ -2396,12 +2398,121 @@ export function rollGearItem(opts: {
     slot,
     name: `${tpl.names[rarity]}${suffix}`,
     rarity,
+    ln: -1,
     lv,
     stats,
     icon: tpl.icon,
     element: opts.element,
-    personal: true,
   };
+}
+
+export type MonsterDropRank = 'normal' | 'elite' | 'boss';
+
+export interface MonsterWeaponDropOpts {
+  monsterLvMin: number;
+  monsterLvMax: number;
+  rank: MonsterDropRank;
+  zoneIdx?: number;
+  worldTier?: number;
+  focusLineage?: number | null;
+  slot?: GearSlot;
+}
+
+export function rollMonsterDropGear(opts: MonsterWeaponDropOpts): GearItem {
+  const baseMin = Math.max(1, Math.round(opts.monsterLvMin));
+  const baseMax = Math.max(baseMin, Math.round(opts.monsterLvMax));
+  const span = baseMax - baseMin;
+  const wtBonus = Math.max(0, Math.round((opts.worldTier ?? 0) * 10));
+
+  let rollMin = baseMin;
+  let rollMax = baseMax;
+  if (opts.rank === 'normal') {
+    rollMin = baseMin;
+    rollMax = baseMin + Math.max(0, Math.round(span * 0.72));
+  } else if (opts.rank === 'elite') {
+    rollMin = baseMin + Math.round(span * 0.35);
+    rollMax = baseMax;
+  } else {
+    rollMin = baseMin + Math.round(span * 0.7);
+    rollMax = baseMax + Math.max(2, Math.round(span * 0.12));
+  }
+  rollMin = Math.max(1, rollMin + wtBonus);
+  rollMax = Math.max(rollMin, rollMax + wtBonus);
+  const lv = rollMin + Math.floor(Math.random() * (rollMax - rollMin + 1));
+
+  // Rarity odds scale dynamically with monster rank + zone/level difficulty
+  const tierScore = Math.max(opts.zoneIdx ?? 0, (lv - 1) / 22) + Math.max(0, opts.worldTier ?? 0) * 1.5;
+  let w0 = 0.7;
+  let w1 = 0.25;
+  let w2 = 0.05;
+  let w3 = 0;
+
+  if (opts.rank === 'normal') {
+    const p = Math.min(1, tierScore / 5);
+    w0 = 0.76 + (0.28 - 0.76) * p;
+    w1 = 0.21 + (0.45 - 0.21) * p;
+    w2 = 0.03 + (0.22 - 0.03) * p;
+    w3 = tierScore >= 0.7 ? 0.05 * p : 0;
+  } else if (opts.rank === 'elite') {
+    const p = Math.min(1, tierScore / 4.5);
+    w0 = 0.42 + (0.1 - 0.42) * p;
+    w1 = 0.44 + (0.4 - 0.44) * p;
+    w2 = 0.12 + (0.38 - 0.12) * p;
+    w3 = 0.02 + (0.12 - 0.02) * p;
+  } else {
+    const p = Math.min(1, tierScore / 4);
+    w0 = Math.max(0, 0.05 * (1 - p * 1.5));
+    w1 = 0.5 + (0.22 - 0.5) * p;
+    w2 = 0.37 + (0.52 - 0.37) * p;
+    w3 = 0.08 + (0.26 - 0.08) * p;
+  }
+
+  const totalW = Math.max(0.0001, w0 + w1 + w2 + w3);
+  let rRoll = Math.random() * totalW;
+  let rarity: 0 | 1 | 2 | 3 = 0;
+  if ((rRoll -= w0) < 0) rarity = 0;
+  else if ((rRoll -= w1) < 0) rarity = 1;
+  else if ((rRoll -= w2) < 0) rarity = 2;
+  else rarity = 3;
+
+  const elChance = rarity === 3 ? 1 : rarity === 2 ? 0.85 : rarity === 1 ? 0.55 : 0.22;
+  const element: ForgeElement | undefined =
+    Math.random() < elChance
+      ? FORGE_ELEMENTS[Math.floor(Math.random() * FORGE_ELEMENTS.length)].id
+      : undefined;
+
+  let slot: GearSlot;
+  if (opts.slot) {
+    slot = opts.slot;
+  } else {
+    const slotRoll = Math.random();
+    if (slotRoll < 0.28) slot = 'weapon';
+    else if (slotRoll < 0.46) slot = 'helm';
+    else if (slotRoll < 0.64) slot = 'armor';
+    else if (slotRoll < 0.82) slot = 'boots';
+    else slot = 'bracelet';
+  }
+
+  const hasFocus = opts.focusLineage != null && opts.focusLineage >= 0 && opts.focusLineage < 6;
+  const pickedLn =
+    slot === 'weapon'
+      ? hasFocus && Math.random() < 0.32
+        ? opts.focusLineage!
+        : Math.floor(Math.random() * 6)
+      : -1;
+
+  return rollGearItem({
+    forceSlot: slot,
+    forceRarity: rarity,
+    forceLv: lv,
+    element,
+    exactLineage: pickedLn,
+    sealed: false,
+  });
+}
+
+export function rollMonsterDropWeapon(opts: MonsterWeaponDropOpts): GearItem {
+  return rollMonsterDropGear({ ...opts, slot: 'weapon' });
 }
 
 export function gearScore(item: GearItem): number {

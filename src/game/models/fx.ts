@@ -1219,7 +1219,9 @@ export class FxSystem {
         } else {
           const o = (f.mt || f.m) as THREE.Mesh;
           if (o.material) (o.material as THREE.Material).dispose();
-          if (o.geometry && o.geometry.type === 'RingGeometry') o.geometry.dispose();
+          if (o.geometry && (o.geometry.type === 'RingGeometry' || o.geometry.type === 'CircleGeometry')) {
+            o.geometry.dispose();
+          }
         }
         return false;
       }
@@ -1264,5 +1266,26 @@ export class FxSystem {
         this.ps.splice(i, 1);
       }
     }
+  }
+
+  public clear(): void {
+    for (const f of this.fx) {
+      this.scene.remove(f.m);
+      if (f.rift) {
+        this.disposeObjectTree(f.m);
+      } else {
+        const o = (f.mt || f.m) as THREE.Mesh;
+        if (o.material) (o.material as THREE.Material).dispose();
+        if (o.geometry && (o.geometry.type === 'RingGeometry' || o.geometry.type === 'CircleGeometry')) {
+          o.geometry.dispose();
+        }
+      }
+    }
+    this.fx = [];
+    for (const q of this.ps) {
+      this.scene.remove(q.m);
+      (q.m.material as THREE.Material).dispose();
+    }
+    this.ps = [];
   }
 }

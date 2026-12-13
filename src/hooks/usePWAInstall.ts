@@ -51,11 +51,27 @@ function setUpdateAvailable(next: boolean): void {
   emitUpdateState();
 }
 
+const watchedRegistrations = new WeakSet<ServiceWorkerRegistration>();
+let lastAutoCheckAt = 0;
+
+function triggerBackgroundUpdateCheck(force = false): void {
+  if (typeof window === 'undefined' || !swRegistration) return;
+  if (!navigator.onLine) return;
+  if (!force && document.visibilityState !== 'visible') return;
+  const now = Date.now();
+  if (!force && now - lastAutoCheckAt < 10_000) return;
+  lastAutoCheckAt = now;
+  swRegistration.update().catch(() => {});
+}
+
 function watchRegistration(reg: ServiceWorkerRegistration): void {
   swRegistration = reg;
   if (reg.waiting && navigator.serviceWorker?.controller) {
     setUpdateAvailable(true);
   }
+  if (watchedRegistrations.has(reg)) return;
+  watchedRegistrations.add(reg);
+
   reg.addEventListener('updatefound', () => {
     const installing = reg.installing;
     if (!installing) return;
@@ -80,6 +96,7 @@ export function initPWAUpdates(): void {
       onRegisteredSW(_swUrl, reg) {
         if (!reg) return;
         watchRegistration(reg);
+        triggerBackgroundUpdateCheck(true);
       },
     });
   } catch {
@@ -87,15 +104,34 @@ export function initPWAUpdates(): void {
   }
 
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.getRegistration?.().then((reg) => {
-      if (reg) watchRegistration(reg);
-    }).catch(() => {});
+    navigator.serviceWorker
+      .getRegistration?.()
+      .then((reg) => {
+        if (!reg) return;
+        watchRegistration(reg);
+        triggerBackgroundUpdateCheck(true);
+      })
+      .catch(() => {});
 
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && navigator.onLine && swRegistration) {
-        swRegistration.update().catch(() => {});
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (isUpdatingState && !reloading) {
+        reloading = true;
+        window.location.reload();
       }
     });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        triggerBackgroundUpdateCheck();
+      }
+    });
+    window.addEventListener('focus', () => triggerBackgroundUpdateCheck());
+    window.addEventListener('online', () => triggerBackgroundUpdateCheck(true));
+
+    window.setInterval(() => {
+      triggerBackgroundUpdateCheck();
+    }, 3 * 60 * 1000);
   }
 }
 

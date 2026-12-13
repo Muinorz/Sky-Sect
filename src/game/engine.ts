@@ -42,7 +42,7 @@ import type {
 } from '../types/game';
 
 export type SectLabelMode = 'clean' | 'off' | 'full';
-export type ResourceAdjustKey = 'gems' | 'wood' | 'stone' | 'dirt' | 'water' | 'food' | 'b' | 'h' | 'd' | 'es';
+export type ResourceAdjustKey = 'gems' | 'wood' | 'stone' | 'dirt' | 'water' | 'food' | 'es';
 
 export function computeHpTickBg(hpMax: number, maxSegs = 10): string {
   if (!Number.isFinite(hpMax) || hpMax < 15) return 'none';
@@ -146,6 +146,7 @@ export interface HudSnapshot {
   towerActive: boolean;
   towerCurrentFloor: number;
   towerPhase: 'idle' | 'fighting' | 'blessing' | 'summary';
+  towerEndReason?: 'defeat' | 'timeout' | 'retreat';
   towerAutoClimb: boolean;
   lineageCeremonies: LineageCeremonySnapshot[];
 }
@@ -866,6 +867,7 @@ export class SkySectEngine {
 
   private clearZoneOverlays(): void {
     this.selectedBuilding = null;
+    this.fx.clear();
     this.popRoot.replaceChildren();
     this.popCount = 0;
     for (let i = 0; i < this.dmgPool.length; i++) {
@@ -1845,6 +1847,7 @@ export class SkySectEngine {
     this.qi = 0;
     this.won = 0;
     this.unreadStoryKeys.clear();
+    this.fx.clear();
     this.sect.resetForNewGame();
     this.main = Math.floor(Math.random() * 1_000_000);
     this.run = true;
@@ -1944,6 +1947,7 @@ export class SkySectEngine {
         this.sect.st.sd.unshift(0);
       }
       this.unreadStoryKeys.clear();
+      this.fx.clear();
       this.run = true;
       this.pz = false;
       this.resetCameraToSect();
@@ -2307,6 +2311,10 @@ export class SkySectEngine {
     this.saveGame(false);
   }
 
+  public setTowerManualHold(hold: boolean): void {
+    this.sect.towerManualHold = hold;
+  }
+
   private getActorWorldPos(actor: SelectedActor): THREE.Vector3 | null {
     if (actor.kind === 'master') {
       return this.sect.MA.grp.position;
@@ -2508,8 +2516,6 @@ export class SkySectEngine {
       this.gems = Math.max(0, Math.round(this.gems + d));
     } else if (key === 'wood' || key === 'stone' || key === 'dirt' || key === 'water' || key === 'food') {
       this.world[key] = Math.max(0, Math.round(this.world[key] + d));
-    } else if (key === 'b' || key === 'h' || key === 'd') {
-      this.sect.st.mat[key] = Math.max(0, Math.round(this.sect.st.mat[key] + d));
     } else if (key === 'es') {
       this.sect.st.es = Math.max(0, Math.round(this.sect.st.es + d));
     }
@@ -2527,23 +2533,10 @@ export class SkySectEngine {
     this.world.dirt = Math.max(0, Math.round(this.world.dirt + d));
     this.world.water = Math.max(0, Math.round(this.world.water + d));
     this.world.food = Math.max(0, Math.round(this.world.food + d));
-    this.sect.st.mat.b = Math.max(0, Math.round(this.sect.st.mat.b + d));
-    this.sect.st.mat.h = Math.max(0, Math.round(this.sect.st.mat.h + d));
-    this.sect.st.mat.d = Math.max(0, Math.round(this.sect.st.mat.d + d));
     this.sect.st.es = Math.max(0, Math.round(this.sect.st.es + d));
     this.audio.sfx('ui');
     this.emitHud();
     this.saveGame(false);
-  }
-
-  public sellMat(key: 'b' | 'h' | 'd', qty: number): number {
-    const coins = this.sect.sellMat(key, qty);
-    if (coins > 0) {
-      this.audio.sfx('ui');
-      this.emitHud();
-      this.saveGame(false);
-    }
-    return coins;
   }
 
   public getForgeState(): ForgeAltarState {
@@ -2624,52 +2617,12 @@ export class SkySectEngine {
     return res;
   }
 
-  public upgradeGearSlot(vsIdx: number, slot: GearSlot): boolean {
-    const v = this.world.vs[vsIdx];
-    if (!v) return false;
-    const ok = this.sect.upgradeDiscipleGearSlot(v, slot, false);
-    if (ok) {
-      this.emitHud();
-      this.saveGame(false);
-    }
-    return ok;
-  }
-
-  public autoUpgradeGear(vsIdx: number): number {
-    const v = this.world.vs[vsIdx];
-    if (!v) return 0;
-    const count = this.sect.autoUpgradeDiscipleGear(v);
-    if (count > 0) {
-      this.emitHud();
-      this.saveGame(false);
-    }
-    return count;
-  }
-
-  public autoUpgradeAllGear(): number {
-    const res = this.sect.autoUpgradeAllDisciplesGear();
-    if (res.upgraded > 0) {
-      this.emitHud();
-      this.saveGame(false);
-    }
-    return res.upgraded;
-  }
-
   public salvageGear(itemId: string): number {
     return this.sect.salvageItem(itemId);
   }
 
   public salvageLowGear(maxRarity: 0 | 1): number {
     return this.sect.salvageLowRarity(maxRarity);
-  }
-
-  public salvageLegacyArmor(): number {
-    const got = this.sect.salvageLegacyArmor();
-    if (got > 0) {
-      this.emitHud();
-      this.saveGame(false);
-    }
-    return got;
   }
 
   public setAudio(mvol: number, svol: number, mute: boolean): void {
@@ -4894,6 +4847,7 @@ export class SkySectEngine {
         this.sect.towerRun.phase === 'fighting' || this.sect.towerRun.phase === 'blessing',
       towerCurrentFloor: this.sect.towerRun.currentFloor,
       towerPhase: this.sect.towerRun.phase,
+      towerEndReason: this.sect.towerRun.endReason,
       towerAutoClimb: this.sect.getTowerState().autoClimb,
       lineageCeremonies: this.sect.getLineageCeremonies(),
     });

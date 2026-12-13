@@ -198,6 +198,55 @@ export function PWAUpdateButton({
   );
 }
 
+interface PWAUpdateBannerProps {
+  topPx?: number;
+  onBeforeUpdate?: () => void;
+}
+
+export function PWAUpdateBanner({ topPx = 56, onBeforeUpdate }: PWAUpdateBannerProps) {
+  const { updateAvailable, isUpdating, applyUpdate } = usePWAUpdate();
+  const [dismissed, setDismissed] = useState(false);
+
+  if (!updateAvailable || dismissed) return null;
+
+  return (
+    <div
+      className="pwaUpdateBanner"
+      role="status"
+      aria-live="polite"
+      data-pwa-install="1"
+      style={{ top: `${topPx}px` }}
+    >
+      <div className="pwaUpdateBannerText">
+        <span className="pwaUpdateBannerIc" aria-hidden="true">🔄</span>
+        <div className="pwaUpdateBannerCopy">
+          <b>มีอัปเดตเวอร์ชั่นใหม่!</b>
+          <span>บันทึกเซฟให้อัตโนมัติก่อนรีโหลด</span>
+        </div>
+      </div>
+      <div className="pwaUpdateBannerActions">
+        <button
+          type="button"
+          className="pwaUpdateBannerBtn"
+          disabled={isUpdating}
+          onClick={() => applyUpdate(onBeforeUpdate)}
+        >
+          {isUpdating ? 'กำลังอัปเดต...' : 'อัปเดตเลย'}
+        </button>
+        <button
+          type="button"
+          className="pwaUpdateBannerClose"
+          aria-label="ซ่อนแจ้งเตือนอัปเดต"
+          disabled={isUpdating}
+          onClick={() => setDismissed(true)}
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function OfflineIndicator() {
   const isOnline = useOnlineStatus();
   if (isOnline) return null;

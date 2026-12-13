@@ -10177,6 +10177,47 @@ canvas {
   padding: 2.5px 6.5px;
   font-size: 9px;
 }
+.pacArmorTop {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.pacArmorTop .profileGearBtn {
+  padding: 2.5px 7px;
+  font-size: 9px;
+}
+.pacFixedArmorHint {
+  font-size: 8.2px;
+  font-weight: 700;
+  color: #cdb88e;
+  white-space: nowrap;
+}
+.pacFixedWeaponTag {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: rgba(212, 166, 74, 0.1);
+  border: 1px solid rgba(212, 166, 74, 0.28);
+  flex-shrink: 0;
+  text-align: right;
+  line-height: 1.15;
+}
+.pacFixedWeaponTag span {
+  font-size: 8.8px;
+  font-weight: 800;
+  color: #f3d58e;
+  white-space: nowrap;
+}
+.pacFixedWeaponTag small {
+  font-size: 8px;
+  color: #cdb88e;
+  white-space: nowrap;
+}
 .pacStats {
   display: flex;
   align-items: flex-start;
@@ -11395,27 +11436,69 @@ canvas {
   top: 0;
   z-index: 1;
   background: rgba(34, 20, 8, 0.96);
-  padding: 2px 3px;
+  padding: 0;
   font-size: 8.6px;
   font-weight: 700;
   color: #e8cfa0;
   border-bottom: 1px solid rgba(212, 166, 74, 0.32);
   white-space: nowrap;
 }
+.chSortBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 2.5px 3px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.15;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+.chSortBtn:hover {
+  color: #fff2cc;
+  background: rgba(212, 166, 74, 0.14);
+}
+.chSortBtn:focus-visible {
+  outline: 1px solid rgba(255, 217, 120, 0.75);
+  outline-offset: -1px;
+}
+.chSortBtn.isActive {
+  color: #ffd978;
+  background: rgba(212, 166, 74, 0.18);
+}
+.chSortArrow {
+  font-size: 7.6px;
+  line-height: 1;
+  color: #ffe38e;
+  flex-shrink: 0;
+}
 .combatHudTable th.chColName,
 .combatHudTable td.chColName {
   width: 39%;
   text-align: left;
+}
+.combatHudTable th.chColName .chSortBtn {
+  justify-content: flex-start;
 }
 .combatHudTable th.chColIsl,
 .combatHudTable td.chColIsl {
   width: 16%;
   text-align: center;
 }
+.combatHudTable th.chColIsl .chSortBtn {
+  justify-content: center;
+}
 .combatHudTable th.chColNum,
 .combatHudTable td.chColNum {
   width: 15%;
   text-align: right;
+}
+.combatHudTable th.chColNum .chSortBtn {
+  justify-content: flex-end;
 }
 .combatHudRow {
   cursor: pointer;
@@ -11593,6 +11676,9 @@ canvas {
   }
   .combatHudTable thead th {
     font-size: 8.2px;
+    padding: 0;
+  }
+  .chSortBtn {
     padding: 2px 2px;
   }
   .combatHudRow td {
@@ -12590,7 +12676,7 @@ canvas {
 .towerLootSummaryGrid {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 7px;
 }
 .towerLootCell {
@@ -12773,7 +12859,7 @@ canvas {
     grid-template-columns: 1fr;
   }
   .towerLootSummaryGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .towerFloorTop,
   .towerBattleHeadRow {
@@ -13075,6 +13161,74 @@ canvas {
   font-variant-numeric: tabular-nums;
 }
 
+.lineageDockCard.isSuspense,
+.lineageDockPill.isSuspense {
+  border-color: var(--ln-color, #ffd23a);
+  animation: lineageSuspenseGlow 1.15s ease-in-out infinite;
+}
+
+.lineageDockTimer.isSuspense {
+  color: color-mix(in srgb, var(--ln-color, #ffe28a) 78%, #ffffff);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--ln-color, #ffe28a) 55%, transparent);
+  transform: scale(1.06);
+  transition: transform 0.25s ease;
+}
+
+.lineageDockBarFill.isSuspense {
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ln-color, #ffe28a) 68%, transparent);
+  transition: width 0.14s cubic-bezier(0.22, 1, 0.36, 1), transform 0.12s linear;
+}
+
+.lineageSuspenseReel {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 9px;
+  background: rgba(6, 11, 14, 0.78);
+  border: 1px solid rgba(255, 224, 140, 0.22);
+}
+
+.lineageReelCell {
+  height: 26px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  opacity: 0.38;
+  transform: scale(0.92);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.lineageReelCell.isActive {
+  opacity: 1;
+  transform: scale(1.1);
+  border-color: var(--cell-col, #ffd23a);
+  background: color-mix(in srgb, var(--cell-col, #ffd23a) 24%, rgba(16, 22, 24, 0.92));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--cell-col, #ffd23a) 55%, transparent);
+}
+
+.lineageReelCell.isLocked {
+  transform: scale(1.16);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--cell-col, #ffd23a) 82%, transparent);
+}
+
+@keyframes lineageSuspenseGlow {
+  0%, 100% {
+    box-shadow:
+      0 8px 24px rgba(0, 0, 0, 0.54),
+      0 0 12px color-mix(in srgb, var(--ln-color, #ffd23a) 24%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 10px 30px rgba(0, 0, 0, 0.62),
+      0 0 26px color-mix(in srgb, var(--ln-color, #ffd23a) 54%, transparent);
+  }
+}
+
 @media (max-width: 600px) {
   .lineageDockWrap {
     right: 6px;
@@ -13274,4 +13428,139 @@ canvas {
   }
 }
 
+.pwaUpdateBanner {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 76;
+  width: min(400px, calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 13px;
+  background: linear-gradient(180deg, rgba(42, 26, 11, 0.96) 0%, rgba(26, 15, 6, 0.98) 100%);
+  border: 1.5px solid #ffd56b;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 18px rgba(255, 213, 107, 0.22);
+  backdrop-filter: blur(8px);
+}
+.pwaUpdateBannerText {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pwaUpdateBannerIc {
+  font-size: 18px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.pwaUpdateBannerCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.pwaUpdateBannerCopy b {
+  font-size: 12px;
+  line-height: 1.25;
+  color: #ffe8a3;
+}
+.pwaUpdateBannerCopy span {
+  font-size: 10.5px;
+  line-height: 1.25;
+  color: #e6d6b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pwaUpdateBannerActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.pwaUpdateBannerBtn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid #9df5be;
+  background: linear-gradient(180deg, #2d8759 0%, #1d5d3c 100%);
+  color: #f4fff8;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pwaUpdateBannerBtn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.pwaUpdateBannerBtn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+.pwaUpdateBannerClose {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 226, 138, 0.35);
+  background: rgba(66, 42, 20, 0.8);
+  color: #f6e6c2;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
 
+#portraitLock {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at center, rgba(46, 26, 10, 0.97) 0%, rgba(18, 9, 3, 0.99) 100%);
+  backdrop-filter: blur(10px);
+}
+.portraitLockCard {
+  width: min(340px, 90vw);
+  padding: 22px 20px;
+  border-radius: 18px;
+  border: 1.5px solid #d4a64a;
+  background: linear-gradient(180deg, rgba(58, 36, 16, 0.96) 0%, rgba(30, 17, 7, 0.98) 100%);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65);
+  text-align: center;
+}
+.portraitLockIcon {
+  font-size: 42px;
+  line-height: 1;
+  margin-bottom: 10px;
+  display: inline-block;
+  animation: portraitTiltHint 1.8s ease-in-out infinite;
+}
+.portraitLockCard h2 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 700;
+  color: #ffe8a3;
+}
+.portraitLockCard p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #e9d9ba;
+}
+@keyframes portraitTiltHint {
+  0%, 100% {
+    transform: rotate(-90deg);
+  }
+  50% {
+    transform: rotate(0deg);
+  }
+}

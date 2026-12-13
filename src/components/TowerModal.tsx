@@ -162,10 +162,7 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
                 <div className="towerLootPreview">
                   <span>
                     <b>รางวัลผ่านด่าน:</b> +{fmtNum(floorCfg.baseRewards.gems)}🪙
-                    {floorCfg.baseRewards.es > 0 ? ` +${floorCfg.baseRewards.es}🔮` : ''} +
-                    {floorCfg.baseRewards.b}🦴
-                    {floorCfg.baseRewards.h > 0 ? ` +${floorCfg.baseRewards.h}🐺` : ''}
-                    {floorCfg.baseRewards.d > 0 ? ` +${floorCfg.baseRewards.d}🧪` : ''} · +
+                    {floorCfg.baseRewards.es > 0 ? ` +${floorCfg.baseRewards.es}🔮` : ''} · +
                     {fmtNum(floorCfg.baseRewards.exp)} EXP
                   </span>
                   {isNewRecordFloor && (
@@ -200,7 +197,7 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
 
                 {disciples.length === 0 ? (
                   <div className="towerEmptyNotice">
-                    ยังไม่มีศิษย์ในสำนัก — กดรับศิษย์เข้าสำนักก่อนจึงจะเข้าลานประลองเกาะนิรันดร์ได้
+                    ยังไม่มีศิษย์ในสำนัก — เมื่อรับศิษย์เข้าสำนักแล้ว ระบบจะรวมทีมและส่งลงเกาะนิรันดร์ให้อัตโนมัติทันที
                   </div>
                 ) : (
                   <div className="towerSquadGrid">
@@ -446,17 +443,11 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
                   <span>✨ EXP/คน</span>
                   <b>+{fmtNum(run.loot.exp)}</b>
                 </div>
-                <div className="towerLootCell">
-                  <span>🎁 วัตถุดิบ</span>
-                  <b>
-                    {run.loot.b}🦴 {run.loot.h}🐺 {run.loot.d}🧪
-                  </b>
-                </div>
               </div>
 
               {run.loot.weapons.length > 0 && (
                 <div className="towerWeaponDropBox">
-                  <b>🎁 อาวุธผนึกที่ได้รับเข้าคลัง:</b> {run.loot.weapons.join(' · ')}
+                  <b>🎁 อาวุธและยุทธภัณฑ์ที่ได้รับเข้าคลัง:</b> {run.loot.weapons.join(' · ')}
                 </div>
               )}
             </div>
@@ -482,7 +473,14 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
               >
                 ⚔️ เริ่มท้าด่าน {selectedStartFloor}
               </button>
-              <button type="button" className="btn sec sm" onClick={onClose}>
+              <button
+                type="button"
+                className="btn sec sm"
+                onClick={() => {
+                  engine.setTowerManualHold(false);
+                  onClose();
+                }}
+              >
                 ปิด
               </button>
             </>
@@ -534,6 +532,7 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
                 type="button"
                 className="btn sec sm"
                 onClick={() => {
+                  engine.setTowerManualHold(true);
                   engine.resetTowerRunToIdle();
                   onRefresh();
                 }}
@@ -544,6 +543,7 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
                 type="button"
                 className="btn sec sm"
                 onClick={() => {
+                  engine.setTowerManualHold(false);
                   engine.resetTowerRunToIdle();
                   onClose();
                 }}

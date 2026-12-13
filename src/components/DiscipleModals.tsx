@@ -12,6 +12,7 @@ import {
   getLineageSkills,
 } from '../game/constants';
 import {
+  ARMOR_SLOTS,
   FORGE_ELEMENT_MAP,
   GEAR_RARITY_COLOR,
   GEAR_RARITY_NAME,
@@ -26,7 +27,6 @@ import {
   gearScore,
   getDiscipleAttackSpeed,
   getDiscipleMoveSpeed,
-  getGearUpgradeCost,
   getWeaponCombatProfile,
 } from '../game/gear';
 import { computeHpTickBg, type SkySectEngine } from '../game/engine';
@@ -666,19 +666,6 @@ export function RosterModal({
           </button>
           <button
             type="button"
-            className="btn sm"
-            disabled={el.length === 0}
-            title="ใช้วัตถุดิบและเหรียญที่มีอัปเกรดชุดเกราะและอาวุธให้ศิษย์ทุกคนอัตโนมัติ"
-            onClick={() => {
-              engine.autoUpgradeAllGear();
-              requestResort();
-              onRefresh();
-            }}
-          >
-            ⬆️ อัปเกรดชุดทั้งสำนัก
-          </button>
-          <button
-            type="button"
             className="btn sec sm"
             disabled={el.length === 0}
             title="สวมใส่อุปกรณ์และชุดที่ดีที่สุดจากคลังให้ศิษย์ทุกคนทันที"
@@ -706,7 +693,7 @@ interface DiscipleDetailModalProps {
   engine: SkySectEngine;
   vsIdx: number;
   onBackToRoster: () => void;
-  onOpenGearPicker: (slot: GearSlot, tab?: 'forge' | 'vault') => void;
+  onOpenGearPicker: (slot: GearSlot | 'all', tab?: 'forge' | 'vault') => void;
   onClose: () => void;
   onRefresh: () => void;
 }
@@ -754,9 +741,6 @@ export function DiscipleDetailModal({
 
   const st = engine.sect.st;
   const gems = Math.floor(engine.gems);
-  const matB = Math.floor(st.mat.b);
-  const matH = Math.floor(st.mat.h);
-  const matD = Math.floor(st.mat.d);
   const matEs = Math.floor(st.es);
 
   const inspectedWeapon = d.eq!.weapon!;
@@ -770,29 +754,22 @@ export function DiscipleDetailModal({
     const it = d.eq?.[sl];
     return sum + (it ? gearScore(it) : 0);
   }, 0);
-  const armorSlots = GEAR_SLOTS.filter((sl) => sl !== 'weapon');
+  const armorSlots = ARMOR_SLOTS;
   const invAll = st.eqInv || [];
 
   const bagWeapons = invAll.filter((it) => it.slot === 'weapon');
   const matchingBagWeapons = bagWeapons.filter((w) => canEquipGear(d, w).ok);
 
-  const canAffordUpgrade = (up: ReturnType<typeof getGearUpgradeCost>) =>
-    gems >= up.gems && matB >= up.b && matH >= up.h && matD >= up.d && matEs >= up.es;
-
-  const weaponUpCost = getGearUpgradeCost(inspectedWeapon, 'weapon');
-  const weaponAffordable = canAffordUpgrade(weaponUpCost);
-  const weaponNextLv = (inspectedWeapon.lv || 1) + 1;
-  const weaponPromoteHint = weaponUpCost.willPromote
-    ? ` → เลื่อนขั้น [${GEAR_RARITY_NAME[Math.min(3, inspectedWeapon.rarity + 1) as 0 | 1 | 2 | 3]}]`
-    : '';
-
-  const hasAnyUpgradableSlot = GEAR_SLOTS.some((sl) => {
-    const it = d.eq?.[sl];
-    return !!it && canAffordUpgrade(getGearUpgradeCost(it, sl));
-  });
   const hasBetterWeaponInBag = matchingBagWeapons.some(
     (w) => w.sealed || gearScore(w) > weaponScore
   );
+  const hasBetterSlotInBag = (sl: GearSlot) => {
+    const curScore = d.eq?.[sl] ? gearScore(d.eq[sl]!) : 0;
+    return invAll.some(
+      (w) => w.slot === sl && canEquipGear(d, w).ok && (w.sealed || gearScore(w) > curScore)
+    );
+  };
+  const hasAnyBetterGear = hasBetterWeaponInBag || armorSlots.some(hasBetterSlotInBag);
 
   const hpCur = Math.max(0, Math.ceil(d.hp));
   const hpMax = Math.max(1, Math.round(stats[0]));
@@ -857,20 +834,6 @@ export function DiscipleDetailModal({
         );
       })}
     </div>
-  );
-
-  const renderCostPills = (upCost: ReturnType<typeof getGearUpgradeCost>) => (
-    <span className="profileGearCost">
-      {upCost.gems > 0 && (
-        <span className={gems >= upCost.gems ? 'isOk' : 'isLack'}>🪙{upCost.gems}</span>
-      )}
-      {upCost.b > 0 && <span className={matB >= upCost.b ? 'isOk' : 'isLack'}>🦴{upCost.b}</span>}
-      {upCost.h > 0 && <span className={matH >= upCost.h ? 'isOk' : 'isLack'}>🐺{upCost.h}</span>}
-      {upCost.d > 0 && <span className={matD >= upCost.d ? 'isOk' : 'isLack'}>🧪{upCost.d}</span>}
-      {upCost.es > 0 && (
-        <span className={matEs >= upCost.es ? 'isOk' : 'isLack'}>🔮{upCost.es}</span>
-      )}
-    </span>
   );
 
   return (
@@ -1257,38 +1220,42 @@ export function DiscipleDetailModal({
               </div>
             </div>
 
-            {/* Right Column: Materials Bar + Upgraded Signature Weapon Slot + 4 Armor Slots */}
+            {/* Right Column: Gear Vault Summary + Equipped Weapon + 4 Drop Armor Slots */}
             <div className="profileCol">
-              <div className="profileMatBar isTopBar" title="วัตถุดิบที่มีสำหรับอัปเกรดอาวุธและชุดเกราะ">
+              <div className="profileMatBar isTopBar" title="คลังยุทธภัณฑ์และปุ่มจัดชุดดีสุดอัตโนมัติ">
                 <div className="profileMatNums">
                   <span>
                     🪙 <b>{fmtCompact(gems)}</b>
                   </span>
                   <span>
-                    🦴 <b>{fmtCompact(matB)}</b>
-                  </span>
-                  <span>
-                    🐺 <b>{fmtCompact(matH)}</b>
-                  </span>
-                  <span>
-                    🧪 <b>{fmtCompact(matD)}</b>
-                  </span>
-                  <span>
                     🔮 <b>{fmtCompact(matEs)}</b>
                   </span>
+                  <span>
+                    🎒 <b>{invAll.length}</b> ชิ้น
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  className={`btn sm profileHeadActBtn${hasAnyUpgradableSlot ? '' : ' sec'}`}
-                  disabled={!hasAnyUpgradableSlot}
-                  title="ใช้วัตถุดิบและเหรียญอัปเกรดอาวุธและชุดช่องที่เลเวลต่ำสุดอัตโนมัติ"
-                  onClick={() => {
-                    engine.autoUpgradeGear(vsIdx);
-                    onRefresh();
-                  }}
-                >
-                  ⬆️ อัปอัตโนมัติ
-                </button>
+                <div className="profileSecBtns">
+                  <button
+                    type="button"
+                    className={`btn sm profileHeadActBtn${hasAnyBetterGear ? ' isUp' : ' sec'}`}
+                    disabled={invAll.length === 0}
+                    title="สวมใส่อาวุธและชุดเกราะที่ดีที่สุดจากคลังให้ศิษย์คนนี้ทันที"
+                    onClick={() => {
+                      engine.autoEquip(vsIdx);
+                      onRefresh();
+                    }}
+                  >
+                    🎒 จัดชุดดีสุด
+                  </button>
+                  <button
+                    type="button"
+                    className="btn sec sm profileHeadActBtn"
+                    title="เปิดคลังยุทธภัณฑ์รวมทั้งอาวุธและชุดเกราะ"
+                    onClick={() => onOpenGearPicker('all', 'vault')}
+                  >
+                    🛍️ คลัง
+                  </button>
+                </div>
               </div>
 
               {/* Dedicated Weapon Slot Card */}
@@ -1372,22 +1339,12 @@ export function DiscipleDetailModal({
                       </div>
                     </div>
 
-                    <div className="pacUpgradeTop">
-                      {renderCostPills(weaponUpCost)}
-                      <button
-                        type="button"
-                        className={`btn sm profileGearBtn${
-                          weaponAffordable ? (weaponUpCost.willPromote ? ' isPromote' : ' isUp') : ' sec'
-                        }`}
-                        disabled={!weaponAffordable}
-                        title={`อัปเกรดอาวุธเป็น Lv.${weaponNextLv}${weaponPromoteHint}`}
-                        onClick={() => {
-                          engine.upgradeGearSlot(vsIdx, 'weapon');
-                          onRefresh();
-                        }}
-                      >
-                        {weaponUpCost.willPromote ? '✨ เลื่อน' : '⬆️ อัป'}
-                      </button>
+                    <div
+                      className="pacFixedWeaponTag"
+                      title="อาวุธมีเลเวลคงที่ อัปเกรดไม่ได้ ต้องล่ามอนสเตอร์หรือสุ่มหาดรอปใหม่"
+                    >
+                      <span>🔒 เลเวลคงที่</span>
+                      <small>หาดรอปใหม่</small>
                     </div>
                   </div>
 
@@ -1409,23 +1366,20 @@ export function DiscipleDetailModal({
                 </div>
               </div>
 
-              {/* 4 Personal Armor Slots */}
+              {/* 4 Drop Armor Slots */}
               <div className="cardSection isTight profileGrow">
                 <div className="cardSecHead">
-                  <span>🔰 ชุดเกราะประจำตัว (4 ช่อง)</span>
-                  <span className="cardSecMeta">อัปเกรดติดตัวศิษย์</span>
+                  <span>🔰 ชุดเกราะดรอป (4 ช่อง)</span>
+                  <span className="cardSecMeta">เลเวลคงที่ · สวมได้ทุกสาย</span>
                 </div>
 
                 <div className="profileArmorGrid">
                   {armorSlots.map((sl) => {
                     const it = d.eq![sl]!;
                     const bc = GEAR_RARITY_COLOR[it.rarity];
-                    const upCost = getGearUpgradeCost(it, sl);
-                    const affordable = canAffordUpgrade(upCost);
-                    const nextLv = (it.lv || 1) + 1;
-                    const promoteHint = upCost.willPromote
-                      ? ` → เลื่อนขั้น [${GEAR_RARITY_NAME[Math.min(3, it.rarity + 1) as 0 | 1 | 2 | 3]}]`
-                      : '';
+                    const armorEl = it.element ? FORGE_ELEMENT_MAP[it.element] : null;
+                    const bagCount = invAll.filter((w) => w.slot === sl).length;
+                    const hasBetter = hasBetterSlotInBag(sl);
 
                     return (
                       <div
@@ -1450,24 +1404,34 @@ export function DiscipleDetailModal({
                               <span className="profileGearRar" style={{ color: bc }}>
                                 [{GEAR_RARITY_NAME[it.rarity]}]
                               </span>
+                              {armorEl && (
+                                <span
+                                  className="profileWeaponChip isElement"
+                                  style={{
+                                    borderColor: armorEl.primary,
+                                    color: armorEl.core,
+                                  }}
+                                >
+                                  {armorEl.glyph} {armorEl.name}
+                                </span>
+                              )}
                             </div>
                           </div>
 
-                          <div className="pacUpgradeTop">
-                            {renderCostPills(upCost)}
+                          <div className="pacArmorTop">
+                            <span
+                              className="pacFixedArmorHint"
+                              title="ชุดเกราะมีเลเวลคงที่ อัปเกรดไม่ได้ ต้องล่าดรอปชิ้นใหม่จากมอนสเตอร์"
+                            >
+                              🔒 คงที่
+                            </span>
                             <button
                               type="button"
-                              className={`btn sm profileGearBtn${
-                                affordable ? (upCost.willPromote ? ' isPromote' : ' isUp') : ' sec'
-                              }`}
-                              disabled={!affordable}
-                              title={`อัปเกรดเป็น Lv.${nextLv}${promoteHint}`}
-                              onClick={() => {
-                                engine.upgradeGearSlot(vsIdx, sl);
-                                onRefresh();
-                              }}
+                              className={`btn sm profileGearBtn${hasBetter ? ' isUp' : ' sec'}`}
+                              title={`เปิดคลัง${GEAR_SLOT_SHORT[sl]} (มีในคลัง ${bagCount} ชิ้น)`}
+                              onClick={() => onOpenGearPicker(sl, 'vault')}
                             >
-                              {upCost.willPromote ? '✨ เลื่อน' : '⬆️ อัป'}
+                              {hasBetter ? `▲ เปลี่ยน (${bagCount})` : `เปลี่ยน (${bagCount})`}
                             </button>
                           </div>
                         </div>
@@ -1548,7 +1512,7 @@ const NB_ORDER = [4, 35, 36, 37, 38, 39];
 const NB_META: Record<number, { n: string; d: string }> = {
   4: { n: '📦 หอคลังโบราณ', d: 'ศาลาคลังเปิดโล่งเก็บเสบียงและทรัพยากรโบราณ & เพิ่มความจุ 🪵🪨🟤💧 +25/ขั้น' },
   35: { n: '🌿 แปลงสมุนไพรวิญญาณโบราณ', d: 'ผลิต 🪙 อัตโนมัติทุกวินาที' },
-  36: { n: '🦴 ตลาดค้าชิ้นส่วนอสูรโบราณ', d: 'ขายกระดูก/หนัง/ดีอสูรได้แพงขึ้น' },
+  36: { n: '🏪 ตลาดค้ายุทธภัณฑ์โบราณ', d: 'ขายอาวุธและชุดเกราะได้แพงขึ้น' },
   37: { n: '⚗️ หอปรุงโอสถโบราณ', d: 'ยาทะลวงขั้นถูกลง ศิษย์ได้ EXP เพิ่ม' },
   38: { n: '🔨 โรงหลอมศาสตราวุธโบราณ', d: 'เพิ่ม ATK / DEF ทั้งสำนัก' },
   39: { n: '🏥 เรือนหมอเทวดาโบราณ', d: 'ศิษย์บาดเจ็บฟื้น HP เร็วขึ้น' },

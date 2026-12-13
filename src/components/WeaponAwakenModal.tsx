@@ -265,7 +265,7 @@ export function WeaponAwakenModal({ data, onClose }: WeaponAwakenModalProps) {
                 : ''}
             </div>
             <div className="awakenUpgradeHint">
-              ⬆️ ใช้ของจากมอนสเตอร์ (🦴 🐺 🧪 🔮) อัปเกรดเลเวลและเลื่อนขั้นต่อได้ที่หน้าข้อมูลศิษย์
+              🔒 ศาสตรามีเลเวลคงที่ — สวมใส่ทันทีหรือล่ามอนสเตอร์/สุ่มหาชิ้นที่แกร่งกว่าได้ตลอดเวลา
             </div>
           </div>
         ) : (

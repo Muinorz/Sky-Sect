@@ -85,7 +85,7 @@ export interface GearItem {
   element?: ForgeElement;
   style?: string; // 3D model & weapon family key (e.g. 'hammer_thor', 'shield_captain')
   fxColor?: number; // optional custom combat FX hex color
-  personal?: boolean; // bound personal slot (armor/starter weapon)
+  personal?: boolean; // bound Lv.1 Common starter slot (cannot be unequipped/salvaged)
   sealed?: boolean; // true until equipped to a disciple to awaken its true rarity
   sealTier?: SealTier; // forge seal quality influencing awakening rarity roll
 }
@@ -169,8 +169,6 @@ export type DiscipleQuestKind =
   | 'herb'
   | 'water'
   | 'kill'
-  | 'bone'
-  | 'hide'
   | 'boss';
 
 export interface DisciplePersonalQuest {
@@ -570,6 +568,7 @@ export interface EndlessTowerState {
   totalClears: number;
   squadIndices: number[];
   autoClimb: boolean;
+  manualSquad?: boolean;
 }
 
 export interface SectState {

@@ -1165,19 +1165,6 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
       });
     }
 
-    const mistRing = mkMesh(
-      gTorus(2.2, 0.11, 4, 12),
-      0xaac6dc,
-      0,
-      2.35,
-      0,
-      mist,
-      0x587896,
-      { roughness: 0.7, transparent: true, opacity: 0.55, depthWrite: false, tex: 'none', unique: true }
-    );
-    mistRing.rotation.x = Math.PI / 2;
-    mistRing.renderOrder = 60;
-
     zones[zi] = {
       zi,
       center: [cx, cy, cz],
@@ -1186,7 +1173,7 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
       coreBaseY,
       mist,
       puffs,
-      coreMats: [coreMistMat, wispMistMat, mistRing.material as THREE.MeshStandardMaterial],
+      coreMats: [coreMistMat, wispMistMat],
       mistAmt: 1,
     };
   };
@@ -1227,7 +1214,6 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
         }
         coreMat.opacity = wantTrans ? 0.95 * zv.mistAmt : 1;
         zv.coreMats[1].opacity = 0.68 * zv.mistAmt;
-        zv.coreMats[2].opacity = 0.55 * zv.mistAmt;
       }
 
       const puffScale = Math.max(0.05, zv.mistAmt);

@@ -64,7 +64,7 @@ export const NM: Record<number, string> = {
   4: '📦 หอคลังโบราณสร้างเสร็จแล้ว!',
   26: '🌉 สะพานไม้โบราณสร้างเสร็จ — เดินข้ามลำธารได้สบาย',
   35: '🌿 แปลงสมุนไพรวิญญาณโบราณพร้อมแล้ว — ได้เหรียญทุกวินาที',
-  36: '🦴 โรงแล่ค้าอสูรโบราณเปิดแล้ว — ขายชิ้นส่วนอสูรได้ราคาดีขึ้น',
+  36: '🏪 ตลาดค้ายุทธภัณฑ์โบราณเปิดแล้ว — ขายอาวุธและชุดเกราะได้ราคาดีขึ้น',
   37: '⚗️ หอปรุงโอสถโบราณเสร็จ — ยาทะลวงขั้นถูกลง ศิษย์ได้ EXP เพิ่ม',
   38: '🔨 โรงหลอมศาสตราวุธโบราณเสร็จ — ศิษย์ได้ ATK/DEF เพิ่ม',
   39: '🏥 เรือนหมอเทวดาโบราณเสร็จ — ศิษย์บาดเจ็บฟื้นไวขึ้น',
@@ -273,20 +273,9 @@ export function rollDisciplePersonalQuest(
   if (lv <= 25) {
     const z = pickZone();
     const zName = zoneTitle(z);
-    const roll = lv >= 14 && Math.random() < 0.5 ? 0 : (lv + ((Math.random() * 3) | 0)) % 3;
-    if (roll === 0) {
-      const target = lv >= 16 ? 1000 : Math.min(900, 400 + (lv - 10) * 80);
-      return {
-        kind: 'bone',
-        title: `ล่ากระดูกอสูร (${zName}) ${target.toLocaleString('en')} ชิ้น`,
-        icon: '🦴',
-        cur: 0,
-        target,
-        islandIdx: z,
-      };
-    }
-    if (roll === 1) {
-      const target = 60 + (lv - 10) * 8;
+    const roll = Math.random();
+    if (roll < 0.72) {
+      const target = 55 + (lv - 10) * 8;
       return {
         kind: 'kill',
         title: `ปราบอสูรบน ${zName} ${target.toLocaleString('en')} ตัว`,
@@ -296,11 +285,11 @@ export function rollDisciplePersonalQuest(
         islandIdx: z,
       };
     }
-    const target = Math.min(700, 260 + (lv - 10) * 45);
+    const target = lv >= 18 ? 2 : 1;
     return {
-      kind: 'hide',
-      title: `ล่าหนังอสูร (${zName}) ${target.toLocaleString('en')} ผืน`,
-      icon: '🐺',
+      kind: 'boss',
+      title: `ร่วมสยบจ้าวอสูร (${zName}) ${target} ครั้ง`,
+      icon: '👹',
       cur: 0,
       target,
       islandIdx: z,
@@ -310,30 +299,7 @@ export function rollDisciplePersonalQuest(
   // Lv.26+ Veteran cultivation trials across unlocked Monster Islands
   const z = pickZone();
   const zName = zoneTitle(z);
-  const roll = (lv + ((Math.random() * 4) | 0)) % 4;
-  if (roll === 0) {
-    const target = Math.min(2000, 1000 + Math.floor((lv - 26) / 6) * 150);
-    return {
-      kind: 'bone',
-      title: `สะสมกระดูกอสูร (${zName}) ${target.toLocaleString('en')} ชิ้น`,
-      icon: '🦴',
-      cur: 0,
-      target,
-      islandIdx: z,
-    };
-  }
-  if (roll === 1) {
-    const target = Math.min(1400, 650 + Math.floor((lv - 26) / 6) * 100);
-    return {
-      kind: 'hide',
-      title: `สะสมหนังอสูร (${zName}) ${target.toLocaleString('en')} ผืน`,
-      icon: '🐺',
-      cur: 0,
-      target,
-      islandIdx: z,
-    };
-  }
-  if (roll === 2) {
+  if (Math.random() < 0.65) {
     const target = Math.min(260, 120 + Math.floor((lv - 26) / 5) * 20);
     return {
       kind: 'kill',
@@ -359,11 +325,14 @@ export function ensureDiscipleQuest(
   d: DiscipleData,
   unlockedIslands = 1
 ): DisciplePersonalQuest {
+  const legacyKind = d.quest?.kind as string | undefined;
   if (
     d.quest &&
     d.quest.target > 0 &&
     d.quest.kind &&
     d.quest.title &&
+    legacyKind !== 'bone' &&
+    legacyKind !== 'hide' &&
     !(d.lv < 10 && (d.quest.target > 25 || d.quest.kind === 'herb'))
   ) {
     return d.quest;
@@ -450,11 +419,11 @@ export const HTF = (t: number, L: number) => {
 
 export const NB: Record<number, { c: number; m: Record<string, number> }> = {
   4: { c: 45, m: { w: 5, s: 5, dt: 4, wa: 3 } },
-  35: { c: 65, m: { w: 5, s: 5, dt: 5, wa: 5, b: 3 } },
-  36: { c: 85, m: { w: 6, s: 6, dt: 6, wa: 6, b: 4, h: 1 } },
-  37: { c: 100, m: { w: 7, s: 7, dt: 7, wa: 7, d: 2 } },
-  38: { c: 140, m: { w: 9, s: 9, dt: 9, wa: 9, h: 4, e: 2 } },
-  39: { c: 75, m: { w: 6, s: 6, dt: 6, wa: 6, b: 3, d: 1 } },
+  35: { c: 65, m: { w: 5, s: 5, dt: 5, wa: 5 } },
+  36: { c: 85, m: { w: 6, s: 6, dt: 6, wa: 6 } },
+  37: { c: 100, m: { w: 7, s: 7, dt: 7, wa: 7, e: 1 } },
+  38: { c: 140, m: { w: 9, s: 9, dt: 9, wa: 9, e: 2 } },
+  39: { c: 75, m: { w: 6, s: 6, dt: 6, wa: 6 } },
 };
 
 export const NBIC: Record<string, string> = {
@@ -463,9 +432,6 @@ export const NBIC: Record<string, string> = {
   s: '🪨',
   dt: '🟤',
   wa: '💧',
-  b: '🦴',
-  h: '🐺',
-  d: '🧪',
   e: '🔮',
 };
 
@@ -1572,7 +1538,7 @@ export const BUILDING_INFO: Record<number, { n: string; d: string }> = {
   29: { n: '⚔️ ลานฝึกสายกระบี่โบราณ', d: 'ลานฝึกฟาดฟันกระบี่ของศิษย์สายกระบี่' },
   30: { n: '🏹 ลานฝึกสายค่ายกลโบราณ', d: 'ลานฝึกยิงเป้าและค่ายกลของศิษย์สายค่ายกล' },
   35: { n: '🌿 แปลงสมุนไพรวิญญาณโบราณ', d: 'ผลิตเหรียญ 🪙 อัตโนมัติทุกวินาที' },
-  36: { n: '🦴 ตลาดค้าชิ้นส่วนอสูรโบราณ', d: 'ขายกระดูก/หนัง/ดีอสูรได้ราคาสูงขึ้น' },
+  36: { n: '🏪 ตลาดค้ายุทธภัณฑ์โบราณ', d: 'ขายอาวุธและชุดเกราะที่ดรอปได้ราคาสูงขึ้น' },
   37: { n: '⚗️ หอปรุงโอสถโบราณ', d: 'ลดราคาทะลวงขั้น · ศิษย์ได้ EXP เพิ่ม' },
   38: { n: '🔨 โรงหลอมศาสตราวุธโบราณ', d: 'เพิ่ม ATK / DEF ศิษย์ทั้งสำนัก' },
   39: { n: '🏥 เรือนหมอเทวดาโบราณ', d: 'ศิษย์บาดเจ็บฟื้น HP เร็วขึ้น' },
