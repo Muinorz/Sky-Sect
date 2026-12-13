@@ -1599,7 +1599,7 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
   const orbMats = cornerOrbs.map((o) => o.material as THREE.MeshStandardMaterial);
   const stepRuneMats = stepRunes.map((r) => r.material as THREE.MeshStandardMaterial);
 
-  let currentSurfaceY = pos[1] + 0.36;
+  let currentSurfaceY = pos[1] + 0.374;
   let lastCoreAccent = -1;
   let lastCoreEmissive = -1;
   let lastArenaActive: boolean | null = null;
@@ -1607,7 +1607,7 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
   const update = (time: number, bestFloor: number, activeRun: boolean, realmColorHex?: number) => {
     const bob = Math.sin(time * 1.05) * 0.045;
     root.position.y = pos[1] + bob;
-    currentSurfaceY = root.position.y + 0.36;
+    currentSurfaceY = root.position.y + 0.374;
 
     const speedMul = activeRun ? 2.0 : bestFloor > 0 ? 1.1 : 0.72;
     centerRing.rotation.z = time * 0.18 * speedMul;

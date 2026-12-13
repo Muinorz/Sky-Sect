@@ -61,6 +61,7 @@ import { buildSectHall } from './models/buildings';
 import {
   buildBossMesh,
   buildMonsterMesh,
+  computeAvatarMinBodyY,
   dressAvatar,
   ELEMENT_PRIMARY_HEX,
   getWeaponEmitPoints,
@@ -4303,7 +4304,7 @@ export class SectSystem {
     if (rig.sw) rig.sw.rotation.set(Z[4], Z[12] || 0, Z[13] || 0);
     if (rig.body) {
       rig.body.rotation.set(Z[6], Z[5], 0);
-      rig.body.position.y = Z[7];
+      rig.body.position.y = Math.max(Z[7], computeAvatarMinBodyY(Z[6], Z[0], Z[1], !!rig.master));
     }
   }
 
@@ -6578,7 +6579,7 @@ export class SectSystem {
       let dz = p.gz - p.z;
       let d = Math.hypot(dx, dz);
       const isVaulting = !!(p.ghost && p.ghost > 0);
-      const airborneBlocked = isVaulting && this.world.isBlockedAt(p.x, p.z, 0.14);
+      const airborneBlocked = isVaulting && this.world.isBlockedAt(p.x, p.z, 0.09);
       if (d > 0.2 || airborneBlocked) {
         p.sh = Math.max(0, p.sh - dt);
         this.world.stuck(p, true, 0.36, dt, p.gx, p.gz, 0.72);
@@ -7494,7 +7495,7 @@ export class SectSystem {
     if (!d || !d.house?.built) return;
     const ownerName = d.name || `ศิษย์ #${this.eid(v)}`;
     const existing = this.getDiscipleHouse(d);
-    if (existing) {
+    if (existing && !this.world.isInFountainPlaza(existing.i, existing.j)) {
       d.house.lv = Math.max(1, Math.min(5, existing.l || d.house.lv || 1));
       if (existing.l !== d.house.lv) {
         this.world.upgradeDiscipleHouse(existing.i, existing.j, d.house.lv, d.ln, ownerName);
@@ -7508,10 +7509,13 @@ export class SectSystem {
       }
       return;
     }
+    if (existing && this.world.isInFountainPlaza(existing.i, existing.j)) {
+      this.world.removeDiscipleHouse(existing.i, existing.j);
+    }
     const houseLv = Math.max(1, Math.min(5, d.house.lv || 1));
     const key = `${d.house.i},${d.house.j}`;
     const cell = this.world.grid[key];
-    if (!cell || cell === 1) {
+    if ((!cell || cell === 1) && !this.world.isInFountainPlaza(d.house.i, d.house.j)) {
       const rebuilt = this.world.addDiscipleHouse(d.house.i, d.house.j, d.ln, ownerName, false, houseLv);
       if (rebuilt) {
         d.house.ln = d.ln;
@@ -8390,6 +8394,7 @@ export class SectSystem {
     const d = v.sx;
     const t = this.world.atime;
     const adt = dt / 0.36;
+    const isAirborne = ((p as any).ghost || 0) > 0;
     const fzDrop = (u: VillagerEntity) => {
       if (u.fe && u.fe.m) u.m.userData.b.remove(u.fe.m);
       u.fe = null;
@@ -8409,7 +8414,7 @@ export class SectSystem {
             else {
               if (!f.q) f.q = this.world.sideSpot(b.x, b.z, p, 0.56, v);
               v.zt = f.q;
-              if (Math.hypot(f.q.x - p.x, f.q.z - p.z) < 0.14) {
+              if (!isAirborne && Math.hypot(f.q.x - p.x, f.q.z - p.z) < 0.14) {
                 v.zt = { x: p.x, z: p.z };
                 f.t += dt;
                 turn(v.m, Math.atan2(b.x - p.x, b.z - p.z), adt * 8);
@@ -8431,11 +8436,15 @@ export class SectSystem {
             if (!f.q) f.q = this.world.sideSpot(b35.x, b35.z, p, 0.52, v);
             v.zt = f.q;
             v.zc = 1;
-            if (Math.hypot(f.q.x - p.x, f.q.z - p.z) < 0.14) {
+            if (!isAirborne && Math.hypot(f.q.x - p.x, f.q.z - p.z) < 0.14) {
               f.ph = 2;
               f.t = 0;
             }
           } else if (f.ph === 2) {
+            if (isAirborne) {
+              v.zt = { x: p.x, z: p.z };
+              return true;
+            }
             turn(v.m, Math.atan2(b35.x - p.x, b35.z - p.z), adt * 10);
             f.t += dt;
             const swp = Math.sin(t * 5.6);
@@ -8589,7 +8598,7 @@ export class SectSystem {
       const tr = v.tr;
       v.brT = v.pkT = 3;
       const dist = Math.hypot(tr.tx - p.x, tr.tz - p.z);
-      if (dist <= 0.22 || (tr.t > 0 && dist <= 0.52)) {
+      if (!isAirborne && (dist <= 0.22 || (tr.t > 0 && dist <= 0.52))) {
         v.zt = { x: tr.tx, z: tr.tz };
         if (dist > 0.005 && dist < 0.52 && !this.world.isBlockedAt(tr.tx, tr.tz, 0.1)) {
           const settle = Math.min(1, adt * 8);
@@ -8758,6 +8767,14 @@ export class SectSystem {
   private stepOnboard(v: VillagerEntity, d: DiscipleData, p: THREE.Vector3, dt: number, adt: number): void {
     const ob = d.onboard || (d.onboard = { step: 'greet', sub: 0, t: 0 });
     if (ob.step === 'done') return;
+    const isAirborne = ((p as any).ghost || 0) > 0;
+    const landSnap = (tx: number, tz: number) => {
+      const safe = this.world.nearestWalkable(tx, tz, 0.12) || { x: tx, z: tz };
+      p.set(safe.x, 0, safe.z);
+      (p as any).ghost = 0;
+      (p as any).ghostExt = 0;
+      p.y = this.world.jy(p);
+    };
 
     if (ob.step === 'greet') {
       const mp = this.MA.grp.position;
@@ -8770,7 +8787,8 @@ export class SectSystem {
         }
         v.zt = { x: ob.ex, z: ob.ez };
         ob.t = (ob.t || 0) + adt;
-        if (distM <= 1.0 || Math.hypot(ob.ex - p.x, ob.ez - p.z) <= 0.25 || ob.t > 14) {
+        if (!isAirborne && (distM <= 1.0 || Math.hypot(ob.ex - p.x, ob.ez - p.z) <= 0.25 || ob.t > 14)) {
+          if (ob.t > 14 && distM > 1.2) landSnap(ob.ex, ob.ez);
           ob.sub = 1;
           ob.t = 0;
           ob.popDone = false;
@@ -8778,6 +8796,10 @@ export class SectSystem {
           ob.ez = p.z;
           v.zt = { x: p.x, z: p.z };
         }
+        return;
+      }
+      if (isAirborne) {
+        v.zt = { x: p.x, z: p.z };
         return;
       }
 
@@ -8852,12 +8874,18 @@ export class SectSystem {
         ob.ez = tgt[1];
         v.zt = { x: tgt[0], z: tgt[1] };
         ob.t = (ob.t || 0) + adt;
-        if (Math.hypot(tgt[0] - p.x, tgt[1] - p.z) <= 0.28 || ob.t > 12) {
+        const dTgt = Math.hypot(tgt[0] - p.x, tgt[1] - p.z);
+        if (!isAirborne && (dTgt <= 0.28 || ob.t > 12)) {
+          if (ob.t > 12 && dTgt > 0.35) landSnap(tgt[0], tgt[1]);
           ob.sub = 1;
           ob.t = 0;
           ob.popDone = false;
           v.zt = { x: p.x, z: p.z };
         }
+        return;
+      }
+      if (isAirborne) {
+        v.zt = { x: p.x, z: p.z };
         return;
       }
 
@@ -8952,7 +8980,9 @@ export class SectSystem {
         }
         v.zt = { x: ob.ex, z: ob.ez };
         ob.t = (ob.t || 0) + adt;
-        if (Math.hypot(ob.ex - p.x, ob.ez - p.z) <= 0.28 || ob.t > 12) {
+        const dSpot = Math.hypot(ob.ex - p.x, ob.ez - p.z);
+        if (!isAirborne && (dSpot <= 0.28 || ob.t > 12)) {
+          if (ob.t > 12 && dSpot > 0.35) landSnap(ob.ex, ob.ez);
           const nd = this.world.findNearestGatherNode(p, 0);
           ob.sub = 1;
           ob.t = 0;
@@ -8968,6 +8998,10 @@ export class SectSystem {
       }
 
       if (sub === 1) {
+        if (isAirborne) {
+          v.zt = { x: p.x, z: p.z };
+          return;
+        }
         v._personalGather = 'wood';
         v.zt = { x: p.x, z: p.z };
         const tx = ob.ex ?? p.x;
@@ -9027,11 +9061,10 @@ export class SectSystem {
         }
         v.zt = { x: ob.ex, z: ob.ez };
         ob.t = (ob.t || 0) + adt;
-        if (
-          Math.hypot(ob.ex - p.x, ob.ez - p.z) <= 0.28 ||
-          Math.hypot(hx - p.x, hz - p.z) <= 0.78 ||
-          ob.t > 14
-        ) {
+        const dSpot = Math.hypot(ob.ex - p.x, ob.ez - p.z);
+        const dHome = Math.hypot(hx - p.x, hz - p.z);
+        if (!isAirborne && (dSpot <= 0.28 || dHome <= 0.78 || ob.t > 14)) {
+          if (ob.t > 14 && dHome > 0.85) landSnap(ob.ex, ob.ez);
           this.world.clearPersonalCarry(v);
           this.world.fx.burst(hx, 0.22, hz, 0xc99654, 8, 1.1, 0.06);
           this.cb.pop(hx, hz, '🪵 วางไม้ไว้แล้ว ไปขุดหินต่อ!');
@@ -9056,7 +9089,9 @@ export class SectSystem {
         }
         v.zt = { x: ob.ex, z: ob.ez };
         ob.t = (ob.t || 0) + adt;
-        if (Math.hypot(ob.ex - p.x, ob.ez - p.z) <= 0.28 || ob.t > 12) {
+        const dSpot = Math.hypot(ob.ex - p.x, ob.ez - p.z);
+        if (!isAirborne && (dSpot <= 0.28 || ob.t > 12)) {
+          if (ob.t > 12 && dSpot > 0.35) landSnap(ob.ex, ob.ez);
           const rk = this.world.findNearestGatherNode(p, 1);
           ob.sub = 4;
           ob.t = 0;
@@ -9071,6 +9106,10 @@ export class SectSystem {
         return;
       }
 
+      if (isAirborne) {
+        v.zt = { x: p.x, z: p.z };
+        return;
+      }
       v._personalGather = 'stone';
       v.zt = { x: p.x, z: p.z };
       const rx = ob.ex ?? p.x;
@@ -9164,10 +9203,9 @@ export class SectSystem {
         ob.t = (ob.t || 0) + adt;
         const distSpot = Math.hypot(ob.ex - p.x, ob.ez - p.z);
         const distCenter = Math.hypot(hx - p.x, hz - p.z);
-        if (distSpot <= 0.24 || (distCenter <= 0.72 && distSpot <= 0.36) || ob.t > 14) {
+        if (!isAirborne && (distSpot <= 0.24 || (distCenter <= 0.72 && distSpot <= 0.36) || ob.t > 14)) {
           if (ob.t > 14 && distCenter > 0.85) {
-            const safe = this.world.nearestWalkable(ob.ex, ob.ez, 0.12) || { x: ob.ex, z: ob.ez };
-            p.set(safe.x, 0, safe.z);
+            landSnap(ob.ex, ob.ez);
           }
           this.world.clearPersonalCarry(v);
           ob.sub = 1;
@@ -9177,6 +9215,10 @@ export class SectSystem {
           v.zt = { x: p.x, z: p.z };
           this.cb.pop(p.x, p.z, '🔨 ลงมือสร้างเรือนส่วนตัว!');
         }
+        return;
+      }
+      if (isAirborne) {
+        v.zt = { x: p.x, z: p.z };
         return;
       }
 
@@ -9274,6 +9316,14 @@ export class SectSystem {
     }
     const hx = house.i - 3.5;
     const hz = house.j - 3.5;
+    const isAirborne = ((p as any).ghost || 0) > 0;
+    const landSnap = (tx: number, tz: number) => {
+      const safe = this.world.nearestWalkable(tx, tz, 0.12) || { x: tx, z: tz };
+      p.set(safe.x, 0, safe.z);
+      (p as any).ghost = 0;
+      (p as any).ghostExt = 0;
+      p.y = this.world.jy(p);
+    };
     const ss_ = (x: number) => {
       const c = Math.max(0, Math.min(1, x));
       return c * c * (3 - 2 * c);
@@ -9291,7 +9341,9 @@ export class SectSystem {
         }
         v.zt = { x: hu.ex, z: hu.ez };
         hu.t = (hu.t || 0) + adt;
-        if (Math.hypot(hu.ex - p.x, hu.ez - p.z) <= 0.28 || hu.t > 12) {
+        const dSpot = Math.hypot(hu.ex - p.x, hu.ez - p.z);
+        if (!isAirborne && (dSpot <= 0.28 || hu.t > 12)) {
+          if (hu.t > 12 && dSpot > 0.35) landSnap(hu.ex, hu.ez);
           const nd = this.world.findNearestGatherNode(p, 0);
           hu.sub = 1;
           hu.t = 0;
@@ -9307,6 +9359,10 @@ export class SectSystem {
       }
 
       if (sub === 1) {
+        if (isAirborne) {
+          v.zt = { x: p.x, z: p.z };
+          return;
+        }
         v._personalGather = 'wood';
         v.zt = { x: p.x, z: p.z };
         const tx = hu.ex ?? p.x;
@@ -9365,11 +9421,10 @@ export class SectSystem {
         }
         v.zt = { x: hu.ex, z: hu.ez };
         hu.t = (hu.t || 0) + adt;
-        if (
-          Math.hypot(hu.ex - p.x, hu.ez - p.z) <= 0.28 ||
-          Math.hypot(hx - p.x, hz - p.z) <= 0.78 ||
-          hu.t > 14
-        ) {
+        const dSpot = Math.hypot(hu.ex - p.x, hu.ez - p.z);
+        const dHome = Math.hypot(hx - p.x, hz - p.z);
+        if (!isAirborne && (dSpot <= 0.28 || dHome <= 0.78 || hu.t > 14)) {
+          if (hu.t > 14 && dHome > 0.85) landSnap(hu.ex, hu.ez);
           this.world.clearPersonalCarry(v);
           this.world.fx.burst(hx, 0.25, hz, 0xc99654, 8, 1.1, 0.06);
           this.cb.pop(hx, hz, '🪵 วางไม้ไว้แล้ว ไปขุดหินต่อ!');
@@ -9394,7 +9449,9 @@ export class SectSystem {
         }
         v.zt = { x: hu.ex, z: hu.ez };
         hu.t = (hu.t || 0) + adt;
-        if (Math.hypot(hu.ex - p.x, hu.ez - p.z) <= 0.28 || hu.t > 12) {
+        const dSpot = Math.hypot(hu.ex - p.x, hu.ez - p.z);
+        if (!isAirborne && (dSpot <= 0.28 || hu.t > 12)) {
+          if (hu.t > 12 && dSpot > 0.35) landSnap(hu.ex, hu.ez);
           const rk = this.world.findNearestGatherNode(p, 1);
           hu.sub = 4;
           hu.t = 0;
@@ -9409,6 +9466,10 @@ export class SectSystem {
         return;
       }
 
+      if (isAirborne) {
+        v.zt = { x: p.x, z: p.z };
+        return;
+      }
       v._personalGather = 'stone';
       v.zt = { x: p.x, z: p.z };
       const rx = hu.ex ?? p.x;
@@ -9473,10 +9534,9 @@ export class SectSystem {
       hu.t = (hu.t || 0) + adt;
       const distSpot = Math.hypot(hu.ex - p.x, hu.ez - p.z);
       const distCenter = Math.hypot(hx - p.x, hz - p.z);
-      if (distSpot <= 0.24 || (distCenter <= 0.72 && distSpot <= 0.36) || hu.t > 14) {
+      if (!isAirborne && (distSpot <= 0.24 || (distCenter <= 0.72 && distSpot <= 0.36) || hu.t > 14)) {
         if (hu.t > 14 && distCenter > 0.85) {
-          const safe = this.world.nearestWalkable(hu.ex, hu.ez, 0.12) || { x: hu.ex, z: hu.ez };
-          p.set(safe.x, 0, safe.z);
+          landSnap(hu.ex, hu.ez);
         }
         this.world.clearPersonalCarry(v);
         hu.sub = 1;
@@ -9486,6 +9546,10 @@ export class SectSystem {
         v.zt = { x: p.x, z: p.z };
         this.cb.pop(p.x, p.z, `🔨 อัปเกรดเรือน Lv.${hu.targetLv}!`);
       }
+      return;
+    }
+    if (isAirborne) {
+      v.zt = { x: p.x, z: p.z };
       return;
     }
 
@@ -11280,7 +11344,10 @@ export class SectSystem {
           a.arm[0].rotation.copy(u.arm[0].rotation);
           a.arm[1].rotation.copy(u.arm[1].rotation);
           a.body.rotation.copy(u.b.rotation);
-          a.body.position.y = u.b.position.y;
+          a.body.position.y = Math.max(
+            u.b.position.y,
+            computeAvatarMinBodyY(a.body.rotation.x, a.leg[0].rotation.x, a.leg[1].rotation.x, !!a.master)
+          );
         }
         if (a.cp) {
           const isSit = !!(v.br && (v.br.k === 'sit' || v.br.k === 'eat' || v.br.k === 'teachat'));
@@ -12112,7 +12179,7 @@ export class SectSystem {
         wr: 1.15,
         tw: 0,
         ln: 0.2 * (a.rwb || 0),
-        y: lerp(br * 0.012, Math.abs(Math.cos(a.rph)) * 0.06, a.rwb || 0),
+        y: lerp(Math.max(0, br * 0.012), Math.abs(Math.cos(a.rph)) * 0.06, a.rwb || 0),
         az0: -0.12,
         az1: 0.12,
         ay0: 0,
@@ -12134,7 +12201,7 @@ export class SectSystem {
         if (Math.random() < dt * 3) this.world.fx.burst(p.x + rnd(-0.35, 0.35), p.y + 0.1, p.z + rnd(-0.35, 0.35), 0x9ad8ff, 1, 1, 0.05);
       } else if (tt) {
         h.wt = 0;
-        if (!far && !a.lp && (h.swt || 0) <= 0 && (a.jumpT || 0) <= 0) {
+        if (!far && (a.rwb || 0) < 0.25 && !a.lp && (h.swt || 0) <= 0 && (a.jumpT || 0) <= 0) {
           this.guardPose(animGroup, br, q, d.ln);
           if ((h.readyT || 0) > 0) {
             q.a1 -= 0.14 * (1 - Math.min(1, (h.readyT || 0) / 0.7));
@@ -13287,7 +13354,7 @@ export class SectSystem {
         wr: 1.15,
         tw: 0,
         ln: 0.2 * pv.rwb,
-        y: lerp(br * 0.012, Math.abs(Math.cos(pv.rph)) * 0.06, pv.rwb),
+        y: lerp(Math.max(0, br * 0.012), Math.abs(Math.cos(pv.rph)) * 0.06, pv.rwb),
         az0: -0.12,
         az1: 0.12,
         ay0: 0,
@@ -13295,7 +13362,7 @@ export class SectSystem {
         swy: animGroup === 'shield' ? -Math.PI * 0.5 : 0,
         swz: 0,
       };
-      if (pv.swt <= 0 && pv.jumpT <= 0) {
+      if (!moving && pv.rwb < 0.25 && pv.swt <= 0 && pv.jumpT <= 0) {
         this.guardPose(animGroup, br, q, d.ln);
         if (pv.readyT > 0) q.a1 -= 0.14 * (1 - Math.min(1, pv.readyT / 0.7));
       }

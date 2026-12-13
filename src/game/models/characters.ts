@@ -24,6 +24,42 @@ import type {
   WorkerSpecialtyId,
 } from '../../types/game';
 
+/**
+ * Computes the minimum body Y offset needed so neither boot sole nor toe tip
+ * dips below local ground y = 0 under body forward lean (`bodyPitchX`) and leg swings (`lx`, `rx`).
+ * Naturally stays negative when legs are raised horizontally (e.g. sitting), preserving seated poses.
+ */
+function computeMinBodyYForFeet(
+  hipY: number,
+  soleLen: number,
+  zHeel: number,
+  zToe: number,
+  bodyPitchX: number,
+  lx: number,
+  rx: number
+): number {
+  const hipWorldY = hipY * Math.cos(bodyPitchX);
+  let lowestY = Infinity;
+  for (let i = 0; i < 2; i++) {
+    const phi = bodyPitchX + (i === 0 ? lx : rx);
+    const s = Math.sin(phi);
+    const drop = Math.max(zToe * s, zHeel * s);
+    const y = hipWorldY - soleLen * Math.cos(phi) - drop;
+    if (y < lowestY) lowestY = y;
+  }
+  return -lowestY;
+}
+
+export function computeAvatarMinBodyY(bodyPitchX: number, lx: number, rx: number, isMaster = false): number {
+  return isMaster
+    ? computeMinBodyYForFeet(0.365, 0.358, -0.053, 0.133, bodyPitchX, lx, rx)
+    : computeMinBodyYForFeet(0.462, 0.46, -0.085, 0.185, bodyPitchX, lx, rx);
+}
+
+export function computeVillagerMinBodyY(bodyPitchX: number, lx: number, rx: number): number {
+  return computeMinBodyYForFeet(0.229, 0.227, -0.037, 0.103, bodyPitchX, lx, rx);
+}
+
 export const ELEMENT_PRIMARY_HEX: Record<ForgeElement, number> = {
   fire: 0xff7a3c,
   earth: 0xdfa94c,
@@ -1419,7 +1455,7 @@ function dressElderMaster(h: AvatarRig): void {
   h.leg = [];
   h.arm = [];
   for (const s of [-1, 1]) {
-    const l = grp(bd, s * 0.095, 0.36, 0);
+    const l = grp(bd, s * 0.095, 0.365, 0);
     mkMesh(gCyl(0.072, 0.056, 0.25, 6), 0x2a2520, 0, -0.13, 0, l, 0, CLOTH_OPTS);
     mkMesh(gTaperedBox(0.105, 0.13, 0.13, 0.185, 0.095, 0, 0.02), 0x362418, 0, -0.31, 0.02, l, 0, CLOTH_OPTS);
     h.leg.push(l);
@@ -1808,7 +1844,7 @@ export function dressAvatar(h: AvatarRig): void {
   const pauldronLevel = ln === 1 ? Math.max(2, t, armRar) : ln === 3 || ln === -1 ? 0 : Math.max(t, armRar >= 2 ? armRar : 0);
 
   for (const s of [-1, 1]) {
-    const l = grp(bd, s * 0.105, 0.45, 0);
+    const l = grp(bd, s * 0.105, 0.462, 0);
     mkMesh(gCyl(0.078, 0.056, 0.34, 6), ln === 0 ? 0x1b1e2a : ln === 3 ? 0x284e42 : 0x262e45, 0, -0.18, 0, l, 0, CLOTH_OPTS);
     if (bootDetailLevel >= 1) {
       mkMesh(gTaperedBox(0.098, 0.105, 0.078, 0.095, 0.14), bootTrim, 0, -0.25, 0.015, l, bootTrimEm, bootTrimOpts);
@@ -1821,7 +1857,7 @@ export function dressAvatar(h: AvatarRig): void {
       gCone(0.046, 0.085, 4),
       bootRar >= 1 ? bootTrim : bootCol,
       0,
-      -0.415,
+      -0.402,
       0.142,
       l,
       bootRar >= 1 ? bootTrimEm : 0,
@@ -2186,7 +2222,7 @@ export function buildVillagerMesh(
   u.b = grp(g);
 
   for (const k of [-1, 1]) {
-    const l = grp(u.b, k * 0.068, 0.22, 0);
+    const l = grp(u.b, k * 0.068, 0.229, 0);
     mkMesh(gCyl(0.05, 0.038, 0.21, 6), pa, 0, -0.11, 0, l, 0, CLOTH_OPTS);
     mkMesh(
       gTaperedBox(0.078, 0.098, 0.096, 0.14, 0.054, 0, 0.015),

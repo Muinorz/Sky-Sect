@@ -1720,6 +1720,14 @@ export class SkySectEngine {
         this.sect.ensureDiscipleInitialized(v, this.world.vs.length - 1);
       }
 
+      this.world.relocatePlazaConflicts((oldI, oldJ, newI, newJ) => {
+        for (const v of this.world.vs) {
+          if (v.sx?.house && v.sx.house.i === oldI && v.sx.house.j === oldJ) {
+            v.sx.house.i = newI;
+            v.sx.house.j = newJ;
+          }
+        }
+      });
       this.world.ensureCamp();
       this.sect.syncAllDiscipleHouses();
       this.sect.syncZoneUnlocks(false);
@@ -4310,6 +4318,7 @@ export class SkySectEngine {
   }
 
   public emitHud(): void {
+    if (this.disposed) return;
     this.versionTick++;
     const n = this.quests[this.qi];
     const dn = this.ld?.sx?.dis ? this.ld.sx.dis.filter(Boolean).length : this.ld?.pop || 0;

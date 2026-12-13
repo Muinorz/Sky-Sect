@@ -934,10 +934,10 @@ export const BN = [
 
 export const ZN = [
   { n: 'plaza', t: [21, 25, 8, 27], a: [1.0, -2.0] as [number, number], w: 1 },
-  { n: 'home', t: [39, 46], a: [-2.0, 1.5] as [number, number], w: 1.4 },
-  { n: 'learn', t: [37], a: [-2.0, -2.0] as [number, number], w: 1.3 },
-  { n: 'train', t: [28, 29, 30, 41, 42, 43, 44, 45, 38], a: [1.5, 1.5] as [number, number], w: 1.5 },
-  { n: 'econ', t: [0, 4, 35, 36], a: [2.5, -1.5] as [number, number], w: 1.2 },
+  { n: 'home', t: [39, 46], a: [-1.5, 2.5] as [number, number], w: 1.4 },
+  { n: 'learn', t: [37], a: [-1.5, -2.5] as [number, number], w: 1.3 },
+  { n: 'train', t: [28, 29, 30, 41, 42, 43, 44, 45, 38], a: [1.5, 1.8] as [number, number], w: 1.5 },
+  { n: 'econ', t: [0, 4, 35, 36], a: [2.4, -1.4] as [number, number], w: 1.2 },
 ];
 
 export interface StoryChapter {

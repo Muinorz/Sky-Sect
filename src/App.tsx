@@ -224,6 +224,7 @@ export default function App() {
       engineRef.current = eng;
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'ไม่สามารถเริ่มเกม 3D ได้';
+      setHud((prev) => (prev ? { ...prev, run: false } : null));
       setEngineError(msg);
     }
 
@@ -234,7 +235,7 @@ export default function App() {
     };
   }, [engineSession]);
 
-  const isRunning = !!hud?.run;
+  const isRunning = !engineError && !homeVisible && !!hud?.run;
   useEffect(() => {
     if (!isRunning) return;
     const syncHeights = () => {
@@ -480,7 +481,7 @@ export default function App() {
       )}
 
       {/* Active HUD */}
-      {hud && hud.run && (
+      {!engineError && !homeVisible && hud && hud.run && (
         <>
           <div id="top" ref={topRef}>
             <div
@@ -1484,7 +1485,7 @@ export default function App() {
         id="toast"
         className={toastShow ? 'show' : ''}
         style={{
-          top: `${hud?.run ? hudLTop + (hud.viewIsl !== 0 ? 64 : 0) : 16}px`,
+          top: `${!homeVisible && hud?.run ? hudLTop + (hud.viewIsl !== 0 ? 64 : 0) : 16}px`,
         }}
       >
         {toastMsg}
@@ -1711,7 +1712,9 @@ export default function App() {
             engine.saveGame(false);
             setModal(null);
             setLineageQueue([]);
+            setFollowSkillKey(null);
             setHomeVisible(true);
+            setHud((prev) => (prev ? { ...prev, run: false } : prev));
             setEngineSession((n) => n + 1);
           }}
         />

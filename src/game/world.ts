@@ -14,7 +14,7 @@ import {
 import { getDiscipleMoveSpeed } from './gear';
 import { gBox, gCyl, gDodeca, gIco, gSph, grp, mkMesh, pbrMat } from './materials';
 import { buildBuildingMesh, buildResourceNode, buildResourcePileMesh, buildTavern } from './models/buildings';
-import { buildVillagerMesh } from './models/characters';
+import { buildVillagerMesh, computeVillagerMinBodyY } from './models/characters';
 import { FxSystem } from './models/fx';
 import type { SfxKey, SfxOptions } from './audio';
 import { type AbyssMistHandle, buildFountainAndRiver, buildIslandCore, buildTileMesh } from './models/islands';
@@ -221,10 +221,17 @@ export class WorldState {
       [pick([8, 9, 10]), rnd(0, 0.03), rnd(0, 6.28)],
     ];
 
+    const mod3 = (n: number) => ((n % 3) + 3) % 3;
+    const isSt = (i: number, j: number) => mod3(i) === 0 || mod3(j) === 0;
+    const near1 = (p1: [number, number], p2: [number, number]) =>
+      Math.abs(p1[0] - p2[0]) + Math.abs(p1[1] - p2[1]) <= 1;
+
     const cand: [number, number][] = [];
-    for (let i = 0; i < 8; i++) {
-      for (let j = 0; j < 8; j++) {
-        if (Math.hypot(i - 3.5, j - 3.5) <= 3.5) cand.push([i, j]);
+    for (let i = -3; i <= 10; i++) {
+      for (let j = -3; j <= 10; j++) {
+        const x = i - 3.5;
+        const z = j - 3.5;
+        if (Math.hypot(x, z) <= this.rad(Math.atan2(z, x))) cand.push([i, j]);
       }
     }
     const take = (f: (c: [number, number]) => boolean) => {
@@ -234,10 +241,6 @@ export class WorldState {
       if (idx >= 0) cand.splice(idx, 1);
       return c;
     };
-    const near1 = (p1: [number, number], p2: [number, number]) =>
-      Math.abs(p1[0] - p2[0]) + Math.abs(p1[1] - p2[1]) <= 1;
-    const mod3 = (n: number) => ((n % 3) + 3) % 3;
-    const isSt = (i: number, j: number) => mod3(i) === 0 || mod3(j) === 0;
     const takeBest = (...preds: ((c: [number, number]) => boolean)[]) => {
       for (const p of preds) {
         const list = cand.filter(p);
@@ -251,6 +254,7 @@ export class WorldState {
       return take(() => true);
     };
 
+    // Place Spirit Qi Fountain in West-Center courtyard and reserve its full 3x3 octagonal jade plaza
     this.FT = takeBest(
       (c) => c[0] === 1 && c[1] === 3,
       (c) => c[0] >= 1 && c[0] <= 2 && c[1] === 3,
@@ -258,25 +262,50 @@ export class WorldState {
     );
     this.FX = this.FT[0] - 3.5;
     this.FZ = this.FT[1] - 3.5;
+    const inPlaza = (c: [number, number]) =>
+      Math.abs(c[0] - this.FT[0]) <= 1 && Math.abs(c[1] - this.FT[1]) <= 1;
     for (let k = cand.length - 1; k >= 0; k--) {
-      if (cand[k][1] === this.FT[1] && cand[k][0] < this.FT[0]) cand.splice(k, 1);
+      if (inPlaza(cand[k]) || (cand[k][1] === this.FT[1] && cand[k][0] <= this.FT[0])) {
+        cand.splice(k, 1);
+      }
     }
 
+    // Place Sect Hall in NE Civic Courtyard across the central street intersection from the Fountain Plaza
     this.BT = takeBest(
-      (c) => !isSt(c[0], c[1]) && mod3(c[1]) === 2 && c[1] <= 2 && c[0] >= 4 && !near1(c, this.FT),
-      (c) => !isSt(c[0], c[1]) && mod3(c[1]) === 2 && !near1(c, this.FT),
-      (c) => !isSt(c[0], c[1]) && !near1(c, this.FT)
+      (c) => c[0] === 4 && c[1] === 2 && !inPlaza(c),
+      (c) => !isSt(c[0], c[1]) && mod3(c[1]) === 2 && c[1] <= 2 && c[0] >= 4 && !inPlaza(c) && Math.hypot(c[0] - this.FT[0], c[1] - this.FT[1]) >= 2.8,
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && Math.hypot(c[0] - this.FT[0], c[1] - this.FT[1]) >= 2.6,
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c)
     );
     this.BX = this.BT[0] - 3.5;
     this.BZ = this.BT[1] - 3.5;
 
-    const takeNode = () =>
-      takeBest(
-        (c) => !isSt(c[0], c[1]) && Math.hypot(c[0] - 3.5, c[1] - 3.5) >= 2.5 && !(c[0] >= 4 && c[1] >= 4),
-        (c) => !isSt(c[0], c[1]) && Math.hypot(c[0] - 3.5, c[1] - 3.5) >= 2.0,
-        (c) => !isSt(c[0], c[1]),
-        (c) => c[0] !== 3 && c[1] !== 3
+    // Place 4 outer perimeter resource nodes, well separated from each other, Plaza, Hall front, and central blocks
+    const pickedNodes: [number, number][] = [];
+    const takeNode = () => {
+      const c = takeBest(
+        (q) =>
+          !isSt(q[0], q[1]) &&
+          !inPlaza(q) &&
+          !(q[0] === this.BT[0] && q[1] === this.BT[1] + 1) &&
+          !near1(q, this.BT) &&
+          Math.hypot(q[0] - 3.5, q[1] - 3.5) >= 3.35 &&
+          !(q[0] >= 4 && q[0] <= 5 && q[1] >= 4 && q[1] <= 5) &&
+          pickedNodes.every((pn) => Math.hypot(q[0] - pn[0], q[1] - pn[1]) >= 2.6),
+        (q) =>
+          !isSt(q[0], q[1]) &&
+          !inPlaza(q) &&
+          !near1(q, this.BT) &&
+          Math.hypot(q[0] - 3.5, q[1] - 3.5) >= 2.6 &&
+          !(q[0] >= 4 && q[0] <= 5 && q[1] >= 4 && q[1] <= 5) &&
+          pickedNodes.every((pn) => Math.hypot(q[0] - pn[0], q[1] - pn[1]) >= 1.8),
+        (q) => !isSt(q[0], q[1]) && !inPlaza(q) && Math.hypot(q[0] - 3.5, q[1] - 3.5) >= 2.1,
+        (q) => !isSt(q[0], q[1]) && !inPlaza(q),
+        (q) => !inPlaza(q) && q[0] !== 3 && q[1] !== 3
       );
+      pickedNodes.push(c);
+      return c;
+    };
     const TR = [takeNode()];
     const RK = [takeNode()];
     const DT = [takeNode()];
@@ -303,18 +332,22 @@ export class WorldState {
     for (const c of DT) this.mkNode(c[0], c[1], 3);
     for (const c of WT) this.mkNode(c[0], c[1], 4);
 
+    // Organize starter camp & training grounds in SE/East district cleanly outside the 3x3 Fountain Plaza
     const dc = (a1: [number, number], b1: [number, number]) => Math.hypot(a1[0] - b1[0], a1[1] - b1[1]);
     this.CP = takeBest(
-      (c) => !isSt(c[0], c[1]) && c[0] >= 4 && c[1] >= 4 && !near1(c, this.FT) && !near1(c, this.BT),
-      (c) => !isSt(c[0], c[1]) && dc(c, [3.5, 3.5]) >= 1.0 && !near1(c, this.FT) && !near1(c, this.BT)
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && c[0] >= 4 && c[0] <= 5 && c[1] >= 4 && c[1] <= 5 && !near1(c, this.BT),
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && c[0] >= 4 && c[1] >= 4 && !near1(c, this.BT),
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && dc(c, [3.5, 3.5]) >= 1.0 && !near1(c, this.BT)
     );
     this.TG0 = takeBest(
-      (c) => !isSt(c[0], c[1]) && c[0] >= 4 && c[1] >= 4 && !near1(c, this.FT),
-      (c) => !isSt(c[0], c[1]) && dc(c, this.CP) >= 1.0 && !near1(c, this.FT)
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && c[0] >= 4 && c[0] <= 5 && c[1] >= 4 && c[1] <= 5,
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && c[0] >= 4 && c[1] >= 4,
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && dc(c, this.CP) >= 1.0
     );
     this.TG1 = takeBest(
-      (c) => !isSt(c[0], c[1]) && c[0] >= 4 && c[1] >= 4 && !near1(c, this.FT),
-      (c) => !isSt(c[0], c[1]) && dc(c, this.CP) >= 1.0 && dc(c, this.TG0) >= 1.0 && !near1(c, this.FT)
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && c[0] >= 4 && c[0] <= 5 && c[1] >= 4 && c[1] <= 5,
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && c[0] >= 4 && c[1] >= 4,
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && dc(c, this.CP) >= 1.0 && dc(c, this.TG0) >= 1.0
     );
 
     this.flow();
@@ -323,8 +356,12 @@ export class WorldState {
     }
   }
 
+  public isInFountainPlaza(i: number, j: number): boolean {
+    return Math.abs(i - this.FT[0]) <= 1 && Math.abs(j - this.FT[1]) <= 1;
+  }
+
   public rad(a: number): number {
-    return [4.5, 5.6, 6.7, 7.9, 9.1][this.stage] * (1 + this.SH.reduce((s, q) => s + q[1] * Math.sin(q[0] * a + q[2]), 0));
+    return [5.05, 6.05, 7.15, 8.25, 9.4][this.stage] * (1 + this.SH.reduce((s, q) => s + q[1] * Math.sin(q[0] * a + q[2]), 0));
   }
 
   public tile(i: number, j: number, up: boolean): void {
@@ -428,8 +465,9 @@ export class WorldState {
       const blocked =
         !!this.strm[k] ||
         !!this.grid[k] ||
-        Math.hypot(t.x - this.FX, t.z - this.FZ) < 1.38 ||
-        Math.hypot(t.x - this.BX, t.z - this.BZ) < 1.15;
+        this.isInFountainPlaza(t.i, t.j) ||
+        Math.hypot(t.x - this.FX, t.z - this.FZ) < 1.85 ||
+        Math.hypot(t.x - this.BX, t.z - this.BZ) < 1.25;
       t.props.visible = !blocked;
     }
   }
@@ -621,11 +659,13 @@ export class WorldState {
     owner?: VillagerEntity
   ): { x: number; z: number } {
     const isTaken = (sx: number, sz: number): boolean => this.isSpotOccupied(sx, sz, owner, 0.28);
+    const okSpot = (sx: number, sz: number): boolean =>
+      this.isWalkable(sx, sz, 0.12, { x, z }) && !this.isBlockedAt(sx, sz, 0.12);
     const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
     let minTargetR = off;
     for (const o of OB) {
       if (Math.hypot(o[0] - x, o[1] - z) < 0.2) {
-        minTargetR = Math.max(minTargetR, Math.max(o[2], o[3]) + 0.13);
+        minTargetR = Math.max(minTargetR, Math.max(o[2], o[3]) + 0.14);
       }
     }
 
@@ -644,7 +684,7 @@ export class WorldState {
       if (!this.land[k] || this.grid[k] || this.strm[k]) continue;
       const sx = x + a * minTargetR;
       const sz = z + c * minTargetR;
-      if (!this.isWalkable(sx, sz, 0.12, { x, z })) continue;
+      if (!okSpot(sx, sz)) continue;
       const d = Math.hypot(sx - p.x, sz - p.z);
       if (!isTaken(sx, sz) && d < bdFree) {
         bdFree = d;
@@ -658,16 +698,16 @@ export class WorldState {
     }
     if (bestFree) return bestFree;
 
-    // Try 3 radial rings around target so multiple workers/disciples stand side-by-side in genuinely walkable spots
+    // Try 3 radial rings around target so multiple workers/disciples stand side-by-side in genuinely walkable & unblocked spots
     for (let ring = 0; ring < 3; ring++) {
-      const rOff = minTargetR + ring * 0.14;
+      const rOff = minTargetR + ring * 0.16;
       const slots = ring === 0 ? 8 : 12;
       const angShift = (ownerIdx % slots) * ((Math.PI * 2) / slots);
       for (let k = 0; k < slots; k++) {
         const ang = (k / slots) * Math.PI * 2 + angShift + (ring % 2 ? Math.PI / slots : 0);
         const sx = x + Math.sin(ang) * rOff;
         const sz = z + Math.cos(ang) * rOff;
-        if (!this.isWalkable(sx, sz, 0.12, { x, z })) continue;
+        if (!okSpot(sx, sz)) continue;
         const d = Math.hypot(sx - p.x, sz - p.z);
         if (!isTaken(sx, sz) && d < bdFree) {
           bdFree = d;
@@ -685,7 +725,7 @@ export class WorldState {
     if (best) return best;
     const fx = x + (x > 0 ? -minTargetR : minTargetR);
     const fz = z;
-    return this.isWalkable(fx, fz, 0.12, { x, z }) ? { x: fx, z: fz } : this.spot();
+    return okSpot(fx, fz) ? { x: fx, z: fz } : this.nearestWalkable(x, z, 0.12) || this.spot();
   }
 
   public edgeSpot(): { x: number; z: number; a: number } | null {
@@ -886,10 +926,10 @@ export class WorldState {
       const ci = Math.round(x + ox + 3.5);
       const cj = Math.round(z + oz + 3.5);
       const ck = `${ci},${cj}`;
-      if (!this.land[ck] || this.street(ci, cj) || this.strm[ck] || this.grid[ck]) return false;
+      if (!this.land[ck] || this.street(ci, cj) || this.strm[ck] || this.grid[ck] || this.isInFountainPlaza(ci, cj)) return false;
     }
-    if (Math.hypot(x - this.BX, z - this.BZ) < 0.72) return false;
-    if (Math.hypot(x - this.FX, z - this.FZ) < 1.38) return false;
+    if (Math.hypot(x - this.BX, z - this.BZ) < 0.85) return false;
+    if (Math.hypot(x - this.FX, z - this.FZ) < 1.85) return false;
     if (this.TV && typeof this.TV === 'object' && Math.hypot(x - this.TV.x, z - this.TV.z) < 0.72) return false;
     if (this.job && Math.hypot(x - this.job.x, z - this.job.z) < 0.72) return false;
     for (const b of this.bl) {
@@ -1149,7 +1189,24 @@ export class WorldState {
     let n = 0;
     const freePool = () =>
       this.tl
-        .filter((q) => !this.grid[`${q.i},${q.j}`] && !this.strm[`${q.i},${q.j}`] && !this.street(q.i, q.j))
+        .filter(
+          (q) =>
+            !this.grid[`${q.i},${q.j}`] &&
+            !this.strm[`${q.i},${q.j}`] &&
+            !this.street(q.i, q.j) &&
+            !this.isInFountainPlaza(q.i, q.j) &&
+            !(q.i === this.BT[0] && q.j === this.BT[1])
+        )
+        .map((q) => [q.i, q.j] as [number, number]);
+    const fallbackPool = () =>
+      this.tl
+        .filter(
+          (q) =>
+            !this.grid[`${q.i},${q.j}`] &&
+            !this.strm[`${q.i},${q.j}`] &&
+            !this.isInFountainPlaza(q.i, q.j) &&
+            !(q.i === this.BT[0] && q.j === this.BT[1])
+        )
         .map((q) => [q.i, q.j] as [number, number]);
     for (const [c, t] of [
       [this.CP, 28],
@@ -1157,12 +1214,12 @@ export class WorldState {
       [this.TG1, 30],
     ] as [[number, number], number][]) {
       if (this.bl.some((b) => b.t === t)) continue;
-      if (!this.grid[`${c[0]},${c[1]}`] && !this.street(c[0], c[1])) {
+      if (!this.grid[`${c[0]},${c[1]}`] && !this.street(c[0], c[1]) && !this.isInFountainPlaza(c[0], c[1])) {
         this.addB(c[0], c[1], t, 1, false);
         n++;
       } else {
         const free = freePool();
-        const fallback = this.tl.filter((q) => !this.grid[`${q.i},${q.j}`] && !this.strm[`${q.i},${q.j}`]).map((q) => [q.i, q.j] as [number, number]);
+        const fallback = fallbackPool();
         const pt = this.placeTile(t, free.length ? free : fallback);
         if (pt) {
           this.addB(pt[0], pt[1], t, 1, false);
@@ -1173,7 +1230,7 @@ export class WorldState {
     for (const t of [41, 42, 43, 45]) {
       if (this.bl.some((b) => b.t === t)) continue;
       const free = freePool();
-      const fallback = this.tl.filter((q) => !this.grid[`${q.i},${q.j}`] && !this.strm[`${q.i},${q.j}`]).map((q) => [q.i, q.j] as [number, number]);
+      const fallback = fallbackPool();
       const pt = this.placeTile(t, free.length ? free : fallback);
       if (pt) {
         this.addB(pt[0], pt[1], t, 1, false);
@@ -1186,9 +1243,7 @@ export class WorldState {
     while (this.bl.filter((b) => b.t === 44 && !b.dead).length < targetNoviceArenas) {
       const existing44 = this.bl.filter((b) => b.t === 44 && !b.dead);
       const rawFree = freePool();
-      const fallback = this.tl
-        .filter((q) => !this.grid[`${q.i},${q.j}`] && !this.strm[`${q.i},${q.j}`])
-        .map((q) => [q.i, q.j] as [number, number]);
+      const fallback = fallbackPool();
       const basePool = rawFree.length ? rawFree : fallback;
       const spreadPool = existing44.length
         ? basePool.filter(([i, j]) => existing44.every((b) => Math.hypot(i - b.i, j - b.j) >= 2.2))
@@ -1199,16 +1254,23 @@ export class WorldState {
       n++;
     }
 
-    // Starter small warehouse (t = 4) placed close to Sect Hall so all gathered goods stay in one place without cluttering the island
+    // Starter small warehouse (t = 4) placed in the civic/econ district near Sect Hall, strictly outside the 3x3 Fountain Plaza
     if (!this.bl.some((b) => b.t === 4 && !b.dead)) {
       const nearDepotPool = this.tl
-        .filter((q) => !this.grid[`${q.i},${q.j}`] && !this.strm[`${q.i},${q.j}`] && !this.street(q.i, q.j))
+        .filter(
+          (q) =>
+            !this.grid[`${q.i},${q.j}`] &&
+            !this.strm[`${q.i},${q.j}`] &&
+            !this.street(q.i, q.j) &&
+            !this.isInFountainPlaza(q.i, q.j) &&
+            !(q.i === this.BT[0] && q.j === this.BT[1]) &&
+            !(q.i === this.BT[0] && q.j === this.BT[1] + 1)
+        )
         .sort((a, b) => Math.hypot(a.x - this.BX, a.z - this.BZ) - Math.hypot(b.x - this.BX, b.z - this.BZ))
         .map((q) => [q.i, q.j] as [number, number]);
-      const fallbackDepot = this.tl
-        .filter((q) => !this.grid[`${q.i},${q.j}`] && !this.strm[`${q.i},${q.j}`])
-        .sort((a, b) => Math.hypot(a.x - this.BX, a.z - this.BZ) - Math.hypot(b.x - this.BX, b.z - this.BZ))
-        .map((q) => [q.i, q.j] as [number, number]);
+      const fallbackDepot = fallbackPool().sort(
+        (a, b) => Math.hypot(a[0] - 3.5 - this.BX, a[1] - 3.5 - this.BZ) - Math.hypot(b[0] - 3.5 - this.BX, b[1] - 3.5 - this.BZ)
+      );
       const depotPool = nearDepotPool.length ? nearDepotPool : fallbackDepot;
       if (depotPool.length) {
         const pt = depotPool[0];
@@ -1224,21 +1286,31 @@ export class WorldState {
     if (this.TV !== null) return this.TV || null;
     let best: { i: number; j: number; x: number; z: number } | null = null;
     let bestScore = -1e9;
-    for (let i = 0; i < 9; i++) {
-      for (let j = 0; j < 9; j++) {
+    for (let i = -1; i < 10; i++) {
+      for (let j = -1; j < 10; j++) {
         const x = i - 3.5;
         const z = j - 3.5;
         const d = Math.hypot(x - this.BX, z - this.BZ);
         const df = Math.hypot(x - this.FX, z - this.FZ);
         const k = `${i},${j}`;
-        if (d < 1.0 || df < 1.35 || d > 4.5 || this.grid[k] || this.strm[k] || !this.onLand(x, z)) continue;
+        if (
+          d < 1.0 ||
+          df < 1.95 ||
+          d > 4.8 ||
+          this.isInFountainPlaza(i, j) ||
+          this.grid[k] ||
+          this.strm[k] ||
+          !this.onLand(x, z)
+        ) {
+          continue;
+        }
         if (this.street(i, j)) continue;
         const hasStreet = N4.some(([a, e]) => this.walk(i + a, j + e) && this.street(i + a, j + e));
         const sc =
           (hasStreet ? 2.5 : 0) +
           (this.mod3(j) === 2 ? 1.2 : 0) +
-          (j <= 2 || i <= 2 ? 0.8 : -0.6) -
-          d * 0.7;
+          (j <= 2 ? 0.9 : -0.4) -
+          d * 0.65;
         if (sc > bestScore) {
           bestScore = sc;
           best = { i, j, x, z };
@@ -1467,11 +1539,16 @@ export class WorldState {
   private street = (i: number, j: number) => this.mod3(i) === 0 || this.mod3(j) === 0;
 
   private placeOld(t: number, free: [number, number][]): [number, number] | null {
-    free = free.filter((c) => !(c[0] === this.FT[0] && c[1] === this.FT[1]) && !(c[0] === this.BT[0] && c[1] === this.BT[1]));
+    free = free.filter(
+      (c) =>
+        !this.isInFountainPlaza(c[0], c[1]) &&
+        !(c[0] === this.BT[0] && c[1] === this.BT[1])
+    );
     if (!free.length) return null;
     if (t === 26) {
-      const onWay = free.filter((c) => this.mod3(c[0]) === 0);
-      return pick(onWay.length ? onWay : free);
+      const validBridge = free.filter((c) => c[1] === this.FT[1] && c[0] <= this.FT[0] - 2);
+      const onWay = validBridge.filter((c) => this.mod3(c[0]) === 0);
+      return onWay.length ? pick(onWay) : validBridge.length ? pick(validBridge) : null;
     }
     const base = this.comps(null);
     const must: [number, number][] = [];
@@ -1513,13 +1590,10 @@ export class WorldState {
   }
 
   public placeTile(t: number, free: [number, number][]): [number, number] | null {
-    const plazaBlocked = (c: [number, number]) =>
-      t !== 26 && Math.hypot(c[0] - 3.5 - this.FX, c[1] - 3.5 - this.FZ) < 1.35;
     free = free.filter(
       (c) =>
-        !(c[0] === this.FT[0] && c[1] === this.FT[1]) &&
-        !(c[0] === this.BT[0] && c[1] === this.BT[1]) &&
-        !plazaBlocked(c)
+        !this.isInFountainPlaza(c[0], c[1]) &&
+        !(c[0] === this.BT[0] && c[1] === this.BT[1])
     );
     if (!free.length) return null;
     if (t === 26) return this.placeOld(t, free);
@@ -1548,10 +1622,11 @@ export class WorldState {
           s += isDecor ? 0.9 : sameZone ? 1.8 : 0.3;
         }
       }
-      // Also cluster next to Sect Hall when placing plaza/civic structures
+      // Cluster plaza/civic structures near Sect Hall without crowding its entrance
       if (Math.floor(this.BT[0] / 3) === bx && Math.floor(this.BT[1] / 3) === bz) {
         s += z.n === 'plaza' ? 3.0 : -1.4;
       }
+      if (c[0] === this.BT[0] && c[1] === this.BT[1] + 1) s -= 6;
       const dist = Math.hypot(c[0] - 3.5 - z.a[0], c[1] - 3.5 - z.a[1]);
       s -= (dist * 0.75) / z.w;
       if (this.mod3(c[1]) === 2) s += 0.35;
@@ -1595,9 +1670,9 @@ export class WorldState {
           !this.grid[key] &&
           !this.strm[key] &&
           !reserved.has(key) &&
-          !(t.i === this.FT[0] && t.j === this.FT[1]) &&
+          !this.isInFountainPlaza(t.i, t.j) &&
           !(t.i === this.BT[0] && t.j === this.BT[1]) &&
-          Math.hypot(t.x - this.FX, t.z - this.FZ) >= 1.35
+          !(t.i === this.BT[0] && t.j === this.BT[1] + 1)
         );
       })
       .map((t) => [t.i, t.j] as [number, number]);
@@ -1614,11 +1689,11 @@ export class WorldState {
       const wx = c[0] - 3.5;
       const wz = c[1] - 3.5;
       if (this.street(c[0], c[1])) s -= 4.5;
-      // Group nicely near existing personal houses & living quarters, away from busy river edge
+      // Group nicely near existing personal houses & residential quarters, away from arenas & fountain plaza
       for (const b of this.bl) {
         if (b.dead) continue;
         const manhattan = Math.abs(b.i - c[0]) + Math.abs(b.j - c[1]);
-        if (b.t === 46 || b.t === 28 || b.t === 27) {
+        if (b.t === 46 || b.t === 28 || b.t === 27 || b.t === 39) {
           if (manhattan === 1) s += 2.6;
           else if (manhattan === 2) s += 1.4;
           else if (Math.hypot(b.x - wx, b.z - wz) < 3.2) s += 0.6;
@@ -1626,9 +1701,10 @@ export class WorldState {
           if (manhattan <= 1) s -= 1.0;
         }
       }
-      // Slight preference toward cozy residential side without piling directly on Hall entrance
+      // Slight preference toward south/west residential blocks
+      if (c[1] >= 5) s += 0.85;
       const dHall = Math.hypot(wx - this.BX, wz - this.BZ);
-      s -= Math.abs(dHall - 2.6) * 0.45;
+      s -= Math.abs(dHall - 2.8) * 0.45;
       if (N4.some(([a, e]) => this.walk(c[0] + a, c[1] + e, c) && this.street(c[0] + a, c[1] + e))) {
         s += 1.2;
       }
@@ -1653,6 +1729,66 @@ export class WorldState {
       return c;
     }
     return scored[0]?.c || rawFree[0] || null;
+  }
+
+  public relocatePlazaConflicts(
+    onHouseMoved?: (oldI: number, oldJ: number, newI: number, newJ: number) => void
+  ): number {
+    const conflicts = this.bl.filter(
+      (b) =>
+        !b.dead &&
+        (this.isInFountainPlaza(b.i, b.j) || (b.i === this.BT[0] && b.j === this.BT[1]))
+    );
+    if (!conflicts.length) return 0;
+    let moved = 0;
+    const dummyOwner = this.vs[0] || ({ m: { position: new THREE.Vector3() } } as VillagerEntity);
+    for (const b of conflicts) {
+      const oldI = b.i;
+      const oldJ = b.j;
+      const oldKey = `${oldI},${oldJ}`;
+      if (b.m.parent) this.scene.remove(b.m);
+      const idx = this.bl.indexOf(b);
+      if (idx >= 0) this.bl.splice(idx, 1);
+      if (this.grid[oldKey] === b) delete this.grid[oldKey];
+
+      let dest: [number, number] | null = null;
+      if (b.t === 46) {
+        dest = this.placePersonalHouseTile(dummyOwner);
+      } else {
+        const free = this.tl
+          .filter(
+            (q) =>
+              !this.grid[`${q.i},${q.j}`] &&
+              !this.strm[`${q.i},${q.j}`] &&
+              !this.street(q.i, q.j) &&
+              !this.isInFountainPlaza(q.i, q.j)
+          )
+          .map((q) => [q.i, q.j] as [number, number]);
+        const fallback = this.tl
+          .filter((q) => !this.grid[`${q.i},${q.j}`] && !this.strm[`${q.i},${q.j}`] && !this.isInFountainPlaza(q.i, q.j))
+          .map((q) => [q.i, q.j] as [number, number]);
+        dest = this.placeTile(b.t, free.length ? free : fallback);
+      }
+      if (dest) {
+        const nb = this.addB(
+          dest[0],
+          dest[1],
+          b.t,
+          1,
+          false,
+          b.t === 46 ? { houseLn: b.houseLn, ownerName: b.ownerName } : undefined
+        );
+        if (nb && b.l > 1) {
+          nb.l = b.l;
+          this.setB(nb, false);
+        }
+        if (b.t === 46) onHouseMoved?.(oldI, oldJ, dest[0], dest[1]);
+        moved++;
+      }
+    }
+    this.syncTileProps();
+    this.obcDirty = true;
+    return moved;
   }
 
   public faceAngle(i: number, j: number): number {
@@ -2453,14 +2589,45 @@ export class WorldState {
     return [p.sdx / n, p.sdz / n];
   }
 
+  private getTileSurfaceY(x: number, z: number): number {
+    const ti = Math.round(x + 3.5);
+    const tj = Math.round(z + 3.5);
+    const tile = this.land[`${ti},${tj}`];
+    let tileTop = 0;
+    if (tile) {
+      const mi = ((ti % 3) + 3) % 3;
+      const mj = ((tj % 3) + 3) % 3;
+      const stepIdx = mi * 3 + mj;
+      const microStep = -0.04 + stepIdx * 0.005;
+      const hasStreetStones = !!(tile.props?.visible && (mi === 0 || mj === 0));
+      tileTop = microStep + (hasStreetStones ? 0.018 : 0);
+    }
+    const rPlaza = Math.hypot(x - this.FX, z - this.FZ);
+    if (rPlaza < 1.54 && !this.onRiver(x, z, 0)) {
+      const plazaY =
+        rPlaza <= 1.38
+          ? 0.032
+          : lerp(0.032, Math.max(0.02, tileTop), (rPlaza - 1.38) / 0.16);
+      return Math.max(tileTop, plazaY);
+    }
+    return tileTop;
+  }
+
   public jy(p: THREE.Vector3): number {
     const d = Math.abs(p.z - this.FZ);
-    if (d > 0.48) return 0;
-    const ti = Math.round(p.x + 3.5);
-    if (this.hasBr(ti, this.FT[1]) && Math.abs(p.x - (ti - 3.5)) < 0.38) {
-      return d < 0.35 ? 0.115 : 0.115 * Math.max(0, (0.48 - d) / 0.13);
+    if (d < 0.52) {
+      const ti = Math.round(p.x + 3.5);
+      if (this.hasBr(ti, this.FT[1]) && Math.abs(p.x - (ti - 3.5)) < 0.38) {
+        if (d <= 0.41) {
+          return 0.096 + Math.cos(Math.min(1, d / 0.4725) * (Math.PI / 2)) * 0.11;
+        }
+        const edgeBridgeY = 0.096 + Math.cos((0.41 / 0.4725) * (Math.PI / 2)) * 0.11;
+        const u = Math.max(0, Math.min(1, (0.52 - d) / 0.11));
+        const tileY = this.getTileSurfaceY(p.x, p.z);
+        return tileY + (edgeBridgeY - tileY) * u;
+      }
     }
-    return 0;
+    return this.getTileSurfaceY(p.x, p.z);
   }
 
   public brEnd(v: VillagerEntity): void {
@@ -2865,8 +3032,8 @@ export class WorldState {
   public stuck(p: any, mv: boolean, sp: number, dt: number, tx?: number, tz?: number, windScale = 0.62): void {
     if ((p.ghost || 0) > 0) {
       p.ghost = Math.max(0, p.ghost - dt);
-      // Extend vault glide smoothly if still directly above an obstacle or river so actor never snaps backward
-      if (p.ghost <= 0.24 && this.isBlockedAt(p.x, p.z, 0.12) && (p.ghostExt || 0) < 2.4) {
+      // Extend vault glide only when genuinely above an obstacle or river (use tight 0.08 radius so clean work spots never pin airborne)
+      if (p.ghost <= 0.24 && this.isBlockedAt(p.x, p.z, 0.08) && (p.ghostExt || 0) < 2.0) {
         p.ghost = 0.24;
         p.ghostExt = (p.ghostExt || 0) + dt;
       }
@@ -2909,26 +3076,41 @@ export class WorldState {
       }
 
       const trappedT = Math.max(p.anT || 0, (p.progT || 0) * 0.85);
+      const targetD = tx !== undefined && tz !== undefined ? Math.hypot(tx - p.x, tz - p.z) : 999;
+      const acrossRiver =
+        tx !== undefined &&
+        tz !== undefined &&
+        (p.z - this.FZ) * (tz - this.FZ) < 0 &&
+        this.onRiver((p.x + tx) * 0.5, this.FZ, 0.1);
+      const allowVault = targetD >= 1.35 || acrossRiver;
       if (trappedT > 0.85 && !p.anDetour) {
         p.anDetour = 1;
         p.stk = 1;
       } else if (trappedT > 1.7) {
-        const vh = this.vaultHeightAt(p.x, p.z, tx, tz);
-        const dur = Math.max(1.04, Math.min(1.62, 0.88 + vh * 0.22));
-        p.ghostH = vh;
-        p.ghostDur = dur;
-        p.ghost = dur;
-        p.ghostExt = 0;
-        p.windT = 0.14;
-        p.anc = null;
-        p.anT = 0;
-        p.progT = 0;
-        p.bestTargetD = null;
-        p.stk = 0;
-        p.anDetour = 0;
-        this.fx.jumpWind(p.x, this.jy(p), p.z, 0xeaf8ff, windScale, 'takeoff');
-        this.cb.sfx?.('jump', p.x, p.z, { vol: 0.55 });
-        return;
+        if (!allowVault) {
+          // Already close to target (e.g. queueing around a tree/rock/well): detour smoothly on ground, never jump into the sky
+          p.stk = 1;
+          p.anT = 0.6;
+          p.progT = 0.6;
+          p.anDetour = 0;
+        } else {
+          const vh = this.vaultHeightAt(p.x, p.z, tx, tz);
+          const dur = Math.max(1.04, Math.min(1.62, 0.88 + vh * 0.22));
+          p.ghostH = vh;
+          p.ghostDur = dur;
+          p.ghost = dur;
+          p.ghostExt = 0;
+          p.windT = 0.14;
+          p.anc = null;
+          p.anT = 0;
+          p.progT = 0;
+          p.bestTargetD = null;
+          p.stk = 0;
+          p.anDetour = 0;
+          this.fx.jumpWind(p.x, this.jy(p), p.z, 0xeaf8ff, windScale, 'takeoff');
+          this.cb.sfx?.('jump', p.x, p.z, { vol: 0.55 });
+          return;
+        }
       }
     } else if ((p.idle = (p.idle || 0) + dt) > 1.2) {
       p.anc = null;
@@ -2959,7 +3141,7 @@ export class WorldState {
       g.position.y = Math.min(0, g.position.y + dt * (1 - g.position.y * 1.5));
       if (g.position.y >= 0) this.rising.splice(i, 1);
     }
-    const zTarget = [1, 1.17, 1.36, 1.58, 1.8][this.stage];
+    const zTarget = [1.08, 1.24, 1.42, 1.62, 1.82][this.stage];
     if (Math.abs(this.zoom - zTarget) > 0.003) {
       this.zoom += (zTarget - this.zoom) * Math.min(1, dt * 2);
       const cs = 1 + (this.zoom - 1) * 1.55;
@@ -3166,7 +3348,10 @@ export class WorldState {
         this.gather(v, p);
       } else if ((v.jt = (v.jt || 0) + dt) > 16) {
         p.set(v.tx, 0, v.tz);
+        p.ghost = 0;
+        p.ghostExt = 0;
         this.sepPoint(p, 0.14, false);
+        p.y = this.jy(p);
         v.jt = 0;
       }
 
@@ -3213,19 +3398,23 @@ export class WorldState {
           : 0.22;
       const stopR = arR + 0.08;
       const isCeremonyLocked = !!(v.ceremonyStill || v.ceremonyFinish);
+      const isAirborne = !isCeremonyLocked && (p.ghost || 0) > 0;
       const stayStillInAction =
         isCeremonyLocked ||
-        !!(v.br && v.br.t > 0 && !v.job) ||
-        !!(v.tr && v.tr.t > 0 && !v.job) ||
-        !!(v.pk && v.pk.t > 0 && !v.job);
+        (!isAirborne &&
+          (!!(v.br && v.br.t > 0 && !v.job) ||
+            !!(v.tr && v.tr.t > 0 && !v.job) ||
+            !!(v.pk && v.pk.t > 0 && !v.job)));
       if (stayStillInAction) {
         v._arrived = true;
+      } else if (isAirborne) {
+        v._arrived = false;
       } else if (d <= stopR) {
         v._arrived = true;
       } else if (d > stopR + (arR <= 0.15 ? 0.12 : 0.22)) {
         v._arrived = false;
       }
-      const airborneBlocked = !isCeremonyLocked && (p.ghost || 0) > 0 && this.isBlockedAt(p.x, p.z, 0.12);
+      const airborneBlocked = isAirborne && this.isBlockedAt(p.x, p.z, 0.09);
       const mvI = (!stayStillInAction && !v._arrived && d > arR) || airborneBlocked;
       v._mv = mvI;
 
@@ -3262,7 +3451,7 @@ export class WorldState {
         v._approachD = d;
       }
 
-      const atWorkSpot = !mvI && !v.carry && !v.br && (v.look || 0) <= 0;
+      const atWorkSpot = !isAirborne && !mvI && !v.carry && !v.br && (v.look || 0) <= 0;
       const toolForNode = (t: number) => ['x', 'p', 'k', 's', 'u'][t] || '';
       const vTool = !atWorkSpot
         ? ''
@@ -3433,6 +3622,10 @@ export class WorldState {
           ln = 0.2;
           sw *= 0.85;
         }
+      } else if (isAirborne) {
+        // Wait for airborne qinggong descent to finish touching down before any gathering/building/resting work begins
+        v.vx = 0;
+        v.vz = 0;
       } else if (v.zp && !v.job) {
         a0 = v.zp.a0;
         a1 = v.zp.a1;
@@ -3961,7 +4154,10 @@ export class WorldState {
       u.b.rotation.y = tw;
       u.b.rotation.z =
         rz + (v.pk && v.pk.sl === 2 && v.pk.t > 1.6 && v.pk.t < 2.7 ? Math.sin(this.atime * 30) * 0.2 : 0);
-      u.b.position.y = by;
+      u.b.position.y = Math.max(
+        by,
+        computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x)
+      );
       const gDur = p.ghostDur || 1.05;
       const gH = p.ghostH || 1.2;
       if ((p.landT || 0) > 0 && (p.ghost || 0) <= 0) {
@@ -4000,7 +4196,10 @@ export class WorldState {
         u.b.rotation.x = lerp(ln + 0.2 * qj.prep, 0.18 + qj.floatSway * 0.04, qj.env) + 0.14 * qj.land;
         u.b.rotation.y = lerp(tw, 0, qj.env * 0.85);
         u.b.rotation.z = u.b.rotation.z + qj.floatSway * 0.055;
-        u.b.position.y = by + dip + qj.floatSway * 0.025;
+        u.b.position.y = Math.max(
+          by + dip + qj.floatSway * 0.025,
+          computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x)
+        );
         p.y = qj.arc * gH + this.jy(p) + hop * (1 - qj.env);
         if (qj.arc * gH > 0.16) {
           p.windT = (p.windT || 0) - dt;
@@ -4013,8 +4212,11 @@ export class WorldState {
         const ld = Math.pow(Math.sin((Math.min(0.28, p.landT) / 0.28) * Math.PI * 0.5), 1.2);
         u.leg[0].rotation.x = lerp(u.leg[0].rotation.x, -0.34, ld * 0.58);
         u.leg[1].rotation.x = lerp(u.leg[1].rotation.x, -0.22, ld * 0.58);
-        u.b.position.y = by - 0.048 * ld;
         u.b.rotation.x = ln + 0.12 * ld;
+        u.b.position.y = Math.max(
+          by - 0.048 * ld,
+          computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x)
+        );
         p.y = wb + this.jy(p) + hop + (v.ceremonyFloatY || 0);
       } else {
         p.y = wb + this.jy(p) + hop + (v.ceremonyFloatY || 0);
