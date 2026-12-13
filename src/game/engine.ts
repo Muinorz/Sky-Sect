@@ -1680,15 +1680,6 @@ export class SkySectEngine {
       }
     }
 
-    const free = this.world.tl.filter((t) => !this.world.grid[`${t.i},${t.j}`] && !this.world.strm[`${t.i},${t.j}`]);
-    const nodeTypes = [0, 1, 3, 4];
-    const n = Math.floor(this.world.stage / 3) * nodeTypes.length;
-    for (let k = 0; k < n && free.length; k++) {
-      const idx = this.world.pickNL(free);
-      const t = free.splice(idx, 1)[0];
-      this.world.mkNode(t.i, t.j, nodeTypes[k % nodeTypes.length]);
-    }
-
     for (let k = 0; k < (d.pop || 0); k++) {
       const dd = d.sx && d.sx.dis;
       const isLegacyWorker = Boolean(dd && dd[k] === null);
@@ -2673,12 +2664,10 @@ export class SkySectEngine {
         if (pendingQ[0].remSec <= 0) {
           pendingQ.shift();
           if (this.sect.el_().length < this.world.totalPopCap && this.sect.el_().length < this.world.eliteCap) {
-            const v = this.world.newV(0);
             const d = this.sect.createNoviceDisciple(this.world.vs.length);
-            this.sect.recruitFromData(v, d);
-            this.sect.mNext('greet');
+            this.sect.spawnRecruitedDiscipleFromMasterPortal(d);
             this.audio.sfx('lvl');
-            this.toast(`🌟 ศิษย์เอก ${d.name} เดินทางมาถึงสำนักแล้ว!`);
+            this.toast(`🌀 ท่านอาจารย์เปิดประตูมิติ — ศิษย์เอก ${d.name} เดินทางมาถึงสำนักแล้ว!`);
           }
           if (pendingQ.length > 0 && pendingQ[0].remSec < 6) {
             for (let qi = 0; qi < pendingQ.length; qi++) {

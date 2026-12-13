@@ -277,6 +277,8 @@ export class SectSystem {
     side?: number;
     ss?: number;
     idle?: number;
+    portalX?: number;
+    portalZ?: number;
   };
 
   private W_: Record<number, { t: number; gap: number; hp: number }> = {};
@@ -542,7 +544,11 @@ export class SectSystem {
     return this.createNoviceDisciple(this.world.vs.length, excludeNames);
   }
 
-  public recruitFromData(v: VillagerEntity, data: DiscipleData): DiscipleData {
+  public recruitFromData(
+    v: VillagerEntity,
+    data: DiscipleData,
+    opts?: { silentPop?: boolean }
+  ): DiscipleData {
     const d: DiscipleData = {
       ...data,
       s: data.s.slice(),
@@ -557,9 +563,112 @@ export class SectSystem {
     d.hp = this.maxHpOf(d);
     v.sx = d;
     this.orb(v);
-    const lnTxt = d.ln >= 0 ? ` · ${LN[d.ln].i}${LN[d.ln].n}` : '';
-    this.cb.pop(v.m.position.x, v.m.position.z, `🌟 ${d.name}${lnTxt}`);
+    if (!opts?.silentPop) {
+      const lnTxt = d.ln >= 0 ? ` · ${LN[d.ln].i}${LN[d.ln].n}` : '';
+      this.cb.pop(v.m.position.x, v.m.position.z, `🌟 ${d.name}${lnTxt}`);
+    }
     return d;
+  }
+
+  public spawnRecruitedDiscipleFromMasterPortal(data: DiscipleData): VillagerEntity {
+    const masterBusyCeremony = this.MP.s === 'ceremony_walk' || this.MP.s === 'ceremony';
+    const refPos = masterBusyCeremony
+      ? this.getHallFrontSpots().center
+      : { x: this.MP.x, z: this.MP.z };
+    const baseYaw = masterBusyCeremony ? this.hall.rotation.y : this.MA.grp.rotation.y;
+
+    let ex = refPos.x;
+    let ez = refPos.z;
+    let sx = refPos.x;
+    let sz = refPos.z;
+    let found = false;
+
+    const angleOffsets = [0, 0.48, -0.48, 0.96, -0.96, 1.48, -1.48, 2.05, -2.05, 2.6, -2.6, Math.PI];
+    for (const off of angleOffsets) {
+      const ang = baseYaw + off;
+      const candEx = refPos.x + Math.sin(ang) * 0.78;
+      const candEz = refPos.z + Math.cos(ang) * 0.78;
+      const candSx = refPos.x + Math.sin(ang) * 1.34;
+      const candSz = refPos.z + Math.cos(ang) * 1.34;
+      if (
+        this.world.isWalkable(candEx, candEz, 0.14) &&
+        !this.world.onRiver(candEx, candEz, 0.12) &&
+        this.world.onLand(candSx, candSz) &&
+        !this.world.onRiver(candSx, candSz, 0.12) &&
+        !this.world.isBlockedAt(candSx, candSz, 0.12)
+      ) {
+        ex = candEx;
+        ez = candEz;
+        sx = candSx;
+        sz = candSz;
+        found = true;
+        break;
+      }
+    }
+
+    if (!found) {
+      const fb = this.world.sideSpot(refPos.x, refPos.z, {
+        x: refPos.x + Math.sin(baseYaw),
+        z: refPos.z + Math.cos(baseYaw),
+      }, 0.78);
+      ex = fb.x;
+      ez = fb.z;
+      const outAng = Math.atan2(ex - refPos.x, ez - refPos.z);
+      const candSx = ex + Math.sin(outAng) * 0.56;
+      const candSz = ez + Math.cos(outAng) * 0.56;
+      if (this.world.onLand(candSx, candSz) && !this.world.onRiver(candSx, candSz, 0.1)) {
+        sx = candSx;
+        sz = candSz;
+      } else {
+        const safeS = this.world.nearestWalkable(candSx, candSz, 0.12);
+        sx = safeS?.x ?? ex;
+        sz = safeS?.z ?? ez;
+      }
+    }
+
+    const portalDist = Math.hypot(ex - sx, ez - sz);
+    const yaw =
+      portalDist > 0.08
+        ? Math.atan2(ex - sx, ez - sz)
+        : Math.atan2(refPos.x - sx, refPos.z - sz);
+
+    const v = this.world.addV(0);
+    const d = this.recruitFromData(v, data, { silentPop: true });
+
+    const portalCol = 0x8b5cf6;
+    if (this.v === 0 && !this.FAR) {
+      this.world.fx.dimensionalRift(sx, 0.78, sz, yaw, portalCol, 2.35, 1.02, 0.06);
+      this.world.fx.wave(sx, sz, 0xa855f7, 1.25);
+      this.cb.sfx('warp', sx, sz, { vol: 0.75 });
+    }
+
+    v.hold = 1;
+    v.m.visible = false;
+    v.m.position.set(sx, 0, sz);
+    v.m.rotation.y = yaw;
+    v.tx = ex;
+    v.tz = ez;
+    v.riftExit = {
+      t: 0,
+      du: 1.55,
+      sx,
+      sz,
+      ex,
+      ez,
+      yaw,
+      col: portalCol,
+      destSt: 'home',
+      popLabel: `🌀 ${d.name} ก้าวออกจากประตูมิติ!`,
+    };
+
+    if (!masterBusyCeremony) {
+      this.mNext('summon_portal');
+      this.MP.portalX = sx;
+      this.MP.portalZ = sz;
+      this.cb.pop(this.MP.x, this.MP.z, '🌀 เปิดประตูมิติอัญเชิญศิษย์!');
+    }
+
+    return v;
   }
 
   public recruitWithRoll(v: VillagerEntity, _minRarity: 0 | 1 = 0): DiscipleData {
@@ -1305,6 +1414,7 @@ export class SectSystem {
       salute: 'กำลังสำรวมจิต',
       raise: 'กำลังส่งปราณช่วยศิษย์',
       cheer: 'กำลังยินดีกับชัยชนะ',
+      summon_portal: '🌀 กำลังร่ายประตูมิติอัญเชิญศิษย์',
       ceremony_walk: 'กำลังเดินไปหน้าสำนักทำพิธี',
       ceremony: '☯️ กำลังทำพิธีเลือกสายพลัง',
       idle: 'กำลังยืนชมสำนัก',
@@ -3015,7 +3125,11 @@ export class SectSystem {
       } while (s === p.s);
     }
     p.s = s;
-    p.d = ({ idle: 2.8 + Math.random() * 2.2, greet: 2.8, sit: 6.5, salute: 2.6, raise: 2.4, cheer: 3.4, walk: 11 + Math.random() * 6 } as Record<string, number>)[s] ?? 3;
+    p.d = ({ idle: 2.8 + Math.random() * 2.2, greet: 2.8, sit: 6.5, salute: 2.6, raise: 2.4, cheer: 3.4, summon_portal: 2.15, walk: 11 + Math.random() * 6 } as Record<string, number>)[s] ?? 3;
+    if (s !== 'summon_portal') {
+      p.portalX = undefined;
+      p.portalZ = undefined;
+    }
     p.ch = null;
     p.sh = 0;
     p.fa = null;
@@ -5603,7 +5717,7 @@ export class SectSystem {
     }
     if (s === 'ceremony_walk' || s === 'ceremony') {
       p.d = Math.max(p.d, t + 10);
-    } else if (greetV && s !== 'raise' && s !== 'cheer') {
+    } else if (greetV && s !== 'raise' && s !== 'cheer' && s !== 'summon_portal') {
       if (s !== 'greet') {
         this.mNext('greet');
         return;
@@ -5696,6 +5810,40 @@ export class SectSystem {
         p.bt = 2.2;
         if (!this.FAR) {
           this.world.fx.burst(p.x, 1.18, p.z, 0xffe08a, 3, 0.8, 0.055);
+        }
+      }
+    } else if (s === 'summon_portal') {
+      // Elder Master channels arcane qi with staff & raised palm to tear open a dimensional portal
+      const px = p.portalX ?? p.x + Math.sin(g.rotation.y);
+      const pz = p.portalZ ?? p.z + Math.cos(g.rotation.y);
+      turn(g, Math.atan2(px - p.x, pz - p.z), dt * 11);
+      const rise = Math.min(1, t / 0.32);
+      const fadeOut = t > 1.65 ? Math.max(0, 1 - (t - 1.65) / 0.5) : 1;
+      const cast = rise * fadeOut;
+      const pulse = Math.sin(t * 7.5);
+      o.a0 = lerp(o.a0, -2.18 + pulse * 0.12, cast);
+      o.a1 = lerp(o.a1, -1.52 + Math.cos(t * 6) * 0.08, cast);
+      o.wr = lerp(o.wr, 0.58, cast);
+      o.az0 = lerp(o.az0, -0.22, cast);
+      o.az1 = lerp(o.az1, 0.22, cast);
+      o.ay0 = -0.22 * cast;
+      o.ln = -0.06 * cast + pulse * 0.02 * cast;
+      o.tw = Math.sin(t * 3.6) * 0.07 * cast;
+      if (t >= 0.04 && !p.fx) {
+        p.fx = 1;
+        if (this.v === 0 && !this.FAR) {
+          this.world.fx.wave(p.x, p.z, 0xa855f7, 1.15);
+          this.world.fx.burst(p.x, 1.05, p.z, 0xffd23a, 7, 1.1, 0.06);
+        }
+      }
+      if (t < 1.25 && (p.bt -= dt) <= 0) {
+        p.bt = 0.22;
+        if (this.v === 0 && !this.FAR) {
+          const castAng = g.rotation.y;
+          const handX = p.x + Math.sin(castAng) * 0.26;
+          const handZ = p.z + Math.cos(castAng) * 0.26;
+          this.world.fx.bolt(handX, 0.96, handZ, px, 0.78, pz, 0xc084fc, 0.055, 7, false);
+          this.world.fx.burst(handX, 0.96, handZ, 0xffe08a, 2, 0.55, 0.042);
         }
       }
     } else if (s === 'walk' || s === 'ceremony_walk') {
@@ -5889,7 +6037,7 @@ export class SectSystem {
         this.world.fx.jumpWind(p.x, masterY, p.z, 0xdff6ff, 0.68, 'glide', p.vx, p.vz);
       }
     }
-    if (fin) this.mNext();
+    if (fin) this.mNext(s === 'summon_portal' ? 'greet' : undefined);
   }
 
   public masterHelp(v: VillagerEntity): void {

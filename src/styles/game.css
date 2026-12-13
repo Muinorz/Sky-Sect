@@ -355,13 +355,19 @@ canvas {
   z-index: 20;
   display: flex;
   flex-direction: column-reverse;
-  align-items: stretch;
+  align-items: flex-end;
   gap: 5px;
-  width: 92px;
+  width: auto;
   pointer-events: none;
 }
 #hudQuick > * {
   pointer-events: auto;
+}
+.quickHudIconRow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
 }
 
 .quickHudBtn {
@@ -372,9 +378,9 @@ canvas {
   font: inherit;
   font-size: 10.8px;
   font-weight: 700;
-  padding: 0 5px;
+  padding: 0 9px;
   height: 29px;
-  width: 100%;
+  min-width: 86px;
   flex-shrink: 0;
   cursor: pointer;
   white-space: nowrap;
@@ -385,13 +391,14 @@ canvas {
   font-variant-numeric: tabular-nums;
   transition: background 0.14s, border-color 0.14s;
 }
-.quickHudBtn.isStackBtn {
-  flex-direction: column;
-  height: auto;
-  min-height: 31px;
-  padding: 4px 4px;
-  gap: 1px;
-  line-height: 1.15;
+.quickHudBtn.isIconOnly,
+#camSwitch.isIconOnly {
+  width: 31px;
+  min-width: 31px;
+  height: 31px;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1;
 }
 .quickHudBtn:hover {
   background: rgba(114, 72, 26, 0.96);
@@ -424,12 +431,6 @@ canvas {
 .quickHudBtn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
-}
-.quickHudEta {
-  color: #ffd98a;
-  font-size: 9.5px;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
 }
 
 .viewSwitchGroup {
@@ -514,9 +515,8 @@ canvas {
   font-size: 10.8px;
   font-weight: 700;
   height: 29px;
-  width: 100%;
   flex-shrink: 0;
-  padding: 0 5px;
+  padding: 0 8px;
   cursor: pointer;
   white-space: nowrap;
   display: inline-flex;
@@ -547,17 +547,23 @@ canvas {
   #hudQuick {
     right: 6px;
     gap: 4px;
-    width: 80px;
   }
-  .quickHudBtn,
-  #camSwitch {
+  .quickHudIconRow {
+    gap: 4px;
+  }
+  .quickHudBtn {
     font-size: 9.8px;
     height: 26px;
-    padding: 0 4px;
+    min-width: 74px;
+    padding: 0 7px;
   }
-  .quickHudBtn.isStackBtn {
-    min-height: 28px;
-    padding: 3px 3px;
+  .quickHudBtn.isIconOnly,
+  #camSwitch.isIconOnly {
+    width: 29px;
+    min-width: 29px;
+    height: 29px;
+    padding: 0;
+    font-size: 14px;
   }
   .viewSwitchGroup {
     height: 29px;
@@ -4109,44 +4115,139 @@ canvas {
   background: #2f3e52;
   color: #e6effa;
 }
+.card.cardCompact.cardSettings {
+  width: min(540px, 96vw);
+}
+.setBody {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 1px;
+}
 .setToggleGrid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
-  margin-bottom: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
 }
 .setToggleItem {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   justify-content: space-between;
-  gap: 6px;
-  padding: 5px 8px;
+  gap: 5px;
+  padding: 6px 8px;
   border-radius: 9px;
-  background: rgba(28, 16, 6, 0.45);
-  border: 1px solid #7d5922;
+  background: rgba(28, 16, 6, 0.52);
+  border: 1px solid rgba(199, 154, 68, 0.34);
   font-size: 11px;
-  text-align: left;
+  text-align: center;
+}
+.setToggleLabel {
+  color: #f4e4c4;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.setToggleItem .btn {
+  width: 100%;
 }
 .setSliderGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin: 4px 0;
+  gap: 6px;
+  transition: opacity 0.16s;
+}
+.setSliderGrid.isMuted {
+  opacity: 0.62;
 }
 .setSliderItem {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 5px 8px;
+  gap: 4px;
+  padding: 6px 8px;
   border-radius: 9px;
-  background: rgba(28, 16, 6, 0.45);
-  border: 1px solid #7d5922;
+  background: rgba(28, 16, 6, 0.52);
+  border: 1px solid rgba(199, 154, 68, 0.34);
   font-size: 11px;
   text-align: left;
 }
+.setSliderHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.setSliderVal {
+  color: #ffe28a;
+  font-weight: 700;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
 .setSliderItem input[type="range"] {
   width: 100%;
+  margin: 0;
   accent-color: #d4a64a;
+  cursor: pointer;
+}
+.setActionGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.setActionGrid .btn {
+  width: 100%;
+  justify-content: center;
+}
+.card .btn.sec.sm.isDanger {
+  background: rgba(124, 43, 30, 0.9);
+  border-color: #e87a5e;
+  color: #fff2ec;
+}
+.card .btn.sec.sm.isDanger:hover {
+  background: rgba(154, 52, 36, 0.96);
+  border-color: #ff9c82;
+}
+.card .btn.sm.isDangerSolid {
+  background: #a33320;
+  border-color: #ff9b80;
+  color: #fff4ef;
+}
+.setSubPanel {
+  margin-top: 7px;
+  padding: 8px;
+  border-radius: 9px;
+  background: rgba(18, 10, 4, 0.72);
+  border: 1px solid rgba(199, 154, 68, 0.45);
+}
+.setSubPanel.isDanger {
+  background: rgba(110, 30, 18, 0.42);
+  border-color: #f08060;
+  text-align: center;
+}
+.setSaveTextarea {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-family: inherit;
+  font-size: 10.5px;
+  line-height: 1.35;
+  border: 1px solid #c79a44;
+  background: #231306;
+  color: #fff6dc;
+  resize: vertical;
+}
+.setWarnText {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #ffdcd2;
+}
+.setSubActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin-top: 6px;
 }
 
 @media (max-width: 960px) {
@@ -5888,6 +5989,15 @@ canvas {
   .whMatGrid,
   .workerCardGrid {
     grid-template-columns: 1fr;
+  }
+  .setToggleItem {
+    flex-direction: row;
+    align-items: center;
+    text-align: left;
+  }
+  .setToggleItem .btn {
+    width: auto;
+    min-width: 92px;
   }
   .whGrid,
   .whMiniGrid {

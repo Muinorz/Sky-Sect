@@ -1222,80 +1222,90 @@ export default function App() {
             </div>
           </div>
 
-          {/* Secondary Utility Controls stacked along right edge */}
+          {/* Secondary Utility Controls in compact bottom-right icon row */}
           <div
             id="hudQuick"
             style={{ bottom: `calc(max(10px, env(safe-area-inset-bottom)) + ${spHeightPx + 8}px)` }}
           >
-            <button
-              type="button"
-              id="camSwitch"
-              className={`pan${hud.camMode === 'orbit' ? ' isOrbit' : ''}`}
-              title="แตะเพื่อสลับโหมดลากหน้าจอ ย้าย / หมุน"
-              aria-label={hud.camMode === 'pan' ? 'โหมดกล้อง: ย้าย (แตะเพื่อสลับเป็นหมุน)' : 'โหมดกล้อง: หมุน (แตะเพื่อสลับเป็นย้าย)'}
-              onClick={() => engine?.toggleCamMode()}
-            >
-              {hud.camMode === 'pan' ? '✋ ย้าย' : '🔄 หมุน'}
-            </button>
-            <button
-              type="button"
-              className={`quickHudBtn${engine?.sect.st.raid && !engine?.sect.st.rest ? ' isActive' : ''}`}
-              title="สั่งศิษย์ออกบุกเกาะอสูร หรือเรียกกลับพักฟื้นในสำนัก"
-              onClick={() => {
-                engine?.toggleRaid();
-                forceRefresh();
-              }}
-            >
-              {engine?.sect.st.raid && !engine?.sect.st.rest
-                ? engine.sect.el_().some((v) => v.sx && v.sx.ln >= 0)
-                  ? '⚔️ ออกรบ'
-                  : '⚔️ รอ Lv.10'
-                : '🏠 พักสำนัก'}
-            </button>
-            {(() => {
-              const bookedPop = hud.popE + hud.pendingRecruits;
-              const hasOpenSlot = bookedPop < hud.eliteCap && bookedPop < hud.totalPopCap;
-              const isFree = hud.qCount > 0;
-              const canAfford = isFree || hud.gems >= 30;
-              const etaSec = Math.max(1, Math.ceil(hud.nextRecruitSec));
-              if (hasOpenSlot) {
+            <div className="quickHudIconRow">
+              {(() => {
+                const bookedPop = hud.popE + hud.pendingRecruits;
+                const hasOpenSlot = bookedPop < hud.eliteCap && bookedPop < hud.totalPopCap;
+                const isFree = hud.qCount > 0;
+                const canAfford = isFree || hud.gems >= 30;
+                const etaSec = Math.max(1, Math.ceil(hud.nextRecruitSec));
+                if (hasOpenSlot) {
+                  return (
+                    <button
+                      type="button"
+                      className={`quickHudBtn isIconOnly${isFree ? ' isActive' : ' isRecruit'}`}
+                      disabled={!canAfford}
+                      title={
+                        hud.pendingRecruits > 0
+                          ? `รับศิษย์ด่วน (${isFree ? 'ฟรี' : '30🪙'}) · กำลังรอมา +${hud.pendingRecruits} (${etaSec}วิ)`
+                          : `รับศิษย์ด่วนเข้าสำนัก (${isFree ? 'รับฟรี' : 'ใช้ 30🪙'})`
+                      }
+                      aria-label={
+                        isFree
+                          ? `รับศิษย์ด่วนฟรี${hud.pendingRecruits > 0 ? ` กำลังรอ ${hud.pendingRecruits} คน` : ''}`
+                          : `รับศิษย์ด่วน 30 ทอง${hud.pendingRecruits > 0 ? ` กำลังรอ ${hud.pendingRecruits} คน` : ''}`
+                      }
+                      onClick={() => {
+                        engine?.recruitDirectDisciple();
+                        forceRefresh();
+                      }}
+                    >
+                      {isFree ? '🎁' : '🌟'}
+                    </button>
+                  );
+                }
+                if (hud.pendingRecruits > 0) {
+                  return (
+                    <span
+                      className="quickHudBtn isIconOnly isWaiting"
+                      title={`ศิษย์ที่รับกำลังค่อยๆ เดินทางมาถึง (+${hud.pendingRecruits} · ${etaSec}วิ)`}
+                      aria-label={`ศิษย์กำลังเดินทางมา +${hud.pendingRecruits} คน (${etaSec} วินาที)`}
+                    >
+                      ⏳
+                    </span>
+                  );
+                }
+                return null;
+              })()}
+              {(() => {
+                const isRaiding = Boolean(engine?.sect.st.raid && !engine?.sect.st.rest);
+                const hasBattleReady = Boolean(engine?.sect.el_().some((v) => v.sx && v.sx.ln >= 0));
+                const raidLabel = isRaiding
+                  ? hasBattleReady
+                    ? 'ออกรบอยู่ (แตะเพื่อเรียกกลับพักฟื้นในสำนัก)'
+                    : 'เปิดโหมดออกรบแล้ว · รอศิษย์ Lv.10 ปลุกสายพลัง (แตะเพื่อเรียกกลับสำนัก)'
+                  : 'พักสำนัก (แตะเพื่อสั่งศิษย์ออกบุกเกาะอสูร)';
                 return (
                   <button
                     type="button"
-                    className={`quickHudBtn isStackBtn${isFree ? ' isActive' : ' isRecruit'}`}
-                    disabled={!canAfford}
-                    title={
-                      hud.pendingRecruits > 0
-                        ? `รับศิษย์ด่วนเข้าคิว (~30 วิ จะค่อยๆ ออกมา) · กำลังรอมา +${hud.pendingRecruits} (${etaSec}วิ)`
-                        : 'รับศิษย์ด่วนเข้าสำนัก (~30 วินาทีจะค่อยๆ เดินทางมาถึง)'
-                    }
+                    className={`quickHudBtn isIconOnly${isRaiding ? ' isActive' : ''}`}
+                    title={raidLabel}
+                    aria-label={raidLabel}
                     onClick={() => {
-                      engine?.recruitDirectDisciple();
+                      engine?.toggleRaid();
                       forceRefresh();
                     }}
                   >
-                    <span>{isFree ? '🎁 รับฟรี' : '🌟 30🪙'}</span>
-                    {hud.pendingRecruits > 0 && (
-                      <span className="quickHudEta">
-                        ⏳{hud.pendingRecruits} · {etaSec}วิ
-                      </span>
-                    )}
+                    {isRaiding ? '⚔️' : '🏠'}
                   </button>
                 );
-              }
-              if (hud.pendingRecruits > 0) {
-                return (
-                  <span
-                    className="quickHudBtn isStackBtn isWaiting"
-                    title={`ศิษย์ที่รับกำลังค่อยๆ เดินทางมาถึง (${hud.popE}+${hud.pendingRecruits}/${hud.eliteCap})`}
-                  >
-                    <span>⏳ +{hud.pendingRecruits} ศิษย์</span>
-                    <span className="quickHudEta">{etaSec}วิ</span>
-                  </span>
-                );
-              }
-              return null;
-            })()}
+              })()}
+              <button
+                type="button"
+                id="camSwitch"
+                className={`pan isIconOnly${hud.camMode === 'orbit' ? ' isOrbit' : ''}`}
+                title="แตะเพื่อสลับโหมดลากหน้าจอ ย้าย / หมุน"
+                aria-label={hud.camMode === 'pan' ? 'โหมดกล้อง: ย้าย (แตะเพื่อสลับเป็นหมุน)' : 'โหมดกล้อง: หมุน (แตะเพื่อสลับเป็นย้าย)'}
+                onClick={() => engine?.toggleCamMode()}
+              >
+                {hud.camMode === 'pan' ? '✋' : '🔄'}
+              </button>
+            </div>
           </div>
 
           {/* Single-Row Bottom Dock */}
@@ -1392,7 +1402,7 @@ export default function App() {
             <div className="cardBody">
               <div className="ddesc" style={{ gap: 5, padding: '7px 10px' }}>
                 <div>
-                  <b>1. บังคับกล้อง 3D &amp; ติดตาม:</b> กดปุ่ม <b>✋ ย้าย / 🔄 หมุน</b> มุมขวาล่างเพื่อสลับโหมดลาก (หรือคลิกขวา/Shift+ลาก) · ถ่างนิ้ว/ลูกกลิ้งเพื่อซูม · แตะคน 1 ครั้งเพื่อ<b>ติดตาม</b>และเลือกเปิดดูข้อมูลได้ทันที
+                  <b>1. บังคับกล้อง 3D &amp; ติดตาม:</b> กดปุ่ม <b>✋ / 🔄</b> มุมขวาล่างเพื่อสลับโหมดลาก ย้าย/หมุน (หรือคลิกขวา/Shift+ลาก) · ถ่างนิ้ว/ลูกกลิ้งเพื่อซูม · แตะคน 1 ครั้งเพื่อ<b>ติดตาม</b>และเลือกเปิดดูข้อมูลได้ทันที
                 </div>
                 <div>
                   <b>2. ศิษย์เอก &amp; 6 สายพลัง:</b> กด <b>👥 รับศิษย์ / ทำเนียบศิษย์</b> เพื่อรับศิษย์เข้าสำนัก ช่วง <b>Lv.1–9</b> ศิษย์ฝึกหัดจะช่วยตัดไม้ ขุดหิน ตักน้ำ ทำไร่ และสร้างตึกควบคู่กับการฝึกวิชา ก่อนจะสุ่มปลุก <b>1 ใน 6 สายพลัง</b> อัตโนมัติที่ Lv.10 (กระบี่, กายา, ธาตุ, โอสถ, ค่ายกล และ <b>สายช่าง</b> — ออกรบเกาะอสูรได้ทุกสาย โดยสายช่างใช้หุ่นกลเก่า/เครื่องยิงโบราณและช่วยสร้างสำนักได้ไวขึ้นด้วย)

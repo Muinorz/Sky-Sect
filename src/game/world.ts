@@ -275,10 +275,10 @@ export class WorldState {
         (c) => !isSt(c[0], c[1]),
         (c) => c[0] !== 3 && c[1] !== 3
       );
-    const TR = [0, 1].map(() => takeNode());
-    const RK = [0, 1].map(() => takeNode());
-    const DT = [0, 1].map(() => takeNode());
-    const WT = [0, 1].map(() => takeNode());
+    const TR = [takeNode()];
+    const RK = [takeNode()];
+    const DT = [takeNode()];
+    const WT = [takeNode()];
 
     this.grow(false);
     for (const [i, j] of [this.FT, this.BT, ...TR, ...RK, ...DT, ...WT]) {
@@ -1170,8 +1170,8 @@ export class WorldState {
       }
     }
 
-    // Place multiple novice training arenas (44) spaced apart so trainees never pile onto a single spot
-    const targetNoviceArenas = Math.min(3, 2 + Math.floor(this.stage / 2));
+    // Place 1 novice training arena (44) so the island stays clean and uncluttered
+    const targetNoviceArenas = 1;
     while (this.bl.filter((b) => b.t === 44 && !b.dead).length < targetNoviceArenas) {
       const existing44 = this.bl.filter((b) => b.t === 44 && !b.dead);
       const rawFree = freePool();
@@ -1267,19 +1267,9 @@ export class WorldState {
     }
     onSpend(c[0], c[1], c[2], c[3], c[4]);
     this.stage++;
-    const n = this.tl.length;
     this.grow(true);
     this.flow();
     this.cb.onExpandShadowFit();
-    if (this.stage % 3 === 0) {
-      const free = this.tl.slice(n).filter((t) => !this.grid[`${t.i},${t.j}`] && !this.strm[`${t.i},${t.j}`]);
-      const nodeTypes = [0, 1, 3, 4];
-      for (let k = 0; k < nodeTypes.length; k++) {
-        const idx = this.pickNL(free);
-        const t = free.splice(idx, 1)[0];
-        if (t) this.mkNode(t.i, t.j, nodeTypes[k]);
-      }
-    }
     this.ensureCamp(true);
     this.shake = 0.7;
     this.fx.wave(0, 0, 0x66e0ff, 6 + this.stage * 1.5);
