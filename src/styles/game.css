@@ -2559,12 +2559,15 @@ canvas {
 }
 .card.cardSteady .cardBody {
   flex: 1 1 0;
+  overflow-y: hidden;
+  overflow-x: hidden;
 }
 .card.cardCompact .cardBody {
   flex: 0 1 auto;
 }
 .cardFoot {
   flex-shrink: 0;
+  min-height: 36px;
   padding-top: 6px;
   border-top: 1px solid rgba(212, 166, 74, 0.25);
   margin-top: 5px;
@@ -2662,74 +2665,78 @@ canvas {
 }
 
 /* Story & Narrative Modal */
-.card.cardCompact.cardStory {
+.card.cardSteady.cardStory {
   width: min(540px, 95vw);
-  max-height: 88vh;
-  padding: 16px 18px 14px;
+  height: min(405px, 90dvh);
+  padding: 13px 16px 12px;
+  text-align: left;
+}
+.card.cardSteady.cardVictory {
+  width: min(500px, 95vw);
+  height: min(300px, 86dvh);
+  padding: 14px 16px 12px;
   text-align: left;
 }
 .storyHead {
   text-align: center;
-  padding-bottom: 8px;
-  margin-bottom: 10px;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
 }
 .storyKicker {
   font-size: 11px;
   font-weight: 700;
   color: #e6c989;
   letter-spacing: 0.02em;
-  margin-bottom: 3px;
+  margin-bottom: 2px;
 }
 .storyChapterTitle {
   font-family: "Noto Serif Thai", serif;
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 700;
   line-height: 1.3;
   color: #ffe28a;
-  margin: 0 0 8px;
+  margin: 0 0 7px;
   text-wrap: balance;
 }
 .storyHead h2 {
-  font-size: clamp(17px, 3.8vw, 20px);
-  line-height: 1.3;
+  font-size: clamp(16.5px, 3.6vw, 19px);
+  line-height: 1.28;
   margin: 0;
   text-wrap: balance;
 }
 .storyBody {
-  padding: 2px 0;
-}
-.storyChronicleList {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  justify-content: center;
+  padding: 2px 0;
 }
 .storyScrollPanel {
   background: rgba(20, 11, 4, 0.56);
   border: 1px solid rgba(212, 166, 74, 0.34);
   border-radius: 10px;
-  padding: 13px 15px;
+  padding: 11px 13px;
 }
 .storyProse {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
   text-align: left;
 }
 .card .storyProse p {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.72;
+  font-size: 12.6px;
+  line-height: 1.62;
   color: #f7ebd2;
 }
 .storyObjective {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  margin-top: 11px;
-  padding-top: 9px;
+  margin-top: 9px;
+  padding-top: 8px;
   border-top: 1px solid rgba(212, 166, 74, 0.24);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: 11.5px;
+  line-height: 1.45;
 }
 .storyObjectiveLabel {
   flex-shrink: 0;
@@ -2741,12 +2748,27 @@ canvas {
   font-weight: 600;
 }
 .storyFoot {
-  margin-top: 10px;
-  padding-top: 10px;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 8px;
+}
+.storyPager {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.storyPagerStat {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffe28a;
+  min-width: 34px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 .card .btn.storyActionBtn {
-  padding: 7px 22px;
-  font-size: 13px;
+  padding: 6px 18px;
+  font-size: 12.5px;
   border-radius: 10px;
 }
 
@@ -2974,7 +2996,7 @@ canvas {
 .card.cardSteady.cardRoster,
 .card.cardRoster {
   width: min(980px, 96vw);
-  height: min(760px, 93dvh);
+  height: min(675px, 93dvh);
 }
 .cardHead.rosterHead {
   display: flex;
@@ -3696,7 +3718,7 @@ canvas {
   .card.cardSteady.cardRoster,
   .card.cardRoster {
     width: min(640px, 96vw);
-    height: min(660px, 93vh);
+    height: min(645px, 93dvh);
   }
 }
 
@@ -3718,7 +3740,7 @@ canvas {
     gap: 5px;
   }
   .cardFoot.rosterFoot {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
   }
 }
 .dl {
@@ -4355,19 +4377,25 @@ canvas {
   background: #2f3e52;
   color: #e6effa;
 }
-.card.cardCompact.cardSettings {
-  width: min(540px, 96vw);
+.card.cardSteady.cardSettings {
+  position: relative;
+  width: min(540px, 95vw);
+  height: min(445px, 92dvh);
 }
 .setBody {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-right: 1px;
+  gap: 5px;
+  padding-right: 0;
+}
+.card.cardSteady.cardSettings .cardSection {
+  margin-bottom: 0;
+  padding: 5px 8px;
 }
 .setToggleGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 5px;
 }
 .setToggleItem {
   display: flex;
@@ -5021,16 +5049,17 @@ canvas {
     grid-template-columns: 1fr;
   }
 }
-.card.cardCompact.cardBuildings {
+.card.cardSteady.cardBuildings {
+  position: relative;
   width: min(760px, 96vw);
-  max-height: 92dvh;
+  height: min(505px, 92dvh);
 }
 .bldModalHead {
-  padding-bottom: 6px;
-  margin-bottom: 6px;
+  padding-bottom: 5px;
+  margin-bottom: 5px;
 }
 .bldStatusBar.isPinned {
-  margin-top: 6px;
+  margin-top: 5px;
   margin-bottom: 0;
 }
 .bldResStrip {
@@ -5056,7 +5085,8 @@ canvas {
 .bldModalBody {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 5px;
 }
 .bldStatusBar {
   padding: 6px 9px;
@@ -6335,22 +6365,46 @@ canvas {
     padding: 8px 9px 7px;
   }
   .gearGrid,
-  .zoneGrid,
   .setToggleGrid,
   .setSliderGrid,
-  .bldGrid,
   .whMatGrid,
   .workerCardGrid {
     grid-template-columns: 1fr;
+  }
+  .bldGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .bldCard {
+    padding: 5px 6px;
+    gap: 3px;
+  }
+  .bldCardTitle {
+    font-size: 10.6px;
+  }
+  .bldCardDesc {
+    font-size: 9px;
+  }
+  .bldCardCost {
+    font-size: 9.2px;
+    gap: 4px;
+  }
+  .zoneGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .zoneCard {
+    padding: 5px 6px;
   }
   .setToggleItem {
     flex-direction: row;
     align-items: center;
     text-align: left;
+    padding: 4px 7px;
   }
   .setToggleItem .btn {
     width: auto;
-    min-width: 92px;
+    min-width: 84px;
   }
   .whGrid,
   .whMiniGrid {
@@ -6376,7 +6430,7 @@ canvas {
   .bldStatusRow {
     flex-direction: column;
     align-items: flex-start;
-    gap: 4px;
+    gap: 3px;
   }
   .bldResStrip {
     align-items: flex-start;
@@ -6398,10 +6452,20 @@ canvas {
   }
   .card.cardSteady,
   .card.cardSteady.cardDetail {
-    height: min(478px, 94vh);
+    height: min(478px, 94dvh);
+  }
+  .card.cardSteady.cardBuildings {
+    height: min(515px, 93dvh);
+  }
+  .card.cardSteady.cardSettings {
+    height: min(490px, 93dvh);
+  }
+  .card.cardSteady.cardStory {
+    height: min(455px, 92dvh);
+    padding: 11px 12px 10px;
   }
   .card.cardSteady.cardRoster {
-    height: min(760px, 95dvh);
+    height: min(640px, 94dvh);
   }
   .card.cardCompact {
     height: auto;
@@ -7676,6 +7740,7 @@ canvas {
 .forgeResultModal {
   position: relative;
   width: min(860px, 96vw);
+  height: min(590px, 93dvh);
   max-height: 94dvh;
   display: flex;
   flex-direction: column;
@@ -7831,16 +7896,20 @@ canvas {
   padding-top: 6px;
   border-top: 1px solid rgba(226, 184, 91, 0.16);
 }
+.inlinePager.isResultPager {
+  margin-left: auto;
+}
 
 .forgeResultBody {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
+  overflow-y: hidden;
   overflow-x: hidden;
-  padding: 12px 14px;
+  padding: 9px 13px;
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  justify-content: center;
+  gap: 8px;
   scrollbar-width: thin;
   scrollbar-color: #c79a44 #1f1106;
 }
@@ -7913,12 +7982,12 @@ canvas {
   position: relative;
   overflow: hidden;
   width: 100%;
-  min-height: 148px;
+  min-height: 118px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 5px;
-  padding: 7px 7px 6px;
+  gap: 4px;
+  padding: 6px 6px 5px;
   clip-path: polygon(
     8px 0,
     calc(100% - 8px) 0,
@@ -8006,7 +8075,7 @@ canvas {
 .relicCardStage {
   position: relative;
   z-index: 1;
-  height: 66px;
+  height: 50px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -8291,10 +8360,12 @@ canvas {
   position: relative;
   overflow: hidden;
   width: min(500px, 95vw);
+  height: min(505px, 92dvh);
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px 13px;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 15px 11px;
   border-radius: 16px;
   border: 1.5px solid color-mix(in srgb, var(--el-color, #e2b85b) 68%, #d4a64a);
   background:
@@ -8360,11 +8431,11 @@ canvas {
 
 .awakenStage {
   position: relative;
-  min-height: 184px;
+  min-height: 158px;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 10px 6px;
+  padding: 6px;
 }
 
 .awakenBaguaSvg {
@@ -8571,13 +8642,23 @@ canvas {
   animation: awakenStampSlam 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.awakenResultSlot {
+  height: 136px;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
 .awakenResultBox {
   position: relative;
   z-index: 2;
+  width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 12px;
   border-radius: 10px;
   border: 1px solid color-mix(in srgb, var(--rar-color, #ffd56b) 55%, rgba(214, 168, 79, 0.25));
   background: rgba(14, 7, 2, 0.82);
@@ -8594,7 +8675,7 @@ canvas {
 }
 
 .awakenResultTop b {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 800;
 }
 
@@ -8605,28 +8686,35 @@ canvas {
 }
 
 .awakenResultMeta {
-  font-size: 10.8px;
+  font-size: 10.4px;
   color: #cbb68f;
 }
 
 .awakenResultStats {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   color: #fff4d2;
 }
 
 .awakenUpgradeHint {
   margin-top: 2px;
-  padding-top: 5px;
+  padding-top: 4px;
   border-top: 1px solid rgba(214, 168, 79, 0.18);
-  font-size: 10.2px;
+  font-size: 10px;
   color: #a9e5b7;
 }
 
 .awakenChantBar {
   position: relative;
   z-index: 2;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 10px 8px;
+  border-radius: 10px;
+  border: 1px dashed rgba(214, 168, 79, 0.24);
+  background: rgba(14, 7, 2, 0.45);
   font-size: 11px;
   color: #cbb68e;
 }
@@ -9218,8 +9306,18 @@ canvas {
 }
 
 @media (max-width: 780px) {
+  .forgeResultModal {
+    height: min(585px, 94dvh);
+  }
   .relicCardSpread {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .relicCardSpread.isMobilePaged {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .relicCardSpread.isMobilePaged .relicCardInner {
+    min-height: 132px;
   }
 }
 
@@ -9232,24 +9330,31 @@ canvas {
     gap: 7px;
   }
   .relicCardInner {
-    min-height: 150px;
+    min-height: 132px;
   }
   .forgeResultFoot {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
-    padding: 8px 10px 10px;
+    padding: 8px 10px 9px;
   }
   .forgeResultHead {
-    padding: 9px 10px 8px;
+    padding: 8px 10px 7px;
+    gap: 5px;
   }
   .forgeResultBody {
-    padding: 9px 10px;
+    padding: 8px 10px;
   }
 }
 
 @media (max-width: 560px) {
   .card.cardSteady.cardForge {
-    height: min(650px, 94dvh);
+    height: min(645px, 94dvh);
+  }
+  .awakenModal {
+    height: min(495px, 93dvh);
+  }
+  .awakenResultSlot {
+    height: 132px;
   }
   .forgeLnGrid.isSeven {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -9488,18 +9593,17 @@ canvas {
 .card.cardDetail.isProfile,
 .card.cardDetail.isMasterProfile {
   position: relative;
-  width: min(960px, 96vw);
-  height: min(680px, 92vh);
-  padding: 12px 15px 10px;
+  width: min(940px, 96vw);
+  height: min(615px, 92dvh);
+  padding: 10px 13px 9px;
 }
 .card.cardDetail.isMasterProfile {
-  width: min(640px, 96vw);
-  height: auto;
-  max-height: 92vh;
+  width: min(600px, 96vw);
+  height: min(450px, 92dvh);
 }
 .cardHead.profileHead {
-  padding-bottom: 7px;
-  margin-bottom: 6px;
+  padding-bottom: 5px;
+  margin-bottom: 5px;
 }
 .profileTopRow {
   display: flex;
@@ -9667,15 +9771,11 @@ canvas {
 }
 .card.cardDetail.isProfile .cardBody.profileBody,
 .card.cardDetail.isMasterProfile .cardBody.profileBody {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 0;
   overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  padding-right: 2px;
-}
-.card.cardDetail.isMasterProfile .cardBody.profileBody {
-  flex: 0 1 auto;
+  overflow-y: hidden;
+  padding-right: 0;
 }
 .profilePinnedActions {
   display: flex;
@@ -9709,14 +9809,22 @@ canvas {
 .profileMobileTabs {
   display: none;
 }
+.profileMobileSwitchTitle {
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffe39e;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .lineageSwitchPanel.isFocusedModalView {
-  padding: 12px 13px;
-  gap: 10px;
+  padding: 10px 12px;
+  gap: 8px;
 }
 .profileGrid {
   display: grid;
   grid-template-columns: 0.94fr 1.06fr;
-  gap: 8px;
+  gap: 7px;
   align-items: stretch;
   min-height: 100%;
 }
@@ -10039,7 +10147,7 @@ canvas {
   gap: 4px;
 }
 .profileSkillRow {
-  padding: 4.5px 8px;
+  padding: 3.5px 7px;
   border-radius: 7px;
   border: 1px solid rgba(199, 154, 68, 0.22);
   border-left: 3px solid rgba(199, 154, 68, 0.36);
@@ -10070,7 +10178,7 @@ canvas {
   align-items: center;
   gap: 5px;
   min-width: 0;
-  font-size: 10.8px;
+  font-size: 10.6px;
   color: #fff3d1;
 }
 .profileSkillName b {
@@ -10102,9 +10210,9 @@ canvas {
   color: #82f09a;
 }
 .profileSkillDesc {
-  margin-top: 2px;
-  font-size: 9.8px;
-  line-height: 1.32;
+  margin-top: 1.5px;
+  font-size: 9.4px;
+  line-height: 1.25;
   color: #e2cfa9;
 }
 .profileSecBtns {
@@ -10272,14 +10380,14 @@ canvas {
 .profileWeaponCombat {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-top: 5px;
+  gap: 3px;
+  margin-top: 4px;
 }
 .profileWeaponMove {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 4.5px 8px;
+  padding: 3.5px 7px;
   border-radius: 7px;
   background: rgba(14, 8, 3, 0.64);
   border: 1px solid rgba(199, 154, 68, 0.22);
@@ -10290,15 +10398,15 @@ canvas {
   background: rgba(44, 24, 8, 0.56);
 }
 .profileWeaponMoveLbl {
-  font-size: 10px;
+  font-size: 9.8px;
   font-weight: 800;
   color: #ffe6a2;
-  line-height: 1.25;
+  line-height: 1.22;
 }
 .profileWeaponMoveDesc {
-  font-size: 9.6px;
+  font-size: 9.2px;
   color: #e2cfa9;
-  line-height: 1.32;
+  line-height: 1.26;
 }
 .profileWeaponUpgradeTop {
   display: flex;
@@ -10326,7 +10434,7 @@ canvas {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: 1fr;
-  gap: 6px;
+  gap: 5px;
   flex: 1 1 auto;
   align-content: stretch;
 }
@@ -10334,8 +10442,8 @@ canvas {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  gap: 5px;
-  padding: 6px 7px;
+  gap: 3.5px;
+  padding: 5px 6px;
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--rar-color, #8b6a38) 42%, rgba(199, 154, 68, 0.24));
   background: linear-gradient(
@@ -10657,6 +10765,27 @@ canvas {
   gap: 7px;
   text-align: left;
 }
+.detailInspectSheet.isCompactSheet {
+  width: min(460px, 100%);
+}
+.detailInspectSheet.isDangerSheet {
+  border-color: #f08060;
+  background: linear-gradient(180deg, #4b1d14 0%, #240d08 100%);
+  text-align: center;
+}
+.detailInspectFoot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid rgba(212, 166, 74, 0.2);
+}
+.detailInspectSheet.isDangerSheet .detailInspectFoot {
+  justify-content: center;
+  border-top-color: rgba(240, 128, 96, 0.26);
+}
 .detailInspectHead {
   display: flex;
   align-items: center;
@@ -10702,13 +10831,23 @@ canvas {
 @media (max-width: 720px) {
   .card.cardDetail.isProfile {
     width: min(640px, 96vw);
-    height: min(660px, 93dvh);
+    height: min(585px, 93dvh);
   }
   .profileMobileTabs {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
-    margin-top: 6px;
+    margin-top: 5px;
+  }
+  .profileMobileTabs.isSwitchMode {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 29px;
+    padding: 0 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(212, 166, 74, 0.35);
+    background: rgba(20, 11, 4, 0.66);
   }
   .profileMobileTabs button {
     padding: 5px 8px;
@@ -10756,54 +10895,64 @@ canvas {
 @media (max-width: 540px) {
   .card.cardDetail.isProfile {
     width: min(620px, 96vw);
-    height: min(660px, 94vh);
-    padding: 10px 10px 9px;
+    height: min(595px, 94dvh);
+    padding: 9px 10px 8px;
   }
   .card.cardDetail.isMasterProfile {
-    width: min(620px, 96vw);
-    height: auto;
-    max-height: 94vh;
-    padding: 10px 10px 9px;
+    width: min(600px, 96vw);
+    height: min(485px, 93dvh);
+    padding: 9px 10px 8px;
   }
-  .card.cardDetail.isProfile .cardBody.profileBody {
+  .card.cardDetail.isProfile .cardBody.profileBody,
+  .card.cardDetail.isMasterProfile .cardBody.profileBody {
     flex: 1 1 0;
     min-height: 0;
   }
-  .card.cardDetail.isMasterProfile .cardBody.profileBody {
-    flex: 0 1 auto;
-    min-height: 0;
+  .profileAvatar {
+    width: 48px;
+    height: 48px;
   }
   .profileTopRow {
     flex-wrap: wrap;
-    gap: 7px;
+    gap: 5px;
   }
   .profileCpBox {
     width: 100%;
     flex-direction: row;
     justify-content: space-between;
-    padding: 4px 10px;
+    padding: 3px 10px;
   }
   .profileTempoStrip {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .profileMatBar.isTopBar {
     flex-wrap: wrap;
   }
   .profileArmorGrid {
-    grid-template-columns: 1fr;
-    grid-auto-rows: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+    gap: 5px;
+  }
+  .profileInfoItem {
+    padding: 4.5px 7px;
+  }
+  .profileInfoText {
+    font-size: 9.6px;
+    line-height: 1.32;
   }
   .cardActivity.profileActivityStrip {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    padding: 3px 8px;
   }
   .cardFoot.profileFoot {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     justify-content: center;
   }
   .workerCraftGrid.isProfileCrafts {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .whMiniGrid.isCompact5 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -11525,23 +11674,36 @@ canvas {
 .bldQueueBar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 5px;
-  margin-top: 6px;
+  min-height: 24px;
+  margin-top: 5px;
   padding-top: 5px;
   border-top: 1px solid rgba(212, 166, 74, 0.22);
+  overflow: hidden;
 }
 .bldQueueTitle {
   font-size: 10px;
   font-weight: 700;
   color: #ffe28a;
   white-space: nowrap;
+  flex-shrink: 0;
+}
+.bldQueueEmptyHint {
+  font-size: 9.8px;
+  color: #cbb68d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 .bldQueueChips {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 4px;
+  min-width: 0;
+  overflow: hidden;
 }
 .bldQueueChip {
   display: inline-flex;
@@ -11554,6 +11716,7 @@ canvas {
   font-size: 9.5px;
   font-weight: 600;
   color: #f5e6c8;
+  white-space: nowrap;
 }
 .bldQueueDel {
   border: 0;
@@ -11568,6 +11731,18 @@ canvas {
 .bldQueueDel:hover {
   color: #ffd0c4;
 }
+.bldQueueMoreBtn {
+  border: 1px solid rgba(212, 166, 74, 0.42);
+  background: rgba(74, 48, 18, 0.85);
+  color: #ffe28a;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .bldQueueClearBtn {
   border: 1px solid rgba(212, 166, 74, 0.35);
   background: rgba(74, 34, 18, 0.72);
@@ -11577,9 +11752,30 @@ canvas {
   font-size: 9.5px;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .bldQueueClearBtn:hover {
   background: rgba(110, 44, 22, 0.88);
+}
+.bldQueueSheetGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.bldQueueSheetRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: rgba(20, 11, 4, 0.74);
+  border: 1px solid rgba(212, 166, 74, 0.34);
+  font-size: 10.5px;
+  color: #fff4d8;
 }
 .bldCardActGroup {
   display: flex;
@@ -11966,8 +12162,47 @@ canvas {
 
 /* ===== Revamped Sect Management & Warehouse Modal ===== */
 .card.cardSteady.cardManage {
-  width: min(760px, 96vw);
-  height: min(615px, 92vh);
+  position: relative;
+  width: min(780px, 96vw);
+  height: min(550px, 92dvh);
+}
+.whGrid.isFive {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+.detailInspectSheet.whSandboxSheet {
+  width: min(540px, 100%);
+}
+.whSandboxGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.whSandboxRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: rgba(16, 9, 3, 0.72);
+  border: 1px solid rgba(199, 154, 68, 0.28);
+  min-width: 0;
+}
+.whSandboxName {
+  font-size: 10.2px;
+  color: #f6e7c5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.whSandboxVal {
+  font-size: 10.8px;
+  color: #ffe28a;
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 .cardBody.isWardrobeBody {
   overflow: hidden;
@@ -12182,16 +12417,25 @@ canvas {
 }
 
 /* Sect Tab Overview */
+.sectLayoutWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+}
+.sectMobileSubTabs {
+  display: none;
+}
 .sectHeroCard {
-  padding: 9px 10px;
-  margin-bottom: 6px;
+  padding: 7px 10px;
+  margin-bottom: 0;
   border-radius: 10px;
   background: rgba(24, 13, 5, 0.72);
   border: 1px solid rgba(212, 166, 74, 0.42);
   text-align: left;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
 }
 .sectHeroTop {
   display: flex;
@@ -12208,14 +12452,26 @@ canvas {
 }
 .sectHeroEra {
   font-family: "Noto Serif Thai", serif;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
   color: #ffe28a;
 }
 .sectHeroSub {
-  font-size: 10.5px;
+  font-size: 10.2px;
   color: #e2cfa8;
   font-variant-numeric: tabular-nums;
+}
+.sectEraBarMeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 10px;
+  color: #e6d4ad;
+  font-variant-numeric: tabular-nums;
+}
+.sectEraBarMeta b {
+  color: #ffe28a;
 }
 .sectEraBarWrap {
   display: flex;
@@ -12241,7 +12497,7 @@ canvas {
   gap: 5px;
 }
 .sectKpi {
-  padding: 5px 7px;
+  padding: 4px 6px;
   border-radius: 8px;
   background: rgba(38, 22, 9, 0.68);
   border: 1px solid rgba(199, 154, 68, 0.24);
@@ -12251,11 +12507,11 @@ canvas {
   min-width: 0;
 }
 .sectKpi span {
-  font-size: 9.5px;
+  font-size: 9.2px;
   color: #d7c39c;
 }
 .sectKpi b {
-  font-size: 12.5px;
+  font-size: 11.8px;
   color: #fff2cc;
   font-variant-numeric: tabular-nums;
 }
@@ -12264,22 +12520,39 @@ canvas {
   color: #c8b38a;
   font-variant-numeric: tabular-nums;
 }
+.sectBentoGrid {
+  display: grid;
+  grid-template-columns: 1fr 1.08fr;
+  gap: 6px;
+  align-items: stretch;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.sectBentoGrid .cardSection {
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.sectBentoFullRight {
+  grid-column: 1 / -1;
+}
 
 .sectStageRail {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
-  margin-bottom: 7px;
+  margin-bottom: 5px;
 }
 .sectStageStep {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 6px;
+  padding: 3.5px 5px;
   border-radius: 7px;
   background: rgba(18, 10, 4, 0.64);
   border: 1px solid rgba(199, 154, 68, 0.2);
-  font-size: 9.5px;
+  font-size: 9.2px;
   color: #9f8c68;
   min-width: 0;
 }
@@ -12295,14 +12568,14 @@ canvas {
   font-weight: 700;
 }
 .sectStageDot {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  font-size: 8.5px;
+  font-size: 8.2px;
   font-weight: 800;
   background: rgba(0, 0, 0, 0.45);
   border: 1px solid currentColor;
@@ -12316,7 +12589,7 @@ canvas {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
@@ -12338,18 +12611,25 @@ canvas {
 
 .sectLineageGrid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
 }
 .sectLineageChip {
-  padding: 5px 7px;
-  border-radius: 8px;
+  padding: 4px 6px;
+  border-radius: 7px;
   background: rgba(34, 19, 8, 0.66);
   border: 1px solid rgba(199, 154, 68, 0.28);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1.5px;
   min-width: 0;
+}
+.sectLineageChip.isApprenticeSpan {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .sectLineageChip.isZero {
   opacity: 0.6;
@@ -12359,7 +12639,7 @@ canvas {
   align-items: center;
   justify-content: space-between;
   gap: 4px;
-  font-size: 10.5px;
+  font-size: 10px;
   color: #fff2d4;
 }
 .sectLineageTop b {
@@ -12367,7 +12647,7 @@ canvas {
   font-variant-numeric: tabular-nums;
 }
 .sectLineageSub {
-  font-size: 9px;
+  font-size: 8.8px;
   color: #d7c39c;
   white-space: nowrap;
   overflow: hidden;
@@ -12377,16 +12657,16 @@ canvas {
 .sectBldGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 5px;
+  gap: 4px;
 }
 .sectBldChip {
-  padding: 5px 7px;
-  border-radius: 8px;
+  padding: 4px 6px;
+  border-radius: 7px;
   background: rgba(34, 19, 8, 0.66);
   border: 1px solid rgba(199, 154, 68, 0.26);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1.5px;
   min-width: 0;
 }
 .sectBldChip.isTomb {
@@ -12398,7 +12678,7 @@ canvas {
   align-items: center;
   justify-content: space-between;
   gap: 4px;
-  font-size: 10px;
+  font-size: 9.8px;
   color: #fff2d4;
   white-space: nowrap;
 }
@@ -12412,7 +12692,7 @@ canvas {
   flex-shrink: 0;
 }
 .sectBldSub {
-  font-size: 9px;
+  font-size: 8.8px;
   color: #b8f5c8;
   white-space: nowrap;
   overflow: hidden;
@@ -12420,13 +12700,65 @@ canvas {
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .card.cardSteady.cardManage {
-    height: min(650px, 94dvh);
+    height: min(585px, 93dvh);
   }
-  .whMarketGrid,
-  .whTreasuryRow {
+  .whGrid.isFive {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .whGrid.isFive > :last-child:nth-child(odd) {
+    grid-column: span 2;
+  }
+  .whMarketGrid {
     grid-template-columns: 1fr;
+  }
+  .whTreasuryRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .whSandboxGrid {
+    grid-template-columns: 1fr;
+    max-height: 270px;
+    overflow-y: auto;
+  }
+  .sectMobileSubTabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .sectMobileSubTabs button {
+    padding: 4.5px 7px;
+    border-radius: 7px;
+    border: 1px solid rgba(186, 138, 56, 0.42);
+    background: rgba(20, 11, 4, 0.66);
+    color: #dcc495;
+    font: inherit;
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sectMobileSubTabs button.on {
+    background: linear-gradient(180deg, #b88332 0%, #8b5b1c 100%);
+    border-color: #ffe08a;
+    color: #fff9e6;
+  }
+  .mobileSect-overview .sectViewForces,
+  .mobileSect-forces .sectViewOverview {
+    display: none;
+  }
+  .sectBentoGrid {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .sectLineageChip.isApprenticeSpan {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
   }
   .sectKpiGrid,
   .sectLineageGrid,
@@ -12440,8 +12772,9 @@ canvas {
 
 /* ======================== Endless Tower Dungeon Modal ======================== */
 .card.cardSteady.cardTower {
-  width: min(740px, 96vw);
-  height: min(605px, 92vh);
+  position: relative;
+  width: min(760px, 96vw);
+  height: min(555px, 92dvh);
 }
 .towerHead {
   padding-bottom: 8px;
@@ -12649,8 +12982,8 @@ canvas {
 }
 .towerSquadGrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
 }
 .towerPickCard {
   display: flex;
@@ -12758,22 +13091,34 @@ canvas {
 .towerBlessingBar {
   display: flex;
   align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 24px;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.towerBlessingEmpty {
+  font-size: 10px;
+  color: #9ec0d8;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .towerBlessingTag {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
-  padding: 2px 7px;
+  padding: 2px 6px;
   border-radius: 7px;
   background: rgba(42, 58, 92, 0.78);
   border: 1px solid rgba(150, 212, 255, 0.38);
   color: #e6f4ff;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.towerBlessingPickBox {
-  border: 1px solid rgba(255, 218, 118, 0.55);
-  background: linear-gradient(160deg, rgba(44, 34, 16, 0.92), rgba(24, 32, 56, 0.9));
+.detailInspectSheet.towerBlessingSheet {
+  width: min(560px, 100%);
+  border-color: rgba(255, 218, 118, 0.58);
+  background: linear-gradient(160deg, rgba(44, 34, 16, 0.96), rgba(22, 30, 52, 0.98));
 }
 .towerBlessingGrid {
   display: grid;
@@ -12901,16 +13246,22 @@ canvas {
 .towerLogBox {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 7px 10px;
+  justify-content: center;
+  height: 44px;
+  overflow: hidden;
+  gap: 2px;
+  padding: 5px 9px;
   border-radius: 10px;
   background: rgba(12, 16, 24, 0.76);
   border: 1px solid rgba(190, 160, 102, 0.24);
-  font-size: 11px;
+  font-size: 10.6px;
 }
 .towerLogLine {
   color: #e4d8c0;
   line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .towerLogLine.is-good,
 .towerLogLine.is-clear {
@@ -13133,27 +13484,37 @@ canvas {
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .card.cardSteady.cardTower {
-    height: min(640px, 94dvh);
+    height: min(595px, 93dvh);
   }
   .towerSquadGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .towerArenaSplit,
+  .towerArenaSplit {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .towerUnitRow {
+    padding: 4.5px 6px;
+  }
   .towerBlessingGrid {
     grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .towerBlessingCard {
+    padding: 7px 8px;
+    flex-direction: row;
+    text-align: left;
+    gap: 8px;
   }
   .towerLootSummaryGrid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .towerFloorTop,
   .towerBattleHeadRow {
-    flex-direction: column;
-  }
-  .towerCpBox,
-  .towerTimerBox {
-    align-items: flex-start;
+    flex-direction: row;
+    align-items: center;
   }
 }
 
@@ -13554,17 +13915,20 @@ canvas {
 }
 
 .setInstallRow {
-  margin-top: 7px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  margin-top: 5px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.setInstallRow > :only-child {
+  grid-column: span 2;
 }
 .setInstallRow:empty {
   display: none;
 }
 .card .btn.sm.isInstallSettings {
   width: 100%;
-  min-height: 38px;
+  min-height: 30px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -13579,7 +13943,7 @@ canvas {
 .card .btn.sm.isUpdateSettingsReady,
 .card .btn.sm.isUpdateSettingsCheck {
   width: 100%;
-  min-height: 36px;
+  min-height: 30px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -13597,8 +13961,9 @@ canvas {
 .ov.pwaGuideOv {
   z-index: 80;
 }
-.card.cardCompact.pwaGuideCard {
+.card.cardSteady.pwaGuideCard {
   width: min(410px, 94vw);
+  height: min(360px, 88dvh);
 }
 .pwaGuideBody {
   text-align: left;
@@ -13681,10 +14046,10 @@ canvas {
   }
   .card {
     max-height: 93dvh;
-    padding: 10px 11px 9px;
+    padding: 9px 10px 8px;
   }
   .card.cardSteady {
-    height: min(630px, 93dvh);
+    height: min(540px, 93dvh);
   }
   .card.cardCompact {
     max-height: 92dvh;
@@ -13694,16 +14059,16 @@ canvas {
     -webkit-overflow-scrolling: touch;
   }
   .card .btn.sm {
-    min-height: 36px;
+    min-height: 30px;
   }
   .cardFoot {
-    flex-wrap: wrap;
-    gap: 5px;
+    flex-wrap: nowrap;
+    gap: 4px;
   }
   .cardFoot .btn.sm {
-    min-height: 36px;
-    padding: 5px 10px;
-    font-size: 11px;
+    min-height: 31px;
+    padding: 4px 8px;
+    font-size: 10.5px;
   }
 }
 
@@ -14335,8 +14700,9 @@ canvas {
 }
 
 /* How to Play 2x2 Grid */
-.card.cardCompact.cardHowTo {
+.card.cardSteady.cardHowTo {
   width: min(650px, 96vw);
+  height: min(365px, 90dvh);
 }
 .howToGrid {
   display: grid;
@@ -14370,15 +14736,27 @@ canvas {
   .skinCodexToolbar .skinCodexBar {
     flex-wrap: wrap;
   }
+  .card.cardSteady.cardHowTo {
+    height: min(475px, 92dvh);
+  }
   .howToGrid {
     grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .howToItem {
+    padding: 6px 8px;
+    gap: 2px;
+  }
+  .card .howToText {
+    font-size: 10.4px;
+    line-height: 1.38;
   }
 }
 
 /* ===== Full-Screen-Proportioned Hero Preview Stage + Floating Grouped Panels ===== */
 .card.cardSteady.cardForge.isSkinGalleryModal {
   width: min(960px, 96vw);
-  height: min(760px, 93dvh);
+  height: min(675px, 93dvh);
 }
 .rosterGalleryBody,
 .skinGalleryPane {
@@ -14918,25 +15296,21 @@ canvas {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  padding: 1px 0;
-}
-.bottomLnFilterRow::-webkit-scrollbar {
-  display: none;
+  flex-wrap: wrap;
+  gap: 3px;
+  overflow: hidden;
+  padding: 0;
 }
 .bottomLnBtn {
   flex-shrink: 0;
-  height: 22px;
-  padding: 0 7px;
+  height: 20px;
+  padding: 0 5.5px;
   border-radius: 6px;
   border: 1px solid rgba(214, 168, 79, 0.34);
   background: rgba(24, 13, 5, 0.9);
   color: #f4e4c4;
   font: inherit;
-  font-size: 9.8px;
+  font-size: 9.2px;
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
@@ -14984,12 +15358,13 @@ canvas {
   border-color: #ffe28a;
 }
 .bottomGalleryEmptyNote {
-  flex: 1 1 auto;
-  height: 76px;
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 94px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: #cbb68f;
 }
@@ -15003,6 +15378,17 @@ canvas {
   scroll-snap-type: x proximity;
   scrollbar-width: thin;
   scrollbar-color: rgba(214, 168, 79, 0.45) rgba(20, 11, 4, 0.72);
+}
+.bottomGalleryRail.isPaged {
+  display: grid;
+  grid-template-columns: repeat(var(--gal-cols, 8), minmax(0, 1fr));
+  grid-template-rows: 94px;
+  gap: 6px;
+  height: 98px;
+  overflow: hidden;
+  padding: 2px;
+  scroll-snap-type: none;
+  align-items: stretch;
 }
 .bottomGalleryRail::-webkit-scrollbar {
   height: 6px;
@@ -15019,8 +15405,8 @@ canvas {
   flex: 0 0 88px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 5px;
+  gap: 2px;
+  padding: 4px 5px;
   border-radius: 9px;
   background: linear-gradient(180deg, rgba(36, 20, 8, 0.88), rgba(18, 10, 4, 0.96));
   border: 1.5px solid rgba(168, 126, 56, 0.36);
@@ -15029,7 +15415,14 @@ canvas {
   text-align: center;
   color: #f5e6c8;
   font: inherit;
+  overflow: hidden;
   transition: border-color 0.14s, transform 0.12s, box-shadow 0.14s;
+}
+.bottomGalleryRail.isPaged .galleryCard {
+  flex: initial;
+  min-width: 0;
+  width: 100%;
+  height: 94px;
 }
 .galleryCard:hover {
   border-color: rgba(255, 224, 134, 0.72);
@@ -15055,10 +15448,11 @@ canvas {
 .galleryCardThumb {
   position: relative;
   width: 100%;
-  height: 58px;
+  flex: 1 1 0;
+  min-height: 0;
   border-radius: 7px;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 35%, rgba(84, 54, 22, 0.55), rgba(14, 8, 3, 0.92));
+  background: radial-gradient(circle at 50% 42%, rgba(84, 54, 22, 0.52), rgba(14, 8, 3, 0.92));
   border: 1px solid rgba(255, 224, 142, 0.22);
   display: flex;
   align-items: center;
@@ -15068,12 +15462,16 @@ canvas {
 .galleryCardThumb .gearArtImg {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center center;
+  padding: 2px;
+  box-sizing: border-box;
 }
 .galleryCardThumb .isGalleryMiniArt {
   width: 100%;
   height: 100%;
   border: none;
+  box-shadow: none;
   background: transparent;
   border-radius: 0;
 }
@@ -15151,7 +15549,7 @@ canvas {
 
 @media (max-width: 680px) {
   .card.cardSteady.cardForge.isSkinGalleryModal {
-    height: min(760px, 95dvh);
+    height: min(645px, 94dvh);
   }
   .skinGalleryToolbar .skinCodexBar {
     flex-wrap: wrap;
@@ -15163,9 +15561,9 @@ canvas {
     font-size: 10.2px;
   }
   .bottomLnBtn {
-    height: 21px;
-    padding: 0 6px;
-    font-size: 9.2px;
+    height: 19px;
+    padding: 0 5px;
+    font-size: 8.8px;
   }
   .fullBodyStageHero .fullBodyRenderImg.sectPortraitImg,
   .fullBodyStageHero .fullBodyRenderImg .sectPortraitImg {
@@ -15235,7 +15633,7 @@ canvas {
     padding: 4px;
   }
   .galleryCardThumb {
-    height: 52px;
+    height: 48px;
   }
 }
 
@@ -15259,6 +15657,1051 @@ canvas {
   }
 }
 
+/* ===== World-Class UX/UI Refinement Layer: Obsidian-Lacquer & Antique-Gold ===== */
+:root {
+  --ui-bg-glass: rgba(16, 13, 10, 0.88);
+  --ui-bg-card: linear-gradient(180deg, rgba(25, 20, 16, 0.97) 0%, rgba(15, 12, 9, 0.985) 100%);
+  --ui-bg-surface: rgba(34, 27, 21, 0.74);
+  --ui-bg-inset: rgba(18, 14, 11, 0.78);
+  --ui-border-subtle: rgba(218, 178, 98, 0.22);
+  --ui-border-med: rgba(218, 178, 98, 0.38);
+  --ui-border-strong: rgba(244, 204, 118, 0.72);
+  --ui-gold: #f4d284;
+  --ui-text: #f7eed8;
+  --ui-text-muted: #c9b99a;
+}
 
+.ov {
+  background: rgba(6, 5, 4, 0.72);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
 
+.pan {
+  background: var(--ui-bg-glass);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--ui-border-med);
+  box-shadow:
+    0 6px 20px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 232, 176, 0.08);
+}
 
+/* Unified HUD Dock & Controls */
+#sp {
+  background: rgba(16, 13, 10, 0.92);
+  border: 1px solid var(--ui-border-med);
+  border-radius: 15px;
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(255, 232, 176, 0.1);
+}
+#sp .bt {
+  background: rgba(33, 27, 21, 0.94);
+  border: 1px solid rgba(218, 178, 98, 0.28);
+  border-radius: 11px;
+  color: var(--ui-text);
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+#sp .bt:hover {
+  background: rgba(50, 40, 30, 0.96);
+  border-color: var(--ui-border-strong);
+}
+#sp .bt:active {
+  transform: scale(0.97);
+}
+#sp .bt.pri {
+  background: linear-gradient(180deg, rgba(166, 114, 34, 0.96), rgba(116, 76, 19, 0.98));
+  border-color: rgba(246, 206, 116, 0.85);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 194, 0.28);
+}
+#sp .bt.gacha {
+  background: linear-gradient(180deg, rgba(46, 33, 52, 0.94), rgba(28, 20, 32, 0.96));
+  border-color: rgba(216, 166, 236, 0.45);
+}
+#sp .bt.islS {
+  background: linear-gradient(180deg, rgba(28, 52, 38, 0.94), rgba(19, 34, 25, 0.96));
+  border-color: rgba(130, 224, 162, 0.5);
+}
+#sp .bt.islM {
+  background: linear-gradient(180deg, rgba(72, 29, 25, 0.95), rgba(44, 18, 16, 0.97));
+  border-color: rgba(246, 148, 112, 0.58);
+}
+#sp .bt.tower {
+  background: linear-gradient(180deg, rgba(22, 54, 52, 0.94), rgba(15, 35, 34, 0.96));
+  border-color: rgba(118, 232, 208, 0.48);
+}
+
+/* Home Screen — Centered & Grouped Below Title over Live 3D Island */
+#home {
+  justify-content: center;
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(16, 12, 8, 0.36) 0%,
+    rgba(10, 8, 6, 0.72) 100%
+  );
+  padding: max(22px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+}
+#home.isError {
+  background: radial-gradient(circle at 50% 45%, rgba(24, 18, 13, 0.88), rgba(10, 8, 6, 0.96));
+}
+#home h1 {
+  background: linear-gradient(180deg, #fffdf4 14%, #f4cf7a 94%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.85));
+  text-shadow: none;
+}
+#home .sub {
+  color: rgba(247, 238, 216, 0.94);
+  margin: 0 0 20px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.88);
+}
+#home .hb {
+  width: min(348px, 100%);
+  gap: 9px;
+}
+#home .go {
+  min-height: 50px;
+  background: linear-gradient(180deg, #cf9434 0%, #9b641a 100%);
+  border: 1px solid #f4cc74;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 245, 210, 0.45);
+}
+#home .go.sec {
+  min-height: 44px;
+  background: rgba(20, 16, 12, 0.86);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-color: var(--ui-border-med);
+}
+#home .go.sec:hover {
+  background: rgba(42, 33, 24, 0.94);
+  border-color: var(--ui-border-strong);
+}
+#home .fsHint {
+  margin-top: 14px;
+  font-size: 11.5px;
+  color: rgba(244, 224, 178, 0.8);
+}
+
+/* Cohesive Modal Surface & Header Close Chrome */
+.card,
+.card.cardSteady.cardForge,
+.forgeResultModal {
+  background: var(--ui-bg-card);
+  border: 1px solid var(--ui-border-med);
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.84),
+    inset 0 1px 0 rgba(255, 234, 178, 0.14);
+  color: var(--ui-text);
+}
+.cardHead {
+  border-bottom-color: var(--ui-border-subtle);
+}
+.cardFoot {
+  border-top-color: var(--ui-border-subtle);
+}
+.cardHead.hasCloseBtn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+}
+.cardHeadMain {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.cardHeadMain h2,
+.cardHead.hasCloseBtn > h2 {
+  margin: 0;
+}
+.detailHeadTitleGroup {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.rosterHeadRight,
+.forgeHeaderRight,
+.manageHeadRight,
+.profileHeadRightWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.modalCloseX {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border-med);
+  background: rgba(38, 30, 22, 0.88);
+  color: var(--ui-text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.modalCloseX:hover {
+  background: rgba(74, 52, 28, 0.95);
+  border-color: var(--ui-border-strong);
+  color: #fff6dc;
+}
+.modalCloseX:active {
+  transform: scale(0.95);
+}
+
+/* Single-Elevation Surfaces & Buttons */
+.cardSection,
+.bldCard,
+.zoneCard,
+.whCard,
+.whTreasuryCard,
+.whBanner,
+.howToItem,
+.bldStatusBar,
+.setToggleItem,
+.setSliderItem,
+.towerFloorCard,
+.towerSidePanel,
+.towerLogBox {
+  background: var(--ui-bg-surface);
+  border-color: var(--ui-border-subtle);
+}
+.cardSecHead {
+  border-bottom-color: rgba(218, 178, 98, 0.16);
+}
+.card .btn {
+  background: linear-gradient(180deg, #c68d2e 0%, #9b6719 100%);
+  border: 1px solid #f0c668;
+  color: #fffaf0;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 198, 0.25);
+  transition: filter 0.14s ease, transform 0.1s ease, background 0.14s ease;
+}
+.card .btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #d49a38 0%, #aa7320 100%);
+}
+.card .btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.card .btn.sec {
+  background: rgba(42, 34, 26, 0.92);
+  border-color: var(--ui-border-med);
+  color: var(--ui-text);
+  box-shadow: none;
+}
+.card .btn.sec:hover:not(:disabled) {
+  background: rgba(60, 48, 36, 0.96);
+  border-color: var(--ui-border-strong);
+}
+.tabs button {
+  background: rgba(26, 21, 16, 0.85);
+  border-color: var(--ui-border-subtle);
+  color: var(--ui-text-muted);
+}
+.tabs button.on {
+  background: linear-gradient(180deg, rgba(146, 102, 34, 0.92), rgba(102, 68, 20, 0.94));
+  border-color: var(--ui-border-strong);
+  color: #fff9ea;
+}
+
+/* 5-Column Combat Status HUD */
+#combatHud {
+  background: var(--ui-bg-glass);
+  border-color: var(--ui-border-med);
+}
+.combatHudTable thead th {
+  background: rgba(20, 16, 12, 0.96);
+  color: #dcc89f;
+}
+.chNameWrap {
+  background: rgba(14, 11, 8, 0.72);
+  border-color: rgba(218, 178, 98, 0.14);
+}
+
+/* Unified Bigger & Rock-Steady Modal Sizing (No Window Jumps) */
+.card.cardSteady {
+  width: min(740px, 95vw);
+  height: min(520px, 92dvh);
+}
+.card.cardSteady.cardManage,
+.card.cardSteady.cardTower,
+.card.cardSteady.cardBuildings {
+  width: min(940px, 95vw);
+  height: min(670px, 93dvh);
+}
+.card.cardSteady.cardRoster,
+.card.cardRoster,
+.card.cardSteady.cardForge,
+.card.cardSteady.cardForge.isSkinGalleryModal,
+.card.cardDetail.isProfile {
+  width: min(1040px, 95vw);
+  height: min(740px, 93dvh);
+}
+@media (max-width: 720px) {
+  .card.cardSteady {
+    width: min(640px, 96vw);
+    height: min(520px, 93dvh);
+  }
+  .card.cardSteady.cardManage,
+  .card.cardSteady.cardTower,
+  .card.cardSteady.cardBuildings {
+    width: min(640px, 96vw);
+    height: min(660px, 93dvh);
+  }
+  .card.cardSteady.cardRoster,
+  .card.cardRoster,
+  .card.cardSteady.cardForge,
+  .card.cardSteady.cardForge.isSkinGalleryModal,
+  .card.cardDetail.isProfile {
+    width: min(640px, 96vw);
+    height: min(710px, 94dvh);
+  }
+}
+
+/* Roster & Skin Gallery Header Stability */
+.cardHead.rosterHead {
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+}
+.rosterHeadRow {
+  min-height: 34px;
+  gap: 10px;
+}
+.rosterHeadTitleWrap {
+  gap: 8px;
+}
+.rosterHeadTitleWrap h2 {
+  font-size: clamp(14.5px, 2.2vw, 17px);
+}
+.rosterHeadCount {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: rgba(24, 18, 12, 0.85);
+  border: 1px solid rgba(218, 178, 98, 0.28);
+  color: #ead7b2;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+.rosterHeadStats {
+  font-size: 12px;
+  gap: 6px;
+}
+.rosterHeadRight {
+  gap: 6px;
+}
+.rosterHeadRight .rosterSortSelect {
+  height: 28px;
+  font-size: 11px;
+  padding: 0 7px;
+}
+.rosterHeadRight .rosterRecruitBtn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+/* Vertical Hero-on-Top + Info-Below-Image Stage (Bigger Hero, Zero Movement) */
+.galleryStackedStage {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.stackedStageHero {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px 4px;
+  border-radius: 12px;
+  background:
+    radial-gradient(ellipse at 50% 52%, rgba(255, 224, 134, 0.16), rgba(20, 15, 11, 0.66) 62%, rgba(12, 9, 7, 0.96) 100%);
+  border: 1.5px solid var(--rc, var(--ui-border-med));
+  overflow: hidden;
+}
+.stackedHeroTopBar {
+  position: relative;
+  z-index: 3;
+  flex-shrink: 0;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+.cleanStageIdent {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 auto;
+  text-align: left;
+  overflow: hidden;
+}
+.cleanStageIdent h3 {
+  margin: 0;
+  font-size: clamp(14px, 2vw, 16.5px);
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stackedSubInline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.2px;
+  font-weight: 700;
+  color: var(--ui-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 1;
+}
+.stackedHeroBtns {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.stackedHeroBtns .btn.sm,
+.stackedHeroBtns .skinEquippedPill {
+  height: 27px;
+  padding: 0 10px;
+  font-size: 11px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+.stackedHeroBtns .fullBodyRotateBtn {
+  width: 27px;
+  height: 27px;
+}
+.stackedHeroCanvas {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 150px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.stackedHeroCanvas.isLockedPreview .fullBodyRenderImg {
+  filter: grayscale(0.45) brightness(0.84);
+}
+.stackedHeroCanvas .fullBodyAuraGlow {
+  width: min(36vh, 270px);
+  height: min(36vh, 270px);
+}
+.stackedHeroCanvas .fullBodyPedestal {
+  bottom: 8px;
+  width: min(240px, 46%);
+  height: 20px;
+}
+.stackedHeroCanvas .fullBodyRenderImg.gearArtFrame {
+  width: 100%;
+  height: 100%;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  border-radius: 0;
+}
+.stackedHeroCanvas .fullBodyRenderImg.sectPortraitImg,
+.stackedHeroCanvas .fullBodyRenderImg .sectPortraitImg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center center;
+  padding: 2px 14px 10px;
+  box-sizing: border-box;
+  filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.72));
+}
+.heroFloorCaption {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(14, 10, 7, 0.72);
+  border: 1px solid rgba(218, 178, 98, 0.22);
+  font-size: 10.4px;
+  font-weight: 700;
+  color: #e6d3ad;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.profilePinnedActions.isSlim {
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 0;
+  background: transparent;
+  border: none;
+}
+
+.stackedBelowInfo {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: var(--ui-bg-surface);
+  border: 1px solid var(--ui-border-subtle);
+  text-align: left;
+}
+.stackedVitalsBar {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: var(--ui-bg-inset);
+  border: 1px solid var(--ui-border-subtle);
+  overflow: hidden;
+}
+.stackedCpTag {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ui-gold);
+  font-variant-numeric: tabular-nums;
+}
+.stackedStatusText {
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stackedBarsRow {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.stackedBarsRow .galleryVitalItem {
+  font-size: 11px;
+}
+.cleanSkinQuickRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.cleanLineageLink {
+  flex-shrink: 0;
+  height: 23px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border-subtle);
+  background: rgba(24, 19, 14, 0.88);
+  color: var(--ui-gold);
+  font: inherit;
+  font-size: 10.6px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.cleanLineageLink:hover,
+.cleanLineageLink.isActive {
+  border-color: var(--ui-border-strong);
+  background: rgba(88, 60, 24, 0.72);
+  color: #fff6dc;
+}
+.stackedStatsRow {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.cleanStatCell {
+  height: 31px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(218, 178, 98, 0.16);
+  background: rgba(20, 16, 12, 0.76);
+  color: var(--ui-text);
+  font: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.cleanStatCell:hover,
+.cleanStatCell.isActive {
+  border-color: var(--ui-border-strong);
+  background: rgba(74, 52, 22, 0.72);
+}
+.cleanStatCell.hasBonus {
+  border-color: rgba(218, 178, 98, 0.34);
+}
+.cleanStatName {
+  color: var(--ui-text-muted);
+  font-size: 10.6px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cleanStatCell b {
+  font-size: 11.6px;
+  font-weight: 800;
+  color: #fff6dc;
+}
+.stackedSlotsPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.stackedSlotsGroup {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.stackedGroupLbl {
+  flex-shrink: 0;
+  font-size: 10.8px;
+  font-weight: 700;
+  color: var(--ui-text-muted);
+}
+.cleanIconStrip {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+.cleanSlotBtn {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 29px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid var(--ic-rar, rgba(218, 178, 98, 0.28));
+  background: rgba(20, 16, 12, 0.85);
+  color: #fff6dc;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.1s ease;
+}
+.cleanSlotBtn:hover {
+  border-color: var(--ui-border-strong);
+  background: rgba(54, 40, 24, 0.92);
+}
+.cleanSlotBtn.isActive {
+  border-color: #ffe28a;
+  background: rgba(114, 78, 28, 0.88);
+  box-shadow: 0 0 0 1px rgba(255, 226, 138, 0.35);
+}
+.cleanSlotBtn.isEmpty,
+.cleanSlotBtn.isLocked {
+  opacity: 0.42;
+}
+.cleanInspectBox,
+.cleanInspectEmpty {
+  flex-shrink: 0;
+  height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--ui-bg-inset);
+  border: 1px solid var(--ui-border-subtle);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  overflow: hidden;
+}
+.cleanInspectEmpty {
+  align-items: center;
+  font-size: 11px;
+  color: var(--ui-text-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cleanInspectTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.2px;
+  font-weight: 700;
+  color: var(--ui-gold);
+  min-width: 0;
+}
+.cleanInspectTop > b,
+.cleanInspectTop > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.cleanInspectTop > b {
+  color: #fff6dc;
+  font-variant-numeric: tabular-nums;
+}
+.cleanInspectSub {
+  font-size: 10.2px;
+  line-height: 1.25;
+  color: var(--ui-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Single-Row Bottom Gallery Header & Contained Cards */
+.bottomGalleryWrap {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 2px;
+}
+.bottomGalleryHead {
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  font-size: 11.5px;
+}
+.bottomLnFilterRow {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.bottomLnFilterRow::-webkit-scrollbar {
+  display: none;
+}
+.bottomLnBtn {
+  height: 22px;
+  padding: 0 7px;
+  font-size: 10.2px;
+}
+.galleryCardName {
+  font-size: 10.8px;
+}
+.galleryCardMeta {
+  font-size: 9.4px;
+}
+
+@media (max-width: 680px) {
+  .bldModalHead .detailHeadTop {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .modalCloseX {
+    width: 26px;
+    height: 26px;
+    font-size: 12px;
+  }
+  .rosterHeadRow {
+    min-height: 30px;
+    gap: 6px;
+  }
+  .rosterHeadTitleWrap {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
+  .rosterHeadTitleWrap h2 {
+    font-size: 14px;
+  }
+  .rosterHeadCount {
+    font-size: 10px;
+    padding: 1px 6px;
+  }
+  .rosterHeadStats {
+    font-size: 10.2px;
+  }
+  .rosterHeadRight {
+    gap: 5px;
+  }
+  .rosterHeadRight .rosterSortSelect {
+    height: 25px;
+    font-size: 10px;
+    padding: 0 4px;
+    max-width: 72px;
+  }
+  .rosterHeadRight .rosterRecruitBtn {
+    height: 25px;
+    padding: 0 8px;
+    font-size: 10px;
+  }
+  .skinGalleryToolbar .skinCodexBar {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .skinGalleryToolbar .forgeLnGrid.isThree button {
+    font-size: 10px;
+    padding: 4px 4px;
+  }
+  .skinGalleryToolbar .skinGenderBtn {
+    font-size: 10px;
+    padding: 4px 6px;
+  }
+  .galleryStackedStage {
+    gap: 5px;
+  }
+  .stackedStageHero {
+    min-height: 155px;
+    padding: 6px 8px 3px;
+  }
+  .stackedHeroTopBar {
+    height: 28px;
+    gap: 5px;
+  }
+  .cleanStageIdent {
+    gap: 4px;
+  }
+  .cleanStageIdent h3 {
+    font-size: 13px;
+  }
+  .stackedSubInline {
+    font-size: 9.8px;
+    gap: 3px;
+  }
+  .stackedHeroBtns {
+    gap: 4px;
+  }
+  .stackedHeroBtns .btn.sm,
+  .stackedHeroBtns .skinEquippedPill {
+    height: 24px;
+    padding: 0 7px;
+    font-size: 9.8px;
+  }
+  .stackedHeroBtns .fullBodyRotateBtn {
+    width: 24px;
+    height: 24px;
+    font-size: 12px;
+  }
+  .stackedHeroCanvas {
+    min-height: 118px;
+  }
+  .stackedHeroCanvas .fullBodyRenderImg.sectPortraitImg,
+  .stackedHeroCanvas .fullBodyRenderImg .sectPortraitImg {
+    padding: 0 6px 6px;
+  }
+  .stackedBelowInfo {
+    padding: 6px 8px;
+    gap: 5px;
+  }
+  .stackedVitalsBar {
+    height: 28px;
+    gap: 6px;
+    padding: 0 7px;
+  }
+  .stackedCpTag {
+    font-size: 11.2px;
+  }
+  .stackedStatusText {
+    font-size: 10px;
+  }
+  .stackedBarsRow {
+    gap: 6px;
+  }
+  .stackedBarsRow .galleryVitalItem {
+    font-size: 9.6px;
+  }
+  .cleanSkinQuickRow {
+    gap: 4px;
+  }
+  .cleanLineageLink {
+    height: 21px;
+    font-size: 9.4px;
+    padding: 0 6px;
+  }
+  .stackedStatsRow {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .cleanStatCell {
+    height: 26px;
+    padding: 0 6px;
+    font-size: 9.8px;
+  }
+  .cleanStatName {
+    font-size: 9.2px;
+  }
+  .cleanStatCell b {
+    font-size: 10.2px;
+  }
+  .stackedSlotsPair {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .stackedGroupLbl {
+    width: 40px;
+    font-size: 9.6px;
+  }
+  .cleanSlotBtn {
+    height: 25px;
+    font-size: 12.5px;
+  }
+  .cleanInspectBox,
+  .cleanInspectEmpty {
+    height: 36px;
+    min-height: 36px;
+    max-height: 36px;
+    padding: 0 7px;
+  }
+  .cleanInspectEmpty {
+    font-size: 9.8px;
+  }
+  .cleanInspectTop {
+    font-size: 10px;
+  }
+  .cleanInspectSub {
+    font-size: 9.2px;
+  }
+  .bottomGalleryHead {
+    height: 22px;
+    gap: 4px;
+  }
+  .bottomLnBtn {
+    height: 20px;
+    padding: 0 5.5px;
+    font-size: 9.5px;
+  }
+  .bottomLnBtn .lnChipTxt {
+    display: none;
+  }
+  .bottomGalleryRail.isPaged {
+    grid-template-rows: 80px;
+    height: 84px;
+    gap: 5px;
+  }
+  .bottomGalleryEmptyNote {
+    height: 80px;
+    font-size: 10.8px;
+  }
+  .bottomGalleryRail.isPaged .galleryCard {
+    height: 80px;
+    padding: 3.5px 4px;
+  }
+  .galleryCardName {
+    font-size: 9.8px;
+  }
+  .galleryCardMeta {
+    font-size: 8.6px;
+  }
+}
+
+/* Classic Card-Grouped Warehouse Layout */
+.whClassicWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.whClassicWrap .whBanner {
+  margin-bottom: 0;
+}
+.whClassicWrap .cardSection {
+  margin-bottom: 0;
+  padding: 10px 12px;
+}
+.whClassicWrap .whGrid.isFive {
+  gap: 8px;
+}
+.whClassicWrap .whCard {
+  padding: 8px 9px;
+  gap: 5px;
+}
+.whClassicWrap .whTreasuryRow {
+  margin-bottom: 0;
+  gap: 9px;
+}
+.whClassicWrap .whTreasuryCard {
+  padding: 9px 12px;
+}
+@media (max-width: 640px) {
+  .whClassicWrap {
+    gap: 6px;
+  }
+  .whClassicWrap .cardSection {
+    padding: 7px 8px;
+  }
+  .whClassicWrap .whGrid.isFive {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .whClassicWrap .whCard {
+    padding: 6px 7px;
+    gap: 4px;
+  }
+  .whClassicWrap .whTreasuryRow {
+    gap: 6px;
+  }
+}
+
+@media (max-height: 540px) {
+  .card.cardSteady .cardBody,
+  .card.cardDetail.isProfile .cardBody.profileBody,
+  .card.cardDetail.isMasterProfile .cardBody.profileBody,
+  .forgeResultBody {
+    overflow-y: auto;
+  }
+}

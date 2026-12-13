@@ -50,12 +50,22 @@ export function PWAInstallButton({ variant = 'home', onInstalled }: PWAInstallBu
           onClick={() => setGuideOpen(false)}
         >
           <div
-            className="card cardCompact pwaGuideCard"
+            className="card cardSteady pwaGuideCard"
             data-pwa-install="1"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="cardHead">
-              <h2>📲 ติดตั้งสำนักเซียนลงเครื่อง</h2>
+            <div className="cardHead hasCloseBtn">
+              <div className="cardHeadMain">
+                <h2>ติดตั้งลงเครื่อง</h2>
+              </div>
+              <button
+                type="button"
+                className="modalCloseX"
+                aria-label="ปิด"
+                onClick={() => setGuideOpen(false)}
+              >
+                ✕
+              </button>
             </div>
 
             <div className="cardBody pwaGuideBody">

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import appIconUrl from './assets/images/sky_sect_app_icon_1797142729897.jpg';
 import {
   BuildingsModal,
   DiscipleDetailModal,
@@ -228,6 +229,7 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
   const [modal, setModal] = useState<ActiveModal>(null);
+  const [storyPage, setStoryPage] = useState(0);
   const [homeVisible, setHomeVisible] = useState(true);
   const [hudLTop, setHudLTop] = useState(64);
   const [spHeightPx, setSpHeightPx] = useState(72);
@@ -236,7 +238,7 @@ export default function App() {
   const { isInstalled } = usePWAInstall();
   const [isLandscapeBlocked, setIsLandscapeBlocked] = useState(() => checkIsLandscapeBlocked());
   const [combatOpen, setCombatOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth > 640 : true
+    typeof window !== 'undefined' ? window.innerWidth > 960 : true
   );
   const [lineageExpanded, setLineageExpanded] = useState(false);
   const [combatSort, setCombatSort] = useState<CombatSortState>({ col: 'default', dir: 'desc' });
@@ -604,8 +606,11 @@ export default function App() {
 
       {/* Engine Init Fallback Overlay */}
       {engineError && (
-        <div id="home">
-          <h1>⛩ สำนักเซียนลอยฟ้า</h1>
+        <div id="home" className="isError">
+          <div className="homeCrest">
+            <img src={appIconUrl} alt="ตราสำนักเซียนลอยฟ้า" />
+          </div>
+          <h1>สำนักเซียนลอยฟ้า</h1>
           <div className="sub">ไม่สามารถเปิดระบบแสดงผล 3D ได้ในขณะนี้ ({engineError})</div>
           <div className="hb">
             <button
@@ -641,10 +646,11 @@ export default function App() {
       {!engineError && homeVisible && hud && (
         <div id="home">
           <div className="homeCrest">
-            <img src="./pwa-192x192.png" alt="Sky Sect" referrerPolicy="no-referrer" />
+            <img src={appIconUrl} alt="ตราสำนักเซียนลอยฟ้า" />
           </div>
-          <h1>⛩ สำนักเซียนลอยฟ้า</h1>
-          <div className="sub">รับศิษย์ ปลุกสายพลัง สุ่มสกิน พัฒนาสำนัก และรุมล่าบอสบนหมู่เกาะอสูร</div>
+          <h1>สำนักเซียนลอยฟ้า</h1>
+          <p className="sub">สร้างสำนักเหนือเมฆ · ปลุกสายพลัง · พิชิตหมู่เกาะอสูร</p>
+
           <div className="hb">
             {hud.saveExists ? (
               <>
@@ -719,7 +725,7 @@ export default function App() {
             />
           </div>
           {!isFullscreen && !isInstalled && (
-            <div className="fsHint">แตะที่ใดก็ได้บนหน้าจอเพื่อเข้าสู่โหมดเต็มจอ</div>
+            <div className="fsHint">แตะที่หน้าจอเพื่อเข้าสู่โหมดเต็มจอ</div>
           )}
         </div>
       )}
@@ -747,17 +753,24 @@ export default function App() {
               </span>
               <span className="r" title={`ไม้ ${hud.wood}/${hud.capR}`}>
                 🪵 <b>{hud.wood}</b>
+                <span className="cap">/{hud.capR}</span>
               </span>
               <span className="s" title={`หิน ${hud.stone}/${hud.capR}`}>
                 🪨 <b>{hud.stone}</b>
+                <span className="cap">/{hud.capR}</span>
               </span>
               <span className="d" title={`ดิน ${hud.dirt}/${hud.capR}`}>
                 🟤 <b>{hud.dirt}</b>
+                <span className="cap">/{hud.capR}</span>
               </span>
               <span className="w" title={`น้ำ ${hud.water}/${hud.capR}`}>
                 💧 <b>{hud.water}</b>
+                <span className="cap">/{hud.capR}</span>
               </span>
-              <span className="e" title="หินวิญญาณ">
+              <span className="f" title="เสบียงอาหาร">
+                🌾 <b>{hud.food}</b>
+              </span>
+              <span className="e" title="แก่นอสูร">
                 🔮 <b>{Math.floor(engine?.sect.st.es ?? 0)}</b>
               </span>
             </div>
@@ -771,6 +784,8 @@ export default function App() {
                 aria-label="บันทึกเนื้อเรื่องสำนัก"
                 onClick={() => {
                   engine?.markStoriesRead();
+                  const count = engine?.getUnlockedStoryKeys().length ?? 0;
+                  setStoryPage(Math.max(0, count - 1));
                   openModal({ type: 'story' });
                 }}
               >
@@ -844,7 +859,7 @@ export default function App() {
                               <button
                                 type="button"
                                 className={`chSortBtn${combatSort.col === 'name' ? ' isActive' : ''}`}
-                                title="กดเพื่อเรียงตามชื่อศิษย์"
+                                title="เรียงตามชื่อศิษย์"
                                 onClick={() => handleCombatSort('name')}
                               >
                                 <span>ศิษย์</span>
@@ -868,7 +883,7 @@ export default function App() {
                               <button
                                 type="button"
                                 className={`chSortBtn${combatSort.col === 'isl' ? ' isActive' : ''}`}
-                                title="กดเพื่อเรียงตามเกาะ / สถานะ"
+                                title="เรียงตามสถานะ / เกาะ"
                                 onClick={() => handleCombatSort('isl')}
                               >
                                 <span>เกาะ</span>
@@ -892,7 +907,7 @@ export default function App() {
                               <button
                                 type="button"
                                 className={`chSortBtn${combatSort.col === 'dmg' ? ' isActive' : ''}`}
-                                title="ทำดาเมจรวม · กดเพื่อเรียง"
+                                title="เรียงตามดาเมจรวม"
                                 onClick={() => handleCombatSort('dmg')}
                               >
                                 {combatSort.col === 'dmg' && (
@@ -916,7 +931,7 @@ export default function App() {
                               <button
                                 type="button"
                                 className={`chSortBtn${combatSort.col === 'taken' ? ' isActive' : ''}`}
-                                title="รับดาเมจรวม · กดเพื่อเรียง"
+                                title="เรียงตามดาเมจที่ได้รับ"
                                 onClick={() => handleCombatSort('taken')}
                               >
                                 {combatSort.col === 'taken' && (
@@ -940,7 +955,7 @@ export default function App() {
                               <button
                                 type="button"
                                 className={`chSortBtn${combatSort.col === 'heal' ? ' isActive' : ''}`}
-                                title="รักษารวม · กดเพื่อเรียง"
+                                title="เรียงตามการรักษา"
                                 onClick={() => handleCombatSort('heal')}
                               >
                                 {combatSort.col === 'heal' && (
@@ -962,7 +977,7 @@ export default function App() {
                               className={`combatHudRow${r.isFollowed ? ' isFollowed' : ''}${
                                 r.st === 'raid' ? ' isRaid' : ''
                               }${r.ko ? ' isKo' : ''}`}
-                              title="กดเพื่อล็อกกล้องติดตามศิษย์คนนี้ (กด ✕ ที่แถบด้านล่างเพื่อเลิกติดตาม)"
+                              title="แตะเพื่อติดตามกล้องศิษย์คนนี้"
                               onClick={() => engine?.toggleFollowDisciple(r.vsIdx)}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' || e.key === ' ') {
@@ -973,11 +988,7 @@ export default function App() {
                             >
                               <td className="chColName">
                                 <div className="chPersonCell">
-                                  <span
-                                    className="chPortrait"
-                                    style={{ borderColor: r.color }}
-                                    title={`${r.name} · Lv.${r.lv} · พลังรบ ${Math.round(r.cp).toLocaleString('en')}`}
-                                  >
+                                  <span className="chPortrait" style={{ borderColor: r.color }}>
                                     <CharacterPortrait
                                       kind="disciple"
                                       disciple={engine?.world.vs[r.vsIdx]?.sx}
@@ -1003,18 +1014,13 @@ export default function App() {
                                         </span>
                                       )}
                                     </span>
-                                    <span
-                                      className="chMetaLine"
-                                      title={`HP ${r.hpPct}% · ระดับ Lv.${r.lv} · พลังรบ ${Math.round(r.cp).toLocaleString('en')}${
-                                        r.st === 'heal' && r.healRemSec != null && r.healRemSec > 0
-                                          ? ` · ฟื้นฟูเหลือ ${fmtShortHealTime(r.healRemSec)}`
-                                          : ''
-                                      }`}
-                                    >
+                                    <span className="chMetaLine">
                                       <span className="chLvTag">Lv.{r.lv}</span>
-                                      <span className="chCpTag">💥{fmtShortPower(r.cp)}</span>
+                                      <span className="chCpTag">⚔️{fmtShortPower(r.cp)}</span>
                                       {r.st === 'heal' && r.healRemSec != null && r.healRemSec > 0 && (
-                                        <span className="chHealTime">⏱{fmtShortHealTime(r.healRemSec)}</span>
+                                        <span className="chHealTime">
+                                          💚{fmtShortHealTime(r.healRemSec)}
+                                        </span>
                                       )}
                                     </span>
                                   </div>
@@ -1840,9 +1846,9 @@ export default function App() {
               onClick={() => openModal({ type: 'buildings' })}
             >
               <span className="ic">🏗</span>
-              <span>ตึกสำนัก</span>
+              <span>ตึก</span>
               <span className="co">
-                รวม Lv.{[4, 35, 36, 37, 38, 39].reduce((sum, bt) => sum + (engine?.sect.BL(bt) ?? 0), 0)}
+                Lv.{[4, 35, 36, 37, 38, 39].reduce((sum, bt) => sum + (engine?.sect.BL(bt) ?? 0), 0)}
               </span>
             </button>
 
@@ -1909,35 +1915,40 @@ export default function App() {
       {/* How to Play Modal */}
       {modal?.type === 'howToPlay' && (
         <div className="ov" onClick={() => closeModal(true)}>
-          <div className="card cardCompact cardHowTo" onClick={(e) => e.stopPropagation()}>
-            <div className="cardHead">
-              <h2>❓ คู่มือเจ้าสำนัก</h2>
-              <div className="cardSubMeta">สรุปวิธีควบคุมและระบบหลักของสำนักเซียนลอยฟ้า</div>
+          <div className="card cardSteady cardHowTo" onClick={(e) => e.stopPropagation()}>
+            <div className="cardHead hasCloseBtn">
+              <div className="cardHeadMain">
+                <h2>คู่มือเล่นด่วน</h2>
+                <div className="cardSubMeta">เข้าใจระบบหลักของสำนักเซียนภายใน 1 นาที</div>
+              </div>
+              <button type="button" className="modalCloseX" aria-label="ปิด" onClick={() => closeModal(true)}>
+                ✕
+              </button>
             </div>
             <div className="cardBody">
               <div className="howToGrid">
                 <div className="howToItem">
-                  <div className="howToTitle">1. บังคับกล้อง 3D &amp; ติดตาม</div>
+                  <div className="howToTitle">1. ควบคุมกล้อง &amp; ติดตามศิษย์</div>
                   <p className="howToText">
-                    กด <b>✋ / 🔄</b> มุมขวาล่างเพื่อสลับลากย้ายหรือหมุนกล้อง ถ่างนิ้ว/หมุนลูกกลิ้งเพื่อซูม และแตะตัวละครเพื่อติดตามหรือเปิดดูข้อมูลได้ทันที
+                    ลากนิ้วเพื่อย้ายหรือหมุนกล้อง ถ่างนิ้ว/หมุนลูกกลิ้งเพื่อซูม และแตะตัวละครเพื่อติดตาม
                   </p>
                 </div>
                 <div className="howToItem">
-                  <div className="howToTitle">2. ศิษย์เอก &amp; 6 สายพลัง</div>
+                  <div className="howToTitle">2. รับศิษย์ &amp; ปลุก 6 สายพลัง</div>
                   <p className="howToText">
-                    ช่วง <b>Lv.1–9</b> ศิษย์ฝึกหัดช่วยตัดไม้ ขุดหิน ตักน้ำ และสร้างตึก เมื่อถึง <b>Lv.10</b> จะปลุก 1 ใน 6 สายพลัง (กระบี่ กายา ธาตุ โอสถ ค่ายกล และสายช่าง)
+                    Lv.1–9 ช่วยเก็บทรัพยากรและสร้างตึก เมื่อถึง Lv.10 จะปลุกสายพลังเพื่อออกล่าบอส
                   </p>
                 </div>
                 <div className="howToItem">
-                  <div className="howToTitle">3. ดรอปชุดอัตโนมัติ &amp; สุ่มสกิน</div>
+                  <div className="howToTitle">3. อาวุธอัตโนมัติ &amp; สุ่มสกิน</div>
                   <p className="howToText">
-                    ศิษย์ดรอปและใส่อาวุธ-เกราะที่แกร่งกว่าให้อัตโนมัติ (ของเก่าขายเป็น 🪙) ส่วนเมนู <b>🎨 สกิน</b> ใช้ดูพรีวิวเต็มตัว ใส่สกินแยกสาย และสุ่มสกินใหม่ได้ครบในหน้าเดียว
+                    ศิษย์สวมใส่อุปกรณ์ที่ดีกว่าให้อัตโนมัติ ส่วนเมนูสกินใช้เปลี่ยนชุดและรับบัฟทั้งสาย
                   </p>
                 </div>
                 <div className="howToItem">
                   <div className="howToTitle">4. หมู่เกาะอสูร &amp; เกาะนิรันดร์</div>
                   <p className="howToText">
-                    ปราบบอสเพื่อเปิดเกาะอสูรใหม่ หรือจัดทัพ 5 ศิษย์ขึ้นประลองสด 3D บน <b>🏝️ เกาะนิรันดร์</b> รับพรฟ้า บารมีถาวรทั้งสำนัก และอาวุธพิเศษทุก 10 ด่าน
+                    ปราบบอสเพื่อเปิดเกาะใหม่ และจัดทัพ 5 ศิษย์ขึ้นประลองเกาะนิรันดร์รับบารมีถาวร
                   </p>
                 </div>
               </div>
@@ -1951,52 +1962,78 @@ export default function App() {
         </div>
       )}
 
-      {/* Story Chronicle Modal — renders only unlocked chapters reached so far */}
+      {/* Story Chronicle Modal — single paginated unlocked chapter, zero scroll */}
       {engine && modal?.type === 'story' && (() => {
         const unlockedKeys = engine.getUnlockedStoryKeys();
+        const totalChapters = unlockedKeys.length;
+        const safePage = totalChapters > 0 ? Math.max(0, Math.min(storyPage, totalChapters - 1)) : 0;
+        const currentKey = unlockedKeys[safePage];
+        const entry = currentKey ? STORY[currentKey] : null;
         return (
           <div className="ov" onClick={() => closeModal(false)}>
-            <div className="card cardCompact cardStory" onClick={(e) => e.stopPropagation()}>
-              <div className="cardHead storyHead">
-                <h2>📜 บันทึกเนื้อเรื่องสำนัก</h2>
-                <div className="cardSubMeta">
-                  บันทึกเรื่องราวที่เดินทางมาถึงแล้ว {unlockedKeys.length} บท
+            <div className="card cardSteady cardStory" onClick={(e) => e.stopPropagation()}>
+              <div className="cardHead storyHead hasCloseBtn">
+                <div className="cardHeadMain">
+                  <h2>บันทึกเนื้อเรื่องสำนัก</h2>
+                  <div className="cardSubMeta">
+                    {totalChapters > 0
+                      ? `บทที่ ${safePage + 1} จาก ${totalChapters} · ปลดล็อคแล้ว ${totalChapters} บท`
+                      : 'ยังไม่มีบันทึกเนื้อเรื่อง'}
+                  </div>
                 </div>
+                <button type="button" className="modalCloseX" aria-label="ปิด" onClick={() => closeModal(false)}>
+                  ✕
+                </button>
               </div>
               <div className="cardBody storyBody">
-                {unlockedKeys.length === 0 ? (
+                {!entry ? (
                   <div className="storyScrollPanel">
                     <div className="storyProse">
                       <p>ยังไม่มีบันทึกเนื้อเรื่องในตอนนี้</p>
                     </div>
                   </div>
                 ) : (
-                  <div className="storyChronicleList">
-                    {unlockedKeys.map((key) => {
-                      const entry = STORY[key];
-                      if (!entry) return null;
-                      return (
-                        <article key={key} className="storyScrollPanel">
-                          <div className="storyKicker">{entry.chapter}</div>
-                          <h3 className="storyChapterTitle">{entry.title}</h3>
-                          <div className="storyProse">
-                            {entry.paragraphs.map((para, idx) => (
-                              <p key={idx}>{para}</p>
-                            ))}
-                          </div>
-                          {entry.objective && (
-                            <div className="storyObjective">
-                              <span className="storyObjectiveLabel">เป้าหมาย</span>
-                              <span className="storyObjectiveText">{entry.objective}</span>
-                            </div>
-                          )}
-                        </article>
-                      );
-                    })}
-                  </div>
+                  <article key={currentKey} className="storyScrollPanel">
+                    <div className="storyKicker">{entry.chapter}</div>
+                    <h3 className="storyChapterTitle">{entry.title}</h3>
+                    <div className="storyProse">
+                      {entry.paragraphs.map((para, idx) => (
+                        <p key={idx}>{para}</p>
+                      ))}
+                    </div>
+                    {entry.objective && (
+                      <div className="storyObjective">
+                        <span className="storyObjectiveLabel">เป้าหมาย</span>
+                        <span className="storyObjectiveText">{entry.objective}</span>
+                      </div>
+                    )}
+                  </article>
                 )}
               </div>
               <div className="cardFoot storyFoot">
+                {totalChapters > 1 && (
+                  <div className="storyPager">
+                    <button
+                      type="button"
+                      className="btn sec sm storyPagerBtn"
+                      disabled={safePage <= 0}
+                      onClick={() => setStoryPage(Math.max(0, safePage - 1))}
+                    >
+                      ◀ ก่อนหน้า
+                    </button>
+                    <span className="storyPagerStat">
+                      {safePage + 1}/{totalChapters}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn sec sm storyPagerBtn"
+                      disabled={safePage >= totalChapters - 1}
+                      onClick={() => setStoryPage(Math.min(totalChapters - 1, safePage + 1))}
+                    >
+                      ถัดไป ▶
+                    </button>
+                  </div>
+                )}
                 <button
                   type="button"
                   className="btn storyActionBtn"
@@ -2013,16 +2050,21 @@ export default function App() {
       {/* Victory Modal */}
       {modal?.type === 'victory' && (
         <div className="ov">
-          <div className="card cardCompact" onClick={(e) => e.stopPropagation()}>
-            <div className="cardHead">
-              <h1>🌟 นครลอยฟ้าเกรียงไกร!</h1>
+          <div className="card cardSteady cardVictory" onClick={(e) => e.stopPropagation()}>
+            <div className="cardHead hasCloseBtn">
+              <div className="cardHeadMain">
+                <h1>นครลอยฟ้าเกรียงไกร</h1>
+              </div>
+              <button type="button" className="modalCloseX" aria-label="ปิด" onClick={() => closeModal(true)}>
+                ✕
+              </button>
             </div>
             <div className="cardBody">
               <div className="storyScrollPanel">
                 <div className="storyProse">
                   <p>
                     ท่านและศิษย์เอกได้พิชิตภารกิจหลักทั้งหมด และสร้างสำนักเซียนลอยฟ้าให้รุ่งเรืองเหนือหมู่เมฆแล้ว
-                    (ยังสามารถเล่นต่อ จุติโลกอสูร และสะสมยุทธภัณฑ์ระดับเซียนต่อได้!)
+                    สามารถเล่นต่อ จุติโลกอสูร และสะสมยุทธภัณฑ์ระดับเซียนต่อได้
                   </p>
                 </div>
               </div>

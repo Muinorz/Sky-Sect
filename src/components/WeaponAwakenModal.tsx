@@ -243,36 +243,38 @@ export function WeaponAwakenModal({ data, onClose }: WeaponAwakenModalProps) {
           </div>
         </div>
 
-        {/* Result Details (shown clearly on Awakened phase, shrouded before) */}
-        {phase === 'awakened' ? (
-          <div className="awakenResultBox">
-            <div className="awakenResultTop">
-              <b style={{ color: rarColor }}>{item.name}</b>
-              <span className="awakenPowBadge" style={{ color: rarColor }}>
-                [{GEAR_RARITY_NAME[item.rarity]}] · 💠 {score.toLocaleString('en')}
-                {diff > 0 ? ` (▲ +${diff})` : ''}
-              </span>
+        {/* Result Details (fixed-height slot prevents modal height shift on awaken) */}
+        <div className="awakenResultSlot">
+          {phase === 'awakened' ? (
+            <div className="awakenResultBox">
+              <div className="awakenResultTop">
+                <b style={{ color: rarColor }}>{item.name}</b>
+                <span className="awakenPowBadge" style={{ color: rarColor }}>
+                  [{GEAR_RARITY_NAME[item.rarity]}] · 💠 {score.toLocaleString('en')}
+                  {diff > 0 ? ` (▲ +${diff})` : ''}
+                </span>
+              </div>
+              <div className="awakenResultMeta">
+                {elDef ? `ธาตุ${elDef.name} (${elDef.bonusText})` : 'ศาสตราประจำสาย'}
+                {atkProfile ? ` · ${atkProfile.label} (ชาร์จ ${getWeaponChargeThreshold(disciple.ln)} ที)` : ''}
+                {` · Lv.${item.lv}`}
+              </div>
+              <div className="awakenResultStats">
+                {formatGearStats(item.stats)}
+                {atkProfile
+                  ? ` · ตีปกติ: ${atkProfile.normalDesc} · ${atkProfile.specialAttack.icon} ${atkProfile.specialAttack.name}: ${atkProfile.specialAttack.desc}`
+                  : ''}
+              </div>
+              <div className="awakenUpgradeHint">
+                🔒 ศาสตรามีเลเวลคงที่ — สวมใส่ทันทีหรือล่ามอนสเตอร์/สุ่มหาชิ้นที่แกร่งกว่าได้ตลอดเวลา
+              </div>
             </div>
-            <div className="awakenResultMeta">
-              {elDef ? `ธาตุ${elDef.name} (${elDef.bonusText})` : 'ศาสตราประจำสาย'}
-              {atkProfile ? ` · ${atkProfile.label} (ชาร์จ ${getWeaponChargeThreshold(disciple.ln)} ที)` : ''}
-              {` · Lv.${item.lv}`}
+          ) : (
+            <div className="awakenChantBar">
+              <span>แตะที่พิธีกรรมเพื่อปลดผนึกทันที</span>
             </div>
-            <div className="awakenResultStats">
-              {formatGearStats(item.stats)}
-              {atkProfile
-                ? ` · ตีปกติ: ${atkProfile.normalDesc} · ${atkProfile.specialAttack.icon} ${atkProfile.specialAttack.name}: ${atkProfile.specialAttack.desc}`
-                : ''}
-            </div>
-            <div className="awakenUpgradeHint">
-              🔒 ศาสตรามีเลเวลคงที่ — สวมใส่ทันทีหรือล่ามอนสเตอร์/สุ่มหาชิ้นที่แกร่งกว่าได้ตลอดเวลา
-            </div>
-          </div>
-        ) : (
-          <div className="awakenChantBar">
-            <span>แตะที่พิธีกรรมเพื่อปลดผนึกทันที</span>
-          </div>
-        )}
+          )}
+        </div>
 
         <div className="awakenFoot">
           {phase === 'awakened' ? (

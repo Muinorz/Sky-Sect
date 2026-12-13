@@ -32,10 +32,21 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
   const checkpoints = getTowerCheckpoints(tw.bestFloor);
   const [selectedStartFloor, setSelectedStartFloor] = useState<number>(maxFrontier);
   const [squadPage, setSquadPage] = useState(0);
+  const [squadPageSize, setSquadPageSize] = useState(() =>
+    typeof window !== 'undefined' ? (window.innerWidth <= 640 ? 6 : 8) : 8
+  );
 
   useEffect(() => {
     const id = window.setInterval(() => setTick((t) => t + 1), 150);
     return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const onResize = () => {
+      setSquadPageSize(window.innerWidth <= 640 ? 6 : 8);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
   }, []);
 
   useEffect(() => {
@@ -90,18 +101,34 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
                   onRefresh();
                 }}
               >
-                {tw.autoClimb ? '🔄 ลุยต่อเนื่อง: เปิด' : '⏸️ ทีละด่าน'}
+                {tw.autoClimb ? '🔄 ต่อเนื่อง: เปิด' : '⏸️ ทีละด่าน'}
               </button>
               <button
                 type="button"
                 className="towerToggleBtn"
-                title="เลื่อนกล้องไปชมลานประลองสี่เหลี่ยม 3D บนเกาะนิรันดร์"
+                title="ชมลานประลอง 3D"
                 onClick={() => {
                   engine.focusTowerIsland();
                   onClose();
                 }}
               >
-                👁️ ชมลาน 3D
+                👁️ ลาน 3D
+              </button>
+              <button
+                type="button"
+                className="modalCloseX"
+                aria-label="ปิดหน้าต่าง"
+                onClick={() => {
+                  if (run.phase === 'idle') {
+                    engine.setTowerManualHold(false);
+                  } else if (run.phase === 'summary') {
+                    engine.setTowerManualHold(false);
+                    engine.resetTowerRunToIdle();
+                  }
+                  onClose();
+                }}
+              >
+                ✕
               </button>
             </div>
           </div>
@@ -146,7 +173,7 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
                   <div className="towerCheckpointRow">
                     <span className="towerCpLabel">จุดเริ่มต้น:</span>
                     <div className="towerCheckpointBtns">
-                      {checkpoints.slice(-6).map((cpFloor) => (
+                      {checkpoints.slice(-4).map((cpFloor) => (
                         <button
                           key={cpFloor}
                           type="button"
@@ -171,7 +198,7 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
                       🎁 โบนัสสถิติใหม่: +{fmtNum(floorCfg.firstClearBonus.gems)}🪙 +
                       {floorCfg.firstClearBonus.es}🔮
                       {floorCfg.firstClearBonus.sealedRarity
-                        ? ` + อาวุธพิเศษ${floorCfg.firstClearBonus.sealedRarity >= 3 ? 'ระดับเซียน' : 'หายาก'} (สวมอัตโนมัติ)`
+                        ? ` + อาวุธพิเศษ${floorCfg.firstClearBonus.sealedRarity >= 3 ? 'ระดับเซียน' : 'หายาก'}`
                         : ''}
                     </span>
                   )}
@@ -180,7 +207,6 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
 
               {/* Squad Picker */}
               {(() => {
-                const squadPageSize = 12;
                 const totalSquadPages = Math.max(1, Math.ceil(disciples.length / squadPageSize));
                 const safeSquadPage = Math.min(squadPage, totalSquadPages - 1);
                 const visibleDisciples = disciples.slice(
@@ -224,7 +250,7 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
 
                     {disciples.length === 0 ? (
                       <div className="towerEmptyNotice">
-                        ยังไม่มีศิษย์ในสำนัก — เมื่อรับศิษย์เข้าสำนักแล้ว ระบบจะรวมทีมและส่งลงเกาะนิรันดร์ให้อัตโนมัติทันที
+                        ยังไม่มีศิษย์ในสำนัก — รับศิษย์เข้าสำนักเพื่อจัดทีมลงประลอง
                       </div>
                     ) : (
                       <div className="towerSquadGrid isFour">
@@ -308,62 +334,27 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
                   />
                 </div>
 
-                {activeBlessings.length > 0 && (
-                  <div className="towerBlessingBar">
-                    {activeBlessings.map((bid) => {
+                <div className="towerBlessingBar">
+                  {activeBlessings.length > 0 ? (
+                    activeBlessings.map((bid) => {
                       const def = TOWER_BLESSINGS[bid];
                       return (
                         <span key={bid} className="towerBlessingTag" title={def.desc}>
                           {def.icon} {def.name} ×{run.blessings[bid]}
                         </span>
                       );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Roguelite Blessing Choice */}
-              {run.phase === 'blessing' && (
-                <div className="cardSection towerBlessingPickBox">
-                  <div className="cardSecHead">
-                    <span>🌟 เลือกพรเกาะนิรันดร์ (เสริมพลังตลอดรอบนี้)</span>
-                    {tw.autoClimb && (
-                      <span className="cardSecMeta">
-                        เลือกอัตโนมัติใน {Math.max(1, Math.ceil(run.autoPickTimer))} วิ
-                      </span>
-                    )}
-                  </div>
-                  <div className="towerBlessingGrid">
-                    {run.blessingChoices.map((bid: EndlessTowerBlessingId) => {
-                      const def = TOWER_BLESSINGS[bid];
-                      const curLv = run.blessings[bid] || 0;
-                      return (
-                        <button
-                          key={bid}
-                          type="button"
-                          className="towerBlessingCard"
-                          onClick={() => {
-                            engine.chooseTowerBlessing(bid);
-                            onRefresh();
-                          }}
-                        >
-                          <div className="towerBlessingIc">{def.icon}</div>
-                          <div className="towerBlessingName">
-                            {def.name} <small>Lv.{curLv + 1}</small>
-                          </div>
-                          <div className="towerBlessingDesc">{def.desc}</div>
-                        </button>
-                      );
-                    })}
-                  </div>
+                    })
+                  ) : (
+                    <span className="towerBlessingEmpty">✨ ชนะด่านเพื่อสุ่มรับพรเกาะนิรันดร์</span>
+                  )}
                 </div>
-              )}
+              </div>
 
               {/* Enemies & Party Split */}
               <div className="towerArenaSplit">
                 <div className="cardSection towerSidePanel">
                   <div className="cardSecHead">
-                    <span>👹 ศัตรูบนลานสี่เหลี่ยม ({run.enemies.filter((e) => e.hp > 0).length}/{run.enemies.length})</span>
+                    <span>👹 ศัตรู ({run.enemies.filter((e) => e.hp > 0).length}/{run.enemies.length})</span>
                   </div>
                   <div className="towerUnitList">
                     {run.enemies.map((e) => {
@@ -378,7 +369,7 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
                               {e.icon} {e.name}
                             </span>
                             <span className="towerUnitHp">
-                              {e.hp > 0 ? `${fmtNum(e.hp)}/${fmtNum(e.maxHp)}` : 'พ่ายแล้ว'}
+                              {e.hp > 0 ? `${fmtNum(e.hp)}/${fmtNum(e.maxHp)}` : 'พ่าย'}
                             </span>
                           </div>
                           <div className="towerHpTrack isEnemy">
@@ -392,7 +383,7 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
 
                 <div className="cardSection towerSidePanel">
                   <div className="cardSecHead">
-                    <span>⚔️ ทัพศิษย์ ({run.party.filter((p) => !p.ko).length}/{run.party.length})</span>
+                    <span>⚔️ ทัพเรา ({run.party.filter((p) => !p.ko).length}/{run.party.length})</span>
                     <span className="cardSecMeta">🪙 +{fmtNum(run.loot.gems)}</span>
                   </div>
                   <div className="towerUnitList">
@@ -407,7 +398,7 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
                               {p.teamAtkBuffT > 0 ? ' 🔥' : ''}
                             </span>
                             <span className="towerUnitHp">
-                              {p.ko ? 'หมดสติ' : `${fmtNum(p.hp)}/${fmtNum(p.maxHp)}`}
+                              {p.ko ? 'KO' : `${fmtNum(p.hp)}/${fmtNum(p.maxHp)}`}
                             </span>
                           </div>
                           <div className="towerHpTrack">
@@ -417,9 +408,9 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
                             />
                           </div>
                           <div className="towerUnitMetrics">
-                            <span>⚔️ {fmtNum(p.dmgDealt)}</span>
-                            {p.healDone > 0 && <span>💚 {fmtNum(p.healDone)}</span>}
-                            <span>⚡ {p.chargeCur}/{p.chargeMax}</span>
+                            <span>⚔️{fmtNum(p.dmgDealt)}</span>
+                            {p.healDone > 0 && <span>💚{fmtNum(p.healDone)}</span>}
+                            <span>⚡{p.chargeCur}/{p.chargeMax}</span>
                           </div>
                         </div>
                       );
@@ -428,14 +419,55 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
                 </div>
               </div>
 
-              {/* Combat Feed */}
-              {run.logs.length > 0 && (
-                <div className="towerLogBox">
-                  {run.logs.slice(0, 4).map((entry) => (
+              {/* Combat Feed (fixed height slot so logs never shift layout) */}
+              <div className="towerLogBox">
+                {run.logs.length > 0 ? (
+                  run.logs.slice(0, 2).map((entry) => (
                     <div key={entry.id} className={`towerLogLine is-${entry.tone}`}>
                       {entry.text}
                     </div>
-                  ))}
+                  ))
+                ) : (
+                  <div className="towerLogLine">⚔️ กำลังเปิดฉากประลองบนลานสี่เหลี่ยม...</div>
+                )}
+              </div>
+
+              {/* Roguelite Blessing Choice Overlay (floats over battle without shifting) */}
+              {run.phase === 'blessing' && (
+                <div className="detailInspectBackdrop">
+                  <div className="detailInspectSheet towerBlessingSheet" onClick={(e) => e.stopPropagation()}>
+                    <div className="detailInspectHead">
+                      <b>🌟 เลือกพรเกาะนิรันดร์</b>
+                      {tw.autoClimb && (
+                        <span className="cardSecMeta">
+                          อัตโนมัติใน {Math.max(1, Math.ceil(run.autoPickTimer))} วิ
+                        </span>
+                      )}
+                    </div>
+                    <div className="towerBlessingGrid">
+                      {run.blessingChoices.map((bid: EndlessTowerBlessingId) => {
+                        const def = TOWER_BLESSINGS[bid];
+                        const curLv = run.blessings[bid] || 0;
+                        return (
+                          <button
+                            key={bid}
+                            type="button"
+                            className="towerBlessingCard"
+                            onClick={() => {
+                              engine.chooseTowerBlessing(bid);
+                              onRefresh();
+                            }}
+                          >
+                            <div className="towerBlessingIc">{def.icon}</div>
+                            <div className="towerBlessingName">
+                              {def.name} <small>Lv.{curLv + 1}</small>
+                            </div>
+                            <div className="towerBlessingDesc">{def.desc}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
             </>

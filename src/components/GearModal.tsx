@@ -52,12 +52,12 @@ const SKIN_BONUS_ICON_META: {
   label: string;
   desc: string;
 }[] = [
-  { key: 'atkPct', icon: '⚔️', label: 'โจมตี', desc: 'เพิ่มพลังโจมตีพื้นฐานให้ศิษย์ทุกคนในสายนี้' },
-  { key: 'hpPct', icon: '❤️', label: 'พลังชีวิต', desc: 'เพิ่ม HP สูงสุดให้ศิษย์ทุกคนในสายนี้' },
-  { key: 'defPct', icon: '🛡️', label: 'ป้องกัน', desc: 'เพิ่มพลังป้องกันและความอึดให้ศิษย์ทุกคนในสายนี้' },
-  { key: 'qiPct', icon: '💫', label: 'พลังปราณ', desc: 'เพิ่มพลังปราณและความแรงสกิลในสายนี้' },
-  { key: 'mechPct', icon: '🏹', label: 'ค่ายกล', desc: 'เพิ่มพลังค่ายกลและระยะไกลให้สายนี้' },
-  { key: 'spdPct', icon: '💨', label: 'ความเร็ว', desc: 'เพิ่มความเร็วเคลื่อนที่ให้ศิษย์ทุกคนในสายนี้' },
+  { key: 'atkPct', icon: '⚔️', label: 'โจมตี', desc: 'เพิ่มโจมตีพื้นฐานทั้งสาย' },
+  { key: 'hpPct', icon: '❤️', label: 'ชีวิต', desc: 'เพิ่ม HP สูงสุดทั้งสาย' },
+  { key: 'defPct', icon: '🛡️', label: 'ป้องกัน', desc: 'เพิ่มพลังป้องกันทั้งสาย' },
+  { key: 'qiPct', icon: '💫', label: 'ปราณ', desc: 'เพิ่มปราณและสกิลทั้งสาย' },
+  { key: 'mechPct', icon: '🏹', label: 'ค่ายกล', desc: 'เพิ่มค่ายกลและยิงไกล' },
+  { key: 'spdPct', icon: '💨', label: 'เร็ว', desc: 'เพิ่มความเร็ววิ่งทั้งสาย' },
 ];
 
 function SkinCauldronSvg({
@@ -301,6 +301,10 @@ export function GearModal({
   const [recentPull, setRecentPull] = useState<SkinPullResultItem[]>([]);
   const [showResultModal, setShowResultModal] = useState(false);
   const [focusedResultIdx, setFocusedResultIdx] = useState<number>(0);
+  const [resultPage, setResultPage] = useState(0);
+  const [isCompactViewport, setIsCompactViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 780 : false
+  );
   const [forgePhase, setForgePhase] = useState<'idle' | 'channel' | 'burst'>('idle');
   const [forgeMode, setForgeMode] = useState<SkinPullMode | null>(null);
   const [revealSeq, setRevealSeq] = useState(0);
@@ -313,6 +317,7 @@ export function GearModal({
   useEffect(() => {
     const onResize = () => {
       setGalleryPageSize(window.innerWidth <= 520 ? 4 : window.innerWidth <= 760 ? 6 : 8);
+      setIsCompactViewport(window.innerWidth <= 780);
     };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
@@ -381,6 +386,7 @@ export function GearModal({
       });
       setRecentPull(res);
       setFocusedResultIdx(bestIdx);
+      setResultPage(isCompactViewport ? Math.floor(bestIdx / 4) : 0);
       setShowResultModal(true);
       setRevealSeq((s) => s + 1);
       onRefresh();
@@ -522,7 +528,6 @@ export function GearModal({
   };
 
   const renderSkinInspectorBox = (entry: NonNullable<typeof selectedEntry>) => {
-    if (!skinInspector) return null;
     const lnInfo = LN[entry.ln] ?? LN[0];
     const rc = SKIN_RARITY_COLOR[entry.rarity];
     const itemRates = getSkinBonusForItem(entry.kind, entry.rarity);
@@ -531,82 +536,55 @@ export function GearModal({
     const partnerDef = entry.kind === 'char' ? activeWpnPartner : activeCharPartner;
     const lineageBonus = getLineageEquippedSkinBonus(skins, entry.ln);
     const lineageChips = formatSkinBonusChips(lineageBonus.totalRates);
+    const isDefault = skinInspector == null || skinInspector.kind === 'desc';
 
-    const closeBtn = (
-      <button
-        type="button"
-        className="galleryInspectorClose"
-        aria-label="ปิดคำอธิบาย"
-        onClick={() => setSkinInspector(null)}
-      >
-        ✕
-      </button>
-    );
-
-    if (skinInspector.kind === 'stat') {
+    if (!isDefault && skinInspector.kind === 'stat') {
       const meta = SKIN_BONUS_ICON_META.find((m) => m.key === skinInspector.key) ?? SKIN_BONUS_ICON_META[0];
       const pct = Math.round((itemRates[meta.key] || 0) * 100);
       return (
-        <div className="galleryInspectorPop isFloatPop" style={pct > 0 ? { borderColor: rc } : undefined}>
-          <div className="galleryInspectorHead">
-            <span className="galleryInspectorTitle">
-              {meta.icon} โบนัส{meta.label}
-            </span>
-            <div className="galleryInspectorRight">
-              <span className={`galleryInspectorVal${pct > 0 ? ' isSkinBonus' : ''}`}>
-                {pct > 0 ? `+${pct}%` : 'ไม่มีโบนัส'}
-              </span>
-              {closeBtn}
-            </div>
+        <div className="cleanInspectBox" style={pct > 0 ? { borderColor: rc } : undefined}>
+          <div className="cleanInspectTop">
+            <span>{meta.icon} โบนัส{meta.label}</span>
+            <b style={pct > 0 ? { color: rc } : undefined}>{pct > 0 ? `+${pct}%` : '0%'}</b>
           </div>
-          <div className="galleryInspectorDesc">
+          <div className="cleanInspectSub">
             {pct > 0
               ? `${meta.desc} (${SKIN_RARITY_NAME[entry.rarity]})`
-              : `${meta.desc} · สกินระดับดั้งเดิมจะไม่เพิ่มค่าพลัง`}
+              : `${meta.desc} · ระดับดั้งเดิมไม่เพิ่มค่าพลัง`}
           </div>
         </div>
       );
     }
 
-    if (skinInspector.kind === 'partner') {
+    if (!isDefault && skinInspector.kind === 'partner') {
       const partnerColor = partnerDef ? SKIN_RARITY_COLOR[partnerDef.rarity] : undefined;
       return (
-        <div className="galleryInspectorPop isFloatPop">
-          <div className="galleryInspectorHead">
-            <span className="galleryInspectorTitle">
-              🎭 {entry.kind === 'char' ? 'อาวุธที่ถือคู่กัน' : 'ชุดที่ใส่คู่กัน'}
-            </span>
-            <div className="galleryInspectorRight">
-              <span className="galleryInspectorMeta" style={partnerColor ? { color: partnerColor } : undefined}>
-                {partnerDef ? `${partnerDef.icon} ${partnerDef.name}` : 'ค่าเริ่มต้น'}
-              </span>
-              {closeBtn}
-            </div>
+        <div className="cleanInspectBox">
+          <div className="cleanInspectTop">
+            <span>🎭 {entry.kind === 'char' ? 'อาวุธที่ถือคู่กัน' : 'ชุดที่ใส่คู่กัน'}</span>
+            <b style={partnerColor ? { color: partnerColor } : undefined}>
+              {partnerDef ? `${partnerDef.icon} ${partnerDef.name}` : 'ค่าเริ่มต้น'}
+            </b>
           </div>
-          <div className="galleryInspectorDesc">
+          <div className="cleanInspectSub">
             {partnerDef
-              ? `กำลังจับคู่แสดงผลจริงของ${lnInfo.n} (${SKIN_RARITY_NAME[partnerDef.rarity]})`
+              ? `แสดงผลร่วมกันใน${lnInfo.n} (${SKIN_RARITY_NAME[partnerDef.rarity]})`
               : 'สวมคู่กับรูปลักษณ์เริ่มต้นของสายนี้'}
           </div>
         </div>
       );
     }
 
-    if (skinInspector.kind === 'lineage') {
+    if (!isDefault && skinInspector.kind === 'lineage') {
       return (
-        <div className="galleryInspectorPop isFloatPop">
-          <div className="galleryInspectorHead">
-            <span className="galleryInspectorTitle">
-              ⚡ โบนัสรวมของ{lnInfo.n}ตอนนี้
-            </span>
-            <div className="galleryInspectorRight">
-              <span className={`galleryInspectorMeta${lineageBonus.hasBonus ? ' isOk' : ''}`}>
-                {lineageBonus.hasBonus ? 'กำลังแสดงผล' : 'ดั้งเดิม +0%'}
-              </span>
-              {closeBtn}
-            </div>
+        <div className="cleanInspectBox">
+          <div className="cleanInspectTop">
+            <span>⚡ โบนัสรวมของ{lnInfo.n}ตอนนี้</span>
+            <b style={lineageBonus.hasBonus ? { color: '#9ff2af' } : undefined}>
+              {lineageBonus.hasBonus ? 'กำลังแสดงผล' : 'ดั้งเดิม +0%'}
+            </b>
           </div>
-          <div className="galleryInspectorDesc">
+          <div className="cleanInspectSub">
             {lineageChips.length > 0
               ? lineageChips.map((c) => `${c.icon} ${c.label} +${c.pct}%`).join(' · ')
               : 'สวมใส่สกินระดับวิญญาณขึ้นไปเพื่อเพิ่มพลังให้ศิษย์ทั้งสาย'}
@@ -616,19 +594,12 @@ export function GearModal({
     }
 
     return (
-      <div className="galleryInspectorPop isFloatPop" style={{ borderColor: rc }}>
-        <div className="galleryInspectorHead">
-          <span className="galleryInspectorTitle" style={{ color: rc }}>
-            {entry.icon} {entry.name}
-          </span>
-          <div className="galleryInspectorRight">
-            <span className="galleryInspectorMeta" style={{ color: rc }}>
-              [{SKIN_RARITY_NAME[entry.rarity]}] · {lnInfo.i} {lnInfo.n}
-            </span>
-            {closeBtn}
-          </div>
+      <div className="cleanInspectBox" style={{ borderColor: rc }}>
+        <div className="cleanInspectTop">
+          <span style={{ color: rc }}>{entry.icon} {entry.name}</span>
+          <b style={{ color: rc }}>{SKIN_RARITY_NAME[entry.rarity]} · {lnInfo.i} {lnInfo.n}</b>
         </div>
-        <div className="galleryInspectorDesc">{entry.desc}</div>
+        <div className="cleanInspectSub">{entry.desc}</div>
       </div>
     );
   };
@@ -638,19 +609,18 @@ export function GearModal({
       <div className="card cardSteady cardForge isSkinGalleryModal" onClick={(e) => e.stopPropagation()}>
         <div className="cardHead forgeHead">
           <div className="forgeHeaderTop">
-            <h2>🎨 สกิน &amp; อัญเชิญรูปลักษณ์</h2>
-            <div className="forgeResBar">
-              <span>
-                🪙 <b>{gems.toLocaleString('en')}</b>
-              </span>
-              <span className="forgeDot">·</span>
-              <span>
-                🔮 <b>{ess.toLocaleString('en')}</b>
-              </span>
-              <span className="forgeDot">·</span>
-              <span>
-                🎨 <b>{colStats.unlockedTotal}/{colStats.totalAll}</b>
-              </span>
+            <h2>🎨 สกินสำนัก</h2>
+            <div className="forgeHeaderRight">
+              <div className="forgeResBar">
+                <span>🪙 <b>{gems.toLocaleString('en')}</b></span>
+                <span className="forgeDot">·</span>
+                <span>🔮 <b>{ess.toLocaleString('en')}</b></span>
+                <span className="forgeDot">·</span>
+                <span>🎨 <b>{colStats.unlockedTotal}/{colStats.totalAll}</b></span>
+              </div>
+              <button type="button" className="modalCloseX" aria-label="ปิดหน้าต่าง" onClick={onClose}>
+                ✕
+              </button>
             </div>
           </div>
 
@@ -665,7 +635,7 @@ export function GearModal({
                 setShowRates(false);
               }}
             >
-              🎨 แกลลอรี่สกิน ({colStats.unlockedTotal}/{colStats.totalAll})
+              🎨 แกลลอรี่ ({colStats.unlockedTotal}/{colStats.totalAll})
             </button>
             <button
               type="button"
@@ -740,7 +710,7 @@ export function GearModal({
                 </div>
               </div>
 
-              {/* Hero Full-Body Showcase Stage + Floating Grouped Info Panels */}
+              {/* Clean 2-Zone Skin Showcase */}
               {selectedEntry && (() => {
                 const rc = SKIN_RARITY_COLOR[selectedEntry.rarity];
                 const lnInfo = LN[selectedEntry.ln] ?? LN[0];
@@ -753,170 +723,144 @@ export function GearModal({
                 const memberCount = engine.sect.el_().filter((v) => v.sx && v.sx.ln === selectedEntry.ln).length;
 
                 return (
-                  <div className="galleryShowcase isHeroFloatStage isSkinShowcaseStage" style={{ '--rc': rc } as CSSProperties}>
-                    {/* Full-Stage Centered 3D Appearance */}
-                    <div className={`fullBodyStageHero${!selectedEntry.unlocked ? ' isLockedPreview' : ''}`}>
-                      <div className="fullBodyCloudMist" aria-hidden="true" />
-                      <div className="fullBodyAuraGlow" aria-hidden="true" />
-                      <div className="fullBodyBaguaRing" aria-hidden="true" />
-                      <div className="fullBodyPedestal" aria-hidden="true" />
-                      <SkinArtwork
-                        kind={selectedEntry.kind}
-                        skinId={selectedEntry.id}
-                        partnerSkinId={partnerSkin?.id}
-                        gender={previewGender}
-                        fullBody
-                        yawDeg={yawDeg}
-                        className="fullBodyRenderImg"
-                      />
-                    </div>
-
-                    {/* Top Floating Groups: Skin Identity (Left) + Status & Lineage Members (Right) */}
-                    <div className="floatGroupTop">
-                      <div className="floatGroupCard isIdentity">
-                        <div className="floatTitleLine">
+                  <div className="galleryStackedStage isSkinStage" style={{ '--rc': rc } as CSSProperties}>
+                    {/* Top: Unobstructed Full-Width 3D Skin Stage */}
+                    <div className="stackedStageHero">
+                      <div className="stackedHeroTopBar">
+                        <div className="cleanStageIdent">
                           <span className="floatLvBadge" style={{ color: rc, borderColor: rc }}>
                             {SKIN_RARITY_NAME[selectedEntry.rarity]}
                           </span>
                           <h3 style={{ color: rc }}>{selectedEntry.name}</h3>
+                          <span className="stackedSubInline">
+                            <span>{lnInfo.i} {lnInfo.n.replace('สาย', '')}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{selectedEntry.kind === 'char' ? 'ชุด' : 'อาวุธ'}</span>
+                          </span>
                         </div>
-                        <div className="gallerySubText">
-                          <span>{selectedEntry.kind === 'char' ? '👤 สกินชุด' : '🗡️ สกินอาวุธ'}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{lnInfo.i} {lnInfo.n}</span>
+                        <div className="stackedHeroBtns">
+                          {!selectedEntry.unlocked ? (
+                            <button
+                              type="button"
+                              className="btn sm"
+                              onClick={() => {
+                                setFocusLn(selectedEntry.ln);
+                                setTab('gacha');
+                                setShowRates(false);
+                              }}
+                            >
+                              🎲 สุ่มปลดล็อค
+                            </button>
+                          ) : selectedEntry.equipped ? (
+                            <span className="skinEquippedPill">✅ ใช้งาน ({memberCount})</span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn sm"
+                              onClick={() => {
+                                const ok =
+                                  selectedEntry.kind === 'char'
+                                    ? engine.setEquippedCharSkin(selectedEntry.ln, selectedEntry.id)
+                                    : engine.setEquippedWeaponSkin(selectedEntry.ln, selectedEntry.id);
+                                if (ok) {
+                                  onRefresh();
+                                }
+                              }}
+                            >
+                              ✨ สวมใส่
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="fullBodyRotateBtn"
+                            title="หมุนมุมมอง 3D"
+                            aria-label="หมุนมุมมองสกิน 3D"
+                            onClick={() => setYawStep((s) => (s + 1) % PREVIEW_YAWS.length)}
+                          >
+                            ↻
+                          </button>
                         </div>
                       </div>
 
-                      <div className="floatGroupCard isVitalsCard">
-                        <div className="floatCpTop">
-                          <small>ศิษย์ในสาย</small>
-                          <b>👥 {memberCount} คน</b>
-                        </div>
+                      <div className={`stackedHeroCanvas${!selectedEntry.unlocked ? ' isLockedPreview' : ''}`}>
+                        <div className="fullBodyAuraGlow" aria-hidden="true" />
+                        <div className="fullBodyPedestal" aria-hidden="true" />
+                        <SkinArtwork
+                          kind={selectedEntry.kind}
+                          skinId={selectedEntry.id}
+                          partnerSkinId={partnerSkin?.id}
+                          gender={previewGender}
+                          fullBody
+                          yawDeg={yawDeg}
+                          className="fullBodyRenderImg"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Below Image: Readable Bonus & Lineage Info */}
+                    <div className="stackedBelowInfo">
+                      <div className="stackedVitalsBar">
                         <span
-                          className={`galleryStText isStatusFloat${
-                            selectedEntry.equipped
-                              ? ' isHeal'
+                          className="stackedStatusText"
+                          style={{
+                            color: selectedEntry.equipped
+                              ? '#9ff2af'
                               : !selectedEntry.unlocked
-                              ? ' isKo'
-                              : ''
-                          }`}
+                              ? '#ffb4a8'
+                              : rc,
+                          }}
                         >
                           {selectedEntry.equipped
-                            ? '✅ กำลังใช้งาน'
+                            ? '✅ ใช้งานอยู่'
                             : selectedEntry.unlocked
-                            ? '✨ ปลดล็อคแล้ว'
-                            : '🔒 ยังไม่ปลดล็อค'}
+                            ? '🔓 ปลดล็อค'
+                            : '🔒 ล็อค'}{' '}
+                          · 👥 {memberCount} คน
                         </span>
-                      </div>
-                    </div>
-
-                    {/* Left Floating Group: Skin Details */}
-                    <div className="floatGroupSide isLeft">
-                      <div className="floatGroupCard isDock">
-                        <div className="floatGroupLabel">ข้อมูลสกิน</div>
-                        <div className="floatIconGrid isSingleCol" role="group" aria-label="ไอค่อนรายละเอียดสกิน">
+                        <div className="cleanSkinQuickRow">
                           <button
                             type="button"
-                            className={`galleryIconBtn isLineage isWide${skinInspector?.kind === 'desc' ? ' isActive' : ''}`}
-                            title="คำอธิบายสกิน"
-                            onClick={() => toggleSkinInspector({ kind: 'desc' })}
-                          >
-                            <span className="giIc">📖</span>
-                            <span className="giVal">ข้อมูล</span>
-                          </button>
-                          <button
-                            type="button"
-                            className={`galleryIconBtn isWide${skinInspector?.kind === 'partner' ? ' isActive' : ''}`}
-                            title="ดูสกินคู่ที่แสดงผลร่วมกัน"
+                            className={`cleanLineageLink${skinInspector?.kind === 'partner' ? ' isActive' : ''}`}
                             onClick={() => toggleSkinInspector({ kind: 'partner' })}
                           >
-                            <span className="giIc">{selectedEntry.kind === 'char' ? '🗡️' : '👤'}</span>
-                            <span className="giVal">คู่ใส่</span>
+                            {selectedEntry.kind === 'char' ? '🗡️ คู่กัน' : '👤 คู่กัน'}
                           </button>
                           <button
                             type="button"
-                            className={`galleryIconBtn isWide${skinInspector?.kind === 'lineage' ? ' isActive' : ''}`}
-                            title="โบนัสสกินรวมของสายนี้"
+                            className={`cleanLineageLink${skinInspector?.kind === 'lineage' ? ' isActive' : ''}`}
                             onClick={() => toggleSkinInspector({ kind: 'lineage' })}
                           >
-                            <span className="giIc">⚡</span>
-                            <span className="giVal">รวมสาย</span>
+                            ⚡ รวมสาย
+                          </button>
+                          <button
+                            type="button"
+                            className={`cleanLineageLink${skinInspector == null || skinInspector.kind === 'desc' ? ' isActive' : ''}`}
+                            onClick={() => setSkinInspector({ kind: 'desc' })}
+                          >
+                            📖 ข้อมูล
                           </button>
                         </div>
                       </div>
-                    </div>
 
-                    {/* Right Floating Group: Skin Stat Bonuses */}
-                    <div className="floatGroupSide isRight">
-                      <div className="floatGroupCard isDock">
-                        <div className="floatGroupLabel">โบนัสสกิน</div>
-                        <div className="floatIconGrid isTwoCol" role="group" aria-label="ไอค่อนโบนัสค่าพลังสกิน">
-                          {SKIN_BONUS_ICON_META.map((meta) => {
-                            const pct = Math.round((itemRates[meta.key] || 0) * 100);
-                            const active = skinInspector?.kind === 'stat' && skinInspector.key === meta.key;
-                            return (
-                              <button
-                                key={meta.key}
-                                type="button"
-                                className={`galleryIconBtn isCompactStat${pct > 0 ? ' hasItem' : ' isEmpty'}${active ? ' isActive' : ''}`}
-                                style={pct > 0 ? ({ '--ic-rar': rc } as CSSProperties) : undefined}
-                                title={`โบนัส${meta.label} · แตะเพื่อดูคำอธิบาย`}
-                                onClick={() => toggleSkinInspector({ kind: 'stat', key: meta.key })}
-                              >
-                                <span className="giIc">{meta.icon}</span>
-                                <span className="giVal">{pct > 0 ? `+${pct}%` : '0%'}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
+                      <div className="stackedStatsRow">
+                        {SKIN_BONUS_ICON_META.map((meta) => {
+                          const pct = Math.round((itemRates[meta.key] || 0) * 100);
+                          const active = skinInspector?.kind === 'stat' && skinInspector.key === meta.key;
+                          return (
+                            <button
+                              key={meta.key}
+                              type="button"
+                              className={`cleanStatCell${pct > 0 ? ' hasBonus' : ''}${active ? ' isActive' : ''}`}
+                              onClick={() => toggleSkinInspector({ kind: 'stat', key: meta.key })}
+                            >
+                              <span className="cleanStatName">{meta.icon} {meta.label}</span>
+                              <b style={pct > 0 ? { color: rc } : undefined}>{pct > 0 ? `+${pct}%` : '0%'}</b>
+                            </button>
+                          );
+                        })}
                       </div>
-                    </div>
 
-                    {/* Bottom Floating Popover & Action Dock */}
-                    <div className="floatGroupBottom">
                       {renderSkinInspectorBox(selectedEntry)}
-                      <div className="floatActionBar">
-                        {!selectedEntry.unlocked ? (
-                          <button
-                            type="button"
-                            className="btn sm"
-                            onClick={() => {
-                              setFocusLn(selectedEntry.ln);
-                              setTab('gacha');
-                              setShowRates(false);
-                            }}
-                          >
-                            🎲 ไปสุ่มปลดล็อค ({lnInfo.n.replace('สาย', '')})
-                          </button>
-                        ) : selectedEntry.equipped ? (
-                          <span className="skinEquippedPill">✅ กำลังใช้งานกับ{lnInfo.n}</span>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn sm"
-                            onClick={() => {
-                              const ok =
-                                selectedEntry.kind === 'char'
-                                  ? engine.setEquippedCharSkin(selectedEntry.ln, selectedEntry.id)
-                                  : engine.setEquippedWeaponSkin(selectedEntry.ln, selectedEntry.id);
-                              if (ok) {
-                                onRefresh();
-                              }
-                            }}
-                          >
-                            ✨ สวมใส่ให้ทั้งสาย
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="fullBodyRotateBtn isInlineRot"
-                          title="หมุนมุมมอง 3D"
-                          aria-label="หมุนมุมมองสกิน 3D"
-                          onClick={() => setYawStep((s) => (s + 1) % PREVIEW_YAWS.length)}
-                        >
-                          ↻
-                        </button>
-                      </div>
                     </div>
                   </div>
                 );
@@ -925,7 +869,7 @@ export function GearModal({
               {/* Bottom Compact Non-Scrolling Skin Gallery Strip + Inline Lineage Filter */}
               <div className="bottomGalleryWrap">
                 <div className="bottomGalleryHead">
-                  <span className="bottomGalleryTitle">🖼️ สกิน ({allGalleryEntries.length})</span>
+                  <span className="bottomGalleryTitle">สกิน ({allGalleryEntries.length})</span>
                   <div className="bottomLnFilterRow" role="tablist" aria-label="กรองตามสายพลัง">
                     <button
                       type="button"
@@ -942,12 +886,14 @@ export function GearModal({
                         key={ln.n}
                         type="button"
                         className={`bottomLnBtn${galleryLn === idx ? ' on' : ''}`}
+                        title={ln.n}
                         onClick={() => {
                           setGalleryLn(galleryLn === idx ? null : idx);
                           setGalleryPage(0);
                         }}
                       >
-                        {ln.i} {ln.n.replace('สาย', '')}
+                        <span>{ln.i}</span>
+                        <span className="lnChipTxt">{ln.n.replace('สาย', '')}</span>
                       </button>
                     ))}
                   </div>
@@ -975,7 +921,10 @@ export function GearModal({
                     </button>
                   </div>
                 </div>
-                <div className="bottomGalleryRail isPaged">
+                <div
+                  className="bottomGalleryRail isPaged"
+                  style={{ '--gal-cols': galleryPageSize } as CSSProperties}
+                >
                   {visibleGalleryEntries.map((entry) => {
                     const rc = SKIN_RARITY_COLOR[entry.rarity];
                     const lnInfo = LN[entry.ln];
@@ -1040,25 +989,25 @@ export function GearModal({
                 <div className="forgeBannerInfo">
                   <div className="forgeBannerTitle">
                     {forgePhase === 'channel'
-                      ? '✨ รวบรวมนิมิตสกินทั้ง 6 สาย...'
+                      ? '✨ รวบรวมนิมิตสกิน...'
                       : forgePhase === 'burst'
-                      ? '🌟 เผยโฉมรูปลักษณ์ศักดิ์สิทธิ์!'
-                      : 'สุ่มสกินตัวละคร & สกินอาวุธ (6 สายพลัง)'}
+                      ? '🌟 เผยโฉมสกินใหม่!'
+                      : 'อัญเชิญสกินตัวละคร & อาวุธ'}
                   </div>
                   <div className="forgeBannerDesc">
                     {isPulling
-                      ? 'แตะที่เตาอัญเชิญเพื่อเปิดผลสุ่มทันที'
-                      : 'สกินปลดล็อคแล้วเลือกใส่ได้ทันทีในแท็บแกลลอรี่สกิน (ซ้ำคืน 🪙/🔮)'}
+                      ? 'แตะที่เตาเพื่อข้ามแอนิเมชั่น'
+                      : 'ปลดล็อคแล้วใช้ได้ทั้งสาย (ซ้ำคืน 🪙/🔮)'}
                   </div>
 
                   <div className="forgePityRow">
                     <span className="forgeLabel">
                       {pityReady
-                        ? '✨ ครั้งถัดไปการันตีระดับ [เซียน] 100%!'
-                        : `การันตีระดับเซียน (${skins.pity}/${SKIN_PITY_MAX})`}
+                        ? '✨ ครั้งถัดไปการันตีระดับเซียน 100%'
+                        : `การันตีเซียน (${skins.pity}/${SKIN_PITY_MAX})`}
                     </span>
                     <span className="forgePitySub">
-                      {pityReady ? 'พร้อมปลดปล่อย' : `อีก ${pityLeft} ครั้ง`}
+                      {pityReady ? 'พร้อมรับเซียน' : `อีก ${pityLeft} ครั้ง`}
                     </span>
                   </div>
                   <div className="forgePityBar" aria-hidden="true">
@@ -1076,9 +1025,9 @@ export function GearModal({
               {/* Focus Lineage Selector (65% rate-up for selected lineage) */}
               <div className="skinFocusRow">
                 <div className="skinFocusHead">
-                  <span>🎯 โฟกัสสายพลังที่ต้องการ (เพิ่มโอกาสสายที่เลือก 65%)</span>
+                  <span>🎯 โฟกัสสายพลัง (เพิ่มโอกาส 65%)</span>
                   <span className="skinFocusSub">
-                    👤 ชุด ({colStats.unlockedChar}/{colStats.totalChar}) · 🗡️ อาวุธ ({colStats.unlockedWeapon}/{colStats.totalWeapon})
+                    👤 {colStats.unlockedChar}/{colStats.totalChar} · 🗡️ {colStats.unlockedWeapon}/{colStats.totalWeapon}
                   </span>
                 </div>
                 <div className="forgeLnGrid isSeven" role="tablist" aria-label="โฟกัสสายพลัง">
@@ -1115,12 +1064,12 @@ export function GearModal({
           ) : (
             <div className="forgeCatalogWrap">
               <div className="forgeCatalogTopBar">
-                <b>อัตราการออกสกิน &amp; กติกาการคืนทรัพยากรเมื่อซ้ำ</b>
+                <b>อัตราการออกสกิน &amp; โบนัสตามระดับ</b>
               </div>
 
               <div className="forgeRateBoard">
                 <div className="forgeRateCol">
-                  <div className="forgeRateHead">🪙 สุ่มด้วยเหรียญ ({SKIN_GACHA_COSTS.coin1} / {SKIN_GACHA_COSTS.coin10})</div>
+                  <div className="forgeRateHead">🪙 สุ่มเหรียญ ({SKIN_GACHA_COSTS.coin1} / {SKIN_GACHA_COSTS.coin10})</div>
                   {([1, 2, 3] as const).map((r) => (
                     <div key={r} className="forgeRateLine">
                       <span style={{ color: SKIN_RARITY_COLOR[r], fontWeight: 700 }}>
@@ -1131,7 +1080,7 @@ export function GearModal({
                   ))}
                 </div>
                 <div className="forgeRateCol">
-                  <div className="forgeRateHead">🔮 สุ่มด้วยแก่นอสูร ({SKIN_GACHA_COSTS.ess1} / {SKIN_GACHA_COSTS.ess10})</div>
+                  <div className="forgeRateHead">🔮 สุ่มแก่น ({SKIN_GACHA_COSTS.ess1} / {SKIN_GACHA_COSTS.ess10})</div>
                   {([1, 2, 3] as const).map((r) => (
                     <div key={r} className="forgeRateLine">
                       <span style={{ color: SKIN_RARITY_COLOR[r], fontWeight: 700 }}>
@@ -1145,12 +1094,12 @@ export function GearModal({
 
               <div className="cardSection">
                 <div className="cardSecHead">
-                  <span>⚡ โบนัสเพิ่มพลังของสกินตามระดับ</span>
+                  <span>⚡ โบนัสพลังสกิน</span>
                 </div>
                 <div className="skinRateTierBox">
                   {([1, 2, 3] as const).map((r) => (
                     <div key={r} className="skinRateTierRow">
-                      <b style={{ color: SKIN_RARITY_COLOR[r] }}>[{SKIN_RARITY_NAME[r]}]</b>
+                      <b style={{ color: SKIN_RARITY_COLOR[r] }}>{SKIN_RARITY_NAME[r]}</b>
                       <span>
                         👤 ชุด: {formatSkinBonusSummary('char', r)} · 🗡️ อาวุธ:{' '}
                         {formatSkinBonusSummary('weapon', r)}
@@ -1253,6 +1202,13 @@ export function GearModal({
         const dupEs = recentPull.reduce((s, x) => s + (x.refundEs || 0), 0);
         const alreadyEq = isSkinEquipped(focusedItem.kind, focusedItem.ln, focusedItem.id);
 
+        const resultPageSize = isCompactViewport ? 4 : recentPull.length;
+        const totalResultPages = Math.max(1, Math.ceil(recentPull.length / Math.max(1, resultPageSize)));
+        const safeResultPage = Math.min(resultPage, totalResultPages - 1);
+        const visiblePullItems = isCompactViewport
+          ? recentPull.slice(safeResultPage * resultPageSize, (safeResultPage + 1) * resultPageSize)
+          : recentPull;
+
         return (
           <div
             className="forgeResultBackdrop"
@@ -1298,15 +1254,17 @@ export function GearModal({
                   </button>
                 </div>
 
-                {newCount > 0 && (
+                {(newCount > 0 || totalResultPages > 1) && (
                   <div className="forgeResultHeadActs">
-                    <button
-                      type="button"
-                      className="forgeClearBtn isAccent"
-                      onClick={equipAllNewFromPull}
-                    >
-                      ✨ สวมใส่สกินใหม่ทันที
-                    </button>
+                    {newCount > 0 && (
+                      <button
+                        type="button"
+                        className="forgeClearBtn isAccent"
+                        onClick={equipAllNewFromPull}
+                      >
+                        ✨ สวมใส่ใหม่ทั้งหมด
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="forgeClearBtn"
@@ -1314,15 +1272,39 @@ export function GearModal({
                     >
                       🎨 ดูในแกลลอรี่
                     </button>
+                    {totalResultPages > 1 && (
+                      <div className="inlinePager isResultPager">
+                        <button
+                          type="button"
+                          className="btn sec sm"
+                          disabled={safeResultPage <= 0}
+                          onClick={() => setResultPage((p) => Math.max(0, p - 1))}
+                        >
+                          ◀
+                        </button>
+                        <span>
+                          {safeResultPage + 1}/{totalResultPages}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn sec sm"
+                          disabled={safeResultPage >= totalResultPages - 1}
+                          onClick={() => setResultPage((p) => Math.min(totalResultPages - 1, p + 1))}
+                        >
+                          ▶
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
 
               <div className="forgeResultBody">
                 <div
-                  className={`relicCardSpread${recentPull.length === 1 ? ' isSingle' : ''}`}
+                  className={`relicCardSpread${recentPull.length === 1 ? ' isSingle' : ''}${isCompactViewport && visiblePullItems.length > 1 ? ' isMobilePaged' : ''}`}
                 >
-                  {recentPull.map((it, idx) => {
+                  {visiblePullItems.map((it, localIdx) => {
+                    const idx = isCompactViewport ? safeResultPage * resultPageSize + localIdx : localIdx;
                     const rc = SKIN_RARITY_COLOR[it.rarity];
                     const lnInfo = LN[it.ln];
                     const isFocused = idx === safeIdx;
@@ -1336,7 +1318,7 @@ export function GearModal({
                             '--rar-color': rc,
                             '--el-color': rc,
                             '--el-glow': 'rgba(214, 168, 79, 0.35)',
-                            animationDelay: `${idx * 48}ms`,
+                            animationDelay: `${localIdx * 40}ms`,
                           } as CSSProperties
                         }
                         onClick={() => setFocusedResultIdx(idx)}
@@ -1376,7 +1358,7 @@ export function GearModal({
 
                           <div className="relicCardFoot">
                             <span className="relicCardPow">
-                              {it.isNew ? '✨ ปลดล็อคใหม่' : '♻️ ซ้ำ'}
+                              {it.isNew ? '✨ ใหม่' : '♻️ ซ้ำ'}
                             </span>
                             <span className={`relicCardState${it.isNew ? ' isUp' : ''}`}>
                               {it.isNew
