@@ -100,6 +100,7 @@ import {
   rollSkinGachaEntry,
   setActiveSectSkins,
   SKIN_GACHA_COSTS,
+  SKIN_TICKET_BOSS_RATES,
 } from './skins';
 import {
   ensureDailyState,
@@ -3778,68 +3779,62 @@ export class SectSystem {
     return true;
   }
 
-  public pullSkinGacha(
-    mode: 'coin1' | 'coin10' | 'ess1' | 'ess10',
-    focusLn: number | null = null
-  ): SkinPullResultItem[] | null {
-    const gems = this.cb.getGems();
-    if (mode === 'coin1') {
-      if (gems < SKIN_GACHA_COSTS.coin1) {
-        this.cb.toast(`🪙 เหรียญไม่พอ (ต้องใช้ ${SKIN_GACHA_COSTS.coin1.toLocaleString('en')} 🪙)`);
-        return null;
-      }
-      this.cb.addGems(-SKIN_GACHA_COSTS.coin1);
-    } else if (mode === 'coin10') {
-      if (gems < SKIN_GACHA_COSTS.coin10) {
-        this.cb.toast(`🪙 เหรียญไม่พอ (ต้องใช้ ${SKIN_GACHA_COSTS.coin10.toLocaleString('en')} 🪙)`);
-        return null;
-      }
-      this.cb.addGems(-SKIN_GACHA_COSTS.coin10);
-    } else if (mode === 'ess10') {
-      if (this.st.es < SKIN_GACHA_COSTS.ess10) {
-        this.cb.toast(`🔮 แก่นอสูรไม่พอ (ต้องใช้ ${SKIN_GACHA_COSTS.ess10} 🔮)`);
-        return null;
-      }
-      this.st.es -= SKIN_GACHA_COSTS.ess10;
-    } else {
-      if (this.st.es < SKIN_GACHA_COSTS.ess1) {
-        this.cb.toast(`🔮 แก่นอสูรไม่พอ (ต้องใช้ ${SKIN_GACHA_COSTS.ess1} 🔮)`);
-        return null;
-      }
-      this.st.es -= SKIN_GACHA_COSTS.ess1;
-    }
+  public getSkinTickets(): number {
+    return Math.max(0, Math.floor(this.getSkinState().tickets || 0));
+  }
 
+  public addSkinTickets(delta: number): number {
     const skins = this.getSkinState();
-    const count = mode === 'coin10' || mode === 'ess10' ? 10 : 1;
-    const isEss = mode === 'ess1' || mode === 'ess10';
+    const next = Math.max(0, Math.floor((skins.tickets || 0) + Math.round(delta)));
+    skins.tickets = next;
+    return next;
+  }
+
+  public pullSkinGacha(mode: 'ticket1' | 'ticket10'): SkinPullResultItem[] | null {
+    const skins = this.getSkinState();
+    const cost = mode === 'ticket10' ? SKIN_GACHA_COSTS.ticket10 : SKIN_GACHA_COSTS.ticket1;
+    const currentTickets = Math.max(0, Math.floor(skins.tickets || 0));
+    if (currentTickets < cost) {
+      this.cb.toast(
+        `🎫 ตั๋วสุ่มสกินไม่พอ (ต้องใช้ ${cost} 🎫 · ดรอปจากบอสเกาะอสูรและบอสเกาะนิรันดร์)`
+      );
+      return null;
+    }
+    skins.tickets = currentTickets - cost;
+
+    const count = mode === 'ticket10' ? 10 : 1;
     const results: SkinPullResultItem[] = [];
     let totalRefundCoins = 0;
-    let totalRefundEs = 0;
+    let totalRefundTickets = 0;
     let newCount = 0;
     let gotImmortal = false;
 
     for (let i = 0; i < count; i++) {
-      const entry = rollSkinGachaEntry({ skins, isEss, focusLn });
+      const entry = rollSkinGachaEntry({ skins });
       results.push(entry);
       if (entry.isNew) {
         newCount++;
       } else {
         totalRefundCoins += entry.refundCoins;
-        totalRefundEs += entry.refundEs;
+        totalRefundTickets += entry.refundTickets || 0;
       }
       if (entry.rarity >= 3) gotImmortal = true;
     }
 
     if (totalRefundCoins > 0) this.cb.addGems(totalRefundCoins);
-    if (totalRefundEs > 0) this.st.es += totalRefundEs;
+    if (totalRefundTickets > 0) {
+      skins.tickets = (skins.tickets || 0) + totalRefundTickets;
+    }
 
     if (newCount > 0 && gotImmortal) {
       this.cb.toast(`🌟 ปลดล็อกสกินระดับ [เซียน] ใหม่! ตั้งค่าใช้งานได้ที่ 👥 ศิษย์ → 🎨 สกิน`);
     } else if (newCount > 0) {
       this.cb.toast(`✨ ปลดล็อกสกินใหม่ ${newCount} แบบ! ไปตั้งค่าใช้งานได้ที่ 👥 ศิษย์ → 🎨 สกิน`);
-    } else if (totalRefundCoins > 0 || totalRefundEs > 0) {
+    } else if (totalRefundCoins > 0 || totalRefundTickets > 0) {
       this.cb.toast(
-        `♻️ สุ่มได้สกินซ้ำ — คืนทุน ${totalRefundCoins > 0 ? `+${totalRefundCoins}🪙` : ''}${totalRefundEs > 0 ? ` +${totalRefundEs}🔮` : ''}`
+        `♻️ สุ่มได้สกินซ้ำ — คืนทุน ${totalRefundCoins > 0 ? `+${totalRefundCoins}🪙` : ''}${
+          totalRefundTickets > 0 ? ` +${totalRefundTickets}🎫` : ''
+        }`
       );
     }
 
@@ -4254,8 +4249,10 @@ export class SectSystem {
     const wStyle = wpnSkin?.style ?? d.eq?.weapon?.style;
     const wFxColor = wpnSkin ? wpnSkin.fxColor : this.weaponFxHex(d.eq?.weapon);
     const skinKey = `${charSkin?.id ?? ''}:${wpnSkin?.id ?? ''}`;
+    const gender = (d.g ?? (this.world.vs.indexOf(v) % 2)) ? 1 : 0;
     const eqVis = this.eqVisKey(d);
     if (
+      h.g !== gender ||
       h.w !== t0 ||
       h.a !== t0 ||
       h.ln !== d.ln ||
@@ -4272,6 +4269,7 @@ export class SectSystem {
         h.chargeDur = 0;
         h.chargeFxCd = 0;
       }
+      h.g = gender;
       h.w = h.a = t0;
       h.ln = d.ln;
       h.charSkinId = charSkin?.id;
@@ -10494,16 +10492,33 @@ export class SectSystem {
     }
     const dropTxt = dropSummaries.join(', ');
 
+    const bonusTicketChance = Math.min(
+      SKIN_TICKET_BOSS_RATES.islandBonusMaxChance,
+      i * SKIN_TICKET_BOSS_RATES.islandBonusPerZone +
+        (this.st.wt || 0) * SKIN_TICKET_BOSS_RATES.islandBonusPerWorldTier
+    );
+    const ticketDrop =
+      SKIN_TICKET_BOSS_RATES.islandBase +
+      ((i >= 1 || (this.st.wt || 0) > 0) && Math.random() < bonusTicketChance ? 1 : 0);
+    this.addSkinTickets(ticketDrop);
+
     this.cb.sfx('boss_kill');
-    if (this.v === 1 && firstDroppedGear) {
-      this.cb.pop(
-        this.IS[i].p[0],
-        this.IS[i].p[2],
-        `🎁 ${firstDroppedGear.icon} ${firstDroppedGear.name} Lv.${firstDroppedGear.lv}`
-      );
+    if (this.v === 1) {
+      if (firstDroppedGear) {
+        this.cb.pop(
+          this.IS[i].p[0],
+          this.IS[i].p[2],
+          `🎁 +${ticketDrop}🎫 · ${firstDroppedGear.icon} ${firstDroppedGear.name} Lv.${firstDroppedGear.lv}`
+        );
+      } else {
+        this.cb.pop(this.IS[i].p[0], this.IS[i].p[2], `🎫 +${ticketDrop} ตั๋วสุ่มสกิน`);
+      }
     }
-    this.cb.toast(`🐉 ล้มบอส ${this.IS[i].n} · 🎁 ${dropTxt}`);
-    this.cb.tk(`🐉 ปราบจ้าวอสูรสำเร็จ! ได้รับ +${this.IS[i].ess}🔮 · 🎁 ${dropTxt}`, i);
+    this.cb.toast(`🐉 ล้มบอส ${this.IS[i].n} · +${ticketDrop}🎫 · 🎁 ${dropTxt}`);
+    this.cb.tk(
+      `🐉 ปราบจ้าวอสูรสำเร็จ! ได้รับ +${this.IS[i].ess}🔮 +${ticketDrop}🎫 · 🎁 ${dropTxt}`,
+      i
+    );
     this.bossHP[i].forEach((b) => (b.rs = RSB[Math.min(i, 3)]));
     this.recordSectProgress('boss', 1);
     this.syncZoneUnlocks(true);
@@ -13878,7 +13893,7 @@ export class SectSystem {
       autoPickTimer: 0,
       party: [],
       enemies: [],
-      loot: { gems: 0, es: 0, exp: 0, weapons: [] },
+      loot: { gems: 0, es: 0, exp: 0, tickets: 0, weapons: [] },
       logs: [],
     };
   }
@@ -16023,6 +16038,17 @@ export class SectSystem {
                   : `${dropGear.icon} ${dropGear.name} [${GEAR_RARITY_NAME[dropGear.rarity]} Lv.${dropGear.lv}] (+${res.soldCoins}🪙)`;
                 run.loot.weapons.push(dropLabel);
                 this.pushTowerLog(`🎁 ดรอป${GEAR_SLOT_SHORT[dropGear.slot]}: ${dropLabel}`, 'clear');
+              }
+              if (tgt.isBoss) {
+                const ticketChance =
+                  floor % 10 === 0
+                    ? SKIN_TICKET_BOSS_RATES.towerGrandBossChance
+                    : SKIN_TICKET_BOSS_RATES.towerBossChance;
+                if (Math.random() < ticketChance) {
+                  this.addSkinTickets(1);
+                  run.loot.tickets = (run.loot.tickets || 0) + 1;
+                  this.pushTowerLog('🎫 บอสดรอปตั๋วสุ่มสกิน +1 🎫', 'clear');
+                }
               }
             }
           }

@@ -37,18 +37,22 @@ export const SKIN_RARITY_NAME = ['ดั้งเดิม', 'วิญญาณ
 export const SKIN_RARITY_COLOR = ['#d8d0bc', '#5ae07a', '#4ab0ff', '#ffd23a'] as const;
 
 export const SKIN_GACHA_COSTS = {
-  coin1: 120,
-  coin10: 1080,
-  ess1: 2,
-  ess10: 18,
+  ticket1: 1,
+  ticket10: 10,
 } as const;
 
 export const SKIN_PITY_MAX = 20;
 
-export const SKIN_RARITY_RATES = {
-  coin: [0, 0.56, 0.34, 0.1] as const,
-  ess: [0, 0.32, 0.48, 0.2] as const,
-};
+export const SKIN_RARITY_RATES = [0, 0.5, 0.36, 0.14] as const;
+
+export const SKIN_TICKET_BOSS_RATES = {
+  islandBase: 1,
+  islandBonusMaxChance: 0.65,
+  islandBonusPerZone: 0.12,
+  islandBonusPerWorldTier: 0.15,
+  towerBossChance: 0.65,
+  towerGrandBossChance: 1.0,
+} as const;
 
 export interface SkinBonusRates {
   hpPct: number;
@@ -141,18 +145,11 @@ export function formatSkinBonusSummary(kind: SkinKind, rarity: 0 | 1 | 2 | 3): s
 }
 
 export function getSkinDuplicateRefund(
-  rarity: 0 | 1 | 2 | 3,
-  isEss: boolean
-): { coins: number; es: number } {
-  if (isEss) {
-    return {
-      coins: [60, 140, 260, 480][rarity] ?? 140,
-      es: [1, 1, 1, 2][rarity] ?? 1,
-    };
-  }
+  rarity: 0 | 1 | 2 | 3
+): { coins: number; tickets: number } {
   return {
-    coins: [45, 75, 135, 280][rarity] ?? 75,
-    es: rarity >= 3 ? 1 : 0,
+    coins: [45, 80, 180, 350][rarity] ?? 80,
+    tickets: rarity >= 3 ? 1 : 0,
   };
 }
 
@@ -1035,6 +1032,7 @@ export function ensureSectSkinState(st: SectState): SectSkinState {
   }
   if (typeof s.pity !== 'number' || !Number.isFinite(s.pity)) s.pity = 0;
   if (typeof s.totalPulls !== 'number' || !Number.isFinite(s.totalPulls)) s.totalPulls = 0;
+  if (typeof s.tickets !== 'number' || !Number.isFinite(s.tickets) || s.tickets < 0) s.tickets = 0;
 
   for (let ln = 0; ln < 6; ln++) {
     const defChar = getDefaultCharSkinForLineage(ln);
@@ -1169,49 +1167,63 @@ export function getSkinCollectionStats(skins: SectSkinState | null | undefined):
 
 export function rollSkinGachaEntry(opts: {
   skins: SectSkinState;
-  isEss: boolean;
-  focusLn?: number | null;
 }): SkinPullResultItem {
-  const { skins, isEss, focusLn } = opts;
+  const { skins } = opts;
   const forceImmortal = (skins.pity || 0) >= SKIN_PITY_MAX - 1;
 
   let rarity: 1 | 2 | 3;
   if (forceImmortal) {
     rarity = 3;
   } else {
-    const rates = isEss ? SKIN_RARITY_RATES.ess : SKIN_RARITY_RATES.coin;
     const roll = Math.random();
-    if (roll < rates[1]) rarity = 1;
-    else if (roll < rates[1] + rates[2]) rarity = 2;
+    if (roll < SKIN_RARITY_RATES[1]) rarity = 1;
+    else if (roll < SKIN_RARITY_RATES[1] + SKIN_RARITY_RATES[2]) rarity = 2;
     else rarity = 3;
   }
 
-  // Decide skin kind: ~45% Character Skin, ~55% Weapon Skin (matches catalog sizes 18 vs 28)
-  const kind: SkinKind = Math.random() < 0.44 ? 'char' : 'weapon';
-  const hasFocus = focusLn != null && focusLn >= 0 && focusLn <= 5;
-  const useFocusedLn = hasFocus && Math.random() < 0.65;
+  type UnifiedPoolEntry =
+    | { kind: 'char'; def: CharSkinDef; unlocked: boolean }
+    | { kind: 'weapon'; def: WeaponSkinDef; unlocked: boolean };
 
-  const selectFromPool = <T extends { id: string; ln: number; rarity: number }>(
-    allGacha: T[],
-    unlockedSet: Set<string>
-  ): T => {
-    let pool = allGacha.filter((it) => it.rarity === rarity);
-    if (useFocusedLn) {
-      const lnPool = pool.filter((it) => it.ln === focusLn);
-      if (lnPool.length > 0) pool = lnPool;
-    }
-    if (pool.length === 0) {
-      pool = allGacha.filter((it) => !useFocusedLn || it.ln === focusLn);
-    }
-    if (pool.length === 0) pool = allGacha;
+  const unlockedChars = new Set(skins.unlockedCharSkins);
+  const unlockedWpns = new Set(skins.unlockedWeaponSkins);
 
-    // Slight soft duplicate protection (55% prefer an unowned skin inside same rarity bucket)
-    const unowned = pool.filter((it) => !unlockedSet.has(it.id));
-    if (unowned.length > 0 && Math.random() < 0.55) {
-      return unowned[(Math.random() * unowned.length) | 0];
-    }
-    return pool[(Math.random() * pool.length) | 0];
-  };
+  const unifiedPool: UnifiedPoolEntry[] = [
+    ...CHAR_SKIN_CATALOG.filter((d) => d.rarity === rarity).map((def) => ({
+      kind: 'char' as const,
+      def,
+      unlocked: unlockedChars.has(def.id),
+    })),
+    ...WEAPON_SKIN_CATALOG.filter((d) => d.rarity === rarity).map((def) => ({
+      kind: 'weapon' as const,
+      def,
+      unlocked: unlockedWpns.has(def.id),
+    })),
+  ];
+
+  // Fallback across all gacha items if bucket were ever empty
+  const fallbackPool: UnifiedPoolEntry[] =
+    unifiedPool.length > 0
+      ? unifiedPool
+      : [
+          ...CHAR_SKIN_CATALOG.filter((d) => d.rarity > 0).map((def) => ({
+            kind: 'char' as const,
+            def,
+            unlocked: unlockedChars.has(def.id),
+          })),
+          ...WEAPON_SKIN_CATALOG.filter((d) => d.rarity > 0).map((def) => ({
+            kind: 'weapon' as const,
+            def,
+            unlocked: unlockedWpns.has(def.id),
+          })),
+        ];
+
+  // Soft duplicate protection (55% prefer an unowned skin inside same rarity bucket)
+  const unowned = fallbackPool.filter((it) => !it.unlocked);
+  const picked =
+    unowned.length > 0 && Math.random() < 0.55
+      ? unowned[(Math.random() * unowned.length) | 0]
+      : fallbackPool[(Math.random() * fallbackPool.length) | 0];
 
   if (rarity === 3) {
     skins.pity = 0;
@@ -1220,59 +1232,57 @@ export function rollSkinGachaEntry(opts: {
   }
   skins.totalPulls = (skins.totalPulls || 0) + 1;
 
-  if (kind === 'char') {
-    const gachaChars = CHAR_SKIN_CATALOG.filter((d) => d.rarity > 0);
-    const unlocked = new Set(skins.unlockedCharSkins);
-    const picked = selectFromPool(gachaChars, unlocked);
-    const isDuplicate = unlocked.has(picked.id);
+  if (picked.kind === 'char') {
+    const def = picked.def;
+    const isDuplicate = picked.unlocked;
     let refundCoins = 0;
-    let refundEs = 0;
+    let refundTickets = 0;
     if (isDuplicate) {
-      const ref = getSkinDuplicateRefund(picked.rarity, isEss);
+      const ref = getSkinDuplicateRefund(def.rarity);
       refundCoins = ref.coins;
-      refundEs = ref.es;
+      refundTickets = ref.tickets;
     } else {
-      skins.unlockedCharSkins.push(picked.id);
+      skins.unlockedCharSkins.push(def.id);
     }
     return {
       kind: 'char',
-      id: picked.id,
-      ln: picked.ln,
-      name: picked.name,
-      rarity: picked.rarity,
-      icon: picked.icon,
+      id: def.id,
+      ln: def.ln,
+      name: def.name,
+      rarity: def.rarity,
+      icon: def.icon,
       isNew: !isDuplicate,
       isDuplicate,
       refundCoins,
-      refundEs,
+      refundEs: 0,
+      refundTickets,
     };
   }
 
-  const gachaWpns = WEAPON_SKIN_CATALOG.filter((d) => d.rarity > 0);
-  const unlocked = new Set(skins.unlockedWeaponSkins);
-  const picked = selectFromPool(gachaWpns, unlocked);
-  const isDuplicate = unlocked.has(picked.id);
+  const def = picked.def;
+  const isDuplicate = picked.unlocked;
   let refundCoins = 0;
-  let refundEs = 0;
+  let refundTickets = 0;
   if (isDuplicate) {
-    const ref = getSkinDuplicateRefund(picked.rarity, isEss);
+    const ref = getSkinDuplicateRefund(def.rarity);
     refundCoins = ref.coins;
-    refundEs = ref.es;
+    refundTickets = ref.tickets;
   } else {
-    skins.unlockedWeaponSkins.push(picked.id);
+    skins.unlockedWeaponSkins.push(def.id);
   }
   return {
     kind: 'weapon',
-    id: picked.id,
-    ln: picked.ln,
-    name: picked.name,
-    rarity: picked.rarity,
-    icon: picked.icon,
+    id: def.id,
+    ln: def.ln,
+    name: def.name,
+    rarity: def.rarity,
+    icon: def.icon,
     isNew: !isDuplicate,
     isDuplicate,
     refundCoins,
-    refundEs,
-    style: picked.style,
-    fxColor: picked.fxColor,
+    refundEs: 0,
+    refundTickets,
+    style: def.style,
+    fxColor: def.fxColor,
   };
 }

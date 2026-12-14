@@ -48,7 +48,15 @@ import type {
 } from '../types/game';
 
 export type SectLabelMode = 'clean' | 'off' | 'full';
-export type ResourceAdjustKey = 'gems' | 'wood' | 'stone' | 'dirt' | 'water' | 'food' | 'es';
+export type ResourceAdjustKey =
+  | 'gems'
+  | 'wood'
+  | 'stone'
+  | 'dirt'
+  | 'water'
+  | 'food'
+  | 'es'
+  | 'tickets';
 
 export function computeHpTickBg(hpMax: number, maxSegs = 10): string {
   if (!Number.isFinite(hpMax) || hpMax < 15) return 'none';
@@ -164,6 +172,7 @@ export interface HudSnapshot {
   towerPhase: 'idle' | 'entering' | 'fighting' | 'clear_wait' | 'blessing' | 'summary';
   towerEndReason?: 'defeat' | 'timeout' | 'retreat';
   towerAutoClimb: boolean;
+  skinTickets: number;
   lineageCeremonies: LineageCeremonySnapshot[];
 }
 
@@ -2661,6 +2670,8 @@ export class SkySectEngine {
       this.world[key] = Math.max(0, Math.round(this.world[key] + d));
     } else if (key === 'es') {
       this.sect.st.es = Math.max(0, Math.round(this.sect.st.es + d));
+    } else if (key === 'tickets') {
+      this.sect.addSkinTickets(d);
     }
     this.audio.sfx('ui');
     this.emitHud();
@@ -2677,6 +2688,7 @@ export class SkySectEngine {
     this.world.water = Math.max(0, Math.round(this.world.water + d));
     this.world.food = Math.max(0, Math.round(this.world.food + d));
     this.sect.st.es = Math.max(0, Math.round(this.sect.st.es + d));
+    this.sect.addSkinTickets(d);
     this.audio.sfx('ui');
     this.emitHud();
     this.saveGame(false);
@@ -2704,11 +2716,8 @@ export class SkySectEngine {
     return ok;
   }
 
-  public pullSkinGacha(
-    mode: 'coin1' | 'coin10' | 'ess1' | 'ess10',
-    focusLn: number | null = null
-  ): SkinPullResultItem[] | null {
-    const res = this.sect.pullSkinGacha(mode, focusLn);
+  public pullSkinGacha(mode: 'ticket1' | 'ticket10'): SkinPullResultItem[] | null {
+    const res = this.sect.pullSkinGacha(mode);
     if (res) {
       this.emitHud();
       this.saveGame(false);
@@ -5146,6 +5155,7 @@ export class SkySectEngine {
       towerPhase: this.sect.towerRun.phase,
       towerEndReason: this.sect.towerRun.endReason,
       towerAutoClimb: this.sect.getTowerState().autoClimb,
+      skinTickets: this.sect.getSkinTickets(),
       lineageCeremonies: this.sect.getLineageCeremonies(),
     });
   }

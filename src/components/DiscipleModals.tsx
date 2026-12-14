@@ -27,7 +27,7 @@ import type { SkySectEngine } from '../game/engine';
 import { getSkinCollectionStats } from '../game/skins';
 import type { GearSlot } from '../types/game';
 import { SkinWorkspace } from './GearModal';
-import { CharacterPortrait, GearArtwork } from './SectArtwork';
+import { CharacterPortrait, GearArtwork, HeroPreviewCenter, useTurntableDrag } from './SectArtwork';
 
 export type RosterCategory = 'all' | 'disciples';
 export type RosterModalTab = 'roster' | 'skins' | 'gacha';
@@ -70,11 +70,21 @@ export function RosterModal({
   const [selectedVsIdx, setSelectedVsIdx] = useState<number | null>(initialVsIdx);
   const [inspectSlot, setInspectSlot] = useState<GearSlot | null>(null);
   const [subPopup, setSubPopup] = useState<null | 'stats' | 'skills'>(null);
+  const {
+    yawDeg: discipleYaw,
+    setYawDeg: setDiscipleYaw,
+    rotateStep: rotateDiscipleYaw,
+    bindDrag: bindDiscipleDrag,
+  } = useTurntableDrag(15);
   const [, setTick] = useState(0);
 
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
+
+  useEffect(() => {
+    setDiscipleYaw(15);
+  }, [tab, setDiscipleYaw]);
 
   useEffect(() => {
     if (initialFocusLn != null) {
@@ -344,9 +354,10 @@ export function RosterModal({
                         </button>
                       </div>
 
-                      <div className="rosterHeroCenter">
-                        <div className="rosterHeroAura" aria-hidden="true" />
-                        <div className="rosterHeroPedestal" aria-hidden="true" />
+                      <HeroPreviewCenter
+                        dragProps={bindDiscipleDrag}
+                        onRotate={() => rotateDiscipleYaw(90)}
+                      >
                         <CharacterPortrait
                           key={`hero-${vsIdx}`}
                           kind="disciple"
@@ -354,12 +365,12 @@ export function RosterModal({
                           vsIdx={vsIdx}
                           ln={d.ln}
                           fullBody
-                          yawDeg={18}
+                          yawDeg={discipleYaw}
                           accentColor={tc}
                           alt={d.name || `#${id}`}
                           className="rosterHeroFullImg"
                         />
-                      </div>
+                      </HeroPreviewCenter>
 
                       <div className="rosterGearSide isArmor">
                         {ARMOR_SLOTS.map((sl) => {

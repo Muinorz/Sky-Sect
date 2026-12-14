@@ -696,40 +696,44 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   },
   gauntlet_iron: {
     auraPos: [0, -0.04, 0],
-    emit: { guard: [0, 0.08, 0.02], mid: [0, -0.02, 0], tip: [0, -0.065, 0], cast: [0, -0.065, 0] },
+    emit: { guard: [0, 0.08, 0.02], mid: [0, -0.02, 0], tip: [0, -0.08, 0], cast: [0, -0.08, 0] },
     build: ({ sw }) => {
-      // Forearm-mounted Crimson & Gold Armored Gauntlet (wraps +Y up forearm, repulsor palm faces -Y)
-      mkMesh(gCyl(0.095, 0.088, 0.34, 8), 0xb81d24, 0, 0.18, 0, sw, 0x3a0608, METAL_STEEL);
-      mkMesh(gCyl(0.104, 0.096, 0.09, 8), 0xf0c248, 0, 0.28, 0, sw, 0x664400, METAL_GOLD);
-      mkMesh(gBox(0.16, 0.18, 0.14), 0xd0262c, 0, 0.08, 0.02, sw, 0x400a0c, METAL_STEEL);
-      // Golden knuckle plates + articulated fingers
-      mkMesh(gBox(0.15, 0.06, 0.12), 0xf5cb52, 0, -0.01, 0.025, sw, 0x664400, METAL_GOLD);
-      // Glowing Arc Repulsor emitter on palm/knuckle tip facing -Y (aims +Z when arm points forward)
-      mkMesh(gCyl(0.065, 0.065, 0.032, 10), 0x9cf4ff, 0, -0.045, 0, sw, 0x38d8ff, {
+      // Heavy Forearm-mounted Crimson & Gold Armored Gauntlet (sized larger than sleeve cuff)
+      mkMesh(gCyl(0.154, 0.14, 0.34, 8), 0xb81d24, 0, 0.18, 0, sw, 0x3a0608, METAL_STEEL);
+      mkMesh(gCyl(0.164, 0.152, 0.095, 8), 0xf0c248, 0, 0.29, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gBox(0.24, 0.2, 0.22), 0xd0262c, 0, 0.07, 0.02, sw, 0x400a0c, METAL_STEEL);
+      // Golden knuckle plates + articulated armored fingers
+      mkMesh(gBox(0.225, 0.075, 0.2), 0xf5cb52, 0, -0.02, 0.025, sw, 0x664400, METAL_GOLD);
+      // Glowing Arc Repulsor emitter on palm/knuckle tip facing -Y (plus glowing dorsal core)
+      mkMesh(gCyl(0.086, 0.086, 0.038, 10), 0x9cf4ff, 0, -0.062, 0, sw, 0x38d8ff, {
         tex: 'none',
         roughness: 0.12,
         unique: true,
       });
-      mkMesh(gTorus(0.072, 0.012, 4, 10), 0xf5cb52, 0, -0.042, 0, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI / 2;
+      mkMesh(gTorus(0.094, 0.014, 4, 10), 0xf5cb52, 0, -0.058, 0, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI / 2;
+      mkMesh(gOcta(0.044, 0), 0x9cf4ff, 0, 0.08, 0.135, sw, 0x38d8ff, { tex: 'none', roughness: 0.12, unique: true });
     },
   },
   gauntlet_nano: {
     auraPos: [0, -0.04, 0],
-    emit: { guard: [0, 0.1, 0], mid: [0, -0.02, 0], tip: [0, -0.07, 0], cast: [0, -0.07, 0], alt: [0.11, 0.04, 0] },
+    emit: { guard: [0, 0.1, 0], mid: [0, -0.02, 0], tip: [0, -0.085, 0], cast: [0, -0.085, 0], alt: [0.15, 0.04, 0] },
     build: ({ sw }) => {
-      // Sleek Nano-Tech Repulsor Cannon Gauntlet for Tactician (4)
-      mkMesh(gCyl(0.088, 0.08, 0.36, 8), 0x8f1a24, 0, 0.19, 0, sw, 0x30080c, METAL_STEEL);
-      mkMesh(gCyl(0.098, 0.09, 0.1, 8), 0xd8a83c, 0, 0.29, 0, sw, 0x553800, METAL_GOLD);
+      // Heavy Nano-Tech Repulsor Cannon Gauntlet (sized larger than sleeve cuff)
+      mkMesh(gCyl(0.148, 0.136, 0.36, 8), 0x8f1a24, 0, 0.19, 0, sw, 0x30080c, METAL_STEEL);
+      mkMesh(gCyl(0.158, 0.148, 0.1, 8), 0xd8a83c, 0, 0.295, 0, sw, 0x553800, METAL_GOLD);
+      mkMesh(gBox(0.22, 0.18, 0.2), 0xa81f2c, 0, 0.06, 0.018, sw, 0x3c0a10, METAL_STEEL);
+      mkMesh(gBox(0.205, 0.065, 0.185), 0xe6b84c, 0, -0.02, 0.022, sw, 0x664400, METAL_GOLD);
       for (const s of [-1, 1]) {
-        const fin = mkMesh(gTaperedBox(0.024, 0.14, 0.018, 0.08, 0.22), 0xff5a30, s * 0.105, 0.14, 0, sw, 0xaa2800, METAL_GOLD);
+        const fin = mkMesh(gTaperedBox(0.028, 0.15, 0.02, 0.09, 0.24), 0xff5a30, s * 0.155, 0.14, 0, sw, 0xaa2800, METAL_GOLD);
         fin.rotation.z = s * 0.18;
       }
-      mkMesh(gCyl(0.068, 0.058, 0.04, 10), 0xffa058, 0, -0.048, 0, sw, 0xff5a20, {
+      mkMesh(gCyl(0.084, 0.072, 0.042, 10), 0xffa058, 0, -0.062, 0, sw, 0xff5a20, {
         tex: 'none',
         roughness: 0.12,
         unique: true,
       });
-      mkMesh(gTorus(0.074, 0.012, 4, 10), 0x5eeeff, 0, -0.045, 0, sw, 0x10a8e0, { tex: 'none' }).rotation.x = Math.PI / 2;
+      mkMesh(gTorus(0.092, 0.014, 4, 10), 0x5eeeff, 0, -0.058, 0, sw, 0x10a8e0, { tex: 'none' }).rotation.x = Math.PI / 2;
+      mkMesh(gOcta(0.042, 0), 0x5eeeff, 0, 0.08, 0.125, sw, 0x10a8e0, { tex: 'none', roughness: 0.12, unique: true });
     },
   },
   axe_titan: {
@@ -1074,9 +1078,9 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
     auraPos: [0, -0.05, 0.12],
     emit: { guard: [0, 0.14, 0], mid: [0, -0.04, 0.08], tip: [0, -0.08, 0.22], cast: [0, -0.05, 0.16], alt: [0.18, -0.04, 0.1], altL: [-0.18, -0.04, 0.1] },
     build: ({ sw }) => {
-      // Forearm cuff + floating Astral Starlight Bladed Chakram Ring
-      mkMesh(gCyl(0.082, 0.076, 0.24, 8), 0x3b2668, 0, 0.14, 0, sw, 0x1c1038, METAL_STEEL);
-      mkMesh(gCyl(0.09, 0.084, 0.06, 8), 0xffcf48, 0, 0.23, 0, sw, 0x664400, METAL_GOLD);
+      // Forearm cuff (sized over sleeve) + floating Astral Starlight Bladed Chakram Ring
+      mkMesh(gCyl(0.144, 0.132, 0.26, 8), 0x3b2668, 0, 0.16, 0, sw, 0x1c1038, METAL_STEEL);
+      mkMesh(gCyl(0.152, 0.142, 0.07, 8), 0xffcf48, 0, 0.26, 0, sw, 0x664400, METAL_GOLD);
       // Bladed Astral Chakram hovering cleanly at palm tip (-Y/+Z tilted)
       mkMesh(gTorus(0.18, 0.022, 4, 16), 0xe6b842, 0, -0.04, 0.08, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI * 0.35;
       mkMesh(gTorus(0.135, 0.014, 4, 14), 0xc288ff, 0, -0.04, 0.08, sw, 0x8638ff, { tex: 'none', unique: true }).rotation.x = Math.PI * 0.35;

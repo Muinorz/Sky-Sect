@@ -1,4 +1,13 @@
-import { useEffect, useId, useMemo, useState, type CSSProperties } from 'react';
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
 import { FORGE_ELEMENT_MAP, GEAR_RARITY_COLOR, GEAR_SLOT_ICON } from '../game/gear';
 import {
   getActivePortraitSkins,
@@ -15,6 +24,114 @@ import {
   SKIN_RARITY_COLOR,
 } from '../game/skins';
 import type { DiscipleData, GearItem, GearSlot, SkinKind, VillagerEntity } from '../types/game';
+
+export function snapYawDeg(deg: number, step = 15): number {
+  return ((Math.round(deg / step) * step) % 360 + 360) % 360;
+}
+
+export function useTurntableDrag(initialYaw = 15) {
+  const [yawDeg, setYawDeg] = useState<number>(() => snapYawDeg(initialYaw, 15));
+  const dragRef = useRef<{ pointerId: number; startX: number; startYaw: number } | null>(null);
+
+  const bindDrag = {
+    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if ((e.target as HTMLElement | null)?.closest('button')) return;
+      dragRef.current = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startYaw: yawDeg,
+      };
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore pointer capture fallback
+      }
+    },
+    onPointerMove: (e: ReactPointerEvent<HTMLElement>) => {
+      const st = dragRef.current;
+      if (!st || st.pointerId !== e.pointerId) return;
+      const dx = e.clientX - st.startX;
+      const nextYaw = snapYawDeg(st.startYaw + dx * 1.15, 15);
+      setYawDeg((prev) => (prev === nextYaw ? prev : nextYaw));
+    },
+    onPointerUp: (e: ReactPointerEvent<HTMLElement>) => {
+      if (dragRef.current?.pointerId === e.pointerId) {
+        dragRef.current = null;
+        try {
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          }
+        } catch {
+          // ignore
+        }
+      }
+    },
+    onPointerCancel: (e: ReactPointerEvent<HTMLElement>) => {
+      if (dragRef.current?.pointerId === e.pointerId) {
+        dragRef.current = null;
+      }
+    },
+  };
+
+  const rotateStep = (delta = 90) => {
+    setYawDeg((prev) => snapYawDeg(prev + delta, 15));
+  };
+
+  return { yawDeg, setYawDeg, rotateStep, bindDrag };
+}
+
+interface HeroPreviewCenterProps {
+  dragProps: ReturnType<typeof useTurntableDrag>['bindDrag'];
+  gender?: 0 | 1;
+  onToggleGender?: () => void;
+  onRotate: () => void;
+  locked?: boolean;
+  title?: string;
+  children: ReactNode;
+}
+
+export function HeroPreviewCenter({
+  dragProps,
+  gender = 0,
+  onToggleGender,
+  onRotate,
+  locked = false,
+  title = 'ลากซ้าย-ขวาเพื่อหมุนดูตัวละคร 360°',
+  children,
+}: HeroPreviewCenterProps) {
+  return (
+    <div
+      className={`rosterHeroCenter isRotatable${locked ? ' isLockedPreview' : ''}`}
+      title={title}
+      {...dragProps}
+    >
+      <div className="rosterHeroAura" aria-hidden="true" />
+      <div className="rosterHeroPedestal" aria-hidden="true" />
+      {children}
+      {onToggleGender && (
+        <button
+          type="button"
+          className="heroGenderBtn"
+          title="สลับรูปลักษณ์ ชาย/หญิง"
+          aria-label="สลับรูปลักษณ์ ชาย หรือ หญิง"
+          onClick={onToggleGender}
+        >
+          {gender === 0 ? '👨 ชาย' : '👩 หญิง'}
+        </button>
+      )}
+      <button
+        type="button"
+        className="heroRotateBtn"
+        title="หมุนมุมมอง 3D"
+        aria-label="หมุนมุมมองตัวละคร 3D"
+        onClick={onRotate}
+      >
+        ↻ หมุน
+      </button>
+    </div>
+  );
+}
 
 interface CharacterPortraitProps {
   kind: 'disciple' | 'villager';
@@ -151,6 +268,7 @@ export function CharacterPortrait({
     <img
       src={portraitUrl}
       alt={alt}
+      draggable={false}
       className={`sectPortraitImg ${className}`.trim()}
       onError={() => setImgFailed(true)}
     />
@@ -433,6 +551,7 @@ export function GearArtwork({
         <img
           src={gearUrl}
           alt={alt ?? item?.name ?? GEAR_SLOT_ICON[slot]}
+          draggable={false}
           className="gearArtImg"
           onError={() => setImgFailed(true)}
         />
@@ -532,6 +651,7 @@ export function SkinArtwork({
         <img
           src={artUrl}
           alt={alt ?? name}
+          draggable={false}
           className={fullBody || kind === 'char' ? 'sectPortraitImg' : 'gearArtImg'}
           onError={() => setImgFailed(true)}
         />

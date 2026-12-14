@@ -706,6 +706,7 @@ export interface SectSkinState {
   equippedWeaponSkinByLineage: Record<number, string>;
   pity: number;
   totalPulls?: number;
+  tickets?: number;
 }
 
 export interface SkinPullResultItem {
@@ -719,6 +720,7 @@ export interface SkinPullResultItem {
   isDuplicate: boolean;
   refundCoins: number;
   refundEs: number;
+  refundTickets?: number;
   style?: string;
   fxColor?: number;
 }

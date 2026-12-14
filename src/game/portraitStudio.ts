@@ -40,9 +40,9 @@ import type {
 } from '../types/game';
 
 const STUDIO_SIZE = 192;
-const FULL_BODY_W = 360;
+const FULL_BODY_W = 512;
 const FULL_BODY_H = 480;
-const MAX_CACHE_ENTRIES = 520;
+const MAX_CACHE_ENTRIES = 800;
 
 interface StudioContext {
   canvas: HTMLCanvasElement;
@@ -77,6 +77,38 @@ function rememberCache(key: string, url: string): string {
   }
   renderCache.set(key, url);
   return url;
+}
+
+export function setupStudioLighting(
+  scene: THREE.Scene,
+  renderer: THREE.WebGLRenderer
+): { rimLight: THREE.DirectionalLight; envTexture: THREE.Texture | null } {
+  let envTexture: THREE.Texture | null = null;
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    envTexture = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTexture;
+    pmrem.dispose();
+  } catch {
+    // Fallback to direct 3-point lights if PMREM fails in restricted software WebGL
+  }
+
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x5c9b8e, 1.18);
+  scene.add(hemi);
+
+  const keyLight = new THREE.DirectionalLight(0xfffaf0, 1.72);
+  keyLight.position.set(1.75, 2.55, 2.55);
+  scene.add(keyLight);
+
+  const fillLight = new THREE.DirectionalLight(0xb2f5ea, 0.92);
+  fillLight.position.set(-2.1, 1.05, 1.55);
+  scene.add(fillLight);
+
+  const rimLight = new THREE.DirectionalLight(0x7af5dc, 1.05);
+  rimLight.position.set(0.25, 1.85, -2.45);
+  scene.add(rimLight);
+
+  return { rimLight, envTexture };
 }
 
 function getStudio(): StudioContext | null {
@@ -118,29 +150,7 @@ function getStudio(): StudioContext | null {
     renderer.toneMappingExposure = 1.14;
 
     const scene = new THREE.Scene();
-
-    try {
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      pmrem.dispose();
-    } catch {
-      // Fallback to direct 3-point lights if PMREM fails in restricted software WebGL
-    }
-
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x5c9b8e, 1.18);
-    scene.add(hemi);
-
-    const keyLight = new THREE.DirectionalLight(0xfffaf0, 1.72);
-    keyLight.position.set(1.75, 2.55, 2.55);
-    scene.add(keyLight);
-
-    const fillLight = new THREE.DirectionalLight(0xb2f5ea, 0.92);
-    fillLight.position.set(-2.1, 1.05, 1.55);
-    scene.add(fillLight);
-
-    const rimLight = new THREE.DirectionalLight(0x7af5dc, 1.05);
-    rimLight.position.set(0.25, 1.85, -2.45);
-    scene.add(rimLight);
+    const { rimLight } = setupStudioLighting(scene, renderer);
 
     const subjectSlot = new THREE.Group();
     scene.add(subjectSlot);
@@ -200,6 +210,11 @@ function deterministicGender(name?: string): number {
     hash = (hash * 31 + name.charCodeAt(i)) | 0;
   }
   return Math.abs(hash) % 2;
+}
+
+export function resolveDiscipleGender(d: DiscipleData, vsIdx?: number): 0 | 1 {
+  const raw = d.g ?? (vsIdx != null && vsIdx >= 0 ? vsIdx % 2 : deterministicGender(d.name));
+  return raw ? 1 : 0;
 }
 
 function hexStringToNumber(hex: string | undefined, fallback: number): number {
@@ -315,14 +330,12 @@ export function getDisciplePortraitUrl(
   return url ? rememberCache(key, url) : null;
 }
 
-export function getSkinPreviewPortraitUrl(opts: {
+export function makeSkinSynthDisciple(opts: {
   ln: number;
-  charSkinId?: string;
-  weaponSkinId?: string;
   gender?: number;
   tier?: number;
-}): string | null {
-  const synth: DiscipleData = {
+}): DiscipleData {
+  return {
     name: `ln_${opts.ln}`,
     lv: 20,
     ex: 0,
@@ -334,20 +347,41 @@ export function getSkinPreviewPortraitUrl(opts: {
     isl: 0,
     g: opts.gender ?? 0,
   };
-  return getDisciplePortraitUrl(synth, undefined, {
+}
+
+export function getSkinPreviewPortraitUrl(opts: {
+  ln: number;
+  charSkinId?: string;
+  weaponSkinId?: string;
+  gender?: number;
+  tier?: number;
+}): string | null {
+  return getDisciplePortraitUrl(makeSkinSynthDisciple(opts), undefined, {
     charSkinId: opts.charSkinId,
     weaponSkinId: opts.weaponSkinId,
   });
 }
 
-export function getDiscipleFullBodyUrl(
+export interface FullBodyBounds {
+  minY: number;
+  heightY: number;
+  maxHalfX: number;
+  maxHalfZ: number;
+}
+
+export interface FullBodyRigBundle {
+  rig: AvatarRig;
+  rimHex: number;
+  bounds: FullBodyBounds;
+}
+
+export function createFullBodyPreviewRig(
   d: DiscipleData,
   vsIdx?: number,
-  skinOverride?: { charSkinId?: string; weaponSkinId?: string; yawDeg?: number }
-): string | null {
+  skinOverride?: { charSkinId?: string; weaponSkinId?: string }
+): FullBodyRigBundle {
   const gender = d.g ?? (vsIdx != null && vsIdx >= 0 ? vsIdx % 2 : deterministicGender(d.name));
   const tier = Math.min(4, Math.max(0, d.t || 0));
-  const yawDeg = skinOverride?.yawDeg ?? 18;
   const charSkin =
     d.ln >= 0
       ? (skinOverride?.charSkinId
@@ -371,20 +405,6 @@ export function getDiscipleFullBodyUrl(
     ? wpnSkin.fxColor
     : d.eq?.weapon?.fxColor ??
       (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined);
-  const eqSig = [
-    slotVisKey(d.eq?.weapon),
-    slotVisKey(d.eq?.helm),
-    slotVisKey(d.eq?.armor),
-    slotVisKey(d.eq?.boots),
-    slotVisKey(d.eq?.bracelet),
-  ].join('|');
-  const key = `fb7|g=${gender}|t=${tier}|ln=${d.ln}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}|y=${yawDeg}`;
-
-  const hit = renderCache.get(key);
-  if (hit) return hit;
-
-  const studio = getStudio();
-  if (!studio) return null;
 
   const rig: AvatarRig = {
     g: gender,
@@ -410,30 +430,100 @@ export function getDiscipleFullBodyUrl(
   if (rig.blob) rig.blob.visible = false;
   if (rig.ring) rig.ring.visible = false;
 
-  if (rig.arm[1]) {
-    rig.arm[1].rotation.x = -0.46;
-    rig.arm[1].rotation.z = -0.22;
-  }
+  const resolvedStyle =
+    wStyle ||
+    (d.ln === 1
+      ? 'shield_xianxia'
+      : d.ln === 2
+      ? 'staff_lotus'
+      : d.ln === 3
+      ? 'gourd_jade'
+      : d.ln === 4
+      ? 'bow_runic'
+      : d.ln === 5
+      ? 'launcher_rust'
+      : 'sword_classic');
+
+  // Unified arm/hand pose across every weapon so switching weapons never shifts hand height
   if (rig.arm[0]) {
-    rig.arm[0].rotation.x = 0.08;
-    rig.arm[0].rotation.z = 0.12;
+    rig.arm[0].rotation.set(0.16, 0, -0.18);
+  }
+  if (rig.arm[1]) {
+    rig.arm[1].rotation.set(-0.36, 0, 0.24);
+    if (rig.sw) {
+      if (
+        resolvedStyle === 'gauntlet_iron' ||
+        resolvedStyle === 'gauntlet_nano' ||
+        resolvedStyle === 'chakram_star'
+      ) {
+        rig.sw.rotation.set(0, 0, 0);
+      } else if (resolvedStyle === 'shield_xianxia' || resolvedStyle === 'shield_captain') {
+        rig.sw.rotation.set(0.34, 0.26, -0.32);
+      } else if (resolvedStyle === 'bow_runic' || resolvedStyle === 'crossbow_dragon') {
+        rig.sw.rotation.set(0.36, 0.04, -0.24);
+      } else if (
+        resolvedStyle === 'launcher_rust' ||
+        resolvedStyle === 'launcher_gatling' ||
+        resolvedStyle === 'launcher_mortar'
+      ) {
+        rig.sw.rotation.set(0.36, 0.22, -0.32);
+      } else if (resolvedStyle === 'bot_clockwork' || resolvedStyle === 'bot_scrap') {
+        rig.sw.rotation.set(0.58, 0.16, -0.4);
+      } else if (
+        resolvedStyle === 'halberd_sky' ||
+        resolvedStyle === 'staff_lotus' ||
+        resolvedStyle === 'scepter_loki' ||
+        resolvedStyle === 'trident_abyss'
+      ) {
+        rig.sw.rotation.set(0.84, 0.16, -0.46);
+      } else if (
+        resolvedStyle === 'hammer_thor' ||
+        resolvedStyle === 'axe_titan' ||
+        resolvedStyle === 'steward_mallet' ||
+        resolvedStyle === 'hammer_earth_anvil' ||
+        resolvedStyle === 'hammer_jade_chisel'
+      ) {
+        rig.sw.rotation.set(0.86, 0.18, -0.46);
+      } else if (resolvedStyle === 'gourd_jade' || resolvedStyle === 'censer_lotus') {
+        rig.sw.rotation.set(0.7, 0.14, -0.42);
+      } else if (
+        resolvedStyle === 'fan_phoenix' ||
+        resolvedStyle === 'scroll_alchemy' ||
+        resolvedStyle === 'compass_bagua' ||
+        resolvedStyle === 'bell_spirit' ||
+        resolvedStyle === 'wand_elder' ||
+        resolvedStyle === 'wand_life'
+      ) {
+        rig.sw.rotation.set(0.84, 0.18, -0.5);
+      } else if (resolvedStyle === 'greatsword_dragon') {
+        rig.sw.rotation.set(0.84, 0.16, -0.48);
+      } else {
+        // Swords & default hero ready stance angled forward & outward
+        rig.sw.rotation.set(0.86, 0.16, -0.5);
+      }
+    }
   }
 
-  rig.grp.rotation.y = THREE.MathUtils.degToRad(yawDeg);
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let maxHalfX = 0.3;
+  let maxHalfZ = 0.3;
+  for (const sampleDeg of [0, 30, 60, 90, 120, 150]) {
+    rig.grp.rotation.y = THREE.MathUtils.degToRad(sampleDeg);
+    rig.grp.updateMatrixWorld(true);
+    TMP_BOX.setFromObject(rig.grp);
+    if (TMP_BOX.min.y < minY) minY = TMP_BOX.min.y;
+    if (TMP_BOX.max.y > maxY) maxY = TMP_BOX.max.y;
+    maxHalfX = Math.max(maxHalfX, Math.abs(TMP_BOX.min.x), Math.abs(TMP_BOX.max.x));
+    maxHalfZ = Math.max(maxHalfZ, Math.abs(TMP_BOX.min.z), Math.abs(TMP_BOX.max.z));
+  }
+  rig.grp.rotation.y = 0;
 
-  studio.subjectSlot.clear();
-  studio.subjectSlot.add(rig.grp);
-  rig.grp.updateMatrixWorld(true);
-
-  TMP_BOX.setFromObject(rig.grp);
-  TMP_BOX.getCenter(TMP_CENTER);
-  TMP_BOX.getSize(TMP_SIZE);
-
-  const aspect = FULL_BODY_W / FULL_BODY_H;
-  const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(15));
-  const halfH = Math.max(TMP_SIZE.y * 0.525, (TMP_SIZE.x * 0.56) / aspect, 0.52);
-  const dist = halfH / tanHalfFov + TMP_SIZE.z * 0.4;
-  const lookY = TMP_CENTER.y + TMP_SIZE.y * 0.015;
+  if (!Number.isFinite(minY) || !Number.isFinite(maxY)) {
+    minY = 0;
+    maxY = 1.6;
+  }
+  const heightY = Math.max(0.4, maxY - minY);
 
   const rimHex =
     charSkin?.haloCol ??
@@ -441,16 +531,85 @@ export function getDiscipleFullBodyUrl(
       ? [0x60d8ff, 0xffaa44, 0xc878ff, 0x60f0a0, 0xffe066, 0xf59e0b][d.ln] ?? 0xffcf70
       : [0xd8c8a8, 0x5ae07a, 0x4ab0ff, 0xc97aff, 0xffd23a][tier] ?? 0xffcf70);
 
-  const camPos: [number, number, number] = [
-    TMP_CENTER.x + dist * 0.04,
-    lookY + TMP_SIZE.y * 0.05,
-    TMP_CENTER.z + dist * 0.98,
-  ];
+  return {
+    rig,
+    rimHex,
+    bounds: { minY, heightY, maxHalfX, maxHalfZ },
+  };
+}
+
+export function computeBottomAnchoredFraming(
+  bounds: FullBodyBounds,
+  aspect: number
+): { dist: number; lookY: number; tanHalfFov: number } {
+  const safeAspect = Math.max(0.35, aspect);
+  const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(15));
+  const BASE_MIN_Y = -0.058;
+  const BASE_V_CENTER = 0.922;
+  const isAscendedOversize = bounds.heightY > 1.82;
+  const vNeeded = isAscendedOversize
+    ? Math.max(
+        BASE_V_CENTER,
+        bounds.heightY / 1.9,
+        (bounds.maxHalfX * 0.94) / safeAspect
+      )
+    : BASE_V_CENTER;
+  const dist = vNeeded / tanHalfFov;
+  const lookY = BASE_MIN_Y + vNeeded;
+  return { dist, lookY, tanHalfFov };
+}
+
+export function getDiscipleFullBodyUrl(
+  d: DiscipleData,
+  vsIdx?: number,
+  skinOverride?: { charSkinId?: string; weaponSkinId?: string; yawDeg?: number }
+): string | null {
+  const gender = d.g ?? (vsIdx != null && vsIdx >= 0 ? vsIdx % 2 : deterministicGender(d.name));
+  const tier = Math.min(4, Math.max(0, d.t || 0));
+  const rawYaw = skinOverride?.yawDeg ?? 18;
+  const yawDeg = ((Math.round(rawYaw) % 360) + 360) % 360;
+  const charSkin =
+    d.ln >= 0
+      ? (skinOverride?.charSkinId
+          ? getCharSkinDef(skinOverride.charSkinId)
+          : getActiveCharSkin(activePortraitSkins, d.ln))
+      : undefined;
+  const wpnSkin =
+    d.ln >= 0
+      ? (skinOverride?.weaponSkinId
+          ? getWeaponSkinDef(skinOverride.weaponSkinId)
+          : getActiveWeaponSkin(activePortraitSkins, d.ln))
+      : undefined;
+
+  const eqSig = [
+    slotVisKey(d.eq?.weapon),
+    slotVisKey(d.eq?.helm),
+    slotVisKey(d.eq?.armor),
+    slotVisKey(d.eq?.boots),
+    slotVisKey(d.eq?.bracelet),
+  ].join('|');
+  const key = `fb15|g=${gender}|t=${tier}|ln=${d.ln}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}|y=${yawDeg}`;
+
+  const hit = renderCache.get(key);
+  if (hit) return hit;
+
+  const studio = getStudio();
+  if (!studio) return null;
+
+  const { rig, rimHex, bounds } = createFullBodyPreviewRig(d, vsIdx, skinOverride);
+  rig.grp.rotation.y = THREE.MathUtils.degToRad(yawDeg);
+
+  studio.subjectSlot.clear();
+  studio.subjectSlot.add(rig.grp);
+  rig.grp.updateMatrixWorld(true);
+
+  const { dist, lookY } = computeBottomAnchoredFraming(bounds, FULL_BODY_W / FULL_BODY_H);
+  const camPos: [number, number, number] = [0, lookY, dist];
 
   const url = captureSnapshot(
     rimHex,
     camPos,
-    [TMP_CENTER.x, lookY, TMP_CENTER.z],
+    [0, lookY, 0],
     FULL_BODY_W,
     FULL_BODY_H
   );
@@ -465,19 +624,7 @@ export function getSkinFullBodyPreviewUrl(opts: {
   tier?: number;
   yawDeg?: number;
 }): string | null {
-  const synth: DiscipleData = {
-    name: `ln_${opts.ln}`,
-    lv: 20,
-    ex: 0,
-    t: opts.tier ?? 2,
-    ln: opts.ln,
-    s: [100, 10, 10, 10, 10, 10],
-    hp: 100,
-    st: 'home',
-    isl: 0,
-    g: opts.gender ?? 0,
-  };
-  return getDiscipleFullBodyUrl(synth, undefined, {
+  return getDiscipleFullBodyUrl(makeSkinSynthDisciple(opts), undefined, {
     charSkinId: opts.charSkinId,
     weaponSkinId: opts.weaponSkinId,
     yawDeg: opts.yawDeg,

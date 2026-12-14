@@ -106,6 +106,7 @@ export interface TowerRunLoot {
   gems: number;
   es: number;
   exp: number;
+  tickets?: number;
   weapons: string[];
 }
 
