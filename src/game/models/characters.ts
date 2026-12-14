@@ -17,6 +17,7 @@ import {
   mkMesh,
 } from '../materials';
 import { getCharSkinDef } from '../skins';
+import type { MonsterGroupId } from '../tower';
 import type {
   AvatarRig,
   EquippedSlotVisual,
@@ -3185,6 +3186,353 @@ export function buildMonsterMesh(zoneIdx: number, zoneColor: number, isElite: bo
   };
 
   const blob = createBlobShadow(0.74);
+  m.add(blob);
+
+  m.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) {
+      o.castShadow = false;
+      o.receiveShadow = false;
+    }
+  });
+  return m;
+}
+
+/**
+ * Six distinct low-poly Monster Group silhouettes for Eternal Island & multi-tribe encounters.
+ * NOTE: children[0] MUST remain the main torso mesh with `unique: true` for sect.ts aura().
+ */
+export function buildMonsterGroupMesh(
+  groupId: MonsterGroupId,
+  groupColor: number,
+  isElite: boolean,
+  isBoss: boolean,
+  powerTier = 0
+): THREE.Group {
+  const m = new THREE.Group();
+  const baseC = new THREE.Color(groupColor);
+  const col = baseC.clone().multiplyScalar(isBoss ? 1.16 : isElite ? 1.05 : 0.84).getHex();
+  const darkCol = baseC.clone().multiplyScalar(0.48).getHex();
+  const accentCol = isBoss ? 0xffd24c : isElite ? 0xffe48a : baseC.clone().lerp(new THREE.Color(0xffffff), 0.35).getHex();
+  const emMul = isBoss ? 0.38 : isElite ? 0.24 : powerTier >= 2 ? 0.16 : 0.05;
+  const em = baseC.clone().multiplyScalar(emMul).getHex();
+  const bodyOpts = { ...CLOTH_OPTS, unique: true };
+
+  let head: THREE.Group | undefined;
+  let lArm: THREE.Group | undefined;
+  let rArm: THREE.Group | undefined;
+  let lLeg: THREE.Group | undefined;
+  let rLeg: THREE.Group | undefined;
+  let tail: THREE.Group | undefined;
+  let lWing: THREE.Group | undefined;
+  let rWing: THREE.Group | undefined;
+  let auraRing: THREE.Group | undefined;
+
+  if (groupId === 'beast') {
+    // 🐺 Feral Clawed Beast — hunched wolf/tiger silhouette with snout, ears, fangs & triple claws
+    const torso = mkMesh(gCyl(0.32, 0.25, 0.58, 6), 0x8a4826, 0, 0.64, 0.04, m, em, bodyOpts);
+    torso.scale.set(1.22, 1.0, 0.96);
+    torso.rotation.x = 0.24;
+    mkMesh(gDodeca(0.3, 0), 0xc8743c, 0, 0.72, 0.14, m, 0, CLOTH_OPTS);
+    mkMesh(gBox(0.56, 0.14, 0.42), 0x3b2216, 0, 0.4, 0.02, m, 0, CLOTH_OPTS);
+
+    tail = grp(m, 0, 0.42, -0.28);
+    const tailM = mkMesh(gCone(0.11, 0.66, 5), 0x9b542c, 0, 0.06, -0.22, tail, 0, CLOTH_OPTS);
+    tailM.rotation.x = -Math.PI * 0.65;
+
+    head = grp(m, 0, 0.92, 0.16);
+    mkMesh(gDodeca(0.29, 0), 0x9b542c, 0, 0.14, 0, head, em, CLOTH_OPTS);
+    mkMesh(gBox(0.24, 0.17, 0.34), 0x5c301c, 0, 0.04, 0.26, head, 0, CLOTH_OPTS);
+    for (const d of [-1, 1]) {
+      mkMesh(gCone(0.08, 0.28, 4), 0xc8743c, d * 0.2, 0.36, -0.02, head, 0, CLOTH_OPTS).rotation.z = -d * 0.24;
+      mkMesh(gCone(0.032, 0.1, 4), 0xffffff, d * 0.08, -0.02, 0.4, head, 0, { tex: 'none' }).rotation.x = Math.PI;
+      mkMesh(gOcta(0.058, 0), 0xffc83a, d * 0.12, 0.18, 0.25, head, 0xc87000, { tex: 'none' });
+    }
+
+    const legs: THREE.Group[] = [];
+    const arms: THREE.Group[] = [];
+    for (const d of [-1, 1]) {
+      const leg = grp(m, d * 0.18, 0.39, -0.02);
+      mkMesh(gCyl(0.12, 0.09, 0.38, 5), 0x6b351b, 0, -0.18, 0, leg, 0, CLOTH_OPTS);
+      mkMesh(gBox(0.2, 0.09, 0.28), 0x2e1a10, 0, -0.35, 0.05, leg, 0, CLOTH_OPTS);
+      legs.push(leg);
+
+      const arm = grp(m, d * 0.42, 0.84, 0.1);
+      mkMesh(gIco(0.16, 0), 0xc8743c, 0, 0, 0, arm, 0, CLOTH_OPTS);
+      mkMesh(gCyl(0.1, 0.085, 0.38, 5), 0x8a4826, d * 0.03, -0.24, 0.04, arm, em, CLOTH_OPTS);
+      for (let cIdx = -1; cIdx <= 1; cIdx++) {
+        const claw = mkMesh(gCone(0.028, 0.18, 4), accentCol, d * 0.04 + cIdx * 0.04, -0.5, 0.08, arm, 0x663000, { tex: 'none' });
+        claw.rotation.x = Math.PI * 0.86;
+      }
+      arms.push(arm);
+    }
+    lLeg = legs[0];
+    rLeg = legs[1];
+    lArm = arms[0];
+    rArm = arms[1];
+  } else if (groupId === 'golem') {
+    // 🗿 Ancient Stone Colossus — blocky boulder torso, glowing chest rune, pillar limbs & slam fists
+    const torso = mkMesh(gBox(0.76, 0.64, 0.52), 0x425666, 0, 0.68, 0, m, em, bodyOpts);
+    torso.scale.set(1.06, 1.0, 1.0);
+    mkMesh(gBox(0.62, 0.48, 0.56), 0x2a3742, 0, 0.68, 0.02, m, 0, { tex: 'none' });
+    mkMesh(gOcta(0.15, 0), 0x68eeff, 0, 0.72, 0.31, m, 0x16a8d0, { tex: 'none' });
+    mkMesh(gBox(0.68, 0.12, 0.46), 0xffc84a, 0, 0.36, 0, m, 0x664800, METAL_GOLD);
+
+    head = grp(m, 0, 1.06, 0.02);
+    mkMesh(gBox(0.42, 0.32, 0.38), 0x4a6072, 0, 0.14, 0, head, em, { tex: 'none' });
+    mkMesh(gBox(0.32, 0.08, 0.06), 0x72f4ff, 0, 0.15, 0.19, head, 0x20b8e8, { tex: 'none' });
+    for (const d of [-1, 1]) {
+      mkMesh(gDodeca(0.12, 0), 0x2e3c48, d * 0.24, 0.26, -0.02, head, 0, { tex: 'none' });
+    }
+
+    const legs: THREE.Group[] = [];
+    const arms: THREE.Group[] = [];
+    for (const d of [-1, 1]) {
+      const leg = grp(m, d * 0.22, 0.36, 0);
+      mkMesh(gBox(0.22, 0.34, 0.24), 0x354654, 0, -0.17, 0, leg, 0, { tex: 'none' });
+      mkMesh(gBox(0.27, 0.1, 0.32), 0x232e38, 0, -0.32, 0.03, leg, 0, { tex: 'none' });
+      legs.push(leg);
+
+      const arm = grp(m, d * 0.54, 0.88, 0.02);
+      mkMesh(gDodeca(0.22, 0), 0x526b80, 0, 0.04, 0, arm, em, { tex: 'none' });
+      mkMesh(gBox(0.24, 0.44, 0.26), 0x384b5a, d * 0.05, -0.32, 0.04, arm, 0, { tex: 'none' });
+      mkMesh(gBox(0.18, 0.12, 0.18), 0x72f4ff, d * 0.05, -0.46, 0.08, arm, 0x16a8d0, { tex: 'none' });
+      arms.push(arm);
+    }
+    lLeg = legs[0];
+    rLeg = legs[1];
+    lArm = arms[0];
+    rArm = arms[1];
+  } else if (groupId === 'inferno') {
+    // 🔥 Infernal Magma Fiend — jagged volcanic obsidian armor with glowing magma core & fire horns
+    const torso = mkMesh(gDodeca(0.38, 0), 0x34191c, 0, 0.68, 0, m, em, bodyOpts);
+    torso.scale.set(1.14, 1.15, 0.92);
+    mkMesh(gIco(0.26, 0), 0xff5418, 0, 0.68, 0.09, m, 0xff3800, { tex: 'none' });
+    mkMesh(gOcta(0.12, 0), 0xffb830, 0, 0.72, 0.32, m, 0xff7000, { tex: 'none' });
+    for (let s = 0; s < 3; s++) {
+      const sp = mkMesh(gCone(0.075, 0.24 - s * 0.03, 4), 0xff6e24, 0, 0.88 - s * 0.18, -0.3, m, 0xcc2800, { tex: 'none' });
+      sp.rotation.x = -Math.PI * 0.42;
+    }
+
+    tail = grp(m, 0, 0.38, -0.26);
+    const fTail = mkMesh(gCone(0.09, 0.54, 5), 0xff5a18, 0, -0.04, -0.14, tail, 0xc82400, { tex: 'none' });
+    fTail.rotation.x = -Math.PI * 0.58;
+
+    head = grp(m, 0, 1.0, 0.05);
+    mkMesh(gDodeca(0.28, 0), 0x2e1518, 0, 0.15, 0.02, head, em, { tex: 'none' });
+    mkMesh(gBox(0.26, 0.11, 0.2), 0xff5e1c, 0, 0.03, 0.18, head, 0xd03000, { tex: 'none' });
+    for (const d of [-1, 1]) {
+      mkMesh(gCone(0.11, 0.5, 4), 0xff7e28, d * 0.24, 0.44, -0.02, head, 0xd03800, { tex: 'none' }).rotation.z = -d * 0.32;
+      mkMesh(gOcta(0.062, 0), 0xffe048, d * 0.12, 0.18, 0.24, head, 0xff9800, { tex: 'none' });
+    }
+
+    const legs: THREE.Group[] = [];
+    const arms: THREE.Group[] = [];
+    for (const d of [-1, 1]) {
+      const leg = grp(m, d * 0.17, 0.39, 0);
+      mkMesh(gBox(0.17, 0.36, 0.19), 0x2b1417, 0, -0.18, 0, leg, 0, { tex: 'none' });
+      mkMesh(gBox(0.2, 0.09, 0.26), 0x1b0b0e, 0, -0.34, 0.04, leg, 0, { tex: 'none' });
+      legs.push(leg);
+
+      const arm = grp(m, d * 0.44, 0.88, 0.02);
+      mkMesh(gBox(0.24, 0.24, 0.24), 0x3b1a1e, 0, 0.04, 0, arm, 0, { tex: 'none' }).rotation.z = -d * 0.24;
+      mkMesh(gCone(0.09, 0.28, 4), 0xff6e24, d * 0.04, 0.22, 0, arm, 0xc82800, { tex: 'none' });
+      mkMesh(gBox(0.18, 0.36, 0.18), 0x2e1518, d * 0.04, -0.24, 0.04, arm, 0, { tex: 'none' });
+      mkMesh(gIco(0.13, 0), 0xff741c, d * 0.05, -0.44, 0.08, arm, 0xff3a00, { tex: 'none' });
+      arms.push(arm);
+    }
+    lLeg = legs[0];
+    rLeg = legs[1];
+    lArm = arms[0];
+    rArm = arms[1];
+  } else if (groupId === 'wraith') {
+    // 👻 Shadow Mist Wraith — floating tapered phantom cloak (no legs), scythe arms & orbiting wisps
+    const torso = mkMesh(gCyl(0.26, 0.07, 0.82, 6), 0x451f6e, 0, 0.62, 0, m, em, bodyOpts);
+    torso.scale.set(1.1, 1.0, 0.9);
+    mkMesh(gCyl(0.29, 0.14, 0.46, 6), 0x240f3d, 0, 0.74, 0.03, m, 0x160726, CLOTH_OPTS);
+    mkMesh(gOcta(0.11, 0), 0x6cffda, 0, 0.78, 0.24, m, 0x18c498, { tex: 'none' });
+
+    head = grp(m, 0, 1.02, 0.04);
+    mkMesh(gCone(0.3, 0.44, 6), 0x2d134d, 0, 0.18, -0.02, head, em, CLOTH_OPTS).rotation.x = -0.18;
+    mkMesh(gIco(0.19, 0), 0x130622, 0, 0.1, 0.06, head, 0, { tex: 'none' });
+    for (const d of [-1, 1]) {
+      mkMesh(gOcta(0.058, 0), 0x6cffda, d * 0.09, 0.12, 0.21, head, 0x20e0b0, { tex: 'none' });
+      mkMesh(gCone(0.06, 0.34, 4), 0xc07aff, d * 0.19, 0.38, -0.02, head, 0x7a28d0, { tex: 'none' }).rotation.z = -d * 0.35;
+    }
+
+    const arms: THREE.Group[] = [];
+    for (const d of [-1, 1]) {
+      const arm = grp(m, d * 0.36, 0.84, 0.04);
+      mkMesh(gCyl(0.08, 0.05, 0.4, 5), 0x451f6e, d * 0.04, -0.18, 0.04, arm, em, CLOTH_OPTS);
+      const blade = mkMesh(gCone(0.07, 0.46, 4), 0xc07aff, d * 0.06, -0.44, 0.16, arm, 0x7020c8, { tex: 'none' });
+      blade.rotation.x = Math.PI * 0.68;
+      arms.push(arm);
+    }
+    lArm = arms[0];
+    rArm = arms[1];
+
+    // Floating phantom wisps ring around back
+    auraRing = grp(m, 0, 0.86, -0.18);
+    for (let k = 0; k < 3; k++) {
+      const wa = (k / 3) * Math.PI * 2;
+      mkMesh(gOcta(0.08, 0), 0x6cffda, Math.cos(wa) * 0.42, Math.sin(wa) * 0.42, 0, auraRing, 0x20d8a8, { tex: 'none' });
+    }
+  } else if (groupId === 'raptor') {
+    // 🦅 Sky Gale Raptor — sleek feathered warrior with hooked golden beak, crest plumes & wide wings
+    const torso = mkMesh(gCyl(0.28, 0.2, 0.56, 6), 0x1f6e64, 0, 0.66, 0, m, em, bodyOpts);
+    torso.scale.set(1.1, 1.0, 0.88);
+    mkMesh(gBox(0.4, 0.22, 0.32), 0xd4a448, 0, 0.78, 0.12, m, 0x5c4200, METAL_GOLD);
+    mkMesh(gOcta(0.095, 0), 0x62ffe0, 0, 0.78, 0.29, m, 0x18b896, { tex: 'none' });
+
+    tail = grp(m, 0, 0.42, -0.22);
+    for (const d of [-0.25, 0, 0.25]) {
+      const plume = mkMesh(gBox(0.11, 0.04, 0.42), 0x4ae0bd, d * 0.25, 0, -0.18, tail, 0x107058, CLOTH_OPTS);
+      plume.rotation.y = d;
+      plume.rotation.x = 0.22;
+    }
+
+    head = grp(m, 0, 0.96, 0.06);
+    mkMesh(gDodeca(0.26, 0), 0x2a8a7e, 0, 0.14, 0, head, em, CLOTH_OPTS);
+    const beak = mkMesh(gCone(0.1, 0.28, 4), 0xffd24a, 0, 0.1, 0.3, head, 0x775500, METAL_GOLD);
+    beak.rotation.x = Math.PI * 0.48;
+    for (const d of [-1, 1]) {
+      mkMesh(gCone(0.09, 0.4, 4), 0xf2e4bc, d * 0.17, 0.38, -0.06, head, 0, CLOTH_OPTS).rotation.z = -d * 0.34;
+      mkMesh(gOcta(0.055, 0), 0xffe468, d * 0.11, 0.18, 0.22, head, 0xaa8000, { tex: 'none' });
+    }
+
+    const legs: THREE.Group[] = [];
+    const arms: THREE.Group[] = [];
+    const wings: THREE.Group[] = [];
+    for (const d of [-1, 1]) {
+      const leg = grp(m, d * 0.15, 0.4, 0);
+      mkMesh(gCyl(0.09, 0.06, 0.36, 5), 0xd4a448, 0, -0.18, 0, leg, 0x553d00, METAL_GOLD);
+      mkMesh(gCone(0.06, 0.15, 4), 0x20262b, 0, -0.34, 0.09, leg, 0, METAL_STEEL).rotation.x = Math.PI * 0.45;
+      legs.push(leg);
+
+      const arm = grp(m, d * 0.35, 0.84, 0.06);
+      mkMesh(gCyl(0.08, 0.06, 0.34, 5), 0x257c71, d * 0.03, -0.17, 0.03, arm, em, CLOTH_OPTS);
+      mkMesh(gCone(0.055, 0.16, 4), 0xffd24a, d * 0.04, -0.38, 0.06, arm, 0x664400, METAL_GOLD).rotation.x = Math.PI * 0.9;
+      arms.push(arm);
+
+      const wg = grp(m, d * 0.22, 0.84, -0.16);
+      for (let f = 0; f < 3; f++) {
+        const feather = mkMesh(
+          gBox(0.62 - f * 0.1, 0.05, 0.18 - f * 0.02),
+          f === 0 ? 0x66f5cc : 0x25947e,
+          d * (0.28 - f * 0.05),
+          0.04 - f * 0.09,
+          -0.02,
+          wg,
+          0x106852,
+          CLOTH_OPTS
+        );
+        feather.rotation.z = d * (0.42 - f * 0.16);
+        feather.rotation.y = -d * 0.28;
+      }
+      wings.push(wg);
+    }
+    lLeg = legs[0];
+    rLeg = legs[1];
+    lArm = arms[0];
+    rArm = arms[1];
+    lWing = wings[0];
+    rWing = wings[1];
+  } else {
+    // 🐉 Abyssal Crystal Wyrm — armored dragonkin with chest plate, snout, antlers, dorsal spines & dragon wings
+    const torso = mkMesh(gCyl(0.32, 0.25, 0.62, 6), 0x482068, 0, 0.66, 0, m, em, bodyOpts);
+    torso.scale.set(1.18, 1.0, 0.92);
+    mkMesh(gBox(0.38, 0.44, 0.16), 0xd8a02a, 0, 0.68, 0.24, m, 0x5c3c00, METAL_GOLD);
+    mkMesh(gOcta(0.11, 0), 0xff4690, 0, 0.72, 0.34, m, 0xc81860, { tex: 'none' });
+    for (let s = 0; s < 3; s++) {
+      const sp = mkMesh(gCone(0.06, 0.22 - s * 0.025, 4), 0xffd24a, 0, 0.86 - s * 0.17, -0.26, m, 0x775500, METAL_GOLD);
+      sp.rotation.x = -Math.PI * 0.42;
+    }
+
+    tail = grp(m, 0, 0.38, -0.24);
+    for (let k = 0; k < 3; k++) {
+      const seg = mkMesh(gCone(0.1 - k * 0.02, 0.22, 5), 0x5c2b84, 0, -0.02 - k * 0.05, -0.08 - k * 0.15, tail, em, CLOTH_OPTS);
+      seg.rotation.x = -Math.PI * 0.48;
+    }
+
+    head = grp(m, 0, 0.98, 0.08);
+    mkMesh(gDodeca(0.28, 0), 0x58287e, 0, 0.14, 0.02, head, em, CLOTH_OPTS);
+    mkMesh(gBox(0.24, 0.16, 0.3), 0x6c3599, 0, 0.06, 0.24, head, em, CLOTH_OPTS);
+    for (const d of [-1, 1]) {
+      mkMesh(gCone(0.032, 0.1, 4), 0xf8f0dc, d * 0.08, -0.03, 0.36, head, 0, { tex: 'none' }).rotation.x = Math.PI;
+      mkMesh(gCone(0.095, 0.48, 5), 0xffd24a, d * 0.18, 0.42, -0.06, head, 0x775500, METAL_GOLD).rotation.z = -d * 0.28;
+      mkMesh(gOcta(0.058, 0), 0xff4668, d * 0.12, 0.18, 0.26, head, 0xcc1030, { tex: 'none' });
+    }
+
+    const legs: THREE.Group[] = [];
+    const arms: THREE.Group[] = [];
+    const wings: THREE.Group[] = [];
+    for (const d of [-1, 1]) {
+      const leg = grp(m, d * 0.16, 0.4, 0);
+      mkMesh(gCyl(0.11, 0.09, 0.38, 5), 0x3b1858, 0, -0.19, 0, leg, 0, CLOTH_OPTS);
+      mkMesh(gBox(0.2, 0.09, 0.27), 0xd8a02a, 0, -0.35, 0.04, leg, 0x5c3c00, METAL_GOLD);
+      legs.push(leg);
+
+      const arm = grp(m, d * 0.4, 0.86, 0.03);
+      mkMesh(gBox(0.22, 0.16, 0.24), 0xd8a02a, 0, 0.02, 0, arm, 0x5c3c00, METAL_GOLD).rotation.z = -d * 0.22;
+      mkMesh(gCyl(0.085, 0.072, 0.36, 5), 0x58287e, d * 0.03, -0.22, 0.04, arm, em, CLOTH_OPTS);
+      mkMesh(gCone(0.055, 0.16, 4), 0xffd24a, d * 0.04, -0.44, 0.07, arm, 0x775500, METAL_GOLD).rotation.x = Math.PI * 0.88;
+      arms.push(arm);
+
+      const wg = grp(m, d * 0.24, 0.84, -0.18);
+      const wingMem = mkMesh(gBox(0.64, 0.045, 0.3), 0x8636cc, d * 0.3, 0, 0, wg, 0x401070, CLOTH_OPTS);
+      wingMem.rotation.z = d * 0.42;
+      wingMem.rotation.y = -d * 0.32;
+      const wingRib = mkMesh(gBox(0.66, 0.04, 0.055), 0xffd24a, d * 0.3, 0.055, 0.13, wg, 0x775500, METAL_GOLD);
+      wingRib.rotation.z = d * 0.42;
+      wingRib.rotation.y = -d * 0.32;
+      wings.push(wg);
+    }
+    lLeg = legs[0];
+    rLeg = legs[1];
+    lArm = arms[0];
+    rArm = arms[1];
+    lWing = wings[0];
+    rWing = wings[1];
+  }
+
+  // Elite crown & high-level / Boss radiant back halo
+  if (isElite || isBoss) {
+    const crownTarget = head || m;
+    const crownY = head ? 0.45 : 1.38;
+    const crest = mkMesh(gTorus(isBoss ? 0.3 : 0.24, 0.03, 4, 8), 0xffd24a, 0, crownY, -0.06, crownTarget, 0xaa7700, METAL_GOLD);
+    crest.rotation.x = Math.PI * 0.2;
+  }
+
+  if ((isBoss || powerTier >= 2) && !auraRing) {
+    auraRing = grp(m, 0, 0.88, -0.26);
+    const ringCol = isBoss ? 0xffd24a : groupColor;
+    const ring = mkMesh(gTorus(isBoss ? 0.54 : 0.42, 0.028, 4, 12), ringCol, 0, 0, 0, auraRing, ringCol, { tex: 'none' });
+    ring.rotation.x = Math.PI * 0.06;
+    const nodes = isBoss ? 6 : 4;
+    for (let k = 0; k < nodes; k++) {
+      const wa = (k / nodes) * Math.PI * 2;
+      const r = isBoss ? 0.54 : 0.42;
+      mkMesh(gOcta(0.062, 0), accentCol, Math.cos(wa) * r, Math.sin(wa) * r, 0, auraRing, accentCol, { tex: 'none' });
+    }
+  }
+
+  // Subtle color tint harmony on body/limbs only when non-boss custom tint needed while keeping children[0] unique
+  void col;
+  void darkCol;
+
+  m.userData.anim = {
+    kind: groupId,
+    head,
+    lArm,
+    rArm,
+    lLeg,
+    rLeg,
+    tail,
+    lWing,
+    rWing,
+    auraRing,
+  };
+
+  const blob = createBlobShadow(isBoss ? 0.94 : isElite ? 0.82 : 0.72);
   m.add(blob);
 
   m.traverse((o) => {

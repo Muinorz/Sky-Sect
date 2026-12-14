@@ -1081,6 +1081,10 @@ export default function App() {
                 );
                 const partyPct = twRun.party.length > 0 ? Math.max(0, Math.min(100, (partyHpCur / partyHpMax) * 100)) : 0;
                 const enemyPct = Math.max(0, Math.min(100, (enemyHpCur / enemyHpMax) * 100));
+                const liveIcons = twRun.enemies
+                  .filter((e) => e.hp > 0)
+                  .map((e) => e.icon)
+                  .join('');
 
                 return (
                   <div id="towerLiveHud" className="pan">
@@ -1109,7 +1113,7 @@ export default function App() {
                       </div>
                       <div className="tlhBarCol">
                         <div className="tlhBarMeta">
-                          <span>👹 อสูร {enemiesAlive}/{twRun.enemies.length}</span>
+                          <span>{liveIcons || '👹'} อสูร {enemiesAlive}/{twRun.enemies.length}</span>
                           <span>{Math.round(enemyPct)}%</span>
                         </div>
                         <div className="tlhTrack">

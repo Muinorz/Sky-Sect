@@ -782,7 +782,7 @@ export class SkySectEngine {
       sfx: (key, wx, wz, opts) => this.playSpatialSfx(key, wx, wz, opts),
       onLineageAwakened: (evt) => this.cb.onLineageAwakened?.(evt),
       isTowerCloseVisible: () => {
-        if (this.sect.v === 1) return false;
+        if (!this.sect || this.sect.v === 1) return false;
         const tp = this.sect.towerPagoda?.position;
         if (!tp) return false;
         const dArena = Math.hypot(this.panX - tp[0], this.panZ - tp[2]);
@@ -4456,8 +4456,12 @@ export class SkySectEngine {
             }
           }
           if (!rt || rt.hp <= 0) continue;
-          const topY = arenaSurfY + (ev.isBoss ? 1.18 : ev.isElite ? 0.88 : 0.76);
+          const topY =
+            arenaSurfY +
+            ev.hoverY +
+            (ev.isBoss ? 1.15 : ev.isElite ? 0.88 : 0.76) * (1 + (rt.scaleBonus || 0) * 0.7);
           const pct = `${Math.max(1, Math.min(100, (rt.hp / Math.max(1, rt.maxHp)) * 100)).toFixed(1)}%`;
+          const statusPrefix = rt.pendingAtk ? `${rt.pendingAtk.spec.icon} ` : (rt.shieldT || 0) > 0 ? '🛡️ ' : '';
           hpUsed = this.setPooledHpBar(
             hpUsed,
             ev.x,
@@ -4465,7 +4469,7 @@ export class SkySectEngine {
             ev.z,
             `Lv.${rt.lv}`,
             rt.icon,
-            rt.name,
+            `${statusPrefix}${rt.name}`,
             pct,
             rt.maxHp,
             ev.isBoss,
