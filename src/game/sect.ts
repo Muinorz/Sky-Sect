@@ -2824,7 +2824,7 @@ export class SectSystem {
         color: '#7ce2ff',
       };
     } else if (d.st === 'raid' && (v.av2?.guardT || 0) > 0) {
-      const dur = Math.max(0.1, v.av2?.guardDur || 2.0);
+      const dur = Math.max(0.1, v.av2?.guardDur || 1.5);
       const rem = Math.max(0, v.av2?.guardT || 0);
       progress = {
         pct: Math.round(Math.max(0, Math.min(1, rem / dur)) * 100),
@@ -2833,7 +2833,7 @@ export class SectSystem {
         color: '#6ce8ff',
       };
     } else if (d.st === 'tower' && !v.towerOnSect && !v.towerJumpIn && !v.towerJumpRet && (v.guardT || 0) > 0) {
-      const dur = Math.max(0.1, v.guardDur || 2.0);
+      const dur = Math.max(0.1, v.guardDur || 1.5);
       const rem = Math.max(0, v.guardT || 0);
       progress = {
         pct: Math.round(Math.max(0, Math.min(1, rem / dur)) * 100),
@@ -4902,7 +4902,7 @@ export class SectSystem {
     const spd = effStats(d)[3];
     const lnDodge = d.ln === 0 ? 0.06 : d.ln === 4 ? 0.03 : d.ln === 3 ? 0.02 : 0;
     const dodgeChance = Math.max(0.08, Math.min(0.32, 0.08 + Math.min(0.18, spd * 0.0022) + lnDodge));
-    const guardDur = 2.0;
+    const guardDur = 1.5;
     const guardCd = 10;
     return { dodgeChance, guardDur, guardCd };
   }
@@ -7984,35 +7984,37 @@ export class SectSystem {
     const o: number[] = isTowerKo
       ? [tp[0], this.towerPagoda.getSurfaceY(), tp[2]]
       : this.IS[d.isl].p;
-    const arenaFxVis = isTowerKo ? this.v !== 1 && this.cb.isTowerCloseVisible() : this.v === 1;
-    const maxCrawlR = isTowerKo ? 2.24 : 3.1;
-    const maxRiftR = isTowerKo ? 2.38 : 3.95;
     const K = d.ko as Exclude<DiscipleData['ko'], number | undefined>;
     const pz = this.cb.getPaused();
+    const arenaFxVis = !pz && (isTowerKo ? this.v !== 1 && this.cb.isTowerCloseVisible() : this.v === 1);
+    const maxCrawlR = isTowerKo ? 2.24 : 3.1;
+    const maxRiftR = isTowerKo ? 2.38 : 3.95;
     const col = d.ln < 0 ? 0x6ce8ff : LN[d.ln].c;
     const idx = this.world.vs.indexOf(v);
     v.m.visible = false;
     if (K.ph <= 1) p.y = o[1];
-    K.rc = (K.rc || 0) - dt;
-    if (K.rc <= 0) {
-      K.rc = 0.5;
-      K.rs = null;
-      if (isTowerKo) {
-        for (const pm of this.towerRun.party) {
-          if (pm.ko || pm.hp <= 0) continue;
-          const w2 = this.world.vs[pm.vsIdx];
-          const q = w2?.sx;
-          if (w2 && q && q !== d && (q.ln === 1 || q.ln === 3)) {
-            K.rs = w2;
-            break;
+    if (!pz) {
+      K.rc = (K.rc || 0) - dt;
+      if (K.rc <= 0) {
+        K.rc = 0.5;
+        K.rs = null;
+        if (isTowerKo) {
+          for (const pm of this.towerRun.party) {
+            if (pm.ko || pm.hp <= 0) continue;
+            const w2 = this.world.vs[pm.vsIdx];
+            const q = w2?.sx;
+            if (w2 && q && q !== d && (q.ln === 1 || q.ln === 3)) {
+              K.rs = w2;
+              break;
+            }
           }
-        }
-      } else if (d.isl >= 0) {
-        for (const w2 of this.world.vs) {
-          const q = w2.sx;
-          if (q && q !== d && q.st === 'raid' && !q.ko && q.isl === d.isl && q.hp > 0 && (q.ln === 1 || q.ln === 3) && Math.hypot(w2.m.position.x - p.x, w2.m.position.z - p.z) < 7) {
-            K.rs = w2;
-            break;
+        } else if (d.isl >= 0) {
+          for (const w2 of this.world.vs) {
+            const q = w2.sx;
+            if (q && q !== d && q.st === 'raid' && !q.ko && q.isl === d.isl && q.hp > 0 && (q.ln === 1 || q.ln === 3) && Math.hypot(w2.m.position.x - p.x, w2.m.position.z - p.z) < 7) {
+              K.rs = w2;
+              break;
+            }
           }
         }
       }
@@ -8035,7 +8037,7 @@ export class SectSystem {
         this.cb.tk(`🤝 ศิษย์ #${this.eid(K.rs)} เข้าช่วยพยุงศิษย์ #${this.eid(v)} หนีออกจากวงล้อม`, d.isl);
       }
     }
-    if (K.rs && arenaFxVis && Math.random() < dt * 6) {
+    if (!pz && K.rs && arenaFxVis && Math.random() < dt * 6) {
       const rPv = isTowerKo ? this.towerArenaParties.find((x) => x.vsIdx === this.world.vs.indexOf(K.rs!)) : null;
       const rxPos = rPv ? rPv.x : K.rs.m.position.x;
       const rzPos = rPv ? rPv.z : K.rs.m.position.z;
@@ -8045,7 +8047,7 @@ export class SectSystem {
     if (!pz) K.t += dt * (K.rs ? 2 : 1);
     if (K.rs) {
       if (!isTowerKo) K.rs.rsT = { x: p.x, z: p.z, k };
-      if ((K.wv = (K.wv || 0) - dt) <= 0) {
+      if (!pz && (K.wv = (K.wv || 0) - dt) <= 0) {
         K.wv = 0.9;
         if (arenaFxVis) this.world.fx.wave(p.x, p.z, 0x7dffb0, 1.3, o[1] + 0.04);
       }
@@ -13767,7 +13769,7 @@ export class SectSystem {
           q.rx = lerp(q.rx, Math.max(q.rx, 0.42), qjCombatJump.env);
         }
       } else if ((h.guardT || 0) > 0 && !a.lp) {
-        const guardU = 1 - (h.guardT || 0) / Math.max(0.2, h.guardDur || 2.0);
+        const guardU = 1 - (h.guardT || 0) / Math.max(0.2, h.guardDur || 1.5);
         this.defenseGuardPose(animGroup, guardU, br, k, q, d.ln, h.guardDeflectT || 0);
       } else if (h.chargeHold && inStrikeReach && !a.lp) {
         const pChg = Math.max(0, Math.min(1, (h.chargeT || 0) / Math.max(0.1, h.chargeDur || 3.4)));
@@ -15181,7 +15183,7 @@ export class SectSystem {
       chargeFxCd: 0,
       hurtT: 0,
       guardT: 0,
-      guardDur: member.guardDur || 2.0,
+      guardDur: member.guardDur || 1.5,
       guardCd: member.guardCd || 0,
       guardCdMax: member.guardCdMax || 10,
       guardDeflectT: 0,
@@ -15452,7 +15454,7 @@ export class SectSystem {
         if (rig.carryGrp) rig.carryGrp.visible = false;
         this.toolOf(rig, '');
 
-        const knock = pv.hurtT > 0 ? Math.sin(time * 42) * 0.045 : 0;
+        const knock = pv.hurtT > 0 ? Math.sin(Math.min(1, pv.hurtT / 0.24) * Math.PI) * 0.035 : 0;
         v.m.position.set(pv.x + knock, pv.y, pv.z);
 
         if (this.FAR) {
@@ -15472,7 +15474,7 @@ export class SectSystem {
         rig.grp.rotation.x = 0;
         rig.grp.position.set(pv.x + knock, pv.y, pv.z);
         turn(rig.grp, pv.yaw, dt * 13);
-        rig.grp.rotation.z = pv.hurtT > 0 ? Math.sin(time * 45) * 0.14 : 0;
+        rig.grp.rotation.z = pv.hurtT > 0 ? Math.sin(Math.min(1, pv.hurtT / 0.24) * Math.PI) * 0.08 : 0;
 
         if (d.ln === 4) {
           if (!rig.tur) {
@@ -15558,7 +15560,7 @@ export class SectSystem {
             q.rx = lerp(q.rx, Math.max(q.rx, 0.42), qjJump.env);
           }
         } else if (pv.guardT > 0) {
-          const guardU = 1 - pv.guardT / Math.max(0.2, pv.guardDur || 2.0);
+          const guardU = 1 - pv.guardT / Math.max(0.2, pv.guardDur || 1.5);
           this.defenseGuardPose(animGroup, guardU, br, time, q, d.ln, pv.guardDeflectT || 0);
         } else if (pv.chargeHold) {
           const pChg = Math.max(0, Math.min(1, pv.chargeT / Math.max(0.1, pv.chargeDur || 3.4)));
@@ -15590,7 +15592,7 @@ export class SectSystem {
           rig.grp.position.x = pv.x + knock + Math.cos(gyaw) * towerDodgeFx.latOffset;
           rig.grp.position.z = pv.z - Math.sin(gyaw) * towerDodgeFx.latOffset;
         }
-        rig.grp.rotation.z = pv.hurtT > 0 ? Math.sin(time * 45) * 0.14 : towerDodgeFx.rollZ;
+        rig.grp.rotation.z = pv.hurtT > 0 ? Math.sin(Math.min(1, pv.hurtT / 0.24) * Math.PI) * 0.08 : towerDodgeFx.rollZ;
         if (rig.cp) {
           const chgCp = pv.chargeHold ? 0.24 + 0.22 * Math.min(1, pv.chargeT / Math.max(0.1, pv.chargeDur || 3.4)) : 0;
           const q_ =
@@ -15705,11 +15707,12 @@ export class SectSystem {
           if (anim.rWing) anim.rWing.rotation.z = -wingBeat;
           if (anim.auraRing) anim.auraRing.rotation.z += dt * (ev.windupP > 0 ? 3.2 : 1.0);
         }
-        const knock = ev.hurtT > 0 ? Math.sin(time * 45) * 0.07 : 0;
+        const hurtF = ev.hurtT > 0 ? Math.sin(Math.min(1, ev.hurtT / 0.22) * Math.PI) : 0;
+        const knock = hurtF * 0.05;
         ev.mesh.position.set(ev.x + lungeX + knock, surfY + bobY, ev.z + lungeZ);
         turn(ev.mesh, ev.yaw, dt * 10);
         ev.mesh.rotation.x = rotX;
-        ev.mesh.rotation.z = ev.hurtT > 0 ? Math.sin(time * 42) * 0.16 : 0;
+        ev.mesh.rotation.z = hurtF * 0.075;
       }
     }
   }

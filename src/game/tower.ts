@@ -595,8 +595,8 @@ export function createEternalEnemy(
   const group = MONSTER_GROUPS[groupId];
   const tierInfo = getMonsterPowerTier(lv);
 
-  // Tuned for 1-on-1 duels: easy is manageable, even is close, hard/boss is genuinely dangerous
-  const hpGrowth = (1 + (lv - 1) * 0.28) * Math.pow(1.045, Math.min(75, lv - 1)) * (1 + lv * 0.008);
+  // Tuned for 1-on-1 duels: durable HP pools so fights last, while easy is manageable, even is close, hard/boss is dangerous
+  const hpGrowth = (1 + (lv - 1) * 0.34) * Math.pow(1.05, Math.min(75, lv - 1)) * (1 + lv * 0.01);
   const atkGrowth = (1 + (lv - 1) * 0.26) * Math.pow(1.03, Math.min(75, lv - 1));
   const rankHpMul = isBoss ? 2.1 : isElite ? 1.45 : 1;
   const rankAtkMul = isBoss ? 1.32 : isElite ? 1.18 : 1;
@@ -606,7 +606,7 @@ export function createEternalEnemy(
   const tierMatchAtkMul = matchTier === 'easy' ? 0.78 : matchTier === 'hard' ? 1.15 : 1.0;
   const tierMatchDefMul = matchTier === 'easy' ? 0.84 : matchTier === 'hard' ? 1.08 : 1.0;
 
-  const maxHp = Math.max(52, Math.round(78 * hpGrowth * rankHpMul * group.hpMul * tierInfo.hpMul * tierMatchHpMul));
+  const maxHp = Math.max(185, Math.round(255 * hpGrowth * rankHpMul * group.hpMul * tierInfo.hpMul * tierMatchHpMul));
   const atk = Math.max(4, Math.round(5.6 * atkGrowth * rankAtkMul * group.atkMul * tierInfo.atkMul * tierMatchAtkMul));
   const def = Math.max(1, Math.round((1.4 + lv * 0.92) * rankDefMul * group.defMul * tierInfo.defMul * tierMatchDefMul));
 

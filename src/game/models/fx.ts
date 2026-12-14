@@ -1379,6 +1379,9 @@ export class FxSystem {
   }
 
   public update(dt: number): void {
+    const deferredBoltImpacts: { x: number; y: number; z: number; c: number }[] = [];
+    const deferredRiftResidues: { x: number; y: number; z: number; color: number; baseScale: number }[] = [];
+
     this.fx = this.fx.filter((f) => {
       f.t -= dt;
       const k = Math.min(1, Math.max(0, 1 - f.t / f.l));
@@ -1409,7 +1412,7 @@ export class FxSystem {
           }
         });
         if (f.t <= 0 && b.hitBurst) {
-          this.hitImpact(b.x1, b.y1, b.z1, b.c, 0.68);
+          deferredBoltImpacts.push({ x: b.x1, y: b.y1, z: b.z1, c: b.c });
         }
       } else if (f.thrust) {
         const th = f.thrust;
@@ -1506,7 +1509,13 @@ export class FxSystem {
       if (f.t <= 0) {
         if (f.rift) {
           const p = f.m.position;
-          this.riftResidueFx(p.x, p.y, p.z, f.rift.color, f.rift.baseScale);
+          deferredRiftResidues.push({
+            x: p.x,
+            y: p.y,
+            z: p.z,
+            color: f.rift.color,
+            baseScale: f.rift.baseScale,
+          });
         }
         this.scene.remove(f.m);
         if (f.rift || f.arc || f.bolt || f.thrust || f.beam) {
@@ -1522,6 +1531,15 @@ export class FxSystem {
       }
       return true;
     });
+
+    for (let i = 0; i < deferredBoltImpacts.length; i++) {
+      const imp = deferredBoltImpacts[i];
+      this.hitImpact(imp.x, imp.y, imp.z, imp.c, 0.68);
+    }
+    for (let i = 0; i < deferredRiftResidues.length; i++) {
+      const res = deferredRiftResidues[i];
+      this.riftResidueFx(res.x, res.y, res.z, res.color, res.baseScale);
+    }
 
     for (let i = this.ps.length - 1; i >= 0; i--) {
       const q = this.ps[i];

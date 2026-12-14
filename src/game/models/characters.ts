@@ -3280,7 +3280,7 @@ export function buildMonsterGroupMesh(
     // 🗿 Ancient Stone Colossus — blocky boulder torso, glowing chest rune, pillar limbs & slam fists
     const torso = mkMesh(gBox(0.76, 0.64, 0.52), 0x425666, 0, 0.68, 0, m, em, bodyOpts);
     torso.scale.set(1.06, 1.0, 1.0);
-    mkMesh(gBox(0.62, 0.48, 0.56), 0x2a3742, 0, 0.68, 0.02, m, 0, { tex: 'none' });
+    mkMesh(gBox(0.62, 0.48, 0.6), 0x2a3742, 0, 0.68, 0.02, m, 0, { tex: 'none' });
     mkMesh(gOcta(0.15, 0), 0x68eeff, 0, 0.72, 0.31, m, 0x16a8d0, { tex: 'none' });
     mkMesh(gBox(0.68, 0.12, 0.46), 0xffc84a, 0, 0.36, 0, m, 0x664800, METAL_GOLD);
 

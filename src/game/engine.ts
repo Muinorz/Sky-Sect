@@ -793,10 +793,11 @@ export class SkySectEngine {
       onLineageAwakened: (evt) => this.cb.onLineageAwakened?.(evt),
       isTowerCloseVisible: () => {
         if (!this.sect || this.sect.v === 1) return false;
+        if (this.sect.v === 2) return true;
         const tp = this.sect.towerPagoda?.position;
         if (!tp) return false;
         const dArena = Math.hypot(this.panX - tp[0], this.panZ - tp[2]);
-        return dArena <= 9.8 && this.uz <= 1.25;
+        return dArena <= 18.5;
       },
     });
 
@@ -3250,7 +3251,6 @@ export class SkySectEngine {
       }
 
       this.world.stepVillagers(dt, adt);
-      this.fx.update(dt);
 
       this.hudTimer -= raw;
       if (this.hudTimer <= 0) {
@@ -3273,6 +3273,9 @@ export class SkySectEngine {
       }
     }
 
+    if (this.run) {
+      this.fx.update(raw * 0.36);
+    }
     this.world.setSectVisible(this.run ? this.sect.v !== 1 : true);
     this.sect.frStep(raw);
     if (!this.contextLost && !this.renderer.getContext().isContextLost()) {

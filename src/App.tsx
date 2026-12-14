@@ -1086,29 +1086,27 @@ export default function App() {
                 );
                 const partyPct = twRun.party.length > 0 ? Math.max(0, Math.min(100, (partyHpCur / partyHpMax) * 100)) : 0;
                 const enemyPct = Math.max(0, Math.min(100, (enemyHpCur / enemyHpMax) * 100));
-                const liveIcons = twRun.enemies
-                  .filter((e) => e.hp > 0)
-                  .map((e) => e.icon)
-                  .join('');
 
                 return (
                   <div id="towerLiveHud" className="pan">
                     <div className="tlhHead">
-                      <div className="tlhTitle">
-                        <span>🏝️ เกาะนิรันดร์ · ดวน 1-1</span>
-                      </div>
-                      <span className="tlhTime">
-                        {hud.towerFighterCount > 0
-                          ? `⚔️ เปิดศึก ${hud.towerFighterCount}/5 คู่`
-                          : '⚔️ รอศิษย์โดดมาดวน'}
-                      </span>
+                      <div className="tlhTitle">🏝️ เกาะนิรันดร์ · ดวน 1-1</div>
+                      <span className="tlhCount">⚔️ {hud.towerFighterCount}/5</span>
+                      <button
+                        type="button"
+                        className="tlhHomeBtn"
+                        title="สลับมุมมองกลับสำนัก"
+                        onClick={() => engine.setViewIsland(0)}
+                      >
+                        ⛩️ สำนัก
+                      </button>
                     </div>
 
                     <div className="tlhBars">
                       <div className="tlhBarCol">
                         <div className="tlhBarMeta">
-                          <span>🥋 คู่ดวน {hud.towerFighterCount}/5</span>
-                          <span>{twRun.party.length > 0 ? `${Math.round(partyPct)}%` : 'ว่าง'}</span>
+                          <span className="tlhBarLbl">🥋 ศิษย์ {hud.towerFighterCount}/5</span>
+                          <span className="tlhBarVal">{twRun.party.length > 0 ? `${Math.round(partyPct)}%` : 'ว่าง'}</span>
                         </div>
                         <div className="tlhTrack">
                           <div className="tlhFill isParty" style={{ width: `${partyPct}%` }} />
@@ -1116,27 +1114,15 @@ export default function App() {
                       </div>
                       <div className="tlhBarCol">
                         <div className="tlhBarMeta">
-                          <span>
-                            {liveIcons || '⏳'} อสูร {enemiesAlive}/{twRun.enemies.length}
-                            {nextRespawnSec > 0 ? ` · สุ่มใหม่ ${nextRespawnSec}วิ` : ''}
+                          <span className="tlhBarLbl">👹 อสูร {enemiesAlive}/{twRun.enemies.length}</span>
+                          <span className="tlhBarVal">
+                            {nextRespawnSec > 0 ? `↻${nextRespawnSec}วิ` : `${Math.round(enemyPct)}%`}
                           </span>
-                          <span>{Math.round(enemyPct)}%</span>
                         </div>
                         <div className="tlhTrack">
                           <div className="tlhFill isEnemy" style={{ width: `${enemyPct}%` }} />
                         </div>
                       </div>
-                    </div>
-
-                    <div className="tlhActions">
-                      <button
-                        type="button"
-                        className="tlhBtn"
-                        title="สลับมุมมองกลับสำนัก"
-                        onClick={() => engine.setViewIsland(0)}
-                      >
-                        ⛩️ สำนัก
-                      </button>
                     </div>
                   </div>
                 );

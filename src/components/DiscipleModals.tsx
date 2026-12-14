@@ -277,9 +277,16 @@ export function RosterModal({
               const lnObj = d.ln >= 0 ? LN[d.ln] : null;
               const hpPct = Math.max(0, Math.min(100, (d.hp / maxHp) * 100));
               const skills = getLineageSkills(d.ln);
-              const unlockedSkillCount = skills.filter((sk, idx) =>
+              const lineageUnlockedCount = skills.filter((sk, idx) =>
                 idx === 0 ? d.lv >= sk.unlockLv : d.ln >= 0 && d.lv >= sk.unlockLv
               ).length;
+              const unlockedSkillCount = lineageUnlockedCount + 1;
+              const totalSkillCount = skills.length + 1;
+              const defProf = engine.sect.getDiscipleDefenseProfile(d);
+              const guardActive = Math.max(0, v.guardT || 0);
+              const guardCd = Math.max(0, v.guardCd || 0);
+              const guardDur = v.guardDur || defProf.guardDur;
+              const guardCdMax = v.guardCdMax || defProf.guardCd;
               const cdPct = Math.round((atkSpd.skillCdScale - 1) * 100);
               const cdModLabel =
                 cdPct < 0
@@ -425,7 +432,7 @@ export function RosterModal({
                           setSubPopup('skills');
                         }}
                       >
-                        ✨ ทักษะ ({unlockedSkillCount}/{skills.length})
+                        ✨ ทักษะ ({unlockedSkillCount}/{totalSkillCount})
                       </button>
                     </div>
                   </div>
@@ -647,6 +654,15 @@ export function RosterModal({
                                 </div>
                               );
                             })}
+                            <div className="rosterStatsPopItem">
+                              <div className="rosterStatsPopLeft">
+                                <span>🛡️ ท่าตั้งรับ & หลบพริ้ว</span>
+                                <small>
+                                  กันดาเมจ 1 ครั้ง (ค้าง {guardDur.toFixed(1)}วิ · คูลดาวน์ {Math.round(guardCdMax)}วิ)
+                                </small>
+                              </div>
+                              <b>หลบ {Math.round(defProf.dodgeChance * 100)}%</b>
+                            </div>
                           </div>
                         </div>
 
@@ -677,7 +693,7 @@ export function RosterModal({
                           <div className="rosterSubTitleBlock">
                             <h4>✨ ทักษะ · {d.name || `ศิษย์ #${id}`}</h4>
                             <span>
-                              {lnObj ? `${lnObj.i} ${lnObj.n}` : '🥋 ศิษย์ฝึกหัด'} · ปลดล็อค {unlockedSkillCount}/{skills.length}
+                              {lnObj ? `${lnObj.i} ${lnObj.n}` : '🥋 ศิษย์ฝึกหัด'} · ปลดล็อค {unlockedSkillCount}/{totalSkillCount}
                             </span>
                           </div>
                         </div>
@@ -685,11 +701,34 @@ export function RosterModal({
                         <div className="rosterSubBody">
                           {d.ln < 0 && (
                             <div className="rosterSkillsNotice">
-                              ศิษย์ฝึกหัดจะปลุกสายพลังเมื่อถึง Lv.10 เพื่อปลดล็อคทักษะเฉพาะตัว
+                              ศิษย์ฝึกหัดจะปลุกสายพลังเมื่อถึง Lv.10 เพื่อปลดล็อคทักษะเฉพาะสาย (ท่าป้องกันใช้งานได้ทันที)
                             </div>
                           )}
 
                           <div className="rosterSkillsPopList">
+                            <div className="rosterSkillsPopCard">
+                              <div className="rosterSkillsCardTop">
+                                <span className="rosterSkillsCardName">
+                                  🛡️ ตั้งรับปราณคุ้มกาย & หลบพริ้ว
+                                </span>
+                                <span className="rosterSkillsMeta">
+                                  <span>ท่าป้องกัน</span>
+                                  <span aria-hidden="true">·</span>
+                                  <b className={guardCd > 0.05 && guardActive <= 0.05 ? 'isCool' : 'isOk'}>
+                                    {guardActive > 0.05
+                                      ? `กำลังป้องกัน ${guardActive.toFixed(1)}วิ`
+                                      : guardCd > 0.05
+                                      ? `⏳ ${Math.ceil(guardCd)}วิ`
+                                      : `คูลดาวน์ ${Math.round(guardCdMax)}วิ`}
+                                  </b>
+                                </span>
+                              </div>
+                              <p>
+                                ตั้งท่าป้องกันค้าง {guardDur.toFixed(1)} วิ กันดาเมจจากการโจมตีได้ 1 ครั้งแล้วจบลงทันที
+                                (คูลดาวน์ {Math.round(guardCdMax)} วิ) และมีโอกาสหลบพริ้วธรรมชาติ{' '}
+                                {Math.round(defProf.dodgeChance * 100)}% ตามความเร็วและสาย
+                              </p>
+                            </div>
                             {skills.map((sk, idx) => {
                               const unlocked =
                                 idx === 0
