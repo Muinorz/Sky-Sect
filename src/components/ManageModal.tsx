@@ -233,7 +233,6 @@ export function ManageModal({
               cap: number | null;
               color: string;
               nodeLabel: string;
-              hint: string;
             }> = [
               {
                 key: 'wood',
@@ -243,7 +242,6 @@ export function ManageModal({
                 cap,
                 color: '#78d968',
                 nodeLabel: `🌳 พร้อม ${nWood.ready}/${nWood.total} ต้น`,
-                hint: 'สร้างตึก & ขยายเกาะ',
               },
               {
                 key: 'stone',
@@ -253,7 +251,6 @@ export function ManageModal({
                 cap,
                 color: '#b4c6dc',
                 nodeLabel: `🪨 พร้อม ${nStone.ready}/${nStone.total} ก้อน`,
-                hint: 'สร้างตึก & ขยายเกาะ',
               },
               {
                 key: 'dirt',
@@ -263,7 +260,6 @@ export function ManageModal({
                 cap,
                 color: '#d49a62',
                 nodeLabel: `🟤 พร้อม ${nDirt.ready}/${nDirt.total} กอง`,
-                hint: 'สร้างตึก & ขยายเกาะ',
               },
               {
                 key: 'water',
@@ -273,7 +269,6 @@ export function ManageModal({
                 cap,
                 color: '#58d4ff',
                 nodeLabel: `💧 พร้อม ${nWater.ready}/${nWater.total} บ่อ`,
-                hint: 'สร้างตึก & ขยายเกาะ',
               },
               {
                 key: 'food',
@@ -282,10 +277,12 @@ export function ManageModal({
                 val: Math.floor(engine.world.food),
                 cap: null,
                 color: '#f2cb54',
-                nodeLabel: `🌿 แปลงสมุนไพร Lv.${engine.sect.BL(35)}`,
-                hint: 'หล่อเลี้ยงสำนัก',
+                nodeLabel: '🌾 หล่อเลี้ยงทั้งสำนัก',
               },
             ];
+
+            const readyNodesCount = nWood.ready + nStone.ready + nDirt.ready + nWater.ready;
+            const totalNodesCount = nWood.total + nStone.total + nDirt.total + nWater.total;
 
             return (
               <div className="whClassicWrap">
@@ -293,7 +290,7 @@ export function ManageModal({
                   <div className="whBannerStats">
                     <div className="whBannerStat">
                       <span className="whBannerK">📦 หอคลัง Lv.{engine.sect.BL(4)}</span>
-                      <b className="whBannerV">ความจุ {cap.toLocaleString('en')}</b>
+                      <b className="whBannerV">สูงสุด {cap.toLocaleString('en')}/ชนิด</b>
                     </div>
                     <div className="whBannerStat">
                       <span className="whBannerK">🌿 สมุนไพร Lv.{engine.sect.BL(35)}</span>
@@ -301,7 +298,7 @@ export function ManageModal({
                     </div>
                     <div className="whBannerStat">
                       <span className="whBannerK">🏪 ตลาด Lv.{engine.sect.BL(36)}</span>
-                      <b className="whBannerV">ขายชุด +{marketBonusPct}%</b>
+                      <b className="whBannerV">ขายยุทธภัณฑ์ +{marketBonusPct}%</b>
                     </div>
                   </div>
                   <div className="whBannerActs">
@@ -319,7 +316,9 @@ export function ManageModal({
                 <div className="cardSection">
                   <div className="cardSecHead">
                     <span>🪵 ทรัพยากรพื้นฐาน</span>
-                    <span className="cardSecMeta">ความจุสูงสุด {cap.toLocaleString('en')}/ชนิด</span>
+                    <span className="cardSecMeta">
+                      จุดเก็บพร้อมใช้ {readyNodesCount}/{totalNodesCount} จุด
+                    </span>
                   </div>
                   <div className="whGrid isFive">
                     {basicRes.map((r) => {
@@ -335,7 +334,7 @@ export function ManageModal({
                             </span>
                             <span className="whVal">
                               {r.val.toLocaleString('en')}
-                              {r.cap != null && <small>/{r.cap}</small>}
+                              {r.cap != null && <small>/{r.cap.toLocaleString('en')}</small>}
                             </span>
                           </div>
                           {r.cap != null && (
@@ -391,10 +390,8 @@ export function ManageModal({
                   </div>
                 </div>
 
-                <div className="bldStatusBar isOk">
-                  <span>
-                    ⚔️ ยุทธภัณฑ์อัตโนมัติ: สวมชิ้นแกร่งสุดทันที · ขายของเดิม (+{marketBonusPct}%)
-                  </span>
+                <div className="whAutoNote">
+                  ⚔️ ยุทธภัณฑ์อัตโนมัติ: สวมชิ้นแกร่งสุดทันที · ขายชิ้นส่วนเกินเข้าคลังอัตโนมัติ
                 </div>
 
                 {sandboxOpen && (

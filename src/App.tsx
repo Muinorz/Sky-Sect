@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import appIconUrl from './assets/images/sky_sect_app_icon_1797142729897.jpg';
 import {
   BuildingsModal,
-  DiscipleDetailModal,
   MasterDetailModal,
   RosterModal,
   type RosterCategory,
@@ -31,8 +30,7 @@ import type { LineageAwakenEvent } from './types/game';
 
 type ActiveModal =
   | null
-  | { type: 'roster'; category?: RosterCategory }
-  | { type: 'disciple'; vsIdx: number; returnCategory?: RosterCategory }
+  | { type: 'roster'; category?: RosterCategory; focusVsIdx?: number }
   | { type: 'master' }
   | { type: 'buildings' }
   | {
@@ -388,7 +386,7 @@ export default function App() {
         onTicker: () => {},
         onSelectActor: (actor) => {
           if (actor.kind === 'disciple') {
-            setModal({ type: 'disciple', vsIdx: actor.vsIdx });
+            setModal({ type: 'roster', category: 'all', focusVsIdx: actor.vsIdx });
           } else {
             setModal({ type: 'master' });
           }
@@ -2082,32 +2080,8 @@ export default function App() {
       {engine && modal?.type === 'roster' && (
         <RosterModal
           engine={engine}
-          initialCategory={modal.category ?? 'all'}
-          onSelectDisciple={(vsIdx, fromCategory) =>
-            setModal({ type: 'disciple', vsIdx, returnCategory: fromCategory })
-          }
+          initialVsIdx={modal.focusVsIdx ?? null}
           onClose={() => closeModal(false)}
-          onRefresh={forceRefresh}
-        />
-      )}
-
-      {engine && modal?.type === 'disciple' && (
-        <DiscipleDetailModal
-          engine={engine}
-          vsIdx={modal.vsIdx}
-          onBackToRoster={() =>
-            setModal({ type: 'roster', category: modal.returnCategory ?? 'all' })
-          }
-          onOpenSkins={(ln) =>
-            setModal({
-              type: 'gear',
-              initialTab: 'gallery',
-              initialFocusLn: ln ?? null,
-              returnToDisciple: modal.vsIdx,
-            })
-          }
-          onClose={() => closeModal(false)}
-          onRefresh={forceRefresh}
         />
       )}
 
@@ -2135,7 +2109,7 @@ export default function App() {
           initialTab={modal.initialTab ?? 'gallery'}
           onClose={() => {
             if (modal.returnToDisciple != null) {
-              setModal({ type: 'disciple', vsIdx: modal.returnToDisciple });
+              setModal({ type: 'roster', category: 'all', focusVsIdx: modal.returnToDisciple });
             } else {
               closeModal(false);
             }

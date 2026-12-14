@@ -12,7 +12,6 @@ import {
   WEAPON_SKIN_CATALOG,
   formatSkinBonusChips,
   formatSkinBonusSummary,
-  formatTotalSkinBonusSummary,
   getActiveCharSkin,
   getActiveWeaponSkin,
   getCharSkinDef,
@@ -596,8 +595,18 @@ export function GearModal({
     return (
       <div className="cleanInspectBox" style={{ borderColor: rc }}>
         <div className="cleanInspectTop">
-          <span style={{ color: rc }}>{entry.icon} {entry.name}</span>
-          <b style={{ color: rc }}>{SKIN_RARITY_NAME[entry.rarity]} · {lnInfo.i} {lnInfo.n}</b>
+          <span style={{ color: rc }}>{entry.icon} รายละเอียดสกิน</span>
+          <b
+            style={{
+              color: entry.equipped ? '#9ff2af' : entry.unlocked ? '#ffe28a' : '#d8c398',
+            }}
+          >
+            {entry.equipped
+              ? 'กำลังสวมใส่ทั้งสาย'
+              : entry.unlocked
+              ? 'ปลดล็อคแล้ว'
+              : 'รับจากสุ่มสกิน'}
+          </b>
         </div>
         <div className="cleanInspectSub">{entry.desc}</div>
       </div>
@@ -615,8 +624,6 @@ export function GearModal({
                 <span>🪙 <b>{gems.toLocaleString('en')}</b></span>
                 <span className="forgeDot">·</span>
                 <span>🔮 <b>{ess.toLocaleString('en')}</b></span>
-                <span className="forgeDot">·</span>
-                <span>🎨 <b>{colStats.unlockedTotal}/{colStats.totalAll}</b></span>
               </div>
               <button type="button" className="modalCloseX" aria-label="ปิดหน้าต่าง" onClick={onClose}>
                 ✕
@@ -728,7 +735,7 @@ export function GearModal({
                     <div className="stackedStageHero">
                       <div className="stackedHeroTopBar">
                         <div className="cleanStageIdent">
-                          <span className="floatLvBadge" style={{ color: rc, borderColor: rc }}>
+                          <span className="skinRarityTag" style={{ color: rc }}>
                             {SKIN_RARITY_NAME[selectedEntry.rarity]}
                           </span>
                           <h3 style={{ color: rc }}>{selectedEntry.name}</h3>
@@ -752,7 +759,7 @@ export function GearModal({
                               🎲 สุ่มปลดล็อค
                             </button>
                           ) : selectedEntry.equipped ? (
-                            <span className="skinEquippedPill">✅ ใช้งาน ({memberCount})</span>
+                            <span className="skinEquippedInline">✓ สวมใส่อยู่</span>
                           ) : (
                             <button
                               type="button"
@@ -807,15 +814,12 @@ export function GearModal({
                               ? '#9ff2af'
                               : !selectedEntry.unlocked
                               ? '#ffb4a8'
-                              : rc,
+                              : '#ead7b2',
                           }}
                         >
-                          {selectedEntry.equipped
-                            ? '✅ ใช้งานอยู่'
-                            : selectedEntry.unlocked
-                            ? '🔓 ปลดล็อค'
-                            : '🔒 ล็อค'}{' '}
-                          · 👥 {memberCount} คน
+                          {selectedEntry.unlocked
+                            ? `👥 ศิษย์${lnInfo.n} ${memberCount} คน`
+                            : `🔒 ยังไม่ปลดล็อค · 👥 ${lnInfo.n} ${memberCount} คน`}
                         </span>
                         <div className="cleanSkinQuickRow">
                           <button
@@ -1053,11 +1057,17 @@ export function GearModal({
 
               <div className="forgeNoteLine">
                 <span>
-                  เรตสุ่มเหรียญ:{' '}
+                  🪙 เหรียญ:{' '}
                   {([1, 2, 3] as const)
                     .map((r) => `${SKIN_RARITY_NAME[r]} ${Math.round(SKIN_RARITY_RATES.coin[r] * 100)}%`)
-                    .join(' · ')}{' '}
-                  (ครบ {SKIN_PITY_MAX} การันตีเซียน)
+                    .join(' · ')}
+                </span>
+                <span className="forgeDot" aria-hidden="true">|</span>
+                <span>
+                  🔮 แก่น:{' '}
+                  {([1, 2, 3] as const)
+                    .map((r) => `${SKIN_RARITY_NAME[r]} ${Math.round(SKIN_RARITY_RATES.ess[r] * 100)}%`)
+                    .join(' · ')}
                 </span>
               </div>
             </div>
@@ -1265,13 +1275,6 @@ export function GearModal({
                         ✨ สวมใส่ใหม่ทั้งหมด
                       </button>
                     )}
-                    <button
-                      type="button"
-                      className="forgeClearBtn"
-                      onClick={() => inspectInGallery(focusedItem)}
-                    >
-                      🎨 ดูในแกลลอรี่
-                    </button>
                     {totalResultPages > 1 && (
                       <div className="inlinePager isResultPager">
                         <button
@@ -1412,8 +1415,8 @@ export function GearModal({
                   <div className="cardEquipBar">
                     <span className="forgeCmp isUp">
                       {alreadyEq
-                        ? `✅ กำลังใช้งานกับ${focusedLn?.n ?? 'สายนี้'}อยู่`
-                        : `พร้อมใช้งานให้ศิษย์${focusedLn?.n ?? 'สายนี้'}ทุกคน`}
+                        ? '✓ กำลังสวมใส่ทั้งสาย'
+                        : `พร้อมใช้กับ${focusedLn?.n ?? 'สายนี้'}`}
                     </span>
                     <div className="forgeGearBtns">
                       <button
@@ -1455,18 +1458,19 @@ export function GearModal({
                 </button>
                 <button
                   type="button"
-                  className={`btn sm forgeFootBtn isImperial${ess < SKIN_GACHA_COSTS.ess10 ? ' isLow' : ''}`}
+                  className={`btn sm forgeFootBtn isImperial${ess < SKIN_GACHA_COSTS.ess1 ? ' isLow' : ''}`}
+                  disabled={isPulling}
+                  onClick={() => handlePull('ess1')}
+                >
+                  🔮 แก่น ×1 · {SKIN_GACHA_COSTS.ess1}🔮
+                </button>
+                <button
+                  type="button"
+                  className={`btn sm forgeFootBtn isImperial isFeatured${ess < SKIN_GACHA_COSTS.ess10 ? ' isLow' : ''}`}
                   disabled={isPulling}
                   onClick={() => handlePull('ess10')}
                 >
                   🔮 แก่น ×10 · {SKIN_GACHA_COSTS.ess10}🔮
-                </button>
-                <button
-                  type="button"
-                  className="btn sec sm forgeFootBtn isClose"
-                  onClick={() => setShowResultModal(false)}
-                >
-                  ปิดหน้าต่าง
                 </button>
               </div>
             </div>

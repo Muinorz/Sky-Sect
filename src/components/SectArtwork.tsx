@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useMemo, useState, type CSSProperties } from 'react';
 import { FORGE_ELEMENT_MAP, GEAR_RARITY_COLOR, GEAR_SLOT_ICON } from '../game/gear';
 import {
   getActivePortraitSkins,
@@ -113,6 +113,10 @@ export function CharacterPortrait({
     p?.hasBeard,
     p?.hasSkirt,
   ]);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [portraitUrl]);
 
   const fallbackGlyph =
     kind === 'villager'
@@ -414,6 +418,10 @@ export function GearArtwork({
     [slot, item?.style, effectiveLn, item?.rarity, item?.element, item?.fxColor]
   );
 
+  useEffect(() => {
+    setImgFailed(false);
+  }, [gearUrl]);
+
   return (
     <div
       className={`gearArtFrame${muted ? ' isMuted' : ''}${
@@ -510,6 +518,10 @@ export function SkinArtwork({
     }
     return null;
   }, [kind, skinId, charDef, wpnDef, gender, fullBody, partnerSkinId, yawDeg, rarity]);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [artUrl]);
 
   return (
     <div

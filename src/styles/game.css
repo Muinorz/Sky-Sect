@@ -7845,11 +7845,7 @@ canvas {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: rgba(16, 9, 3, 0.72);
-  border: 1px solid rgba(226, 184, 91, 0.28);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   color: #ffe9b8;
   font-variant-numeric: tabular-nums;
@@ -8272,9 +8268,13 @@ canvas {
   border-color: #ffe07d;
 }
 .forgeResultFoot .btn.forgeFootBtn.isImperial {
-  background: linear-gradient(180deg, #743487 0%, #4e1c4a 100%);
-  border-color: #e8aaff;
+  background: linear-gradient(180deg, #5d2b6c 0%, #441b3f 100%);
+  border-color: #df9eff;
   color: #f9ecff;
+}
+.forgeResultFoot .btn.forgeFootBtn.isImperial.isFeatured {
+  background: linear-gradient(180deg, #743487 0%, #4e1c4a 100%);
+  border-color: #f0c2ff;
 }
 .forgeResultFoot .btn.forgeFootBtn.isLow {
   opacity: 0.62;
@@ -9806,8 +9806,50 @@ canvas {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
+.profileHeadToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 5px;
+}
+.profileHeadToolbar:empty {
+  display: none;
+}
+.profileToolbarActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
 .profileMobileTabs {
   display: none;
+}
+.profileSubStatus {
+  color: #e6d4ad;
+}
+.profileSubStatus.isRaid {
+  color: #ffb896;
+}
+.profileSubStatus.isHeal {
+  color: #8df5b2;
+}
+.profileSubStatus.isKo {
+  color: #ff9c9c;
+}
+.detailVitals.isCompactProfile {
+  gap: 6px;
+  margin-top: 5px;
+}
+.detailVitals.isCompactProfile .vitalBarBox {
+  padding: 3px 8px 4px;
+}
+.detailVitals.isCompactProfile .vitalBarTop {
+  font-size: 9.8px;
+  margin-bottom: 2px;
+}
+.detailVitals.isCompactProfile .vitalTrack {
+  height: 5px;
 }
 .profileMobileSwitchTitle {
   font-size: 11px;
@@ -9816,6 +9858,7 @@ canvas {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  margin-right: auto;
 }
 .lineageSwitchPanel.isFocusedModalView {
   padding: 10px 12px;
@@ -10831,34 +10874,37 @@ canvas {
 @media (max-width: 720px) {
   .card.cardDetail.isProfile {
     width: min(640px, 96vw);
-    height: min(585px, 93dvh);
+    height: min(610px, 93dvh);
+  }
+  .profileHeadToolbar {
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 5px;
   }
   .profileMobileTabs {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
-    margin-top: 5px;
+    gap: 5px;
+    flex: 1 1 auto;
+    min-width: 0;
   }
-  .profileMobileTabs.isSwitchMode {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 29px;
-    padding: 0 8px;
+  .profileHeadToolbar.isSwitchMode {
+    padding: 3px 6px;
     border-radius: 8px;
     border: 1px solid rgba(212, 166, 74, 0.35);
     background: rgba(20, 11, 4, 0.66);
   }
   .profileMobileTabs button {
-    padding: 5px 8px;
-    border-radius: 8px;
+    height: 26px;
+    padding: 0 7px;
+    border-radius: 7px;
     border: 1px solid rgba(186, 138, 56, 0.42);
     background: rgba(20, 11, 4, 0.66);
     color: #dcc495;
     font: inherit;
-    font-size: 11px;
+    font-size: 10.2px;
     font-weight: 700;
-    line-height: 1.3;
+    line-height: 1;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -10895,7 +10941,7 @@ canvas {
 @media (max-width: 540px) {
   .card.cardDetail.isProfile {
     width: min(620px, 96vw);
-    height: min(595px, 94dvh);
+    height: min(600px, 94dvh);
     padding: 9px 10px 8px;
   }
   .card.cardDetail.isMasterProfile {
@@ -10909,18 +10955,43 @@ canvas {
     min-height: 0;
   }
   .profileAvatar {
-    width: 48px;
-    height: 48px;
+    width: 46px;
+    height: 46px;
   }
   .profileTopRow {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .profileNameRow h2 {
+    font-size: 13.8px;
+  }
+  .profileSubMeta {
+    font-size: 9.8px;
+    gap: 4px;
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+  .profileSubChip {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .profileHeadRightWrap {
     gap: 5px;
   }
   .profileCpBox {
-    width: 100%;
-    flex-direction: row;
-    justify-content: space-between;
-    padding: 3px 10px;
+    padding: 3px 8px;
+    border-radius: 7px;
+  }
+  .profileCpLbl {
+    font-size: 8.2px;
+  }
+  .profileCpVal {
+    font-size: 11.8px;
+  }
+  .profileHeadActBtn {
+    padding: 3px 7px;
+    font-size: 9.4px;
+    height: 26px;
   }
   .profileTempoStrip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -15426,7 +15497,6 @@ canvas {
 }
 .galleryCard:hover {
   border-color: rgba(255, 224, 134, 0.72);
-  transform: translateY(-1px);
 }
 .galleryCard.isSelected {
   border-color: #ffe27a;
@@ -16083,6 +16153,13 @@ canvas {
   text-overflow: ellipsis;
   flex-shrink: 1;
 }
+.skinRarityTag {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
 .stackedHeroBtns {
   flex-shrink: 0;
   display: inline-flex;
@@ -16090,7 +16167,8 @@ canvas {
   gap: 5px;
 }
 .stackedHeroBtns .btn.sm,
-.stackedHeroBtns .skinEquippedPill {
+.stackedHeroBtns .skinEquippedPill,
+.stackedHeroBtns .skinEquippedInline {
   height: 27px;
   padding: 0 10px;
   font-size: 11px;
@@ -16099,6 +16177,11 @@ canvas {
   align-items: center;
   justify-content: center;
   white-space: nowrap;
+}
+.stackedHeroBtns .skinEquippedInline {
+  padding: 0 4px;
+  font-weight: 800;
+  color: #93f7b8;
 }
 .stackedHeroBtns .fullBodyRotateBtn {
   width: 27px;
@@ -16410,6 +16493,19 @@ canvas {
   gap: 5px;
   padding-top: 2px;
 }
+.rosterSortSelect.isGallerySort {
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(218, 178, 98, 0.28);
+  background: rgba(20, 15, 11, 0.9);
+  color: #f3dfb8;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
 .bottomGalleryHead {
   height: 24px;
   display: flex;
@@ -16460,6 +16556,7 @@ canvas {
   }
   .rosterHeadRow {
     min-height: 30px;
+    align-items: center;
     gap: 6px;
   }
   .rosterHeadTitleWrap {
@@ -16478,7 +16575,7 @@ canvas {
     font-size: 10.2px;
   }
   .rosterHeadRight {
-    gap: 5px;
+    gap: 6px;
   }
   .rosterHeadRight .rosterSortSelect {
     height: 25px;
@@ -16487,9 +16584,15 @@ canvas {
     max-width: 72px;
   }
   .rosterHeadRight .rosterRecruitBtn {
-    height: 25px;
-    padding: 0 8px;
-    font-size: 10px;
+    height: 26px;
+    padding: 0 9px;
+    font-size: 10.2px;
+  }
+  .rosterSortSelect.isGallerySort {
+    height: 20px;
+    padding: 0 4px;
+    font-size: 9.4px;
+    max-width: 74px;
   }
   .skinGalleryToolbar .skinCodexBar {
     flex-wrap: nowrap;
@@ -16515,23 +16618,34 @@ canvas {
     gap: 5px;
   }
   .cleanStageIdent {
-    gap: 4px;
+    gap: 5px;
   }
   .cleanStageIdent h3 {
     font-size: 13px;
+    flex: 0 1 auto;
+    min-width: 52px;
   }
   .stackedSubInline {
-    font-size: 9.8px;
+    font-size: 9.6px;
     gap: 3px;
+    flex: 0 3 auto;
+    min-width: 0;
   }
   .stackedHeroBtns {
     gap: 4px;
   }
+  .skinRarityTag {
+    font-size: 10px;
+  }
   .stackedHeroBtns .btn.sm,
-  .stackedHeroBtns .skinEquippedPill {
+  .stackedHeroBtns .skinEquippedPill,
+  .stackedHeroBtns .skinEquippedInline {
     height: 24px;
     padding: 0 7px;
     font-size: 9.8px;
+  }
+  .stackedHeroBtns .skinEquippedInline {
+    padding: 0 3px;
   }
   .stackedHeroBtns .fullBodyRotateBtn {
     width: 24px;
@@ -16650,6 +16764,853 @@ canvas {
   }
 }
 
+/* Redesigned Disciple Roster Showcase (1-Row Equal Top Header + Weapon/Character/Armor Stage + Stats & Skills Popups + Scrollable 4-Col Cards) */
+.card.cardSteady.cardRoster.isRosterShowcase {
+  position: relative;
+  overflow: hidden;
+}
+.card.cardSteady.cardRoster.isRosterShowcase .cardHead.rosterHead {
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+}
+.card.cardSteady.cardRoster.isRosterShowcase .rosterHeadRow {
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.card.cardSteady.cardRoster.isRosterShowcase .rosterHeadRow h2 {
+  margin: 0;
+  font-size: clamp(14.5px, 2.2vw, 17px);
+  line-height: 1.2;
+}
+.card.cardSteady.cardRoster.isRosterShowcase .rosterHeadCount {
+  height: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ui-text-muted);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.card.cardSteady.cardRoster.isRosterShowcase .btn,
+.card.cardSteady.cardRoster.isRosterShowcase .btn:hover,
+.card.cardSteady.cardRoster.isRosterShowcase .btn:active {
+  transform: none !important;
+}
+.card.cardSteady.cardRoster.isRosterShowcase .cardBody.rosterShowcaseBody {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 2px 0;
+  overflow: hidden !important;
+}
+.rosterTopHalf {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow: hidden;
+}
+
+/* 1-Row Equal-Height Header Info Strip */
+.rosterTopInfoRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  align-items: stretch;
+  gap: 12px;
+  padding: 2px 4px 6px;
+  border-bottom: 1px solid rgba(218, 178, 98, 0.16);
+}
+.rosterTopInfoCell {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 3px;
+  text-align: left;
+}
+.rosterTopInfoCell.isVitals {
+  align-items: flex-end;
+  text-align: right;
+}
+.rosterHeroIdent {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+.rosterHeroLv {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffe39b;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rosterHeroIdent h3 {
+  margin: 0;
+  font-size: clamp(15px, 2.2vw, 18.5px);
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rosterHeroMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 5px;
+  font-size: 11.4px;
+  font-weight: 700;
+  color: var(--ui-text-muted);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rosterHeroCpLine {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 6px;
+  font-size: 11.4px;
+  font-weight: 700;
+  color: var(--ui-text-muted);
+  line-height: 1.2;
+}
+.rosterHeroCpLine b {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ui-gold);
+  font-variant-numeric: tabular-nums;
+}
+.rosterHeroBars {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.rosterHeroBars .galleryVitalItem {
+  font-size: 10px;
+}
+.rosterHeroBars .galleryBarTrack {
+  height: 5px;
+}
+
+/* Weapon (Left) | Centered Unframed Character | Armor Set 2x2 (Right) */
+.rosterGearStage {
+  height: 176px;
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) 120px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px;
+  overflow: hidden;
+}
+.rosterGearSide.isWeapon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rosterGearSide.isArmor {
+  display: grid;
+  grid-template-columns: repeat(2, 56px);
+  grid-template-rows: repeat(2, 56px);
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+}
+.rosterSlotBtn {
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+  display: block;
+  transform: none !important;
+}
+.rosterSlotBtn.isWeaponSlot {
+  width: 72px;
+  height: 72px;
+}
+.rosterSlotBtn:hover,
+.rosterSlotBtn:active {
+  transform: none !important;
+}
+.rosterSlotBtn:focus-visible {
+  outline: 2px solid #ffe27a;
+  outline-offset: 2px;
+}
+.rosterSlotBtn .rosterSlotArt {
+  width: 100%;
+  height: 100%;
+  border-width: 2px;
+  border-color: var(--rar-color, #b89b66);
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.52);
+  transition: filter 0.14s ease, box-shadow 0.14s ease;
+}
+.rosterSlotBtn:hover .rosterSlotArt {
+  filter: brightness(1.12);
+  box-shadow: 0 0 0 1px var(--rar-color, #ffe27a), 0 6px 14px rgba(0, 0, 0, 0.6);
+}
+.rosterHeroCenter {
+  position: relative;
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+}
+.rosterHeroAura {
+  position: absolute;
+  top: 48%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(88%, 206px);
+  height: min(92%, 206px);
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--rc, #f2c468) 28%, transparent), transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+.rosterHeroPedestal {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(74%, 146px);
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--rc, #f2c468) 38%, rgba(255, 224, 145, 0.28)),
+    rgba(218, 178, 98, 0.08) 56%,
+    transparent 76%
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+.rosterHeroCenter .rosterHeroFullImg {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+.rosterHeroCenter img.rosterHeroFullImg {
+  object-fit: contain;
+  object-position: center bottom;
+  padding: 2px 4px 2px;
+  box-sizing: border-box;
+  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.72));
+}
+.rosterHeroCenter .sectPortraitFallback.rosterHeroFullImg {
+  font-size: 54px;
+}
+
+/* Action Buttons Below Stage (Stats & Skills Popups) */
+.rosterStageActionRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.rosterStageActionRow .btn.sec.sm {
+  height: 29px;
+  min-width: 120px;
+  padding: 0 14px;
+  font-size: 11.6px;
+}
+
+/* Sub-Popups (Gear Detail, Stats, Individual Skills) */
+.rosterSubOv {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(6, 4, 2, 0.74);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+}
+.rosterSubCard {
+  width: min(430px, 100%);
+  max-height: min(84dvh, 560px);
+  border-radius: 12px;
+  border: 1.5px solid var(--rar-color, var(--ui-border-med));
+  background: var(--ui-bg-card);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.85);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 12px 13px 10px;
+}
+.rosterSubHead {
+  flex-shrink: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(218, 178, 98, 0.18);
+}
+.rosterSubTitleBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+.rosterSubTitleBlock h4 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffe39a;
+}
+.rosterSubTitleBlock span {
+  font-size: 11.4px;
+  font-weight: 700;
+  color: var(--ui-text-muted);
+}
+.rosterSubBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 9px 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rosterSubFoot {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 8px;
+  border-top: 1px solid rgba(218, 178, 98, 0.16);
+}
+.rosterSubFoot .btn.sm {
+  height: 30px;
+  min-width: 92px;
+  padding: 0 14px;
+}
+
+/* Gear Detail Popup Content */
+.rosterGearPopTitleWrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rosterPopGearArt {
+  width: 50px;
+  height: 50px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  border: 1.5px solid var(--rar-color, #b89b66);
+}
+.rosterGearPopMeta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+}
+.rosterGearPopMeta h4 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.rosterGearPopTags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11.2px;
+  font-weight: 700;
+  color: var(--ui-text-muted);
+}
+.rosterGearPopSummary {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(218, 178, 98, 0.18);
+  background: rgba(18, 14, 10, 0.78);
+  font-size: 11.8px;
+  color: #ead7b2;
+  text-align: left;
+}
+.rosterGearPopSummary b {
+  color: var(--ui-gold);
+}
+.rosterGearPopStats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.rosterGearPopStatRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(218, 178, 98, 0.18);
+  background: rgba(18, 14, 10, 0.72);
+  font-size: 11.5px;
+  color: var(--ui-text-muted);
+}
+.rosterGearPopStatRow b {
+  color: #82eda9;
+  font-variant-numeric: tabular-nums;
+}
+.rosterGearPopWeaponBox {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(218, 178, 98, 0.22);
+  background: rgba(24, 17, 10, 0.85);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: left;
+}
+.rosterGearPopWeaponHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffe39a;
+}
+.rosterGearPopWeaponHead small {
+  font-size: 10.6px;
+  font-weight: 700;
+  color: var(--ui-text-muted);
+}
+.rosterGearPopNormal {
+  font-size: 11.4px;
+  color: #e4d4b2;
+  line-height: 1.35;
+}
+.rosterGearPopSpecial {
+  padding-top: 5px;
+  border-top: 1px solid rgba(218, 178, 98, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.4px;
+  color: var(--ui-text-muted);
+  line-height: 1.35;
+}
+.rosterGearPopSpecial b {
+  color: #ffd377;
+}
+.rosterPopEmpty {
+  padding: 16px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ui-text-muted);
+  line-height: 1.45;
+  border-radius: 8px;
+  border: 1px dashed rgba(218, 178, 98, 0.25);
+}
+
+/* Stats Popup Content */
+.rosterStatsCombatGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.rosterStatsCombatCell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 7px 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(218, 178, 98, 0.22);
+  background: rgba(28, 19, 10, 0.85);
+  text-align: center;
+  min-width: 0;
+}
+.rosterStatsCombatCell span {
+  font-size: 10.6px;
+  font-weight: 700;
+  color: var(--ui-text-muted);
+  white-space: nowrap;
+}
+.rosterStatsCombatCell b {
+  font-size: 13.8px;
+  font-weight: 800;
+  color: var(--ui-gold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rosterStatsCombatCell b.isOk {
+  color: #7ee8a6;
+}
+.rosterStatsCombatCell b.isSlow {
+  color: #ffd377;
+}
+.rosterStatsCombatCell small {
+  font-size: 10px;
+  font-weight: 600;
+  color: #cdb990;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rosterStatsPopList {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.rosterStatsPopItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(218, 178, 98, 0.16);
+  background: rgba(18, 14, 10, 0.78);
+}
+.rosterStatsPopLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+  color: #f3e4c3;
+}
+.rosterStatsPopLeft small {
+  font-size: 10.4px;
+  font-weight: 600;
+  color: var(--ui-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.rosterStatsPopItem b {
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff6dc;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Skills Popup Content */
+.rosterSkillsNotice {
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(218, 178, 98, 0.24);
+  background: rgba(42, 29, 12, 0.7);
+  font-size: 11.4px;
+  color: #ffe39b;
+  text-align: left;
+}
+.rosterSkillsPopCard {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(218, 178, 98, 0.22);
+  background: rgba(18, 14, 10, 0.84);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+.rosterSkillsPopCard.isLocked {
+  opacity: 0.56;
+}
+.rosterSkillsPopList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rosterSkillsCardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rosterSkillsCardName {
+  font-size: 12.2px;
+  font-weight: 800;
+  color: #ffe8ad;
+}
+.rosterSkillsMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  font-size: 10.6px;
+  font-weight: 700;
+  color: var(--ui-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rosterSkillsMeta b {
+  font-weight: 700;
+  color: #cbb994;
+}
+.rosterSkillsMeta b.isOk {
+  color: #7ee8a6;
+}
+.rosterSkillsMeta b.isCool {
+  color: #ffd377;
+}
+.rosterSkillsPopCard p {
+  margin: 0;
+  font-size: 11.3px;
+  line-height: 1.38;
+  color: #e4d4b2;
+}
+
+/* Bottom Scrollable 4-Column Standing Full-Body Character Cards */
+.rosterCardsSection {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin-top: 2px;
+  padding-top: 10px;
+  overflow: hidden;
+}
+.rosterCardsSection::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(218, 178, 98, 0.48), transparent);
+  pointer-events: none;
+}
+.rosterCardsGrid4 {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 148px;
+  gap: 8px;
+  align-content: start;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 3px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(218, 178, 98, 0.35) transparent;
+}
+.rosterFullCard {
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 5px 6px 4px;
+  gap: 4px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(168, 126, 56, 0.36);
+  background: linear-gradient(180deg, rgba(34, 21, 10, 0.88), rgba(16, 10, 5, 0.96));
+  cursor: pointer;
+  overflow: hidden;
+  transform: none !important;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.rosterFullCard:hover {
+  border-color: rgba(235, 194, 106, 0.72);
+  transform: none !important;
+}
+.rosterFullCard.isPillReady:not(.isSelected) {
+  border-color: #5ce696;
+  box-shadow: 0 0 0 1px rgba(92, 230, 150, 0.25);
+}
+.rosterFullCard.isSelected {
+  border-color: #ffe27a;
+  background: linear-gradient(180deg, rgba(64, 41, 16, 0.94), rgba(24, 15, 7, 0.98));
+  box-shadow: 0 0 0 1px rgba(255, 226, 122, 0.45);
+}
+.rosterFullCardArt {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+}
+.rosterFullCardArt .sectPortraitImg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.65));
+}
+.rosterFullCardArt .sectPortraitFallback {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+  font-size: 36px;
+}
+.rosterFullCardName {
+  flex-shrink: 0;
+  height: 18px;
+  line-height: 18px;
+  font-size: 11.4px;
+  font-weight: 800;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Paired Follow + Close Footer */
+.card.cardSteady.cardRoster.isRosterShowcase .cardFoot.rosterFoot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 7px;
+  margin-top: 6px;
+}
+.card.cardSteady.cardRoster.isRosterShowcase .cardFoot.rosterFoot .btn.sm {
+  height: 32px;
+  min-width: 112px;
+  padding: 0 14px;
+  font-size: 12px;
+}
+
+@media (max-width: 680px) {
+  .card.cardSteady.cardRoster.isRosterShowcase {
+    padding: 9px 10px 8px;
+  }
+  .card.cardSteady.cardRoster.isRosterShowcase .cardHead.rosterHead {
+    padding-bottom: 5px;
+    margin-bottom: 5px;
+  }
+  .card.cardSteady.cardRoster.isRosterShowcase .rosterHeadRow {
+    min-height: 24px;
+  }
+  .card.cardSteady.cardRoster.isRosterShowcase .rosterHeadRow h2 {
+    font-size: 14.5px;
+  }
+  .card.cardSteady.cardRoster.isRosterShowcase .rosterHeadCount {
+    font-size: 11px;
+  }
+  .card.cardSteady.cardRoster.isRosterShowcase .cardBody.rosterShowcaseBody {
+    gap: 6px;
+  }
+  .rosterTopHalf {
+    gap: 6px;
+  }
+  .rosterTopInfoRow {
+    gap: 8px;
+    padding: 1px 2px 5px;
+  }
+  .rosterHeroLv {
+    font-size: 10.6px;
+  }
+  .rosterHeroIdent {
+    gap: 4px;
+  }
+  .rosterHeroIdent h3 {
+    font-size: 14px;
+  }
+  .rosterHeroMeta {
+    font-size: 9.8px;
+    gap: 4px;
+  }
+  .rosterHeroCpLine {
+    font-size: 10px;
+  }
+  .rosterHeroCpLine b {
+    font-size: 12.5px;
+  }
+  .rosterHeroBars {
+    gap: 5px;
+  }
+  .rosterHeroBars .galleryVitalItem {
+    font-size: 9px;
+  }
+  .rosterHeroBars .galleryBarTrack {
+    height: 4px;
+  }
+  .rosterGearStage {
+    height: 138px;
+    grid-template-columns: 94px minmax(0, 1fr) 94px;
+    gap: 4px;
+    padding: 0 2px;
+  }
+  .rosterGearSide.isArmor {
+    grid-template-columns: repeat(2, 44px);
+    grid-template-rows: repeat(2, 44px);
+    gap: 5px;
+  }
+  .rosterSlotBtn {
+    width: 44px;
+    height: 44px;
+  }
+  .rosterSlotBtn.isWeaponSlot {
+    width: 56px;
+    height: 56px;
+  }
+  .rosterSlotBtn .rosterSlotArt {
+    border-radius: 8px;
+  }
+  .rosterStageActionRow {
+    gap: 6px;
+  }
+  .rosterStageActionRow .btn.sec.sm {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 27px;
+    font-size: 11px;
+  }
+  .rosterSubCard {
+    padding: 10px 11px 9px;
+  }
+  .rosterGearPopStats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rosterCardsSection {
+    padding-top: 8px;
+  }
+  .rosterCardsGrid4 {
+    grid-auto-rows: 118px;
+    gap: 5px;
+  }
+  .rosterFullCard {
+    padding: 4px 3px 3px;
+    gap: 2px;
+    border-radius: 8px;
+  }
+  .rosterFullCardName {
+    height: 14px;
+    line-height: 14px;
+    font-size: 9.8px;
+  }
+  .card.cardSteady.cardRoster.isRosterShowcase .cardFoot.rosterFoot {
+    padding-top: 6px;
+    margin-top: 5px;
+  }
+  .card.cardSteady.cardRoster.isRosterShowcase .cardFoot.rosterFoot .btn.sm {
+    flex: 1 1 0;
+    height: 31px;
+  }
+}
+
 /* Classic Card-Grouped Warehouse Layout */
 .whClassicWrap {
   display: flex;
@@ -16669,6 +17630,10 @@ canvas {
 .whClassicWrap .whCard {
   padding: 8px 9px;
   gap: 5px;
+  justify-content: space-between;
+}
+.whClassicWrap .whMetaLine {
+  margin-top: auto;
 }
 .whClassicWrap .whTreasuryRow {
   margin-bottom: 0;
@@ -16676,6 +17641,14 @@ canvas {
 }
 .whClassicWrap .whTreasuryCard {
   padding: 9px 12px;
+}
+.whAutoNote {
+  padding: 7px 4px 1px;
+  border-top: 1px solid rgba(218, 178, 98, 0.16);
+  font-size: 11px;
+  font-weight: 600;
+  color: #a9e8b8;
+  text-align: center;
 }
 @media (max-width: 640px) {
   .whClassicWrap {
@@ -16703,5 +17676,14 @@ canvas {
   .card.cardDetail.isMasterProfile .cardBody.profileBody,
   .forgeResultBody {
     overflow-y: auto;
+  }
+  .card.cardSteady.cardRoster.isRosterShowcase .cardBody.rosterShowcaseBody {
+    overflow: hidden;
+  }
+  .rosterGearStage {
+    height: 118px;
+  }
+  .rosterCardsGrid4 {
+    grid-auto-rows: 106px;
   }
 }

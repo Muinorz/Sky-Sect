@@ -34,9 +34,15 @@ export interface FxItem {
   beam?: {
     r: number;
     h: number;
+    core?: THREE.Mesh;
   };
   slash?: {
     spin: number;
+    baseScale: number;
+    core?: THREE.Mesh;
+  };
+  flashPulse?: {
+    peakK: number;
     baseScale: number;
   };
   wind?: {
@@ -73,6 +79,54 @@ export interface ParticleItem {
   baseOp?: number;
 }
 
+/**
+ * Builds a tapered crescent blade mesh in the XZ plane so slashes look razor-sharp
+ * and dynamic rather than uniform flat ring arcs.
+ */
+function buildCrescentSlashGeo(
+  outerR: number,
+  maxWidth: number,
+  sweepRad: number,
+  segments: number
+): THREE.BufferGeometry {
+  const segs = Math.max(8, segments);
+  const isFull = sweepRad >= Math.PI * 1.95;
+  const startAng = isFull ? 0 : -Math.PI / 2 - sweepRad * 0.5;
+  const positions: number[] = [];
+  const indices: number[] = [];
+
+  for (let i = 0; i <= segs; i++) {
+    const u = i / segs;
+    const ang = startAng + u * sweepRad;
+    const cos = Math.cos(ang);
+    const sin = Math.sin(ang);
+
+    // Taper smoothly from 0 at tail -> full thickness near leading 68% -> sharp tip
+    const profile = isFull
+      ? 0.42 + 0.58 * Math.pow(Math.sin(u * Math.PI), 0.7)
+      : Math.pow(Math.sin(u * Math.PI), 0.65) * (0.45 + 0.55 * u);
+    const w = Math.max(0.004, maxWidth * profile);
+    const rOut = outerR;
+    const rIn = Math.max(0.04, outerR - w);
+
+    // XZ plane (y = 0)
+    positions.push(cos * rIn, 0, -sin * rIn);
+    positions.push(cos * rOut, 0, -sin * rOut);
+
+    if (i < segs) {
+      const b = i * 2;
+      indices.push(b, b + 1, b + 2);
+      indices.push(b + 1, b + 3, b + 2);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export class FxSystem {
   public fx: FxItem[] = [];
   public ps: ParticleItem[] = [];
@@ -81,9 +135,11 @@ export class FxSystem {
   private sphGeo = gIco(1, 0);
   private cylGeo = gCyl(0.5, 0.5, 1, 6);
   private octGeo = new THREE.OctahedronGeometry(1, 0);
+  private sharedGeos: Set<THREE.BufferGeometry>;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
+    this.sharedGeos = new Set([this.boxGeo, this.sphGeo, this.cylGeo, this.octGeo]);
   }
 
   private spawnParticle(
@@ -113,7 +169,7 @@ export class FxSystem {
       rz?: number;
     }
   ): THREE.Mesh | null {
-    if (this.ps.length >= 190) return null;
+    if (this.ps.length >= 165) return null;
     const op = opts?.opacity;
     const mat =
       op != null && op < 1
@@ -153,68 +209,80 @@ export class FxSystem {
   }
 
   public burst(x: number, y: number, z: number, c: number, n: number, v: number, sz: number): void {
-    const count = Math.min(n, 10);
-    const speed = v * 1.18;
-    const baseSz = Math.min(sz, 0.068) * 0.78;
-    for (let i = 0; i < count && this.ps.length < 175; i++) {
-      const s = baseSz * rnd(0.58, 1.25);
+    const count = Math.min(n, 7);
+    const speed = v * 1.32;
+    const baseSz = Math.min(sz, 0.048) * 0.54;
+    for (let i = 0; i < count && this.ps.length < 155; i++) {
+      const s = baseSz * rnd(0.58, 1.2);
       const ang = rnd(0, Math.PI * 2);
-      const hSpd = speed * rnd(0.45, 1.15);
+      const hSpd = speed * rnd(0.5, 1.18);
       this.spawnParticle(
         this.octGeo,
-        x + rnd(-0.03, 0.03),
-        y + rnd(-0.02, 0.04),
-        z + rnd(-0.03, 0.03),
-        i % 3 === 0 ? 0xfff4d2 : c,
+        x + rnd(-0.02, 0.02),
+        y + rnd(-0.015, 0.03),
+        z + rnd(-0.02, 0.02),
+        i % 3 === 0 ? 0xfff6dc : c,
         c,
-        s * 0.64,
-        s * 1.32,
-        s * 0.64,
+        s * 0.52,
+        s * 1.55,
+        s * 0.52,
         Math.cos(ang) * hSpd,
-        rnd(speed * 0.35, speed * 1.25),
+        rnd(speed * 0.3, speed * 1.1),
         Math.sin(ang) * hSpd,
-        rnd(0.18, 0.34),
-        { opacity: 0.94, grav: 11.5, drag: 5.6, spin: 13 }
+        rnd(0.11, 0.2),
+        { opacity: 0.95, grav: 15.5, drag: 8.4, spin: 16 }
       );
     }
   }
 
   public hitImpact(x: number, y: number, z: number, c: number, power = 1, yaw = 0): void {
-    const pw = Math.max(0.55, Math.min(1.45, power));
-    if (this.fx.length < 102) {
-      this.flash(x, y, z, 0xfff6dc, 0.16 * pw, 0.085, this.octGeo);
-      this.flash(x, y, z, c, 0.26 * pw, 0.115, this.sphGeo);
-      this.softRing(x, y, z, c, 0.10 * pw, 2.25 * pw, 0.145, 0.66, -Math.PI * 0.36, yaw);
+    const pw = Math.max(0.52, Math.min(1.22, power));
+    if (this.fx.length < 100) {
+      this.flash(x, y, z, 0xfff8e2, 0.11 * pw, 0.065, this.octGeo);
+      this.flash(x, y, z, c, 0.18 * pw, 0.085, this.octGeo);
+      this.softRing(x, y, z, c, 0.075 * pw, 1.85 * pw, 0.105, 0.78, -Math.PI * 0.36, yaw, 0.86);
     }
-    const nSparks = Math.round(4 + pw * 2);
-    const spd = 1.65 * pw;
-    for (let i = 0; i < nSparks && this.ps.length < 175; i++) {
-      const ang = yaw + (i / nSparks) * Math.PI * 2 + rnd(-0.28, 0.28);
-      const hSpd = spd * rnd(0.55, 1.18);
-      const s = 0.024 * pw * rnd(0.7, 1.2);
+    const nSparks = Math.round(3 + pw * 1.5);
+    const spd = 2.0 * pw;
+    for (let i = 0; i < nSparks && this.ps.length < 155; i++) {
+      const ang = yaw + (i / nSparks) * Math.PI * 2 + rnd(-0.24, 0.24);
+      const hSpd = spd * rnd(0.6, 1.18);
+      const s = 0.018 * pw * rnd(0.72, 1.15);
       this.spawnParticle(
         this.octGeo,
         x,
         y,
         z,
-        i % 2 === 0 ? 0xfff6d8 : c,
+        i % 2 === 0 ? 0xfff8e0 : c,
         c,
-        s * 0.58,
-        s * 1.5,
-        s * 0.58,
+        s * 0.5,
+        s * 1.65,
+        s * 0.5,
         Math.sin(ang) * hSpd,
-        rnd(spd * 0.25, spd * 0.95),
+        rnd(spd * 0.22, spd * 0.85),
         Math.cos(ang) * hSpd,
-        rnd(0.15, 0.26),
-        { opacity: 0.96, grav: 12.2, drag: 6.4, spin: 14 }
+        rnd(0.1, 0.16),
+        { opacity: 0.96, grav: 15.2, drag: 8.6, spin: 16 }
       );
     }
   }
 
-  private softRing(x: number, y: number, z: number, c: number, startScale: number, grow: number, dur: number, maxOp: number, tiltX = -Math.PI / 2, tiltZ = 0): void {
+  private softRing(
+    x: number,
+    y: number,
+    z: number,
+    c: number,
+    startScale: number,
+    grow: number,
+    dur: number,
+    maxOp: number,
+    tiltX = -Math.PI / 2,
+    tiltZ = 0,
+    innerRatio = 0.82
+  ): void {
     if (this.fx.length > 105) return;
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.66, 0.96, 16),
+      new THREE.RingGeometry(innerRatio, 1.0, 18),
       new THREE.MeshBasicMaterial({
         color: c,
         transparent: true,
@@ -247,163 +315,158 @@ export class FxSystem {
         sy: startScale,
         sz: startScale,
         grow,
-        spin: 0.9,
+        spin: 0.75,
       },
     });
   }
 
   public waterScoopFx(x: number, y: number, z: number): void {
-    // Expanding aqua water ripples on well surface
-    this.softRing(x, y, z, 0x9ef0ff, 0.09, 1.85, 0.48, 0.56);
-    this.softRing(x, y + 0.01, z, 0xe2fbff, 0.06, 1.5, 0.36, 0.46);
-    // Translucent cyan splash droplets arcing up from bucket dip
-    for (let i = 0; i < 6; i++) {
+    this.softRing(x, y, z, 0x9ef0ff, 0.075, 1.55, 0.34, 0.52, -Math.PI / 2, 0, 0.84);
+    this.softRing(x, y + 0.01, z, 0xe2fbff, 0.05, 1.35, 0.26, 0.44, -Math.PI / 2, 0, 0.86);
+    for (let i = 0; i < 5; i++) {
       const ang = rnd(0, Math.PI * 2);
-      const spd = rnd(0.28, 0.65);
-      const s = rnd(0.022, 0.038);
+      const spd = rnd(0.28, 0.62);
+      const s = rnd(0.017, 0.028);
       this.spawnParticle(
         this.sphGeo,
-        x + Math.cos(ang) * 0.04,
+        x + Math.cos(ang) * 0.035,
         y + 0.03,
-        z + Math.sin(ang) * 0.04,
+        z + Math.sin(ang) * 0.035,
         i % 2 === 0 ? 0x62e2ff : 0xdaf9ff,
         0x1896c8,
         s,
         s * 1.15,
         s,
         Math.cos(ang) * spd,
-        rnd(0.75, 1.35),
+        rnd(0.75, 1.25),
         Math.sin(ang) * spd,
-        rnd(0.28, 0.44),
-        { opacity: 0.85, grav: 6.8, floor: y, spin: 2 }
+        rnd(0.22, 0.34),
+        { opacity: 0.85, grav: 7.8, floor: y, spin: 2 }
       );
     }
-    // Delicate rising spirit-spring mist
     for (let i = 0; i < 2; i++) {
-      const s = rnd(0.03, 0.048);
+      const s = rnd(0.022, 0.034);
       this.spawnParticle(
         this.sphGeo,
-        x + rnd(-0.08, 0.08),
+        x + rnd(-0.06, 0.06),
         y + 0.05,
-        z + rnd(-0.08, 0.08),
+        z + rnd(-0.06, 0.06),
         0xc8f6ff,
         0x4ac8f0,
         s,
         s,
         s,
-        rnd(-0.12, 0.12),
+        rnd(-0.1, 0.1),
         rnd(0.45, 0.72),
-        rnd(-0.12, 0.12),
-        rnd(0.4, 0.58),
-        { opacity: 0.42, grav: -0.6, drag: 2.8, spin: 1, floor: y }
+        rnd(-0.1, 0.1),
+        rnd(0.28, 0.42),
+        { opacity: 0.36, grav: -0.6, drag: 3.4, spin: 1, floor: y }
       );
     }
   }
 
   public earthDigFx(x: number, y: number, z: number, awayX = 0, awayZ = 0): void {
-    this.softRing(x, 0.045, z, 0xc9a574, 0.1, 1.75, 0.36, 0.3);
+    this.softRing(x, 0.045, z, 0xc9a574, 0.08, 1.45, 0.25, 0.28, -Math.PI / 2, 0, 0.84);
     const soilCols = [0x7a502c, 0x946438, 0x5c3a1e, 0xa87846];
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 5; i++) {
       const ang = rnd(0, Math.PI * 2);
-      const spd = rnd(0.35, 0.85);
-      const s = rnd(0.03, 0.052);
+      const spd = rnd(0.35, 0.82);
+      const s = rnd(0.022, 0.038);
       const col = soilCols[i % soilCols.length];
       this.spawnParticle(
         i % 2 === 0 ? this.sphGeo : this.boxGeo,
-        x + rnd(-0.05, 0.05),
+        x + rnd(-0.04, 0.04),
         y + 0.02,
-        z + rnd(-0.05, 0.05),
+        z + rnd(-0.04, 0.04),
         col,
         0x1a0f06,
-        s * rnd(0.9, 1.25),
-        s * rnd(0.75, 1.05),
-        s * rnd(0.9, 1.2),
+        s * rnd(0.88, 1.18),
+        s * rnd(0.75, 1.0),
+        s * rnd(0.88, 1.15),
         Math.cos(ang) * spd + awayX * 0.25,
-        rnd(0.9, 1.65),
+        rnd(0.95, 1.55),
         Math.sin(ang) * spd + awayZ * 0.25,
-        rnd(0.34, 0.55),
-        { roughness: 0.94, metalness: 0, grav: 10.2, spin: 7 }
+        rnd(0.24, 0.38),
+        { roughness: 0.94, metalness: 0, grav: 12.2, spin: 8 }
       );
     }
-    for (let i = 0; i < 3; i++) {
-      const s = rnd(0.045, 0.072);
+    for (let i = 0; i < 2; i++) {
+      const s = rnd(0.032, 0.048);
       this.spawnParticle(
         this.sphGeo,
-        x + rnd(-0.08, 0.08),
+        x + rnd(-0.06, 0.06),
         y + 0.04,
-        z + rnd(-0.08, 0.08),
+        z + rnd(-0.06, 0.06),
         0xcfb082,
         0x44321c,
         s,
-        s * 0.75,
+        s * 0.72,
         s,
-        rnd(-0.28, 0.28),
-        rnd(0.28, 0.55),
-        rnd(-0.28, 0.28),
-        rnd(0.32, 0.48),
-        { opacity: 0.38, grav: 0.4, drag: 4.5, spin: 1.2 }
+        rnd(-0.22, 0.22),
+        rnd(0.26, 0.48),
+        rnd(-0.22, 0.22),
+        rnd(0.22, 0.34),
+        { opacity: 0.34, grav: 0.4, drag: 5.5, spin: 1.2 }
       );
     }
   }
 
   public woodChopFx(x: number, y: number, z: number, workerX: number, workerZ: number, treeX: number, treeZ: number): void {
     const yaw = Math.atan2(x - workerX, z - workerZ);
-    this.slash(x, y, z, yaw, 0xffdf94, 0.55, 0.28, 1.6);
+    this.slash(x, y, z, yaw, 0xffdf94, 0.52, 0.32, 1.5);
     const chipCols = [0xe4bd7e, 0xc78f4d, 0x85532a];
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 5; i++) {
       const side = i % 2 === 0 ? 1 : -1;
       const spread = yaw + side * rnd(0.65, 1.7);
-      const spd = rnd(0.55, 1.15);
-      const s = rnd(0.022, 0.036);
+      const spd = rnd(0.6, 1.2);
+      const s = rnd(0.017, 0.028);
       this.spawnParticle(
         this.boxGeo,
         x,
-        y + rnd(-0.03, 0.04),
+        y + rnd(-0.025, 0.035),
         z,
         chipCols[i % chipCols.length],
         0x2e1a08,
-        s * 1.9,
-        s * 0.55,
-        s * 0.75,
+        s * 1.85,
+        s * 0.5,
+        s * 0.7,
         Math.sin(spread) * spd,
-        rnd(0.7, 1.35),
+        rnd(0.75, 1.35),
         Math.cos(spread) * spd,
-        rnd(0.34, 0.54),
-        { roughness: 0.85, grav: 8.8, spin: 11 }
+        rnd(0.24, 0.38),
+        { roughness: 0.85, grav: 11.2, spin: 12 }
       );
     }
-    // 2 fluttering sage/jade leaves drifting down from the struck canopy
     const leafCols = [0x5ab85c, 0x82d66a, 0x439649];
     for (let i = 0; i < 2; i++) {
-      const s = rnd(0.03, 0.044);
+      const s = rnd(0.022, 0.032);
       this.spawnParticle(
         this.boxGeo,
-        treeX + rnd(-0.22, 0.22),
-        rnd(0.66, 0.84),
-        treeZ + rnd(-0.22, 0.22),
+        treeX + rnd(-0.18, 0.18),
+        rnd(0.66, 0.82),
+        treeZ + rnd(-0.18, 0.18),
         leafCols[i % leafCols.length],
         0x154018,
-        s * 1.4,
-        s * 0.26,
-        s * 0.9,
-        rnd(-0.32, 0.32),
-        rnd(0.05, 0.28),
-        rnd(-0.32, 0.32),
-        rnd(0.58, 0.85),
-        { roughness: 0.75, grav: 1.5, drag: 3.8, spin: 4.5 }
+        s * 1.35,
+        s * 0.25,
+        s * 0.85,
+        rnd(-0.28, 0.28),
+        rnd(0.04, 0.24),
+        rnd(-0.28, 0.28),
+        rnd(0.42, 0.62),
+        { roughness: 0.75, grav: 1.8, drag: 4.2, spin: 4.5 }
       );
     }
   }
 
   public stoneMineFx(x: number, y: number, z: number, workerX: number, workerZ: number): void {
     const outYaw = Math.atan2(workerX - x, workerZ - z);
-    this.softRing(x, y - 0.04, z, 0x8aeaff, 0.08, 2.0, 0.28, 0.48);
-    // Sharp bright metallic & spirit-crystal sparks
+    this.softRing(x, y - 0.04, z, 0x8aeaff, 0.065, 1.65, 0.19, 0.46, -Math.PI / 2, 0, 0.85);
     const sparkCols = [0xfff6b0, 0xffffff, 0x72ebff, 0xffd252];
-    for (let i = 0; i < 6; i++) {
-      const ang = outYaw + rnd(-1.45, 1.45);
-      const spd = rnd(0.85, 1.55);
-      const s = rnd(0.018, 0.03);
+    for (let i = 0; i < 5; i++) {
+      const ang = outYaw + rnd(-1.4, 1.4);
+      const spd = rnd(0.95, 1.65);
+      const s = rnd(0.014, 0.022);
       const col = sparkCols[i % sparkCols.length];
       this.spawnParticle(
         this.octGeo,
@@ -413,145 +476,143 @@ export class FxSystem {
         col,
         col,
         s,
-        s * 1.35,
+        s * 1.4,
         s,
         Math.sin(ang) * spd,
-        rnd(0.8, 1.55),
+        rnd(0.85, 1.55),
         Math.cos(ang) * spd,
-        rnd(0.22, 0.36),
-        { roughness: 0.2, metalness: 0.4, grav: 5.5, drag: 2.0, spin: 12 }
+        rnd(0.15, 0.24),
+        { roughness: 0.2, metalness: 0.4, grav: 7.5, drag: 3.2, spin: 14 }
       );
     }
-    // Angular stone & crystal chips
     const rockCols = [0x888e96, 0x676d75, 0x56d0ee];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 3; i++) {
       const ang = rnd(0, Math.PI * 2);
-      const spd = rnd(0.42, 0.92);
-      const s = rnd(0.026, 0.042);
+      const spd = rnd(0.45, 0.95);
+      const s = rnd(0.02, 0.032);
       this.spawnParticle(
         this.octGeo,
-        x + rnd(-0.04, 0.04),
+        x + rnd(-0.03, 0.03),
         y,
-        z + rnd(-0.04, 0.04),
+        z + rnd(-0.03, 0.03),
         rockCols[i % rockCols.length],
         i === 2 ? 0x167492 : 0x101418,
-        s * 1.15,
+        s * 1.1,
         s * 0.85,
         s,
         Math.sin(ang) * spd,
-        rnd(0.7, 1.35),
+        rnd(0.7, 1.28),
         Math.cos(ang) * spd,
-        rnd(0.32, 0.5),
-        { roughness: 0.88, grav: 10.5, spin: 9 }
+        rnd(0.22, 0.35),
+        { roughness: 0.88, grav: 12.2, spin: 10 }
       );
     }
   }
 
   public farmTendFx(x: number, y: number, z: number, mode: 'hoe' | 'harvest' | 'fertilize', yaw = 0): void {
     if (mode === 'harvest') {
-      this.slash(x, y + 0.04, z, yaw, 0xffe680, 0.16, 0.34, 1.9);
-      for (let i = 0; i < 5; i++) {
+      this.slash(x, y + 0.04, z, yaw, 0xffe680, 0.16, 0.38, 1.85);
+      for (let i = 0; i < 4; i++) {
         const ang = rnd(0, Math.PI * 2);
-        const spd = rnd(0.28, 0.7);
-        const s = rnd(0.024, 0.038);
+        const spd = rnd(0.28, 0.68);
+        const s = rnd(0.018, 0.028);
         const isGold = i % 2 === 0;
         this.spawnParticle(
           isGold ? this.octGeo : this.boxGeo,
-          x + rnd(-0.08, 0.08),
+          x + rnd(-0.06, 0.06),
           y,
-          z + rnd(-0.08, 0.08),
+          z + rnd(-0.06, 0.06),
           isGold ? 0xffe066 : 0x68e080,
           isGold ? 0x806010 : 0x1a5e28,
-          isGold ? s : s * 1.4,
-          isGold ? s : s * 0.35,
+          isGold ? s : s * 1.35,
+          isGold ? s : s * 0.32,
           s,
           Math.cos(ang) * spd,
-          rnd(0.45, 0.95),
+          rnd(0.45, 0.9),
           Math.sin(ang) * spd,
-          rnd(0.35, 0.55),
-          { grav: isGold ? 1.8 : 2.6, drag: 3.2, spin: 6 }
+          rnd(0.24, 0.38),
+          { grav: isGold ? 2.4 : 3.2, drag: 3.8, spin: 7 }
         );
       }
       return;
     }
 
     if (mode === 'fertilize') {
-      this.softRing(x, 0.09, z, 0x9ef8b8, 0.14, 1.7, 0.45, 0.32);
-      for (let i = 0; i < 5; i++) {
+      this.softRing(x, 0.09, z, 0x9ef8b8, 0.11, 1.45, 0.32, 0.3, -Math.PI / 2, 0, 0.85);
+      for (let i = 0; i < 4; i++) {
         const ang = rnd(0, Math.PI * 2);
-        const spd = rnd(0.18, 0.48);
-        const s = rnd(0.022, 0.036);
+        const spd = rnd(0.18, 0.45);
+        const s = rnd(0.017, 0.028);
         const col = i % 3 === 0 ? 0xf6eed6 : i % 3 === 1 ? 0x8ef5a8 : 0xffe884;
         this.spawnParticle(
           this.octGeo,
-          x + rnd(-0.18, 0.18),
-          y + rnd(0.06, 0.18),
-          z + rnd(-0.18, 0.18),
+          x + rnd(-0.14, 0.14),
+          y + rnd(0.06, 0.16),
+          z + rnd(-0.14, 0.14),
           col,
           i % 3 === 0 ? 0x7a7054 : 0x267a42,
           s,
           s,
           s,
           Math.cos(ang) * spd,
-          rnd(0.2, 0.55),
+          rnd(0.22, 0.52),
           Math.sin(ang) * spd,
-          rnd(0.42, 0.65),
-          { opacity: 0.78, grav: 1.4, drag: 3.0, spin: 4, floor: 0.1 }
+          rnd(0.3, 0.46),
+          { opacity: 0.75, grav: 1.6, drag: 3.4, spin: 4, floor: 0.1 }
         );
       }
       return;
     }
 
-    // 'hoe' tending
-    this.softRing(x, 0.09, z, 0x82ec9a, 0.1, 1.6, 0.38, 0.28);
+    this.softRing(x, 0.09, z, 0x82ec9a, 0.08, 1.4, 0.28, 0.26, -Math.PI / 2, 0, 0.85);
     for (let i = 0; i < 3; i++) {
       const ang = rnd(0, Math.PI * 2);
-      const spd = rnd(0.24, 0.55);
-      const s = rnd(0.024, 0.038);
+      const spd = rnd(0.24, 0.52);
+      const s = rnd(0.018, 0.028);
       this.spawnParticle(
         this.sphGeo,
-        x + rnd(-0.06, 0.06),
+        x + rnd(-0.05, 0.05),
         y,
-        z + rnd(-0.06, 0.06),
+        z + rnd(-0.05, 0.05),
         i === 0 ? 0x805630 : 0x6a4424,
         0x1c1006,
         s,
         s * 0.85,
         s,
         Math.cos(ang) * spd,
-        rnd(0.55, 1.0),
+        rnd(0.55, 0.95),
         Math.sin(ang) * spd,
-        rnd(0.3, 0.45),
-        { roughness: 0.94, grav: 9.0, spin: 6, floor: 0.09 }
+        rnd(0.22, 0.34),
+        { roughness: 0.94, grav: 10.5, spin: 6, floor: 0.09 }
       );
     }
     for (let i = 0; i < 2; i++) {
-      const s = rnd(0.02, 0.03);
+      const s = rnd(0.016, 0.024);
       this.spawnParticle(
         this.octGeo,
-        x + rnd(-0.1, 0.1),
+        x + rnd(-0.08, 0.08),
         y + 0.04,
-        z + rnd(-0.1, 0.1),
+        z + rnd(-0.08, 0.08),
         i === 0 ? 0x86f5a4 : 0xffe880,
         0x2e8244,
         s,
         s,
         s,
-        rnd(-0.16, 0.16),
-        rnd(0.5, 0.85),
-        rnd(-0.16, 0.16),
-        rnd(0.4, 0.58),
-        { opacity: 0.85, grav: -0.9, drag: 2.5, spin: 5, floor: 0.09 }
+        rnd(-0.15, 0.15),
+        rnd(0.48, 0.8),
+        rnd(-0.15, 0.15),
+        rnd(0.28, 0.4),
+        { opacity: 0.82, grav: -0.9, drag: 3.0, spin: 5, floor: 0.09 }
       );
     }
   }
 
   public buildHammerFx(x: number, y: number, z: number): void {
-    this.softRing(x, Math.max(0.06, y - 0.06), z, 0xffdc72, 0.08, 1.85, 0.3, 0.34);
+    this.softRing(x, Math.max(0.06, y - 0.06), z, 0xffdc72, 0.065, 1.55, 0.21, 0.34, -Math.PI / 2, 0, 0.85);
     for (let i = 0; i < 4; i++) {
       const ang = rnd(0, Math.PI * 2);
-      const spd = rnd(0.55, 1.15);
-      const s = rnd(0.018, 0.03);
+      const spd = rnd(0.6, 1.2);
+      const s = rnd(0.014, 0.023);
       const col = i % 2 === 0 ? 0xffe373 : 0xffaa38;
       this.spawnParticle(
         this.octGeo,
@@ -564,58 +625,58 @@ export class FxSystem {
         s * 1.3,
         s,
         Math.cos(ang) * spd,
-        rnd(0.6, 1.25),
+        rnd(0.65, 1.2),
         Math.sin(ang) * spd,
-        rnd(0.22, 0.36),
-        { roughness: 0.25, metalness: 0.3, grav: 6.2, drag: 2.2, spin: 10 }
+        rnd(0.16, 0.26),
+        { roughness: 0.25, metalness: 0.3, grav: 8.2, drag: 3.0, spin: 12 }
       );
     }
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       const ang = rnd(0, Math.PI * 2);
-      const spd = rnd(0.28, 0.65);
-      const s = rnd(0.022, 0.034);
+      const spd = rnd(0.28, 0.6);
+      const s = rnd(0.018, 0.026);
       this.spawnParticle(
         this.boxGeo,
-        x + rnd(-0.04, 0.04),
+        x + rnd(-0.03, 0.03),
         y,
-        z + rnd(-0.04, 0.04),
+        z + rnd(-0.03, 0.03),
         i === 0 ? 0xe6c388 : 0xc79a5b,
         0x36240c,
-        s * 1.4,
-        s * 0.5,
-        s * 0.8,
+        s * 1.35,
+        s * 0.45,
+        s * 0.75,
         Math.cos(ang) * spd,
-        rnd(0.35, 0.75),
+        rnd(0.35, 0.72),
         Math.sin(ang) * spd,
-        rnd(0.32, 0.48),
-        { roughness: 0.88, grav: 7.5, spin: 8 }
+        rnd(0.22, 0.34),
+        { roughness: 0.88, grav: 9.2, spin: 9 }
       );
     }
   }
 
   public buildCompleteFx(x: number, z: number): void {
-    this.wave(x, z, 0xffe08a, 1.15);
-    this.softRing(x, 0.24, z, 0xfff2ba, 0.22, 2.2, 0.52, 0.52);
-    for (let i = 0; i < 12; i++) {
-      const ang = (i / 12) * Math.PI * 2 + rnd(-0.15, 0.15);
-      const spd = rnd(0.55, 1.25);
-      const s = rnd(0.032, 0.056);
+    this.wave(x, z, 0xffe08a, 1.05);
+    this.softRing(x, 0.22, z, 0xfff2ba, 0.16, 1.9, 0.34, 0.5, -Math.PI / 2, 0, 0.86);
+    for (let i = 0; i < 9; i++) {
+      const ang = (i / 9) * Math.PI * 2 + rnd(-0.14, 0.14);
+      const spd = rnd(0.65, 1.35);
+      const s = rnd(0.022, 0.038);
       const col = i % 3 === 0 ? 0xfff0a8 : i % 3 === 1 ? 0xffd24c : 0x9ef6d8;
       this.spawnParticle(
         this.octGeo,
-        x + Math.cos(ang) * 0.16,
-        0.55,
-        z + Math.sin(ang) * 0.16,
+        x + Math.cos(ang) * 0.14,
+        0.52,
+        z + Math.sin(ang) * 0.14,
         col,
         col,
         s,
         s,
         s,
         Math.cos(ang) * spd,
-        rnd(1.0, 1.9),
+        rnd(1.0, 1.8),
         Math.sin(ang) * spd,
-        rnd(0.48, 0.72),
-        { roughness: 0.22, metalness: 0.35, grav: 4.5, drag: 1.6, spin: 7 }
+        rnd(0.32, 0.48),
+        { roughness: 0.22, metalness: 0.35, grav: 5.5, drag: 2.4, spin: 8 }
       );
     }
   }
@@ -630,18 +691,25 @@ export class FxSystem {
     r: number,
     sweepRad = 2.4
   ): void {
-    if (this.fx.length > 108) return;
+    if (this.fx.length > 105) return;
     const g = grp(this.scene, x, y, z);
     g.rotation.y = yaw;
-    const clampedR = Math.min(r, 1.08);
     const isFull = sweepRad >= Math.PI * 1.95;
-    const startAng = isFull ? 0 : -Math.PI / 2 - sweepRad * 0.5;
-    const m = new THREE.Mesh(
-      new THREE.RingGeometry(clampedR * 0.73, clampedR, isFull ? 20 : 12, 1, startAng, sweepRad),
+    const clampedR = isFull ? Math.min(r * 0.66, 0.76) : Math.min(r * 0.68, 0.72);
+
+    const bladeHolder = new THREE.Group();
+    bladeHolder.rotation.order = 'ZXY';
+    bladeHolder.rotation.z = tiltZ;
+    g.add(bladeHolder);
+
+    // Outer colored tapered crescent blade
+    const outerGeo = buildCrescentSlashGeo(clampedR, clampedR * 0.22, sweepRad, isFull ? 22 : 14);
+    const outerMesh = new THREE.Mesh(
+      outerGeo,
       new THREE.MeshBasicMaterial({
         color: c,
         transparent: true,
-        opacity: 0.95,
+        opacity: 0.9,
         side: THREE.DoubleSide,
         depthWrite: false,
         polygonOffset: true,
@@ -649,20 +717,37 @@ export class FxSystem {
         polygonOffsetUnits: -2,
       })
     );
-    m.rotation.order = 'ZXY';
-    m.rotation.x = -Math.PI / 2;
-    m.rotation.z = tiltZ;
-    m.renderOrder = 4;
-    g.scale.setScalar(0.82);
-    g.add(m);
-    const dur = isFull ? 0.175 : 0.135;
+    outerMesh.renderOrder = 4;
+    bladeHolder.add(outerMesh);
+
+    // Inner razor-sharp bright highlight edge
+    const coreGeo = buildCrescentSlashGeo(clampedR * 0.97, clampedR * 0.08, sweepRad * 0.88, isFull ? 20 : 12);
+    const coreMesh = new THREE.Mesh(
+      coreGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0xfff9e6,
+        transparent: true,
+        opacity: 0.94,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+      })
+    );
+    coreMesh.position.y = 0.004;
+    coreMesh.renderOrder = 5;
+    bladeHolder.add(coreMesh);
+
+    g.scale.setScalar(0.76);
+    const dur = isFull ? 0.125 : 0.095;
     this.fx.push({
       m: g,
-      mt: m,
+      mt: outerMesh,
       l: dur,
       t: dur,
       arc: 1,
-      slash: { spin: isFull ? 4.2 : 1.6, baseScale: 0.82 },
+      slash: { spin: isFull ? 5.6 : 2.2, baseScale: 0.76, core: coreMesh },
     });
   }
 
@@ -671,41 +756,57 @@ export class FxSystem {
   }
 
   public thrust(x: number, y: number, z: number, yaw: number, c: number, len = 0.95, w = 0.068): void {
-    if (this.fx.length > 108) return;
-    const clampedLen = Math.min(len, 1.18);
-    const clampedW = Math.min(w, 0.085) * 0.82;
+    if (this.fx.length > 105) return;
+    const clampedLen = Math.min(len * 0.76, 0.88);
+    const clampedW = Math.min(w, 0.068) * 0.66;
     const dx = Math.sin(yaw);
     const dz = Math.cos(yaw);
-    const x0 = x + dx * (clampedLen * 0.34);
-    const z0 = z + dz * (clampedLen * 0.34);
-    const m = new THREE.Mesh(
+    const x0 = x + dx * (clampedLen * 0.3);
+    const z0 = z + dz * (clampedLen * 0.3);
+
+    const g = new THREE.Group();
+    g.position.set(x0, y, z0);
+    g.rotation.order = 'YXZ';
+    g.rotation.y = yaw;
+    g.rotation.x = Math.PI / 2;
+    g.scale.set(clampedW, clampedLen * 0.52, clampedW);
+    this.scene.add(g);
+
+    const outer = new THREE.Mesh(
       this.octGeo,
       new THREE.MeshBasicMaterial({
         color: c,
         transparent: true,
-        opacity: 0.94,
+        opacity: 0.9,
         depthWrite: false,
       })
     );
-    m.position.set(x0, y, z0);
-    m.rotation.order = 'YXZ';
-    m.rotation.y = yaw;
-    m.rotation.x = Math.PI / 2;
-    m.scale.set(clampedW, clampedLen * 0.52, clampedW);
-    m.castShadow = false;
-    m.receiveShadow = false;
-    m.renderOrder = 4;
-    this.scene.add(m);
+    outer.renderOrder = 4;
+    g.add(outer);
+
+    const core = new THREE.Mesh(
+      this.octGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0xfff9e8,
+        transparent: true,
+        opacity: 0.96,
+        depthWrite: false,
+      })
+    );
+    core.scale.set(0.45, 0.86, 0.45);
+    core.renderOrder = 5;
+    g.add(core);
+
     this.fx.push({
-      m,
-      l: 0.12,
-      t: 0.12,
+      m: g,
+      l: 0.088,
+      t: 0.088,
       thrust: {
         x0,
         y0: y,
         z0,
-        dx: dx * clampedLen * 0.28,
-        dz: dz * clampedLen * 0.28,
+        dx: dx * clampedLen * 0.32,
+        dz: dz * clampedLen * 0.32,
         sx: clampedW,
         sy: clampedLen * 0.56,
         sz: clampedW,
@@ -725,32 +826,48 @@ export class FxSystem {
     speed = 18,
     hitBurst = true
   ): void {
-    if (this.fx.length > 112) return;
+    if (this.fx.length > 108) return;
     const dx = x1 - x0;
     const dy = y1 - y0;
     const dz = z1 - z0;
     const dist = Math.hypot(dx, dy, dz);
-    const effSpeed = Math.max(speed * 1.45, 22);
-    const dur = Math.max(0.065, Math.min(0.16, dist / effSpeed));
-    const slim = Math.min(sz, 0.095) * 0.58;
-    const m = new THREE.Mesh(
+    const effSpeed = Math.max(speed * 1.65, 26);
+    const dur = Math.max(0.045, Math.min(0.105, dist / effSpeed));
+    const slim = Math.min(sz, 0.075) * 0.46;
+
+    const g = new THREE.Group();
+    g.position.set(x0, y0, z0);
+    g.lookAt(x1, y1, z1);
+    g.scale.set(slim, slim, Math.max(slim * 4.2, 0.16));
+    this.scene.add(g);
+
+    const outer = new THREE.Mesh(
       this.octGeo,
       new THREE.MeshBasicMaterial({
         color: c,
         transparent: true,
-        opacity: 0.96,
+        opacity: 0.94,
         depthWrite: false,
       })
     );
-    m.position.set(x0, y0, z0);
-    m.lookAt(x1, y1, z1);
-    m.scale.set(slim, slim, Math.max(slim * 3.1, 0.17));
-    m.castShadow = false;
-    m.receiveShadow = false;
-    m.renderOrder = 4;
-    this.scene.add(m);
+    outer.renderOrder = 4;
+    g.add(outer);
+
+    const core = new THREE.Mesh(
+      this.octGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0xfffbe8,
+        transparent: true,
+        opacity: 0.98,
+        depthWrite: false,
+      })
+    );
+    core.scale.set(0.46, 0.46, 0.85);
+    core.renderOrder = 5;
+    g.add(core);
+
     this.fx.push({
-      m,
+      m: g,
       l: dur,
       t: dur,
       bolt: { x0, y0, z0, x1, y1, z1, c, hitBurst },
@@ -758,39 +875,55 @@ export class FxSystem {
   }
 
   public beam(x: number, y0: number, z: number, c: number, r = 0.12, h = 2.6, l = 0.22): void {
-    if (this.fx.length > 108) return;
-    const sleekR = Math.min(r * 0.68, 0.15);
-    const sleekH = Math.min(h, 2.75);
-    const dur = Math.min(l, 0.23);
-    const m = new THREE.Mesh(
+    if (this.fx.length > 105) return;
+    const sleekR = Math.min(r * 0.42, 0.082);
+    const sleekH = Math.min(h * 0.68, 2.05);
+    const dur = Math.min(l * 0.62, 0.145);
+
+    const g = new THREE.Group();
+    g.position.set(x, y0 + sleekH * 0.5, z);
+    g.scale.set(sleekR, sleekH, sleekR);
+    this.scene.add(g);
+
+    const outer = new THREE.Mesh(
       this.cylGeo,
       new THREE.MeshBasicMaterial({
         color: c,
         transparent: true,
-        opacity: 0.82,
+        opacity: 0.78,
         depthWrite: false,
       })
     );
-    m.position.set(x, y0 + sleekH * 0.5, z);
-    m.scale.set(sleekR, sleekH, sleekR);
-    m.castShadow = false;
-    m.receiveShadow = false;
-    m.renderOrder = 4;
-    this.scene.add(m);
-    this.fx.push({ m, l: dur, t: dur, beam: { r: sleekR, h: sleekH } });
+    outer.renderOrder = 4;
+    g.add(outer);
+
+    const core = new THREE.Mesh(
+      this.cylGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0xfffbe8,
+        transparent: true,
+        opacity: 0.94,
+        depthWrite: false,
+      })
+    );
+    core.scale.set(0.38, 1, 0.38);
+    core.renderOrder = 5;
+    g.add(core);
+
+    this.fx.push({ m: g, l: dur, t: dur, beam: { r: sleekR, h: sleekH, core } });
   }
 
   public wave(x: number, z: number, c: number, r: number, y?: number): void {
-    if (this.fx.length > 108) return;
+    if (this.fx.length > 105) return;
     const isWorldExpand = r >= 5;
-    const targetR = isWorldExpand ? r : Math.min(r * 0.72, 1.75);
-    const dur = isWorldExpand ? 0.52 : 0.21;
+    const targetR = isWorldExpand ? r : Math.min(r * 0.54, 1.02);
+    const dur = isWorldExpand ? 0.38 : 0.135;
     const m = new THREE.Mesh(
-      new THREE.RingGeometry(0.84, 1, 20),
+      new THREE.RingGeometry(0.89, 1, 22),
       new THREE.MeshBasicMaterial({
         color: c,
         transparent: true,
-        opacity: 0.84,
+        opacity: 0.86,
         side: THREE.DoubleSide,
         depthWrite: false,
         polygonOffset: true,
@@ -800,7 +933,7 @@ export class FxSystem {
     );
     m.rotation.x = -Math.PI / 2;
     m.position.set(x, y == null ? 0.05 : y, z);
-    m.scale.setScalar(Math.max(0.08, targetR * 0.22));
+    m.scale.setScalar(Math.max(0.06, targetR * 0.18));
     m.renderOrder = 3;
     this.scene.add(m);
     this.fx.push({ m, l: dur, t: dur, s: targetR });
@@ -816,15 +949,15 @@ export class FxSystem {
     mvx = 0,
     mvz = 0
   ): void {
-    if (this.fx.length > 96) return;
+    if (this.fx.length > 94) return;
     if (mode === 'takeoff' || mode === 'land') {
       const isTakeoff = mode === 'takeoff';
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(isTakeoff ? 0.68 : 0.74, 0.96, 16),
+        new THREE.RingGeometry(isTakeoff ? 0.8 : 0.84, 0.98, 16),
         new THREE.MeshBasicMaterial({
           color: c,
           transparent: true,
-          opacity: isTakeoff ? 0.34 : 0.28,
+          opacity: isTakeoff ? 0.28 : 0.24,
           side: THREE.DoubleSide,
           depthWrite: false,
           polygonOffset: true,
@@ -834,10 +967,10 @@ export class FxSystem {
       );
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(x, y + (isTakeoff ? 0.05 : 0.04), z);
-      ring.scale.setScalar(0.28 * scale);
+      ring.scale.setScalar(0.21 * scale);
       ring.renderOrder = 3;
       this.scene.add(ring);
-      const dur = isTakeoff ? 0.44 : 0.34;
+      const dur = isTakeoff ? 0.25 : 0.2;
       this.fx.push({
         m: ring,
         l: dur,
@@ -845,14 +978,14 @@ export class FxSystem {
         wind: {
           kind: 'ring',
           vx: 0,
-          vy: isTakeoff ? 0.24 : 0.04,
+          vy: isTakeoff ? 0.22 : 0.04,
           vz: 0,
-          maxOp: isTakeoff ? 0.34 : 0.28,
-          sx: 0.28 * scale,
-          sy: 0.28 * scale,
-          sz: 0.28 * scale,
-          grow: isTakeoff ? 1.65 : 1.5,
-          spin: isTakeoff ? 2.4 : 1.4,
+          maxOp: isTakeoff ? 0.28 : 0.24,
+          sx: 0.21 * scale,
+          sy: 0.21 * scale,
+          sz: 0.21 * scale,
+          grow: isTakeoff ? 1.4 : 1.25,
+          spin: isTakeoff ? 2.6 : 1.5,
         },
       });
 
@@ -860,40 +993,40 @@ export class FxSystem {
         const wispCount = 2;
         for (let i = 0; i < wispCount; i++) {
           const ang = Math.random() * Math.PI * 2 + i * Math.PI;
-          const rad = 0.14 * scale;
+          const rad = 0.11 * scale;
           const wisp = new THREE.Mesh(
             this.cylGeo,
             new THREE.MeshBasicMaterial({
               color: c,
               transparent: true,
-              opacity: 0.24,
+              opacity: 0.2,
               depthWrite: false,
             })
           );
-          const wx = 0.018 * scale;
-          const wy = 0.24 * scale;
-          wisp.position.set(x + Math.cos(ang) * rad, y + 0.14 * scale, z + Math.sin(ang) * rad);
-          wisp.rotation.set(rnd(-0.22, 0.22), ang, rnd(-0.22, 0.22));
+          const wx = 0.013 * scale;
+          const wy = 0.18 * scale;
+          wisp.position.set(x + Math.cos(ang) * rad, y + 0.12 * scale, z + Math.sin(ang) * rad);
+          wisp.rotation.set(rnd(-0.2, 0.2), ang, rnd(-0.2, 0.2));
           wisp.scale.set(wx, wy, wx);
           wisp.castShadow = false;
           wisp.receiveShadow = false;
           wisp.renderOrder = 4;
           this.scene.add(wisp);
-          const wDur = rnd(0.32, 0.42);
+          const wDur = rnd(0.18, 0.24);
           this.fx.push({
             m: wisp,
             l: wDur,
             t: wDur,
             wind: {
               kind: 'wisp',
-              vx: Math.cos(ang) * 0.26 * scale,
-              vy: rnd(0.75, 1.15) * scale,
-              vz: Math.sin(ang) * 0.26 * scale,
-              maxOp: 0.25,
+              vx: Math.cos(ang) * 0.24 * scale,
+              vy: rnd(0.85, 1.25) * scale,
+              vz: Math.sin(ang) * 0.24 * scale,
+              maxOp: 0.2,
               sx: wx,
               sy: wy,
               sz: wx,
-              grow: 0.45,
+              grow: 0.35,
               spin: 0,
             },
           });
@@ -902,22 +1035,21 @@ export class FxSystem {
       return;
     }
 
-    // Subtle mid-air breeze wisp while gliding
     const wisp = new THREE.Mesh(
       this.cylGeo,
       new THREE.MeshBasicMaterial({
         color: c,
         transparent: true,
-        opacity: 0.2,
+        opacity: 0.16,
         depthWrite: false,
       })
     );
     const spd = Math.hypot(mvx, mvz);
-    const wx = 0.015 * scale;
-    const wy = 0.28 * scale;
-    const ox = rnd(-0.14, 0.14) * scale;
-    const oz = rnd(-0.14, 0.14) * scale;
-    wisp.position.set(x + ox, y + rnd(0.06, 0.26) * scale, z + oz);
+    const wx = 0.011 * scale;
+    const wy = 0.21 * scale;
+    const ox = rnd(-0.11, 0.11) * scale;
+    const oz = rnd(-0.11, 0.11) * scale;
+    wisp.position.set(x + ox, y + rnd(0.06, 0.22) * scale, z + oz);
     if (spd > 0.12) {
       wisp.rotation.order = 'YXZ';
       wisp.rotation.y = Math.atan2(mvx, mvz);
@@ -930,46 +1062,52 @@ export class FxSystem {
     wisp.receiveShadow = false;
     wisp.renderOrder = 4;
     this.scene.add(wisp);
-    const gDur = rnd(0.26, 0.34);
+    const gDur = rnd(0.16, 0.22);
     this.fx.push({
       m: wisp,
       l: gDur,
       t: gDur,
       wind: {
         kind: 'wisp',
-        vx: -mvx * 0.24 + rnd(-0.08, 0.08),
+        vx: -mvx * 0.24 + rnd(-0.06, 0.06),
         vy: -0.22 * scale,
-        vz: -mvz * 0.24 + rnd(-0.08, 0.08),
-        maxOp: 0.22,
+        vz: -mvz * 0.24 + rnd(-0.06, 0.06),
+        maxOp: 0.18,
         sx: wx,
         sy: wy,
         sz: wx,
-        grow: 0.35,
+        grow: 0.3,
         spin: 0,
       },
     });
   }
 
   public flash(x: number, y: number, z: number, c: number, s: number, l: number, geo?: THREE.BufferGeometry): void {
-    if (this.fx.length > 112) return;
-    const dur = geo ? l : Math.min(l, 0.19);
-    const sz = geo ? s : Math.min(s * 0.65, 0.72);
+    if (this.fx.length > 108) return;
+    const dur = Math.min(l * 0.65, 0.105);
+    const sz = geo ? Math.min(s, 0.44) : Math.min(s * 0.42, 0.38);
     const m = new THREE.Mesh(
       geo || this.octGeo,
       new THREE.MeshBasicMaterial({
         color: c,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.92,
         depthWrite: false,
       })
     );
     m.position.set(x, y, z);
-    m.scale.setScalar(sz * 0.32);
+    m.scale.setScalar(sz * 0.45);
     m.castShadow = false;
     m.receiveShadow = false;
     m.renderOrder = 5;
     this.scene.add(m);
-    this.fx.push({ m, l: dur, t: dur, s: sz });
+    this.fx.push({
+      m,
+      l: dur,
+      t: dur,
+      s: sz,
+      flashPulse: { peakK: 0.22, baseScale: sz },
+    });
   }
 
   public createDimensionalRiftGroup(_c = 0x7c3aed, scale = 1): THREE.Group {
@@ -985,7 +1123,6 @@ export class FxSystem {
         depthWrite: false,
       });
 
-    // Pointed top & bottom tear silhouette, gracefully opened in the center
     const makeTearGeo = (hw: number, hh: number) => {
       const s = new THREE.Shape();
       s.moveTo(0, hh);
@@ -999,31 +1136,26 @@ export class FxSystem {
     const portalCore = new THREE.Group();
     g.add(portalCore);
 
-    // Outer arcane dark-purple haze framing the rift
     const outerAura = new THREE.Mesh(makeTearGeo(0.32, 0.78), mkPortalMat(0x5b21b6, 0.52));
     outerAura.position.z = -0.006;
     outerAura.renderOrder = 3;
     portalCore.add(outerAura);
 
-    // Luminous mystic-violet rim outlining the dark tear
     const rimGlow = new THREE.Mesh(makeTearGeo(0.255, 0.72), mkPortalMat(0xa855f7, 0.86));
     rimGlow.position.z = 0;
     rimGlow.renderOrder = 4;
     portalCore.add(rimGlow);
 
-    // Deep pitch-black void core
     const voidMesh = new THREE.Mesh(makeTearGeo(0.205, 0.65), mkPortalMat(0x04010a, 0.98));
     voidMesh.position.z = 0.005;
     voidMesh.renderOrder = 5;
     portalCore.add(voidMesh);
 
-    // Subtle deep-violet arcane mist inside the black void
     const innerWisp = new THREE.Mesh(makeTearGeo(0.115, 0.52), mkPortalMat(0x4c1d95, 0.52));
     innerWisp.position.z = 0.009;
     innerWisp.renderOrder = 6;
     portalCore.add(innerWisp);
 
-    // Soft static dark-purple ground glow (non-rotating)
     const groundAura = new THREE.Mesh(
       new THREE.CircleGeometry(0.34, 20),
       new THREE.MeshBasicMaterial({
@@ -1095,7 +1227,9 @@ export class FxSystem {
     root.traverse((ch) => {
       const mesh = ch as THREE.Mesh;
       if (mesh.isMesh) {
-        mesh.geometry?.dispose?.();
+        if (mesh.geometry && !this.sharedGeos.has(mesh.geometry)) {
+          mesh.geometry.dispose();
+        }
         const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
         mats.forEach((mat) => mat?.dispose?.());
       }
@@ -1104,27 +1238,27 @@ export class FxSystem {
 
   private riftResidueFx(x: number, y: number, z: number, c: number, scale = 1): void {
     const s = Math.max(0.65, scale);
-    this.softRing(x, y, z, 0xd8b4fe, 0.12 * s, 1.55, 0.24, 0.55);
+    this.softRing(x, y, z, 0xd8b4fe, 0.1 * s, 1.4, 0.18, 0.5, -Math.PI / 2, 0, 0.85);
     const hues = [c, 0xc084fc, 0x93c5fd];
-    for (let i = 0; i < 6 && this.ps.length < 185; i++) {
-      const ang = (i / 6) * Math.PI * 2 + rnd(-0.35, 0.35);
-      const spd = rnd(0.28, 0.72) * s;
-      const sz = rnd(0.022, 0.038) * s;
+    for (let i = 0; i < 5 && this.ps.length < 160; i++) {
+      const ang = (i / 5) * Math.PI * 2 + rnd(-0.35, 0.35);
+      const spd = rnd(0.28, 0.68) * s;
+      const sz = rnd(0.017, 0.028) * s;
       this.spawnParticle(
         this.octGeo,
-        x + Math.cos(ang) * 0.08 * s,
-        y + rnd(-0.22, 0.22) * s,
-        z + Math.sin(ang) * 0.08 * s,
+        x + Math.cos(ang) * 0.06 * s,
+        y + rnd(-0.18, 0.18) * s,
+        z + Math.sin(ang) * 0.06 * s,
         hues[i % hues.length],
         0x5b21b6,
         sz,
         sz * 1.45,
         sz,
         Math.cos(ang) * spd,
-        rnd(0.18, 0.56),
+        rnd(0.18, 0.5),
         Math.sin(ang) * spd,
-        rnd(0.3, 0.52),
-        { opacity: 0.92, grav: 0.45, drag: 4.4, spin: 9, floor: Math.max(0.03, y - 0.68) }
+        rnd(0.2, 0.34),
+        { opacity: 0.9, grav: 0.6, drag: 5.5, spin: 10, floor: Math.max(0.03, y - 0.68) }
       );
     }
   }
@@ -1156,8 +1290,8 @@ export class FxSystem {
       },
     });
     if (initialOpen < 0.5) {
-      this.softRing(x, y - 0.68, z, 0xa855f7, 0.16 * scale, 1.8, 0.22, 0.52);
-      this.burst(x, y, z, 0xc084fc, 5, 0.95, 0.042);
+      this.softRing(x, y - 0.68, z, 0xa855f7, 0.14 * scale, 1.6, 0.18, 0.48, -Math.PI / 2, 0, 0.85);
+      this.burst(x, y, z, 0xc084fc, 4, 0.95, 0.036);
     }
     return g;
   }
@@ -1212,18 +1346,18 @@ export class FxSystem {
       mkMesh(gBox(0.1, 0.44, 0.1), 0x9a968e, Math.cos(a) * 0.55, 0.22, Math.sin(a) * 0.55, g);
     }
     const bm = mkMesh(
-      gCyl(0.22, 0.22, 2.8, 6),
+      gCyl(0.18, 0.18, 2.6, 6),
       c,
       0,
-      1.4,
+      1.3,
       0,
       g,
       c,
-      { transparent: true, opacity: 0.4, depthWrite: false, unique: true }
+      { transparent: true, opacity: 0.36, depthWrite: false, unique: true }
     );
     bm.castShadow = false;
-    this.wave(x, z, c, 1.4);
-    this.burst(x, 0.4, z, c, 18, 1.8, 0.1);
+    this.wave(x, z, c, 1.15);
+    this.burst(x, 0.4, z, c, 10, 1.5, 0.07);
     setTimeout(() => this.scene.remove(g), 4000);
   }
 
@@ -1249,41 +1383,60 @@ export class FxSystem {
       f.t -= dt;
       const k = Math.min(1, Math.max(0, 1 - f.t / f.l));
       if (f.arc && f.mt) {
-        const ease = 1 - Math.pow(1 - k, 3);
-        (f.mt.material as THREE.MeshBasicMaterial).opacity = 0.95 * (1 - k * k);
-        const baseSc = f.slash?.baseScale ?? 0.82;
-        f.m.scale.setScalar(baseSc + ease * 0.24);
+        const ease = 1 - Math.pow(1 - k, 4);
+        const fade = k < 0.15 ? 1 : Math.pow(Math.max(0, 1 - (k - 0.15) / 0.85), 1.6);
+        (f.mt.material as THREE.MeshBasicMaterial).opacity = 0.9 * fade;
+        if (f.slash?.core) {
+          (f.slash.core.material as THREE.MeshBasicMaterial).opacity = 0.95 * Math.pow(Math.max(0, 1 - k), 1.9);
+        }
+        const baseSc = f.slash?.baseScale ?? 0.76;
+        f.m.scale.setScalar(baseSc + ease * 0.22);
         if (f.slash?.spin) {
-          f.m.rotation.y += f.slash.spin * dt;
+          f.m.rotation.y += f.slash.spin * (1.15 - k * 0.55) * dt;
         }
       } else if (f.bolt) {
         const b = f.bolt;
-        const m = f.m as THREE.Mesh;
-        m.position.set(
+        f.m.position.set(
           b.x0 + (b.x1 - b.x0) * k,
           b.y0 + (b.y1 - b.y0) * k,
           b.z0 + (b.z1 - b.z0) * k
         );
-        (m.material as THREE.MeshBasicMaterial).opacity = k > 0.8 ? (1 - k) / 0.2 : 0.96;
+        const op = k > 0.82 ? (1 - k) / 0.18 : 0.95;
+        f.m.traverse((ch) => {
+          const mesh = ch as THREE.Mesh;
+          if (mesh.isMesh && mesh.material) {
+            (mesh.material as THREE.MeshBasicMaterial).opacity = op;
+          }
+        });
         if (f.t <= 0 && b.hitBurst) {
-          this.hitImpact(b.x1, b.y1, b.z1, b.c, 0.72);
+          this.hitImpact(b.x1, b.y1, b.z1, b.c, 0.68);
         }
       } else if (f.thrust) {
-        const m = f.m as THREE.Mesh;
         const th = f.thrust;
-        const ease = 1 - Math.pow(1 - k, 3);
-        m.position.set(th.x0 + th.dx * ease, th.y0, th.z0 + th.dz * ease);
-        const thin = Math.max(0.2, 1 - k * 0.74);
-        m.scale.set(th.sx * thin, th.sy * (0.7 + ease * 0.55), th.sz * thin);
-        (m.material as THREE.MeshBasicMaterial).opacity = 0.94 * Math.pow(1 - k, 1.35);
+        const ease = 1 - Math.pow(1 - k, 4);
+        f.m.position.set(th.x0 + th.dx * ease, th.y0, th.z0 + th.dz * ease);
+        const thin = Math.max(0.14, 1 - k * 0.84);
+        f.m.scale.set(th.sx * thin, th.sy * (0.72 + ease * 0.58), th.sz * thin);
+        const op = 0.92 * Math.pow(1 - k, 1.6);
+        f.m.traverse((ch) => {
+          const mesh = ch as THREE.Mesh;
+          if (mesh.isMesh && mesh.material) {
+            (mesh.material as THREE.MeshBasicMaterial).opacity = op;
+          }
+        });
       } else if (f.beam) {
-        const m = f.m as THREE.Mesh;
         const bm = f.beam;
-        const ease = 1 - Math.pow(1 - k, 3);
-        const fade = k < 0.14 ? k / 0.14 : Math.pow(Math.max(0, 1 - (k - 0.14) / 0.86), 1.45);
-        const radMul = 1.18 - ease * 0.86;
-        m.scale.set(bm.r * radMul, bm.h * (0.85 + Math.min(1, k * 4) * 0.15), bm.r * radMul);
-        (m.material as THREE.MeshBasicMaterial).opacity = 0.82 * Math.max(0, fade);
+        const ease = 1 - Math.pow(1 - k, 3.5);
+        const fade = k < 0.1 ? k / 0.1 : Math.pow(Math.max(0, 1 - (k - 0.1) / 0.9), 1.8);
+        const radMul = 1.24 - ease * 0.98;
+        f.m.scale.set(bm.r * radMul, bm.h * (0.86 + Math.min(1, k * 5) * 0.16), bm.r * radMul);
+        f.m.traverse((ch) => {
+          const mesh = ch as THREE.Mesh;
+          if (mesh.isMesh && mesh.material) {
+            const isCore = mesh === bm.core;
+            (mesh.material as THREE.MeshBasicMaterial).opacity = (isCore ? 0.94 : 0.78) * Math.max(0, fade);
+          }
+        });
       } else if (f.wind) {
         const m = f.m as THREE.Mesh;
         const w = f.wind;
@@ -1291,14 +1444,14 @@ export class FxSystem {
         m.position.y += w.vy * dt;
         m.position.z += w.vz * dt;
         if (w.kind === 'ring') {
-          const ease = 1 - Math.pow(1 - k, 3);
+          const ease = 1 - Math.pow(1 - k, 4);
           const sc = w.sx * (1 + ease * w.grow);
           m.scale.set(sc, sc, sc);
           m.rotation.z += w.spin * dt;
           (m.material as THREE.Material & { opacity: number }).opacity = w.maxOp * (1 - k) * (1 - k);
         } else {
-          const fade = k < 0.2 ? k / 0.2 : 1 - (k - 0.2) / 0.8;
-          const thin = Math.max(0.25, 1 - k * 0.65);
+          const fade = k < 0.16 ? k / 0.16 : 1 - (k - 0.16) / 0.84;
+          const thin = Math.max(0.22, 1 - k * 0.72);
           m.scale.set(w.sx * thin, w.sy * (0.85 + k * w.grow), w.sz * thin);
           (m.material as THREE.Material & { opacity: number }).opacity = w.maxOp * Math.max(0, fade);
         }
@@ -1328,16 +1481,25 @@ export class FxSystem {
           opMul = cu > 0.22 ? 1 : cu / 0.22;
         }
         this.animateDimensionalRiftGroup(f.m as THREE.Group, dt, openFrac, opMul, stretchY);
+      } else if (f.flashPulse) {
+        const m = f.m as THREE.Mesh;
+        const fp = f.flashPulse;
+        const scCurve =
+          k < fp.peakK
+            ? 0.42 + 0.58 * (k / fp.peakK)
+            : Math.max(0.1, 1 - Math.pow((k - fp.peakK) / (1 - fp.peakK), 1.35) * 0.88);
+        m.scale.setScalar(fp.baseScale * scCurve);
+        (m.material as THREE.Material & { opacity: number }).opacity = 0.94 * Math.pow(Math.max(0, 1 - k), 1.6);
       } else if (!f.line) {
         const m = f.m as THREE.Mesh;
-        const ease = 1 - Math.pow(1 - k, 3);
+        const ease = 1 - Math.pow(1 - k, 4);
         const mat = m.material as THREE.Material & { opacity: number };
         const isRing = (m.geometry as THREE.BufferGeometry)?.type === 'RingGeometry';
         if (isRing) {
-          m.scale.setScalar((f.s || 1) * (0.22 + 0.78 * ease));
-          mat.opacity = 0.84 * (1 - k) * (1 - k);
+          m.scale.setScalar((f.s || 1) * (0.18 + 0.82 * ease));
+          mat.opacity = 0.86 * (1 - k) * (1 - k);
         } else {
-          m.scale.setScalar((f.s || 1) * (0.3 + 0.7 * ease));
+          m.scale.setScalar((f.s || 1) * (0.32 + 0.68 * ease));
           mat.opacity = 0.9 * (1 - k) * (1 - k);
         }
       }
@@ -1347,12 +1509,12 @@ export class FxSystem {
           this.riftResidueFx(p.x, p.y, p.z, f.rift.color, f.rift.baseScale);
         }
         this.scene.remove(f.m);
-        if (f.rift) {
+        if (f.rift || f.arc || f.bolt || f.thrust || f.beam) {
           this.disposeObjectTree(f.m);
         } else {
           const o = (f.mt || f.m) as THREE.Mesh;
           if (o.material) (o.material as THREE.Material).dispose();
-          if (o.geometry && (o.geometry.type === 'RingGeometry' || o.geometry.type === 'CircleGeometry')) {
+          if (o.geometry && !this.sharedGeos.has(o.geometry)) {
             o.geometry.dispose();
           }
         }
@@ -1365,7 +1527,7 @@ export class FxSystem {
       const q = this.ps[i];
       const m = q.m;
       q.l -= dt;
-      const g = q.grav ?? 9;
+      const g = q.grav ?? 12;
       q.vy -= g * dt;
       if (q.drag) {
         const damp = Math.exp(-q.drag * dt);
@@ -1378,21 +1540,21 @@ export class FxSystem {
       const ny = m.position.y + q.vy * dt;
       if (ny <= fl) {
         m.position.y = fl;
-        if (q.vy < 0) q.vy = -q.vy * 0.16;
-        q.vx *= 0.82;
-        q.vz *= 0.82;
+        q.vy = 0;
+        q.vx *= 0.65;
+        q.vz *= 0.65;
       } else {
         m.position.y = ny;
       }
       m.position.z += q.vz * dt;
-      const sp = q.spin ?? 8;
+      const sp = q.spin ?? 10;
       m.rotation.x += dt * sp;
       m.rotation.z += dt * (sp * 0.75);
       if (q.baseOp != null && q.maxL) {
         const frac = Math.max(0, Math.min(1, q.l / q.maxL));
         (m.material as THREE.Material & { opacity: number }).opacity = q.baseOp * frac;
       }
-      if (q.l < 0.2) m.scale.multiplyScalar(Math.max(0, 1 - dt * 8));
+      if (q.l < 0.12) m.scale.multiplyScalar(Math.max(0, 1 - dt * 11));
       if (q.l <= 0) {
         this.scene.remove(m);
         (m.material as THREE.Material).dispose();
@@ -1404,12 +1566,12 @@ export class FxSystem {
   public clear(): void {
     for (const f of this.fx) {
       this.scene.remove(f.m);
-      if (f.rift) {
+      if (f.rift || f.arc || f.bolt || f.thrust || f.beam) {
         this.disposeObjectTree(f.m);
       } else {
         const o = (f.mt || f.m) as THREE.Mesh;
         if (o.material) (o.material as THREE.Material).dispose();
-        if (o.geometry && (o.geometry.type === 'RingGeometry' || o.geometry.type === 'CircleGeometry')) {
+        if (o.geometry && !this.sharedGeos.has(o.geometry)) {
           o.geometry.dispose();
         }
       }

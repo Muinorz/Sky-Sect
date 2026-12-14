@@ -5355,175 +5355,164 @@ export class SectSystem {
     isRaid: boolean,
     a?: AvatarRig
   ): void {
-    const sc = isRaid ? 1 : 0.78;
+    const sc = isRaid ? 0.92 : 0.74;
+    const hitY = ty + (isRaid ? 0.58 : 0.44);
     const pts = this._wPts;
     if (ln === 0) {
-      // สายกระบี่: crimson-cyan blade flashes, X-slashes, multi-blade cyclone, sky sword beam
+      // สายกระบี่: razor-sharp crescent flashes, X-slashes, cyclone, sky blade beam
       const c = col || 0xff5a4a;
       if (slot === 's1') {
-        this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, 0xffe490, 1.38 * sc, 0.082);
-        this.world.fx.thrust(pts.guard.x, pts.guard.y + 0.04, pts.guard.z, yaw - 0.1, c, 1.15 * sc, 0.056);
-        this.world.fx.flash(pts.tip.x, pts.tip.y, pts.tip.z, 0xffe490, 0.55 * sc, 0.16);
-        this.world.fx.burst(tx, ty + 0.6, tz, 0xffe490, isRaid ? 8 : 5, 1.8, 0.06);
+        this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, 0xffe490, 1.2 * sc, 0.068);
+        this.world.fx.thrust(pts.guard.x, pts.guard.y + 0.03, pts.guard.z, yaw - 0.08, c, 1.0 * sc, 0.052);
+        this.world.fx.hitImpact(tx, hitY, tz, 0xffe490, isRaid ? 0.92 : 0.76, yaw);
       } else if (slot === 's2') {
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, c, -0.58, 1.02 * sc, 2.6);
-        this.world.fx.slash(pts.slash.x, pts.mid.y + 0.04, pts.slash.z, yaw, 0xb8f4ff, 0.58, 0.94 * sc, 2.6);
-        this.world.fx.wave(tx, tz, c, 1.2 * sc, ty + 0.08);
+        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, c, -0.56, 0.95 * sc, 2.5);
+        this.world.fx.slash(pts.slash.x, pts.mid.y + 0.03, pts.slash.z, yaw, 0xb8f4ff, 0.56, 0.88 * sc, 2.5);
+        this.world.fx.wave(tx, tz, c, 1.08 * sc, ty + 0.08);
+        this.world.fx.hitImpact(tx, hitY, tz, c, isRaid ? 0.95 : 0.78, yaw);
       } else if (slot === 's3') {
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, c, 0.06, 1.18 * sc, Math.PI * 2);
-        this.world.fx.slash(pts.slash.x, Math.max(pts.mid.y + 0.12, pts.tip.y), pts.slash.z, yaw + 0.8, 0xffe088, -0.18, 0.98 * sc, Math.PI * 2);
-        this.world.fx.wave(tx, tz, c, 1.7 * sc, ty + 0.1);
+        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, c, 0.06, 1.06 * sc, Math.PI * 2);
+        this.world.fx.slash(pts.slash.x, Math.max(pts.mid.y + 0.1, pts.tip.y), pts.slash.z, yaw + 0.8, 0xffe088, -0.16, 0.9 * sc, Math.PI * 2);
+        this.world.fx.wave(tx, tz, c, 1.38 * sc, ty + 0.09);
+        this.world.fx.hitImpact(tx, hitY, tz, c, isRaid ? 1.0 : 0.84, yaw);
       } else {
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, 0xffe07a, Math.PI * 0.48, 1.05 * sc, 2.5);
-        this.world.fx.slash(tx, ty + 0.75, tz, yaw, c, Math.PI * 0.48, 1.55 * sc, 2.7);
-        this.world.fx.beam(tx, ty, tz, 0xffe07a, 0.22 * sc, 4.6, 0.36);
-        this.world.fx.wave(tx, tz, c, 2.35 * sc, ty + 0.11);
-        this.world.fx.flash(tx, ty + 0.9, tz, 0xff8866, 1.3, 0.32);
+        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, 0xffe07a, Math.PI * 0.48, 0.98 * sc, 2.4);
+        this.world.fx.beam(tx, ty, tz, 0xffe07a, 0.18 * sc, 3.2, 0.22);
+        this.world.fx.wave(tx, tz, c, 1.72 * sc, ty + 0.1);
+        this.world.fx.hitImpact(tx, hitY + 0.08, tz, 0xff8866, 1.15, yaw);
       }
       return;
     }
 
     if (ln === 1) {
-      // สายกายา: fortress bastion shockwaves & emerald-gold earthshocks
+      // สายกายา: weighty fortress bastion shockwaves & emerald-gold earthshocks
       const c = col || 0x54e888;
       if (slot === 's1') {
-        this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, 0xffd966, 1.15 * sc, 0.13);
-        this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, c, 5, 0.9, 0.052);
-        this.world.fx.wave(tx, tz, c, 1.15 * sc, ty + 0.08);
+        this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, 0xffd966, 1.05 * sc, 0.085);
+        this.world.fx.wave(tx, tz, c, 1.04 * sc, ty + 0.08);
+        this.world.fx.hitImpact(tx, hitY, tz, c, isRaid ? 0.88 : 0.74, yaw);
       } else if (slot === 's2') {
-        this.world.fx.burst(pts.mid.x, pts.mid.y, pts.mid.z, 0xffd23a, 5, 0.9, 0.055);
-        this.world.fx.wave(px, pz, 0xffd23a, 1.2 * sc, py + 0.08);
-        this.world.fx.wave(tx, tz, c, 1.55 * sc, ty + 0.08);
-        this.world.fx.wave(tx, tz, 0xffd23a, 1.05 * sc, ty + 0.12);
+        this.world.fx.wave(px, pz, 0xffd23a, 1.06 * sc, py + 0.08);
+        this.world.fx.wave(tx, tz, c, 1.35 * sc, ty + 0.08);
+        this.world.fx.hitImpact(tx, hitY, tz, 0xffd23a, isRaid ? 0.94 : 0.8, yaw);
       } else if (slot === 's3') {
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, 0xffe07d, 0.06, 1.12 * sc, 3.6);
-        this.world.fx.wave(px, pz, c, 1.45 * sc, py + 0.08);
-        this.world.fx.wave(tx, tz, 0xffe07d, 1.7 * sc, ty + 0.1);
+        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, 0xffe07d, 0.06, 1.02 * sc, 3.3);
+        this.world.fx.wave(tx, tz, 0xffe07d, 1.45 * sc, ty + 0.09);
+        this.world.fx.hitImpact(tx, hitY, tz, 0xffe07d, isRaid ? 0.98 : 0.84, yaw);
       } else {
-        this.world.fx.wave(px, pz, 0xffd23a, 2.0 * sc, py + 0.1);
-        this.world.fx.beam(px, py, pz, 0x54e888, 0.24 * sc, 3.8, 0.34);
-        this.world.fx.wave(tx, tz, 0xffd23a, 2.4 * sc, ty + 0.12);
-        this.world.fx.burst(pts.chest.x, pts.chest.y, pts.chest.z, 0xffd23a, isRaid ? 10 : 6, 1.7, 0.075);
+        this.world.fx.beam(px, py, pz, 0x54e888, 0.18 * sc, 2.8, 0.22);
+        this.world.fx.wave(px, pz, 0xffd23a, 1.55 * sc, py + 0.09);
+        this.world.fx.wave(tx, tz, 0xffd23a, 1.78 * sc, ty + 0.11);
+        this.world.fx.hitImpact(tx, hitY + 0.08, tz, 0xffd23a, 1.14, yaw);
       }
       return;
     }
 
     if (ln === 2) {
-      // สายธาตุ: dual flame bolts, sky lightning conduit, 5-element rings, solar pillar
+      // สายธาตุ: crisp dual flame darts, lightning conduit, elemental ring, solar pillar
       if (slot === 's1') {
-        this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, 0xff6b2e, 4, 0.85, 0.05);
-        this.world.fx.burst(pts.leftHand.x, pts.leftHand.y, pts.leftHand.z, 0xffbd38, 4, 0.85, 0.05);
-        this.world.fx.bolt(pts.cast.x, pts.cast.y, pts.cast.z, tx, ty + 0.56, tz, 0xff6b2e, 0.085, 16, true);
-        this.world.fx.bolt(pts.leftHand.x, pts.leftHand.y, pts.leftHand.z, tx, ty + 0.56, tz, 0xffbd38, 0.085, 16, false);
+        this.world.fx.flash(pts.cast.x, pts.cast.y, pts.cast.z, 0xff9438, 0.28 * sc, 0.09);
+        this.world.fx.bolt(pts.cast.x, pts.cast.y, pts.cast.z, tx, hitY, tz, 0xff6b2e, 0.072, 17, true);
+        this.world.fx.bolt(pts.leftHand.x, pts.leftHand.y, pts.leftHand.z, tx, hitY, tz, 0xffbd38, 0.068, 17, false);
       } else if (slot === 's2') {
-        this.world.fx.flash(pts.cast.x, pts.cast.y, pts.cast.z, 0x58e8ff, 0.65 * sc, 0.2);
-        this.world.fx.beam(tx, ty, tz, 0x58e8ff, 0.2 * sc, 4.6, 0.32);
-        this.world.fx.wave(tx, tz, 0x58e8ff, 1.6 * sc, ty + 0.09);
+        this.world.fx.flash(pts.cast.x, pts.cast.y, pts.cast.z, 0x58e8ff, 0.34 * sc, 0.1);
+        this.world.fx.beam(tx, ty, tz, 0x58e8ff, 0.16 * sc, 3.2, 0.2);
+        this.world.fx.wave(tx, tz, 0x58e8ff, 1.38 * sc, ty + 0.09);
+        this.world.fx.hitImpact(tx, hitY, tz, 0x58e8ff, isRaid ? 0.96 : 0.82, yaw);
       } else if (slot === 's3') {
-        this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, 0x9c6cff, 6, 1.0, 0.055);
-        this.world.fx.wave(tx, tz, 0xff6b2e, 1.85 * sc, ty + 0.08);
-        this.world.fx.wave(tx, tz, 0x58e8ff, 1.38 * sc, ty + 0.12);
-        this.world.fx.wave(px, pz, 0x9c6cff, 1.15 * sc, py + 0.09);
+        this.world.fx.flash(pts.cast.x, pts.cast.y, pts.cast.z, 0x9c6cff, 0.34 * sc, 0.1);
+        this.world.fx.wave(tx, tz, 0xff6b2e, 1.54 * sc, ty + 0.08);
+        this.world.fx.wave(px, pz, 0x9c6cff, 1.02 * sc, py + 0.09);
+        this.world.fx.hitImpact(tx, hitY, tz, 0x9c6cff, isRaid ? 0.98 : 0.84, yaw);
       } else {
-        this.world.fx.flash(pts.cast.x, pts.cast.y, pts.cast.z, 0xffcf48, 0.78 * sc, 0.24);
-        this.world.fx.beam(tx, ty, tz, 0xff7a28, 0.3 * sc, 4.8, 0.38);
-        this.world.fx.wave(tx, tz, 0xffcf48, 2.45 * sc, ty + 0.11);
-        this.world.fx.wave(tx, tz, 0xff5420, 1.75 * sc, ty + 0.15);
-        this.world.fx.flash(tx, ty + 0.95, tz, 0xff9a3c, 1.4, 0.36);
+        this.world.fx.flash(pts.cast.x, pts.cast.y, pts.cast.z, 0xffcf48, 0.42 * sc, 0.12);
+        this.world.fx.beam(tx, ty, tz, 0xff7a28, 0.22 * sc, 3.4, 0.24);
+        this.world.fx.wave(tx, tz, 0xffcf48, 1.84 * sc, ty + 0.1);
+        this.world.fx.hitImpact(tx, hitY + 0.08, tz, 0xff9a3c, 1.16, yaw);
       }
       return;
     }
 
     if (ln === 3) {
-      // สายโอสถ: soothing jade-pink lotus rings & restorative sanctuary beam on caster (no offensive bolts!)
+      // สายโอสถ: soothing jade-pink lotus rings & restorative sanctuary beam
       if (slot === 's1') {
-        this.world.fx.wave(px, pz, 0x62f4a8, 1.35 * sc, py + 0.08);
-        this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, 0xff94d2, isRaid ? 6 : 4, 0.9, 0.055);
+        this.world.fx.wave(px, pz, 0x62f4a8, 1.14 * sc, py + 0.08);
+        this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, 0xff94d2, isRaid ? 4 : 3, 0.72, 0.042);
       } else if (slot === 's2') {
-        this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, 0x68ffb8, 5, 0.85, 0.05);
-        this.world.fx.wave(px, pz, 0xff94d2, 1.65 * sc, py + 0.09);
-        this.world.fx.wave(px, pz, 0x68ffb8, 1.15 * sc, py + 0.14);
-        this.world.fx.wave(tx, tz, 0xff94d2, 1.25 * sc, ty + 0.09);
+        this.world.fx.wave(px, pz, 0xff94d2, 1.36 * sc, py + 0.09);
+        this.world.fx.wave(tx, tz, 0x68ffb8, 1.12 * sc, ty + 0.09);
+        this.world.fx.hitImpact(tx, hitY, tz, 0x68ffb8, isRaid ? 0.82 : 0.68, yaw);
       } else if (slot === 's3') {
-        this.world.fx.flash(pts.cast.x, pts.cast.y, pts.cast.z, 0xffe478, 0.65 * sc, 0.22);
-        this.world.fx.beam(tx, ty, tz, 0xffe478, 0.2 * sc, 4.0, 0.34);
-        this.world.fx.wave(px, pz, 0xffe478, 1.45 * sc, py + 0.09);
+        this.world.fx.flash(pts.cast.x, pts.cast.y, pts.cast.z, 0xffe478, 0.34 * sc, 0.11);
+        this.world.fx.beam(tx, ty, tz, 0xffe478, 0.15 * sc, 2.9, 0.22);
+        this.world.fx.wave(px, pz, 0xffe478, 1.24 * sc, py + 0.09);
+        this.world.fx.hitImpact(tx, hitY, tz, 0xffe478, isRaid ? 0.9 : 0.76, yaw);
       } else {
-        this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, 0xffe488, 7, 1.1, 0.058);
-        this.world.fx.beam(px, py, pz, 0x7effbe, 0.24 * sc, 4.4, 0.38);
-        this.world.fx.wave(px, pz, 0xff94d2, 2.3 * sc, py + 0.1);
-        this.world.fx.wave(px, pz, 0xffe478, 1.55 * sc, py + 0.16);
-        this.world.fx.wave(tx, tz, 0x7effbe, 1.9 * sc, ty + 0.1);
+        this.world.fx.beam(px, py, pz, 0x7effbe, 0.18 * sc, 3.0, 0.24);
+        this.world.fx.wave(px, pz, 0xff94d2, 1.66 * sc, py + 0.09);
+        this.world.fx.wave(tx, tz, 0x7effbe, 1.48 * sc, ty + 0.1);
+        this.world.fx.hitImpact(tx, hitY + 0.05, tz, 0xffe488, 1.02, yaw);
       }
       return;
     }
 
     if (ln === 4) {
-      // สายค่ายกล: twin bolts, 5-arrow sky fan, golden Bagua ground array, rail thunder beam
+      // สายค่ายกล: twin darts, 5-arrow sky fan, Bagua array, rail thunder beam
       const sx = pts.cast.x;
       const sy = pts.cast.y;
       const sz = pts.cast.z;
       const dDist = Math.max(0.9, Math.hypot(tx - sx, tz - sz));
       if (slot === 's1') {
         const s2Pos = pts.hasAltL ? pts.altL : pts.leftHand;
-        this.world.fx.burst(sx, sy, sz, 0xffcf48, 3, 0.75, 0.045);
-        this.world.fx.bolt(sx, sy, sz, tx, ty + 0.58, tz, 0xffcf48, 0.085, 18.5, true);
-        this.world.fx.bolt(s2Pos.x, s2Pos.y, s2Pos.z, tx, ty + 0.5, tz, 0x6ceeff, 0.075, 18.5, false);
+        this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, 0xffcf48, 0.072, 19.5, true);
+        this.world.fx.bolt(s2Pos.x, s2Pos.y, s2Pos.z, tx, hitY - 0.05, tz, 0x6ceeff, 0.064, 19.5, false);
       } else if (slot === 's2') {
-        this.world.fx.burst(sx, sy, sz, 0xffe066, 4, 0.85, 0.048);
-        for (const off of [-0.28, -0.14, 0, 0.14, 0.28]) {
+        for (const off of [-0.26, -0.13, 0, 0.13, 0.26]) {
           const ang = yaw + off;
-          this.world.fx.bolt(sx, sy, sz, sx + Math.sin(ang) * dDist, ty + 0.55, sz + Math.cos(ang) * dDist, off === 0 ? 0xffe066 : 0xf0a030, 0.068, 17, off === 0);
+          this.world.fx.bolt(sx, sy, sz, sx + Math.sin(ang) * dDist, hitY, sz + Math.cos(ang) * dDist, off === 0 ? 0xffe066 : 0xf0a030, 0.06, 18.5, off === 0);
         }
-        this.world.fx.wave(tx, tz, 0xffcf48, 1.45 * sc, ty + 0.09);
+        this.world.fx.wave(tx, tz, 0xffcf48, 1.24 * sc, ty + 0.09);
       } else if (slot === 's3') {
-        this.world.fx.flash(sx, sy, sz, 0xffcf48, 0.65 * sc, 0.2);
-        this.world.fx.wave(tx, tz, 0xffcf48, 1.95 * sc, ty + 0.08);
-        this.world.fx.wave(px, pz, 0xffa830, 1.35 * sc, py + 0.08);
-        this.world.fx.wave(tx, tz, 0x6ceeff, 1.25 * sc, ty + 0.13);
+        this.world.fx.flash(sx, sy, sz, 0xffcf48, 0.34 * sc, 0.1);
+        this.world.fx.wave(tx, tz, 0xffcf48, 1.6 * sc, ty + 0.08);
+        this.world.fx.wave(px, pz, 0xffa830, 1.12 * sc, py + 0.08);
+        this.world.fx.hitImpact(tx, hitY, tz, 0x6ceeff, isRaid ? 0.94 : 0.8, yaw);
       } else {
-        this.world.fx.flash(sx, sy, sz, 0x70f4ff, 0.72 * sc, 0.22);
-        this.world.fx.bolt(sx, sy, sz, tx, ty + 0.56, tz, 0x70f4ff, 0.14, 20, true);
-        this.world.fx.beam(tx, ty, tz, 0x70f4ff, 0.26 * sc, 4.6, 0.36);
-        this.world.fx.wave(tx, tz, 0xffcf48, 2.35 * sc, ty + 0.11);
-        this.world.fx.flash(tx, ty + 0.85, tz, 0x70f4ff, 1.35, 0.32);
+        this.world.fx.flash(sx, sy, sz, 0x70f4ff, 0.38 * sc, 0.11);
+        this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, 0x70f4ff, 0.095, 22, false);
+        this.world.fx.beam(tx, ty, tz, 0x70f4ff, 0.2 * sc, 3.2, 0.22);
+        this.world.fx.wave(tx, tz, 0xffcf48, 1.8 * sc, ty + 0.1);
+        this.world.fx.hitImpact(tx, hitY + 0.06, tz, 0x70f4ff, 1.15, yaw);
       }
       if (pts.hasTurret && a) {
-        this.world.fx.burst(pts.turret.x, pts.turret.y, pts.turret.z, 0xffcf48, 3, 0.65, 0.04);
-        this.world.fx.bolt(pts.turret.x, pts.turret.y, pts.turret.z, tx, ty + 0.52, tz, 0xf0a030, 0.072, 17.5, false);
+        this.world.fx.bolt(pts.turret.x, pts.turret.y, pts.turret.z, tx, hitY - 0.04, tz, 0xf0a030, 0.06, 18.5, false);
         a.turRecoil = 1;
       }
       return;
     }
 
     if (ln === 5) {
-      // สายช่าง: steam cannon salvo, clockwork bot repair/laser pulse, rotary turret fan, grand bombard pillar
+      // สายช่าง: steam cannon salvo, clockwork pulse, rotary turret fan, grand bombard
       const c = col || 0xd88838;
       const sx = pts.cast.x;
       const sy = pts.cast.y;
       const sz = pts.cast.z;
       const dDist = Math.max(0.9, Math.hypot(tx - sx, tz - sz));
       if (slot === 's1') {
-        this.world.fx.burst(sx, sy, sz, c, 4, 0.85, 0.05);
-        this.world.fx.bolt(sx, sy, sz, tx, ty + 0.54, tz, c, 0.1, 16.5, true);
-        this.world.fx.wave(px, pz, 0x68f09c, 1.05 * sc, py + 0.08);
-        this.world.fx.wave(tx, tz, c, 1.15 * sc, ty + 0.08);
+        this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, c, 0.078, 17.5, true);
+        this.world.fx.wave(tx, tz, c, 1.02 * sc, ty + 0.08);
       } else if (slot === 's2') {
         const s2Pos = pts.hasAltL ? pts.altL : pts.leftHand;
-        this.world.fx.burst(sx, sy, sz, 0x58e2c4, 4, 0.8, 0.048);
-        this.world.fx.burst(s2Pos.x, s2Pos.y, s2Pos.z, 0xffb444, 4, 0.8, 0.048);
-        this.world.fx.bolt(sx, sy, sz, tx, ty + 0.56, tz, 0x58e2c4, 0.088, 16, true);
-        this.world.fx.bolt(s2Pos.x, s2Pos.y, s2Pos.z, tx, ty + 0.56, tz, 0xffb444, 0.088, 16, false);
-        this.world.fx.wave(tx, tz, 0x58e2c4, 1.55 * sc, ty + 0.09);
-        this.world.fx.wave(px, pz, 0x68f09c, 1.45 * sc, py + 0.09);
+        this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, 0x58e2c4, 0.072, 17.5, true);
+        this.world.fx.bolt(s2Pos.x, s2Pos.y, s2Pos.z, tx, hitY, tz, 0xffb444, 0.072, 17.5, false);
+        this.world.fx.wave(tx, tz, 0x58e2c4, 1.28 * sc, ty + 0.09);
       } else if (slot === 's3') {
         const pL = pts.hasAltL ? pts.altL : pts.cast;
         const pR = pts.hasAlt ? pts.alt : pts.cast;
-        this.world.fx.burst(sx, sy, sz, 0xffcf48, 5, 0.9, 0.052);
         const fanPts = [
-          { o: pL, ang: yaw - 0.22, col: 0xd88838, hit: false },
+          { o: pL, ang: yaw - 0.2, col: 0xd88838, hit: false },
           { o: pts.cast, ang: yaw, col: 0xffcf48, hit: true },
-          { o: pR, ang: yaw + 0.22, col: 0xd88838, hit: false },
+          { o: pR, ang: yaw + 0.2, col: 0xd88838, hit: false },
         ];
         for (const fPt of fanPts) {
           this.world.fx.bolt(
@@ -5531,24 +5520,21 @@ export class SectSystem {
             fPt.o.y,
             fPt.o.z,
             fPt.o.x + Math.sin(fPt.ang) * dDist,
-            ty + 0.54,
+            hitY,
             fPt.o.z + Math.cos(fPt.ang) * dDist,
             fPt.col,
-            0.075,
-            17.5,
+            0.064,
+            18.5,
             fPt.hit
           );
         }
-        this.world.fx.wave(px, pz, 0xffcf48, 1.5 * sc, py + 0.09);
-        this.world.fx.wave(tx, tz, c, 1.65 * sc, ty + 0.09);
+        this.world.fx.wave(tx, tz, c, 1.38 * sc, ty + 0.09);
       } else {
-        this.world.fx.flash(sx, sy, sz, 0xffb444, 0.78 * sc, 0.24);
-        this.world.fx.burst(sx, sy, sz, 0xff6830, 6, 1.05, 0.06);
-        this.world.fx.bolt(sx, sy, sz, tx, ty + 0.56, tz, 0xff6830, 0.145, 16, true);
-        this.world.fx.beam(tx, ty, tz, 0xff9a38, 0.27 * sc, 4.5, 0.36);
-        this.world.fx.wave(tx, tz, 0xff6830, 2.35 * sc, ty + 0.11);
-        this.world.fx.wave(px, pz, 0x68f09c, 1.85 * sc, py + 0.1);
-        this.world.fx.flash(tx, ty + 0.85, tz, 0xffb444, 1.35, 0.34);
+        this.world.fx.flash(sx, sy, sz, 0xffb444, 0.4 * sc, 0.11);
+        this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, 0xff6830, 0.098, 18.5, false);
+        this.world.fx.beam(tx, ty, tz, 0xff9a38, 0.2 * sc, 3.2, 0.22);
+        this.world.fx.wave(tx, tz, 0xff6830, 1.8 * sc, ty + 0.1);
+        this.world.fx.hitImpact(tx, hitY + 0.06, tz, 0xffb444, 1.15, yaw);
       }
     }
   }
@@ -5572,7 +5558,9 @@ export class SectSystem {
     const wProf = getWeaponCombatProfile(d);
     const wStyle = wProf.style;
     const customCol = a.wFxColor ?? getWeaponFxColor(d);
-    const scaleR = isRaid ? 1 : 0.85;
+    const scaleR = isRaid ? 0.94 : 0.78;
+    const hitY = ty + (isRaid ? 0.62 : 0.44);
+    const hitPow = isRaid ? 0.84 : 0.68;
     const fxStyle = wProf.fxStyle;
     const pts = this.resolveWeaponFxPoints(d, a, px, py, pz, tx, ty, tz, yaw);
 
@@ -5582,63 +5570,57 @@ export class SectSystem {
       const isChestBeam = moveId === 5;
       const isLeftHandShot = moveId === 1;
       const orig = isChestBeam ? pts.chest : isLeftHandShot ? pts.leftHand : pts.cast;
-      this.world.fx.burst(orig.x, orig.y, orig.z, repCol, isChestBeam ? 6 : 4, 0.95, 0.052);
+      this.world.fx.flash(orig.x, orig.y, orig.z, repCol, 0.24 * scaleR, 0.08);
       this.world.fx.bolt(
         orig.x,
         orig.y,
         orig.z,
         tx,
-        ty + 0.55,
+        hitY,
         tz,
         repCol,
-        sk?.slot === 'ult' || isChestBeam ? 0.125 : 0.085,
-        isNano ? 18.0 : 16.5,
+        sk?.slot === 'ult' || isChestBeam ? 0.088 : 0.066,
+        isNano ? 19.5 : 18,
         true
       );
       if (isNano || moveId === 1 || moveId === 4) {
         const altOrig = isLeftHandShot ? pts.cast : pts.leftHand;
-        this.world.fx.burst(altOrig.x, altOrig.y, altOrig.z, isNano ? 0xffe07a : 0x5ae8ff, 3, 0.75, 0.044);
-        this.world.fx.bolt(altOrig.x, altOrig.y, altOrig.z, tx, ty + 0.52, tz, isNano ? 0xffe07a : 0x5ae8ff, 0.068, 17.5, false);
+        this.world.fx.bolt(altOrig.x, altOrig.y, altOrig.z, tx, hitY - 0.03, tz, isNano ? 0xffe07a : 0x5ae8ff, 0.056, 19, false);
       }
       if (!sk && (moveId === 2 || moveId === 5)) {
-        this.world.fx.wave(tx, tz, repCol, 1.4 * scaleR, ty + 0.08);
-        this.world.fx.beam(tx, ty, tz, repCol, 0.16, 4.0, 0.32);
+        this.world.fx.wave(tx, tz, repCol, 1.18 * scaleR, ty + 0.08);
+        this.world.fx.beam(tx, ty, tz, repCol, 0.12, 2.8, 0.2);
       }
       if (ln === 4 && pts.hasTurret) {
-        this.world.fx.burst(pts.turret.x, pts.turret.y, pts.turret.z, 0xf0a030, 3, 0.65, 0.04);
-        this.world.fx.bolt(pts.turret.x, pts.turret.y, pts.turret.z, tx, ty + 0.5, tz, 0xf0a030, 0.065, 16.5, false);
+        this.world.fx.bolt(pts.turret.x, pts.turret.y, pts.turret.z, tx, hitY - 0.05, tz, 0xf0a030, 0.056, 18, false);
         a.turRecoil = 1;
       }
-      this.world.fx.burst(tx, ty + (isRaid ? 0.72 : 0.45), tz, repCol, isRaid ? 8 : 6, 1.5, 0.065);
     } else if (fxStyle === 'wand_arcane') {
       const spellCol = customCol ?? 0x8ae8ff;
       const sx = pts.cast.x;
       const sy = pts.cast.y;
       const sz = pts.cast.z;
-      this.world.fx.burst(sx, sy, sz, spellCol, 5, 0.95, 0.05);
-      this.world.fx.bolt(sx, sy, sz, tx, ty + 0.56, tz, spellCol, isRaid ? 0.09 : 0.072, 17.0, true);
+      this.world.fx.flash(sx, sy, sz, spellCol, 0.24 * scaleR, 0.08);
+      this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, spellCol, isRaid ? 0.072 : 0.06, 18.5, true);
       if (moveId === 1) {
-        this.world.fx.burst(pts.leftHand.x, pts.leftHand.y, pts.leftHand.z, 0xd8f8ff, 3, 0.75, 0.045);
-        this.world.fx.bolt(pts.leftHand.x, pts.leftHand.y, pts.leftHand.z, tx, ty + 0.54, tz, 0xd8f8ff, 0.062, 16.5, false);
+        this.world.fx.bolt(pts.leftHand.x, pts.leftHand.y, pts.leftHand.z, tx, hitY - 0.02, tz, 0xd8f8ff, 0.052, 18, false);
       } else if (moveId === 4 || moveId === 5) {
-        const ang2 = yaw + (moveId === 4 ? 0.22 : -0.14);
+        const ang2 = yaw + (moveId === 4 ? 0.2 : -0.14);
         const dist = Math.max(0.8, Math.hypot(tx - sx, tz - sz));
-        this.world.fx.bolt(sx, sy, sz, sx + Math.sin(ang2) * dist, ty + 0.54, sz + Math.cos(ang2) * dist, 0xd8f8ff, 0.06, 16.5, false);
+        this.world.fx.bolt(sx, sy, sz, sx + Math.sin(ang2) * dist, hitY, sz + Math.cos(ang2) * dist, 0xd8f8ff, 0.052, 18, false);
       }
       if (!sk && (moveId === 2 || moveId === 5)) {
-        this.world.fx.beam(tx, ty, tz, spellCol, 0.17, 4.0, 0.32);
-        this.world.fx.wave(tx, tz, spellCol, 1.4 * scaleR, ty + 0.08);
+        this.world.fx.beam(tx, ty, tz, spellCol, 0.13, 2.8, 0.2);
+        this.world.fx.wave(tx, tz, spellCol, 1.18 * scaleR, ty + 0.08);
       }
-      this.world.fx.burst(tx, ty + 0.55, tz, spellCol, isRaid ? 9 : 6, 1.4, 0.065);
     } else if (fxStyle === 'fan_phoenix') {
       const flameCol = customCol ?? 0xff6b2e;
-      this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, flameCol, moveId === 1 ? 0.35 : -0.35, 0.86 * scaleR, 2.4);
-      this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, flameCol, 4, 0.85, 0.048);
+      this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, flameCol, moveId === 1 ? 0.35 : -0.35, 0.78 * scaleR, 2.2);
       const dist = Math.max(0.8, Math.hypot(tx - pts.cast.x, tz - pts.cast.z));
       const fanWings: [THREE.Vector3, number, boolean][] = [
-        [pts.hasAltL ? pts.altL : pts.cast, -0.22, false],
+        [pts.hasAltL ? pts.altL : pts.cast, -0.2, false],
         [pts.cast, 0, true],
-        [pts.hasAlt ? pts.alt : pts.cast, 0.22, false],
+        [pts.hasAlt ? pts.alt : pts.cast, 0.2, false],
       ];
       for (const [orig, angOff, isHit] of fanWings) {
         const aF = yaw + angOff;
@@ -5647,37 +5629,34 @@ export class SectSystem {
           orig.y,
           orig.z,
           orig.x + Math.sin(aF) * dist,
-          ty + 0.55,
+          hitY,
           orig.z + Math.cos(aF) * dist,
           angOff === 0 ? flameCol : 0xffbd38,
-          0.072,
-          15.5,
+          0.06,
+          17,
           isHit
         );
       }
       if (!sk && (moveId === 2 || moveId === 5)) {
-        this.world.fx.beam(tx, ty, tz, 0xff5420, 0.18, 4.2, 0.34);
-        this.world.fx.wave(tx, tz, 0xff922e, 1.45 * scaleR, ty + 0.08);
+        this.world.fx.beam(tx, ty, tz, 0xff5420, 0.13, 2.9, 0.2);
+        this.world.fx.wave(tx, tz, 0xff922e, 1.2 * scaleR, ty + 0.08);
       }
-      this.world.fx.burst(tx, ty + 0.56, tz, flameCol, isRaid ? 9 : 6, 1.55, 0.068);
     } else if (fxStyle === 'trident_abyss') {
       const seaCol = customCol ?? 0x30c8ff;
       if (moveId === 3) {
-        this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, seaCol, 1.25 * scaleR, 0.095);
-        this.world.fx.flash(pts.tip.x, pts.tip.y, pts.tip.z, 0x8ef2ff, 0.55 * scaleR, 0.18);
+        this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, seaCol, 1.15 * scaleR, 0.072);
+        this.world.fx.hitImpact(tx, hitY, tz, 0x8ef2ff, hitPow, yaw);
       } else {
-        this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, 0x8ef2ff, 4, 0.85, 0.05);
-        this.world.fx.bolt(pts.tip.x, pts.tip.y, pts.tip.z, tx, ty + 0.55, tz, seaCol, 0.095, 15.5, true);
+        this.world.fx.bolt(pts.tip.x, pts.tip.y, pts.tip.z, tx, hitY, tz, seaCol, 0.074, 17.5, true);
         if (moveId === 1 || moveId === 4 || moveId === 5) {
-          if (pts.hasAltL) this.world.fx.bolt(pts.altL.x, pts.altL.y, pts.altL.z, tx, ty + 0.54, tz, 0x8ef2ff, 0.062, 15.5, false);
-          if (pts.hasAlt) this.world.fx.bolt(pts.alt.x, pts.alt.y, pts.alt.z, tx, ty + 0.54, tz, 0x8ef2ff, 0.062, 15.5, false);
+          if (pts.hasAltL) this.world.fx.bolt(pts.altL.x, pts.altL.y, pts.altL.z, tx, hitY, tz, 0x8ef2ff, 0.054, 17.5, false);
+          if (pts.hasAlt) this.world.fx.bolt(pts.alt.x, pts.alt.y, pts.alt.z, tx, hitY, tz, 0x8ef2ff, 0.054, 17.5, false);
         }
       }
-      this.world.fx.wave(tx, tz, 0x8ef2ff, 1.35 * scaleR, ty + 0.08);
       if (!sk && (moveId === 2 || moveId === 5)) {
-        this.world.fx.beam(tx, ty, tz, seaCol, 0.18, 4.3, 0.34);
+        this.world.fx.wave(tx, tz, 0x8ef2ff, 1.14 * scaleR, ty + 0.08);
+        this.world.fx.beam(tx, ty, tz, seaCol, 0.13, 2.9, 0.2);
       }
-      this.world.fx.burst(tx, ty + 0.6, tz, 0x70f0ff, isRaid ? 9 : 6, 1.5, 0.07);
     } else if (fxStyle === 'hammer_thunder') {
       const isAxe = wStyle === 'axe_titan';
       const isEarthAnvil = wStyle === 'hammer_earth_anvil';
@@ -5686,54 +5665,41 @@ export class SectSystem {
       const boltCol =
         customCol ??
         (isAxe ? 0xff6230 : isEarthAnvil ? 0xffb848 : isJadeChisel ? 0x60f4b8 : isMallet ? 0xe8b454 : 0x6ce8ff);
-      const arcR = (isAxe ? 1.04 : isEarthAnvil ? 0.98 : 0.94) * scaleR;
+      const arcR = (isAxe ? 0.96 : isEarthAnvil ? 0.9 : 0.86) * scaleR;
       if (moveId === 3) {
-        this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, boltCol, 1.15 * scaleR, 0.115);
-        this.world.fx.burst(pts.tip.x, pts.tip.y, pts.tip.z, boltCol, 4, 0.9, 0.055);
+        this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, boltCol, 1.05 * scaleR, 0.082);
       } else if (moveId === 4) {
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, boltCol, 0.08, arcR * 1.2, 3.6);
-        this.world.fx.burst(pts.mid.x, pts.mid.y, pts.mid.z, boltCol, 4, 0.9, 0.052);
+        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, boltCol, 0.08, arcR * 1.12, 3.2);
       } else {
         const tilt = moveId === 0 ? -0.35 : moveId === 1 ? 0.35 : Math.PI * 0.5;
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, boltCol, tilt, arcR * (moveId === 2 ? 1.22 : 1), isAxe ? 2.85 : 2.5);
-        this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, boltCol, 4, 0.85, 0.05);
+        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, boltCol, tilt, arcR * (moveId === 2 ? 1.14 : 1), isAxe ? 2.65 : 2.35);
       }
-      if (!sk) {
+      if (!sk && (moveId === 2 || moveId === 4 || moveId === 5)) {
         if (isAxe) {
-          this.world.fx.wave(tx, tz, 0xff8838, (moveId === 2 ? 1.75 : 1.2) * scaleR, ty + 0.08);
-          if (moveId === 2 || moveId === 5) this.world.fx.flash(tx, ty + 0.72, tz, 0xff5a28, 0.95, 0.24);
+          this.world.fx.wave(tx, tz, 0xff8838, 1.32 * scaleR, ty + 0.08);
         } else if (isEarthAnvil) {
-          this.world.fx.wave(tx, tz, boltCol, 1.55 * scaleR, ty + 0.08);
-          this.world.fx.wave(tx, tz, 0xffe08a, 1.05 * scaleR, ty + 0.13);
+          this.world.fx.wave(tx, tz, boltCol, 1.28 * scaleR, ty + 0.08);
         } else if (isJadeChisel) {
-          this.world.fx.wave(px, pz, 0x70ffb8, 1.15 * scaleR, py + 0.08);
-          this.world.fx.wave(tx, tz, boltCol, 1.2 * scaleR, ty + 0.08);
-        } else if (isMallet) {
-          this.world.fx.wave(tx, tz, boltCol, 1.1 * scaleR, ty + 0.08);
-        } else if (moveId === 2 || moveId === 4 || moveId === 5) {
-          this.world.fx.beam(tx, ty, tz, boltCol, 0.17, 4.4, 0.32);
-          this.world.fx.wave(tx, tz, boltCol, 1.55 * scaleR, ty + 0.08);
-        } else {
-          this.world.fx.wave(tx, tz, boltCol, 1.05 * scaleR, ty + 0.08);
+          this.world.fx.wave(tx, tz, boltCol, 1.12 * scaleR, ty + 0.08);
+        } else if (!isMallet) {
+          this.world.fx.beam(tx, ty, tz, boltCol, 0.13, 2.9, 0.2);
+          this.world.fx.wave(tx, tz, boltCol, 1.24 * scaleR, ty + 0.08);
         }
       }
-      this.world.fx.burst(tx, ty + (isRaid ? 0.78 : 0.45), tz, boltCol, isRaid ? 10 : 7, 1.8, 0.075);
+      this.world.fx.hitImpact(tx, hitY, tz, boltCol, moveId === 2 || moveId === 4 ? hitPow * 1.12 : hitPow, yaw);
     } else if (fxStyle === 'shield_throw') {
       const shCol = customCol ?? 0x4aa8ff;
       if (moveId === 2 || moveId === 3) {
-        this.world.fx.thrust(pts.cast.x, pts.cast.y, pts.cast.z, yaw, shCol, 1.15 * scaleR, 0.115);
-        this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, shCol, 4, 0.85, 0.05);
-        this.world.fx.wave(tx, tz, shCol, 1.3 * scaleR, ty + 0.08);
+        this.world.fx.thrust(pts.cast.x, pts.cast.y, pts.cast.z, yaw, shCol, 1.04 * scaleR, 0.08);
+        this.world.fx.wave(tx, tz, shCol, 1.1 * scaleR, ty + 0.08);
+        this.world.fx.hitImpact(tx, hitY, tz, 0xffe07d, hitPow, yaw);
       } else {
-        this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, shCol, 4, 0.85, 0.048);
-        this.world.fx.bolt(pts.cast.x, pts.cast.y, pts.cast.z, tx, ty + 0.56, tz, shCol, 0.12, 15.5, true);
-        this.world.fx.wave(tx, tz, shCol, 1.15 * scaleR, ty + 0.08);
+        this.world.fx.bolt(pts.cast.x, pts.cast.y, pts.cast.z, tx, hitY, tz, shCol, 0.085, 17, true);
         if (moveId === 1 || moveId === 4 || moveId === 5) {
-          const ricYaw = yaw + (moveId === 1 ? 0.55 : -0.55);
-          this.world.fx.bolt(tx, ty + 0.56, tz, tx + Math.sin(ricYaw) * 0.9, ty + 0.56, tz + Math.cos(ricYaw) * 0.9, 0xffe07d, 0.095, 14.5, false);
+          const ricYaw = yaw + (moveId === 1 ? 0.52 : -0.52);
+          this.world.fx.bolt(tx, hitY, tz, tx + Math.sin(ricYaw) * 0.85, hitY, tz + Math.cos(ricYaw) * 0.85, 0xffe07d, 0.068, 16, false);
         }
       }
-      this.world.fx.burst(tx, ty + (isRaid ? 0.74 : 0.45), tz, 0xffe07d, isRaid ? 8 : 6, 1.65, 0.07);
     } else if (fxStyle === 'staff_orb' || fxStyle === 'scepter_mind') {
       const isMind = fxStyle === 'scepter_mind';
       const castCol =
@@ -5747,19 +5713,19 @@ export class SectSystem {
           : moveId === 4
           ? 0x60ffa8
           : 0xff7a28);
-      this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, castCol, 4, 0.95, 0.052);
-      this.world.fx.bolt(pts.cast.x, pts.cast.y, pts.cast.z, tx, ty + 0.55, tz, castCol, isRaid ? 0.095 : 0.075, 14.0, true);
+      this.world.fx.flash(pts.cast.x, pts.cast.y, pts.cast.z, castCol, 0.24 * scaleR, 0.08);
+      this.world.fx.bolt(pts.cast.x, pts.cast.y, pts.cast.z, tx, hitY, tz, castCol, isRaid ? 0.074 : 0.06, 16, true);
       if (isMind) {
-        this.world.fx.bolt(pts.tip.x, pts.tip.y, pts.tip.z, tx, ty + 0.5, tz, customCol ?? 0xa0f8ff, 0.07, 13.0, false);
+        this.world.fx.bolt(pts.tip.x, pts.tip.y, pts.tip.z, tx, hitY - 0.04, tz, customCol ?? 0xa0f8ff, 0.056, 15, false);
       }
       if (!sk) {
         if (moveId === 2) {
-          this.world.fx.beam(tx, ty, tz, customCol ?? 0x70e8ff, 0.17, 4.0, 0.34);
-          this.world.fx.wave(tx, tz, customCol ?? 0x70e8ff, 1.35 * scaleR, ty + 0.08);
+          this.world.fx.beam(tx, ty, tz, customCol ?? 0x70e8ff, 0.13, 2.8, 0.2);
+          this.world.fx.wave(tx, tz, customCol ?? 0x70e8ff, 1.15 * scaleR, ty + 0.08);
         } else if (moveId === 3) {
-          this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, customCol ?? 0x9ad8ff, 1.15 * scaleR, 0.072);
+          this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, customCol ?? 0x9ad8ff, 1.02 * scaleR, 0.064);
         } else if (moveId === 4) {
-          this.world.fx.wave(tx, tz, customCol ?? 0x60ffa8, 1.55 * scaleR, ty + 0.08);
+          this.world.fx.wave(tx, tz, customCol ?? 0x60ffa8, 1.24 * scaleR, ty + 0.08);
         }
       }
     } else if (
@@ -5772,31 +5738,24 @@ export class SectSystem {
       const jadeCol = customCol ?? 0x56f2a8;
       const lotusCol = 0xff92d0;
       if (fxStyle === 'alchemy_bell') {
-        this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, 0xffe474, 4, 0.8, 0.048);
-        this.world.fx.wave(px, pz, 0xffe474, (isRaid ? 1.85 : 1.25) * scaleR, py + 0.08);
-        this.world.fx.wave(px, pz, 0x7effc4, (isRaid ? 1.2 : 0.85) * scaleR, py + 0.14);
-        this.world.fx.burst(tx, ty + 0.55, tz, 0xffe474, isRaid ? 8 : 5, 1.2, 0.055);
+        this.world.fx.wave(px, pz, 0xffe474, (isRaid ? 1.45 : 1.08) * scaleR, py + 0.08);
+        this.world.fx.hitImpact(tx, hitY, tz, 0xffe474, hitPow * 0.85, yaw);
       } else if (fxStyle === 'alchemy_censer') {
-        this.world.fx.wave(px, pz, lotusCol, (isRaid ? 1.9 : 1.3) * scaleR, py + 0.08);
-        this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, lotusCol, 5, 0.85, 0.052);
-        this.world.fx.burst(tx, ty + 0.56, tz, 0x68ffba, isRaid ? 9 : 6, 1.15, 0.06);
+        this.world.fx.wave(px, pz, lotusCol, (isRaid ? 1.48 : 1.1) * scaleR, py + 0.08);
+        this.world.fx.hitImpact(tx, hitY, tz, 0x68ffba, hitPow * 0.85, yaw);
       } else if (fxStyle === 'alchemy_scroll') {
-        this.world.fx.wave(px, pz, 0x7eff9f, (isRaid ? 1.8 : 1.2) * scaleR, py + 0.08);
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, 0x80ffaa, 0.12, 0.78 * scaleR, 2.2);
-        this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, 0x6aff9c, 4, 0.78, 0.048);
-        this.world.fx.burst(tx, ty + 0.56, tz, 0xffdf70, isRaid ? 8 : 5, 1.2, 0.055);
+        this.world.fx.wave(px, pz, 0x7eff9f, (isRaid ? 1.4 : 1.04) * scaleR, py + 0.08);
+        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, 0x80ffaa, 0.12, 0.72 * scaleR, 2.0);
+        this.world.fx.hitImpact(tx, hitY, tz, 0xffdf70, hitPow * 0.85, yaw);
       } else if (fxStyle === 'wand_life') {
-        this.world.fx.wave(px, pz, jadeCol, (isRaid ? 1.75 : 1.18) * scaleR, py + 0.08);
-        this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, lotusCol, 4, 0.82, 0.048);
-        this.world.fx.burst(tx, ty + 0.56, tz, jadeCol, isRaid ? 9 : 6, 1.2, 0.058);
+        this.world.fx.wave(px, pz, jadeCol, (isRaid ? 1.4 : 1.04) * scaleR, py + 0.08);
+        this.world.fx.hitImpact(tx, hitY, tz, jadeCol, hitPow * 0.85, yaw);
       } else {
-        this.world.fx.wave(px, pz, jadeCol, (isRaid ? 1.8 : 1.2) * scaleR, py + 0.07);
-        this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, jadeCol, 4, 0.75, 0.045);
-        this.world.fx.bolt(pts.cast.x, pts.cast.y, pts.cast.z, tx, ty + 0.52, tz, jadeCol, 0.068, 10.5, false);
-        this.world.fx.burst(tx, ty + 0.55, tz, lotusCol, isRaid ? 8 : 5, 1.15, 0.058);
+        this.world.fx.wave(px, pz, jadeCol, (isRaid ? 1.42 : 1.04) * scaleR, py + 0.07);
+        this.world.fx.bolt(pts.cast.x, pts.cast.y, pts.cast.z, tx, hitY, tz, jadeCol, 0.056, 13, true);
       }
       if (!sk && (moveId === 2 || moveId === 5)) {
-        this.world.fx.beam(px, py, pz, 0xffe488, 0.18, 3.2, 0.34);
+        this.world.fx.beam(px, py, pz, 0xffe488, 0.13, 2.3, 0.22);
       }
     } else if (fxStyle === 'bow') {
       const isCrossbow = wStyle === 'crossbow_dragon';
@@ -5816,32 +5775,28 @@ export class SectSystem {
       const sx = pts.cast.x;
       const sy = pts.cast.y;
       const sz = pts.cast.z;
-      this.world.fx.burst(sx, sy, sz, boltCol, 3, 0.8, 0.044);
-      this.world.fx.bolt(sx, sy, sz, tx, ty + 0.55, tz, boltCol, sk?.slot === 'ult' ? 0.1 : isBagua ? 0.08 : 0.07, isCrossbow ? 18.5 : 17, true);
+      this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, boltCol, sk?.slot === 'ult' ? 0.08 : isBagua ? 0.068 : 0.06, isCrossbow ? 20 : 18.5, true);
       if (isCrossbow) {
         const wingL = pts.hasAltL ? pts.altL : pts.cast;
         const wingR = pts.hasAlt ? pts.alt : pts.cast;
-        this.world.fx.bolt(wingL.x, wingL.y, wingL.z, tx, ty + 0.54, tz, 0xffd058, 0.058, 18.5, false);
-        this.world.fx.bolt(wingR.x, wingR.y, wingR.z, tx, ty + 0.54, tz, 0xffd058, 0.058, 18.5, false);
-      } else if (isBagua) {
-        this.world.fx.wave(tx, tz, 0xffcf48, 1.35 * scaleR, ty + 0.08);
-        this.world.fx.wave(tx, tz, 0x6ceeff, 0.9 * scaleR, ty + 0.13);
+        this.world.fx.bolt(wingL.x, wingL.y, wingL.z, tx, hitY, tz, 0xffd058, 0.052, 20, false);
+        this.world.fx.bolt(wingR.x, wingR.y, wingR.z, tx, hitY, tz, 0xffd058, 0.052, 20, false);
+      } else if (isBagua && !sk) {
+        this.world.fx.wave(tx, tz, 0xffcf48, 1.12 * scaleR, ty + 0.08);
       } else if (isChakram) {
-        const ricAng = yaw + (moveId % 2 === 0 ? 0.32 : -0.32);
+        const ricAng = yaw + (moveId % 2 === 0 ? 0.3 : -0.3);
         const ricOrig = moveId % 2 === 0 ? pts.alt : pts.altL;
         const dDist = Math.max(0.8, Math.hypot(tx - ricOrig.x, tz - ricOrig.z));
-        this.world.fx.bolt(ricOrig.x, ricOrig.y, ricOrig.z, ricOrig.x + Math.sin(ricAng) * dDist, ty + 0.56, ricOrig.z + Math.cos(ricAng) * dDist, 0xffe07d, 0.068, 16.5, false);
-        this.world.fx.wave(tx, tz, 0xd48cff, 1.1 * scaleR, ty + 0.08);
+        this.world.fx.bolt(ricOrig.x, ricOrig.y, ricOrig.z, ricOrig.x + Math.sin(ricAng) * dDist, hitY, ricOrig.z + Math.cos(ricAng) * dDist, 0xffe07d, 0.058, 18, false);
       } else if (!sk && (moveId === 1 || moveId === 2 || moveId === 4)) {
-        const angL = yaw - 0.22;
-        const angR = yaw + 0.22;
+        const angL = yaw - 0.2;
+        const angR = yaw + 0.2;
         const dDist = Math.max(0.8, Math.hypot(tx - sx, tz - sz));
-        this.world.fx.bolt(sx, sy, sz, sx + Math.sin(angL) * dDist, ty + 0.52, sz + Math.cos(angL) * dDist, customCol ?? 0xffb830, 0.06, 16, false);
-        this.world.fx.bolt(sx, sy, sz, sx + Math.sin(angR) * dDist, ty + 0.52, sz + Math.cos(angR) * dDist, customCol ?? 0xffb830, 0.06, 16, false);
+        this.world.fx.bolt(sx, sy, sz, sx + Math.sin(angL) * dDist, hitY, sz + Math.cos(angL) * dDist, customCol ?? 0xffb830, 0.052, 17.5, false);
+        this.world.fx.bolt(sx, sy, sz, sx + Math.sin(angR) * dDist, hitY, sz + Math.cos(angR) * dDist, customCol ?? 0xffb830, 0.052, 17.5, false);
       }
       if (pts.hasTurret) {
-        this.world.fx.burst(pts.turret.x, pts.turret.y, pts.turret.z, 0xf0a030, 3, 0.65, 0.04);
-        this.world.fx.bolt(pts.turret.x, pts.turret.y, pts.turret.z, tx, ty + 0.5, tz, 0xf0a030, 0.065, 16.5, false);
+        this.world.fx.bolt(pts.turret.x, pts.turret.y, pts.turret.z, tx, hitY - 0.04, tz, 0xf0a030, 0.056, 18, false);
         a.turRecoil = 1;
       }
     } else if (
@@ -5868,42 +5823,34 @@ export class SectSystem {
       const sx = pts.cast.x;
       const sy = pts.cast.y;
       const sz = pts.cast.z;
-      this.world.fx.burst(sx, sy, sz, mechCol, isMortar ? 6 : 4, 0.9, 0.05);
+      this.world.fx.flash(sx, sy, sz, mechCol, 0.22 * scaleR, 0.075);
       this.world.fx.bolt(
         sx,
         sy,
         sz,
         tx,
-        ty + 0.54,
+        hitY,
         tz,
         mechCol,
-        isMortar ? 0.115 : 0.082,
-        isGatling ? 18.5 : isMortar ? 14.5 : 16.5,
+        isMortar ? 0.085 : 0.068,
+        isGatling ? 20 : isMortar ? 16 : 18,
         true
       );
       if (isGatling || isBotFx || moveId === 1 || moveId === 4) {
         const subCol = fxStyle === 'bot_clockwork' ? 0xffb444 : fxStyle === 'bot_scrap' ? 0xd8a848 : 0xffe07d;
         const p2 = pts.hasAltL ? pts.altL : pts.cast;
-        if (isBotFx && pts.hasAltL) {
-          this.world.fx.burst(p2.x, p2.y, p2.z, subCol, 3, 0.72, 0.042);
-        }
-        this.world.fx.bolt(p2.x, p2.y, p2.z, tx, ty + 0.52, tz, subCol, 0.064, 17, false);
+        this.world.fx.bolt(p2.x, p2.y, p2.z, tx, hitY - 0.02, tz, subCol, 0.056, 18.5, false);
         if (isGatling && (moveId === 1 || moveId === 4)) {
           const p3 = pts.hasAlt ? pts.alt : pts.cast;
-          this.world.fx.bolt(p3.x, p3.y, p3.z, tx, ty + 0.56, tz, mechCol, 0.06, 17.5, false);
+          this.world.fx.bolt(p3.x, p3.y, p3.z, tx, hitY + 0.02, tz, mechCol, 0.052, 19, false);
         }
-      }
-      if (fxStyle === 'bot_scrap' && !sk) {
-        this.world.fx.burst(pts.mid.x, pts.mid.y, pts.mid.z, 0x68f09c, 4, 0.7, 0.042);
-        this.world.fx.wave(px, pz, 0x68f09c, 1.05 * scaleR, py + 0.08);
       }
       if (!sk && (isMortar || moveId === 2 || moveId === 5)) {
-        this.world.fx.wave(tx, tz, mechCol, (isMortar ? 1.55 : 1.3) * scaleR, ty + 0.08);
+        this.world.fx.wave(tx, tz, mechCol, (isMortar ? 1.26 : 1.12) * scaleR, ty + 0.08);
         if (moveId === 2 || moveId === 5) {
-          this.world.fx.beam(tx, ty, tz, mechCol, 0.16, 4.0, 0.3);
+          this.world.fx.beam(tx, ty, tz, mechCol, 0.12, 2.7, 0.19);
         }
       }
-      this.world.fx.burst(tx, ty + (isRaid ? 0.72 : 0.45), tz, mechCol, isRaid ? 8 : 6, 1.6, 0.068);
     } else {
       // Sword ('sword' | 'lightsaber'), Polearm ('halberd_sky'), & Melee Shield ('shield_bash')
       const isShield = fxStyle === 'shield_bash';
@@ -5936,17 +5883,17 @@ export class SectSystem {
           : col);
       const arcR =
         (isShield
-          ? 0.92
+          ? 0.84
           : isDragon
-          ? 1.04
+          ? 0.96
           : isHalberd
-          ? 1.02
+          ? 0.94
           : isSaber
-          ? 0.86
+          ? 0.82
           : ln < 0
-          ? 0.64
-          : 0.78) * scaleR;
-      const heavyMul = moveId === 2 || moveId === 4 ? 1.15 : 1;
+          ? 0.62
+          : 0.74) * scaleR;
+      const heavyMul = moveId === 2 || moveId === 4 ? 1.12 : 1;
       if (moveId === 3) {
         this.world.fx.thrust(
           pts.guard.x,
@@ -5954,21 +5901,16 @@ export class SectSystem {
           pts.guard.z,
           yaw,
           slashCol,
-          (isHalberd ? 1.42 : isShield ? 1.12 : isSaber ? 1.12 : isKatana ? 1.16 : 0.98) * scaleR,
-          isShield ? 0.115 : isHalberd ? 0.095 : isSaber ? 0.085 : 0.072
+          (isHalberd ? 1.28 : isShield ? 1.05 : isSaber ? 1.05 : isKatana ? 1.08 : 0.94) * scaleR,
+          isShield ? 0.08 : isHalberd ? 0.072 : isSaber ? 0.068 : 0.062
         );
-        this.world.fx.burst(pts.tip.x, pts.tip.y, pts.tip.z, slashCol, 4, 0.8, 0.045);
-        if (isKatana) {
-          this.world.fx.flash(tx, ty + 0.62, tz, 0xffe488, 0.75, 0.18);
-        } else if (isFrost) {
-          this.world.fx.wave(tx, tz, 0xa8f4ff, 1.15 * scaleR, ty + 0.08);
-        } else if (isShield || isSaber || isHalberd) {
-          this.world.fx.wave(tx, tz, customCol ?? (isSaber ? 0x70f4ff : isHalberd ? 0x90e0ff : 0xffe07d), 1.05 * scaleR, ty + 0.08);
+        if (!sk && (isFrost || isShield || isSaber || isHalberd)) {
+          this.world.fx.wave(tx, tz, customCol ?? (isFrost ? 0xa8f4ff : isSaber ? 0x70f4ff : isHalberd ? 0x90e0ff : 0xffe07d), 0.98 * scaleR, ty + 0.08);
         }
       } else if (!sk && moveId === 4 && (ln === 0 || isFrost || isLotusTwin || isHalberd)) {
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, slashCol, 0.08, arcR * 1.16, Math.PI * 2);
+        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, slashCol, 0.08, arcR * 1.1, Math.PI * 2);
         if (isLotusTwin) {
-          this.world.fx.slash(pts.slash.x, pts.leftHand.y, pts.slash.z, yaw + 0.7, 0x62f4b8, -0.14, arcR * 1.0, Math.PI * 1.7);
+          this.world.fx.slash(pts.slash.x, pts.leftHand.y, pts.slash.z, yaw + 0.7, 0x62f4b8, -0.14, arcR * 0.95, Math.PI * 1.6);
         }
       } else if (!sk) {
         const tilt =
@@ -5979,33 +5921,38 @@ export class SectSystem {
             : moveId === 2
             ? Math.PI * 0.48
             : -Math.PI * 0.44;
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, slashCol, tilt, arcR * heavyMul, ln < 0 ? 2.1 : isDragon ? 2.9 : 2.5);
+        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, slashCol, tilt, arcR * heavyMul, ln < 0 ? 2.0 : isDragon ? 2.7 : 2.35);
         if (isSaber) {
-          this.world.fx.slash(pts.slash.x, pts.mid.y + 0.02, pts.slash.z, yaw, 0xe8ffff, tilt * 0.8, arcR * heavyMul * 0.88, 2.2);
+          this.world.fx.slash(pts.slash.x, pts.mid.y + 0.02, pts.slash.z, yaw, 0xe8ffff, tilt * 0.8, arcR * heavyMul * 0.86, 2.1);
         } else if (isLotusTwin) {
-          this.world.fx.slash(pts.slash.x, pts.leftHand.y, pts.slash.z, yaw, 0x68ffb8, -tilt, arcR * 0.92, 2.3);
+          this.world.fx.slash(pts.slash.x, pts.leftHand.y, pts.slash.z, yaw, 0x68ffb8, -tilt, arcR * 0.88, 2.15);
         } else if (isKatana) {
-          this.world.fx.slash(pts.slash.x, pts.mid.y + 0.02, pts.slash.z, yaw, 0xffd270, tilt * 0.7, arcR * 0.88, 1.9);
+          this.world.fx.slash(pts.slash.x, pts.mid.y + 0.02, pts.slash.z, yaw, 0xffd270, tilt * 0.7, arcR * 0.86, 1.85);
         } else if (isDragon && moveId === 2) {
-          this.world.fx.wave(tx, tz, 0xff7a28, 1.45 * scaleR, ty + 0.08);
-        } else if (isFrost) {
-          this.world.fx.wave(tx, tz, 0x9beeff, 1.05 * scaleR, ty + 0.08);
-        } else if (isShield) {
-          this.world.fx.burst(pts.cast.x, pts.cast.y, pts.cast.z, slashCol, 4, 0.8, 0.048);
+          this.world.fx.wave(tx, tz, 0xff7a28, 1.2 * scaleR, ty + 0.08);
+        } else if (isFrost && moveId === 2) {
+          this.world.fx.wave(tx, tz, 0x9beeff, 0.96 * scaleR, ty + 0.08);
         }
       }
       if (!sk && (isShield || isSaber || isDragon || isHalberd) && (moveId === 2 || moveId === 5)) {
-        this.world.fx.wave(tx, tz, slashCol, 1.28 * scaleR, ty + 0.08);
+        this.world.fx.wave(tx, tz, slashCol, 1.12 * scaleR, ty + 0.08);
       }
-      this.world.fx.burst(
-        tx,
-        ty + (isRaid ? 0.8 : 0.42),
-        tz,
-        customCol ?? (isShield ? 0xffee88 : isSaber ? 0x6ceeff : isFrost ? 0xb8f8ff : isLotusTwin ? 0xff92d0 : isDragon ? 0xffb848 : ln < 0 ? 0xe0e8f0 : 0xff8888),
-        isRaid ? 8 : 6,
-        1.65,
-        0.07
-      );
+      const hitCol =
+        customCol ??
+        (isShield
+          ? 0xffee88
+          : isSaber
+          ? 0x6ceeff
+          : isFrost
+          ? 0xb8f8ff
+          : isLotusTwin
+          ? 0xff92d0
+          : isDragon
+          ? 0xffb848
+          : ln < 0
+          ? 0xe0e8f0
+          : 0xff8888);
+      this.world.fx.hitImpact(tx, hitY, tz, hitCol, (moveId === 2 || moveId === 4 ? 1.12 : 0.94) * hitPow, yaw);
     }
 
     if (sk) {
@@ -6054,7 +6001,8 @@ export class SectSystem {
     const wProf = getWeaponCombatProfile(d);
     const customCol = a.wFxColor ?? getWeaponFxColor(d);
     const c = customCol ?? spec.fxColor;
-    const sc = isRaid ? 1.08 : 0.84;
+    const sc = isRaid ? 0.94 : 0.76;
+    const hitY = ty + (isRaid ? 0.62 : 0.46);
     const pts = this.resolveWeaponFxPoints(d, a, px, py, pz, tx, ty, tz, yaw);
     const isUnibeam = wProf.fxStyle === 'repulsor_iron' || wProf.fxStyle === 'repulsor_nano';
     const castOrig = isUnibeam && spec.choreo === 'pierce' ? pts.chest : pts.cast;
@@ -6064,53 +6012,43 @@ export class SectSystem {
     const dDist = Math.max(0.9, Math.hypot(tx - sx, tz - sz));
 
     if (spec.choreo === 'flurry') {
-      this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, c, -0.45, 0.98 * sc, 2.8);
-      this.world.fx.slash(pts.slash.x, pts.mid.y + 0.05, pts.slash.z, yaw, 0xffe490, 0.48, 0.92 * sc, 2.8);
-      this.world.fx.slash(pts.slash.x, pts.leftHand.y, pts.slash.z, yaw, wProf.style === 'sword_lotus_twin' ? 0x68ffb8 : c, 0.06, 1.08 * sc, 3.2);
-      this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, 0xffffff, 1.32 * sc, 0.082);
-      this.world.fx.flash(pts.tip.x, pts.tip.y, pts.tip.z, c, 0.65 * sc, 0.2);
-      this.world.fx.flash(tx, ty + 0.72, tz, c, 1.15 * sc, 0.28);
-      this.world.fx.burst(tx, ty + 0.65, tz, c, isRaid ? 14 : 9, 2.1, 0.075);
+      this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, c, -0.45, 0.92 * sc, 2.6);
+      this.world.fx.slash(pts.slash.x, pts.mid.y + 0.04, pts.slash.z, yaw, 0xffe490, 0.48, 0.88 * sc, 2.6);
+      this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, 0xffffff, 1.18 * sc, 0.068);
+      this.world.fx.hitImpact(tx, hitY, tz, c, isRaid ? 1.12 : 0.94, yaw);
     } else if (spec.choreo === 'cyclone') {
-      this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, c, 0.06, 1.2 * sc, Math.PI * 2);
-      this.world.fx.slash(pts.slash.x, Math.max(pts.mid.y + 0.12, pts.tip.y), pts.slash.z, yaw + 1.1, 0xe8ffff, -0.16, 1.04 * sc, Math.PI * 2);
-      this.world.fx.wave(tx, tz, c, 1.95 * sc, ty + 0.09);
-      this.world.fx.wave(px, pz, c, 1.35 * sc, py + 0.09);
+      this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, c, 0.06, 1.06 * sc, Math.PI * 2);
+      this.world.fx.slash(pts.slash.x, Math.max(pts.mid.y + 0.1, pts.tip.y), pts.slash.z, yaw + 1.1, 0xe8ffff, -0.16, 0.92 * sc, Math.PI * 2);
+      this.world.fx.wave(tx, tz, c, 1.48 * sc, ty + 0.09);
       if (wProf.style === 'chakram_star') {
         const origins = [pts.altL, pts.cast, pts.alt];
-        const offs = [-0.4, 0, 0.4];
+        const offs = [-0.36, 0, 0.36];
         for (let k = 0; k < 3; k++) {
           const orig = origins[k];
           const ang = yaw + offs[k];
-          this.world.fx.bolt(orig.x, orig.y, orig.z, orig.x + Math.sin(ang) * dDist, ty + 0.55, orig.z + Math.cos(ang) * dDist, k === 1 ? 0xffe07d : c, 0.08, 18, k === 1);
+          this.world.fx.bolt(orig.x, orig.y, orig.z, orig.x + Math.sin(ang) * dDist, hitY, orig.z + Math.cos(ang) * dDist, k === 1 ? 0xffe07d : c, 0.066, 20, false);
         }
       }
-      this.world.fx.burst(tx, ty + 0.68, tz, c, isRaid ? 13 : 9, 1.95, 0.075);
+      this.world.fx.hitImpact(tx, hitY, tz, c, isRaid ? 1.12 : 0.94, yaw);
     } else if (spec.choreo === 'cleave') {
-      this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, c, Math.PI * 0.48, 1.25 * sc, 2.9);
-      this.world.fx.flash(pts.tip.x, pts.tip.y, pts.tip.z, c, 0.72 * sc, 0.22);
-      this.world.fx.beam(tx, ty, tz, c, 0.24 * sc, 4.5, 0.36);
-      this.world.fx.wave(tx, tz, c, 2.2 * sc, ty + 0.1);
-      this.world.fx.wave(tx, tz, 0xffe488, 1.45 * sc, ty + 0.14);
-      this.world.fx.flash(tx, ty + 0.86, tz, c, 1.35 * sc, 0.32);
-      this.world.fx.burst(tx, ty + 0.72, tz, c, isRaid ? 14 : 9, 2.1, 0.08);
+      this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, c, Math.PI * 0.48, 1.1 * sc, 2.7);
+      this.world.fx.beam(tx, ty, tz, c, 0.19 * sc, 3.3, 0.22);
+      this.world.fx.wave(tx, tz, c, 1.65 * sc, ty + 0.09);
+      this.world.fx.hitImpact(tx, hitY + 0.06, tz, c, isRaid ? 1.18 : 0.98, yaw);
     } else if (spec.choreo === 'pierce') {
       const thOrig = wProf.isRanged ? castOrig : pts.guard;
-      this.world.fx.thrust(thOrig.x, thOrig.y, thOrig.z, yaw, c, 1.65 * sc, 0.125);
-      this.world.fx.thrust(thOrig.x, thOrig.y + 0.02, thOrig.z, yaw - 0.12, 0xffe490, 1.4 * sc, 0.078);
+      this.world.fx.thrust(thOrig.x, thOrig.y, thOrig.z, yaw, c, 1.38 * sc, 0.088);
+      this.world.fx.thrust(thOrig.x, thOrig.y + 0.02, thOrig.z, yaw - 0.1, 0xffe490, 1.18 * sc, 0.062);
       if (wProf.isRanged) {
-        this.world.fx.flash(sx, sy, sz, c, 0.7 * sc, 0.22);
-        this.world.fx.bolt(sx, sy, sz, tx, ty + 0.56, tz, c, 0.145, 21, true);
-      } else {
-        this.world.fx.flash(pts.tip.x, pts.tip.y, pts.tip.z, 0xffe490, 0.65 * sc, 0.2);
+        this.world.fx.flash(sx, sy, sz, c, 0.32 * sc, 0.1);
+        this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, c, 0.092, 22.5, false);
       }
-      this.world.fx.beam(tx, ty, tz, c, 0.2 * sc, 4.2, 0.32);
-      this.world.fx.wave(tx, tz, c, 1.65 * sc, ty + 0.09);
-      this.world.fx.flash(tx, ty + 0.72, tz, c, 1.2 * sc, 0.28);
-      this.world.fx.burst(tx, ty + 0.66, tz, c, isRaid ? 12 : 8, 2.0, 0.075);
+      this.world.fx.beam(tx, ty, tz, c, 0.17 * sc, 3.1, 0.2);
+      this.world.fx.wave(tx, tz, c, 1.38 * sc, ty + 0.09);
+      this.world.fx.hitImpact(tx, hitY, tz, c, isRaid ? 1.15 : 0.96, yaw);
     } else if (spec.choreo === 'barrage') {
-      const angles = wProf.style === 'shield_captain' ? [-0.42, -0.14, 0.14, 0.42] : [-0.3, -0.15, 0, 0.15, 0.3];
-      this.world.fx.burst(sx, sy, sz, c, 5, 0.9, 0.052);
+      const angles = wProf.style === 'shield_captain' ? [-0.38, -0.13, 0.13, 0.38] : [-0.28, -0.14, 0, 0.14, 0.28];
+      this.world.fx.flash(sx, sy, sz, c, 0.3 * sc, 0.095);
       for (let idx = 0; idx < angles.length; idx++) {
         const ang = yaw + angles[idx];
         const bCol = idx % 2 === 0 ? c : 0xffe07d;
@@ -6127,38 +6065,30 @@ export class SectSystem {
           bOrig.y,
           bOrig.z,
           bOrig.x + Math.sin(ang) * dDist,
-          ty + 0.54,
+          hitY,
           bOrig.z + Math.cos(ang) * dDist,
           bCol,
-          wProf.style === 'shield_captain' ? 0.11 : 0.082,
-          19,
+          wProf.style === 'shield_captain' ? 0.082 : 0.068,
+          21,
           idx === Math.floor(angles.length / 2)
         );
       }
       if (pts.hasTurret) {
-        this.world.fx.burst(pts.turret.x, pts.turret.y, pts.turret.z, 0xffcf48, 4, 0.75, 0.045);
-        this.world.fx.bolt(pts.turret.x, pts.turret.y, pts.turret.z, tx, ty + 0.52, tz, 0xffcf48, 0.095, 19, false);
+        this.world.fx.bolt(pts.turret.x, pts.turret.y, pts.turret.z, tx, hitY - 0.03, tz, 0xffcf48, 0.072, 20.5, false);
         a.turRecoil = 1;
       }
-      this.world.fx.wave(tx, tz, c, 1.8 * sc, ty + 0.09);
-      this.world.fx.burst(tx, ty + 0.65, tz, c, isRaid ? 14 : 9, 1.9, 0.072);
+      this.world.fx.wave(tx, tz, c, 1.48 * sc, ty + 0.09);
     } else if (spec.choreo === 'nova') {
-      this.world.fx.flash(sx, sy, sz, c, 0.75 * sc, 0.24);
-      this.world.fx.burst(sx, sy, sz, c, 6, 1.0, 0.055);
-      this.world.fx.beam(tx, ty, tz, c, 0.28 * sc, 4.8, 0.38);
-      this.world.fx.wave(tx, tz, c, 2.35 * sc, ty + 0.1);
-      this.world.fx.wave(tx, tz, 0xffe488, 1.6 * sc, ty + 0.15);
-      this.world.fx.wave(px, pz, c, 1.35 * sc, py + 0.09);
-      this.world.fx.flash(tx, ty + 0.9, tz, c, 1.45 * sc, 0.36);
-      this.world.fx.burst(tx, ty + 0.7, tz, c, isRaid ? 15 : 10, 2.1, 0.08);
+      this.world.fx.flash(sx, sy, sz, c, 0.34 * sc, 0.1);
+      this.world.fx.beam(tx, ty, tz, c, 0.21 * sc, 3.4, 0.24);
+      this.world.fx.wave(tx, tz, c, 1.75 * sc, ty + 0.1);
+      this.world.fx.hitImpact(tx, hitY + 0.06, tz, c, isRaid ? 1.18 : 1.0, yaw);
     } else {
       // sanctuary
-      this.world.fx.beam(px, py, pz, c, 0.25 * sc, 4.4, 0.38);
-      this.world.fx.wave(px, pz, c, 2.25 * sc, py + 0.1);
-      this.world.fx.wave(px, pz, 0xff94d2, 1.5 * sc, py + 0.15);
-      this.world.fx.wave(tx, tz, c, 1.75 * sc, ty + 0.1);
-      this.world.fx.burst(sx, sy, sz, 0xffe488, isRaid ? 10 : 7, 1.4, 0.065);
-      this.world.fx.burst(tx, ty + 0.62, tz, c, isRaid ? 11 : 7, 1.6, 0.068);
+      this.world.fx.beam(px, py, pz, c, 0.19 * sc, 3.0, 0.24);
+      this.world.fx.wave(px, pz, c, 1.65 * sc, py + 0.09);
+      this.world.fx.wave(tx, tz, c, 1.4 * sc, ty + 0.09);
+      this.world.fx.hitImpact(tx, hitY, tz, 0xffe488, isRaid ? 1.02 : 0.88, yaw);
     }
 
     const chgVol = isRaid ? 0.95 : 0.52;
@@ -6184,23 +6114,23 @@ export class SectSystem {
     isRaid: boolean
   ): void {
     const col = this.getChargeStageHex(p);
-    const sc = isRaid ? 1.0 : 0.78;
+    const sc = isRaid ? 0.88 : 0.7;
     const baseCol = a.wFxColor ?? getWeaponFxColor(d) ?? col;
     const ringCol = p >= 0.34 ? col : baseCol;
     const yaw = a.grp.rotation.y;
     const pts = this.resolveWeaponFxPoints(d, a, px, py, pz, px + Math.sin(yaw), py, pz + Math.cos(yaw), yaw);
-    this.world.fx.wave(px, pz, ringCol, (0.72 + p * 0.78) * sc, py + 0.06);
+    this.world.fx.wave(px, pz, ringCol, (0.56 + p * 0.54) * sc, py + 0.06);
     this.world.fx.burst(
       pts.cast.x,
       pts.cast.y,
       pts.cast.z,
       col,
-      isRaid ? (p > 0.7 ? 5 : 3) : 3,
-      0.68 + p * 0.6,
-      0.042 + p * 0.02
+      isRaid ? 3 : 2,
+      0.55 + p * 0.45,
+      0.032 + p * 0.012
     );
     if (p >= 0.72) {
-      this.world.fx.flash(pts.cast.x, pts.cast.y, pts.cast.z, col, (0.48 + p * 0.28) * sc, 0.18);
+      this.world.fx.flash(pts.cast.x, pts.cast.y, pts.cast.z, col, (0.28 + p * 0.16) * sc, 0.09);
     }
     this.cb.sfx('charge_tick', px, pz, { vol: isRaid ? 0.56 : 0.34, pitch: 0.85 + p * 0.65 });
   }
@@ -8402,9 +8332,9 @@ export class SectSystem {
         this.scene.remove(v.dg);
         v.dg = null;
         if (v.br && v.br.k === 'sit') this.world.brEnd(v);
-        this.world.fx.wave(p.x, p.z, AC, 1.9);
-        this.world.fx.flash(p.x, 1, p.z, 0xffe08a, 1.8, 0.6);
-        this.world.fx.burst(p.x, 0.6, p.z, AC, 22, 2, 0.1);
+        this.world.fx.wave(p.x, p.z, AC, 1.55);
+        this.world.fx.flash(p.x, 0.9, p.z, 0xffe08a, 0.85, 0.22);
+        this.world.fx.burst(p.x, 0.6, p.z, AC, 9, 1.8, 0.055);
         this.cb.sfx('awaken', p.x, p.z, { vol: 0.85 });
         this.cb.pop(p.x, p.z, '🌟 บรรลุเต๋า!');
         this.cb.toast(`🌟 ศิษย์ #${this.eid(v)} ตาแจ้งเห็นธรรม! EXP +${gain} · ได้บัฟ “จิตกระบี่กระจ่าง” (คริ 100% ×3 ครั้งแรกที่ออกรบ)`);
@@ -8473,8 +8403,8 @@ export class SectSystem {
           const dorb = mkMesh(gSph(0.3, 12, 10), 0xfff3c0, p.x, 0.9, p.z, this.scene, 0xffd23a);
           dorb.castShadow = false;
           v.dorb = dorb;
-          this.world.fx.flash(p.x, 1, p.z, 0xffe08a, 2.2, 0.7);
-          this.world.fx.wave(p.x, p.z, AC, 2);
+          this.world.fx.flash(p.x, 0.95, p.z, 0xffe08a, 0.95, 0.24);
+          this.world.fx.wave(p.x, p.z, AC, 1.65);
           this.cb.sfx('awaken', p.x, p.z, { vol: 0.9 });
         }
         const u = Math.min(1, A.t / 4.2);
@@ -11390,8 +11320,8 @@ export class SectSystem {
         a.ed = null;
         (p as any).ghost = 0;
         this.cb.pop(p.x, p.z, '🌀 วิชาตัวเบา');
-        this.world.fx.wave(p.x, p.z, 0x9ad8ff, 1.1, p.y + 0.08);
-        this.world.fx.burst(p.x, p.y + 0.2, p.z, 0xcff2ff, 12, 1.6, 0.08);
+        this.world.fx.wave(p.x, p.z, 0x9ad8ff, 0.82, p.y + 0.06);
+        this.world.fx.burst(p.x, p.y + 0.16, p.z, 0xcff2ff, 5, 1.15, 0.045);
       }
       if (a.lp) {
         const L = a.lp;
@@ -11412,10 +11342,10 @@ export class SectSystem {
         a.mvg = true;
         if (u >= 0.28 && !L.s2) {
           L.s2 = 1;
-          this.world.fx.wave(p.x, p.z, 0xbfefff, 1.0, p.y + 0.05);
-          this.world.fx.burst(p.x, p.y + 0.1, p.z, 0xcff2ff, 10, 1.4, 0.07);
+          this.world.fx.wave(p.x, p.z, 0xbfefff, 0.76, p.y + 0.04);
+          this.world.fx.burst(p.x, p.y + 0.08, p.z, 0xcff2ff, 4, 1.0, 0.04);
         }
-        if (Math.random() < dt * 8) this.world.fx.burst(p.x + rnd(-0.18, 0.18), p.y + 0.35, p.z + rnd(-0.18, 0.18), 0x9ad8ff, 1, 0.4, 0.05);
+        if (Math.random() < dt * 6) this.world.fx.burst(p.x + rnd(-0.14, 0.14), p.y + 0.3, p.z + rnd(-0.14, 0.14), 0x9ad8ff, 1, 0.35, 0.032);
         if (u >= 1) {
           a.lp = null;
           a.ld = 1;
@@ -11428,8 +11358,8 @@ export class SectSystem {
           a.ci = 0;
           a.swt = 0;
           a.cd = 0;
-          this.world.fx.wave(p.x, p.z, 0x9ad8ff, 1.3, o[1] + 0.06);
-          this.world.fx.burst(p.x, p.y + 0.2, p.z, 0xcff2ff, 14, 1.8, 0.08);
+          this.world.fx.wave(p.x, p.z, 0x9ad8ff, 0.92, o[1] + 0.05);
+          this.world.fx.burst(p.x, p.y + 0.16, p.z, 0xcff2ff, 6, 1.25, 0.045);
         }
       } else {
         const runningOnSect = onSect && !a.ld && gap;
@@ -12244,12 +12174,11 @@ export class SectSystem {
             const fxCol = zType === 0 ? 0xffb830 : zType === 1 ? 0x60ffda : zType === 2 ? 0xff5a18 : 0xd460ff;
             if (showMonster) {
               if (zType === 0 || zType === 2) {
-                this.world.fx.wave(nearest.m.position.x, nearest.m.position.z, fxCol, u.isFin ? 1.35 : 1.0, c[1] + 0.08);
+                this.world.fx.wave(nearest.m.position.x, nearest.m.position.z, fxCol, u.isFin ? 1.18 : 0.88, c[1] + 0.08);
               } else {
-                this.world.fx.slash(b.position.x, c[1] + 0.65, b.position.z, b.rotation.y, fxCol, u.isFin ? 0.12 : -0.32, 1.45, u.isFin ? Math.PI * 1.4 : 2.3);
-                this.world.fx.wave(nearest.m.position.x, nearest.m.position.z, fxCol, u.isFin ? 1.2 : 0.9, c[1] + 0.08);
+                this.world.fx.slash(b.position.x, c[1] + 0.62, b.position.z, b.rotation.y, fxCol, u.isFin ? 0.12 : -0.32, 1.08, u.isFin ? Math.PI * 1.4 : 2.25);
               }
-              this.world.fx.burst(nearest.m.position.x, c[1] + 0.65, nearest.m.position.z, fxCol, u.isFin ? 9 : 6, 1.6, 0.08);
+              this.world.fx.hitImpact(nearest.m.position.x, c[1] + 0.56, nearest.m.position.z, fxCol, u.isFin ? 1.04 : 0.8, b.rotation.y);
             }
             this.cb.sfx('boss_atk', b.position.x, b.position.z, { vol: u.isFin ? 0.95 : 0.72 });
             if (nearest.sx && !nearest.sx.ko && nearDist <= 2.65) {
@@ -12498,8 +12427,8 @@ export class SectSystem {
               const zCol = zi % 4 === 1 ? 0x60ffda : zi % 4 === 3 ? 0xd460ff : u.k & 1 ? 0xff7838 : 0xff4040;
               const clawTilt = u.isFin ? 0.14 : (u.k & 1) === 0 ? -0.42 : 0.42;
               if (showMonster) {
-                this.world.fx.slash(u.px, c[1] + 0.36, u.pz, b.rotation.y, zCol, clawTilt, u.isFin ? 0.84 : 0.7, 2.3);
-                this.world.fx.burst(nearest.m.position.x, c[1] + 0.55, nearest.m.position.z, zCol, 4, 1.15, 0.06);
+                this.world.fx.slash(u.px, c[1] + 0.34, u.pz, b.rotation.y, zCol, clawTilt, u.isFin ? 0.74 : 0.62, 2.15);
+                this.world.fx.hitImpact(nearest.m.position.x, c[1] + 0.44, nearest.m.position.z, zCol, u.isFin ? 0.7 : 0.56, b.rotation.y);
               }
               this.cb.sfx('hit', u.px, u.pz, { vol: 0.45, pitch: 1.15 });
               if (nearest.sx && !nearest.sx.ko && dist <= 1.48) {
@@ -14301,7 +14230,7 @@ export class SectSystem {
                 );
               }
               if (tgt.hp <= 0 && isArenaVisible) {
-                this.world.fx.burst(ev.x, surfY + 0.35, ev.z, fxCol, 8, 2.2, 0.08);
+                this.world.fx.hitImpact(ev.x, surfY + 0.4, ev.z, fxCol, 0.9, 0);
               }
             }
 
