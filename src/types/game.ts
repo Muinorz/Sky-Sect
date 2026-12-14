@@ -629,6 +629,29 @@ export interface SectStatsCounters {
   expanded: number;
 }
 
+export interface SectDailyQuestEntry {
+  id: string;
+  slot: number;
+  kind: 'gather' | 'farm' | 'build' | 'slay' | 'boss' | 'tower' | 'pill' | 'exp';
+  title: string;
+  desc: string;
+  icon: string;
+  cur: number;
+  target: number;
+  rewardExp: number;
+  rewardGems: number;
+  rewardEs?: number;
+  claimed?: boolean;
+  difficultyLabel?: string;
+}
+
+export interface SectDailyState {
+  dayKey: string;
+  dailyLv: number;
+  quests: SectDailyQuestEntry[];
+  bonusClaimed: boolean;
+}
+
 export interface SectLevelState {
   lv: number;
   exp: number;
@@ -637,6 +660,7 @@ export interface SectLevelState {
   commissions: SectMissionEntry[];
   completedCommissions: number;
   counters: SectStatsCounters;
+  daily?: SectDailyState;
 }
 
 export interface SectState {

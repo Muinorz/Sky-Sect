@@ -24,10 +24,13 @@ import {
   skinStatBonus,
 } from '../game/gear';
 import type { SkySectEngine } from '../game/engine';
+import { getSkinCollectionStats } from '../game/skins';
 import type { GearSlot } from '../types/game';
+import { SkinWorkspace } from './GearModal';
 import { CharacterPortrait, GearArtwork } from './SectArtwork';
 
 export type RosterCategory = 'all' | 'disciples';
+export type RosterModalTab = 'roster' | 'skins' | 'gacha';
 
 function fmtCompact(n: number): string {
   const v = Math.round(n);
@@ -39,6 +42,9 @@ function fmtCompact(n: number): string {
 interface RosterModalProps {
   engine: SkySectEngine;
   initialVsIdx?: number | null;
+  initialTab?: RosterModalTab;
+  initialFocusLn?: number | null;
+  onRefresh?: () => void;
   onClose: () => void;
 }
 
@@ -54,12 +60,27 @@ const STAT_META = [
 export function RosterModal({
   engine,
   initialVsIdx = null,
+  initialTab = 'roster',
+  initialFocusLn = null,
+  onRefresh,
   onClose,
 }: RosterModalProps) {
+  const [tab, setTab] = useState<RosterModalTab>(initialTab);
+  const [skinFocusLn, setSkinFocusLn] = useState<number | null>(initialFocusLn);
   const [selectedVsIdx, setSelectedVsIdx] = useState<number | null>(initialVsIdx);
   const [inspectSlot, setInspectSlot] = useState<GearSlot | null>(null);
   const [subPopup, setSubPopup] = useState<null | 'stats' | 'skills'>(null);
   const [, setTick] = useState(0);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
+    if (initialFocusLn != null) {
+      setSkinFocusLn(initialFocusLn);
+    }
+  }, [initialFocusLn]);
 
   useEffect(() => {
     if (initialVsIdx != null) {
@@ -142,20 +163,77 @@ export function RosterModal({
 
   const elCap = engine.world.eliteCap;
   const pendingCount = engine.sect.getPendingRecruitCount();
+  const skinColStats = getSkinCollectionStats(skins);
+  const gems = Math.floor(engine.gems);
+  const ess = Math.floor(engine.sect.st.es);
 
   return (
     <div className="ov" onClick={onClose}>
       <div className="card cardSteady cardRoster isRosterShowcase" onClick={(e) => e.stopPropagation()}>
         <div className="cardHead rosterHead">
           <div className="rosterHeadRow">
-            <h2>👥 ศิษย์สำนัก</h2>
-            <span className="rosterHeadCount">
-              {el.length}{pendingCount > 0 ? `+${pendingCount}` : ''}/{elCap} คน
-            </span>
+            <h2>
+              {tab === 'roster' ? '👥 ศิษย์สำนัก' : tab === 'skins' ? '🎨 สกินสำนัก' : '🎲 สุ่มสกิน'}
+            </h2>
+            <div className="rosterHeadRightMeta">
+              {tab === 'roster' ? (
+                <span className="rosterHeadCount">
+                  {el.length}{pendingCount > 0 ? `+${pendingCount}` : ''}/{elCap} คน
+                </span>
+              ) : tab === 'skins' ? (
+                <span className="rosterHeadCount">
+                  สะสม {skinColStats.unlockedTotal}/{skinColStats.totalAll}
+                </span>
+              ) : (
+                <span className="rosterHeadCount">
+                  🪙 {gems.toLocaleString('en')} · 🔮 {ess.toLocaleString('en')}
+                </span>
+              )}
+              <button type="button" className="modalCloseX" aria-label="ปิดหน้าต่าง" onClick={onClose}>
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <div className="rosterNavTabs" role="tablist" aria-label="หมวดหมู่ศิษย์และสกิน">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'roster'}
+              className={tab === 'roster' ? 'on' : ''}
+              onClick={() => setTab('roster')}
+            >
+              👥 ศิษย์ ({el.length}/{elCap})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'skins'}
+              className={tab === 'skins' ? 'on' : ''}
+              onClick={() => {
+                if (activeRow && activeRow.d.ln >= 0 && skinFocusLn == null) {
+                  setSkinFocusLn(activeRow.d.ln);
+                }
+                setTab('skins');
+              }}
+            >
+              🎨 สกิน ({skinColStats.unlockedTotal}/{skinColStats.totalAll})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'gacha'}
+              className={tab === 'gacha' ? 'on' : ''}
+              onClick={() => setTab('gacha')}
+            >
+              🎲 สุ่มสกิน
+            </button>
           </div>
         </div>
 
-        <div className="cardBody rosterShowcaseBody">
+        {tab === 'roster' ? (
+          <>
+            <div className="cardBody rosterShowcaseBody">
           {!activeRow ? (
             <div className="rosterEmpty">
               ยังไม่มีศิษย์ในสำนัก
@@ -666,6 +744,23 @@ export function RosterModal({
             ปิด
           </button>
         </div>
+          </>
+        ) : (
+          <SkinWorkspace
+            engine={engine}
+            mode={tab}
+            initialFocusLn={skinFocusLn}
+            onSwitchMode={(nextMode, nextLn) => {
+              if (nextLn !== undefined) setSkinFocusLn(nextLn);
+              setTab(nextMode);
+            }}
+            onClose={onClose}
+            onRefresh={() => {
+              setTick((t) => t + 1);
+              onRefresh?.();
+            }}
+          />
+        )}
       </div>
     </div>
   );

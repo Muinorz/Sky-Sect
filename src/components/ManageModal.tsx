@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   COST,
   fmtMonsterRespawn,
@@ -15,6 +15,7 @@ interface ManageModalProps {
   initialTab?: number;
   onClose: () => void;
   onRefresh: () => void;
+  onOpenSectLevel?: () => void;
 }
 
 const ZONE_PAGE_SIZE = 4;
@@ -24,6 +25,7 @@ export function ManageModal({
   initialTab = 0,
   onClose,
   onRefresh,
+  onOpenSectLevel,
 }: ManageModalProps) {
   const [tab, setTab] = useState(Math.min(3, Math.max(0, initialTab)));
   const [sectSubTab, setSectSubTab] = useState<'overview' | 'forces'>('overview');
@@ -31,10 +33,17 @@ export function ManageModal({
   const [sandboxOpen, setSandboxOpen] = useState(false);
   const [adjStep, setAdjStep] = useState<number>(100);
   const [, setLiveTick] = useState(0);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setTab(Math.min(3, Math.max(0, initialTab)));
   }, [initialTab]);
+
+  useEffect(() => {
+    if (bodyRef.current) {
+      bodyRef.current.scrollTop = 0;
+    }
+  }, [tab]);
 
   // Live refresh while modal is open so storage, node respawns, and sect activity stay current
   useEffect(() => {
@@ -109,7 +118,7 @@ export function ManageModal({
           </div>
         </div>
 
-        <div className="cardBody">
+        <div ref={bodyRef} className="cardBody">
           {tab === 0 && (
             <>
               <div className="cardSection">
@@ -643,7 +652,7 @@ export function ManageModal({
                     <div className="sectHeroTitle">
                       <span className="sectHeroEra">{prosperity.eraName}</span>
                       <span className="sectHeroSub">
-                        เกาะ {stage + 1}/5 · 🌐 โลกอสูร +{wt} · สร้างไว ×
+                        เกาะ {stage + 1}/5 ({totalTiles} ช่อง · จุดเก็บ {readyNodes}/{totalNodes}) · 🌐 +{wt} · สร้างไว ×
                         {(1 + engine.sect.crf()).toFixed(2)}
                       </span>
                     </div>
@@ -674,14 +683,12 @@ export function ManageModal({
                       </b>
                     </div>
                     <div className="sectKpi">
-                      <span>💥 พลังรบรวม</span>
-                      <b>{sectCP.toLocaleString('en')}</b>
+                      <span>🏡 ชาวบ้านธรรมดา</span>
+                      <b>{engine.sect.getSectVillagers().length} คน</b>
                     </div>
                     <div className="sectKpi">
-                      <span>🗺️ เกาะ · จุดเก็บ</span>
-                      <b>
-                        {totalTiles} ช่อง ({readyNodes}/{totalNodes})
-                      </b>
+                      <span>💥 พลังรบรวม</span>
+                      <b>{sectCP.toLocaleString('en')}</b>
                     </div>
                     <div className="sectKpi">
                       <span>🐉 ปราบบอส</span>
@@ -690,6 +697,26 @@ export function ManageModal({
                       </b>
                     </div>
                   </div>
+                  {(() => {
+                    const sb = engine.sect.getSectLevelBuffs();
+                    const claimable = engine.sect.getSectClaimableCount();
+                    return (
+                      <div className="sectManageLvBar">
+                        <span>
+                          {sb.icon} สำนัก Lv.{sb.lv} <b>「{sb.title}」</b> · รบ +{sb.combatPct}% · ทำงาน +{sb.workSpdPct}%
+                        </span>
+                        {onOpenSectLevel && (
+                          <button
+                            type="button"
+                            className={`btn sm${claimable > 0 ? '' : ' sec'}`}
+                            onClick={onOpenSectLevel}
+                          >
+                            {claimable > 0 ? `🎁 รับรางวัล (${claimable})` : '📋 เลเวล & ภารกิจ'}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="sectBentoGrid">

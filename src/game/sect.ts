@@ -12,6 +12,7 @@ import {
   FN,
   getDiscipleExpNeed,
   getIslandDiscipleCap,
+  getWorkerCraftNextThreshold,
   getWorkerCraftRank,
   LINEAGE_ARENA,
   LINEAGE_KITS,
@@ -101,7 +102,10 @@ import {
   SKIN_GACHA_COSTS,
 } from './skins';
 import {
+  ensureDailyState,
   ensureSectLevelState,
+  getDailyAllClearBonus,
+  getLocalDayKey,
   getSectExpNeed,
   getSectLevelDef,
   getSectPassiveBuffs,
@@ -137,6 +141,7 @@ import type {
   SkillSlotKey,
   WeaponAnimGroup,
   RecruitFocus,
+  SectDailyState,
   SectLevelState,
   SectMissionEntry,
   SectSkinState,
@@ -2352,7 +2357,9 @@ export class SectSystem {
               : 'เป้าหมาย: เดินไปตัดไม้';
         }
       } else if (v.br) {
-        activity = 'กำลังพักผ่อนเดินเล่น';
+        activity = v.tired ? '😮‍💨 เหนื่อย · กำลังพักฟื้นแรง' : 'กำลังพักผ่อนเดินเล่น';
+      } else if (v.tired) {
+        activity = '😮‍💨 เหนื่อย · เตรียมตัวพัก';
       }
       const progress = this.world.getVillagerWorkProgress(v) ?? undefined;
       return {
@@ -3020,7 +3027,16 @@ export class SectSystem {
     if (!this.st.sectLevel) {
       this.st.sectLevel = ensureSectLevelState(undefined);
     }
+    const today = getLocalDayKey();
+    if (!this.st.sectLevel.daily || this.st.sectLevel.daily.dayKey !== today) {
+      this.st.sectLevel.daily = ensureDailyState(this.st.sectLevel.daily, this.st.sectLevel.lv);
+    }
     return this.st.sectLevel;
+  }
+
+  public getSectDailyState(): SectDailyState {
+    const sl = this.getSectLevelState();
+    return sl.daily!;
   }
 
   public getSectLevelBuffs(): {
@@ -3113,6 +3129,18 @@ export class SectSystem {
         this.cb.toast(`📜 ภารกิจสำนัก "${comm.title}" สำเร็จแล้ว! (+${comm.rewardExp} EXP)`);
       }
     }
+
+    const daily = sl.daily;
+    if (daily) {
+      for (const dq of daily.quests) {
+        if (dq.claimed || dq.kind !== kind || dq.cur >= dq.target) continue;
+        const prev = dq.cur;
+        dq.cur = Math.min(dq.target, dq.cur + delta);
+        if (prev < dq.target && dq.cur >= dq.target) {
+          this.cb.toast(`📅 ภารกิจรายวัน "${dq.title}" สำเร็จแล้ว!`);
+        }
+      }
+    }
   }
 
   public getSectMilestones(): {
@@ -3187,7 +3215,112 @@ export class SectSystem {
     for (const c of sl.commissions) {
       if (c.cur >= c.target) count++;
     }
+    if (sl.daily) {
+      for (const dq of sl.daily.quests) {
+        if (!dq.claimed && dq.cur >= dq.target) count++;
+      }
+      if (!sl.daily.bonusClaimed && sl.daily.quests.every((q) => q.cur >= q.target)) {
+        count++;
+      }
+    }
     return count;
+  }
+
+  public getSectVillagers(): {
+    vsIdx: number;
+    name: string;
+    specialtyName: string;
+    specialtyIcon: string;
+    specialtyColor: string;
+    rankLv: number;
+    rankName: string;
+    rankColor: string;
+    rankExp: number;
+    rankNextExp: number | null;
+    trait: string;
+    traitIcon: string;
+    trips: number;
+    gathered: number;
+    built: number;
+    stamina: number;
+    maxStamina: number;
+    tired: boolean;
+    gatherSpd: number;
+    buildSpd: number;
+    moveSpd: number;
+    endurance: number;
+    activity: string;
+  }[] {
+    const rows: {
+      vsIdx: number;
+      name: string;
+      specialtyName: string;
+      specialtyIcon: string;
+      specialtyColor: string;
+      rankLv: number;
+      rankName: string;
+      rankColor: string;
+      rankExp: number;
+      rankNextExp: number | null;
+      trait: string;
+      traitIcon: string;
+      trips: number;
+      gathered: number;
+      built: number;
+      stamina: number;
+      maxStamina: number;
+      tired: boolean;
+      gatherSpd: number;
+      buildSpd: number;
+      moveSpd: number;
+      endurance: number;
+      activity: string;
+    }[] = [];
+    for (let i = 0; i < this.world.vs.length; i++) {
+      const v = this.world.vs[i];
+      if (v.wk !== 1) continue;
+      const ws = v.wStats;
+      const sp = ws?.specialty || 'novice';
+      const specMeta = WORKER_SPECIALTIES[sp];
+      const topExp = Math.max(
+        ws?.expFarm || 0,
+        ws?.expBuild || 0,
+        ws?.expWood || 0,
+        ws?.expMine || 0
+      );
+      const rank = getWorkerCraftRank(topExp);
+      const nextThr = getWorkerCraftNextThreshold(topExp);
+      const meta = this.getActorMeta(v);
+      const end = ws?.endurance || 1;
+      const maxSt = Math.max(60, Math.round(v.maxStamina || 100 * end));
+      const curSt = Math.max(0, Math.min(maxSt, Math.round(v.stamina ?? maxSt)));
+      rows.push({
+        vsIdx: i,
+        name: v.name || 'ชาวบ้าน',
+        specialtyName: specMeta.name,
+        specialtyIcon: specMeta.icon,
+        specialtyColor: specMeta.color,
+        rankLv: rank.lv + 1,
+        rankName: rank.title,
+        rankColor: rank.color,
+        rankExp: Math.floor(topExp),
+        rankNextExp: nextThr,
+        trait: ws?.trait || 'ขยันขันแข็ง',
+        traitIcon: ws?.traitIcon || '🌾',
+        trips: ws?.trips || 0,
+        gathered: ws?.gathered || 0,
+        built: ws?.built || 0,
+        stamina: curSt,
+        maxStamina: maxSt,
+        tired: !!v.tired,
+        gatherSpd: +(ws?.gatherSpd || 1).toFixed(2),
+        buildSpd: +(ws?.buildSpd || 1).toFixed(2),
+        moveSpd: +(ws?.moveSpd || 1).toFixed(2),
+        endurance: +end.toFixed(2),
+        activity: meta.activity,
+      });
+    }
+    return rows;
   }
 
   public spawnSectVillager(opts?: {
@@ -3301,18 +3434,68 @@ export class SectSystem {
     return true;
   }
 
+  public claimDailyQuest(questId: string, silent = false): boolean {
+    const sl = this.getSectLevelState();
+    const daily = sl.daily;
+    if (!daily) return false;
+    const q = daily.quests.find((item) => item.id === questId);
+    if (!q || q.claimed || q.cur < q.target) return false;
+
+    q.claimed = true;
+    if (q.rewardGems > 0) this.cb.addGems(q.rewardGems);
+    if (q.rewardEs && q.rewardEs > 0) this.st.es += q.rewardEs;
+    this.grantSectExp(q.rewardExp);
+
+    if (!silent) {
+      this.cb.sfx('quest');
+      this.cb.toast(`📅 รับรางวัลรายวัน "${q.title}": +${q.rewardExp} EXP สำนัก · +${q.rewardGems}🪙`);
+    }
+    this.cb.onUiSync();
+    return true;
+  }
+
+  public claimDailyAllBonus(silent = false): boolean {
+    const sl = this.getSectLevelState();
+    const daily = sl.daily;
+    if (!daily || daily.bonusClaimed) return false;
+    if (!daily.quests.every((q) => q.cur >= q.target)) return false;
+
+    daily.bonusClaimed = true;
+    const b = getDailyAllClearBonus(daily.dailyLv);
+    if (b.gems > 0) this.cb.addGems(b.gems);
+    if (b.es > 0) this.st.es += b.es;
+    if (b.recruits > 0) this.q += b.recruits;
+    this.grantSectExp(b.exp);
+
+    if (!silent) {
+      this.cb.sfx('quest');
+      const extra = b.recruits > 0 ? ` · +${b.recruits} ใบรับศิษย์` : '';
+      this.cb.toast(`🌟 หีบรายวัน 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.es}🔮${extra}`);
+    }
+    this.cb.onUiSync();
+    return true;
+  }
+
   public claimAllSectMissions(): number {
     let total = 0;
+    const sl = this.getSectLevelState();
+    if (sl.daily) {
+      for (const dq of sl.daily.quests) {
+        if (!dq.claimed && dq.cur >= dq.target && this.claimDailyQuest(dq.id, true)) total++;
+      }
+      if (!sl.daily.bonusClaimed && sl.daily.quests.every((q) => q.cur >= q.target)) {
+        if (this.claimDailyAllBonus(true)) total++;
+      }
+    }
     for (const m of this.getSectMilestones()) {
       if (m.ready && this.claimSectMilestone(m.id, true)) total++;
     }
-    const sl = this.getSectLevelState();
     for (const c of [...sl.commissions]) {
       if (c.cur >= c.target && this.claimSectCommission(c.id, true)) total++;
     }
     if (total > 0) {
       this.cb.sfx('quest');
-      this.cb.toast(`📜 ส่งภารกิจสำนักพร้อมกัน ${total} รายการแล้ว!`);
+      this.cb.toast(`📜 ส่งภารกิจสำนักและรายวันครบ ${total} รายการแล้ว!`);
       this.cb.onUiSync();
     }
     return total;
@@ -3651,9 +3834,9 @@ export class SectSystem {
     if (totalRefundEs > 0) this.st.es += totalRefundEs;
 
     if (newCount > 0 && gotImmortal) {
-      this.cb.toast(`🌟 ปลดล็อกสกินระดับ [เซียน] ใหม่! ตั้งค่าใช้งานได้ที่ 🏯 สำนัก → 🎨 สกิน`);
+      this.cb.toast(`🌟 ปลดล็อกสกินระดับ [เซียน] ใหม่! ตั้งค่าใช้งานได้ที่ 👥 ศิษย์ → 🎨 สกิน`);
     } else if (newCount > 0) {
-      this.cb.toast(`✨ ปลดล็อกสกินใหม่ ${newCount} แบบ! ไปตั้งค่าใช้งานได้ที่ 🏯 สำนัก → 🎨 สกิน`);
+      this.cb.toast(`✨ ปลดล็อกสกินใหม่ ${newCount} แบบ! ไปตั้งค่าใช้งานได้ที่ 👥 ศิษย์ → 🎨 สกิน`);
     } else if (totalRefundCoins > 0 || totalRefundEs > 0) {
       this.cb.toast(
         `♻️ สุ่มได้สกินซ้ำ — คืนทุน ${totalRefundCoins > 0 ? `+${totalRefundCoins}🪙` : ''}${totalRefundEs > 0 ? ` +${totalRefundEs}🔮` : ''}`
@@ -8336,27 +8519,60 @@ export class SectSystem {
       if (ws) {
         const prevSpec = ws.specialty || 'novice';
         const prevLv = ws.specialtyLv || 0;
+        const baseG = ws.baseGatherSpd ?? ws.gatherSpd ?? 1;
+        const baseB = ws.baseBuildSpd ?? ws.buildSpd ?? 1;
+        const baseM = ws.baseMoveSpd ?? ws.moveSpd ?? 1;
+        const baseE = ws.baseEndurance ?? ws.endurance ?? 1;
+        if (ws.baseGatherSpd == null) ws.baseGatherSpd = baseG;
+        if (ws.baseBuildSpd == null) ws.baseBuildSpd = baseB;
+        if (ws.baseMoveSpd == null) ws.baseMoveSpd = baseM;
+        if (ws.baseEndurance == null) ws.baseEndurance = baseE;
+
+        const bump = (cur: number, add: number, cap: number) =>
+          +Math.min(cap, cur + add).toFixed(4);
+        const capG = Math.min(1.55, baseG + 0.25);
+        const capB = Math.min(1.55, baseB + 0.25);
+        const capM = Math.min(1.45, baseM + 0.18);
+        const capE = Math.min(1.55, baseE + 0.25);
+
         if (kind === 'farm') {
           ws.expFarm = (ws.expFarm || 0) + 3.5;
           ws.gathered = (ws.gathered || 0) + 1;
+          ws.gatherSpd = bump(ws.gatherSpd || baseG, 0.0015, capG);
+          ws.endurance = bump(ws.endurance || baseE, 0.001, capE);
           this.recordSectProgress('farm', 1);
         } else if (kind === 'gather') {
           if (resourceType === 0) ws.expWood = (ws.expWood || 0) + 2.2;
           else if (resourceType === 2) ws.expFarm = (ws.expFarm || 0) + 2.2;
           else ws.expMine = (ws.expMine || 0) + 2.2;
+          ws.gatherSpd = bump(ws.gatherSpd || baseG, 0.0015, capG);
+          ws.endurance = bump(ws.endurance || baseE, 0.001, capE);
         } else if (kind === 'deliver') {
           ws.trips = (ws.trips || 0) + 1;
           ws.gathered = (ws.gathered || 0) + Math.max(1, Math.round(amount));
           if (resourceType === 0) ws.expWood = (ws.expWood || 0) + 3.8;
           else if (resourceType === 2) ws.expFarm = (ws.expFarm || 0) + 3.8;
           else ws.expMine = (ws.expMine || 0) + 3.8;
+          ws.gatherSpd = bump(ws.gatherSpd || baseG, 0.0025, capG);
+          ws.moveSpd = bump(ws.moveSpd || baseM, 0.002, capM);
+          ws.endurance = bump(ws.endurance || baseE, 0.0025, capE);
           this.recordSectProgress(resourceType === 2 ? 'farm' : 'gather', 1);
         } else if (kind === 'buildTick') {
           ws.expBuild = (ws.expBuild || 0) + 1.2;
+          ws.buildSpd = bump(ws.buildSpd || baseB, 0.0008, capB);
         } else if (kind === 'build') {
           ws.built = (ws.built || 0) + 1;
           ws.expBuild = (ws.expBuild || 0) + 7.5;
+          ws.buildSpd = bump(ws.buildSpd || baseB, 0.006, capB);
+          ws.endurance = bump(ws.endurance || baseE, 0.004, capE);
           this.recordSectProgress('build', 1);
+        }
+
+        const nextMaxSt = Math.max(60, Math.round(100 * (ws.endurance || 1)));
+        const oldMaxSt = v.maxStamina || nextMaxSt;
+        v.maxStamina = nextMaxSt;
+        if (nextMaxSt > oldMaxSt && typeof v.stamina === 'number') {
+          v.stamina = Math.min(nextMaxSt, v.stamina + (nextMaxSt - oldMaxSt));
         }
 
         const nextSpec = computeWorkerSpecialty(ws);

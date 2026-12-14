@@ -1493,7 +1493,7 @@ export class WorldState {
     if (!this.isDiscipleWorker(v)) return false;
     if (v.wk === 1) {
       if (v.carry) return true;
-      if (v.tr || v.br || v.fe) return false;
+      if (v.tired || v.tr || v.br || v.fe) return false;
       return true;
     }
     if (v.sx?.onboard && v.sx.onboard.step !== 'done') return false;
@@ -1508,7 +1508,7 @@ export class WorldState {
   public isDiscipleAvailableToBuild(v: VillagerEntity): boolean {
     if (!this.isDiscipleWorker(v)) return false;
     if (v.wk === 1) {
-      if (v.job || v.carry || v.fe) return false;
+      if (v.tired || v.job || v.carry || v.fe) return false;
       return true;
     }
     if (v.sx?.onboard && v.sx.onboard.step !== 'done') return false;
@@ -2147,6 +2147,20 @@ export class WorldState {
       };
     }
     if (v.br && v.br.t > 0 && v.br.d > 0 && v.br.d < 100) {
+      if (v.wk === 1 && v.tired) {
+        const end = v.wStats?.endurance || 1;
+        const maxSt = Math.max(60, Math.round(v.maxStamina || 100 * end));
+        const targetSt = maxSt * 0.96;
+        const curSt = Math.max(0, Math.min(targetSt, v.stamina ?? 0));
+        const remSt = Math.max(0, targetSt - curSt);
+        const recRate = 13.5 * end;
+        return {
+          pct: Math.round((curSt / Math.max(1, targetSt)) * 100),
+          remSec: remSt / Math.max(1, recRate),
+          label: 'พักฟื้นแรง',
+          color: '#8ec5ff',
+        };
+      }
       const ratio = Math.max(0, Math.min(1, v.br.t / v.br.d));
       return {
         pct: Math.round(ratio * 100),
@@ -2809,7 +2823,7 @@ export class WorldState {
     v.w = v.n = 0;
   }
 
-  public brStart(v: VillagerEntity, p: THREE.Vector3): void {
+  public brStart(v: VillagerEntity, p: THREE.Vector3, tiredRest = false): void {
     const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
     const clearSpot = (X: number, Z: number) =>
       this.onLand(X, Z) &&
@@ -2832,15 +2846,21 @@ export class WorldState {
         !((u.drop || 0) > 0) &&
         (!u.sx || (u.sx.st === 'home' && !u.sx.dao && !u.sx.as && !u.sx.ko))
     );
-    const op: [string, number][] = [
-      ['sit', 3],
-      ['drink', 3],
-      ['stretch', 3],
-      ['look', 2.5],
-    ];
-    if (fr.length) op.push(['chat', 5]);
-    if (this.food > 5) op.push(['eat', 2]);
-    if (this.popN >= 3 && this.food > 15) op.push(['dance', 1.6]);
+    const op: [string, number][] = tiredRest
+      ? [
+          ['sit', 6],
+          ['drink', 3],
+          ['stretch', 2],
+        ]
+      : [
+          ['sit', 3],
+          ['drink', 3],
+          ['stretch', 3],
+          ['look', 2.5],
+        ];
+    if (!tiredRest && fr.length) op.push(['chat', 5]);
+    if (this.food > 5) op.push(['eat', tiredRest ? 3.5 : 2]);
+    if (!tiredRest && this.popN >= 3 && this.food > 15) op.push(['dance', 1.6]);
     let sm = 0;
     for (const q of op) sm += q[1];
     let r = Math.random() * sm;
@@ -2934,11 +2954,15 @@ export class WorldState {
     const e = Math.min(ss(t / 0.2), ss((b.d - t) / 0.2));
     const br = Math.sin(this.atime * 2.2) * 0.02;
     if (t >= b.d) {
-      if (k === 'chat' || k === 'drink' || k === 'teachat') {
-        this.cb.pop(p.x, p.z, k === 'drink' ? '😋' : '😄');
+      if (v.wk === 1 && v.tired && (v.stamina || 0) < (v.maxStamina || 100) * 0.96) {
+        b.d += 2.0;
+      } else {
+        if (k === 'chat' || k === 'drink' || k === 'teachat') {
+          this.cb.pop(p.x, p.z, k === 'drink' ? '😋' : '😄');
+        }
+        this.brEnd(v);
+        return o;
       }
-      this.brEnd(v);
-      return o;
     }
     if (k === 'sit' || k === 'eat') {
       if (b.hubX != null && b.hubZ != null) {
@@ -3453,6 +3477,59 @@ export class WorldState {
       }
       if (v.job) v.pk = null;
       if (v.br && (v.job || v.carry)) this.brEnd(v);
+
+      if (v.wk === 1) {
+        const end = Math.max(0.85, v.wStats?.endurance || 1);
+        const maxSt = Math.max(60, Math.round(v.maxStamina || 100 * end));
+        v.maxStamina = maxSt;
+        if (typeof v.stamina !== 'number') v.stamina = maxSt;
+
+        if (v.br && !v.job) {
+          const recRate = v.br.t > 0 ? 13.5 * end : 3.5 * end;
+          v.stamina = Math.min(maxSt, v.stamina + dt * recRate);
+          if (v.tired && v.stamina >= maxSt * 0.96) {
+            v.stamina = maxSt;
+            v.tired = false;
+            this.cb.pop(p.x, p.z, '💪');
+            if (v.br.t > 0) v.br.d = Math.min(v.br.d, v.br.t + 0.35);
+          }
+        } else if (v.job || (v.task && !v.task.drop) || v.carry || v.task?.drop || v.pk || v.fe) {
+          const activeWork = !v._mv && (v.look || 0) <= 0 && !v.carry && !v.task?.drop;
+          const drain = (activeWork ? 3.2 : 1.5) / end;
+          v.stamina = Math.max(0, v.stamina - drain * dt);
+          if (v.stamina <= 0 && !v.tired) {
+            v.stamina = 0;
+            v.tired = true;
+            this.cb.pop(p.x, p.z, '😮‍💨');
+          }
+        } else {
+          v.stamina = Math.min(maxSt, v.stamina + dt * 4.5 * end);
+          if (v.tired && v.stamina >= maxSt * 0.96) {
+            v.stamina = maxSt;
+            v.tired = false;
+          }
+        }
+
+        if (v.tired && !v.carry && !v.br) {
+          if (v.job) {
+            const curJ = v.job;
+            curJ.savedW = curJ.savedW ?? v.w ?? 0;
+            if (v.sc) {
+              if (!this.vs.some((u) => u !== v && u.sc === v.sc)) this.scene.remove(v.sc);
+              v.sc = null;
+            }
+            v.job = null;
+            v.w = 0;
+            v.n = 0;
+          }
+          v.task = null;
+          v.pk = null;
+          v.fe = null;
+          v.look = 0;
+          v.lk = null;
+          this.brStart(v, p, true);
+        }
+      }
 
       if (this.cb.onDiscipleStep) this.cb.onDiscipleStep(v, p, dt);
       const inRtNow = this.cb.inRoutine ? this.cb.inRoutine(v) : false;

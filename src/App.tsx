@@ -5,8 +5,8 @@ import {
   MasterDetailModal,
   RosterModal,
   type RosterCategory,
+  type RosterModalTab,
 } from './components/DiscipleModals';
-import { GearModal, type SkinModalTab } from './components/GearModal';
 import { LineageAwakenModal } from './components/LineageAwakenModal';
 import { ManageModal, SettingsModal } from './components/ManageModal';
 import {
@@ -14,8 +14,9 @@ import {
   PWAInstallButton,
 } from './components/PWAInstallButton';
 import { CharacterPortrait } from './components/SectArtwork';
+import { SectLevelModal, type SectLevelTab } from './components/SectLevelModal';
 import { TowerModal } from './components/TowerModal';
-import { CP, fmtMonsterRespawn, RECRUIT_COIN_COST, RSB, STORY } from './game/constants';
+import { CP, fmtMonsterRespawn, RECRUIT_COIN_COST, RSB } from './game/constants';
 import {
   SkySectEngine,
   computeChargeVisual,
@@ -23,27 +24,26 @@ import {
   type CombatHudRow,
   type HudSnapshot,
 } from './game/engine';
-import { getSkinCollectionStats } from './game/skins';
 import { getTowerFloorConfig } from './game/tower';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import type { LineageAwakenEvent } from './types/game';
 
 type ActiveModal =
   | null
-  | { type: 'roster'; category?: RosterCategory; focusVsIdx?: number }
+  | {
+      type: 'roster';
+      category?: RosterCategory;
+      focusVsIdx?: number;
+      initialTab?: RosterModalTab;
+      initialFocusLn?: number | null;
+    }
   | { type: 'master' }
   | { type: 'buildings' }
-  | {
-      type: 'gear';
-      initialFocusLn?: number | null;
-      initialTab?: SkinModalTab;
-      returnToDisciple?: number;
-    }
   | { type: 'manage'; initialTab?: number }
+  | { type: 'sectLevel'; initialTab?: SectLevelTab }
   | { type: 'tower' }
   | { type: 'settings' }
   | { type: 'howToPlay' }
-  | { type: 'story' }
   | { type: 'victory' };
 
 function getFullscreenElement(): Element | null {
@@ -227,7 +227,6 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
   const [modal, setModal] = useState<ActiveModal>(null);
-  const [storyPage, setStoryPage] = useState(0);
   const [homeVisible, setHomeVisible] = useState(true);
   const [hudLTop, setHudLTop] = useState(64);
   const [spHeightPx, setSpHeightPx] = useState(72);
@@ -387,6 +386,8 @@ export default function App() {
         onSelectActor: (actor) => {
           if (actor.kind === 'disciple') {
             setModal({ type: 'roster', category: 'all', focusVsIdx: actor.vsIdx });
+          } else if (actor.kind === 'villager') {
+            setModal({ type: 'sectLevel', initialTab: 'levels' });
           } else {
             setModal({ type: 'master' });
           }
@@ -543,7 +544,6 @@ export default function App() {
 
   const sortedCombatRows = hud?.combatRows ? sortCombatHudRows(hud.combatRows, combatSort) : [];
 
-  const skinStats = engine ? getSkinCollectionStats(engine.getSkinState()) : null;
   const recruitQueue = engine?.sect.q ?? 0;
   const pillReadyCount = engine
     ? engine.sect
@@ -736,70 +736,93 @@ export default function App() {
       {!engineError && !homeVisible && hud && hud.run && (
         <>
           <div id="top" ref={topRef}>
-            <div
-              className="pan bar isClickable"
-              role="button"
-              tabIndex={0}
-              title={`ความจุคลัง ${hud.capR} · แตะเพื่อเปิดหอคลังโบราณ & จัดการทรัพยากร`}
-              onClick={() => openModal({ type: 'manage', initialTab: 1 })}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  openModal({ type: 'manage', initialTab: 1 });
-                }
-              }}
-            >
-              <span className="era">{hud.eraText}</span>
-              <span className="g" title="เหรียญสำนัก">
-                🪙 <b>{Math.floor(hud.gems).toLocaleString('en')}</b>
-              </span>
-              <span className="r" title={`ไม้ ${hud.wood}/${hud.capR}`}>
-                🪵 <b>{hud.wood}</b>
-                <span className="cap">/{hud.capR}</span>
-              </span>
-              <span className="s" title={`หิน ${hud.stone}/${hud.capR}`}>
-                🪨 <b>{hud.stone}</b>
-                <span className="cap">/{hud.capR}</span>
-              </span>
-              <span className="d" title={`ดิน ${hud.dirt}/${hud.capR}`}>
-                🟤 <b>{hud.dirt}</b>
-                <span className="cap">/{hud.capR}</span>
-              </span>
-              <span className="w" title={`น้ำ ${hud.water}/${hud.capR}`}>
-                💧 <b>{hud.water}</b>
-                <span className="cap">/{hud.capR}</span>
-              </span>
-              <span className="f" title="เสบียงอาหาร">
-                🌾 <b>{hud.food}</b>
-              </span>
-              <span className="e" title="แก่นอสูร">
-                🔮 <b>{Math.floor(engine?.sect.st.es ?? 0)}</b>
-              </span>
-            </div>
+            <div className="pan topUnifiedBar">
+              {(() => {
+                const sectBadgeTotal = hud.sectClaimable + hud.unreadStoryCount;
+                return (
+                  <button
+                    type="button"
+                    id="topSectLv"
+                    className={`topSectLvBtn${sectBadgeTotal > 0 ? ' hasReady' : ''}`}
+                    title={`เลเวลสำนัก Lv.${hud.sectLv} 「${hud.sectTitle}」 · รายวัน ${hud.dailyDoneCount}/${hud.dailyTotalCount} · เนื้อเรื่อง · ชาวบ้าน ${hud.villagerCount} คน`}
+                    aria-label={`เลเวลสำนัก Lv.${hud.sectLv} ${hud.sectTitle}`}
+                    onClick={() =>
+                      openModal({
+                        type: 'sectLevel',
+                        initialTab:
+                          hud.sectClaimable === 0 && hud.unreadStoryCount > 0 ? 'story' : 'daily',
+                      })
+                    }
+                  >
+                    <span className="topSectLvMain">
+                      <span className="topSectLvIcon" aria-hidden="true">
+                        {hud.sectIcon}
+                      </span>
+                      <b>Lv.{hud.sectLv}</b>
+                      <span className="topSectLvTitle" style={{ color: hud.sectColor }}>
+                        {hud.sectTitle}
+                      </span>
+                    </span>
+                    <span className="topSectLvTrack">
+                      <i
+                        style={{
+                          width: `${Math.min(100, Math.max(4, Math.round((hud.sectExp / Math.max(1, hud.sectExpNeed)) * 100)))}%`,
+                          background: hud.sectColor,
+                        }}
+                      />
+                    </span>
+                    {sectBadgeTotal > 0 && (
+                      <span className="topStoryBadge">{sectBadgeTotal}</span>
+                    )}
+                  </button>
+                );
+              })()}
 
-            <div className="topActions">
-              <button
-                type="button"
-                id="topStory"
-                className={`pan topIconBtn topStoryBtn${hud.unreadStoryCount > 0 ? ' hasUnread' : ''}`}
-                title="บันทึกเนื้อเรื่องสำนัก"
-                aria-label="บันทึกเนื้อเรื่องสำนัก"
-                onClick={() => {
-                  engine?.markStoriesRead();
-                  const count = engine?.getUnlockedStoryKeys().length ?? 0;
-                  setStoryPage(Math.max(0, count - 1));
-                  openModal({ type: 'story' });
+              <div
+                className="bar isClickable"
+                role="button"
+                tabIndex={0}
+                title={`ความจุคลัง ${hud.capR} · แตะเพื่อเปิดหอคลังโบราณ & จัดการทรัพยากร`}
+                onClick={() => openModal({ type: 'manage', initialTab: 1 })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openModal({ type: 'manage', initialTab: 1 });
+                  }
                 }}
               >
-                <span>📜</span>
-                {hud.unreadStoryCount > 0 && (
-                  <span className="topStoryBadge">{hud.unreadStoryCount}</span>
-                )}
-              </button>
+                <span className="era">{hud.eraText}</span>
+                <span className="g" title="เหรียญสำนัก">
+                  🪙 <b>{Math.floor(hud.gems).toLocaleString('en')}</b>
+                </span>
+                <span className="r" title={`ไม้ ${hud.wood}/${hud.capR}`}>
+                  🪵 <b>{hud.wood}</b>
+                  <span className="cap">/{hud.capR}</span>
+                </span>
+                <span className="s" title={`หิน ${hud.stone}/${hud.capR}`}>
+                  🪨 <b>{hud.stone}</b>
+                  <span className="cap">/{hud.capR}</span>
+                </span>
+                <span className="d" title={`ดิน ${hud.dirt}/${hud.capR}`}>
+                  🟤 <b>{hud.dirt}</b>
+                  <span className="cap">/{hud.capR}</span>
+                </span>
+                <span className="w" title={`น้ำ ${hud.water}/${hud.capR}`}>
+                  💧 <b>{hud.water}</b>
+                  <span className="cap">/{hud.capR}</span>
+                </span>
+                <span className="f" title="เสบียงอาหาร">
+                  🌾 <b>{hud.food}</b>
+                </span>
+                <span className="e" title="แก่นอสูร">
+                  🔮 <b>{Math.floor(engine?.sect.st.es ?? 0)}</b>
+                </span>
+              </div>
+
               <button
                 type="button"
                 id="topCfg"
-                className="pan topIconBtn"
+                className="topIconBtn"
                 title="ตั้งค่า & ระบบเกม"
                 aria-label="ตั้งค่าและระบบเกม"
                 onClick={() => openModal({ type: 'settings' }, true)}
@@ -1925,18 +1948,6 @@ export default function App() {
 
             <button
               type="button"
-              className="bt gacha"
-              onClick={() => openModal({ type: 'gear', initialTab: 'gallery', initialFocusLn: null })}
-            >
-              <span className="ic">🎨</span>
-              <span>สกิน</span>
-              <span className="co">
-                {skinStats ? `${skinStats.unlockedTotal}/${skinStats.totalAll}` : ''}
-              </span>
-            </button>
-
-            <button
-              type="button"
               className="bt tower"
               onClick={() => openModal({ type: 'tower' })}
             >
@@ -2013,7 +2024,7 @@ export default function App() {
                 <div className="howToItem">
                   <div className="howToTitle">3. อาวุธอัตโนมัติ &amp; สุ่มสกิน</div>
                   <p className="howToText">
-                    ศิษย์สวมใส่อุปกรณ์ที่ดีกว่าให้อัตโนมัติ ส่วนเมนูสกินใช้เปลี่ยนชุดและรับบัฟทั้งสาย
+                    ศิษย์สวมใส่อุปกรณ์ที่ดีกว่าให้อัตโนมัติ ส่วนเมนูสกินในหน้า 👥 ศิษย์ ใช้เปลี่ยนชุดและรับบัฟทั้งสาย
                   </p>
                 </div>
                 <div className="howToItem">
@@ -2032,91 +2043,6 @@ export default function App() {
           </div>
         </div>
       )}
-
-      {/* Story Chronicle Modal — single paginated unlocked chapter, zero scroll */}
-      {engine && modal?.type === 'story' && (() => {
-        const unlockedKeys = engine.getUnlockedStoryKeys();
-        const totalChapters = unlockedKeys.length;
-        const safePage = totalChapters > 0 ? Math.max(0, Math.min(storyPage, totalChapters - 1)) : 0;
-        const currentKey = unlockedKeys[safePage];
-        const entry = currentKey ? STORY[currentKey] : null;
-        return (
-          <div className="ov" onClick={() => closeModal(false)}>
-            <div className="card cardSteady cardStory" onClick={(e) => e.stopPropagation()}>
-              <div className="cardHead storyHead hasCloseBtn">
-                <div className="cardHeadMain">
-                  <h2>บันทึกเนื้อเรื่องสำนัก</h2>
-                  <div className="cardSubMeta">
-                    {totalChapters > 0
-                      ? `บทที่ ${safePage + 1} จาก ${totalChapters} · ปลดล็อคแล้ว ${totalChapters} บท`
-                      : 'ยังไม่มีบันทึกเนื้อเรื่อง'}
-                  </div>
-                </div>
-                <button type="button" className="modalCloseX" aria-label="ปิด" onClick={() => closeModal(false)}>
-                  ✕
-                </button>
-              </div>
-              <div className="cardBody storyBody">
-                {!entry ? (
-                  <div className="storyScrollPanel">
-                    <div className="storyProse">
-                      <p>ยังไม่มีบันทึกเนื้อเรื่องในตอนนี้</p>
-                    </div>
-                  </div>
-                ) : (
-                  <article key={currentKey} className="storyScrollPanel">
-                    <div className="storyKicker">{entry.chapter}</div>
-                    <h3 className="storyChapterTitle">{entry.title}</h3>
-                    <div className="storyProse">
-                      {entry.paragraphs.map((para, idx) => (
-                        <p key={idx}>{para}</p>
-                      ))}
-                    </div>
-                    {entry.objective && (
-                      <div className="storyObjective">
-                        <span className="storyObjectiveLabel">เป้าหมาย</span>
-                        <span className="storyObjectiveText">{entry.objective}</span>
-                      </div>
-                    )}
-                  </article>
-                )}
-              </div>
-              <div className="cardFoot storyFoot">
-                {totalChapters > 1 && (
-                  <div className="storyPager">
-                    <button
-                      type="button"
-                      className="btn sec sm storyPagerBtn"
-                      disabled={safePage <= 0}
-                      onClick={() => setStoryPage(Math.max(0, safePage - 1))}
-                    >
-                      ◀ ก่อนหน้า
-                    </button>
-                    <span className="storyPagerStat">
-                      {safePage + 1}/{totalChapters}
-                    </span>
-                    <button
-                      type="button"
-                      className="btn sec sm storyPagerBtn"
-                      disabled={safePage >= totalChapters - 1}
-                      onClick={() => setStoryPage(Math.min(totalChapters - 1, safePage + 1))}
-                    >
-                      ถัดไป ▶
-                    </button>
-                  </div>
-                )}
-                <button
-                  type="button"
-                  className="btn storyActionBtn"
-                  onClick={() => closeModal(false)}
-                >
-                  ปิด
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
 
       {/* Victory Modal */}
       {modal?.type === 'victory' && (
@@ -2154,6 +2080,9 @@ export default function App() {
         <RosterModal
           engine={engine}
           initialVsIdx={modal.focusVsIdx ?? null}
+          initialTab={modal.initialTab ?? 'roster'}
+          initialFocusLn={modal.initialFocusLn ?? null}
+          onRefresh={forceRefresh}
           onClose={() => closeModal(false)}
         />
       )}
@@ -2162,7 +2091,7 @@ export default function App() {
         <MasterDetailModal
           engine={engine}
           eraText={hud.eraText}
-          onOpenSkins={() => setModal({ type: 'gear', initialTab: 'gallery' })}
+          onOpenSkins={() => setModal({ type: 'roster', initialTab: 'skins' })}
           onClose={() => closeModal(false)}
         />
       )}
@@ -2175,26 +2104,21 @@ export default function App() {
         />
       )}
 
-      {engine && modal?.type === 'gear' && (
-        <GearModal
-          engine={engine}
-          initialFocusLn={modal.initialFocusLn ?? null}
-          initialTab={modal.initialTab ?? 'gallery'}
-          onClose={() => {
-            if (modal.returnToDisciple != null) {
-              setModal({ type: 'roster', category: 'all', focusVsIdx: modal.returnToDisciple });
-            } else {
-              closeModal(false);
-            }
-          }}
-          onRefresh={forceRefresh}
-        />
-      )}
-
       {engine && modal?.type === 'manage' && (
         <ManageModal
           engine={engine}
           initialTab={modal.initialTab}
+          onClose={() => closeModal(false)}
+          onRefresh={forceRefresh}
+          onOpenSectLevel={() => setModal({ type: 'sectLevel', initialTab: 'daily' })}
+        />
+      )}
+
+      {engine && modal?.type === 'sectLevel' && (
+        <SectLevelModal
+          engine={engine}
+          initialTab={modal.initialTab ?? 'daily'}
+          unreadStoryCount={hud?.unreadStoryCount ?? 0}
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
         />

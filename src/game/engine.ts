@@ -10,11 +10,14 @@ import {
   getDiscipleExpNeed,
   getIslandDiscipleCap,
   getLineageSkills,
+  getWorkerCraftNextThreshold,
+  getWorkerCraftRank,
   LN,
   NBIC,
   RECRUIT_COIN_COST,
   STORY,
   STORY_ORDER,
+  WORKER_SPECIALTIES,
   zoneUnlockLv,
 } from './constants';
 import { restoreMaterialsAfterContextLoss, setMaxAnisotropy } from './materials';
@@ -41,6 +44,7 @@ import type {
   SaveData,
   SectSkinState,
   SkinPullResultItem,
+  WorkerSaveData,
 } from '../types/game';
 
 export type SectLabelMode = 'clean' | 'off' | 'full';
@@ -109,11 +113,21 @@ export interface HudSnapshot {
   tools: number;
   capR: number;
   popE: number;
+  villagerCount: number;
   eliteCap: number;
   totalPopCap: number;
   qCount: number;
   pendingRecruits: number;
   nextRecruitSec: number;
+  sectLv: number;
+  sectExp: number;
+  sectExpNeed: number;
+  sectTitle: string;
+  sectIcon: string;
+  sectColor: string;
+  sectClaimable: number;
+  dailyDoneCount: number;
+  dailyTotalCount: number;
   labelMode: SectLabelMode;
   camMode: 'pan' | 'orbit';
   viewIsl: 0 | 1 | 2;
@@ -197,7 +211,7 @@ export interface FollowedActorHud {
   activity: string;
   color: string;
   pct: number;
-  barKind: 'hp' | 'none';
+  barKind: 'hp' | 'stam' | 'none';
   barLabel: string;
   hpMax?: number;
   healRemSec?: number | null;
@@ -234,6 +248,7 @@ export interface FollowedActorHud {
 
 export type SelectedActor =
   | { kind: 'disciple'; vsIdx: number }
+  | { kind: 'villager'; vsIdx: number }
   | { kind: 'master' };
 
 export interface EngineCallbacks {
@@ -332,7 +347,7 @@ export class SkySectEngine {
   public qi = 0;
   public won = 0;
   public labelMode: SectLabelMode = 'clean';
-  public camMode: 'pan' | 'orbit' = 'orbit';
+  public camMode: 'pan' | 'orbit' = 'pan';
 
   // Camera state: expanded close zoom [0.12 .. 1.75] + smooth pan
   private uz = 1;
@@ -566,6 +581,10 @@ export class SkySectEngine {
       if (savedLbl === 'clean' || savedLbl === 'off' || savedLbl === 'full') {
         this.labelMode = savedLbl;
       }
+      const savedCam = localStorage.getItem('skyisl_cam');
+      if (savedCam === 'pan' || savedCam === 'orbit') {
+        this.camMode = savedCam;
+      }
     } catch {
       // ignore
     }
@@ -668,6 +687,7 @@ export class SkySectEngine {
       onBuildComplete: (t) => this.sect.onBuildComplete(t),
       getRestFlag: () => !!this.sect.st.rest,
       getBuildSpeedBonus: () => this.sect.crf(),
+      getEconomySpeedBonus: () => this.sect.getSectLevelBuffs().workBonus,
       onExpandShadowFit: () => this.shadowFit(),
       onDiscipleStep: (v, p, dt) => this.sect.vstep(v, p, dt),
       inRoutine: (v) => this.sect.inRt(v),
@@ -773,6 +793,11 @@ export class SkySectEngine {
 
   public setCamMode(mode: 'pan' | 'orbit'): void {
     this.camMode = mode;
+    try {
+      localStorage.setItem('skyisl_cam', this.camMode);
+    } catch {
+      // ignore
+    }
     this.emitHud();
   }
 
@@ -797,6 +822,11 @@ export class SkySectEngine {
 
   public toggleCamMode(): void {
     this.camMode = this.camMode === 'pan' ? 'orbit' : 'pan';
+    try {
+      localStorage.setItem('skyisl_cam', this.camMode);
+    } catch {
+      // ignore
+    }
     this.audio.sfx('ui');
     this.emitHud();
   }
@@ -1373,7 +1403,7 @@ export class SkySectEngine {
       const onRaidVis = !onTowerJumpVis && !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
       const onTowerVis = !onTowerJumpVis && !!(v.hold && !v.towerOnSect && v.sx?.st === 'tower');
       if (!onTowerJumpVis && !onSectVis && !onRaidVis && !onTowerVis) continue;
-      const actor: SelectedActor = { kind: 'disciple', vsIdx: i };
+      const actor: SelectedActor = { kind: v.wk === 1 ? 'villager' : 'disciple', vsIdx: i };
       if (v.av2?.grp.visible) regActor(v.av2.grp, actor);
       else if (v.av2?.lod?.visible) regActor(v.av2.lod, actor);
       else if (v.m.visible) regActor(v.m, actor);
@@ -1448,7 +1478,7 @@ export class SkySectEngine {
         const dd = this.pointSegDist(cx, cy, ax, ay, bx, by);
         if (dd <= actorHitR && (!bestActor || dd < bestActor.dist)) {
           bestActor = {
-            actor: { kind: 'disciple', vsIdx: i },
+            actor: { kind: v.wk === 1 ? 'villager' : 'disciple', vsIdx: i },
             dist: dd,
           };
         }
@@ -1920,11 +1950,30 @@ export class SkySectEngine {
         }
       }
 
+      const workerMap = new Map<number, WorkerSaveData>();
+      for (const w of d.workers || []) {
+        if (w && typeof w.idx === 'number') workerMap.set(w.idx, w);
+      }
+
       for (let k = 0; k < (d.pop || 0); k++) {
         const dd = d.sx && d.sx.dis;
-        const isLegacyWorker = Boolean(dd && dd[k] === null);
+        const savedWorker = workerMap.get(k);
+        const isNullSlot = Boolean(dd && dd[k] === null);
+        if (savedWorker) {
+          const v = this.world.addV(1, {
+            name: savedWorker.name,
+            profile: savedWorker.profile,
+            specialty: savedWorker.wStats?.specialty,
+          });
+          if (savedWorker.wStats) v.wStats = { ...savedWorker.wStats };
+          if (savedWorker.maxStamina != null) v.maxStamina = savedWorker.maxStamina;
+          if (savedWorker.stamina != null) v.stamina = savedWorker.stamina;
+          v.tired = savedWorker.tired;
+          v.manualRest = savedWorker.manualRest;
+          continue;
+        }
         const v = this.world.addV(0);
-        if (isLegacyWorker && dd) {
+        if (isNullSlot && dd) {
           dd[k] = this.sect.createNoviceDisciple(k);
         }
         this.sect.ensureDiscipleInitialized(v, this.world.vs.length - 1);
@@ -1990,7 +2039,21 @@ export class SkySectEngine {
           l: b.l,
           ...(b.t === 46 ? { houseLn: b.houseLn, ownerName: b.ownerName } : {}),
         })),
-        workers: [],
+        workers: this.world.vs.reduce<WorkerSaveData[]>((acc, v, idx) => {
+          if (v.wk === 1) {
+            acc.push({
+              idx,
+              name: v.name,
+              profile: v.profile,
+              stamina: v.stamina,
+              maxStamina: v.maxStamina,
+              tired: v.tired,
+              manualRest: v.manualRest,
+              wStats: v.wStats ? { ...v.wStats } : undefined,
+            });
+          }
+          return acc;
+        }, []),
       };
       localStorage.setItem('skyisl_save', JSON.stringify(payload));
       this.ld = payload;
@@ -2398,6 +2461,8 @@ export class SkySectEngine {
         const label =
           actor.kind === 'master'
             ? 'ท่านอาจารย์'
+            : actor.kind === 'villager'
+            ? fv?.name || 'ชาวบ้าน'
             : fv?.sx?.name || `#${fv ? this.sect.eid(fv) : ''}`;
         this.pop(pos.x, pos.z, `👁️ ติดตาม ${label}`);
       }
@@ -2421,7 +2486,14 @@ export class SkySectEngine {
   public viewDiscipleInScene(vsIdx: number): void {
     const v = this.world.vs[vsIdx];
     if (!v) return;
-    this.followActor({ kind: 'disciple', vsIdx });
+    this.followActor({ kind: v.wk === 1 ? 'villager' : 'disciple', vsIdx });
+  }
+
+  public followVillager(vsIdx: number): void {
+    const v = this.world.vs[vsIdx];
+    if (!v || v.wk !== 1) return;
+    this.audio.sfx('ui');
+    this.followActor({ kind: 'villager', vsIdx });
   }
 
   public toggleFollowDisciple(vsIdx: number): void {
@@ -2429,6 +2501,48 @@ export class SkySectEngine {
     if (!v || v.wk) return;
     this.audio.sfx('ui');
     this.followActor({ kind: 'disciple', vsIdx });
+  }
+
+  public claimSectLevelReward(lv: number): boolean {
+    const ok = this.sect.claimSectLevelReward(lv);
+    if (ok) this.saveGame(false);
+    return ok;
+  }
+
+  public claimAllSectLevelRewards(): number {
+    const n = this.sect.claimAllSectLevelRewards();
+    if (n > 0) this.saveGame(false);
+    return n;
+  }
+
+  public claimSectMilestone(chainId: string): boolean {
+    const ok = this.sect.claimSectMilestone(chainId);
+    if (ok) this.saveGame(false);
+    return ok;
+  }
+
+  public claimSectCommission(commId: string): boolean {
+    const ok = this.sect.claimSectCommission(commId);
+    if (ok) this.saveGame(false);
+    return ok;
+  }
+
+  public claimDailyQuest(questId: string): boolean {
+    const ok = this.sect.claimDailyQuest(questId);
+    if (ok) this.saveGame(false);
+    return ok;
+  }
+
+  public claimDailyAllBonus(): boolean {
+    const ok = this.sect.claimDailyAllBonus();
+    if (ok) this.saveGame(false);
+    return ok;
+  }
+
+  public claimAllSectMissions(): number {
+    const n = this.sect.claimAllSectMissions();
+    if (n > 0) this.saveGame(false);
+    return n;
   }
 
   public resetCombatStats(): void {
@@ -3009,7 +3123,7 @@ export class SkySectEngine {
 
       this.world.spT -= dt;
       if (this.world.spT <= 0) {
-        const bookedPop = this.world.vs.length + pendingQ.length;
+        const bookedPop = this.sect.el_().length + pendingQ.length;
         if (bookedPop < this.world.totalPopCap) {
           const autoOn = !!this.sect.st.au[0];
           const canAutoDisciple = autoOn && bookedPop < this.world.eliteCap && pendingQ.length === 0;
@@ -3996,6 +4110,76 @@ export class SkySectEngine {
           continue;
         }
 
+        if (v.wk === 1) {
+          if (!showActorLabels && !isHovered && !isFollowed) continue;
+          const baseY = ((v.m.position as { ghost?: number }).ghost || 0) > 0 ? p.y : this.world.jy(p);
+          const yOff = 0.62;
+          this._proj.set(p.x, baseY + yOff, p.z).project(this.cam);
+          const sx = (this._proj.x + 1) * 0.5 * vw;
+          const sy = (1 - this._proj.y) * 0.5 * vh;
+          if (!this.isInCameraView(sx, sy, vw, vh)) continue;
+
+          const meta = this.sect.getActorMeta(v);
+          const ws = v.wStats;
+          const topExp = Math.max(
+            ws?.expFarm || 0,
+            ws?.expBuild || 0,
+            ws?.expWood || 0,
+            ws?.expMine || 0
+          );
+          const rank = getWorkerCraftRank(topExp);
+          const nextThr = getWorkerCraftNextThreshold(topExp);
+          const prevThr = rank.minExp;
+          const expPct =
+            nextThr !== null
+              ? Math.max(0, Math.min(1, (topExp - prevThr) / Math.max(1, nextThr - prevThr)))
+              : 1;
+          const end = ws?.endurance || 1;
+          const maxSt = Math.max(60, Math.round(v.maxStamina || 100 * end));
+          const curSt = Math.max(0, Math.min(maxSt, Math.round(v.stamina ?? maxSt)));
+          const stRatio = curSt / Math.max(1, maxSt);
+          const fatState =
+            v.br && (v.tired || stRatio < 0.96)
+              ? 3
+              : v.tired || stRatio <= 0.25
+              ? 2
+              : stRatio <= 0.55
+              ? 1
+              : 0;
+          updatePopTracker(actorKey, meta.popKey || '', meta.activity, false, true);
+
+          sectCandidates.push({
+            actor: { kind: 'villager', vsIdx: i },
+            actorKey,
+            sx,
+            sy,
+            lvText: '',
+            cpText: '',
+            icon: meta.icon,
+            name: meta.name,
+            activity: meta.activity,
+            popKey: meta.popKey || '',
+            color: meta.color,
+            isMaster: false,
+            isAtk: false,
+            mustShow: true,
+            allowAutoPop: true,
+            hpCur: null,
+            hpMax: null,
+            showHpNum: false,
+            hpLvNum: String(rank.lv + 1),
+            expPct,
+            breakReady: nextThr === null,
+            progress: meta.progress,
+            fatigue: { cur: curSt, max: maxSt, state: fatState },
+            prio: isFollowed ? 6 : isHovered ? 5 : v.tired ? 2 : 1,
+            centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
+            isHovered,
+            isFollowed,
+          });
+          continue;
+        }
+
         if (!v.sx) continue;
         if (!showActorLabels && !isHovered && !isFollowed) continue;
 
@@ -4331,7 +4515,7 @@ export class SkySectEngine {
       };
 
       const renderCand = (c: LabelCand) => {
-        const isVil = false;
+        const isVil = c.actor.kind === 'villager';
         const sc = candScaleOf(c);
         const { estW, estH } = calcEstSize(c);
         const pos = placeLabelSteady(c.sx, c.sy, estW, estH, c.mustShow);
@@ -4798,6 +4982,35 @@ export class SkySectEngine {
               },
               skills,
             };
+          } else if (v.wk === 1) {
+            const ws = v.wStats;
+            const sp = ws?.specialty || 'novice';
+            const specMeta = WORKER_SPECIALTIES[sp];
+            const topExp = Math.max(
+              ws?.expFarm || 0,
+              ws?.expBuild || 0,
+              ws?.expWood || 0,
+              ws?.expMine || 0
+            );
+            const rank = getWorkerCraftRank(topExp);
+            const nextThr = getWorkerCraftNextThreshold(topExp);
+            const expStr = nextThr !== null ? `${Math.floor(topExp)}/${nextThr}` : 'MAX';
+            const end = ws?.endurance || 1;
+            const maxSt = Math.max(60, Math.round(v.maxStamina || 100 * end));
+            const curSt = Math.max(0, Math.min(maxSt, Math.round(v.stamina ?? maxSt)));
+            const stPct = Math.max(0, Math.min(100, Math.round((curSt / Math.max(1, maxSt)) * 100)));
+            followedActorHud = {
+              kind: 'disciple',
+              vsIdx: this.followedActor.vsIdx,
+              name: meta.name,
+              icon: meta.icon,
+              sub: `ชาวบ้าน Lv.${rank.lv + 1} (${rank.title} · EXP ${expStr}) · ${specMeta.name}`,
+              activity: meta.activity,
+              color: meta.color,
+              pct: stPct,
+              barKind: 'stam',
+              barLabel: `${v.tired ? '😮‍💨 พักฟื้น' : '⚡ แรง'} ${curSt}/${maxSt} · ขน ${ws?.trips || 0} · สร้าง ${ws?.built || 0}`,
+            };
           }
         }
       }
@@ -4864,6 +5077,11 @@ export class SkySectEngine {
       });
     }
 
+    const sectBuffs = this.sect.getSectLevelBuffs();
+    const dailyState = this.sect.getSectDailyState();
+    const dailyDoneCount = dailyState.quests.filter((q) => q.cur >= q.target).length;
+    const villagerCount = this.world.vs.filter((v) => v.wk === 1).length;
+
     this.cb.onHud({
       run: this.run,
       pz: this.pz,
@@ -4879,12 +5097,22 @@ export class SkySectEngine {
       food: Math.floor(this.world.food),
       tools: this.world.tools,
       capR: this.world.capR,
-      popE: this.world.vs.length,
+      popE: this.sect.el_().length,
+      villagerCount,
       eliteCap: this.world.eliteCap,
       totalPopCap: this.world.totalPopCap,
       qCount: this.sect.q,
       pendingRecruits: this.sect.getPendingRecruitCount(),
       nextRecruitSec: this.sect.getNextRecruitRemainingSec(),
+      sectLv: sectBuffs.lv,
+      sectExp: sectBuffs.exp,
+      sectExpNeed: sectBuffs.need,
+      sectTitle: sectBuffs.title,
+      sectIcon: sectBuffs.icon,
+      sectColor: sectBuffs.color,
+      sectClaimable: this.sect.getSectClaimableCount(),
+      dailyDoneCount,
+      dailyTotalCount: dailyState.quests.length,
       labelMode: this.labelMode,
       camMode: this.camMode,
       viewIsl: this.sect.v,
