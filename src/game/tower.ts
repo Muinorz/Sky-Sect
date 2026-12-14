@@ -60,6 +60,8 @@ export interface MonsterPendingAttack {
   telegraphFxDone?: boolean;
 }
 
+export type DuelMatchTier = 'easy' | 'even' | 'hard';
+
 export interface TowerEnemySpec {
   id: string;
   slotIdx: number;
@@ -107,16 +109,28 @@ export interface TowerPartyMember {
   skCds: [number, number, number, number];
   shieldT: number;
   teamAtkBuffT: number;
+  guardT: number;
+  guardDur: number;
+  guardCd: number;
+  guardCdMax: number;
+  guardDeflectT: number;
+  dodgeT: number;
+  dodgeDur: number;
+  dodgeDir: number;
   dmgDealt: number;
   healDone: number;
   takenDmg: number;
   ko: boolean;
+  duelSlot: number;
+  duelEnemyId: string | null;
 }
 
 export interface TowerEnemyRuntime extends TowerEnemySpec {
   hp: number;
   atkTimer: number;
   respawnT: number;
+  duelVsIdx: number | null;
+  matchTier?: DuelMatchTier;
   shieldT?: number;
   pendingAtk?: MonsterPendingAttack | null;
   lastCombatT?: number;
@@ -168,8 +182,8 @@ export const MONSTER_GROUPS: Record<MonsterGroupId, MonsterGroupDef> = {
     hpMul: 1.05,
     atkMul: 1.1,
     defMul: 0.92,
-    atkInterval: 1.45,
-    moveSpd: 1.12,
+    atkInterval: 2.65,
+    moveSpd: 1.04,
     hoverY: 0,
     minionNames: ['หมาป่าคลั่งเมฆา', 'เสือเงาอสูร', 'วานรกรงเล็บเหล็ก'],
     eliteNames: ['ขุนพลเขี้ยวทมิฬ', 'จ้าวพยัคฆ์หมอก', 'ราชสีห์วายุ'],
@@ -178,8 +192,8 @@ export const MONSTER_GROUPS: Record<MonsterGroupId, MonsterGroupDef> = {
       kind: 'twin_claw',
       label: 'กรงเล็บคู่คลั่ง',
       icon: '🐾',
-      windupSec: 0.42,
-      postDelaySec: 0.28,
+      windupSec: 0.56,
+      postDelaySec: 0.75,
       dmgMul: 0.72,
       hits: 2,
       maxTargets: 1,
@@ -192,8 +206,8 @@ export const MONSTER_GROUPS: Record<MonsterGroupId, MonsterGroupDef> = {
       kind: 'pounce_bite',
       label: 'เขี้ยวกระโจนขย้ำ',
       icon: '💥',
-      windupSec: 0.68,
-      postDelaySec: 0.55,
+      windupSec: 0.85,
+      postDelaySec: 1.05,
       dmgMul: 1.48,
       hits: 1,
       maxTargets: 2,
@@ -212,8 +226,8 @@ export const MONSTER_GROUPS: Record<MonsterGroupId, MonsterGroupDef> = {
     hpMul: 1.72,
     atkMul: 1.16,
     defMul: 1.55,
-    atkInterval: 2.25,
-    moveSpd: 0.72,
+    atkInterval: 3.75,
+    moveSpd: 0.7,
     hoverY: 0,
     minionNames: ['หุ่นศิลาอักขระ', 'ยามหินหยกดำ', 'โกเลมแร่ฟ้า'],
     eliteNames: ['ยักษ์ศิลาพิทักษ์', 'ขุนเขามหาปราณ', 'องครักษ์หินโบราณ'],
@@ -222,8 +236,8 @@ export const MONSTER_GROUPS: Record<MonsterGroupId, MonsterGroupDef> = {
       kind: 'earth_smash',
       label: 'หมัดทุบปฐพี',
       icon: '🪨',
-      windupSec: 0.82,
-      postDelaySec: 0.48,
+      windupSec: 0.94,
+      postDelaySec: 0.95,
       dmgMul: 1.28,
       hits: 1,
       maxTargets: 2,
@@ -236,8 +250,8 @@ export const MONSTER_GROUPS: Record<MonsterGroupId, MonsterGroupDef> = {
       kind: 'stone_bastion',
       label: 'ธรณีสั่นสะเทือน',
       icon: '🛡️',
-      windupSec: 1.05,
-      postDelaySec: 0.68,
+      windupSec: 1.18,
+      postDelaySec: 1.35,
       dmgMul: 1.44,
       hits: 1,
       maxTargets: 4,
@@ -257,8 +271,8 @@ export const MONSTER_GROUPS: Record<MonsterGroupId, MonsterGroupDef> = {
     hpMul: 1.18,
     atkMul: 1.32,
     defMul: 0.96,
-    atkInterval: 1.85,
-    moveSpd: 0.96,
+    atkInterval: 3.15,
+    moveSpd: 0.92,
     hoverY: 0,
     minionNames: ['อสูรอัคคีคลั่ง', 'ภูตลาวาเดือด', 'นักรบเพลิงทมิฬ'],
     eliteNames: ['แม่ทัพไฟโลกันตร์', 'ขุนศึกเถ้าภูเขาไฟ', 'มารอัคคีผลาญ'],
@@ -267,8 +281,8 @@ export const MONSTER_GROUPS: Record<MonsterGroupId, MonsterGroupDef> = {
       kind: 'fire_cleave',
       label: 'คมเพลิงกวาดล้าง',
       icon: '🔥',
-      windupSec: 0.56,
-      postDelaySec: 0.36,
+      windupSec: 0.68,
+      postDelaySec: 0.85,
       dmgMul: 1.18,
       hits: 1,
       maxTargets: 2,
@@ -281,8 +295,8 @@ export const MONSTER_GROUPS: Record<MonsterGroupId, MonsterGroupDef> = {
       kind: 'magma_nova',
       label: 'ลาวาปะทุผลาญฟ้า',
       icon: '🌋',
-      windupSec: 0.9,
-      postDelaySec: 0.62,
+      windupSec: 1.04,
+      postDelaySec: 1.2,
       dmgMul: 1.56,
       hits: 1,
       maxTargets: 4,
@@ -301,8 +315,8 @@ export const MONSTER_GROUPS: Record<MonsterGroupId, MonsterGroupDef> = {
     hpMul: 1.16,
     atkMul: 1.15,
     defMul: 1.02,
-    atkInterval: 1.72,
-    moveSpd: 0.92,
+    atkInterval: 3.05,
+    moveSpd: 0.88,
     hoverY: 0.2,
     minionNames: ['วิญญาณหมอกลวง', 'ภูตเคียวเงา', 'ปีศาจอาคมทมิฬ'],
     eliteNames: ['จอมเวทวิญญาณร้าย', 'ผู้คุมดวงจิตนิรันดร์', 'เงามัจจุราช'],
@@ -311,8 +325,8 @@ export const MONSTER_GROUPS: Record<MonsterGroupId, MonsterGroupDef> = {
       kind: 'shadow_bolt',
       label: 'ศรวิญญาณทมิฬ',
       icon: '🔮',
-      windupSec: 0.5,
-      postDelaySec: 0.34,
+      windupSec: 0.62,
+      postDelaySec: 0.82,
       dmgMul: 1.08,
       hits: 1,
       maxTargets: 1,
@@ -326,8 +340,8 @@ export const MONSTER_GROUPS: Record<MonsterGroupId, MonsterGroupDef> = {
       kind: 'soul_siphon',
       label: 'วงเวทกลืนวิญญาณ',
       icon: '🌀',
-      windupSec: 0.84,
-      postDelaySec: 0.56,
+      windupSec: 0.96,
+      postDelaySec: 1.15,
       dmgMul: 1.24,
       hits: 1,
       maxTargets: 3,
@@ -347,8 +361,8 @@ export const MONSTER_GROUPS: Record<MonsterGroupId, MonsterGroupDef> = {
     hpMul: 1.12,
     atkMul: 1.18,
     defMul: 0.98,
-    atkInterval: 1.62,
-    moveSpd: 1.08,
+    atkInterval: 2.85,
+    moveSpd: 1.02,
     hoverY: 0.1,
     minionNames: ['เหยี่ยววายุคลั่ง', 'ปักษาเขี้ยวคม', 'อสูรปีกมรกต'],
     eliteNames: ['ขุนพลครุฑพายุ', 'เจ้าเวหาวายุคม', 'ปักษาสวรรค์ทมิฬ'],
@@ -357,8 +371,8 @@ export const MONSTER_GROUPS: Record<MonsterGroupId, MonsterGroupDef> = {
       kind: 'gale_wing',
       label: 'คมปีกวายุตัด',
       icon: '🌪️',
-      windupSec: 0.46,
-      postDelaySec: 0.3,
+      windupSec: 0.58,
+      postDelaySec: 0.78,
       dmgMul: 1.12,
       hits: 1,
       maxTargets: 2,
@@ -371,8 +385,8 @@ export const MONSTER_GROUPS: Record<MonsterGroupId, MonsterGroupDef> = {
       kind: 'tempest_dive',
       label: 'พายุโฉบเวหา',
       icon: '⚡',
-      windupSec: 0.76,
-      postDelaySec: 0.52,
+      windupSec: 0.9,
+      postDelaySec: 1.1,
       dmgMul: 1.42,
       hits: 1,
       maxTargets: 3,
@@ -391,8 +405,8 @@ export const MONSTER_GROUPS: Record<MonsterGroupId, MonsterGroupDef> = {
     hpMul: 1.52,
     atkMul: 1.28,
     defMul: 1.32,
-    atkInterval: 1.98,
-    moveSpd: 0.88,
+    atkInterval: 3.45,
+    moveSpd: 0.84,
     hoverY: 0.08,
     minionNames: ['นาคาเกราะผลึก', 'ลูกมังกรดารา', 'อสูรเกล็ดทอง'],
     eliteNames: ['มังกรศึกเกราะม่วง', 'ขุนพลมังกรคำราม', 'องครักษ์มังกรฟ้า'],
@@ -401,8 +415,8 @@ export const MONSTER_GROUPS: Record<MonsterGroupId, MonsterGroupDef> = {
       kind: 'tail_sweep',
       label: 'หางมังกรกวาดฟ้า',
       icon: '🐉',
-      windupSec: 0.62,
-      postDelaySec: 0.42,
+      windupSec: 0.74,
+      postDelaySec: 0.92,
       dmgMul: 1.24,
       hits: 1,
       maxTargets: 3,
@@ -415,8 +429,8 @@ export const MONSTER_GROUPS: Record<MonsterGroupId, MonsterGroupDef> = {
       kind: 'dragon_breath',
       label: 'ลมหายใจมังกรบรรพกาล',
       icon: '☄️',
-      windupSec: 0.98,
-      postDelaySec: 0.68,
+      windupSec: 1.12,
+      postDelaySec: 1.3,
       dmgMul: 1.62,
       hits: 1,
       maxTargets: 5,
@@ -525,7 +539,7 @@ export function getTowerSectBonus(bestMilestone: number): {
 }
 
 export function pickEternalSlotGroup(slotIdx: number, seed: number, avoidGroups?: MonsterGroupId[]): MonsterGroupId {
-  const offset = (Math.floor(seed / 4) * 3 + slotIdx * 2 + seed) % MONSTER_GROUP_ORDER.length;
+  const offset = (Math.floor(Math.random() * MONSTER_GROUP_ORDER.length) + slotIdx * 2 + seed) % MONSTER_GROUP_ORDER.length;
   for (let attempt = 0; attempt < MONSTER_GROUP_ORDER.length; attempt++) {
     const candidate = MONSTER_GROUP_ORDER[(offset + attempt) % MONSTER_GROUP_ORDER.length];
     if (!avoidGroups || !avoidGroups.includes(candidate)) return candidate;
@@ -533,45 +547,80 @@ export function pickEternalSlotGroup(slotIdx: number, seed: number, avoidGroups?
   return MONSTER_GROUP_ORDER[offset];
 }
 
+export interface CreateEternalEnemyOptions {
+  duelVsIdx?: number | null;
+  matchNearLv?: number;
+  forcedMatchTier?: DuelMatchTier;
+}
+
 export function createEternalEnemy(
   slotIdx: number,
   baseLvInput: number,
   seed: number,
-  avoidGroups?: MonsterGroupId[]
+  avoidGroups?: MonsterGroupId[],
+  opts?: CreateEternalEnemyOptions
 ): TowerEnemyRuntime {
-  const baseLv = Math.max(1, Math.floor(baseLvInput || 1));
-  const isBoss = slotIdx === 3 && seed % 3 === 0;
-  const isElite = !isBoss && (slotIdx === 3 || (slotIdx === 2 && baseLv >= 2));
+  const refLv = Math.max(1, Math.floor(opts?.matchNearLv ?? baseLvInput ?? 1));
+  const roll = Math.random();
+  const matchTier: DuelMatchTier =
+    opts?.forcedMatchTier ?? (roll < 0.34 ? 'easy' : roll < 0.76 ? 'even' : 'hard');
 
-  // Slot-based level spread so weak and mighty high-level monsters roam together
-  const lvOffset = isBoss ? Math.max(3, Math.round(baseLv * 0.22)) : isElite ? 2 : slotIdx === 0 ? -1 : 0;
-  const lv = Math.max(1, baseLv + lvOffset);
+  let isBoss = false;
+  let isElite = false;
+  let lv = refLv;
+
+  if (opts?.matchNearLv != null) {
+    // Tight level band near the duelist: easy (-2..-1), even (0..+1), hard (+1..+3)
+    if (matchTier === 'easy') {
+      const drop = refLv >= 3 ? (Math.random() < 0.5 ? 2 : 1) : refLv >= 2 ? 1 : 0;
+      lv = Math.max(1, refLv - drop);
+    } else if (matchTier === 'even') {
+      lv = Math.max(1, refLv + (Math.random() < 0.58 ? 0 : 1));
+      isElite = refLv >= 5 && Math.random() < 0.18;
+    } else {
+      const boost = 1 + Math.floor(Math.random() * 3); // +1 .. +3 max
+      lv = Math.max(1, refLv + boost);
+      isBoss = refLv >= 3 && Math.random() < 0.3;
+      isElite = !isBoss;
+    }
+  } else {
+    // Roaming idle patrol monsters varied softly around sect average level
+    const idleSpread = [-1, 0, 0, 1, 2][slotIdx % 5] ?? 0;
+    lv = Math.max(1, refLv + idleSpread);
+    isBoss = slotIdx === 4 && seed % 3 === 0 && refLv >= 3;
+    isElite = !isBoss && (slotIdx === 3 || slotIdx === 4);
+  }
 
   const groupId = pickEternalSlotGroup(slotIdx, seed, avoidGroups);
   const group = MONSTER_GROUPS[groupId];
   const tierInfo = getMonsterPowerTier(lv);
 
-  // Steep level growth + very chunky HP ("เลือดเยอะๆเลย" & "ถ้ามอนเวลเยอะก็ให้เพิ่มพลังขึ้น")
-  const hpGrowth = (1 + (lv - 1) * 0.45) * Math.pow(1.062, Math.min(75, lv - 1)) * (1 + lv * 0.014);
-  const atkGrowth = (1 + (lv - 1) * 0.25) * Math.pow(1.038, Math.min(75, lv - 1));
-  const rankHpMul = isBoss ? 3.5 : isElite ? 1.85 : 1;
-  const rankAtkMul = isBoss ? 1.48 : isElite ? 1.24 : 1;
-  const rankDefMul = isBoss ? 1.38 : isElite ? 1.18 : 1;
+  // Tuned for 1-on-1 duels: easy is manageable, even is close, hard/boss is genuinely dangerous
+  const hpGrowth = (1 + (lv - 1) * 0.28) * Math.pow(1.045, Math.min(75, lv - 1)) * (1 + lv * 0.008);
+  const atkGrowth = (1 + (lv - 1) * 0.26) * Math.pow(1.03, Math.min(75, lv - 1));
+  const rankHpMul = isBoss ? 2.1 : isElite ? 1.45 : 1;
+  const rankAtkMul = isBoss ? 1.32 : isElite ? 1.18 : 1;
+  const rankDefMul = isBoss ? 1.24 : isElite ? 1.12 : 1;
 
-  const maxHp = Math.max(260, Math.round(350 * hpGrowth * rankHpMul * group.hpMul * tierInfo.hpMul));
-  const atk = Math.max(5, Math.round(6.4 * atkGrowth * rankAtkMul * group.atkMul * tierInfo.atkMul));
-  const def = Math.max(2, Math.round((2.2 + lv * 1.18) * rankDefMul * group.defMul * tierInfo.defMul));
+  const tierMatchHpMul = matchTier === 'easy' ? 0.78 : matchTier === 'hard' ? 1.12 : 1.0;
+  const tierMatchAtkMul = matchTier === 'easy' ? 0.78 : matchTier === 'hard' ? 1.15 : 1.0;
+  const tierMatchDefMul = matchTier === 'easy' ? 0.84 : matchTier === 'hard' ? 1.08 : 1.0;
 
+  const maxHp = Math.max(52, Math.round(78 * hpGrowth * rankHpMul * group.hpMul * tierInfo.hpMul * tierMatchHpMul));
+  const atk = Math.max(4, Math.round(5.6 * atkGrowth * rankAtkMul * group.atkMul * tierInfo.atkMul * tierMatchAtkMul));
+  const def = Math.max(1, Math.round((1.4 + lv * 0.92) * rankDefMul * group.defMul * tierInfo.defMul * tierMatchDefMul));
+
+  const randIdx = Math.floor(Math.random() * 99) + seed + slotIdx;
   const baseName = isBoss
-    ? group.bossNames[seed % group.bossNames.length]
+    ? group.bossNames[randIdx % group.bossNames.length]
     : isElite
-    ? group.eliteNames[(seed + slotIdx) % group.eliteNames.length]
-    : group.minionNames[(seed + slotIdx) % group.minionNames.length];
+    ? group.eliteNames[randIdx % group.eliteNames.length]
+    : group.minionNames[randIdx % group.minionNames.length];
   const name = tierInfo.title ? `${baseName} [${tierInfo.title}]` : baseName;
 
   const atkInterval = Math.max(
-    1.15,
-    group.atkInterval * (isBoss ? 0.92 : isElite ? 0.96 : 1) * (1 - Math.min(0.18, lv * 0.0025))
+    2.1,
+    group.atkInterval * (isBoss ? 0.94 : isElite ? 0.97 : 1) * (1 - Math.min(0.12, lv * 0.0018))
   );
 
   return {
@@ -595,8 +644,10 @@ export function createEternalEnemy(
     moveSpd: group.moveSpd,
     hoverY: group.hoverY,
     heavyChance: Math.min(0.75, tierInfo.heavyChance + (isBoss ? 0.16 : isElite ? 0.08 : 0)),
-    atkTimer: 0.8 + slotIdx * 0.25,
+    atkTimer: 1.35 + Math.random() * 0.65,
     respawnT: 0,
+    duelVsIdx: opts?.duelVsIdx ?? null,
+    matchTier,
     shieldT: 0,
     pendingAtk: null,
     color: group.color,

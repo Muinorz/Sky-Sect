@@ -251,6 +251,16 @@ export interface FollowedActorHud {
     cdMax: number;
     hitsPerSec: number;
   };
+  guardSkill?: {
+    icon: string;
+    name: string;
+    desc: string;
+    dodgeChance: number;
+    guardDur: number;
+    activeRem: number;
+    cdRem: number;
+    cdMax: number;
+  };
   skills?: FollowedSkillCd[];
 }
 
@@ -3757,7 +3767,24 @@ export class SkySectEngine {
     const zoomR = this.getZoomOutRatio();
     const lblScale = this.getUiLabelScale();
 
-    // Detect hovered actor (Sect, Raid, or overhead nameplate) for on-demand details & pointer cursor
+    const viewIsland = this.sect.v;
+    const isViewingSect = viewIsland === 0;
+    const isViewingMonster = viewIsland === 1;
+    const isViewingTower = viewIsland === 2;
+    let focusMonsterZone = -1;
+    if (isViewingMonster) {
+      let bestD = 9.5;
+      for (let zi = 0; zi < this.sect.IS.length; zi++) {
+        const ip = this.sect.IS[zi].p;
+        const d = Math.hypot(this.panX - ip[0], this.panZ - ip[2]);
+        if (d < bestD) {
+          bestD = d;
+          focusMonsterZone = zi;
+        }
+      }
+    }
+
+    // Detect hovered actor (only on the currently viewed island) for on-demand details & pointer cursor
     let hoveredKey = '';
     if (this.run && this.hoverActive) {
       if (this.canvasRect.width <= 0) {
@@ -3773,7 +3800,7 @@ export class SkySectEngine {
       const lx = hx - rect.left;
       const ly = hy - rect.top;
       let bestDist = 32;
-      if (this.sect.MA.grp.visible) {
+      if (isViewingSect && this.sect.MA.grp.visible) {
         const mp = this.sect.MA.grp.position;
         this._proj.set(mp.x, mp.y + 0.04, mp.z).project(this.cam);
         this._proj2.set(mp.x, mp.y + 1.08, mp.z).project(this.cam);
@@ -3789,14 +3816,17 @@ export class SkySectEngine {
           }
         }
       }
+      const tpHover = this.sect.towerPagoda?.position;
       for (let i = 0; i < this.world.vs.length; i++) {
         const v = this.world.vs[i];
-        const onTowerJumpVis = !!(v.hold && (v.towerJumpRet || v.towerJumpIn)) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
-        const onSectVis = !onTowerJumpVis && (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid') || !!v.towerOnSect) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
-        const onRaidVis = !onTowerJumpVis && !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
-        const onTowerVis = !onTowerJumpVis && !!(v.hold && !v.towerOnSect && v.sx?.st === 'tower');
-        if (!onTowerJumpVis && !onSectVis && !onRaidVis && !onTowerVis) continue;
         const p = v.av2?.grp.visible ? v.av2.grp.position : v.av2?.lod?.visible ? v.av2.lod.position : v.m.position;
+        const dArenaH = tpHover ? Math.hypot(p.x - tpHover[0], p.z - tpHover[2]) : 99;
+        const rawTowerJumpVis = !!(v.hold && (v.towerJumpRet || v.towerJumpIn)) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+        const onTowerJumpVis = rawTowerJumpVis && (isViewingTower ? dArenaH <= 7.8 : isViewingSect && dArenaH > 6.5);
+        const onSectVis = isViewingSect && !rawTowerJumpVis && (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid') || !!v.towerOnSect) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+        const onRaidVis = isViewingMonster && !rawTowerJumpVis && !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
+        const onTowerVis = isViewingTower && !rawTowerJumpVis && !!(v.hold && !v.towerOnSect && v.sx?.st === 'tower');
+        if (!onTowerJumpVis && !onSectVis && !onRaidVis && !onTowerVis) continue;
         this._proj.set(p.x, p.y + 0.04, p.z).project(this.cam);
         this._proj2.set(p.x, p.y + 1.05, p.z).project(this.cam);
         if (this._proj.z < -1 || this._proj.z > 1) continue;
@@ -3831,8 +3861,8 @@ export class SkySectEngine {
     }
     this.lastLabelHits.length = 0;
 
-    // Hall Banner & Selected Building Popup
-    let showHall = this.run && this.sect.v !== 1 && this.sect.hall.visible && this.selectedBuilding?.key !== 'hall' && this.labelMode !== 'off' && zoomR < 1.56;
+    // Hall Banner & Selected Building Popup (hidden when viewing another island)
+    let showHall = this.run && isViewingSect && this.sect.hall.visible && this.selectedBuilding?.key !== 'hall' && this.labelMode !== 'off' && zoomR < 1.56;
     if (showHall) {
       this._proj.set(this.world.BX, 1.66, this.world.BZ).project(this.cam);
       const sx = (this._proj.x + 1) * 0.5 * vw;
@@ -3932,8 +3962,8 @@ export class SkySectEngine {
 
       const sbMatchesZone =
         sb.bossZoneIdx != null || sb.minionInfo != null
-          ? this.sect.v === 1
-          : this.sect.v !== 1;
+          ? isViewingMonster
+          : isViewingSect;
       if (this.selectedBuilding && sbMatchesZone) {
         this._proj.set(sb.x, sb.y, sb.z).project(this.cam);
         const sx = (this._proj.x + 1) * 0.5 * vw;
@@ -3971,7 +4001,7 @@ export class SkySectEngine {
     }
 
     // Active 3D construction progress badge above scaffold on Sect Island
-    const activeBuild = this.run && this.sect.v !== 1 && this.labelMode !== 'off' && zoomR < 1.52 ? this.world.getActiveBuildProgress() : null;
+    const activeBuild = this.run && isViewingSect && this.labelMode !== 'off' && zoomR < 1.52 ? this.world.getActiveBuildProgress() : null;
     let showBuildJob = false;
     if (activeBuild) {
       this._proj.set(activeBuild.x, 1.14, activeBuild.z).project(this.cam);
@@ -4080,8 +4110,8 @@ export class SkySectEngine {
         return st;
       };
 
-      // 1. Collect Elder Master label candidate on Sect Island (no power/CP shown)
-      if (this.sect.v !== 1 && this.sect.MA.grp.visible) {
+      // 1. Collect Elder Master label candidate on Sect Island (hidden when viewing other islands)
+      if (isViewingSect && this.sect.MA.grp.visible) {
         const isHovered = hoveredKey === 'master';
         if (isHovered || showActorLabels) {
           const mp = this.sect.MA.grp.position;
@@ -4117,16 +4147,21 @@ export class SkySectEngine {
         }
       }
 
-      // 2. Collect Sect (v!==1), Raid Island (v===1), and Eternal Arena (v!==1) Disciples
+      // 2. Collect Sect (v===0), Raid Island (v===1), and Eternal Arena (v===2) Disciples strictly per active island
       const vs = this.world.vs;
+      const tpLbl = this.sect.towerPagoda?.position;
       for (let i = 0; i < vs.length; i++) {
         const v = vs[i];
-        const onTowerJump = this.sect.v !== 1 && !!(v.hold && (v.towerJumpRet || v.towerJumpIn)) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
-        const onSect = this.sect.v !== 1 && !onTowerJump && (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid') || !!v.towerOnSect) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
-        const onRaid = this.sect.v === 1 && !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
-        const onTower = this.sect.v !== 1 && !onTowerJump && !!(v.hold && !v.towerOnSect && v.sx?.st === 'tower');
-        if (!onTowerJump && !onSect && !onRaid && !onTower) continue;
         const p = v.av2?.grp.visible ? v.av2.grp.position : v.av2?.lod?.visible ? v.av2.lod.position : v.m.position;
+        const dArenaLbl = tpLbl ? Math.hypot(p.x - tpLbl[0], p.z - tpLbl[2]) : 99;
+        const rawTowerJump = !!(v.hold && (v.towerJumpRet || v.towerJumpIn)) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+        const onTowerJump = rawTowerJump && (isViewingTower ? dArenaLbl <= 7.8 : isViewingSect && dArenaLbl > 6.5);
+        const onSect = isViewingSect && !rawTowerJump && (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid') || !!v.towerOnSect) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+        const raidIslIdx = v.sx?.isl != null && v.sx.isl >= 0 ? v.sx.isl : v.retWarp?.isl ?? v.riftExit?.isl ?? -1;
+        const matchMonsterPlateau = focusMonsterZone < 0 || raidIslIdx < 0 || raidIslIdx === focusMonsterZone;
+        const onRaid = isViewingMonster && matchMonsterPlateau && !rawTowerJump && !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
+        const onTower = isViewingTower && !rawTowerJump && !!(v.hold && !v.towerOnSect && v.sx?.st === 'tower');
+        if (!onTowerJump && !onSect && !onRaid && !onTower) continue;
         const actorKey = `v_${i}`;
         const isHovered = hoveredKey === actorKey;
         const isFollowed = followedKey === actorKey;
@@ -4323,14 +4358,15 @@ export class SkySectEngine {
         });
       }
 
-      // 3. Monster & Boss overhead labels (ONLY when viewing Monster Islands v===1)
+      // 3. Monster & Boss overhead labels (ONLY when viewing Monster Islands v===1, and matching focused plateau)
       let hpUsed = 0;
-      const showMobLabels = this.sect.v === 1 && mode !== 'off' && zoomR <= 0.95;
+      const showMobLabels = isViewingMonster && mode !== 'off' && zoomR <= 0.95;
       if (showMobLabels) {
         const mobScale = lblScale;
         for (const b of this.sect.bms) {
           if (!b.visible) continue;
           const zi = b.userData.i as number;
+          if (focusMonsterZone >= 0 && zi !== focusMonsterZone) continue;
           const hp = this.sect.bossHP[zi]?.[b.userData.k]?.hp ?? 0;
           if (hp <= 0) continue;
           const maxHp = Math.max(1, (this.sect.IS[zi]?.hp || 1) * (this.sect.st.m[zi] || 1));
@@ -4377,6 +4413,7 @@ export class SkySectEngine {
         for (const m of this.sect.mnm) {
           if (!m.visible) continue;
           const zi = m.userData.i as number;
+          if (focusMonsterZone >= 0 && zi !== focusMonsterZone) continue;
           const k = m.userData.k as number;
           const mnState = this.sect.MN[zi]?.[k];
           const hp = mnState?.hp ?? 0;
@@ -4436,10 +4473,10 @@ export class SkySectEngine {
         }
       }
 
-      // 3b. Eternal Island ruined square-arena enemies (visible alongside Sect Island when v!==1)
+      // 3b. Eternal Island ruined square-arena enemies (ONLY shown when viewing Eternal Island v===2)
       const twRun = this.sect.towerRun;
       if (
-        this.sect.v !== 1 &&
+        isViewingTower &&
         mode !== 'off' &&
         zoomR <= 1.35 &&
         this.sect.towerArenaEnemies.length > 0
@@ -4462,6 +4499,14 @@ export class SkySectEngine {
             (ev.isBoss ? 1.15 : ev.isElite ? 0.88 : 0.76) * (1 + (rt.scaleBonus || 0) * 0.7);
           const pct = `${Math.max(1, Math.min(100, (rt.hp / Math.max(1, rt.maxHp)) * 100)).toFixed(1)}%`;
           const statusPrefix = rt.pendingAtk ? `${rt.pendingAtk.spec.icon} ` : (rt.shieldT || 0) > 0 ? '🛡️ ' : '';
+          const tierLabel =
+            rt.duelVsIdx != null
+              ? rt.matchTier === 'hard'
+                ? ' [โหด]'
+                : rt.matchTier === 'easy'
+                ? ' [พอสู้ได้]'
+                : ' [สูสี]'
+              : '';
           hpUsed = this.setPooledHpBar(
             hpUsed,
             ev.x,
@@ -4469,7 +4514,7 @@ export class SkySectEngine {
             ev.z,
             `Lv.${rt.lv}`,
             rt.icon,
-            `${statusPrefix}${rt.name}`,
+            `${statusPrefix}${rt.name}${tierLabel}`,
             pct,
             rt.maxHp,
             ev.isBoss,
@@ -4961,6 +5006,11 @@ export class SkySectEngine {
             });
             const healRemSec =
               d.st === 'heal' && !d.ko ? this.sect.getHealRemainingSec(v) : null;
+            const defProf = this.sect.getDiscipleDefenseProfile(d);
+            const guardActiveRem = Math.max(0, v.guardT || 0);
+            const guardCdRem = Math.max(0, v.guardCd || 0);
+            const guardCdMax = v.guardCdMax || defProf.guardCd;
+            const guardDur = v.guardDur || defProf.guardDur;
             followedActorHud = {
               kind: 'disciple',
               vsIdx: this.followedActor.vsIdx,
@@ -5003,6 +5053,16 @@ export class SkySectEngine {
                 cdRem: basicCdRem,
                 cdMax: basicCdMax,
                 hitsPerSec: atkSpd.hitsPerSec,
+              },
+              guardSkill: {
+                icon: '🛡️',
+                name: 'ตั้งรับปราณคุ้มกาย & หลบพริ้ว',
+                desc: `ตั้งท่าป้องกันค้าง ${guardDur.toFixed(1)} วิ เมื่อถูกโจมตีขณะป้องกันจะปัดป้องได้ทันทีโดยไม่เสียเลือด และมีโอกาสหลบพริ้วธรรมชาติ ${Math.round(defProf.dodgeChance * 100)}% ตามความเร็วและสาย`,
+                dodgeChance: defProf.dodgeChance,
+                guardDur,
+                activeRem: guardActiveRem,
+                cdRem: guardCdRem,
+                cdMax: guardCdMax,
               },
               skills,
             };

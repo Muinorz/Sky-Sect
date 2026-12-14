@@ -319,6 +319,15 @@ export interface AvatarRig {
   jumpCd?: number;
   hurtT?: number;
   towerWt?: number;
+  guardT?: number;
+  guardDur?: number;
+  guardCd?: number;
+  guardCdMax?: number;
+  guardDeflectT?: number;
+  guardFxCd?: number;
+  dodgeT?: number;
+  dodgeDur?: number;
+  dodgeDir?: number;
 }
 
 export type WorkerSpecialtyId = 'novice' | 'farm' | 'build' | 'wood' | 'mine';
@@ -439,6 +448,10 @@ export interface VillagerEntity {
   skCds?: [number, number, number, number];
   shieldT?: number;
   teamAtkBuffT?: number;
+  guardT?: number;
+  guardDur?: number;
+  guardCd?: number;
+  guardCdMax?: number;
   av2?: AvatarRig;
   ob?: THREE.Object3D | null;
   au_?: THREE.Group | null;

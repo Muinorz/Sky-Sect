@@ -38,6 +38,16 @@ export function setMaxAnisotropy(val: number): void {
   });
 }
 
+export function registerProceduralTexture(tex: THREE.CanvasTexture, isColor = true): THREE.CanvasTexture {
+  tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  clonedMaps.add(tex);
+  return tex;
+}
+
 export function restoreMaterialsAfterContextLoss(): void {
   texCache.forEach(({ map }) => {
     map.anisotropy = maxAnisotropy;

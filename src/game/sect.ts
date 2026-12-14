@@ -287,6 +287,15 @@ export class SectSystem {
     hurtT: number;
     isSkill: boolean;
     targetId?: string;
+    guardT: number;
+    guardDur: number;
+    guardCd: number;
+    guardCdMax: number;
+    guardDeflectT: number;
+    guardFxCd: number;
+    dodgeT: number;
+    dodgeDur: number;
+    dodgeDir: number;
   }[] = [];
   public towerArenaEnemies: {
     id: string;
@@ -500,6 +509,7 @@ export class SectSystem {
     this.st.tower = {
       ...defaultTowerState(),
       ...(this.st.tower || {}),
+      autoClimb: true,
       squadIndices: Array.isArray(this.st.tower?.squadIndices)
         ? this.st.tower!.squadIndices.filter((n) => Number.isInteger(n) && n >= 0)
         : [],
@@ -2419,8 +2429,16 @@ export class SectSystem {
     } else if (d.st === 'tower') {
       const vsIdx = this.world.vs.indexOf(v);
       const pv = this.towerArenaParties.find((x) => x.vsIdx === vsIdx);
-      if (pv && pv.jumpT > 0) {
+      const pm = this.towerRun.party.find((m) => m.vsIdx === vsIdx);
+      const duelOpp = pm?.duelEnemyId ? this.towerRun.enemies.find((e) => e.id === pm.duelEnemyId) : undefined;
+      if (pv && pv.dodgeT > 0) {
+        activity = '💨 หลบพริ้วหลีกการโจมตี!';
+      } else if (pv && pv.guardT > 0) {
+        activity = '🛡️ กำลังตั้งท่าป้องกันค้าง';
+      } else if (pv && pv.jumpT > 0) {
         activity = 'กำลังใช้วิชาตัวเบา';
+      } else if (duelOpp && duelOpp.hp <= 0) {
+        activity = `⏳ ชนะแล้ว! รอสุ่มคู่ดวน (${Math.max(1, Math.ceil(duelOpp.respawnT || 0))}วิ)`;
       } else if (v.atkMove && v.atkMove.t > 0) {
         const tag = v.atkMove.isCharging
           ? '⏳ กำลังชาร์จ'
@@ -2440,9 +2458,11 @@ export class SectSystem {
       } else if (v.av2?.towerWt || v.av2?.wt) {
         activity = 'กำลังโคจรลมปราณ';
       } else if (pv && pv.readyT > 0) {
-        activity = 'กำลังตั้งท่าเตรียมโจมตี';
+        activity = 'กำลังตั้งท่าเตรียมดวน 1-1';
+      } else if (duelOpp) {
+        activity = `⚔️ ดวน 1-1 กับ ${duelOpp.name} (Lv.${duelOpp.lv})`;
       } else {
-        activity = '⚔️ กำลังสู้ศึกเกาะนิรันดร์';
+        activity = '⚔️ รอคู่ดวนเกาะนิรันดร์';
       }
     }
     else if (d.ceremony && v === this.ceremonyActiveV) {
@@ -2454,6 +2474,8 @@ export class SectSystem {
     else if (d.as) activity = d.as.ph === 0 ? 'กำลังเดินสู่สุสาน' : d.as.ph === 1 ? 'กำลังประสานมือจุติ' : 'กำลังขึ้นสู่สุสานเซียน';
     else if (d.st === 'raid' && v.hold) {
       if (v.rsT && this.frTime - v.rsT.k < 0.35) activity = 'กำลังวิ่งช่วยสหาย';
+      else if ((v.av2?.dodgeT || 0) > 0) activity = '💨 หลบพริ้วหลีกการโจมตี!';
+      else if ((v.av2?.guardT || 0) > 0) activity = '🛡️ กำลังตั้งท่าป้องกันค้าง';
       else if (v.av2?.lp) activity = 'กำลังใช้วิชาตัวเบา';
       else if (v.atkMove && v.atkMove.t > 0) {
         const tag = v.atkMove.isCharging
@@ -2698,6 +2720,8 @@ export class SectSystem {
     else if (isAtk && v.atkMove?.skillSlot && v.atkMove.skillSlot !== 'passive') popKey = `sk_${v.atkMove.name}`;
     else if (d.st === 'raid') {
       if (v.rsT && this.frTime - v.rsT.k < 0.35) popKey = 'raid_help';
+      else if ((v.av2?.dodgeT || 0) > 0) popKey = 'raid_dodge';
+      else if ((v.av2?.guardT || 0) > 0) popKey = 'raid_guard';
       else if (v.av2?.lp) popKey = 'raid_leap';
       else if (v.av2?.mvg) popKey = d.fm ? 'raid_go_m' : 'raid_go_b';
       else if (v.av2?.wt) popKey = 'raid_med';
@@ -2705,7 +2729,9 @@ export class SectSystem {
     } else if (d.st === 'tower') {
       const vsIdx = this.world.vs.indexOf(v);
       const pv = this.towerArenaParties.find((x) => x.vsIdx === vsIdx);
-      if (pv && pv.jumpT > 0) popKey = 'tower_leap';
+      if (pv && pv.dodgeT > 0) popKey = 'tower_dodge';
+      else if (pv && pv.guardT > 0) popKey = 'tower_guard';
+      else if (pv && pv.jumpT > 0) popKey = 'tower_leap';
       else popKey = 'tower_fight';
     } else if (d.st === 'heal') popKey = v._mv ? 'heal_go' : 'heal_do';
     else if (v.job) popKey = v._mv ? 'job_go' : 'job_do';
@@ -2773,6 +2799,24 @@ export class SectSystem {
         remSec: Math.max(0, total - jr.t),
         label: 'กระโดดข้ามเกาะกลับสำนัก',
         color: '#7ce2ff',
+      };
+    } else if (d.st === 'raid' && (v.av2?.guardT || 0) > 0) {
+      const dur = Math.max(0.1, v.av2?.guardDur || 2.5);
+      const rem = Math.max(0, v.av2?.guardT || 0);
+      progress = {
+        pct: Math.round(Math.max(0, Math.min(1, rem / dur)) * 100),
+        remSec: rem,
+        label: '🛡️ ตั้งท่าป้องกัน',
+        color: '#6ce8ff',
+      };
+    } else if (d.st === 'tower' && !v.towerOnSect && !v.towerJumpIn && !v.towerJumpRet && (v.guardT || 0) > 0) {
+      const dur = Math.max(0.1, v.guardDur || 2.5);
+      const rem = Math.max(0, v.guardT || 0);
+      progress = {
+        pct: Math.round(Math.max(0, Math.min(1, rem / dur)) * 100),
+        remSec: rem,
+        label: '🛡️ ตั้งท่าป้องกัน',
+        color: '#6ce8ff',
       };
     } else if (d.ceremony && d.ceremony.phase === 'ritual') {
       const total = Math.max(1, d.ceremony.totalSec);
@@ -4826,6 +4870,145 @@ export class SectSystem {
       o.ln = 0.06;
       o.y = -0.015 + br * 0.01;
     }
+  }
+
+  public getDiscipleDefenseProfile(d: DiscipleData): { dodgeChance: number; guardDur: number; guardCd: number } {
+    const spd = effStats(d)[3];
+    const animGroup = getWeaponAnimGroup(d);
+    const isShieldTank = d.ln === 1 || animGroup === 'shield';
+    const lnDodge = d.ln === 0 ? 0.06 : d.ln === 4 ? 0.03 : d.ln === 3 ? 0.02 : 0;
+    const dodgeChance = Math.max(0.08, Math.min(0.32, 0.08 + Math.min(0.18, spd * 0.0022) + lnDodge));
+    const guardDur = isShieldTank ? 2.9 : 2.5;
+    const guardCd = isShieldTank ? 7.5 : Math.max(7.2, 9.0 - Math.min(1.6, spd * 0.014));
+    return { dodgeChance, guardDur, guardCd };
+  }
+
+  /**
+   * Heroic sustained defensive guard stance held continuously while guardT > 0.
+   * Adapts to weapon animGroup (Shield Vanguard Wall, Cross-Blade Parry, Arcane Qi Ward, Tactical Brace)
+   * and triggers a crisp recoil deflect flare when blocking an incoming enemy strike.
+   */
+  private defenseGuardPose(
+    animGroup: WeaponAnimGroup,
+    guardU: number,
+    br: number,
+    time: number,
+    o: any,
+    ln = -1,
+    deflectT = 0
+  ): void {
+    const ss = (t: number) => {
+      const c = Math.max(0, Math.min(1, t));
+      return c * c * (3 - 2 * c);
+    };
+    const enter = ss(guardU / 0.14);
+    const breathe = Math.sin(time * 5.2) * 0.022 + br * 0.012;
+    const df = deflectT > 0 ? Math.sin(Math.min(1, deflectT / 0.28) * Math.PI) : 0;
+
+    o.ay0 = o.ay0 ?? 0;
+    o.ay1 = o.ay1 ?? 0;
+    o.swy = o.swy ?? 0;
+    o.swz = o.swz ?? 0;
+
+    if (animGroup === 'shield') {
+      // สายกายา / โล่: ท่าตั้งกำแพงโล่ปราการเหล็ก (ปักหลักต่ำ เอนตัวซ่อนหลังโล่ มือซ้ายประคองหลังโล่)
+      o.lx = lerp(o.lx, -0.46, enter);
+      o.rx = lerp(o.rx, 0.48, enter);
+      o.y = lerp(o.y, -0.105 + breathe * 0.35, enter) - df * 0.03;
+      o.tw = lerp(o.tw, 0.42, enter) - df * 0.26;
+      o.ln = lerp(o.ln, 0.14, enter) - df * 0.22;
+      o.a1 = lerp(o.a1, -1.48 + breathe * 0.8, enter) - df * 0.24;
+      o.az1 = lerp(o.az1, -0.62, enter) + df * 0.28;
+      o.ay1 = lerp(o.ay1, 0.34, enter);
+      o.a0 = lerp(o.a0, -1.24 - breathe * 0.6, enter) - df * 0.16;
+      o.az0 = lerp(o.az0, 0.42, enter);
+      o.ay0 = lerp(o.ay0, 0.28, enter);
+      o.wr = lerp(o.wr, 1.48, enter);
+      o.swy = lerp(o.swy, 0.68, enter) - df * 0.22;
+      o.swz = lerp(o.swz, 0.08, enter) + df * 0.18;
+      return;
+    }
+
+    if (animGroup === 'staff' || animGroup === 'wand' || animGroup === 'alchemy') {
+      // สายธาตุ / สายโอสถ: ท่ากางม่านปราณคุ้มกาย (ลอยทรงตัวนิ่ง ยกฝ่ามือประสานเขตอาคมด้านหน้า)
+      o.lx = lerp(o.lx, -0.26, enter);
+      o.rx = lerp(o.rx, 0.28, enter);
+      o.y = lerp(o.y, 0.04 + Math.sin(time * 4.6) * 0.018, enter) + df * 0.04;
+      o.tw = lerp(o.tw, -0.12, enter) + df * 0.22;
+      o.ln = lerp(o.ln, -0.06, enter) - df * 0.18;
+      o.a0 = lerp(o.a0, -1.36 + breathe * 0.9, enter) - df * 0.22;
+      o.a1 = lerp(o.a1, -1.34 - breathe * 0.9, enter) - df * 0.22;
+      o.az0 = lerp(o.az0, 0.42, enter) + df * 0.2;
+      o.az1 = lerp(o.az1, -0.42, enter) - df * 0.2;
+      o.ay0 = lerp(o.ay0, 0.36, enter);
+      o.ay1 = lerp(o.ay1, -0.36, enter);
+      o.wr = lerp(o.wr, 0.72, enter);
+      o.swy = lerp(o.swy, -0.28, enter);
+      o.swz = lerp(o.swz, 0.26, enter) + df * 0.25;
+      return;
+    }
+
+    if (animGroup === 'bow' || animGroup === 'launcher' || animGroup === 'bot' || animGroup === 'gauntlet') {
+      // สายค่ายกล / สายช่าง / สนับมือ: ท่าย่อการ์ดปัดป้องว่องไว (ย่อเข่าต่ำ บิดไหล่บังจุดตาย)
+      o.lx = lerp(o.lx, -0.44, enter);
+      o.rx = lerp(o.rx, 0.44, enter);
+      o.y = lerp(o.y, -0.105 + breathe * 0.3, enter) - df * 0.025;
+      o.tw = lerp(o.tw, -0.52, enter) + df * 0.34;
+      o.ln = lerp(o.ln, 0.08, enter) - df * 0.24;
+      o.a0 = lerp(o.a0, -1.46 + breathe * 0.7, enter) - df * 0.22;
+      o.az0 = lerp(o.az0, -0.46, enter) + df * 0.26;
+      o.ay0 = lerp(o.ay0, -0.24, enter);
+      o.a1 = lerp(o.a1, -1.16 - breathe * 0.7, enter) - df * 0.18;
+      o.az1 = lerp(o.az1, 0.36, enter) - df * 0.22;
+      o.wr = animGroup === 'gauntlet' ? 0.14 : lerp(o.wr, 1.38, enter);
+      o.swy = lerp(o.swy, -0.35, enter);
+      o.swz = lerp(o.swz, 0.32, enter) + df * 0.28;
+      return;
+    }
+
+    // สายกระบี่ / อาวุธหนัก / ฝึกหัด: ท่ายกดาบขวางรับคมศัสตรา (ย่อเข่ามั่นคง ขวางอาวุธเฉียงหน้าอกพร้อมมือซ้ายประคอง)
+    o.lx = lerp(o.lx, -0.44, enter);
+    o.rx = lerp(o.rx, 0.44, enter);
+    o.y = lerp(o.y, -0.095 + breathe * 0.35, enter) - df * 0.025;
+    o.tw = lerp(o.tw, ln === 0 ? -0.46 : -0.38, enter) + df * 0.36;
+    o.ln = lerp(o.ln, -0.05, enter) - df * 0.22;
+    o.a1 = lerp(o.a1, -1.5 + breathe * 0.6, enter) - df * 0.24;
+    o.az1 = lerp(o.az1, 0.62, enter) - df * 0.32;
+    o.ay1 = lerp(o.ay1, -0.28, enter);
+    o.a0 = lerp(o.a0, -1.26 - breathe * 0.6, enter) - df * 0.18;
+    o.az0 = lerp(o.az0, -0.32, enter);
+    o.ay0 = lerp(o.ay0, 0.24, enter);
+    o.wr = lerp(o.wr, 1.85, enter);
+    o.swy = lerp(o.swy, -0.78, enter) + df * 0.48;
+    o.swz = lerp(o.swz, 0.58, enter) + df * 0.28;
+  }
+
+  /**
+   * Rapid acrobatic sidestep & torso weave animation when naturally evading an incoming attack.
+   */
+  private applyDodgePoseOffset(
+    dodgeT: number,
+    dodgeDur: number,
+    dodgeDir: number,
+    o: any
+  ): { latOffset: number; rollZ: number; capeFlare: number } {
+    const u = 1 - Math.max(0, Math.min(1, dodgeT / Math.max(0.1, dodgeDur)));
+    const env = Math.sin(u * Math.PI);
+    const dir = dodgeDir >= 0 ? 1 : -1;
+    o.tw += dir * 0.62 * env;
+    o.ln = lerp(o.ln, -0.24, env * 0.85);
+    o.y -= 0.075 * env;
+    o.lx = lerp(o.lx, -0.58, env * 0.85);
+    o.rx = lerp(o.rx, 0.44, env * 0.85);
+    o.a0 = lerp(o.a0, -0.64, env * 0.78);
+    o.a1 = lerp(o.a1, -0.52, env * 0.78);
+    o.az0 = lerp(o.az0, -0.48, env * 0.78);
+    o.az1 = lerp(o.az1, 0.48, env * 0.78);
+    return {
+      latOffset: dir * 0.34 * env,
+      rollZ: -dir * 0.24 * env,
+      capeFlare: 0.48 * env,
+    };
   }
 
   private getChargeHoldDuration(d: DiscipleData): number {
@@ -7772,17 +7955,35 @@ export class SectSystem {
 
   private koAnim(v: VillagerEntity, d: DiscipleData, a: AvatarRig, dt: number, k: number): void {
     const p = v.m.position;
-    const o = this.IS[d.isl].p;
+    const isTowerKo = d.st === 'tower';
+    const tp = this.towerPagoda.position;
+    const o: number[] = isTowerKo
+      ? [tp[0], this.towerPagoda.getSurfaceY(), tp[2]]
+      : this.IS[d.isl].p;
+    const arenaFxVis = isTowerKo ? this.v !== 1 && this.cb.isTowerCloseVisible() : this.v === 1;
+    const maxCrawlR = isTowerKo ? 2.24 : 3.1;
+    const maxRiftR = isTowerKo ? 2.38 : 3.95;
     const K = d.ko as Exclude<DiscipleData['ko'], number | undefined>;
     const pz = this.cb.getPaused();
     const col = d.ln < 0 ? 0x6ce8ff : LN[d.ln].c;
     const idx = this.world.vs.indexOf(v);
     v.m.visible = false;
+    if (K.ph <= 1) p.y = o[1];
     K.rc = (K.rc || 0) - dt;
     if (K.rc <= 0) {
       K.rc = 0.5;
       K.rs = null;
-      if (d.isl >= 0) {
+      if (isTowerKo) {
+        for (const pm of this.towerRun.party) {
+          if (pm.ko || pm.hp <= 0) continue;
+          const w2 = this.world.vs[pm.vsIdx];
+          const q = w2?.sx;
+          if (w2 && q && q !== d && (q.ln === 1 || q.ln === 3)) {
+            K.rs = w2;
+            break;
+          }
+        }
+      } else if (d.isl >= 0) {
         for (const w2 of this.world.vs) {
           const q = w2.sx;
           if (q && q !== d && q.st === 'raid' && !q.ko && q.isl === d.isl && q.hp > 0 && (q.ln === 1 || q.ln === 3) && Math.hypot(w2.m.position.x - p.x, w2.m.position.z - p.z) < 7) {
@@ -7794,35 +7995,47 @@ export class SectSystem {
     }
     if (K.rs && !K.rp) {
       K.rp = 1;
-      this.cb.pop(p.x, p.z, '🤝 พยุงสหาย');
+      if (arenaFxVis) this.cb.pop(p.x, p.z, '🤝 พยุงสหาย');
       const hs = K.rs.sx!;
-      const hp_ = K.rs.m.position;
+      const rPv = isTowerKo ? this.towerArenaParties.find((x) => x.vsIdx === this.world.vs.indexOf(K.rs!)) : null;
+      const rxPos = rPv ? rPv.x : K.rs.m.position.x;
+      const rzPos = rPv ? rPv.z : K.rs.m.position.z;
       hs.ex += hs.lv * 3 + 10;
-      this.world.fx.wave(hp_.x, hp_.z, 0x7dffb0, 1.1);
-      setTimeout(() => this.cb.pop(hp_.x, hp_.z, '💚 สามัคคี +EXP'), 350);
-      this.cb.tk(`🤝 ศิษย์ #${this.eid(K.rs)} เข้าช่วยพยุงศิษย์ #${this.eid(v)} หนีออกจากวงล้อม`, d.isl);
+      if (arenaFxVis) {
+        this.world.fx.wave(rxPos, rzPos, 0x7dffb0, 1.1, o[1] + 0.04);
+        setTimeout(() => this.cb.pop(rxPos, rzPos, '💚 สามัคคี +EXP'), 350);
+      }
+      if (isTowerKo) {
+        this.pushTowerLog(`🤝 ${hs.name || 'สหาย'} ช่วยพยุง ${d.name || 'ศิษย์'} เปิดรอยแยกมิติ`, 'heal');
+      } else {
+        this.cb.tk(`🤝 ศิษย์ #${this.eid(K.rs)} เข้าช่วยพยุงศิษย์ #${this.eid(v)} หนีออกจากวงล้อม`, d.isl);
+      }
     }
-    if (K.rs && Math.random() < dt * 6) {
-      const r = K.rs.m.position;
+    if (K.rs && arenaFxVis && Math.random() < dt * 6) {
+      const rPv = isTowerKo ? this.towerArenaParties.find((x) => x.vsIdx === this.world.vs.indexOf(K.rs!)) : null;
+      const rxPos = rPv ? rPv.x : K.rs.m.position.x;
+      const rzPos = rPv ? rPv.z : K.rs.m.position.z;
       const f = Math.random();
-      this.world.fx.burst(r.x + (p.x - r.x) * f, p.y + 0.7, r.z + (p.z - r.z) * f, 0x7dffb0, 1, 0.4, 0.07);
+      this.world.fx.burst(rxPos + (p.x - rxPos) * f, o[1] + 0.7, rzPos + (p.z - rzPos) * f, 0x7dffb0, 1, 0.4, 0.07);
     }
     if (!pz) K.t += dt * (K.rs ? 2 : 1);
     if (K.rs) {
-      K.rs.rsT = { x: p.x, z: p.z, k };
+      if (!isTowerKo) K.rs.rsT = { x: p.x, z: p.z, k };
       if ((K.wv = (K.wv || 0) - dt) <= 0) {
         K.wv = 0.9;
-        this.world.fx.wave(p.x, p.z, 0x7dffb0, 1.3);
+        if (arenaFxVis) this.world.fx.wave(p.x, p.z, 0x7dffb0, 1.3, o[1] + 0.04);
       }
     }
-    const islandCols = (this.MG.userData.colliders as IslandCollider[] | undefined) || [];
-    const aliveBoss = this.bms.find((b) => b.userData.i === d.isl && this.bossHP[d.isl][b.userData.k].hp > 0);
+    const islandCols = isTowerKo ? [] : (this.MG.userData.colliders as IslandCollider[] | undefined) || [];
+    const aliveBoss = isTowerKo
+      ? undefined
+      : this.bms.find((b) => b.userData.i === d.isl && this.bossHP[d.isl][b.userData.k].hp > 0);
     if (!K.i) {
       K.i = 1;
       const ax = p.x - o[0];
       const az = p.z - o[2];
       const l = Math.hypot(ax, az) || 1;
-      const r = Math.min(3.1, Math.max(l + 1.2, 2.8));
+      const r = isTowerKo ? Math.min(maxCrawlR, Math.max(l + 0.85, 1.85)) : Math.min(3.1, Math.max(l + 1.2, 2.8));
       let tx = o[0] + (ax / l) * r;
       let tz = o[2] + (az / l) * r;
       for (const collider of islandCols) {
@@ -7846,7 +8059,7 @@ export class SectSystem {
       }
       K.tx = tx;
       K.tz = tz;
-      this.cb.pop(p.x, p.z, '💦');
+      if (arenaFxVis) this.cb.pop(p.x, p.z, '💦');
     }
     if (a.bar) a.bar.visible = false;
     if (a.sw) a.sw.visible = false;
@@ -7855,12 +8068,12 @@ export class SectSystem {
     if (this.FAR) {
       a.grp.visible = false;
       lg = this.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
-      lg.visible = true;
+      lg.visible = isTowerKo ? arenaFxVis : true;
       lg.position.copy(p);
       lg.scale.setScalar(0.76);
     } else {
       if (a.lod) a.lod.visible = false;
-      a.grp.visible = true;
+      a.grp.visible = isTowerKo ? arenaFxVis : true;
       a.grp.position.copy(p);
       a.grp.scale.setScalar(0.37);
     }
@@ -7897,6 +8110,13 @@ export class SectSystem {
         const s = Math.min(dd, dt * Math.max(0.5, dd / Math.max(0.3, KCR - K.t)));
         p.x += (vx / vl) * s;
         p.z += (vz / vl) * s;
+        if (isTowerKo) {
+          const rC = Math.hypot(p.x - o[0], p.z - o[2]);
+          if (rC > maxCrawlR) {
+            p.x = o[0] + ((p.x - o[0]) / rC) * maxCrawlR;
+            p.z = o[2] + ((p.z - o[2]) / rC) * maxCrawlR;
+          }
+        }
         turn(a.grp, Math.atan2(vx, vz), dt * 10);
       }
       const w = Math.sin(k * 7);
@@ -7908,14 +8128,16 @@ export class SectSystem {
       a.leg[1].rotation.x = -w * 0.3;
       a.arm[0].rotation.set(2.5 + w * 0.5, 0, 0);
       a.arm[1].rotation.set(2.5 - w * 0.5, 0, 0);
-      if (Math.random() < dt * 3) this.world.fx.burst(p.x, 0.25, p.z, 0x88c8ff, 1, 0.5, 0.05);
+      if (arenaFxVis && Math.random() < dt * 3) this.world.fx.burst(p.x, o[1] + 0.25, p.z, 0x88c8ff, 1, 0.5, 0.05);
       if (K.t >= KCR || (dd < 0.06 && K.t > 1.2)) {
         K.ph = 1;
         K.t = 0;
         const outX = p.x - o[0];
         const outZ = p.z - o[2];
         const outLen = Math.hypot(outX, outZ) || 1;
-        const baseYaw = Math.atan2(outX / outLen, outZ / outLen);
+        const baseYaw = isTowerKo
+          ? Math.atan2(-outX / outLen, -outZ / outLen)
+          : Math.atan2(outX / outLen, outZ / outLen);
         let ryaw = baseYaw;
         let rx = p.x + Math.sin(ryaw) * 0.94;
         let rz = p.z + Math.cos(ryaw) * 0.94;
@@ -7924,10 +8146,12 @@ export class SectSystem {
           const crx = p.x + Math.sin(candYaw) * 0.94;
           const crz = p.z + Math.cos(candYaw) * 0.94;
           const outR = Math.hypot(crx - o[0], crz - o[2]);
-          const hitCol = this.mgHandle.colliders.some(
-            (col) => Math.hypot(col.x - o[0], col.z - o[2]) <= 5.5 && Math.hypot(crx - col.x, crz - col.z) < col.r + 0.36
-          );
-          if (!hitCol && outR <= 3.95) {
+          const hitCol = isTowerKo
+            ? false
+            : this.mgHandle.colliders.some(
+                (col) => Math.hypot(col.x - o[0], col.z - o[2]) <= 5.5 && Math.hypot(crx - col.x, crz - col.z) < col.r + 0.36
+              );
+          if (!hitCol && outR <= maxRiftR) {
             ryaw = candYaw;
             rx = crx;
             rz = crz;
@@ -7943,7 +8167,9 @@ export class SectSystem {
         const outX = p.x - o[0];
         const outZ = p.z - o[2];
         const outLen = Math.hypot(outX, outZ) || 1;
-        const ryaw = Math.atan2(outX / outLen, outZ / outLen);
+        const ryaw = isTowerKo
+          ? Math.atan2(-outX / outLen, -outZ / outLen)
+          : Math.atan2(outX / outLen, outZ / outLen);
         K.ryaw = ryaw;
         K.rx = p.x + Math.sin(ryaw) * 0.94;
         K.rz = p.z + Math.cos(ryaw) * 0.94;
@@ -7952,11 +8178,14 @@ export class SectSystem {
         const g = this.buildRiftChannelGroup(col);
         this.scene.add(g);
         v.kr = g;
-        this.world.fx.wave(p.x, p.z, 0x7c3aed, 0.9, o[1] + 0.05);
-        this.cb.sfx('warp', p.x, p.z, { vol: 0.65 });
-        this.cb.pop(p.x, p.z, '🌀 นั่งร่ายเปิดรอยแยกมิติ...');
+        if (arenaFxVis) {
+          this.world.fx.wave(p.x, p.z, 0x7c3aed, 0.9, o[1] + 0.05);
+          this.cb.sfx('warp', p.x, p.z, { vol: 0.65 });
+          this.cb.pop(p.x, p.z, '🌀 นั่งร่ายเปิดรอยแยกมิติ...');
+        }
       }
       const g = v.kr;
+      g.visible = arenaFxVis;
       const u = g.userData;
       const chanFrac = Math.min(1, K.t / KMD);
       const openFrac = Math.min(1, 0.18 + 0.82 * Math.pow(Math.min(1, chanFrac * 2.2), 0.65));
@@ -7970,7 +8199,7 @@ export class SectSystem {
       this.world.fx.animateDimensionalRiftGroup(u.rift, dt, openFrac, 1);
 
       turn(a.grp, K.ryaw, dt * 10);
-      if (!this.FAR && Math.random() < dt * (coilU > 0.2 ? 3 : 6.5)) {
+      if (arenaFxVis && !this.FAR && Math.random() < dt * (coilU > 0.2 ? 3 : 6.5)) {
         const f = Math.random();
         const hx = p.x + Math.sin(K.ryaw) * 0.24;
         const hz = p.z + Math.cos(K.ryaw) * 0.24;
@@ -7989,7 +8218,7 @@ export class SectSystem {
         K.t = 0;
         K.enterX = p.x;
         K.enterZ = p.z;
-        this.cb.pop(p.x, p.z, '🌀 เข้าสู่รอยแยกมิติ');
+        if (arenaFxVis) this.cb.pop(p.x, p.z, '🌀 เข้าสู่รอยแยกมิติ');
       }
     } else {
       const enterFrac = Math.min(1, K.t / KENTER);
@@ -8012,11 +8241,14 @@ export class SectSystem {
       }
       if (enterFrac >= 0.74 && !K.swallowFx) {
         K.swallowFx = true;
-        this.world.fx.wave(rx, rz, col, 0.9, o[1] + 0.06);
-        this.world.fx.burst(rx, o[1] + 0.76, rz, col, 8, 1.2, 0.06);
-        this.cb.sfx('warp', rx, rz, { vol: 0.7 });
+        if (arenaFxVis) {
+          this.world.fx.wave(rx, rz, col, 0.9, o[1] + 0.06);
+          this.world.fx.burst(rx, o[1] + 0.76, rz, col, 8, 1.2, 0.06);
+          this.cb.sfx('warp', rx, rz, { vol: 0.7 });
+        }
       }
       if (v.kr) {
+        v.kr.visible = arenaFxVis;
         const u = v.kr.userData;
         const cFade = Math.max(0, 1 - Math.max(0, (enterFrac - 0.32) / 0.52));
         u.caster.scale.setScalar(Math.max(0.05, cFade * 0.96));
@@ -8041,7 +8273,7 @@ export class SectSystem {
           a.blob.position.y = 0.014;
           a.blob.scale.setScalar(0.84);
         }
-        this.world.fx.dimensionalRift(rx, o[1] + 0.78, rz, ryaw, col, 0.18, 0.94, 1.0);
+        if (arenaFxVis) this.world.fx.dimensionalRift(rx, o[1] + 0.78, rz, ryaw, col, 0.18, 0.94, 1.0);
         this.disposeKr(v);
         this.koWarp(v);
       }
@@ -8814,16 +9046,60 @@ export class SectSystem {
 
   private kn(v: VillagerEntity, x: number): void {
     const d = v.sx!;
+    const a = v.av2;
+    const defProf = this.getDiscipleDefenseProfile(d);
+    const px = v.m.position.x;
+    const py = v.m.position.y;
+    const pz = v.m.position.z;
+    const isRaidVis = this.v === 1 && !this.FAR;
+
+    if ((a?.guardT || 0) > 0 || (v.guardT || 0) > 0) {
+      if (a) a.guardDeflectT = 0.28;
+      const col = d.ln === 1 ? 0xffd24c : 0x6ce8ff;
+      if (isRaidVis) {
+        this.world.fx.wave(px, pz, col, 0.96, py + 0.08);
+        this.world.fx.hitImpact(px, py + 0.48, pz, col, 0.86, v.m.rotation.y);
+        this.world.fx.flash(px, py + 0.5, pz, 0xfff3b0, 0.55, 0.22);
+        this.cb.sfx('shield', px, pz, { vol: 0.78, pitch: 1.15 });
+        this.cb.dmg(px, py + 1.05, pz, '🛡️ ปัดป้อง 0', 'skill');
+        this.cb.pop(px, pz, '🛡️ ป้องกันสมบูรณ์!');
+      }
+      return;
+    }
+
+    if (Math.random() < defProf.dodgeChance) {
+      if (a) {
+        a.dodgeDur = 0.38;
+        a.dodgeT = 0.38;
+        a.dodgeDir = Math.random() < 0.5 ? 1 : -1;
+      }
+      if (isRaidVis) {
+        this.world.fx.jumpWind(px, py + 0.05, pz, 0x9ef6ff, 0.6, 'takeoff');
+        this.world.fx.burst(px, py + 0.34, pz, 0xb8f4ff, 4, 1.05, 0.045);
+        this.cb.sfx('jump', px, pz, { vol: 0.48, pitch: 1.25 });
+        this.cb.dmg(px, py + 1.02, pz, '💨 หลบ 0', 'skill');
+        this.cb.pop(px, pz, '💨 หลบพริ้ว!');
+      }
+      return;
+    }
+
     if (d.ln === 1) x *= 0.88; // Passive: กายาเหล็กไหล -12% damage taken
     if ((v.shieldT || 0) > 0) x *= 0.55; // Active shield from ทักษะ 2 / อันติ สายกายา
     if (d.bf && d.bf.k === 1) x *= 0.78;
     d.hp = Math.max(1, d.hp - x);
+    if (a) a.hurtT = 0.22;
     this.addCombatTaken(d, x);
-    this.cb.dmg(v.m.position.x, v.m.position.y + 0.92, v.m.position.z, `-${Math.max(1, Math.round(x))}`, 'enemy');
-    this.cb.sfx('hurt', v.m.position.x, v.m.position.z, { vol: 0.65 });
+    this.cb.dmg(px, py + 0.92, pz, `-${Math.max(1, Math.round(x))}`, 'enemy');
+    this.cb.sfx('hurt', px, pz, { vol: 0.65 });
     if (!d.ko && d.st === 'raid' && d.hp <= this.maxHpOf(d) * 0.1) {
       d.ko = { ph: 0, t: 0 };
-      this.cb.sfx('ko', v.m.position.x, v.m.position.z);
+      if (a) {
+        a.guardT = 0;
+        a.guardDeflectT = 0;
+        a.dodgeT = 0;
+      }
+      v.guardT = 0;
+      this.cb.sfx('ko', px, pz);
       this.cb.tk(`🤕 ศิษย์ #${this.eid(v)} บาดเจ็บหนัก กำลังคลานหลบภัยเพื่อเปิดรอยแยกมิติกลับสำนัก...`, d.isl);
     }
   }
@@ -11123,6 +11399,19 @@ export class SectSystem {
             if (v.skCds[si] > 0) v.skCds[si] = Math.max(0, v.skCds[si] - dt);
           }
         }
+        if (v.sx?.st !== 'tower') {
+          if ((v.guardCd || 0) > 0) v.guardCd = Math.max(0, (v.guardCd || 0) - dt);
+          if ((v.guardT || 0) > 0) v.guardT = Math.max(0, (v.guardT || 0) - dt);
+          if (v.av2) {
+            if ((v.av2.guardCd || 0) > 0) v.av2.guardCd = Math.max(0, (v.av2.guardCd || 0) - dt);
+            if ((v.av2.guardT || 0) > 0) v.av2.guardT = Math.max(0, (v.av2.guardT || 0) - dt);
+            if ((v.av2.guardDeflectT || 0) > 0) v.av2.guardDeflectT = Math.max(0, (v.av2.guardDeflectT || 0) - dt);
+            if ((v.av2.dodgeT || 0) > 0) v.av2.dodgeT = Math.max(0, (v.av2.dodgeT || 0) - dt);
+            if ((v.av2.hurtT || 0) > 0) v.av2.hurtT = Math.max(0, (v.av2.hurtT || 0) - dt);
+            v.guardT = v.av2.guardT || 0;
+            v.guardCd = v.av2.guardCd || 0;
+          }
+        }
         if ((v.shieldT || 0) > 0) v.shieldT = Math.max(0, (v.shieldT || 0) - dt);
         if ((v.teamAtkBuffT || 0) > 0) v.teamAtkBuffT = Math.max(0, (v.teamAtkBuffT || 0) - dt);
       }
@@ -11142,7 +11431,7 @@ export class SectSystem {
       if (a.w !== ti || a.ln !== d.ln) {
         this.orb(v);
       }
-      if (d.ko && v.hold && d.st === 'raid') {
+      if (d.ko && v.hold && (d.st === 'raid' || d.st === 'tower')) {
         a.chargeHold = false;
         a.chargeT = 0;
         a.chargeDur = 0;
@@ -11159,6 +11448,10 @@ export class SectSystem {
         a.lp = null;
         a.jumpT = 0;
         a.swt = 0;
+        a.guardT = 0;
+        a.guardDeflectT = 0;
+        a.dodgeT = 0;
+        v.guardT = 0;
         a.chargeHold = false;
         a.chargeT = 0;
         a.chargeDur = 0;
@@ -11328,6 +11621,10 @@ export class SectSystem {
         a.lp = null;
         a.jumpT = 0;
         a.swt = 0;
+        a.guardT = 0;
+        a.guardDeflectT = 0;
+        a.dodgeT = 0;
+        v.guardT = 0;
         a.chargeHold = false;
         a.chargeT = 0;
         a.chargeDur = 0;
@@ -12770,8 +13067,74 @@ export class SectSystem {
         }
         a.swt = Math.max(0, (a.swt || 0) - dt);
         if (inStrikeReach) {
-          if ((a.readyT || 0) > 0 && !a.chargeHold) {
+          const defProfRaid = this.getDiscipleDefenseProfile(d);
+          const ziCur = Math.max(0, Math.min(this.IS.length - 1, d.isl));
+          const maxHpRaid = Math.max(1, this.maxHpOf(d));
+          const threatWindup =
+            (tb &&
+              Math.hypot(tb.position.x - p.x, tb.position.z - p.z) <= 2.7 &&
+              (tb.userData.atkT || 0) > 0 &&
+              !tb.userData.hitDone) ||
+            al.some(
+              (mnM) =>
+                Math.hypot(mnM.position.x - p.x, mnM.position.z - p.z) <= 1.65 &&
+                (mnM.userData.atkT || 0) > 0 &&
+                !mnM.userData.hitDone
+            );
+          if (
+            (a.guardT || 0) <= 0 &&
+            (a.guardCd || 0) <= 0 &&
+            a.swt <= 0 &&
+            !a.chargeHold &&
+            (a.jumpT || 0) <= 0 &&
+            !onSect &&
+            (threatWindup || d.hp < maxHpRaid * 0.78 || Math.random() < dt * 0.9)
+          ) {
+            a.guardDur = defProfRaid.guardDur;
+            a.guardT = defProfRaid.guardDur;
+            a.guardCdMax = defProfRaid.guardCd;
+            a.guardCd = defProfRaid.guardCd;
+            a.guardFxCd = 0;
+            a.readyT = 0;
+            a.cd = Math.max(a.cd || 0, 0.15);
+            v.guardDur = defProfRaid.guardDur;
+            v.guardT = defProfRaid.guardDur;
+            v.guardCdMax = defProfRaid.guardCd;
+            v.guardCd = defProfRaid.guardCd;
+            v.atkMove = {
+              name: '🛡️ ตั้งท่าป้องกัน',
+              t: defProfRaid.guardDur,
+              hv: false,
+            };
+            if (!this.FAR) {
+              const gCol = d.ln === 1 ? 0xffd24c : 0x6ce8ff;
+              this.world.fx.wave(p.x, p.z, gCol, 0.88, p.y + 0.06);
+              this.world.fx.flash(p.x, p.y + 0.48, p.z, gCol, 0.45, 0.2);
+              this.cb.sfx('shield', p.x, p.z, { vol: 0.45, pitch: 1.05 });
+              this.cb.pop(p.x, p.z, '🛡️ ตั้งท่าป้องกัน!');
+            }
+          }
+
+          if ((a.readyT || 0) > 0 && !a.chargeHold && (a.guardT || 0) <= 0) {
             a.readyT = Math.max(0, (a.readyT || 0) - dt);
+          } else if ((a.guardT || 0) > 0 && a.swt <= 0 && !a.chargeHold) {
+            a.readyT = 0;
+            a.cd = Math.max(a.cd || 0, 0.12);
+            v.guardT = a.guardT;
+            v.atkMove = {
+              name: '🛡️ ตั้งท่าป้องกัน',
+              t: Math.max(0.25, a.guardT || 0),
+              hv: false,
+            };
+            if (!this.FAR) {
+              a.guardFxCd = (a.guardFxCd || 0) - dt;
+              if (a.guardFxCd <= 0) {
+                a.guardFxCd = 0.52;
+                const gCol = d.ln === 1 ? 0xffd24c : 0x6ce8ff;
+                this.world.fx.wave(p.x, p.z, gCol, 0.72, p.y + 0.07);
+              }
+            }
+            void ziCur;
           } else if (a.chargeHold && a.swt <= 0) {
             a.readyT = 0;
             a.comboPause = 0;
@@ -13193,9 +13556,17 @@ export class SectSystem {
           q.lx = lerp(q.lx, Math.min(q.lx, -0.56), qjCombatJump.env);
           q.rx = lerp(q.rx, Math.max(q.rx, 0.42), qjCombatJump.env);
         }
+      } else if ((h.guardT || 0) > 0 && !a.lp) {
+        const guardU = 1 - (h.guardT || 0) / Math.max(0.2, h.guardDur || 2.5);
+        this.defenseGuardPose(animGroup, guardU, br, k, q, d.ln, h.guardDeflectT || 0);
       } else if (h.chargeHold && inStrikeReach && !a.lp) {
         const pChg = Math.max(0, Math.min(1, (h.chargeT || 0) / Math.max(0.1, h.chargeDur || 3.4)));
         this.chargePose(pChg, k, q, animGroup, d.ln, wProfCombat.specialAttack.choreo);
+      }
+
+      let raidDodgeFx = { latOffset: 0, rollZ: 0, capeFlare: 0 };
+      if ((h.dodgeT || 0) > 0 && !a.lp) {
+        raidDodgeFx = this.applyDodgePoseOffset(h.dodgeT || 0, h.dodgeDur || 0.38, h.dodgeDir || 1, q);
       }
 
       const R = [q.lx, q.rx, q.a0, q.a1, q.wr, q.tw, q.ln, q.y, q.az0, q.az1, q.ay0, q.ay1, q.swy, q.swz];
@@ -13208,11 +13579,29 @@ export class SectSystem {
         while (Z[5] - R[5] > Math.PI) Z[5] -= Math.PI * 2;
         while (Z[5] - R[5] < -Math.PI) Z[5] += Math.PI * 2;
       }
-      const kz = 1 - Math.exp(-((h.swt || 0) > 0 ? 22 : h.chargeHold ? 16 : a.lp ? 10 : 14) * dt);
+      const kz = 1 - Math.exp(-((h.dodgeT || 0) > 0 ? 28 : (h.swt || 0) > 0 ? 22 : (h.guardT || 0) > 0 ? 18 : h.chargeHold ? 16 : a.lp ? 10 : 14) * dt);
       for (let j = 0; j < 14; j++) Z[j] += (R[j] - Z[j]) * kz;
+      if (raidDodgeFx.latOffset !== 0) {
+        const gyaw = h.grp.rotation.y;
+        h.grp.position.x = p.x + Math.cos(gyaw) * raidDodgeFx.latOffset;
+        h.grp.position.z = p.z - Math.sin(gyaw) * raidDodgeFx.latOffset;
+      }
+      h.grp.rotation.z = (h.hurtT || 0) > 0 ? Math.sin(k * 45) * 0.14 : raidDodgeFx.rollZ;
       if (h.cp) {
         const chgCp = h.chargeHold ? 0.24 + 0.22 * Math.min(1, (h.chargeT || 0) / Math.max(0.1, h.chargeDur || 3.4)) : 0;
-        const q_ = a.lp ? 0.56 : (a.jumpT || 0) > 0 ? 0.4 : h.chargeHold ? chgCp : far ? 0.22 : 0.05;
+        const q_ = a.lp
+          ? 0.56
+          : (h.dodgeT || 0) > 0
+          ? raidDodgeFx.capeFlare
+          : (a.jumpT || 0) > 0
+          ? 0.4
+          : (h.guardT || 0) > 0
+          ? 0.22 + ((h.guardDeflectT || 0) > 0 ? 0.26 : 0)
+          : h.chargeHold
+          ? chgCp
+          : far
+          ? 0.22
+          : 0.05;
         h.cpk = (h.cpk || 0) + (q_ - (h.cpk || 0)) * Math.min(1, dt * 6);
         h.cp.rotation.x = 0.1 + h.cpk + Math.sin(k * (a.lp ? 6 : h.chargeHold ? 7.2 : far ? 5.5 : 1.5) + i) * (a.lp ? 0.09 : h.chargeHold ? 0.055 : far ? 0.035 : 0.015);
       }
@@ -14026,7 +14415,7 @@ export class SectSystem {
           (!!v.retWarp && !!v.hold) ||
           (!!v.sx.ko &&
             !!v.hold &&
-            v.sx.st === 'raid' &&
+            (v.sx.st === 'raid' || v.sx.st === 'tower') &&
             typeof v.sx.ko === 'object' &&
             (v.sx.ko.ph ?? 0) >= 1));
       if (v.kr && !isChannelingKr) {
@@ -14123,6 +14512,23 @@ export class SectSystem {
     return { x: cx + Math.cos(ang) * ((minR + maxR) * 0.5), z: cz + Math.sin(ang) * ((minR + maxR) * 0.5) };
   }
 
+  private getEternalDuelAnchor(slotIdx: number, cx: number, cz: number): { x: number; z: number; ang: number } {
+    const idx = ((slotIdx % TOWER_MAX_SQUAD) + TOWER_MAX_SQUAD) % TOWER_MAX_SQUAD;
+    const ang = -Math.PI * 0.65 + (idx / TOWER_MAX_SQUAD) * Math.PI * 2;
+    const r = 1.72;
+    return { x: cx + Math.cos(ang) * r, z: cz + Math.sin(ang) * r, ang };
+  }
+
+  private isEternalLevelMatched(monsterLv: number, discipleLv: number): boolean {
+    return monsterLv >= Math.max(1, discipleLv - 2) && monsterLv <= discipleLv + 3;
+  }
+
+  private getEternalMatchTierTag(tier?: 'easy' | 'even' | 'hard'): string {
+    if (tier === 'easy') return 'พอสู้ได้';
+    if (tier === 'hard') return 'โหดท้าทาย!';
+    return 'สูสี';
+  }
+
   private spawnEternalEnemyVisual(e: TowerEnemyRuntime, isRespawn = false): void {
     const oldIdx = this.towerArenaEnemies.findIndex((ev) => ev.id === e.id || ev.slotIdx === e.slotIdx);
     if (oldIdx >= 0) {
@@ -14135,14 +14541,27 @@ export class SectSystem {
     const cx = this.towerPagoda.position[0];
     const cz = this.towerPagoda.position[2];
     const surfY = this.towerPagoda.getSurfaceY();
-    const arenaMaxR = 2.38;
+    const arenaMaxR = 3.05;
     const mesh = buildMonsterGroupMesh(e.group, e.colorHex, e.isElite, e.isBoss, e.powerTier);
     const baseScale = (e.isBoss ? 0.54 : e.isElite ? 0.45 : 0.37) * (1 + e.scaleBonus);
     mesh.scale.setScalar(baseScale);
 
-    const zNorm = (e.slotIdx / 3 - 0.5) * 2.8;
-    let ex = cx + (isRespawn ? rnd(-1.9, 1.9) : e.isBoss ? 1.55 : 0.85 + (e.slotIdx % 2) * 0.65);
-    let ez = cz + (isRespawn ? rnd(-1.9, 1.9) : zNorm);
+    const anchor = this.getEternalDuelAnchor(e.slotIdx, cx, cz);
+    const pairedPv = e.duelVsIdx != null ? this.towerArenaParties.find((p) => p.vsIdx === e.duelVsIdx) : undefined;
+    let ex = anchor.x + Math.cos(anchor.ang) * (e.duelVsIdx != null ? 0.48 : 0.25);
+    let ez = anchor.z + Math.sin(anchor.ang) * (e.duelVsIdx != null ? 0.48 : 0.25);
+    if (pairedPv) {
+      const outDx = anchor.x - pairedPv.x;
+      const outDz = anchor.z - pairedPv.z;
+      const outD = Math.hypot(outDx, outDz);
+      if (outD > 0.05) {
+        ex = pairedPv.x + (outDx / outD) * 1.1;
+        ez = pairedPv.z + (outDz / outD) * 1.1;
+      }
+    } else if (isRespawn) {
+      ex += rnd(-0.35, 0.35);
+      ez += rnd(-0.35, 0.35);
+    }
     for (let pass = 0; pass < 3; pass++) {
       for (const pv of this.towerArenaParties) {
         const dx = ex - pv.x;
@@ -14208,7 +14627,7 @@ export class SectSystem {
   private ensureTowerWaveInitialized(): void {
     const targetLv = this.getEternalArenaScaleLv();
     this.towerRun.arenaLv = targetLv;
-    const slotCount = 4;
+    const slotCount = TOWER_MAX_SQUAD;
     if (this.towerRun.enemies.length === slotCount && this.towerArenaEnemies.length === slotCount) return;
 
     const existingSlots = new Set(this.towerRun.enemies.map((e) => e.slotIdx));
@@ -14250,15 +14669,10 @@ export class SectSystem {
     return getTowerSectBonus(this.getTowerState().bestFloor);
   }
 
-  public setTowerAutoClimb(on: boolean): void {
+  public setTowerAutoClimb(_on: boolean): void {
     const tw = this.getTowerState();
-    tw.autoClimb = on;
-    if (!on) {
-      this.recallTowerDisciples('home');
-    } else {
-      this.towerAutoJoinCd = 0.2;
-    }
-    this.cb.sfx('ui');
+    tw.autoClimb = true;
+    this.towerAutoJoinCd = Math.min(this.towerAutoJoinCd, 0.2);
     this.cb.onUiSync();
   }
 
@@ -14351,7 +14765,6 @@ export class SectSystem {
   private stepTowerAutoJoin(dt: number, showSect: boolean, showArena: boolean): void {
     const tw = this.getTowerState();
     if (!tw.autoClimb) return;
-    if (!this.towerRun.enemies.some((e) => e.hp > 0)) return;
 
     const fightingCount = this.towerRun.party.filter((p) => !p.ko && p.hp > 0).length;
     const jumpingCount = this.world.vs.filter((v) => !v.wk && !!v.towerJumpIn).length;
@@ -14413,10 +14826,17 @@ export class SectSystem {
     const sz = v.m.position.z;
     const sy = this.world.jy(v.m.position);
 
-    const slotIdx = (this.towerRun.party.length + vsIdx) % TOWER_MAX_SQUAD;
-    const zNorm = (slotIdx / Math.max(1, TOWER_MAX_SQUAD - 1) - 0.5) * 2.35;
-    const tx = tp[0] - 1.56 - (slotIdx % 2) * 0.28;
-    const tz = tp[2] + zNorm;
+    const usedSlots = new Set(this.towerRun.party.filter((m) => !m.ko && m.hp > 0).map((m) => m.duelSlot));
+    let slotIdx = 0;
+    for (let s = 0; s < TOWER_MAX_SQUAD; s++) {
+      if (!usedSlots.has(s)) {
+        slotIdx = s;
+        break;
+      }
+    }
+    const anchor = this.getEternalDuelAnchor(slotIdx, tp[0], tp[2]);
+    const tx = anchor.x - Math.cos(anchor.ang) * 0.45;
+    const tz = anchor.z - Math.sin(anchor.ang) * 0.45;
     const yaw = Math.atan2(tx - sx, tz - sz);
 
     v.hold = 1;
@@ -14453,49 +14873,95 @@ export class SectSystem {
     if (existingIdx >= 0) this.towerRun.party.splice(existingIdx, 1);
     const existingPvIdx = this.towerArenaParties.findIndex((p) => p.vsIdx === vsIdx);
     if (existingPvIdx >= 0) this.towerArenaParties.splice(existingPvIdx, 1);
+    for (const oldEn of this.towerRun.enemies) {
+      if (oldEn.duelVsIdx === vsIdx) oldEn.duelVsIdx = null;
+    }
 
     const member = this.buildTowerPartyMember(vsIdx);
     if (!member) return;
 
     const run = this.towerRun;
+    this.ensureTowerWaveInitialized();
+    const usedSlots = new Set(run.party.filter((m) => !m.ko && m.hp > 0).map((m) => m.duelSlot));
+
+    // Try matching an existing unpaired alive monster whose level is close to the disciple
+    let duelSlot = -1;
+    let pairedEnemy = run.enemies.find(
+      (e) =>
+        e.hp > 0 &&
+        e.duelVsIdx == null &&
+        !usedSlots.has(e.slotIdx) &&
+        this.isEternalLevelMatched(e.lv, member.lv)
+    );
+
+    if (pairedEnemy) {
+      duelSlot = pairedEnemy.slotIdx;
+    } else {
+      for (let s = 0; s < TOWER_MAX_SQUAD; s++) {
+        if (!usedSlots.has(s)) {
+          duelSlot = s;
+          break;
+        }
+      }
+      if (duelSlot < 0) duelSlot = run.party.length % TOWER_MAX_SQUAD;
+      const avoidGroups = run.enemies.filter((x) => x.slotIdx !== duelSlot && x.hp > 0).map((x) => x.group);
+      pairedEnemy = createEternalEnemy(duelSlot, member.lv, this.towerSpawnSeq++, avoidGroups, {
+        duelVsIdx: vsIdx,
+        matchNearLv: member.lv,
+      });
+      const replaceIdx = run.enemies.findIndex((x) => x.slotIdx === duelSlot);
+      if (replaceIdx >= 0) run.enemies[replaceIdx] = pairedEnemy;
+      else run.enemies.push(pairedEnemy);
+    }
+
+    pairedEnemy.duelVsIdx = vsIdx;
+    pairedEnemy.atkTimer = Math.max(pairedEnemy.atkTimer, 1.35);
+    member.duelSlot = duelSlot;
+    member.duelEnemyId = pairedEnemy.id;
+
     run.party.push(member);
     if (run.phase === 'idle') {
       run.phase = 'fighting';
-      this.ensureTowerWaveInitialized();
     }
 
-    const slotN = run.party.length;
+    const cx = this.towerPagoda.position[0];
+    const cz = this.towerPagoda.position[2];
+    const anchor = this.getEternalDuelAnchor(duelSlot, cx, cz);
+    const evPaired = this.towerArenaEnemies.find((ev) => ev.id === pairedEnemy!.id);
+    const landX = evPaired ? anchor.x - Math.cos(anchor.ang) * 0.42 : tx;
+    const landZ = evPaired ? anchor.z - Math.sin(anchor.ang) * 0.42 : tz;
+
     this.towerArenaParties.push({
       vsIdx,
-      baseX: tx,
-      baseZ: tz,
-      x: tx,
+      baseX: landX,
+      baseZ: landZ,
+      x: landX,
       y: surfY,
-      z: tz,
+      z: landZ,
       vx: 0,
       vz: 0,
-      yaw: Math.PI / 2,
-      tx: this.towerPagoda.position[0] + 1.4,
-      tz,
-      flankA: ((slotN - 1) / TOWER_MAX_SQUAD - 0.5) * 1.45,
-      strafeDir: slotN & 1 ? 1 : -1,
+      yaw: Math.atan2(anchor.x - landX, anchor.z - landZ),
+      tx: anchor.x,
+      tz: anchor.z,
+      flankA: anchor.ang + Math.PI,
+      strafeDir: duelSlot & 1 ? 1 : -1,
       strafeT: rnd(2.2, 3.8),
       jumpT: 0,
       jumpDur: 0,
       jumpH: 0,
-      jumpCd: rnd(2.4, 4.6),
+      jumpCd: rnd(2.6, 4.8),
       jumpType: 'leap',
       landT: 0.25,
       rwb: 0,
-      rph: slotN,
+      rph: duelSlot + 1,
       swt: 0,
       swD: 0.34,
-      cd: 0.12 + Math.random() * 0.18,
+      cd: 0.14 + Math.random() * 0.18,
       combo: 0,
       ci: 0,
       drawn: 0,
       needReady: 1,
-      readyT: rnd(0.14, 0.28),
+      readyT: rnd(0.16, 0.3),
       comboPause: 0,
       chg: member.chargeCur || 0,
       chargeHold: false,
@@ -14503,13 +14969,35 @@ export class SectSystem {
       chargeDur: 0,
       chargeFxCd: 0,
       hurtT: 0,
+      guardT: 0,
+      guardDur: member.guardDur || 2.5,
+      guardCd: member.guardCd || 0,
+      guardCdMax: member.guardCdMax || 9,
+      guardDeflectT: 0,
+      guardFxCd: 0,
+      dodgeT: 0,
+      dodgeDur: 0.38,
+      dodgeDir: 1,
       isSkill: false,
     });
 
-    if (this.v !== 1 && this.cb.isTowerCloseVisible()) {
-      this.cb.pop(tx, tz, '⚔️ เข้าร่วมศึก!');
+    if (!evPaired) {
+      this.spawnEternalEnemyVisual(pairedEnemy, true);
     }
-    this.pushTowerLog(`⚔️ ${member.name} (Lv.${member.lv}) โดดเข้าร่วมสู้`, 'hit');
+
+    const evJustSpawned = this.towerArenaEnemies.find((ev) => ev.id === pairedEnemy!.id);
+    if (this.v !== 1 && this.cb.isTowerCloseVisible()) {
+      this.cb.pop(landX, landZ, '⚔️ ดวน 1-1!');
+      if (!evPaired && evJustSpawned && !this.FAR) {
+        this.world.fx.wave(evJustSpawned.x, evJustSpawned.z, pairedEnemy.colorHex, 1.05, surfY + 0.06);
+        this.world.fx.flash(evJustSpawned.x, surfY + 0.5, evJustSpawned.z, pairedEnemy.colorHex, 0.5, 0.22);
+      }
+    }
+    const tierTag = this.getEternalMatchTierTag(pairedEnemy.matchTier);
+    this.pushTowerLog(
+      `⚔️ ${member.name} (Lv.${member.lv}) ดวน 1-1 กับ ${pairedEnemy.icon} ${pairedEnemy.name} (Lv.${pairedEnemy.lv} · ${tierTag})`,
+      'hit'
+    );
     this.cb.onUiSync();
   }
 
@@ -14541,6 +15029,9 @@ export class SectSystem {
     rig.wt = 0;
     rig.towerWt = 0;
     rig.hurtT = 0;
+    rig.guardT = 0;
+    rig.guardDeflectT = 0;
+    rig.dodgeT = 0;
     rig.chargeHold = false;
     rig.chargeT = 0;
     rig.chargeDur = 0;
@@ -14551,6 +15042,55 @@ export class SectSystem {
     rig.landT = 0;
   }
 
+  private triggerTowerDiscipleKo(vsIdx: number): void {
+    const v = this.world.vs[vsIdx];
+    const d = v?.sx;
+    const pIdx = this.towerRun.party.findIndex((m) => m.vsIdx === vsIdx);
+    const member = pIdx >= 0 ? this.towerRun.party[pIdx] : null;
+    if (pIdx >= 0) this.towerRun.party.splice(pIdx, 1);
+    const pvIdx = this.towerArenaParties.findIndex((p) => p.vsIdx === vsIdx);
+    const curPv = pvIdx >= 0 ? this.towerArenaParties[pvIdx] : null;
+    if (pvIdx >= 0) this.towerArenaParties.splice(pvIdx, 1);
+    for (const en of this.towerRun.enemies) {
+      if (en.duelVsIdx === vsIdx) {
+        en.duelVsIdx = null;
+        if (en.pendingAtk?.targetVsIdx === vsIdx) en.pendingAtk = null;
+      }
+    }
+
+    if (!v || !d) return;
+
+    const surfY = this.towerPagoda.getSurfaceY();
+    const startX = curPv ? curPv.x : v.m.position.x;
+    const startZ = curPv ? curPv.z : v.m.position.z;
+
+    v.towerOnSect = false;
+    v.atkMove = null;
+    v.guardT = 0;
+    v.towerJumpIn = null;
+    v.towerJumpRet = null;
+    this.disposeKr(v);
+    this.resetDiscipleRigAfterTower(v);
+
+    v.hold = 1;
+    v.m.visible = false;
+    v.m.position.set(startX, surfY, startZ);
+
+    d.st = 'tower';
+    d.isl = -1;
+    d.out = 0;
+    d.rt = null;
+    d.bf = null;
+    d.hp = 0;
+    d.ko = { ph: 0, t: 0 };
+
+    if (this.towerRun.party.length === 0 && this.towerRun.phase === 'fighting') {
+      this.towerRun.phase = 'idle';
+    }
+    this.pushTowerLog(`💦 ${member?.name || d.name || 'ศิษย์'} หมดแรง · คลานหนีเปิดรอยแยกมิติ`, 'heal');
+    this.cb.onUiSync();
+  }
+
   private returnSingleTowerDisciple(vsIdx: number, destSt: 'home' | 'heal', retIdx = 0): void {
     const v = this.world.vs[vsIdx];
     const d = v?.sx;
@@ -14559,6 +15099,12 @@ export class SectSystem {
     const pvIdx = this.towerArenaParties.findIndex((p) => p.vsIdx === vsIdx);
     const curPv = pvIdx >= 0 ? this.towerArenaParties[pvIdx] : null;
     if (pvIdx >= 0) this.towerArenaParties.splice(pvIdx, 1);
+    for (const en of this.towerRun.enemies) {
+      if (en.duelVsIdx === vsIdx) {
+        en.duelVsIdx = null;
+        if (en.pendingAtk?.targetVsIdx === vsIdx) en.pendingAtk = null;
+      }
+    }
 
     if (!v || !d) return;
 
@@ -14800,9 +15346,17 @@ export class SectSystem {
             q.lx = lerp(q.lx, Math.min(q.lx, -0.56), qjJump.env);
             q.rx = lerp(q.rx, Math.max(q.rx, 0.42), qjJump.env);
           }
+        } else if (pv.guardT > 0) {
+          const guardU = 1 - pv.guardT / Math.max(0.2, pv.guardDur || 2.5);
+          this.defenseGuardPose(animGroup, guardU, br, time, q, d.ln, pv.guardDeflectT || 0);
         } else if (pv.chargeHold) {
           const pChg = Math.max(0, Math.min(1, pv.chargeT / Math.max(0.1, pv.chargeDur || 3.4)));
           this.chargePose(pChg, time, q, animGroup, d.ln, wProf.specialAttack.choreo);
+        }
+
+        let towerDodgeFx = { latOffset: 0, rollZ: 0, capeFlare: 0 };
+        if (pv.dodgeT > 0) {
+          towerDodgeFx = this.applyDodgePoseOffset(pv.dodgeT, pv.dodgeDur || 0.38, pv.dodgeDir || 1, q);
         }
 
         const R = [q.lx, q.rx, q.a0, q.a1, q.wr, q.tw, q.ln, q.y, q.az0, q.az1, q.ay0, q.ay1, q.swy, q.swz];
@@ -14814,11 +15368,32 @@ export class SectSystem {
           while (Z[5] - R[5] > Math.PI) Z[5] -= Math.PI * 2;
           while (Z[5] - R[5] < -Math.PI) Z[5] += Math.PI * 2;
         }
-        const kz = 1 - Math.exp(-(pv.swt > 0 ? 22 : pv.chargeHold ? 16 : 14) * dt);
+        const kz =
+          1 -
+          Math.exp(
+            -(pv.dodgeT > 0 ? 28 : pv.swt > 0 ? 22 : pv.guardT > 0 ? 18 : pv.chargeHold ? 16 : 14) * dt
+          );
         for (let j = 0; j < 14; j++) Z[j] += (R[j] - Z[j]) * kz;
+        if (towerDodgeFx.latOffset !== 0) {
+          const gyaw = rig.grp.rotation.y;
+          rig.grp.position.x = pv.x + knock + Math.cos(gyaw) * towerDodgeFx.latOffset;
+          rig.grp.position.z = pv.z - Math.sin(gyaw) * towerDodgeFx.latOffset;
+        }
+        rig.grp.rotation.z = pv.hurtT > 0 ? Math.sin(time * 45) * 0.14 : towerDodgeFx.rollZ;
         if (rig.cp) {
           const chgCp = pv.chargeHold ? 0.24 + 0.22 * Math.min(1, pv.chargeT / Math.max(0.1, pv.chargeDur || 3.4)) : 0;
-          const q_ = pv.jumpT > 0 ? 0.4 : pv.chargeHold ? chgCp : moving ? 0.22 : 0.05;
+          const q_ =
+            pv.dodgeT > 0
+              ? towerDodgeFx.capeFlare
+              : pv.jumpT > 0
+              ? 0.4
+              : pv.guardT > 0
+              ? 0.22 + (pv.guardDeflectT > 0 ? 0.26 : 0)
+              : pv.chargeHold
+              ? chgCp
+              : moving
+              ? 0.22
+              : 0.05;
           rig.cpk = (rig.cpk || 0) + (q_ - (rig.cpk || 0)) * Math.min(1, dt * 6);
           rig.cp.rotation.x = 0.1 + rig.cpk + Math.sin(time * (pv.chargeHold ? 7.2 : moving ? 5.5 : 1.5) + i) * (pv.chargeHold ? 0.055 : 0.03);
         }
@@ -14972,10 +15547,20 @@ export class SectSystem {
       skCds: [0, 0, 0, 0],
       shieldT: 0,
       teamAtkBuffT: 0,
+      guardT: 0,
+      guardDur: this.getDiscipleDefenseProfile(d).guardDur,
+      guardCd: Math.max(0, v.guardCd || 0),
+      guardCdMax: this.getDiscipleDefenseProfile(d).guardCd,
+      guardDeflectT: 0,
+      dodgeT: 0,
+      dodgeDur: 0.38,
+      dodgeDir: 1,
       dmgDealt: 0,
       healDone: 0,
       takenDmg: 0,
       ko: false,
+      duelSlot: 0,
+      duelEnemyId: null,
     };
   }
 
@@ -14990,6 +15575,10 @@ export class SectSystem {
     }
     v.shieldT = p.shieldT;
     v.teamAtkBuffT = p.teamAtkBuffT;
+    v.guardT = p.guardT;
+    v.guardDur = p.guardDur;
+    v.guardCd = p.guardCd;
+    v.guardCdMax = p.guardCdMax;
   }
 
   private stepTowerEnemyPatrol(
@@ -15018,7 +15607,7 @@ export class SectSystem {
     if (dd <= 0.2) {
       ev.vx = 0;
       ev.vz = 0;
-      const next = this.pickEternalArenaSpot(cx, cz, 0.3, 2.25, ev.x, ev.z);
+      const next = this.pickEternalArenaSpot(cx, cz, 0.35, 2.75, ev.x, ev.z);
       ev.tx = next.x;
       ev.tz = next.z;
       ev.patrolWait = rnd(0.9, 2.4);
@@ -15032,8 +15621,9 @@ export class SectSystem {
       const pdx = ev.x - peer.x;
       const pdz = ev.z - peer.z;
       const pd = Math.hypot(pdx, pdz);
-      if (pd > 1e-4 && pd < 0.75) {
-        const push = ((0.75 - pd) / 0.75) * 0.7;
+      const avoidR = 1.05;
+      if (pd > 1e-4 && pd < avoidR) {
+        const push = ((avoidR - pd) / avoidR) * 1.25;
         ux += (pdx / pd) * push;
         uz += (pdz / pd) * push;
       }
@@ -15059,6 +15649,135 @@ export class SectSystem {
     }
   }
 
+  private resolveTowerArenaCollisions(cx: number, cz: number, arenaMaxR: number, dt: number): void {
+    const run = this.towerRun;
+    type ColEnt = {
+      x: number;
+      z: number;
+      r: number;
+      isEnemy: boolean;
+      isKo: boolean;
+      ev?: SectSystem['towerArenaEnemies'][number];
+      pv?: SectSystem['towerArenaParties'][number];
+      koV?: VillagerEntity;
+    };
+    const ents: ColEnt[] = [];
+
+    for (const ev of this.towerArenaEnemies) {
+      const rt = run.enemies.find((e) => e.id === ev.id);
+      if (!rt || rt.hp <= 0) continue;
+      const baseR = rt.isBoss ? 0.62 : rt.isElite ? 0.5 : 0.42;
+      ents.push({
+        x: ev.x,
+        z: ev.z,
+        r: baseR * (1 + (rt.scaleBonus || 0) * 0.55),
+        isEnemy: true,
+        isKo: false,
+        ev,
+      });
+    }
+
+    for (const pv of this.towerArenaParties) {
+      if (pv.jumpT > 0) continue;
+      ents.push({
+        x: pv.x,
+        z: pv.z,
+        r: 0.24,
+        isEnemy: false,
+        isKo: false,
+        pv,
+      });
+    }
+
+    for (const v of this.world.vs) {
+      const d = v.sx;
+      if (!v.wk && d && d.st === 'tower' && d.ko && v.hold && !v.towerJumpRet && !v.towerJumpIn) {
+        const isChant = typeof d.ko === 'object' && (d.ko.ph ?? 0) >= 1;
+        ents.push({
+          x: v.m.position.x,
+          z: v.m.position.z,
+          r: isChant ? 0.46 : 0.36,
+          isEnemy: false,
+          isKo: true,
+          koV: v,
+        });
+      }
+    }
+
+    if (ents.length < 2) return;
+
+    for (let pass = 0; pass < 3; pass++) {
+      for (let i = 0; i < ents.length; i++) {
+        const a = ents[i];
+        for (let j = i + 1; j < ents.length; j++) {
+          const b = ents[j];
+          const dx = a.x - b.x;
+          const dz = a.z - b.z;
+          const d = Math.hypot(dx, dz);
+          const minD = a.r + b.r;
+          if (d >= minD) continue;
+
+          let nx: number;
+          let nz: number;
+          if (d < 1e-4) {
+            const ang = ((i * 2.17 + j * 1.63) % (Math.PI * 2));
+            nx = Math.cos(ang);
+            nz = Math.sin(ang);
+          } else {
+            nx = dx / d;
+            nz = dz / d;
+          }
+          const overlap = minD - d;
+
+          if (a.isEnemy && !b.isEnemy) {
+            // Monster always yields 100% — never pushes active or KO crawling disciples
+            a.x += nx * overlap;
+            a.z += nz * overlap;
+          } else if (b.isEnemy && !a.isEnemy) {
+            b.x -= nx * overlap;
+            b.z -= nz * overlap;
+          } else if (a.isKo && !b.isKo) {
+            b.x -= nx * overlap;
+            b.z -= nz * overlap;
+          } else if (b.isKo && !a.isKo) {
+            a.x += nx * overlap;
+            a.z += nz * overlap;
+          } else {
+            const half = overlap * 0.5;
+            a.x += nx * half;
+            a.z += nz * half;
+            b.x -= nx * half;
+            b.z -= nz * half;
+          }
+        }
+        if (!a.isKo) {
+          const rC = Math.hypot(a.x - cx, a.z - cz);
+          if (rC > arenaMaxR) {
+            a.x = cx + ((a.x - cx) / rC) * arenaMaxR;
+            a.z = cz + ((a.z - cz) / rC) * arenaMaxR;
+          }
+        }
+      }
+    }
+
+    const smoothK = 1 - Math.exp(-22 * dt);
+    for (const ent of ents) {
+      if (ent.ev) {
+        const dx = ent.x - ent.ev.x;
+        const dz = ent.z - ent.ev.z;
+        if (Math.hypot(dx, dz) > 0.002) {
+          ent.ev.x += dx * smoothK;
+          ent.ev.z += dz * smoothK;
+          ent.ev.vx *= 0.82;
+          ent.ev.vz *= 0.82;
+        }
+      } else if (ent.pv) {
+        ent.pv.x += (ent.x - ent.pv.x) * smoothK;
+        ent.pv.z += (ent.z - ent.pv.z) * smoothK;
+      }
+    }
+  }
+
   private handleTowerEnemyDefeated(tgt: TowerEnemyRuntime, killer: TowerPartyMember): void {
     const tw = this.getTowerState();
     const lootMul = this.getTowerBonus().lootMul;
@@ -15073,13 +15792,11 @@ export class SectSystem {
     this.towerRun.loot.es += es;
     this.towerRun.loot.exp += exp;
 
-    for (const member of this.towerRun.party) {
-      const mv = this.world.vs[member.vsIdx];
-      if (mv && !mv.wk && mv.sx) {
-        this.grantDiscipleExp(mv, exp);
-        member.lv = mv.sx.lv;
-        member.cp = this.cp(mv.sx);
-      }
+    const killerV = this.world.vs[killer.vsIdx];
+    if (killerV && !killerV.wk && killerV.sx) {
+      this.grantDiscipleExp(killerV, exp);
+      killer.lv = killerV.sx.lv;
+      killer.cp = this.cp(killerV.sx);
     }
 
     const dropChance = tgt.isBoss ? 0.7 : tgt.isElite ? 0.24 : 0.08;
@@ -15121,9 +15838,10 @@ export class SectSystem {
       tw.bestFloor = Math.max(tw.bestFloor || 0, Math.floor(tw.totalClears / 3));
     }
 
-    tgt.respawnT = tgt.isBoss ? 7.5 : 4.5;
+    tgt.pendingAtk = null;
+    tgt.respawnT = Math.round(rnd(4.5, 7.5) * 10) / 10;
     this.pushTowerLog(
-      `🏆 ปราบ ${tgt.name} (+${coins}🪙${es > 0 ? ` +${es}🔮` : ''})`,
+      `🏆 ${killer.name} ชนะดวน ${tgt.name} (+${coins}🪙${es > 0 ? ` +${es}🔮` : ''}) · สุ่มคู่ใหม่ใน ${Math.ceil(tgt.respawnT)}วิ`,
       'clear'
     );
     this.cb.onUiSync();
@@ -15136,70 +15854,49 @@ export class SectSystem {
     const cx = this.towerPagoda.position[0];
     const cz = this.towerPagoda.position[2];
     const surfY = this.towerPagoda.getSurfaceY();
-    const arenaMaxR = 2.48;
+    const arenaMaxR = 3.05;
     const isArenaVisible = this.v !== 1 && this.cb.isTowerCloseVisible();
 
-    // Tick individual monster respawns so fighting on Eternal Island never stalls
+    // Tick individual duel-slot respawns so each duelist waits briefly then gets a new random level-matched challenger
     for (let ei = 0; ei < run.enemies.length; ei++) {
       const e = run.enemies[ei];
       if (e.hp > 0) continue;
       e.pendingAtk = null;
       e.respawnT = Math.max(0, (e.respawnT || 0) - dt);
       if (e.respawnT <= 0) {
+        const waitingDuelist = run.party.find((p) => !p.ko && p.hp > 0 && p.duelSlot === e.slotIdx);
         const avoidGroups = run.enemies.filter((x, idx) => idx !== ei && x.hp > 0).map((x) => x.group);
-        const fresh = createEternalEnemy(e.slotIdx, this.getEternalArenaScaleLv(), this.towerSpawnSeq++, avoidGroups);
+        const fresh = waitingDuelist
+          ? createEternalEnemy(e.slotIdx, waitingDuelist.lv, this.towerSpawnSeq++, avoidGroups, {
+              duelVsIdx: waitingDuelist.vsIdx,
+              matchNearLv: waitingDuelist.lv,
+            })
+          : createEternalEnemy(e.slotIdx, this.getEternalArenaScaleLv(), this.towerSpawnSeq++, avoidGroups);
         run.enemies[ei] = fresh;
+        if (waitingDuelist) {
+          waitingDuelist.duelEnemyId = fresh.id;
+        }
         this.spawnEternalEnemyVisual(fresh, true);
-        if (isArenaVisible && !this.FAR) {
-          const evNew = this.towerArenaEnemies.find((x) => x.id === fresh.id);
-          if (evNew) {
-            this.world.fx.wave(evNew.x, evNew.z, fresh.colorHex, 1.1, surfY + 0.06);
+        const evNew = this.towerArenaEnemies.find((x) => x.id === fresh.id);
+        if (isArenaVisible && !this.FAR && evNew) {
+          this.world.fx.wave(evNew.x, evNew.z, fresh.colorHex, 1.1, surfY + 0.06);
+          if (waitingDuelist) {
+            this.world.fx.flash(evNew.x, surfY + 0.5, evNew.z, fresh.colorHex, 0.52, 0.24);
+            this.cb.pop(evNew.x, evNew.z, `${fresh.icon} คู่ดวนใหม่ Lv.${fresh.lv}!`);
           }
         }
-      }
-    }
-
-    const aliveParty = run.party.filter((p) => !p.ko && p.hp > 0);
-    if (!aliveParty.length) {
-      run.phase = 'idle';
-      run.party = [];
-      this.towerArenaParties = [];
-      for (const e of run.enemies) {
-        if (e.hp <= 0) continue;
-        e.pendingAtk = null;
-        e.shieldT = 0;
-        if (e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.05 * dt);
-        const ev = this.towerArenaEnemies.find((x) => x.id === e.id);
-        if (ev) {
-          ev.windupP = 0;
-          if (ev.hurtT > 0) ev.hurtT = Math.max(0, ev.hurtT - dt);
-          if (ev.swt > 0) ev.swt = Math.max(0, ev.swt - dt);
-          this.stepTowerEnemyPatrol(ev, e.isBoss, dt, cx, cz, arenaMaxR);
+        if (waitingDuelist) {
+          const tierTag = this.getEternalMatchTierTag(fresh.matchTier);
+          this.pushTowerLog(
+            `🎲 ${waitingDuelist.name} (Lv.${waitingDuelist.lv}) พบคู่ดวนใหม่: ${fresh.icon} ${fresh.name} (Lv.${fresh.lv} · ${tierTag})`,
+            'hit'
+          );
+          this.cb.onUiSync();
         }
       }
-      return;
-    }
-
-    run.phase = 'fighting';
-
-    const towerStatMul = this.getTowerBonus().statMul;
-
-    // Safeguard 4: Auto-retreat low-HP disciples (<= 25% HP) back to Sect Island to heal safely
-    const toRetreat: number[] = [];
-    for (const p of run.party) {
-      if (p.ko || p.hp <= p.maxHp * 0.25) {
-        toRetreat.push(p.vsIdx);
-      }
-    }
-    for (let ri = 0; ri < toRetreat.length; ri++) {
-      const pName = run.party.find((m) => m.vsIdx === toRetreat[ri])?.name || 'ศิษย์';
-      this.pushTowerLog(`💧 ${pName} HP ต่ำ · กระโดดกลับสำนักพักฟื้น`, 'heal');
-      this.returnSingleTowerDisciple(toRetreat[ri], 'heal', ri);
     }
 
     const activeParty = run.party.filter((p) => !p.ko && p.hp > 0);
-    const aliveEnemies = run.enemies.filter((e) => e.hp > 0);
-
     if (!activeParty.length) {
       run.phase = 'idle';
       run.party = [];
@@ -15217,64 +15914,32 @@ export class SectSystem {
           this.stepTowerEnemyPatrol(ev, e.isBoss, dt, cx, cz, arenaMaxR);
         }
       }
-      this.cb.onUiSync();
+      this.resolveTowerArenaCollisions(cx, cz, arenaMaxR, dt);
       return;
     }
 
-    if (!aliveEnemies.length) {
-      return;
-    }
+    run.phase = 'fighting';
 
-    // Periodic Alchemist lineage heals
+    const towerStatMul = this.getTowerBonus().statMul;
+
+    // Periodic Alchemist self-sustenance in 1-on-1 duels (no team healing across separate duel pairs)
     run.healTickAcc += dt;
     if (run.healTickAcc >= 1.0) {
       run.healTickAcc -= 1.0;
       for (const healer of activeParty) {
-        if (healer.ln !== 3) continue;
-        let lowest = activeParty[0];
-        for (const cand of activeParty) {
-          if (cand.hp / cand.maxHp < lowest.hp / lowest.maxHp) lowest = cand;
-        }
-        const rawHeal = (healer.qi * 0.55 + lowest.maxHp * 0.02) * towerStatMul;
-        const actual = Math.min(Math.max(0, lowest.maxHp - lowest.hp), rawHeal);
-        lowest.hp += actual;
+        if (healer.ln !== 3 || healer.hp >= healer.maxHp) continue;
+        const rawHeal = (healer.qi * 0.55 + healer.maxHp * 0.022) * towerStatMul;
+        const actual = Math.min(Math.max(0, healer.maxHp - healer.hp), rawHeal);
+        healer.hp += actual;
         healer.healDone += actual;
         const vHealer = this.world.vs[healer.vsIdx];
         if (vHealer?.sx && actual > 0) this.addCombatHeal(vHealer.sx, actual);
         if (actual >= 1 && isArenaVisible) {
-          const pvH = this.towerArenaParties.find((x) => x.vsIdx === lowest.vsIdx);
+          const pvH = this.towerArenaParties.find((x) => x.vsIdx === healer.vsIdx);
           if (pvH) this.world.fx.flash(pvH.x, surfY + 0.45, pvH.z, 0x62f5a8, 0.4, 0.25);
         }
       }
     }
-
-    let partySx = 0;
-    let partySz = 0;
-    let partyPosCount = 0;
-    let lowestPartyRatio = 0.85;
-    let lowestPartyVis: (typeof this.towerArenaParties)[number] | null = null;
-    for (const ap of activeParty) {
-      const pvA = this.towerArenaParties.find((x) => x.vsIdx === ap.vsIdx);
-      if (pvA) {
-        partySx += pvA.x;
-        partySz += pvA.z;
-        partyPosCount++;
-        const ratio = ap.hp / Math.max(1, ap.maxHp);
-        if (ratio < lowestPartyRatio) {
-          lowestPartyRatio = ratio;
-          lowestPartyVis = pvA;
-        }
-      }
-    }
-    const teamCx = partyPosCount ? partySx / partyPosCount : cx;
-    const teamCz = partyPosCount ? partySz / partyPosCount : cz;
-
-    const focusEnemy = [...aliveEnemies].sort((a, b) => a.hp - b.hp)[0];
-    const supCount = activeParty.filter((p) => p.ln === 3).length;
-    const supAtkAura = 1 + Math.min(0.45, 0.09 * supCount);
-    const hasTeamBuff = activeParty.some((p) => p.teamAtkBuffT > 0) ? 1.25 : 1;
-    // Safeguard 3: Team Resonance (ปราณประสานสำนัก) lifts low-level disciples fighting with seniors
-    const topPartyAtk = activeParty.reduce((mx, m) => Math.max(mx, m.atk), 0);
 
     for (let pi = 0; pi < activeParty.length; pi++) {
       const p = activeParty[pi];
@@ -15291,20 +15956,91 @@ export class SectSystem {
           p.skCds[sIdx] = Math.max(0, p.skCds[sIdx] - dt);
         }
       }
+      if (p.guardCd > 0) p.guardCd = Math.max(0, p.guardCd - dt);
+      if (p.guardT > 0) p.guardT = Math.max(0, p.guardT - dt);
+      if (p.guardDeflectT > 0) p.guardDeflectT = Math.max(0, p.guardDeflectT - dt);
+      if (p.dodgeT > 0) p.dodgeT = Math.max(0, p.dodgeT - dt);
+      pv.guardCd = p.guardCd;
+      pv.guardT = p.guardT;
+      pv.guardDeflectT = p.guardDeflectT;
+      pv.dodgeT = p.dodgeT;
       if (p.shieldT > 0) p.shieldT = Math.max(0, p.shieldT - dt);
       if (p.teamAtkBuffT > 0) p.teamAtkBuffT = Math.max(0, p.teamAtkBuffT - dt);
 
-      const curEnemies = run.enemies.filter((e) => e.hp > 0);
-      if (!curEnemies.length) break;
+      // Resolve strict 1-on-1 duel opponent in this disciple's duelSlot
+      let slotEnemy = run.enemies.find((e) => e.id === p.duelEnemyId) || run.enemies.find((e) => e.slotIdx === p.duelSlot);
+      if (!slotEnemy) {
+        const freeOpp = run.enemies.find(
+          (e) => e.hp > 0 && e.duelVsIdx == null && this.isEternalLevelMatched(e.lv, p.lv)
+        );
+        if (freeOpp) {
+          freeOpp.duelVsIdx = p.vsIdx;
+          p.duelSlot = freeOpp.slotIdx;
+          p.duelEnemyId = freeOpp.id;
+          slotEnemy = freeOpp;
+        }
+      }
 
-      const sortedByDist = [...curEnemies].sort((a, b) => {
-        const ea = this.towerArenaEnemies.find((x) => x.id === a.id);
-        const eb = this.towerArenaEnemies.find((x) => x.id === b.id);
-        const da = ea ? Math.hypot(ea.x - pv.x, ea.z - pv.z) : 99;
-        const db = eb ? Math.hypot(eb.x - pv.x, eb.z - pv.z) : 99;
-        return da - db;
-      });
-      const primaryEnemy = p.ln === 1 ? sortedByDist[0] : focusEnemy && focusEnemy.hp > 0 ? focusEnemy : sortedByDist[0];
+      const duelAnchor = this.getEternalDuelAnchor(p.duelSlot, cx, cz);
+
+      // Waiting between 1-on-1 rounds while defeated opponent is on respawn cooldown
+      if (!slotEnemy || slotEnemy.hp <= 0) {
+        pv.chargeHold = false;
+        pv.chargeT = 0;
+        pv.pendingCharge = false;
+        pv.pendingSkill = null;
+        pv.swt = Math.max(0, pv.swt - dt);
+        if (p.hp > 0 && p.hp < p.maxHp) {
+          p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.015 * dt);
+        }
+        v.atkMove = {
+          name: `⏳ รอคู่ดวนใหม่ (${Math.max(1, Math.ceil(slotEnemy?.respawnT || 1))}วิ)`,
+          t: 0.4,
+          hv: false,
+        };
+        const waitX = duelAnchor.x - Math.cos(duelAnchor.ang) * 0.35;
+        const waitZ = duelAnchor.z - Math.sin(duelAnchor.ang) * 0.35;
+        const wdx = waitX - pv.x;
+        const wdz = waitZ - pv.z;
+        const wdd = Math.hypot(wdx, wdz);
+        if (wdd > 0.14) {
+          const kv = 1 - Math.exp(-8 * dt);
+          pv.vx += ((wdx / wdd) * 0.9 - pv.vx) * kv;
+          pv.vz += ((wdz / wdd) * 0.9 - pv.vz) * kv;
+          pv.x += pv.vx * dt;
+          pv.z += pv.vz * dt;
+          pv.yaw = Math.atan2(pv.vx, pv.vz);
+        } else {
+          const brake = Math.exp(-12 * dt);
+          pv.vx *= brake;
+          pv.vz *= brake;
+          pv.yaw = Math.atan2(duelAnchor.x - pv.x, duelAnchor.z - pv.z);
+        }
+        if (pv.jumpT > 0) {
+          pv.jumpT = Math.max(0, pv.jumpT - dt);
+          const jU = 1 - pv.jumpT / Math.max(0.1, pv.jumpDur || 0.96);
+          const qj = evalQinggongJump(jU, pv.jumpType === 'slam' ? 1.22 : 1.32);
+          pv.y = surfY + qj.arc * (pv.jumpH || 0.56);
+        } else {
+          pv.y += (surfY - pv.y) * Math.min(1, dt * 10);
+        }
+        rig.guardT = pv.guardT;
+        rig.guardDur = pv.guardDur;
+        rig.guardCd = pv.guardCd;
+        rig.guardCdMax = pv.guardCdMax;
+        rig.guardDeflectT = pv.guardDeflectT;
+        rig.dodgeT = pv.dodgeT;
+        rig.dodgeDur = pv.dodgeDur;
+        rig.dodgeDir = pv.dodgeDir;
+        rig.swt = pv.swt;
+        rig.chargeHold = false;
+        this.syncTowerMemberToDisciple(p);
+        continue;
+      }
+
+      slotEnemy.duelVsIdx = p.vsIdx;
+      p.duelEnemyId = slotEnemy.id;
+      const primaryEnemy = slotEnemy;
       const targetEv = this.towerArenaEnemies.find((x) => x.id === primaryEnemy.id);
       if (!targetEv) continue;
 
@@ -15313,7 +16049,7 @@ export class SectSystem {
       const atkSpd = getDiscipleAttackSpeed(d);
       const moveMul = getDiscipleMoveSpeed(d).totalMul;
       const isRanged = wProf.isRanged;
-      const baseRange = Math.min(2.35, primaryEnemy.isBoss ? wProf.rangeBoss : wProf.rangeMinion);
+      const baseRange = Math.min(1.65, primaryEnemy.isBoss ? wProf.rangeBoss : wProf.rangeMinion);
       const inComboBurst =
         pv.swt > 0 || pv.readyT > 0 || pv.chargeHold || (!!pv.ch && pv.ci > 0 && pv.ci < pv.ch.length);
 
@@ -15324,16 +16060,13 @@ export class SectSystem {
       }
       const orbitSpd = pv.chargeHold
         ? 0
-        : (pv.jumpT > 0 ? 0.52 : pv.swt > 0 ? (isRanged ? 0.16 : 0.12) : !inComboBurst ? (isRanged ? 0.38 : 0.3) : 0.22) *
+        : (pv.jumpT > 0 ? 0.52 : pv.swt > 0 ? (isRanged ? 0.16 : 0.12) : !inComboBurst ? (isRanged ? 0.36 : 0.28) : 0.2) *
           moveMul;
       pv.flankA += dt * orbitSpd * pv.strafeDir;
 
       if (pv.jumpT <= 0) {
         pv.jumpCd -= dt;
-        const enemyClose = this.towerArenaEnemies.some((evC) => {
-          const ed = run.enemies.find((x) => x.id === evC.id);
-          return ed && ed.hp > 0 && Math.hypot(pv.x - evC.x, pv.z - evC.z) < Math.min(1.3, wProf.comfortDist * 0.85);
-        });
+        const enemyClose = Math.hypot(pv.x - targetEv.x, pv.z - targetEv.z) < Math.min(1.15, wProf.comfortDist * 0.85);
         if (pv.jumpCd <= 0 && !pv.chargeHold && pv.swt <= 0 && pv.readyT <= 0 && (enemyClose || !inComboBurst)) {
           pv.jumpCd = p.ln === 0 || p.ln === 4 ? rnd(4.0, 6.5) : rnd(5.2, 8.2);
           pv.strafeDir = -(pv.strafeDir || 1);
@@ -15349,25 +16082,17 @@ export class SectSystem {
         }
       }
 
-      const radPulse = Math.sin(this.frTime * 1.4 + pi * 1.8) * (isRanged ? 0.14 : 0.1);
-      const combatR = Math.max(primaryEnemy.isBoss ? 0.92 : 0.62, Math.min(2.35, baseRange + radPulse));
+      const radPulse = Math.sin(this.frTime * 1.4 + pi * 1.8) * (isRanged ? 0.12 : 0.08);
+      const combatR = Math.max(primaryEnemy.isBoss ? 0.9 : 0.62, Math.min(1.55, baseRange + radPulse));
       let gx = targetEv.x + Math.cos(pv.flankA) * combatR;
       let gz = targetEv.z + Math.sin(pv.flankA) * combatR;
 
-      if (activeParty.length >= 2) {
-        if (p.ln === 3) {
-          const anchorX = lowestPartyVis && lowestPartyVis !== pv ? lowestPartyVis.x : teamCx;
-          const anchorZ = lowestPartyVis && lowestPartyVis !== pv ? lowestPartyVis.z : teamCz;
-          gx = lerp(gx, anchorX + Math.cos(pv.flankA) * 0.82, 0.45);
-          gz = lerp(gz, anchorZ + Math.sin(pv.flankA) * 0.82, 0.45);
-        } else if (p.ln !== 1) {
-          const td = Math.hypot(gx - teamCx, gz - teamCz);
-          if (td > 1.65) {
-            const pull = Math.min(0.42, (td - 1.65) * 0.35);
-            gx = lerp(gx, teamCx + Math.cos(pv.flankA) * 0.95, pull);
-            gz = lerp(gz, teamCz + Math.sin(pv.flankA) * 0.95, pull);
-          }
-        }
+      // Keep each 1-on-1 duel pair anchored neatly in its own duel pocket around the island
+      const anchorDist = Math.hypot(gx - duelAnchor.x, gz - duelAnchor.z);
+      if (anchorDist > 0.95) {
+        const pull = Math.min(0.45, (anchorDist - 0.95) * 0.45);
+        gx = lerp(gx, duelAnchor.x - Math.cos(duelAnchor.ang) * 0.42, pull);
+        gz = lerp(gz, duelAnchor.z - Math.sin(duelAnchor.ang) * 0.42, pull);
       }
 
       for (const evC of this.towerArenaEnemies) {
@@ -15376,9 +16101,9 @@ export class SectSystem {
         const edx = pv.x - evC.x;
         const edz = pv.z - evC.z;
         const edist = Math.hypot(edx, edz);
-        const minC = Math.min(1.25, wProf.comfortDist);
+        const minC = Math.min(1.1, wProf.comfortDist);
         if (edist > 1e-4 && edist < minC) {
-          const push = (minC - edist) * 1.1;
+          const push = (minC - edist) * 1.05;
           gx += (edx / edist) * push;
           gz += (edz / edist) * push;
         }
@@ -15463,8 +16188,62 @@ export class SectSystem {
           pv.readyT = rnd(0.22, 0.44);
           pv.needReady = 0;
         }
-        if (pv.readyT > 0 && !pv.chargeHold) {
+        const defProfTower = this.getDiscipleDefenseProfile(d);
+        const enemyThreat =
+          Boolean(primaryEnemy.pendingAtk) &&
+          primaryEnemy.pendingAtk?.targetVsIdx === p.vsIdx &&
+          Math.hypot(targetEv.x - pv.x, targetEv.z - pv.z) <= (primaryEnemy.pendingAtk?.spec.range || 1.6) + 0.4;
+        if (
+          p.guardT <= 0 &&
+          p.guardCd <= 0 &&
+          pv.swt <= 0 &&
+          !pv.chargeHold &&
+          pv.jumpT <= 0 &&
+          (enemyThreat || p.hp < p.maxHp * 0.78 || Math.random() < dt * 0.85)
+        ) {
+          p.guardDur = defProfTower.guardDur;
+          p.guardT = defProfTower.guardDur;
+          p.guardCdMax = defProfTower.guardCd;
+          p.guardCd = defProfTower.guardCd;
+          pv.guardDur = defProfTower.guardDur;
+          pv.guardT = defProfTower.guardDur;
+          pv.guardCdMax = defProfTower.guardCd;
+          pv.guardCd = defProfTower.guardCd;
+          pv.guardFxCd = 0;
+          pv.readyT = 0;
+          pv.cd = Math.max(pv.cd, 0.14);
+          v.atkMove = {
+            name: '🛡️ ตั้งท่าป้องกัน',
+            t: defProfTower.guardDur,
+            hv: false,
+          };
+          if (isArenaVisible && !this.FAR) {
+            const gCol = p.ln === 1 ? 0xffd24c : 0x6ce8ff;
+            this.world.fx.wave(pv.x, pv.z, gCol, 0.88, surfY + 0.06);
+            this.world.fx.flash(pv.x, surfY + 0.48, pv.z, gCol, 0.45, 0.2);
+            this.cb.sfx('shield', pv.x, pv.z, { vol: 0.45, pitch: 1.05 });
+            this.cb.pop(pv.x, pv.z, '🛡️ ตั้งท่าป้องกัน!');
+          }
+        }
+
+        if (pv.readyT > 0 && !pv.chargeHold && pv.guardT <= 0) {
           pv.readyT = Math.max(0, pv.readyT - dt);
+        } else if (pv.guardT > 0 && pv.swt <= 0 && !pv.chargeHold) {
+          pv.readyT = 0;
+          pv.cd = Math.max(pv.cd, 0.12);
+          v.atkMove = {
+            name: '🛡️ ตั้งท่าป้องกัน',
+            t: Math.max(0.25, pv.guardT),
+            hv: false,
+          };
+          if (isArenaVisible && !this.FAR) {
+            pv.guardFxCd = (pv.guardFxCd || 0) - dt;
+            if (pv.guardFxCd <= 0) {
+              pv.guardFxCd = 0.52;
+              const gCol = p.ln === 1 ? 0xffd24c : 0x6ce8ff;
+              this.world.fx.wave(pv.x, pv.z, gCol, 0.72, surfY + 0.07);
+            }
+          }
         } else if (pv.chargeHold && pv.swt <= 0) {
           const spec = wProf.specialAttack;
           const dur = pv.chargeDur || this.getChargeHoldDuration(d) * 0.75;
@@ -15612,18 +16391,13 @@ export class SectSystem {
               if (actual > 0) this.addCombatHeal(d, actual);
             }
             if (utilSrc.teamHealPct) {
-              let sumHeal = 0;
-              for (const ally of activeParty) {
-                const gain = ally.maxHp * utilSrc.teamHealPct;
-                const actual = Math.min(Math.max(0, ally.maxHp - ally.hp), gain);
-                ally.hp += actual;
-                sumHeal += actual;
-                this.syncTowerMemberToDisciple(ally);
-              }
-              p.healDone += sumHeal;
-              if (sumHeal > 0) this.addCombatHeal(d, sumHeal);
-              if (sumHeal >= 1) {
-                this.pushTowerLog(`💚 ${p.name} ฟื้นฟูทีม +${Math.round(sumHeal).toLocaleString('en')}`, 'heal');
+              const gain = p.maxHp * utilSrc.teamHealPct;
+              const actual = Math.min(Math.max(0, p.maxHp - p.hp), gain);
+              p.hp += actual;
+              p.healDone += actual;
+              if (actual > 0) this.addCombatHeal(d, actual);
+              if (actual >= 1) {
+                this.pushTowerLog(`💚 ${p.name} ฟื้นฟูตนเอง +${Math.round(actual).toLocaleString('en')}`, 'heal');
               }
             }
             if (utilSrc.shieldSec) p.shieldT = Math.max(p.shieldT, utilSrc.shieldSec);
@@ -15645,27 +16419,19 @@ export class SectSystem {
             ? chargedSpec.mul * wProf.dmgMul
             : wProf.dmgMul * (MV[pv.combo]?.k || 1);
 
-          const effectiveAtk = activeParty.length > 1 ? Math.max(p.atk, topPartyAtk * 0.28) : p.atk;
+          const selfAtkBuff = p.teamAtkBuffT > 0 ? 1.25 : 1;
           const rawBase =
-            (effectiveAtk * (0.55 + p.spd * 0.048) + (p.ln === 4 ? p.mech * 0.85 : 0) + (p.ln === 2 ? p.qi * 0.65 : 0)) *
+            (p.atk * (0.55 + p.spd * 0.048) + (p.ln === 4 ? p.mech * 0.85 : 0) + (p.ln === 2 ? p.qi * 0.65 : 0)) *
             this.fgm() *
             this.eqMul() *
             towerStatMul *
-            supAtkAura *
-            hasTeamBuff *
+            selfAtkBuff *
             moveMul *
             (isCrit ? critMul : 1);
 
-          const maxTargets = chargedSpec
-            ? Math.max(1, chargedSpec.aoeTargets)
-            : activeSkill
-            ? Math.max(1, activeSkill.maxTargets || 1)
-            : Math.max(1, wProf.aoeTargets || 1);
-          const aoeRatio = chargedSpec ? chargedSpec.aoeRatio : activeSkill ? 0.85 : wProf.aoeRatio || 1;
-          const targets = [
-            primaryEnemy,
-            ...curEnemies.filter((e) => e.id !== primaryEnemy.id).sort((a, b) => a.hp - b.hp),
-          ].slice(0, maxTargets);
+          // Strict 1-on-1 duel: strike only paired opponent
+          const aoeRatio = 1;
+          const targets = [primaryEnemy];
 
           const fxCol = p.ln >= 0 && LN[p.ln] ? LN[p.ln].c : 0xffdf80;
           if (isArenaVisible) {
@@ -15716,7 +16482,7 @@ export class SectSystem {
           this.addCombatDmg(d, totalDealt);
 
           // Sparring EXP per combat hit helps lower-level disciples catch up steadily
-          const hitExp = Math.max(1, Math.round((1 + run.arenaLv * 0.6) * (p.lv < 10 ? 1.6 : 0.65)));
+          const hitExp = Math.max(1, Math.round((1 + primaryEnemy.lv * 0.6) * (p.lv < 10 ? 1.6 : 0.65)));
           this.grantDiscipleExp(v, hitExp);
           p.lv = d.lv;
           p.cp = this.cp(d);
@@ -15747,6 +16513,14 @@ export class SectSystem {
       rig.readyT = pv.readyT;
       rig.comboPause = pv.comboPause;
       rig.combo = pv.combo;
+      rig.guardT = pv.guardT;
+      rig.guardDur = pv.guardDur;
+      rig.guardCd = pv.guardCd;
+      rig.guardCdMax = pv.guardCdMax;
+      rig.guardDeflectT = pv.guardDeflectT;
+      rig.dodgeT = pv.dodgeT;
+      rig.dodgeDur = pv.dodgeDur;
+      rig.dodgeDir = pv.dodgeDir;
       this.syncTowerMemberToDisciple(p);
     }
 
@@ -15762,26 +16536,24 @@ export class SectSystem {
       }
 
       const pool = run.party.filter((p) => !p.ko && p.hp > 0);
-      if (!pool.length) break;
-
-      // Safeguard 1: Enemies prioritize closer/stronger/tank senior fighters
-      let chaseTarget = pool[0];
-      let bestScore = Infinity;
-      for (const cand of pool) {
-        const pvC = this.towerArenaParties.find((x) => x.vsIdx === cand.vsIdx);
-        const dist = ev && pvC ? Math.hypot(pvC.x - ev.x, pvC.z - ev.z) : 1;
-        const cpFactor = Math.max(0.55, Math.min(1.8, minPartyCp / Math.max(1, cand.cp)));
-        const score = dist * (cand.ln === 1 ? 0.45 : 1) * cpFactor;
-        if (score < bestScore) {
-          bestScore = score;
-          chaseTarget = cand;
+      const chaseTarget = e.duelVsIdx != null ? pool.find((p) => p.vsIdx === e.duelVsIdx) : undefined;
+      if (!chaseTarget) {
+        // Unpaired roaming monster never gangs up on another disciple's duel
+        e.duelVsIdx = null;
+        e.pendingAtk = null;
+        e.shieldT = 0;
+        if (e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.05 * dt);
+        if (ev) {
+          ev.windupP = 0;
+          this.stepTowerEnemyPatrol(ev, e.isBoss, dt, cx, cz, arenaMaxR);
         }
+        continue;
       }
 
       // Phase A: Active Attack Windup / Charge Telegraph (หน่วงการโจมตี)
       if (e.pendingAtk) {
         const pAtk = e.pendingAtk;
-        const lockMember = pool.find((p) => p.vsIdx === pAtk.targetVsIdx) || chaseTarget;
+        const lockMember = chaseTarget;
         const lockPv = this.towerArenaParties.find((x) => x.vsIdx === lockMember.vsIdx);
         if (ev) {
           const brake = Math.exp(-18 * dt);
@@ -15815,7 +16587,7 @@ export class SectSystem {
 
       if (ev) ev.windupP = 0;
       const gDef = MONSTER_GROUPS[e.group];
-      const desiredStopDist = e.group === 'wraith' ? 1.75 : e.isBoss ? 1.14 : 0.86;
+      const desiredStopDist = e.group === 'wraith' ? 1.48 : e.isBoss ? 1.08 : 0.84;
       const chasePv = this.towerArenaParties.find((x) => x.vsIdx === chaseTarget.vsIdx);
       if (ev && chasePv) {
         const edx = chasePv.x - ev.x;
@@ -15824,13 +16596,32 @@ export class SectSystem {
         const wasMoving = Math.hypot(ev.vx, ev.vz) > 0.12;
         const wantWalk = ev.swt <= 0 && edist > (wasMoving ? desiredStopDist : desiredStopDist + 0.22);
         if (wantWalk) {
+          let ux = edx / Math.max(0.01, edist);
+          let uz = edz / Math.max(0.01, edist);
+          for (const peer of this.towerArenaEnemies) {
+            if (peer === ev) continue;
+            const rtPeer = run.enemies.find((x) => x.id === peer.id);
+            if (!rtPeer || rtPeer.hp <= 0) continue;
+            const pdx = ev.x - peer.x;
+            const pdz = ev.z - peer.z;
+            const pd = Math.hypot(pdx, pdz);
+            const avoidR = 1.05;
+            if (pd > 1e-4 && pd < avoidR) {
+              const push = ((avoidR - pd) / avoidR) * 1.15;
+              ux += (pdx / pd) * push;
+              uz += (pdz / pd) * push;
+            }
+          }
+          const ul = Math.hypot(ux, uz) || 1;
+          ux /= ul;
+          uz /= ul;
           const eSpd = (e.isBoss ? 0.78 : 0.98) * e.moveSpd;
           const kv = 1 - Math.exp(-9 * dt);
-          ev.vx += ((edx / edist) * eSpd - ev.vx) * kv;
-          ev.vz += ((edz / edist) * eSpd - ev.vz) * kv;
+          ev.vx += (ux * eSpd - ev.vx) * kv;
+          ev.vz += (uz * eSpd - ev.vz) * kv;
           ev.x += ev.vx * dt;
           ev.z += ev.vz * dt;
-          e.atkTimer = Math.max(e.atkTimer, 0.28);
+          e.atkTimer = Math.max(e.atkTimer, 0.35);
         } else {
           const brake = Math.exp(-15 * dt);
           ev.vx *= brake;
@@ -15854,7 +16645,7 @@ export class SectSystem {
 
       const useHeavy = Math.random() < e.heavyChance;
       const spec = useHeavy ? gDef.heavyAtk : gDef.basicAtk;
-      const maxReach = Math.max(spec.range, e.isBoss ? 2.0 : 1.55);
+      const maxReach = Math.max(spec.range, e.isBoss ? 1.95 : 1.55);
       if (ev && chasePv && Math.hypot(chasePv.x - ev.x, chasePv.z - ev.z) > maxReach) {
         continue;
       }
@@ -15870,6 +16661,8 @@ export class SectSystem {
         this.pushTowerLog(`⚠️ ${e.name} ชาร์จ ${spec.icon} ${spec.label}...`, 'enemy');
       }
     }
+
+    this.resolveTowerArenaCollisions(cx, cz, arenaMaxR, dt);
   }
 
   private executeTowerMonsterAttack(
@@ -15895,20 +16688,11 @@ export class SectSystem {
     const hitPool = run.party.filter((p) => !p.ko && p.hp > 0);
     if (!hitPool.length) return;
 
-    // Order targets: prioritize locked primary target & Tanks/high-CP seniors, then closest to monster
-    const primary = hitPool.find((p) => p.vsIdx === pAtk.targetVsIdx);
-    const rankedPool = [...hitPool].sort((a, b) => {
-      if (a === primary) return -1;
-      if (b === primary) return 1;
-      const pvA = this.towerArenaParties.find((x) => x.vsIdx === a.vsIdx);
-      const pvB = this.towerArenaParties.find((x) => x.vsIdx === b.vsIdx);
-      const dA = ev && pvA ? Math.hypot(pvA.x - ev.x, pvA.z - ev.z) : 1;
-      const dB = ev && pvB ? Math.hypot(pvB.x - ev.x, pvB.z - ev.z) : 1;
-      const wA = (a.ln === 1 ? 0.55 : 1) * Math.max(0.6, minPartyCp / Math.max(1, a.cp));
-      const wB = (b.ln === 1 ? 0.55 : 1) * Math.max(0.6, minPartyCp / Math.max(1, b.cp));
-      return dA * wA - dB * wB;
-    });
-    const targets = rankedPool.slice(0, Math.max(1, spec.maxTargets));
+    // Strict 1-on-1 duel: strike ONLY the paired duel disciple
+    const primary = hitPool.find((p) => p.vsIdx === (e.duelVsIdx ?? pAtk.targetVsIdx));
+    if (!primary) return;
+    void minPartyCp;
+    const targets = [primary];
     const leadTarget = targets[0];
     const leadPv = this.towerArenaParties.find((x) => x.vsIdx === leadTarget.vsIdx);
 
@@ -15958,10 +16742,70 @@ export class SectSystem {
     const lvSkillScale = 1 + Math.min(0.45, e.lv * 0.008);
     let totalDamageDealt = 0;
 
+    // Resolve Guard Deflect / Natural Evasion once per target per attack so multi-hit moves roll cleanly
+    const defenseOutcome = new Map<number, 'guard' | 'dodge' | 'hit'>();
+    for (const chosen of targets) {
+      if (chosen.ko || chosen.hp <= 0) continue;
+      if (chosen.guardT > 0) {
+        defenseOutcome.set(chosen.vsIdx, 'guard');
+        chosen.guardDeflectT = 0.28;
+        const pv = this.towerArenaParties.find((x) => x.vsIdx === chosen.vsIdx);
+        const vChosen = this.world.vs[chosen.vsIdx];
+        if (pv) {
+          pv.guardDeflectT = 0.28;
+          if (vChosen?.av2) vChosen.av2.guardDeflectT = 0.28;
+          if (isArenaVisible && !this.FAR) {
+            const gCol = chosen.ln === 1 ? 0xffd24c : 0x74ecff;
+            this.world.fx.wave(pv.x, pv.z, gCol, 1.05, surfY + 0.07);
+            this.world.fx.flash(pv.x, surfY + 0.5, pv.z, gCol, 0.56, 0.22);
+            this.world.fx.hitImpact(pv.x, surfY + 0.45, pv.z, gCol, 0.72, ev ? ev.yaw : 0);
+            this.cb.sfx('shield', pv.x, pv.z, { vol: 0.65, pitch: 1.18 });
+            this.cb.dmg(pv.x, surfY + 0.78, pv.z, '🛡️ ปัดป้อง 0', 'skill');
+            this.cb.pop(pv.x, pv.z, '🛡️ ป้องกันสมบูรณ์!');
+          }
+        }
+        this.pushTowerLog(`🛡️ ${chosen.name} ตั้งท่าปัดป้อง ${spec.label} (0 ดาเมจ)`, 'clear');
+        continue;
+      }
+
+      const vChosen = this.world.vs[chosen.vsIdx];
+      const dodgeChance = vChosen?.sx ? this.getDiscipleDefenseProfile(vChosen.sx).dodgeChance : 0.08;
+      if (Math.random() < dodgeChance) {
+        defenseOutcome.set(chosen.vsIdx, 'dodge');
+        const dir = Math.random() < 0.5 ? -1 : 1;
+        chosen.dodgeT = 0.38;
+        chosen.dodgeDur = 0.38;
+        chosen.dodgeDir = dir;
+        const pv = this.towerArenaParties.find((x) => x.vsIdx === chosen.vsIdx);
+        if (pv) {
+          pv.dodgeT = 0.38;
+          pv.dodgeDur = 0.38;
+          pv.dodgeDir = dir;
+          if (vChosen?.av2) {
+            vChosen.av2.dodgeT = 0.38;
+            vChosen.av2.dodgeDur = 0.38;
+            vChosen.av2.dodgeDir = dir;
+          }
+          if (isArenaVisible && !this.FAR) {
+            this.world.fx.jumpWind(pv.x, surfY + 0.05, pv.z, 0xdcf7ff, 0.54, 'takeoff');
+            this.world.fx.burst(pv.x, surfY + 0.42, pv.z, 0x9ef4ff, 6, 1.35, 0.06);
+            this.cb.sfx('jump', pv.x, pv.z, { vol: 0.42, pitch: 1.28 });
+            this.cb.dmg(pv.x, surfY + 0.76, pv.z, '💨 หลบ 0', 'skill');
+            this.cb.pop(pv.x, pv.z, '💨 หลบพริ้ว!');
+          }
+        }
+        this.pushTowerLog(`💨 ${chosen.name} หลบพริ้วจาก ${spec.label} (0 ดาเมจ)`, 'clear');
+        continue;
+      }
+
+      defenseOutcome.set(chosen.vsIdx, 'hit');
+    }
+
     for (let hitIdx = 0; hitIdx < spec.hits; hitIdx++) {
       for (let ti = 0; ti < targets.length; ti++) {
         const chosen = targets[ti];
         if (chosen.ko || chosen.hp <= 0) continue;
+        if (defenseOutcome.get(chosen.vsIdx) !== 'hit') continue;
         const defMit = 100 / (100 + chosen.def * 1.15);
         const tankMul = chosen.ln === 1 ? 0.82 : 1;
         const shieldMul = chosen.shieldT > 0 ? 0.55 : 1;
@@ -15969,9 +16813,9 @@ export class SectSystem {
         const hitDecay = hitIdx === 0 ? 1 : 0.78;
         const rawDmg = e.atk * spec.dmgMul * lvSkillScale * aoeFalloff * hitDecay * defMit * tankMul * shieldMul;
 
-        // Safeguard 2: Per-hit damage cap prevents low-level disciples from being one-shot
-        const baseCap = chosen.lv < e.lv ? 0.15 : e.isBoss ? 0.24 : 0.19;
-        const pctCap = baseCap + (spec.isHeavy ? 0.04 : 0);
+        // Safeguard: Per-hit damage cap keeps 1-on-1 duels dramatic while tough higher-tier challengers still pose real danger
+        const baseCap = chosen.lv < e.lv ? 0.22 : e.isBoss ? 0.28 : 0.22;
+        const pctCap = baseCap + (spec.isHeavy ? 0.06 : 0);
         const dmg = Math.max(1, Math.min(rawDmg, Math.max(2, chosen.maxHp * pctCap)));
         const actual = Math.min(chosen.hp, dmg);
         chosen.hp = Math.max(0, chosen.hp - actual);
@@ -15999,10 +16843,10 @@ export class SectSystem {
           }
         }
 
-        // Retreat safely to Sect Island at <= 25% HP instead of dying on the arena
-        if (chosen.hp <= chosen.maxHp * 0.25) {
-          this.pushTowerLog(`💧 ${chosen.name} บาดเจ็บ · ถอยกลับสำนักพักฟื้น`, 'heal');
-          this.returnSingleTowerDisciple(chosen.vsIdx, 'heal');
+        if (chosen.hp <= 0) {
+          chosen.hp = 0;
+          chosen.ko = true;
+          this.triggerTowerDiscipleKo(chosen.vsIdx);
         }
       }
     }

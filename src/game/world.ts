@@ -20,7 +20,13 @@ import { buildVillagerMesh, computeVillagerMinBodyY } from './models/characters'
 import { FxSystem } from './models/fx';
 import { BASE_SECT_DISCIPLE_CAP } from './sectLevel';
 import type { SfxKey, SfxOptions } from './audio';
-import { type AbyssMistHandle, buildFountainAndRiver, buildIslandCore, buildTileMesh } from './models/islands';
+import {
+  type AbyssMistHandle,
+  type FountainRiverHandle,
+  buildFountainAndRiver,
+  buildIslandCore,
+  buildTileMesh,
+} from './models/islands';
 import type {
   BuildingEntry,
   ResourceNode,
@@ -133,9 +139,7 @@ export class WorldState {
   public TG1: [number, number];
 
   private frGroup: THREE.Group;
-  private strMesh: THREE.Mesh;
-  private fallMesh: THREE.Mesh;
-  private drops: THREE.Mesh[] = [];
+  private fountainRiver: FountainRiverHandle;
   private crystalMesh: THREE.Mesh;
   private crystalRing: THREE.Mesh;
 
@@ -330,10 +334,8 @@ export class WorldState {
     this.grid[`${this.BT[0]},${this.BT[1]}`] = 1;
 
     const fr = buildFountainAndRiver(scene, this.FX, this.FZ);
+    this.fountainRiver = fr;
     this.frGroup = fr.group;
-    this.strMesh = fr.str;
-    this.fallMesh = fr.fall;
-    this.drops = fr.drops;
     this.crystalMesh = fr.crystal;
     this.crystalRing = fr.ring;
 
@@ -460,13 +462,11 @@ export class WorldState {
   }
 
   public flow(): void {
-    const row = this.tl.filter((t) => t.j === this.FT[1]);
-    const ex = (row.length ? Math.min(...row.map((t) => t.x)) : this.FX - 1.5) - 0.5;
-    const startX = this.FX - 0.5;
-    this.strMesh.scale.x = Math.max(0.2, (startX - ex) / 1.75);
-    this.strMesh.position.x = (ex + startX) / 2;
-    this.fallMesh.position.x = ex - 0.02;
-    for (const d of this.drops) d.position.x = ex - 0.08;
+    const row = this.tl.filter((t) => t.j === this.FT[1] && t.x <= this.FX);
+    const minTileX = row.length ? Math.min(...row.map((t) => t.x)) : this.FX - 1.5;
+    const lipX = minTileX - 0.68;
+    const streamStartX = this.FX - 0.56;
+    this.fountainRiver.setSpan(streamStartX, lipX);
     for (const t of this.tl) {
       if (t.j === this.FT[1] && t.x <= this.FX) {
         this.strm[`${t.i},${t.j}`] = 1;
@@ -3366,10 +3366,7 @@ export class WorldState {
       this.crystalMesh.position.y = 0.34 + Math.sin(this.time * 2.4) * 0.03;
       this.crystalRing.rotation.z -= dt * 0.8;
 
-      for (const d of this.drops) {
-        d.position.y -= dt * 2.2;
-        if (d.position.y < -1.6) d.position.y = 0;
-      }
+      this.fountainRiver.update(dt, this.time);
     }
 
     for (const b of this.bl) {

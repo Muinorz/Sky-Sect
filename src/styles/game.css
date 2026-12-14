@@ -1030,10 +1030,10 @@ canvas {
   }
 }
 
-/* Compact 6-Column Cooldown Strip */
+/* Compact 7-Column Cooldown Strip */
 .followCdStrip {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 3px;
   padding-top: 3px;
   border-top: 1px solid rgba(255, 220, 140, 0.16);

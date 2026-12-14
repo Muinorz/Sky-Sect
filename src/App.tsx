@@ -1069,6 +1069,11 @@ export default function App() {
               {hud.viewIsl === 2 && !modal && engine && (() => {
                 const twRun = engine.sect.towerRun;
                 const enemiesAlive = twRun.enemies.filter((e) => e.hp > 0).length;
+                const nextRespawnSec = twRun.enemies.reduce((minT, e) => {
+                  if (e.hp > 0) return minT;
+                  const r = Math.max(1, Math.ceil(e.respawnT || 0));
+                  return minT === 0 ? r : Math.min(minT, r);
+                }, 0);
                 const partyHpCur = twRun.party.reduce((s, p) => s + Math.max(0, p.hp), 0);
                 const partyHpMax = Math.max(
                   1,
@@ -1090,21 +1095,19 @@ export default function App() {
                   <div id="towerLiveHud" className="pan">
                     <div className="tlhHead">
                       <div className="tlhTitle">
-                        <span>🏝️ เกาะนิรันดร์</span>
+                        <span>🏝️ เกาะนิรันดร์ · ดวน 1-1</span>
                       </div>
                       <span className="tlhTime">
                         {hud.towerFighterCount > 0
-                          ? `⚔️ กำลังสู้ ${hud.towerFighterCount}/5`
-                          : hud.towerAutoClimb
-                          ? '⏳ รอศิษย์ว่าง'
-                          : '⏸️ พักลาน'}
+                          ? `⚔️ เปิดศึก ${hud.towerFighterCount}/5 คู่`
+                          : '⚔️ รอศิษย์โดดมาดวน'}
                       </span>
                     </div>
 
                     <div className="tlhBars">
                       <div className="tlhBarCol">
                         <div className="tlhBarMeta">
-                          <span>⚔️ ศิษย์ {hud.towerFighterCount}/5</span>
+                          <span>🥋 คู่ดวน {hud.towerFighterCount}/5</span>
                           <span>{twRun.party.length > 0 ? `${Math.round(partyPct)}%` : 'ว่าง'}</span>
                         </div>
                         <div className="tlhTrack">
@@ -1113,7 +1116,10 @@ export default function App() {
                       </div>
                       <div className="tlhBarCol">
                         <div className="tlhBarMeta">
-                          <span>{liveIcons || '👹'} อสูร {enemiesAlive}/{twRun.enemies.length}</span>
+                          <span>
+                            {liveIcons || '⏳'} อสูร {enemiesAlive}/{twRun.enemies.length}
+                            {nextRespawnSec > 0 ? ` · สุ่มใหม่ ${nextRespawnSec}วิ` : ''}
+                          </span>
                           <span>{Math.round(enemyPct)}%</span>
                         </div>
                         <div className="tlhTrack">
@@ -1130,16 +1136,6 @@ export default function App() {
                         onClick={() => engine.setViewIsland(0)}
                       >
                         ⛩️ สำนัก
-                      </button>
-                      <button
-                        type="button"
-                        className={`tlhBtn${hud.towerAutoClimb ? ' isRetreat' : ' isBlessing'}`}
-                        onClick={() => {
-                          engine.setTowerAutoClimb(!hud.towerAutoClimb);
-                          forceRefresh();
-                        }}
-                      >
-                        {hud.towerAutoClimb ? '🏠 เรียกกลับ' : '⚔️ เปิดโดดสู้'}
                       </button>
                     </div>
                   </div>
@@ -1343,6 +1339,25 @@ export default function App() {
                 ],
                 desc: fa.specialAttack.desc,
               };
+            } else if (followSkillKey === 'guard' && fa.guardSkill) {
+              const gs = fa.guardSkill;
+              const guardActive = gs.activeRem > 0.05;
+              const guardCooling = !guardActive && gs.cdRem > 0.05;
+              activeDetail = {
+                icon: gs.icon,
+                name: gs.name,
+                badge: guardActive
+                  ? `🛡️ กำลังป้องกัน (${gs.activeRem.toFixed(1)} วิ)`
+                  : guardCooling
+                  ? `⏳ คูลดาวน์ ${Math.ceil(gs.cdRem)} วิ`
+                  : '✅ พร้อมตั้งท่าป้องกัน',
+                chips: [
+                  `ป้องกันค้าง ${gs.guardDur.toFixed(1)} วิ (0 ดาเมจ)`,
+                  `คูลดาวน์ ${gs.cdMax.toFixed(1)} วิ`,
+                  `หลบหลีกธรรมชาติ ${Math.round(gs.dodgeChance * 100)}%`,
+                ],
+                desc: gs.desc,
+              };
             } else if (followSkillKey && fa.skills) {
               const sk = fa.skills.find((s) => s.slot === followSkillKey);
               if (sk) {
@@ -1518,7 +1533,7 @@ export default function App() {
                   )}
                 </div>
 
-                {fa.kind === 'disciple' && (basic || (fa.skills && fa.skills.length > 0)) && (
+                {fa.kind === 'disciple' && (basic || fa.guardSkill || (fa.skills && fa.skills.length > 0)) && (
                   <div className="followCdStrip">
                     {basic && (
                       <button
@@ -1629,6 +1644,48 @@ export default function App() {
                         </button>
                       );
                     })}
+
+                    {fa.guardSkill && (() => {
+                      const gs = fa.guardSkill;
+                      const isActive = gs.activeRem > 0.05;
+                      const isCooling = !isActive && gs.cdRem > 0.05;
+                      const isReady = !isActive && !isCooling;
+                      const cdPct =
+                        gs.cdMax > 0
+                          ? Math.max(0, Math.min(100, (gs.cdRem / gs.cdMax) * 100))
+                          : 0;
+                      const cdDeg = `${Math.round((cdPct / 100) * 360)}deg`;
+
+                      return (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFollowSkillKey((cur) => (cur === 'guard' ? null : 'guard'))
+                          }
+                          title={`${gs.name} · หลบหลีก ${Math.round(gs.dodgeChance * 100)}%`}
+                          className={`followCdTile${isActive ? ' isActive' : ''}${
+                            isReady ? ' isReady' : ''
+                          }${isCooling ? ' isCooling' : ''}${
+                            followSkillKey === 'guard' ? ' isSelected' : ''
+                          }`}
+                        >
+                          <div
+                            className="followCdIconBox"
+                            style={{ '--cd-deg': isCooling ? cdDeg : '0deg' } as CSSProperties}
+                          >
+                            <span className="followCdEmoji">{gs.icon}</span>
+                            {isCooling && <span className="followCdMask" />}
+                          </div>
+                          <span className="followCdLbl">
+                            {isActive
+                              ? `${gs.activeRem.toFixed(1)}วิ`
+                              : isCooling
+                              ? `${Math.ceil(gs.cdRem)}วิ`
+                              : 'ตั้งรับ'}
+                          </span>
+                        </button>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
@@ -1810,23 +1867,14 @@ export default function App() {
               type="button"
               className="bt tower"
               onClick={() => {
-                if (hud.viewIsl === 2) {
-                  engine?.setTowerAutoClimb(!hud.towerAutoClimb);
-                  forceRefresh();
-                } else {
-                  engine?.focusTowerIsland();
-                  forceRefresh();
-                }
+                engine?.focusTowerIsland();
+                forceRefresh();
               }}
             >
               <span className="ic">🏝️</span>
               <span>นิรันดร์</span>
               <span className="co">
-                {hud.towerAutoClimb
-                  ? hud.towerFighterCount > 0
-                    ? `⚔️ ${hud.towerFighterCount} คน`
-                    : 'เปิดสู้'
-                  : 'พักลาน'}
+                {hud.towerFighterCount > 0 ? `⚔️ ดวน ${hud.towerFighterCount} คู่` : '⚔️ ดวน 1-1'}
               </span>
               {hud.towerActive && <span className="bdg">⚔️</span>}
             </button>
