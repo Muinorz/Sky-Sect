@@ -121,6 +121,19 @@ export function computeTwoHandToolPose(
 }
 
 /**
+ * 4-beat weighted swing curve for two-handed gathering & building tools:
+ * slow hoist -> apex hold -> gravity-accelerated slam -> impact stick & slow reset.
+ */
+export function evalHeavyTwoHandSwing(k: number): { u: number; s: number; r: number } {
+  const c = ((k % 1) + 1) % 1;
+  const u = smooth01(c / 0.5);
+  const sRaw = Math.max(0, Math.min(1, (c - 0.62) / 0.1));
+  const s = sRaw * sRaw;
+  const r = smooth01((c - 0.82) / 0.18);
+  return { u, s, r };
+}
+
+/**
  * Counter-rolls the tool wrapper so tool heads (hammer/axe/pickaxe/hoe/shovel/bucket) stay
  * cleanly aligned in the swing plane while the sickle sweeps horizontally across crops.
  */
@@ -155,6 +168,21 @@ export interface WorldCallbacks {
     requestedType?: number
   ) => { t: number; L: number; b?: BuildingEntry; pay: () => void } | null;
   isAutoBuildEnabled: () => boolean;
+  getIslandExpandGoal?: () => {
+    stage: number;
+    nextStage: number;
+    title: string;
+    cost: [number, number, number, number, number];
+    needEs: number;
+    haveEs: number;
+    ready: boolean;
+    needsStorage: boolean;
+    readiness: number;
+    deficits: Record<number, number>;
+    pay: () => void;
+    finish: () => void;
+  } | null;
+  getGatherPriority?: () => { deficits: Record<number, number> } | null;
   onBuildComplete?: (t?: number) => void;
   getRestFlag: () => boolean;
   getBuildSpeedBonus: () => number;
@@ -2172,7 +2200,7 @@ export class WorldState {
       return {
         pct: Math.round(ratio * 100),
         remSec: Math.max(0, (ht - curW) / rate),
-        label: v.job.upgrade ? 'กำลังอัปเกรด' : 'กำลังสร้าง',
+        label: v.job.t === -10 ? 'กำลังขยายเกาะ' : v.job.upgrade ? 'กำลังอัปเกรด' : 'กำลังสร้าง',
         color: '#f5b840',
       };
     }
@@ -2249,19 +2277,46 @@ export class WorldState {
       };
     } else {
       if (!forceManual && !this.cb.isAutoBuildEnabled()) return false;
-      const all = this.tl.filter((t) => !this.grid[`${t.i},${t.j}`]).map((t) => [t.i, t.j] as [number, number]);
-      const free = all.filter((c) => !this.strm[`${c[0]},${c[1]}`]);
-      const sfree = all.filter((c) => this.strm[`${c[0]},${c[1]}`]);
-      const cnt = Array<number>(48).fill(0);
-      for (const b of this.bl) cnt[b.t]++;
-      const opts: { t: number; s: number; nb?: ReturnType<WorldCallbacks['getNbProposal']> }[] = [];
-      const nb = this.cb.getNbProposal(free.length > 0, requestedType);
-      if (nb) opts.push({ t: -2, s: 3.0, nb });
-      if (requestedType == null && sfree.length && this.popN >= 3 && cnt[26] < 2 + (this.stage >> 1)) {
-        opts.push({ t: 26, s: 1.3 / (1 + cnt[26]) });
+      let effectiveReqType = requestedType;
+      if (!forceManual && effectiveReqType == null) {
+        const expGoal = this.cb.getIslandExpandGoal?.();
+        if (expGoal) {
+          if (expGoal.ready) {
+            j = {
+              x: this.FX,
+              z: this.FZ,
+              c: [0, 0],
+              ht: 4.5 + expGoal.stage * 1.2,
+              t: -10,
+              lv: expGoal.nextStage + 1,
+              title: expGoal.title,
+              upgrade: true,
+              pay: expGoal.pay,
+              fn: expGoal.finish,
+            };
+          } else if (expGoal.needsStorage) {
+            // Upgrade/build Storage first when capR cannot hold the expansion cost
+            effectiveReqType = 4;
+          } else {
+            // Save resources for island expansion instead of spending on other buildings
+            return false;
+          }
+        }
       }
-      opts.sort((a, b) => b.s - a.s);
-      for (const o of opts) {
+      if (!j) {
+        const all = this.tl.filter((t) => !this.grid[`${t.i},${t.j}`]).map((t) => [t.i, t.j] as [number, number]);
+        const free = all.filter((c) => !this.strm[`${c[0]},${c[1]}`]);
+        const sfree = all.filter((c) => this.strm[`${c[0]},${c[1]}`]);
+        const cnt = Array<number>(48).fill(0);
+        for (const b of this.bl) cnt[b.t]++;
+        const opts: { t: number; s: number; nb?: ReturnType<WorldCallbacks['getNbProposal']> }[] = [];
+        const nb = this.cb.getNbProposal(free.length > 0, effectiveReqType);
+        if (nb) opts.push({ t: -2, s: 3.0, nb });
+        if (effectiveReqType == null && sfree.length && this.popN >= 3 && cnt[26] < 2 + (this.stage >> 1)) {
+          opts.push({ t: 26, s: 1.3 / (1 + cnt[26]) });
+        }
+        opts.sort((a, b) => b.s - a.s);
+        for (const o of opts) {
         let jj: WorldState['job'] = null;
         if (o.t === -2 && o.nb) {
           const n = o.nb;
@@ -2326,6 +2381,7 @@ export class WorldState {
           break;
         }
       }
+      }
     }
     if (!j) return false;
     if (this.wood < j.c[0] || this.stone < j.c[1]) {
@@ -2363,7 +2419,8 @@ export class WorldState {
       bv.job = j;
       bv.look = rnd(0.5, 1.2);
       bv.lk = null;
-      const q = this.sideSpot(j.x, j.z, bv.m.position, 0.56, bv);
+      const spotOff = j.t === -10 ? 0.78 : 0.56;
+      const q = this.sideSpot(j.x, j.z, bv.m.position, spotOff, bv);
       bv.tx = q.x;
       bv.tz = q.z;
       bv.jt = 0;
@@ -3194,14 +3251,26 @@ export class WorldState {
         }
         return (nType === questNeedType ? -1000 : 0) + (v.sx?.ln === 5 && nType === 2 ? -1.5 : 0);
       };
+      const gatherPrio = this.cb.getGatherPriority?.();
+      const prioDef = gatherPrio?.deficits;
+      const prioBias = (nType: number): number => {
+        const miss = prioDef?.[nType] ?? 0;
+        return miss > 0 ? -500 - Math.min(200, miss * 2) : 0;
+      };
       const list = this.nodes
         .concat(this.bl.filter((b) => b.node).map((b) => b.node!))
-        .filter((n) => n.hp > 0 && (n.t === 2 || n.t === questNeedType || have[n.t] < this.capR))
+        .filter(
+          (n) =>
+            n.hp > 0 &&
+            (n.t === 2 || n.t === questNeedType || (prioDef?.[n.t] ?? 0) > 0 || have[n.t] < this.capR)
+        )
         .sort((a, b) => {
           const ba = busyOnNode(a);
           const bb = busyOnNode(b);
-          const scoreA = have[a.t] + ba * 5 + affinityBias(a.t);
-          const scoreB = have[b.t] + bb * 5 + affinityBias(b.t);
+          const spreadA = (prioDef?.[a.t] ?? 0) > 0 ? ba * 18 : ba * 5;
+          const spreadB = (prioDef?.[b.t] ?? 0) > 0 ? bb * 18 : bb * 5;
+          const scoreA = have[a.t] + spreadA + affinityBias(a.t) + prioBias(a.t);
+          const scoreB = have[b.t] + spreadB + affinityBias(b.t) + prioBias(b.t);
           if (scoreA !== scoreB) return scoreA - scoreB;
           return Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z);
         });
@@ -3507,7 +3576,7 @@ export class WorldState {
         bestCand.w = this.job.savedW || 0;
         bestCand.n = 0;
         bestCand.look = 0;
-        const off = builderCount === 0 ? 0.56 : 0.58;
+        const off = this.job.t === -10 ? 0.78 : builderCount === 0 ? 0.56 : 0.58;
         const q = this.sideSpot(this.job.x, this.job.z, bestCand.m.position, off, bestCand);
         bestCand.tx = q.x;
         bestCand.tz = q.z;
@@ -3980,39 +4049,27 @@ export class WorldState {
         }
         k.t += dt;
         turn(v.m, k.a, adt * 10);
-        // Smooth two-handed hoe tilling rhythm with subtle side-to-side bed sweep
-        const cyc = (k.t * 1.45) % 1;
+        // Deliberate, heavy two-handed hoe tilling rhythm with apex hold & planted stroke
+        const cyc = (k.t * 0.92) % 1;
         const ss_ = (x: number) => {
           const c = Math.max(0, Math.min(1, x));
           return c * c * (3 - 2 * c);
         };
-        const sweep = Math.sin(k.t * 2.1) * 0.14;
-        if (cyc < 0.42) {
-          const f = ss_(cyc / 0.42);
-          a1 = lerp(-0.85, -1.68, f);
-          ln = lerp(0.32, 0.14, f);
-          by = lerp(-0.02, 0.01, f);
-        } else if (cyc < 0.68) {
-          const f = ss_((cyc - 0.42) / 0.26);
-          a1 = lerp(-1.68, -0.56, f);
-          ln = lerp(0.14, 0.46, f);
-          by = lerp(0.01, -0.04, f);
-        } else {
-          const f = ss_((cyc - 0.68) / 0.32);
-          a1 = lerp(-0.56, -0.85, f);
-          ln = lerp(0.46, 0.32, f);
-          by = lerp(-0.04, -0.02, f);
-        }
+        const sweep = Math.sin(k.t * 1.45) * 0.13;
+        const hw = evalHeavyTwoHandSwing(cyc);
+        a1 = lerp(lerp(lerp(-0.82, -1.82, hw.u), -0.46, hw.s), -0.82, hw.r);
+        ln = lerp(lerp(lerp(0.28, 0.08, hw.u), 0.52, hw.s), 0.28, hw.r);
+        by = lerp(lerp(lerp(-0.02, 0.015, hw.u), -0.068, hw.s), -0.02, hw.r);
         const pose = computeTwoHandToolPose(a1, -0.24 + sweep * 0.22, -0.84, 0.13);
         a0 = pose.a0;
         az0 = pose.az0;
         az1 = pose.az1;
         ay0 = pose.ay0;
         ay1 = pose.ay1;
-        tw = sweep;
-        lz0 = -0.05;
-        lz1 = 0.05;
-        const hitN = Math.floor(k.t * 1.45 + 0.34);
+        tw = sweep + lerp(lerp(-0.06, -0.14, hw.u), lerp(0.1, -0.06, hw.r), hw.s);
+        lz0 = -0.08;
+        lz1 = 0.08;
+        const hitN = Math.floor(k.t * 0.92 + 0.28);
         if (hitN > (k.n || 0)) {
           k.n = hitN;
           const tx = k.bx != null ? lerp(p.x, k.bx, 0.64) : p.x + Math.sin(k.a) * 0.36;
@@ -4020,7 +4077,7 @@ export class WorldState {
           if (this.sectIslandVisible) {
             this.fx.farmTendFx(tx + sweep * 0.18, 0.16, tz, 'hoe');
           }
-          this.cb.sfx?.('dig', tx, tz, { vol: 0.42 });
+          this.cb.sfx?.('dig', tx, tz, { vol: 0.48, pitch: 0.92 });
         }
         if (k.t > 5) {
           v.pk = null;
@@ -4089,31 +4146,25 @@ export class WorldState {
         j.savedW = (j.savedW ?? v.w ?? 0) + workAdd;
         v.w = j.savedW;
         const phaseOffset = isLeadBuilder ? 0 : 0.48;
-        const k = (v.swp * 1.85 + phaseOffset) % 1;
-        const ss_ = (x: number) => {
-          x = Math.max(0, Math.min(1, x));
-          return x * x * (3 - 2 * x);
-        };
-        const u_ = ss_(k / 0.58);
-        const s_ = ss_((k - 0.58) / 0.2);
-        const r_ = ss_((k - 0.78) / 0.22);
-        // Two-handed carpenter mallet/hammer swing with torso follow-through
-        a1 = lerp(lerp(-0.76, -2.26, u_), -0.64, s_);
-        const pose = computeTwoHandToolPose(a1, lerp(lerp(-0.26, -0.32, u_), -0.24, s_), -0.84, 0.11);
+        const k = (v.swp * 1.05 + phaseOffset) % 1;
+        const { u: u_, s: s_, r: r_ } = evalHeavyTwoHandSwing(k);
+        // Heavy, solid two-handed carpenter mallet swing with apex hang and impact stick
+        a1 = lerp(lerp(lerp(-0.72, -2.38, u_), -0.52, s_), -0.72, r_);
+        const pose = computeTwoHandToolPose(a1, lerp(lerp(-0.26, -0.34, u_), -0.22, s_), -0.84, 0.11);
         a0 = pose.a0;
         az0 = pose.az0;
         az1 = pose.az1;
         ay0 = pose.ay0;
         ay1 = pose.ay1;
-        tw = lerp(lerp(-0.04, -0.18, u_), lerp(0.12, -0.04, r_), s_);
-        ln = lerp(lerp(0.08, -0.02, u_), lerp(0.3, 0.08, r_), s_);
-        by = lerp(0, lerp(-0.025, 0, r_), s_);
-        lz0 = -0.05;
-        lz1 = 0.05;
-        const n = Math.floor(v.swp * 1.85 + phaseOffset + 0.22);
+        tw = lerp(lerp(-0.04, -0.22, u_), lerp(0.16, -0.04, r_), s_);
+        ln = lerp(lerp(0.08, -0.08, u_), lerp(0.38, 0.08, r_), s_);
+        by = lerp(lerp(0, 0.015, u_), lerp(-0.052, 0, r_), s_);
+        lz0 = -0.08;
+        lz1 = 0.08;
+        const n = Math.floor(v.swp * 1.05 + phaseOffset + 0.28);
         if (n > v.n) {
           v.n = n;
-          if ((v.sx || v.wk === 1) && n % 4 === 0) {
+          if ((v.sx || v.wk === 1) && n % 3 === 0) {
             this.cb.onDiscipleChore?.(v, 'buildTick', 1);
           }
           const hCur = Math.min(1, v.w / HT);
@@ -4123,7 +4174,7 @@ export class WorldState {
           if (this.sectIslandVisible) {
             this.fx.buildHammerFx(hx, hy, hz);
           }
-          this.cb.sfx?.('build_tick', hx, hz, { vol: 0.52 });
+          this.cb.sfx?.('build_tick', hx, hz, { vol: 0.58, pitch: 0.9 });
         }
         const q = v.sc.userData.p as THREE.Mesh;
         const h = Math.min(1, v.w / HT);
@@ -4186,67 +4237,73 @@ export class WorldState {
           v.swp = (v.swp || 0) + adt;
           v.w += dt * this.getUnitGatherSpd(v);
           const ty = n.t;
-          const rate = ty === 4 ? 1.15 : ty === 3 ? 1.35 : ty === 2 ? 1.55 : 1.75;
+          const rate = ty === 4 ? 0.78 : ty === 3 ? 0.82 : ty === 2 ? 0.98 : ty === 0 ? 0.92 : 0.86;
           const k = (v.swp * rate) % 1;
           const ss_ = (x: number) => {
             x = Math.max(0, Math.min(1, x));
             return x * x * (3 - 2 * x);
           };
-          const u_ = ss_(k / 0.58);
-          const s_ = ss_((k - 0.58) / 0.22);
-          const r_ = ss_((k - 0.8) / 0.2);
+          const { u: u_, s: s_, r: r_ } = evalHeavyTwoHandSwing(k);
 
           if (ty === 2) {
-            // Harvesting herbs/crops: low crouch stance + two-handed sweeping sickle harvest arc
-            const swC = Math.sin(k * Math.PI * 2);
-            const cutF = ss_(Math.min(1, k / 0.65));
-            a1 = lerp(-0.88, -1.24, cutF) + swC * 0.14;
-            const pose = computeTwoHandToolPose(a1, lerp(-0.34, -0.16, cutF), -0.84, 0.1);
+            // Harvesting herbs/crops: low grounded stance + deliberate heavy two-handed sickle sweep
+            const wind = ss_(k / 0.42);
+            const cutF = ss_((k - 0.46) / 0.2);
+            const resetF = ss_((k - 0.78) / 0.22);
+            const sw = lerp(lerp(0, -1, wind), 1, cutF);
+            a1 = lerp(lerp(lerp(-0.88, -1.28, wind), -0.74, cutF), -0.88, resetF);
+            const pose = computeTwoHandToolPose(a1, lerp(lerp(-0.36, -0.4, wind), lerp(-0.12, -0.34, resetF), cutF), -0.84, 0.1);
             a0 = pose.a0;
             az0 = pose.az0;
             az1 = pose.az1;
             ay0 = pose.ay0;
             ay1 = pose.ay1;
-            tw = lerp(-0.22, 0.24, cutF);
-            ln = 0.42 + swC * 0.08;
-            by = -0.045;
-            lz0 = -0.06;
-            lz1 = 0.06;
+            tw = lerp(sw * 0.34, -0.1, resetF);
+            ln = lerp(0.42 + Math.abs(sw) * 0.08, 0.4, resetF);
+            by = -0.068 - cutF * (1 - resetF) * 0.018;
+            lz0 = -0.085;
+            lz1 = 0.085;
           } else if (ty === 0) {
-            // Woodcutting: two-handed diagonal windup to right, crisp across-trunk chop
-            a1 = lerp(lerp(-0.8, -2.14, u_), -0.9, s_);
-            const pose = computeTwoHandToolPose(a1, lerp(lerp(-0.28, -0.36, u_), -0.22, s_), -0.84, 0.12);
+            // Woodcutting: heavy two-handed diagonal windup -> brief apex pause -> solid across-trunk chop -> stick
+            a1 = lerp(lerp(lerp(-0.78, -2.32, u_), -0.68, s_), -0.78, r_);
+            const pose = computeTwoHandToolPose(a1, lerp(lerp(-0.28, -0.4, u_), -0.2, s_), -0.84, 0.12);
             a0 = pose.a0;
             az0 = pose.az0;
             az1 = pose.az1;
             ay0 = pose.ay0;
             ay1 = pose.ay1;
-            tw = lerp(lerp(-0.08, -0.34, u_), lerp(0.24, -0.08, r_), s_);
-            ln = lerp(lerp(0.06, -0.04, u_), lerp(0.28, 0.06, r_), s_);
-            rz = lerp(lerp(0, -0.1, u_), lerp(0.12, 0, r_), s_);
-            by = lerp(0, lerp(-0.02, 0, r_), s_);
-            lz0 = -0.06;
-            lz1 = 0.06;
+            tw = lerp(lerp(-0.08, -0.42, u_), lerp(0.32, -0.08, r_), s_);
+            ln = lerp(lerp(0.06, -0.12, u_), lerp(0.38, 0.06, r_), s_);
+            rz = lerp(lerp(0, -0.13, u_), lerp(0.15, 0, r_), s_);
+            by = lerp(lerp(0, 0.018, u_), lerp(-0.062, 0, r_), s_);
+            lz0 = -0.09;
+            lz1 = 0.09;
           } else if (ty === 3) {
-            // Digging dirt: two-handed shovel plunge into earth -> lift & scoop -> turn & toss
-            if (k < 0.34) {
-              const f = ss_(k / 0.34);
-              a1 = lerp(-0.95, -0.44, f);
-              ln = lerp(0.14, 0.52, f);
-              by = lerp(0, -0.05, f);
-              tw = lerp(0.08, -0.04, f);
-            } else if (k < 0.72) {
-              const f = ss_((k - 0.34) / 0.38);
-              a1 = lerp(-0.44, -1.32, f);
-              ln = lerp(0.52, 0.12, f);
-              by = lerp(-0.05, 0.01, f);
-              tw = lerp(-0.04, 0.24, f);
+            // Digging dirt: firm shovel plunge & brief hold -> heavy earth lift/heave -> deliberate toss -> reset
+            if (k < 0.28) {
+              const f = ss_(k / 0.28);
+              a1 = lerp(-0.96, -0.4, f * f);
+              ln = lerp(0.16, 0.56, f);
+              by = lerp(0, -0.075, f);
+              tw = lerp(0.06, -0.06, f);
+            } else if (k < 0.42) {
+              // Brief pause while blade seats deep in the soil
+              a1 = -0.4;
+              ln = 0.56;
+              by = -0.075;
+              tw = -0.06;
+            } else if (k < 0.78) {
+              const f = ss_((k - 0.42) / 0.36);
+              a1 = lerp(-0.4, -1.42, f);
+              ln = lerp(0.56, 0.08, f);
+              by = lerp(-0.075, 0.012, f);
+              tw = lerp(-0.06, 0.3, f);
             } else {
-              const f = ss_((k - 0.72) / 0.28);
-              a1 = lerp(-1.32, -0.95, f);
-              ln = lerp(0.12, 0.14, f);
-              by = lerp(0.01, 0, f);
-              tw = lerp(0.24, 0.08, f);
+              const f = ss_((k - 0.78) / 0.22);
+              a1 = lerp(-1.42, -0.96, f);
+              ln = lerp(0.08, 0.16, f);
+              by = lerp(0.012, 0, f);
+              tw = lerp(0.3, 0.06, f);
             }
             const pose = computeTwoHandToolPose(a1, -0.26, -0.84, 0.12);
             a0 = pose.a0;
@@ -4254,34 +4311,34 @@ export class WorldState {
             az1 = pose.az1;
             ay0 = pose.ay0;
             ay1 = pose.ay1;
-            lz0 = -0.06;
-            lz1 = 0.06;
+            lz0 = -0.085;
+            lz1 = 0.085;
           } else if (ty === 4) {
-            // Scooping water from spirit well: two-handed dipper lean -> swirl fill -> lift upright
-            if (k < 0.32) {
-              const f = ss_(k / 0.32);
-              a1 = lerp(-1.1, -0.38, f);
-              ln = lerp(0.12, 0.48, f);
-              by = lerp(0, -0.045, f);
+            // Scooping water from spirit well: steady two-handed dip -> calm fill swirl -> weighted lift
+            if (k < 0.3) {
+              const f = ss_(k / 0.3);
+              a1 = lerp(-1.12, -0.36, f);
+              ln = lerp(0.12, 0.5, f);
+              by = lerp(0, -0.055, f);
               tw = lerp(0, -0.06, f);
             } else if (k < 0.56) {
-              const f = ss_((k - 0.32) / 0.24);
+              const f = ss_((k - 0.3) / 0.26);
               const swirl = Math.sin(f * Math.PI);
-              a1 = -0.38 - swirl * 0.14;
-              ln = 0.48 - swirl * 0.04;
-              by = -0.045;
-              tw = -0.06 + swirl * 0.16;
+              a1 = -0.36 - swirl * 0.15;
+              ln = 0.5 - swirl * 0.04;
+              by = -0.055;
+              tw = -0.06 + swirl * 0.18;
             } else if (k < 0.86) {
               const f = ss_((k - 0.56) / 0.3);
-              a1 = lerp(-0.38, -1.16, f);
-              ln = lerp(0.48, 0.08, f);
-              by = lerp(-0.045, 0.01, f);
-              tw = lerp(0.06, 0, f);
+              a1 = lerp(-0.36, -1.18, f);
+              ln = lerp(0.5, 0.06, f);
+              by = lerp(-0.055, 0.015, f);
+              tw = lerp(0.08, 0, f);
             } else {
               const f = ss_((k - 0.86) / 0.14);
-              a1 = lerp(-1.16, -1.1, f);
-              ln = lerp(0.08, 0.12, f);
-              by = lerp(0.01, 0, f);
+              a1 = lerp(-1.18, -1.12, f);
+              ln = lerp(0.06, 0.12, f);
+              by = lerp(0.015, 0, f);
               tw = 0;
             }
             const pose = computeTwoHandToolPose(a1, -0.26, -0.84, 0.11);
@@ -4290,32 +4347,32 @@ export class WorldState {
             az1 = pose.az1;
             ay0 = pose.ay0;
             ay1 = pose.ay1;
-            lz0 = -0.05;
-            lz1 = 0.05;
+            lz0 = -0.075;
+            lz1 = 0.075;
           } else {
-            // Mining stone: athletic two-handed high overhead windup -> explosive downward cleave -> recoil
-            a1 = lerp(lerp(lerp(-0.56, -2.56, u_), -0.38, s_), -0.56, r_);
+            // Mining stone: heavy two-handed overhead hoist -> apex pause -> crushing downward cleave -> recoil hold
+            a1 = lerp(lerp(lerp(-0.56, -2.68, u_), -0.3, s_), -0.56, r_);
             const pose = computeTwoHandToolPose(a1, -0.26, -0.84, 0.12);
             a0 = pose.a0;
             az0 = pose.az0;
             az1 = pose.az1;
             ay0 = pose.ay0;
             ay1 = pose.ay1;
-            tw = lerp(lerp(0, -0.14, u_), lerp(0.08, 0, r_), s_);
-            ln = lerp(lerp(0.06, -0.16, u_), lerp(0.48, 0.06, r_), s_);
-            by = lerp(0, lerp(-0.05, 0, r_), s_);
-            hop = u_ * (1 - s_) * 0.038;
-            lz0 = -0.06;
-            lz1 = 0.06;
+            tw = lerp(lerp(0, -0.18, u_), lerp(0.12, 0, r_), s_);
+            ln = lerp(lerp(0.06, -0.22, u_), lerp(0.56, 0.06, r_), s_);
+            by = lerp(lerp(0, 0.024, u_), lerp(-0.082, 0, r_), s_);
+            hop = u_ * (1 - s_) * 0.024;
+            lz0 = -0.095;
+            lz1 = 0.095;
           }
-          const hitPhase = ty === 4 ? 0.62 : ty === 3 ? 0.66 : ty === 2 ? 0.45 : 0.25;
+          const hitPhase = ty === 4 ? 0.52 : ty === 3 ? 0.62 : ty === 2 ? 0.36 : 0.28;
           const c = Math.floor(v.swp * rate + hitPhase);
           if (c > v.n) {
             v.n = c;
-            n.hit = 0.2;
+            n.hit = 0.26;
             if (ty === 4) {
               if (this.sectIslandVisible) this.fx.waterScoopFx(n.x, 0.13, n.z);
-              this.cb.sfx?.('splash', n.x, n.z, { vol: 0.56 });
+              this.cb.sfx?.('splash', n.x, n.z, { vol: 0.58, pitch: 0.92 });
             } else if (ty === 3) {
               const bx = lerp(n.x, p.x, 0.24);
               const bz = lerp(n.z, p.z, 0.24);

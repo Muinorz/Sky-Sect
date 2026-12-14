@@ -63,6 +63,18 @@ export interface FxItem {
     baseScale: number;
     color: number;
   };
+  martialFx?: {
+    kind: 'barrier' | 'deflect' | 'shatter' | 'skillBurst' | 'starSigil';
+    ownerKey?: string;
+    spin: number;
+    baseScale: number;
+    maxOp: number;
+    grow: number;
+    plates?: THREE.Object3D;
+    pillars?: THREE.Object3D;
+    sigil?: THREE.Object3D;
+    spears?: { mesh: THREE.Object3D; dx: number; dz: number; speed: number }[];
+  };
   disposeGroup?: boolean;
 }
 
@@ -1083,6 +1095,71 @@ export class FxSystem {
     });
   }
 
+  public jumpSideWind(
+    x: number,
+    y: number,
+    z: number,
+    mvx: number,
+    mvz: number,
+    c = 0xe4f7ff,
+    scale = 0.72
+  ): void {
+    const spd = Math.hypot(mvx, mvz);
+    if (spd < 0.08 || this.fx.length > 106) return;
+    const fx = mvx / spd;
+    const fz = mvz / spd;
+    // Perpendicular right vector for left/right flank slipstream streaks
+    const rx = -fz;
+    const rz = fx;
+    const yaw = Math.atan2(fx, fz);
+
+    for (const side of [-1, 1]) {
+      if (this.fx.length > 110) break;
+      const lat = side * rnd(0.24, 0.38) * scale;
+      const back = rnd(-0.18, 0.06) * scale;
+      const hOff = rnd(0.18, 0.56) * scale;
+      const wx = 0.0085 * scale;
+      const wy = rnd(0.42, 0.68) * scale;
+      const maxOp = rnd(0.22, 0.32);
+      const streak = new THREE.Mesh(
+        this.cylGeo,
+        new THREE.MeshBasicMaterial({
+          color: c,
+          transparent: true,
+          opacity: maxOp,
+          depthWrite: false,
+        })
+      );
+      streak.position.set(x + rx * lat + fx * back, y + hOff, z + rz * lat + fz * back);
+      streak.rotation.order = 'YXZ';
+      streak.rotation.y = yaw;
+      streak.rotation.x = Math.PI * 0.48;
+      streak.scale.set(wx, wy, wx);
+      streak.castShadow = false;
+      streak.receiveShadow = false;
+      streak.renderOrder = 4;
+      this.scene.add(streak);
+      const dur = rnd(0.28, 0.4);
+      this.fx.push({
+        m: streak,
+        l: dur,
+        t: dur,
+        wind: {
+          kind: 'wisp',
+          vx: -fx * rnd(1.05, 1.55) + rx * side * 0.14,
+          vy: -rnd(0.16, 0.34) * scale,
+          vz: -fz * rnd(1.05, 1.55) + rz * side * 0.14,
+          maxOp,
+          sx: wx,
+          sy: wy,
+          sz: wx,
+          grow: 0.45,
+          spin: 0,
+        },
+      });
+    }
+  }
+
   public flash(x: number, y: number, z: number, c: number, s: number, l: number, geo?: THREE.BufferGeometry): void {
     if (this.fx.length > 108) return;
     const dur = Math.min(l * 0.65, 0.105);
@@ -1385,6 +1462,562 @@ export class FxSystem {
     return g;
   }
 
+  private buildDiamondPlateGeo(w = 0.24, h = 0.44): THREE.BufferGeometry {
+    const hw = w * 0.5;
+    const top = h * 0.58;
+    const bot = -h * 0.42;
+    const positions = new Float32Array([
+      0, top, 0,
+      hw, 0, 0,
+      0, bot, 0,
+      -hw, 0, 0,
+    ]);
+    const indices = [0, 1, 2, 0, 2, 3];
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  private buildSharpBladeGeo(len = 0.9, w = 0.14): THREE.BufferGeometry {
+    const hw = w * 0.5;
+    const positions = new Float32Array([
+      0, 0, len,
+      hw, 0, len * 0.18,
+      0, 0, -len * 0.22,
+      -hw, 0, len * 0.18,
+    ]);
+    const indices = [0, 1, 2, 0, 2, 3];
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  public cancelGuardBarrier(ownerKey: string): void {
+    if (!ownerKey) return;
+    for (let i = this.fx.length - 1; i >= 0; i--) {
+      const f = this.fx[i];
+      if (f.martialFx?.kind === 'barrier' && f.martialFx.ownerKey === ownerKey) {
+        this.scene.remove(f.m);
+        this.disposeObjectTree(f.m);
+        this.fx.splice(i, 1);
+      }
+    }
+  }
+
+  public syncGuardBarrier(ownerKey: string, x: number, y: number, z: number): void {
+    if (!ownerKey) return;
+    for (let i = 0; i < this.fx.length; i++) {
+      const f = this.fx[i];
+      if (f.martialFx?.kind === 'barrier' && f.martialFx.ownerKey === ownerKey) {
+        f.m.position.set(x, y, z);
+      }
+    }
+  }
+
+  public guardBarrier(
+    x: number,
+    y: number,
+    z: number,
+    c: number,
+    yaw = 0,
+    dur = 1.0,
+    ownerKey?: string
+  ): void {
+    if (ownerKey) this.cancelGuardBarrier(ownerKey);
+    if (this.fx.length >= 115) return;
+
+    const life = Math.max(0.25, Math.min(2.2, dur));
+    const root = new THREE.Group();
+    root.position.set(x, y, z);
+    root.rotation.y = yaw;
+    this.scene.add(root);
+
+    // Orbiting sharp diamond kite-shield plates (strictly non-circular)
+    const platesGrp = new THREE.Group();
+    platesGrp.position.y = 0.46;
+    root.add(platesGrp);
+    const outerMat = new THREE.MeshBasicMaterial({
+      color: c,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const innerMat = new THREE.MeshBasicMaterial({
+      color: 0xfff8dc,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const rad = 0.44;
+      const pWrap = new THREE.Group();
+      pWrap.position.set(Math.sin(ang) * rad, 0, Math.cos(ang) * rad);
+      pWrap.rotation.y = ang;
+      pWrap.rotation.x = -0.14;
+      const om = new THREE.Mesh(this.buildDiamondPlateGeo(0.28, 0.52), outerMat.clone());
+      const im = new THREE.Mesh(this.buildDiamondPlateGeo(0.14, 0.3), innerMat.clone());
+      im.position.z = 0.015;
+      om.renderOrder = 6;
+      im.renderOrder = 7;
+      pWrap.add(om, im);
+      platesGrp.add(pWrap);
+    }
+    outerMat.dispose();
+    innerMat.dispose();
+
+    // Vertical diamond edge seal pillars (4-sided sharp prisms)
+    const pillarsGrp = new THREE.Group();
+    root.add(pillarsGrp);
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2;
+      const rad = 0.48;
+      const pGeo = new THREE.CylinderGeometry(0.014, 0.032, 0.88, 4);
+      const pMat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? c : 0xfff3c4,
+        transparent: true,
+        opacity: 0.62,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const pm = new THREE.Mesh(pGeo, pMat);
+      pm.position.set(Math.sin(ang) * rad, 0.44, Math.cos(ang) * rad);
+      pm.rotation.y = ang + Math.PI / 4;
+      pm.renderOrder = 5;
+      pillarsGrp.add(pm);
+    }
+
+    // Ground X-cross diamond sigil (sharp 4-point star, zero circle)
+    const sigilGrp = new THREE.Group();
+    sigilGrp.position.y = 0.04;
+    root.add(sigilGrp);
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const bGeo = this.buildSharpBladeGeo(0.76, 0.14);
+      const bMat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? c : 0xfff6d2,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const bm = new THREE.Mesh(bGeo, bMat);
+      bm.rotation.y = ang;
+      bm.renderOrder = 5;
+      sigilGrp.add(bm);
+    }
+
+    this.fx.push({
+      m: root,
+      l: life,
+      t: life,
+      disposeGroup: true,
+      martialFx: {
+        kind: 'barrier',
+        ownerKey,
+        spin: 1.65,
+        baseScale: 1,
+        maxOp: 1,
+        grow: 0.12,
+        plates: platesGrp,
+        pillars: pillarsGrp,
+        sigil: sigilGrp,
+      },
+    });
+  }
+
+  public guardPulseShard(x: number, y: number, z: number, c: number, yaw = 0): void {
+    // Rising crisp diamond crystal sparks — zero circle/ring
+    for (let i = 0; i < 3 && this.ps.length < 160; i++) {
+      const ang = yaw + (i / 3) * Math.PI * 2 + rnd(-0.3, 0.3);
+      const rad = rnd(0.28, 0.44);
+      const s = rnd(0.02, 0.032);
+      this.spawnParticle(
+        this.octGeo,
+        x + Math.sin(ang) * rad,
+        y + rnd(0.08, 0.25),
+        z + Math.cos(ang) * rad,
+        i === 0 ? 0xfff8dc : c,
+        c,
+        s * 0.65,
+        s * 2.1,
+        s * 0.65,
+        Math.sin(ang) * 0.25,
+        rnd(1.1, 1.85),
+        Math.cos(ang) * 0.25,
+        rnd(0.26, 0.38),
+        { opacity: 0.88, grav: 0.8, drag: 3.5, spin: 9, floor: y + 0.02 }
+      );
+    }
+    this.chargeStarPulse(x, y + 0.05, z, c, 0.55, 0.22);
+  }
+
+  public guardDeflectCross(x: number, y: number, z: number, c: number, yaw = 0, ownerKey?: string): void {
+    if (ownerKey) this.cancelGuardBarrier(ownerKey);
+    if (this.fx.length >= 115) return;
+
+    const root = new THREE.Group();
+    root.position.set(x, y + 0.46, z);
+    root.rotation.y = yaw;
+    this.scene.add(root);
+
+    // Big X-shaped crossed diamond slash blades facing the incoming strike
+    const platesGrp = new THREE.Group();
+    root.add(platesGrp);
+    for (let i = 0; i < 2; i++) {
+      const ang = i === 0 ? Math.PI / 4 : -Math.PI / 4;
+      const g1 = this.buildDiamondPlateGeo(0.22, 1.18);
+      const m1 = new THREE.MeshBasicMaterial({
+        color: i === 0 ? c : 0xfff8dc,
+        transparent: true,
+        opacity: 0.94,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const mesh = new THREE.Mesh(g1, m1);
+      mesh.rotation.z = ang;
+      mesh.position.z = 0.26;
+      mesh.renderOrder = 8;
+      platesGrp.add(mesh);
+
+      const g2 = this.buildDiamondPlateGeo(0.11, 0.88);
+      const m2 = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.98,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const core = new THREE.Mesh(g2, m2);
+      core.rotation.z = ang;
+      core.position.z = 0.28;
+      core.renderOrder = 9;
+      platesGrp.add(core);
+    }
+
+    // 4 outward flying sharp chevron diamond spears
+    const spears: { mesh: THREE.Object3D; dx: number; dz: number; speed: number }[] = [];
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const sGeo = this.buildSharpBladeGeo(0.55, 0.12);
+      const sMat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? c : 0xfff3b0,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const sm = new THREE.Mesh(sGeo, sMat);
+      sm.rotation.y = ang;
+      sm.position.y = -0.35;
+      sm.renderOrder = 7;
+      root.add(sm);
+      spears.push({ mesh: sm, dx: Math.sin(ang), dz: Math.cos(ang), speed: 2.1 });
+    }
+
+    this.fx.push({
+      m: root,
+      l: 0.34,
+      t: 0.34,
+      disposeGroup: true,
+      martialFx: {
+        kind: 'deflect',
+        spin: 0.8,
+        baseScale: 0.55,
+        maxOp: 1,
+        grow: 1.05,
+        plates: platesGrp,
+        spears,
+      },
+    });
+
+    // Crisp outward octahedral deflect sparks
+    for (let i = 0; i < 8 && this.ps.length < 162; i++) {
+      const ang = yaw + (i / 8) * Math.PI * 2 + rnd(-0.22, 0.22);
+      const spd = rnd(1.8, 3.3);
+      const sz = rnd(0.022, 0.036);
+      this.spawnParticle(
+        this.octGeo,
+        x + Math.sin(ang) * 0.12,
+        y + 0.45,
+        z + Math.cos(ang) * 0.12,
+        i % 2 === 0 ? 0xfff8dc : c,
+        c,
+        sz * 0.55,
+        sz * 2.1,
+        sz * 0.55,
+        Math.sin(ang) * spd,
+        rnd(0.6, 2.2),
+        Math.cos(ang) * spd,
+        rnd(0.18, 0.32),
+        { opacity: 0.95, grav: 9.5, drag: 5.5, spin: 16, floor: y + 0.03 }
+      );
+    }
+  }
+
+  public guardBreakShatter(x: number, y: number, z: number, c: number, ownerKey?: string): void {
+    if (ownerKey) this.cancelGuardBarrier(ownerKey);
+    if (this.fx.length >= 115) return;
+
+    const root = new THREE.Group();
+    root.position.set(x, y + 0.45, z);
+    this.scene.add(root);
+
+    // Jagged crimson/gold X-split fracture flash
+    const platesGrp = new THREE.Group();
+    root.add(platesGrp);
+    for (let i = 0; i < 3; i++) {
+      const ang = (i - 1) * 0.95;
+      const g = this.buildDiamondPlateGeo(0.16, 1.12);
+      const mat = new THREE.MeshBasicMaterial({
+        color: i === 1 ? 0xff4d6d : 0xffd27d,
+        transparent: true,
+        opacity: 0.95,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const pm = new THREE.Mesh(g, mat);
+      pm.rotation.z = ang;
+      pm.rotation.y = (i * Math.PI) / 3;
+      pm.renderOrder = 8;
+      platesGrp.add(pm);
+    }
+
+    this.fx.push({
+      m: root,
+      l: 0.38,
+      t: 0.38,
+      disposeGroup: true,
+      martialFx: {
+        kind: 'shatter',
+        spin: 3.4,
+        baseScale: 0.65,
+        maxOp: 1,
+        grow: 1.1,
+        plates: platesGrp,
+      },
+    });
+
+    // Shattering broken shield crystal shards falling with gravity
+    for (let i = 0; i < 11 && this.ps.length < 164; i++) {
+      const ang = (i / 11) * Math.PI * 2 + rnd(-0.25, 0.25);
+      const spd = rnd(1.5, 3.4);
+      const sz = rnd(0.032, 0.056);
+      this.spawnParticle(
+        this.octGeo,
+        x + Math.sin(ang) * 0.2,
+        y + rnd(0.25, 0.68),
+        z + Math.cos(ang) * 0.2,
+        i % 3 === 0 ? 0xff4d6d : i % 3 === 1 ? 0xffe29a : c,
+        0xff4d6d,
+        sz * 0.95,
+        sz * 1.45,
+        sz * 0.28,
+        Math.sin(ang) * spd,
+        rnd(1.4, 3.2),
+        Math.cos(ang) * spd,
+        rnd(0.32, 0.56),
+        { opacity: 0.95, grav: 13.5, drag: 2.2, spin: 18, floor: y + 0.03 }
+      );
+    }
+  }
+
+  public chargeStarPulse(
+    x: number,
+    y: number,
+    z: number,
+    c: number,
+    scale = 0.85,
+    dur = 0.28
+  ): void {
+    if (this.fx.length >= 115) return;
+    const root = new THREE.Group();
+    root.position.set(x, y, z);
+    this.scene.add(root);
+
+    const sigilGrp = new THREE.Group();
+    root.add(sigilGrp);
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const bGeo = this.buildSharpBladeGeo(0.68 * scale, 0.12 * scale);
+      const bMat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? c : 0xfff8dc,
+        transparent: true,
+        opacity: 0.86,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const bm = new THREE.Mesh(bGeo, bMat);
+      bm.rotation.y = ang;
+      bm.renderOrder = 6;
+      sigilGrp.add(bm);
+    }
+
+    this.fx.push({
+      m: root,
+      l: dur,
+      t: dur,
+      disposeGroup: true,
+      martialFx: {
+        kind: 'starSigil',
+        spin: 2.6,
+        baseScale: 0.52,
+        maxOp: 0.9,
+        grow: 1.05,
+        sigil: sigilGrp,
+      },
+    });
+  }
+
+  public skillBurst(
+    x: number,
+    y: number,
+    z: number,
+    c: number,
+    power = 1,
+    yaw = 0,
+    isUlt = false
+  ): void {
+    if (this.fx.length >= 115) return;
+    const pw = Math.max(0.75, Math.min(1.55, power));
+    const root = new THREE.Group();
+    root.position.set(x, y, z);
+    root.rotation.y = yaw;
+    this.scene.add(root);
+
+    // 1. Sharp vertical hexagonal qi prism pillar (never round)
+    const pillarsGrp = new THREE.Group();
+    root.add(pillarsGrp);
+    const outerPGeo = new THREE.CylinderGeometry(0.18 * pw, 0.34 * pw, 2.5 * pw, 6);
+    const outerPMat = new THREE.MeshBasicMaterial({
+      color: c,
+      transparent: true,
+      opacity: isUlt ? 0.62 : 0.48,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const opMesh = new THREE.Mesh(outerPGeo, outerPMat);
+    opMesh.position.y = 1.25 * pw;
+    opMesh.renderOrder = 6;
+    pillarsGrp.add(opMesh);
+
+    const innerPGeo = new THREE.CylinderGeometry(0.08 * pw, 0.14 * pw, 2.8 * pw, 4);
+    const innerPMat = new THREE.MeshBasicMaterial({
+      color: 0xfff8dc,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const ipMesh = new THREE.Mesh(innerPGeo, innerPMat);
+    ipMesh.position.y = 1.4 * pw;
+    ipMesh.rotation.y = Math.PI / 4;
+    ipMesh.renderOrder = 7;
+    pillarsGrp.add(ipMesh);
+
+    // 2. Ground 8-point / 4-point sharp martial blade star (replaces circular ground wave)
+    const sigilGrp = new THREE.Group();
+    sigilGrp.position.y = 0.06;
+    root.add(sigilGrp);
+    const arms = isUlt ? 8 : 4;
+    for (let i = 0; i < arms; i++) {
+      const ang = (i / arms) * Math.PI * 2;
+      const isMajor = i % 2 === 0;
+      const bGeo = this.buildSharpBladeGeo((isMajor ? 1.15 : 0.82) * pw, (isMajor ? 0.19 : 0.13) * pw);
+      const bMat = new THREE.MeshBasicMaterial({
+        color: isMajor ? c : 0xfff6d4,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const bm = new THREE.Mesh(bGeo, bMat);
+      bm.rotation.y = ang;
+      bm.renderOrder = 6;
+      sigilGrp.add(bm);
+    }
+
+    // 3. Outward diagonal diamond energy spears
+    const spears: { mesh: THREE.Object3D; dx: number; dz: number; speed: number }[] = [];
+    const spearCount = isUlt ? 6 : 4;
+    for (let i = 0; i < spearCount; i++) {
+      const ang = (i / spearCount) * Math.PI * 2 + Math.PI / spearCount;
+      const spGeo = this.buildDiamondPlateGeo(0.15 * pw, 0.72 * pw);
+      const spMat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0xfff8dc : c,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const sm = new THREE.Mesh(spGeo, spMat);
+      sm.position.set(Math.sin(ang) * 0.22, 0.35 * pw, Math.cos(ang) * 0.22);
+      sm.rotation.y = ang;
+      sm.rotation.x = -0.35;
+      sm.renderOrder = 7;
+      root.add(sm);
+      spears.push({ mesh: sm, dx: Math.sin(ang), dz: Math.cos(ang), speed: (isUlt ? 2.6 : 1.9) * pw });
+    }
+
+    const life = isUlt ? 0.56 : 0.44;
+    this.fx.push({
+      m: root,
+      l: life,
+      t: life,
+      disposeGroup: true,
+      martialFx: {
+        kind: 'skillBurst',
+        spin: isUlt ? 2.8 : 2.1,
+        baseScale: 0.58,
+        maxOp: 1,
+        grow: isUlt ? 1.25 : 0.95,
+        pillars: pillarsGrp,
+        sigil: sigilGrp,
+        spears,
+      },
+    });
+
+    // Sharp octahedral sparks rising skyward
+    const nSparks = isUlt ? 10 : 6;
+    for (let i = 0; i < nSparks && this.ps.length < 164; i++) {
+      const ang = (i / nSparks) * Math.PI * 2 + rnd(-0.22, 0.22);
+      const spd = rnd(1.0, 2.5) * pw;
+      const sz = rnd(0.024, 0.04) * pw;
+      this.spawnParticle(
+        this.octGeo,
+        x + Math.sin(ang) * 0.14,
+        y + rnd(0.15, 0.55),
+        z + Math.cos(ang) * 0.14,
+        i % 2 === 0 ? 0xfff8dc : c,
+        c,
+        sz * 0.55,
+        sz * 2.25,
+        sz * 0.55,
+        Math.sin(ang) * spd,
+        rnd(2.2, 4.4) * pw,
+        Math.cos(ang) * spd,
+        rnd(0.24, 0.42),
+        { opacity: 0.95, grav: 6.5, drag: 3.8, spin: 14, floor: y + 0.03 }
+      );
+    }
+  }
+
   public update(dt: number): void {
     const deferredBoltImpacts: { x: number; y: number; z: number; c: number }[] = [];
     const deferredRiftResidues: { x: number; y: number; z: number; color: number; baseScale: number }[] = [];
@@ -1491,6 +2124,105 @@ export class FxSystem {
           opMul = cu > 0.22 ? 1 : cu / 0.22;
         }
         this.animateDimensionalRiftGroup(f.m as THREE.Group, dt, openFrac, opMul, stretchY);
+      } else if (f.martialFx) {
+        const mf = f.martialFx;
+        const ease = 1 - Math.pow(1 - k, 3);
+        const fadeOut = k < 0.72 ? 1 : Math.max(0, 1 - (k - 0.72) / 0.28);
+        if (mf.kind === 'barrier') {
+          const openIn = k < 0.14 ? k / 0.14 : 1;
+          const sc = 0.38 + 0.62 * (1 - Math.pow(1 - openIn, 3)) + Math.sin(k * Math.PI * 3) * 0.03;
+          f.m.scale.set(sc, sc, sc);
+          if (mf.plates) {
+            mf.plates.rotation.y += mf.spin * dt;
+            mf.plates.position.y = 0.46 + Math.sin(k * Math.PI * 4) * 0.045;
+          }
+          if (mf.pillars) {
+            mf.pillars.rotation.y -= mf.spin * 0.55 * dt;
+            const pScaleY = 0.6 + 0.4 * openIn;
+            mf.pillars.scale.set(1, pScaleY * fadeOut + 0.15 * (1 - fadeOut), 1);
+          }
+          if (mf.sigil) {
+            mf.sigil.rotation.y += mf.spin * 0.7 * dt;
+          }
+          const bOp = (k < 0.14 ? openIn : 1) * (k > 0.75 ? (1 - k) / 0.25 : 1);
+          f.m.traverse((ch) => {
+            const mesh = ch as THREE.Mesh;
+            if (mesh.isMesh && mesh.material) {
+              (mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.85 * bOp);
+            }
+          });
+        } else if (mf.kind === 'deflect') {
+          const sc = mf.baseScale + ease * mf.grow;
+          f.m.scale.setScalar(sc);
+          if (mf.plates) {
+            mf.plates.rotation.z += mf.spin * dt;
+          }
+          if (mf.spears) {
+            for (const sp of mf.spears) {
+              sp.mesh.position.x += sp.dx * sp.speed * dt;
+              sp.mesh.position.z += sp.dz * sp.speed * dt;
+              sp.mesh.position.y += 0.35 * dt;
+            }
+          }
+          const dOp = Math.pow(Math.max(0, 1 - k), 1.55);
+          f.m.traverse((ch) => {
+            const mesh = ch as THREE.Mesh;
+            if (mesh.isMesh && mesh.material) {
+              (mesh.material as THREE.MeshBasicMaterial).opacity = 0.94 * dOp;
+            }
+          });
+        } else if (mf.kind === 'shatter') {
+          const sc = mf.baseScale + ease * mf.grow;
+          f.m.scale.setScalar(sc);
+          if (mf.plates) {
+            mf.plates.rotation.y += mf.spin * dt;
+            mf.plates.rotation.x += mf.spin * 0.45 * dt;
+          }
+          const sOp = Math.pow(Math.max(0, 1 - k), 1.35);
+          f.m.traverse((ch) => {
+            const mesh = ch as THREE.Mesh;
+            if (mesh.isMesh && mesh.material) {
+              (mesh.material as THREE.MeshBasicMaterial).opacity = 0.96 * sOp;
+            }
+          });
+        } else if (mf.kind === 'starSigil') {
+          const sc = mf.baseScale + ease * mf.grow;
+          f.m.scale.set(sc, 1, sc);
+          if (mf.sigil) mf.sigil.rotation.y += mf.spin * dt;
+          const stOp = mf.maxOp * Math.pow(Math.max(0, 1 - k), 1.65);
+          f.m.traverse((ch) => {
+            const mesh = ch as THREE.Mesh;
+            if (mesh.isMesh && mesh.material) {
+              (mesh.material as THREE.MeshBasicMaterial).opacity = stOp;
+            }
+          });
+        } else {
+          // skillBurst
+          const op = k < 0.1 ? k / 0.1 : Math.pow(Math.max(0, 1 - (k - 0.1) / 0.9), 1.55);
+          if (mf.pillars) {
+            const thin = Math.max(0.14, 1 - ease * 0.86);
+            mf.pillars.scale.set(thin * 1.15, 0.72 + ease * 0.55, thin * 1.15);
+            mf.pillars.rotation.y += mf.spin * 0.9 * dt;
+          }
+          if (mf.sigil) {
+            const sc = mf.baseScale + ease * mf.grow;
+            mf.sigil.scale.set(sc, 1, sc);
+            mf.sigil.rotation.y -= mf.spin * 0.55 * dt;
+          }
+          if (mf.spears) {
+            for (const sp of mf.spears) {
+              sp.mesh.position.x += sp.dx * sp.speed * dt;
+              sp.mesh.position.z += sp.dz * sp.speed * dt;
+              sp.mesh.position.y += 1.65 * dt;
+            }
+          }
+          f.m.traverse((ch) => {
+            const mesh = ch as THREE.Mesh;
+            if (mesh.isMesh && mesh.material) {
+              (mesh.material as THREE.MeshBasicMaterial).opacity = 0.92 * Math.max(0, op);
+            }
+          });
+        }
       } else if (f.flashPulse) {
         const m = f.m as THREE.Mesh;
         const fp = f.flashPulse;

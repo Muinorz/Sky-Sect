@@ -74,60 +74,60 @@ export const FORGE_ELEMENTS: ForgeElementDef[] = [
     glyph: '火',
     name: 'อัคคี',
     title: 'เพลิงสุริยัน',
-    bonusText: 'ATK +14%',
+    bonusText: 'ATK +6%',
     primary: '#ff7a3c',
     core: '#ffe8a3',
     glow: 'rgba(255, 118, 48, 0.45)',
     statIndices: [1],
-    boostPct: 0.14,
+    boostPct: 0.06,
   },
   {
     id: 'earth',
     glyph: '土',
     name: 'ศิลา',
     title: 'ศิลาบรรพกาล',
-    bonusText: 'HP/DEF +14%',
+    bonusText: 'HP/DEF +6%',
     primary: '#dfa94c',
     core: '#fff1bc',
     glow: 'rgba(223, 169, 76, 0.42)',
     statIndices: [0, 2],
-    boostPct: 0.14,
+    boostPct: 0.06,
   },
   {
     id: 'wind',
     glyph: '風',
     name: 'วายุ',
     title: 'วายุเมฆา',
-    bonusText: 'ความเร็วเคลื่อนที่ +16%',
+    bonusText: 'ความเร็วเคลื่อนที่ +8%',
     primary: '#5cd4a6',
     core: '#d8fff1',
     glow: 'rgba(92, 212, 166, 0.40)',
     statIndices: [3],
-    boostPct: 0.16,
+    boostPct: 0.08,
   },
   {
     id: 'water',
     glyph: '水',
     name: 'วารี',
     title: 'ธาราเซียน',
-    bonusText: 'ปราณ +16%',
+    bonusText: 'ปราณ +8%',
     primary: '#5db8ff',
     core: '#dbf2ff',
     glow: 'rgba(93, 184, 255, 0.42)',
     statIndices: [4],
-    boostPct: 0.16,
+    boostPct: 0.08,
   },
   {
     id: 'metal',
     glyph: '金',
     name: 'สุวรรณ',
     title: 'ทองคำสวรรค์',
-    bonusText: 'กล/ATK +14%',
+    bonusText: 'กล/ATK +6%',
     primary: '#ffd966',
     core: '#fff9da',
     glow: 'rgba(255, 217, 102, 0.44)',
     statIndices: [5, 1],
-    boostPct: 0.14,
+    boostPct: 0.06,
   },
 ];
 
@@ -1899,33 +1899,33 @@ export const UNIVERSAL_TEMPLATES: Record<
   helm: {
     names: ['ผ้าโพกศีรษะฝึกยุทธ', 'มงกุฎหยกศิษย์เอก', 'หมวกเกราะมังกรเมฆ', 'ปิ่นเซียนประกายดารา'],
     icon: '🪖',
-    weights: [12, 2, 5, 1, 3, 1],
+    weights: [20, 2, 3, 1, 2, 1],
   },
   armor: {
     names: ['เสื้อคลุมผ้าป่าน', 'เกราะหนังอสูร', 'อาภรณ์ไหมทอง', 'เกราะเซียนอมตะ'],
     icon: '🦺',
-    weights: [20, 2, 7, 0, 2, 1],
+    weights: [36, 1, 4, 0, 2, 1],
   },
   boots: {
     names: ['รองเท้าฟางเดินเมฆ', 'รองเท้าบูทสายลม', 'รองเท้าเหยียบเมฆา', 'รองเท้าเซียนไร้เงา'],
     icon: '🥾',
-    weights: [6, 3, 2, 7, 2, 1],
+    weights: [10, 2, 1, 6, 1, 1],
   },
   bracelet: {
     names: ['กำไลไม้กฤษณา', 'กำไลหยกจิตปราณ', 'กำไลผนึกวิญญาณ', 'กำไลเซียนฟ้าดิน'],
     icon: '📿',
-    weights: [8, 4, 3, 3, 6, 4],
+    weights: [14, 4, 2, 2, 5, 4],
   },
 };
 
 export const LINEAGE_ARMOR_BIAS: Record<number, number[]> = {
   [-1]: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
-  0: [0.9, 1.45, 0.85, 1.35, 0.9, 0.5], // สายกระบี่: ATK + SPD
-  1: [1.4, 0.85, 1.45, 0.8, 0.8, 0.5], // สายกายา: HP + DEF
-  2: [0.95, 1.25, 0.85, 1.05, 1.5, 0.5], // สายธาตุ: ปราณ + ATK
-  3: [1.3, 0.75, 1.15, 0.95, 1.45, 0.5], // สายโอสถ: HP + ปราณ + DEF
-  4: [1.0, 1.05, 1.15, 1.0, 0.9, 1.65], // สายค่ายกล: กล + DEF
-  5: [1.35, 0.85, 1.2, 1.15, 0.9, 1.25], // สายช่าง: HP + DEF + กล + SPD
+  0: [0.95, 1.2, 0.85, 1.15, 0.9, 0.7], // สายกระบี่: ATK + SPD
+  1: [1.2, 0.85, 1.2, 0.85, 0.85, 0.7], // สายกายา: HP + DEF
+  2: [0.95, 1.15, 0.85, 1.0, 1.2, 0.7], // สายธาตุ: ปราณ + ATK
+  3: [1.1, 0.85, 1.05, 0.95, 1.2, 0.7], // สายโอสถ: HP + ปราณ + DEF
+  4: [1.0, 0.95, 1.15, 0.95, 0.9, 1.2], // สายค่ายกล: กล + DEF
+  5: [1.05, 0.95, 1.05, 1.05, 0.9, 1.1], // สายช่าง: HP + DEF + กล + SPD
 };
 
 export const LINEAGE_ARMOR_ELEMENT: Record<number, ForgeElement | undefined> = {
@@ -1981,8 +1981,8 @@ export function computeGearStats(opts: {
   element?: ForgeElement;
 }): number[] {
   const lv = Math.max(1, opts.lv || 1);
-  const rarityMul = [1.0, 2.05, 3.85, 6.9][opts.rarity];
-  const lvMul = 1 + (lv - 1) * 0.36;
+  const rarityMul = [1.0, 1.25, 1.55, 1.9][opts.rarity];
+  const lvMul = 1 + (lv - 1) * 0.14;
   const scale = rarityMul * lvMul;
 
   if (opts.slot === 'weapon') {
@@ -2610,7 +2610,7 @@ export interface MoveSpeedInfo {
 export function getDiscipleMoveSpeed(d: DiscipleData): MoveSpeedInfo {
   const s = effStats(d);
   const statVal = Math.max(0, s[3] || 0);
-  const statBonus = (0.65 * statVal) / (statVal + 160);
+  const statBonus = (0.65 * statVal) / (statVal + 550);
   const statMul = 1 + statBonus;
   const lineageMul = LINEAGE_MOVE_SPD[d.ln] ?? 1;
   const totalMul = lineageMul * statMul;

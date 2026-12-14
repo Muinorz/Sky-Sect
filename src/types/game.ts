@@ -278,6 +278,8 @@ export interface AvatarRig {
   turRecoil?: number;
   lod?: THREE.Group;
   lp?: any;
+  lpCoilT?: number;
+  lpWindCd?: number;
   ed?: { x: number; z: number } | null;
   ld?: number;
   mvg?: boolean;
@@ -304,6 +306,8 @@ export interface AvatarRig {
   chargeT?: number;
   chargeDur?: number;
   chargeFxCd?: number;
+  chargeSeq?: { choreo: string; moveId: number; durMul: number; dmgRatio: number; hop?: boolean }[] | null;
+  chargeStepIdx?: number;
   fa?: number | null;
   sh?: number;
   rvx?: number;
@@ -442,6 +446,8 @@ export interface VillagerEntity {
     chargeT?: number;
     chargeDur?: number;
     chargeFxCd?: number;
+    chargeSeq?: { choreo: string; moveId: number; durMul: number; dmgRatio: number; hop?: boolean }[] | null;
+    chargeStepIdx?: number;
     walkT?: number;
   } | null;
   atkMove?: { name: string; t: number; hv?: boolean; skillSlot?: SkillSlotKey; isCharged?: boolean; isCharging?: boolean } | null;
@@ -549,6 +555,16 @@ export interface VillagerEntity {
     pz?: number[];
     tookOff?: boolean;
     landed?: boolean;
+    phase?: 'walk' | 'coil' | 'jump';
+    walkSx?: number;
+    walkSy?: number;
+    walkSz?: number;
+    walkT?: number;
+    walkDu?: number;
+    walkYaw?: number;
+    walkPhase?: number;
+    coilT?: number;
+    windCd?: number;
   } | null;
   towerJumpIn?: {
     t: number;
@@ -563,6 +579,16 @@ export interface VillagerEntity {
     pz?: number[];
     tookOff?: boolean;
     landed?: boolean;
+    phase?: 'walk' | 'coil' | 'jump';
+    walkSx?: number;
+    walkSy?: number;
+    walkSz?: number;
+    walkT?: number;
+    walkDu?: number;
+    walkYaw?: number;
+    walkPhase?: number;
+    coilT?: number;
+    windCd?: number;
   } | null;
 }
 
@@ -716,6 +742,7 @@ export interface SectState {
   v4?: number;
   v5?: number;
   v6?: number;
+  v7?: number;
   raid?: number;
   rest?: number;
   need?: number;

@@ -671,7 +671,7 @@ export function ManageModal({
                     return (
                       <div className="sectManageLvBar">
                         <span>
-                          {sb.icon} สำนัก Lv.{sb.lv} <b>「{sb.title}」</b> · รบ +{sb.combatPct}% · ทำงาน +{sb.workSpdPct}%
+                          {sb.icon} สำนัก Lv.{sb.lv} <b>「{sb.title}」</b> · ทำงาน +{sb.workSpdPct}%
                         </span>
                         {onOpenSectLevel && (
                           <button

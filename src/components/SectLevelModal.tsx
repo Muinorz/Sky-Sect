@@ -230,9 +230,6 @@ export function SectLevelModal({
             <span title="ชาวบ้านช่วยงานประจำสำนัก">
               🏡 ชาวบ้าน <b>{villagers.length}</b>
             </span>
-            <span title="โบนัสพลังต่อสู้ทั้งหมด">
-              ⚔️ รบ <b>+{buffs.combatPct}%</b>
-            </span>
             <span title="ความเร็วเก็บเกี่ยวและก่อสร้าง">
               ⚡ งาน <b>+{buffs.workSpdPct}%</b>
             </span>

@@ -751,6 +751,8 @@ export class SkySectEngine {
       sfx: (key, wx, wz, opts) => this.playSpatialSfx(key, wx, wz, opts),
       getNbProposal: (canBuild, requestedType) => this.sect.nbProposal(canBuild, requestedType),
       isAutoBuildEnabled: () => !!this.sect.st.au[2],
+      getIslandExpandGoal: () => this.sect.getIslandExpandGoal(),
+      getGatherPriority: () => this.sect.getGatherPriority(),
       onBuildComplete: (t) => this.sect.onBuildComplete(t),
       getRestFlag: () => !!this.sect.st.rest,
       getBuildSpeedBonus: () => this.sect.crf(),
@@ -776,7 +778,21 @@ export class SkySectEngine {
       dmg: (x, y, z, t, kind) => this.emitDamage(x, y, z, t, kind),
       story: (k) => this.triggerStory(k),
       onUiSync: () => this.emitHud(),
-      onExpandFromSect: () => {
+      onExpandFromSect: (_cost, alreadyPaid) => {
+        if (alreadyPaid) {
+          this.world.stage++;
+          this.world.grow(true);
+          this.world.flow();
+          this.shadowFit();
+          this.world.ensureCamp(true);
+          this.world.shake = 0.7;
+          if (this.world.sectIslandVisible) {
+            this.world.fx.wave(0, 0, 0x66e0ff, 6 + this.world.stage * 1.5);
+          }
+          this.playSpatialSfx('expand', 0, 0);
+          this.toast('🏝 ผลึกหัวใจดึงแผ่นดินใหม่ลอยขึ้นมา!');
+          return true;
+        }
         return this.world.expand(this.gems, true, (cw, cs, cdt, cwa, cg) => {
           this.world.wood -= cw;
           this.world.stone -= cs;
@@ -4868,7 +4884,10 @@ export class SkySectEngine {
     const activeJob = this.world.getActiveBuildProgress();
     if (activeJob) {
       const remTxt = activeJob.remSec > 0 ? ` · เหลือ ${Math.max(1, Math.ceil(activeJob.remSec))} วิ` : '';
-      goalText = `🔨 กำลัง${activeJob.upgrade ? 'อัปเกรด' : 'สร้าง'}: ${activeJob.title} (${activeJob.pct}%${remTxt})`;
+      const isExpandJob = activeJob.t === -10;
+      goalText = isExpandJob
+        ? `🏝️ กำลังขยายเกาะ: ${activeJob.title} (${activeJob.pct}%${remTxt})`
+        : `🔨 กำลัง${activeJob.upgrade ? 'อัปเกรด' : 'สร้าง'}: ${activeJob.title} (${activeJob.pct}%${remTxt})`;
       buildStatus = {
         mode: 'building',
         t: activeJob.t,
@@ -4883,12 +4902,40 @@ export class SkySectEngine {
         builderName: activeJob.builderName,
       };
     } else {
-      const nextPlan = this.sect.getBuildPlan(true, true);
-      if (nextPlan) {
+      const expGoal = this.sect.getIslandExpandGoal();
+      const nextPlan = expGoal
+        ? expGoal.needsStorage
+          ? this.sect.getBuildPlan(true, true, 4)
+          : null
+        : this.sect.getBuildPlan(true, true);
+      if (expGoal && !expGoal.needsStorage) {
+        goalText = `🏝️ เป้าหมายขยายเกาะ: ${expGoal.title}`;
+        const reqs: BuildTargetReq[] = [
+          { icon: '🪵', have: Math.floor(this.world.wood), need: expGoal.cost[0], ok: this.world.wood >= expGoal.cost[0] },
+          { icon: '🪨', have: Math.floor(this.world.stone), need: expGoal.cost[1], ok: this.world.stone >= expGoal.cost[1] },
+          { icon: '🟤', have: Math.floor(this.world.dirt), need: expGoal.cost[2], ok: this.world.dirt >= expGoal.cost[2] },
+          { icon: '💧', have: Math.floor(this.world.water), need: expGoal.cost[3], ok: this.world.water >= expGoal.cost[3] },
+          { icon: '🪙', have: Math.floor(this.gems), need: expGoal.cost[4], ok: this.gems >= expGoal.cost[4] },
+          { icon: '🔮', have: Math.floor(expGoal.haveEs), need: expGoal.needEs, ok: expGoal.haveEs >= expGoal.needEs },
+        ];
+        buildStatus = {
+          mode: autoBuild ? 'waiting' : 'paused',
+          t: -10,
+          lv: expGoal.nextStage + 1,
+          title: expGoal.title,
+          upgrade: true,
+          pct: Math.round(expGoal.readiness * 100),
+          pinned: false,
+          autoBuild,
+          reqs,
+        };
+      } else if (nextPlan) {
         const bName = BUILDING_INFO[nextPlan.t]?.n || 'อาคารสำนัก';
         const title = `${bName} Lv.${nextPlan.L}`;
         const upgrade = !!nextPlan.b;
-        goalText = `📐 เป้าหมาย${upgrade ? 'อัปเกรด' : 'สร้าง'}: ${title}`;
+        goalText = expGoal?.needsStorage
+          ? `📐 เป้าหมาย${upgrade ? 'อัปเกรด' : 'สร้าง'}: ${title} (เพื่อขยายเกาะ)`
+          : `📐 เป้าหมาย${upgrade ? 'อัปเกรด' : 'สร้าง'}: ${title}`;
         const reqs: BuildTargetReq[] = [
           {
             icon: '🪙',
@@ -5061,7 +5108,7 @@ export class SkySectEngine {
               guardSkill: {
                 icon: '🛡️',
                 name: 'ตั้งรับปราณคุ้มกาย & หลบพริ้ว',
-                desc: `ตั้งท่าป้องกันค้าง ${guardDur.toFixed(1)} วิ กันดาเมจจากการโจมตีได้ 1 ครั้งแล้วจบลงทันที (คูลดาวน์ ${Math.round(guardCdMax)} วิ) และมีโอกาสหลบพริ้วธรรมชาติ ${Math.round(defProf.dodgeChance * 100)}% ตามความเร็วและสาย`,
+                desc: `ตั้งท่าป้องกันค้าง ${guardDur.toFixed(1)} วิ โอกาส ${Math.round(defProf.guardChance * 100)}% กันดาเมจจากการโจมตีได้ 1 ครั้งแล้วจบลงทันที (คูลดาวน์ ${Math.round(guardCdMax)} วิ) และมีโอกาสหลบพริ้วธรรมชาติ ${Math.round(defProf.dodgeChance * 100)}% ตามความเร็วและสาย`,
                 dodgeChance: defProf.dodgeChance,
                 guardDur,
                 activeRem: guardActiveRem,

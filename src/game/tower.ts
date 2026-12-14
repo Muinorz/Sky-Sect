@@ -123,6 +123,8 @@ export interface TowerPartyMember {
   ko: boolean;
   duelSlot: number;
   duelEnemyId: string | null;
+  sessionWins?: number;
+  pendingReturn?: boolean;
 }
 
 export interface TowerEnemyRuntime extends TowerEnemySpec {
@@ -459,9 +461,9 @@ export function getMonsterPowerTier(lvInput: number): MonsterPowerTierInfo {
       tier: 4,
       title: 'บรรพกาล',
       scaleBonus: 0.28,
-      hpMul: 1.95,
-      atkMul: 1.58,
-      defMul: 1.52,
+      hpMul: 1.35,
+      atkMul: 1.15,
+      defMul: 1.15,
       heavyChance: 0.64,
     };
   }
@@ -470,9 +472,9 @@ export function getMonsterPowerTier(lvInput: number): MonsterPowerTierInfo {
       tier: 3,
       title: 'จ้าวปราณ',
       scaleBonus: 0.21,
-      hpMul: 1.64,
-      atkMul: 1.4,
-      defMul: 1.36,
+      hpMul: 1.25,
+      atkMul: 1.1,
+      defMul: 1.1,
       heavyChance: 0.54,
     };
   }
@@ -481,9 +483,9 @@ export function getMonsterPowerTier(lvInput: number): MonsterPowerTierInfo {
       tier: 2,
       title: 'ดุร้าย',
       scaleBonus: 0.14,
-      hpMul: 1.38,
-      atkMul: 1.24,
-      defMul: 1.22,
+      hpMul: 1.15,
+      atkMul: 1.06,
+      defMul: 1.06,
       heavyChance: 0.44,
     };
   }
@@ -492,9 +494,9 @@ export function getMonsterPowerTier(lvInput: number): MonsterPowerTierInfo {
       tier: 1,
       title: 'กล้าแกร่ง',
       scaleBonus: 0.07,
-      hpMul: 1.18,
-      atkMul: 1.12,
-      defMul: 1.12,
+      hpMul: 1.08,
+      atkMul: 1.03,
+      defMul: 1.03,
       heavyChance: 0.34,
     };
   }
@@ -527,15 +529,13 @@ export function getTowerSectBonus(bestMilestone: number): {
   lootMul: number;
 } {
   const best = Math.max(0, Math.floor(bestMilestone || 0));
-  const basePct = Math.min(20, best) * 1.5;
-  const extraPct = Math.max(0, best - 20) * 0.5;
-  const statPct = Math.min(50, Math.round((basePct + extraPct) * 10) / 10);
+  const statPct = 0;
   const lootPct = Math.min(80, Math.floor(best / 5) * 4);
   return {
     bestFloor: best,
     statPct,
     lootPct,
-    statMul: 1 + statPct / 100,
+    statMul: 1,
     lootMul: 1 + lootPct / 100,
   };
 }
@@ -597,20 +597,18 @@ export function createEternalEnemy(
   const group = MONSTER_GROUPS[groupId];
   const tierInfo = getMonsterPowerTier(lv);
 
-  // Tuned for 1-on-1 duels with unified disciple stats (no hidden speed multiplier)
-  const hpGrowth = (1 + (lv - 1) * 0.65) * Math.pow(1.028, Math.min(80, lv - 1));
-  const atkGrowth = (1 + (lv - 1) * 0.48) * Math.pow(1.022, Math.min(80, lv - 1));
-  const rankHpMul = isBoss ? 2.6 : isElite ? 1.72 : 1;
-  const rankAtkMul = isBoss ? 1.32 : isElite ? 1.18 : 1;
-  const rankDefMul = isBoss ? 1.24 : isElite ? 1.12 : 1;
+  // Tuned for long, fair 1-on-1 duels matching balanced disciple stats (~10k HP / 2.5k ATK / 1.5k DEF at Lv.99)
+  const rankHpMul = isBoss ? 2.2 : isElite ? 1.55 : 1;
+  const rankAtkMul = isBoss ? 1.18 : isElite ? 1.1 : 1;
+  const rankDefMul = isBoss ? 1.14 : isElite ? 1.08 : 1;
 
-  const tierMatchHpMul = matchTier === 'easy' ? 0.78 : matchTier === 'hard' ? 1.14 : 1.0;
-  const tierMatchAtkMul = matchTier === 'easy' ? 0.78 : matchTier === 'hard' ? 1.15 : 1.0;
-  const tierMatchDefMul = matchTier === 'easy' ? 0.84 : matchTier === 'hard' ? 1.08 : 1.0;
+  const tierMatchHpMul = matchTier === 'easy' ? 0.85 : matchTier === 'hard' ? 1.15 : 1.0;
+  const tierMatchAtkMul = matchTier === 'easy' ? 0.84 : matchTier === 'hard' ? 1.12 : 1.0;
+  const tierMatchDefMul = matchTier === 'easy' ? 0.88 : matchTier === 'hard' ? 1.08 : 1.0;
 
-  const maxHp = Math.max(120, Math.round(145 * hpGrowth * rankHpMul * group.hpMul * tierInfo.hpMul * tierMatchHpMul));
-  const atk = Math.max(4, Math.round(5.5 * atkGrowth * rankAtkMul * group.atkMul * tierInfo.atkMul * tierMatchAtkMul));
-  const def = Math.max(1, Math.round((1.5 + lv * 1.2) * rankDefMul * group.defMul * tierInfo.defMul * tierMatchDefMul));
+  const maxHp = Math.max(500, Math.round((560 + (lv - 1) * 390) * rankHpMul * group.hpMul * tierInfo.hpMul * tierMatchHpMul));
+  const atk = Math.max(14, Math.round((15 + (lv - 1) * 8.2) * rankAtkMul * group.atkMul * tierInfo.atkMul * tierMatchAtkMul));
+  const def = Math.max(6, Math.round((10 + (lv - 1) * 5.5) * rankDefMul * group.defMul * tierInfo.defMul * tierMatchDefMul));
 
   const randIdx = Math.floor(Math.random() * 99) + seed + slotIdx;
   const baseName = isBoss

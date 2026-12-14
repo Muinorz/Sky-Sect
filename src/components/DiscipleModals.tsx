@@ -664,7 +664,7 @@ export function RosterModal({
                               <div className="rosterStatsPopLeft">
                                 <span>🛡️ ท่าตั้งรับ & หลบพริ้ว</span>
                                 <small>
-                                  กันดาเมจ 1 ครั้ง (ค้าง {guardDur.toFixed(1)}วิ · คูลดาวน์ {Math.round(guardCdMax)}วิ)
+                                  โอกาส 80% กันดาเมจ 1 ครั้ง (ค้าง {guardDur.toFixed(1)}วิ · คูลดาวน์ {Math.round(guardCdMax)}วิ)
                                 </small>
                               </div>
                               <b>หลบ {Math.round(defProf.dodgeChance * 100)}%</b>
@@ -730,7 +730,7 @@ export function RosterModal({
                                 </span>
                               </div>
                               <p>
-                                ตั้งท่าป้องกันค้าง {guardDur.toFixed(1)} วิ กันดาเมจจากการโจมตีได้ 1 ครั้งแล้วจบลงทันที
+                                ตั้งท่าป้องกันค้าง {guardDur.toFixed(1)} วิ โอกาส 80% กันดาเมจจากการโจมตีได้ 1 ครั้งแล้วจบลงทันที
                                 (คูลดาวน์ {Math.round(guardCdMax)} วิ) และมีโอกาสหลบพริ้วธรรมชาติ{' '}
                                 {Math.round(defProf.dodgeChance * 100)}% ตามความเร็วและสาย
                               </p>

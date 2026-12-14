@@ -186,7 +186,7 @@ export const SECT_LEVEL_DEFS: SectLevelDef[] = Array.from(
 export function getSectPassiveBuffs(lv: number): SectPassiveBuffs {
   const steps = Math.max(0, Math.floor(lv) - 1);
   return {
-    combatPct: steps * 4,
+    combatPct: 0,
     workSpdPct: steps * 3,
     coinPct: steps * 2,
     maxDisciples: getSectDiscipleCap(lv),

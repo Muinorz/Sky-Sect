@@ -74,16 +74,16 @@ const ZERO_SKIN_BONUS: SkinBonusRates = {
 
 export const CHAR_SKIN_RARITY_BONUS: Record<0 | 1 | 2 | 3, SkinBonusRates> = {
   0: ZERO_SKIN_BONUS,
-  1: { hpPct: 0.08, atkPct: 0.04, defPct: 0.08, spdPct: 0.03, qiPct: 0.05, mechPct: 0.05 },
-  2: { hpPct: 0.18, atkPct: 0.09, defPct: 0.18, spdPct: 0.07, qiPct: 0.12, mechPct: 0.12 },
-  3: { hpPct: 0.35, atkPct: 0.18, defPct: 0.35, spdPct: 0.12, qiPct: 0.25, mechPct: 0.25 },
+  1: { hpPct: 0.02, atkPct: 0.01, defPct: 0.02, spdPct: 0.01, qiPct: 0.01, mechPct: 0.01 },
+  2: { hpPct: 0.04, atkPct: 0.03, defPct: 0.04, spdPct: 0.02, qiPct: 0.03, mechPct: 0.03 },
+  3: { hpPct: 0.06, atkPct: 0.05, defPct: 0.06, spdPct: 0.03, qiPct: 0.04, mechPct: 0.04 },
 };
 
 export const WEAPON_SKIN_RARITY_BONUS: Record<0 | 1 | 2 | 3, SkinBonusRates> = {
   0: ZERO_SKIN_BONUS,
-  1: { hpPct: 0.04, atkPct: 0.1, defPct: 0.04, spdPct: 0.04, qiPct: 0.08, mechPct: 0.08 },
-  2: { hpPct: 0.09, atkPct: 0.22, defPct: 0.09, spdPct: 0.09, qiPct: 0.18, mechPct: 0.18 },
-  3: { hpPct: 0.18, atkPct: 0.4, defPct: 0.18, spdPct: 0.15, qiPct: 0.32, mechPct: 0.32 },
+  1: { hpPct: 0.01, atkPct: 0.02, defPct: 0.01, spdPct: 0.01, qiPct: 0.02, mechPct: 0.02 },
+  2: { hpPct: 0.02, atkPct: 0.03, defPct: 0.02, spdPct: 0.02, qiPct: 0.03, mechPct: 0.03 },
+  3: { hpPct: 0.04, atkPct: 0.05, defPct: 0.04, spdPct: 0.04, qiPct: 0.05, mechPct: 0.05 },
 };
 
 let activeSectSkinsRef: SectSkinState | null = null;

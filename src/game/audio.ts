@@ -14,6 +14,9 @@ export type SfxKey =
   | 'spell'
   | 'heal'
   | 'shield'
+  | 'guard_cast'
+  | 'guard_break'
+  | 'skill_cast'
   | 'charge_tick'
   | 'charge_ready'
   | 'jump'
@@ -57,6 +60,9 @@ const SFX_COOLDOWN: Record<SfxKey, number> = {
   spell: 105,
   heal: 150,
   shield: 110,
+  guard_cast: 120,
+  guard_break: 150,
+  skill_cast: 130,
   charge_tick: 240,
   charge_ready: 180,
   jump: 200,
@@ -349,6 +355,34 @@ export class AudioEngine {
         this.tone(420 * p(j), 0.12, 'triangle', 0.09 * gVol, 240 * p(j), false, 0, 0.002);
         this.tone(1060 * p(j), 0.16, 'sine', 0.055 * gVol, 790 * p(j), false, 0, 0.002);
         this.noise(0.08, 'bandpass', 1800, 700, 0.055 * gVol, 1.5);
+        break;
+      }
+      case 'guard_cast': {
+        // Crystalline jade barrier draw + ascending metallic seal chime
+        const j = jitter();
+        this.noise(0.14, 'bandpass', 1100 * p(j), 3200 * p(j), 0.06 * gVol, 2.0);
+        this.tone(330 * p(j), 0.14, 'triangle', 0.075 * gVol, 660 * p(j), false, 0, 0.004);
+        this.tone(880 * p(j), 0.22, 'sine', 0.06 * gVol, 1320 * p(j), false, 0.025, 0.005);
+        this.tone(1320 * p(j), 0.18, 'triangle', 0.032 * gVol, 1760 * p(j), false, 0.05, 0.004);
+        break;
+      }
+      case 'guard_break': {
+        // Dramatic shield shatter: glassy crack + descending chime + heavy impact
+        const j = jitter();
+        this.tone(210 * p(j), 0.2, 'sawtooth', 0.1 * gVol, 64 * p(j), false, 0, 0.002);
+        this.tone(1480 * p(j), 0.11, 'triangle', 0.075 * gVol, 420 * p(j), false, 0, 0.002);
+        this.tone(920 * p(j), 0.16, 'sine', 0.06 * gVol, 280 * p(j), false, 0.035, 0.002);
+        this.noise(0.22, 'highpass', 3600 * p(j), 900, 0.1 * gVol, 1.2);
+        this.noise(0.16, 'bandpass', 1500, 420, 0.07 * gVol, 0.9, 0.02);
+        break;
+      }
+      case 'skill_cast': {
+        // Rising xianxia technique surge: wind rush + resonant fifth chord
+        const j = jitter();
+        this.noise(0.22, 'bandpass', 900 * p(j), 4200 * p(j), 0.08 * gVol, 1.5);
+        this.tone(392 * p(j), 0.18, 'triangle', 0.095 * gVol, 784 * p(j), false, 0, 0.005);
+        this.tone(587 * p(j), 0.24, 'sine', 0.08 * gVol, 1175 * p(j), false, 0.025, 0.005);
+        this.tone(1175 * p(j), 0.26, 'triangle', 0.045 * gVol, 1568 * p(j), false, 0.055, 0.004);
         break;
       }
       case 'charge_tick': {
