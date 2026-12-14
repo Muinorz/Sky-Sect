@@ -23,6 +23,7 @@ import {
   type CombatHudRow,
   type HudSnapshot,
 } from './game/engine';
+import { getEternalEnemyCp } from './game/tower';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import type { LineageAwakenEvent } from './types/game';
 
@@ -1068,29 +1069,13 @@ export default function App() {
             <div className="subHudCenter">
               {hud.viewIsl === 2 && !modal && engine && (() => {
                 const twRun = engine.sect.towerRun;
+                const sortedParty = [...twRun.party].sort((a, b) => a.duelSlot - b.duelSlot);
                 const enemiesAlive = twRun.enemies.filter((e) => e.hp > 0).length;
-                const nextRespawnSec = twRun.enemies.reduce((minT, e) => {
-                  if (e.hp > 0) return minT;
-                  const r = Math.max(1, Math.ceil(e.respawnT || 0));
-                  return minT === 0 ? r : Math.min(minT, r);
-                }, 0);
-                const partyHpCur = twRun.party.reduce((s, p) => s + Math.max(0, p.hp), 0);
-                const partyHpMax = Math.max(
-                  1,
-                  twRun.party.reduce((s, p) => s + Math.max(1, p.maxHp), 0)
-                );
-                const enemyHpCur = twRun.enemies.reduce((s, e) => s + Math.max(0, e.hp), 0);
-                const enemyHpMax = Math.max(
-                  1,
-                  twRun.enemies.reduce((s, e) => s + Math.max(1, e.maxHp), 0)
-                );
-                const partyPct = twRun.party.length > 0 ? Math.max(0, Math.min(100, (partyHpCur / partyHpMax) * 100)) : 0;
-                const enemyPct = Math.max(0, Math.min(100, (enemyHpCur / enemyHpMax) * 100));
 
                 return (
                   <div id="towerLiveHud" className="pan">
                     <div className="tlhHead">
-                      <div className="tlhTitle">🏝️ เกาะนิรันดร์ · ดวน 1-1</div>
+                      <div className="tlhTitle">🏝️ เกาะนิรันดร์ · ดวล 1-1</div>
                       <span className="tlhCount">⚔️ {hud.towerFighterCount}/5</span>
                       <button
                         type="button"
@@ -1102,28 +1087,108 @@ export default function App() {
                       </button>
                     </div>
 
-                    <div className="tlhBars">
-                      <div className="tlhBarCol">
-                        <div className="tlhBarMeta">
-                          <span className="tlhBarLbl">🥋 ศิษย์ {hud.towerFighterCount}/5</span>
-                          <span className="tlhBarVal">{twRun.party.length > 0 ? `${Math.round(partyPct)}%` : 'ว่าง'}</span>
-                        </div>
-                        <div className="tlhTrack">
-                          <div className="tlhFill isParty" style={{ width: `${partyPct}%` }} />
-                        </div>
+                    {sortedParty.length > 0 ? (
+                      <div className="tlhDuelList">
+                        {sortedParty.map((p) => {
+                          const enemy =
+                            twRun.enemies.find((e) => e.id === p.duelEnemyId) ??
+                            twRun.enemies.find((e) => e.duelVsIdx === p.vsIdx) ??
+                            twRun.enemies[p.duelSlot];
+                          const pCurHp = Math.max(0, Math.ceil(p.hp));
+                          const pMaxHp = Math.max(1, p.maxHp);
+                          const pPct = Math.max(0, Math.min(100, (pCurHp / pMaxHp) * 100));
+                          const eAlive = !!enemy && enemy.hp > 0;
+                          const eCurHp = enemy ? Math.max(0, Math.ceil(enemy.hp)) : 0;
+                          const eMaxHp = enemy ? Math.max(1, enemy.maxHp) : 1;
+                          const ePct = eAlive ? Math.max(0, Math.min(100, (eCurHp / eMaxHp) * 100)) : 0;
+                          const eCp = enemy ? getEternalEnemyCp(enemy) : 0;
+                          const respSec = enemy && !eAlive ? Math.max(1, Math.ceil(enemy.respawnT || 0)) : 0;
+
+                          return (
+                            <div key={p.vsIdx} className="tlhDuelRow">
+                              <div className="tlhSide isParty">
+                                <div className="tlhNameRow">
+                                  <span className="tlhName" style={{ color: p.color }}>
+                                    {p.icon} {p.name}
+                                  </span>
+                                </div>
+                                <div className="tlhStats">
+                                  <span className="tlhStat isCp" title="ค่าพลัง">
+                                    ⚡{fmtCombatNum(p.cp)}
+                                  </span>
+                                  <span className="tlhStat isAtk" title="โจมตี">
+                                    ⚔️{fmtCombatNum(p.atk)}
+                                  </span>
+                                  <span className="tlhStat isHp" title="เลือด">
+                                    ❤️{fmtCombatNum(pCurHp)}
+                                  </span>
+                                </div>
+                                <div className="tlhTrack">
+                                  <div className="tlhFill isParty" style={{ width: `${pPct}%` }} />
+                                </div>
+                              </div>
+
+                              <div className="tlhVs" aria-hidden="true">
+                                VS
+                              </div>
+
+                              <div className={`tlhSide isEnemy${!eAlive ? ' isWaiting' : ''}`}>
+                                {enemy ? (
+                                  <>
+                                    <div className="tlhNameRow">
+                                      <span className="tlhName" style={{ color: enemy.color }}>
+                                        {enemy.icon} {enemy.name}
+                                      </span>
+                                    </div>
+                                    {eAlive ? (
+                                      <div className="tlhStats">
+                                        <span className="tlhStat isCp" title="ค่าพลัง">
+                                          ⚡{fmtCombatNum(eCp)}
+                                        </span>
+                                        <span className="tlhStat isAtk" title="โจมตี">
+                                          ⚔️{fmtCombatNum(enemy.atk)}
+                                        </span>
+                                        <span className="tlhStat isHp" title="เลือด">
+                                          ❤️{fmtCombatNum(eCurHp)}
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      <div className="tlhStats isRespawn">
+                                        <span>↻ เกิดใน {respSec}วิ</span>
+                                      </div>
+                                    )}
+                                    <div className="tlhTrack">
+                                      <div className="tlhFill isEnemy" style={{ width: `${ePct}%` }} />
+                                    </div>
+                                  </>
+                                ) : (
+                                  <>
+                                    <div className="tlhNameRow">
+                                      <span className="tlhName">⏳ รอคู่ดวล</span>
+                                    </div>
+                                    <div className="tlhStats isRespawn">
+                                      <span>—</span>
+                                    </div>
+                                    <div className="tlhTrack">
+                                      <div className="tlhFill isEnemy" style={{ width: '0%' }} />
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
-                      <div className="tlhBarCol">
-                        <div className="tlhBarMeta">
-                          <span className="tlhBarLbl">👹 อสูร {enemiesAlive}/{twRun.enemies.length}</span>
-                          <span className="tlhBarVal">
-                            {nextRespawnSec > 0 ? `↻${nextRespawnSec}วิ` : `${Math.round(enemyPct)}%`}
-                          </span>
-                        </div>
-                        <div className="tlhTrack">
-                          <div className="tlhFill isEnemy" style={{ width: `${enemyPct}%` }} />
-                        </div>
+                    ) : (
+                      <div className="tlhEmpty">
+                        <span>👹 อสูรนิรันดร์ {enemiesAlive}/{twRun.enemies.length} ตัว</span>
+                        <span>
+                          {hud.towerFighterCount > 0
+                            ? '💨 ศิษย์กำลังกระโดดเข้าลานดวล 1-1'
+                            : '⏳ ยังไม่มีศิษย์ลงลานดวล 1-1'}
+                        </span>
                       </div>
-                    </div>
+                    )}
                   </div>
                 );
               })()}
@@ -1291,39 +1356,38 @@ export default function App() {
                 bChips.push(`คริ +${Math.round(basic.critBonus * 100)}%`);
               }
               if (chargeMax > 0) {
-                bChips.push(`+1 สแตก/ฮิต`);
+                bChips.push(
+                  isChargeUnleashing
+                    ? '⚡ กำลังปลดปล่อยท่าพิเศษ!'
+                    : isChargingHold
+                    ? `⏳ ชาร์จ ${Math.round(chargePct * 100)}% (เหลือ ${chargeRemSec.toFixed(1)} วิ)`
+                    : `สแตก ${chargeCur}/${chargeMax}`
+                );
+              }
+              if (fa.specialAttack && chargeMax > 0) {
+                bChips.push(
+                  `ท่าชาร์จ ${fa.specialAttack.icon} ${fa.specialAttack.name} (${Math.round(fa.specialAttack.mul * 100)}% · ${
+                    fa.specialAttack.aoeTargets > 1 ? `ตีหมู่ ${fa.specialAttack.aoeTargets} เป้า` : 'ตีเดี่ยว'
+                  })`
+                );
               }
               activeDetail = {
-                icon: basic.icon,
+                icon: isRunningCharge && fa.specialAttack ? fa.specialAttack.icon : basic.icon,
                 name: `${basic.styleLabel || basic.label} (${basic.weaponName})`,
-                badge: basic.isSwinging ? `ออกท่า: ${basic.moveName}` : 'ตีธรรมดา',
-                chips: bChips,
-                desc:
-                  chargeMax > 0
-                    ? `${basic.normalDesc} · ทุกครั้งที่โจมตีโดนจะเก็บสแตก +1 (ครบ ${chargeMax} จะร่ายชาร์จจนเต็มหลอดแล้วจึงปล่อยท่าชุดพิเศษ)`
-                    : basic.normalDesc,
-              };
-            } else if (followSkillKey === 'special' && fa.specialAttack && chargeMax > 0) {
-              activeDetail = {
-                icon: fa.specialAttack.icon,
-                name: fa.specialAttack.name,
                 badge: isChargeUnleashing
-                  ? '⚡ กำลังปลดปล่อย!'
+                  ? '⚡ กำลังปล่อยท่าพิเศษ!'
                   : isChargingHold
                   ? `⏳ ชาร์จ ${Math.round(chargePct * 100)}%`
-                  : `เก็บสแตก ${chargeCur}/${chargeMax}`,
-                chips: [
-                  `พลัง ${Math.round(fa.specialAttack.mul * 100)}%`,
-                  fa.specialAttack.aoeTargets > 1
-                    ? `ตีหมู่ ${fa.specialAttack.aoeTargets} เป้า`
-                    : 'ตีเดี่ยว',
-                  isChargeUnleashing
-                    ? '⚡ กำลังปล่อยท่าชุดพิเศษ!'
-                    : isChargingHold
-                    ? `⏳ กำลังชาร์จพลัง (เหลือ ${chargeRemSec.toFixed(1)} วิ)`
-                    : `สะสมสแตกครบ ${chargeMax} ทีแล้วชาร์จเต็มหลอด`,
-                ],
-                desc: fa.specialAttack.desc,
+                  : basic.isSwinging
+                  ? `ออกท่า: ${basic.moveName}`
+                  : chargeMax > 0
+                  ? `สแตก ${chargeCur}/${chargeMax}`
+                  : 'ตีธรรมดา',
+                chips: bChips,
+                desc:
+                  chargeMax > 0 && fa.specialAttack
+                    ? `${basic.normalDesc} · ทุกครั้งที่ตีโดนจะเก็บสแตก +1 (ครบ ${chargeMax} จะชาร์จปล่อย "${fa.specialAttack.name}": ${fa.specialAttack.desc})`
+                    : basic.normalDesc,
               };
             } else if (followSkillKey === 'guard' && fa.guardSkill) {
               const gs = fa.guardSkill;
@@ -1469,54 +1533,6 @@ export default function App() {
                       </div>
                     </div>
                   )}
-
-                  {fa.barKind === 'hp' && chargeMax > 0 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFollowSkillKey((cur) => (cur === 'special' ? null : 'special'))
-                      }
-                      className={`followStackRow${isRunningCharge ? ' isCharging' : ''}${
-                        chargeFull ? ' isFull' : ''
-                      }${followSkillKey === 'special' ? ' isSelected' : ''}`}
-                      title={
-                        fa.specialAttack
-                          ? isChargingHold
-                            ? `กำลังชาร์จพลัง ${Math.round(chargePct * 100)}% → ${fa.specialAttack.name}`
-                            : `สแตกชาร์จอาวุธ ${chargeCur}/${chargeMax} → ${fa.specialAttack.name} (แตะเพื่อดูรายละเอียด)`
-                          : `สแตกชาร์จ ${chargeCur}/${chargeMax}`
-                      }
-                    >
-                      <div className="followStackPips">
-                        {isRunningCharge && chargeVis && (
-                          <span
-                            className="followStackRunFill"
-                            style={{
-                              width: `${Math.round(chargePct * 100)}%`,
-                              background: chargeVis.grad,
-                              boxShadow: `0 0 8px ${chargeVis.glow}`,
-                            }}
-                          />
-                        )}
-                        {Array.from({ length: chargeMax }).map((_, idx) => (
-                          <span
-                            key={idx}
-                            className={`followStackPip${!isRunningCharge && idx < chargeCur ? ' isOn' : ''}`}
-                          />
-                        ))}
-                      </div>
-                      <span
-                        className="followStackTxt"
-                        style={chargeVis ? { color: chargeVis.color } : undefined}
-                      >
-                        {isChargeUnleashing
-                          ? '⚡ใช้ท่า!'
-                          : isChargingHold
-                          ? `⏳${Math.round(chargePct * 100)}%`
-                          : `${chargeCur}/${chargeMax}`}
-                      </span>
-                    </button>
-                  )}
                 </div>
 
                 {fa.kind === 'disciple' && (basic || fa.guardSkill || (fa.skills && fa.skills.length > 0)) && (
@@ -1527,35 +1543,17 @@ export default function App() {
                         onClick={() =>
                           setFollowSkillKey((cur) => (cur === 'basic' ? null : 'basic'))
                         }
-                        className={`followCdTile${
-                          basic.isSwinging
+                        className={`followCdTile isBasic${
+                          chargeFull
+                            ? ' isFull'
+                            : isChargingHold || chargeCur > 0
+                            ? ' isCharging'
+                            : basic.isSwinging
                             ? ' isActive'
                             : basicCooling
                             ? ' isCooling'
                             : ' isReady'
                         }${followSkillKey === 'basic' ? ' isSelected' : ''}`}
-                        title={`${basic.styleLabel || basic.label} · แตะเพื่อดูรายละเอียด`}
-                      >
-                        <div
-                          className="followCdIconBox"
-                          style={{ '--cd-deg': basicCooling ? basicDeg : '0deg' } as CSSProperties}
-                        >
-                          <span className="followCdEmoji">{basic.icon}</span>
-                          {basicCooling && <span className="followCdMask" />}
-                        </div>
-                        <span className="followCdLbl">{basic.isSwinging ? '⚡ตี' : 'ปกติ'}</span>
-                      </button>
-                    )}
-
-                    {fa.specialAttack && chargeMax > 0 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setFollowSkillKey((cur) => (cur === 'special' ? null : 'special'))
-                        }
-                        className={`followCdTile isSpecial${
-                          chargeFull ? ' isFull' : isChargingHold || chargeCur > 0 ? ' isCharging' : ''
-                        }${followSkillKey === 'special' ? ' isSelected' : ''}`}
                         style={
                           chargeVis
                             ? ({
@@ -1565,20 +1563,47 @@ export default function App() {
                               } as CSSProperties)
                             : undefined
                         }
-                        title={`${fa.specialAttack.name} · แตะเพื่อดูรายละเอียด`}
+                        title={`${basic.styleLabel || basic.label}${
+                          chargeMax > 0 ? ` · สแตก ${chargeCur}/${chargeMax}` : ''
+                        } · แตะเพื่อดูรายละเอียด`}
                       >
                         <div
-                          className="followCdIconBox isChargeBox"
+                          className={`followCdIconBox${
+                            chargeMax > 0 && (isRunningCharge || chargeCur > 0) ? ' isChargeBox' : ''
+                          }`}
                           style={
                             {
+                              '--cd-deg': basicCooling ? basicDeg : '0deg',
                               '--chg-deg': chargeDeg,
                               '--chg-col': chargeVis?.color ?? '#ffffff',
                             } as CSSProperties
                           }
                         >
-                          <span className="followCdEmoji">{fa.specialAttack.icon}</span>
-                          {!chargeFull && <span className="followChargeMask" />}
+                          <span className="followCdEmoji">
+                            {isRunningCharge && fa.specialAttack ? fa.specialAttack.icon : basic.icon}
+                          </span>
+                          {basicCooling && <span className="followCdMask" />}
                         </div>
+                        {chargeMax > 0 && (
+                          <div className="followBasicPips" aria-hidden="true">
+                            {isRunningCharge && chargeVis && (
+                              <span
+                                className="followStackRunFill"
+                                style={{
+                                  width: `${Math.round(chargePct * 100)}%`,
+                                  background: chargeVis.grad,
+                                  boxShadow: `0 0 6px ${chargeVis.glow}`,
+                                }}
+                              />
+                            )}
+                            {Array.from({ length: chargeMax }).map((_, idx) => (
+                              <span
+                                key={idx}
+                                className={`followBasicPip${!isRunningCharge && idx < chargeCur ? ' isOn' : ''}`}
+                              />
+                            ))}
+                          </div>
+                        )}
                         <span
                           className="followCdLbl"
                           style={chargeVis ? { color: chargeVis.color } : undefined}
@@ -1587,7 +1612,11 @@ export default function App() {
                             ? '⚡ปล่อย'
                             : isChargingHold
                             ? `⏳${Math.round(chargePct * 100)}%`
-                            : `${chargeCur}/${chargeMax}`}
+                            : chargeMax > 0
+                            ? `${chargeCur}/${chargeMax}`
+                            : basic.isSwinging
+                            ? '⚡ตี'
+                            : 'ปกติ'}
                         </span>
                       </button>
                     )}

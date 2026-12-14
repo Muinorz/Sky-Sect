@@ -527,8 +527,10 @@ export function getTowerSectBonus(bestMilestone: number): {
   lootMul: number;
 } {
   const best = Math.max(0, Math.floor(bestMilestone || 0));
-  const statPct = Math.round(best * 1.5 * 10) / 10;
-  const lootPct = Math.floor(best / 5) * 4;
+  const basePct = Math.min(20, best) * 1.5;
+  const extraPct = Math.max(0, best - 20) * 0.5;
+  const statPct = Math.min(50, Math.round((basePct + extraPct) * 10) / 10);
+  const lootPct = Math.min(80, Math.floor(best / 5) * 4);
   return {
     bestFloor: best,
     statPct,
@@ -595,20 +597,20 @@ export function createEternalEnemy(
   const group = MONSTER_GROUPS[groupId];
   const tierInfo = getMonsterPowerTier(lv);
 
-  // Tuned for 1-on-1 duels: durable HP pools so fights last, while easy is manageable, even is close, hard/boss is dangerous
-  const hpGrowth = (1 + (lv - 1) * 0.34) * Math.pow(1.05, Math.min(75, lv - 1)) * (1 + lv * 0.01);
-  const atkGrowth = (1 + (lv - 1) * 0.26) * Math.pow(1.03, Math.min(75, lv - 1));
-  const rankHpMul = isBoss ? 2.1 : isElite ? 1.45 : 1;
+  // Tuned for 1-on-1 duels with unified disciple stats (no hidden speed multiplier)
+  const hpGrowth = (1 + (lv - 1) * 0.65) * Math.pow(1.028, Math.min(80, lv - 1));
+  const atkGrowth = (1 + (lv - 1) * 0.48) * Math.pow(1.022, Math.min(80, lv - 1));
+  const rankHpMul = isBoss ? 2.6 : isElite ? 1.72 : 1;
   const rankAtkMul = isBoss ? 1.32 : isElite ? 1.18 : 1;
   const rankDefMul = isBoss ? 1.24 : isElite ? 1.12 : 1;
 
-  const tierMatchHpMul = matchTier === 'easy' ? 0.78 : matchTier === 'hard' ? 1.12 : 1.0;
+  const tierMatchHpMul = matchTier === 'easy' ? 0.78 : matchTier === 'hard' ? 1.14 : 1.0;
   const tierMatchAtkMul = matchTier === 'easy' ? 0.78 : matchTier === 'hard' ? 1.15 : 1.0;
   const tierMatchDefMul = matchTier === 'easy' ? 0.84 : matchTier === 'hard' ? 1.08 : 1.0;
 
-  const maxHp = Math.max(185, Math.round(255 * hpGrowth * rankHpMul * group.hpMul * tierInfo.hpMul * tierMatchHpMul));
-  const atk = Math.max(4, Math.round(5.6 * atkGrowth * rankAtkMul * group.atkMul * tierInfo.atkMul * tierMatchAtkMul));
-  const def = Math.max(1, Math.round((1.4 + lv * 0.92) * rankDefMul * group.defMul * tierInfo.defMul * tierMatchDefMul));
+  const maxHp = Math.max(120, Math.round(145 * hpGrowth * rankHpMul * group.hpMul * tierInfo.hpMul * tierMatchHpMul));
+  const atk = Math.max(4, Math.round(5.5 * atkGrowth * rankAtkMul * group.atkMul * tierInfo.atkMul * tierMatchAtkMul));
+  const def = Math.max(1, Math.round((1.5 + lv * 1.2) * rankDefMul * group.defMul * tierInfo.defMul * tierMatchDefMul));
 
   const randIdx = Math.floor(Math.random() * 99) + seed + slotIdx;
   const baseName = isBoss
@@ -653,6 +655,10 @@ export function createEternalEnemy(
     color: group.color,
     colorHex: group.colorHex,
   };
+}
+
+export function getEternalEnemyCp(e: Pick<TowerEnemySpec, 'maxHp' | 'atk' | 'def'>): number {
+  return Math.max(1, Math.round(e.maxHp * 0.06 + e.atk * 2.2 + e.def * 1.4));
 }
 
 export function getEternalEnemyRewards(e: TowerEnemySpec): {

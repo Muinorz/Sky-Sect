@@ -930,36 +930,17 @@ canvas {
 .followTrack.stam i {
   background: linear-gradient(90deg, #279df0, #66e3ff);
 }
-/* Crisp White Stack Bar Directly Below HP Bar */
-.followStackRow {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  padding: 1px 2px;
-  margin: 0;
-  border-radius: 4px;
-  font: inherit;
-  cursor: pointer;
-  transition: background 0.14s ease, filter 0.14s ease;
-}
-.followStackRow:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-.followStackRow.isSelected {
-  background: rgba(255, 224, 130, 0.14);
-}
-.followStackPips {
+/* Embedded Stack Pips inside Normal Attack Tile */
+.followBasicPips {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 2.5px;
-  flex: 1 1 auto;
-  min-width: 0;
+  gap: 1.5px;
+  width: 100%;
+  height: 3.5px;
   border-radius: 2px;
   overflow: hidden;
+  padding: 0 1px;
 }
 .followStackRunFill {
   position: absolute;
@@ -973,51 +954,37 @@ canvas {
     background 0.14s linear,
     box-shadow 0.14s linear;
 }
-.followStackPip {
+.followBasicPip {
   position: relative;
   z-index: 1;
   flex: 1 1 0;
-  height: 4px;
+  height: 3px;
   border-radius: 1.5px;
-  background: rgba(255, 255, 255, 0.14);
-  border: 0.8px solid rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.16);
+  border: 0.6px solid rgba(255, 255, 255, 0.28);
   transition:
     background 0.14s ease,
     border-color 0.14s ease,
     box-shadow 0.14s ease;
 }
-.followStackRow.isCharging .followStackPip {
-  background: transparent;
+.followCdTile.isBasic.isCharging .followBasicPip {
+  background: rgba(255, 255, 255, 0.14);
   border-color: rgba(255, 255, 255, 0.34);
 }
-.followStackPip.isOn {
+.followBasicPip.isOn {
   background: linear-gradient(180deg, #ffffff 0%, #eaf2ff 100%);
   border-color: #ffffff;
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.8);
+  box-shadow: 0 0 5px rgba(255, 255, 255, 0.8);
 }
-.followStackRow.isFull .followStackPip {
+.followCdTile.isBasic.isFull .followBasicPip {
   border-color: rgba(255, 255, 255, 0.72);
 }
-.followStackRow.isFull .followStackRunFill,
-.followStackRow.isFull .followStackPip.isOn {
+.followCdTile.isBasic.isFull .followStackRunFill,
+.followCdTile.isBasic.isFull .followBasicPip.isOn {
   box-shadow:
-    0 0 8px rgba(255, 255, 255, 0.95),
-    0 0 12px rgba(255, 224, 130, 0.55);
+    0 0 7px rgba(255, 255, 255, 0.95),
+    0 0 10px rgba(255, 224, 130, 0.55);
   animation: followWhitePulse 0.9s ease-in-out infinite alternate;
-}
-.followStackTxt {
-  flex-shrink: 0;
-  font-size: 8.5px;
-  font-weight: 800;
-  line-height: 1;
-  color: #f3f7ff;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
-}
-.followStackRow.isFull .followStackTxt {
-  color: #ffffff;
-  text-shadow: 0 0 7px rgba(255, 255, 255, 0.9);
 }
 @keyframes followWhitePulse {
   from {
@@ -1030,11 +997,11 @@ canvas {
   }
 }
 
-/* Compact 7-Column Cooldown Strip */
+/* Compact 6-Column Cooldown Strip */
 .followCdStrip {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 3px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3.5px;
   padding-top: 3px;
   border-top: 1px solid rgba(255, 220, 140, 0.16);
 }
@@ -1043,6 +1010,7 @@ canvas {
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  justify-content: space-between;
   gap: 2px;
   padding: 3px 2px 3px;
   border-radius: 6px;
@@ -1091,10 +1059,10 @@ canvas {
   border-color: rgba(240, 184, 96, 0.36);
   background: rgba(26, 15, 7, 0.85);
 }
-.followCdTile.isSpecial.isCharging {
-  border-color: rgba(255, 255, 255, 0.42);
+.followCdTile.isBasic.isCharging {
+  border-color: rgba(255, 255, 255, 0.45);
 }
-.followCdTile.isSpecial.isFull {
+.followCdTile.isBasic.isFull {
   border-color: rgba(255, 255, 255, 0.9);
   background: linear-gradient(180deg, rgba(78, 56, 22, 0.88), rgba(44, 30, 12, 0.9));
   box-shadow: 0 0 9px rgba(255, 255, 255, 0.28);
@@ -1199,7 +1167,7 @@ canvas {
 .followCdTile.isCooling .followCdLbl {
   color: #ffd38c;
 }
-.followCdTile.isSpecial.isFull .followCdLbl {
+.followCdTile.isBasic.isFull .followCdLbl {
   color: #ffffff;
 }
 
@@ -13595,18 +13563,19 @@ canvas {
   color: #e8fff0;
 }
 
-/* Live 3D Eternal Island Floating Arena HUD */
+/* Live 3D Eternal Island Floating 1v1 Duel HUD (Fixed Width, Non-Shifting) */
 #towerLiveHud {
   grid-column: 2;
   justify-self: center;
   pointer-events: auto;
-  width: min(296px, 92vw);
-  max-width: 92vw;
+  width: min(352px, 94vw);
+  max-width: 94vw;
   box-sizing: border-box;
-  padding: 6px 9px;
-  border-radius: 11px;
-  background: rgba(14, 24, 30, 0.88);
-  border: 1.5px solid rgba(123, 240, 212, 0.56);
+  contain: layout style;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(12, 22, 28, 0.9);
+  border: 1.5px solid rgba(123, 240, 212, 0.54);
   box-shadow: 0 6px 20px rgba(4, 10, 14, 0.55);
   display: flex;
   flex-direction: column;
@@ -13619,6 +13588,7 @@ canvas {
   justify-content: space-between;
   gap: 6px;
   min-width: 0;
+  height: 20px;
 }
 .tlhTitle {
   flex: 1 1 auto;
@@ -13630,13 +13600,9 @@ canvas {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.tlhTitle b {
-  color: #ffe28a;
-  font-variant-numeric: tabular-nums;
-}
 .tlhCount {
   flex: 0 0 auto;
-  min-width: 44px;
+  min-width: 46px;
   text-align: center;
   padding: 1px 5px;
   border-radius: 5px;
@@ -13667,47 +13633,101 @@ canvas {
   border-color: #ffe28a;
   background: rgba(34, 66, 72, 0.96);
 }
-.tlhBars {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.tlhBarCol {
+.tlhDuelList {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
+  max-height: 180px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.tlhDuelList::-webkit-scrollbar {
+  display: none;
+}
+.tlhDuelRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px;
+  border-radius: 7px;
+  background: rgba(8, 15, 20, 0.72);
+  border: 1px solid rgba(123, 240, 212, 0.16);
+  height: 36px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.tlhSide {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5px;
   min-width: 0;
 }
-.tlhBarMeta {
+.tlhSide.isWaiting {
+  opacity: 0.72;
+}
+.tlhNameRow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  font-size: 10px;
+  min-width: 0;
+  height: 12px;
+}
+.tlhName {
+  font-size: 9.5px;
   font-weight: 700;
-  line-height: 1.25;
-  color: #d6ece6;
+  line-height: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tlhStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 2px;
+  height: 11px;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 11px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.tlhBarLbl {
+.tlhStats.isRespawn {
+  grid-template-columns: 1fr;
+  color: #9ed2c8;
+  font-size: 8.5px;
+}
+.tlhStat {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tlhBarVal {
-  flex-shrink: 0;
-  min-width: 32px;
-  text-align: right;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+.tlhStat.isCp {
+  color: #ffe388;
+}
+.tlhStat.isAtk {
+  color: #ffb07a;
+}
+.tlhStat.isHp {
+  color: #9bf5be;
+}
+.tlhSide.isEnemy .tlhStat.isHp {
+  color: #ff9c8a;
+}
+.tlhVs {
+  text-align: center;
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  color: rgba(255, 224, 140, 0.65);
+  user-select: none;
 }
 .tlhTrack {
   width: 100%;
-  height: 4.5px;
+  height: 3.5px;
   border-radius: 999px;
-  background: rgba(8, 12, 18, 0.88);
+  background: rgba(4, 8, 12, 0.9);
   overflow: hidden;
 }
 .tlhFill {
@@ -13719,6 +13739,18 @@ canvas {
 }
 .tlhFill.isEnemy {
   background: linear-gradient(90deg, #d23c32, #ff7b61);
+}
+.tlhEmpty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 4px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #cbe6df;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 @media (max-width: 640px) {

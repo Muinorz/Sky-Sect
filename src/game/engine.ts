@@ -2238,10 +2238,11 @@ export class SkySectEngine {
     const z = this.sect.IS[vi];
     if (!z) return;
     const prevV = this.sect.v;
+    const prevVi = this.sect.vi;
     this.followedActor = null;
     this.sect.v = 1;
     this.sect.vi = vi;
-    if (prevV !== 1) this.clearZoneOverlays();
+    if (prevV !== 1 || prevVi !== vi) this.clearZoneOverlays();
     this.sect.onViewChanged(1);
     this.panXT = z.p[0];
     this.panZT = z.p[2];
@@ -2263,7 +2264,7 @@ export class SkySectEngine {
     } else {
       const prevV = this.sect.v;
       this.sect.v = 0;
-      if (prevV === 1) this.clearZoneOverlays();
+      if (prevV !== 0) this.clearZoneOverlays();
       this.sect.onViewChanged(0);
       this.panXT = 0;
       this.panZT = 0;
@@ -2405,7 +2406,7 @@ export class SkySectEngine {
     const prevV = this.sect.v;
     this.followedActor = null;
     this.sect.v = 2;
-    if (prevV === 1) this.clearZoneOverlays();
+    if (prevV !== 2) this.clearZoneOverlays();
     this.sect.onViewChanged(2);
     this.panXT = tp[0];
     this.panZT = tp[2];
@@ -2422,7 +2423,7 @@ export class SkySectEngine {
     const prevV = this.sect.v;
     this.followedActor = null;
     this.sect.v = 0;
-    if (prevV === 1) this.clearZoneOverlays();
+    if (prevV !== 0) this.clearZoneOverlays();
     this.sect.onViewChanged(0);
     this.panXT = spots.center.x;
     this.panZT = spots.center.z;
@@ -3273,8 +3274,8 @@ export class SkySectEngine {
       }
     }
 
-    if (this.run) {
-      this.fx.update(raw * 0.36);
+    if (this.run && !this.pz) {
+      this.fx.update(raw);
     }
     this.world.setSectVisible(this.run ? this.sect.v !== 1 : true);
     this.sect.frStep(raw);

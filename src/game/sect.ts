@@ -125,7 +125,7 @@ import {
   SECT_MILESTONE_CHAINS,
 } from './sectLevel';
 import type { SfxKey, SfxOptions } from './audio';
-import { evalQinggongJump, lerp, pick, rnd, turn, WorldState } from './world';
+import { computeTwoHandToolPose, evalQinggongJump, getTwoHandToolRoll, lerp, pick, rnd, turn, WorldState } from './world';
 import type {
   AvatarRig,
   BuildingEntry,
@@ -522,6 +522,12 @@ export class SectSystem {
       buildSum: this.world.bl.reduce((sum, b) => sum + (FN(b.t) ? b.l || 0 : 0), 0),
       towerClears: this.st.tower?.totalClears || 0,
     });
+    for (const d of this.st.dis || []) {
+      if (!d) continue;
+      const mhp = this.maxHpOf(d);
+      if (!Number.isFinite(d.hp) || d.hp > mhp) d.hp = mhp;
+      else if (d.hp < 0) d.hp = 0;
+    }
     this.mgHandle = createMonsterArchipelago(scene);
     this.MG = this.mgHandle.group;
     this.towerPagoda = createEternalArenaIsland(scene);
@@ -1697,7 +1703,7 @@ export class SectSystem {
 
     this.orb(v);
     this.syncDiscipleHouse(v, true);
-    if (!this.FAR && this.world.fx.ps.length < 90) {
+    if (this.v !== 1 && !this.FAR && this.world.fx.ps.length < 90) {
       this.world.fx.burst(v.m.position.x, 0.95, v.m.position.z, fxCol, 8, 1.8, 0.065);
     }
     this.cb.sfx('awaken');
@@ -2958,11 +2964,30 @@ export class SectSystem {
   public pc = (d: DiscipleData) =>
     Math.ceil(55 * (d.t + 1) * (1 - this.pdisc()));
 
-  public maxHpOf(d: DiscipleData): number {
+  public getEffectiveStats(d: DiscipleData, skins?: SectSkinState | null): number[] {
+    const raw = effStats(d, skins);
+    const statMul = this.getTowerBonus().statMul * this.getSectLevelBuffs().combatMul * this.eqMul();
+    const forge = this.fgm();
+    return [
+      Math.max(1, Math.round((raw[0] || 0) * statMul)),
+      Math.max(1, Math.round((raw[1] || 0) * statMul * forge)),
+      Math.max(1, Math.round((raw[2] || 0) * statMul * (1 + (forge - 1) * 0.6))),
+      Math.max(1, Math.round((raw[3] || 0) * statMul)),
+      Math.max(1, Math.round((raw[4] || 0) * statMul)),
+      Math.max(1, Math.round((raw[5] || 0) * statMul)),
+    ];
+  }
+
+  public getCombatAtkStat(d: DiscipleData, eff?: number[]): number {
+    const s = eff ?? this.getEffectiveStats(d);
     return Math.max(
       1,
-      Math.round(effStats(d)[0] * this.getTowerBonus().statMul * this.getSectLevelBuffs().combatMul)
+      Math.round(s[1] + (d.ln === 4 ? s[5] * 0.45 : 0) + (d.ln === 2 ? s[4] * 0.35 : 0))
     );
+  }
+
+  public maxHpOf(d: DiscipleData): number {
+    return this.getEffectiveStats(d)[0];
   }
 
   public getHealRemainingSec(v: VillagerEntity): number | null {
@@ -2998,12 +3023,10 @@ export class SectSystem {
   }
 
   public cp(d: DiscipleData): number {
-    const s = effStats(d);
-    return Math.round(
-      (s[0] / 4 + s[1] * 2 + s[2] * 2 + s[3] + s[4] + s[5]) *
-        this.eqMul() *
-        this.getTowerBonus().statMul *
-        this.getSectLevelBuffs().combatMul
+    const s = this.getEffectiveStats(d);
+    return Math.max(
+      1,
+      Math.round(s[0] * 0.2 + s[1] * 1.8 + s[2] * 1.4 + s[3] * 0.9 + s[4] + s[5])
     );
   }
 
@@ -3930,24 +3953,23 @@ export class SectSystem {
     }
 
     if (this.towerRun.party.length > 0) {
-      const statMul = this.getTowerBonus().statMul * this.getSectLevelBuffs().combatMul;
       for (const p of this.towerRun.party) {
         if (p.ln !== ln) continue;
         const d = this.world.vs[p.vsIdx]?.sx;
         if (!d) continue;
-        const s = effStats(d, skins);
+        const eff = this.getEffectiveStats(d, skins);
         const prevMax = Math.max(1, p.maxHp);
-        const newMax = Math.max(20, Math.round(s[0] * statMul));
+        const newMax = Math.max(20, eff[0]);
         if (!p.ko) {
           const ratio = Math.max(0, Math.min(1, p.hp / prevMax));
           p.hp = Math.min(newMax, Math.max(1, Math.round(ratio * newMax)));
         }
         p.maxHp = newMax;
-        p.atk = s[1] * this.getSectLevelBuffs().combatMul;
-        p.def = s[2] * this.getSectLevelBuffs().combatMul;
-        p.spd = s[3];
-        p.qi = s[4];
-        p.mech = s[5];
+        p.atk = this.getCombatAtkStat(d, eff);
+        p.def = eff[2];
+        p.spd = eff[3];
+        p.qi = eff[4];
+        p.mech = eff[5];
         p.cp = this.cp(d);
       }
     }
@@ -4267,7 +4289,9 @@ export class SectSystem {
       this.ensureFrontierZones();
       const z = this.IS[newIdx];
       if (notify && z && this.cb.getRun()) {
-        this.world.fx.wave(z.p[0], z.p[2], z.c, 7.2, z.p[1] + 0.16);
+        if (this.v === 1) {
+          this.world.fx.wave(z.p[0], z.p[2], z.c, 7.2, z.p[1] + 0.16);
+        }
         this.cb.sfx('unlock');
         this.cb.toast(`🌫️ หมอกบน ${z.n} สลายแล้ว! เปิดด่านอสูรขั้นที่ ${newIdx + 1}`);
         this.cb.tk(`🌫️ เปิดด่านอสูรใหม่: ${z.n} (${z.lr})`, newIdx);
@@ -4285,10 +4309,10 @@ export class SectSystem {
       n: zoneTitle(i),
       p: ZP(i),
       req: Math.round([40, 150, 400, 900][x] * Math.pow(2.2, n)),
-      hp: 42000 * Math.pow(6, i),
-      atk: 74 * Math.pow(3.35, i),
-      mhp: 1600 * Math.pow(6, i),
-      matk: 31 * Math.pow(3.35, i),
+      hp: 2400 * Math.pow(3.2, i),
+      atk: 14 * Math.pow(2.65, i),
+      mhp: 260 * Math.pow(3.2, i),
+      matk: 6 * Math.pow(2.65, i),
       gv: [3.5, 7, 13, 24][x] * Math.pow(1.5, n) * this.WTF(),
       ess: [2, 5, 12, 30][x] * Math.pow(1.85, n) * this.WTF(),
       co: [24, 52, 105, 210][x] * Math.pow(1.65, n) * this.WTF(),
@@ -4364,7 +4388,9 @@ export class SectSystem {
     }
     this.aura();
     this.cb.onShake(0.8);
-    this.world.fx.wave(MC[0], MC[2], AUC[Math.min(this.st.wt, 6)], 18);
+    if (this.v === 1) {
+      this.world.fx.wave(MC[0], MC[2], AUC[Math.min(this.st.wt, 6)], 18);
+    }
     this.cb.sfx('unlock');
     this.cb.toast(`🌐 จุติโลกอสูร +${this.st.wt}! มอนสเตอร์แกร่ง ×2.5 · ดรอปแพง ×2 · ออร่าเปลี่ยนสี`);
   }
@@ -4533,7 +4559,9 @@ export class SectSystem {
     d.hp = this.maxHpOf(d);
     this.orb(v);
     const p = v.m.position;
-    this.world.fx.burst(p.x, 0.85, p.z, TC[Math.min(4, d.t)] ?? 0xffd23a, 12, 1.4, 0.07);
+    if (this.v !== 1 && !this.FAR) {
+      this.world.fx.burst(p.x, 0.85, p.z, TC[Math.min(4, d.t)] ?? 0xffd23a, 12, 1.4, 0.07);
+    }
     this.cb.sfx('lvl', p.x, p.z);
     this.cb.pop(p.x, p.z, `💊 ${TN[d.t] || 'ทะลวงขั้น!'}`);
     this.recordSectProgress('pill', 1);
@@ -7255,7 +7283,7 @@ export class SectSystem {
       o.ln = -0.04 * q + br * 0.025;
       if ((p.bt -= dt) <= 0) {
         p.bt = 0.5;
-        if (!this.FAR) this.world.fx.burst(p.x, 0.7 + Math.random() * 0.35, p.z, 0x9fe8ff, 1, 0.3, 0.05);
+        if (this.v !== 1 && !this.FAR) this.world.fx.burst(p.x, 0.7 + Math.random() * 0.35, p.z, 0x9fe8ff, 1, 0.3, 0.05);
       }
     } else if (s === 'salute') {
       const b = Math.sin(Math.min(1, t / p.d) * Math.PI);
@@ -7278,8 +7306,10 @@ export class SectSystem {
       o.ln = (-0.18 + cast * 0.14) * r;
       if (t > 0.35 && !p.fx) {
         p.fx = 1;
-        this.world.fx.wave(p.x, p.z, TC[4], 1.3);
-        this.world.fx.burst(p.x, 1.2, p.z, 0xffe08a, 8, 1.4, 0.07);
+        if (this.v !== 1 && !this.FAR) {
+          this.world.fx.wave(p.x, p.z, TC[4], 1.3);
+          this.world.fx.burst(p.x, 1.2, p.z, 0xffe08a, 8, 1.4, 0.07);
+        }
       }
     } else if (s === 'cheer') {
       o.a0 = -2.7 + Math.sin(t * 10) * 0.2;
@@ -7290,7 +7320,7 @@ export class SectSystem {
       o.tw = Math.sin(t * 5) * 0.3;
       if ((p.bt -= dt) <= 0) {
         p.bt = 0.15;
-        if (!this.FAR) {
+        if (this.v !== 1 && !this.FAR) {
           this.world.fx.burst(p.x, 1.4, p.z, [0xffd23a, 0xff6a6a, 0x6ad0ff][(Math.random() * 3) | 0], 2, 1.6, 0.07);
         }
       }
@@ -7309,7 +7339,7 @@ export class SectSystem {
       p.wb = 0;
       if ((p.bt -= dt) <= 0) {
         p.bt = 2.4;
-        if (!this.FAR) {
+        if (this.v !== 1 && !this.FAR) {
           this.world.fx.burst(p.x, 1.18, p.z, 0xffe08a, 3, 0.8, 0.055);
         }
       }
@@ -7649,8 +7679,10 @@ export class SectSystem {
     const yaw = pair.yaw;
 
     const col = d.ln < 0 ? 0x6ce8ff : LN[d.ln].c;
-    this.world.fx.dimensionalRift(sx, 0.78, sz, yaw, col, 1.22, 0.96, 0.14);
-    this.cb.sfx('warp', sx, sz, { vol: 0.65 });
+    if (this.v !== 1 && !this.FAR) {
+      this.world.fx.dimensionalRift(sx, 0.78, sz, yaw, col, 1.22, 0.96, 0.14);
+      this.cb.sfx('warp', sx, sz, { vol: 0.65 });
+    }
     v.hold = 1;
     v.m.visible = false;
     v.m.position.set(sx, 0, sz);
@@ -7809,14 +7841,16 @@ export class SectSystem {
     return g;
   }
 
-  private toolOf(a: AvatarRig, k: string): void {
+  private toolOf(a: AvatarRig, k: string, roll = 0): void {
     let g = a.tl;
     if (!g || g.parent !== a.arm[1]) {
       g = a.tl = new THREE.Group();
       g.position.set(0, -0.37, 0.02);
-      g.rotation.x = Math.PI / 2;
+      g.rotation.set(Math.PI / 2, roll, 0);
       a.arm[1].add(g);
       g.userData = {};
+    } else {
+      g.rotation.set(Math.PI / 2, roll, 0);
     }
     if (k && !g.userData[k]) {
       const o = (g.userData[k] = grp(g, 0, 0, 0));
@@ -8094,12 +8128,12 @@ export class SectSystem {
     if (this.FAR) {
       a.grp.visible = false;
       lg = this.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
-      lg.visible = isTowerKo ? arenaFxVis : true;
+      lg.visible = isTowerKo ? arenaFxVis : this.v === 1;
       lg.position.copy(p);
       lg.scale.setScalar(0.76);
     } else {
       if (a.lod) a.lod.visible = false;
-      a.grp.visible = isTowerKo ? arenaFxVis : true;
+      a.grp.visible = isTowerKo ? arenaFxVis : this.v === 1;
       a.grp.position.copy(p);
       a.grp.scale.setScalar(0.37);
     }
@@ -8222,7 +8256,7 @@ export class SectSystem {
       (u.m2.material as THREE.MeshBasicMaterial).opacity = 0.45 * sitIn;
       u.rift.position.set(K.rx, o[1] + 0.78, K.rz);
       u.rift.rotation.y = K.ryaw;
-      this.world.fx.animateDimensionalRiftGroup(u.rift, dt, openFrac, 1);
+      if (arenaFxVis) this.world.fx.animateDimensionalRiftGroup(u.rift, dt, openFrac, 1);
 
       turn(a.grp, K.ryaw, dt * 10);
       if (arenaFxVis && !this.FAR && Math.random() < dt * (coilU > 0.2 ? 3 : 6.5)) {
@@ -8282,7 +8316,7 @@ export class SectSystem {
         (u.m2.material as THREE.MeshBasicMaterial).opacity = 0.48 * cFade;
         u.rift.position.set(rx, o[1] + 0.78, rz);
         u.rift.rotation.y = ryaw;
-        this.world.fx.animateDimensionalRiftGroup(u.rift, dt, 1.0, 1);
+        if (arenaFxVis) this.world.fx.animateDimensionalRiftGroup(u.rift, dt, 1.0, 1);
       }
       if (K.t >= KENTER) {
         a.grp.scale.setScalar(0.37);
@@ -9225,7 +9259,12 @@ export class SectSystem {
       }
     }
     const s_ = c.ds;
-    if (s_) setTimeout(() => this.scene.remove(s_), 2500);
+    if (s_) {
+      setTimeout(() => {
+        this.scene.remove(s_);
+        this.world.fx.disposeObjectTree(s_);
+      }, 2500);
+    }
     c.towerOnSect = false;
     c.towerJumpRet = null;
     c.towerJumpIn = null;
@@ -9966,13 +10005,10 @@ export class SectSystem {
         const u_ = ss_(k / 0.58);
         const s_ = ss_((k - 0.58) / 0.22);
         const r_ = ss_((k - 0.8) / 0.2);
+        const a1Chop = lerp(lerp(-0.8, -2.14, u_), -0.9, s_);
+        const poseChop = computeTwoHandToolPose(a1Chop, lerp(lerp(-0.28, -0.36, u_), -0.22, s_), -0.84, 0.12);
         v.zp = {
-          a1: lerp(lerp(-0.8, -2.14, u_), -0.92, s_),
-          a0: lerp(lerp(-1.08, -2.38, u_), -1.18, s_),
-          az0: 0.78,
-          az1: -0.82,
-          ay0: lerp(lerp(0.24, 0.32, u_), 0.2, s_),
-          ay1: lerp(lerp(-0.4, -0.52, u_), -0.3, s_),
+          ...poseChop,
           tw: lerp(lerp(-0.08, -0.34, u_), lerp(0.24, -0.08, r_), s_),
           ln: lerp(lerp(0.06, -0.04, u_), lerp(0.28, 0.06, r_), s_),
           by: lerp(0, lerp(-0.02, 0, r_), s_),
@@ -10074,13 +10110,10 @@ export class SectSystem {
       const u_ = ss_(k / 0.58);
       const s_ = ss_((k - 0.58) / 0.22);
       const r_ = ss_((k - 0.8) / 0.2);
+      const a1Mine = lerp(lerp(lerp(-0.56, -2.56, u_), -0.38, s_), -0.56, r_);
+      const poseMine = computeTwoHandToolPose(a1Mine, -0.26, -0.84, 0.12);
       v.zp = {
-        a1: lerp(lerp(lerp(-0.56, -2.56, u_), -0.38, s_), -0.56, r_),
-        a0: lerp(lerp(lerp(-0.84, -2.78, u_), -0.66, s_), -0.84, r_),
-        az0: 0.78,
-        az1: -0.82,
-        ay0: 0.24,
-        ay1: -0.38,
+        ...poseMine,
         tw: lerp(lerp(0, -0.14, u_), lerp(0.08, 0, r_), s_),
         ln: lerp(lerp(0.06, -0.16, u_), lerp(0.48, 0.06, r_), s_),
         by: lerp(0, lerp(-0.05, 0, r_), s_),
@@ -10198,13 +10231,10 @@ export class SectSystem {
       const u_ = ss_(kPhase / 0.58);
       const s_ = ss_((kPhase - 0.58) / 0.2);
       const r_ = ss_((kPhase - 0.78) / 0.22);
+      const a1Build = lerp(lerp(-0.76, -2.26, u_), -0.64, s_);
+      const poseBuild = computeTwoHandToolPose(a1Build, lerp(lerp(-0.26, -0.32, u_), -0.24, s_), -0.84, 0.11);
       v.zp = {
-        a1: lerp(lerp(-0.76, -2.26, u_), -0.66, s_),
-        a0: lerp(lerp(-1.04, -2.5, u_), -0.94, s_),
-        az0: 0.78,
-        az1: -0.82,
-        ay0: lerp(lerp(0.24, 0.28, u_), 0.22, s_),
-        ay1: lerp(lerp(-0.38, -0.44, u_), -0.34, s_),
+        ...poseBuild,
         tw: lerp(lerp(-0.04, -0.18, u_), lerp(0.12, -0.04, r_), s_),
         ln: lerp(lerp(0.08, -0.02, u_), lerp(0.3, 0.08, r_), s_),
         by: lerp(0, lerp(-0.025, 0, r_), s_),
@@ -10327,13 +10357,10 @@ export class SectSystem {
         const u_ = ss_(k / 0.58);
         const s_ = ss_((k - 0.58) / 0.22);
         const r_ = ss_((k - 0.8) / 0.2);
+        const a1ChopUp = lerp(lerp(-0.8, -2.14, u_), -0.9, s_);
+        const poseChopUp = computeTwoHandToolPose(a1ChopUp, lerp(lerp(-0.28, -0.36, u_), -0.22, s_), -0.84, 0.12);
         v.zp = {
-          a1: lerp(lerp(-0.8, -2.14, u_), -0.92, s_),
-          a0: lerp(lerp(-1.08, -2.38, u_), -1.18, s_),
-          az0: 0.78,
-          az1: -0.82,
-          ay0: lerp(lerp(0.24, 0.32, u_), 0.2, s_),
-          ay1: lerp(lerp(-0.4, -0.52, u_), -0.3, s_),
+          ...poseChopUp,
           tw: lerp(lerp(-0.08, -0.34, u_), lerp(0.24, -0.08, r_), s_),
           ln: lerp(lerp(0.06, -0.04, u_), lerp(0.28, 0.06, r_), s_),
           by: lerp(0, lerp(-0.02, 0, r_), s_),
@@ -10434,13 +10461,10 @@ export class SectSystem {
       const u_ = ss_(k / 0.58);
       const s_ = ss_((k - 0.58) / 0.22);
       const r_ = ss_((k - 0.8) / 0.2);
+      const a1MineUp = lerp(lerp(lerp(-0.56, -2.56, u_), -0.38, s_), -0.56, r_);
+      const poseMineUp = computeTwoHandToolPose(a1MineUp, -0.26, -0.84, 0.12);
       v.zp = {
-        a1: lerp(lerp(lerp(-0.56, -2.56, u_), -0.38, s_), -0.56, r_),
-        a0: lerp(lerp(lerp(-0.84, -2.78, u_), -0.66, s_), -0.84, r_),
-        az0: 0.78,
-        az1: -0.82,
-        ay0: 0.24,
-        ay1: -0.38,
+        ...poseMineUp,
         tw: lerp(lerp(0, -0.14, u_), lerp(0.08, 0, r_), s_),
         ln: lerp(lerp(0.06, -0.16, u_), lerp(0.48, 0.06, r_), s_),
         by: lerp(0, lerp(-0.05, 0, r_), s_),
@@ -10525,13 +10549,10 @@ export class SectSystem {
     const u_ = ss_(kPhase / 0.58);
     const s_ = ss_((kPhase - 0.58) / 0.2);
     const r_ = ss_((kPhase - 0.78) / 0.22);
+    const a1BuildUp = lerp(lerp(-0.76, -2.26, u_), -0.64, s_);
+    const poseBuildUp = computeTwoHandToolPose(a1BuildUp, lerp(lerp(-0.26, -0.32, u_), -0.24, s_), -0.84, 0.11);
     v.zp = {
-      a1: lerp(lerp(-0.76, -2.26, u_), -0.66, s_),
-      a0: lerp(lerp(-1.04, -2.5, u_), -0.94, s_),
-      az0: 0.78,
-      az1: -0.82,
-      ay0: lerp(lerp(0.24, 0.28, u_), 0.22, s_),
-      ay1: lerp(lerp(-0.38, -0.44, u_), -0.34, s_),
+      ...poseBuildUp,
       tw: lerp(lerp(-0.04, -0.18, u_), lerp(0.12, -0.04, r_), s_),
       ln: lerp(lerp(0.08, -0.02, u_), lerp(0.3, 0.08, r_), s_),
       by: lerp(0, lerp(-0.025, 0, r_), s_),
@@ -10674,6 +10695,7 @@ export class SectSystem {
       const d = v.sx;
       if (!d || (v.drop || 0) > 0 || d.ko || v.riftExit || v.towerJumpRet || v.towerJumpIn) return;
       const mhp = this.maxHpOf(d);
+      if (d.hp > mhp) d.hp = mhp;
       if ((d.mo || 0) > 0) d.mo!--;
       if (v.retWarp) {
         if (d.hp < mhp * 0.35) v.retWarp.destSt = 'heal';
@@ -11071,7 +11093,7 @@ export class SectSystem {
     const teamAtkBuff = raiders.some((r) => (r.teamAtkBuffT || 0) > 0) ? 1.28 : 1;
 
     const wProf = getWeaponCombatProfile(d);
-    const s = effStats(d);
+    const s = this.getEffectiveStats(d);
     const critChance =
       (d.ln === 0 ? 0.2 + Math.min(0.4, s[3] * 0.004) : 0) +
       (!activeSkill ? wProf.critBonus : 0) +
@@ -11088,19 +11110,15 @@ export class SectSystem {
       ? activeSkill.mul
       : chargedSpecial
       ? chargedSpecial.mul * wProf.dmgMul
-      : 0.68 * (MV[moveId]?.k || 1) * (isFinisher ? 1.25 : 1) * wProf.dmgMul;
+      : (MV[moveId]?.k || 1) * (isFinisher ? 1.25 : 1) * wProf.dmgMul;
+    const combatAtk = this.getCombatAtkStat(d, s);
     const baseVal =
-      (s[1] * (0.5 + s[3] * 0.05) + (d.ln === 4 ? s[5] * 0.8 : 0) + (d.ln === 2 ? s[4] * 0.6 : 0)) *
-      this.fgm() *
-      1.2 *
-      this.eqMul() *
-      this.getTowerBonus().statMul *
-      this.getSectLevelBuffs().combatMul *
+      combatAtk *
       buf *
       teamAtkBuff *
       this.bfm(d) *
       moveMul *
-      (isCrit ? (d.ln === 0 ? 2.5 : 2) : 1);
+      (isCrit ? (d.ln === 0 ? 2.25 : 1.85) : 1);
 
     // Weapon-based basic attack micro-heal (e.g., Gourd / Wand of Life / Crimson Katana lifesteal)
     if (!activeSkill && !chargedSpecial) {
@@ -11703,12 +11721,12 @@ export class SectSystem {
         if (this.FAR) {
           a.grp.visible = false;
           lg = this.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
-          lg.visible = true;
+          lg.visible = showSect;
           lg.position.copy(p);
           lg.scale.setScalar(0.76);
         } else {
           if (a.lod) a.lod.visible = false;
-          a.grp.visible = true;
+          a.grp.visible = showSect;
           a.grp.position.copy(p);
           a.grp.scale.setScalar(0.37);
         }
@@ -11720,16 +11738,17 @@ export class SectSystem {
           const g = this.buildRiftChannelGroup(col);
           this.scene.add(g);
           v.kr = g;
-          if (this.v !== 1) {
+          if (showSect && !this.FAR) {
             this.world.fx.wave(p.x, p.z, 0x7c3aed, 0.9, groundY + 0.05);
             this.cb.sfx('warp', p.x, p.z, { vol: 0.6 });
           }
           if (!rw.popSent) {
             rw.popSent = true;
-            this.cb.pop(p.x, p.z, '🌀 เปิดรอยแยกมิติสู่เกาะอสูร');
+            if (showSect) this.cb.pop(p.x, p.z, '🌀 เปิดรอยแยกมิติสู่เกาะอสูร');
           }
         }
         const g = v.kr;
+        g.visible = showSect;
         const u = g.userData;
         const channelEnd = rw.du * 0.66;
         const ryaw = rw.ryaw;
@@ -11745,9 +11764,9 @@ export class SectSystem {
           (u.m2.material as THREE.MeshBasicMaterial).opacity = 0.45 * sitIn;
           u.rift.position.set(rwx, groundY + 0.78, rwz);
           u.rift.rotation.y = ryaw;
-          this.world.fx.animateDimensionalRiftGroup(u.rift, dt, openFrac, 1);
+          if (showSect) this.world.fx.animateDimensionalRiftGroup(u.rift, dt, openFrac, 1);
           turn(a.grp, ryaw, dt * 10);
-          if (this.v !== 1 && !this.FAR && Math.random() < dt * (coilU > 0.2 ? 3 : 6.5)) {
+          if (showSect && !this.FAR && Math.random() < dt * (coilU > 0.2 ? 3 : 6.5)) {
             const f = Math.random();
             const hx = p.x + Math.sin(ryaw) * 0.24;
             const hz = p.z + Math.cos(ryaw) * 0.24;
@@ -11768,7 +11787,7 @@ export class SectSystem {
           }
           if (!rw.enterPopSent) {
             rw.enterPopSent = true;
-            this.cb.pop(p.x, p.z, '🌀 เข้าสู่รอยแยกมิติ');
+            if (showSect) this.cb.pop(p.x, p.z, '🌀 เข้าสู่รอยแยกมิติ');
           }
           const enterFrac = Math.min(1, (rw.t - channelEnd) / Math.max(0.1, rw.du - channelEnd));
           const pose = this.poseRiftEnter(a, dt, enterFrac);
@@ -11785,7 +11804,7 @@ export class SectSystem {
           }
           if (enterFrac >= 0.74 && !rw.swallowFx) {
             rw.swallowFx = true;
-            if (this.v !== 1) {
+            if (showSect && !this.FAR) {
               this.world.fx.wave(rwx, rwz, col, 0.9, groundY + 0.06);
               this.world.fx.burst(rwx, groundY + 0.76, rwz, col, 8, 1.2, 0.06);
             }
@@ -11796,7 +11815,7 @@ export class SectSystem {
           (u.m2.material as THREE.MeshBasicMaterial).opacity = 0.48 * cFade;
           u.rift.position.set(rwx, groundY + 0.78, rwz);
           u.rift.rotation.y = ryaw;
-          this.world.fx.animateDimensionalRiftGroup(u.rift, dt, 1.0, 1);
+          if (showSect) this.world.fx.animateDimensionalRiftGroup(u.rift, dt, 1.0, 1);
         }
         if (!pz) rw.t += dt;
         if (rw.t >= rw.du) {
@@ -11900,12 +11919,12 @@ export class SectSystem {
         if (this.FAR) {
           a.grp.visible = false;
           lg = this.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
-          lg.visible = true;
+          lg.visible = showMonster;
           lg.position.copy(p);
           lg.scale.setScalar(0.76);
         } else {
           if (a.lod) a.lod.visible = false;
-          a.grp.visible = true;
+          a.grp.visible = showMonster;
           a.grp.position.copy(p);
           a.grp.scale.setScalar(0.37);
         }
@@ -11917,14 +11936,17 @@ export class SectSystem {
           const g = this.buildRiftChannelGroup(col);
           this.scene.add(g);
           v.kr = g;
-          this.world.fx.wave(p.x, p.z, 0x7c3aed, 0.9, o[1] + 0.05);
-          this.cb.sfx('warp', p.x, p.z, { vol: 0.65 });
+          if (showMonster && !this.FAR) {
+            this.world.fx.wave(p.x, p.z, 0x7c3aed, 0.9, o[1] + 0.05);
+            this.cb.sfx('warp', p.x, p.z, { vol: 0.65 });
+          }
           if (!rw.popSent) {
             rw.popSent = true;
-            this.cb.pop(p.x, p.z, '🌀 นั่งร่ายเปิดรอยแยกมิติ');
+            if (showMonster) this.cb.pop(p.x, p.z, '🌀 นั่งร่ายเปิดรอยแยกมิติ');
           }
         }
         const g = v.kr;
+        g.visible = showMonster;
         const u = g.userData;
         const channelEnd = rw.du * 0.68;
         const ryaw = rw.ryaw;
@@ -11940,10 +11962,10 @@ export class SectSystem {
           (u.m2.material as THREE.MeshBasicMaterial).opacity = 0.45 * sitIn;
           u.rift.position.set(rwx, o[1] + 0.78, rwz);
           u.rift.rotation.y = ryaw;
-          this.world.fx.animateDimensionalRiftGroup(u.rift, dt, openFrac, 1);
+          if (showMonster) this.world.fx.animateDimensionalRiftGroup(u.rift, dt, openFrac, 1);
 
           turn(a.grp, ryaw, dt * 10);
-          if (!this.FAR && Math.random() < dt * (coilU > 0.2 ? 3 : 6.5)) {
+          if (showMonster && !this.FAR && Math.random() < dt * (coilU > 0.2 ? 3 : 6.5)) {
             const f = Math.random();
             const hx = p.x + Math.sin(ryaw) * 0.24;
             const hz = p.z + Math.cos(ryaw) * 0.24;
@@ -11964,7 +11986,7 @@ export class SectSystem {
           }
           if (!rw.enterPopSent) {
             rw.enterPopSent = true;
-            this.cb.pop(p.x, p.z, '🌀 เข้าสู่รอยแยกมิติ');
+            if (showMonster) this.cb.pop(p.x, p.z, '🌀 เข้าสู่รอยแยกมิติ');
           }
           const enterFrac = Math.min(1, (rw.t - channelEnd) / Math.max(0.1, rw.du - channelEnd));
           const pose = this.poseRiftEnter(a, dt, enterFrac);
@@ -11981,8 +12003,10 @@ export class SectSystem {
           }
           if (enterFrac >= 0.74 && !rw.swallowFx) {
             rw.swallowFx = true;
-            this.world.fx.wave(rwx, rwz, col, 0.9, o[1] + 0.06);
-            this.world.fx.burst(rwx, o[1] + 0.76, rwz, col, 8, 1.2, 0.06);
+            if (showMonster && !this.FAR) {
+              this.world.fx.wave(rwx, rwz, col, 0.9, o[1] + 0.06);
+              this.world.fx.burst(rwx, o[1] + 0.76, rwz, col, 8, 1.2, 0.06);
+            }
           }
           const cFade = Math.max(0, 1 - Math.max(0, (enterFrac - 0.32) / 0.52));
           u.caster.scale.setScalar(Math.max(0.05, cFade * 0.96));
@@ -11990,7 +12014,7 @@ export class SectSystem {
           (u.m2.material as THREE.MeshBasicMaterial).opacity = 0.48 * cFade;
           u.rift.position.set(rwx, o[1] + 0.78, rwz);
           u.rift.rotation.y = ryaw;
-          this.world.fx.animateDimensionalRiftGroup(u.rift, dt, 1.0, 1);
+          if (showMonster) this.world.fx.animateDimensionalRiftGroup(u.rift, dt, 1.0, 1);
         }
         if (!pz) rw.t += dt;
         if (rw.t >= rw.du) {
@@ -12008,8 +12032,10 @@ export class SectSystem {
             a.blob.position.y = 0.014;
             a.blob.scale.setScalar(0.84);
           }
-          this.world.fx.dimensionalRift(rwx, o[1] + 0.78, rwz, ryaw, col, 0.18, 0.94, 1.0);
-          this.cb.sfx('warp', rwx, rwz, { vol: 0.8 });
+          if (showMonster && !this.FAR) {
+            this.world.fx.dimensionalRift(rwx, o[1] + 0.78, rwz, ryaw, col, 0.18, 0.94, 1.0);
+            this.cb.sfx('warp', rwx, rwz, { vol: 0.8 });
+          }
           a.pz = undefined;
           this.spawnSectRiftReturn(v, rw.destSt);
         }
@@ -12102,7 +12128,7 @@ export class SectSystem {
             a.blob.scale.setScalar(u < 0.62 ? 0.35 + 0.49 * emergeU : 0.84 + 0.14 * absorb);
           }
         }
-        if (inVisibleZone && vis && u < 0.65 && Math.random() < dt * 5) {
+        if (inVisibleZone && vis && u < 0.65 && !this.FAR && Math.random() < dt * 5) {
           this.world.fx.burst(cx + rnd(-0.18, 0.18), baseY + 0.34 + emergeRelY, cz + rnd(-0.18, 0.18), re.col, 1, 0.7, 0.055);
         }
         if (re.t >= re.du) {
@@ -12144,7 +12170,7 @@ export class SectSystem {
             a.pz = undefined;
             if (inVisibleZone) {
               this.cb.pop(re.ex, re.ez, re.popLabel || '🌀 ถึงเกาะอสูร');
-              this.world.fx.burst(re.ex, baseY + 0.35, re.ez, 0xcff2ff, 8, 1.15, 0.065);
+              if (!this.FAR) this.world.fx.burst(re.ex, baseY + 0.35, re.ez, 0xcff2ff, 8, 1.15, 0.065);
             }
           } else {
             v.hold = 0;
@@ -12175,7 +12201,7 @@ export class SectSystem {
             } else {
               this.cb.pop(re.ex, re.ez, re.popLabel || '🌀 กลับจากรอยแยกมิติ');
             }
-            if (inVisibleZone) {
+            if (inVisibleZone && !this.FAR) {
               this.world.fx.burst(re.ex, baseY + 0.35, re.ez, 0xcff2ff, 8, 1.15, 0.065);
             }
           }
@@ -12184,33 +12210,35 @@ export class SectSystem {
       }
       if (v.towerJumpIn && v.hold) {
         const ji = v.towerJumpIn;
+        const du = Math.max(0.1, ji.du);
+        const prevU = Math.max(0, Math.min(1, ji.t / du));
         if (!pz) ji.t += dt;
-        const u = Math.max(0, Math.min(1, ji.t / Math.max(0.1, ji.du)));
-        const qj = evalQinggongJump(u, 1.32);
+        const u = Math.max(0, Math.min(1, ji.t / du));
+        const qj = evalQinggongJump(u, 1.22);
         const cx = lerp(ji.sx, ji.tx, qj.ascent);
         const cz = lerp(ji.sz, ji.tz, qj.ascent);
         const groundY = lerp(ji.sy, ji.ty, qj.ascent);
-        const airH = qj.arc * 2.35;
+        const airH = qj.arc * 2.65;
         const curY = groundY + airH;
-        const showJump = this.v !== 1;
+        const showJump = showArena;
 
         v.m.visible = false;
         v.m.position.set(cx, curY, cz);
 
-        if (u >= 0.1 && !ji.tookOff) {
+        if (u >= 0.09 && !ji.tookOff) {
           ji.tookOff = true;
-          if (showJump && !this.FAR) {
-            this.world.fx.jumpWind(ji.sx, ji.sy + 0.04, ji.sz, 0x9cf0ff, 0.54, 'takeoff');
+          if (!pz && showJump && !this.FAR) {
+            this.world.fx.jumpWind(ji.sx, ji.sy + 0.04, ji.sz, 0x9cf0ff, 0.56, 'takeoff');
           }
-          if (showJump) this.cb.sfx('jump', ji.sx, ji.sz, { vol: 0.42 });
+          if (!pz && showJump) this.cb.sfx('jump', ji.sx, ji.sz, { vol: 0.42 });
         }
         if (u >= 0.9 && !ji.landed) {
           ji.landed = true;
-          if (showJump && !this.FAR) {
-            this.world.fx.jumpWind(ji.tx, ji.ty + 0.04, ji.tz, 0xe8f7ff, 0.56, 'land');
+          if (!pz && showJump && !this.FAR) {
+            this.world.fx.jumpWind(ji.tx, ji.ty + 0.04, ji.tz, 0xe8f7ff, 0.58, 'land');
             this.world.fx.burst(ji.tx, ji.ty + 0.12, ji.tz, 0x7ce2ff, 7, 1.0, 0.06);
           }
-          if (showJump) this.cb.sfx('hit', ji.tx, ji.tz, { vol: 0.36, pitch: 0.72 });
+          if (!pz && showJump) this.cb.sfx('hit', ji.tx, ji.tz, { vol: 0.36, pitch: 0.72 });
         }
 
         if (this.FAR) {
@@ -12224,13 +12252,13 @@ export class SectSystem {
           if (a.lod) a.lod.visible = false;
           a.grp.visible = showJump;
           a.grp.position.set(cx, curY, cz);
-          a.grp.rotation.set(0, ji.yaw, 0);
+          a.grp.rotation.set(0, ji.yaw, qj.floatSway * 0.08 * qj.env);
           a.grp.scale.setScalar(0.37);
           this.poseCrossIslandJump(a, ji, dt, qj, airH, true);
         }
 
-        if (showJump && !this.FAR && u > 0.15 && u < 0.88 && Math.random() < dt * 6) {
-          this.world.fx.burst(cx, curY + 0.2, cz, 0x8be9ff, 1, 0.65, 0.05);
+        if (!pz && showJump && !this.FAR && u > 0.16 && u < 0.86 && Math.floor(prevU * 5) < Math.floor(u * 5)) {
+          this.world.fx.jumpWind(cx, curY + 0.06, cz, 0x9beeff, 0.56, 'glide', ji.tx - ji.sx, ji.tz - ji.sz);
         }
 
         if (ji.t >= ji.du) {
@@ -12238,6 +12266,14 @@ export class SectSystem {
           a.grp.position.set(ji.tx, ji.ty, ji.tz);
           a.grp.rotation.set(0, Math.PI / 2, 0);
           if (a.lod) a.lod.scale.setScalar(0.76);
+          if (a.body) {
+            a.body.rotation.set(0, 0, 0);
+            a.body.position.y = 0;
+          }
+          a.leg[0].rotation.set(0, 0, 0);
+          a.leg[1].rotation.set(0, 0, 0);
+          a.arm[0].rotation.set(0, 0, 0);
+          a.arm[1].rotation.set(0, 0, 0);
           a.pz = undefined;
           v.m.position.set(ji.tx, ji.ty, ji.tz);
           v.tx = ji.tx;
@@ -12254,33 +12290,35 @@ export class SectSystem {
       }
       if (v.towerJumpRet && v.hold) {
         const jr = v.towerJumpRet;
+        const du = Math.max(0.1, jr.du);
+        const prevU = Math.max(0, Math.min(1, (jr.t - jr.delay) / du));
         if (!pz) jr.t += dt;
-        const u = Math.max(0, Math.min(1, (jr.t - jr.delay) / Math.max(0.1, jr.du)));
-        const qj = evalQinggongJump(u, 1.32);
+        const u = Math.max(0, Math.min(1, (jr.t - jr.delay) / du));
+        const qj = evalQinggongJump(u, 1.22);
         const cx = lerp(jr.sx, jr.ex, qj.ascent);
         const cz = lerp(jr.sz, jr.ez, qj.ascent);
         const groundY = lerp(jr.sy, jr.ey, qj.ascent);
-        const airH = qj.arc * 2.25;
+        const airH = qj.arc * 2.55;
         const curY = groundY + airH;
-        const showJump = this.v !== 1;
+        const showJump = showArena;
 
         v.m.visible = false;
         v.m.position.set(cx, curY, cz);
 
-        if (u >= 0.1 && !jr.tookOff) {
+        if (u >= 0.09 && !jr.tookOff) {
           jr.tookOff = true;
-          if (showJump && !this.FAR) {
-            this.world.fx.jumpWind(jr.sx, jr.sy + 0.04, jr.sz, 0x9cf0ff, 0.54, 'takeoff');
+          if (!pz && showJump && !this.FAR) {
+            this.world.fx.jumpWind(jr.sx, jr.sy + 0.04, jr.sz, 0x9cf0ff, 0.56, 'takeoff');
           }
-          if (showJump) this.cb.sfx('jump', jr.sx, jr.sz, { vol: 0.42 });
+          if (!pz && showJump) this.cb.sfx('jump', jr.sx, jr.sz, { vol: 0.42 });
         }
         if (u >= 0.9 && !jr.landed) {
           jr.landed = true;
-          if (showJump && !this.FAR) {
-            this.world.fx.jumpWind(jr.ex, jr.ey + 0.04, jr.ez, 0xe8f7ff, 0.56, 'land');
+          if (!pz && showJump && !this.FAR) {
+            this.world.fx.jumpWind(jr.ex, jr.ey + 0.04, jr.ez, 0xe8f7ff, 0.58, 'land');
             this.world.fx.burst(jr.ex, jr.ey + 0.12, jr.ez, 0x7ce2ff, 7, 1.0, 0.06);
           }
-          if (showJump) this.cb.sfx('hit', jr.ex, jr.ez, { vol: 0.36, pitch: 0.72 });
+          if (!pz && showJump) this.cb.sfx('hit', jr.ex, jr.ez, { vol: 0.36, pitch: 0.72 });
         }
 
         if (this.FAR) {
@@ -12294,13 +12332,13 @@ export class SectSystem {
           if (a.lod) a.lod.visible = false;
           a.grp.visible = showJump;
           a.grp.position.set(cx, curY, cz);
-          a.grp.rotation.set(0, jr.yaw, 0);
+          a.grp.rotation.set(0, jr.yaw, u > 0 ? qj.floatSway * 0.08 * qj.env : 0);
           a.grp.scale.setScalar(0.37);
           this.poseCrossIslandJump(a, jr, dt, qj, airH, false);
         }
 
-        if (showJump && !this.FAR && u > 0.15 && u < 0.88 && Math.random() < dt * 6) {
-          this.world.fx.burst(cx, curY + 0.2, cz, 0x8be9ff, 1, 0.65, 0.05);
+        if (!pz && showJump && !this.FAR && u > 0.16 && u < 0.86 && Math.floor(prevU * 5) < Math.floor(u * 5)) {
+          this.world.fx.jumpWind(cx, curY + 0.06, cz, 0x9beeff, 0.56, 'glide', jr.ex - jr.sx, jr.ez - jr.sz);
         }
 
         if (jr.t >= jr.delay + jr.du) {
@@ -12316,6 +12354,7 @@ export class SectSystem {
           a.leg[1].rotation.set(0, 0, 0);
           a.arm[0].rotation.set(0, 0, 0);
           a.arm[1].rotation.set(0, 0, 0);
+          a.pz = undefined;
           if (a.blob) {
             a.blob.position.y = 0.014;
             a.blob.scale.setScalar(0.84);
@@ -12326,7 +12365,7 @@ export class SectSystem {
           v.tz = jr.ez;
           v.towerJumpRet = null;
           v.hold = 0;
-          v.m.visible = showJump;
+          v.m.visible = showSect;
           v.sk = jr.destSt === 'heal' ? '0sit' : '0';
           v.bl = 0.25;
           v.ps = {
@@ -12670,10 +12709,10 @@ export class SectSystem {
           const kz = 1 - Math.exp(-(tr.swt > 0 ? 32 : tr.chargeHold ? 20 : 16) * dt);
           for (let j = 0; j < 14; j++) Z[j] += (R[j] - Z[j]) * kz;
           this.applyRigPose(a, Z);
-          if (trChannelP !== null) {
+          if (showSect && trChannelP !== null) {
             this.emitChargeChannelFx(d, a, a.grp.position.x, a.grp.position.y, a.grp.position.z, trChannelP, false);
           }
-          if (trHitFx) {
+          if (showSect && trHitFx) {
             if (trHitFx.charged) {
               this.emitChargedWeaponFx(d, a, a.grp.position.x, a.grp.position.y, a.grp.position.z, trHitFx.bx, 0.08, trHitFx.bz, trHitFx.aimYaw, trHitFx.spec, false);
             } else {
@@ -12716,7 +12755,11 @@ export class SectSystem {
           a.sw.rotation.set(1.15, 0, 0);
           a.sw.visible = false;
         }
-        this.toolOf(a, v._workTool || '');
+        this.toolOf(
+          a,
+          v._workTool || '',
+          v._workTool ? getTwoHandToolRoll(v._workTool, a.arm[1].rotation.z) : 0
+        );
         if (v.carry?.m) v.carry.m.traverse((o: THREE.Object3D) => o.layers.set(1));
         if (v.fe?.m) v.fe.m.traverse((o: THREE.Object3D) => o.layers.set(1));
         const desiredCargo = v.carry ? `c_${v.carry.t}` : v.fe && v.fe.ph >= 1 && v.fe.m ? 'fe' : '';
@@ -12858,7 +12901,7 @@ export class SectSystem {
             a.jumpT = a.jumpDur;
             a.jumpH = isRanged ? rnd(0.5, 0.68) : rnd(0.54, 0.76);
             a.jumpType = isRanged ? 'dodge' : 'leap';
-            if (!this.FAR) {
+            if (showMonster && !this.FAR) {
               this.world.fx.jumpWind(p.x, o[1] + 0.04, p.z, 0xe4f7ff, 0.52, 'takeoff');
               this.cb.sfx('jump', p.x, p.z, { vol: 0.58 });
             }
@@ -12931,10 +12974,10 @@ export class SectSystem {
         const angH = Math.atan2(p.z - rr.z, p.x - rr.x);
         tgx = rr.x + Math.cos(angH) * 0.48;
         tgz = rr.z + Math.sin(angH) * 0.48;
-        if (Math.random() < dt * 5) this.world.fx.burst(p.x, p.y + 0.5, p.z, 0x7dffb0, 1, 0.6, 0.06);
+        if (showMonster && !this.FAR && Math.random() < dt * 5) this.world.fx.burst(p.x, p.y + 0.5, p.z, 0x7dffb0, 1, 0.6, 0.06);
         if (!v.rsp) {
           v.rsp = 1;
-          this.cb.pop(p.x, p.z, '🏃 วิ่งไปช่วยสหาย');
+          if (showMonster) this.cb.pop(p.x, p.z, '🏃 วิ่งไปช่วยสหาย');
         }
       } else v.rsp = 0;
 
@@ -12983,8 +13026,8 @@ export class SectSystem {
       let moveUz = 0;
       if (!a.lp && gap) {
         const flyDist = Math.hypot(tgx - p.x, tgz - p.z);
-        const baseDu = Math.max(2.2, Math.min(4.8, flyDist * 0.24)) + rnd(0, 0.5);
-        const du = baseDu / Math.max(0.84, Math.min(1.32, combatMoveMul));
+        const baseDu = Math.max(3.6, Math.min(6.4, flyDist * 0.36)) + rnd(0, 0.55);
+        const du = baseDu / Math.max(0.85, Math.min(1.15, combatMoveMul));
         a.lp = { t: 0, x0: p.x, z0: p.z, y0: p.y, du, s2: 0 };
         a.jumpT = 0;
         a.ld = 0;
@@ -12992,20 +13035,25 @@ export class SectSystem {
         a.fa = null;
         a.ed = null;
         (p as any).ghost = 0;
-        this.cb.pop(p.x, p.z, '🌀 วิชาตัวเบา');
-        this.world.fx.wave(p.x, p.z, 0x9ad8ff, 0.82, p.y + 0.06);
-        this.world.fx.burst(p.x, p.y + 0.16, p.z, 0xcff2ff, 5, 1.15, 0.045);
+        if (showMonster) {
+          this.cb.pop(p.x, p.z, '🌀 วิชาตัวเบา');
+          if (!this.FAR) {
+            this.world.fx.jumpWind(p.x, p.y + 0.05, p.z, 0x9ad8ff, 0.64, 'takeoff');
+            this.world.fx.wave(p.x, p.z, 0x9ad8ff, 0.86, p.y + 0.06);
+            this.world.fx.burst(p.x, p.y + 0.16, p.z, 0xcff2ff, 5, 1.1, 0.045);
+          }
+        }
       }
       if (a.lp) {
         const L = a.lp;
-        L.t += dt;
-        const u = Math.min(1, L.t / L.du);
-        const flightU = Math.max(0, Math.min(1, (u - 0.04) / 0.94));
-        const easeU = flightU * flightU * (3 - 2 * flightU);
-        const arcH = Math.min(4.4, Math.max(2.6, Math.hypot(tgx - L.x0, tgz - L.z0) * 0.22));
-        p.x = L.x0 + (tgx - L.x0) * easeU;
-        p.z = L.z0 + (tgz - L.z0) * easeU;
-        p.y = L.y0 + (o[1] - L.y0) * easeU + Math.pow(Math.sin(Math.PI * flightU), 1.12) * arcH;
+        const prevU = Math.max(0, Math.min(1, L.t / Math.max(0.1, L.du)));
+        if (!pz) L.t += dt;
+        const u = Math.min(1, L.t / Math.max(0.1, L.du));
+        const qjLp = evalQinggongJump(u, 1.24);
+        const arcH = Math.min(4.8, Math.max(2.9, Math.hypot(tgx - L.x0, tgz - L.z0) * 0.24));
+        p.x = L.x0 + (tgx - L.x0) * qjLp.ascent;
+        p.z = L.z0 + (tgz - L.z0) * qjLp.ascent;
+        p.y = L.y0 + (o[1] - L.y0) * qjLp.ascent + qjLp.arc * arcH;
         dx = tgx - p.x;
         dz = tgz - p.z;
         dd = Math.hypot(dx, dz);
@@ -13013,12 +13061,16 @@ export class SectSystem {
         moveUz = dz;
         far = true;
         a.mvg = true;
-        if (u >= 0.28 && !L.s2) {
+        if (u >= 0.34 && !L.s2) {
           L.s2 = 1;
-          this.world.fx.wave(p.x, p.z, 0xbfefff, 0.76, p.y + 0.04);
-          this.world.fx.burst(p.x, p.y + 0.08, p.z, 0xcff2ff, 4, 1.0, 0.04);
+          if (!pz && showMonster && !this.FAR) {
+            this.world.fx.wave(p.x, p.z, 0xbfefff, 0.78, p.y + 0.04);
+            this.world.fx.burst(p.x, p.y + 0.08, p.z, 0xcff2ff, 4, 0.95, 0.04);
+          }
         }
-        if (Math.random() < dt * 6) this.world.fx.burst(p.x + rnd(-0.14, 0.14), p.y + 0.3, p.z + rnd(-0.14, 0.14), 0x9ad8ff, 1, 0.35, 0.032);
+        if (!pz && showMonster && !this.FAR && u > 0.14 && u < 0.86 && Math.floor(prevU * 5) < Math.floor(u * 5)) {
+          this.world.fx.jumpWind(p.x, p.y + 0.06, p.z, 0x9beeff, 0.56, 'glide', moveUx, moveUz);
+        }
         if (u >= 1) {
           a.lp = null;
           a.ld = 1;
@@ -13031,8 +13083,16 @@ export class SectSystem {
           a.ci = 0;
           a.swt = 0;
           a.cd = 0;
-          this.world.fx.wave(p.x, p.z, 0x9ad8ff, 0.92, o[1] + 0.05);
-          this.world.fx.burst(p.x, p.y + 0.16, p.z, 0xcff2ff, 6, 1.25, 0.045);
+          a.grp.rotation.z = 0;
+          if (a.pz && a.pz.length === 14) {
+            while (a.pz[5] > Math.PI) a.pz[5] -= Math.PI * 2;
+            while (a.pz[5] < -Math.PI) a.pz[5] += Math.PI * 2;
+          }
+          if (!pz && showMonster && !this.FAR) {
+            this.world.fx.jumpWind(p.x, o[1] + 0.04, p.z, 0xe8f7ff, 0.62, 'land');
+            this.world.fx.wave(p.x, p.z, 0x9ad8ff, 0.92, o[1] + 0.05);
+            this.world.fx.burst(p.x, p.y + 0.16, p.z, 0xcff2ff, 6, 1.2, 0.045);
+          }
         }
       } else {
         const runningOnSect = onSect && !a.ld && gap;
@@ -13107,7 +13167,7 @@ export class SectSystem {
           const qjGhost = pAny.ghost > 0 ? evalQinggongJump(uGhost, 1.32) : null;
           const vaultY = qjGhost ? qjGhost.arc * gH : 0;
           p.y = vaultY + this.world.jy(p);
-          if (pAny.ghost > 0 && vaultY > 0.14 && !this.FAR) {
+          if (showMonster && pAny.ghost > 0 && vaultY > 0.14 && !this.FAR) {
             pAny.windT = (pAny.windT || 0) - dt;
             if (pAny.windT <= 0) {
               pAny.windT = 0.15;
@@ -13217,7 +13277,7 @@ export class SectSystem {
             p.y = o[1] + qj.arc * (a.jumpH || 0.64);
             if (a.jumpT <= 0) {
               a.landT = 0.34;
-              if (!this.FAR) this.world.fx.jumpWind(p.x, o[1] + 0.03, p.z, 0xe8f7ff, 0.5, 'land');
+              if (showMonster && !this.FAR) this.world.fx.jumpWind(p.x, o[1] + 0.03, p.z, 0xe8f7ff, 0.5, 'land');
             }
           } else {
             p.y += (o[1] - p.y) * Math.min(1, dt * 10);
@@ -13318,7 +13378,7 @@ export class SectSystem {
               t: defProfRaid.guardDur,
               hv: false,
             };
-            if (!this.FAR) {
+            if (showMonster && !this.FAR) {
               const gCol = d.ln === 1 ? 0xffd24c : 0x6ce8ff;
               this.world.fx.wave(p.x, p.z, gCol, 0.88, p.y + 0.06);
               this.world.fx.flash(p.x, p.y + 0.48, p.z, gCol, 0.45, 0.2);
@@ -13338,7 +13398,7 @@ export class SectSystem {
               t: Math.max(0.25, a.guardT || 0),
               hv: false,
             };
-            if (!this.FAR) {
+            if (showMonster && !this.FAR) {
               a.guardFxCd = (a.guardFxCd || 0) - dt;
               if (a.guardFxCd <= 0) {
                 a.guardFxCd = 0.52;
@@ -13357,7 +13417,7 @@ export class SectSystem {
             a.chargeDur = dur;
             a.chargeT = Math.min(dur, (a.chargeT || 0) + dt);
             const pChg = Math.max(0, Math.min(1, a.chargeT / Math.max(0.1, dur)));
-            if (!this.FAR) {
+            if (showMonster && !this.FAR) {
               a.chargeFxCd = (a.chargeFxCd || 0) - dt;
               if (a.chargeFxCd <= 0) {
                 a.chargeFxCd = pChg >= 0.72 ? 0.28 : 0.42;
@@ -13399,7 +13459,7 @@ export class SectSystem {
                 a.flankA = (a.flankA ?? an) + (a.strafeDir || 1) * rnd(0.2, 0.38);
                 a.jumpCd = rnd(5.0, 8.0);
                 const col = ti ? TC[ti] : d.ln >= 0 ? LN[d.ln].c : 0xffffff;
-                if (!this.FAR) {
+                if (showMonster && !this.FAR) {
                   this.world.fx.jumpWind(p.x, o[1] + 0.04, p.z, col, 0.54, 'takeoff');
                   this.cb.sfx('jump', p.x, p.z, { vol: 0.65 });
                 }
@@ -13413,7 +13473,7 @@ export class SectSystem {
                 hv: true,
                 isCharged: true,
               };
-              if (!this.FAR) this.cb.pop(p.x, p.z, `⚡ ชาร์จเต็ม! ${spec.name}`);
+              if (showMonster && !this.FAR) this.cb.pop(p.x, p.z, `⚡ ชาร์จเต็ม! ${spec.name}`);
             }
           } else {
             const atkSpdPre = getDiscipleAttackSpeed(d);
@@ -13434,7 +13494,7 @@ export class SectSystem {
                 hv: false,
                 isCharging: true,
               };
-              if (!this.FAR) this.cb.pop(p.x, p.z, `⏳ ชาร์จพลัง: ${spec.name}`);
+              if (showMonster && !this.FAR) this.cb.pop(p.x, p.z, `⏳ ชาร์จพลัง: ${spec.name}`);
             } else if ((a.comboPause || 0) > 0) {
               a.comboPause = Math.max(0, (a.comboPause || 0) - dt);
             } else {
@@ -13462,7 +13522,7 @@ export class SectSystem {
                   a.flankA = (a.flankA ?? an) + (a.strafeDir || 1) * rnd(0.24, 0.44);
                   a.jumpCd = rnd(5.0, 8.0);
                   const col = ti ? TC[ti] : d.ln >= 0 ? LN[d.ln].c : 0xffffff;
-                  if (!this.FAR) {
+                  if (showMonster && !this.FAR) {
                     this.world.fx.jumpWind(p.x, o[1] + 0.04, p.z, col, 0.56, 'takeoff');
                     this.cb.sfx('jump', p.x, p.z, { vol: 0.68 });
                   }
@@ -13515,7 +13575,7 @@ export class SectSystem {
               activeSk,
               chargedSpec
             );
-            if (!this.FAR) {
+            if (showMonster && !this.FAR) {
               const hv = a.combo === 2 || a.combo === 4;
               const col = ti ? TC[ti] : d.ln >= 0 ? LN[d.ln].c : 0xffffff;
               const aimYaw = Math.atan2(tx - p.x, tz - p.z);
@@ -13559,7 +13619,7 @@ export class SectSystem {
       if (this.FAR) {
         a.grp.visible = false;
         const lg = this.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
-        lg.visible = true;
+        lg.visible = !onSect ? showMonster : showSect;
         lg.position.copy(p);
         lg.rotation.y = desiredRotY;
         continue;
@@ -13569,7 +13629,7 @@ export class SectSystem {
       if (h.bar) h.bar.visible = true;
       if (h.sw) h.sw.visible = true;
       this.toolOf(h, '');
-      h.grp.visible = true;
+      h.grp.visible = !onSect ? showMonster : showSect;
       h.grp.position.copy(p);
       turn(h.grp, desiredRotY, dt * (inStrikeReach && !facingTarget ? 15 : 11));
 
@@ -13583,7 +13643,7 @@ export class SectSystem {
           b2.position.set(0, 0.3, 0.2);
           h.tur.add(b1, b2);
         }
-        h.tur.visible = true;
+        h.tur.visible = showMonster && !onSect;
         if ((h.turRecoil || 0) > 0) h.turRecoil = Math.max(0, (h.turRecoil || 0) - dt * 5);
         const turYaw = Math.atan2(tx - (p.x - 0.9), tz - (p.z + 0.7));
         const kick = (h.turRecoil || 0) * 0.14;
@@ -13622,9 +13682,9 @@ export class SectSystem {
         q.az1 = -0.14;
         if (!h.wt) {
           h.wt = 1;
-          this.cb.pop(p.x, p.z, '🧘 โคจรลมปราณ');
+          if (showMonster) this.cb.pop(p.x, p.z, '🧘 โคจรลมปราณ');
         }
-        if (Math.random() < dt * 3) this.world.fx.burst(p.x + rnd(-0.35, 0.35), p.y + 0.1, p.z + rnd(-0.35, 0.35), 0x9ad8ff, 1, 1, 0.05);
+        if (showMonster && !this.FAR && Math.random() < dt * 3) this.world.fx.burst(p.x + rnd(-0.35, 0.35), p.y + 0.1, p.z + rnd(-0.35, 0.35), 0x9ad8ff, 1, 1, 0.05);
       } else if (tt) {
         h.wt = 0;
         if (!far && (a.rwb || 0) < 0.25 && !a.lp && (h.swt || 0) <= 0 && (a.jumpT || 0) <= 0) {
@@ -13684,62 +13744,72 @@ export class SectSystem {
           }
         }
       }
+      let lpBankZ = 0;
       if (a.lp) {
-        const u = Math.min(1, a.lp.t / a.lp.du);
+        const u = Math.min(1, a.lp.t / Math.max(0.1, a.lp.du));
+        const qjLp = evalQinggongJump(u, 1.24);
         const ssLp = (x: number) => {
           const c = Math.max(0, Math.min(1, x));
           return c * c * (3 - 2 * c);
         };
-        if (u < 0.08) {
-          const spr = ssLp(u / 0.08);
-          q.lx = lerp(-0.42, -0.52, spr);
-          q.rx = lerp(-0.42, 0.42, spr);
-          q.a0 = lerp(0.32, -0.68, spr);
-          q.a1 = lerp(0.32, 0.46, spr);
-          q.wr = lerp(1.15, 1.55, spr);
+        if (u < 0.09) {
+          const spr = ssLp(u / 0.09);
+          q.lx = lerp(-0.36, -0.56, spr);
+          q.rx = lerp(-0.28, 0.38, spr);
+          q.a0 = lerp(-0.15, -0.78, spr);
+          q.a1 = lerp(-0.3, -0.18, spr);
+          q.wr = lerp(1.15, 0.52, spr);
           q.tw = 0;
-          q.ln = lerp(0.26, 0.32, spr);
-          q.y = lerp(-0.08, 0.02, spr);
-          q.az0 = lerp(-0.2, -0.28, spr);
-          q.az1 = lerp(0.2, 0.28, spr);
-        } else if (u < 0.34) {
-          const sp = ssLp((u - 0.08) / 0.26);
-          q.lx = lerp(-0.52, 0.52, sp);
-          q.rx = lerp(0.42, -0.4, sp);
-          q.a0 = lerp(-0.68, -0.78, sp);
-          q.a1 = lerp(0.46, 0.62, sp);
-          q.wr = lerp(1.55, 1.75, sp);
+          q.ln = lerp(0.18, 0.28, spr);
+          q.y = lerp(-0.085, 0.015, spr);
+          q.az0 = lerp(-0.18, -0.36, spr);
+          q.az1 = lerp(0.18, 0.3, spr);
+        } else if (u < 0.38) {
+          const sp = ssLp((u - 0.09) / 0.29);
+          q.lx = lerp(-0.56, -0.76, sp);
+          q.rx = lerp(0.38, 0.56, sp);
+          q.a0 = lerp(-0.78, -1.16, sp);
+          q.a1 = lerp(-0.18, -0.32, sp);
+          q.wr = lerp(0.52, 0.25, sp);
           q.tw = sp * Math.PI * 2;
-          q.ln = lerp(0.32, 0.46, sp);
-          q.y = lerp(0.02, 0, sp);
-          q.az0 = lerp(-0.28, -0.24, sp);
-          q.az1 = lerp(0.28, 0.24, sp);
-        } else if (u < 0.84) {
-          const glideF = (u - 0.34) / 0.5;
-          const glideEnv = Math.sin(glideF * Math.PI);
-          const g_ = Math.sin(k * 3.8 + i) * glideEnv;
-          q.lx = 0.52 + g_ * 0.04;
-          q.rx = -0.4 + g_ * 0.03;
-          q.a0 = -0.78 + g_ * 0.04;
-          q.a1 = 0.62 + g_ * 0.03;
-          q.wr = 1.75;
-          q.tw = Math.PI * 2;
-          q.ln = 0.46 + g_ * 0.03;
-          q.y = g_ * 0.02;
-          q.az0 = -0.24;
-          q.az1 = 0.24;
+          q.ln = lerp(0.28, 0.24, sp);
+          q.y = lerp(0.015, 0.01, sp);
+          q.az0 = lerp(-0.36, -0.44, sp);
+          q.az1 = lerp(0.3, 0.36, sp);
+          q.ay0 = lerp(0, 0.18, sp);
+          q.ay1 = lerp(0, -0.34, sp);
+          q.swz = lerp(0, -0.22, sp);
+        } else if (u < 0.82) {
+          const sway = qjLp.floatSway;
+          q.lx = -0.76 + qjLp.ascent * 0.14;
+          q.rx = 0.56 - qjLp.ascent * 0.14;
+          q.a0 = -1.16 + sway * 0.06;
+          q.a1 = -0.32 - sway * 0.04;
+          q.wr = 0.25;
+          q.tw = Math.PI * 2 + sway * 0.12;
+          q.ln = 0.24 + sway * 0.03;
+          q.y = sway * 0.024;
+          q.az0 = -0.44;
+          q.az1 = 0.36;
+          q.ay0 = 0.18;
+          q.ay1 = -0.34;
+          q.swz = -0.22;
+          lpBankZ = sway * 0.075 * qjLp.env;
         } else {
-          const e = ssLp((u - 0.84) / 0.16);
-          q.lx = lerp(0.52, -0.38, e);
-          q.rx = lerp(-0.4, -0.28, e);
-          q.a0 = lerp(-0.78, -0.34, e);
-          q.a1 = lerp(0.62, 0.22, e);
-          q.wr = lerp(1.75, 1.25, e);
+          const e = ssLp((u - 0.82) / 0.18);
+          q.lx = lerp(-0.62, -0.4, e);
+          q.rx = lerp(0.42, -0.28, e);
+          q.a0 = lerp(-1.16, -0.36, e);
+          q.a1 = lerp(-0.32, 0.16, e);
+          q.wr = lerp(0.25, 1.15, e);
           q.tw = Math.PI * 2;
-          q.ln = lerp(0.46, 0.22, e);
-          q.y = -0.065 * e;
-          q.az0 = lerp(-0.24, -0.32, e);
-          q.az1 = lerp(0.24, 0.32, e);
+          q.ln = lerp(0.24, 0.22, e);
+          q.y = -0.07 * Math.sin(e * Math.PI * 0.85);
+          q.az0 = lerp(-0.44, -0.28, e);
+          q.az1 = lerp(0.36, 0.28, e);
+          q.ay0 = lerp(0.18, 0, e);
+          q.ay1 = lerp(-0.34, 0, e);
+          q.swz = lerp(-0.22, 0, e);
         }
       }
 
@@ -13798,7 +13868,7 @@ export class SectSystem {
         h.grp.position.x = p.x + Math.cos(gyaw) * raidDodgeFx.latOffset;
         h.grp.position.z = p.z - Math.sin(gyaw) * raidDodgeFx.latOffset;
       }
-      h.grp.rotation.z = (h.hurtT || 0) > 0 ? Math.sin(k * 45) * 0.14 : raidDodgeFx.rollZ;
+      h.grp.rotation.z = (h.hurtT || 0) > 0 ? Math.sin(k * 45) * 0.14 : raidDodgeFx.rollZ + lpBankZ;
       if (h.cp) {
         const chgCp = h.chargeHold ? 0.24 + 0.22 * Math.min(1, (h.chargeT || 0) / Math.max(0.1, h.chargeDur || 3.4)) : 0;
         const q_ = a.lp
@@ -13823,10 +13893,10 @@ export class SectSystem {
         h.blob.scale.setScalar(0.84 * Math.max(0.45, 1 - airHeight * 0.45));
       }
       this.applyRigPose(h, Z);
-      if (raidChannelP !== null) {
+      if (showMonster && raidChannelP !== null) {
         this.emitChargeChannelFx(d, h, p.x, p.y, p.z, raidChannelP, true);
       }
-      if (raidHitFx) {
+      if (showMonster && raidHitFx) {
         if (raidHitFx.chargedSpec) {
           this.emitChargedWeaponFx(d, h, p.x, p.y, p.z, raidHitFx.tx, raidHitFx.ty, raidHitFx.tz, raidHitFx.aimYaw, raidHitFx.chargedSpec, true);
         } else {
@@ -13949,10 +14019,8 @@ export class SectSystem {
             this.cb.sfx('boss_atk', b.position.x, b.position.z, { vol: u.isFin ? 0.95 : 0.72 });
             if (nearest.sx && !nearest.sx.ko && nearDist <= 2.65) {
               const rawBase = this.IS[zi].atk * this.st.m[zi];
-              const fgmCap = Math.min(1.4, this.fgm());
-              const eqMit = 1 + (this.eqMul() - 1) * 0.4;
-              const def = effStats(nearest.sx)[2];
-              const rawDmg = Math.max(rawBase * 0.48, rawBase - def * 0.36 * fgmCap) / eqMit;
+              const def = this.getEffectiveStats(nearest.sx)[2];
+              const rawDmg = Math.max(rawBase * 0.42, rawBase - def * 0.32);
               this.kn(nearest, rawDmg * (u.isFin ? 1.25 : 0.92));
               const cleaveR = u.isFin ? 1.95 : 1.45;
               const splashMul = u.isFin ? 0.68 : 0.45;
@@ -13960,8 +14028,8 @@ export class SectSystem {
                 if (rv === nearest || !rv.sx || rv.sx.ko) continue;
                 const rDist = Math.hypot(rv.m.position.x - b.position.x, rv.m.position.z - b.position.z);
                 if (rDist <= cleaveR) {
-                  const rDef = effStats(rv.sx)[2];
-                  const rDmg = Math.max(rawBase * 0.48, rawBase - rDef * 0.36 * fgmCap) / eqMit;
+                  const rDef = this.getEffectiveStats(rv.sx)[2];
+                  const rDmg = Math.max(rawBase * 0.42, rawBase - rDef * 0.32);
                   this.kn(rv, rDmg * splashMul);
                 }
               }
@@ -14211,11 +14279,9 @@ export class SectSystem {
               }
               this.cb.sfx('hit', u.px, u.pz, { vol: 0.45, pitch: 1.15 });
               if (nearest.sx && !nearest.sx.ko && dist <= 1.48) {
-                const def = effStats(nearest.sx)[2];
+                const def = this.getEffectiveStats(nearest.sx)[2];
                 const rawBase = this.IS[zi].matk * this.st.m[zi];
-                const fgmCap = Math.min(1.4, this.fgm());
-                const eqMit = 1 + (this.eqMul() - 1) * 0.4;
-                const rawDmg = Math.max(rawBase * 0.48, rawBase - def * 0.34 * fgmCap) / eqMit;
+                const rawDmg = Math.max(rawBase * 0.42, rawBase - def * 0.3);
                 this.kn(nearest, rawDmg * (u.isFin ? 1.22 : 0.9));
               }
             }
@@ -14897,17 +14963,21 @@ export class SectSystem {
     showSword: boolean
   ): void {
     const crouchF = Math.max(qj.prep * 0.9, qj.land * 0.95);
-    const lx = lerp(0, -0.78 + qj.ascent * 0.22, qj.env) - 0.22 * crouchF;
-    const rx = lerp(0, 0.52 - qj.ascent * 0.18, qj.env) - 0.22 * crouchF;
-    const a0 = lerp(0, -0.88, qj.env) - 0.16 * crouchF;
-    const a1 = lerp(0, -0.62, qj.env) - 0.12 * crouchF;
-    const az0 = lerp(0, -0.42, qj.env);
-    const az1 = lerp(0, 0.42, qj.env);
-    const ln = lerp(0, 0.24, qj.env) + 0.18 * qj.prep + 0.16 * qj.land;
-    const y = -0.075 * qj.prep - 0.068 * qj.land + qj.floatSway * 0.025 * qj.env;
-    const R = [lx, rx, a0, a1, 0, 0, ln, y, az0, az1, 0, 0, 0, 0];
+    const lx = lerp(0, -0.82 + qj.ascent * 0.24, qj.env) - 0.22 * crouchF;
+    const rx = lerp(0, 0.58 - qj.ascent * 0.2, qj.env) - 0.22 * crouchF;
+    const a0 = lerp(0, -1.18 + qj.floatSway * 0.06, qj.env) - 0.16 * crouchF;
+    const a1 = lerp(0, -0.32 - qj.floatSway * 0.04, qj.env) - 0.12 * crouchF;
+    const az0 = lerp(0, -0.46, qj.env) - 0.16 * crouchF;
+    const az1 = lerp(0, 0.36, qj.env) + 0.16 * crouchF;
+    const ay0 = lerp(0, 0.18, qj.env);
+    const ay1 = lerp(0, -0.35, qj.env);
+    const tw = qj.floatSway * 0.14 * qj.env;
+    const swz = lerp(0, -0.25, qj.env);
+    const ln = lerp(0, 0.24 + qj.floatSway * 0.03, qj.env) + 0.18 * qj.prep + 0.16 * qj.land;
+    const y = -0.08 * qj.prep - 0.07 * qj.land + qj.floatSway * 0.025 * qj.env;
+    const R = [lx, rx, a0, a1, 0, tw, ln, y, az0, az1, ay0, ay1, 0, swz];
     const Z = pzState.pz && pzState.pz.length === 14 ? pzState.pz : (pzState.pz = R.slice());
-    const kz = 1 - Math.exp(-16 * dt);
+    const kz = 1 - Math.exp(-13 * dt);
     for (let j = 0; j < 14; j++) Z[j] += (R[j] - Z[j]) * kz;
     if (rig.sw) rig.sw.visible = showSword;
     if (rig.bar) rig.bar.visible = false;
@@ -14915,7 +14985,7 @@ export class SectSystem {
     if (rig.carryGrp) rig.carryGrp.visible = false;
     this.toolOf(rig, '');
     if (rig.cp) {
-      const tgtCp = 0.12 + 0.42 * qj.env + 0.18 * qj.prep;
+      const tgtCp = 0.12 + 0.44 * qj.env + 0.18 * qj.prep;
       rig.cpk = (rig.cpk || 0) + (tgtCp - (rig.cpk || 0)) * Math.min(1, dt * 10);
       rig.cp.rotation.x = 0.1 + rig.cpk;
     }
@@ -15055,7 +15125,7 @@ export class SectSystem {
     v.m.visible = false;
     v.towerJumpIn = {
       t: 0,
-      du: 1.45,
+      du: 3.1,
       sx,
       sy,
       sz,
@@ -15200,7 +15270,7 @@ export class SectSystem {
 
     const evJustSpawned = this.towerArenaEnemies.find((ev) => ev.id === pairedEnemy!.id);
     if (this.v !== 1 && this.cb.isTowerCloseVisible()) {
-      this.cb.pop(landX, landZ, '⚔️ เตรียมดวน 1-1!');
+      this.cb.pop(landX, landZ, '⚔️ เตรียมดวล 1-1!');
       if (!evPaired && evJustSpawned && !this.FAR) {
         this.world.fx.wave(evJustSpawned.x, evJustSpawned.z, pairedEnemy.colorHex, 1.05, surfY + 0.06);
         this.world.fx.flash(evJustSpawned.x, surfY + 0.5, evJustSpawned.z, pairedEnemy.colorHex, 0.5, 0.22);
@@ -15337,10 +15407,10 @@ export class SectSystem {
     let sz = curPv ? curPv.z : v.m.position.z;
     if (ji) {
       const u = Math.max(0, Math.min(1, ji.t / Math.max(0.1, ji.du)));
-      const qj = evalQinggongJump(u, 1.32);
+      const qj = evalQinggongJump(u, 1.22);
       sx = lerp(ji.sx, ji.tx, qj.ascent);
       sz = lerp(ji.sz, ji.tz, qj.ascent);
-      sy = lerp(ji.sy, ji.ty, qj.ascent) + qj.arc * 2.35;
+      sy = lerp(ji.sy, ji.ty, qj.ascent) + qj.arc * 2.65;
       v.towerJumpIn = null;
     }
 
@@ -15374,7 +15444,7 @@ export class SectSystem {
     v.tz = ez;
     v.towerJumpRet = {
       t: 0,
-      du: 1.38,
+      du: 2.95,
       delay: retIdx * 0.06,
       sx,
       sy,
@@ -15728,9 +15798,8 @@ export class SectSystem {
     const v = this.world.vs[vsIdx];
     const d = v?.sx;
     if (!v || v.wk || !d) return null;
-    const s = effStats(d);
-    const statMul = this.getTowerBonus().statMul * this.getSectLevelBuffs().combatMul;
-    const maxHp = Math.max(20, Math.round(s[0] * statMul));
+    const eff = this.getEffectiveStats(d);
+    const maxHp = Math.max(20, eff[0]);
     const sectMax = Math.max(1, this.maxHpOf(d));
     const hpRatio = d.hp > 0 ? Math.max(0.25, Math.min(1, d.hp / sectMax)) : 1;
     const hp = Math.max(1, Math.min(maxHp, Math.round(maxHp * hpRatio)));
@@ -15749,11 +15818,11 @@ export class SectSystem {
       cp: this.cp(d),
       maxHp,
       hp,
-      atk: s[1] * this.getSectLevelBuffs().combatMul,
-      def: s[2] * this.getSectLevelBuffs().combatMul,
-      spd: s[3],
-      qi: s[4],
-      mech: s[5],
+      atk: this.getCombatAtkStat(d, eff),
+      def: eff[2],
+      spd: eff[3],
+      qi: eff[4],
+      mech: eff[5],
       atkInterval,
       atkTimer: 0.15 + Math.random() * 0.25,
       chargeCur: 0,
@@ -16134,15 +16203,13 @@ export class SectSystem {
 
     run.phase = 'fighting';
 
-    const towerStatMul = this.getTowerBonus().statMul;
-
     // Periodic Alchemist self-sustenance in 1-on-1 duels (no team healing across separate duel pairs)
     run.healTickAcc += dt;
     if (run.healTickAcc >= 1.0) {
       run.healTickAcc -= 1.0;
       for (const healer of activeParty) {
         if (healer.ln !== 3 || healer.hp >= healer.maxHp) continue;
-        const rawHeal = (healer.qi * 0.55 + healer.maxHp * 0.022) * towerStatMul;
+        const rawHeal = healer.qi * 0.55 + healer.maxHp * 0.022;
         const actual = Math.min(Math.max(0, healer.maxHp - healer.hp), rawHeal);
         healer.hp += actual;
         healer.healDone += actual;
@@ -16640,7 +16707,7 @@ export class SectSystem {
             (chargedSpec?.critBonus || 0);
           const isCrit =
             Boolean(activeSkill?.guaranteeCrit || chargedSpec?.guaranteeCrit) || Math.random() < critChance;
-          const critMul = p.ln === 0 ? 2.45 : 2.0;
+          const critMul = p.ln === 0 ? 2.25 : 1.85;
           const moveMul = activeSkill
             ? activeSkill.mul
             : chargedSpec
@@ -16648,14 +16715,7 @@ export class SectSystem {
             : wProf.dmgMul * (MV[pv.combo]?.k || 1);
 
           const selfAtkBuff = p.teamAtkBuffT > 0 ? 1.25 : 1;
-          const rawBase =
-            (p.atk * (0.55 + p.spd * 0.048) + (p.ln === 4 ? p.mech * 0.85 : 0) + (p.ln === 2 ? p.qi * 0.65 : 0)) *
-            this.fgm() *
-            this.eqMul() *
-            towerStatMul *
-            selfAtkBuff *
-            moveMul *
-            (isCrit ? critMul : 1);
+          const rawBase = p.atk * selfAtkBuff * moveMul * (isCrit ? critMul : 1);
 
           // Strict 1-on-1 duel: strike only paired opponent
           const aoeRatio = 1;
@@ -17066,7 +17126,7 @@ export class SectSystem {
         const chosen = targets[ti];
         if (chosen.ko || chosen.hp <= 0) continue;
         if (defenseOutcome.get(chosen.vsIdx) !== 'hit') continue;
-        const defMit = 100 / (100 + chosen.def * 1.15);
+        const defMit = 100 / (100 + chosen.def * 0.55);
         const tankMul = chosen.ln === 1 ? 0.82 : 1;
         const shieldMul = chosen.shieldT > 0 ? 0.55 : 1;
         const aoeFalloff = ti === 0 ? 1 : spec.aoeRatio;

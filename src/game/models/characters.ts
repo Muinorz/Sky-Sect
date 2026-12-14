@@ -2431,6 +2431,7 @@ export function buildVillagerMesh(
     cl: number;
     b: THREE.Group;
     hm: THREE.Group;
+    tWrap?: THREE.Group;
     blob?: THREE.Mesh;
     baseScale?: number;
     baseBodyRx?: number;
@@ -2650,7 +2651,7 @@ export function buildVillagerMesh(
 
   // Task-specific handheld tools mounted to right hand:
   // h = Builder Hammer, x = Woodcutter Axe, p = Miner Pickaxe, k = Harvest Sickle, w = Farming Hoe
-  const tWrap = grp(u.arm[1], 0, -0.2, 0);
+  const tWrap = (u.tWrap = grp(u.arm[1], 0, -0.2, 0));
   const tools: Record<string, THREE.Group> = {};
 
   // 'h' Builder Hammer / Mallet

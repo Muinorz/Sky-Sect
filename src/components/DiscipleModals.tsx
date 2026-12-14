@@ -120,11 +120,12 @@ export function RosterModal({
       const id = engine.sect.eid(v);
       const d = v.sx!;
       ensureDiscipleGear(d);
-      const stats = effStats(d, skins);
+      const rawStats = effStats(d, skins);
+      const stats = engine.sect.getEffectiveStats(d, skins);
       const bonus = gearBonus(d);
       const sBonus = skinStatBonus(d, skins);
       const maxHp = Math.max(1, Math.round(stats[0]));
-      const curHp = Math.max(0, Math.ceil(d.hp));
+      const curHp = Math.min(maxHp, Math.max(0, Math.ceil(d.hp)));
       const cp = engine.sect.cp(d);
       const needLv = CP[d.t] ?? 1e9;
       const isMaxTier = d.t >= 4;
@@ -155,6 +156,7 @@ export function RosterModal({
         vsIdx,
         id,
         d,
+        rawStats,
         stats,
         bonus,
         sBonus,
@@ -260,6 +262,7 @@ export function RosterModal({
                 vsIdx,
                 id,
                 d,
+                rawStats,
                 stats,
                 bonus,
                 sBonus,
@@ -275,7 +278,7 @@ export function RosterModal({
               const tierIdx = Math.min(4, d.t || 0);
               const tc = TH[tierIdx] || TH[0];
               const lnObj = d.ln >= 0 ? LN[d.ln] : null;
-              const hpPct = Math.max(0, Math.min(100, (d.hp / maxHp) * 100));
+              const hpPct = Math.max(0, Math.min(100, (curHp / maxHp) * 100));
               const skills = getLineageSkills(d.ln);
               const lineageUnlockedCount = skills.filter((sk, idx) =>
                 idx === 0 ? d.lv >= sk.unlockLv : d.ln >= 0 && d.lv >= sk.unlockLv
@@ -634,10 +637,12 @@ export function RosterModal({
                           <div className="rosterStatsPopList">
                             {STAT_META.map((m, idx) => {
                               const totalVal = Math.round(stats[idx] || 0);
+                              const rawVal = Math.round(rawStats[idx] || 0);
                               const gAdd = Math.round(bonus[idx] || 0);
                               const sAdd = Math.round(sBonus[idx] || 0);
-                              const baseVal = Math.max(0, totalVal - gAdd - sAdd);
-                              const hasExtra = gAdd > 0 || sAdd > 0;
+                              const baseVal = Math.max(0, rawVal - gAdd - sAdd);
+                              const sectAdd = Math.max(0, totalVal - rawVal);
+                              const hasExtra = gAdd > 0 || sAdd > 0 || sectAdd > 0;
                               return (
                                 <div key={m.label} className="rosterStatsPopItem">
                                   <div className="rosterStatsPopLeft">
@@ -647,6 +652,7 @@ export function RosterModal({
                                         พื้นฐาน {fmtCompact(baseVal)}
                                         {gAdd > 0 ? ` · ชุด +${fmtCompact(gAdd)}` : ''}
                                         {sAdd > 0 ? ` · สกิน +${fmtCompact(sAdd)}` : ''}
+                                        {sectAdd > 0 ? ` · สำนัก +${fmtCompact(sectAdd)}` : ''}
                                       </small>
                                     )}
                                   </div>

@@ -75,6 +75,61 @@ export function evalQinggongJump(u: number, archPower = 1.32): QinggongSample {
   return { arc, env, prep, land, ascent: flightU, floatSway };
 }
 
+export interface TwoHandToolPose {
+  a0: number;
+  a1: number;
+  az0: number;
+  az1: number;
+  ay0: number;
+  ay1: number;
+}
+
+/**
+ * Computes left arm angles so the left fist stays locked onto the right-hand tool shaft
+ * across the full swing arc (winding up overhead, chopping, digging, hoeing, scooping).
+ */
+export function computeTwoHandToolPose(
+  a1: number,
+  ay1 = -0.26,
+  az1 = -0.84,
+  gripZ = 0.11
+): TwoHandToolPose {
+  const armSpanX = 0.348; // (+0.174) - (-0.174)
+  const L1 = 0.2;
+  const L0 = 0.214;
+  const x1 = L1 * Math.sin(az1);
+  const y1 = -L1 * Math.cos(az1);
+  const cY = Math.cos(ay1);
+  const sY = Math.sin(ay1);
+
+  const gx = armSpanX + x1 * cY + gripZ * sY;
+  const gy0 = y1;
+  const gz0 = -x1 * sY + gripZ * cY;
+
+  const cX = Math.cos(a1);
+  const sX = Math.sin(a1);
+  const dy = gy0 * cX - gz0 * sX;
+  const dz = gy0 * sX + gz0 * cX;
+
+  const len = Math.max(L0, Math.hypot(gx, dy, dz));
+  const az0 = Math.asin(Math.max(-0.94, Math.min(0.94, gx / len)));
+  let a0 = Math.atan2(-dz, -dy);
+  while (a0 - a1 > Math.PI) a0 -= Math.PI * 2;
+  while (a0 - a1 < -Math.PI) a0 += Math.PI * 2;
+
+  return { a0, a1, az0, az1, ay0: 0, ay1 };
+}
+
+/**
+ * Counter-rolls the tool wrapper so tool heads (hammer/axe/pickaxe/hoe/shovel/bucket) stay
+ * cleanly aligned in the swing plane while the sickle sweeps horizontally across crops.
+ */
+export function getTwoHandToolRoll(toolKey: string, az1: number): number {
+  if (!toolKey) return 0;
+  if (toolKey === 'k') return -az1 + 1.18;
+  return -az1;
+}
+
 interface GroundPile {
   t: number;
   x: number;
@@ -941,7 +996,7 @@ export class WorldState {
 
   public clearPiles(): void {
     for (const o of this.gp) {
-      this.fx.burst(o.x, 0.3, o.z, 0xffe08a, 4, 0.8, 0.05);
+      if (this.sectIslandVisible) this.fx.burst(o.x, 0.3, o.z, 0xffe08a, 4, 0.8, 0.05);
       this.scene.remove(o.m);
     }
     this.gp.length = 0;
@@ -1426,7 +1481,7 @@ export class WorldState {
     this.cb.onExpandShadowFit();
     this.ensureCamp(true);
     this.shake = 0.7;
-    this.fx.wave(0, 0, 0x66e0ff, 6 + this.stage * 1.5);
+    if (this.sectIslandVisible) this.fx.wave(0, 0, 0x66e0ff, 6 + this.stage * 1.5);
     this.cb.sfx?.('expand', 0, 0);
     this.cb.toast('🏝 ผลึกหัวใจดึงแผ่นดินใหม่ลอยขึ้นมา!');
     return true;
@@ -1628,15 +1683,19 @@ export class WorldState {
       const b = pick(hs);
       const q = okPt(b.x + 0.65, b.z) ? { x: b.x + 0.65, z: b.z } : this.sideSpot(b.x, b.z, { x: b.x + 0.65, z: b.z }, 0.65);
       p.set(q.x, 0, q.z);
-      this.fx.wave(p.x, p.z, 0xffe08a, 0.9);
-      this.fx.burst(p.x, 0.5, p.z, 0xffe08a, 8, 1.2, 0.07);
+      if (this.sectIslandVisible) {
+        this.fx.wave(p.x, p.z, 0xffe08a, 0.9);
+        this.fx.burst(p.x, 0.5, p.z, 0xffe08a, 8, 1.2, 0.07);
+      }
     } else {
       const q = okPt(this.BX + 0.78, this.BZ + 0.4)
         ? { x: this.BX + 0.78, z: this.BZ + 0.4 }
         : this.sideSpot(this.BX, this.BZ, { x: this.BX + 0.78, z: this.BZ + 0.4 }, 0.78);
       p.set(q.x, 0, q.z);
-      this.fx.wave(p.x, p.z, 0xffe08a, 0.9);
-      this.fx.burst(p.x, 0.5, p.z, 0xffe08a, 8, 1.2, 0.07);
+      if (this.sectIslandVisible) {
+        this.fx.wave(p.x, p.z, 0xffe08a, 0.9);
+        this.fx.burst(p.x, 0.5, p.z, 0xffe08a, 8, 1.2, 0.07);
+      }
     }
     v.tx = p.x;
     v.tz = p.z;
@@ -3253,7 +3312,9 @@ export class WorldState {
         p.bestTargetD = null;
         p.lp = { x: p.x, z: p.z };
         p.st = 0;
-        this.fx.jumpWind(p.x, this.jy(p), p.z, 0xeaf8ff, windScale * 0.9, 'land');
+        if (this.sectIslandVisible) {
+          this.fx.jumpWind(p.x, this.jy(p), p.z, 0xeaf8ff, windScale * 0.9, 'land');
+        }
       }
       return;
     }
@@ -3313,7 +3374,9 @@ export class WorldState {
           p.bestTargetD = null;
           p.stk = 0;
           p.anDetour = 0;
-          this.fx.jumpWind(p.x, this.jy(p), p.z, 0xeaf8ff, windScale, 'takeoff');
+          if (this.sectIslandVisible) {
+            this.fx.jumpWind(p.x, this.jy(p), p.z, 0xeaf8ff, windScale, 'takeoff');
+          }
           this.cb.sfx?.('jump', p.x, p.z, { vol: 0.55 });
           return;
         }
@@ -3460,8 +3523,10 @@ export class WorldState {
         p.y = (Math.max(0, v.drop) / 2.5) * 4;
         if (v.bal) v.bal.position.set(p.x, p.y + 1.4, p.z);
         if (v.drop <= 0) {
-          this.fx.wave(p.x, p.z, 0xffffff, 0.9);
-          this.fx.burst(p.x, 0.1, p.z, 0xcbb48a, 8, 1, 0.1);
+          if (this.sectIslandVisible) {
+            this.fx.wave(p.x, p.z, 0xffffff, 0.9);
+            this.fx.burst(p.x, 0.1, p.z, 0xcbb48a, 8, 1, 0.1);
+          }
         }
         continue;
       }
@@ -3924,27 +3989,26 @@ export class WorldState {
         const sweep = Math.sin(k.t * 2.1) * 0.14;
         if (cyc < 0.42) {
           const f = ss_(cyc / 0.42);
-          a1 = lerp(-0.85, -1.65, f);
-          a0 = lerp(-1.12, -1.9, f);
+          a1 = lerp(-0.85, -1.68, f);
           ln = lerp(0.32, 0.14, f);
           by = lerp(-0.02, 0.01, f);
         } else if (cyc < 0.68) {
           const f = ss_((cyc - 0.42) / 0.26);
-          a1 = lerp(-1.65, -0.58, f);
-          a0 = lerp(-1.9, -0.86, f);
+          a1 = lerp(-1.68, -0.56, f);
           ln = lerp(0.14, 0.46, f);
           by = lerp(0.01, -0.04, f);
         } else {
           const f = ss_((cyc - 0.68) / 0.32);
-          a1 = lerp(-0.58, -0.85, f);
-          a0 = lerp(-0.86, -1.12, f);
+          a1 = lerp(-0.56, -0.85, f);
           ln = lerp(0.46, 0.32, f);
           by = lerp(-0.04, -0.02, f);
         }
-        az0 = 0.78;
-        az1 = -0.82;
-        ay0 = 0.24 + sweep * 0.28;
-        ay1 = -0.38 + sweep * 0.28;
+        const pose = computeTwoHandToolPose(a1, -0.24 + sweep * 0.22, -0.84, 0.13);
+        a0 = pose.a0;
+        az0 = pose.az0;
+        az1 = pose.az1;
+        ay0 = pose.ay0;
+        ay1 = pose.ay1;
         tw = sweep;
         lz0 = -0.05;
         lz1 = 0.05;
@@ -3953,7 +4017,9 @@ export class WorldState {
           k.n = hitN;
           const tx = k.bx != null ? lerp(p.x, k.bx, 0.64) : p.x + Math.sin(k.a) * 0.36;
           const tz = k.bz != null ? lerp(p.z, k.bz, 0.64) : p.z + Math.cos(k.a) * 0.36;
-          this.fx.farmTendFx(tx + sweep * 0.18, 0.16, tz, 'hoe');
+          if (this.sectIslandVisible) {
+            this.fx.farmTendFx(tx + sweep * 0.18, 0.16, tz, 'hoe');
+          }
           this.cb.sfx?.('dig', tx, tz, { vol: 0.42 });
         }
         if (k.t > 5) {
@@ -3979,7 +4045,9 @@ export class WorldState {
           if (k.sl === 1) {
             k.sl = 2;
             this.cb.pop(p.x, p.z, '😱');
-            this.fx.burst(p.x + Math.sin(k.a) * 0.4, 0, p.z + Math.cos(k.a) * 0.4, 0x8a6a4a, 6, 0.7, 0.08);
+            if (this.sectIslandVisible) {
+              this.fx.burst(p.x + Math.sin(k.a) * 0.4, 0, p.z + Math.cos(k.a) * 0.4, 0x8a6a4a, 6, 0.7, 0.08);
+            }
           }
           const w = Math.sin(this.atime * 26);
           a0 = w * 1.9;
@@ -4008,6 +4076,7 @@ export class WorldState {
         if (!v.sc) {
           const sharedSc = jobBuilders.find((u) => u.sc)?.sc;
           v.sc = sharedSc || this.fx.scaffold(j.x, j.z);
+          v.sc.visible = this.sectIslandVisible;
         }
         if (!v.w) v.swp = 0;
         v.swp = (v.swp || 0) + adt;
@@ -4029,12 +4098,13 @@ export class WorldState {
         const s_ = ss_((k - 0.58) / 0.2);
         const r_ = ss_((k - 0.78) / 0.22);
         // Two-handed carpenter mallet/hammer swing with torso follow-through
-        a1 = lerp(lerp(-0.76, -2.26, u_), -0.66, s_);
-        a0 = lerp(lerp(-1.04, -2.5, u_), -0.94, s_);
-        az0 = 0.78;
-        az1 = -0.82;
-        ay0 = lerp(lerp(0.24, 0.28, u_), 0.22, s_);
-        ay1 = lerp(lerp(-0.38, -0.44, u_), -0.34, s_);
+        a1 = lerp(lerp(-0.76, -2.26, u_), -0.64, s_);
+        const pose = computeTwoHandToolPose(a1, lerp(lerp(-0.26, -0.32, u_), -0.24, s_), -0.84, 0.11);
+        a0 = pose.a0;
+        az0 = pose.az0;
+        az1 = pose.az1;
+        ay0 = pose.ay0;
+        ay1 = pose.ay1;
         tw = lerp(lerp(-0.04, -0.18, u_), lerp(0.12, -0.04, r_), s_);
         ln = lerp(lerp(0.08, -0.02, u_), lerp(0.3, 0.08, r_), s_);
         by = lerp(0, lerp(-0.025, 0, r_), s_);
@@ -4050,7 +4120,9 @@ export class WorldState {
           const hx = lerp(p.x, j.x, 0.45);
           const hz = lerp(p.z, j.z, 0.45);
           const hy = 0.22 + hCur * 0.42;
-          this.fx.buildHammerFx(hx, hy, hz);
+          if (this.sectIslandVisible) {
+            this.fx.buildHammerFx(hx, hy, hz);
+          }
           this.cb.sfx?.('build_tick', hx, hz, { vol: 0.52 });
         }
         const q = v.sc.userData.p as THREE.Mesh;
@@ -4072,7 +4144,9 @@ export class WorldState {
             }
           }
           j.fn();
-          this.fx.buildCompleteFx(j.x, j.z);
+          if (this.sectIslandVisible) {
+            this.fx.buildCompleteFx(j.x, j.z);
+          }
           this.job = null;
           this.pt = Math.min(this.pt, 1.0);
           this.cb.onBuildComplete?.(j.t);
@@ -4095,14 +4169,15 @@ export class WorldState {
           v.carry = v.task = null;
           v.rest = 0;
           const d0 = this.depot();
-          if (d0) this.fx.burst(d0.x, 0.4, d0.z, 0xffe08a, 5, 1, 0.06);
-          else {
+          if (d0) {
+            if (this.sectIslandVisible) this.fx.burst(d0.x, 0.4, d0.z, 0xffe08a, 5, 1, 0.06);
+          } else {
             const ps =
               dropPx != null && dropPz != null && this.isCleanPileSpot(dropPx, dropPz, c.t)
                 ? { x: dropPx, z: dropPz }
                 : this.campPileSpot(c.t, p);
             this.groundPile(c.t, ps.x, ps.z);
-            this.fx.burst(ps.x, 0.25, ps.z, 0xffe08a, 4, 0.9, 0.05);
+            if (this.sectIslandVisible) this.fx.burst(ps.x, 0.25, ps.z, 0xffe08a, 4, 0.9, 0.05);
           }
         } else {
           const n = v.task.n as ResourceNode;
@@ -4125,12 +4200,13 @@ export class WorldState {
             // Harvesting herbs/crops: low crouch stance + two-handed sweeping sickle harvest arc
             const swC = Math.sin(k * Math.PI * 2);
             const cutF = ss_(Math.min(1, k / 0.65));
-            a1 = lerp(-0.88, -1.28, cutF) + swC * 0.16;
-            a0 = a1 - 0.24;
-            az0 = 0.76;
-            az1 = -0.8;
-            ay0 = lerp(0.28, 0.18, cutF);
-            ay1 = lerp(-0.46, -0.26, cutF);
+            a1 = lerp(-0.88, -1.24, cutF) + swC * 0.14;
+            const pose = computeTwoHandToolPose(a1, lerp(-0.34, -0.16, cutF), -0.84, 0.1);
+            a0 = pose.a0;
+            az0 = pose.az0;
+            az1 = pose.az1;
+            ay0 = pose.ay0;
+            ay1 = pose.ay1;
             tw = lerp(-0.22, 0.24, cutF);
             ln = 0.42 + swC * 0.08;
             by = -0.045;
@@ -4138,12 +4214,13 @@ export class WorldState {
             lz1 = 0.06;
           } else if (ty === 0) {
             // Woodcutting: two-handed diagonal windup to right, crisp across-trunk chop
-            a1 = lerp(lerp(-0.8, -2.14, u_), -0.92, s_);
-            a0 = lerp(lerp(-1.08, -2.38, u_), -1.18, s_);
-            az0 = 0.78;
-            az1 = -0.82;
-            ay0 = lerp(lerp(0.24, 0.32, u_), 0.2, s_);
-            ay1 = lerp(lerp(-0.4, -0.52, u_), -0.3, s_);
+            a1 = lerp(lerp(-0.8, -2.14, u_), -0.9, s_);
+            const pose = computeTwoHandToolPose(a1, lerp(lerp(-0.28, -0.36, u_), -0.22, s_), -0.84, 0.12);
+            a0 = pose.a0;
+            az0 = pose.az0;
+            az1 = pose.az1;
+            ay0 = pose.ay0;
+            ay1 = pose.ay1;
             tw = lerp(lerp(-0.08, -0.34, u_), lerp(0.24, -0.08, r_), s_);
             ln = lerp(lerp(0.06, -0.04, u_), lerp(0.28, 0.06, r_), s_);
             rz = lerp(lerp(0, -0.1, u_), lerp(0.12, 0, r_), s_);
@@ -4155,29 +4232,28 @@ export class WorldState {
             if (k < 0.34) {
               const f = ss_(k / 0.34);
               a1 = lerp(-0.95, -0.44, f);
-              a0 = lerp(-1.23, -0.72, f);
               ln = lerp(0.14, 0.52, f);
               by = lerp(0, -0.05, f);
               tw = lerp(0.08, -0.04, f);
             } else if (k < 0.72) {
               const f = ss_((k - 0.34) / 0.38);
               a1 = lerp(-0.44, -1.32, f);
-              a0 = lerp(-0.72, -1.58, f);
               ln = lerp(0.52, 0.12, f);
               by = lerp(-0.05, 0.01, f);
               tw = lerp(-0.04, 0.24, f);
             } else {
               const f = ss_((k - 0.72) / 0.28);
               a1 = lerp(-1.32, -0.95, f);
-              a0 = lerp(-1.58, -1.23, f);
               ln = lerp(0.12, 0.14, f);
               by = lerp(0.01, 0, f);
               tw = lerp(0.24, 0.08, f);
             }
-            az0 = 0.78;
-            az1 = -0.82;
-            ay0 = 0.24;
-            ay1 = -0.38;
+            const pose = computeTwoHandToolPose(a1, -0.26, -0.84, 0.12);
+            a0 = pose.a0;
+            az0 = pose.az0;
+            az1 = pose.az1;
+            ay0 = pose.ay0;
+            ay1 = pose.ay1;
             lz0 = -0.06;
             lz1 = 0.06;
           } else if (ty === 4) {
@@ -4185,7 +4261,6 @@ export class WorldState {
             if (k < 0.32) {
               const f = ss_(k / 0.32);
               a1 = lerp(-1.1, -0.38, f);
-              a0 = lerp(-1.36, -0.66, f);
               ln = lerp(0.12, 0.48, f);
               by = lerp(0, -0.045, f);
               tw = lerp(0, -0.06, f);
@@ -4193,39 +4268,39 @@ export class WorldState {
               const f = ss_((k - 0.32) / 0.24);
               const swirl = Math.sin(f * Math.PI);
               a1 = -0.38 - swirl * 0.14;
-              a0 = -0.66 - swirl * 0.14;
               ln = 0.48 - swirl * 0.04;
               by = -0.045;
               tw = -0.06 + swirl * 0.16;
             } else if (k < 0.86) {
               const f = ss_((k - 0.56) / 0.3);
               a1 = lerp(-0.38, -1.16, f);
-              a0 = lerp(-0.66, -1.42, f);
               ln = lerp(0.48, 0.08, f);
               by = lerp(-0.045, 0.01, f);
               tw = lerp(0.06, 0, f);
             } else {
               const f = ss_((k - 0.86) / 0.14);
               a1 = lerp(-1.16, -1.1, f);
-              a0 = lerp(-1.42, -1.36, f);
               ln = lerp(0.08, 0.12, f);
               by = lerp(0.01, 0, f);
               tw = 0;
             }
-            az0 = 0.78;
-            az1 = -0.82;
-            ay0 = 0.24;
-            ay1 = -0.38;
+            const pose = computeTwoHandToolPose(a1, -0.26, -0.84, 0.11);
+            a0 = pose.a0;
+            az0 = pose.az0;
+            az1 = pose.az1;
+            ay0 = pose.ay0;
+            ay1 = pose.ay1;
             lz0 = -0.05;
             lz1 = 0.05;
           } else {
             // Mining stone: athletic two-handed high overhead windup -> explosive downward cleave -> recoil
             a1 = lerp(lerp(lerp(-0.56, -2.56, u_), -0.38, s_), -0.56, r_);
-            a0 = lerp(lerp(lerp(-0.84, -2.78, u_), -0.66, s_), -0.84, r_);
-            az0 = 0.78;
-            az1 = -0.82;
-            ay0 = 0.24;
-            ay1 = -0.38;
+            const pose = computeTwoHandToolPose(a1, -0.26, -0.84, 0.12);
+            a0 = pose.a0;
+            az0 = pose.az0;
+            az1 = pose.az1;
+            ay0 = pose.ay0;
+            ay1 = pose.ay1;
             tw = lerp(lerp(0, -0.14, u_), lerp(0.08, 0, r_), s_);
             ln = lerp(lerp(0.06, -0.16, u_), lerp(0.48, 0.06, r_), s_);
             by = lerp(0, lerp(-0.05, 0, r_), s_);
@@ -4239,7 +4314,7 @@ export class WorldState {
             v.n = c;
             n.hit = 0.2;
             if (ty === 4) {
-              this.fx.waterScoopFx(n.x, 0.13, n.z);
+              if (this.sectIslandVisible) this.fx.waterScoopFx(n.x, 0.13, n.z);
               this.cb.sfx?.('splash', n.x, n.z, { vol: 0.56 });
             } else if (ty === 3) {
               const bx = lerp(n.x, p.x, 0.24);
@@ -4247,22 +4322,24 @@ export class WorldState {
               const dxAway = p.x - n.x;
               const dzAway = p.z - n.z;
               const dLen = Math.hypot(dxAway, dzAway) || 1;
-              this.fx.earthDigFx(bx, 0.15, bz, dxAway / dLen, dzAway / dLen);
+              if (this.sectIslandVisible) this.fx.earthDigFx(bx, 0.15, bz, dxAway / dLen, dzAway / dLen);
               this.cb.sfx?.('dig', bx, bz, { vol: 0.54 });
             } else if (ty === 0) {
               const bx = lerp(n.x, p.x, 0.22);
               const bz = lerp(n.z, p.z, 0.22);
-              this.fx.woodChopFx(bx, 0.34, bz, p.x, p.z, n.x, n.z);
+              if (this.sectIslandVisible) this.fx.woodChopFx(bx, 0.34, bz, p.x, p.z, n.x, n.z);
               this.cb.sfx?.('chop', bx, bz, { vol: 0.58 });
             } else if (ty === 2) {
               const bx = lerp(n.x, p.x, 0.32);
               const bz = lerp(n.z, p.z, 0.32);
-              this.fx.farmTendFx(bx, 0.22, bz, 'harvest', Math.atan2(n.x - p.x, n.z - p.z));
+              if (this.sectIslandVisible) {
+                this.fx.farmTendFx(bx, 0.22, bz, 'harvest', Math.atan2(n.x - p.x, n.z - p.z));
+              }
               this.cb.sfx?.('harvest', bx, bz, { vol: 0.52 });
             } else {
               const bx = lerp(n.x, p.x, 0.32);
               const bz = lerp(n.z, p.z, 0.32);
-              this.fx.stoneMineFx(bx, 0.28, bz, p.x, p.z);
+              if (this.sectIslandVisible) this.fx.stoneMineFx(bx, 0.28, bz, p.x, p.z);
               this.cb.sfx?.('mine', bx, bz, { vol: 0.58 });
             }
           }
@@ -4291,7 +4368,7 @@ export class WorldState {
                 n.re = n.rt = n.t === 0 ? 10 : n.t === 4 ? 11 : 14;
                 const endCol =
                   n.t === 0 ? 0x3fae4a : n.t === 3 ? 0x8a5c34 : n.t === 4 ? 0x4ad2ff : 0x9aa0a6;
-                this.fx.burst(n.x, 0.4, n.z, endCol, 16, 1.8, 0.13);
+                if (this.sectIslandVisible) this.fx.burst(n.x, 0.4, n.z, endCol, 16, 1.8, 0.13);
               }
               const carryMesh = new THREE.Group();
               carryMesh.position.set(0, 0.36, 0.19);
@@ -4408,6 +4485,9 @@ export class WorldState {
       u.leg[1].rotation.z = lz1;
       u.arm[0].rotation.set(a0, ay0, az0);
       u.arm[1].rotation.set(a1, ay1, az1);
+      if (u.tWrap) {
+        u.tWrap.rotation.set(0, 0, vTool ? getTwoHandToolRoll(vTool, az1) : 0);
+      }
       u.b.rotation.x = ln;
       u.b.rotation.y = tw;
       u.b.rotation.z =
@@ -4463,7 +4543,9 @@ export class WorldState {
           p.windT = (p.windT || 0) - dt;
           if (p.windT <= 0) {
             p.windT = 0.15;
-            this.fx.jumpWind(p.x, p.y, p.z, 0xe8f7ff, 0.58, 'glide', v.vx || 0, v.vz || 0);
+            if (this.sectIslandVisible) {
+              this.fx.jumpWind(p.x, p.y, p.z, 0xe8f7ff, 0.58, 'glide', v.vx || 0, v.vz || 0);
+            }
           }
         }
       } else if ((p.landT || 0) > 0) {

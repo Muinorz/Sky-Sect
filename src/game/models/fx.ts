@@ -63,6 +63,7 @@ export interface FxItem {
     baseScale: number;
     color: number;
   };
+  disposeGroup?: boolean;
 }
 
 export interface ParticleItem {
@@ -1358,7 +1359,13 @@ export class FxSystem {
     bm.castShadow = false;
     this.wave(x, z, c, 1.15);
     this.burst(x, 0.4, z, c, 10, 1.5, 0.07);
-    setTimeout(() => this.scene.remove(g), 4000);
+    this.fx.push({
+      m: g,
+      mt: bm,
+      l: 4.0,
+      t: 4.0,
+      disposeGroup: true,
+    });
   }
 
   public scaffold(x: number, z: number): THREE.Group {
@@ -1493,6 +1500,20 @@ export class FxSystem {
             : Math.max(0.1, 1 - Math.pow((k - fp.peakK) / (1 - fp.peakK), 1.35) * 0.88);
         m.scale.setScalar(fp.baseScale * scCurve);
         (m.material as THREE.Material & { opacity: number }).opacity = 0.94 * Math.pow(Math.max(0, 1 - k), 1.6);
+      } else if (f.disposeGroup) {
+        if (f.t < 0.75) {
+          const fade = Math.max(0, f.t / 0.75);
+          f.m.traverse((ch) => {
+            const mesh = ch as THREE.Mesh;
+            if (mesh.isMesh && mesh.material) {
+              const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+              mats.forEach((mat) => {
+                if (!mat.transparent) mat.transparent = true;
+                mat.opacity = fade * (mesh === f.mt ? 0.36 : 1);
+              });
+            }
+          });
+        }
       } else if (!f.line) {
         const m = f.m as THREE.Mesh;
         const ease = 1 - Math.pow(1 - k, 4);
@@ -1518,7 +1539,7 @@ export class FxSystem {
           });
         }
         this.scene.remove(f.m);
-        if (f.rift || f.arc || f.bolt || f.thrust || f.beam) {
+        if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam) {
           this.disposeObjectTree(f.m);
         } else {
           const o = (f.mt || f.m) as THREE.Mesh;
@@ -1584,7 +1605,7 @@ export class FxSystem {
   public clear(): void {
     for (const f of this.fx) {
       this.scene.remove(f.m);
-      if (f.rift || f.arc || f.bolt || f.thrust || f.beam) {
+      if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam) {
         this.disposeObjectTree(f.m);
       } else {
         const o = (f.mt || f.m) as THREE.Mesh;
