@@ -537,6 +537,20 @@ export interface VillagerEntity {
     tookOff?: boolean;
     landed?: boolean;
   } | null;
+  towerJumpIn?: {
+    t: number;
+    du: number;
+    sx: number;
+    sy: number;
+    sz: number;
+    tx: number;
+    ty: number;
+    tz: number;
+    yaw: number;
+    pz?: number[];
+    tookOff?: boolean;
+    landed?: boolean;
+  } | null;
 }
 
 export interface IslandZone {
@@ -590,6 +604,7 @@ export interface EndlessTowerState {
   squadIndices: number[];
   autoClimb: boolean;
   manualSquad?: boolean;
+  currentFloor?: number;
 }
 
 export interface SectMissionEntry {

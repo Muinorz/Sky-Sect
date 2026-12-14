@@ -2192,26 +2192,34 @@ canvas {
   left: 0;
   top: 0;
   display: none;
-  padding: 0;
+  padding: 2px 4px;
   border-radius: 0;
   background: transparent;
   border: none;
   box-shadow: none;
-  color: #faf0d7;
+  color: #ffe8a3;
   font-family: "Noto Serif Thai", "Noto Sans Thai", serif;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 700;
   white-space: nowrap;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
   z-index: 9;
   transform-origin: 50% 100%;
   will-change: transform;
+  transition: color 0.14s ease, transform 0.14s ease;
   text-shadow:
     0 1px 0 #140802,
     0 -1px 0 #140802,
     1px 0 0 #140802,
     -1px 0 0 #140802,
-    0 2px 4px rgba(0, 0, 0, 0.92);
+    0 2px 5px rgba(0, 0, 0, 0.92);
+}
+#hallLabel:hover {
+  color: #fff8df;
+}
+#hallLabel.hasReady {
+  color: #a8ffbf;
 }
 #buildingLabel {
   position: fixed;
@@ -2255,6 +2263,41 @@ canvas {
     1px 0 0 #140802,
     -1px 0 0 #140802,
     0 1.5px 4px rgba(0, 0, 0, 0.9);
+}
+#buildingLabel .bldActs {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  pointer-events: auto;
+}
+#buildingLabel .bldActBtn {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 214, 114, 0.55);
+  background: rgba(34, 20, 8, 0.9);
+  color: #ffe8a3;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+#buildingLabel .bldActBtn:hover {
+  background: rgba(66, 40, 14, 0.96);
+  border-color: #ffe28a;
+}
+#buildingLabel .bldActBtn.isSect {
+  border-color: rgba(126, 232, 168, 0.55);
+  background: rgba(20, 52, 32, 0.9);
+  color: #d6ffe2;
+}
+#buildingLabel .bldActBtn.isSect:hover {
+  background: rgba(30, 74, 46, 0.96);
+  border-color: #8cf2b4;
 }
 #buildJobLabel {
   position: fixed;
@@ -13560,6 +13603,31 @@ canvas {
   color: #ffe28a;
   font-variant-numeric: tabular-nums;
 }
+.tlhStepBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid rgba(154, 228, 210, 0.36);
+  background: rgba(24, 48, 54, 0.86);
+  color: #ecfff9;
+  font: inherit;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.tlhStepBtn:hover:not(:disabled) {
+  border-color: #ffe28a;
+  background: rgba(34, 66, 72, 0.94);
+}
+.tlhStepBtn:disabled {
+  opacity: 0.36;
+  cursor: default;
+}
 .tlhRealm {
   font-size: 10.5px;
   font-weight: 700;
@@ -18422,18 +18490,86 @@ canvas {
   flex-wrap: wrap;
 }
 
+/* ===== Buildings Modal -> Sect Level Link & Button ===== */
+.bldHeadActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.bldSectLvBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 214, 114, 0.48);
+  background: rgba(58, 36, 14, 0.85);
+  color: #ffe8a3;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+.bldSectLvBtn:hover {
+  background: rgba(88, 56, 22, 0.95);
+  border-color: #ffd876;
+}
+.bldSectLvBtn:active {
+  transform: scale(0.97);
+}
+.bldSectLvBtn.hasReady {
+  border-color: rgba(126, 232, 168, 0.78);
+  background: rgba(28, 66, 38, 0.86);
+  color: #d6ffe0;
+}
+.bldSectLvBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: #d94426;
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 800;
+}
+.expReqChips .expReqLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 214, 114, 0.36);
+  background: rgba(44, 28, 10, 0.78);
+  font: inherit;
+  font-size: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.expReqChips .expReqLink:hover {
+  border-color: rgba(255, 214, 114, 0.78);
+  background: rgba(74, 46, 16, 0.9);
+}
+
 /* ===== Sect Level, Daily Quests & Villagers Modal ===== */
 .card.cardSteady.cardSectLevel {
-  width: min(740px, 96vw);
-  height: min(600px, 92dvh);
+  width: min(760px, 95vw);
+  height: min(620px, 92dvh);
   text-align: left;
 }
 .cardHead.sectLvHead {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding-bottom: 8px;
-  margin-bottom: 6px;
+  gap: 8px;
+  padding-bottom: 9px;
+  margin-bottom: 8px;
 }
 .sectLvHeadTop {
   display: flex;
@@ -18449,15 +18585,15 @@ canvas {
   flex: 1 1 auto;
 }
 .sectLvBadgeIcon {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
   border: 1.5px solid rgba(255, 214, 114, 0.65);
-  background: radial-gradient(circle at 35% 30%, rgba(255, 214, 114, 0.22), rgba(20, 11, 4, 0.92));
+  background: radial-gradient(circle at 35% 30%, rgba(255, 214, 114, 0.18), rgba(18, 11, 5, 0.94));
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 22px;
+  font-size: 21px;
   flex-shrink: 0;
 }
 .sectLvTitleBlock {
@@ -18465,12 +18601,12 @@ canvas {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 .sectLvTitleRow {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   flex-wrap: wrap;
 }
 .sectLvTitleRow h2 {
@@ -18481,19 +18617,15 @@ canvas {
 .sectLvNumTag {
   padding: 1px 7px;
   border-radius: 6px;
-  background: rgba(255, 210, 88, 0.2);
-  border: 1px solid rgba(255, 210, 88, 0.55);
+  background: rgba(255, 210, 88, 0.16);
+  border: 1px solid rgba(255, 210, 88, 0.45);
   color: #ffe28a;
   font-size: 11.5px;
   font-weight: 800;
 }
 .sectTitleChip {
-  padding: 1px 8px;
-  border-radius: 6px;
-  border: 1px solid currentColor;
-  background: rgba(16, 9, 3, 0.72);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 12.5px;
+  font-weight: 800;
 }
 .sectLvExpRow {
   display: flex;
@@ -18503,38 +18635,37 @@ canvas {
 .sectLvExpBar {
   flex: 1 1 auto;
   min-width: 90px;
-  height: 7px;
+  height: 6px;
 }
 .sectLvExpTxt {
   font-size: 10.5px;
   font-weight: 700;
-  color: #e9d6ad;
+  color: #e4d2aa;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.sectLvBuffRow {
+.sectLvStatsStrip {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 6px 12px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: rgba(16, 10, 4, 0.68);
+  border: 1px solid rgba(212, 166, 74, 0.22);
+  font-size: 11px;
+  color: #d9c59d;
 }
-.sectLvBuffChip {
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: rgba(18, 10, 4, 0.72);
-  border: 1px solid rgba(212, 166, 74, 0.3);
-  font-size: 10.2px;
-  font-weight: 700;
-  color: #f6e7c5;
-}
-.sectLvBuffChip.isVillager {
-  border-color: rgba(126, 232, 168, 0.45);
-  color: #a9f4c4;
+.sectLvStatsStrip b {
+  color: #fff2ce;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 .sectLvTabs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+  gap: 5px;
 }
 .sectLvTabs button {
   position: relative;
@@ -18542,22 +18673,26 @@ canvas {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 5px;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 11.5px;
   line-height: 1;
-  padding: 0 4px;
+  padding: 0 6px;
 }
 .sectStoryChapters {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 5px;
-  margin-bottom: 8px;
+  overflow-x: auto;
+  padding-bottom: 3px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(218, 178, 98, 0.35) transparent;
 }
 .sectStoryChBtn {
-  padding: 4px 9px;
+  flex: 0 0 auto;
+  padding: 4px 10px;
   border-radius: 7px;
-  border: 1px solid rgba(212, 166, 74, 0.34);
+  border: 1px solid rgba(212, 166, 74, 0.32);
   background: rgba(24, 14, 5, 0.72);
   color: #e6d1a4;
   font: inherit;
@@ -18595,7 +18730,7 @@ canvas {
 }
 .cardBody.sectLvBody {
   overflow-y: auto;
-  padding-right: 2px;
+  padding-right: 3px;
 }
 .sectLvListWrap {
   display: flex;
@@ -18605,233 +18740,304 @@ canvas {
 .sectPeriodBar {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 5px;
 }
-.sectPeriodBtn {
+.sectSubBar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.sectSubMetaLine {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 6px 6px;
-  border-radius: 9px;
-  border: 1px solid rgba(212, 166, 74, 0.3);
-  background: rgba(20, 11, 4, 0.68);
-  color: #dcc69b;
-  font: inherit;
-  cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 3px 4px;
+  border-bottom: 1px solid rgba(218, 178, 98, 0.14);
+  font-size: 10.8px;
+  color: #cbb891;
 }
-.sectPeriodBtn:hover {
-  border-color: rgba(255, 214, 108, 0.65);
-  color: #fff6dc;
+.sectSubMetaLine b {
+  color: #ffe69d;
 }
-.sectPeriodBtn.on {
-  border-color: #ffd876;
-  background: linear-gradient(180deg, rgba(140, 92, 28, 0.72) 0%, rgba(74, 46, 14, 0.86) 100%);
-  color: #fff8e2;
-}
-.sectPeriodBtnTop {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  font-size: 11.4px;
-  font-weight: 800;
-  white-space: nowrap;
-}
-.sectPeriodBtnSub {
-  font-size: 9.6px;
-  font-weight: 700;
-  color: #ffe08a;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.sectDailyBanner {
+.sectChestCard {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 9px 11px;
+  padding: 8px 11px;
   border-radius: 10px;
-  border: 1.5px solid rgba(255, 214, 106, 0.48);
-  background: linear-gradient(180deg, rgba(84, 52, 18, 0.72) 0%, rgba(42, 24, 9, 0.84) 100%);
+  border: 1px solid rgba(255, 214, 106, 0.44);
+  background: linear-gradient(180deg, rgba(78, 49, 17, 0.66) 0%, rgba(36, 22, 8, 0.84) 100%);
 }
-.sectDailyBanner.isPeriod-weekly {
-  border-color: rgba(124, 214, 255, 0.48);
-  background: linear-gradient(180deg, rgba(24, 58, 86, 0.66) 0%, rgba(18, 30, 44, 0.84) 100%);
+.sectChestCard.isPeriod-weekly {
+  border-color: rgba(124, 214, 255, 0.42);
+  background: linear-gradient(180deg, rgba(24, 56, 82, 0.62) 0%, rgba(16, 28, 42, 0.84) 100%);
 }
-.sectDailyBanner.isPeriod-monthly {
-  border-color: rgba(232, 168, 255, 0.5);
-  background: linear-gradient(180deg, rgba(70, 32, 86, 0.66) 0%, rgba(34, 16, 44, 0.84) 100%);
+.sectChestCard.isPeriod-monthly {
+  border-color: rgba(232, 168, 255, 0.44);
+  background: linear-gradient(180deg, rgba(66, 30, 82, 0.62) 0%, rgba(32, 15, 42, 0.84) 100%);
 }
-.sectDailyBannerInfo {
+.sectChestMain {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
   flex: 1 1 auto;
 }
-.sectDailyBannerTitle {
+.sectChestTitleRow {
   display: flex;
   align-items: center;
   gap: 7px;
   flex-wrap: wrap;
-  font-size: 12.5px;
-  font-weight: 800;
-  color: #ffe89e;
+  font-size: 12.2px;
+  color: #ffeaab;
 }
 .sectDiffTag {
   padding: 1px 6px;
   border-radius: 5px;
-  background: rgba(14, 8, 3, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  font-size: 10px;
+  background: rgba(12, 8, 4, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 9.8px;
   font-weight: 700;
 }
-.sectDailyBannerSub {
+.sectCountdownWrap {
   font-size: 10.5px;
-  color: #dfcba3;
+  color: #cbb890;
 }
 .sectCountdownNum {
   color: #ffe89e;
   font-variant-numeric: tabular-nums;
 }
-.sectQuestStack {
+.sectChestBtn {
+  flex-shrink: 0;
+  min-width: 70px;
+}
+.sectInlineRewards {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 9px;
+  font-size: 10.6px;
+  font-weight: 700;
+  color: #f3e4c3;
+  font-variant-numeric: tabular-nums;
+}
+.sectInlineRewards.isCompact {
+  gap: 3px 7px;
+  font-size: 10px;
+  flex-shrink: 0;
+}
+.sectInlineRewards .isTicket {
+  color: #ffe588;
+}
+.sectInlineRewards .isExp {
+  color: #9be7ff;
+}
+.sectInlineRewards .isSpecial {
+  color: #ffd57e;
+}
+.sectGroupBlock {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-.sectQuestCard {
+.sectQuestStack {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.sectQuestRow {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 8px 10px;
+  padding: 7px 10px;
   border-radius: 9px;
-  border: 1px solid rgba(212, 166, 74, 0.28);
-  background: rgba(20, 11, 4, 0.72);
+  border: 1px solid rgba(212, 166, 74, 0.22);
+  background: var(--ui-bg-surface);
+  transition: border-color 0.14s ease, background 0.14s ease;
 }
-.sectQuestCard.isReady {
+.sectQuestRow.isReady {
   border-color: rgba(126, 232, 168, 0.65);
   background: rgba(24, 52, 34, 0.56);
 }
-.sectQuestCard.isDone {
-  opacity: 0.72;
+.sectQuestRow.isDone {
+  opacity: 0.64;
 }
 .sectQuestIcon {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: 8px;
-  background: rgba(54, 34, 14, 0.82);
-  border: 1px solid rgba(212, 166, 74, 0.35);
+  background: rgba(48, 32, 15, 0.85);
+  border: 1px solid rgba(212, 166, 74, 0.28);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 17px;
+  font-size: 16px;
   flex-shrink: 0;
 }
 .sectQuestMain {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
   flex: 1 1 auto;
 }
 .sectQuestHead {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 12px;
-  color: #fff3d2;
+  color: #fff4d6;
 }
-.sectQuestDiff {
+.sectQuestTitlePair {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.sectQuestStep {
   font-size: 9.8px;
   font-weight: 700;
   color: #d7c39a;
   padding: 1px 5px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.08);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.07);
 }
 .sectQuestDesc {
-  font-size: 10.5px;
-  color: #d9c59d;
+  font-size: 10.4px;
+  color: #d6c39d;
 }
-.sectQuestProgRow {
+.sectQuestFootRow {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
+  margin-top: 2px;
 }
 .sectQuestBar {
   flex: 1 1 auto;
+  min-width: 54px;
   height: 5px;
 }
 .sectQuestCount {
-  font-size: 10px;
+  font-size: 10.4px;
   font-weight: 700;
   color: #ffe28a;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 .sectQuestAct {
   flex-shrink: 0;
 }
-.sectRewardChips {
+.sectQuestAct .btn.sm {
+  min-width: 54px;
+}
+.sectSubPill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 31px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(212, 166, 74, 0.25);
+  background: rgba(20, 13, 6, 0.72);
+  color: #d8c398;
+  font: inherit;
+  font-size: 11.2px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+.sectSubPill:hover {
+  border-color: rgba(255, 214, 108, 0.55);
+  color: #fff6dc;
+}
+.sectSubPill.on {
+  border-color: #ffd876;
+  background: linear-gradient(180deg, rgba(132, 88, 26, 0.78) 0%, rgba(68, 42, 13, 0.9) 100%);
+  color: #fff8e2;
+}
+.sectNextGoalCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 214, 114, 0.38);
+  background: linear-gradient(180deg, rgba(64, 42, 16, 0.65) 0%, rgba(28, 18, 7, 0.82) 100%);
+}
+.sectNextGoalLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sectNextGoalKicker {
+  font-size: 10px;
+  font-weight: 700;
+  color: #cbb689;
+  font-variant-numeric: tabular-nums;
+}
+.sectNextGoalTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.2px;
+  font-weight: 800;
+}
+.sectNextGoalTitle b {
+  color: #ffe38f;
+}
+.sectNextGoalUnlocks {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 1px;
-}
-.sectRewardChips > span {
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(212, 166, 74, 0.25);
-  font-size: 10px;
+  gap: 4px;
+  font-size: 10.2px;
   font-weight: 700;
-  color: #f6e7c5;
 }
-.sectRewardChips > span.isExp {
-  border-color: rgba(130, 224, 255, 0.45);
-  color: #9be7ff;
+.sectNextGoalUnlocks > span {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(16, 10, 4, 0.72);
+  border: 1px solid rgba(212, 166, 74, 0.28);
+  color: #f4e4c2;
 }
-.sectRewardChips > span.isVillager {
-  border-color: rgba(126, 232, 168, 0.65);
-  background: rgba(34, 96, 58, 0.45);
-  color: #b8ffd2;
+.sectNextGoalUnlocks > span.isSpecial {
+  border-color: rgba(255, 214, 102, 0.55);
+  color: #ffe79a;
 }
-.sectRewardChips > span.isSpecial {
-  border-color: rgba(255, 210, 96, 0.65);
-  color: #ffe694;
-}
-.sectRewardChips > span.isTicket {
-  border-color: rgba(255, 214, 102, 0.78);
-  background: rgba(126, 78, 18, 0.52);
-  color: #ffe99e;
-  font-variant-numeric: tabular-nums;
+.sectNextGoalUnlocks > span.isVillager {
+  border-color: rgba(126, 232, 168, 0.55);
+  color: #b4ffd0;
 }
 .sectEmptyHint {
-  padding: 10px;
-  border-radius: 8px;
-  background: rgba(16, 9, 3, 0.6);
-  border: 1px dashed rgba(212, 166, 74, 0.35);
-  font-size: 11px;
+  padding: 14px 12px;
+  border-radius: 10px;
+  background: rgba(18, 12, 5, 0.65);
+  border: 1px dashed rgba(212, 166, 74, 0.34);
+  font-size: 11.5px;
   color: #e6d2aa;
   text-align: center;
 }
 .sectVillagerGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 6px;
 }
 .sectVillagerCard {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 7px 9px;
-  border-radius: 8px;
-  border: 1px solid rgba(126, 232, 168, 0.35);
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(126, 232, 168, 0.34);
   background: rgba(18, 28, 18, 0.62);
 }
 .sectVillagerCard.isTired {
@@ -18845,7 +19051,7 @@ canvas {
   gap: 6px;
 }
 .sectVillagerName {
-  font-size: 11.5px;
+  font-size: 11.6px;
   font-weight: 800;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -18863,11 +19069,10 @@ canvas {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 1px;
 }
 .sectVillagerStamBar {
   flex: 1 1 auto;
-  height: 6px;
+  height: 5px;
   min-width: 0;
 }
 .sectVillagerStamFill {
@@ -18885,20 +19090,26 @@ canvas {
 .sectVillagerCard.isTired .sectVillagerStamTxt {
   color: #ffd98e;
 }
-.sectVillagerStats {
+.sectVillagerFoot {
   display: flex;
   align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-  font-size: 9.5px;
-  color: #b7d6bf;
+  justify-content: space-between;
+  gap: 6px;
 }
 .sectVillagerAct {
-  font-size: 10px;
+  font-size: 9.8px;
   color: #e8dab8;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
+}
+.sectVillagerSpd {
+  font-size: 9.4px;
+  font-weight: 700;
+  color: #9ed4ad;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .sectRoadmapStack {
   display: flex;
@@ -18908,15 +19119,15 @@ canvas {
 .sectRoadRow {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 9px;
-  border-radius: 8px;
-  border: 1px solid rgba(212, 166, 74, 0.24);
-  background: rgba(20, 11, 4, 0.68);
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(212, 166, 74, 0.22);
+  background: var(--ui-bg-surface);
 }
 .sectRoadRow.isCurrent {
   border-color: #ffd26a;
-  background: rgba(74, 48, 16, 0.72);
+  background: rgba(74, 48, 16, 0.68);
 }
 .sectRoadRow.isReady {
   border-color: rgba(126, 232, 168, 0.72);
@@ -18928,34 +19139,86 @@ canvas {
 .sectRoadLv {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  min-width: 96px;
+  gap: 1px;
+  min-width: 110px;
   flex-shrink: 0;
 }
-.sectRoadLv b {
-  font-size: 12px;
+.sectRoadLvLine {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.sectRoadLvNum {
+  font-size: 11.8px;
+  font-weight: 800;
   color: #ffe28a;
+  font-variant-numeric: tabular-nums;
+}
+.sectRoadHereTag {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(255, 214, 102, 0.22);
+  border: 1px solid rgba(255, 214, 102, 0.55);
+  color: #ffe79a;
+  font-size: 9px;
+  font-weight: 800;
 }
 .sectRoadTitle {
-  font-size: 10.5px;
+  font-size: 10.6px;
   font-weight: 700;
 }
 .sectRoadRewards {
   flex: 1 1 auto;
   min-width: 0;
 }
+.sectRoadInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sectRoadUnlocks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 700;
+}
+.sectRoadUnlocks > span {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 210, 96, 0.45);
+  color: #ffe694;
+}
+.sectRoadUnlocks > span.isVillager {
+  border-color: rgba(126, 232, 168, 0.55);
+  background: rgba(30, 82, 48, 0.42);
+  color: #b8ffd2;
+}
+.sectRoadResLine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 9px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #decba2;
+  font-variant-numeric: tabular-nums;
+}
 .sectRoadStart {
-  font-size: 10.5px;
+  font-size: 10.6px;
   color: #cbb68c;
 }
 .sectRoadAct {
   flex-shrink: 0;
 }
 .sectRoadState {
-  font-size: 10.5px;
+  font-size: 10.2px;
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 6px;
+  white-space: nowrap;
 }
 .sectRoadState.isDone {
   color: #9ff2af;
@@ -18984,17 +19247,33 @@ canvas {
     max-width: 56px;
     font-size: 10px;
   }
+  .bldSectLvBtn {
+    height: 26px;
+    padding: 0 7px;
+    font-size: 10.2px;
+  }
   .sectLvTabs button {
     height: 30px;
-    font-size: 10.2px;
-    padding: 0 2px;
+    font-size: 10.4px;
+    padding: 0 3px;
   }
-  .sectDailyBanner {
+  .sectLvStatsStrip {
+    gap: 4px 8px;
+    font-size: 10px;
+    padding: 5px 8px;
+  }
+  .sectChestCard {
     flex-direction: column;
     align-items: stretch;
   }
+  .sectQuestFootRow {
+    flex-wrap: wrap;
+  }
   .sectRoadRow {
     flex-wrap: wrap;
+  }
+  .sectRoadLv {
+    min-width: 88px;
   }
 }
 

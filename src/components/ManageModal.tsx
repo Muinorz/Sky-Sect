@@ -895,9 +895,8 @@ export function ManageModal({
           )}
         </div>
 
-        <div className="cardFoot">
-
-          {tab === 3 && allBossDown && (
+        {tab === 3 && allBossDown && (
+          <div className="cardFoot">
             <button
               type="button"
               className="btn sm"
@@ -908,12 +907,8 @@ export function ManageModal({
             >
               🌐 จุติโลกอสูร +{wt + 1}
             </button>
-          )}
-
-          <button type="button" className="btn sec sm" onClick={onClose}>
-            ปิด
-          </button>
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

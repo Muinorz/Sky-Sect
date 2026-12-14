@@ -15,7 +15,6 @@ import {
 } from './components/PWAInstallButton';
 import { CharacterPortrait } from './components/SectArtwork';
 import { SectLevelModal, type SectLevelTab } from './components/SectLevelModal';
-import { TowerModal } from './components/TowerModal';
 import { CP, fmtMonsterRespawn, RECRUIT_COIN_COST, RSB } from './game/constants';
 import {
   SkySectEngine,
@@ -24,7 +23,6 @@ import {
   type CombatHudRow,
   type HudSnapshot,
 } from './game/engine';
-import { getTowerFloorConfig } from './game/tower';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import type { LineageAwakenEvent } from './types/game';
 
@@ -40,8 +38,7 @@ type ActiveModal =
   | { type: 'master' }
   | { type: 'buildings' }
   | { type: 'manage'; initialTab?: number }
-  | { type: 'sectLevel'; initialTab?: SectLevelTab }
-  | { type: 'tower' }
+  | { type: 'sectLevel'; initialTab?: SectLevelTab; initialLevelsView?: 'roadmap' | 'villagers' }
   | { type: 'settings' }
   | { type: 'howToPlay' }
   | { type: 'victory' };
@@ -248,7 +245,6 @@ export default function App() {
   const toastTimersRef = useRef<Map<number, number>>(new Map());
   const toastSeqRef = useRef(1);
   const lastFsAttemptRef = useRef(0);
-  const prevTowerPhaseRef = useRef<HudSnapshot['towerPhase']>('idle');
   const prevLandscapeBlockedRef = useRef(false);
 
   const dismissToast = (id: number) => {
@@ -387,7 +383,7 @@ export default function App() {
           if (actor.kind === 'disciple') {
             setModal({ type: 'roster', category: 'all', focusVsIdx: actor.vsIdx });
           } else if (actor.kind === 'villager') {
-            setModal({ type: 'sectLevel', initialTab: 'levels' });
+            setModal({ type: 'sectLevel', initialTab: 'levels', initialLevelsView: 'villagers' });
           } else {
             setModal({ type: 'master' });
           }
@@ -395,8 +391,11 @@ export default function App() {
         onLineageAwakened: (evt) => {
           setLineageQueue((prev) => [...prev, evt]);
         },
-        onOpenTower: () => {
-          setModal({ type: 'tower' });
+        onOpenSectLevel: (tab) => {
+          setModal({ type: 'sectLevel', initialTab: tab ?? 'levels' });
+        },
+        onOpenBuildings: () => {
+          setModal({ type: 'buildings' });
         },
       });
       engineRef.current = eng;
@@ -494,24 +493,6 @@ export default function App() {
     return () => window.removeEventListener('pointerdown', handleOutside);
   }, [followSkillKey]);
 
-  const curTowerPhase = hud?.towerPhase ?? 'idle';
-  const curTowerAuto = !!hud?.towerAutoClimb;
-  const curTowerEndReason = hud?.towerEndReason;
-  useEffect(() => {
-    const prev = prevTowerPhaseRef.current;
-    prevTowerPhaseRef.current = curTowerPhase;
-    if (!isRunning || homeVisible || modal) return;
-    if (
-      (prev === 'entering' || prev === 'fighting' || prev === 'clear_wait' || prev === 'blessing') &&
-      curTowerPhase === 'summary' &&
-      curTowerEndReason === 'retreat'
-    ) {
-      setModal({ type: 'tower' });
-    } else if ((prev === 'fighting' || prev === 'clear_wait') && curTowerPhase === 'blessing' && !curTowerAuto) {
-      setModal({ type: 'tower' });
-    }
-  }, [curTowerPhase, curTowerAuto, curTowerEndReason, isRunning, homeVisible, modal]);
-
   const forceRefresh = () => setUiTick((t) => t + 1);
 
   const closeModal = (resume = true) => {
@@ -544,7 +525,6 @@ export default function App() {
 
   const sortedCombatRows = hud?.combatRows ? sortCombatHudRows(hud.combatRows, combatSort) : [];
 
-  const recruitQueue = engine?.sect.q ?? 0;
   const pillReadyCount = engine
     ? engine.sect
         .el_()
@@ -556,7 +536,7 @@ export default function App() {
             engine.gems >= engine.sect.pc(v.sx)
         ).length
     : 0;
-  const rosterBadgeCount = recruitQueue + pillReadyCount;
+  const rosterBadgeCount = pillReadyCount;
   const bossZone = engine && hud ? engine.sect.IS[hud.zoneIdx] : null;
   const bossEntry = engine && hud ? engine.sect.bossHP[hud.zoneIdx]?.[0] : null;
   const bossMax = bossZone && engine && hud ? bossZone.hp * engine.sect.st.m[hud.zoneIdx] : 1;
@@ -1086,15 +1066,8 @@ export default function App() {
             </div>
 
             <div className="subHudCenter">
-              {hud.viewIsl === 2 && hud.towerActive && !modal && engine && (() => {
+              {hud.viewIsl === 2 && !modal && engine && (() => {
                 const twRun = engine.sect.towerRun;
-                const floorCfg = getTowerFloorConfig(twRun.currentFloor);
-                const timeLeft = Math.max(0, twRun.floorDuration - twRun.floorElapsed);
-                const timePct = Math.max(
-                  0,
-                  Math.min(100, (timeLeft / Math.max(1, twRun.floorDuration)) * 100)
-                );
-                const partyAlive = twRun.party.filter((p) => !p.ko).length;
                 const enemiesAlive = twRun.enemies.filter((e) => e.hp > 0).length;
                 const partyHpCur = twRun.party.reduce((s, p) => s + Math.max(0, p.hp), 0);
                 const partyHpMax = Math.max(
@@ -1106,7 +1079,7 @@ export default function App() {
                   1,
                   twRun.enemies.reduce((s, e) => s + Math.max(1, e.maxHp), 0)
                 );
-                const partyPct = Math.max(0, Math.min(100, (partyHpCur / partyHpMax) * 100));
+                const partyPct = twRun.party.length > 0 ? Math.max(0, Math.min(100, (partyHpCur / partyHpMax) * 100)) : 0;
                 const enemyPct = Math.max(0, Math.min(100, (enemyHpCur / enemyHpMax) * 100));
 
                 return (
@@ -1114,40 +1087,21 @@ export default function App() {
                     <div className="tlhHead">
                       <div className="tlhTitle">
                         <span>🏝️ เกาะนิรันดร์</span>
-                        <b>ด่าน {twRun.currentFloor}</b>
-                        <span className="tlhRealm" style={{ color: floorCfg.realm.color }}>
-                          {floorCfg.realm.icon} {floorCfg.realm.name}
-                        </span>
                       </div>
-                      <span className={`tlhTime${twRun.phase === 'fighting' && timeLeft <= 7 ? ' isLow' : ''}`}>
-                        {twRun.phase === 'entering'
-                          ? '🌀 รวมพลเข้าลาน...'
-                          : twRun.phase === 'clear_wait'
-                          ? `🧘 พัก ${twRun.clearWaitTimer.toFixed(1)}วิ`
-                          : `⏱ ${timeLeft.toFixed(1)}วิ`}
+                      <span className="tlhTime">
+                        {hud.towerFighterCount > 0
+                          ? `⚔️ กำลังสู้ ${hud.towerFighterCount}/5`
+                          : hud.towerAutoClimb
+                          ? '⏳ รอศิษย์ว่าง'
+                          : '⏸️ พักลาน'}
                       </span>
-                    </div>
-
-                    <div className="tlhTimerTrack">
-                      <div
-                        className={`tlhTimerFill${twRun.phase === 'fighting' && timeLeft <= 7 ? ' isLow' : ''}`}
-                        style={{
-                          width: `${
-                            twRun.phase === 'entering'
-                              ? 100
-                              : twRun.phase === 'clear_wait'
-                              ? Math.max(0, Math.min(100, (twRun.clearWaitTimer / 3) * 100))
-                              : timePct
-                          }%`,
-                        }}
-                      />
                     </div>
 
                     <div className="tlhBars">
                       <div className="tlhBarCol">
                         <div className="tlhBarMeta">
-                          <span>⚔️ ศิษย์ {partyAlive}/{twRun.party.length}</span>
-                          <span>{Math.round(partyPct)}%</span>
+                          <span>⚔️ ศิษย์ {hud.towerFighterCount}/5</span>
+                          <span>{twRun.party.length > 0 ? `${Math.round(partyPct)}%` : 'ว่าง'}</span>
                         </div>
                         <div className="tlhTrack">
                           <div className="tlhFill isParty" style={{ width: `${partyPct}%` }} />
@@ -1155,7 +1109,7 @@ export default function App() {
                       </div>
                       <div className="tlhBarCol">
                         <div className="tlhBarMeta">
-                          <span>👹 ศัตรู {enemiesAlive}/{twRun.enemies.length}</span>
+                          <span>👹 อสูร {enemiesAlive}/{twRun.enemies.length}</span>
                           <span>{Math.round(enemyPct)}%</span>
                         </div>
                         <div className="tlhTrack">
@@ -1165,15 +1119,6 @@ export default function App() {
                     </div>
 
                     <div className="tlhActions">
-                      {twRun.phase === 'blessing' && (
-                        <button
-                          type="button"
-                          className="tlhBtn isBlessing"
-                          onClick={() => openModal({ type: 'tower' })}
-                        >
-                          🌟 เลือกพร!
-                        </button>
-                      )}
                       <button
                         type="button"
                         className="tlhBtn"
@@ -1184,113 +1129,18 @@ export default function App() {
                       </button>
                       <button
                         type="button"
-                        className="tlhBtn"
-                        title="จัดกล้องกึ่งกลางลานประลอง"
-                        onClick={() => engine.focusTowerIsland()}
-                      >
-                        🎯 กึ่งกลาง
-                      </button>
-                      <button
-                        type="button"
-                        className="tlhBtn"
-                        title="เปิดดูสถิติดาเมจและรางวัล"
-                        onClick={() => openModal({ type: 'tower' })}
-                      >
-                        📋 ทัพ &amp; รางวัล
-                      </button>
-                      <button
-                        type="button"
-                        className="tlhBtn isRetreat"
-                        title="ถอนทัพและรับของรางวัลที่สะสมไว้"
+                        className={`tlhBtn${hud.towerAutoClimb ? ' isRetreat' : ' isBlessing'}`}
                         onClick={() => {
-                          engine.retreatTowerRun();
+                          engine.setTowerAutoClimb(!hud.towerAutoClimb);
                           forceRefresh();
                         }}
                       >
-                        🏁 ถอน
+                        {hud.towerAutoClimb ? '🏠 เรียกกลับ' : '⚔️ เปิดโดดสู้'}
                       </button>
                     </div>
                   </div>
                 );
               })()}
-
-              {hud.viewIsl === 2 && !hud.towerActive && hud.towerPhase === 'idle' && !modal && engine && (
-                <div id="towerLiveHud" className="pan">
-                  <div className="tlhHead">
-                    <div className="tlhTitle">
-                      <span>🏝️ เกาะนิรันดร์</span>
-                      <b>พร้อมเปิดด่าน {Math.max(1, hud.towerBestFloor + 1)}</b>
-                    </div>
-                  </div>
-                  <div className="tlhActions">
-                    <button
-                      type="button"
-                      className="tlhBtn isBlessing"
-                      onClick={() => {
-                        engine.startTowerRun(Math.max(1, hud.towerBestFloor + 1));
-                        forceRefresh();
-                      }}
-                    >
-                      ⚔️ รวมทัพท้าด่าน
-                    </button>
-                    <button
-                      type="button"
-                      className="tlhBtn"
-                      onClick={() => openModal({ type: 'tower' })}
-                    >
-                      📋 จัดทัพ
-                    </button>
-                    <button
-                      type="button"
-                      className="tlhBtn"
-                      onClick={() => engine.setViewIsland(0)}
-                    >
-                      ⛩️ สำนัก
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {hud.viewIsl === 2 && !hud.towerActive && hud.towerPhase === 'summary' && hud.towerEndReason !== 'retreat' && !modal && engine && (
-                <div id="towerLiveHud" className="pan">
-                  <div className="tlhHead">
-                    <div className="tlhTitle">
-                      <span>🏝️ เกาะนิรันดร์</span>
-                      <b>
-                        {hud.towerEndReason === 'defeat'
-                          ? 'ทัพพ่ายแพ้ · ศิษย์กลับสำนักพักฟื้น'
-                          : 'กำลังรวมทัพเข้าท้าด่านใหม่อัตโนมัติ...'}
-                      </b>
-                    </div>
-                  </div>
-                  <div className="tlhActions">
-                    <button
-                      type="button"
-                      className="tlhBtn isBlessing"
-                      onClick={() => {
-                        engine.startTowerRun(Math.max(1, hud.towerBestFloor + 1));
-                        forceRefresh();
-                      }}
-                    >
-                      ⚔️ ลุยด่านใหม่
-                    </button>
-                    <button
-                      type="button"
-                      className="tlhBtn"
-                      onClick={() => engine.setViewIsland(0)}
-                    >
-                      ⛩️ สำนัก
-                    </button>
-                    <button
-                      type="button"
-                      className="tlhBtn"
-                      onClick={() => openModal({ type: 'tower' })}
-                    >
-                      📋 ดูผล &amp; จัดทัพ
-                    </button>
-                  </div>
-                </div>
-              )}
 
               {hud.viewIsl === 1 && bossZone && bossEntry && (
                 <div id="bh" className={hud.zoneLocked ? 'isLocked' : ''}>
@@ -1813,16 +1663,13 @@ export default function App() {
               <button
                 type="button"
                 className={`viewSwitchBtn isArena${hud.viewIsl === 2 ? ' isCurrent' : ''}${hud.towerActive ? ' isLive' : ''}`}
-                title="สลับมุมมองไปที่ลานต่อสู้เก่าเกาะนิรันดร์"
+                title="สลับมุมมองไปที่ลานต่อสู้เกาะนิรันดร์"
                 onClick={() => {
                   engine?.focusTowerIsland();
                   forceRefresh();
                 }}
               >
                 🏟️ ลานสู้
-                {hud.towerActive && (
-                  <span className="viewSwitchFloor">ด.{hud.towerCurrentFloor}</span>
-                )}
               </button>
             </div>
           </div>
@@ -1860,7 +1707,7 @@ export default function App() {
                     }}
                   >
                     <span aria-hidden="true">{isFree ? '🎁' : '🌟'}</span>
-                    <span>รับด่วน</span>
+                    <span>รับศิษย์</span>
                     <span className="quickRecruitCost">
                       {isFree ? (hud.qCount > 1 ? `ฟรี ×${hud.qCount}` : 'ฟรี') : `${RECRUIT_COIN_COST}🪙`}
                     </span>
@@ -1932,7 +1779,7 @@ export default function App() {
               onClick={() => openModal({ type: 'roster', category: 'all' })}
             >
               <span className="ic">👥</span>
-              <span>{hud.popE === 0 ? 'รับศิษย์' : 'ศิษย์'}</span>
+              <span>ศิษย์</span>
               <span className="co">
                 {hud.popE}
                 {hud.pendingRecruits > 0 ? `+${hud.pendingRecruits}` : ''}/{hud.eliteCap}
@@ -1955,22 +1802,26 @@ export default function App() {
             <button
               type="button"
               className="bt tower"
-              onClick={() => openModal({ type: 'tower' })}
+              onClick={() => {
+                if (hud.viewIsl === 2) {
+                  engine?.setTowerAutoClimb(!hud.towerAutoClimb);
+                  forceRefresh();
+                } else {
+                  engine?.focusTowerIsland();
+                  forceRefresh();
+                }
+              }}
             >
               <span className="ic">🏝️</span>
               <span>นิรันดร์</span>
               <span className="co">
-                {hud.towerActive
-                  ? `ด.${hud.towerCurrentFloor}`
-                  : hud.towerBestFloor > 0
-                  ? `สูงสุด ${hud.towerBestFloor}`
-                  : 'ด.1'}
+                {hud.towerAutoClimb
+                  ? hud.towerFighterCount > 0
+                    ? `⚔️ ${hud.towerFighterCount} คน`
+                    : 'เปิดสู้'
+                  : 'พักลาน'}
               </span>
-              {hud.towerPhase === 'blessing' ? (
-                <span className="bdg">🌟</span>
-              ) : hud.towerActive ? (
-                <span className="bdg">⚔️</span>
-              ) : null}
+              {hud.towerActive && <span className="bdg">⚔️</span>}
             </button>
 
             <button
@@ -2036,7 +1887,7 @@ export default function App() {
                 <div className="howToItem">
                   <div className="howToTitle">4. หมู่เกาะอสูร &amp; เกาะนิรันดร์</div>
                   <p className="howToText">
-                    ปราบบอสเพื่อเปิดเกาะใหม่ และจัดทัพ 5 ศิษย์ขึ้นประลองเกาะนิรันดร์รับบารมีถาวร
+                    ปราบบอสเปิดหมู่เกาะอสูร ส่วนเกาะนิรันดร์ศิษย์ที่ว่างจะกระโดดข้ามไปสู้ได้ตลอดเวลาเพื่อรับรางวัลและบารมีถาวร
                   </p>
                 </div>
               </div>
@@ -2098,7 +1949,6 @@ export default function App() {
         <MasterDetailModal
           engine={engine}
           eraText={hud.eraText}
-          onOpenSkins={() => setModal({ type: 'roster', initialTab: 'skins' })}
           onClose={() => closeModal(false)}
         />
       )}
@@ -2106,6 +1956,13 @@ export default function App() {
       {engine && modal?.type === 'buildings' && (
         <BuildingsModal
           engine={engine}
+          onOpenSectLevel={(tab) =>
+            setModal({
+              type: 'sectLevel',
+              initialTab: tab ?? 'levels',
+              initialLevelsView: 'roadmap',
+            })
+          }
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
         />
@@ -2125,19 +1982,9 @@ export default function App() {
         <SectLevelModal
           engine={engine}
           initialTab={modal.initialTab ?? 'daily'}
+          initialLevelsView={modal.initialLevelsView ?? 'roadmap'}
           unreadStoryCount={hud?.unreadStoryCount ?? 0}
           onClose={() => closeModal(false)}
-          onRefresh={forceRefresh}
-        />
-      )}
-
-      {engine && modal?.type === 'tower' && (
-        <TowerModal
-          engine={engine}
-          onClose={() => {
-            engine.setTowerManualHold(false);
-            closeModal(false);
-          }}
           onRefresh={forceRefresh}
         />
       )}

@@ -76,15 +76,13 @@ import {
   type MonsterIslandHandle,
 } from './models/islands';
 import {
-  createEmptyBlessings,
+  createEternalEnemy,
   defaultTowerState,
-  getTowerCheckpoints,
-  getTowerFloorConfig,
+  getEternalEnemyRewards,
   getTowerSectBonus,
-  pickTowerBlessingChoices,
-  TOWER_BLESSINGS,
   TOWER_MAX_SQUAD,
   type TowerCombatLogEntry,
+  type TowerEnemyRuntime,
   type TowerPartyMember,
   type TowerRunState,
 } from './tower';
@@ -129,7 +127,6 @@ import type {
   BuildingEntry,
   DiscipleData,
   DiscipleQuestKind,
-  EndlessTowerBlessingId,
   EndlessTowerState,
   EquipAwakenResult,
   EquippedSlotVisual,
@@ -220,6 +217,7 @@ export interface SectCallbacks {
   sfxLvl: () => void;
   sfx: (key: SfxKey, wx?: number, wz?: number, opts?: SfxOptions) => void;
   onLineageAwakened?: (evt: LineageAwakenEvent) => void;
+  isTowerCloseVisible: () => boolean;
 }
 
 export class SectSystem {
@@ -238,31 +236,8 @@ export class SectSystem {
   public towerPagoda: EternalArenaIslandHandle;
   public towerRun: TowerRunState;
   private towerLogSeq = 1;
-  private towerAutoDelay = 0.6;
-  public towerManualHold = false;
-  private towerEntry: {
-    stage: 'gather' | 'jump';
-    t: number;
-    du: number;
-    rallyX: number;
-    rallyZ: number;
-    targetX: number;
-    targetZ: number;
-    ryaw: number;
-    slots: {
-      vsIdx: number;
-      gx: number;
-      gz: number;
-      sx?: number;
-      sy?: number;
-      sz?: number;
-      tx: number;
-      tz: number;
-      tookOff?: boolean;
-      landed?: boolean;
-      pz?: number[];
-    }[];
-  } | null = null;
+  private towerSpawnSeq = 1;
+  private towerAutoJoinCd = 0.8;
   public towerArenaParties: {
     vsIdx: number;
     baseX: number;
@@ -311,6 +286,7 @@ export class SectSystem {
   }[] = [];
   public towerArenaEnemies: {
     id: string;
+    slotIdx: number;
     mesh: THREE.Group;
     isBoss: boolean;
     isElite: boolean;
@@ -329,6 +305,7 @@ export class SectSystem {
     hurtT: number;
     baseScale: number;
     hop: number;
+    patrolWait: number;
   }[] = [];
 
   public v: 0 | 1 | 2 = 0; // 0 = Sky Sect, 1 = Monster Island, 2 = Eternal Arena Island
@@ -525,12 +502,12 @@ export class SectSystem {
       buildSum: this.world.bl.reduce((sum, b) => sum + (FN(b.t) ? b.l || 0 : 0), 0),
       towerClears: this.st.tower?.totalClears || 0,
     });
-    this.towerRun = this.createIdleTowerRun();
-
     this.mgHandle = createMonsterArchipelago(scene);
     this.MG = this.mgHandle.group;
     this.towerPagoda = createEternalArenaIsland(scene);
     this.towerPagoda.group.visible = false;
+    this.towerRun = this.createIdleTowerRun();
+    this.ensureTowerWaveInitialized();
     this.ensureFrontierZones();
 
     // Sect Hall + Master
@@ -730,14 +707,15 @@ export class SectSystem {
     this.ceremonyActiveV = null;
     this.world.ceremonyZone = null;
     this.hideCeremonyFx();
-    this.towerEntry = null;
     this.clearTowerArenaVisuals();
     this.towerRun = this.createIdleTowerRun();
-    this.towerManualHold = false;
+    this.towerAutoJoinCd = 1.4;
+    this.ensureTowerWaveInitialized();
     for (const v of this.world.vs) {
       this.disposeKr(v);
       v.towerOnSect = false;
       v.towerJumpRet = null;
+      v.towerJumpIn = null;
       v.hold = 0;
       if (v.dg) {
         this.scene.remove(v.dg);
@@ -1085,12 +1063,19 @@ export class SectSystem {
       this.scene.remove(v.dg);
       v.dg = null;
     }
-    if (v.sx && (v.hold || v.sx.st === 'raid')) {
+    if (v.sx && (v.hold || v.sx.st === 'raid' || v.sx.st === 'tower')) {
       const spots = this.getHallFrontSpots();
       v.hold = 0;
       v.raidWarp = null;
       v.retWarp = null;
       v.riftExit = null;
+      v.towerJumpIn = null;
+      v.towerJumpRet = null;
+      v.towerOnSect = false;
+      const pmIdx = this.towerRun.party.findIndex((m) => this.world.vs[m.vsIdx] === v);
+      if (pmIdx >= 0) this.towerRun.party.splice(pmIdx, 1);
+      const pvIdx = this.towerArenaParties.findIndex((p) => this.world.vs[p.vsIdx] === v);
+      if (pvIdx >= 0) this.towerArenaParties.splice(pvIdx, 1);
       this.disposeKr(v);
       v.m.visible = true;
       v.sx.st = 'home';
@@ -2402,6 +2387,7 @@ export class SectSystem {
     let isAtk = false;
 
     if ((v.drop || 0) > 0) activity = 'กำลังลงสู่สำนัก';
+    else if (v.towerJumpIn) activity = '💨 กำลังใช้วิชาตัวเบาโดดไปสู้เกาะนิรันดร์';
     else if (v.towerJumpRet) activity = '💨 กำลังใช้วิชาตัวเบาข้ามเกาะกลับสำนัก';
     else if (v.riftExit) activity = '🌀 กำลังก้าวออกจากรอยแยกมิติ';
     else if (d.ko && typeof d.ko === 'object') {
@@ -2423,22 +2409,8 @@ export class SectSystem {
           : '🌀 กำลังเข้าสู่รอยแยกมิติ';
     } else if (d.st === 'tower') {
       const vsIdx = this.world.vs.indexOf(v);
-      const member = this.towerRun.party.find((m) => m.vsIdx === vsIdx);
       const pv = this.towerArenaParties.find((x) => x.vsIdx === vsIdx);
-      if (v.towerOnSect) {
-        activity =
-          this.towerEntry?.stage === 'jump'
-            ? '💨 กำลังใช้วิชาตัวเบาข้ามสู่เกาะนิรันดร์'
-            : '💨 กำลังรวมพลที่ขอบผาเตรียมข้ามเกาะ';
-      } else if (member?.ko) {
-        activity = '😵 หมดสติบนลานนิรันดร์';
-      } else if (this.towerRun.phase === 'entering') {
-        activity = '💨 กำลังใช้วิชาตัวเบาข้ามสู่เกาะนิรันดร์';
-      } else if (this.towerRun.phase === 'clear_wait') {
-        activity = '🧘 โคจรลมปราณรอด่านถัดไป';
-      } else if (this.towerRun.phase === 'blessing') {
-        activity = '✨ กำลังโคจรลมปราณรับพรนิรันดร์';
-      } else if (pv && pv.jumpT > 0) {
+      if (pv && pv.jumpT > 0) {
         activity = 'กำลังใช้วิชาตัวเบา';
       } else if (v.atkMove && v.atkMove.t > 0) {
         const tag = v.atkMove.isCharging
@@ -2668,6 +2640,7 @@ export class SectSystem {
     } else if (v.pk) activity = v._mv ? 'เป้าหมาย: เดินไปชมวิวสำนัก' : 'กำลังชมวิวสำนัก';
     let popKey = 'idle';
     if ((v.drop || 0) > 0) popKey = 'drop';
+    else if (v.towerJumpIn) popKey = 'tower_jump_in';
     else if (v.towerJumpRet) popKey = 'tower_jump_ret';
     else if (v.riftExit) popKey = 'rift_exit';
     else if (d.ko && typeof d.ko === 'object') popKey = `ko_${d.ko.ph}`;
@@ -2723,12 +2696,7 @@ export class SectSystem {
     } else if (d.st === 'tower') {
       const vsIdx = this.world.vs.indexOf(v);
       const pv = this.towerArenaParties.find((x) => x.vsIdx === vsIdx);
-      if (v.towerOnSect) popKey = this.towerEntry?.stage === 'jump' ? 'tower_jump' : 'tower_gather';
-      else if (this.towerRun.phase === 'entering') popKey = 'tower_jump';
-      else if (this.towerRun.phase === 'clear_wait') popKey = 'tower_clear_wait';
-      else if (this.towerRun.phase === 'blessing') popKey = 'tower_bless';
-      else if (pv && pv.jumpT > 0) popKey = 'tower_leap';
-      else if (v.av2?.towerWt || v.av2?.wt) popKey = 'tower_med';
+      if (pv && pv.jumpT > 0) popKey = 'tower_leap';
       else popKey = 'tower_fight';
     } else if (d.st === 'heal') popKey = v._mv ? 'heal_go' : 'heal_do';
     else if (v.job) popKey = v._mv ? 'job_go' : 'job_do';
@@ -2780,6 +2748,14 @@ export class SectSystem {
         label: isEntering ? 'เข้าสู่รอยแยกมิติ' : 'เปิดรอยแยกมิติ',
         color: '#88e6ff',
       };
+    } else if (v.towerJumpIn) {
+      const ji = v.towerJumpIn;
+      progress = {
+        pct: Math.round(Math.max(0, Math.min(1, ji.t / Math.max(0.1, ji.du))) * 100),
+        remSec: Math.max(0, ji.du - ji.t),
+        label: 'โดดข้ามสู่เกาะนิรันดร์',
+        color: '#7ce2ff',
+      };
     } else if (v.towerJumpRet) {
       const jr = v.towerJumpRet;
       const total = jr.delay + jr.du;
@@ -2787,31 +2763,6 @@ export class SectSystem {
         pct: Math.round(Math.max(0, Math.min(1, jr.t / Math.max(0.1, total))) * 100),
         remSec: Math.max(0, total - jr.t),
         label: 'กระโดดข้ามเกาะกลับสำนัก',
-        color: '#7ce2ff',
-      };
-    } else if (d.st === 'tower' && this.towerRun.phase === 'entering' && this.towerEntry) {
-      const ent = this.towerEntry;
-      if (ent.stage === 'gather') {
-        progress = {
-          pct: Math.round(Math.max(0, Math.min(1, ent.t / Math.max(0.1, ent.du))) * 100),
-          remSec: Math.max(0, ent.du - ent.t),
-          label: 'รวมกลุ่มริมผาสำนัก',
-          color: '#88e6ff',
-        };
-      } else {
-        progress = {
-          pct: Math.round(Math.max(0, Math.min(1, ent.t / Math.max(0.1, ent.du))) * 100),
-          remSec: Math.max(0, ent.du - ent.t),
-          label: 'กระโดดข้ามสู่เกาะนิรันดร์',
-          color: '#7ce2ff',
-        };
-      }
-    } else if (d.st === 'tower' && this.towerRun.phase === 'clear_wait') {
-      const rem = Math.max(0, this.towerRun.clearWaitTimer);
-      progress = {
-        pct: Math.round(Math.max(0, Math.min(1, (3.0 - rem) / 3.0)) * 100),
-        remSec: rem,
-        label: 'รอด่านถัดไป',
         color: '#7ce2ff',
       };
     } else if (d.ceremony && d.ceremony.phase === 'ritual') {
@@ -3899,8 +3850,8 @@ export class SectSystem {
       }
     }
 
-    if (this.towerRun.phase === 'fighting' || this.towerRun.phase === 'blessing') {
-      const statMul = this.getTowerBonus().statMul;
+    if (this.towerRun.party.length > 0) {
+      const statMul = this.getTowerBonus().statMul * this.getSectLevelBuffs().combatMul;
       for (const p of this.towerRun.party) {
         if (p.ln !== ln) continue;
         const d = this.world.vs[p.vsIdx]?.sx;
@@ -3913,8 +3864,8 @@ export class SectSystem {
           p.hp = Math.min(newMax, Math.max(1, Math.round(ratio * newMax)));
         }
         p.maxHp = newMax;
-        p.atk = s[1];
-        p.def = s[2];
+        p.atk = s[1] * this.getSectLevelBuffs().combatMul;
+        p.def = s[2] * this.getSectLevelBuffs().combatMul;
         p.spd = s[3];
         p.qi = s[4];
         p.mech = s[5];
@@ -8956,6 +8907,7 @@ export class SectSystem {
     if (s_) setTimeout(() => this.scene.remove(s_), 2500);
     c.towerOnSect = false;
     c.towerJumpRet = null;
+    c.towerJumpIn = null;
     this.disposeKr(c);
     c.raidWarp = null;
     c.retWarp = null;
@@ -8964,8 +8916,8 @@ export class SectSystem {
     if (ascIdx >= 0) {
       const tpIdx = this.towerArenaParties.findIndex((p) => p.vsIdx === ascIdx);
       if (tpIdx >= 0) this.towerArenaParties.splice(tpIdx, 1);
-      const pm = this.towerRun.party.find((m) => m.vsIdx === ascIdx);
-      if (pm) pm.ko = true;
+      const pmIdx = this.towerRun.party.findIndex((m) => m.vsIdx === ascIdx);
+      if (pmIdx >= 0) this.towerRun.party.splice(pmIdx, 1);
     }
     if (c.av2) {
       this.scene.remove(c.av2.grp);
@@ -9010,16 +8962,22 @@ export class SectSystem {
       return 0;
     }
     const d = c.sx;
-    if (d.st === 'raid' || d.st === 'tower' || c.hold || c.raidWarp || c.retWarp || c.riftExit || c.towerJumpRet) {
-      if (d.st === 'tower' || c.towerJumpRet) {
+    if (
+      d.st === 'raid' ||
+      d.st === 'tower' ||
+      c.hold ||
+      c.raidWarp ||
+      c.retWarp ||
+      c.riftExit ||
+      c.towerJumpRet ||
+      c.towerJumpIn
+    ) {
+      if (d.st === 'tower' || c.towerJumpRet || c.towerJumpIn) {
         const cIdx = this.world.vs.indexOf(c);
         const pvIdx = this.towerArenaParties.findIndex((p) => p.vsIdx === cIdx);
         if (pvIdx >= 0) this.towerArenaParties.splice(pvIdx, 1);
-        const pm = this.towerRun.party.find((m) => m.vsIdx === cIdx);
-        if (pm) pm.ko = true;
-        if (this.towerEntry) {
-          this.towerEntry.slots = this.towerEntry.slots.filter((s) => s.vsIdx !== cIdx);
-        }
+        const pmIdx = this.towerRun.party.findIndex((m) => m.vsIdx === cIdx);
+        if (pmIdx >= 0) this.towerRun.party.splice(pmIdx, 1);
       }
       d.st = 'home';
       d.isl = -1;
@@ -9029,6 +8987,7 @@ export class SectSystem {
       c.hold = 0;
       c.towerOnSect = false;
       c.towerJumpRet = null;
+      c.towerJumpIn = null;
       c.raidWarp = null;
       c.retWarp = null;
       c.riftExit = null;
@@ -10363,7 +10322,7 @@ export class SectSystem {
 
     this.world.vs.forEach((v, idx) => {
       const d = v.sx;
-      if (!d || (v.drop || 0) > 0 || d.ko || v.riftExit || v.towerJumpRet) return;
+      if (!d || (v.drop || 0) > 0 || d.ko || v.riftExit || v.towerJumpRet || v.towerJumpIn) return;
       const mhp = this.maxHpOf(d);
       if ((d.mo || 0) > 0) d.mo!--;
       if (v.retWarp) {
@@ -10372,15 +10331,8 @@ export class SectSystem {
         return;
       }
       if (d.st === 'tower') {
-        const towerRunning =
-          this.towerRun.phase === 'entering' ||
-          this.towerRun.phase === 'fighting' ||
-          this.towerRun.phase === 'clear_wait' ||
-          this.towerRun.phase === 'blessing' ||
-          (this.towerRun.phase === 'summary' && this.towerRun.endReason === 'timeout');
-        if (towerRunning) {
-          return;
-        }
+        const onTowerParty = this.towerRun.party.some((m) => m.vsIdx === idx);
+        if (onTowerParty) return;
         d.st = d.hp < mhp * 0.35 ? 'heal' : 'home';
         d.isl = -1;
         d.out = 0;
@@ -11065,20 +11017,16 @@ export class SectSystem {
       dressAvatar(this.MA);
     }
     const towerActive =
-      this.towerRun.phase === 'entering' ||
-      this.towerRun.phase === 'fighting' ||
-      this.towerRun.phase === 'clear_wait' ||
-      this.towerRun.phase === 'blessing';
+      this.towerRun.party.length > 0 ||
+      this.world.vs.some((v) => !v.wk && !!v.towerJumpIn);
     if (showArena) {
-      const curTowerCfg = towerActive ? getTowerFloorConfig(this.towerRun.currentFloor) : null;
-      const realmColorHex = curTowerCfg ? parseInt(curTowerCfg.realm.color.slice(1), 16) : undefined;
-      this.towerPagoda.update(k, this.getTowerState().bestFloor, towerActive, realmColorHex);
+      this.towerPagoda.update(k, this.getTowerState().bestFloor, towerActive, 0x7ce2ff);
     }
     if (on && !pz) {
       this.stepLineageCeremony(dt);
       this.stepCeremonyFinishEffects(dt, showSect);
       this.masterAnim(dt, k);
-      this.stepTowerEntry(dt, k, showSect, showArena);
+      this.stepTowerAutoJoin(dt, showSect, showArena);
       this.stepTowerRun(dt);
     }
     if ((!on || !showSect) && this.ceremonyFx) this.ceremonyFx.visible = false;
@@ -11712,6 +11660,76 @@ export class SectSystem {
             if (inVisibleZone) {
               this.world.fx.burst(re.ex, baseY + 0.35, re.ez, 0xcff2ff, 8, 1.15, 0.065);
             }
+          }
+        }
+        continue;
+      }
+      if (v.towerJumpIn && v.hold) {
+        const ji = v.towerJumpIn;
+        if (!pz) ji.t += dt;
+        const u = Math.max(0, Math.min(1, ji.t / Math.max(0.1, ji.du)));
+        const qj = evalQinggongJump(u, 1.32);
+        const cx = lerp(ji.sx, ji.tx, qj.ascent);
+        const cz = lerp(ji.sz, ji.tz, qj.ascent);
+        const groundY = lerp(ji.sy, ji.ty, qj.ascent);
+        const airH = qj.arc * 2.35;
+        const curY = groundY + airH;
+        const showJump = this.v !== 1;
+
+        v.m.visible = false;
+        v.m.position.set(cx, curY, cz);
+
+        if (u >= 0.1 && !ji.tookOff) {
+          ji.tookOff = true;
+          if (showJump && !this.FAR) {
+            this.world.fx.jumpWind(ji.sx, ji.sy + 0.04, ji.sz, 0x9cf0ff, 0.54, 'takeoff');
+          }
+          if (showJump) this.cb.sfx('jump', ji.sx, ji.sz, { vol: 0.42 });
+        }
+        if (u >= 0.9 && !ji.landed) {
+          ji.landed = true;
+          if (showJump && !this.FAR) {
+            this.world.fx.jumpWind(ji.tx, ji.ty + 0.04, ji.tz, 0xe8f7ff, 0.56, 'land');
+            this.world.fx.burst(ji.tx, ji.ty + 0.12, ji.tz, 0x7ce2ff, 7, 1.0, 0.06);
+          }
+          if (showJump) this.cb.sfx('hit', ji.tx, ji.tz, { vol: 0.36, pitch: 0.72 });
+        }
+
+        if (this.FAR) {
+          a.grp.visible = false;
+          const lg = this.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
+          lg.visible = showJump;
+          lg.position.set(cx, curY, cz);
+          lg.rotation.set(0, ji.yaw, 0);
+          lg.scale.setScalar(0.76);
+        } else {
+          if (a.lod) a.lod.visible = false;
+          a.grp.visible = showJump;
+          a.grp.position.set(cx, curY, cz);
+          a.grp.rotation.set(0, ji.yaw, 0);
+          a.grp.scale.setScalar(0.37);
+          this.poseCrossIslandJump(a, ji, dt, qj, airH, true);
+        }
+
+        if (showJump && !this.FAR && u > 0.15 && u < 0.88 && Math.random() < dt * 6) {
+          this.world.fx.burst(cx, curY + 0.2, cz, 0x8be9ff, 1, 0.65, 0.05);
+        }
+
+        if (ji.t >= ji.du) {
+          a.grp.scale.setScalar(0.37);
+          a.grp.position.set(ji.tx, ji.ty, ji.tz);
+          a.grp.rotation.set(0, Math.PI / 2, 0);
+          if (a.lod) a.lod.scale.setScalar(0.76);
+          a.pz = undefined;
+          v.m.position.set(ji.tx, ji.ty, ji.tz);
+          v.tx = ji.tx;
+          v.tz = ji.tz;
+          v.towerJumpIn = null;
+          v.towerOnSect = false;
+          d.st = 'tower';
+          const vsIdx = this.world.vs.indexOf(v);
+          if (vsIdx >= 0) {
+            this.joinTowerArenaDisciple(vsIdx, ji.tx, ji.ty, ji.tz);
           }
         }
         continue;
@@ -14018,12 +14036,13 @@ export class SectSystem {
         v.dg = null;
       }
 
-      const onTowerJump = !!(v.hold && v.towerJumpRet);
-      const onTowerActor = !!(v.hold && !v.towerJumpRet && v.sx?.st === 'tower' && !v.towerOnSect);
+      const onTowerJump = !!(v.hold && (v.towerJumpRet || v.towerJumpIn));
+      const onTowerActor = !!(v.hold && !v.towerJumpRet && !v.towerJumpIn && v.sx?.st === 'tower' && !v.towerOnSect);
       const onSectActor =
         !onTowerActor &&
         !onTowerJump &&
         (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid') || !!v.towerOnSect);
+      const showTowerClose = showArena && this.cb.isTowerCloseVisible();
       if (onTowerJump && !(showSect || showArena)) {
         if (v.m.visible) v.m.visible = false;
         if (v.av2) {
@@ -14032,7 +14051,7 @@ export class SectSystem {
           if (v.av2.tur && v.av2.tur.visible) v.av2.tur.visible = false;
         }
         if (v.kr && v.kr.visible) v.kr.visible = false;
-      } else if (onTowerActor && !showArena) {
+      } else if (onTowerActor && !showTowerClose) {
         if (v.m.visible) v.m.visible = false;
         if (v.av2) {
           if (v.av2.grp.visible) v.av2.grp.visible = false;
@@ -14072,23 +14091,136 @@ export class SectSystem {
     return [p[0], p[1], p[2]];
   }
 
-  /* ===== Endless Tower Dungeon (หอคอยนิรันดร์) ===== */
-  private createIdleTowerRun(floor = 1): TowerRunState {
-    const cfg = getTowerFloorConfig(floor);
+  /* ===== Eternal Island Open Combat Arena (เกาะนิรันดร์) ===== */
+  private getEternalArenaScaleLv(): number {
+    const active = this.el_();
+    if (!active.length) return 1;
+    let sumLv = 0;
+    for (const v of active) sumLv += v.sx?.lv || 1;
+    const avgLv = sumLv / active.length;
+    return Math.max(1, Math.round(avgLv * 0.85));
+  }
+
+  private pickEternalArenaSpot(cx: number, cz: number, minR: number, maxR: number, avoidX?: number, avoidZ?: number): { x: number; z: number } {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const ang = Math.random() * Math.PI * 2;
+      const r = minR + Math.random() * Math.max(0.2, maxR - minR);
+      const px = cx + Math.cos(ang) * r;
+      const pz = cz + Math.sin(ang) * r;
+      if (avoidX !== undefined && avoidZ !== undefined && Math.hypot(px - avoidX, pz - avoidZ) < 0.85) continue;
+      return { x: px, z: pz };
+    }
+    const ang = Math.random() * Math.PI * 2;
+    return { x: cx + Math.cos(ang) * ((minR + maxR) * 0.5), z: cz + Math.sin(ang) * ((minR + maxR) * 0.5) };
+  }
+
+  private spawnEternalEnemyVisual(e: TowerEnemyRuntime, isRespawn = false): void {
+    const oldIdx = this.towerArenaEnemies.findIndex((ev) => ev.id === e.id || ev.slotIdx === e.slotIdx);
+    if (oldIdx >= 0) {
+      const old = this.towerArenaEnemies[oldIdx];
+      this.scene.remove(old.mesh);
+      this.world.fx.disposeObjectTree(old.mesh);
+      this.towerArenaEnemies.splice(oldIdx, 1);
+    }
+
+    const cx = this.towerPagoda.position[0];
+    const cz = this.towerPagoda.position[2];
+    const surfY = this.towerPagoda.getSurfaceY();
+    const arenaMaxR = 2.38;
+    const realmHex = e.isBoss ? 0xff8a4c : e.isElite ? 0xffaa62 : 0x7ce2ff;
+    const zoneStyleIdx = Math.max(0, (e.slotIdx + Math.floor(e.lv / 5)) % 8);
+    const mesh = e.isBoss
+      ? buildBossMesh(zoneStyleIdx, realmHex)
+      : buildMonsterMesh(zoneStyleIdx, realmHex, e.isElite);
+    const baseScale = e.isBoss ? 0.52 : e.isElite ? 0.43 : 0.36;
+    mesh.scale.setScalar(baseScale);
+
+    const zNorm = (e.slotIdx / 3 - 0.5) * 2.8;
+    let ex = cx + (isRespawn ? rnd(-1.9, 1.9) : e.isBoss ? 1.55 : 0.85 + (e.slotIdx % 2) * 0.65);
+    let ez = cz + (isRespawn ? rnd(-1.9, 1.9) : zNorm);
+    for (let pass = 0; pass < 3; pass++) {
+      for (const pv of this.towerArenaParties) {
+        const dx = ex - pv.x;
+        const dz = ez - pv.z;
+        const d = Math.hypot(dx, dz);
+        const minSep = e.isBoss ? 1.15 : 0.92;
+        if (d < minSep) {
+          if (d < 1e-4) {
+            const ang = (e.slotIdx * 1.9 + pass * 0.7) % (Math.PI * 2);
+            ex += Math.cos(ang) * minSep;
+            ez += Math.sin(ang) * minSep;
+          } else {
+            ex = pv.x + (dx / d) * minSep;
+            ez = pv.z + (dz / d) * minSep;
+          }
+        }
+      }
+      const rFromC = Math.hypot(ex - cx, ez - cz);
+      if (rFromC > arenaMaxR) {
+        ex = cx + ((ex - cx) / rFromC) * arenaMaxR;
+        ez = cz + ((ez - cz) / rFromC) * arenaMaxR;
+      }
+    }
+
+    const patrolTgt = this.pickEternalArenaSpot(cx, cz, 0.35, 2.2, ex, ez);
+    const ey = surfY + (e.isBoss ? 0.44 : 0);
+    const initYaw = Math.atan2(patrolTgt.x - ex, patrolTgt.z - ez);
+    mesh.position.set(ex, ey, ez);
+    mesh.rotation.y = initYaw;
+    mesh.visible = this.v !== 1 && this.cb.isTowerCloseVisible();
+    this.scene.add(mesh);
+
+    this.towerArenaEnemies.push({
+      id: e.id,
+      slotIdx: e.slotIdx,
+      mesh,
+      isBoss: e.isBoss,
+      isElite: e.isElite,
+      baseX: ex,
+      baseZ: ez,
+      x: ex,
+      y: ey,
+      z: ez,
+      vx: 0,
+      vz: 0,
+      yaw: initYaw,
+      tx: patrolTgt.x,
+      tz: patrolTgt.z,
+      swt: 0,
+      swD: 0.32,
+      hurtT: 0,
+      baseScale,
+      hop: Math.random() * Math.PI * 2,
+      patrolWait: isRespawn ? 0.15 : rnd(0.15, 1.1),
+    });
+  }
+
+  private ensureTowerWaveInitialized(): void {
+    const targetLv = this.getEternalArenaScaleLv();
+    this.towerRun.arenaLv = targetLv;
+    const slotCount = 4;
+    if (this.towerRun.enemies.length === slotCount && this.towerArenaEnemies.length === slotCount) return;
+
+    const existingSlots = new Set(this.towerRun.enemies.map((e) => e.slotIdx));
+    for (let s = 0; s < slotCount; s++) {
+      if (!existingSlots.has(s)) {
+        const enemy = createEternalEnemy(s, targetLv, this.towerSpawnSeq++);
+        this.towerRun.enemies.push(enemy);
+        this.spawnEternalEnemyVisual(enemy, false);
+      } else {
+        const enemy = this.towerRun.enemies.find((x) => x.slotIdx === s)!;
+        if (!this.towerArenaEnemies.some((ev) => ev.id === enemy.id)) {
+          this.spawnEternalEnemyVisual(enemy, false);
+        }
+      }
+    }
+  }
+
+  private createIdleTowerRun(): TowerRunState {
     return {
       phase: 'idle',
-      startFloor: floor,
-      currentFloor: floor,
-      floorElapsed: 0,
-      floorDuration: cfg.durationSec,
-      clearWaitTimer: 0,
-      floorsClearedInRun: 0,
-      newRecordsInRun: 0,
+      arenaLv: this.getEternalArenaScaleLv(),
       healTickAcc: 0,
-      affix: cfg.affix,
-      blessings: createEmptyBlessings(),
-      blessingChoices: [],
-      autoPickTimer: 0,
       party: [],
       enemies: [],
       loot: { gems: 0, es: 0, exp: 0, tickets: 0, weapons: [] },
@@ -14107,103 +14239,14 @@ export class SectSystem {
     return getTowerSectBonus(this.getTowerState().bestFloor);
   }
 
-  public getTowerSquadIndices(): number[] {
-    const tw = this.getTowerState();
-    const valid = tw.squadIndices.filter((idx) => {
-      const v = this.world.vs[idx];
-      return Boolean(v && !v.wk && v.sx);
-    });
-    if (valid.length > 0) {
-      tw.squadIndices = Array.from(new Set(valid)).slice(0, TOWER_MAX_SQUAD);
-      return tw.squadIndices;
-    }
-    const candidates = this.world.vs
-      .map((v, idx) => ({ v, idx }))
-      .filter((item) => !item.v.wk && item.v.sx)
-      .sort((a, b) => {
-        const aAw = a.v.sx!.ln >= 0 ? 0 : 1;
-        const bAw = b.v.sx!.ln >= 0 ? 0 : 1;
-        if (aAw !== bAw) return aAw - bAw;
-        return this.cp(b.v.sx!) - this.cp(a.v.sx!);
-      })
-      .slice(0, TOWER_MAX_SQUAD)
-      .map((item) => item.idx);
-    tw.squadIndices = candidates;
-    return tw.squadIndices;
-  }
-
-  public getTowerSquadCp(): number {
-    return this.getTowerSquadIndices().reduce((sum, idx) => {
-      const d = this.world.vs[idx]?.sx;
-      return sum + (d ? this.cp(d) : 0);
-    }, 0);
-  }
-
-  public toggleTowerSquadMember(vsIdx: number): boolean {
-    if (
-      this.towerRun.phase === 'entering' ||
-      this.towerRun.phase === 'fighting' ||
-      this.towerRun.phase === 'clear_wait' ||
-      this.towerRun.phase === 'blessing'
-    ) {
-      this.cb.toast('⏳ จบหรือถอนตัวจากรอบเกาะนิรันดร์ก่อนจึงจะจัดทัพใหม่ได้');
-      return false;
-    }
-    const v = this.world.vs[vsIdx];
-    if (!v || v.wk || !v.sx) return false;
-    const squad = this.getTowerSquadIndices().slice();
-    const pos = squad.indexOf(vsIdx);
-    if (pos >= 0) {
-      if (squad.length <= 1) {
-        this.cb.toast('ต้องมีศิษย์ในทีมอย่างน้อย 1 คน');
-        return false;
-      }
-      squad.splice(pos, 1);
-    } else {
-      if (squad.length >= TOWER_MAX_SQUAD) {
-        this.cb.toast(`ทีมเกาะนิรันดร์ลงได้สูงสุด ${TOWER_MAX_SQUAD} คน`);
-        return false;
-      }
-      squad.push(vsIdx);
-    }
-    const tw = this.getTowerState();
-    tw.squadIndices = squad;
-    tw.manualSquad = true;
-    this.cb.sfx('ui');
-    this.cb.onUiSync();
-    return true;
-  }
-
-  public autoPickTowerSquad(silent = false): void {
-    if (
-      this.towerRun.phase === 'entering' ||
-      this.towerRun.phase === 'fighting' ||
-      this.towerRun.phase === 'clear_wait' ||
-      this.towerRun.phase === 'blessing'
-    ) {
-      return;
-    }
-    const tw = this.getTowerState();
-    tw.manualSquad = false;
-    tw.squadIndices = this.world.vs
-      .map((v, idx) => ({ v, idx }))
-      .filter((item) => !item.v.wk && item.v.sx)
-      .sort((a, b) => {
-        const aAw = a.v.sx!.ln >= 0 ? 0 : 1;
-        const bAw = b.v.sx!.ln >= 0 ? 0 : 1;
-        if (aAw !== bAw) return aAw - bAw;
-        return this.cp(b.v.sx!) - this.cp(a.v.sx!);
-      })
-      .slice(0, TOWER_MAX_SQUAD)
-      .map((item) => item.idx);
-    if (!silent) {
-      this.cb.sfx('ui');
-      this.cb.onUiSync();
-    }
-  }
-
   public setTowerAutoClimb(on: boolean): void {
-    this.getTowerState().autoClimb = on;
+    const tw = this.getTowerState();
+    tw.autoClimb = on;
+    if (!on) {
+      this.recallTowerDisciples('home');
+    } else {
+      this.towerAutoJoinCd = 0.2;
+    }
     this.cb.sfx('ui');
     this.cb.onUiSync();
   }
@@ -14255,535 +14298,364 @@ export class SectSystem {
     this.towerArenaEnemies = [];
   }
 
-  private rebuildTowerArenaEnemies(floor: number): void {
-    for (const ev of this.towerArenaEnemies) {
-      this.scene.remove(ev.mesh);
-      this.world.fx.disposeObjectTree(ev.mesh);
+  private getTowerFreeCandidateIndices(): number[] {
+    const hasBuildJob = !!this.world.job;
+    const villagerCount = this.world.vs.filter((w) => w.wk === 1).length;
+    let homeBuilderCount = 0;
+    if (hasBuildJob && villagerCount === 0) {
+      for (const w of this.world.vs) {
+        if (!w.wk && w.sx && w.sx.st === 'home' && (w.sx.ln < 0 || w.sx.ln === 5) && !w.towerJumpIn) {
+          homeBuilderCount++;
+        }
+      }
     }
-    this.towerArenaEnemies = [];
 
-    const run = this.towerRun;
-    if (
-      run.phase !== 'entering' &&
-      run.phase !== 'fighting' &&
-      run.phase !== 'clear_wait' &&
-      run.phase !== 'blessing'
-    ) {
+    const candidates: { idx: number; idleScore: number; cp: number }[] = [];
+    for (let i = 0; i < this.world.vs.length; i++) {
+      const v = this.world.vs[i];
+      const d = v.sx;
+      if (!v || v.wk || !d) continue;
+      if (d.st !== 'home' || d.ko) continue;
+      if (v.hold || (v.drop || 0) > 0) continue;
+      if (v.job || v.carry || v.fe || v.task || v.pk || v.br) continue;
+      if (d.as || d.dao || d.houseUp || this.isDiscipleOnboarding(d)) continue;
+      if (v === this.ceremonyActiveV || v.ceremonyFinish || d.ceremony) continue;
+      if (v.raidWarp || v.retWarp || v.riftExit || v.towerJumpIn || v.towerJumpRet) continue;
+      const mhp = this.maxHpOf(d);
+      if (d.hp < mhp * 0.75) continue;
+      if (hasBuildJob && villagerCount === 0 && (d.ln < 0 || d.ln === 5) && homeBuilderCount <= 1) {
+        continue;
+      }
+      const idleScore = !v.tr ? 0 : 1;
+      candidates.push({ idx: i, idleScore, cp: this.cp(d) });
+    }
+
+    candidates.sort((a, b) => {
+      if (a.idleScore !== b.idleScore) return a.idleScore - b.idleScore;
+      return b.cp - a.cp;
+    });
+    return candidates.map((c) => c.idx);
+  }
+
+  private stepTowerAutoJoin(dt: number, showSect: boolean, showArena: boolean): void {
+    const tw = this.getTowerState();
+    if (!tw.autoClimb) return;
+    if (!this.towerRun.enemies.some((e) => e.hp > 0)) return;
+
+    const fightingCount = this.towerRun.party.filter((p) => !p.ko && p.hp > 0).length;
+    const jumpingCount = this.world.vs.filter((v) => !v.wk && !!v.towerJumpIn).length;
+    if (fightingCount + jumpingCount >= TOWER_MAX_SQUAD) return;
+
+    this.towerAutoJoinCd -= dt;
+    if (this.towerAutoJoinCd > 0) return;
+
+    const freeList = this.getTowerFreeCandidateIndices();
+    if (!freeList.length) {
+      this.towerAutoJoinCd = 0.55;
       return;
     }
 
-    const cfg = getTowerFloorConfig(floor);
-    const realmHex = parseInt(cfg.realm.color.slice(1), 16) || 0x7ce2ff;
-    const cx = this.towerPagoda.position[0];
-    const cz = this.towerPagoda.position[2];
-    const surfY = this.towerPagoda.getSurfaceY();
-    const arenaMaxR = 2.52;
-
-    const eCount = run.enemies.length;
-    const zoneStyleIdx = Math.max(0, Math.floor((floor - 1) / 5));
-    for (let i = 0; i < eCount; i++) {
-      const e = run.enemies[i];
-      const mesh = e.isBoss
-        ? buildBossMesh(zoneStyleIdx, realmHex)
-        : buildMonsterMesh(zoneStyleIdx % 8, realmHex, e.isElite);
-      const baseScale = e.isBoss ? (floor % 10 === 0 ? 0.58 : 0.5) : e.isElite ? 0.44 : 0.36;
-      mesh.scale.setScalar(baseScale);
-
-      const zNorm = eCount === 1 ? 0 : (i / (eCount - 1) - 0.5) * 3.1;
-      let ex = cx + (e.isBoss ? 1.82 : 1.42 + (i % 2) * 0.28);
-      let ez = cz + (e.isBoss && eCount > 1 ? 0 : zNorm);
-
-      // Avoid spawning an enemy directly on top of a party member holding their floor-clear position
-      for (let pass = 0; pass < 3; pass++) {
-        for (const pv of this.towerArenaParties) {
-          const member = run.party.find((m) => m.vsIdx === pv.vsIdx);
-          if (!member || member.ko || member.hp <= 0) continue;
-          const dx = ex - pv.x;
-          const dz = ez - pv.z;
-          const d = Math.hypot(dx, dz);
-          const minSep = e.isBoss ? 1.15 : 0.92;
-          if (d < minSep) {
-            if (d < 1e-4) {
-              const ang = (i * 1.9 + pass * 0.7) % (Math.PI * 2);
-              ex += Math.cos(ang) * minSep;
-              ez += Math.sin(ang) * minSep;
-            } else {
-              ex = pv.x + (dx / d) * minSep;
-              ez = pv.z + (dz / d) * minSep;
-            }
-          }
-        }
-        const rFromC = Math.hypot(ex - cx, ez - cz);
-        if (rFromC > arenaMaxR) {
-          ex = cx + ((ex - cx) / rFromC) * arenaMaxR;
-          ez = cz + ((ez - cz) / rFromC) * arenaMaxR;
-        }
-      }
-
-      const ey = surfY + (e.isBoss ? 0.44 : 0);
-      mesh.position.set(ex, ey, ez);
-      const initYaw = -Math.PI / 2;
-      mesh.rotation.y = initYaw;
-      this.scene.add(mesh);
-
-      this.towerArenaEnemies.push({
-        id: e.id,
-        mesh,
-        isBoss: e.isBoss,
-        isElite: e.isElite,
-        baseX: ex,
-        baseZ: ez,
-        x: ex,
-        y: ey,
-        z: ez,
-        vx: 0,
-        vz: 0,
-        yaw: initYaw,
-        tx: ex,
-        tz: ez,
-        swt: 0,
-        swD: 0.32,
-        hurtT: 0,
-        baseScale,
-        hop: Math.random() * Math.PI * 2,
-      });
+    const vsIdx = freeList[0];
+    const v = this.world.vs[vsIdx];
+    if (v && v.sx) {
+      this.sendDiscipleToTower(v, vsIdx, showSect || showArena);
+      this.towerAutoJoinCd = 1.15;
+    } else {
+      this.towerAutoJoinCd = 0.5;
     }
   }
 
-  private initTowerArenaPartiesFromRun(preservePositions: boolean): void {
+  private sendDiscipleToTower(v: VillagerEntity, vsIdx: number, showBoth: boolean): void {
+    const d = v.sx;
+    if (!d) return;
+    this.world.abortDiscipleWork(v);
+    this.disposeKr(v);
+    v.raidWarp = null;
+    v.retWarp = null;
+    v.riftExit = null;
+    v.towerJumpRet = null;
+    v.tr = null;
+    v.task = null;
+    v.pk = null;
+    v.carry = null;
+    v.zt = null;
+    v.zp = null;
+    if (v.br) this.world.brEnd(v);
+    d.ko = 0;
+    d.out = 0;
+    d.isl = -1;
+    d.rt = null;
+    d.bf = null;
+    d.st = 'tower';
+    v.towerOnSect = false;
+
+    const tp = this.towerPagoda.position;
+    const surfY = this.towerPagoda.getSurfaceY();
+
+    if (!this.world.onLand(v.m.position.x, v.m.position.z) || v.m.position.z <= -11.5) {
+      const rimAngle = Math.atan2(tp[2], tp[0]);
+      const rimR = Math.max(3.6, this.world.rad(rimAngle) - 0.95);
+      const safeRim = this.world.nearestWalkable(Math.cos(rimAngle) * rimR, Math.sin(rimAngle) * rimR, 0.14) || this.world.spot();
+      v.m.position.set(safeRim.x, 0, safeRim.z);
+    }
+    const sx = v.m.position.x;
+    const sz = v.m.position.z;
+    const sy = this.world.jy(v.m.position);
+
+    const slotIdx = (this.towerRun.party.length + vsIdx) % TOWER_MAX_SQUAD;
+    const zNorm = (slotIdx / Math.max(1, TOWER_MAX_SQUAD - 1) - 0.5) * 2.35;
+    const tx = tp[0] - 1.56 - (slotIdx % 2) * 0.28;
+    const tz = tp[2] + zNorm;
+    const yaw = Math.atan2(tx - sx, tz - sz);
+
+    v.hold = 1;
+    v.m.visible = false;
+    v.towerJumpIn = {
+      t: 0,
+      du: 1.45,
+      sx,
+      sy,
+      sz,
+      tx,
+      ty: surfY,
+      tz,
+      yaw,
+    };
+
+    const rig = v.av2 || (v.av2 = this.mkAv(v));
+    rig.grp.position.set(sx, sy, sz);
+    rig.grp.scale.setScalar(0.37);
+    rig.grp.rotation.set(0, yaw, 0);
+
+    if (showBoth) {
+      this.cb.pop(sx, sz, '💨 โดดไปสู้เกาะนิรันดร์!');
+    }
+    this.cb.onUiSync();
+  }
+
+  private joinTowerArenaDisciple(vsIdx: number, tx: number, surfY: number, tz: number): void {
+    const v = this.world.vs[vsIdx];
+    const d = v?.sx;
+    if (!v || v.wk || !d) return;
+
+    const existingIdx = this.towerRun.party.findIndex((m) => m.vsIdx === vsIdx);
+    if (existingIdx >= 0) this.towerRun.party.splice(existingIdx, 1);
+    const existingPvIdx = this.towerArenaParties.findIndex((p) => p.vsIdx === vsIdx);
+    if (existingPvIdx >= 0) this.towerArenaParties.splice(existingPvIdx, 1);
+
+    const member = this.buildTowerPartyMember(vsIdx);
+    if (!member) return;
+
     const run = this.towerRun;
-    const cx = this.towerPagoda.position[0];
-    const cz = this.towerPagoda.position[2];
-    const surfY = this.towerPagoda.getSurfaceY();
-    const prevByIdx = new Map(this.towerArenaParties.map((pv) => [pv.vsIdx, pv]));
-    const nextParties: typeof this.towerArenaParties = [];
-    const pCount = run.party.length;
-
-    for (let i = 0; i < pCount; i++) {
-      const member = run.party[i];
-      const v = this.world.vs[member.vsIdx];
-      const d = v?.sx;
-      if (!v || !d) continue;
-
-      const rig = v.av2 || (v.av2 = this.mkAv(v));
-      rig.towerWt = 0;
-
-      const existing = preservePositions ? prevByIdx.get(member.vsIdx) : undefined;
-      if (existing) {
-        existing.vx = 0;
-        existing.vz = 0;
-        existing.swt = 0;
-        existing.hurtT = 0;
-        existing.chargeHold = false;
-        existing.chargeT = 0;
-        existing.chargeDur = 0;
-        existing.chargeFxCd = 0;
-        existing.pendingSkill = null;
-        existing.pendingCharge = false;
-        existing.needReady = 1;
-        existing.readyT = rnd(0.18, 0.36);
-        existing.comboPause = 0;
-        existing.cd = 0.12 + Math.random() * 0.2;
-        existing.chg = member.chargeCur || 0;
-        nextParties.push(existing);
-        continue;
-      }
-
-      const zNorm = pCount === 1 ? 0 : (i / (pCount - 1) - 0.5) * 2.35;
-      const lx = cx - 1.58 - (i % 2) * 0.28;
-      const lz = cz + zNorm;
-      nextParties.push({
-        vsIdx: member.vsIdx,
-        baseX: lx,
-        baseZ: lz,
-        x: lx,
-        y: surfY,
-        z: lz,
-        vx: 0,
-        vz: 0,
-        yaw: Math.PI / 2,
-        tx: cx + 1.4,
-        tz: lz,
-        flankA: (i / Math.max(1, pCount) - 0.5) * 1.45,
-        strafeDir: i & 1 ? 1 : -1,
-        strafeT: rnd(2.2, 3.8),
-        jumpT: 0,
-        jumpDur: 0,
-        jumpH: 0,
-        jumpCd: rnd(2.4, 4.6),
-        jumpType: 'leap',
-        landT: 0,
-        rwb: 0,
-        rph: i,
-        swt: 0,
-        swD: 0.34,
-        cd: 0.12 + Math.random() * 0.22,
-        combo: 0,
-        ci: 0,
-        drawn: 0,
-        needReady: 1,
-        readyT: rnd(0.18, 0.42),
-        comboPause: 0,
-        chg: member.chargeCur || 0,
-        chargeHold: false,
-        chargeT: 0,
-        chargeDur: 0,
-        chargeFxCd: 0,
-        hurtT: 0,
-        isSkill: false,
-      });
+    run.party.push(member);
+    if (run.phase === 'idle') {
+      run.phase = 'fighting';
+      this.ensureTowerWaveInitialized();
     }
 
-    this.towerArenaParties = nextParties;
+    const slotN = run.party.length;
+    this.towerArenaParties.push({
+      vsIdx,
+      baseX: tx,
+      baseZ: tz,
+      x: tx,
+      y: surfY,
+      z: tz,
+      vx: 0,
+      vz: 0,
+      yaw: Math.PI / 2,
+      tx: this.towerPagoda.position[0] + 1.4,
+      tz,
+      flankA: ((slotN - 1) / TOWER_MAX_SQUAD - 0.5) * 1.45,
+      strafeDir: slotN & 1 ? 1 : -1,
+      strafeT: rnd(2.2, 3.8),
+      jumpT: 0,
+      jumpDur: 0,
+      jumpH: 0,
+      jumpCd: rnd(2.4, 4.6),
+      jumpType: 'leap',
+      landT: 0.25,
+      rwb: 0,
+      rph: slotN,
+      swt: 0,
+      swD: 0.34,
+      cd: 0.12 + Math.random() * 0.18,
+      combo: 0,
+      ci: 0,
+      drawn: 0,
+      needReady: 1,
+      readyT: rnd(0.14, 0.28),
+      comboPause: 0,
+      chg: member.chargeCur || 0,
+      chargeHold: false,
+      chargeT: 0,
+      chargeDur: 0,
+      chargeFxCd: 0,
+      hurtT: 0,
+      isSkill: false,
+    });
+
+    if (this.v !== 1 && this.cb.isTowerCloseVisible()) {
+      this.cb.pop(tx, tz, '⚔️ เข้าร่วมศึก!');
+    }
+    this.pushTowerLog(`⚔️ ${member.name} (Lv.${member.lv}) โดดเข้าร่วมสู้`, 'hit');
+    this.cb.onUiSync();
   }
 
-  private releaseTowerSquad(destSt: 'home' | 'heal' = 'home', sendWarpReturn = false): void {
-    this.towerEntry = null;
-    const prevPartiesByIdx = new Map(this.towerArenaParties.map((p) => [p.vsIdx, p]));
-    this.towerArenaParties = [];
-    const surfY = this.towerPagoda.getSurfaceY();
-    let retIdx = 0;
-
-    for (let vIdx = 0; vIdx < this.world.vs.length; vIdx++) {
-      const v = this.world.vs[vIdx];
-      const d = v.sx;
-      const wasTower = d?.st === 'tower' || !!v.towerOnSect;
-      if (!wasTower || !d) continue;
-
-      const wasOnSect = !!v.towerOnSect;
-      v.towerOnSect = false;
-      v.atkMove = null;
-      this.disposeKr(v);
-
-      const rig = v.av2;
-      if (rig) {
-        rig.grp.scale.setScalar(0.37);
-        rig.grp.rotation.set(0, 0, 0);
-        if (rig.body) {
-          rig.body.rotation.set(0, 0, 0);
-          rig.body.position.y = 0;
-        }
-        rig.leg[0].rotation.set(0, 0, 0);
-        rig.leg[1].rotation.set(0, 0, 0);
-        rig.arm[0].rotation.set(0, 0, 0);
-        rig.arm[1].rotation.set(0, 0, 0);
-        if (rig.sw) rig.sw.visible = false;
-        if (rig.tur) rig.tur.visible = false;
-        if (rig.lod) {
-          rig.lod.visible = false;
-          rig.lod.scale.setScalar(0.76);
-        }
-        if (rig.bar) rig.bar.visible = false;
-        if (rig.blob) {
-          rig.blob.position.y = 0.014;
-          rig.blob.scale.setScalar(0.84);
-        }
-        rig.pz = undefined;
-        rig.wt = 0;
-        rig.towerWt = 0;
-        rig.hurtT = 0;
-        rig.chargeHold = false;
-        rig.chargeT = 0;
-        rig.chargeDur = 0;
-        rig.pendingCharge = false;
-        rig.pendingSkill = null;
-        rig.swt = 0;
-        rig.jumpT = 0;
-        rig.landT = 0;
-      }
-
-      const maxHp = this.maxHpOf(d);
-      const wantHeal = destSt === 'heal' || d.hp < maxHp * 0.35;
-      const targetSt: 'home' | 'heal' = wantHeal ? 'heal' : 'home';
-
-      if (sendWarpReturn && !wasOnSect) {
-        if (d.hp <= 0) d.hp = Math.max(1, Math.round(maxHp * 0.08));
-        const curPv = prevPartiesByIdx.get(vIdx);
-        const sx = curPv ? curPv.x : v.m.position.x;
-        const sy = surfY;
-        const sz = curPv ? curPv.z : v.m.position.z;
-        const tp = this.towerPagoda.position;
-        const baseAng = Math.atan2(tp[2], tp[0]);
-        const latAng = baseAng + (retIdx % 2 === 0 ? 1 : -1) * Math.ceil(retIdx / 2) * 0.14;
-        const landR = Math.max(3.4, this.world.rad(latAng) - 1.15);
-        const rawEx = Math.cos(latAng) * landR;
-        const rawEz = Math.sin(latAng) * landR;
-        const safeLand = this.world.nearestWalkable(rawEx, rawEz, 0.16) || this.world.spot();
-        const ex = safeLand.x;
-        const ez = safeLand.z;
-        const ey = this.world.jy(this._wPts.guard.set(ex, 0, ez));
-        const yaw = Math.atan2(ex - sx, ez - sz);
-
-        d.ko = 0;
-        d.st = targetSt;
-        d.out = 0;
-        d.isl = -1;
-        d.rt = null;
-        d.bf = null;
-        v.tr = null;
-        v.task = null;
-        v.pk = null;
-        v.zt = null;
-        v.zp = null;
-        v.hold = 1;
-        v.m.visible = false;
-        v.m.position.set(sx, sy, sz);
-        v.tx = ex;
-        v.tz = ez;
-        v.towerJumpRet = {
-          t: 0,
-          du: 1.42,
-          delay: retIdx * 0.065,
-          sx,
-          sy,
-          sz,
-          ex,
-          ey,
-          ez,
-          yaw,
-          destSt: targetSt,
-        };
-        retIdx++;
-      } else {
-        d.ko = 0;
-        d.st = targetSt;
-        d.out = 0;
-        d.isl = -1;
-        d.rt = null;
-        d.bf = null;
-        v.hold = 0;
-        v.towerJumpRet = null;
-        v.tr = null;
-        v.task = null;
-        v.pk = null;
-        v.zt = null;
-        v.zp = null;
-        if (!this.world.onLand(v.m.position.x, v.m.position.z) || v.m.position.z <= -11.5) {
-          const sp = this.world.spot();
-          v.m.position.set(sp.x, 0, sp.z);
-        }
-        v.m.position.y = this.world.jy(v.m.position);
-        v.m.visible = this.v !== 1;
-        if (rig) {
-          rig.grp.visible = this.v !== 1;
-          rig.grp.position.copy(v.m.position);
-        }
-      }
+  private resetDiscipleRigAfterTower(v: VillagerEntity): void {
+    const rig = v.av2;
+    if (!rig) return;
+    rig.grp.scale.setScalar(0.37);
+    rig.grp.rotation.set(0, 0, 0);
+    if (rig.body) {
+      rig.body.rotation.set(0, 0, 0);
+      rig.body.position.y = 0;
     }
+    rig.leg[0].rotation.set(0, 0, 0);
+    rig.leg[1].rotation.set(0, 0, 0);
+    rig.arm[0].rotation.set(0, 0, 0);
+    rig.arm[1].rotation.set(0, 0, 0);
+    if (rig.sw) rig.sw.visible = false;
+    if (rig.tur) rig.tur.visible = false;
+    if (rig.lod) {
+      rig.lod.visible = false;
+      rig.lod.scale.setScalar(0.76);
+    }
+    if (rig.bar) rig.bar.visible = false;
+    if (rig.blob) {
+      rig.blob.position.y = 0.014;
+      rig.blob.scale.setScalar(0.84);
+    }
+    rig.pz = undefined;
+    rig.wt = 0;
+    rig.towerWt = 0;
+    rig.hurtT = 0;
+    rig.chargeHold = false;
+    rig.chargeT = 0;
+    rig.chargeDur = 0;
+    rig.pendingCharge = false;
+    rig.pendingSkill = null;
+    rig.swt = 0;
+    rig.jumpT = 0;
+    rig.landT = 0;
+  }
+
+  private returnSingleTowerDisciple(vsIdx: number, destSt: 'home' | 'heal', retIdx = 0): void {
+    const v = this.world.vs[vsIdx];
+    const d = v?.sx;
+    const pIdx = this.towerRun.party.findIndex((m) => m.vsIdx === vsIdx);
+    if (pIdx >= 0) this.towerRun.party.splice(pIdx, 1);
+    const pvIdx = this.towerArenaParties.findIndex((p) => p.vsIdx === vsIdx);
+    const curPv = pvIdx >= 0 ? this.towerArenaParties[pvIdx] : null;
+    if (pvIdx >= 0) this.towerArenaParties.splice(pvIdx, 1);
+
+    if (!v || !d) return;
+
+    v.towerOnSect = false;
+    v.atkMove = null;
+    this.disposeKr(v);
+    this.resetDiscipleRigAfterTower(v);
+
+    const maxHp = this.maxHpOf(d);
+    const targetSt: 'home' | 'heal' = destSt === 'heal' || d.hp < maxHp * 0.35 ? 'heal' : 'home';
+    if (d.hp <= 0) d.hp = Math.max(1, Math.round(maxHp * 0.08));
+
+    const surfY = this.towerPagoda.getSurfaceY();
+    const ji = v.towerJumpIn;
+    let sx = curPv ? curPv.x : v.m.position.x;
+    let sy = curPv ? surfY : v.m.position.y;
+    let sz = curPv ? curPv.z : v.m.position.z;
+    if (ji) {
+      const u = Math.max(0, Math.min(1, ji.t / Math.max(0.1, ji.du)));
+      const qj = evalQinggongJump(u, 1.32);
+      sx = lerp(ji.sx, ji.tx, qj.ascent);
+      sz = lerp(ji.sz, ji.tz, qj.ascent);
+      sy = lerp(ji.sy, ji.ty, qj.ascent) + qj.arc * 2.35;
+      v.towerJumpIn = null;
+    }
+
+    const tp = this.towerPagoda.position;
+    const baseAng = Math.atan2(tp[2], tp[0]);
+    const latAng = baseAng + (retIdx % 2 === 0 ? 1 : -1) * Math.ceil(retIdx / 2) * 0.14;
+    const landR = Math.max(3.4, this.world.rad(latAng) - 1.15);
+    const rawEx = Math.cos(latAng) * landR;
+    const rawEz = Math.sin(latAng) * landR;
+    const safeLand = this.world.nearestWalkable(rawEx, rawEz, 0.16) || this.world.spot();
+    const ex = safeLand.x;
+    const ez = safeLand.z;
+    const ey = this.world.jy(this._wPts.guard.set(ex, 0, ez));
+    const yaw = Math.atan2(ex - sx, ez - sz);
+
+    d.ko = 0;
+    d.st = targetSt;
+    d.out = 0;
+    d.isl = -1;
+    d.rt = null;
+    d.bf = null;
+    v.tr = null;
+    v.task = null;
+    v.pk = null;
+    v.zt = null;
+    v.zp = null;
+    v.hold = 1;
+    v.m.visible = false;
+    v.m.position.set(sx, sy, sz);
+    v.tx = ex;
+    v.tz = ez;
+    v.towerJumpRet = {
+      t: 0,
+      du: 1.38,
+      delay: retIdx * 0.06,
+      sx,
+      sy,
+      sz,
+      ex,
+      ey,
+      ez,
+      yaw,
+      destSt: targetSt,
+    };
+
+    if (this.towerRun.party.length === 0 && this.towerRun.phase === 'fighting') {
+      this.towerRun.phase = 'idle';
+    }
+    this.cb.onUiSync();
+  }
+
+  public recallTowerDisciples(destSt: 'home' | 'heal' = 'home'): void {
+    const toRecall = new Set<number>();
+    for (const p of this.towerRun.party) toRecall.add(p.vsIdx);
+    for (const pv of this.towerArenaParties) toRecall.add(pv.vsIdx);
+    for (let i = 0; i < this.world.vs.length; i++) {
+      const v = this.world.vs[i];
+      if (!v.wk && (v.towerJumpIn || v.sx?.st === 'tower')) toRecall.add(i);
+    }
+
+    let retIdx = 0;
+    for (const idx of toRecall) {
+      this.returnSingleTowerDisciple(idx, destSt, retIdx++);
+    }
+    this.towerRun.party = [];
+    this.towerArenaParties = [];
+    this.towerRun.phase = 'idle';
+    this.pushTowerLog('🏠 เรียกศิษย์ทั้งหมดกลับสำนัก', 'clear');
+    this.cb.onUiSync();
   }
 
   public onViewChanged(_nextV: 0 | 1 | 2): void {
     // Sect Island and Eternal Island are visible side-by-side; cross-island jumps always play out in full
   }
 
-  private stepTowerEntry(dt: number, _k: number, showSect: boolean, showArena: boolean): void {
-    const ent = this.towerEntry;
-    if (!ent || this.towerRun.phase !== 'entering') return;
-
-    ent.t += dt;
-    const showBoth = showSect || showArena;
-
-    if (ent.stage === 'gather') {
-      let arrivedCount = 0;
-      for (const slot of ent.slots) {
-        const v = this.world.vs[slot.vsIdx];
-        const d = v?.sx;
-        if (!v || !d || d.st !== 'tower') {
-          arrivedCount++;
-          continue;
-        }
-        v.towerOnSect = true;
-        v.hold = 0;
-        const dist = Math.hypot(v.m.position.x - slot.gx, v.m.position.z - slot.gz);
-        if (dist <= 0.42) {
-          v.zt = null;
-          v.zp = null;
-          arrivedCount++;
-        } else {
-          v.zt = { x: slot.gx, z: slot.gz };
-        }
-      }
-
-      if (arrivedCount >= ent.slots.length || ent.t >= 2.6) {
-        for (let si = 0; si < ent.slots.length; si++) {
-          const slot = ent.slots[si];
-          const v = this.world.vs[slot.vsIdx];
-          if (!v || !v.sx) continue;
-          v.towerOnSect = true;
-          v.hold = 1;
-          v.m.visible = false;
-          v.zt = null;
-          v.zp = null;
-          v.m.position.set(slot.gx, 0, slot.gz);
-          v.m.position.y = this.world.jy(v.m.position);
-          slot.sx = v.m.position.x;
-          slot.sy = v.m.position.y;
-          slot.sz = v.m.position.z;
-          slot.tookOff = false;
-          slot.landed = false;
-          slot.pz = undefined;
-          const pv = this.towerArenaParties.find((x) => x.vsIdx === slot.vsIdx);
-          if (pv) {
-            pv.x = slot.sx;
-            pv.y = slot.sy;
-            pv.z = slot.sz;
-            pv.yaw = Math.atan2(slot.tx - slot.sx, slot.tz - slot.sz);
-          }
-          const rig = v.av2 || (v.av2 = this.mkAv(v));
-          rig.grp.position.copy(v.m.position);
-          rig.grp.scale.setScalar(0.37);
-          rig.grp.rotation.set(0, Math.atan2(slot.tx - slot.sx, slot.tz - slot.sz), 0);
-        }
-
-        ent.stage = 'jump';
-        ent.t = 0;
-        ent.du = 1.48;
-
-        if (showBoth) {
-          const gY = this.world.jy(this._wPts.guard.set(ent.rallyX, 0, ent.rallyZ));
-          this.world.fx.wave(ent.rallyX, ent.rallyZ, 0x7ce2ff, 1.05, gY + 0.05);
-          this.cb.pop(ent.rallyX, ent.rallyZ, '💨 ใช้วิชาตัวเบาข้ามสู่เกาะนิรันดร์!');
-        }
-      }
-      return;
-    }
-
-    // stage === 'jump': Parabolic cross-island Qinggong jump from Sect East cliff onto Eternal Island
-    const surfY = this.towerPagoda.getSurfaceY();
-    const uTot = Math.min(1, ent.t / Math.max(0.1, ent.du));
-
-    for (let si = 0; si < ent.slots.length; si++) {
-      const slot = ent.slots[si];
-      const v = this.world.vs[slot.vsIdx];
-      const pv = this.towerArenaParties.find((x) => x.vsIdx === slot.vsIdx);
-      if (!v || !v.sx || !pv) continue;
-
-      const a = v.av2 || (v.av2 = this.mkAv(v));
-      const delay = Math.min(0.24, si * 0.055);
-      const sU = Math.max(0, Math.min(1, (uTot - delay) / Math.max(0.35, 1 - delay)));
-      const qj = evalQinggongJump(sU, 1.32);
-
-      const sx = slot.sx ?? slot.gx;
-      const sy = slot.sy ?? 0;
-      const sz = slot.sz ?? slot.gz;
-      const curX = lerp(sx, slot.tx, qj.ascent);
-      const curZ = lerp(sz, slot.tz, qj.ascent);
-      const groundY = lerp(sy, surfY, qj.ascent);
-      const airH = qj.arc * (2.25 + (si % 2) * 0.25);
-      const curY = groundY + airH;
-      const jumpYaw = Math.atan2(slot.tx - sx, slot.tz - sz);
-
-      if (sU >= 0.55) {
-        v.towerOnSect = false;
-      }
-
-      pv.x = curX;
-      pv.y = curY;
-      pv.z = curZ;
-      pv.yaw = jumpYaw;
-      v.m.position.set(curX, curY, curZ);
-      v.m.visible = false;
-
-      if (sU >= 0.1 && !slot.tookOff) {
-        slot.tookOff = true;
-        if (showBoth && !this.FAR) {
-          this.world.fx.jumpWind(sx, sy + 0.04, sz, 0x9cf0ff, 0.55, 'takeoff');
-        }
-        if (showBoth) {
-          this.cb.sfx('jump', sx, sz, { vol: 0.45 });
-        }
-      }
-
-      if (sU >= 0.9 && !slot.landed) {
-        slot.landed = true;
-        if (showBoth && !this.FAR) {
-          this.world.fx.jumpWind(slot.tx, surfY + 0.04, slot.tz, 0xe8f7ff, 0.58, 'land');
-          this.world.fx.burst(slot.tx, surfY + 0.12, slot.tz, 0x7ce2ff, 7, 1.0, 0.06);
-        }
-        if (showBoth) {
-          this.cb.sfx('hit', slot.tx, slot.tz, { vol: 0.36, pitch: 0.72 });
-        }
-      }
-
-      if (this.FAR) {
-        a.grp.visible = false;
-        const lg = this.lodOf(a, v.sx.ln < 0 ? 0xf4e8d0 : LN[v.sx.ln].c);
-        lg.visible = showBoth;
-        lg.position.set(curX, curY, curZ);
-        lg.rotation.set(0, jumpYaw, 0);
-        lg.scale.setScalar(0.76);
-      } else {
-        if (a.lod) a.lod.visible = false;
-        a.grp.visible = showBoth;
-        a.grp.position.set(curX, curY, curZ);
-        a.grp.scale.setScalar(0.37);
-        turn(a.grp, jumpYaw, dt * 16);
-        this.poseCrossIslandJump(a, slot, dt, qj, airH, true);
-      }
-
-      if (showBoth && !this.FAR && sU > 0.15 && sU < 0.88 && Math.random() < dt * 6) {
-        this.world.fx.burst(curX, curY + 0.2, curZ, 0x8be9ff, 1, 0.65, 0.05);
-      }
-    }
-
-    if (uTot >= 1) {
-      for (const slot of ent.slots) {
-        const v = this.world.vs[slot.vsIdx];
-        const pv = this.towerArenaParties.find((x) => x.vsIdx === slot.vsIdx);
-        if (pv) {
-          pv.x = slot.tx;
-          pv.y = surfY;
-          pv.z = slot.tz;
-          pv.yaw = Math.PI / 2;
-        }
-        if (v) {
-          v.towerOnSect = false;
-          v.m.position.set(slot.tx, surfY, slot.tz);
-          if (v.av2) {
-            v.av2.grp.scale.setScalar(0.37);
-            if (v.av2.lod) v.av2.lod.scale.setScalar(0.76);
-            v.av2.pz = undefined;
-          }
-        }
-      }
-      this.towerEntry = null;
-      this.towerRun.phase = 'fighting';
-      const cfg = getTowerFloorConfig(this.towerRun.currentFloor);
-      const realmHex = parseInt(cfg.realm.color.slice(1), 16) || 0x7ce2ff;
-      if (showArena) {
-        this.world.fx.wave(
-          this.towerPagoda.position[0],
-          this.towerPagoda.position[2],
-          realmHex,
-          3.4,
-          surfY + 0.08
-        );
-      }
-      this.cb.onUiSync();
-    }
-  }
-
   private updateTowerArenaVisuals(dt: number, time: number, visible: boolean): void {
     const run = this.towerRun;
-    const isEnteringJump = run.phase === 'entering' && this.towerEntry?.stage === 'jump';
-    const showParties =
-      visible &&
-      (run.phase === 'fighting' ||
-        run.phase === 'clear_wait' ||
-        run.phase === 'blessing' ||
-        (run.phase === 'summary' && run.endReason === 'timeout'));
-    const showEnemies =
-      visible &&
-      (run.phase === 'entering' ||
-        run.phase === 'fighting' ||
-        run.phase === 'clear_wait' ||
-        run.phase === 'blessing' ||
-        (run.phase === 'summary' && run.endReason !== 'retreat'));
+    const closeVis = visible && this.cb.isTowerCloseVisible();
+    const showParties = closeVis && this.towerArenaParties.length > 0;
+    const showEnemies = closeVis && this.towerArenaEnemies.length > 0;
 
-    if (!showParties && !isEnteringJump) {
+    if (!showParties) {
       for (const pv of this.towerArenaParties) {
         const v = this.world.vs[pv.vsIdx];
-        if (!v || v.sx?.st !== 'tower' || v.towerOnSect) continue;
+        if (!v || v.sx?.st !== 'tower' || v.towerOnSect || v.towerJumpIn || v.towerJumpRet) continue;
         v.m.visible = false;
         if (v.av2) {
           v.av2.grp.visible = false;
@@ -14799,7 +14671,6 @@ export class SectSystem {
     }
 
     const surfY = this.towerPagoda.getSurfaceY();
-    const isMeditation = run.phase === 'clear_wait' || run.phase === 'blessing';
 
     if (showParties) {
       for (let i = 0; i < this.towerArenaParties.length; i++) {
@@ -14812,27 +14683,6 @@ export class SectSystem {
         v.m.visible = false;
         if (rig.carryGrp) rig.carryGrp.visible = false;
         this.toolOf(rig, '');
-
-        if (member.ko || member.hp <= 0) {
-          if (rig.sw) rig.sw.visible = false;
-          if (rig.tur) rig.tur.visible = false;
-          if (rig.bar) rig.bar.visible = false;
-          v.m.position.set(pv.x, surfY + 0.08, pv.z);
-          if (this.FAR) {
-            rig.grp.visible = false;
-            const lg = this.lodOf(rig, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
-            lg.visible = true;
-            lg.position.set(pv.x, surfY + 0.08, pv.z);
-            lg.rotation.set(-Math.PI / 2, pv.yaw, 0);
-          } else {
-            if (rig.lod) rig.lod.visible = false;
-            rig.grp.visible = true;
-            rig.grp.scale.setScalar(0.37);
-            rig.grp.position.set(pv.x, surfY + 0.08, pv.z);
-            rig.grp.rotation.set(-Math.PI / 2, pv.yaw, 0);
-          }
-          continue;
-        }
 
         const knock = pv.hurtT > 0 ? Math.sin(time * 42) * 0.045 : 0;
         v.m.position.set(pv.x + knock, pv.y, pv.z);
@@ -14848,7 +14698,7 @@ export class SectSystem {
         }
         if (rig.lod) rig.lod.visible = false;
         if (rig.bar) rig.bar.visible = true;
-        if (rig.sw) rig.sw.visible = !isMeditation;
+        if (rig.sw) rig.sw.visible = true;
         rig.grp.visible = true;
         rig.grp.scale.setScalar(0.37);
         rig.grp.rotation.x = 0;
@@ -14856,7 +14706,7 @@ export class SectSystem {
         turn(rig.grp, pv.yaw, dt * 13);
         rig.grp.rotation.z = pv.hurtT > 0 ? Math.sin(time * 45) * 0.14 : 0;
 
-        if (d.ln === 4 && !isMeditation) {
+        if (d.ln === 4) {
           if (!rig.tur) {
             rig.tur = new THREE.Group();
             this.scene.add(rig.tur);
@@ -14878,7 +14728,7 @@ export class SectSystem {
 
         const wProf = getWeaponCombatProfile(d);
         const animGroup = getWeaponAnimGroup(d);
-        const rSpd = isMeditation ? 0 : Math.hypot(pv.vx, pv.vz);
+        const rSpd = Math.hypot(pv.vx, pv.vz);
         const moving = rSpd > 0.15 && pv.jumpT <= 0;
         pv.rwb += ((moving ? Math.min(1, rSpd / 0.85) : 0) - pv.rwb) * (1 - Math.exp(-12 * dt));
         pv.rph += dt * (6.4 * Math.max(0.55, rSpd)) * (0.4 + 0.6 * pv.rwb);
@@ -14901,77 +14751,52 @@ export class SectSystem {
           swz: 0,
         };
 
-        if (isMeditation) {
-          q.lx = q.rx = -1.45;
-          q.a0 = q.a1 = -0.55;
-          q.ln = 0.14;
-          q.y = -0.2;
-          q.az0 = 0.14;
-          q.az1 = -0.14;
-          if (!rig.towerWt) {
-            rig.towerWt = 1;
-            this.cb.pop(pv.x, pv.z, '🧘 โคจรลมปราณ');
+        rig.towerWt = 0;
+        if (!moving && pv.rwb < 0.25 && pv.swt <= 0 && pv.jumpT <= 0) {
+          this.guardPose(animGroup, br, q, d.ln);
+          if (pv.readyT > 0) q.a1 -= 0.14 * (1 - Math.min(1, pv.readyT / 0.7));
+        }
+        if (pv.landT > 0 && pv.jumpT <= 0) {
+          const ld_ = Math.pow(Math.sin((Math.min(0.42, pv.landT) / 0.42) * Math.PI * 0.5), 1.2);
+          q.lx = lerp(q.lx, -0.44, ld_ * 0.72);
+          q.rx = lerp(q.rx, -0.3, ld_ * 0.72);
+          q.a0 = lerp(q.a0, -0.34, ld_ * 0.65);
+          q.a1 = lerp(q.a1, 0.18, ld_ * 0.65);
+          q.ln = lerp(q.ln, 0.24, ld_ * 0.7);
+          q.y -= 0.072 * ld_;
+        }
+        let qjJump: ReturnType<typeof evalQinggongJump> | null = null;
+        if (pv.jumpT > 0) {
+          const jU = 1 - pv.jumpT / Math.max(0.1, pv.jumpDur || 0.96);
+          qjJump = evalQinggongJump(jU, pv.jumpType === 'slam' ? 1.22 : 1.32);
+          if (pv.swt <= 0) {
+            const crouchF = Math.max(qjJump.prep * 0.85, qjJump.land * 0.9);
+            q.lx = lerp(q.lx, -0.74 + qjJump.ascent * 0.2, qjJump.env) - 0.18 * crouchF;
+            q.rx = lerp(q.rx, 0.48 - qjJump.ascent * 0.18, qjJump.env) - 0.18 * crouchF;
+            q.ln = lerp(q.ln, pv.jumpType === 'dodge' ? -0.18 : 0.2, qjJump.env) + 0.16 * qjJump.prep + 0.14 * qjJump.land;
+            q.a0 = lerp(q.a0, -0.84, qjJump.env);
+            q.a1 = lerp(q.a1, -0.58, qjJump.env);
+            q.az0 = lerp(q.az0, -0.36, qjJump.env);
+            q.az1 = lerp(q.az1, 0.36, qjJump.env);
+            q.y += -0.072 * qjJump.prep - 0.064 * qjJump.land + qjJump.floatSway * 0.02 * qjJump.env;
           }
-          if (Math.random() < dt * 3) {
-            this.world.fx.burst(
-              pv.x + rnd(-0.35, 0.35),
-              surfY + 0.1,
-              pv.z + rnd(-0.35, 0.35),
-              0x9ad8ff,
-              1,
-              1,
-              0.05
-            );
+        }
+        if (pv.swt > 0) {
+          const pp = 1 - pv.swt / Math.max(0.08, pv.swD || 0.4);
+          this.swp(pv.combo, pp, q, animGroup, d.ln, pv.pendingSkill?.slot, wProf.style, !!pv.pendingCharge, wProf.specialAttack.choreo);
+          if (qjJump) {
+            q.y = Math.min(q.y, 0.06);
+            q.lx = lerp(q.lx, Math.min(q.lx, -0.56), qjJump.env);
+            q.rx = lerp(q.rx, Math.max(q.rx, 0.42), qjJump.env);
           }
-        } else {
-          rig.towerWt = 0;
-          if (!moving && pv.rwb < 0.25 && pv.swt <= 0 && pv.jumpT <= 0) {
-            this.guardPose(animGroup, br, q, d.ln);
-            if (pv.readyT > 0) q.a1 -= 0.14 * (1 - Math.min(1, pv.readyT / 0.7));
-          }
-          if (pv.landT > 0 && pv.jumpT <= 0) {
-            const ld_ = Math.pow(Math.sin((Math.min(0.42, pv.landT) / 0.42) * Math.PI * 0.5), 1.2);
-            q.lx = lerp(q.lx, -0.44, ld_ * 0.72);
-            q.rx = lerp(q.rx, -0.3, ld_ * 0.72);
-            q.a0 = lerp(q.a0, -0.34, ld_ * 0.65);
-            q.a1 = lerp(q.a1, 0.18, ld_ * 0.65);
-            q.ln = lerp(q.ln, 0.24, ld_ * 0.7);
-            q.y -= 0.072 * ld_;
-          }
-          let qjJump: ReturnType<typeof evalQinggongJump> | null = null;
-          if (pv.jumpT > 0) {
-            const jU = 1 - pv.jumpT / Math.max(0.1, pv.jumpDur || 0.96);
-            qjJump = evalQinggongJump(jU, pv.jumpType === 'slam' ? 1.22 : 1.32);
-            if (pv.swt <= 0) {
-              const crouchF = Math.max(qjJump.prep * 0.85, qjJump.land * 0.9);
-              q.lx = lerp(q.lx, -0.74 + qjJump.ascent * 0.2, qjJump.env) - 0.18 * crouchF;
-              q.rx = lerp(q.rx, 0.48 - qjJump.ascent * 0.18, qjJump.env) - 0.18 * crouchF;
-              q.ln = lerp(q.ln, pv.jumpType === 'dodge' ? -0.18 : 0.2, qjJump.env) + 0.16 * qjJump.prep + 0.14 * qjJump.land;
-              q.a0 = lerp(q.a0, -0.84, qjJump.env);
-              q.a1 = lerp(q.a1, -0.58, qjJump.env);
-              q.az0 = lerp(q.az0, -0.36, qjJump.env);
-              q.az1 = lerp(q.az1, 0.36, qjJump.env);
-              q.y += -0.072 * qjJump.prep - 0.064 * qjJump.land + qjJump.floatSway * 0.02 * qjJump.env;
-            }
-          }
-          if (pv.swt > 0) {
-            const pp = 1 - pv.swt / Math.max(0.08, pv.swD || 0.4);
-            this.swp(pv.combo, pp, q, animGroup, d.ln, pv.pendingSkill?.slot, wProf.style, !!pv.pendingCharge, wProf.specialAttack.choreo);
-            if (qjJump) {
-              q.y = Math.min(q.y, 0.06);
-              q.lx = lerp(q.lx, Math.min(q.lx, -0.56), qjJump.env);
-              q.rx = lerp(q.rx, Math.max(q.rx, 0.42), qjJump.env);
-            }
-          } else if (pv.chargeHold) {
-            const pChg = Math.max(0, Math.min(1, pv.chargeT / Math.max(0.1, pv.chargeDur || 3.4)));
-            this.chargePose(pChg, time, q, animGroup, d.ln, wProf.specialAttack.choreo);
-          }
+        } else if (pv.chargeHold) {
+          const pChg = Math.max(0, Math.min(1, pv.chargeT / Math.max(0.1, pv.chargeDur || 3.4)));
+          this.chargePose(pChg, time, q, animGroup, d.ln, wProf.specialAttack.choreo);
         }
 
         const R = [q.lx, q.rx, q.a0, q.a1, q.wr, q.tw, q.ln, q.y, q.az0, q.az1, q.ay0, q.ay1, q.swy, q.swz];
         const Z = pv.pz && pv.pz.length === 14 ? pv.pz : (pv.pz = R.slice());
         const spinning =
-          !isMeditation &&
           pv.swt > 0 &&
           this.isSpinMove(d.ln, pv.combo, pv.pendingSkill?.slot, !!pv.pendingCharge, wProf.specialAttack.choreo);
         if (!spinning) {
@@ -14981,8 +14806,8 @@ export class SectSystem {
         const kz = 1 - Math.exp(-(pv.swt > 0 ? 22 : pv.chargeHold ? 16 : 14) * dt);
         for (let j = 0; j < 14; j++) Z[j] += (R[j] - Z[j]) * kz;
         if (rig.cp) {
-          const chgCp = !isMeditation && pv.chargeHold ? 0.24 + 0.22 * Math.min(1, pv.chargeT / Math.max(0.1, pv.chargeDur || 3.4)) : 0;
-          const q_ = isMeditation ? 0.26 : pv.jumpT > 0 ? 0.4 : pv.chargeHold ? chgCp : moving ? 0.22 : 0.05;
+          const chgCp = pv.chargeHold ? 0.24 + 0.22 * Math.min(1, pv.chargeT / Math.max(0.1, pv.chargeDur || 3.4)) : 0;
+          const q_ = pv.jumpT > 0 ? 0.4 : pv.chargeHold ? chgCp : moving ? 0.22 : 0.05;
           rig.cpk = (rig.cpk || 0) + (q_ - (rig.cpk || 0)) * Math.min(1, dt * 6);
           rig.cp.rotation.x = 0.1 + rig.cpk + Math.sin(time * (pv.chargeHold ? 7.2 : moving ? 5.5 : 1.5) + i) * (pv.chargeHold ? 0.055 : 0.03);
         }
@@ -15146,596 +14971,242 @@ export class SectSystem {
     v.teamAtkBuffT = p.teamAtkBuffT;
   }
 
-  private setupTowerFloor(floor: number, preservePartyPositions = false): void {
-    const cfg = getTowerFloorConfig(floor);
-    this.towerRun.currentFloor = floor;
-    this.towerRun.floorElapsed = 0;
-    this.towerRun.floorDuration = cfg.durationSec;
-    this.towerRun.clearWaitTimer = 0;
-    this.towerRun.affix = cfg.affix;
-    this.towerRun.healTickAcc = 0;
-    this.towerRun.enemies = cfg.enemies.map((spec, idx) => ({
-      ...spec,
-      hp: spec.maxHp,
-      atkTimer: 0.65 + idx * 0.22,
-      lastCombatT: undefined,
-      regenFxT: undefined,
-    }));
-    const aegisStacks = this.towerRun.blessings.aegis || 0;
-    for (const p of this.towerRun.party) {
-      if (p.ko) continue;
-      p.atkTimer = 0.2 + Math.random() * 0.28;
-      if (aegisStacks > 0) {
-        p.shieldT = Math.max(p.shieldT, 4 + aegisStacks * 1.5);
+  private stepTowerEnemyPatrol(
+    ev: (typeof this.towerArenaEnemies)[number],
+    isBoss: boolean,
+    dt: number,
+    cx: number,
+    cz: number,
+    arenaMaxR: number
+  ): void {
+    if (ev.patrolWait > 0) {
+      ev.patrolWait = Math.max(0, ev.patrolWait - dt);
+      const brake = Math.exp(-12 * dt);
+      ev.vx *= brake;
+      ev.vz *= brake;
+      if (Math.hypot(ev.vx, ev.vz) < 0.03) {
+        ev.vx = 0;
+        ev.vz = 0;
       }
-      this.syncTowerMemberToDisciple(p);
-    }
-    this.initTowerArenaPartiesFromRun(preservePartyPositions);
-    this.rebuildTowerArenaEnemies(floor);
-    const realmHex = parseInt(cfg.realm.color.slice(1), 16) || 0x7ce2ff;
-    if (this.v !== 1 && this.towerRun.phase !== 'entering') {
-      this.world.fx.wave(
-        this.towerPagoda.position[0],
-        this.towerPagoda.position[2],
-        realmHex,
-        3.4,
-        this.towerPagoda.getSurfaceY() + 0.08
-      );
-    }
-    this.pushTowerLog(
-      `${cfg.realm.icon} เข้าสู่ด่าน ${floor}${cfg.isBoss ? ' (ด่านบอส!)' : ''} · ${cfg.affix.icon} ${cfg.affix.name}`,
-      'clear'
-    );
-  }
-
-  public startTowerRun(requestedStartFloor?: number, isAuto = false): boolean {
-    const tw = this.getTowerState();
-    this.towerManualHold = false;
-    if (!tw.manualSquad) {
-      this.autoPickTowerSquad(true);
-    }
-    const maxAllowed = Math.max(1, tw.bestFloor + 1);
-    const startFloor = Math.max(1, Math.min(maxAllowed, Math.floor(requestedStartFloor ?? maxAllowed)));
-    const squad = this.getTowerSquadIndices();
-
-    // Check if squad is already physically standing on Eternal Arena (e.g. timeout auto-retry)
-    const alreadyOnArena =
-      this.towerRun.phase === 'summary' &&
-      this.towerRun.endReason === 'timeout' &&
-      squad.length > 0 &&
-      squad.every((idx) => {
-        const v = this.world.vs[idx];
-        return Boolean(v && !v.wk && v.sx?.st === 'tower' && v.hold && !v.towerOnSect);
-      });
-
-    // Release any previous tower disciples who aren't part of an in-place retry
-    if (!alreadyOnArena) {
-      this.releaseTowerSquad('home', false);
-    }
-
-    const party = squad
-      .map((idx) => this.buildTowerPartyMember(idx))
-      .filter((m): m is TowerPartyMember => Boolean(m));
-
-    if (!party.length) {
-      if (!isAuto) {
-        this.cb.toast('👥 ต้องรับศิษย์เข้าสำนักอย่างน้อย 1 คนก่อนจึงจะขึ้นเกาะนิรันดร์ได้');
-      }
-      return false;
-    }
-
-    this.towerRun = this.createIdleTowerRun(startFloor);
-    this.towerRun.party = party;
-
-    if (alreadyOnArena) {
-      this.towerRun.phase = 'fighting';
-      this.setupTowerFloor(startFloor, true);
-      if (!isAuto || this.v === 2) this.cb.sfx('unlock');
-      this.cb.onUiSync();
-      return true;
-    }
-
-    // Pull each real disciple onto the Tower squad (never duplicating into a clone)
-    for (const member of party) {
-      const v = this.world.vs[member.vsIdx];
-      const d = v?.sx;
-      if (!v || !d) continue;
-      this.world.abortDiscipleWork(v);
-      this.disposeKr(v);
-      v.raidWarp = null;
-      v.retWarp = null;
-      v.riftExit = null;
-      v.towerJumpRet = null;
-      v.tr = null;
-      v.task = null;
-      v.pk = null;
-      v.carry = null;
-      if (v.br) this.world.brEnd(v);
-      d.ko = 0;
-      d.out = 0;
-      d.isl = -1;
-      d.rt = null;
-      d.bf = null;
-      d.st = 'tower';
-    }
-
-    this.towerRun.phase = 'entering';
-    this.setupTowerFloor(startFloor, false);
-
-    // Gather disciples on the East cliff edge of Sect Island facing Eternal Island, then leap directly across
-    const tp = this.towerPagoda.position;
-    const rimAngle = Math.atan2(tp[2], tp[0]);
-    const rimR = Math.max(3.6, this.world.rad(rimAngle) - 0.85);
-    const rawRallyX = Math.cos(rimAngle) * rimR;
-    const rawRallyZ = Math.sin(rimAngle) * rimR;
-    const safeRally = this.world.nearestWalkable(rawRallyX, rawRallyZ, 0.14) || { x: rawRallyX, z: rawRallyZ };
-    const rallyX = safeRally.x;
-    const rallyZ = safeRally.z;
-    const ryaw = Math.atan2(tp[0] - rallyX, tp[2] - rallyZ);
-    const perpX = -Math.sin(rimAngle);
-    const perpZ = Math.cos(rimAngle);
-
-    const slots: {
-      vsIdx: number;
-      gx: number;
-      gz: number;
-      tx: number;
-      tz: number;
-    }[] = [];
-    const nP = party.length;
-    for (let i = 0; i < nP; i++) {
-      const lateral = nP === 1 ? 0 : (i - (nP - 1) / 2) * 0.62;
-      const backOff = (i % 2) * 0.34;
-      let gx = rallyX + perpX * lateral - Math.cos(rimAngle) * backOff;
-      let gz = rallyZ + perpZ * lateral - Math.sin(rimAngle) * backOff;
-      if (
-        !this.world.isWalkable(gx, gz, 0.14) ||
-        this.world.isBlockedAt(gx, gz, 0.14) ||
-        this.world.onRiver(gx, gz, 0.12)
-      ) {
-        const safe = this.world.nearestWalkable(gx, gz, 0.14) || { x: rallyX, z: rallyZ };
-        gx = safe.x;
-        gz = safe.z;
-      }
-      const member = party[i];
-      const pv = this.towerArenaParties.find((x) => x.vsIdx === member.vsIdx);
-      const tx = pv ? pv.baseX : tp[0] - 1.58 - (i % 2) * 0.28;
-      const tz = pv ? pv.baseZ : tp[2] + (nP === 1 ? 0 : (i / (nP - 1) - 0.5) * 2.35);
-      const v = this.world.vs[member.vsIdx];
-      if (v) {
-        v.towerOnSect = true;
-        v.hold = 0;
-        if (!this.world.onLand(v.m.position.x, v.m.position.z) || v.m.position.z <= -11.5) {
-          const enterEdge = this.world.nearestWalkable(rallyX - 0.8, rallyZ, 0.14) || { x: rallyX, z: rallyZ };
-          v.m.position.set(enterEdge.x, 0, enterEdge.z);
-          v.m.position.y = this.world.jy(v.m.position);
-        }
-        v.m.visible = this.v !== 1;
-        v.zt = { x: gx, z: gz };
-      }
-      slots.push({ vsIdx: member.vsIdx, gx, gz, tx, tz });
-    }
-    this.towerEntry = {
-      stage: 'gather',
-      t: 0,
-      du: 2.6,
-      rallyX,
-      rallyZ,
-      targetX: tp[0],
-      targetZ: tp[2],
-      ryaw,
-      slots,
-    };
-
-    if (!isAuto || this.v !== 1) {
-      this.cb.sfx('unlock');
-    }
-    this.cb.onUiSync();
-    return true;
-  }
-
-  public chooseTowerBlessing(id: EndlessTowerBlessingId): void {
-    if (this.towerRun.phase !== 'blessing') return;
-    if (!TOWER_BLESSINGS[id]) return;
-    this.towerRun.blessings[id] = (this.towerRun.blessings[id] || 0) + 1;
-    const def = TOWER_BLESSINGS[id];
-    if (id === 'vitality') {
-      for (const p of this.towerRun.party) {
-        if (!p.ko) {
-          const gain = p.maxHp * 0.35;
-          p.hp = Math.min(p.maxHp, p.hp + gain);
-          p.healDone += gain;
-          const v = this.world.vs[p.vsIdx];
-          if (v?.sx) this.addCombatHeal(v.sx, gain);
-          this.syncTowerMemberToDisciple(p);
-        }
-      }
-    }
-    this.pushTowerLog(`${def.icon} รับพรเกาะนิรันดร์: ${def.name} (ขั้น ${this.towerRun.blessings[id]})`, 'heal');
-    this.towerRun.phase = 'fighting';
-    this.towerRun.blessingChoices = [];
-    this.setupTowerFloor(this.towerRun.currentFloor + 1, true);
-    if (this.v === 2) {
-      this.cb.sfx('lvl');
-    }
-    this.cb.onUiSync();
-  }
-
-  public retreatTowerRun(): void {
-    if (
-      this.towerRun.phase !== 'entering' &&
-      this.towerRun.phase !== 'fighting' &&
-      this.towerRun.phase !== 'clear_wait' &&
-      this.towerRun.phase !== 'blessing'
-    ) {
       return;
     }
-    this.towerRun.phase = 'summary';
-    this.towerRun.endReason = 'retreat';
-    this.clearTowerArenaVisuals();
-    this.releaseTowerSquad('home', true);
-    this.pushTowerLog('🏁 ถอนทัพจากเกาะนิรันดร์พร้อมรางวัลทั้งหมดที่เก็บได้', 'clear');
-    this.cb.sfx('ui');
-    this.cb.onUiSync();
-  }
 
-  public resetTowerRunToIdle(): void {
-    const nextFloor = Math.max(1, this.getTowerState().bestFloor + 1);
-    this.towerRun = this.createIdleTowerRun(nextFloor);
-    this.towerAutoDelay = 0.6;
-    this.clearTowerArenaVisuals();
-    this.releaseTowerSquad('home', false);
-    this.cb.onUiSync();
-  }
+    const dx = ev.tx - ev.x;
+    const dz = ev.tz - ev.z;
+    const dd = Math.hypot(dx, dz);
+    if (dd <= 0.2) {
+      ev.vx = 0;
+      ev.vz = 0;
+      const next = this.pickEternalArenaSpot(cx, cz, 0.3, 2.25, ev.x, ev.z);
+      ev.tx = next.x;
+      ev.tz = next.z;
+      ev.patrolWait = rnd(0.9, 2.4);
+      return;
+    }
 
-  private handleTowerFloorClear(): void {
-    const floor = this.towerRun.currentFloor;
-    const cfg = getTowerFloorConfig(floor);
-    const tw = this.getTowerState();
-    const isRecord = floor > tw.bestFloor;
-    const lootMul = this.getTowerBonus().lootMul;
-
-    const coins = Math.round(
-      (cfg.baseRewards.gems + (isRecord ? cfg.firstClearBonus.gems : 0)) * lootMul
-    );
-    const es = cfg.baseRewards.es + (isRecord ? cfg.firstClearBonus.es : 0);
-    const exp = Math.round(
-      (cfg.baseRewards.exp + (isRecord ? cfg.firstClearBonus.exp : 0)) * lootMul
-    );
-
-    this.cb.addGems(coins);
-    this.st.es += es;
-
-    for (const member of this.towerRun.party) {
-      const v = this.world.vs[member.vsIdx];
-      if (v && !v.wk && v.sx) {
-        this.grantDiscipleExp(v, exp);
+    let ux = dx / dd;
+    let uz = dz / dd;
+    for (const peer of this.towerArenaEnemies) {
+      if (peer === ev || !peer.mesh.visible) continue;
+      const pdx = ev.x - peer.x;
+      const pdz = ev.z - peer.z;
+      const pd = Math.hypot(pdx, pdz);
+      if (pd > 1e-4 && pd < 0.75) {
+        const push = ((0.75 - pd) / 0.75) * 0.7;
+        ux += (pdx / pd) * push;
+        uz += (pdz / pd) * push;
       }
     }
+    const ul = Math.hypot(ux, uz) || 1;
+    ux /= ul;
+    uz /= ul;
 
-    let droppedWeaponName = '';
-    if (isRecord && cfg.firstClearBonus.sealedRarity) {
-      const partyFocus =
-        this.towerRun.party
-          .map((m) => this.world.vs[m.vsIdx]?.sx?.ln ?? -1)
-          .find((ln) => ln >= 0) ?? null;
-      const dropItem = rollGearItem({
-        tier: cfg.firstClearBonus.sealedRarity >= 3 ? 'premium' : 'normal',
-        sectLevel: Math.max(10, Math.round(floor * 2.2 + 2)),
-        forceSlot: 'weapon',
-        forceRarity: cfg.firstClearBonus.sealedRarity,
-        forceLv: Math.max(10, Math.round(floor * 2.2 + 2)),
-        focusLineage: partyFocus,
-        sealed: false,
-      });
-      const res = this.autoLootAndEquipGear(dropItem, undefined, { silent: false });
-      droppedWeaponName = res.upgraded
-        ? `${dropItem.icon} ${dropItem.name} Lv.${dropItem.lv} → ⬆️ ${res.equippedName}`
-        : `${dropItem.icon} ${dropItem.name} Lv.${dropItem.lv} (+${res.soldCoins}🪙)`;
-      this.towerRun.loot.weapons.push(droppedWeaponName);
+    const pSpd = isBoss ? 0.4 : 0.52;
+    const kv = 1 - Math.exp(-8 * dt);
+    ev.vx += (ux * pSpd - ev.vx) * kv;
+    ev.vz += (uz * pSpd - ev.vz) * kv;
+    ev.x += ev.vx * dt;
+    ev.z += ev.vz * dt;
+
+    const rFromC = Math.hypot(ev.x - cx, ev.z - cz);
+    if (rFromC > arenaMaxR) {
+      ev.x = cx + ((ev.x - cx) / rFromC) * arenaMaxR;
+      ev.z = cz + ((ev.z - cz) / rFromC) * arenaMaxR;
     }
+    if (Math.hypot(ev.vx, ev.vz) > 0.06) {
+      ev.yaw = Math.atan2(ev.vx, ev.vz);
+    }
+  }
 
+  private handleTowerEnemyDefeated(tgt: TowerEnemyRuntime, killer: TowerPartyMember): void {
+    const tw = this.getTowerState();
+    const lootMul = this.getTowerBonus().lootMul;
+    const base = getEternalEnemyRewards(tgt);
+    const coins = Math.round(base.gems * lootMul);
+    const es = base.es;
+    const exp = Math.round(base.exp * lootMul);
+
+    this.cb.addGems(coins);
+    if (es > 0) this.st.es += es;
     this.towerRun.loot.gems += coins;
     this.towerRun.loot.es += es;
     this.towerRun.loot.exp += exp;
-    this.towerRun.floorsClearedInRun++;
-    if (isRecord) {
-      tw.bestFloor = floor;
-      this.towerRun.newRecordsInRun++;
+
+    for (const member of this.towerRun.party) {
+      const mv = this.world.vs[member.vsIdx];
+      if (mv && !mv.wk && mv.sx) {
+        this.grantDiscipleExp(mv, exp);
+        member.lv = mv.sx.lv;
+        member.cp = this.cp(mv.sx);
+      }
     }
+
+    const dropChance = tgt.isBoss ? 0.7 : tgt.isElite ? 0.24 : 0.08;
+    if (Math.random() < dropChance) {
+      const rank: MonsterDropRank = tgt.isBoss ? 'boss' : tgt.isElite ? 'elite' : 'normal';
+      const tMin = Math.max(1, tgt.lv);
+      const tMax = Math.max(tMin + 2, tgt.lv + 3);
+      const dropGear = rollMonsterDropGear({
+        monsterLvMin: tMin,
+        monsterLvMax: tMax,
+        rank,
+        zoneIdx: Math.floor(tgt.lv / 12),
+        worldTier: this.st.wt || 0,
+        focusLineage: killer.ln >= 0 ? killer.ln : null,
+      });
+      const prefMember = this.world.vs[killer.vsIdx];
+      const res = this.autoLootAndEquipGear(dropGear, prefMember, { silent: false });
+      const dropLabel = res.upgraded
+        ? `${dropGear.icon} ${dropGear.name} [${GEAR_RARITY_NAME[dropGear.rarity]} Lv.${dropGear.lv}] → ⬆️ ${res.equippedName}`
+        : `${dropGear.icon} ${dropGear.name} [${GEAR_RARITY_NAME[dropGear.rarity]} Lv.${dropGear.lv}] (+${res.soldCoins}🪙)`;
+      this.towerRun.loot.weapons.push(dropLabel);
+      this.pushTowerLog(`🎁 ดรอป${GEAR_SLOT_SHORT[dropGear.slot]}: ${dropLabel}`, 'clear');
+    }
+
+    if (tgt.isBoss) {
+      if (Math.random() < SKIN_TICKET_BOSS_RATES.towerBossChance) {
+        this.addSkinTickets(1);
+        this.towerRun.loot.tickets = (this.towerRun.loot.tickets || 0) + 1;
+        this.pushTowerLog('🎫 บอสดรอปตั๋วสุ่มสกิน +1 🎫', 'clear');
+      }
+      if (this.v !== 1 && this.cb.isTowerCloseVisible()) {
+        this.cb.sfx('boss_kill');
+      }
+    }
+
     tw.totalClears = (tw.totalClears || 0) + 1;
-    this.recordSectProgress('tower', 1);
-
-    const realmHex = parseInt(cfg.realm.color.slice(1), 16) || 0x7ce2ff;
-    if (this.v !== 1) {
-      this.world.fx.wave(
-        this.towerPagoda.position[0],
-        this.towerPagoda.position[2],
-        realmHex,
-        4.2,
-        this.towerPagoda.getSurfaceY() + 0.1
-      );
+    if (tgt.isBoss || tw.totalClears % 2 === 0) {
+      this.recordSectProgress('tower', 1);
+      tw.bestFloor = Math.max(tw.bestFloor || 0, Math.floor(tw.totalClears / 3));
     }
 
+    tgt.respawnT = tgt.isBoss ? 7.5 : 4.5;
     this.pushTowerLog(
-      `🏆 ผ่านด่าน ${floor}! +${coins}🪙${es > 0 ? ` +${es}🔮` : ''}${isRecord ? ' (สถิติใหม่!)' : ''}${
-        droppedWeaponName ? ` · 🎁 ${droppedWeaponName}` : ''
-      }`,
+      `🏆 ปราบ ${tgt.name} (+${coins}🪙${es > 0 ? ` +${es}🔮` : ''})`,
       'clear'
     );
-    if (this.v !== 1 || isRecord) {
-      this.cb.sfx(cfg.isBoss ? 'boss_kill' : 'quest');
-    }
-
-    if (isRecord && (cfg.isBoss || floor === 1)) {
-      this.cb.toast(`🏝️ พิชิตเกาะนิรันดร์ด่าน ${floor}! บารมีสำนักเพิ่มขึ้นถาวร`);
-    }
-
-    // Small recovery between floors while keeping exact positions
-    for (const p of this.towerRun.party) {
-      if (!p.ko) {
-        const gain = Math.min(Math.max(0, p.maxHp - p.hp), p.maxHp * 0.12);
-        p.hp += gain;
-        p.healDone += gain;
-        const v = this.world.vs[p.vsIdx];
-        if (v?.sx && gain > 0) this.addCombatHeal(v.sx, gain);
-        if (v) v.atkMove = null;
-        this.syncTowerMemberToDisciple(p);
-      }
-    }
-    for (const pv of this.towerArenaParties) {
-      pv.vx = 0;
-      pv.vz = 0;
-      pv.swt = 0;
-      pv.chargeHold = false;
-      const v = this.world.vs[pv.vsIdx];
-      if (v?.av2) v.av2.towerWt = 0;
-    }
-
-    if (this.towerRun.floorsClearedInRun % 2 === 0) {
-      this.towerRun.blessingChoices = pickTowerBlessingChoices(this.towerRun.blessings);
-      if (this.towerRun.blessingChoices.length > 0) {
-        this.towerRun.phase = 'blessing';
-        this.towerRun.autoPickTimer = 2.4;
-        this.cb.onUiSync();
-        return;
-      }
-    }
-
-    if (!this.getTowerState().autoClimb) {
-      this.towerRun.phase = 'summary';
-      this.towerRun.endReason = 'retreat';
-      this.clearTowerArenaVisuals();
-      this.releaseTowerSquad('home', true);
-      this.cb.onUiSync();
-      return;
-    }
-
-    this.towerRun.phase = 'clear_wait';
-    this.towerRun.clearWaitTimer = 3.0;
-    this.pushTowerLog(`🧘 เคลียร์ด่าน ${floor} · พักโคจรลมปราณ 3 วินาทีก่อนด่าน ${floor + 1}`, 'heal');
     this.cb.onUiSync();
-  }
-
-  private regenTowerEnemiesOutOfCombat(dt: number, checkEngagement: boolean): void {
-    const run = this.towerRun;
-    const surfY = this.towerPagoda.getSurfaceY();
-    const cx = this.towerPagoda.position[0];
-    const cz = this.towerPagoda.position[2];
-    const arenaMaxR = 2.48;
-    const isArenaVisible = this.v !== 1;
-
-    for (let i = 0; i < run.enemies.length; i++) {
-      const e = run.enemies[i];
-      if (e.hp <= 0) continue;
-      const ev = this.towerArenaEnemies.find((x) => x.id === e.id);
-
-      if (checkEngagement) {
-        if (this.frTime - (e.lastCombatT ?? -99) < 2.8) continue;
-        const engaged =
-          ev &&
-          this.towerArenaParties.some((pv) => {
-            const pm = run.party.find((m) => m.vsIdx === pv.vsIdx);
-            return pm && !pm.ko && pm.hp > 0 && Math.hypot(pv.x - ev.x, pv.z - ev.z) <= 2.15;
-          });
-        if (engaged) continue;
-      }
-
-      if (e.hp < e.maxHp) {
-        e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.05 * dt);
-        if (ev && isArenaVisible && !this.FAR && this.frTime - (e.regenFxT ?? -99) >= 1.1) {
-          e.regenFxT = this.frTime;
-          this.world.fx.flash(ev.x, surfY + (ev.isBoss ? 0.65 : 0.38), ev.z, 0x5cf59b, 0.42, 0.24);
-        }
-      }
-
-      // Gentle idle patrol back toward right side when no fight is active
-      if (!checkEngagement && ev) {
-        const dx = ev.baseX - ev.x;
-        const dz = ev.baseZ - ev.z;
-        const dd = Math.hypot(dx, dz);
-        if (dd > 0.25) {
-          const pSpd = 0.52;
-          const kv = 1 - Math.exp(-8 * dt);
-          ev.vx += ((dx / dd) * pSpd - ev.vx) * kv;
-          ev.vz += ((dz / dd) * pSpd - ev.vz) * kv;
-          ev.x += ev.vx * dt;
-          ev.z += ev.vz * dt;
-          ev.yaw = Math.atan2(ev.vx, ev.vz);
-        } else {
-          const brake = Math.exp(-12 * dt);
-          ev.vx *= brake;
-          ev.vz *= brake;
-          if (Math.hypot(ev.vx, ev.vz) < 0.04) {
-            ev.vx = 0;
-            ev.vz = 0;
-          }
-          ev.yaw = -Math.PI / 2;
-        }
-        const rFromC = Math.hypot(ev.x - cx, ev.z - cz);
-        if (rFromC > arenaMaxR) {
-          ev.x = cx + ((ev.x - cx) / rFromC) * arenaMaxR;
-          ev.z = cz + ((ev.z - cz) / rFromC) * arenaMaxR;
-        }
-      }
-    }
   }
 
   public stepTowerRun(dt: number): void {
     const run = this.towerRun;
-    if (run.phase === 'idle') {
-      // Never auto-pull disciples out of Sect Island from idle
-      return;
-    }
+    this.ensureTowerWaveInitialized();
 
-    if (run.phase === 'entering') {
-      this.regenTowerEnemiesOutOfCombat(dt, false);
-      return;
-    }
-
-    if (run.phase === 'clear_wait') {
-      this.regenTowerEnemiesOutOfCombat(dt, false);
-      const surfY = this.towerPagoda.getSurfaceY();
-      for (const pv of this.towerArenaParties) {
-        const brake = Math.exp(-14 * dt);
-        pv.vx *= brake;
-        pv.vz *= brake;
-        pv.swt = 0;
-        pv.jumpT = 0;
-        pv.y += (surfY - pv.y) * Math.min(1, dt * 12);
-      }
-      for (const p of run.party) {
-        if (p.ko || p.hp <= 0) continue;
-        const heal = Math.min(Math.max(0, p.maxHp - p.hp), p.maxHp * 0.015 * dt);
-        p.hp += heal;
-        p.healDone += heal;
-        const v = this.world.vs[p.vsIdx];
-        if (v?.sx && heal > 0) this.addCombatHeal(v.sx, heal);
-        this.syncTowerMemberToDisciple(p);
-      }
-      run.clearWaitTimer = Math.max(0, run.clearWaitTimer - dt);
-      if (run.clearWaitTimer <= 0) {
-        run.phase = 'fighting';
-        this.setupTowerFloor(run.currentFloor + 1, true);
-        if (this.v !== 1) this.cb.sfx('unlock');
-        this.cb.onUiSync();
-      }
-      return;
-    }
-
-    if (run.phase === 'summary') {
-      if (run.endReason === 'retreat') return;
-      this.regenTowerEnemiesOutOfCombat(dt, false);
-      if (run.endReason !== 'timeout' || this.towerManualHold || !this.getTowerState().autoClimb) return;
-      const hasDisciple = this.world.vs.some((v) => !v.wk && v.sx);
-      if (!hasDisciple) return;
-      this.towerAutoDelay -= dt;
-      if (this.towerAutoDelay <= 0) {
-        this.towerAutoDelay = 1.5;
-        const tw = this.getTowerState();
-        const checkpoints = getTowerCheckpoints(tw.bestFloor);
-        const failedFloor = run.currentFloor;
-        const retryFloor =
-          failedFloor > 1
-            ? (checkpoints.filter((f) => f < failedFloor).pop() ?? 1)
-            : 1;
-        this.startTowerRun(retryFloor, true);
-      }
-      return;
-    }
-
-    if (run.phase === 'blessing') {
-      this.regenTowerEnemiesOutOfCombat(dt, false);
-      if (this.getTowerState().autoClimb && run.blessingChoices.length > 0) {
-        run.autoPickTimer -= dt;
-        if (run.autoPickTimer <= 0) {
-          const avgHpRatio =
-            run.party.reduce((s, p) => s + (p.ko ? 0 : p.hp / Math.max(1, p.maxHp)), 0) /
-            Math.max(1, run.party.filter((p) => !p.ko).length);
-          const priority: EndlessTowerBlessingId[] =
-            avgHpRatio < 0.65
-              ? ['vitality', 'aegis', 'fury', 'bossSlayer', 'swift', 'crit']
-              : ['fury', 'bossSlayer', 'swift', 'crit', 'aegis', 'vitality'];
-          const pickId = priority.find((id) => run.blessingChoices.includes(id)) ?? run.blessingChoices[0];
-          this.chooseTowerBlessing(pickId);
-        }
-      }
-      return;
-    }
-
-    if (run.phase !== 'fighting') return;
-
-    run.floorElapsed += dt;
-    if (run.floorElapsed >= run.floorDuration) {
-      run.phase = 'summary';
-      run.endReason = 'timeout';
-      this.towerAutoDelay = 3.0;
-      for (const pv of this.towerArenaParties) {
-        pv.vx = 0;
-        pv.vz = 0;
-        pv.swt = 0;
-        pv.chargeHold = false;
-        const v = this.world.vs[pv.vsIdx];
-        if (v) v.atkMove = null;
-      }
-      this.pushTowerLog(`⏱️ หมดเวลาที่ด่าน ${run.currentFloor} · รอสักครู่เพื่อท้าด่านต่อ...`, 'enemy');
-      this.cb.onUiSync();
-      return;
-    }
-
-    const affix = run.affix;
-    const blessings = run.blessings;
-    const furyMul = 1 + 0.22 * (blessings.fury || 0);
-    const swiftSpdMul = 1 + 0.18 * (blessings.swift || 0);
-    const swiftCdMul = 1 + 0.12 * (blessings.swift || 0);
-    const critChanceBonus = 0.15 * (blessings.crit || 0);
-    const critDmgBonus = 0.35 * (blessings.crit || 0);
-    const aegisReduce = Math.min(0.56, 0.14 * (blessings.aegis || 0));
-    const bossSlayerMul = 1 + 0.32 * (blessings.bossSlayer || 0);
-    const towerStatMul = this.getTowerBonus().statMul;
     const cx = this.towerPagoda.position[0];
     const cz = this.towerPagoda.position[2];
     const surfY = this.towerPagoda.getSurfaceY();
-    const arenaMaxR = 2.58;
-    const isArenaVisible = this.v !== 1;
+    const arenaMaxR = 2.48;
+    const isArenaVisible = this.v !== 1 && this.cb.isTowerCloseVisible();
+
+    // Tick individual monster respawns so fighting on Eternal Island never stalls
+    for (let ei = 0; ei < run.enemies.length; ei++) {
+      const e = run.enemies[ei];
+      if (e.hp > 0) continue;
+      e.respawnT = Math.max(0, (e.respawnT || 0) - dt);
+      if (e.respawnT <= 0) {
+        const fresh = createEternalEnemy(e.slotIdx, this.getEternalArenaScaleLv(), this.towerSpawnSeq++);
+        run.enemies[ei] = fresh;
+        this.spawnEternalEnemyVisual(fresh, true);
+        if (isArenaVisible && !this.FAR) {
+          const evNew = this.towerArenaEnemies.find((x) => x.id === fresh.id);
+          if (evNew) {
+            this.world.fx.wave(evNew.x, evNew.z, fresh.isBoss ? 0xff8a4c : 0x7ce2ff, 1.1, surfY + 0.06);
+          }
+        }
+      }
+    }
 
     const aliveParty = run.party.filter((p) => !p.ko && p.hp > 0);
-    const aliveEnemies = run.enemies.filter((e) => e.hp > 0);
     if (!aliveParty.length) {
-      run.phase = 'summary';
-      run.endReason = 'defeat';
-      this.releaseTowerSquad('heal', true);
-      this.pushTowerLog(`💥 ทัพพ่ายแพ้ที่ด่าน ${run.currentFloor} · ศิษย์กลับสำนักพักฟื้น`, 'enemy');
+      run.phase = 'idle';
+      run.party = [];
+      this.towerArenaParties = [];
+      for (const e of run.enemies) {
+        if (e.hp <= 0) continue;
+        if (e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.05 * dt);
+        const ev = this.towerArenaEnemies.find((x) => x.id === e.id);
+        if (ev) {
+          if (ev.hurtT > 0) ev.hurtT = Math.max(0, ev.hurtT - dt);
+          if (ev.swt > 0) ev.swt = Math.max(0, ev.swt - dt);
+          this.stepTowerEnemyPatrol(ev, e.isBoss, dt, cx, cz, arenaMaxR);
+        }
+      }
+      return;
+    }
+
+    run.phase = 'fighting';
+
+    const towerStatMul = this.getTowerBonus().statMul;
+
+    // Safeguard 4: Auto-retreat low-HP disciples (<= 25% HP) back to Sect Island to heal safely
+    const toRetreat: number[] = [];
+    for (const p of run.party) {
+      if (p.ko || p.hp <= p.maxHp * 0.25) {
+        toRetreat.push(p.vsIdx);
+      }
+    }
+    for (let ri = 0; ri < toRetreat.length; ri++) {
+      const pName = run.party.find((m) => m.vsIdx === toRetreat[ri])?.name || 'ศิษย์';
+      this.pushTowerLog(`💧 ${pName} HP ต่ำ · กระโดดกลับสำนักพักฟื้น`, 'heal');
+      this.returnSingleTowerDisciple(toRetreat[ri], 'heal', ri);
+    }
+
+    const activeParty = run.party.filter((p) => !p.ko && p.hp > 0);
+    const aliveEnemies = run.enemies.filter((e) => e.hp > 0);
+
+    if (!activeParty.length) {
+      run.phase = 'idle';
+      run.party = [];
+      this.towerArenaParties = [];
+      for (const e of run.enemies) {
+        if (e.hp <= 0) continue;
+        if (e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.05 * dt);
+        const ev = this.towerArenaEnemies.find((x) => x.id === e.id);
+        if (ev) {
+          if (ev.hurtT > 0) ev.hurtT = Math.max(0, ev.hurtT - dt);
+          if (ev.swt > 0) ev.swt = Math.max(0, ev.swt - dt);
+          this.stepTowerEnemyPatrol(ev, e.isBoss, dt, cx, cz, arenaMaxR);
+        }
+      }
       this.cb.onUiSync();
       return;
     }
+
     if (!aliveEnemies.length) {
-      this.handleTowerFloorClear();
       return;
     }
 
-    // Periodic team heals (Alchemist lineage & Vitality blessing)
+    // Periodic Alchemist lineage heals
     run.healTickAcc += dt;
     if (run.healTickAcc >= 1.0) {
       run.healTickAcc -= 1.0;
-      const vitStacks = blessings.vitality || 0;
-      if (vitStacks > 0) {
-        for (const p of aliveParty) {
-          const heal = p.maxHp * 0.025 * vitStacks;
-          const actual = Math.min(Math.max(0, p.maxHp - p.hp), heal);
-          p.hp += actual;
-          p.healDone += actual;
-          const vP = this.world.vs[p.vsIdx];
-          if (vP?.sx && actual > 0) this.addCombatHeal(vP.sx, actual);
-        }
-      }
-      for (const healer of aliveParty) {
+      for (const healer of activeParty) {
         if (healer.ln !== 3) continue;
-        let lowest = aliveParty[0];
-        for (const cand of aliveParty) {
+        let lowest = activeParty[0];
+        for (const cand of activeParty) {
           if (cand.hp / cand.maxHp < lowest.hp / lowest.maxHp) lowest = cand;
         }
-        const rawHeal = (healer.qi * 0.55 + lowest.maxHp * 0.018) * towerStatMul;
+        const rawHeal = (healer.qi * 0.55 + lowest.maxHp * 0.02) * towerStatMul;
         const actual = Math.min(Math.max(0, lowest.maxHp - lowest.hp), rawHeal);
         lowest.hp += actual;
         healer.healDone += actual;
@@ -15748,13 +15219,12 @@ export class SectSystem {
       }
     }
 
-    // Squad centroid & shared lowest-HP target for coordinated real-time combat
     let partySx = 0;
     let partySz = 0;
     let partyPosCount = 0;
     let lowestPartyRatio = 0.85;
     let lowestPartyVis: (typeof this.towerArenaParties)[number] | null = null;
-    for (const ap of aliveParty) {
+    for (const ap of activeParty) {
       const pvA = this.towerArenaParties.find((x) => x.vsIdx === ap.vsIdx);
       if (pvA) {
         partySx += pvA.x;
@@ -15771,13 +15241,14 @@ export class SectSystem {
     const teamCz = partyPosCount ? partySz / partyPosCount : cz;
 
     const focusEnemy = [...aliveEnemies].sort((a, b) => a.hp - b.hp)[0];
-    const supCount = aliveParty.filter((p) => p.ln === 3).length;
+    const supCount = activeParty.filter((p) => p.ln === 3).length;
     const supAtkAura = 1 + Math.min(0.45, 0.09 * supCount);
-    const hasTeamBuff = aliveParty.some((p) => p.teamAtkBuffT > 0) ? 1.25 : 1;
+    const hasTeamBuff = activeParty.some((p) => p.teamAtkBuffT > 0) ? 1.25 : 1;
+    // Safeguard 3: Team Resonance (ปราณประสานสำนัก) lifts low-level disciples fighting with seniors
+    const topPartyAtk = activeParty.reduce((mx, m) => Math.max(mx, m.atk), 0);
 
-    // Real-time party movement, flanking, leaps, charging & combos matching Monster Island
-    for (let pi = 0; pi < aliveParty.length; pi++) {
-      const p = aliveParty[pi];
+    for (let pi = 0; pi < activeParty.length; pi++) {
+      const p = activeParty[pi];
       const pv = this.towerArenaParties.find((x) => x.vsIdx === p.vsIdx);
       const v = this.world.vs[p.vsIdx];
       const d = v?.sx;
@@ -15788,7 +15259,7 @@ export class SectSystem {
       if (pv.landT > 0) pv.landT = Math.max(0, pv.landT - dt);
       for (let sIdx = 0; sIdx < 4; sIdx++) {
         if (p.skCds[sIdx] > 0) {
-          p.skCds[sIdx] = Math.max(0, p.skCds[sIdx] - dt * swiftCdMul);
+          p.skCds[sIdx] = Math.max(0, p.skCds[sIdx] - dt);
         }
       }
       if (p.shieldT > 0) p.shieldT = Math.max(0, p.shieldT - dt);
@@ -15811,7 +15282,7 @@ export class SectSystem {
       const wProf = getWeaponCombatProfile(d);
       const animGroup = getWeaponAnimGroup(d);
       const atkSpd = getDiscipleAttackSpeed(d);
-      const moveMul = getDiscipleMoveSpeed(d).totalMul * swiftSpdMul;
+      const moveMul = getDiscipleMoveSpeed(d).totalMul;
       const isRanged = wProf.isRanged;
       const baseRange = Math.min(2.35, primaryEnemy.isBoss ? wProf.rangeBoss : wProf.rangeMinion);
       const inComboBurst =
@@ -15854,7 +15325,7 @@ export class SectSystem {
       let gx = targetEv.x + Math.cos(pv.flankA) * combatR;
       let gz = targetEv.z + Math.sin(pv.flankA) * combatR;
 
-      if (aliveParty.length >= 2) {
+      if (activeParty.length >= 2) {
         if (p.ln === 3) {
           const anchorX = lowestPartyVis && lowestPartyVis !== pv ? lowestPartyVis.x : teamCx;
           const anchorZ = lowestPartyVis && lowestPartyVis !== pv ? lowestPartyVis.z : teamCz;
@@ -15969,7 +15440,7 @@ export class SectSystem {
           const spec = wProf.specialAttack;
           const dur = pv.chargeDur || this.getChargeHoldDuration(d) * 0.75;
           pv.chargeDur = dur;
-          pv.chargeT = Math.min(dur, pv.chargeT + dt * swiftSpdMul * affix.playerSpdMul);
+          pv.chargeT = Math.min(dur, pv.chargeT + dt);
           const pChg = Math.max(0, Math.min(1, pv.chargeT / Math.max(0.1, dur)));
           v.atkMove = { name: `${spec.icon} ${spec.name}`, t: 0.35, hv: false, isCharging: true };
           pv.chargeFxCd -= dt;
@@ -16024,9 +15495,9 @@ export class SectSystem {
             isCharging: true,
           };
         } else if (pv.comboPause > 0) {
-          pv.comboPause = Math.max(0, pv.comboPause - dt * swiftSpdMul * affix.playerSpdMul);
+          pv.comboPause = Math.max(0, pv.comboPause - dt);
         } else {
-          pv.cd = Math.max(0, pv.cd - dt * swiftSpdMul * affix.playerSpdMul);
+          pv.cd = Math.max(0, pv.cd - dt);
           if (pv.cd <= 0 && pv.swt <= 0) {
             let activeSkill: LineageSkillDef | null = null;
             if (p.ln >= 0 && LINEAGE_KITS[p.ln]) {
@@ -16113,7 +15584,7 @@ export class SectSystem {
             }
             if (utilSrc.teamHealPct) {
               let sumHeal = 0;
-              for (const ally of aliveParty) {
+              for (const ally of activeParty) {
                 const gain = ally.maxHp * utilSrc.teamHealPct;
                 const actual = Math.min(Math.max(0, ally.maxHp - ally.hp), gain);
                 ally.hp += actual;
@@ -16134,24 +15605,23 @@ export class SectSystem {
             (p.ln === 0 ? 0.2 + Math.min(0.35, p.spd * 0.004) : 0.06) +
             (!activeSkill ? wProf.critBonus : 0) +
             0.04 * p.tier +
-            critChanceBonus +
             (activeSkill?.critBonus || 0) +
             (chargedSpec?.critBonus || 0);
           const isCrit =
             Boolean(activeSkill?.guaranteeCrit || chargedSpec?.guaranteeCrit) || Math.random() < critChance;
-          const critMul = (p.ln === 0 ? 2.45 : 2.0) + critDmgBonus;
+          const critMul = p.ln === 0 ? 2.45 : 2.0;
           const moveMul = activeSkill
-            ? activeSkill.mul * affix.playerSkillDmgMul
+            ? activeSkill.mul
             : chargedSpec
             ? chargedSpec.mul * wProf.dmgMul
             : wProf.dmgMul * (MV[pv.combo]?.k || 1);
 
+          const effectiveAtk = activeParty.length > 1 ? Math.max(p.atk, topPartyAtk * 0.28) : p.atk;
           const rawBase =
-            (p.atk * (0.55 + p.spd * 0.048) + (p.ln === 4 ? p.mech * 0.85 : 0) + (p.ln === 2 ? p.qi * 0.65 : 0)) *
+            (effectiveAtk * (0.55 + p.spd * 0.048) + (p.ln === 4 ? p.mech * 0.85 : 0) + (p.ln === 2 ? p.qi * 0.65 : 0)) *
             this.fgm() *
             this.eqMul() *
             towerStatMul *
-            furyMul *
             supAtkAura *
             hasTeamBuff *
             moveMul *
@@ -16183,7 +15653,7 @@ export class SectSystem {
           for (let ti = 0; ti < targets.length; ti++) {
             const tgt = targets[ti];
             const wasAlive = tgt.hp > 0;
-            const bossBonus = tgt.isBoss || tgt.isElite ? bossSlayerMul * (activeSkill?.bossMul || chargedSpec?.bossMul || 1) : 1;
+            const bossBonus = tgt.isBoss || tgt.isElite ? activeSkill?.bossMul || chargedSpec?.bossMul || 1 : 1;
             const defMit = 100 / (100 + tgt.def * 0.85);
             const dmg = Math.max(1, rawBase * (ti === 0 ? 1 : aoeRatio) * bossBonus * defMit);
             const actual = Math.min(tgt.hp, dmg);
@@ -16209,49 +15679,17 @@ export class SectSystem {
             }
 
             if (wasAlive && tgt.hp <= 0) {
-              const floor = run.currentFloor;
-              const dropChance = tgt.isBoss
-                ? floor % 10 === 0
-                  ? 1
-                  : 0.65
-                : tgt.isElite
-                ? 0.22
-                : 0.08;
-              if (Math.random() < dropChance) {
-                const rank: MonsterDropRank = tgt.isBoss ? 'boss' : tgt.isElite ? 'elite' : 'normal';
-                const tMin = Math.max(1, Math.round(floor * 1.6));
-                const tMax = Math.max(tMin + 2, Math.round(floor * 2.2 + 3));
-                const dropGear = rollMonsterDropGear({
-                  monsterLvMin: tMin,
-                  monsterLvMax: tMax,
-                  rank,
-                  zoneIdx: Math.floor((floor - 1) / 8),
-                  worldTier: this.st.wt || 0,
-                  focusLineage: p.ln >= 0 ? p.ln : null,
-                });
-                const prefMember = this.world.vs[p.vsIdx];
-                const res = this.autoLootAndEquipGear(dropGear, prefMember, { silent: false });
-                const dropLabel = res.upgraded
-                  ? `${dropGear.icon} ${dropGear.name} [${GEAR_RARITY_NAME[dropGear.rarity]} Lv.${dropGear.lv}] → ⬆️ ${res.equippedName}`
-                  : `${dropGear.icon} ${dropGear.name} [${GEAR_RARITY_NAME[dropGear.rarity]} Lv.${dropGear.lv}] (+${res.soldCoins}🪙)`;
-                run.loot.weapons.push(dropLabel);
-                this.pushTowerLog(`🎁 ดรอป${GEAR_SLOT_SHORT[dropGear.slot]}: ${dropLabel}`, 'clear');
-              }
-              if (tgt.isBoss) {
-                const ticketChance =
-                  floor % 10 === 0
-                    ? SKIN_TICKET_BOSS_RATES.towerGrandBossChance
-                    : SKIN_TICKET_BOSS_RATES.towerBossChance;
-                if (Math.random() < ticketChance) {
-                  this.addSkinTickets(1);
-                  run.loot.tickets = (run.loot.tickets || 0) + 1;
-                  this.pushTowerLog('🎫 บอสดรอปตั๋วสุ่มสกิน +1 🎫', 'clear');
-                }
-              }
+              this.handleTowerEnemyDefeated(tgt, p);
             }
           }
           p.dmgDealt += totalDealt;
           this.addCombatDmg(d, totalDealt);
+
+          // Sparring EXP per combat hit helps lower-level disciples catch up steadily
+          const hitExp = Math.max(1, Math.round((1 + run.arenaLv * 0.6) * (p.lv < 10 ? 1.6 : 0.65)));
+          this.grantDiscipleExp(v, hitExp);
+          p.lv = d.lv;
+          p.cp = this.cp(d);
 
           if (activeSkill) {
             this.pushTowerLog(
@@ -16267,7 +15705,6 @@ export class SectSystem {
         }
       }
 
-      // Keep real v.av2 & v fields synced for overhead bars, follow HUD, and Combat table
       rig.chg = pv.chg;
       rig.chargeHold = pv.chargeHold;
       rig.chargeT = pv.chargeT;
@@ -16283,14 +15720,8 @@ export class SectSystem {
       this.syncTowerMemberToDisciple(p);
     }
 
-    // Real-time enemy chase, out-of-combat HP regen & attacks
     const postAliveEnemies = run.enemies.filter((e) => e.hp > 0);
-    if (!postAliveEnemies.length) {
-      this.handleTowerFloorClear();
-      return;
-    }
-    this.regenTowerEnemiesOutOfCombat(dt, true);
-
+    const minPartyCp = activeParty.reduce((mn, m) => Math.min(mn, m.cp), activeParty[0]?.cp || 1);
     for (const e of postAliveEnemies) {
       const ev = this.towerArenaEnemies.find((x) => x.id === e.id);
       if (ev) {
@@ -16301,12 +15732,14 @@ export class SectSystem {
       const pool = run.party.filter((p) => !p.ko && p.hp > 0);
       if (!pool.length) break;
 
+      // Safeguard 1: Enemies prioritize closer/stronger/tank senior fighters
       let chaseTarget = pool[0];
       let bestScore = Infinity;
       for (const cand of pool) {
         const pvC = this.towerArenaParties.find((x) => x.vsIdx === cand.vsIdx);
         const dist = ev && pvC ? Math.hypot(pvC.x - ev.x, pvC.z - ev.z) : 1;
-        const score = dist * (cand.ln === 1 ? 0.52 : 1);
+        const cpFactor = Math.max(0.55, Math.min(1.8, minPartyCp / Math.max(1, cand.cp)));
+        const score = dist * (cand.ln === 1 ? 0.45 : 1) * cpFactor;
         if (score < bestScore) {
           bestScore = score;
           chaseTarget = cand;
@@ -16353,35 +15786,37 @@ export class SectSystem {
       e.atkTimer = e.atkInterval;
       e.lastCombatT = this.frTime;
 
-      const sweepCount = e.isBoss && run.currentFloor % 10 === 0 ? 2 : 1;
+      const sweepCount = e.isBoss ? 2 : 1;
       for (let hitIdx = 0; hitIdx < sweepCount; hitIdx++) {
         const hitPool = run.party.filter((p) => !p.ko && p.hp > 0);
         if (!hitPool.length) break;
-        const totalWeight = hitPool.reduce((sum, p) => sum + (p.ln === 1 ? 3.5 : 1), 0);
+        const weights = hitPool.map((p) => {
+          const cpRatio = Math.max(1, Math.min(4.5, p.cp / Math.max(1, minPartyCp)));
+          return (p.ln === 1 ? 4.0 : 1.0) * cpRatio;
+        });
+        const totalWeight = weights.reduce((sum, w) => sum + w, 0);
         let roll = Math.random() * totalWeight;
         let chosen = hitPool[0];
-        for (const cand of hitPool) {
-          roll -= cand.ln === 1 ? 3.5 : 1;
+        for (let hi = 0; hi < hitPool.length; hi++) {
+          roll -= weights[hi];
           if (roll <= 0) {
-            chosen = cand;
+            chosen = hitPool[hi];
             break;
           }
         }
         const defMit = 100 / (100 + chosen.def * 1.15);
         const tankMul = chosen.ln === 1 ? 0.82 : 1;
         const shieldMul = chosen.shieldT > 0 ? 0.55 : 1;
-        const rawDmg = e.atk * (hitIdx === 0 ? 1 : 0.72) * defMit * tankMul * shieldMul * (1 - aegisReduce);
-        const dmg = Math.max(1, rawDmg);
+        const rawDmg = e.atk * (hitIdx === 0 ? 1 : 0.72) * defMit * tankMul * shieldMul;
+        // Safeguard 2: Per-hit damage cap prevents low-level disciples from being one-shot
+        const pctCap = chosen.lv < e.lv ? 0.16 : e.isBoss ? 0.25 : 0.2;
+        const dmg = Math.max(1, Math.min(rawDmg, Math.max(2, chosen.maxHp * pctCap)));
         const actual = Math.min(chosen.hp, dmg);
         chosen.hp = Math.max(0, chosen.hp - actual);
         chosen.takenDmg += actual;
         const vChosen = this.world.vs[chosen.vsIdx];
         if (vChosen?.sx) this.addCombatTaken(vChosen.sx, actual);
         this.syncTowerMemberToDisciple(chosen);
-
-        if (affix.enemyLifestealPct > 0) {
-          e.hp = Math.min(e.maxHp, e.hp + actual * affix.enemyLifestealPct);
-        }
 
         const pv = this.towerArenaParties.find((x) => x.vsIdx === chosen.vsIdx);
         if (pv) {
@@ -16398,20 +15833,12 @@ export class SectSystem {
           }
         }
 
-        if (chosen.hp <= 0) {
-          chosen.ko = true;
-          this.syncTowerMemberToDisciple(chosen);
-          this.pushTowerLog(`💥 ${chosen.name} พ่ายในด่าน ${run.currentFloor}!`, 'enemy');
+        // Retreat safely to Sect Island at <= 25% HP instead of dying on the arena
+        if (chosen.hp <= chosen.maxHp * 0.25) {
+          this.pushTowerLog(`💧 ${chosen.name} บาดเจ็บ · ถอยกลับสำนักพักฟื้น`, 'heal');
+          this.returnSingleTowerDisciple(chosen.vsIdx, 'heal');
         }
       }
-    }
-
-    if (run.party.every((p) => p.ko || p.hp <= 0)) {
-      run.phase = 'summary';
-      run.endReason = 'defeat';
-      this.releaseTowerSquad('heal', true);
-      this.pushTowerLog(`💥 ทัพพ่ายแพ้ที่ด่าน ${run.currentFloor} · ศิษย์กลับสำนักพักฟื้น`, 'enemy');
-      this.cb.onUiSync();
     }
   }
 }

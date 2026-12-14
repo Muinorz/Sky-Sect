@@ -1,34 +1,9 @@
-import type { EndlessTowerBlessingId, EndlessTowerState } from '../types/game';
-
-export interface TowerRealmMeta {
-  name: string;
-  icon: string;
-  color: string;
-}
-
-export interface TowerAffixDef {
-  id: 'balanced' | 'lightning' | 'stonewall' | 'frenzy' | 'vampiric' | 'gale';
-  icon: string;
-  name: string;
-  desc: string;
-  enemyAtkMul: number;
-  enemyDefMul: number;
-  enemySpdMul: number;
-  playerSkillDmgMul: number;
-  playerSpdMul: number;
-  enemyLifestealPct: number;
-}
-
-export interface TowerBlessingDef {
-  id: EndlessTowerBlessingId;
-  icon: string;
-  name: string;
-  desc: string;
-  maxStacks: number;
-}
+import type { EndlessTowerState } from '../types/game';
 
 export interface TowerEnemySpec {
   id: string;
+  slotIdx: number;
+  lv: number;
   name: string;
   icon: string;
   isBoss: boolean;
@@ -38,26 +13,6 @@ export interface TowerEnemySpec {
   def: number;
   atkInterval: number;
   color: string;
-}
-
-export interface TowerFloorRewards {
-  gems: number;
-  es: number;
-  exp: number;
-  sealedRarity: 2 | 3 | null;
-}
-
-export interface TowerFloorConfig {
-  floor: number;
-  isBoss: boolean;
-  isGrandBoss: boolean;
-  realm: TowerRealmMeta;
-  affix: TowerAffixDef;
-  recommendedCp: number;
-  durationSec: number;
-  enemies: TowerEnemySpec[];
-  baseRewards: TowerFloorRewards;
-  firstClearBonus: TowerFloorRewards;
 }
 
 export interface TowerPartyMember {
@@ -92,6 +47,7 @@ export interface TowerPartyMember {
 export interface TowerEnemyRuntime extends TowerEnemySpec {
   hp: number;
   atkTimer: number;
+  respawnT: number;
   lastCombatT?: number;
   regenFxT?: number;
 }
@@ -111,163 +67,21 @@ export interface TowerRunLoot {
 }
 
 export interface TowerRunState {
-  phase: 'idle' | 'entering' | 'fighting' | 'clear_wait' | 'blessing' | 'summary';
-  startFloor: number;
-  currentFloor: number;
-  floorElapsed: number;
-  floorDuration: number;
-  clearWaitTimer: number;
-  floorsClearedInRun: number;
-  newRecordsInRun: number;
+  phase: 'idle' | 'fighting';
+  arenaLv: number;
   healTickAcc: number;
-  affix: TowerAffixDef;
-  blessings: Record<EndlessTowerBlessingId, number>;
-  blessingChoices: EndlessTowerBlessingId[];
-  autoPickTimer: number;
   party: TowerPartyMember[];
   enemies: TowerEnemyRuntime[];
   loot: TowerRunLoot;
   logs: TowerCombatLogEntry[];
-  endReason?: 'defeat' | 'timeout' | 'retreat';
 }
 
 export const TOWER_MAX_SQUAD = 5;
 
-export const TOWER_REALMS: TowerRealmMeta[] = [
-  { name: 'ลานเมฆาโบราณ', icon: '☁️', color: '#7ce2ff' },
-  { name: 'แท่นวายุคลั่ง', icon: '🌪️', color: '#5be8a8' },
-  { name: 'ลานเพลิงอสูร', icon: '🔥', color: '#ff8a4c' },
-  { name: 'สังเวียนดาราทมิฬ', icon: '✨', color: '#c48eff' },
-  { name: 'ลานบัลลังก์เซียน', icon: '👑', color: '#ffd354' },
-  { name: 'สุญญตานิรันดร์', icon: '🌌', color: '#ff70c0' },
-];
-
-export const TOWER_AFFIXES: TowerAffixDef[] = [
-  {
-    id: 'balanced',
-    icon: '⚖️',
-    name: 'ปราณสมดุล',
-    desc: 'ด่านปกติ ไม่มีกฎพิเศษรบกวน',
-    enemyAtkMul: 1,
-    enemyDefMul: 1,
-    enemySpdMul: 1,
-    playerSkillDmgMul: 1,
-    playerSpdMul: 1,
-    enemyLifestealPct: 0,
-  },
-  {
-    id: 'lightning',
-    icon: '⚡',
-    name: 'กระแสอัสนี',
-    desc: 'ศัตรูตีไว +16% แต่สกิลศิษย์แรงขึ้น +18%',
-    enemyAtkMul: 1,
-    enemyDefMul: 1,
-    enemySpdMul: 1.16,
-    playerSkillDmgMul: 1.18,
-    playerSpdMul: 1,
-    enemyLifestealPct: 0,
-  },
-  {
-    id: 'stonewall',
-    icon: '🪨',
-    name: 'เกราะศิลา',
-    desc: 'ศัตรูเกราะหนา +32% (DEF)',
-    enemyAtkMul: 1,
-    enemyDefMul: 1.32,
-    enemySpdMul: 1,
-    playerSkillDmgMul: 1,
-    playerSpdMul: 1,
-    enemyLifestealPct: 0,
-  },
-  {
-    id: 'frenzy',
-    icon: '🔥',
-    name: 'เพลิงพิโรธ',
-    desc: 'ศัตรูโจมตีแรงขึ้น +20%',
-    enemyAtkMul: 1.2,
-    enemyDefMul: 1,
-    enemySpdMul: 1,
-    playerSkillDmgMul: 1,
-    playerSpdMul: 1,
-    enemyLifestealPct: 0,
-  },
-  {
-    id: 'vampiric',
-    icon: '🩸',
-    name: 'ไอโลหิต',
-    desc: 'ศัตรูดูดเลือด 10% จากความเสียหายที่ทำได้',
-    enemyAtkMul: 1.05,
-    enemyDefMul: 1,
-    enemySpdMul: 1,
-    playerSkillDmgMul: 1,
-    playerSpdMul: 1,
-    enemyLifestealPct: 0.1,
-  },
-  {
-    id: 'gale',
-    icon: '💨',
-    name: 'พายุคลั่ง',
-    desc: 'ทุกฝ่ายบนลานประลองโจมตีเร็วขึ้น +15%',
-    enemyAtkMul: 1,
-    enemyDefMul: 1,
-    enemySpdMul: 1.15,
-    playerSkillDmgMul: 1,
-    playerSpdMul: 1.15,
-    enemyLifestealPct: 0,
-  },
-];
-
-export const TOWER_BLESSINGS: Record<EndlessTowerBlessingId, TowerBlessingDef> = {
-  fury: {
-    id: 'fury',
-    icon: '⚔️',
-    name: 'คัมภีร์เพลิงรบ',
-    desc: 'พลังโจมตีทั้งทีม +22% ต่อขั้น',
-    maxStacks: 5,
-  },
-  aegis: {
-    id: 'aegis',
-    icon: '🛡️',
-    name: 'โล่ปราณเทวะ',
-    desc: 'ลดดาเมจที่ได้รับ +14% และเสริมเกราะเมื่อเริ่มด่าน',
-    maxStacks: 4,
-  },
-  swift: {
-    id: 'swift',
-    icon: '⚡',
-    name: 'ก้าวย่างสายฟ้า',
-    desc: 'ความเร็วโจมตี +18% และลดคูลดาวน์สกิล +12%',
-    maxStacks: 4,
-  },
-  crit: {
-    id: 'crit',
-    icon: '💥',
-    name: 'เนตรจุดตาย',
-    desc: 'โอกาสคริ +15% และดาเมจคริ +35%',
-    maxStacks: 4,
-  },
-  vitality: {
-    id: 'vitality',
-    icon: '💚',
-    name: 'น้ำพุทิพย์นิรันดร์',
-    desc: 'ฟื้น HP ทันที +35% และฮีลต่อเนื่อง +2.5%/วิ',
-    maxStacks: 4,
-  },
-  bossSlayer: {
-    id: 'bossSlayer',
-    icon: '🐉',
-    name: 'ตราสังหารจ้าวอสูร',
-    desc: 'โจมตีบอสและยอดอสูรแรงขึ้น +32%',
-    maxStacks: 5,
-  },
-};
-
-export const ALL_TOWER_BLESSING_IDS = Object.keys(TOWER_BLESSINGS) as EndlessTowerBlessingId[];
-
 const MINION_NAMES = ['อสูรยามลาน', 'เงาปราณคลั่ง', 'หุ่นศิลาโบราณ', 'วิญญาณนักรบ', 'อสูรเกราะเหล็ก'];
 const ELITE_NAMES = ['องครักษ์เกาะนิรันดร์', 'แม่ทัพเงาอสูร', 'อสูรศิลาเทวะ', 'ผู้คุมค่ายกล'];
 const BOSS_NAMES = [
-  'จ้าวอสูรลานนิรันดร์',
+  'จ้าวอสูรเกาะนิรันดร์',
   'พญาวายุโลหิต',
   'ราชันศิลาเพลิง',
   'จักรพรรดิดาราทมิฬ',
@@ -280,17 +94,18 @@ export function defaultTowerState(): EndlessTowerState {
     totalClears: 0,
     squadIndices: [],
     autoClimb: true,
+    currentFloor: 1,
   };
 }
 
-export function getTowerSectBonus(bestFloor: number): {
+export function getTowerSectBonus(bestMilestone: number): {
   bestFloor: number;
   statPct: number;
   lootPct: number;
   statMul: number;
   lootMul: number;
 } {
-  const best = Math.max(0, Math.floor(bestFloor || 0));
+  const best = Math.max(0, Math.floor(bestMilestone || 0));
   const statPct = Math.round(best * 1.5 * 10) / 10;
   const lootPct = Math.floor(best / 5) * 4;
   return {
@@ -302,141 +117,67 @@ export function getTowerSectBonus(bestFloor: number): {
   };
 }
 
-export function getTowerCheckpoints(bestFloor: number): number[] {
-  const maxStart = Math.max(1, bestFloor + 1);
-  const pts: number[] = [1];
-  for (let f = 6; f <= maxStart; f += 5) {
-    pts.push(f);
-  }
-  if (!pts.includes(maxStart)) pts.push(maxStart);
-  return pts;
-}
+export function createEternalEnemy(slotIdx: number, lvInput: number, seed: number): TowerEnemyRuntime {
+  const lv = Math.max(1, Math.floor(lvInput || 1));
+  const isBoss = slotIdx === 3 && seed % 3 === 0;
+  const isElite = !isBoss && (slotIdx === 3 || (slotIdx === 2 && lv >= 3));
 
-export function getTowerFloorConfig(floorInput: number): TowerFloorConfig {
-  const floor = Math.max(1, Math.floor(floorInput || 1));
-  const isBoss = floor % 5 === 0;
-  const isGrandBoss = floor % 10 === 0;
-  const realmIdx = Math.min(TOWER_REALMS.length - 1, Math.floor((floor - 1) / 10));
-  const realm = TOWER_REALMS[realmIdx];
-  const affix =
-    floor < 3
-      ? TOWER_AFFIXES[0]
-      : TOWER_AFFIXES[1 + ((floor * 7 + (isBoss ? 2 : 0)) % (TOWER_AFFIXES.length - 1))];
+  const growth = (1 + (lv - 1) * 0.34) * Math.pow(1.045, Math.min(60, lv - 1));
+  const atkGrowth = (1 + (lv - 1) * 0.22) * Math.pow(1.032, Math.min(60, lv - 1));
+  const rankHpMul = isBoss ? 2.65 : isElite ? 1.52 : 1;
+  const rankAtkMul = isBoss ? 1.42 : isElite ? 1.2 : 1;
+  const maxHp = Math.max(45, Math.round(78 * growth * rankHpMul));
+  const atk = Math.max(4, Math.round(5.8 * atkGrowth * rankAtkMul));
+  const def = Math.max(1, Math.round((1.5 + lv * 0.9) * (isBoss ? 1.3 : isElite ? 1.15 : 1)));
 
-  const hpScale = Math.pow(1.25, floor - 1) * (1 + (floor - 1) * 0.16);
-  const atkScale = Math.pow(1.16, floor - 1) * (1 + (floor - 1) * 0.075);
-  const defBase = Math.round((2 + floor * 1.4) * Math.pow(1.06, Math.min(40, floor)) * affix.enemyDefMul);
-
-  const enemies: TowerEnemySpec[] = [];
-  if (isBoss) {
-    const guardCount = floor >= 15 ? 3 : 2;
-    for (let k = 0; k < guardCount; k++) {
-      const isEl = k === 0 && floor >= 10;
-      enemies.push({
-        id: `t_${floor}_g_${k}`,
-        name: isEl
-          ? `${ELITE_NAMES[(floor + k) % ELITE_NAMES.length]}`
-          : `${MINION_NAMES[(floor + k) % MINION_NAMES.length]}`,
-        icon: isEl ? '👹' : '👾',
-        isBoss: false,
-        isElite: isEl,
-        maxHp: Math.round(115 * hpScale * (isEl ? 1.55 : 1)),
-        atk: Math.round(8.5 * atkScale * affix.enemyAtkMul * (isEl ? 1.25 : 1)),
-        def: defBase,
-        atkInterval: (isEl ? 1.65 : 1.85) / affix.enemySpdMul,
-        color: isEl ? '#ff9b60' : '#ff7666',
-      });
-    }
-    const bossTitle = BOSS_NAMES[(Math.floor(floor / 5) - 1) % BOSS_NAMES.length];
-    enemies.push({
-      id: `t_${floor}_boss`,
-      name: isGrandBoss ? `👑 มหา${bossTitle} (ด่าน ${floor})` : `🐉 ${bossTitle} (ด่าน ${floor})`,
-      icon: isGrandBoss ? '👑' : '🐉',
-      isBoss: true,
-      isElite: true,
-      maxHp: Math.round((isGrandBoss ? 680 : 490) * hpScale),
-      atk: Math.round((isGrandBoss ? 18.5 : 14.5) * atkScale * affix.enemyAtkMul),
-      def: Math.round(defBase * 1.35),
-      atkInterval: (isGrandBoss ? 1.45 : 1.6) / affix.enemySpdMul,
-      color: isGrandBoss ? '#ffd254' : '#ff5640',
-    });
-  } else {
-    const count = floor >= 8 ? 4 : 3;
-    for (let k = 0; k < count; k++) {
-      const isEl = floor >= 2 && k === count - 1;
-      enemies.push({
-        id: `t_${floor}_m_${k}`,
-        name: isEl
-          ? `${ELITE_NAMES[(floor + k) % ELITE_NAMES.length]}`
-          : `${MINION_NAMES[(floor + k) % MINION_NAMES.length]}`,
-        icon: isEl ? '👹' : '👾',
-        isBoss: false,
-        isElite: isEl,
-        maxHp: Math.round(135 * hpScale * (isEl ? 1.45 : 1)),
-        atk: Math.round(9 * atkScale * affix.enemyAtkMul * (isEl ? 1.2 : 1)),
-        def: Math.round(defBase * (isEl ? 1.15 : 1)),
-        atkInterval: (isEl ? 1.7 : 1.9) / affix.enemySpdMul,
-        color: isEl ? '#ffaa62' : '#ff7666',
-      });
-    }
-  }
-
-  const recommendedCp = Math.round(
-    220 * Math.pow(1.205, floor - 1) * (1 + (floor - 1) * 0.1) * (isGrandBoss ? 1.5 : isBoss ? 1.32 : 1)
-  );
-
-  const rewardPow = Math.pow(1.045, Math.min(40, floor - 1));
-  const bossMul = isGrandBoss ? 2.1 : isBoss ? 1.65 : 1;
-  const baseRewards: TowerFloorRewards = {
-    gems: Math.round((6 + floor * 2.5) * rewardPow * bossMul),
-    es: isBoss ? 1 + Math.floor(floor / 8) + (isGrandBoss ? 1 : 0) : floor % 3 === 0 ? 1 : 0,
-    exp: Math.round((6 + floor * 3.5) * (isBoss ? 1.5 : 1)),
-    sealedRarity: null,
-  };
-
-  const firstClearBonus: TowerFloorRewards = {
-    gems: Math.round(baseRewards.gems * 0.65 + 8 + floor * 2),
-    es: isBoss ? 1 + Math.floor(floor / 8) : 0,
-    exp: Math.round(baseRewards.exp * 0.5),
-    sealedRarity: floor % 10 === 0 ? (floor >= 20 ? 3 : 2) : null,
-  };
+  const name = isBoss
+    ? BOSS_NAMES[seed % BOSS_NAMES.length]
+    : isElite
+    ? ELITE_NAMES[(seed + slotIdx) % ELITE_NAMES.length]
+    : MINION_NAMES[(seed + slotIdx) % MINION_NAMES.length];
 
   return {
-    floor,
+    id: `et_${slotIdx}_${seed}`,
+    slotIdx,
+    lv,
+    name,
+    icon: isBoss ? '🐉' : isElite ? '👹' : '👾',
     isBoss,
-    isGrandBoss,
-    realm,
-    affix,
-    recommendedCp,
-    durationSec: isBoss ? 50 : 35,
-    enemies,
-    baseRewards,
-    firstClearBonus,
+    isElite,
+    maxHp,
+    hp: maxHp,
+    atk,
+    def,
+    atkInterval: isBoss ? 1.6 : isElite ? 1.72 : 1.9,
+    atkTimer: 0.7 + slotIdx * 0.24,
+    respawnT: 0,
+    color: isBoss ? '#ff8a4c' : isElite ? '#ffaa62' : '#ff7666',
   };
 }
 
-export function createEmptyBlessings(): Record<EndlessTowerBlessingId, number> {
-  return {
-    fury: 0,
-    aegis: 0,
-    swift: 0,
-    crit: 0,
-    vitality: 0,
-    bossSlayer: 0,
-  };
-}
-
-export function pickTowerBlessingChoices(
-  current: Record<EndlessTowerBlessingId, number>
-): EndlessTowerBlessingId[] {
-  const available = ALL_TOWER_BLESSING_IDS.filter(
-    (id) => (current[id] || 0) < TOWER_BLESSINGS[id].maxStacks
-  );
-  const pool = available.length >= 3 ? [...available] : [...ALL_TOWER_BLESSING_IDS];
-  const picked: EndlessTowerBlessingId[] = [];
-  while (picked.length < 3 && pool.length > 0) {
-    const idx = (Math.random() * pool.length) | 0;
-    picked.push(pool.splice(idx, 1)[0]);
+export function getEternalEnemyRewards(e: TowerEnemySpec): {
+  gems: number;
+  es: number;
+  exp: number;
+} {
+  const lv = Math.max(1, e.lv);
+  if (e.isBoss) {
+    return {
+      gems: Math.round(14 + lv * 2.8),
+      es: 1 + Math.floor(lv / 15),
+      exp: Math.round(16 + lv * 3.8),
+    };
   }
-  return picked;
+  if (e.isElite) {
+    return {
+      gems: Math.round(7 + lv * 1.6),
+      es: lv % 4 === 0 ? 1 : 0,
+      exp: Math.round(9 + lv * 2.2),
+    };
+  }
+  return {
+    gems: Math.round(4 + lv * 1.1),
+    es: 0,
+    exp: Math.round(5 + lv * 1.5),
+  };
 }

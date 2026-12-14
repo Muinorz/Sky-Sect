@@ -1243,7 +1243,7 @@ export interface EternalArenaIslandHandle {
 export type EndlessTowerPagodaHandle = EternalArenaIslandHandle;
 
 export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIslandHandle {
-  const pos: [number, number, number] = [14.8, 0.55, -2.6];
+  const pos: [number, number, number] = [18.2, 0.55, -2.6];
   const root = grp(scene, pos[0], pos[1], pos[2]);
 
   const stoneRockOpts = {
@@ -1294,13 +1294,13 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
     crag.castShadow = false;
   }
 
-  // Orbiting fractured stone debris chunks floating around the ruined chasm edge
+  // Orbiting fractured stone debris chunks floating strictly outside corners (r<=5.55), stepping stones (r<=5.91), and rune halo (r<=6.20)
   const debrisChunks: { mesh: THREE.Mesh; ang: number; rad: number; baseY: number; spd: number }[] = [];
   for (let d = 0; d < 10; d++) {
     const ang = (d / 10) * Math.PI * 2 + 0.25;
-    const rad = 4.65 + (d % 3) * 0.55;
-    const baseY = -0.75 + (d % 4) * 0.42;
-    const size = 0.18 + (d % 3) * 0.08;
+    const rad = 6.58 + (d % 3) * 0.35;
+    const baseY = -0.78 + (d % 4) * 0.36;
+    const size = 0.17 + (d % 3) * 0.06;
     const chunk = mkMesh(
       gDodeca(size, 0),
       d % 2 === 0 ? 0x463f38 : 0x34312d,
@@ -1554,12 +1554,12 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
   });
   steleCore.rotation.z = 0.03;
 
-  // Fractured Outer Rune Arc segments drifting around the perimeter (instead of a sleek continuous ring)
-  const haloGroup = grp(root, 0, -0.04, 0);
+  // Fractured Outer Rune Arc segments drifting cleanly outside the island corners and stepping stones
+  const haloGroup = grp(root, 0, -0.18, 0);
   const haloMats: THREE.MeshStandardMaterial[] = [];
   for (let s = 0; s < 5; s++) {
     const arc = mkMesh(
-      gTorus(5.05, 0.048, 4, 10, Math.PI * 0.24),
+      gTorus(6.15, 0.045, 4, 10, Math.PI * 0.24),
       0xd47838,
       0,
       0,
@@ -1605,7 +1605,7 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
       const a = ch.ang + time * ch.spd * (d & 1 ? 1 : -1);
       ch.mesh.position.set(
         Math.cos(a) * ch.rad,
-        ch.baseY + Math.sin(time * 1.3 + d) * 0.12,
+        ch.baseY + Math.sin(time * 1.3 + d) * 0.1,
         Math.sin(a) * ch.rad
       );
       ch.mesh.rotation.y += 0.008;

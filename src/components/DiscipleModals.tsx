@@ -30,6 +30,7 @@ import { getSkinCollectionStats } from '../game/skins';
 import type { GearSlot } from '../types/game';
 import { SkinWorkspace } from './GearModal';
 import { CharacterPortrait, GearArtwork, HeroPreviewCenter, useTurntableDrag } from './SectArtwork';
+import type { SectLevelTab } from './SectLevelModal';
 
 export type RosterCategory = 'all' | 'disciples';
 export type RosterModalTab = 'roster' | 'skins' | 'gacha';
@@ -250,7 +251,7 @@ export function RosterModal({
             <div className="cardBody rosterShowcaseBody">
           {!activeRow ? (
             <div className="rosterEmpty">
-              ยังไม่มีศิษย์ในสำนัก
+              ยังไม่มีศิษย์ในสำนัก — กดปุ่ม “รับศิษย์” ที่หน้าจอหลักเพื่อเชิญศิษย์เข้าสำนัก
             </div>
           ) : (
             (() => {
@@ -755,23 +756,33 @@ export function RosterModal({
           )}
         </div>
 
-        <div className="cardFoot rosterFoot">
-          <button
-            type="button"
-            className="btn sm"
-            disabled={!activeRow}
-            onClick={() => {
-              if (!activeRow) return;
-              engine.viewDiscipleInScene(activeRow.vsIdx);
-              onClose();
-            }}
-          >
-            👁️ ติดตาม
-          </button>
-          <button type="button" className="btn sec sm" onClick={onClose}>
-            ปิด
-          </button>
-        </div>
+        {activeRow && (
+          <div className="cardFoot rosterFoot">
+            {activeRow.canPill && (
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => {
+                  engine.pillDisciple(activeRow.vsIdx);
+                  setTick((t) => t + 1);
+                  onRefresh?.();
+                }}
+              >
+                💊 ทะลวงขั้น ({engine.sect.pc(activeRow.d)}🪙)
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn sec sm"
+              onClick={() => {
+                engine.viewDiscipleInScene(activeRow.vsIdx);
+                onClose();
+              }}
+            >
+              👁️ ติดตาม
+            </button>
+          </div>
+        )}
           </>
         ) : (
           <SkinWorkspace
@@ -783,7 +794,6 @@ export function RosterModal({
               setTab(nextMode);
             }}
             onOpenQuests={onOpenQuests}
-            onClose={onClose}
             onRefresh={() => {
               setTick((t) => t + 1);
               onRefresh?.();
@@ -797,6 +807,7 @@ export function RosterModal({
 
 interface BuildingsModalProps {
   engine: SkySectEngine;
+  onOpenSectLevel?: (tab?: SectLevelTab) => void;
   onClose: () => void;
   onRefresh: () => void;
 }
@@ -811,7 +822,7 @@ const NB_META: Record<number, { n: string; d: string }> = {
   39: { n: '🏥 เรือนหมอเทวดา', d: 'ฟื้นพลังชีวิตศิษย์บาดเจ็บเร็วขึ้น' },
 };
 
-export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalProps) {
+export function BuildingsModal({ engine, onOpenSectLevel, onClose, onRefresh }: BuildingsModalProps) {
   const [queueSheetOpen, setQueueSheetOpen] = useState(false);
   const autoBuild = !!engine.sect.st.au[2];
   const queue = engine.sect.getBuildQueue();
@@ -823,7 +834,9 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
 
   const gems = Math.floor(engine.gems);
   const stage = engine.world.stage;
-  const sectLv = engine.sect.getSectLevelState().lv;
+  const sectBuffs = engine.sect.getSectLevelBuffs();
+  const sectClaimable = engine.sect.getSectClaimableCount();
+  const sectLv = sectBuffs.lv;
   const reqSectLv = getIslandExpandReqSectLv(stage);
   const sectLvOk = reqSectLv === null || sectLv >= reqSectLv;
   const expandCost = COST[stage];
@@ -883,9 +896,25 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
                 {engine.sect.crf() > 0.005 ? ` · สร้างไว ×${(1 + engine.sect.crf()).toFixed(2)}` : ''}
               </span>
             </div>
-            <button type="button" className="modalCloseX" aria-label="ปิด" onClick={onClose}>
-              ✕
-            </button>
+            <div className="bldHeadActions">
+              {onOpenSectLevel && (
+                <button
+                  type="button"
+                  className={`bldSectLvBtn${sectClaimable > 0 ? ' hasReady' : ''}`}
+                  title={`เลเวลสำนัก Lv.${sectLv} (${sectBuffs.title}) · แตะเพื่อดูรายละเอียด`}
+                  onClick={() => onOpenSectLevel(sectClaimable > 0 ? 'daily' : 'levels')}
+                >
+                  <span aria-hidden="true">{sectBuffs.icon}</span>
+                  <span>เลเวลสำนัก Lv.{sectLv}</span>
+                  {sectClaimable > 0 && (
+                    <span className="bldSectLvBadge">{sectClaimable}</span>
+                  )}
+                </button>
+              )}
+              <button type="button" className="modalCloseX" aria-label="ปิด" onClick={onClose}>
+                ✕
+              </button>
+            </div>
           </div>
           <div className="bldStatusBar isPinned">
             <div className="bldStatusRow">
@@ -1053,9 +1082,20 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
             {expandCost && (
               <div className="bldExpandReqBlock">
                 <div className="expReqChips" style={{ marginTop: 0 }}>
-                  <span className={sectLvOk ? 'isOk' : 'isLack'}>
-                    🏯 สำนัก Lv.{sectLv}/{reqSectLv}
-                  </span>
+                  {onOpenSectLevel ? (
+                    <button
+                      type="button"
+                      className={`expReqLink ${sectLvOk ? 'isOk' : 'isLack'}`}
+                      title="กดเพื่อดูหน้าต่างเลเวลสำนัก"
+                      onClick={() => onOpenSectLevel('levels')}
+                    >
+                      🏯 สำนัก Lv.{sectLv}/{reqSectLv} ▸
+                    </button>
+                  ) : (
+                    <span className={sectLvOk ? 'isOk' : 'isLack'}>
+                      🏯 สำนัก Lv.{sectLv}/{reqSectLv}
+                    </span>
+                  )}
                   {expReqs.map((r) => (
                     <span key={r.ic} className={r.have >= r.need ? 'isOk' : 'isLack'}>
                       {r.ic} {r.have.toLocaleString('en')}/{r.need.toLocaleString('en')}
@@ -1184,8 +1224,8 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
           </div>
         </div>
 
-        <div className="cardFoot">
-          {queueItems.length > 0 && (
+        {queueItems.length > 0 && (
+          <div className="cardFoot">
             <button
               type="button"
               className="btn sec sm"
@@ -1193,11 +1233,8 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
             >
               📋 จัดการคิว ({queueItems.length})
             </button>
-          )}
-          <button type="button" className="btn sec sm" onClick={onClose}>
-            ปิด
-          </button>
-        </div>
+          </div>
+        )}
 
         {queueSheetOpen && queueItems.length > 0 && (
           <div className="detailInspectBackdrop" onClick={() => setQueueSheetOpen(false)}>
@@ -1264,14 +1301,12 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
 interface MasterDetailModalProps {
   engine: SkySectEngine;
   eraText: string;
-  onOpenSkins?: () => void;
   onClose: () => void;
 }
 
 export function MasterDetailModal({
   engine,
   eraText,
-  onOpenSkins,
   onClose,
 }: MasterDetailModalProps) {
   const mm = engine.sect.getMasterMeta();
@@ -1399,16 +1434,6 @@ export function MasterDetailModal({
           </div>
         </div>
 
-        <div className="cardFoot">
-          {onOpenSkins && (
-            <button type="button" className="btn sm" onClick={onOpenSkins}>
-              🎨 แกลลอรี่สกิน
-            </button>
-          )}
-          <button type="button" className="btn sec sm" onClick={onClose}>
-            ปิดตำหนัก
-          </button>
-        </div>
       </div>
     </div>
   );

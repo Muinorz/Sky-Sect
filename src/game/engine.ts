@@ -28,7 +28,6 @@ import { WorldState } from './world';
 import type {
   BuildingEntry,
   DiscipleData,
-  EndlessTowerBlessingId,
   EquipAwakenResult,
   ForgeAltarState,
   ForgeElement,
@@ -166,12 +165,11 @@ export interface HudSnapshot {
   versionTick: number;
   followedActor: FollowedActorHud | null;
   combatRows: CombatHudRow[];
-  towerBestFloor: number;
   towerActive: boolean;
-  towerCurrentFloor: number;
-  towerPhase: 'idle' | 'entering' | 'fighting' | 'clear_wait' | 'blessing' | 'summary';
-  towerEndReason?: 'defeat' | 'timeout' | 'retreat';
+  towerPhase: 'idle' | 'fighting';
   towerAutoClimb: boolean;
+  towerFighterCount: number;
+  towerMonsterCount: number;
   skinTickets: number;
   lineageCeremonies: LineageCeremonySnapshot[];
 }
@@ -268,7 +266,8 @@ export interface EngineCallbacks {
   onTicker: (msg: string, zoneIdx?: number) => void;
   onSelectActor: (actor: SelectedActor) => void;
   onLineageAwakened?: (evt: LineageAwakenEvent) => void;
-  onOpenTower?: () => void;
+  onOpenSectLevel?: (tab?: 'daily' | 'missions' | 'levels' | 'story') => void;
+  onOpenBuildings?: () => void;
 }
 
 export function computeChargeVisual(pct: number, unleashing = false): {
@@ -431,9 +430,13 @@ export class SkySectEngine {
   private hallLabelEl!: HTMLDivElement;
   private hallLabelVisible = false;
   private hallLastTf = '';
+  private hallLastText = '';
+  private hallLastReady = false;
   private bldLabelEl!: HTMLDivElement;
   private bldTitleEl!: HTMLDivElement;
   private bldSubEl!: HTMLDivElement;
+  private bldActsEl!: HTMLDivElement;
+  private bldActsVisible = false;
   private bldLabelVisible = false;
   private bldLastTitle = '';
   private bldLastSub = '';
@@ -613,7 +616,16 @@ export class SkySectEngine {
 
     this.hallLabelEl = document.createElement('div');
     this.hallLabelEl.id = 'hallLabel';
-    this.hallLabelEl.textContent = '🏯 ตำหนักใหญ่สำนักโบราณ';
+    this.hallLabelEl.textContent = '🏯 ตำหนักสำนัก · Lv.1';
+    this.hallLabelEl.title = 'แตะเพื่อเปิดหน้าต่างเลเวลสำนัก';
+    this.hallLabelEl.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    this.hallLabelEl.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (!this.run || this.modalOpen) return;
+      this.audio.sfx('ui');
+      this.selectedBuilding = null;
+      this.cb.onOpenSectLevel?.();
+    });
     this.labelRoot.appendChild(this.hallLabelEl);
 
     this.bldLabelEl = document.createElement('div');
@@ -622,8 +634,40 @@ export class SkySectEngine {
     this.bldTitleEl.className = 'bldTitle';
     this.bldSubEl = document.createElement('div');
     this.bldSubEl.className = 'bldSub';
+    this.bldActsEl = document.createElement('div');
+    this.bldActsEl.className = 'bldActs';
+
+    const btnOpenBld = document.createElement('button');
+    btnOpenBld.type = 'button';
+    btnOpenBld.className = 'bldActBtn';
+    btnOpenBld.textContent = '🏗️ ตึกสำนัก';
+    btnOpenBld.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    btnOpenBld.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (!this.run || this.modalOpen) return;
+      this.audio.sfx('ui');
+      this.selectedBuilding = null;
+      this.cb.onOpenBuildings?.();
+    });
+
+    const btnOpenSectLv = document.createElement('button');
+    btnOpenSectLv.type = 'button';
+    btnOpenSectLv.className = 'bldActBtn isSect';
+    btnOpenSectLv.textContent = '🏯 เลเวลสำนัก';
+    btnOpenSectLv.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    btnOpenSectLv.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (!this.run || this.modalOpen) return;
+      this.audio.sfx('ui');
+      this.selectedBuilding = null;
+      this.cb.onOpenSectLevel?.('levels');
+    });
+
+    this.bldActsEl.appendChild(btnOpenBld);
+    this.bldActsEl.appendChild(btnOpenSectLv);
     this.bldLabelEl.appendChild(this.bldTitleEl);
     this.bldLabelEl.appendChild(this.bldSubEl);
+    this.bldLabelEl.appendChild(this.bldActsEl);
     this.labelRoot.appendChild(this.bldLabelEl);
 
     this.buildJobEl = document.createElement('div');
@@ -737,6 +781,13 @@ export class SkySectEngine {
       sfxLvl: () => this.audio.sfx('lvl'),
       sfx: (key, wx, wz, opts) => this.playSpatialSfx(key, wx, wz, opts),
       onLineageAwakened: (evt) => this.cb.onLineageAwakened?.(evt),
+      isTowerCloseVisible: () => {
+        if (this.sect.v === 1) return false;
+        const tp = this.sect.towerPagoda?.position;
+        if (!tp) return false;
+        const dArena = Math.hypot(this.panX - tp[0], this.panZ - tp[2]);
+        return dArena <= 9.8 && this.uz <= 1.25;
+      },
     });
 
     this.quests = [
@@ -903,7 +954,7 @@ export class SkySectEngine {
     const v = this.sect?.v ?? 0;
     if (v === 1) return z <= -10.5;
     const tp = this.sect?.towerPagoda?.position;
-    const maxX = tp ? tp[0] + 7.5 : 22.5;
+    const maxX = tp ? tp[0] + 9.0 : 27.5;
     return x <= maxX && z > -11.5;
   }
 
@@ -933,8 +984,8 @@ export class SkySectEngine {
       return;
     }
     // Sect Island (left) and Eternal Island (right) sit side by side — pan freely across both
-    const tp = this.sect?.towerPagoda?.position ?? [14.8, 0.55, -2.6];
-    this.panXT = Math.max(-10.5, Math.min(tp[0] + 6.0, this.panXT));
+    const tp = this.sect?.towerPagoda?.position ?? [18.2, 0.55, -2.6];
+    this.panXT = Math.max(-10.5, Math.min(tp[0] + 7.2, this.panXT));
     this.panZT = Math.max(-10.5, Math.min(10.5, this.panZT));
   }
 
@@ -1411,7 +1462,7 @@ export class SkySectEngine {
 
     for (let i = 0; i < this.world.vs.length; i++) {
       const v = this.world.vs[i];
-      const onTowerJumpVis = !!(v.hold && v.towerJumpRet) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+      const onTowerJumpVis = !!(v.hold && (v.towerJumpRet || v.towerJumpIn)) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
       const onSectVis = !onTowerJumpVis && (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid') || !!v.towerOnSect) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
       const onRaidVis = !onTowerJumpVis && !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
       const onTowerVis = !onTowerJumpVis && !!(v.hold && !v.towerOnSect && v.sx?.st === 'tower');
@@ -1475,7 +1526,7 @@ export class SkySectEngine {
 
       for (let i = 0; i < this.world.vs.length; i++) {
         const v = this.world.vs[i];
-        const onTowerJumpVis = !!(v.hold && v.towerJumpRet) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+        const onTowerJumpVis = !!(v.hold && (v.towerJumpRet || v.towerJumpIn)) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
         const onSectVis = !onTowerJumpVis && (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid') || !!v.towerOnSect) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
         const onRaidVis = !onTowerJumpVis && !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
         const onTowerVis = !onTowerJumpVis && !!(v.hold && !v.towerOnSect && v.sx?.st === 'tower');
@@ -1564,14 +1615,10 @@ export class SkySectEngine {
 
     if (this.sect.towerPagoda?.group.visible) {
       const tp = this.sect.towerPagoda.position;
-      const twBest = this.sect.getTowerState().bestFloor;
       register(this.sect.towerPagoda.group, {
         key: 'endless_tower',
         title: '🏝️ เกาะนิรันดร์',
-        sub:
-          twBest > 0
-            ? `สถิติสูงสุด ด่าน ${twBest} · ลานประลองสี่เหลี่ยม · แตะเพื่อเข้าศึก`
-            : 'ลานประลองสี่เหลี่ยมไร้สิ้นสุด · แตะเพื่อเปิดหน้าต่างศึก',
+        sub: 'ลานต่อสู้อิสระ · ศิษย์ที่ว่างจะโดดมาสู้เอง (แตะเพื่อซูมดู)',
         x: tp[0],
         y: tp[1] + 2.2,
         z: tp[2],
@@ -1691,9 +1738,28 @@ export class SkySectEngine {
       picked = ownerMap.get(hits[0].object) || null;
     }
 
-    // Also allow tapping Spirit Fountain & fallback screen proximity check
+    // Also allow tapping Sect Hall, Spirit Fountain & fallback screen proximity check
     if (!picked) {
       let bestDist = 38;
+      if (this.sect.hall.visible && this.sect.v !== 1) {
+        this._proj.set(this.world.BX, 0.72, this.world.BZ).project(this.cam);
+        if (this._proj.z >= -1 && this._proj.z <= 1) {
+          const hx = ((this._proj.x + 1) / 2) * rect.width + rect.left;
+          const hy = ((1 - this._proj.y) / 2) * rect.height + rect.top;
+          const hd = Math.hypot(hx - cx, hy - cy);
+          if (hd < 46) {
+            bestDist = hd;
+            picked = {
+              key: 'hall',
+              title: '🏯 ตำหนักใหญ่สำนักโบราณ',
+              sub: 'ตำหนักเก่าศูนย์กลางสำนักและที่พำนักท่านอาจารย์',
+              x: this.world.BX,
+              y: 1.66,
+              z: this.world.BZ,
+            };
+          }
+        }
+      }
       this._proj.set(this.world.FX, 0.45, this.world.FZ).project(this.cam);
       if (this._proj.z >= -1 && this._proj.z <= 1) {
         const fx = ((this._proj.x + 1) / 2) * rect.width + rect.left;
@@ -1729,8 +1795,13 @@ export class SkySectEngine {
       if (this.followedActor) this.stopFollowing();
       this.audio.sfx('ui');
       if (picked.key === 'endless_tower') {
-        this.selectedBuilding = picked;
-        this.cb.onOpenTower?.();
+        this.selectedBuilding = null;
+        this.focusTowerIsland();
+        return;
+      }
+      if (picked.key === 'hall') {
+        this.selectedBuilding = null;
+        this.cb.onOpenSectLevel?.();
         return;
       }
       if (this.selectedBuilding?.key === picked.key) {
@@ -2351,42 +2422,8 @@ export class SkySectEngine {
     this.emitHud();
   }
 
-  public startTowerRun(startFloor?: number): boolean {
-    const ok = this.sect.startTowerRun(startFloor);
-    if (ok) {
-      this.emitHud();
-    }
-    return ok;
-  }
-
-  public chooseTowerBlessing(id: EndlessTowerBlessingId): void {
-    this.sect.chooseTowerBlessing(id);
-    this.emitHud();
-    this.saveGame(false);
-  }
-
-  public retreatTowerRun(): void {
-    this.sect.retreatTowerRun();
-    this.emitHud();
-    this.saveGame(false);
-  }
-
-  public resetTowerRunToIdle(): void {
-    this.sect.resetTowerRunToIdle();
-    this.emitHud();
-  }
-
-  public toggleTowerSquadMember(vsIdx: number): boolean {
-    const ok = this.sect.toggleTowerSquadMember(vsIdx);
-    if (ok) {
-      this.emitHud();
-      this.saveGame(false);
-    }
-    return ok;
-  }
-
-  public autoPickTowerSquad(): void {
-    this.sect.autoPickTowerSquad();
+  public recallTowerDisciples(): void {
+    this.sect.recallTowerDisciples('home');
     this.emitHud();
     this.saveGame(false);
   }
@@ -2395,10 +2432,6 @@ export class SkySectEngine {
     this.sect.setTowerAutoClimb(on);
     this.emitHud();
     this.saveGame(false);
-  }
-
-  public setTowerManualHold(hold: boolean): void {
-    this.sect.towerManualHold = hold;
   }
 
   private getActorWorldPos(actor: SelectedActor): THREE.Vector3 | null {
@@ -2458,7 +2491,7 @@ export class SkySectEngine {
         let nextV: 0 | 1 | 2 = 0;
         const tp = this.sect.towerPagoda?.position;
         if (actor.kind !== 'master') {
-          if (actorV?.towerJumpRet) {
+          if (actorV?.towerJumpRet || actorV?.towerJumpIn) {
             const dArena = tp ? Math.hypot(pos.x - tp[0], pos.z - tp[2]) : 99;
             nextV = dArena <= 6.2 ? 2 : 0;
           } else if (actorV?.sx?.st === 'tower' && actorV.hold && !actorV.towerOnSect) {
@@ -2983,7 +3016,7 @@ export class SkySectEngine {
         const tp = this.sect.towerPagoda?.position;
         if (this.followedActor.kind === 'disciple') {
           const fv = this.world.vs[this.followedActor.vsIdx];
-          if (fv?.towerJumpRet) {
+          if (fv?.towerJumpRet || fv?.towerJumpIn) {
             const dArena = tp ? Math.hypot(fpos.x - tp[0], fpos.z - tp[2]) : 99;
             this.sect.v = dArena <= 6.2 ? 2 : 0;
           } else if (fv?.sx?.st === 'tower' && fv.hold && !fv.towerOnSect) {
@@ -3758,7 +3791,7 @@ export class SkySectEngine {
       }
       for (let i = 0; i < this.world.vs.length; i++) {
         const v = this.world.vs[i];
-        const onTowerJumpVis = !!(v.hold && v.towerJumpRet) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+        const onTowerJumpVis = !!(v.hold && (v.towerJumpRet || v.towerJumpIn)) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
         const onSectVis = !onTowerJumpVis && (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid') || !!v.towerOnSect) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
         const onRaidVis = !onTowerJumpVis && !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
         const onTowerVis = !onTowerJumpVis && !!(v.hold && !v.towerOnSect && v.sx?.st === 'tower');
@@ -3807,6 +3840,21 @@ export class SkySectEngine {
       if (!this.isInCameraView(sx, sy, vw, vh)) {
         showHall = false;
       } else {
+        const sectLv = this.sect.getSectLevelBuffs().lv;
+        const claimable = this.sect.getSectClaimableCount();
+        const hallTxt =
+          claimable > 0
+            ? `🏯 ตำหนักสำนัก · Lv.${sectLv} 🎁${claimable}`
+            : `🏯 ตำหนักสำนัก · Lv.${sectLv}`;
+        if (this.hallLastText !== hallTxt) {
+          this.hallLastText = hallTxt;
+          this.hallLabelEl.textContent = hallTxt;
+        }
+        const hasReady = claimable > 0;
+        if (this.hallLastReady !== hasReady) {
+          this.hallLastReady = hasReady;
+          this.hallLabelEl.classList.toggle('hasReady', hasReady);
+        }
         if (!this.hallLabelVisible) {
           this.hallLabelVisible = true;
           this.hallLabelEl.style.display = 'block';
@@ -3899,6 +3947,11 @@ export class SkySectEngine {
           if (this.bldLastSub !== sb.sub) {
             this.bldLastSub = sb.sub;
             this.bldSubEl.textContent = sb.sub;
+          }
+          const showActs = this.sect.v !== 1 && (Boolean(sb.b) || sb.key === 'fountain' || sb.key === 'tavern');
+          if (this.bldActsVisible !== showActs) {
+            this.bldActsVisible = showActs;
+            this.bldActsEl.style.display = showActs ? 'flex' : 'none';
           }
           if (!this.bldLabelVisible) {
             this.bldLabelVisible = true;
@@ -4068,7 +4121,7 @@ export class SkySectEngine {
       const vs = this.world.vs;
       for (let i = 0; i < vs.length; i++) {
         const v = vs[i];
-        const onTowerJump = this.sect.v !== 1 && !!(v.hold && v.towerJumpRet) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+        const onTowerJump = this.sect.v !== 1 && !!(v.hold && (v.towerJumpRet || v.towerJumpIn)) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
         const onSect = this.sect.v !== 1 && !onTowerJump && (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid') || !!v.towerOnSect) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
         const onRaid = this.sect.v === 1 && !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
         const onTower = this.sect.v !== 1 && !onTowerJump && !!(v.hold && !v.towerOnSect && v.sx?.st === 'tower');
@@ -4389,11 +4442,7 @@ export class SkySectEngine {
         this.sect.v !== 1 &&
         mode !== 'off' &&
         zoomR <= 1.35 &&
-        (twRun.phase === 'entering' ||
-          twRun.phase === 'fighting' ||
-          twRun.phase === 'clear_wait' ||
-          twRun.phase === 'blessing' ||
-          (twRun.phase === 'summary' && twRun.endReason !== 'retreat'))
+        this.sect.towerArenaEnemies.length > 0
       ) {
         const arenaSurfY = this.sect.towerPagoda.getSurfaceY();
         const arenaMobScale = Math.max(0.74, lblScale);
@@ -4414,7 +4463,7 @@ export class SkySectEngine {
             ev.x,
             topY,
             ev.z,
-            `ด.${twRun.currentFloor}`,
+            `Lv.${rt.lv}`,
             rt.icon,
             rt.name,
             pct,
@@ -4849,7 +4898,7 @@ export class SkySectEngine {
             const atkSpd = getDiscipleAttackSpeed(d);
             const wProf = getWeaponCombatProfile(d);
             const chargeMax = atkSpd.chargeStacks;
-            const srcTiming = !v.towerJumpRet && (d.st === 'raid' || (d.st === 'tower' && !v.towerOnSect)) ? v.av2 : v.tr;
+            const srcTiming = !(v.towerJumpRet || v.towerJumpIn) && (d.st === 'raid' || (d.st === 'tower' && !v.towerOnSect)) ? v.av2 : v.tr;
             const chargeCur = Math.max(
               0,
               Math.min(chargeMax, srcTiming?.chg || 0)
@@ -5008,9 +5057,9 @@ export class SkySectEngine {
           islandLabel = isKo ? `ก.${d.isl + 1} 🤕` : `เกาะ ${d.isl + 1}`;
           islandTitle = `เกาะ ${d.isl + 1}: ${zName}${isKo ? ' (บาดเจ็บหนัก)' : ''}`;
         } else if (d.st === 'tower') {
-          islandLabel = v.towerOnSect ? '🌀 รวมพล' : isKo ? 'นิรันดร์ 🤕' : '🏝️ นิรันดร์';
-          islandTitle = v.towerOnSect
-            ? 'กำลังรวมกลุ่มเข้าสู่เกาะนิรันดร์'
+          islandLabel = v.towerJumpIn ? '💨 ข้ามเกาะ' : isKo ? 'นิรันดร์ 🤕' : '🏝️ นิรันดร์';
+          islandTitle = v.towerJumpIn
+            ? 'กำลังกระโดดข้ามสู่เกาะนิรันดร์'
             : `กำลังสู้ศึกบนเกาะนิรันดร์${isKo ? ' (หมดสติ)' : ''}`;
         } else if (d.st === 'heal') {
           islandLabel = '🏥 หมอ';
@@ -5108,16 +5157,15 @@ export class SkySectEngine {
       versionTick: this.versionTick,
       followedActor: followedActorHud,
       combatRows,
-      towerBestFloor: this.sect.getTowerState().bestFloor,
       towerActive:
-        this.sect.towerRun.phase === 'entering' ||
-        this.sect.towerRun.phase === 'fighting' ||
-        this.sect.towerRun.phase === 'clear_wait' ||
-        this.sect.towerRun.phase === 'blessing',
-      towerCurrentFloor: this.sect.towerRun.currentFloor,
+        this.sect.towerRun.party.length > 0 ||
+        this.world.vs.some((v) => !v.wk && !!v.towerJumpIn),
       towerPhase: this.sect.towerRun.phase,
-      towerEndReason: this.sect.towerRun.endReason,
       towerAutoClimb: this.sect.getTowerState().autoClimb,
+      towerFighterCount:
+        this.sect.towerRun.party.length +
+        this.world.vs.filter((v) => !v.wk && !!v.towerJumpIn).length,
+      towerMonsterCount: this.sect.towerRun.enemies.filter((e) => e.hp > 0).length,
       skinTickets: this.sect.getSkinTickets(),
       lineageCeremonies: this.sect.getLineageCeremonies(),
     });

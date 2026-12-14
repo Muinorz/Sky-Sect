@@ -34,7 +34,6 @@ interface SkinWorkspaceProps {
   initialFocusKey?: string | null;
   onSwitchMode: (mode: 'skins' | 'gacha', focusLn?: number | null) => void;
   onOpenQuests?: () => void;
-  onClose: () => void;
   onRefresh: () => void;
 }
 
@@ -272,7 +271,6 @@ export function SkinWorkspace({
   initialFocusKey = null,
   onSwitchMode,
   onOpenQuests,
-  onClose,
   onRefresh,
 }: SkinWorkspaceProps) {
   const safeInitLn =
@@ -833,9 +831,9 @@ export function SkinWorkspace({
             </div>
           </div>
 
-          <div className="cardFoot rosterFoot">
-            {selectedEntry &&
-              (!selectedEntry.unlocked ? (
+          {selectedEntry && (
+            <div className="cardFoot rosterFoot">
+              {!selectedEntry.unlocked ? (
                 <button
                   type="button"
                   className="btn sm"
@@ -863,11 +861,9 @@ export function SkinWorkspace({
                 >
                   {selectedEntry.kind === 'char' ? '✨ สวมใส่ชุดนี้' : '✨ สวมใส่อาวุธนี้'}
                 </button>
-              ))}
-            <button type="button" className="btn sec sm" onClick={onClose}>
-              ปิด
-            </button>
-          </div>
+              )}
+            </div>
+          )}
         </>
       ) : (
         <>
@@ -1177,8 +1173,8 @@ export function SkinWorkspace({
                         <div className="skinRuleRow">
                           <b>🏝️ เกาะนิรันดร์</b>
                           <span>
-                            ด่านบอสทุก 5 ด่าน โอกาส{' '}
-                            {Math.round(SKIN_TICKET_BOSS_RATES.towerBossChance * 100)}% ได้ 1 🎫 · มหาบอสทุก 10 ด่าน การันตี 1 🎫
+                            บอสเกาะนิรันดร์ที่สุ่มเกิดมีโอกาส{' '}
+                            {Math.round(SKIN_TICKET_BOSS_RATES.towerBossChance * 100)}% ได้ 1 🎫
                           </span>
                         </div>
                       </div>
@@ -1304,9 +1300,6 @@ export function SkinWorkspace({
                 🃏 ผลล่าสุด ({recentPull.length})
               </button>
             )}
-            <button type="button" className="btn sec sm" onClick={onClose}>
-              ปิด
-            </button>
           </div>
         </>
       )}
