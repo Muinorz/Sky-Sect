@@ -459,6 +459,7 @@ canvas {
   transition: background 0.14s, border-color 0.14s;
 }
 .quickHudBtn.quickRecruitBtn {
+  position: relative;
   height: 32px;
   min-width: max-content;
   width: auto;
@@ -468,6 +469,32 @@ canvas {
   gap: 5px;
   border-radius: 10px;
   box-shadow: 0 3px 10px rgba(18, 9, 3, 0.45);
+}
+.quickRecruitDot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #e54328;
+  border: 1.5px solid #ffd88a;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  animation: quickRecruitDotPulse 1.8s ease-in-out infinite;
+}
+.quickRecruitDot.isFree {
+  background: #ff4526;
+  box-shadow: 0 0 8px rgba(255, 92, 56, 0.85);
+}
+@keyframes quickRecruitDotPulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.18);
+  }
 }
 .quickRecruitCost {
   padding: 1px 6px;

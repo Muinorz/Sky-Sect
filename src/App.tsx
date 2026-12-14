@@ -1718,6 +1718,9 @@ export default function App() {
                     {hud.pendingRecruits > 0 && (
                       <span className="quickRecruitPending">+{hud.pendingRecruits}</span>
                     )}
+                    {canAfford && (
+                      <span className={`quickRecruitDot${isFree ? ' isFree' : ''}`} aria-hidden="true" />
+                    )}
                   </button>
                 );
               }
