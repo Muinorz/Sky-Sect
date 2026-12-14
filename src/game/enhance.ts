@@ -1,6 +1,8 @@
 import type { EnhanceTarget, SectEnhanceState } from '../types/game';
+import { SECT_MAX_LEVEL } from './sectLevel';
 
 export const ENHANCE_MAX_LV = 30;
+export const SMITHY_MAX_LV = ENHANCE_MAX_LV;
 export const ENHANCE_TOKEN_BONUS_PCT = 5;
 
 export const ENHANCE_BASE_RATES: readonly number[] = [
@@ -45,6 +47,14 @@ export function getEnhanceBaseRate(currentLv: number): number {
 
 export function getEnhanceSmithyBonusPct(smithyBuildingLv: number): number {
   return Math.min(5, Math.floor(Math.max(0, smithyBuildingLv) / 3));
+}
+
+export function getEnhanceCapForSmithy(smithyBuildingLv: number): number {
+  return Math.max(0, Math.min(ENHANCE_MAX_LV, Math.floor(smithyBuildingLv || 0)));
+}
+
+export function getSmithyReqSectLv(targetSmithyLv: number): number {
+  return Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(targetSmithyLv || 1)));
 }
 
 export function getMaxUsefulLuckTokens(

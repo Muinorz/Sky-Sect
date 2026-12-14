@@ -766,8 +766,8 @@ export class SkySectEngine {
     rim.position.set(-10, 8, -10);
     this.scene.add(rim);
 
-    // Orthographic frustum [-8 .. 104] for crisp depth precision including the Dark Mist sea below
-    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -8, 104);
+    // Orthographic frustum [-6 .. 92] for crisp depth precision including the Dark Mist sea below
+    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -6, 92);
 
     // Initialize Fx, World, and Sect
     this.fx = new FxSystem(this.scene);
@@ -2764,6 +2764,17 @@ export class SkySectEngine {
   }
 
   public startBuildNow(t: number): boolean {
+    const activeSame = this.world.getActiveBuildProgress()?.t === t ? 1 : 0;
+    const targetLv = this.sect.BL(t) + activeSame + 1;
+    const lock = this.sect.getBuildingLockInfo(t, targetLv);
+    if (lock.isMax) {
+      this.toast('✨ โรงหลอมอาวุธถึงระดับสูงสุดแล้ว');
+      return false;
+    }
+    if (lock.locked) {
+      this.toast(`🔒 ต้องให้เลเวลสำนักถึง Lv.${lock.reqSectLv} ก่อน จึงจะอัปโรงตีเหล็ก Lv.${targetLv} ได้`);
+      return false;
+    }
     if (this.world.job) {
       const ok = this.sect.enqueueBuildGoal(t);
       if (ok) {

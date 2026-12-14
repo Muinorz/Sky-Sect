@@ -3,11 +3,14 @@ import {
   ENHANCE_BASE_RATES,
   ENHANCE_MAX_LV,
   ENHANCE_TOKEN_BONUS_PCT,
+  SMITHY_MAX_LV,
   computeEnhanceSuccessRates,
   getArmorEnhanceBonus,
+  getEnhanceCapForSmithy,
   getEnhanceCost,
   getEnhanceLevel,
   getEnhanceTierMeta,
+  getSmithyReqSectLv,
   getWeaponEnhanceBonus,
 } from '../game/enhance';
 import type { SkySectEngine } from '../game/engine';
@@ -152,16 +155,23 @@ export function BlacksmithModal({
   const enh = engine.getEnhanceState();
   const coins = engine.gems;
   const smithyLv = engine.sect.BL(38);
+  const sectLv = engine.sect.getSectLevelBuffs().lv;
   const discipleCount = engine.sect.el_().length;
   const sectCp = engine.sect.sectCP();
 
   const curLv = getEnhanceLevel(enh, target);
+  const enhanceCap = getEnhanceCapForSmithy(smithyLv);
   const isMax = curLv >= ENHANCE_MAX_LV;
+  const isCappedBySmithy = !isMax && curLv >= enhanceCap;
+  const isBlocked = isMax || isCappedBySmithy;
   const nextLv = Math.min(ENHANCE_MAX_LV, curLv + 1);
-  const costCoins = isMax ? 0 : getEnhanceCost(target, curLv);
-  const canAfford = !isMax && coins >= costCoins;
+  const nextSmithyLv = Math.min(SMITHY_MAX_LV, smithyLv + 1);
+  const reqSectLv = getSmithyReqSectLv(nextSmithyLv);
+  const nextCapAfterUp = getEnhanceCapForSmithy(nextSmithyLv);
+  const costCoins = isBlocked ? 0 : getEnhanceCost(target, curLv);
+  const canAfford = !isBlocked && coins >= costCoins;
 
-  const rates = isMax
+  const rates = isBlocked
     ? {
         baseRate: 0,
         smithyBonusPct: 0,
@@ -193,7 +203,7 @@ export function BlacksmithModal({
   const nextA = getArmorEnhanceBonus(Math.min(ENHANCE_MAX_LV, enh.armorLv + 1));
 
   const triggerForge = () => {
-    if (isMax) return;
+    if (isBlocked) return;
     const res = engine.enhanceSectGear(target, rates.usedTokens);
     if (!res.ok) {
       onRefresh();
@@ -229,7 +239,7 @@ export function BlacksmithModal({
           <div className="cardHeadMain">
             <h2>🔨 ร้านตีเหล็กสำนัก</h2>
             <div className="cardSubMeta">
-              ตีบวกทั้งสำนัก · ศิษย์ทุกคนรับผลเท่ากัน ({discipleCount} คน) · สูงสุด +{ENHANCE_MAX_LV}
+              ตีบวกทั้งสำนัก · ศิษย์ทุกคนรับผลเท่ากัน ({discipleCount} คน) · สูงสุด +{enhanceCap}/{ENHANCE_MAX_LV}
             </div>
           </div>
           <div className="smithyHeadRight">
@@ -262,7 +272,7 @@ export function BlacksmithModal({
               onClick={() => setTarget('weapon')}
             >
               <span className="smithyTabTitle">⚔️ อาวุธทั้งสำนัก</span>
-              <span className="smithyTabLv">+{enh.weaponLv}/{ENHANCE_MAX_LV}</span>
+              <span className="smithyTabLv">+{enh.weaponLv}/{enhanceCap}</span>
             </button>
             <button
               type="button"
@@ -272,7 +282,7 @@ export function BlacksmithModal({
               onClick={() => setTarget('armor')}
             >
               <span className="smithyTabTitle">🛡️ ชุดเกราะทั้งสำนัก</span>
-              <span className="smithyTabLv">+{enh.armorLv}/{ENHANCE_MAX_LV}</span>
+              <span className="smithyTabLv">+{enh.armorLv}/{enhanceCap}</span>
             </button>
           </div>
 
@@ -293,13 +303,13 @@ export function BlacksmithModal({
                   </div>
                   <div className="smithyStageLvRow">
                     <span className="smithyLvCur">+{curLv}</span>
-                    {!isMax ? (
+                    {!isBlocked ? (
                       <>
                         <span className="smithyLvArrow" aria-hidden="true">→</span>
                         <span className="smithyLvNext">+{nextLv}</span>
                       </>
                     ) : (
-                      <span className="smithyLvMaxTag">MAX</span>
+                      <span className="smithyLvMaxTag">{isMax ? 'MAX' : `ตัน +${enhanceCap}`}</span>
                     )}
                   </div>
                   <div
@@ -332,7 +342,7 @@ export function BlacksmithModal({
                       <span>⚔️ โจมตี + คงที่</span>
                       <b>
                         +{fmtPct(curW.atkPct)} (+{curW.atkFlat})
-                        {!isMax && (
+                        {!isBlocked && (
                           <em className="smithyStatNext">
                             {' '}→ +{fmtPct(nextW.atkPct)} (+{nextW.atkFlat})
                           </em>
@@ -343,7 +353,7 @@ export function BlacksmithModal({
                       <span>💫 ปราณ &amp; 🏹 ค่ายกล</span>
                       <b>
                         +{fmtPct(curW.qiMechPct)}
-                        {!isMax && (
+                        {!isBlocked && (
                           <em className="smithyStatNext"> → +{fmtPct(nextW.qiMechPct)}</em>
                         )}
                       </b>
@@ -355,7 +365,7 @@ export function BlacksmithModal({
                       <span>❤️ ชีวิต &amp; 🛡️ ป้องกัน</span>
                       <b>
                         +{fmtPct(curA.hpPct)} (+{curA.hpFlat}/+{curA.defFlat})
-                        {!isMax && (
+                        {!isBlocked && (
                           <em className="smithyStatNext"> → +{fmtPct(nextA.hpPct)}</em>
                         )}
                       </b>
@@ -364,7 +374,7 @@ export function BlacksmithModal({
                       <span>💨 ความเร็ววิ่ง</span>
                       <b>
                         +{fmtPct(curA.spdPct)}
-                        {!isMax && (
+                        {!isBlocked && (
                           <em className="smithyStatNext"> → +{fmtPct(nextA.spdPct)}</em>
                         )}
                       </b>
@@ -380,7 +390,7 @@ export function BlacksmithModal({
 
             {/* Right Column: Success Rate + Luck Tokens + Always-Visible Rate Table */}
             <div className="smithyRightCol">
-              {!isMax ? (
+              {!isBlocked ? (
                 <div className="smithyRateBox">
                   <div className="smithyRateTop">
                     <span>โอกาสสำเร็จ (+{curLv} → +{nextLv})</span>
@@ -499,6 +509,10 @@ export function BlacksmithModal({
                     </div>
                   </div>
                 </div>
+              ) : isCappedBySmithy ? (
+                <div className="smithyMaxPanel">
+                  🔨 ตีบวก{targetLabel}ถึงขีดจำกัดของโรงตีเหล็ก Lv.{smithyLv} (+{enhanceCap}) แล้ว
+                </div>
               ) : (
                 <div className="smithyMaxPanel">
                   ✨ {targetLabel}ทั้งสำนักบรรลุระดับสูงสุด +{ENHANCE_MAX_LV} แล้ว
@@ -528,6 +542,12 @@ export function BlacksmithModal({
           {isMax ? (
             <button type="button" className="btn smithyForgeBtn" disabled>
               ✨ ตีบวก{targetLabel}ถึงขีดสุด +{ENHANCE_MAX_LV} แล้ว
+            </button>
+          ) : isCappedBySmithy ? (
+            <button type="button" className="btn smithyForgeBtn isLack" disabled>
+              {sectLv < reqSectLv
+                ? `🔒 ตัน +${enhanceCap} · อัปโรงตีเหล็ก Lv.${nextSmithyLv} (สำนัก Lv.${reqSectLv})`
+                : `🔨 ตัน +${enhanceCap} · อัปโรงตีเหล็ก Lv.${nextSmithyLv} เพื่อปลด +${nextCapAfterUp}`}
             </button>
           ) : (
             <button

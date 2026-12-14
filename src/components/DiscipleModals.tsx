@@ -25,6 +25,7 @@ import {
   skinStatBonus,
 } from '../game/gear';
 import type { SkySectEngine } from '../game/engine';
+import { getEnhanceCapForSmithy } from '../game/enhance';
 import { getIslandExpandReqSectLv } from '../game/sectLevel';
 import { getSkinCollectionStats } from '../game/skins';
 import type { EnhanceTarget, GearSlot } from '../types/game';
@@ -1191,15 +1192,19 @@ export function BuildingsModal({
           <div className="bldGrid">
             {NB_ORDER.map((t) => {
               const lv = engine.sect.BL(t);
-              const o = engine.sect.nbCost(t, lv + 1);
-              const canUp = engine.sect.nbCan(o);
+              const lockInfo = engine.sect.getBuildingLockInfo(t, lv + 1);
               const isBuildingThis = activeBuild?.t === t;
-              const isNextTarget = !isBuildingThis && nextPlan?.t === t;
-              const isPinned = pinnedType === t;
               const qPositions = queue
                 .map((qt, idx) => (qt === t ? idx + 1 : -1))
                 .filter((pos) => pos > 0);
+              const nextQueuedLv = lv + (isBuildingThis ? 1 : 0) + qPositions.length + 1;
+              const queueLockInfo = engine.sect.getBuildingLockInfo(t, nextQueuedLv);
+              const o = engine.sect.nbCost(t, lv + 1);
+              const canUp = !lockInfo.isMax && !lockInfo.locked && engine.sect.nbCan(o);
+              const isNextTarget = !isBuildingThis && nextPlan?.t === t;
+              const isPinned = pinnedType === t;
               const meta = NB_META[t];
+              const enhanceCap = t === 38 ? getEnhanceCapForSmithy(lv) : 0;
               const cardCls = [
                 'bldCard',
                 isBuildingThis ? 'isBuilding' : isNextTarget || qPositions.length > 0 ? 'isNext' : canUp ? 'isReady' : '',
@@ -1234,33 +1239,52 @@ export function BuildingsModal({
 
                     <div className="bldCardAct">
                       <div className="bldCardActGroup">
-                        {!isBuildingThis && !activeBuild && canUp && (
+                        {lockInfo.isMax ? (
+                          <button type="button" className="btn sec sm bldActBtn" disabled>
+                            ✨ Lv.{lv} สูงสุด
+                          </button>
+                        ) : lockInfo.locked ? (
                           <button
                             type="button"
-                            className="btn sm bldActBtn"
-                            onClick={() => {
-                              engine.startBuildNow(t);
-                              onRefresh();
-                            }}
+                            className="btn sec sm bldActBtn"
+                            disabled
+                            title={`ต้องให้เลเวลสำนักถึง Lv.${lockInfo.reqSectLv} ก่อน จึงจะอัปโรงตีเหล็ก Lv.${lv + 1} ได้`}
                           >
-                            {lv === 0 ? '🏗️ สร้าง' : '🔨 อัป'}
+                            🔒 สำนัก Lv.{lockInfo.reqSectLv}
                           </button>
+                        ) : (
+                          <>
+                            {!isBuildingThis && !activeBuild && canUp && (
+                              <button
+                                type="button"
+                                className="btn sm bldActBtn"
+                                onClick={() => {
+                                  engine.startBuildNow(t);
+                                  onRefresh();
+                                }}
+                              >
+                                {lv === 0 ? '🏗️ สร้าง' : '🔨 อัป'}
+                              </button>
+                            )}
+                            {!queueLockInfo.isMax && !queueLockInfo.locked && (
+                              <button
+                                type="button"
+                                className="btn sec sm bldActBtn"
+                                title={
+                                  isBuildingThis
+                                    ? 'เพิ่มคิวอัปเกรดหลังนี้อีกขั้น'
+                                    : 'เพิ่มเข้าคิวก่อสร้างอัตโนมัติ (ตั้งคิวซ้ำหลายหลังได้)'
+                                }
+                                onClick={() => {
+                                  engine.enqueueBuildGoal(t);
+                                  onRefresh();
+                                }}
+                              >
+                                ➕ คิว
+                              </button>
+                            )}
+                          </>
                         )}
-                        <button
-                          type="button"
-                          className="btn sec sm bldActBtn"
-                          title={
-                            isBuildingThis
-                              ? 'เพิ่มคิวอัปเกรดหลังนี้อีกขั้น'
-                              : 'เพิ่มเข้าคิวก่อสร้างอัตโนมัติ (ตั้งคิวซ้ำหลายหลังได้)'
-                          }
-                          onClick={() => {
-                            engine.enqueueBuildGoal(t);
-                            onRefresh();
-                          }}
-                        >
-                          ➕ คิว
-                        </button>
                       </div>
                     </div>
                   </div>
@@ -1280,15 +1304,21 @@ export function BuildingsModal({
 
                   <div className="bldCardFoot">
                     <div className="bldCardCost">
-                      <span className={gems >= o.c ? 'isOk' : 'isLack'}>🪙 {o.c}</span>
-                      {o.m.map(([k, q]) => {
-                        const have = Math.floor(engine.sect.hv(k));
-                        return (
-                          <span key={k} className={have >= q ? 'isOk' : 'isLack'}>
-                            {NBIC[k]} {have}/{q}
-                          </span>
-                        );
-                      })}
+                      {lockInfo.isMax ? (
+                        <span className="isOk">✨ ระดับสูงสุด</span>
+                      ) : (
+                        <>
+                          <span className={gems >= o.c ? 'isOk' : 'isLack'}>🪙 {o.c}</span>
+                          {o.m.map(([k, q]) => {
+                            const have = Math.floor(engine.sect.hv(k));
+                            return (
+                              <span key={k} className={have >= q ? 'isOk' : 'isLack'}>
+                                {NBIC[k]} {have}/{q}
+                              </span>
+                            );
+                          })}
+                        </>
+                      )}
                     </div>
                     {t === 38 && onOpenBlacksmith && (
                       <button
@@ -1296,7 +1326,7 @@ export function BuildingsModal({
                         className="btn sec sm bldActBtn"
                         onClick={() => onOpenBlacksmith('weapon')}
                       >
-                        🔨 ตีเหล็ก (+{enh.weaponLv}/+{enh.armorLv})
+                        🔨 ตีเหล็ก (+{enh.weaponLv}/+{enh.armorLv} · สูงสุด +{enhanceCap})
                       </button>
                     )}
                   </div>

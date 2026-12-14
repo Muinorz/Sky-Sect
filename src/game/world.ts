@@ -1432,7 +1432,18 @@ export class WorldState {
       }
     }
 
-    if (n && !silent) this.cb.toast('⛺ ค่ายกระโจมศิษย์โบราณ 📦 หอคลังโบราณ และลานฝึกทั้ง 5 สาย พร้อมแล้ว!');
+    // Starter Blacksmith (t = 38) built from the start at Lv.1
+    if (!this.bl.some((b) => b.t === 38 && !b.dead)) {
+      const smithyFree = freePool().filter(([i, j]) => !(i === this.BT[0] && j === this.BT[1] + 1));
+      const smithyFallback = fallbackPool().filter(([i, j]) => !(i === this.BT[0] && j === this.BT[1] + 1));
+      const pt = this.placeTile(38, smithyFree.length ? smithyFree : smithyFallback);
+      if (pt) {
+        this.addB(pt[0], pt[1], 38, 1, false);
+        n++;
+      }
+    }
+
+    if (n && !silent) this.cb.toast('⛺ ค่ายกระโจมศิษย์โบราณ 📦 หอคลัง 🔨 โรงตีเหล็ก และลานฝึกทั้ง 5 สาย พร้อมแล้ว!');
   }
 
   public tavern(): { x: number; z: number; g: THREE.Group } | null {

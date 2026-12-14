@@ -1182,10 +1182,10 @@ export default function App() {
                                 ) : (
                                   <>
                                     <div className="tlhNameRow">
-                                      <span className="tlhName">⏳ รอคู่ดวล</span>
+                                      <span className="tlhName">🚶 เดินเข้าลานประลอง</span>
                                     </div>
                                     <div className="tlhStats isRespawn">
-                                      <span>—</span>
+                                      <span>รอพบคู่ดวล...</span>
                                     </div>
                                     <div className="tlhTrack">
                                       <div className="tlhFill isEnemy" style={{ width: '0%' }} />
@@ -1199,11 +1199,15 @@ export default function App() {
                       </div>
                     ) : (
                       <div className="tlhEmpty">
-                        <span>👹 อสูรนิรันดร์ {enemiesAlive}/{twRun.enemies.length} ตัว</span>
+                        <span>
+                          {twRun.enemies.length > 0
+                            ? `👹 อสูรนิรันดร์ ${enemiesAlive}/${twRun.enemies.length} ตัว`
+                            : '🏝️ ลานประลองนิรันดร์ว่าง'}
+                        </span>
                         <span>
                           {hud.towerFighterCount > 0
                             ? '💨 ศิษย์กำลังกระโดดเข้าลานดวล 1-1'
-                            : '⏳ ยังไม่มีศิษย์ลงลานดวล 1-1'}
+                            : '⏳ รอศิษย์กระโดดลงลานดวล 1-1'}
                         </span>
                       </div>
                     )}

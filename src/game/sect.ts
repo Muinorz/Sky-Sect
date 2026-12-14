@@ -127,11 +127,14 @@ import {
 } from './sectLevel';
 import {
   ENHANCE_MAX_LV,
+  SMITHY_MAX_LV,
   computeEnhanceSuccessRates,
   ensureSectEnhanceState,
   getArmorEnhanceBonus,
+  getEnhanceCapForSmithy,
   getEnhanceCost,
   getEnhanceLevel,
+  getSmithyReqSectLv,
   getWeaponEnhanceBonus,
 } from './enhance';
 import type { SfxKey, SfxOptions } from './audio';
@@ -183,6 +186,9 @@ export interface BuildPlanItem {
   ready: boolean;
   pinned: boolean;
   readiness: number;
+  locked?: boolean;
+  isMax?: boolean;
+  reqSectLv?: number | null;
   pay: () => void;
 }
 
@@ -473,6 +479,12 @@ export class SectSystem {
     dodgeDur: number;
     dodgeDir: number;
     entryWaitT?: number;
+    introPhase?: 'walk' | 'spawn_wait' | 'ready';
+    walkToX?: number;
+    walkToZ?: number;
+    spawnAnchorX?: number;
+    spawnAnchorZ?: number;
+    spawnWaitT?: number;
   }[] = [];
   public towerArenaEnemies: {
     id: string;
@@ -503,6 +515,8 @@ export class SectSystem {
     patrolWait: number;
     walkF?: number;
     curRotX?: number;
+    spawnIntroT?: number;
+    spawnIntroDur?: number;
   }[] = [];
 
   public v: 0 | 1 | 2 = 0; // 0 = Sky Sect, 1 = Monster Island, 2 = Eternal Arena Island
@@ -2683,7 +2697,11 @@ export class SectSystem {
       const pv = this.towerArenaParties.find((x) => x.vsIdx === vsIdx);
       const pm = this.towerRun.party.find((m) => m.vsIdx === vsIdx);
       const duelOpp = pm?.duelEnemyId ? this.towerRun.enemies.find((e) => e.id === pm.duelEnemyId) : undefined;
-      if (pv && pv.dodgeT > 0) {
+      if (pv?.introPhase === 'walk') {
+        activity = '🚶 กำลังเดินเข้าสู่จุดประลอง';
+      } else if (pv?.introPhase === 'spawn_wait') {
+        activity = '👀 กำลังประชันหน้าคู่ดวน';
+      } else if (pv && pv.dodgeT > 0) {
         activity = '💨 หลบพริ้วหลีกการโจมตี!';
       } else if (pv && pv.guardT > 0) {
         activity = '🛡️ กำลังตั้งท่าป้องกันค้าง';
@@ -2981,7 +2999,9 @@ export class SectSystem {
     } else if (d.st === 'tower') {
       const vsIdx = this.world.vs.indexOf(v);
       const pv = this.towerArenaParties.find((x) => x.vsIdx === vsIdx);
-      if (pv && pv.dodgeT > 0) popKey = 'tower_dodge';
+      if (pv?.introPhase === 'walk') popKey = 'tower_walk_in';
+      else if (pv?.introPhase === 'spawn_wait') popKey = 'tower_spawn_wait';
+      else if (pv && pv.dodgeT > 0) popKey = 'tower_dodge';
       else if (pv && pv.guardT > 0) popKey = 'tower_guard';
       else if (pv && pv.jumpT > 0) popKey = 'tower_leap';
       else popKey = 'tower_fight';
@@ -4015,11 +4035,38 @@ export class SectSystem {
     this.cb.onUiSync();
   }
 
+  public getBuildingLockInfo(
+    t: number,
+    targetLv: number
+  ): { isMax: boolean; locked: boolean; reqSectLv: number | null; sectLv: number } {
+    const sectLv = this.getSectLevelBuffs().lv;
+    if (t === 38) {
+      if (targetLv > SMITHY_MAX_LV) {
+        return { isMax: true, locked: true, reqSectLv: null, sectLv };
+      }
+      const reqSectLv = getSmithyReqSectLv(targetLv);
+      return { isMax: false, locked: sectLv < reqSectLv, reqSectLv, sectLv };
+    }
+    return { isMax: false, locked: false, reqSectLv: null, sectLv };
+  }
+
   public enqueueBuildGoal(t: number): boolean {
     if (t !== 4 && (t < 35 || t > 39)) return false;
     const q = this.getBuildQueue();
     if (q.length >= 10) {
       this.cb.toast('📋 คิวสร้างเต็มแล้ว (สูงสุด 10 หลัง)');
+      return false;
+    }
+    const activeSame = this.world.getActiveBuildProgress()?.t === t ? 1 : 0;
+    const queuedSame = q.filter((qt) => qt === t).length;
+    const nextQueuedLv = this.BL(t) + activeSame + queuedSame + 1;
+    const lock = this.getBuildingLockInfo(t, nextQueuedLv);
+    if (lock.isMax) {
+      this.cb.toast(`✨ โรงหลอมอาวุธถึงระดับสูงสุด Lv.${SMITHY_MAX_LV} แล้ว`);
+      return false;
+    }
+    if (lock.locked) {
+      this.cb.toast(`🔒 ต้องให้เลเวลสำนักถึง Lv.${lock.reqSectLv} ก่อน จึงจะอัปโรงตีเหล็ก Lv.${nextQueuedLv} ได้`);
       return false;
     }
     q.push(t);
@@ -4060,8 +4107,9 @@ export class SectSystem {
   private evalBuildCandidate(t: number, consumeQueueOnPay = false): BuildPlanItem {
     const b = this.world.bl.find((x) => x.t === t && !x.dead);
     const L = b ? b.l + 1 : 1;
+    const lock = this.getBuildingLockInfo(t, L);
     const cost = this.nbCost(t, L);
-    const ready = this.nbCan(cost);
+    const ready = !lock.isMax && !lock.locked && this.nbCan(cost);
     const gems = this.cb.getGems();
     let ratioSum = Math.min(1, gems / Math.max(1, cost.c));
     let parts = 1;
@@ -4079,6 +4127,9 @@ export class SectSystem {
       ready,
       pinned: head === t,
       readiness,
+      locked: lock.locked,
+      isMax: lock.isMax,
+      reqSectLv: lock.reqSectLv,
       pay: () => {
         this.nbPay(cost);
         if (consumeQueueOnPay) {
@@ -4097,11 +4148,18 @@ export class SectSystem {
     const targetType = requestedType ?? qHead;
     if (targetType != null && (targetType === 4 || (targetType >= 35 && targetType <= 39))) {
       const cand = this.evalBuildCandidate(targetType, true);
-      if (!cand.b && !canBuild) {
-        return includeUnaffordable ? cand : null;
+      if (cand.isMax || cand.locked) {
+        if (requestedType != null) {
+          return includeUnaffordable ? cand : null;
+        }
+        // If queue head is locked/maxed, fall through to auto-candidates so auto-build never stalls
+      } else {
+        if (!cand.b && !canBuild) {
+          return includeUnaffordable ? cand : null;
+        }
+        if (cand.ready || includeUnaffordable) return cand;
+        return null;
       }
-      if (cand.ready || includeUnaffordable) return cand;
-      return null;
     }
 
     let best: { item: BuildPlanItem; sc: number } | null = null;
@@ -4112,6 +4170,7 @@ export class SectSystem {
     const W: Record<number, number> = { 4: 1.6, 35: 3.2, 36: 2.5, 39: 2.1, 37: 2.0, 38: 1.9 };
     for (const t of [4, 35, 36, 37, 38, 39]) {
       const cand = this.evalBuildCandidate(t, false);
+      if (cand.isMax || cand.locked) continue;
       if (!cand.b && !canBuild) continue;
       if (!includeUnaffordable && !cand.ready) continue;
       let sc = W[t] + (cand.b ? 0 : 4.2) - cand.L * 1.15;
@@ -4340,6 +4399,35 @@ export class SectSystem {
       return {
         ok: false,
         reason: 'max',
+        target,
+        success: false,
+        prevLv,
+        newLv: prevLv,
+        costCoins: 0,
+        usedTokens: 0,
+        totalRatePct: 0,
+        rolledPct: 0,
+      };
+    }
+
+    const smithyLv = this.BL(38);
+    const smithyCap = getEnhanceCapForSmithy(smithyLv);
+    if (prevLv >= smithyCap) {
+      const nextSmithyLv = Math.min(SMITHY_MAX_LV, smithyLv + 1);
+      const reqSectLv = getSmithyReqSectLv(nextSmithyLv);
+      const sectLv = this.getSectLevelBuffs().lv;
+      if (sectLv < reqSectLv) {
+        this.cb.toast(
+          `🔒 ตีบวก${label}ตันที่ +${smithyCap} · ต้องอัปโรงตีเหล็ก Lv.${nextSmithyLv} (สำนัก Lv.${reqSectLv})`
+        );
+      } else {
+        this.cb.toast(
+          `🔨 ตีบวก${label}ตันที่ +${smithyCap} · อัปเกรดโรงตีเหล็กเป็น Lv.${nextSmithyLv} เพื่อตีต่อ`
+        );
+      }
+      return {
+        ok: false,
+        reason: 'smithy_cap',
         target,
         success: false,
         prevLv,
@@ -12895,7 +12983,7 @@ export class SectSystem {
         if (ji.t >= ji.du) {
           a.grp.scale.setScalar(0.37);
           a.grp.position.set(ji.tx, ji.ty, ji.tz);
-          a.grp.rotation.set(0, Math.PI / 2, 0);
+          a.grp.rotation.set(0, ji.yaw, 0);
           if (a.lod) a.lod.scale.setScalar(0.76);
           if (a.body) {
             a.body.rotation.set(0, 0, 0);
@@ -12907,6 +12995,7 @@ export class SectSystem {
           a.arm[1].rotation.set(0, 0, 0);
           a.pz = undefined;
           v.m.position.set(ji.tx, ji.ty, ji.tz);
+          v.m.rotation.y = ji.yaw;
           v.tx = ji.tx;
           v.tz = ji.tz;
           v.towerJumpIn = null;
@@ -12914,7 +13003,7 @@ export class SectSystem {
           d.st = 'tower';
           const vsIdx = this.world.vs.indexOf(v);
           if (vsIdx >= 0) {
-            this.joinTowerArenaDisciple(vsIdx, ji.tx, ji.ty, ji.tz);
+            this.joinTowerArenaDisciple(vsIdx, ji.tx, ji.ty, ji.tz, ji.yaw, ji.slotIdx);
           }
         }
         continue;
@@ -15773,6 +15862,95 @@ export class SectSystem {
     return { x: cx + Math.cos(ang) * r, z: cz + Math.sin(ang) * r, ang };
   }
 
+  private getEternalJumpLandingPoint(slotIdx: number, cx: number, cz: number): { x: number; z: number; flyAng: number } {
+    const idx = ((slotIdx % TOWER_MAX_SQUAD) + TOWER_MAX_SQUAD) % TOWER_MAX_SQUAD;
+    const flyAng = Math.atan2(cz, cx);
+    const arriveAng = flyAng + Math.PI;
+    const laneOffsets = [0, -0.34, 0.34, -0.68, 0.68];
+    const landAng = arriveAng + (laneOffsets[idx] ?? 0);
+    const landR = 2.46;
+    return {
+      x: cx + Math.cos(landAng) * landR,
+      z: cz + Math.sin(landAng) * landR,
+      flyAng,
+    };
+  }
+
+  private getEternalWalkInPoint(tx: number, tz: number, landYaw: number, cx: number, cz: number): { x: number; z: number } {
+    const fwdX = Math.sin(landYaw);
+    const fwdZ = Math.cos(landYaw);
+    const walkDist = 1.38;
+    let wx = tx + fwdX * walkDist;
+    let wz = tz + fwdZ * walkDist;
+    const maxR = 2.08;
+    const r = Math.hypot(wx - cx, wz - cz);
+    if (r > maxR) {
+      wx = cx + ((wx - cx) / r) * maxR;
+      wz = cz + ((wz - cz) / r) * maxR;
+    }
+    return { x: wx, z: wz };
+  }
+
+  private getEternalMonsterSpawnPoint(
+    px: number,
+    pz: number,
+    faceYaw: number,
+    cx: number,
+    cz: number,
+    slotIdx: number
+  ): { x: number; z: number } {
+    const fwdX = Math.sin(faceYaw);
+    const fwdZ = Math.cos(faceYaw);
+    const spawnDist = 1.24;
+    let ex = px + fwdX * spawnDist;
+    let ez = pz + fwdZ * spawnDist;
+    const arenaMaxR = 2.86;
+    const r0 = Math.hypot(ex - cx, ez - cz);
+    if (r0 > arenaMaxR) {
+      ex = cx + ((ex - cx) / r0) * arenaMaxR;
+      ez = cz + ((ez - cz) / r0) * arenaMaxR;
+    }
+    for (let pass = 0; pass < 3; pass++) {
+      for (const pv of this.towerArenaParties) {
+        const dx = ex - pv.x;
+        const dz = ez - pv.z;
+        const d = Math.hypot(dx, dz);
+        const minSep = 1.04;
+        if (d < minSep) {
+          if (d < 1e-4) {
+            const ang = faceYaw + (slotIdx * 0.6 + pass * 0.4);
+            ex += Math.sin(ang) * minSep;
+            ez += Math.cos(ang) * minSep;
+          } else {
+            ex = pv.x + (dx / d) * minSep;
+            ez = pv.z + (dz / d) * minSep;
+          }
+        }
+      }
+      for (const peer of this.towerArenaEnemies) {
+        const dx = ex - peer.x;
+        const dz = ez - peer.z;
+        const d = Math.hypot(dx, dz);
+        const minPeer = 0.95;
+        if (d < minPeer) {
+          if (d < 1e-4) {
+            ex += Math.cos(slotIdx * 1.7 + pass) * minPeer;
+            ez += Math.sin(slotIdx * 1.7 + pass) * minPeer;
+          } else {
+            ex = peer.x + (dx / d) * minPeer;
+            ez = peer.z + (dz / d) * minPeer;
+          }
+        }
+      }
+      const rC = Math.hypot(ex - cx, ez - cz);
+      if (rC > arenaMaxR) {
+        ex = cx + ((ex - cx) / rC) * arenaMaxR;
+        ez = cz + ((ez - cz) / rC) * arenaMaxR;
+      }
+    }
+    return { x: ex, z: ez };
+  }
+
   private isEternalLevelMatched(monsterLv: number, discipleLv: number): boolean {
     return monsterLv >= Math.max(1, discipleLv - 2) && monsterLv <= discipleLv + 3;
   }
@@ -15783,7 +15961,11 @@ export class SectSystem {
     return 'สูสี';
   }
 
-  private spawnEternalEnemyVisual(e: TowerEnemyRuntime, isRespawn = false): void {
+  private spawnEternalEnemyVisual(
+    e: TowerEnemyRuntime,
+    isRespawn = false,
+    spawnAt?: { x: number; z: number; faceX: number; faceZ: number; introFadeSec?: number }
+  ): void {
     const oldIdx = this.towerArenaEnemies.findIndex((ev) => ev.id === e.id || ev.slotIdx === e.slotIdx);
     if (oldIdx >= 0) {
       const old = this.towerArenaEnemies[oldIdx];
@@ -15798,51 +15980,61 @@ export class SectSystem {
     const arenaMaxR = 3.05;
     const mesh = buildMonsterGroupMesh(e.group, e.colorHex, e.isElite, e.isBoss, e.powerTier);
     const baseScale = (e.isBoss ? 0.54 : e.isElite ? 0.45 : 0.37) * (1 + e.scaleBonus);
-    mesh.scale.setScalar(baseScale);
+    const introDur = spawnAt?.introFadeSec ?? 0.48;
+    mesh.scale.setScalar(introDur > 0 ? baseScale * 0.16 : baseScale);
 
-    const anchor = this.getEternalDuelAnchor(e.slotIdx, cx, cz);
-    const pairedPv = e.duelVsIdx != null ? this.towerArenaParties.find((p) => p.vsIdx === e.duelVsIdx) : undefined;
-    let ex = anchor.x + Math.cos(anchor.ang) * (e.duelVsIdx != null ? 0.48 : 0.25);
-    let ez = anchor.z + Math.sin(anchor.ang) * (e.duelVsIdx != null ? 0.48 : 0.25);
-    if (pairedPv) {
-      const outDx = anchor.x - pairedPv.x;
-      const outDz = anchor.z - pairedPv.z;
-      const outD = Math.hypot(outDx, outDz);
-      if (outD > 0.05) {
-        ex = pairedPv.x + (outDx / outD) * 1.1;
-        ez = pairedPv.z + (outDz / outD) * 1.1;
+    let ex: number;
+    let ez: number;
+    let initYaw: number;
+    let patrolTgt: { x: number; z: number };
+
+    if (spawnAt) {
+      ex = spawnAt.x;
+      ez = spawnAt.z;
+      initYaw = Math.atan2(spawnAt.faceX - ex, spawnAt.faceZ - ez);
+      patrolTgt = { x: spawnAt.faceX, z: spawnAt.faceZ };
+    } else {
+      const anchor = this.getEternalDuelAnchor(e.slotIdx, cx, cz);
+      const pairedPv = e.duelVsIdx != null ? this.towerArenaParties.find((p) => p.vsIdx === e.duelVsIdx) : undefined;
+      ex = anchor.x + Math.cos(anchor.ang) * (e.duelVsIdx != null ? 0.48 : 0.25);
+      ez = anchor.z + Math.sin(anchor.ang) * (e.duelVsIdx != null ? 0.48 : 0.25);
+      if (pairedPv) {
+        const fwdX = Math.sin(pairedPv.yaw);
+        const fwdZ = Math.cos(pairedPv.yaw);
+        ex = pairedPv.x + fwdX * 1.2;
+        ez = pairedPv.z + fwdZ * 1.2;
+      } else if (isRespawn) {
+        ex += rnd(-0.35, 0.35);
+        ez += rnd(-0.35, 0.35);
       }
-    } else if (isRespawn) {
-      ex += rnd(-0.35, 0.35);
-      ez += rnd(-0.35, 0.35);
-    }
-    for (let pass = 0; pass < 3; pass++) {
-      for (const pv of this.towerArenaParties) {
-        const dx = ex - pv.x;
-        const dz = ez - pv.z;
-        const d = Math.hypot(dx, dz);
-        const minSep = e.isBoss ? 1.15 : 0.92;
-        if (d < minSep) {
-          if (d < 1e-4) {
-            const ang = (e.slotIdx * 1.9 + pass * 0.7) % (Math.PI * 2);
-            ex += Math.cos(ang) * minSep;
-            ez += Math.sin(ang) * minSep;
-          } else {
-            ex = pv.x + (dx / d) * minSep;
-            ez = pv.z + (dz / d) * minSep;
+      for (let pass = 0; pass < 3; pass++) {
+        for (const pv of this.towerArenaParties) {
+          const dx = ex - pv.x;
+          const dz = ez - pv.z;
+          const d = Math.hypot(dx, dz);
+          const minSep = e.isBoss ? 1.15 : 0.96;
+          if (d < minSep) {
+            if (d < 1e-4) {
+              const ang = (e.slotIdx * 1.9 + pass * 0.7) % (Math.PI * 2);
+              ex += Math.cos(ang) * minSep;
+              ez += Math.sin(ang) * minSep;
+            } else {
+              ex = pv.x + (dx / d) * minSep;
+              ez = pv.z + (dz / d) * minSep;
+            }
           }
         }
+        const rFromC = Math.hypot(ex - cx, ez - cz);
+        if (rFromC > arenaMaxR) {
+          ex = cx + ((ex - cx) / rFromC) * arenaMaxR;
+          ez = cz + ((ez - cz) / rFromC) * arenaMaxR;
+        }
       }
-      const rFromC = Math.hypot(ex - cx, ez - cz);
-      if (rFromC > arenaMaxR) {
-        ex = cx + ((ex - cx) / rFromC) * arenaMaxR;
-        ez = cz + ((ez - cz) / rFromC) * arenaMaxR;
-      }
+      patrolTgt = pairedPv ? { x: pairedPv.x, z: pairedPv.z } : this.pickEternalArenaSpot(cx, cz, 0.35, 2.2, ex, ez);
+      initYaw = Math.atan2(patrolTgt.x - ex, patrolTgt.z - ez);
     }
 
-    const patrolTgt = this.pickEternalArenaSpot(cx, cz, 0.35, 2.2, ex, ez);
     const ey = surfY + e.hoverY;
-    const initYaw = Math.atan2(patrolTgt.x - ex, patrolTgt.z - ez);
     mesh.position.set(ex, ey, ez);
     mesh.rotation.y = initYaw;
     mesh.visible = this.v !== 1 && this.cb.isTowerCloseVisible();
@@ -15877,27 +16069,18 @@ export class SectSystem {
       patrolWait: isRespawn ? 0.15 : rnd(0.15, 1.1),
       walkF: 0,
       curRotX: 0,
+      spawnIntroT: introDur,
+      spawnIntroDur: introDur,
     });
   }
 
   private ensureTowerWaveInitialized(): void {
     const targetLv = this.getEternalArenaScaleLv();
     this.towerRun.arenaLv = targetLv;
-    const slotCount = TOWER_MAX_SQUAD;
-    if (this.towerRun.enemies.length === slotCount && this.towerArenaEnemies.length === slotCount) return;
-
-    const existingSlots = new Set(this.towerRun.enemies.map((e) => e.slotIdx));
-    for (let s = 0; s < slotCount; s++) {
-      if (!existingSlots.has(s)) {
-        const avoidGroups = this.towerRun.enemies.map((x) => x.group);
-        const enemy = createEternalEnemy(s, targetLv, this.towerSpawnSeq++, avoidGroups);
-        this.towerRun.enemies.push(enemy);
+    for (let i = 0; i < this.towerRun.enemies.length; i++) {
+      const enemy = this.towerRun.enemies[i];
+      if (enemy.hp > 0 && !this.towerArenaEnemies.some((ev) => ev.id === enemy.id)) {
         this.spawnEternalEnemyVisual(enemy, false);
-      } else {
-        const enemy = this.towerRun.enemies.find((x) => x.slotIdx === s)!;
-        if (!this.towerArenaEnemies.some((ev) => ev.id === enemy.id)) {
-          this.spawnEternalEnemyVisual(enemy, false);
-        }
       }
     }
   }
@@ -16156,6 +16339,11 @@ export class SectSystem {
     const sy = this.world.jy(this._wPts.guard.set(sx, 0, sz));
 
     const usedSlots = new Set(this.towerRun.party.filter((m) => !m.ko && m.hp > 0).map((m) => m.duelSlot));
+    for (const w of this.world.vs) {
+      if (!w.wk && w.towerJumpIn?.slotIdx != null) {
+        usedSlots.add(w.towerJumpIn.slotIdx);
+      }
+    }
     let slotIdx = 0;
     for (let s = 0; s < TOWER_MAX_SQUAD; s++) {
       if (!usedSlots.has(s)) {
@@ -16163,9 +16351,9 @@ export class SectSystem {
         break;
       }
     }
-    const anchor = this.getEternalDuelAnchor(slotIdx, tp[0], tp[2]);
-    const tx = anchor.x - Math.cos(anchor.ang) * 0.45;
-    const tz = anchor.z - Math.sin(anchor.ang) * 0.45;
+    const landPt = this.getEternalJumpLandingPoint(slotIdx, tp[0], tp[2]);
+    const tx = landPt.x;
+    const tz = landPt.z;
     const yaw = Math.atan2(tx - sx, tz - sz);
     const walkDist = Math.hypot(sx - walkSx, sz - walkSz);
     const walkYaw = walkDist > 0.05 ? Math.atan2(sx - walkSx, sz - walkSz) : yaw;
@@ -16184,6 +16372,7 @@ export class SectSystem {
       ty: surfY,
       tz,
       yaw,
+      slotIdx,
       phase: startPhase,
       walkSx,
       walkSy,
@@ -16207,7 +16396,14 @@ export class SectSystem {
     this.cb.onUiSync();
   }
 
-  private joinTowerArenaDisciple(vsIdx: number, tx: number, surfY: number, tz: number): void {
+  private joinTowerArenaDisciple(
+    vsIdx: number,
+    tx: number,
+    surfY: number,
+    tz: number,
+    landYaw?: number,
+    landSlotIdx?: number
+  ): void {
     const v = this.world.vs[vsIdx];
     const d = v?.sx;
     if (!v || v.wk || !d) return;
@@ -16216,29 +16412,22 @@ export class SectSystem {
     if (existingIdx >= 0) this.towerRun.party.splice(existingIdx, 1);
     const existingPvIdx = this.towerArenaParties.findIndex((p) => p.vsIdx === vsIdx);
     if (existingPvIdx >= 0) this.towerArenaParties.splice(existingPvIdx, 1);
-    for (const oldEn of this.towerRun.enemies) {
-      if (oldEn.duelVsIdx === vsIdx) oldEn.duelVsIdx = null;
+    for (let ei = this.towerRun.enemies.length - 1; ei >= 0; ei--) {
+      if (this.towerRun.enemies[ei].duelVsIdx === vsIdx) {
+        this.towerRun.enemies.splice(ei, 1);
+      }
     }
 
     const member = this.buildTowerPartyMember(vsIdx);
     if (!member) return;
 
     const run = this.towerRun;
-    this.ensureTowerWaveInitialized();
+    run.arenaLv = this.getEternalArenaScaleLv();
     const usedSlots = new Set(run.party.filter((m) => !m.ko && m.hp > 0).map((m) => m.duelSlot));
 
-    // Try matching an existing unpaired alive monster whose level is close to the disciple
     let duelSlot = -1;
-    let pairedEnemy = run.enemies.find(
-      (e) =>
-        e.hp > 0 &&
-        e.duelVsIdx == null &&
-        !usedSlots.has(e.slotIdx) &&
-        this.isEternalLevelMatched(e.lv, member.lv)
-    );
-
-    if (pairedEnemy) {
-      duelSlot = pairedEnemy.slotIdx;
+    if (landSlotIdx != null && !usedSlots.has(landSlotIdx)) {
+      duelSlot = landSlotIdx;
     } else {
       for (let s = 0; s < TOWER_MAX_SQUAD; s++) {
         if (!usedSlots.has(s)) {
@@ -16247,20 +16436,10 @@ export class SectSystem {
         }
       }
       if (duelSlot < 0) duelSlot = run.party.length % TOWER_MAX_SQUAD;
-      const avoidGroups = run.enemies.filter((x) => x.slotIdx !== duelSlot && x.hp > 0).map((x) => x.group);
-      pairedEnemy = createEternalEnemy(duelSlot, member.lv, this.towerSpawnSeq++, avoidGroups, {
-        duelVsIdx: vsIdx,
-        matchNearLv: member.lv,
-      });
-      const replaceIdx = run.enemies.findIndex((x) => x.slotIdx === duelSlot);
-      if (replaceIdx >= 0) run.enemies[replaceIdx] = pairedEnemy;
-      else run.enemies.push(pairedEnemy);
     }
 
-    pairedEnemy.duelVsIdx = vsIdx;
-    pairedEnemy.atkTimer = Math.max(pairedEnemy.atkTimer, 2.5);
     member.duelSlot = duelSlot;
-    member.duelEnemyId = pairedEnemy.id;
+    member.duelEnemyId = null;
 
     run.party.push(member);
     if (run.phase === 'idle') {
@@ -16269,10 +16448,10 @@ export class SectSystem {
 
     const cx = this.towerPagoda.position[0];
     const cz = this.towerPagoda.position[2];
-    const anchor = this.getEternalDuelAnchor(duelSlot, cx, cz);
-    const evPaired = this.towerArenaEnemies.find((ev) => ev.id === pairedEnemy!.id);
-    const landX = evPaired ? anchor.x - Math.cos(anchor.ang) * 0.42 : tx;
-    const landZ = evPaired ? anchor.z - Math.sin(anchor.ang) * 0.42 : tz;
+    const landX = tx;
+    const landZ = tz;
+    const faceYaw = landYaw ?? Math.atan2(cx - landX, cz - landZ);
+    const walkTo = this.getEternalWalkInPoint(landX, landZ, faceYaw, cx, cz);
 
     this.towerArenaParties.push({
       vsIdx,
@@ -16283,10 +16462,10 @@ export class SectSystem {
       z: landZ,
       vx: 0,
       vz: 0,
-      yaw: Math.atan2(anchor.x - landX, anchor.z - landZ),
-      tx: anchor.x,
-      tz: anchor.z,
-      flankA: anchor.ang + Math.PI,
+      yaw: faceYaw,
+      tx: walkTo.x,
+      tz: walkTo.z,
+      flankA: faceYaw + Math.PI,
       strafeDir: duelSlot & 1 ? 1 : -1,
       strafeT: rnd(2.2, 3.8),
       jumpT: 0,
@@ -16294,7 +16473,7 @@ export class SectSystem {
       jumpH: 0,
       jumpCd: rnd(2.6, 4.8),
       jumpType: 'leap',
-      landT: 0.25,
+      landT: 0.28,
       rwb: 0,
       rph: duelSlot + 1,
       swt: 0,
@@ -16304,8 +16483,14 @@ export class SectSystem {
       ci: 0,
       drawn: 0,
       needReady: 0,
-      readyT: 2.2,
-      entryWaitT: 2.2,
+      readyT: 0,
+      entryWaitT: 0,
+      introPhase: 'walk',
+      walkToX: walkTo.x,
+      walkToZ: walkTo.z,
+      spawnAnchorX: walkTo.x,
+      spawnAnchorZ: walkTo.z,
+      spawnWaitT: 0,
       comboPause: 0,
       chg: member.chargeCur || 0,
       chargeHold: false,
@@ -16325,23 +16510,9 @@ export class SectSystem {
       isSkill: false,
     });
 
-    if (!evPaired) {
-      this.spawnEternalEnemyVisual(pairedEnemy, true);
-    }
-
-    const evJustSpawned = this.towerArenaEnemies.find((ev) => ev.id === pairedEnemy!.id);
     if (this.v !== 1 && this.cb.isTowerCloseVisible()) {
-      this.cb.pop(landX, landZ, '⚔️ เตรียมดวล 1-1!');
-      if (!evPaired && evJustSpawned && !this.FAR) {
-        this.world.fx.wave(evJustSpawned.x, evJustSpawned.z, pairedEnemy.colorHex, 1.05, surfY + 0.06);
-        this.world.fx.flash(evJustSpawned.x, surfY + 0.5, evJustSpawned.z, pairedEnemy.colorHex, 0.5, 0.22);
-      }
+      this.cb.pop(landX, landZ, '🚶 เดินเข้าลานประลอง');
     }
-    const tierTag = this.getEternalMatchTierTag(pairedEnemy.matchTier);
-    this.pushTowerLog(
-      `⚔️ ${member.name} (Lv.${member.lv}) ดวน 1-1 กับ ${pairedEnemy.icon} ${pairedEnemy.name} (Lv.${pairedEnemy.lv} · ${tierTag})`,
-      'hit'
-    );
     this.cb.onUiSync();
   }
 
@@ -16397,10 +16568,11 @@ export class SectSystem {
     const pvIdx = this.towerArenaParties.findIndex((p) => p.vsIdx === vsIdx);
     const curPv = pvIdx >= 0 ? this.towerArenaParties[pvIdx] : null;
     if (pvIdx >= 0) this.towerArenaParties.splice(pvIdx, 1);
-    for (const en of this.towerRun.enemies) {
-      if (en.duelVsIdx === vsIdx) {
-        en.duelVsIdx = null;
+    for (let ei = this.towerRun.enemies.length - 1; ei >= 0; ei--) {
+      const en = this.towerRun.enemies[ei];
+      if (en.duelVsIdx === vsIdx || (member?.duelEnemyId && en.id === member.duelEnemyId)) {
         if (en.pendingAtk?.targetVsIdx === vsIdx) en.pendingAtk = null;
+        this.towerRun.enemies.splice(ei, 1);
       }
     }
 
@@ -16442,14 +16614,16 @@ export class SectSystem {
     const v = this.world.vs[vsIdx];
     const d = v?.sx;
     const pIdx = this.towerRun.party.findIndex((m) => m.vsIdx === vsIdx);
+    const member = pIdx >= 0 ? this.towerRun.party[pIdx] : null;
     if (pIdx >= 0) this.towerRun.party.splice(pIdx, 1);
     const pvIdx = this.towerArenaParties.findIndex((p) => p.vsIdx === vsIdx);
     const curPv = pvIdx >= 0 ? this.towerArenaParties[pvIdx] : null;
     if (pvIdx >= 0) this.towerArenaParties.splice(pvIdx, 1);
-    for (const en of this.towerRun.enemies) {
-      if (en.duelVsIdx === vsIdx) {
-        en.duelVsIdx = null;
+    for (let ei = this.towerRun.enemies.length - 1; ei >= 0; ei--) {
+      const en = this.towerRun.enemies[ei];
+      if (en.duelVsIdx === vsIdx || (member?.duelEnemyId && en.id === member.duelEnemyId)) {
         if (en.pendingAtk?.targetVsIdx === vsIdx) en.pendingAtk = null;
+        this.towerRun.enemies.splice(ei, 1);
       }
     }
 
@@ -16582,6 +16756,7 @@ export class SectSystem {
     }
     this.towerRun.party = [];
     this.towerArenaParties = [];
+    this.towerRun.enemies = [];
     this.towerRun.phase = 'idle';
     this.pushTowerLog('🏠 เรียกศิษย์ทั้งหมดกลับสำนัก', 'clear');
     this.cb.onUiSync();
@@ -16614,7 +16789,15 @@ export class SectSystem {
     }
 
     if (!showEnemies) {
-      for (const ev of this.towerArenaEnemies) ev.mesh.visible = false;
+      for (let i = this.towerArenaEnemies.length - 1; i >= 0; i--) {
+        const ev = this.towerArenaEnemies[i];
+        ev.mesh.visible = false;
+        if (!run.enemies.some((x) => x.id === ev.id)) {
+          this.scene.remove(ev.mesh);
+          this.world.fx.disposeObjectTree(ev.mesh);
+          this.towerArenaEnemies.splice(i, 1);
+        }
+      }
       if (!showParties) return;
     }
 
@@ -16826,7 +17009,7 @@ export class SectSystem {
     }
 
     if (showEnemies) {
-      for (let i = 0; i < this.towerArenaEnemies.length; i++) {
+      for (let i = this.towerArenaEnemies.length - 1; i >= 0; i--) {
         const ev = this.towerArenaEnemies[i];
         const e = run.enemies.find((x) => x.id === ev.id);
         if (!e || e.hp <= 0) {
@@ -16834,12 +17017,25 @@ export class SectSystem {
             ev.mesh.scale.multiplyScalar(Math.max(0.05, 1 - dt * 8));
             if (ev.mesh.scale.x < 0.08) ev.mesh.visible = false;
           }
+          if (!e && !ev.mesh.visible) {
+            this.scene.remove(ev.mesh);
+            this.world.fx.disposeObjectTree(ev.mesh);
+            this.towerArenaEnemies.splice(i, 1);
+          }
           continue;
         }
 
         ev.mesh.visible = true;
+        let introScale = 1;
+        if ((ev.spawnIntroT || 0) > 0) {
+          ev.spawnIntroT = Math.max(0, (ev.spawnIntroT || 0) - dt);
+          const dur = Math.max(0.1, ev.spawnIntroDur || 0.48);
+          const u = 1 - ev.spawnIntroT / dur;
+          const ease = u * u * (3 - 2 * u);
+          introScale = lerp(0.16, 1.0, ease);
+        }
         const chargePulse = ev.windupP > 0 ? 1 + Math.sin(ev.windupP * Math.PI) * 0.11 : 1;
-        ev.mesh.scale.setScalar(ev.baseScale * chargePulse);
+        ev.mesh.scale.setScalar(ev.baseScale * introScale * chargePulse);
         const eSpd = Math.hypot(ev.vx, ev.vz);
         const targetWalkF = eSpd > 0.08 && ev.swt <= 0 && ev.windupP <= 0 ? Math.min(1, eSpd / 0.8) : 0;
         ev.walkF = (ev.walkF || 0) + (targetWalkF - (ev.walkF || 0)) * (1 - Math.exp(-12 * dt));
@@ -17300,41 +17496,52 @@ export class SectSystem {
     const isArenaVisible = this.v !== 1 && this.cb.isTowerCloseVisible();
 
     // Tick individual duel-slot respawns so each duelist waits briefly then gets a new random level-matched challenger
-    for (let ei = 0; ei < run.enemies.length; ei++) {
+    for (let ei = run.enemies.length - 1; ei >= 0; ei--) {
       const e = run.enemies[ei];
       if (e.hp > 0) continue;
       e.pendingAtk = null;
+      const waitingDuelist = run.party.find((p) => !p.ko && p.hp > 0 && p.duelSlot === e.slotIdx);
+      if (!waitingDuelist) {
+        run.enemies.splice(ei, 1);
+        continue;
+      }
       e.respawnT = Math.max(0, (e.respawnT || 0) - dt);
       if (e.respawnT <= 0) {
-        const waitingDuelist = run.party.find((p) => !p.ko && p.hp > 0 && p.duelSlot === e.slotIdx);
         const avoidGroups = run.enemies.filter((x, idx) => idx !== ei && x.hp > 0).map((x) => x.group);
-        const fresh = waitingDuelist
-          ? createEternalEnemy(e.slotIdx, waitingDuelist.lv, this.towerSpawnSeq++, avoidGroups, {
-              duelVsIdx: waitingDuelist.vsIdx,
-              matchNearLv: waitingDuelist.lv,
-            })
-          : createEternalEnemy(e.slotIdx, this.getEternalArenaScaleLv(), this.towerSpawnSeq++, avoidGroups);
+        const fresh = createEternalEnemy(e.slotIdx, waitingDuelist.lv, this.towerSpawnSeq++, avoidGroups, {
+          duelVsIdx: waitingDuelist.vsIdx,
+          matchNearLv: waitingDuelist.lv,
+        });
+        fresh.atkTimer = Math.max(fresh.atkTimer, 1.5);
         run.enemies[ei] = fresh;
-        if (waitingDuelist) {
-          waitingDuelist.duelEnemyId = fresh.id;
+        waitingDuelist.duelEnemyId = fresh.id;
+        const waitPv = this.towerArenaParties.find((x) => x.vsIdx === waitingDuelist.vsIdx);
+        const sp = waitPv
+          ? this.getEternalMonsterSpawnPoint(waitPv.x, waitPv.z, waitPv.yaw, cx, cz, e.slotIdx)
+          : undefined;
+        this.spawnEternalEnemyVisual(
+          fresh,
+          true,
+          sp && waitPv ? { x: sp.x, z: sp.z, faceX: waitPv.x, faceZ: waitPv.z, introFadeSec: 0.48 } : undefined
+        );
+        if (waitPv) {
+          waitPv.introPhase = 'spawn_wait';
+          waitPv.spawnWaitT = 1.15;
+          waitPv.entryWaitT = 1.15;
+          waitPv.readyT = 1.15;
         }
-        this.spawnEternalEnemyVisual(fresh, true);
         const evNew = this.towerArenaEnemies.find((x) => x.id === fresh.id);
         if (isArenaVisible && !this.FAR && evNew) {
           this.world.fx.wave(evNew.x, evNew.z, fresh.colorHex, 1.1, surfY + 0.06);
-          if (waitingDuelist) {
-            this.world.fx.flash(evNew.x, surfY + 0.5, evNew.z, fresh.colorHex, 0.52, 0.24);
-            this.cb.pop(evNew.x, evNew.z, `${fresh.icon} คู่ดวนใหม่ Lv.${fresh.lv}!`);
-          }
+          this.world.fx.flash(evNew.x, surfY + 0.5, evNew.z, fresh.colorHex, 0.52, 0.24);
+          this.cb.pop(evNew.x, evNew.z, `${fresh.icon} คู่ดวนใหม่ Lv.${fresh.lv}!`);
         }
-        if (waitingDuelist) {
-          const tierTag = this.getEternalMatchTierTag(fresh.matchTier);
-          this.pushTowerLog(
-            `🎲 ${waitingDuelist.name} (Lv.${waitingDuelist.lv}) พบคู่ดวนใหม่: ${fresh.icon} ${fresh.name} (Lv.${fresh.lv} · ${tierTag})`,
-            'hit'
-          );
-          this.cb.onUiSync();
-        }
+        const tierTag = this.getEternalMatchTierTag(fresh.matchTier);
+        this.pushTowerLog(
+          `🎲 ${waitingDuelist.name} (Lv.${waitingDuelist.lv}) พบคู่ดวนใหม่: ${fresh.icon} ${fresh.name} (Lv.${fresh.lv} · ${tierTag})`,
+          'hit'
+        );
+        this.cb.onUiSync();
       }
     }
 
@@ -17342,21 +17549,8 @@ export class SectSystem {
     if (!activeParty.length) {
       run.phase = 'idle';
       run.party = [];
+      run.enemies = [];
       this.towerArenaParties = [];
-      for (const e of run.enemies) {
-        if (e.hp <= 0) continue;
-        e.pendingAtk = null;
-        e.shieldT = 0;
-        if (e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.05 * dt);
-        const ev = this.towerArenaEnemies.find((x) => x.id === e.id);
-        if (ev) {
-          ev.windupP = 0;
-          if (ev.hurtT > 0) ev.hurtT = Math.max(0, ev.hurtT - dt);
-          if (ev.swt > 0) ev.swt = Math.max(0, ev.swt - dt);
-          this.stepTowerEnemyPatrol(ev, e.isBoss, dt, cx, cz, arenaMaxR);
-        }
-      }
-      this.resolveTowerArenaCollisions(cx, cz, arenaMaxR, dt);
       return;
     }
 
@@ -17413,6 +17607,118 @@ export class SectSystem {
       if (p.shieldT > 0) p.shieldT = Math.max(0, p.shieldT - dt);
       if (p.teamAtkBuffT > 0) p.teamAtkBuffT = Math.max(0, p.teamAtkBuffT - dt);
 
+      // Phase 1 after landing: walk forward onto the arena before any monster spawns
+      if (pv.introPhase === 'walk') {
+        const destX = pv.walkToX ?? pv.tx;
+        const destZ = pv.walkToZ ?? pv.tz;
+        const wdx = destX - pv.x;
+        const wdz = destZ - pv.z;
+        const wdd = Math.hypot(wdx, wdz);
+        pv.y += (surfY - pv.y) * Math.min(1, dt * 10);
+        v.atkMove = null;
+        if (wdd > 0.14) {
+          let ux = wdx / wdd;
+          let uz = wdz / wdd;
+          for (const peer of this.towerArenaParties) {
+            if (peer === pv) continue;
+            const pdx = pv.x - peer.x;
+            const pdz = pv.z - peer.z;
+            const pd = Math.hypot(pdx, pdz);
+            if (pd > 1e-4 && pd < 0.52) {
+              const w = ((0.52 - pd) / 0.52) * 0.9;
+              ux += (pdx / pd) * w;
+              uz += (pdz / pd) * w;
+            }
+          }
+          const ul = Math.hypot(ux, uz) || 1;
+          ux /= ul;
+          uz /= ul;
+          const moveMulWalk = getDiscipleMoveSpeed(d).totalMul;
+          const ramp = Math.min(1, Math.max(0.38, wdd / 0.45));
+          const walkSpd = 1.38 * Math.max(0.88, Math.min(1.42, moveMulWalk)) * ramp;
+          const kv = 1 - Math.exp(-10 * dt);
+          pv.vx += (ux * walkSpd - pv.vx) * kv;
+          pv.vz += (uz * walkSpd - pv.vz) * kv;
+          pv.x += pv.vx * dt;
+          pv.z += pv.vz * dt;
+          const pFromC = Math.hypot(pv.x - cx, pv.z - cz);
+          if (pFromC > arenaMaxR) {
+            pv.x = cx + ((pv.x - cx) / pFromC) * arenaMaxR;
+            pv.z = cz + ((pv.z - cz) / pFromC) * arenaMaxR;
+          }
+          if (Math.hypot(pv.vx, pv.vz) > 0.08) {
+            pv.yaw = Math.atan2(pv.vx, pv.vz);
+          } else {
+            pv.yaw = Math.atan2(wdx, wdz);
+          }
+        } else {
+          pv.vx = 0;
+          pv.vz = 0;
+          const walkDirX = (pv.walkToX ?? pv.x) - pv.baseX;
+          const walkDirZ = (pv.walkToZ ?? pv.z) - pv.baseZ;
+          if (Math.hypot(walkDirX, walkDirZ) > 0.05) {
+            pv.yaw = Math.atan2(walkDirX, walkDirZ);
+          }
+          pv.spawnAnchorX = pv.x;
+          pv.spawnAnchorZ = pv.z;
+
+          const avoidGroups = run.enemies.filter((x) => x.hp > 0).map((x) => x.group);
+          const fresh = createEternalEnemy(p.duelSlot, p.lv, this.towerSpawnSeq++, avoidGroups, {
+            duelVsIdx: p.vsIdx,
+            matchNearLv: p.lv,
+          });
+          fresh.atkTimer = Math.max(fresh.atkTimer, 1.55);
+          for (let ei = run.enemies.length - 1; ei >= 0; ei--) {
+            if (run.enemies[ei].slotIdx === p.duelSlot || run.enemies[ei].duelVsIdx === p.vsIdx) {
+              run.enemies.splice(ei, 1);
+            }
+          }
+          run.enemies.push(fresh);
+          p.duelEnemyId = fresh.id;
+
+          const sp = this.getEternalMonsterSpawnPoint(pv.x, pv.z, pv.yaw, cx, cz, p.duelSlot);
+          this.spawnEternalEnemyVisual(fresh, true, {
+            x: sp.x,
+            z: sp.z,
+            faceX: pv.x,
+            faceZ: pv.z,
+            introFadeSec: 0.48,
+          });
+          pv.tx = sp.x;
+          pv.tz = sp.z;
+          pv.yaw = Math.atan2(sp.x - pv.x, sp.z - pv.z);
+          pv.flankA = Math.atan2(pv.z - sp.z, pv.x - sp.x);
+          pv.introPhase = 'spawn_wait';
+          pv.spawnWaitT = 1.25;
+          pv.entryWaitT = 1.25;
+          pv.readyT = 1.25;
+
+          if (isArenaVisible && !this.FAR) {
+            this.world.fx.wave(sp.x, sp.z, fresh.colorHex, 1.05, surfY + 0.06);
+            this.world.fx.flash(sp.x, surfY + 0.5, sp.z, fresh.colorHex, 0.5, 0.24);
+            this.cb.pop(sp.x, sp.z, `${fresh.icon} ${fresh.name}!`);
+          }
+          const tierTag = this.getEternalMatchTierTag(fresh.matchTier);
+          this.pushTowerLog(
+            `⚔️ ${p.name} (Lv.${p.lv}) พบคู่ดวน: ${fresh.icon} ${fresh.name} (Lv.${fresh.lv} · ${tierTag})`,
+            'hit'
+          );
+          this.cb.onUiSync();
+        }
+        rig.guardT = pv.guardT;
+        rig.guardDur = pv.guardDur;
+        rig.guardCd = pv.guardCd;
+        rig.guardCdMax = pv.guardCdMax;
+        rig.guardDeflectT = pv.guardDeflectT;
+        rig.dodgeT = pv.dodgeT;
+        rig.dodgeDur = pv.dodgeDur;
+        rig.dodgeDir = pv.dodgeDir;
+        rig.swt = pv.swt;
+        rig.chargeHold = false;
+        this.syncTowerMemberToDisciple(p);
+        continue;
+      }
+
       // Resolve strict 1-on-1 duel opponent in this disciple's duelSlot
       let slotEnemy = run.enemies.find((e) => e.id === p.duelEnemyId) || run.enemies.find((e) => e.slotIdx === p.duelSlot);
       if (!slotEnemy) {
@@ -17427,7 +17733,8 @@ export class SectSystem {
         }
       }
 
-      const duelAnchor = this.getEternalDuelAnchor(p.duelSlot, cx, cz);
+      const duelAnchorX = pv.spawnAnchorX ?? pv.x;
+      const duelAnchorZ = pv.spawnAnchorZ ?? pv.z;
 
       // Waiting between 1-on-1 rounds while defeated opponent is on respawn cooldown
       if (!slotEnemy || slotEnemy.hp <= 0) {
@@ -17446,12 +17753,10 @@ export class SectSystem {
           t: 0.4,
           hv: false,
         };
-        const waitX = duelAnchor.x - Math.cos(duelAnchor.ang) * 0.35;
-        const waitZ = duelAnchor.z - Math.sin(duelAnchor.ang) * 0.35;
-        const wdx = waitX - pv.x;
-        const wdz = waitZ - pv.z;
+        const wdx = duelAnchorX - pv.x;
+        const wdz = duelAnchorZ - pv.z;
         const wdd = Math.hypot(wdx, wdz);
-        if (wdd > 0.14) {
+        if (wdd > 0.18) {
           const kv = 1 - Math.exp(-8 * dt);
           pv.vx += ((wdx / wdd) * 0.9 - pv.vx) * kv;
           pv.vz += ((wdz / wdd) * 0.9 - pv.vz) * kv;
@@ -17462,7 +17767,6 @@ export class SectSystem {
           const brake = Math.exp(-12 * dt);
           pv.vx *= brake;
           pv.vz *= brake;
-          pv.yaw = Math.atan2(duelAnchor.x - pv.x, duelAnchor.z - pv.z);
         }
         if (pv.jumpT > 0) {
           pv.jumpT = Math.max(0, pv.jumpT - dt);
@@ -17491,6 +17795,44 @@ export class SectSystem {
       const primaryEnemy = slotEnemy;
       const targetEv = this.towerArenaEnemies.find((x) => x.id === primaryEnemy.id);
       if (!targetEv) continue;
+
+      // Phase 2 after monster spawns: brief standoff pause so monster clearly appears before combat starts
+      if (pv.introPhase === 'spawn_wait') {
+        pv.spawnWaitT = Math.max(0, (pv.spawnWaitT || 0) - dt);
+        pv.entryWaitT = pv.spawnWaitT;
+        pv.readyT = Math.max(pv.readyT, pv.spawnWaitT);
+        const brake = Math.exp(-14 * dt);
+        pv.vx *= brake;
+        pv.vz *= brake;
+        if (Math.hypot(pv.vx, pv.vz) < 0.03) {
+          pv.vx = 0;
+          pv.vz = 0;
+        } else {
+          pv.x += pv.vx * dt;
+          pv.z += pv.vz * dt;
+        }
+        pv.y += (surfY - pv.y) * Math.min(1, dt * 10);
+        pv.tx = targetEv.x;
+        pv.tz = targetEv.z;
+        pv.yaw = Math.atan2(targetEv.x - pv.x, targetEv.z - pv.z);
+        v.atkMove = null;
+        if (pv.spawnWaitT <= 0) {
+          pv.introPhase = 'ready';
+        }
+        rig.guardT = pv.guardT;
+        rig.guardDur = pv.guardDur;
+        rig.guardCd = pv.guardCd;
+        rig.guardCdMax = pv.guardCdMax;
+        rig.guardDeflectT = pv.guardDeflectT;
+        rig.dodgeT = pv.dodgeT;
+        rig.dodgeDur = pv.dodgeDur;
+        rig.dodgeDir = pv.dodgeDir;
+        rig.swt = pv.swt;
+        rig.readyT = pv.readyT;
+        rig.chargeHold = false;
+        this.syncTowerMemberToDisciple(p);
+        continue;
+      }
 
       if ((pv.entryWaitT || 0) > 0) {
         pv.entryWaitT = Math.max(0, (pv.entryWaitT || 0) - dt);
@@ -17543,12 +17885,12 @@ export class SectSystem {
       let gx = targetEv.x + Math.cos(pv.flankA) * combatR;
       let gz = targetEv.z + Math.sin(pv.flankA) * combatR;
 
-      // Keep each 1-on-1 duel pair anchored neatly in its own duel pocket around the island
-      const anchorDist = Math.hypot(gx - duelAnchor.x, gz - duelAnchor.z);
-      if (anchorDist > 0.95) {
-        const pull = Math.min(0.45, (anchorDist - 0.95) * 0.45);
-        gx = lerp(gx, duelAnchor.x - Math.cos(duelAnchor.ang) * 0.42, pull);
-        gz = lerp(gz, duelAnchor.z - Math.sin(duelAnchor.ang) * 0.42, pull);
+      // Keep each 1-on-1 duel anchored around the spot where this disciple walked in
+      const anchorDist = Math.hypot(gx - duelAnchorX, gz - duelAnchorZ);
+      if (anchorDist > 1.25) {
+        const pull = Math.min(0.42, (anchorDist - 1.25) * 0.42);
+        gx = lerp(gx, duelAnchorX, pull);
+        gz = lerp(gz, duelAnchorZ, pull);
       }
 
       for (const evC of this.towerArenaEnemies) {
@@ -18058,15 +18400,9 @@ export class SectSystem {
       const pool = run.party.filter((p) => !p.ko && p.hp > 0);
       const chaseTarget = e.duelVsIdx != null ? pool.find((p) => p.vsIdx === e.duelVsIdx) : undefined;
       if (!chaseTarget) {
-        // Unpaired roaming monster never gangs up on another disciple's duel
-        e.duelVsIdx = null;
-        e.pendingAtk = null;
-        e.shieldT = 0;
-        if (e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.05 * dt);
-        if (ev) {
-          ev.windupP = 0;
-          this.stepTowerEnemyPatrol(ev, e.isBoss, dt, cx, cz, arenaMaxR);
-        }
+        // Remove orphaned enemy if its duelist has already left
+        const idx = run.enemies.indexOf(e);
+        if (idx >= 0) run.enemies.splice(idx, 1);
         continue;
       }
 
@@ -18109,7 +18445,7 @@ export class SectSystem {
       const gDef = MONSTER_GROUPS[e.group];
       const desiredStopDist = e.group === 'wraith' ? 1.48 : e.isBoss ? 1.08 : 0.84;
       const chasePv = this.towerArenaParties.find((x) => x.vsIdx === chaseTarget.vsIdx);
-      if (ev && chasePv && (chasePv.entryWaitT || 0) > 0) {
+      if (ev && chasePv && (chasePv.introPhase === 'spawn_wait' || chasePv.introPhase === 'walk' || (chasePv.entryWaitT || 0) > 0)) {
         const brake = Math.exp(-15 * dt);
         ev.vx *= brake;
         ev.vz *= brake;
@@ -18118,7 +18454,7 @@ export class SectSystem {
           ev.vz = 0;
         }
         ev.yaw = Math.atan2(chasePv.x - ev.x, chasePv.z - ev.z);
-        e.atkTimer = Math.max(e.atkTimer, 0.45);
+        e.atkTimer = Math.max(e.atkTimer, 0.55);
         continue;
       }
       if (ev && chasePv) {

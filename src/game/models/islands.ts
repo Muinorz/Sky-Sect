@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import {
+  FLOOR_ZFIGHT_CLEARANCE,
+  GROUND_STEP_MAT,
+  SURFACE_OVERLAY_MAT,
   gBox,
   gCone,
   gCyl,
@@ -194,11 +197,13 @@ export function buildTileMesh(
   const meadowPalette = [0x6e9f48, 0x77a84f, 0x679642, 0x7eb056, 0x6c9b46];
   const grassCol = meadowPalette[Math.abs((i * 7 + j * 13) % meadowPalette.length)];
   const stepIdx = (((i % 3) + 3) % 3) * 3 + (((j % 3) + 3) % 3);
-  const microStep = -0.04 + stepIdx * 0.005;
+  // Keep every tile cap strictly below y = -0.014 so overlapping hex neighbors stay separated
+  // and never pierce through y >= -0.006 building foundations, plinths, or Sect Hall stairs.
+  const microStep = -0.062 + stepIdx * 0.0055;
   const yaw = ((Math.abs(i * 11 + j * 5) % 6) / 6) * Math.PI * 0.5;
 
   // Crisp hexagonal low-poly meadow turf cap
-  const topCap = mkMesh(gCyl(0.72, 0.67, 0.14, 6), grassCol, 0, -0.07 + microStep, 0, g, 0, {
+  const topCap = mkMesh(gCyl(0.72, 0.67, 0.16, 6), grassCol, 0, -0.08 + microStep, 0, g, 0, {
     roughness: 0.86,
     metalness: 0.02,
     tex: 'grass',
@@ -209,7 +214,7 @@ export function buildTileMesh(
 
   // Rich earth stratum directly beneath turf
   const soilCol = (i + j) & 1 ? 0x6e543b : 0x634b34;
-  const soil = mkMesh(gCyl(0.66, 0.52, 0.24, 6), soilCol, 0, -0.25 + microStep, 0, g, 0, {
+  const soil = mkMesh(gCyl(0.66, 0.52, 0.24, 6), soilCol, 0, -0.26 + microStep, 0, g, 0, {
     roughness: 0.9,
     metalness: 0.02,
     tex: 'stone',
@@ -239,9 +244,10 @@ export function buildTileMesh(
   if (onStreet) {
     const stoneCols = [0xc4bba6, 0xb6ad98, 0xcfc6b2];
     if (mi === 0 && mj === 0) {
-      const hub = mkMesh(gCyl(0.21, 0.225, 0.016, 8), 0xcbc2ae, 0, 0.01, 0, props, 0, {
+      const hub = mkMesh(gCyl(0.21, 0.225, 0.014, 8), 0xcbc2ae, 0, 0.008, 0, props, 0, {
         roughness: 0.88,
         tex: 'stone',
+        ...GROUND_STEP_MAT,
       });
       hub.castShadow = false;
       for (const [sx, sz] of [
@@ -250,9 +256,10 @@ export function buildTileMesh(
         [0, 0.34],
         [0, -0.34],
       ]) {
-        const arm = mkMesh(gBox(0.17, 0.012, 0.17), pick(stoneCols), sx, 0.008, sz, props, 0, {
+        const arm = mkMesh(gBox(0.17, 0.01, 0.17), pick(stoneCols), sx, 0.006, sz, props, 0, {
           roughness: 0.9,
           tex: 'stone',
+          ...GROUND_STEP_MAT,
         });
         arm.castShadow = false;
       }
@@ -261,14 +268,14 @@ export function buildTileMesh(
         const px = mi === 0 ? (s & 1) * 0.04 : s * 0.31;
         const pz = mj === 0 ? (s & 1) * 0.04 : s * 0.31;
         const st = mkMesh(
-          gBox(mi === 0 ? 0.24 : 0.22, 0.012, mj === 0 ? 0.24 : 0.22),
+          gBox(mi === 0 ? 0.24 : 0.22, 0.01, mj === 0 ? 0.24 : 0.22),
           pick(stoneCols),
           px,
-          0.008 + (s + 1) * 0.004,
+          0.006 + (s + 1) * 0.003,
           pz,
           props,
           0,
-          { roughness: 0.9, tex: 'stone' }
+          { roughness: 0.9, tex: 'stone', ...GROUND_STEP_MAT }
         );
         st.rotation.y = s * 0.08 + ((i + j) & 1 ? 0.04 : -0.04);
         st.castShadow = false;
@@ -975,8 +982,8 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   const group = new THREE.Group();
   scene.add(group);
 
-  // Wide stepped octagonal Jade Spirit Plaza (walkable outer terrace r ~0.62..1.45, pool at center)
-  const plazaBase = mkMesh(gCyl(1.48, 1.54, 0.03, 8), 0x6f6858, FX, 0.005, FZ, group, 0, {
+  // Wide stepped octagonal Jade Spirit Plaza (non-overlapping tier stacking + polygonOffset runes)
+  const plazaBase = mkMesh(gCyl(1.48, 1.54, 0.036, 8), 0x6f6858, FX, 0.002, FZ, group, 0, {
     roughness: 0.92,
     metalness: 0.04,
     tex: 'stone',
@@ -984,7 +991,7 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   plazaBase.receiveShadow = true;
   plazaBase.castShadow = false;
 
-  const plazaTerrace = mkMesh(gCyl(1.38, 1.44, 0.022, 8), 0x8d8573, FX, 0.021, FZ, group, 0, {
+  const plazaTerrace = mkMesh(gCyl(1.38, 1.44, 0.018, 8), 0x8d8573, FX, 0.029, FZ, group, 0, {
     roughness: 0.88,
     metalness: 0.05,
     tex: 'stone',
@@ -992,19 +999,21 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   plazaTerrace.receiveShadow = true;
   plazaTerrace.castShadow = false;
 
-  // Embedded multi-ritual Dao & spirit rune rings carved into the jade plaza floor
-  const outerRune = mkMesh(gTorus(1.14, 0.014, 4, 32), 0xb8964c, FX, 0.025, FZ, group, 0x3b2c0c, {
+  // Embedded multi-ritual Dao & spirit rune rings seated cleanly above plazaTerrace top (y=0.038)
+  const outerRune = mkMesh(gTorus(1.14, 0.011, 4, 32), 0xb8964c, FX, 0.038 + FLOOR_ZFIGHT_CLEARANCE * 0.4, FZ, group, 0x3b2c0c, {
     roughness: 0.35,
     metalness: 0.65,
     tex: 'none',
+    ...SURFACE_OVERLAY_MAT,
   });
   outerRune.rotation.x = Math.PI / 2;
   outerRune.castShadow = false;
 
-  const midRune = mkMesh(gTorus(0.76, 0.012, 4, 24), 0x4fd2be, FX, 0.026, FZ, group, 0x104c46, {
+  const midRune = mkMesh(gTorus(0.76, 0.01, 4, 24), 0x4fd2be, FX, 0.038 + FLOOR_ZFIGHT_CLEARANCE * 0.5, FZ, group, 0x104c46, {
     roughness: 0.25,
     metalness: 0.45,
     tex: 'none',
+    ...SURFACE_OVERLAY_MAT,
   });
   midRune.rotation.x = Math.PI / 2;
   midRune.castShadow = false;
@@ -1014,9 +1023,9 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
     const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
     const px = FX + Math.cos(a) * 1.24;
     const pz = FZ + Math.sin(a) * 1.24;
-    mkMesh(gCyl(0.055, 0.068, 0.06, 6), 0x7c7462, px, 0.056, pz, group, 0, { roughness: 0.9, tex: 'stone' });
-    mkMesh(gCyl(0.032, 0.04, 0.2, 6), 0xb6ad98, px, 0.176, pz, group, 0, { roughness: 0.88, tex: 'stone' });
-    const lantern = mkMesh(gOcta(0.042, 0), 0x62f2d2, px, 0.316, pz, group, 0x168872, {
+    mkMesh(gCyl(0.055, 0.068, 0.06, 6), 0x7c7462, px, 0.068, pz, group, 0, { roughness: 0.9, tex: 'stone' });
+    mkMesh(gCyl(0.032, 0.04, 0.2, 6), 0xb6ad98, px, 0.188, pz, group, 0, { roughness: 0.88, tex: 'stone' });
+    const lantern = mkMesh(gOcta(0.042, 0), 0x62f2d2, px, 0.328, pz, group, 0x168872, {
       roughness: 0.18,
       emissiveIntensity: 0.85,
       tex: 'none',
@@ -1025,12 +1034,12 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   }
 
   // Central carved Spirit Qi Fountain basin
-  mkMesh(gCyl(0.56, 0.6, 0.075, 8), 0x7c7462, FX, 0.055, FZ, group, 0, {
+  mkMesh(gCyl(0.56, 0.6, 0.075, 8), 0x7c7462, FX, 0.066, FZ, group, 0, {
     roughness: 0.9,
     metalness: 0.04,
     tex: 'stone',
   });
-  mkMesh(gCyl(0.49, 0.53, 0.06, 8), 0xa49b87, FX, 0.105, FZ, group, 0, {
+  mkMesh(gCyl(0.49, 0.53, 0.06, 8), 0xa49b87, FX, 0.114, FZ, group, 0, {
     roughness: 0.88,
     metalness: 0.04,
     tex: 'stone',
@@ -1039,11 +1048,11 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
     const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
     const px = FX + Math.cos(a) * 0.46;
     const pz = FZ + Math.sin(a) * 0.46;
-    mkMesh(gCyl(0.022, 0.026, 0.1, 6), 0xb3a994, px, 0.142, pz, group, 0, { roughness: 0.9, tex: 'stone' });
-    mkMesh(gOcta(0.024, 0), 0x9b927f, px, 0.2, pz, group, 0, { tex: 'stone' });
+    mkMesh(gCyl(0.022, 0.026, 0.1, 6), 0xb3a994, px, 0.15, pz, group, 0, { roughness: 0.9, tex: 'stone' });
+    mkMesh(gOcta(0.024, 0), 0x9b927f, px, 0.208, pz, group, 0, { tex: 'stone' });
   }
 
-  const pool = mkMesh(gCyl(0.41, 0.41, 0.03, 8), 0x3ac0ff, FX, 0.128, FZ, group, 0x0d6890, {
+  const pool = mkMesh(gCyl(0.41, 0.41, 0.03, 8), 0x3ac0ff, FX, 0.132, FZ, group, 0x0d6890, {
     roughness: 0.1,
     metalness: 0.22,
     clearcoat: 0.9,
@@ -1062,10 +1071,13 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
       opacity: 0.45,
       side: THREE.DoubleSide,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     })
   );
   poolRippleRing.rotation.x = -Math.PI / 2;
-  poolRippleRing.position.set(FX, 0.146, FZ);
+  poolRippleRing.position.set(FX, 0.151, FZ);
   poolRippleRing.renderOrder = 2;
   group.add(poolRippleRing);
 

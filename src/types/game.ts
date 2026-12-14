@@ -578,6 +578,7 @@ export interface VillagerEntity {
     ty: number;
     tz: number;
     yaw: number;
+    slotIdx?: number;
     pz?: number[];
     tookOff?: boolean;
     landed?: boolean;
@@ -809,7 +810,7 @@ export interface SectEnhanceState {
 
 export interface EnhanceAttemptResult {
   ok: boolean;
-  reason?: 'max' | 'coins';
+  reason?: 'max' | 'smithy_cap' | 'coins';
   target: EnhanceTarget;
   success: boolean;
   prevLv: number;

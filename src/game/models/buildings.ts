@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { DEC, FN } from '../constants';
 import {
+  FLOOR_ZFIGHT_CLEARANCE,
+  GROUND_STEP_MAT,
+  SURFACE_OVERLAY_MAT,
   createLocalMatFactory,
   gAncientRoof,
   gBox,
@@ -372,12 +375,13 @@ function addBrokenPlinth(
   const darkCoreCol = isWood ? 0x2a1c10 : 0x271f17;
   const edgeMatCol = isWood ? pick(WEATHER_WOOD_COLS) : pick(WEATHER_STONE_COLS);
 
-  // Recessed dark inner sub-foundation core kept strictly inside perimeter rim & below top slab
+  // Recessed dark inner sub-foundation core kept strictly below top slab so it never Z-fights
+  const coreH = Math.max(0.008, h * 0.60);
   mkMesh(
-    gBox(Math.max(0.02, w - 0.08), Math.max(0.01, h * 0.72), Math.max(0.02, d - 0.08)),
+    gBox(Math.max(0.02, w - 0.1), coreH, Math.max(0.02, d - 0.1)),
     darkCoreCol,
     0,
-    h * 0.36 + 0.002,
+    coreH * 0.5 + 0.001,
     0,
     pg,
     0,
@@ -395,7 +399,7 @@ function addBrokenPlinth(
       const trimW = isBroken ? w * rnd(0.76, 0.9) : w;
       const shiftX = isBroken ? (maybe() ? -1 : 1) * (w - trimW) * 0.5 : 0;
       const pMesh = mkMesh(
-        gBox(trimW - 0.008, Math.max(0.008, h - 0.003), Math.max(0.012, plankD - 0.012)),
+        gBox(trimW - 0.008, Math.max(0.008, h - 0.004), Math.max(0.012, plankD - 0.012)),
         i % 3 === 0 ? pick(WEATHER_WOOD_COLS) : col,
         shiftX,
         h * 0.5 + (i & 1 ? 0.001 : 0),
@@ -406,38 +410,39 @@ function addBrokenPlinth(
         mf
       );
       if (isBroken) {
-        pMesh.rotation.z = rnd(-0.02, 0.02);
-        pMesh.rotation.y = rnd(-0.025, 0.025);
+        pMesh.rotation.z = rnd(-0.018, 0.018);
+        pMesh.rotation.y = rnd(-0.022, 0.022);
       }
     }
     return;
   }
 
-  // Central solid inner slab (clearly recessed below perimeter curb & lifted above baseY so tilted slabs never poke beneath)
+  // Central solid inner slab: strictly clear of darkCore top & capped at <= h - 0.003 so stacked tiers never intersect
   const rim = Math.min(0.11, Math.min(w, d) * 0.14);
-  const innerW = Math.max(0.02, w - rim * 2 - 0.006);
-  const innerD = Math.max(0.02, d - rim * 2 - 0.006);
+  const innerW = Math.max(0.02, w - rim * 2 - 0.01);
+  const innerD = Math.max(0.02, d - rim * 2 - 0.01);
   const gap = wear >= 0.5 ? 0.012 : 0.006;
   const halfInnerW = Math.max(0.01, (innerW - gap) * 0.5);
-  const innerH = Math.max(0.008, h - 0.009);
+  const innerH = Math.max(0.008, h - 0.011);
   for (const sx of [-1, 1] as const) {
+    const isTilted = wear >= 0.6 && sx > 0;
     const slab = mkMesh(
       gBox(halfInnerW, innerH, innerD),
       col,
       sx * (halfInnerW * 0.5 + gap * 0.5),
-      innerH * 0.5 + 0.004 + (sx > 0 && wear >= 0.65 ? -0.001 : 0),
+      innerH * 0.5 + (isTilted ? 0.006 : 0.007),
       0,
       pg,
       0,
       { roughness: 0.88, tex: 'stone' },
       mf
     );
-    if (wear >= 0.6 && sx > 0) {
-      slab.rotation.z = -0.007;
+    if (isTilted) {
+      slab.rotation.z = -0.004;
     }
   }
 
-  // Perimeter stone curb blocks (front/back & left/right + 4 corners) with physical missing/broken corners
+  // Perimeter stone curb blocks (front/back & left/right + 4 corners) capped strictly at h (never protruding above tier top)
   const brokenCornerA = maybe() ? 0 : 1;
   const brokenCornerB = maybe() ? 2 : 3;
   const corners: [number, number][] = [
@@ -446,15 +451,14 @@ function addBrokenPlinth(
     [-1, -1],
     [1, -1],
   ];
-  const cornerH = h + 0.004;
+  const cornerH = h;
   for (let idx = 0; idx < 4; idx++) {
     const [sx, sz] = corners[idx];
     const cx = sx * (w * 0.5 - rim * 0.5);
     const cz = sz * (d * 0.5 - rim * 0.5);
     const isBroken = wear >= 0.45 && (idx === brokenCornerA || idx === brokenCornerB || maybe(0.35));
     if (isBroken) {
-      // Stepped broken lower masonry stub + crooked stone chunk instead of full intact corner
-      const stubH = h * rnd(0.38, 0.64);
+      const stubH = h * rnd(0.38, 0.62);
       const stub = mkMesh(
         gBox(rim * 0.8, stubH, rim * 0.8),
         edgeMatCol,
@@ -466,7 +470,7 @@ function addBrokenPlinth(
         { roughness: 0.92, flatShading: true, tex: 'stone' },
         mf
       );
-      stub.rotation.set(rnd(-0.06, 0.06), rnd(-0.18, 0.18), rnd(-0.06, 0.06));
+      stub.rotation.set(rnd(-0.05, 0.05), rnd(-0.18, 0.18), rnd(-0.05, 0.05));
       addLowPolyRubbleCluster(mf, pg, cx + sx * 0.015, 0, cz + sz * 0.015, 0.036, 2);
       if (maybe(0.65)) addLowPolyMossCluster(mf, pg, cx, stubH, cz, 0.72);
     } else {
@@ -475,7 +479,7 @@ function addBrokenPlinth(
     }
   }
 
-  // Front/Back & Left/Right edge masonry runs split into uneven stone slabs with distinct micro-heights
+  // Front/Back & Left/Right edge masonry runs split into uneven stone slabs with distinct micro-heights (<= h - 0.001)
   for (const sz of [-1, 1] as const) {
     const ez = sz * (d * 0.5 - rim * 0.5);
     const segs = 3;
@@ -483,7 +487,7 @@ function addBrokenPlinth(
     for (let k = 0; k < segs; k++) {
       const ex = -innerW * 0.5 + segW * (k + 0.5);
       const isChipped = wear >= 0.5 && k === 1 && maybe(0.6);
-      const sh = isChipped ? h * rnd(0.65, 0.84) : Math.max(0.012, h - (k === 1 ? 0.003 : 0.001));
+      const sh = isChipped ? h * rnd(0.64, 0.8) : Math.max(0.012, h - (k === 1 ? 0.004 : 0.002));
       const edge = mkMesh(
         gBox(Math.max(0.01, segW - 0.014), sh, Math.max(0.01, rim - 0.008)),
         isChipped ? edgeMatCol : col,
@@ -495,7 +499,7 @@ function addBrokenPlinth(
         { roughness: 0.9, tex: 'stone' },
         mf
       );
-      if (isChipped) edge.rotation.x = sz * rnd(0.03, 0.08);
+      if (isChipped) edge.rotation.x = sz * rnd(0.025, 0.06);
     }
   }
   for (const sx of [-1, 1] as const) {
@@ -505,7 +509,7 @@ function addBrokenPlinth(
     for (let k = 0; k < segs; k++) {
       const ez = -innerD * 0.5 + segD * (k + 0.5);
       const isChipped = wear >= 0.5 && k === 1 && maybe(0.65);
-      const sh = isChipped ? h * rnd(0.62, 0.84) : Math.max(0.012, h - (k === 1 ? 0.004 : 0.002));
+      const sh = isChipped ? h * rnd(0.62, 0.8) : Math.max(0.012, h - (k === 1 ? 0.005 : 0.003));
       const edge = mkMesh(
         gBox(Math.max(0.01, rim - 0.008), sh, Math.max(0.01, segD - 0.014)),
         isChipped ? edgeMatCol : col,
@@ -517,14 +521,15 @@ function addBrokenPlinth(
         { roughness: 0.9, tex: 'stone' },
         mf
       );
-      if (isChipped) edge.rotation.z = -sx * rnd(0.03, 0.08);
+      if (isChipped) edge.rotation.z = -sx * rnd(0.025, 0.06);
     }
   }
 }
 
 /**
- * Clean non-overlapping low-poly stone stair step (recessed riser + stepped cap tread + chipped corner stone)
- * avoiding the coplanar micro-box flicker caused by cramming full plinth grids into narrow stair depths.
+ * Clean non-overlapping low-poly stone stair step:
+ * riser ends strictly below tread bottom (+0.003 clearance) so slight tread tilts never slice
+ * through the riser face and create diagonal Z-fighting bands.
  */
 function addWeatheredStairStep(
   mf: ReturnType<typeof createLocalMatFactory>,
@@ -539,11 +544,12 @@ function addWeatheredStairStep(
   wear = 0.78
 ) {
   const sg = grp(g, ox, baseY, oz);
-  const treadH = Math.min(0.022, h * 0.44);
-  const riserH = Math.max(0.012, h - treadH);
-  // Solid recessed riser block underneath tread
+  const treadH = Math.min(0.02, h * 0.42);
+  const riserGap = 0.003;
+  const riserH = Math.max(0.01, h - treadH - riserGap);
+  // Solid recessed riser block kept strictly below tread lowest corner
   mkMesh(
-    gBox(Math.max(0.04, w - 0.028), riserH + 0.002, Math.max(0.03, d - 0.018)),
+    gBox(Math.max(0.04, w - 0.028), riserH, Math.max(0.03, d - 0.018)),
     0x6e6658,
     0,
     riserH * 0.5,
@@ -553,27 +559,28 @@ function addWeatheredStairStep(
     { roughness: 0.94, tex: 'stone' },
     mf
   );
-  // Two split tread slabs on top with clean gap & non-overlapping heights
-  const splitGap = wear >= 0.5 ? 0.01 : 0.005;
+  // Two split tread slabs seated cleanly above riser top with zero grazing face intersection
+  const splitGap = wear >= 0.5 ? 0.012 : 0.006;
   const halfW = (w - splitGap) * 0.5;
   for (const sx of [-1, 1] as const) {
     const isWornSide = wear >= 0.5 && sx > 0;
     const slabW = isWornSide ? halfW * 0.92 : halfW;
-    const slabH = isWornSide ? treadH - 0.003 : treadH;
+    const slabH = isWornSide ? treadH - 0.002 : treadH;
+    const slabY = riserH + riserGap + slabH * 0.5 + (isWornSide ? 0.001 : 0);
     const slab = mkMesh(
       gBox(slabW, slabH, d),
       isWornSide ? pick(WEATHER_STONE_COLS) : col,
       sx * (halfW * 0.5 + splitGap * 0.5),
-      riserH + slabH * 0.5,
+      slabY,
       0,
       sg,
       0,
-      { roughness: 0.88, tex: 'stone' },
+      { roughness: 0.88, tex: 'stone', ...GROUND_STEP_MAT },
       mf
     );
     if (isWornSide) {
-      slab.rotation.z = -0.014;
-      slab.rotation.x = 0.012;
+      slab.rotation.z = -0.007;
+      slab.rotation.x = 0.006;
     }
   }
   if (wear >= 0.6) {
@@ -602,7 +609,7 @@ function addBrokenCylPlinth(
   const innerBotR = Math.max(0.04, r - rimThick - 0.006);
   const centerH = Math.max(0.01, h - 0.006);
   // Dark sub-stone core + recessed central stone platform cleanly inside outer rim wedges
-  mkMesh(gCyl(r * 0.84, r * 0.86, Math.max(0.01, h * 0.74), segs), 0x271f17, 0, h * 0.37 + 0.002, 0, pg, 0, { roughness: 0.96, tex: 'none' }, mf);
+  mkMesh(gCyl(r * 0.82, r * 0.84, Math.max(0.01, h * 0.64), segs), 0x271f17, 0, h * 0.32 + 0.001, 0, pg, 0, { roughness: 0.96, tex: 'none' }, mf);
   mkMesh(gCyl(innerTopR, innerBotR, centerH, segs), col, 0, centerH * 0.5 + 0.002, 0, pg, 0, { roughness: 0.88, tex: 'stone' }, mf);
 
   // Segmented outer stone rim wedges around circumference — 2-3 segments broken lower or missing
@@ -631,18 +638,18 @@ function addBrokenCylPlinth(
     }
   }
 
-  // Deep radial surface cracks across the central disc
+  // Deep radial surface cracks across the central disc with polygonOffset clearance
   if (wear >= 0.4) {
     for (let k = 0; k < 2; k++) {
       const crk = mkMesh(
-        gBox(innerTopR * 1.15, 0.008, 0.013),
+        gBox(innerTopR * 1.15, 0.006, 0.013),
         0x1d1610,
         rnd(-innerTopR * 0.2, innerTopR * 0.2),
-        centerH + 0.002,
+        centerH + 0.002 + FLOOR_ZFIGHT_CLEARANCE * 0.5,
         rnd(-innerTopR * 0.2, innerTopR * 0.2),
         pg,
         0,
-        { roughness: 0.96, tex: 'none' },
+        { roughness: 0.96, tex: 'none', ...SURFACE_OVERLAY_MAT },
         mf
       );
       crk.rotation.y = rnd(0, Math.PI);
@@ -891,14 +898,14 @@ function addPlinthWeathering(
   if (!isWood && !skipCenterCracks && wear >= 0.55) {
     for (let k = 0; k < 2; k++) {
       const crk = mkMesh(
-        gBox(0.14, 0.008, 0.012),
+        gBox(0.14, 0.006, 0.012),
         CRACK_COL,
         rnd(-hw * 0.5, hw * 0.5),
-        baseY + 0.004,
+        baseY + FLOOR_ZFIGHT_CLEARANCE,
         rnd(-hd * 0.5, hd * 0.5),
         pg,
         0,
-        { roughness: 0.95, tex: 'none' },
+        { roughness: 0.95, tex: 'none', ...SURFACE_OVERLAY_MAT },
         mf
       );
       crk.rotation.y = rnd(0, 3.14);
@@ -2147,16 +2154,16 @@ export function buildSectHall(): THREE.Group {
   const upperWear = 0.84;
   const darkWood = 0x4a2d17;
 
-  // Three-step aged limestone dais (clean non-overlapping tiers + non-overlapping front stairs & lion pedestals)
-  addBrokenPlinth(mf, hall, 1.18, 0.06, 1.16, 0x8f8776, 0, -0.01, 0, hallWear, false);
-  addBrokenPlinth(mf, hall, 1.04, 0.057, 1.02, 0xa39a87, 0, 0.048, 0, 0.85, false);
-  addBrokenPlinth(mf, hall, 0.92, 0.052, 0.9, 0xb5ac98, 0, 0.103, 0, 0.82, false);
-  addWeatheredStairStep(mf, hall, 0.36, 0.112, 0.11, 0xb5ac98, 0, -0.01, 0.637, 0.82);
-  addWeatheredStairStep(mf, hall, 0.44, 0.058, 0.11, 0xa39a87, 0, -0.01, 0.749, 0.85);
+  // Three-step aged limestone dais (strictly non-overlapping tiers + clear front stairs & lion pedestals)
+  addBrokenPlinth(mf, hall, 1.18, 0.054, 1.16, 0x8f8776, 0, -0.004, 0, hallWear, false);
+  addBrokenPlinth(mf, hall, 1.04, 0.052, 1.02, 0xa39a87, 0, 0.052, 0, 0.85, false);
+  addBrokenPlinth(mf, hall, 0.92, 0.049, 0.9, 0xb5ac98, 0, 0.106, 0, 0.82, false);
+  addWeatheredStairStep(mf, hall, 0.36, 0.108, 0.11, 0xb5ac98, 0, -0.004, 0.642, 0.82);
+  addWeatheredStairStep(mf, hall, 0.44, 0.054, 0.11, 0xa39a87, 0, -0.004, 0.76, 0.85);
   addStoneBalustrade(mf, hall, 0.44, 0.43, 0.155, 0.34, hallWear);
   for (const sx of [-1, 1]) {
-    m(gBox(0.11, 0.062, 0.13), 0x8f8776, sx * 0.285, 0.021, 0.648, 0, { roughness: 0.9, tex: 'stone' });
-    addGuardianLion(mf, hall, sx * 0.285, 0.052, 0.648, sx, hallWear);
+    m(gBox(0.11, 0.058, 0.13), 0x8f8776, sx * 0.285, 0.025, 0.648, 0, { roughness: 0.9, tex: 'stone' });
+    addGuardianLion(mf, hall, sx * 0.285, 0.054, 0.648, sx, hallWear);
   }
 
   // Main aged sandstone-plaster & dark weathered timber hall body with exposed breaches & fractured trim
@@ -2256,9 +2263,9 @@ export function buildTavern(): THREE.Group {
     mkMesh(geo, c, x, y, z, g, e, opts, mf);
   const tavWear = 0.82;
 
-  addBrokenPlinth(mf, g, 0.96, 0.07, 0.96, 0x9b9280, 0, -0.01, 0, tavWear, false);
-  addBrokenPlinth(mf, g, 0.86, 0.052, 0.86, 0xb5ac98, 0, 0.058, 0, 0.78, false);
-  addWeatheredStairStep(mf, g, 0.32, 0.072, 0.11, 0xa39a87, 0, -0.01, 0.538, 0.78);
+  addBrokenPlinth(mf, g, 0.96, 0.062, 0.96, 0x9b9280, 0, -0.004, 0, tavWear, false);
+  addBrokenPlinth(mf, g, 0.86, 0.05, 0.86, 0xb5ac98, 0, 0.06, 0, 0.78, false);
+  addWeatheredStairStep(mf, g, 0.32, 0.064, 0.11, 0xa39a87, 0, -0.004, 0.545, 0.78);
   addStoneBalustrade(mf, g, 0.4, 0.4, 0.11, 0.28, tavWear);
 
   for (const a of [-0.33, 0.33]) {
@@ -2332,8 +2339,8 @@ function buildCoreSectBuilding(
   const baseW = 0.88;
   const baseD = 0.88;
   const baseY = 0.06;
-  const wear = Math.max(0.72, 1.04 - tr * 0.09);
-  addBrokenPlinth(mf, body, baseW, baseY + 0.01, baseD, plinthCol, 0, -0.01, 0, wear, false);
+  const wear = t === 38 ? 0.14 : Math.max(0.72, 1.04 - tr * 0.09);
+  addBrokenPlinth(mf, body, baseW, baseY + 0.004, baseD, plinthCol, 0, -0.004, 0, wear, false);
 
   if (t === 35) {
     // 🌿 Luminous Spirit Herb Garden with terraced stone planter, trellised arch & spirit lotuses
@@ -2538,70 +2545,137 @@ function buildCoreSectBuilding(
       if (daoRing) daoRing.rotation.z = tm * 1.25;
     };
   } else if (t === 38) {
-    // 🔨 Stone & Timber Smithy Forge with glowing furnace, anvil + red-hot sword, quench tub & weapon rack
-    const bw = 0.54;
-    const bh = 0.36 + 0.05 * tr;
-    const bd = 0.44;
-    const ox = -0.06;
-    const oz = -0.11;
+    // 🔨 Tidy Open-Air Xianxia Twin-Winged Blacksmith Pavilion (NO walls):
+    // Left station = Weapon Forge (ที่ตีอาวุธ) | Right station = Armor Forge (ตีชุด) | Novel split butterfly + clerestory roof
+    const smithWear = 0.12;
+    const pillarH = 0.39 + 0.045 * tr;
     const rCol = tr >= 4 ? pick(WARM_ROOF_COLS) : pick(SLATE_ROOF_COLS);
-    addBrokenWall(mf, body, bw, bh, bd, 0xd4cbb6, ox, baseY, oz, wear);
-    for (const sx of [-1, 1]) {
-      bx(0.04, bh, 0.04, woodCol, ox + sx * (bw / 2 - 0.01), baseY - 0.002, oz + bd / 2 - 0.01);
+    const eaveCol = 0x5c391e;
+
+    // Clean stone entrance stair at front
+    addWeatheredStairStep(mf, body, 0.44, 0.062, 0.11, 0xb5ac98, 0, -0.004, 0.498, smithWear);
+
+    // 4 neat open-air corner pillars & perimeter tie-beams (no enclosing walls)
+    for (const sx of [-1, 1] as const) {
+      for (const sz of [-1, 1] as const) {
+        addAncientPillar(mf, body, sx * 0.36, baseY, sz * 0.34, pillarH, 0.023, woodCol, smithWear);
+      }
+      // Side top tie beams
+      bx(0.03, 0.032, 0.7, woodCol, sx * 0.36, baseY + pillarH - 0.026, 0, 0, { tex: 'wood' });
     }
-    const rf = addAncientRoof(mf, body, bw + 0.05, bd + 0.05, 0.22, baseY + bh, rCol, 0x5c391e, tr >= 4, ox, oz, wear);
-    addWallWeathering(mf, body, bw, bh, bd, baseY, ox, oz, wear);
-    addCozyWallProps(mf, body, ox + bw / 2 + 0.07, baseY, oz + 0.04, 'logs', woodCol);
+    // Front and back lintel tie beams bridging the pillars
+    bx(0.74, 0.032, 0.03, woodCol, 0, baseY + pillarH - 0.026, 0.34, 0, { tex: 'wood' });
+    bx(0.74, 0.032, 0.03, woodCol, 0, baseY + pillarH - 0.026, -0.34, 0, { tex: 'wood' });
 
-    // Stepped stone forge chimney with cracked brickwork & slightly crooked cap
-    const chW = 0.13;
-    const cx = ox + bw * 0.24;
-    const cz = oz - bd / 2 - chW * 0.48;
-    const totalChH = (rf.topY - baseY) + 0.18;
-    bx(chW + 0.03, 0.16, chW + 0.03, 0x62626d, cx, baseY - 0.004, cz);
-    bx(chW, totalChH + 0.004, chW, 0x555560, cx, baseY - 0.004, cz);
-    const chCap = bx(chW + 0.026, 0.024, chW + 0.026, 0x8f8878, cx, baseY + totalChH, cz);
-    if (wear >= 0.45) {
-      chCap.rotation.z = rnd(-0.08, 0.08);
-      const chCrack = bx(0.014, totalChH * 0.42, 0.014, 0x1e1812, cx + chW * 0.44, baseY + totalChH * 0.36, cz - chW * 0.44);
-      chCrack.rotation.z = 0.22;
-      addLowPolyRubbleCluster(mf, body, cx + chW * 0.5, baseY, cz - chW * 0.5, 0.035, 2);
+    // Shared Rear Open Stone Forge Hearth + Glowing Smelting Furnace + Central Chimney Spine
+    const cx = 0;
+    const cz = -0.25;
+    bx(0.32, 0.14, 0.2, 0x62626d, cx, baseY, cz, 0, { tex: 'stone' });
+    bx(0.28, 0.03, 0.22, 0x8f8878, cx, baseY + 0.138, cz, 0, { tex: 'stone' });
+    // Arched stone mouth & pulsing embers visible between left/right stations
+    bx(0.2, 0.1, 0.032, 0x3b3b44, cx, baseY + 0.02, cz + 0.1);
+    const gl = bx(0.145, 0.072, 0.026, 0xff8a2a, cx, baseY + 0.028, cz + 0.112, 0xe04800);
+
+    // Novel Xianxia Roof: Twin symmetrical swept winged side canopies + elevated central clerestory forge ridge
+    const wingY = baseY + pillarH - 0.015;
+    for (const sx of [-1, 1] as const) {
+      const wing = grp(body, sx * 0.26, wingY, 0.01);
+      wing.rotation.z = -sx * 0.15;
+      addAncientRoof(mf, wing, 0.36, 0.74, 0.125, 0, rCol, eaveCol, tr >= 2, 0, 0, 0.1);
+      addHangingLantern(mf, body, sx * 0.36, baseY + pillarH - 0.02, 0.35, 0.12, 0xc84030);
     }
 
-    // Arch-framed glowing furnace mouth
-    bx(0.24, 0.18, 0.024, 0x3b3b44, ox, baseY + 0.035, oz + bd / 2 + 0.002);
-    const gl = bx(0.18, 0.13, 0.022, 0xff8a2a, ox, baseY + 0.045, oz + bd / 2 + 0.008, 0xcc4a10);
+    // Elevated central clerestory lantern roof over open vent struts
+    const clereBaseY = wingY + 0.05;
+    const clereGapH = 0.085;
+    for (const sx of [-1, 1] as const) {
+      for (const sz of [-1, 1] as const) {
+        bx(0.024, clereGapH + 0.02, 0.024, woodCol, sx * 0.14, clereBaseY - 0.01, sz * 0.24, 0, { tex: 'wood' });
+      }
+    }
+    const centerRoofY = clereBaseY + clereGapH;
+    const rf = addAncientRoof(mf, body, 0.34, 0.62, 0.165, centerRoofY, rCol, 0x4a2d17, tr >= 3, 0, -0.01, 0.08);
+    if (tr >= 2) {
+      bx(0.04, 0.036, 0.04, BRONZE_WARM, 0, rf.ridgeY + 0.02, -0.01, 0x332206);
+    }
 
-    // Heavy horned anvil + glowing red-hot blade + smith hammer
-    const anvilX = -0.25;
-    bx(0.15, 0.095, 0.1, 0x3a3a42, anvilX, baseY - 0.004, 0.28);
-    bx(0.22, 0.046, 0.105, 0x45454e, anvilX, baseY + 0.091, 0.28);
-    m(gCone(0.034, 0.09, 4), 0x45454e, anvilX - 0.14, baseY + 0.114, 0.28).rotation.z = Math.PI / 2;
-    bx(0.16, 0.012, 0.03, 0xff9a38, anvilX, baseY + 0.14, 0.28, 0xe05010);
-    bx(0.04, 0.025, 0.12, woodCol, anvilX + 0.09, baseY + 0.145, 0.3, 0, { tex: 'wood' });
+    // Central stone chimney flue rising cleanly through rear of clerestory ridge
+    const totalChH = (rf.topY - baseY) + 0.1;
+    bx(0.11, totalChH - 0.12, 0.11, 0x555560, cx, baseY + 0.14, cz, 0, { tex: 'stone' });
+    bx(0.14, 0.022, 0.14, 0x8f8878, cx, baseY + totalChH + 0.02, cz, 0, { tex: 'stone' });
+    bx(0.085, 0.022, 0.085, BRONZE_WARM, cx, baseY + totalChH + 0.042, cz, 0x332206);
 
-    // Water quench tub
-    const tubH = 0.142;
-    cy(0.082, tubH + 0.004, woodCol, 0.29, baseY - 0.004, 0.27);
-    cy(0.086, 0.016, 0x555e68, 0.29, baseY + 0.076, 0.27, 0, 6);
-    cy(0.07, 0.014, 0x3ac0ff, 0.29, baseY + tubH + 0.002, 0.27, 0x0a5a80, 6);
+    // ===== LEFT STATION: Weapon Forge (ที่ตีอาวุธ) =====
+    const anvilX = -0.22;
+    const anvilZ = 0.09;
+    cy(0.06, 0.082, woodCol, anvilX, baseY, anvilZ, 0, 6, { tex: 'wood' });
+    bx(0.11, 0.034, 0.082, 0x3a3a42, anvilX, baseY + 0.08, anvilZ);
+    bx(0.16, 0.038, 0.086, 0x45454e, anvilX, baseY + 0.112, anvilZ);
+    m(gCone(0.026, 0.072, 4), 0x45454e, anvilX - 0.1, baseY + 0.131, anvilZ).rotation.z = Math.PI / 2;
+    // Glowing forged sword blank + smith hammer
+    bx(0.13, 0.01, 0.024, 0xff9a38, anvilX, baseY + 0.15, anvilZ, 0xe05010);
+    bx(0.032, 0.02, 0.095, woodCol, anvilX + 0.065, baseY + 0.152, anvilZ + 0.02, 0, { tex: 'wood' });
 
-    // Stocked weapon rack with distinct blades & crossguards
-    for (const sx of [-0.07, 0.17]) bx(0.024, 0.22, 0.024, woodCol, sx, baseY, 0.3);
-    bx(0.26, 0.026, 0.026, woodCol, 0.05, baseY + 0.19, 0.3);
-    const bCount = Math.min(4, tr + 1);
+    // Water quench tub at front-left
+    const tubH = 0.125;
+    cy(0.072, tubH, woodCol, -0.32, baseY, 0.27, 0, 6, { tex: 'wood' });
+    cy(0.076, 0.014, 0x555e68, -0.32, baseY + 0.068, 0.27, 0, 6);
+    cy(0.06, 0.012, 0x3ac0ff, -0.32, baseY + tubH, 0.27, 0x0a5a80, 6);
+
+    // Tidy upright weapon rack beside left station
+    for (const rx of [-0.17, -0.03]) {
+      bx(0.02, 0.2, 0.02, woodCol, rx, baseY, 0.29, 0, { tex: 'wood' });
+    }
+    bx(0.18, 0.022, 0.022, woodCol, -0.1, baseY + 0.175, 0.29, 0, { tex: 'wood' });
+    const bCount = Math.min(3, tr + 1);
     for (let k = 0; k < bCount; k++) {
-      const bxPos = -0.03 + k * 0.055;
-      bx(0.024, 0.19, 0.014, 0xcfd8dc, bxPos, baseY + 0.01, 0.314);
-      bx(0.048, 0.014, 0.02, BRONZE_WARM, bxPos, baseY + 0.16, 0.314, 0x332206);
+      const bxPos = -0.145 + k * 0.045;
+      bx(0.018, 0.17, 0.01, 0xcfd8dc, bxPos, baseY + 0.01, 0.302);
+      bx(0.04, 0.012, 0.016, BRONZE_WARM, bxPos, baseY + 0.145, 0.302, 0x332206);
     }
-    const sm = [0, 1, 2].map(() => sp(0.05, 0xe8eef4, cx, baseY + totalChH + 0.12, cz));
+
+    // ===== RIGHT STATION: Armor Forge (ตีชุด) =====
+    const benchX = 0.22;
+    const benchZ = 0.08;
+    bx(0.16, 0.095, 0.12, 0x7b7264, benchX, baseY, benchZ, 0, { tex: 'stone' });
+    bx(0.18, 0.022, 0.14, 0x45454e, benchX, baseY + 0.095, benchZ);
+    // Glowing hot forged armor chestplate shell on bench + shaping mallet
+    bx(0.105, 0.018, 0.095, 0xff9234, benchX - 0.015, baseY + 0.117, benchZ, 0xd84c10);
+    bx(0.028, 0.02, 0.085, woodCol, benchX + 0.06, baseY + 0.118, benchZ + 0.015, 0, { tex: 'wood' });
+
+    // Armor mannequin stand showcasing sculpted Xianxia breastplate, pauldrons & helm
+    const manX = 0.23;
+    const manZ = 0.28;
+    cy(0.045, 0.02, 0x6b4426, manX, baseY, manZ, 0, 6, { tex: 'wood' });
+    bx(0.022, 0.22, 0.022, woodCol, manX, baseY + 0.015, manZ, 0, { tex: 'wood' });
+    bx(0.135, 0.02, 0.022, woodCol, manX, baseY + 0.18, manZ, 0, { tex: 'wood' });
+    const plateCol = tr >= 3 ? 0x3b5978 : 0x4b5563;
+    bx(0.092, 0.11, 0.056, plateCol, manX, baseY + 0.085, manZ);
+    bx(0.098, 0.018, 0.062, BRONZE_WARM, manX, baseY + 0.105, manZ, 0x332206);
+    for (const px of [-1, 1] as const) {
+      bx(0.034, 0.036, 0.05, BRONZE_WARM, manX + px * 0.058, baseY + 0.165, manZ, 0x332206);
+    }
+    m(gCone(0.034, 0.048, 6), plateCol, manX, baseY + 0.238, manZ);
+    if (tr >= 2) {
+      m(gOcta(0.016, 0), GOLD_TRIM, manX, baseY + 0.266, manZ, 0x443008);
+    }
+
+    // Neat ingot & armor leather rack at outer right
+    bx(0.085, 0.085, 0.13, woodCol, 0.34, baseY, -0.05, 0, { tex: 'wood' });
+    bx(0.058, 0.02, 0.042, 0xb0b8c8, 0.34, baseY + 0.085, -0.08);
+    bx(0.058, 0.02, 0.042, BRONZE_WARM, 0.34, baseY + 0.085, -0.02, 0x332206);
+
+    const sm = [0, 1, 2].map(() => sp(0.044, 0xe8eef4, cx, baseY + totalChH + 0.12, cz));
     let swordHalo: THREE.Group | null = null;
     if (tr >= 4) {
-      swordHalo = grp(body, 0, rf.topY + 0.35, 0);
+      swordHalo = grp(body, 0, rf.topY + 0.32, 0);
       for (let k = 0; k < 4; k++) {
         const a = (k / 4) * Math.PI * 2;
-        mkMesh(gBox(0.034, 0.3, 0.016), GOLD_TRIM, Math.cos(a) * 0.36, 0, Math.sin(a) * 0.36, swordHalo, 0x664400, {}, mf);
+        if (k % 2 === 0) {
+          mkMesh(gBox(0.032, 0.26, 0.015), GOLD_TRIM, Math.cos(a) * 0.34, 0, Math.sin(a) * 0.34, swordHalo, 0x664400, {}, mf);
+        } else {
+          mkMesh(gBox(0.085, 0.11, 0.022), GOLD_TRIM, Math.cos(a) * 0.34, 0, Math.sin(a) * 0.34, swordHalo, 0x664400, {}, mf);
+        }
       }
     }
     root.userData.an = (_dt: number, tm: number) => {
@@ -2610,8 +2684,8 @@ function buildCoreSectBuilding(
       mGl.emissiveIntensity = 0.75 + 0.35 * Math.sin(tm * 5);
       sm.forEach((s, i) => {
         const q = (tm * 0.4 + i / 3) % 1;
-        s.position.set(cx + q * 0.1, baseY + totalChH + 0.08 + q * 0.42, cz);
-        s.scale.setScalar(0.55 + q * 1.1);
+        s.position.set(cx + q * 0.08, baseY + totalChH + 0.08 + q * 0.38, cz);
+        s.scale.setScalar(0.5 + q * 1.0);
       });
       if (swordHalo) swordHalo.rotation.y = tm * 1.35;
     };
@@ -3923,22 +3997,22 @@ export function buildBuildingMesh(t: number, l: number, houseLn = -1): THREE.Gro
     buildTownOrLegacyBuilding(t, l, body, g, mf);
   }
 
-  // Weathered crooked stepping stones in front of functional buildings
+  // Weathered crooked stepping stones in front of functional buildings (offset + polygonOffset prevents floor flicker)
   if (FN(t)) {
     for (let k = 0; k < 2; k++) {
       const st = mkMesh(
-        gCyl(0.062, 0.068, 0.018, 5),
+        gCyl(0.062, 0.068, 0.016, 5),
         k === 1 ? pick(WEATHER_STONE_COLS) : 0xd4cbb6,
         k & 1 ? 0.045 : -0.045,
-        0.011,
+        0.009,
         0.62 + k * 0.15,
         g,
         0,
-        { roughness: 0.9, tex: 'stone' },
+        { roughness: 0.9, tex: 'stone', ...GROUND_STEP_MAT },
         mf
       );
       st.rotation.y = rnd(-0.4, 0.4);
-      st.rotation.z = rnd(-0.08, 0.08);
+      st.rotation.z = rnd(-0.04, 0.04);
       st.castShadow = false;
     }
   }

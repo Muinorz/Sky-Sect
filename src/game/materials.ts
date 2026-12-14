@@ -22,6 +22,21 @@ export interface MatOpts {
   clearcoatRoughness?: number;
 }
 
+/** Minimum vertical clearance and polygonOffset presets to prevent floor/stair Z-fighting. */
+export const FLOOR_ZFIGHT_CLEARANCE = 0.006;
+
+export const GROUND_STEP_MAT: Pick<MatOpts, 'polygonOffset' | 'polygonOffsetFactor' | 'polygonOffsetUnits'> = {
+  polygonOffset: true,
+  polygonOffsetFactor: -1,
+  polygonOffsetUnits: -1,
+};
+
+export const SURFACE_OVERLAY_MAT: Pick<MatOpts, 'polygonOffset' | 'polygonOffsetFactor' | 'polygonOffsetUnits'> = {
+  polygonOffset: true,
+  polygonOffsetFactor: -2,
+  polygonOffsetUnits: -2,
+};
+
 const sharedMats = new Map<string, THREE.MeshStandardMaterial>();
 const clonedMaps = new Set<THREE.CanvasTexture>();
 let maxAnisotropy = 8;
