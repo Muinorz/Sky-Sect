@@ -1243,7 +1243,7 @@ export interface EternalArenaIslandHandle {
 export type EndlessTowerPagodaHandle = EternalArenaIslandHandle;
 
 export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIslandHandle {
-  const pos: [number, number, number] = [13.8, 0.9, -5.8];
+  const pos: [number, number, number] = [14.8, 0.55, -2.6];
   const root = grp(scene, pos[0], pos[1], pos[2]);
 
   const stoneRockOpts = {
@@ -1323,9 +1323,9 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
 
   // Broken mossy stepping stones drifting WSW toward the main island
   const bridgeSteps: [number, number, number, number, number][] = [
-    [-4.9, -0.08, 0.6, 0.6, 0.08],
-    [-6.25, -0.22, 1.18, 0.5, -0.11],
-    [-7.55, -0.4, 1.72, 0.44, 0.12],
+    [-4.35, -0.06, 0.22, 0.54, 0.08],
+    [-4.95, -0.14, 0.4, 0.46, -0.11],
+    [-5.48, -0.22, 0.56, 0.4, 0.12],
   ];
   const stepRunes: THREE.Mesh[] = [];
   for (let s = 0; s < bridgeSteps.length; s++) {

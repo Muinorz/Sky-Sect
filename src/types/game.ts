@@ -136,7 +136,7 @@ export interface DiscipleData {
   ln: number; // -1 unawakened, 0..4 combat, 5 steward (6th lineage)
   s: number[]; // [maxHp, atk, def, spd, qi, array]
   hp: number;
-  st: 'home' | 'heal' | 'raid';
+  st: 'home' | 'heal' | 'raid' | 'tower';
   isl: number;
   g?: number; // gender 0: male, 1: female
   eq?: Partial<Record<GearSlot, GearItem>>;
@@ -317,6 +317,8 @@ export interface AvatarRig {
   strafeDir?: number;
   strafeT?: number;
   jumpCd?: number;
+  hurtT?: number;
+  towerWt?: number;
 }
 
 export type WorkerSpecialtyId = 'novice' | 'farm' | 'build' | 'wood' | 'mine';
@@ -518,6 +520,23 @@ export interface VillagerEntity {
   _personalBuild?: 'walk' | 'work' | null;
   _personalGather?: 'wood' | 'stone' | null;
   _personalGatherBack?: 'x' | 'p' | null;
+  towerOnSect?: boolean;
+  towerJumpRet?: {
+    t: number;
+    du: number;
+    delay: number;
+    sx: number;
+    sy: number;
+    sz: number;
+    ex: number;
+    ey: number;
+    ez: number;
+    yaw: number;
+    destSt: 'home' | 'heal';
+    pz?: number[];
+    tookOff?: boolean;
+    landed?: boolean;
+  } | null;
 }
 
 export interface IslandZone {
@@ -573,6 +592,53 @@ export interface EndlessTowerState {
   manualSquad?: boolean;
 }
 
+export interface SectMissionEntry {
+  id: string;
+  slot: number;
+  kind:
+    | 'gather'
+    | 'build'
+    | 'slay'
+    | 'boss'
+    | 'tower'
+    | 'pill'
+    | 'recruit'
+    | 'farm'
+    | 'exp';
+  title: string;
+  desc: string;
+  icon: string;
+  cur: number;
+  target: number;
+  rewardExp: number;
+  rewardGems: number;
+  rewardEs?: number;
+  claimedCount?: number;
+}
+
+export interface SectStatsCounters {
+  gathered: number;
+  farmed: number;
+  built: number;
+  slain: number;
+  bosses: number;
+  towerClears: number;
+  recruited: number;
+  pilled: number;
+  awakened: number;
+  expanded: number;
+}
+
+export interface SectLevelState {
+  lv: number;
+  exp: number;
+  claimedLevels: number[];
+  claimedMilestones: Record<string, number>;
+  commissions: SectMissionEntry[];
+  completedCommissions: number;
+  counters: SectStatsCounters;
+}
+
 export interface SectState {
   es: number;
   pol: number;
@@ -604,6 +670,7 @@ export interface SectState {
   forge?: ForgeAltarState;
   tower?: EndlessTowerState;
   skins?: SectSkinState;
+  sectLevel?: SectLevelState;
 }
 
 export type SkinKind = 'char' | 'weapon';

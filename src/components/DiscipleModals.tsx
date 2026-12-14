@@ -100,6 +100,10 @@ export function RosterModal({
         ? '🤕 คลาน'
         : d.st === 'raid'
         ? `⚔️ เกาะ ${d.isl + 1}`
+        : d.st === 'tower'
+        ? v.towerOnSect
+          ? '🌀 รวมพลนิรันดร์'
+          : '🏝️ นิรันดร์'
         : d.st === 'heal'
         ? '💚 พักฟื้น'
         : d.ln === 5

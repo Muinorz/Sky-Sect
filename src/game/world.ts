@@ -6,9 +6,12 @@ import {
   DEC,
   FN,
   getIslandDiscipleCap,
+  getWorkerCraftRank,
   HTF,
   N4,
   NM,
+  rollVillagerIdentity,
+  rollWorkerStats,
   ZN,
 } from './constants';
 import { getDiscipleMoveSpeed } from './gear';
@@ -23,6 +26,8 @@ import type {
   ResourceNode,
   TileCoord,
   VillagerEntity,
+  VillagerProfile,
+  WorkerSpecialtyId,
 } from '../types/game';
 
 export const lerp = (a: number, b: number, k: number) => a + (b - a) * Math.max(0, Math.min(1, k));
@@ -92,6 +97,7 @@ export interface WorldCallbacks {
   onBuildComplete?: (t?: number) => void;
   getRestFlag: () => boolean;
   getBuildSpeedBonus: () => number;
+  getEconomySpeedBonus?: () => number;
   onExpandShadowFit: () => void;
   onDiscipleStep?: (v: VillagerEntity, p: THREE.Vector3, dt: number) => void;
   inRoutine?: (v: VillagerEntity) => boolean;
@@ -1426,8 +1432,26 @@ export class WorldState {
     return true;
   }
 
-  public addV(_wk = 0): VillagerEntity {
-    const { g, u } = buildVillagerMesh(0, this.vs.length);
+  public addV(
+    wk = 0,
+    opts?: { name?: string; profile?: VillagerProfile; specialty?: WorkerSpecialtyId }
+  ): VillagerEntity {
+    const isWorker = wk === 1 ? 1 : 0;
+    const workerCount = isWorker ? this.vs.filter((u) => u.wk === 1).length : this.vs.length;
+    let name = opts?.name;
+    let profile = opts?.profile;
+    let rolledWStats: ReturnType<typeof rollWorkerStats> | null = null;
+    if (isWorker) {
+      if (!name || !profile) {
+        const used = new Set(this.vs.filter((u) => u.wk === 1 && u.name).map((u) => u.name!));
+        const iden = rollVillagerIdentity(used, workerCount);
+        if (!name) name = iden.name;
+        if (!profile) profile = iden.profile;
+      }
+      rolledWStats = rollWorkerStats(workerCount);
+    }
+    const specialty = opts?.specialty ?? rolledWStats?.wStats.specialty ?? 'novice';
+    const { g, u } = buildVillagerMesh(isWorker, workerCount, specialty, profile);
     const sp0 = this.spot();
     g.userData = u;
     g.position.set(sp0.x, 0, sp0.z);
@@ -1440,23 +1464,38 @@ export class WorldState {
       w: 0,
       n: 0,
       ph: rnd(0, 6),
-      wk: 0,
+      wk: isWorker,
+      ...(isWorker
+        ? {
+            name,
+            profile,
+            wStats: rolledWStats?.wStats,
+            stamina: rolledWStats?.maxStamina,
+            maxStamina: rolledWStats?.maxStamina,
+          }
+        : {}),
     };
     this.vs.push(v);
     return v;
   }
 
   public isDiscipleWorker(v: VillagerEntity): boolean {
+    if (v.wk === 1) return !v.hold;
     const d = v.sx;
     return !!d && d.st === 'home' && !d.ko && !d.dao && !d.as && (d.ln < 0 || d.ln === 5);
   }
 
   public isDiscipleSteward(v: VillagerEntity): boolean {
-    return !!v.sx && v.sx.ln === 5;
+    return !v.wk && !!v.sx && v.sx.ln === 5;
   }
 
   public isDiscipleAvailableToGather(v: VillagerEntity): boolean {
     if (!this.isDiscipleWorker(v)) return false;
+    if (v.wk === 1) {
+      if (v.carry) return true;
+      if (v.tr || v.br || v.fe) return false;
+      return true;
+    }
     if (v.sx?.onboard && v.sx.onboard.step !== 'done') return false;
     if (v.sx?.houseUp) return false;
     if (v.carry) return true;
@@ -1468,6 +1507,10 @@ export class WorldState {
 
   public isDiscipleAvailableToBuild(v: VillagerEntity): boolean {
     if (!this.isDiscipleWorker(v)) return false;
+    if (v.wk === 1) {
+      if (v.job || v.carry || v.fe) return false;
+      return true;
+    }
     if (v.sx?.onboard && v.sx.onboard.step !== 'done') return false;
     if (v.sx?.houseUp) return false;
     if (v.job || v.carry || v.fe) return false;
@@ -1476,30 +1519,65 @@ export class WorldState {
   }
 
   public getUnitBuildSpd(v: VillagerEntity): number {
+    const econBonus = this.cb.getEconomySpeedBonus?.() ?? 0;
+    if (v.wk === 1 && v.wStats) {
+      const rankBonus =
+        v.wStats.specialty === 'build'
+          ? getWorkerCraftRank(v.wStats.expBuild || 0).spdBonus
+          : 0;
+      return (v.wStats.buildSpd || 1) * (1 + rankBonus + econBonus);
+    }
     const d = v.sx;
-    if (!d) return 1;
-    if (d.ln === 5) return 1.2 + Math.min(0.35, Math.max(0, Math.floor((d.lv - 10) / 10)) * 0.06);
-    if (d.ln < 0) return 0.95 + Math.min(0.25, d.lv * 0.025);
-    return 1;
+    if (!d) return 1 + econBonus;
+    if (d.ln === 5) return (1.2 + Math.min(0.35, Math.max(0, Math.floor((d.lv - 10) / 10)) * 0.06)) * (1 + econBonus);
+    if (d.ln < 0) return (0.95 + Math.min(0.25, d.lv * 0.025)) * (1 + econBonus);
+    return 1 + econBonus;
   }
 
   public getUnitGatherSpd(v: VillagerEntity): number {
+    const econBonus = this.cb.getEconomySpeedBonus?.() ?? 0;
+    if (v.wk === 1 && v.wStats) {
+      const sp = v.wStats.specialty;
+      const relevantExp =
+        sp === 'wood'
+          ? v.wStats.expWood || 0
+          : sp === 'mine'
+          ? v.wStats.expMine || 0
+          : sp === 'farm'
+          ? v.wStats.expFarm || 0
+          : 0;
+      const rankBonus = getWorkerCraftRank(relevantExp).spdBonus;
+      return (v.wStats.gatherSpd || 1) * (1 + rankBonus + econBonus);
+    }
     const d = v.sx;
-    if (!d) return 1;
-    if (d.ln === 5) return 1.2 + Math.min(0.35, Math.max(0, Math.floor((d.lv - 10) / 10)) * 0.06);
-    if (d.ln < 0) return 0.95 + Math.min(0.25, d.lv * 0.025);
-    return 1;
+    if (!d) return 1 + econBonus;
+    if (d.ln === 5) return (1.2 + Math.min(0.35, Math.max(0, Math.floor((d.lv - 10) / 10)) * 0.06)) * (1 + econBonus);
+    if (d.ln < 0) return (0.95 + Math.min(0.25, d.lv * 0.025)) * (1 + econBonus);
+    return 1 + econBonus;
   }
 
   public getUnitMoveSpd(v: VillagerEntity): number {
+    const econBonus = (this.cb.getEconomySpeedBonus?.() ?? 0) * 0.5;
+    if (v.wk === 1 && v.wStats) {
+      return (v.wStats.moveSpd || 1) * (1 + econBonus);
+    }
     const d = v.sx;
     if (!d) return 1;
     const statMove = getDiscipleMoveSpeed(d).statMul;
     const roleMul = d.ln === 5 ? (d.lv >= 35 ? 1.22 : 1.12) : d.ln < 0 ? 1.05 : 1;
-    return roleMul * statMove;
+    return roleMul * statMove * (1 + econBonus);
   }
 
   public getUnitYieldBonus(v: VillagerEntity): number {
+    if (v.wk === 1 && v.wStats) {
+      const topExp = Math.max(
+        v.wStats.expFarm || 0,
+        v.wStats.expBuild || 0,
+        v.wStats.expWood || 0,
+        v.wStats.expMine || 0
+      );
+      return (v.wStats.yieldBonus || 0) + getWorkerCraftRank(topExp).yieldBonus;
+    }
     const d = v.sx;
     if (!d) return 0;
     if (d.ln === 5) return d.lv >= 50 ? 4 : d.lv >= 20 ? 3 : 2;
@@ -1538,8 +1616,11 @@ export class WorldState {
     this.removePersonalScaffold(v);
   }
 
-  public newV(_wk = 0): VillagerEntity {
-    const v = this.addV(0);
+  public newV(
+    wk = 0,
+    opts?: { name?: string; profile?: VillagerProfile; specialty?: WorkerSpecialtyId }
+  ): VillagerEntity {
+    const v = this.addV(wk, opts);
     const p = v.m.position;
     const hs = this.bl.filter((b) => b.t === 2);
     const okPt = (x: number, z: number) => !!this.onLand(x, z) && !this.onRiver(x, z, 0.12);
@@ -3020,8 +3101,16 @@ export class WorldState {
       const qKind = v.sx?.quest && v.sx.quest.cur < v.sx.quest.target ? v.sx.quest.kind : null;
       const questNeedType =
         qKind === 'wood' ? 0 : qKind === 'stone' ? 1 : qKind === 'herb' ? 2 : qKind === 'water' ? 4 : -1;
-      const affinityBias = (nType: number): number =>
-        (nType === questNeedType ? -1000 : 0) + (v.sx?.ln === 5 && nType === 2 ? -1.5 : 0);
+      const affinityBias = (nType: number): number => {
+        if (v.wk === 1 && v.wStats) {
+          const sp = v.wStats.specialty;
+          if (sp === 'wood' && nType === 0) return -1.8;
+          if (sp === 'mine' && (nType === 1 || nType === 3 || nType === 4)) return -1.8;
+          if (sp === 'farm' && nType === 2) return -1.8;
+          return 0;
+        }
+        return (nType === questNeedType ? -1000 : 0) + (v.sx?.ln === 5 && nType === 2 ? -1.5 : 0);
+      };
       const list = this.nodes
         .concat(this.bl.filter((b) => b.node).map((b) => b.node!))
         .filter((n) => n.hp > 0 && (n.t === 2 || n.t === questNeedType || have[n.t] < this.capR))
@@ -3314,7 +3403,7 @@ export class WorldState {
           continue;
         }
         if (this.isDiscipleAvailableToBuild(u)) {
-          const aff = u.sx?.ln === 5 ? 3.5 : u.tr ? -5 : 0;
+          const aff = u.sx?.ln === 5 ? 3.5 : u.wk === 1 && u.wStats?.specialty === 'build' ? 2.5 : u.tr ? -5 : 0;
           const sc = Math.hypot(u.m.position.x - this.job.x, u.m.position.z - this.job.z) - aff;
           if (sc < bestScore) {
             bestScore = sc;
@@ -3795,7 +3884,7 @@ export class WorldState {
           v.pk = null;
           v.w = v.n = 0;
           v.rest = 0;
-          if (v.sx) {
+          if (v.sx || v.wk === 1) {
             this.cb.onDiscipleChore?.(v, 'farm', 1, 2);
           }
         }
@@ -3878,7 +3967,7 @@ export class WorldState {
         const n = Math.floor(v.swp * 1.85 + phaseOffset + 0.22);
         if (n > v.n) {
           v.n = n;
-          if (v.sx && n % 4 === 0) {
+          if ((v.sx || v.wk === 1) && n % 4 === 0) {
             this.cb.onDiscipleChore?.(v, 'buildTick', 1);
           }
           const hCur = Math.min(1, v.w / HT);
@@ -3902,7 +3991,7 @@ export class WorldState {
             bWorker.w = 0;
             bWorker.n = 0;
             bWorker.rest = 0;
-            if (bWorker.sx) {
+            if (bWorker.sx || bWorker.wk === 1) {
               this.cb.onDiscipleChore?.(bWorker, 'build', 1);
             }
           }
@@ -3923,7 +4012,7 @@ export class WorldState {
           else if (c.t === 3) this.dirt += c.y;
           else if (c.t === 4) this.water += c.y;
           else this.wood += c.y;
-          if (v.sx) {
+          if (v.sx || v.wk === 1) {
             this.cb.onDiscipleChore?.(v, 'deliver', qty || 1, c.t);
           }
           u.b.remove(c.m);
@@ -4156,7 +4245,7 @@ export class WorldState {
                 m: carryMesh,
               };
             }
-            if (v.sx) {
+            if (v.sx || v.wk === 1) {
               this.cb.onDiscipleChore?.(v, 'gather', 1, n.t);
             }
             v.task = null;

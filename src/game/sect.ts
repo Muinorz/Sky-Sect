@@ -3,6 +3,7 @@ import {
   AUC,
   BN,
   CH,
+  computeWorkerSpecialty,
   COST,
   CP,
   DISCIPLE_NAMES,
@@ -11,6 +12,7 @@ import {
   FN,
   getDiscipleExpNeed,
   getIslandDiscipleCap,
+  getWorkerCraftRank,
   LINEAGE_ARENA,
   LINEAGE_KITS,
   LN,
@@ -22,6 +24,7 @@ import {
   RSM,
   TC,
   TN,
+  WORKER_SPECIALTIES,
   ZCOLS,
   zoneLvRange,
   zoneTitle,
@@ -63,6 +66,7 @@ import {
   ELEMENT_PRIMARY_HEX,
   getWeaponEmitPoints,
   isElderMasterFemale,
+  setVillagerBackpack,
 } from './models/characters';
 import {
   createEternalArenaIsland,
@@ -96,6 +100,16 @@ import {
   setActiveSectSkins,
   SKIN_GACHA_COSTS,
 } from './skins';
+import {
+  ensureSectLevelState,
+  getSectExpNeed,
+  getSectLevelDef,
+  getSectPassiveBuffs,
+  getSectTitleInfo,
+  rollSectCommission,
+  SECT_MAX_LEVEL,
+  SECT_MILESTONE_CHAINS,
+} from './sectLevel';
 import type { SfxKey, SfxOptions } from './audio';
 import { evalQinggongJump, lerp, pick, rnd, turn, WorldState } from './world';
 import type {
@@ -123,10 +137,13 @@ import type {
   SkillSlotKey,
   WeaponAnimGroup,
   RecruitFocus,
+  SectLevelState,
+  SectMissionEntry,
   SectSkinState,
   SectState,
   SkinPullResultItem,
   VillagerEntity,
+  WorkerSpecialtyId,
 } from '../types/game';
 
 export interface BuildPlanItem {
@@ -198,8 +215,8 @@ export class SectSystem {
 
   public st: SectState;
   public IS: IslandZone[] = [];
-  public bossHP: { hp: number; rs: number }[][] = [];
-  public MN: { hp: number; mh: number; rs: number; k: number }[][] = [];
+  public bossHP: { hp: number; rs: number; lastCombatT?: number; regenFxT?: number }[][] = [];
+  public MN: { hp: number; mh: number; rs: number; k: number; lastCombatT?: number; regenFxT?: number }[][] = [];
   public bms: THREE.Group[] = [];
   public mnm: THREE.Group[] = [];
   public MG: THREE.Group & { au?: THREE.Mesh };
@@ -209,9 +226,31 @@ export class SectSystem {
   private towerLogSeq = 1;
   private towerAutoDelay = 0.6;
   public towerManualHold = false;
+  private towerEntry: {
+    stage: 'gather' | 'jump';
+    t: number;
+    du: number;
+    rallyX: number;
+    rallyZ: number;
+    targetX: number;
+    targetZ: number;
+    ryaw: number;
+    slots: {
+      vsIdx: number;
+      gx: number;
+      gz: number;
+      sx?: number;
+      sy?: number;
+      sz?: number;
+      tx: number;
+      tz: number;
+      tookOff?: boolean;
+      landed?: boolean;
+      pz?: number[];
+    }[];
+  } | null = null;
   public towerArenaParties: {
     vsIdx: number;
-    rig: AvatarRig;
     baseX: number;
     baseZ: number;
     x: number;
@@ -467,6 +506,11 @@ export class SectSystem {
     };
     ensureSectSkinState(this.st);
     setActivePortraitSkins(this.st.skins);
+    this.st.sectLevel = ensureSectLevelState(this.st.sectLevel, {
+      bossKills: (this.st.k || []).reduce((sum, n) => sum + (n || 0), 0),
+      buildSum: this.world.bl.reduce((sum, b) => sum + (FN(b.t) ? b.l || 0 : 0), 0),
+      towerClears: this.st.tower?.totalClears || 0,
+    });
     this.towerRun = this.createIdleTowerRun();
 
     this.mgHandle = createMonsterArchipelago(scene);
@@ -664,6 +708,7 @@ export class SectSystem {
     };
     ensureSectSkinState(this.st);
     setActivePortraitSkins(this.st.skins);
+    this.st.sectLevel = ensureSectLevelState(undefined);
     this.q = 1;
     this.qRefillSec = 0;
     this.W_ = {};
@@ -671,9 +716,15 @@ export class SectSystem {
     this.ceremonyActiveV = null;
     this.world.ceremonyZone = null;
     this.hideCeremonyFx();
-    if (this.ceremonyFinishFx) this.ceremonyFinishFx.visible = false;
+    this.towerEntry = null;
+    this.clearTowerArenaVisuals();
+    this.towerRun = this.createIdleTowerRun();
+    this.towerManualHold = false;
     for (const v of this.world.vs) {
       this.disposeKr(v);
+      v.towerOnSect = false;
+      v.towerJumpRet = null;
+      v.hold = 0;
       if (v.dg) {
         this.scene.remove(v.dg);
         v.dg = null;
@@ -706,10 +757,14 @@ export class SectSystem {
       this.bossHP[i]?.forEach((b) => {
         b.hp = this.IS[i].hp;
         b.rs = 0;
+        b.lastCombatT = undefined;
+        b.regenFxT = undefined;
       });
       this.MN[i]?.forEach((m) => {
         m.hp = m.mh;
         m.rs = 0;
+        m.lastCombatT = undefined;
+        m.regenFxT = undefined;
       });
       if (this.bms[i]) this.bms[i].visible = i < 1;
     }
@@ -801,7 +856,7 @@ export class SectSystem {
     const d = this.recruitFromData(v, data, { silentPop: true });
 
     const portalCol = 0x8b5cf6;
-    if (this.v === 0 && !this.FAR) {
+    if (this.v !== 1 && !this.FAR) {
       this.world.fx.dimensionalRift(sx, 0.78, sz, yaw, portalCol, 1.6, 1.02, 0.14);
       this.world.fx.wave(sx, sz, 0xa855f7, 1.25);
       this.cb.sfx('warp', sx, sz, { vol: 0.75 });
@@ -833,11 +888,12 @@ export class SectSystem {
       this.cb.pop(this.MP.x, this.MP.z, '🌀 เปิดประตูมิติอัญเชิญศิษย์!');
     }
 
+    this.recordSectProgress('recruit', 1);
     return v;
   }
 
   public recruitWithRoll(v: VillagerEntity, _minRarity: 0 | 1 = 0): DiscipleData {
-    const d = this.createNoviceDisciple(this.world.vs.length);
+    const d = this.createNoviceDisciple(this.el_().length);
     return this.recruitFromData(v, d);
   }
 
@@ -1631,6 +1687,10 @@ export class SectSystem {
         stashedWeaponName,
       });
     }
+    if (mode === 'awaken') {
+      const sl = this.getSectLevelState();
+      sl.counters.awakened = (sl.counters.awakened || 0) + 1;
+    }
     this.cb.onUiSync();
   }
 
@@ -2236,6 +2296,75 @@ export class SectSystem {
     popKey?: string;
     progress?: { pct: number; remSec?: number; label: string; color: string };
   } {
+    if (v.wk === 1) {
+      const ws = v.wStats;
+      const specMeta = WORKER_SPECIALTIES[ws?.specialty || 'novice'];
+      const icon = specMeta.icon;
+      const color = specMeta.color;
+      const name = v.name || 'ชาวบ้าน';
+      let activity = `เป้าหมาย: ช่วยงาน${specMeta.name}`;
+      if (v.job) {
+        const jobAct = v.job.upgrade ? 'อัปเกรด' : 'ก่อสร้าง';
+        const jobTarget = v.job.title ? ` ${v.job.title}` : 'อาคาร';
+        if ((v.look || 0) > 0) activity = `เป้าหมาย: สำรวจจุด${jobAct}${jobTarget}`;
+        else if (v._mv) activity = `เป้าหมาย: ไป${jobAct}${jobTarget}`;
+        else activity = `🔨 กำลัง${jobAct}${jobTarget}`;
+      } else if (v.carry) {
+        activity =
+          v.carry.t === 2
+            ? 'กำลังขนพืชผักเข้าคลัง'
+            : v.carry.t === 1
+            ? 'กำลังขนหินเข้าคลัง'
+            : v.carry.t === 3
+            ? 'กำลังขนดินเข้าคลัง'
+            : v.carry.t === 4
+            ? 'กำลังขนน้ำเข้าคลัง'
+            : 'กำลังขนไม้เข้าคลัง';
+      } else if (v.fe) {
+        activity = v.fe.ph === 0 ? 'กำลังตักปุ๋ย' : v.fe.ph === 1 ? 'กำลังแบกปุ๋ยไปแปลงผัก' : 'กำลังใส่ปุ๋ยปลูกผัก';
+      } else if (v.pk?.td) {
+        activity = v._mv ? 'เป้าหมาย: เดินไปดูแลสมุนไพร' : 'กำลังดูแลแปลงผักสมุนไพร';
+      } else if (v.task && !v.task.drop) {
+        const nType = v.task.n?.t;
+        const distToTarget = Math.hypot(v.tx - v.m.position.x, v.tz - v.m.position.z);
+        const atNode = !v._mv && (v.look || 0) <= 0 && (v.w || 0) > 0 && distToTarget <= 0.36;
+        if (atNode) {
+          activity =
+            nType === 2
+              ? '🌾 กำลังเก็บเกี่ยวผัก'
+              : nType === 1
+              ? '⛏️ กำลังขุดหิน'
+              : nType === 3
+              ? '⛏️ กำลังขุดดิน'
+              : nType === 4
+              ? '🪣 กำลังตักน้ำ'
+              : '🪓 กำลังตัดไม้';
+        } else {
+          activity =
+            nType === 2
+              ? 'เป้าหมาย: เดินไปเก็บสมุนไพร'
+              : nType === 1
+              ? 'เป้าหมาย: เดินไปขุดหิน'
+              : nType === 3
+              ? 'เป้าหมาย: เดินไปขุดดิน'
+              : nType === 4
+              ? 'เป้าหมาย: เดินไปตักน้ำ'
+              : 'เป้าหมาย: เดินไปตัดไม้';
+        }
+      } else if (v.br) {
+        activity = 'กำลังพักผ่อนเดินเล่น';
+      }
+      const progress = this.world.getVillagerWorkProgress(v) ?? undefined;
+      return {
+        icon,
+        name,
+        activity,
+        color,
+        popKey: `wk_${v.job ? 'j' : v.carry ? 'c' : v.task ? 't' : 'i'}`,
+        progress,
+      };
+    }
+
     const d = v.sx;
     if (!d) {
       return { icon: '🥋', name: 'ศิษย์ใหม่', activity: 'กำลังเข้าสำนัก', color: '#fff0c4' };
@@ -2257,6 +2386,7 @@ export class SectSystem {
     let isAtk = false;
 
     if ((v.drop || 0) > 0) activity = 'กำลังลงสู่สำนัก';
+    else if (v.towerJumpRet) activity = '💨 กำลังใช้วิชาตัวเบาข้ามเกาะกลับสำนัก';
     else if (v.riftExit) activity = '🌀 กำลังก้าวออกจากรอยแยกมิติ';
     else if (d.ko && typeof d.ko === 'object') {
       activity =
@@ -2275,6 +2405,48 @@ export class SectSystem {
         v.retWarp.t < v.retWarp.du * 0.68
           ? '🌀 กำลังนั่งร่ายเปิดรอยแยกมิติ'
           : '🌀 กำลังเข้าสู่รอยแยกมิติ';
+    } else if (d.st === 'tower') {
+      const vsIdx = this.world.vs.indexOf(v);
+      const member = this.towerRun.party.find((m) => m.vsIdx === vsIdx);
+      const pv = this.towerArenaParties.find((x) => x.vsIdx === vsIdx);
+      if (v.towerOnSect) {
+        activity =
+          this.towerEntry?.stage === 'jump'
+            ? '💨 กำลังใช้วิชาตัวเบาข้ามสู่เกาะนิรันดร์'
+            : '💨 กำลังรวมพลที่ขอบผาเตรียมข้ามเกาะ';
+      } else if (member?.ko) {
+        activity = '😵 หมดสติบนลานนิรันดร์';
+      } else if (this.towerRun.phase === 'entering') {
+        activity = '💨 กำลังใช้วิชาตัวเบาข้ามสู่เกาะนิรันดร์';
+      } else if (this.towerRun.phase === 'clear_wait') {
+        activity = '🧘 โคจรลมปราณรอด่านถัดไป';
+      } else if (this.towerRun.phase === 'blessing') {
+        activity = '✨ กำลังโคจรลมปราณรับพรนิรันดร์';
+      } else if (pv && pv.jumpT > 0) {
+        activity = 'กำลังใช้วิชาตัวเบา';
+      } else if (v.atkMove && v.atkMove.t > 0) {
+        const tag = v.atkMove.isCharging
+          ? '⏳ กำลังชาร์จ'
+          : v.atkMove.isCharged
+          ? '⚡ ชุดพิเศษอาวุธ'
+          : v.atkMove.skillSlot === 'ult'
+          ? '🔥 อันติ'
+          : v.atkMove.skillSlot === 's1'
+          ? '⚡ ทักษะ 1'
+          : v.atkMove.skillSlot === 's2'
+          ? '⚡ ทักษะ 2'
+          : v.atkMove.skillSlot === 's3'
+          ? '🌟 ทักษะ 3'
+          : '⚡ ท่า';
+        activity = `${tag}: ${v.atkMove.name}`;
+        isAtk = true;
+      } else if (v.av2?.towerWt || v.av2?.wt) {
+        activity = 'กำลังโคจรลมปราณ';
+      } else if (pv && pv.readyT > 0) {
+        activity = 'กำลังตั้งท่าเตรียมโจมตี';
+      } else {
+        activity = '⚔️ กำลังสู้ศึกเกาะนิรันดร์';
+      }
     }
     else if (d.ceremony && v === this.ceremonyActiveV) {
       activity =
@@ -2480,6 +2652,7 @@ export class SectSystem {
     } else if (v.pk) activity = v._mv ? 'เป้าหมาย: เดินไปชมวิวสำนัก' : 'กำลังชมวิวสำนัก';
     let popKey = 'idle';
     if ((v.drop || 0) > 0) popKey = 'drop';
+    else if (v.towerJumpRet) popKey = 'tower_jump_ret';
     else if (v.riftExit) popKey = 'rift_exit';
     else if (d.ko && typeof d.ko === 'object') popKey = `ko_${d.ko.ph}`;
     else if (v.raidWarp) popKey = 'raid_warp';
@@ -2531,6 +2704,16 @@ export class SectSystem {
       else if (v.av2?.mvg) popKey = d.fm ? 'raid_go_m' : 'raid_go_b';
       else if (v.av2?.wt) popKey = 'raid_med';
       else popKey = d.fm ? 'raid_m' : 'raid_b';
+    } else if (d.st === 'tower') {
+      const vsIdx = this.world.vs.indexOf(v);
+      const pv = this.towerArenaParties.find((x) => x.vsIdx === vsIdx);
+      if (v.towerOnSect) popKey = this.towerEntry?.stage === 'jump' ? 'tower_jump' : 'tower_gather';
+      else if (this.towerRun.phase === 'entering') popKey = 'tower_jump';
+      else if (this.towerRun.phase === 'clear_wait') popKey = 'tower_clear_wait';
+      else if (this.towerRun.phase === 'blessing') popKey = 'tower_bless';
+      else if (pv && pv.jumpT > 0) popKey = 'tower_leap';
+      else if (v.av2?.towerWt || v.av2?.wt) popKey = 'tower_med';
+      else popKey = 'tower_fight';
     } else if (d.st === 'heal') popKey = v._mv ? 'heal_go' : 'heal_do';
     else if (v.job) popKey = v._mv ? 'job_go' : 'job_do';
     else if (v.carry) popKey = `carry_${v.carry.t}`;
@@ -2580,6 +2763,40 @@ export class SectSystem {
         remSec: Math.max(0, v.retWarp.du - v.retWarp.t),
         label: isEntering ? 'เข้าสู่รอยแยกมิติ' : 'เปิดรอยแยกมิติ',
         color: '#88e6ff',
+      };
+    } else if (v.towerJumpRet) {
+      const jr = v.towerJumpRet;
+      const total = jr.delay + jr.du;
+      progress = {
+        pct: Math.round(Math.max(0, Math.min(1, jr.t / Math.max(0.1, total))) * 100),
+        remSec: Math.max(0, total - jr.t),
+        label: 'กระโดดข้ามเกาะกลับสำนัก',
+        color: '#7ce2ff',
+      };
+    } else if (d.st === 'tower' && this.towerRun.phase === 'entering' && this.towerEntry) {
+      const ent = this.towerEntry;
+      if (ent.stage === 'gather') {
+        progress = {
+          pct: Math.round(Math.max(0, Math.min(1, ent.t / Math.max(0.1, ent.du))) * 100),
+          remSec: Math.max(0, ent.du - ent.t),
+          label: 'รวมกลุ่มริมผาสำนัก',
+          color: '#88e6ff',
+        };
+      } else {
+        progress = {
+          pct: Math.round(Math.max(0, Math.min(1, ent.t / Math.max(0.1, ent.du))) * 100),
+          remSec: Math.max(0, ent.du - ent.t),
+          label: 'กระโดดข้ามสู่เกาะนิรันดร์',
+          color: '#7ce2ff',
+        };
+      }
+    } else if (d.st === 'tower' && this.towerRun.phase === 'clear_wait') {
+      const rem = Math.max(0, this.towerRun.clearWaitTimer);
+      progress = {
+        pct: Math.round(Math.max(0, Math.min(1, (3.0 - rem) / 3.0)) * 100),
+        remSec: rem,
+        label: 'รอด่านถัดไป',
+        color: '#7ce2ff',
       };
     } else if (d.ceremony && d.ceremony.phase === 'ritual') {
       const total = Math.max(1, d.ceremony.totalSec);
@@ -2671,7 +2888,7 @@ export class SectSystem {
   public crf = () => {
     const houseBonus = Math.min(2.5, 0.04 * this.getPersonalHouseStats().totalLv);
     const stewardBonus = this.world.vs.reduce((sum, v) => {
-      if (v.wk || !v.sx || v.sx.ln !== 5 || v.sx.st === 'raid' || v.sx.ko) return sum;
+      if (v.wk || !v.sx || v.sx.ln !== 5 || v.sx.st === 'raid' || v.sx.st === 'tower' || v.sx.ko) return sum;
       return sum + 0.18 + (v.sx.lv >= 50 ? 0.17 : 0);
     }, 0);
     return Math.min(20, houseBonus + stewardBonus);
@@ -2699,7 +2916,10 @@ export class SectSystem {
     Math.ceil(55 * (d.t + 1) * (1 - this.pdisc()));
 
   public maxHpOf(d: DiscipleData): number {
-    return Math.max(1, Math.round(effStats(d)[0] * this.getTowerBonus().statMul));
+    return Math.max(
+      1,
+      Math.round(effStats(d)[0] * this.getTowerBonus().statMul * this.getSectLevelBuffs().combatMul)
+    );
   }
 
   public getHealRemainingSec(v: VillagerEntity): number | null {
@@ -2713,7 +2933,7 @@ export class SectSystem {
     const hL = this.BL(39);
     const basePct = 0.005 + 0.005 * Math.min(1, hL / 30);
     const homeStewards = this.world.vs.filter(
-      (q) => !q.wk && q.sx && q.sx.ln === 5 && q.sx.st !== 'raid' && !q.sx.ko
+      (q) => !q.wk && q.sx && q.sx.ln === 5 && q.sx.st !== 'raid' && q.sx.st !== 'tower' && !q.sx.ko
     );
     const hasStewardS3 = homeStewards.some((q) => q.sx!.lv >= 35);
 
@@ -2721,7 +2941,7 @@ export class SectSystem {
     if (hL || hasStewardS3) {
       const beds = hL ? (hL < 5 ? 3 : hL < 10 ? 5 : hL < 20 ? 8 : hL < 30 ? 12 : 999) : 3;
       const bedList = this.world.vs
-        .filter((q) => q.sx && q.sx.st !== 'raid' && q.sx.hp < this.maxHpOf(q.sx))
+        .filter((q) => q.sx && q.sx.st !== 'raid' && q.sx.st !== 'tower' && q.sx.hp < this.maxHpOf(q.sx))
         .sort((a, b) => a.sx!.hp / this.maxHpOf(a.sx!) - b.sx!.hp / this.maxHpOf(b.sx!))
         .slice(0, beds);
       if (bedList.includes(v)) {
@@ -2736,24 +2956,32 @@ export class SectSystem {
 
   public cp(d: DiscipleData): number {
     const s = effStats(d);
-    return Math.round((s[0] / 4 + s[1] * 2 + s[2] * 2 + s[3] + s[4] + s[5]) * this.eqMul() * this.getTowerBonus().statMul);
+    return Math.round(
+      (s[0] / 4 + s[1] * 2 + s[2] * 2 + s[3] + s[4] + s[5]) *
+        this.eqMul() *
+        this.getTowerBonus().statMul *
+        this.getSectLevelBuffs().combatMul
+    );
   }
 
   public sectCP = () => this.world.vs.reduce((n, v) => n + (v.sx ? this.cp(v.sx) : 0), 0);
-  private gmul = () => (1 + 0.06 * (this.st.tomb || 0)) * this.getTowerBonus().lootMul;
+  private gmul = () =>
+    (1 + 0.06 * (this.st.tomb || 0)) *
+    this.getTowerBonus().lootMul *
+    this.getSectLevelBuffs().coinMul;
   private dmul = () => 1 + 0.04 * (this.st.tomb || 0);
   private WTF = () => Math.pow(2, this.st.wt || 0);
 
   public getMarketBonus(): number {
     const mL = this.BL(36);
     const homeStewards = this.world.vs.filter(
-      (q) => !q.wk && q.sx && q.sx.ln === 5 && q.sx.st !== 'raid' && !q.sx.ko
+      (q) => !q.wk && q.sx && q.sx.ln === 5 && q.sx.st !== 'raid' && q.sx.st !== 'tower' && !q.sx.ko
     );
     const hasStewardS2 = homeStewards.some((q) => q.sx!.lv >= 20);
     const hasStewardUlt = homeStewards.some((q) => q.sx!.lv >= 50);
     const stewardCoinMul = (hasStewardS2 ? 1.25 : 1) * (hasStewardUlt ? 1.15 : 1);
     const gatherSkillSum = this.world.vs.reduce(
-      (sum, q) => (q.sx && q.sx.ln === 5 && q.sx.st !== 'raid' && !q.sx.ko ? sum + 1.2 : sum),
+      (sum, q) => (q.sx && q.sx.ln === 5 && q.sx.st !== 'raid' && q.sx.st !== 'tower' && !q.sx.ko ? sum + 1.2 : sum),
       0
     );
     return (1 + 0.15 * gf(mL)) * (1 + 0.05 * gatherSkillSum) * stewardCoinMul;
@@ -2786,6 +3014,308 @@ export class SectSystem {
       nextEraScore: nextIdx != null ? thresholds[nextIdx] : null,
       nextEraName: nextIdx != null ? ERA[nextIdx] : null,
     };
+  }
+
+  public getSectLevelState(): SectLevelState {
+    if (!this.st.sectLevel) {
+      this.st.sectLevel = ensureSectLevelState(undefined);
+    }
+    return this.st.sectLevel;
+  }
+
+  public getSectLevelBuffs(): {
+    lv: number;
+    exp: number;
+    need: number;
+    title: string;
+    icon: string;
+    color: string;
+    combatPct: number;
+    workSpdPct: number;
+    coinPct: number;
+    combatMul: number;
+    workBonus: number;
+    coinMul: number;
+  } {
+    const sl = this.getSectLevelState();
+    const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, sl.lv));
+    const need = getSectExpNeed(lv);
+    const meta = getSectTitleInfo(lv);
+    const passive = getSectPassiveBuffs(lv);
+    return {
+      lv,
+      exp: sl.exp,
+      need,
+      title: meta.title,
+      icon: meta.icon,
+      color: meta.color,
+      combatPct: passive.combatPct,
+      workSpdPct: passive.workSpdPct,
+      coinPct: passive.coinPct,
+      combatMul: 1 + passive.combatPct / 100,
+      workBonus: passive.workSpdPct / 100,
+      coinMul: 1 + passive.coinPct / 100,
+    };
+  }
+
+  public grantSectExp(amount: number): void {
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    const sl = this.getSectLevelState();
+    if (sl.lv >= SECT_MAX_LEVEL) {
+      sl.exp = Math.min(getSectExpNeed(SECT_MAX_LEVEL), sl.exp + amount);
+      return;
+    }
+    sl.exp += amount;
+    let leveledUp = false;
+    while (sl.lv < SECT_MAX_LEVEL) {
+      const need = getSectExpNeed(sl.lv);
+      if (sl.exp < need) break;
+      sl.exp -= need;
+      sl.lv++;
+      leveledUp = true;
+    }
+    if (sl.lv >= SECT_MAX_LEVEL) {
+      sl.exp = Math.min(sl.exp, getSectExpNeed(SECT_MAX_LEVEL));
+    }
+    if (leveledUp) {
+      const info = getSectLevelDef(sl.lv);
+      this.cb.sfxLvl();
+      this.mNext('cheer');
+      if (this.v !== 1) {
+        this.world.fx.wave(this.world.BX, this.world.BZ, 0xffd24a, 3.2, 0.2);
+        this.world.fx.burst(this.world.BX, 1.2, this.world.BZ, 0xffe680, 14, 2.0, 0.09);
+      }
+      const hasVillager = info.rewards.villagers > 0 ? ' · 🎁 ชาวบ้านธรรมดารอรับ!' : '';
+      this.cb.toast(`🏯 เลเวลสำนักเพิ่มเป็น Lv.${sl.lv} [${info.icon} ${info.title}]!${hasVillager}`);
+      this.cb.tk(`🏯 สำนักเลื่อนขั้น Lv.${sl.lv} 「${info.title}」`, -1);
+    }
+    this.cb.onUiSync();
+  }
+
+  public recordSectProgress(kind: SectMissionEntry['kind'], delta = 1): void {
+    if (!Number.isFinite(delta) || delta <= 0) return;
+    const sl = this.getSectLevelState();
+    const c = sl.counters;
+    if (kind === 'gather') c.gathered += delta;
+    else if (kind === 'farm') c.farmed += delta;
+    else if (kind === 'build') c.built += delta;
+    else if (kind === 'slay') c.slain += delta;
+    else if (kind === 'boss') c.bosses += delta;
+    else if (kind === 'tower') c.towerClears += delta;
+    else if (kind === 'pill') c.pilled += delta;
+    else if (kind === 'recruit') c.recruited += delta;
+
+    for (const comm of sl.commissions) {
+      if (comm.kind !== kind || comm.cur >= comm.target) continue;
+      const prev = comm.cur;
+      comm.cur = Math.min(comm.target, comm.cur + delta);
+      if (prev < comm.target && comm.cur >= comm.target) {
+        this.cb.toast(`📜 ภารกิจสำนัก "${comm.title}" สำเร็จแล้ว! (+${comm.rewardExp} EXP)`);
+      }
+    }
+  }
+
+  public getSectMilestones(): {
+    id: string;
+    icon: string;
+    category: string;
+    tierIdx: number;
+    totalTiers: number;
+    title: string;
+    desc: string;
+    cur: number;
+    target: number;
+    rewardExp: number;
+    rewardGems: number;
+    rewardEs: number;
+    ready: boolean;
+    allDone: boolean;
+  }[] {
+    const sl = this.getSectLevelState();
+    const el = this.el_();
+    const elites = el.length;
+    const awakened = el.filter((v) => v.sx && v.sx.ln >= 0).length;
+    const buildSum = this.world.bl.reduce((s, b) => s + (!b.dead && FN(b.t) ? b.l || 0 : 0), 0);
+    const gatheredTotal = (sl.counters.gathered || 0) + (sl.counters.farmed || 0);
+    const towerBest = this.getTowerState().bestFloor || 0;
+
+    const metrics = {
+      elites,
+      awakened,
+      buildSum,
+      gatheredTotal,
+      slain: sl.counters.slain || 0,
+      bosses: sl.counters.bosses || 0,
+      towerBest,
+      towerClears: sl.counters.towerClears || 0,
+    };
+
+    return SECT_MILESTONE_CHAINS.map((chain) => {
+      const claimedTier = Math.max(0, sl.claimedMilestones[chain.id] || 0);
+      const allDone = claimedTier >= chain.tiers.length;
+      const tierIdx = allDone ? chain.tiers.length - 1 : claimedTier;
+      const tier = chain.tiers[tierIdx];
+      const cur = metrics[chain.metric] || 0;
+      return {
+        id: chain.id,
+        icon: chain.icon,
+        category: chain.category,
+        tierIdx,
+        totalTiers: chain.tiers.length,
+        title: tier.title,
+        desc: tier.desc,
+        cur: allDone ? tier.target : Math.min(tier.target, cur),
+        target: tier.target,
+        rewardExp: tier.rewardExp,
+        rewardGems: tier.rewardGems,
+        rewardEs: tier.rewardEs,
+        ready: !allDone && cur >= tier.target,
+        allDone,
+      };
+    });
+  }
+
+  public getSectClaimableCount(): number {
+    const sl = this.getSectLevelState();
+    let count = 0;
+    for (let lv = 2; lv <= sl.lv; lv++) {
+      if (!sl.claimedLevels.includes(lv)) count++;
+    }
+    for (const m of this.getSectMilestones()) {
+      if (m.ready) count++;
+    }
+    for (const c of sl.commissions) {
+      if (c.cur >= c.target) count++;
+    }
+    return count;
+  }
+
+  public spawnSectVillager(opts?: {
+    name?: string;
+    specialty?: WorkerSpecialtyId;
+    silent?: boolean;
+  }): VillagerEntity {
+    const v = this.world.newV(1, opts);
+    const specMeta = WORKER_SPECIALTIES[v.wStats?.specialty || 'novice'];
+    if (!opts?.silent) {
+      this.cb.pop(v.m.position.x, v.m.position.z, `🏡 ${v.name}`);
+    }
+    this.cb.onUiSync();
+    if (!opts?.silent) {
+      this.cb.tk(`🏡 ชาวบ้าน "${v.name}" (${v.wStats?.trait || specMeta.name}) เข้าร่วมช่วยงานสำนัก`, -1);
+    }
+    return v;
+  }
+
+  public claimSectLevelReward(targetLv: number, silent = false): boolean {
+    const sl = this.getSectLevelState();
+    if (targetLv < 2 || targetLv > sl.lv || targetLv > SECT_MAX_LEVEL) return false;
+    if (sl.claimedLevels.includes(targetLv)) return false;
+
+    const def = getSectLevelDef(targetLv);
+    sl.claimedLevels.push(targetLv);
+    const r = def.rewards;
+    if (r.gems > 0) this.cb.addGems(r.gems);
+    if (r.es > 0) this.st.es += r.es;
+    if (r.wood > 0) this.world.wood += r.wood;
+    if (r.stone > 0) this.world.stone += r.stone;
+    if (r.dirt > 0) this.world.dirt += r.dirt;
+    if (r.water > 0) this.world.water += r.water;
+    if (r.food > 0) this.world.food += r.food;
+    if (r.recruits > 0) this.q += r.recruits;
+
+    const spawnedNames: string[] = [];
+    for (let vi = 0; vi < r.villagers; vi++) {
+      const nv = this.spawnSectVillager({ silent });
+      if (nv.name) spawnedNames.push(nv.name);
+    }
+
+    if (!silent) {
+      this.cb.sfx('quest');
+      const parts: string[] = [];
+      if (spawnedNames.length > 0) parts.push(`🏡 ชาวบ้าน "${spawnedNames.join(', ')}"`);
+      if (r.gems > 0) parts.push(`+${r.gems}🪙`);
+      if (r.es > 0) parts.push(`+${r.es}🔮`);
+      if (r.recruits > 0) parts.push(`+${r.recruits} ใบรับศิษย์ฟรี`);
+      this.cb.toast(`🎁 รับรางวัลสำนัก Lv.${targetLv}: ${parts.join(' ')}`);
+    }
+    this.cb.onUiSync();
+    return true;
+  }
+
+  public claimAllSectLevelRewards(): number {
+    const sl = this.getSectLevelState();
+    let count = 0;
+    for (let lv = 2; lv <= sl.lv; lv++) {
+      if (this.claimSectLevelReward(lv, true)) count++;
+    }
+    if (count > 0) {
+      this.cb.sfx('quest');
+      this.cb.toast(`🎁 รับรางวัลเลเวลสำนักครบ ${count} ขั้นแล้ว!`);
+      this.cb.onUiSync();
+    }
+    return count;
+  }
+
+  public claimSectMilestone(chainId: string, silent = false): boolean {
+    const list = this.getSectMilestones();
+    const m = list.find((item) => item.id === chainId);
+    if (!m || !m.ready) return false;
+
+    const sl = this.getSectLevelState();
+    sl.claimedMilestones[chainId] = m.tierIdx + 1;
+    if (m.rewardGems > 0) this.cb.addGems(m.rewardGems);
+    if (m.rewardEs > 0) this.st.es += m.rewardEs;
+    this.grantSectExp(m.rewardExp);
+
+    if (!silent) {
+      this.cb.sfx('quest');
+      this.cb.toast(`🏆 สำเร็จ "${m.title}": +${m.rewardExp} EXP สํานัก · +${m.rewardGems}🪙`);
+    }
+    this.cb.onUiSync();
+    return true;
+  }
+
+  public claimSectCommission(commId: string, silent = false): boolean {
+    const sl = this.getSectLevelState();
+    const idx = sl.commissions.findIndex((c) => c.id === commId);
+    if (idx < 0) return false;
+    const c = sl.commissions[idx];
+    if (c.cur < c.target) return false;
+
+    if (c.rewardGems > 0) this.cb.addGems(c.rewardGems);
+    if (c.rewardEs && c.rewardEs > 0) this.st.es += c.rewardEs;
+    sl.completedCommissions = (sl.completedCommissions || 0) + 1;
+    const expGain = c.rewardExp;
+    const prevTitle = c.title;
+    const prevGems = c.rewardGems;
+
+    sl.commissions[idx] = rollSectCommission(c.slot, sl.lv, sl.completedCommissions + idx + 1, c.kind);
+    this.grantSectExp(expGain);
+
+    if (!silent) {
+      this.cb.sfx('quest');
+      this.cb.toast(`📜 ส่งงาน "${prevTitle}": +${expGain} EXP สำนัก · +${prevGems}🪙`);
+    }
+    this.cb.onUiSync();
+    return true;
+  }
+
+  public claimAllSectMissions(): number {
+    let total = 0;
+    for (const m of this.getSectMilestones()) {
+      if (m.ready && this.claimSectMilestone(m.id, true)) total++;
+    }
+    const sl = this.getSectLevelState();
+    for (const c of [...sl.commissions]) {
+      if (c.cur >= c.target && this.claimSectCommission(c.id, true)) total++;
+    }
+    if (total > 0) {
+      this.cb.sfx('quest');
+      this.cb.toast(`📜 ส่งภารกิจสำนักพร้อมกัน ${total} รายการแล้ว!`);
+      this.cb.onUiSync();
+    }
+    return total;
   }
 
   public hv = (k: string): number => {
@@ -2973,35 +3503,6 @@ export class SectSystem {
     for (const v of this.world.vs) {
       if (!v.wk && v.sx) {
         this.orb(v);
-      }
-    }
-    if (this.towerArenaParties.length > 0) {
-      for (const pv of this.towerArenaParties) {
-        const v = this.world.vs[pv.vsIdx];
-        const d = v?.sx;
-        if (!v || !d) continue;
-        const charSkin = d.ln >= 0 ? getActiveCharSkin(skins, d.ln) : undefined;
-        const wpnSkin = d.ln >= 0 ? getActiveWeaponSkin(skins, d.ln) : undefined;
-        const t0 = Math.min(4, d.t);
-        const wStyle = wpnSkin?.style ?? d.eq?.weapon?.style;
-        const wFxColor = wpnSkin ? wpnSkin.fxColor : this.weaponFxHex(d.eq?.weapon);
-        const wPlus = wpnSkin ? Math.max(d.eq?.weapon?.rarity ?? 0, wpnSkin.rarity) : d.eq?.weapon?.rarity ?? 0;
-        const skinKey = `${charSkin?.id ?? ''}:${wpnSkin?.id ?? ''}`;
-        if (
-          pv.rig.charSkinId !== charSkin?.id ||
-          pv.rig.wStyle !== wStyle ||
-          pv.rig.plus !== wPlus ||
-          pv.rig.skinKey !== skinKey
-        ) {
-          pv.rig.w = pv.rig.a = t0;
-          pv.rig.ln = d.ln;
-          pv.rig.charSkinId = charSkin?.id;
-          pv.rig.wStyle = wStyle;
-          pv.rig.wFxColor = wFxColor;
-          pv.rig.plus = wPlus;
-          pv.rig.skinKey = skinKey;
-          dressAvatar(pv.rig);
-        }
       }
     }
     this.cb.onUiSync();
@@ -3501,6 +4002,8 @@ export class SectSystem {
     }
     if (this.cb.onExpandFromSect(c)) {
       this.st.es -= needEs;
+      const sl = this.getSectLevelState();
+      sl.counters.expanded = (sl.counters.expanded || 0) + 1;
     }
   }
 
@@ -3630,6 +4133,7 @@ export class SectSystem {
     this.world.fx.burst(p.x, 0.85, p.z, TC[Math.min(4, d.t)] ?? 0xffd23a, 12, 1.4, 0.07);
     this.cb.sfx('lvl', p.x, p.z);
     this.cb.pop(p.x, p.z, `💊 ${TN[d.t] || 'ทะลวงขั้น!'}`);
+    this.recordSectProgress('pill', 1);
     if (d.lv >= 10 && d.ln < 0) {
       this.autoAwakenDiscipleLineage(v);
     }
@@ -6288,14 +6792,14 @@ export class SectSystem {
       o.tw = Math.sin(t * 3.6) * 0.07 * cast;
       if (t >= 0.04 && !p.fx) {
         p.fx = 1;
-        if (this.v === 0 && !this.FAR) {
+        if (this.v !== 1 && !this.FAR) {
           this.world.fx.wave(p.x, p.z, 0xa855f7, 1.15);
           this.world.fx.burst(p.x, 1.05, p.z, 0xffd23a, 7, 1.1, 0.06);
         }
       }
       if (t < 1.25 && (p.bt -= dt) <= 0) {
         p.bt = 0.22;
-        if (this.v === 0 && !this.FAR) {
+        if (this.v !== 1 && !this.FAR) {
           const castAng = g.rotation.y;
           const handX = p.x + Math.sin(castAng) * 0.26;
           const handZ = p.z + Math.cos(castAng) * 0.26;
@@ -7811,6 +8315,7 @@ export class SectSystem {
     if (leveled) {
       this.cb.sfx('lvl', v.m.position.x, v.m.position.z, { vol: 0.55, pitch: 1.08 });
       this.cb.pop(v.m.position.x, v.m.position.z, `⬆️ Lv.${d.lv}!`);
+      this.recordSectProgress('exp', 1);
     }
     if (d.lv >= 10 && d.ln < 0 && !d.ceremony) {
       this.autoAwakenDiscipleLineage(v);
@@ -7826,8 +8331,48 @@ export class SectSystem {
     amount = 1,
     resourceType?: number
   ): void {
+    if (v.wk === 1) {
+      const ws = v.wStats;
+      if (ws) {
+        const prevSpec = ws.specialty || 'novice';
+        const prevLv = ws.specialtyLv || 0;
+        if (kind === 'farm') {
+          ws.expFarm = (ws.expFarm || 0) + 3.5;
+          ws.gathered = (ws.gathered || 0) + 1;
+          this.recordSectProgress('farm', 1);
+        } else if (kind === 'gather') {
+          if (resourceType === 0) ws.expWood = (ws.expWood || 0) + 2.2;
+          else if (resourceType === 2) ws.expFarm = (ws.expFarm || 0) + 2.2;
+          else ws.expMine = (ws.expMine || 0) + 2.2;
+        } else if (kind === 'deliver') {
+          ws.trips = (ws.trips || 0) + 1;
+          ws.gathered = (ws.gathered || 0) + Math.max(1, Math.round(amount));
+          if (resourceType === 0) ws.expWood = (ws.expWood || 0) + 3.8;
+          else if (resourceType === 2) ws.expFarm = (ws.expFarm || 0) + 3.8;
+          else ws.expMine = (ws.expMine || 0) + 3.8;
+          this.recordSectProgress(resourceType === 2 ? 'farm' : 'gather', 1);
+        } else if (kind === 'buildTick') {
+          ws.expBuild = (ws.expBuild || 0) + 1.2;
+        } else if (kind === 'build') {
+          ws.built = (ws.built || 0) + 1;
+          ws.expBuild = (ws.expBuild || 0) + 7.5;
+          this.recordSectProgress('build', 1);
+        }
+
+        const nextSpec = computeWorkerSpecialty(ws);
+        ws.specialty = nextSpec.specialty;
+        ws.specialtyLv = nextSpec.specialtyLv;
+        if (nextSpec.specialty !== prevSpec || nextSpec.specialtyLv > prevLv) {
+          setVillagerBackpack(v.m.userData, nextSpec.specialty);
+          const sm = WORKER_SPECIALTIES[nextSpec.specialty];
+          this.cb.pop(v.m.position.x, v.m.position.z, `${sm.icon} ${sm.name}!`);
+        }
+      }
+      return;
+    }
+
     const d = v.sx;
-    if (!d || v.wk) return;
+    if (!d) return;
     const isNovice = d.ln < 0;
     const el = this.world.vs.filter((q) => q.sx && q.sx.lv >= 100).length;
     const mult = (1 + 0.05 * el + 0.1 * gf(this.BL(37)) + 0.08 * (this.st.tomb || 0)) * this.dq();
@@ -7848,6 +8393,7 @@ export class SectSystem {
     };
     if (kind === 'farm') {
       this.advanceDiscipleQuest(v, 'herb', Math.max(1, Math.round(amount)));
+      this.recordSectProgress('farm', 1);
     } else if (kind === 'gather') {
       const qk = mapResKind(resourceType);
       if (qk) this.advanceDiscipleQuest(v, qk, 1);
@@ -7855,6 +8401,9 @@ export class SectSystem {
       const qk = mapResKind(resourceType);
       const extra = Math.max(0, Math.round(amount) - 1);
       if (qk && extra > 0) this.advanceDiscipleQuest(v, qk, extra);
+      this.recordSectProgress(resourceType === 2 ? 'farm' : 'gather', 1);
+    } else if (kind === 'build') {
+      this.recordSectProgress('build', 1);
     }
 
     const gain = baseExp * tierMul * mult;
@@ -7941,7 +8490,8 @@ export class SectSystem {
         (1 + 0.08 * farmSkillSum) *
         (0.85 + 0.15 * Math.min(5, this.tn)) *
         (this.fz > 0 ? 1.5 : 1) *
-        stewardCoinMul;
+        stewardCoinMul *
+        this.getSectLevelBuffs().coinMul;
       this.cps = ((5.5 + 2.0 * (fL - 1)) * fk) / (this.fz > 0 ? 15 : 30);
       if (this.fH >= 30) {
         this.fH -= 30;
@@ -7956,7 +8506,7 @@ export class SectSystem {
       const beds = hL ? (hL < 5 ? 3 : hL < 10 ? 5 : hL < 20 ? 8 : hL < 30 ? 12 : 999) : 3;
       const healPct = (hL ? 0.005 + 0.005 * Math.min(1, hL / 30) : 0.004) + (hasStewardS3 ? 0.006 : 0);
       this.world.vs
-        .filter((v) => v.sx && v.sx.st !== 'raid' && v.sx.hp < this.maxHpOf(v.sx))
+        .filter((v) => v.sx && v.sx.st !== 'raid' && v.sx.st !== 'tower' && v.sx.hp < this.maxHpOf(v.sx))
         .sort((a, b) => a.sx!.hp / this.maxHpOf(a.sx!) - b.sx!.hp / this.maxHpOf(b.sx!))
         .slice(0, beds)
         .forEach((v) => {
@@ -7992,10 +8542,19 @@ export class SectSystem {
     }
     const s_ = c.ds;
     if (s_) setTimeout(() => this.scene.remove(s_), 2500);
+    c.towerOnSect = false;
+    c.towerJumpRet = null;
     this.disposeKr(c);
     c.raidWarp = null;
     c.retWarp = null;
     c.riftExit = null;
+    const ascIdx = this.world.vs.indexOf(c);
+    if (ascIdx >= 0) {
+      const tpIdx = this.towerArenaParties.findIndex((p) => p.vsIdx === ascIdx);
+      if (tpIdx >= 0) this.towerArenaParties.splice(tpIdx, 1);
+      const pm = this.towerRun.party.find((m) => m.vsIdx === ascIdx);
+      if (pm) pm.ko = true;
+    }
     if (c.av2) {
       this.scene.remove(c.av2.grp);
       if (c.av2.lod) c.av2.lod.visible = false;
@@ -8039,13 +8598,25 @@ export class SectSystem {
       return 0;
     }
     const d = c.sx;
-    if (d.st === 'raid' || c.hold || c.raidWarp || c.retWarp || c.riftExit) {
+    if (d.st === 'raid' || d.st === 'tower' || c.hold || c.raidWarp || c.retWarp || c.riftExit || c.towerJumpRet) {
+      if (d.st === 'tower' || c.towerJumpRet) {
+        const cIdx = this.world.vs.indexOf(c);
+        const pvIdx = this.towerArenaParties.findIndex((p) => p.vsIdx === cIdx);
+        if (pvIdx >= 0) this.towerArenaParties.splice(pvIdx, 1);
+        const pm = this.towerRun.party.find((m) => m.vsIdx === cIdx);
+        if (pm) pm.ko = true;
+        if (this.towerEntry) {
+          this.towerEntry.slots = this.towerEntry.slots.filter((s) => s.vsIdx !== cIdx);
+        }
+      }
       d.st = 'home';
       d.isl = -1;
       d.out = 0;
       d.rt = null;
       d.bf = null;
       c.hold = 0;
+      c.towerOnSect = false;
+      c.towerJumpRet = null;
       c.raidWarp = null;
       c.retWarp = null;
       c.riftExit = null;
@@ -8053,6 +8624,7 @@ export class SectSystem {
       this.disposeKr(c);
       if (c.av2) {
         c.av2.grp.scale.setScalar(0.37);
+        c.av2.grp.rotation.set(0, 0, 0);
         if (c.av2.lod) c.av2.lod.scale.setScalar(0.76);
       }
       const sp_ = this.world.spot();
@@ -9379,13 +9951,30 @@ export class SectSystem {
 
     this.world.vs.forEach((v, idx) => {
       const d = v.sx;
-      if (!d || (v.drop || 0) > 0 || d.ko || v.riftExit) return;
+      if (!d || (v.drop || 0) > 0 || d.ko || v.riftExit || v.towerJumpRet) return;
       const mhp = this.maxHpOf(d);
       if ((d.mo || 0) > 0) d.mo!--;
       if (v.retWarp) {
         if (d.hp < mhp * 0.35) v.retWarp.destSt = 'heal';
         d.hp = Math.min(mhp, d.hp + mhp * 0.004);
         return;
+      }
+      if (d.st === 'tower') {
+        const towerRunning =
+          this.towerRun.phase === 'entering' ||
+          this.towerRun.phase === 'fighting' ||
+          this.towerRun.phase === 'clear_wait' ||
+          this.towerRun.phase === 'blessing' ||
+          (this.towerRun.phase === 'summary' && this.towerRun.endReason === 'timeout');
+        if (towerRunning) {
+          return;
+        }
+        d.st = d.hp < mhp * 0.35 ? 'heal' : 'home';
+        d.isl = -1;
+        d.out = 0;
+        v.towerOnSect = false;
+        v.hold = 0;
+        v.m.visible = true;
       }
       if (d.st !== 'raid' && d.hp < mhp * 0.35) {
         d.st = 'heal';
@@ -9629,7 +10218,7 @@ export class SectSystem {
         if (m.hp <= 0 && m.rs > 0 && --m.rs === 0) m.hp = m.mh * this.st.m[i];
       })
     );
-    const bookedCount = this.world.vs.length + this.getPendingRecruitCount();
+    const bookedCount = this.el_().length + this.getPendingRecruitCount();
     if (this.q < 1 && bookedCount < this.world.totalPopCap) {
       if (++this.qRefillSec >= 120) {
         this.qRefillSec = 0;
@@ -9700,6 +10289,7 @@ export class SectSystem {
     this.cb.toast(`🐉 ล้มบอส ${this.IS[i].n} · 🎁 ${dropTxt}`);
     this.cb.tk(`🐉 ปราบจ้าวอสูรสำเร็จ! ได้รับ +${this.IS[i].ess}🔮 · 🎁 ${dropTxt}`, i);
     this.bossHP[i].forEach((b) => (b.rs = RSB[Math.min(i, 3)]));
+    this.recordSectProgress('boss', 1);
     this.syncZoneUnlocks(true);
     this.cb.onUiSync();
   }
@@ -9774,6 +10364,7 @@ export class SectSystem {
       1.2 *
       this.eqMul() *
       this.getTowerBonus().statMul *
+      this.getSectLevelBuffs().combatMul *
       buf *
       teamAtkBuff *
       this.bfm(d) *
@@ -9857,6 +10448,7 @@ export class SectSystem {
       let pk = 0;
       const onMinionKill = (mIdx: number) => {
         pk++;
+        this.recordSectProgress('slay', 1);
         const isElite = (mIdx & 1) === 1;
         this.grantDiscipleExp(v, 3.5 * (i + 1) * (1 + 0.08 * Math.max(0, d.t || 0)));
         this.advanceDiscipleQuest(v, 'kill', 1, i);
@@ -9923,6 +10515,7 @@ export class SectSystem {
           n++;
           const dealt = Math.min(m.hp, x);
           hitList.push({ k: m.k, amt: dealt });
+          m.lastCombatT = this.frTime;
           if (x >= m.hp) {
             m.hp = 0;
             m.rs = RSM[Math.min(i, 3)];
@@ -9935,6 +10528,7 @@ export class SectSystem {
         if (m.hp <= 0) continue;
         const dealt = Math.min(m.hp, rem);
         hitList.push({ k: m.k, amt: dealt });
+        m.lastCombatT = this.frTime;
         if (rem >= m.hp) {
           rem -= m.hp;
           m.hp = 0;
@@ -9989,6 +10583,7 @@ export class SectSystem {
         (1 + Math.min(0.4, 0.1 * art));
       const dealtBoss = Math.min(Math.max(0, sortedBs[0].hp), dm);
       sortedBs[0].hp -= dm;
+      sortedBs[0].lastCombatT = this.frTime;
       this.addCombatDmg(d, dealtBoss);
       const bossMesh = this.bms.find((b) => b.userData.i === i);
       if (bossMesh) bossMesh.userData.hurtT = 0.2;
@@ -10025,9 +10620,9 @@ export class SectSystem {
     const pz = this.cb.getPaused();
     const main = this.cb.getMain();
 
-    const showSect = on ? this.v === 0 : true;
+    const showSect = on ? this.v !== 1 : true;
     const showMonster = on && this.v === 1;
-    const showArena = on && this.v === 2;
+    const showArena = on ? this.v !== 1 : true;
 
     this.hall.visible = this.MA.grp.visible = showSect;
     this.towerPagoda.group.visible = showArena;
@@ -10040,7 +10635,11 @@ export class SectSystem {
       this.MA.g = main;
       dressAvatar(this.MA);
     }
-    const towerActive = this.towerRun.phase === 'fighting' || this.towerRun.phase === 'blessing';
+    const towerActive =
+      this.towerRun.phase === 'entering' ||
+      this.towerRun.phase === 'fighting' ||
+      this.towerRun.phase === 'clear_wait' ||
+      this.towerRun.phase === 'blessing';
     if (showArena) {
       const curTowerCfg = towerActive ? getTowerFloorConfig(this.towerRun.currentFloor) : null;
       const realmColorHex = curTowerCfg ? parseInt(curTowerCfg.realm.color.slice(1), 16) : undefined;
@@ -10050,6 +10649,7 @@ export class SectSystem {
       this.stepLineageCeremony(dt);
       this.stepCeremonyFinishEffects(dt, showSect);
       this.masterAnim(dt, k);
+      this.stepTowerEntry(dt, k, showSect, showArena);
       this.stepTowerRun(dt);
     }
     if ((!on || !showSect) && this.ceremonyFx) this.ceremonyFx.visible = false;
@@ -10132,7 +10732,7 @@ export class SectSystem {
           v.atkMove.t -= dt;
           if (v.atkMove.t <= 0) v.atkMove = null;
         }
-        if (v.skCds) {
+        if (v.skCds && v.sx?.st !== 'tower') {
           for (let si = 0; si < 4; si++) {
             if (v.skCds[si] > 0) v.skCds[si] = Math.max(0, v.skCds[si] - dt);
           }
@@ -10229,7 +10829,7 @@ export class SectSystem {
           const g = this.buildRiftChannelGroup(col);
           this.scene.add(g);
           v.kr = g;
-          if (this.v === 0) {
+          if (this.v !== 1) {
             this.world.fx.wave(p.x, p.z, 0x7c3aed, 0.9, groundY + 0.05);
             this.cb.sfx('warp', p.x, p.z, { vol: 0.6 });
           }
@@ -10256,7 +10856,7 @@ export class SectSystem {
           u.rift.rotation.y = ryaw;
           this.world.fx.animateDimensionalRiftGroup(u.rift, dt, openFrac, 1);
           turn(a.grp, ryaw, dt * 10);
-          if (this.v === 0 && !this.FAR && Math.random() < dt * (coilU > 0.2 ? 3 : 6.5)) {
+          if (this.v !== 1 && !this.FAR && Math.random() < dt * (coilU > 0.2 ? 3 : 6.5)) {
             const f = Math.random();
             const hx = p.x + Math.sin(ryaw) * 0.24;
             const hz = p.z + Math.cos(ryaw) * 0.24;
@@ -10294,7 +10894,7 @@ export class SectSystem {
           }
           if (enterFrac >= 0.74 && !rw.swallowFx) {
             rw.swallowFx = true;
-            if (this.v === 0) {
+            if (this.v !== 1) {
               this.world.fx.wave(rwx, rwz, col, 0.9, groundY + 0.06);
               this.world.fx.burst(rwx, groundY + 0.76, rwz, col, 8, 1.2, 0.06);
             }
@@ -10323,7 +10923,7 @@ export class SectSystem {
             a.blob.position.y = 0.014;
             a.blob.scale.setScalar(0.84);
           }
-          if (this.v === 0) {
+          if (this.v !== 1) {
             this.world.fx.dimensionalRift(rwx, groundY + 0.78, rwz, ryaw, col, 0.18, 0.94, 1.0);
             this.cb.sfx('warp', rwx, rwz, { vol: 0.72 });
           }
@@ -10542,7 +11142,7 @@ export class SectSystem {
         const absorb = u >= 0.62 ? Math.pow(Math.sin(Math.min(1, landU / 0.48) * Math.PI), 0.85) : 0;
         const recover = smooth01((landU - 0.36) / 0.64);
         const stepInU = smooth01(landU / 0.55);
-        const inVisibleZone = re.destSt === 'raid' ? this.v === 1 : this.v === 0;
+        const inVisibleZone = re.destSt === 'raid' ? this.v === 1 : this.v !== 1;
 
         v.m.visible = false;
         v.m.position.set(cx, baseY, cz);
@@ -10653,7 +11253,7 @@ export class SectSystem {
             }
           } else {
             v.hold = 0;
-            v.m.visible = true;
+            v.m.visible = this.v !== 1;
             v.sk = re.destSt === 'heal' ? '0sit' : '0';
             v.bl = 0.25;
             v.ps = {
@@ -10687,8 +11287,113 @@ export class SectSystem {
         }
         continue;
       }
+      if (v.towerJumpRet && v.hold) {
+        const jr = v.towerJumpRet;
+        if (!pz) jr.t += dt;
+        const u = Math.max(0, Math.min(1, (jr.t - jr.delay) / Math.max(0.1, jr.du)));
+        const qj = evalQinggongJump(u, 1.32);
+        const cx = lerp(jr.sx, jr.ex, qj.ascent);
+        const cz = lerp(jr.sz, jr.ez, qj.ascent);
+        const groundY = lerp(jr.sy, jr.ey, qj.ascent);
+        const airH = qj.arc * 2.25;
+        const curY = groundY + airH;
+        const showJump = this.v !== 1;
+
+        v.m.visible = false;
+        v.m.position.set(cx, curY, cz);
+
+        if (u >= 0.1 && !jr.tookOff) {
+          jr.tookOff = true;
+          if (showJump && !this.FAR) {
+            this.world.fx.jumpWind(jr.sx, jr.sy + 0.04, jr.sz, 0x9cf0ff, 0.54, 'takeoff');
+          }
+          if (showJump) this.cb.sfx('jump', jr.sx, jr.sz, { vol: 0.42 });
+        }
+        if (u >= 0.9 && !jr.landed) {
+          jr.landed = true;
+          if (showJump && !this.FAR) {
+            this.world.fx.jumpWind(jr.ex, jr.ey + 0.04, jr.ez, 0xe8f7ff, 0.56, 'land');
+            this.world.fx.burst(jr.ex, jr.ey + 0.12, jr.ez, 0x7ce2ff, 7, 1.0, 0.06);
+          }
+          if (showJump) this.cb.sfx('hit', jr.ex, jr.ez, { vol: 0.36, pitch: 0.72 });
+        }
+
+        if (this.FAR) {
+          a.grp.visible = false;
+          const lg = this.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
+          lg.visible = showJump;
+          lg.position.set(cx, curY, cz);
+          lg.rotation.set(0, jr.yaw, 0);
+          lg.scale.setScalar(0.76);
+        } else {
+          if (a.lod) a.lod.visible = false;
+          a.grp.visible = showJump;
+          a.grp.position.set(cx, curY, cz);
+          a.grp.rotation.set(0, jr.yaw, 0);
+          a.grp.scale.setScalar(0.37);
+          this.poseCrossIslandJump(a, jr, dt, qj, airH, false);
+        }
+
+        if (showJump && !this.FAR && u > 0.15 && u < 0.88 && Math.random() < dt * 6) {
+          this.world.fx.burst(cx, curY + 0.2, cz, 0x8be9ff, 1, 0.65, 0.05);
+        }
+
+        if (jr.t >= jr.delay + jr.du) {
+          a.grp.scale.setScalar(0.37);
+          a.grp.position.set(jr.ex, jr.ey, jr.ez);
+          a.grp.rotation.set(0, jr.yaw, 0);
+          if (a.lod) a.lod.scale.setScalar(0.76);
+          if (a.body) {
+            a.body.rotation.set(0, 0, 0);
+            a.body.position.y = 0;
+          }
+          a.leg[0].rotation.set(0, 0, 0);
+          a.leg[1].rotation.set(0, 0, 0);
+          a.arm[0].rotation.set(0, 0, 0);
+          a.arm[1].rotation.set(0, 0, 0);
+          if (a.blob) {
+            a.blob.position.y = 0.014;
+            a.blob.scale.setScalar(0.84);
+          }
+          v.m.position.set(jr.ex, jr.ey, jr.ez);
+          v.m.rotation.y = jr.yaw;
+          v.tx = jr.ex;
+          v.tz = jr.ez;
+          v.towerJumpRet = null;
+          v.hold = 0;
+          v.m.visible = showJump;
+          v.sk = jr.destSt === 'heal' ? '0sit' : '0';
+          v.bl = 0.25;
+          v.ps = {
+            a0: 0,
+            a1: 0,
+            az0: 0,
+            az1: 0,
+            ay0: 0,
+            ay1: 0,
+            tw: 0,
+            ln: 0,
+            by: 0,
+            rz: 0,
+            lz0: 0,
+            lz1: 0,
+            hop: 0,
+            sitL: 0,
+            wb: 0,
+            sw: 0,
+          };
+          if (showJump) {
+            this.cb.pop(
+              jr.ex,
+              jr.ez,
+              jr.destSt === 'heal' ? '💨 กลับสำนักพักฟื้น' : '💨 กลับจากเกาะนิรันดร์'
+            );
+          }
+        }
+        continue;
+      }
       const mhp = this.maxHpOf(d);
-      if (d.st !== 'raid' || !v.hold || (v.drop || 0) > 0) {
+      if ((d.st !== 'raid' && !(d.st === 'tower' && !v.towerOnSect)) || !v.hold || (v.drop || 0) > 0) {
         a.lp = null;
         a.ed = null;
         a.ld = 0;
@@ -11096,6 +11801,9 @@ export class SectSystem {
         continue;
       }
 
+      if (d.st === 'tower') {
+        continue;
+      }
       if (a.carryGrp) a.carryGrp.visible = false;
 
       const p = v.m.position;
@@ -12113,6 +12821,7 @@ export class SectSystem {
         u.hasTarget = false;
         u.lockedTarget = null;
       } else if (!pz && nearest && nearDist <= 2.45) {
+        o.lastCombatT = k;
         if (!u.hasTarget || u.lockedTarget !== nearest) {
           u.hasTarget = true;
           u.lockedTarget = nearest;
@@ -12234,6 +12943,16 @@ export class SectSystem {
         u.lockedTarget = null;
         u.readyT = 0;
         u.recoverT = Math.max(0, (u.recoverT || 0) - dt);
+        if (k - (o.lastCombatT ?? -99) >= 2.5) {
+          const fullHp = this.IS[zi].hp * this.st.m[zi];
+          if (o.hp > 0 && o.hp < fullHp) {
+            o.hp = Math.min(fullHp, o.hp + fullHp * 0.05 * dt);
+            if (showMonster && !this.FAR && k - (o.regenFxT ?? -99) >= 0.95) {
+              o.regenFxT = k;
+              this.world.fx.flash(b.position.x, c[1] + 0.95, b.position.z, 0x5cf59b, 0.72, 0.3);
+            }
+          }
+        }
       }
       if (u.hurtT > 0) {
         const hf = Math.sin((u.hurtT / 0.2) * Math.PI);
@@ -12348,6 +13067,9 @@ export class SectSystem {
         let desVz = 0;
 
         if (nearest) {
+          if (nearDist <= 1.85) {
+            o.lastCombatT = k;
+          }
           if (u.lastTarget !== nearest) {
             u.lastTarget = nearest;
             u.needReady = true;
@@ -12505,6 +13227,16 @@ export class SectSystem {
           u.readyT = 0;
           u.needReady = true;
           u.recoverT = Math.max(0, (u.recoverT || 0) - dt);
+          if (k - (o.lastCombatT ?? -99) >= 2.5) {
+            const fullHp = o.mh * this.st.m[zi];
+            if (o.hp > 0 && o.hp < fullHp) {
+              o.hp = Math.min(fullHp, o.hp + fullHp * 0.05 * dt);
+              if (showMonster && !this.FAR && k - (o.regenFxT ?? -99) >= 1.1) {
+                o.regenFxT = k;
+                this.world.fx.flash(u.px, c[1] + 0.35, u.pz, 0x5cf59b, 0.42, 0.25);
+              }
+            }
+          }
 
           if (u.aiState !== 'patrol_walk' && u.aiState !== 'patrol_idle') {
             u.aiState = 'patrol_idle';
@@ -12857,8 +13589,29 @@ export class SectSystem {
         v.dg = null;
       }
 
-      const onSectActor = !v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid');
-      if (onSectActor && !showSect) {
+      const onTowerJump = !!(v.hold && v.towerJumpRet);
+      const onTowerActor = !!(v.hold && !v.towerJumpRet && v.sx?.st === 'tower' && !v.towerOnSect);
+      const onSectActor =
+        !onTowerActor &&
+        !onTowerJump &&
+        (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid') || !!v.towerOnSect);
+      if (onTowerJump && !(showSect || showArena)) {
+        if (v.m.visible) v.m.visible = false;
+        if (v.av2) {
+          if (v.av2.grp.visible) v.av2.grp.visible = false;
+          if (v.av2.lod && v.av2.lod.visible) v.av2.lod.visible = false;
+          if (v.av2.tur && v.av2.tur.visible) v.av2.tur.visible = false;
+        }
+        if (v.kr && v.kr.visible) v.kr.visible = false;
+      } else if (onTowerActor && !showArena) {
+        if (v.m.visible) v.m.visible = false;
+        if (v.av2) {
+          if (v.av2.grp.visible) v.av2.grp.visible = false;
+          if (v.av2.lod && v.av2.lod.visible) v.av2.lod.visible = false;
+          if (v.av2.tur && v.av2.tur.visible) v.av2.tur.visible = false;
+        }
+        if (v.kr && v.kr.visible) v.kr.visible = false;
+      } else if (onSectActor && !showSect) {
         if (v.m.visible) v.m.visible = false;
         if (v.sc && v.sc.visible) v.sc.visible = false;
         if (v.dg && v.dg.visible) v.dg.visible = false;
@@ -12867,7 +13620,7 @@ export class SectSystem {
           if (v.av2.lod && v.av2.lod.visible) v.av2.lod.visible = false;
         }
         if (v.kr && v.kr.visible) v.kr.visible = false;
-      } else if (!onSectActor && !showMonster) {
+      } else if (!onTowerJump && !onTowerActor && !onSectActor && !showMonster) {
         if (v.m.visible) v.m.visible = false;
         if (v.av2) {
           if (v.av2.grp.visible) v.av2.grp.visible = false;
@@ -12899,6 +13652,7 @@ export class SectSystem {
       currentFloor: floor,
       floorElapsed: 0,
       floorDuration: cfg.durationSec,
+      clearWaitTimer: 0,
       floorsClearedInRun: 0,
       newRecordsInRun: 0,
       healTickAcc: 0,
@@ -12957,7 +13711,12 @@ export class SectSystem {
   }
 
   public toggleTowerSquadMember(vsIdx: number): boolean {
-    if (this.towerRun.phase === 'fighting' || this.towerRun.phase === 'blessing') {
+    if (
+      this.towerRun.phase === 'entering' ||
+      this.towerRun.phase === 'fighting' ||
+      this.towerRun.phase === 'clear_wait' ||
+      this.towerRun.phase === 'blessing'
+    ) {
       this.cb.toast('⏳ จบหรือถอนตัวจากรอบเกาะนิรันดร์ก่อนจึงจะจัดทัพใหม่ได้');
       return false;
     }
@@ -12987,7 +13746,14 @@ export class SectSystem {
   }
 
   public autoPickTowerSquad(silent = false): void {
-    if (this.towerRun.phase === 'fighting' || this.towerRun.phase === 'blessing') return;
+    if (
+      this.towerRun.phase === 'entering' ||
+      this.towerRun.phase === 'fighting' ||
+      this.towerRun.phase === 'clear_wait' ||
+      this.towerRun.phase === 'blessing'
+    ) {
+      return;
+    }
     const tw = this.getTowerState();
     tw.manualSquad = false;
     tw.squadIndices = this.world.vs
@@ -13013,75 +13779,192 @@ export class SectSystem {
     this.cb.onUiSync();
   }
 
-  private clearTowerArenaVisuals(): void {
-    for (const pv of this.towerArenaParties) {
-      this.scene.remove(pv.rig.grp);
-      if (pv.rig.tur) this.scene.remove(pv.rig.tur);
+  private poseCrossIslandJump(
+    rig: AvatarRig,
+    pzState: { pz?: number[] },
+    dt: number,
+    qj: ReturnType<typeof evalQinggongJump>,
+    airHeight: number,
+    showSword: boolean
+  ): void {
+    const crouchF = Math.max(qj.prep * 0.9, qj.land * 0.95);
+    const lx = lerp(0, -0.78 + qj.ascent * 0.22, qj.env) - 0.22 * crouchF;
+    const rx = lerp(0, 0.52 - qj.ascent * 0.18, qj.env) - 0.22 * crouchF;
+    const a0 = lerp(0, -0.88, qj.env) - 0.16 * crouchF;
+    const a1 = lerp(0, -0.62, qj.env) - 0.12 * crouchF;
+    const az0 = lerp(0, -0.42, qj.env);
+    const az1 = lerp(0, 0.42, qj.env);
+    const ln = lerp(0, 0.24, qj.env) + 0.18 * qj.prep + 0.16 * qj.land;
+    const y = -0.075 * qj.prep - 0.068 * qj.land + qj.floatSway * 0.025 * qj.env;
+    const R = [lx, rx, a0, a1, 0, 0, ln, y, az0, az1, 0, 0, 0, 0];
+    const Z = pzState.pz && pzState.pz.length === 14 ? pzState.pz : (pzState.pz = R.slice());
+    const kz = 1 - Math.exp(-16 * dt);
+    for (let j = 0; j < 14; j++) Z[j] += (R[j] - Z[j]) * kz;
+    if (rig.sw) rig.sw.visible = showSword;
+    if (rig.bar) rig.bar.visible = false;
+    if (rig.tur) rig.tur.visible = false;
+    if (rig.carryGrp) rig.carryGrp.visible = false;
+    this.toolOf(rig, '');
+    if (rig.cp) {
+      const tgtCp = 0.12 + 0.42 * qj.env + 0.18 * qj.prep;
+      rig.cpk = (rig.cpk || 0) + (tgtCp - (rig.cpk || 0)) * Math.min(1, dt * 10);
+      rig.cp.rotation.x = 0.1 + rig.cpk;
     }
+    if (rig.blob) {
+      rig.blob.position.y = 0.014 - Math.max(0, airHeight) / 0.37;
+      rig.blob.scale.setScalar(0.84 * Math.max(0.32, 1 - Math.max(0, airHeight) * 0.32));
+    }
+    this.applyRigPose(rig, Z);
+  }
+
+  private clearTowerArenaVisuals(): void {
     this.towerArenaParties = [];
     for (const ev of this.towerArenaEnemies) {
       this.scene.remove(ev.mesh);
+      this.world.fx.disposeObjectTree(ev.mesh);
     }
     this.towerArenaEnemies = [];
   }
 
-  private rebuildTowerArenaVisuals(floor: number): void {
-    this.clearTowerArenaVisuals();
+  private rebuildTowerArenaEnemies(floor: number): void {
+    for (const ev of this.towerArenaEnemies) {
+      this.scene.remove(ev.mesh);
+      this.world.fx.disposeObjectTree(ev.mesh);
+    }
+    this.towerArenaEnemies = [];
+
     const run = this.towerRun;
-    if (run.phase !== 'fighting' && run.phase !== 'blessing') return;
+    if (
+      run.phase !== 'entering' &&
+      run.phase !== 'fighting' &&
+      run.phase !== 'clear_wait' &&
+      run.phase !== 'blessing'
+    ) {
+      return;
+    }
 
     const cfg = getTowerFloorConfig(floor);
     const realmHex = parseInt(cfg.realm.color.slice(1), 16) || 0x7ce2ff;
     const cx = this.towerPagoda.position[0];
     const cz = this.towerPagoda.position[2];
     const surfY = this.towerPagoda.getSurfaceY();
+    const arenaMaxR = 2.52;
 
-    const skins = this.getSkinState();
+    const eCount = run.enemies.length;
+    const zoneStyleIdx = Math.max(0, Math.floor((floor - 1) / 5));
+    for (let i = 0; i < eCount; i++) {
+      const e = run.enemies[i];
+      const mesh = e.isBoss
+        ? buildBossMesh(zoneStyleIdx, realmHex)
+        : buildMonsterMesh(zoneStyleIdx % 8, realmHex, e.isElite);
+      const baseScale = e.isBoss ? (floor % 10 === 0 ? 0.58 : 0.5) : e.isElite ? 0.44 : 0.36;
+      mesh.scale.setScalar(baseScale);
+
+      const zNorm = eCount === 1 ? 0 : (i / (eCount - 1) - 0.5) * 3.1;
+      let ex = cx + (e.isBoss ? 1.82 : 1.42 + (i % 2) * 0.28);
+      let ez = cz + (e.isBoss && eCount > 1 ? 0 : zNorm);
+
+      // Avoid spawning an enemy directly on top of a party member holding their floor-clear position
+      for (let pass = 0; pass < 3; pass++) {
+        for (const pv of this.towerArenaParties) {
+          const member = run.party.find((m) => m.vsIdx === pv.vsIdx);
+          if (!member || member.ko || member.hp <= 0) continue;
+          const dx = ex - pv.x;
+          const dz = ez - pv.z;
+          const d = Math.hypot(dx, dz);
+          const minSep = e.isBoss ? 1.15 : 0.92;
+          if (d < minSep) {
+            if (d < 1e-4) {
+              const ang = (i * 1.9 + pass * 0.7) % (Math.PI * 2);
+              ex += Math.cos(ang) * minSep;
+              ez += Math.sin(ang) * minSep;
+            } else {
+              ex = pv.x + (dx / d) * minSep;
+              ez = pv.z + (dz / d) * minSep;
+            }
+          }
+        }
+        const rFromC = Math.hypot(ex - cx, ez - cz);
+        if (rFromC > arenaMaxR) {
+          ex = cx + ((ex - cx) / rFromC) * arenaMaxR;
+          ez = cz + ((ez - cz) / rFromC) * arenaMaxR;
+        }
+      }
+
+      const ey = surfY + (e.isBoss ? 0.44 : 0);
+      mesh.position.set(ex, ey, ez);
+      const initYaw = -Math.PI / 2;
+      mesh.rotation.y = initYaw;
+      this.scene.add(mesh);
+
+      this.towerArenaEnemies.push({
+        id: e.id,
+        mesh,
+        isBoss: e.isBoss,
+        isElite: e.isElite,
+        baseX: ex,
+        baseZ: ez,
+        x: ex,
+        y: ey,
+        z: ez,
+        vx: 0,
+        vz: 0,
+        yaw: initYaw,
+        tx: ex,
+        tz: ez,
+        swt: 0,
+        swD: 0.32,
+        hurtT: 0,
+        baseScale,
+        hop: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  private initTowerArenaPartiesFromRun(preservePositions: boolean): void {
+    const run = this.towerRun;
+    const cx = this.towerPagoda.position[0];
+    const cz = this.towerPagoda.position[2];
+    const surfY = this.towerPagoda.getSurfaceY();
+    const prevByIdx = new Map(this.towerArenaParties.map((pv) => [pv.vsIdx, pv]));
+    const nextParties: typeof this.towerArenaParties = [];
     const pCount = run.party.length;
+
     for (let i = 0; i < pCount; i++) {
       const member = run.party[i];
       const v = this.world.vs[member.vsIdx];
       const d = v?.sx;
       if (!v || !d) continue;
-      const t0 = Math.min(4, d.t);
-      const charSkin = d.ln >= 0 ? getActiveCharSkin(skins, d.ln) : undefined;
-      const wpnSkin = d.ln >= 0 ? getActiveWeaponSkin(skins, d.ln) : undefined;
-      const wStyle = wpnSkin?.style ?? d.eq?.weapon?.style;
-      const wFxColor = wpnSkin ? wpnSkin.fxColor : this.weaponFxHex(d.eq?.weapon);
-      const wPlus = wpnSkin ? Math.max(d.eq?.weapon?.rarity ?? 0, wpnSkin.rarity) : d.eq?.weapon?.rarity ?? 0;
-      const rig: AvatarRig = {
-        g: d.g ?? (member.vsIdx % 2),
-        w: t0,
-        a: t0,
-        ln: d.ln,
-        charSkinId: charSkin?.id,
-        skinKey: `${charSkin?.id ?? ''}:${wpnSkin?.id ?? ''}`,
-        wStyle,
-        wFxColor,
-        plus: wPlus,
-        eqHelm: this.toSlotVisual(d.eq?.helm),
-        eqArmor: this.toSlotVisual(d.eq?.armor),
-        eqBoots: this.toSlotVisual(d.eq?.boots),
-        eqBracelet: this.toSlotVisual(d.eq?.bracelet),
-        eqVis: this.eqVisKey(d),
-        grp: new THREE.Group(),
-        leg: [],
-        arm: [],
-        hp: 1,
-      };
-      rig.grp.scale.setScalar(0.36);
-      dressAvatar(rig);
 
-      const zNorm = pCount === 1 ? 0 : (i / (pCount - 1) - 0.5) * 3.1;
-      const lx = cx - 1.65 - (i % 2) * 0.34;
+      const rig = v.av2 || (v.av2 = this.mkAv(v));
+      rig.towerWt = 0;
+
+      const existing = preservePositions ? prevByIdx.get(member.vsIdx) : undefined;
+      if (existing) {
+        existing.vx = 0;
+        existing.vz = 0;
+        existing.swt = 0;
+        existing.hurtT = 0;
+        existing.chargeHold = false;
+        existing.chargeT = 0;
+        existing.chargeDur = 0;
+        existing.chargeFxCd = 0;
+        existing.pendingSkill = null;
+        existing.pendingCharge = false;
+        existing.needReady = 1;
+        existing.readyT = rnd(0.18, 0.36);
+        existing.comboPause = 0;
+        existing.cd = 0.12 + Math.random() * 0.2;
+        existing.chg = member.chargeCur || 0;
+        nextParties.push(existing);
+        continue;
+      }
+
+      const zNorm = pCount === 1 ? 0 : (i / (pCount - 1) - 0.5) * 2.35;
+      const lx = cx - 1.58 - (i % 2) * 0.28;
       const lz = cz + zNorm;
-      rig.grp.position.set(lx, surfY, lz);
-      rig.grp.rotation.y = Math.PI / 2;
-      this.scene.add(rig.grp);
-
-      this.towerArenaParties.push({
+      nextParties.push({
         vsIdx: member.vsIdx,
-        rig,
         baseX: lx,
         baseZ: lz,
         x: lx,
@@ -13122,280 +14005,651 @@ export class SectSystem {
       });
     }
 
-    const eCount = run.enemies.length;
-    const zoneStyleIdx = Math.max(0, Math.floor((floor - 1) / 5));
-    for (let i = 0; i < eCount; i++) {
-      const e = run.enemies[i];
-      const mesh = e.isBoss
-        ? buildBossMesh(zoneStyleIdx, realmHex)
-        : buildMonsterMesh(zoneStyleIdx % 8, realmHex, e.isElite);
-      const baseScale = e.isBoss ? (floor % 10 === 0 ? 0.58 : 0.5) : e.isElite ? 0.44 : 0.36;
-      mesh.scale.setScalar(baseScale);
+    this.towerArenaParties = nextParties;
+  }
 
-      const zNorm = eCount === 1 ? 0 : (i / (eCount - 1) - 0.5) * 3.1;
-      const ex = cx + (e.isBoss ? 1.82 : 1.42 + (i % 2) * 0.28);
-      const ez = cz + (e.isBoss && eCount > 1 ? 0 : zNorm);
-      const ey = surfY + (e.isBoss ? 0.44 : 0);
-      mesh.position.set(ex, ey, ez);
-      mesh.rotation.y = -Math.PI / 2;
-      this.scene.add(mesh);
+  private releaseTowerSquad(destSt: 'home' | 'heal' = 'home', sendWarpReturn = false): void {
+    this.towerEntry = null;
+    const prevPartiesByIdx = new Map(this.towerArenaParties.map((p) => [p.vsIdx, p]));
+    this.towerArenaParties = [];
+    const surfY = this.towerPagoda.getSurfaceY();
+    let retIdx = 0;
 
-      this.towerArenaEnemies.push({
-        id: e.id,
-        mesh,
-        isBoss: e.isBoss,
-        isElite: e.isElite,
-        baseX: ex,
-        baseZ: ez,
-        x: ex,
-        y: ey,
-        z: ez,
-        vx: 0,
-        vz: 0,
-        yaw: -Math.PI / 2,
-        tx: ex,
-        tz: ez,
-        swt: 0,
-        swD: 0.32,
-        hurtT: 0,
-        baseScale,
-        hop: Math.random() * Math.PI * 2,
-      });
+    for (let vIdx = 0; vIdx < this.world.vs.length; vIdx++) {
+      const v = this.world.vs[vIdx];
+      const d = v.sx;
+      const wasTower = d?.st === 'tower' || !!v.towerOnSect;
+      if (!wasTower || !d) continue;
+
+      const wasOnSect = !!v.towerOnSect;
+      v.towerOnSect = false;
+      v.atkMove = null;
+      this.disposeKr(v);
+
+      const rig = v.av2;
+      if (rig) {
+        rig.grp.scale.setScalar(0.37);
+        rig.grp.rotation.set(0, 0, 0);
+        if (rig.body) {
+          rig.body.rotation.set(0, 0, 0);
+          rig.body.position.y = 0;
+        }
+        rig.leg[0].rotation.set(0, 0, 0);
+        rig.leg[1].rotation.set(0, 0, 0);
+        rig.arm[0].rotation.set(0, 0, 0);
+        rig.arm[1].rotation.set(0, 0, 0);
+        if (rig.sw) rig.sw.visible = false;
+        if (rig.tur) rig.tur.visible = false;
+        if (rig.lod) {
+          rig.lod.visible = false;
+          rig.lod.scale.setScalar(0.76);
+        }
+        if (rig.bar) rig.bar.visible = false;
+        if (rig.blob) {
+          rig.blob.position.y = 0.014;
+          rig.blob.scale.setScalar(0.84);
+        }
+        rig.pz = undefined;
+        rig.wt = 0;
+        rig.towerWt = 0;
+        rig.hurtT = 0;
+        rig.chargeHold = false;
+        rig.chargeT = 0;
+        rig.chargeDur = 0;
+        rig.pendingCharge = false;
+        rig.pendingSkill = null;
+        rig.swt = 0;
+        rig.jumpT = 0;
+        rig.landT = 0;
+      }
+
+      const maxHp = this.maxHpOf(d);
+      const wantHeal = destSt === 'heal' || d.hp < maxHp * 0.35;
+      const targetSt: 'home' | 'heal' = wantHeal ? 'heal' : 'home';
+
+      if (sendWarpReturn && !wasOnSect) {
+        if (d.hp <= 0) d.hp = Math.max(1, Math.round(maxHp * 0.08));
+        const curPv = prevPartiesByIdx.get(vIdx);
+        const sx = curPv ? curPv.x : v.m.position.x;
+        const sy = surfY;
+        const sz = curPv ? curPv.z : v.m.position.z;
+        const tp = this.towerPagoda.position;
+        const baseAng = Math.atan2(tp[2], tp[0]);
+        const latAng = baseAng + (retIdx % 2 === 0 ? 1 : -1) * Math.ceil(retIdx / 2) * 0.14;
+        const landR = Math.max(3.4, this.world.rad(latAng) - 1.15);
+        const rawEx = Math.cos(latAng) * landR;
+        const rawEz = Math.sin(latAng) * landR;
+        const safeLand = this.world.nearestWalkable(rawEx, rawEz, 0.16) || this.world.spot();
+        const ex = safeLand.x;
+        const ez = safeLand.z;
+        const ey = this.world.jy(this._wPts.guard.set(ex, 0, ez));
+        const yaw = Math.atan2(ex - sx, ez - sz);
+
+        d.ko = 0;
+        d.st = targetSt;
+        d.out = 0;
+        d.isl = -1;
+        d.rt = null;
+        d.bf = null;
+        v.tr = null;
+        v.task = null;
+        v.pk = null;
+        v.zt = null;
+        v.zp = null;
+        v.hold = 1;
+        v.m.visible = false;
+        v.m.position.set(sx, sy, sz);
+        v.tx = ex;
+        v.tz = ez;
+        v.towerJumpRet = {
+          t: 0,
+          du: 1.42,
+          delay: retIdx * 0.065,
+          sx,
+          sy,
+          sz,
+          ex,
+          ey,
+          ez,
+          yaw,
+          destSt: targetSt,
+        };
+        retIdx++;
+      } else {
+        d.ko = 0;
+        d.st = targetSt;
+        d.out = 0;
+        d.isl = -1;
+        d.rt = null;
+        d.bf = null;
+        v.hold = 0;
+        v.towerJumpRet = null;
+        v.tr = null;
+        v.task = null;
+        v.pk = null;
+        v.zt = null;
+        v.zp = null;
+        if (!this.world.onLand(v.m.position.x, v.m.position.z) || v.m.position.z <= -11.5) {
+          const sp = this.world.spot();
+          v.m.position.set(sp.x, 0, sp.z);
+        }
+        v.m.position.y = this.world.jy(v.m.position);
+        v.m.visible = this.v !== 1;
+        if (rig) {
+          rig.grp.visible = this.v !== 1;
+          rig.grp.position.copy(v.m.position);
+        }
+      }
+    }
+  }
+
+  public onViewChanged(_nextV: 0 | 1 | 2): void {
+    // Sect Island and Eternal Island are visible side-by-side; cross-island jumps always play out in full
+  }
+
+  private stepTowerEntry(dt: number, _k: number, showSect: boolean, showArena: boolean): void {
+    const ent = this.towerEntry;
+    if (!ent || this.towerRun.phase !== 'entering') return;
+
+    ent.t += dt;
+    const showBoth = showSect || showArena;
+
+    if (ent.stage === 'gather') {
+      let arrivedCount = 0;
+      for (const slot of ent.slots) {
+        const v = this.world.vs[slot.vsIdx];
+        const d = v?.sx;
+        if (!v || !d || d.st !== 'tower') {
+          arrivedCount++;
+          continue;
+        }
+        v.towerOnSect = true;
+        v.hold = 0;
+        const dist = Math.hypot(v.m.position.x - slot.gx, v.m.position.z - slot.gz);
+        if (dist <= 0.42) {
+          v.zt = null;
+          v.zp = null;
+          arrivedCount++;
+        } else {
+          v.zt = { x: slot.gx, z: slot.gz };
+        }
+      }
+
+      if (arrivedCount >= ent.slots.length || ent.t >= 2.6) {
+        for (let si = 0; si < ent.slots.length; si++) {
+          const slot = ent.slots[si];
+          const v = this.world.vs[slot.vsIdx];
+          if (!v || !v.sx) continue;
+          v.towerOnSect = true;
+          v.hold = 1;
+          v.m.visible = false;
+          v.zt = null;
+          v.zp = null;
+          v.m.position.set(slot.gx, 0, slot.gz);
+          v.m.position.y = this.world.jy(v.m.position);
+          slot.sx = v.m.position.x;
+          slot.sy = v.m.position.y;
+          slot.sz = v.m.position.z;
+          slot.tookOff = false;
+          slot.landed = false;
+          slot.pz = undefined;
+          const pv = this.towerArenaParties.find((x) => x.vsIdx === slot.vsIdx);
+          if (pv) {
+            pv.x = slot.sx;
+            pv.y = slot.sy;
+            pv.z = slot.sz;
+            pv.yaw = Math.atan2(slot.tx - slot.sx, slot.tz - slot.sz);
+          }
+          const rig = v.av2 || (v.av2 = this.mkAv(v));
+          rig.grp.position.copy(v.m.position);
+          rig.grp.scale.setScalar(0.37);
+          rig.grp.rotation.set(0, Math.atan2(slot.tx - slot.sx, slot.tz - slot.sz), 0);
+        }
+
+        ent.stage = 'jump';
+        ent.t = 0;
+        ent.du = 1.48;
+
+        if (showBoth) {
+          const gY = this.world.jy(this._wPts.guard.set(ent.rallyX, 0, ent.rallyZ));
+          this.world.fx.wave(ent.rallyX, ent.rallyZ, 0x7ce2ff, 1.05, gY + 0.05);
+          this.cb.pop(ent.rallyX, ent.rallyZ, '💨 ใช้วิชาตัวเบาข้ามสู่เกาะนิรันดร์!');
+        }
+      }
+      return;
+    }
+
+    // stage === 'jump': Parabolic cross-island Qinggong jump from Sect East cliff onto Eternal Island
+    const surfY = this.towerPagoda.getSurfaceY();
+    const uTot = Math.min(1, ent.t / Math.max(0.1, ent.du));
+
+    for (let si = 0; si < ent.slots.length; si++) {
+      const slot = ent.slots[si];
+      const v = this.world.vs[slot.vsIdx];
+      const pv = this.towerArenaParties.find((x) => x.vsIdx === slot.vsIdx);
+      if (!v || !v.sx || !pv) continue;
+
+      const a = v.av2 || (v.av2 = this.mkAv(v));
+      const delay = Math.min(0.24, si * 0.055);
+      const sU = Math.max(0, Math.min(1, (uTot - delay) / Math.max(0.35, 1 - delay)));
+      const qj = evalQinggongJump(sU, 1.32);
+
+      const sx = slot.sx ?? slot.gx;
+      const sy = slot.sy ?? 0;
+      const sz = slot.sz ?? slot.gz;
+      const curX = lerp(sx, slot.tx, qj.ascent);
+      const curZ = lerp(sz, slot.tz, qj.ascent);
+      const groundY = lerp(sy, surfY, qj.ascent);
+      const airH = qj.arc * (2.25 + (si % 2) * 0.25);
+      const curY = groundY + airH;
+      const jumpYaw = Math.atan2(slot.tx - sx, slot.tz - sz);
+
+      if (sU >= 0.55) {
+        v.towerOnSect = false;
+      }
+
+      pv.x = curX;
+      pv.y = curY;
+      pv.z = curZ;
+      pv.yaw = jumpYaw;
+      v.m.position.set(curX, curY, curZ);
+      v.m.visible = false;
+
+      if (sU >= 0.1 && !slot.tookOff) {
+        slot.tookOff = true;
+        if (showBoth && !this.FAR) {
+          this.world.fx.jumpWind(sx, sy + 0.04, sz, 0x9cf0ff, 0.55, 'takeoff');
+        }
+        if (showBoth) {
+          this.cb.sfx('jump', sx, sz, { vol: 0.45 });
+        }
+      }
+
+      if (sU >= 0.9 && !slot.landed) {
+        slot.landed = true;
+        if (showBoth && !this.FAR) {
+          this.world.fx.jumpWind(slot.tx, surfY + 0.04, slot.tz, 0xe8f7ff, 0.58, 'land');
+          this.world.fx.burst(slot.tx, surfY + 0.12, slot.tz, 0x7ce2ff, 7, 1.0, 0.06);
+        }
+        if (showBoth) {
+          this.cb.sfx('hit', slot.tx, slot.tz, { vol: 0.36, pitch: 0.72 });
+        }
+      }
+
+      if (this.FAR) {
+        a.grp.visible = false;
+        const lg = this.lodOf(a, v.sx.ln < 0 ? 0xf4e8d0 : LN[v.sx.ln].c);
+        lg.visible = showBoth;
+        lg.position.set(curX, curY, curZ);
+        lg.rotation.set(0, jumpYaw, 0);
+        lg.scale.setScalar(0.76);
+      } else {
+        if (a.lod) a.lod.visible = false;
+        a.grp.visible = showBoth;
+        a.grp.position.set(curX, curY, curZ);
+        a.grp.scale.setScalar(0.37);
+        turn(a.grp, jumpYaw, dt * 16);
+        this.poseCrossIslandJump(a, slot, dt, qj, airH, true);
+      }
+
+      if (showBoth && !this.FAR && sU > 0.15 && sU < 0.88 && Math.random() < dt * 6) {
+        this.world.fx.burst(curX, curY + 0.2, curZ, 0x8be9ff, 1, 0.65, 0.05);
+      }
+    }
+
+    if (uTot >= 1) {
+      for (const slot of ent.slots) {
+        const v = this.world.vs[slot.vsIdx];
+        const pv = this.towerArenaParties.find((x) => x.vsIdx === slot.vsIdx);
+        if (pv) {
+          pv.x = slot.tx;
+          pv.y = surfY;
+          pv.z = slot.tz;
+          pv.yaw = Math.PI / 2;
+        }
+        if (v) {
+          v.towerOnSect = false;
+          v.m.position.set(slot.tx, surfY, slot.tz);
+          if (v.av2) {
+            v.av2.grp.scale.setScalar(0.37);
+            if (v.av2.lod) v.av2.lod.scale.setScalar(0.76);
+            v.av2.pz = undefined;
+          }
+        }
+      }
+      this.towerEntry = null;
+      this.towerRun.phase = 'fighting';
+      const cfg = getTowerFloorConfig(this.towerRun.currentFloor);
+      const realmHex = parseInt(cfg.realm.color.slice(1), 16) || 0x7ce2ff;
+      if (showArena) {
+        this.world.fx.wave(
+          this.towerPagoda.position[0],
+          this.towerPagoda.position[2],
+          realmHex,
+          3.4,
+          surfY + 0.08
+        );
+      }
+      this.cb.onUiSync();
     }
   }
 
   private updateTowerArenaVisuals(dt: number, time: number, visible: boolean): void {
-    const active = visible && (this.towerRun.phase === 'fighting' || this.towerRun.phase === 'blessing');
-    if (!active) {
+    const run = this.towerRun;
+    const isEnteringJump = run.phase === 'entering' && this.towerEntry?.stage === 'jump';
+    const showParties =
+      visible &&
+      (run.phase === 'fighting' ||
+        run.phase === 'clear_wait' ||
+        run.phase === 'blessing' ||
+        (run.phase === 'summary' && run.endReason === 'timeout'));
+    const showEnemies =
+      visible &&
+      (run.phase === 'entering' ||
+        run.phase === 'fighting' ||
+        run.phase === 'clear_wait' ||
+        run.phase === 'blessing' ||
+        (run.phase === 'summary' && run.endReason !== 'retreat'));
+
+    if (!showParties && !isEnteringJump) {
       for (const pv of this.towerArenaParties) {
-        pv.rig.grp.visible = false;
-        if (pv.rig.tur) pv.rig.tur.visible = false;
+        const v = this.world.vs[pv.vsIdx];
+        if (!v || v.sx?.st !== 'tower' || v.towerOnSect) continue;
+        v.m.visible = false;
+        if (v.av2) {
+          v.av2.grp.visible = false;
+          if (v.av2.lod) v.av2.lod.visible = false;
+          if (v.av2.tur) v.av2.tur.visible = false;
+        }
       }
+    }
+
+    if (!showEnemies) {
       for (const ev of this.towerArenaEnemies) ev.mesh.visible = false;
-      return;
+      if (!showParties) return;
     }
 
     const surfY = this.towerPagoda.getSurfaceY();
-    const run = this.towerRun;
+    const isMeditation = run.phase === 'clear_wait' || run.phase === 'blessing';
 
-    for (let i = 0; i < this.towerArenaParties.length; i++) {
-      const pv = this.towerArenaParties[i];
-      const member = run.party.find((m) => m.vsIdx === pv.vsIdx);
-      const v = this.world.vs[pv.vsIdx];
-      const d = v?.sx;
-      const rig = pv.rig;
-      if (!member || !d) {
-        rig.grp.visible = false;
-        if (rig.tur) rig.tur.visible = false;
-        continue;
-      }
-      rig.grp.visible = true;
+    if (showParties) {
+      for (let i = 0; i < this.towerArenaParties.length; i++) {
+        const pv = this.towerArenaParties[i];
+        const member = run.party.find((m) => m.vsIdx === pv.vsIdx);
+        const v = this.world.vs[pv.vsIdx];
+        const d = v?.sx;
+        if (!member || !v || !d) continue;
+        const rig = v.av2 || (v.av2 = this.mkAv(v));
+        v.m.visible = false;
+        if (rig.carryGrp) rig.carryGrp.visible = false;
+        this.toolOf(rig, '');
 
-      if (member.ko || member.hp <= 0) {
-        if (rig.sw) rig.sw.visible = false;
-        if (rig.tur) rig.tur.visible = false;
-        rig.grp.position.set(pv.x, surfY + 0.08, pv.z);
-        rig.grp.rotation.set(-Math.PI / 2, pv.yaw, 0);
-        continue;
-      }
-
-      if (rig.sw) rig.sw.visible = true;
-      rig.grp.rotation.x = 0;
-      const knock = pv.hurtT > 0 ? Math.sin(time * 42) * 0.045 : 0;
-      rig.grp.position.set(pv.x + knock, pv.y, pv.z);
-      turn(rig.grp, pv.yaw, dt * 13);
-      rig.grp.rotation.z = pv.hurtT > 0 ? Math.sin(time * 45) * 0.14 : 0;
-
-      if (d.ln === 4) {
-        if (!rig.tur) {
-          rig.tur = new THREE.Group();
-          this.scene.add(rig.tur);
-          const b1 = new THREE.Mesh(gBox(0.42, 0.15, 0.42), pbrMat(0x8a6a3a));
-          b1.position.y = 0.075;
-          const b2 = new THREE.Mesh(gBox(0.1, 0.1, 0.58), pbrMat(0x4a2f1a));
-          b2.position.set(0, 0.25, 0.16);
-          rig.tur.add(b1, b2);
+        if (member.ko || member.hp <= 0) {
+          if (rig.sw) rig.sw.visible = false;
+          if (rig.tur) rig.tur.visible = false;
+          if (rig.bar) rig.bar.visible = false;
+          v.m.position.set(pv.x, surfY + 0.08, pv.z);
+          if (this.FAR) {
+            rig.grp.visible = false;
+            const lg = this.lodOf(rig, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
+            lg.visible = true;
+            lg.position.set(pv.x, surfY + 0.08, pv.z);
+            lg.rotation.set(-Math.PI / 2, pv.yaw, 0);
+          } else {
+            if (rig.lod) rig.lod.visible = false;
+            rig.grp.visible = true;
+            rig.grp.scale.setScalar(0.37);
+            rig.grp.position.set(pv.x, surfY + 0.08, pv.z);
+            rig.grp.rotation.set(-Math.PI / 2, pv.yaw, 0);
+          }
+          continue;
         }
-        rig.tur.visible = true;
-        if ((rig.turRecoil || 0) > 0) rig.turRecoil = Math.max(0, (rig.turRecoil || 0) - dt * 5);
-        const turYaw = Math.atan2(pv.tx - (pv.x - 0.65), pv.tz - (pv.z + 0.52));
-        const kick = (rig.turRecoil || 0) * 0.12;
-        rig.tur.position.set(pv.x - 0.65 - Math.sin(turYaw) * kick, surfY, pv.z + 0.52 - Math.cos(turYaw) * kick);
-        rig.tur.rotation.y = turYaw;
-      }
 
-      const wProf = getWeaponCombatProfile(d);
-      const animGroup = getWeaponAnimGroup(d);
-      const rSpd = Math.hypot(pv.vx, pv.vz);
-      const moving = rSpd > 0.15 && pv.jumpT <= 0;
-      pv.rwb += ((moving ? Math.min(1, rSpd / 0.85) : 0) - pv.rwb) * (1 - Math.exp(-12 * dt));
-      pv.rph += dt * (6.4 * Math.max(0.55, rSpd)) * (0.4 + 0.6 * pv.rwb);
-      const w = Math.sin(pv.rph) * pv.rwb;
-      const br = Math.sin(time * 3 + i * 2);
-      const q = {
-        lx: w * 0.8,
-        rx: -w * 0.8,
-        a0: lerp(-0.15 + br * 0.05, -w * 0.65, pv.rwb),
-        a1: lerp(-0.35 + br * 0.07, -0.5 + w * 0.35, pv.rwb),
-        wr: 1.15,
-        tw: 0,
-        ln: 0.2 * pv.rwb,
-        y: lerp(Math.max(0, br * 0.012), Math.abs(Math.cos(pv.rph)) * 0.06, pv.rwb),
-        az0: -0.12,
-        az1: 0.12,
-        ay0: 0,
-        ay1: 0,
-        swy: animGroup === 'shield' ? -Math.PI * 0.5 : 0,
-        swz: 0,
-      };
-      if (!moving && pv.rwb < 0.25 && pv.swt <= 0 && pv.jumpT <= 0) {
-        this.guardPose(animGroup, br, q, d.ln);
-        if (pv.readyT > 0) q.a1 -= 0.14 * (1 - Math.min(1, pv.readyT / 0.7));
-      }
-      if (pv.landT > 0 && pv.jumpT <= 0) {
-        const ld_ = Math.pow(Math.sin((Math.min(0.42, pv.landT) / 0.42) * Math.PI * 0.5), 1.2);
-        q.lx = lerp(q.lx, -0.44, ld_ * 0.72);
-        q.rx = lerp(q.rx, -0.3, ld_ * 0.72);
-        q.a0 = lerp(q.a0, -0.34, ld_ * 0.65);
-        q.a1 = lerp(q.a1, 0.18, ld_ * 0.65);
-        q.ln = lerp(q.ln, 0.24, ld_ * 0.7);
-        q.y -= 0.072 * ld_;
-      }
-      let qjJump: ReturnType<typeof evalQinggongJump> | null = null;
-      if (pv.jumpT > 0) {
-        const jU = 1 - pv.jumpT / Math.max(0.1, pv.jumpDur || 0.96);
-        qjJump = evalQinggongJump(jU, pv.jumpType === 'slam' ? 1.22 : 1.32);
-        if (pv.swt <= 0) {
-          const crouchF = Math.max(qjJump.prep * 0.85, qjJump.land * 0.9);
-          q.lx = lerp(q.lx, -0.74 + qjJump.ascent * 0.2, qjJump.env) - 0.18 * crouchF;
-          q.rx = lerp(q.rx, 0.48 - qjJump.ascent * 0.18, qjJump.env) - 0.18 * crouchF;
-          q.ln = lerp(q.ln, pv.jumpType === 'dodge' ? -0.18 : 0.2, qjJump.env) + 0.16 * qjJump.prep + 0.14 * qjJump.land;
-          q.a0 = lerp(q.a0, -0.84, qjJump.env);
-          q.a1 = lerp(q.a1, -0.58, qjJump.env);
-          q.az0 = lerp(q.az0, -0.36, qjJump.env);
-          q.az1 = lerp(q.az1, 0.36, qjJump.env);
-          q.y += -0.072 * qjJump.prep - 0.064 * qjJump.land + qjJump.floatSway * 0.02 * qjJump.env;
-        }
-      }
-      if (pv.swt > 0) {
-        const pp = 1 - pv.swt / Math.max(0.08, pv.swD || 0.4);
-        this.swp(pv.combo, pp, q, animGroup, d.ln, pv.pendingSkill?.slot, wProf.style, !!pv.pendingCharge, wProf.specialAttack.choreo);
-        if (qjJump) {
-          q.y = Math.min(q.y, 0.06);
-          q.lx = lerp(q.lx, Math.min(q.lx, -0.56), qjJump.env);
-          q.rx = lerp(q.rx, Math.max(q.rx, 0.42), qjJump.env);
-        }
-      } else if (pv.chargeHold) {
-        const pChg = Math.max(0, Math.min(1, pv.chargeT / Math.max(0.1, pv.chargeDur || 3.4)));
-        this.chargePose(pChg, time, q, animGroup, d.ln, wProf.specialAttack.choreo);
-      }
+        const knock = pv.hurtT > 0 ? Math.sin(time * 42) * 0.045 : 0;
+        v.m.position.set(pv.x + knock, pv.y, pv.z);
 
-      const R = [q.lx, q.rx, q.a0, q.a1, q.wr, q.tw, q.ln, q.y, q.az0, q.az1, q.ay0, q.ay1, q.swy, q.swz];
-      const Z = pv.pz && pv.pz.length === 14 ? pv.pz : (pv.pz = R.slice());
-      const spinning =
-        pv.swt > 0 && this.isSpinMove(d.ln, pv.combo, pv.pendingSkill?.slot, !!pv.pendingCharge, wProf.specialAttack.choreo);
-      if (!spinning) {
-        while (Z[5] - R[5] > Math.PI) Z[5] -= Math.PI * 2;
-        while (Z[5] - R[5] < -Math.PI) Z[5] += Math.PI * 2;
+        if (this.FAR) {
+          rig.grp.visible = false;
+          const lg = this.lodOf(rig, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
+          lg.visible = true;
+          lg.position.set(pv.x + knock, pv.y, pv.z);
+          lg.rotation.set(0, pv.yaw, 0);
+          if (rig.tur) rig.tur.visible = false;
+          continue;
+        }
+        if (rig.lod) rig.lod.visible = false;
+        if (rig.bar) rig.bar.visible = true;
+        if (rig.sw) rig.sw.visible = !isMeditation;
+        rig.grp.visible = true;
+        rig.grp.scale.setScalar(0.37);
+        rig.grp.rotation.x = 0;
+        rig.grp.position.set(pv.x + knock, pv.y, pv.z);
+        turn(rig.grp, pv.yaw, dt * 13);
+        rig.grp.rotation.z = pv.hurtT > 0 ? Math.sin(time * 45) * 0.14 : 0;
+
+        if (d.ln === 4 && !isMeditation) {
+          if (!rig.tur) {
+            rig.tur = new THREE.Group();
+            this.scene.add(rig.tur);
+            const b1 = new THREE.Mesh(gBox(0.42, 0.15, 0.42), pbrMat(0x8a6a3a));
+            b1.position.y = 0.075;
+            const b2 = new THREE.Mesh(gBox(0.1, 0.1, 0.58), pbrMat(0x4a2f1a));
+            b2.position.set(0, 0.25, 0.16);
+            rig.tur.add(b1, b2);
+          }
+          rig.tur.visible = true;
+          if ((rig.turRecoil || 0) > 0) rig.turRecoil = Math.max(0, (rig.turRecoil || 0) - dt * 5);
+          const turYaw = Math.atan2(pv.tx - (pv.x - 0.65), pv.tz - (pv.z + 0.52));
+          const kick = (rig.turRecoil || 0) * 0.12;
+          rig.tur.position.set(pv.x - 0.65 - Math.sin(turYaw) * kick, surfY, pv.z + 0.52 - Math.cos(turYaw) * kick);
+          rig.tur.rotation.y = turYaw;
+        } else if (rig.tur) {
+          rig.tur.visible = false;
+        }
+
+        const wProf = getWeaponCombatProfile(d);
+        const animGroup = getWeaponAnimGroup(d);
+        const rSpd = isMeditation ? 0 : Math.hypot(pv.vx, pv.vz);
+        const moving = rSpd > 0.15 && pv.jumpT <= 0;
+        pv.rwb += ((moving ? Math.min(1, rSpd / 0.85) : 0) - pv.rwb) * (1 - Math.exp(-12 * dt));
+        pv.rph += dt * (6.4 * Math.max(0.55, rSpd)) * (0.4 + 0.6 * pv.rwb);
+        const w = Math.sin(pv.rph) * pv.rwb;
+        const br = Math.sin(time * 3 + i * 2);
+        const q = {
+          lx: w * 0.8,
+          rx: -w * 0.8,
+          a0: lerp(-0.15 + br * 0.05, -w * 0.65, pv.rwb),
+          a1: lerp(-0.35 + br * 0.07, -0.5 + w * 0.35, pv.rwb),
+          wr: 1.15,
+          tw: 0,
+          ln: 0.2 * pv.rwb,
+          y: lerp(Math.max(0, br * 0.012), Math.abs(Math.cos(pv.rph)) * 0.06, pv.rwb),
+          az0: -0.12,
+          az1: 0.12,
+          ay0: 0,
+          ay1: 0,
+          swy: animGroup === 'shield' ? -Math.PI * 0.5 : 0,
+          swz: 0,
+        };
+
+        if (isMeditation) {
+          q.lx = q.rx = -1.45;
+          q.a0 = q.a1 = -0.55;
+          q.ln = 0.14;
+          q.y = -0.2;
+          q.az0 = 0.14;
+          q.az1 = -0.14;
+          if (!rig.towerWt) {
+            rig.towerWt = 1;
+            this.cb.pop(pv.x, pv.z, '🧘 โคจรลมปราณ');
+          }
+          if (Math.random() < dt * 3) {
+            this.world.fx.burst(
+              pv.x + rnd(-0.35, 0.35),
+              surfY + 0.1,
+              pv.z + rnd(-0.35, 0.35),
+              0x9ad8ff,
+              1,
+              1,
+              0.05
+            );
+          }
+        } else {
+          rig.towerWt = 0;
+          if (!moving && pv.rwb < 0.25 && pv.swt <= 0 && pv.jumpT <= 0) {
+            this.guardPose(animGroup, br, q, d.ln);
+            if (pv.readyT > 0) q.a1 -= 0.14 * (1 - Math.min(1, pv.readyT / 0.7));
+          }
+          if (pv.landT > 0 && pv.jumpT <= 0) {
+            const ld_ = Math.pow(Math.sin((Math.min(0.42, pv.landT) / 0.42) * Math.PI * 0.5), 1.2);
+            q.lx = lerp(q.lx, -0.44, ld_ * 0.72);
+            q.rx = lerp(q.rx, -0.3, ld_ * 0.72);
+            q.a0 = lerp(q.a0, -0.34, ld_ * 0.65);
+            q.a1 = lerp(q.a1, 0.18, ld_ * 0.65);
+            q.ln = lerp(q.ln, 0.24, ld_ * 0.7);
+            q.y -= 0.072 * ld_;
+          }
+          let qjJump: ReturnType<typeof evalQinggongJump> | null = null;
+          if (pv.jumpT > 0) {
+            const jU = 1 - pv.jumpT / Math.max(0.1, pv.jumpDur || 0.96);
+            qjJump = evalQinggongJump(jU, pv.jumpType === 'slam' ? 1.22 : 1.32);
+            if (pv.swt <= 0) {
+              const crouchF = Math.max(qjJump.prep * 0.85, qjJump.land * 0.9);
+              q.lx = lerp(q.lx, -0.74 + qjJump.ascent * 0.2, qjJump.env) - 0.18 * crouchF;
+              q.rx = lerp(q.rx, 0.48 - qjJump.ascent * 0.18, qjJump.env) - 0.18 * crouchF;
+              q.ln = lerp(q.ln, pv.jumpType === 'dodge' ? -0.18 : 0.2, qjJump.env) + 0.16 * qjJump.prep + 0.14 * qjJump.land;
+              q.a0 = lerp(q.a0, -0.84, qjJump.env);
+              q.a1 = lerp(q.a1, -0.58, qjJump.env);
+              q.az0 = lerp(q.az0, -0.36, qjJump.env);
+              q.az1 = lerp(q.az1, 0.36, qjJump.env);
+              q.y += -0.072 * qjJump.prep - 0.064 * qjJump.land + qjJump.floatSway * 0.02 * qjJump.env;
+            }
+          }
+          if (pv.swt > 0) {
+            const pp = 1 - pv.swt / Math.max(0.08, pv.swD || 0.4);
+            this.swp(pv.combo, pp, q, animGroup, d.ln, pv.pendingSkill?.slot, wProf.style, !!pv.pendingCharge, wProf.specialAttack.choreo);
+            if (qjJump) {
+              q.y = Math.min(q.y, 0.06);
+              q.lx = lerp(q.lx, Math.min(q.lx, -0.56), qjJump.env);
+              q.rx = lerp(q.rx, Math.max(q.rx, 0.42), qjJump.env);
+            }
+          } else if (pv.chargeHold) {
+            const pChg = Math.max(0, Math.min(1, pv.chargeT / Math.max(0.1, pv.chargeDur || 3.4)));
+            this.chargePose(pChg, time, q, animGroup, d.ln, wProf.specialAttack.choreo);
+          }
+        }
+
+        const R = [q.lx, q.rx, q.a0, q.a1, q.wr, q.tw, q.ln, q.y, q.az0, q.az1, q.ay0, q.ay1, q.swy, q.swz];
+        const Z = pv.pz && pv.pz.length === 14 ? pv.pz : (pv.pz = R.slice());
+        const spinning =
+          !isMeditation &&
+          pv.swt > 0 &&
+          this.isSpinMove(d.ln, pv.combo, pv.pendingSkill?.slot, !!pv.pendingCharge, wProf.specialAttack.choreo);
+        if (!spinning) {
+          while (Z[5] - R[5] > Math.PI) Z[5] -= Math.PI * 2;
+          while (Z[5] - R[5] < -Math.PI) Z[5] += Math.PI * 2;
+        }
+        const kz = 1 - Math.exp(-(pv.swt > 0 ? 22 : pv.chargeHold ? 16 : 14) * dt);
+        for (let j = 0; j < 14; j++) Z[j] += (R[j] - Z[j]) * kz;
+        if (rig.cp) {
+          const chgCp = !isMeditation && pv.chargeHold ? 0.24 + 0.22 * Math.min(1, pv.chargeT / Math.max(0.1, pv.chargeDur || 3.4)) : 0;
+          const q_ = isMeditation ? 0.26 : pv.jumpT > 0 ? 0.4 : pv.chargeHold ? chgCp : moving ? 0.22 : 0.05;
+          rig.cpk = (rig.cpk || 0) + (q_ - (rig.cpk || 0)) * Math.min(1, dt * 6);
+          rig.cp.rotation.x = 0.1 + rig.cpk + Math.sin(time * (pv.chargeHold ? 7.2 : moving ? 5.5 : 1.5) + i) * (pv.chargeHold ? 0.055 : 0.03);
+        }
+        if (rig.blob) {
+          const airHeight = Math.max(0, pv.y - surfY);
+          rig.blob.position.y = 0.014 - airHeight / 0.37;
+          rig.blob.scale.setScalar(0.84 * Math.max(0.45, 1 - airHeight * 0.45));
+        }
+        this.applyRigPose(rig, Z);
       }
-      const kz = 1 - Math.exp(-(pv.swt > 0 ? 22 : pv.chargeHold ? 16 : 14) * dt);
-      for (let j = 0; j < 14; j++) Z[j] += (R[j] - Z[j]) * kz;
-      if (rig.cp) {
-        const chgCp = pv.chargeHold ? 0.24 + 0.22 * Math.min(1, pv.chargeT / Math.max(0.1, pv.chargeDur || 3.4)) : 0;
-        const q_ = pv.jumpT > 0 ? 0.4 : pv.chargeHold ? chgCp : moving ? 0.22 : 0.05;
-        rig.cpk = (rig.cpk || 0) + (q_ - (rig.cpk || 0)) * Math.min(1, dt * 6);
-        rig.cp.rotation.x = 0.1 + rig.cpk + Math.sin(time * (pv.chargeHold ? 7.2 : moving ? 5.5 : 1.5) + i) * (pv.chargeHold ? 0.055 : 0.03);
-      }
-      if (rig.blob) {
-        const airHeight = Math.max(0, pv.y - surfY);
-        rig.blob.position.y = 0.014 - airHeight / 0.36;
-        rig.blob.scale.setScalar(0.84 * Math.max(0.45, 1 - airHeight * 0.45));
-      }
-      this.applyRigPose(rig, Z);
     }
 
-    for (let i = 0; i < this.towerArenaEnemies.length; i++) {
-      const ev = this.towerArenaEnemies[i];
-      const e = run.enemies.find((x) => x.id === ev.id);
-      if (!e || e.hp <= 0) {
-        if (ev.mesh.visible) {
-          ev.mesh.scale.multiplyScalar(Math.max(0.05, 1 - dt * 8));
-          if (ev.mesh.scale.x < 0.08) ev.mesh.visible = false;
-        }
-        continue;
-      }
-
-      ev.mesh.visible = true;
-      ev.mesh.scale.setScalar(ev.baseScale);
-      const eSpd = Math.hypot(ev.vx, ev.vz);
-      const isMoving = eSpd > 0.12 && ev.swt <= 0;
-      if (isMoving) {
-        ev.hop += dt * (5.2 + eSpd * 2.5);
-      }
-      const stride = isMoving ? Math.sin(ev.hop) * 0.5 * Math.min(1, eSpd / 0.85) : 0;
-      const bobY = ev.isBoss
-        ? 0.42 + Math.sin(time * 2.2 + i) * 0.07
-        : isMoving
-        ? Math.abs(Math.sin(ev.hop)) * 0.045
-        : 0;
-      let lungeX = 0;
-      let lungeZ = 0;
-      let rotX = 0;
-      const brE = Math.sin(time * 2.5 + i * 1.3);
-      let aLrx = isMoving ? -0.14 + stride * 0.6 : -0.28 + brE * 0.04;
-      let aRrx = isMoving ? -0.14 - stride * 0.6 : -0.32 - brE * 0.04;
-      let aHeadRx = brE * 0.03;
-      if (ev.swt > 0) {
-        const p = 1 - ev.swt / Math.max(0.08, ev.swD);
-        const dx = ev.tx - ev.x;
-        const dz = ev.tz - ev.z;
-        const dist = Math.max(0.01, Math.hypot(dx, dz));
-        const reach = Math.min(dist * 0.34, 0.5);
-        if (p < 0.38) {
-          const w = Math.sin((p / 0.38) * Math.PI * 0.5);
-          aLrx = -w * 1.9;
-          aRrx = -w * 1.9;
-          aHeadRx = -w * 0.22;
-          rotX = -w * 0.16;
-        } else {
-          const lunge = Math.sin(((p - 0.38) / 0.62) * Math.PI);
-          const sw = Math.min(1, (p - 0.38) / 0.26);
-          lungeX = (dx / dist) * reach * lunge;
-          lungeZ = (dz / dist) * reach * lunge;
-          rotX = lunge * 0.28;
-          aLrx = lerp(-1.9, 0.4, sw);
-          aRrx = lerp(-1.9, 0.4, sw);
-          aHeadRx = lunge * 0.2;
-        }
-      }
-      const anim = ev.mesh.userData.anim as
-        | {
-            head?: THREE.Group;
-            lArm?: THREE.Group;
-            rArm?: THREE.Group;
-            lLeg?: THREE.Group;
-            rLeg?: THREE.Group;
-            tail?: THREE.Group;
-            lWing?: THREE.Group;
-            rWing?: THREE.Group;
+    if (showEnemies) {
+      for (let i = 0; i < this.towerArenaEnemies.length; i++) {
+        const ev = this.towerArenaEnemies[i];
+        const e = run.enemies.find((x) => x.id === ev.id);
+        if (!e || e.hp <= 0) {
+          if (ev.mesh.visible) {
+            ev.mesh.scale.multiplyScalar(Math.max(0.05, 1 - dt * 8));
+            if (ev.mesh.scale.x < 0.08) ev.mesh.visible = false;
           }
-        | undefined;
-      if (anim) {
-        const ak = Math.min(1, dt * 15);
-        if (anim.lLeg) anim.lLeg.rotation.x += (-stride - anim.lLeg.rotation.x) * ak;
-        if (anim.rLeg) anim.rLeg.rotation.x += (stride - anim.rLeg.rotation.x) * ak;
-        if (anim.lArm) anim.lArm.rotation.x += (aLrx - anim.lArm.rotation.x) * ak;
-        if (anim.rArm) anim.rArm.rotation.x += (aRrx - anim.rArm.rotation.x) * ak;
-        if (anim.head) anim.head.rotation.x += (aHeadRx - anim.head.rotation.x) * ak;
-        if (anim.tail) anim.tail.rotation.y = Math.sin(time * (isMoving ? 4.2 : 2.2) + i) * 0.24;
-        if (anim.lWing) anim.lWing.rotation.z = Math.sin(time * 4.8 + i) * 0.18;
-        if (anim.rWing) anim.rWing.rotation.z = -Math.sin(time * 4.8 + i) * 0.18;
+          continue;
+        }
+
+        ev.mesh.visible = true;
+        ev.mesh.scale.setScalar(ev.baseScale);
+        const eSpd = Math.hypot(ev.vx, ev.vz);
+        const isMoving = eSpd > 0.12 && ev.swt <= 0;
+        if (isMoving) {
+          ev.hop += dt * (5.2 + eSpd * 2.5);
+        }
+        const stride = isMoving ? Math.sin(ev.hop) * 0.5 * Math.min(1, eSpd / 0.85) : 0;
+        const bobY = ev.isBoss
+          ? 0.42 + Math.sin(time * 2.2 + i) * 0.07
+          : isMoving
+          ? Math.abs(Math.sin(ev.hop)) * 0.045
+          : 0;
+        let lungeX = 0;
+        let lungeZ = 0;
+        let rotX = 0;
+        const brE = Math.sin(time * 2.5 + i * 1.3);
+        let aLrx = isMoving ? -0.14 + stride * 0.6 : -0.28 + brE * 0.04;
+        let aRrx = isMoving ? -0.14 - stride * 0.6 : -0.32 - brE * 0.04;
+        let aHeadRx = brE * 0.03;
+        if (ev.swt > 0) {
+          const p = 1 - ev.swt / Math.max(0.08, ev.swD);
+          const dx = ev.tx - ev.x;
+          const dz = ev.tz - ev.z;
+          const dist = Math.max(0.01, Math.hypot(dx, dz));
+          const reach = Math.min(dist * 0.34, 0.5);
+          if (p < 0.38) {
+            const w = Math.sin((p / 0.38) * Math.PI * 0.5);
+            aLrx = -w * 1.9;
+            aRrx = -w * 1.9;
+            aHeadRx = -w * 0.22;
+            rotX = -w * 0.16;
+          } else {
+            const lunge = Math.sin(((p - 0.38) / 0.62) * Math.PI);
+            const sw = Math.min(1, (p - 0.38) / 0.26);
+            lungeX = (dx / dist) * reach * lunge;
+            lungeZ = (dz / dist) * reach * lunge;
+            rotX = lunge * 0.28;
+            aLrx = lerp(-1.9, 0.4, sw);
+            aRrx = lerp(-1.9, 0.4, sw);
+            aHeadRx = lunge * 0.2;
+          }
+        }
+        const anim = ev.mesh.userData.anim as
+          | {
+              head?: THREE.Group;
+              lArm?: THREE.Group;
+              rArm?: THREE.Group;
+              lLeg?: THREE.Group;
+              rLeg?: THREE.Group;
+              tail?: THREE.Group;
+              lWing?: THREE.Group;
+              rWing?: THREE.Group;
+            }
+          | undefined;
+        if (anim) {
+          const ak = Math.min(1, dt * 15);
+          if (anim.lLeg) anim.lLeg.rotation.x += (-stride - anim.lLeg.rotation.x) * ak;
+          if (anim.rLeg) anim.rLeg.rotation.x += (stride - anim.rLeg.rotation.x) * ak;
+          if (anim.lArm) anim.lArm.rotation.x += (aLrx - anim.lArm.rotation.x) * ak;
+          if (anim.rArm) anim.rArm.rotation.x += (aRrx - anim.rArm.rotation.x) * ak;
+          if (anim.head) anim.head.rotation.x += (aHeadRx - anim.head.rotation.x) * ak;
+          if (anim.tail) anim.tail.rotation.y = Math.sin(time * (isMoving ? 4.2 : 2.2) + i) * 0.24;
+          if (anim.lWing) anim.lWing.rotation.z = Math.sin(time * 4.8 + i) * 0.18;
+          if (anim.rWing) anim.rWing.rotation.z = -Math.sin(time * 4.8 + i) * 0.18;
+        }
+        const knock = ev.hurtT > 0 ? Math.sin(time * 45) * 0.07 : 0;
+        ev.mesh.position.set(ev.x + lungeX + knock, surfY + bobY, ev.z + lungeZ);
+        turn(ev.mesh, ev.yaw, dt * 10);
+        ev.mesh.rotation.x = rotX;
+        ev.mesh.rotation.z = ev.hurtT > 0 ? Math.sin(time * 42) * 0.16 : 0;
       }
-      const knock = ev.hurtT > 0 ? Math.sin(time * 45) * 0.07 : 0;
-      ev.mesh.position.set(ev.x + lungeX + knock, surfY + bobY, ev.z + lungeZ);
-      turn(ev.mesh, ev.yaw, dt * 10);
-      ev.mesh.rotation.x = rotX;
-      ev.mesh.rotation.z = ev.hurtT > 0 ? Math.sin(time * 42) * 0.16 : 0;
     }
   }
 
@@ -13411,8 +14665,11 @@ export class SectSystem {
     const d = v?.sx;
     if (!v || v.wk || !d) return null;
     const s = effStats(d);
-    const statMul = this.getTowerBonus().statMul;
+    const statMul = this.getTowerBonus().statMul * this.getSectLevelBuffs().combatMul;
     const maxHp = Math.max(20, Math.round(s[0] * statMul));
+    const sectMax = Math.max(1, this.maxHpOf(d));
+    const hpRatio = d.hp > 0 ? Math.max(0.25, Math.min(1, d.hp / sectMax)) : 1;
+    const hp = Math.max(1, Math.min(maxHp, Math.round(maxHp * hpRatio)));
     const atkSpd = getDiscipleAttackSpeed(d);
     const atkInterval = Math.max(0.45, Math.min(2.2, 1.18 * atkSpd.intervalScale));
     const icon = d.ln >= 0 && LN[d.ln] ? LN[d.ln].i : '🥋';
@@ -13427,9 +14684,9 @@ export class SectSystem {
       tier: d.t || 0,
       cp: this.cp(d),
       maxHp,
-      hp: maxHp,
-      atk: s[1],
-      def: s[2],
+      hp,
+      atk: s[1] * this.getSectLevelBuffs().combatMul,
+      def: s[2] * this.getSectLevelBuffs().combatMul,
       spd: s[3],
       qi: s[4],
       mech: s[5],
@@ -13447,17 +14704,33 @@ export class SectSystem {
     };
   }
 
-  private setupTowerFloor(floor: number): void {
+  private syncTowerMemberToDisciple(p: TowerPartyMember): void {
+    const v = this.world.vs[p.vsIdx];
+    const d = v?.sx;
+    if (!v || !d) return;
+    const sectMax = Math.max(1, this.maxHpOf(d));
+    d.hp = p.ko || p.hp <= 0 ? 0 : Math.max(0.5, (p.hp / Math.max(1, p.maxHp)) * sectMax);
+    if (v.skCds) {
+      for (let si = 0; si < 4; si++) v.skCds[si] = p.skCds[si] || 0;
+    }
+    v.shieldT = p.shieldT;
+    v.teamAtkBuffT = p.teamAtkBuffT;
+  }
+
+  private setupTowerFloor(floor: number, preservePartyPositions = false): void {
     const cfg = getTowerFloorConfig(floor);
     this.towerRun.currentFloor = floor;
     this.towerRun.floorElapsed = 0;
     this.towerRun.floorDuration = cfg.durationSec;
+    this.towerRun.clearWaitTimer = 0;
     this.towerRun.affix = cfg.affix;
     this.towerRun.healTickAcc = 0;
     this.towerRun.enemies = cfg.enemies.map((spec, idx) => ({
       ...spec,
       hp: spec.maxHp,
       atkTimer: 0.65 + idx * 0.22,
+      lastCombatT: undefined,
+      regenFxT: undefined,
     }));
     const aegisStacks = this.towerRun.blessings.aegis || 0;
     for (const p of this.towerRun.party) {
@@ -13466,16 +14739,20 @@ export class SectSystem {
       if (aegisStacks > 0) {
         p.shieldT = Math.max(p.shieldT, 4 + aegisStacks * 1.5);
       }
+      this.syncTowerMemberToDisciple(p);
     }
-    this.rebuildTowerArenaVisuals(floor);
+    this.initTowerArenaPartiesFromRun(preservePartyPositions);
+    this.rebuildTowerArenaEnemies(floor);
     const realmHex = parseInt(cfg.realm.color.slice(1), 16) || 0x7ce2ff;
-    this.world.fx.wave(
-      this.towerPagoda.position[0],
-      this.towerPagoda.position[2],
-      realmHex,
-      3.4,
-      this.towerPagoda.getSurfaceY() + 0.08
-    );
+    if (this.v !== 1 && this.towerRun.phase !== 'entering') {
+      this.world.fx.wave(
+        this.towerPagoda.position[0],
+        this.towerPagoda.position[2],
+        realmHex,
+        3.4,
+        this.towerPagoda.getSurfaceY() + 0.08
+      );
+    }
     this.pushTowerLog(
       `${cfg.realm.icon} เข้าสู่ด่าน ${floor}${cfg.isBoss ? ' (ด่านบอส!)' : ''} · ${cfg.affix.icon} ${cfg.affix.name}`,
       'clear'
@@ -13491,6 +14768,22 @@ export class SectSystem {
     const maxAllowed = Math.max(1, tw.bestFloor + 1);
     const startFloor = Math.max(1, Math.min(maxAllowed, Math.floor(requestedStartFloor ?? maxAllowed)));
     const squad = this.getTowerSquadIndices();
+
+    // Check if squad is already physically standing on Eternal Arena (e.g. timeout auto-retry)
+    const alreadyOnArena =
+      this.towerRun.phase === 'summary' &&
+      this.towerRun.endReason === 'timeout' &&
+      squad.length > 0 &&
+      squad.every((idx) => {
+        const v = this.world.vs[idx];
+        return Boolean(v && !v.wk && v.sx?.st === 'tower' && v.hold && !v.towerOnSect);
+      });
+
+    // Release any previous tower disciples who aren't part of an in-place retry
+    if (!alreadyOnArena) {
+      this.releaseTowerSquad('home', false);
+    }
+
     const party = squad
       .map((idx) => this.buildTowerPartyMember(idx))
       .filter((m): m is TowerPartyMember => Boolean(m));
@@ -13503,10 +14796,109 @@ export class SectSystem {
     }
 
     this.towerRun = this.createIdleTowerRun(startFloor);
-    this.towerRun.phase = 'fighting';
     this.towerRun.party = party;
-    this.setupTowerFloor(startFloor);
-    if (!isAuto || this.v === 2) {
+
+    if (alreadyOnArena) {
+      this.towerRun.phase = 'fighting';
+      this.setupTowerFloor(startFloor, true);
+      if (!isAuto || this.v === 2) this.cb.sfx('unlock');
+      this.cb.onUiSync();
+      return true;
+    }
+
+    // Pull each real disciple onto the Tower squad (never duplicating into a clone)
+    for (const member of party) {
+      const v = this.world.vs[member.vsIdx];
+      const d = v?.sx;
+      if (!v || !d) continue;
+      this.world.abortDiscipleWork(v);
+      this.disposeKr(v);
+      v.raidWarp = null;
+      v.retWarp = null;
+      v.riftExit = null;
+      v.towerJumpRet = null;
+      v.tr = null;
+      v.task = null;
+      v.pk = null;
+      v.carry = null;
+      if (v.br) this.world.brEnd(v);
+      d.ko = 0;
+      d.out = 0;
+      d.isl = -1;
+      d.rt = null;
+      d.bf = null;
+      d.st = 'tower';
+    }
+
+    this.towerRun.phase = 'entering';
+    this.setupTowerFloor(startFloor, false);
+
+    // Gather disciples on the East cliff edge of Sect Island facing Eternal Island, then leap directly across
+    const tp = this.towerPagoda.position;
+    const rimAngle = Math.atan2(tp[2], tp[0]);
+    const rimR = Math.max(3.6, this.world.rad(rimAngle) - 0.85);
+    const rawRallyX = Math.cos(rimAngle) * rimR;
+    const rawRallyZ = Math.sin(rimAngle) * rimR;
+    const safeRally = this.world.nearestWalkable(rawRallyX, rawRallyZ, 0.14) || { x: rawRallyX, z: rawRallyZ };
+    const rallyX = safeRally.x;
+    const rallyZ = safeRally.z;
+    const ryaw = Math.atan2(tp[0] - rallyX, tp[2] - rallyZ);
+    const perpX = -Math.sin(rimAngle);
+    const perpZ = Math.cos(rimAngle);
+
+    const slots: {
+      vsIdx: number;
+      gx: number;
+      gz: number;
+      tx: number;
+      tz: number;
+    }[] = [];
+    const nP = party.length;
+    for (let i = 0; i < nP; i++) {
+      const lateral = nP === 1 ? 0 : (i - (nP - 1) / 2) * 0.62;
+      const backOff = (i % 2) * 0.34;
+      let gx = rallyX + perpX * lateral - Math.cos(rimAngle) * backOff;
+      let gz = rallyZ + perpZ * lateral - Math.sin(rimAngle) * backOff;
+      if (
+        !this.world.isWalkable(gx, gz, 0.14) ||
+        this.world.isBlockedAt(gx, gz, 0.14) ||
+        this.world.onRiver(gx, gz, 0.12)
+      ) {
+        const safe = this.world.nearestWalkable(gx, gz, 0.14) || { x: rallyX, z: rallyZ };
+        gx = safe.x;
+        gz = safe.z;
+      }
+      const member = party[i];
+      const pv = this.towerArenaParties.find((x) => x.vsIdx === member.vsIdx);
+      const tx = pv ? pv.baseX : tp[0] - 1.58 - (i % 2) * 0.28;
+      const tz = pv ? pv.baseZ : tp[2] + (nP === 1 ? 0 : (i / (nP - 1) - 0.5) * 2.35);
+      const v = this.world.vs[member.vsIdx];
+      if (v) {
+        v.towerOnSect = true;
+        v.hold = 0;
+        if (!this.world.onLand(v.m.position.x, v.m.position.z) || v.m.position.z <= -11.5) {
+          const enterEdge = this.world.nearestWalkable(rallyX - 0.8, rallyZ, 0.14) || { x: rallyX, z: rallyZ };
+          v.m.position.set(enterEdge.x, 0, enterEdge.z);
+          v.m.position.y = this.world.jy(v.m.position);
+        }
+        v.m.visible = this.v !== 1;
+        v.zt = { x: gx, z: gz };
+      }
+      slots.push({ vsIdx: member.vsIdx, gx, gz, tx, tz });
+    }
+    this.towerEntry = {
+      stage: 'gather',
+      t: 0,
+      du: 2.6,
+      rallyX,
+      rallyZ,
+      targetX: tp[0],
+      targetZ: tp[2],
+      ryaw,
+      slots,
+    };
+
+    if (!isAuto || this.v !== 1) {
       this.cb.sfx('unlock');
     }
     this.cb.onUiSync();
@@ -13524,13 +14916,16 @@ export class SectSystem {
           const gain = p.maxHp * 0.35;
           p.hp = Math.min(p.maxHp, p.hp + gain);
           p.healDone += gain;
+          const v = this.world.vs[p.vsIdx];
+          if (v?.sx) this.addCombatHeal(v.sx, gain);
+          this.syncTowerMemberToDisciple(p);
         }
       }
     }
     this.pushTowerLog(`${def.icon} รับพรเกาะนิรันดร์: ${def.name} (ขั้น ${this.towerRun.blessings[id]})`, 'heal');
     this.towerRun.phase = 'fighting';
     this.towerRun.blessingChoices = [];
-    this.setupTowerFloor(this.towerRun.currentFloor + 1);
+    this.setupTowerFloor(this.towerRun.currentFloor + 1, true);
     if (this.v === 2) {
       this.cb.sfx('lvl');
     }
@@ -13538,10 +14933,18 @@ export class SectSystem {
   }
 
   public retreatTowerRun(): void {
-    if (this.towerRun.phase !== 'fighting' && this.towerRun.phase !== 'blessing') return;
+    if (
+      this.towerRun.phase !== 'entering' &&
+      this.towerRun.phase !== 'fighting' &&
+      this.towerRun.phase !== 'clear_wait' &&
+      this.towerRun.phase !== 'blessing'
+    ) {
+      return;
+    }
     this.towerRun.phase = 'summary';
     this.towerRun.endReason = 'retreat';
     this.clearTowerArenaVisuals();
+    this.releaseTowerSquad('home', true);
     this.pushTowerLog('🏁 ถอนทัพจากเกาะนิรันดร์พร้อมรางวัลทั้งหมดที่เก็บได้', 'clear');
     this.cb.sfx('ui');
     this.cb.onUiSync();
@@ -13552,6 +14955,7 @@ export class SectSystem {
     this.towerRun = this.createIdleTowerRun(nextFloor);
     this.towerAutoDelay = 0.6;
     this.clearTowerArenaVisuals();
+    this.releaseTowerSquad('home', false);
     this.cb.onUiSync();
   }
 
@@ -13611,15 +15015,18 @@ export class SectSystem {
       this.towerRun.newRecordsInRun++;
     }
     tw.totalClears = (tw.totalClears || 0) + 1;
+    this.recordSectProgress('tower', 1);
 
     const realmHex = parseInt(cfg.realm.color.slice(1), 16) || 0x7ce2ff;
-    this.world.fx.wave(
-      this.towerPagoda.position[0],
-      this.towerPagoda.position[2],
-      realmHex,
-      4.2,
-      this.towerPagoda.getSurfaceY() + 0.1
-    );
+    if (this.v !== 1) {
+      this.world.fx.wave(
+        this.towerPagoda.position[0],
+        this.towerPagoda.position[2],
+        realmHex,
+        4.2,
+        this.towerPagoda.getSurfaceY() + 0.1
+      );
+    }
 
     this.pushTowerLog(
       `🏆 ผ่านด่าน ${floor}! +${coins}🪙${es > 0 ? ` +${es}🔮` : ''}${isRecord ? ' (สถิติใหม่!)' : ''}${
@@ -13627,7 +15034,7 @@ export class SectSystem {
       }`,
       'clear'
     );
-    if (this.v === 2 || isRecord) {
+    if (this.v !== 1 || isRecord) {
       this.cb.sfx(cfg.isBoss ? 'boss_kill' : 'quest');
     }
 
@@ -13635,11 +15042,25 @@ export class SectSystem {
       this.cb.toast(`🏝️ พิชิตเกาะนิรันดร์ด่าน ${floor}! บารมีสำนักเพิ่มขึ้นถาวร`);
     }
 
-    // Small recovery between floors
+    // Small recovery between floors while keeping exact positions
     for (const p of this.towerRun.party) {
       if (!p.ko) {
-        p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.12);
+        const gain = Math.min(Math.max(0, p.maxHp - p.hp), p.maxHp * 0.12);
+        p.hp += gain;
+        p.healDone += gain;
+        const v = this.world.vs[p.vsIdx];
+        if (v?.sx && gain > 0) this.addCombatHeal(v.sx, gain);
+        if (v) v.atkMove = null;
+        this.syncTowerMemberToDisciple(p);
       }
+    }
+    for (const pv of this.towerArenaParties) {
+      pv.vx = 0;
+      pv.vz = 0;
+      pv.swt = 0;
+      pv.chargeHold = false;
+      const v = this.world.vs[pv.vsIdx];
+      if (v?.av2) v.av2.towerWt = 0;
     }
 
     if (this.towerRun.floorsClearedInRun % 2 === 0) {
@@ -13656,33 +15077,127 @@ export class SectSystem {
       this.towerRun.phase = 'summary';
       this.towerRun.endReason = 'retreat';
       this.clearTowerArenaVisuals();
+      this.releaseTowerSquad('home', true);
       this.cb.onUiSync();
       return;
     }
 
-    this.setupTowerFloor(floor + 1);
+    this.towerRun.phase = 'clear_wait';
+    this.towerRun.clearWaitTimer = 3.0;
+    this.pushTowerLog(`🧘 เคลียร์ด่าน ${floor} · พักโคจรลมปราณ 3 วินาทีก่อนด่าน ${floor + 1}`, 'heal');
     this.cb.onUiSync();
+  }
+
+  private regenTowerEnemiesOutOfCombat(dt: number, checkEngagement: boolean): void {
+    const run = this.towerRun;
+    const surfY = this.towerPagoda.getSurfaceY();
+    const cx = this.towerPagoda.position[0];
+    const cz = this.towerPagoda.position[2];
+    const arenaMaxR = 2.48;
+    const isArenaVisible = this.v !== 1;
+
+    for (let i = 0; i < run.enemies.length; i++) {
+      const e = run.enemies[i];
+      if (e.hp <= 0) continue;
+      const ev = this.towerArenaEnemies.find((x) => x.id === e.id);
+
+      if (checkEngagement) {
+        if (this.frTime - (e.lastCombatT ?? -99) < 2.8) continue;
+        const engaged =
+          ev &&
+          this.towerArenaParties.some((pv) => {
+            const pm = run.party.find((m) => m.vsIdx === pv.vsIdx);
+            return pm && !pm.ko && pm.hp > 0 && Math.hypot(pv.x - ev.x, pv.z - ev.z) <= 2.15;
+          });
+        if (engaged) continue;
+      }
+
+      if (e.hp < e.maxHp) {
+        e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.05 * dt);
+        if (ev && isArenaVisible && !this.FAR && this.frTime - (e.regenFxT ?? -99) >= 1.1) {
+          e.regenFxT = this.frTime;
+          this.world.fx.flash(ev.x, surfY + (ev.isBoss ? 0.65 : 0.38), ev.z, 0x5cf59b, 0.42, 0.24);
+        }
+      }
+
+      // Gentle idle patrol back toward right side when no fight is active
+      if (!checkEngagement && ev) {
+        const dx = ev.baseX - ev.x;
+        const dz = ev.baseZ - ev.z;
+        const dd = Math.hypot(dx, dz);
+        if (dd > 0.25) {
+          const pSpd = 0.52;
+          const kv = 1 - Math.exp(-8 * dt);
+          ev.vx += ((dx / dd) * pSpd - ev.vx) * kv;
+          ev.vz += ((dz / dd) * pSpd - ev.vz) * kv;
+          ev.x += ev.vx * dt;
+          ev.z += ev.vz * dt;
+          ev.yaw = Math.atan2(ev.vx, ev.vz);
+        } else {
+          const brake = Math.exp(-12 * dt);
+          ev.vx *= brake;
+          ev.vz *= brake;
+          if (Math.hypot(ev.vx, ev.vz) < 0.04) {
+            ev.vx = 0;
+            ev.vz = 0;
+          }
+          ev.yaw = -Math.PI / 2;
+        }
+        const rFromC = Math.hypot(ev.x - cx, ev.z - cz);
+        if (rFromC > arenaMaxR) {
+          ev.x = cx + ((ev.x - cx) / rFromC) * arenaMaxR;
+          ev.z = cz + ((ev.z - cz) / rFromC) * arenaMaxR;
+        }
+      }
+    }
   }
 
   public stepTowerRun(dt: number): void {
     const run = this.towerRun;
     if (run.phase === 'idle') {
-      if (this.towerManualHold) return;
-      const hasDisciple = this.world.vs.some((v) => !v.wk && v.sx);
-      if (!hasDisciple) {
-        this.towerAutoDelay = 0.4;
-        return;
+      // Never auto-pull disciples out of Sect Island from idle
+      return;
+    }
+
+    if (run.phase === 'entering') {
+      this.regenTowerEnemiesOutOfCombat(dt, false);
+      return;
+    }
+
+    if (run.phase === 'clear_wait') {
+      this.regenTowerEnemiesOutOfCombat(dt, false);
+      const surfY = this.towerPagoda.getSurfaceY();
+      for (const pv of this.towerArenaParties) {
+        const brake = Math.exp(-14 * dt);
+        pv.vx *= brake;
+        pv.vz *= brake;
+        pv.swt = 0;
+        pv.jumpT = 0;
+        pv.y += (surfY - pv.y) * Math.min(1, dt * 12);
       }
-      this.towerAutoDelay -= dt;
-      if (this.towerAutoDelay <= 0) {
-        this.towerAutoDelay = 1.0;
-        this.startTowerRun(undefined, true);
+      for (const p of run.party) {
+        if (p.ko || p.hp <= 0) continue;
+        const heal = Math.min(Math.max(0, p.maxHp - p.hp), p.maxHp * 0.015 * dt);
+        p.hp += heal;
+        p.healDone += heal;
+        const v = this.world.vs[p.vsIdx];
+        if (v?.sx && heal > 0) this.addCombatHeal(v.sx, heal);
+        this.syncTowerMemberToDisciple(p);
+      }
+      run.clearWaitTimer = Math.max(0, run.clearWaitTimer - dt);
+      if (run.clearWaitTimer <= 0) {
+        run.phase = 'fighting';
+        this.setupTowerFloor(run.currentFloor + 1, true);
+        if (this.v !== 1) this.cb.sfx('unlock');
+        this.cb.onUiSync();
       }
       return;
     }
+
     if (run.phase === 'summary') {
       if (run.endReason === 'retreat') return;
-      if (this.towerManualHold) return;
+      this.regenTowerEnemiesOutOfCombat(dt, false);
+      if (run.endReason !== 'timeout' || this.towerManualHold || !this.getTowerState().autoClimb) return;
       const hasDisciple = this.world.vs.some((v) => !v.wk && v.sx);
       if (!hasDisciple) return;
       this.towerAutoDelay -= dt;
@@ -13699,7 +15214,9 @@ export class SectSystem {
       }
       return;
     }
+
     if (run.phase === 'blessing') {
+      this.regenTowerEnemiesOutOfCombat(dt, false);
       if (this.getTowerState().autoClimb && run.blessingChoices.length > 0) {
         run.autoPickTimer -= dt;
         if (run.autoPickTimer <= 0) {
@@ -13716,6 +15233,7 @@ export class SectSystem {
       }
       return;
     }
+
     if (run.phase !== 'fighting') return;
 
     run.floorElapsed += dt;
@@ -13723,8 +15241,15 @@ export class SectSystem {
       run.phase = 'summary';
       run.endReason = 'timeout';
       this.towerAutoDelay = 3.0;
-      this.clearTowerArenaVisuals();
-      this.pushTowerLog(`⏱️ หมดเวลาที่ด่าน ${run.currentFloor} · กำลังรวมทัพเข้าท้าใหม่...`, 'enemy');
+      for (const pv of this.towerArenaParties) {
+        pv.vx = 0;
+        pv.vz = 0;
+        pv.swt = 0;
+        pv.chargeHold = false;
+        const v = this.world.vs[pv.vsIdx];
+        if (v) v.atkMove = null;
+      }
+      this.pushTowerLog(`⏱️ หมดเวลาที่ด่าน ${run.currentFloor} · รอสักครู่เพื่อท้าด่านต่อ...`, 'enemy');
       this.cb.onUiSync();
       return;
     }
@@ -13743,16 +15268,15 @@ export class SectSystem {
     const cz = this.towerPagoda.position[2];
     const surfY = this.towerPagoda.getSurfaceY();
     const arenaMaxR = 2.58;
-    const isArenaVisible = this.v === 2;
+    const isArenaVisible = this.v !== 1;
 
     const aliveParty = run.party.filter((p) => !p.ko && p.hp > 0);
     const aliveEnemies = run.enemies.filter((e) => e.hp > 0);
     if (!aliveParty.length) {
       run.phase = 'summary';
       run.endReason = 'defeat';
-      this.towerAutoDelay = 3.0;
-      this.clearTowerArenaVisuals();
-      this.pushTowerLog(`💥 ทัพพ่ายแพ้ที่ด่าน ${run.currentFloor} · กำลังรวมทัพเข้าท้าใหม่...`, 'enemy');
+      this.releaseTowerSquad('heal', true);
+      this.pushTowerLog(`💥 ทัพพ่ายแพ้ที่ด่าน ${run.currentFloor} · ศิษย์กลับสำนักพักฟื้น`, 'enemy');
       this.cb.onUiSync();
       return;
     }
@@ -13772,6 +15296,8 @@ export class SectSystem {
           const actual = Math.min(Math.max(0, p.maxHp - p.hp), heal);
           p.hp += actual;
           p.healDone += actual;
+          const vP = this.world.vs[p.vsIdx];
+          if (vP?.sx && actual > 0) this.addCombatHeal(vP.sx, actual);
         }
       }
       for (const healer of aliveParty) {
@@ -13784,6 +15310,8 @@ export class SectSystem {
         const actual = Math.min(Math.max(0, lowest.maxHp - lowest.hp), rawHeal);
         lowest.hp += actual;
         healer.healDone += actual;
+        const vHealer = this.world.vs[healer.vsIdx];
+        if (vHealer?.sx && actual > 0) this.addCombatHeal(vHealer.sx, actual);
         if (actual >= 1 && isArenaVisible) {
           const pvH = this.towerArenaParties.find((x) => x.vsIdx === lowest.vsIdx);
           if (pvH) this.world.fx.flash(pvH.x, surfY + 0.45, pvH.z, 0x62f5a8, 0.4, 0.25);
@@ -13825,6 +15353,7 @@ export class SectSystem {
       const v = this.world.vs[p.vsIdx];
       const d = v?.sx;
       if (!pv || !v || !d) continue;
+      const rig = v.av2 || (v.av2 = this.mkAv(v));
 
       if (pv.hurtT > 0) pv.hurtT = Math.max(0, pv.hurtT - dt);
       if (pv.landT > 0) pv.landT = Math.max(0, pv.landT - dt);
@@ -13859,7 +15388,6 @@ export class SectSystem {
       const inComboBurst =
         pv.swt > 0 || pv.readyT > 0 || pv.chargeHold || (!!pv.ch && pv.ci > 0 && pv.ci < pv.ch.length);
 
-      // Strafe orbit & Qinggong jump triggers
       pv.strafeT -= dt;
       if (pv.strafeT <= 0) {
         pv.strafeDir = -(pv.strafeDir || 1);
@@ -13897,7 +15425,6 @@ export class SectSystem {
       let gx = targetEv.x + Math.cos(pv.flankA) * combatR;
       let gz = targetEv.z + Math.sin(pv.flankA) * combatR;
 
-      // Team formation cohesion on arena deck
       if (aliveParty.length >= 2) {
         if (p.ln === 3) {
           const anchorX = lowestPartyVis && lowestPartyVis !== pv ? lowestPartyVis.x : teamCx;
@@ -13914,7 +15441,6 @@ export class SectSystem {
         }
       }
 
-      // Evasive kite away from close enemies
       for (const evC of this.towerArenaEnemies) {
         const ed = run.enemies.find((x) => x.id === evC.id);
         if (!ed || ed.hp <= 0) continue;
@@ -13929,7 +15455,6 @@ export class SectSystem {
         }
       }
 
-      // Clamp goal inside octagonal Pagoda deck
       const gFromC = Math.hypot(gx - cx, gz - cz);
       if (gFromC > arenaMaxR) {
         gx = cx + ((gx - cx) / gFromC) * arenaMaxR;
@@ -14017,11 +15542,12 @@ export class SectSystem {
           pv.chargeDur = dur;
           pv.chargeT = Math.min(dur, pv.chargeT + dt * swiftSpdMul * affix.playerSpdMul);
           const pChg = Math.max(0, Math.min(1, pv.chargeT / Math.max(0.1, dur)));
+          v.atkMove = { name: `${spec.icon} ${spec.name}`, t: 0.35, hv: false, isCharging: true };
           pv.chargeFxCd -= dt;
           if (pv.chargeFxCd <= 0) {
             pv.chargeFxCd = pChg >= 0.72 ? 0.28 : 0.42;
             if (isArenaVisible) {
-              this.emitChargeChannelFx(d, pv.rig, pv.x, pv.y, pv.z, pChg, true);
+              this.emitChargeChannelFx(d, rig, pv.x, pv.y, pv.z, pChg, true);
             }
           }
           if (pv.chargeT >= dur) {
@@ -14054,6 +15580,7 @@ export class SectSystem {
             pv.cd = pv.swt;
             pv.comboPause = pv.swt + rnd(1.05, 1.5) * atkSpd.intervalScale;
             pv.drawn = 0;
+            v.atkMove = { name: `${spec.icon} ${spec.name}`, t: Math.max(pv.swD + 0.35, 1.0), hv: true, isCharged: true };
           }
         } else if (pv.chg >= atkSpd.chargeStacks && pv.swt <= 0 && !pv.pendingCharge && wProf.specialAttack) {
           pv.chargeHold = true;
@@ -14061,6 +15588,12 @@ export class SectSystem {
           pv.chargeDur = this.getChargeHoldDuration(d) * 0.72;
           pv.chargeFxCd = 0;
           pv.cd = 0;
+          v.atkMove = {
+            name: `${wProf.specialAttack.icon} ${wProf.specialAttack.name}`,
+            t: pv.chargeDur + 0.35,
+            hv: false,
+            isCharging: true,
+          };
         } else if (pv.comboPause > 0) {
           pv.comboPause = Math.max(0, pv.comboPause - dt * swiftSpdMul * affix.playerSpdMul);
         } else {
@@ -14104,11 +15637,19 @@ export class SectSystem {
               pv.cd = pv.swt + rnd(0.28, 0.48) * atkSpd.intervalScale;
             }
             pv.drawn = 0;
+            const moveName = activeSkill
+              ? activeSkill.name
+              : wProf.moves[id] || (LN_MOVES[d.ln] || LN_MOVES[-1])[id] || 'โจมตี';
+            v.atkMove = {
+              name: moveName,
+              t: Math.max(pv.swD + 0.25, 0.72),
+              hv: activeSkill ? activeSkill.slot === 's3' || activeSkill.slot === 'ult' : id === 2 || id === 4 || id === 5,
+              skillSlot: activeSkill?.slot,
+            };
           }
         }
       }
 
-      // Sync UI timer approximation + resolve strike at hitPeakOf
       p.atkTimer = Math.max(0, pv.comboPause || pv.cd || pv.swt);
       if (pv.swt > 0) {
         const pp = 1 - pv.swt / Math.max(0.08, pv.swD);
@@ -14139,6 +15680,7 @@ export class SectSystem {
               const actual = Math.min(Math.max(0, p.maxHp - p.hp), heal);
               p.hp += actual;
               p.healDone += actual;
+              if (actual > 0) this.addCombatHeal(d, actual);
             }
             if (utilSrc.teamHealPct) {
               let sumHeal = 0;
@@ -14147,8 +15689,10 @@ export class SectSystem {
                 const actual = Math.min(Math.max(0, ally.maxHp - ally.hp), gain);
                 ally.hp += actual;
                 sumHeal += actual;
+                this.syncTowerMemberToDisciple(ally);
               }
               p.healDone += sumHeal;
+              if (sumHeal > 0) this.addCombatHeal(d, sumHeal);
               if (sumHeal >= 1) {
                 this.pushTowerLog(`💚 ${p.name} ฟื้นฟูทีม +${Math.round(sumHeal).toLocaleString('en')}`, 'heal');
               }
@@ -14198,10 +15742,10 @@ export class SectSystem {
           const fxCol = p.ln >= 0 && LN[p.ln] ? LN[p.ln].c : 0xffdf80;
           if (isArenaVisible) {
             if (chargedSpec) {
-              this.emitChargedWeaponFx(d, pv.rig, pv.x, pv.y, pv.z, targetEv.x, surfY, targetEv.z, aimYaw, chargedSpec, true);
+              this.emitChargedWeaponFx(d, rig, pv.x, pv.y, pv.z, targetEv.x, surfY, targetEv.z, aimYaw, chargedSpec, true);
               this.cb.onShake(0.11);
             } else {
-              this.emitCombatFx(d, pv.rig, pv.x, pv.y, pv.z, targetEv.x, surfY, targetEv.z, aimYaw, pv.combo, fxCol, activeSkill, true);
+              this.emitCombatFx(d, rig, pv.x, pv.y, pv.z, targetEv.x, surfY, targetEv.z, aimYaw, pv.combo, fxCol, activeSkill, true);
               if (activeSkill?.slot === 'ult') this.cb.onShake(0.14);
             }
           }
@@ -14215,6 +15759,7 @@ export class SectSystem {
             const dmg = Math.max(1, rawBase * (ti === 0 ? 1 : aoeRatio) * bossBonus * defMit);
             const actual = Math.min(tgt.hp, dmg);
             tgt.hp = Math.max(0, tgt.hp - actual);
+            tgt.lastCombatT = this.frTime;
             totalDealt += actual;
 
             const ev = this.towerArenaEnemies.find((x) => x.id === tgt.id);
@@ -14266,6 +15811,7 @@ export class SectSystem {
             }
           }
           p.dmgDealt += totalDealt;
+          this.addCombatDmg(d, totalDealt);
 
           if (activeSkill) {
             this.pushTowerLog(
@@ -14280,14 +15826,30 @@ export class SectSystem {
           }
         }
       }
+
+      // Keep real v.av2 & v fields synced for overhead bars, follow HUD, and Combat table
+      rig.chg = pv.chg;
+      rig.chargeHold = pv.chargeHold;
+      rig.chargeT = pv.chargeT;
+      rig.chargeDur = pv.chargeDur;
+      rig.pendingCharge = pv.pendingCharge;
+      rig.pendingSkill = pv.pendingSkill;
+      rig.swt = pv.swt;
+      rig.swD = pv.swD;
+      rig.cd = pv.cd;
+      rig.readyT = pv.readyT;
+      rig.comboPause = pv.comboPause;
+      rig.combo = pv.combo;
+      this.syncTowerMemberToDisciple(p);
     }
 
-    // Real-time enemy chase & attacks
+    // Real-time enemy chase, out-of-combat HP regen & attacks
     const postAliveEnemies = run.enemies.filter((e) => e.hp > 0);
     if (!postAliveEnemies.length) {
       this.handleTowerFloorClear();
       return;
     }
+    this.regenTowerEnemiesOutOfCombat(dt, true);
 
     for (const e of postAliveEnemies) {
       const ev = this.towerArenaEnemies.find((x) => x.id === e.id);
@@ -14299,7 +15861,6 @@ export class SectSystem {
       const pool = run.party.filter((p) => !p.ko && p.hp > 0);
       if (!pool.length) break;
 
-      // Enemies steer toward nearest tank or nearest ally in real time
       let chaseTarget = pool[0];
       let bestScore = Infinity;
       for (const cand of pool) {
@@ -14350,6 +15911,7 @@ export class SectSystem {
         continue;
       }
       e.atkTimer = e.atkInterval;
+      e.lastCombatT = this.frTime;
 
       const sweepCount = e.isBoss && run.currentFloor % 10 === 0 ? 2 : 1;
       for (let hitIdx = 0; hitIdx < sweepCount; hitIdx++) {
@@ -14373,6 +15935,10 @@ export class SectSystem {
         const actual = Math.min(chosen.hp, dmg);
         chosen.hp = Math.max(0, chosen.hp - actual);
         chosen.takenDmg += actual;
+        const vChosen = this.world.vs[chosen.vsIdx];
+        if (vChosen?.sx) this.addCombatTaken(vChosen.sx, actual);
+        this.syncTowerMemberToDisciple(chosen);
+
         if (affix.enemyLifestealPct > 0) {
           e.hp = Math.min(e.maxHp, e.hp + actual * affix.enemyLifestealPct);
         }
@@ -14394,6 +15960,7 @@ export class SectSystem {
 
         if (chosen.hp <= 0) {
           chosen.ko = true;
+          this.syncTowerMemberToDisciple(chosen);
           this.pushTowerLog(`💥 ${chosen.name} พ่ายในด่าน ${run.currentFloor}!`, 'enemy');
         }
       }
@@ -14402,9 +15969,8 @@ export class SectSystem {
     if (run.party.every((p) => p.ko || p.hp <= 0)) {
       run.phase = 'summary';
       run.endReason = 'defeat';
-      this.towerAutoDelay = 3.0;
-      this.clearTowerArenaVisuals();
-      this.pushTowerLog(`💥 ทัพพ่ายแพ้ที่ด่าน ${run.currentFloor} · กำลังรวมทัพเข้าท้าใหม่...`, 'enemy');
+      this.releaseTowerSquad('heal', true);
+      this.pushTowerLog(`💥 ทัพพ่ายแพ้ที่ด่าน ${run.currentFloor} · ศิษย์กลับสำนักพักฟื้น`, 'enemy');
       this.cb.onUiSync();
     }
   }

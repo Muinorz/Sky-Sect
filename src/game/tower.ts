@@ -92,6 +92,8 @@ export interface TowerPartyMember {
 export interface TowerEnemyRuntime extends TowerEnemySpec {
   hp: number;
   atkTimer: number;
+  lastCombatT?: number;
+  regenFxT?: number;
 }
 
 export interface TowerCombatLogEntry {
@@ -108,11 +110,12 @@ export interface TowerRunLoot {
 }
 
 export interface TowerRunState {
-  phase: 'idle' | 'fighting' | 'blessing' | 'summary';
+  phase: 'idle' | 'entering' | 'fighting' | 'clear_wait' | 'blessing' | 'summary';
   startFloor: number;
   currentFloor: number;
   floorElapsed: number;
   floorDuration: number;
+  clearWaitTimer: number;
   floorsClearedInRun: number;
   newRecordsInRun: number;
   healTickAcc: number;

@@ -301,7 +301,10 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
             </>
           )}
 
-          {(run.phase === 'fighting' || run.phase === 'blessing') && (
+          {(run.phase === 'entering' ||
+            run.phase === 'fighting' ||
+            run.phase === 'clear_wait' ||
+            run.phase === 'blessing') && (
             <>
               {/* Live Battle Header */}
               <div className="cardSection towerBattleTop">
@@ -324,13 +327,27 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
                   </div>
                   <div className="towerTimerBox">
                     <span>{run.affix.icon} {run.affix.name}</span>
-                    <b>⏱ {timeLeft.toFixed(1)} วิ</b>
+                    <b>
+                      {run.phase === 'entering'
+                        ? '🌀 รวมพลเข้าลาน'
+                        : run.phase === 'clear_wait'
+                        ? `🧘 พัก ${run.clearWaitTimer.toFixed(1)} วิ`
+                        : `⏱ ${timeLeft.toFixed(1)} วิ`}
+                    </b>
                   </div>
                 </div>
                 <div className="towerTimerTrack">
                   <div
-                    className={`towerTimerFill${timeLeft <= 7 ? ' isLow' : ''}`}
-                    style={{ width: `${timePct}%` }}
+                    className={`towerTimerFill${run.phase === 'fighting' && timeLeft <= 7 ? ' isLow' : ''}`}
+                    style={{
+                      width: `${
+                        run.phase === 'entering'
+                          ? 100
+                          : run.phase === 'clear_wait'
+                          ? Math.max(0, Math.min(100, (run.clearWaitTimer / 3) * 100))
+                          : timePct
+                      }%`,
+                    }}
                   />
                 </div>
 
@@ -489,6 +506,7 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
                 พิชิตได้ <b>{run.floorsClearedInRun}</b> ด่านในรอบนี้
                 {run.newRecordsInRun > 0 ? ` · สร้างสถิติใหม่ +${run.newRecordsInRun} ด่าน!` : ''} ·
                 สถิติสูงสุด <b>ด่าน {tw.bestFloor}</b>
+                {run.endReason === 'defeat' ? ' · ศิษย์กลับสำนักเพื่อพักฟื้น' : ''}
               </p>
 
               <div className="towerLootSummaryGrid">
@@ -559,7 +577,10 @@ export function TowerModal({ engine, onClose, onRefresh }: TowerModalProps) {
             </>
           )}
 
-          {(run.phase === 'fighting' || run.phase === 'blessing') && (
+          {(run.phase === 'entering' ||
+            run.phase === 'fighting' ||
+            run.phase === 'clear_wait' ||
+            run.phase === 'blessing') && (
             <>
               <button
                 type="button"

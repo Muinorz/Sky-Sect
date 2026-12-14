@@ -147,7 +147,7 @@ export interface HudSnapshot {
   towerBestFloor: number;
   towerActive: boolean;
   towerCurrentFloor: number;
-  towerPhase: 'idle' | 'fighting' | 'blessing' | 'summary';
+  towerPhase: 'idle' | 'entering' | 'fighting' | 'clear_wait' | 'blessing' | 'summary';
   towerEndReason?: 'defeat' | 'timeout' | 'retreat';
   towerAutoClimb: boolean;
   lineageCeremonies: LineageCeremonySnapshot[];
@@ -161,7 +161,7 @@ export interface CombatHudRow {
   lv: number;
   cp: number;
   ln: number;
-  st: 'home' | 'heal' | 'raid';
+  st: 'home' | 'heal' | 'raid' | 'tower';
   ko: boolean;
   isl: number;
   islandLabel: string;
@@ -859,12 +859,9 @@ export class SkySectEngine {
   private isPointInActiveZone(x: number, z: number): boolean {
     const v = this.sect?.v ?? 0;
     if (v === 1) return z <= -10.5;
-    if (v === 2) {
-      const tp = this.sect?.towerPagoda?.position;
-      if (!tp) return false;
-      return Math.abs(x - tp[0]) <= 6.2 && Math.abs(z - tp[2]) <= 6.2;
-    }
-    return x < 9.5 && z > -11.5;
+    const tp = this.sect?.towerPagoda?.position;
+    const maxX = tp ? tp[0] + 7.5 : 22.5;
+    return x <= maxX && z > -11.5;
   }
 
   private clearZoneOverlays(): void {
@@ -892,14 +889,9 @@ export class SkySectEngine {
       this.panZT = Math.max(minZ, Math.min(-12.5, this.panZT));
       return;
     }
-    if (v === 2) {
-      const tp = this.sect?.towerPagoda?.position ?? [13.8, 0.9, -5.8];
-      this.panXT = Math.max(tp[0] - 5.2, Math.min(tp[0] + 5.2, this.panXT));
-      this.panZT = Math.max(tp[2] - 5.2, Math.min(tp[2] + 5.2, this.panZT));
-      return;
-    }
-    // Keep Sect-view panning tightly bounded to the Sect Island so other islands stay out of view
-    this.panXT = Math.max(-10.5, Math.min(10.5, this.panXT));
+    // Sect Island (left) and Eternal Island (right) sit side by side — pan freely across both
+    const tp = this.sect?.towerPagoda?.position ?? [14.8, 0.55, -2.6];
+    this.panXT = Math.max(-10.5, Math.min(tp[0] + 6.0, this.panXT));
     this.panZT = Math.max(-10.5, Math.min(10.5, this.panZT));
   }
 
@@ -1376,9 +1368,11 @@ export class SkySectEngine {
 
     for (let i = 0; i < this.world.vs.length; i++) {
       const v = this.world.vs[i];
-      const onSectVis = (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid')) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
-      const onRaidVis = !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
-      if (!onSectVis && !onRaidVis) continue;
+      const onTowerJumpVis = !!(v.hold && v.towerJumpRet) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+      const onSectVis = !onTowerJumpVis && (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid') || !!v.towerOnSect) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+      const onRaidVis = !onTowerJumpVis && !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
+      const onTowerVis = !onTowerJumpVis && !!(v.hold && !v.towerOnSect && v.sx?.st === 'tower');
+      if (!onTowerJumpVis && !onSectVis && !onRaidVis && !onTowerVis) continue;
       const actor: SelectedActor = { kind: 'disciple', vsIdx: i };
       if (v.av2?.grp.visible) regActor(v.av2.grp, actor);
       else if (v.av2?.lod?.visible) regActor(v.av2.lod, actor);
@@ -1438,9 +1432,11 @@ export class SkySectEngine {
 
       for (let i = 0; i < this.world.vs.length; i++) {
         const v = this.world.vs[i];
-        const onSectVis = (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid')) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
-        const onRaidVis = !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
-        if (!onSectVis && !onRaidVis) continue;
+        const onTowerJumpVis = !!(v.hold && v.towerJumpRet) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+        const onSectVis = !onTowerJumpVis && (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid') || !!v.towerOnSect) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+        const onRaidVis = !onTowerJumpVis && !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
+        const onTowerVis = !onTowerJumpVis && !!(v.hold && !v.towerOnSect && v.sx?.st === 'tower');
+        if (!onTowerJumpVis && !onSectVis && !onRaidVis && !onTowerVis) continue;
         const p = getVisPos(v);
         this._proj.set(p.x, p.y + 0.04, p.z).project(this.cam);
         this._proj2.set(p.x, p.y + 1.02, p.z).project(this.cam);
@@ -2081,6 +2077,7 @@ export class SkySectEngine {
     this.sect.v = 1;
     this.sect.vi = vi;
     if (prevV !== 1) this.clearZoneOverlays();
+    this.sect.onViewChanged(1);
     this.panXT = z.p[0];
     this.panZT = z.p[2];
     this.clampPan();
@@ -2101,7 +2098,8 @@ export class SkySectEngine {
     } else {
       const prevV = this.sect.v;
       this.sect.v = 0;
-      if (prevV !== 0) this.clearZoneOverlays();
+      if (prevV === 1) this.clearZoneOverlays();
+      this.sect.onViewChanged(0);
       this.panXT = 0;
       this.panZT = 0;
       this.uzT = Math.min(this.uzT, 1.15);
@@ -2242,12 +2240,13 @@ export class SkySectEngine {
     const prevV = this.sect.v;
     this.followedActor = null;
     this.sect.v = 2;
-    if (prevV !== 2) this.clearZoneOverlays();
+    if (prevV === 1) this.clearZoneOverlays();
+    this.sect.onViewChanged(2);
     this.panXT = tp[0];
     this.panZT = tp[2];
-    this.uzT = 0.66;
+    this.uzT = 0.72;
     this.clampPan();
-    this.world.setSectVisible(false);
+    this.world.setSectVisible(true);
     this.audio.sfx('ui');
     this.emitHud();
   }
@@ -2258,7 +2257,8 @@ export class SkySectEngine {
     const prevV = this.sect.v;
     this.followedActor = null;
     this.sect.v = 0;
-    if (prevV !== 0) this.clearZoneOverlays();
+    if (prevV === 1) this.clearZoneOverlays();
+    this.sect.onViewChanged(0);
     this.panXT = spots.center.x;
     this.panZT = spots.center.z;
     this.uzT = 0.54;
@@ -2332,6 +2332,16 @@ export class SkySectEngine {
   }
 
   private getActorStableGroundY(pos: THREE.Vector3): number {
+    if (this.sect.v !== 1 && this.sect.towerPagoda) {
+      const tp = this.sect.towerPagoda.position;
+      const dArena = Math.hypot(pos.x - tp[0], pos.z - tp[2]);
+      const surfY = this.sect.towerPagoda.getSurfaceY();
+      if (dArena <= 4.2) return surfY;
+      if (dArena <= 7.8) {
+        const t = Math.max(0, Math.min(1, 1 - (dArena - 4.2) / 3.6));
+        return t * surfY;
+      }
+    }
     if (pos.z > -9.5) return 0;
     let nearIslY = 0.4;
     let nearIslD = 14;
@@ -2350,21 +2360,37 @@ export class SkySectEngine {
     this.followedActor = actor;
     if (actor) {
       const prevV = this.sect.v;
+      let actorV: (typeof this.world.vs)[number] | null = null;
       if (actor.kind === 'disciple') {
-        const v = this.world.vs[actor.vsIdx];
-        if (v && !v.wk) {
-          this.sect.ensureDiscipleInitialized(v, actor.vsIdx);
-          if (v.sx?.st === 'raid' && v.sx.isl >= 0) {
-            this.sect.vi = v.sx.isl;
+        actorV = this.world.vs[actor.vsIdx] ?? null;
+        if (actorV && !actorV.wk) {
+          this.sect.ensureDiscipleInitialized(actorV, actor.vsIdx);
+          if (actorV.sx?.st === 'raid' && actorV.sx.isl >= 0) {
+            this.sect.vi = actorV.sx.isl;
           }
         }
       }
       const pos = this.getActorWorldPos(actor);
       if (pos) {
-        const nextV: 0 | 1 = actor.kind === 'master' ? 0 : pos.z <= -13 ? 1 : 0;
+        let nextV: 0 | 1 | 2 = 0;
+        const tp = this.sect.towerPagoda?.position;
+        if (actor.kind !== 'master') {
+          if (actorV?.towerJumpRet) {
+            const dArena = tp ? Math.hypot(pos.x - tp[0], pos.z - tp[2]) : 99;
+            nextV = dArena <= 6.2 ? 2 : 0;
+          } else if (actorV?.sx?.st === 'tower' && actorV.hold && !actorV.towerOnSect) {
+            nextV = 2;
+          } else if (actorV?.sx?.st === 'tower' && actorV.towerOnSect) {
+            const dArena = tp ? Math.hypot(pos.x - tp[0], pos.z - tp[2]) : 99;
+            nextV = dArena <= 6.2 ? 2 : 0;
+          } else {
+            nextV = pos.z <= -13 ? 1 : 0;
+          }
+        }
         this.sect.v = nextV;
-        if (prevV !== nextV) this.clearZoneOverlays();
-        this.world.setSectVisible(nextV === 0);
+        if ((prevV === 1) !== (nextV === 1)) this.clearZoneOverlays();
+        this.sect.onViewChanged(nextV);
+        this.world.setSectVisible(nextV !== 1);
         this.panXT = pos.x;
         this.panZT = pos.z;
         this.clampPan();
@@ -2795,9 +2821,19 @@ export class SkySectEngine {
     if (this.run && this.followedActor) {
       const fpos = this.getActorWorldPos(this.followedActor);
       if (fpos) {
+        const prevFollowV = this.sect.v;
+        const tp = this.sect.towerPagoda?.position;
         if (this.followedActor.kind === 'disciple') {
           const fv = this.world.vs[this.followedActor.vsIdx];
-          if (fv?.raidWarp) {
+          if (fv?.towerJumpRet) {
+            const dArena = tp ? Math.hypot(fpos.x - tp[0], fpos.z - tp[2]) : 99;
+            this.sect.v = dArena <= 6.2 ? 2 : 0;
+          } else if (fv?.sx?.st === 'tower' && fv.hold && !fv.towerOnSect) {
+            this.sect.v = 2;
+          } else if (fv?.sx?.st === 'tower' && fv.towerOnSect) {
+            const dArena = tp ? Math.hypot(fpos.x - tp[0], fpos.z - tp[2]) : 99;
+            this.sect.v = dArena <= 6.2 ? 2 : 0;
+          } else if (fv?.raidWarp) {
             this.sect.v = 0;
           } else if (fv?.riftExit) {
             if (fv.riftExit.destSt === 'raid') {
@@ -2818,6 +2854,13 @@ export class SkySectEngine {
         } else {
           this.sect.v = 0;
         }
+        if (prevFollowV !== this.sect.v) {
+          if ((prevFollowV === 1) !== (this.sect.v === 1)) {
+            this.clearZoneOverlays();
+          }
+          this.world.setSectVisible(this.sect.v !== 1);
+          this.emitHud();
+        }
         if (Math.hypot(fpos.x - this.panXT, fpos.z - this.panZT) > 0.045) {
           this.panXT = fpos.x;
           this.panZT = fpos.z;
@@ -2835,6 +2878,21 @@ export class SkySectEngine {
     this.panX += (this.panXT - this.panX) * panK;
     this.panZ += (this.panZT - this.panZ) * panK;
 
+    if (this.run && !this.followedActor && this.sect.v !== 1 && this.sect.towerPagoda) {
+      const tp = this.sect.towerPagoda.position;
+      const dArena = Math.hypot(this.panX - tp[0], this.panZ - tp[2]);
+      const dArenaTarget = Math.hypot(this.panXT - tp[0], this.panZT - tp[2]);
+      if (this.sect.v === 0 && dArena <= 5.4 && dArenaTarget <= 6.0) {
+        this.sect.v = 2;
+        this.sect.onViewChanged(2);
+        this.emitHud();
+      } else if (this.sect.v === 2 && dArena >= 7.2 && dArenaTarget >= 6.8) {
+        this.sect.v = 0;
+        this.sect.onViewChanged(0);
+        this.emitHud();
+      }
+    }
+
     const sp = this.run ? this.spHeight || 72 : 0;
     const sh = ((sp / (window.innerHeight || 720)) * this.cam.top) / 0.62;
     this.shS += (sh - this.shS) * (1 - Math.exp(-raw * 10));
@@ -2849,7 +2907,11 @@ export class SkySectEngine {
       }
     }
     const islBlend = this.sect.v === 1 ? Math.max(0, Math.min(1, (-11.5 - this.panZ) / 6)) : 0;
-    const arenaElev = this.sect.v === 2 ? this.sect.towerPagoda.position[1] + 0.35 : 0;
+    const tpPos = this.sect.towerPagoda?.position;
+    const dArenaCam = tpPos ? Math.hypot(this.panX - tpPos[0], this.panZ - tpPos[2]) : 99;
+    const arenaBlend =
+      this.sect.v !== 1 && tpPos ? Math.max(0, Math.min(1, 1 - (dArenaCam - 3.6) / 5.0)) : 0;
+    const arenaElev = tpPos ? arenaBlend * (tpPos[1] + 0.35) : 0;
     const bx = this.panX;
     const by = followY !== null ? followY + 0.6 : 0.6 + islBlend * nearIslY + arenaElev;
     const bz = this.panZ;
@@ -3010,7 +3072,7 @@ export class SkySectEngine {
       }
     }
 
-    this.world.setSectVisible(this.run ? this.sect.v === 0 : true);
+    this.world.setSectVisible(this.run ? this.sect.v !== 1 : true);
     this.sect.frStep(raw);
     if (!this.contextLost && !this.renderer.getContext().isContextLost()) {
       this.renderer.render(this.scene, this.cam);
@@ -3542,9 +3604,11 @@ export class SkySectEngine {
       }
       for (let i = 0; i < this.world.vs.length; i++) {
         const v = this.world.vs[i];
-        const onSectVis = (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid')) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
-        const onRaidVis = !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
-        if (!onSectVis && !onRaidVis) continue;
+        const onTowerJumpVis = !!(v.hold && v.towerJumpRet) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+        const onSectVis = !onTowerJumpVis && (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid') || !!v.towerOnSect) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+        const onRaidVis = !onTowerJumpVis && !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
+        const onTowerVis = !onTowerJumpVis && !!(v.hold && !v.towerOnSect && v.sx?.st === 'tower');
+        if (!onTowerJumpVis && !onSectVis && !onRaidVis && !onTowerVis) continue;
         const p = v.av2?.grp.visible ? v.av2.grp.position : v.av2?.lod?.visible ? v.av2.lod.position : v.m.position;
         this._proj.set(p.x, p.y + 0.04, p.z).project(this.cam);
         this._proj2.set(p.x, p.y + 1.05, p.z).project(this.cam);
@@ -3581,7 +3645,7 @@ export class SkySectEngine {
     this.lastLabelHits.length = 0;
 
     // Reserve screen rects for Hall Banner & Selected Building Popup before placing labels
-    let showHall = this.run && this.sect.v === 0 && this.sect.hall.visible && this.selectedBuilding?.key !== 'hall' && this.labelMode !== 'off' && zoomR < 1.56;
+    let showHall = this.run && this.sect.v !== 1 && this.sect.hall.visible && this.selectedBuilding?.key !== 'hall' && this.labelMode !== 'off' && zoomR < 1.56;
     if (showHall) {
       this._proj.set(this.world.BX, 1.66, this.world.BZ).project(this.cam);
       const sx = (this._proj.x + 1) * 0.5 * vw;
@@ -3668,9 +3732,7 @@ export class SkySectEngine {
       const sbMatchesZone =
         sb.bossZoneIdx != null || sb.minionInfo != null
           ? this.sect.v === 1
-          : sb.key === 'endless_tower'
-          ? this.sect.v === 2
-          : this.sect.v === 0;
+          : this.sect.v !== 1;
       if (this.selectedBuilding && sbMatchesZone) {
         this._proj.set(sb.x, sb.y, sb.z).project(this.cam);
         const sx = (this._proj.x + 1) * 0.5 * vw;
@@ -3704,7 +3766,7 @@ export class SkySectEngine {
     }
 
     // Active 3D construction progress badge above scaffold on Sect Island
-    const activeBuild = this.run && this.sect.v === 0 && this.labelMode !== 'off' && zoomR < 1.52 ? this.world.getActiveBuildProgress() : null;
+    const activeBuild = this.run && this.sect.v !== 1 && this.labelMode !== 'off' && zoomR < 1.52 ? this.world.getActiveBuildProgress() : null;
     let showBuildJob = false;
     if (activeBuild) {
       this._proj.set(activeBuild.x, 1.14, activeBuild.z).project(this.cam);
@@ -3818,7 +3880,7 @@ export class SkySectEngine {
       };
 
       // 1. Collect Elder Master label candidate on Sect Island (no power/CP shown)
-      if (this.sect.v === 0 && this.sect.MA.grp.visible) {
+      if (this.sect.v !== 1 && this.sect.MA.grp.visible) {
         const isHovered = hoveredKey === 'master';
         if (isHovered || showActorLabels) {
           const mp = this.sect.MA.grp.position;
@@ -3857,19 +3919,21 @@ export class SkySectEngine {
         }
       }
 
-      // 2. Collect Raid Island Disciples (v===1) OR Sect Island Disciples (v===0) only
-      const vs = this.sect.v === 2 ? [] : this.world.vs;
+      // 2. Collect Sect (v!==1), Raid Island (v===1), and Eternal Arena (v!==1) Disciples
+      const vs = this.world.vs;
       for (let i = 0; i < vs.length; i++) {
         const v = vs[i];
-        const onSect = this.sect.v === 0 && (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid')) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+        const onTowerJump = this.sect.v !== 1 && !!(v.hold && v.towerJumpRet) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
+        const onSect = this.sect.v !== 1 && !onTowerJump && (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid') || !!v.towerOnSect) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
         const onRaid = this.sect.v === 1 && !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
-        if (!onSect && !onRaid) continue;
+        const onTower = this.sect.v !== 1 && !onTowerJump && !!(v.hold && !v.towerOnSect && v.sx?.st === 'tower');
+        if (!onTowerJump && !onSect && !onRaid && !onTower) continue;
         const p = v.av2?.grp.visible ? v.av2.grp.position : v.av2?.lod?.visible ? v.av2.lod.position : v.m.position;
         const actorKey = `v_${i}`;
         const isHovered = hoveredKey === actorKey;
         const isFollowed = followedKey === actorKey;
 
-        if (onRaid && v.sx) {
+        if ((onRaid || onTower || onTowerJump) && v.sx) {
           if (!showActorLabels && !isHovered && !isFollowed) continue;
           const d = v.sx;
           const hpMax = this.sect.maxHpOf(d);
@@ -4131,13 +4195,17 @@ export class SkySectEngine {
         }
       }
 
-      // 3b. Eternal Island ruined square-arena live fighters (ONLY when viewing Eternal Arena v===2)
+      // 3b. Eternal Island ruined square-arena enemies (visible alongside Sect Island when v!==1)
       const twRun = this.sect.towerRun;
       if (
-        this.sect.v === 2 &&
+        this.sect.v !== 1 &&
         mode !== 'off' &&
         zoomR <= 1.35 &&
-        (twRun.phase === 'fighting' || twRun.phase === 'blessing')
+        (twRun.phase === 'entering' ||
+          twRun.phase === 'fighting' ||
+          twRun.phase === 'clear_wait' ||
+          twRun.phase === 'blessing' ||
+          (twRun.phase === 'summary' && twRun.endReason !== 'retreat'))
       ) {
         const arenaSurfY = this.sect.towerPagoda.getSurfaceY();
         const arenaMobScale = Math.max(0.74, lblScale);
@@ -4178,50 +4246,6 @@ export class SkySectEngine {
             const hh = (ev.isBoss ? 32 : 20) * arenaMobScale;
             placedRects.push({ x1: esx - hw, y1: esy - hh, x2: esx + hw, y2: esy + 3 });
           }
-        }
-
-        for (const pv of this.sect.towerArenaParties) {
-          if (!pv.rig.grp.visible) continue;
-          let pm: (typeof twRun.party)[number] | undefined;
-          for (let pi = 0; pi < twRun.party.length; pi++) {
-            if (twRun.party[pi].vsIdx === pv.vsIdx) {
-              pm = twRun.party[pi];
-              break;
-            }
-          }
-          if (!pm) continue;
-          this._proj.set(pv.x, arenaSurfY + 0.68, pv.z).project(this.cam);
-          const psx = (this._proj.x + 1) * 0.5 * vw;
-          const psy = (1 - this._proj.y) * 0.5 * vh;
-          if (!this.isInCameraView(psx, psy, vw, vh)) continue;
-          sectCandidates.push({
-            actor: { kind: 'disciple', vsIdx: pm.vsIdx },
-            actorKey: `twp_${pm.vsIdx}`,
-            sx: psx,
-            sy: psy,
-            lvText: '',
-            cpText: `⚡${this.fmtCompactNum(pm.cp)}`,
-            icon: pm.icon,
-            name: pm.name,
-            activity: pm.ko ? 'หมดสติ' : 'ศึกเกาะนิรันดร์',
-            popKey: '',
-            color: pm.color,
-            isMaster: false,
-            isAtk: !pm.ko,
-            mustShow: true,
-            allowAutoPop: false,
-            hpCur: Math.max(0, pm.hp),
-            hpMax: Math.max(1, pm.maxHp),
-            showHpNum: false,
-            hpLvNum: String(pm.lv),
-            chargeCur: pm.chargeCur,
-            chargeMax: pm.chargeMax,
-            chargePct: pm.chargeMax > 0 ? pm.chargeCur / pm.chargeMax : 0,
-            prio: 5,
-            centerDist: Math.hypot(psx - vw * 0.5, psy - vh * 0.5),
-            isHovered: false,
-            isFollowed: false,
-          });
         }
       }
 
@@ -4670,7 +4694,7 @@ export class SkySectEngine {
             const atkSpd = getDiscipleAttackSpeed(d);
             const wProf = getWeaponCombatProfile(d);
             const chargeMax = atkSpd.chargeStacks;
-            const srcTiming = d.st === 'raid' ? v.av2 : v.tr;
+            const srcTiming = !v.towerJumpRet && (d.st === 'raid' || (d.st === 'tower' && !v.towerOnSect)) ? v.av2 : v.tr;
             const chargeCur = Math.max(
               0,
               Math.min(chargeMax, srcTiming?.chg || 0)
@@ -4798,6 +4822,11 @@ export class SkySectEngine {
           const zName = this.sect.IS[d.isl]?.n || `เกาะ ${d.isl + 1}`;
           islandLabel = isKo ? `ก.${d.isl + 1} 🤕` : `เกาะ ${d.isl + 1}`;
           islandTitle = `เกาะ ${d.isl + 1}: ${zName}${isKo ? ' (บาดเจ็บหนัก)' : ''}`;
+        } else if (d.st === 'tower') {
+          islandLabel = v.towerOnSect ? '🌀 รวมพล' : isKo ? 'นิรันดร์ 🤕' : '🏝️ นิรันดร์';
+          islandTitle = v.towerOnSect
+            ? 'กำลังรวมกลุ่มเข้าสู่เกาะนิรันดร์'
+            : `กำลังสู้ศึกบนเกาะนิรันดร์${isKo ? ' (หมดสติ)' : ''}`;
         } else if (d.st === 'heal') {
           islandLabel = '🏥 หมอ';
           islandTitle = 'พักฟื้นที่เรือนหมอ';
@@ -4827,8 +4856,8 @@ export class SkySectEngine {
         });
       }
       combatRows.sort((a, b) => {
-        const aRaid = a.st === 'raid' ? 0 : 1;
-        const bRaid = b.st === 'raid' ? 0 : 1;
+        const aRaid = a.st === 'raid' || a.st === 'tower' ? 0 : 1;
+        const bRaid = b.st === 'raid' || b.st === 'tower' ? 0 : 1;
         if (aRaid !== bRaid) return aRaid - bRaid;
         if (b.dmg !== a.dmg) return b.dmg - a.dmg;
         return a.vsIdx - b.vsIdx;
@@ -4881,7 +4910,10 @@ export class SkySectEngine {
       combatRows,
       towerBestFloor: this.sect.getTowerState().bestFloor,
       towerActive:
-        this.sect.towerRun.phase === 'fighting' || this.sect.towerRun.phase === 'blessing',
+        this.sect.towerRun.phase === 'entering' ||
+        this.sect.towerRun.phase === 'fighting' ||
+        this.sect.towerRun.phase === 'clear_wait' ||
+        this.sect.towerRun.phase === 'blessing',
       towerCurrentFloor: this.sect.towerRun.currentFloor,
       towerPhase: this.sect.towerRun.phase,
       towerEndReason: this.sect.towerRun.endReason,
