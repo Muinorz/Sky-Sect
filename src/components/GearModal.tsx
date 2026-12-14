@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { LN } from '../game/constants';
-import { FORGE_ELEMENTS, FORGE_ELEMENT_MAP } from '../game/gear';
 import type { SkySectEngine } from '../game/engine';
+import { QUEST_TICKET_SUMMARY } from '../game/sectLevel';
 import {
   CHAR_SKIN_CATALOG,
   SKIN_GACHA_COSTS,
@@ -22,7 +22,7 @@ import {
   getWeaponSkinDef,
   type SkinBonusRates,
 } from '../game/skins';
-import type { ForgeElement, SkinPullResultItem } from '../types/game';
+import type { SkinPullResultItem } from '../types/game';
 import { HeroPreviewCenter, SkinArtwork, useTurntableDrag } from './SectArtwork';
 
 export type SkinModalTab = 'gallery' | 'gacha';
@@ -33,13 +33,12 @@ interface SkinWorkspaceProps {
   initialFocusLn?: number | null;
   initialFocusKey?: string | null;
   onSwitchMode: (mode: 'skins' | 'gacha', focusLn?: number | null) => void;
+  onOpenQuests?: () => void;
   onClose: () => void;
   onRefresh: () => void;
 }
 
 type SkinPullMode = 'ticket1' | 'ticket10';
-
-const LINEAGE_FORGE_ELEMENT: ForgeElement[] = ['metal', 'earth', 'fire', 'wind', 'water', 'earth'];
 
 const SKIN_BONUS_ICON_META: {
   key: keyof SkinBonusRates;
@@ -56,20 +55,17 @@ const SKIN_BONUS_ICON_META: {
 ];
 
 function SkinCauldronSvg({
-  element,
   forgePhase,
   forgeMode,
   pityReady,
 }: {
-  element: ForgeElement;
   forgePhase: 'idle' | 'channel' | 'burst';
   forgeMode: SkinPullMode | null;
   pityReady: boolean;
 }) {
-  const el = FORGE_ELEMENT_MAP[element] ?? FORGE_ELEMENTS[0];
   const isTenPull = forgeMode === 'ticket10';
-  const flamePrimary = pityReady ? '#ffe27a' : isTenPull ? '#ffcb5c' : el.primary;
-  const flameCore = pityReady ? '#fffbe0' : isTenPull ? '#fff4cc' : el.core;
+  const flamePrimary = pityReady ? '#ffe57f' : isTenPull ? '#ffd058' : '#e8b84b';
+  const flameCore = pityReady ? '#fffce0' : isTenPull ? '#fff5cc' : '#fff0b8';
   const isForging = forgePhase !== 'idle';
 
   const orbCoords = [
@@ -90,10 +86,10 @@ function SkinCauldronSvg({
           '--el-primary': flamePrimary,
           '--el-core': flameCore,
           '--el-glow': pityReady
-            ? 'rgba(255, 222, 108, 0.62)'
+            ? 'rgba(255, 224, 112, 0.64)'
             : isTenPull
             ? 'rgba(255, 206, 94, 0.52)'
-            : el.glow,
+            : 'rgba(232, 184, 75, 0.42)',
         } as CSSProperties
       }
       aria-hidden="true"
@@ -275,6 +271,7 @@ export function SkinWorkspace({
   initialFocusLn = null,
   initialFocusKey = null,
   onSwitchMode,
+  onOpenQuests,
   onClose,
   onRefresh,
 }: SkinWorkspaceProps) {
@@ -387,8 +384,6 @@ export function SkinWorkspace({
   const pityLeft = Math.max(1, SKIN_PITY_MAX - skins.pity);
   const pityReady = pityLeft <= 1;
   const pityPct = Math.min(100, Math.round((skins.pity / SKIN_PITY_MAX) * 100));
-  const displayEl: ForgeElement = LINEAGE_FORGE_ELEMENT[previewLn] ?? 'metal';
-  const activeEl = FORGE_ELEMENT_MAP[displayEl] ?? FORGE_ELEMENTS[0];
 
   const isSkinEquipped = (kind: 'char' | 'weapon', ln: number, id: string) =>
     kind === 'char'
@@ -877,89 +872,205 @@ export function SkinWorkspace({
       ) : (
         <>
           <div className="cardBody forgeBody">
+            <div className="skinSubModeBar" role="tablist" aria-label="มุมมองหน้าอัญเชิญสกิน">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!showRates}
+                className={!showRates ? 'on' : ''}
+                onClick={() => setShowRates(false)}
+              >
+                ✨ แท่นอัญเชิญ
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={showRates}
+                className={showRates ? 'on' : ''}
+                onClick={() => setShowRates(true)}
+              >
+                📊 เรต &amp; แหล่งตั๋ว
+              </button>
+            </div>
+
             {!showRates ? (
-              <div className="forgeSimpleWrap">
-                <div
-                  className={`forgeBanner${
-                    forgePhase === 'channel'
-                      ? ' isChannel'
-                      : forgePhase === 'burst'
-                      ? ' isBurst'
-                      : ''
-                  }`}
-                  onClick={isPulling ? skipPullAnim : undefined}
-                  title={isPulling ? 'แตะเพื่อข้ามแอนิเมชั่นอัญเชิญ' : undefined}
-                >
-                  <SkinCauldronSvg
-                    element={displayEl}
-                    forgePhase={forgePhase}
-                    forgeMode={forgeMode}
-                    pityReady={pityReady}
-                  />
+              (() => {
+                const immortalPool = allGalleryEntries.filter((e) => e.rarity === 3);
+                const featuredPicks: typeof allGalleryEntries = [];
+                const seenLn = new Set<number>();
+                for (const item of [
+                  ...immortalPool.filter((e) => !e.unlocked),
+                  ...immortalPool,
+                ]) {
+                  if (featuredPicks.length >= 4) break;
+                  if (featuredPicks.some((p) => p.key === item.key)) continue;
+                  if (seenLn.has(item.ln) && featuredPicks.length < 3) continue;
+                  seenLn.add(item.ln);
+                  featuredPicks.push(item);
+                }
 
-                  <div className="forgeBannerInfo">
-                    <div className="forgeBannerTitle">
-                      {forgePhase === 'channel'
-                        ? '✨ รวบรวมนิมิตสกิน...'
-                        : forgePhase === 'burst'
-                        ? '🌟 เผยโฉมสกินใหม่!'
-                        : 'อัญเชิญสกินรวมทุกสาย (ชุด & อาวุธ)'}
-                    </div>
-                    <div className="forgeBannerDesc">
-                      {isPulling
-                        ? 'แตะที่เตาเพื่อข้ามแอนิเมชั่น'
-                        : 'ใช้ตั๋วสุ่มสกินที่ดรอปจากบอส · สุ่มรวมทุกสายไม่ต้องเลือก'}
-                    </div>
-
-                    <div className="skinTicketStatusRow">
-                      <span className={`skinTicketBadge${tickets <= 0 ? ' isEmpty' : ''}`}>
-                        🎫 ตั๋วสุ่มคงเหลือ <b>{tickets.toLocaleString('en')}</b> ใบ
-                      </span>
-                      <span className="skinFocusSub">
-                        👤 {colStats.unlockedChar}/{colStats.totalChar} · 🗡️ {colStats.unlockedWeapon}/{colStats.totalWeapon}
-                      </span>
-                    </div>
-
-                    <div className="forgePityRow">
-                      <span className="forgeLabel">
-                        {pityReady
-                          ? '✨ ครั้งถัดไปการันตีระดับเซียน 100%'
-                          : `การันตีเซียน (${skins.pity}/${SKIN_PITY_MAX})`}
-                      </span>
-                      <span className="forgePitySub">
-                        {pityReady ? 'พร้อมรับเซียน' : `อีก ${pityLeft} ครั้ง`}
-                      </span>
-                    </div>
-                    <div className="forgePityBar" aria-hidden="true">
-                      <span
-                        className="forgePityFill"
-                        style={{
-                          width: `${pityPct}%`,
-                          backgroundColor: pityReady ? '#ffe27a' : activeEl.primary,
-                        }}
+                return (
+                  <div className="forgeSimpleWrap">
+                    <div
+                      className={`forgeBanner skinSummonHeroCard${
+                        forgePhase === 'channel'
+                          ? ' isChannel'
+                          : forgePhase === 'burst'
+                          ? ' isBurst'
+                          : ''
+                      }`}
+                      onClick={isPulling ? skipPullAnim : undefined}
+                      title={isPulling ? 'แตะเพื่อข้ามแอนิเมชั่นอัญเชิญ' : undefined}
+                    >
+                      <SkinCauldronSvg
+                        forgePhase={forgePhase}
+                        forgeMode={forgeMode}
+                        pityReady={pityReady}
                       />
+
+                      <div className="forgeBannerInfo">
+                        <div className="forgeBannerTitle">
+                          {forgePhase === 'channel'
+                            ? '✨ กำลังรวบรวมนิมิตเซียน...'
+                            : forgePhase === 'burst'
+                            ? '🌟 เผยโฉมสกินใหม่!'
+                            : 'อัญเชิญสกินรวมทุกสาย (ชุด & อาวุธ)'}
+                        </div>
+                        <div className="forgeBannerDesc">
+                          {isPulling
+                            ? 'แตะที่เตาอัญเชิญเพื่อข้ามแอนิเมชั่น'
+                            : `ตู้รวม ${colStats.gachaTotal} แบบ ครบทั้ง 6 สาย · สุ่มทันทีไม่ต้องเลือกสาย`}
+                        </div>
+
+                        <div className="skinSummonMetrics">
+                          <div className={`skinSummonMetricBox${tickets <= 0 ? ' isEmpty' : ''}`}>
+                            <div className="skinSummonMetricLbl">🎫 ตั๋วสุ่มคงเหลือ</div>
+                            <div className="skinSummonMetricValRow">
+                              <b>{tickets.toLocaleString('en')} ใบ</b>
+                              {onOpenQuests && (
+                                <button
+                                  type="button"
+                                  className="skinQuestJumpBtn"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onOpenQuests();
+                                  }}
+                                >
+                                  📋 หาตั๋ว
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="skinSummonMetricBox">
+                            <div className="skinSummonMetricLbl">🎨 สะสมตู้สุ่ม</div>
+                            <div className="skinSummonMetricValRow">
+                              <b>
+                                {colStats.gachaUnlocked}/{colStats.gachaTotal} แบบ
+                              </b>
+                              <span className="skinSummonMetricSub">
+                                👤 {colStats.unlockedChar}/{colStats.totalChar} · 🗡️{' '}
+                                {colStats.unlockedWeapon}/{colStats.totalWeapon}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="forgePityRow">
+                          <span className="forgeLabel">
+                            {pityReady
+                              ? '✨ ครั้งถัดไปการันตีระดับเซียน 100%'
+                              : `🎯 การันตีระดับเซียน (${skins.pity}/${SKIN_PITY_MAX})`}
+                          </span>
+                          <span className="forgePitySub">
+                            {pityReady ? 'พร้อมออกเซียน!' : `อีก ${pityLeft} ครั้ง`}
+                          </span>
+                        </div>
+                        <div className="forgePityBar" aria-hidden="true">
+                          <span
+                            className="forgePityFill"
+                            style={{
+                              width: `${pityPct}%`,
+                              backgroundColor: pityReady ? '#ffe27a' : '#e8b84b',
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="skinFeaturedCard">
+                      <div className="skinRateCardHead">
+                        <span>🌟 สกินระดับเซียนเด่นในตู้รวม</span>
+                        <span className="skinFocusSub">แตะการ์ดเพื่อดูพรีวิว 3D</span>
+                      </div>
+                      <div className="skinFeaturedGrid">
+                        {featuredPicks.map((entry) => {
+                          const rc = SKIN_RARITY_COLOR[entry.rarity];
+                          const lnInfo = LN[entry.ln] ?? LN[0];
+                          return (
+                            <button
+                              key={entry.key}
+                              type="button"
+                              className={`skinFeaturedItem${entry.unlocked ? ' isOwned' : ''}`}
+                              style={{ '--rc': rc } as CSSProperties}
+                              onClick={() => {
+                                setPreviewLn(entry.ln);
+                                setPreviewCharKey(entry.kind === 'char' ? entry.key : null);
+                                setPreviewWpnKey(entry.kind === 'weapon' ? entry.key : null);
+                                setFocusedKind(entry.kind);
+                                onSwitchMode('skins', entry.ln);
+                              }}
+                            >
+                              <div className="skinFeaturedTop">
+                                <span>
+                                  {lnInfo.i} {entry.kind === 'char' ? 'ชุด' : 'อาวุธ'}
+                                </span>
+                                <span className={entry.unlocked ? 'isOwnedTag' : 'isNewTag'}>
+                                  {entry.unlocked ? '✓ มี' : 'เซียน'}
+                                </span>
+                              </div>
+                              <div className="skinFeaturedArt">
+                                <SkinArtwork
+                                  kind={entry.kind}
+                                  skinId={entry.id}
+                                  gender={previewGender}
+                                />
+                              </div>
+                              <div className="skinFeaturedName" style={{ color: rc }}>
+                                {entry.name}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="skinGachaSummaryCard">
+                      <div className="skinGachaRateStrip">
+                        {([1, 2, 3] as const).map((r) => (
+                          <div
+                            key={r}
+                            className="skinGachaRatePill"
+                            style={{ '--rc': SKIN_RARITY_COLOR[r] } as CSSProperties}
+                          >
+                            <span>{SKIN_RARITY_NAME[r]}</span>
+                            <b>{Math.round(SKIN_RARITY_RATES[r] * 100)}%</b>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="skinGachaSourceHint">
+                        <span>📅 รายวัน +{QUEST_TICKET_SUMMARY.dailyTotal}🎫</span>
+                        <span aria-hidden="true">·</span>
+                        <span>🗓️ สัปดาห์ +{QUEST_TICKET_SUMMARY.weeklyTotal}🎫</span>
+                        <span aria-hidden="true">·</span>
+                        <span>🌕 เดือน +{QUEST_TICKET_SUMMARY.monthlyTotal}🎫</span>
+                        <span aria-hidden="true">·</span>
+                        <span>🐉 บอสเกาะ / 🏝️ นิรันดร์</span>
+                      </div>
                     </div>
                   </div>
-                </div>
-
-                <div className="skinGachaSummaryCard">
-                  <div className="skinGachaRateStrip">
-                    {([1, 2, 3] as const).map((r) => (
-                      <div key={r} className="skinGachaRatePill" style={{ '--rc': SKIN_RARITY_COLOR[r] } as CSSProperties}>
-                        <span>{SKIN_RARITY_NAME[r]}</span>
-                        <b>{Math.round(SKIN_RARITY_RATES[r] * 100)}%</b>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="skinGachaSourceHint">
-                    <span>🐉 บอสเกาะอสูร: ดรอป 1–2 🎫 (100%)</span>
-                    <span aria-hidden="true">·</span>
-                    <span>🏝️ บอสเกาะนิรันดร์: ลุ้น 1 🎫</span>
-                    <span aria-hidden="true">·</span>
-                    <span>♻️ ซ้ำคืน 🪙 / 🎫</span>
-                  </div>
-                </div>
-              </div>
+                );
+              })()
             ) : (
               (() => {
                 const gachaChars = CHAR_SKIN_CATALOG.filter((d) => d.rarity > 0);
@@ -967,13 +1078,6 @@ export function SkinWorkspace({
                 const immortalRefund = getSkinDuplicateRefund(3);
                 return (
                   <div className="forgeCatalogWrap skinRatesScreen">
-                    <div className="forgeCatalogTopBar">
-                      <b>📊 อัตราการออก &amp; กติกาตู้สุ่มสกิน (ตู้รวม)</b>
-                      <span className="skinFocusSub">
-                        รวม {colStats.gachaTotal} แบบ (👤 {gachaChars.length} ชุด · 🗡️ {gachaWpns.length} อาวุธ)
-                      </span>
-                    </div>
-
                     <div className="skinRateCard">
                       <div className="skinRateCardHead">
                         <span>🎲 อัตราการออกตามระดับ (ตู้รวมทุกสาย)</span>
@@ -994,8 +1098,12 @@ export function SkinWorkspace({
                       </div>
                       <div className="skinRateGrid3">
                         {([1, 2, 3] as const).map((r) => {
-                          const cCount = gachaChars.filter((d) => d.rarity === r).length;
-                          const wCount = gachaWpns.filter((d) => d.rarity === r).length;
+                          const cItems = gachaChars.filter((d) => d.rarity === r);
+                          const wItems = gachaWpns.filter((d) => d.rarity === r);
+                          const ownedCount =
+                            cItems.filter((d) => unlockedCharSet.has(d.id)).length +
+                            wItems.filter((d) => unlockedWpnSet.has(d.id)).length;
+                          const tierTotal = cItems.length + wItems.length;
                           return (
                             <div
                               key={r}
@@ -1007,51 +1115,99 @@ export function SkinWorkspace({
                                 {Math.round(SKIN_RARITY_RATES[r] * 100)}%
                               </div>
                               <div className="skinRateTierPool">
-                                {cCount} ชุด · {wCount} อาวุธ
+                                {cItems.length} ชุด · {wItems.length} อาวุธ
+                              </div>
+                              <div className="skinRateTierOwned">
+                                สะสม {ownedCount}/{tierTotal}
                               </div>
                             </div>
                           );
                         })}
                       </div>
                       <div className="forgeRateNote">
-                        สุ่มรวมทั้ง 6 สายและทั้งชุด/อาวุธโดยไม่ต้องเลือกสาย · สุ่มครบ {SKIN_PITY_MAX}{' '}
-                        ครั้งการันตีระดับเซียน 100% (รีเซ็ตทันทีเมื่อออกระดับเซียน)
+                        สุ่มรวมทั้ง {colStats.gachaTotal} แบบ (6 สาย × ชุดและอาวุธ) ไม่ต้องเลือกสาย ·
+                        โอกาส 55% เน้นสกินที่ยังไม่มี · ครบ {SKIN_PITY_MAX} ครั้งการันตีระดับเซียน 100%
                       </div>
                     </div>
 
                     <div className="skinRateCard">
                       <div className="skinRateCardHead">
-                        <span>🎫 แหล่งหาตั๋วสุ่มสกิน &amp; กติกาซ้ำ</span>
+                        <span>🎫 แหล่งหาตั๋วสุ่มสกิน (สมดุลตามรอบ &amp; ล่าบอส)</span>
+                        {onOpenQuests && (
+                          <button
+                            type="button"
+                            className="skinQuestJumpBtn"
+                            onClick={onOpenQuests}
+                          >
+                            📋 เปิดหน้าภารกิจ
+                          </button>
+                        )}
                       </div>
                       <div className="skinRuleList">
                         <div className="skinRuleRow">
-                          <b>🎫 ค่าสุ่ม</b>
+                          <b>📅 ภารกิจรายวัน</b>
                           <span>
-                            สุ่ม ×1 ใช้ {SKIN_GACHA_COSTS.ticket1} 🎫 · สุ่ม ×10 ใช้{' '}
-                            {SKIN_GACHA_COSTS.ticket10} 🎫
+                            สูงสุด <b>{QUEST_TICKET_SUMMARY.dailyTotal} 🎫/วัน</b> (ภารกิจ +
+                            {QUEST_TICKET_SUMMARY.dailyQuests}🎫 · หีบครบ 5/5 +
+                            {QUEST_TICKET_SUMMARY.dailyChest}🎫)
+                          </span>
+                        </div>
+                        <div className="skinRuleRow">
+                          <b>🗓️ ภารกิจรายสัปดาห์</b>
+                          <span>
+                            สูงสุด <b>{QUEST_TICKET_SUMMARY.weeklyTotal} 🎫/สัปดาห์</b> (ภารกิจ +
+                            {QUEST_TICKET_SUMMARY.weeklyQuests}🎫 · หีบครบ 5/5 +
+                            {QUEST_TICKET_SUMMARY.weeklyChest}🎫)
+                          </span>
+                        </div>
+                        <div className="skinRuleRow">
+                          <b>🌕 ภารกิจรายเดือน</b>
+                          <span>
+                            สูงสุด <b>{QUEST_TICKET_SUMMARY.monthlyTotal} 🎫/เดือน</b> (ภารกิจ +
+                            {QUEST_TICKET_SUMMARY.monthlyQuests}🎫 · มหาหีบ +
+                            {QUEST_TICKET_SUMMARY.monthlyChest}🎫)
                           </span>
                         </div>
                         <div className="skinRuleRow">
                           <b>🐉 บอสเกาะอสูร</b>
                           <span>
-                            ดรอปแน่นอน {SKIN_TICKET_BOSS_RATES.islandBase} 🎫 ทุกตัว (เกาะระดับสูง/โลกใหม่มีโอกาสได้เพิ่มรวม 2 🎫)
+                            ดรอปแน่นอน {SKIN_TICKET_BOSS_RATES.islandBase} 🎫 ทุกตัว (เกาะสูง/โลกใหม่มีโอกาสได้เพิ่มรวม 2 🎫)
                           </span>
                         </div>
                         <div className="skinRuleRow">
-                          <b>🏝️ บอสเกาะนิรันดร์</b>
+                          <b>🏝️ เกาะนิรันดร์</b>
                           <span>
-                            ด่านบอส (ทุก 5 ด่าน) โอกาส{' '}
-                            {Math.round(SKIN_TICKET_BOSS_RATES.towerBossChance * 100)}% ได้ 1 🎫 · มหาบอส (ทุก 10 ด่าน) การันตี 1 🎫
+                            ด่านบอสทุก 5 ด่าน โอกาส{' '}
+                            {Math.round(SKIN_TICKET_BOSS_RATES.towerBossChance * 100)}% ได้ 1 🎫 · มหาบอสทุก 10 ด่าน การันตี 1 🎫
                           </span>
                         </div>
-                        <div className="skinRuleRow">
-                          <b>♻️ สกินซ้ำคืนทุน</b>
-                          <span>
-                            วิญญาณ +{getSkinDuplicateRefund(1).coins}🪙 · ล้ำค่า +
-                            {getSkinDuplicateRefund(2).coins}🪙 · เซียน +{immortalRefund.coins}🪙 และ +
-                            {immortalRefund.tickets}🎫
-                          </span>
-                        </div>
+                      </div>
+                    </div>
+
+                    <div className="skinRateCard">
+                      <div className="skinRateCardHead">
+                        <span>♻️ ค่าสุ่ม &amp; คืนทุนเมื่อได้สกินซ้ำ</span>
+                        <span className="skinFocusSub">
+                          ×1 = {SKIN_GACHA_COSTS.ticket1}🎫 · ×10 = {SKIN_GACHA_COSTS.ticket10}🎫
+                        </span>
+                      </div>
+                      <div className="skinRateGrid3">
+                        {([1, 2, 3] as const).map((r) => {
+                          const ref = getSkinDuplicateRefund(r);
+                          return (
+                            <div
+                              key={r}
+                              className="skinRateTierCell"
+                              style={{ '--rc': SKIN_RARITY_COLOR[r] } as CSSProperties}
+                            >
+                              <div className="skinRateTierName">ซ้ำ{SKIN_RARITY_NAME[r]}</div>
+                              <div className="skinRateRefundVal">
+                                +{ref.coins}🪙
+                                {ref.tickets > 0 ? ` +${immortalRefund.tickets}🎫` : ''}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
 
@@ -1122,7 +1278,7 @@ export function SkinWorkspace({
                   disabled={isPulling}
                   onClick={() => handlePull('ticket10')}
                 >
-                  <span className="forgeRitualTitle">🎫 สุ่มสกิน ×10</span>
+                  <span className="forgeRitualTitle">✨ สุ่มสกิน ×10</span>
                   <span className="forgeRitualCost">
                     {SKIN_GACHA_COSTS.ticket10} 🎫 · สุ่มต่อเนื่อง 10 ครั้ง
                   </span>
@@ -1137,7 +1293,7 @@ export function SkinWorkspace({
               className="btn sec sm"
               onClick={() => setShowRates((v) => !v)}
             >
-              {showRates ? '← กลับหน้าสุ่ม' : '📊 เรต & กติกา'}
+              {showRates ? '← กลับแท่นอัญเชิญ' : '📊 เรต & แหล่งตั๋ว'}
             </button>
             {!showRates && recentPull.length > 0 && !showResultModal && (
               <button

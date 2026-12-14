@@ -14852,6 +14852,19 @@ canvas {
   font-size: 9.5px;
   color: #d6c198;
 }
+.skinRateTierOwned {
+  font-size: 9.2px;
+  font-weight: 700;
+  color: #9ff2af;
+  font-variant-numeric: tabular-nums;
+}
+.skinRateRefundVal {
+  font-size: 13.5px;
+  font-weight: 900;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  color: #ffe69a;
+}
 .skinRuleList {
   display: flex;
   flex-direction: column;
@@ -14859,10 +14872,10 @@ canvas {
 }
 .skinRuleRow {
   display: grid;
-  grid-template-columns: 122px minmax(0, 1fr);
+  grid-template-columns: 126px minmax(0, 1fr);
   gap: 8px;
   align-items: baseline;
-  padding: 5px 7px;
+  padding: 5px 8px;
   border-radius: 7px;
   background: rgba(28, 16, 6, 0.62);
   font-size: 10.8px;
@@ -14877,11 +14890,11 @@ canvas {
 .skinRateBonusGroup {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px 8px;
+  gap: 5px;
+  padding: 7px 9px;
   border-radius: 8px;
   background: rgba(26, 15, 5, 0.72);
-  border-left: 3px solid var(--rc, #d8b25c);
+  border: 1px solid color-mix(in srgb, var(--rc, #d8b25c) 38%, rgba(214, 168, 79, 0.24));
 }
 .skinRateBonusTier {
   font-size: 11px;
@@ -14922,10 +14935,209 @@ canvas {
   color: #f6e7c6;
   white-space: nowrap;
 }
+.skinSubModeBar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.skinSubModeBar button {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(186, 138, 56, 0.34);
+  background: rgba(20, 12, 5, 0.64);
+  color: #dcc495;
+  font: inherit;
+  font-size: 11.2px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+.skinSubModeBar button:hover {
+  border-color: rgba(242, 198, 102, 0.7);
+  color: #fff6dc;
+}
+.skinSubModeBar button.on {
+  background: linear-gradient(180deg, rgba(164, 114, 40, 0.78) 0%, rgba(102, 68, 22, 0.88) 100%);
+  border-color: #ffd876;
+  color: #fff8e2;
+}
+.skinSummonHeroCard {
+  background:
+    radial-gradient(circle at 60px 50%, rgba(232, 184, 75, 0.14), transparent 55%),
+    rgba(18, 10, 4, 0.74);
+  border-color: rgba(226, 182, 86, 0.34);
+}
+.skinSummonMetrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 2px 0;
+}
+.skinSummonMetricBox {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(30, 18, 7, 0.8);
+  border: 1px solid rgba(214, 168, 79, 0.28);
+  min-width: 0;
+}
+.skinSummonMetricBox.isEmpty {
+  border-color: rgba(255, 148, 118, 0.38);
+  background: rgba(48, 20, 14, 0.68);
+}
+.skinSummonMetricLbl {
+  font-size: 10px;
+  font-weight: 700;
+  color: #d7c196;
+}
+.skinSummonMetricValRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.skinSummonMetricValRow b {
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #ffe8a6;
+}
+.skinSummonMetricSub {
+  font-size: 9.6px;
+  font-weight: 700;
+  color: #d6c096;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.skinQuestJumpBtn {
+  min-height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 214, 108, 0.55);
+  background: rgba(132, 86, 24, 0.68);
+  color: #fff4d2;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.skinQuestJumpBtn:hover {
+  background: rgba(168, 112, 34, 0.85);
+  border-color: #ffe28a;
+}
+.skinFeaturedCard {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(18, 10, 4, 0.68);
+  border: 1px solid rgba(212, 166, 74, 0.28);
+}
+.skinFeaturedGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.skinFeaturedItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 6px 6px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--rc, #ffd23a) 44%, rgba(212, 166, 74, 0.25));
+  background: rgba(28, 17, 7, 0.84);
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+  transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+.skinFeaturedItem:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--rc, #ffd23a) 80%, #fff4cc);
+  background: rgba(40, 24, 9, 0.92);
+}
+.skinFeaturedTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  font-size: 9.4px;
+  font-weight: 700;
+  color: #dfcaa0;
+  white-space: nowrap;
+}
+.skinFeaturedTop .isOwnedTag {
+  color: #9ff2af;
+  font-weight: 800;
+}
+.skinFeaturedTop .isNewTag {
+  color: #ffd96a;
+  font-weight: 800;
+}
+.skinFeaturedArt {
+  height: 58px;
+  width: 100%;
+  border-radius: 6px;
+  background: radial-gradient(
+    circle at 50% 48%,
+    color-mix(in srgb, var(--rc, #ffd23a) 22%, rgba(36, 23, 12, 0.72)),
+    rgba(14, 9, 4, 0.84)
+  );
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.skinFeaturedArt .gearArtFrame,
+.skinFeaturedArt .sectArtwork {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+.skinFeaturedArt img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 2px;
+  box-sizing: border-box;
+}
+.skinFeaturedName {
+  font-size: 9.6px;
+  font-weight: 800;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 23px;
+}
 @media (max-width: 560px) {
   .skinRuleRow {
     grid-template-columns: 1fr;
     gap: 2px;
+  }
+  .skinSummonHeroCard {
+    background:
+      radial-gradient(circle at 50% 48px, rgba(232, 184, 75, 0.16), transparent 48%),
+      rgba(18, 10, 4, 0.74);
+  }
+  .skinSummonMetrics {
+    grid-template-columns: 1fr;
+  }
+  .skinFeaturedGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 .statPlus.isSkin {
@@ -18321,6 +18533,51 @@ canvas {
   flex-direction: column;
   gap: 8px;
 }
+.sectPeriodBar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.sectPeriodBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 6px;
+  border-radius: 9px;
+  border: 1px solid rgba(212, 166, 74, 0.3);
+  background: rgba(20, 11, 4, 0.68);
+  color: #dcc69b;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+.sectPeriodBtn:hover {
+  border-color: rgba(255, 214, 108, 0.65);
+  color: #fff6dc;
+}
+.sectPeriodBtn.on {
+  border-color: #ffd876;
+  background: linear-gradient(180deg, rgba(140, 92, 28, 0.72) 0%, rgba(74, 46, 14, 0.86) 100%);
+  color: #fff8e2;
+}
+.sectPeriodBtnTop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11.4px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.sectPeriodBtnSub {
+  font-size: 9.6px;
+  font-weight: 700;
+  color: #ffe08a;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .sectDailyBanner {
   display: flex;
   align-items: center;
@@ -18330,6 +18587,14 @@ canvas {
   border-radius: 10px;
   border: 1.5px solid rgba(255, 214, 106, 0.48);
   background: linear-gradient(180deg, rgba(84, 52, 18, 0.72) 0%, rgba(42, 24, 9, 0.84) 100%);
+}
+.sectDailyBanner.isPeriod-weekly {
+  border-color: rgba(124, 214, 255, 0.48);
+  background: linear-gradient(180deg, rgba(24, 58, 86, 0.66) 0%, rgba(18, 30, 44, 0.84) 100%);
+}
+.sectDailyBanner.isPeriod-monthly {
+  border-color: rgba(232, 168, 255, 0.5);
+  background: linear-gradient(180deg, rgba(70, 32, 86, 0.66) 0%, rgba(34, 16, 44, 0.84) 100%);
 }
 .sectDailyBannerInfo {
   display: flex;
@@ -18358,6 +18623,10 @@ canvas {
 .sectDailyBannerSub {
   font-size: 10.5px;
   color: #dfcba3;
+}
+.sectCountdownNum {
+  color: #ffe89e;
+  font-variant-numeric: tabular-nums;
 }
 .sectQuestStack {
   display: flex;
@@ -18466,6 +18735,12 @@ canvas {
 .sectRewardChips > span.isSpecial {
   border-color: rgba(255, 210, 96, 0.65);
   color: #ffe694;
+}
+.sectRewardChips > span.isTicket {
+  border-color: rgba(255, 214, 102, 0.78);
+  background: rgba(126, 78, 18, 0.52);
+  color: #ffe99e;
+  font-variant-numeric: tabular-nums;
 }
 .sectEmptyHint {
   padding: 10px;
@@ -18661,6 +18936,10 @@ canvas {
   gap: 8px;
   flex-shrink: 0;
 }
+.rosterHeadCount.isTickets {
+  color: #ffe49c;
+  font-variant-numeric: tabular-nums;
+}
 .rosterNavTabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -18681,8 +18960,24 @@ canvas {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   cursor: pointer;
   transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.rosterTabTicket {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: rgba(255, 210, 88, 0.22);
+  border: 1px solid rgba(255, 214, 108, 0.6);
+  color: #ffe9a3;
+  font-size: 9.6px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 .rosterNavTabs button:hover {
   border-color: rgba(236, 193, 100, 0.72);

@@ -2024,7 +2024,7 @@ export default function App() {
                 <div className="howToItem">
                   <div className="howToTitle">3. อาวุธอัตโนมัติ &amp; สุ่มสกิน</div>
                   <p className="howToText">
-                    ศิษย์สวมใส่อุปกรณ์ที่ดีกว่าให้อัตโนมัติ ส่วนเมนูสกินในหน้า 👥 ศิษย์ ใช้เปลี่ยนชุดและรับบัฟทั้งสาย
+                    ศิษย์สวมใส่อุปกรณ์แกร่งสุดให้อัตโนมัติ ส่วนการสุ่มสกินใช้ตั๋ว 🎫 จากภารกิจรายวัน/สัปดาห์/เดือน และบอสเพื่อปลดล็อคชุดกับอาวุธทั้งสาย
                   </p>
                 </div>
                 <div className="howToItem">
@@ -2082,6 +2082,7 @@ export default function App() {
           initialVsIdx={modal.focusVsIdx ?? null}
           initialTab={modal.initialTab ?? 'roster'}
           initialFocusLn={modal.initialFocusLn ?? null}
+          onOpenQuests={() => setModal({ type: 'sectLevel', initialTab: 'daily' })}
           onRefresh={forceRefresh}
           onClose={() => closeModal(false)}
         />

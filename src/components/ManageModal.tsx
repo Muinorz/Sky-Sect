@@ -385,7 +385,7 @@ export function ManageModal({
                           {Math.floor(engine.gems).toLocaleString('en')}
                         </span>
                       </div>
-                      <div className="whSub">สร้างตึก · ทะลวงขั้น · สุ่มสกิน</div>
+                      <div className="whSub">สร้างตึก · ทะลวงขั้น · รับศิษย์</div>
                     </div>
                     <div className="whTreasuryCard">
                       <div className="whCardTop">
@@ -394,7 +394,7 @@ export function ManageModal({
                           {Math.floor(st.es).toLocaleString('en')}
                         </span>
                       </div>
-                      <div className="whSub">สุ่มสกิน · เปลี่ยนสาย · ขยายเกาะ</div>
+                      <div className="whSub">ขยายเกาะ · เปลี่ยนสาย · พัฒนาสำนัก</div>
                     </div>
                   </div>
                 </div>

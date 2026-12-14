@@ -4,10 +4,16 @@ import type { SkySectEngine } from '../game/engine';
 import {
   getDailyAllClearBonus,
   getDailyDifficultyMeta,
+  getMonthlyAllClearBonus,
   getMsUntilNextDay,
+  getMsUntilNextMonth,
+  getMsUntilNextWeek,
+  getWeeklyAllClearBonus,
+  QUEST_TICKET_SUMMARY,
   SECT_LEVEL_DEFS,
   SECT_MAX_LEVEL,
 } from '../game/sectLevel';
+import type { SectQuestPeriod } from '../types/game';
 
 export type SectLevelTab = 'daily' | 'missions' | 'levels' | 'story';
 
@@ -21,10 +27,12 @@ interface SectLevelModalProps {
 
 function fmtCountdown(ms: number): string {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(totalSec / 3600);
+  const d = Math.floor(totalSec / 86400);
+  const h = Math.floor((totalSec % 86400) / 3600);
   const m = Math.floor((totalSec % 3600) / 60);
   const s = totalSec % 60;
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  const hhmmss = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return d > 0 ? `${d} วัน ${hhmmss}` : hhmmss;
 }
 
 export function SectLevelModal({
@@ -35,6 +43,7 @@ export function SectLevelModal({
   onRefresh,
 }: SectLevelModalProps) {
   const [tab, setTab] = useState<SectLevelTab>(initialTab);
+  const [questPeriod, setQuestPeriod] = useState<SectQuestPeriod>('daily');
   const [storyPage, setStoryPage] = useState(() =>
     Math.max(0, engine.getUnlockedStoryKeys().length - 1)
   );
@@ -52,7 +61,7 @@ export function SectLevelModal({
     if (tab === 'story') {
       engine.markStoriesRead();
     }
-  }, [tab, engine]);
+  }, [tab, questPeriod, engine]);
 
   useEffect(() => {
     const id = window.setInterval(() => setLiveTick((t) => t + 1), 1000);
@@ -62,11 +71,10 @@ export function SectLevelModal({
   const sl = engine.sect.getSectLevelState();
   const buffs = engine.sect.getSectLevelBuffs();
   const daily = engine.sect.getSectDailyState();
+  const weekly = engine.sect.getSectWeeklyState();
+  const monthly = engine.sect.getSectMonthlyState();
   const milestones = engine.sect.getSectMilestones();
   const villagers = engine.sect.getSectVillagers();
-  const diffMeta = getDailyDifficultyMeta(daily.dailyLv);
-  const allBonus = getDailyAllClearBonus(daily.dailyLv);
-  const resetCountdown = fmtCountdown(getMsUntilNextDay());
 
   const unlockedKeys = engine.getUnlockedStoryKeys();
   const totalChapters = unlockedKeys.length;
@@ -79,11 +87,27 @@ export function SectLevelModal({
       ? 100
       : Math.max(0, Math.min(100, Math.round((buffs.exp / Math.max(1, buffs.need)) * 100)));
 
-  const dailyReadyCount = daily.quests.filter((q) => !q.claimed && q.cur >= q.target).length;
-  const dailyDoneCount = daily.quests.filter((q) => q.cur >= q.target).length;
-  const dailyAllDone = dailyDoneCount >= daily.quests.length;
-  const dailyBonusReady = dailyAllDone && !daily.bonusClaimed;
-  const dailyBadge = dailyReadyCount + (dailyBonusReady ? 1 : 0);
+  const getPeriodMetrics = (
+    quests: typeof daily.quests,
+    bonusClaimed: boolean
+  ) => {
+    const readyCount = quests.filter((q) => !q.claimed && q.cur >= q.target).length;
+    const doneCount = quests.filter((q) => q.cur >= q.target).length;
+    const allDone = doneCount >= quests.length;
+    const bonusReady = allDone && !bonusClaimed;
+    return {
+      readyCount,
+      doneCount,
+      allDone,
+      bonusReady,
+      badge: readyCount + (bonusReady ? 1 : 0),
+    };
+  };
+
+  const dailyMeta = getPeriodMetrics(daily.quests, daily.bonusClaimed);
+  const weeklyMeta = getPeriodMetrics(weekly.quests, weekly.bonusClaimed);
+  const monthlyMeta = getPeriodMetrics(monthly.quests, monthly.bonusClaimed);
+  const periodTotalBadge = dailyMeta.badge + weeklyMeta.badge + monthlyMeta.badge;
 
   const commReadyCount = sl.commissions.filter((c) => c.cur >= c.target).length;
   const milestoneReadyCount = milestones.filter((m) => m.ready).length;
@@ -93,7 +117,61 @@ export function SectLevelModal({
     (def) => def.lv >= 2 && def.lv <= buffs.lv && !sl.claimedLevels.includes(def.lv)
   ).length;
 
-  const totalMissionClaimable = dailyBadge + missionsBadge;
+  const totalMissionClaimable = periodTotalBadge + missionsBadge;
+
+  const activePeriodData =
+    questPeriod === 'daily'
+      ? {
+          period: 'daily' as const,
+          label: 'รายวัน',
+          icon: '📅',
+          chestTitle: '🌟 โบนัสพิชิตรายวัน',
+          chestDesc: `ทำภารกิจรายวันครบทั้ง 5 ช่องเพื่อรับตั๋วสุ่ม & หีบรางวัล`,
+          lv: daily.dailyLv,
+          quests: daily.quests,
+          bonusClaimed: daily.bonusClaimed,
+          allBonus: getDailyAllClearBonus(daily.dailyLv),
+          countdown: fmtCountdown(getMsUntilNextDay()),
+          maxTickets: QUEST_TICKET_SUMMARY.dailyTotal,
+          metrics: dailyMeta,
+          onClaimQuest: (id: string) => engine.claimDailyQuest(id),
+          onClaimChest: () => engine.claimDailyAllBonus(),
+        }
+      : questPeriod === 'weekly'
+      ? {
+          period: 'weekly' as const,
+          label: 'รายสัปดาห์',
+          icon: '🗓️',
+          chestTitle: '🗓️ หีบพิชิตรายสัปดาห์',
+          chestDesc: `ทำภารกิจรายสัปดาห์ครบ 5 ช่องเพื่อรับตั๋วสุ่มก้อนใหญ่ (รีเซ็ตทุกวันจันทร์)`,
+          lv: weekly.questLv,
+          quests: weekly.quests,
+          bonusClaimed: weekly.bonusClaimed,
+          allBonus: getWeeklyAllClearBonus(weekly.questLv),
+          countdown: fmtCountdown(getMsUntilNextWeek()),
+          maxTickets: QUEST_TICKET_SUMMARY.weeklyTotal,
+          metrics: weeklyMeta,
+          onClaimQuest: (id: string) => engine.claimWeeklyQuest(id),
+          onClaimChest: () => engine.claimWeeklyAllBonus(),
+        }
+      : {
+          period: 'monthly' as const,
+          label: 'รายเดือน',
+          icon: '🌕',
+          chestTitle: '🌕 มหาหีบประจำเดือน',
+          chestDesc: `ทำภารกิจรายเดือนครบ 5 ช่องเพื่อรับตั๋วสุ่มมหาศาล (รีเซ็ตวันที่ 1 ของเดือน)`,
+          lv: monthly.questLv,
+          quests: monthly.quests,
+          bonusClaimed: monthly.bonusClaimed,
+          allBonus: getMonthlyAllClearBonus(monthly.questLv),
+          countdown: fmtCountdown(getMsUntilNextMonth()),
+          maxTickets: QUEST_TICKET_SUMMARY.monthlyTotal,
+          metrics: monthlyMeta,
+          onClaimQuest: (id: string) => engine.claimMonthlyQuest(id),
+          onClaimChest: () => engine.claimMonthlyAllBonus(),
+        };
+
+  const diffMeta = getDailyDifficultyMeta(activePeriodData.lv);
 
   return (
     <div className="ov" onClick={onClose}>
@@ -156,15 +234,15 @@ export function SectLevelModal({
               className={tab === 'daily' ? 'on' : ''}
               onClick={() => setTab('daily')}
             >
-              <span>📅 รายวัน</span>
-              {dailyBadge > 0 && <span className="sectTabDot">{dailyBadge}</span>}
+              <span>📅 ประจำรอบ</span>
+              {periodTotalBadge > 0 && <span className="sectTabDot">{periodTotalBadge}</span>}
             </button>
             <button
               type="button"
               className={tab === 'missions' ? 'on' : ''}
               onClick={() => setTab('missions')}
             >
-              <span>📜 ภารกิจ</span>
+              <span>📜 งานสำนัก</span>
               {missionsBadge > 0 && <span className="sectTabDot">{missionsBadge}</span>}
             </button>
             <button
@@ -197,47 +275,106 @@ export function SectLevelModal({
         <div ref={bodyRef} className="cardBody sectLvBody">
           {tab === 'daily' && (
             <div className="sectLvListWrap">
-              <div className="sectDailyBanner">
+              <div className="sectPeriodBar" role="tablist" aria-label="รอบภารกิจรับตั๋วสุ่ม">
+                {(
+                  [
+                    {
+                      id: 'daily' as const,
+                      icon: '📅',
+                      label: 'รายวัน',
+                      sub: `${QUEST_TICKET_SUMMARY.dailyTotal} 🎫`,
+                      badge: dailyMeta.badge,
+                    },
+                    {
+                      id: 'weekly' as const,
+                      icon: '🗓️',
+                      label: 'รายสัปดาห์',
+                      sub: `${QUEST_TICKET_SUMMARY.weeklyTotal} 🎫`,
+                      badge: weeklyMeta.badge,
+                    },
+                    {
+                      id: 'monthly' as const,
+                      icon: '🌕',
+                      label: 'รายเดือน',
+                      sub: `${QUEST_TICKET_SUMMARY.monthlyTotal} 🎫`,
+                      badge: monthlyMeta.badge,
+                    },
+                  ] as const
+                ).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={questPeriod === p.id}
+                    className={`sectPeriodBtn${questPeriod === p.id ? ' on' : ''}`}
+                    onClick={() => setQuestPeriod(p.id)}
+                  >
+                    <span className="sectPeriodBtnTop">
+                      <span aria-hidden="true">{p.icon}</span>
+                      <span>{p.label}</span>
+                      {p.badge > 0 && <span className="sectTabDot">{p.badge}</span>}
+                    </span>
+                    <span className="sectPeriodBtnSub">รวม {p.sub}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className={`sectDailyBanner isPeriod-${activePeriodData.period}`}>
                 <div className="sectDailyBannerInfo">
                   <div className="sectDailyBannerTitle">
-                    <span>🌟 โบนัสพิชิตรายวัน ({dailyDoneCount}/{daily.quests.length})</span>
+                    <span>
+                      {activePeriodData.chestTitle} ({activePeriodData.metrics.doneCount}/
+                      {activePeriodData.quests.length})
+                    </span>
                     <span className="sectDiffTag" style={{ color: diffMeta.color }}>
-                      ความยาก Lv.{daily.dailyLv} · {diffMeta.label}
+                      Lv.{activePeriodData.lv} · {diffMeta.label}
                     </span>
                   </div>
                   <div className="sectDailyBannerSub">
-                    ทำภารกิจรายวันครบทั้ง 5 ช่องเพื่อรับหีบรางวัลใหญ่ · รีเซ็ตใน {resetCountdown}
+                    {activePeriodData.chestDesc} · รีเซ็ตใน{' '}
+                    <b className="sectCountdownNum">{activePeriodData.countdown}</b>
                   </div>
                   <div className="sectRewardChips">
-                    <span className="isExp">✨ +{allBonus.exp.toLocaleString('en')} EXP</span>
-                    <span>🪙 +{allBonus.gems.toLocaleString('en')}</span>
-                    <span>🔮 +{allBonus.es}</span>
-                    {allBonus.recruits > 0 && (
-                      <span className="isSpecial">🎟️ +{allBonus.recruits} ใบรับศิษย์</span>
+                    <span className="isTicket">
+                      🎫 +{activePeriodData.allBonus.tickets} ตั๋วสุ่ม
+                    </span>
+                    <span className="isExp">
+                      ✨ +{activePeriodData.allBonus.exp.toLocaleString('en')} EXP
+                    </span>
+                    <span>🪙 +{activePeriodData.allBonus.gems.toLocaleString('en')}</span>
+                    <span>🔮 +{activePeriodData.allBonus.es}</span>
+                    {activePeriodData.allBonus.recruits > 0 && (
+                      <span className="isSpecial">
+                        🎟️ +{activePeriodData.allBonus.recruits} ใบรับศิษย์
+                      </span>
                     )}
                   </div>
                 </div>
                 <button
                   type="button"
-                  className={`btn sm${dailyBonusReady ? '' : ' sec'}`}
-                  disabled={!dailyBonusReady}
+                  className={`btn sm${activePeriodData.metrics.bonusReady ? '' : ' sec'}`}
+                  disabled={!activePeriodData.metrics.bonusReady}
                   onClick={() => {
-                    engine.claimDailyAllBonus();
+                    activePeriodData.onClaimChest();
                     onRefresh();
                   }}
                 >
-                  {daily.bonusClaimed
+                  {activePeriodData.bonusClaimed
                     ? '✓ รับแล้ว'
-                    : dailyBonusReady
-                    ? '🎁 รับโบนัส'
-                    : `${dailyDoneCount}/5`}
+                    : activePeriodData.metrics.bonusReady
+                    ? '🎁 รับหีบ'
+                    : `${activePeriodData.metrics.doneCount}/5`}
                 </button>
               </div>
 
-              {daily.quests.map((dq) => {
-                const pct = Math.max(0, Math.min(100, Math.round((dq.cur / Math.max(1, dq.target)) * 100)));
+              {activePeriodData.quests.map((dq) => {
+                const pct = Math.max(
+                  0,
+                  Math.min(100, Math.round((dq.cur / Math.max(1, dq.target)) * 100))
+                );
                 const isDone = dq.cur >= dq.target;
                 const isClaimed = Boolean(dq.claimed);
+                const tk = Math.max(0, Math.floor(dq.rewardTickets || 0));
                 return (
                   <div
                     key={dq.id}
@@ -267,6 +404,7 @@ export function SectLevelModal({
                         </span>
                       </div>
                       <div className="sectRewardChips">
+                        {tk > 0 && <span className="isTicket">🎫 +{tk}</span>}
                         <span className="isExp">✨ +{dq.rewardExp.toLocaleString('en')} EXP</span>
                         <span>🪙 +{dq.rewardGems.toLocaleString('en')}</span>
                         {dq.rewardEs ? <span>🔮 +{dq.rewardEs}</span> : null}
@@ -278,7 +416,7 @@ export function SectLevelModal({
                         className={`btn sm${isDone && !isClaimed ? '' : ' sec'}`}
                         disabled={!isDone || isClaimed}
                         onClick={() => {
-                          engine.claimDailyQuest(dq.id);
+                          activePeriodData.onClaimQuest(dq.id);
                           onRefresh();
                         }}
                       >

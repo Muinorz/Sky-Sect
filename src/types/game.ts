@@ -641,13 +641,23 @@ export interface SectDailyQuestEntry {
   rewardExp: number;
   rewardGems: number;
   rewardEs?: number;
+  rewardTickets?: number;
   claimed?: boolean;
   difficultyLabel?: string;
 }
 
+export type SectQuestPeriod = 'daily' | 'weekly' | 'monthly';
+
 export interface SectDailyState {
   dayKey: string;
   dailyLv: number;
+  quests: SectDailyQuestEntry[];
+  bonusClaimed: boolean;
+}
+
+export interface SectPeriodQuestState {
+  periodKey: string;
+  questLv: number;
   quests: SectDailyQuestEntry[];
   bonusClaimed: boolean;
 }
@@ -661,6 +671,8 @@ export interface SectLevelState {
   completedCommissions: number;
   counters: SectStatsCounters;
   daily?: SectDailyState;
+  weekly?: SectPeriodQuestState;
+  monthly?: SectPeriodQuestState;
 }
 
 export interface SectState {

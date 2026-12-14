@@ -44,6 +44,7 @@ interface RosterModalProps {
   initialVsIdx?: number | null;
   initialTab?: RosterModalTab;
   initialFocusLn?: number | null;
+  onOpenQuests?: () => void;
   onRefresh?: () => void;
   onClose: () => void;
 }
@@ -62,6 +63,7 @@ export function RosterModal({
   initialVsIdx = null,
   initialTab = 'roster',
   initialFocusLn = null,
+  onOpenQuests,
   onRefresh,
   onClose,
 }: RosterModalProps) {
@@ -174,8 +176,7 @@ export function RosterModal({
   const elCap = engine.world.eliteCap;
   const pendingCount = engine.sect.getPendingRecruitCount();
   const skinColStats = getSkinCollectionStats(skins);
-  const gems = Math.floor(engine.gems);
-  const ess = Math.floor(engine.sect.st.es);
+  const tickets = engine.sect.getSkinTickets();
 
   return (
     <div className="ov" onClick={onClose}>
@@ -183,7 +184,7 @@ export function RosterModal({
         <div className="cardHead rosterHead">
           <div className="rosterHeadRow">
             <h2>
-              {tab === 'roster' ? '👥 ศิษย์สำนัก' : tab === 'skins' ? '🎨 สกินสำนัก' : '🎲 สุ่มสกิน'}
+              {tab === 'roster' ? '👥 ศิษย์สำนัก' : tab === 'skins' ? '🎨 สกินสำนัก' : '🎲 อัญเชิญสกิน'}
             </h2>
             <div className="rosterHeadRightMeta">
               {tab === 'roster' ? (
@@ -195,8 +196,8 @@ export function RosterModal({
                   สะสม {skinColStats.unlockedTotal}/{skinColStats.totalAll}
                 </span>
               ) : (
-                <span className="rosterHeadCount">
-                  🪙 {gems.toLocaleString('en')} · 🔮 {ess.toLocaleString('en')}
+                <span className="rosterHeadCount isTickets">
+                  🎫 {tickets.toLocaleString('en')} ใบ · สะสม {skinColStats.gachaUnlocked}/{skinColStats.gachaTotal}
                 </span>
               )}
               <button type="button" className="modalCloseX" aria-label="ปิดหน้าต่าง" onClick={onClose}>
@@ -236,7 +237,8 @@ export function RosterModal({
               className={tab === 'gacha' ? 'on' : ''}
               onClick={() => setTab('gacha')}
             >
-              🎲 สุ่มสกิน
+              <span>🎲 สุ่มสกิน</span>
+              {tickets > 0 && <span className="rosterTabTicket">{tickets}🎫</span>}
             </button>
           </div>
         </div>
@@ -765,6 +767,7 @@ export function RosterModal({
               if (nextLn !== undefined) setSkinFocusLn(nextLn);
               setTab(nextMode);
             }}
+            onOpenQuests={onOpenQuests}
             onClose={onClose}
             onRefresh={() => {
               setTick((t) => t + 1);

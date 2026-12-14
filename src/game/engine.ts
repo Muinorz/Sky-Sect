@@ -2548,6 +2548,30 @@ export class SkySectEngine {
     return ok;
   }
 
+  public claimWeeklyQuest(questId: string): boolean {
+    const ok = this.sect.claimWeeklyQuest(questId);
+    if (ok) this.saveGame(false);
+    return ok;
+  }
+
+  public claimWeeklyAllBonus(): boolean {
+    const ok = this.sect.claimWeeklyAllBonus();
+    if (ok) this.saveGame(false);
+    return ok;
+  }
+
+  public claimMonthlyQuest(questId: string): boolean {
+    const ok = this.sect.claimMonthlyQuest(questId);
+    if (ok) this.saveGame(false);
+    return ok;
+  }
+
+  public claimMonthlyAllBonus(): boolean {
+    const ok = this.sect.claimMonthlyAllBonus();
+    if (ok) this.saveGame(false);
+    return ok;
+  }
+
   public claimAllSectMissions(): number {
     const n = this.sect.claimAllSectMissions();
     if (n > 0) this.saveGame(false);

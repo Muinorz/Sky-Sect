@@ -3,6 +3,7 @@ import type {
   SectDailyState,
   SectLevelState,
   SectMissionEntry,
+  SectPeriodQuestState,
   SectStatsCounters,
 } from '../types/game';
 
@@ -279,6 +280,31 @@ export function getMsUntilNextDay(date = new Date()): number {
   return Math.max(0, next.getTime() - date.getTime());
 }
 
+export function getLocalWeekKey(date = new Date()): string {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const mondayOffset = (d.getDay() + 6) % 7;
+  d.setDate(d.getDate() - mondayOffset);
+  return getLocalDayKey(d);
+}
+
+export function getMsUntilNextWeek(date = new Date()): number {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0);
+  const mondayOffset = (d.getDay() + 6) % 7;
+  d.setDate(d.getDate() - mondayOffset + 7);
+  return Math.max(0, d.getTime() - date.getTime());
+}
+
+export function getLocalMonthKey(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+export function getMsUntilNextMonth(date = new Date()): number {
+  const next = new Date(date.getFullYear(), date.getMonth() + 1, 1, 0, 0, 0, 0);
+  return Math.max(0, next.getTime() - date.getTime());
+}
+
 function hashDayKey(dayKey: string): number {
   let h = 2166136261;
   for (let i = 0; i < dayKey.length; i++) {
@@ -287,6 +313,20 @@ function hashDayKey(dayKey: string): number {
   }
   return Math.abs(h);
 }
+
+export const QUEST_TICKET_SUMMARY = {
+  dailyQuests: 3,
+  dailyChest: 2,
+  dailyTotal: 5,
+  weeklyQuests: 13,
+  weeklyChest: 7,
+  weeklyTotal: 20,
+  monthlyQuests: 35,
+  monthlyChest: 15,
+  monthlyTotal: 50,
+} as const;
+
+const DAILY_SLOT_DEFAULT_TICKETS = [0, 1, 1, 1, 0] as const;
 
 export function getDailyDifficultyMeta(sectLv: number): { label: string; color: string } {
   const lv = Math.max(1, Math.floor(sectLv));
@@ -302,6 +342,7 @@ export function getDailyAllClearBonus(sectLv: number): {
   gems: number;
   es: number;
   recruits: number;
+  tickets: number;
 } {
   const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
   return {
@@ -309,6 +350,41 @@ export function getDailyAllClearBonus(sectLv: number): {
     gems: Math.round((160 + lv * 120 + lv * lv * 10) / 10) * 10,
     es: 2 + Math.floor(lv / 2),
     recruits: lv >= 4 ? 1 : 0,
+    tickets: QUEST_TICKET_SUMMARY.dailyChest,
+  };
+}
+
+export function getWeeklyAllClearBonus(sectLv: number): {
+  exp: number;
+  gems: number;
+  es: number;
+  recruits: number;
+  tickets: number;
+} {
+  const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
+  return {
+    exp: Math.round((850 + lv * 640 + lv * lv * 70) / 10) * 10,
+    gems: Math.round((520 + lv * 360 + lv * lv * 28) / 10) * 10,
+    es: 6 + lv,
+    recruits: 1,
+    tickets: QUEST_TICKET_SUMMARY.weeklyChest,
+  };
+}
+
+export function getMonthlyAllClearBonus(sectLv: number): {
+  exp: number;
+  gems: number;
+  es: number;
+  recruits: number;
+  tickets: number;
+} {
+  const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
+  return {
+    exp: Math.round((2600 + lv * 1850 + lv * lv * 180) / 10) * 10,
+    gems: Math.round((1600 + lv * 1050 + lv * lv * 75) / 10) * 10,
+    es: 16 + lv * 2,
+    recruits: 2,
+    tickets: QUEST_TICKET_SUMMARY.monthlyChest,
   };
 }
 
@@ -328,6 +404,7 @@ export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestE
     expMul: number;
     gemMul: number;
     esBase: number;
+    tickets: number;
   };
 
   const dailySlots: DailyDef[][] = [
@@ -342,6 +419,7 @@ export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestE
         expMul: 0.9,
         gemMul: 0.9,
         esBase: 0,
+        tickets: DAILY_SLOT_DEFAULT_TICKETS[0],
       },
       {
         kind: 'farm',
@@ -352,9 +430,10 @@ export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestE
         expMul: 0.95,
         gemMul: 0.95,
         esBase: 0,
+        tickets: DAILY_SLOT_DEFAULT_TICKETS[0],
       },
     ],
-    // Slot 1: Sect Construction
+    // Slot 1: Sect Construction (+1 ticket)
     [
       {
         kind: 'build',
@@ -365,9 +444,10 @@ export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestE
         expMul: 1.05,
         gemMul: 1.05,
         esBase: 1,
+        tickets: DAILY_SLOT_DEFAULT_TICKETS[1],
       },
     ],
-    // Slot 2: Monster Hunting
+    // Slot 2: Monster Hunting (+1 ticket)
     [
       {
         kind: 'slay',
@@ -378,9 +458,10 @@ export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestE
         expMul: 1.05,
         gemMul: 1.0,
         esBase: 1,
+        tickets: DAILY_SLOT_DEFAULT_TICKETS[2],
       },
     ],
-    // Slot 3: Boss / Eternal Island Challenge
+    // Slot 3: Boss / Eternal Island Challenge (+1 ticket)
     [
       {
         kind: 'boss',
@@ -391,6 +472,7 @@ export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestE
         expMul: 1.25,
         gemMul: 1.2,
         esBase: 2,
+        tickets: DAILY_SLOT_DEFAULT_TICKETS[3],
       },
       {
         kind: 'tower',
@@ -401,6 +483,7 @@ export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestE
         expMul: 1.25,
         gemMul: 1.2,
         esBase: 2,
+        tickets: DAILY_SLOT_DEFAULT_TICKETS[3],
       },
     ],
     // Slot 4: Disciple Training / Breakthrough
@@ -414,6 +497,7 @@ export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestE
         expMul: 1.0,
         gemMul: 0.95,
         esBase: 1,
+        tickets: DAILY_SLOT_DEFAULT_TICKETS[4],
       },
       {
         kind: 'pill',
@@ -424,6 +508,7 @@ export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestE
         expMul: 1.1,
         gemMul: 1.0,
         esBase: 1,
+        tickets: DAILY_SLOT_DEFAULT_TICKETS[4],
       },
     ],
   ];
@@ -443,6 +528,269 @@ export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestE
       rewardExp: Math.max(60, Math.round((baseExp * pick.expMul) / 5) * 5),
       rewardGems: Math.max(50, Math.round((baseGems * pick.gemMul) / 5) * 5),
       rewardEs: pick.esBase > 0 ? pick.esBase + Math.floor(lv / 4) : 0,
+      rewardTickets: pick.tickets,
+      claimed: false,
+      difficultyLabel: `Lv.${lv} ${diffMeta.label}`,
+    };
+  });
+}
+
+export function rollWeeklyQuests(sectLv: number, weekKey: string): SectDailyQuestEntry[] {
+  const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
+  const seed = hashDayKey(`w_${weekKey}`);
+  const diffMeta = getDailyDifficultyMeta(lv);
+  const baseExp = Math.round((340 + lv * 260 + lv * lv * 30) / 10) * 10;
+  const baseGems = Math.round((220 + lv * 170 + lv * lv * 12) / 10) * 10;
+
+  type PeriodDef = {
+    kind: SectDailyQuestEntry['kind'];
+    icon: string;
+    title: string;
+    descFn: (t: number) => string;
+    targetFn: (l: number) => number;
+    expMul: number;
+    gemMul: number;
+    esBase: number;
+    tickets: number;
+  };
+
+  const weeklySlots: PeriodDef[][] = [
+    [
+      {
+        kind: 'gather',
+        icon: '🪵',
+        title: 'สะสมเสบียงประจำสัปดาห์',
+        descFn: (t) => `เก็บเกี่ยวทรัพยากรเข้าคลัง ${t.toLocaleString('en')} รอบ`,
+        targetFn: (l) => 45 + l * 10 + Math.floor(l * l * 0.4),
+        expMul: 0.9,
+        gemMul: 0.9,
+        esBase: 1,
+        tickets: 2,
+      },
+      {
+        kind: 'farm',
+        icon: '🌾',
+        title: 'ไร่นาอุดมสมบูรณ์ประจำสัปดาห์',
+        descFn: (t) => `เก็บเกี่ยวพืชผลและสมุนไพร ${t.toLocaleString('en')} รอบ`,
+        targetFn: (l) => 28 + l * 7,
+        expMul: 0.95,
+        gemMul: 0.95,
+        esBase: 1,
+        tickets: 2,
+      },
+    ],
+    [
+      {
+        kind: 'slay',
+        icon: '⚔️',
+        title: 'กวาดล้างกองทัพอสูรประจำสัปดาห์',
+        descFn: (t) => `กำจัดสมุนอสูรบนหมู่เกาะ ${t.toLocaleString('en')} ตัว`,
+        targetFn: (l) => 50 + l * 15 + Math.floor(l * l * 0.6),
+        expMul: 1.05,
+        gemMul: 1.0,
+        esBase: 2,
+        tickets: 3,
+      },
+    ],
+    [
+      {
+        kind: 'boss',
+        icon: '🐉',
+        title: 'ปราบจ้าวอสูรประจำสัปดาห์',
+        descFn: (t) => `ร่วมรุมปราบบอสเกาะอสูร ${t} ครั้ง`,
+        targetFn: (l) => 4 + Math.floor(l / 4),
+        expMul: 1.2,
+        gemMul: 1.15,
+        esBase: 3,
+        tickets: 3,
+      },
+    ],
+    [
+      {
+        kind: 'tower',
+        icon: '🏝️',
+        title: 'พิชิตเกาะนิรันดร์ประจำสัปดาห์',
+        descFn: (t) => `พิชิตด่านบนเกาะนิรันดร์ ${t} ด่าน`,
+        targetFn: (l) => 3 + Math.floor(l / 4),
+        expMul: 1.2,
+        gemMul: 1.15,
+        esBase: 3,
+        tickets: 3,
+      },
+    ],
+    [
+      {
+        kind: 'exp',
+        icon: '🧘',
+        title: 'ฝึกฝนตบะศิษย์ประจำสัปดาห์',
+        descFn: (t) => `พาศิษย์เพิ่มเลเวล ${t} ครั้ง`,
+        targetFn: (l) => 8 + l * 2,
+        expMul: 1.0,
+        gemMul: 0.95,
+        esBase: 2,
+        tickets: 2,
+      },
+      {
+        kind: 'build',
+        icon: '🏛️',
+        title: 'พัฒนาสิ่งปลูกสร้างประจำสัปดาห์',
+        descFn: (t) => `ก่อสร้างหรืออัปเกรดอาคาร ${t} ครั้ง`,
+        targetFn: (l) => 3 + Math.floor(l / 4),
+        expMul: 1.05,
+        gemMul: 1.05,
+        esBase: 2,
+        tickets: 2,
+      },
+    ],
+  ];
+
+  return weeklySlots.map((pool, slot) => {
+    const pick = pool[(seed + slot * 5) % pool.length] ?? pool[0];
+    const target = Math.max(1, pick.targetFn(lv));
+    return {
+      id: `w_${weekKey}_${slot}`,
+      slot,
+      kind: pick.kind,
+      title: pick.title,
+      desc: pick.descFn(target),
+      icon: pick.icon,
+      cur: 0,
+      target,
+      rewardExp: Math.max(180, Math.round((baseExp * pick.expMul) / 10) * 10),
+      rewardGems: Math.max(120, Math.round((baseGems * pick.gemMul) / 10) * 10),
+      rewardEs: pick.esBase + Math.floor(lv / 3),
+      rewardTickets: pick.tickets,
+      claimed: false,
+      difficultyLabel: `Lv.${lv} ${diffMeta.label}`,
+    };
+  });
+}
+
+export function rollMonthlyQuests(sectLv: number, monthKey: string): SectDailyQuestEntry[] {
+  const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
+  const seed = hashDayKey(`m_${monthKey}`);
+  const diffMeta = getDailyDifficultyMeta(lv);
+  const baseExp = Math.round((950 + lv * 700 + lv * lv * 75) / 10) * 10;
+  const baseGems = Math.round((620 + lv * 450 + lv * lv * 32) / 10) * 10;
+
+  type PeriodDef = {
+    kind: SectDailyQuestEntry['kind'];
+    icon: string;
+    title: string;
+    descFn: (t: number) => string;
+    targetFn: (l: number) => number;
+    expMul: number;
+    gemMul: number;
+    esBase: number;
+    tickets: number;
+  };
+
+  const monthlySlots: PeriodDef[][] = [
+    [
+      {
+        kind: 'gather',
+        icon: '🪵',
+        title: 'คลังเสบียงมหึมาประจำเดือน',
+        descFn: (t) => `เก็บเกี่ยวทรัพยากรเข้าคลัง ${t.toLocaleString('en')} รอบ`,
+        targetFn: (l) => 150 + l * 32 + Math.floor(l * l * 1.1),
+        expMul: 0.9,
+        gemMul: 0.9,
+        esBase: 3,
+        tickets: 5,
+      },
+      {
+        kind: 'farm',
+        icon: '🌾',
+        title: 'เกษตรทิพย์ประจำเดือน',
+        descFn: (t) => `เก็บเกี่ยวพืชผลและสมุนไพร ${t.toLocaleString('en')} รอบ`,
+        targetFn: (l) => 95 + l * 22,
+        expMul: 0.95,
+        gemMul: 0.95,
+        esBase: 3,
+        tickets: 5,
+      },
+    ],
+    [
+      {
+        kind: 'slay',
+        icon: '⚔️',
+        title: 'มหาปราบสมุนอสูรประจำเดือน',
+        descFn: (t) => `กำจัดสมุนอสูรบนหมู่เกาะ ${t.toLocaleString('en')} ตัว`,
+        targetFn: (l) => 180 + l * 48 + Math.floor(l * l * 1.4),
+        expMul: 1.05,
+        gemMul: 1.0,
+        esBase: 5,
+        tickets: 7,
+      },
+    ],
+    [
+      {
+        kind: 'boss',
+        icon: '🐉',
+        title: 'ราชันย์ปราบจ้าวอสูรประจำเดือน',
+        descFn: (t) => `ร่วมรุมปราบบอสเกาะอสูร ${t} ครั้ง`,
+        targetFn: (l) => 12 + Math.floor(l * 0.8),
+        expMul: 1.2,
+        gemMul: 1.15,
+        esBase: 7,
+        tickets: 8,
+      },
+    ],
+    [
+      {
+        kind: 'tower',
+        icon: '🏝️',
+        title: 'ผู้พิชิตเกาะนิรันดร์ประจำเดือน',
+        descFn: (t) => `พิชิตด่านบนเกาะนิรันดร์ ${t} ด่าน`,
+        targetFn: (l) => 10 + Math.floor(l * 0.7),
+        expMul: 1.2,
+        gemMul: 1.15,
+        esBase: 7,
+        tickets: 8,
+      },
+    ],
+    [
+      {
+        kind: 'exp',
+        icon: '🧘',
+        title: 'บ่มเพาะศิษย์เอกประจำเดือน',
+        descFn: (t) => `พาศิษย์เพิ่มเลเวล ${t.toLocaleString('en')} ครั้ง`,
+        targetFn: (l) => 28 + l * 6,
+        expMul: 1.0,
+        gemMul: 0.95,
+        esBase: 5,
+        tickets: 7,
+      },
+      {
+        kind: 'pill',
+        icon: '💊',
+        title: 'มหาโอสถทะลวงขั้นประจำเดือน',
+        descFn: (t) => `ทะลวงขั้นศิษย์ด้วยโอสถ ${t} ครั้ง`,
+        targetFn: (l) => 5 + Math.floor(l / 2),
+        expMul: 1.1,
+        gemMul: 1.0,
+        esBase: 5,
+        tickets: 7,
+      },
+    ],
+  ];
+
+  return monthlySlots.map((pool, slot) => {
+    const pick = pool[(seed + slot * 3) % pool.length] ?? pool[0];
+    const target = Math.max(1, pick.targetFn(lv));
+    return {
+      id: `m_${monthKey}_${slot}`,
+      slot,
+      kind: pick.kind,
+      title: pick.title,
+      desc: pick.descFn(target),
+      icon: pick.icon,
+      cur: 0,
+      target,
+      rewardExp: Math.max(500, Math.round((baseExp * pick.expMul) / 10) * 10),
+      rewardGems: Math.max(350, Math.round((baseGems * pick.gemMul) / 10) * 10),
+      rewardEs: pick.esBase + Math.floor(lv / 2),
+      rewardTickets: pick.tickets,
       claimed: false,
       difficultyLabel: `Lv.${lv} ${diffMeta.label}`,
     };
@@ -455,9 +803,13 @@ export function ensureDailyState(raw: SectDailyState | undefined, sectLv: number
     return {
       dayKey: today,
       dailyLv: Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(raw.dailyLv || sectLv))),
-      quests: raw.quests.map((q) => ({
+      quests: raw.quests.map((q, idx) => ({
         ...q,
         cur: Math.max(0, Math.min(q.target || 1, q.cur || 0)),
+        rewardTickets:
+          typeof q.rewardTickets === 'number' && Number.isFinite(q.rewardTickets)
+            ? q.rewardTickets
+            : DAILY_SLOT_DEFAULT_TICKETS[q.slot ?? idx] ?? 0,
         claimed: Boolean(q.claimed),
       })),
       bonusClaimed: Boolean(raw.bonusClaimed),
@@ -468,6 +820,58 @@ export function ensureDailyState(raw: SectDailyState | undefined, sectLv: number
     dayKey: today,
     dailyLv: lv,
     quests: rollDailyQuests(lv, today),
+    bonusClaimed: false,
+  };
+}
+
+export function ensureWeeklyState(
+  raw: SectPeriodQuestState | undefined,
+  sectLv: number
+): SectPeriodQuestState {
+  const weekKey = getLocalWeekKey();
+  if (raw && raw.periodKey === weekKey && Array.isArray(raw.quests) && raw.quests.length === 5) {
+    return {
+      periodKey: weekKey,
+      questLv: Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(raw.questLv || sectLv))),
+      quests: raw.quests.map((q) => ({
+        ...q,
+        cur: Math.max(0, Math.min(q.target || 1, q.cur || 0)),
+        claimed: Boolean(q.claimed),
+      })),
+      bonusClaimed: Boolean(raw.bonusClaimed),
+    };
+  }
+  const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
+  return {
+    periodKey: weekKey,
+    questLv: lv,
+    quests: rollWeeklyQuests(lv, weekKey),
+    bonusClaimed: false,
+  };
+}
+
+export function ensureMonthlyState(
+  raw: SectPeriodQuestState | undefined,
+  sectLv: number
+): SectPeriodQuestState {
+  const monthKey = getLocalMonthKey();
+  if (raw && raw.periodKey === monthKey && Array.isArray(raw.quests) && raw.quests.length === 5) {
+    return {
+      periodKey: monthKey,
+      questLv: Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(raw.questLv || sectLv))),
+      quests: raw.quests.map((q) => ({
+        ...q,
+        cur: Math.max(0, Math.min(q.target || 1, q.cur || 0)),
+        claimed: Boolean(q.claimed),
+      })),
+      bonusClaimed: Boolean(raw.bonusClaimed),
+    };
+  }
+  const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
+  return {
+    periodKey: monthKey,
+    questLv: lv,
+    quests: rollMonthlyQuests(lv, monthKey),
     bonusClaimed: false,
   };
 }
@@ -643,6 +1047,8 @@ export function ensureSectLevelState(
   }
 
   const daily = ensureDailyState(raw?.daily, baseLv);
+  const weekly = ensureWeeklyState(raw?.weekly, baseLv);
+  const monthly = ensureMonthlyState(raw?.monthly, baseLv);
 
   return {
     lv: baseLv,
@@ -653,5 +1059,7 @@ export function ensureSectLevelState(
     completedCommissions,
     counters,
     daily,
+    weekly,
+    monthly,
   };
 }

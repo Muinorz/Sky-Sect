@@ -104,13 +104,19 @@ import {
 } from './skins';
 import {
   ensureDailyState,
+  ensureMonthlyState,
   ensureSectLevelState,
+  ensureWeeklyState,
   getDailyAllClearBonus,
   getLocalDayKey,
+  getLocalMonthKey,
+  getLocalWeekKey,
+  getMonthlyAllClearBonus,
   getSectExpNeed,
   getSectLevelDef,
   getSectPassiveBuffs,
   getSectTitleInfo,
+  getWeeklyAllClearBonus,
   rollSectCommission,
   SECT_MAX_LEVEL,
   SECT_MILESTONE_CHAINS,
@@ -145,6 +151,7 @@ import type {
   SectDailyState,
   SectLevelState,
   SectMissionEntry,
+  SectPeriodQuestState,
   SectSkinState,
   SectState,
   SkinPullResultItem,
@@ -3032,12 +3039,30 @@ export class SectSystem {
     if (!this.st.sectLevel.daily || this.st.sectLevel.daily.dayKey !== today) {
       this.st.sectLevel.daily = ensureDailyState(this.st.sectLevel.daily, this.st.sectLevel.lv);
     }
+    const weekKey = getLocalWeekKey();
+    if (!this.st.sectLevel.weekly || this.st.sectLevel.weekly.periodKey !== weekKey) {
+      this.st.sectLevel.weekly = ensureWeeklyState(this.st.sectLevel.weekly, this.st.sectLevel.lv);
+    }
+    const monthKey = getLocalMonthKey();
+    if (!this.st.sectLevel.monthly || this.st.sectLevel.monthly.periodKey !== monthKey) {
+      this.st.sectLevel.monthly = ensureMonthlyState(this.st.sectLevel.monthly, this.st.sectLevel.lv);
+    }
     return this.st.sectLevel;
   }
 
   public getSectDailyState(): SectDailyState {
     const sl = this.getSectLevelState();
     return sl.daily!;
+  }
+
+  public getSectWeeklyState(): SectPeriodQuestState {
+    const sl = this.getSectLevelState();
+    return sl.weekly!;
+  }
+
+  public getSectMonthlyState(): SectPeriodQuestState {
+    const sl = this.getSectLevelState();
+    return sl.monthly!;
   }
 
   public getSectLevelBuffs(): {
@@ -3142,6 +3167,30 @@ export class SectSystem {
         }
       }
     }
+
+    const weekly = sl.weekly;
+    if (weekly) {
+      for (const wq of weekly.quests) {
+        if (wq.claimed || wq.kind !== kind || wq.cur >= wq.target) continue;
+        const prev = wq.cur;
+        wq.cur = Math.min(wq.target, wq.cur + delta);
+        if (prev < wq.target && wq.cur >= wq.target) {
+          this.cb.toast(`🗓️ ภารกิจรายสัปดาห์ "${wq.title}" สำเร็จแล้ว!`);
+        }
+      }
+    }
+
+    const monthly = sl.monthly;
+    if (monthly) {
+      for (const mq of monthly.quests) {
+        if (mq.claimed || mq.kind !== kind || mq.cur >= mq.target) continue;
+        const prev = mq.cur;
+        mq.cur = Math.min(mq.target, mq.cur + delta);
+        if (prev < mq.target && mq.cur >= mq.target) {
+          this.cb.toast(`🌕 ภารกิจรายเดือน "${mq.title}" สำเร็จแล้ว!`);
+        }
+      }
+    }
   }
 
   public getSectMilestones(): {
@@ -3221,6 +3270,22 @@ export class SectSystem {
         if (!dq.claimed && dq.cur >= dq.target) count++;
       }
       if (!sl.daily.bonusClaimed && sl.daily.quests.every((q) => q.cur >= q.target)) {
+        count++;
+      }
+    }
+    if (sl.weekly) {
+      for (const wq of sl.weekly.quests) {
+        if (!wq.claimed && wq.cur >= wq.target) count++;
+      }
+      if (!sl.weekly.bonusClaimed && sl.weekly.quests.every((q) => q.cur >= q.target)) {
+        count++;
+      }
+    }
+    if (sl.monthly) {
+      for (const mq of sl.monthly.quests) {
+        if (!mq.claimed && mq.cur >= mq.target) count++;
+      }
+      if (!sl.monthly.bonusClaimed && sl.monthly.quests.every((q) => q.cur >= q.target)) {
         count++;
       }
     }
@@ -3445,11 +3510,14 @@ export class SectSystem {
     q.claimed = true;
     if (q.rewardGems > 0) this.cb.addGems(q.rewardGems);
     if (q.rewardEs && q.rewardEs > 0) this.st.es += q.rewardEs;
+    const tickets = Math.max(0, Math.floor(q.rewardTickets || 0));
+    if (tickets > 0) this.addSkinTickets(tickets);
     this.grantSectExp(q.rewardExp);
 
     if (!silent) {
       this.cb.sfx('quest');
-      this.cb.toast(`📅 รับรางวัลรายวัน "${q.title}": +${q.rewardExp} EXP สำนัก · +${q.rewardGems}🪙`);
+      const tkTxt = tickets > 0 ? ` · +${tickets}🎫` : '';
+      this.cb.toast(`📅 รับรางวัลรายวัน "${q.title}": +${q.rewardExp} EXP สำนัก · +${q.rewardGems}🪙${tkTxt}`);
     }
     this.cb.onUiSync();
     return true;
@@ -3466,12 +3534,106 @@ export class SectSystem {
     if (b.gems > 0) this.cb.addGems(b.gems);
     if (b.es > 0) this.st.es += b.es;
     if (b.recruits > 0) this.q += b.recruits;
+    if (b.tickets > 0) this.addSkinTickets(b.tickets);
+    this.grantSectExp(b.exp);
+
+    if (!silent) {
+      this.cb.sfx('quest');
+      const tkTxt = b.tickets > 0 ? ` · +${b.tickets}🎫` : '';
+      const extra = b.recruits > 0 ? ` · +${b.recruits} ใบรับศิษย์` : '';
+      this.cb.toast(`🌟 หีบรายวัน 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.es}🔮${tkTxt}${extra}`);
+    }
+    this.cb.onUiSync();
+    return true;
+  }
+
+  public claimWeeklyQuest(questId: string, silent = false): boolean {
+    const sl = this.getSectLevelState();
+    const weekly = sl.weekly;
+    if (!weekly) return false;
+    const q = weekly.quests.find((item) => item.id === questId);
+    if (!q || q.claimed || q.cur < q.target) return false;
+
+    q.claimed = true;
+    if (q.rewardGems > 0) this.cb.addGems(q.rewardGems);
+    if (q.rewardEs && q.rewardEs > 0) this.st.es += q.rewardEs;
+    const tickets = Math.max(0, Math.floor(q.rewardTickets || 0));
+    if (tickets > 0) this.addSkinTickets(tickets);
+    this.grantSectExp(q.rewardExp);
+
+    if (!silent) {
+      this.cb.sfx('quest');
+      const tkTxt = tickets > 0 ? ` · +${tickets}🎫` : '';
+      this.cb.toast(`🗓️ รับรางวัลรายสัปดาห์ "${q.title}": +${q.rewardExp} EXP สำนัก · +${q.rewardGems}🪙${tkTxt}`);
+    }
+    this.cb.onUiSync();
+    return true;
+  }
+
+  public claimWeeklyAllBonus(silent = false): boolean {
+    const sl = this.getSectLevelState();
+    const weekly = sl.weekly;
+    if (!weekly || weekly.bonusClaimed) return false;
+    if (!weekly.quests.every((q) => q.cur >= q.target)) return false;
+
+    weekly.bonusClaimed = true;
+    const b = getWeeklyAllClearBonus(weekly.questLv);
+    if (b.gems > 0) this.cb.addGems(b.gems);
+    if (b.es > 0) this.st.es += b.es;
+    if (b.recruits > 0) this.q += b.recruits;
+    if (b.tickets > 0) this.addSkinTickets(b.tickets);
     this.grantSectExp(b.exp);
 
     if (!silent) {
       this.cb.sfx('quest');
       const extra = b.recruits > 0 ? ` · +${b.recruits} ใบรับศิษย์` : '';
-      this.cb.toast(`🌟 หีบรายวัน 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.es}🔮${extra}`);
+      this.cb.toast(`🗓️ หีบรายสัปดาห์ 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.tickets}🎫${extra}`);
+    }
+    this.cb.onUiSync();
+    return true;
+  }
+
+  public claimMonthlyQuest(questId: string, silent = false): boolean {
+    const sl = this.getSectLevelState();
+    const monthly = sl.monthly;
+    if (!monthly) return false;
+    const q = monthly.quests.find((item) => item.id === questId);
+    if (!q || q.claimed || q.cur < q.target) return false;
+
+    q.claimed = true;
+    if (q.rewardGems > 0) this.cb.addGems(q.rewardGems);
+    if (q.rewardEs && q.rewardEs > 0) this.st.es += q.rewardEs;
+    const tickets = Math.max(0, Math.floor(q.rewardTickets || 0));
+    if (tickets > 0) this.addSkinTickets(tickets);
+    this.grantSectExp(q.rewardExp);
+
+    if (!silent) {
+      this.cb.sfx('quest');
+      const tkTxt = tickets > 0 ? ` · +${tickets}🎫` : '';
+      this.cb.toast(`🌕 รับรางวัลรายเดือน "${q.title}": +${q.rewardExp} EXP สำนัก · +${q.rewardGems}🪙${tkTxt}`);
+    }
+    this.cb.onUiSync();
+    return true;
+  }
+
+  public claimMonthlyAllBonus(silent = false): boolean {
+    const sl = this.getSectLevelState();
+    const monthly = sl.monthly;
+    if (!monthly || monthly.bonusClaimed) return false;
+    if (!monthly.quests.every((q) => q.cur >= q.target)) return false;
+
+    monthly.bonusClaimed = true;
+    const b = getMonthlyAllClearBonus(monthly.questLv);
+    if (b.gems > 0) this.cb.addGems(b.gems);
+    if (b.es > 0) this.st.es += b.es;
+    if (b.recruits > 0) this.q += b.recruits;
+    if (b.tickets > 0) this.addSkinTickets(b.tickets);
+    this.grantSectExp(b.exp);
+
+    if (!silent) {
+      this.cb.sfx('quest');
+      const extra = b.recruits > 0 ? ` · +${b.recruits} ใบรับศิษย์` : '';
+      this.cb.toast(`🌕 มหาหีบรายเดือน 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.tickets}🎫${extra}`);
     }
     this.cb.onUiSync();
     return true;
@@ -3488,6 +3650,22 @@ export class SectSystem {
         if (this.claimDailyAllBonus(true)) total++;
       }
     }
+    if (sl.weekly) {
+      for (const wq of sl.weekly.quests) {
+        if (!wq.claimed && wq.cur >= wq.target && this.claimWeeklyQuest(wq.id, true)) total++;
+      }
+      if (!sl.weekly.bonusClaimed && sl.weekly.quests.every((q) => q.cur >= q.target)) {
+        if (this.claimWeeklyAllBonus(true)) total++;
+      }
+    }
+    if (sl.monthly) {
+      for (const mq of sl.monthly.quests) {
+        if (!mq.claimed && mq.cur >= mq.target && this.claimMonthlyQuest(mq.id, true)) total++;
+      }
+      if (!sl.monthly.bonusClaimed && sl.monthly.quests.every((q) => q.cur >= q.target)) {
+        if (this.claimMonthlyAllBonus(true)) total++;
+      }
+    }
     for (const m of this.getSectMilestones()) {
       if (m.ready && this.claimSectMilestone(m.id, true)) total++;
     }
@@ -3496,7 +3674,7 @@ export class SectSystem {
     }
     if (total > 0) {
       this.cb.sfx('quest');
-      this.cb.toast(`📜 ส่งภารกิจสำนักและรายวันครบ ${total} รายการแล้ว!`);
+      this.cb.toast(`📜 รับรางวัลภารกิจครบ ${total} รายการแล้ว!`);
       this.cb.onUiSync();
     }
     return total;
@@ -3796,7 +3974,7 @@ export class SectSystem {
     const currentTickets = Math.max(0, Math.floor(skins.tickets || 0));
     if (currentTickets < cost) {
       this.cb.toast(
-        `🎫 ตั๋วสุ่มสกินไม่พอ (ต้องใช้ ${cost} 🎫 · ดรอปจากบอสเกาะอสูรและบอสเกาะนิรันดร์)`
+        `🎫 ตั๋วสุ่มสกินไม่พอ (ต้องใช้ ${cost} 🎫 · หาได้จากภารกิจรายวัน/สัปดาห์/เดือน และบอส)`
       );
       return null;
     }
