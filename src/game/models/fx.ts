@@ -81,6 +81,15 @@ export interface FxItem {
     sigil?: THREE.Object3D;
     spears?: { mesh: THREE.Object3D; dx: number; dz: number; speed: number }[];
   };
+  eternalFx?: {
+    kind: 'spawn' | 'vanish' | 'slain';
+    spin: number;
+    baseScale: number;
+    pillars?: THREE.Object3D;
+    sigil?: THREE.Object3D;
+    rings?: THREE.Object3D;
+    shards?: { mesh: THREE.Object3D; dx: number; dy: number; dz: number; speed: number; spin: number }[];
+  };
   disposeGroup?: boolean;
 }
 
@@ -2288,6 +2297,374 @@ export class FxSystem {
     }
   }
 
+  /**
+   * Eternal Island monster SPAWN FX (ตอนเกิด):
+   * Astral beast summoning seal on the ground + converging prism pillars + inward-gathering wisps.
+   */
+  public eternalMonsterSpawnFx(
+    x: number,
+    y: number,
+    z: number,
+    c: number,
+    scale = 1,
+    isBoss = false,
+    isElite = false
+  ): void {
+    if (this.fx.length >= 115) return;
+    const pw = Math.max(0.75, Math.min(1.65, scale * (isBoss ? 1.32 : isElite ? 1.14 : 1.0)));
+
+    const root = new THREE.Group();
+    root.position.set(x, y, z);
+    this.scene.add(root);
+
+    // 1. Ground astral summoning sigil (hexagonal outer ring + sharp star blades)
+    const sigilGrp = new THREE.Group();
+    sigilGrp.position.y = 0.04;
+    root.add(sigilGrp);
+    const hexGeo = new THREE.RingGeometry(0.46 * pw, 0.54 * pw, 6);
+    const hexMat = new THREE.MeshBasicMaterial({
+      color: c,
+      transparent: true,
+      opacity: 0.84,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    hexMat.userData.baseOp = 0.84;
+    const hexMesh = new THREE.Mesh(hexGeo, hexMat);
+    hexMesh.rotation.x = -Math.PI / 2;
+    hexMesh.renderOrder = 5;
+    sigilGrp.add(hexMesh);
+
+    const arms = isBoss ? 6 : 4;
+    for (let i = 0; i < arms; i++) {
+      const ang = (i / arms) * Math.PI * 2;
+      const bGeo = this.buildSharpBladeGeo(0.56 * pw, 0.1 * pw);
+      const bMat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? c : 0xffd89e,
+        transparent: true,
+        opacity: 0.8,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      bMat.userData.baseOp = 0.8;
+      const bm = new THREE.Mesh(bGeo, bMat);
+      bm.rotation.y = ang;
+      bm.renderOrder = 5;
+      sigilGrp.add(bm);
+    }
+
+    // 2. Converging summon rune pillars (tighten inward as beast materializes)
+    const pillarsGrp = new THREE.Group();
+    root.add(pillarsGrp);
+    const pillarCount = isBoss ? 6 : 4;
+    for (let i = 0; i < pillarCount; i++) {
+      const ang = (i / pillarCount) * Math.PI * 2 + Math.PI / pillarCount;
+      const rad = 0.44 * pw;
+      const pGeo = new THREE.CylinderGeometry(0.014 * pw, 0.045 * pw, 0.96 * pw, 4);
+      const pMat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? c : 0xffe4b5,
+        transparent: true,
+        opacity: 0.68,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      pMat.userData.baseOp = 0.68;
+      const pm = new THREE.Mesh(pGeo, pMat);
+      pm.position.set(Math.sin(ang) * rad, 0.48 * pw, Math.cos(ang) * rad);
+      pm.rotation.y = ang + Math.PI / 4;
+      pm.renderOrder = 6;
+      pillarsGrp.add(pm);
+    }
+
+    const life = 0.56;
+    this.fx.push({
+      m: root,
+      l: life,
+      t: life,
+      disposeGroup: true,
+      eternalFx: {
+        kind: 'spawn',
+        spin: 2.5,
+        baseScale: 1,
+        pillars: pillarsGrp,
+        sigil: sigilGrp,
+      },
+    });
+
+    this.softRing(x, y + 0.03, z, c, 0.48 * pw, -0.58, 0.42, 0.65, -Math.PI / 2, 0, 0.82);
+
+    // Inward-spiraling materializing motes
+    const nMotes = isBoss ? 8 : 5;
+    for (let i = 0; i < nMotes && this.ps.length < 160; i++) {
+      const ang = (i / nMotes) * Math.PI * 2 + rnd(-0.2, 0.2);
+      const rad = rnd(0.45, 0.66) * pw;
+      const sz = rnd(0.018, 0.028) * pw;
+      const inSpd = rnd(0.9, 1.45) * pw;
+      this.spawnParticle(
+        this.octGeo,
+        x + Math.sin(ang) * rad,
+        y + rnd(0.08, 0.34),
+        z + Math.cos(ang) * rad,
+        i % 2 === 0 ? c : 0xffdf9a,
+        c,
+        sz * 0.55,
+        sz * 1.9,
+        sz * 0.55,
+        -Math.sin(ang) * inSpd,
+        rnd(0.75, 1.45),
+        -Math.cos(ang) * inSpd,
+        rnd(0.28, 0.42),
+        { opacity: 0.88, grav: -1.1, drag: 3.4, spin: 10, floor: y + 0.02 }
+      );
+    }
+  }
+
+  /**
+   * Eternal Island monster VANISH FX (ตอนหายไป):
+   * Calm silver-violet mist rings rising & contracting softly — non-lethal banishment
+   * after the KO dimensional portal closes or when a duelist withdraws.
+   */
+  public eternalMonsterVanishFx(x: number, y: number, z: number, c: number, scale = 1): void {
+    if (this.fx.length >= 115) return;
+    const pw = Math.max(0.75, Math.min(1.5, scale));
+
+    const root = new THREE.Group();
+    root.position.set(x, y, z);
+    this.scene.add(root);
+
+    const ringsGrp = new THREE.Group();
+    ringsGrp.position.y = 0.08;
+    root.add(ringsGrp);
+
+    const mistColors = [0xc4b5fd, 0x93c5fd, c];
+    for (let i = 0; i < 2; i++) {
+      const rGeo = new THREE.RingGeometry((0.32 - i * 0.07) * pw, (0.4 - i * 0.06) * pw, 8);
+      const rMat = new THREE.MeshBasicMaterial({
+        color: mistColors[i],
+        transparent: true,
+        opacity: 0.62 - i * 0.12,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      rMat.userData.baseOp = 0.62 - i * 0.12;
+      const rm = new THREE.Mesh(rGeo, rMat);
+      rm.rotation.x = -Math.PI / 2;
+      rm.position.y = i * 0.14 * pw;
+      rm.renderOrder = 5;
+      ringsGrp.add(rm);
+    }
+
+    // Soft shrinking diamond veil plates drifting upward
+    const sigilGrp = new THREE.Group();
+    sigilGrp.position.y = 0.34 * pw;
+    root.add(sigilGrp);
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2;
+      const rad = 0.3 * pw;
+      const dGeo = this.buildDiamondPlateGeo(0.11 * pw, 0.32 * pw);
+      const dMat = new THREE.MeshBasicMaterial({
+        color: mistColors[i % mistColors.length],
+        transparent: true,
+        opacity: 0.56,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      dMat.userData.baseOp = 0.56;
+      const dm = new THREE.Mesh(dGeo, dMat);
+      dm.position.set(Math.sin(ang) * rad, 0, Math.cos(ang) * rad);
+      dm.rotation.y = ang;
+      dm.renderOrder = 5;
+      sigilGrp.add(dm);
+    }
+
+    const life = 0.52;
+    this.fx.push({
+      m: root,
+      l: life,
+      t: life,
+      disposeGroup: true,
+      eternalFx: {
+        kind: 'vanish',
+        spin: 1.4,
+        baseScale: 1,
+        rings: ringsGrp,
+        sigil: sigilGrp,
+      },
+    });
+
+    // Quiet ascending mist motes (no burst flash, no gravity drop)
+    for (let i = 0; i < 6 && this.ps.length < 160; i++) {
+      const ang = (i / 6) * Math.PI * 2 + rnd(-0.3, 0.3);
+      const rad = rnd(0.08, 0.28) * pw;
+      const sz = rnd(0.015, 0.025) * pw;
+      this.spawnParticle(
+        this.octGeo,
+        x + Math.sin(ang) * rad,
+        y + rnd(0.14, 0.52) * pw,
+        z + Math.cos(ang) * rad,
+        i % 2 === 0 ? 0xd8b4fe : 0xbae6fd,
+        0x7c3aed,
+        sz * 0.72,
+        sz * 1.1,
+        sz * 0.72,
+        Math.sin(ang) * 0.18,
+        rnd(0.65, 1.15),
+        Math.cos(ang) * 0.18,
+        rnd(0.32, 0.48),
+        { opacity: 0.65, grav: -0.85, drag: 3.2, spin: 4.5, floor: y + 0.02 }
+      );
+    }
+  }
+
+  /**
+   * Eternal Island monster SLAIN FX (ตอนสังหารมอนสเตอร์):
+   * High-energy finisher cross-slash + directional soul shatter + radiant burst,
+   * unmistakably distinct from spawn and non-lethal vanish.
+   */
+  public eternalMonsterSlainFx(
+    x: number,
+    y: number,
+    z: number,
+    monsterColor: number,
+    killerColor: number,
+    yaw = 0,
+    scale = 1,
+    isBoss = false,
+    isElite = false
+  ): void {
+    const pw = Math.max(0.85, Math.min(1.75, scale * (isBoss ? 1.38 : isElite ? 1.16 : 1.0)));
+
+    // 1. Crisp directional X-finisher cross slashes + bright core flash
+    if (this.fx.length < 108) {
+      this.slash(x, y + 0.44 * pw, z, yaw, killerColor, 0.48, 0.84 * pw, 2.55);
+      this.slash(x, y + 0.42 * pw, z, yaw + 0.28, 0xfff8dc, -0.52, 0.72 * pw, 2.25);
+      this.flash(x, y + 0.44 * pw, z, 0xfff8e2, 0.38 * pw, 0.14, this.octGeo);
+      this.flash(x, y + 0.44 * pw, z, killerColor, 0.54 * pw, 0.22, this.octGeo);
+    }
+
+    if (this.fx.length < 115) {
+      const root = new THREE.Group();
+      root.position.set(x, y, z);
+      root.rotation.y = yaw;
+      this.scene.add(root);
+
+      // 2. Ground burst star shockwave in killer + monster accents
+      const sigilGrp = new THREE.Group();
+      sigilGrp.position.y = 0.05;
+      root.add(sigilGrp);
+      const armCount = isBoss ? 8 : 6;
+      for (let i = 0; i < armCount; i++) {
+        const ang = (i / armCount) * Math.PI * 2;
+        const isMajor = i % 2 === 0;
+        const bGeo = this.buildSharpBladeGeo((isMajor ? 0.96 : 0.68) * pw, (isMajor ? 0.16 : 0.1) * pw);
+        const bMat = new THREE.MeshBasicMaterial({
+          color: isMajor ? killerColor : i % 3 === 1 ? 0xfff8dc : monsterColor,
+          transparent: true,
+          opacity: 0.92,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+        bMat.userData.baseOp = 0.92;
+        const bm = new THREE.Mesh(bGeo, bMat);
+        bm.rotation.y = ang;
+        bm.renderOrder = 6;
+        sigilGrp.add(bm);
+      }
+
+      // 3. Ascending soul-release diamond prism flash at center
+      const pillarsGrp = new THREE.Group();
+      root.add(pillarsGrp);
+      const soulGeo = new THREE.CylinderGeometry(0.06 * pw, 0.22 * pw, (isBoss ? 2.1 : 1.55) * pw, 4);
+      const soulMat = new THREE.MeshBasicMaterial({
+        color: 0xfff6d2,
+        transparent: true,
+        opacity: 0.82,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      soulMat.userData.baseOp = 0.82;
+      const soulMesh = new THREE.Mesh(soulGeo, soulMat);
+      soulMesh.position.y = (isBoss ? 1.05 : 0.78) * pw;
+      soulMesh.renderOrder = 7;
+      pillarsGrp.add(soulMesh);
+
+      // 4. Outward flying shatter crystal plates
+      const shards: { mesh: THREE.Object3D; dx: number; dy: number; dz: number; speed: number; spin: number }[] = [];
+      const shardCount = isBoss ? 8 : isElite ? 6 : 5;
+      for (let i = 0; i < shardCount; i++) {
+        const ang = (i / shardCount) * Math.PI * 2 + rnd(-0.2, 0.2);
+        const sGeo = this.buildDiamondPlateGeo(0.14 * pw, 0.34 * pw);
+        const sMat = new THREE.MeshBasicMaterial({
+          color: i % 3 === 0 ? 0xfff8dc : i % 3 === 1 ? monsterColor : killerColor,
+          transparent: true,
+          opacity: 0.94,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+        sMat.userData.baseOp = 0.94;
+        const sm = new THREE.Mesh(sGeo, sMat);
+        sm.position.set(Math.sin(ang) * 0.14 * pw, 0.42 * pw, Math.cos(ang) * 0.14 * pw);
+        sm.rotation.y = ang;
+        sm.rotation.x = -0.35;
+        sm.renderOrder = 7;
+        root.add(sm);
+        shards.push({
+          mesh: sm,
+          dx: Math.sin(ang),
+          dy: rnd(0.45, 0.95),
+          dz: Math.cos(ang),
+          speed: rnd(1.8, 3.0) * pw,
+          spin: rnd(6, 12) * (i % 2 === 0 ? 1 : -1),
+        });
+      }
+
+      const life = isBoss ? 0.68 : isElite ? 0.56 : 0.48;
+      this.fx.push({
+        m: root,
+        l: life,
+        t: life,
+        disposeGroup: true,
+        eternalFx: {
+          kind: 'slain',
+          spin: isBoss ? 3.8 : 3.0,
+          baseScale: 0.55,
+          pillars: pillarsGrp,
+          sigil: sigilGrp,
+          shards,
+        },
+      });
+    }
+
+    // 5. High-energy outward octahedral soul shards with gravity arc
+    const nSparks = isBoss ? 14 : isElite ? 10 : 8;
+    for (let i = 0; i < nSparks && this.ps.length < 164; i++) {
+      const ang = yaw + (i / nSparks) * Math.PI * 2 + rnd(-0.24, 0.24);
+      const spd = rnd(1.45, 2.95) * pw;
+      const sz = rnd(0.022, 0.04) * pw;
+      const pCol = i % 3 === 0 ? 0xfff8dc : i % 3 === 1 ? monsterColor : killerColor;
+      this.spawnParticle(
+        this.octGeo,
+        x + Math.sin(ang) * 0.1,
+        y + rnd(0.24, 0.62) * pw,
+        z + Math.cos(ang) * 0.1,
+        pCol,
+        killerColor,
+        sz * 0.62,
+        sz * 1.9,
+        sz * 0.62,
+        Math.sin(ang) * spd,
+        rnd(1.75, 3.6) * pw,
+        Math.cos(ang) * spd,
+        rnd(0.28, 0.46),
+        { opacity: 0.96, grav: 11.2, drag: 3.4, spin: 18, floor: y + 0.03 }
+      );
+    }
+  }
+
   public update(dt: number): void {
     const deferredBoltImpacts: { x: number; y: number; z: number; c: number }[] = [];
     const deferredRiftResidues: { x: number; y: number; z: number; color: number; baseScale: number }[] = [];
@@ -2521,6 +2898,86 @@ export class FxSystem {
             const mesh = ch as THREE.Mesh;
             if (mesh.isMesh && mesh.material) {
               (mesh.material as THREE.MeshBasicMaterial).opacity = 0.92 * Math.max(0, op);
+            }
+          });
+        }
+      } else if (f.eternalFx) {
+        const ef = f.eternalFx;
+        const ease = 1 - Math.pow(1 - k, 3);
+        if (ef.kind === 'spawn') {
+          const openIn = k < 0.2 ? k / 0.2 : 1;
+          const fadeOut = k > 0.65 ? Math.max(0, 1 - (k - 0.65) / 0.35) : 1;
+          const envOp = openIn * fadeOut;
+          if (ef.sigil) {
+            const sSc = 1.24 - 0.32 * ease;
+            ef.sigil.scale.set(sSc, 1, sSc);
+            ef.sigil.rotation.y += ef.spin * dt;
+          }
+          if (ef.pillars) {
+            const pRad = 1.15 - 0.62 * ease;
+            const pHeight = k < 0.35 ? 0.35 + (k / 0.35) * 0.78 : Math.max(0.12, 1.13 - ((k - 0.35) / 0.65) * 0.95);
+            ef.pillars.scale.set(pRad, pHeight, pRad);
+            ef.pillars.rotation.y -= ef.spin * 0.85 * dt;
+          }
+          f.m.traverse((ch) => {
+            const mesh = ch as THREE.Mesh;
+            if (mesh.isMesh && mesh.material) {
+              const mat = mesh.material as THREE.MeshBasicMaterial;
+              const baseOp = typeof mat.userData?.baseOp === 'number' ? mat.userData.baseOp : 0.78;
+              mat.opacity = baseOp * envOp;
+            }
+          });
+        } else if (ef.kind === 'vanish') {
+          const fade = k < 0.12 ? k / 0.12 : Math.pow(Math.max(0, 1 - (k - 0.12) / 0.88), 1.45);
+          if (ef.rings) {
+            const rSc = 1.0 - 0.56 * ease;
+            ef.rings.scale.set(rSc, 1, rSc);
+            ef.rings.position.y = 0.08 + ease * 0.42;
+            ef.rings.rotation.y += ef.spin * dt;
+          }
+          if (ef.sigil) {
+            const sSc = 1.0 - 0.68 * ease;
+            ef.sigil.scale.set(sSc, 1 + 0.3 * ease, sSc);
+            ef.sigil.position.y = 0.34 + ease * 0.48;
+            ef.sigil.rotation.y -= ef.spin * 1.15 * dt;
+          }
+          f.m.traverse((ch) => {
+            const mesh = ch as THREE.Mesh;
+            if (mesh.isMesh && mesh.material) {
+              const mat = mesh.material as THREE.MeshBasicMaterial;
+              const baseOp = typeof mat.userData?.baseOp === 'number' ? mat.userData.baseOp : 0.58;
+              mat.opacity = baseOp * fade;
+            }
+          });
+        } else {
+          // slain: explosive outward star + upward soul pillar + flying shards
+          const fade = k < 0.1 ? k / 0.1 : Math.pow(Math.max(0, 1 - (k - 0.1) / 0.9), 1.4);
+          if (ef.sigil) {
+            const sSc = ef.baseScale + ease * 1.35;
+            ef.sigil.scale.set(sSc, 1, sSc);
+            ef.sigil.rotation.y += ef.spin * 0.45 * dt;
+          }
+          if (ef.pillars) {
+            const thin = Math.max(0.1, 1 - ease * 0.88);
+            ef.pillars.scale.set(thin * 1.15, 0.7 + ease * 0.85, thin * 1.15);
+            ef.pillars.rotation.y -= ef.spin * dt;
+          }
+          if (ef.shards) {
+            for (const sh of ef.shards) {
+              sh.mesh.position.x += sh.dx * sh.speed * dt;
+              sh.mesh.position.y += sh.dy * sh.speed * dt;
+              sh.mesh.position.z += sh.dz * sh.speed * dt;
+              sh.dy -= 4.2 * dt;
+              sh.mesh.rotation.x += sh.spin * dt;
+              sh.mesh.rotation.z += sh.spin * 0.6 * dt;
+            }
+          }
+          f.m.traverse((ch) => {
+            const mesh = ch as THREE.Mesh;
+            if (mesh.isMesh && mesh.material) {
+              const mat = mesh.material as THREE.MeshBasicMaterial;
+              const baseOp = typeof mat.userData?.baseOp === 'number' ? mat.userData.baseOp : 0.88;
+              mat.opacity = baseOp * fade;
             }
           });
         }

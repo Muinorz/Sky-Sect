@@ -491,6 +491,7 @@ export class SectSystem {
     slotIdx: number;
     group: MonsterGroupId;
     mesh: THREE.Group;
+    colorHex: number;
     isBoss: boolean;
     isElite: boolean;
     baseX: number;
@@ -517,6 +518,17 @@ export class SectSystem {
     curRotX?: number;
     spawnIntroT?: number;
     spawnIntroDur?: number;
+    despawnMode?: 'wait_ko_portal' | 'vanish' | 'slain';
+    despawnT?: number;
+    despawnDur?: number;
+    koOwnerVsIdx?: number;
+    portalClosed?: boolean;
+    portalClosingT?: number;
+    slainFxCol?: number;
+    slainYaw?: number;
+    slainFxFired?: boolean;
+    vanishFxFired?: boolean;
+    matsCloned?: boolean;
   }[] = [];
 
   public v: 0 | 1 | 2 = 0; // 0 = Sky Sect, 1 = Monster Island, 2 = Eternal Arena Island
@@ -600,6 +612,7 @@ export class SectSystem {
   private LH = gLowPolyHead(0.21, 0.21, 0.21);
   private LHM = new THREE.MeshBasicMaterial({ color: 0xe8b48a });
   private LM: Record<number, THREE.MeshBasicMaterial> = {};
+  private readonly _wCol = new THREE.Color();
   private readonly _wPts = {
     guard: new THREE.Vector3(),
     mid: new THREE.Vector3(),
@@ -8888,7 +8901,15 @@ export class SectSystem {
           a.blob.position.y = 0.014;
           a.blob.scale.setScalar(0.84);
         }
-        if (arenaFxVis) this.world.fx.dimensionalRift(rx, o[1] + 0.78, rz, ryaw, col, 0.18, 0.94, 1.0);
+        if (arenaFxVis) this.world.fx.dimensionalRift(rx, o[1] + 0.78, rz, ryaw, col, 0.34, 0.94, 1.0);
+        if (isTowerKo) {
+          for (const ev of this.towerArenaEnemies) {
+            if (ev.despawnMode === 'wait_ko_portal' && ev.koOwnerVsIdx === idx) {
+              ev.portalClosed = true;
+              ev.portalClosingT = arenaFxVis ? 0.42 : 0.04;
+            }
+          }
+        }
         this.disposeKr(v);
         this.koWarp(v);
       }
@@ -15961,12 +15982,70 @@ export class SectSystem {
     return 'สูสี';
   }
 
+  private prepareEternalEnemyMaterials(root: THREE.Object3D): void {
+    root.traverse((ch) => {
+      const mesh = ch as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      const cloneOne = (mat: THREE.Material): THREE.Material => {
+        const cloned = mat.clone();
+        cloned.userData = {
+          ...(mat.userData || {}),
+          baseOp: cloned.opacity,
+          baseTr: cloned.transparent,
+          baseEmHex:
+            cloned instanceof THREE.MeshStandardMaterial ? cloned.emissive.getHex() : 0,
+          baseEmInt:
+            cloned instanceof THREE.MeshStandardMaterial ? cloned.emissiveIntensity : 0,
+        };
+        return cloned;
+      };
+      mesh.material = Array.isArray(mesh.material)
+        ? mesh.material.map(cloneOne)
+        : cloneOne(mesh.material);
+    });
+  }
+
+  private setEternalEnemyVisualFade(
+    root: THREE.Object3D,
+    opacityMul: number,
+    emissiveHex?: number,
+    emissiveBoost = 0
+  ): void {
+    const op = Math.max(0, Math.min(1, opacityMul));
+    const emMix = Math.max(0, Math.min(1, emissiveBoost));
+    root.traverse((ch) => {
+      const mesh = ch as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      const isShadow = Boolean(mesh.userData?.noHit);
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        const baseOp = typeof mat.userData?.baseOp === 'number' ? mat.userData.baseOp : 1;
+        const baseTr = Boolean(mat.userData?.baseTr);
+        mat.transparent = op < 0.995 ? true : baseTr;
+        mat.opacity = baseOp * op;
+        if (!isShadow && mat instanceof THREE.MeshStandardMaterial) {
+          const baseHex = typeof mat.userData?.baseEmHex === 'number' ? mat.userData.baseEmHex : 0;
+          const baseInt = typeof mat.userData?.baseEmInt === 'number' ? mat.userData.baseEmInt : 0;
+          if (emissiveHex != null && emMix > 0.005) {
+            mat.emissive.setHex(baseHex).lerp(this._wCol.setHex(emissiveHex), emMix);
+            mat.emissiveIntensity = baseInt + emMix * 1.45;
+          } else {
+            mat.emissive.setHex(baseHex);
+            mat.emissiveIntensity = baseInt;
+          }
+        }
+      }
+    });
+  }
+
   private spawnEternalEnemyVisual(
     e: TowerEnemyRuntime,
     isRespawn = false,
     spawnAt?: { x: number; z: number; faceX: number; faceZ: number; introFadeSec?: number }
   ): void {
-    const oldIdx = this.towerArenaEnemies.findIndex((ev) => ev.id === e.id || ev.slotIdx === e.slotIdx);
+    const oldIdx = this.towerArenaEnemies.findIndex(
+      (ev) => ev.id === e.id || (ev.slotIdx === e.slotIdx && !ev.despawnMode)
+    );
     if (oldIdx >= 0) {
       const old = this.towerArenaEnemies[oldIdx];
       this.scene.remove(old.mesh);
@@ -15979,9 +16058,13 @@ export class SectSystem {
     const surfY = this.towerPagoda.getSurfaceY();
     const arenaMaxR = 3.05;
     const mesh = buildMonsterGroupMesh(e.group, e.colorHex, e.isElite, e.isBoss, e.powerTier);
+    this.prepareEternalEnemyMaterials(mesh);
     const baseScale = (e.isBoss ? 0.54 : e.isElite ? 0.45 : 0.37) * (1 + e.scaleBonus);
-    const introDur = spawnAt?.introFadeSec ?? 0.48;
-    mesh.scale.setScalar(introDur > 0 ? baseScale * 0.16 : baseScale);
+    const introDur = spawnAt?.introFadeSec ?? 0.52;
+    mesh.scale.setScalar(introDur > 0 ? baseScale * 0.24 : baseScale);
+    if (introDur > 0) {
+      this.setEternalEnemyVisualFade(mesh, 0.16, e.colorHex, 0.45);
+    }
 
     let ex: number;
     let ez: number;
@@ -16045,6 +16128,7 @@ export class SectSystem {
       slotIdx: e.slotIdx,
       group: e.group,
       mesh,
+      colorHex: e.colorHex,
       isBoss: e.isBoss,
       isElite: e.isElite,
       baseX: ex,
@@ -16071,16 +16155,33 @@ export class SectSystem {
       curRotX: 0,
       spawnIntroT: introDur,
       spawnIntroDur: introDur,
+      matsCloned: true,
     });
   }
 
   private ensureTowerWaveInitialized(): void {
     const targetLv = this.getEternalArenaScaleLv();
     this.towerRun.arenaLv = targetLv;
+    const arenaFxVis = this.v !== 1 && this.cb.isTowerCloseVisible() && !this.FAR;
+    const surfY = this.towerPagoda.getSurfaceY();
     for (let i = 0; i < this.towerRun.enemies.length; i++) {
       const enemy = this.towerRun.enemies[i];
-      if (enemy.hp > 0 && !this.towerArenaEnemies.some((ev) => ev.id === enemy.id)) {
+      if (enemy.hp > 0 && !this.towerArenaEnemies.some((ev) => ev.id === enemy.id && !ev.despawnMode)) {
         this.spawnEternalEnemyVisual(enemy, false);
+        if (arenaFxVis) {
+          const evNew = this.towerArenaEnemies.find((x) => x.id === enemy.id && !x.despawnMode);
+          if (evNew) {
+            this.world.fx.eternalMonsterSpawnFx(
+              evNew.x,
+              surfY + 0.02,
+              evNew.z,
+              enemy.colorHex,
+              evNew.baseScale / 0.37,
+              enemy.isBoss,
+              enemy.isElite
+            );
+          }
+        }
       }
     }
   }
@@ -16568,19 +16669,35 @@ export class SectSystem {
     const pvIdx = this.towerArenaParties.findIndex((p) => p.vsIdx === vsIdx);
     const curPv = pvIdx >= 0 ? this.towerArenaParties[pvIdx] : null;
     if (pvIdx >= 0) this.towerArenaParties.splice(pvIdx, 1);
+    const surfY = this.towerPagoda.getSurfaceY();
+    const startX = curPv ? curPv.x : v?.m.position.x ?? this.towerPagoda.position[0];
+    const startZ = curPv ? curPv.z : v?.m.position.z ?? this.towerPagoda.position[2];
+
     for (let ei = this.towerRun.enemies.length - 1; ei >= 0; ei--) {
       const en = this.towerRun.enemies[ei];
       if (en.duelVsIdx === vsIdx || (member?.duelEnemyId && en.id === member.duelEnemyId)) {
         if (en.pendingAtk?.targetVsIdx === vsIdx) en.pendingAtk = null;
+        if (en.hp > 0) {
+          const evMatch = this.towerArenaEnemies.find((x) => x.id === en.id && !x.despawnMode);
+          if (evMatch) {
+            evMatch.despawnMode = 'wait_ko_portal';
+            evMatch.koOwnerVsIdx = vsIdx;
+            evMatch.portalClosed = false;
+            evMatch.portalClosingT = 0;
+            evMatch.windupP = 0;
+            evMatch.swt = 0;
+            evMatch.vx = 0;
+            evMatch.vz = 0;
+            evMatch.hurtT = 0;
+            evMatch.tx = startX;
+            evMatch.tz = startZ;
+          }
+        }
         this.towerRun.enemies.splice(ei, 1);
       }
     }
 
     if (!v || !d) return;
-
-    const surfY = this.towerPagoda.getSurfaceY();
-    const startX = curPv ? curPv.x : v.m.position.x;
-    const startZ = curPv ? curPv.z : v.m.position.z;
 
     v.towerOnSect = false;
     v.atkMove = null;
@@ -16619,10 +16736,32 @@ export class SectSystem {
     const pvIdx = this.towerArenaParties.findIndex((p) => p.vsIdx === vsIdx);
     const curPv = pvIdx >= 0 ? this.towerArenaParties[pvIdx] : null;
     if (pvIdx >= 0) this.towerArenaParties.splice(pvIdx, 1);
+    for (const evWait of this.towerArenaEnemies) {
+      if (evWait.despawnMode === 'wait_ko_portal' && evWait.koOwnerVsIdx === vsIdx) {
+        evWait.despawnMode = 'vanish';
+        evWait.despawnT = 0;
+        evWait.despawnDur = 0.5;
+        evWait.vanishFxFired = false;
+      }
+    }
     for (let ei = this.towerRun.enemies.length - 1; ei >= 0; ei--) {
       const en = this.towerRun.enemies[ei];
       if (en.duelVsIdx === vsIdx || (member?.duelEnemyId && en.id === member.duelEnemyId)) {
         if (en.pendingAtk?.targetVsIdx === vsIdx) en.pendingAtk = null;
+        if (en.hp > 0) {
+          const evMatch = this.towerArenaEnemies.find((x) => x.id === en.id && !x.despawnMode);
+          if (evMatch) {
+            evMatch.despawnMode = 'vanish';
+            evMatch.despawnT = 0;
+            evMatch.despawnDur = 0.5;
+            evMatch.vanishFxFired = false;
+            evMatch.windupP = 0;
+            evMatch.swt = 0;
+            evMatch.vx = 0;
+            evMatch.vz = 0;
+            evMatch.hurtT = 0;
+          }
+        }
         this.towerRun.enemies.splice(ei, 1);
       }
     }
@@ -16792,11 +16931,33 @@ export class SectSystem {
       for (let i = this.towerArenaEnemies.length - 1; i >= 0; i--) {
         const ev = this.towerArenaEnemies[i];
         ev.mesh.visible = false;
-        if (!run.enemies.some((x) => x.id === ev.id)) {
-          this.scene.remove(ev.mesh);
-          this.world.fx.disposeObjectTree(ev.mesh);
-          this.towerArenaEnemies.splice(i, 1);
+        const hasLive = run.enemies.some((x) => x.id === ev.id && x.hp > 0);
+        if (hasLive) continue;
+        if (ev.despawnMode === 'wait_ko_portal') {
+          if (ev.portalClosed) {
+            ev.portalClosingT = Math.max(0, (ev.portalClosingT || 0) - dt);
+            if (ev.portalClosingT <= 0) {
+              ev.despawnMode = 'vanish';
+              ev.despawnT = 0;
+              ev.despawnDur = 0.45;
+            }
+          } else {
+            const owner = ev.koOwnerVsIdx != null ? this.world.vs[ev.koOwnerVsIdx] : undefined;
+            if (!owner || !owner.sx || owner.sx.st !== 'tower' || !owner.sx.ko) {
+              ev.despawnMode = 'vanish';
+              ev.despawnT = 0;
+              ev.despawnDur = 0.45;
+            }
+          }
+          continue;
         }
+        if (ev.despawnMode === 'vanish' || ev.despawnMode === 'slain') {
+          ev.despawnT = (ev.despawnT || 0) + dt;
+          if (ev.despawnT < (ev.despawnDur || 0.5)) continue;
+        }
+        this.scene.remove(ev.mesh);
+        this.world.fx.disposeObjectTree(ev.mesh);
+        this.towerArenaEnemies.splice(i, 1);
       }
       if (!showParties) return;
     }
@@ -17013,11 +17174,164 @@ export class SectSystem {
         const ev = this.towerArenaEnemies[i];
         const e = run.enemies.find((x) => x.id === ev.id);
         if (!e || e.hp <= 0) {
-          if (ev.mesh.visible) {
-            ev.mesh.scale.multiplyScalar(Math.max(0.05, 1 - dt * 8));
-            if (ev.mesh.scale.x < 0.08) ev.mesh.visible = false;
+          if (!ev.despawnMode) {
+            ev.despawnMode = e && e.hp <= 0 ? 'slain' : 'vanish';
+            ev.despawnT = 0;
+            ev.despawnDur = ev.despawnMode === 'slain' ? (ev.isBoss ? 0.72 : ev.isElite ? 0.58 : 0.5) : 0.52;
+            ev.windupP = 0;
+            ev.swt = 0;
+            ev.vx = 0;
+            ev.vz = 0;
           }
-          if (!e && !ev.mesh.visible) {
+
+          if (ev.despawnMode === 'wait_ko_portal') {
+            ev.mesh.visible = true;
+            const owner = ev.koOwnerVsIdx != null ? this.world.vs[ev.koOwnerVsIdx] : undefined;
+            const koObj = owner?.sx?.ko && typeof owner.sx.ko === 'object' ? owner.sx.ko : null;
+            if (koObj && koObj.rx != null && koObj.rz != null) {
+              ev.tx = koObj.rx;
+              ev.tz = koObj.rz;
+            } else if (owner) {
+              ev.tx = owner.m.position.x;
+              ev.tz = owner.m.position.z;
+            }
+            ev.yaw = Math.atan2(ev.tx - ev.x, ev.tz - ev.z);
+            turn(ev.mesh, ev.yaw, 1 - Math.exp(-6 * dt));
+            const hoverBob =
+              ev.group === 'wraith'
+                ? Math.sin(time * 2.4 + i * 1.4) * 0.06
+                : ev.group === 'raptor'
+                ? Math.sin(time * 2.8 + i) * 0.035
+                : 0;
+            ev.mesh.scale.setScalar(ev.baseScale);
+            ev.mesh.position.set(ev.x, surfY + ev.hoverY + hoverBob, ev.z);
+            ev.curRotX = (ev.curRotX || 0) * Math.exp(-10 * dt);
+            ev.mesh.rotation.x = ev.curRotX;
+            ev.mesh.rotation.z = 0;
+            this.setEternalEnemyVisualFade(ev.mesh, 1);
+
+            const animW = ev.mesh.userData.anim as
+              | {
+                  head?: THREE.Group;
+                  lArm?: THREE.Group;
+                  rArm?: THREE.Group;
+                  lLeg?: THREE.Group;
+                  rLeg?: THREE.Group;
+                  tail?: THREE.Group;
+                  lWing?: THREE.Group;
+                  rWing?: THREE.Group;
+                  auraRing?: THREE.Group;
+                }
+              | undefined;
+            if (animW) {
+              const ak = 1 - Math.exp(-10 * dt);
+              const brW = Math.sin(time * 2.2 + i * 1.3);
+              if (animW.lLeg) animW.lLeg.rotation.x *= 1 - ak;
+              if (animW.rLeg) animW.rLeg.rotation.x *= 1 - ak;
+              if (animW.lArm) animW.lArm.rotation.x += (-0.25 + brW * 0.05 - animW.lArm.rotation.x) * ak;
+              if (animW.rArm) animW.rArm.rotation.x += (-0.28 - brW * 0.05 - animW.rArm.rotation.x) * ak;
+              if (animW.head) animW.head.rotation.x += (brW * 0.04 - animW.head.rotation.x) * ak;
+              if (animW.tail) animW.tail.rotation.y = Math.sin(time * 2.1 + i) * 0.22;
+              const wingBeat = Math.sin(time * 3.8 + i) * 0.18;
+              if (animW.lWing) animW.lWing.rotation.z = wingBeat;
+              if (animW.rWing) animW.rWing.rotation.z = -wingBeat;
+              if (animW.auraRing) animW.auraRing.rotation.z += dt * 0.9;
+            }
+
+            if (ev.portalClosed) {
+              ev.portalClosingT = Math.max(0, (ev.portalClosingT || 0) - dt);
+              if (ev.portalClosingT <= 0) {
+                ev.despawnMode = 'vanish';
+                ev.despawnT = 0;
+                ev.despawnDur = 0.52;
+                ev.vanishFxFired = false;
+              }
+            } else if (!owner || !owner.sx || owner.sx.st !== 'tower' || !owner.sx.ko) {
+              ev.despawnMode = 'vanish';
+              ev.despawnT = 0;
+              ev.despawnDur = 0.52;
+              ev.vanishFxFired = false;
+            }
+            continue;
+          }
+
+          if (ev.despawnMode === 'vanish') {
+            if (!ev.vanishFxFired) {
+              ev.vanishFxFired = true;
+              if (!this.FAR) {
+                this.world.fx.eternalMonsterVanishFx(
+                  ev.x,
+                  surfY + ev.hoverY * 0.35,
+                  ev.z,
+                  ev.colorHex,
+                  ev.baseScale / 0.37
+                );
+              }
+            }
+            ev.despawnT = (ev.despawnT || 0) + dt;
+            const dur = Math.max(0.25, ev.despawnDur || 0.52);
+            const u = Math.min(1, ev.despawnT / dur);
+            const ease = 1 - Math.pow(1 - u, 2.4);
+            ev.mesh.visible = u < 0.99;
+            ev.mesh.scale.setScalar(ev.baseScale * lerp(1, 0.52, ease));
+            ev.mesh.position.set(ev.x, surfY + ev.hoverY + ease * 0.28, ev.z);
+            ev.mesh.rotation.y += dt * 1.1;
+            ev.mesh.rotation.x = (ev.curRotX || 0) * (1 - ease);
+            this.setEternalEnemyVisualFade(ev.mesh, Math.pow(Math.max(0, 1 - u), 1.35), 0xb8a4ff, 0.28 * (1 - u));
+            if (u >= 1) {
+              this.scene.remove(ev.mesh);
+              this.world.fx.disposeObjectTree(ev.mesh);
+              this.towerArenaEnemies.splice(i, 1);
+            }
+            continue;
+          }
+
+          // despawnMode === 'slain': dramatic combat defeat collapse + shatter dissolve
+          if (!ev.slainFxFired) {
+            ev.slainFxFired = true;
+            if (!this.FAR) {
+              this.world.fx.eternalMonsterSlainFx(
+                ev.x,
+                surfY + ev.hoverY * 0.45,
+                ev.z,
+                ev.colorHex,
+                ev.slainFxCol ?? 0xffe082,
+                ev.slainYaw ?? ev.yaw + Math.PI,
+                ev.baseScale / 0.37,
+                ev.isBoss,
+                ev.isElite
+              );
+            }
+          }
+          ev.despawnT = (ev.despawnT || 0) + dt;
+          const dur = Math.max(0.28, ev.despawnDur || 0.52);
+          const u = Math.min(1, ev.despawnT / dur);
+          const hitYaw = ev.slainYaw ?? ev.yaw + Math.PI;
+          const kbEase = 1 - Math.pow(1 - Math.min(1, u / 0.45), 2.2);
+          const kbDist = (ev.isBoss ? 0.34 : 0.24) * kbEase;
+          const kbX = ev.x + Math.sin(hitYaw) * kbDist;
+          const kbZ = ev.z + Math.cos(hitYaw) * kbDist;
+          const collapseEase = 1 - Math.pow(1 - u, 2.5);
+          const dissolveFrac = u < 0.2 ? 0 : (u - 0.2) / 0.8;
+          const flashPeak = u < 0.18 ? 1 - u / 0.18 : 0;
+          const sxz = ev.baseScale * (u < 0.14 ? 1 + 0.14 * (u / 0.14) : lerp(1.14, 0.35, dissolveFrac));
+          const sy = ev.baseScale * (u < 0.14 ? 1 + 0.08 * (u / 0.14) : lerp(1.08, 0.14, Math.pow(dissolveFrac, 0.8)));
+          ev.mesh.visible = u < 0.99;
+          ev.mesh.scale.set(sxz, sy, sxz);
+          ev.mesh.position.set(
+            kbX,
+            surfY + Math.max(0.02, ev.hoverY * (1 - collapseEase * 0.85)),
+            kbZ
+          );
+          ev.mesh.rotation.x = -0.68 * collapseEase;
+          ev.mesh.rotation.z = (ev.isBoss ? 0.22 : 0.34) * collapseEase;
+          this.setEternalEnemyVisualFade(
+            ev.mesh,
+            u < 0.16 ? 1 : Math.pow(Math.max(0, 1 - dissolveFrac), 1.4),
+            flashPeak > 0.05 ? 0xfff4d0 : ev.slainFxCol ?? ev.colorHex,
+            flashPeak > 0.05 ? 0.85 * flashPeak : 0.42 * (1 - u)
+          );
+          if (u >= 1) {
             this.scene.remove(ev.mesh);
             this.world.fx.disposeObjectTree(ev.mesh);
             this.towerArenaEnemies.splice(i, 1);
@@ -17027,12 +17341,22 @@ export class SectSystem {
 
         ev.mesh.visible = true;
         let introScale = 1;
+        let introLift = 0;
         if ((ev.spawnIntroT || 0) > 0) {
           ev.spawnIntroT = Math.max(0, (ev.spawnIntroT || 0) - dt);
-          const dur = Math.max(0.1, ev.spawnIntroDur || 0.48);
+          const dur = Math.max(0.1, ev.spawnIntroDur || 0.52);
           const u = 1 - ev.spawnIntroT / dur;
           const ease = u * u * (3 - 2 * u);
-          introScale = lerp(0.16, 1.0, ease);
+          introScale = lerp(0.24, 1.0, ease);
+          introLift = -0.14 * (1 - ease);
+          this.setEternalEnemyVisualFade(
+            ev.mesh,
+            lerp(0.16, 1.0, Math.min(1, u * 1.25)),
+            ev.colorHex,
+            0.45 * (1 - ease)
+          );
+        } else if (ev.matsCloned) {
+          this.setEternalEnemyVisualFade(ev.mesh, 1);
         }
         const chargePulse = ev.windupP > 0 ? 1 + Math.sin(ev.windupP * Math.PI) * 0.11 : 1;
         ev.mesh.scale.setScalar(ev.baseScale * introScale * chargePulse);
@@ -17115,7 +17439,7 @@ export class SectSystem {
         const knock = hurtF * 0.05;
         const knockX = -Math.sin(ev.yaw) * knock;
         const knockZ = -Math.cos(ev.yaw) * knock;
-        ev.mesh.position.set(ev.x + lungeX + knockX, surfY + bobY, ev.z + lungeZ + knockZ);
+        ev.mesh.position.set(ev.x + lungeX + knockX, surfY + bobY + introLift, ev.z + lungeZ + knockZ);
         turn(ev.mesh, ev.yaw, 1 - Math.exp(-10 * dt));
         ev.curRotX = (ev.curRotX || 0) + (rotX - (ev.curRotX || 0)) * (1 - Math.exp(-16 * dt));
         ev.mesh.rotation.x = ev.curRotX;
@@ -17522,7 +17846,7 @@ export class SectSystem {
         this.spawnEternalEnemyVisual(
           fresh,
           true,
-          sp && waitPv ? { x: sp.x, z: sp.z, faceX: waitPv.x, faceZ: waitPv.z, introFadeSec: 0.48 } : undefined
+          sp && waitPv ? { x: sp.x, z: sp.z, faceX: waitPv.x, faceZ: waitPv.z, introFadeSec: 0.52 } : undefined
         );
         if (waitPv) {
           waitPv.introPhase = 'spawn_wait';
@@ -17530,10 +17854,17 @@ export class SectSystem {
           waitPv.entryWaitT = 1.15;
           waitPv.readyT = 1.15;
         }
-        const evNew = this.towerArenaEnemies.find((x) => x.id === fresh.id);
+        const evNew = this.towerArenaEnemies.find((x) => x.id === fresh.id && !x.despawnMode);
         if (isArenaVisible && !this.FAR && evNew) {
-          this.world.fx.wave(evNew.x, evNew.z, fresh.colorHex, 1.1, surfY + 0.06);
-          this.world.fx.flash(evNew.x, surfY + 0.5, evNew.z, fresh.colorHex, 0.52, 0.24);
+          this.world.fx.eternalMonsterSpawnFx(
+            evNew.x,
+            surfY + 0.02,
+            evNew.z,
+            fresh.colorHex,
+            evNew.baseScale / 0.37,
+            fresh.isBoss,
+            fresh.isElite
+          );
           this.cb.pop(evNew.x, evNew.z, `${fresh.icon} คู่ดวนใหม่ Lv.${fresh.lv}!`);
         }
         const tierTag = this.getEternalMatchTierTag(fresh.matchTier);
@@ -17682,7 +18013,7 @@ export class SectSystem {
             z: sp.z,
             faceX: pv.x,
             faceZ: pv.z,
-            introFadeSec: 0.48,
+            introFadeSec: 0.52,
           });
           pv.tx = sp.x;
           pv.tz = sp.z;
@@ -17693,9 +18024,17 @@ export class SectSystem {
           pv.entryWaitT = 1.25;
           pv.readyT = 1.25;
 
+          const evInit = this.towerArenaEnemies.find((x) => x.id === fresh.id && !x.despawnMode);
           if (isArenaVisible && !this.FAR) {
-            this.world.fx.wave(sp.x, sp.z, fresh.colorHex, 1.05, surfY + 0.06);
-            this.world.fx.flash(sp.x, surfY + 0.5, sp.z, fresh.colorHex, 0.5, 0.24);
+            this.world.fx.eternalMonsterSpawnFx(
+              sp.x,
+              surfY + 0.02,
+              sp.z,
+              fresh.colorHex,
+              evInit ? evInit.baseScale / 0.37 : 1,
+              fresh.isBoss,
+              fresh.isElite
+            );
             this.cb.pop(sp.x, sp.z, `${fresh.icon} ${fresh.name}!`);
           }
           const tierTag = this.getEternalMatchTierTag(fresh.matchTier);
@@ -18307,8 +18646,32 @@ export class SectSystem {
                   activeSkill || chargedSpec ? 'skill' : isCrit ? 'crit' : 'player'
                 );
               }
-              if (tgt.hp <= 0 && isArenaVisible) {
-                this.world.fx.hitImpact(ev.x, surfY + 0.4, ev.z, fxCol, 0.9, 0);
+              if (wasAlive && tgt.hp <= 0) {
+                ev.despawnMode = 'slain';
+                ev.despawnT = 0;
+                ev.despawnDur = tgt.isBoss ? 0.72 : tgt.isElite ? 0.58 : 0.5;
+                ev.slainFxCol = fxCol;
+                ev.slainYaw = aimYaw;
+                ev.slainFxFired = isArenaVisible && !this.FAR;
+                ev.windupP = 0;
+                ev.swt = 0;
+                ev.vx = 0;
+                ev.vz = 0;
+                if (isArenaVisible && !this.FAR) {
+                  this.world.fx.eternalMonsterSlainFx(
+                    ev.x,
+                    surfY + ev.hoverY * 0.45,
+                    ev.z,
+                    ev.colorHex,
+                    fxCol,
+                    aimYaw,
+                    ev.baseScale / 0.37,
+                    tgt.isBoss,
+                    tgt.isElite
+                  );
+                  if (tgt.isBoss) this.cb.onShake(0.18);
+                  else if (tgt.isElite) this.cb.onShake(0.09);
+                }
               }
             }
 
@@ -18401,6 +18764,16 @@ export class SectSystem {
       const chaseTarget = e.duelVsIdx != null ? pool.find((p) => p.vsIdx === e.duelVsIdx) : undefined;
       if (!chaseTarget) {
         // Remove orphaned enemy if its duelist has already left
+        if (ev && !ev.despawnMode && e.hp > 0) {
+          ev.despawnMode = 'vanish';
+          ev.despawnT = 0;
+          ev.despawnDur = 0.5;
+          ev.vanishFxFired = false;
+          ev.windupP = 0;
+          ev.swt = 0;
+          ev.vx = 0;
+          ev.vz = 0;
+        }
         const idx = run.enemies.indexOf(e);
         if (idx >= 0) run.enemies.splice(idx, 1);
         continue;
