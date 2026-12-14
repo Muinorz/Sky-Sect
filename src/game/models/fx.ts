@@ -64,14 +64,20 @@ export interface FxItem {
     color: number;
   };
   martialFx?: {
-    kind: 'barrier' | 'deflect' | 'shatter' | 'skillBurst' | 'starSigil';
+    kind: 'barrier' | 'deflect' | 'shatter' | 'skillBurst' | 'starSigil' | 'ultimateAura';
     ownerKey?: string;
+    tier?: 'ult' | 's3' | 'charge';
+    color?: number;
+    sparkAcc?: number;
     spin: number;
     baseScale: number;
     maxOp: number;
     grow: number;
     plates?: THREE.Object3D;
     pillars?: THREE.Object3D;
+    sheath?: THREE.Object3D;
+    blades?: THREE.Object3D;
+    seals?: THREE.Object3D;
     sigil?: THREE.Object3D;
     spears?: { mesh: THREE.Object3D; dx: number; dz: number; speed: number }[];
   };
@@ -2018,6 +2024,270 @@ export class FxSystem {
     }
   }
 
+  public cancelUltimateAura(ownerKey: string): void {
+    if (!ownerKey) return;
+    for (let i = this.fx.length - 1; i >= 0; i--) {
+      const f = this.fx[i];
+      if (f.martialFx?.kind === 'ultimateAura' && f.martialFx.ownerKey === ownerKey) {
+        this.scene.remove(f.m);
+        this.disposeObjectTree(f.m);
+        this.fx.splice(i, 1);
+      }
+    }
+  }
+
+  public cancelAllUltimateAuras(): void {
+    for (let i = this.fx.length - 1; i >= 0; i--) {
+      const f = this.fx[i];
+      if (f.martialFx?.kind === 'ultimateAura') {
+        this.scene.remove(f.m);
+        this.disposeObjectTree(f.m);
+        this.fx.splice(i, 1);
+      }
+    }
+  }
+
+  public syncUltimateAura(ownerKey: string, x: number, y: number, z: number, dt = 0): void {
+    if (!ownerKey) return;
+    for (let i = 0; i < this.fx.length; i++) {
+      const f = this.fx[i];
+      if (f.martialFx?.kind === 'ultimateAura' && f.martialFx.ownerKey === ownerKey) {
+        f.m.position.set(x, y, z);
+        if (dt > 0 && f.martialFx.tier === 'ult' && f.t > f.l * 0.22 && this.ps.length < 152) {
+          f.martialFx.sparkAcc = (f.martialFx.sparkAcc || 0) + dt;
+          if (f.martialFx.sparkAcc >= 0.075) {
+            f.martialFx.sparkAcc = 0;
+            const ang = rnd(0, Math.PI * 2);
+            const rad = rnd(0.24, 0.44);
+            const sz = rnd(0.016, 0.028);
+            const col = f.martialFx.color ?? 0xffe488;
+            this.spawnParticle(
+              this.octGeo,
+              x + Math.sin(ang) * rad,
+              y + rnd(0.08, 0.42),
+              z + Math.cos(ang) * rad,
+              Math.random() < 0.35 ? 0xfff8dc : col,
+              col,
+              sz * 0.5,
+              sz * 2.2,
+              sz * 0.5,
+              Math.sin(ang) * 0.18,
+              rnd(1.35, 2.35),
+              Math.cos(ang) * 0.18,
+              rnd(0.2, 0.32),
+              { opacity: 0.92, grav: -0.6, drag: 2.2, spin: 12, floor: y + 0.02 }
+            );
+          }
+        }
+      }
+    }
+  }
+
+  public ultimateAura(
+    x: number,
+    y: number,
+    z: number,
+    c: number,
+    tier: 'ult' | 's3' | 'charge' = 'ult',
+    yaw = 0,
+    dur = 1.25,
+    ownerKey?: string
+  ): void {
+    if (ownerKey) this.cancelUltimateAura(ownerKey);
+    if (this.fx.length >= 115) return;
+
+    const isUlt = tier === 'ult';
+    const life = Math.max(0.45, Math.min(2.1, dur));
+    const pw = isUlt ? 1.15 : tier === 's3' ? 0.94 : 0.88;
+
+    const root = new THREE.Group();
+    root.position.set(x, y, z);
+    root.rotation.y = yaw;
+    this.scene.add(root);
+
+    // 1. Open-ended translucent inner qi sheath wrapping the disciple's body
+    const sheathGrp = new THREE.Group();
+    root.add(sheathGrp);
+    const outerSheathGeo = new THREE.CylinderGeometry(0.19 * pw, 0.37 * pw, 1.32 * pw, 6, 1, true);
+    const outerSheathMat = new THREE.MeshBasicMaterial({
+      color: c,
+      transparent: true,
+      opacity: isUlt ? 0.34 : 0.24,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    outerSheathMat.userData.baseOp = isUlt ? 0.34 : 0.24;
+    const outerSheath = new THREE.Mesh(outerSheathGeo, outerSheathMat);
+    outerSheath.position.y = 0.66 * pw;
+    outerSheath.renderOrder = 5;
+    sheathGrp.add(outerSheath);
+
+    const innerSheathGeo = new THREE.CylinderGeometry(0.11 * pw, 0.24 * pw, 1.48 * pw, 6, 1, true);
+    const innerSheathMat = new THREE.MeshBasicMaterial({
+      color: 0xfff8dc,
+      transparent: true,
+      opacity: isUlt ? 0.42 : 0.28,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    innerSheathMat.userData.baseOp = isUlt ? 0.42 : 0.28;
+    const innerSheath = new THREE.Mesh(innerSheathGeo, innerSheathMat);
+    innerSheath.position.y = 0.74 * pw;
+    innerSheath.rotation.y = Math.PI / 6;
+    innerSheath.renderOrder = 6;
+    sheathGrp.add(innerSheath);
+
+    // 2. Swirling spiral qi-flame diamond blades ascending around character
+    const bladesGrp = new THREE.Group();
+    root.add(bladesGrp);
+    const bladeCount = isUlt ? 6 : 4;
+    for (let i = 0; i < bladeCount; i++) {
+      const ang = (i / bladeCount) * Math.PI * 2;
+      const rad = (isUlt ? 0.38 : 0.32) * pw;
+      const bWrap = new THREE.Group();
+      bWrap.position.set(Math.sin(ang) * rad, (0.38 + (i % 2) * 0.14) * pw, Math.cos(ang) * rad);
+      bWrap.rotation.y = ang + 0.32;
+      bWrap.rotation.x = -0.22;
+      bWrap.rotation.z = 0.26;
+      const bCol = i % 2 === 0 ? c : 0xfff5d0;
+      const bOp = i % 2 === 0 ? (isUlt ? 0.78 : 0.62) : isUlt ? 0.68 : 0.5;
+      const bGeo = this.buildDiamondPlateGeo(0.16 * pw, (isUlt ? 0.86 : 0.66) * pw);
+      const bMat = new THREE.MeshBasicMaterial({
+        color: bCol,
+        transparent: true,
+        opacity: bOp,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      bMat.userData.baseOp = bOp;
+      const bm = new THREE.Mesh(bGeo, bMat);
+      bm.renderOrder = 6;
+      bWrap.add(bm);
+      bladesGrp.add(bWrap);
+    }
+
+    // 3. Rotating ground martial star + thin polygonal qi ring underfoot (self-destructs completely)
+    const sigilGrp = new THREE.Group();
+    sigilGrp.position.y = 0.045;
+    root.add(sigilGrp);
+    const armCount = isUlt ? 8 : 4;
+    for (let i = 0; i < armCount; i++) {
+      const ang = (i / armCount) * Math.PI * 2;
+      const isMajor = i % 2 === 0;
+      const sGeo = this.buildSharpBladeGeo((isMajor ? 0.74 : 0.54) * pw, (isMajor ? 0.11 : 0.075) * pw);
+      const sOp = isMajor ? 0.84 : 0.66;
+      const sMat = new THREE.MeshBasicMaterial({
+        color: isMajor ? c : 0xfff8dc,
+        transparent: true,
+        opacity: sOp,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      sMat.userData.baseOp = sOp;
+      const sm = new THREE.Mesh(sGeo, sMat);
+      sm.rotation.y = ang;
+      sm.renderOrder = 5;
+      sigilGrp.add(sm);
+    }
+
+    const polyRingGeo = new THREE.RingGeometry(0.56 * pw, 0.63 * pw, isUlt ? 8 : 6);
+    const polyRingMat = new THREE.MeshBasicMaterial({
+      color: isUlt ? 0xfff3c4 : c,
+      transparent: true,
+      opacity: isUlt ? 0.74 : 0.55,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    polyRingMat.userData.baseOp = isUlt ? 0.74 : 0.55;
+    const polyRing = new THREE.Mesh(polyRingGeo, polyRingMat);
+    polyRing.rotation.x = -Math.PI / 2;
+    polyRing.renderOrder = 5;
+    sigilGrp.add(polyRing);
+
+    // 4. Orbiting elevated spirit talisman seals for Ult / S3
+    let sealsGrp: THREE.Group | undefined;
+    if (isUlt || tier === 's3') {
+      sealsGrp = new THREE.Group();
+      sealsGrp.position.y = 0.58 * pw;
+      root.add(sealsGrp);
+      const sealCount = isUlt ? 4 : 2;
+      for (let i = 0; i < sealCount; i++) {
+        const ang = (i / sealCount) * Math.PI * 2 + Math.PI / 4;
+        const rad = (isUlt ? 0.48 : 0.42) * pw;
+        const dGeo = this.buildDiamondPlateGeo(0.11 * pw, 0.24 * pw);
+        const dOp = 0.88;
+        const dMat = new THREE.MeshBasicMaterial({
+          color: i % 2 === 0 ? 0xfff8dc : c,
+          transparent: true,
+          opacity: dOp,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+        dMat.userData.baseOp = dOp;
+        const dm = new THREE.Mesh(dGeo, dMat);
+        dm.position.set(Math.sin(ang) * rad, ((i % 2) * 2 - 1) * 0.14 * pw, Math.cos(ang) * rad);
+        dm.rotation.y = ang;
+        dm.rotation.x = 0.28;
+        dm.renderOrder = 7;
+        sealsGrp.add(dm);
+      }
+    }
+
+    this.fx.push({
+      m: root,
+      l: life,
+      t: life,
+      disposeGroup: true,
+      martialFx: {
+        kind: 'ultimateAura',
+        ownerKey,
+        tier,
+        color: c,
+        sparkAcc: 0,
+        spin: isUlt ? 4.4 : 3.2,
+        baseScale: 1,
+        maxOp: 1,
+        grow: isUlt ? 0.16 : 0.1,
+        sheath: sheathGrp,
+        blades: bladesGrp,
+        seals: sealsGrp,
+        sigil: sigilGrp,
+      },
+    });
+
+    // Initial ignition flash + rising qi burst
+    this.flash(x, y + 0.48, z, isUlt ? 0xfff8dc : c, isUlt ? 0.44 : 0.34, 0.12);
+    this.chargeStarPulse(x, y + 0.05, z, c, isUlt ? 1.12 : 0.86, 0.3);
+    const nInit = isUlt ? 7 : 4;
+    for (let i = 0; i < nInit && this.ps.length < 162; i++) {
+      const ang = (i / nInit) * Math.PI * 2 + rnd(-0.2, 0.2);
+      const rad = rnd(0.16, 0.34);
+      const sz = rnd(0.02, 0.036) * pw;
+      this.spawnParticle(
+        this.octGeo,
+        x + Math.sin(ang) * rad,
+        y + rnd(0.1, 0.35),
+        z + Math.cos(ang) * rad,
+        i % 2 === 0 ? 0xfff8dc : c,
+        c,
+        sz * 0.52,
+        sz * 2.2,
+        sz * 0.52,
+        Math.sin(ang) * rnd(0.35, 0.85),
+        rnd(1.8, 3.4) * pw,
+        Math.cos(ang) * rnd(0.35, 0.85),
+        rnd(0.24, 0.38),
+        { opacity: 0.94, grav: 1.5, drag: 3.0, spin: 13, floor: y + 0.03 }
+      );
+    }
+  }
+
   public update(dt: number): void {
     const deferredBoltImpacts: { x: number; y: number; z: number; c: number }[] = [];
     const deferredRiftResidues: { x: number; y: number; z: number; color: number; baseScale: number }[] = [];
@@ -2194,6 +2464,37 @@ export class FxSystem {
             const mesh = ch as THREE.Mesh;
             if (mesh.isMesh && mesh.material) {
               (mesh.material as THREE.MeshBasicMaterial).opacity = stOp;
+            }
+          });
+        } else if (mf.kind === 'ultimateAura') {
+          const openIn = k < 0.15 ? 1 - Math.pow(1 - k / 0.15, 3) : 1;
+          const fadeClean = k > 0.7 ? Math.pow(Math.max(0, 1 - (k - 0.7) / 0.3), 1.45) : 1;
+          const envOp = openIn * fadeClean;
+          const xzPulse = (0.42 + 0.58 * openIn) * (1 + Math.sin(k * Math.PI * 5) * 0.045) * (k > 0.76 ? 0.35 + 0.65 * fadeClean : 1);
+          const yRise = (0.45 + 0.55 * openIn) * (1 + Math.sin(k * Math.PI) * mf.grow);
+          f.m.scale.set(xzPulse, yRise, xzPulse);
+          if (mf.sheath) {
+            mf.sheath.rotation.y += mf.spin * 0.65 * dt;
+          }
+          if (mf.blades) {
+            mf.blades.rotation.y -= mf.spin * dt;
+            mf.blades.position.y = Math.sin(k * Math.PI * 4) * 0.06;
+          }
+          if (mf.seals) {
+            mf.seals.rotation.y += mf.spin * 1.15 * dt;
+            mf.seals.rotation.z = Math.sin(k * Math.PI * 2) * 0.18;
+          }
+          if (mf.sigil) {
+            mf.sigil.rotation.y += mf.spin * 0.8 * dt;
+            const sSc = 0.65 + 0.35 * openIn + 0.18 * ease;
+            mf.sigil.scale.set(sSc, 1, sSc);
+          }
+          f.m.traverse((ch) => {
+            const mesh = ch as THREE.Mesh;
+            if (mesh.isMesh && mesh.material) {
+              const mat = mesh.material as THREE.MeshBasicMaterial;
+              const baseOp = typeof mat.userData?.baseOp === 'number' ? mat.userData.baseOp : 0.75;
+              mat.opacity = baseOp * envOp;
             }
           });
         } else {

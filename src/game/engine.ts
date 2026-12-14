@@ -28,6 +28,8 @@ import { WorldState } from './world';
 import type {
   BuildingEntry,
   DiscipleData,
+  EnhanceAttemptResult,
+  EnhanceTarget,
   EquipAwakenResult,
   ForgeAltarState,
   ForgeElement,
@@ -41,8 +43,10 @@ import type {
   RecruitFocus,
   ResourceNode,
   SaveData,
+  SectEnhanceState,
   SectSkinState,
   SkinPullResultItem,
+  UltimateCutsceneEvent,
   WorkerSaveData,
 } from '../types/game';
 
@@ -171,6 +175,9 @@ export interface HudSnapshot {
   towerFighterCount: number;
   towerMonsterCount: number;
   skinTickets: number;
+  enhanceWeaponLv: number;
+  enhanceArmorLv: number;
+  enhanceLuckTokens: number;
   lineageCeremonies: LineageCeremonySnapshot[];
 }
 
@@ -276,8 +283,10 @@ export interface EngineCallbacks {
   onTicker: (msg: string, zoneIdx?: number) => void;
   onSelectActor: (actor: SelectedActor) => void;
   onLineageAwakened?: (evt: LineageAwakenEvent) => void;
+  onUltimateCutscene?: (evt: UltimateCutsceneEvent) => void;
   onOpenSectLevel?: (tab?: 'daily' | 'missions' | 'levels' | 'story') => void;
   onOpenBuildings?: () => void;
+  onOpenBlacksmith?: () => void;
 }
 
 export function computeChargeVisual(pct: number, unleashing = false): {
@@ -387,6 +396,7 @@ export class SkySectEngine {
   private camBase = new THREE.Vector3(0, 0.6, 0);
   private _fw = 0;
   private _fh = 0;
+  private ultCamPulse = 0;
 
   private isSwGl: boolean;
   private rafId = 0;
@@ -446,6 +456,7 @@ export class SkySectEngine {
   private bldTitleEl!: HTMLDivElement;
   private bldSubEl!: HTMLDivElement;
   private bldActsEl!: HTMLDivElement;
+  private bldSmithyBtn!: HTMLButtonElement;
   private bldActsVisible = false;
   private bldLabelVisible = false;
   private bldLastTitle = '';
@@ -473,6 +484,7 @@ export class SkySectEngine {
     minionInfo?: { z: number; k: number };
   } | null = null;
   private labelPool: {
+    ownerKey: string;
     el: HTMLDivElement;
     lvEl: HTMLSpanElement;
     cpEl: HTMLSpanElement;
@@ -533,6 +545,7 @@ export class SkySectEngine {
     lastTaskTime: string;
     lastTaskPct: string;
     lastTaskColor: string;
+    lastTf: string;
     active: boolean;
   }[] = [];
   private lastLabelHits: {
@@ -557,6 +570,7 @@ export class SkySectEngine {
     { lastKey: string; text: string; isAtk: boolean; t: number; dur: number; cd: number }
   >();
   private hpBarPool: {
+    ownerKey: string;
     el: HTMLDivElement;
     lvRingEl: HTMLDivElement;
     lvEl: HTMLSpanElement;
@@ -673,6 +687,21 @@ export class SkySectEngine {
       this.cb.onOpenSectLevel?.('levels');
     });
 
+    this.bldSmithyBtn = document.createElement('button');
+    this.bldSmithyBtn.type = 'button';
+    this.bldSmithyBtn.className = 'bldActBtn';
+    this.bldSmithyBtn.textContent = '🔨 ร้านตีเหล็ก';
+    this.bldSmithyBtn.style.display = 'none';
+    this.bldSmithyBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    this.bldSmithyBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (!this.run || this.modalOpen) return;
+      this.audio.sfx('ui');
+      this.selectedBuilding = null;
+      this.cb.onOpenBlacksmith?.();
+    });
+
+    this.bldActsEl.appendChild(this.bldSmithyBtn);
     this.bldActsEl.appendChild(btnOpenBld);
     this.bldActsEl.appendChild(btnOpenSectLv);
     this.bldLabelEl.appendChild(this.bldTitleEl);
@@ -807,6 +836,13 @@ export class SkySectEngine {
       sfxLvl: () => this.audio.sfx('lvl'),
       sfx: (key, wx, wz, opts) => this.playSpatialSfx(key, wx, wz, opts),
       onLineageAwakened: (evt) => this.cb.onLineageAwakened?.(evt),
+      onUltimateCutscene: (evt) => {
+        if (this.modalOpen || !this.run || this.pz) return;
+        this.ultCamPulse = evt.skillSlot === 'ult' ? 1.0 : 0.55;
+        this.cb.onUltimateCutscene?.(evt);
+      },
+      isFollowedDisciple: (vsIdx) =>
+        this.followedActor?.kind === 'disciple' && this.followedActor.vsIdx === vsIdx,
       isTowerCloseVisible: () => {
         if (!this.sect || this.sect.v === 1) return false;
         if (this.sect.v === 2) return true;
@@ -849,7 +885,8 @@ export class SkySectEngine {
     // Stage-compensated close-up capability without jarring zoom jumps between islands
     const baseScale = (a < 1 ? 8.4 : 10.5 * a) * this.world.zoom;
     const closeBias = this.uz < 0.45 ? Math.max(0.55, this.uz / 0.45) : 1;
-    const hw = baseScale * this.uz * (1 / Math.max(0.65, 1 + (this.world.zoom - 1) * (1 - closeBias)));
+    const pulseScale = this.ultCamPulse > 0.001 ? 1 - 0.045 * this.ultCamPulse : 1;
+    const hw = baseScale * this.uz * pulseScale * (1 / Math.max(0.65, 1 + (this.world.zoom - 1) * (1 - closeBias)));
     const nextDpr = this.isSwGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     const dprChanged = Math.abs(this.renderer.getPixelRatio() - nextDpr) > 0.01;
     if (dprChanged) {
@@ -907,8 +944,23 @@ export class SkySectEngine {
     return Math.max(0.76, Math.min(1, 1 / Math.pow(r, 0.52)));
   }
 
-  private isInCameraView(sx: number, sy: number, vw: number, vh: number): boolean {
-    return this._proj.z >= -1 && this._proj.z <= 1 && sx >= 0 && sx <= vw && sy >= 0 && sy <= vh;
+  private isInCameraView(
+    sx: number,
+    sy: number,
+    vw: number,
+    vh: number,
+    marginX = 0,
+    marginBottom = 0,
+    marginTop = 0
+  ): boolean {
+    return (
+      this._proj.z >= -1 &&
+      this._proj.z <= 1 &&
+      sx >= -marginX &&
+      sx <= vw + marginX &&
+      sy >= -marginTop &&
+      sy <= vh + marginBottom
+    );
   }
 
   public toggleCamMode(): void {
@@ -987,6 +1039,7 @@ export class SkySectEngine {
 
   private clearZoneOverlays(): void {
     this.selectedBuilding = null;
+    this.ultCamPulse = 0;
     this.fx.clear();
     this.popRoot.replaceChildren();
     this.popCount = 0;
@@ -2821,6 +2874,19 @@ export class SkySectEngine {
     return res;
   }
 
+  public getEnhanceState(): SectEnhanceState {
+    return this.sect.getEnhanceState();
+  }
+
+  public enhanceSectGear(target: EnhanceTarget, requestedLuckTokens = 0): EnhanceAttemptResult {
+    const res = this.sect.enhanceSectGear(target, requestedLuckTokens);
+    if (res.ok) {
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return res;
+  }
+
   public getForgeState(): ForgeAltarState {
     return this.sect.getForgeState();
   }
@@ -3035,125 +3101,11 @@ export class SkySectEngine {
       this.uz = this.uzT;
       this.fit();
     }
-
-    let followY: number | null = null;
-    if (this.run && this.followedActor) {
-      const fpos = this.getActorWorldPos(this.followedActor);
-      if (fpos) {
-        const prevFollowV = this.sect.v;
-        const tp = this.sect.towerPagoda?.position;
-        if (this.followedActor.kind === 'disciple') {
-          const fv = this.world.vs[this.followedActor.vsIdx];
-          if (fv?.towerJumpRet || fv?.towerJumpIn) {
-            const dArena = tp ? Math.hypot(fpos.x - tp[0], fpos.z - tp[2]) : 99;
-            this.sect.v = dArena <= 6.2 ? 2 : 0;
-          } else if (fv?.sx?.st === 'tower' && fv.hold && !fv.towerOnSect) {
-            this.sect.v = 2;
-          } else if (fv?.sx?.st === 'tower' && fv.towerOnSect) {
-            const dArena = tp ? Math.hypot(fpos.x - tp[0], fpos.z - tp[2]) : 99;
-            this.sect.v = dArena <= 6.2 ? 2 : 0;
-          } else if (fv?.raidWarp) {
-            this.sect.v = 0;
-          } else if (fv?.riftExit) {
-            if (fv.riftExit.destSt === 'raid') {
-              this.sect.vi = fv.riftExit.isl ?? Math.max(0, fv.sx?.isl ?? 0);
-              this.sect.v = 1;
-            } else {
-              this.sect.v = 0;
-            }
-          } else if (fv?.retWarp && fv.retWarp.isl >= 0) {
-            this.sect.vi = fv.retWarp.isl;
-            this.sect.v = fpos.z <= -13 ? 1 : 0;
-          } else if (fv?.sx?.st === 'raid' && fv.sx.isl >= 0) {
-            this.sect.vi = fv.sx.isl;
-            this.sect.v = fpos.z <= -13 ? 1 : 0;
-          } else if (fpos.z >= -11.5) {
-            this.sect.v = 0;
-          }
-        } else {
-          this.sect.v = 0;
-        }
-        if (prevFollowV !== this.sect.v) {
-          if ((prevFollowV === 1) !== (this.sect.v === 1)) {
-            this.clearZoneOverlays();
-          }
-          this.world.setSectVisible(this.sect.v !== 1);
-          this.emitHud();
-        }
-        if (Math.hypot(fpos.x - this.panXT, fpos.z - this.panZT) > 0.045) {
-          this.panXT = fpos.x;
-          this.panZT = fpos.z;
-          this.clampPan();
-        }
-        const groundY = this.getActorStableGroundY(fpos);
-        followY = groundY + Math.min(0.42, Math.max(0, fpos.y - groundY) * 0.12);
-      } else {
-        this.followedActor = null;
-        this.emitHud();
-      }
+    if (this.ultCamPulse > 0.001) {
+      this.ultCamPulse *= Math.exp(-raw * 2.2);
+      if (this.ultCamPulse <= 0.001) this.ultCamPulse = 0;
+      this.fit();
     }
-
-    const panK = 1 - Math.exp(-raw * (this.followedActor ? 6.0 : 16));
-    this.panX += (this.panXT - this.panX) * panK;
-    this.panZ += (this.panZT - this.panZ) * panK;
-
-    if (this.run && !this.followedActor && this.sect.v !== 1 && this.sect.towerPagoda) {
-      const tp = this.sect.towerPagoda.position;
-      const dArena = Math.hypot(this.panX - tp[0], this.panZ - tp[2]);
-      const dArenaTarget = Math.hypot(this.panXT - tp[0], this.panZT - tp[2]);
-      if (this.sect.v === 0 && dArena <= 5.4 && dArenaTarget <= 6.0) {
-        this.sect.v = 2;
-        this.sect.onViewChanged(2);
-        this.emitHud();
-      } else if (this.sect.v === 2 && dArena >= 7.2 && dArenaTarget >= 6.8) {
-        this.sect.v = 0;
-        this.sect.onViewChanged(0);
-        this.emitHud();
-      }
-    }
-
-    const sp = this.run ? this.spHeight || 72 : 0;
-    const sh = ((sp / (window.innerHeight || 720)) * this.cam.top) / 0.62;
-    this.shS += (sh - this.shS) * (1 - Math.exp(-raw * 10));
-
-    let nearIslY = 0.4;
-    let nearIslD = 12;
-    for (const z of this.sect.IS) {
-      const d = Math.hypot(this.panX - z.p[0], this.panZ - z.p[2]);
-      if (d < nearIslD) {
-        nearIslD = d;
-        nearIslY = z.p[1];
-      }
-    }
-    const islBlend = this.sect.v === 1 ? Math.max(0, Math.min(1, (-11.5 - this.panZ) / 6)) : 0;
-    const tpPos = this.sect.towerPagoda?.position;
-    const dArenaCam = tpPos ? Math.hypot(this.panX - tpPos[0], this.panZ - tpPos[2]) : 99;
-    const arenaBlend =
-      this.sect.v !== 1 && tpPos ? Math.max(0, Math.min(1, 1 - (dArenaCam - 3.6) / 5.0)) : 0;
-    const arenaElev = tpPos ? arenaBlend * (tpPos[1] + 0.35) : 0;
-    const bx = this.panX;
-    const by = followY !== null ? followY + 0.6 : 0.6 + islBlend * nearIslY + arenaElev;
-    const bz = this.panZ;
-    const baseK = 1 - Math.exp(-raw * (this.followedActor ? 6.5 : 15));
-    this.camBase.x += (bx - this.camBase.x) * baseK;
-    this.camBase.y += (by - this.camBase.y) * baseK;
-    this.camBase.z += (bz - this.camBase.z) * baseK;
-
-    this.camTg.set(
-      this.camBase.x + Math.sin(this.az) * this.shS,
-      this.camBase.y,
-      this.camBase.z + Math.cos(this.az) * this.shS
-    );
-    const camDist = 22.8035;
-    const camHoriz = Math.cos(this.el) * camDist;
-    const camVert = Math.sin(this.el) * camDist;
-    this.cam.position.set(
-      this.camTg.x + Math.sin(this.az) * camHoriz,
-      this.camTg.y + camVert,
-      this.camTg.z + Math.cos(this.az) * camHoriz
-    );
-    this.cam.lookAt(this.camTg);
-    this.updateAtmosphere(raw);
 
     if (this.run && !this.pz) {
       const dt = raw * 0.36;
@@ -3293,8 +3245,128 @@ export class SkySectEngine {
     if (this.run && !this.pz) {
       this.fx.update(raw);
     }
-    this.world.setSectVisible(this.run ? this.sect.v !== 1 : true);
     this.sect.frStep(raw);
+
+    let followY: number | null = null;
+    if (this.run && this.followedActor) {
+      const fpos = this.getActorWorldPos(this.followedActor);
+      if (fpos) {
+        const prevFollowV = this.sect.v;
+        const tp = this.sect.towerPagoda?.position;
+        if (this.followedActor.kind === 'disciple') {
+          const fv = this.world.vs[this.followedActor.vsIdx];
+          if (fv?.towerJumpRet || fv?.towerJumpIn) {
+            const dArena = tp ? Math.hypot(fpos.x - tp[0], fpos.z - tp[2]) : 99;
+            this.sect.v = dArena <= 6.2 ? 2 : 0;
+          } else if (fv?.sx?.st === 'tower' && fv.hold && !fv.towerOnSect) {
+            this.sect.v = 2;
+          } else if (fv?.sx?.st === 'tower' && fv.towerOnSect) {
+            const dArena = tp ? Math.hypot(fpos.x - tp[0], fpos.z - tp[2]) : 99;
+            this.sect.v = dArena <= 6.2 ? 2 : 0;
+          } else if (fv?.raidWarp) {
+            this.sect.v = 0;
+          } else if (fv?.riftExit) {
+            if (fv.riftExit.destSt === 'raid') {
+              this.sect.vi = fv.riftExit.isl ?? Math.max(0, fv.sx?.isl ?? 0);
+              this.sect.v = 1;
+            } else {
+              this.sect.v = 0;
+            }
+          } else if (fv?.retWarp && fv.retWarp.isl >= 0) {
+            this.sect.vi = fv.retWarp.isl;
+            this.sect.v = fpos.z <= -13 ? 1 : 0;
+          } else if (fv?.sx?.st === 'raid' && fv.sx.isl >= 0) {
+            this.sect.vi = fv.sx.isl;
+            this.sect.v = fpos.z <= -13 ? 1 : 0;
+          } else if (fpos.z >= -11.5) {
+            this.sect.v = 0;
+          }
+        } else {
+          this.sect.v = 0;
+        }
+        if (prevFollowV !== this.sect.v) {
+          if ((prevFollowV === 1) !== (this.sect.v === 1)) {
+            this.clearZoneOverlays();
+          }
+          this.world.setSectVisible(this.sect.v !== 1);
+          this.emitHud();
+        }
+        if (Math.hypot(fpos.x - this.panXT, fpos.z - this.panZT) > 0.002) {
+          this.panXT = fpos.x;
+          this.panZT = fpos.z;
+          this.clampPan();
+        }
+        const groundY = this.getActorStableGroundY(fpos);
+        followY = groundY + Math.min(0.42, Math.max(0, fpos.y - groundY) * 0.12);
+      } else {
+        this.followedActor = null;
+        this.emitHud();
+      }
+    }
+
+    const panK = 1 - Math.exp(-raw * (this.followedActor ? 6.0 : 16));
+    this.panX += (this.panXT - this.panX) * panK;
+    this.panZ += (this.panZT - this.panZ) * panK;
+
+    if (this.run && !this.followedActor && this.sect.v !== 1 && this.sect.towerPagoda) {
+      const tp = this.sect.towerPagoda.position;
+      const dArena = Math.hypot(this.panX - tp[0], this.panZ - tp[2]);
+      const dArenaTarget = Math.hypot(this.panXT - tp[0], this.panZT - tp[2]);
+      if (this.sect.v === 0 && dArena <= 5.4 && dArenaTarget <= 6.0) {
+        this.sect.v = 2;
+        this.sect.onViewChanged(2);
+        this.emitHud();
+      } else if (this.sect.v === 2 && dArena >= 7.2 && dArenaTarget >= 6.8) {
+        this.sect.v = 0;
+        this.sect.onViewChanged(0);
+        this.emitHud();
+      }
+    }
+
+    const sp = this.run ? this.spHeight || 72 : 0;
+    const sh = ((sp / (window.innerHeight || 720)) * this.cam.top) / 0.62;
+    this.shS += (sh - this.shS) * (1 - Math.exp(-raw * 10));
+
+    let nearIslY = 0.4;
+    let nearIslD = 12;
+    for (const z of this.sect.IS) {
+      const d = Math.hypot(this.panX - z.p[0], this.panZ - z.p[2]);
+      if (d < nearIslD) {
+        nearIslD = d;
+        nearIslY = z.p[1];
+      }
+    }
+    const islBlend = this.sect.v === 1 ? Math.max(0, Math.min(1, (-11.5 - this.panZ) / 6)) : 0;
+    const tpPos = this.sect.towerPagoda?.position;
+    const dArenaCam = tpPos ? Math.hypot(this.panX - tpPos[0], this.panZ - tpPos[2]) : 99;
+    const arenaBlend =
+      this.sect.v !== 1 && tpPos ? Math.max(0, Math.min(1, 1 - (dArenaCam - 3.6) / 5.0)) : 0;
+    const arenaElev = tpPos ? arenaBlend * (tpPos[1] + 0.35) : 0;
+    const bx = this.panX;
+    const by = followY !== null ? followY + 0.6 : 0.6 + islBlend * nearIslY + arenaElev;
+    const bz = this.panZ;
+    const baseK = 1 - Math.exp(-raw * (this.followedActor ? 6.5 : 15));
+    this.camBase.x += (bx - this.camBase.x) * baseK;
+    this.camBase.y += (by - this.camBase.y) * baseK;
+    this.camBase.z += (bz - this.camBase.z) * baseK;
+
+    this.camTg.set(
+      this.camBase.x + Math.sin(this.az) * this.shS,
+      this.camBase.y,
+      this.camBase.z + Math.cos(this.az) * this.shS
+    );
+    const camDist = 22.8035;
+    const camHoriz = Math.cos(this.el) * camDist;
+    const camVert = Math.sin(this.el) * camDist;
+    this.cam.position.set(
+      this.camTg.x + Math.sin(this.az) * camHoriz,
+      this.camTg.y + camVert,
+      this.camTg.z + Math.cos(this.az) * camHoriz
+    );
+    this.cam.lookAt(this.camTg);
+    this.updateAtmosphere(raw);
+    this.world.setSectVisible(this.run ? this.sect.v !== 1 : true);
+
     if (!this.contextLost && !this.renderer.getContext().isContextLost()) {
       this.renderer.render(this.scene, this.cam);
     } else if (!this.contextLost) {
@@ -3365,8 +3437,36 @@ export class SkySectEngine {
     return `${h}ชม`;
   }
 
+  private snapBarWidth(el: HTMLDivElement, pct: string): void {
+    el.style.transition = 'none';
+    el.style.width = pct;
+    void el.offsetWidth;
+    el.style.transition = '';
+  }
+
+  private acquireLabelSlotIdx(
+    ownerKey: string,
+    activeKeys: Set<string>,
+    usedIndices: Set<number>
+  ): number {
+    for (let i = 0; i < this.labelPool.length; i++) {
+      if (!usedIndices.has(i) && this.labelPool[i].ownerKey === ownerKey) {
+        return i;
+      }
+    }
+    for (let i = 0; i < this.labelPool.length; i++) {
+      const s = this.labelPool[i];
+      if (!usedIndices.has(i) && (!s.active || !activeKeys.has(s.ownerKey))) {
+        return i;
+      }
+    }
+    return this.labelPool.length;
+  }
+
   private setPooledLabel(
-    slotIdx: number,
+    ownerKey: string,
+    activeKeys: Set<string>,
+    usedIndices: Set<number>,
     sx: number,
     sy: number,
     lvText: string,
@@ -3393,7 +3493,9 @@ export class SkySectEngine {
     chargePct = 0,
     isChargingHold = false,
     isChargeUnleashing = false
-  ): number {
+  ): void {
+    const slotIdx = this.acquireLabelSlotIdx(ownerKey, activeKeys, usedIndices);
+    usedIndices.add(slotIdx);
     let slot = this.labelPool[slotIdx];
     if (!slot) {
       const el = document.createElement('div');
@@ -3494,6 +3596,7 @@ export class SkySectEngine {
       el.appendChild(fatWrapEl);
       this.labelRoot.appendChild(el);
       slot = {
+        ownerKey,
         el,
         lvEl,
         cpEl,
@@ -3554,9 +3657,15 @@ export class SkySectEngine {
         lastTaskTime: '',
         lastTaskPct: '',
         lastTaskColor: '',
+        lastTf: '',
         active: false,
       };
       this.labelPool.push(slot);
+    }
+
+    const snapWidth = slot.ownerKey !== ownerKey || !slot.active;
+    if (slot.ownerKey !== ownerKey) {
+      slot.ownerKey = ownerKey;
     }
 
     if (slot.lastLv !== lvText) {
@@ -3630,7 +3739,8 @@ export class SkySectEngine {
       }
       if (slot.lastHpPct !== pct) {
         slot.lastHpPct = pct;
-        slot.hpFillEl.style.width = pct;
+        if (snapWidth) this.snapBarWidth(slot.hpFillEl, pct);
+        else slot.hpFillEl.style.width = pct;
       }
       if (slot.lastHpTime !== hpTimeText) {
         slot.lastHpTime = hpTimeText;
@@ -3732,7 +3842,8 @@ export class SkySectEngine {
       }
       if (slot.lastFatPct !== pctStr) {
         slot.lastFatPct = pctStr;
-        slot.fatFillEl.style.width = pctStr;
+        if (snapWidth) this.snapBarWidth(slot.fatFillEl, pctStr);
+        else slot.fatFillEl.style.width = pctStr;
       }
       if (slot.lastFatState !== fatigue.state) {
         slot.lastFatState = fatigue.state;
@@ -3763,7 +3874,8 @@ export class SkySectEngine {
       }
       if (slot.lastTaskPct !== pctStr) {
         slot.lastTaskPct = pctStr;
-        slot.taskFillEl.style.width = pctStr;
+        if (snapWidth) this.snapBarWidth(slot.taskFillEl, pctStr);
+        else slot.taskFillEl.style.width = pctStr;
       }
       if (slot.lastTaskColor !== taskProgress.color) {
         slot.lastTaskColor = taskProgress.color;
@@ -3775,12 +3887,16 @@ export class SkySectEngine {
       slot.active = true;
       slot.el.style.display = 'flex';
     }
-    slot.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%) scale(${lblScale.toFixed(2)})`;
-    return slotIdx + 1;
+    const tf = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%) scale(${lblScale.toFixed(2)})`;
+    if (slot.lastTf !== tf) {
+      slot.lastTf = tf;
+      slot.el.style.transform = tf;
+    }
   }
 
   private updateActorLabels(rawDt = 0.016): void {
-    let used = 0;
+    const usedLabelIndices = new Set<number>();
+    const usedHpIndices = new Set<number>();
     let actPopUsed = 0;
     const vw = this._fw || this.container.clientWidth || window.innerWidth;
     const vh = this._fh || this.container.clientHeight || window.innerHeight;
@@ -3999,6 +4115,7 @@ export class SkySectEngine {
             this.bldSubEl.textContent = sb.sub;
           }
           const showActs = this.sect.v !== 1 && (Boolean(sb.b) || sb.key === 'fountain' || sb.key === 'tavern');
+          this.bldSmithyBtn.style.display = showActs && sb.b?.t === 38 ? 'inline-flex' : 'none';
           if (this.bldActsVisible !== showActs) {
             this.bldActsVisible = showActs;
             this.bldActsEl.style.display = showActs ? 'flex' : 'none';
@@ -4138,7 +4255,7 @@ export class SkySectEngine {
           this._proj.set(mp.x, mp.y + 0.52, mp.z).project(this.cam);
           const sx = (this._proj.x + 1) * 0.5 * vw;
           const sy = (1 - this._proj.y) * 0.5 * vh;
-          if (this.isInCameraView(sx, sy, vw, vh)) {
+          if (this.isInCameraView(sx, sy, vw, vh, 64, 56, 12)) {
             const mm = this.sect.getMasterMeta();
             const isFollowed = followedKey === 'master';
             updatePopTracker('master', mm.popKey || '', mm.activity, false, true);
@@ -4199,7 +4316,7 @@ export class SkySectEngine {
           this._proj.set(p.x, p.y + 0.68, p.z).project(this.cam);
           const sx = (this._proj.x + 1) * 0.5 * vw;
           const sy = (1 - this._proj.y) * 0.5 * vh;
-          if (!this.isInCameraView(sx, sy, vw, vh)) continue;
+          if (!this.isInCameraView(sx, sy, vw, vh, 64, 56, 12)) continue;
           const meta = this.sect.getActorMeta(v);
           const atkSpd = getDiscipleAttackSpeed(d);
           const chargeMax = atkSpd.chargeStacks;
@@ -4252,7 +4369,7 @@ export class SkySectEngine {
           this._proj.set(p.x, baseY + yOff, p.z).project(this.cam);
           const sx = (this._proj.x + 1) * 0.5 * vw;
           const sy = (1 - this._proj.y) * 0.5 * vh;
-          if (!this.isInCameraView(sx, sy, vw, vh)) continue;
+          if (!this.isInCameraView(sx, sy, vw, vh, 64, 56, 12)) continue;
 
           const meta = this.sect.getActorMeta(v);
           const ws = v.wStats;
@@ -4328,7 +4445,7 @@ export class SkySectEngine {
         this._proj.set(p.x, baseY + yOff, p.z).project(this.cam);
         const sx = (this._proj.x + 1) * 0.5 * vw;
         const sy = (1 - this._proj.y) * 0.5 * vh;
-        if (!this.isInCameraView(sx, sy, vw, vh)) continue;
+        if (!this.isInCameraView(sx, sy, vw, vh, 64, 56, 12)) continue;
 
         const meta = this.sect.getActorMeta(v);
         const atkSpd = getDiscipleAttackSpeed(d);
@@ -4379,7 +4496,21 @@ export class SkySectEngine {
       }
 
       // 3. Monster & Boss overhead labels (ONLY when viewing Monster Islands v===1, and matching focused plateau)
-      let hpUsed = 0;
+      // 3b. Eternal Island ruined square-arena enemies (ONLY shown when viewing Eternal Island v===2)
+      type MobBarCand = {
+        ownerKey: string;
+        sx: number;
+        sy: number;
+        lvText: string;
+        icon: string;
+        name: string;
+        pct: string;
+        maxHp: number;
+        isBoss: boolean;
+        isElite: boolean;
+        scale: number;
+      };
+      const mobBarCands: MobBarCand[] = [];
       const showMobLabels = isViewingMonster && mode !== 'off' && zoomR <= 0.95;
       if (showMobLabels) {
         const mobScale = lblScale;
@@ -4396,28 +4527,27 @@ export class SkySectEngine {
           const baseY = this.sect.IS[zi]?.p[1] ?? b.position.y - 1.15;
           const bossBaseScale = zi >= 4 ? 1.08 + Math.min(0.24, (zi - 3) * 0.04) : 1.0;
           const bossTopY = baseY + 1.15 + (zi % 4 === 3 ? 1.78 : 1.38) * bossBaseScale;
-          hpUsed = this.setPooledHpBar(
-            hpUsed,
-            b.position.x,
-            bossTopY,
-            b.position.z,
-            String(bossLv),
-            '🐉',
-            'จ้าวอสูร',
+          this._proj.set(b.position.x, bossTopY, b.position.z).project(this.cam);
+          const sx = (this._proj.x + 1) * 0.5 * vw;
+          const sy = (1 - this._proj.y) * 0.5 * vh;
+          if (!this.isInCameraView(sx, sy, vw, vh, 64, 56, 12)) continue;
+          mobBarCands.push({
+            ownerKey: `boss_${zi}_${b.userData.k}`,
+            sx,
+            sy,
+            lvText: String(bossLv),
+            icon: '🐉',
+            name: 'จ้าวอสูร',
             pct,
             maxHp,
-            true,
-            false,
-            vw,
-            vh,
-            mobScale
-          );
+            isBoss: true,
+            isElite: false,
+            scale: mobScale,
+          });
         }
 
         const minionCands: {
-          x: number;
-          y: number;
-          z: number;
+          ownerKey: string;
           zi: number;
           k: number;
           sx: number;
@@ -4446,7 +4576,7 @@ export class SkySectEngine {
           this._proj.set(m.position.x, mobTopY, m.position.z).project(this.cam);
           const sx = (this._proj.x + 1) * 0.5 * vw;
           const sy = (1 - this._proj.y) * 0.5 * vh;
-          if (!this.isInCameraView(sx, sy, vw, vh)) continue;
+          if (!this.isInCameraView(sx, sy, vw, vh, 64, 56, 12)) continue;
           const minLv = zoneUnlockLv(zi);
           const maxLv = Math.max(minLv, zoneUnlockLv(zi + 1) - 1);
           const mobLv = isElite
@@ -4454,9 +4584,7 @@ export class SkySectEngine {
             : Math.round(minLv + (maxLv - minLv) * (0.15 + ((k >> 1) % 3) * 0.18));
           const pct = `${Math.max(2, Math.min(100, (hp / maxHp) * 100)).toFixed(1)}%`;
           minionCands.push({
-            x: m.position.x,
-            y: mobTopY,
-            z: m.position.z,
+            ownerKey: `mn_${zi}_${k}`,
             zi,
             k,
             sx,
@@ -4474,26 +4602,22 @@ export class SkySectEngine {
         const maxMinionBars = 30;
         for (let i = 0; i < minionCands.length && i < maxMinionBars; i++) {
           const mc = minionCands[i];
-          hpUsed = this.setPooledHpBar(
-            hpUsed,
-            mc.x,
-            mc.y,
-            mc.z,
-            mc.lvText,
-            mc.icon,
-            mc.name,
-            mc.pct,
-            mc.maxHp,
-            false,
-            mc.isElite,
-            vw,
-            vh,
-            mobScale
-          );
+          mobBarCands.push({
+            ownerKey: mc.ownerKey,
+            sx: mc.sx,
+            sy: mc.sy,
+            lvText: mc.lvText,
+            icon: mc.icon,
+            name: mc.name,
+            pct: mc.pct,
+            maxHp: mc.maxHp,
+            isBoss: false,
+            isElite: mc.isElite,
+            scale: mobScale,
+          });
         }
       }
 
-      // 3b. Eternal Island ruined square-arena enemies (ONLY shown when viewing Eternal Island v===2)
       const twRun = this.sect.towerRun;
       if (
         isViewingTower &&
@@ -4517,6 +4641,10 @@ export class SkySectEngine {
             arenaSurfY +
             ev.hoverY +
             (ev.isBoss ? 1.15 : ev.isElite ? 0.88 : 0.76) * (1 + (rt.scaleBonus || 0) * 0.7);
+          this._proj.set(ev.x, topY, ev.z).project(this.cam);
+          const sx = (this._proj.x + 1) * 0.5 * vw;
+          const sy = (1 - this._proj.y) * 0.5 * vh;
+          if (!this.isInCameraView(sx, sy, vw, vh, 64, 56, 12)) continue;
           const pct = `${Math.max(1, Math.min(100, (rt.hp / Math.max(1, rt.maxHp)) * 100)).toFixed(1)}%`;
           const statusPrefix = rt.pendingAtk ? `${rt.pendingAtk.spec.icon} ` : (rt.shieldT || 0) > 0 ? '🛡️ ' : '';
           const tierLabel =
@@ -4527,30 +4655,44 @@ export class SkySectEngine {
                 ? ' [พอสู้ได้]'
                 : ' [สูสี]'
               : '';
-          hpUsed = this.setPooledHpBar(
-            hpUsed,
-            ev.x,
-            topY,
-            ev.z,
-            `Lv.${rt.lv}`,
-            rt.icon,
-            `${statusPrefix}${rt.name}${tierLabel}`,
+          mobBarCands.push({
+            ownerKey: `tw_${rt.id}`,
+            sx,
+            sy,
+            lvText: `Lv.${rt.lv}`,
+            icon: rt.icon,
+            name: `${statusPrefix}${rt.name}${tierLabel}`,
             pct,
-            rt.maxHp,
-            ev.isBoss,
-            ev.isElite,
-            vw,
-            vh,
-            arenaMobScale
-          );
+            maxHp: rt.maxHp,
+            isBoss: ev.isBoss,
+            isElite: ev.isElite,
+            scale: arenaMobScale,
+          });
         }
       }
 
-      for (let i = hpUsed; i < this.hpBarPool.length; i++) {
-        const slot = this.hpBarPool[i];
-        if (slot.active) {
-          slot.active = false;
-          slot.el.style.display = 'none';
+      if (mobBarCands.length > 0) {
+        const activeHpKeys = new Set<string>();
+        for (let i = 0; i < mobBarCands.length; i++) {
+          activeHpKeys.add(mobBarCands[i].ownerKey);
+        }
+        for (let i = 0; i < mobBarCands.length; i++) {
+          const mb = mobBarCands[i];
+          this.setPooledHpBar(
+            mb.ownerKey,
+            activeHpKeys,
+            usedHpIndices,
+            mb.sx,
+            mb.sy,
+            mb.lvText,
+            mb.icon,
+            mb.name,
+            mb.pct,
+            mb.maxHp,
+            mb.isBoss,
+            mb.isElite,
+            mb.scale
+          );
         }
       }
 
@@ -4607,6 +4749,14 @@ export class SkySectEngine {
         return { estW, estH };
       };
 
+      const activeLabelKeys = new Set<string>();
+      for (let i = 0; i < raidCandidates.length; i++) {
+        activeLabelKeys.add(raidCandidates[i].actorKey);
+      }
+      for (let i = 0; i < sectCandidates.length; i++) {
+        activeLabelKeys.add(sectCandidates[i].actorKey);
+      }
+
       const renderCand = (c: LabelCand) => {
         const isVil = c.actor.kind === 'villager';
         const sc = lblScale;
@@ -4621,8 +4771,10 @@ export class SkySectEngine {
           cx: c.sx,
           cy: c.sy - estH * 0.5,
         });
-        used = this.setPooledLabel(
-          used,
+        this.setPooledLabel(
+          c.actorKey,
+          activeLabelKeys,
+          usedLabelIndices,
           c.sx,
           c.sy,
           c.lvText,
@@ -4662,8 +4814,10 @@ export class SkySectEngine {
       for (let i = 0; i < sectCandidates.length; i++) {
         renderCand(sectCandidates[i]);
       }
-    } else {
-      for (let i = 0; i < this.hpBarPool.length; i++) {
+    }
+
+    for (let i = 0; i < this.hpBarPool.length; i++) {
+      if (!usedHpIndices.has(i)) {
         const slot = this.hpBarPool[i];
         if (slot.active) {
           slot.active = false;
@@ -4671,12 +4825,13 @@ export class SkySectEngine {
         }
       }
     }
-
-    for (let i = used; i < this.labelPool.length; i++) {
-      const slot = this.labelPool[i];
-      if (slot.active) {
-        slot.active = false;
-        slot.el.style.display = 'none';
+    for (let i = 0; i < this.labelPool.length; i++) {
+      if (!usedLabelIndices.has(i)) {
+        const slot = this.labelPool[i];
+        if (slot.active) {
+          slot.active = false;
+          slot.el.style.display = 'none';
+        }
       }
     }
     for (let i = actPopUsed; i < this.actPopPool.length; i++) {
@@ -4688,11 +4843,31 @@ export class SkySectEngine {
     }
   }
 
+  private acquireHpBarSlotIdx(
+    ownerKey: string,
+    activeKeys: Set<string>,
+    usedIndices: Set<number>
+  ): number {
+    for (let i = 0; i < this.hpBarPool.length; i++) {
+      if (!usedIndices.has(i) && this.hpBarPool[i].ownerKey === ownerKey) {
+        return i;
+      }
+    }
+    for (let i = 0; i < this.hpBarPool.length; i++) {
+      const s = this.hpBarPool[i];
+      if (!usedIndices.has(i) && (!s.active || !activeKeys.has(s.ownerKey))) {
+        return i;
+      }
+    }
+    return this.hpBarPool.length;
+  }
+
   private setPooledHpBar(
-    slotIdx: number,
-    wx: number,
-    wy: number,
-    wz: number,
+    ownerKey: string,
+    activeKeys: Set<string>,
+    usedIndices: Set<number>,
+    sx: number,
+    sy: number,
     lvText: string,
     icon: string,
     name: string,
@@ -4700,15 +4875,10 @@ export class SkySectEngine {
     maxHp: number,
     isBoss: boolean,
     isElite: boolean,
-    vw: number,
-    vh: number,
     scale = 1
-  ): number {
-    this._proj.set(wx, wy, wz).project(this.cam);
-    const sx = (this._proj.x + 1) * 0.5 * vw;
-    const sy = (1 - this._proj.y) * 0.5 * vh;
-    if (!this.isInCameraView(sx, sy, vw, vh)) return slotIdx;
-
+  ): void {
+    const slotIdx = this.acquireHpBarSlotIdx(ownerKey, activeKeys, usedIndices);
+    usedIndices.add(slotIdx);
     let slot = this.hpBarPool[slotIdx];
     if (!slot) {
       const el = document.createElement('div');
@@ -4739,6 +4909,7 @@ export class SkySectEngine {
       el.appendChild(hpRowEl);
       this.labelRoot.appendChild(el);
       slot = {
+        ownerKey,
         el,
         lvRingEl,
         lvEl,
@@ -4759,6 +4930,10 @@ export class SkySectEngine {
       this.hpBarPool.push(slot);
     }
 
+    const snapWidth = slot.ownerKey !== ownerKey || !slot.active;
+    if (slot.ownerKey !== ownerKey) {
+      slot.ownerKey = ownerKey;
+    }
     if (slot.lastLv !== lvText) {
       slot.lastLv = lvText;
       slot.lvEl.textContent = lvText;
@@ -4775,7 +4950,8 @@ export class SkySectEngine {
     }
     if (slot.lastPct !== pct) {
       slot.lastPct = pct;
-      slot.fillEl.style.width = pct;
+      if (snapWidth) this.snapBarWidth(slot.fillEl, pct);
+      else slot.fillEl.style.width = pct;
     }
     const ticks = computeHpTickBg(maxHp, isBoss ? 14 : isElite ? 10 : 8);
     if (slot.lastTicks !== ticks) {
@@ -4799,7 +4975,6 @@ export class SkySectEngine {
       slot.lastTf = tf;
       slot.el.style.transform = tf;
     }
-    return slotIdx + 1;
   }
 
   private updateDamagePops(raw: number): void {
@@ -5282,6 +5457,9 @@ export class SkySectEngine {
         this.world.vs.filter((v) => !v.wk && !!v.towerJumpIn).length,
       towerMonsterCount: this.sect.towerRun.enemies.filter((e) => e.hp > 0).length,
       skinTickets: this.sect.getSkinTickets(),
+      enhanceWeaponLv: this.sect.getEnhanceState().weaponLv,
+      enhanceArmorLv: this.sect.getEnhanceState().armorLv,
+      enhanceLuckTokens: this.sect.getEnhanceLuckTokens(),
       lineageCeremonies: this.sect.getLineageCeremonies(),
     });
   }

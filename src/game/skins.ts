@@ -153,6 +153,17 @@ export function getSkinDuplicateRefund(
   };
 }
 
+export function rollSkinPullLuckTokens(rarity: 1 | 2 | 3, isDuplicate: boolean): number {
+  if (isDuplicate) {
+    if (rarity === 3) return 2 + (Math.random() < 0.5 ? 1 : 0);
+    if (rarity === 2) return 1 + (Math.random() < 0.35 ? 1 : 0);
+    return Math.random() < 0.9 ? 1 : 0;
+  }
+  if (rarity === 3) return 2;
+  if (rarity === 2) return Math.random() < 0.75 ? 1 : 0;
+  return Math.random() < 0.45 ? 1 : 0;
+}
+
 // 24 Character Skins (4 per lineage: 1 default + 3 gacha)
 export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
   // 0: สายกระบี่ (Swordmaster)
@@ -1235,6 +1246,7 @@ export function rollSkinGachaEntry(opts: {
   if (picked.kind === 'char') {
     const def = picked.def;
     const isDuplicate = picked.unlocked;
+    const bonusLuckTokens = rollSkinPullLuckTokens(rarity, isDuplicate);
     let refundCoins = 0;
     let refundTickets = 0;
     if (isDuplicate) {
@@ -1256,11 +1268,13 @@ export function rollSkinGachaEntry(opts: {
       refundCoins,
       refundEs: 0,
       refundTickets,
+      bonusLuckTokens,
     };
   }
 
   const def = picked.def;
   const isDuplicate = picked.unlocked;
+  const bonusLuckTokens = rollSkinPullLuckTokens(rarity, isDuplicate);
   let refundCoins = 0;
   let refundTickets = 0;
   if (isDuplicate) {
@@ -1282,6 +1296,7 @@ export function rollSkinGachaEntry(opts: {
     refundCoins,
     refundEs: 0,
     refundTickets,
+    bonusLuckTokens,
     style: def.style,
     fxColor: def.fxColor,
   };

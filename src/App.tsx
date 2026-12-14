@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import appIconUrl from './assets/images/sky_sect_app_icon_1797142729897.jpg';
+import { BlacksmithModal } from './components/BlacksmithModal';
 import {
   BuildingsModal,
   MasterDetailModal,
@@ -15,6 +16,7 @@ import {
 } from './components/PWAInstallButton';
 import { CharacterPortrait } from './components/SectArtwork';
 import { SectLevelModal, type SectLevelTab } from './components/SectLevelModal';
+import { UltimateCutsceneOverlay } from './components/UltimateCutsceneOverlay';
 import { CP, fmtMonsterRespawn, RECRUIT_COIN_COST, RSB } from './game/constants';
 import {
   SkySectEngine,
@@ -25,7 +27,7 @@ import {
 } from './game/engine';
 import { getEternalEnemyCp } from './game/tower';
 import { usePWAInstall } from './hooks/usePWAInstall';
-import type { LineageAwakenEvent } from './types/game';
+import type { EnhanceTarget, LineageAwakenEvent, UltimateCutsceneEvent } from './types/game';
 
 type ActiveModal =
   | null
@@ -38,6 +40,7 @@ type ActiveModal =
     }
   | { type: 'master' }
   | { type: 'buildings' }
+  | { type: 'blacksmith'; initialTarget?: EnhanceTarget }
   | { type: 'manage'; initialTab?: number }
   | { type: 'sectLevel'; initialTab?: SectLevelTab; initialLevelsView?: 'roadmap' | 'villagers' }
   | { type: 'settings' }
@@ -239,6 +242,7 @@ export default function App() {
   const [combatSort, setCombatSort] = useState<CombatSortState>({ col: 'default', dir: 'desc' });
   const [followSkillKey, setFollowSkillKey] = useState<string | null>(null);
   const [lineageQueue, setLineageQueue] = useState<LineageAwakenEvent[]>([]);
+  const [ultCutscene, setUltCutscene] = useState<UltimateCutsceneEvent | null>(null);
   const [engineSession, setEngineSession] = useState(0);
   const [engineError, setEngineError] = useState<string | null>(null);
   const [, setUiTick] = useState(0);
@@ -392,11 +396,17 @@ export default function App() {
         onLineageAwakened: (evt) => {
           setLineageQueue((prev) => [...prev, evt]);
         },
+        onUltimateCutscene: (evt) => {
+          setUltCutscene(evt);
+        },
         onOpenSectLevel: (tab) => {
           setModal({ type: 'sectLevel', initialTab: tab ?? 'levels' });
         },
         onOpenBuildings: () => {
           setModal({ type: 'buildings' });
+        },
+        onOpenBlacksmith: () => {
+          setModal({ type: 'blacksmith' });
         },
       });
       engineRef.current = eng;
@@ -411,10 +421,17 @@ export default function App() {
         window.clearTimeout(timer);
       }
       toastTimersRef.current.clear();
+      setUltCutscene(null);
       eng?.dispose();
       engineRef.current = null;
     };
   }, [engineSession]);
+
+  useEffect(() => {
+    if (modal || homeVisible || !hud?.run || hud?.viewIsl !== 1) {
+      setUltCutscene(null);
+    }
+  }, [modal, homeVisible, hud?.run, hud?.viewIsl]);
 
   const isRunning = !engineError && !homeVisible && !!hud?.run;
   const hasFollowedActorBar = Boolean(hud?.followedActor && !modal);
@@ -658,6 +675,7 @@ export default function App() {
                     onClick={() => {
                       setModal(null);
                       setLineageQueue([]);
+                      setUltCutscene(null);
                       setHomeVisible(false);
                       engine?.startNewGame();
                     }}
@@ -1880,6 +1898,21 @@ export default function App() {
 
             <button
               type="button"
+              className="bt smithy"
+              onClick={() => openModal({ type: 'blacksmith' })}
+            >
+              <span className="ic">🔨</span>
+              <span>ตีเหล็ก</span>
+              <span className="co">
+                +{hud.enhanceWeaponLv}/+{hud.enhanceArmorLv}
+              </span>
+              {hud.enhanceLuckTokens > 0 && (
+                <span className="bdg">{hud.enhanceLuckTokens}🧿</span>
+              )}
+            </button>
+
+            <button
+              type="button"
               className="bt tower"
               onClick={() => {
                 engine?.focusTowerIsland();
@@ -1905,6 +1938,16 @@ export default function App() {
             </button>
           </div>
         </>
+      )}
+
+      {/* Non-blocking Mini-Cutscene Banner for Demon Island Ultimates */}
+      {!homeVisible && !modal && isRunning && hud?.viewIsl === 1 && ultCutscene && (
+        <UltimateCutsceneOverlay
+          event={ultCutscene}
+          onDone={(doneKey) =>
+            setUltCutscene((cur) => (cur?.key === doneKey ? null : cur))
+          }
+        />
       )}
 
       {/* Portrait Orientation Lock Overlay for Mobile/Touch Landscape */}
@@ -2010,6 +2053,9 @@ export default function App() {
           initialTab={modal.initialTab ?? 'roster'}
           initialFocusLn={modal.initialFocusLn ?? null}
           onOpenQuests={() => setModal({ type: 'sectLevel', initialTab: 'daily' })}
+          onOpenBlacksmith={(initialTarget) =>
+            setModal({ type: 'blacksmith', initialTarget })
+          }
           onRefresh={forceRefresh}
           onClose={() => closeModal(false)}
         />
@@ -2033,8 +2079,21 @@ export default function App() {
               initialLevelsView: 'roadmap',
             })
           }
+          onOpenBlacksmith={(initialTarget) =>
+            setModal({ type: 'blacksmith', initialTarget })
+          }
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
+        />
+      )}
+
+      {engine && modal?.type === 'blacksmith' && (
+        <BlacksmithModal
+          engine={engine}
+          initialTarget={modal.initialTarget}
+          onOpenSkinGacha={() => setModal({ type: 'roster', initialTab: 'gacha' })}
+          onRefresh={forceRefresh}
+          onClose={() => closeModal(false)}
         />
       )}
 
@@ -2073,6 +2132,7 @@ export default function App() {
             engine.saveGame(false);
             setModal(null);
             setLineageQueue([]);
+            setUltCutscene(null);
             setFollowSkillKey(null);
             setHomeVisible(true);
             setHud((prev) => (prev ? { ...prev, run: false } : prev));

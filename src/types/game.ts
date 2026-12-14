@@ -332,6 +332,8 @@ export interface AvatarRig {
   dodgeT?: number;
   dodgeDur?: number;
   dodgeDir?: number;
+  dodgeLatX?: number;
+  dodgeLatZ?: number;
 }
 
 export type WorkerSpecialtyId = 'novice' | 'farm' | 'build' | 'wood' | 'mine';
@@ -759,6 +761,7 @@ export interface SectState {
   pendingRecruits?: PendingRecruitEntry[];
   recruit?: RecruitBoardState;
   forge?: ForgeAltarState;
+  enhance?: SectEnhanceState;
   tower?: EndlessTowerState;
   skins?: SectSkinState;
   sectLevel?: SectLevelState;
@@ -788,8 +791,33 @@ export interface SkinPullResultItem {
   refundCoins: number;
   refundEs: number;
   refundTickets?: number;
+  bonusLuckTokens?: number;
   style?: string;
   fxColor?: number;
+}
+
+export type EnhanceTarget = 'weapon' | 'armor';
+
+export interface SectEnhanceState {
+  weaponLv: number;
+  armorLv: number;
+  luckTokens: number;
+  attempts?: number;
+  successes?: number;
+  totalCoinsSpent?: number;
+}
+
+export interface EnhanceAttemptResult {
+  ok: boolean;
+  reason?: 'max' | 'coins';
+  target: EnhanceTarget;
+  success: boolean;
+  prevLv: number;
+  newLv: number;
+  costCoins: number;
+  usedTokens: number;
+  totalRatePct: number;
+  rolledPct: number;
 }
 
 export interface SaveData {
@@ -842,3 +870,21 @@ export interface LineageCeremonySnapshot {
   totalSec: number;
   queueCount: number;
 }
+
+export interface UltimateCutsceneEvent {
+  key: string;
+  vsIdx: number;
+  eid: number;
+  disciple: DiscipleData;
+  lineageIdx: number;
+  skillName: string;
+  skillIcon: string;
+  skillSlot: 'ult' | 's3' | 'charge';
+  accentHex: string;
+  islandIdx: number;
+  islandName: string;
+  weaponName?: string;
+  powerMulPct: number;
+  durationMs: number;
+}
+

@@ -27,7 +27,7 @@ import {
 import type { SkySectEngine } from '../game/engine';
 import { getIslandExpandReqSectLv } from '../game/sectLevel';
 import { getSkinCollectionStats } from '../game/skins';
-import type { GearSlot } from '../types/game';
+import type { EnhanceTarget, GearSlot } from '../types/game';
 import { SkinWorkspace } from './GearModal';
 import { CharacterPortrait, GearArtwork, HeroPreviewCenter, useTurntableDrag } from './SectArtwork';
 import type { SectLevelTab } from './SectLevelModal';
@@ -48,6 +48,7 @@ interface RosterModalProps {
   initialTab?: RosterModalTab;
   initialFocusLn?: number | null;
   onOpenQuests?: () => void;
+  onOpenBlacksmith?: (initialTarget?: EnhanceTarget) => void;
   onRefresh?: () => void;
   onClose: () => void;
 }
@@ -67,6 +68,7 @@ export function RosterModal({
   initialTab = 'roster',
   initialFocusLn = null,
   onOpenQuests,
+  onOpenBlacksmith,
   onRefresh,
   onClose,
 }: RosterModalProps) {
@@ -113,6 +115,7 @@ export function RosterModal({
 
   const el = engine.sect.el_();
   const skins = engine.getSkinState();
+  const enh = engine.getEnhanceState();
 
   const sortedRows = el
     .map((v) => {
@@ -437,6 +440,15 @@ export function RosterModal({
                       >
                         ✨ ทักษะ ({unlockedSkillCount}/{totalSkillCount})
                       </button>
+                      {onOpenBlacksmith && (
+                        <button
+                          type="button"
+                          className="btn sec sm"
+                          onClick={() => onOpenBlacksmith('weapon')}
+                        >
+                          🔨 ตีเหล็ก (+{enh.weaponLv}/+{enh.armorLv})
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -669,6 +681,13 @@ export function RosterModal({
                               </div>
                               <b>หลบ {Math.round(defProf.dodgeChance * 100)}%</b>
                             </div>
+                            <div className="rosterStatsPopItem">
+                              <div className="rosterStatsPopLeft">
+                                <span>🔨 ตีบวกทั้งสำนัก</span>
+                                <small>รวมอยู่ในโบนัสสำนักด้านบน (มีผลกับศิษย์ทุกคนเท่ากัน)</small>
+                              </div>
+                              <b>⚔️ +{enh.weaponLv} · 🛡️ +{enh.armorLv}</b>
+                            </div>
                           </div>
                         </div>
 
@@ -839,6 +858,7 @@ export function RosterModal({
               setTab(nextMode);
             }}
             onOpenQuests={onOpenQuests}
+            onOpenBlacksmith={onOpenBlacksmith ? () => onOpenBlacksmith('weapon') : undefined}
             onRefresh={() => {
               setTick((t) => t + 1);
               onRefresh?.();
@@ -853,6 +873,7 @@ export function RosterModal({
 interface BuildingsModalProps {
   engine: SkySectEngine;
   onOpenSectLevel?: (tab?: SectLevelTab) => void;
+  onOpenBlacksmith?: (initialTarget?: EnhanceTarget) => void;
   onClose: () => void;
   onRefresh: () => void;
 }
@@ -863,13 +884,20 @@ const NB_META: Record<number, { n: string; d: string }> = {
   35: { n: '🌿 แปลงสมุนไพร', d: 'ผลิตเหรียญสำนักอัตโนมัติ' },
   36: { n: '🏪 ตลาดยุทธภัณฑ์', d: 'ขายอุปกรณ์ที่ดรอปได้ราคาสูงขึ้น' },
   37: { n: '⚗️ หอปรุงโอสถ', d: 'ลดค่ายาทะลวงขั้น & เพิ่ม EXP' },
-  38: { n: '🔨 โรงหลอมอาวุธ', d: 'เสริมพลังโจมตีและป้องกันทั้งสำนัก' },
+  38: { n: '🔨 โรงหลอมอาวุธ', d: 'ตีบวกทั้งสำนัก & เพิ่มโอกาสสำเร็จ (+1%/3 Lv.)' },
   39: { n: '🏥 เรือนหมอเทวดา', d: 'ฟื้นพลังชีวิตศิษย์บาดเจ็บเร็วขึ้น' },
 };
 
-export function BuildingsModal({ engine, onOpenSectLevel, onClose, onRefresh }: BuildingsModalProps) {
+export function BuildingsModal({
+  engine,
+  onOpenSectLevel,
+  onOpenBlacksmith,
+  onClose,
+  onRefresh,
+}: BuildingsModalProps) {
   const [queueSheetOpen, setQueueSheetOpen] = useState(false);
   const autoBuild = !!engine.sect.st.au[2];
+  const enh = engine.getEnhanceState();
   const queue = engine.sect.getBuildQueue();
   const pinnedType = queue[0] ?? engine.sect.st.buildGoal ?? null;
   const activeBuild = engine.world.getActiveBuildProgress();
@@ -1262,6 +1290,15 @@ export function BuildingsModal({ engine, onOpenSectLevel, onClose, onRefresh }: 
                         );
                       })}
                     </div>
+                    {t === 38 && onOpenBlacksmith && (
+                      <button
+                        type="button"
+                        className="btn sec sm bldActBtn"
+                        onClick={() => onOpenBlacksmith('weapon')}
+                      >
+                        🔨 ตีเหล็ก (+{enh.weaponLv}/+{enh.armorLv})
+                      </button>
+                    )}
                   </div>
                 </div>
               );
