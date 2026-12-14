@@ -2431,6 +2431,9 @@ export function buildVillagerMesh(
     cl: number;
     b: THREE.Group;
     hm: THREE.Group;
+    blob?: THREE.Mesh;
+    baseScale?: number;
+    baseBodyRx?: number;
     tools?: Record<string, THREE.Group>;
     packs?: Record<WorkerSpecialtyId, THREE.Group>;
     backStrap?: THREE.Group;
@@ -2652,9 +2655,9 @@ export function buildVillagerMesh(
 
   // 'h' Builder Hammer / Mallet
   const hTool = (tools.h = u.hm = grp(tWrap, 0, 0, 0));
-  mkMesh(gBox(0.04, 0.04, 0.28), 0x7a4a22, 0, 0, 0.11, hTool, 0, { tex: 'none' });
-  mkMesh(gBox(0.11, 0.16, 0.095), 0x8899aa, 0, 0, 0.23, hTool, 0, METAL_STEEL);
-  mkMesh(gBox(0.12, 0.04, 0.105), 0x444b54, 0, 0, 0.23, hTool, 0, METAL_STEEL);
+  mkMesh(gBox(0.04, 0.04, 0.3), 0x7a4a22, 0, 0, 0.12, hTool, 0, { tex: 'none' });
+  mkMesh(gBox(0.11, 0.16, 0.095), 0x8899aa, 0, 0, 0.25, hTool, 0, METAL_STEEL);
+  mkMesh(gBox(0.12, 0.04, 0.105), 0x444b54, 0, 0, 0.25, hTool, 0, METAL_STEEL);
 
   // 'x' Woodcutter Axe (blade faces -Y so it strikes forward into trees on downward chop)
   const xTool = (tools.x = grp(tWrap, 0, 0, 0));
@@ -2674,15 +2677,15 @@ export function buildVillagerMesh(
   pRight.rotation.x = -0.28;
   pTool.visible = false;
 
-  // 'k' Harvesting Sickle (crescent steel hook blade)
+  // 'k' Harvesting Sickle (crescent steel hook blade with extended two-hand grip)
   const kTool = (tools.k = grp(tWrap, 0, 0, 0));
-  mkMesh(gCyl(0.02, 0.022, 0.17, 6), 0x8a582b, 0, 0, 0.07, kTool, 0, { tex: 'none' }).rotation.x = Math.PI / 2;
-  mkMesh(gBox(0.026, 0.036, 0.045), 0x4e555e, 0, 0, 0.16, kTool, 0, METAL_STEEL);
-  const kBlade1 = mkMesh(gBox(0.018, 0.14, 0.04), 0xd4dde6, 0, 0.06, 0.19, kTool, 0, METAL_STEEL);
+  mkMesh(gCyl(0.02, 0.022, 0.22, 6), 0x8a582b, 0, 0, 0.09, kTool, 0, { tex: 'none' }).rotation.x = Math.PI / 2;
+  mkMesh(gBox(0.026, 0.036, 0.045), 0x4e555e, 0, 0, 0.2, kTool, 0, METAL_STEEL);
+  const kBlade1 = mkMesh(gBox(0.018, 0.14, 0.04), 0xd4dde6, 0, 0.06, 0.23, kTool, 0, METAL_STEEL);
   kBlade1.rotation.x = -0.45;
-  const kBlade2 = mkMesh(gBox(0.016, 0.13, 0.035), 0xd4dde6, 0, 0.13, 0.14, kTool, 0, METAL_STEEL);
+  const kBlade2 = mkMesh(gBox(0.016, 0.13, 0.035), 0xd4dde6, 0, 0.13, 0.18, kTool, 0, METAL_STEEL);
   kBlade2.rotation.x = -1.25;
-  const kTip = mkMesh(gBox(0.014, 0.09, 0.025), 0xd4dde6, 0, 0.14, 0.06, kTool, 0, METAL_STEEL);
+  const kTip = mkMesh(gBox(0.014, 0.09, 0.025), 0xd4dde6, 0, 0.14, 0.1, kTool, 0, METAL_STEEL);
   kTip.rotation.x = -2.0;
   kTool.visible = false;
 
@@ -2701,12 +2704,12 @@ export function buildVillagerMesh(
   mkMesh(gBox(0.11, 0.018, 0.13), 0xb8c4d0, 0, -0.01, 0.38, sTool, 0, METAL_STEEL).rotation.x = 0.14;
   sTool.visible = false;
 
-  // 'u' Wooden Water Bucket / Dipper for fetching water
+  // 'u' Wooden Water Bucket / Dipper for fetching water (long two-hand dipper shaft)
   const uTool = (tools.u = grp(tWrap, 0, 0, 0));
-  mkMesh(gCyl(0.016, 0.016, 0.2, 5), 0x7a4a22, 0, 0, 0.08, uTool, 0, { tex: 'none' }).rotation.x = Math.PI / 2;
-  mkMesh(gCyl(0.078, 0.062, 0.11, 7), 0x9c6b38, 0, -0.045, 0.19, uTool, 0, { tex: 'none' });
-  mkMesh(gCyl(0.082, 0.082, 0.016, 7), 0x4b535c, 0, -0.022, 0.19, uTool, 0, METAL_STEEL);
-  mkMesh(gCyl(0.068, 0.068, 0.014, 7), 0x48d2ff, 0, 0.014, 0.19, uTool, 0x1896c8, { tex: 'none' });
+  mkMesh(gCyl(0.016, 0.016, 0.26, 5), 0x7a4a22, 0, 0, 0.11, uTool, 0, { tex: 'none' }).rotation.x = Math.PI / 2;
+  mkMesh(gCyl(0.078, 0.062, 0.11, 7), 0x9c6b38, 0, -0.045, 0.24, uTool, 0, { tex: 'none' });
+  mkMesh(gCyl(0.082, 0.082, 0.016, 7), 0x4b535c, 0, -0.022, 0.24, uTool, 0, METAL_STEEL);
+  mkMesh(gCyl(0.068, 0.068, 0.014, 7), 0x48d2ff, 0, 0.014, 0.24, uTool, 0x1896c8, { tex: 'none' });
   uTool.visible = false;
 
   hTool.visible = false;
@@ -2886,8 +2889,12 @@ export function buildVillagerMesh(
   });
   const blob = createBlobShadow(0.52);
   g.add(blob);
+  const baseScale = kid ? 0.55 : old ? 0.665 : 0.69;
+  u.blob = blob;
+  u.baseScale = baseScale;
+  u.baseBodyRx = old ? 0.06 : 0;
 
-  g.scale.setScalar(kid ? 0.55 : old ? 0.665 : 0.69);
+  g.scale.setScalar(baseScale);
   return { g, u, existingCount };
 }
 

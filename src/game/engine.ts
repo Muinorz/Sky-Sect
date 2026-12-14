@@ -5057,7 +5057,7 @@ export class SkySectEngine {
               guardSkill: {
                 icon: '🛡️',
                 name: 'ตั้งรับปราณคุ้มกาย & หลบพริ้ว',
-                desc: `ตั้งท่าป้องกันค้าง ${guardDur.toFixed(1)} วิ เมื่อถูกโจมตีขณะป้องกันจะปัดป้องได้ทันทีโดยไม่เสียเลือด และมีโอกาสหลบพริ้วธรรมชาติ ${Math.round(defProf.dodgeChance * 100)}% ตามความเร็วและสาย`,
+                desc: `ตั้งท่าป้องกันค้าง ${guardDur.toFixed(1)} วิ กันดาเมจจากการโจมตีได้ 1 ครั้งแล้วจบลงทันที (คูลดาวน์ ${Math.round(guardCdMax)} วิ) และมีโอกาสหลบพริ้วธรรมชาติ ${Math.round(defProf.dodgeChance * 100)}% ตามความเร็วและสาย`,
                 dodgeChance: defProf.dodgeChance,
                 guardDur,
                 activeRem: guardActiveRem,

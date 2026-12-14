@@ -1350,10 +1350,10 @@ export default function App() {
                   ? `🛡️ กำลังป้องกัน (${gs.activeRem.toFixed(1)} วิ)`
                   : guardCooling
                   ? `⏳ คูลดาวน์ ${Math.ceil(gs.cdRem)} วิ`
-                  : '✅ พร้อมตั้งท่าป้องกัน',
+                  : '🛡️ ท่าตั้งรับ',
                 chips: [
-                  `ป้องกันค้าง ${gs.guardDur.toFixed(1)} วิ (0 ดาเมจ)`,
-                  `คูลดาวน์ ${gs.cdMax.toFixed(1)} วิ`,
+                  `กันดาเมจ 1 ครั้ง (ป้องกันค้าง ${gs.guardDur.toFixed(1)} วิ)`,
+                  `คูลดาวน์ ${Math.round(gs.cdMax)} วิ`,
                   `หลบหลีกธรรมชาติ ${Math.round(gs.dodgeChance * 100)}%`,
                 ],
                 desc: gs.desc,

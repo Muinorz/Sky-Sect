@@ -3875,6 +3875,8 @@ export class WorldState {
         if (v.carry || v.zc) {
           a0 = -1.0;
           a1 = -1.0;
+          az0 = 0.28;
+          az1 = -0.28;
           ln = 0.2;
           sw *= 0.85;
         }
@@ -3919,30 +3921,30 @@ export class WorldState {
           const c = Math.max(0, Math.min(1, x));
           return c * c * (3 - 2 * c);
         };
-        const sweep = Math.sin(k.t * 2.1) * 0.16;
+        const sweep = Math.sin(k.t * 2.1) * 0.14;
         if (cyc < 0.42) {
           const f = ss_(cyc / 0.42);
-          a1 = lerp(-0.85, -1.68, f);
-          a0 = lerp(-0.78, -1.42, f);
+          a1 = lerp(-0.85, -1.65, f);
+          a0 = lerp(-1.12, -1.9, f);
           ln = lerp(0.32, 0.14, f);
           by = lerp(-0.02, 0.01, f);
         } else if (cyc < 0.68) {
           const f = ss_((cyc - 0.42) / 0.26);
-          a1 = lerp(-1.68, -0.58, f);
-          a0 = lerp(-1.42, -0.68, f);
+          a1 = lerp(-1.65, -0.58, f);
+          a0 = lerp(-1.9, -0.86, f);
           ln = lerp(0.14, 0.46, f);
           by = lerp(0.01, -0.04, f);
         } else {
           const f = ss_((cyc - 0.68) / 0.32);
           a1 = lerp(-0.58, -0.85, f);
-          a0 = lerp(-0.68, -0.78, f);
+          a0 = lerp(-0.86, -1.12, f);
           ln = lerp(0.46, 0.32, f);
           by = lerp(-0.04, -0.02, f);
         }
-        az0 = -0.24;
-        az1 = 0.22;
-        ay0 = 0.28 + sweep * 0.4;
-        ay1 = -0.22 + sweep * 0.4;
+        az0 = 0.78;
+        az1 = -0.82;
+        ay0 = 0.24 + sweep * 0.28;
+        ay1 = -0.38 + sweep * 0.28;
         tw = sweep;
         lz0 = -0.05;
         lz1 = 0.05;
@@ -4026,13 +4028,13 @@ export class WorldState {
         const u_ = ss_(k / 0.58);
         const s_ = ss_((k - 0.58) / 0.2);
         const r_ = ss_((k - 0.78) / 0.22);
-        // Carpenter hammering: steadying left arm + crisp right hammer arc with torso follow-through
-        a1 = lerp(lerp(-0.72, -2.42, u_), -0.68, s_);
-        a0 = lerp(lerp(-0.92, -1.08, u_), -0.84, s_);
-        az0 = -0.22;
-        az1 = lerp(lerp(0.12, 0.24, u_), 0.06, s_);
-        ay0 = 0.25;
-        ay1 = lerp(lerp(-0.08, -0.18, u_), -0.05, s_);
+        // Two-handed carpenter mallet/hammer swing with torso follow-through
+        a1 = lerp(lerp(-0.76, -2.26, u_), -0.66, s_);
+        a0 = lerp(lerp(-1.04, -2.5, u_), -0.94, s_);
+        az0 = 0.78;
+        az1 = -0.82;
+        ay0 = lerp(lerp(0.24, 0.28, u_), 0.22, s_);
+        ay1 = lerp(lerp(-0.38, -0.44, u_), -0.34, s_);
         tw = lerp(lerp(-0.04, -0.18, u_), lerp(0.12, -0.04, r_), s_);
         ln = lerp(lerp(0.08, -0.02, u_), lerp(0.3, 0.08, r_), s_);
         by = lerp(0, lerp(-0.025, 0, r_), s_);
@@ -4120,28 +4122,28 @@ export class WorldState {
           const r_ = ss_((k - 0.8) / 0.2);
 
           if (ty === 2) {
-            // Harvesting herbs/crops: low crouch stance + sweeping sickle harvest arc
+            // Harvesting herbs/crops: low crouch stance + two-handed sweeping sickle harvest arc
             const swC = Math.sin(k * Math.PI * 2);
             const cutF = ss_(Math.min(1, k / 0.65));
-            a0 = -1.02 + Math.cos(k * Math.PI * 2) * 0.14;
-            a1 = lerp(-0.92, -1.35, cutF) + Math.sin(k * Math.PI * 2) * 0.18;
-            az0 = -0.22;
-            az1 = lerp(0.32, -0.26, cutF);
-            ay0 = 0.26;
-            ay1 = lerp(-0.35, 0.28, cutF);
-            tw = lerp(-0.24, 0.26, cutF);
+            a1 = lerp(-0.88, -1.28, cutF) + swC * 0.16;
+            a0 = a1 - 0.24;
+            az0 = 0.76;
+            az1 = -0.8;
+            ay0 = lerp(0.28, 0.18, cutF);
+            ay1 = lerp(-0.46, -0.26, cutF);
+            tw = lerp(-0.22, 0.24, cutF);
             ln = 0.42 + swC * 0.08;
             by = -0.045;
             lz0 = -0.06;
             lz1 = 0.06;
           } else if (ty === 0) {
             // Woodcutting: two-handed diagonal windup to right, crisp across-trunk chop
-            a1 = lerp(lerp(-0.78, -2.18, u_), -0.92, s_);
-            a0 = lerp(lerp(-0.92, -1.78, u_), -0.95, s_);
-            az0 = -0.28;
-            az1 = lerp(lerp(0.16, 0.34, u_), -0.08, s_);
-            ay0 = lerp(lerp(0.2, 0.42, u_), 0.15, s_);
-            ay1 = lerp(lerp(-0.18, -0.34, u_), 0.12, s_);
+            a1 = lerp(lerp(-0.8, -2.14, u_), -0.92, s_);
+            a0 = lerp(lerp(-1.08, -2.38, u_), -1.18, s_);
+            az0 = 0.78;
+            az1 = -0.82;
+            ay0 = lerp(lerp(0.24, 0.32, u_), 0.2, s_);
+            ay1 = lerp(lerp(-0.4, -0.52, u_), -0.3, s_);
             tw = lerp(lerp(-0.08, -0.34, u_), lerp(0.24, -0.08, r_), s_);
             ln = lerp(lerp(0.06, -0.04, u_), lerp(0.28, 0.06, r_), s_);
             rz = lerp(lerp(0, -0.1, u_), lerp(0.12, 0, r_), s_);
@@ -4152,78 +4154,78 @@ export class WorldState {
             // Digging dirt: two-handed shovel plunge into earth -> lift & scoop -> turn & toss
             if (k < 0.34) {
               const f = ss_(k / 0.34);
-              a1 = lerp(-0.95, -0.42, f);
-              a0 = lerp(-0.9, -0.58, f);
+              a1 = lerp(-0.95, -0.44, f);
+              a0 = lerp(-1.23, -0.72, f);
               ln = lerp(0.14, 0.52, f);
               by = lerp(0, -0.05, f);
               tw = lerp(0.08, -0.04, f);
             } else if (k < 0.72) {
               const f = ss_((k - 0.34) / 0.38);
-              a1 = lerp(-0.42, -1.32, f);
-              a0 = lerp(-0.58, -1.16, f);
+              a1 = lerp(-0.44, -1.32, f);
+              a0 = lerp(-0.72, -1.58, f);
               ln = lerp(0.52, 0.12, f);
               by = lerp(-0.05, 0.01, f);
               tw = lerp(-0.04, 0.24, f);
             } else {
               const f = ss_((k - 0.72) / 0.28);
               a1 = lerp(-1.32, -0.95, f);
-              a0 = lerp(-1.16, -0.9, f);
+              a0 = lerp(-1.58, -1.23, f);
               ln = lerp(0.12, 0.14, f);
               by = lerp(0.01, 0, f);
               tw = lerp(0.24, 0.08, f);
             }
-            az0 = -0.24;
-            az1 = 0.2;
-            ay0 = 0.28;
-            ay1 = -0.22;
+            az0 = 0.78;
+            az1 = -0.82;
+            ay0 = 0.24;
+            ay1 = -0.38;
             lz0 = -0.06;
             lz1 = 0.06;
           } else if (ty === 4) {
-            // Scooping water from spirit well: lean over curb & dip bucket -> swirl fill -> lift upright
+            // Scooping water from spirit well: two-handed dipper lean -> swirl fill -> lift upright
             if (k < 0.32) {
               const f = ss_(k / 0.32);
-              a1 = lerp(-1.1, -0.34, f);
-              a0 = lerp(-0.92, -0.55, f);
+              a1 = lerp(-1.1, -0.38, f);
+              a0 = lerp(-1.36, -0.66, f);
               ln = lerp(0.12, 0.48, f);
               by = lerp(0, -0.045, f);
               tw = lerp(0, -0.06, f);
             } else if (k < 0.56) {
               const f = ss_((k - 0.32) / 0.24);
               const swirl = Math.sin(f * Math.PI);
-              a1 = -0.34 - swirl * 0.14;
-              a0 = -0.55 - swirl * 0.12;
+              a1 = -0.38 - swirl * 0.14;
+              a0 = -0.66 - swirl * 0.14;
               ln = 0.48 - swirl * 0.04;
               by = -0.045;
               tw = -0.06 + swirl * 0.16;
             } else if (k < 0.86) {
               const f = ss_((k - 0.56) / 0.3);
-              a1 = lerp(-0.34, -1.16, f);
-              a0 = lerp(-0.55, -0.98, f);
+              a1 = lerp(-0.38, -1.16, f);
+              a0 = lerp(-0.66, -1.42, f);
               ln = lerp(0.48, 0.08, f);
               by = lerp(-0.045, 0.01, f);
               tw = lerp(0.06, 0, f);
             } else {
               const f = ss_((k - 0.86) / 0.14);
               a1 = lerp(-1.16, -1.1, f);
-              a0 = lerp(-0.98, -0.92, f);
+              a0 = lerp(-1.42, -1.36, f);
               ln = lerp(0.08, 0.12, f);
               by = lerp(0.01, 0, f);
               tw = 0;
             }
-            az0 = -0.22;
-            az1 = 0.18;
-            ay0 = 0.26;
-            ay1 = -0.18;
+            az0 = 0.78;
+            az1 = -0.82;
+            ay0 = 0.24;
+            ay1 = -0.38;
             lz0 = -0.05;
             lz1 = 0.05;
           } else {
             // Mining stone: athletic two-handed high overhead windup -> explosive downward cleave -> recoil
-            a1 = lerp(lerp(lerp(-0.52, -2.75, u_), -0.32, s_), -0.52, r_);
-            a0 = lerp(lerp(-0.62, -2.35, u_), -0.48, s_);
-            az0 = -0.22;
-            az1 = 0.2;
+            a1 = lerp(lerp(lerp(-0.56, -2.56, u_), -0.38, s_), -0.56, r_);
+            a0 = lerp(lerp(lerp(-0.84, -2.78, u_), -0.66, s_), -0.84, r_);
+            az0 = 0.78;
+            az1 = -0.82;
             ay0 = 0.24;
-            ay1 = -0.2;
+            ay1 = -0.38;
             tw = lerp(lerp(0, -0.14, u_), lerp(0.08, 0, r_), s_);
             ln = lerp(lerp(0.06, -0.16, u_), lerp(0.48, 0.06, r_), s_);
             by = lerp(0, lerp(-0.05, 0, r_), s_);
