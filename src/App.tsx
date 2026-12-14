@@ -1560,7 +1560,6 @@ export default function App() {
                     <span className="followName" style={{ color: fa.color }}>
                       {fa.icon} {fa.name}
                     </span>
-                    <span className="followSub">{fa.sub}</span>
                   </div>
                   <div className="followBtns">
                     <button
@@ -1582,6 +1581,13 @@ export default function App() {
                     </button>
                   </div>
                 </div>
+
+                {(fa.sub || fa.subMeta) && (
+                  <div className="followMetaRow">
+                    <span className="followSub">{fa.sub}</span>
+                    {fa.subMeta && <span className="followSubMeta">{fa.subMeta}</span>}
+                  </div>
+                )}
 
                 <div className="followVitals">
                   <div className="followActRow">

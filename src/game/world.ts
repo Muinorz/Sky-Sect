@@ -5,7 +5,6 @@ import {
   COSTB,
   DEC,
   FN,
-  getIslandDiscipleCap,
   getWorkerCraftRank,
   HTF,
   N4,
@@ -19,6 +18,7 @@ import { gBox, gCyl, gDodeca, gIco, gSph, grp, mkMesh, pbrMat } from './material
 import { buildBuildingMesh, buildResourceNode, buildResourcePileMesh, buildTavern } from './models/buildings';
 import { buildVillagerMesh, computeVillagerMinBodyY } from './models/characters';
 import { FxSystem } from './models/fx';
+import { BASE_SECT_DISCIPLE_CAP } from './sectLevel';
 import type { SfxKey, SfxOptions } from './audio';
 import { type AbyssMistHandle, buildFountainAndRiver, buildIslandCore, buildTileMesh } from './models/islands';
 import type {
@@ -149,8 +149,8 @@ export class WorldState {
 
   public era = 0;
   public popN = 1;
-  public totalPopCap = getIslandDiscipleCap(0);
-  public eliteCap = getIslandDiscipleCap(0);
+  public totalPopCap = BASE_SECT_DISCIPLE_CAP;
+  public eliteCap = BASE_SECT_DISCIPLE_CAP;
   public STO = 0;
   public capR = 90;
   public capP = 6;

@@ -220,6 +220,7 @@ export function SectLevelModal({
           </div>
 
           <div className="sectLvBuffRow">
+            <span className="sectLvBuffChip">👥 จุศิษย์สูงสุด {buffs.maxDisciples} คน</span>
             <span className="sectLvBuffChip">⚔️ พลังรบ +{buffs.combatPct}%</span>
             <span className="sectLvBuffChip">⚡ ทำงาน/สร้างไว +{buffs.workSpdPct}%</span>
             <span className="sectLvBuffChip">🪙 เหรียญรางวัล +{buffs.coinPct}%</span>
@@ -683,9 +684,19 @@ export function SectLevelModal({
                         </div>
                         <div className="sectRoadRewards">
                           {def.lv === 1 ? (
-                            <span className="sectRoadStart">จุดเริ่มต้นของสำนัก</span>
+                            <span className="sectRoadStart">จุดเริ่มต้นของสำนัก · จุศิษย์ {r.maxDisciples} คน</span>
                           ) : (
                             <div className="sectRewardChips">
+                              {r.islandExpandStage != null && (
+                                <span className="isSpecial">
+                                  🏝️ ปลดล็อคขยายเกาะขั้น {r.islandExpandStage}/5
+                                </span>
+                              )}
+                              {r.discipleSlots > 0 && (
+                                <span className="isSpecial">
+                                  👥 เพิ่มศิษย์ +{r.discipleSlots} (สูงสุด {r.maxDisciples})
+                                </span>
+                              )}
                               {r.villagers > 0 && (
                                 <span className="isVillager">
                                   🏡 ชาวบ้านธรรมดา +{r.villagers}

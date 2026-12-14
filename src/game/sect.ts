@@ -11,7 +11,6 @@ import {
   ERA,
   FN,
   getDiscipleExpNeed,
-  getIslandDiscipleCap,
   getWorkerCraftNextThreshold,
   getWorkerCraftRank,
   LINEAGE_ARENA,
@@ -108,10 +107,12 @@ import {
   ensureSectLevelState,
   ensureWeeklyState,
   getDailyAllClearBonus,
+  getIslandExpandReqSectLv,
   getLocalDayKey,
   getLocalMonthKey,
   getLocalWeekKey,
   getMonthlyAllClearBonus,
+  getSectDiscipleCap,
   getSectExpNeed,
   getSectLevelDef,
   getSectPassiveBuffs,
@@ -764,7 +765,7 @@ export class SectSystem {
       const n = Math.max(0, i - 3);
       this.IS[i].gv = [3.5, 7, 13, 24][x] * Math.pow(1.5, n);
       this.IS[i].ess = [2, 5, 12, 30][x] * Math.pow(1.85, n);
-      this.IS[i].co = [55, 130, 270, 540][x] * Math.pow(1.85, n);
+      this.IS[i].co = [24, 52, 105, 210][x] * Math.pow(1.65, n);
       this.st.m[i] = 1;
       this.st.k[i] = 0;
       this.bossHP[i]?.forEach((b) => {
@@ -2315,28 +2316,28 @@ export class SectSystem {
       const icon = specMeta.icon;
       const color = specMeta.color;
       const name = v.name || 'ชาวบ้าน';
-      let activity = `เป้าหมาย: ช่วยงาน${specMeta.name}`;
+      let activity = `ช่วยงาน${specMeta.name}`;
       if (v.job) {
-        const jobAct = v.job.upgrade ? 'อัปเกรด' : 'ก่อสร้าง';
+        const jobAct = v.job.upgrade ? 'อัป' : 'สร้าง';
         const jobTarget = v.job.title ? ` ${v.job.title}` : 'อาคาร';
-        if ((v.look || 0) > 0) activity = `เป้าหมาย: สำรวจจุด${jobAct}${jobTarget}`;
-        else if (v._mv) activity = `เป้าหมาย: ไป${jobAct}${jobTarget}`;
-        else activity = `🔨 กำลัง${jobAct}${jobTarget}`;
+        if ((v.look || 0) > 0) activity = `สำรวจจุด${jobAct}${jobTarget}`;
+        else if (v._mv) activity = `ไป${jobAct}${jobTarget}`;
+        else activity = `🔨 ${jobAct}${jobTarget}`;
       } else if (v.carry) {
         activity =
           v.carry.t === 2
-            ? 'กำลังขนพืชผักเข้าคลัง'
+            ? 'ขนผักเข้าคลัง'
             : v.carry.t === 1
-            ? 'กำลังขนหินเข้าคลัง'
+            ? 'ขนหินเข้าคลัง'
             : v.carry.t === 3
-            ? 'กำลังขนดินเข้าคลัง'
+            ? 'ขนดินเข้าคลัง'
             : v.carry.t === 4
-            ? 'กำลังขนน้ำเข้าคลัง'
-            : 'กำลังขนไม้เข้าคลัง';
+            ? 'ขนน้ำเข้าคลัง'
+            : 'ขนไม้เข้าคลัง';
       } else if (v.fe) {
-        activity = v.fe.ph === 0 ? 'กำลังตักปุ๋ย' : v.fe.ph === 1 ? 'กำลังแบกปุ๋ยไปแปลงผัก' : 'กำลังใส่ปุ๋ยปลูกผัก';
+        activity = v.fe.ph === 0 ? 'ตักปุ๋ย' : v.fe.ph === 1 ? 'แบกปุ๋ยไปแปลง' : 'ใส่ปุ๋ยแปลงผัก';
       } else if (v.pk?.td) {
-        activity = v._mv ? 'เป้าหมาย: เดินไปดูแลสมุนไพร' : 'กำลังดูแลแปลงผักสมุนไพร';
+        activity = v._mv ? 'เดินไปดูแลแปลง' : 'ดูแลแปลงสมุนไพร';
       } else if (v.task && !v.task.drop) {
         const nType = v.task.n?.t;
         const distToTarget = Math.hypot(v.tx - v.m.position.x, v.tz - v.m.position.z);
@@ -2344,30 +2345,30 @@ export class SectSystem {
         if (atNode) {
           activity =
             nType === 2
-              ? '🌾 กำลังเก็บเกี่ยวผัก'
+              ? '🌾 เก็บสมุนไพร'
               : nType === 1
-              ? '⛏️ กำลังขุดหิน'
+              ? '⛏️ ขุดหิน'
               : nType === 3
-              ? '⛏️ กำลังขุดดิน'
+              ? '⛏️ ขุดดิน'
               : nType === 4
-              ? '🪣 กำลังตักน้ำ'
-              : '🪓 กำลังตัดไม้';
+              ? '🪣 ตักน้ำ'
+              : '🪓 ตัดไม้';
         } else {
           activity =
             nType === 2
-              ? 'เป้าหมาย: เดินไปเก็บสมุนไพร'
+              ? 'เดินไปเก็บสมุนไพร'
               : nType === 1
-              ? 'เป้าหมาย: เดินไปขุดหิน'
+              ? 'เดินไปขุดหิน'
               : nType === 3
-              ? 'เป้าหมาย: เดินไปขุดดิน'
+              ? 'เดินไปขุดดิน'
               : nType === 4
-              ? 'เป้าหมาย: เดินไปตักน้ำ'
-              : 'เป้าหมาย: เดินไปตัดไม้';
+              ? 'เดินไปตักน้ำ'
+              : 'เดินไปตัดไม้';
         }
       } else if (v.br) {
-        activity = v.tired ? '😮‍💨 เหนื่อย · กำลังพักฟื้นแรง' : 'กำลังพักผ่อนเดินเล่น';
+        activity = v.tired ? '😮‍💨 พักฟื้นแรง' : 'เดินเล่นพักผ่อน';
       } else if (v.tired) {
-        activity = '😮‍💨 เหนื่อย · เตรียมตัวพัก';
+        activity = '😮‍💨 เตรียมพักฟื้น';
       }
       const progress = this.world.getVillagerWorkProgress(v) ?? undefined;
       return {
@@ -2884,7 +2885,7 @@ export class SectSystem {
     return b ? b.l : 0;
   };
   public bc = (t: number) => this.world.bl.reduce((a, b) => a + (b.t === t ? b.l : 0), 0);
-  public drm = () => Math.max(getIslandDiscipleCap(this.world.stage), this.el_().length);
+  public drm = () => Math.max(getSectDiscipleCap(this.getSectLevelState().lv), this.el_().length);
   public getPersonalHouseStats(): { count: number; totalLv: number; avgLv: number; maxLv: number } {
     let count = 0;
     let totalLv = 0;
@@ -3075,6 +3076,7 @@ export class SectSystem {
     combatPct: number;
     workSpdPct: number;
     coinPct: number;
+    maxDisciples: number;
     combatMul: number;
     workBonus: number;
     coinMul: number;
@@ -3094,6 +3096,7 @@ export class SectSystem {
       combatPct: passive.combatPct,
       workSpdPct: passive.workSpdPct,
       coinPct: passive.coinPct,
+      maxDisciples: passive.maxDisciples,
       combatMul: 1 + passive.combatPct / 100,
       workBonus: passive.workSpdPct / 100,
       coinMul: 1 + passive.coinPct / 100,
@@ -3128,7 +3131,8 @@ export class SectSystem {
         this.world.fx.burst(this.world.BX, 1.2, this.world.BZ, 0xffe680, 14, 2.0, 0.09);
       }
       const hasVillager = info.rewards.villagers > 0 ? ' · 🎁 ชาวบ้านธรรมดารอรับ!' : '';
-      this.cb.toast(`🏯 เลเวลสำนักเพิ่มเป็น Lv.${sl.lv} [${info.icon} ${info.title}]!${hasVillager}`);
+      const hasSlot = info.rewards.discipleSlots > 0 ? ` · 👥 รับศิษย์สูงสุด ${info.rewards.maxDisciples} คน` : '';
+      this.cb.toast(`🏯 เลเวลสำนักเพิ่มเป็น Lv.${sl.lv} [${info.icon} ${info.title}]!${hasSlot}${hasVillager}`);
       this.cb.tk(`🏯 สำนักเลื่อนขั้น Lv.${sl.lv} 「${info.title}」`, -1);
     }
     this.cb.onUiSync();
@@ -4257,7 +4261,7 @@ export class SectSystem {
       matk: 31 * Math.pow(3.35, i),
       gv: [3.5, 7, 13, 24][x] * Math.pow(1.5, n) * this.WTF(),
       ess: [2, 5, 12, 30][x] * Math.pow(1.85, n) * this.WTF(),
-      co: [55, 130, 270, 540][x] * Math.pow(1.85, n) * this.WTF(),
+      co: [24, 52, 105, 210][x] * Math.pow(1.65, n) * this.WTF(),
       u: [0, 5, 20, 60][x] * Math.pow(2, n),
       c: ZCOLS[i % ZCOLS.length],
     };
@@ -4339,6 +4343,16 @@ export class SectSystem {
     const c = COST[this.world.stage];
     if (!c) {
       if (!auto) this.cb.toast('เกาะใหญ่สุดแล้ว');
+      return;
+    }
+    const reqSectLv = getIslandExpandReqSectLv(this.world.stage);
+    const curSectLv = this.getSectLevelState().lv;
+    if (reqSectLv !== null && curSectLv < reqSectLv) {
+      if (!auto) {
+        this.cb.toast(
+          `🔒 ขยายเกาะขั้น ${this.world.stage + 2}/5 ต้องมีเลเวลสำนัก Lv.${reqSectLv} (ตอนนี้ Lv.${curSectLv})`
+        );
+      }
       return;
     }
     const needEs = 3 * (this.world.stage + 1);
@@ -8716,6 +8730,7 @@ export class SectSystem {
           ws.gathered = (ws.gathered || 0) + 1;
           ws.gatherSpd = bump(ws.gatherSpd || baseG, 0.0015, capG);
           ws.endurance = bump(ws.endurance || baseE, 0.001, capE);
+          this.cb.addGems(1);
           this.recordSectProgress('farm', 1);
         } else if (kind === 'gather') {
           if (resourceType === 0) ws.expWood = (ws.expWood || 0) + 2.2;
@@ -8732,6 +8747,7 @@ export class SectSystem {
           ws.gatherSpd = bump(ws.gatherSpd || baseG, 0.0025, capG);
           ws.moveSpd = bump(ws.moveSpd || baseM, 0.002, capM);
           ws.endurance = bump(ws.endurance || baseE, 0.0025, capE);
+          this.cb.addGems(1);
           this.recordSectProgress(resourceType === 2 ? 'farm' : 'gather', 1);
         } else if (kind === 'buildTick') {
           ws.expBuild = (ws.expBuild || 0) + 1.2;
@@ -8741,6 +8757,7 @@ export class SectSystem {
           ws.expBuild = (ws.expBuild || 0) + 7.5;
           ws.buildSpd = bump(ws.buildSpd || baseB, 0.006, capB);
           ws.endurance = bump(ws.endurance || baseE, 0.004, capE);
+          this.cb.addGems(2);
           this.recordSectProgress('build', 1);
         }
 
@@ -8785,6 +8802,7 @@ export class SectSystem {
     };
     if (kind === 'farm') {
       this.advanceDiscipleQuest(v, 'herb', Math.max(1, Math.round(amount)));
+      this.cb.addGems(1);
       this.recordSectProgress('farm', 1);
     } else if (kind === 'gather') {
       const qk = mapResKind(resourceType);
@@ -8793,15 +8811,17 @@ export class SectSystem {
       const qk = mapResKind(resourceType);
       const extra = Math.max(0, Math.round(amount) - 1);
       if (qk && extra > 0) this.advanceDiscipleQuest(v, qk, extra);
+      this.cb.addGems(1);
       this.recordSectProgress(resourceType === 2 ? 'farm' : 'gather', 1);
     } else if (kind === 'build') {
+      this.cb.addGems(1);
       this.recordSectProgress('build', 1);
     }
 
     const gain = baseExp * tierMul * mult;
     this.grantDiscipleExp(v, gain);
     if (kind === 'deliver' || kind === 'build') {
-      this.cb.pop(v.m.position.x, v.m.position.z, `+EXP`);
+      this.cb.pop(v.m.position.x, v.m.position.z, `+EXP +1🪙`);
     }
   }
 
@@ -8884,10 +8904,10 @@ export class SectSystem {
         (this.fz > 0 ? 1.5 : 1) *
         stewardCoinMul *
         this.getSectLevelBuffs().coinMul;
-      this.cps = ((5.5 + 2.0 * (fL - 1)) * fk) / (this.fz > 0 ? 15 : 30);
+      this.cps = ((2.0 + 0.75 * (fL - 1)) * fk) / (this.fz > 0 ? 15 : 30);
       if (this.fH >= 30) {
         this.fH -= 30;
-        const amt = Math.round((3.8 + Math.random() * 3.2 + 2.0 * (fL - 1)) * fk);
+        const amt = Math.max(1, Math.round((1.4 + Math.random() * 1.2 + 0.75 * (fL - 1)) * fk));
         this.cb.addGems(amt);
         const b = this.world.bl.find((x) => x.t === 35 && !x.dead);
         if (b) this.cb.pop(b.x, b.z, `+🪙${amt}`);
@@ -10514,7 +10534,7 @@ export class SectSystem {
       this.grantDiscipleExp(v, expGain);
 
       if (d.st === 'home' && d.ln === 4) bx += es[5] * 0.1 * (this.st.pol === 0 ? 1.5 : 1);
-      if (d.st === 'home' && d.ln === 1) this.cb.addGems(0.14);
+      if (d.st === 'home' && d.ln === 1) this.cb.addGems(0.04);
       if (d.st === 'raid') on[d.isl].push(v);
     });
 
@@ -10569,7 +10589,7 @@ export class SectSystem {
     });
 
     if (this.st.rest) {
-      this.cb.addGems(0.2 * this.world.vs.filter((v) => v.sx && v.sx.st === 'home').length);
+      this.cb.addGems(0.05 * this.world.vs.filter((v) => v.sx && v.sx.st === 'home').length);
       if (this.sectCP() >= (this.st.need || 0)) {
         this.st.rest = 0;
         this.cb.toast('⚔️ ตบะถึงเกณฑ์แล้ว ยกทัพกลับไปปราบบอส!');
@@ -10899,7 +10919,7 @@ export class SectSystem {
 
       const hx = (0.75 + i * 1.1) * (1 + 0.08 * Math.max(0, d.t || 0)) * mult * 0.1 * (d.bf ? (d.bf.k === 2 ? 1.25 : 1) * (d.bf.cam ? 1.15 : 1) : 1);
       this.grantDiscipleExp(v, hx);
-      this.cb.addGems(gv * 0.012 * this.gmul());
+      this.cb.addGems(gv * 0.0025 * this.gmul());
       let rem = baseVal * (d.ln === 0 ? 2.5 : 1);
       const hitList: { k: number; amt: number }[] = [];
       const prefK = preferredTarget && preferredTarget.userData?.k != null ? (preferredTarget.userData.k as number) : -1;
@@ -11013,7 +11033,7 @@ export class SectSystem {
         );
       }
       this.grantDiscipleExp(v, (1.2 + i * 1.4) * (1 + 0.08 * Math.max(0, d.t || 0)) * mult * 0.1);
-      this.cb.addGems(gv * 0.012 * this.gmul());
+      this.cb.addGems(gv * 0.0025 * this.gmul());
 
       if (this.bossHP[i].every((b) => b.hp <= 0 && b.rs === 0)) {
         this.handleBossDefeated(i);

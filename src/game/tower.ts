@@ -388,14 +388,14 @@ export function getTowerFloorConfig(floorInput: number): TowerFloorConfig {
   const rewardPow = Math.pow(1.045, Math.min(40, floor - 1));
   const bossMul = isGrandBoss ? 2.1 : isBoss ? 1.65 : 1;
   const baseRewards: TowerFloorRewards = {
-    gems: Math.round((14 + floor * 6) * rewardPow * bossMul),
+    gems: Math.round((6 + floor * 2.5) * rewardPow * bossMul),
     es: isBoss ? 1 + Math.floor(floor / 8) + (isGrandBoss ? 1 : 0) : floor % 3 === 0 ? 1 : 0,
     exp: Math.round((6 + floor * 3.5) * (isBoss ? 1.5 : 1)),
     sealedRarity: null,
   };
 
   const firstClearBonus: TowerFloorRewards = {
-    gems: Math.round(baseRewards.gems * 0.75 + 16 + floor * 5),
+    gems: Math.round(baseRewards.gems * 0.65 + 8 + floor * 2),
     es: isBoss ? 1 + Math.floor(floor / 8) : 0,
     exp: Math.round(baseRewards.exp * 0.5),
     sealedRarity: floor % 10 === 0 ? (floor >= 20 ? 3 : 2) : null,

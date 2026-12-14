@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  COST,
   fmtMonsterRespawn,
-  getIslandDiscipleCap,
   LN,
   RECRUIT_COIN_COST,
   zoneUnlockLv,
@@ -53,17 +51,6 @@ export function ManageModal({
 
   const st = engine.sect.st;
   const el = engine.sect.el_();
-  const c = COST[engine.world.stage];
-
-  const ec = 3 * (engine.world.stage + 1);
-  const canExpand =
-    !!c &&
-    engine.world.wood >= c[0] &&
-    engine.world.stone >= c[1] &&
-    engine.world.dirt >= c[2] &&
-    engine.world.water >= c[3] &&
-    engine.gems >= c[4] &&
-    st.es >= ec;
   const wt = st.wt || 0;
   const allBossDown =
     st.un >= 4 &&
@@ -394,7 +381,7 @@ export function ManageModal({
                           {Math.floor(st.es).toLocaleString('en')}
                         </span>
                       </div>
-                      <div className="whSub">ขยายเกาะ · เปลี่ยนสาย · พัฒนาสำนัก</div>
+                      <div className="whSub">เปลี่ยนสาย · พัฒนาสำนัก</div>
                     </div>
                   </div>
                 </div>
@@ -515,7 +502,6 @@ export function ManageModal({
 
           {tab === 2 && (() => {
             const stage = engine.world.stage;
-            const stageNames = ['ฐานเริ่มต้น', 'ขยายรอบ 1', 'ขยายรอบ 2', 'ขยายรอบ 3', 'เกาะสมบูรณ์'];
             const totalTiles = engine.world.tl.length;
             const readyNodes = engine.world.nodes.filter((n) => n.hp > 0).length;
             const totalNodes = engine.world.nodes.length;
@@ -537,24 +523,6 @@ export function ManageModal({
                     )
                   )
                 : 100;
-
-            const expReqs = c
-              ? [
-                  { ic: '🪵', have: Math.floor(engine.world.wood), need: c[0] },
-                  { ic: '🪨', have: Math.floor(engine.world.stone), need: c[1] },
-                  { ic: '🟤', have: Math.floor(engine.world.dirt), need: c[2] },
-                  { ic: '💧', have: Math.floor(engine.world.water), need: c[3] },
-                  { ic: '🪙', have: Math.floor(engine.gems), need: c[4] },
-                  { ic: '🔮', have: Math.floor(st.es), need: ec },
-                ]
-              : [];
-            const expReadyPct = expReqs.length
-              ? Math.round(
-                  (expReqs.reduce((s, r) => s + Math.min(1, r.have / Math.max(1, r.need)), 0) /
-                    expReqs.length) *
-                    100
-                )
-              : 100;
 
             const apprentices = el.filter((v) => v.sx && v.sx.ln < 0);
             const lineageRows = LN.map((ln, idx) => {
@@ -633,7 +601,7 @@ export function ManageModal({
                     className={sectSubTab === 'overview' ? 'on' : ''}
                     onClick={() => setSectSubTab('overview')}
                   >
-                    🏝️ ภาพรวม &amp; ขยายเกาะ
+                    🏝️ ภาพรวมสำนัก
                   </button>
                   <button
                     type="button"
@@ -719,75 +687,8 @@ export function ManageModal({
                   })()}
                 </div>
 
-                <div className="sectBentoGrid">
-                  {/* 2. Sky Island Expansion */}
-                  <div className="cardSection isCompactSec sectViewOverview">
-                    <div className="cardSecHead">
-                      <span>🏝️ ขยายเกาะ (ขั้น {stage + 1}/5)</span>
-                      <span className="cardSecMeta">
-                        {c
-                          ? `+${Math.max(0, getIslandDiscipleCap(stage + 1) - getIslandDiscipleCap(stage))} ศิษย์ · +30 จุ`
-                          : 'สูงสุดแล้ว'}
-                      </span>
-                    </div>
-
-                    <div className="sectStageRail">
-                      {stageNames.map((nm, idx) => {
-                        const done = idx < stage;
-                        const current = idx === stage;
-                        return (
-                          <div
-                            key={nm}
-                            className={`sectStageStep${done ? ' isDone' : ''}${
-                              current ? ' isCurrent' : ''
-                            }`}
-                          >
-                            <span className="sectStageDot">{done ? '✓' : idx + 1}</span>
-                            <span className="sectStageLbl">{nm}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div className="sectExpandRow">
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        {c ? (
-                          <>
-                            <div className="expReqChips" style={{ marginTop: 0 }}>
-                              {expReqs.map((r) => (
-                                <span
-                                  key={r.ic}
-                                  className={r.have >= r.need ? 'isOk' : 'isLack'}
-                                >
-                                  {r.ic} {r.have.toLocaleString('en')}/{r.need.toLocaleString('en')}
-                                </span>
-                              ))}
-                            </div>
-                            <div className="whBar" style={{ marginTop: 4 }}>
-                              <div
-                                className="whBarFill"
-                                style={{
-                                  width: `${expReadyPct}%`,
-                                  background: canExpand ? '#6cf0a0' : '#d89b38',
-                                }}
-                              />
-                            </div>
-                          </>
-                        ) : (
-                          <div style={{ fontSize: 11, color: '#9ff2af', fontWeight: 700 }}>
-                            ✨ ขยายเกาะลอยฟ้าครบทุกขั้นสูงสุดแล้ว!
-                          </div>
-                        )}
-                      </div>
-                      {c && (
-                        <span className={`sectExpandPct${canExpand ? ' isReady' : ''}`}>
-                          {canExpand ? '✅ พร้อม!' : `${expReadyPct}%`}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* 3. Lineages & Disciples Breakdown */}
+                <div className="sectBentoGrid isSingleSec">
+                  {/* 2. Lineages & Disciples Breakdown */}
                   <div className="cardSection isCompactSec sectViewForces">
                     <div className="cardSecHead">
                       <span>👥 กำลังพล 6 สายพลัง</span>
@@ -995,19 +896,6 @@ export function ManageModal({
         </div>
 
         <div className="cardFoot">
-          {tab === 2 && c && (
-            <button
-              type="button"
-              className={`btn sm${canExpand ? '' : ' sec'}`}
-              disabled={!canExpand}
-              onClick={() => {
-                engine.expandIsland();
-                onRefresh();
-              }}
-            >
-              🏝️ ขยายเกาะขั้น {engine.world.stage + 2}/5
-            </button>
-          )}
 
           {tab === 3 && allBossDown && (
             <button

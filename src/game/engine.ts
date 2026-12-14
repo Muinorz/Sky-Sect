@@ -8,7 +8,6 @@ import {
   ERA,
   FN,
   getDiscipleExpNeed,
-  getIslandDiscipleCap,
   getLineageSkills,
   getWorkerCraftNextThreshold,
   getWorkerCraftRank,
@@ -24,6 +23,7 @@ import { restoreMaterialsAfterContextLoss, setMaxAnisotropy } from './materials'
 import { getDiscipleAttackSpeed, getWeaponCombatProfile } from './gear';
 import { FxSystem } from './models/fx';
 import { SectSystem } from './sect';
+import { getSectDiscipleCap } from './sectLevel';
 import { WorldState } from './world';
 import type {
   BuildingEntry,
@@ -217,6 +217,7 @@ export interface FollowedActorHud {
   name: string;
   icon: string;
   sub: string;
+  subMeta?: string;
   activity: string;
   color: string;
   pct: number;
@@ -739,15 +740,15 @@ export class SkySectEngine {
     });
 
     this.quests = [
-      ['รับศิษย์เอก 2 คน', () => this.world.vs.filter((v) => !v.wk).length >= 2, 40],
-      ['ศิษย์ปลุกสายพลังคนแรก', () => this.world.vs.some((v) => v.sx && v.sx.ln >= 0), 50],
-      ['สร้างตึกระดับ 3 สักหลัง', () => this.world.bl.some((b) => b.l >= 3), 60],
-      ['ล้มบอสเกาะเมฆาขาว', () => this.sect.st.k[0] > 0, 80],
-      ['เปิดเกาะวายุคลั่ง', () => this.sect.st.un >= 2, 100],
-      ['มียอดฝีมือในสำนัก', () => this.world.vs.some((v) => v.sx && v.sx.t >= 2), 120],
-      ['ล้มบอสเกาะวายุคลั่ง', () => this.sect.st.k[1] > 0, 150],
-      ['สำนักถึงยุคมหานคร', () => this.world.era >= 2, 250],
-      ['ล้มบอสเกาะเพลิงอัคคี', () => this.sect.st.k[2] > 0, 300],
+      ['รับศิษย์เอก 2 คน', () => this.world.vs.filter((v) => !v.wk).length >= 2, 20],
+      ['ศิษย์ปลุกสายพลังคนแรก', () => this.world.vs.some((v) => v.sx && v.sx.ln >= 0), 25],
+      ['สร้างตึกระดับ 3 สักหลัง', () => this.world.bl.some((b) => b.l >= 3), 30],
+      ['ล้มบอสเกาะเมฆาขาว', () => this.sect.st.k[0] > 0, 40],
+      ['เปิดเกาะวายุคลั่ง', () => this.sect.st.un >= 2, 55],
+      ['มียอดฝีมือในสำนัก', () => this.world.vs.some((v) => v.sx && v.sx.t >= 2), 70],
+      ['ล้มบอสเกาะวายุคลั่ง', () => this.sect.st.k[1] > 0, 90],
+      ['สำนักถึงยุคมหานคร', () => this.world.era >= 2, 130],
+      ['ล้มบอสเกาะเพลิงอัคคี', () => this.sect.st.k[2] > 0, 175],
       ['ล้มบอสเกาะบัลลังก์มังกร', () => this.sect.st.k[3] > 0, 0],
     ];
 
@@ -1725,6 +1726,7 @@ export class SkySectEngine {
     }
 
     if (picked) {
+      if (this.followedActor) this.stopFollowing();
       this.audio.sfx('ui');
       if (picked.key === 'endless_tower') {
         this.selectedBuilding = picked;
@@ -1737,6 +1739,7 @@ export class SkySectEngine {
         this.selectedBuilding = picked;
       }
     } else {
+      if (this.followedActor) this.stopFollowing();
       this.selectedBuilding = null;
     }
   }
@@ -1886,7 +1889,7 @@ export class SkySectEngine {
     this.audio.unlock();
     this.audio.startMusic();
     this.ld = null;
-    this.gems = 150;
+    this.gems = 100;
     this.kills = 0;
     this.qi = 0;
     this.won = 0;
@@ -2234,8 +2237,8 @@ export class SkySectEngine {
     if (activeCount + pendingQ.length >= effectiveCap) {
       this.toast(
         pendingQ.length > 0
-          ? `⏳ ศิษย์ที่รับกำลังเดินทางมาครบความจุเกาะแล้ว (${activeCount}+${pendingQ.length}/${effectiveCap}) — ขยายเกาะเพื่อเพิ่มที่ว่าง`
-          : `🏠 ศิษย์เต็มความจุเกาะแล้ว (${effectiveCap} คน) — ขยายเกาะลอยฟ้าเพื่อรับศิษย์เพิ่ม`
+          ? `⏳ ศิษย์ที่รับกำลังเดินทางมาครบจำนวนสูงสุดแล้ว (${activeCount}+${pendingQ.length}/${effectiveCap}) — อัปเลเวลสำนักเพื่อรับศิษย์เพิ่ม`
+          : `🏠 ศิษย์เต็มจำนวนสูงสุดของสำนักแล้ว (${effectiveCap} คน) — อัปเลเวลสำนักเพื่อรับศิษย์เพิ่ม`
       );
       return null;
     }
@@ -3096,7 +3099,7 @@ export class SkySectEngine {
       const adt = raw;
       this.world.time += dt;
       this.world.atime += adt;
-      this.gems += dt * 0.35 * (0.3 + this.world.popN * 0.06);
+      this.gems += dt * 0.10 * (0.3 + this.world.popN * 0.05);
 
       this.world.STO = 0;
       let ci = 0;
@@ -3128,12 +3131,12 @@ export class SkySectEngine {
       }
 
       this.world.era = ci < 15 ? 0 : ci < 45 ? 1 : ci < 80 ? 2 : ci < 125 ? 3 : 4;
-      const islandCap = getIslandDiscipleCap(this.world.stage);
+      const sectCap = getSectDiscipleCap(this.sect.getSectLevelState().lv);
       let activeElites = 0;
       for (let i = 0; i < this.world.vs.length; i++) {
         if (!this.world.vs[i].wk) activeElites++;
       }
-      const effectiveCap = Math.max(islandCap, activeElites);
+      const effectiveCap = Math.max(sectCap, activeElites);
       this.world.totalPopCap = effectiveCap;
       this.world.eliteCap = effectiveCap;
       this.world.capP = Math.min(this.world.totalPopCap, 4 + this.world.stage);
@@ -3525,6 +3528,10 @@ export class SkySectEngine {
       slot.lastFollowed = isFollowed;
       slot.el.classList.toggle('isFollowed', isFollowed);
     }
+    const targetZ = isFollowed ? '16' : isMaster ? '10' : '8';
+    if (slot.el.style.zIndex !== targetZ) {
+      slot.el.style.zIndex = targetZ;
+    }
 
     const hpShow = hpCur !== null && hpMax !== null && hpMax > 0;
     if (slot.lastHpShow !== hpShow) {
@@ -3716,14 +3723,6 @@ export class SkySectEngine {
     const vh = this._fh || this.container.clientHeight || window.innerHeight;
     const zoomR = this.getZoomOutRatio();
     const lblScale = this.getUiLabelScale();
-    const placedRects: { x1: number; y1: number; x2: number; y2: number }[] = [];
-    const overlapsPlaced = (x1: number, y1: number, x2: number, y2: number): boolean => {
-      for (let k = 0; k < placedRects.length; k++) {
-        const r = placedRects[k];
-        if (x1 < r.x2 && x2 > r.x1 && y1 < r.y2 && y2 > r.y1) return true;
-      }
-      return false;
-    };
 
     // Detect hovered actor (Sect, Raid, or overhead nameplate) for on-demand details & pointer cursor
     let hoveredKey = '';
@@ -3799,7 +3798,7 @@ export class SkySectEngine {
     }
     this.lastLabelHits.length = 0;
 
-    // Reserve screen rects for Hall Banner & Selected Building Popup before placing labels
+    // Hall Banner & Selected Building Popup
     let showHall = this.run && this.sect.v !== 1 && this.sect.hall.visible && this.selectedBuilding?.key !== 'hall' && this.labelMode !== 'off' && zoomR < 1.56;
     if (showHall) {
       this._proj.set(this.world.BX, 1.66, this.world.BZ).project(this.cam);
@@ -3817,7 +3816,6 @@ export class SkySectEngine {
           this.hallLastTf = tf;
           this.hallLabelEl.style.transform = tf;
         }
-        placedRects.push({ x1: sx - 72 * lblScale, y1: sy - 26 * lblScale, x2: sx + 72 * lblScale, y2: sy + 4 });
       }
     }
     if (!showHall && this.hallLabelVisible) {
@@ -3911,7 +3909,6 @@ export class SkySectEngine {
             this.bldLastTf = tf;
             this.bldLabelEl.style.transform = tf;
           }
-          placedRects.push({ x1: sx - 94 * lblScale, y1: sy - 46 * lblScale, x2: sx + 94 * lblScale, y2: sy + 6 });
         }
       }
     }
@@ -3949,7 +3946,6 @@ export class SkySectEngine {
           this.buildJobLastTf = tf;
           this.buildJobEl.style.transform = tf;
         }
-        placedRects.push({ x1: sx - 82 * lblScale, y1: sy - 32 * lblScale, x2: sx + 82 * lblScale, y2: sy + 4 });
       }
     }
     if (!showBuildJob && this.buildJobVisible) {
@@ -3981,7 +3977,6 @@ export class SkySectEngine {
         color: string;
         isMaster: boolean;
         isAtk: boolean;
-        mustShow: boolean;
         allowAutoPop: boolean;
         hpCur: number | null;
         hpMax: number | null;
@@ -3997,8 +3992,6 @@ export class SkySectEngine {
         isChargeUnleashing?: boolean;
         progress?: { pct: number; remSec?: number; label: string; color: string };
         fatigue?: { cur: number; max: number; state: number };
-        prio: number;
-        centerDist: number;
         isHovered: boolean;
         isFollowed: boolean;
       };
@@ -4060,13 +4053,10 @@ export class SkySectEngine {
               color: mm.color,
               isMaster: true,
               isAtk: false,
-              mustShow: true,
               allowAutoPop: true,
               hpCur: null,
               hpMax: null,
               showHpNum: false,
-              prio: isFollowed ? 6 : isHovered ? 5 : 4,
-              centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
               isHovered,
               isFollowed,
             });
@@ -4113,7 +4103,6 @@ export class SkySectEngine {
             : isChargingHold
             ? Math.max(0, Math.min(1, (v.av2?.chargeT || 0) / Math.max(0.1, v.av2?.chargeDur || 3.4)))
             : 0;
-          const lowHp = hpCur < hpMax * 0.65 || !!d.ko;
           updatePopTracker(actorKey, meta.popKey || '', meta.activity, !!meta.isAtk, true);
           raidCandidates.push({
             actor: { kind: 'disciple', vsIdx: i },
@@ -4129,7 +4118,6 @@ export class SkySectEngine {
             color: meta.color,
             isMaster: false,
             isAtk: !!meta.isAtk,
-            mustShow: true,
             allowAutoPop: true,
             hpCur,
             hpMax,
@@ -4143,8 +4131,6 @@ export class SkySectEngine {
             isChargingHold,
             isChargeUnleashing,
             progress: meta.progress,
-            prio: isFollowed ? 6 : isHovered ? 5 : lowHp ? 3 : meta.isAtk ? 2 : 1,
-            centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
             isHovered,
             isFollowed,
           });
@@ -4203,7 +4189,6 @@ export class SkySectEngine {
             color: meta.color,
             isMaster: false,
             isAtk: false,
-            mustShow: true,
             allowAutoPop: true,
             hpCur: null,
             hpMax: null,
@@ -4213,8 +4198,6 @@ export class SkySectEngine {
             breakReady: nextThr === null,
             progress: meta.progress,
             fatigue: { cur: curSt, max: maxSt, state: fatState },
-            prio: isFollowed ? 6 : isHovered ? 5 : v.tired ? 2 : 1,
-            centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
             isHovered,
             isFollowed,
           });
@@ -4232,8 +4215,6 @@ export class SkySectEngine {
         const lvReady = !isMaxTier && d.lv >= needLv;
         const xpMax = Math.max(1, getDiscipleExpNeed(d.lv));
         const expPct = isMaxTier || lvReady ? 1 : Math.max(0, Math.min(1, d.ex / xpMax));
-        const isInjured = d.st === 'heal' || !!d.ko || hpCur < hpMax * 0.985;
-        const isSpecial = isInjured || !!d.dao || !!d.as;
         const baseY = ((v.m.position as { ghost?: number }).ghost || 0) > 0 ? p.y : this.world.jy(p);
         const yOff = 0.68;
         this._proj.set(p.x, baseY + yOff, p.z).project(this.cam);
@@ -4270,7 +4251,6 @@ export class SkySectEngine {
           color: meta.color,
           isMaster: false,
           isAtk: !!meta.isAtk,
-          mustShow: true,
           allowAutoPop: true,
           hpCur,
           hpMax,
@@ -4285,8 +4265,6 @@ export class SkySectEngine {
           isChargingHold,
           isChargeUnleashing,
           progress: meta.progress,
-          prio: isFollowed ? 6 : isHovered ? 5 : isSpecial ? 3 : 2,
-          centerDist: Math.hypot(sx - vw * 0.5, sy - vh * 0.5),
           isHovered,
           isFollowed,
         });
@@ -4309,7 +4287,6 @@ export class SkySectEngine {
           const baseY = this.sect.IS[zi]?.p[1] ?? b.position.y - 1.15;
           const bossBaseScale = zi >= 4 ? 1.08 + Math.min(0.24, (zi - 3) * 0.04) : 1.0;
           const bossTopY = baseY + 1.15 + (zi % 4 === 3 ? 1.78 : 1.38) * bossBaseScale;
-          const prevUsed = hpUsed;
           hpUsed = this.setPooledHpBar(
             hpUsed,
             b.position.x,
@@ -4326,17 +4303,6 @@ export class SkySectEngine {
             vh,
             mobScale
           );
-          if (hpUsed > prevUsed) {
-            this._proj.set(b.position.x, bossTopY, b.position.z).project(this.cam);
-            const bsx = (this._proj.x + 1) * 0.5 * vw;
-            const bsy = (1 - this._proj.y) * 0.5 * vh;
-            placedRects.push({
-              x1: bsx - 50 * mobScale,
-              y1: bsy - 34 * mobScale,
-              x2: bsx + 50 * mobScale,
-              y2: bsy + 3,
-            });
-          }
         }
 
         const minionCands: {
@@ -4398,9 +4364,6 @@ export class SkySectEngine {
         const maxMinionBars = 30;
         for (let i = 0; i < minionCands.length && i < maxMinionBars; i++) {
           const mc = minionCands[i];
-          const hw = (mc.isElite ? 34 : 30) * mobScale;
-          const hh = 20 * mobScale;
-          placedRects.push({ x1: mc.sx - hw, y1: mc.sy - hh, x2: mc.sx + hw, y2: mc.sy + 2 });
           hpUsed = this.setPooledHpBar(
             hpUsed,
             mc.x,
@@ -4446,7 +4409,6 @@ export class SkySectEngine {
           if (!rt || rt.hp <= 0) continue;
           const topY = arenaSurfY + (ev.isBoss ? 1.18 : ev.isElite ? 0.88 : 0.76);
           const pct = `${Math.max(1, Math.min(100, (rt.hp / Math.max(1, rt.maxHp)) * 100)).toFixed(1)}%`;
-          const prevUsed = hpUsed;
           hpUsed = this.setPooledHpBar(
             hpUsed,
             ev.x,
@@ -4463,14 +4425,6 @@ export class SkySectEngine {
             vh,
             arenaMobScale
           );
-          if (hpUsed > prevUsed) {
-            this._proj.set(ev.x, topY, ev.z).project(this.cam);
-            const esx = (this._proj.x + 1) * 0.5 * vw;
-            const esy = (1 - this._proj.y) * 0.5 * vh;
-            const hw = (ev.isBoss ? 48 : 34) * arenaMobScale;
-            const hh = (ev.isBoss ? 32 : 20) * arenaMobScale;
-            placedRects.push({ x1: esx - hw, y1: esy - hh, x2: esx + hw, y2: esy + 3 });
-          }
         }
       }
 
@@ -4513,28 +4467,8 @@ export class SkySectEngine {
         );
       };
 
-      const placeLabelSteady = (
-        sx: number,
-        sy: number,
-        estW: number,
-        estH: number,
-        mustShow: boolean
-      ): { sx: number; sy: number } | null => {
-        const x1 = sx - estW * 0.5 - 2;
-        const x2 = sx + estW * 0.5 + 2;
-        const y1 = sy - estH - 2;
-        const y2 = sy + 2;
-        if (!mustShow && overlapsPlaced(x1, y1, x2, y2)) {
-          return null;
-        }
-        placedRects.push({ x1, y1, x2, y2 });
-        return { sx, sy };
-      };
-
-      const candScaleOf = (_c: LabelCand) => lblScale;
-
       const calcEstSize = (c: LabelCand) => {
-        const sc = candScaleOf(c);
+        const sc = lblScale;
         const estW =
           Math.max(
             c.progress ? 78 : (c.hpCur !== null || c.fatigue) && c.hpLvNum ? 74 : 64,
@@ -4557,24 +4491,22 @@ export class SkySectEngine {
 
       const renderCand = (c: LabelCand) => {
         const isVil = c.actor.kind === 'villager';
-        const sc = candScaleOf(c);
+        const sc = lblScale;
         const { estW, estH } = calcEstSize(c);
-        const pos = placeLabelSteady(c.sx, c.sy, estW, estH, c.mustShow);
-        if (!pos) return;
         this.lastLabelHits.push({
           actor: c.actor,
           actorKey: c.actorKey,
-          x1: pos.sx - estW * 0.5,
-          y1: pos.sy - estH,
-          x2: pos.sx + estW * 0.5,
-          y2: pos.sy,
-          cx: pos.sx,
-          cy: pos.sy - estH * 0.5,
+          x1: c.sx - estW * 0.5,
+          y1: c.sy - estH,
+          x2: c.sx + estW * 0.5,
+          y2: c.sy,
+          cx: c.sx,
+          cy: c.sy - estH * 0.5,
         });
         used = this.setPooledLabel(
           used,
-          pos.sx,
-          pos.sy,
+          c.sx,
+          c.sy,
           c.lvText,
           c.cpText,
           c.icon,
@@ -4600,17 +4532,15 @@ export class SkySectEngine {
           !!c.isChargingHold,
           !!c.isChargeUnleashing
         );
-        tryRenderActPop(c, pos.sx, pos.sy, estH);
+        tryRenderActPop(c, c.sx, c.sy, estH);
       };
 
       // 4. Steady head-anchored placement for Raid Island Disciples
-      raidCandidates.sort((a, b) => b.prio - a.prio || (a.actorKey < b.actorKey ? -1 : a.actorKey > b.actorKey ? 1 : 0));
       for (let i = 0; i < raidCandidates.length; i++) {
         renderCand(raidCandidates[i]);
       }
 
       // 5. Steady head-anchored placement for Sect Island (Master, Disciples & Villagers always shown)
-      sectCandidates.sort((a, b) => b.prio - a.prio || (a.actorKey < b.actorKey ? -1 : a.actorKey > b.actorKey ? 1 : 0));
       for (let i = 0; i < sectCandidates.length; i++) {
         renderCand(sectCandidates[i]);
       }
@@ -5045,12 +4975,13 @@ export class SkySectEngine {
               vsIdx: this.followedActor.vsIdx,
               name: meta.name,
               icon: meta.icon,
-              sub: `ชาวบ้าน Lv.${rank.lv + 1} (${rank.title} · EXP ${expStr}) · ${specMeta.name}`,
+              sub: `ชาวบ้าน Lv.${rank.lv + 1} · ${specMeta.name} · EXP ${expStr}`,
+              subMeta: `ขน ${ws?.trips || 0} · สร้าง ${ws?.built || 0}`,
               activity: meta.activity,
               color: meta.color,
               pct: stPct,
               barKind: 'stam',
-              barLabel: `${v.tired ? '😮‍💨 พักฟื้น' : '⚡ แรง'} ${curSt}/${maxSt} · ขน ${ws?.trips || 0} · สร้าง ${ws?.built || 0}`,
+              barLabel: `${v.tired ? '😮‍💨 พัก' : '⚡ แรง'} ${curSt}/${maxSt}`,
             };
           }
         }

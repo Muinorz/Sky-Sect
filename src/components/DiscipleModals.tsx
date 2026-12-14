@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import {
+  COST,
   CP,
   LN,
   NBIC,
@@ -24,6 +25,7 @@ import {
   skinStatBonus,
 } from '../game/gear';
 import type { SkySectEngine } from '../game/engine';
+import { getIslandExpandReqSectLv } from '../game/sectLevel';
 import { getSkinCollectionStats } from '../game/skins';
 import type { GearSlot } from '../types/game';
 import { SkinWorkspace } from './GearModal';
@@ -429,17 +431,18 @@ export function RosterModal({
 
                   {/* Bottom: Vertically Scrollable 4-Column Standing Full-Body Character Cards Sorted by Highest CP */}
                   <div className="rosterCardsSection">
-                    <div className="rosterCardsGrid4">
+                    <div className="rosterCardsGrid4 isSkinCardsGrid">
                       {sortedRows.map((row) => {
                         const { vsIdx: rVsIdx, id: rId, d: rD, canPill } = row;
                         const rTierIdx = Math.min(4, rD.t || 0);
                         const rTc = TH[rTierIdx] || TH[0];
+                        const rLn = rD.ln >= 0 ? LN[rD.ln] : null;
                         const isSel = activeRow.vsIdx === rVsIdx;
                         return (
                           <button
                             key={`gal-${rVsIdx}`}
                             type="button"
-                            className={`rosterFullCard${isSel ? ' isSelected' : ''}${canPill ? ' isPillReady' : ''}`}
+                            className={`rosterFullCard isSkinGridCard isDiscipleGridCard${isSel ? ' isSelected' : ''}${canPill ? ' isPillReady' : ''}`}
                             style={{ '--rc': rTc } as CSSProperties}
                             onClick={() => {
                               setSelectedVsIdx(rVsIdx);
@@ -447,6 +450,18 @@ export function RosterModal({
                               setSubPopup(null);
                             }}
                           >
+                            <div className="skinGridCardTop">
+                              <span className="skinGridCardMeta">
+                                <span aria-hidden="true">{rLn ? rLn.i : '🥋'}</span>
+                                <span>{rLn ? rLn.n.replace('สาย', '') : 'ฝึกหัด'}</span>
+                              </span>
+                              <span
+                                className={`skinGridCardStatus${canPill ? ' isEq' : ''}`}
+                                style={!canPill ? { color: rTc } : undefined}
+                              >
+                                {canPill ? '✨ ทะลวง' : `Lv.${rD.lv}`}
+                              </span>
+                            </div>
                             <div className="rosterFullCardArt">
                               <CharacterPortrait
                                 kind="disciple"
@@ -807,6 +822,40 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
   const houseStats = engine.sect.getPersonalHouseStats();
 
   const gems = Math.floor(engine.gems);
+  const stage = engine.world.stage;
+  const sectLv = engine.sect.getSectLevelState().lv;
+  const reqSectLv = getIslandExpandReqSectLv(stage);
+  const sectLvOk = reqSectLv === null || sectLv >= reqSectLv;
+  const expandCost = COST[stage];
+  const expandEsNeed = 3 * (stage + 1);
+  const resReady =
+    !!expandCost &&
+    engine.world.wood >= expandCost[0] &&
+    engine.world.stone >= expandCost[1] &&
+    engine.world.dirt >= expandCost[2] &&
+    engine.world.water >= expandCost[3] &&
+    engine.gems >= expandCost[4] &&
+    engine.sect.st.es >= expandEsNeed;
+  const canExpand = resReady && sectLvOk;
+  const stageNames = ['ฐานเริ่มต้น', 'ขั้น 2', 'ขั้น 3', 'ขั้น 4', 'ขั้น 5'];
+  const stageReqLevels = [1, 4, 9, 16, 24];
+  const expReqs = expandCost
+    ? [
+        { ic: '🪵', have: Math.floor(engine.world.wood), need: expandCost[0] },
+        { ic: '🪨', have: Math.floor(engine.world.stone), need: expandCost[1] },
+        { ic: '🟤', have: Math.floor(engine.world.dirt), need: expandCost[2] },
+        { ic: '💧', have: Math.floor(engine.world.water), need: expandCost[3] },
+        { ic: '🪙', have: gems, need: expandCost[4] },
+        { ic: '🔮', have: Math.floor(engine.sect.st.es), need: expandEsNeed },
+      ]
+    : [];
+  const expReadyPct = expReqs.length
+    ? Math.round(
+        (expReqs.reduce((s, r) => s + Math.min(1, r.have / Math.max(1, r.need)), 0) /
+          expReqs.length) *
+          100
+      )
+    : 100;
 
   const runningOffset: Record<number, number> = {};
   const queueItems = queue.map((qt, idx) => {
@@ -948,6 +997,84 @@ export function BuildingsModal({ engine, onClose, onRefresh }: BuildingsModalPro
         </div>
 
         <div className="cardBody bldModalBody">
+          <div className={`bldExpandCard${canExpand ? ' isReady' : ''}`}>
+            <div className="bldExpandHead">
+              <div className="bldExpandTitleWrap">
+                <span className="bldExpandTitle">🏝️ ขยายเกาะลอยฟ้า (ขั้น {stage + 1}/5)</span>
+                <span className="bldExpandSub">
+                  {expandCost
+                    ? `สำนัก Lv.${sectLv}/${reqSectLv} · +พื้นที่ & +30 จุคลัง · ${
+                        !sectLvOk
+                          ? `🔒 ต้องสำนัก Lv.${reqSectLv}`
+                          : canExpand
+                          ? '✅ พร้อมขยาย!'
+                          : `${expReadyPct}%`
+                      }`
+                    : '✨ ขยายเกาะครบทุกขั้นสูงสุดแล้ว!'}
+                </span>
+              </div>
+              {expandCost && (
+                <button
+                  type="button"
+                  className={`btn sm bldActBtn${canExpand ? '' : ' sec'}`}
+                  disabled={!canExpand}
+                  onClick={() => {
+                    engine.expandIsland();
+                    onRefresh();
+                  }}
+                >
+                  {!sectLvOk
+                    ? `🔒 ต้องสำนัก Lv.${reqSectLv}`
+                    : `🏝️ ขยายเกาะขั้น ${stage + 2}/5`}
+                </button>
+              )}
+            </div>
+
+            <div className="sectStageRail">
+              {stageNames.map((nm, idx) => {
+                const done = idx < stage;
+                const current = idx === stage;
+                const lvTag = stageReqLevels[idx];
+                return (
+                  <div
+                    key={nm}
+                    title={idx > 0 ? `ปลดล็อคที่สำนัก Lv.${lvTag}` : 'ฐานเริ่มต้น'}
+                    className={`sectStageStep${done ? ' isDone' : ''}${current ? ' isCurrent' : ''}`}
+                  >
+                    <span className="sectStageDot">{done ? '✓' : idx + 1}</span>
+                    <span className="sectStageLbl">
+                      {idx > 0 ? `${nm} · Lv.${lvTag}` : nm}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {expandCost && (
+              <div className="bldExpandReqBlock">
+                <div className="expReqChips" style={{ marginTop: 0 }}>
+                  <span className={sectLvOk ? 'isOk' : 'isLack'}>
+                    🏯 สำนัก Lv.{sectLv}/{reqSectLv}
+                  </span>
+                  {expReqs.map((r) => (
+                    <span key={r.ic} className={r.have >= r.need ? 'isOk' : 'isLack'}>
+                      {r.ic} {r.have.toLocaleString('en')}/{r.need.toLocaleString('en')}
+                    </span>
+                  ))}
+                </div>
+                <div className="whBar" style={{ marginTop: 4 }}>
+                  <div
+                    className="whBarFill"
+                    style={{
+                      width: `${expReadyPct}%`,
+                      background: canExpand ? '#6cf0a0' : '#d89b38',
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="bldGrid">
             {NB_ORDER.map((t) => {
               const lv = engine.sect.BL(t);

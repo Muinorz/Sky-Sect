@@ -719,10 +719,10 @@ canvas {
   z-index: 21;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   padding: 5px 8px 6px;
-  width: min(308px, calc(100vw - 275px));
-  min-width: 244px;
+  width: min(326px, calc(100vw - 260px));
+  min-width: 260px;
   pointer-events: auto;
   background: linear-gradient(180deg, rgba(46, 26, 11, 0.94) 0%, rgba(24, 13, 5, 0.94) 100%);
   border: 1.5px solid #e6ba5a;
@@ -732,23 +732,22 @@ canvas {
 }
 @media (min-width: 721px) and (max-width: 1080px) {
   #followBar {
-    width: min(304px, calc(50vw - 130px));
-    min-width: 215px;
+    width: min(312px, calc(50vw - 120px));
+    min-width: 230px;
   }
 }
 .followHeadRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 5px;
+  gap: 6px;
 }
 .followHeadIdent {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
   flex: 1 1 auto;
-  white-space: nowrap;
 }
 .followTag {
   font-size: 9px;
@@ -761,16 +760,40 @@ canvas {
   flex-shrink: 0;
 }
 .followName {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 800;
+  line-height: 1.25;
+  min-width: 0;
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.followMetaRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 9.2px;
+  line-height: 1.15;
 }
 .followSub {
-  font-size: 9px;
+  font-size: 9.2px;
   color: #e4cfa5;
   font-weight: 600;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.followSubMeta {
   flex-shrink: 0;
+  font-size: 9px;
+  font-weight: 700;
+  color: #f6ddb0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .followBtns {
   display: flex;
@@ -1270,10 +1293,10 @@ canvas {
   #followBar {
     left: 50%;
     transform: translateX(-50%) translateY(-46px);
-    width: min(312px, calc(100vw - 14px));
+    width: min(334px, calc(100vw - 14px));
     min-width: 0;
     padding: 5px 8px 6px;
-    gap: 3px;
+    gap: 2.5px;
   }
   #followBar.hasQuickRecruit {
     transform: translateX(-50%) translateY(-86px);
@@ -5123,8 +5146,51 @@ canvas {
 .bldModalBody {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 7px;
+  overflow-y: auto;
+}
+.bldExpandCard {
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(24, 14, 6, 0.72);
+  border: 1px solid rgba(212, 166, 74, 0.42);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
   gap: 5px;
+  flex-shrink: 0;
+}
+.bldExpandCard.isReady {
+  border-color: rgba(127, 232, 150, 0.72);
+  background: rgba(28, 60, 36, 0.38);
+}
+.bldExpandHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bldExpandTitleWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.bldExpandTitle {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #ffe8a3;
+}
+.bldExpandSub {
+  font-size: 10px;
+  color: #d6c39c;
+  font-variant-numeric: tabular-nums;
+}
+.bldExpandReqBlock {
+  display: flex;
+  flex-direction: column;
 }
 .bldStatusBar {
   padding: 6px 9px;
@@ -12644,6 +12710,9 @@ canvas {
   flex: 1 1 0;
   min-height: 0;
 }
+.sectBentoGrid.isSingleSec {
+  grid-template-columns: 1fr;
+}
 .sectBentoGrid .cardSection {
   margin-bottom: 0;
   display: flex;
@@ -19304,6 +19373,22 @@ canvas {
 .rosterFullCard.isSkinGridCard.isSelected {
   border-color: #ffe27a;
   box-shadow: 0 0 0 1px rgba(255, 226, 122, 0.52), 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+.rosterFullCard.isSkinGridCard.isDiscipleGridCard.isPillReady:not(.isSelected) {
+  border-color: #5ce696;
+  box-shadow: inset 0 0 0 1px rgba(92, 230, 150, 0.25);
+}
+.rosterFullCard.isSkinGridCard.isDiscipleGridCard .rosterFullCardArt img {
+  object-position: center bottom;
+  padding: 4px 3px 0;
+}
+.rosterFullCard.isSkinGridCard.isDiscipleGridCard .rosterFullCardName {
+  min-height: 20px;
+  max-height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
 }
 @media (max-width: 680px) {
   .rosterNavTabs {

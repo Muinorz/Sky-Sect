@@ -2537,11 +2537,12 @@ export function gearScore(item: GearItem): number {
 }
 
 export function gearSalvageValue(item: GearItem): number {
+  const lvPart = Math.max(1, Math.floor((item.lv || 1) * 1.2));
   if (item.sealed) {
-    const base = item.sealTier === 'pity' ? 200 : item.sealTier === 'essence' ? 100 : 50;
-    return base + (item.lv || 1) * 4;
+    const base = item.sealTier === 'pity' ? 72 : item.sealTier === 'essence' ? 36 : 18;
+    return base + lvPart;
   }
-  return [15, 38, 85, 195][item.rarity] + (item.lv || 1) * 4;
+  return [6, 15, 34, 78][item.rarity] + lvPart;
 }
 
 export function canEquipGear(d: DiscipleData, item: GearItem): { ok: boolean; reason?: string } {
