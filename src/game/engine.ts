@@ -355,17 +355,20 @@ export class SkySectEngine {
   public kills = 0;
   public qi = 0;
   public won = 0;
+  private static readonly INITIAL_SECT_ZOOM = 0.46;
+  private static readonly INITIAL_SECT_ELEVATION = 0.58;
+
   public labelMode: SectLabelMode = 'clean';
-  public camMode: 'pan' | 'orbit' = 'pan';
+  public camMode: 'pan' | 'orbit' = 'orbit';
 
   // Camera state: expanded close zoom [0.12 .. 1.75] + smooth pan
-  private uz = 1;
-  private uzT = 1;
+  private uz = SkySectEngine.INITIAL_SECT_ZOOM;
+  private uzT = SkySectEngine.INITIAL_SECT_ZOOM;
   private shS = 0;
   private az = 0.25;
   private azT = 0.25;
-  private el = Math.atan2(14, 18);
-  private elT = Math.atan2(14, 18);
+  private el = SkySectEngine.INITIAL_SECT_ELEVATION;
+  private elT = SkySectEngine.INITIAL_SECT_ELEVATION;
   private panX = 0;
   private panZ = 0;
   private panXT = 0;
@@ -1851,19 +1854,23 @@ export class SkySectEngine {
   }
 
   /* ===== Game Lifecycle Actions ===== */
-  public resetCameraToSect(): void {
+  public resetCameraToSect(preserveAzimuth = false): void {
     this.followedActor = null;
     this.sect.v = 0;
     this.panX = 0;
     this.panZ = 0;
     this.panXT = 0;
     this.panZT = 0;
-    this.uz = 1;
-    this.uzT = 1;
-    this.az = 0.25;
-    this.azT = 0.25;
-    this.el = Math.atan2(14, 18);
-    this.elT = Math.atan2(14, 18);
+    this.uz = SkySectEngine.INITIAL_SECT_ZOOM;
+    this.uzT = SkySectEngine.INITIAL_SECT_ZOOM;
+    if (!preserveAzimuth) {
+      this.az = 0.25;
+      this.azT = 0.25;
+    } else {
+      this.azT = this.az + 0.18;
+    }
+    this.el = SkySectEngine.INITIAL_SECT_ELEVATION;
+    this.elT = SkySectEngine.INITIAL_SECT_ELEVATION;
     this.camBase.set(0, 0.6, 0);
     this.fit(true);
     const sp = this.run ? this.spHeight || 72 : 0;
@@ -1889,7 +1896,8 @@ export class SkySectEngine {
     this.main = Math.floor(Math.random() * 1_000_000);
     this.run = true;
     this.pz = false;
-    this.resetCameraToSect();
+    this.setCamMode('orbit');
+    this.resetCameraToSect(true);
     this.world.ensureCamp();
     this.triggerStory(0);
     this.emitHud();
@@ -2007,7 +2015,7 @@ export class SkySectEngine {
       this.fx.clear();
       this.run = true;
       this.pz = false;
-      this.resetCameraToSect();
+      this.resetCameraToSect(true);
       this.emitHud();
       this.toast('📂 โหลดเกมที่บันทึกไว้แล้ว');
     } catch {
@@ -2944,7 +2952,7 @@ export class SkySectEngine {
     }
 
     if (!this.run) {
-      this.azT += raw * 0.1;
+      this.azT += raw * 0.16;
       this.az = this.azT;
       this.el = this.elT;
     } else {
