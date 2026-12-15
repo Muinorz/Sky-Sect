@@ -33,10 +33,34 @@ canvas {
 }
 
 .pan {
-  background: rgba(54, 34, 16, 0.88);
-  border: 1.5px solid #c79a44;
+  background: linear-gradient(180deg, rgba(24, 18, 13, 0.9) 0%, rgba(14, 10, 7, 0.94) 100%);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(232, 186, 98, 0.36);
   border-radius: 14px;
-  box-shadow: 0 3px 10px rgba(32, 16, 6, 0.38);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 178, 0.14),
+    0 8px 24px rgba(4, 2, 1, 0.52);
+}
+
+.topSectLvBtn:focus-visible,
+.topIconBtn:focus-visible,
+.quickHudBtn:focus-visible,
+.viewSwitchBtn:focus-visible,
+#camSwitch:focus-visible,
+#sp .bt:focus-visible,
+.followInfoBtn:focus-visible,
+.followStopBtn:focus-visible,
+.followCdTile:focus-visible,
+.followGearTile:focus-visible,
+.followSkillPopClose:focus-visible,
+.bhNavBtn:focus-visible,
+.bhHomeBtn:focus-visible,
+.card .btn:focus-visible,
+.modalCloseX:focus-visible,
+.bldActBtn:focus-visible,
+.notifToast:focus-visible {
+  outline: 2px solid #ffe49c;
+  outline-offset: 2px;
 }
 
 #top {
@@ -60,7 +84,7 @@ canvas {
   flex-wrap: nowrap;
   width: fit-content;
   max-width: 100%;
-  height: 38px;
+  height: 40px;
   padding: 0;
   border-radius: 12px;
   overflow: visible;
@@ -321,33 +345,43 @@ canvas {
 .topActions {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  padding: 0 5px;
+  border-left: 1px solid rgba(255, 226, 138, 0.18);
   flex-shrink: 0;
 }
 .topIconBtn,
 #topCfg {
   position: relative;
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
-  border-radius: 11px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
   color: #fff6dc;
-  font-size: 16px;
+  font-size: 14.5px;
   line-height: 1;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 0;
-  transition: transform 0.12s, background 0.15s, border-color 0.15s;
+  transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.15s ease, border-color 0.15s ease;
 }
 .topIconBtn:hover,
 #topCfg:hover {
-  background: rgba(84, 52, 24, 0.94);
+  background: rgba(255, 214, 120, 0.12);
+  border-color: rgba(255, 214, 120, 0.28);
 }
 .topIconBtn:active,
 #topCfg:active {
   transform: scale(0.93);
+}
+.topIconBtn.isMuted {
+  color: #fca5a5;
+  background: rgba(128, 36, 30, 0.42);
+  border-color: rgba(248, 113, 113, 0.35);
 }
 .topStoryBtn.hasUnread {
   border-color: #ffd26a;
@@ -403,14 +437,24 @@ canvas {
   cursor: wait;
 }
 
-#zoneSwitchDock {
+#hudUtilityRow {
   position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
   z-index: 20;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+#zoneSwitchDock {
+  grid-column: 2;
+  justify-self: center;
   display: flex;
   justify-content: center;
-  max-width: calc(100vw - 12px);
+  max-width: 100%;
   pointer-events: none;
 }
 #zoneSwitchDock > * {
@@ -419,15 +463,14 @@ canvas {
 }
 
 #hudQuick {
-  position: fixed;
-  right: 10px;
-  z-index: 20;
+  grid-column: 3;
+  justify-self: end;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 6px;
+  gap: 5px;
   width: auto;
-  max-width: calc(100vw - 12px);
+  max-width: 100%;
   pointer-events: none;
 }
 #hudQuick > * {
@@ -443,15 +486,16 @@ canvas {
 
 .quickHudBtn {
   border-radius: 10px;
-  background: rgba(74, 48, 18, 0.92);
-  border: 1.5px solid #c99a44;
+  background: rgba(24, 18, 12, 0.9);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(232, 186, 98, 0.42);
   color: #fff3d6;
   font: inherit;
-  font-size: 10.8px;
+  font-size: 11px;
   font-weight: 700;
-  padding: 0 9px;
-  height: 29px;
-  min-width: 86px;
+  padding: 0 10px;
+  height: 32px;
+  min-width: 0;
   max-width: 100%;
   flex-shrink: 0;
   cursor: pointer;
@@ -459,9 +503,25 @@ canvas {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 5px;
   font-variant-numeric: tabular-nums;
-  transition: background 0.14s, border-color 0.14s;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 178, 0.1),
+    0 4px 12px rgba(6, 3, 1, 0.42);
+  transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.14s ease, border-color 0.14s ease;
+}
+.quickHudBtn.isQuickToggle,
+#camSwitch.isQuickToggle {
+  height: 32px;
+  min-width: 0;
+  padding: 0 10px;
+  gap: 5px;
+  font-size: 11px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.quickToggleTxt {
+  line-height: 1;
 }
 .quickHudBtn.quickRecruitBtn {
   position: relative;
@@ -470,49 +530,25 @@ canvas {
   width: auto;
   max-width: calc(100vw - 16px);
   padding: 0 11px;
-  font-size: 11.5px;
+  font-size: 11.2px;
   font-weight: 800;
   gap: 5px;
   border-radius: 10px;
-  box-shadow: 0 3px 10px rgba(18, 9, 3, 0.45);
-}
-.quickRecruitDot {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-  background: #e54328;
-  border: 1.5px solid #ffd88a;
-  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.6);
-  pointer-events: none;
-  animation: quickRecruitDotPulse 1.8s ease-in-out infinite;
-}
-.quickRecruitDot.isFree {
-  background: #ff4526;
-  box-shadow: 0 0 8px rgba(255, 92, 56, 0.85);
-}
-@keyframes quickRecruitDotPulse {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.18);
-  }
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 178, 0.16),
+    0 4px 12px rgba(18, 9, 3, 0.45);
 }
 .quickRecruitCost {
   padding: 1px 6px;
   border-radius: 6px;
-  background: rgba(0, 0, 0, 0.28);
+  background: rgba(0, 0, 0, 0.32);
   color: #ffe89a;
   font-size: 10.5px;
   font-weight: 800;
   line-height: 1.25;
 }
 .quickHudBtn.isActive .quickRecruitCost {
-  background: rgba(14, 54, 34, 0.48);
+  background: rgba(14, 54, 34, 0.52);
   color: #c9ffe0;
 }
 .quickRecruitPending {
@@ -527,23 +563,23 @@ canvas {
 }
 .quickHudBtn.isIconOnly,
 #camSwitch.isIconOnly {
-  width: 31px;
-  min-width: 31px;
-  height: 31px;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
   padding: 0;
   font-size: 15px;
   line-height: 1;
 }
 .quickHudBtn:hover {
-  background: rgba(114, 72, 26, 0.96);
+  background: rgba(54, 38, 22, 0.94);
   border-color: #f0be5c;
 }
 .quickHudBtn:active {
-  filter: brightness(1.1);
+  transform: scale(0.95);
 }
 .quickHudBtn.isActive {
-  background: rgba(38, 102, 72, 0.94);
-  border-color: #7ee8a8;
+  background: linear-gradient(180deg, rgba(34, 96, 66, 0.94) 0%, rgba(22, 66, 44, 0.96) 100%);
+  border-color: rgba(126, 232, 168, 0.72);
   color: #f2fff7;
 }
 .quickHudBtn.isWarn {
@@ -552,18 +588,18 @@ canvas {
   color: #fff4ef;
 }
 .quickHudBtn.isRecruit {
-  background: rgba(94, 62, 18, 0.95);
-  border-color: #ffd06b;
+  background: linear-gradient(180deg, rgba(114, 74, 22, 0.94) 0%, rgba(74, 46, 14, 0.96) 100%);
+  border-color: rgba(255, 208, 107, 0.72);
   color: #fff6dc;
 }
 .quickHudBtn.isWaiting {
-  background: rgba(34, 48, 72, 0.92);
+  background: rgba(26, 40, 60, 0.92);
   border-color: #82c6ff;
   color: #e4f3ff;
   cursor: default;
 }
 .quickHudBtn:disabled {
-  opacity: 0.55;
+  opacity: 0.52;
   cursor: not-allowed;
 }
 
@@ -571,54 +607,63 @@ canvas {
   display: inline-flex;
   flex-direction: row;
   align-items: center;
-  height: 31px;
-  border-radius: 11px;
-  background: rgba(24, 20, 16, 0.9);
-  border: 1.5px solid #9d7b3c;
-  padding: 2px;
+  height: 34px;
+  border-radius: 12px;
+  background: rgba(16, 13, 10, 0.88);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(218, 178, 98, 0.38);
+  padding: 3px;
   gap: 2px;
-  box-shadow: 0 3px 10px rgba(20, 10, 4, 0.36);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 178, 0.1),
+    0 6px 18px rgba(8, 4, 1, 0.45);
 }
 
 .viewSwitchBtn {
   position: relative;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: transparent;
   color: #dfd0b2;
   font: inherit;
   font-size: 11px;
   font-weight: 700;
   height: 100%;
-  min-width: 68px;
-  padding: 0 8px;
+  min-width: 70px;
+  padding: 0 9px;
   cursor: pointer;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  transition: background 0.14s, color 0.14s;
+  gap: 4px;
+  transition: background-color 0.14s ease, color 0.14s ease, transform 0.12s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .viewSwitchBtn:hover {
-  background: rgba(168, 126, 56, 0.25);
+  background: rgba(218, 178, 98, 0.18);
   color: #fff6dc;
+}
+.viewSwitchBtn:active {
+  transform: scale(0.96);
 }
 
 .viewSwitchBtn.isCurrent {
-  background: rgba(54, 114, 82, 0.95);
+  background: linear-gradient(180deg, rgba(46, 104, 72, 0.96) 0%, rgba(30, 74, 50, 0.98) 100%);
   color: #f4fff8;
+  box-shadow: inset 0 1px 0 rgba(206, 255, 224, 0.25);
 }
 
 .viewSwitchBtn.isMonster.isCurrent {
-  background: rgba(128, 44, 34, 0.95);
+  background: linear-gradient(180deg, rgba(132, 46, 36, 0.96) 0%, rgba(88, 28, 22, 0.98) 100%);
   color: #fff4ef;
+  box-shadow: inset 0 1px 0 rgba(255, 200, 185, 0.24);
 }
 
 .viewSwitchBtn.isArena.isCurrent {
-  background: rgba(118, 66, 28, 0.96);
+  background: linear-gradient(180deg, rgba(140, 82, 28, 0.96) 0%, rgba(92, 50, 16, 0.98) 100%);
   color: #fff2dc;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 170, 0.26);
 }
 
 .viewSwitchBtn.isArena.isLive:not(.isCurrent) {
@@ -642,142 +687,197 @@ canvas {
 
 #camSwitch {
   border-radius: 10px;
-  background: rgba(114, 72, 26, 0.94);
-  border: 1.5px solid #f0be5c;
+  background: rgba(24, 18, 12, 0.9);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(232, 186, 98, 0.45);
   color: #fff6dc;
   font: inherit;
-  font-size: 10.8px;
+  font-size: 11px;
   font-weight: 700;
-  height: 29px;
+  height: 32px;
   flex-shrink: 0;
-  padding: 0 8px;
+  padding: 0 10px;
   cursor: pointer;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  transition: background 0.14s;
+  gap: 5px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 178, 0.1),
+    0 4px 12px rgba(6, 3, 1, 0.42);
+  transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.14s ease, border-color 0.14s ease;
 }
 #camSwitch:hover {
-  background: rgba(158, 107, 36, 0.96);
+  background: rgba(54, 38, 22, 0.94);
+  border-color: #f0be5c;
 }
 #camSwitch:active {
-  filter: brightness(1.1);
+  transform: scale(0.95);
 }
 #camSwitch.isOrbit {
-  background: rgba(54, 82, 110, 0.94);
-  border-color: #8ad8ff;
+  background: linear-gradient(180deg, rgba(32, 60, 88, 0.94) 0%, rgba(20, 40, 62, 0.96) 100%);
+  border-color: rgba(126, 210, 255, 0.65);
+  color: #ecf8ff;
 }
 #camSwitch.isOrbit:hover {
-  background: rgba(68, 102, 136, 0.96);
+  background: rgba(44, 78, 114, 0.96);
 }
 
-@media (max-width: 620px) {
-  #zoneSwitchDock {
+@media (max-width: 720px) {
+  #hudUtilityRow {
     left: max(6px, env(safe-area-inset-left));
-    transform: none;
+    right: max(6px, env(safe-area-inset-right));
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  #zoneSwitchDock {
+    justify-content: flex-start;
   }
   #hudQuick {
-    right: max(6px, env(safe-area-inset-right));
     gap: 5px;
   }
   .quickHudIconRow {
-    gap: 5px;
+    gap: 4px;
   }
-  .quickHudBtn {
-    font-size: 10px;
-    height: 34px;
-    min-width: 74px;
+  .quickHudBtn,
+  .quickHudBtn.isQuickToggle,
+  #camSwitch,
+  #camSwitch.isQuickToggle {
+    font-size: 10.2px;
+    height: 33px;
+    min-width: 0;
     padding: 0 8px;
+    gap: 4px;
   }
   .quickHudBtn.quickRecruitBtn {
-    height: 33px;
+    height: 32px;
     min-width: 0;
     max-width: calc(100vw - 12px);
     padding: 0 10px;
-    font-size: 11px;
-  }
-  .quickHudBtn.isIconOnly,
-  #camSwitch.isIconOnly {
-    width: 36px;
-    min-width: 36px;
-    height: 36px;
-    padding: 0;
-    font-size: 16px;
-    border-radius: 10px;
-  }
-  .viewSwitchGroup {
-    height: 36px;
-    padding: 2.5px;
-    gap: 2px;
-    border-radius: 11px;
-  }
-  .viewSwitchBtn {
-    font-size: 10.5px;
-    min-width: 56px;
-    padding: 0 7px;
-    gap: 3px;
-  }
-}
-
-@media (max-width: 390px) {
-  .quickHudBtn.quickRecruitBtn {
-    height: 31px;
-    padding: 0 8px;
-    font-size: 10.2px;
-    gap: 3px;
+    font-size: 10.8px;
   }
   .quickHudBtn.isIconOnly,
   #camSwitch.isIconOnly {
     width: 33px;
     min-width: 33px;
     height: 33px;
+    padding: 0;
     font-size: 15px;
+    border-radius: 10px;
   }
   .viewSwitchGroup {
     height: 33px;
+    padding: 2.5px;
+    gap: 2px;
+    border-radius: 11px;
+  }
+  .viewSwitchBtn {
+    font-size: 10.2px;
+    min-width: 54px;
+    padding: 0 6px;
+    gap: 3px;
+  }
+}
+
+@media (max-width: 420px) {
+  .quickHudBtn,
+  .quickHudBtn.isQuickToggle,
+  #camSwitch,
+  #camSwitch.isQuickToggle {
+    font-size: 9.8px;
+    height: 31px;
+    padding: 0 6.5px;
+    gap: 3px;
+  }
+  .quickHudBtn.quickRecruitBtn {
+    height: 30px;
+    padding: 0 8px;
+    font-size: 10px;
+    gap: 3px;
+  }
+  .viewSwitchGroup {
+    height: 31px;
+    padding: 2px;
   }
   .viewSwitchBtn {
     font-size: 9.8px;
-    min-width: 44px;
+    min-width: 46px;
     padding: 0 5px;
+  }
+}
+
+@media (max-width: 350px) {
+  .quickToggleTxt {
+    display: none;
+  }
+  .quickHudBtn.isQuickToggle,
+  #camSwitch.isQuickToggle {
+    width: 31px;
+    padding: 0;
   }
 }
 
 #followBar {
   position: fixed;
-  left: 10px;
+  left: max(12px, env(safe-area-inset-left));
   z-index: 21;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 5px 8px 6px;
-  width: min(326px, calc(100vw - 260px));
-  min-width: 260px;
+  gap: 4px;
+  padding: 7px 9px 7px;
+  width: min(326px, calc(50vw - 274px));
+  min-width: 256px;
   pointer-events: auto;
-  background: linear-gradient(180deg, rgba(46, 26, 11, 0.94) 0%, rgba(24, 13, 5, 0.94) 100%);
-  border: 1.5px solid #e6ba5a;
+  background: linear-gradient(180deg, rgba(24, 19, 14, 0.92) 0%, rgba(13, 10, 7, 0.96) 100%);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(232, 186, 98, 0.46);
   box-shadow:
     inset 0 1px 0 rgba(255, 236, 180, 0.14),
-    0 6px 18px rgba(8, 4, 1, 0.62);
+    0 10px 26px rgba(4, 2, 1, 0.62);
 }
-@media (min-width: 721px) and (max-width: 1080px) {
+@media (max-width: 1199px) {
   #followBar {
-    width: min(312px, calc(50vw - 120px));
-    min-width: 230px;
+    width: min(344px, calc(100vw - 20px));
+    min-width: 0;
   }
 }
 .followHeadRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 7px;
 }
 .followHeadIdent {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.followPortraitFrame {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1.5px solid #e6ba5a;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: radial-gradient(circle at 50% 35%, rgba(212, 166, 74, 0.24), #140b05);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 1px 0 rgba(255, 236, 180, 0.16);
+}
+.followMasterCrest {
+  font-size: 18px;
+  line-height: 1;
+}
+.followHeadText {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5px;
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -792,11 +892,10 @@ canvas {
   flex-shrink: 0;
 }
 .followName {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 800;
-  line-height: 1.25;
+  line-height: 1.2;
   min-width: 0;
-  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -806,11 +905,11 @@ canvas {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  font-size: 9.2px;
+  font-size: 9.5px;
   line-height: 1.15;
 }
 .followSub {
-  font-size: 9.2px;
+  font-size: 9.5px;
   color: #e4cfa5;
   font-weight: 600;
   min-width: 0;
@@ -821,7 +920,7 @@ canvas {
 }
 .followSubMeta {
   flex-shrink: 0;
-  font-size: 9px;
+  font-size: 9.2px;
   font-weight: 700;
   color: #f6ddb0;
   font-variant-numeric: tabular-nums;
@@ -830,21 +929,25 @@ canvas {
 .followBtns {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   flex-shrink: 0;
 }
 .followInfoBtn {
-  border-radius: 6px;
-  border: 1px solid #ffd46a;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 212, 106, 0.72);
   background: linear-gradient(180deg, #b87b22 0%, #865314 100%);
   color: #fff8e2;
   font: inherit;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
-  padding: 1.5px 6px;
+  padding: 0 9px;
   cursor: pointer;
   white-space: nowrap;
-  transition: transform 0.1s, filter 0.14s;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.1s cubic-bezier(0.16, 1, 0.3, 1), filter 0.14s ease;
 }
 .followInfoBtn:hover {
   filter: brightness(1.12);
@@ -853,23 +956,27 @@ canvas {
   transform: scale(0.95);
 }
 .followStopBtn {
-  width: 19px;
-  height: 19px;
-  border-radius: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
   border: 1px solid rgba(255, 224, 150, 0.34);
-  background: rgba(66, 38, 18, 0.9);
+  background: rgba(48, 30, 16, 0.9);
   color: #f6e4bc;
   font: inherit;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition: transform 0.1s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.14s ease, border-color 0.14s ease;
 }
 .followStopBtn:hover {
   background: rgba(114, 44, 32, 0.92);
   border-color: #ff9c78;
+}
+.followStopBtn:active {
+  transform: scale(0.95);
 }
 .followVitals {
   display: flex;
@@ -1309,17 +1416,18 @@ canvas {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: linear-gradient(180deg, rgba(48, 28, 12, 0.97) 0%, rgba(24, 13, 5, 0.97) 100%);
-  border: 1.5px solid #ffd46a;
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: linear-gradient(180deg, rgba(28, 22, 16, 0.96) 0%, rgba(16, 12, 8, 0.98) 100%);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 212, 106, 0.72);
   box-shadow:
     inset 0 1px 0 rgba(255, 240, 194, 0.16),
-    0 10px 26px rgba(0, 0, 0, 0.76);
-  animation: followPopIn 0.14s ease-out;
+    0 12px 28px rgba(0, 0, 0, 0.78);
+  animation: followPopIn 0.15s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .followSkillPop.isLocked {
-  border-color: rgba(212, 166, 74, 0.55);
+  border-color: rgba(212, 166, 74, 0.52);
 }
 @keyframes followPopIn {
   from {
@@ -1367,24 +1475,24 @@ canvas {
   line-height: 1.2;
 }
 .followSkillPopBadge {
-  font-size: 8.8px;
-  font-weight: 800;
+  font-size: 9px;
+  font-weight: 700;
   color: #ffe28a;
-  background: rgba(255, 204, 84, 0.18);
-  border: 1px solid rgba(255, 208, 96, 0.36);
-  border-radius: 4px;
+  background: rgba(255, 204, 84, 0.14);
+  border: 1px solid rgba(255, 208, 96, 0.3);
+  border-radius: 5px;
   padding: 1px 5px;
   white-space: nowrap;
 }
 .followSkillPopClose {
-  width: 20px;
-  height: 20px;
-  border-radius: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
   border: 1px solid rgba(255, 224, 150, 0.32);
-  background: rgba(66, 38, 18, 0.9);
+  background: rgba(48, 30, 16, 0.9);
   color: #f6e4bc;
   font: inherit;
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -1399,7 +1507,20 @@ canvas {
 .followSkillPopChips {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  align-items: center;
+  gap: 3px 6px;
+}
+.followSkillPopMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 9.8px;
+  font-weight: 600;
+  color: #e4d2ad;
+  font-variant-numeric: tabular-nums;
+}
+.followSkillPopSep {
+  opacity: 0.45;
 }
 .followSkillPopChip {
   font-size: 9px;
@@ -1419,14 +1540,16 @@ canvas {
 @media (max-width: 720px) {
   #followBar {
     left: 50%;
-    transform: translateX(-50%) translateY(-46px);
-    width: min(334px, calc(100vw - 14px));
+    transform: translateX(-50%);
+    width: min(344px, calc(100vw - 14px));
     min-width: 0;
-    padding: 5px 8px 6px;
-    gap: 2.5px;
+    padding: 6px 8px;
+    gap: 3px;
   }
-  #followBar.hasQuickRecruit {
-    transform: translateX(-50%) translateY(-86px);
+  .followPortraitFrame {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
   }
   .followTag {
     display: none;
@@ -1439,8 +1562,13 @@ canvas {
     font-size: 12px;
   }
   .followInfoBtn {
-    font-size: 8.8px;
-    padding: 1.5px 5.5px;
+    height: 24px;
+    font-size: 9.5px;
+    padding: 0 8px;
+  }
+  .followStopBtn {
+    width: 24px;
+    height: 24px;
   }
   .gearArtFrame.isFollowSlot {
     width: 21px;
@@ -1548,19 +1676,20 @@ canvas {
 }
 #sp .bt .bdg {
   position: absolute;
-  top: -6px;
-  right: -4px;
+  top: -5px;
+  right: -3px;
   z-index: 2;
   pointer-events: none;
-  background: #d94426;
+  background: #c93b22;
   color: #fff;
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 9.5px;
+  font-weight: 800;
   line-height: 1.15;
-  padding: 1px 6px;
-  border-radius: 10px;
-  border: 1px solid #ffd88a;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  padding: 1.5px 5.5px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 224, 150, 0.78);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Unified Non-Overlapping Notification Rail */
@@ -1613,20 +1742,22 @@ canvas {
   justify-content: space-between;
   gap: 8px;
   max-width: 100%;
-  padding: 6px 9px 6px 11px;
-  border-radius: 10px;
+  padding: 7px 10px 7px 12px;
+  border-radius: 11px;
   font: inherit;
   font-size: 11.5px;
   font-weight: 700;
   line-height: 1.38;
   text-align: left;
   color: #fff6dc;
-  background: linear-gradient(180deg, rgba(46, 27, 11, 0.95), rgba(28, 16, 6, 0.96));
-  border: 1.5px solid #ffd26a;
-  border-left: 4px solid #ffd26a;
-  box-shadow: 0 6px 18px rgba(8, 4, 1, 0.56);
-  animation: notifSlideIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
-  transition: filter 0.14s ease, transform 0.12s ease;
+  background: linear-gradient(180deg, rgba(28, 22, 15, 0.94), rgba(16, 12, 8, 0.96));
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 210, 106, 0.56);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 194, 0.12),
+    0 8px 24px rgba(0, 0, 0, 0.56);
+  animation: notifSlideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transition: filter 0.14s ease, transform 0.12s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .notifToast:hover {
   filter: brightness(1.07);
@@ -1635,21 +1766,18 @@ canvas {
   transform: scale(0.98);
 }
 .notifToast.is-success {
-  border-color: #7ee8a8;
-  border-left-color: #6df09f;
-  background: linear-gradient(180deg, rgba(24, 52, 36, 0.95), rgba(16, 34, 24, 0.96));
+  border-color: rgba(126, 232, 168, 0.62);
+  background: linear-gradient(180deg, rgba(20, 44, 30, 0.94), rgba(13, 28, 20, 0.96));
   color: #ebfff2;
 }
 .notifToast.is-warn {
-  border-color: #ff9c70;
-  border-left-color: #ff7a59;
-  background: linear-gradient(180deg, rgba(64, 26, 20, 0.95), rgba(40, 16, 12, 0.96));
+  border-color: rgba(255, 156, 112, 0.64);
+  background: linear-gradient(180deg, rgba(54, 22, 18, 0.94), rgba(34, 14, 10, 0.96));
   color: #ffece6;
 }
 .notifToast.is-info {
-  border-color: #7fd4ff;
-  border-left-color: #63c7ff;
-  background: linear-gradient(180deg, rgba(22, 42, 60, 0.95), rgba(14, 26, 38, 0.96));
+  border-color: rgba(127, 212, 255, 0.62);
+  background: linear-gradient(180deg, rgba(18, 36, 52, 0.94), rgba(12, 22, 32, 0.96));
   color: #eaf6ff;
 }
 .notifToastMsg {
@@ -1658,11 +1786,11 @@ canvas {
 }
 .notifToastDismiss {
   flex-shrink: 0;
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
   background: rgba(255, 255, 255, 0.1);
-  color: rgba(255, 246, 220, 0.8);
+  color: rgba(255, 246, 220, 0.85);
   font-size: 9.5px;
   font-weight: 800;
   display: inline-flex;
@@ -1685,20 +1813,23 @@ canvas {
   justify-self: center;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 0;
-  min-width: 244px;
-  max-width: min(334px, 92vw);
+  gap: 5px;
+  padding: 6px 10px 7px;
+  min-width: 256px;
+  max-width: min(352px, 92vw);
   pointer-events: none;
   text-align: center;
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  box-shadow: none;
+  background: rgba(14, 11, 8, 0.82);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(232, 186, 98, 0.34);
+  border-radius: 12px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 178, 0.1),
+    0 8px 22px rgba(0, 0, 0, 0.48);
 }
 #bh.isLocked {
-  background: transparent;
-  border-color: transparent;
+  background: rgba(14, 18, 26, 0.78);
+  border-color: rgba(154, 198, 240, 0.3);
 }
 #bh .bhTop {
   display: flex;
@@ -1718,12 +1849,7 @@ canvas {
   font-weight: 700;
   line-height: 1.2;
   color: #ffe28a;
-  text-shadow:
-    0 1px 0 #140802,
-    0 -1px 0 #140802,
-    1px 0 0 #140802,
-    -1px 0 0 #140802,
-    0 2px 4px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
 }
 #bh .znLv {
   font-size: 10.5px;
@@ -1741,22 +1867,30 @@ canvas {
 }
 #bh .bhHomeBtn {
   flex-shrink: 0;
-  padding: 2px 7px;
+  height: 22px;
+  padding: 0 8px;
   border-radius: 7px;
-  border: 1px solid #c79a44;
-  background: rgba(94, 58, 22, 0.9);
+  border: 1px solid rgba(232, 186, 98, 0.56);
+  background: rgba(54, 34, 16, 0.92);
   color: #fff6dc;
   font: inherit;
   font-size: 10px;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1;
   cursor: pointer;
   white-space: nowrap;
   pointer-events: auto;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
 }
 #bh .bhHomeBtn:hover {
-  background: rgba(132, 85, 38, 0.96);
+  background: rgba(88, 56, 24, 0.96);
+  border-color: #ffd876;
+}
+#bh .bhHomeBtn:active {
+  transform: scale(0.95);
 }
 #bh .bhBot {
   display: flex;
@@ -1766,12 +1900,12 @@ canvas {
 }
 #bh .bhNavBtn {
   flex-shrink: 0;
-  width: 22px;
-  height: 18px;
+  width: 26px;
+  height: 22px;
   padding: 0;
-  border-radius: 6px;
-  border: 1px solid #c79a44;
-  background: rgba(94, 58, 22, 0.9);
+  border-radius: 7px;
+  border: 1px solid rgba(232, 186, 98, 0.56);
+  background: rgba(54, 34, 16, 0.92);
   color: #fff6dc;
   font: inherit;
   font-size: 10px;
@@ -1782,10 +1916,14 @@ canvas {
   justify-content: center;
   cursor: pointer;
   pointer-events: auto;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
 }
 #bh .bhNavBtn:hover:not(.lk) {
-  background: rgba(132, 85, 38, 0.96);
+  background: rgba(88, 56, 24, 0.96);
+  border-color: #ffd876;
+}
+#bh .bhNavBtn:active:not(.lk) {
+  transform: scale(0.95);
 }
 #bh .bhNavBtn.lk {
   opacity: 0.42;
@@ -1794,7 +1932,7 @@ canvas {
 #bh .mistCompact {
   flex: 1 1 auto;
   min-width: 0;
-  height: 18px;
+  height: 20px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1806,12 +1944,7 @@ canvas {
   font-size: 10.5px;
   font-weight: 700;
   color: #eef5ff;
-  text-shadow:
-    0 1px 0 #140802,
-    0 -1px 0 #140802,
-    1px 0 0 #140802,
-    -1px 0 0 #140802,
-    0 2px 4px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2409,23 +2542,27 @@ canvas {
   pointer-events: auto;
 }
 #buildingLabel .bldActBtn {
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 214, 114, 0.55);
-  background: rgba(34, 20, 8, 0.9);
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 214, 114, 0.56);
+  background: rgba(24, 17, 10, 0.92);
+  backdrop-filter: blur(8px);
   color: #ffe8a3;
   font: inherit;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
-  transition: background 0.14s ease, border-color 0.14s ease;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  transition: transform 0.1s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.14s ease, border-color 0.14s ease;
 }
 #buildingLabel .bldActBtn:hover {
-  background: rgba(66, 40, 14, 0.96);
+  background: rgba(58, 38, 16, 0.96);
   border-color: #ffe28a;
+}
+#buildingLabel .bldActBtn:active {
+  transform: scale(0.95);
 }
 #buildJobLabel {
   position: fixed;
@@ -2735,7 +2872,8 @@ canvas {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(24, 14, 6, 0.72);
+  background: rgba(12, 8, 5, 0.74);
+  backdrop-filter: blur(5px);
   padding: 10px;
 }
 .card {
@@ -2754,6 +2892,17 @@ canvas {
     0 14px 36px rgba(10, 5, 2, 0.8),
     inset 0 1px 0 rgba(255, 226, 138, 0.22);
   font-variant-numeric: tabular-nums;
+  animation: modalCardIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes modalCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 .card.cardSteady {
   width: min(620px, 96vw);
@@ -3048,8 +3197,9 @@ canvas {
   border: 2px solid #e6ba5a;
   background: #1a0d05;
   box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.62),
-    0 0 22px rgba(255, 208, 102, 0.24);
+    0 0 0 1px rgba(255, 224, 140, 0.25),
+    0 10px 28px rgba(0, 0, 0, 0.65),
+    0 0 26px rgba(255, 208, 102, 0.28);
   flex-shrink: 0;
 }
 .homeCrest img {
@@ -4915,8 +5065,8 @@ canvas {
   #bh {
     align-self: center;
     margin-top: 1px;
-    padding: 0;
-    max-width: min(312px, 94vw);
+    padding: 5px 8px 6px;
+    max-width: min(326px, 94vw);
   }
 }
 
@@ -4956,10 +5106,10 @@ canvas {
     flex-wrap: nowrap;
   }
   .topUnifiedBar {
-    height: 35px;
+    height: 36px;
     width: 100%;
     max-width: 100%;
-    border-radius: 10px;
+    border-radius: 11px;
   }
   .bar {
     height: 100%;
@@ -4974,12 +5124,16 @@ canvas {
     justify-content: space-between;
     backdrop-filter: none;
   }
+  .topActions {
+    gap: 3px;
+    padding: 0 4px;
+  }
   .topIconBtn,
   #topCfg {
-    width: 34px;
-    height: 100%;
-    border-radius: 0 9px 9px 0;
-    font-size: 15px;
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    font-size: 14px;
   }
   .topUpdateBtn {
     height: 34px;
@@ -5003,7 +5157,6 @@ canvas {
     padding: 5px;
     gap: 4px;
     bottom: var(--sp-bottom);
-    background: linear-gradient(180deg, rgba(58, 36, 17, 0.94) 0%, rgba(36, 21, 9, 0.97) 100%);
   }
   #sp .bt {
     min-width: 0;
@@ -11828,15 +11981,15 @@ canvas {
   color: #e6c98a;
 }
 .combatHudReset {
-  width: 17px;
-  height: 15px;
+  width: 22px;
+  height: 20px;
   flex-shrink: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   border: 1px solid rgba(212, 166, 74, 0.42);
-  background: rgba(74, 46, 18, 0.82);
+  background: rgba(48, 34, 20, 0.85);
   color: #ffe28a;
   font: inherit;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
@@ -11844,10 +11997,14 @@ canvas {
   align-items: center;
   justify-content: center;
   padding: 0;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
 }
 .combatHudReset:hover {
-  background: rgba(114, 72, 26, 0.96);
+  background: rgba(94, 62, 26, 0.96);
   border-color: #f0be5c;
+}
+.combatHudReset:active {
+  transform: scale(0.94);
 }
 .combatHudBody {
   max-height: 158px;
@@ -12074,29 +12231,29 @@ canvas {
 }
 .chIslTag {
   display: inline-block;
-  padding: 0 3px;
-  border-radius: 4px;
-  font-size: 8px;
-  font-weight: 700;
+  padding: 0;
+  border-radius: 0;
+  font-size: 8.4px;
+  font-weight: 800;
   line-height: 1.25;
   color: #e6d5b3;
-  background: rgba(24, 14, 6, 0.55);
-  border: 1px solid rgba(212, 166, 74, 0.22);
+  background: transparent;
+  border: none;
 }
 .chIslTag.isRaid {
-  color: #ffe29a;
-  background: rgba(128, 52, 24, 0.55);
-  border-color: rgba(255, 162, 92, 0.45);
+  color: #ffd37a;
+  background: transparent;
+  border: none;
 }
 .chIslTag.isKo {
-  color: #ffc2b8;
-  background: rgba(124, 28, 28, 0.65);
-  border-color: rgba(255, 112, 102, 0.5);
+  color: #ff9c92;
+  background: transparent;
+  border: none;
 }
 .chIslTag.isHeal {
-  color: #9bf7be;
-  background: rgba(28, 86, 52, 0.55);
-  border-color: rgba(114, 232, 156, 0.42);
+  color: #84f2b0;
+  background: transparent;
+  border: none;
 }
 .chColNum.isDmg {
   color: #ffd778;
@@ -16186,25 +16343,28 @@ canvas {
 }
 
 .ov {
-  background: rgba(6, 5, 4, 0.78);
+  background: rgba(8, 6, 4, 0.76);
+  backdrop-filter: blur(5px);
 }
 
 .pan {
   background: var(--ui-bg-glass);
-  border: 1px solid var(--ui-border-med);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(232, 186, 98, 0.36);
   box-shadow:
-    0 6px 20px rgba(0, 0, 0, 0.48),
-    inset 0 1px 0 rgba(255, 232, 176, 0.08);
+    0 8px 24px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 236, 178, 0.12);
 }
 
 /* Unified HUD Dock & Controls */
 #sp {
-  background: rgba(16, 13, 10, 0.92);
+  background: rgba(16, 13, 10, 0.9);
+  backdrop-filter: blur(12px);
   border: 1px solid var(--ui-border-med);
   border-radius: 15px;
   box-shadow:
     0 10px 28px rgba(0, 0, 0, 0.56),
-    inset 0 1px 0 rgba(255, 232, 176, 0.1);
+    inset 0 1px 0 rgba(255, 232, 176, 0.12);
 }
 #sp .bt {
   background: rgba(33, 27, 21, 0.94);
@@ -16345,23 +16505,23 @@ canvas {
   flex-shrink: 0;
 }
 .modalCloseX {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   flex-shrink: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   border: 1px solid var(--ui-border-med);
   background: rgba(38, 30, 22, 0.88);
   color: var(--ui-text-muted);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.1s ease;
 }
 .modalCloseX:hover {
   background: rgba(74, 52, 28, 0.95);
@@ -18651,16 +18811,9 @@ canvas {
   background: rgba(255, 214, 120, 0.08);
   filter: none;
 }
-.topUnifiedBar #topCfg {
-  width: 38px;
-  height: 100%;
-  background: transparent;
-  border: none;
-  border-left: 1px solid rgba(255, 226, 138, 0.22);
-  border-radius: 0 11px 11px 0;
-}
+.topUnifiedBar .topIconBtn:hover,
 .topUnifiedBar #topCfg:hover {
-  background: rgba(255, 214, 120, 0.1);
+  background: rgba(255, 214, 120, 0.12);
 }
 .topSectLvBtn {
   position: relative;
@@ -19504,14 +19657,10 @@ canvas {
 }
 
 @media (max-width: 600px) {
-  .topUnifiedBar #topCfg {
-    width: 34px;
-    border-radius: 0 9px 9px 0;
-  }
   .topSectLvBtn {
     height: 100%;
     padding: 3px 8px 5px;
-    border-radius: 9px 0 0 9px;
+    border-radius: 10px 0 0 10px;
   }
   .topSectLvMain {
     font-size: 10.5px;
@@ -24712,5 +24861,26 @@ canvas {
   }
 }
 
-
-
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .followSkillPop,
+  .notifToast {
+    animation: none !important;
+  }
+  .topIconBtn,
+  .topSectLvBtn,
+  .quickHudBtn,
+  .viewSwitchBtn,
+  #camSwitch,
+  #sp .bt,
+  .followInfoBtn,
+  .followStopBtn,
+  .bhHomeBtn,
+  .bhNavBtn,
+  .bldActBtn,
+  .combatHudReset,
+  .modalCloseX,
+  .notifToast {
+    transition: none !important;
+  }
+}

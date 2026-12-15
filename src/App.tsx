@@ -190,6 +190,13 @@ function fmtShortPower(n: number): string {
   return String(v);
 }
 
+function fmtCompactRes(n: number): string {
+  const v = Math.max(0, Math.floor(n));
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+  if (v >= 100_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+  return v.toLocaleString('en');
+}
+
 function fmtShortHealTime(sec: number): string {
   const t = Math.max(1, Math.ceil(sec));
   if (t < 60) return `${t}วิ`;
@@ -262,7 +269,7 @@ export default function App() {
   const spRef = useRef<HTMLDivElement | null>(null);
   const topRef = useRef<HTMLDivElement | null>(null);
   const followBarRef = useRef<HTMLDivElement | null>(null);
-  const zoneSwitchRef = useRef<HTMLDivElement | null>(null);
+  const utilityRowRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<SkySectEngine | null>(null);
   const justExitedFsRef = useRef(0);
 
@@ -273,6 +280,7 @@ export default function App() {
   const [confirmHomeReset, setConfirmHomeReset] = useState(false);
   const [hudLTop, setHudLTop] = useState(64);
   const [spHeightPx, setSpHeightPx] = useState(72);
+  const [followBottomPx, setFollowBottomPx] = useState(118);
   const [svfBottomPx, setSvfBottomPx] = useState(90);
   const [isFullscreen, setIsFullscreen] = useState(() => !!getFullscreenElement());
   const { isInstalled } = usePWAInstall();
@@ -489,13 +497,14 @@ export default function App() {
     if (!isRunning) return;
     const syncHeights = () => {
       const vh = window.innerHeight;
-      let baseSpBottom = spHeightPx + 20;
+      const vw = window.innerWidth;
+      let baseSpBottom = spHeightPx + 16;
       if (spRef.current) {
-        const h = spRef.current.offsetHeight || 72;
+        const h = spRef.current.offsetHeight || 66;
         const rect = spRef.current.getBoundingClientRect();
         engineRef.current?.setSpHeight(h);
         setSpHeightPx(h);
-        baseSpBottom = rect.top > 0 ? Math.max(h + 12, vh - rect.top) : h + 18;
+        baseSpBottom = rect.top > 0 ? Math.max(h + 10, Math.ceil(vh - rect.top)) : h + 16;
       }
       if (topRef.current) {
         const rect = topRef.current.getBoundingClientRect();
@@ -503,13 +512,15 @@ export default function App() {
           rect.bottom > 0 ? Math.ceil(rect.bottom) : (topRef.current.offsetHeight || 48) + 10;
         setHudLTop(topBottom + 8);
       }
-      let nextSvfBottom = baseSpBottom + 10;
-      if (window.innerWidth <= 620 && zoneSwitchRef.current) {
-        const zRect = zoneSwitchRef.current.getBoundingClientRect();
-        if (zRect.top > 0) {
-          nextSvfBottom = Math.max(nextSvfBottom, Math.ceil(vh - zRect.top) + 8);
+      let baseUtilityBottom = baseSpBottom + 40;
+      if (utilityRowRef.current) {
+        const uRect = utilityRowRef.current.getBoundingClientRect();
+        if (uRect.top > 0) {
+          baseUtilityBottom = Math.max(baseSpBottom, Math.ceil(vh - uRect.top));
         }
       }
+      setFollowBottomPx(vw >= 1200 ? Math.max(12, baseSpBottom - spHeightPx) : baseUtilityBottom + 8);
+      let nextSvfBottom = baseUtilityBottom + 10;
       if (followBarRef.current) {
         const fbRect = followBarRef.current.getBoundingClientRect();
         const popEl = followBarRef.current.querySelector('.followSkillPop');
@@ -525,7 +536,7 @@ export default function App() {
     const ro = new ResizeObserver(syncHeights);
     if (spRef.current) ro.observe(spRef.current);
     if (topRef.current) ro.observe(topRef.current);
-    if (zoneSwitchRef.current) ro.observe(zoneSwitchRef.current);
+    if (utilityRowRef.current) ro.observe(utilityRowRef.current);
     if (followBarRef.current) ro.observe(followBarRef.current);
     window.addEventListener('resize', syncHeights);
     document.addEventListener('fullscreenchange', syncHeights);
@@ -873,43 +884,58 @@ export default function App() {
                 }}
               >
                 <span className="era">{hud.eraText}</span>
-                <span className="g" title="เหรียญสำนัก">
-                  🪙 <b>{Math.floor(hud.gems).toLocaleString('en')}</b>
+                <span className="g" title={`เหรียญสำนัก ${Math.floor(hud.gems).toLocaleString('en')}`}>
+                  🪙 <b>{fmtCompactRes(hud.gems)}</b>
                 </span>
                 <span className="r" title={`ไม้ ${hud.wood}/${hud.capR}`}>
-                  🪵 <b>{hud.wood}</b>
-                  <span className="cap">/{hud.capR}</span>
+                  🪵 <b>{fmtCompactRes(hud.wood)}</b>
+                  <span className="cap">/{fmtCompactRes(hud.capR)}</span>
                 </span>
                 <span className="s" title={`หิน ${hud.stone}/${hud.capR}`}>
-                  🪨 <b>{hud.stone}</b>
-                  <span className="cap">/{hud.capR}</span>
+                  🪨 <b>{fmtCompactRes(hud.stone)}</b>
+                  <span className="cap">/{fmtCompactRes(hud.capR)}</span>
                 </span>
                 <span className="d" title={`ดิน ${hud.dirt}/${hud.capR}`}>
-                  🟤 <b>{hud.dirt}</b>
-                  <span className="cap">/{hud.capR}</span>
+                  🟤 <b>{fmtCompactRes(hud.dirt)}</b>
+                  <span className="cap">/{fmtCompactRes(hud.capR)}</span>
                 </span>
                 <span className="w" title={`น้ำ ${hud.water}/${hud.capR}`}>
-                  💧 <b>{hud.water}</b>
-                  <span className="cap">/{hud.capR}</span>
+                  💧 <b>{fmtCompactRes(hud.water)}</b>
+                  <span className="cap">/{fmtCompactRes(hud.capR)}</span>
                 </span>
-                <span className="f" title="เสบียงอาหาร">
-                  🌾 <b>{hud.food}</b>
+                <span className="f" title={`เสบียงอาหาร ${hud.food}`}>
+                  🌾 <b>{fmtCompactRes(hud.food)}</b>
                 </span>
-                <span className="e" title="แก่นอสูร">
-                  🔮 <b>{Math.floor(engine?.sect.st.es ?? 0)}</b>
+                <span className="e" title={`แก่นอสูร ${Math.floor(engine?.sect.st.es ?? 0)}`}>
+                  🔮 <b>{fmtCompactRes(engine?.sect.st.es ?? 0)}</b>
                 </span>
               </div>
 
-              <button
-                type="button"
-                id="topCfg"
-                className="topIconBtn"
-                title="ตั้งค่า & ระบบเกม"
-                aria-label="ตั้งค่าและระบบเกม"
-                onClick={() => openModal({ type: 'settings' }, true)}
-              >
-                ⚙️
-              </button>
+              <div className="topActions">
+                <button
+                  type="button"
+                  className={`topIconBtn${engine?.audio.mute ? ' isMuted' : ''}`}
+                  title={engine?.audio.mute ? 'เปิดเสียงเกม' : 'ปิดเสียงเกม'}
+                  aria-label={engine?.audio.mute ? 'เปิดเสียงเกม' : 'ปิดเสียงเกม'}
+                  onClick={() => {
+                    if (!engine) return;
+                    engine.setAudio(engine.audio.mvol, engine.audio.svol, !engine.audio.mute);
+                    forceRefresh();
+                  }}
+                >
+                  {engine?.audio.mute ? '🔇' : '🔊'}
+                </button>
+                <button
+                  type="button"
+                  id="topCfg"
+                  className="topIconBtn"
+                  title="ตั้งค่า & ระบบเกม"
+                  aria-label="ตั้งค่าและระบบเกม"
+                  onClick={() => openModal({ type: 'settings' }, true)}
+                >
+                  ⚙️
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1616,17 +1642,12 @@ export default function App() {
               }
             }
 
-            const hasQuickRecruitVisible =
-              (hud.popE + hud.pendingRecruits < hud.eliteCap &&
-                hud.popE + hud.pendingRecruits < hud.totalPopCap) ||
-              hud.pendingRecruits > 0;
-
             return (
               <div
                 id="followBar"
                 ref={followBarRef}
-                className={`pan${hasQuickRecruitVisible ? ' hasQuickRecruit' : ''}`}
-                style={{ bottom: `calc(var(--sp-bottom) + ${spHeightPx + 10}px)` }}
+                className="pan"
+                style={{ bottom: `${followBottomPx}px` }}
               >
                 {activeDetail && (
                   <div
@@ -1674,8 +1695,9 @@ export default function App() {
                     {activeDetail.chips.length > 0 && (
                       <div className="followSkillPopChips">
                         {activeDetail.chips.map((ch, idx) => (
-                          <span key={idx} className="followSkillPopChip">
-                            {ch}
+                          <span key={idx} className="followSkillPopMeta">
+                            {idx > 0 && <span className="followSkillPopSep" aria-hidden="true">·</span>}
+                            <span>{ch}</span>
                           </span>
                         ))}
                       </div>
@@ -1686,12 +1708,33 @@ export default function App() {
 
                 <div className="followHeadRow">
                   <div className="followHeadIdent">
-                    <span className="followTag" title="กำลังติดตาม">
-                      👁️
+                    <span className="followPortraitFrame" style={{ borderColor: fa.color }}>
+                      {fa.kind === 'disciple' && fa.vsIdx != null ? (
+                        <CharacterPortrait
+                          kind="disciple"
+                          disciple={engine?.world.vs[fa.vsIdx]?.sx}
+                          vsIdx={fa.vsIdx}
+                          ln={engine?.world.vs[fa.vsIdx]?.sx?.ln ?? -1}
+                          accentColor={fa.color}
+                          alt={fa.name}
+                        />
+                      ) : (
+                        <span className="followMasterCrest" aria-hidden="true">
+                          {fa.icon}
+                        </span>
+                      )}
                     </span>
-                    <span className="followName" style={{ color: fa.color }}>
-                      {fa.icon} {fa.name}
-                    </span>
+                    <div className="followHeadText">
+                      <span className="followName" style={{ color: fa.color }}>
+                        {fa.icon} {fa.name}
+                      </span>
+                      {(fa.sub || fa.subMeta) && (
+                        <div className="followMetaRow">
+                          <span className="followSub">{fa.sub}</span>
+                          {fa.subMeta && <span className="followSubMeta">{fa.subMeta}</span>}
+                        </div>
+                      )}
+                    </div>
                   </div>
                   <div className="followBtns">
                     <button
@@ -1700,7 +1743,7 @@ export default function App() {
                       title="เปิดข้อมูลตัวละคร"
                       onClick={() => engine?.openFollowedActorInfo()}
                     >
-                      🪪 ข้อมูล
+                      ข้อมูล
                     </button>
                     <button
                       type="button"
@@ -1713,13 +1756,6 @@ export default function App() {
                     </button>
                   </div>
                 </div>
-
-                {(fa.sub || fa.subMeta) && (
-                  <div className="followMetaRow">
-                    <span className="followSub">{fa.sub}</span>
-                    {fa.subMeta && <span className="followSubMeta">{fa.subMeta}</span>}
-                  </div>
-                )}
 
                 <div className="followVitals">
                   <div className="followActRow">
@@ -2011,144 +2047,141 @@ export default function App() {
             );
           })()}
 
-          {/* Primary 3-Zone Switcher centered above bottom dock */}
+          {/* Unified Non-Overlapping Utility Row above Bottom Dock */}
           <div
-            id="zoneSwitchDock"
-            ref={zoneSwitchRef}
+            id="hudUtilityRow"
+            ref={utilityRowRef}
             style={{ bottom: `calc(var(--sp-bottom) + ${spHeightPx + 8}px)` }}
           >
-            <div className="viewSwitchGroup" role="group" aria-label="สลับมุมมองเกาะ">
-              <button
-                type="button"
-                className={`viewSwitchBtn${hud.viewIsl === 0 ? ' isCurrent' : ''}`}
-                title="สลับมุมมองไปที่สำนัก"
-                onClick={() => {
-                  engine?.setViewIsland(0);
-                  forceRefresh();
-                }}
-              >
-                ⛩️ สำนัก
-              </button>
-              <button
-                type="button"
-                className={`viewSwitchBtn isMonster${hud.viewIsl === 1 ? ' isCurrent' : ''}`}
-                title="สลับมุมมองไปที่หมู่เกาะอสูร"
-                onClick={() => {
-                  engine?.setViewIsland(1);
-                  forceRefresh();
-                }}
-              >
-                🐉 อสูร
-              </button>
-              <button
-                type="button"
-                className={`viewSwitchBtn isArena${hud.viewIsl === 2 ? ' isCurrent' : ''}${hud.towerActive ? ' isLive' : ''}`}
-                title="สลับมุมมองไปที่ลานต่อสู้เกาะนิรันดร์"
-                onClick={() => {
-                  engine?.focusTowerIsland();
-                  forceRefresh();
-                }}
-              >
-                🏟️ ลานสู้
-              </button>
+            <div id="zoneSwitchDock">
+              <div className="viewSwitchGroup" role="group" aria-label="สลับมุมมองเกาะ">
+                <button
+                  type="button"
+                  className={`viewSwitchBtn${hud.viewIsl === 0 ? ' isCurrent' : ''}`}
+                  title="สลับมุมมองไปที่สำนัก"
+                  onClick={() => {
+                    engine?.setViewIsland(0);
+                    forceRefresh();
+                  }}
+                >
+                  ⛩️ สำนัก
+                </button>
+                <button
+                  type="button"
+                  className={`viewSwitchBtn isMonster${hud.viewIsl === 1 ? ' isCurrent' : ''}`}
+                  title="สลับมุมมองไปที่หมู่เกาะอสูร"
+                  onClick={() => {
+                    engine?.setViewIsland(1);
+                    forceRefresh();
+                  }}
+                >
+                  🐉 อสูร
+                </button>
+                <button
+                  type="button"
+                  className={`viewSwitchBtn isArena${hud.viewIsl === 2 ? ' isCurrent' : ''}${hud.towerActive ? ' isLive' : ''}`}
+                  title="สลับมุมมองไปที่ลานต่อสู้เกาะนิรันดร์"
+                  onClick={() => {
+                    engine?.focusTowerIsland();
+                    forceRefresh();
+                  }}
+                >
+                  🏟️ ลานสู้
+                </button>
+              </div>
             </div>
-          </div>
 
-          {/* Secondary Utility Controls + Separated Full Quick-Recruit Button */}
-          <div
-            id="hudQuick"
-            style={{ bottom: `calc(var(--sp-bottom) + ${spHeightPx + 8}px)` }}
-          >
-            {(() => {
-              const bookedPop = hud.popE + hud.pendingRecruits;
-              const hasOpenSlot = bookedPop < hud.eliteCap && bookedPop < hud.totalPopCap;
-              const isFree = hud.qCount > 0;
-              const canAfford = isFree || hud.gems >= RECRUIT_COIN_COST;
-              const etaSec = Math.max(1, Math.ceil(hud.nextRecruitSec));
-              if (hasOpenSlot) {
-                return (
-                  <button
-                    type="button"
-                    className={`quickHudBtn quickRecruitBtn${isFree ? ' isActive' : ' isRecruit'}`}
-                    disabled={!canAfford}
-                    title={
-                      hud.pendingRecruits > 0
-                        ? `รับศิษย์ด่วน (${isFree ? 'ฟรี' : `${RECRUIT_COIN_COST}🪙`}) · กำลังรอมา +${hud.pendingRecruits} (${etaSec}วิ)`
-                        : `รับศิษย์ด่วนเข้าสำนัก (${isFree ? 'รับฟรี' : `ใช้ ${RECRUIT_COIN_COST}🪙`})`
-                    }
-                    aria-label={
-                      isFree
-                        ? `รับศิษย์ด่วนฟรี${hud.pendingRecruits > 0 ? ` กำลังรอ ${hud.pendingRecruits} คน` : ''}`
-                        : `รับศิษย์ด่วน ${RECRUIT_COIN_COST} เหรียญ${hud.pendingRecruits > 0 ? ` กำลังรอ ${hud.pendingRecruits} คน` : ''}`
-                    }
-                    onClick={() => {
-                      engine?.recruitDirectDisciple();
-                      forceRefresh();
-                    }}
-                  >
-                    <span aria-hidden="true">{isFree ? '🎁' : '🌟'}</span>
-                    <span>รับศิษย์</span>
-                    <span className="quickRecruitCost">
-                      {isFree ? (hud.qCount > 1 ? `ฟรี ×${hud.qCount}` : 'ฟรี') : `${RECRUIT_COIN_COST}🪙`}
-                    </span>
-                    {hud.pendingRecruits > 0 && (
-                      <span className="quickRecruitPending">+{hud.pendingRecruits}</span>
-                    )}
-                    {canAfford && (
-                      <span className={`quickRecruitDot${isFree ? ' isFree' : ''}`} aria-hidden="true" />
-                    )}
-                  </button>
-                );
-              }
-              if (hud.pendingRecruits > 0) {
-                return (
-                  <div
-                    className="quickHudBtn quickRecruitBtn isWaiting"
-                    title={`ศิษย์ที่รับกำลังค่อยๆ เดินทางมาถึง (+${hud.pendingRecruits} · ${etaSec}วิ)`}
-                    aria-label={`ศิษย์กำลังเดินทางมา +${hud.pendingRecruits} คน (${etaSec} วินาที)`}
-                  >
-                    <span aria-hidden="true">⏳</span>
-                    <span>รอศิษย์เข้า +{hud.pendingRecruits}</span>
-                    <span className="quickRecruitCost">{etaSec}วิ</span>
-                  </div>
-                );
-              }
-              return null;
-            })()}
-            <div className="quickHudIconRow">
+            <div id="hudQuick">
               {(() => {
-                const isRaiding = Boolean(engine?.sect.st.raid && !engine?.sect.st.rest);
-                const hasBattleReady = Boolean(engine?.sect.el_().some((v) => v.sx && v.sx.ln >= 0));
-                const raidLabel = isRaiding
-                  ? hasBattleReady
-                    ? 'ออกรบอยู่ (แตะเพื่อเรียกกลับพักฟื้นในสำนัก)'
-                    : 'เปิดโหมดออกรบแล้ว · รอศิษย์ Lv.5 ปลุกสายพลัง (แตะเพื่อเรียกกลับสำนัก)'
-                  : 'พักสำนัก (แตะเพื่อสั่งศิษย์ออกบุกเกาะอสูร)';
-                return (
-                  <button
-                    type="button"
-                    className={`quickHudBtn isIconOnly${isRaiding ? ' isActive' : ''}`}
-                    title={raidLabel}
-                    aria-label={raidLabel}
-                    onClick={() => {
-                      engine?.toggleRaid();
-                      forceRefresh();
-                    }}
-                  >
-                    {isRaiding ? '⚔️' : '🏠'}
-                  </button>
-                );
+                const bookedPop = hud.popE + hud.pendingRecruits;
+                const hasOpenSlot = bookedPop < hud.eliteCap && bookedPop < hud.totalPopCap;
+                const isFree = hud.qCount > 0;
+                const canAfford = isFree || hud.gems >= RECRUIT_COIN_COST;
+                const etaSec = Math.max(1, Math.ceil(hud.nextRecruitSec));
+                if (hasOpenSlot) {
+                  return (
+                    <button
+                      type="button"
+                      className={`quickHudBtn quickRecruitBtn${isFree ? ' isActive' : ' isRecruit'}`}
+                      disabled={!canAfford}
+                      title={
+                        hud.pendingRecruits > 0
+                          ? `รับศิษย์ด่วน (${isFree ? 'ฟรี' : `${RECRUIT_COIN_COST}🪙`}) · กำลังรอมา +${hud.pendingRecruits} (${etaSec}วิ)`
+                          : `รับศิษย์ด่วนเข้าสำนัก (${isFree ? 'รับฟรี' : `ใช้ ${RECRUIT_COIN_COST}🪙`})`
+                      }
+                      aria-label={
+                        isFree
+                          ? `รับศิษย์ด่วนฟรี${hud.pendingRecruits > 0 ? ` กำลังรอ ${hud.pendingRecruits} คน` : ''}`
+                          : `รับศิษย์ด่วน ${RECRUIT_COIN_COST} เหรียญ${hud.pendingRecruits > 0 ? ` กำลังรอ ${hud.pendingRecruits} คน` : ''}`
+                      }
+                      onClick={() => {
+                        engine?.recruitDirectDisciple();
+                        forceRefresh();
+                      }}
+                    >
+                      <span aria-hidden="true">{isFree ? '🎁' : '🌟'}</span>
+                      <span>รับศิษย์</span>
+                      <span className="quickRecruitCost">
+                        {isFree ? (hud.qCount > 1 ? `ฟรี ×${hud.qCount}` : 'ฟรี') : `${RECRUIT_COIN_COST}🪙`}
+                      </span>
+                      {hud.pendingRecruits > 0 && (
+                        <span className="quickRecruitPending">+{hud.pendingRecruits}</span>
+                      )}
+                    </button>
+                  );
+                }
+                if (hud.pendingRecruits > 0) {
+                  return (
+                    <div
+                      className="quickHudBtn quickRecruitBtn isWaiting"
+                      title={`ศิษย์ที่รับกำลังค่อยๆ เดินทางมาถึง (+${hud.pendingRecruits} · ${etaSec}วิ)`}
+                      aria-label={`ศิษย์กำลังเดินทางมา +${hud.pendingRecruits} คน (${etaSec} วินาที)`}
+                    >
+                      <span aria-hidden="true">⏳</span>
+                      <span>รอศิษย์ +{hud.pendingRecruits}</span>
+                      <span className="quickRecruitCost">{etaSec}วิ</span>
+                    </div>
+                  );
+                }
+                return null;
               })()}
-              <button
-                type="button"
-                id="camSwitch"
-                className={`pan isIconOnly${hud.camMode === 'orbit' ? ' isOrbit' : ''}`}
-                title="แตะเพื่อสลับโหมดลากหน้าจอ ย้าย / หมุน"
-                aria-label={hud.camMode === 'pan' ? 'โหมดกล้อง: ย้าย (แตะเพื่อสลับเป็นหมุน)' : 'โหมดกล้อง: หมุน (แตะเพื่อสลับเป็นย้าย)'}
-                onClick={() => engine?.toggleCamMode()}
-              >
-                {hud.camMode === 'pan' ? '✋' : '🔄'}
-              </button>
+              <div className="quickHudIconRow">
+                {(() => {
+                  const isRaiding = Boolean(engine?.sect.st.raid && !engine?.sect.st.rest);
+                  const hasBattleReady = Boolean(engine?.sect.el_().some((v) => v.sx && v.sx.ln >= 0));
+                  const raidLabel = isRaiding
+                    ? hasBattleReady
+                      ? 'ออกรบอยู่ (แตะเพื่อเรียกกลับพักฟื้นในสำนัก)'
+                      : 'เปิดโหมดออกรบแล้ว · รอศิษย์ Lv.5 ปลุกสายพลัง (แตะเพื่อเรียกกลับสำนัก)'
+                    : 'พักสำนัก (แตะเพื่อสั่งศิษย์ออกบุกเกาะอสูร)';
+                  return (
+                    <button
+                      type="button"
+                      className={`quickHudBtn isQuickToggle${isRaiding ? ' isActive' : ''}`}
+                      title={raidLabel}
+                      aria-label={raidLabel}
+                      onClick={() => {
+                        engine?.toggleRaid();
+                        forceRefresh();
+                      }}
+                    >
+                      <span aria-hidden="true">{isRaiding ? '⚔️' : '🏠'}</span>
+                      <span className="quickToggleTxt">{isRaiding ? 'ออกรบ' : 'พักฟื้น'}</span>
+                    </button>
+                  );
+                })()}
+                <button
+                  type="button"
+                  id="camSwitch"
+                  className={`pan isQuickToggle${hud.camMode === 'orbit' ? ' isOrbit' : ''}`}
+                  title="แตะเพื่อสลับโหมดลากหน้าจอ ย้าย / หมุน"
+                  aria-label={hud.camMode === 'pan' ? 'โหมดกล้อง: เลื่อนจอ (แตะเพื่อสลับเป็นหมุนจอ)' : 'โหมดกล้อง: หมุนจอ (แตะเพื่อสลับเป็นเลื่อนจอ)'}
+                  onClick={() => engine?.toggleCamMode()}
+                >
+                  <span aria-hidden="true">{hud.camMode === 'pan' ? '✋' : '🔄'}</span>
+                  <span className="quickToggleTxt">{hud.camMode === 'pan' ? 'เลื่อน' : 'หมุน'}</span>
+                </button>
+              </div>
             </div>
           </div>
 
