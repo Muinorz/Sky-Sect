@@ -23,7 +23,11 @@ import {
   WORKER_SPECIALTIES,
   zoneUnlockLv,
 } from './constants';
-import { restoreMaterialsAfterContextLoss, setMaxAnisotropy } from './materials';
+import {
+  disposeNonSharedSubtree,
+  restoreMaterialsAfterContextLoss,
+  setMaxAnisotropy,
+} from './materials';
 import { getDiscipleAttackSpeed, getWeaponCombatProfile } from './gear';
 import { FxSystem } from './models/fx';
 import { SectSystem } from './sect';
@@ -55,6 +59,7 @@ import type {
 } from '../types/game';
 
 export type SectLabelMode = 'clean' | 'off' | 'full';
+export type GraphicsQualityMode = 'auto' | 'high' | 'balanced' | 'low';
 export type ResourceAdjustKey =
   | 'gems'
   | 'wood'
@@ -144,6 +149,8 @@ export interface HudSnapshot {
   dailyDoneCount: number;
   dailyTotalCount: number;
   labelMode: SectLabelMode;
+  qualityMode: GraphicsQualityMode;
+  perfTier: 0 | 1 | 2;
   camMode: 'pan' | 'orbit';
   viewIsl: 0 | 1 | 2;
   zoneIdx: number;
@@ -344,14 +351,12 @@ function detectSoftwareGl(): boolean {
     const gl = c.getContext('webgl2') || c.getContext('webgl');
     if (!gl) return true;
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-    if (dbg) {
-      const r = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '');
-      return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(r);
-    }
+    const r = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : String(gl.getParameter(gl.RENDERER) || '');
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(r);
   } catch {
     return true;
   }
-  return false;
 }
 
 export class SkySectEngine {
@@ -385,6 +390,7 @@ export class SkySectEngine {
   private static readonly INITIAL_SECT_ELEVATION = 0.58;
 
   public labelMode: SectLabelMode = 'clean';
+  public qualityMode: GraphicsQualityMode = 'auto';
   public camMode: 'pan' | 'orbit' = 'orbit';
 
   // Camera state: expanded close zoom [0.12 .. 1.75] + smooth pan
@@ -406,6 +412,9 @@ export class SkySectEngine {
   private ultCamPulse = 0;
 
   private isSwGl: boolean;
+  private perfTier: 0 | 1 | 2 = 0;
+  private emaFrameMs = 16.6;
+  private slowFrameAccumSec = 0;
   private rafId = 0;
   private swTimeoutId: number | null = null;
   private secTimer = 0;
@@ -437,15 +446,15 @@ export class SkySectEngine {
   private atmWonMix = 0;
   private atmFlameMix = 0;
   private _colTmp = new THREE.Color();
-  private _colFogDark = new THREE.Color(0xb8cad3);
-  private _colFogFlame = new THREE.Color(0xc4b4b2);
-  private _colFogDawn = new THREE.Color(0xd4ded8);
-  private _colHemiSkyDark = new THREE.Color(0xd2e9fc);
-  private _colHemiSkyFlame = new THREE.Color(0xd8d6df);
-  private _colHemiSkyDawn = new THREE.Color(0xdef0ff);
-  private _colHemiGndDark = new THREE.Color(0x4b5a6d);
-  private _colHemiGndFlame = new THREE.Color(0x5e4a56);
-  private _colHemiGndDawn = new THREE.Color(0x768ca0);
+  private _colFogDark = new THREE.Color(0xb4c9d6);
+  private _colFogFlame = new THREE.Color(0xc5b2b0);
+  private _colFogDawn = new THREE.Color(0xd7e2dc);
+  private _colHemiSkyDark = new THREE.Color(0xd5ecff);
+  private _colHemiSkyFlame = new THREE.Color(0xdcd6e0);
+  private _colHemiSkyDawn = new THREE.Color(0xe4f3ff);
+  private _colHemiGndDark = new THREE.Color(0x4b5c70);
+  private _colHemiGndFlame = new THREE.Color(0x5e4954);
+  private _colHemiGndDawn = new THREE.Color(0x7890a4);
   private popRoot!: HTMLDivElement;
 
   // Reusable projection vector for floating pops / tap rescue / overhead labels & picking
@@ -632,13 +641,28 @@ export class SkySectEngine {
       if (savedCam === 'pan' || savedCam === 'orbit') {
         this.camMode = savedCam;
       }
+      const savedGfx = localStorage.getItem('skyisl_gfx');
+      if (
+        savedGfx === 'auto' ||
+        savedGfx === 'high' ||
+        savedGfx === 'balanced' ||
+        savedGfx === 'low'
+      ) {
+        this.qualityMode = savedGfx;
+      }
     } catch {
       // ignore
+    }
+    if (this.qualityMode === 'balanced') {
+      this.perfTier = 1;
+    } else if (this.qualityMode === 'low') {
+      this.perfTier = 2;
     }
     this.seed = seed;
 
     // Renderer setup for crisp PBR clarity (with low-feature fallback)
     this.renderer = this.createRenderer();
+    restoreMaterialsAfterContextLoss();
     this.container.appendChild(this.renderer.domElement);
 
     this.labelRoot = document.createElement('div');
@@ -740,34 +764,34 @@ export class SkySectEngine {
     // Scene & Painted Story Sky Backdrop (Celestial Sky above Dark Mist Abyss) + Environment IBL
     this.scene = new THREE.Scene();
     this.skyCanvas = document.createElement('canvas');
-    this.skyCanvas.width = 4;
+    this.skyCanvas.width = 256;
     this.skyCanvas.height = 512;
     this.skyCtx = this.skyCanvas.getContext('2d')!;
     this.skyTex = new THREE.CanvasTexture(this.skyCanvas);
     this.skyTex.colorSpace = THREE.SRGBColorSpace;
     this.paintSkyGradient(0, 0);
     this.scene.background = this.skyTex;
-    this.fogExp = new THREE.FogExp2(0xb8cad3, 0.0085);
+    this.fogExp = new THREE.FogExp2(0xb4c9d6, 0.0076);
     this.scene.fog = this.fogExp;
 
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     try {
       this.envRT = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
       this.scene.environment = this.envRT.texture;
-      this.scene.environmentIntensity = 0.68;
+      this.scene.environmentIntensity = 0.78;
     } catch {
       this.envRT = null;
       this.scene.environment = null;
     }
 
     // Warm golden sunlight vs cool celestial sky & Dark Mist abyss fill
-    this.hemiLight = new THREE.HemisphereLight(0xd8ecff, 0x4c5b6e, 0.72);
+    this.hemiLight = new THREE.HemisphereLight(0xd5ecff, 0x4b5c70, 0.78);
     this.scene.add(this.hemiLight);
 
-    this.dirLight = new THREE.DirectionalLight(0xffe8c4, 1.34);
+    this.dirLight = new THREE.DirectionalLight(0xffebd1, 1.42);
     this.dirLight.position.set(10, 16, 8);
-    this.dirLight.castShadow = !this.isSwGl;
-    this.dirLight.shadow.mapSize.set(2048, 2048);
+    this.dirLight.castShadow = this.getShadowsEnabled();
+    this.dirLight.shadow.mapSize.set(1024, 1024);
     this.dirLight.shadow.camera.near = 1;
     this.dirLight.shadow.camera.far = 65;
     this.dirLight.shadow.bias = -0.0005;
@@ -775,7 +799,7 @@ export class SkySectEngine {
     this.scene.add(this.dirLight);
     this.scene.add(this.dirLight.target);
 
-    const rim = new THREE.DirectionalLight(0xa4d4ff, 0.46);
+    const rim = new THREE.DirectionalLight(0x8cc8ff, 0.56);
     rim.position.set(-10, 8, -10);
     this.scene.add(rim);
 
@@ -881,6 +905,13 @@ export class SkySectEngine {
     ];
 
     this.fit(true);
+    if (!this.isSwGl) {
+      try {
+        this.renderer.compile(this.scene, this.cam);
+      } catch {
+        // ignore shader pre-warm failure
+      }
+    }
     this.setupControls();
     this.secTimer = window.setInterval(() => this.sect.tick(), 1000);
     this.startLoop();
@@ -901,7 +932,7 @@ export class SkySectEngine {
     const closeBias = this.uz < 0.45 ? Math.max(0.55, this.uz / 0.45) : 1;
     const pulseScale = this.ultCamPulse > 0.001 ? 1 - 0.045 * this.ultCamPulse : 1;
     const hw = baseScale * this.uz * pulseScale * (1 / Math.max(0.65, 1 + (this.world.zoom - 1) * (1 - closeBias)));
-    const nextDpr = this.isSwGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    const nextDpr = this.getTargetDpr();
     const dprChanged = Math.abs(this.renderer.getPixelRatio() - nextDpr) > 0.01;
     if (dprChanged) {
       this.renderer.setPixelRatio(nextDpr);
@@ -913,6 +944,12 @@ export class SkySectEngine {
       if (this.composer) {
         this.composer.setPixelRatio(nextDpr);
         this.composer.setSize(w, h);
+        if (this.bloomPass) {
+          this.bloomPass.resolution.set(
+            Math.max(2, Math.floor(w * 0.5)),
+            Math.max(2, Math.floor(h * 0.5))
+          );
+        }
       }
       const r = this.renderer.domElement.getBoundingClientRect();
       this.canvasRect.left = r.left;
@@ -938,7 +975,7 @@ export class SkySectEngine {
 
   private updateDirLightShadowPosition(): void {
     if (!this.dirLight.castShadow) return;
-    const texel = (2 * this.shadowR) / 2048;
+    const texel = (2 * this.shadowR) / 1024;
     const sx = Math.round(this.camBase.x / texel) * texel;
     const sz = Math.round(this.camBase.z / texel) * texel;
     this.dirLight.target.position.set(sx, 0, sz);
@@ -965,22 +1002,77 @@ export class SkySectEngine {
     }
   }
 
+  private getTargetDpr(): number {
+    if (this.isSwGl || this.qualityMode === 'low' || (this.qualityMode === 'auto' && this.perfTier >= 2)) {
+      return 1;
+    }
+    const maxDpr =
+      this.qualityMode === 'balanced' || (this.qualityMode === 'auto' && this.perfTier === 1)
+        ? 1.25
+        : 1.5;
+    return Math.min(window.devicePixelRatio || 1, maxDpr);
+  }
+
+  private getShadowsEnabled(): boolean {
+    return !this.isSwGl && this.qualityMode !== 'low';
+  }
+
+  private shouldUseBloom(): boolean {
+    if (this.isSwGl || this.disposed) return false;
+    if (this.qualityMode === 'high') return true;
+    if (this.qualityMode === 'auto') return this.perfTier === 0;
+    return false;
+  }
+
+  private applyQualitySettings(resetAutoTier = true): void {
+    if (this.qualityMode === 'high') {
+      this.perfTier = 0;
+    } else if (this.qualityMode === 'balanced') {
+      this.perfTier = 1;
+    } else if (this.qualityMode === 'low') {
+      this.perfTier = 2;
+    } else if (resetAutoTier) {
+      this.perfTier = 0;
+    }
+    this.emaFrameMs = 16.6;
+    this.slowFrameAccumSec = 0;
+
+    const castShadows = this.getShadowsEnabled();
+    this.dirLight.castShadow = castShadows;
+    this.renderer.shadowMap.enabled = castShadows;
+    this.renderer.shadowMap.autoUpdate = castShadows;
+    if (castShadows) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+
+    if (this.shouldUseBloom()) {
+      if (!this.composer) this.setupComposer();
+    } else {
+      this.disposeComposer();
+    }
+    this.fit(true);
+  }
+
   private setupComposer(): void {
     this.disposeComposer();
-    if (this.isSwGl || this.disposed) return;
+    if (!this.shouldUseBloom()) return;
     const w = Math.max(2, this.container.clientWidth || window.innerWidth || 800);
     const h = Math.max(2, this.container.clientHeight || window.innerHeight || 600);
     try {
-      const isWebGL2 = this.renderer.capabilities.isWebGL2;
       const rt = new THREE.WebGLRenderTarget(w, h, {
         type: THREE.HalfFloatType,
-        samples: isWebGL2 ? 2 : 0,
+        samples: 0,
       });
       const composer = new EffectComposer(this.renderer, rt);
       composer.setPixelRatio(this.renderer.getPixelRatio());
       composer.setSize(w, h);
       const renderPass = new RenderPass(this.scene, this.cam);
-      const bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.19, 0.28, 0.94);
+      const bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(Math.max(2, Math.floor(w * 0.5)), Math.max(2, Math.floor(h * 0.5))),
+        0.24,
+        0.36,
+        0.9
+      );
       const outputPass = new OutputPass();
       composer.addPass(renderPass);
       composer.addPass(bloomPass);
@@ -1173,12 +1265,14 @@ export class SkySectEngine {
     } catch {
       renderer = new THREE.WebGLRenderer({ antialias: false });
     }
-    const dpr = this.isSwGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = this.getTargetDpr();
     renderer.setPixelRatio(dpr);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
-    renderer.shadowMap.enabled = !this.isSwGl;
+    renderer.toneMappingExposure = 1.12;
+    const castShadows = this.getShadowsEnabled();
+    renderer.shadowMap.enabled = castShadows;
+    renderer.shadowMap.autoUpdate = castShadows;
     if (!this.isSwGl) {
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     }
@@ -1212,7 +1306,7 @@ export class SkySectEngine {
     try {
       this.envRT = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
       this.scene.environment = this.envRT.texture;
-      this.scene.environmentIntensity = 0.68;
+      this.scene.environmentIntensity = 0.78;
     } catch {
       this.envRT = null;
       this.scene.environment = null;
@@ -2100,6 +2194,7 @@ export class SkySectEngine {
   }
 
   public resumeFromModal(): void {
+    if (!this.run) return;
     this.pz = false;
     this.emitHud();
   }
@@ -2134,6 +2229,7 @@ export class SkySectEngine {
   }
 
   public startNewGame(): void {
+    this.followedActor = null;
     this.audio.unlock();
     this.audio.startMusic();
     this.ld = null;
@@ -2142,7 +2238,7 @@ export class SkySectEngine {
     this.qi = 0;
     this.won = 0;
     this.unreadStoryKeys.clear();
-    this.fx.clear();
+    this.clearZoneOverlays();
     this.sect.resetForNewGame();
     this.main = Math.floor(Math.random() * 1_000_000);
     this.run = true;
@@ -2151,6 +2247,13 @@ export class SkySectEngine {
     this.resetCameraToSect(true);
     this.world.ensureCamp();
     this.triggerStory(0);
+    if (!this.isSwGl) {
+      try {
+        this.renderer.compile(this.scene, this.cam);
+      } catch {
+        // ignore shader pre-warm failure
+      }
+    }
     this.emitHud();
   }
 
@@ -2263,10 +2366,17 @@ export class SkySectEngine {
         this.sect.st.sd.unshift(0);
       }
       this.unreadStoryKeys.clear();
-      this.fx.clear();
+      this.clearZoneOverlays();
       this.run = true;
       this.pz = false;
       this.resetCameraToSect(true);
+      if (!this.isSwGl) {
+        try {
+          this.renderer.compile(this.scene, this.cam);
+        } catch {
+          // ignore shader pre-warm failure
+        }
+      }
       this.emitHud();
       this.toast('📂 โหลดเกมที่บันทึกไว้แล้ว');
     } catch {
@@ -2397,6 +2507,25 @@ export class SkySectEngine {
     } catch {
       // ignore
     }
+    this.emitHud();
+  }
+
+  public setQualityMode(mode: GraphicsQualityMode): void {
+    if (this.qualityMode === mode) {
+      if (mode === 'auto' && this.perfTier > 0) {
+        this.applyQualitySettings(true);
+        this.emitHud();
+      }
+      return;
+    }
+    this.qualityMode = mode;
+    try {
+      localStorage.setItem('skyisl_gfx', mode);
+    } catch {
+      // ignore
+    }
+    this.applyQualitySettings(true);
+    this.audio.sfx('ui');
     this.emitHud();
   }
 
@@ -3111,21 +3240,87 @@ export class SkySectEngine {
   }
 
   /* ===== Main Loop ===== */
+  private scheduleSoftwareAfterDraw(): void {
+    if (this.disposed) return;
+    if (this.swTimeoutId !== null) {
+      window.clearTimeout(this.swTimeoutId);
+      this.swTimeoutId = null;
+    }
+    const gl = this.renderer.getContext() as WebGL2RenderingContext | WebGLRenderingContext;
+    const gl2 = gl as WebGL2RenderingContext;
+    if (typeof gl2.fenceSync === 'function') {
+      const sync = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl2.flush();
+      const poll = () => {
+        if (this.disposed) {
+          if (sync) gl2.deleteSync(sync);
+          return;
+        }
+        const status = sync ? gl2.getSyncParameter(sync, gl2.SYNC_STATUS) : gl2.SIGNALED;
+        if (sync && status === gl2.UNSIGNALED) {
+          this.swTimeoutId = window.setTimeout(poll, 5);
+        } else {
+          if (sync) gl2.deleteSync(sync);
+          this.swTimeoutId = window.setTimeout(() => {
+            this.swTimeoutId = null;
+            if (!this.disposed && !this.rafId) {
+              this.rafId = requestAnimationFrame(this.loopStep);
+            }
+          }, 80);
+        }
+      };
+      this.swTimeoutId = window.setTimeout(poll, 5);
+      return;
+    }
+    this.swTimeoutId = window.setTimeout(() => {
+      this.swTimeoutId = null;
+      if (!this.disposed && !this.rafId) {
+        this.rafId = requestAnimationFrame(this.loopStep);
+      }
+    }, 80);
+  }
+
   private loopStep = (ts: number): void => {
     if (this.disposed) return;
     this.rafId = 0;
     this.lastFrameTimeMs = performance.now();
-    const raw = this.lastTs ? Math.max(0, Math.min((ts - this.lastTs) / 1000, 0.05)) : 0;
+    const frameDeltaMs = this.lastTs ? ts - this.lastTs : 16.6;
+    const raw = this.lastTs ? Math.max(0, Math.min(frameDeltaMs / 1000, 0.05)) : 0;
     this.lastTs = ts;
+
+    if (
+      !this.isSwGl &&
+      this.qualityMode === 'auto' &&
+      !document.hidden &&
+      frameDeltaMs > 0 &&
+      frameDeltaMs < 140 &&
+      this.perfTier < 2
+    ) {
+      this.emaFrameMs += (frameDeltaMs - this.emaFrameMs) * 0.08;
+      if (this.emaFrameMs > 29) {
+        this.slowFrameAccumSec += frameDeltaMs / 1000;
+        if (this.slowFrameAccumSec >= 1.8) {
+          this.slowFrameAccumSec = 0;
+          this.emaFrameMs = 18;
+          if (this.perfTier === 0) {
+            this.perfTier = 1;
+            this.disposeComposer();
+            this.fit(true);
+            this.emitHud();
+          } else if (this.perfTier === 1) {
+            this.perfTier = 2;
+            this.fit(true);
+            this.emitHud();
+          }
+        }
+      } else {
+        this.slowFrameAccumSec = Math.max(0, this.slowFrameAccumSec - (frameDeltaMs / 1000) * 0.5);
+      }
+    }
+
     this.tickFrame(raw);
     if (this.isSwGl) {
-      if (this.swTimeoutId !== null) window.clearTimeout(this.swTimeoutId);
-      this.swTimeoutId = window.setTimeout(() => {
-        this.swTimeoutId = null;
-        if (!this.disposed && !this.rafId) {
-          this.rafId = requestAnimationFrame(this.loopStep);
-        }
-      }, 16);
+      this.scheduleSoftwareAfterDraw();
     } else if (!this.disposed) {
       this.rafId = requestAnimationFrame(this.loopStep);
     }
@@ -3173,13 +3368,26 @@ export class SkySectEngine {
     };
 
     const g = this.skyCtx.createLinearGradient(0, 0, 0, 512);
-    g.addColorStop(0.0, mixStop([120, 153, 176], [111, 135, 158], [126, 166, 191]));
-    g.addColorStop(0.34, mixStop([163, 188, 201], [157, 170, 184], [184, 209, 220]));
-    g.addColorStop(0.56, mixStop([184, 202, 211], [196, 180, 178], [212, 222, 216]));
-    g.addColorStop(0.78, mixStop([77, 94, 115], [76, 65, 82], [155, 178, 191]));
-    g.addColorStop(1.0, mixStop([28, 37, 52], [30, 32, 46], [103, 130, 150]));
+    g.addColorStop(0.0, mixStop([98, 138, 168], [98, 122, 150], [108, 156, 188]));
+    g.addColorStop(0.28, mixStop([148, 182, 202], [148, 162, 180], [170, 204, 218]));
+    g.addColorStop(0.52, mixStop([192, 210, 218], [206, 182, 176], [220, 228, 218]));
+    g.addColorStop(0.64, mixStop([162, 182, 194], [176, 152, 152], [198, 212, 210]));
+    g.addColorStop(0.80, mixStop([72, 90, 112], [74, 62, 80], [148, 174, 188]));
+    g.addColorStop(1.0, mixStop([24, 34, 48], [28, 30, 44], [98, 126, 146]));
     this.skyCtx.fillStyle = g;
-    this.skyCtx.fillRect(0, 0, 4, 512);
+    this.skyCtx.fillRect(0, 0, 256, 512);
+
+    // Subtle soft atmospheric sun halo high in the sky
+    const halo = this.skyCtx.createRadialGradient(200, 128, 8, 200, 128, 150);
+    halo.addColorStop(
+      0,
+      `rgba(${Math.round(255)},${Math.round(244 - flameMix * 16)},${Math.round(218 - flameMix * 26)},${(0.26 + wonMix * 0.14).toFixed(2)})`
+    );
+    halo.addColorStop(0.45, `rgba(255,240,214,${(0.09 + wonMix * 0.06).toFixed(2)})`);
+    halo.addColorStop(1, 'rgba(255,240,214,0)');
+    this.skyCtx.fillStyle = halo;
+    this.skyCtx.fillRect(0, 0, 256, 512);
+
     this.skyTex.needsUpdate = true;
   }
 
@@ -5555,6 +5763,8 @@ export class SkySectEngine {
       dailyDoneCount,
       dailyTotalCount: dailyState.quests.length,
       labelMode: this.labelMode,
+      qualityMode: this.qualityMode,
+      perfTier: this.perfTier,
       camMode: this.camMode,
       viewIsl: this.sect.v,
       zoneIdx,
@@ -5609,18 +5819,7 @@ export class SkySectEngine {
     this.cleanupDomListeners();
     this.cleanupListeners();
     this.audio.stop();
-    this.scene.traverse((obj) => {
-      const m = obj as THREE.Mesh;
-      if (m.isMesh) {
-        m.geometry?.dispose();
-        const mats = Array.isArray(m.material) ? m.material : [m.material];
-        mats.forEach((mat) => {
-          const mb = mat as THREE.MeshBasicMaterial | undefined;
-          mb?.map?.dispose?.();
-          mat?.dispose?.();
-        });
-      }
-    });
+    disposeNonSharedSubtree(this.scene);
     this.disposeComposer();
     this.skyTex?.dispose();
     this.envRT?.dispose();

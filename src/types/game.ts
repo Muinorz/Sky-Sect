@@ -265,6 +265,7 @@ export interface AvatarRig {
   body?: THREE.Group;
   leg: THREE.Group[];
   arm: THREE.Group[];
+  forearm?: THREE.Group[];
   sw?: THREE.Group;
   cp?: THREE.Group;
   carryGrp?: THREE.Group;
@@ -476,7 +477,7 @@ export interface VillagerEntity {
   br?: any;
   pk?: any;
   zt?: { x: number; z: number } | null;
-  zp?: { a0: number; a1: number; ln: number; az0?: number; az1?: number; ay0?: number; ay1?: number; tw?: number; by?: number; sitL?: number; lz0?: number; lz1?: number } | null;
+  zp?: { a0: number; a1: number; ln: number; az0?: number; az1?: number; ay0?: number; ay1?: number; ea0?: number; ea1?: number; toolRoll?: number; tw?: number; by?: number; sitL?: number; lz0?: number; lz1?: number } | null;
   ceremonyStill?: boolean;
   ceremonyFloatY?: number;
   ceremonyFinish?: {

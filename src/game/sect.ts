@@ -141,6 +141,7 @@ import {
   isEnhanceAtMax,
 } from './enhance';
 import type { SfxKey, SfxOptions } from './audio';
+import { getTwoHandWeaponGripPoint, solveDiscipleLeftHandOnWeapon } from './armPose';
 import { computeTwoHandToolPose, evalHeavyTwoHandSwing, evalQinggongJump, getTwoHandToolRoll, lerp, pick, rnd, turn, WorldState } from './world';
 import type {
   AvatarRig,
@@ -633,6 +634,19 @@ export class SectSystem {
     hasLeftHand: false,
     hasChest: false,
     hasTurret: false,
+  };
+  private readonly _ikPoseTmp = {
+    a0: 0,
+    a1: 0,
+    az0: 0,
+    az1: 0,
+    ay0: 0,
+    ay1: 0,
+    ea0: 0,
+    ea1: 0,
+    wr: 0,
+    swy: 0,
+    swz: 0,
   };
 
   constructor(scene: THREE.Scene, world: WorldState, savedSx: SectState | null, mainGender: number, cb: SectCallbacks) {
@@ -1897,7 +1911,7 @@ export class SectSystem {
       }
     }
 
-    if (!activeFinishV || !showSect) {
+    if (!activeFinishV || !showSect || activeFinishV.ceremonyFinish!.t >= 1.6) {
       if (this.ceremonyFinishFx) this.ceremonyFinishFx.visible = false;
       return;
     }
@@ -2272,7 +2286,7 @@ export class SectSystem {
 
     // Update lightweight Bagua rune seals + slender spirit blades (zero spheres/orbs, zero allocations)
     const fxG = this.ensureCeremonyFx();
-    fxG.visible = this.cb.getRun();
+    fxG.visible = this.cb.getRun() && this.v !== 1;
     fxG.position.set(discPos.x, 0, discPos.z);
 
     const ud = fxG.userData as {
@@ -5514,20 +5528,31 @@ export class SectSystem {
     return 0.45;
   }
 
-  private guardPose(animGroup: WeaponAnimGroup, br: number, o: any, ln = -1): void {
+  private guardPose(
+    animGroup: WeaponAnimGroup,
+    br: number,
+    o: any,
+    ln = -1,
+    weaponStyle?: string,
+    shoulderX = 0.26
+  ): void {
     o.ay0 = 0;
     o.ay1 = 0;
     o.swy = 0;
     o.swz = 0;
+    o.ea0 = 0;
+    o.ea1 = 0;
     if (animGroup === 'shield') {
-      // สายกายา (ln=1) Guardian Shield vanguard brace stance
+      // สายกายา (ln=1) Guardian Shield vanguard brace stance with flexed elbows
       o.lx = -0.38;
       o.rx = 0.38;
-      o.a0 = -0.86 + br * 0.04;
-      o.a1 = -1.28 + br * 0.03;
+      o.a0 = -0.34 + br * 0.04;
+      o.ea0 = -0.54;
+      o.a1 = -0.72 + br * 0.03;
+      o.ea1 = -0.58;
       o.az0 = -0.22;
-      o.az1 = -0.26;
-      o.ay0 = 0.16;
+      o.az1 = -0.24;
+      o.ay0 = 0.18;
       o.ay1 = 0.22;
       o.wr = 1.38;
       o.swy = 0.24;
@@ -5536,66 +5561,60 @@ export class SectSystem {
       o.ln = 0.16;
       o.y = -0.065 + br * 0.012;
     } else if (animGroup === 'launcher') {
-      // สายช่าง (ln=5) Antique Steam/Cannon Launcher: wide hip-braced artillery aim
+      // สายช่าง (ln=5) Antique Steam/Cannon Launcher: wide hip-braced 2-hand artillery aim
       o.lx = -0.38;
       o.rx = 0.38;
-      o.a0 = -1.26 + br * 0.025;
-      o.a1 = -1.46 + br * 0.025;
-      o.az0 = 0.38;
-      o.az1 = 0.08;
-      o.ay0 = -0.32;
-      o.wr = 1.46;
+      o.a1 = -0.46 + br * 0.025;
+      o.ea1 = -1.0;
+      o.az1 = 0.22;
+      o.ay1 = -0.24;
+      o.wr = 1.48;
+      o.swy = 0.26;
       o.tw = -0.26;
       o.ln = 0.14;
       o.y = -0.055 + br * 0.012;
+      const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.18, 0.26];
+      solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2], -0.78, -0.58, -0.25);
     } else if (animGroup === 'bot') {
-      // สายช่าง (ln=5) Antique Wind-Up Robot: upright brass dock held ready, left hand tuning dial
+      // สายช่าง (ln=5) Antique Wind-Up Robot: upright brass dock held ready, left elbow tuning dial
       o.lx = -0.3;
       o.rx = 0.32;
-      o.a0 = -1.04 - br * 0.03;
-      o.a1 = -1.32 + br * 0.03;
+      o.a0 = -0.52 - br * 0.03;
+      o.ea0 = -0.54;
+      o.a1 = -0.54 + br * 0.03;
+      o.ea1 = -0.78;
       o.az0 = 0.34;
-      o.az1 = 0.12;
+      o.az1 = 0.14;
       o.ay0 = -0.24;
       o.wr = 1.32;
       o.tw = -0.18;
       o.ln = 0.08;
       o.y = -0.03 + br * 0.016;
     } else if (animGroup === 'hammer') {
-      if (ln === 1) {
-        // สายกายา (ln=1) wielding heavy hammer/axe/halberd: deep armored frontline brace
-        o.lx = -0.38;
-        o.rx = 0.38;
-        o.a0 = -0.94 + br * 0.04;
-        o.a1 = -1.04 + br * 0.04;
-        o.az0 = -0.26;
-        o.az1 = 0.2;
-        o.wr = 1.36;
-        o.tw = -0.28;
-        o.ln = 0.18;
-        o.y = -0.06 + br * 0.014;
-      } else {
-        // Legacy hammer stance
-        o.lx = -0.34;
-        o.rx = 0.35;
-        o.a0 = -0.76 + br * 0.03;
-        o.a1 = -0.84 + br * 0.03;
-        o.az0 = 0.24;
-        o.az1 = -0.14;
-        o.ay0 = -0.2;
-        o.wr = 1.54;
-        o.swz = 0.18;
-        o.tw = -0.14;
-        o.ln = 0.1;
-        o.y = -0.035 + br * 0.013;
-      }
+      // Heavy 2-hand warhammer / battle-axe / sky halberd brace
+      o.lx = ln === 1 ? -0.38 : -0.34;
+      o.rx = ln === 1 ? 0.38 : 0.35;
+      o.a1 = -0.4 + br * 0.03;
+      o.ea1 = -0.78;
+      o.ay1 = -0.3;
+      o.az1 = 0.24;
+      o.wr = 1.18;
+      o.swy = 0.34;
+      o.swz = 0.46;
+      o.tw = ln === 1 ? -0.24 : -0.18;
+      o.ln = ln === 1 ? 0.16 : 0.12;
+      o.y = (ln === 1 ? -0.055 : -0.04) + br * 0.013;
+      const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.17, 0];
+      solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2], -0.88, -0.44, -0.3);
     } else if (animGroup === 'gauntlet') {
       if (ln === 4) {
         // สายค่ายกล (ln=4) Nano/Chakram: crouched rapid-fire tactical aim
         o.lx = -0.36;
         o.rx = 0.36;
-        o.a0 = -1.16 - br * 0.03;
-        o.a1 = -1.42 + br * 0.03;
+        o.a0 = -0.48 - br * 0.03;
+        o.ea0 = -0.68;
+        o.a1 = -0.7 + br * 0.03;
+        o.ea1 = -0.72;
         o.az0 = 0.28;
         o.az1 = 0.16;
         o.wr = 0.04;
@@ -5603,11 +5622,13 @@ export class SectSystem {
         o.ln = 0.2;
         o.y = -0.07 + br * 0.01;
       } else {
-        // สายกายา (ln=1) Repulsor Gauntlet: broad-chested brawler boxer guard
+        // สายกายา (ln=1) Repulsor Gauntlet: broad-chested brawler boxer guard with coiled elbows
         o.lx = -0.32;
         o.rx = 0.32;
-        o.a0 = -1.08 - br * 0.04;
-        o.a1 = -1.24 + br * 0.04;
+        o.a0 = -0.2 - br * 0.04;
+        o.ea0 = -0.88;
+        o.a1 = -0.32 + br * 0.04;
+        o.ea1 = -0.92;
         o.az0 = -0.22;
         o.az1 = 0.24;
         o.wr = 0.12;
@@ -5620,8 +5641,10 @@ export class SectSystem {
         // สายค่ายกล (ln=4) Compass / Bagua disk: strategist crouched formation stance
         o.lx = -0.34;
         o.rx = 0.36;
-        o.a0 = -1.02 + br * 0.03;
-        o.a1 = -1.26 + br * 0.03;
+        o.a0 = -0.44 + br * 0.03;
+        o.ea0 = -0.58;
+        o.a1 = -0.72 + br * 0.03;
+        o.ea1 = -0.54;
         o.az0 = 0.32;
         o.az1 = 0.14;
         o.ay0 = -0.26;
@@ -5633,8 +5656,10 @@ export class SectSystem {
         // สายธาตุ (ln=2) Wand / Fan: hovering arcane duelist poise
         o.lx = -0.2;
         o.rx = 0.22;
-        o.a0 = -1.16 + br * 0.04;
-        o.a1 = -1.04 + br * 0.04;
+        o.a0 = -0.7 + br * 0.04;
+        o.ea0 = -0.46;
+        o.a1 = -0.62 + br * 0.04;
+        o.ea1 = -0.42;
         o.az0 = 0.28;
         o.az1 = 0.18;
         o.wr = 1.44;
@@ -5646,8 +5671,10 @@ export class SectSystem {
       // สายโอสถ (ln=3): Gentle apothecary posture — cradling vessel near heart, left palm serene
       o.lx = -0.18;
       o.rx = 0.2;
-      o.a0 = -0.78 - br * 0.04;
-      o.a1 = -0.64 + br * 0.04;
+      o.a0 = -0.24 - br * 0.04;
+      o.ea0 = -0.54;
+      o.a1 = -0.16 + br * 0.04;
+      o.ea1 = -0.48;
       o.az0 = 0.34;
       o.az1 = 0.24;
       o.ay0 = -0.38;
@@ -5658,51 +5685,109 @@ export class SectSystem {
       o.ln = 0.04;
       o.y = -0.01 + br * 0.016;
     } else if (animGroup === 'staff') {
-      // สายธาตุ (ln=2): Mystical levitating archmage stance, off-hand channeling mudra
-      o.lx = -0.22;
-      o.rx = 0.24;
-      o.a0 = -1.18 - br * 0.04;
-      o.a1 = -0.92 + br * 0.04;
-      o.az0 = 0.32;
-      o.az1 = 0.24;
-      o.ay0 = 0.22;
-      o.wr = 0.78;
-      o.tw = -0.14;
-      o.ln = -0.04;
-      o.y = 0.035 + br * 0.022;
+      if (weaponStyle === 'staff_lotus' || weaponStyle === 'trident_abyss') {
+        // Heroic two-handed polearm / lotus staff diagonal brace across chest
+        o.lx = -0.24;
+        o.rx = 0.26;
+        o.a1 = -0.42 + br * 0.03;
+        o.ea1 = -0.76;
+        o.ay1 = -0.28;
+        o.az1 = 0.24;
+        o.wr = 1.14;
+        o.swy = 0.34;
+        o.swz = 0.44;
+        o.tw = -0.16;
+        o.ln = -0.02;
+        o.y = 0.03 + br * 0.022;
+        solveDiscipleLeftHandOnWeapon(o, shoulderX, 0, 0.24, 0, -0.88, -0.44, -0.3);
+      } else {
+        // สายธาตุ (ln=2): Mystical levitating archmage stance, off-hand channeling mudra
+        o.lx = -0.22;
+        o.rx = 0.24;
+        o.a0 = -0.7 - br * 0.04;
+        o.ea0 = -0.48;
+        o.a1 = -0.56 + br * 0.04;
+        o.ea1 = -0.36;
+        o.az0 = 0.32;
+        o.az1 = 0.24;
+        o.ay0 = 0.22;
+        o.wr = 0.78;
+        o.tw = -0.14;
+        o.ln = -0.04;
+        o.y = 0.035 + br * 0.022;
+      }
     } else if (animGroup === 'bow') {
-      // สายค่ายกล (ln=4): Low crouched Spirit Bow sniper aim
-      o.lx = -0.36;
-      o.rx = 0.38;
-      o.a0 = -1.38 + br * 0.02;
-      o.a1 = -1.52 + br * 0.02;
-      o.az0 = 0.5;
-      o.az1 = 0.12;
-      o.ay0 = -0.36;
-      o.ay1 = 0.14;
-      o.wr = 1.52;
-      o.tw = -0.38;
-      o.ln = 0.2;
-      o.y = -0.075 + br * 0.01;
+      if (weaponStyle === 'crossbow_dragon') {
+        // Two-handed dragon repeating crossbow stock brace
+        o.lx = -0.36;
+        o.rx = 0.38;
+        o.a1 = -0.52 + br * 0.02;
+        o.ea1 = -0.96;
+        o.az1 = 0.22;
+        o.ay1 = -0.28;
+        o.wr = 1.52;
+        o.swy = 0.24;
+        o.tw = -0.32;
+        o.ln = 0.18;
+        o.y = -0.065 + br * 0.01;
+        solveDiscipleLeftHandOnWeapon(o, shoulderX, 0, 0.21, 0.25, -0.75, -0.62, -0.24);
+      } else {
+        // สายค่ายกล (ln=4): Low crouched Spirit Bow sniper draw (left hand pinches glowing bowstring)
+        o.lx = -0.36;
+        o.rx = 0.38;
+        o.a1 = -1.38 + br * 0.02;
+        o.ea1 = -0.2;
+        o.az1 = 0.14;
+        o.ay1 = 0.08;
+        o.wr = 1.54;
+        o.swy = 0.08;
+        o.swz = -0.06;
+        o.tw = -0.38;
+        o.ln = 0.2;
+        o.y = -0.075 + br * 0.01;
+        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.32, -0.02];
+        solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2], -0.96, -0.14, -0.3);
+      }
     } else if (ln === 0) {
-      // สายกระบี่ (ln=0): Sleek sideways Xianxia crane sword-seal stance (left sword-fingers swept back)
-      o.lx = -0.32;
-      o.rx = 0.34;
-      o.a0 = -0.32 + br * 0.03;
-      o.a1 = -1.04 + br * 0.04;
-      o.az0 = -0.46;
-      o.az1 = 0.2;
-      o.ay0 = -0.25;
-      o.wr = 1.72;
-      o.tw = -0.34;
-      o.ln = 0.2;
-      o.y = -0.055 + br * 0.014;
+      if (weaponStyle === 'greatsword_dragon') {
+        // Heroic two-handed dragon greatsword diagonal guard
+        o.lx = -0.34;
+        o.rx = 0.36;
+        o.a1 = -0.36 + br * 0.03;
+        o.ea1 = -0.84;
+        o.az1 = 0.22;
+        o.ay1 = -0.34;
+        o.wr = 1.12;
+        o.swy = 0.36;
+        o.swz = 0.56;
+        o.tw = -0.28;
+        o.ln = 0.18;
+        o.y = -0.055 + br * 0.014;
+        solveDiscipleLeftHandOnWeapon(o, shoulderX, 0, -0.115, 0, -0.88, -0.44, -0.32);
+      } else {
+        // สายกระบี่ (ln=0): Sleek sideways Xianxia crane sword-seal stance (relaxed elbows)
+        o.lx = -0.32;
+        o.rx = 0.34;
+        o.a0 = -0.04 + br * 0.03;
+        o.ea0 = -0.28;
+        o.a1 = -0.62 + br * 0.04;
+        o.ea1 = -0.42;
+        o.az0 = -0.46;
+        o.az1 = 0.2;
+        o.ay0 = -0.25;
+        o.wr = 1.72;
+        o.tw = -0.34;
+        o.ln = 0.2;
+        o.y = -0.055 + br * 0.014;
+      }
     } else {
-      // ศิษย์ฝึกหัด (ln=-1): Upright stiff beginner guard
+      // ศิษย์ฝึกหัด (ln=-1): Upright beginner guard with natural elbow flex
       o.lx = -0.2;
       o.rx = 0.22;
-      o.a0 = -0.82 + br * 0.03;
-      o.a1 = -0.86 + br * 0.03;
+      o.a0 = -0.4 + br * 0.03;
+      o.ea0 = -0.42;
+      o.a1 = -0.42 + br * 0.03;
+      o.ea1 = -0.44;
       o.az0 = 0.14;
       o.az1 = 0.14;
       o.wr = 1.48;
@@ -5734,7 +5819,9 @@ export class SectSystem {
     time: number,
     o: any,
     ln = -1,
-    deflectT = 0
+    deflectT = 0,
+    weaponStyle?: string,
+    shoulderX = 0.26
   ): void {
     const ss = (t: number) => {
       const c = Math.max(0, Math.min(1, t));
@@ -5746,20 +5833,24 @@ export class SectSystem {
 
     o.ay0 = o.ay0 ?? 0;
     o.ay1 = o.ay1 ?? 0;
+    o.ea0 = o.ea0 ?? 0;
+    o.ea1 = o.ea1 ?? 0;
     o.swy = o.swy ?? 0;
     o.swz = o.swz ?? 0;
 
     if (animGroup === 'shield') {
-      // สายกายา / โล่: ท่าตั้งกำแพงโล่ปราการเหล็ก (ปักหลักต่ำ เอนตัวซ่อนหลังโล่ มือซ้ายประคองหลังโล่)
+      // สายกายา / โล่: ท่าตั้งกำแพงโล่ปราการเหล็ก (งอศอกรองรับแรงปะทะ มือซ้ายประคองหลังโล่)
       o.lx = lerp(o.lx, -0.46, enter);
       o.rx = lerp(o.rx, 0.48, enter);
       o.y = lerp(o.y, -0.105 + breathe * 0.35, enter) - df * 0.03;
       o.tw = lerp(o.tw, 0.42, enter) - df * 0.26;
       o.ln = lerp(o.ln, 0.14, enter) - df * 0.22;
-      o.a1 = lerp(o.a1, -1.48 + breathe * 0.8, enter) - df * 0.24;
-      o.az1 = lerp(o.az1, -0.62, enter) + df * 0.28;
+      o.a1 = lerp(o.a1, -0.88 + breathe * 0.8, enter) - df * 0.2;
+      o.ea1 = lerp(o.ea1, -0.6, enter);
+      o.az1 = lerp(o.az1, -0.58, enter) + df * 0.28;
       o.ay1 = lerp(o.ay1, 0.34, enter);
-      o.a0 = lerp(o.a0, -1.24 - breathe * 0.6, enter) - df * 0.16;
+      o.a0 = lerp(o.a0, -0.58 - breathe * 0.6, enter) - df * 0.14;
+      o.ea0 = lerp(o.ea0, -0.66, enter);
       o.az0 = lerp(o.az0, 0.42, enter);
       o.ay0 = lerp(o.ay0, 0.28, enter);
       o.wr = lerp(o.wr, 1.48, enter);
@@ -5769,14 +5860,44 @@ export class SectSystem {
     }
 
     if (animGroup === 'staff' || animGroup === 'wand' || animGroup === 'alchemy') {
-      // สายธาตุ / สายโอสถ: ท่ากางม่านปราณคุ้มกาย (ลอยทรงตัวนิ่ง ยกฝ่ามือประสานเขตอาคมด้านหน้า)
+      if (weaponStyle === 'staff_lotus' || weaponStyle === 'trident_abyss') {
+        const ik = this._ikPoseTmp;
+        ik.a1 = -0.62 + breathe * 0.5 - df * 0.16;
+        ik.ea1 = -0.84;
+        ik.ay1 = -0.34;
+        ik.az1 = 0.24 - df * 0.14;
+        ik.wr = 1.18;
+        ik.swy = 0.36;
+        ik.swz = 0.68 + df * 0.2;
+        solveDiscipleLeftHandOnWeapon(ik, shoulderX, 0, 0.24, 0, -0.88, -0.44, -0.3);
+        o.lx = lerp(o.lx, -0.34, enter);
+        o.rx = lerp(o.rx, 0.34, enter);
+        o.y = lerp(o.y, 0.01 + Math.sin(time * 4.6) * 0.016, enter) + df * 0.03;
+        o.tw = lerp(o.tw, -0.24, enter) + df * 0.28;
+        o.ln = lerp(o.ln, -0.06, enter) - df * 0.18;
+        o.a0 = lerp(o.a0, ik.a0, enter);
+        o.a1 = lerp(o.a1, ik.a1, enter);
+        o.az0 = lerp(o.az0, ik.az0, enter);
+        o.az1 = lerp(o.az1, ik.az1, enter);
+        o.ay0 = lerp(o.ay0, ik.ay0, enter);
+        o.ay1 = lerp(o.ay1, ik.ay1, enter);
+        o.ea0 = lerp(o.ea0, ik.ea0, enter);
+        o.ea1 = lerp(o.ea1, ik.ea1, enter);
+        o.wr = lerp(o.wr, ik.wr, enter);
+        o.swy = lerp(o.swy, ik.swy, enter);
+        o.swz = lerp(o.swz, ik.swz, enter);
+        return;
+      }
+      // สายธาตุ / สายโอสถ: ท่ากางม่านปราณคุ้มกาย (ลอยทรงตัวนิ่ง งอศอกยกฝ่ามือประสานเขตอาคม)
       o.lx = lerp(o.lx, -0.26, enter);
       o.rx = lerp(o.rx, 0.28, enter);
       o.y = lerp(o.y, 0.04 + Math.sin(time * 4.6) * 0.018, enter) + df * 0.04;
       o.tw = lerp(o.tw, -0.12, enter) + df * 0.22;
       o.ln = lerp(o.ln, -0.06, enter) - df * 0.18;
-      o.a0 = lerp(o.a0, -1.36 + breathe * 0.9, enter) - df * 0.22;
-      o.a1 = lerp(o.a1, -1.34 - breathe * 0.9, enter) - df * 0.22;
+      o.a0 = lerp(o.a0, -0.68 + breathe * 0.9, enter) - df * 0.18;
+      o.ea0 = lerp(o.ea0, -0.68, enter);
+      o.a1 = lerp(o.a1, -0.66 - breathe * 0.9, enter) - df * 0.18;
+      o.ea1 = lerp(o.ea1, -0.68, enter);
       o.az0 = lerp(o.az0, 0.42, enter) + df * 0.2;
       o.az1 = lerp(o.az1, -0.42, enter) - df * 0.2;
       o.ay0 = lerp(o.ay0, 0.36, enter);
@@ -5788,34 +5909,109 @@ export class SectSystem {
     }
 
     if (animGroup === 'bow' || animGroup === 'launcher' || animGroup === 'bot' || animGroup === 'gauntlet') {
-      // สายค่ายกล / สายช่าง / สนับมือ: ท่าย่อการ์ดปัดป้องว่องไว (ย่อเข่าต่ำ บิดไหล่บังจุดตาย)
+      if (weaponStyle === 'crossbow_dragon' || animGroup === 'launcher' || weaponStyle === 'bow_runic' || animGroup === 'bow') {
+        const ik = this._ikPoseTmp;
+        const isBow = animGroup === 'bow' && weaponStyle !== 'crossbow_dragon';
+        ik.a1 = (isBow ? -1.18 : -0.58) - breathe * 0.5 - df * 0.14;
+        ik.ea1 = isBow ? -0.24 : -0.94;
+        ik.ay1 = isBow ? 0.06 : -0.28;
+        ik.az1 = isBow ? 0.16 : 0.22;
+        ik.wr = isBow ? 1.54 : 1.48;
+        ik.swy = isBow ? 0.1 : 0.28;
+        ik.swz = isBow ? -0.08 : 0.22 + df * 0.2;
+        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? (isBow ? [0, 0.32, -0.02] : [0, 0.18, 0.26]);
+        solveDiscipleLeftHandOnWeapon(ik, shoulderX, grip[0], grip[1], grip[2], -0.82, -0.44, -0.28);
+        o.lx = lerp(o.lx, -0.44, enter);
+        o.rx = lerp(o.rx, 0.44, enter);
+        o.y = lerp(o.y, -0.105 + breathe * 0.3, enter) - df * 0.025;
+        o.tw = lerp(o.tw, -0.42, enter) + df * 0.34;
+        o.ln = lerp(o.ln, 0.08, enter) - df * 0.24;
+        o.a0 = lerp(o.a0, ik.a0, enter);
+        o.a1 = lerp(o.a1, ik.a1, enter);
+        o.az0 = lerp(o.az0, ik.az0, enter);
+        o.az1 = lerp(o.az1, ik.az1, enter);
+        o.ay0 = lerp(o.ay0, ik.ay0, enter);
+        o.ay1 = lerp(o.ay1, ik.ay1, enter);
+        o.ea0 = lerp(o.ea0, ik.ea0, enter);
+        o.ea1 = lerp(o.ea1, ik.ea1, enter);
+        o.wr = lerp(o.wr, ik.wr, enter);
+        o.swy = lerp(o.swy, ik.swy, enter);
+        o.swz = lerp(o.swz, ik.swz, enter);
+        return;
+      }
+      // สายช่าง(bot) / สนับมือ(gauntlet): ท่าย่อการ์ดยกศอกบังจุดตาย
       o.lx = lerp(o.lx, -0.44, enter);
       o.rx = lerp(o.rx, 0.44, enter);
       o.y = lerp(o.y, -0.105 + breathe * 0.3, enter) - df * 0.025;
       o.tw = lerp(o.tw, -0.52, enter) + df * 0.34;
       o.ln = lerp(o.ln, 0.08, enter) - df * 0.24;
-      o.a0 = lerp(o.a0, -1.46 + breathe * 0.7, enter) - df * 0.22;
-      o.az0 = lerp(o.az0, -0.46, enter) + df * 0.26;
+      o.a0 = lerp(o.a0, -0.62 + breathe * 0.7, enter) - df * 0.16;
+      o.ea0 = lerp(o.ea0, -0.84, enter);
+      o.az0 = lerp(o.az0, -0.42, enter) + df * 0.26;
       o.ay0 = lerp(o.ay0, -0.24, enter);
-      o.a1 = lerp(o.a1, -1.16 - breathe * 0.7, enter) - df * 0.18;
-      o.az1 = lerp(o.az1, 0.36, enter) - df * 0.22;
+      o.a1 = lerp(o.a1, -0.44 - breathe * 0.7, enter) - df * 0.14;
+      o.ea1 = lerp(o.ea1, -0.76, enter);
+      o.az1 = lerp(o.az1, 0.34, enter) - df * 0.22;
       o.wr = animGroup === 'gauntlet' ? 0.14 : lerp(o.wr, 1.38, enter);
       o.swy = lerp(o.swy, -0.35, enter);
       o.swz = lerp(o.swz, 0.32, enter) + df * 0.28;
       return;
     }
 
-    // สายกระบี่ / อาวุธหนัก / ฝึกหัด: ท่ายกดาบขวางรับคมศัสตรา (ย่อเข่ามั่นคง ขวางอาวุธเฉียงหน้าอกพร้อมมือซ้ายประคอง)
+    const twoHandMeleeGrip =
+      weaponStyle === 'greatsword_dragon' ||
+      weaponStyle === 'halberd_sky' ||
+      weaponStyle === 'axe_titan' ||
+      weaponStyle === 'hammer_thor' ||
+      weaponStyle === 'steward_mallet' ||
+      weaponStyle === 'hammer_earth_anvil' ||
+      weaponStyle === 'hammer_jade_chisel' ||
+      animGroup === 'hammer'
+        ? getTwoHandWeaponGripPoint(weaponStyle, animGroup)
+        : null;
+    if (twoHandMeleeGrip) {
+      // อาวุธหนักสองมือ / ดาบใหญ่: ย่อเข่าขวางด้ามอาวุธรับแรงปะทะทั้งสองมือ
+      const ik = this._ikPoseTmp;
+      ik.a1 = -0.68 + breathe * 0.5 - df * 0.18;
+      ik.ea1 = -0.86;
+      ik.ay1 = -0.36;
+      ik.az1 = 0.26 - df * 0.16;
+      ik.wr = 1.24;
+      ik.swy = -0.48 + df * 0.32;
+      ik.swz = 0.74 + df * 0.22;
+      solveDiscipleLeftHandOnWeapon(ik, shoulderX, twoHandMeleeGrip[0], twoHandMeleeGrip[1], twoHandMeleeGrip[2], -0.88, -0.44, -0.32);
+      o.lx = lerp(o.lx, -0.44, enter);
+      o.rx = lerp(o.rx, 0.44, enter);
+      o.y = lerp(o.y, -0.095 + breathe * 0.35, enter) - df * 0.025;
+      o.tw = lerp(o.tw, -0.42, enter) + df * 0.36;
+      o.ln = lerp(o.ln, -0.05, enter) - df * 0.22;
+      o.a0 = lerp(o.a0, ik.a0, enter);
+      o.a1 = lerp(o.a1, ik.a1, enter);
+      o.az0 = lerp(o.az0, ik.az0, enter);
+      o.az1 = lerp(o.az1, ik.az1, enter);
+      o.ay0 = lerp(o.ay0, ik.ay0, enter);
+      o.ay1 = lerp(o.ay1, ik.ay1, enter);
+      o.ea0 = lerp(o.ea0, ik.ea0, enter);
+      o.ea1 = lerp(o.ea1, ik.ea1, enter);
+      o.wr = lerp(o.wr, ik.wr, enter);
+      o.swy = lerp(o.swy, ik.swy, enter);
+      o.swz = lerp(o.swz, ik.swz, enter);
+      return;
+    }
+
+    // สายกระบี่ / ฝึกหัด: ท่ายกดาบขวางรับคมศัสตราพร้อมงอศอกประคอง
     o.lx = lerp(o.lx, -0.44, enter);
     o.rx = lerp(o.rx, 0.44, enter);
     o.y = lerp(o.y, -0.095 + breathe * 0.35, enter) - df * 0.025;
     o.tw = lerp(o.tw, ln === 0 ? -0.46 : -0.38, enter) + df * 0.36;
     o.ln = lerp(o.ln, -0.05, enter) - df * 0.22;
-    o.a1 = lerp(o.a1, -1.5 + breathe * 0.6, enter) - df * 0.24;
-    o.az1 = lerp(o.az1, 0.62, enter) - df * 0.32;
+    o.a1 = lerp(o.a1, -0.94 + breathe * 0.6, enter) - df * 0.2;
+    o.ea1 = lerp(o.ea1, -0.58, enter);
+    o.az1 = lerp(o.az1, 0.56, enter) - df * 0.28;
     o.ay1 = lerp(o.ay1, -0.28, enter);
-    o.a0 = lerp(o.a0, -1.26 - breathe * 0.6, enter) - df * 0.18;
-    o.az0 = lerp(o.az0, -0.32, enter);
+    o.a0 = lerp(o.a0, -0.62 - breathe * 0.6, enter) - df * 0.14;
+    o.ea0 = lerp(o.ea0, -0.66, enter);
+    o.az0 = lerp(o.az0, -0.3, enter);
     o.ay0 = lerp(o.ay0, 0.24, enter);
     o.wr = lerp(o.wr, 1.85, enter);
     o.swy = lerp(o.swy, -0.78, enter) + df * 0.48;
@@ -5868,7 +6064,9 @@ export class SectSystem {
     o: any,
     animGroup: WeaponAnimGroup,
     ln: number,
-    choreo: WeaponSpecialChoreo
+    choreo: WeaponSpecialChoreo,
+    weaponStyle?: string,
+    shoulderX = 0.26
   ): void {
     const ss = (t: number) => {
       const c = Math.max(0, Math.min(1, t));
@@ -5882,15 +6080,35 @@ export class SectSystem {
 
     o.ay0 = o.ay0 ?? 0;
     o.ay1 = o.ay1 ?? 0;
+    o.ea0 = o.ea0 ?? 0;
+    o.ea1 = o.ea1 ?? 0;
     o.swy = o.swy ?? 0;
     o.swz = o.swz ?? 0;
 
     if (animGroup === 'staff' || animGroup === 'wand' || animGroup === 'alchemy') {
+      if (weaponStyle === 'staff_lotus' || weaponStyle === 'trident_abyss') {
+        o.lx = lerp(o.lx, -0.34, draw);
+        o.rx = lerp(o.rx, 0.34, draw);
+        o.y = lerp(0.02, 0.22, surge) + pulse + Math.abs(tremor) * 0.22;
+        o.a1 = lerp(-0.42, -1.68, surge) - tremor * 0.55;
+        o.ea1 = lerp(-0.76, -0.44, surge);
+        o.ay1 = lerp(-0.28, -0.22, surge);
+        o.az1 = lerp(0.24, -0.18, surge);
+        o.wr = lerp(1.14, 1.32, surge);
+        o.swy = 0.28;
+        o.swz = lerp(0.44, 0.16, surge);
+        o.tw = Math.sin(tClock * 2.8) * 0.14 * surge + tremor * 0.3;
+        o.ln = lerp(0.04, -0.2, surge);
+        solveDiscipleLeftHandOnWeapon(o, shoulderX, 0, 0.24, 0, -0.88, -0.42, -0.3);
+        return;
+      }
       o.lx = lerp(o.lx, -0.34, draw);
       o.rx = lerp(o.rx, 0.34, draw);
       o.y = lerp(0.02, 0.26, surge) + pulse + Math.abs(tremor) * 0.22;
-      o.a0 = lerp(-0.96, -2.02, surge) + tremor * 0.7;
-      o.a1 = lerp(-0.88, -2.08, surge) - tremor * 0.7;
+      o.a0 = lerp(-0.52, -1.68, surge) + tremor * 0.7;
+      o.ea0 = lerp(-0.46, -0.34, surge);
+      o.a1 = lerp(-0.48, -1.72, surge) - tremor * 0.7;
+      o.ea1 = lerp(-0.42, -0.36, surge);
       o.az0 = lerp(0.28, -0.58, surge);
       o.az1 = lerp(0.24, 0.58, surge);
       o.wr = lerp(0.75, 1.32, surge);
@@ -5903,11 +6121,40 @@ export class SectSystem {
       o.lx = lerp(o.lx, -0.45, draw);
       o.rx = lerp(o.rx, 0.45, draw);
       o.y = lerp(-0.04, -0.15, draw) + peak * 0.05 + Math.abs(tremor) * 0.18;
-      o.a1 = lerp(-1.42, -1.68, surge) + tremor * 0.65;
-      o.a0 = lerp(-1.26, -1.62, surge) - tremor * 0.45;
+      if (weaponStyle === 'crossbow_dragon' || animGroup === 'launcher') {
+        o.a1 = lerp(-0.48, -0.66, surge) + tremor * 0.5;
+        o.ea1 = lerp(-0.96, -1.04, surge);
+        o.ay1 = -0.24;
+        o.az1 = 0.22;
+        o.wr = 1.5;
+        o.swy = 0.24;
+        o.tw = lerp(-0.24, -0.46, surge) + tremor * 0.35;
+        o.ln = lerp(0.16, -0.14, surge);
+        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.18, 0.26];
+        solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2], -0.78, -0.58, -0.25);
+        return;
+      }
+      if (animGroup === 'bow' || weaponStyle === 'bow_runic') {
+        o.a1 = lerp(-1.38, -1.5, surge) + tremor * 0.5;
+        o.ea1 = -0.2;
+        o.ay1 = 0.08;
+        o.az1 = 0.12;
+        o.wr = 1.54;
+        o.swy = 0.08;
+        o.swz = -0.06;
+        o.tw = lerp(-0.34, -0.52, surge) + tremor * 0.35;
+        o.ln = lerp(0.16, -0.14, surge);
+        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.32, -0.02];
+        solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2], -0.96, -0.14, -0.3);
+        return;
+      }
+      o.a1 = lerp(-0.68, -0.94, surge) + tremor * 0.65;
+      o.ea1 = lerp(-0.74, -0.78, surge);
+      o.a0 = lerp(-0.56, -0.88, surge) - tremor * 0.45;
+      o.ea0 = lerp(-0.7, -0.76, surge);
       o.wr = animGroup === 'gauntlet' ? 0.04 : 1.52;
-      o.az0 = animGroup === 'bow' ? 0.54 : 0.36;
-      o.az1 = 0.1;
+      o.az0 = 0.34;
+      o.az1 = 0.12;
       o.tw = lerp(-0.24, -0.5, surge) + tremor * 0.4;
       o.ln = lerp(0.16, -0.14, surge);
       return;
@@ -5917,8 +6164,10 @@ export class SectSystem {
       o.lx = lerp(o.lx, -0.46, draw);
       o.rx = lerp(o.rx, 0.46, draw);
       o.y = lerp(-0.05, -0.16, draw) + peak * 0.04;
-      o.a1 = lerp(-1.28, -1.66, surge) + tremor * 0.55;
-      o.a0 = lerp(-0.86, -1.46, surge) - tremor * 0.4;
+      o.a1 = lerp(-0.72, -1.04, surge) + tremor * 0.55;
+      o.ea1 = lerp(-0.56, -0.62, surge);
+      o.a0 = lerp(-0.34, -0.82, surge) - tremor * 0.4;
+      o.ea0 = lerp(-0.52, -0.64, surge);
       o.az0 = lerp(-0.22, 0.28, surge);
       o.az1 = -0.28;
       o.wr = 1.44;
@@ -5927,28 +6176,71 @@ export class SectSystem {
       return;
     }
 
-    if (choreo === 'cleave') {
+    const twoHandChargeGrip =
+      weaponStyle === 'greatsword_dragon' ||
+      weaponStyle === 'halberd_sky' ||
+      weaponStyle === 'axe_titan' ||
+      weaponStyle === 'hammer_thor' ||
+      weaponStyle === 'steward_mallet' ||
+      weaponStyle === 'hammer_earth_anvil' ||
+      weaponStyle === 'hammer_jade_chisel' ||
+      animGroup === 'hammer'
+        ? getTwoHandWeaponGripPoint(weaponStyle, animGroup)
+        : null;
+
+    if (choreo === 'cleave' || twoHandChargeGrip) {
       o.lx = lerp(o.lx, -0.46, draw);
       o.rx = lerp(o.rx, 0.46, draw);
-      o.a1 = lerp(-1.02, -2.96, surge) + tremor * 0.75;
-      o.a0 = lerp(-0.78, -2.56, surge) - tremor * 0.55;
-      o.wr = lerp(1.5, 1.12, surge);
-      o.az0 = lerp(0.12, 0.24, surge);
-      o.az1 = lerp(0.14, -0.14, surge);
-      o.tw = tremor * 0.35;
-      o.ln = lerp(0.14, -0.28, surge);
-      o.y = lerp(-0.05, -0.12, draw) + peak * 0.16;
+      if (choreo === 'cleave') {
+        o.a1 = lerp(-0.62, -2.56, surge) + tremor * 0.65;
+        o.ea1 = lerp(-0.64, -0.36, surge);
+        o.wr = lerp(1.42, 1.12, surge);
+        o.az1 = lerp(0.18, -0.24, surge);
+        o.ay1 = lerp(-0.28, -0.16, surge);
+        o.tw = tremor * 0.35;
+        o.ln = lerp(0.14, -0.28, surge);
+        o.y = lerp(-0.05, -0.12, draw) + peak * 0.16;
+      } else {
+        o.a1 = lerp(-0.42, -0.92, surge) + tremor * 0.45;
+        o.ea1 = lerp(-0.78, -0.58, surge);
+        o.az1 = lerp(0.22, 0.26, surge);
+        o.ay1 = lerp(-0.32, -0.42, surge);
+        o.wr = lerp(1.18, 1.12, surge);
+        o.swy = lerp(0.34, 0.28, surge);
+        o.swz = lerp(0.46, 0.38, surge);
+        o.tw = lerp(-0.24, -0.68, surge) + tremor * 0.45;
+        o.ln = lerp(0.16, -0.14, surge);
+        o.y = lerp(-0.05, -0.14, draw) + peak * 0.08 + Math.abs(tremor) * 0.2;
+      }
+      if (twoHandChargeGrip) {
+        solveDiscipleLeftHandOnWeapon(
+          o,
+          shoulderX,
+          twoHandChargeGrip[0],
+          twoHandChargeGrip[1],
+          twoHandChargeGrip[2],
+          -0.88,
+          -0.42,
+          -0.32
+        );
+      } else {
+        o.a0 = lerp(-0.44, -2.26, surge) - tremor * 0.55;
+        o.ea0 = lerp(-0.36, -0.34, surge);
+        o.az0 = lerp(0.12, 0.24, surge);
+      }
       return;
     }
 
-    // Sword / Hammer / General martial coiling stance
+    // Sword / General martial coiling stance with natural elbow bend
     o.lx = lerp(o.lx, -0.46, draw);
     o.rx = lerp(o.rx, 0.44, draw);
     o.tw = lerp(ln === 0 ? -0.34 : -0.18, -0.78, surge) + tremor * 0.55;
-    o.a1 = lerp(-1.02, -1.42, surge) + tremor * 0.5;
-    o.az1 = lerp(0.2, 0.58, surge);
+    o.a1 = lerp(-0.62, -0.92, surge) + tremor * 0.5;
+    o.ea1 = lerp(-0.42, -0.54, surge);
+    o.az1 = lerp(0.2, 0.56, surge);
     o.wr = lerp(1.68, 1.24, surge);
-    o.a0 = lerp(-0.34, -1.36, surge) - tremor * 0.45;
+    o.a0 = lerp(-0.08, -0.74, surge) - tremor * 0.45;
+    o.ea0 = lerp(-0.28, -0.64, surge);
     o.az0 = lerp(-0.42, 0.32, surge);
     o.ln = lerp(0.18, -0.14, surge);
     o.y = lerp(-0.05, -0.14, draw) + peak * 0.08 + Math.abs(tremor) * 0.2;
@@ -5959,6 +6251,8 @@ export class SectSystem {
     rig.leg[1].rotation.x = Z[1];
     rig.arm[0].rotation.set(Z[2], Z[10] || 0, Z[8]);
     rig.arm[1].rotation.set(Z[3], Z[11] || 0, Z[9]);
+    if (rig.forearm?.[0]) rig.forearm[0].rotation.set(Z[14] || 0, 0, 0);
+    if (rig.forearm?.[1]) rig.forearm[1].rotation.set(Z[15] || 0, 0, 0);
     if (rig.sw) rig.sw.rotation.set(Z[4], Z[12] || 0, Z[13] || 0);
     if (rig.body) {
       rig.body.rotation.set(Z[6], Z[5], 0);
@@ -5967,6 +6261,104 @@ export class SectSystem {
   }
 
   private swp(
+    id: number,
+    p: number,
+    o: any,
+    animGroup: WeaponAnimGroup,
+    ln = -1,
+    skillSlot?: SkillSlotKey,
+    weaponStyle?: string,
+    isCharged?: boolean,
+    choreo?: WeaponSpecialChoreo,
+    shoulderX = 0.26
+  ): void {
+    o.ea0 = 0;
+    o.ea1 = 0;
+    this.swpCore(id, p, o, animGroup, ln, skillSlot, weaponStyle, isCharged, choreo);
+
+    // Non-two-hand wide signature skills (single-arm casts, sanctuary blooms, shield throws) still get subtle elbow curve
+    const isSingleArmCastSkill =
+      ln < 0 ||
+      choreo === 'sanctuary' ||
+      choreo === 'nova' ||
+      (ln === 1 && skillSlot === 'ult') ||
+      (ln === 2 && (skillSlot === 's2' || skillSlot === 's3' || skillSlot === 'ult')) ||
+      (ln === 4 && skillSlot === 's3') ||
+      (ln === 5 && skillSlot === 's2');
+
+    if (isSingleArmCastSkill) {
+      if (animGroup === 'gauntlet' || animGroup === 'shield' || animGroup === 'bot') {
+        const b1 = -0.58;
+        o.a1 -= b1;
+        o.ea1 = b1;
+        o.ea0 = -0.42;
+      } else {
+        const b1 = -0.28;
+        o.a1 -= b1;
+        o.ea1 = b1;
+        o.ea0 = -0.26;
+      }
+      return;
+    }
+
+    // Two-handed ranged weapons: keep draw/support hand locked with bent elbows
+    if (weaponStyle === 'bow_runic' || (animGroup === 'bow' && weaponStyle !== 'crossbow_dragon')) {
+      const bend = -0.2;
+      o.a1 -= bend;
+      o.ea1 = bend;
+      const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.32, -0.02];
+      solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2], -0.96, -0.14, -0.3);
+      return;
+    }
+
+    if (weaponStyle === 'crossbow_dragon' || animGroup === 'launcher') {
+      const bend = -0.92;
+      o.a1 -= bend;
+      o.ea1 = bend;
+      const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.18, 0.26];
+      solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2], -0.78, -0.58, -0.25);
+      return;
+    }
+
+    // Two-handed melee weapons: greatsword, halberd, titan axe, warhammers, lotus staff, abyss trident
+    const twoHandGrip =
+      weaponStyle === 'greatsword_dragon' ||
+      weaponStyle === 'halberd_sky' ||
+      weaponStyle === 'axe_titan' ||
+      weaponStyle === 'hammer_thor' ||
+      weaponStyle === 'steward_mallet' ||
+      weaponStyle === 'hammer_earth_anvil' ||
+      weaponStyle === 'hammer_jade_chisel' ||
+      weaponStyle === 'trident_abyss' ||
+      weaponStyle === 'staff_lotus' ||
+      animGroup === 'hammer'
+        ? getTwoHandWeaponGripPoint(weaponStyle, animGroup)
+        : null;
+
+    if (twoHandGrip) {
+      // Keep right shoulder within reachable cross-body envelope so left hand never disconnects during slashes
+      o.az1 = o.a1 < -1.8 ? Math.min(o.az1, -0.22) : Math.max(-0.56, Math.min(0.32, o.az1));
+      o.ay1 = Math.max(-0.45, Math.min(0.25, o.ay1 || 0));
+      const bend = o.a1 < -1.8 ? -0.34 : -0.48;
+      o.a1 -= bend;
+      o.ea1 = bend;
+      solveDiscipleLeftHandOnWeapon(o, shoulderX, twoHandGrip[0], twoHandGrip[1], twoHandGrip[2], -0.88, -0.42, -0.32);
+      return;
+    }
+
+    // Single-handed melee / caster weapons: crisp martial elbow flex without altering weapon trajectory
+    const bend = animGroup === 'gauntlet' ? -0.62 : animGroup === 'shield' ? -0.46 : -0.34;
+    o.a1 -= bend;
+    o.ea1 = bend;
+    if (o.a0 < -0.25) {
+      o.ea0 = -0.36;
+      o.a0 -= o.ea0;
+    } else {
+      o.ea0 = -0.24;
+    }
+  }
+
+  private swpCore(
     id: number,
     p: number,
     o: any,
@@ -7154,8 +7546,9 @@ export class SectSystem {
 
       pts.slash.set(lerp(px, pts.guard.x, 0.45), pts.mid.y, lerp(pz, pts.guard.z, 0.45));
 
-      if (a.arm[0]) {
-        a.arm[0].localToWorld(pts.leftHand.set(0, -0.37, 0.02));
+      const leftHandMount = a.forearm?.[0] || a.arm[0];
+      if (leftHandMount) {
+        leftHandMount.localToWorld(pts.leftHand.set(0, a.forearm?.[0] ? -0.215 : -0.37, 0.02));
         pts.hasLeftHand = true;
       } else {
         pts.leftHand.set(px - rx * 0.12 + fx * 0.16, py + 0.31, pz - rz * 0.12 + fz * 0.16);
@@ -8027,6 +8420,8 @@ export class SectSystem {
       ay1: 0,
       swy: 0,
       swz: 0,
+      ea0: -0.18,
+      ea1: -0.12,
     };
     let greetV: VillagerEntity | null = null;
     for (const u of this.world.vs) {
@@ -8338,10 +8733,10 @@ export class SectSystem {
       o.ln += 0.1 * ld;
     }
 
-    const R = [o.lx, o.rx, o.a0, o.a1, o.wr, o.tw, o.ln, o.y, o.az0, o.az1, o.ay0, o.ay1, o.swy, o.swz];
-    const Z = p.pz && p.pz.length === 14 ? p.pz : (p.pz = R.slice());
+    const R = [o.lx, o.rx, o.a0, o.a1, o.wr, o.tw, o.ln, o.y, o.az0, o.az1, o.ay0, o.ay1, o.swy, o.swz, o.ea0, o.ea1];
+    const Z = p.pz && p.pz.length === 16 ? p.pz : (p.pz = R.slice());
     const kz = 1 - Math.exp(-12 * dt);
-    for (let i = 0; i < 14; i++) Z[i] += (R[i] - Z[i]) * kz;
+    for (let i = 0; i < 16; i++) Z[i] += (R[i] - Z[i]) * kz;
     this.applyRigPose(this.MA, Z);
     if (this.MA.cp) {
       const tgtCp = qjVault && qjVault.env > 0.04 ? 0.48 + qjVault.env * 0.12 : s === 'sit' ? 0.35 : 0.06 + p.wb * 0.24;
@@ -8621,6 +9016,8 @@ export class SectSystem {
       a.leg[1].rotation.set(0, 0, 0);
       a.arm[0].rotation.set(0, 0, 0);
       a.arm[1].rotation.set(0, 0, 0);
+      if (a.forearm?.[0]) a.forearm[0].rotation.set(0, 0, 0);
+      if (a.forearm?.[1]) a.forearm[1].rotation.set(0, 0, 0);
       if (a.blob) {
         a.blob.visible = true;
         a.blob.position.y = 0.014;
@@ -8651,13 +9048,16 @@ export class SectSystem {
 
   private toolOf(a: AvatarRig, k: string, roll = 0): void {
     let g = a.tl;
-    if (!g || g.parent !== a.arm[1]) {
+    const armParent = a.forearm?.[1] || a.arm[1];
+    const handY = a.forearm?.[1] ? -0.215 : -0.37;
+    if (!g || g.parent !== armParent) {
       g = a.tl = new THREE.Group();
-      g.position.set(0, -0.37, 0.02);
+      g.position.set(0, handY, 0.02);
       g.rotation.set(Math.PI / 2, roll, 0);
-      a.arm[1].add(g);
+      armParent.add(g);
       g.userData = {};
     } else {
+      g.position.set(0, handY, 0.02);
       g.rotation.set(Math.PI / 2, roll, 0);
     }
     if (k && !g.userData[k]) {
@@ -8748,6 +9148,8 @@ export class SectSystem {
 
     a.arm[0].rotation.set(lerp(startArmX, chanA0x, sitIn), chanA0y * sitIn, chanA0z * sitIn);
     a.arm[1].rotation.set(lerp(startArmX, chanA1x, sitIn), chanA1y * sitIn, chanA1z * sitIn);
+    if (a.forearm?.[0]) a.forearm[0].rotation.set(-0.56 * sitIn, 0, 0);
+    if (a.forearm?.[1]) a.forearm[1].rotation.set(-0.56 * sitIn, 0, 0);
 
     if (a.cp) {
       a.cpk = (a.cpk || 0) + (0.28 - coilU * 0.04 - (a.cpk || 0)) * Math.min(1, dt * 8);
@@ -8804,6 +9206,9 @@ export class SectSystem {
     const arm1y = lerp(-0.26, 0, riseU);
     a.arm[0].rotation.set(arm0x, arm0y, arm0z);
     a.arm[1].rotation.set(arm1x, arm1y, arm1z);
+    const eaPose = lerp(-0.56, -0.24, Math.min(1, riseU * 0.7 + stepU * 0.3));
+    if (a.forearm?.[0]) a.forearm[0].rotation.set(eaPose, 0, 0);
+    if (a.forearm?.[1]) a.forearm[1].rotation.set(eaPose, 0, 0);
 
     if (a.cp) {
       const tgtCp = lerp(0.24, 0.52, smooth01((enterFrac - 0.2) / 0.65));
@@ -9143,6 +9548,8 @@ export class SectSystem {
         a.leg[1].rotation.set(0, 0, 0);
         a.arm[0].rotation.set(0, 0, 0);
         a.arm[1].rotation.set(0, 0, 0);
+        if (a.forearm?.[0]) a.forearm[0].rotation.set(0, 0, 0);
+        if (a.forearm?.[1]) a.forearm[1].rotation.set(0, 0, 0);
         if (a.blob) {
           a.blob.visible = true;
           a.blob.position.y = 0.014;
@@ -10128,7 +10535,7 @@ export class SectSystem {
     const s_ = c.ds;
     if (s_) {
       c.ds = null;
-      this.retiredSteles.push({ m: s_, rem: 2.5 });
+      this.retiredSteles.push({ m: s_, rem: 0.65 });
     }
     this.world.fx.cancelGuardBarrier(`g:${i}`);
     this.world.fx.cancelUltimateAura(`u:${i}`);
@@ -12474,6 +12881,7 @@ export class SectSystem {
             b?: THREE.Group;
             leg?: THREE.Group[];
             arm?: THREE.Group[];
+            forearm?: THREE.Group[];
             blob?: THREE.Mesh;
             baseScale?: number;
             baseBodyRx?: number;
@@ -12546,6 +12954,8 @@ export class SectSystem {
               vu.leg[1].rotation.set(0, 0, 0);
               vu.arm[0].rotation.set(0, 0, 0);
               vu.arm[1].rotation.set(0, 0, 0);
+              if (vu.forearm?.[0]) vu.forearm[0].rotation.set(0, 0, 0);
+              if (vu.forearm?.[1]) vu.forearm[1].rotation.set(0, 0, 0);
             }
             if (vu.blob) {
               vu.blob.position.y = 0.014;
@@ -12774,6 +13184,8 @@ export class SectSystem {
           a.leg[1].rotation.set(0, 0, 0);
           a.arm[0].rotation.set(0, 0, 0);
           a.arm[1].rotation.set(0, 0, 0);
+          if (a.forearm?.[0]) a.forearm[0].rotation.set(0, 0, 0);
+          if (a.forearm?.[1]) a.forearm[1].rotation.set(0, 0, 0);
           if (a.blob) {
             a.blob.visible = true;
             a.blob.position.y = 0.014;
@@ -12982,6 +13394,8 @@ export class SectSystem {
           a.leg[1].rotation.set(0, 0, 0);
           a.arm[0].rotation.set(0, 0, 0);
           a.arm[1].rotation.set(0, 0, 0);
+          if (a.forearm?.[0]) a.forearm[0].rotation.set(0, 0, 0);
+          if (a.forearm?.[1]) a.forearm[1].rotation.set(0, 0, 0);
           if (a.blob) {
             a.blob.visible = true;
             a.blob.position.y = 0.014;
@@ -13100,6 +13514,8 @@ export class SectSystem {
           a.leg[1].rotation.set(0, 0, 0);
           a.arm[0].rotation.set(0, 0, 0);
           a.arm[1].rotation.set(0, 0, 0);
+          if (a.forearm?.[0]) a.forearm[0].rotation.set(0, 0, 0);
+          if (a.forearm?.[1]) a.forearm[1].rotation.set(0, 0, 0);
           if (a.blob) {
             a.blob.visible = true;
             a.blob.position.y = 0.014;
@@ -13311,6 +13727,8 @@ export class SectSystem {
           a.leg[1].rotation.set(0, 0, 0);
           a.arm[0].rotation.set(0, 0, 0);
           a.arm[1].rotation.set(0, 0, 0);
+          if (a.forearm?.[0]) a.forearm[0].rotation.set(0, 0, 0);
+          if (a.forearm?.[1]) a.forearm[1].rotation.set(0, 0, 0);
           a.pz = undefined;
           v.m.position.set(ji.tx, ji.ty, ji.tz);
           v.m.rotation.y = ji.yaw;
@@ -13474,6 +13892,8 @@ export class SectSystem {
           a.leg[1].rotation.set(0, 0, 0);
           a.arm[0].rotation.set(0, 0, 0);
           a.arm[1].rotation.set(0, 0, 0);
+          if (a.forearm?.[0]) a.forearm[0].rotation.set(0, 0, 0);
+          if (a.forearm?.[1]) a.forearm[1].rotation.set(0, 0, 0);
           a.pz = undefined;
           if (a.blob) {
             a.blob.position.y = 0.014;
@@ -13792,9 +14212,12 @@ export class SectSystem {
             ay1: 0,
             swy: 0,
             swz: 0,
+            ea0: -0.28,
+            ea1: -0.32,
           };
           const animGroup = getWeaponAnimGroup(d);
-          this.guardPose(animGroup, brTr, qPose, d.ln);
+          const shoulderXTr = Math.abs(a.arm[1]?.position.x || 0.26);
+          this.guardPose(animGroup, brTr, qPose, d.ln, wProfTrPose.style, shoulderXTr);
           if (trQj && tr.swt <= 0 && !tr.chargeHold) {
             const crouchF = Math.max(trQj.prep * 0.85, trQj.land * 0.9);
             qPose.lx = lerp(qPose.lx, -0.38, crouchF);
@@ -13802,6 +14225,8 @@ export class SectSystem {
             qPose.lx = lerp(qPose.lx, -0.74 + trQj.ascent * 0.18, trQj.env);
             qPose.rx = lerp(qPose.rx, 0.48 - trQj.ascent * 0.18, trQj.env);
             qPose.a0 = lerp(qPose.a0, -0.84 + trQj.floatSway * 0.08, trQj.env);
+            qPose.ea0 = lerp(qPose.ea0, -0.24, trQj.env);
+            qPose.ea1 = lerp(qPose.ea1, -0.22, trQj.env);
             qPose.az0 = lerp(qPose.az0, -0.34, trQj.env) - 0.18 * trQj.land;
             qPose.az1 = lerp(qPose.az1, 0.3, trQj.env) + 0.18 * trQj.land;
             qPose.ln = lerp(qPose.ln, 0.2 + trQj.floatSway * 0.05, trQj.env) + 0.14 * trQj.prep + 0.12 * trQj.land;
@@ -13818,7 +14243,7 @@ export class SectSystem {
             const trSkSlot = tr.pendingSkill?.slot;
             const trActiveStep = tr.pendingCharge && tr.chargeSeq ? (tr.chargeSeq[tr.chargeStepIdx ?? 0] as ChargedComboStep | undefined) : undefined;
             const trChoreo = trActiveStep ? trActiveStep.choreo : wProfTrPose.specialAttack.choreo;
-            this.swp(tr.cb, pp, qPose, animGroup, d.ln, trSkSlot, wProfTrPose.style, !!tr.pendingCharge, trChoreo);
+            this.swp(tr.cb, pp, qPose, animGroup, d.ln, trSkSlot, wProfTrPose.style, !!tr.pendingCharge, trChoreo, shoulderXTr);
             if (trQj) {
               qPose.y = Math.min(qPose.y, 0.06);
               qPose.lx = lerp(qPose.lx, Math.min(qPose.lx, -0.54), trQj.env);
@@ -13858,7 +14283,7 @@ export class SectSystem {
             }
           } else if (tr.chargeHold) {
             const pChg = Math.max(0, Math.min(1, (tr.chargeT || 0) / Math.max(0.1, tr.chargeDur || 1.7)));
-            this.chargePose(pChg, k, qPose, animGroup, d.ln, wProfTrPose.specialAttack.choreo);
+            this.chargePose(pChg, k, qPose, animGroup, d.ln, wProfTrPose.specialAttack.choreo, wProfTrPose.style, shoulderXTr);
           }
           const R = [
             qPose.lx,
@@ -13875,8 +14300,10 @@ export class SectSystem {
             qPose.ay1,
             qPose.swy,
             qPose.swz,
+            qPose.ea0,
+            qPose.ea1,
           ];
-          const Z = tr.pz && tr.pz.length === 14 ? tr.pz : (tr.pz = R.slice());
+          const Z = tr.pz && tr.pz.length === 16 ? tr.pz : (tr.pz = R.slice());
           const trSpinChoreo =
             tr.pendingCharge && tr.chargeSeq
               ? ((tr.chargeSeq[tr.chargeStepIdx ?? 0] as ChargedComboStep | undefined)?.choreo ?? wProfTrPose.specialAttack.choreo)
@@ -13887,7 +14314,7 @@ export class SectSystem {
             while (Z[5] - R[5] < -Math.PI) Z[5] += Math.PI * 2;
           }
           const kz = 1 - Math.exp(-(tr.swt > 0 ? 32 : tr.chargeHold ? 20 : 16) * dt);
-          for (let j = 0; j < 14; j++) Z[j] += (R[j] - Z[j]) * kz;
+          for (let j = 0; j < 16; j++) Z[j] += (R[j] - Z[j]) * kz;
           this.applyRigPose(a, Z);
           if (showSect && trChannelP !== null) {
             this.emitChargeChannelFx(d, a, a.grp.position.x, a.grp.position.y, a.grp.position.z, trChannelP, false);
@@ -13919,6 +14346,8 @@ export class SectSystem {
           a.leg[1].rotation.z = u.leg[1].rotation.z;
           a.arm[0].rotation.copy(u.arm[0].rotation);
           a.arm[1].rotation.copy(u.arm[1].rotation);
+          if (a.forearm?.[0] && u.forearm?.[0]) a.forearm[0].rotation.copy(u.forearm[0].rotation);
+          if (a.forearm?.[1] && u.forearm?.[1]) a.forearm[1].rotation.copy(u.forearm[1].rotation);
           a.body.rotation.copy(u.b.rotation);
           a.body.position.y = Math.max(
             u.b.position.y,
@@ -13938,7 +14367,7 @@ export class SectSystem {
         this.toolOf(
           a,
           v._workTool || '',
-          v._workTool ? getTwoHandToolRoll(v._workTool, a.arm[1].rotation.z) : 0
+          v._workTool ? getTwoHandToolRoll(v._workTool, a.arm[1].rotation.z, v.ps?.toolRoll) : 0
         );
         if (v.carry?.m) v.carry.m.traverse((o: THREE.Object3D) => o.layers.set(1));
         if (v.fe?.m) v.fe.m.traverse((o: THREE.Object3D) => o.layers.set(1));
@@ -14988,6 +15417,7 @@ export class SectSystem {
       const w = Math.sin(a.rph) * (a.rwb || 0);
       const br = Math.sin(k * 3 + i * 2);
       const animGroup = getWeaponAnimGroup(d);
+      const shoulderXCombat = Math.abs(h.arm[1]?.position.x || 0.26);
       const q = {
         lx: w * 0.78,
         rx: -w * 0.78,
@@ -15003,10 +15433,13 @@ export class SectSystem {
         ay1: 0,
         swy: animGroup === 'shield' ? -Math.PI * 0.5 : 0,
         swz: 0,
+        ea0: lerp(-0.22, -0.44 - Math.max(0, -w) * 0.32, a.rwb || 0),
+        ea1: lerp(-0.32, -0.46 - Math.max(0, w) * 0.32, a.rwb || 0),
       };
       if (!tt && !far) {
         q.lx = q.rx = -1.45;
         q.a0 = q.a1 = -0.55;
+        q.ea0 = q.ea1 = -0.52;
         q.ln = 0.14;
         q.y = -0.2;
         q.az0 = 0.14;
@@ -15022,7 +15455,7 @@ export class SectSystem {
           const runMix = Math.min(1, (a.rwb || 0) * 1.15);
           if (runMix < 0.99) {
             const qG = { ...q };
-            this.guardPose(animGroup, br, qG, d.ln);
+            this.guardPose(animGroup, br, qG, d.ln, wProfCombat.style, shoulderXCombat);
             if ((h.readyT || 0) > 0) {
               qG.a1 -= 0.14 * (1 - Math.min(1, (h.readyT || 0) / 0.7));
             }
@@ -15040,6 +15473,8 @@ export class SectSystem {
             q.ay1 = lerp(qG.ay1, q.ay1, runMix);
             q.swy = lerp(qG.swy, q.swy, runMix);
             q.swz = lerp(qG.swz, q.swz, runMix);
+            q.ea0 = lerp(qG.ea0, q.ea0, runMix);
+            q.ea1 = lerp(qG.ea1, q.ea1, runMix);
           }
         }
       }
@@ -15198,7 +15633,7 @@ export class SectSystem {
           h.pendingCharge && h.chargeSeq
             ? ((h.chargeSeq[h.chargeStepIdx ?? 0] as ChargedComboStep | undefined)?.choreo ?? wProfCombat.specialAttack.choreo)
             : wProfCombat.specialAttack.choreo;
-        this.swp(h.combo || 0, pp, q, animGroup, d.ln, h.pendingSkill?.slot, wProfCombat.style, !!h.pendingCharge, hPoseChoreo);
+        this.swp(h.combo || 0, pp, q, animGroup, d.ln, h.pendingSkill?.slot, wProfCombat.style, !!h.pendingCharge, hPoseChoreo, shoulderXCombat);
         if (qjCombatJump && !a.lp) {
           q.y = Math.min(q.y, 0.06);
           q.lx = lerp(q.lx, Math.min(q.lx, -0.56), qjCombatJump.env);
@@ -15206,10 +15641,10 @@ export class SectSystem {
         }
       } else if ((h.guardT || 0) > 0 && !a.lp) {
         const guardU = 1 - (h.guardT || 0) / Math.max(0.2, h.guardDur || 1.0);
-        this.defenseGuardPose(animGroup, guardU, br, k, q, d.ln, h.guardDeflectT || 0);
+        this.defenseGuardPose(animGroup, guardU, br, k, q, d.ln, h.guardDeflectT || 0, wProfCombat.style, shoulderXCombat);
       } else if (h.chargeHold && inStrikeReach && !a.lp) {
         const pChg = Math.max(0, Math.min(1, (h.chargeT || 0) / Math.max(0.1, h.chargeDur || 3.4)));
-        this.chargePose(pChg, k, q, animGroup, d.ln, wProfCombat.specialAttack.choreo);
+        this.chargePose(pChg, k, q, animGroup, d.ln, wProfCombat.specialAttack.choreo, wProfCombat.style, shoulderXCombat);
       }
 
       let raidDodgeFx = { latOffset: 0, rollZ: 0, capeFlare: 0 };
@@ -15217,8 +15652,8 @@ export class SectSystem {
         raidDodgeFx = this.applyDodgePoseOffset(h.dodgeT || 0, h.dodgeDur || 0.38, h.dodgeDir || 1, q);
       }
 
-      const R = [q.lx, q.rx, q.a0, q.a1, q.wr, q.tw, q.ln, q.y, q.az0, q.az1, q.ay0, q.ay1, q.swy, q.swz];
-      const Z = h.pz && h.pz.length === 14 ? h.pz : (h.pz = R.slice());
+      const R = [q.lx, q.rx, q.a0, q.a1, q.wr, q.tw, q.ln, q.y, q.az0, q.az1, q.ay0, q.ay1, q.swy, q.swz, q.ea0, q.ea1];
+      const Z = h.pz && h.pz.length === 16 ? h.pz : (h.pz = R.slice());
       const hSpinChoreo =
         h.pendingCharge && h.chargeSeq
           ? ((h.chargeSeq[h.chargeStepIdx ?? 0] as ChargedComboStep | undefined)?.choreo ?? wProfCombat.specialAttack.choreo)
@@ -15232,7 +15667,7 @@ export class SectSystem {
         while (Z[5] - R[5] < -Math.PI) Z[5] += Math.PI * 2;
       }
       const kz = 1 - Math.exp(-((h.dodgeT || 0) > 0 ? 28 : (h.swt || 0) > 0 ? 22 : (h.guardT || 0) > 0 ? 18 : h.chargeHold ? 16 : a.lp ? 10 : 14) * dt);
-      for (let j = 0; j < 14; j++) Z[j] += (R[j] - Z[j]) * kz;
+      for (let j = 0; j < 16; j++) Z[j] += (R[j] - Z[j]) * kz;
       if (raidDodgeFx.latOffset !== 0) {
         const gyaw = h.grp.rotation.y;
         h.dodgeLatX = Math.cos(gyaw) * raidDodgeFx.latOffset;
@@ -15290,7 +15725,23 @@ export class SectSystem {
       const st = this.retiredSteles[si];
       st.m.visible = showSect;
       if (!pz) st.rem -= dt;
-      if (st.rem <= 0) {
+      const fade = Math.max(0, Math.min(1, st.rem / 0.65));
+      st.m.scale.set(fade, 0.2 + 0.8 * fade, fade);
+      st.m.traverse((ch) => {
+        const mesh = ch as THREE.Mesh;
+        if (mesh.isMesh && mesh.material) {
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          for (const mat of mats) {
+            if (!mat.transparent) mat.transparent = true;
+            if (!mat.userData) mat.userData = {};
+            if (typeof mat.userData.baseOp !== 'number') {
+              mat.userData.baseOp = mat.opacity;
+            }
+            mat.opacity = (mat.userData.baseOp as number) * fade;
+          }
+        }
+      });
+      if (st.rem <= 0 || !showSect) {
         this.scene.remove(st.m);
         this.world.fx.disposeObjectTree(st.m);
         this.retiredSteles.splice(si, 1);
@@ -16891,11 +17342,13 @@ export class SectSystem {
     const rx = -s * 0.42;
     const a0 = -s * 0.34 - 0.08;
     const a1 = s * 0.34 - 0.08;
+    const ea0 = -0.24 - Math.max(0, -s) * 0.2;
+    const ea1 = -0.24 - Math.max(0, s) * 0.2;
     const bob = Math.abs(Math.cos(phase)) * 0.032;
-    const R = [lx, rx, a0, a1, 0, s * 0.05, 0.08, bob, -0.1, 0.1, 0, 0, 0, 0];
-    const Z = pzState.pz && pzState.pz.length === 14 ? pzState.pz : (pzState.pz = R.slice());
+    const R = [lx, rx, a0, a1, 0, s * 0.05, 0.08, bob, -0.1, 0.1, 0, 0, 0, 0, ea0, ea1];
+    const Z = pzState.pz && pzState.pz.length === 16 ? pzState.pz : (pzState.pz = R.slice());
     const kz = 1 - Math.exp(-15 * dt);
-    for (let j = 0; j < 14; j++) Z[j] += (R[j] - Z[j]) * kz;
+    for (let j = 0; j < 16; j++) Z[j] += (R[j] - Z[j]) * kz;
     if (rig.sw) rig.sw.visible = showSword;
     if (rig.bar) rig.bar.visible = false;
     if (rig.tur) rig.tur.visible = false;
@@ -16947,10 +17400,12 @@ export class SectSystem {
     const y = isCoil
       ? -0.115 * crouchF
       : -0.115 * qj.prep - 0.12 * qj.land + qj.floatSway * 0.03 * qj.env;
-    const R = [lx, rx, a0, a1, 0, tw, ln, y, az0, az1, ay0, ay1, 0, swz];
-    const Z = pzState.pz && pzState.pz.length === 14 ? pzState.pz : (pzState.pz = R.slice());
+    const ea0 = isCoil ? -0.42 * crouchF : lerp(0, -0.26, qj.env) - 0.22 * crouchF;
+    const ea1 = isCoil ? -0.38 * crouchF : lerp(0, -0.22, qj.env) - 0.18 * crouchF;
+    const R = [lx, rx, a0, a1, 0, tw, ln, y, az0, az1, ay0, ay1, 0, swz, ea0, ea1];
+    const Z = pzState.pz && pzState.pz.length === 16 ? pzState.pz : (pzState.pz = R.slice());
     const kz = 1 - Math.exp(-(isCoil ? 12 : 11) * dt);
-    for (let j = 0; j < 14; j++) Z[j] += (R[j] - Z[j]) * kz;
+    for (let j = 0; j < 16; j++) Z[j] += (R[j] - Z[j]) * kz;
     if (rig.sw) rig.sw.visible = showSword;
     if (rig.bar) rig.bar.visible = false;
     if (rig.tur) rig.tur.visible = false;
@@ -17300,6 +17755,8 @@ export class SectSystem {
     rig.leg[1].rotation.set(0, 0, 0);
     rig.arm[0].rotation.set(0, 0, 0);
     rig.arm[1].rotation.set(0, 0, 0);
+    if (rig.forearm?.[0]) rig.forearm[0].rotation.set(0, 0, 0);
+    if (rig.forearm?.[1]) rig.forearm[1].rotation.set(0, 0, 0);
     if (rig.sw) rig.sw.visible = false;
     if (rig.tur) rig.tur.visible = false;
     if (rig.lod) {
@@ -17577,9 +18034,16 @@ export class SectSystem {
 
   public onViewChanged(nextV: 0 | 1 | 2): void {
     // Sect Island and Eternal Island are visible side-by-side; cross-island jumps always play out in full
-    if (nextV !== 1) {
+    if (nextV === 1) {
       this.world.fx.cancelAllUltimateAuras();
       this.world.fx.cancelAllGuardBarriers();
+      this.world.fx.cancelAllBossUltFx();
+      for (const st of this.retiredSteles) {
+        this.scene.remove(st.m);
+        this.world.fx.disposeObjectTree(st.m);
+      }
+      this.retiredSteles = [];
+    } else {
       this.world.fx.cancelAllBossUltFx();
     }
   }
@@ -17698,6 +18162,7 @@ export class SectSystem {
 
         const wProf = getWeaponCombatProfile(d);
         const animGroup = getWeaponAnimGroup(d);
+        const shoulderXPv = Math.abs(rig.arm[1]?.position.x || 0.26);
         const rSpd = Math.hypot(pv.vx, pv.vz);
         const moving = rSpd > 0.12 && pv.jumpT <= 0 && pv.swt <= 0;
         pv.rwb += ((moving ? Math.min(1, rSpd / 0.78) : 0) - pv.rwb) * (1 - Math.exp(-12 * dt));
@@ -17719,6 +18184,8 @@ export class SectSystem {
           ay1: 0,
           swy: animGroup === 'shield' ? -Math.PI * 0.5 : 0,
           swz: 0,
+          ea0: lerp(-0.22, -0.44 - Math.max(0, -w) * 0.32, pv.rwb),
+          ea1: lerp(-0.32, -0.46 - Math.max(0, w) * 0.32, pv.rwb),
         };
 
         rig.towerWt = 0;
@@ -17726,7 +18193,7 @@ export class SectSystem {
           const runMix = Math.min(1, pv.rwb * 1.15);
           if (runMix < 0.99) {
             const qG = { ...q };
-            this.guardPose(animGroup, br, qG, d.ln);
+            this.guardPose(animGroup, br, qG, d.ln, wProf.style, shoulderXPv);
             if (pv.readyT > 0) qG.a1 -= 0.14 * (1 - Math.min(1, pv.readyT / 0.7));
             q.lx = lerp(qG.lx, q.lx, runMix);
             q.rx = lerp(qG.rx, q.rx, runMix);
@@ -17742,6 +18209,8 @@ export class SectSystem {
             q.ay1 = lerp(qG.ay1, q.ay1, runMix);
             q.swy = lerp(qG.swy, q.swy, runMix);
             q.swz = lerp(qG.swz, q.swz, runMix);
+            q.ea0 = lerp(qG.ea0, q.ea0, runMix);
+            q.ea1 = lerp(qG.ea1, q.ea1, runMix);
           }
         }
         if (pv.landT > 0 && pv.jumpT <= 0) {
@@ -17766,6 +18235,8 @@ export class SectSystem {
             q.a1 = lerp(q.a1, -0.58, qjJump.env);
             q.az0 = lerp(q.az0, -0.36, qjJump.env);
             q.az1 = lerp(q.az1, 0.36, qjJump.env);
+            q.ea0 = lerp(q.ea0, -0.24, qjJump.env);
+            q.ea1 = lerp(q.ea1, -0.22, qjJump.env);
             q.y += -0.072 * qjJump.prep - 0.064 * qjJump.land + qjJump.floatSway * 0.02 * qjJump.env;
           }
         }
@@ -17775,7 +18246,7 @@ export class SectSystem {
             pv.pendingCharge && pv.chargeSeq
               ? ((pv.chargeSeq[pv.chargeStepIdx ?? 0] as ChargedComboStep | undefined)?.choreo ?? wProf.specialAttack.choreo)
               : wProf.specialAttack.choreo;
-          this.swp(pv.combo, pp, q, animGroup, d.ln, pv.pendingSkill?.slot, wProf.style, !!pv.pendingCharge, pvPoseChoreo);
+          this.swp(pv.combo, pp, q, animGroup, d.ln, pv.pendingSkill?.slot, wProf.style, !!pv.pendingCharge, pvPoseChoreo, shoulderXPv);
           if (qjJump) {
             q.y = Math.min(q.y, 0.06);
             q.lx = lerp(q.lx, Math.min(q.lx, -0.56), qjJump.env);
@@ -17783,10 +18254,10 @@ export class SectSystem {
           }
         } else if (pv.guardT > 0) {
           const guardU = 1 - pv.guardT / Math.max(0.2, pv.guardDur || 1.0);
-          this.defenseGuardPose(animGroup, guardU, br, time, q, d.ln, pv.guardDeflectT || 0);
+          this.defenseGuardPose(animGroup, guardU, br, time, q, d.ln, pv.guardDeflectT || 0, wProf.style, shoulderXPv);
         } else if (pv.chargeHold) {
           const pChg = Math.max(0, Math.min(1, pv.chargeT / Math.max(0.1, pv.chargeDur || 3.4)));
-          this.chargePose(pChg, time, q, animGroup, d.ln, wProf.specialAttack.choreo);
+          this.chargePose(pChg, time, q, animGroup, d.ln, wProf.specialAttack.choreo, wProf.style, shoulderXPv);
         }
 
         let towerDodgeFx = { latOffset: 0, rollZ: 0, capeFlare: 0 };
@@ -17794,8 +18265,8 @@ export class SectSystem {
           towerDodgeFx = this.applyDodgePoseOffset(pv.dodgeT, pv.dodgeDur || 0.38, pv.dodgeDir || 1, q);
         }
 
-        const R = [q.lx, q.rx, q.a0, q.a1, q.wr, q.tw, q.ln, q.y, q.az0, q.az1, q.ay0, q.ay1, q.swy, q.swz];
-        const Z = pv.pz && pv.pz.length === 14 ? pv.pz : (pv.pz = R.slice());
+        const R = [q.lx, q.rx, q.a0, q.a1, q.wr, q.tw, q.ln, q.y, q.az0, q.az1, q.ay0, q.ay1, q.swy, q.swz, q.ea0, q.ea1];
+        const Z = pv.pz && pv.pz.length === 16 ? pv.pz : (pv.pz = R.slice());
         const pvSpinChoreo =
           pv.pendingCharge && pv.chargeSeq
             ? ((pv.chargeSeq[pv.chargeStepIdx ?? 0] as ChargedComboStep | undefined)?.choreo ?? wProf.specialAttack.choreo)
@@ -17812,7 +18283,7 @@ export class SectSystem {
           Math.exp(
             -(pv.dodgeT > 0 ? 28 : pv.swt > 0 ? 22 : pv.guardT > 0 ? 18 : pv.chargeHold ? 16 : 14) * dt
           );
-        for (let j = 0; j < 14; j++) Z[j] += (R[j] - Z[j]) * kz;
+        for (let j = 0; j < 16; j++) Z[j] += (R[j] - Z[j]) * kz;
         if (towerDodgeFx.latOffset !== 0) {
           const gyaw = rig.grp.rotation.y;
           rig.grp.position.x = pv.x + knockX + Math.cos(gyaw) * towerDodgeFx.latOffset;

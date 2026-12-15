@@ -21,6 +21,13 @@ import { FxSystem } from './models/fx';
 import { BASE_SECT_DISCIPLE_CAP } from './sectLevel';
 import type { SfxKey, SfxOptions } from './audio';
 import {
+  computeTwoHandCarryPose,
+  computeTwoHandToolPose,
+  getTwoHandToolRoll,
+  type TwoHandToolPose,
+} from './armPose';
+export { computeTwoHandToolPose, getTwoHandToolRoll, type TwoHandToolPose };
+import {
   type AbyssMistHandle,
   type FountainRiverHandle,
   buildFountainAndRiver,
@@ -75,51 +82,6 @@ export function evalQinggongJump(u: number, archPower = 1.32): QinggongSample {
   return { arc, env, prep, land, ascent: flightU, floatSway };
 }
 
-export interface TwoHandToolPose {
-  a0: number;
-  a1: number;
-  az0: number;
-  az1: number;
-  ay0: number;
-  ay1: number;
-}
-
-/**
- * Computes left arm angles so the left fist stays locked onto the right-hand tool shaft
- * across the full swing arc (winding up overhead, chopping, digging, hoeing, scooping).
- */
-export function computeTwoHandToolPose(
-  a1: number,
-  ay1 = -0.26,
-  az1 = -0.84,
-  gripZ = 0.11
-): TwoHandToolPose {
-  const armSpanX = 0.348; // (+0.174) - (-0.174)
-  const L1 = 0.2;
-  const L0 = 0.214;
-  const x1 = L1 * Math.sin(az1);
-  const y1 = -L1 * Math.cos(az1);
-  const cY = Math.cos(ay1);
-  const sY = Math.sin(ay1);
-
-  const gx = armSpanX + x1 * cY + gripZ * sY;
-  const gy0 = y1;
-  const gz0 = -x1 * sY + gripZ * cY;
-
-  const cX = Math.cos(a1);
-  const sX = Math.sin(a1);
-  const dy = gy0 * cX - gz0 * sX;
-  const dz = gy0 * sX + gz0 * cX;
-
-  const len = Math.max(L0, Math.hypot(gx, dy, dz));
-  const az0 = Math.asin(Math.max(-0.94, Math.min(0.94, gx / len)));
-  let a0 = Math.atan2(-dz, -dy);
-  while (a0 - a1 > Math.PI) a0 -= Math.PI * 2;
-  while (a0 - a1 < -Math.PI) a0 += Math.PI * 2;
-
-  return { a0, a1, az0, az1, ay0: 0, ay1 };
-}
-
 /**
  * 4-beat weighted swing curve for two-handed gathering & building tools:
  * slow hoist -> apex hold -> gravity-accelerated slam -> impact stick & slow reset.
@@ -131,16 +93,6 @@ export function evalHeavyTwoHandSwing(k: number): { u: number; s: number; r: num
   const s = sRaw * sRaw;
   const r = smooth01((c - 0.82) / 0.18);
   return { u, s, r };
-}
-
-/**
- * Counter-rolls the tool wrapper so tool heads (hammer/axe/pickaxe/hoe/shovel/bucket) stay
- * cleanly aligned in the swing plane while the sickle sweeps horizontally across crops.
- */
-export function getTwoHandToolRoll(toolKey: string, az1: number): number {
-  if (!toolKey) return 0;
-  if (toolKey === 'k') return -az1 + 1.18;
-  return -az1;
 }
 
 interface GroundPile {
@@ -3945,6 +3897,9 @@ export class WorldState {
         az1 = 0,
         ay0 = 0,
         ay1 = 0,
+        ea0 = 0,
+        ea1 = 0,
+        toolRoll = 0,
         tw = 0,
         ln = 0,
         by = 0,
@@ -4025,11 +3980,17 @@ export class WorldState {
         ln = 0.09 * (v.wb || 0);
         wb = ws * ws * 0.048 * (v.wb || 0);
         if (v.carry || v.zc) {
-          a0 = -1.0;
-          a1 = -1.0;
-          az0 = 0.28;
-          az1 = -0.28;
-          ln = 0.2;
+          const carrySpan = v.carry?.t === 0 ? 0.175 : 0.15;
+          const carryPose = computeTwoHandCarryPose(wb * 0.35, carrySpan);
+          a0 = carryPose.a0;
+          a1 = carryPose.a1;
+          az0 = carryPose.az0;
+          az1 = carryPose.az1;
+          ay0 = carryPose.ay0;
+          ay1 = carryPose.ay1;
+          ea0 = carryPose.ea0;
+          ea1 = carryPose.ea1;
+          ln = 0.18;
           sw *= 0.85;
         }
       } else if (isAirborne) {
@@ -4044,6 +4005,9 @@ export class WorldState {
         az1 = v.zp.az1 || 0;
         ay0 = v.zp.ay0 || 0;
         ay1 = v.zp.ay1 || 0;
+        ea0 = v.zp.ea0 || 0;
+        ea1 = v.zp.ea1 || 0;
+        toolRoll = v.zp.toolRoll || 0;
         tw = v.zp.tw || 0;
         by = v.zp.by || 0;
         sitL = v.zp.sitL || 0;
@@ -4084,6 +4048,9 @@ export class WorldState {
         az1 = pose.az1;
         ay0 = pose.ay0;
         ay1 = pose.ay1;
+        ea0 = pose.ea0 || 0;
+        ea1 = pose.ea1 || 0;
+        toolRoll = pose.toolRoll || 0;
         tw = sweep + lerp(lerp(-0.06, -0.14, hw.u), lerp(0.1, -0.06, hw.r), hw.s);
         lz0 = -0.08;
         lz1 = 0.08;
@@ -4174,6 +4141,9 @@ export class WorldState {
         az1 = pose.az1;
         ay0 = pose.ay0;
         ay1 = pose.ay1;
+        ea0 = pose.ea0 || 0;
+        ea1 = pose.ea1 || 0;
+        toolRoll = pose.toolRoll || 0;
         tw = lerp(lerp(-0.04, -0.22, u_), lerp(0.16, -0.04, r_), s_);
         ln = lerp(lerp(0.08, -0.08, u_), lerp(0.38, 0.08, r_), s_);
         by = lerp(lerp(0, 0.015, u_), lerp(-0.052, 0, r_), s_);
@@ -4279,6 +4249,9 @@ export class WorldState {
             az1 = pose.az1;
             ay0 = pose.ay0;
             ay1 = pose.ay1;
+            ea0 = pose.ea0 || 0;
+            ea1 = pose.ea1 || 0;
+            toolRoll = pose.toolRoll || 0;
             tw = lerp(sw * 0.34, -0.1, resetF);
             ln = lerp(0.42 + Math.abs(sw) * 0.08, 0.4, resetF);
             by = -0.068 - cutF * (1 - resetF) * 0.018;
@@ -4293,6 +4266,9 @@ export class WorldState {
             az1 = pose.az1;
             ay0 = pose.ay0;
             ay1 = pose.ay1;
+            ea0 = pose.ea0 || 0;
+            ea1 = pose.ea1 || 0;
+            toolRoll = pose.toolRoll || 0;
             tw = lerp(lerp(-0.08, -0.42, u_), lerp(0.32, -0.08, r_), s_);
             ln = lerp(lerp(0.06, -0.12, u_), lerp(0.38, 0.06, r_), s_);
             rz = lerp(lerp(0, -0.13, u_), lerp(0.15, 0, r_), s_);
@@ -4332,6 +4308,9 @@ export class WorldState {
             az1 = pose.az1;
             ay0 = pose.ay0;
             ay1 = pose.ay1;
+            ea0 = pose.ea0 || 0;
+            ea1 = pose.ea1 || 0;
+            toolRoll = pose.toolRoll || 0;
             lz0 = -0.085;
             lz1 = 0.085;
           } else if (ty === 4) {
@@ -4368,6 +4347,9 @@ export class WorldState {
             az1 = pose.az1;
             ay0 = pose.ay0;
             ay1 = pose.ay1;
+            ea0 = pose.ea0 || 0;
+            ea1 = pose.ea1 || 0;
+            toolRoll = pose.toolRoll || 0;
             lz0 = -0.075;
             lz1 = 0.075;
           } else {
@@ -4379,6 +4361,9 @@ export class WorldState {
             az1 = pose.az1;
             ay0 = pose.ay0;
             ay1 = pose.ay1;
+            ea0 = pose.ea0 || 0;
+            ea1 = pose.ea1 || 0;
+            toolRoll = pose.toolRoll || 0;
             tw = lerp(lerp(0, -0.18, u_), lerp(0.12, 0, r_), s_);
             ln = lerp(lerp(0.06, -0.22, u_), lerp(0.56, 0.06, r_), s_);
             by = lerp(lerp(0, 0.024, u_), lerp(-0.082, 0, r_), s_);
@@ -4511,6 +4496,9 @@ export class WorldState {
           az1: 0,
           ay0: 0,
           ay1: 0,
+          ea0: 0,
+          ea1: 0,
+          toolRoll: 0,
           tw: 0,
           ln: 0,
           by: 0,
@@ -4531,6 +4519,13 @@ export class WorldState {
       P_.az1 = (P_.az1 || 0) + (az1 - (P_.az1 || 0)) * kk;
       P_.ay0 = (P_.ay0 || 0) + (ay0 - (P_.ay0 || 0)) * kk;
       P_.ay1 = (P_.ay1 || 0) + (ay1 - (P_.ay1 || 0)) * kk;
+      P_.ea0 = (P_.ea0 || 0) + (ea0 - (P_.ea0 || 0)) * kk;
+      P_.ea1 = (P_.ea1 || 0) + (ea1 - (P_.ea1 || 0)) * kk;
+      const dToolRoll = Math.atan2(
+        Math.sin(toolRoll - (P_.toolRoll || 0)),
+        Math.cos(toolRoll - (P_.toolRoll || 0))
+      );
+      P_.toolRoll = (P_.toolRoll || 0) + dToolRoll * kk;
       P_.tw = (P_.tw || 0) + (tw - (P_.tw || 0)) * kk;
       P_.ln += (ln - P_.ln) * kk;
       P_.by += (by - P_.by) * kk;
@@ -4546,6 +4541,9 @@ export class WorldState {
       az1 = P_.az1;
       ay0 = P_.ay0;
       ay1 = P_.ay1;
+      ea0 = P_.ea0;
+      ea1 = P_.ea1;
+      toolRoll = P_.toolRoll;
       tw = P_.tw;
       ln = P_.ln;
       by = P_.by;
@@ -4563,8 +4561,10 @@ export class WorldState {
       u.leg[1].rotation.z = lz1;
       u.arm[0].rotation.set(a0, ay0, az0);
       u.arm[1].rotation.set(a1, ay1, az1);
+      if (u.forearm?.[0]) u.forearm[0].rotation.set(ea0, 0, 0);
+      if (u.forearm?.[1]) u.forearm[1].rotation.set(ea1, 0, 0);
       if (u.tWrap) {
-        u.tWrap.rotation.set(0, 0, vTool ? getTwoHandToolRoll(vTool, az1) : 0);
+        u.tWrap.rotation.set(0, 0, vTool ? getTwoHandToolRoll(vTool, az1, toolRoll) : 0);
       }
       u.b.rotation.x = ln;
       u.b.rotation.y = tw;
@@ -4591,16 +4591,18 @@ export class WorldState {
         let vaz0 = az0;
         let vaz1 = az1;
         if (v.carry || v.zc) {
-          va0 = lerp(va0, -1.04, qj.env);
-          va1 = lerp(va1, -1.04, qj.env);
+          va0 = a0;
+          va1 = a1;
         } else {
           va0 = lerp(va0, -0.72 + qj.floatSway * 0.08, qj.env);
           va1 = lerp(va1, -0.34 - qj.floatSway * 0.06, qj.env);
           vaz0 = lerp(vaz0, -0.34, qj.env) - 0.22 * qj.land;
           vaz1 = lerp(vaz1, 0.34, qj.env) + 0.22 * qj.land;
         }
-        u.arm[0].rotation.set(va0, ay0 * (1 - qj.env * 0.7), vaz0);
-        u.arm[1].rotation.set(va1, ay1 * (1 - qj.env * 0.7), vaz1);
+        u.arm[0].rotation.set(va0, v.carry || v.zc ? ay0 : ay0 * (1 - qj.env * 0.7), vaz0);
+        u.arm[1].rotation.set(va1, v.carry || v.zc ? ay1 : ay1 * (1 - qj.env * 0.7), vaz1);
+        if (u.forearm?.[0]) u.forearm[0].rotation.set(v.carry || v.zc ? ea0 : lerp(ea0, -0.22, qj.env), 0, 0);
+        if (u.forearm?.[1]) u.forearm[1].rotation.set(v.carry || v.zc ? ea1 : lerp(ea1, -0.18, qj.env), 0, 0);
         let vlx = lerp(u.leg[0].rotation.x, -0.4, prepOrLand * 0.8);
         let vrx = lerp(u.leg[1].rotation.x, -0.28, prepOrLand * 0.8);
         vlx = lerp(vlx, legFront, qj.env);

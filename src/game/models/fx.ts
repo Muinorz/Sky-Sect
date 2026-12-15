@@ -1344,33 +1344,6 @@ export class FxSystem {
     });
   }
 
-  private riftResidueFx(x: number, y: number, z: number, c: number, scale = 1): void {
-    const s = Math.max(0.65, scale);
-    this.softRing(x, y, z, 0xd8b4fe, 0.1 * s, 1.4, 0.18, 0.5, -Math.PI / 2, 0, 0.85);
-    const hues = [c, 0xc084fc, 0x93c5fd];
-    for (let i = 0; i < 5 && this.ps.length < 160; i++) {
-      const ang = (i / 5) * Math.PI * 2 + rnd(-0.35, 0.35);
-      const spd = rnd(0.28, 0.68) * s;
-      const sz = rnd(0.017, 0.028) * s;
-      this.spawnParticle(
-        this.octGeo,
-        x + Math.cos(ang) * 0.06 * s,
-        y + rnd(-0.18, 0.18) * s,
-        z + Math.sin(ang) * 0.06 * s,
-        hues[i % hues.length],
-        0x5b21b6,
-        sz,
-        sz * 1.45,
-        sz,
-        Math.cos(ang) * spd,
-        rnd(0.18, 0.5),
-        Math.sin(ang) * spd,
-        rnd(0.2, 0.34),
-        { opacity: 0.9, grav: 0.6, drag: 5.5, spin: 10, floor: Math.max(0.03, y - 0.68) }
-      );
-    }
-  }
-
   public dimensionalRift(
     x: number,
     y: number,
@@ -1392,7 +1365,7 @@ export class FxSystem {
       t: life,
       rift: {
         initialOpen,
-        closeWindow: Math.min(0.14, life * 0.28),
+        closeWindow: Math.min(0.22, life * 0.34),
         baseScale: scale,
         color: c,
       },
@@ -1469,8 +1442,8 @@ export class FxSystem {
     this.fx.push({
       m: g,
       mt: bm,
-      l: 4.0,
-      t: 4.0,
+      l: 1.5,
+      t: 1.5,
       disposeGroup: true,
     });
   }
@@ -3262,7 +3235,6 @@ export class FxSystem {
   public update(rawDt: number): void {
     const dt = Math.min(Math.max(0, Number.isFinite(rawDt) ? rawDt : 0), 0.05);
     const deferredBoltImpacts: { x: number; y: number; z: number; c: number }[] = [];
-    const deferredRiftResidues: { x: number; y: number; z: number; color: number; baseScale: number }[] = [];
 
     this.fx = this.fx.filter((f) => {
       if (!Number.isFinite(f.t) || !Number.isFinite(f.l) || f.l <= 0) {
@@ -3394,12 +3366,12 @@ export class FxSystem {
           if (mf.pillars) {
             mf.pillars.rotation.y -= mf.spin * 0.55 * dt;
             const pScaleY = 0.6 + 0.4 * openIn;
-            mf.pillars.scale.set(1, pScaleY * fadeOut + 0.15 * (1 - fadeOut), 1);
+            mf.pillars.scale.set(1, Math.max(0.001, pScaleY * fadeOut), 1);
           }
           if (mf.sigil) {
             mf.sigil.rotation.y += mf.spin * 0.7 * dt;
           }
-          const bOp = (k < 0.14 ? openIn : 1) * (k > 0.75 ? (1 - k) / 0.25 : 1);
+          const bOp = (k < 0.14 ? openIn : 1) * fadeOut;
           f.m.traverse((ch) => {
             const mesh = ch as THREE.Mesh;
             if (mesh.isMesh && mesh.material) {
@@ -3728,16 +3700,6 @@ export class FxSystem {
         }
       }
       if (f.t <= 0) {
-        if (f.rift) {
-          const p = f.m.position;
-          deferredRiftResidues.push({
-            x: p.x,
-            y: p.y,
-            z: p.z,
-            color: f.rift.color,
-            baseScale: f.rift.baseScale,
-          });
-        }
         this.scene.remove(f.m);
         if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.martialFx || f.eternalFx || f.bossUltFx || f.m.children.length > 0) {
           this.disposeObjectTree(f.m);
@@ -3756,10 +3718,6 @@ export class FxSystem {
     for (let i = 0; i < deferredBoltImpacts.length; i++) {
       const imp = deferredBoltImpacts[i];
       this.hitImpact(imp.x, imp.y, imp.z, imp.c, 0.68);
-    }
-    for (let i = 0; i < deferredRiftResidues.length; i++) {
-      const res = deferredRiftResidues[i];
-      this.riftResidueFx(res.x, res.y, res.z, res.color, res.baseScale);
     }
 
     for (let i = this.ps.length - 1; i >= 0; i--) {
@@ -3786,8 +3744,10 @@ export class FxSystem {
       if (ny <= fl) {
         m.position.y = fl;
         q.vy = 0;
-        q.vx *= 0.65;
-        q.vz *= 0.65;
+        q.vx *= 0.55;
+        q.vz *= 0.55;
+        // Dissolve ground-settled debris rapidly so zero specks sit on the map
+        q.l = Math.min(q.l, 0.08);
       } else {
         m.position.y = ny;
       }
@@ -3799,7 +3759,10 @@ export class FxSystem {
         const frac = Math.max(0, Math.min(1, q.l / q.maxL));
         (m.material as THREE.Material & { opacity: number }).opacity = q.baseOp * frac;
       }
-      if (q.l < 0.12) m.scale.multiplyScalar(Math.max(0, 1 - dt * 11));
+      const fadeSpan = q.maxL ? Math.min(0.16, q.maxL * 0.34) : 0.14;
+      if (q.l < fadeSpan) {
+        m.scale.multiplyScalar(Math.max(0, 1 - dt * 13));
+      }
       if (q.l <= 0) {
         this.scene.remove(m);
         (m.material as THREE.Material).dispose();

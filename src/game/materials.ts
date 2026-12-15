@@ -63,6 +63,51 @@ export function registerProceduralTexture(tex: THREE.CanvasTexture, isColor = tr
   return tex;
 }
 
+export function isSharedTexture(tex: THREE.Texture | null | undefined): boolean {
+  if (!tex) return false;
+  if (tex === sharedShadowTex) return true;
+  if (clonedMaps.has(tex as THREE.CanvasTexture)) return true;
+  for (const pair of texCache.values()) {
+    if (pair.map === tex) return true;
+  }
+  return false;
+}
+
+const MAT_TEX_SLOTS = [
+  'map',
+  'alphaMap',
+  'emissiveMap',
+  'roughnessMap',
+  'metalnessMap',
+  'bumpMap',
+  'normalMap',
+  'envMap',
+] as const;
+
+export function disposeNonSharedSubtree(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    const anyObj = obj as THREE.Mesh & THREE.Sprite & THREE.Line & THREE.Points;
+    const geo = anyObj.geometry;
+    if (geo && !geo.userData?.sharedGeo) {
+      geo.dispose();
+    }
+    const rawMat = anyObj.material;
+    if (!rawMat) return;
+    const mats = Array.isArray(rawMat) ? rawMat : [rawMat];
+    for (const mat of mats) {
+      if (!mat || mat.userData?.sharedMat) continue;
+      const rec = mat as unknown as Record<string, unknown>;
+      for (const slot of MAT_TEX_SLOTS) {
+        const tex = rec[slot] as THREE.Texture | undefined;
+        if (tex && tex.isTexture && !isSharedTexture(tex)) {
+          tex.dispose();
+        }
+      }
+      mat.dispose();
+    }
+  });
+}
+
 export function restoreMaterialsAfterContextLoss(): void {
   texCache.forEach(({ map }) => {
     map.anisotropy = maxAnisotropy;
@@ -115,15 +160,15 @@ function getSurfaceTextures(kind: SurfaceTexKind): TexPair {
   );
 
   if (kind === 'grass') {
-    ctx.fillStyle = '#e4ead8';
+    ctx.fillStyle = '#e5ecd8';
     ctx.fillRect(0, 0, size, size);
 
     // Soft dappled meadow patches
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < 48; i++) {
       const x = rand() * size;
       const y = rand() * size;
-      const r = (18 + rand() * 36) * sc;
-      const tone = rand() < 0.5 ? 'rgba(195,212,175,0.28)' : 'rgba(248,252,238,0.24)';
+      const r = (18 + rand() * 38) * sc;
+      const tone = rand() < 0.5 ? 'rgba(182,205,158,0.34)' : 'rgba(250,254,238,0.28)';
       for (const ox of [-size, 0, size]) {
         for (const oy of [-size, 0, size]) {
           const g = ctx.createRadialGradient(x + ox, y + oy, 2 * sc, x + ox, y + oy, r);
@@ -136,14 +181,14 @@ function getSurfaceTextures(kind: SurfaceTexKind): TexPair {
         }
       }
     }
-    // Fine crisp grass blades & clover flecks
-    for (let i = 0; i < 820; i++) {
+    // Fine crisp grass blades & sunlit clover flecks
+    for (let i = 0; i < 940; i++) {
       const x = rand() * size;
       const y = rand() * size;
-      const h = (4 + rand() * 7) * sc;
+      const h = (4 + rand() * 7.5) * sc;
       const lean = (rand() - 0.5) * 4 * sc;
-      ctx.strokeStyle = rand() < 0.5 ? 'rgba(162,184,138,0.48)' : 'rgba(252,255,244,0.42)';
-      ctx.lineWidth = 1.15 * sc;
+      ctx.strokeStyle = rand() < 0.52 ? 'rgba(148,176,124,0.54)' : 'rgba(253,255,244,0.46)';
+      ctx.lineWidth = 1.18 * sc;
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.lineTo(x + lean, y - h);
@@ -212,13 +257,15 @@ function getSurfaceTextures(kind: SurfaceTexKind): TexPair {
       const off = (r % 2) * (cw * 0.5);
       for (let col = -1; col <= cols; col++) {
         const x = col * cw + off;
-        const v = 212 + Math.floor(rand() * 24);
-        ctx.fillStyle = `rgb(${v},${v},${v - 3})`;
+        const v = 212 + Math.floor(rand() * 26);
+        ctx.fillStyle = `rgb(${v},${v},${v - 2})`;
         ctx.fillRect(x + 1 * sc, y + 1 * sc, cw - 2 * sc, rh - 2 * sc);
 
-        // Clean shadow line under each tile course
-        ctx.fillStyle = 'rgba(54,50,46,0.26)';
-        ctx.fillRect(x, y + rh - 2.4 * sc, cw, 2.4 * sc);
+        // Subtle sunlit glazed edge & shadow line under each tile course
+        ctx.fillStyle = 'rgba(255,253,246,0.22)';
+        ctx.fillRect(x + 1.5 * sc, y + 1.2 * sc, cw - 3 * sc, 2.0 * sc);
+        ctx.fillStyle = 'rgba(48,44,40,0.3)';
+        ctx.fillRect(x, y + rh - 2.6 * sc, cw, 2.6 * sc);
       }
     }
   }
@@ -248,7 +295,7 @@ function inferPbr(
   tex?: SurfaceTexKind;
 } {
   if (e > 0) {
-    return { roughness: 0.28, metalness: 0.2, emissiveIntensity: 0.78 };
+    return { roughness: 0.24, metalness: 0.22, emissiveIntensity: 0.88 };
   }
   // Gold / brass / bronze accents
   if (
@@ -267,11 +314,11 @@ function inferPbr(
     c === 0x7d683e ||
     c === 0x685734
   ) {
-    return { roughness: 0.34, metalness: 0.76, emissiveIntensity: 0 };
+    return { roughness: 0.28, metalness: 0.82, emissiveIntensity: 0 };
   }
   // Steel / silver / wrought iron
   if (c === 0xcfd8dc || c === 0xb0b8c8 || c === 0xaab4bc || c === 0x8c949c || c === 0xaaaaaa) {
-    return { roughness: 0.32, metalness: 0.82, emissiveIntensity: 0 };
+    return { roughness: 0.28, metalness: 0.85, emissiveIntensity: 0 };
   }
   if (
     c === 0x2d2d33 ||
@@ -330,7 +377,7 @@ function inferPbr(
     c === 0x5c4430 ||
     c === 0x45454e
   ) {
-    return { roughness: 0.62, metalness: 0.06, emissiveIntensity: 0, clearcoat: 0.25, tex: 'roof' };
+    return { roughness: 0.54, metalness: 0.08, emissiveIntensity: 0, clearcoat: 0.36, tex: 'roof' };
   }
   if (c === 0x3ac0ff || c === 0x4fc3f7 || c === 0x66e0ff || c === 0x3ec6ff) {
     return { roughness: 0.14, metalness: 0.2, emissiveIntensity: 0, clearcoat: 0.82 };
@@ -499,6 +546,7 @@ export function pbrMat(c: number, e = 0, opts: MatOpts = {}): THREE.MeshStandard
     const cached = sharedMats.get(key);
     if (cached) return cached;
     const m = buildStdMaterial(c, e, opts);
+    m.userData.sharedMat = true;
     sharedMats.set(key, m);
     return m;
   }
@@ -520,12 +568,17 @@ export function createLocalMatFactory() {
 // Geometry helpers
 const geoCache = new Map<string, THREE.BufferGeometry>();
 
+function regGeo<T extends THREE.BufferGeometry>(key: string, g: T): T {
+  g.userData.sharedGeo = true;
+  geoCache.set(key, g);
+  return g;
+}
+
 export function gBox(w: number, h: number, d: number): THREE.BoxGeometry {
   const key = `B|${w.toFixed(4)}|${h.toFixed(4)}|${d.toFixed(4)}`;
   let g = geoCache.get(key) as THREE.BoxGeometry | undefined;
   if (!g) {
-    g = new THREE.BoxGeometry(w, h, d);
-    geoCache.set(key, g);
+    g = regGeo(key, new THREE.BoxGeometry(w, h, d));
   }
   return g;
 }
@@ -535,8 +588,7 @@ export function gCyl(rTop: number, rBot: number, h: number, s = 6, open = false)
   const key = `C|${rTop.toFixed(4)}|${rBot.toFixed(4)}|${h.toFixed(4)}|${seg}|${open ? 1 : 0}`;
   let g = geoCache.get(key) as THREE.CylinderGeometry | undefined;
   if (!g) {
-    g = new THREE.CylinderGeometry(rTop, rBot, h, seg, 1, open);
-    geoCache.set(key, g);
+    g = regGeo(key, new THREE.CylinderGeometry(rTop, rBot, h, seg, 1, open));
   }
   return g;
 }
@@ -546,8 +598,7 @@ export function gCone(r: number, h: number, s = 5, open = false): THREE.ConeGeom
   const key = `K|${r.toFixed(4)}|${h.toFixed(4)}|${seg}|${open ? 1 : 0}`;
   let g = geoCache.get(key) as THREE.ConeGeometry | undefined;
   if (!g) {
-    g = new THREE.ConeGeometry(r, h, seg, 1, open);
-    geoCache.set(key, g);
+    g = regGeo(key, new THREE.ConeGeometry(r, h, seg, 1, open));
   }
   return g;
 }
@@ -556,8 +607,7 @@ export function gIco(r: number, detail = 0): THREE.IcosahedronGeometry {
   const key = `ICO|${r.toFixed(4)}|${detail}`;
   let g = geoCache.get(key) as THREE.IcosahedronGeometry | undefined;
   if (!g) {
-    g = new THREE.IcosahedronGeometry(r, detail);
-    geoCache.set(key, g);
+    g = regGeo(key, new THREE.IcosahedronGeometry(r, detail));
   }
   return g;
 }
@@ -566,8 +616,7 @@ export function gDodeca(r: number, detail = 0): THREE.DodecahedronGeometry {
   const key = `DOD|${r.toFixed(4)}|${detail}`;
   let g = geoCache.get(key) as THREE.DodecahedronGeometry | undefined;
   if (!g) {
-    g = new THREE.DodecahedronGeometry(r, detail);
-    geoCache.set(key, g);
+    g = regGeo(key, new THREE.DodecahedronGeometry(r, detail));
   }
   return g;
 }
@@ -576,8 +625,7 @@ export function gOcta(r: number, detail = 0): THREE.OctahedronGeometry {
   const key = `OCT|${r.toFixed(4)}|${detail}`;
   let g = geoCache.get(key) as THREE.OctahedronGeometry | undefined;
   if (!g) {
-    g = new THREE.OctahedronGeometry(r, detail);
-    geoCache.set(key, g);
+    g = regGeo(key, new THREE.OctahedronGeometry(r, detail));
   }
   return g;
 }
@@ -592,8 +640,7 @@ export function gTorus(r: number, tube: number, rs = 4, ts = 10, arc = Math.PI *
   const key = `T|${r.toFixed(4)}|${tube.toFixed(4)}|${rSeg}|${tSeg}|${arc.toFixed(4)}`;
   let g = geoCache.get(key) as THREE.TorusGeometry | undefined;
   if (!g) {
-    g = new THREE.TorusGeometry(r, tube, rSeg, tSeg, arc);
-    geoCache.set(key, g);
+    g = regGeo(key, new THREE.TorusGeometry(r, tube, rSeg, tSeg, arc));
   }
   return g;
 }
@@ -678,8 +725,7 @@ export function gAncientRoof(w: number, d: number, h: number): THREE.BufferGeome
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  geoCache.set(key, geo);
-  return geo;
+  return regGeo(key, geo);
 }
 
 /**
@@ -703,8 +749,7 @@ export function gCauldron(scale = 1): THREE.LatheGeometry {
   ];
   const g = new THREE.LatheGeometry(pts, 6);
   g.computeVertexNormals();
-  geoCache.set(key, g);
-  return g;
+  return regGeo(key, g);
 }
 
 /**
@@ -727,8 +772,7 @@ export function gGourd(scale = 1): THREE.LatheGeometry {
   ];
   const g = new THREE.LatheGeometry(pts, 6);
   g.computeVertexNormals();
-  geoCache.set(key, g);
-  return g;
+  return regGeo(key, g);
 }
 
 /**
@@ -792,8 +836,7 @@ export function gTaperedBox(
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.computeVertexNormals();
-  geoCache.set(key, geo);
-  return geo;
+  return regGeo(key, geo);
 }
 
 /**
@@ -857,8 +900,7 @@ export function gLowPolyHead(
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.computeVertexNormals();
-  geoCache.set(key, geo);
-  return geo;
+  return regGeo(key, geo);
 }
 
 export function mkMesh(
@@ -946,10 +988,12 @@ export function getSoftShadowMaterial(): THREE.MeshBasicMaterial {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
+  sharedShadowMat.userData.sharedMat = true;
   return sharedShadowMat;
 }
 
 const shadowGeo = new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2);
+shadowGeo.userData.sharedGeo = true;
 
 export function createBlobShadow(scale = 1): THREE.Mesh {
   const m = new THREE.Mesh(shadowGeo, getSoftShadowMaterial());

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fmtMonsterRespawn, zoneUnlockLv } from '../game/constants';
-import type { SectLabelMode, SkySectEngine } from '../game/engine';
+import type { GraphicsQualityMode, SectLabelMode, SkySectEngine } from '../game/engine';
 import { PWAInstallButton, PWAUpdateButton } from './PWAInstallButton';
 
 const ZONE_PAGE_SIZE = 4;
@@ -196,6 +196,8 @@ interface SettingsModalProps {
   engine: SkySectEngine;
   lastSaveInfo: string;
   labelMode: SectLabelMode;
+  qualityMode: GraphicsQualityMode;
+  perfTier: 0 | 1 | 2;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
   onRefresh: () => void;
@@ -204,10 +206,19 @@ interface SettingsModalProps {
   onReturnHome: () => void;
 }
 
+const QUALITY_PRESETS: { id: GraphicsQualityMode; label: string; desc: string }[] = [
+  { id: 'auto', label: 'อัตโนมัติ', desc: 'ปรับความละเอียดตามความลื่นของเครื่อง' },
+  { id: 'high', label: 'สวยคมชัด', desc: 'คมชัดสูงสุด · เงา · แสงฟุ้ง (Bloom)' },
+  { id: 'balanced', label: 'สมดุล', desc: 'คมชัดกลาง · มีเงา · ปิดแสงฟุ้ง' },
+  { id: 'low', label: 'ประหยัดแบต', desc: 'ลื่นสุด · ปิดเงาและแสงฟุ้ง' },
+];
+
 export function SettingsModal({
   engine,
   lastSaveInfo,
   labelMode,
+  qualityMode,
+  perfTier,
   isFullscreen,
   onToggleFullscreen,
   onRefresh,
@@ -285,6 +296,33 @@ export function SettingsModal({
                       ? 'ซ่อน'
                       : 'ทั้งหมด'}
                 </button>
+              </div>
+            </div>
+            <div className="setQualityBox">
+              <div className="setQualityHead">
+                <span className="setToggleLabel">✨ คุณภาพภาพ 3D</span>
+                <small className="setQualityHint">
+                  {qualityMode === 'auto'
+                    ? `อัตโนมัติ (${perfTier === 0 ? 'สวยคมชัด' : perfTier === 1 ? 'สมดุล' : 'ลื่นพิเศษ'})`
+                    : QUALITY_PRESETS.find((p) => p.id === qualityMode)?.desc}
+                </small>
+              </div>
+              <div className="setQualityBtns" role="group" aria-label="คุณภาพภาพ 3D">
+                {QUALITY_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={qualityMode === preset.id ? 'on' : ''}
+                    title={preset.desc}
+                    aria-pressed={qualityMode === preset.id}
+                    onClick={() => {
+                      engine.setQualityMode(preset.id);
+                      onRefresh();
+                    }}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
               </div>
             </div>
             <div className="setInstallRow">

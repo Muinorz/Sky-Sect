@@ -176,6 +176,7 @@ type CombatSortState = { col: CombatSortCol; dir: 'asc' | 'desc' };
 
 function getCombatIslandRank(row: CombatHudRow): number {
   if (row.st === 'raid' && row.isl >= 0) return row.isl * 2 + (row.ko ? 1 : 0);
+  if (row.st === 'tower') return 50 + (row.ko ? 1 : 0);
   if (row.st === 'heal') return 100;
   return 200;
 }
@@ -2156,6 +2157,8 @@ export default function App() {
           engine={engine}
           lastSaveInfo={hud.lastSaveInfo}
           labelMode={hud.labelMode}
+          qualityMode={hud.qualityMode}
+          perfTier={hud.perfTier}
           isFullscreen={isFullscreen}
           onToggleFullscreen={toggleFullscreen}
           onRefresh={forceRefresh}

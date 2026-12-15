@@ -20,7 +20,7 @@ import type { TileCoord } from '../../types/game';
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T,>(a: T[]): T => a[(Math.random() * a.length) | 0];
 
-const DISTANT_ROCK_COLS = [0x586977, 0x647684, 0x4b5b69];
+const DISTANT_ROCK_COLS = [0x607384, 0x6c8090, 0x546777];
 
 export interface AbyssMistHandle {
   group: THREE.Group;
@@ -112,9 +112,10 @@ function addDistantPeak(
   const rootCol = 0x475664;
 
   // Serene Shan Shui distant mountain silhouette veiled in atmospheric mist
-  const body = mkMesh(gCone(pr, ph, 7), rockCol, 0, ph * 0.2, 0, pk, 0, {
-    roughness: 0.96,
+  const body = mkMesh(gCone(pr, ph, 7), rockCol, 0, ph * 0.2, 0, pk, 0x16222c, {
+    roughness: 0.94,
     metalness: 0.01,
+    emissiveIntensity: 0.14,
     flatShading: false,
     tex: 'none',
   });
@@ -125,9 +126,10 @@ function addDistantPeak(
   // Secondary twin peak
   const twinX = pr * 0.56 * (variant & 1 ? -1 : 1);
   const twinZ = pr * 0.24;
-  const twin = mkMesh(gCone(pr * 0.62, ph * 0.72, 6), twinCol, twinX, ph * 0.08, twinZ, pk, 0, {
-    roughness: 0.96,
+  const twin = mkMesh(gCone(pr * 0.62, ph * 0.72, 6), twinCol, twinX, ph * 0.08, twinZ, pk, 0x16222c, {
+    roughness: 0.94,
     metalness: 0.01,
+    emissiveIntensity: 0.14,
     flatShading: false,
     tex: 'none',
   });
@@ -635,8 +637,8 @@ function createRiverStreamTexture(): THREE.CanvasTexture {
     const y = 10 + rand() * (h - 20);
     const len = 36 + rand() * 68;
     const lw = 1.2 + rand() * 2.6;
-    const bright = rand() > 0.45;
-    ctx.strokeStyle = bright ? 'rgba(225, 250, 255, 0.34)' : 'rgba(18, 128, 178, 0.22)';
+    const bright = rand() > 0.4;
+    ctx.strokeStyle = bright ? 'rgba(238, 253, 255, 0.42)' : 'rgba(18, 128, 178, 0.24)';
     ctx.lineWidth = lw;
     ctx.lineCap = 'round';
     for (const ox of [-w, 0, w]) {
@@ -1052,12 +1054,13 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
     mkMesh(gOcta(0.024, 0), 0x9b927f, px, 0.208, pz, group, 0, { tex: 'stone' });
   }
 
-  const pool = mkMesh(gCyl(0.41, 0.41, 0.03, 8), 0x3ac0ff, FX, 0.132, FZ, group, 0x0d6890, {
-    roughness: 0.1,
-    metalness: 0.22,
-    clearcoat: 0.9,
+  const pool = mkMesh(gCyl(0.41, 0.41, 0.03, 8), 0x44c8ff, FX, 0.132, FZ, group, 0x12789e, {
+    roughness: 0.08,
+    metalness: 0.24,
+    clearcoat: 0.95,
+    emissiveIntensity: 0.58,
     transparent: true,
-    opacity: 0.9,
+    opacity: 0.92,
     tex: 'none',
   });
   pool.castShadow = false;
@@ -1132,16 +1135,16 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   weirCascadeTex.repeat.set(1, 0.6);
   const weirChute = new THREE.Mesh(
     new THREE.PlaneGeometry(0.34, 0.24),
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: weirCascadeTex,
       emissive: 0x1688b4,
-      emissiveIntensity: 0.48,
-      roughness: 0.12,
-      metalness: 0.14,
-      clearcoat: 0.88,
+      emissiveIntensity: 0.52,
+      roughness: 0.08,
+      metalness: 0.24,
+      envMapIntensity: 1.38,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.92,
       side: THREE.DoubleSide,
     })
   );
@@ -1196,17 +1199,16 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   curbR.castShadow = false;
   riverGroup.add(curbR);
 
-  const riverMat = new THREE.MeshPhysicalMaterial({
+  const riverMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: riverTex,
-    emissive: 0x0b587a,
-    emissiveIntensity: 0.42,
-    roughness: 0.1,
-    metalness: 0.16,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.1,
+    emissive: 0x0e6b92,
+    emissiveIntensity: 0.56,
+    roughness: 0.08,
+    metalness: 0.24,
+    envMapIntensity: 1.38,
     transparent: true,
-    opacity: 0.9,
+    opacity: 0.92,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -1,
@@ -1295,18 +1297,17 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   cascadeFoamTex.repeat.set(1, 2.6);
   const cascadeAlpha = createCascadeAlphaMask();
 
-  const fallCoreMat = new THREE.MeshPhysicalMaterial({
+  const fallCoreMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: cascadeCoreTex,
     alphaMap: cascadeAlpha,
     emissive: 0x1680b0,
-    emissiveIntensity: 0.45,
-    roughness: 0.14,
-    metalness: 0.15,
-    clearcoat: 0.86,
-    clearcoatRoughness: 0.12,
+    emissiveIntensity: 0.48,
+    roughness: 0.1,
+    metalness: 0.22,
+    envMapIntensity: 1.35,
     transparent: true,
-    opacity: 0.86,
+    opacity: 0.88,
     side: THREE.DoubleSide,
     depthWrite: false,
   });

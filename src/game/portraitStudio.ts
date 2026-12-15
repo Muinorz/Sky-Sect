@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { FORGE_ELEMENT_MAP, GEAR_RARITY_COLOR } from './gear';
+import { applyTwoHandShowcaseStance } from './armPose';
+import { FORGE_ELEMENT_MAP, GEAR_RARITY_COLOR, getDefaultWeaponAnimGroup, getWeaponDef } from './gear';
 import {
   dimColor,
+  disposeNonSharedSubtree,
   gBox,
   gCone,
   gCyl,
@@ -51,12 +53,37 @@ interface StudioContext {
   camera: THREE.PerspectiveCamera;
   subjectSlot: THREE.Group;
   rimLight: THREE.DirectionalLight;
+  envRT: THREE.WebGLRenderTarget | null;
 }
 
 let studioCtx: StudioContext | null = null;
 let studioFailed = false;
 const renderCache = new Map<string, string>();
 let activePortraitSkins: SectSkinState | null = null;
+
+function clearSubjectSlot(slot: THREE.Group): void {
+  disposeNonSharedSubtree(slot);
+  slot.clear();
+}
+
+function disposeStudioContext(ctx: StudioContext | null): void {
+  if (!ctx) return;
+  try {
+    clearSubjectSlot(ctx.subjectSlot);
+  } catch {
+    // ignore
+  }
+  try {
+    ctx.envRT?.dispose();
+  } catch {
+    // ignore
+  }
+  try {
+    ctx.renderer.dispose();
+  } catch {
+    // ignore
+  }
+}
 
 export function setActivePortraitSkins(skins?: SectSkinState | null): void {
   activePortraitSkins = skins ?? null;
@@ -82,11 +109,17 @@ function rememberCache(key: string, url: string): string {
 export function setupStudioLighting(
   scene: THREE.Scene,
   renderer: THREE.WebGLRenderer
-): { rimLight: THREE.DirectionalLight; envTexture: THREE.Texture | null } {
+): {
+  rimLight: THREE.DirectionalLight;
+  envTexture: THREE.Texture | null;
+  envRT: THREE.WebGLRenderTarget | null;
+} {
+  let envRT: THREE.WebGLRenderTarget | null = null;
   let envTexture: THREE.Texture | null = null;
   try {
     const pmrem = new THREE.PMREMGenerator(renderer);
-    envTexture = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    envTexture = envRT.texture;
     scene.environment = envTexture;
     pmrem.dispose();
   } catch {
@@ -108,7 +141,7 @@ export function setupStudioLighting(
   rimLight.position.set(0.25, 1.85, -2.45);
   scene.add(rimLight);
 
-  return { rimLight, envTexture };
+  return { rimLight, envTexture, envRT };
 }
 
 function getStudio(): StudioContext | null {
@@ -117,11 +150,7 @@ function getStudio(): StudioContext | null {
     if (!studioCtx.renderer.getContext().isContextLost()) {
       return studioCtx;
     }
-    try {
-      studioCtx.renderer.dispose();
-    } catch {
-      // ignore
-    }
+    disposeStudioContext(studioCtx);
     studioCtx = null;
   }
   if (typeof document === 'undefined') return null;
@@ -132,6 +161,7 @@ function getStudio(): StudioContext | null {
     canvas.height = STUDIO_SIZE;
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
+      disposeStudioContext(studioCtx);
       studioCtx = null;
     });
 
@@ -150,14 +180,14 @@ function getStudio(): StudioContext | null {
     renderer.toneMappingExposure = 1.14;
 
     const scene = new THREE.Scene();
-    const { rimLight } = setupStudioLighting(scene, renderer);
+    const { rimLight, envRT } = setupStudioLighting(scene, renderer);
 
     const subjectSlot = new THREE.Group();
     scene.add(subjectSlot);
 
     const camera = new THREE.PerspectiveCamera(30, 1, 0.04, 30);
 
-    studioCtx = { canvas, renderer, scene, camera, subjectSlot, rimLight };
+    studioCtx = { canvas, renderer, scene, camera, subjectSlot, rimLight, envRT };
     return studioCtx;
   } catch {
     studioFailed = true;
@@ -189,16 +219,15 @@ function captureSnapshot(
     studio.camera.updateMatrixWorld(true);
     studio.renderer.render(studio.scene, studio.camera);
     if (studio.renderer.getContext().isContextLost()) {
-      studio.subjectSlot.clear();
+      disposeStudioContext(studioCtx);
       studioCtx = null;
       return null;
     }
     const dataUrl = studio.canvas.toDataURL('image/png');
-    // IMPORTANT: Never dispose geometries/materials here — models share cached GPU assets in materials.ts
-    studio.subjectSlot.clear();
+    clearSubjectSlot(studio.subjectSlot);
     return dataUrl;
   } catch {
-    studio.subjectSlot.clear();
+    clearSubjectSlot(studio.subjectSlot);
     return null;
   }
 }
@@ -268,7 +297,7 @@ export function getDisciplePortraitUrl(
     slotVisKey(d.eq?.boots),
     slotVisKey(d.eq?.bracelet),
   ].join('|');
-  const key = `d6|g=${gender}|t=${tier}|ln=${d.ln}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}`;
+  const key = `d7|g=${gender}|t=${tier}|ln=${d.ln}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}`;
 
   const hit = renderCache.get(key);
   if (hit) return hit;
@@ -301,16 +330,22 @@ export function getDisciplePortraitUrl(
   if (rig.blob) rig.blob.visible = false;
   if (rig.ring) rig.ring.visible = false;
 
-  // Heroic 3/4 portrait stance: angle right arm outward/forward so equipped weapon & bracelet show cleanly beside shoulder
+  // Heroic 3/4 portrait stance: angle right arm outward/forward with natural elbow flex so weapon & bracelet frame cleanly
   if (rig.arm[1]) {
-    rig.arm[1].rotation.x = -0.58;
+    rig.arm[1].rotation.x = -0.34;
     rig.arm[1].rotation.z = -0.22;
+  }
+  if (rig.forearm?.[1]) {
+    rig.forearm[1].rotation.set(-0.36, 0, 0);
   }
   if (rig.arm[0]) {
     rig.arm[0].rotation.z = 0.1;
   }
+  if (rig.forearm?.[0]) {
+    rig.forearm[0].rotation.set(-0.22, 0, 0);
+  }
 
-  studio.subjectSlot.clear();
+  clearSubjectSlot(studio.subjectSlot);
   studio.subjectSlot.add(rig.grp);
   rig.grp.updateMatrixWorld(true);
 
@@ -444,62 +479,76 @@ export function createFullBodyPreviewRig(
       ? 'launcher_rust'
       : 'sword_classic');
 
-  // Unified arm/hand pose across every weapon so switching weapons never shifts hand height
-  if (rig.arm[0]) {
-    rig.arm[0].rotation.set(0.16, 0, -0.18);
-  }
-  if (rig.arm[1]) {
-    rig.arm[1].rotation.set(-0.36, 0, 0.24);
-    if (rig.sw) {
-      if (
-        resolvedStyle === 'gauntlet_iron' ||
-        resolvedStyle === 'gauntlet_nano' ||
-        resolvedStyle === 'chakram_star'
-      ) {
-        rig.sw.rotation.set(0, 0, 0);
-      } else if (resolvedStyle === 'shield_xianxia' || resolvedStyle === 'shield_captain') {
-        rig.sw.rotation.set(0.34, 0.26, -0.32);
-      } else if (resolvedStyle === 'bow_runic' || resolvedStyle === 'crossbow_dragon') {
-        rig.sw.rotation.set(0.36, 0.04, -0.24);
-      } else if (
-        resolvedStyle === 'launcher_rust' ||
-        resolvedStyle === 'launcher_gatling' ||
-        resolvedStyle === 'launcher_mortar'
-      ) {
-        rig.sw.rotation.set(0.36, 0.22, -0.32);
-      } else if (resolvedStyle === 'bot_clockwork' || resolvedStyle === 'bot_scrap') {
-        rig.sw.rotation.set(0.58, 0.16, -0.4);
-      } else if (
-        resolvedStyle === 'halberd_sky' ||
-        resolvedStyle === 'staff_lotus' ||
-        resolvedStyle === 'scepter_loki' ||
-        resolvedStyle === 'trident_abyss'
-      ) {
-        rig.sw.rotation.set(0.84, 0.16, -0.46);
-      } else if (
-        resolvedStyle === 'hammer_thor' ||
-        resolvedStyle === 'axe_titan' ||
-        resolvedStyle === 'steward_mallet' ||
-        resolvedStyle === 'hammer_earth_anvil' ||
-        resolvedStyle === 'hammer_jade_chisel'
-      ) {
-        rig.sw.rotation.set(0.86, 0.18, -0.46);
-      } else if (resolvedStyle === 'gourd_jade' || resolvedStyle === 'censer_lotus') {
-        rig.sw.rotation.set(0.7, 0.14, -0.42);
-      } else if (
-        resolvedStyle === 'fan_phoenix' ||
-        resolvedStyle === 'scroll_alchemy' ||
-        resolvedStyle === 'compass_bagua' ||
-        resolvedStyle === 'bell_spirit' ||
-        resolvedStyle === 'wand_elder' ||
-        resolvedStyle === 'wand_life'
-      ) {
-        rig.sw.rotation.set(0.84, 0.18, -0.5);
-      } else if (resolvedStyle === 'greatsword_dragon') {
-        rig.sw.rotation.set(0.84, 0.16, -0.48);
-      } else {
-        // Swords & default hero ready stance angled forward & outward
-        rig.sw.rotation.set(0.86, 0.16, -0.5);
+  const animGroup = getWeaponDef(resolvedStyle)?.animGroup ?? getDefaultWeaponAnimGroup(d.ln);
+
+  // Two-handed weapons use articulated analytical IK stances; 1H/shield/orb weapons use natural bent-elbow showcase pose
+  if (!applyTwoHandShowcaseStance(rig, resolvedStyle, animGroup)) {
+    if (rig.arm[0]) {
+      rig.arm[0].rotation.set(0.16, 0, -0.18);
+    }
+    if (rig.forearm?.[0]) {
+      rig.forearm[0].rotation.set(-0.26, 0, 0);
+    }
+    if (rig.arm[1]) {
+      rig.arm[1].rotation.set(-0.18, 0, 0.24);
+      if (rig.forearm?.[1]) {
+        rig.forearm[1].rotation.set(
+          animGroup === 'gauntlet' ? -0.56 : animGroup === 'shield' ? -0.44 : -0.38,
+          0,
+          0
+        );
+      }
+      if (rig.sw) {
+        if (
+          resolvedStyle === 'gauntlet_iron' ||
+          resolvedStyle === 'gauntlet_nano' ||
+          resolvedStyle === 'chakram_star'
+        ) {
+          rig.sw.rotation.set(0, 0, 0);
+        } else if (resolvedStyle === 'shield_xianxia' || resolvedStyle === 'shield_captain') {
+          rig.sw.rotation.set(0.34, 0.26, -0.32);
+        } else if (resolvedStyle === 'bow_runic' || resolvedStyle === 'crossbow_dragon') {
+          rig.sw.rotation.set(0.36, 0.04, -0.24);
+        } else if (
+          resolvedStyle === 'launcher_rust' ||
+          resolvedStyle === 'launcher_gatling' ||
+          resolvedStyle === 'launcher_mortar'
+        ) {
+          rig.sw.rotation.set(0.36, 0.22, -0.32);
+        } else if (resolvedStyle === 'bot_clockwork' || resolvedStyle === 'bot_scrap') {
+          rig.sw.rotation.set(0.58, 0.16, -0.4);
+        } else if (
+          resolvedStyle === 'halberd_sky' ||
+          resolvedStyle === 'staff_lotus' ||
+          resolvedStyle === 'scepter_loki' ||
+          resolvedStyle === 'trident_abyss'
+        ) {
+          rig.sw.rotation.set(0.84, 0.16, -0.46);
+        } else if (
+          resolvedStyle === 'hammer_thor' ||
+          resolvedStyle === 'axe_titan' ||
+          resolvedStyle === 'steward_mallet' ||
+          resolvedStyle === 'hammer_earth_anvil' ||
+          resolvedStyle === 'hammer_jade_chisel'
+        ) {
+          rig.sw.rotation.set(0.86, 0.18, -0.46);
+        } else if (resolvedStyle === 'gourd_jade' || resolvedStyle === 'censer_lotus') {
+          rig.sw.rotation.set(0.7, 0.14, -0.42);
+        } else if (
+          resolvedStyle === 'fan_phoenix' ||
+          resolvedStyle === 'scroll_alchemy' ||
+          resolvedStyle === 'compass_bagua' ||
+          resolvedStyle === 'bell_spirit' ||
+          resolvedStyle === 'wand_elder' ||
+          resolvedStyle === 'wand_life'
+        ) {
+          rig.sw.rotation.set(0.84, 0.18, -0.5);
+        } else if (resolvedStyle === 'greatsword_dragon') {
+          rig.sw.rotation.set(0.84, 0.16, -0.48);
+        } else {
+          // Swords & default hero ready stance angled forward & outward
+          rig.sw.rotation.set(0.86, 0.16, -0.5);
+        }
       }
     }
   }
@@ -588,7 +637,7 @@ export function getDiscipleFullBodyUrl(
     slotVisKey(d.eq?.boots),
     slotVisKey(d.eq?.bracelet),
   ].join('|');
-  const key = `fb15|g=${gender}|t=${tier}|ln=${d.ln}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}|y=${yawDeg}`;
+  const key = `fb16|g=${gender}|t=${tier}|ln=${d.ln}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}|y=${yawDeg}`;
 
   const hit = renderCache.get(key);
   if (hit) return hit;
@@ -599,7 +648,7 @@ export function getDiscipleFullBodyUrl(
   const { rig, rimHex, bounds } = createFullBodyPreviewRig(d, vsIdx, skinOverride);
   rig.grp.rotation.y = THREE.MathUtils.degToRad(yawDeg);
 
-  studio.subjectSlot.clear();
+  clearSubjectSlot(studio.subjectSlot);
   studio.subjectSlot.add(rig.grp);
   rig.grp.updateMatrixWorld(true);
 
@@ -649,7 +698,7 @@ export function getVillagerPortraitUrl(v: VillagerEntity, villagerIdx = 0): stri
     if (obj.userData?.noHit) obj.visible = false;
   });
 
-  studio.subjectSlot.clear();
+  clearSubjectSlot(studio.subjectSlot);
   studio.subjectSlot.add(g);
   g.updateMatrixWorld(true);
 
@@ -866,7 +915,7 @@ export function getGearRenderUrl(opts: {
   }
 
   pivot.add(model);
-  studio.subjectSlot.clear();
+  clearSubjectSlot(studio.subjectSlot);
   studio.subjectSlot.add(pivot);
   pivot.updateMatrixWorld(true);
 
