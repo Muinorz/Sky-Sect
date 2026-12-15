@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { LINEAGE_SCROLL_CRAFT_COST, RECRUIT_COIN_COST, STORY, STORY_ORDER } from '../game/constants';
+import {
+  LINEAGE_SCROLL_CRAFT_COST,
+  RAW_RESOURCE_META,
+  RECRUIT_COIN_COST,
+  STORY,
+  STORY_ORDER,
+} from '../game/constants';
 import type { ResourceAdjustKey, SkySectEngine } from '../game/engine';
+import type { RawResourceKey } from '../types/game';
 import {
   getDailyAllClearBonus,
   getDailyDifficultyMeta,
@@ -300,6 +307,8 @@ function SectPolicyContent({
   );
 }
 
+type WarehouseSubTab = 'overview' | 'process' | 'shops' | 'merchant';
+
 function SectWarehouseContent({
   engine,
   onRefresh,
@@ -307,21 +316,15 @@ function SectWarehouseContent({
   engine: SkySectEngine;
   onRefresh: () => void;
 }) {
+  const [whTab, setWhTab] = useState<WarehouseSubTab>('overview');
   const [sandboxOpen, setSandboxOpen] = useState(false);
   const [adjStep, setAdjStep] = useState<number>(100);
 
   const st = engine.sect.st;
-  const marketBonus = engine.sect.getMarketBonus();
-  const marketBonusPct = Math.max(0, Math.round((marketBonus - 1) * 100));
+  const ind = engine.getIndustryOverview();
   const cps = engine.sect.cps || 0;
   const cap = engine.world.capR;
   const stepLabel = adjStep >= 1000 ? `${adjStep / 1000}k` : `${adjStep}`;
-
-  const countNodes = (t: number) => {
-    const list = engine.world.nodes.filter((n) => n.t === t);
-    const ready = list.filter((n) => n.hp > 0).length;
-    return { total: list.length, ready };
-  };
 
   const handleAdj = (key: ResourceAdjustKey, delta: number) => {
     engine.adjustResource(key, delta);
@@ -332,85 +335,85 @@ function SectWarehouseContent({
     onRefresh();
   };
 
-  const nWood = countNodes(0);
-  const nStone = countNodes(1);
-  const nDirt = countNodes(3);
-  const nWater = countNodes(4);
-
   const basicRes: Array<{
     key: ResourceAdjustKey;
     icon: string;
     name: string;
+    factoryName: string;
     val: number;
     cap: number | null;
     color: string;
     nodeLabel: string;
   }> = [
-    {
-      key: 'wood',
-      icon: '🪵',
-      name: 'ไม้ทิพย์',
-      val: Math.floor(engine.world.wood),
-      cap,
-      color: '#78d968',
-      nodeLabel: `🌳 พร้อม ${nWood.ready}/${nWood.total} ต้น`,
-    },
-    {
-      key: 'stone',
-      icon: '🪨',
-      name: 'ศิลาปราณ',
-      val: Math.floor(engine.world.stone),
-      cap,
-      color: '#b4c6dc',
-      nodeLabel: `🪨 พร้อม ${nStone.ready}/${nStone.total} ก้อน`,
-    },
-    {
-      key: 'dirt',
-      icon: '🟤',
-      name: 'ดินวิญญาณ',
-      val: Math.floor(engine.world.dirt),
-      cap,
-      color: '#d49a62',
-      nodeLabel: `🟤 พร้อม ${nDirt.ready}/${nDirt.total} กอง`,
-    },
-    {
-      key: 'water',
-      icon: '💧',
-      name: 'น้ำวิญญาณ',
-      val: Math.floor(engine.world.water),
-      cap,
-      color: '#58d4ff',
-      nodeLabel: `💧 พร้อม ${nWater.ready}/${nWater.total} บ่อ`,
-    },
+    ...ind.factories.map((f) => ({
+      key: f.resourceKey as ResourceAdjustKey,
+      icon: f.icon,
+      name: f.resName,
+      factoryName: f.name,
+      val: f.stock,
+      cap: f.cap,
+      color:
+        f.resourceKey === 'wood'
+          ? '#78d968'
+          : f.resourceKey === 'stone'
+          ? '#b4c6dc'
+          : f.resourceKey === 'dirt'
+          ? '#d49a62'
+          : '#58d4ff',
+      nodeLabel: `${f.name} · พร้อม ${f.readyCount}/${f.nodeCount}`,
+    })),
     {
       key: 'food',
-      icon: '🌾',
-      name: 'เสบียงสำนัก',
-      val: Math.floor(engine.world.food),
+      icon: RAW_RESOURCE_META.food.icon,
+      name: RAW_RESOURCE_META.food.name,
+      factoryName: RAW_RESOURCE_META.food.factoryName,
+      val: ind.foodStock,
       cap: null,
       color: '#f2cb54',
-      nodeLabel: '🌾 หล่อเลี้ยงทั้งสำนัก',
+      nodeLabel: `${RAW_RESOURCE_META.food.factoryName} · แปลงพร้อม ${ind.farmCropReady}/${ind.farmCropTotal}`,
     },
   ];
 
-  const readyNodesCount = nWood.ready + nStone.ready + nDirt.ready + nWater.ready;
-  const totalNodesCount = nWood.total + nStone.total + nDirt.total + nWater.total;
+  const readyNodesCount =
+    ind.factories.reduce((s, f) => s + f.readyCount, 0) + ind.farmCropReady;
+  const totalNodesCount =
+    ind.factories.reduce((s, f) => s + f.nodeCount, 0) + ind.farmCropTotal;
+
+  const merchantBadgeLabel = ind.merchant.active
+    ? ind.merchant.phase === 'browsing'
+      ? `🛍️ กำลังเลือกซื้อ (${Math.max(1, Math.ceil(ind.merchant.phaseT))}วิ)`
+      : ind.merchant.phase === 'leaving'
+      ? `🚶 ${ind.merchant.merchantName} เดินกลับ`
+      : `🚶 ${ind.merchant.merchantName} กำลังเดินมา`
+    : ind.totalStock > 0
+    ? `⏳ อีก ${Math.max(1, Math.ceil(ind.merchant.nextVisitInSec))}วิ`
+    : '📦 รอสินค้าวางแผง';
 
   return (
     <div className="whClassicWrap">
       <div className="whBanner">
         <div className="whBannerStats">
           <div className="whBannerStat">
-            <span className="whBannerK">📦 หอคลัง Lv.{engine.sect.BL(4)}</span>
-            <b className="whBannerV">สูงสุด {cap.toLocaleString('en')}/ชนิด</b>
+            <span className="whBannerK">📦 คลังแปรรูป Lv.{ind.whLv}</span>
+            <b className="whBannerV">
+              {ind.maxSlots} ช่อง · จุ {cap.toLocaleString('en')}
+            </b>
           </div>
           <div className="whBannerStat">
-            <span className="whBannerK">🌿 สมุนไพร Lv.{engine.sect.BL(35)}</span>
-            <b className="whBannerV">+{cps.toFixed(1)} 🪙/วิ</b>
+            <span className="whBannerK">🌱 แปลงผัก Lv.{ind.farmLv}</span>
+            <b className="whBannerV">
+              +{cps.toFixed(1)} 🪙/วิ{ind.farmFertilized ? ' (เร่งโต)' : ''}
+            </b>
           </div>
           <div className="whBannerStat">
-            <span className="whBannerK">🏪 ตลาด Lv.{engine.sect.BL(36)}</span>
-            <b className="whBannerV">ขายยุทธภัณฑ์ +{marketBonusPct}%</b>
+            <span className="whBannerK">🏪 ร้านค้า 5 หมวด Lv.{ind.mktLv}</span>
+            <b className="whBannerV">
+              วางขาย {ind.totalStock} ชิ้น (+{ind.mktBonusPct}%)
+            </b>
+          </div>
+          <div className="whBannerStat">
+            <span className="whBannerK">🧳 พ่อค้าพเนจร</span>
+            <b className="whBannerV">{merchantBadgeLabel}</b>
           </div>
         </div>
         <div className="whBannerActs">
@@ -425,104 +428,438 @@ function SectWarehouseContent({
         </div>
       </div>
 
-      <div className="cardSection">
-        <div className="cardSecHead">
-          <span>🪵 ทรัพยากรพื้นฐาน</span>
-          <span className="cardSecMeta">
-            จุดเก็บพร้อมใช้ {readyNodesCount}/{totalNodesCount} จุด
-          </span>
-        </div>
-        <div className="whGrid isFive">
-          {basicRes.map((r) => {
-            const pct = r.cap
-              ? Math.max(0, Math.min(100, Math.round((r.val / r.cap) * 100)))
-              : 100;
-            const isNearCap = r.cap != null && pct >= 90;
-            return (
-              <div key={r.name} className={`whCard${isNearCap ? ' isNearCap' : ''}`}>
-                <div className="whCardTop">
-                  <span>
-                    {r.icon} {r.name}
-                  </span>
-                  <span className="whVal">
-                    {r.val.toLocaleString('en')}
-                    {r.cap != null && <small>/{r.cap.toLocaleString('en')}</small>}
-                  </span>
-                </div>
-                {r.cap != null && (
-                  <div className="whBar">
-                    <div
-                      className="whBarFill"
-                      style={{
-                        width: `${pct}%`,
-                        background: isNearCap ? '#f4c654' : r.color,
-                      }}
-                    />
+      <SectSubTabBar
+        items={[
+          { id: 'overview', icon: '🏭', label: 'โรงผลิต & คลัง' },
+          {
+            id: 'process',
+            icon: '⚙️',
+            label: 'โรงแปรรูป',
+            badge: ind.jobs.length,
+          },
+          {
+            id: 'shops',
+            icon: '🏪',
+            label: 'ร้านค้า 5 หมวด',
+            badge: ind.totalStock,
+          },
+          {
+            id: 'merchant',
+            icon: '🧳',
+            label: 'พ่อค้าพเนจร',
+            badge: ind.merchant.active ? 1 : 0,
+          },
+        ]}
+        active={whTab}
+        onChange={setWhTab}
+        ariaLabel="หมวดคลังแปรรูปและร้านค้า"
+      />
+
+      {whTab === 'overview' && (
+        <>
+          <div className="cardSection">
+            <div className="cardSecHead">
+              <span>🏭 โรงผลิตทรัพยากรเก่า & แปลงผัก</span>
+              <span className="cardSecMeta">
+                พร้อมเก็บ {readyNodesCount}/{totalNodesCount} จุด
+              </span>
+            </div>
+            <div className="whGrid isFive">
+              {basicRes.map((r) => {
+                const pct = r.cap
+                  ? Math.max(0, Math.min(100, Math.round((r.val / r.cap) * 100)))
+                  : 100;
+                const isNearCap = r.cap != null && pct >= 90;
+                return (
+                  <div key={r.key} className={`whCard${isNearCap ? ' isNearCap' : ''}`}>
+                    <div className="whCardTop">
+                      <span>
+                        {r.icon} {r.name}
+                      </span>
+                      <span className="whVal">
+                        {r.val.toLocaleString('en')}
+                        {r.cap != null && <small>/{r.cap.toLocaleString('en')}</small>}
+                      </span>
+                    </div>
+                    {r.cap != null && (
+                      <div className="whBar">
+                        <div
+                          className="whBarFill"
+                          style={{
+                            width: `${pct}%`,
+                            background: isNearCap ? '#f4c654' : r.color,
+                          }}
+                        />
+                      </div>
+                    )}
+                    <div className="whMetaLine">
+                      <span>{r.nodeLabel}</span>
+                      {r.cap != null ? (
+                        <span className={isNearCap ? 'isWarnText' : ''}>
+                          {isNearCap ? `เต็ม ${pct}%` : `${pct}%`}
+                        </span>
+                      ) : (
+                        <span>ไม่จำกัด</span>
+                      )}
+                    </div>
                   </div>
-                )}
-                <div className="whMetaLine">
-                  <span>{r.nodeLabel}</span>
-                  {r.cap != null ? (
-                    <span className={isNearCap ? 'isWarnText' : ''}>
-                      {isNearCap ? `เต็ม ${pct}%` : `${pct}%`}
-                    </span>
-                  ) : (
-                    <span>ไม่จำกัด</span>
-                  )}
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="cardSection">
+            <div className="cardSecHead">
+              <span>💰 ท้องพระคลัง & สถิติการค้า</span>
+              <span className="cardSecMeta">
+                แปรรูปแล้ว {ind.totalProcessed.toLocaleString('en')} · ขายรวม{' '}
+                {ind.totalSoldCoins.toLocaleString('en')} 🪙
+              </span>
+            </div>
+            <div className="whTreasuryRow">
+              <div className="whTreasuryCard">
+                <div className="whCardTop">
+                  <span>🪙 เหรียญสำนัก</span>
+                  <span className="whVal">{Math.floor(engine.gems).toLocaleString('en')}</span>
+                </div>
+                <div className="whSub">สร้างตึก · ทะลวงขั้น · รับศิษย์</div>
+              </div>
+              <div className="whTreasuryCard">
+                <div className="whCardTop">
+                  <span>🔮 แก่นอสูร</span>
+                  <span className="whVal">{Math.floor(st.es).toLocaleString('en')}</span>
+                </div>
+                <div className="whSub">พัฒนาสำนัก · หลอมยันต์เปลี่ยนสาย</div>
+              </div>
+              <div className="whTreasuryCard">
+                <div className="whCardTop">
+                  <span>📜 ยันต์เปลี่ยนสาย</span>
+                  <span className="whVal">{engine.sect.getLineageScrolls().toLocaleString('en')}</span>
+                </div>
+                <div className="whTreasuryFoot">
+                  <div className="whSub">เปลี่ยนสาย (บอส/หอคอย/หีบ)</div>
+                  <button
+                    type="button"
+                    className="whSellBtn"
+                    disabled={
+                      engine.gems < LINEAGE_SCROLL_CRAFT_COST.gems ||
+                      st.es < LINEAGE_SCROLL_CRAFT_COST.es
+                    }
+                    onClick={() => {
+                      if (engine.craftLineageScroll()) onRefresh();
+                    }}
+                  >
+                    +1 ({LINEAGE_SCROLL_CRAFT_COST.gems}🪙+{LINEAGE_SCROLL_CRAFT_COST.es}🔮)
+                  </button>
                 </div>
               </div>
-            );
-          })}
-        </div>
-      </div>
+            </div>
+          </div>
 
-      <div className="cardSection">
-        <div className="cardSecHead">
-          <span>💰 ท้องพระคลัง</span>
-        </div>
-        <div className="whTreasuryRow">
-          <div className="whTreasuryCard">
-            <div className="whCardTop">
-              <span>🪙 เหรียญสำนัก</span>
-              <span className="whVal">{Math.floor(engine.gems).toLocaleString('en')}</span>
-            </div>
-            <div className="whSub">สร้างตึก · ทะลวงขั้น · รับศิษย์</div>
+          <div className="whAutoNote">
+            🏡 ชาวบ้านเก็บไม้/หิน/ดิน/น้ำจากโรงผลิตเก่าและผักจากแปลง มาแปรรูปที่คลังแล้ววางขายอัตโนมัติ
           </div>
-          <div className="whTreasuryCard">
-            <div className="whCardTop">
-              <span>🔮 แก่นอสูร</span>
-              <span className="whVal">{Math.floor(st.es).toLocaleString('en')}</span>
-            </div>
-            <div className="whSub">พัฒนาสำนัก · หลอมยันต์เปลี่ยนสาย</div>
-          </div>
-          <div className="whTreasuryCard">
-            <div className="whCardTop">
-              <span>📜 ยันต์เปลี่ยนสาย</span>
-              <span className="whVal">{engine.sect.getLineageScrolls().toLocaleString('en')}</span>
-            </div>
-            <div className="whTreasuryFoot">
-              <div className="whSub">เปลี่ยนสาย (บอส/หอคอย/หีบ)</div>
+        </>
+      )}
+
+      {whTab === 'process' && (
+        <>
+          <div className="cardSection">
+            <div className="whProcBar">
+              <div className="whProcStats">
+                <b>⚙️ โต๊ะแปรรูปคลัง ({ind.jobs.length}/{ind.maxSlots} ช่อง)</b>
+                <span>
+                  👷 ชาวบ้านประจำคลัง {ind.activeWorkerCount} คน · ความเร็ว ×
+                  {ind.speedMult.toFixed(2)}
+                </span>
+              </div>
               <button
                 type="button"
-                className="whSellBtn"
-                disabled={
-                  engine.gems < LINEAGE_SCROLL_CRAFT_COST.gems ||
-                  st.es < LINEAGE_SCROLL_CRAFT_COST.es
-                }
+                className={`btn sm${ind.autoProcess ? '' : ' sec'}`}
                 onClick={() => {
-                  if (engine.craftLineageScroll()) onRefresh();
+                  engine.toggleIndustryAuto();
+                  onRefresh();
                 }}
               >
-                +1 ({LINEAGE_SCROLL_CRAFT_COST.gems}🪙+{LINEAGE_SCROLL_CRAFT_COST.es}🔮)
+                {ind.autoProcess ? '🤖 แปรรูปอัตโนมัติ: เปิด' : '⏸️ แปรรูปอัตโนมัติ: ปิด'}
               </button>
             </div>
+
+            {ind.maxSlots <= 0 ? (
+              <div className="whEmptyBox">ยังไม่มีหอคลังแปรรูป กรุณาสร้างหอคลังก่อน</div>
+            ) : (
+              <div className="whSlotGrid">
+                {Array.from({ length: ind.maxSlots }).map((_, slotIdx) => {
+                  const job = ind.jobs.find((j) => j.slotIdx === slotIdx);
+                  if (!job) {
+                    return (
+                      <div key={slotIdx} className="whSlotCard isIdle">
+                        <div className="whSlotHead">
+                          <span>ช่องแปรรูป #{slotIdx + 1}</span>
+                          <small>ว่าง</small>
+                        </div>
+                        <div className="whSlotIdleTxt">
+                          {ind.autoProcess ? 'รอวัตถุดิบหรือคิวถัดไป...' : 'กดสั่งแปรรูปจากสูตรด้านล่าง'}
+                        </div>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div key={slotIdx} className="whSlotCard isActive">
+                      <div className="whSlotHead">
+                        <span>
+                          {job.icon} {job.name}
+                        </span>
+                        <button
+                          type="button"
+                          className="whCancelBtn"
+                          title="ยกเลิกและคืนวัตถุดิบ"
+                          onClick={() => {
+                            engine.cancelProcessingJob(slotIdx);
+                            onRefresh();
+                          }}
+                        >
+                          ✕ คืนของ
+                        </button>
+                      </div>
+                      <div className="whBar">
+                        <div
+                          className="whBarFill"
+                          style={{ width: `${job.pct}%`, background: '#f2c357' }}
+                        />
+                      </div>
+                      <div className="whMetaLine">
+                        <span>กำลังแปรรูป {job.pct}%</span>
+                        <span>เหลือ {Math.max(1, Math.ceil(job.remSec))} วิ</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {ind.manualQueue.length > 0 && (
+              <div className="whQueueRow">
+                <span className="whQueueLbl">📥 คิวสั่งทำ ({ind.manualQueue.length}/6):</span>
+                {ind.manualQueue.map((q) => (
+                  <button
+                    key={`${q.recipeId}-${q.idx}`}
+                    type="button"
+                    className="whQueueChip"
+                    title="คลิกเพื่อลบออกจากคิว"
+                    onClick={() => {
+                      engine.removeManualQueueAt(q.idx);
+                      onRefresh();
+                    }}
+                  >
+                    {q.icon} {q.name} ✕
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="cardSection">
+            <div className="cardSecHead">
+              <span>📜 ตำรับแปรรูป 5 หมวด (15 ชนิด)</span>
+              <span className="cardSecMeta">อัปเกรดคลังปลดล็อกตำรับขั้นสูง & เพิ่มช่อง</span>
+            </div>
+            <div className="whRecipeCats">
+              {ind.categories.map((cat) => (
+                <div key={cat.id} className="whRecipeCatBlock">
+                  <div className="whRecipeCatHead">
+                    <span>
+                      {cat.icon} {cat.name}
+                    </span>
+                    <small>วางแผง {cat.totalStock}/{cat.cap}</small>
+                  </div>
+                  <div className="whRecipeGrid">
+                    {cat.recipes.map((rec) => (
+                      <div
+                        key={rec.id}
+                        className={`whRecipeCard${rec.locked ? ' isLocked' : ''}`}
+                      >
+                        <div className="whRecipeTop">
+                          <span className="whRecipeName">
+                            {rec.icon} {rec.name}
+                          </span>
+                          <span className="whRecipePrice">🪙{rec.unitSellPrice}</span>
+                        </div>
+                        <div className="whRecipeInputs">
+                          {(Object.entries(rec.inputs) as [RawResourceKey, number][]).map(
+                            ([rk, amt]) => (
+                              <span key={rk} className="whInputPill">
+                                {RAW_RESOURCE_META[rk].icon}
+                                {amt}
+                              </span>
+                            )
+                          )}
+                          <span className="whTimePill">⏱️ {rec.effectiveDurationSec}วิ</span>
+                        </div>
+                        <div className="whRecipeFoot">
+                          <span className="whStockMini">ในร้าน: {rec.stock}</span>
+                          {rec.locked ? (
+                            <span className="whLockTxt">คลัง Lv.{rec.minWarehouseLv}</span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="whSellBtn"
+                              onClick={() => {
+                                engine.queueProcessingRecipe(rec.id);
+                                onRefresh();
+                              }}
+                            >
+                              + แปรรูป
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {whTab === 'shops' && (
+        <div className="cardSection">
+          <div className="cardSecHead">
+            <span>🏪 ตลาดร้านค้า 5 หมวด (Lv.{ind.mktLv})</span>
+            <span className="cardSecMeta">
+              โบนัสราคาขาย +{ind.mktBonusPct}% · เปิด/ปิดหมวดเพื่อคุมการผลิตอัตโนมัติ
+            </span>
+          </div>
+          <div className="whShopGrid">
+            {ind.categories.map((cat) => (
+              <div key={cat.id} className={`whShopCard${cat.enabled ? '' : ' isPaused'}`}>
+                <div className="whShopHead">
+                  <div>
+                    <b>
+                      {cat.icon} {cat.name}
+                    </b>
+                    <div className="whShopDesc">{cat.desc}</div>
+                  </div>
+                  <div className="whShopHeadRight">
+                    <span className="whShopCap">
+                      {cat.totalStock}/{cat.cap} ชิ้น
+                    </span>
+                    <button
+                      type="button"
+                      className={`btn sm${cat.enabled ? '' : ' sec'}`}
+                      onClick={() => {
+                        engine.toggleShopCategory(cat.id);
+                        onRefresh();
+                      }}
+                    >
+                      {cat.enabled ? 'เติมอัตโนมัติ' : 'พักหมวด'}
+                    </button>
+                  </div>
+                </div>
+                <div className="whShopItems">
+                  {cat.recipes.map((rec) => (
+                    <div key={rec.id} className="whShopItemRow">
+                      <span className="whShopItemName">
+                        {rec.icon} {rec.name}
+                      </span>
+                      <span className="whShopItemPrice">🪙{rec.unitSellPrice}/ชิ้น</span>
+                      <span className={`whShopItemQty${rec.stock > 0 ? ' hasStock' : ''}`}>
+                        สต็อก {rec.stock}
+                      </span>
+                      <button
+                        type="button"
+                        className="whSellBtn"
+                        disabled={rec.locked}
+                        onClick={() => {
+                          engine.queueProcessingRecipe(rec.id);
+                          onRefresh();
+                        }}
+                      >
+                        {rec.locked ? `Lv.${rec.minWarehouseLv}` : '+ ผลิต'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
-      </div>
+      )}
 
-      <div className="whAutoNote">
-        ⚔️ ยุทธภัณฑ์อัตโนมัติ: สวมชิ้นแกร่งสุดทันที · ขายชิ้นส่วนเกินเข้าคลังอัตโนมัติ
-      </div>
+      {whTab === 'merchant' && (
+        <>
+          <div className="cardSection">
+            <div className="whMerchHero">
+              <div className="whMerchAvatar" aria-hidden="true">
+                🧳
+              </div>
+              <div className="whMerchInfo">
+                <b>
+                  {ind.merchant.active
+                    ? `${ind.merchant.merchantName} — ${ind.merchant.merchantTitle}`
+                    : 'รอพ่อค้าแม่ค้าพเนจรเดินทางมาแวะ'}
+                </b>
+                <p>
+                  {ind.merchant.active
+                    ? ind.merchant.phase === 'browsing'
+                      ? `กำลังเลือกหยิบสินค้าแบบสุ่มจำนวนจากแผง (อีก ${Math.max(1, Math.ceil(ind.merchant.phaseT))} วิจะจ่ายเหรียญ)`
+                      : ind.merchant.phase === 'leaving'
+                      ? 'ซื้อสินค้าเรียบร้อยแล้ว กำลังเดินทางออกจากเกาะสำนัก'
+                      : 'กำลังเดินเข้ามาที่ตลาดร้านค้า 5 หมวดบนเกาะสำนัก'
+                    : ind.totalStock > 0
+                    ? `มีสินค้าวางขายแล้ว ${ind.totalStock} ชิ้น พ่อค้าคนถัดไปจะแวะมาในอีก ${Math.max(1, Math.ceil(ind.merchant.nextVisitInSec))} วิ`
+                    : 'ยังไม่มีสินค้าแปรรูปวางขาย — เมื่อผลิตสินค้าเข้าแผง พ่อค้าจะแวะมาซื้อเป็นระยะ'}
+                </p>
+              </div>
+              <div className="whMerchKpis">
+                <div>
+                  <span>ขายแล้วทั้งหมด</span>
+                  <b>{ind.totalSoldItems.toLocaleString('en')} ชิ้น</b>
+                </div>
+                <div>
+                  <span>รายได้จากร้านค้า</span>
+                  <b>🪙 {ind.totalSoldCoins.toLocaleString('en')}</b>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="cardSection">
+            <div className="cardSecHead">
+              <span>🧾 บันทึกการซื้อขายล่าสุด ({ind.merchant.history.length})</span>
+              <span className="cardSecMeta">พ่อค้าแวะมาซื้อแบบสุ่มชนิดและจำนวน</span>
+            </div>
+            {ind.merchant.history.length === 0 ? (
+              <div className="whEmptyBox">
+                ยังไม่มีพ่อค้ามาซื้อสินค้า รอชาวบ้านแปรรูปสินค้าขึ้นแผงสักครู่
+              </div>
+            ) : (
+              <div className="whMerchHistList">
+                {ind.merchant.history.map((rec) => (
+                  <div key={rec.id} className="whMerchHistCard">
+                    <div className="whMerchHistTop">
+                      <span>
+                        🧳 <b>{rec.merchantName}</b> <small>({rec.merchantTitle})</small>
+                      </span>
+                      <b className="whMerchEarn">
+                        เหมา {rec.totalQty} ชิ้น · +🪙{rec.totalCoins.toLocaleString('en')}
+                      </b>
+                    </div>
+                    <div className="whMerchItems">
+                      {rec.items.map((it) => (
+                        <span key={`${rec.id}-${it.recipeId}`} className="whMerchPill">
+                          {it.icon} {it.name} ×{it.qty} (+🪙{it.totalCoins})
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      )}
 
       {sandboxOpen && (
         <div className="detailInspectBackdrop" onClick={() => setSandboxOpen(false)}>

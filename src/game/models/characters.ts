@@ -3632,6 +3632,73 @@ export function buildVillagerMesh(
   return { g, u, existingCount };
 }
 
+export function buildMerchantMesh(variantIdx = 0) {
+  const merchantProfiles: VillagerProfile[] = [
+    {
+      gender: 'm',
+      age: 'elder',
+      prefix: 'ลุง',
+      hairStyle: 1,
+      hairColorIdx: 1,
+      skinIdx: 1,
+      clothIdx: 2,
+      pantsIdx: 0,
+      hatColorIdx: 2,
+      hasApron: true,
+      hasBeard: true,
+      hasSkirt: false,
+    },
+    {
+      gender: 'f',
+      age: 'adult',
+      prefix: 'ป้า',
+      hairStyle: 2,
+      hairColorIdx: 0,
+      skinIdx: 0,
+      clothIdx: 0,
+      pantsIdx: 1,
+      hatColorIdx: 0,
+      hasApron: true,
+      hasBeard: false,
+      hasSkirt: true,
+    },
+    {
+      gender: 'm',
+      age: 'adult',
+      prefix: 'นาย',
+      hairStyle: 0,
+      hairColorIdx: 2,
+      skinIdx: 2,
+      clothIdx: 1,
+      pantsIdx: 2,
+      hatColorIdx: 1,
+      hasApron: false,
+      hasBeard: true,
+      hasSkirt: false,
+    },
+  ];
+  const prof = merchantProfiles[Math.abs(variantIdx) % merchantProfiles.length];
+  const res = buildVillagerMesh(0, variantIdx, 'novice', prof);
+  const { g, u } = res;
+  if (u.b) {
+    // Merchant backpack frame with bundled goods, hanging lantern & pennant flag
+    const pack = grp(u.b, 0, 0.36, -0.17);
+    mkMesh(gBox(0.22, 0.28, 0.14), 0x7a4a22, 0, 0, 0, pack, 0, CLOTH_OPTS);
+    mkMesh(gBox(0.24, 0.04, 0.16), 0x4a2d17, 0, 0.12, 0, pack, 0, CLOTH_OPTS);
+    mkMesh(gCyl(0.055, 0.055, 0.24, 6), 0xd8a848, 0, 0.16, 0, pack, 0, CLOTH_OPTS).rotation.z = Math.PI / 2;
+    mkMesh(gCyl(0.042, 0.042, 0.18, 6), 0x8a3a2a, -0.05, 0.21, -0.02, pack, 0, CLOTH_OPTS).rotation.z = Math.PI / 2;
+    // Tall bamboo merchant banner pole + pennant
+    mkMesh(gCyl(0.01, 0.012, 0.52, 5), 0x6b4426, 0.1, 0.24, -0.02, pack, 0, CLOTH_OPTS);
+    mkMesh(gBox(0.14, 0.18, 0.014), 0xd8442c, 0.17, 0.42, -0.02, pack, 0x3b0c04, CLOTH_OPTS);
+    mkMesh(gBox(0.06, 0.06, 0.02), 0xffd23a, 0.17, 0.42, -0.02, pack, 0x775500, METAL_GOLD);
+    // Coin pouch on belt
+    mkMesh(gOcta(0.048, 0), 0xffd23a, -0.15, 0.16, 0.09, u.b, 0x775500, METAL_GOLD);
+  }
+  g.scale.setScalar(0.73);
+  u.baseScale = 0.73;
+  return res;
+}
+
 /**
  * High-detail faceted low-poly Zone-themed Boss models (4 unique bosses across the 4 demon zones).
  * NOTE: children[0] MUST remain the main body mesh with `unique: true` for sect.ts aura().

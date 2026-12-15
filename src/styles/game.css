@@ -18238,6 +18238,356 @@ canvas {
   color: #a9e8b8;
   text-align: center;
 }
+.whProcBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.whProcStats {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.5px;
+  color: #e6d5b2;
+}
+.whProcStats b {
+  font-size: 13px;
+  color: #ffe28a;
+}
+.whSlotGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.whSlotCard {
+  background: rgba(34, 19, 8, 0.72);
+  border: 1px solid rgba(214, 168, 86, 0.28);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.whSlotCard.isIdle {
+  border-style: dashed;
+  opacity: 0.78;
+}
+.whSlotHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffe7a8;
+}
+.whSlotIdleTxt {
+  font-size: 11px;
+  color: #bfa982;
+}
+.whCancelBtn {
+  background: rgba(168, 52, 42, 0.34);
+  border: 1px solid rgba(235, 118, 102, 0.45);
+  color: #ffd3cb;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.whCancelBtn:hover {
+  background: rgba(192, 62, 50, 0.55);
+}
+.whQueueRow {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(218, 178, 98, 0.16);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.whQueueLbl {
+  font-size: 11px;
+  color: #e5c68a;
+  font-weight: 600;
+}
+.whQueueChip {
+  background: rgba(58, 36, 16, 0.85);
+  border: 1px solid rgba(220, 178, 92, 0.38);
+  border-radius: 999px;
+  color: #ffebbd;
+  padding: 2px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.whRecipeCats {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.whRecipeCatBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.whRecipeCatHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffd982;
+  padding-bottom: 3px;
+  border-bottom: 1px solid rgba(218, 178, 98, 0.16);
+}
+.whRecipeCatHead small {
+  color: #bda87f;
+  font-weight: 600;
+}
+.whRecipeGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.whRecipeCard {
+  background: rgba(34, 19, 8, 0.68);
+  border: 1px solid rgba(199, 154, 68, 0.25);
+  border-radius: 9px;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.whRecipeCard.isLocked {
+  opacity: 0.62;
+}
+.whRecipeTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.whRecipeName {
+  color: #fff2cf;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.whRecipePrice {
+  color: #ffd75c;
+  flex-shrink: 0;
+}
+.whRecipeInputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.whInputPill,
+.whTimePill {
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 232, 172, 0.08);
+  color: #e6d7b8;
+}
+.whTimePill {
+  color: #a4d9ff;
+}
+.whRecipeFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: auto;
+}
+.whStockMini {
+  font-size: 10.5px;
+  color: #b5e6b9;
+}
+.whLockTxt {
+  font-size: 10.5px;
+  color: #e6a87c;
+  font-weight: 700;
+}
+.whShopGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.whShopCard {
+  background: rgba(34, 19, 8, 0.68);
+  border: 1px solid rgba(199, 154, 68, 0.3);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.whShopCard.isPaused {
+  opacity: 0.72;
+}
+.whShopHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.whShopHead b {
+  font-size: 12.5px;
+  color: #ffe28a;
+}
+.whShopDesc {
+  font-size: 10.5px;
+  color: #c2ae89;
+  line-height: 1.3;
+}
+.whShopHeadRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.whShopCap {
+  font-size: 11px;
+  font-weight: 700;
+  color: #a9e8b8;
+}
+.whShopItems {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.whShopItemRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  background: rgba(20, 11, 5, 0.55);
+  font-size: 11px;
+}
+.whShopItemName {
+  color: #f8e8c8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.whShopItemPrice {
+  color: #ffd75c;
+  font-weight: 600;
+}
+.whShopItemQty {
+  color: #9e8f75;
+  font-weight: 700;
+}
+.whShopItemQty.hasStock {
+  color: #9ff0ad;
+}
+.whMerchHero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+.whMerchAvatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(242, 195, 87, 0.16);
+  border: 1px solid rgba(242, 195, 87, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+}
+.whMerchInfo b {
+  display: block;
+  font-size: 13px;
+  color: #ffe28a;
+  margin-bottom: 2px;
+}
+.whMerchInfo p {
+  margin: 0;
+  font-size: 11.5px;
+  color: #dfd0b2;
+  line-height: 1.35;
+}
+.whMerchKpis {
+  display: flex;
+  gap: 10px;
+}
+.whMerchKpis > div {
+  background: rgba(26, 14, 6, 0.65);
+  border: 1px solid rgba(199, 154, 68, 0.24);
+  border-radius: 8px;
+  padding: 5px 9px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 10.5px;
+  color: #bfa982;
+}
+.whMerchKpis b {
+  font-size: 12.5px;
+  color: #ffd75c;
+}
+.whMerchHistList {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.whMerchHistCard {
+  background: rgba(34, 19, 8, 0.68);
+  border: 1px solid rgba(199, 154, 68, 0.24);
+  border-radius: 9px;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.whMerchHistTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #f6e7c7;
+}
+.whMerchHistTop small {
+  color: #bfa982;
+}
+.whMerchEarn {
+  color: #a9e8b8;
+}
+.whMerchItems {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.whMerchPill {
+  font-size: 10.8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(255, 224, 138, 0.1);
+  color: #ffe7ad;
+}
+.whEmptyBox {
+  padding: 16px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: #bfa982;
+  background: rgba(26, 14, 6, 0.48);
+  border-radius: 9px;
+}
 @media (max-width: 640px) {
   .whClassicWrap {
     gap: 6px;
@@ -18255,6 +18605,19 @@ canvas {
   }
   .whClassicWrap .whTreasuryRow {
     gap: 6px;
+  }
+  .whSlotGrid,
+  .whShopGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .whRecipeGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .whMerchHero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .whMerchKpis {
+    justify-content: space-between;
   }
 }
 

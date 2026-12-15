@@ -52,6 +52,7 @@ import type {
   SaveData,
   SectEnhanceState,
   SectSkinState,
+  ShopCategoryId,
   SkinPullResultItem,
   UltimateCutsceneEvent,
   WorkerSaveData,
@@ -317,8 +318,8 @@ export interface EngineCallbacks {
   onLineageAwakened?: (evt: LineageAwakenEvent) => void;
   onUltimateCutscene?: (evt: UltimateCutsceneEvent) => void;
   onOpenSectLevel?: (tab?: 'daily' | 'missions' | 'levels' | 'story') => void;
-  onOpenBuildings?: () => void;
   onOpenBlacksmith?: () => void;
+  onOpenWarehouse?: () => void;
 }
 
 export function computeChargeVisual(pct: number, unleashing = false): {
@@ -492,6 +493,7 @@ export class SkySectEngine {
   private bldSubEl!: HTMLDivElement;
   private bldActsEl!: HTMLDivElement;
   private bldSmithyBtn!: HTMLButtonElement;
+  private bldWarehouseBtn!: HTMLButtonElement;
   private bldActsVisible = false;
   private bldLabelVisible = false;
   private bldLastTitle = '';
@@ -716,19 +718,6 @@ export class SkySectEngine {
     this.bldActsEl = document.createElement('div');
     this.bldActsEl.className = 'bldActs';
 
-    const btnOpenBld = document.createElement('button');
-    btnOpenBld.type = 'button';
-    btnOpenBld.className = 'bldActBtn';
-    btnOpenBld.textContent = '🏗️ ตึกสำนัก';
-    btnOpenBld.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-    btnOpenBld.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      if (!this.run || this.modalOpen) return;
-      this.audio.sfx('ui');
-      this.selectedBuilding = null;
-      this.cb.onOpenBuildings?.();
-    });
-
     this.bldSmithyBtn = document.createElement('button');
     this.bldSmithyBtn.type = 'button';
     this.bldSmithyBtn.className = 'bldActBtn';
@@ -743,8 +732,22 @@ export class SkySectEngine {
       this.cb.onOpenBlacksmith?.();
     });
 
+    this.bldWarehouseBtn = document.createElement('button');
+    this.bldWarehouseBtn.type = 'button';
+    this.bldWarehouseBtn.className = 'bldActBtn';
+    this.bldWarehouseBtn.textContent = '📦 แปรรูป & ร้านค้า';
+    this.bldWarehouseBtn.style.display = 'none';
+    this.bldWarehouseBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    this.bldWarehouseBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (!this.run || this.modalOpen) return;
+      this.audio.sfx('ui');
+      this.selectedBuilding = null;
+      this.cb.onOpenWarehouse?.();
+    });
+
     this.bldActsEl.appendChild(this.bldSmithyBtn);
-    this.bldActsEl.appendChild(btnOpenBld);
+    this.bldActsEl.appendChild(this.bldWarehouseBtn);
     this.bldLabelEl.appendChild(this.bldTitleEl);
     this.bldLabelEl.appendChild(this.bldSubEl);
     this.bldLabelEl.appendChild(this.bldActsEl);
@@ -829,6 +832,8 @@ export class SkySectEngine {
       isAutoBuildEnabled: () => !!this.sect.st.au[2],
       getIslandExpandGoal: () => this.sect.getIslandExpandGoal(),
       getGatherPriority: () => this.sect.getGatherPriority(),
+      getFarmGrowthBonus: () => this.sect.getFarmGrowthBonus(),
+      getActiveWarehouseJobs: () => this.sect.getActiveWarehouseJobs(),
       onBuildComplete: (t) => this.sect.onBuildComplete(t),
       getRestFlag: () => !!this.sect.st.rest,
       getBuildSpeedBonus: () => this.sect.crf(),
@@ -1874,34 +1879,34 @@ export class SkySectEngine {
       if (!n.m.visible) continue;
       const name =
         n.t === 0
-          ? '🌳 ต้นไม้วิญญาณ'
+          ? '🏭 โรงผลิตไม้เก่า'
           : n.t === 1
-          ? '🪨 ก้อนศิลาปราณ'
+          ? '⛏️ โรงผลิตหินเก่า'
           : n.t === 3
-          ? '🟤 กองดินวิญญาณ'
+          ? '🟤 โรงผลิตดินเก่า'
           : n.t === 4
-          ? '💧 บ่อน้ำวิญญาณ'
-          : '🌾 แปลงสมุนไพร';
+          ? '💧 โรงผลิตน้ำเก่า'
+          : '🌱 แปลงผักสมุนไพร';
       const srcSub =
         n.t === 0
-          ? 'แหล่งตัด 🪵 ไม้'
+          ? 'โรงเลื่อยโบราณ · ผลิต 🪵 ไม้'
           : n.t === 1
-          ? 'แหล่งขุด 🪨 หิน'
+          ? 'โรงตัดหินโบราณ · ผลิต 🪨 หิน'
           : n.t === 3
-          ? 'แหล่งขุด 🟤 ดิน'
+          ? 'บ่อปั้นดินโบราณ · ผลิต 🟤 ดิน'
           : n.t === 4
-          ? 'แหล่งตัก 💧 น้ำ'
-          : 'แหล่งเก็บ 🌾 เสบียง';
+          ? 'โรงกังหันน้ำโบราณ · ผลิต 💧 น้ำ'
+          : 'แปลงปลูกผัก · ผลิต 🥬 เสบียง';
       const sub =
         n.hp > 0
           ? srcSub
-          : `กำลังฟื้นฟู · เหลือ ${Math.max(1, Math.ceil(n.re / 0.36))} วิ`;
+          : `กำลังเติมวัตถุดิบ · เหลือ ${Math.max(1, Math.ceil(n.re / 0.36))} วิ`;
       register(n.m, {
         key: `n_${n.x.toFixed(1)}_${n.z.toFixed(1)}`,
         title: name,
         sub,
         x: n.x,
-        y: n.t === 0 ? (n.hp > 0 ? 1.22 : 0.56) : n.t === 4 ? 0.82 : 0.62,
+        y: n.t === 0 ? 0.84 : n.t === 4 ? 0.88 : 0.72,
         z: n.z,
         node: n,
       });
@@ -3133,6 +3138,39 @@ export class SkySectEngine {
 
   public getForgeState(): ForgeAltarState {
     return this.sect.getForgeState();
+  }
+
+  public getIndustryOverview() {
+    return this.sect.getIndustryOverview();
+  }
+
+  public toggleIndustryAuto(): boolean {
+    const res = this.sect.toggleIndustryAuto();
+    this.saveGame(false);
+    return res;
+  }
+
+  public toggleShopCategory(cat: ShopCategoryId): boolean {
+    const res = this.sect.toggleShopCategory(cat);
+    this.saveGame(false);
+    return res;
+  }
+
+  public queueProcessingRecipe(recipeId: string): boolean {
+    const res = this.sect.queueProcessingRecipe(recipeId);
+    if (res) this.saveGame(false);
+    return res;
+  }
+
+  public cancelProcessingJob(slotIdx: number): boolean {
+    const res = this.sect.cancelProcessingJob(slotIdx);
+    if (res) this.saveGame(false);
+    return res;
+  }
+
+  public removeManualQueueAt(index: number): void {
+    this.sect.removeManualQueueAt(index);
+    this.saveGame(false);
   }
 
   public setForgeElement(el: ForgeElement): void {
@@ -4382,19 +4420,19 @@ export class SkySectEngine {
         const n = sb.node;
         const srcSub =
           n.t === 0
-            ? 'แหล่งตัด 🪵 ไม้'
+            ? 'โรงเลื่อยโบราณ · ผลิต 🪵 ไม้'
             : n.t === 1
-            ? 'แหล่งขุด 🪨 หิน'
+            ? 'โรงตัดหินโบราณ · ผลิต 🪨 หิน'
             : n.t === 3
-            ? 'แหล่งขุด 🟤 ดิน'
+            ? 'บ่อปั้นดินโบราณ · ผลิต 🟤 ดิน'
             : n.t === 4
-            ? 'แหล่งตัก 💧 น้ำ'
-            : 'แหล่งเก็บ 🌾 เสบียง';
+            ? 'โรงกังหันน้ำโบราณ · ผลิต 💧 น้ำ'
+            : 'แปลงปลูกผัก · ผลิต 🥬 เสบียง';
         sb.sub =
           n.hp > 0
             ? srcSub
-            : `กำลังฟื้นฟู · เหลือ ${Math.max(1, Math.ceil(n.re / 0.36))} วิ`;
-        sb.y = n.t === 0 ? (n.hp > 0 ? 1.22 : 0.56) : n.t === 4 ? 0.82 : 0.62;
+            : `กำลังเติมวัตถุดิบ · เหลือ ${Math.max(1, Math.ceil(n.re / 0.36))} วิ`;
+        sb.y = n.t === 0 ? 0.84 : n.t === 4 ? 0.88 : 0.72;
       } else if (sb.bossZoneIdx != null) {
         const b = this.sect.bms[sb.bossZoneIdx];
         const hp = this.sect.bossHP[sb.bossZoneIdx]?.[0]?.hp ?? 0;
@@ -4445,8 +4483,13 @@ export class SkySectEngine {
             this.bldLastSub = sb.sub;
             this.bldSubEl.textContent = sb.sub;
           }
-          const showActs = this.sect.v !== 1 && (Boolean(sb.b) || sb.key === 'fountain' || sb.key === 'tavern');
-          this.bldSmithyBtn.style.display = showActs && sb.b?.t === 38 ? 'inline-flex' : 'none';
+          const isSectNormalView = this.sect.v !== 1 && Boolean(sb.b);
+          const showSmithy = isSectNormalView && sb.b?.t === 38;
+          const showWarehouse =
+            isSectNormalView && (sb.b?.t === 4 || sb.b?.t === 35 || sb.b?.t === 36);
+          const showActs = showSmithy || showWarehouse;
+          this.bldSmithyBtn.style.display = showSmithy ? 'inline-flex' : 'none';
+          this.bldWarehouseBtn.style.display = showWarehouse ? 'inline-flex' : 'none';
           if (this.bldActsVisible !== showActs) {
             this.bldActsVisible = showActs;
             this.bldActsEl.style.display = showActs ? 'flex' : 'none';

@@ -452,11 +452,11 @@ export default function App() {
             openSectHub({ tab: 'levels' });
           }
         },
-        onOpenBuildings: () => {
-          setModal({ type: 'buildings' });
-        },
         onOpenBlacksmith: () => {
           setModal({ type: 'roster', initialTab: 'enhance' });
+        },
+        onOpenWarehouse: () => {
+          openSectHub({ tab: 'manage', manageView: 'warehouse' });
         },
       });
       engineRef.current = eng;

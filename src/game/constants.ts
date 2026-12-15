@@ -4,6 +4,9 @@ import type {
   DiscipleQuestKind,
   LineageSkillDef,
   LineageSkillScaling,
+  ProcessingRecipe,
+  RawResourceKey,
+  ShopCategoryId,
   VillagerAgeGroup,
   VillagerGender,
   VillagerPrefix,
@@ -2661,9 +2664,12 @@ export function rollWorkerStats(_idx = 0): {
 }
 
 export const BUILDING_INFO: Record<number, { n: string; d: string }> = {
-  0: { n: '🌾 แปลงข้าวทิพย์', d: 'ผลิตเสบียงอาหารให้สำนัก' },
-  1: { n: '⛲ บ่อน้ำศักดิ์สิทธิ์', d: 'แหล่งน้ำและเพิ่มความอุดมสมบูรณ์' },
-  4: { n: '📦 หอคลังโบราณ', d: 'ศาลาคลังเปิดโล่งเก็บเสบียงและทรัพยากรโบราณ & เพิ่มความจุ 🪵🪨🟤💧 (+25/ขั้น)' },
+  0: { n: '🥬 แปลงผักโบราณ', d: 'ผลิตผักและผลผลิตเข้าคลังแปรรูป' },
+  1: { n: '⛲ โรงผลิตน้ำเก่า', d: 'แหล่งน้ำและเพิ่มความอุดมสมบูรณ์' },
+  4: {
+    n: '🏭 หอคลังแปรรูปโบราณ',
+    d: 'คลังและโรงแปรรูป: ชาวบ้านขนทรัพยากรมาแปรรูปเป็นสินค้าวางขาย 5 หมวด & เพิ่มความจุ (+25/ขั้น)',
+  },
   8: { n: '⛩ ศาลเจ้าเซียน', d: 'จุดนั่งสมาธิและสงบจิตใจ' },
   9: { n: '🌿 พุ่มไม้ประดับ', d: 'ตกแต่งทัศนียภาพสำนัก' },
   10: { n: '🪨 สวนหินเซียน', d: 'ตกแต่งทัศนียภาพสำนัก' },
@@ -2679,12 +2685,254 @@ export const BUILDING_INFO: Record<number, { n: string; d: string }> = {
   26: { n: '🌉 สะพานไม้โบราณ', d: 'ทางเดินข้ามลำธารวิญญาณ' },
   27: { n: '🍵 ศาลาชงชาโบราณ', d: 'จุดนั่งจิบชาพักผ่อน' },
   28: { n: '🏘️ เรือนพักรวมโบราณ', d: 'เรือนพักรวมสไตล์สำนักเซียน ช่วยให้ชาวบ้านพักฟื้นแรงไวขึ้น' },
-  35: { n: '🌿 แปลงสมุนไพรวิญญาณโบราณ', d: 'ผลิตเหรียญ 🪙 อัตโนมัติทุกวินาที' },
-  36: { n: '🏪 ตลาดค้ายุทธภัณฑ์โบราณ', d: 'ขายอาวุธและชุดเกราะที่ดรอปได้ราคาสูงขึ้น' },
+  35: {
+    n: '🥬 โรงปลูกผักสมุนไพรโบราณ',
+    d: 'เพาะปลูกผักและสมุนไพรสดให้ชาวบ้านเก็บส่งคลังแปรรูปเป็นอาหารและชุดผ้า',
+  },
+  36: {
+    n: '🏪 ตลาดร้านค้าโบราณ 5 หมวด',
+    d: 'วางขายสินค้าแปรรูป 5 หมวด (อาหาร สิ่งก่อสร้าง ของใช้ อาวุธ ชุด) เพิ่มความจุชั้นวางและราคาขายให้พ่อค้าแม่ค้าพเนจร',
+  },
   37: { n: '⚗️ หอปรุงโอสถโบราณ', d: 'ลดราคาทะลวงขั้น · ศิษย์ได้ EXP เพิ่ม' },
   38: { n: '🔨 โรงหลอมศาสตราวุธโบราณ', d: 'เพิ่ม ATK / DEF ศิษย์ทั้งสำนัก' },
   39: { n: '🏥 เรือนหมอเทวดาโบราณ', d: 'ศิษย์บาดเจ็บฟื้น HP เร็วขึ้น' },
   44: { n: '🥋 หุ่นเป้าฝึกยุทธ', d: 'หุ่นฝึกมาตรฐานบนลานฝึกใหญ่ข้างเกาะ ใช้ร่วมกันได้ทุกสายอาชีพและเพิ่มจำนวนตามเลเวลสำนัก' },
   46: { n: '🏡 เรือนพักส่วนตัวศิษย์', d: 'ศิษย์เก็บทรัพยากรสร้างและอัปเกรดเรือนของตัวเองอัตโนมัติ (สูงสุด Lv.5) รูปแบบเปลี่ยนตามสายอาชีพ' },
 };
+
+export interface ShopCategoryMeta {
+  id: ShopCategoryId;
+  name: string;
+  shortName: string;
+  icon: string;
+  color: string;
+  desc: string;
+}
+
+export const SHOP_CATEGORY_ORDER: ShopCategoryId[] = [
+  'food',
+  'build',
+  'utility',
+  'weapon',
+  'armor',
+];
+
+export const SHOP_CATEGORIES: Record<ShopCategoryId, ShopCategoryMeta> = {
+  food: {
+    id: 'food',
+    name: 'ร้านอาหารและโอชา',
+    shortName: 'อาหาร',
+    icon: '🍜',
+    color: '#f2b866',
+    desc: 'แปรรูปผักสดและน้ำเป็นข้าวปั้น ชาสมุนไพร และซาลาเปาร้อน',
+  },
+  build: {
+    id: 'build',
+    name: 'ร้านวัสดุก่อสร้าง',
+    shortName: 'สิ่งก่อสร้าง',
+    icon: '🧱',
+    color: '#d49a6a',
+    desc: 'แปรรูปดิน ไม้ และหินเป็นอิฐดินเผา ไม้กระดาน และเสาศิลา',
+  },
+  utility: {
+    id: 'utility',
+    name: 'ร้านของใช้ทั่วไป',
+    shortName: 'ของใช้',
+    icon: '🧺',
+    color: '#80c8ff',
+    desc: 'เครื่องปั้นดินเผา ตะกร้าไม้สาน และตะเกียงหินโบราณ',
+  },
+  weapon: {
+    id: 'weapon',
+    name: 'ร้านอาวุธศาสตรา',
+    shortName: 'อาวุธ',
+    icon: '⚔️',
+    color: '#ff9070',
+    desc: 'พลองไม้กลึง ดาบศิลาลับคม และหอกชุบปราณสำหรับนักเดินทาง',
+  },
+  armor: {
+    id: 'armor',
+    name: 'ร้านชุดและอาภรณ์',
+    shortName: 'ชุด',
+    icon: '👘',
+    color: '#a896ff',
+    desc: 'เสื้อผ้าฝ้าย ชุดฝึกยุทธบุนวม และชุดเกราะศิลาถัก',
+  },
+};
+
+export const RAW_RESOURCE_META: Record<
+  RawResourceKey,
+  { icon: string; name: string; factoryName: string }
+> = {
+  wood: { icon: '🪵', name: 'ไม้', factoryName: 'โรงผลิตไม้เก่า' },
+  stone: { icon: '🪨', name: 'หิน', factoryName: 'โรงผลิตหินเก่า' },
+  dirt: { icon: '🟤', name: 'ดิน', factoryName: 'โรงผลิตดินเก่า' },
+  water: { icon: '💧', name: 'น้ำ', factoryName: 'โรงผลิตน้ำเก่า' },
+  food: { icon: '🥬', name: 'ผัก/เสบียง', factoryName: 'โรงปลูกผักเก่า' },
+};
+
+export const PROCESSING_RECIPES: ProcessingRecipe[] = [
+  // 1) อาหาร (food)
+  {
+    id: 'rice_cake',
+    category: 'food',
+    name: 'ข้าวปั้นผักทิพย์',
+    icon: '🍙',
+    inputs: { food: 2, water: 1 },
+    durationSec: 6,
+    basePrice: 18,
+  },
+  {
+    id: 'herbal_tea',
+    category: 'food',
+    name: 'ชาผักสมุนไพร',
+    icon: '🍵',
+    inputs: { food: 3, water: 2 },
+    durationSec: 9,
+    basePrice: 30,
+  },
+  {
+    id: 'steamed_bun',
+    category: 'food',
+    name: 'ซาลาเปาไอน้ำปราณ',
+    icon: '🥟',
+    inputs: { food: 4, wood: 1, water: 2 },
+    durationSec: 12,
+    basePrice: 44,
+    minWarehouseLv: 2,
+  },
+
+  // 2) สิ่งก่อสร้าง (build)
+  {
+    id: 'clay_brick',
+    category: 'build',
+    name: 'อิฐดินเผาโบราณ',
+    icon: '🧱',
+    inputs: { dirt: 3, water: 1, wood: 1 },
+    durationSec: 7,
+    basePrice: 24,
+  },
+  {
+    id: 'timber_plank',
+    category: 'build',
+    name: 'ไม้แปรรูปเข้าลิ่ม',
+    icon: '🪵',
+    inputs: { wood: 3, stone: 1 },
+    durationSec: 8,
+    basePrice: 28,
+  },
+  {
+    id: 'carved_pillar',
+    category: 'build',
+    name: 'เสาศิลาแกะสลัก',
+    icon: '🏛️',
+    inputs: { stone: 3, dirt: 2, wood: 1 },
+    durationSec: 13,
+    basePrice: 48,
+    minWarehouseLv: 2,
+  },
+
+  // 3) ของใช้ (utility)
+  {
+    id: 'clay_jar',
+    category: 'utility',
+    name: 'ไหดินเผาเก็บน้ำ',
+    icon: '🏺',
+    inputs: { dirt: 2, water: 2 },
+    durationSec: 7,
+    basePrice: 20,
+  },
+  {
+    id: 'bamboo_basket',
+    category: 'utility',
+    name: 'ตะกร้าสาน & ถังไม้',
+    icon: '🧺',
+    inputs: { wood: 3, dirt: 1 },
+    durationSec: 9,
+    basePrice: 26,
+  },
+  {
+    id: 'stone_lantern',
+    category: 'utility',
+    name: 'โคมหินน้ำมันโบราณ',
+    icon: '🏮',
+    inputs: { stone: 2, wood: 2, water: 1 },
+    durationSec: 12,
+    basePrice: 40,
+    minWarehouseLv: 2,
+  },
+
+  // 4) อาวุธ (weapon)
+  {
+    id: 'wood_staff',
+    category: 'weapon',
+    name: 'พลองไม้ไผ่กลึง',
+    icon: '🪄',
+    inputs: { wood: 3, dirt: 1 },
+    durationSec: 8,
+    basePrice: 28,
+  },
+  {
+    id: 'stone_blade',
+    category: 'weapon',
+    name: 'ดาบศิลาลับคม',
+    icon: '🗡️',
+    inputs: { stone: 3, wood: 2, water: 1 },
+    durationSec: 12,
+    basePrice: 48,
+  },
+  {
+    id: 'quenched_spear',
+    category: 'weapon',
+    name: 'หอกเหล็กชุบปราณ',
+    icon: '🔱',
+    inputs: { stone: 4, wood: 2, dirt: 2, water: 2 },
+    durationSec: 15,
+    basePrice: 68,
+    minWarehouseLv: 3,
+  },
+
+  // 5) ชุด (armor)
+  {
+    id: 'linen_robe',
+    category: 'armor',
+    name: 'เสื้อผ้าฝ้ายชาวบ้าน',
+    icon: '👕',
+    inputs: { food: 2, water: 2, wood: 1 },
+    durationSec: 8,
+    basePrice: 26,
+  },
+  {
+    id: 'padded_tunic',
+    category: 'armor',
+    name: 'ชุดฝึกยุทธบุนวม',
+    icon: '🥋',
+    inputs: { food: 3, dirt: 2, water: 2 },
+    durationSec: 11,
+    basePrice: 42,
+  },
+  {
+    id: 'stoneplate_garb',
+    category: 'armor',
+    name: 'ชุดเกราะศิลาถัก',
+    icon: '🛡️',
+    inputs: { stone: 3, dirt: 2, food: 2, water: 2 },
+    durationSec: 15,
+    basePrice: 64,
+    minWarehouseLv: 3,
+  },
+];
+
+export const PROCESSING_RECIPE_MAP: Record<string, ProcessingRecipe> = Object.fromEntries(
+  PROCESSING_RECIPES.map((r) => [r.id, r])
+);
+
+export const TRAVELING_MERCHANTS: { name: string; title: string }[] = [
+  { name: 'เถ้าแก่ซ่ง', title: 'พ่อค้าเร่ข้ามแดน' },
+  { name: 'เจ๊หลิน', title: 'แม่ค้าคาราวานเมฆา' },
+  { name: 'พ่อค้ากง', title: 'นายหน้าตลาดใหญ่' },
+  { name: 'แม่นางซู', title: 'แม่ค้าผ้าไหมและของใช้' },
+  { name: 'ลุงจางเกวียนคู่', title: 'พ่อค้าเสบียงและศาสตรา' },
+];
+
 

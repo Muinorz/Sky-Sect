@@ -661,6 +661,16 @@ export interface VillagerEntity {
     coilT?: number;
     windCd?: number;
   } | null;
+  proc?: {
+    slotIdx: number;
+    x: number;
+    z: number;
+    bx: number;
+    bz: number;
+    a: number;
+    swp?: number;
+    n?: number;
+  } | null;
 }
 
 export interface IslandZone {
@@ -837,6 +847,75 @@ export interface SectState {
   sectLevel?: SectLevelState;
   lineageScrolls?: number;
   lineageScrollsInitV1?: boolean;
+  industry?: SectIndustryState;
+}
+
+export type ShopCategoryId = 'food' | 'build' | 'utility' | 'weapon' | 'armor';
+export type RawResourceKey = 'wood' | 'stone' | 'dirt' | 'water' | 'food';
+
+export interface ProcessingRecipe {
+  id: string;
+  category: ShopCategoryId;
+  name: string;
+  icon: string;
+  inputs: Partial<Record<RawResourceKey, number>>;
+  durationSec: number;
+  basePrice: number;
+  minWarehouseLv?: number;
+}
+
+export interface ProcessingJob {
+  slotIdx: number;
+  recipeId: string;
+  elapsedSec: number;
+  totalSec: number;
+  autoStarted?: boolean;
+}
+
+export interface MerchantSaleItem {
+  recipeId: string;
+  category: ShopCategoryId;
+  name: string;
+  icon: string;
+  qty: number;
+  unitPrice: number;
+  totalCoins: number;
+}
+
+export interface MerchantVisitReceipt {
+  id: string;
+  merchantName: string;
+  merchantTitle: string;
+  atSec: number;
+  items: MerchantSaleItem[];
+  totalQty: number;
+  totalCoins: number;
+}
+
+export interface MerchantVisitState {
+  nextVisitInSec: number;
+  visitIntervalSec: number;
+  active: boolean;
+  merchantName: string;
+  merchantTitle: string;
+  phase: 'idle' | 'arriving' | 'browsing' | 'leaving';
+  phaseT: number;
+  boughtThisVisit: boolean;
+  lastReceipt?: MerchantVisitReceipt | null;
+  history: MerchantVisitReceipt[];
+}
+
+export interface SectIndustryState {
+  autoProcess: boolean;
+  enabledCategories: Record<ShopCategoryId, boolean>;
+  jobs: ProcessingJob[];
+  manualQueue: string[];
+  stock: Record<string, number>;
+  categoryCycleIdx?: number;
+  totalProcessed: number;
+  totalSoldItems: number;
+  totalSoldCoins: number;
+  merchant: MerchantVisitState;
 }
 
 export type SkinKind = 'char' | 'weapon';

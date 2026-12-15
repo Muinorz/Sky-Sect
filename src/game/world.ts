@@ -17,7 +17,7 @@ import {
 import { getDiscipleMoveSpeed } from './gear';
 import { gBox, gCyl, gDodeca, gIco, gSph, grp, mkMesh, pbrMat } from './materials';
 import { buildBuildingMesh, buildResourceNode, buildResourcePileMesh, buildTavern } from './models/buildings';
-import { buildVillagerMesh, computeVillagerMinBodyY } from './models/characters';
+import { buildMerchantMesh, buildVillagerMesh, computeVillagerMinBodyY } from './models/characters';
 import { FxSystem } from './models/fx';
 import { BASE_SECT_DISCIPLE_CAP } from './sectLevel';
 import type { SfxKey, SfxOptions } from './audio';
@@ -141,6 +141,14 @@ export interface WorldCallbacks {
     finish: () => void;
   } | null;
   getGatherPriority?: () => { deficits: Record<number, number> } | null;
+  getFarmGrowthBonus?: () => number;
+  getActiveWarehouseJobs?: () => {
+    slotIdx: number;
+    recipeName: string;
+    icon: string;
+    pct: number;
+    remSec: number;
+  }[];
   onBuildComplete?: (t?: number) => void;
   getRestFlag: () => boolean;
   getBuildSpeedBonus: () => number;
@@ -238,6 +246,21 @@ export class WorldState {
   public spT = 0;
   public masterPos: THREE.Vector3 | null = null;
   public ceremonyZone: { x: number; z: number; r: number; actor?: unknown } | null = null;
+  public merchantNpc: {
+    m: THREE.Group;
+    phase: 'walk_in' | 'browse' | 'walk_out';
+    tx: number;
+    tz: number;
+    ex: number;
+    ez: number;
+    lookX: number;
+    lookZ: number;
+    wph: number;
+    wb: number;
+    t: number;
+    variantIdx: number;
+    onArrived?: () => void;
+  } | null = null;
 
   private TV: { x: number; z: number; g: THREE.Group } | false | null = null;
   private OBC: ObstacleBox[] = [];
@@ -1020,102 +1043,59 @@ export class WorldState {
     const m = n.m;
     const k = Math.max(0, n.hp) / 3;
     const fa = n.fa || 0;
-    const tree = m.userData?.tree as
-      | { stump: THREE.Group; upper: THREE.Group; cutCap: THREE.Group; baseScale: [number, number, number] }
+    const factory = m.userData?.factory as
+      | { stockGrp: THREE.Group; wheel?: THREE.Group }
       | undefined;
 
-    if (n.hp > 0) {
-      if (n.t === 4) {
-        const pulse = n.hit > 0 ? Math.sin(n.hit * 28) * n.hit * 0.06 : 0;
-        m.scale.set(0.76 + 0.24 * k + pulse * 0.4, 0.72 + 0.28 * k - pulse * 0.3, 0.76 + 0.24 * k + pulse * 0.4);
-      } else if (n.t !== 0) {
-        m.scale.set(0.55 + 0.45 * k, 0.35 + 0.65 * k, 0.55 + 0.45 * k);
-      } else if (tree) {
-        const [bx, by, bz] = tree.baseScale;
-        m.scale.set(bx, by, bz);
-        tree.stump.visible = true;
-        tree.cutCap.visible = false;
-        tree.upper.visible = true;
-        tree.upper.rotation.set(0, 0, 0);
-        tree.upper.scale.set(1, 1, 1);
-      } else {
-        m.scale.set(0.82 + 0.18 * k, 0.4 + 0.6 * k, 0.82 + 0.18 * k);
-      }
+    if (factory) {
       m.visible = true;
-      const wob =
-        n.t === 4
-          ? 0
-          : n.t === 3
-          ? Math.sin(n.hit * 36) * n.hit * 0.14
-          : n.t === 1
-          ? Math.sin(n.hit * 44) * n.hit * 0.18
-          : Math.sin(n.hit * 40) * n.hit * 0.36;
-      m.rotation.set(0, fa, wob);
+      m.scale.set(1, 1, 1);
+      if (n.hp > 0) {
+        const wob =
+          n.hit > 0
+            ? Math.sin(n.hit * 40) * n.hit * (n.t === 0 ? 0.14 : n.t === 1 ? 0.12 : n.t === 3 ? 0.1 : 0.06)
+            : 0;
+        m.rotation.set(0, fa, wob);
+        factory.stockGrp.visible = true;
+        const sk = 0.42 + 0.58 * k;
+        factory.stockGrp.scale.set(sk, sk, sk);
+      } else {
+        m.rotation.set(0, fa, 0);
+        const rt = n.rt || 14;
+        const rg = Math.max(0, Math.min(1, 1 - n.re / rt));
+        if (rg > 0.08) {
+          factory.stockGrp.visible = true;
+          const s = 0.22 + 0.78 * rg;
+          factory.stockGrp.scale.set(s, s, s);
+        } else {
+          factory.stockGrp.visible = false;
+        }
+      }
       return;
     }
 
+    if (n.hp > 0) {
+      m.scale.set(0.55 + 0.45 * k, 0.35 + 0.65 * k, 0.55 + 0.45 * k);
+      m.visible = true;
+      m.rotation.set(0, fa, Math.sin(n.hit * 36) * n.hit * 0.16);
+      return;
+    }
     const rt = n.rt || 40;
     const el = Math.max(0, rt - n.re);
-    if (n.t !== 0) {
-      const rg = Math.max(0, Math.min(1, 1 - n.re / 14));
-      const f = Math.min(1, el / 0.35);
-      if (n.t === 4) {
-        m.visible = true;
-        const s = 0.7 + 0.25 * rg;
-        m.scale.set(s, 0.72 + 0.22 * rg, s);
-      } else if (f < 1) {
-        const s = Math.max(0.001, 1 - f);
-        m.visible = true;
-        m.scale.set(0.55 * s, 0.35 * s, 0.55 * s);
-      } else if (rg > 0) {
-        const s = 0.2 + 0.35 * rg;
-        m.visible = true;
-        m.scale.set(s, s * 0.7, s);
-      } else m.visible = false;
-      m.rotation.set(0, fa, 0);
-    } else if (tree) {
-      const [bx, by, bz] = tree.baseScale;
+    const rg = Math.max(0, Math.min(1, 1 - n.re / 14));
+    const f = Math.min(1, el / 0.35);
+    if (f < 1) {
+      const s = Math.max(0.001, 1 - f);
       m.visible = true;
-      m.scale.set(bx, by, bz);
-      m.rotation.set(0, fa, 0);
-      tree.stump.visible = true;
-
-      const fallDur = 0.45;
-      const sproutDelay = 3.0;
-      if (el < fallDur) {
-        const f = el / fallDur;
-        const shrink = 1 - Math.max(0, (f - 0.65) / 0.35);
-        tree.cutCap.visible = true;
-        tree.upper.visible = shrink > 0.01;
-        tree.upper.rotation.set(0, 0, f * f * 1.48);
-        tree.upper.scale.set(shrink, shrink, shrink);
-      } else if (el < sproutDelay) {
-        tree.cutCap.visible = true;
-        tree.upper.visible = false;
-      } else {
-        const grow = Math.min(1, (el - sproutDelay) / Math.max(1, rt - sproutDelay));
-        const hScale = 0.08 + 0.92 * grow;
-        const wScale = 0.22 + 0.78 * Math.pow(grow, 0.65);
-        tree.cutCap.visible = grow < 0.75;
-        tree.upper.visible = true;
-        tree.upper.rotation.set(0, 0, 0);
-        tree.upper.scale.set(wScale, hScale, wScale);
-      }
+      m.scale.set(0.55 * s, 0.35 * s, 0.55 * s);
+    } else if (rg > 0) {
+      const s = 0.2 + 0.35 * rg;
+      m.visible = true;
+      m.scale.set(s, s * 0.7, s);
     } else {
-      const rg = Math.max(0, Math.min(1, 1 - n.re / 14));
-      const f = Math.min(1, el / 0.9);
-      if (f < 1) {
-        const s = Math.max(0.001, 1 - Math.max(0, (f - 0.6) / 0.4));
-        m.visible = true;
-        m.rotation.set(0, fa, f * f * 1.5);
-        m.scale.set(0.88 * s, 0.6 * s, 0.88 * s);
-      } else if (rg > 0) {
-        const s = 0.15 + 0.85 * rg;
-        m.visible = true;
-        m.rotation.set(0, fa, 0);
-        m.scale.set(s, s, s);
-      } else m.visible = false;
+      m.visible = false;
     }
+    m.rotation.set(0, fa, 0);
   }
 
   public depot(from?: { x: number; z: number }, owner?: VillagerEntity): { x: number; z: number } | null {
@@ -1591,7 +1571,29 @@ export class WorldState {
       }
     }
 
-    if (n && !silent) this.cb.toast('🏘️ เรือนพักรวมโบราณ 📦 หอคลังโบราณ 🔨 โรงหลอมศาสตราวุธโบราณ และ ⚔️ ลานค่ายกลกระบี่ลอยฟ้า พร้อมแล้ว!');
+    // Starter Vegetable & Herb Farm (t = 35) built from the start at Lv.1
+    if (!this.bl.some((b) => b.t === 35 && !b.dead)) {
+      const farmFree = freePool().filter(([i, j]) => !(i === this.BT[0] && j === this.BT[1] + 1));
+      const farmFallback = fallbackPool().filter(([i, j]) => !(i === this.BT[0] && j === this.BT[1] + 1));
+      const pt = this.placeTile(35, farmFree.length ? farmFree : farmFallback);
+      if (pt) {
+        this.addB(pt[0], pt[1], 35, 1, false);
+        n++;
+      }
+    }
+
+    // Starter 5-Category Market (t = 36) built from the start at Lv.1
+    if (!this.bl.some((b) => b.t === 36 && !b.dead)) {
+      const mktFree = freePool().filter(([i, j]) => !(i === this.BT[0] && j === this.BT[1] + 1));
+      const mktFallback = fallbackPool().filter(([i, j]) => !(i === this.BT[0] && j === this.BT[1] + 1));
+      const pt = this.placeTile(36, mktFree.length ? mktFree : mktFallback);
+      if (pt) {
+        this.addB(pt[0], pt[1], 36, 1, false);
+        n++;
+      }
+    }
+
+    if (n && !silent) this.cb.toast('🏘️ เรือนพัก 📦 คลังแปรรูป 🌱 แปลงผัก 🏪 ร้านค้า 5 หมวด และ 🔨 โรงหลอม พร้อมแล้ว!');
   }
 
   public tavern(): { x: number; z: number; g: THREE.Group } | null {
@@ -1857,6 +1859,7 @@ export class WorldState {
     v.zp = null;
     v.task = null;
     v.pk = null;
+    v.proc = null;
     v.w = v.n = 0;
     v._workTool = '';
     v._personalBuild = null;
@@ -2406,12 +2409,24 @@ export class WorldState {
         color,
       };
     }
+    if (v.proc && !v._mv && (v.look || 0) <= 0) {
+      const jobs = this.cb.getActiveWarehouseJobs?.() || [];
+      const activeJob = jobs.find((j) => j.slotIdx === v.proc!.slotIdx) ?? jobs[0];
+      if (activeJob) {
+        return {
+          pct: activeJob.pct,
+          remSec: activeJob.remSec,
+          label: `แปรรูป: ${activeJob.recipeName}`,
+          color: '#f5b840',
+        };
+      }
+    }
     if (v.pk?.td && v.pk.t > 0) {
       const ratio = Math.max(0, Math.min(1, v.pk.t / 5));
       return {
         pct: Math.round(ratio * 100),
         remSec: Math.max(0, (5 - v.pk.t) / 0.36),
-        label: 'ดูแลแปลง',
+        label: 'ดูแลแปลงผัก',
         color: '#7cd96e',
       };
     }
@@ -2786,7 +2801,8 @@ export class WorldState {
     const Ls: [THREE.Vector3 & { ghost?: number }, number, boolean, boolean, VillagerEntity][] = [];
     for (const v of this.vs) {
       if (!v.hold && !((v.drop || 0) > 0)) {
-        const isWorking = !v._mv || !!(v.job || (v.task && !v.task.drop) || v.tr || v.pk?.td || v.fe);
+        const isEnteringBed = !!(v.br?.k === 'sleep' && v.br.entered);
+        const isWorking = !v._mv || isEnteringBed || !!(v.job || (v.task && !v.task.drop) || v.tr || v.pk?.td || v.fe || v.proc);
         const isBedSleeping = !!(v.br?.k === 'sleep' && v.br.t > 0);
         Ls.push([
           v.m.position as THREE.Vector3 & { ghost?: number },
@@ -2804,9 +2820,18 @@ export class WorldState {
       const [a, , aBusy, aStill, av] = Ls[i];
       if ((a.ghost || 0) > 0) continue;
       for (let j = i + 1; j < Ls.length; j++) {
-        const [b, , bBusy, bStill] = Ls[j];
+        const [b, , bBusy, bStill, bv] = Ls[j];
         if ((b.ghost || 0) > 0) continue;
         if (aStill && bStill) continue;
+        if (
+          av.br?.k === 'sleep' &&
+          bv.br?.k === 'sleep' &&
+          av.br.bedB &&
+          av.br.bedB === bv.br.bedB &&
+          (av.br.entered || bv.br.entered)
+        ) {
+          continue;
+        }
         const dx = a.x - b.x;
         const dz = a.z - b.z;
         const d = Math.hypot(dx, dz);
@@ -3243,7 +3268,7 @@ export class WorldState {
     const yaw = b.in.rotation.y || 0;
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
-    const footOff = isVillager ? 0.59 : 0.42;
+    const footOff = b.t === 46 ? (isVillager ? 0.48 : 0.41) : isVillager ? 0.56 : 0.42;
     return slots.map((sl, idx) => {
       const sleepLx = sl.lx;
       const sleepLz = sl.pillowLz + footOff;
@@ -3284,6 +3309,62 @@ export class WorldState {
     }
   }
 
+  public assignFreeHouseBed(
+    v: VillagerEntity,
+    duration: number,
+    preferHouses?: BuildingEntry[],
+    allowOtherHouses = true
+  ): boolean {
+    const candidates: BuildingEntry[] = [];
+    const seen = new Set<BuildingEntry>();
+    const pushHouse = (b?: BuildingEntry | null) => {
+      if (!b || b.dead || seen.has(b)) return;
+      seen.add(b);
+      candidates.push(b);
+    };
+    if (preferHouses) {
+      for (const b of preferHouses) pushHouse(b);
+    }
+    for (const b of this.bl) {
+      if (b.t === 28 && !b.dead) pushHouse(b);
+    }
+    if (allowOtherHouses) {
+      for (const b of this.bl) {
+        if (b.t === 46 && !b.dead) pushHouse(b);
+      }
+    }
+    for (const house of candidates) {
+      const bedSpots = this.getBuildingBedSpots(house, v.wk === 1);
+      const freeBed = bedSpots.find((bs) => !this.isBedSlotBusy(house, bs.idx, v));
+      if (freeBed) {
+        v.br = {
+          k: 'sleep',
+          x: freeBed.entryX,
+          z: freeBed.entryZ,
+          entryX: freeBed.entryX,
+          entryZ: freeBed.entryZ,
+          bedX: freeBed.sleepX,
+          bedZ: freeBed.sleepZ,
+          bedYaw: freeBed.bedYaw,
+          bedY: freeBed.topY,
+          bedB: house,
+          bedIdx: freeBed.idx,
+          entered: false,
+          hubX: house.x,
+          hubZ: house.z,
+          t: 0,
+          d: duration,
+          to: 18,
+          o: (Math.random() * 5) | 0,
+        };
+        v.task = null;
+        v.w = v.n = 0;
+        return true;
+      }
+    }
+    return false;
+  }
+
   public brStart(v: VillagerEntity, p: THREE.Vector3, tiredRest = false): void {
     const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
     const clearSpot = (X: number, Z: number) =>
@@ -3293,6 +3374,12 @@ export class WorldState {
 
     if (v.br && !v.job && v.tea) {
       v.tea = 0;
+    }
+    if (v.wk === 1 && tiredRest && this.assignFreeHouseBed(v, rnd(4.8, 7.2))) {
+      return;
+    }
+    if (v.wk === 1 && !tiredRest && Math.random() < 0.45 && this.assignFreeHouseBed(v, rnd(3.8, 5.8))) {
+      return;
     }
     const fr = this.vs.filter(
       (u) =>
@@ -3366,37 +3453,11 @@ export class WorldState {
     let hubX: number | undefined;
     let hubZ: number | undefined;
     let d = rnd(3.5, 6);
-    if (v.wk === 1 && (tiredRest || (k === 'sit' && Math.random() < 0.45))) {
-      const dorms = this.bl.filter((b) => b.t === 28 && !b.dead);
-      for (const dorm of dorms) {
-        const bedSpots = this.getBuildingBedSpots(dorm, true);
-        const freeBed = bedSpots.find((bs) => !this.isBedSlotBusy(dorm, bs.idx, v));
-        if (freeBed) {
-          v.br = {
-            k: 'sleep',
-            x: freeBed.entryX,
-            z: freeBed.entryZ,
-            entryX: freeBed.entryX,
-            entryZ: freeBed.entryZ,
-            bedX: freeBed.sleepX,
-            bedZ: freeBed.sleepZ,
-            bedYaw: freeBed.bedYaw,
-            bedY: freeBed.topY,
-            bedB: dorm,
-            bedIdx: freeBed.idx,
-            entered: false,
-            hubX: dorm.x,
-            hubZ: dorm.z,
-            t: 0,
-            d: tiredRest ? rnd(9, 13) : rnd(7, 10),
-            to: 16,
-            o: (Math.random() * 5) | 0,
-          };
-          v.task = null;
-          v.w = v.n = 0;
-          return;
-        }
+    if (v.wk === 1 && (tiredRest || (k === 'sit' && Math.random() < 0.5))) {
+      if (this.assignFreeHouseBed(v, tiredRest ? rnd(4.8, 7.2) : rnd(3.8, 5.8))) {
+        return;
       }
+      const dorms = this.bl.filter((b) => (b.t === 28 || b.t === 46) && !b.dead);
       if (tiredRest && dorms.length) {
         const dorm = dorms[0];
         const baseAng = Math.atan2(p.x - dorm.x, p.z - dorm.z);
@@ -3689,7 +3750,7 @@ export class WorldState {
         return miss > 0 ? -500 - Math.min(200, miss * 2) : 0;
       };
       const list = this.nodes
-        .concat(this.bl.filter((b) => b.node).map((b) => b.node!))
+        .concat(this.bl.filter((b) => b.node && !b.dead).map((b) => b.node!))
         .filter(
           (n) =>
             n.hp > 0 &&
@@ -3790,7 +3851,7 @@ export class WorldState {
       }
       for (const n of this.nodes) {
         if (n.m.visible && Math.hypot(n.x - px, n.z - pz) < 1.1) {
-          maxH = Math.max(maxH, n.t === 0 && n.hp > 0 ? 1.25 : 0.45);
+          maxH = Math.max(maxH, n.t === 0 ? 0.68 : 0.58);
         }
       }
     }
@@ -3955,31 +4016,41 @@ export class WorldState {
       this.qinggongPad?.update(dt, this.time, padBusy);
     }
 
+    const farmGrowthBonus = this.cb.getFarmGrowthBonus?.() ?? 1;
     for (const b of this.bl) {
-      if (b.t === 0) {
+      if ((b.t === 35 || b.t === 0) && !b.dead) {
         if (!b.node) {
-          const m = mkMesh(gSph(0.13, 8, 6), 0xffd23a, 0, 1, 0, b.m, 0x886600);
+          const baseY = b.t === 35 ? 0.42 : 0.95;
+          const m = mkMesh(gSph(0.125, 8, 6), 0x7ae868, 0, baseY, 0, b.m, 0x2a661a);
           m.visible = false;
           b.node = { x: b.x, z: b.z, t: 2, hp: 0, re: 0, m, b, hit: 0 };
         }
         const bNode = b.node;
-        b.ripe = (b.ripe || 0) + dt;
-        const rT = Math.max(5, 11 - 1.8 * b.l);
+        b.ripe = (b.ripe || 0) + dt * farmGrowthBonus;
+        const rT = Math.max(4.5, 10 - 1.4 * b.l);
+        const topY = b.t === 35 ? 0.44 : 1.0;
+        const growY = b.t === 35 ? 0.34 : 0.9;
         if (b.ripe > rT) {
           bNode.hp = 1;
           if (vis) {
             bNode.m.visible = true;
             bNode.m.scale.setScalar(1);
-            bNode.m.position.y = 1 + Math.sin(this.time * 4) * 0.08;
+            bNode.m.position.y = topY + Math.sin(this.time * 4) * 0.05;
           }
         } else if (bNode.hp <= 0 && vis) {
-          bNode.m.visible = b.ripe > 3;
+          bNode.m.visible = b.ripe > 2.5;
           bNode.m.scale.setScalar(0.25 + 0.65 * Math.min(1, b.ripe / rT));
-          bNode.m.position.y = 0.9;
+          bNode.m.position.y = growY;
         }
       }
     }
     for (const n of this.nodes) {
+      const factory = n.m.userData?.factory as
+        | { stockGrp: THREE.Group; wheel?: THREE.Group }
+        | undefined;
+      if (vis && n.t === 4 && factory?.wheel) {
+        factory.wheel.rotation.x += dt * 1.4;
+      }
       const wasHit = n.hit > 0;
       n.hit = Math.max(0, n.hit - dt);
       let respawned = false;
@@ -3994,6 +4065,7 @@ export class WorldState {
         this.nodeVis(n);
       }
     }
+    this.stepMerchant(dt);
   }
 
   public stepVillagers(dt: number, adt: number): void {
@@ -4026,6 +4098,7 @@ export class WorldState {
         bestCand.task = null;
         bestCand.pk = null;
         bestCand.fe = null;
+        bestCand.proc = null;
         bestCand.job = this.job;
         bestCand.w = this.job.savedW || 0;
         bestCand.n = 0;
@@ -4070,19 +4143,23 @@ export class WorldState {
         if (typeof v.stamina !== 'number') v.stamina = maxSt;
 
         if (v.br && !v.job) {
-          const dorm = this.bl.find((b) => b.t === 28 && !b.dead);
-          const atDorm = !!(dorm && Math.hypot(p.x - dorm.x, p.z - dorm.z) < 1.65);
-          const recRate = (v.br.t > 0 ? 13.5 : 3.5) * end * (atDorm ? 1.35 : 1);
+          const inSleepBed = !!(v.br.k === 'sleep' && v.br.t > 0);
+          const sleepHouse =
+            v.br.k === 'sleep' && v.br.bedB
+              ? v.br.bedB
+              : this.bl.find((b) => (b.t === 28 || b.t === 46) && !b.dead);
+          const atDorm = !!(inSleepBed || (sleepHouse && Math.hypot(p.x - sleepHouse.x, p.z - sleepHouse.z) < 1.65));
+          const recRate = (v.br.t > 0 ? (inSleepBed ? 16.5 : 13.5) : 3.5) * end * (atDorm ? 1.35 : 1);
           v.stamina = Math.min(maxSt, v.stamina + dt * recRate);
-          if (v.tired && v.stamina >= maxSt * 0.96) {
+          if (v.tired && v.stamina >= maxSt * 0.96 && (!inSleepBed || v.br.t >= 3.2)) {
             v.stamina = maxSt;
             v.tired = false;
-            this.cb.pop(p.x, p.z, atDorm ? '🏘️💪' : '💪');
+            this.cb.pop(p.x, p.z, inSleepBed ? '🛌💪' : atDorm ? '🏘️💪' : '💪');
             if (v.br.t > 0) v.br.d = Math.min(v.br.d, v.br.t + 0.35);
           }
-        } else if (v.job || (v.task && !v.task.drop) || v.carry || v.task?.drop || v.pk || v.fe) {
+        } else if (v.job || (v.task && !v.task.drop) || v.carry || v.task?.drop || v.pk || v.fe || v.proc) {
           const activeWork = !v._mv && (v.look || 0) <= 0 && !v.carry && !v.task?.drop;
-          const drain = (activeWork ? 3.2 : 1.5) / end;
+          const drain = (activeWork ? 4.8 : 2.4) / end;
           v.stamina = Math.max(0, v.stamina - drain * dt);
           if (v.stamina <= 0 && !v.tired) {
             v.stamina = 0;
@@ -4115,6 +4192,7 @@ export class WorldState {
           v.task = null;
           v.pk = null;
           v.fe = null;
+          v.proc = null;
           v.look = 0;
           v.lk = null;
           this.brStart(v, p, true);
@@ -4128,7 +4206,7 @@ export class WorldState {
         v.sx.quest.cur < v.sx.quest.target &&
         v.sx.quest.kind !== 'herb'
       );
-      if (!v.br && !v.pk && !v.job && !v.carry && !v.task && this.tools && !((v.drop || 0) > 0) && !inRtNow && !hasNonHerbQuest) {
+      if (!v.br && !v.pk && !v.job && !v.carry && !v.task && !v.proc && this.tools && !((v.drop || 0) > 0) && !inRtNow && !hasNonHerbQuest) {
         v.pkT = (v.pkT == null ? rnd(8, 25) : v.pkT) - dt;
         if (v.pkT <= 0) {
           v.pkT = rnd(12, 22);
@@ -4194,7 +4272,7 @@ export class WorldState {
             if (!v.br.entered) {
               v.br.x = v.br.entryX;
               v.br.z = v.br.entryZ;
-              if (Math.hypot(p.x - v.br.entryX, p.z - v.br.entryZ) < 0.26) {
+              if (Math.hypot(p.x - v.br.entryX, p.z - v.br.entryZ) < 0.34) {
                 v.br.entered = true;
                 v.br.x = v.br.bedX;
                 v.br.z = v.br.bedZ;
@@ -4240,7 +4318,58 @@ export class WorldState {
           }
         }
       } else if (!v.job) {
-        this.gather(v, p);
+        const activeJobs = this.cb.getActiveWarehouseJobs?.() || [];
+        const wh = activeJobs.length ? this.bl.find((b) => b.t === 4 && !b.dead) : undefined;
+        if (v.proc) {
+          if (
+            !wh ||
+            !activeJobs.length ||
+            !this.isDiscipleAvailableToGather(v) ||
+            v.carry ||
+            v.task ||
+            v.br ||
+            v.pk ||
+            v.zt ||
+            v.tr ||
+            v.fe
+          ) {
+            v.proc = null;
+          } else {
+            if (!activeJobs.some((j) => j.slotIdx === v.proc!.slotIdx)) {
+              v.proc.slotIdx = activeJobs[0].slotIdx;
+            }
+            v.tx = v.proc.x;
+            v.tz = v.proc.z;
+            v.st = 0;
+          }
+        }
+        if (!v.proc && wh && activeJobs.length && this.isDiscipleAvailableToGather(v) && !v.carry && !v.task && !v.br && !v.pk && !v.zt && !v.tr && !v.fe && (v.look || 0) <= 0) {
+          const procWorkers = this.vs.filter((u) => !!u.proc);
+          const targetWorkers = Math.min(3, Math.max(1, activeJobs.length));
+          const gatherDeficits = this.cb.getGatherPriority?.()?.deficits;
+          const needsRawUrgently = gatherDeficits && Object.values(gatherDeficits).some((x) => x > 0);
+          if (procWorkers.length < targetWorkers && (!needsRawUrgently || procWorkers.length === 0)) {
+            const jobSlot =
+              activeJobs.find((j) => !procWorkers.some((u) => u.proc?.slotIdx === j.slotIdx)) || activeJobs[0];
+            const q = this.sideSpot(wh.x, wh.z, p, 0.58, v);
+            v.proc = {
+              slotIdx: jobSlot.slotIdx,
+              x: q.x,
+              z: q.z,
+              bx: wh.x,
+              bz: wh.z,
+              a: Math.atan2(wh.x - q.x, wh.z - q.z),
+              swp: 0,
+              n: 0,
+            };
+            v.tx = q.x;
+            v.tz = q.z;
+            v.st = 0;
+          }
+        }
+        if (!v.proc) {
+          this.gather(v, p);
+        }
       } else if ((v.jt = (v.jt || 0) + dt) > 16) {
         const q = this.sideSpot(v.job.x, v.job.z, p, v.job.t === -10 ? 0.78 : 0.56, v);
         v.tx = q.x;
@@ -4266,12 +4395,12 @@ export class WorldState {
       const dx = v.tx - p.x;
       const dz = v.tz - p.z;
       const d = Math.hypot(dx, dz);
-      const isIdlingOnly = !v.job && !v.task && !v.br && !v.pk && !v.zt && !v.tr && !v.ceremonyStill && !v.ceremonyFinish;
+      const isIdlingOnly = !v.job && !v.task && !v.br && !v.pk && !v.zt && !v.tr && !v.proc && !v.ceremonyStill && !v.ceremonyFinish;
       if (isIdlingOnly) {
         v.st = (v.st || 0) + dt;
         if (v.st > 1.8) {
           v.st = 0;
-          if (Math.random() < 0.48) {
+          if (Math.random() < 0.65) {
             this.brStart(v, p);
           } else {
             const s0 = this.spot();
@@ -4301,6 +4430,8 @@ export class WorldState {
           ? 0.14
           : v.pk?.td
           ? 0.14
+          : v.proc
+          ? 0.16
           : v.br || v.pk
           ? 0.16
           : 0.22;
@@ -4357,6 +4488,8 @@ export class WorldState {
               const s0 = this.spot();
               v.tx = s0.x;
               v.tz = s0.z;
+            } else if (v.proc) {
+              v.proc = null;
             } else if (!v.zt) {
               const s0 = this.spot();
               v.tx = s0.x;
@@ -4383,6 +4516,8 @@ export class WorldState {
         ? 'p'
         : v.task && !v.task.drop && d <= stopR + 0.14
         ? toolForNode(v.task.n.t)
+        : v.proc && d <= stopR + 0.16
+        ? 'h'
         : v.pk?.td && d < 0.3
         ? 'w'
         : v.fe?.ph === 2
@@ -4394,7 +4529,7 @@ export class WorldState {
       }
       const backTool = vTool
         ? ''
-        : v.job || v._personalBuild === 'walk'
+        : v.job || v._personalBuild === 'walk' || v.proc
         ? 'h'
         : v._personalGatherBack
         ? v._personalGatherBack
@@ -4451,7 +4586,18 @@ export class WorldState {
           v.tz = q.z;
         } else if (!v.zt && !v.tr) {
           if (v.task && !v.task.drop) v.task.q = null;
-          else if (!v.task && !v.br) {
+          else if (v.proc) {
+            const wh = this.bl.find((b) => b.t === 4 && !b.dead);
+            if (wh) {
+              const q = this.sideSpot(wh.x, wh.z, p, 0.58, v);
+              v.proc.x = q.x;
+              v.proc.z = q.z;
+              v.tx = q.x;
+              v.tz = q.z;
+            } else {
+              v.proc = null;
+            }
+          } else if (!v.task && !v.br) {
             const s0 = this.spot();
             v.tx = s0.x;
             v.tz = s0.z;
@@ -5132,7 +5278,40 @@ export class WorldState {
             v.w = v.n = 0;
           }
         }
-      } else {
+      } else if (v.proc && d <= stopR + 0.18) {
+        const pr = v.proc;
+        turn(v.m, Math.atan2(pr.bx - p.x, pr.bz - p.z), adt * 12);
+        pr.swp = (pr.swp || 0) + adt;
+        const k = (pr.swp * 0.95) % 1;
+        const { u: u_, s: s_, r: r_ } = evalHeavyTwoHandSwing(k);
+        a1 = lerp(lerp(lerp(-0.74, -2.05, u_), -0.54, s_), -0.74, r_);
+        const pose = computeTwoHandToolPose(a1, lerp(lerp(-0.24, -0.32, u_), -0.2, s_), -0.84, 0.11);
+        a0 = pose.a0;
+        az0 = pose.az0;
+        az1 = pose.az1;
+        ay0 = pose.ay0;
+        ay1 = pose.ay1;
+        ea0 = pose.ea0 || 0;
+        ea1 = pose.ea1 || 0;
+        toolRoll = pose.toolRoll || 0;
+        tw = lerp(lerp(-0.04, -0.18, u_), lerp(0.14, -0.04, r_), s_);
+        ln = lerp(lerp(0.1, -0.04, u_), lerp(0.32, 0.1, r_), s_);
+        by = lerp(lerp(0, 0.012, u_), lerp(-0.04, 0, r_), s_);
+        lz0 = -0.08;
+        lz1 = 0.08;
+        const hitN = Math.floor(pr.swp * 0.95 + 0.28);
+        if (hitN > (pr.n || 0)) {
+          pr.n = hitN;
+          const hx = lerp(p.x, pr.bx, 0.48);
+          const hz = lerp(p.z, pr.bz, 0.48);
+          if (this.sectIslandVisible && hitN % 2 === 0) {
+            this.fx.buildHammerFx(hx, 0.34, hz);
+          }
+          if (hitN % 2 === 0) {
+            this.cb.sfx?.('build_tick', hx, hz, { vol: 0.38, pitch: 1.05 });
+          }
+        }
+      } else if (!v.proc) {
         const s0 = this.spot();
         v.tx = s0.x;
         v.tz = s0.z;
@@ -5145,6 +5324,7 @@ export class WorldState {
         (v._personalBuild || '') +
         (v.task ? (v.task.drop ? ((v.task.dropT || 0) > 0 ? 'dp' : 'd') : 'g' + v.task.n.t) : '') +
         (v.carry ? 'c' : '') +
+        (v.proc ? 'pr' : '') +
         (v.pk ? 'p' : '');
       if (sk !== v.sk) {
         v.sk = sk;
@@ -5358,5 +5538,122 @@ export class WorldState {
 
   public getTavernInfo(): { x: number; z: number; g: THREE.Group } | null {
     return this.TV || null;
+  }
+
+  public spawnMerchantNpc(variantIdx: number, onArrived?: () => void): void {
+    this.clearMerchantNpc();
+    const targetB =
+      this.bl.find((b) => b.t === 36 && !b.dead) ||
+      this.bl.find((b) => b.t === 4 && !b.dead);
+    const lookX = targetB ? targetB.x : this.BX;
+    const lookZ = targetB ? targetB.z : this.BZ;
+    const edge = this.edgeSpot() || this.spot();
+    const stop = this.sideSpot(lookX, lookZ, { x: edge.x, z: edge.z }, 0.72);
+    const { g, u } = buildMerchantMesh(variantIdx);
+    g.userData = u;
+    g.position.set(edge.x, this.getTileSurfaceY(edge.x, edge.z), edge.z);
+    g.visible = this.sectIslandVisible;
+    this.scene.add(g);
+    if (this.sectIslandVisible) {
+      this.fx.wave(edge.x, edge.z, 0xffd26a, 0.85);
+      this.fx.burst(edge.x, 0.4, edge.z, 0xffd26a, 8, 1.1, 0.06);
+    }
+    this.merchantNpc = {
+      m: g,
+      phase: 'walk_in',
+      tx: stop.x,
+      tz: stop.z,
+      ex: edge.x,
+      ez: edge.z,
+      lookX,
+      lookZ,
+      wph: 0,
+      wb: 0,
+      t: 0,
+      variantIdx,
+      onArrived,
+    };
+  }
+
+  public setMerchantLeaving(): void {
+    if (!this.merchantNpc) return;
+    this.merchantNpc.phase = 'walk_out';
+    this.merchantNpc.tx = this.merchantNpc.ex;
+    this.merchantNpc.tz = this.merchantNpc.ez;
+    this.merchantNpc.t = 0;
+  }
+
+  public clearMerchantNpc(): void {
+    if (!this.merchantNpc) return;
+    if (this.merchantNpc.m.parent) this.scene.remove(this.merchantNpc.m);
+    this.fx.disposeObjectTree(this.merchantNpc.m);
+    this.merchantNpc = null;
+  }
+
+  private stepMerchant(dt: number): void {
+    const mn = this.merchantNpc;
+    if (!mn) return;
+    mn.m.visible = this.sectIslandVisible;
+    mn.t += dt;
+    const p = mn.m.position as THREE.Vector3 & { ghost?: number; stk?: number };
+    const u = mn.m.userData;
+    const adt = dt / 0.36;
+
+    if (mn.phase === 'browse') {
+      turn(mn.m, Math.atan2(mn.lookX - p.x, mn.lookZ - p.z), adt * 8);
+      mn.wb = (mn.wb || 0) * Math.exp(-12 * adt);
+      const breath = Math.sin(this.atime * 2.5) * 0.025;
+      if (u?.leg?.[0]) u.leg[0].rotation.x *= 0.85;
+      if (u?.leg?.[1]) u.leg[1].rotation.x *= 0.85;
+      if (u?.arm?.[0]) u.arm[0].rotation.set(-0.2 + breath, 0, 0.08);
+      if (u?.arm?.[1]) u.arm[1].rotation.set(-0.42 + Math.sin(this.atime * 3.5) * 0.14, 0, -0.08);
+      if (u?.b) {
+        u.b.rotation.x = 0.04 + breath;
+        u.b.position.y = computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x);
+      }
+      p.y = this.jy(p);
+      return;
+    }
+
+    const dx = mn.tx - p.x;
+    const dz = mn.tz - p.z;
+    const d = Math.hypot(dx, dz);
+    if (mn.phase === 'walk_in' && (d < 0.25 || mn.t > 16)) {
+      mn.phase = 'browse';
+      mn.t = 0;
+      const cb = mn.onArrived;
+      mn.onArrived = undefined;
+      cb?.();
+      return;
+    }
+    if (mn.phase === 'walk_out' && (d < 0.28 || mn.t > 15)) {
+      if (this.sectIslandVisible) {
+        this.fx.burst(p.x, 0.35, p.z, 0xffd26a, 8, 1.0, 0.06);
+      }
+      this.clearMerchantNpc();
+      return;
+    }
+
+    const spd = 1.25;
+    const dirX = d > 1e-4 ? dx / d : 0;
+    const dirZ = d > 1e-4 ? dz / d : 0;
+    const [ux, uz] = this.steer(p, dirX, dirZ, 0.12, d, true, mn.tx, mn.tz, dt);
+    p.x += ux * spd * dt;
+    p.z += uz * spd * dt;
+    turn(mn.m, Math.atan2(ux, uz), adt * 8);
+
+    mn.wph += adt * 5.2;
+    const ws = Math.sin(mn.wph);
+    const sw = ws * 0.62;
+    if (u?.leg?.[0]) u.leg[0].rotation.x = sw;
+    if (u?.leg?.[1]) u.leg[1].rotation.x = -sw;
+    if (u?.arm?.[0]) u.arm[0].rotation.set(-sw * 0.8, 0, 0);
+    if (u?.arm?.[1]) u.arm[1].rotation.set(sw * 0.8, 0, 0);
+    if (u?.b) {
+      u.b.rotation.x = 0.08;
+      u.b.position.y = computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x);
+    }
+    const wb = ws * ws * 0.04;
+    p.y = this.jy(p) + wb;
   }
 }
