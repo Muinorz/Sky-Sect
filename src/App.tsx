@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import appIconUrl from './assets/images/sky_sect_app_icon_1797142729897.jpg';
-import { BlacksmithModal } from './components/BlacksmithModal';
 import {
   BuildingsModal,
   MasterDetailModal,
@@ -9,13 +8,18 @@ import {
   type RosterModalTab,
 } from './components/DiscipleModals';
 import { LineageAwakenModal } from './components/LineageAwakenModal';
-import { ManageModal, SettingsModal } from './components/ManageModal';
+import { DemonsModal, SettingsModal } from './components/ManageModal';
 import {
   OfflineIndicator,
   PWAInstallButton,
 } from './components/PWAInstallButton';
 import { CharacterPortrait } from './components/SectArtwork';
-import { SectLevelModal, type SectLevelTab } from './components/SectLevelModal';
+import {
+  SectLevelModal,
+  type SectLevelTab,
+  type SectManageView,
+  type SectQuestTab,
+} from './components/SectLevelModal';
 import { UltimateCutsceneOverlay } from './components/UltimateCutsceneOverlay';
 import { CP, fmtMonsterRespawn, RECRUIT_COIN_COST, RSB } from './game/constants';
 import {
@@ -37,12 +41,18 @@ type ActiveModal =
       focusVsIdx?: number;
       initialTab?: RosterModalTab;
       initialFocusLn?: number | null;
+      initialEnhanceTarget?: EnhanceTarget;
     }
   | { type: 'master' }
   | { type: 'buildings' }
-  | { type: 'blacksmith'; initialTarget?: EnhanceTarget }
-  | { type: 'manage'; initialTab?: number }
-  | { type: 'sectLevel'; initialTab?: SectLevelTab; initialLevelsView?: 'roadmap' | 'villagers' }
+  | { type: 'demons' }
+  | {
+      type: 'sectLevel';
+      initialTab?: SectLevelTab;
+      initialQuestTab?: SectQuestTab;
+      initialLevelsView?: 'roadmap' | 'villagers';
+      initialManageView?: SectManageView;
+    }
   | { type: 'settings' }
   | { type: 'howToPlay' }
   | { type: 'victory' };
@@ -229,6 +239,7 @@ export default function App() {
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
   const [modal, setModal] = useState<ActiveModal>(null);
   const [homeVisible, setHomeVisible] = useState(true);
+  const [confirmHomeReset, setConfirmHomeReset] = useState(false);
   const [hudLTop, setHudLTop] = useState(64);
   const [spHeightPx, setSpHeightPx] = useState(72);
   const [svfBottomPx, setSvfBottomPx] = useState(90);
@@ -388,7 +399,7 @@ export default function App() {
           if (actor.kind === 'disciple') {
             setModal({ type: 'roster', category: 'all', focusVsIdx: actor.vsIdx });
           } else if (actor.kind === 'villager') {
-            setModal({ type: 'sectLevel', initialTab: 'levels', initialLevelsView: 'villagers' });
+            openSectHub({ tab: 'levels', levelsView: 'villagers' });
           } else {
             setModal({ type: 'master' });
           }
@@ -400,13 +411,21 @@ export default function App() {
           setUltCutscene(evt);
         },
         onOpenSectLevel: (tab) => {
-          setModal({ type: 'sectLevel', initialTab: tab ?? 'levels' });
+          if (tab === 'daily') {
+            openSectHub({ tab: 'quests', questTab: 'daily' });
+          } else if (tab === 'missions') {
+            openSectHub({ tab: 'quests', questTab: 'commissions' });
+          } else if (tab === 'story') {
+            openSectHub({ tab: 'story' });
+          } else {
+            openSectHub({ tab: 'levels' });
+          }
         },
         onOpenBuildings: () => {
           setModal({ type: 'buildings' });
         },
         onOpenBlacksmith: () => {
-          setModal({ type: 'blacksmith' });
+          setModal({ type: 'roster', initialTab: 'enhance' });
         },
       });
       engineRef.current = eng;
@@ -521,6 +540,24 @@ export default function App() {
   const openModal = (next: ActiveModal, pause = false) => {
     if (pause && engine) engine.pz = true;
     setModal(next);
+  };
+
+  const sectBadgeTotal = hud ? hud.sectClaimable + hud.unreadStoryCount : 0;
+  const openSectHub = (opts?: {
+    tab?: SectLevelTab;
+    questTab?: SectQuestTab;
+    levelsView?: 'roadmap' | 'villagers';
+    manageView?: SectManageView;
+  }) => {
+    const autoTab: SectLevelTab =
+      hud && hud.sectClaimable === 0 && hud.unreadStoryCount > 0 ? 'story' : 'quests';
+    openModal({
+      type: 'sectLevel',
+      initialTab: opts?.tab ?? autoTab,
+      initialQuestTab: opts?.questTab,
+      initialLevelsView: opts?.levelsView,
+      initialManageView: opts?.manageView,
+    });
   };
 
   const toggleFullscreen = () => {
@@ -653,52 +690,80 @@ export default function App() {
 
           <div className="hb">
             {hud.saveExists ? (
-              <>
-                <button
-                  type="button"
-                  className="go isPrimary"
-                  onClick={() => {
-                    setHomeVisible(false);
-                    engine?.continueSavedGame();
-                  }}
-                >
-                  <span className="goMain">
-                    <span className="goIc" aria-hidden="true">▶</span>
-                    <span>เล่นต่อ</span>
-                  </span>
-                  {hud.saveSummary && <span className="goMeta">{hud.saveSummary}</span>}
-                </button>
-                <div className="homeSubRow">
+              confirmHomeReset ? (
+                <div className="homeConfirmBox" role="alertdialog" aria-label="ยืนยันเริ่มเกมใหม่">
+                  <div className="homeConfirmTitle">⚠️ เริ่มสำนักใหม่ทั้งหมด?</div>
+                  <div className="homeConfirmDesc">
+                    ข้อมูลเซฟเดิม ({hud.saveSummary || 'ที่บันทึกไว้'}) จะถูกแทนที่ด้วยสำนักเริ่มต้น
+                  </div>
+                  <div className="homeSubRow">
+                    <button
+                      type="button"
+                      className="go sec isDangerHome"
+                      onClick={() => {
+                        setConfirmHomeReset(false);
+                        setModal(null);
+                        setLineageQueue([]);
+                        setUltCutscene(null);
+                        setHomeVisible(false);
+                        engine?.startNewGame();
+                      }}
+                    >
+                      <span>ยืนยันเริ่มใหม่</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="go sec"
+                      onClick={() => setConfirmHomeReset(false)}
+                    >
+                      <span>ยกเลิก</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
                   <button
                     type="button"
-                    className="go sec"
+                    className="go isPrimary"
                     onClick={() => {
-                      setModal(null);
-                      setLineageQueue([]);
-                      setUltCutscene(null);
+                      setConfirmHomeReset(false);
                       setHomeVisible(false);
-                      engine?.startNewGame();
+                      engine?.continueSavedGame();
                     }}
                   >
-                    <span className="goIc" aria-hidden="true">↺</span>
-                    <span>เริ่มใหม่</span>
+                    <span className="goMain">
+                      <span className="goIc" aria-hidden="true">▶</span>
+                      <span>เล่นต่อ</span>
+                    </span>
+                    {hud.saveSummary && <span className="goMeta">{hud.saveSummary}</span>}
                   </button>
-                  <button
-                    type="button"
-                    className="go sec"
-                    onClick={() => setModal({ type: 'howToPlay' })}
-                  >
-                    <span className="goIc" aria-hidden="true">?</span>
-                    <span>วิธีเล่น</span>
-                  </button>
-                </div>
-              </>
+                  <div className="homeSubRow">
+                    <button
+                      type="button"
+                      className="go sec"
+                      onClick={() => setConfirmHomeReset(true)}
+                    >
+                      <span className="goIc" aria-hidden="true">↺</span>
+                      <span>เริ่มใหม่</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="go sec"
+                      onClick={() => setModal({ type: 'howToPlay' })}
+                    >
+                      <span className="goIc" aria-hidden="true">?</span>
+                      <span>วิธีเล่น</span>
+                    </button>
+                  </div>
+                </>
+              )
             ) : (
               <>
                 <button
                   type="button"
                   className="go isPrimary"
                   onClick={() => {
+                    setConfirmHomeReset(false);
                     setModal(null);
                     setLineageQueue([]);
                     setHomeVisible(false);
@@ -725,9 +790,6 @@ export default function App() {
               onInstalled={() => engine?.toast('ติดตั้งแอปลงเครื่องแล้ว!')}
             />
           </div>
-          {!isFullscreen && !isInstalled && (
-            <div className="fsHint">แตะที่หน้าจอเพื่อเข้าสู่โหมดเต็มจอ</div>
-          )}
         </div>
       )}
 
@@ -736,57 +798,46 @@ export default function App() {
         <>
           <div id="top" ref={topRef}>
             <div className="pan topUnifiedBar">
-              {(() => {
-                const sectBadgeTotal = hud.sectClaimable + hud.unreadStoryCount;
-                return (
-                  <button
-                    type="button"
-                    id="topSectLv"
-                    className={`topSectLvBtn${sectBadgeTotal > 0 ? ' hasReady' : ''}`}
-                    title={`เลเวลสำนัก Lv.${hud.sectLv} 「${hud.sectTitle}」 · รายวัน ${hud.dailyDoneCount}/${hud.dailyTotalCount} · เนื้อเรื่อง · ชาวบ้าน ${hud.villagerCount} คน`}
-                    aria-label={`เลเวลสำนัก Lv.${hud.sectLv} ${hud.sectTitle}`}
-                    onClick={() =>
-                      openModal({
-                        type: 'sectLevel',
-                        initialTab:
-                          hud.sectClaimable === 0 && hud.unreadStoryCount > 0 ? 'story' : 'daily',
-                      })
-                    }
-                  >
-                    <span className="topSectLvMain">
-                      <span className="topSectLvIcon" aria-hidden="true">
-                        {hud.sectIcon}
-                      </span>
-                      <b>Lv.{hud.sectLv}</b>
-                      <span className="topSectLvTitle" style={{ color: hud.sectColor }}>
-                        {hud.sectTitle}
-                      </span>
-                    </span>
-                    <span className="topSectLvTrack">
-                      <i
-                        style={{
-                          width: `${Math.min(100, Math.max(4, Math.round((hud.sectExp / Math.max(1, hud.sectExpNeed)) * 100)))}%`,
-                          background: hud.sectColor,
-                        }}
-                      />
-                    </span>
-                    {sectBadgeTotal > 0 && (
-                      <span className="topStoryBadge">{sectBadgeTotal}</span>
-                    )}
-                  </button>
-                );
-              })()}
+              <button
+                type="button"
+                id="topSectLv"
+                className={`topSectLvBtn${sectBadgeTotal > 0 ? ' hasReady' : ''}`}
+                title={`เลเวลสำนัก Lv.${hud.sectLv} 「${hud.sectTitle}」 · รายวัน ${hud.dailyDoneCount}/${hud.dailyTotalCount} · เนื้อเรื่อง · ชาวบ้าน ${hud.villagerCount} คน`}
+                aria-label={`เลเวลสำนัก Lv.${hud.sectLv} ${hud.sectTitle}`}
+                onClick={() => openSectHub()}
+              >
+                <span className="topSectLvMain">
+                  <span className="topSectLvIcon" aria-hidden="true">
+                    {hud.sectIcon}
+                  </span>
+                  <b>Lv.{hud.sectLv}</b>
+                  <span className="topSectLvTitle" style={{ color: hud.sectColor }}>
+                    {hud.sectTitle}
+                  </span>
+                </span>
+                <span className="topSectLvTrack">
+                  <i
+                    style={{
+                      width: `${Math.min(100, Math.max(4, Math.round((hud.sectExp / Math.max(1, hud.sectExpNeed)) * 100)))}%`,
+                      background: hud.sectColor,
+                    }}
+                  />
+                </span>
+                {sectBadgeTotal > 0 && (
+                  <span className="topStoryBadge">{sectBadgeTotal}</span>
+                )}
+              </button>
 
               <div
                 className="bar isClickable"
                 role="button"
                 tabIndex={0}
-                title={`ความจุคลัง ${hud.capR} · แตะเพื่อเปิดหอคลังโบราณ & จัดการทรัพยากร`}
-                onClick={() => openModal({ type: 'manage', initialTab: 1 })}
+                title={`ความจุคลัง ${hud.capR} · แตะเพื่อเปิดคลังทรัพยากรสำนัก`}
+                onClick={() => openSectHub({ tab: 'manage', manageView: 'warehouse' })}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    openModal({ type: 'manage', initialTab: 1 });
+                    openSectHub({ tab: 'manage', manageView: 'warehouse' });
                   }
                 }}
               >
@@ -1382,7 +1433,7 @@ export default function App() {
                   isChargeUnleashing
                     ? '⚡ กำลังปลดปล่อยท่าพิเศษ!'
                     : isChargingHold
-                    ? `⏳ ชาร์จ ${Math.round(chargePct * 100)}% (เหลือ ${chargeRemSec.toFixed(1)} วิ)`
+                    ? `⏳ ชาร์จ ${Math.round(chargePct * 100)}% (เหลือ ${Math.max(1, Math.ceil(chargeRemSec))} วิ)`
                     : `สแตก ${chargeCur}/${chargeMax}`
                 );
               }
@@ -1419,7 +1470,7 @@ export default function App() {
                 icon: gs.icon,
                 name: gs.name,
                 badge: guardActive
-                  ? `🛡️ กำลังป้องกัน (${gs.activeRem.toFixed(1)} วิ)`
+                  ? `🛡️ กำลังป้องกัน (${Math.max(1, Math.ceil(gs.activeRem))} วิ)`
                   : guardCooling
                   ? `⏳ คูลดาวน์ ${Math.ceil(gs.cdRem)} วิ`
                   : '🛡️ ท่าตั้งรับ',
@@ -1715,7 +1766,7 @@ export default function App() {
                           </div>
                           <span className="followCdLbl">
                             {isActive
-                              ? `${gs.activeRem.toFixed(1)}วิ`
+                              ? `${Math.max(1, Math.ceil(gs.activeRem))}วิ`
                               : isCooling
                               ? `${Math.ceil(gs.cdRem)}วิ`
                               : 'ตั้งรับ'}
@@ -1900,45 +1951,45 @@ export default function App() {
               </span>
             </button>
 
-            <button
-              type="button"
-              className="bt smithy"
-              onClick={() => openModal({ type: 'blacksmith' })}
-            >
-              <span className="ic">🔨</span>
-              <span>ตีเหล็ก</span>
-              <span className="co">
-                +{hud.enhanceWeaponLv}/+{hud.enhanceArmorLv}
-              </span>
-              {hud.enhanceLuckTokens > 0 && (
-                <span className="bdg">{hud.enhanceLuckTokens}🧿</span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              className="bt tower"
-              onClick={() => {
-                engine?.focusTowerIsland();
-                forceRefresh();
-              }}
-            >
-              <span className="ic">🏝️</span>
-              <span>นิรันดร์</span>
-              <span className="co">
-                {hud.towerFighterCount > 0 ? `⚔️ ดวน ${hud.towerFighterCount} คู่` : '⚔️ ดวน 1-1'}
-              </span>
-              {hud.towerActive && <span className="bdg">⚔️</span>}
-            </button>
+            {(() => {
+              const st = engine?.sect.st;
+              const unlockedIslands = st?.un ?? 1;
+              const totalIslands = engine?.sect.IS.length ?? 8;
+              const wt = st?.wt ?? 0;
+              const allBossDown = Boolean(
+                engine &&
+                  st &&
+                  st.un >= 4 &&
+                  engine.sect.bossHP.slice(0, st.un).every((a) => a.every((b) => b.hp <= 0))
+              );
+              return (
+                <button
+                  type="button"
+                  className="bt islM"
+                  onClick={() => openModal({ type: 'demons' })}
+                >
+                  <span className="ic">🐉</span>
+                  <span>อสูร</span>
+                  <span className="co">
+                    {wt > 0 ? `+${wt} · ` : ''}
+                    {unlockedIslands}/{totalIslands} เกาะ
+                  </span>
+                  {allBossDown && <span className="bdg">🌐</span>}
+                </button>
+              );
+            })()}
 
             <button
               type="button"
               className="bt"
-              onClick={() => openModal({ type: 'manage' })}
+              onClick={() => openSectHub()}
             >
-              <span className="ic">⚙️</span>
-              <span>จัดการ</span>
-              <span className="co">เกาะ {(engine?.world.stage ?? 0) + 1}/5</span>
+              <span className="ic">🏯</span>
+              <span>สำนัก</span>
+              <span className="co">
+                Lv.{hud.sectLv} · เกาะ {(engine?.world.stage ?? 0) + 1}/5
+              </span>
+              {sectBadgeTotal > 0 && <span className="bdg">{sectBadgeTotal}</span>}
             </button>
           </div>
         </>
@@ -1984,27 +2035,27 @@ export default function App() {
             <div className="cardBody">
               <div className="howToGrid">
                 <div className="howToItem">
-                  <div className="howToTitle">1. ควบคุมกล้อง &amp; ติดตามศิษย์</div>
+                  <div className="howToTitle">1. กล้อง &amp; สลับ 3 เกาะ</div>
                   <p className="howToText">
-                    ลากนิ้วเพื่อย้ายหรือหมุนกล้อง ถ่างนิ้ว/หมุนลูกกลิ้งเพื่อซูม และแตะตัวละครเพื่อติดตาม
+                    ลากนิ้วเพื่อย้าย/หมุนกล้อง แตะตัวละครเพื่อติดตาม และใช้ปุ่ม ⛩️ สำนัก | 🐉 อสูร | 🏟️ ลานสู้ ด้านล่างเพื่อสลับมุมมองทันที
                   </p>
                 </div>
                 <div className="howToItem">
-                  <div className="howToTitle">2. รับศิษย์ &amp; ปลุก 6 สายพลัง</div>
+                  <div className="howToTitle">2. ศิษย์ · สกิน · ตีบวก</div>
                   <p className="howToText">
-                    Lv.1–9 ช่วยเก็บทรัพยากรและสร้างตึก เมื่อถึง Lv.10 จะปลุกสายพลังเพื่อออกล่าบอส
+                    เปิด 👥 ศิษย์ เพื่อทะลวงขั้น ปลุก 6 สายพลังที่ Lv.10 สวมใส่อุปกรณ์แกร่งสุดอัตโนมัติ สุ่มสกิน และ 🔨 ตีบวกทั้งสำนัก
                   </p>
                 </div>
                 <div className="howToItem">
-                  <div className="howToTitle">3. อาวุธอัตโนมัติ &amp; สุ่มสกิน</div>
+                  <div className="howToTitle">3. ตึก &amp; หมู่เกาะอสูร</div>
                   <p className="howToText">
-                    ศิษย์สวมใส่อุปกรณ์แกร่งสุดให้อัตโนมัติ ส่วนการสุ่มสกินใช้ตั๋ว 🎫 จากภารกิจรายวัน/สัปดาห์/เดือน และบอสเพื่อปลดล็อคชุดกับอาวุธทั้งสาย
+                    เปิด 🏗 ตึก เพื่อสร้าง/ต่อคิว/ขยายเกาะ และเปิด 🐉 อสูร เพื่อล่าบอสประจำเกาะและจุติโลกอสูรระดับสูงขึ้น
                   </p>
                 </div>
                 <div className="howToItem">
-                  <div className="howToTitle">4. หมู่เกาะอสูร &amp; เกาะนิรันดร์</div>
+                  <div className="howToTitle">4. ศูนย์รวมสำนัก</div>
                   <p className="howToText">
-                    ปราบบอสเปิดหมู่เกาะอสูร ส่วนเกาะนิรันดร์ศิษย์ที่ว่างจะสลับกันกระโดดข้ามไปดวล 1-2 รอบแล้วกลับสำนักเตรียมออกล่าบนเกาะอสูรต่อเพื่อรับรางวัล
+                    เปิด 🏯 สำนัก เพื่อรับภารกิจรายวัน/สัปดาห์/เดือน ปลดล็อคเลเวลสำนัก จัดการนโยบาย คลังทรัพยากร และอ่านเรื่องราว
                   </p>
                 </div>
               </div>
@@ -2056,10 +2107,8 @@ export default function App() {
           initialVsIdx={modal.focusVsIdx ?? null}
           initialTab={modal.initialTab ?? 'roster'}
           initialFocusLn={modal.initialFocusLn ?? null}
-          onOpenQuests={() => setModal({ type: 'sectLevel', initialTab: 'daily' })}
-          onOpenBlacksmith={(initialTarget) =>
-            setModal({ type: 'blacksmith', initialTarget })
-          }
+          initialEnhanceTarget={modal.initialEnhanceTarget}
+          onOpenQuests={() => openSectHub({ tab: 'quests', questTab: 'daily' })}
           onRefresh={forceRefresh}
           onClose={() => closeModal(false)}
         />
@@ -2076,46 +2125,26 @@ export default function App() {
       {engine && modal?.type === 'buildings' && (
         <BuildingsModal
           engine={engine}
-          onOpenSectLevel={(tab) =>
-            setModal({
-              type: 'sectLevel',
-              initialTab: tab ?? 'levels',
-              initialLevelsView: 'roadmap',
-            })
-          }
-          onOpenBlacksmith={(initialTarget) =>
-            setModal({ type: 'blacksmith', initialTarget })
-          }
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
         />
       )}
 
-      {engine && modal?.type === 'blacksmith' && (
-        <BlacksmithModal
+      {engine && modal?.type === 'demons' && (
+        <DemonsModal
           engine={engine}
-          initialTarget={modal.initialTarget}
-          onOpenSkinGacha={() => setModal({ type: 'roster', initialTab: 'gacha' })}
-          onRefresh={forceRefresh}
-          onClose={() => closeModal(false)}
-        />
-      )}
-
-      {engine && modal?.type === 'manage' && (
-        <ManageModal
-          engine={engine}
-          initialTab={modal.initialTab}
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}
-          onOpenSectLevel={() => setModal({ type: 'sectLevel', initialTab: 'daily' })}
         />
       )}
 
       {engine && modal?.type === 'sectLevel' && (
         <SectLevelModal
           engine={engine}
-          initialTab={modal.initialTab ?? 'daily'}
+          initialTab={modal.initialTab ?? 'quests'}
+          initialQuestTab={modal.initialQuestTab ?? 'daily'}
           initialLevelsView={modal.initialLevelsView ?? 'roadmap'}
+          initialManageView={modal.initialManageView ?? 'policy'}
           unreadStoryCount={hud?.unreadStoryCount ?? 0}
           onClose={() => closeModal(false)}
           onRefresh={forceRefresh}

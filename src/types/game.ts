@@ -802,6 +802,10 @@ export type EnhanceTarget = 'weapon' | 'armor';
 export interface SectEnhanceState {
   weaponLv: number;
   armorLv: number;
+  weaponStars: number;
+  armorStars: number;
+  starStones: number;
+  starStonesSynced?: boolean;
   luckTokens: number;
   attempts?: number;
   successes?: number;
@@ -810,12 +814,16 @@ export interface SectEnhanceState {
 
 export interface EnhanceAttemptResult {
   ok: boolean;
-  reason?: 'max' | 'smithy_cap' | 'coins';
+  reason?: 'max' | 'need_ascend' | 'coins' | 'stones';
   target: EnhanceTarget;
   success: boolean;
+  isAscend?: boolean;
   prevLv: number;
   newLv: number;
+  prevStars: number;
+  newStars: number;
   costCoins: number;
+  usedStones?: number;
   usedTokens: number;
   totalRatePct: number;
   rolledPct: number;

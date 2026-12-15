@@ -2898,6 +2898,15 @@ export class SkySectEngine {
     return res;
   }
 
+  public ascendSectGear(target: EnhanceTarget): EnhanceAttemptResult {
+    const res = this.sect.ascendSectGear(target);
+    if (res.ok) {
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return res;
+  }
+
   public getForgeState(): ForgeAltarState {
     return this.sect.getForgeState();
   }
@@ -5411,7 +5420,7 @@ export class SkySectEngine {
       era: this.world.era,
       eraText: ERA[this.world.era] || '',
       stage: this.world.stage,
-      gems: this.gems,
+      gems: Math.floor(this.gems),
       wood: Math.floor(this.world.wood),
       stone: Math.floor(this.world.stone),
       dirt: Math.floor(this.world.dirt),

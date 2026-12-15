@@ -1,43 +1,67 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
-  ENHANCE_BASE_RATES,
-  ENHANCE_MAX_LV,
+  ENHANCE_MAX_STARS,
+  ENHANCE_STEP_MAX,
   ENHANCE_TOKEN_BONUS_PCT,
-  SMITHY_MAX_LV,
+  canAscendEnhanceStar,
   computeEnhanceSuccessRates,
   getArmorEnhanceBonus,
-  getEnhanceCapForSmithy,
+  getAscendStarCost,
+  getEnhanceBaseRate,
   getEnhanceCost,
   getEnhanceLevel,
+  getEnhanceSmithyBonusPct,
+  getEnhanceStars,
   getEnhanceTierMeta,
-  getSmithyReqSectLv,
   getWeaponEnhanceBonus,
+  isEnhanceAtMax,
 } from '../game/enhance';
 import type { SkySectEngine } from '../game/engine';
 import type { EnhanceAttemptResult, EnhanceTarget } from '../types/game';
 
-interface BlacksmithModalProps {
+export interface BlacksmithWorkspaceProps {
   engine: SkySectEngine;
   initialTarget?: EnhanceTarget;
   onOpenSkinGacha?: () => void;
   onRefresh: () => void;
+}
+
+interface BlacksmithModalProps extends BlacksmithWorkspaceProps {
   onClose: () => void;
 }
 
 function fmtPct(ratio: number): string {
-  const pct = ratio * 100;
-  if (Math.abs(pct - Math.round(pct)) < 0.05) return `${Math.round(pct)}%`;
-  return `${pct.toFixed(1)}%`;
+  return `${Math.round(ratio * 100)}%`;
+}
+
+function SmithyStars({
+  stars,
+  max = ENHANCE_MAX_STARS,
+}: {
+  stars: number;
+  max?: number;
+}) {
+  return (
+    <span className="smithyStarTrack" aria-label={`${stars} จาก ${max} ดาว`}>
+      {Array.from({ length: max }).map((_, idx) => (
+        <span key={idx} className={`smithyStarGlyph${idx < stars ? ' isLit' : ''}`}>
+          {idx < stars ? '★' : '☆'}
+        </span>
+      ))}
+    </span>
+  );
 }
 
 function SmithyAnvilSvg({
   target,
   level,
+  stars,
   color,
   anim,
 }: {
   target: EnhanceTarget;
   level: number;
+  stars: number;
   color: string;
   anim: 'idle' | 'success' | 'fail';
 }) {
@@ -105,8 +129,8 @@ function SmithyAnvilSvg({
         <rect x="31" y="70" width="58" height="6" rx="2" fill="#18130f" />
       </g>
 
-      {/* Subtle spark stars on high levels or success */}
-      {(level >= 10 || anim === 'success') && (
+      {/* Subtle spark stars on stars/high levels or success */}
+      {(stars >= 1 || level >= 8 || anim === 'success') && (
         <g fill={color} className="smithySparks">
           <circle cx="29" cy="25" r="1.8" opacity="0.85" />
           <circle cx="91" cy="22" r="2.1" opacity="0.9" />
@@ -117,23 +141,20 @@ function SmithyAnvilSvg({
   );
 }
 
-const RATE_MILESTONES: { range: string; rates: string }[] = [
-  { range: '+1 ถึง +3', rates: '100%' },
-  { range: '+4 ถึง +6', rates: '90% · 85% · 80%' },
-  { range: '+7 ถึง +10', rates: '74% · 68% · 62% · 55%' },
-  { range: '+11 ถึง +15', rates: '50% · 46% · 42% · 38% · 34%' },
-  { range: '+16 ถึง +20', rates: '30% · 27% · 24% · 21% · 18%' },
-  { range: '+21 ถึง +25', rates: '16% · 14% · 12% · 10% · 9%' },
-  { range: '+26 ถึง +30', rates: '8% · 7% · 6% · 5% · 4%' },
+const STEP_RATE_GROUPS: { min: number; max: number; range: string }[] = [
+  { min: 1, max: 2, range: '+1–2' },
+  { min: 3, max: 4, range: '+3–4' },
+  { min: 5, max: 6, range: '+5–6' },
+  { min: 7, max: 8, range: '+7–8' },
+  { min: 9, max: 10, range: '+9–10' },
 ];
 
-export function BlacksmithModal({
+export function BlacksmithWorkspace({
   engine,
   initialTarget = 'weapon',
   onOpenSkinGacha,
   onRefresh,
-  onClose,
-}: BlacksmithModalProps) {
+}: BlacksmithWorkspaceProps) {
   const [target, setTarget] = useState<EnhanceTarget>(initialTarget);
   const [requestedTokens, setRequestedTokens] = useState(0);
   const [forgeAnim, setForgeAnim] = useState<'idle' | 'success' | 'fail'>('idle');
@@ -153,39 +174,43 @@ export function BlacksmithModal({
   }, []);
 
   const enh = engine.getEnhanceState();
-  const coins = engine.gems;
+  const coins = Math.floor(engine.gems);
+  const starStones = Math.max(0, Math.floor(enh.starStones || 0));
   const smithyLv = engine.sect.BL(38);
-  const sectLv = engine.sect.getSectLevelBuffs().lv;
-  const discipleCount = engine.sect.el_().length;
-  const sectCp = engine.sect.sectCP();
+  const smithyBonusPct = getEnhanceSmithyBonusPct(smithyLv);
+  const sectCp = Math.round(engine.sect.sectCP());
 
   const curLv = getEnhanceLevel(enh, target);
-  const enhanceCap = getEnhanceCapForSmithy(smithyLv);
-  const isMax = curLv >= ENHANCE_MAX_LV;
-  const isCappedBySmithy = !isMax && curLv >= enhanceCap;
-  const isBlocked = isMax || isCappedBySmithy;
-  const nextLv = Math.min(ENHANCE_MAX_LV, curLv + 1);
-  const nextSmithyLv = Math.min(SMITHY_MAX_LV, smithyLv + 1);
-  const reqSectLv = getSmithyReqSectLv(nextSmithyLv);
-  const nextCapAfterUp = getEnhanceCapForSmithy(nextSmithyLv);
-  const costCoins = isBlocked ? 0 : getEnhanceCost(target, curLv);
-  const canAfford = !isBlocked && coins >= costCoins;
+  const curStars = getEnhanceStars(enh, target);
+  const isMax = isEnhanceAtMax(curLv, curStars);
+  const canAscend = canAscendEnhanceStar(curLv, curStars);
 
-  const rates = isBlocked
-    ? {
-        baseRate: 0,
-        smithyBonusPct: 0,
-        usedTokens: 0,
-        maxUsefulTokens: 0,
-        tokenBonusPct: 0,
-        totalRate: 0,
-      }
-    : computeEnhanceSuccessRates({
-        currentLv: curLv,
-        smithyBuildingLv: smithyLv,
-        requestedTokens,
-        ownedTokens: enh.luckTokens,
-      });
+  const nextStars = canAscend ? curStars + 1 : curStars;
+  const nextLv = isMax ? curLv : canAscend ? 1 : curLv + 1;
+
+  const ascendCost = canAscend ? getAscendStarCost(target, curStars) : { stones: 0, coins: 0 };
+  const enhanceCostCoins = isMax || canAscend ? 0 : getEnhanceCost(target, curLv, curStars);
+
+  const canAffordEnhance = !isMax && !canAscend && coins >= enhanceCostCoins;
+  const canAffordAscend = canAscend && starStones >= ascendCost.stones && coins >= ascendCost.coins;
+
+  const rates =
+    isMax || canAscend
+      ? {
+          baseRate: 0,
+          smithyBonusPct,
+          usedTokens: 0,
+          maxUsefulTokens: 0,
+          tokenBonusPct: 0,
+          totalRate: 0,
+        }
+      : computeEnhanceSuccessRates({
+          currentLv: curLv,
+          currentStars: curStars,
+          smithyBuildingLv: smithyLv,
+          requestedTokens,
+          ownedTokens: enh.luckTokens,
+        });
 
   useEffect(() => {
     setRequestedTokens((prev) => {
@@ -194,23 +219,27 @@ export function BlacksmithModal({
     });
   }, [rates.maxUsefulTokens]);
 
-  const tierMeta = getEnhanceTierMeta(curLv);
+  const tierMeta = getEnhanceTierMeta(curLv, curStars);
   const targetLabel = target === 'weapon' ? 'อาวุธ' : 'ชุดเกราะ';
 
-  const curW = getWeaponEnhanceBonus(enh.weaponLv);
-  const nextW = getWeaponEnhanceBonus(Math.min(ENHANCE_MAX_LV, enh.weaponLv + 1));
-  const curA = getArmorEnhanceBonus(enh.armorLv);
-  const nextA = getArmorEnhanceBonus(Math.min(ENHANCE_MAX_LV, enh.armorLv + 1));
+  const curW = getWeaponEnhanceBonus(enh.weaponLv, enh.weaponStars);
+  const wMax = isEnhanceAtMax(enh.weaponLv, enh.weaponStars);
+  const wAsc = canAscendEnhanceStar(enh.weaponLv, enh.weaponStars);
+  const nextW = getWeaponEnhanceBonus(
+    wMax ? enh.weaponLv : wAsc ? 1 : enh.weaponLv + 1,
+    wAsc ? enh.weaponStars + 1 : enh.weaponStars
+  );
 
-  const triggerForge = () => {
-    if (isBlocked) return;
-    const res = engine.enhanceSectGear(target, rates.usedTokens);
-    if (!res.ok) {
-      onRefresh();
-      return;
-    }
-    setLastResult(res);
-    setForgeAnim(res.success ? 'success' : 'fail');
+  const curA = getArmorEnhanceBonus(enh.armorLv, enh.armorStars);
+  const aMax = isEnhanceAtMax(enh.armorLv, enh.armorStars);
+  const aAsc = canAscendEnhanceStar(enh.armorLv, enh.armorStars);
+  const nextA = getArmorEnhanceBonus(
+    aMax ? enh.armorLv : aAsc ? 1 : enh.armorLv + 1,
+    aAsc ? enh.armorStars + 1 : enh.armorStars
+  );
+
+  const playStageAnim = (kind: 'success' | 'fail') => {
+    setForgeAnim(kind);
     if (animTimerRef.current !== null) {
       window.clearTimeout(animTimerRef.current);
     }
@@ -218,10 +247,422 @@ export function BlacksmithModal({
       setForgeAnim('idle');
       animTimerRef.current = null;
     }, 620);
+  };
+
+  const triggerForge = () => {
+    if (isMax || canAscend) return;
+    const res = engine.enhanceSectGear(target, rates.usedTokens);
+    if (!res.ok) {
+      onRefresh();
+      return;
+    }
+    setLastResult(res);
+    playStageAnim(res.success ? 'success' : 'fail');
+    onRefresh();
+  };
+
+  const triggerAscend = () => {
+    if (!canAscend) return;
+    const res = engine.ascendSectGear(target);
+    if (!res.ok) {
+      onRefresh();
+      return;
+    }
+    setLastResult(res);
+    playStageAnim('success');
     onRefresh();
   };
 
   const activeFeedback = lastResult && lastResult.target === target ? lastResult : null;
+
+  return (
+    <div
+      className="smithyWorkspace"
+      style={
+        {
+          '--smithy-col': tierMeta.color,
+          '--smithy-glow': tierMeta.glow,
+        } as CSSProperties
+      }
+    >
+      <div className="cardBody smithyBody">
+        {/* Segmented Target Switcher */}
+        <div className="smithyTabs" role="tablist" aria-label="เลือกประเภทการตีบวก">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={target === 'weapon'}
+            className={`smithyTabBtn${target === 'weapon' ? ' isOn' : ''}`}
+            onClick={() => setTarget('weapon')}
+          >
+            <span className="smithyTabTitle">⚔️ อาวุธทั้งสำนัก</span>
+            <span className="smithyTabLv">
+              {enh.weaponStars > 0 ? `${enh.weaponStars}★ ` : ''}+{enh.weaponLv}/{ENHANCE_STEP_MAX}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={target === 'armor'}
+            className={`smithyTabBtn${target === 'armor' ? ' isOn' : ''}`}
+            onClick={() => setTarget('armor')}
+          >
+            <span className="smithyTabTitle">🛡️ ชุดเกราะทั้งสำนัก</span>
+            <span className="smithyTabLv">
+              {enh.armorStars > 0 ? `${enh.armorStars}★ ` : ''}+{enh.armorLv}/{ENHANCE_STEP_MAX}
+            </span>
+          </button>
+        </div>
+
+        <div className="smithyGrid">
+          {/* Left Column: Forge Stage + Global Stats */}
+          <div className="smithyLeftCol">
+            <div className={`smithyStage is-${forgeAnim}`}>
+              <SmithyAnvilSvg
+                target={target}
+                level={curLv}
+                stars={curStars}
+                color={tierMeta.color}
+                anim={forgeAnim}
+              />
+              <div className="smithyStageInfo">
+                <div className="smithyStageTopLine">
+                  <span className="smithyStageTier">{tierMeta.label}</span>
+                  <span className="smithyStageScopeBadge">
+                    โรงหลอม Lv.{smithyLv} (+{smithyBonusPct}%)
+                  </span>
+                </div>
+
+                <div className="smithyStarRow">
+                  <SmithyStars stars={curStars} />
+                  <span className="smithyStarCount">
+                    {curStars}/{ENHANCE_MAX_STARS} ดาว
+                  </span>
+                </div>
+
+                <div className="smithyStageLvRow">
+                  <span className="smithyLvCur">+{curLv}</span>
+                  {isMax ? (
+                    <span className="smithyLvMaxTag">MAX</span>
+                  ) : canAscend ? (
+                    <>
+                      <span className="smithyLvArrow" aria-hidden="true">→</span>
+                      <span className="smithyLvAscendNext">{nextStars}★ +1</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="smithyLvArrow" aria-hidden="true">→</span>
+                      <span className="smithyLvNext">+{nextLv}</span>
+                    </>
+                  )}
+                </div>
+
+                <div
+                  className={`smithyFeedbackLine${
+                    activeFeedback
+                      ? activeFeedback.success
+                        ? ' isSuccess'
+                        : ' isFail'
+                      : ' isNeutral'
+                  }`}
+                >
+                  {activeFeedback
+                    ? activeFeedback.isAscend
+                      ? `🌟 เลื่อนขั้น ${activeFeedback.newStars}★ สำเร็จ! เริ่มตีบวกใหม่ที่ +1`
+                      : activeFeedback.success
+                      ? `✨ ตีบวกสำเร็จ! เลื่อนเป็น ${
+                          activeFeedback.newStars > 0 ? `${activeFeedback.newStars}★ ` : ''
+                        }+${activeFeedback.newLv}`
+                      : `💨 ล้มเหลว — คงที่ ${
+                          activeFeedback.prevStars > 0 ? `${activeFeedback.prevStars}★ ` : ''
+                        }+${activeFeedback.prevLv} (ไม่ลดระดับ)`
+                    : 'ล้มเหลวระดับไม่ลดลง · ครบ +10 อัพเกรดดาวได้ถึง 5★'}
+                </div>
+              </div>
+            </div>
+
+            <div className="smithyStatsBox">
+              <div className="smithyStatsHead">
+                <span>โบนัส{targetLabel} (ปัจจุบัน → ถัดไป)</span>
+                <span className="smithySectCp">💥 พลังรบ {sectCp.toLocaleString('en')}</span>
+              </div>
+
+              {target === 'weapon' ? (
+                <div className="smithyStatRows">
+                  <div className="smithyStatRow">
+                    <span>⚔️ โจมตี + คงที่</span>
+                    <b>
+                      +{fmtPct(curW.atkPct)} (+{curW.atkFlat})
+                      {!isMax && (
+                        <em className="smithyStatNext">
+                          {' '}→ +{fmtPct(nextW.atkPct)} (+{nextW.atkFlat})
+                        </em>
+                      )}
+                    </b>
+                  </div>
+                  <div className="smithyStatRow">
+                    <span>💫 ปราณ &amp; 🏹 ค่ายกล</span>
+                    <b>
+                      +{fmtPct(curW.qiMechPct)}
+                      {!isMax && (
+                        <em className="smithyStatNext"> → +{fmtPct(nextW.qiMechPct)}</em>
+                      )}
+                    </b>
+                  </div>
+                </div>
+              ) : (
+                <div className="smithyStatRows">
+                  <div className="smithyStatRow">
+                    <span>❤️ ชีวิต &amp; 🛡️ ป้องกัน</span>
+                    <b>
+                      +{fmtPct(curA.hpPct)} (+{curA.hpFlat}/+{curA.defFlat})
+                      {!isMax && (
+                        <em className="smithyStatNext"> → +{fmtPct(nextA.hpPct)}</em>
+                      )}
+                    </b>
+                  </div>
+                  <div className="smithyStatRow">
+                    <span>💨 ความเร็ววิ่ง</span>
+                    <b>
+                      +{fmtPct(curA.spdPct)}
+                      {!isMax && (
+                        <em className="smithyStatNext"> → +{fmtPct(nextA.spdPct)}</em>
+                      )}
+                    </b>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right Column: Ascension Mode OR Success Rate + Luck Tokens + Step Table */}
+          <div className="smithyRightCol">
+            {isMax ? (
+              <div className="smithyMaxPanel">
+                ✨ {targetLabel}ทั้งสำนักบรรลุขีดสุด {ENHANCE_MAX_STARS}★ +{ENHANCE_STEP_MAX} แล้ว
+                <small>ศิษย์ทุกคนได้รับโบนัสสูงสุดเต็มอัตรา</small>
+              </div>
+            ) : canAscend ? (
+              <div className="smithyAscendPanel">
+                <div className="smithyAscendHead">
+                  <span>
+                    ⭐ อัพเกรดเป็น {nextStars} ดาว
+                  </span>
+                  <strong className="smithyAscendGuarantee">สำเร็จ 100%</strong>
+                </div>
+                <p className="smithyAscendDesc">
+                  ครบ +{ENHANCE_STEP_MAX} แล้ว! ใช้ศิลาดาราเพื่อเลื่อนขั้นเป็น{' '}
+                  <b>{nextStars}★</b> แล้วเริ่มตีบวก <b>+1</b> ใหม่พร้อมพลังรบที่สูงกว่าเดิม
+                </p>
+                <div className="smithyAscendCosts">
+                  <span className={starStones >= ascendCost.stones ? 'isOk' : 'isLack'}>
+                    🌟 ศิลาดารา {starStones.toLocaleString('en')}/{ascendCost.stones}
+                  </span>
+                  <span className={coins >= ascendCost.coins ? 'isOk' : 'isLack'}>
+                    🪙 เหรียญ {coins.toLocaleString('en')}/{ascendCost.coins.toLocaleString('en')}
+                  </span>
+                </div>
+                <div className="smithyAscendHint">
+                  💡 หา 🌟 ศิลาดารา ได้จากการเลื่อนเลเวลสำนัก (🏯 สำนัก → เลเวล)
+                </div>
+              </div>
+            ) : (
+              <div className="smithyRateBox">
+                <div className="smithyRateTop">
+                  <span>
+                    โอกาสสำเร็จ ({curStars > 0 ? `${curStars}★ ` : ''}+{curLv} → +{nextLv})
+                  </span>
+                  <strong
+                    className={
+                      rates.totalRate >= 75
+                        ? 'isHigh'
+                        : rates.totalRate >= 45
+                        ? 'isMid'
+                        : 'isLow'
+                    }
+                  >
+                    {rates.totalRate}%
+                  </strong>
+                </div>
+
+                <div className="smithyRateTrack" aria-hidden="true">
+                  <div
+                    className="smithyRateSeg isBase"
+                    style={{ width: `${Math.min(100, rates.baseRate)}%` }}
+                  />
+                  {rates.smithyBonusPct > 0 && (
+                    <div
+                      className="smithyRateSeg isSmithy"
+                      style={{
+                        width: `${Math.min(100 - rates.baseRate, rates.smithyBonusPct)}%`,
+                      }}
+                    />
+                  )}
+                  {rates.tokenBonusPct > 0 && (
+                    <div
+                      className="smithyRateSeg isToken"
+                      style={{
+                        width: `${Math.max(
+                          0,
+                          Math.min(
+                            100 - rates.baseRate - rates.smithyBonusPct,
+                            rates.tokenBonusPct
+                          )
+                        )}%`,
+                      }}
+                    />
+                  )}
+                </div>
+
+                <div className="smithyRateMeta">
+                  <span>ฐาน {rates.baseRate}%</span>
+                  <span aria-hidden="true">·</span>
+                  <span>โรงหลอม Lv.{smithyLv} (+{rates.smithyBonusPct}%)</span>
+                  <span aria-hidden="true">·</span>
+                  <span>🧿 เสริม +{rates.tokenBonusPct}%</span>
+                </div>
+
+                <div className="smithyTokenRow">
+                  <div className="smithyTokenLabel">
+                    <b>🧿 เหรียญเสริมดวง (+{ENHANCE_TOKEN_BONUS_PCT}%/เหรียญ)</b>
+                    <small>
+                      มี {enh.luckTokens.toLocaleString('en')} เหรียญ
+                      {onOpenSkinGacha && (
+                        <>
+                          {' · '}
+                          <button
+                            type="button"
+                            className="smithyInlineLink"
+                            onClick={onOpenSkinGacha}
+                          >
+                            หาจากสุ่มสกิน 🎲
+                          </button>
+                        </>
+                      )}
+                    </small>
+                  </div>
+
+                  <div className="smithyTokenStepper">
+                    <button
+                      type="button"
+                      className="btn sec sm"
+                      disabled={rates.usedTokens <= 0}
+                      aria-label="ลดเหรียญเสริมดวง"
+                      onClick={() => setRequestedTokens((n) => Math.max(0, n - 1))}
+                    >
+                      −
+                    </button>
+                    <span className="smithyTokenVal">
+                      {rates.usedTokens}/{rates.maxUsefulTokens}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn sec sm"
+                      disabled={rates.usedTokens >= rates.maxUsefulTokens}
+                      aria-label="เพิ่มเหรียญเสริมดวง"
+                      onClick={() =>
+                        setRequestedTokens((n) => Math.min(rates.maxUsefulTokens, n + 1))
+                      }
+                    >
+                      +
+                    </button>
+                    <button
+                      type="button"
+                      className="btn sec sm"
+                      disabled={
+                        rates.maxUsefulTokens <= 0 || rates.usedTokens >= rates.maxUsefulTokens
+                      }
+                      onClick={() => setRequestedTokens(rates.maxUsefulTokens)}
+                    >
+                      สูงสุด
+                    </button>
+                    <button
+                      type="button"
+                      className="btn sec sm"
+                      disabled={rates.usedTokens <= 0}
+                      onClick={() => setRequestedTokens(0)}
+                    >
+                      0
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="smithyRateTableBox">
+              <div className="smithyRateTableHead">
+                <span>เรตพื้นฐาน {curStars}★ (+1 ถึง +{ENHANCE_STEP_MAX})</span>
+                <span>อัปดาวทุก +{ENHANCE_STEP_MAX} (สูงสุด {ENHANCE_MAX_STARS}★)</span>
+              </div>
+              <div className="smithyRateGrid">
+                {STEP_RATE_GROUPS.map((row) => {
+                  const rMin = getEnhanceBaseRate(row.min - 1, curStars);
+                  const rMax = getEnhanceBaseRate(row.max - 1, curStars);
+                  const rateTxt = rMin === rMax ? `${rMin}%` : `${rMax}–${rMin}%`;
+                  const isCurRange = !isMax && !canAscend && nextLv >= row.min && nextLv <= row.max;
+                  return (
+                    <div
+                      key={row.range}
+                      className={`smithyRateGridRow${isCurRange ? ' isCurrent' : ''}`}
+                    >
+                      <span>{row.range}</span>
+                      <b>{rateTxt}</b>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="cardFoot smithyFoot">
+        {isMax ? (
+          <button type="button" className="btn smithyForgeBtn" disabled>
+            ✨ ตีบวก{targetLabel}ถึงขีดสุด {ENHANCE_MAX_STARS}★ +{ENHANCE_STEP_MAX} แล้ว
+          </button>
+        ) : canAscend ? (
+          <button
+            type="button"
+            className={`btn smithyForgeBtn isAscend${canAffordAscend ? '' : ' isLack'}`}
+            disabled={!canAffordAscend}
+            onClick={triggerAscend}
+          >
+            {canAffordAscend
+              ? `⭐ อัพเกรดเป็น ${nextStars} ดาว (เริ่ม +1 ใหม่) · 🌟 ${ascendCost.stones} + 🪙 ${ascendCost.coins.toLocaleString('en')}`
+              : starStones < ascendCost.stones
+              ? `🌟 ศิลาดาราไม่พอ (${starStones}/${ascendCost.stones}) · หาได้จากเลเวลสำนัก`
+              : `🪙 เหรียญสำนักไม่พอ (${coins.toLocaleString('en')}/${ascendCost.coins.toLocaleString('en')})`}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={`btn smithyForgeBtn${canAffordEnhance ? '' : ' isLack'}`}
+            disabled={!canAffordEnhance}
+            onClick={triggerForge}
+          >
+            {canAffordEnhance
+              ? `🔨 ตีบวก${targetLabel}เป็น +${nextLv} · 🪙 ${enhanceCostCoins.toLocaleString('en')}`
+              : `🪙 เหรียญสำนักไม่พอ (${coins.toLocaleString('en')}/${enhanceCostCoins.toLocaleString('en')})`}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function BlacksmithModal({
+  onClose,
+  ...workspaceProps
+}: BlacksmithModalProps) {
+  const enh = workspaceProps.engine.getEnhanceState();
+  const coins = Math.floor(workspaceProps.engine.gems);
+  const starStones = Math.max(0, Math.floor(enh.starStones || 0));
+  const discipleCount = workspaceProps.engine.sect.el_().length;
+  const focusTarget = workspaceProps.initialTarget ?? 'weapon';
+  const curLv = getEnhanceLevel(enh, focusTarget);
+  const curStars = getEnhanceStars(enh, focusTarget);
+  const tierMeta = getEnhanceTierMeta(curLv, curStars);
 
   return (
     <div className="ov" onClick={onClose}>
@@ -239,14 +680,18 @@ export function BlacksmithModal({
           <div className="cardHeadMain">
             <h2>🔨 ร้านตีเหล็กสำนัก</h2>
             <div className="cardSubMeta">
-              ตีบวกทั้งสำนัก · ศิษย์ทุกคนรับผลเท่ากัน ({discipleCount} คน) · สูงสุด +{enhanceCap}/{ENHANCE_MAX_LV}
+              ตีบวกทั้งสำนัก · ศิษย์ทุกคนรับผลเท่ากัน ({discipleCount} คน) · 0★–{ENHANCE_MAX_STARS}★ (+1–{ENHANCE_STEP_MAX})
             </div>
           </div>
           <div className="smithyHeadRight">
             <div className="smithyWalletMeta" aria-label="ทรัพยากรตีเหล็ก">
               <span>🪙 {coins.toLocaleString('en')}</span>
               <span aria-hidden="true">·</span>
-              <span className={enh.luckTokens > 0 ? 'hasTokens' : ''}>
+              <span className={starStones > 0 ? 'hasStones' : ''} title="ศิลาดารา (จากเลเวลสำนัก)">
+                🌟 {starStones.toLocaleString('en')}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className={enh.luckTokens > 0 ? 'hasTokens' : ''} title="เหรียญเสริมดวง">
                 🧿 {enh.luckTokens.toLocaleString('en')}
               </span>
             </div>
@@ -260,308 +705,7 @@ export function BlacksmithModal({
             </button>
           </div>
         </div>
-
-        <div className="cardBody smithyBody">
-          {/* Segmented Target Switcher */}
-          <div className="smithyTabs" role="tablist" aria-label="เลือกประเภทการตีบวก">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={target === 'weapon'}
-              className={`smithyTabBtn${target === 'weapon' ? ' isOn' : ''}`}
-              onClick={() => setTarget('weapon')}
-            >
-              <span className="smithyTabTitle">⚔️ อาวุธทั้งสำนัก</span>
-              <span className="smithyTabLv">+{enh.weaponLv}/{enhanceCap}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={target === 'armor'}
-              className={`smithyTabBtn${target === 'armor' ? ' isOn' : ''}`}
-              onClick={() => setTarget('armor')}
-            >
-              <span className="smithyTabTitle">🛡️ ชุดเกราะทั้งสำนัก</span>
-              <span className="smithyTabLv">+{enh.armorLv}/{enhanceCap}</span>
-            </button>
-          </div>
-
-          <div className="smithyGrid">
-            {/* Left Column: Forge Stage + Global Stats */}
-            <div className="smithyLeftCol">
-              <div className={`smithyStage is-${forgeAnim}`}>
-                <SmithyAnvilSvg
-                  target={target}
-                  level={curLv}
-                  color={tierMeta.color}
-                  anim={forgeAnim}
-                />
-                <div className="smithyStageInfo">
-                  <div className="smithyStageTopLine">
-                    <span className="smithyStageTier">{tierMeta.label}</span>
-                    <span className="smithyStageScopeBadge">ทั้งสำนัก · ปัจจุบัน+ใหม่</span>
-                  </div>
-                  <div className="smithyStageLvRow">
-                    <span className="smithyLvCur">+{curLv}</span>
-                    {!isBlocked ? (
-                      <>
-                        <span className="smithyLvArrow" aria-hidden="true">→</span>
-                        <span className="smithyLvNext">+{nextLv}</span>
-                      </>
-                    ) : (
-                      <span className="smithyLvMaxTag">{isMax ? 'MAX' : `ตัน +${enhanceCap}`}</span>
-                    )}
-                  </div>
-                  <div
-                    className={`smithyFeedbackLine${
-                      activeFeedback
-                        ? activeFeedback.success
-                          ? ' isSuccess'
-                          : ' isFail'
-                        : ' isNeutral'
-                    }`}
-                  >
-                    {activeFeedback
-                      ? activeFeedback.success
-                        ? `✨ ตีบวกสำเร็จ! เลื่อนเป็น +${activeFeedback.newLv}`
-                        : `💨 ล้มเหลว — คงที่ +${activeFeedback.prevLv} (ไม่ลดระดับ)`
-                      : 'ล้มเหลวไม่ลดระดับ · เสริมดวงด้วย 🧿 ได้'}
-                  </div>
-                </div>
-              </div>
-
-              <div className="smithyStatsBox">
-                <div className="smithyStatsHead">
-                  <span>โบนัส{targetLabel}ที่ศิษย์ทุกคนได้รับ</span>
-                  <span className="smithySectCp">💥 พลังรบ {sectCp.toLocaleString('en')}</span>
-                </div>
-
-                {target === 'weapon' ? (
-                  <div className="smithyStatRows">
-                    <div className="smithyStatRow">
-                      <span>⚔️ โจมตี + คงที่</span>
-                      <b>
-                        +{fmtPct(curW.atkPct)} (+{curW.atkFlat})
-                        {!isBlocked && (
-                          <em className="smithyStatNext">
-                            {' '}→ +{fmtPct(nextW.atkPct)} (+{nextW.atkFlat})
-                          </em>
-                        )}
-                      </b>
-                    </div>
-                    <div className="smithyStatRow">
-                      <span>💫 ปราณ &amp; 🏹 ค่ายกล</span>
-                      <b>
-                        +{fmtPct(curW.qiMechPct)}
-                        {!isBlocked && (
-                          <em className="smithyStatNext"> → +{fmtPct(nextW.qiMechPct)}</em>
-                        )}
-                      </b>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="smithyStatRows">
-                    <div className="smithyStatRow">
-                      <span>❤️ ชีวิต &amp; 🛡️ ป้องกัน</span>
-                      <b>
-                        +{fmtPct(curA.hpPct)} (+{curA.hpFlat}/+{curA.defFlat})
-                        {!isBlocked && (
-                          <em className="smithyStatNext"> → +{fmtPct(nextA.hpPct)}</em>
-                        )}
-                      </b>
-                    </div>
-                    <div className="smithyStatRow">
-                      <span>💨 ความเร็ววิ่ง</span>
-                      <b>
-                        +{fmtPct(curA.spdPct)}
-                        {!isBlocked && (
-                          <em className="smithyStatNext"> → +{fmtPct(nextA.spdPct)}</em>
-                        )}
-                      </b>
-                    </div>
-                  </div>
-                )}
-
-                <div className="smithySafeNote">
-                  ล้มเหลวระดับไม่ลดลง (ใช้เฉพาะเหรียญสำนักและ 🧿 ที่เลือกในรอบนี้)
-                </div>
-              </div>
-            </div>
-
-            {/* Right Column: Success Rate + Luck Tokens + Always-Visible Rate Table */}
-            <div className="smithyRightCol">
-              {!isBlocked ? (
-                <div className="smithyRateBox">
-                  <div className="smithyRateTop">
-                    <span>โอกาสสำเร็จ (+{curLv} → +{nextLv})</span>
-                    <strong
-                      className={
-                        rates.totalRate >= 75
-                          ? 'isHigh'
-                          : rates.totalRate >= 35
-                          ? 'isMid'
-                          : 'isLow'
-                      }
-                    >
-                      {rates.totalRate}%
-                    </strong>
-                  </div>
-
-                  <div className="smithyRateTrack" aria-hidden="true">
-                    <div
-                      className="smithyRateSeg isBase"
-                      style={{ width: `${Math.min(100, rates.baseRate)}%` }}
-                    />
-                    {rates.smithyBonusPct > 0 && (
-                      <div
-                        className="smithyRateSeg isSmithy"
-                        style={{
-                          width: `${Math.min(100 - rates.baseRate, rates.smithyBonusPct)}%`,
-                        }}
-                      />
-                    )}
-                    {rates.tokenBonusPct > 0 && (
-                      <div
-                        className="smithyRateSeg isToken"
-                        style={{
-                          width: `${Math.max(
-                            0,
-                            Math.min(
-                              100 - rates.baseRate - rates.smithyBonusPct,
-                              rates.tokenBonusPct
-                            )
-                          )}%`,
-                        }}
-                      />
-                    )}
-                  </div>
-
-                  <div className="smithyRateMeta">
-                    <span>ฐาน {rates.baseRate}%</span>
-                    <span aria-hidden="true">·</span>
-                    <span>โรงหลอม Lv.{smithyLv} (+{rates.smithyBonusPct}%)</span>
-                    <span aria-hidden="true">·</span>
-                    <span>🧿 เสริม +{rates.tokenBonusPct}%</span>
-                  </div>
-
-                  <div className="smithyTokenRow">
-                    <div className="smithyTokenLabel">
-                      <b>🧿 เหรียญเสริมดวง (+{ENHANCE_TOKEN_BONUS_PCT}%/เหรียญ)</b>
-                      <small>
-                        มี {enh.luckTokens.toLocaleString('en')} เหรียญ
-                        {onOpenSkinGacha && (
-                          <>
-                            {' · '}
-                            <button
-                              type="button"
-                              className="smithyInlineLink"
-                              onClick={onOpenSkinGacha}
-                            >
-                              หาจากสุ่มสกิน 🎲
-                            </button>
-                          </>
-                        )}
-                      </small>
-                    </div>
-
-                    <div className="smithyTokenStepper">
-                      <button
-                        type="button"
-                        className="btn sec sm"
-                        disabled={rates.usedTokens <= 0}
-                        aria-label="ลดเหรียญเสริมดวง"
-                        onClick={() => setRequestedTokens((n) => Math.max(0, n - 1))}
-                      >
-                        −
-                      </button>
-                      <span className="smithyTokenVal">
-                        {rates.usedTokens}/{rates.maxUsefulTokens}
-                      </span>
-                      <button
-                        type="button"
-                        className="btn sec sm"
-                        disabled={rates.usedTokens >= rates.maxUsefulTokens}
-                        aria-label="เพิ่มเหรียญเสริมดวง"
-                        onClick={() =>
-                          setRequestedTokens((n) => Math.min(rates.maxUsefulTokens, n + 1))
-                        }
-                      >
-                        +
-                      </button>
-                      <button
-                        type="button"
-                        className="btn sec sm"
-                        disabled={
-                          rates.maxUsefulTokens <= 0 || rates.usedTokens >= rates.maxUsefulTokens
-                        }
-                        onClick={() => setRequestedTokens(rates.maxUsefulTokens)}
-                      >
-                        สูงสุด
-                      </button>
-                      <button
-                        type="button"
-                        className="btn sec sm"
-                        disabled={rates.usedTokens <= 0}
-                        onClick={() => setRequestedTokens(0)}
-                      >
-                        0
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ) : isCappedBySmithy ? (
-                <div className="smithyMaxPanel">
-                  🔨 ตีบวก{targetLabel}ถึงขีดจำกัดของโรงตีเหล็ก Lv.{smithyLv} (+{enhanceCap}) แล้ว
-                </div>
-              ) : (
-                <div className="smithyMaxPanel">
-                  ✨ {targetLabel}ทั้งสำนักบรรลุระดับสูงสุด +{ENHANCE_MAX_LV} แล้ว
-                  ศิษย์ทุกคนได้รับโบนัสสูงสุดเต็มอัตรา
-                </div>
-              )}
-
-              <div className="smithyRateTableBox">
-                <div className="smithyRateTableHead">
-                  <span>ตารางโอกาสพื้นฐาน (+1 ถึง +{ENHANCE_BASE_RATES.length})</span>
-                  <span>ล้มเหลวไม่ลดระดับ</span>
-                </div>
-                <div className="smithyRateGrid">
-                  {RATE_MILESTONES.map((row) => (
-                    <div key={row.range} className="smithyRateGridRow">
-                      <span>{row.range}</span>
-                      <b>{row.rates}</b>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="cardFoot smithyFoot">
-          {isMax ? (
-            <button type="button" className="btn smithyForgeBtn" disabled>
-              ✨ ตีบวก{targetLabel}ถึงขีดสุด +{ENHANCE_MAX_LV} แล้ว
-            </button>
-          ) : isCappedBySmithy ? (
-            <button type="button" className="btn smithyForgeBtn isLack" disabled>
-              {sectLv < reqSectLv
-                ? `🔒 ตัน +${enhanceCap} · อัปโรงตีเหล็ก Lv.${nextSmithyLv} (สำนัก Lv.${reqSectLv})`
-                : `🔨 ตัน +${enhanceCap} · อัปโรงตีเหล็ก Lv.${nextSmithyLv} เพื่อปลด +${nextCapAfterUp}`}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={`btn smithyForgeBtn${canAfford ? '' : ' isLack'}`}
-              disabled={!canAfford}
-              onClick={triggerForge}
-            >
-              {canAfford
-                ? `🔨 ตีบวก${targetLabel}เป็น +${nextLv} · 🪙 ${costCoins.toLocaleString('en')}`
-                : `🪙 เหรียญสำนักไม่พอ (${coins.toLocaleString('en')}/${costCoins.toLocaleString('en')})`}
-            </button>
-          )}
-        </div>
+        <BlacksmithWorkspace {...workspaceProps} />
       </div>
     </div>
   );

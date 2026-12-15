@@ -34,7 +34,6 @@ interface SkinWorkspaceProps {
   initialFocusKey?: string | null;
   onSwitchMode: (mode: 'skins' | 'gacha', focusLn?: number | null) => void;
   onOpenQuests?: () => void;
-  onOpenBlacksmith?: () => void;
   onRefresh: () => void;
 }
 
@@ -213,7 +212,6 @@ export function SkinWorkspace({
   initialFocusKey = null,
   onSwitchMode,
   onOpenQuests,
-  onOpenBlacksmith,
   onRefresh,
 }: SkinWorkspaceProps) {
   const safeInitLn =
@@ -847,33 +845,19 @@ export function SkinWorkspace({
                 )}
               </div>
 
-              <div className="gachaLedgerRow" aria-label="ทรัพยากรอัญเชิญ">
-                <span className={tickets <= 0 ? 'isEmpty' : 'isGold'}>
-                  🎫 {tickets.toLocaleString('en')}
-                </span>
-                {onOpenQuests && (
-                  <button
-                    type="button"
-                    className="gachaLedgerLink"
-                    onClick={onOpenQuests}
-                  >
-                    +หาตั๋ว
-                  </button>
-                )}
-                <span aria-hidden="true">·</span>
-                <span>
-                  🎨 {colStats.gachaUnlocked}/{colStats.gachaTotal}
-                </span>
-                <span aria-hidden="true">·</span>
+              <div className="gachaLedgerRow" aria-label="ทรัพยากรเสริม">
                 <span className="isAzure">🧿 {luckTokens.toLocaleString('en')}</span>
-                {onOpenBlacksmith && (
-                  <button
-                    type="button"
-                    className="gachaLedgerLink"
-                    onClick={onOpenBlacksmith}
-                  >
-                    ตีเหล็ก
-                  </button>
+                {onOpenQuests && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <button
+                      type="button"
+                      className="gachaLedgerLink"
+                      onClick={onOpenQuests}
+                    >
+                      +หาตั๋ว 🎫
+                    </button>
+                  </>
                 )}
               </div>
             </div>
@@ -1015,7 +999,6 @@ export function SkinWorkspace({
 
                           <div className="gachaStageStats">
                             {formatSkinBonusSummary(spotlightEntry.kind, spotlightEntry.rarity)}
-                            {spotlightEntry.desc ? ` · ${spotlightEntry.desc}` : ''}
                           </div>
                         </div>
 
@@ -1154,7 +1137,7 @@ export function SkinWorkspace({
                             </span>
                           ))}
                           <span className="gachaSep" aria-hidden="true">·</span>
-                          <span>55% เน้นของใหม่ · ดรอป 🧿 ทุกครั้ง</span>
+                          <span>55% เน้นของใหม่</span>
                         </div>
                       </div>
                     </div>
@@ -1217,8 +1200,7 @@ export function SkinWorkspace({
                         })}
                       </div>
                       <div className="gachaRatesNote">
-                        สุ่มรวมทั้ง 6 สาย (55% เน้นสกินที่ยังไม่มี · ครบ {SKIN_PITY_MAX} ครั้งการันตีระดับเซียน 100%)
-                        และดรอปโบนัส 🧿 เหรียญเสริมดวง (+5%/เหรียญ) ทุกครั้งที่สุ่ม
+                        สุ่มรวม 6 สาย · 55% เน้นสกินใหม่ · ดรอป 🧿 เหรียญเสริมดวง (+5%/เหรียญ) ทุกครั้ง
                       </div>
                     </div>
 
@@ -1434,7 +1416,7 @@ export function SkinWorkspace({
                   </button>
                 </div>
 
-                {(newCount > 0 || (dropLuckTokens > 0 && !!onOpenBlacksmith) || totalResultPages > 1) && (
+                {(newCount > 0 || totalResultPages > 1) && (
                   <div className="gachaRevealHeadActs">
                     {newCount > 0 && (
                       <button
@@ -1443,18 +1425,6 @@ export function SkinWorkspace({
                         onClick={equipAllNewFromPull}
                       >
                         ✨ สวมใส่ใหม่ทั้งหมด
-                      </button>
-                    )}
-                    {dropLuckTokens > 0 && onOpenBlacksmith && (
-                      <button
-                        type="button"
-                        className="btn sec sm"
-                        onClick={() => {
-                          setShowResultModal(false);
-                          onOpenBlacksmith();
-                        }}
-                      >
-                        🔨 ไปตีบวก ({luckTokens}🧿)
                       </button>
                     )}
                     {totalResultPages > 1 && (

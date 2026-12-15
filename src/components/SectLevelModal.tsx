@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { STORY, STORY_ORDER } from '../game/constants';
-import type { SkySectEngine } from '../game/engine';
+import { RECRUIT_COIN_COST, STORY, STORY_ORDER } from '../game/constants';
+import type { ResourceAdjustKey, SkySectEngine } from '../game/engine';
 import {
   getDailyAllClearBonus,
   getDailyDifficultyMeta,
@@ -11,20 +11,601 @@ import {
   getWeeklyAllClearBonus,
   SECT_LEVEL_DEFS,
   SECT_MAX_LEVEL,
+  type SectLevelDef,
 } from '../game/sectLevel';
-import type { SectQuestPeriod } from '../types/game';
 
-export type SectLevelTab = 'daily' | 'missions' | 'levels' | 'story';
+export type SectLevelTab = 'quests' | 'levels' | 'manage' | 'story';
+export type SectQuestTab = 'daily' | 'weekly' | 'monthly' | 'commissions' | 'milestones';
 export type SectLevelsView = 'roadmap' | 'villagers';
-type SectMissionsView = 'commissions' | 'milestones';
+export type SectManageView = 'policy' | 'warehouse';
 
 interface SectLevelModalProps {
   engine: SkySectEngine;
   initialTab?: SectLevelTab;
+  initialQuestTab?: SectQuestTab;
   initialLevelsView?: SectLevelsView;
+  initialManageView?: SectManageView;
   unreadStoryCount?: number;
   onClose: () => void;
   onRefresh: () => void;
+}
+
+interface QuestRowProps {
+  icon: string;
+  title: string;
+  desc: string;
+  cur: number;
+  target: number;
+  rewardExp: number;
+  rewardGems: number;
+  rewardEs?: number;
+  rewardTickets?: number;
+  badgeText?: string;
+  isReady: boolean;
+  isDone: boolean;
+  actionLabel: string;
+  actionDisabled: boolean;
+  onAction: () => void;
+}
+
+function SectQuestRowItem({
+  icon,
+  title,
+  desc,
+  cur,
+  target,
+  rewardExp,
+  rewardGems,
+  rewardEs = 0,
+  rewardTickets = 0,
+  badgeText,
+  isReady,
+  isDone,
+  actionLabel,
+  actionDisabled,
+  onAction,
+}: QuestRowProps) {
+  const pct = Math.max(0, Math.min(100, Math.round((cur / Math.max(1, target)) * 100)));
+  const tk = Math.max(0, Math.floor(rewardTickets));
+  return (
+    <div className={`sectQuestRow${isDone ? ' isDone' : isReady ? ' isReady' : ''}`}>
+      <div className="sectQuestIcon">{icon}</div>
+      <div className="sectQuestMain">
+        <div className="sectQuestHead">
+          {badgeText ? (
+            <span className="sectQuestTitlePair">
+              <b>{title}</b>
+              <span className="sectQuestStep">{badgeText}</span>
+            </span>
+          ) : (
+            <b>{title}</b>
+          )}
+          <span className="sectQuestCount">
+            {cur.toLocaleString('en')}/{target.toLocaleString('en')}
+          </span>
+        </div>
+        <div className="sectQuestDesc">{desc}</div>
+        <div className="sectQuestFootRow">
+          <div className="whBar sectQuestBar">
+            <div
+              className="whBarFill"
+              style={{
+                width: `${pct}%`,
+                background: isReady || isDone ? '#6cf0a0' : '#f0b848',
+              }}
+            />
+          </div>
+          <div className="sectInlineRewards isCompact">
+            {tk > 0 && <span className="isTicket">🎫+{tk}</span>}
+            <span className="isExp">✨+{rewardExp.toLocaleString('en')}</span>
+            <span>🪙+{rewardGems.toLocaleString('en')}</span>
+            {rewardEs > 0 ? <span>🔮+{rewardEs}</span> : null}
+          </div>
+        </div>
+      </div>
+      <div className="sectQuestAct">
+        <button
+          type="button"
+          className={`btn sm${isReady ? '' : ' sec'}`}
+          disabled={actionDisabled}
+          onClick={onAction}
+        >
+          {actionLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SectUnlockChips({ rewards }: { rewards: SectLevelDef['rewards'] }) {
+  return (
+    <>
+      {rewards.islandExpandStage != null && (
+        <span className="isSpecial">🏝️ ขยายเกาะ {rewards.islandExpandStage}/5</span>
+      )}
+      {rewards.discipleSlots > 0 && (
+        <span className="isSpecial">👥 จุศิษย์ {rewards.maxDisciples}</span>
+      )}
+      {rewards.villagers > 0 && (
+        <span className="isVillager">🏡 ชาวบ้าน +{rewards.villagers}</span>
+      )}
+      {rewards.recruits > 0 && (
+        <span className="isSpecial">🎟️ ใบรับศิษย์ +{rewards.recruits}</span>
+      )}
+    </>
+  );
+}
+
+interface SubTabItem<T extends string> {
+  id: T;
+  label: string;
+  icon?: string;
+  badge?: number;
+}
+
+function SectSubTabBar<T extends string>({
+  items,
+  active,
+  onChange,
+  ariaLabel,
+  className = 'sectSubBar',
+}: {
+  items: readonly SubTabItem<T>[];
+  active: T;
+  onChange: (id: T) => void;
+  ariaLabel: string;
+  className?: string;
+}) {
+  return (
+    <div className={className} role="tablist" aria-label={ariaLabel}>
+      {items.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          role="tab"
+          aria-selected={active === item.id}
+          className={`sectSubPill${active === item.id ? ' on' : ''}`}
+          onClick={() => onChange(item.id)}
+        >
+          {item.icon && <span aria-hidden="true">{item.icon}</span>}
+          <span>{item.label}</span>
+          {(item.badge ?? 0) > 0 && <span className="sectTabDot">{item.badge}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function SectPolicyContent({
+  engine,
+  onRefresh,
+}: {
+  engine: SkySectEngine;
+  onRefresh: () => void;
+}) {
+  const st = engine.sect.st;
+  const prosperity = engine.sect.getProsperityInfo();
+  const eraSpan =
+    prosperity.nextEraScore != null
+      ? Math.max(1, prosperity.nextEraScore - prosperity.prevEraScore)
+      : 1;
+  const eraPct =
+    prosperity.nextEraScore != null
+      ? Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round(((prosperity.score - prosperity.prevEraScore) / eraSpan) * 100)
+          )
+        )
+      : 100;
+
+  return (
+    <>
+      <div className="sectHeroCard">
+        <div className="sectHeroTop">
+          <div className="sectHeroTitle">
+            <span className="sectHeroEra">{prosperity.eraName}</span>
+            <span className="sectHeroSub">เกาะสำนักขั้น {engine.world.stage + 1}/5</span>
+          </div>
+          <div className="sectEraBarMeta">
+            <span>
+              คะแนนความรุ่งเรือง <b>{prosperity.score}</b>
+            </span>
+            <span>
+              {prosperity.nextEraScore != null
+                ? `ถัดไป ${prosperity.nextEraName} (${prosperity.score}/${prosperity.nextEraScore})`
+                : '✨ ยุคสูงสุด'}
+            </span>
+          </div>
+        </div>
+        <div className="whBar">
+          <div className="whBarFill" style={{ width: `${eraPct}%`, background: '#ffd24a' }} />
+        </div>
+      </div>
+
+      <div className="cardSection">
+        <div className="cardSecHead">
+          <span>🧭 ทิศทางพัฒนาสำนัก</span>
+          <span className="cardSecMeta">
+            {st.pol === 0
+              ? '🏛️ เน้นสร้างตึก & เศรษฐกิจ'
+              : st.pol === 1
+              ? '⚔️ เน้นออกรบเต็มกำลัง'
+              : '⚖️ พัฒนาควบคู่สมดุล'}
+          </span>
+        </div>
+        <div className="pg" style={{ marginBottom: 0 }}>
+          {[
+            { i: 0, lbl: '🏛️ เร่งก่อสร้าง\nเน้นเศรษฐกิจ' },
+            { i: 2, lbl: '⚖️ สมดุล\nพัฒนาควบคู่' },
+            { i: 1, lbl: '⚔️ เน้นออกรบ\nส่งบุกเต็มกำลัง' },
+          ].map((p) => (
+            <button
+              key={p.i}
+              type="button"
+              className={st.pol === p.i ? 'on' : ''}
+              style={{ whiteSpace: 'pre-line' }}
+              onClick={() => {
+                engine.setPolicy(p.i);
+                onRefresh();
+              }}
+            >
+              {p.lbl}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="cardSection">
+        <div className="cardSecHead">
+          <span>🤖 ระบบอัตโนมัติ</span>
+        </div>
+        {[
+          {
+            idx: 0,
+            title: 'รับศิษย์เอกอัตโนมัติ',
+            desc: `รับเมื่อมีที่ว่าง (ใช้สิทธิ์ฟรีหรือ ${RECRUIT_COIN_COST}🪙)`,
+          },
+          {
+            idx: 1,
+            title: 'ทะลวงขั้นอัตโนมัติ',
+            desc: 'ทะลวงทันทีเมื่อศิษย์ EXP เต็ม',
+          },
+        ].map((a) => (
+          <div key={a.idx} className="au">
+            <div>
+              <b>{a.title}</b>
+              <br />
+              <small style={{ opacity: 0.82 }}>{a.desc}</small>
+            </div>
+            <button
+              type="button"
+              className={st.au[a.idx] ? 'on' : ''}
+              onClick={() => {
+                engine.toggleAuto(a.idx);
+                onRefresh();
+              }}
+            >
+              {st.au[a.idx] ? 'เปิด' : 'ปิด'}
+            </button>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function SectWarehouseContent({
+  engine,
+  onRefresh,
+}: {
+  engine: SkySectEngine;
+  onRefresh: () => void;
+}) {
+  const [sandboxOpen, setSandboxOpen] = useState(false);
+  const [adjStep, setAdjStep] = useState<number>(100);
+
+  const st = engine.sect.st;
+  const marketBonus = engine.sect.getMarketBonus();
+  const marketBonusPct = Math.max(0, Math.round((marketBonus - 1) * 100));
+  const cps = engine.sect.cps || 0;
+  const cap = engine.world.capR;
+  const stepLabel = adjStep >= 1000 ? `${adjStep / 1000}k` : `${adjStep}`;
+
+  const countNodes = (t: number) => {
+    const list = engine.world.nodes.filter((n) => n.t === t);
+    const ready = list.filter((n) => n.hp > 0).length;
+    return { total: list.length, ready };
+  };
+
+  const handleAdj = (key: ResourceAdjustKey, delta: number) => {
+    engine.adjustResource(key, delta);
+    onRefresh();
+  };
+  const handleAdjAll = (delta: number) => {
+    engine.adjustAllResources(delta);
+    onRefresh();
+  };
+
+  const nWood = countNodes(0);
+  const nStone = countNodes(1);
+  const nDirt = countNodes(3);
+  const nWater = countNodes(4);
+
+  const basicRes: Array<{
+    key: ResourceAdjustKey;
+    icon: string;
+    name: string;
+    val: number;
+    cap: number | null;
+    color: string;
+    nodeLabel: string;
+  }> = [
+    {
+      key: 'wood',
+      icon: '🪵',
+      name: 'ไม้ทิพย์',
+      val: Math.floor(engine.world.wood),
+      cap,
+      color: '#78d968',
+      nodeLabel: `🌳 พร้อม ${nWood.ready}/${nWood.total} ต้น`,
+    },
+    {
+      key: 'stone',
+      icon: '🪨',
+      name: 'ศิลาปราณ',
+      val: Math.floor(engine.world.stone),
+      cap,
+      color: '#b4c6dc',
+      nodeLabel: `🪨 พร้อม ${nStone.ready}/${nStone.total} ก้อน`,
+    },
+    {
+      key: 'dirt',
+      icon: '🟤',
+      name: 'ดินวิญญาณ',
+      val: Math.floor(engine.world.dirt),
+      cap,
+      color: '#d49a62',
+      nodeLabel: `🟤 พร้อม ${nDirt.ready}/${nDirt.total} กอง`,
+    },
+    {
+      key: 'water',
+      icon: '💧',
+      name: 'น้ำวิญญาณ',
+      val: Math.floor(engine.world.water),
+      cap,
+      color: '#58d4ff',
+      nodeLabel: `💧 พร้อม ${nWater.ready}/${nWater.total} บ่อ`,
+    },
+    {
+      key: 'food',
+      icon: '🌾',
+      name: 'เสบียงสำนัก',
+      val: Math.floor(engine.world.food),
+      cap: null,
+      color: '#f2cb54',
+      nodeLabel: '🌾 หล่อเลี้ยงทั้งสำนัก',
+    },
+  ];
+
+  const readyNodesCount = nWood.ready + nStone.ready + nDirt.ready + nWater.ready;
+  const totalNodesCount = nWood.total + nStone.total + nDirt.total + nWater.total;
+
+  return (
+    <div className="whClassicWrap">
+      <div className="whBanner">
+        <div className="whBannerStats">
+          <div className="whBannerStat">
+            <span className="whBannerK">📦 หอคลัง Lv.{engine.sect.BL(4)}</span>
+            <b className="whBannerV">สูงสุด {cap.toLocaleString('en')}/ชนิด</b>
+          </div>
+          <div className="whBannerStat">
+            <span className="whBannerK">🌿 สมุนไพร Lv.{engine.sect.BL(35)}</span>
+            <b className="whBannerV">+{cps.toFixed(1)} 🪙/วิ</b>
+          </div>
+          <div className="whBannerStat">
+            <span className="whBannerK">🏪 ตลาด Lv.{engine.sect.BL(36)}</span>
+            <b className="whBannerV">ขายยุทธภัณฑ์ +{marketBonusPct}%</b>
+          </div>
+        </div>
+        <div className="whBannerActs">
+          <button
+            type="button"
+            className={`btn sec sm${sandboxOpen ? ' isActiveToggle' : ''}`}
+            title="ปรับจำนวนทรัพยากรสำนักโดยตรง"
+            onClick={() => setSandboxOpen(true)}
+          >
+            🎛️ ปรับทรัพยากร
+          </button>
+        </div>
+      </div>
+
+      <div className="cardSection">
+        <div className="cardSecHead">
+          <span>🪵 ทรัพยากรพื้นฐาน</span>
+          <span className="cardSecMeta">
+            จุดเก็บพร้อมใช้ {readyNodesCount}/{totalNodesCount} จุด
+          </span>
+        </div>
+        <div className="whGrid isFive">
+          {basicRes.map((r) => {
+            const pct = r.cap
+              ? Math.max(0, Math.min(100, Math.round((r.val / r.cap) * 100)))
+              : 100;
+            const isNearCap = r.cap != null && pct >= 90;
+            return (
+              <div key={r.name} className={`whCard${isNearCap ? ' isNearCap' : ''}`}>
+                <div className="whCardTop">
+                  <span>
+                    {r.icon} {r.name}
+                  </span>
+                  <span className="whVal">
+                    {r.val.toLocaleString('en')}
+                    {r.cap != null && <small>/{r.cap.toLocaleString('en')}</small>}
+                  </span>
+                </div>
+                {r.cap != null && (
+                  <div className="whBar">
+                    <div
+                      className="whBarFill"
+                      style={{
+                        width: `${pct}%`,
+                        background: isNearCap ? '#f4c654' : r.color,
+                      }}
+                    />
+                  </div>
+                )}
+                <div className="whMetaLine">
+                  <span>{r.nodeLabel}</span>
+                  {r.cap != null ? (
+                    <span className={isNearCap ? 'isWarnText' : ''}>
+                      {isNearCap ? `เต็ม ${pct}%` : `${pct}%`}
+                    </span>
+                  ) : (
+                    <span>ไม่จำกัด</span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="cardSection">
+        <div className="cardSecHead">
+          <span>💰 ท้องพระคลัง</span>
+        </div>
+        <div className="whTreasuryRow">
+          <div className="whTreasuryCard">
+            <div className="whCardTop">
+              <span>🪙 เหรียญสำนัก</span>
+              <span className="whVal">{Math.floor(engine.gems).toLocaleString('en')}</span>
+            </div>
+            <div className="whSub">สร้างตึก · ทะลวงขั้น · รับศิษย์</div>
+          </div>
+          <div className="whTreasuryCard">
+            <div className="whCardTop">
+              <span>🔮 แก่นอสูร</span>
+              <span className="whVal">{Math.floor(st.es).toLocaleString('en')}</span>
+            </div>
+            <div className="whSub">เปลี่ยนสาย · พัฒนาสำนัก</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="whAutoNote">
+        ⚔️ ยุทธภัณฑ์อัตโนมัติ: สวมชิ้นแกร่งสุดทันที · ขายชิ้นส่วนเกินเข้าคลังอัตโนมัติ
+      </div>
+
+      {sandboxOpen && (
+        <div className="detailInspectBackdrop" onClick={() => setSandboxOpen(false)}>
+          <div className="detailInspectSheet whSandboxSheet" onClick={(e) => e.stopPropagation()}>
+            <div className="detailInspectHead">
+              <b>🎛️ ปรับทรัพยากรสำนัก</b>
+              <button
+                type="button"
+                className="detailInspectClose"
+                aria-label="ปิดตัวปรับทรัพยากร"
+                onClick={() => setSandboxOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="whStepBar">
+              <div className="whStepGroup">
+                <span className="whStepLabel">ขั้นปรับ:</span>
+                {[10, 100, 1000, 10000].map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    className={`whStepBtn${adjStep === v ? ' isOn' : ''}`}
+                    onClick={() => setAdjStep(v)}
+                  >
+                    ±{v.toLocaleString('en')}
+                  </button>
+                ))}
+              </div>
+              <div className="whStepGroup">
+                <button
+                  type="button"
+                  className="whAdjBtn isSub"
+                  onClick={() => handleAdjAll(-adjStep)}
+                >
+                  −ทั้งหมด
+                </button>
+                <button
+                  type="button"
+                  className="whAdjBtn isAdd"
+                  onClick={() => handleAdjAll(adjStep)}
+                >
+                  +ทั้งหมด
+                </button>
+              </div>
+            </div>
+
+            <div className="whSandboxGrid">
+              {[
+                ...basicRes.map((r) => ({
+                  key: r.key,
+                  icon: r.icon,
+                  name: r.name,
+                  val: r.val,
+                })),
+                {
+                  key: 'gems' as ResourceAdjustKey,
+                  icon: '🪙',
+                  name: 'เหรียญสำนัก',
+                  val: Math.floor(engine.gems),
+                },
+                {
+                  key: 'es' as ResourceAdjustKey,
+                  icon: '🔮',
+                  name: 'แก่นอสูร',
+                  val: Math.floor(st.es),
+                },
+              ].map((item) => (
+                <div key={item.key} className="whSandboxRow">
+                  <span className="whSandboxName">
+                    {item.icon} {item.name}
+                  </span>
+                  <b className="whSandboxVal">{item.val.toLocaleString('en')}</b>
+                  <div className="whAdjRow">
+                    <button
+                      type="button"
+                      className="whAdjBtn isSub"
+                      disabled={item.val <= 0}
+                      onClick={() => handleAdj(item.key, -adjStep)}
+                    >
+                      −{stepLabel}
+                    </button>
+                    <button
+                      type="button"
+                      className="whAdjBtn isAdd"
+                      onClick={() => handleAdj(item.key, adjStep)}
+                    >
+                      +{stepLabel}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="detailInspectFoot">
+              <button
+                type="button"
+                className="btn sec sm"
+                onClick={() => setSandboxOpen(false)}
+              >
+                เสร็จสิ้น
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function fmtCountdown(ms: number): string {
@@ -39,16 +620,18 @@ function fmtCountdown(ms: number): string {
 
 export function SectLevelModal({
   engine,
-  initialTab = 'daily',
+  initialTab = 'quests',
+  initialQuestTab = 'daily',
   initialLevelsView = 'roadmap',
+  initialManageView = 'policy',
   unreadStoryCount = 0,
   onClose,
   onRefresh,
 }: SectLevelModalProps) {
   const [tab, setTab] = useState<SectLevelTab>(initialTab);
-  const [missionsView, setMissionsView] = useState<SectMissionsView>('commissions');
+  const [questTab, setQuestTab] = useState<SectQuestTab>(initialQuestTab);
   const [levelsView, setLevelsView] = useState<SectLevelsView>(initialLevelsView);
-  const [questPeriod, setQuestPeriod] = useState<SectQuestPeriod>('daily');
+  const [manageView, setManageView] = useState<SectManageView>(initialManageView);
   const [storyPage, setStoryPage] = useState(() =>
     Math.max(0, engine.getUnlockedStoryKeys().length - 1)
   );
@@ -60,8 +643,16 @@ export function SectLevelModal({
   }, [initialTab]);
 
   useEffect(() => {
+    setQuestTab(initialQuestTab);
+  }, [initialQuestTab]);
+
+  useEffect(() => {
     setLevelsView(initialLevelsView);
   }, [initialLevelsView]);
+
+  useEffect(() => {
+    setManageView(initialManageView);
+  }, [initialManageView]);
 
   useEffect(() => {
     if (bodyRef.current) {
@@ -70,7 +661,7 @@ export function SectLevelModal({
     if (tab === 'story') {
       engine.markStoriesRead();
     }
-  }, [tab, questPeriod, missionsView, levelsView, engine]);
+  }, [tab, questTab, levelsView, manageView, engine]);
 
   useEffect(() => {
     const id = window.setInterval(() => setLiveTick((t) => t + 1), 1000);
@@ -79,16 +670,19 @@ export function SectLevelModal({
 
   const sl = engine.sect.getSectLevelState();
   const buffs = engine.sect.getSectLevelBuffs();
+  const prosperity = engine.sect.getProsperityInfo();
   const daily = engine.sect.getSectDailyState();
   const weekly = engine.sect.getSectWeeklyState();
   const monthly = engine.sect.getSectMonthlyState();
   const milestones = engine.sect.getSectMilestones();
   const villagers = engine.sect.getSectVillagers();
   const eliteCount = engine.sect.el_().length;
+  const sectCP = Math.round(engine.sect.sectCP());
 
   const unlockedKeys = engine.getUnlockedStoryKeys();
   const totalChapters = unlockedKeys.length;
-  const safeStoryPage = totalChapters > 0 ? Math.max(0, Math.min(storyPage, totalChapters - 1)) : 0;
+  const safeStoryPage =
+    totalChapters > 0 ? Math.max(0, Math.min(storyPage, totalChapters - 1)) : 0;
   const currentStoryKey = unlockedKeys[safeStoryPage];
   const currentStoryEntry = currentStoryKey !== undefined ? STORY[currentStoryKey] : null;
 
@@ -97,10 +691,7 @@ export function SectLevelModal({
       ? 100
       : Math.max(0, Math.min(100, Math.round((buffs.exp / Math.max(1, buffs.need)) * 100)));
 
-  const getPeriodMetrics = (
-    quests: typeof daily.quests,
-    bonusClaimed: boolean
-  ) => {
+  const getPeriodMetrics = (quests: typeof daily.quests, bonusClaimed: boolean) => {
     const readyCount = quests.filter((q) => !q.claimed && q.cur >= q.target).length;
     const doneCount = quests.filter((q) => q.cur >= q.target).length;
     const allDone = doneCount >= quests.length;
@@ -129,21 +720,11 @@ export function SectLevelModal({
 
   const totalMissionClaimable = periodTotalBadge + missionsBadge;
 
+  const isPeriodQuestTab =
+    questTab === 'daily' || questTab === 'weekly' || questTab === 'monthly';
+
   const activePeriodData =
-    questPeriod === 'daily'
-      ? {
-          period: 'daily' as const,
-          chestTitle: '🌟 หีบพิชิตรายวัน',
-          lv: daily.dailyLv,
-          quests: daily.quests,
-          bonusClaimed: daily.bonusClaimed,
-          allBonus: getDailyAllClearBonus(daily.dailyLv),
-          countdown: fmtCountdown(getMsUntilNextDay()),
-          metrics: dailyMeta,
-          onClaimQuest: (id: string) => engine.claimDailyQuest(id),
-          onClaimChest: () => engine.claimDailyAllBonus(),
-        }
-      : questPeriod === 'weekly'
+    questTab === 'weekly'
       ? {
           period: 'weekly' as const,
           chestTitle: '🗓️ หีบพิชิตรายสัปดาห์',
@@ -156,7 +737,8 @@ export function SectLevelModal({
           onClaimQuest: (id: string) => engine.claimWeeklyQuest(id),
           onClaimChest: () => engine.claimWeeklyAllBonus(),
         }
-      : {
+      : questTab === 'monthly'
+      ? {
           period: 'monthly' as const,
           chestTitle: '🌕 มหาหีบประจำเดือน',
           lv: monthly.questLv,
@@ -167,6 +749,18 @@ export function SectLevelModal({
           metrics: monthlyMeta,
           onClaimQuest: (id: string) => engine.claimMonthlyQuest(id),
           onClaimChest: () => engine.claimMonthlyAllBonus(),
+        }
+      : {
+          period: 'daily' as const,
+          chestTitle: '🌟 หีบพิชิตรายวัน',
+          lv: daily.dailyLv,
+          quests: daily.quests,
+          bonusClaimed: daily.bonusClaimed,
+          allBonus: getDailyAllClearBonus(daily.dailyLv),
+          countdown: fmtCountdown(getMsUntilNextDay()),
+          metrics: dailyMeta,
+          onClaimQuest: (id: string) => engine.claimDailyQuest(id),
+          onClaimChest: () => engine.claimDailyAllBonus(),
         };
 
   const diffMeta = getDailyDifficultyMeta(activePeriodData.lv);
@@ -191,11 +785,12 @@ export function SectLevelModal({
               </span>
               <div className="sectLvTitleBlock">
                 <div className="sectLvTitleRow">
-                  <h2>เลเวลสำนัก</h2>
+                  <h2>สำนัก</h2>
                   <span className="sectLvNumTag">Lv.{buffs.lv}</span>
                   <span className="sectTitleChip" style={{ color: buffs.color }}>
                     {buffs.title}
                   </span>
+                  <span className="sectEraTag">· {prosperity.eraName}</span>
                 </div>
                 <div className="sectLvExpRow">
                   <div className="whBar sectLvExpBar">
@@ -223,7 +818,7 @@ export function SectLevelModal({
             </button>
           </div>
 
-          <div className="sectLvStatsStrip" aria-label="โบนัสประจำเลเวลสำนัก">
+          <div className="sectLvStatsStrip" aria-label="สถานะและโบนัสสำนัก">
             <span title="จำนวนศิษย์เอกในสำนัก">
               👥 ศิษย์ <b>{eliteCount}/{buffs.maxDisciples}</b>
             </span>
@@ -236,24 +831,21 @@ export function SectLevelModal({
             <span title="โบนัสเหรียญที่ได้เพิ่ม">
               🪙 เหรียญ <b>+{buffs.coinPct}%</b>
             </span>
+            <span title="พลังรบรวมทั้งสำนัก">
+              💥 CP <b>{sectCP.toLocaleString('en')}</b>
+            </span>
           </div>
 
           <div className="tabs sectLvTabs" style={{ marginBottom: 0 }}>
             <button
               type="button"
-              className={tab === 'daily' ? 'on' : ''}
-              onClick={() => setTab('daily')}
-            >
-              <span>📅 รายรอบ</span>
-              {periodTotalBadge > 0 && <span className="sectTabDot">{periodTotalBadge}</span>}
-            </button>
-            <button
-              type="button"
-              className={tab === 'missions' ? 'on' : ''}
-              onClick={() => setTab('missions')}
+              className={tab === 'quests' ? 'on' : ''}
+              onClick={() => setTab('quests')}
             >
               <span>📜 ภารกิจ</span>
-              {missionsBadge > 0 && <span className="sectTabDot">{missionsBadge}</span>}
+              {totalMissionClaimable > 0 && (
+                <span className="sectTabDot">{totalMissionClaimable}</span>
+              )}
             </button>
             <button
               type="button"
@@ -264,6 +856,13 @@ export function SectLevelModal({
               {unclaimedLevelCount > 0 && (
                 <span className="sectTabDot">{unclaimedLevelCount}</span>
               )}
+            </button>
+            <button
+              type="button"
+              className={tab === 'manage' ? 'on' : ''}
+              onClick={() => setTab('manage')}
+            >
+              <span>📋 นโยบาย &amp; คลัง</span>
             </button>
             <button
               type="button"
@@ -283,170 +882,110 @@ export function SectLevelModal({
         </div>
 
         <div ref={bodyRef} className="cardBody sectLvBody">
-          {tab === 'daily' && (
+          {tab === 'quests' && (
             <div className="sectLvListWrap">
-              <div className="sectPeriodBar" role="tablist" aria-label="รอบภารกิจ">
-                {(
-                  [
-                    { id: 'daily' as const, icon: '📅', label: 'รายวัน', badge: dailyMeta.badge },
-                    { id: 'weekly' as const, icon: '🗓️', label: 'รายสัปดาห์', badge: weeklyMeta.badge },
-                    { id: 'monthly' as const, icon: '🌕', label: 'รายเดือน', badge: monthlyMeta.badge },
-                  ] as const
-                ).map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={questPeriod === p.id}
-                    className={`sectSubPill${questPeriod === p.id ? ' on' : ''}`}
-                    onClick={() => setQuestPeriod(p.id)}
-                  >
-                    <span aria-hidden="true">{p.icon}</span>
-                    <span>{p.label}</span>
-                    {p.badge > 0 && <span className="sectTabDot">{p.badge}</span>}
-                  </button>
-                ))}
-              </div>
+              <SectSubTabBar
+                className="sectQuestSubBar"
+                ariaLabel="หมวดภารกิจสำนัก"
+                active={questTab}
+                onChange={setQuestTab}
+                items={[
+                  { id: 'daily', icon: '📅', label: 'รายวัน', badge: dailyMeta.badge },
+                  { id: 'weekly', icon: '🗓️', label: 'รายสัปดาห์', badge: weeklyMeta.badge },
+                  { id: 'monthly', icon: '🌕', label: 'รายเดือน', badge: monthlyMeta.badge },
+                  { id: 'commissions', icon: '📜', label: 'งานสำนัก', badge: commReadyCount },
+                  { id: 'milestones', icon: '🏆', label: 'ปณิธาน', badge: milestoneReadyCount },
+                ]}
+              />
 
-              <div className={`sectChestCard isPeriod-${activePeriodData.period}`}>
-                <div className="sectChestMain">
-                  <div className="sectChestTitleRow">
-                    <b>
-                      {activePeriodData.chestTitle} ({activePeriodData.metrics.doneCount}/
-                      {activePeriodData.quests.length})
-                    </b>
-                    <span className="sectDiffTag" style={{ color: diffMeta.color }}>
-                      Lv.{activePeriodData.lv} · {diffMeta.label}
-                    </span>
-                    <span className="sectCountdownWrap">
-                      ⏳ <b className="sectCountdownNum">{activePeriodData.countdown}</b>
-                    </span>
-                  </div>
-                  <div className="sectInlineRewards">
-                    <span className="isTicket">
-                      🎫 +{activePeriodData.allBonus.tickets}
-                    </span>
-                    <span className="isExp">
-                      ✨ +{activePeriodData.allBonus.exp.toLocaleString('en')}
-                    </span>
-                    <span>🪙 +{activePeriodData.allBonus.gems.toLocaleString('en')}</span>
-                    <span>🔮 +{activePeriodData.allBonus.es}</span>
-                    {activePeriodData.allBonus.recruits > 0 && (
-                      <span className="isSpecial">
-                        🎟️ +{activePeriodData.allBonus.recruits}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className={`btn sm sectChestBtn${activePeriodData.metrics.bonusReady ? '' : ' sec'}`}
-                  disabled={!activePeriodData.metrics.bonusReady}
-                  onClick={() => {
-                    activePeriodData.onClaimChest();
-                    onRefresh();
-                  }}
-                >
-                  {activePeriodData.bonusClaimed
-                    ? '✓ รับแล้ว'
-                    : activePeriodData.metrics.bonusReady
-                    ? '🎁 รับหีบ'
-                    : `${activePeriodData.metrics.doneCount}/5`}
-                </button>
-              </div>
-
-              <div className="sectQuestStack">
-                {activePeriodData.quests.map((dq) => {
-                  const pct = Math.max(
-                    0,
-                    Math.min(100, Math.round((dq.cur / Math.max(1, dq.target)) * 100))
-                  );
-                  const isDone = dq.cur >= dq.target;
-                  const isClaimed = Boolean(dq.claimed);
-                  const tk = Math.max(0, Math.floor(dq.rewardTickets || 0));
-                  return (
-                    <div
-                      key={dq.id}
-                      className={`sectQuestRow${isClaimed ? ' isDone' : isDone ? ' isReady' : ''}`}
-                    >
-                      <div className="sectQuestIcon">{dq.icon}</div>
-                      <div className="sectQuestMain">
-                        <div className="sectQuestHead">
-                          <b>{dq.title}</b>
-                          <span className="sectQuestCount">
-                            {dq.cur.toLocaleString('en')}/{dq.target.toLocaleString('en')}
-                          </span>
-                        </div>
-                        <div className="sectQuestDesc">{dq.desc}</div>
-                        <div className="sectQuestFootRow">
-                          <div className="whBar sectQuestBar">
-                            <div
-                              className="whBarFill"
-                              style={{
-                                width: `${pct}%`,
-                                background: isDone ? '#6cf0a0' : '#f0b848',
-                              }}
-                            />
-                          </div>
-                          <div className="sectInlineRewards isCompact">
-                            {tk > 0 && <span className="isTicket">🎫+{tk}</span>}
-                            <span className="isExp">✨+{dq.rewardExp.toLocaleString('en')}</span>
-                            <span>🪙+{dq.rewardGems.toLocaleString('en')}</span>
-                            {dq.rewardEs ? <span>🔮+{dq.rewardEs}</span> : null}
-                          </div>
-                        </div>
+              {isPeriodQuestTab && (
+                <>
+                  <div className={`sectChestCard isPeriod-${activePeriodData.period}`}>
+                    <div className="sectChestMain">
+                      <div className="sectChestTitleRow">
+                        <b>
+                          {activePeriodData.chestTitle} ({activePeriodData.metrics.doneCount}/
+                          {activePeriodData.quests.length})
+                        </b>
+                        <span className="sectDiffTag" style={{ color: diffMeta.color }}>
+                          Lv.{activePeriodData.lv} · {diffMeta.label}
+                        </span>
+                        <span className="sectCountdownWrap">
+                          ⏳ <b className="sectCountdownNum">{activePeriodData.countdown}</b>
+                        </span>
                       </div>
-                      <div className="sectQuestAct">
-                        <button
-                          type="button"
-                          className={`btn sm${isDone && !isClaimed ? '' : ' sec'}`}
-                          disabled={!isDone || isClaimed}
-                          onClick={() => {
+                      <div className="sectInlineRewards">
+                        <span className="isTicket">
+                          🎫 +{activePeriodData.allBonus.tickets}
+                        </span>
+                        <span className="isExp">
+                          ✨ +{activePeriodData.allBonus.exp.toLocaleString('en')}
+                        </span>
+                        <span>🪙 +{activePeriodData.allBonus.gems.toLocaleString('en')}</span>
+                        <span>🔮 +{activePeriodData.allBonus.es}</span>
+                        {activePeriodData.allBonus.recruits > 0 && (
+                          <span className="isSpecial">
+                            🎟️ +{activePeriodData.allBonus.recruits}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className={`btn sm sectChestBtn${activePeriodData.metrics.bonusReady ? '' : ' sec'}`}
+                      disabled={!activePeriodData.metrics.bonusReady}
+                      onClick={() => {
+                        activePeriodData.onClaimChest();
+                        onRefresh();
+                      }}
+                    >
+                      {activePeriodData.bonusClaimed
+                        ? '✓ รับแล้ว'
+                        : activePeriodData.metrics.bonusReady
+                        ? '🎁 รับหีบ'
+                        : `${activePeriodData.metrics.doneCount}/5`}
+                    </button>
+                  </div>
+
+                  <div className="sectQuestStack">
+                    {activePeriodData.quests.map((dq) => {
+                      const pct = Math.max(
+                        0,
+                        Math.min(100, Math.round((dq.cur / Math.max(1, dq.target)) * 100))
+                      );
+                      const isDone = dq.cur >= dq.target;
+                      const isClaimed = Boolean(dq.claimed);
+                      return (
+                        <SectQuestRowItem
+                          key={dq.id}
+                          icon={dq.icon}
+                          title={dq.title}
+                          desc={dq.desc}
+                          cur={dq.cur}
+                          target={dq.target}
+                          rewardExp={dq.rewardExp}
+                          rewardGems={dq.rewardGems}
+                          rewardEs={dq.rewardEs}
+                          rewardTickets={dq.rewardTickets}
+                          isReady={isDone && !isClaimed}
+                          isDone={isClaimed}
+                          actionLabel={isClaimed ? '✓ แล้ว' : isDone ? 'รับ' : `${pct}%`}
+                          actionDisabled={!isDone || isClaimed}
+                          onAction={() => {
                             activePeriodData.onClaimQuest(dq.id);
                             onRefresh();
                           }}
-                        >
-                          {isClaimed ? '✓ แล้ว' : isDone ? 'รับ' : `${pct}%`}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+                        />
+                      );
+                    })}
+                  </div>
+                </>
+              )}
 
-          {tab === 'missions' && (
-            <div className="sectLvListWrap">
-              <div className="sectSubBar" role="tablist" aria-label="หมวดภารกิจสำนัก">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={missionsView === 'commissions'}
-                  className={`sectSubPill${missionsView === 'commissions' ? ' on' : ''}`}
-                  onClick={() => setMissionsView('commissions')}
-                >
-                  <span>📜 งานสำนัก ({sl.commissions.length})</span>
-                  {commReadyCount > 0 && <span className="sectTabDot">{commReadyCount}</span>}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={missionsView === 'milestones'}
-                  className={`sectSubPill${missionsView === 'milestones' ? ' on' : ''}`}
-                  onClick={() => setMissionsView('milestones')}
-                >
-                  <span>🏆 ปณิธาน ({milestones.length})</span>
-                  {milestoneReadyCount > 0 && (
-                    <span className="sectTabDot">{milestoneReadyCount}</span>
-                  )}
-                </button>
-              </div>
-
-              {missionsView === 'commissions' ? (
+              {questTab === 'commissions' && (
                 <div className="sectGroupBlock">
                   <div className="sectSubMetaLine">
-                    <span>หมุนเวียนรับได้ต่อเนื่อง</span>
+                    <span>หมุนเวียนรับได้ต่อเนื่อง ({sl.commissions.length} งาน)</span>
                     <span>
                       ส่งแล้ว <b>{sl.completedCommissions.toLocaleString('en')}</b> งาน
                     </span>
@@ -459,62 +998,39 @@ export function SectLevelModal({
                       );
                       const isDone = comm.cur >= comm.target;
                       return (
-                        <div
+                        <SectQuestRowItem
                           key={comm.id}
-                          className={`sectQuestRow${isDone ? ' isReady' : ''}`}
-                        >
-                          <div className="sectQuestIcon">{comm.icon}</div>
-                          <div className="sectQuestMain">
-                            <div className="sectQuestHead">
-                              <b>{comm.title}</b>
-                              <span className="sectQuestCount">
-                                {comm.cur.toLocaleString('en')}/{comm.target.toLocaleString('en')}
-                              </span>
-                            </div>
-                            <div className="sectQuestDesc">{comm.desc}</div>
-                            <div className="sectQuestFootRow">
-                              <div className="whBar sectQuestBar">
-                                <div
-                                  className="whBarFill"
-                                  style={{
-                                    width: `${pct}%`,
-                                    background: isDone ? '#6cf0a0' : '#f0b848',
-                                  }}
-                                />
-                              </div>
-                              <div className="sectInlineRewards isCompact">
-                                <span className="isExp">
-                                  ✨+{comm.rewardExp.toLocaleString('en')}
-                                </span>
-                                <span>🪙+{comm.rewardGems.toLocaleString('en')}</span>
-                                {comm.rewardEs ? <span>🔮+{comm.rewardEs}</span> : null}
-                              </div>
-                            </div>
-                          </div>
-                          <div className="sectQuestAct">
-                            <button
-                              type="button"
-                              className={`btn sm${isDone ? '' : ' sec'}`}
-                              disabled={!isDone}
-                              onClick={() => {
-                                engine.claimSectCommission(comm.id);
-                                onRefresh();
-                              }}
-                            >
-                              {isDone ? 'ส่งงาน' : `${pct}%`}
-                            </button>
-                          </div>
-                        </div>
+                          icon={comm.icon}
+                          title={comm.title}
+                          desc={comm.desc}
+                          cur={comm.cur}
+                          target={comm.target}
+                          rewardExp={comm.rewardExp}
+                          rewardGems={comm.rewardGems}
+                          rewardEs={comm.rewardEs}
+                          isReady={isDone}
+                          isDone={false}
+                          actionLabel={isDone ? 'ส่งงาน' : `${pct}%`}
+                          actionDisabled={!isDone}
+                          onAction={() => {
+                            engine.claimSectCommission(comm.id);
+                            onRefresh();
+                          }}
+                        />
                       );
                     })}
                   </div>
                 </div>
-              ) : (
+              )}
+
+              {questTab === 'milestones' && (
                 <div className="sectGroupBlock">
                   <div className="sectSubMetaLine">
-                    <span>เป้าหมายความก้าวหน้าถาวรของสำนัก</span>
+                    <span>เป้าหมายความก้าวหน้าถาวรของสำนัก ({milestones.length} สาย)</span>
                     <span>
-                      {milestoneReadyCount > 0 ? `พร้อมรับ ${milestoneReadyCount} ขั้น` : 'สะสมต่อเนื่อง'}
+                      {milestoneReadyCount > 0
+                        ? `พร้อมรับ ${milestoneReadyCount} ขั้น`
+                        : 'สะสมต่อเนื่อง'}
                     </span>
                   </div>
                   <div className="sectQuestStack">
@@ -524,57 +1040,26 @@ export function SectLevelModal({
                         Math.min(100, Math.round((m.cur / Math.max(1, m.target)) * 100))
                       );
                       return (
-                        <div
+                        <SectQuestRowItem
                           key={m.id}
-                          className={`sectQuestRow${m.allDone ? ' isDone' : m.ready ? ' isReady' : ''}`}
-                        >
-                          <div className="sectQuestIcon">{m.icon}</div>
-                          <div className="sectQuestMain">
-                            <div className="sectQuestHead">
-                              <span className="sectQuestTitlePair">
-                                <b>{m.title}</b>
-                                <span className="sectQuestStep">
-                                  {Math.min(m.totalTiers, m.tierIdx + 1)}/{m.totalTiers}
-                                </span>
-                              </span>
-                              <span className="sectQuestCount">
-                                {m.cur.toLocaleString('en')}/{m.target.toLocaleString('en')}
-                              </span>
-                            </div>
-                            <div className="sectQuestDesc">{m.desc}</div>
-                            <div className="sectQuestFootRow">
-                              <div className="whBar sectQuestBar">
-                                <div
-                                  className="whBarFill"
-                                  style={{
-                                    width: `${pct}%`,
-                                    background: m.ready || m.allDone ? '#6cf0a0' : '#f0b848',
-                                  }}
-                                />
-                              </div>
-                              <div className="sectInlineRewards isCompact">
-                                <span className="isExp">
-                                  ✨+{m.rewardExp.toLocaleString('en')}
-                                </span>
-                                <span>🪙+{m.rewardGems.toLocaleString('en')}</span>
-                                {m.rewardEs ? <span>🔮+{m.rewardEs}</span> : null}
-                              </div>
-                            </div>
-                          </div>
-                          <div className="sectQuestAct">
-                            <button
-                              type="button"
-                              className={`btn sm${m.ready ? '' : ' sec'}`}
-                              disabled={!m.ready}
-                              onClick={() => {
-                                engine.claimSectMilestone(m.id);
-                                onRefresh();
-                              }}
-                            >
-                              {m.allDone ? '✓ ครบ' : m.ready ? 'รับ' : `${pct}%`}
-                            </button>
-                          </div>
-                        </div>
+                          icon={m.icon}
+                          title={m.title}
+                          desc={m.desc}
+                          cur={m.cur}
+                          target={m.target}
+                          rewardExp={m.rewardExp}
+                          rewardGems={m.rewardGems}
+                          rewardEs={m.rewardEs}
+                          badgeText={`${Math.min(m.totalTiers, m.tierIdx + 1)}/${m.totalTiers}`}
+                          isReady={m.ready}
+                          isDone={m.allDone}
+                          actionLabel={m.allDone ? '✓ ครบ' : m.ready ? 'รับ' : `${pct}%`}
+                          actionDisabled={!m.ready}
+                          onAction={() => {
+                            engine.claimSectMilestone(m.id);
+                            onRefresh();
+                          }}
+                        />
                       );
                     })}
                   </div>
@@ -585,29 +1070,19 @@ export function SectLevelModal({
 
           {tab === 'levels' && (
             <div className="sectLvListWrap">
-              <div className="sectSubBar" role="tablist" aria-label="มุมมองเลเวลสำนัก">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={levelsView === 'roadmap'}
-                  className={`sectSubPill${levelsView === 'roadmap' ? ' on' : ''}`}
-                  onClick={() => setLevelsView('roadmap')}
-                >
-                  <span>🏯 เส้นทาง Lv.1–{SECT_MAX_LEVEL}</span>
-                  {unclaimedLevelCount > 0 && (
-                    <span className="sectTabDot">{unclaimedLevelCount}</span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={levelsView === 'villagers'}
-                  className={`sectSubPill${levelsView === 'villagers' ? ' on' : ''}`}
-                  onClick={() => setLevelsView('villagers')}
-                >
-                  <span>🏡 ชาวบ้าน ({villagers.length})</span>
-                </button>
-              </div>
+              <SectSubTabBar
+                ariaLabel="มุมมองเลเวลสำนัก"
+                active={levelsView}
+                onChange={setLevelsView}
+                items={[
+                  {
+                    id: 'roadmap',
+                    label: `🏯 เส้นทาง Lv.1–${SECT_MAX_LEVEL}`,
+                    badge: unclaimedLevelCount,
+                  },
+                  { id: 'villagers', label: `🏡 ชาวบ้าน (${villagers.length})` },
+                ]}
+              />
 
               {levelsView === 'roadmap' ? (
                 <>
@@ -625,25 +1100,9 @@ export function SectLevelModal({
                         </div>
                       </div>
                       <div className="sectNextGoalUnlocks">
-                        {nextLevelDef.rewards.islandExpandStage != null && (
-                          <span className="isSpecial">
-                            🏝️ ขยายเกาะ {nextLevelDef.rewards.islandExpandStage}/5
-                          </span>
-                        )}
-                        {nextLevelDef.rewards.discipleSlots > 0 && (
-                          <span className="isSpecial">
-                            👥 จุศิษย์ {nextLevelDef.rewards.maxDisciples}
-                          </span>
-                        )}
-                        {nextLevelDef.rewards.villagers > 0 && (
-                          <span className="isVillager">
-                            🏡 ชาวบ้าน +{nextLevelDef.rewards.villagers}
-                          </span>
-                        )}
-                        {nextLevelDef.rewards.recruits > 0 && (
-                          <span className="isSpecial">
-                            🎟️ ใบรับศิษย์ +{nextLevelDef.rewards.recruits}
-                          </span>
+                        <SectUnlockChips rewards={nextLevelDef.rewards} />
+                        {nextLevelDef.rewards.starStones > 0 && (
+                          <span className="isSpecial">🌟 +{nextLevelDef.rewards.starStones} ศิลาดารา</span>
                         )}
                         {nextLevelDef.rewards.gems > 0 && (
                           <span>🪙 +{nextLevelDef.rewards.gems.toLocaleString('en')}</span>
@@ -693,29 +1152,13 @@ export function SectLevelModal({
                                   r.villagers > 0 ||
                                   r.recruits > 0) && (
                                   <div className="sectRoadUnlocks">
-                                    {r.islandExpandStage != null && (
-                                      <span className="isSpecial">
-                                        🏝️ ขยายเกาะ {r.islandExpandStage}/5
-                                      </span>
-                                    )}
-                                    {r.discipleSlots > 0 && (
-                                      <span className="isSpecial">
-                                        👥 จุศิษย์ {r.maxDisciples}
-                                      </span>
-                                    )}
-                                    {r.villagers > 0 && (
-                                      <span className="isVillager">
-                                        🏡 ชาวบ้าน +{r.villagers}
-                                      </span>
-                                    )}
-                                    {r.recruits > 0 && (
-                                      <span className="isSpecial">
-                                        🎟️ ใบรับศิษย์ +{r.recruits}
-                                      </span>
-                                    )}
+                                    <SectUnlockChips rewards={r} />
                                   </div>
                                 )}
                                 <div className="sectRoadResLine">
+                                  {r.starStones > 0 && (
+                                    <span title="ศิลาดารา — ใช้อัพเกรดดาวตีบวก">🌟 +{r.starStones}</span>
+                                  )}
                                   {r.gems > 0 && <span>🪙 +{r.gems.toLocaleString('en')}</span>}
                                   {r.es > 0 && <span>🔮 +{r.es}</span>}
                                   {matTotal > 0 && (
@@ -833,6 +1276,28 @@ export function SectLevelModal({
             </div>
           )}
 
+          {tab === 'manage' && (
+            <div className="sectLvListWrap">
+              <SectSubTabBar
+                ariaLabel="การจัดการและคลังสำนัก"
+                active={manageView}
+                onChange={setManageView}
+                items={[
+                  { id: 'policy', label: '📋 นโยบาย & อัตโนมัติ' },
+                  { id: 'warehouse', label: '📦 คลังทรัพยากร' },
+                ]}
+              />
+
+              {manageView === 'policy' ? (
+                <div className="sectPolicyWrap">
+                  <SectPolicyContent engine={engine} onRefresh={onRefresh} />
+                </div>
+              ) : (
+                <SectWarehouseContent engine={engine} onRefresh={onRefresh} />
+              )}
+            </div>
+          )}
+
           {tab === 'story' && (
             <div className="sectLvListWrap">
               <div className="sectSubMetaLine">
@@ -893,11 +1358,11 @@ export function SectLevelModal({
           )}
         </div>
 
-        {((totalMissionClaimable > 0 && (tab === 'daily' || tab === 'missions')) ||
+        {((totalMissionClaimable > 0 && tab === 'quests') ||
           (unclaimedLevelCount > 0 && tab === 'levels') ||
           (tab === 'story' && totalChapters > 1)) && (
           <div className="cardFoot">
-            {totalMissionClaimable > 0 && (tab === 'daily' || tab === 'missions') && (
+            {totalMissionClaimable > 0 && tab === 'quests' && (
               <button
                 type="button"
                 className="btn sm"

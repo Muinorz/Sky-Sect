@@ -126,16 +126,18 @@ import {
   SECT_MILESTONE_CHAINS,
 } from './sectLevel';
 import {
-  ENHANCE_MAX_LV,
-  SMITHY_MAX_LV,
+  ENHANCE_MAX_STARS,
+  ENHANCE_STEP_MAX,
+  canAscendEnhanceStar,
   computeEnhanceSuccessRates,
   ensureSectEnhanceState,
   getArmorEnhanceBonus,
-  getEnhanceCapForSmithy,
+  getAscendStarCost,
   getEnhanceCost,
   getEnhanceLevel,
-  getSmithyReqSectLv,
+  getEnhanceStars,
   getWeaponEnhanceBonus,
+  isEnhanceAtMax,
 } from './enhance';
 import type { SfxKey, SfxOptions } from './audio';
 import { computeTwoHandToolPose, evalHeavyTwoHandSwing, evalQinggongJump, getTwoHandToolRoll, lerp, pick, rnd, turn, WorldState } from './world';
@@ -771,6 +773,18 @@ export class SectSystem {
       buildSum: this.world.bl.reduce((sum, b) => sum + (FN(b.t) ? b.l || 0 : 0), 0),
       towerClears: this.st.tower?.totalClears || 0,
     });
+    if (!this.st.enhance.starStonesSynced) {
+      let retroStones = 0;
+      for (const lv of this.st.sectLevel.claimedLevels || []) {
+        if (lv >= 2) {
+          retroStones += getSectLevelDef(lv).rewards.starStones || 0;
+        }
+      }
+      if (retroStones > 0) {
+        this.st.enhance.starStones += retroStones;
+      }
+      this.st.enhance.starStonesSynced = true;
+    }
     for (const d of this.st.dis || []) {
       if (!d) continue;
       const mhp = this.maxHpOf(d);
@@ -3228,8 +3242,8 @@ export class SectSystem {
     const statMul = this.eqMul();
     const forge = this.fgm();
     const enh = this.getEnhanceState();
-    const wBon = getWeaponEnhanceBonus(enh.weaponLv);
-    const aBon = getArmorEnhanceBonus(enh.armorLv);
+    const wBon = getWeaponEnhanceBonus(enh.weaponLv, enh.weaponStars);
+    const aBon = getArmorEnhanceBonus(enh.armorLv, enh.armorStars);
     return [
       Math.max(1, Math.round((raw[0] || 0) * statMul * (1 + aBon.hpPct) + aBon.hpFlat)),
       Math.max(1, Math.round((raw[1] || 0) * statMul * forge * (1 + wBon.atkPct) + wBon.atkFlat)),
@@ -3419,10 +3433,10 @@ export class SectSystem {
     if (!Number.isFinite(amount) || amount <= 0) return;
     const sl = this.getSectLevelState();
     if (sl.lv >= SECT_MAX_LEVEL) {
-      sl.exp = Math.min(getSectExpNeed(SECT_MAX_LEVEL), sl.exp + amount);
+      sl.exp = Math.min(getSectExpNeed(SECT_MAX_LEVEL), Math.round(sl.exp + amount));
       return;
     }
-    sl.exp += amount;
+    sl.exp = Math.round(sl.exp + amount);
     let leveledUp = false;
     while (sl.lv < SECT_MAX_LEVEL) {
       const need = getSectExpNeed(sl.lv);
@@ -3735,6 +3749,10 @@ export class SectSystem {
     const r = def.rewards;
     if (r.gems > 0) this.cb.addGems(r.gems);
     if (r.es > 0) this.st.es += r.es;
+    if (r.starStones > 0) {
+      const enh = this.getEnhanceState();
+      enh.starStones = Math.max(0, Math.floor((enh.starStones || 0) + r.starStones));
+    }
     if (r.wood > 0) this.world.wood += r.wood;
     if (r.stone > 0) this.world.stone += r.stone;
     if (r.dirt > 0) this.world.dirt += r.dirt;
@@ -3752,6 +3770,7 @@ export class SectSystem {
       this.cb.sfx('quest');
       const parts: string[] = [];
       if (spawnedNames.length > 0) parts.push(`🏡 ชาวบ้าน "${spawnedNames.join(', ')}"`);
+      if (r.starStones > 0) parts.push(`+${r.starStones}🌟`);
       if (r.gems > 0) parts.push(`+${r.gems}🪙`);
       if (r.es > 0) parts.push(`+${r.es}🔮`);
       if (r.recruits > 0) parts.push(`+${r.recruits} ใบรับศิษย์ฟรี`);
@@ -4049,17 +4068,10 @@ export class SectSystem {
   }
 
   public getBuildingLockInfo(
-    t: number,
-    targetLv: number
+    _t: number,
+    _targetLv: number
   ): { isMax: boolean; locked: boolean; reqSectLv: number | null; sectLv: number } {
     const sectLv = this.getSectLevelBuffs().lv;
-    if (t === 38) {
-      if (targetLv > SMITHY_MAX_LV) {
-        return { isMax: true, locked: true, reqSectLv: null, sectLv };
-      }
-      const reqSectLv = getSmithyReqSectLv(targetLv);
-      return { isMax: false, locked: sectLv < reqSectLv, reqSectLv, sectLv };
-    }
     return { isMax: false, locked: false, reqSectLv: null, sectLv };
   }
 
@@ -4068,18 +4080,6 @@ export class SectSystem {
     const q = this.getBuildQueue();
     if (q.length >= 10) {
       this.cb.toast('📋 คิวสร้างเต็มแล้ว (สูงสุด 10 หลัง)');
-      return false;
-    }
-    const activeSame = this.world.getActiveBuildProgress()?.t === t ? 1 : 0;
-    const queuedSame = q.filter((qt) => qt === t).length;
-    const nextQueuedLv = this.BL(t) + activeSame + queuedSame + 1;
-    const lock = this.getBuildingLockInfo(t, nextQueuedLv);
-    if (lock.isMax) {
-      this.cb.toast(`✨ โรงหลอมอาวุธถึงระดับสูงสุด Lv.${SMITHY_MAX_LV} แล้ว`);
-      return false;
-    }
-    if (lock.locked) {
-      this.cb.toast(`🔒 ต้องให้เลเวลสำนักถึง Lv.${lock.reqSectLv} ก่อน จึงจะอัปโรงตีเหล็ก Lv.${nextQueuedLv} ได้`);
       return false;
     }
     q.push(t);
@@ -4406,9 +4406,11 @@ export class SectSystem {
   public enhanceSectGear(target: EnhanceTarget, requestedLuckTokens = 0): EnhanceAttemptResult {
     const enh = this.getEnhanceState();
     const prevLv = getEnhanceLevel(enh, target);
+    const prevStars = getEnhanceStars(enh, target);
     const label = target === 'weapon' ? 'อาวุธ' : 'ชุดเกราะ';
-    if (prevLv >= ENHANCE_MAX_LV) {
-      this.cb.toast(`✨ ตีบวก${label}ทั้งสำนักถึงระดับสูงสุด +${ENHANCE_MAX_LV} แล้ว`);
+
+    if (isEnhanceAtMax(prevLv, prevStars)) {
+      this.cb.toast(`✨ ตีบวก${label}ทั้งสำนักถึงระดับสูงสุด ${ENHANCE_MAX_STARS}★ +${ENHANCE_STEP_MAX} แล้ว`);
       return {
         ok: false,
         reason: 'max',
@@ -4416,6 +4418,8 @@ export class SectSystem {
         success: false,
         prevLv,
         newLv: prevLv,
+        prevStars,
+        newStars: prevStars,
         costCoins: 0,
         usedTokens: 0,
         totalRatePct: 0,
@@ -4423,28 +4427,19 @@ export class SectSystem {
       };
     }
 
-    const smithyLv = this.BL(38);
-    const smithyCap = getEnhanceCapForSmithy(smithyLv);
-    if (prevLv >= smithyCap) {
-      const nextSmithyLv = Math.min(SMITHY_MAX_LV, smithyLv + 1);
-      const reqSectLv = getSmithyReqSectLv(nextSmithyLv);
-      const sectLv = this.getSectLevelBuffs().lv;
-      if (sectLv < reqSectLv) {
-        this.cb.toast(
-          `🔒 ตีบวก${label}ตันที่ +${smithyCap} · ต้องอัปโรงตีเหล็ก Lv.${nextSmithyLv} (สำนัก Lv.${reqSectLv})`
-        );
-      } else {
-        this.cb.toast(
-          `🔨 ตีบวก${label}ตันที่ +${smithyCap} · อัปเกรดโรงตีเหล็กเป็น Lv.${nextSmithyLv} เพื่อตีต่อ`
-        );
-      }
+    if (canAscendEnhanceStar(prevLv, prevStars)) {
+      this.cb.toast(
+        `⭐ ${label}ครบ +${ENHANCE_STEP_MAX} แล้ว! กดอัพเกรดดาวขึ้น ${prevStars + 1}★ เพื่อเริ่มตีบวก +1 ใหม่`
+      );
       return {
         ok: false,
-        reason: 'smithy_cap',
+        reason: 'need_ascend',
         target,
         success: false,
         prevLv,
         newLv: prevLv,
+        prevStars,
+        newStars: prevStars,
         costCoins: 0,
         usedTokens: 0,
         totalRatePct: 0,
@@ -4452,7 +4447,7 @@ export class SectSystem {
       };
     }
 
-    const costCoins = getEnhanceCost(target, prevLv);
+    const costCoins = getEnhanceCost(target, prevLv, prevStars);
     if (this.cb.getGems() < costCoins) {
       this.cb.toast(`🪙 เหรียญสำนักไม่พอ (ต้องใช้ ${costCoins.toLocaleString('en')} 🪙)`);
       return {
@@ -4462,6 +4457,8 @@ export class SectSystem {
         success: false,
         prevLv,
         newLv: prevLv,
+        prevStars,
+        newStars: prevStars,
         costCoins,
         usedTokens: 0,
         totalRatePct: 0,
@@ -4480,6 +4477,7 @@ export class SectSystem {
 
     const rates = computeEnhanceSuccessRates({
       currentLv: prevLv,
+      currentStars: prevStars,
       smithyBuildingLv: this.BL(38),
       requestedTokens: requestedLuckTokens,
       ownedTokens: enh.luckTokens,
@@ -4510,11 +4508,13 @@ export class SectSystem {
         }
       }
 
-      this.cb.sfx(newLv >= 20 ? 'awaken' : 'forge');
-      this.cb.toast(`🔨 ตีบวก${label}สำเร็จ! ศิษย์ทุกคนได้รับโบนัส +${newLv} เหมือนกันหมด`);
+      this.cb.sfx(newLv >= ENHANCE_STEP_MAX ? 'awaken' : 'forge');
+      const starBadge = prevStars > 0 ? `${prevStars}★ ` : '';
+      this.cb.toast(`🔨 ตีบวก${label}สำเร็จ! ศิษย์ทุกคนได้รับโบนัส ${starBadge}+${newLv}`);
     } else {
       this.cb.sfx('guard_break');
-      this.cb.toast(`💨 ตีบวก${label}ล้มเหลว (ระดับยังคงที่ +${prevLv})`);
+      const starBadge = prevStars > 0 ? `${prevStars}★ ` : '';
+      this.cb.toast(`💨 ตีบวก${label}ล้มเหลว (ระดับยังคงที่ ${starBadge}+${prevLv})`);
     }
 
     this.cb.onUiSync();
@@ -4524,10 +4524,135 @@ export class SectSystem {
       success,
       prevLv,
       newLv,
+      prevStars,
+      newStars: prevStars,
       costCoins,
       usedTokens: rates.usedTokens,
       totalRatePct: rates.totalRate,
       rolledPct,
+    };
+  }
+
+  public ascendSectGear(target: EnhanceTarget): EnhanceAttemptResult {
+    const enh = this.getEnhanceState();
+    const prevLv = getEnhanceLevel(enh, target);
+    const prevStars = getEnhanceStars(enh, target);
+    const label = target === 'weapon' ? 'อาวุธ' : 'ชุดเกราะ';
+
+    if (!canAscendEnhanceStar(prevLv, prevStars)) {
+      const atMax = isEnhanceAtMax(prevLv, prevStars);
+      if (atMax) {
+        this.cb.toast(`✨ ${label}ทั้งสำนักถึงขีดสุด ${ENHANCE_MAX_STARS}★ +${ENHANCE_STEP_MAX} แล้ว`);
+      } else {
+        this.cb.toast(`🔨 ต้องตีบวก${label}ให้ครบ +${ENHANCE_STEP_MAX} ก่อน จึงจะอัพเกรดดาวได้`);
+      }
+      return {
+        ok: false,
+        reason: atMax ? 'max' : 'need_ascend',
+        target,
+        success: false,
+        prevLv,
+        newLv: prevLv,
+        prevStars,
+        newStars: prevStars,
+        costCoins: 0,
+        usedTokens: 0,
+        totalRatePct: 0,
+        rolledPct: 0,
+      };
+    }
+
+    const { stones, coins } = getAscendStarCost(target, prevStars);
+    if ((enh.starStones || 0) < stones) {
+      this.cb.toast(`🌟 ศิลาดาราไม่พอ (ต้องการ ${stones} 🌟 · หาได้จากการเลื่อนเลเวลสำนัก)`);
+      return {
+        ok: false,
+        reason: 'stones',
+        target,
+        success: false,
+        prevLv,
+        newLv: prevLv,
+        prevStars,
+        newStars: prevStars,
+        costCoins: coins,
+        usedStones: 0,
+        usedTokens: 0,
+        totalRatePct: 100,
+        rolledPct: 0,
+      };
+    }
+    if (this.cb.getGems() < coins) {
+      this.cb.toast(`🪙 เหรียญสำนักไม่พอ (ต้องใช้ ${coins.toLocaleString('en')} 🪙)`);
+      return {
+        ok: false,
+        reason: 'coins',
+        target,
+        success: false,
+        prevLv,
+        newLv: prevLv,
+        prevStars,
+        newStars: prevStars,
+        costCoins: coins,
+        usedStones: 0,
+        usedTokens: 0,
+        totalRatePct: 100,
+        rolledPct: 0,
+      };
+    }
+
+    const oldMaxHp = new Map<VillagerEntity, number>();
+    if (target === 'armor') {
+      for (const v of this.world.vs) {
+        if (!v.wk && v.sx) {
+          oldMaxHp.set(v, this.maxHpOf(v.sx));
+        }
+      }
+    }
+
+    this.cb.addGems(-coins);
+    enh.starStones = Math.max(0, (enh.starStones || 0) - stones);
+    enh.attempts = (enh.attempts || 0) + 1;
+    enh.successes = (enh.successes || 0) + 1;
+    enh.totalCoinsSpent = (enh.totalCoinsSpent || 0) + coins;
+
+    const newStars = prevStars + 1;
+    const newLv = 1;
+    if (target === 'weapon') {
+      enh.weaponStars = newStars;
+      enh.weaponLv = newLv;
+    } else {
+      enh.armorStars = newStars;
+      enh.armorLv = newLv;
+    }
+
+    if (target === 'armor') {
+      for (const [v, prevMhp] of oldMaxHp.entries()) {
+        if (!v.sx) continue;
+        const nextMhp = this.maxHpOf(v.sx);
+        if (!v.sx.ko && v.sx.st !== 'heal') {
+          v.sx.hp = Math.min(nextMhp, v.sx.hp + Math.max(0, nextMhp - prevMhp));
+        }
+      }
+    }
+
+    this.cb.sfx('awaken');
+    this.cb.toast(`🌟 อัพเกรด${label}ขึ้นระดับ ${newStars}★ สำเร็จ! เริ่มตีบวกใหม่ที่ +1`);
+    this.cb.onUiSync();
+
+    return {
+      ok: true,
+      target,
+      success: true,
+      isAscend: true,
+      prevLv,
+      newLv,
+      prevStars,
+      newStars,
+      costCoins: coins,
+      usedStones: stones,
+      usedTokens: 0,
+      totalRatePct: 100,
+      rolledPct: 0,
     };
   }
 

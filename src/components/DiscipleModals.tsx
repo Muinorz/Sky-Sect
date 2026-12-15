@@ -25,16 +25,15 @@ import {
   skinStatBonus,
 } from '../game/gear';
 import type { SkySectEngine } from '../game/engine';
-import { getEnhanceCapForSmithy } from '../game/enhance';
 import { getIslandExpandReqSectLv } from '../game/sectLevel';
 import { getSkinCollectionStats } from '../game/skins';
 import type { EnhanceTarget, GearSlot } from '../types/game';
+import { BlacksmithWorkspace } from './BlacksmithModal';
 import { SkinWorkspace } from './GearModal';
 import { CharacterPortrait, GearArtwork, HeroPreviewCenter, useTurntableDrag } from './SectArtwork';
-import type { SectLevelTab } from './SectLevelModal';
 
 export type RosterCategory = 'all' | 'disciples';
-export type RosterModalTab = 'roster' | 'skins' | 'gacha';
+export type RosterModalTab = 'roster' | 'skins' | 'gacha' | 'enhance';
 
 function fmtCompact(n: number): string {
   const v = Math.round(n);
@@ -48,8 +47,8 @@ interface RosterModalProps {
   initialVsIdx?: number | null;
   initialTab?: RosterModalTab;
   initialFocusLn?: number | null;
+  initialEnhanceTarget?: EnhanceTarget;
   onOpenQuests?: () => void;
-  onOpenBlacksmith?: (initialTarget?: EnhanceTarget) => void;
   onRefresh?: () => void;
   onClose: () => void;
 }
@@ -58,7 +57,7 @@ const STAT_META = [
   { icon: '❤️', label: 'พลังชีวิต' },
   { icon: '⚔️', label: 'โจมตี' },
   { icon: '🛡️', label: 'ป้องกัน' },
-  { icon: '💨', label: 'ความเร็วเคลื่อนที่' },
+  { icon: '💨', label: 'ความเร็ว' },
   { icon: '💫', label: 'ปราณ' },
   { icon: '🏹', label: 'ค่ายกล' },
 ] as const;
@@ -68,8 +67,8 @@ export function RosterModal({
   initialVsIdx = null,
   initialTab = 'roster',
   initialFocusLn = null,
+  initialEnhanceTarget = 'weapon',
   onOpenQuests,
-  onOpenBlacksmith,
   onRefresh,
   onClose,
 }: RosterModalProps) {
@@ -108,11 +107,12 @@ export function RosterModal({
     }
   }, [initialVsIdx]);
 
-  // Keep disciple status live while Roster is open
+  // Keep disciple status live while Roster is open, but freeze updates when inspecting a sub-popup so text & layout never shift
   useEffect(() => {
+    if (subPopup !== null || inspectSlot !== null) return;
     const id = window.setInterval(() => setTick((t) => t + 1), 450);
     return () => window.clearInterval(id);
-  }, []);
+  }, [subPopup, inspectSlot]);
 
   const el = engine.sect.el_();
   const skins = engine.getSkinState();
@@ -193,7 +193,13 @@ export function RosterModal({
         <div className="cardHead rosterHead">
           <div className="rosterHeadRow">
             <h2>
-              {tab === 'roster' ? '👥 ศิษย์สำนัก' : tab === 'skins' ? '🎨 สกินสำนัก' : '🎲 อัญเชิญสกิน'}
+              {tab === 'roster'
+                ? '👥 ศิษย์สำนัก'
+                : tab === 'skins'
+                ? '🎨 สกินสำนัก'
+                : tab === 'gacha'
+                ? '🎲 อัญเชิญสกิน'
+                : '🔨 ตีบวกทั้งสำนัก'}
             </h2>
             <div className="rosterHeadRightMeta">
               {tab === 'roster' ? (
@@ -204,9 +210,13 @@ export function RosterModal({
                 <span className="rosterHeadCount">
                   สะสม {skinColStats.unlockedTotal}/{skinColStats.totalAll}
                 </span>
-              ) : (
+              ) : tab === 'gacha' ? (
                 <span className="rosterHeadCount isTickets">
                   🎫 {tickets.toLocaleString('en')} ใบ · สะสม {skinColStats.gachaUnlocked}/{skinColStats.gachaTotal}
+                </span>
+              ) : (
+                <span className="rosterHeadCount isTickets">
+                  🪙 {Math.floor(engine.gems).toLocaleString('en')} · 🌟 {(enh.starStones || 0).toLocaleString('en')} · 🧿 {enh.luckTokens.toLocaleString('en')}
                 </span>
               )}
               <button type="button" className="modalCloseX" aria-label="ปิดหน้าต่าง" onClick={onClose}>
@@ -215,7 +225,7 @@ export function RosterModal({
             </div>
           </div>
 
-          <div className="rosterNavTabs" role="tablist" aria-label="หมวดหมู่ศิษย์และสกิน">
+          <div className="rosterNavTabs" role="tablist" aria-label="หมวดหมู่ศิษย์ สกิน และตีบวก">
             <button
               type="button"
               role="tab"
@@ -248,6 +258,18 @@ export function RosterModal({
             >
               <span>🎲 สุ่มสกิน</span>
               {tickets > 0 && <span className="rosterTabTicket">{tickets}🎫</span>}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'enhance'}
+              className={tab === 'enhance' ? 'on' : ''}
+              onClick={() => setTab('enhance')}
+            >
+              <span>🔨 ตีบวก</span>
+              {enh.luckTokens > 0 && (
+                <span className="rosterTabTicket isAzure">{enh.luckTokens}🧿</span>
+              )}
             </button>
           </div>
         </div>
@@ -290,8 +312,6 @@ export function RosterModal({
               const unlockedSkillCount = lineageUnlockedCount + 1;
               const totalSkillCount = skills.length + 1;
               const defProf = engine.sect.getDiscipleDefenseProfile(d);
-              const guardActive = Math.max(0, v.guardT || 0);
-              const guardCd = Math.max(0, v.guardCd || 0);
               const guardDur = v.guardDur || defProf.guardDur;
               const guardCdMax = v.guardCdMax || defProf.guardCd;
               const cdPct = Math.round((atkSpd.skillCdScale - 1) * 100);
@@ -441,15 +461,6 @@ export function RosterModal({
                       >
                         ✨ ทักษะ ({unlockedSkillCount}/{totalSkillCount})
                       </button>
-                      {onOpenBlacksmith && (
-                        <button
-                          type="button"
-                          className="btn sec sm"
-                          onClick={() => onOpenBlacksmith('weapon')}
-                        >
-                          🔨 ตีเหล็ก (+{enh.weaponLv}/+{enh.armorLv})
-                        </button>
-                      )}
                     </div>
                   </div>
 
@@ -615,14 +626,25 @@ export function RosterModal({
                     >
                       <div
                         className="rosterSubCard isStatsPop"
+                        style={{ '--rc': tc } as CSSProperties}
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="rosterSubHead">
-                          <div className="rosterSubTitleBlock">
-                            <h4>📊 ค่าพลัง · {d.name || `ศิษย์ #${id}`}</h4>
-                            <span>
-                              Lv.{d.lv} · {TN[d.t]} · {lnObj ? `${lnObj.i} ${lnObj.n}` : '🥋 ศิษย์ฝึกหัด'}
-                            </span>
+                          <div className="rosterSubHeadRow">
+                            <div className="rosterSubTitleBlock">
+                              <h4>📊 ค่าพลัง · {d.name || `ศิษย์ #${id}`}</h4>
+                              <span>
+                                Lv.{d.lv} · {TN[d.t]} · {lnObj ? `${lnObj.i} ${lnObj.n}` : '🥋 ศิษย์ฝึกหัด'}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              className="modalCloseX"
+                              aria-label="ปิด"
+                              onClick={() => setSubPopup(null)}
+                            >
+                              ✕
+                            </button>
                           </div>
                         </div>
 
@@ -634,20 +656,20 @@ export function RosterModal({
                               <small>{atkSpd.tierLabel}</small>
                             </div>
                             <div className="rosterStatsCombatCell">
-                              <span>💨 ความเร็ววิ่ง</span>
-                              <b>×{moveSpd.totalMul.toFixed(2)}</b>
-                              <small>ค่าพลัง +{moveSpd.bonusPct}%</small>
-                            </div>
-                            <div className="rosterStatsCombatCell">
                               <span>⏱️ คูลดาวน์</span>
                               <b className={cdPct < 0 ? 'isOk' : cdPct > 0 ? 'isSlow' : ''}>
                                 {cdModLabel}
                               </b>
                               <small>×{atkSpd.skillCdScale.toFixed(2)}</small>
                             </div>
+                            <div className="rosterStatsCombatCell">
+                              <span>💨 หลบพริ้ว</span>
+                              <b>{Math.round(defProf.dodgeChance * 100)}%</b>
+                              <small>ตั้งรับกัน 80%</small>
+                            </div>
                           </div>
 
-                          <div className="rosterStatsPopList">
+                          <div className="rosterStatsPopGrid">
                             {STAT_META.map((m, idx) => {
                               const totalVal = Math.round(stats[idx] || 0);
                               const rawVal = Math.round(rawStats[idx] || 0);
@@ -655,51 +677,24 @@ export function RosterModal({
                               const sAdd = Math.round(sBonus[idx] || 0);
                               const baseVal = Math.max(0, rawVal - gAdd - sAdd);
                               const sectAdd = Math.max(0, totalVal - rawVal);
-                              const hasExtra = gAdd > 0 || sAdd > 0 || sectAdd > 0;
+                              const parts = [`ฐาน ${fmtCompact(baseVal)}`];
+                              if (gAdd > 0) parts.push(`ชุด +${fmtCompact(gAdd)}`);
+                              if (sAdd > 0) parts.push(`สกิน +${fmtCompact(sAdd)}`);
+                              if (sectAdd > 0) parts.push(`สำนัก +${fmtCompact(sectAdd)}`);
+                              if (idx === 3) {
+                                parts.unshift(`×${moveSpd.totalMul.toFixed(2)}`);
+                              }
                               return (
-                                <div key={m.label} className="rosterStatsPopItem">
-                                  <div className="rosterStatsPopLeft">
+                                <div key={m.label} className="rosterStatsPopCard">
+                                  <div className="rosterStatsCardTop">
                                     <span>{m.icon} {m.label}</span>
-                                    {hasExtra && (
-                                      <small>
-                                        พื้นฐาน {fmtCompact(baseVal)}
-                                        {gAdd > 0 ? ` · ชุด +${fmtCompact(gAdd)}` : ''}
-                                        {sAdd > 0 ? ` · สกิน +${fmtCompact(sAdd)}` : ''}
-                                        {sectAdd > 0 ? ` · สำนัก +${fmtCompact(sectAdd)}` : ''}
-                                      </small>
-                                    )}
+                                    <b>{totalVal.toLocaleString('en')}</b>
                                   </div>
-                                  <b>{totalVal.toLocaleString('en')}</b>
+                                  <small className="rosterStatsCardSub">{parts.join(' · ')}</small>
                                 </div>
                               );
                             })}
-                            <div className="rosterStatsPopItem">
-                              <div className="rosterStatsPopLeft">
-                                <span>🛡️ ท่าตั้งรับ & หลบพริ้ว</span>
-                                <small>
-                                  โอกาส 80% กันดาเมจ 1 ครั้ง (ค้าง {guardDur.toFixed(1)}วิ · คูลดาวน์ {Math.round(guardCdMax)}วิ)
-                                </small>
-                              </div>
-                              <b>หลบ {Math.round(defProf.dodgeChance * 100)}%</b>
-                            </div>
-                            <div className="rosterStatsPopItem">
-                              <div className="rosterStatsPopLeft">
-                                <span>🔨 ตีบวกทั้งสำนัก</span>
-                                <small>รวมอยู่ในโบนัสสำนักด้านบน (มีผลกับศิษย์ทุกคนเท่ากัน)</small>
-                              </div>
-                              <b>⚔️ +{enh.weaponLv} · 🛡️ +{enh.armorLv}</b>
-                            </div>
                           </div>
-                        </div>
-
-                        <div className="rosterSubFoot">
-                          <button
-                            type="button"
-                            className="btn sec sm"
-                            onClick={() => setSubPopup(null)}
-                          >
-                            ปิด
-                          </button>
                         </div>
                       </div>
                     </div>
@@ -713,46 +708,42 @@ export function RosterModal({
                     >
                       <div
                         className="rosterSubCard isSkillsPop"
+                        style={{ '--rc': tc } as CSSProperties}
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="rosterSubHead">
-                          <div className="rosterSubTitleBlock">
-                            <h4>✨ ทักษะ · {d.name || `ศิษย์ #${id}`}</h4>
-                            <span>
-                              {lnObj ? `${lnObj.i} ${lnObj.n}` : '🥋 ศิษย์ฝึกหัด'} · ปลดล็อค {unlockedSkillCount}/{totalSkillCount}
-                            </span>
+                          <div className="rosterSubHeadRow">
+                            <div className="rosterSubTitleBlock">
+                              <h4>✨ ทักษะ · {d.name || `ศิษย์ #${id}`}</h4>
+                              <span>
+                                {lnObj ? `${lnObj.i} ${lnObj.n}` : '🥋 ศิษย์ฝึกหัด'} · ปลดล็อค {unlockedSkillCount}/{totalSkillCount}
+                                {d.ln < 0 ? ' · ปลุกสายพลัง Lv.10' : ''}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              className="modalCloseX"
+                              aria-label="ปิด"
+                              onClick={() => setSubPopup(null)}
+                            >
+                              ✕
+                            </button>
                           </div>
                         </div>
 
                         <div className="rosterSubBody">
-                          {d.ln < 0 && (
-                            <div className="rosterSkillsNotice">
-                              ศิษย์ฝึกหัดจะปลุกสายพลังเมื่อถึง Lv.10 เพื่อปลดล็อคทักษะเฉพาะสาย (ท่าป้องกันใช้งานได้ทันที)
-                            </div>
-                          )}
-
-                          <div className="rosterSkillsPopList">
-                            <div className="rosterSkillsPopCard">
+                          <div className="rosterSkillsGrid">
+                            <div className="rosterSkillsPopCard isGuard">
                               <div className="rosterSkillsCardTop">
                                 <span className="rosterSkillsCardName">
-                                  🛡️ ตั้งรับปราณคุ้มกาย & หลบพริ้ว
+                                  🛡️ ตั้งรับปราณคุ้มกาย
                                 </span>
-                                <span className="rosterSkillsMeta">
-                                  <span>ท่าป้องกัน</span>
-                                  <span aria-hidden="true">·</span>
-                                  <b className={guardCd > 0.05 && guardActive <= 0.05 ? 'isCool' : 'isOk'}>
-                                    {guardActive > 0.05
-                                      ? `กำลังป้องกัน ${guardActive.toFixed(1)}วิ`
-                                      : guardCd > 0.05
-                                      ? `⏳ ${Math.ceil(guardCd)}วิ`
-                                      : `คูลดาวน์ ${Math.round(guardCdMax)}วิ`}
-                                  </b>
+                                <span className="rosterSkillsBadge isOk">
+                                  ป้องกัน · CD {Math.round(guardCdMax)}วิ
                                 </span>
                               </div>
                               <p>
-                                ตั้งท่าป้องกันค้าง {guardDur.toFixed(1)} วิ โอกาส 80% กันดาเมจจากการโจมตีได้ 1 ครั้งแล้วจบลงทันที
-                                (คูลดาวน์ {Math.round(guardCdMax)} วิ) และมีโอกาสหลบพริ้วธรรมชาติ{' '}
-                                {Math.round(defProf.dodgeChance * 100)}% ตามความเร็วและสาย
+                                ตั้งท่า {guardDur.toFixed(1)} วิ กันดาเมจ 80% (1 ครั้ง) · หลบพริ้ว {Math.round(defProf.dodgeChance * 100)}%
                               </p>
                             </div>
                             {skills.map((sk, idx) => {
@@ -760,7 +751,6 @@ export function RosterModal({
                                 idx === 0
                                   ? d.lv >= sk.unlockLv
                                   : d.ln >= 0 && d.lv >= sk.unlockLv;
-                              const activeCd = idx > 0 && v.skCds ? Math.ceil(v.skCds[idx - 1] || 0) : 0;
                               const effectiveCd =
                                 sk.cd > 0
                                   ? Math.max(1, Math.round(sk.cd * atkSpd.skillCdScale))
@@ -769,31 +759,31 @@ export function RosterModal({
                                 sk.slot === 'passive'
                                   ? 'ติดตัว'
                                   : sk.slot === 'ult'
-                                  ? 'ท่าไม้ตาย'
+                                  ? 'อันติ'
                                   : `ทักษะ ${sk.badge}`;
-                              const statusText = !unlocked
-                                ? `🔒 Lv.${sk.unlockLv}`
-                                : activeCd > 0
-                                ? `⏳ ${activeCd}วิ`
+                              const badgeLabel = !unlocked
+                                ? `${slotLabel} · 🔒 Lv.${sk.unlockLv}`
                                 : effectiveCd > 0
-                                ? `คูลดาวน์ ${effectiveCd}วิ`
-                                : 'ทำงานตลอด';
+                                ? `${slotLabel} · CD ${effectiveCd}วิ`
+                                : `${slotLabel} · ตลอด`;
 
                               return (
                                 <div
                                   key={sk.slot}
-                                  className={`rosterSkillsPopCard${unlocked ? '' : ' isLocked'}`}
+                                  className={`rosterSkillsPopCard${unlocked ? '' : ' isLocked'}${
+                                    sk.slot === 'ult' ? ' isUlt' : ''
+                                  }`}
                                 >
                                   <div className="rosterSkillsCardTop">
                                     <span className="rosterSkillsCardName">
                                       {sk.icon} {sk.name}
                                     </span>
-                                    <span className="rosterSkillsMeta">
-                                      <span>{slotLabel}</span>
-                                      <span aria-hidden="true">·</span>
-                                      <b className={unlocked ? (activeCd > 0 ? 'isCool' : 'isOk') : ''}>
-                                        {statusText}
-                                      </b>
+                                    <span
+                                      className={`rosterSkillsBadge${
+                                        unlocked ? (sk.slot === 'ult' ? ' isUlt' : ' isOk') : ''
+                                      }`}
+                                    >
+                                      {badgeLabel}
                                     </span>
                                   </div>
                                   <p>{sk.desc}</p>
@@ -801,16 +791,6 @@ export function RosterModal({
                               );
                             })}
                           </div>
-                        </div>
-
-                        <div className="rosterSubFoot">
-                          <button
-                            type="button"
-                            className="btn sec sm"
-                            onClick={() => setSubPopup(null)}
-                          >
-                            ปิด
-                          </button>
                         </div>
                       </div>
                     </div>
@@ -849,6 +829,16 @@ export function RosterModal({
           </div>
         )}
           </>
+        ) : tab === 'enhance' ? (
+          <BlacksmithWorkspace
+            engine={engine}
+            initialTarget={initialEnhanceTarget}
+            onOpenSkinGacha={() => setTab('gacha')}
+            onRefresh={() => {
+              setTick((t) => t + 1);
+              onRefresh?.();
+            }}
+          />
         ) : (
           <SkinWorkspace
             engine={engine}
@@ -859,7 +849,6 @@ export function RosterModal({
               setTab(nextMode);
             }}
             onOpenQuests={onOpenQuests}
-            onOpenBlacksmith={onOpenBlacksmith ? () => onOpenBlacksmith('weapon') : undefined}
             onRefresh={() => {
               setTick((t) => t + 1);
               onRefresh?.();
@@ -873,8 +862,6 @@ export function RosterModal({
 
 interface BuildingsModalProps {
   engine: SkySectEngine;
-  onOpenSectLevel?: (tab?: SectLevelTab) => void;
-  onOpenBlacksmith?: (initialTarget?: EnhanceTarget) => void;
   onClose: () => void;
   onRefresh: () => void;
 }
@@ -885,20 +872,17 @@ const NB_META: Record<number, { n: string; d: string }> = {
   35: { n: '🌿 แปลงสมุนไพร', d: 'ผลิตเหรียญสำนักอัตโนมัติ' },
   36: { n: '🏪 ตลาดยุทธภัณฑ์', d: 'ขายอุปกรณ์ที่ดรอปได้ราคาสูงขึ้น' },
   37: { n: '⚗️ หอปรุงโอสถ', d: 'ลดค่ายาทะลวงขั้น & เพิ่ม EXP' },
-  38: { n: '🔨 โรงหลอมอาวุธ', d: 'ตีบวกทั้งสำนัก & เพิ่มโอกาสสำเร็จ (+1%/3 Lv.)' },
+  38: { n: '🔨 โรงหลอมอาวุธ', d: 'เพิ่ม ATK/DEF ศิษย์ & เพิ่มโอกาสตีบวกสำเร็จ (สูงสุด +25%)' },
   39: { n: '🏥 เรือนหมอเทวดา', d: 'ฟื้นพลังชีวิตศิษย์บาดเจ็บเร็วขึ้น' },
 };
 
 export function BuildingsModal({
   engine,
-  onOpenSectLevel,
-  onOpenBlacksmith,
   onClose,
   onRefresh,
 }: BuildingsModalProps) {
   const [queueSheetOpen, setQueueSheetOpen] = useState(false);
   const autoBuild = !!engine.sect.st.au[2];
-  const enh = engine.getEnhanceState();
   const queue = engine.sect.getBuildQueue();
   const pinnedType = queue[0] ?? engine.sect.st.buildGoal ?? null;
   const activeBuild = engine.world.getActiveBuildProgress();
@@ -909,7 +893,6 @@ export function BuildingsModal({
   const gems = Math.floor(engine.gems);
   const stage = engine.world.stage;
   const sectBuffs = engine.sect.getSectLevelBuffs();
-  const sectClaimable = engine.sect.getSectClaimableCount();
   const sectLv = sectBuffs.lv;
   const reqSectLv = getIslandExpandReqSectLv(stage);
   const sectLvOk = reqSectLv === null || sectLv >= reqSectLv;
@@ -971,20 +954,6 @@ export function BuildingsModal({
               </span>
             </div>
             <div className="bldHeadActions">
-              {onOpenSectLevel && (
-                <button
-                  type="button"
-                  className={`bldSectLvBtn${sectClaimable > 0 ? ' hasReady' : ''}`}
-                  title={`เลเวลสำนัก Lv.${sectLv} (${sectBuffs.title}) · แตะเพื่อดูรายละเอียด`}
-                  onClick={() => onOpenSectLevel(sectClaimable > 0 ? 'daily' : 'levels')}
-                >
-                  <span aria-hidden="true">{sectBuffs.icon}</span>
-                  <span>เลเวลสำนัก Lv.{sectLv}</span>
-                  {sectClaimable > 0 && (
-                    <span className="bldSectLvBadge">{sectClaimable}</span>
-                  )}
-                </button>
-              )}
               <button type="button" className="modalCloseX" aria-label="ปิด" onClick={onClose}>
                 ✕
               </button>
@@ -1156,20 +1125,9 @@ export function BuildingsModal({
             {expandCost && (
               <div className="bldExpandReqBlock">
                 <div className="expReqChips" style={{ marginTop: 0 }}>
-                  {onOpenSectLevel ? (
-                    <button
-                      type="button"
-                      className={`expReqLink ${sectLvOk ? 'isOk' : 'isLack'}`}
-                      title="กดเพื่อดูหน้าต่างเลเวลสำนัก"
-                      onClick={() => onOpenSectLevel('levels')}
-                    >
-                      🏯 สำนัก Lv.{sectLv}/{reqSectLv} ▸
-                    </button>
-                  ) : (
-                    <span className={sectLvOk ? 'isOk' : 'isLack'}>
-                      🏯 สำนัก Lv.{sectLv}/{reqSectLv}
-                    </span>
-                  )}
+                  <span className={sectLvOk ? 'isOk' : 'isLack'}>
+                    🏯 สำนัก Lv.{sectLv}/{reqSectLv}
+                  </span>
                   {expReqs.map((r) => (
                     <span key={r.ic} className={r.have >= r.need ? 'isOk' : 'isLack'}>
                       {r.ic} {r.have.toLocaleString('en')}/{r.need.toLocaleString('en')}
@@ -1204,7 +1162,6 @@ export function BuildingsModal({
               const isNextTarget = !isBuildingThis && nextPlan?.t === t;
               const isPinned = pinnedType === t;
               const meta = NB_META[t];
-              const enhanceCap = t === 38 ? getEnhanceCapForSmithy(lv) : 0;
               const cardCls = [
                 'bldCard',
                 isBuildingThis ? 'isBuilding' : isNextTarget || qPositions.length > 0 ? 'isNext' : canUp ? 'isReady' : '',
@@ -1320,15 +1277,6 @@ export function BuildingsModal({
                         </>
                       )}
                     </div>
-                    {t === 38 && onOpenBlacksmith && (
-                      <button
-                        type="button"
-                        className="btn sec sm bldActBtn"
-                        onClick={() => onOpenBlacksmith('weapon')}
-                      >
-                        🔨 ตีเหล็ก (+{enh.weaponLv}/+{enh.armorLv} · สูงสุด +{enhanceCap})
-                      </button>
-                    )}
                   </div>
                 </div>
               );
