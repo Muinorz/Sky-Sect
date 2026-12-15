@@ -582,6 +582,7 @@ export function GearArtwork({
 interface SkinArtworkProps {
   kind: SkinKind;
   skinId: string;
+  ln?: number;
   gender?: number;
   fullBody?: boolean;
   partnerSkinId?: string;
@@ -593,6 +594,7 @@ interface SkinArtworkProps {
 export function SkinArtwork({
   kind,
   skinId,
+  ln: lnProp,
   gender = 0,
   fullBody = false,
   partnerSkinId,
@@ -611,7 +613,7 @@ export function SkinArtwork({
 
   const artUrl = useMemo(() => {
     if (fullBody) {
-      const ln = charDef?.ln ?? wpnDef?.ln ?? 0;
+      const ln = lnProp ?? charDef?.ln ?? wpnDef?.ln ?? 0;
       return getSkinFullBodyPreviewUrl({
         ln,
         charSkinId: kind === 'char' ? charDef?.id : partnerSkinId,
@@ -623,7 +625,7 @@ export function SkinArtwork({
     }
     if (kind === 'char' && charDef) {
       return getSkinPreviewPortraitUrl({
-        ln: charDef.ln,
+        ln: lnProp ?? charDef.ln,
         charSkinId: charDef.id,
         gender,
         tier: Math.max(1, Math.min(3, charDef.rarity + 1)),
@@ -639,7 +641,7 @@ export function SkinArtwork({
       });
     }
     return null;
-  }, [kind, skinId, charDef, wpnDef, gender, fullBody, partnerSkinId, yawDeg, rarity]);
+  }, [kind, skinId, lnProp, charDef, wpnDef, gender, fullBody, partnerSkinId, yawDeg, rarity]);
 
   useEffect(() => {
     setImgFailed(false);

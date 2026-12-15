@@ -273,11 +273,15 @@ export function getDisciplePortraitUrl(
           ? getCharSkinDef(skinOverride.charSkinId)
           : getActiveCharSkin(activePortraitSkins, d.ln))
       : undefined;
-  const wpnSkin =
+  const rawWpnSkin =
     d.ln >= 0
       ? (skinOverride?.weaponSkinId
           ? getWeaponSkinDef(skinOverride.weaponSkinId)
           : getActiveWeaponSkin(activePortraitSkins, d.ln))
+      : undefined;
+  const wpnSkin =
+    rawWpnSkin && (skinOverride?.weaponSkinId || rawWpnSkin.rarity > 0 || !d.eq?.weapon?.style)
+      ? rawWpnSkin
       : undefined;
 
   const wStyle = wpnSkin?.style ?? d.eq?.weapon?.style ?? '';
@@ -287,7 +291,9 @@ export function getDisciplePortraitUrl(
     ? d.eq.weapon.rarity
     : 0;
   const wFx = wpnSkin
-    ? wpnSkin.fxColor
+    ? (wpnSkin.fxColor ??
+      d.eq?.weapon?.fxColor ??
+      (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined))
     : d.eq?.weapon?.fxColor ??
       (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined);
   const eqSig = [
@@ -330,12 +336,12 @@ export function getDisciplePortraitUrl(
   if (rig.blob) rig.blob.visible = false;
   if (rig.ring) rig.ring.visible = false;
 
-  // Heroic 3/4 portrait stance: angle right arm outward/forward so weapon & bracelet frame cleanly
+  // Heroic 3/4 portrait stance: angle right arm outward/forward so weapon & bracelet frame cleanly away from head
   if (rig.arm[1]) {
-    rig.arm[1].rotation.set(-0.58, 0, -0.18);
+    rig.arm[1].rotation.set(-0.58, 0, 0.24);
   }
   if (rig.arm[0]) {
-    rig.arm[0].rotation.set(-0.16, 0, 0.14);
+    rig.arm[0].rotation.set(-0.16, 0, -0.16);
   }
 
   clearSubjectSlot(studio.subjectSlot);
@@ -416,11 +422,15 @@ export function createFullBodyPreviewRig(
           ? getCharSkinDef(skinOverride.charSkinId)
           : getActiveCharSkin(activePortraitSkins, d.ln))
       : undefined;
-  const wpnSkin =
+  const rawWpnSkin =
     d.ln >= 0
       ? (skinOverride?.weaponSkinId
           ? getWeaponSkinDef(skinOverride.weaponSkinId)
           : getActiveWeaponSkin(activePortraitSkins, d.ln))
+      : undefined;
+  const wpnSkin =
+    rawWpnSkin && (skinOverride?.weaponSkinId || rawWpnSkin.rarity > 0 || !d.eq?.weapon?.style)
+      ? rawWpnSkin
       : undefined;
 
   const wStyle = wpnSkin?.style ?? d.eq?.weapon?.style ?? '';
@@ -430,7 +440,9 @@ export function createFullBodyPreviewRig(
     ? d.eq.weapon.rarity
     : 0;
   const wFx = wpnSkin
-    ? wpnSkin.fxColor
+    ? (wpnSkin.fxColor ??
+      d.eq?.weapon?.fxColor ??
+      (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined))
     : d.eq?.weapon?.fxColor ??
       (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined);
 

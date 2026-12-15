@@ -304,15 +304,15 @@ export function getTwoHandWeaponGripPoint(
     return [0, 0.17, 0];
   }
   if (weaponStyle === 'bow_runic') {
-    // Left hand pinches & draws the glowing bowstring behind the stave
-    return [0, 0.3, -0.04];
+    // Left hand pinches & draws the glowing bowstring behind the centered recurve grip
+    return [0, 0.03, -0.18];
   }
   if (weaponStyle === 'crossbow_dragon' || weaponStyle === 'cannon_repeater') {
     // Left hand supports forward repeating crossbow / spirit cannon stock
     return [0, 0.17, 0.17];
   }
   if (animGroup === 'bow') {
-    return [0, 0.29, -0.03];
+    return [0, 0.03, -0.18];
   }
   if (
     weaponStyle === 'launcher_rust' ||
@@ -358,44 +358,44 @@ export function applyTwoHandShowcaseStance(
   };
 
   if (weaponStyle === 'bow_runic') {
-    // Ranger diagonal bow draw: right hand holds stave forward, left hand pulls glowing bowstring
-    q.a1 = -1.12;
-    q.ay1 = 0.14;
-    q.az1 = -0.72;
-    q.wr = 1.18;
-    q.swy = 0.04;
-    q.swz = 1.04;
-    solveDiscipleLeftHandOnWeapon(q, shoulderX, 0, 0.3, -0.04);
+    // Clean upright bow hold in front-right clear of head/torso; arrow aims straight forward
+    q.a1 = -1.26;
+    q.ay1 = 0;
+    q.az1 = -0.06;
+    q.wr = 1.26;
+    q.swy = 0;
+    q.swz = -0.18;
+    solveDiscipleLeftHandOnWeapon(q, shoulderX, 0, 0.03, -0.18);
   } else if (weaponStyle === 'crossbow_dragon' || weaponStyle === 'cannon_repeater') {
-    // Braced hip-chest repeating crossbow / cannon: right hand on grip, left hand cradling forend across chest
-    q.a1 = -0.54;
-    q.ay1 = -0.2;
-    q.az1 = -0.82;
-    q.wr = 0.6;
-    q.swy = -0.26;
-    q.swz = 0.42;
+    // Braced repeating crossbow / cannon held cleanly forward-right
+    q.a1 = -0.92;
+    q.ay1 = -0.1;
+    q.az1 = -0.4;
+    q.wr = 0.94;
+    q.swy = -0.06;
+    q.swz = 0.24;
     solveDiscipleLeftHandOnWeapon(q, shoulderX, 0, 0.17, 0.17);
   } else if (animGroup === 'launcher') {
-    // Braced hip artillery stance: barrel forward, left hand cradling under brass collar
-    q.a1 = -0.52;
-    q.ay1 = -0.2;
-    q.az1 = -0.82;
-    q.wr = 0.58;
-    q.swy = -0.26;
-    q.swz = 0.42;
+    // Braced artillery stance: barrel forward-right clear of chest & chin
+    q.a1 = -0.92;
+    q.ay1 = -0.1;
+    q.az1 = -0.4;
+    q.wr = 0.94;
+    q.swy = -0.06;
+    q.swz = 0.24;
     solveDiscipleLeftHandOnWeapon(q, shoulderX, 0, 0.16, 0.18);
   } else if (
     weaponStyle === 'greatsword_dragon' ||
     weaponStyle === 'greatsword_colossus' ||
     weaponStyle === 'greatsword_abyss'
   ) {
-    // Heroic diagonal up-right dragon greatsword stance: left hand grips lower pommel, right hand leads above
-    q.a1 = -1.36;
-    q.ay1 = -0.14;
-    q.az1 = -0.82;
-    q.wr = 1.44;
+    // Heroic diagonal up-right dragon greatsword stance clear of head & shoulders
+    q.a1 = -1.12;
+    q.ay1 = -0.08;
+    q.az1 = -0.46;
+    q.wr = 1.2;
     q.swy = 0.04;
-    q.swz = -0.46;
+    q.swz = -0.38;
     solveDiscipleLeftHandOnWeapon(q, shoulderX, 0, -0.115, 0);
   } else if (
     weaponStyle === 'halberd_sky' ||
@@ -403,13 +403,13 @@ export function applyTwoHandShowcaseStance(
     weaponStyle === 'trident_abyss' ||
     weaponStyle === 'staff_lotus'
   ) {
-    // Heroic diagonal polearm / lotus staff brace across chest: right hand low, left hand high on shaft
-    q.a1 = -0.84;
-    q.ay1 = -0.18;
-    q.az1 = -0.66;
-    q.wr = 1.06;
-    q.swy = 0.12;
-    q.swz = 0.66;
+    // Clean forward-right diagonal polearm / lotus staff brace clear of face & head
+    q.a1 = -0.96;
+    q.ay1 = -0.06;
+    q.az1 = -0.24;
+    q.wr = 1.02;
+    q.swy = 0.04;
+    q.swz = 0.1;
     solveDiscipleLeftHandOnWeapon(q, shoulderX, 0, 0.24, 0);
   } else if (
     weaponStyle === 'axe_titan' ||
@@ -419,13 +419,13 @@ export function applyTwoHandShowcaseStance(
     weaponStyle === 'hammer_jade_chisel' ||
     animGroup === 'hammer'
   ) {
-    // Heavy frontline two-handed battle-axe / warhammer brace
-    q.a1 = -0.88;
-    q.ay1 = -0.18;
-    q.az1 = -0.68;
-    q.wr = 1.1;
-    q.swy = 0.12;
-    q.swz = 0.64;
+    // Heavy frontline two-handed battle-axe / warhammer brace clear of head & neck
+    q.a1 = -0.92;
+    q.ay1 = -0.08;
+    q.az1 = -0.26;
+    q.wr = 0.98;
+    q.swy = 0.04;
+    q.swz = 0.12;
     const gripY = weaponStyle === 'axe_titan' ? 0.22 : 0.17;
     solveDiscipleLeftHandOnWeapon(q, shoulderX, 0, gripY, 0);
   } else {

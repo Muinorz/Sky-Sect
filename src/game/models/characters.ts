@@ -105,7 +105,20 @@ export interface LineageOutfitTheme {
   trim: number;
   gem: number;
   emissive: number;
-  capeStyle: 'scarf' | 'swallowtail' | 'mantle' | 'sorcerer' | 'shawl' | 'tactician' | 'artisan';
+  capeStyle:
+    | 'scarf'
+    | 'swallowtail'
+    | 'mantle'
+    | 'sorcerer'
+    | 'shawl'
+    | 'tactician'
+    | 'artisan'
+    | 'colossus'
+    | 'lancer'
+    | 'gunner'
+    | 'daoist'
+    | 'brawler'
+    | 'shadow';
 }
 
 export const LINEAGE_OUTFIT_THEMES: Record<number, LineageOutfitTheme> = {
@@ -187,7 +200,7 @@ export const LINEAGE_OUTFIT_THEMES: Record<number, LineageOutfitTheme> = {
     trim: 0xffa838,
     gem: 0xff7838,
     emissive: 0x361006,
-    capeStyle: 'mantle',
+    capeStyle: 'colossus',
   },
   7: {
     primary: 0x1a6c9e, // Azure Sky Lancer
@@ -197,7 +210,7 @@ export const LINEAGE_OUTFIT_THEMES: Record<number, LineageOutfitTheme> = {
     trim: 0x8ae6ff,
     gem: 0x38c8ff,
     emissive: 0x0a2844,
-    capeStyle: 'swallowtail',
+    capeStyle: 'lancer',
   },
   8: {
     primary: 0x9e5e18, // Brass Siege Marksman
@@ -207,7 +220,7 @@ export const LINEAGE_OUTFIT_THEMES: Record<number, LineageOutfitTheme> = {
     trim: 0xffc448,
     gem: 0xffb444,
     emissive: 0x2c1a06,
-    capeStyle: 'tactician',
+    capeStyle: 'gunner',
   },
   9: {
     primary: 0x5c2e9c, // Violet Taoist Mystic
@@ -217,7 +230,7 @@ export const LINEAGE_OUTFIT_THEMES: Record<number, LineageOutfitTheme> = {
     trim: 0xe0b4ff,
     gem: 0xb682ff,
     emissive: 0x241046,
-    capeStyle: 'sorcerer',
+    capeStyle: 'daoist',
   },
   10: {
     primary: 0xc44c1c, // Crimson-Amber Qi Brawler
@@ -227,7 +240,7 @@ export const LINEAGE_OUTFIT_THEMES: Record<number, LineageOutfitTheme> = {
     trim: 0xffbe54,
     gem: 0xffa040,
     emissive: 0x361408,
-    capeStyle: 'scarf',
+    capeStyle: 'brawler',
   },
   11: {
     primary: 0x261c38, // Midnight Shadow Assassin
@@ -237,7 +250,7 @@ export const LINEAGE_OUTFIT_THEMES: Record<number, LineageOutfitTheme> = {
     trim: 0xd888ff,
     gem: 0xc864ff,
     emissive: 0x220a34,
-    capeStyle: 'swallowtail',
+    capeStyle: 'shadow',
   },
 };
 
@@ -404,6 +417,196 @@ function buildLineageBackMount(
       mkMesh(gOcta(0.024, 0), 0x6ceeff, -0.02 + Math.cos(ang) * 0.19, 0.08 + Math.sin(ang) * 0.19, -0.08, pv, 0x20a8e0, { tex: 'none' });
     }
     mkMesh(gOcta(0.04, 0), 0xffcf48, 0, 0.895, f ? 0.156 : 0.186, bd, 0xaa7700, { tex: 'none', roughness: 0.18 });
+    bd.userData.cp = pv;
+    return pv;
+  }
+
+  if (capeStyle === 'colossus') {
+    // สายดาบยักษ์ (ln=6): Forged heavy war-cape + riveted shoulder yoke + massive diagonal greatsword back-sheath
+    const col = mkMesh(gCyl(0.24, 0.36, 0.08, 6), lin, 0, 0.905, -0.015, bd, 0, METAL_STEEL);
+    col.rotation.y = Math.PI / 6;
+    col.scale.z = 0.72;
+    const colTrim = mkMesh(gCyl(0.35, 0.37, 0.028, 6), tr, 0, 0.872, -0.015, bd, te, METAL_GOLD);
+    colTrim.rotation.y = Math.PI / 6;
+    colTrim.scale.z = 0.72;
+    // Split ragged heavy war-cape behind armored torso
+    mkMesh(gTaperedBox(f ? 0.42 : 0.5, 0.032, f ? 0.48 : 0.58, 0.026, 0.44), o, 0, -0.22, 0.01, pv, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(f ? 0.46 : 0.56, 0.038, f ? 0.48 : 0.58, 0.036, 0.04), tr, 0, -0.44, 0.01, pv, te, METAL_GOLD);
+    // Riveted spine armor plate & twin forge ember cores
+    mkMesh(gTaperedBox(0.18, 0.042, 0.22, 0.036, 0.26), lin, 0, -0.14, -0.028, pv, 0, METAL_STEEL);
+    for (const s of [-1, 1]) {
+      const spike = mkMesh(gCone(0.036, 0.11, 4), tr, s * 0.2, 0.92, -0.08, bd, te, METAL_GOLD);
+      spike.rotation.z = -s * 0.62;
+      spike.rotation.x = -0.3;
+    }
+    // Massive diagonal iron-gold greatsword harness/sheath
+    const sheath = grp(pv, -0.02, -0.12, -0.068);
+    sheath.rotation.z = -0.58;
+    mkMesh(gTaperedBox(0.115, 0.036, 0.145, 0.04, 0.74), lin, 0, 0, 0, sheath, 0, METAL_STEEL);
+    mkMesh(gTaperedBox(0.032, 0.044, 0.042, 0.046, 0.72), theme.gem, 0, 0, -0.008, sheath, dimColor(theme.gem), { tex: 'none', roughness: 0.18 });
+    mkMesh(gTaperedBox(0.24, 0.056, 0.22, 0.048, 0.062), tr, 0, 0.36, 0, sheath, te, METAL_GOLD);
+    mkMesh(gCyl(0.026, 0.028, 0.18, 6), theme.sash, 0, 0.46, 0, sheath, 0, CLOTH_OPTS);
+    mkMesh(gOcta(0.04, 0), theme.gem, 0, 0.56, 0, sheath, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
+    // Front iron-gold clasp
+    mkMesh(gOcta(0.048, 0), theme.gem, 0, 0.895, f ? 0.172 : 0.204, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.18 });
+    bd.userData.cp = pv;
+    return pv;
+  }
+
+  if (capeStyle === 'lancer') {
+    // สายทวน (ln=7): Regal cavalry cloak + tall upright Sky War-Banner (`ธงทัพ`) + silver guard collar
+    const col = mkMesh(gCyl(0.195, 0.285, 0.056, 6), lin, 0, 0.908, -0.012, bd, 0, METAL_STEEL);
+    col.rotation.y = Math.PI / 6;
+    col.scale.z = 0.72;
+    const colTrim = mkMesh(gCyl(0.282, 0.295, 0.022, 6), tr, 0, 0.882, -0.012, bd, te, METAL_STEEL);
+    colTrim.rotation.y = Math.PI / 6;
+    colTrim.scale.z = 0.72;
+    // Sleek layered lance-cavalry cape panels
+    const wTop = f ? 0.3 : 0.38;
+    mkMesh(gTaperedBox(wTop, 0.022, wTop + 0.14, 0.02, 0.56), o, 0, -0.28, 0.012, pv, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(wTop * 0.58, 0.016, (wTop + 0.12) * 0.62, 0.016, 0.52), lin, 0, -0.27, -0.002, pv, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(wTop + 0.16, 0.026, wTop + 0.18, 0.026, 0.032), tr, 0, -0.56, 0.012, pv, te, METAL_STEEL);
+    // Upright Sky-Lancer War Pennant Banner behind right shoulder
+    const pole = grp(pv, 0.14, -0.08, -0.058);
+    pole.rotation.z = -0.08;
+    mkMesh(gCyl(0.012, 0.014, 0.82, 6), tr, 0, 0.34, 0, pole, te, METAL_STEEL);
+    mkMesh(gCone(0.03, 0.11, 4), theme.gem, 0, 0.78, 0, pole, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
+    const flag = mkMesh(gTaperedBox(0.22, 0.014, 0.14, 0.012, 0.42), o, -0.11, 0.48, 0, pole, 0, CLOTH_OPTS);
+    flag.rotation.z = 0.04;
+    mkMesh(gTaperedBox(0.18, 0.018, 0.18, 0.016, 0.028), tr, -0.1, 0.69, 0, pole, te, METAL_GOLD);
+    mkMesh(gOcta(0.034, 0), theme.gem, -0.11, 0.5, -0.012, pole, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
+    mkMesh(gCone(0.046, 0.13, 4), tr, -0.11, 0.22, 0, pole, te, METAL_GOLD).rotation.x = Math.PI;
+    // Front spear-crest brooch
+    mkMesh(gOcta(0.04, 0), theme.gem, 0, 0.896, f ? 0.162 : 0.192, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
+    bd.userData.cp = pv;
+    return pv;
+  }
+
+  if (capeStyle === 'gunner') {
+    // สายปืนกล (ln=8): Short tactical ranger half-cape + twin brass ammo drums & steam exhaust vents
+    const col = mkMesh(gCyl(0.2, 0.295, 0.052, 6), lin, 0, 0.902, -0.012, bd, 0, CLOTH_OPTS);
+    col.rotation.y = Math.PI / 6;
+    col.scale.z = 0.72;
+    // Crisp asymmetrical short half-cape
+    const halfCape = mkMesh(gTaperedBox(f ? 0.24 : 0.28, 0.02, f ? 0.3 : 0.36, 0.018, 0.42), o, -0.07, -0.21, 0.014, pv, 0, CLOTH_OPTS);
+    halfCape.rotation.z = -0.12;
+    mkMesh(gTaperedBox(f ? 0.31 : 0.37, 0.026, f ? 0.32 : 0.38, 0.026, 0.032), tr, -0.095, -0.42, 0.014, pv, te, METAL_GOLD).rotation.z = -0.12;
+    // Mechanical ammo pack housing
+    mkMesh(gTaperedBox(0.26, 0.11, 0.24, 0.1, 0.24), lin, 0.02, -0.12, -0.068, pv, 0, METAL_STEEL);
+    mkMesh(gTaperedBox(0.27, 0.12, 0.25, 0.11, 0.032), tr, 0.02, -0.01, -0.068, pv, te, METAL_GOLD);
+    // Twin brass rotary ammo drums flanking the pack
+    for (const s of [-1, 1]) {
+      const drum = mkMesh(gCyl(0.062, 0.062, 0.088, 8), tr, 0.02 + s * 0.145, -0.13, -0.072, pv, te, METAL_GOLD);
+      drum.rotation.z = Math.PI / 2;
+      mkMesh(gCyl(0.03, 0.03, 0.104, 6), theme.gem, 0.02 + s * 0.145, -0.13, -0.072, pv, dimColor(theme.gem), { tex: 'none', roughness: 0.16 }).rotation.z = Math.PI / 2;
+      // Short copper vent pipe rising neatly above pack
+      const vent = mkMesh(gCyl(0.018, 0.022, 0.15, 6), tr, 0.02 + s * 0.08, 0.07, -0.085, pv, te, METAL_GOLD);
+      vent.rotation.x = -0.22;
+    }
+    mkMesh(gOcta(0.038, 0), theme.gem, 0, 0.896, f ? 0.16 : 0.19, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.18 });
+    bd.userData.cp = pv;
+    return pv;
+  }
+
+  if (capeStyle === 'daoist') {
+    // สายนักพรต (ln=9): Flowing ceremonial stole + floating Yin-Yang Talisman Wheel (`วงแหวนยันต์`) + hanging talismans
+    const wTop = f ? 0.34 : 0.42;
+    const col = mkMesh(gCyl(0.22, 0.32, 0.068, 6), lin, 0, 0.908, -0.018, bd, 0, CLOTH_OPTS);
+    col.rotation.y = Math.PI / 6;
+    col.scale.z = 0.72;
+    const colRim = mkMesh(gCyl(0.312, 0.33, 0.022, 6), tr, 0, 0.878, -0.018, bd, te, METAL_GOLD);
+    colRim.rotation.y = Math.PI / 6;
+    colRim.scale.z = 0.72;
+    // Layered ceremonial outer stole
+    mkMesh(gTaperedBox(wTop, 0.024, wTop + 0.16, 0.022, 0.56), o, 0, -0.28, 0.01, pv, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(wTop * 0.56, 0.028, (wTop + 0.14) * 0.62, 0.026, 0.58), theme.inner, 0, -0.29, 0.002, pv, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(wTop + 0.18, 0.032, wTop + 0.2, 0.032, 0.032), tr, 0, -0.56, 0.01, pv, te, METAL_GOLD);
+    // Floating sacred Yin-Yang talisman wheel behind upper back
+    const wheel = grp(pv, 0, 0.14, -0.088);
+    mkMesh(gTorus(0.225, 0.016, 4, 8), tr, 0, 0, 0, wheel, te, METAL_GOLD);
+    mkMesh(gTorus(0.165, 0.01, 4, 8), theme.gem, 0, 0, 0, wheel, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
+    // Yin-Yang dual core halves
+    mkMesh(gCyl(0.068, 0.068, 0.018, 8), theme.inner, 0, 0.028, 0, wheel, 0, CLOTH_OPTS).rotation.x = Math.PI / 2;
+    mkMesh(gCyl(0.068, 0.068, 0.018, 8), lin, 0, -0.028, -0.004, wheel, 0, CLOTH_OPTS).rotation.x = Math.PI / 2;
+    // 4 crisp golden paper talisman strips hovering at cardinal diagonals
+    for (let k = 0; k < 4; k++) {
+      const ang = (k * Math.PI) / 2 + Math.PI / 4;
+      const tal = mkMesh(
+        gTaperedBox(0.044, 0.01, 0.044, 0.01, 0.135),
+        0xffe88c,
+        Math.cos(ang) * 0.265,
+        Math.sin(ang) * 0.265,
+        -0.01,
+        wheel,
+        0x6a4400,
+        CLOTH_OPTS
+      );
+      tal.rotation.z = ang - Math.PI / 2;
+      mkMesh(gTaperedBox(0.018, 0.014, 0.018, 0.014, 0.07), theme.gem, Math.cos(ang) * 0.265, Math.sin(ang) * 0.265, -0.016, wheel, dimColor(theme.gem), { tex: 'none' }).rotation.z = ang - Math.PI / 2;
+    }
+    mkMesh(gOcta(0.04, 0), theme.gem, 0, 0.896, f ? 0.162 : 0.192, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
+    bd.userData.cp = pv;
+    return pv;
+  }
+
+  if (capeStyle === 'brawler') {
+    // สายหมัดปราณ (ln=10): Oversized Qi Prayer-Bead Ring (`ลูกประคำปราณ`) + twin blazing martial wind-sashes
+    const neckWrap = mkMesh(gCyl(0.18, 0.245, 0.048, 6), lin, 0, 0.908, -0.008, bd, 0, CLOTH_OPTS);
+    neckWrap.rotation.y = Math.PI / 6;
+    neckWrap.scale.z = 0.72;
+    // Giant martial prayer beads arcing cleanly across chest & shoulders
+    for (let k = 0; k < 10; k++) {
+      const ang = (k / 10) * Math.PI * 2;
+      const bx = Math.cos(ang) * 0.22;
+      const by = 0.825 + Math.sin(ang) * 0.115;
+      const bz = -0.01 + Math.sin(ang) * -0.14;
+      const beadCol = k % 2 === 0 ? tr : theme.gem;
+      mkMesh(gOcta(0.036, 0), beadCol, bx, by, bz, bd, dimColor(beadCol), k % 2 === 0 ? METAL_GOLD : { tex: 'none', roughness: 0.2 });
+    }
+    // Dynamic twin crimson/accent wind-sashes trailing from back collar
+    for (const s of [-1, 1]) {
+      const sashRib = mkMesh(gTaperedBox(0.088, 0.02, 0.13, 0.016, 0.48), o, s * 0.095, -0.22, -0.01, pv, 0, CLOTH_OPTS);
+      sashRib.rotation.z = s * 0.26;
+      sashRib.rotation.x = 0.16;
+      const ribEnd = mkMesh(gCone(0.056, 0.15, 4), tr, s * 0.165, -0.5, 0.032, pv, te, METAL_GOLD);
+      ribEnd.rotation.x = Math.PI + 0.16;
+      ribEnd.rotation.z = s * 0.26;
+    }
+    // Floating Qi core emblem between twin sashes
+    mkMesh(gOcta(0.056, 0), theme.gem, 0, -0.1, -0.068, pv, dimColor(theme.gem), { tex: 'none', roughness: 0.14 });
+    bd.userData.cp = pv;
+    return pv;
+  }
+
+  if (capeStyle === 'shadow') {
+    // สายเงา (ln=11): Billowing stealth ninja scarf + criss-crossed twin shadow dagger sheaths + crescent moon halo
+    const scarfCol = mkMesh(gCyl(0.205, 0.265, 0.082, 6), lin, 0, 0.926, -0.01, bd, 0, CLOTH_OPTS);
+    scarfCol.rotation.y = Math.PI / 6;
+    scarfCol.scale.z = 0.78;
+    const scarfTrim = mkMesh(gCyl(0.258, 0.272, 0.022, 6), tr, 0, 0.892, -0.01, bd, te, { tex: 'none', roughness: 0.3 });
+    scarfTrim.rotation.y = Math.PI / 6;
+    scarfTrim.scale.z = 0.78;
+    // Split twin sharp ninja scarf tails sweeping backwards asymmetrically
+    const tailL = mkMesh(gTaperedBox(0.115, 0.018, 0.155, 0.014, 0.62), lin, -0.085, -0.28, -0.025, pv, 0, CLOTH_OPTS);
+    tailL.rotation.z = -0.22;
+    tailL.rotation.x = 0.22;
+    const tailR = mkMesh(gTaperedBox(0.088, 0.016, 0.125, 0.012, 0.44), o, 0.1, -0.2, -0.015, pv, 0, CLOTH_OPTS);
+    tailR.rotation.z = 0.28;
+    tailR.rotation.x = 0.14;
+    mkMesh(gTaperedBox(0.14, 0.02, 0.155, 0.016, 0.03), tr, -0.155, -0.58, 0.045, pv, te, { tex: 'none', roughness: 0.24 }).rotation.z = -0.22;
+    // Criss-crossed Twin Dark Dagger Sheaths on lower back (`มีดคู่ไขว้`)
+    for (const s of [-1, 1]) {
+      const dg = grp(pv, s * 0.02, -0.24, -0.046);
+      dg.rotation.z = s * 0.92;
+      mkMesh(gTaperedBox(0.04, 0.02, 0.046, 0.022, 0.42), 0x161220, 0, 0, 0, dg, 0, METAL_STEEL);
+      mkMesh(gTaperedBox(0.082, 0.026, 0.072, 0.024, 0.032), tr, 0, 0.21, 0, dg, te, METAL_STEEL);
+      mkMesh(gCyl(0.015, 0.016, 0.11, 5), theme.sash, 0, 0.275, 0, dg, 0, CLOTH_OPTS);
+      mkMesh(gOcta(0.022, 0), theme.gem, 0, 0.34, 0, dg, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
+    }
+    // Subtle Crescent Eclipse shadow arc floating behind collar
+    const arc = mkMesh(gTorus(0.185, 0.012, 4, 8), tr, 0, 0.12, -0.075, pv, te, { tex: 'none', roughness: 0.2 });
+    arc.scale.set(1, 0.85, 0.5);
+    mkMesh(gOcta(0.03, 0), theme.gem, 0, 0.896, f ? 0.16 : 0.19, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
     bd.userData.cp = pv;
     return pv;
   }
@@ -1083,19 +1286,39 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
 
   // --- Bows / Crossbows / Bagua / Chakrams (4) ---
   bow_runic: {
-    auraPos: [0, 0.42, 0.3],
-    emit: { guard: [0, 0.36, 0.1], mid: [0, 0.36, 0.32], tip: [0, 0.36, 0.55], cast: [0, 0.36, 0.55] },
+    auraPos: [0, 0.04, 0.04],
+    emit: { guard: [0, 0, 0.04], mid: [0, 0.03, 0.14], tip: [0, 0.03, 0.36], cast: [0, 0.03, 0.36] },
     build: ({ sw }) => {
-      mkMesh(gCyl(0.024, 0.024, 0.2, 5), 0x5a3a1a, 0, 0.06, 0, sw, 0, { tex: 'none' });
-      mkMesh(gTaperedBox(0.05, 0.26, 0.055, 0.28, 0.07), 0x4e2d18, 0, 0.36, 0.1, sw, 0, { tex: 'none' });
-      const bowFrame = mkMesh(gTorus(0.36, 0.028, 4, 8, Math.PI * 1.15), 0xd99f26, 0, 0.36, 0.08, sw, 0x664400, METAL_GOLD);
-      bowFrame.rotation.z = -Math.PI * 0.575;
-      bowFrame.rotation.y = Math.PI * 0.5;
-      mkMesh(gOcta(0.036, 0), 0x60e8ff, 0, 0.42, 0.18, sw, 0x1090cc, { tex: 'none' });
-      mkMesh(gCyl(0.012, 0.012, 0.55, 4), 0xffcf55, 0, 0.36, -0.04, sw, 0xffaa00, { tex: 'none' });
-      const bolt = mkMesh(gCyl(0.014, 0.014, 0.54, 4), 0xffb830, 0, 0.36, 0.2, sw, 0xe08010, { tex: 'none' });
+      // Leather-wrapped riser grip centered cleanly inside the right palm
+      mkMesh(gCyl(0.026, 0.026, 0.22, 6), 0x5a3a1a, 0, 0, 0, sw, 0, { tex: 'none' });
+      mkMesh(gTaperedBox(0.052, 0.18, 0.06, 0.2, 0.065), 0x4e2d18, 0, 0, 0.035, sw, 0, { tex: 'none' });
+      // Recurve golden bow arc: belly forward at z=+0.04, limb tips sweeping cleanly back to (0, ±0.38, -0.18)
+      const bowR = 0.438;
+      const bowArc = 2.101;
+      const bowFrame = mkMesh(
+        gTorus(bowR, 0.026, 4, 12, bowArc),
+        0xd99f26,
+        0,
+        0,
+        -0.398,
+        sw,
+        0x664400,
+        METAL_GOLD
+      );
+      bowFrame.rotation.z = -bowArc * 0.5;
+      bowFrame.rotation.y = -Math.PI * 0.5;
+      // Decorative rune tips at both bow ends
+      for (const s of [-1, 1]) {
+        mkMesh(gOcta(0.03, 0), 0xffcf55, 0, s * 0.38, -0.18, sw, 0xaa6c10, METAL_GOLD);
+      }
+      // Front arcane crystal on the bow riser
+      mkMesh(gOcta(0.038, 0), 0x60e8ff, 0, 0.06, 0.075, sw, 0x1090cc, { tex: 'none' });
+      // Glowing taut bowstring joining top and bottom tips at z=-0.18
+      mkMesh(gCyl(0.01, 0.01, 0.76, 4), 0xffcf55, 0, 0, -0.18, sw, 0xffaa00, { tex: 'none' });
+      // Nocked golden spirit arrow pointing cleanly forward along +Z
+      const bolt = mkMesh(gCyl(0.014, 0.014, 0.48, 5), 0xffb830, 0, 0.03, 0.06, sw, 0xe08010, { tex: 'none' });
       bolt.rotation.x = Math.PI / 2;
-      mkMesh(gCone(0.04, 0.11, 4), 0xffe880, 0, 0.36, 0.49, sw, 0xffcc20, METAL_GOLD).rotation.x = Math.PI / 2;
+      mkMesh(gCone(0.04, 0.11, 4), 0xffe880, 0, 0.03, 0.34, sw, 0xffcc20, METAL_GOLD).rotation.x = Math.PI / 2;
     },
   },
   crossbow_dragon: {
@@ -1847,11 +2070,16 @@ export function dressAvatar(h: AvatarRig): void {
     : 0;
   const armEffectTier = hasCustomSkin ? Math.max(skinRar, armRar >= 0 ? armRar : 0) : armRar >= 0 ? armRar : t;
   const trimOpts = armEffectTier >= 3 ? METAL_GOLD : armEffectTier >= 1 ? METAL_STEEL : { tex: 'none' as const, roughness: 0.4, metalness: 0.3 };
-  // สายกายา (ln=1) always starts with vanguard armored chest/shoulders; others scale up with tier, skin rarity & armor rarity
-  const armPlastronLevel = ln === 1 ? Math.max(2, t, armRar, skinRar) : ln === -1 ? 0 : Math.max(t, skinRar >= 2 ? skinRar : 0, armRar >= 2 ? armRar : armRar === 1 ? 2 : 0);
+  // สายกายา (ln=1) & สายดาบยักษ์ (ln=6) always start armored; others scale with tier, skin rarity & armor rarity
+  const armPlastronLevel =
+    ln === 1 || ln === 6
+      ? Math.max(2, t, armRar, skinRar)
+      : ln === -1
+      ? 0
+      : Math.max(t, skinRar >= 2 ? skinRar : 0, armRar >= 2 ? armRar : armRar === 1 ? 2 : 0);
   const chestGemCol = hasCustomSkin ? theme.gem : armVis ? resolveGearAccentHex(armVis, theme.gem) : theme.gem;
   const bodyOpts =
-    ln === 1 && (armRar >= 1 || hasCustomSkin)
+    (ln === 1 || ln === 6) && (armRar >= 1 || hasCustomSkin || ln === 6)
       ? METAL_STEEL
       : armRar >= 3 || skinRar >= 3
       ? METAL_STEEL
@@ -1862,8 +2090,8 @@ export function dressAvatar(h: AvatarRig): void {
   dNeck.rotation.y = Math.PI / 6;
 
   // Plump chubby-cute Xianxia torso + sloped shoulder yoke + cozy tummy/hips + crisp inner robe
-  const chestScale = ln === 1 ? 1.08 : 1;
-  const chestZOff = ln === 1 ? 0.012 : 0;
+  const chestScale = ln === 1 || ln === 6 ? 1.08 : ln === 11 ? 0.96 : 1;
+  const chestZOff = ln === 1 || ln === 6 ? 0.012 : 0;
   mkMesh(
     gTaperedBox((f ? 0.44 : 0.51) * chestScale, (f ? 0.32 : 0.37) * chestScale, f ? 0.39 : 0.45, f ? 0.29 : 0.34, 0.29),
     ac,
@@ -1943,20 +2171,48 @@ export function dressAvatar(h: AvatarRig): void {
   if (ln === 3) {
     mkMesh(gTorus(0.054, 0.011, 4, 8), trimCol, 0, 0.815, f ? 0.168 : 0.196, bd, trimEm, METAL_GOLD);
     mkMesh(gOcta(0.036, 0), chestGemCol, 0, 0.815, f ? 0.176 : 0.204, bd, dimColor(chestGemCol), { tex: 'none', roughness: 0.18 });
-  } else if (armPlastronLevel >= 2 && (ln === 1 || armRar >= 2 || skinRar >= 2 || t >= 2)) {
+  } else if (ln === 8) {
+    // Gunner: diagonal leather & brass ammo bandolier across chest
+    const band = mkMesh(gTaperedBox(0.052, 0.024, 0.052, 0.024, 0.42), theme.sash, 0, 0.785, (f ? 0.168 : 0.196) + chestZOff, bd, 0, CLOTH_OPTS);
+    band.rotation.z = -0.68;
+    for (let k = -1; k <= 1; k++) {
+      const shell = mkMesh(gCyl(0.016, 0.016, 0.052, 6), trimCol, k * 0.075, 0.785 + k * 0.06, (f ? 0.186 : 0.214) + chestZOff, bd, trimEm, METAL_GOLD);
+      shell.rotation.z = -0.68;
+    }
+  } else if (ln === 9) {
+    // Daoist: sacred Yin-Yang chest emblem medallion
+    mkMesh(gTorus(0.06, 0.012, 4, 8), trimCol, 0, 0.81, f ? 0.17 : 0.198, bd, trimEm, METAL_GOLD);
+    mkMesh(gCyl(0.044, 0.044, 0.014, 8), theme.inner, 0, 0.822, f ? 0.174 : 0.202, bd, 0, CLOTH_OPTS).rotation.x = Math.PI / 2;
+    mkMesh(gCyl(0.044, 0.044, 0.014, 8), secCol, 0, 0.798, f ? 0.172 : 0.2, bd, 0, CLOTH_OPTS).rotation.x = Math.PI / 2;
+  } else if (ln === 10) {
+    // Brawler: crossed martial arts chest wraps + glowing qi core knot
+    for (const s of [-1, 1]) {
+      const strap = mkMesh(gTaperedBox(0.036, 0.018, 0.036, 0.018, 0.34), trimCol, 0, 0.79, f ? 0.168 : 0.196, bd, trimEm, CLOTH_OPTS);
+      strap.rotation.z = s * 0.72;
+    }
+    mkMesh(gOcta(0.036, 0), chestGemCol, 0, 0.795, f ? 0.182 : 0.212, bd, dimColor(chestGemCol), { tex: 'none', roughness: 0.16 });
+  } else if (ln === 11) {
+    // Shadow: sleek double stealth cross-straps + crescent shadow clasp
+    for (const s of [-1, 1]) {
+      const strap = mkMesh(gTaperedBox(0.028, 0.016, 0.028, 0.016, 0.34), secCol, 0, 0.795, f ? 0.166 : 0.194, bd, 0, CLOTH_OPTS);
+      strap.rotation.z = s * 0.78;
+    }
+    mkMesh(gTorus(0.038, 0.008, 4, 8), trimCol, 0, 0.805, f ? 0.178 : 0.208, bd, trimEm, METAL_STEEL);
+    mkMesh(gOcta(0.026, 0), chestGemCol, 0, 0.805, f ? 0.184 : 0.214, bd, dimColor(chestGemCol), { tex: 'none', roughness: 0.16 });
+  } else if (armPlastronLevel >= 2 && (ln === 1 || ln === 6 || armRar >= 2 || skinRar >= 2 || t >= 2)) {
     const pl = mkMesh(
       gTaperedBox(f ? 0.31 : 0.38, 0.028, f ? 0.21 : 0.26, 0.024, 0.17),
-      ln === 1 ? secCol : trimCol,
+      ln === 1 || ln === 6 ? secCol : trimCol,
       0,
       0.815,
       (f ? 0.168 : 0.196) + chestZOff,
       bd,
-      ln === 1 ? 0 : trimEm,
+      ln === 1 || ln === 6 ? 0 : trimEm,
       trimOpts
     );
     pl.rotation.x = -0.14;
     mkMesh(gOcta(0.044, 0), chestGemCol, 0, 0.82, (f ? 0.19 : 0.218) + chestZOff, bd, dimColor(chestGemCol), { tex: 'none', roughness: 0.2 });
-    if (armPlastronLevel >= 3 || ln === 2) {
+    if (armPlastronLevel >= 3 || ln === 2 || ln === 6 || ln === 7) {
       for (const s of [-1, 1]) {
         const fin = mkMesh(
           gTaperedBox(0.08, 0.028, 0.052, 0.022, 0.036),
@@ -2091,6 +2347,45 @@ export function dressAvatar(h: AvatarRig): void {
     apron.rotation.x = -0.07;
     mkMesh(gTaperedBox(0.062, 0.04, 0.07, 0.044, 0.09), 0x784a24, 0.198, 0.43, zBelt - 0.012, bd, 0, CLOTH_OPTS);
     mkMesh(gBox(0.04, 0.064, 0.014), trimCol, -0.185, 0.42, zBelt, bd, 0, trimOpts);
+  } else if (ln === 6) {
+    // Colossus: twin riveted waist armor plates + forge ember buckle
+    for (const s of [-1, 1]) {
+      mkMesh(gTaperedBox(0.072, 0.032, 0.082, 0.036, 0.11), secCol, s * 0.21, 0.42, zBelt - 0.01, bd, 0, METAL_STEEL);
+      mkMesh(gOcta(0.018, 0), theme.gem, s * 0.21, 0.43, zBelt + 0.022, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
+    }
+  } else if (ln === 7) {
+    // Lancer: silver hip guard medallion + flowing spear tassel
+    mkMesh(gCyl(0.032, 0.032, 0.016, 6), trimCol, -0.192, 0.43, zBelt, bd, trimEm, METAL_STEEL).rotation.x = Math.PI / 2;
+    mkMesh(gTaperedBox(0.022, 0.016, 0.038, 0.02, 0.14), theme.gem, -0.192, 0.34, zBelt, bd, dimColor(theme.gem), CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.054, 0.028, 0.064, 0.03, 0.09), secCol, 0.202, 0.42, zBelt - 0.012, bd, 0, METAL_STEEL);
+  } else if (ln === 8) {
+    // Gunner: brass shell cartridges along hip + leather side holster
+    for (let k = 0; k < 3; k++) {
+      mkMesh(gCyl(0.012, 0.012, 0.06, 6), trimCol, -0.165 - k * 0.026, 0.445, zBelt - 0.008, bd, trimEm, METAL_GOLD);
+    }
+    mkMesh(gTaperedBox(0.064, 0.044, 0.056, 0.038, 0.11), theme.sash, 0.202, 0.41, zBelt - 0.014, bd, 0, CLOTH_OPTS);
+    mkMesh(gCyl(0.018, 0.018, 0.03, 6), trimCol, 0.202, 0.455, zBelt - 0.014, bd, trimEm, METAL_GOLD);
+  } else if (ln === 9) {
+    // Daoist: sacred brass bell + prayer bead tassel hanging on hip
+    mkMesh(gCone(0.03, 0.054, 6), trimCol, -0.19, 0.425, zBelt, bd, trimEm, METAL_GOLD);
+    mkMesh(gOcta(0.018, 0), theme.gem, -0.19, 0.388, zBelt, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
+    for (let k = 0; k < 3; k++) {
+      mkMesh(gOcta(0.018, 0), k === 1 ? theme.gem : trimCol, 0.198, 0.445 - k * 0.042, zBelt - 0.01, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.18 });
+    }
+  } else if (ln === 10) {
+    // Brawler: thick martial obi ribbons + brass fist emblem
+    for (const s of [-1, 1]) {
+      const knotRib = mkMesh(gTaperedBox(0.038, 0.016, 0.058, 0.016, 0.18), s < 0 ? trimCol : ac, s * 0.165, 0.37, zBelt + 0.008, bd, 0, CLOTH_OPTS);
+      knotRib.rotation.z = s * 0.28;
+    }
+    mkMesh(gOcta(0.028, 0), theme.gem, -0.188, 0.44, zBelt + 0.012, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
+  } else if (ln === 11) {
+    // Shadow: ninja kunai hip pouch + twin sharp dark sash ribbons
+    mkMesh(gTaperedBox(0.068, 0.036, 0.062, 0.032, 0.085), secCol, 0.198, 0.43, zBelt - 0.012, bd, 0, CLOTH_OPTS);
+    mkMesh(gCone(0.016, 0.06, 4), trimCol, 0.188, 0.485, zBelt - 0.012, bd, trimEm, METAL_STEEL);
+    mkMesh(gCone(0.016, 0.06, 4), trimCol, 0.214, 0.482, zBelt - 0.018, bd, trimEm, METAL_STEEL).rotation.z = -0.2;
+    const rib = mkMesh(gTaperedBox(0.022, 0.014, 0.04, 0.014, 0.16), theme.gem, -0.188, 0.36, zBelt, bd, dimColor(theme.gem), CLOTH_OPTS);
+    rib.rotation.z = -0.22;
   } else {
     mkMesh(gBox(0.038, 0.06, 0.014), trimCol, -0.18, 0.42, zBelt, bd, 0, CLOTH_OPTS);
   }
@@ -2187,20 +2482,31 @@ export function dressAvatar(h: AvatarRig): void {
       bodyOpts
     );
     const sleeveWTop = f ? 0.152 : 0.168;
-    const sleeveWBot = ln === 2 || ln === 3 ? (f ? 0.245 : 0.235) : f ? 0.186 : 0.176;
+    const sleeveWBot =
+      ln === 2 || ln === 3 || ln === 9
+        ? f
+          ? 0.245
+          : 0.235
+        : ln === 10 || ln === 11
+        ? f
+          ? 0.136
+          : 0.132
+        : f
+        ? 0.186
+        : 0.176;
     mkMesh(gTaperedBox(sleeveWTop, sleeveWTop, sleeveWBot, sleeveWBot, 0.31), ac, 0, -0.152, 0, r, ae, bodyOpts);
-    if (armRar >= 1 || skinRar >= 1 || ln === 1) {
+    if (armRar >= 1 || skinRar >= 1 || ln === 1 || ln === 6 || ln === 7 || ln === 8 || ln === 10 || ln === 11) {
       mkMesh(
         gTaperedBox(0.154, 0.154, 0.138, 0.138, 0.13),
-        ln === 4 && s < 0 ? 0xffcf48 : trimCol,
+        ln === 4 && s < 0 ? 0xffcf48 : ln === 11 ? secCol : trimCol,
         0,
         -0.235,
         0,
         r,
-        trimEm,
-        trimOpts
+        ln === 11 ? 0 : trimEm,
+        ln === 10 || ln === 11 ? CLOTH_OPTS : trimOpts
       );
-      if (skinRar >= 2 || armEffectTier >= 2) {
+      if (skinRar >= 2 || armEffectTier >= 2 || ln === 10 || ln === 6) {
         mkMesh(gOcta(0.02, 0), chestGemCol, s * 0.072, -0.232, 0.02, r, dimColor(chestGemCol), { tex: 'none' });
       }
     }
@@ -2306,11 +2612,29 @@ export function dressAvatar(h: AvatarRig): void {
   const mouth = mkMesh(gTaperedBox(0.046, 0.01, 0.032, 0.01, 0.011), 0xa44b3c, 0, 1.112, zEye - 0.005, bd, 0, SKIN_OPTS);
   mouth.rotation.x = -0.04;
 
+  // Signature profession face/head accents (visible cleanly with or without helm!)
+  if (ln === 11 && !h.master) {
+    // Shadow Assassin: sleek lower-face ninja shadow mask leaving eyes crisp & expressive
+    mkMesh(gTaperedBox(f ? 0.28 : 0.295, 0.088, f ? 0.22 : 0.235, 0.078, 0.105), secCol, 0, 1.124, zEye - 0.028, bd, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(f ? 0.286 : 0.302, 0.092, f ? 0.282 : 0.298, 0.09, 0.016), trimCol, 0, 1.168, zEye - 0.024, bd, trimEm, CLOTH_OPTS);
+  }
+  if (ln === 8 && !h.master) {
+    // Gunner: brass aviator goggles resting neatly above eyebrows on forehead
+    mkMesh(gCyl(0.232, 0.236, 0.026, 6), theme.sash, 0, 1.298, -0.008, bd, 0, CLOTH_OPTS).rotation.y = Math.PI / 6;
+    for (const s of [-1, 1]) {
+      const rim = mkMesh(gTorus(0.05, 0.012, 4, 8), trimCol, s * 0.082, 1.304, zEye + 0.048, bd, trimEm, METAL_GOLD);
+      rim.rotation.y = s * 0.14;
+      const lens = mkMesh(gCyl(0.042, 0.042, 0.014, 8), theme.gem, s * 0.082, 1.304, zEye + 0.05, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.1 });
+      lens.rotation.x = Math.PI / 2;
+      lens.rotation.z = -s * 0.14;
+    }
+  }
+
   const hairCol = h.master
     ? f
       ? 0x221814
       : 0xe4e0d8
-    : activeCharSkin?.ln === ln && activeCharSkin.hairCol != null
+    : activeCharSkin?.hairCol != null
     ? activeCharSkin.hairCol
     : f
     ? 0x4b2110
@@ -2414,6 +2738,25 @@ export function dressAvatar(h: AvatarRig): void {
           arcPin.rotation.z = -s * 0.42;
         }
       }
+      if (ln === 6) {
+        // Colossus: twin battle forehead horn tabs
+        for (const s of [-1, 1]) {
+          const horn = mkMesh(gCone(0.026, 0.095, 4), trimCol, s * 0.165, 1.335, 0.14, bd, trimEm, METAL_GOLD);
+          horn.rotation.z = -s * 0.56;
+          horn.rotation.x = 0.2;
+        }
+      } else if (ln === 7) {
+        // Lancer: crisp sky-lancer plume crest on topknot
+        const plume = mkMesh(gCone(0.046, 0.2, 4), theme.gem, 0, 1.54, -0.05, bd, dimColor(theme.gem), CLOTH_OPTS);
+        plume.rotation.x = -0.35;
+      } else if (ln === 9) {
+        // Daoist: tall sacred lotus crown on topknot
+        mkMesh(gCyl(0.082, 0.098, 0.14, 6), secCol, 0, 1.465, -0.024, bd, 0, CLOTH_OPTS);
+        mkMesh(gTorus(0.092, 0.014, 4, 6), trimCol, 0, 1.44, -0.024, bd, trimEm, METAL_GOLD).rotation.x = Math.PI / 2;
+      } else if (ln === 10) {
+        // Brawler: side-knotted martial bandana bow
+        mkMesh(gOcta(0.036, 0), ac, 0.215, 1.28, -0.01, bd, 0, CLOTH_OPTS);
+      }
       const bandTail = mkMesh(gTaperedBox(0.036, 0.014, 0.054, 0.012, 0.21), ln === 0 ? ac : secCol, -0.072, 1.168, -0.234, bd, 0, CLOTH_OPTS);
       bandTail.rotation.x = 0.2;
       bandTail.rotation.z = -0.14;
@@ -2500,8 +2843,8 @@ export function dressAvatar(h: AvatarRig): void {
   h.ring = null;
 
   if (t === 4) {
-    const ascHaloCol = activeCharSkin?.ln === ln && activeCharSkin.haloCol != null ? activeCharSkin.haloCol : 0xffee88;
-    const ascGemCol = activeCharSkin?.ln === ln ? theme.gem : 0x80f0ff;
+    const ascHaloCol = activeCharSkin?.haloCol != null ? activeCharSkin.haloCol : 0xffee88;
+    const ascGemCol = activeCharSkin ? theme.gem : 0x80f0ff;
     for (const s of [-1, 1]) {
       for (let k = 0; k < 4; k++) {
         const w = mkMesh(
@@ -2521,7 +2864,7 @@ export function dressAvatar(h: AvatarRig): void {
     }
     const halo = mkMesh(gTorus(0.28, 0.028, 4, 6), ascHaloCol, 0, 1.615, -0.1, bd, dimColor(ascHaloCol), { tex: 'none' });
     halo.rotation.x = Math.PI * 0.12;
-  } else if (skinRar >= 2 || (activeCharSkin && activeCharSkin.ln === ln && activeCharSkin.haloCol != null)) {
+  } else if (skinRar >= 2 || activeCharSkin?.haloCol != null) {
     const hCol = activeCharSkin?.haloCol ?? theme.trim;
     const halo = mkMesh(gTorus(skinRar >= 3 ? 0.26 : 0.22, 0.02, 4, 6), hCol, 0, 1.5, -0.16, bd, dimColor(hCol), { tex: 'none', roughness: 0.2 });
     halo.rotation.x = Math.PI * 0.08;

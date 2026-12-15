@@ -154,15 +154,15 @@ export const SKIN_BANNER_META: Record<
 > = {
   all: {
     id: 'all',
-    icon: '🌌',
-    label: 'ตู้รวมสวรรค์',
-    desc: 'สุ่มรวมสกินชุด + อาวุธครบทุกสาย',
+    icon: '🗡️',
+    label: 'ตู้อาวุธ 3D',
+    desc: 'สุ่มสกินอาวุธพร้อมเอฟเฟกต์สี',
   },
   char: {
     id: 'char',
-    icon: '👘',
-    label: 'ตู้สกินชุด',
-    desc: 'ออกเฉพาะสกินชุดตัวละคร (ใส่ได้ทุกสาย)',
+    icon: '🗡️',
+    label: 'ตู้อาวุธ 3D',
+    desc: 'สุ่มสกินอาวุธพร้อมเอฟเฟกต์สี',
   },
   weapon: {
     id: 'weapon',
@@ -432,7 +432,7 @@ export function rollSkinPullLuckTokens(rarity: 1 | 2 | 3, isDuplicate: boolean):
   return Math.random() < 0.45 ? 1 : 0;
 }
 
-// 48 Character Skins (4 per lineage across all 12 professions: 1 starter + 3 gacha)
+// 12 Default Character Outfits (1 distinct outfit per profession; gacha outfit skins removed)
 export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
   // 0: สายกระบี่ (Swordmaster)
   {
@@ -452,65 +452,6 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
       gem: 0xff5a5a,
       emissive: 0x33080e,
     },
-  },
-  {
-    id: 'char_0_frost',
-    ln: 0,
-    name: 'จอมกระบี่เหมันต์สวรรค์',
-    rarity: 1,
-    icon: '❄️',
-    desc: 'ชุดผ้าไหมสีครามน้ำแข็งตัดขอบผลึกหิมะ แผ่ไอปราณเยือกเย็น',
-    statRole: 'arcane',
-    theme: {
-      primary: 0x1f6e9a,
-      secondary: 0xdcf4ff,
-      inner: 0xf4fbff,
-      sash: 0x123856,
-      trim: 0x9ef0ff,
-      gem: 0x62ecff,
-      emissive: 0x0b3650,
-    },
-    hairCol: 0xdceeff,
-  },
-  {
-    id: 'char_0_abyss',
-    ln: 0,
-    name: 'มารกระบี่จันทราทมิฬ',
-    rarity: 2,
-    icon: '🌙',
-    desc: 'อาภรณ์ดำขลับขลิบม่วงอเมทิสต์ ดุจผู้พิฆาตใต้เงาจันทร์',
-    statRole: 'swift',
-    theme: {
-      primary: 0x1f192e,
-      secondary: 0x6e1f4a,
-      inner: 0xded4ec,
-      sash: 0x3c0f28,
-      trim: 0xdc7aff,
-      gem: 0xff4a8d,
-      emissive: 0x280c3a,
-    },
-    hairCol: 0x261a38,
-    haloCol: 0xc864ff,
-  },
-  {
-    id: 'char_0_celestial',
-    ln: 0,
-    name: 'เซียนกระบี่เทวราชันย์',
-    rarity: 3,
-    icon: '👑',
-    desc: 'ชุดไหมสวรรค์สีขาวมุกขลิบทองบริสุทธิ์ พร้อมวงแหวนปราณเซียนกระบี่',
-    statRole: 'assault',
-    theme: {
-      primary: 0xf4efe4,
-      secondary: 0xb82434,
-      inner: 0xffffff,
-      sash: 0x8f1a28,
-      trim: 0xffd23a,
-      gem: 0x4ae8ff,
-      emissive: 0x4a3810,
-    },
-    hairCol: 0xf0eadc,
-    haloCol: 0xffd23a,
   },
 
   // 1: สายกายา (Vanguard)
@@ -532,63 +473,6 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
       emissive: 0x0a2416,
     },
   },
-  {
-    id: 'char_1_iron',
-    ln: 1,
-    name: 'นักรบศิลาเหล็กไหล',
-    rarity: 1,
-    icon: '🪨',
-    desc: 'เกราะหนักสีเทานิลเสริมปราณฟ้าคราม ทนทานดุจขุนเขา',
-    statRole: 'bastion',
-    theme: {
-      primary: 0x3b4856,
-      secondary: 0x1e2630,
-      inner: 0xd9e0e8,
-      sash: 0x24303c,
-      trim: 0x74d4ff,
-      gem: 0x54d8ff,
-      emissive: 0x102838,
-    },
-  },
-  {
-    id: 'char_1_inferno',
-    ln: 1,
-    name: 'พยัคฆ์โลกันตร์อัคคี',
-    rarity: 2,
-    icon: '🔥',
-    desc: 'ชุดเกราะภูเขาไฟสีเพลิงแดงเข้ม ขลิบทองแดงลุกโชน',
-    statRole: 'assault',
-    theme: {
-      primary: 0x7a1e18,
-      secondary: 0x2c1412,
-      inner: 0xf4dec8,
-      sash: 0x4d180e,
-      trim: 0xff9238,
-      gem: 0xff5a22,
-      emissive: 0x461206,
-    },
-    haloCol: 0xff7030,
-  },
-  {
-    id: 'char_1_xuanwu',
-    ln: 1,
-    name: 'เกราะทองเทพเสวียนอู่',
-    rarity: 3,
-    icon: '🐉',
-    desc: 'มหาเกราะทองอร่ามแห่งผู้พิทักษ์สวรรค์ ส่องรัศมีหยกอมตะ',
-    statRole: 'bastion',
-    theme: {
-      primary: 0xc28a26,
-      secondary: 0x174438,
-      inner: 0xfff6e0,
-      sash: 0x18342a,
-      trim: 0xffe466,
-      gem: 0x4effc2,
-      emissive: 0x523608,
-    },
-    hairCol: 0xffeec8,
-    haloCol: 0xffd23a,
-  },
 
   // 2: สายธาตุ (Elementalist)
   {
@@ -608,64 +492,6 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
       gem: 0x60e8ff,
       emissive: 0x122658,
     },
-  },
-  {
-    id: 'char_2_phoenix',
-    ln: 2,
-    name: 'จอมเวทหงส์เพลิงสุริยัน',
-    rarity: 1,
-    icon: '🪭',
-    desc: 'ชุดคลุมสีส้มเพลิงหงส์แดง ปลุกปราณธาตุไฟอันร้อนแรง',
-    statRole: 'assault',
-    theme: {
-      primary: 0xb83820,
-      secondary: 0x6e1424,
-      inner: 0xfff2dc,
-      sash: 0x421014,
-      trim: 0xffca4a,
-      gem: 0xff7a30,
-      emissive: 0x461408,
-    },
-  },
-  {
-    id: 'char_2_abyss',
-    ln: 2,
-    name: 'ปราชญ์สมุทรดารา',
-    rarity: 2,
-    icon: '🌊',
-    desc: 'ชุดคลุมน้ำทะเลลึกประดับมุกคราม เปี่ยมพลังวารีและดวงดาว',
-    statRole: 'vital',
-    theme: {
-      primary: 0x0f5c78,
-      secondary: 0x142c54,
-      inner: 0xe6fbff,
-      sash: 0x0c3448,
-      trim: 0x64f4ff,
-      gem: 0x3ce8ff,
-      emissive: 0x0a384c,
-    },
-    hairCol: 0xb8f0ff,
-    haloCol: 0x48dcff,
-  },
-  {
-    id: 'char_2_astral',
-    ln: 2,
-    name: 'มหาเซียนจักรวาลนิรันดร์',
-    rarity: 3,
-    icon: '🌌',
-    desc: 'ชุดคลุมดาราจักรสีม่วงล้ำลึกขลิบทองสุกใส ลอยเด่นด้วยวงแหวนสวรรค์',
-    statRole: 'arcane',
-    theme: {
-      primary: 0x481a88,
-      secondary: 0x1a0c3c,
-      inner: 0xf8f0ff,
-      sash: 0x2e1058,
-      trim: 0xffdc64,
-      gem: 0xe480ff,
-      emissive: 0x321066,
-    },
-    hairCol: 0xf5e8ff,
-    haloCol: 0xd078ff,
   },
 
   // 3: สายโอสถ (Alchemist)
@@ -687,63 +513,6 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
       emissive: 0x0d3626,
     },
   },
-  {
-    id: 'char_3_peach',
-    ln: 3,
-    name: 'หมอเทวดาดอกท้อ',
-    rarity: 1,
-    icon: '🌸',
-    desc: 'ชุดสีชมพูกลีบท้ออ่อนตัดขาวบริสุทธิ์ อบอวลด้วยกลิ่นโอสถทิพย์',
-    statRole: 'vital',
-    theme: {
-      primary: 0xd65e94,
-      secondary: 0xfff0f6,
-      inner: 0xffffff,
-      sash: 0x942e5c,
-      trim: 0xffe082,
-      gem: 0xff9cd4,
-      emissive: 0x42142a,
-    },
-  },
-  {
-    id: 'char_3_forest',
-    ln: 3,
-    name: 'เซียนพฤกษาพันปี',
-    rarity: 2,
-    icon: '🌿',
-    desc: 'อาภรณ์มรกตเข้มลวดลายพฤกษาโบราณ ฟื้นฟูชีวิตดุจป่าอมตะ',
-    statRole: 'bastion',
-    theme: {
-      primary: 0x1a6848,
-      secondary: 0x4eb87a,
-      inner: 0xf2fff4,
-      sash: 0x2e4e24,
-      trim: 0xd6f57e,
-      gem: 0x74ffaa,
-      emissive: 0x0c3824,
-    },
-    haloCol: 0x6ef0a4,
-  },
-  {
-    id: 'char_3_immortal',
-    ln: 3,
-    name: 'เทพธิดาโอสถอมฤต',
-    rarity: 3,
-    icon: '🪷',
-    desc: 'ชุดเซียนหยกขาวประดับบัวทองสวรรค์ เปล่งรัศมีรักษาอันศักดิ์สิทธิ์',
-    statRole: 'vital',
-    theme: {
-      primary: 0xeafaf2,
-      secondary: 0xff84c0,
-      inner: 0xffffff,
-      sash: 0x2aa87c,
-      trim: 0xffd23a,
-      gem: 0x5effd8,
-      emissive: 0x2a5444,
-    },
-    hairCol: 0xf6fff9,
-    haloCol: 0xff98d4,
-  },
 
   // 4: สายค่ายกล (Tactician)
   {
@@ -763,63 +532,6 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
       gem: 0xffc844,
       emissive: 0x3a2006,
     },
-  },
-  {
-    id: 'char_4_shadow',
-    ln: 4,
-    name: 'เงาธนูรัตติกาล',
-    rarity: 1,
-    icon: '🦅',
-    desc: 'ชุดจู่โจมคล่องแคล่วสีดำเทาตัดเขียวมรกต พรางกายกลางสนามรบ',
-    statRole: 'swift',
-    theme: {
-      primary: 0x222c34,
-      secondary: 0x164a42,
-      inner: 0xdde8e6,
-      sash: 0x14181e,
-      trim: 0x5ee8b8,
-      gem: 0x48ffc4,
-      emissive: 0x0a2c24,
-    },
-  },
-  {
-    id: 'char_4_cyber',
-    ln: 4,
-    name: 'จอมค่ายกลนาโนเทค',
-    rarity: 2,
-    icon: '💠',
-    desc: 'ชุดเกราะเบาเส้นใยแสงสีกรมท่า-นีออนส้ม ดุจเทคโนโลยีโบราณล้ำยุค',
-    statRole: 'arcane',
-    theme: {
-      primary: 0x1e2c52,
-      secondary: 0xd64820,
-      inner: 0xedf6ff,
-      sash: 0x12182c,
-      trim: 0x52e8ff,
-      gem: 0xff6e38,
-      emissive: 0x102854,
-    },
-    haloCol: 0x52e8ff,
-  },
-  {
-    id: 'char_4_imperial',
-    ln: 4,
-    name: 'มหาเสนาบดีดาราแปดทิศ',
-    rarity: 3,
-    icon: '🧭',
-    desc: 'ชุดขุนพลจักรพรรดิสีแดงชาดตัดทองคำขาว ครอบครองค่ายกลสวรรค์',
-    statRole: 'balanced',
-    theme: {
-      primary: 0x8e1a28,
-      secondary: 0xf2ead6,
-      inner: 0xfffaf0,
-      sash: 0x2c1c12,
-      trim: 0xffd23a,
-      gem: 0x70f0ff,
-      emissive: 0x461212,
-    },
-    hairCol: 0xfff2d0,
-    haloCol: 0xffd23a,
   },
 
   // 5: สายช่าง (Artisan)
@@ -841,63 +553,6 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
       emissive: 0x281a06,
     },
   },
-  {
-    id: 'char_5_steam',
-    ln: 5,
-    name: 'วิศวกรไอน้ำทองแดง',
-    rarity: 1,
-    icon: '⚙️',
-    desc: 'ชุดช่างกลยุทธภัณฑ์สีทองแดงเข้มตัดน้ำเงินกลไก พร้อมเฟืองเรืองแสง',
-    statRole: 'assault',
-    theme: {
-      primary: 0x8c4424,
-      secondary: 0x2a4664,
-      inner: 0xf5e8d4,
-      sash: 0x362014,
-      trim: 0xffae42,
-      gem: 0x58e2ff,
-      emissive: 0x341608,
-    },
-  },
-  {
-    id: 'char_5_jade',
-    ln: 5,
-    name: 'ปรมาจารย์หุ่นหยกโบราณ',
-    rarity: 2,
-    icon: '🤖',
-    desc: 'ชุดช่างกลจักรพรรดิสีเขียวเทอร์ควอยซ์ตัดทองคำ ควบคุมหุ่นกลเซียน',
-    statRole: 'vital',
-    theme: {
-      primary: 0x1e665c,
-      secondary: 0x1b2e3c,
-      inner: 0xeafff8,
-      sash: 0x243c32,
-      trim: 0xffcf58,
-      gem: 0x5effb8,
-      emissive: 0x0a342c,
-    },
-    haloCol: 0x5effb8,
-  },
-  {
-    id: 'char_5_divine',
-    ln: 5,
-    name: 'เทพช่างสวรรค์สร้างภพ',
-    rarity: 3,
-    icon: '👑',
-    desc: 'อาภรณ์เทวะสีขาวมุก-ทองเหลืองนิรันดร์ ส่องแสงประดิษฐ์แห่งสรวงสวรรค์',
-    statRole: 'arcane',
-    theme: {
-      primary: 0xeee4ce,
-      secondary: 0x9c5a18,
-      inner: 0xffffff,
-      sash: 0x523214,
-      trim: 0xffd23a,
-      gem: 0x4af0ff,
-      emissive: 0x583e10,
-    },
-    hairCol: 0xffefc6,
-    haloCol: 0xffd23a,
-  },
 
   // 6: สายดาบยักษ์ (Colossus Blade)
   {
@@ -906,7 +561,7 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
     name: 'เกราะดาบยักษ์อัคคี (ดั้งเดิม)',
     rarity: 0,
     icon: '🗡️',
-    desc: 'ชุดนักรบดาบยักษ์สีส้มเพลิงตัดเหล็กกล้า (สวมใส่ได้ทุกสายอาชีพ)',
+    desc: 'ชุดนักรบดาบยักษ์สีส้มเพลิงตัดเหล็กกล้า',
     statRole: 'assault',
     theme: {
       primary: 0xb84018,
@@ -918,63 +573,6 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
       emissive: 0x361006,
     },
   },
-  {
-    id: 'char_6_obsidian',
-    ln: 6,
-    name: 'ขุนพลศิลานิล',
-    rarity: 1,
-    icon: '🗿',
-    desc: 'เกราะหนักหินดำทมิฬขลิบคริสตัลคราม แกร่งกล้าดุจกำแพงเหล็ก',
-    statRole: 'bastion',
-    theme: {
-      primary: 0x2a303c,
-      secondary: 0x161922,
-      inner: 0xdce4ee,
-      sash: 0x1f2532,
-      trim: 0x72c8ff,
-      gem: 0x58d8ff,
-      emissive: 0x101c2c,
-    },
-  },
-  {
-    id: 'char_6_inferno',
-    ln: 6,
-    name: 'จอมดาบโลกันตร์เพลิง',
-    rarity: 2,
-    icon: '🌋',
-    desc: 'เกราะภูเขาไฟแดงฉานประดับทองคำเปลว แผ่รังสีสังหารบอส',
-    statRole: 'assault',
-    theme: {
-      primary: 0x8f1a18,
-      secondary: 0x221010,
-      inner: 0xf9e5d4,
-      sash: 0x4a120c,
-      trim: 0xffb238,
-      gem: 0xff5e28,
-      emissive: 0x481006,
-    },
-    haloCol: 0xff6e28,
-  },
-  {
-    id: 'char_6_sovereign',
-    ln: 6,
-    name: 'ราชันย์ดาบยักษ์ทลายสวรรค์',
-    rarity: 3,
-    icon: '👑',
-    desc: 'ชุดมหาจอมทัพทองคำดำเปล่งรัศมีพิพากษา สะบั้นฟ้าสะท้านปฐพี',
-    statRole: 'assault',
-    theme: {
-      primary: 0x241d2a,
-      secondary: 0xb8781e,
-      inner: 0xfff5e4,
-      sash: 0x641820,
-      trim: 0xffdc54,
-      gem: 0xff5a4a,
-      emissive: 0x4a2a0a,
-    },
-    hairCol: 0xf8ead0,
-    haloCol: 0xffc63a,
-  },
 
   // 7: สายทวน (Spear Vanguard)
   {
@@ -983,7 +581,7 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
     name: 'เกราะทวนนภากาศ (ดั้งเดิม)',
     rarity: 0,
     icon: '🔱',
-    desc: 'ชุดขุนพลทวนสีฟ้าครามตัดเงินวาววับ (สวมใส่ได้ทุกสายอาชีพ)',
+    desc: 'ชุดขุนพลทวนสีฟ้าครามตัดเงินวาววับ',
     statRole: 'balanced',
     theme: {
       primary: 0x1a6c9e,
@@ -995,63 +593,6 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
       emissive: 0x0a2844,
     },
   },
-  {
-    id: 'char_7_gale',
-    ln: 7,
-    name: 'แม่ทัพทวนวายุมรกต',
-    rarity: 1,
-    icon: '🍃',
-    desc: 'เกราะเบาสีเขียวมรกต-เงิน เคลื่อนที่ทะลวงแนวรบดั่งพายุ',
-    statRole: 'swift',
-    theme: {
-      primary: 0x1e7868,
-      secondary: 0x16323c,
-      inner: 0xeefff8,
-      sash: 0x16443a,
-      trim: 0x8effd4,
-      gem: 0x4ef0a8,
-      emissive: 0x0a382c,
-    },
-  },
-  {
-    id: 'char_7_crimson',
-    ln: 7,
-    name: 'จอมทวนมังกรโลหิต',
-    rarity: 2,
-    icon: '🐉',
-    desc: 'ชุดศึกสีแดงชาดตัดนิลขลิบทองของขุนพลไร้พ่ายแห่งแดนเหนือ',
-    statRole: 'assault',
-    theme: {
-      primary: 0x9c1e2e,
-      secondary: 0x1d1c28,
-      inner: 0xfcf2e8,
-      sash: 0x481018,
-      trim: 0xffcf54,
-      gem: 0xff4c58,
-      emissive: 0x3c0a12,
-    },
-    haloCol: 0xff5a5a,
-  },
-  {
-    id: 'char_7_celestial',
-    ln: 7,
-    name: 'เทพสงครามทวนนภาอมตะ',
-    rarity: 3,
-    icon: '⚡',
-    desc: 'มหาเกราะขาวทองแห่งจอมทัพสวรรค์ ส่องประกายสายฟ้าสีครามเจิดจ้า',
-    statRole: 'balanced',
-    theme: {
-      primary: 0xedf4ff,
-      secondary: 0x1b4e8c,
-      inner: 0xffffff,
-      sash: 0x143866,
-      trim: 0xffd23a,
-      gem: 0x4ae8ff,
-      emissive: 0x1c4878,
-    },
-    hairCol: 0xe6f4ff,
-    haloCol: 0x58dcff,
-  },
 
   // 8: สายปืนกล (Gunner)
   {
@@ -1060,7 +601,7 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
     name: 'อาภรณ์พลปืนกล (ดั้งเดิม)',
     rarity: 0,
     icon: '🔫',
-    desc: 'ชุดคลุมพลแม่นปืนสีทองเหลืองตัดดำนิล (สวมใส่ได้ทุกสายอาชีพ)',
+    desc: 'ชุดคลุมพลแม่นปืนสีทองเหลืองตัดดำนิล',
     statRole: 'swift',
     theme: {
       primary: 0x9e5e18,
@@ -1072,64 +613,6 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
       emissive: 0x2c1a06,
     },
   },
-  {
-    id: 'char_8_ranger',
-    ln: 8,
-    name: 'พลปืนกลรุ่งอรุณ',
-    rarity: 1,
-    icon: '🎯',
-    desc: 'ชุดลายพรางฟ้า-ทองเหลืองคล่องตัว ออกแบบมาเพื่อยิงรัวต่อเนื่อง',
-    statRole: 'swift',
-    theme: {
-      primary: 0x264c6c,
-      secondary: 0x5a3e20,
-      inner: 0xf2f6fa,
-      sash: 0x1c2c3c,
-      trim: 0xffce54,
-      gem: 0x5ae8ff,
-      emissive: 0x12283c,
-    },
-  },
-  {
-    id: 'char_8_volt',
-    ln: 8,
-    name: 'มือปืนปราณสายฟ้า',
-    rarity: 2,
-    icon: '💠',
-    desc: 'ชุดเกราะกลไกสีน้ำเงินเข้มประดับวงจรปราณนีออนฟ้าสว่าง',
-    statRole: 'arcane',
-    theme: {
-      primary: 0x182648,
-      secondary: 0x10182a,
-      inner: 0xe8f8ff,
-      sash: 0x1a3868,
-      trim: 0x4ef0ff,
-      gem: 0x38e2ff,
-      emissive: 0x0c345a,
-    },
-    hairCol: 0xc8f4ff,
-    haloCol: 0x48e8ff,
-  },
-  {
-    id: 'char_8_starforge',
-    ln: 8,
-    name: 'เทพศาสตราปืนกลดาราจักร',
-    rarity: 3,
-    icon: '🌟',
-    desc: 'ชุดจอมยุทธจักรกลทองคำขาวเปล่งแสงดาราสวรรค์ รัวกระสุนทลายฟ้า',
-    statRole: 'assault',
-    theme: {
-      primary: 0xf4eee0,
-      secondary: 0x9c4818,
-      inner: 0xffffff,
-      sash: 0x2a1c14,
-      trim: 0xffd23a,
-      gem: 0x52f2ff,
-      emissive: 0x4c3410,
-    },
-    hairCol: 0xfff4d6,
-    haloCol: 0xffd23a,
-  },
 
   // 9: สายนักพรต (Daoist Priest)
   {
@@ -1138,7 +621,7 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
     name: 'อาภรณ์นักพรตบัวม่วง (ดั้งเดิม)',
     rarity: 0,
     icon: '🪷',
-    desc: 'ชุดนักพรตเต๋าประดับยันต์สีม่วงครามตัดทอง (สวมใส่ได้ทุกสายอาชีพ)',
+    desc: 'ชุดนักพรตเต๋าประดับยันต์สีม่วงครามตัดทอง',
     statRole: 'vital',
     theme: {
       primary: 0x5c2e9c,
@@ -1150,64 +633,6 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
       emissive: 0x241046,
     },
   },
-  {
-    id: 'char_9_cloud',
-    ln: 9,
-    name: 'นักพรตเมฆาขาวบริสุทธิ์',
-    rarity: 1,
-    icon: '☁️',
-    desc: 'อาภรณ์ผ้าไหมสีขาวสะอาดตาตัดฟ้าอ่อน สงบเยือกเย็นดั่งปุยเมฆ',
-    statRole: 'vital',
-    theme: {
-      primary: 0xdce8f4,
-      secondary: 0x2a547c,
-      inner: 0xffffff,
-      sash: 0x386694,
-      trim: 0xa4dcff,
-      gem: 0x70e8ff,
-      emissive: 0x1c344a,
-    },
-    hairCol: 0xf2f6fa,
-  },
-  {
-    id: 'char_9_yin',
-    ln: 9,
-    name: 'ปรมาจารย์ไท่จี๋หยินหยาง',
-    rarity: 2,
-    icon: '☯️',
-    desc: 'ชุดคลุมหยินหยางขาวดำขลิบม่วงทมิฬ ผสานสมดุลแห่งฟ้าดิน',
-    statRole: 'arcane',
-    theme: {
-      primary: 0x1c1c28,
-      secondary: 0xf2f0eb,
-      inner: 0xffffff,
-      sash: 0x482278,
-      trim: 0xd8a8ff,
-      gem: 0xc878ff,
-      emissive: 0x261442,
-    },
-    haloCol: 0xc878ff,
-  },
-  {
-    id: 'char_9_celestial',
-    ln: 9,
-    name: 'มหาปุโรหิตเซียนเก้าสวรรค์',
-    rarity: 3,
-    icon: '🪷',
-    desc: 'ชุดคลุมพิธีศักดิ์สิทธิ์สีม่วงครามขลิบทองคำ ประทับตราเซียนเก้าชั้นฟ้า',
-    statRole: 'vital',
-    theme: {
-      primary: 0x4c1d88,
-      secondary: 0xf6eee0,
-      inner: 0xffffff,
-      sash: 0x7228a8,
-      trim: 0xffd23a,
-      gem: 0x80f4ff,
-      emissive: 0x361466,
-    },
-    hairCol: 0xf6f0ff,
-    haloCol: 0xffd23a,
-  },
 
   // 10: สายหมัดปราณ (Qi Brawler)
   {
@@ -1216,7 +641,7 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
     name: 'ชุดหมัดปราณพยัคฆ์ (ดั้งเดิม)',
     rarity: 0,
     icon: '🦾',
-    desc: 'ชุดจอมยุทธหมัดสั้นสีแดงทองทะมัดทะแมง (สวมใส่ได้ทุกสายอาชีพ)',
+    desc: 'ชุดจอมยุทธหมัดสั้นสีแดงทองทะมัดทะแมง',
     statRole: 'assault',
     theme: {
       primary: 0xc44c1c,
@@ -1228,63 +653,6 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
       emissive: 0x361408,
     },
   },
-  {
-    id: 'char_10_jade',
-    ln: 10,
-    name: 'จอมหมัดหยกภูผา',
-    rarity: 1,
-    icon: '💚',
-    desc: 'ชุดฝึกยุทธสีเขียวมรกต-น้ำตาลเข้ม เสริมกายาแกร่งดุจศิลาหยก',
-    statRole: 'bastion',
-    theme: {
-      primary: 0x1e6c4a,
-      secondary: 0x2c241c,
-      inner: 0xf2f7ef,
-      sash: 0x14442e,
-      trim: 0x7effb2,
-      gem: 0x52f29c,
-      emissive: 0x0a3420,
-    },
-  },
-  {
-    id: 'char_10_thunder',
-    ln: 10,
-    name: 'ราชสีห์หมัดอัสนี',
-    rarity: 2,
-    icon: '⚡',
-    desc: 'ชุดจอมยุทธสีคราม-ทองอร่าม ปลดปล่อยเพลงหมัดเร็วปานสายฟ้าฟาด',
-    statRole: 'swift',
-    theme: {
-      primary: 0x1a387c,
-      secondary: 0xc88418,
-      inner: 0xf4f8ff,
-      sash: 0x122248,
-      trim: 0xffde4c,
-      gem: 0x60ecff,
-      emissive: 0x142a5a,
-    },
-    haloCol: 0x60ecff,
-  },
-  {
-    id: 'char_10_asura',
-    ln: 10,
-    name: 'เทพยุทธหมัดสุริยันอมตะ',
-    rarity: 3,
-    icon: '🔥',
-    desc: 'อาภรณ์อสูรเทพทองคำแดง ลุกโชนด้วยปราณสุริยันดูดกลืนพลังศัตรู',
-    statRole: 'assault',
-    theme: {
-      primary: 0xb81c22,
-      secondary: 0xd49624,
-      inner: 0xfff8ec,
-      sash: 0x481010,
-      trim: 0xffe262,
-      gem: 0xff802e,
-      emissive: 0x541808,
-    },
-    hairCol: 0xffecc8,
-    haloCol: 0xff8832,
-  },
 
   // 11: สายเงา (Shadow Assassin)
   {
@@ -1293,7 +661,7 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
     name: 'อาภรณ์เงาจันทรา (ดั้งเดิม)',
     rarity: 0,
     icon: '🌙',
-    desc: 'ชุดนักฆ่าเร้นเงาสีดำม่วงลึกลับขลิบเงิน (สวมใส่ได้ทุกสายอาชีพ)',
+    desc: 'ชุดนักฆ่าเร้นเงาสีดำม่วงลึกลับขลิบเงิน',
     statRole: 'swift',
     theme: {
       primary: 0x261c38,
@@ -1304,63 +672,6 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
       gem: 0xc864ff,
       emissive: 0x220a34,
     },
-  },
-  {
-    id: 'char_11_mist',
-    ln: 11,
-    name: 'มือสังหารหมอกมรกต',
-    rarity: 1,
-    icon: '🌫️',
-    desc: 'ชุดเร้นกายสีดำ-เขียวมรกต กลมกลืนกับหมอกราตรีกลางหุบเขา',
-    statRole: 'swift',
-    theme: {
-      primary: 0x1a282c,
-      secondary: 0x124c40,
-      inner: 0xdcf0ec,
-      sash: 0x101c1e,
-      trim: 0x54f0a8,
-      gem: 0x44ffa0,
-      emissive: 0x082c22,
-    },
-  },
-  {
-    id: 'char_11_blood',
-    ln: 11,
-    name: 'เงาโลหิตจันทราแดง',
-    rarity: 2,
-    icon: '🩸',
-    desc: 'ชุดนักฆ่าดำสนิทขลิบแดงโลหิต ประหารเป้าหมายในพริบตาเดียว',
-    statRole: 'assault',
-    theme: {
-      primary: 0x1a141c,
-      secondary: 0x821426,
-      inner: 0xf2dce2,
-      sash: 0x380c14,
-      trim: 0xff4c66,
-      gem: 0xff304c,
-      emissive: 0x380810,
-    },
-    haloCol: 0xff3b58,
-  },
-  {
-    id: 'char_11_eclipse',
-    ln: 11,
-    name: 'จักรพรรดิเงาสุริยคราส',
-    rarity: 3,
-    icon: '🌑',
-    desc: 'อาภรณ์เงาทมิฬตัดทองคำสุริยคราส พร้อมวงแหวนมิติเร้นกายไร้เทียมทาน',
-    statRole: 'swift',
-    theme: {
-      primary: 0x1a1426,
-      secondary: 0xb68222,
-      inner: 0xf8f0ff,
-      sash: 0x321450,
-      trim: 0xffd23a,
-      gem: 0xd67aff,
-      emissive: 0x321652,
-    },
-    hairCol: 0xe6d4ff,
-    haloCol: 0xd074ff,
   },
 ];
 
@@ -2112,7 +1423,7 @@ export function ensureSectSkinState(st: SectState): SectSkinState {
       shards: 0,
       pity: 0,
       totalPulls: 0,
-      bannerMode: 'all',
+      bannerMode: 'weapon',
       focusLn: null,
       focusStat: 'any',
     };
@@ -2133,9 +1444,8 @@ export function ensureSectSkinState(st: SectState): SectSkinState {
   if (typeof s.pity !== 'number' || !Number.isFinite(s.pity)) s.pity = 0;
   if (typeof s.totalPulls !== 'number' || !Number.isFinite(s.totalPulls)) s.totalPulls = 0;
   if (typeof s.tickets !== 'number' || !Number.isFinite(s.tickets) || s.tickets < 0) s.tickets = 0;
-  if (s.bannerMode !== 'all' && s.bannerMode !== 'char' && s.bannerMode !== 'weapon') {
-    s.bannerMode = 'all';
-  }
+  // Skin gacha is simplified to weapon skins only; character skins drop from monsters.
+  s.bannerMode = 'weapon';
   if (
     s.focusLn !== null &&
     (typeof s.focusLn !== 'number' ||
@@ -2156,16 +1466,21 @@ export function ensureSectSkinState(st: SectState): SectSkinState {
     s.focusStat = 'any';
   }
 
+  // Prune any removed gacha/drop character skin IDs from legacy saves
+  s.unlockedCharSkins = s.unlockedCharSkins.filter((id) => Boolean(CHAR_SKIN_BY_ID[id]));
+  for (const key of Object.keys(s.skinStars)) {
+    if (key.startsWith('char_') && !CHAR_SKIN_BY_ID[key]) {
+      delete s.skinStars[key];
+    }
+  }
+
   for (let ln = 0; ln < TOTAL_LINEAGE_COUNT; ln++) {
     const defChar = getDefaultCharSkinForLineage(ln);
     if (defChar) {
       if (!s.unlockedCharSkins.includes(defChar.id)) {
         s.unlockedCharSkins.push(defChar.id);
       }
-      const eqChar = s.equippedCharSkinByLineage[ln];
-      if (!eqChar || !CHAR_SKIN_BY_ID[eqChar] || !s.unlockedCharSkins.includes(eqChar)) {
-        s.equippedCharSkinByLineage[ln] = defChar.id;
-      }
+      s.equippedCharSkinByLineage[ln] = defChar.id;
     }
 
     const defWpn = getDefaultWeaponSkinForLineage(ln);
@@ -2276,26 +1591,20 @@ export function getSkinCollectionStats(skins: SectSkinState | null | undefined):
   gachaUnlocked: number;
   gachaTotal: number;
 } {
-  const charSet = new Set(skins?.unlockedCharSkins || []);
   const wpnSet = new Set(skins?.unlockedWeaponSkins || []);
-  const totalChar = CHAR_SKIN_CATALOG.length;
   const totalWeapon = WEAPON_SKIN_CATALOG.length;
-  const unlockedChar = CHAR_SKIN_CATALOG.filter((d) => charSet.has(d.id)).length;
   const unlockedWeapon = WEAPON_SKIN_CATALOG.filter((d) => wpnSet.has(d.id)).length;
-  const gachaChars = CHAR_SKIN_CATALOG.filter((d) => d.rarity > 0);
   const gachaWpns = WEAPON_SKIN_CATALOG.filter((d) => d.rarity > 0);
-  const gachaUnlocked =
-    gachaChars.filter((d) => charSet.has(d.id)).length +
-    gachaWpns.filter((d) => wpnSet.has(d.id)).length;
+  const gachaUnlocked = gachaWpns.filter((d) => wpnSet.has(d.id)).length;
   return {
-    unlockedChar,
-    totalChar,
+    unlockedChar: 0,
+    totalChar: 0,
     unlockedWeapon,
     totalWeapon,
-    unlockedTotal: unlockedChar + unlockedWeapon,
-    totalAll: totalChar + totalWeapon,
+    unlockedTotal: unlockedWeapon,
+    totalAll: totalWeapon,
     gachaUnlocked,
-    gachaTotal: gachaChars.length + gachaWpns.length,
+    gachaTotal: gachaWpns.length,
   };
 }
 
@@ -2354,7 +1663,6 @@ export function rollSkinGachaEntry(opts: {
   focusStat?: SkinStatFocus;
 }): SkinPullResultItem {
   const { skins } = opts;
-  const bannerMode: SkinBannerMode = opts.bannerMode ?? skins.bannerMode ?? 'all';
   const focusLn = opts.focusLn !== undefined ? opts.focusLn : (skins.focusLn ?? null);
   const focusStat: SkinStatFocus = opts.focusStat ?? skins.focusStat ?? 'any';
 
@@ -2370,38 +1678,27 @@ export function rollSkinGachaEntry(opts: {
     else rarity = 3;
   }
 
-  type UnifiedPoolEntry =
-    | { kind: 'char'; def: CharSkinDef; unlocked: boolean; star: number }
-    | { kind: 'weapon'; def: WeaponSkinDef; unlocked: boolean; star: number };
+  type UnifiedPoolEntry = {
+    kind: 'weapon';
+    def: WeaponSkinDef;
+    unlocked: boolean;
+    star: number;
+  };
 
-  const unlockedChars = new Set(skins.unlockedCharSkins);
   const unlockedWpns = new Set(skins.unlockedWeaponSkins);
 
+  // Gacha pulls weapon skins only.
   const buildPool = (rarFilter?: 1 | 2 | 3): UnifiedPoolEntry[] => {
     const list: UnifiedPoolEntry[] = [];
-    if (bannerMode !== 'weapon') {
-      for (const def of CHAR_SKIN_CATALOG) {
-        if (def.rarity === 0) continue;
-        if (rarFilter != null && def.rarity !== rarFilter) continue;
-        list.push({
-          kind: 'char',
-          def,
-          unlocked: unlockedChars.has(def.id),
-          star: getSkinStar(skins, def.id),
-        });
-      }
-    }
-    if (bannerMode !== 'char') {
-      for (const def of WEAPON_SKIN_CATALOG) {
-        if (def.rarity === 0) continue;
-        if (rarFilter != null && def.rarity !== rarFilter) continue;
-        list.push({
-          kind: 'weapon',
-          def,
-          unlocked: unlockedWpns.has(def.id),
-          star: getSkinStar(skins, def.id),
-        });
-      }
+    for (const def of WEAPON_SKIN_CATALOG) {
+      if (def.rarity === 0) continue;
+      if (rarFilter != null && def.rarity !== rarFilter) continue;
+      list.push({
+        kind: 'weapon',
+        def,
+        unlocked: unlockedWpns.has(def.id),
+        star: getSkinStar(skins, def.id),
+      });
     }
     return list;
   };
@@ -2466,11 +1763,7 @@ export function rollSkinGachaEntry(opts: {
   let grantedShards = 1; // +1 base shard per pull
 
   if (!isDuplicate) {
-    if (picked.kind === 'char') {
-      skins.unlockedCharSkins.push(def.id);
-    } else {
-      skins.unlockedWeaponSkins.push(def.id);
-    }
+    skins.unlockedWeaponSkins.push(def.id);
     newStar = 0;
   } else if (picked.star < SKIN_MAX_STARS) {
     isStarUp = true;
@@ -2490,28 +1783,6 @@ export function rollSkinGachaEntry(opts: {
   }
 
   skins.shards = Math.max(0, Math.floor(skins.shards || 0)) + grantedShards;
-
-  if (picked.kind === 'char') {
-    return {
-      kind: 'char',
-      id: def.id,
-      ln: def.ln,
-      name: def.name,
-      rarity: def.rarity,
-      icon: def.icon,
-      isNew: !isDuplicate,
-      isDuplicate,
-      isStarUp,
-      newStar,
-      isMaxStar,
-      grantedShards,
-      statRole: getSkinStatRole('char', def),
-      refundCoins,
-      refundEs: 0,
-      refundTickets,
-      bonusLuckTokens,
-    };
-  }
 
   return {
     kind: 'weapon',

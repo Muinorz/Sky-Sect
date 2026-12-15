@@ -4727,9 +4727,8 @@ export class SectSystem {
     focusStat?: SkinStatFocus;
   }): SectSkinState {
     const skins = this.getSkinState();
-    if (opts.bannerMode === 'all' || opts.bannerMode === 'char' || opts.bannerMode === 'weapon') {
-      skins.bannerMode = opts.bannerMode;
-    }
+    // Gacha is locked to weapon skins; outfit skins drop automatically from monsters.
+    skins.bannerMode = 'weapon';
     if ('focusLn' in opts) {
       skins.focusLn =
         opts.focusLn != null && opts.focusLn >= 0 && opts.focusLn < TOTAL_LINEAGE_COUNT
@@ -4815,7 +4814,7 @@ export class SectSystem {
     }
   ): SkinPullResultItem[] | null {
     const skins = this.getSkinState();
-    const bannerMode: SkinBannerMode = opts?.bannerMode ?? skins.bannerMode ?? 'all';
+    const bannerMode: SkinBannerMode = 'weapon';
     const focusLn =
       opts && 'focusLn' in opts
         ? opts.focusLn ?? null
@@ -4885,9 +4884,8 @@ export class SectSystem {
 
     if (starredSkinIds.size > 0) {
       for (let ln = 0; ln < TOTAL_LINEAGE_COUNT; ln++) {
-        const eqChar = skins.equippedCharSkinByLineage[ln];
         const eqWpn = skins.equippedWeaponSkinByLineage[ln];
-        if ((eqChar && starredSkinIds.has(eqChar)) || (eqWpn && starredSkinIds.has(eqWpn))) {
+        if (eqWpn && starredSkinIds.has(eqWpn)) {
           const prevMax = prevHpsByLn.get(ln);
           if (prevMax) this.syncLineageStatsAfterSkinChange(ln, prevMax);
         }
@@ -5695,11 +5693,15 @@ export class SectSystem {
     const t0 = Math.min(4, d.t);
     const skins = this.getSkinState();
     const charSkin = d.ln >= 0 ? getActiveCharSkin(skins, d.ln) : undefined;
-    const wpnSkin = d.ln >= 0 ? getActiveWeaponSkin(skins, d.ln) : undefined;
+    const rawWpnSkin = d.ln >= 0 ? getActiveWeaponSkin(skins, d.ln) : undefined;
+    const wpnSkin =
+      rawWpnSkin && (rawWpnSkin.rarity > 0 || !d.eq?.weapon?.style) ? rawWpnSkin : undefined;
     const wStyle = wpnSkin?.style ?? d.eq?.weapon?.style;
-    const wFxColor = wpnSkin ? wpnSkin.fxColor : this.weaponFxHex(d.eq?.weapon);
+    const wFxColor = wpnSkin
+      ? (wpnSkin.fxColor ?? this.weaponFxHex(d.eq?.weapon))
+      : this.weaponFxHex(d.eq?.weapon);
     const wPlus = wpnSkin ? Math.max(d.eq?.weapon?.rarity ?? 0, wpnSkin.rarity) : d.eq?.weapon?.rarity ?? 0;
-    const skinKey = `${charSkin?.id ?? ''}:${wpnSkin?.id ?? ''}`;
+    const skinKey = `${charSkin?.id ?? ''}:${rawWpnSkin?.id ?? ''}:${wStyle ?? ''}:${wFxColor ?? ''}`;
     const f: AvatarRig = {
       g: d.g ?? (this.world.vs.indexOf(v) % 2),
       w: t0,
@@ -5733,11 +5735,15 @@ export class SectSystem {
     const t0 = Math.min(4, d.t);
     const skins = this.getSkinState();
     const charSkin = d.ln >= 0 ? getActiveCharSkin(skins, d.ln) : undefined;
-    const wpnSkin = d.ln >= 0 ? getActiveWeaponSkin(skins, d.ln) : undefined;
+    const rawWpnSkin = d.ln >= 0 ? getActiveWeaponSkin(skins, d.ln) : undefined;
+    const wpnSkin =
+      rawWpnSkin && (rawWpnSkin.rarity > 0 || !d.eq?.weapon?.style) ? rawWpnSkin : undefined;
     const wPlus = wpnSkin ? Math.max(d.eq?.weapon?.rarity ?? 0, wpnSkin.rarity) : d.eq?.weapon?.rarity ?? 0;
     const wStyle = wpnSkin?.style ?? d.eq?.weapon?.style;
-    const wFxColor = wpnSkin ? wpnSkin.fxColor : this.weaponFxHex(d.eq?.weapon);
-    const skinKey = `${charSkin?.id ?? ''}:${wpnSkin?.id ?? ''}`;
+    const wFxColor = wpnSkin
+      ? (wpnSkin.fxColor ?? this.weaponFxHex(d.eq?.weapon))
+      : this.weaponFxHex(d.eq?.weapon);
+    const skinKey = `${charSkin?.id ?? ''}:${rawWpnSkin?.id ?? ''}:${wStyle ?? ''}:${wFxColor ?? ''}`;
     const gender = (d.g ?? (this.world.vs.indexOf(v) % 2)) ? 1 : 0;
     const eqVis = this.eqVisKey(d);
     if (
@@ -6115,15 +6121,15 @@ export class SectSystem {
       o.y = -0.01 + br * 0.016;
     } else if (animGroup === 'staff') {
       if (weaponStyle === 'staff_lotus' || weaponStyle === 'trident_abyss') {
-        // Heroic two-handed polearm / lotus staff diagonal brace across chest
+        // Clean forward-right two-handed polearm / lotus staff brace (clear of face & head)
         o.lx = -0.24;
         o.rx = 0.26;
-        o.a1 = -0.84 + br * 0.03;
-        o.ay1 = -0.18;
-        o.az1 = -0.66;
-        o.wr = 1.06;
-        o.swy = 0.12;
-        o.swz = 0.66;
+        o.a1 = -0.96 + br * 0.03;
+        o.ay1 = -0.06;
+        o.az1 = -0.24;
+        o.wr = 1.02;
+        o.swy = 0.04;
+        o.swz = 0.1;
         o.tw = -0.16;
         o.ln = -0.02;
         o.y = 0.03 + br * 0.022;
@@ -6144,33 +6150,33 @@ export class SectSystem {
       }
     } else if (animGroup === 'bow') {
       if (weaponStyle === 'crossbow_dragon' || weaponStyle === 'cannon_repeater') {
-        // Two-handed dragon repeating crossbow / spirit cannon stock brace
+        // Two-handed dragon repeating crossbow / spirit cannon stock brace (clear of head & torso)
         o.lx = -0.36;
         o.rx = 0.38;
-        o.a1 = -0.54 + br * 0.02;
-        o.az1 = -0.82;
-        o.ay1 = -0.2;
-        o.wr = 0.6;
-        o.swy = -0.26;
-        o.swz = 0.42;
-        o.tw = -0.24;
-        o.ln = 0.18;
+        o.a1 = -0.92 + br * 0.02;
+        o.az1 = -0.4;
+        o.ay1 = -0.1;
+        o.wr = 0.94;
+        o.swy = -0.06;
+        o.swz = 0.24;
+        o.tw = -0.22;
+        o.ln = 0.16;
         o.y = -0.065 + br * 0.01;
         solveDiscipleLeftHandOnWeapon(o, shoulderX, 0, 0.17, 0.17);
       } else {
-        // สายค่ายกล (ln=4): Low crouched Spirit Bow ranger draw (left hand pinches glowing bowstring)
+        // สายค่ายกล (ln=4): Clean forward Spirit Bow stance (bow clear of head & torso)
         o.lx = -0.36;
         o.rx = 0.38;
-        o.a1 = -1.12 + br * 0.02;
-        o.az1 = -0.72;
-        o.ay1 = 0.14;
-        o.wr = 1.18;
-        o.swy = 0.04;
-        o.swz = 1.04;
-        o.tw = -0.34;
-        o.ln = 0.2;
-        o.y = -0.075 + br * 0.01;
-        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.29, -0.03];
+        o.a1 = -1.26 + br * 0.02;
+        o.az1 = -0.06;
+        o.ay1 = 0;
+        o.wr = 1.26;
+        o.swy = 0;
+        o.swz = -0.18;
+        o.tw = -0.24;
+        o.ln = 0.14;
+        o.y = -0.06 + br * 0.01;
+        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.03, -0.18];
         solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
       }
     } else if (animGroup === 'sword' || ln === 0 || ln === 6 || ln === 11) {
@@ -6179,17 +6185,17 @@ export class SectSystem {
         weaponStyle === 'greatsword_colossus' ||
         weaponStyle === 'greatsword_abyss'
       ) {
-        // Heroic diagonal up-right dragon greatsword stance: pommel lower-left (left hand), blade up-right
+        // Heroic diagonal up-right dragon greatsword stance (clear of shoulder & head)
         o.lx = -0.34;
         o.rx = 0.36;
-        o.a1 = -1.36 + br * 0.03;
-        o.az1 = -0.82;
-        o.ay1 = -0.14;
-        o.wr = 1.44;
+        o.a1 = -1.12 + br * 0.03;
+        o.az1 = -0.46;
+        o.ay1 = -0.08;
+        o.wr = 1.2;
         o.swy = 0.04;
-        o.swz = -0.46;
-        o.tw = -0.24;
-        o.ln = 0.18;
+        o.swz = -0.38;
+        o.tw = -0.22;
+        o.ln = 0.16;
         o.y = -0.055 + br * 0.014;
         solveDiscipleLeftHandOnWeapon(o, shoulderX, 0, -0.115, 0);
       } else {
@@ -6355,14 +6361,14 @@ export class SectSystem {
       ) {
         const ik = this._ikPoseTmp;
         const isBow = animGroup === 'bow' && weaponStyle !== 'crossbow_dragon' && weaponStyle !== 'cannon_repeater';
-        ik.a1 = (isBow ? -1.16 : -0.56) - breathe * 0.45 - df * 0.12;
+        ik.a1 = (isBow ? -1.28 : -0.92) - breathe * 0.45 - df * 0.12;
         ik.ea1 = 0;
-        ik.ay1 = isBow ? 0.14 : -0.2;
-        ik.az1 = isBow ? -0.72 : -0.82;
-        ik.wr = isBow ? 1.24 : 0.66;
-        ik.swy = isBow ? 0.04 : -0.26;
-        ik.swz = isBow ? 1.06 : 0.46 + df * 0.16;
-        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? (isBow ? [0, 0.29, -0.03] : [0, 0.16, 0.18]);
+        ik.ay1 = isBow ? 0 : -0.1;
+        ik.az1 = isBow ? -0.06 : -0.4;
+        ik.wr = isBow ? 1.28 : 0.94;
+        ik.swy = isBow ? 0 : -0.06;
+        ik.swz = isBow ? -0.18 : 0.24 + df * 0.12;
+        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? (isBow ? [0, 0.03, -0.18] : [0, 0.16, 0.18]);
         solveDiscipleLeftHandOnWeapon(ik, shoulderX, grip[0], grip[1], grip[2]);
         o.lx = lerp(o.lx, -0.44, enter);
         o.rx = lerp(o.rx, 0.44, enter);
@@ -6569,28 +6575,28 @@ export class SectSystem {
       o.rx = lerp(o.rx, 0.45, draw);
       o.y = lerp(-0.04, -0.15, draw) + peak * 0.05 + Math.abs(tremor) * 0.18;
       if (weaponStyle === 'crossbow_dragon' || weaponStyle === 'cannon_repeater' || animGroup === 'launcher') {
-        o.a1 = lerp(-0.52, -0.66, surge) + tremor * 0.4;
-        o.ay1 = -0.2;
-        o.az1 = -0.82;
-        o.wr = lerp(0.58, 0.72, surge);
-        o.swy = -0.26;
-        o.swz = 0.42;
-        o.tw = lerp(-0.22, -0.44, surge) + tremor * 0.35;
-        o.ln = lerp(0.16, -0.14, surge);
+        o.a1 = lerp(-0.92, -1.04, surge) + tremor * 0.4;
+        o.ay1 = -0.1;
+        o.az1 = -0.4;
+        o.wr = lerp(0.94, 1.06, surge);
+        o.swy = -0.06;
+        o.swz = 0.24;
+        o.tw = lerp(-0.22, -0.36, surge) + tremor * 0.35;
+        o.ln = lerp(0.14, -0.1, surge);
         const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.16, 0.18];
         solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
         return;
       }
       if (animGroup === 'bow' || weaponStyle === 'bow_runic') {
-        o.a1 = lerp(-1.12, -1.24, surge) + tremor * 0.4;
-        o.ay1 = 0.14;
-        o.az1 = -0.72;
-        o.wr = lerp(1.18, 1.26, surge);
-        o.swy = 0.04;
-        o.swz = 1.04;
-        o.tw = lerp(-0.34, -0.5, surge) + tremor * 0.35;
-        o.ln = lerp(0.16, -0.14, surge);
-        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.29, -0.03];
+        o.a1 = lerp(-1.26, -1.36, surge) + tremor * 0.4;
+        o.ay1 = 0;
+        o.az1 = -0.06;
+        o.wr = lerp(1.26, 1.36, surge);
+        o.swy = 0;
+        o.swz = -0.18;
+        o.tw = lerp(-0.24, -0.36, surge) + tremor * 0.35;
+        o.ln = lerp(0.14, -0.1, surge);
+        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.03, -0.18];
         solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
         return;
       }
@@ -6733,30 +6739,30 @@ export class SectSystem {
       return;
     }
 
-    // Two-handed bow: keep bow drawn diagonally across front-center so left hand stays locked on bowstring
+    // Two-handed bow: keep bow held cleanly out in front-right so bow limbs & string never clip the head
     if (
       weaponStyle === 'bow_runic' ||
       (animGroup === 'bow' && weaponStyle !== 'crossbow_dragon' && weaponStyle !== 'cannon_repeater')
     ) {
-      o.a1 = Math.max(-1.85, Math.min(-0.85, o.a1 + 0.36));
-      o.wr = o.wr - 0.36;
-      o.az1 = Math.max(-0.82, Math.min(-0.56, (o.az1 || 0) * 0.3 - 0.7));
-      o.ay1 = 0.14;
-      o.swy = Math.max(-0.25, Math.min(0.3, (o.swy || 0) * 0.4 + 0.04));
-      o.swz = Math.max(0.75, Math.min(1.18, (o.swz || 0) * 0.35 + 1.02));
-      const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.29, -0.03];
+      o.a1 = Math.max(-1.65, Math.min(-1.05, o.a1 + 0.14));
+      o.wr = -o.a1;
+      o.az1 = -0.06;
+      o.ay1 = 0;
+      o.swy = 0;
+      o.swz = -0.18;
+      const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.03, -0.18];
       solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
       return;
     }
 
-    // Two-handed crossbow / launcher / spirit cannon: shift right arm back to hip-brace while keeping barrel angled forward-center
+    // Two-handed crossbow / launcher / spirit cannon: keep barrel angled cleanly forward-right
     if (weaponStyle === 'crossbow_dragon' || weaponStyle === 'cannon_repeater' || animGroup === 'launcher') {
-      o.a1 = Math.max(-1.25, Math.min(-0.32, o.a1 + 0.94));
-      o.wr = o.wr - 0.94;
-      o.az1 = Math.max(-0.88, Math.min(-0.62, (o.az1 || 0) * 0.3 - 0.78));
-      o.ay1 = -0.2;
-      o.swy = Math.max(-0.5, Math.min(0.25, (o.swy || 0) * 0.5 - 0.26));
-      o.swz = Math.max(0.16, Math.min(0.65, (o.swz || 0) * 0.4 + 0.42));
+      o.a1 = Math.max(-1.25, Math.min(-0.68, o.a1 + 0.36));
+      o.wr = -o.a1 + 0.02;
+      o.az1 = Math.max(-0.56, Math.min(-0.26, (o.az1 || 0) * 0.25 - 0.36));
+      o.ay1 = -0.1;
+      o.swy = Math.max(-0.25, Math.min(0.15, (o.swy || 0) * 0.3 - 0.06));
+      o.swz = Math.max(0.08, Math.min(0.36, (o.swz || 0) * 0.25 + 0.22));
       const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.16, 0.18];
       solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
       return;
@@ -6787,16 +6793,16 @@ export class SectSystem {
         weaponStyle === 'greatsword_colossus' ||
         weaponStyle === 'greatsword_abyss';
       const liftBlend = Math.max(0, Math.min(1, (-o.a1 - 1.2) / 1.4));
-      const azLow = Math.max(-0.86, Math.min(-0.46, o.az1 * 0.28 - (isGreatsword ? 0.76 : 0.66)));
-      const azHigh = Math.max(-0.62, Math.min(-0.32, o.az1 * 0.22 - 0.42));
+      const azLow = Math.max(-0.56, Math.min(-0.2, o.az1 * 0.22 - (isGreatsword ? 0.44 : 0.26)));
+      const azHigh = Math.max(-0.46, Math.min(-0.18, o.az1 * 0.18 - 0.24));
       o.az1 = azLow + (azHigh - azLow) * liftBlend;
-      o.ay1 = Math.max(-0.36, Math.min(0.12, (o.ay1 || 0) * 0.35 - 0.16));
+      o.ay1 = Math.max(-0.24, Math.min(0.1, (o.ay1 || 0) * 0.25 - 0.08));
       if (isGreatsword) {
-        o.swy = Math.max(-0.45, Math.min(0.45, (o.swy || 0) * 0.35));
-        o.swz = Math.max(-0.72, Math.min(-0.18, (o.swz || 0) * 0.32 - 0.44));
+        o.swy = Math.max(-0.35, Math.min(0.35, (o.swy || 0) * 0.3));
+        o.swz = Math.max(-0.62, Math.min(-0.18, (o.swz || 0) * 0.28 - 0.36));
       } else {
-        o.swy = Math.max(-0.35, Math.min(0.45, (o.swy || 0) * 0.35 + 0.12));
-        o.swz = Math.max(0.24, Math.min(0.84, (o.swz || 0) * 0.35 + 0.62));
+        o.swy = Math.max(-0.25, Math.min(0.35, (o.swy || 0) * 0.3 + 0.04));
+        o.swz = Math.max(-0.18, Math.min(0.32, (o.swz || 0) * 0.28 + 0.1));
       }
       solveDiscipleLeftHandOnWeapon(o, shoulderX, twoHandGrip[0], twoHandGrip[1], twoHandGrip[2]);
       return;
