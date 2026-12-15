@@ -1549,6 +1549,28 @@ export class FxSystem {
     }
   }
 
+  public cancelAllMartialFx(): void {
+    for (let i = this.fx.length - 1; i >= 0; i--) {
+      const f = this.fx[i];
+      if (f.martialFx) {
+        this.scene.remove(f.m);
+        this.disposeObjectTree(f.m);
+        this.fx.splice(i, 1);
+      }
+    }
+  }
+
+  public cancelAllEternalFx(): void {
+    for (let i = this.fx.length - 1; i >= 0; i--) {
+      const f = this.fx[i];
+      if (f.eternalFx) {
+        this.scene.remove(f.m);
+        this.disposeObjectTree(f.m);
+        this.fx.splice(i, 1);
+      }
+    }
+  }
+
   public syncGuardBarrier(ownerKey: string, x: number, y: number, z: number): void {
     if (!ownerKey) return;
     for (let i = 0; i < this.fx.length; i++) {
@@ -3245,7 +3267,7 @@ export class FxSystem {
     this.fx = this.fx.filter((f) => {
       if (!Number.isFinite(f.t) || !Number.isFinite(f.l) || f.l <= 0) {
         this.scene.remove(f.m);
-        if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.m.children.length > 0) {
+        if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.martialFx || f.eternalFx || f.bossUltFx || f.m.children.length > 0) {
           this.disposeObjectTree(f.m);
         } else {
           const o = (f.mt || f.m) as THREE.Mesh;
@@ -3717,7 +3739,7 @@ export class FxSystem {
           });
         }
         this.scene.remove(f.m);
-        if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.m.children.length > 0) {
+        if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.martialFx || f.eternalFx || f.bossUltFx || f.m.children.length > 0) {
           this.disposeObjectTree(f.m);
         } else {
           const o = (f.mt || f.m) as THREE.Mesh;
@@ -3789,7 +3811,7 @@ export class FxSystem {
   public clear(): void {
     for (const f of this.fx) {
       this.scene.remove(f.m);
-      if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.bossUltFx || f.m.children.length > 0) {
+      if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.martialFx || f.eternalFx || f.bossUltFx || f.m.children.length > 0) {
         this.disposeObjectTree(f.m);
       } else {
         const o = (f.mt || f.m) as THREE.Mesh;

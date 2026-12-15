@@ -930,8 +930,8 @@ export function getSoftShadowMaterial(): THREE.MeshBasicMaterial {
   c.height = 128;
   const ctx = c.getContext('2d')!;
   const g = ctx.createRadialGradient(64, 64, 8, 64, 64, 60);
-  g.addColorStop(0, 'rgba(18, 12, 6, 0.42)');
-  g.addColorStop(0.55, 'rgba(18, 12, 6, 0.22)');
+  g.addColorStop(0, 'rgba(18, 12, 6, 0.30)');
+  g.addColorStop(0.55, 'rgba(18, 12, 6, 0.16)');
   g.addColorStop(1, 'rgba(18, 12, 6, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);

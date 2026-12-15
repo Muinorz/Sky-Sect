@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { AudioEngine, type SfxKey, type SfxOptions } from './audio';
 import {
   BUILDING_INFO,
@@ -363,6 +367,9 @@ export class SkySectEngine {
 
   private pmrem: THREE.PMREMGenerator;
   private envRT: THREE.WebGLRenderTarget | null = null;
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
+  private shadowR = 14;
   private cb: EngineCallbacks;
 
   public seed: number;
@@ -747,27 +754,34 @@ export class SkySectEngine {
     try {
       this.envRT = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
       this.scene.environment = this.envRT.texture;
-      this.scene.environmentIntensity = 0.62;
+      this.scene.environmentIntensity = 0.68;
     } catch {
       this.envRT = null;
       this.scene.environment = null;
     }
 
     // Warm golden sunlight vs cool celestial sky & Dark Mist abyss fill
-    this.hemiLight = new THREE.HemisphereLight(0xd2e9fc, 0x4b5a6d, 0.74);
+    this.hemiLight = new THREE.HemisphereLight(0xd8ecff, 0x4c5b6e, 0.72);
     this.scene.add(this.hemiLight);
 
-    this.dirLight = new THREE.DirectionalLight(0xffe7c0, 1.28);
+    this.dirLight = new THREE.DirectionalLight(0xffe8c4, 1.34);
     this.dirLight.position.set(10, 16, 8);
-    this.dirLight.castShadow = false;
+    this.dirLight.castShadow = !this.isSwGl;
+    this.dirLight.shadow.mapSize.set(2048, 2048);
+    this.dirLight.shadow.camera.near = 1;
+    this.dirLight.shadow.camera.far = 65;
+    this.dirLight.shadow.bias = -0.0005;
+    this.dirLight.shadow.normalBias = 0.025;
     this.scene.add(this.dirLight);
+    this.scene.add(this.dirLight.target);
 
-    const rim = new THREE.DirectionalLight(0x9ed0ff, 0.42);
+    const rim = new THREE.DirectionalLight(0xa4d4ff, 0.46);
     rim.position.set(-10, 8, -10);
     this.scene.add(rim);
 
     // Orthographic frustum [-6 .. 92] for crisp depth precision including the Dark Mist sea below
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -6, 92);
+    this.setupComposer();
 
     // Initialize Fx, World, and Sect
     this.fx = new FxSystem(this.scene);
@@ -896,6 +910,10 @@ export class SkySectEngine {
       this._fw = w;
       this._fh = h;
       this.renderer.setSize(w, h, false);
+      if (this.composer) {
+        this.composer.setPixelRatio(nextDpr);
+        this.composer.setSize(w, h);
+      }
       const r = this.renderer.domElement.getBoundingClientRect();
       this.canvasRect.left = r.left;
       this.canvasRect.top = r.top;
@@ -907,12 +925,88 @@ export class SkySectEngine {
     this.cam.top = hw / a;
     this.cam.bottom = -hw / a;
     this.cam.updateProjectionMatrix();
+    this.shadowFit();
   }
 
   public shadowFit(): void {
-    const r = 9 + this.world.stage * 1.8;
+    const zoomFactor = Math.max(0.58, Math.min(1.45, this.uz / 0.55));
+    const r = Math.max(10, Math.min(22, (8.5 + this.world.stage * 1.4) * zoomFactor));
+    this.shadowR = r;
     Object.assign(this.dirLight.shadow.camera, { left: -r, right: r, top: r, bottom: -r });
     this.dirLight.shadow.camera.updateProjectionMatrix();
+  }
+
+  private updateDirLightShadowPosition(): void {
+    if (!this.dirLight.castShadow) return;
+    const texel = (2 * this.shadowR) / 2048;
+    const sx = Math.round(this.camBase.x / texel) * texel;
+    const sz = Math.round(this.camBase.z / texel) * texel;
+    this.dirLight.target.position.set(sx, 0, sz);
+    this.dirLight.target.updateMatrixWorld();
+    this.dirLight.position.set(sx + 10, 16, sz + 8);
+  }
+
+  private disposeComposer(): void {
+    if (this.bloomPass) {
+      try {
+        this.bloomPass.dispose();
+      } catch {
+        // ignore
+      }
+      this.bloomPass = null;
+    }
+    if (this.composer) {
+      try {
+        this.composer.dispose();
+      } catch {
+        // ignore
+      }
+      this.composer = null;
+    }
+  }
+
+  private setupComposer(): void {
+    this.disposeComposer();
+    if (this.isSwGl || this.disposed) return;
+    const w = Math.max(2, this.container.clientWidth || window.innerWidth || 800);
+    const h = Math.max(2, this.container.clientHeight || window.innerHeight || 600);
+    try {
+      const isWebGL2 = this.renderer.capabilities.isWebGL2;
+      const rt = new THREE.WebGLRenderTarget(w, h, {
+        type: THREE.HalfFloatType,
+        samples: isWebGL2 ? 2 : 0,
+      });
+      const composer = new EffectComposer(this.renderer, rt);
+      composer.setPixelRatio(this.renderer.getPixelRatio());
+      composer.setSize(w, h);
+      const renderPass = new RenderPass(this.scene, this.cam);
+      const bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.19, 0.28, 0.94);
+      const outputPass = new OutputPass();
+      composer.addPass(renderPass);
+      composer.addPass(bloomPass);
+      composer.addPass(outputPass);
+      this.composer = composer;
+      this.bloomPass = bloomPass;
+    } catch {
+      this.disposeComposer();
+    }
+  }
+
+  private renderScene(): void {
+    if (this.contextLost || this.renderer.getContext().isContextLost()) {
+      this.contextLost = true;
+      return;
+    }
+    this.updateDirLightShadowPosition();
+    if (this.composer) {
+      try {
+        this.composer.render();
+        return;
+      } catch {
+        this.disposeComposer();
+      }
+    }
+    this.renderer.render(this.scene, this.cam);
   }
 
   private setZoom(v: number): void {
@@ -1083,8 +1177,11 @@ export class SkySectEngine {
     renderer.setPixelRatio(dpr);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
-    renderer.shadowMap.enabled = false;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = !this.isSwGl;
+    if (!this.isSwGl) {
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    }
     renderer.setClearColor(0x7899b0, 1);
     setMaxAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 
@@ -1115,7 +1212,7 @@ export class SkySectEngine {
     try {
       this.envRT = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
       this.scene.environment = this.envRT.texture;
-      this.scene.environmentIntensity = 0.62;
+      this.scene.environmentIntensity = 0.68;
     } catch {
       this.envRT = null;
       this.scene.environment = null;
@@ -1160,11 +1257,10 @@ export class SkySectEngine {
     this._fw = 0;
     this._fh = 0;
     this.lastTs = 0;
+    this.setupComposer();
     this.fit(true);
     this.ensureRenderLoop();
-    if (!this.renderer.getContext().isContextLost()) {
-      this.renderer.render(this.scene, this.cam);
-    }
+    this.renderScene();
   }
 
   private recreateRenderer(): void {
@@ -1175,6 +1271,7 @@ export class SkySectEngine {
     }
     const oldDom = this.renderer.domElement;
     this.cleanupDomListeners();
+    this.disposeComposer();
     try {
       this.envRT?.dispose();
     } catch {
@@ -1226,7 +1323,7 @@ export class SkySectEngine {
 
     this.skyTex.needsUpdate = true;
     restoreMaterialsAfterContextLoss();
-    this.renderer.render(this.scene, this.cam);
+    this.renderScene();
   }
 
   private bindRendererDomListeners: (dom: HTMLCanvasElement) => void = () => {};
@@ -1395,7 +1492,7 @@ export class SkySectEngine {
         !this.contextLost &&
         !this.renderer.getContext().isContextLost()
       ) {
-        this.renderer.render(this.scene, this.cam);
+        this.renderScene();
       }
     };
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
@@ -3404,11 +3501,7 @@ export class SkySectEngine {
     this.updateAtmosphere(raw);
     this.world.setSectVisible(this.run ? this.sect.v !== 1 : true);
 
-    if (!this.contextLost && !this.renderer.getContext().isContextLost()) {
-      this.renderer.render(this.scene, this.cam);
-    } else if (!this.contextLost) {
-      this.contextLost = true;
-    }
+    this.renderScene();
     this.updateActorLabels(raw);
     this.updateDamagePops(raw);
   }
@@ -5528,6 +5621,7 @@ export class SkySectEngine {
         });
       }
     });
+    this.disposeComposer();
     this.skyTex?.dispose();
     this.envRT?.dispose();
     this.pmrem.dispose();

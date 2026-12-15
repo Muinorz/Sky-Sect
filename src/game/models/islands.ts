@@ -2254,14 +2254,15 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
   for (let i = 0; i < corners.length; i++) {
     const [cx, cz, ph, tx, tz] = corners[i];
     const pil = grp(root, cx, 0.34, cz);
-    mkMesh(gBox(0.62, 0.28, 0.62), 0x4f4940, 0, 0.12, 0, pil, 0, stoneRockOpts);
+    mkMesh(gBox(0.62, 0.28, 0.62), 0x4f4940, 0, 0.12, 0, pil, 0, stoneRockOpts).castShadow = true;
     const shaft = grp(pil, 0, 0.24, 0);
     shaft.rotation.set(tx, i * 0.4, tz);
-    mkMesh(gCyl(0.17, 0.23, ph, 6), i % 2 === 0 ? 0x433e37 : 0x3b3d35, 0, ph * 0.5, 0, shaft, 0, stoneRockOpts);
+    mkMesh(gCyl(0.17, 0.23, ph, 6), i % 2 === 0 ? 0x433e37 : 0x3b3d35, 0, ph * 0.5, 0, shaft, 0, stoneRockOpts).castShadow = true;
     // Iron collar & jagged brazier bowl
-    mkMesh(gCyl(0.28, 0.18, 0.14, 6), 0x342f2c, 0, ph + 0.08, 0, shaft, 0, rustedIronOpts);
+    mkMesh(gCyl(0.28, 0.18, 0.14, 6), 0x342f2c, 0, ph + 0.08, 0, shaft, 0, rustedIronOpts).castShadow = true;
     const bowl = mkMesh(gTorus(0.24, 0.036, 4, 6), 0x52453a, 0, ph + 0.16, 0, shaft, 0, rustedIronOpts);
     bowl.rotation.x = Math.PI / 2;
+    bowl.castShadow = true;
     // Flickering soul-fire flame diamond inside brazier
     const flame = mkMesh(gOcta(0.15, 0), 0xff8c3a, 0, ph + 0.32, 0, shaft, 0xe85a1c, {
       emissiveIntensity: 1.05,
@@ -2276,10 +2277,11 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
   // Fallen broken pillar drum resting beside SW corner ruin
   const fallen = mkMesh(gCyl(0.16, 0.18, 0.42, 6), 0x4c463d, -2.65, 0.5, 3.22, root, 0, stoneRockOpts);
   fallen.rotation.set(Math.PI / 2 - 0.12, 0.5, 0.25);
+  fallen.castShadow = true;
 
   // Ancient Crumbled North Monster-Style Gate Archway & Fractured Rune Monolith Stele
   const northZ = -3.44;
-  mkMesh(gBox(3.55, 0.26, 0.78), 0x443e36, 0, 0.44, northZ, root, 0, stoneRockOpts);
+  mkMesh(gBox(3.55, 0.26, 0.78), 0x443e36, 0, 0.44, northZ, root, 0, stoneRockOpts).castShadow = true;
   // Mossy base cushions on gate
   mkMesh(gBox(0.85, 0.08, 0.42), 0x3b4e30, -1.25, 0.58, northZ + 0.22, root, 0, mossRockOpts);
   mkMesh(gBox(0.75, 0.07, 0.38), 0x3b4e30, 1.18, 0.58, northZ + 0.2, root, 0, mossRockOpts);
@@ -2287,32 +2289,36 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
   // Asymmetric eroded dark stone monolith pillars (left taller, right slightly fractured shorter)
   const leftPil = grp(root, -1.24, 0.56, northZ);
   leftPil.rotation.z = -0.04;
-  mkMesh(gBox(0.46, 2.28, 0.46), 0x3f3a34, 0, 1.14, 0, leftPil, 0, stoneRockOpts);
-  mkMesh(gBox(0.54, 0.18, 0.54), 0x524b41, 0, 2.28, 0, leftPil, 0, stoneRockOpts);
+  mkMesh(gBox(0.46, 2.28, 0.46), 0x3f3a34, 0, 1.14, 0, leftPil, 0, stoneRockOpts).castShadow = true;
+  mkMesh(gBox(0.54, 0.18, 0.54), 0x524b41, 0, 2.28, 0, leftPil, 0, stoneRockOpts).castShadow = true;
   // Carved monster fang horn on left cap
   const hornL = mkMesh(gCone(0.12, 0.48, 5), 0x2c2826, -0.1, 2.58, 0, leftPil, 0, stoneRockOpts);
   hornL.rotation.z = 0.34;
+  hornL.castShadow = true;
 
   const rightPil = grp(root, 1.24, 0.56, northZ);
   rightPil.rotation.z = 0.055;
-  mkMesh(gBox(0.46, 1.98, 0.46), 0x3a3630, 0, 0.99, 0, rightPil, 0, stoneRockOpts);
-  mkMesh(gBox(0.52, 0.16, 0.52), 0x4c463d, 0, 1.98, 0, rightPil, 0, stoneRockOpts);
+  mkMesh(gBox(0.46, 1.98, 0.46), 0x3a3630, 0, 0.99, 0, rightPil, 0, stoneRockOpts).castShadow = true;
+  mkMesh(gBox(0.52, 0.16, 0.52), 0x4c463d, 0, 1.98, 0, rightPil, 0, stoneRockOpts).castShadow = true;
   const hornR = mkMesh(gCone(0.11, 0.36, 5), 0x2c2826, 0.12, 2.2, 0, rightPil, 0, stoneRockOpts);
   hornR.rotation.z = -0.45;
+  hornR.castShadow = true;
 
   // Heavy fractured stone lintel slab resting slightly crooked atop the monoliths
   const lintel = mkMesh(gBox(2.95, 0.34, 0.52), 0x4a433a, -0.14, 2.74, northZ, root, 0, stoneRockOpts);
   lintel.rotation.z = -0.095;
+  lintel.castShadow = true;
   // Jagged iron crest spikes along the crooked lintel
   for (const sx of [-1.05, -0.35, 0.32, 0.85]) {
     const spike = mkMesh(gCone(0.08, 0.34 + (sx === -0.35 ? 0.14 : 0), 4), 0x38312b, sx, 2.98 - sx * 0.09, northZ, root, 0, rustedIronOpts);
     spike.rotation.z = -0.095;
+    spike.castShadow = true;
   }
 
   // Cracked Ancient Rune Monolith Stele centered inside the ruined archway
   const steleBody = mkMesh(gBox(1.16, 1.52, 0.22), 0x2f2d2a, 0, 1.32, northZ - 0.05, root, 0x100c0a, stoneRockOpts);
   steleBody.rotation.z = 0.03;
-  steleBody.castShadow = false;
+  steleBody.castShadow = true;
   // Glowing rune fissure carved vertically into the stele
   const steleCore = mkMesh(gBox(0.24, 1.06, 0.25), 0xff8c3a, 0.02, 1.34, northZ - 0.05, root, 0xd4501c, {
     emissiveIntensity: 0.72,

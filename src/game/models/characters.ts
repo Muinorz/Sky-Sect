@@ -1597,8 +1597,10 @@ function dressElderMaster(h: AvatarRig): void {
   h.bar = undefined;
   h.grp.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {
-      o.castShadow = false;
-      o.receiveShadow = false;
+      const m = o as THREE.Mesh;
+      const mat = m.material as THREE.MeshStandardMaterial | undefined;
+      m.receiveShadow = false;
+      m.castShadow = Boolean(mat && !mat.transparent && !mat.polygonOffset && !m.userData?.noHit);
     }
   });
   h.blob = createBlobShadow(0.84);
@@ -2375,8 +2377,10 @@ export function dressAvatar(h: AvatarRig): void {
   h.bar = undefined;
   h.grp.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {
-      o.castShadow = false;
-      o.receiveShadow = false;
+      const m = o as THREE.Mesh;
+      const mat = m.material as THREE.MeshStandardMaterial | undefined;
+      m.receiveShadow = false;
+      m.castShadow = Boolean(mat && !mat.transparent && !mat.polygonOffset && !m.userData?.noHit);
     }
   });
   h.blob = createBlobShadow(1.0);
@@ -2884,8 +2888,10 @@ export function buildVillagerMesh(
 
   g.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {
-      o.castShadow = false;
-      o.receiveShadow = false;
+      const m = o as THREE.Mesh;
+      const mat = m.material as THREE.MeshStandardMaterial | undefined;
+      m.receiveShadow = false;
+      m.castShadow = Boolean(mat && !mat.transparent && !mat.polygonOffset && !m.userData?.noHit);
     }
   });
   const blob = createBlobShadow(0.52);
@@ -3190,8 +3196,10 @@ export function buildBossMesh(zoneIdx: number, _zoneColor: number): THREE.Group 
 
   b.traverse((m) => {
     if ((m as THREE.Mesh).isMesh) {
-      m.castShadow = false;
-      m.receiveShadow = false;
+      const mesh = m as THREE.Mesh;
+      const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
+      mesh.receiveShadow = false;
+      mesh.castShadow = Boolean(mat && !mat.transparent && !mat.polygonOffset && !mesh.userData?.noHit);
     }
   });
   return b;
@@ -3474,8 +3482,10 @@ export function buildMonsterMesh(zoneIdx: number, zoneColor: number, isElite: bo
 
   m.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {
-      o.castShadow = false;
-      o.receiveShadow = false;
+      const mesh = o as THREE.Mesh;
+      const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
+      mesh.receiveShadow = false;
+      mesh.castShadow = Boolean(mat && !mat.transparent && !mat.polygonOffset && !mesh.userData?.noHit);
     }
   });
   return m;
@@ -3821,8 +3831,10 @@ export function buildMonsterGroupMesh(
 
   m.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {
-      o.castShadow = false;
-      o.receiveShadow = false;
+      const mesh = o as THREE.Mesh;
+      const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
+      mesh.receiveShadow = false;
+      mesh.castShadow = Boolean(mat && !mat.transparent && !mat.polygonOffset && !mesh.userData?.noHit);
     }
   });
   return m;

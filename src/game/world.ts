@@ -1292,6 +1292,7 @@ export class WorldState {
   public removePersonalScaffold(v: VillagerEntity): void {
     if (v.hSc) {
       if (v.hSc.parent) this.scene.remove(v.hSc);
+      this.fx.disposeObjectTree(v.hSc);
       v.hSc = null;
     }
     v._personalBuild = null;
@@ -1684,7 +1685,10 @@ export class WorldState {
       const curW = v.job.savedW ?? v.w ?? 0;
       if (this.job && this.job === v.job) this.job.savedW = curW;
       if (v.sc) {
-        if (!this.vs.some((u) => u !== v && u.sc === v.sc)) this.scene.remove(v.sc);
+        if (!this.vs.some((u) => u !== v && u.sc === v.sc)) {
+          this.scene.remove(v.sc);
+          this.fx.disposeObjectTree(v.sc);
+        }
         v.sc = null;
       }
       v.job = null;
@@ -3657,7 +3661,10 @@ export class WorldState {
             const curJ = v.job;
             curJ.savedW = curJ.savedW ?? v.w ?? 0;
             if (v.sc) {
-              if (!this.vs.some((u) => u !== v && u.sc === v.sc)) this.scene.remove(v.sc);
+              if (!this.vs.some((u) => u !== v && u.sc === v.sc)) {
+                this.scene.remove(v.sc);
+                this.fx.disposeObjectTree(v.sc);
+              }
               v.sc = null;
             }
             v.job = null;
@@ -4194,7 +4201,10 @@ export class WorldState {
         if (j.savedW > HT) {
           for (const bWorker of jobBuilders) {
             if (bWorker.sc) {
-              if (bWorker.sc.parent) this.scene.remove(bWorker.sc);
+              if (bWorker.sc.parent) {
+                this.scene.remove(bWorker.sc);
+                this.fx.disposeObjectTree(bWorker.sc);
+              }
               bWorker.sc = null;
             }
             bWorker.job = null;

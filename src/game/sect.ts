@@ -1013,6 +1013,7 @@ export class SectSystem {
     this.world.ceremonyZone = null;
     this.hideCeremonyFx();
     this.clearTowerArenaVisuals();
+    this.world.fx.clear();
     this.towerRun = this.createIdleTowerRun();
     this.towerAutoJoinCd = 1.4;
     this.ensureTowerWaveInitialized();
@@ -1027,8 +1028,19 @@ export class SectSystem {
       v.towerJumpRet = null;
       v.towerJumpIn = null;
       v.hold = 0;
+      if (v.av2?.tur) {
+        this.scene.remove(v.av2.tur);
+        this.world.fx.disposeObjectTree(v.av2.tur);
+        v.av2.tur = undefined;
+      }
+      if (v.av2?.lod) {
+        this.scene.remove(v.av2.lod);
+        this.world.fx.disposeObjectTree(v.av2.lod);
+        v.av2.lod = undefined;
+      }
       if (v.dg) {
         this.scene.remove(v.dg);
+        this.world.fx.disposeObjectTree(v.dg);
         v.dg = null;
       }
       if (v.ds) {
@@ -1038,10 +1050,12 @@ export class SectSystem {
       }
       if (v.db) {
         this.scene.remove(v.db);
+        this.world.fx.disposeObjectTree(v.db);
         v.db = null;
       }
       if (v.dorb) {
         this.scene.remove(v.dorb);
+        this.world.fx.disposeObjectTree(v.dorb);
         v.dorb = null;
       }
     }
@@ -1421,7 +1435,14 @@ export class SectSystem {
     if (v.br) this.world.brEnd(v);
     if (v.dg) {
       this.scene.remove(v.dg);
+      this.world.fx.disposeObjectTree(v.dg);
       v.dg = null;
+    }
+    if (v.av2?.tur) v.av2.tur.visible = false;
+    const cerIdx = this.world.vs.indexOf(v);
+    if (cerIdx >= 0) {
+      this.world.fx.cancelGuardBarrier(`g:${cerIdx}`);
+      this.world.fx.cancelUltimateAura(`u:${cerIdx}`);
     }
     if (v.sx && (v.hold || v.sx.st === 'raid' || v.sx.st === 'tower')) {
       const spots = this.getHallFrontSpots();
@@ -1765,6 +1786,7 @@ export class SectSystem {
 
   private hideCeremonyFx(): void {
     if (this.ceremonyFx) this.ceremonyFx.visible = false;
+    if (this.ceremonyFinishFx) this.ceremonyFinishFx.visible = false;
   }
 
   private stepCeremonyFinishEffects(dt: number, showSect: boolean): void {
@@ -10099,6 +10121,7 @@ export class SectSystem {
     for (const k of ['dg', 'db', 'dorb'] as const) {
       if (c[k]) {
         this.scene.remove(c[k]!);
+        this.world.fx.disposeObjectTree(c[k]!);
         c[k] = null;
       }
     }
@@ -10125,7 +10148,18 @@ export class SectSystem {
     }
     if (c.av2) {
       this.scene.remove(c.av2.grp);
-      if (c.av2.lod) c.av2.lod.visible = false;
+      this.world.fx.disposeObjectTree(c.av2.grp);
+      if (c.av2.lod) {
+        c.av2.lod.visible = false;
+        this.scene.remove(c.av2.lod);
+        this.world.fx.disposeObjectTree(c.av2.lod);
+        c.av2.lod = undefined;
+      }
+      if (c.av2.tur) {
+        this.scene.remove(c.av2.tur);
+        this.world.fx.disposeObjectTree(c.av2.tur);
+        c.av2.tur = undefined;
+      }
     }
     // Hand down stronger non-starter equipped gear to remaining disciples or convert to coins when ascending
     if (c.sx && c.sx.eq) {
@@ -10139,6 +10173,19 @@ export class SectSystem {
     this.scene.remove(c.m);
     this.world.vs.splice(i, 1);
     this.st.dis.splice(i, 1);
+    for (const pm of this.towerRun.party) {
+      if (pm.vsIdx > i) pm.vsIdx--;
+    }
+    for (const pv of this.towerArenaParties) {
+      if (pv.vsIdx > i) pv.vsIdx--;
+    }
+    for (const en of this.towerRun.enemies) {
+      if (en.duelVsIdx != null && en.duelVsIdx > i) en.duelVsIdx--;
+      if (en.pendingAtk && en.pendingAtk.targetVsIdx > i) en.pendingAtk.targetVsIdx--;
+    }
+    for (const ev of this.towerArenaEnemies) {
+      if (ev.koOwnerVsIdx != null && ev.koOwnerVsIdx > i) ev.koOwnerVsIdx--;
+    }
     this.st.tomb = (this.st.tomb || 0) + (c.sx && c.sx.t >= 4 ? 2 : 1);
     this.st.asc = (this.st.asc || 0) + 1;
     this.q = Math.min(2, this.q + 1);
@@ -10506,6 +10553,7 @@ export class SectSystem {
         d.jb = 3;
         d.dao = null;
         this.scene.remove(v.dg);
+        this.world.fx.disposeObjectTree(v.dg);
         v.dg = null;
         if (v.br && v.br.k === 'sit') this.world.brEnd(v);
         this.world.fx.wave(p.x, p.z, AC, 1.55);
@@ -10520,6 +10568,7 @@ export class SectSystem {
     }
     if (v.dg) {
       this.scene.remove(v.dg);
+      this.world.fx.disposeObjectTree(v.dg);
       v.dg = null;
     }
     if (d.as) {
@@ -10562,6 +10611,7 @@ export class SectSystem {
           v.m.visible = false;
           if (v.dg) {
             this.scene.remove(v.dg);
+            this.world.fx.disposeObjectTree(v.dg);
             v.dg = null;
           }
           const bm = mkMesh(
@@ -12366,6 +12416,7 @@ export class SectSystem {
           }
         }
         if (v.sx?.st !== 'tower') {
+          const prevGuardT = v.guardT || 0;
           if (v.av2) {
             if ((v.av2.guardT || 0) > 0) {
               v.av2.guardT = Math.max(0, (v.av2.guardT || 0) - dt);
@@ -12383,6 +12434,9 @@ export class SectSystem {
             } else if ((v.guardCd || 0) > 0) {
               v.guardCd = Math.max(0, (v.guardCd || 0) - dt);
             }
+          }
+          if (prevGuardT > 0 && (v.guardT || 0) <= 0) {
+            this.world.fx.cancelGuardBarrier(`g:${this.world.vs.indexOf(v)}`);
           }
           if ((v.guardT || 0) <= 0 && v.atkMove?.name === '🛡️ ตั้งท่าป้องกัน') {
             v.atkMove = null;
@@ -13470,7 +13524,9 @@ export class SectSystem {
       }
       const mhp = this.maxHpOf(d);
       if ((d.st !== 'raid' && !(d.st === 'tower' && !v.towerOnSect)) || !v.hold || (v.drop || 0) > 0) {
-        this.world.fx.cancelUltimateAura(`u:${this.world.vs.indexOf(v)}`);
+        const homeIdx = this.world.vs.indexOf(v);
+        this.world.fx.cancelUltimateAura(`u:${homeIdx}`);
+        this.world.fx.cancelGuardBarrier(`g:${homeIdx}`);
         a.lp = null;
         a.ed = null;
         a.ld = 0;
@@ -14566,8 +14622,8 @@ export class SectSystem {
               t: Math.max(0.25, a.guardT || 0),
               hv: false,
             };
+            const gKey = `g:${this.world.vs.indexOf(v)}`;
             if (showMonster && !this.FAR) {
-              const gKey = `g:${this.world.vs.indexOf(v)}`;
               this.world.fx.syncGuardBarrier(gKey, p.x, p.y, p.z);
               a.guardFxCd = (a.guardFxCd || 0) - dt;
               if (a.guardFxCd <= 0) {
@@ -14575,6 +14631,8 @@ export class SectSystem {
                 const gCol = d.ln === 1 ? 0xffd24c : 0x6ce8ff;
                 this.world.fx.guardPulseShard(p.x, p.y, p.z, gCol, v.m.rotation.y);
               }
+            } else {
+              this.world.fx.cancelGuardBarrier(gKey);
             }
             void ziCur;
           } else if (a.chargeSeq && a.swt <= 0) {
@@ -14888,6 +14946,7 @@ export class SectSystem {
       const desiredRotY = wantFaceMove ? runYaw : aimTargetYaw;
       if (this.FAR) {
         a.grp.visible = false;
+        if (a.tur) a.tur.visible = false;
         const lg = this.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
         lg.visible = !onSect ? showMonster : showSect;
         lg.position.copy(p);
@@ -14919,6 +14978,8 @@ export class SectSystem {
         const kick = (h.turRecoil || 0) * 0.14;
         h.tur.position.set(p.x - 0.9 - Math.sin(turYaw) * kick, o[1], p.z + 0.7 - Math.cos(turYaw) * kick);
         h.tur.rotation.y = turYaw;
+      } else if (h.tur) {
+        h.tur.visible = false;
       }
 
       const activeMoveBlend = (far || rSpd > 0.12) && (a.jumpT || 0) <= 0 && (h.swt || 0) <= 0 ? Math.min(1, rSpd / 0.72) : 0;
@@ -16386,6 +16447,7 @@ export class SectSystem {
         (!!v.sx.dao || (!!v.sx.as && v.sx.as.ph === 1));
       if (v.dg && !hasActiveDg) {
         this.scene.remove(v.dg);
+        this.world.fx.disposeObjectTree(v.dg);
         v.dg = null;
       }
 
@@ -16422,6 +16484,7 @@ export class SectSystem {
         if (v.av2) {
           if (v.av2.grp.visible) v.av2.grp.visible = false;
           if (v.av2.lod && v.av2.lod.visible) v.av2.lod.visible = false;
+          if (v.av2.tur && v.av2.tur.visible) v.av2.tur.visible = false;
         }
         if (v.kr && v.kr.visible) v.kr.visible = false;
       } else if (!onTowerJump && !onTowerActor && !onSectActor && !showMonster) {
@@ -16429,6 +16492,7 @@ export class SectSystem {
         if (v.av2) {
           if (v.av2.grp.visible) v.av2.grp.visible = false;
           if (v.av2.lod && v.av2.lod.visible) v.av2.lod.visible = false;
+          if (v.av2.tur && v.av2.tur.visible) v.av2.tur.visible = false;
         }
         if (v.kr && v.kr.visible) v.kr.visible = false;
       } else {
@@ -16905,12 +16969,19 @@ export class SectSystem {
   }
 
   private clearTowerArenaVisuals(): void {
+    for (const pv of this.towerArenaParties) {
+      const v = this.world.vs[pv.vsIdx];
+      if (v?.av2?.tur) v.av2.tur.visible = false;
+      this.world.fx.cancelGuardBarrier(`g:${pv.vsIdx}`);
+      this.world.fx.cancelUltimateAura(`u:${pv.vsIdx}`);
+    }
     this.towerArenaParties = [];
     for (const ev of this.towerArenaEnemies) {
       this.scene.remove(ev.mesh);
       this.world.fx.disposeObjectTree(ev.mesh);
     }
     this.towerArenaEnemies = [];
+    this.world.fx.cancelAllEternalFx();
   }
 
   private getTowerFreeCandidateIndices(): number[] {
@@ -17303,6 +17374,8 @@ export class SectSystem {
     v.guardT = 0;
     v.towerJumpIn = null;
     v.towerJumpRet = null;
+    this.world.fx.cancelGuardBarrier(`g:${vsIdx}`);
+    this.world.fx.cancelUltimateAura(`u:${vsIdx}`);
     this.disposeKr(v);
     this.resetDiscipleRigAfterTower(v);
 
@@ -17369,6 +17442,8 @@ export class SectSystem {
 
     v.towerOnSect = false;
     v.atkMove = null;
+    this.world.fx.cancelGuardBarrier(`g:${vsIdx}`);
+    this.world.fx.cancelUltimateAura(`u:${vsIdx}`);
     this.disposeKr(v);
     this.resetDiscipleRigAfterTower(v);
 
@@ -18522,10 +18597,14 @@ export class SectSystem {
           p.skCds[sIdx] = Math.max(0, p.skCds[sIdx] - dt);
         }
       }
+      const prevTowerGuardT = p.guardT;
       if (p.guardT > 0) {
         p.guardT = Math.max(0, p.guardT - dt);
       } else if (p.guardCd > 0) {
         p.guardCd = Math.max(0, p.guardCd - dt);
+      }
+      if (prevTowerGuardT > 0 && p.guardT <= 0) {
+        this.world.fx.cancelGuardBarrier(`g:${pv.vsIdx}`);
       }
       if (p.guardT <= 0 && v.atkMove?.name === '🛡️ ตั้งท่าป้องกัน') {
         v.atkMove = null;
@@ -18987,8 +19066,8 @@ export class SectSystem {
             t: Math.max(0.25, pv.guardT),
             hv: false,
           };
+          const gKey = `g:${pv.vsIdx}`;
           if (isArenaVisible && !this.FAR) {
-            const gKey = `g:${pv.vsIdx}`;
             this.world.fx.syncGuardBarrier(gKey, pv.x, surfY, pv.z);
             pv.guardFxCd = (pv.guardFxCd || 0) - dt;
             if (pv.guardFxCd <= 0) {
@@ -18996,6 +19075,8 @@ export class SectSystem {
               const gCol = p.ln === 1 ? 0xffd24c : 0x6ce8ff;
               this.world.fx.guardPulseShard(pv.x, surfY, pv.z, gCol, rig.grp.rotation.y);
             }
+          } else {
+            this.world.fx.cancelGuardBarrier(gKey);
           }
         } else if (pv.chargeSeq && pv.swt <= 0) {
           const spec = wProf.specialAttack;

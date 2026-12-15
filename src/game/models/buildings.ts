@@ -1361,6 +1361,7 @@ export function buildResourceNode(t: number): THREE.Group {
 
     g.userData.tree = { stump, upper, cutCap, baseScale: [sScale, yScale, sScale] };
   }
+  markSolidCasters(g);
   return g;
 }
 
@@ -2250,6 +2251,7 @@ export function buildSectHall(): THREE.Group {
     addLowPolyMossCluster(mf, hall, s2 * 0.54, 0.05, 0.53, 0.65);
     addLanternPost(mf, hall, s2 * 0.32, 0.155, 0.38, 0.28, hallWear);
   }
+  markSolidCasters(hall);
   return hall;
 }
 
@@ -3981,6 +3983,20 @@ function buildDiscipleHouseMesh(
   }
 }
 
+function markSolidCasters(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    if (!(o as THREE.Mesh).isMesh) return;
+    const m = o as THREE.Mesh;
+    const mat = m.material as THREE.MeshStandardMaterial | undefined;
+    if (!mat) return;
+    if (m.userData?.noHit || mat.transparent || mat.polygonOffset || (mat.emissiveIntensity ?? 0) > 0.5) {
+      m.castShadow = false;
+    } else {
+      m.castShadow = true;
+    }
+  });
+}
+
 export function buildBuildingMesh(t: number, l: number, houseLn = -1): THREE.Group {
   const g = new THREE.Group();
   const body = new THREE.Group();
@@ -3989,6 +4005,7 @@ export function buildBuildingMesh(t: number, l: number, houseLn = -1): THREE.Gro
   const mf = createLocalMatFactory();
   if (t === 46) {
     buildDiscipleHouseMesh(houseLn, l, body, g, mf);
+    markSolidCasters(g);
     return g;
   }
   if (t >= 35 && t <= 39) {
