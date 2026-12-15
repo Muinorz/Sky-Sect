@@ -1039,6 +1039,7 @@ export class SectSystem {
     for (const v of this.world.vs) {
       this.disposeKr(v);
       v.towerOnSect = false;
+      v.towerWalk = null;
       v.towerJumpRet = null;
       v.towerJumpIn = null;
       v.hold = 0;
@@ -1176,6 +1177,44 @@ export class SectSystem {
       sx: fb.x,
       sz: fb.z,
       yaw: dLen > 0.08 ? Math.atan2(ex - fb.x, ez - fb.z) : preferYaw + Math.PI,
+    };
+  }
+
+  private pickClearSectRiftPortalFromCaster(
+    sx: number,
+    sz: number,
+    preferYaw: number,
+    dist = 0.88
+  ): { ex: number; ez: number; yaw: number } {
+    const pathClear = (ex: number, ez: number) => {
+      if (!this.world.isWalkable(ex, ez, 0.14) || this.world.isBlockedAt(ex, ez, 0.14) || this.world.onRiver(ex, ez, 0.12)) {
+        return false;
+      }
+      for (const f of [0.33, 0.66]) {
+        const mx = lerp(sx, ex, f);
+        const mz = lerp(sz, ez, f);
+        if (this.world.isBlockedAt(mx, mz, 0.12) || this.world.onRiver(mx, mz, 0.1)) return false;
+      }
+      return true;
+    };
+
+    for (let step = 0; step < 16; step++) {
+      const ang = preferYaw + (step === 0 ? 0 : (step % 2 === 1 ? 1 : -1) * Math.ceil(step / 2) * (Math.PI / 8));
+      const ex = sx + Math.sin(ang) * dist;
+      const ez = sz + Math.cos(ang) * dist;
+      if (pathClear(ex, ez)) {
+        return { ex, ez, yaw: Math.atan2(ex - sx, ez - sz) };
+      }
+    }
+
+    const fb =
+      this.world.nearestWalkable(sx + Math.sin(preferYaw) * dist, sz + Math.cos(preferYaw) * dist, 0.14) ||
+      { x: sx + Math.sin(preferYaw) * 0.65, z: sz + Math.cos(preferYaw) * 0.65 };
+    const dLen = Math.hypot(fb.x - sx, fb.z - sz);
+    return {
+      ex: fb.x,
+      ez: fb.z,
+      yaw: dLen > 0.08 ? Math.atan2(fb.x - sx, fb.z - sz) : preferYaw,
     };
   }
 
@@ -1467,6 +1506,7 @@ export class SectSystem {
       v.towerJumpIn = null;
       v.towerJumpRet = null;
       v.towerOnSect = false;
+      v.towerWalk = null;
       const pmIdx = this.towerRun.party.findIndex((m) => this.world.vs[m.vsIdx] === v);
       if (pmIdx >= 0) this.towerRun.party.splice(pmIdx, 1);
       const pvIdx = this.towerArenaParties.findIndex((p) => this.world.vs[p.vsIdx] === v);
@@ -2161,9 +2201,10 @@ export class SectSystem {
       const dDist = Math.hypot(spots.disciple.x - discPos.x, spots.disciple.z - discPos.z);
       const mDist = Math.hypot(spots.master.x - mPos.x, spots.master.z - mPos.z);
 
-      if (dDist <= 0.22) {
-        discPos.x = spots.disciple.x;
-        discPos.z = spots.disciple.z;
+      if (dDist <= 0.16) {
+        const settle = Math.min(1, dt * 10);
+        discPos.x += (spots.disciple.x - discPos.x) * settle;
+        discPos.z += (spots.disciple.z - discPos.z) * settle;
         v.vx = 0;
         v.vz = 0;
         v.wb = 0;
@@ -2176,9 +2217,10 @@ export class SectSystem {
         v.zp = null;
       }
 
-      if (mDist <= 0.22) {
-        mPos.x = spots.master.x;
-        mPos.z = spots.master.z;
+      if (mDist <= 0.16) {
+        const settle = Math.min(1, dt * 10);
+        mPos.x += (spots.master.x - mPos.x) * settle;
+        mPos.z += (spots.master.z - mPos.z) * settle;
         mPos.vx = 0;
         mPos.vz = 0;
         mPos.wb = 0;
@@ -2186,22 +2228,44 @@ export class SectSystem {
         turn(this.MA.grp, Math.atan2(spots.disciple.x - mPos.x, spots.disciple.z - mPos.z), dt * 8);
       }
 
-      // Gentle failsafe after 11s so ceremony never stalls behind obstacles
-      if (c.walkT >= 11 && (dDist > 0.36 || mDist > 0.36)) {
-        if (dDist > 0.36) {
-          discPos.set(spots.disciple.x, 0, spots.disciple.z);
+      // Smooth qinggong vault assist if either actor is still > 0.65 away after 14s (no instant teleport)
+      if (c.walkT >= 14) {
+        const dpAny = discPos as THREE.Vector3 & {
+          ghost?: number;
+          ghostDur?: number;
+          ghostH?: number;
+          ghostExt?: number;
+          windT?: number;
+        };
+        if (dDist > 0.65 && !(dpAny.ghost && dpAny.ghost > 0)) {
+          const vh = this.world.vaultHeightAt(discPos.x, discPos.z, spots.disciple.x, spots.disciple.z);
+          const dur = Math.max(1.04, Math.min(1.62, 0.88 + vh * 0.22));
+          dpAny.ghostH = vh;
+          dpAny.ghostDur = dur;
+          dpAny.ghost = dur;
+          dpAny.ghostExt = 0;
+          dpAny.windT = 0.14;
+          if (this.v !== 1 && !this.FAR) {
+            this.world.fx.jumpWind(discPos.x, this.world.jy(discPos), discPos.z, 0xeaf8ff, 0.62, 'takeoff');
+          }
+          this.cb.sfx('jump', discPos.x, discPos.z, { vol: 0.5 });
         }
-        if (mDist > 0.36) {
-          mPos.x = spots.master.x;
-          mPos.z = spots.master.z;
-          this.MA.grp.position.set(mPos.x, 0, mPos.z);
+        if (mDist > 0.65 && !(mPos.ghost && mPos.ghost > 0)) {
+          const vh = this.world.vaultHeightAt(mPos.x, mPos.z, spots.master.x, spots.master.z);
+          const dur = Math.max(1.38, Math.min(2.05, (0.88 + vh * 0.22) * 1.45));
+          mPos.ghostH = vh;
+          mPos.ghostDur = dur;
+          mPos.ghost = dur;
+          (mPos as typeof mPos & { ghostExt?: number }).ghostExt = 0;
+          mPos.windT = 0.1;
+          if (this.v !== 1 && !this.FAR) {
+            this.world.fx.jumpWind(mPos.x, this.world.jy(this.MA.grp.position), mPos.z, 0xeaf8ff, 0.72, 'takeoff');
+          }
+          this.cb.sfx('jump', mPos.x, mPos.z, { vol: 0.5 });
         }
       }
 
-      if (
-        (dDist <= 0.38 && mDist <= 0.38) ||
-        c.walkT >= 11.2
-      ) {
+      if (dDist <= 0.22 && mDist <= 0.22) {
         c.phase = 'ritual';
         c.milestone = 0;
         c.fxT = 0;
@@ -2704,6 +2768,20 @@ export class SectSystem {
         if ((v.look || 0) > 0) activity = `สำรวจจุด${jobAct}${jobTarget}`;
         else if (v._mv) activity = `ไป${jobAct}${jobTarget}`;
         else activity = `🔨 ${jobAct}${jobTarget}`;
+      } else if (v.task?.drop && (v.task.dropT || 0) > 0) {
+        const dropK = v.task.dropKind ?? v.carry?.t;
+        activity =
+          dropK === 2
+            ? 'เก็บผักเข้าคลัง'
+            : dropK === 1
+            ? 'เก็บหินเข้าคลัง'
+            : dropK === 3
+            ? 'เก็บดินเข้าคลัง'
+            : dropK === 4
+            ? 'เก็บน้ำเข้าคลัง'
+            : dropK === 0
+            ? 'เก็บไม้เข้าคลัง'
+            : 'เก็บของเข้าคลัง';
       } else if (v.carry) {
         activity =
           v.carry.t === 2
@@ -2757,7 +2835,7 @@ export class SectSystem {
         name,
         activity,
         color,
-        popKey: `wk_${v.job ? 'j' : v.carry ? 'c' : v.task ? 't' : 'i'}`,
+        popKey: `wk_${v.job ? 'j' : v.task?.drop && (v.task.dropT || 0) > 0 ? 'd' : v.carry ? 'c' : v.task ? 't' : 'i'}`,
         progress,
       };
     }
@@ -2783,6 +2861,7 @@ export class SectSystem {
     let isAtk = false;
 
     if ((v.drop || 0) > 0) activity = 'กำลังลงสู่สำนัก';
+    else if (v.towerWalk && v.towerOnSect) activity = '🚶 กำลังเดินไปแท่นเหาะขอบเกาะนิรันดร์';
     else if (v.towerJumpIn) activity = '💨 กำลังใช้วิชาตัวเบาโดดไปสู้เกาะนิรันดร์';
     else if (v.towerJumpRet) activity = '💨 กำลังใช้วิชาตัวเบาข้ามเกาะกลับสำนัก';
     else if (v.riftExit) activity = '🌀 กำลังก้าวออกจากรอยแยกมิติ';
@@ -2933,6 +3012,20 @@ export class SectSystem {
       if ((v.look || 0) > 0) activity = `เป้าหมาย: สำรวจจุด${jobAct}${jobTarget}`;
       else if (v._mv) activity = `เป้าหมาย: ไป${jobAct}${jobTarget}`;
       else activity = `🔨 กำลัง${jobAct}${jobTarget}`;
+    } else if (v.task?.drop && (v.task.dropT || 0) > 0) {
+      const dropK = v.task.dropKind ?? v.carry?.t;
+      activity =
+        dropK === 2
+          ? 'กำลังเก็บพืชผักเข้าคลัง'
+          : dropK === 1
+          ? 'กำลังเก็บหินเข้าคลัง'
+          : dropK === 3
+          ? 'กำลังเก็บดินเข้าคลัง'
+          : dropK === 4
+          ? 'กำลังเก็บน้ำเข้าคลัง'
+          : dropK === 0
+          ? 'กำลังเก็บไม้เข้าคลัง'
+          : 'กำลังเก็บของเข้าคลัง';
     } else if (v.carry) {
       activity =
         v.carry.t === 2
@@ -3052,6 +3145,7 @@ export class SectSystem {
     } else if (v.pk) activity = v._mv ? 'เป้าหมาย: เดินไปชมวิวสำนัก' : 'กำลังชมวิวสำนัก';
     let popKey = 'idle';
     if ((v.drop || 0) > 0) popKey = 'drop';
+    else if (v.towerWalk && v.towerOnSect) popKey = 'tower_walk_pad';
     else if (v.towerJumpIn) popKey = 'tower_jump_in';
     else if (v.towerJumpRet) popKey = 'tower_jump_ret';
     else if (v.riftExit) popKey = 'rift_exit';
@@ -3118,6 +3212,7 @@ export class SectSystem {
       else popKey = 'tower_fight';
     } else if (d.st === 'heal') popKey = v._mv ? 'heal_go' : 'heal_do';
     else if (v.job) popKey = v._mv ? 'job_go' : 'job_do';
+    else if (v.task?.drop && (v.task.dropT || 0) > 0) popKey = 'store_drop';
     else if (v.carry) popKey = `carry_${v.carry.t}`;
     else if (v.fe) popKey = `fe_${v.fe.ph}`;
     else if (v.tr) popKey = v.tr.t <= 0 && v._mv ? 'train_go' : 'train_do';
@@ -5543,78 +5638,71 @@ export class SectSystem {
     o.ea0 = 0;
     o.ea1 = 0;
     if (animGroup === 'shield') {
-      // สายกายา (ln=1) Guardian Shield vanguard brace stance with flexed elbows
+      // สายกายา (ln=1) Guardian Shield vanguard brace stance
       o.lx = -0.38;
       o.rx = 0.38;
-      o.a0 = -0.34 + br * 0.04;
-      o.ea0 = -0.54;
-      o.a1 = -0.72 + br * 0.03;
-      o.ea1 = -0.58;
+      o.a0 = -0.66 + br * 0.04;
+      o.a1 = -1.04 + br * 0.03;
       o.az0 = -0.22;
       o.az1 = -0.24;
       o.ay0 = 0.18;
       o.ay1 = 0.22;
-      o.wr = 1.38;
+      o.wr = 1.48;
       o.swy = 0.24;
       o.swz = 0.06;
       o.tw = 0.18;
       o.ln = 0.16;
       o.y = -0.065 + br * 0.012;
     } else if (animGroup === 'launcher') {
-      // สายช่าง (ln=5) Antique Steam/Cannon Launcher: wide hip-braced 2-hand artillery aim
+      // สายช่าง (ln=5) Antique Steam/Cannon Launcher: hip-braced 2-hand artillery aim
       o.lx = -0.38;
       o.rx = 0.38;
-      o.a1 = -0.46 + br * 0.025;
-      o.ea1 = -1.0;
-      o.az1 = 0.22;
-      o.ay1 = -0.24;
-      o.wr = 1.48;
-      o.swy = 0.26;
-      o.tw = -0.26;
+      o.a1 = -0.52 + br * 0.02;
+      o.az1 = -0.82;
+      o.ay1 = -0.2;
+      o.wr = 0.58;
+      o.swy = -0.26;
+      o.swz = 0.42;
+      o.tw = -0.22;
       o.ln = 0.14;
       o.y = -0.055 + br * 0.012;
-      const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.18, 0.26];
-      solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2], -0.78, -0.58, -0.25);
+      const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.16, 0.18];
+      solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
     } else if (animGroup === 'bot') {
-      // สายช่าง (ln=5) Antique Wind-Up Robot: upright brass dock held ready, left elbow tuning dial
+      // สายช่าง (ln=5) Antique Wind-Up Robot: upright brass dock held ready
       o.lx = -0.3;
       o.rx = 0.32;
-      o.a0 = -0.52 - br * 0.03;
-      o.ea0 = -0.54;
-      o.a1 = -0.54 + br * 0.03;
-      o.ea1 = -0.78;
+      o.a0 = -0.82 - br * 0.03;
+      o.a1 = -0.98 + br * 0.03;
       o.az0 = 0.34;
       o.az1 = 0.14;
       o.ay0 = -0.24;
-      o.wr = 1.32;
+      o.wr = 0.98;
       o.tw = -0.18;
       o.ln = 0.08;
       o.y = -0.03 + br * 0.016;
     } else if (animGroup === 'hammer') {
-      // Heavy 2-hand warhammer / battle-axe / sky halberd brace
+      // Heavy 2-hand warhammer / battle-axe / sky halberd brace across chest
       o.lx = ln === 1 ? -0.38 : -0.34;
       o.rx = ln === 1 ? 0.38 : 0.35;
-      o.a1 = -0.4 + br * 0.03;
-      o.ea1 = -0.78;
-      o.ay1 = -0.3;
-      o.az1 = 0.24;
-      o.wr = 1.18;
-      o.swy = 0.34;
-      o.swz = 0.46;
+      o.a1 = (weaponStyle === 'halberd_sky' ? -0.84 : -0.88) + br * 0.03;
+      o.ay1 = -0.18;
+      o.az1 = weaponStyle === 'halberd_sky' ? -0.66 : -0.68;
+      o.wr = weaponStyle === 'halberd_sky' ? 1.06 : 1.1;
+      o.swy = 0.12;
+      o.swz = weaponStyle === 'halberd_sky' ? 0.66 : 0.64;
       o.tw = ln === 1 ? -0.24 : -0.18;
       o.ln = ln === 1 ? 0.16 : 0.12;
       o.y = (ln === 1 ? -0.055 : -0.04) + br * 0.013;
       const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.17, 0];
-      solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2], -0.88, -0.44, -0.3);
+      solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
     } else if (animGroup === 'gauntlet') {
       if (ln === 4) {
         // สายค่ายกล (ln=4) Nano/Chakram: crouched rapid-fire tactical aim
         o.lx = -0.36;
         o.rx = 0.36;
-        o.a0 = -0.48 - br * 0.03;
-        o.ea0 = -0.68;
-        o.a1 = -0.7 + br * 0.03;
-        o.ea1 = -0.72;
+        o.a0 = -0.86 - br * 0.03;
+        o.a1 = -1.08 + br * 0.03;
         o.az0 = 0.28;
         o.az1 = 0.16;
         o.wr = 0.04;
@@ -5622,13 +5710,11 @@ export class SectSystem {
         o.ln = 0.2;
         o.y = -0.07 + br * 0.01;
       } else {
-        // สายกายา (ln=1) Repulsor Gauntlet: broad-chested brawler boxer guard with coiled elbows
+        // สายกายา (ln=1) Repulsor Gauntlet: broad-chested brawler boxer guard
         o.lx = -0.32;
         o.rx = 0.32;
-        o.a0 = -0.2 - br * 0.04;
-        o.ea0 = -0.88;
-        o.a1 = -0.32 + br * 0.04;
-        o.ea1 = -0.92;
+        o.a0 = -0.72 - br * 0.04;
+        o.a1 = -0.86 + br * 0.04;
         o.az0 = -0.22;
         o.az1 = 0.24;
         o.wr = 0.12;
@@ -5641,10 +5727,8 @@ export class SectSystem {
         // สายค่ายกล (ln=4) Compass / Bagua disk: strategist crouched formation stance
         o.lx = -0.34;
         o.rx = 0.36;
-        o.a0 = -0.44 + br * 0.03;
-        o.ea0 = -0.58;
-        o.a1 = -0.72 + br * 0.03;
-        o.ea1 = -0.54;
+        o.a0 = -0.78 + br * 0.03;
+        o.a1 = -1.02 + br * 0.03;
         o.az0 = 0.32;
         o.az1 = 0.14;
         o.ay0 = -0.26;
@@ -5656,10 +5740,8 @@ export class SectSystem {
         // สายธาตุ (ln=2) Wand / Fan: hovering arcane duelist poise
         o.lx = -0.2;
         o.rx = 0.22;
-        o.a0 = -0.7 + br * 0.04;
-        o.ea0 = -0.46;
-        o.a1 = -0.62 + br * 0.04;
-        o.ea1 = -0.42;
+        o.a0 = -0.94 + br * 0.04;
+        o.a1 = -0.88 + br * 0.04;
         o.az0 = 0.28;
         o.az1 = 0.18;
         o.wr = 1.44;
@@ -5671,15 +5753,13 @@ export class SectSystem {
       // สายโอสถ (ln=3): Gentle apothecary posture — cradling vessel near heart, left palm serene
       o.lx = -0.18;
       o.rx = 0.2;
-      o.a0 = -0.24 - br * 0.04;
-      o.ea0 = -0.54;
-      o.a1 = -0.16 + br * 0.04;
-      o.ea1 = -0.48;
+      o.a0 = -0.56 - br * 0.04;
+      o.a1 = -0.44 + br * 0.04;
       o.az0 = 0.34;
       o.az1 = 0.24;
       o.ay0 = -0.38;
       o.ay1 = -0.18;
-      o.wr = 0.42;
+      o.wr = 0.44;
       o.swy = 0.14;
       o.tw = -0.06;
       o.ln = 0.04;
@@ -5689,25 +5769,22 @@ export class SectSystem {
         // Heroic two-handed polearm / lotus staff diagonal brace across chest
         o.lx = -0.24;
         o.rx = 0.26;
-        o.a1 = -0.42 + br * 0.03;
-        o.ea1 = -0.76;
-        o.ay1 = -0.28;
-        o.az1 = 0.24;
-        o.wr = 1.14;
-        o.swy = 0.34;
-        o.swz = 0.44;
+        o.a1 = -0.84 + br * 0.03;
+        o.ay1 = -0.18;
+        o.az1 = -0.66;
+        o.wr = 1.06;
+        o.swy = 0.12;
+        o.swz = 0.66;
         o.tw = -0.16;
         o.ln = -0.02;
         o.y = 0.03 + br * 0.022;
-        solveDiscipleLeftHandOnWeapon(o, shoulderX, 0, 0.24, 0, -0.88, -0.44, -0.3);
+        solveDiscipleLeftHandOnWeapon(o, shoulderX, 0, 0.24, 0);
       } else {
         // สายธาตุ (ln=2): Mystical levitating archmage stance, off-hand channeling mudra
         o.lx = -0.22;
         o.rx = 0.24;
-        o.a0 = -0.7 - br * 0.04;
-        o.ea0 = -0.48;
-        o.a1 = -0.56 + br * 0.04;
-        o.ea1 = -0.36;
+        o.a0 = -0.96 - br * 0.04;
+        o.a1 = -0.78 + br * 0.04;
         o.az0 = 0.32;
         o.az1 = 0.24;
         o.ay0 = 0.22;
@@ -5721,57 +5798,53 @@ export class SectSystem {
         // Two-handed dragon repeating crossbow stock brace
         o.lx = -0.36;
         o.rx = 0.38;
-        o.a1 = -0.52 + br * 0.02;
-        o.ea1 = -0.96;
-        o.az1 = 0.22;
-        o.ay1 = -0.28;
-        o.wr = 1.52;
-        o.swy = 0.24;
-        o.tw = -0.32;
+        o.a1 = -0.54 + br * 0.02;
+        o.az1 = -0.82;
+        o.ay1 = -0.2;
+        o.wr = 0.6;
+        o.swy = -0.26;
+        o.swz = 0.42;
+        o.tw = -0.24;
         o.ln = 0.18;
         o.y = -0.065 + br * 0.01;
-        solveDiscipleLeftHandOnWeapon(o, shoulderX, 0, 0.21, 0.25, -0.75, -0.62, -0.24);
+        solveDiscipleLeftHandOnWeapon(o, shoulderX, 0, 0.17, 0.17);
       } else {
-        // สายค่ายกล (ln=4): Low crouched Spirit Bow sniper draw (left hand pinches glowing bowstring)
+        // สายค่ายกล (ln=4): Low crouched Spirit Bow ranger draw (left hand pinches glowing bowstring)
         o.lx = -0.36;
         o.rx = 0.38;
-        o.a1 = -1.38 + br * 0.02;
-        o.ea1 = -0.2;
-        o.az1 = 0.14;
-        o.ay1 = 0.08;
-        o.wr = 1.54;
-        o.swy = 0.08;
-        o.swz = -0.06;
-        o.tw = -0.38;
+        o.a1 = -1.12 + br * 0.02;
+        o.az1 = -0.72;
+        o.ay1 = 0.14;
+        o.wr = 1.18;
+        o.swy = 0.04;
+        o.swz = 1.04;
+        o.tw = -0.34;
         o.ln = 0.2;
         o.y = -0.075 + br * 0.01;
-        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.32, -0.02];
-        solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2], -0.96, -0.14, -0.3);
+        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.29, -0.03];
+        solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
       }
     } else if (ln === 0) {
       if (weaponStyle === 'greatsword_dragon') {
-        // Heroic two-handed dragon greatsword diagonal guard
+        // Heroic diagonal up-right dragon greatsword stance: pommel lower-left (left hand), blade up-right
         o.lx = -0.34;
         o.rx = 0.36;
-        o.a1 = -0.36 + br * 0.03;
-        o.ea1 = -0.84;
-        o.az1 = 0.22;
-        o.ay1 = -0.34;
-        o.wr = 1.12;
-        o.swy = 0.36;
-        o.swz = 0.56;
-        o.tw = -0.28;
+        o.a1 = -1.36 + br * 0.03;
+        o.az1 = -0.82;
+        o.ay1 = -0.14;
+        o.wr = 1.44;
+        o.swy = 0.04;
+        o.swz = -0.46;
+        o.tw = -0.24;
         o.ln = 0.18;
         o.y = -0.055 + br * 0.014;
-        solveDiscipleLeftHandOnWeapon(o, shoulderX, 0, -0.115, 0, -0.88, -0.44, -0.32);
+        solveDiscipleLeftHandOnWeapon(o, shoulderX, 0, -0.115, 0);
       } else {
-        // สายกระบี่ (ln=0): Sleek sideways Xianxia crane sword-seal stance (relaxed elbows)
+        // สายกระบี่ (ln=0): Sleek sideways Xianxia crane sword-seal stance
         o.lx = -0.32;
         o.rx = 0.34;
-        o.a0 = -0.04 + br * 0.03;
-        o.ea0 = -0.28;
-        o.a1 = -0.62 + br * 0.04;
-        o.ea1 = -0.42;
+        o.a0 = -0.22 + br * 0.03;
+        o.a1 = -0.88 + br * 0.04;
         o.az0 = -0.46;
         o.az1 = 0.2;
         o.ay0 = -0.25;
@@ -5781,13 +5854,11 @@ export class SectSystem {
         o.y = -0.055 + br * 0.014;
       }
     } else {
-      // ศิษย์ฝึกหัด (ln=-1): Upright beginner guard with natural elbow flex
+      // ศิษย์ฝึกหัด (ln=-1): Upright beginner guard
       o.lx = -0.2;
       o.rx = 0.22;
-      o.a0 = -0.4 + br * 0.03;
-      o.ea0 = -0.42;
-      o.a1 = -0.42 + br * 0.03;
-      o.ea1 = -0.44;
+      o.a0 = -0.64 + br * 0.03;
+      o.a1 = -0.66 + br * 0.03;
       o.az0 = 0.14;
       o.az1 = 0.14;
       o.wr = 1.48;
@@ -5839,18 +5910,18 @@ export class SectSystem {
     o.swz = o.swz ?? 0;
 
     if (animGroup === 'shield') {
-      // สายกายา / โล่: ท่าตั้งกำแพงโล่ปราการเหล็ก (งอศอกรองรับแรงปะทะ มือซ้ายประคองหลังโล่)
+      // สายกายา / โล่: ท่าตั้งกำแพงโล่ปราการเหล็ก
       o.lx = lerp(o.lx, -0.46, enter);
       o.rx = lerp(o.rx, 0.48, enter);
       o.y = lerp(o.y, -0.105 + breathe * 0.35, enter) - df * 0.03;
       o.tw = lerp(o.tw, 0.42, enter) - df * 0.26;
       o.ln = lerp(o.ln, 0.14, enter) - df * 0.22;
-      o.a1 = lerp(o.a1, -0.88 + breathe * 0.8, enter) - df * 0.2;
-      o.ea1 = lerp(o.ea1, -0.6, enter);
+      o.a1 = lerp(o.a1, -1.18 + breathe * 0.8, enter) - df * 0.2;
+      o.ea1 = 0;
       o.az1 = lerp(o.az1, -0.58, enter) + df * 0.28;
       o.ay1 = lerp(o.ay1, 0.34, enter);
-      o.a0 = lerp(o.a0, -0.58 - breathe * 0.6, enter) - df * 0.14;
-      o.ea0 = lerp(o.ea0, -0.66, enter);
+      o.a0 = lerp(o.a0, -0.94 - breathe * 0.6, enter) - df * 0.14;
+      o.ea0 = 0;
       o.az0 = lerp(o.az0, 0.42, enter);
       o.ay0 = lerp(o.ay0, 0.28, enter);
       o.wr = lerp(o.wr, 1.48, enter);
@@ -5862,14 +5933,14 @@ export class SectSystem {
     if (animGroup === 'staff' || animGroup === 'wand' || animGroup === 'alchemy') {
       if (weaponStyle === 'staff_lotus' || weaponStyle === 'trident_abyss') {
         const ik = this._ikPoseTmp;
-        ik.a1 = -0.62 + breathe * 0.5 - df * 0.16;
-        ik.ea1 = -0.84;
-        ik.ay1 = -0.34;
-        ik.az1 = 0.24 - df * 0.14;
-        ik.wr = 1.18;
-        ik.swy = 0.36;
-        ik.swz = 0.68 + df * 0.2;
-        solveDiscipleLeftHandOnWeapon(ik, shoulderX, 0, 0.24, 0, -0.88, -0.44, -0.3);
+        ik.a1 = -0.92 + breathe * 0.5 - df * 0.14;
+        ik.ea1 = 0;
+        ik.ay1 = -0.2;
+        ik.az1 = -0.66 - df * 0.1;
+        ik.wr = 1.12;
+        ik.swy = 0.14;
+        ik.swz = 0.78 + df * 0.16;
+        solveDiscipleLeftHandOnWeapon(ik, shoulderX, 0, 0.24, 0);
         o.lx = lerp(o.lx, -0.34, enter);
         o.rx = lerp(o.rx, 0.34, enter);
         o.y = lerp(o.y, 0.01 + Math.sin(time * 4.6) * 0.016, enter) + df * 0.03;
@@ -5881,23 +5952,23 @@ export class SectSystem {
         o.az1 = lerp(o.az1, ik.az1, enter);
         o.ay0 = lerp(o.ay0, ik.ay0, enter);
         o.ay1 = lerp(o.ay1, ik.ay1, enter);
-        o.ea0 = lerp(o.ea0, ik.ea0, enter);
-        o.ea1 = lerp(o.ea1, ik.ea1, enter);
+        o.ea0 = 0;
+        o.ea1 = 0;
         o.wr = lerp(o.wr, ik.wr, enter);
         o.swy = lerp(o.swy, ik.swy, enter);
         o.swz = lerp(o.swz, ik.swz, enter);
         return;
       }
-      // สายธาตุ / สายโอสถ: ท่ากางม่านปราณคุ้มกาย (ลอยทรงตัวนิ่ง งอศอกยกฝ่ามือประสานเขตอาคม)
+      // สายธาตุ / สายโอสถ: ท่ากางม่านปราณคุ้มกาย
       o.lx = lerp(o.lx, -0.26, enter);
       o.rx = lerp(o.rx, 0.28, enter);
       o.y = lerp(o.y, 0.04 + Math.sin(time * 4.6) * 0.018, enter) + df * 0.04;
       o.tw = lerp(o.tw, -0.12, enter) + df * 0.22;
       o.ln = lerp(o.ln, -0.06, enter) - df * 0.18;
-      o.a0 = lerp(o.a0, -0.68 + breathe * 0.9, enter) - df * 0.18;
-      o.ea0 = lerp(o.ea0, -0.68, enter);
-      o.a1 = lerp(o.a1, -0.66 - breathe * 0.9, enter) - df * 0.18;
-      o.ea1 = lerp(o.ea1, -0.68, enter);
+      o.a0 = lerp(o.a0, -1.04 + breathe * 0.9, enter) - df * 0.18;
+      o.ea0 = 0;
+      o.a1 = lerp(o.a1, -1.02 - breathe * 0.9, enter) - df * 0.18;
+      o.ea1 = 0;
       o.az0 = lerp(o.az0, 0.42, enter) + df * 0.2;
       o.az1 = lerp(o.az1, -0.42, enter) - df * 0.2;
       o.ay0 = lerp(o.ay0, 0.36, enter);
@@ -5912,19 +5983,19 @@ export class SectSystem {
       if (weaponStyle === 'crossbow_dragon' || animGroup === 'launcher' || weaponStyle === 'bow_runic' || animGroup === 'bow') {
         const ik = this._ikPoseTmp;
         const isBow = animGroup === 'bow' && weaponStyle !== 'crossbow_dragon';
-        ik.a1 = (isBow ? -1.18 : -0.58) - breathe * 0.5 - df * 0.14;
-        ik.ea1 = isBow ? -0.24 : -0.94;
-        ik.ay1 = isBow ? 0.06 : -0.28;
-        ik.az1 = isBow ? 0.16 : 0.22;
-        ik.wr = isBow ? 1.54 : 1.48;
-        ik.swy = isBow ? 0.1 : 0.28;
-        ik.swz = isBow ? -0.08 : 0.22 + df * 0.2;
-        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? (isBow ? [0, 0.32, -0.02] : [0, 0.18, 0.26]);
-        solveDiscipleLeftHandOnWeapon(ik, shoulderX, grip[0], grip[1], grip[2], -0.82, -0.44, -0.28);
+        ik.a1 = (isBow ? -1.16 : -0.56) - breathe * 0.45 - df * 0.12;
+        ik.ea1 = 0;
+        ik.ay1 = isBow ? 0.14 : -0.2;
+        ik.az1 = isBow ? -0.72 : -0.82;
+        ik.wr = isBow ? 1.24 : 0.66;
+        ik.swy = isBow ? 0.04 : -0.26;
+        ik.swz = isBow ? 1.06 : 0.46 + df * 0.16;
+        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? (isBow ? [0, 0.29, -0.03] : [0, 0.16, 0.18]);
+        solveDiscipleLeftHandOnWeapon(ik, shoulderX, grip[0], grip[1], grip[2]);
         o.lx = lerp(o.lx, -0.44, enter);
         o.rx = lerp(o.rx, 0.44, enter);
         o.y = lerp(o.y, -0.105 + breathe * 0.3, enter) - df * 0.025;
-        o.tw = lerp(o.tw, -0.42, enter) + df * 0.34;
+        o.tw = lerp(o.tw, -0.38, enter) + df * 0.34;
         o.ln = lerp(o.ln, 0.08, enter) - df * 0.24;
         o.a0 = lerp(o.a0, ik.a0, enter);
         o.a1 = lerp(o.a1, ik.a1, enter);
@@ -5932,27 +6003,27 @@ export class SectSystem {
         o.az1 = lerp(o.az1, ik.az1, enter);
         o.ay0 = lerp(o.ay0, ik.ay0, enter);
         o.ay1 = lerp(o.ay1, ik.ay1, enter);
-        o.ea0 = lerp(o.ea0, ik.ea0, enter);
-        o.ea1 = lerp(o.ea1, ik.ea1, enter);
+        o.ea0 = 0;
+        o.ea1 = 0;
         o.wr = lerp(o.wr, ik.wr, enter);
         o.swy = lerp(o.swy, ik.swy, enter);
         o.swz = lerp(o.swz, ik.swz, enter);
         return;
       }
-      // สายช่าง(bot) / สนับมือ(gauntlet): ท่าย่อการ์ดยกศอกบังจุดตาย
+      // สายช่าง(bot) / สนับมือ(gauntlet): ท่าย่อการ์ดบังจุดตาย
       o.lx = lerp(o.lx, -0.44, enter);
       o.rx = lerp(o.rx, 0.44, enter);
       o.y = lerp(o.y, -0.105 + breathe * 0.3, enter) - df * 0.025;
       o.tw = lerp(o.tw, -0.52, enter) + df * 0.34;
       o.ln = lerp(o.ln, 0.08, enter) - df * 0.24;
-      o.a0 = lerp(o.a0, -0.62 + breathe * 0.7, enter) - df * 0.16;
-      o.ea0 = lerp(o.ea0, -0.84, enter);
+      o.a0 = lerp(o.a0, -1.04 + breathe * 0.7, enter) - df * 0.16;
+      o.ea0 = 0;
       o.az0 = lerp(o.az0, -0.42, enter) + df * 0.26;
       o.ay0 = lerp(o.ay0, -0.24, enter);
-      o.a1 = lerp(o.a1, -0.44 - breathe * 0.7, enter) - df * 0.14;
-      o.ea1 = lerp(o.ea1, -0.76, enter);
+      o.a1 = lerp(o.a1, -0.84 - breathe * 0.7, enter) - df * 0.14;
+      o.ea1 = 0;
       o.az1 = lerp(o.az1, 0.34, enter) - df * 0.22;
-      o.wr = animGroup === 'gauntlet' ? 0.14 : lerp(o.wr, 1.38, enter);
+      o.wr = animGroup === 'gauntlet' ? 0.14 : lerp(o.wr, 0.92, enter);
       o.swy = lerp(o.swy, -0.35, enter);
       o.swz = lerp(o.swz, 0.32, enter) + df * 0.28;
       return;
@@ -5972,18 +6043,19 @@ export class SectSystem {
     if (twoHandMeleeGrip) {
       // อาวุธหนักสองมือ / ดาบใหญ่: ย่อเข่าขวางด้ามอาวุธรับแรงปะทะทั้งสองมือ
       const ik = this._ikPoseTmp;
-      ik.a1 = -0.68 + breathe * 0.5 - df * 0.18;
-      ik.ea1 = -0.86;
-      ik.ay1 = -0.36;
-      ik.az1 = 0.26 - df * 0.16;
-      ik.wr = 1.24;
-      ik.swy = -0.48 + df * 0.32;
-      ik.swz = 0.74 + df * 0.22;
-      solveDiscipleLeftHandOnWeapon(ik, shoulderX, twoHandMeleeGrip[0], twoHandMeleeGrip[1], twoHandMeleeGrip[2], -0.88, -0.44, -0.32);
+      const isGreatsword = weaponStyle === 'greatsword_dragon';
+      ik.a1 = (isGreatsword ? -1.36 : -0.94) + breathe * 0.5 - df * 0.14;
+      ik.ea1 = 0;
+      ik.ay1 = isGreatsword ? -0.14 : -0.18;
+      ik.az1 = (isGreatsword ? -0.82 : -0.68) - df * 0.08;
+      ik.wr = isGreatsword ? 1.46 : 1.14;
+      ik.swy = isGreatsword ? -0.06 + df * 0.2 : 0.14 + df * 0.2;
+      ik.swz = isGreatsword ? -0.54 - df * 0.14 : 0.76 + df * 0.16;
+      solveDiscipleLeftHandOnWeapon(ik, shoulderX, twoHandMeleeGrip[0], twoHandMeleeGrip[1], twoHandMeleeGrip[2]);
       o.lx = lerp(o.lx, -0.44, enter);
       o.rx = lerp(o.rx, 0.44, enter);
       o.y = lerp(o.y, -0.095 + breathe * 0.35, enter) - df * 0.025;
-      o.tw = lerp(o.tw, -0.42, enter) + df * 0.36;
+      o.tw = lerp(o.tw, -0.38, enter) + df * 0.36;
       o.ln = lerp(o.ln, -0.05, enter) - df * 0.22;
       o.a0 = lerp(o.a0, ik.a0, enter);
       o.a1 = lerp(o.a1, ik.a1, enter);
@@ -5991,26 +6063,26 @@ export class SectSystem {
       o.az1 = lerp(o.az1, ik.az1, enter);
       o.ay0 = lerp(o.ay0, ik.ay0, enter);
       o.ay1 = lerp(o.ay1, ik.ay1, enter);
-      o.ea0 = lerp(o.ea0, ik.ea0, enter);
-      o.ea1 = lerp(o.ea1, ik.ea1, enter);
+      o.ea0 = 0;
+      o.ea1 = 0;
       o.wr = lerp(o.wr, ik.wr, enter);
       o.swy = lerp(o.swy, ik.swy, enter);
       o.swz = lerp(o.swz, ik.swz, enter);
       return;
     }
 
-    // สายกระบี่ / ฝึกหัด: ท่ายกดาบขวางรับคมศัสตราพร้อมงอศอกประคอง
+    // สายกระบี่ / ฝึกหัด: ท่ายกดาบขวางรับคมศัสตรา
     o.lx = lerp(o.lx, -0.44, enter);
     o.rx = lerp(o.rx, 0.44, enter);
     o.y = lerp(o.y, -0.095 + breathe * 0.35, enter) - df * 0.025;
     o.tw = lerp(o.tw, ln === 0 ? -0.46 : -0.38, enter) + df * 0.36;
     o.ln = lerp(o.ln, -0.05, enter) - df * 0.22;
-    o.a1 = lerp(o.a1, -0.94 + breathe * 0.6, enter) - df * 0.2;
-    o.ea1 = lerp(o.ea1, -0.58, enter);
+    o.a1 = lerp(o.a1, -1.24 + breathe * 0.6, enter) - df * 0.2;
+    o.ea1 = 0;
     o.az1 = lerp(o.az1, 0.56, enter) - df * 0.28;
     o.ay1 = lerp(o.ay1, -0.28, enter);
-    o.a0 = lerp(o.a0, -0.62 - breathe * 0.6, enter) - df * 0.14;
-    o.ea0 = lerp(o.ea0, -0.66, enter);
+    o.a0 = lerp(o.a0, -0.96 - breathe * 0.6, enter) - df * 0.14;
+    o.ea0 = 0;
     o.az0 = lerp(o.az0, -0.3, enter);
     o.ay0 = lerp(o.ay0, 0.24, enter);
     o.wr = lerp(o.wr, 1.85, enter);
@@ -6080,8 +6152,8 @@ export class SectSystem {
 
     o.ay0 = o.ay0 ?? 0;
     o.ay1 = o.ay1 ?? 0;
-    o.ea0 = o.ea0 ?? 0;
-    o.ea1 = o.ea1 ?? 0;
+    o.ea0 = 0;
+    o.ea1 = 0;
     o.swy = o.swy ?? 0;
     o.swz = o.swz ?? 0;
 
@@ -6090,25 +6162,22 @@ export class SectSystem {
         o.lx = lerp(o.lx, -0.34, draw);
         o.rx = lerp(o.rx, 0.34, draw);
         o.y = lerp(0.02, 0.22, surge) + pulse + Math.abs(tremor) * 0.22;
-        o.a1 = lerp(-0.42, -1.68, surge) - tremor * 0.55;
-        o.ea1 = lerp(-0.76, -0.44, surge);
-        o.ay1 = lerp(-0.28, -0.22, surge);
-        o.az1 = lerp(0.24, -0.18, surge);
-        o.wr = lerp(1.14, 1.32, surge);
-        o.swy = 0.28;
-        o.swz = lerp(0.44, 0.16, surge);
+        o.a1 = lerp(-0.84, -1.78, surge) - tremor * 0.45;
+        o.ay1 = -0.18;
+        o.az1 = lerp(-0.66, -0.44, surge);
+        o.wr = lerp(1.06, 1.3, surge);
+        o.swy = 0.12;
+        o.swz = lerp(0.66, 0.44, surge);
         o.tw = Math.sin(tClock * 2.8) * 0.14 * surge + tremor * 0.3;
         o.ln = lerp(0.04, -0.2, surge);
-        solveDiscipleLeftHandOnWeapon(o, shoulderX, 0, 0.24, 0, -0.88, -0.42, -0.3);
+        solveDiscipleLeftHandOnWeapon(o, shoulderX, 0, 0.24, 0);
         return;
       }
       o.lx = lerp(o.lx, -0.34, draw);
       o.rx = lerp(o.rx, 0.34, draw);
       o.y = lerp(0.02, 0.26, surge) + pulse + Math.abs(tremor) * 0.22;
-      o.a0 = lerp(-0.52, -1.68, surge) + tremor * 0.7;
-      o.ea0 = lerp(-0.46, -0.34, surge);
-      o.a1 = lerp(-0.48, -1.72, surge) - tremor * 0.7;
-      o.ea1 = lerp(-0.42, -0.36, surge);
+      o.a0 = lerp(-0.78, -1.86, surge) + tremor * 0.7;
+      o.a1 = lerp(-0.72, -1.9, surge) - tremor * 0.7;
       o.az0 = lerp(0.28, -0.58, surge);
       o.az1 = lerp(0.24, 0.58, surge);
       o.wr = lerp(0.75, 1.32, surge);
@@ -6122,37 +6191,34 @@ export class SectSystem {
       o.rx = lerp(o.rx, 0.45, draw);
       o.y = lerp(-0.04, -0.15, draw) + peak * 0.05 + Math.abs(tremor) * 0.18;
       if (weaponStyle === 'crossbow_dragon' || animGroup === 'launcher') {
-        o.a1 = lerp(-0.48, -0.66, surge) + tremor * 0.5;
-        o.ea1 = lerp(-0.96, -1.04, surge);
-        o.ay1 = -0.24;
-        o.az1 = 0.22;
-        o.wr = 1.5;
-        o.swy = 0.24;
-        o.tw = lerp(-0.24, -0.46, surge) + tremor * 0.35;
+        o.a1 = lerp(-0.52, -0.66, surge) + tremor * 0.4;
+        o.ay1 = -0.2;
+        o.az1 = -0.82;
+        o.wr = lerp(0.58, 0.72, surge);
+        o.swy = -0.26;
+        o.swz = 0.42;
+        o.tw = lerp(-0.22, -0.44, surge) + tremor * 0.35;
         o.ln = lerp(0.16, -0.14, surge);
-        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.18, 0.26];
-        solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2], -0.78, -0.58, -0.25);
+        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.16, 0.18];
+        solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
         return;
       }
       if (animGroup === 'bow' || weaponStyle === 'bow_runic') {
-        o.a1 = lerp(-1.38, -1.5, surge) + tremor * 0.5;
-        o.ea1 = -0.2;
-        o.ay1 = 0.08;
-        o.az1 = 0.12;
-        o.wr = 1.54;
-        o.swy = 0.08;
-        o.swz = -0.06;
-        o.tw = lerp(-0.34, -0.52, surge) + tremor * 0.35;
+        o.a1 = lerp(-1.12, -1.24, surge) + tremor * 0.4;
+        o.ay1 = 0.14;
+        o.az1 = -0.72;
+        o.wr = lerp(1.18, 1.26, surge);
+        o.swy = 0.04;
+        o.swz = 1.04;
+        o.tw = lerp(-0.34, -0.5, surge) + tremor * 0.35;
         o.ln = lerp(0.16, -0.14, surge);
-        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.32, -0.02];
-        solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2], -0.96, -0.14, -0.3);
+        const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.29, -0.03];
+        solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
         return;
       }
-      o.a1 = lerp(-0.68, -0.94, surge) + tremor * 0.65;
-      o.ea1 = lerp(-0.74, -0.78, surge);
-      o.a0 = lerp(-0.56, -0.88, surge) - tremor * 0.45;
-      o.ea0 = lerp(-0.7, -0.76, surge);
-      o.wr = animGroup === 'gauntlet' ? 0.04 : 1.52;
+      o.a1 = lerp(-1.02, -1.28, surge) + tremor * 0.65;
+      o.a0 = lerp(-0.9, -1.22, surge) - tremor * 0.45;
+      o.wr = animGroup === 'gauntlet' ? 0.04 : 1.18;
       o.az0 = 0.34;
       o.az1 = 0.12;
       o.tw = lerp(-0.24, -0.5, surge) + tremor * 0.4;
@@ -6164,10 +6230,8 @@ export class SectSystem {
       o.lx = lerp(o.lx, -0.46, draw);
       o.rx = lerp(o.rx, 0.46, draw);
       o.y = lerp(-0.05, -0.16, draw) + peak * 0.04;
-      o.a1 = lerp(-0.72, -1.04, surge) + tremor * 0.55;
-      o.ea1 = lerp(-0.56, -0.62, surge);
-      o.a0 = lerp(-0.34, -0.82, surge) - tremor * 0.4;
-      o.ea0 = lerp(-0.52, -0.64, surge);
+      o.a1 = lerp(-1.02, -1.34, surge) + tremor * 0.55;
+      o.a0 = lerp(-0.64, -1.12, surge) - tremor * 0.4;
       o.az0 = lerp(-0.22, 0.28, surge);
       o.az1 = -0.28;
       o.wr = 1.44;
@@ -6191,24 +6255,25 @@ export class SectSystem {
     if (choreo === 'cleave' || twoHandChargeGrip) {
       o.lx = lerp(o.lx, -0.46, draw);
       o.rx = lerp(o.rx, 0.46, draw);
+      const isGreatsword = weaponStyle === 'greatsword_dragon';
       if (choreo === 'cleave') {
-        o.a1 = lerp(-0.62, -2.56, surge) + tremor * 0.65;
-        o.ea1 = lerp(-0.64, -0.36, surge);
-        o.wr = lerp(1.42, 1.12, surge);
-        o.az1 = lerp(0.18, -0.24, surge);
-        o.ay1 = lerp(-0.28, -0.16, surge);
+        o.a1 = lerp(-0.98, -2.52, surge) + tremor * 0.55;
+        o.wr = lerp(1.18, 1.24, surge);
+        o.az1 = lerp(twoHandChargeGrip ? -0.68 : 0.18, -0.44, surge);
+        o.ay1 = lerp(-0.16, -0.1, surge);
+        o.swy = isGreatsword ? 0.04 : 0.12;
+        o.swz = isGreatsword ? lerp(-0.46, -0.28, surge) : lerp(0.64, 0.42, surge);
         o.tw = tremor * 0.35;
         o.ln = lerp(0.14, -0.28, surge);
         o.y = lerp(-0.05, -0.12, draw) + peak * 0.16;
       } else {
-        o.a1 = lerp(-0.42, -0.92, surge) + tremor * 0.45;
-        o.ea1 = lerp(-0.78, -0.58, surge);
-        o.az1 = lerp(0.22, 0.26, surge);
-        o.ay1 = lerp(-0.32, -0.42, surge);
-        o.wr = lerp(1.18, 1.12, surge);
-        o.swy = lerp(0.34, 0.28, surge);
-        o.swz = lerp(0.46, 0.38, surge);
-        o.tw = lerp(-0.24, -0.68, surge) + tremor * 0.45;
+        o.a1 = lerp(isGreatsword ? -1.36 : -0.88, isGreatsword ? -1.52 : -1.16, surge) + tremor * 0.4;
+        o.az1 = lerp(isGreatsword ? -0.82 : -0.68, -0.6, surge);
+        o.ay1 = isGreatsword ? -0.14 : -0.18;
+        o.wr = isGreatsword ? 1.44 : 1.12;
+        o.swy = isGreatsword ? 0.04 : 0.12;
+        o.swz = isGreatsword ? lerp(-0.46, -0.36, surge) : lerp(0.64, 0.52, surge);
+        o.tw = lerp(-0.22, -0.64, surge) + tremor * 0.45;
         o.ln = lerp(0.16, -0.14, surge);
         o.y = lerp(-0.05, -0.14, draw) + peak * 0.08 + Math.abs(tremor) * 0.2;
       }
@@ -6218,29 +6283,23 @@ export class SectSystem {
           shoulderX,
           twoHandChargeGrip[0],
           twoHandChargeGrip[1],
-          twoHandChargeGrip[2],
-          -0.88,
-          -0.42,
-          -0.32
+          twoHandChargeGrip[2]
         );
       } else {
-        o.a0 = lerp(-0.44, -2.26, surge) - tremor * 0.55;
-        o.ea0 = lerp(-0.36, -0.34, surge);
+        o.a0 = lerp(-0.68, -2.38, surge) - tremor * 0.55;
         o.az0 = lerp(0.12, 0.24, surge);
       }
       return;
     }
 
-    // Sword / General martial coiling stance with natural elbow bend
+    // Sword / General martial coiling stance
     o.lx = lerp(o.lx, -0.46, draw);
     o.rx = lerp(o.rx, 0.44, draw);
     o.tw = lerp(ln === 0 ? -0.34 : -0.18, -0.78, surge) + tremor * 0.55;
-    o.a1 = lerp(-0.62, -0.92, surge) + tremor * 0.5;
-    o.ea1 = lerp(-0.42, -0.54, surge);
+    o.a1 = lerp(-0.88, -1.2, surge) + tremor * 0.5;
     o.az1 = lerp(0.2, 0.56, surge);
     o.wr = lerp(1.68, 1.24, surge);
-    o.a0 = lerp(-0.08, -0.74, surge) - tremor * 0.45;
-    o.ea0 = lerp(-0.28, -0.64, surge);
+    o.a0 = lerp(-0.24, -1.04, surge) - tremor * 0.45;
     o.az0 = lerp(-0.42, 0.32, surge);
     o.ln = lerp(0.18, -0.14, surge);
     o.y = lerp(-0.05, -0.14, draw) + peak * 0.08 + Math.abs(tremor) * 0.2;
@@ -6276,7 +6335,7 @@ export class SectSystem {
     o.ea1 = 0;
     this.swpCore(id, p, o, animGroup, ln, skillSlot, weaponStyle, isCharged, choreo);
 
-    // Non-two-hand wide signature skills (single-arm casts, sanctuary blooms, shield throws) still get subtle elbow curve
+    // Non-two-hand wide signature skills (single-arm casts, sanctuary blooms, shield throws)
     const isSingleArmCastSkill =
       ln < 0 ||
       choreo === 'sanctuary' ||
@@ -6287,36 +6346,32 @@ export class SectSystem {
       (ln === 5 && skillSlot === 's2');
 
     if (isSingleArmCastSkill) {
-      if (animGroup === 'gauntlet' || animGroup === 'shield' || animGroup === 'bot') {
-        const b1 = -0.58;
-        o.a1 -= b1;
-        o.ea1 = b1;
-        o.ea0 = -0.42;
-      } else {
-        const b1 = -0.28;
-        o.a1 -= b1;
-        o.ea1 = b1;
-        o.ea0 = -0.26;
-      }
       return;
     }
 
-    // Two-handed ranged weapons: keep draw/support hand locked with bent elbows
+    // Two-handed bow: keep bow drawn diagonally across front-center so left hand stays locked on bowstring
     if (weaponStyle === 'bow_runic' || (animGroup === 'bow' && weaponStyle !== 'crossbow_dragon')) {
-      const bend = -0.2;
-      o.a1 -= bend;
-      o.ea1 = bend;
-      const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.32, -0.02];
-      solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2], -0.96, -0.14, -0.3);
+      o.a1 = Math.max(-1.85, Math.min(-0.85, o.a1 + 0.36));
+      o.wr = o.wr - 0.36;
+      o.az1 = Math.max(-0.82, Math.min(-0.56, (o.az1 || 0) * 0.3 - 0.7));
+      o.ay1 = 0.14;
+      o.swy = Math.max(-0.25, Math.min(0.3, (o.swy || 0) * 0.4 + 0.04));
+      o.swz = Math.max(0.75, Math.min(1.18, (o.swz || 0) * 0.35 + 1.02));
+      const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.29, -0.03];
+      solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
       return;
     }
 
+    // Two-handed crossbow / launcher: shift right arm back to hip-brace while keeping barrel angled forward-center
     if (weaponStyle === 'crossbow_dragon' || animGroup === 'launcher') {
-      const bend = -0.92;
-      o.a1 -= bend;
-      o.ea1 = bend;
-      const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.18, 0.26];
-      solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2], -0.78, -0.58, -0.25);
+      o.a1 = Math.max(-1.25, Math.min(-0.32, o.a1 + 0.94));
+      o.wr = o.wr - 0.94;
+      o.az1 = Math.max(-0.88, Math.min(-0.62, (o.az1 || 0) * 0.3 - 0.78));
+      o.ay1 = -0.2;
+      o.swy = Math.max(-0.5, Math.min(0.25, (o.swy || 0) * 0.5 - 0.26));
+      o.swz = Math.max(0.16, Math.min(0.65, (o.swz || 0) * 0.4 + 0.42));
+      const grip = getTwoHandWeaponGripPoint(weaponStyle, animGroup) ?? [0, 0.16, 0.18];
+      solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
       return;
     }
 
@@ -6336,25 +6391,22 @@ export class SectSystem {
         : null;
 
     if (twoHandGrip) {
-      // Keep right shoulder within reachable cross-body envelope so left hand never disconnects during slashes
-      o.az1 = o.a1 < -1.8 ? Math.min(o.az1, -0.22) : Math.max(-0.56, Math.min(0.32, o.az1));
-      o.ay1 = Math.max(-0.45, Math.min(0.25, o.ay1 || 0));
-      const bend = o.a1 < -1.8 ? -0.34 : -0.48;
-      o.a1 -= bend;
-      o.ea1 = bend;
-      solveDiscipleLeftHandOnWeapon(o, shoulderX, twoHandGrip[0], twoHandGrip[1], twoHandGrip[2], -0.88, -0.42, -0.32);
+      // Smooth cross-body reachable arc (no sudden threshold snaps; torso twist delivers wide sweep)
+      const isGreatsword = weaponStyle === 'greatsword_dragon';
+      const liftBlend = Math.max(0, Math.min(1, (-o.a1 - 1.2) / 1.4));
+      const azLow = Math.max(-0.86, Math.min(-0.46, o.az1 * 0.28 - (isGreatsword ? 0.76 : 0.66)));
+      const azHigh = Math.max(-0.62, Math.min(-0.32, o.az1 * 0.22 - 0.42));
+      o.az1 = azLow + (azHigh - azLow) * liftBlend;
+      o.ay1 = Math.max(-0.36, Math.min(0.12, (o.ay1 || 0) * 0.35 - 0.16));
+      if (isGreatsword) {
+        o.swy = Math.max(-0.45, Math.min(0.45, (o.swy || 0) * 0.35));
+        o.swz = Math.max(-0.72, Math.min(-0.18, (o.swz || 0) * 0.32 - 0.44));
+      } else {
+        o.swy = Math.max(-0.35, Math.min(0.45, (o.swy || 0) * 0.35 + 0.12));
+        o.swz = Math.max(0.24, Math.min(0.84, (o.swz || 0) * 0.35 + 0.62));
+      }
+      solveDiscipleLeftHandOnWeapon(o, shoulderX, twoHandGrip[0], twoHandGrip[1], twoHandGrip[2]);
       return;
-    }
-
-    // Single-handed melee / caster weapons: crisp martial elbow flex without altering weapon trajectory
-    const bend = animGroup === 'gauntlet' ? -0.62 : animGroup === 'shield' ? -0.46 : -0.34;
-    o.a1 -= bend;
-    o.ea1 = bend;
-    if (o.a0 < -0.25) {
-      o.ea0 = -0.36;
-      o.a0 -= o.ea0;
-    } else {
-      o.ea0 = -0.24;
     }
   }
 
@@ -7548,7 +7600,7 @@ export class SectSystem {
 
       const leftHandMount = a.forearm?.[0] || a.arm[0];
       if (leftHandMount) {
-        leftHandMount.localToWorld(pts.leftHand.set(0, a.forearm?.[0] ? -0.215 : -0.37, 0.02));
+        leftHandMount.localToWorld(pts.leftHand.set(0, a.forearm?.[0] ? -0.215 : -0.345, 0.02));
         pts.hasLeftHand = true;
       } else {
         pts.leftHand.set(px - rx * 0.12 + fx * 0.16, py + 0.31, pz - rz * 0.12 + fz * 0.16);
@@ -8647,10 +8699,11 @@ export class SectSystem {
           uz = dirZ;
         }
 
-        // Unhurried elderly sage stroll on ground, calm weightless qinggong glide when vaulting
+        // Unhurried elderly sage stroll on ground, brisker during ceremony summons, weightless qinggong when vaulting
+        const groundMaxSpd = s === 'ceremony_walk' ? 0.72 : 0.38;
         const tgtSpd = nowVaulting
           ? Math.max(0.76, Math.min(1.06, Math.max(0.78, d * 0.72)))
-          : Math.min(0.38, Math.max(0.16, d * 0.85));
+          : Math.min(groundMaxSpd, Math.max(0.16, d * 0.85));
         const kv = 1 - Math.exp(-(nowVaulting ? 7.5 : 6.5) * dt);
         p.vx += (ux * tgtSpd - p.vx) * kv;
         p.vz += (uz * tgtSpd - p.vz) * kv;
@@ -9049,7 +9102,7 @@ export class SectSystem {
   private toolOf(a: AvatarRig, k: string, roll = 0): void {
     let g = a.tl;
     const armParent = a.forearm?.[1] || a.arm[1];
-    const handY = a.forearm?.[1] ? -0.215 : -0.37;
+    const handY = a.forearm?.[1] ? -0.215 : -0.348;
     if (!g || g.parent !== armParent) {
       g = a.tl = new THREE.Group();
       g.position.set(0, handY, 0.02);
@@ -9642,6 +9695,7 @@ export class SectSystem {
   public inRt = (v: VillagerEntity): boolean => {
     const d = v.sx;
     if (!d) return false;
+    if (d.st === 'tower' && v.towerOnSect) return true;
     if (d.ceremony && v === this.ceremonyActiveV) return true;
     if (this.isDiscipleOnboarding(d)) return true;
     if (d.houseUp) return true;
@@ -10540,6 +10594,7 @@ export class SectSystem {
     this.world.fx.cancelGuardBarrier(`g:${i}`);
     this.world.fx.cancelUltimateAura(`u:${i}`);
     c.towerOnSect = false;
+    c.towerWalk = null;
     c.towerJumpRet = null;
     c.towerJumpIn = null;
     this.disposeKr(c);
@@ -10644,6 +10699,7 @@ export class SectSystem {
       d.bf = null;
       c.hold = 0;
       c.towerOnSect = false;
+      c.towerWalk = null;
       c.towerJumpRet = null;
       c.towerJumpIn = null;
       c.raidWarp = null;
@@ -10817,6 +10873,58 @@ export class SectSystem {
     }
     v.ceremonyStill = false;
     v.ceremonyFloatY = 0;
+    if (d.st === 'tower' && v.towerOnSect && !v.towerJumpIn && !v.towerJumpRet) {
+      v.tr = null;
+      v.task = null;
+      v.job = null;
+      v.carry = null;
+      v.pk = null;
+      fzDrop(v);
+      if (v.br) this.world.brEnd(v);
+      v.brT = v.pkT = 3;
+      this.world.removePersonalScaffold(v);
+
+      const tp = this.towerPagoda.position;
+      const pad = this.world.getQinggongLaunchSpot(tp[0], tp[2]);
+      const tw =
+        v.towerWalk ||
+        (v.towerWalk = {
+          x: pad.approachX,
+          z: pad.approachZ,
+          slotIdx: 0,
+          t: 0,
+          showBoth: this.v !== 1 || this.cb.isTowerCloseVisible(),
+        });
+      tw.x = pad.approachX;
+      tw.z = pad.approachZ;
+      v.zt = { x: pad.approachX, z: pad.approachZ };
+      tw.t += adt;
+
+      const dist = Math.hypot(pad.approachX - p.x, pad.approachZ - p.z);
+      if (!isAirborne && dist <= 0.34) {
+        const vsIdx = this.world.vs.indexOf(v);
+        if (vsIdx >= 0) {
+          this.launchDiscipleFromPadToTower(v, vsIdx, pad);
+        }
+        return;
+      }
+      if (!isAirborne && tw.t > 16 && dist > 1.25) {
+        tw.t = 0;
+        const pAny = p as any;
+        const vh = this.world.vaultHeightAt(p.x, p.z, pad.approachX, pad.approachZ);
+        const dur = Math.max(1.04, Math.min(1.62, 0.88 + vh * 0.22));
+        pAny.ghostH = vh;
+        pAny.ghostDur = dur;
+        pAny.ghost = dur;
+        pAny.ghostExt = 0;
+        pAny.windT = 0.14;
+        if (this.v !== 1 && !this.FAR) {
+          this.world.fx.jumpWind(p.x, this.world.jy(p), p.z, 0xeaf8ff, 0.62, 'takeoff');
+        }
+        this.cb.sfx('jump', p.x, p.z, { vol: 0.5 });
+      }
+      return;
+    }
     if (d.st === 'home' && !d.dao && !d.as && !d.ko && this.isDiscipleOnboarding(d)) {
       v.tr = null;
       v.task = null;
@@ -10986,9 +11094,33 @@ export class SectSystem {
         v.pk = null;
         if (v.br) this.world.brEnd(v);
         A.w += dt;
+        const steleDist = Math.hypot(A.hx - p.x, A.hz - p.z);
+        if (A.w > 12 && steleDist >= 0.45) {
+          A.w = 0;
+          if (!this.world.isWalkable(A.hx, A.hz, 0.12)) {
+            const safe = this.world.nearestWalkable(A.hx, A.hz, 0.12);
+            if (safe) {
+              A.hx = safe.x;
+              A.hz = safe.z;
+            }
+          }
+          if (!isAirborne && steleDist >= 1.25) {
+            const pAny = p as any;
+            const vh = this.world.vaultHeightAt(p.x, p.z, A.hx, A.hz);
+            const dur = Math.max(1.04, Math.min(1.62, 0.88 + vh * 0.22));
+            pAny.ghostH = vh;
+            pAny.ghostDur = dur;
+            pAny.ghost = dur;
+            pAny.ghostExt = 0;
+            pAny.windT = 0.14;
+            if (this.v !== 1 && !this.FAR) {
+              this.world.fx.jumpWind(p.x, this.world.jy(p), p.z, 0xeaf8ff, 0.62, 'takeoff');
+            }
+            this.cb.sfx('jump', p.x, p.z, { vol: 0.5 });
+          }
+        }
         v.zt = { x: A.hx, z: A.hz };
-        if (Math.hypot(A.hx - p.x, A.hz - p.z) < 0.45 || A.w > 30) {
-          if (A.w > 30) p.set(A.hx, 0, A.hz);
+        if (!isAirborne && Math.hypot(A.hx - p.x, A.hz - p.z) < 0.45) {
           A.ph = 1;
           A.t = 0;
           this.cb.pop(p.x, p.z, '🧘 นั่งประสานมือ');
@@ -11061,12 +11193,21 @@ export class SectSystem {
     const ob = d.onboard || (d.onboard = { step: 'greet', sub: 0, t: 0 });
     if (ob.step === 'done') return;
     const isAirborne = ((p as any).ghost || 0) > 0;
-    const landSnap = (tx: number, tz: number) => {
-      const safe = this.world.nearestWalkable(tx, tz, 0.12) || { x: tx, z: tz };
-      p.set(safe.x, 0, safe.z);
-      (p as any).ghost = 0;
-      (p as any).ghostExt = 0;
-      p.y = this.world.jy(p);
+    const smoothVaultOrReroute = (tx: number, tz: number) => {
+      if (!isAirborne && Math.hypot(tx - p.x, tz - p.z) >= 1.25) {
+        const pAny = p as any;
+        const vh = this.world.vaultHeightAt(p.x, p.z, tx, tz);
+        const dur = Math.max(1.04, Math.min(1.62, 0.88 + vh * 0.22));
+        pAny.ghostH = vh;
+        pAny.ghostDur = dur;
+        pAny.ghost = dur;
+        pAny.ghostExt = 0;
+        pAny.windT = 0.14;
+        if (this.v !== 1 && !this.FAR) {
+          this.world.fx.jumpWind(p.x, this.world.jy(p), p.z, 0xeaf8ff, 0.62, 'takeoff');
+        }
+        this.cb.sfx('jump', p.x, p.z, { vol: 0.5 });
+      }
     };
 
     if (ob.step === 'greet') {
@@ -11080,8 +11221,15 @@ export class SectSystem {
         }
         v.zt = { x: ob.ex, z: ob.ez };
         ob.t = (ob.t || 0) + adt;
-        if (!isAirborne && (distM <= 1.0 || Math.hypot(ob.ex - p.x, ob.ez - p.z) <= 0.25 || ob.t > 14)) {
-          if (ob.t > 14 && distM > 1.2) landSnap(ob.ex, ob.ez);
+        if (!isAirborne && ob.t > 14 && distM > 1.0) {
+          const sp = this.world.sideSpot(mp.x, mp.z, p, 0.72, v);
+          ob.ex = sp.x;
+          ob.ez = sp.z;
+          v.zt = { x: ob.ex, z: ob.ez };
+          ob.t = 0;
+          smoothVaultOrReroute(ob.ex, ob.ez);
+        }
+        if (!isAirborne && (distM <= 1.0 || Math.hypot(ob.ex - p.x, ob.ez - p.z) <= 0.25)) {
           ob.sub = 1;
           ob.t = 0;
           ob.popDone = false;
@@ -11165,11 +11313,23 @@ export class SectSystem {
       if (!ob.sub) {
         ob.ex = tgt[0];
         ob.ez = tgt[1];
+        if (!this.world.isWalkable(tgt[0], tgt[1], 0.12)) {
+          const safe = this.world.nearestWalkable(tgt[0], tgt[1], 0.14);
+          if (safe) {
+            tgt[0] = safe.x;
+            tgt[1] = safe.z;
+            ob.ex = safe.x;
+            ob.ez = safe.z;
+          }
+        }
         v.zt = { x: tgt[0], z: tgt[1] };
         ob.t = (ob.t || 0) + adt;
         const dTgt = Math.hypot(tgt[0] - p.x, tgt[1] - p.z);
-        if (!isAirborne && (dTgt <= 0.28 || ob.t > 12)) {
-          if (ob.t > 12 && dTgt > 0.35) landSnap(tgt[0], tgt[1]);
+        if (!isAirborne && ob.t > 16 && dTgt > 0.32) {
+          ob.t = 0;
+          smoothVaultOrReroute(tgt[0], tgt[1]);
+        }
+        if (!isAirborne && dTgt <= 0.32) {
           ob.sub = 1;
           ob.t = 0;
           ob.popDone = false;
@@ -11265,7 +11425,7 @@ export class SectSystem {
 
       if (sub === 0) {
         v._personalGatherBack = 'x';
-        if (ob.ex == null || ob.ez == null) {
+        if (ob.ex == null || ob.ez == null || !this.world.isWalkable(ob.ex, ob.ez, 0.12)) {
           const nd = this.world.findNearestGatherNode(p, 0);
           const sp = this.world.sideSpot(nd.x, nd.z, p, 0.34, v);
           ob.ex = sp.x;
@@ -11274,8 +11434,16 @@ export class SectSystem {
         v.zt = { x: ob.ex, z: ob.ez };
         ob.t = (ob.t || 0) + adt;
         const dSpot = Math.hypot(ob.ex - p.x, ob.ez - p.z);
-        if (!isAirborne && (dSpot <= 0.28 || ob.t > 12)) {
-          if (ob.t > 12 && dSpot > 0.35) landSnap(ob.ex, ob.ez);
+        if (!isAirborne && ob.t > 16 && dSpot > 0.32) {
+          const nd = this.world.findNearestGatherNode(p, 0);
+          const sp = this.world.sideSpot(nd.x, nd.z, p, 0.34, v);
+          ob.ex = sp.x;
+          ob.ez = sp.z;
+          v.zt = { x: ob.ex, z: ob.ez };
+          ob.t = 0;
+          smoothVaultOrReroute(ob.ex, ob.ez);
+        }
+        if (!isAirborne && dSpot <= 0.32) {
           const nd = this.world.findNearestGatherNode(p, 0);
           ob.sub = 1;
           ob.t = 0;
@@ -11342,7 +11510,7 @@ export class SectSystem {
       if (sub === 2) {
         v._personalGatherBack = 'x';
         if (!v.carry) this.world.attachPersonalCarry(v, 'wood');
-        if (ob.ex == null || ob.ez == null) {
+        if (ob.ex == null || ob.ez == null || !this.world.isWalkable(ob.ex, ob.ez, 0.12)) {
           const hSpot = this.world.sideSpot(hx, hz, p, 0.56, v);
           ob.ex = hSpot.x;
           ob.ez = hSpot.z;
@@ -11351,8 +11519,15 @@ export class SectSystem {
         ob.t = (ob.t || 0) + adt;
         const dSpot = Math.hypot(ob.ex - p.x, ob.ez - p.z);
         const dHome = Math.hypot(hx - p.x, hz - p.z);
-        if (!isAirborne && (dSpot <= 0.28 || dHome <= 0.78 || ob.t > 14)) {
-          if (ob.t > 14 && dHome > 0.85) landSnap(ob.ex, ob.ez);
+        if (!isAirborne && ob.t > 16 && dSpot > 0.32 && dHome > 0.82) {
+          const hSpot = this.world.sideSpot(hx, hz, p, 0.56, v);
+          ob.ex = hSpot.x;
+          ob.ez = hSpot.z;
+          v.zt = { x: ob.ex, z: ob.ez };
+          ob.t = 0;
+          smoothVaultOrReroute(ob.ex, ob.ez);
+        }
+        if (!isAirborne && (dSpot <= 0.32 || dHome <= 0.82)) {
           this.world.clearPersonalCarry(v);
           this.world.fx.burst(hx, 0.22, hz, 0xc99654, 8, 1.1, 0.06);
           this.cb.pop(hx, hz, '🪵 วางไม้ไว้แล้ว ไปขุดหินต่อ!');
@@ -11369,7 +11544,7 @@ export class SectSystem {
 
       if (sub === 3) {
         v._personalGatherBack = 'p';
-        if (ob.ex == null || ob.ez == null) {
+        if (ob.ex == null || ob.ez == null || !this.world.isWalkable(ob.ex, ob.ez, 0.12)) {
           const rk = this.world.findNearestGatherNode(p, 1);
           const rSpot = this.world.sideSpot(rk.x, rk.z, p, 0.4, v);
           ob.ex = rSpot.x;
@@ -11378,8 +11553,16 @@ export class SectSystem {
         v.zt = { x: ob.ex, z: ob.ez };
         ob.t = (ob.t || 0) + adt;
         const dSpot = Math.hypot(ob.ex - p.x, ob.ez - p.z);
-        if (!isAirborne && (dSpot <= 0.28 || ob.t > 12)) {
-          if (ob.t > 12 && dSpot > 0.35) landSnap(ob.ex, ob.ez);
+        if (!isAirborne && ob.t > 16 && dSpot > 0.32) {
+          const rk = this.world.findNearestGatherNode(p, 1);
+          const rSpot = this.world.sideSpot(rk.x, rk.z, p, 0.4, v);
+          ob.ex = rSpot.x;
+          ob.ez = rSpot.z;
+          v.zt = { x: ob.ex, z: ob.ez };
+          ob.t = 0;
+          smoothVaultOrReroute(ob.ex, ob.ez);
+        }
+        if (!isAirborne && dSpot <= 0.32) {
           const rk = this.world.findNearestGatherNode(p, 1);
           ob.sub = 4;
           ob.t = 0;
@@ -11477,7 +11660,7 @@ export class SectSystem {
       const hz = ob.hj - 3.5;
       if (!ob.sub) {
         v._personalBuild = 'walk';
-        if (ob.ex == null || ob.ez == null) {
+        if (ob.ex == null || ob.ez == null || !this.world.isWalkable(ob.ex, ob.ez, 0.12)) {
           const sp = this.world.sideSpot(hx, hz, p, 0.56, v);
           ob.ex = sp.x;
           ob.ez = sp.z;
@@ -11486,10 +11669,15 @@ export class SectSystem {
         ob.t = (ob.t || 0) + adt;
         const distSpot = Math.hypot(ob.ex - p.x, ob.ez - p.z);
         const distCenter = Math.hypot(hx - p.x, hz - p.z);
-        if (!isAirborne && (distSpot <= 0.24 || (distCenter <= 0.72 && distSpot <= 0.36) || ob.t > 14)) {
-          if (ob.t > 14 && distCenter > 0.85) {
-            landSnap(ob.ex, ob.ez);
-          }
+        if (!isAirborne && ob.t > 16 && distSpot > 0.28 && distCenter > 0.8) {
+          const sp = this.world.sideSpot(hx, hz, p, 0.56, v);
+          ob.ex = sp.x;
+          ob.ez = sp.z;
+          v.zt = { x: ob.ex, z: ob.ez };
+          ob.t = 0;
+          smoothVaultOrReroute(ob.ex, ob.ez);
+        }
+        if (!isAirborne && (distSpot <= 0.28 || (distCenter <= 0.78 && distSpot <= 0.42))) {
           this.world.clearPersonalCarry(v);
           ob.sub = 1;
           ob.t = 0;
@@ -11591,12 +11779,21 @@ export class SectSystem {
     const hx = house.i - 3.5;
     const hz = house.j - 3.5;
     const isAirborne = ((p as any).ghost || 0) > 0;
-    const landSnap = (tx: number, tz: number) => {
-      const safe = this.world.nearestWalkable(tx, tz, 0.12) || { x: tx, z: tz };
-      p.set(safe.x, 0, safe.z);
-      (p as any).ghost = 0;
-      (p as any).ghostExt = 0;
-      p.y = this.world.jy(p);
+    const smoothVaultOrReroute = (tx: number, tz: number) => {
+      if (!isAirborne && Math.hypot(tx - p.x, tz - p.z) >= 1.25) {
+        const pAny = p as any;
+        const vh = this.world.vaultHeightAt(p.x, p.z, tx, tz);
+        const dur = Math.max(1.04, Math.min(1.62, 0.88 + vh * 0.22));
+        pAny.ghostH = vh;
+        pAny.ghostDur = dur;
+        pAny.ghost = dur;
+        pAny.ghostExt = 0;
+        pAny.windT = 0.14;
+        if (this.v !== 1 && !this.FAR) {
+          this.world.fx.jumpWind(p.x, this.world.jy(p), p.z, 0xeaf8ff, 0.62, 'takeoff');
+        }
+        this.cb.sfx('jump', p.x, p.z, { vol: 0.5 });
+      }
     };
     const ss_ = (x: number) => {
       const c = Math.max(0, Math.min(1, x));
@@ -11607,7 +11804,7 @@ export class SectSystem {
       const sub = hu.sub || 0;
       if (sub === 0) {
         v._personalGatherBack = 'x';
-        if (hu.ex == null || hu.ez == null) {
+        if (hu.ex == null || hu.ez == null || !this.world.isWalkable(hu.ex, hu.ez, 0.12)) {
           const nd = this.world.findNearestGatherNode(p, 0);
           const sp = this.world.sideSpot(nd.x, nd.z, p, 0.34, v);
           hu.ex = sp.x;
@@ -11616,8 +11813,16 @@ export class SectSystem {
         v.zt = { x: hu.ex, z: hu.ez };
         hu.t = (hu.t || 0) + adt;
         const dSpot = Math.hypot(hu.ex - p.x, hu.ez - p.z);
-        if (!isAirborne && (dSpot <= 0.28 || hu.t > 12)) {
-          if (hu.t > 12 && dSpot > 0.35) landSnap(hu.ex, hu.ez);
+        if (!isAirborne && hu.t > 16 && dSpot > 0.32) {
+          const nd = this.world.findNearestGatherNode(p, 0);
+          const sp = this.world.sideSpot(nd.x, nd.z, p, 0.34, v);
+          hu.ex = sp.x;
+          hu.ez = sp.z;
+          v.zt = { x: hu.ex, z: hu.ez };
+          hu.t = 0;
+          smoothVaultOrReroute(hu.ex, hu.ez);
+        }
+        if (!isAirborne && dSpot <= 0.32) {
           const nd = this.world.findNearestGatherNode(p, 0);
           hu.sub = 1;
           hu.t = 0;
@@ -11683,7 +11888,7 @@ export class SectSystem {
       if (sub === 2) {
         v._personalGatherBack = 'x';
         if (!v.carry) this.world.attachPersonalCarry(v, 'wood');
-        if (hu.ex == null || hu.ez == null) {
+        if (hu.ex == null || hu.ez == null || !this.world.isWalkable(hu.ex, hu.ez, 0.12)) {
           const hSpot = this.world.sideSpot(hx, hz, p, 0.56, v);
           hu.ex = hSpot.x;
           hu.ez = hSpot.z;
@@ -11692,8 +11897,15 @@ export class SectSystem {
         hu.t = (hu.t || 0) + adt;
         const dSpot = Math.hypot(hu.ex - p.x, hu.ez - p.z);
         const dHome = Math.hypot(hx - p.x, hz - p.z);
-        if (!isAirborne && (dSpot <= 0.28 || dHome <= 0.78 || hu.t > 14)) {
-          if (hu.t > 14 && dHome > 0.85) landSnap(hu.ex, hu.ez);
+        if (!isAirborne && hu.t > 16 && dSpot > 0.32 && dHome > 0.82) {
+          const hSpot = this.world.sideSpot(hx, hz, p, 0.56, v);
+          hu.ex = hSpot.x;
+          hu.ez = hSpot.z;
+          v.zt = { x: hu.ex, z: hu.ez };
+          hu.t = 0;
+          smoothVaultOrReroute(hu.ex, hu.ez);
+        }
+        if (!isAirborne && (dSpot <= 0.32 || dHome <= 0.82)) {
           this.world.clearPersonalCarry(v);
           this.world.fx.burst(hx, 0.25, hz, 0xc99654, 8, 1.1, 0.06);
           this.cb.pop(hx, hz, '🪵 วางไม้ไว้แล้ว ไปขุดหินต่อ!');
@@ -11710,7 +11922,7 @@ export class SectSystem {
 
       if (sub === 3) {
         v._personalGatherBack = 'p';
-        if (hu.ex == null || hu.ez == null) {
+        if (hu.ex == null || hu.ez == null || !this.world.isWalkable(hu.ex, hu.ez, 0.12)) {
           const rk = this.world.findNearestGatherNode(p, 1);
           const rSpot = this.world.sideSpot(rk.x, rk.z, p, 0.4, v);
           hu.ex = rSpot.x;
@@ -11719,8 +11931,16 @@ export class SectSystem {
         v.zt = { x: hu.ex, z: hu.ez };
         hu.t = (hu.t || 0) + adt;
         const dSpot = Math.hypot(hu.ex - p.x, hu.ez - p.z);
-        if (!isAirborne && (dSpot <= 0.28 || hu.t > 12)) {
-          if (hu.t > 12 && dSpot > 0.35) landSnap(hu.ex, hu.ez);
+        if (!isAirborne && hu.t > 16 && dSpot > 0.32) {
+          const rk = this.world.findNearestGatherNode(p, 1);
+          const rSpot = this.world.sideSpot(rk.x, rk.z, p, 0.4, v);
+          hu.ex = rSpot.x;
+          hu.ez = rSpot.z;
+          v.zt = { x: hu.ex, z: hu.ez };
+          hu.t = 0;
+          smoothVaultOrReroute(hu.ex, hu.ez);
+        }
+        if (!isAirborne && dSpot <= 0.32) {
           const rk = this.world.findNearestGatherNode(p, 1);
           hu.sub = 4;
           hu.t = 0;
@@ -11789,7 +12009,7 @@ export class SectSystem {
 
     if (!hu.sub) {
       v._personalBuild = 'walk';
-      if (hu.ex == null || hu.ez == null) {
+      if (hu.ex == null || hu.ez == null || !this.world.isWalkable(hu.ex, hu.ez, 0.12)) {
         const sp = this.world.sideSpot(hx, hz, p, 0.56, v);
         hu.ex = sp.x;
         hu.ez = sp.z;
@@ -11798,10 +12018,15 @@ export class SectSystem {
       hu.t = (hu.t || 0) + adt;
       const distSpot = Math.hypot(hu.ex - p.x, hu.ez - p.z);
       const distCenter = Math.hypot(hx - p.x, hz - p.z);
-      if (!isAirborne && (distSpot <= 0.24 || (distCenter <= 0.72 && distSpot <= 0.36) || hu.t > 14)) {
-        if (hu.t > 14 && distCenter > 0.85) {
-          landSnap(hu.ex, hu.ez);
-        }
+      if (!isAirborne && hu.t > 16 && distSpot > 0.28 && distCenter > 0.8) {
+        const sp = this.world.sideSpot(hx, hz, p, 0.56, v);
+        hu.ex = sp.x;
+        hu.ez = sp.z;
+        v.zt = { x: hu.ex, z: hu.ez };
+        hu.t = 0;
+        smoothVaultOrReroute(hu.ex, hu.ez);
+      }
+      if (!isAirborne && (distSpot <= 0.28 || (distCenter <= 0.78 && distSpot <= 0.42))) {
         this.world.clearPersonalCarry(v);
         hu.sub = 1;
         hu.t = 0;
@@ -11996,10 +12221,17 @@ export class SectSystem {
       }
       if (d.st === 'tower') {
         if (onTowerPartyNow) return;
+        if (v.towerOnSect) {
+          if (d.hp < mhp * 0.35) {
+            this.returnSingleTowerDisciple(idx, 'heal', 0);
+          }
+          return;
+        }
         d.st = d.hp < mhp * 0.35 ? 'heal' : 'home';
         d.isl = -1;
         d.out = 0;
         v.towerOnSect = false;
+        v.towerWalk = null;
         v.hold = 0;
         v.m.visible = true;
       }
@@ -12090,6 +12322,8 @@ export class SectSystem {
           v.zp = null;
           v.hold = 1;
           v.m.visible = false;
+        } else if (v.m.position.z < -12) {
+          this.spawnSectRiftReturn(v, destSt);
         } else {
           d.out = 0;
           d.rt = null;
@@ -12099,11 +12333,12 @@ export class SectSystem {
           v.zp = null;
           v.hold = 0;
           v.m.visible = true;
-          const sp_ = this.world.spot();
-          v.m.position.set(sp_.x, 0, sp_.z);
-          v.tx = sp_.x;
-          v.tz = sp_.z;
-          this.world.fx.burst(sp_.x, 0.4, sp_.z, 0xcff2ff, 10, 1.4, 0.08);
+          if (!this.world.isWalkable(v.m.position.x, v.m.position.z, 0.12)) {
+            const safe = this.world.nearestWalkable(v.m.position.x, v.m.position.z, 0.14) || this.world.spot();
+            v.m.position.set(safe.x, 0, safe.z);
+          }
+          v.tx = v.m.position.x;
+          v.tz = v.m.position.z;
         }
       }
 
@@ -13046,9 +13281,12 @@ export class SectSystem {
         if (a.tur) a.tur.visible = false;
         if (a.carryGrp) a.carryGrp.visible = false;
         this.toolOf(a, '');
-        if (!this.world.onLand(p.x, p.z) || p.z <= -11.5) {
+        if (p.z <= -11.5) {
           const sp_ = this.world.spot();
           p.set(sp_.x, 0, sp_.z);
+        } else if (!this.world.onLand(p.x, p.z) || this.world.isBlockedAt(p.x, p.z, 0.12) || this.world.onRiver(p.x, p.z, 0.1)) {
+          const safe = this.world.nearestWalkable(p.x, p.z, 0.14) || this.world.spot();
+          p.set(safe.x, 0, safe.z);
         }
         const groundY = this.world.jy(p);
         if (rw.enterX == null) {
@@ -13056,17 +13294,10 @@ export class SectSystem {
         }
         if (rw.rx == null || rw.rz == null || rw.ryaw == null) {
           const prefYaw = Math.atan2(-p.x * 0.4, -p.z * 0.4 - 1.2);
-          const pair = this.pickClearSectRiftPair(
-            p.x + Math.sin(prefYaw) * 0.92,
-            p.z + Math.cos(prefYaw) * 0.92,
-            prefYaw + Math.PI,
-            0.92
-          );
-          p.x = pair.sx;
-          p.z = pair.sz;
-          rw.ryaw = pair.yaw;
-          rw.rx = pair.ex;
-          rw.rz = pair.ez;
+          const portal = this.pickClearSectRiftPortalFromCaster(p.x, p.z, prefYaw, 0.88);
+          rw.ryaw = portal.yaw;
+          rw.rx = portal.ex;
+          rw.rz = portal.ez;
         }
         let lg: THREE.Group | null = null;
         if (this.FAR) {
@@ -13624,8 +13855,17 @@ export class SectSystem {
 
         if (phase === 'coil') {
           if (!pz) ji.coilT = (ji.coilT || 0) + dt;
-          const ct = Math.max(0, Math.min(1, (ji.coilT || 0) / 0.28));
-          v.m.position.set(ji.sx, ji.sy, ji.sz);
+          const ct = Math.max(0, Math.min(1, (ji.coilT || 0) / 0.32));
+          const stepT = ct * ct * (3 - 2 * ct);
+          const cx = lerp(ji.walkSx ?? ji.sx, ji.sx, stepT);
+          const cz = lerp(ji.walkSz ?? ji.sz, ji.sz, stepT);
+          const cy = lerp(ji.walkSy ?? ji.sy, ji.sy, stepT);
+          const startYaw = ji.walkYaw ?? ji.yaw;
+          let dYaw = ji.yaw - startYaw;
+          while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+          while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+          const cYaw = startYaw + dYaw * stepT;
+          v.m.position.set(cx, cy, cz);
           const qjCoil = {
             arc: 0,
             env: 0,
@@ -13638,21 +13878,22 @@ export class SectSystem {
             a.grp.visible = false;
             const lg = this.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
             lg.visible = showSect || showJump;
-            lg.position.set(ji.sx, ji.sy, ji.sz);
-            lg.rotation.set(0, ji.yaw, 0);
+            lg.position.set(cx, cy, cz);
+            lg.rotation.set(0, cYaw, 0);
             lg.scale.setScalar(0.76);
           } else {
             if (a.lod) a.lod.visible = false;
             a.grp.visible = showSect || showJump;
-            a.grp.position.set(ji.sx, ji.sy, ji.sz);
-            a.grp.rotation.set(0, ji.yaw, 0);
+            a.grp.position.set(cx, cy, cz);
+            a.grp.rotation.set(0, cYaw, 0);
             a.grp.scale.setScalar(0.37);
             this.poseCrossIslandJump(a, ji, dt, qjCoil, 0, true, true);
           }
-          if ((ji.coilT || 0) >= 0.28) {
+          if ((ji.coilT || 0) >= 0.32) {
             ji.phase = 'jump';
             ji.t = 0;
             ji.windCd = 0.08;
+            this.world.qinggongPad?.triggerPulse();
             if (!pz && (showSect || showJump)) {
               this.cb.pop(ji.sx, ji.sz, '💨 วิชาตัวเบา!');
             }
@@ -14413,7 +14654,22 @@ export class SectSystem {
               }
             }
           }
-          if (a.carryGrp) a.carryGrp.visible = !!desiredCargo && v.m.visible;
+          if (a.carryGrp) {
+            a.carryGrp.visible = !!desiredCargo && v.m.visible;
+            if (v.carry?.m) {
+              a.carryGrp.position.set(
+                v.carry.m.position.x * 2,
+                v.carry.m.position.y * 2,
+                v.carry.m.position.z * 2
+              );
+              a.carryGrp.rotation.copy(v.carry.m.rotation);
+              a.carryGrp.scale.setScalar(2.0 * v.carry.m.scale.x);
+            } else {
+              a.carryGrp.position.set(0, 0.72, 0.38);
+              a.carryGrp.rotation.set(0, 0, 0);
+              a.carryGrp.scale.setScalar(2.0);
+            }
+          }
         }
         continue;
       }
@@ -17445,7 +17701,7 @@ export class SectSystem {
     let homeBuilderCount = 0;
     if (hasBuildJob && villagerCount === 0) {
       for (const w of this.world.vs) {
-        if (!w.wk && w.sx && w.sx.st === 'home' && (w.sx.ln < 0 || w.sx.ln === 5) && !w.towerJumpIn) {
+        if (!w.wk && w.sx && w.sx.st === 'home' && (w.sx.ln < 0 || w.sx.ln === 5) && !w.towerJumpIn && !w.towerOnSect) {
           homeBuilderCount++;
         }
       }
@@ -17461,7 +17717,7 @@ export class SectSystem {
       if (v.job || v.carry || v.fe || v.task || v.pk || v.br) continue;
       if (d.as || d.dao || d.houseUp || this.isDiscipleOnboarding(d)) continue;
       if (v === this.ceremonyActiveV || v.ceremonyFinish || d.ceremony) continue;
-      if (v.raidWarp || v.retWarp || v.riftExit || v.towerJumpIn || v.towerJumpRet) continue;
+      if (v.raidWarp || v.retWarp || v.riftExit || v.towerJumpIn || v.towerJumpRet || v.towerOnSect) continue;
       if ((this.towerReturnCd.get(d) ?? 0) > this.towerSimTime) continue;
       if (this.isIslandBored(d, 'tower')) continue;
       if (this.st.raid && this.IS.length > 0 && d.lv >= 10 && d.ln >= 0 && d.rt?.ph === 3 && this.zoneGo(d) >= 0) continue;
@@ -17487,7 +17743,9 @@ export class SectSystem {
     if (!tw.autoClimb) return;
 
     const fightingCount = this.towerRun.party.filter((p) => !p.ko && p.hp > 0).length;
-    const jumpingCount = this.world.vs.filter((v) => !v.wk && !!v.towerJumpIn).length;
+    const jumpingCount = this.world.vs.filter(
+      (v) => !v.wk && (!!v.towerJumpIn || (v.sx?.st === 'tower' && !!v.towerOnSect))
+    ).length;
     const raidActive = !!(this.st.raid && this.IS.length > 0);
     let maxTowerNow = TOWER_MAX_SQUAD;
     if (raidActive) {
@@ -17519,73 +17777,51 @@ export class SectSystem {
     }
   }
 
-  private sendDiscipleToTower(v: VillagerEntity, vsIdx: number, showBoth: boolean): void {
+  private launchDiscipleFromPadToTower(
+    v: VillagerEntity,
+    _vsIdx: number,
+    pad: { approachX: number; approachZ: number; launchX: number; launchZ: number; yaw: number }
+  ): void {
     const d = v.sx;
     if (!d) return;
-    this.world.abortDiscipleWork(v);
-    this.disposeKr(v);
-    v.raidWarp = null;
-    v.retWarp = null;
-    v.riftExit = null;
-    v.towerJumpRet = null;
-    v.tr = null;
-    v.task = null;
-    v.pk = null;
-    v.carry = null;
-    v.zt = null;
-    v.zp = null;
-    if (v.br) this.world.brEnd(v);
-    d.ko = 0;
-    d.out = 0;
-    d.isl = -1;
-    d.rt = null;
-    d.bf = null;
-    d.st = 'tower';
-    v.towerOnSect = false;
-
     const tp = this.towerPagoda.position;
     const surfY = this.towerPagoda.getSurfaceY();
 
-    const rimAngle = Math.atan2(tp[2], tp[0]);
-    const rimR = Math.max(3.6, this.world.rad(rimAngle) - 0.62);
-    const safeRim =
-      this.world.nearestWalkable(Math.cos(rimAngle) * rimR, Math.sin(rimAngle) * rimR, 0.14) ||
-      this.world.spot();
-
-    if (!this.world.onLand(v.m.position.x, v.m.position.z) || v.m.position.z <= -11.5) {
-      v.m.position.set(safeRim.x, 0, safeRim.z);
-    }
     const walkSx = v.m.position.x;
     const walkSz = v.m.position.z;
     const walkSy = this.world.jy(v.m.position);
+    const walkYaw = v.m.rotation.y;
 
-    // Launch strictly from the side/rim of Sect Island facing Eternal Island
-    const sx = safeRim.x;
-    const sz = safeRim.z;
+    const sx = pad.launchX;
+    const sz = pad.launchZ;
     const sy = this.world.jy(this._wPts.guard.set(sx, 0, sz));
 
     const usedSlots = new Set(this.towerRun.party.filter((m) => !m.ko && m.hp > 0).map((m) => m.duelSlot));
     for (const w of this.world.vs) {
-      if (!w.wk && w.towerJumpIn?.slotIdx != null) {
-        usedSlots.add(w.towerJumpIn.slotIdx);
+      if (w === v || w.wk) continue;
+      if (w.towerJumpIn?.slotIdx != null) usedSlots.add(w.towerJumpIn.slotIdx);
+      if (w.towerWalk?.slotIdx != null) usedSlots.add(w.towerWalk.slotIdx);
+    }
+    let slotIdx = v.towerWalk?.slotIdx ?? 0;
+    if (usedSlots.has(slotIdx)) {
+      for (let s = 0; s < TOWER_MAX_SQUAD; s++) {
+        if (!usedSlots.has(s)) {
+          slotIdx = s;
+          break;
+        }
       }
     }
-    let slotIdx = 0;
-    for (let s = 0; s < TOWER_MAX_SQUAD; s++) {
-      if (!usedSlots.has(s)) {
-        slotIdx = s;
-        break;
-      }
-    }
+
     const landPt = this.getEternalJumpLandingPoint(slotIdx, tp[0], tp[2]);
     const tx = landPt.x;
     const tz = landPt.z;
     const yaw = Math.atan2(tx - sx, tz - sz);
-    const walkDist = Math.hypot(sx - walkSx, sz - walkSz);
-    const walkYaw = walkDist > 0.05 ? Math.atan2(sx - walkSx, sz - walkSz) : yaw;
     const flyDist = Math.hypot(tx - sx, tz - sz);
-    const startPhase: 'walk' | 'coil' = walkDist > 0.35 ? 'walk' : 'coil';
+    const showBoth = v.towerWalk?.showBoth ?? (this.v !== 1 || this.cb.isTowerCloseVisible());
 
+    v.towerWalk = null;
+    v.zt = null;
+    v.zp = null;
     v.hold = 1;
     v.m.visible = false;
     v.towerJumpIn = {
@@ -17599,14 +17835,11 @@ export class SectSystem {
       tz,
       yaw,
       slotIdx,
-      phase: startPhase,
+      phase: 'coil',
       walkSx,
       walkSy,
       walkSz,
-      walkT: 0,
-      walkDu: Math.max(0.25, walkDist / 2.25),
       walkYaw,
-      walkPhase: 0,
       coilT: 0,
       windCd: 0.08,
     };
@@ -17616,8 +17849,81 @@ export class SectSystem {
     rig.grp.scale.setScalar(0.37);
     rig.grp.rotation.set(0, walkYaw, 0);
 
+    this.world.qinggongPad?.triggerPulse();
     if (showBoth) {
-      this.cb.pop(walkSx, walkSz, startPhase === 'walk' ? '🚶 เดินไปขอบเกาะ...' : '💨 โดดไปเกาะนิรันดร์!');
+      this.cb.pop(sx, sz, '💨 ทะยานสู่เกาะนิรันดร์!');
+    }
+    this.cb.onUiSync();
+  }
+
+  private sendDiscipleToTower(v: VillagerEntity, vsIdx: number, showBoth: boolean): void {
+    const d = v.sx;
+    if (!d) return;
+    this.world.abortDiscipleWork(v);
+    this.disposeKr(v);
+    v.raidWarp = null;
+    v.retWarp = null;
+    v.riftExit = null;
+    v.towerJumpRet = null;
+    v.towerJumpIn = null;
+    v.tr = null;
+    v.task = null;
+    v.pk = null;
+    v.carry = null;
+    v.zt = null;
+    v.zp = null;
+    if (v.br) this.world.brEnd(v);
+    d.ko = 0;
+    d.out = 0;
+    d.isl = -1;
+    d.rt = null;
+    d.bf = null;
+    d.st = 'tower';
+    v.towerOnSect = true;
+
+    const tp = this.towerPagoda.position;
+    const pad = this.world.getQinggongLaunchSpot(tp[0], tp[2]);
+
+    if (v.m.position.z <= -11.5) {
+      const safeStart = this.world.nearestWalkable(pad.approachX, pad.approachZ, 0.14) || this.world.spot();
+      v.m.position.set(safeStart.x, 0, safeStart.z);
+    } else if (!this.world.onLand(v.m.position.x, v.m.position.z)) {
+      const safeHere = this.world.nearestWalkable(v.m.position.x, v.m.position.z, 0.14) || this.world.spot();
+      v.m.position.set(safeHere.x, 0, safeHere.z);
+    }
+
+    const usedSlots = new Set(this.towerRun.party.filter((m) => !m.ko && m.hp > 0).map((m) => m.duelSlot));
+    for (const w of this.world.vs) {
+      if (!w.wk && w.towerJumpIn?.slotIdx != null) usedSlots.add(w.towerJumpIn.slotIdx);
+      if (!w.wk && w.towerWalk?.slotIdx != null) usedSlots.add(w.towerWalk.slotIdx);
+    }
+    let slotIdx = 0;
+    for (let s = 0; s < TOWER_MAX_SQUAD; s++) {
+      if (!usedSlots.has(s)) {
+        slotIdx = s;
+        break;
+      }
+    }
+
+    v.towerWalk = {
+      x: pad.approachX,
+      z: pad.approachZ,
+      slotIdx,
+      t: 0,
+      showBoth,
+    };
+
+    const distToPad = Math.hypot(pad.approachX - v.m.position.x, pad.approachZ - v.m.position.z);
+    if (distToPad <= 0.34) {
+      this.launchDiscipleFromPadToTower(v, vsIdx, pad);
+      return;
+    }
+
+    v.hold = 0;
+    v.m.visible = this.v !== 1;
+    v.zt = { x: pad.approachX, z: pad.approachZ };
+    if (showBoth) {
+      this.cb.pop(v.m.position.x, v.m.position.z, '🚶 เดินไปแท่นเหาะขอบเกาะ...');
     }
     this.cb.onUiSync();
   }
@@ -17827,6 +18133,7 @@ export class SectSystem {
     if (!v || !d) return;
 
     v.towerOnSect = false;
+    v.towerWalk = null;
     v.atkMove = null;
     v.guardT = 0;
     v.towerJumpIn = null;
@@ -17897,7 +18204,10 @@ export class SectSystem {
 
     if (!v || !d) return;
 
+    const wasOnSectOnly = !!v.towerOnSect && !curPv && !v.towerJumpIn;
+    const wasCoilingOnPad = !!v.towerJumpIn && v.towerJumpIn.phase !== 'jump' && !curPv;
     v.towerOnSect = false;
+    v.towerWalk = null;
     v.atkMove = null;
     this.world.fx.cancelGuardBarrier(`g:${vsIdx}`);
     this.world.fx.cancelUltimateAura(`u:${vsIdx}`);
@@ -17907,6 +18217,33 @@ export class SectSystem {
     const maxHp = this.maxHpOf(d);
     const targetSt: 'home' | 'heal' = destSt === 'heal' || d.hp < maxHp * 0.35 ? 'heal' : 'home';
     if (d.hp <= 0) d.hp = Math.max(1, Math.round(maxHp * 0.08));
+
+    if (wasOnSectOnly || wasCoilingOnPad) {
+      if (wasCoilingOnPad && v.towerJumpIn) {
+        const safeHere = this.world.nearestWalkable(v.towerJumpIn.sx, v.towerJumpIn.sz, 0.14) || this.world.spot();
+        v.m.position.set(safeHere.x, 0, safeHere.z);
+      }
+      d.ko = 0;
+      d.st = targetSt;
+      d.out = 0;
+      d.isl = -1;
+      d.rt = null;
+      d.bf = null;
+      v.towerJumpIn = null;
+      v.towerJumpRet = null;
+      v.tr = null;
+      v.task = null;
+      v.pk = null;
+      v.zt = null;
+      v.zp = null;
+      v.hold = 0;
+      v.m.visible = this.v !== 1;
+      if (this.towerRun.party.length === 0 && this.towerRun.phase === 'fighting') {
+        this.towerRun.phase = 'idle';
+      }
+      this.cb.onUiSync();
+      return;
+    }
 
     const surfY = this.towerPagoda.getSurfaceY();
     const ji = v.towerJumpIn;
@@ -17936,7 +18273,8 @@ export class SectSystem {
     }
 
     const tp = this.towerPagoda.position;
-    const baseAng = Math.atan2(tp[2], tp[0]);
+    const pad = this.world.getQinggongLaunchSpot(tp[0], tp[2]);
+    const baseAng = Math.atan2(pad.approachZ, pad.approachX);
     const latAng = baseAng + (retIdx % 2 === 0 ? 1 : -1) * Math.ceil(retIdx / 2) * 0.14;
     const landR = Math.max(3.4, this.world.rad(latAng) - 1.15);
     const rawEx = Math.cos(latAng) * landR;

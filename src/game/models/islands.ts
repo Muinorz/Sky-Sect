@@ -972,6 +972,169 @@ function createUnitCurbBoxGeo(height: number, widthZ: number): THREE.BufferGeome
   return geo;
 }
 
+export interface QinggongLaunchPadHandle {
+  group: THREE.Group;
+  setPose: (x: number, z: number, yaw: number) => void;
+  triggerPulse: () => void;
+  update: (dt: number, time: number, active: boolean) => void;
+}
+
+export function buildQinggongLaunchPad(scene: THREE.Scene): QinggongLaunchPadHandle {
+  const group = new THREE.Group();
+  scene.add(group);
+
+  const stoneBase = mkMesh(gCyl(0.46, 0.52, 0.044, 8), 0x6c6556, 0, 0.004, 0, group, 0, {
+    roughness: 0.92,
+    metalness: 0.04,
+    tex: 'stone',
+  });
+  stoneBase.receiveShadow = true;
+  stoneBase.castShadow = false;
+
+  const jadeDais = mkMesh(gCyl(0.38, 0.42, 0.022, 8), 0x7c9b8d, 0, 0.033, 0, group, 0x0b2620, {
+    roughness: 0.65,
+    metalness: 0.14,
+    emissiveIntensity: 0.16,
+    tex: 'stone',
+  });
+  jadeDais.receiveShadow = true;
+  jadeDais.castShadow = false;
+
+  // Forward cliff-edge cantilever lip pointing toward +Z (Eternal Island direction)
+  const noseLip = mkMesh(gBox(0.34, 0.024, 0.24), 0x86a899, 0, 0.03, 0.34, group, 0x0d2d25, {
+    roughness: 0.62,
+    metalness: 0.14,
+    emissiveIntensity: 0.18,
+    tex: 'stone',
+  });
+  noseLip.receiveShadow = true;
+  noseLip.castShadow = false;
+
+  const noseUnder = mkMesh(gCone(0.22, 0.34, 5), 0x5c5549, 0, -0.14, 0.31, group, 0, {
+    roughness: 0.94,
+    tex: 'stone',
+  });
+  noseUnder.rotation.x = Math.PI;
+  noseUnder.castShadow = false;
+
+  const outerRuneMat = new THREE.MeshBasicMaterial({
+    color: 0x56f0d8,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const outerRune = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.305, 24), outerRuneMat);
+  outerRune.rotation.x = -Math.PI / 2;
+  outerRune.position.y = 0.045 + FLOOR_ZFIGHT_CLEARANCE * 0.4;
+  outerRune.renderOrder = 2;
+  group.add(outerRune);
+
+  const innerRuneMat = new THREE.MeshBasicMaterial({
+    color: 0xb6fff4,
+    transparent: true,
+    opacity: 0.55,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const innerRune = new THREE.Mesh(new THREE.RingGeometry(0.11, 0.14, 16), innerRuneMat);
+  innerRune.rotation.x = -Math.PI / 2;
+  innerRune.position.y = 0.046 + FLOOR_ZFIGHT_CLEARANCE * 0.5;
+  innerRune.renderOrder = 2;
+  group.add(innerRune);
+
+  // Directional qinggong wind-chevron inlay pointing toward +Z
+  for (const [cz, len] of [
+    [0.19, 0.11],
+    [0.32, 0.09],
+  ] as const) {
+    for (const sgn of [-1, 1]) {
+      const bar = mkMesh(gBox(0.024, 0.008, len), 0x7efce8, sgn * 0.042, 0.047, cz, group, 0x22caa8, {
+        roughness: 0.25,
+        emissiveIntensity: 0.9,
+        tex: 'none',
+        ...SURFACE_OVERLAY_MAT,
+      });
+      bar.rotation.y = sgn * 0.62;
+      bar.castShadow = false;
+    }
+  }
+
+  // Two flanking stone & jade spirit lanterns on the back corners of the dais
+  const orbs: THREE.Mesh[] = [];
+  const orbMats: THREE.MeshStandardMaterial[] = [];
+  for (const sgn of [-1, 1]) {
+    const px = sgn * 0.34;
+    const pz = -0.15;
+    mkMesh(gCyl(0.045, 0.056, 0.06, 6), 0x756d5c, px, 0.068, pz, group, 0, {
+      roughness: 0.9,
+      tex: 'stone',
+    });
+    mkMesh(gCyl(0.028, 0.036, 0.19, 6), 0xb0a792, px, 0.185, pz, group, 0, {
+      roughness: 0.88,
+      tex: 'stone',
+    });
+    const orb = mkMesh(gOcta(0.044, 0), 0x7dfce8, px, 0.325, pz, group, 0x19b89e, {
+      roughness: 0.15,
+      emissiveIntensity: 0.9,
+      tex: 'none',
+    });
+    orb.castShadow = false;
+    orbs.push(orb);
+    orbMats.push(orb.material as THREE.MeshStandardMaterial);
+  }
+
+  // Subtle floating wind-halo ring above the launch pad
+  const windHaloMat = new THREE.MeshBasicMaterial({
+    color: 0x9cf8ee,
+    transparent: true,
+    opacity: 0.28,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const windHalo = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.36, 24), windHaloMat);
+  windHalo.rotation.x = -Math.PI / 2;
+  windHalo.position.y = 0.08;
+  group.add(windHalo);
+
+  let pulseT = 0;
+
+  return {
+    group,
+    setPose: (x: number, z: number, yaw: number) => {
+      group.position.set(x, 0, z);
+      group.rotation.y = yaw;
+    },
+    triggerPulse: () => {
+      pulseT = 1.0;
+    },
+    update: (dt: number, time: number, active: boolean) => {
+      if (pulseT > 0) pulseT = Math.max(0, pulseT - dt * 1.35);
+      const boost = pulseT * 0.65 + (active ? 0.28 : 0);
+      outerRuneMat.opacity = Math.min(0.96, 0.56 + boost * 0.45 + Math.sin(time * 2.6) * 0.08);
+      innerRuneMat.opacity = Math.min(0.95, 0.44 + boost * 0.5 + Math.cos(time * 3.2) * 0.08);
+      innerRune.rotation.z = time * (active || pulseT > 0 ? 1.8 : 0.55);
+
+      const haloPhase = (time * (active || pulseT > 0 ? 1.45 : 0.6)) % 1;
+      windHalo.position.y = 0.06 + haloPhase * (active || pulseT > 0 ? 0.52 : 0.24);
+      windHalo.scale.setScalar(0.86 + haloPhase * 0.34 + pulseT * 0.24);
+      windHaloMat.opacity = (1 - haloPhase) * (0.2 + boost * 0.55);
+
+      for (let i = 0; i < orbs.length; i++) {
+        orbs[i].position.y = 0.325 + Math.sin(time * 3.1 + i * Math.PI) * 0.025;
+        orbs[i].rotation.y = time * 1.4 + i;
+        orbMats[i].emissiveIntensity = 0.8 + boost * 1.2 + Math.sin(time * 4.2 + i) * 0.14;
+      }
+    },
+  };
+}
+
 export interface FountainRiverHandle {
   group: THREE.Group;
   crystal: THREE.Mesh;

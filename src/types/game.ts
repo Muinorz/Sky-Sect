@@ -543,6 +543,13 @@ export interface VillagerEntity {
   _personalGather?: 'wood' | 'stone' | null;
   _personalGatherBack?: 'x' | 'p' | null;
   towerOnSect?: boolean;
+  towerWalk?: {
+    x: number;
+    z: number;
+    slotIdx: number;
+    t: number;
+    showBoth: boolean;
+  } | null;
   towerJumpRet?: {
     t: number;
     du: number;

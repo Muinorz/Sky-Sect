@@ -1487,7 +1487,7 @@ function dressElderMaster(h: AvatarRig): void {
   h.body = bd;
   h.leg = [];
   h.arm = [];
-  h.forearm = [];
+  h.forearm = undefined;
   for (const s of [-1, 1]) {
     const l = grp(bd, s * 0.106, 0.365, 0);
     mkMesh(gOcta(0.078, 0), 0x2a2520, 0, 0, 0, l, 0, CLOTH_OPTS);
@@ -1495,18 +1495,13 @@ function dressElderMaster(h: AvatarRig): void {
     mkMesh(gTaperedBox(0.118, 0.145, 0.142, 0.195, 0.098, 0, 0.02), 0x362418, 0, -0.309, 0.02, l, 0, CLOTH_OPTS);
     h.leg.push(l);
 
-    // Articulated upper arm + elbow cap + forearm mounted cleanly into shoulder socket
+    // Clean single-piece elder sleeve & hand mounted into shoulder socket
     const r = grp(hunch, s * 0.252, 0.322, 0.005);
-    mkMesh(gTaperedBox(0.168, 0.168, 0.145, 0.145, 0.09), pal.robe, 0, 0, 0, r, 0, CLOTH_OPTS);
-    mkMesh(gTaperedBox(0.148, 0.148, 0.184, 0.184, 0.15), pal.robe, 0, -0.075, 0, r, 0, CLOTH_OPTS);
-    const eCap = mkMesh(gOcta(0.104, 0), pal.robe, 0, -0.145, 0, r, 0, CLOTH_OPTS);
-    eCap.scale.set(0.95, 0.85, 0.95);
-    const fa = grp(r, 0, -0.145, 0);
-    mkMesh(gTaperedBox(0.184, 0.184, 0.23, 0.23, 0.15), pal.robe, 0, -0.072, 0, fa, 0, CLOTH_OPTS);
-    mkMesh(gTaperedBox(0.22, 0.22, 0.235, 0.235, 0.042), pal.inner, 0, -0.125, 0, fa, 0, CLOTH_OPTS);
-    mkMesh(gTaperedBox(0.102, 0.09, 0.084, 0.074, 0.094), skn, 0, -0.163, 0, fa, 0, SKIN_OPTS);
+    mkMesh(gTaperedBox(0.168, 0.168, 0.148, 0.148, 0.092), pal.robe, 0, 0, 0, r, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.15, 0.15, 0.228, 0.228, 0.28), pal.robe, 0, -0.14, 0, r, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.22, 0.22, 0.235, 0.235, 0.042), pal.inner, 0, -0.27, 0, r, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.102, 0.09, 0.084, 0.074, 0.094), skn, 0, -0.308, 0, r, 0, SKIN_OPTS);
     h.arm.push(r);
-    h.forearm.push(fa);
   }
 
   // Faceted neck seated cleanly between chest/collar and chubby chin of elder head
@@ -1592,8 +1587,8 @@ function dressElderMaster(h: AvatarRig): void {
 
   // Right hand holds the Elder Walking Staff seated squarely in palm
   const sw = new THREE.Group();
-  sw.position.set(0, -0.167, 0.024);
-  (h.forearm?.[1] || h.arm[1]).add(sw);
+  sw.position.set(0, -0.312, 0.024);
+  h.arm[1].add(sw);
   h.sw = sw;
   buildElderStaff(sw, staffStyle, staffWood, staffAccent);
 
@@ -1989,8 +1984,8 @@ export function dressAvatar(h: AvatarRig): void {
     }
     h.leg.push(l);
 
-    // Chubby sturdy articulated arms (upper arm + smooth elbow joint + forearm) socketed into torso shoulder
-    if (!h.forearm) h.forearm = [];
+    // Clean sturdy single-piece arm socketed into torso shoulder (no elbow joint seam)
+    h.forearm = undefined;
     const r = grp(bd, s * ((f ? 0.242 : 0.282) * chestScale), 0.875, 0);
     mkMesh(
       gTaperedBox(f ? 0.168 : 0.188, f ? 0.168 : 0.188, f ? 0.15 : 0.168, f ? 0.15 : 0.168, 0.092),
@@ -2004,35 +1999,29 @@ export function dressAvatar(h: AvatarRig): void {
     );
     const sleeveWTop = f ? 0.152 : 0.168;
     const sleeveWBot = ln === 2 || ln === 3 ? (f ? 0.245 : 0.235) : f ? 0.186 : 0.176;
-    const sleeveWMid = (sleeveWTop + sleeveWBot) * 0.5;
-    mkMesh(gTaperedBox(sleeveWTop, sleeveWTop, sleeveWMid, sleeveWMid, 0.162), ac, 0, -0.078, 0, r, ae, bodyOpts);
-    const elbowCap = mkMesh(gOcta(sleeveWMid * 0.56, 0), ac, 0, -0.155, 0, r, ae, bodyOpts);
-    elbowCap.scale.set(0.95, 0.84, 0.95);
-
-    const fa = grp(r, 0, -0.155, 0);
-    mkMesh(gTaperedBox(sleeveWMid, sleeveWMid, sleeveWBot, sleeveWBot, 0.16), ac, 0, -0.078, 0, fa, ae, bodyOpts);
+    mkMesh(gTaperedBox(sleeveWTop, sleeveWTop, sleeveWBot, sleeveWBot, 0.31), ac, 0, -0.152, 0, r, ae, bodyOpts);
     if (armRar >= 1 || skinRar >= 1 || ln === 1) {
       mkMesh(
         gTaperedBox(0.154, 0.154, 0.138, 0.138, 0.13),
         ln === 4 && s < 0 ? 0xffcf48 : trimCol,
         0,
-        -0.08,
+        -0.235,
         0,
-        fa,
+        r,
         trimEm,
         trimOpts
       );
       if (skinRar >= 2 || armEffectTier >= 2) {
-        mkMesh(gOcta(0.02, 0), chestGemCol, s * 0.072, -0.077, 0.02, fa, dimColor(chestGemCol), { tex: 'none' });
+        mkMesh(gOcta(0.02, 0), chestGemCol, s * 0.072, -0.232, 0.02, r, dimColor(chestGemCol), { tex: 'none' });
       }
     }
     mkMesh(
       gTaperedBox(0.168, 0.168, sleeveWBot + 0.012, sleeveWBot + 0.012, 0.044),
       ln === 3 ? secCol : trimCol,
       0,
-      -0.145,
+      -0.3,
       0,
-      fa,
+      r,
       ln === 3 ? 0 : trimEm,
       ln === 3 ? CLOTH_OPTS : trimOpts
     );
@@ -2040,16 +2029,16 @@ export function dressAvatar(h: AvatarRig): void {
       gTaperedBox(f ? 0.106 : 0.114, f ? 0.096 : 0.102, f ? 0.088 : 0.096, f ? 0.08 : 0.086, 0.094),
       SKN,
       0,
-      -0.19,
+      -0.345,
       0,
-      fa,
+      r,
       0,
       SKIN_OPTS
     );
     if (brPal) {
-      const bangle = mkMesh(gTorus(0.096, 0.015, 4, 6), brPal.trim, 0, -0.163, 0, fa, brPal.trimEm, brOpts);
+      const bangle = mkMesh(gTorus(0.096, 0.015, 4, 6), brPal.trim, 0, -0.318, 0, r, brPal.trimEm, brOpts);
       bangle.rotation.x = Math.PI / 2;
-      mkMesh(gOcta(0.024, 0), brGem, s * 0.1, -0.163, 0.02, fa, dimColor(brGem), { tex: 'none', roughness: 0.16 });
+      mkMesh(gOcta(0.024, 0), brGem, s * 0.1, -0.318, 0.02, r, dimColor(brGem), { tex: 'none', roughness: 0.16 });
     }
 
     if (pauldronLevel >= 2) {
@@ -2085,7 +2074,6 @@ export function dressAvatar(h: AvatarRig): void {
       mkMesh(gTaperedBox(0.168, 0.168, 0.186, 0.186, 0.086), ac, 0, -0.012, 0, r, ae, bodyOpts);
     }
     h.arm.push(r);
-    h.forearm.push(fa);
   }
 
   // Sculpted 6-sided chiseled low-poly head with adorable chubby plump cheeks
@@ -2314,8 +2302,8 @@ export function dressAvatar(h: AvatarRig): void {
 
   // Lineage Spirit Weapon seated cleanly inside hand palm
   const sw = new THREE.Group();
-  sw.position.set(0, -0.193, 0.02);
-  (h.forearm?.[1] || h.arm[1]).add(sw);
+  sw.position.set(0, -0.348, 0.02);
+  h.arm[1].add(sw);
   h.sw = sw;
   buildLineageWeapon(h, sw, wc);
 
@@ -2445,7 +2433,7 @@ export function buildVillagerMesh(
   const u: {
     leg: THREE.Group[];
     arm: THREE.Group[];
-    forearm: THREE.Group[];
+    forearm?: THREE.Group[];
     cl: number;
     b: THREE.Group;
     hm: THREE.Group;
@@ -2457,7 +2445,7 @@ export function buildVillagerMesh(
     packs?: Record<WorkerSpecialtyId, THREE.Group>;
     backStrap?: THREE.Group;
     backTools?: Record<string, THREE.Group>;
-  } = { leg: [], arm: [], forearm: [], cl: c, b: new THREE.Group(), hm: new THREE.Group() };
+  } = { leg: [], arm: [], cl: c, b: new THREE.Group(), hm: new THREE.Group() };
   u.b = grp(g);
 
   for (const k of [-1, 1]) {
@@ -2478,15 +2466,10 @@ export function buildVillagerMesh(
 
     const r = grp(u.b, k * 0.174, 0.442, 0);
     mkMesh(gTaperedBox(0.108, 0.108, 0.098, 0.098, 0.056), c, 0, 0, 0, r, 0, CLOTH_OPTS);
-    mkMesh(gTaperedBox(0.098, 0.098, 0.104, 0.104, 0.11), c, 0, -0.05, 0, r, 0, CLOTH_OPTS);
-    const vElbow = mkMesh(gOcta(0.058, 0), c, 0, -0.098, 0, r, 0, CLOTH_OPTS);
-    vElbow.scale.set(0.96, 0.84, 0.96);
-    const fa = grp(r, 0, -0.098, 0);
-    mkMesh(gTaperedBox(0.102, 0.102, 0.11, 0.11, 0.106), c, 0, -0.048, 0, fa, 0, CLOTH_OPTS);
-    mkMesh(gTaperedBox(0.106, 0.106, 0.114, 0.114, 0.032), 0xe8dcc0, 0, -0.082, 0, fa, 0, CLOTH_OPTS);
-    mkMesh(gTaperedBox(0.068, 0.06, 0.054, 0.048, 0.066), sk, 0, -0.116, 0, fa, 0, SKIN_OPTS);
+    mkMesh(gTaperedBox(0.098, 0.098, 0.11, 0.11, 0.196), c, 0, -0.098, 0, r, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.106, 0.106, 0.114, 0.114, 0.032), 0xe8dcc0, 0, -0.18, 0, r, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.068, 0.06, 0.054, 0.048, 0.066), sk, 0, -0.214, 0, r, 0, SKIN_OPTS);
     u.arm.push(r);
-    u.forearm.push(fa);
   }
 
   // Sculpted hexagonal neck + chubby plump villager tunic + shoulder yoke + inner collar + belt pouch
@@ -2674,7 +2657,7 @@ export function buildVillagerMesh(
 
   // Task-specific handheld tools mounted to right hand:
   // h = Builder Hammer, x = Woodcutter Axe, p = Miner Pickaxe, k = Harvest Sickle, w = Farming Hoe
-  const tWrap = (u.tWrap = grp(u.forearm[1] || u.arm[1], 0, -0.102, 0));
+  const tWrap = (u.tWrap = grp(u.arm[1], 0, -0.2, 0));
   const tools: Record<string, THREE.Group> = {};
 
   // 'h' Builder Hammer / Mallet

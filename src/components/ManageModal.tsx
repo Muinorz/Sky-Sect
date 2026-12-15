@@ -208,9 +208,9 @@ interface SettingsModalProps {
 
 const QUALITY_PRESETS: { id: GraphicsQualityMode; label: string; desc: string }[] = [
   { id: 'auto', label: 'อัตโนมัติ', desc: 'ปรับความละเอียดตามความลื่นของเครื่อง' },
-  { id: 'high', label: 'สวยคมชัด', desc: 'คมชัดสูงสุด · เงา · แสงฟุ้ง (Bloom)' },
-  { id: 'balanced', label: 'สมดุล', desc: 'คมชัดกลาง · มีเงา · ปิดแสงฟุ้ง' },
-  { id: 'low', label: 'ประหยัดแบต', desc: 'ลื่นสุด · ปิดเงาและแสงฟุ้ง' },
+  { id: 'high', label: 'สวยคมชัด', desc: 'ความละเอียดสูงสุด · เงาครบ · ภาพคมชัด' },
+  { id: 'balanced', label: 'สมดุล', desc: 'ความละเอียดกลาง · มีเงา · ลื่นไหล' },
+  { id: 'low', label: 'ประหยัดแบต', desc: 'ลื่นสุด · ปิดเงา' },
 ];
 
 export function SettingsModal({

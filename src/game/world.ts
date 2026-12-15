@@ -30,8 +30,10 @@ export { computeTwoHandToolPose, getTwoHandToolRoll, type TwoHandToolPose };
 import {
   type AbyssMistHandle,
   type FountainRiverHandle,
+  type QinggongLaunchPadHandle,
   buildFountainAndRiver,
   buildIslandCore,
+  buildQinggongLaunchPad,
   buildTileMesh,
 } from './models/islands';
 import type {
@@ -175,6 +177,8 @@ export class WorldState {
 
   private frGroup: THREE.Group;
   private fountainRiver: FountainRiverHandle;
+  public qinggongPad: QinggongLaunchPadHandle;
+  private padTileKey = '';
   private crystalMesh: THREE.Mesh;
   private crystalRing: THREE.Mesh;
 
@@ -373,6 +377,7 @@ export class WorldState {
     this.frGroup = fr.group;
     this.crystalMesh = fr.crystal;
     this.crystalRing = fr.ring;
+    this.qinggongPad = buildQinggongLaunchPad(scene);
 
     for (const c of TR) this.mkNode(c[0], c[1], 0);
     for (const c of RK) this.mkNode(c[0], c[1], 1);
@@ -436,6 +441,7 @@ export class WorldState {
     this.spire.visible = vis;
     this.isletsGroup.visible = vis;
     this.frGroup.visible = vis;
+    if (this.qinggongPad) this.qinggongPad.group.visible = vis;
     if (this.TV) this.TV.g.visible = vis;
     for (const tc of this.tl) {
       if (tc.root) tc.root.visible = vis;
@@ -507,8 +513,74 @@ export class WorldState {
         this.strm[`${t.i},${t.j}`] = 1;
       }
     }
+    this.syncQinggongPad();
     this.syncTileProps();
     this.obcDirty = true;
+  }
+
+  public getQinggongLaunchSpot(
+    targetX = 18.2,
+    targetZ = -2.6
+  ): { tileI: number; tileJ: number; approachX: number; approachZ: number; launchX: number; launchZ: number; yaw: number } {
+    const len = Math.hypot(targetX, targetZ) || 1;
+    const dx = targetX / len;
+    const dz = targetZ / len;
+    let bestTile: TileCoord | null = null;
+    let bestScore = -1e9;
+
+    for (const t of this.tl) {
+      const k = `${t.i},${t.j}`;
+      if (this.strm[k] || this.grid[k] || this.isInFountainPlaza(t.i, t.j)) continue;
+      if (!this.isWalkable(t.x, t.z, 0.14)) continue;
+      const along = t.x * dx + t.z * dz;
+      const perp = Math.abs(t.x * -dz + t.z * dx);
+      if (along < 1.5 || perp > 2.2) continue;
+      const sc = along - perp * 0.72;
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestTile = t;
+      }
+    }
+
+    if (!bestTile) {
+      const rimAng = Math.atan2(targetZ, targetX);
+      const rimR = Math.max(3.6, this.rad(rimAng) - 0.62);
+      const safe = this.nearestWalkable(Math.cos(rimAng) * rimR, Math.sin(rimAng) * rimR, 0.14) || this.spot();
+      const ti = Math.round(safe.x + 3.5);
+      const tj = Math.round(safe.z + 3.5);
+      return {
+        tileI: ti,
+        tileJ: tj,
+        approachX: safe.x,
+        approachZ: safe.z,
+        launchX: safe.x,
+        launchZ: safe.z,
+        yaw: Math.atan2(targetX - safe.x, targetZ - safe.z),
+      };
+    }
+
+    const ax = bestTile.x + dx * 0.08;
+    const az = bestTile.z + dz * 0.08;
+    const lx = bestTile.x + dx * 0.22;
+    const lz = bestTile.z + dz * 0.22;
+    const approach = this.isWalkable(ax, az, 0.12) ? { x: ax, z: az } : { x: bestTile.x, z: bestTile.z };
+    return {
+      tileI: bestTile.i,
+      tileJ: bestTile.j,
+      approachX: approach.x,
+      approachZ: approach.z,
+      launchX: lx,
+      launchZ: lz,
+      yaw: Math.atan2(targetX - lx, targetZ - lz),
+    };
+  }
+
+  public syncQinggongPad(targetX = 18.2, targetZ = -2.6): void {
+    const spot = this.getQinggongLaunchSpot(targetX, targetZ);
+    this.padTileKey = `${spot.tileI},${spot.tileJ}`;
+    if (this.qinggongPad) {
+      this.qinggongPad.setPose(spot.launchX, spot.launchZ, spot.yaw);
+    }
   }
 
   public syncTileProps(): void {
@@ -518,6 +590,7 @@ export class WorldState {
       const blocked =
         !!this.strm[k] ||
         !!this.grid[k] ||
+        k === this.padTileKey ||
         this.isInFountainPlaza(t.i, t.j) ||
         Math.hypot(t.x - this.FX, t.z - this.FZ) < 1.85 ||
         Math.hypot(t.x - this.BX, t.z - this.BZ) < 1.25;
@@ -574,9 +647,15 @@ export class WorldState {
       const dOk = !!this.onLand(p.x, dn) && !this.onRiver(p.x, dn);
       if (uOk && (!dOk || Math.abs(p.z - up) <= Math.abs(p.z - dn))) p.z = up;
       else if (dOk) p.z = dn;
-      else if (this.onLand(this.FX + 0.65, this.FZ) && !this.onRiver(this.FX + 0.65, this.FZ)) {
-        p.x = this.FX + 0.65;
-        p.z = this.FZ;
+      else {
+        const safe = this.nearestWalkable(p.x, p.z, Math.max(0.12, m));
+        if (safe) {
+          p.x = safe.x;
+          p.z = safe.z;
+        } else if (this.onLand(this.FX + 0.65, this.FZ) && !this.onRiver(this.FX + 0.65, this.FZ)) {
+          p.x = this.FX + 0.65;
+          p.z = this.FZ;
+        }
       }
     }
   }
@@ -1792,7 +1871,8 @@ export class WorldState {
     free = free.filter(
       (c) =>
         !this.isInFountainPlaza(c[0], c[1]) &&
-        !(c[0] === this.BT[0] && c[1] === this.BT[1])
+        !(c[0] === this.BT[0] && c[1] === this.BT[1]) &&
+        `${c[0]},${c[1]}` !== this.padTileKey
     );
     if (!free.length) return null;
     if (t === 26) return this.placeOld(t, free);
@@ -1869,6 +1949,7 @@ export class WorldState {
           !this.grid[key] &&
           !this.strm[key] &&
           !reserved.has(key) &&
+          key !== this.padTileKey &&
           !this.isInFountainPlaza(t.i, t.j) &&
           !(t.i === this.BT[0] && t.j === this.BT[1]) &&
           !(t.i === this.BT[0] && t.j === this.BT[1] + 1)
@@ -2504,6 +2585,8 @@ export class WorldState {
         [p.x, o[1] + ez + 0.01],
         [p.x, o[1] - ez - 0.01],
       ];
+      const safeLocal = this.nearestWalkable(p.x, p.z, Math.max(0.1, ra * 0.85));
+      if (safeLocal) rawCandidates.push([safeLocal.x, safeLocal.z]);
       const c = rawCandidates.sort(
         (u, w) => Math.hypot(u[0] - p.x, u[1] - p.z) - Math.hypot(w[0] - p.x, w[1] - p.z)
       );
@@ -3167,6 +3250,9 @@ export class WorldState {
       v.task = null;
       return;
     }
+    if (v.task?.drop && (v.task.dropT || 0) > 0) {
+      return;
+    }
     v.st = 0;
     if (v.carry) {
       const d = this.depot(p, v);
@@ -3466,6 +3552,10 @@ export class WorldState {
       this.crystalRing.rotation.z -= dt * 0.8;
 
       this.fountainRiver.update(dt, this.time);
+      const padBusy = this.vs.some(
+        (v) => !v.wk && (!!v.towerJumpIn || (v.sx?.st === 'tower' && !!v.towerOnSect))
+      );
+      this.qinggongPad?.update(dt, this.time, padBusy);
     }
 
     for (const b of this.bl) {
@@ -3707,12 +3797,25 @@ export class WorldState {
       } else if (!v.job) {
         this.gather(v, p);
       } else if ((v.jt = (v.jt || 0) + dt) > 16) {
-        p.set(v.tx, 0, v.tz);
-        p.ghost = 0;
-        p.ghostExt = 0;
-        this.sepPoint(p, 0.14, false);
-        p.y = this.jy(p);
+        const q = this.sideSpot(v.job.x, v.job.z, p, v.job.t === -10 ? 0.78 : 0.56, v);
+        v.tx = q.x;
+        v.tz = q.z;
+        v._arrived = false;
         v.jt = 0;
+        const jobDist = Math.hypot(v.tx - p.x, v.tz - p.z);
+        if ((p.ghost || 0) <= 0 && jobDist >= 1.25) {
+          const vh = this.vaultHeightAt(p.x, p.z, v.tx, v.tz);
+          const dur = Math.max(1.04, Math.min(1.62, 0.88 + vh * 0.22));
+          p.ghostH = vh;
+          p.ghostDur = dur;
+          p.ghost = dur;
+          p.ghostExt = 0;
+          p.windT = 0.14;
+          if (this.sectIslandVisible) {
+            this.fx.jumpWind(p.x, this.jy(p), p.z, 0xeaf8ff, 0.62, 'takeoff');
+          }
+          this.cb.sfx?.('jump', p.x, p.z, { vol: 0.52 });
+        }
       }
 
       const dx = v.tx - p.x;
@@ -3759,10 +3862,12 @@ export class WorldState {
       const stopR = arR + 0.08;
       const isCeremonyLocked = !!(v.ceremonyStill || v.ceremonyFinish);
       const isAirborne = !isCeremonyLocked && (p.ghost || 0) > 0;
+      const isDropping = !!(v.task?.drop && (v.task.dropT || 0) > 0 && !v.job);
       const stayStillInAction =
         isCeremonyLocked ||
         (!isAirborne &&
-          (!!(v.br && v.br.t > 0 && !v.job) ||
+          (isDropping ||
+            !!(v.br && v.br.t > 0 && !v.job) ||
             !!(v.tr && v.tr.t > 0 && !v.job) ||
             !!(v.pk && v.pk.t > 0 && !v.job)));
       if (stayStillInAction) {
@@ -4106,7 +4211,11 @@ export class WorldState {
         a0 = a1 = -0.25;
         ln = -0.05;
         turn(v.m, v.m.rotation.y + Math.sin(this.atime * 1.6 + v.ph) * 0.9, adt * 2.5);
-      } else if ((v.job || v.task) && d > (v.task && v.task.drop ? (this.depot() ? 0.62 : 0.48) : stopR + 0.12)) {
+      } else if (
+        (v.job || v.task) &&
+        !(v.task?.drop && (v.task.dropT || 0) > 0) &&
+        d > (v.task && v.task.drop ? (this.depot() ? 0.62 : 0.48) : stopR + 0.12)
+      ) {
         // approaching
       } else if (v.job) {
         const j = v.job;
@@ -4195,31 +4304,108 @@ export class WorldState {
         }
       } else if (v.task) {
         if (v.task.drop) {
-          const c = v.carry;
-          const dropPx = v.task.px;
-          const dropPz = v.task.pz;
-          const qty = c.t === 2 ? c.q : c.y;
-          if (c.t === 2) this.food += c.q;
-          else if (c.t === 1) this.stone += c.y;
-          else if (c.t === 3) this.dirt += c.y;
-          else if (c.t === 4) this.water += c.y;
-          else this.wood += c.y;
-          if (v.sx || v.wk === 1) {
-            this.cb.onDiscipleChore?.(v, 'deliver', qty || 1, c.t);
+          const dtDrop = v.task;
+          const DROP_DUR = 0.86;
+          if (!dtDrop.dropT) {
+            dtDrop.dropSpan = v.carry?.t === 0 ? 0.175 : 0.15;
+            if (v.carry) dtDrop.dropKind = v.carry.t;
           }
-          u.b.remove(c.m);
-          v.carry = v.task = null;
-          v.rest = 0;
-          const d0 = this.depot();
-          if (d0) {
-            if (this.sectIslandVisible) this.fx.burst(d0.x, 0.4, d0.z, 0xffe08a, 5, 1, 0.06);
+          dtDrop.dropT = (dtDrop.dropT || 0) + adt;
+          const dropU = Math.max(0, Math.min(1, dtDrop.dropT / DROP_DUR));
+          const ssDrop = (x: number) => {
+            const c = Math.max(0, Math.min(1, x));
+            return c * c * (3 - 2 * c);
+          };
+          const d0Now = this.depot(p, v);
+          const dropTarget =
+            d0Now || (dtDrop.px != null && dtDrop.pz != null ? { x: dtDrop.px, z: dtDrop.pz } : null);
+          if (dropTarget) {
+            turn(v.m, Math.atan2(dropTarget.x - p.x, dropTarget.z - p.z), adt * 14);
+          }
+
+          const carrySpan = dtDrop.dropSpan ?? (v.carry?.t === 0 ? 0.175 : 0.15);
+          if (dropU < 0.54) {
+            const placeF = ssDrop(dropU / 0.5);
+            const dropPose = computeTwoHandCarryPose(
+              lerp(0, -0.115, placeF),
+              carrySpan,
+              lerp(0.185, 0.265, placeF)
+            );
+            a0 = dropPose.a0;
+            a1 = dropPose.a1;
+            az0 = dropPose.az0;
+            az1 = dropPose.az1;
+            ay0 = 0;
+            ay1 = 0;
+            ea0 = 0;
+            ea1 = 0;
+            ln = lerp(0.18, 0.5, placeF);
+            by = lerp(0, -0.042, placeF);
+            sitL = lerp(0, -0.32, placeF);
+            lz0 = lerp(0, -0.075, placeF);
+            lz1 = lerp(0, 0.075, placeF);
+            if (v.carry?.m) {
+              v.carry.m.position.set(0, lerp(0.36, 0.24, placeF), lerp(0.19, 0.275, placeF));
+              v.carry.m.rotation.x = lerp(0, 0.18, placeF);
+              const nestScale = dropU > 0.4 ? lerp(1, 0.86, ssDrop((dropU - 0.4) / 0.14)) : 1;
+              v.carry.m.scale.setScalar(nestScale);
+            }
           } else {
-            const ps =
-              dropPx != null && dropPz != null && this.isCleanPileSpot(dropPx, dropPz, c.t)
-                ? { x: dropPx, z: dropPz }
-                : this.campPileSpot(c.t, p);
-            this.groundPile(c.t, ps.x, ps.z);
-            if (this.sectIslandVisible) this.fx.burst(ps.x, 0.25, ps.z, 0xffe08a, 4, 0.9, 0.05);
+            if (!dtDrop.dropDone) {
+              dtDrop.dropDone = true;
+              const c = v.carry;
+              const dropPx = dtDrop.px;
+              const dropPz = dtDrop.pz;
+              if (c) {
+                const qty = c.t === 2 ? c.q : c.y;
+                if (c.t === 2) this.food += c.q;
+                else if (c.t === 1) this.stone += c.y;
+                else if (c.t === 3) this.dirt += c.y;
+                else if (c.t === 4) this.water += c.y;
+                else this.wood += c.y;
+                if (v.sx || v.wk === 1) {
+                  this.cb.onDiscipleChore?.(v, 'deliver', qty || 1, c.t);
+                }
+                u.b.remove(c.m);
+                v.carry = null;
+                if (d0Now) {
+                  const fxX = lerp(d0Now.x, p.x, 0.36);
+                  const fxZ = lerp(d0Now.z, p.z, 0.36);
+                  if (this.sectIslandVisible) this.fx.burst(fxX, 0.36, fxZ, 0xffe08a, 5, 1, 0.06);
+                  this.cb.sfx?.('dig', fxX, fxZ, { vol: 0.3, pitch: 1.15 });
+                } else {
+                  const ps =
+                    dropPx != null && dropPz != null && this.isCleanPileSpot(dropPx, dropPz, c.t)
+                      ? { x: dropPx, z: dropPz }
+                      : this.campPileSpot(c.t, p);
+                  this.groundPile(c.t, ps.x, ps.z);
+                  if (this.sectIslandVisible) this.fx.burst(ps.x, 0.25, ps.z, 0xffe08a, 4, 0.9, 0.05);
+                  this.cb.sfx?.('dig', ps.x, ps.z, { vol: 0.28, pitch: 1.15 });
+                }
+              }
+            }
+
+            const relF = ssDrop((dropU - 0.54) / 0.46);
+            const endPose = computeTwoHandCarryPose(-0.115, carrySpan, 0.265);
+            const openOut = Math.sin(Math.min(1, relF * 1.15) * Math.PI) * 0.16;
+            a0 = lerp(endPose.a0, 0, relF);
+            a1 = lerp(endPose.a1, 0, relF);
+            az0 = lerp(endPose.az0, 0, relF) + openOut;
+            az1 = lerp(endPose.az1, 0, relF) - openOut;
+            ay0 = 0;
+            ay1 = 0;
+            ea0 = 0;
+            ea1 = 0;
+            ln = lerp(0.5, 0, relF);
+            by = lerp(-0.042, 0, relF);
+            sitL = lerp(-0.32, 0, relF);
+            lz0 = lerp(-0.075, 0, relF);
+            lz1 = lerp(0.075, 0, relF);
+          }
+
+          if (dropU >= 1) {
+            v.task = null;
+            v.rest = 0;
           }
         } else {
           const n = v.task.n as ResourceNode;
@@ -4479,7 +4665,7 @@ export class WorldState {
         (v.br ? v.br.k : '') +
         (v.job ? 'j' : '') +
         (v._personalBuild || '') +
-        (v.task ? (v.task.drop ? 'd' : 'g' + v.task.n.t) : '') +
+        (v.task ? (v.task.drop ? ((v.task.dropT || 0) > 0 ? 'dp' : 'd') : 'g' + v.task.n.t) : '') +
         (v.carry ? 'c' : '') +
         (v.pk ? 'p' : '');
       if (sk !== v.sk) {

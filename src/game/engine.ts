@@ -1,9 +1,5 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { AudioEngine, type SfxKey, type SfxOptions } from './audio';
 import {
   BUILDING_INFO,
@@ -372,8 +368,6 @@ export class SkySectEngine {
 
   private pmrem: THREE.PMREMGenerator;
   private envRT: THREE.WebGLRenderTarget | null = null;
-  private composer: EffectComposer | null = null;
-  private bloomPass: UnrealBloomPass | null = null;
   private shadowR = 14;
   private cb: EngineCallbacks;
 
@@ -778,17 +772,17 @@ export class SkySectEngine {
     try {
       this.envRT = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
       this.scene.environment = this.envRT.texture;
-      this.scene.environmentIntensity = 0.78;
+      this.scene.environmentIntensity = 0.56;
     } catch {
       this.envRT = null;
       this.scene.environment = null;
     }
 
     // Warm golden sunlight vs cool celestial sky & Dark Mist abyss fill
-    this.hemiLight = new THREE.HemisphereLight(0xd5ecff, 0x4b5c70, 0.78);
+    this.hemiLight = new THREE.HemisphereLight(0xd5ecff, 0x4b5c70, 0.62);
     this.scene.add(this.hemiLight);
 
-    this.dirLight = new THREE.DirectionalLight(0xffebd1, 1.42);
+    this.dirLight = new THREE.DirectionalLight(0xffebd1, 1.22);
     this.dirLight.position.set(10, 16, 8);
     this.dirLight.castShadow = this.getShadowsEnabled();
     this.dirLight.shadow.mapSize.set(1024, 1024);
@@ -799,13 +793,12 @@ export class SkySectEngine {
     this.scene.add(this.dirLight);
     this.scene.add(this.dirLight.target);
 
-    const rim = new THREE.DirectionalLight(0x8cc8ff, 0.56);
+    const rim = new THREE.DirectionalLight(0x8cc8ff, 0.42);
     rim.position.set(-10, 8, -10);
     this.scene.add(rim);
 
     // Orthographic frustum [-6 .. 92] for crisp depth precision including the Dark Mist sea below
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -6, 92);
-    this.setupComposer();
 
     // Initialize Fx, World, and Sect
     this.fx = new FxSystem(this.scene);
@@ -941,16 +934,6 @@ export class SkySectEngine {
       this._fw = w;
       this._fh = h;
       this.renderer.setSize(w, h, false);
-      if (this.composer) {
-        this.composer.setPixelRatio(nextDpr);
-        this.composer.setSize(w, h);
-        if (this.bloomPass) {
-          this.bloomPass.resolution.set(
-            Math.max(2, Math.floor(w * 0.5)),
-            Math.max(2, Math.floor(h * 0.5))
-          );
-        }
-      }
       const r = this.renderer.domElement.getBoundingClientRect();
       this.canvasRect.left = r.left;
       this.canvasRect.top = r.top;
@@ -983,45 +966,19 @@ export class SkySectEngine {
     this.dirLight.position.set(sx + 10, 16, sz + 8);
   }
 
-  private disposeComposer(): void {
-    if (this.bloomPass) {
-      try {
-        this.bloomPass.dispose();
-      } catch {
-        // ignore
-      }
-      this.bloomPass = null;
-    }
-    if (this.composer) {
-      try {
-        this.composer.dispose();
-      } catch {
-        // ignore
-      }
-      this.composer = null;
-    }
-  }
-
   private getTargetDpr(): number {
     if (this.isSwGl || this.qualityMode === 'low' || (this.qualityMode === 'auto' && this.perfTier >= 2)) {
       return 1;
     }
     const maxDpr =
       this.qualityMode === 'balanced' || (this.qualityMode === 'auto' && this.perfTier === 1)
-        ? 1.25
-        : 1.5;
+        ? 1.5
+        : 2;
     return Math.min(window.devicePixelRatio || 1, maxDpr);
   }
 
   private getShadowsEnabled(): boolean {
     return !this.isSwGl && this.qualityMode !== 'low';
-  }
-
-  private shouldUseBloom(): boolean {
-    if (this.isSwGl || this.disposed) return false;
-    if (this.qualityMode === 'high') return true;
-    if (this.qualityMode === 'auto') return this.perfTier === 0;
-    return false;
   }
 
   private applyQualitySettings(resetAutoTier = true): void {
@@ -1044,44 +1001,7 @@ export class SkySectEngine {
     if (castShadows) {
       this.renderer.shadowMap.needsUpdate = true;
     }
-
-    if (this.shouldUseBloom()) {
-      if (!this.composer) this.setupComposer();
-    } else {
-      this.disposeComposer();
-    }
     this.fit(true);
-  }
-
-  private setupComposer(): void {
-    this.disposeComposer();
-    if (!this.shouldUseBloom()) return;
-    const w = Math.max(2, this.container.clientWidth || window.innerWidth || 800);
-    const h = Math.max(2, this.container.clientHeight || window.innerHeight || 600);
-    try {
-      const rt = new THREE.WebGLRenderTarget(w, h, {
-        type: THREE.HalfFloatType,
-        samples: 0,
-      });
-      const composer = new EffectComposer(this.renderer, rt);
-      composer.setPixelRatio(this.renderer.getPixelRatio());
-      composer.setSize(w, h);
-      const renderPass = new RenderPass(this.scene, this.cam);
-      const bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(Math.max(2, Math.floor(w * 0.5)), Math.max(2, Math.floor(h * 0.5))),
-        0.24,
-        0.36,
-        0.9
-      );
-      const outputPass = new OutputPass();
-      composer.addPass(renderPass);
-      composer.addPass(bloomPass);
-      composer.addPass(outputPass);
-      this.composer = composer;
-      this.bloomPass = bloomPass;
-    } catch {
-      this.disposeComposer();
-    }
   }
 
   private renderScene(): void {
@@ -1090,14 +1010,6 @@ export class SkySectEngine {
       return;
     }
     this.updateDirLightShadowPosition();
-    if (this.composer) {
-      try {
-        this.composer.render();
-        return;
-      } catch {
-        this.disposeComposer();
-      }
-    }
     this.renderer.render(this.scene, this.cam);
   }
 
@@ -1269,7 +1181,7 @@ export class SkySectEngine {
     renderer.setPixelRatio(dpr);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 0.96;
     const castShadows = this.getShadowsEnabled();
     renderer.shadowMap.enabled = castShadows;
     renderer.shadowMap.autoUpdate = castShadows;
@@ -1306,7 +1218,7 @@ export class SkySectEngine {
     try {
       this.envRT = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
       this.scene.environment = this.envRT.texture;
-      this.scene.environmentIntensity = 0.78;
+      this.scene.environmentIntensity = 0.56;
     } catch {
       this.envRT = null;
       this.scene.environment = null;
@@ -1351,7 +1263,6 @@ export class SkySectEngine {
     this._fw = 0;
     this._fh = 0;
     this.lastTs = 0;
-    this.setupComposer();
     this.fit(true);
     this.ensureRenderLoop();
     this.renderScene();
@@ -1365,7 +1276,6 @@ export class SkySectEngine {
     }
     const oldDom = this.renderer.domElement;
     this.cleanupDomListeners();
-    this.disposeComposer();
     try {
       this.envRT?.dispose();
     } catch {
@@ -3304,7 +3214,6 @@ export class SkySectEngine {
           this.emaFrameMs = 18;
           if (this.perfTier === 0) {
             this.perfTier = 1;
-            this.disposeComposer();
             this.fit(true);
             this.emitHud();
           } else if (this.perfTier === 1) {
@@ -5685,10 +5594,18 @@ export class SkySectEngine {
           islandLabel = isKo ? `ก.${d.isl + 1} 🤕` : `เกาะ ${d.isl + 1}`;
           islandTitle = `เกาะ ${d.isl + 1}: ${zName}${isKo ? ' (บาดเจ็บหนัก)' : ''}`;
         } else if (d.st === 'tower') {
-          islandLabel = v.towerJumpIn ? '💨 ข้ามเกาะ' : isKo ? 'นิรันดร์ 🤕' : '🏝️ นิรันดร์';
+          islandLabel = v.towerJumpIn
+            ? '💨 ข้ามเกาะ'
+            : v.towerOnSect
+              ? '🚶 แท่นเหาะ'
+              : isKo
+                ? 'นิรันดร์ 🤕'
+                : '🏝️ นิรันดร์';
           islandTitle = v.towerJumpIn
             ? 'กำลังกระโดดข้ามสู่เกาะนิรันดร์'
-            : `กำลังสู้ศึกบนเกาะนิรันดร์${isKo ? ' (หมดสติ)' : ''}`;
+            : v.towerOnSect
+              ? 'กำลังเดินไปแท่นเหาะขอบเกาะเพื่อไปเกาะนิรันดร์'
+              : `กำลังสู้ศึกบนเกาะนิรันดร์${isKo ? ' (หมดสติ)' : ''}`;
         } else if (d.st === 'heal') {
           islandLabel = '🏥 หมอ';
           islandTitle = 'พักฟื้นที่เรือนหมอ';
@@ -5789,12 +5706,12 @@ export class SkySectEngine {
       combatRows,
       towerActive:
         this.sect.towerRun.party.length > 0 ||
-        this.world.vs.some((v) => !v.wk && !!v.towerJumpIn),
+        this.world.vs.some((v) => !v.wk && (!!v.towerJumpIn || (v.sx?.st === 'tower' && !!v.towerOnSect))),
       towerPhase: this.sect.towerRun.phase,
       towerAutoClimb: this.sect.getTowerState().autoClimb,
       towerFighterCount:
         this.sect.towerRun.party.length +
-        this.world.vs.filter((v) => !v.wk && !!v.towerJumpIn).length,
+        this.world.vs.filter((v) => !v.wk && (!!v.towerJumpIn || (v.sx?.st === 'tower' && !!v.towerOnSect))).length,
       towerMonsterCount: this.sect.towerRun.enemies.filter((e) => e.hp > 0).length,
       skinTickets: this.sect.getSkinTickets(),
       enhanceWeaponLv: this.sect.getEnhanceState().weaponLv,
@@ -5820,7 +5737,6 @@ export class SkySectEngine {
     this.cleanupListeners();
     this.audio.stop();
     disposeNonSharedSubtree(this.scene);
-    this.disposeComposer();
     this.skyTex?.dispose();
     this.envRT?.dispose();
     this.pmrem.dispose();

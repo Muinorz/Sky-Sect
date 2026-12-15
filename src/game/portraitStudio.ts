@@ -330,19 +330,12 @@ export function getDisciplePortraitUrl(
   if (rig.blob) rig.blob.visible = false;
   if (rig.ring) rig.ring.visible = false;
 
-  // Heroic 3/4 portrait stance: angle right arm outward/forward with natural elbow flex so weapon & bracelet frame cleanly
+  // Heroic 3/4 portrait stance: angle right arm outward/forward so weapon & bracelet frame cleanly
   if (rig.arm[1]) {
-    rig.arm[1].rotation.x = -0.34;
-    rig.arm[1].rotation.z = -0.22;
-  }
-  if (rig.forearm?.[1]) {
-    rig.forearm[1].rotation.set(-0.36, 0, 0);
+    rig.arm[1].rotation.set(-0.58, 0, -0.18);
   }
   if (rig.arm[0]) {
-    rig.arm[0].rotation.z = 0.1;
-  }
-  if (rig.forearm?.[0]) {
-    rig.forearm[0].rotation.set(-0.22, 0, 0);
+    rig.arm[0].rotation.set(-0.16, 0, 0.14);
   }
 
   clearSubjectSlot(studio.subjectSlot);
@@ -481,23 +474,17 @@ export function createFullBodyPreviewRig(
 
   const animGroup = getWeaponDef(resolvedStyle)?.animGroup ?? getDefaultWeaponAnimGroup(d.ln);
 
-  // Two-handed weapons use articulated analytical IK stances; 1H/shield/orb weapons use natural bent-elbow showcase pose
+  // Two-handed weapons use clean rigid-arm analytical stances; 1H/shield/orb weapons use natural showcase pose
   if (!applyTwoHandShowcaseStance(rig, resolvedStyle, animGroup)) {
     if (rig.arm[0]) {
-      rig.arm[0].rotation.set(0.16, 0, -0.18);
-    }
-    if (rig.forearm?.[0]) {
-      rig.forearm[0].rotation.set(-0.26, 0, 0);
+      rig.arm[0].rotation.set(-0.08, 0, -0.18);
     }
     if (rig.arm[1]) {
-      rig.arm[1].rotation.set(-0.18, 0, 0.24);
-      if (rig.forearm?.[1]) {
-        rig.forearm[1].rotation.set(
-          animGroup === 'gauntlet' ? -0.56 : animGroup === 'shield' ? -0.44 : -0.38,
-          0,
-          0
-        );
-      }
+      rig.arm[1].rotation.set(
+        animGroup === 'gauntlet' ? -0.62 : animGroup === 'shield' ? -0.52 : -0.48,
+        0,
+        0.22
+      );
       if (rig.sw) {
         if (
           resolvedStyle === 'gauntlet_iron' ||
