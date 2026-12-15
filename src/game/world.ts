@@ -40,6 +40,7 @@ import {
   buildTrainingYardPlatform,
 } from './models/islands';
 import type {
+  BedSlotMeta,
   BuildingEntry,
   ResourceNode,
   TileCoord,
@@ -1590,7 +1591,7 @@ export class WorldState {
       }
     }
 
-    if (n && !silent) this.cb.toast('⛺ ค่ายกระโจมศิษย์ 📦 หอคลัง 🔨 โรงตีเหล็ก และ ⚔️ ลานค่ายกลกระบี่ลอยฟ้า พร้อมแล้ว!');
+    if (n && !silent) this.cb.toast('🏘️ หอพักชาวบ้าน 📦 หอคลัง 🔨 โรงตีเหล็ก และ ⚔️ ลานค่ายกลกระบี่ลอยฟ้า พร้อมแล้ว!');
   }
 
   public tavern(): { x: number; z: number; g: THREE.Group } | null {
@@ -1737,11 +1738,13 @@ export class WorldState {
       if (v.tired || v.tr || v.br || v.fe) return false;
       return true;
     }
-    if (v.sx?.onboard && v.sx.onboard.step !== 'done') return false;
-    if (v.sx?.houseUp) return false;
+    const d = v.sx;
+    const isOnboarding = !!(d?.onboard && d.onboard.step !== 'done');
+    const pendingCeremony = !!(d?.ceremony || v.ceremonyFinish || (d && d.lv >= 5 && d.ln < 0 && !isOnboarding));
+    if (pendingCeremony || isOnboarding || d?.houseUp) return false;
     if (v.carry) return true;
     if (v.tr || v.br || v.fe) return false;
-    const rt = v.sx?.rt;
+    const rt = d?.rt;
     if (rt && (rt.ph === 2 || rt.workMode === 'train')) return false;
     return true;
   }
@@ -1752,10 +1755,12 @@ export class WorldState {
       if (v.tired || v.job || v.carry || v.fe) return false;
       return true;
     }
-    if (v.sx?.onboard && v.sx.onboard.step !== 'done') return false;
-    if (v.sx?.houseUp) return false;
+    const d = v.sx;
+    const isOnboarding = !!(d?.onboard && d.onboard.step !== 'done');
+    const pendingCeremony = !!(d?.ceremony || v.ceremonyFinish || (d && d.lv >= 5 && d.ln < 0 && !isOnboarding));
+    if (pendingCeremony || isOnboarding || d?.houseUp) return false;
     if (v.job || v.carry || v.fe) return false;
-    if (v.sx?.rt?.ph === 2 && v.br) return false;
+    if (d?.rt?.ph === 2 && v.br) return false;
     return true;
   }
 
@@ -2421,7 +2426,7 @@ export class WorldState {
         return {
           pct: Math.round((curSt / Math.max(1, targetSt)) * 100),
           remSec: remSt / Math.max(1, recRate),
-          label: 'พักฟื้นแรง',
+          label: v.br.k === 'sleep' ? '🛌 นอนพักฟื้น' : 'พักฟื้นแรง',
           color: '#8ec5ff',
         };
       }
@@ -2429,7 +2434,7 @@ export class WorldState {
       return {
         pct: Math.round(ratio * 100),
         remSec: Math.max(0, (v.br.d - v.br.t) / 0.36),
-        label: v.tea || v.br.k === 'teachat' ? 'จิบชา' : 'พักผ่อน',
+        label: v.br.k === 'sleep' ? '🛌 นอนพักผ่อน' : v.tea || v.br.k === 'teachat' ? 'จิบชา' : 'พักผ่อน',
         color: '#c4b8e8',
       };
     }
@@ -2572,7 +2577,12 @@ export class WorldState {
     let bd = 1e9;
     for (const v of this.vs) {
       if (this.isDiscipleAvailableToBuild(v)) {
-        const buildAffinity = v.sx?.ln === 5 ? 3.5 : v.tr ? -5 : 0;
+        const q = v.sx?.quest;
+        const hasActiveQuest = !!(q && q.cur < q.target);
+        const buildAffinity =
+          (v.wk === 1 ? 12 : v.sx?.ln === 5 ? 6 : 0) -
+          (v.tr ? 25 : 0) -
+          (hasActiveQuest ? 15 : 0);
         const d = Math.hypot(v.m.position.x - j.x, v.m.position.z - j.z) - buildAffinity;
         if (d < bd) {
           bd = d;
@@ -2707,8 +2717,9 @@ export class WorldState {
     }
   }
 
-  private solid(p: THREE.Vector3, ra: number, OB: ObstacleBox[]): void {
+  private solid(p: THREE.Vector3, ra: number, OB: ObstacleBox[], ignoreBox?: { x: number; z: number } | null): void {
     for (const o of OB) {
+      if (ignoreBox && Math.abs(o[0] - ignoreBox.x) < 0.05 && Math.abs(o[1] - ignoreBox.z) < 0.05) continue;
       const dx = p.x - o[0];
       const dz = p.z - o[1];
       const ex = o[2] + ra * 0.9;
@@ -2776,17 +2787,18 @@ export class WorldState {
     for (const v of this.vs) {
       if (!v.hold && !((v.drop || 0) > 0)) {
         const isWorking = !v._mv || !!(v.job || (v.task && !v.task.drop) || v.tr || v.pk?.td || v.fe);
+        const isBedSleeping = !!(v.br?.k === 'sleep' && v.br.t > 0);
         Ls.push([
           v.m.position as THREE.Vector3 & { ghost?: number },
           0.12,
           isWorking,
-          !!(v.ceremonyStill || v.ceremonyFinish),
+          !!(v.ceremonyStill || v.ceremonyFinish || isBedSleeping),
           v,
         ]);
       }
     }
 
-    // Gentle pairwise separation on Sect Island: stationary/working/ceremony actors keep their spot, passersby glide around smoothly
+    // Gentle pairwise separation on Sect Island: stationary/working/ceremony/sleeping actors keep their spot, passersby glide around smoothly
     const minActorDist = 0.34;
     for (let i = 0; i < Ls.length; i++) {
       const [a, , aBusy, aStill, av] = Ls[i];
@@ -2864,16 +2876,23 @@ export class WorldState {
     }
 
     for (let i = 0; i < Ls.length; i++) {
-      const [a, ra, , aStill] = Ls[i];
+      const [a, ra, , aStill, av] = Ls[i];
       if (aStill) continue;
       if ((a.ghost || 0) > 0) {
         // Airborne actors vault freely over buildings, trees, fountain & river; only clamp to island edge
         this.keep(a, 0.12, true);
         continue;
       }
-      for (const o of OB) this.pushBox(a, ra, o);
+      const ignoreB =
+        av.br?.k === 'sleep' && av.br.entered && av.br.bedB
+          ? av.br.bedB
+          : av.bedExit?.b ?? null;
+      for (const o of OB) {
+        if (ignoreB && Math.abs(o[0] - ignoreB.x) < 0.05 && Math.abs(o[1] - ignoreB.z) < 0.05) continue;
+        this.pushBox(a, ra, o);
+      }
       this.keep(a, 0.16, false);
-      this.solid(a, ra, OB);
+      this.solid(a, ra, OB, ignoreB);
       if (this.onRiver(a.x, a.z)) this.keep(a, 0.16, false);
     }
   }
@@ -3074,6 +3093,10 @@ export class WorldState {
     const L = Math.min(maxLook, d < 1.0 ? Math.max(0.24, d * 0.88) : maxLook);
     if (p.ss == null) p.ss = Math.random() < 0.5 ? -1 : 1;
     const checkBuildings = !(p.ghost > 0);
+    const ignoreBedB =
+      actorSelf?.br?.k === 'sleep' && actorSelf.br.entered && actorSelf.br.bedB
+        ? (actorSelf.br.bedB as BuildingEntry)
+        : actorSelf?.bedExit?.b ?? null;
     const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
     const bk = (a: number) => {
       const sx = Math.sin(a);
@@ -3086,6 +3109,9 @@ export class WorldState {
         for (const o of this.OW) if (Math.abs(x - o[0]) < o[2] + ra && Math.abs(z - o[1]) < o[3] + ra) return true;
         if (checkBuildings) {
           for (const o of OB) {
+            if (ignoreBedB && Math.abs(o[0] - ignoreBedB.x) < 0.05 && Math.abs(o[1] - ignoreBedB.z) < 0.05) {
+              continue;
+            }
             if (
               Math.abs(tx0 - o[0]) < o[2] + ra * 0.85 &&
               Math.abs(tz0 - o[1]) < o[3] + ra * 0.85 &&
@@ -3134,6 +3160,7 @@ export class WorldState {
           if (this.onRiver(px, pz, ra * 0.35)) continue;
           let minGap = 1e9;
           for (const o of OB) {
+            if (ignoreBedB && Math.abs(o[0] - ignoreBedB.x) < 0.05 && Math.abs(o[1] - ignoreBedB.z) < 0.05) continue;
             minGap = Math.min(minGap, Math.hypot(px - o[0], pz - o[1]) - Math.max(o[2], o[3]));
           }
           if (minGap > bestClear) {
@@ -3198,9 +3225,63 @@ export class WorldState {
     return this.getTileSurfaceY(p.x, p.z);
   }
 
+  public getBuildingBedSpots(
+    b: BuildingEntry,
+    isVillager: boolean
+  ): {
+    idx: number;
+    sleepX: number;
+    sleepZ: number;
+    entryX: number;
+    entryZ: number;
+    bedYaw: number;
+    topY: number;
+  }[] {
+    if (!b || b.dead || !b.in) return [];
+    const slots = (b.in.userData?.bedSlots || []) as BedSlotMeta[];
+    if (!slots.length) return [];
+    const yaw = b.in.rotation.y || 0;
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    const footOff = isVillager ? 0.59 : 0.42;
+    return slots.map((sl, idx) => {
+      const sleepLx = sl.lx;
+      const sleepLz = sl.pillowLz + footOff;
+      return {
+        idx,
+        sleepX: b.x + sleepLx * c + sleepLz * s,
+        sleepZ: b.z - sleepLx * s + sleepLz * c,
+        entryX: b.x + sl.entryLx * c + sl.entryLz * s,
+        entryZ: b.z - sl.entryLx * s + sl.entryLz * c,
+        bedYaw: yaw + sl.bedYawLocal,
+        topY: sl.topY,
+      };
+    });
+  }
+
+  public isBedSlotBusy(b: BuildingEntry, bedIdx: number, exclude?: VillagerEntity): boolean {
+    return this.vs.some(
+      (u) =>
+        u !== exclude &&
+        !u.hold &&
+        ((u.br?.k === 'sleep' && u.br.bedB === b && u.br.bedIdx === bedIdx) ||
+          (u.sx?.rt?.dst?.bedB === b && u.sx.rt.dst.bedIdx === bedIdx))
+    );
+  }
+
   public brEnd(v: VillagerEntity): void {
+    const prev = v.br;
     v.br = null;
     v.w = v.n = 0;
+    if (prev?.k === 'sleep' && prev.bedB && prev.entryX != null && prev.entryZ != null && !v.hold) {
+      const p = v.m.position;
+      if (Math.abs(p.x - prev.bedB.x) < 0.56 && Math.abs(p.z - prev.bedB.z) < 0.56) {
+        v.bedExit = { x: prev.entryX, z: prev.entryZ, b: prev.bedB, t: 2.2 };
+        v.tx = prev.entryX;
+        v.tz = prev.entryZ;
+        v._arrived = false;
+      }
+    }
   }
 
   public brStart(v: VillagerEntity, p: THREE.Vector3, tiredRest = false): void {
@@ -3280,33 +3361,94 @@ export class WorldState {
       }
       k = 'look';
     }
-    let x: number;
-    let z: number;
+    let x: number | undefined;
+    let z: number | undefined;
+    let hubX: number | undefined;
+    let hubZ: number | undefined;
     let d = rnd(3.5, 6);
-    if (k === 'drink') {
-      const q = this.sideSpot(this.FX, this.FZ, p, 0.84, v);
-      if (
-        this.grid[`${Math.round(q.x + 3.5)},${Math.round(q.z + 3.5)}`] ||
-        !this.onLand(q.x, q.z) ||
-        this.onRiver(q.x, q.z, 0.08) ||
-        (this.ceremonyZone && Math.hypot(q.x - this.ceremonyZone.x, q.z - this.ceremonyZone.z) < this.ceremonyZone.r + 0.1)
-      ) {
-        k = 'look';
-        const w = this.spot();
-        x = w.x;
-        z = w.z;
+    if (v.wk === 1 && (tiredRest || (k === 'sit' && Math.random() < 0.45))) {
+      const dorms = this.bl.filter((b) => b.t === 28 && !b.dead);
+      for (const dorm of dorms) {
+        const bedSpots = this.getBuildingBedSpots(dorm, true);
+        const freeBed = bedSpots.find((bs) => !this.isBedSlotBusy(dorm, bs.idx, v));
+        if (freeBed) {
+          v.br = {
+            k: 'sleep',
+            x: freeBed.entryX,
+            z: freeBed.entryZ,
+            entryX: freeBed.entryX,
+            entryZ: freeBed.entryZ,
+            bedX: freeBed.sleepX,
+            bedZ: freeBed.sleepZ,
+            bedYaw: freeBed.bedYaw,
+            bedY: freeBed.topY,
+            bedB: dorm,
+            bedIdx: freeBed.idx,
+            entered: false,
+            hubX: dorm.x,
+            hubZ: dorm.z,
+            t: 0,
+            d: tiredRest ? rnd(9, 13) : rnd(7, 10),
+            to: 16,
+            o: (Math.random() * 5) | 0,
+          };
+          v.task = null;
+          v.w = v.n = 0;
+          return;
+        }
+      }
+      if (tiredRest && dorms.length) {
+        const dorm = dorms[0];
+        const baseAng = Math.atan2(p.x - dorm.x, p.z - dorm.z);
+        const rings = [0.78, 0.96, 1.14];
+        outerDorm: for (const dist of rings) {
+          for (let s = 0; s < 12; s++) {
+            const ang = baseAng + (s / 12) * Math.PI * 2;
+            const qx = dorm.x + Math.sin(ang) * dist;
+            const qz = dorm.z + Math.cos(ang) * dist;
+            if (!clearSpot(qx, qz)) continue;
+            const clash = this.vs.some(
+              (u) => u !== v && u.br && Math.hypot(u.br.x - qx, u.br.z - qz) < 0.42
+            );
+            if (!clash) {
+              x = qx;
+              z = qz;
+              hubX = dorm.x;
+              hubZ = dorm.z;
+              k = k === 'eat' ? 'eat' : 'sit';
+              d = rnd(7, 11);
+              break outerDorm;
+            }
+          }
+        }
+      }
+    }
+    if (x === undefined || z === undefined) {
+      if (k === 'drink') {
+        const q = this.sideSpot(this.FX, this.FZ, p, 0.84, v);
+        if (
+          this.grid[`${Math.round(q.x + 3.5)},${Math.round(q.z + 3.5)}`] ||
+          !this.onLand(q.x, q.z) ||
+          this.onRiver(q.x, q.z, 0.08) ||
+          (this.ceremonyZone && Math.hypot(q.x - this.ceremonyZone.x, q.z - this.ceremonyZone.z) < this.ceremonyZone.r + 0.1)
+        ) {
+          k = 'look';
+          const w = this.spot();
+          x = w.x;
+          z = w.z;
+        } else {
+          x = q.x;
+          z = q.z;
+        }
       } else {
+        const q = this.spot();
         x = q.x;
         z = q.z;
+        if (k === 'sit' || k === 'eat') d = rnd(6, 10);
+        if (k === 'dance') d = rnd(4, 6.5);
       }
-    } else {
-      const q = this.spot();
-      x = q.x;
-      z = q.z;
-      if (k === 'sit' || k === 'eat') d = rnd(6, 10);
-      if (k === 'dance') d = rnd(4, 6.5);
     }
-    v.br = { k, x, z, t: 0, d, to: 12, o: (Math.random() * 5) | 0 };
+    v.br = { k, x, z, t: 0, d, to: 12, o: (Math.random() * 5) | 0, ...(hubX != null ? { hubX, hubZ } : {}) };
     v.task = null;
     v.w = v.n = 0;
   }
@@ -3325,7 +3467,7 @@ export class WorldState {
       b.t = 0.001;
       b.at = 0;
       b.yaw = v.m.rotation.y;
-      const ic: Record<string, string> = { sit: '😮‍💨', eat: '🍞', stretch: '🥱', look: '👀', dance: '🎵', drink: '💧', chat: '💬', teachat: '🍵' };
+      const ic: Record<string, string> = { sleep: '😴', sit: '😮‍💨', eat: '🍞', stretch: '🥱', look: '👀', dance: '🎵', drink: '💧', chat: '💬', teachat: '🍵' };
       if (ic[k]) this.cb.pop(p.x, p.z, ic[k]);
     }
     b.t += dt;
@@ -3344,7 +3486,27 @@ export class WorldState {
         return o;
       }
     }
-    if (k === 'sit' || k === 'eat') {
+    if (k === 'sleep') {
+      if (b.bedX != null && b.bedZ != null) {
+        const settleK = Math.min(1, dt * 8);
+        p.x = lerp(p.x, b.bedX, settleK);
+        p.z = lerp(p.z, b.bedZ, settleK);
+      }
+      if (b.bedYaw != null) {
+        turn(v.m, b.bedYaw, adt * 10);
+      }
+      const breath = Math.sin(this.atime * 1.9) * 0.014;
+      o.ln = -Math.PI * 0.5 * e;
+      o.by = 0.125 * e + breath * e;
+      o.sitL = 0;
+      o.a0 = (-0.16 + breath * 1.8) * e;
+      o.a1 = (-0.22 - breath * 1.8) * e;
+      const zSlot = Math.floor(b.t / 4.2);
+      if (zSlot > (b._zPop || 0)) {
+        b._zPop = zSlot;
+        this.cb.pop(p.x, p.z, '💤');
+      }
+    } else if (k === 'sit' || k === 'eat') {
       if (b.hubX != null && b.hubZ != null) {
         turn(v.m, Math.atan2(b.hubX - p.x, b.hubZ - p.z), adt * 7);
       }
@@ -3516,7 +3678,9 @@ export class WorldState {
           if (sp === 'farm' && nType === 2) return -1.8;
           return 0;
         }
-        return (nType === questNeedType ? -1000 : 0) + (v.sx?.ln === 5 && nType === 2 ? -1.5 : 0);
+        const questMatch =
+          nType === questNeedType ? -1000 : qKind === 'stone' && nType === 3 ? -650 : 0;
+        return questMatch + (v.sx?.ln === 5 && nType === 2 ? -1.5 : 0);
       };
       const gatherPrio = this.cb.getGatherPriority?.();
       const prioDef = gatherPrio?.deficits;
@@ -3906,12 +4070,14 @@ export class WorldState {
         if (typeof v.stamina !== 'number') v.stamina = maxSt;
 
         if (v.br && !v.job) {
-          const recRate = v.br.t > 0 ? 13.5 * end : 3.5 * end;
+          const dorm = this.bl.find((b) => b.t === 28 && !b.dead);
+          const atDorm = !!(dorm && Math.hypot(p.x - dorm.x, p.z - dorm.z) < 1.65);
+          const recRate = (v.br.t > 0 ? 13.5 : 3.5) * end * (atDorm ? 1.35 : 1);
           v.stamina = Math.min(maxSt, v.stamina + dt * recRate);
           if (v.tired && v.stamina >= maxSt * 0.96) {
             v.stamina = maxSt;
             v.tired = false;
-            this.cb.pop(p.x, p.z, '💪');
+            this.cb.pop(p.x, p.z, atDorm ? '🏘️💪' : '💪');
             if (v.br.t > 0) v.br.d = Math.min(v.br.d, v.br.t + 0.35);
           }
         } else if (v.job || (v.task && !v.task.drop) || v.carry || v.task?.drop || v.pk || v.fe) {
@@ -3957,7 +4123,12 @@ export class WorldState {
 
       if (this.cb.onDiscipleStep) this.cb.onDiscipleStep(v, p, dt);
       const inRtNow = this.cb.inRoutine ? this.cb.inRoutine(v) : false;
-      if (!v.br && !v.pk && !v.job && !v.carry && this.tools && !((v.drop || 0) > 0) && !inRtNow) {
+      const hasNonHerbQuest = !!(
+        v.sx?.quest &&
+        v.sx.quest.cur < v.sx.quest.target &&
+        v.sx.quest.kind !== 'herb'
+      );
+      if (!v.br && !v.pk && !v.job && !v.carry && !v.task && this.tools && !((v.drop || 0) > 0) && !inRtNow && !hasNonHerbQuest) {
         v.pkT = (v.pkT == null ? rnd(8, 25) : v.pkT) - dt;
         if (v.pkT <= 0) {
           v.pkT = rnd(12, 22);
@@ -3995,10 +4166,51 @@ export class WorldState {
         v.tx = v.zt.x;
         v.tz = v.zt.z;
         v.st = 0;
+      } else if (v.bedExit && !v.job && !v.br) {
+        v.bedExit.t -= dt;
+        const outOfBox =
+          Math.abs(p.x - v.bedExit.b.x) >= 0.58 || Math.abs(p.z - v.bedExit.b.z) >= 0.58;
+        if (v.bedExit.t <= 0 || outOfBox || Math.hypot(p.x - v.bedExit.x, p.z - v.bedExit.z) < 0.2) {
+          v.bedExit = null;
+        } else {
+          v.tx = v.bedExit.x;
+          v.tz = v.bedExit.z;
+        }
       } else if (v.br && !v.job) {
-        v.tx = v.br.x;
-        v.tz = v.br.z;
-        if (!(v.br.t > 0) && (v.br.to -= dt) <= 0) this.brEnd(v);
+        if (v.br.k === 'sleep' && v.br.bedB) {
+          if (v.br.bedB.dead) {
+            this.brEnd(v);
+          } else {
+            const liveSpots = this.getBuildingBedSpots(v.br.bedB, v.wk === 1);
+            const live = liveSpots[v.br.bedIdx ?? 0];
+            if (live) {
+              v.br.entryX = live.entryX;
+              v.br.entryZ = live.entryZ;
+              v.br.bedX = live.sleepX;
+              v.br.bedZ = live.sleepZ;
+              v.br.bedYaw = live.bedYaw;
+              v.br.bedY = live.topY;
+            }
+            if (!v.br.entered) {
+              v.br.x = v.br.entryX;
+              v.br.z = v.br.entryZ;
+              if (Math.hypot(p.x - v.br.entryX, p.z - v.br.entryZ) < 0.26) {
+                v.br.entered = true;
+                v.br.x = v.br.bedX;
+                v.br.z = v.br.bedZ;
+                v._arrived = false;
+              }
+            } else {
+              v.br.x = v.br.bedX;
+              v.br.z = v.br.bedZ;
+            }
+          }
+        }
+        if (v.br) {
+          v.tx = v.br.x;
+          v.tz = v.br.z;
+          if (!(v.br.t > 0) && !v.br.entered && (v.br.to -= dt) <= 0) this.brEnd(v);
+        }
       } else if (v.pk && !v.job) {
         v.tx = v.pk.x;
         v.tz = v.pk.z;
@@ -4213,7 +4425,8 @@ export class WorldState {
       this.stuck(p, mvI, 1.3, dt, v.tx, v.tz);
       if (p.stk) {
         p.stk = 0;
-        if (!this.isWalkable(v.tx, v.tz, 0.1)) {
+        const inBedPath = !!((v.br?.k === 'sleep' && v.br.entered) || v.bedExit);
+        if (!inBedPath && !this.isWalkable(v.tx, v.tz, 0.1)) {
           const safe = this.nearestWalkable(v.tx, v.tz, 0.12);
           if (safe) {
             v.tx = safe.x;
@@ -4228,8 +4441,10 @@ export class WorldState {
             }
           }
         }
-        v.fa = this.freeDir(p, v.tx, v.tz);
-        v.sh = v.fa != null ? 0.95 : 0;
+        if (!inBedPath) {
+          v.fa = this.freeDir(p, v.tx, v.tz);
+          v.sh = v.fa != null ? 0.95 : 0;
+        }
         if (v.job) {
           const q = this.sideSpot(v.job.x, v.job.z, p, 0.57, v);
           v.tx = q.x;
@@ -5029,6 +5244,27 @@ export class WorldState {
       if ((p.landT || 0) > 0 && (p.ghost || 0) <= 0) {
         p.landT = Math.max(0, (p.landT || 0) - dt);
       }
+      const baseGroundY = this.jy(p);
+      let sleepSurfaceY = baseGroundY;
+      if (v.br?.k === 'sleep' && v.br.bedY != null) {
+        if (v.br.t > 0) {
+          const sleepEnv = Math.min(1, Math.min(v.br.t / 0.22, Math.max(0, (v.br.d - v.br.t) / 0.22)));
+          const deckLiftY = Math.max(baseGroundY, v.br.bedY - 0.056);
+          sleepSurfaceY = lerp(deckLiftY, v.br.bedY, sleepEnv);
+        } else if (v.br.entered && v.br.bedB) {
+          const distCenter = Math.hypot(p.x - v.br.bedB.x, p.z - v.br.bedB.z);
+          if (distCenter < 0.52) {
+            const stepFrac = Math.max(0, Math.min(1, (0.52 - distCenter) / 0.14));
+            sleepSurfaceY = lerp(baseGroundY, Math.max(baseGroundY, v.br.bedY - 0.056), stepFrac);
+          }
+        }
+      } else if (v.bedExit) {
+        const distCenter = Math.hypot(p.x - v.bedExit.b.x, p.z - v.bedExit.b.z);
+        if (distCenter < 0.52) {
+          const stepFrac = Math.max(0, Math.min(1, (0.52 - distCenter) / 0.14));
+          sleepSurfaceY = lerp(baseGroundY, baseGroundY + 0.044, stepFrac);
+        }
+      }
       if ((p.ghost || 0) > 0) {
         const uProg = 1 - Math.max(0, Math.min(1, p.ghost / gDur));
         const qj = evalQinggongJump(uProg, 1.32);
@@ -5068,7 +5304,7 @@ export class WorldState {
           by + dip + qj.floatSway * 0.025,
           computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x)
         );
-        p.y = qj.arc * gH + this.jy(p) + hop * (1 - qj.env);
+        p.y = qj.arc * gH + baseGroundY + hop * (1 - qj.env);
         if (qj.arc * gH > 0.16) {
           p.windT = (p.windT || 0) - dt;
           if (p.windT <= 0) {
@@ -5087,9 +5323,9 @@ export class WorldState {
           by - 0.048 * ld,
           computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x)
         );
-        p.y = wb + this.jy(p) + hop + (v.ceremonyFloatY || 0);
+        p.y = wb + sleepSurfaceY + hop + (v.ceremonyFloatY || 0);
       } else {
-        p.y = wb + this.jy(p) + hop + (v.ceremonyFloatY || 0);
+        p.y = wb + sleepSurfaceY + hop + (v.ceremonyFloatY || 0);
       }
     }
 

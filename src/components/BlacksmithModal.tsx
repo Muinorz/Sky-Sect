@@ -635,62 +635,75 @@ export function BlacksmithWorkspace({
         } as CSSProperties
       }
     >
-      <div className="cardBody smithyBody">
-        {/* Segmented Target Switcher */}
-        <div className="smithyTabs" role="tablist" aria-label="เลือกประเภทการตีบวก">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={target === 'weapon'}
-            disabled={isForging}
-            className={`smithyTabBtn${target === 'weapon' ? ' isOn' : ''}`}
-            onClick={() => setTarget('weapon')}
-          >
-            <span className="smithyTabTitle">⚔️ อาวุธทั้งสำนัก</span>
-            <span className="smithyTabLv">
-              {enh.weaponStars > 0 ? `${enh.weaponStars}★ ` : ''}+{enh.weaponLv}/{ENHANCE_STEP_MAX}
+      <div className="cardBody gachaSanctuaryBody">
+        {/* Top Toolbar matching all Roster tabs */}
+        <div className="gachaTopToolbar">
+          <div className="gachaToolbarLeft">
+            <div className="gachaModeTabs" role="tablist" aria-label="เลือกประเภทการตีบวก">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={target === 'weapon'}
+                disabled={isForging}
+                className={target === 'weapon' ? 'on' : ''}
+                onClick={() => setTarget('weapon')}
+              >
+                ⚔️ อาวุธ ({enh.weaponStars > 0 ? `${enh.weaponStars}★ ` : ''}+{enh.weaponLv})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={target === 'armor'}
+                disabled={isForging}
+                className={target === 'armor' ? 'on' : ''}
+                onClick={() => setTarget('armor')}
+              >
+                🛡️ ชุดเกราะ ({enh.armorStars > 0 ? `${enh.armorStars}★ ` : ''}+{enh.armorLv})
+              </button>
+            </div>
+          </div>
+
+          <div className="gachaLedgerRow" aria-label="สถานะโรงหลอม">
+            <span>
+              โรงหลอม Lv.{smithyLv} (+{smithyBonusPct}%)
             </span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={target === 'armor'}
-            disabled={isForging}
-            className={`smithyTabBtn${target === 'armor' ? ' isOn' : ''}`}
-            onClick={() => setTarget('armor')}
-          >
-            <span className="smithyTabTitle">🛡️ ชุดเกราะทั้งสำนัก</span>
-            <span className="smithyTabLv">
-              {enh.armorStars > 0 ? `${enh.armorStars}★ ` : ''}+{enh.armorLv}/{ENHANCE_STEP_MAX}
-            </span>
-          </button>
+            <span aria-hidden="true">·</span>
+            <span className="isGold">💥 พลังรบ {sectCp.toLocaleString('en')}</span>
+          </div>
         </div>
 
-        <div className="smithyGrid">
-          {/* Left Column: Forge Stage + Global Stats */}
-          <div className="smithyLeftCol">
-            <div
-              className={`smithyStage is-${forgePhase}${pendingHighStakes ? ' isHighStakes' : ''}${
-                pendingAscendRun ? ' isAscendRun' : ''
-              }`}
-              onClick={isForging ? skipForge : undefined}
-              title={isForging ? 'แตะเพื่อข้ามแอนิเมชั่น' : undefined}
-            >
-              <div className="smithyPillarBeam" aria-hidden="true" />
-              {isForging && (
-                <div className="smithyHeatMotes" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                  <span />
-                  <span />
-                  <span />
-                </div>
-              )}
-              {(forgePhase === 'success' || forgePhase === 'ascend' || forgePhase === 'fail') && (
-                <div className="smithyVerdictFlash" aria-hidden="true" />
-              )}
+        {/* Main 2-Column Sanctuary Grid */}
+        <div className="gachaBannerGrid">
+          {/* Left Focal Anchor: Celestial Forge Stage */}
+          <div
+            className={`gachaStagePane isSmithyStagePane is-${forgePhase}${
+              pendingHighStakes ? ' isHighStakes' : ''
+            }${pendingAscendRun ? ' isAscendRun' : ''}`}
+            style={
+              {
+                '--gacha-ln-col': pendingAscendRun ? '#ffe878' : tierMeta.color,
+                '--gacha-rc': pendingAscendRun ? '#ffe878' : tierMeta.color,
+              } as CSSProperties
+            }
+            onClick={isForging ? skipForge : undefined}
+            title={isForging ? 'แตะเพื่อข้ามแอนิเมชั่น' : undefined}
+          >
+            <div className="smithyPillarBeam" aria-hidden="true" />
+            {isForging && (
+              <div className="smithyHeatMotes" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+                <span />
+                <span />
+                <span />
+              </div>
+            )}
+            {(forgePhase === 'success' || forgePhase === 'ascend' || forgePhase === 'fail') && (
+              <div className="smithyVerdictFlash" aria-hidden="true" />
+            )}
 
+            <div className="smithyHeroStageWrap">
               <SmithyAnvilSvg
                 target={target}
                 level={curLv}
@@ -700,124 +713,64 @@ export function BlacksmithWorkspace({
                 strikeTick={strikeTick}
                 isAscendRun={pendingAscendRun}
               />
-
-              <div className="smithyStageInfo">
-                <div className="smithyStageTopLine">
-                  <span className="smithyStageTier">{tierMeta.label}</span>
-                  <span className="smithyStageScopeBadge">
-                    โรงหลอม Lv.{smithyLv} (+{smithyBonusPct}%)
-                  </span>
-                </div>
-
-                <div className="smithyStarRow">
-                  <SmithyStars stars={curStars} />
-                  <span className="smithyStarCount">
-                    {curStars}/{ENHANCE_MAX_STARS} ดาว
-                  </span>
-                </div>
-
-                <div className="smithyStageLvRow">
-                  <span className="smithyLvCur">+{curLv}</span>
-                  {isMax ? (
-                    <span className="smithyLvMaxTag">MAX</span>
-                  ) : canAscend ? (
-                    <>
-                      <span className="smithyLvArrow" aria-hidden="true">→</span>
-                      <span className="smithyLvAscendNext">{nextStars}★ +1</span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="smithyLvArrow" aria-hidden="true">→</span>
-                      <span className="smithyLvNext">+{nextLv}</span>
-                    </>
-                  )}
-                </div>
-
-                <div
-                  className={`smithyFeedbackLine${
-                    isForging
-                      ? ' isForging'
-                      : activeFeedback
-                      ? activeFeedback.success
-                        ? ' isSuccess'
-                        : ' isFail'
-                      : ' isNeutral'
-                  }`}
-                >
-                  {isForging
-                    ? `${forgeStatusText} · แตะเพื่อข้าม`
-                    : activeFeedback
-                    ? activeFeedback.isAscend
-                      ? `🌟 เลื่อนขั้น ${activeFeedback.newStars}★ สำเร็จ! เริ่มตีบวกใหม่ที่ +1`
-                      : activeFeedback.success
-                      ? `✨ ตีบวกสำเร็จ! เลื่อนเป็น ${
-                          activeFeedback.newStars > 0 ? `${activeFeedback.newStars}★ ` : ''
-                        }+${activeFeedback.newLv}`
-                      : `💨 ล้มเหลว — คงที่ ${
-                          activeFeedback.prevStars > 0 ? `${activeFeedback.prevStars}★ ` : ''
-                        }+${activeFeedback.prevLv} (ไม่ลดระดับ)`
-                    : 'ล้มเหลวระดับไม่ลดลง · ครบ +10 อัพเกรดดาวได้ถึง 5★'}
-                </div>
-              </div>
             </div>
 
-            <div className="smithyStatsBox">
-              <div className="smithyStatsHead">
-                <span>โบนัส{targetLabel} (ปัจจุบัน → ถัดไป)</span>
-                <span className="smithySectCp">💥 พลังรบ {sectCp.toLocaleString('en')}</span>
+            <div className="gachaStageScrim isSmithyScrim">
+              <div className="gachaStageKicker">
+                <span style={{ color: tierMeta.color }}>{tierMeta.label}</span>
+                <span aria-hidden="true">·</span>
+                <SmithyStars stars={curStars} />
+                <span>
+                  {curStars}/{ENHANCE_MAX_STARS} ดาว
+                </span>
               </div>
 
-              {target === 'weapon' ? (
-                <div className="smithyStatRows">
-                  <div className="smithyStatRow">
-                    <span>⚔️ โจมตี + คงที่</span>
-                    <b>
-                      +{fmtPct(curW.atkPct)} (+{curW.atkFlat})
-                      {!isMax && (
-                        <em className="smithyStatNext">
-                          {' '}→ +{fmtPct(nextW.atkPct)} (+{nextW.atkFlat})
-                        </em>
-                      )}
-                    </b>
-                  </div>
-                  <div className="smithyStatRow">
-                    <span>💫 พลังปราณ</span>
-                    <b>
-                      +{fmtPct(curW.qiPct)}
-                      {!isMax && (
-                        <em className="smithyStatNext"> → +{fmtPct(nextW.qiPct)}</em>
-                      )}
-                    </b>
-                  </div>
-                </div>
-              ) : (
-                <div className="smithyStatRows">
-                  <div className="smithyStatRow">
-                    <span>❤️ ชีวิต &amp; 🛡️ ป้องกัน</span>
-                    <b>
-                      +{fmtPct(curA.hpPct)} (+{curA.hpFlat}/+{curA.defFlat})
-                      {!isMax && (
-                        <em className="smithyStatNext"> → +{fmtPct(nextA.hpPct)}</em>
-                      )}
-                    </b>
-                  </div>
-                  <div className="smithyStatRow">
-                    <span>⚡ ความว่องไว</span>
-                    <b>
-                      +{fmtPct(curA.spdPct)}
-                      {!isMax && (
-                        <em className="smithyStatNext"> → +{fmtPct(nextA.spdPct)}</em>
-                      )}
-                    </b>
-                  </div>
-                </div>
-              )}
+              <div className="gachaStageTitleRow">
+                <h3>
+                  <span>
+                    {targetLabel}ทั้งสำนัก +{curLv}
+                  </span>
+                  {isMax ? (
+                    <span className="smithyLvMaxTag"> MAX</span>
+                  ) : canAscend ? (
+                    <span className="smithyLvAscendNext"> → {nextStars}★ +1</span>
+                  ) : (
+                    <span className="smithyLvNext"> → +{nextLv}</span>
+                  )}
+                </h3>
+              </div>
+
+              <div
+                className={`gachaStageStats smithyFeedbackLine${
+                  isForging
+                    ? ' isForging'
+                    : activeFeedback
+                    ? activeFeedback.success
+                      ? ' isSuccess'
+                      : ' isFail'
+                    : ' isNeutral'
+                }`}
+              >
+                {isForging
+                  ? `${forgeStatusText} · แตะเพื่อข้าม`
+                  : activeFeedback
+                  ? activeFeedback.isAscend
+                    ? `🌟 เลื่อนขั้น ${activeFeedback.newStars}★ สำเร็จ! เริ่มตีบวกใหม่ที่ +1`
+                    : activeFeedback.success
+                    ? `✨ ตีบวกสำเร็จ! เลื่อนเป็น ${
+                        activeFeedback.newStars > 0 ? `${activeFeedback.newStars}★ ` : ''
+                      }+${activeFeedback.newLv}`
+                    : `💨 ล้มเหลว — คงที่ ${
+                        activeFeedback.prevStars > 0 ? `${activeFeedback.prevStars}★ ` : ''
+                      }+${activeFeedback.prevLv} (ไม่ลดระดับ)`
+                  : 'ล้มเหลวระดับไม่ลดลง · ครบ +10 อัพเกรดดาวได้ถึง 5★'}
+              </div>
             </div>
           </div>
 
-          {/* Right Column: Ascension Mode OR Success Rate + Luck Tokens + Step Table */}
-          <div className="smithyRightCol">
-            <div className="smithyRightTopSlot">
+          {/* Right Control Rail: Enhance/Ascend Controls + Bonus Strip + Base Rate Grid */}
+          <div className="gachaControlPane">
+            <div className="gachaPickSection isFlexScroll">
               {isMax ? (
                 <div className="smithyMaxPanel">
                   ✨ {targetLabel}ทั้งสำนักบรรลุขีดสุด {ENHANCE_MAX_STARS}★ +{ENHANCE_STEP_MAX} แล้ว
@@ -826,9 +779,7 @@ export function BlacksmithWorkspace({
               ) : canAscend ? (
                 <div className="smithyAscendPanel">
                   <div className="smithyAscendHead">
-                    <span>
-                      ⭐ อัพเกรดเป็น {nextStars} ดาว
-                    </span>
+                    <span>⭐ อัพเกรดเป็น {nextStars} ดาว</span>
                     <strong className="smithyAscendGuarantee">สำเร็จ 100%</strong>
                   </div>
                   <p className="smithyAscendDesc">
@@ -898,7 +849,9 @@ export function BlacksmithWorkspace({
                   <div className="smithyRateMeta">
                     <span>ฐาน {rates.baseRate}%</span>
                     <span aria-hidden="true">·</span>
-                    <span>โรงหลอม Lv.{smithyLv} (+{rates.smithyBonusPct}%)</span>
+                    <span>
+                      โรงหลอม Lv.{smithyLv} (+{rates.smithyBonusPct}%)
+                    </span>
                     <span aria-hidden="true">·</span>
                     <span>🧿 เสริม +{rates.tokenBonusPct}%</span>
                   </div>
@@ -906,22 +859,7 @@ export function BlacksmithWorkspace({
                   <div className="smithyTokenRow">
                     <div className="smithyTokenLabel">
                       <b>🧿 เหรียญเสริมดวง (+{ENHANCE_TOKEN_BONUS_PCT}%/เหรียญ)</b>
-                      <small>
-                        มี {enh.luckTokens.toLocaleString('en')} เหรียญ
-                        {onOpenSkinGacha && (
-                          <>
-                            {' · '}
-                            <button
-                              type="button"
-                              className="smithyInlineLink"
-                              disabled={isForging}
-                              onClick={onOpenSkinGacha}
-                            >
-                              หาจากสุ่มสกิน 🎲
-                            </button>
-                          </>
-                        )}
-                      </small>
+                      <small>มี {enh.luckTokens.toLocaleString('en')} เหรียญ</small>
                     </div>
 
                     <div className="smithyTokenStepper">
@@ -974,10 +912,58 @@ export function BlacksmithWorkspace({
               )}
             </div>
 
-            <div className="smithyRateTableBox">
-              <div className="smithyRateTableHead">
+            {/* Middle Bonus Strip matching Gacha Pity Section Divider */}
+            <div className="gachaPitySection">
+              <div className="gachaSectionHead">
+                <span>โบนัส{targetLabel}ทั้งสำนัก</span>
+                <small>ปัจจุบัน → ถัดไป</small>
+              </div>
+              {target === 'weapon' ? (
+                <div className="smithyStatRows">
+                  <div className="smithyStatRow">
+                    <span>⚔️ โจมตี + คงที่</span>
+                    <b>
+                      +{fmtPct(curW.atkPct)} (+{curW.atkFlat})
+                      {!isMax && (
+                        <em className="smithyStatNext">
+                          {' '}→ +{fmtPct(nextW.atkPct)} (+{nextW.atkFlat})
+                        </em>
+                      )}
+                    </b>
+                  </div>
+                  <div className="smithyStatRow">
+                    <span>💫 พลังปราณ</span>
+                    <b>
+                      +{fmtPct(curW.qiPct)}
+                      {!isMax && <em className="smithyStatNext"> → +{fmtPct(nextW.qiPct)}</em>}
+                    </b>
+                  </div>
+                </div>
+              ) : (
+                <div className="smithyStatRows">
+                  <div className="smithyStatRow">
+                    <span>❤️ ชีวิต &amp; 🛡️ ป้องกัน</span>
+                    <b>
+                      +{fmtPct(curA.hpPct)} (+{curA.hpFlat}/+{curA.defFlat})
+                      {!isMax && <em className="smithyStatNext"> → +{fmtPct(nextA.hpPct)}</em>}
+                    </b>
+                  </div>
+                  <div className="smithyStatRow">
+                    <span>⚡ ความว่องไว</span>
+                    <b>
+                      +{fmtPct(curA.spdPct)}
+                      {!isMax && <em className="smithyStatNext"> → +{fmtPct(nextA.spdPct)}</em>}
+                    </b>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Bottom Rate Summary matching Gacha Rate Summary */}
+            <div className="gachaRateSummary">
+              <div className="gachaSectionHead">
                 <span>เรตพื้นฐาน {curStars}★ (+1 ถึง +{ENHANCE_STEP_MAX})</span>
-                <span>อัปดาวทุก +{ENHANCE_STEP_MAX} (สูงสุด {ENHANCE_MAX_STARS}★)</span>
+                <small>อัปดาวทุก +{ENHANCE_STEP_MAX}</small>
               </div>
               <div className="smithyRateGrid">
                 {STEP_RATE_GROUPS.map((row) => {
@@ -1001,42 +987,78 @@ export function BlacksmithWorkspace({
         </div>
       </div>
 
-      <div className="cardFoot smithyFoot">
-        {isMax ? (
-          <button type="button" className="btn smithyForgeBtn" disabled>
-            ✨ ตีบวก{targetLabel}ถึงขีดสุด {ENHANCE_MAX_STARS}★ +{ENHANCE_STEP_MAX} แล้ว
-          </button>
-        ) : canAscend ? (
+      {/* Permanently Pinned 2-Column Action Dock matching all Roster tabs */}
+      <div className="cardFoot gachaPinnedFoot">
+        {onOpenSkinGacha ? (
           <button
             type="button"
-            className={`btn smithyForgeBtn isAscend${canAffordAscend ? '' : ' isLack'}${
-              isForging ? ' isForging' : ''
-            }`}
-            disabled={isForging || !canAffordAscend}
-            onClick={triggerAscend}
+            className="gachaPullBtn isSingle"
+            disabled={isForging}
+            onClick={onOpenSkinGacha}
           >
-            {isForging
-              ? `🌟 กำลังปลุกศิลาดารา ${nextStars}★...`
-              : canAffordAscend
-              ? `⭐ อัพเกรดเป็น ${nextStars} ดาว (เริ่ม +1 ใหม่) · 🌟 ${ascendCost.stones} + 🪙 ${ascendCost.coins.toLocaleString('en')}`
-              : starStones < ascendCost.stones
-              ? `🌟 ศิลาดาราไม่พอ (${starStones}/${ascendCost.stones}) · หาได้จากเลเวลสำนัก`
-              : `🪙 เหรียญสำนักไม่พอ (${coins.toLocaleString('en')}/${ascendCost.coins.toLocaleString('en')})`}
+            <span className="gachaPullTitle">🎲 หา 🧿 เพิ่ม</span>
+            <span className="gachaPullCost">ไปแท่นอัญเชิญสกิน</span>
           </button>
         ) : (
           <button
             type="button"
-            className={`btn smithyForgeBtn${canAffordEnhance ? '' : ' isLack'}${
-              isForging ? ' isForging' : ''
-            }`}
+            className="gachaPullBtn isSingle"
+            disabled={isForging}
+            onClick={() => setTarget((prev) => (prev === 'weapon' ? 'armor' : 'weapon'))}
+          >
+            <span className="gachaPullTitle">
+              {target === 'weapon' ? '🛡️ สลับไปชุดเกราะ' : '⚔️ สลับไปอาวุธ'}
+            </span>
+            <span className="gachaPullCost">เลือกตีบวกอีกประเภท</span>
+          </button>
+        )}
+
+        {isMax ? (
+          <button type="button" className="gachaPullBtn isMulti" disabled>
+            <span className="gachaPullTitle">
+              ✨ ตีบวก{targetLabel}ถึงขีดสุดแล้ว
+            </span>
+            <span className="gachaPullCost">
+              {ENHANCE_MAX_STARS}★ +{ENHANCE_STEP_MAX} สูงสุด
+            </span>
+          </button>
+        ) : canAscend ? (
+          <button
+            type="button"
+            className={`gachaPullBtn isMulti${canAffordAscend ? '' : ' isLow'}`}
+            disabled={isForging || !canAffordAscend}
+            onClick={triggerAscend}
+          >
+            <span className="gachaPullTitle">
+              {isForging
+                ? `🌟 กำลังปลุกศิลาดารา ${nextStars}★...`
+                : `⭐ อัพเกรดเป็น ${nextStars} ดาว`}
+            </span>
+            <span className="gachaPullCost">
+              {canAffordAscend
+                ? `🌟 ${ascendCost.stones} + 🪙 ${ascendCost.coins.toLocaleString('en')} · เริ่ม +1 ใหม่`
+                : starStones < ascendCost.stones
+                ? `🌟 ศิลาดาราไม่พอ (${starStones}/${ascendCost.stones})`
+                : `🪙 เหรียญไม่พอ (${coins.toLocaleString('en')}/${ascendCost.coins.toLocaleString('en')})`}
+            </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={`gachaPullBtn isMulti${canAffordEnhance ? '' : ' isLow'}`}
             disabled={isForging || !canAffordEnhance}
             onClick={triggerForge}
           >
-            {isForging
-              ? `⚒️ กำลังตีหลอม${targetLabel} +${nextLv}...`
-              : canAffordEnhance
-              ? `🔨 ตีบวก${targetLabel}เป็น +${nextLv} · 🪙 ${enhanceCostCoins.toLocaleString('en')}`
-              : `🪙 เหรียญสำนักไม่พอ (${coins.toLocaleString('en')}/${enhanceCostCoins.toLocaleString('en')})`}
+            <span className="gachaPullTitle">
+              {isForging
+                ? `⚒️ กำลังตีหลอม${targetLabel} +${nextLv}...`
+                : `🔨 ตีบวก${targetLabel}เป็น +${nextLv}`}
+            </span>
+            <span className="gachaPullCost">
+              {canAffordEnhance
+                ? `🪙 ${enhanceCostCoins.toLocaleString('en')} · โอกาส ${rates.totalRate}%`
+                : `🪙 เหรียญไม่พอ (${coins.toLocaleString('en')}/${enhanceCostCoins.toLocaleString('en')})`}
+            </span>
           </button>
         )}
       </div>

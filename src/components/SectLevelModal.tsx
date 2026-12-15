@@ -274,7 +274,7 @@ function SectPolicyContent({
           {
             idx: 1,
             title: 'ทะลวงขั้นอัตโนมัติ',
-            desc: 'ทะลวงทันทีเมื่อศิษย์ EXP เต็ม',
+            desc: 'ทะลวงเองทันทีเมื่อเหรียญพอ หรือสะสมปราณทะลวงขั้นเอง',
           },
         ].map((a) => (
           <div key={a.idx} className="au">

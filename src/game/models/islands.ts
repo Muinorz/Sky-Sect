@@ -15,6 +15,12 @@ import {
   pbrMat,
   registerProceduralTexture,
 } from '../materials';
+import {
+  addAncientPillar,
+  addAncientRoof,
+  addLowPolyMossCluster,
+  addLowPolyRubbleCluster,
+} from './buildings';
 import type { TileCoord } from '../../types/game';
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -283,10 +289,25 @@ export function buildTileMesh(
         st.castShadow = false;
       }
     }
-  } else if (roll < 0.42) {
+    // Occasional tiny fallen roof-tile chip at road edge
+    if (roll < 0.16) {
+      const chip = mkMesh(
+        gBox(0.046, 0.008, 0.036),
+        pick([0x3b5978, 0x8a3e2d, 0x2f7d5c]),
+        mi === 0 ? rnd(-0.26, 0.26) : rnd(-0.18, 0.18),
+        0.006,
+        mj === 0 ? rnd(-0.26, 0.26) : rnd(-0.18, 0.18),
+        props,
+        0,
+        { roughness: 0.78, tex: 'roof', ...GROUND_STEP_MAT }
+      );
+      chip.rotation.y = rnd(0, 3.14);
+      chip.castShadow = false;
+    }
+  } else if (roll < 0.5) {
     const px = rnd(-0.32, 0.32);
     const pz = rnd(-0.32, 0.32);
-    if (roll < 0.16) {
+    if (roll < 0.15) {
       const stem = mkMesh(gCyl(0.008, 0.01, rnd(0.032, 0.05), 4), 0x3f9648, px, 0.018, pz, props, 0, {
         tex: 'none',
       });
@@ -304,7 +325,7 @@ export function buildTileMesh(
       );
       pet.scale.set(rnd(0.9, 1.2), 0.55, rnd(0.9, 1.2));
       pet.castShadow = false;
-    } else if (roll < 0.3) {
+    } else if (roll < 0.28) {
       const r = rnd(0.055, 0.105);
       const moss = mkMesh(
         gIco(r, 0),
@@ -319,7 +340,7 @@ export function buildTileMesh(
       moss.scale.set(rnd(1.0, 1.4), 0.3, rnd(0.9, 1.3));
       moss.rotation.y = rnd(0, Math.PI);
       moss.castShadow = false;
-    } else {
+    } else if (roll < 0.38) {
       const r = rnd(0.036, 0.068);
       const peb = mkMesh(gDodeca(r, 0), pick([0x8e877a, 0x7c766a]), px, r * 0.22, pz, props, 0, {
         roughness: 0.92,
@@ -329,6 +350,23 @@ export function buildTileMesh(
       peb.scale.set(rnd(0.9, 1.3), 0.32, rnd(0.8, 1.15));
       peb.rotation.set(rnd(-0.12, 0.12), rnd(0, 3), rnd(-0.12, 0.12));
       peb.castShadow = false;
+    } else {
+      // A couple of small fallen roof-tile shards resting lightly on the meadow grass
+      const shardCols = [0x3b5978, 0x9c4835, 0x2f7d5c, 0x4c5864];
+      for (let sIdx = 0; sIdx < 2; sIdx++) {
+        const sh = mkMesh(
+          gBox(rnd(0.038, 0.058), 0.008, rnd(0.028, 0.044)),
+          pick(shardCols),
+          px + (sIdx === 0 ? 0 : rnd(-0.08, 0.08)),
+          0.004,
+          pz + (sIdx === 0 ? 0 : rnd(-0.08, 0.08)),
+          props,
+          0,
+          { roughness: 0.76, tex: 'roof', ...GROUND_STEP_MAT }
+        );
+        sh.rotation.set(rnd(-0.08, 0.08), rnd(0, 3.14), rnd(-0.08, 0.08));
+        sh.castShadow = false;
+      }
     }
   }
 
@@ -1200,6 +1238,23 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   plazaTerrace.receiveShadow = true;
   plazaTerrace.castShadow = false;
 
+  // A few small fallen ceramic tile chips resting lightly along the outer Fountain Plaza edge
+  for (const [ang, dist, col] of [
+    [0.65, 1.18, 0x3b5978],
+    [2.15, 1.22, 0x8a3e2d],
+    [-1.12, 1.2, 0x2f7d5c],
+  ] as const) {
+    const tx = FX + Math.cos(ang) * dist;
+    const tz = FZ + Math.sin(ang) * dist;
+    const chip = mkMesh(gBox(0.052, 0.008, 0.038), col, tx, 0.02, tz, group, 0, {
+      roughness: 0.78,
+      tex: 'roof',
+      ...GROUND_STEP_MAT,
+    });
+    chip.rotation.y = ang + 0.5;
+    chip.castShadow = false;
+  }
+
   // Embedded multi-ritual Dao & spirit rune arcs seated above plazaTerrace top (y=0.016), open along -X river channel
   const outerRune = mkMesh(gTorus(1.14, 0.011, 4, 28, Math.PI * 1.72), 0xb8964c, FX, 0.016 + FLOOR_ZFIGHT_CLEARANCE * 0.5, FZ, group, 0x3b2c0c, {
     roughness: 0.35,
@@ -1984,6 +2039,20 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
     arenaRing.rotation.x = Math.PI / 2;
     arenaRing.castShadow = false;
     arenaRing.receiveShadow = true;
+
+    for (const [tx, tz, rot, col] of [
+      [-3.1, -2.4, 0.45, 0x3b5978],
+      [3.3, 2.2, -0.65, 0x4c5864],
+      [-2.8, 3.1, 0.92, 0x8a3e2d],
+    ] as const) {
+      const sh = mkMesh(gBox(0.085, 0.012, 0.062), col, tx, cy + 0.012, tz, plateau, 0, {
+        roughness: 0.8,
+        tex: 'roof',
+        ...GROUND_STEP_MAT,
+      });
+      sh.rotation.y = rot;
+      sh.castShadow = false;
+    }
 
     // Zone-themed shrines & clean obelisks around the outer rim (r ~ 4.45, clear of battle arena center)
     const themeIdx = zi % 4;
@@ -2789,7 +2858,25 @@ export function buildTrainingYardPlatform(scene: THREE.Scene): TrainingYardHandl
   mkMesh(gBox(2.96, 0.075, 0.14), 0x454d58, -2.56, 0.052, -2.48, yardGroup, 0, obsidianOpts).receiveShadow = true;
   mkMesh(gBox(2.96, 0.075, 0.14), 0x454d58, 2.56, 0.052, -2.48, yardGroup, 0, obsidianOpts).receiveShadow = true;
 
-  // 4 Corner Floating Giant Immortal Spirit Swords ("กระบี่ยักษ์ลอยฟ้า") above carved corner rune plinths
+  // A few small fallen roof-tile shards resting lightly near the Training Yard pavilions
+  for (const [sx, sz, rot, col] of [
+    [-3.48, 0.24, 0.52, 0x334d68],
+    [3.46, -0.28, -0.68, 0x334d68],
+    [-1.42, -2.02, 0.35, 0x2f4860],
+    [1.54, -2.04, -0.44, 0x2f4860],
+    [0.24, 2.08, 0.72, 0x2f4860],
+    [-0.36, 2.04, -0.28, 0x4c5864],
+  ] as const) {
+    const sh = mkMesh(gBox(0.054, 0.008, 0.04), col, sx, 0.032, sz, yardGroup, 0, {
+      roughness: 0.78,
+      tex: 'roof',
+      ...GROUND_STEP_MAT,
+    });
+    sh.rotation.y = rot;
+    sh.castShadow = false;
+  }
+
+  // 4 Corner Floating Giant Immortal Spirit Swords ("กระบี่ยักษ์ลอยฟ้า") above cracked rune plinths
   const swordCorners: [number, number, number][] = [
     [-3.68, -2.14, 0],
     [3.68, -2.14, 1.55],
@@ -2798,7 +2885,12 @@ export function buildTrainingYardPlatform(scene: THREE.Scene): TrainingYardHandl
   ];
   const floatingSwords: { grp: THREE.Group; halo: THREE.Mesh; baseY: number; phase: number }[] = [];
   for (const [sx, sz, phase] of swordCorners) {
-    mkMesh(gCyl(0.28, 0.34, 0.044, 8), 0x3b434e, sx, 0.04, sz, yardGroup, 0, obsidianOpts).receiveShadow = true;
+    const plinth = mkMesh(gCyl(0.28, 0.34, 0.044, 8), 0x3b434e, sx, 0.04, sz, yardGroup, 0, obsidianOpts);
+    plinth.receiveShadow = true;
+    plinth.rotation.z = (sx > 0 ? -1 : 1) * 0.025;
+    addLowPolyMossCluster(undefined, yardGroup, sx * 0.96, 0.03, sz * 0.94, 0.85);
+    addLowPolyRubbleCluster(undefined, yardGroup, sx * 0.92, 0.028, sz * 0.98, 0.08, 3);
+
     const runePad = mkMesh(gTorus(0.22, 0.012, 4, 16), 0x5ff6df, sx, 0.066, sz, yardGroup, 0x168872, {
       roughness: 0.25,
       emissiveIntensity: 0.85,
@@ -2862,14 +2954,89 @@ export function buildTrainingYardPlatform(scene: THREE.Scene): TrainingYardHandl
     floatingSwords.push({ grp: swGrp, halo, baseY, phase });
   }
 
-  // Sleek weapon racks neatly tucked against far East/West midpoints
+  // East & West Dilapidated Weapon-Rack Pavilions ("ศาลาเก็บศาสตราวุธโบราณผุพัง") with broken/holed roofs
   for (const sx of [-1, 1] as const) {
-    const rx = sx * 3.84;
-    mkMesh(gBox(0.12, 0.04, 0.72), 0x5c391e, rx, 0.045, 0, yardGroup, 0, woodOpts);
-    for (const sz of [-0.28, 0.28]) {
-      mkMesh(gBox(0.04, 0.38, 0.04), 0x5c391e, rx, 0.24, sz, yardGroup, 0, woodOpts);
+    const rx = sx * 3.86;
+    const baseSlab = mkMesh(gBox(0.42, 0.042, 1.02), 0x5c5548, rx, 0.044, 0, yardGroup, 0, stoneOpts);
+    baseSlab.receiveShadow = true;
+    for (const px of [-1, 1] as const) {
+      for (const pz of [-1, 1] as const) {
+        addAncientPillar(undefined, yardGroup, rx + px * 0.14, 0.04, pz * 0.42, 0.54, 0.022, 0x54331a, 0.86);
+      }
     }
-    mkMesh(gBox(0.045, 0.036, 0.68), 0x784e2d, rx, 0.4, 0, yardGroup, 0, woodOpts);
+    // Battered weapon rack + leaning practice spears & iron blades inside
+    mkMesh(gBox(0.12, 0.038, 0.72), 0x4d3018, rx, 0.078, 0, yardGroup, 0, woodOpts);
+    for (const sz of [-0.28, 0.28]) {
+      const post = mkMesh(gBox(0.038, 0.36, 0.038), 0x54331a, rx, 0.26, sz, yardGroup, 0, woodOpts);
+      post.rotation.z = sz > 0 ? 0.05 : -0.04;
+    }
+    const cross = mkMesh(gBox(0.044, 0.034, 0.68), 0x6b4426, rx, 0.41, 0, yardGroup, 0, woodOpts);
+    cross.rotation.x = sx * 0.04;
+    for (let wi = -1; wi <= 1; wi++) {
+      const wp = mkMesh(gCyl(0.011, 0.014, 0.48, 5), wi === 0 ? 0x8ea0b2 : 0x6e4728, rx - sx * 0.02, 0.32, wi * 0.18, yardGroup, 0, woodOpts);
+      wp.rotation.z = sx * 0.18;
+      wp.rotation.x = wi * 0.08;
+    }
+    // Fractured, holed, leaking Xianxia tile roof overhead + damp water puddle stain beneath
+    addAncientRoof(undefined, yardGroup, 0.42, 1.04, 0.2, 0.57, 0x334d68, 0x472a14, false, rx, 0, 0.9);
+    const leakPad = mkMesh(gBox(0.24, 0.005, 0.36), 0x262d2a, rx - sx * 0.12, 0.032, 0.12, yardGroup, 0, {
+      roughness: 0.95,
+      tex: 'none',
+      ...SURFACE_OVERLAY_MAT,
+    });
+    leakPad.rotation.y = sx * 0.22;
+    addLowPolyMossCluster(undefined, yardGroup, rx - sx * 0.18, 0.03, -0.46, 0.85);
+    addLowPolyRubbleCluster(undefined, yardGroup, rx - sx * 0.2, 0.03, 0.48, 0.06, 3);
+  }
+
+  // Twin North Flanking Ruined Martial Gate Towers ("ซุ้มประตูค่ายกลเก่าผุพัง") flanking the Cloud-Step seal
+  for (const sx of [-1, 1] as const) {
+    const gx = sx * 1.48;
+    const gz = -2.38;
+    mkMesh(gBox(0.46, 0.045, 0.42), 0x524b40, gx, 0.044, gz, yardGroup, 0, stoneOpts).receiveShadow = true;
+    for (const px of [-1, 1] as const) {
+      for (const pz of [-1, 1] as const) {
+        addAncientPillar(undefined, yardGroup, gx + px * 0.15, 0.04, gz + pz * 0.13, 0.56, 0.022, 0x4f3018, 0.88);
+      }
+    }
+    // Ancient stone brazier pedestal between pillars
+    mkMesh(gCyl(0.075, 0.095, 0.16, 6), 0x6f685a, gx, 0.14, gz, yardGroup, 0, stoneOpts);
+    mkMesh(gOcta(0.04, 0), 0x58ecd6, gx, 0.25, gz, yardGroup, 0x189c88, { roughness: 0.2, emissiveIntensity: 0.85, tex: 'none' });
+    addAncientRoof(undefined, yardGroup, 0.46, 0.42, 0.18, 0.59, 0x2f4860, 0x472a14, true, gx, gz, 0.88);
+    addLowPolyMossCluster(undefined, yardGroup, gx - sx * 0.16, 0.03, gz + 0.2, 0.78);
+    addLowPolyRubbleCluster(undefined, yardGroup, gx + sx * 0.18, 0.03, gz + 0.18, 0.06, 2);
+  }
+
+  // South Rim Compact Ancient Ruined Martial Pavilion ("ศาลาศิลายุทธโบราณผุพัง") along outer South curb
+  {
+    const sz = 2.44;
+    mkMesh(gBox(1.26, 0.044, 0.42), 0x554e42, 0, 0.044, sz, yardGroup, 0, stoneOpts).receiveShadow = true;
+    for (const px of [-1, 1] as const) {
+      for (const pz of [-1, 1] as const) {
+        addAncientPillar(undefined, yardGroup, px * 0.55, 0.04, sz + pz * 0.14, 0.46, 0.022, 0x4f3018, 0.9);
+      }
+    }
+    // Cracked martial stele & battered bronze war drum inside
+    const stele = mkMesh(gBox(0.22, 0.3, 0.065), 0x7e7667, 0.24, 0.2, sz, yardGroup, 0, stoneOpts);
+    stele.rotation.z = -0.05;
+    mkMesh(gBox(0.022, 0.18, 0.072), 0x4de6cf, 0.24, 0.21, sz, yardGroup, 0x168c7a, {
+      roughness: 0.25,
+      emissiveIntensity: 0.7,
+      tex: 'none',
+    });
+    const drumStand = mkMesh(gBox(0.18, 0.08, 0.14), 0x4b2d16, -0.26, 0.1, sz, yardGroup, 0, woodOpts);
+    drumStand.rotation.y = 0.22;
+    const drum = mkMesh(gCyl(0.085, 0.085, 0.14, 8), 0x8f3a26, -0.26, 0.19, sz, yardGroup, 0, { roughness: 0.78, tex: 'wood' });
+    drum.rotation.z = Math.PI * 0.5;
+    drum.rotation.y = 0.22;
+    addAncientRoof(undefined, yardGroup, 1.24, 0.42, 0.18, 0.49, 0x2f4860, 0x472a14, true, 0, sz, 0.92);
+    mkMesh(gBox(0.32, 0.005, 0.18), 0x242a27, -0.14, 0.031, sz - 0.24, yardGroup, 0, {
+      roughness: 0.95,
+      tex: 'none',
+      ...SURFACE_OVERLAY_MAT,
+    }).castShadow = false;
+    addLowPolyMossCluster(undefined, yardGroup, 0.48, 0.03, sz - 0.18, 0.8);
+    addLowPolyRubbleCluster(undefined, yardGroup, -0.52, 0.03, sz - 0.2, 0.06, 3);
   }
 
   // Sculpted floating basalt rock keel & spinning formation halo beneath the arena

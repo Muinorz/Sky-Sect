@@ -166,8 +166,11 @@ export function RosterModal({
       const isMaxTier = d.t >= 4;
       const lvReady = !isMaxTier && d.lv >= needLv;
       const canPill = lvReady && engine.gems >= engine.sect.pc(d);
+      const selfBreakNeed = lvReady ? engine.sect.getSelfBreakthroughNeed(d) : 0;
+      const selfBreakPct =
+        lvReady && selfBreakNeed > 0 ? Math.min(100, ((d.ex || 0) / selfBreakNeed) * 100) : 0;
       const xpMax = Math.max(1, getDiscipleExpNeed(d.lv));
-      const xpPct = isMaxTier ? 100 : d.lv >= needLv ? 100 : Math.min(100, (d.ex / xpMax) * 100);
+      const xpPct = isMaxTier ? 100 : lvReady ? selfBreakPct : Math.min(100, (d.ex / xpMax) * 100);
       const quest = ensureDiscipleQuest(d, Math.max(1, engine.sect.st.un || 1));
       const stLabel = d.ko
         ? '🤕 คลาน'
@@ -202,6 +205,8 @@ export function RosterModal({
         xpPct,
         needLv,
         lvReady,
+        selfBreakNeed,
+        selfBreakPct,
         quest,
         isMaxTier,
         canPill,
@@ -424,7 +429,9 @@ export function RosterModal({
                               isMaxTier
                                 ? 'ระดับสูงสุดแล้ว'
                                 : activeRow.lvReady
-                                ? `ถึงเพดานขั้น Lv.${activeRow.needLv} ต้องทะลวงขั้นก่อนจึงจะเลื่อนเลเวลต่อได้`
+                                ? engine.sect.st.au[1]
+                                  ? `ถึงเพดานขั้น Lv.${activeRow.needLv} · กำลังบ่มเพาะปราณทะลวงขั้นเองอัตโนมัติ (${Math.round(activeRow.selfBreakPct)}%)`
+                                  : `ถึงเพดานขั้น Lv.${activeRow.needLv} ต้องทะลวงขั้นก่อนจึงจะเลื่อนเลเวลต่อได้`
                                 : `ภารกิจเลื่อนขั้น: ${activeRow.quest.title} (${activeRow.quest.cur}/${activeRow.quest.target})`
                             }
                           >
@@ -433,7 +440,9 @@ export function RosterModal({
                               {isMaxTier
                                 ? 'MAX'
                                 : activeRow.lvReady
-                                ? `ตัน Lv.${activeRow.needLv} · รอทะลวง`
+                                ? engine.sect.st.au[1]
+                                  ? `ทะลวงขั้นเอง ${Math.round(activeRow.selfBreakPct)}%`
+                                  : `ตัน Lv.${activeRow.needLv} · รอทะลวง`
                                 : xpPct >= 99.9 && activeRow.quest.cur < activeRow.quest.target
                                 ? `เต็ม · รอ ${activeRow.quest.icon}${activeRow.quest.cur}/${activeRow.quest.target}`
                                 : `${Math.round(xpPct)}%`}
@@ -845,10 +854,15 @@ export function RosterModal({
                               {activeRow.lvReady ? (
                                 <>
                                   <span>
-                                    💊 <b>ถึงเพดานขั้น {TN[d.t]} (Lv.{activeRow.needLv})</b> · ต้องทะลวงขั้นเพื่อเลื่อนเลเวลต่อ
+                                    💊 <b>ถึงเพดานขั้น {TN[d.t]} (Lv.{activeRow.needLv})</b> ·{' '}
+                                    {engine.sect.st.au[1]
+                                      ? `กำลังบ่มเพาะปราณทะลวงเอง ${Math.round(activeRow.selfBreakPct)}%`
+                                      : 'รอทะลวงขั้นเพื่อเลื่อนเลเวลต่อ'}
                                   </span>
                                   <small>
-                                    ใช้ {engine.sect.pc(d).toLocaleString('en')} 🪙 (กดปุ่มทะลวงขั้นด้านล่าง)
+                                    {engine.sect.st.au[1]
+                                      ? `จะทะลวงอัตโนมัติเมื่อสะสมปราณครบ (${Math.floor(d.ex || 0).toLocaleString('en')}/${activeRow.selfBreakNeed.toLocaleString('en')}) หรือกดลัดด้วย ${engine.sect.pc(d).toLocaleString('en')} 🪙`
+                                      : `ใช้ ${engine.sect.pc(d).toLocaleString('en')} 🪙 (กดปุ่มทะลวงขั้นด้านล่าง)`}
                                   </small>
                                 </>
                               ) : (

@@ -10,6 +10,16 @@ export interface TileCoord {
   root?: THREE.Group;
 }
 
+export interface BedSlotMeta {
+  lx: number;
+  lz: number;
+  pillowLz: number;
+  topY: number;
+  entryLx: number;
+  entryLz: number;
+  bedYawLocal: number;
+}
+
 export interface BuildingEntry {
   i: number;
   j: number;
@@ -588,6 +598,7 @@ export interface VillagerEntity {
   vz?: number;
   _arrived?: boolean;
   hSc?: THREE.Group | null;
+  bedExit?: { x: number; z: number; b: BuildingEntry; t: number } | null;
   _personalBuild?: 'walk' | 'work' | null;
   _personalGather?: 'wood' | 'stone' | null;
   _personalGatherBack?: 'x' | 'p' | null;

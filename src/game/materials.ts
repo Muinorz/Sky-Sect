@@ -729,6 +729,188 @@ export function gAncientRoof(w: number, d: number, h: number): THREE.BufferGeome
 }
 
 /**
+ * Low-poly ancient hipped/pyramidal roof with real 3D fractured holes, notched eave edges,
+ * and warped/sunken roof tiles around leaks.
+ */
+export function gBrokenAncientRoof(w: number, d: number, h: number, variant = 0): THREE.BufferGeometry {
+  const vId = ((variant % 4) + 4) % 4;
+  const key = `BARLP|${w.toFixed(3)}|${d.toFixed(3)}|${h.toFixed(3)}|${vId}`;
+  const hit = geoCache.get(key);
+  if (hit) return hit;
+
+  const hw = w * 0.5;
+  const hd = d * 0.5;
+  const lip = 0.018;
+  const ridgeHalf = Math.max(0, (w - d) * 0.42);
+  const pointApex = ridgeHalf <= 0.008;
+  const rHalf = pointApex ? 0 : ridgeHalf;
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const pushTri = (
+    p0: [number, number, number],
+    p1: [number, number, number],
+    p2: [number, number, number],
+    uv0: [number, number],
+    uv1: [number, number],
+    uv2: [number, number]
+  ) => {
+    const base = positions.length / 3;
+    positions.push(...p0, ...p1, ...p2);
+    uvs.push(...uv0, ...uv1, ...uv2);
+    indices.push(base, base + 1, base + 2);
+  };
+
+  const addQuad = (
+    p0: [number, number, number],
+    p1: [number, number, number],
+    p2: [number, number, number],
+    p3: [number, number, number],
+    uv0: [number, number],
+    uv1: [number, number],
+    uv2: [number, number],
+    uv3: [number, number]
+  ) => {
+    const base = positions.length / 3;
+    positions.push(...p0, ...p1, ...p2, ...p3);
+    uvs.push(...uv0, ...uv1, ...uv2, ...uv3);
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+
+  // Subtle hole layouts (only 2 small single-cell holes per roof so the silhouette stays proud)
+  const holeSets: Set<string>[] = [
+    new Set(['0:2:1', '2:1:1']),
+    new Set(['0:1:1', '1:3:1']),
+    new Set(['0:3:1', '3:2:1']),
+    new Set(['0:1:1', '2:2:1']),
+  ];
+  const holes = holeSets[vId];
+
+  const sagCornerX = vId === 0 || vId === 3 ? 1 : -1;
+  const sagCornerZ = vId === 0 || vId === 1 ? 1 : -1;
+  const warpVertex = (
+    x: number,
+    y: number,
+    z: number,
+    vFrac: number
+  ): [number, number, number] => {
+    let wx = x;
+    let wy = y;
+    let wz = z;
+    if (
+      vFrac < 0.05 &&
+      Math.sign(x || 1) === sagCornerX &&
+      Math.sign(z || 1) === sagCornerZ &&
+      Math.abs(x) > hw * 0.72
+    ) {
+      wy -= Math.min(0.01, h * 0.06);
+    } else if (vFrac > 0.25 && vFrac < 0.85) {
+      const n = Math.sin(x * 13.7 + z * 9.3 + vId * 2.1);
+      if (n > 0.35) {
+        wy -= Math.min(0.008, h * 0.05) * (n - 0.35);
+      }
+    }
+    return [wx, wy, wz];
+  };
+
+  const lerp3 = (
+    a: [number, number, number],
+    b: [number, number, number],
+    t: number
+  ): [number, number, number] => [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+    a[2] + (b[2] - a[2]) * t,
+  ];
+
+  const fl: [number, number, number] = [-hw, 0, hd];
+  const fr: [number, number, number] = [hw, 0, hd];
+  const br: [number, number, number] = [hw, 0, -hd];
+  const bl: [number, number, number] = [-hw, 0, -hd];
+  const rl: [number, number, number] = [-rHalf, h, 0];
+  const rr: [number, number, number] = [rHalf, h, 0];
+
+  const faces: {
+    idx: number;
+    nu: number;
+    nv: number;
+    b0: [number, number, number];
+    b1: [number, number, number];
+    t0: [number, number, number];
+    t1: [number, number, number];
+    isTriTop: boolean;
+    uScale: number;
+    vScale: number;
+  }[] = [
+    { idx: 0, nu: 5, nv: 3, b0: fl, b1: fr, t0: rl, t1: rr, isTriTop: pointApex, uScale: 2.0, vScale: 1.6 },
+    { idx: 1, nu: 5, nv: 3, b0: br, b1: bl, t0: rr, t1: rl, isTriTop: pointApex, uScale: 2.0, vScale: 1.6 },
+    { idx: 2, nu: 4, nv: 3, b0: fr, b1: br, t0: rr, t1: rr, isTriTop: true, uScale: 1.4, vScale: 1.4 },
+    { idx: 3, nu: 4, nv: 3, b0: bl, b1: fl, t0: rl, t1: rl, isTriTop: true, uScale: 1.4, vScale: 1.4 },
+  ];
+
+  for (const f of faces) {
+    const grid: [number, number, number][][] = [];
+    for (let iv = 0; iv <= f.nv; iv++) {
+      const vFrac = iv / f.nv;
+      const row: [number, number, number][] = [];
+      for (let iu = 0; iu <= f.nu; iu++) {
+        const uFrac = iu / f.nu;
+        const botPt = lerp3(f.b0, f.b1, uFrac);
+        const topPt = lerp3(f.t0, f.t1, uFrac);
+        const p = lerp3(botPt, topPt, vFrac);
+        row.push(warpVertex(p[0], p[1], p[2], vFrac));
+      }
+      grid.push(row);
+    }
+
+    for (let iv = 0; iv < f.nv; iv++) {
+      const v0 = (iv / f.nv) * f.vScale;
+      const v1 = ((iv + 1) / f.nv) * f.vScale;
+      for (let iu = 0; iu < f.nu; iu++) {
+        if (holes.has(`${f.idx}:${iu}:${iv}`)) continue;
+        const u0 = (iu / f.nu) * f.uScale;
+        const u1 = ((iu + 1) / f.nu) * f.uScale;
+        const p00 = grid[iv][iu];
+        const p10 = grid[iv][iu + 1];
+        const p11 = grid[iv + 1][iu + 1];
+        const p01 = grid[iv + 1][iu];
+        if (f.isTriTop && iv === f.nv - 1) {
+          pushTri(p00, p10, p01, [u0, v0], [u1, v0], [(u0 + u1) * 0.5, v1]);
+        } else {
+          addQuad(p00, p10, p11, p01, [u0, v0], [u1, v0], [u1, v1], [u0, v1]);
+        }
+      }
+    }
+
+    // Eave fascia rim along intact bottom cells (broken eave cells leave a real jagged bite)
+    for (let iu = 0; iu < f.nu; iu++) {
+      if (holes.has(`${f.idx}:${iu}:0`)) continue;
+      const p0 = grid[0][iu];
+      const p1 = grid[0][iu + 1];
+      addQuad(
+        p0,
+        [p0[0], p0[1] - lip, p0[2]],
+        [p1[0], p1[1] - lip, p1[2]],
+        p1,
+        [0, 0],
+        [0, 0.2],
+        [0.5, 0.2],
+        [0.5, 0]
+      );
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return regGeo(key, geo);
+}
+
+/**
  * Faceted hexagonal Bronze Alchemy Cauldron via LatheGeometry.
  */
 export function gCauldron(scale = 1): THREE.LatheGeometry {

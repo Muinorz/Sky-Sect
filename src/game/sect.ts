@@ -1534,6 +1534,8 @@ export class SectSystem {
 
   private beginActiveCeremony(v: VillagerEntity): void {
     this.world.abortDiscipleWork(v);
+    this.world.removePersonalScaffold(v);
+    this.world.clearPersonalCarry(v);
     v.tr = null;
     v.task = null;
     v.job = null;
@@ -2251,6 +2253,36 @@ export class SectSystem {
       }
     }
 
+    const qSpots = this.getHallFrontSpots();
+    for (let qi = 0; qi < this.ceremonyQueue.length; qi++) {
+      const qv = this.ceremonyQueue[qi];
+      if (!qv || qv.wk || !qv.sx?.ceremony || qv === this.ceremonyActiveV) continue;
+      if (!qv.carry && (qv.job || qv.task || qv.fe)) {
+        this.world.abortDiscipleWork(qv);
+      }
+      qv.tr = null;
+      qv.pk = null;
+      if (qv.br) this.world.brEnd(qv);
+      qv.brT = qv.pkT = 3;
+      if (!qv.carry && !qv.job) {
+        const qSpot = this.getCeremonyQueueSpot(qi);
+        qv.zt = { x: qSpot.x, z: qSpot.z };
+        const qDist = Math.hypot(qSpot.x - qv.m.position.x, qSpot.z - qv.m.position.z);
+        if (qDist <= 0.24) {
+          qv.vx = 0;
+          qv.vz = 0;
+          qv.wb = 0;
+          qv._mv = false;
+          qv.ceremonyStill = true;
+          turn(qv.m, Math.atan2(qSpots.center.x - qv.m.position.x, qSpots.center.z - qv.m.position.z), dt * 6);
+          qv.zp = { a0: -0.1, a1: -0.1, az0: 0.03, az1: -0.03, ln: 0.01, tw: 0 };
+        } else {
+          qv.ceremonyStill = false;
+          qv.zp = null;
+        }
+      }
+    }
+
     const v = this.ceremonyActiveV;
     const d = v?.sx;
     const c = d?.ceremony;
@@ -2507,7 +2539,7 @@ export class SectSystem {
 
   public autoAwakenDiscipleLineage(v: VillagerEntity): boolean {
     const d = v.sx;
-    if (!d || d.lv < 5 || d.ln >= 0 || d.ceremony) return false;
+    if (!d || d.lv < 5 || d.ln >= 0 || d.ceremony || this.isDiscipleOnboarding(d)) return false;
     const awakened = this.world.vs.filter((u) => !u.wk && u.sx && (u.sx.ln >= 0 || u.sx.ceremony));
     const stewards = awakened.filter((u) => u.sx!.ln === 5 || u.sx!.ceremony?.targetLn === 5).length;
     const combatClasses = [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11];
@@ -2554,7 +2586,7 @@ export class SectSystem {
     if (wasIdleCeremony) {
       this.cb.toast(`☯️ ${dispName} ถึง Lv.5! กำลังเดินไปลานน้ำพุปราณวิญญาณให้อาจารย์ทำพิธีเลือกสาย (1 นาที)`);
     } else {
-      this.cb.pop(v.m.position.x, v.m.position.z, '⏳ เข้าคิวพิธีเลือกสาย (ทำงานต่อระหว่างรอ)');
+      this.cb.pop(v.m.position.x, v.m.position.z, '🙏 รออาจารย์ทำพิธีเลือกสายที่ลานน้ำพุ');
     }
     this.cb.tk(`☯️ ${dispName} เข้าคิวพิธีเลือกสายพลังที่ลานน้ำพุปราณวิญญาณ (1 นาที)`, -1);
     this.cb.sfx('ui');
@@ -3152,7 +3184,14 @@ export class SectSystem {
             : `เป้าหมาย: เดินไปอัปเรือน Lv.${hu.targetLv}`;
       }
     } else if (d.st === 'heal') {
-      activity = v._mv ? 'เป้าหมาย: เดินไปเรือนหมอ' : 'กำลังพักรักษาตัว';
+      activity =
+        v.br?.k === 'sleep'
+          ? v.br.t > 0
+            ? '🛌 นอนพักฟื้นบาดแผล'
+            : 'เป้าหมาย: เดินไปนอนพักฟื้นบนเตียง'
+          : v._mv
+          ? 'เป้าหมาย: เดินไปเรือนหมอ'
+          : 'กำลังพักรักษาตัว';
     } else if (v.job) {
       const jobAct = v.job.t === -10 ? 'ขยายเกาะ' : v.job.upgrade ? 'อัปเกรด' : 'ก่อสร้าง';
       const jobTarget = v.job.t === -10 ? ` ${v.job.title || 'เกาะลอยฟ้า'}` : v.job.title ? ` ${v.job.title}` : 'อาคาร';
@@ -3274,7 +3313,9 @@ export class SectSystem {
       const ownH = this.getDiscipleHouse(d);
       const atOwnHouse =
         ownH && v.br.hubX != null && v.br.hubZ != null && Math.hypot(v.br.hubX - ownH.x, v.br.hubZ - ownH.z) < 0.25;
-      if (v._mv && !v.br.t) {
+      if (v.br.k === 'sleep') {
+        activity = v.br.t > 0 ? '🛌 กำลังนอนหลับพักผ่อนบนเตียง' : 'เป้าหมาย: เดินไปนอนพักที่เรือน';
+      } else if (v._mv && !v.br.t) {
         activity = atOwnHouse
           ? 'เป้าหมาย: กลับไปพักที่เรือนส่วนตัว'
           : d.rt?.ph === 2
@@ -3292,6 +3333,7 @@ export class SectSystem {
           dance: 'กำลังรำกระบวนท่า',
           look: 'กำลังศึกษาคัมภีร์',
           teachat: 'กำลังจิบชาสนทนา',
+          sleep: '🛌 กำลังนอนหลับพักผ่อน',
         };
         activity = brMap[v.br.k] || 'กำลังฝึกจิต';
       }
@@ -3493,7 +3535,7 @@ export class SectSystem {
       progress = {
         pct: Math.round(Math.max(0, Math.min(1, v.br.t / v.br.d)) * 100),
         remSec: Math.max(0, (v.br.d - v.br.t) / 0.36),
-        label: v.br.k === 'teachat' ? 'จิบชา' : 'พักฝึกจิต',
+        label: v.br.k === 'sleep' ? '🛌 นอนพักผ่อน' : v.br.k === 'teachat' ? 'จิบชา' : 'พักฝึกจิต',
         color: '#c4b8e8',
       };
     }
@@ -5735,6 +5777,11 @@ export class SectSystem {
     v.au_ = null;
   }
 
+  public getSelfBreakthroughNeed(d: DiscipleData): number {
+    if (d.t >= 4) return 0;
+    return Math.max(20, Math.round(getDiscipleExpNeed(d.lv) * 1.5));
+  }
+
   public pill(v: VillagerEntity): void {
     const d = v.sx;
     if (!d || d.t >= 4) return;
@@ -5742,6 +5789,7 @@ export class SectSystem {
     if (this.cb.getGems() < c || d.lv < (CP[d.t] ?? 1e9)) return;
     this.cb.addGems(-c);
     d.t++;
+    d.ex = Math.min(d.ex || 0, Math.round(getDiscipleExpNeed(d.lv) * 0.5));
     d.s = d.s.map((val) => Math.round(val * 1.08 * 10) / 10);
     d.hp = this.maxHpOf(d);
     this.orb(v);
@@ -5752,9 +5800,42 @@ export class SectSystem {
     this.cb.sfx('lvl', p.x, p.z);
     this.cb.pop(p.x, p.z, `💊 ${TN[d.t] || 'ทะลวงขั้น!'}`);
     this.recordSectProgress('pill', 1);
-    if (d.lv >= 5 && d.ln < 0) {
+    if (d.lv >= 5 && d.ln < 0 && !this.isDiscipleOnboarding(d)) {
       this.autoAwakenDiscipleLineage(v);
     }
+  }
+
+  public selfBreakthrough(v: VillagerEntity): boolean {
+    const d = v.sx;
+    if (!d || d.t >= 4 || d.lv < (CP[d.t] ?? 1e9)) return false;
+    const selfNeed = this.getSelfBreakthroughNeed(d);
+    if ((d.ex || 0) < selfNeed) return false;
+    d.ex = Math.max(0, (d.ex || 0) - selfNeed);
+    d.t++;
+    d.s = d.s.map((val) => Math.round(val * 1.08 * 10) / 10);
+    d.hp = this.maxHpOf(d);
+    this.orb(v);
+    const p = v.m.position;
+    if (this.v !== 1 && !this.FAR) {
+      this.world.fx.burst(p.x, 0.85, p.z, TC[Math.min(4, d.t)] ?? 0xffd23a, 14, 1.5, 0.075);
+    }
+    this.cb.sfx('lvl', p.x, p.z);
+    this.cb.pop(p.x, p.z, `⚡ ทะลวงขั้นเอง! ${TN[d.t] || ''}`);
+    this.recordSectProgress('pill', 1);
+    if (d.lv >= 5 && d.ln < 0 && !this.isDiscipleOnboarding(d)) {
+      this.autoAwakenDiscipleLineage(v);
+    }
+    return true;
+  }
+
+  public tryAutoBreakthrough(v: VillagerEntity): boolean {
+    const d = v.sx;
+    if (!d || d.t >= 4 || d.lv < (CP[d.t] ?? 1e9)) return false;
+    if (this.cb.getGems() >= this.pc(d)) {
+      this.pill(v);
+      return true;
+    }
+    return this.selfBreakthrough(v);
   }
 
   private isMasterSpotClear(tx: number, tz: number): boolean {
@@ -10449,6 +10530,25 @@ export class SectSystem {
       return mr <= (d.st === 'raid' && d.isl === zi ? (d.ms ? 900 : 15) : 22);
     };
 
+    const q = d.quest;
+    if (q && q.cur < q.target && q.islandIdx != null) {
+      if (q.kind === 'boss') {
+        for (let zi = q.islandIdx; zi <= maxZ; zi++) {
+          if (this.IS[zi] && this.bossHP[zi]?.some((b) => b.hp > 0)) {
+            return zi;
+          }
+        }
+      } else if (q.kind === 'kill') {
+        const qz = Math.min(maxZ, Math.max(0, q.islandIdx));
+        if (
+          this.IS[qz] &&
+          (this.MN[qz].some((m) => m.hp > 0) || this.bossHP[qz].some((b) => b.hp > 0) || canPickZone(qz))
+        ) {
+          return qz;
+        }
+      }
+    }
+
     // Keep fighting on the current island until it reaches hidden boredom or runs empty
     if (d.st === 'raid' && d.isl >= 0 && d.isl <= maxZ && canPickZone(d.isl)) {
       return d.isl;
@@ -10542,6 +10642,29 @@ export class SectSystem {
     const occupiedSpots = this.collectOccupiedSpots(v);
 
     if (ph === 0) {
+      const ownHouse = this.getDiscipleHouse(d);
+      const dorms = this.Bfs(28);
+      const bedBuildings = [ownHouse, ...dorms].filter((b): b is BuildingEntry => !!b && !b.dead);
+      for (const b of bedBuildings) {
+        const freeBed = this.world.getBuildingBedSpots(b, false).find((bs) => !this.world.isBedSlotBusy(b, bs.idx, v));
+        if (freeBed) {
+          return {
+            x: freeBed.entryX,
+            z: freeBed.entryZ,
+            k: 'sleep',
+            hubX: b.x,
+            hubZ: b.z,
+            bedB: b,
+            bedIdx: freeBed.idx,
+            entryX: freeBed.entryX,
+            entryZ: freeBed.entryZ,
+            bedX: freeBed.sleepX,
+            bedZ: freeBed.sleepZ,
+            bedYaw: freeBed.bedYaw,
+            bedY: freeBed.topY,
+          };
+        }
+      }
       const fountainHub = { x: this.world.FX, z: this.world.FZ };
       const ceremonyActive = !!this.world.ceremonyZone;
       const rings = ceremonyActive ? [1.14, 1.34] : [0.84, 1.08, 1.3];
@@ -10550,7 +10673,6 @@ export class SectSystem {
         return { x: slot.x, z: slot.z, k: 'sit', hubX: fountainHub.x, hubZ: fountainHub.z };
       }
       const hosp = this.Bfs(39);
-      const ownHouse = this.getDiscipleHouse(d);
       const fallbackB = hosp[0] || ownHouse || fountainHub;
       const fbSlot = this.pickSpacedSlot(v, fallbackB, [0.76, 0.98], 0.44, occupiedSpots, OB);
       if (fbSlot) return { x: fbSlot.x, z: fbSlot.z, k: 'sit', hubX: fallbackB.x, hubZ: fallbackB.z };
@@ -10564,6 +10686,28 @@ export class SectSystem {
         !OB.some((o) => Math.abs(qx - o[0]) < o[2] + 0.16 && Math.abs(qz - o[1]) < o[3] + 0.16);
 
       const ownHouse = this.getDiscipleHouse(d);
+      if (ownHouse && Math.random() < 0.68) {
+        const freeBed = this.world
+          .getBuildingBedSpots(ownHouse, false)
+          .find((bs) => !this.world.isBedSlotBusy(ownHouse, bs.idx, v));
+        if (freeBed) {
+          return {
+            x: freeBed.entryX,
+            z: freeBed.entryZ,
+            k: 'sleep',
+            hubX: ownHouse.x,
+            hubZ: ownHouse.z,
+            bedB: ownHouse,
+            bedIdx: freeBed.idx,
+            entryX: freeBed.entryX,
+            entryZ: freeBed.entryZ,
+            bedX: freeBed.sleepX,
+            bedZ: freeBed.sleepZ,
+            bedYaw: freeBed.bedYaw,
+            bedY: freeBed.topY,
+          };
+        }
+      }
       if (ownHouse && Math.random() < 0.48) {
         const homeSlot = this.pickSpacedSlot(v, ownHouse, [0.58, 0.78], 0.42, occupiedSpots, OB);
         if (homeSlot) {
@@ -10716,6 +10860,9 @@ export class SectSystem {
     if (r.dst?.trainB && (r.dst.trainB.dead || !r.dst.trainB.m?.isObject3D)) {
       r.dst = null;
     }
+    if (r.dst?.bedB && (r.dst.bedB.dead || !r.dst.bedB.m?.isObject3D)) {
+      r.dst = null;
+    }
     if (!r.dst) r.dst = this.rtDest(v, d, r.ph);
     const q = r.dst;
     if (v.tr || v.br || v.pk || v.job || v.carry) return;
@@ -10737,6 +10884,28 @@ export class SectSystem {
       };
     } else if (q.pk) {
       v.pk = { x: q.x, z: q.z, a: q.a, t: 0, to: 14, sl: 0, td: 1 };
+    } else if (q.k === 'sleep') {
+      v.br = {
+        k: 'sleep',
+        x: q.x,
+        z: q.z,
+        entryX: q.entryX,
+        entryZ: q.entryZ,
+        bedX: q.bedX,
+        bedZ: q.bedZ,
+        bedYaw: q.bedYaw,
+        bedY: q.bedY,
+        bedB: q.bedB,
+        bedIdx: q.bedIdx,
+        entered: false,
+        t: 0,
+        d: 999,
+        to: 16,
+        p: q.p,
+        hubX: q.hubX,
+        hubZ: q.hubZ,
+        o: (Math.random() * 5) | 0,
+      };
     } else {
       v.br = {
         k: q.k,
@@ -10791,10 +10960,25 @@ export class SectSystem {
       this.rtGo(v, d, r);
       return;
     }
+    const q = d.quest;
+    const hasQuest = !!(q && q.cur < q.target);
+    const hasGatherQuest =
+      hasQuest && (q!.kind === 'wood' || q!.kind === 'stone' || q!.kind === 'water' || q!.kind === 'herb');
+    const hasCombatQuest = hasQuest && (q!.kind === 'kill' || q!.kind === 'boss');
+    const canRaidQuestNow =
+      hasCombatQuest &&
+      d.ln >= 0 &&
+      d.ln !== 5 &&
+      !!this.st.raid &&
+      this.IS.length > 0 &&
+      d.lv >= 5 &&
+      d.hp >= mhp * 0.75 &&
+      this.zoneGo(d) >= 0;
+
     if (r.ph === 0) {
       r.workMode = isSectWorker ? 'work' : undefined;
       r.workT = isSectWorker ? (d.ln === 5 ? rnd(48, 66) : rnd(26, 36)) : undefined;
-      this.rtNext(v, r, 1, rnd(70, 100));
+      this.rtNext(v, r, 1, canRaidQuestNow ? 6 : rnd(70, 100));
     }
     if (r.ph === 1 || r.ph === 2) {
       r.t -= 1;
@@ -10802,6 +10986,18 @@ export class SectSystem {
       if (r.ph === 1 && isSectWorker) {
         if (!r.workMode) r.workMode = 'work';
         if (r.workT == null) r.workT = d.ln === 5 ? rnd(48, 66) : rnd(26, 36);
+        if (hasGatherQuest) {
+          if (r.workMode !== 'work') {
+            r.workMode = 'work';
+            r.workT = d.ln === 5 ? rnd(48, 66) : rnd(26, 36);
+            r.dst = null;
+            v.tr = null;
+            v.zt = null;
+            v.zp = null;
+          }
+          if (r.t < 15) r.t = 30;
+          return;
+        }
         if (!v.job && !v.carry && !v.fe && !(r.workMode === 'train' && v.tr && v.tr.t <= 0)) {
           r.workT -= 1;
           if (r.workT <= 0) {
@@ -10836,6 +11032,15 @@ export class SectSystem {
         return;
       }
 
+      if (canRaidQuestNow && (r.ph === 2 || (r.ph === 1 && r.t > 8))) {
+        if (r.ph === 2) {
+          this.rtNext(v, r, 3, 0);
+          r.w = 0;
+          return;
+        }
+        r.t = 8;
+      }
+
       if (r.t > 0) {
         this.rtGo(v, d, r);
         if (r.ph === 2 && v.br?.k === 'teachat' && !v.br.p) {
@@ -10858,7 +11063,12 @@ export class SectSystem {
       if (r.ph === 1) {
         d.bf = { k: d.ln };
         this.cb.pop(p.x, p.z, d.ln >= 0 ? '✨ ' + BN[d.ln] : '📈');
-        this.rtNext(v, r, 2, rnd(22, 32));
+        if (canRaidQuestNow) {
+          this.rtNext(v, r, 3, 0);
+          r.w = 0;
+        } else {
+          this.rtNext(v, r, 2, rnd(22, 32));
+        }
         if (!d.dao && !d.as && d.st === 'home' && Math.random() < 0.05) {
           d.dao = { t: 15 };
           this.cb.pop(p.x, p.z, '✨ ตาแจ้งเห็นธรรม');
@@ -10921,7 +11131,11 @@ export class SectSystem {
     const d = v.sx;
     if (!d || gain < 0) return;
     if (d.lv >= CP[d.t]) {
-      if (this.st.au[1]) this.pill(v);
+      if (d.t < 4) {
+        const selfNeed = this.getSelfBreakthroughNeed(d);
+        d.ex = Math.min(selfNeed, (d.ex || 0) + gain);
+        if (this.st.au[1]) this.tryAutoBreakthrough(v);
+      }
       return;
     }
     const q = ensureDiscipleQuest(d, Math.max(1, this.st?.un || 1));
@@ -10944,7 +11158,7 @@ export class SectSystem {
         d.s[k] = (d.s[k] || 0) + x;
       });
       d.quest = rollDisciplePersonalQuest(d, Math.max(1, this.st?.un || 1));
-      if (d.lv >= 5 && d.ln < 0) {
+      if (d.lv >= 5 && d.ln < 0 && !this.isDiscipleOnboarding(d)) {
         this.autoAwakenDiscipleLineage(v);
       }
     }
@@ -10953,8 +11167,12 @@ export class SectSystem {
       this.cb.pop(v.m.position.x, v.m.position.z, `⬆️ Lv.${d.lv}!`);
       this.recordSectProgress('exp', 1);
     }
-    if (d.lv >= 5 && d.ln < 0 && !d.ceremony) {
+    if (d.lv >= 5 && d.ln < 0 && !d.ceremony && !this.isDiscipleOnboarding(d)) {
       this.autoAwakenDiscipleLineage(v);
+    }
+    if (d.t < 4 && d.lv >= CP[d.t]) {
+      if (this.st.au[1]) this.tryAutoBreakthrough(v);
+      return;
     }
     if (!leveled && q.cur >= q.target && d.ex >= getDiscipleExpNeed(d.lv)) {
       d.ex = Math.min(d.ex, getDiscipleExpNeed(d.lv));
@@ -11576,15 +11794,30 @@ export class SectSystem {
       v.zt = { x: v.ceremonyFinish.x, z: v.ceremonyFinish.z };
       return;
     }
-    if (d.ceremony && v === this.ceremonyActiveV) {
+    const isOnboardingNow = this.isDiscipleOnboarding(d);
+    const awaitingAwaken = d.lv >= 5 && d.ln < 0 && !isOnboardingNow;
+    if (d.ceremony || awaitingAwaken) {
+      if (v === this.ceremonyActiveV) {
+        v.tr = null;
+        v.task = null;
+        v.job = null;
+        v.carry = null;
+        v.pk = null;
+        fzDrop(v);
+        if (v.br) this.world.brEnd(v);
+        v.brT = v.pkT = 3;
+        return;
+      }
+      if (!v.carry) this.world.abortDiscipleWork(v);
       v.tr = null;
-      v.task = null;
-      v.job = null;
-      v.carry = null;
       v.pk = null;
       fzDrop(v);
       if (v.br) this.world.brEnd(v);
       v.brT = v.pkT = 3;
+      if (!v.zt) {
+        const spots = this.getHallFrontSpots();
+        v.zt = { x: spots.disciple.x, z: spots.disciple.z };
+      }
       return;
     }
     v.ceremonyStill = false;
@@ -11657,6 +11890,11 @@ export class SectSystem {
       !d.as &&
       !d.ko &&
       !this.isDiscipleOnboarding(d) &&
+      d.ln >= 0 &&
+      !d.ceremony &&
+      !v.ceremonyFinish &&
+      !(d.t < 4 && d.lv >= (CP[d.t] ?? 1e9)) &&
+      !(d.quest && d.quest.cur < d.quest.target && d.ex >= getDiscipleExpNeed(d.lv) * 0.65) &&
       d.house?.built &&
       !d.houseUp &&
       !v.job &&
@@ -12936,6 +13174,9 @@ export class SectSystem {
         d.hp = Math.min(mhp, d.hp + mhp * 0.004);
         return;
       }
+      if (this.st.au[1] && d.t < 4 && d.lv >= (CP[d.t] ?? 1e9)) {
+        this.tryAutoBreakthrough(v);
+      }
       if (d.st === 'tower') {
         if (onTowerPartyNow) return;
         if (v.towerOnSect) {
@@ -12960,24 +13201,30 @@ export class SectSystem {
       const isOnboarding = this.isDiscipleOnboarding(d);
       const isHouseUpgrading = !!d.houseUp;
       const inCeremony = v === this.ceremonyActiveV || !!v.ceremonyFinish;
+      const pendingCeremony = !!d.ceremony || inCeremony || (d.lv >= 5 && d.ln < 0 && !isOnboarding);
       if (d.lv >= 5 && d.ln < 0 && !d.ceremony && !isOnboarding && !d.dao && !d.as && d.st === 'home') {
         this.autoAwakenDiscipleLineage(v);
       }
-      if (d.st !== 'raid' && !d.as && !d.dao && !isOnboarding && !isHouseUpgrading && !inCeremony) this.rtTick(v, d, teaN);
+      if (d.st !== 'raid' && !d.as && !d.dao && !isOnboarding && !isHouseUpgrading && !pendingCeremony) this.rtTick(v, d, teaN);
 
+      const hasActiveCombatQuest = !!(
+        d.quest &&
+        d.quest.cur < d.quest.target &&
+        (d.quest.kind === 'kill' || d.quest.kind === 'boss')
+      );
       let g = -1;
       if (
         this.st.raid &&
         !isOnboarding &&
         !isHouseUpgrading &&
-        !inCeremony &&
+        !pendingCeremony &&
         !d.dao &&
         !d.as &&
         d.ln >= 0 &&
         (!this.st.rest || idx % 2 === 0) &&
         d.st !== 'heal' &&
         d.lv >= 5 &&
-        ((idx * 37) % 100) / 100 < fr &&
+        (hasActiveCombatQuest || ((idx * 37) % 100) / 100 < fr) &&
         (d.st === 'raid' || (d.rt && d.rt.ph === 3))
       ) {
         g = d.st === 'raid' && v.av2?.lp && d.isl >= 0 ? d.isl : this.zoneGo(d);
@@ -15342,7 +15589,9 @@ export class SectSystem {
           }
           continue;
         }
+        const isBedSleep = !!(v.br?.k === 'sleep' && v.br.t > 0);
         if (a.blob) {
+          a.blob.visible = !isBedSleep;
           a.blob.position.y = 0.014;
           a.blob.scale.setScalar(0.84);
         }
@@ -15357,16 +15606,20 @@ export class SectSystem {
           if (a.forearm?.[0] && u.forearm?.[0]) a.forearm[0].rotation.copy(u.forearm[0].rotation);
           if (a.forearm?.[1] && u.forearm?.[1]) a.forearm[1].rotation.copy(u.forearm[1].rotation);
           a.body.rotation.copy(u.b.rotation);
+          const sleepE = isBedSleep ? Math.min(1, v.br.t / 0.22) : 0;
           a.body.position.y = Math.max(
             u.b.position.y,
+            0.24 * sleepE,
             computeAvatarMinBodyY(a.body.rotation.x, a.leg[0].rotation.x, a.leg[1].rotation.x, !!a.master)
           );
         }
         if (a.cp) {
           const isSit = !!(v.br && (v.br.k === 'sit' || v.br.k === 'eat' || v.br.k === 'teachat'));
-          const tgtCp = (pm as any).ghost > 0 ? 0.48 : isSit ? 0.32 : v._mv ? 0.24 : 0.05;
+          const tgtCp = isBedSleep ? 0.02 : (pm as any).ghost > 0 ? 0.48 : isSit ? 0.32 : v._mv ? 0.24 : 0.05;
           a.cpk = (a.cpk || 0) + (tgtCp - (a.cpk || 0)) * Math.min(1, dt * 8);
-          a.cp.rotation.x = 0.1 + a.cpk + Math.sin(k * (v._mv ? 5.2 : 1.6) + this.world.vs.indexOf(v)) * (v._mv ? 0.04 : 0.015);
+          a.cp.rotation.x = isBedSleep
+            ? 0.04 + a.cpk
+            : 0.1 + a.cpk + Math.sin(k * (v._mv ? 5.2 : 1.6) + this.world.vs.indexOf(v)) * (v._mv ? 0.04 : 0.015);
         }
         if (a.sw) {
           a.sw.rotation.set(1.15, 0, 0);
@@ -18517,7 +18770,18 @@ export class SectSystem {
       if (v.raidWarp || v.retWarp || v.riftExit || v.towerJumpIn || v.towerJumpRet || v.towerOnSect) continue;
       if ((this.towerReturnCd.get(d) ?? 0) > this.towerSimTime) continue;
       if (this.isIslandBored(d, 'tower')) continue;
-      if (this.st.raid && this.IS.length > 0 && d.lv >= 5 && d.ln >= 0 && d.rt?.ph === 3 && this.zoneGo(d) >= 0) continue;
+      if (
+        this.st.raid &&
+        this.IS.length > 0 &&
+        d.lv >= 5 &&
+        d.ln >= 0 &&
+        (d.rt?.ph === 3 ||
+          (d.quest &&
+            d.quest.cur < d.quest.target &&
+            (d.quest.kind === 'kill' || d.quest.kind === 'boss'))) &&
+        this.zoneGo(d) >= 0
+      )
+        continue;
       const mhp = this.maxHpOf(d);
       if (d.hp < mhp * 0.75) continue;
       if (hasBuildJob && villagerCount === 0 && (d.ln < 0 || d.ln === 5) && homeBuilderCount <= 1) {

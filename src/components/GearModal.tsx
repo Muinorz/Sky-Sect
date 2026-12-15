@@ -717,58 +717,11 @@ export function SkinWorkspace({
               </div>
 
               <div className="gachaLedgerRow" aria-label="สถานะคลังสกิน">
-                <span className="isShard" title="เศษสกินใช้ปลดล็อคสกินอาวุธโดยตรง">
-                  🧩 {shards.toLocaleString('en')}
-                </span>
-                <span aria-hidden="true">·</span>
                 <span>
                   ปลดล็อค {visibleUnlockedCount}/{visibleSkinEntries.length}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>{memberCountByLn[previewLn] ?? 0} คนในสาย</span>
-              </div>
-            </div>
-
-            {/* Compact Control Strip matching Gacha: Lineage Picker + Quick Chips */}
-            <div className="gachaControlStrip">
-              <div className="gachaFocusRow isScrollRow">
-                <select
-                  className="gachaFocusSelect"
-                  aria-label="เลือกสายอาชีพที่ต้องการแต่งตัว"
-                  value={String(previewLn)}
-                  onChange={(e) => {
-                    const lnIdx = Number(e.target.value);
-                    setPreviewLn(lnIdx);
-                    setPreviewWpnKey(null);
-                    setSkinScope('native');
-                  }}
-                >
-                  {LN.map((lnDef, lnIdx) => (
-                    <option key={lnIdx} value={String(lnIdx)}>
-                      {lnDef.i} {lnDef.n}
-                    </option>
-                  ))}
-                </select>
-
-                <div className="gachaFocusStatChips isLineageChips" role="tablist" aria-label="เลือกสายอาชีพด่วน">
-                  {LN.map((lnDef, lnIdx) => (
-                    <button
-                      key={lnIdx}
-                      type="button"
-                      role="tab"
-                      aria-selected={previewLn === lnIdx}
-                      className={`gachaFocusStatChip${previewLn === lnIdx ? ' on' : ''}`}
-                      onClick={() => {
-                        setPreviewLn(lnIdx);
-                        setPreviewWpnKey(null);
-                        setSkinScope('native');
-                      }}
-                    >
-                      <span aria-hidden="true">{lnDef.i}</span>{' '}
-                      {lnDef.n.replace('สาย', '')}
-                    </button>
-                  ))}
-                </div>
               </div>
             </div>
 
@@ -888,9 +841,53 @@ export function SkinWorkspace({
                         <span>
                           {skinScope === 'shared'
                             ? `อาวุธใช้ร่วมสาย${previewLnInfo.n.replace('สาย', '')}`
-                            : `คลังอาวุธ${previewLnInfo.n}`}
+                            : 'คลังอาวุธประจำสาย'}
                         </span>
-                        <small>แตะเพื่อพรีวิว 3D</small>
+                        <div className="sanctuaryLineageStepper">
+                          <button
+                            type="button"
+                            className="sanctuaryStepBtn"
+                            aria-label="สายก่อนหน้า"
+                            onClick={() => {
+                              const prevLn = (previewLn + TOTAL_LINEAGE_COUNT - 1) % TOTAL_LINEAGE_COUNT;
+                              setPreviewLn(prevLn);
+                              setPreviewWpnKey(null);
+                              setSkinScope('native');
+                            }}
+                          >
+                            ‹
+                          </button>
+                          <select
+                            className="gachaFocusSelect"
+                            aria-label="เลือกสายอาชีพที่ต้องการแต่งตัว"
+                            value={String(previewLn)}
+                            onChange={(e) => {
+                              const lnIdx = Number(e.target.value);
+                              setPreviewLn(lnIdx);
+                              setPreviewWpnKey(null);
+                              setSkinScope('native');
+                            }}
+                          >
+                            {LN.map((lnDef, lnIdx) => (
+                              <option key={lnIdx} value={String(lnIdx)}>
+                                {lnDef.i} {lnDef.n}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            className="sanctuaryStepBtn"
+                            aria-label="สายถัดไป"
+                            onClick={() => {
+                              const nextLn = (previewLn + 1) % TOTAL_LINEAGE_COUNT;
+                              setPreviewLn(nextLn);
+                              setPreviewWpnKey(null);
+                              setSkinScope('native');
+                            }}
+                          >
+                            ›
+                          </button>
+                        </div>
                       </div>
 
                       <div className="gachaPickGrid isScrollable">
@@ -1126,12 +1123,10 @@ export function SkinWorkspace({
                 )}
               </div>
 
-              <div className="gachaLedgerRow" aria-label="ทรัพยากรเสริม">
-                <span className="isShard" title="เศษสกินสำหรับปลดล็อคสกินอาวุธโดยตรง">
-                  🧩 {shards.toLocaleString('en')}
+              <div className="gachaLedgerRow" aria-label="สถานะการันตี">
+                <span className={pityReady ? 'isGold' : ''}>
+                  การันตีเซียน {displayPity}/{SKIN_PITY_MAX}
                 </span>
-                <span aria-hidden="true">·</span>
-                <span className="isAzure">🧿 {luckTokens.toLocaleString('en')}</span>
                 {onOpenQuests && (
                   <>
                     <span aria-hidden="true">·</span>
@@ -1145,43 +1140,6 @@ export function SkinWorkspace({
                     </button>
                   </>
                 )}
-              </div>
-            </div>
-
-            {/* Focus Rate-Up Controls (Weapon Gacha Only) */}
-            <div className="gachaControlStrip">
-              <div className="gachaFocusRow">
-                <select
-                  className="gachaFocusSelect"
-                  aria-label="ปักหมุดสายอาชีพ"
-                  disabled={isPulling}
-                  value={focusLn == null ? 'all' : String(focusLn)}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    handleChangeFocusLn(v === 'all' ? null : Number(v));
-                  }}
-                >
-                  <option value="all">🎯 ทุกสายอาชีพ</option>
-                  {LN.map((lnDef, idx) => (
-                    <option key={idx} value={String(idx)}>
-                      {lnDef.i} {lnDef.n}
-                    </option>
-                  ))}
-                </select>
-
-                <div className="gachaFocusStatChips" role="group" aria-label="ปักหมุดแนวค่าพลัง">
-                  {SKIN_FOCUS_STAT_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      disabled={isPulling}
-                      className={`gachaFocusStatChip${focusStat === opt.id ? ' on' : ''}`}
-                      onClick={() => handleChangeFocusStat(opt.id)}
-                    >
-                      {opt.icon} {opt.label}
-                    </button>
-                  ))}
-                </div>
               </div>
             </div>
 
@@ -1408,23 +1366,49 @@ export function SkinWorkspace({
                       );
                     })()}
 
-                    {/* Right/Middle Control Rail: Featured Picks + Pity Constellation + Rates */}
+                    {/* Right/Middle Control Rail: Focus Filter + Featured Picks + Pity Constellation + Rates */}
                     <div className="gachaControlPane">
-                      <div className="gachaPickSection">
+                      <div className="gachaPickSection isFlexScroll">
                         <div className="gachaSectionHead">
                           <span>
                             {focusLn != null
                               ? `สกินสาย${LN[focusLn]?.n.replace('สาย', '') ?? ''}`
                               : SKIN_BANNER_META[bannerMode].label}
                           </span>
-                          <small>
-                            {focusLn != null || focusStat !== 'any'
-                              ? 'เรตอัพ +50% · แตะพรีวิว 3D'
-                              : 'แตะเพื่อพรีวิว 3D'}
-                          </small>
+                          <select
+                            className="gachaFocusSelect"
+                            aria-label="ปักหมุดสายอาชีพ"
+                            disabled={isPulling}
+                            value={focusLn == null ? 'all' : String(focusLn)}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              handleChangeFocusLn(v === 'all' ? null : Number(v));
+                            }}
+                          >
+                            <option value="all">🎯 ทุกสายอาชีพ (+50%)</option>
+                            {LN.map((lnDef, idx) => (
+                              <option key={idx} value={String(idx)}>
+                                {lnDef.i} {lnDef.n}
+                              </option>
+                            ))}
+                          </select>
                         </div>
 
-                        <div className="gachaPickGrid">
+                        <div className="gachaFocusStatChips" role="group" aria-label="ปักหมุดแนวค่าพลัง">
+                          {SKIN_FOCUS_STAT_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={isPulling}
+                              className={`gachaFocusStatChip${focusStat === opt.id ? ' on' : ''}`}
+                              onClick={() => handleChangeFocusStat(opt.id)}
+                            >
+                              {opt.icon} {opt.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="gachaPickGrid isScrollable">
                           {featuredPicks.map((entry) => {
                             const rc = SKIN_RARITY_COLOR[entry.rarity];
                             const lnInfo = LN[entry.ln] ?? LN[0];
