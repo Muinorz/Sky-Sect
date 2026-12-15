@@ -19,6 +19,7 @@ import {
   getWorkerCraftRank,
   LINEAGE_ARENA,
   LINEAGE_KITS,
+  LINEAGE_SCROLL_CRAFT_COST,
   LN,
   LN_MOVES,
   MV,
@@ -26,6 +27,7 @@ import {
   rollDisciplePersonalQuest,
   RSB,
   RSM,
+  SKILL_UNLOCK_LVS,
   TC,
   TN,
   TOTAL_LINEAGE_COUNT,
@@ -687,9 +689,16 @@ export class SectSystem {
       eqInv: [],
       buildQueue: [],
       pendingRecruits: [],
+      lineageScrolls: 0,
     };
     if (savedSx) {
       Object.assign(this.st, savedSx);
+    }
+    if (!this.st.lineageScrollsInitV1) {
+      this.st.lineageScrollsInitV1 = true;
+      this.st.lineageScrolls = Math.max(0, Math.floor(this.st.lineageScrolls || 0)) + 2;
+    } else {
+      this.st.lineageScrolls = Math.max(0, Math.floor(this.st.lineageScrolls || 0));
     }
     this.st.sd = this.st.sd || [];
     this.st.k = this.st.k || [0, 0, 0, 0];
@@ -2112,6 +2121,26 @@ export class SectSystem {
       const newMaxHp = Math.max(1, this.maxHpOf(d));
       d.hp = hpRatio >= 0.99 ? newMaxHp : Math.max(1, Math.min(newMaxHp, Math.round(hpRatio * newMaxHp)));
       if (v.skCds) v.skCds = [0, 0, 0, 0];
+      v.atkMove = null;
+      if (v.av2) {
+        v.av2.cd = 0;
+        v.av2.comboPause = 0;
+        v.av2.readyT = 0;
+        v.av2.pendingSkill = null;
+        v.av2.ci = 0;
+        v.av2.ch = undefined;
+        v.av2.swt = 0;
+      }
+      if (v.tr) {
+        v.tr.ln = targetLn;
+        v.tr.cd = 0;
+        v.tr.comboPause = 0;
+        v.tr.readyT = 0;
+        v.tr.pendingSkill = null;
+        v.tr.ci = 0;
+        v.tr.ch = undefined;
+        v.tr.swt = 0;
+      }
       if (d.rt) {
         d.rt.dst = null;
         d.rt.ph = 1;
@@ -2123,6 +2152,9 @@ export class SectSystem {
           d.rt.workMode = undefined;
           d.rt.workT = undefined;
         }
+      }
+      if (targetLn !== 5 && d.st === 'home') {
+        this.world.abortDiscipleWork(v);
       }
     }
 
@@ -2335,7 +2367,11 @@ export class SectSystem {
         this.MP.vx = 0;
         this.MP.vz = 0;
         this.MP.wb = 0;
-        this.cb.pop(spots.master.x, spots.master.z, '☯️ เริ่มพิธีเลือกสายพลัง (1 นาที)');
+        this.cb.pop(
+          spots.master.x,
+          spots.master.z,
+          c.mode === 'switch' ? '🔄 เริ่มพิธีเปลี่ยนสายพลัง (1 นาที)' : '☯️ เริ่มพิธีเลือกสายพลัง (1 นาที)'
+        );
         this.cb.sfx('ui', spots.center.x, spots.center.z);
         this.cb.onUiSync();
       }
@@ -2551,13 +2587,38 @@ export class SectSystem {
     return s;
   }
 
-  public getLineageSwitchCost(d: DiscipleData): { gems: number; es: number } {
-    if (d.ln < 0) return { gems: 0, es: 0 };
-    const t = Math.max(0, Math.min(4, d.t || 0));
-    const lv = Math.max(5, d.lv || 5);
-    const gems = 220 + t * 220 + Math.floor(Math.max(0, lv - 5) / 10) * 100;
-    const es = 2 + t * 2;
-    return { gems, es };
+  public getLineageScrolls(): number {
+    return Math.max(0, Math.floor(this.st.lineageScrolls || 0));
+  }
+
+  public addLineageScrolls(delta: number): number {
+    const next = Math.max(0, Math.floor((this.st.lineageScrolls || 0) + Math.round(delta)));
+    this.st.lineageScrolls = next;
+    return next;
+  }
+
+  public craftLineageScroll(): boolean {
+    const cost = LINEAGE_SCROLL_CRAFT_COST;
+    const gems = this.cb.getGems();
+    if (gems < cost.gems || this.st.es < cost.es) {
+      const lack: string[] = [];
+      if (gems < cost.gems) lack.push(`${Math.ceil(cost.gems - gems)}🪙`);
+      if (this.st.es < cost.es) lack.push(`${Math.ceil(cost.es - this.st.es)}🔮`);
+      this.cb.toast(`❌ ทรัพยากรไม่พอหลอมยันต์เปลี่ยนสาย (ขาด ${lack.join(' · ')})`);
+      return false;
+    }
+    this.cb.addGems(-cost.gems);
+    this.st.es = Math.max(0, this.st.es - cost.es);
+    const total = this.addLineageScrolls(1);
+    this.cb.sfx('forge');
+    this.cb.toast(`📜 หลอมยันต์เปลี่ยนสาย +1 ใบ! (คงเหลือ ${total} 📜)`);
+    this.cb.onUiSync();
+    return true;
+  }
+
+  public getLineageSwitchCost(d: DiscipleData): { scrolls: number; gems: number; es: number } {
+    if (d.ln < 0) return { scrolls: 0, gems: 0, es: 0 };
+    return { scrolls: 1, gems: 0, es: 0 };
   }
 
   public canChangeDiscipleLineage(
@@ -2573,6 +2634,9 @@ export class SectSystem {
     }
     if (newLn != null && (!Number.isInteger(newLn) || newLn < 0 || newLn >= TOTAL_LINEAGE_COUNT || newLn === d.ln)) {
       return { ok: false, reason: 'กรุณาเลือกสายอาชีพใหม่ที่ต่างจากสายเดิม' };
+    }
+    if (d.ceremony?.mode === 'switch') {
+      return { ok: false, reason: 'ศิษย์กำลังรอ/เข้าพิธีเปลี่ยนสายกับอาจารย์อยู่แล้ว' };
     }
     if (d.ko) {
       return { ok: false, reason: 'ศิษย์กำลังบาดเจ็บหนัก รอพักฟื้นสักครู่ก่อน' };
@@ -2594,7 +2658,7 @@ export class SectSystem {
     cp: number;
     maxHp: number;
     skillPower: number;
-    cost: { gems: number; es: number };
+    cost: { scrolls: number; gems: number; es: number };
     stashesWeapon: GearItem | null;
   } | null {
     const d = v?.sx;
@@ -2631,169 +2695,68 @@ export class SectSystem {
     const oldLn = d.ln;
     const isFirstAwaken = oldLn < 0;
     const cost = this.getLineageSwitchCost(d);
+    const scrolls = this.getLineageScrolls();
     const gems = this.cb.getGems();
-    if (gems < cost.gems || this.st.es < cost.es) {
+    if (scrolls < cost.scrolls || gems < cost.gems || this.st.es < cost.es) {
       const lack: string[] = [];
+      if (scrolls < cost.scrolls) lack.push(`${Math.ceil(cost.scrolls - scrolls)}📜 ยันต์เปลี่ยนสาย`);
       if (gems < cost.gems) lack.push(`${Math.ceil(cost.gems - gems)}🪙`);
       if (this.st.es < cost.es) lack.push(`${Math.ceil(cost.es - this.st.es)}🔮`);
-      this.cb.toast(`❌ ทรัพยากรไม่พอเปลี่ยนสายอาชีพ (ขาด ${lack.join(' · ')})`);
+      this.cb.toast(`❌ ไอเทมไม่พอเปลี่ยนสายอาชีพ (ขาด ${lack.join(' · ')})`);
       return false;
     }
 
+    const dispName = d.name || `ศิษย์ #${this.eid(v)}`;
+    const lnName = LN[newLn].n;
+
+    // If Lv.5 awaken ceremony is already queued/active, lock in the player's chosen lineage for the Master
+    if (isFirstAwaken && d.ceremony && d.ceremony.mode === 'awaken') {
+      d.ceremony.targetLn = newLn;
+      this.enqueueLineageCeremony(v);
+      this.cb.sfx('ui', v.m.position.x, v.m.position.z);
+      this.cb.pop(v.m.position.x, v.m.position.z, `🎯 กำหนดพิธีสาย ${LN[newLn].i} ${lnName}`);
+      this.cb.toast(`☯️ กำหนดเป้าหมายพิธีของ ${dispName} เป็น ${LN[newLn].i} ${lnName} — อาจารย์กำลังทำพิธีที่ลานน้ำพุ!`);
+      this.cb.tk(`☯️ ${dispName} กำหนดสายพิธีเป็น ${LN[newLn].i} ${lnName} ให้อาจารย์ปลุกพลัง`, -1);
+      this.cb.onUiSync();
+      return true;
+    }
+
+    if (cost.scrolls > 0) this.addLineageScrolls(-cost.scrolls);
     if (cost.gems > 0) this.cb.addGems(-cost.gems);
     if (cost.es > 0) this.st.es = Math.max(0, this.st.es - cost.es);
 
-    // Clear any pending/active 60s ceremony so the chosen class activates immediately
-    if (d.ceremony) {
-      d.ceremony = null;
-    }
-    this.ceremonyQueue = this.ceremonyQueue.filter((q) => q !== v);
-    if (this.ceremonyActiveV === v) {
-      this.ceremonyActiveV = null;
-      v.ceremonyStill = false;
-      v.ceremonyFloatY = 0;
-      v.zp = null;
-      this.world.ceremonyZone = null;
-      this.hideCeremonyFx();
-      if (this.MP.s === 'ceremony' || this.MP.s === 'ceremony_walk') {
-        this.mNext('idle');
-      }
-    }
-
-    const oldMaxHp = Math.max(1, this.maxHpOf(d));
-    const hpRatio = d.hp > 0 ? Math.max(0.1, Math.min(1, d.hp / oldMaxHp)) : 1;
-
-    d.ln = newLn;
-    d.s = this.computeBalancedLineageStats(d.lv, d.t || 0, newLn);
-
-    let stashedWeaponName: string | undefined;
-    const { stashedWeapon } = adaptGearOnLineageSwitch(d, []);
-    if (stashedWeapon) {
-      const soldCoins = this.getGearSellCoins(stashedWeapon);
-      if (soldCoins > 0) this.cb.addGems(soldCoins);
-      stashedWeaponName = `${stashedWeapon.name} (+${soldCoins}🪙)`;
-    }
-
-    const newMaxHp = Math.max(1, this.maxHpOf(d));
-    d.hp = isFirstAwaken || hpRatio >= 0.99 ? newMaxHp : Math.max(1, Math.min(newMaxHp, Math.round(hpRatio * newMaxHp)));
-
-    // Reset all skill & combo cooldowns so the new class can start fighting/casting immediately
-    v.skCds = [0, 0, 0, 0];
-    v.atkMove = null;
-    if (v.av2) {
-      v.av2.cd = 0;
-      v.av2.comboPause = 0;
-      v.av2.readyT = 0;
-      v.av2.pendingSkill = null;
-      v.av2.ci = 0;
-      v.av2.ch = undefined;
-      v.av2.swt = 0;
-    }
-    if (v.tr) {
-      v.tr.ln = newLn;
-      v.tr.cd = 0;
-      v.tr.comboPause = 0;
-      v.tr.readyT = 0;
-      v.tr.pendingSkill = null;
-      v.tr.ci = 0;
-      v.tr.ch = undefined;
-      v.tr.swt = 0;
-    }
-    if (d.rt) {
-      d.rt.dst = null;
-      if (newLn === 5) {
-        d.rt.ph = 1;
-        d.rt.t = rnd(60, 85);
-        d.rt.workMode = 'work';
-        d.rt.workT = rnd(45, 65);
-      } else {
-        d.rt.workMode = undefined;
-        d.rt.workT = undefined;
-      }
-    }
-    if (newLn !== 5 && d.st === 'home') {
-      this.world.abortDiscipleWork(v);
-    }
-
-    this.orb(v);
-    this.syncDiscipleHouse(v, true);
-
-    // Sync live Eternal Arena member if currently fighting in the tower
-    const vsIdx = this.world.vs.indexOf(v);
-    if (vsIdx >= 0 && this.towerRun.party.length > 0) {
-      const p = this.towerRun.party.find((m) => m.vsIdx === vsIdx);
-      if (p) {
-        const eff = this.getEffectiveStats(d);
-        const atkSpd = getDiscipleAttackSpeed(d);
-        const defProf = this.getDiscipleDefenseProfile(d);
-        const pMaxHp = Math.max(20, eff[0]);
-        p.ln = newLn;
-        p.icon = LN[newLn].i;
-        p.color = '#' + LN[newLn].c.toString(16).padStart(6, '0');
-        p.cp = this.cp(d);
-        p.maxHp = pMaxHp;
-        p.hp = isFirstAwaken ? pMaxHp : Math.max(1, Math.min(pMaxHp, Math.round((p.hp / Math.max(1, p.maxHp)) * pMaxHp)));
-        p.atk = this.getCombatAtkStat(d, eff);
-        p.skillPower = this.getSkillPowerStat(d, eff);
-        p.def = eff[2];
-        p.spd = eff[3];
-        p.qi = eff[4];
-        p.atkInterval = Math.max(0.45, Math.min(2.2, 1.18 * atkSpd.intervalScale));
-        p.atkTimer = 0;
-        p.chargeCur = 0;
-        p.chargeMax = atkSpd.chargeStacks;
-        p.skCds = [0, 0, 0, 0];
-        p.guardDur = defProf.guardDur;
-        p.guardCdMax = defProf.guardCd;
-      }
-      const pv = this.towerArenaParties.find((x) => x.vsIdx === vsIdx);
-      if (pv) {
-        pv.cd = 0;
-        pv.comboPause = 0;
-        pv.readyT = 0;
-        pv.pendingSkill = null;
-        pv.ci = 0;
-        pv.swt = 0;
-        pv.chg = 0;
-        pv.chargeHold = false;
-        pv.chargeSeq = null;
-        pv.isSkill = false;
-      }
-    }
-
-    const fxCol = LN[newLn].c;
-    if (this.v !== 1 && !this.FAR && this.world.fx.ps.length < 90) {
-      this.world.fx.burst(v.m.position.x, 0.95, v.m.position.z, fxCol, 10, 1.8, 0.065);
-    }
-    this.cb.sfx('awaken', v.m.position.x, v.m.position.z);
-
-    const dispName = d.name || `ศิษย์ #${this.eid(v)}`;
-    const lnName = LN[newLn].n;
-    const scalingBadge = getLineageSkillScaling(newLn).shortBadge;
-    this.cb.pop(v.m.position.x, v.m.position.z, `${LN[newLn].i} ${lnName} พร้อมรบ!`);
+    const wasIdleCeremony = !this.ceremonyActiveV && this.ceremonyQueue.length === 0;
+    d.ceremony = {
+      key: `${this.eid(v)}-${newLn}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      mode: isFirstAwaken ? 'awaken' : 'switch',
+      targetLn: newLn,
+      oldLn,
+      remSec: LINEAGE_CEREMONY_DURATION_SEC,
+      totalSec: LINEAGE_CEREMONY_DURATION_SEC,
+      phase: 'walk',
+      walkT: 0,
+      milestone: 0,
+      fxT: 0,
+    };
+    this.enqueueLineageCeremony(v);
+    this.cb.sfx('ui', v.m.position.x, v.m.position.z);
 
     if (isFirstAwaken) {
-      const sl = this.getSectLevelState();
-      sl.counters.awakened = (sl.counters.awakened || 0) + 1;
-      this.cb.toast(`⚡ ${dispName} เลือกสาย ${LN[newLn].i} ${lnName} (${scalingBadge}) — เริ่มใช้งานได้ทันที!`);
-      this.cb.tk(`⚡ ${dispName} เลือกสาย ${LN[newLn].i} ${lnName} และเริ่มใช้งานทันที!`, -1);
+      if (wasIdleCeremony) {
+        this.cb.toast(`☯️ ${dispName} กำลังเดินไปลานน้ำพุปราณวิญญาณให้อาจารย์ทำพิธีสาย ${LN[newLn].i} ${lnName} (1 นาที)`);
+      } else {
+        this.cb.pop(v.m.position.x, v.m.position.z, `⏳ เข้าคิวพิธีสาย ${LN[newLn].i} ${lnName}`);
+        this.cb.toast(`⏳ ${dispName} เข้าคิวรออาจารย์ทำพิธีสาย ${LN[newLn].i} ${lnName} ที่ลานน้ำพุ`);
+      }
+      this.cb.tk(`☯️ ${dispName} เข้าคิวพิธีเลือกสาย ${LN[newLn].i} ${lnName} ที่ลานน้ำพุปราณวิญญาณ (1 นาที)`, -1);
     } else {
-      const vaultNote = stashedWeaponName ? ` · ขายอาวุธเดิม ${stashedWeaponName}` : '';
-      this.cb.toast(`🔄 ${dispName} เปลี่ยนเป็น ${LN[newLn].i} ${lnName} (${scalingBadge}) — พร้อมใช้งานทันที!${vaultNote}`);
-      this.cb.tk(`🔄 ${dispName} เปลี่ยนเป็น ${LN[newLn].i} ${lnName} พร้อมใช้งานทันที!`, -1);
-    }
-
-    if (vsIdx >= 0 && this.cb.getRun()) {
-      this.cb.onLineageAwakened?.({
-        key: `${this.eid(v)}-${newLn}-${Date.now()}`,
-        vsIdx,
-        eid: this.eid(v),
-        disciple: { ...d, s: [...d.s], eq: { ...d.eq } },
-        lineageIdx: newLn,
-        mode: isFirstAwaken ? 'awaken' : 'switch',
-        oldLn,
-        stashedWeaponName,
-      });
+      if (wasIdleCeremony) {
+        this.cb.toast(`🔄 ${dispName} กำลังเดินไปลานน้ำพุปราณวิญญาณให้อาจารย์ทำพิธีเปลี่ยนสายเป็น ${LN[newLn].i} ${lnName} (1 นาที)`);
+      } else {
+        this.cb.pop(v.m.position.x, v.m.position.z, `⏳ เข้าคิวเปลี่ยนสาย ${LN[newLn].i} ${lnName}`);
+        this.cb.toast(`⏳ ${dispName} เข้าคิวรออาจารย์ทำพิธีเปลี่ยนสายเป็น ${LN[newLn].i} ${lnName} ที่ลานน้ำพุ`);
+      }
+      this.cb.tk(`🔄 ${dispName} เข้าคิวพิธีเปลี่ยนสายเป็น ${LN[newLn].i} ${lnName} ที่ลานน้ำพุปราณวิญญาณ (1 นาที)`, -1);
     }
     this.cb.onUiSync();
     return true;
@@ -3577,7 +3540,7 @@ export class SectSystem {
     const houseBonus = Math.min(2.5, 0.04 * this.getPersonalHouseStats().totalLv);
     const stewardBonus = this.world.vs.reduce((sum, v) => {
       if (v.wk || !v.sx || v.sx.ln !== 5 || v.sx.st === 'raid' || v.sx.st === 'tower' || v.sx.ko) return sum;
-      return sum + 0.2 + (v.sx.lv >= 35 ? 0.1 : 0) + (v.sx.lv >= 50 ? 0.1 : 0);
+      return sum + 0.2 + (v.sx.lv >= SKILL_UNLOCK_LVS.s3 ? 0.1 : 0) + (v.sx.lv >= SKILL_UNLOCK_LVS.ult ? 0.1 : 0);
     }, 0);
     return Math.min(20, houseBonus + stewardBonus);
   };
@@ -3670,7 +3633,7 @@ export class SectSystem {
       (q) => !q.wk && q.sx && q.sx.ln === 5 && q.sx.st !== 'raid' && q.sx.st !== 'tower' && !q.sx.ko
     );
     const hasHomeSteward = homeStewards.length > 0;
-    const hasStewardS3 = homeStewards.some((q) => q.sx!.lv >= 35);
+    const hasStewardS3 = homeStewards.some((q) => q.sx!.lv >= SKILL_UNLOCK_LVS.s3);
 
     let bedPct = 0;
     if (hL || hasHomeSteward) {
@@ -3710,8 +3673,8 @@ export class SectSystem {
     const homeStewards = this.world.vs.filter(
       (q) => !q.wk && q.sx && q.sx.ln === 5 && q.sx.st !== 'raid' && q.sx.st !== 'tower' && !q.sx.ko
     );
-    const hasStewardS2 = homeStewards.some((q) => q.sx!.lv >= 20);
-    const hasStewardUlt = homeStewards.some((q) => q.sx!.lv >= 50);
+    const hasStewardS2 = homeStewards.some((q) => q.sx!.lv >= SKILL_UNLOCK_LVS.s2);
+    const hasStewardUlt = homeStewards.some((q) => q.sx!.lv >= SKILL_UNLOCK_LVS.ult);
     const stewardCoinMul = (hasStewardS2 ? 1.25 : 1) * (hasStewardUlt ? 1.15 : 1);
     const gatherSkillSum = this.world.vs.reduce(
       (sum, q) => (q.sx && q.sx.ln === 5 && q.sx.st !== 'raid' && q.sx.st !== 'tower' && !q.sx.ko ? sum + 1.2 : sum),
@@ -4275,13 +4238,15 @@ export class SectSystem {
     if (b.es > 0) this.st.es += b.es;
     if (b.recruits > 0) this.q += b.recruits;
     if (b.tickets > 0) this.addSkinTickets(b.tickets);
+    if (b.scrolls > 0) this.addLineageScrolls(b.scrolls);
     this.grantSectExp(b.exp);
 
     if (!silent) {
       this.cb.sfx('quest');
       const tkTxt = b.tickets > 0 ? ` · +${b.tickets}🎫` : '';
+      const scTxt = b.scrolls > 0 ? ` · +${b.scrolls}📜` : '';
       const extra = b.recruits > 0 ? ` · +${b.recruits} ใบรับศิษย์` : '';
-      this.cb.toast(`🌟 หีบรายวัน 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.es}🔮${tkTxt}${extra}`);
+      this.cb.toast(`🌟 หีบรายวัน 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.es}🔮${tkTxt}${scTxt}${extra}`);
     }
     this.cb.onUiSync();
     return true;
@@ -4322,12 +4287,14 @@ export class SectSystem {
     if (b.es > 0) this.st.es += b.es;
     if (b.recruits > 0) this.q += b.recruits;
     if (b.tickets > 0) this.addSkinTickets(b.tickets);
+    if (b.scrolls > 0) this.addLineageScrolls(b.scrolls);
     this.grantSectExp(b.exp);
 
     if (!silent) {
       this.cb.sfx('quest');
+      const scTxt = b.scrolls > 0 ? ` · +${b.scrolls}📜` : '';
       const extra = b.recruits > 0 ? ` · +${b.recruits} ใบรับศิษย์` : '';
-      this.cb.toast(`🗓️ หีบรายสัปดาห์ 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.tickets}🎫${extra}`);
+      this.cb.toast(`🗓️ หีบรายสัปดาห์ 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.tickets}🎫${scTxt}${extra}`);
     }
     this.cb.onUiSync();
     return true;
@@ -4368,12 +4335,14 @@ export class SectSystem {
     if (b.es > 0) this.st.es += b.es;
     if (b.recruits > 0) this.q += b.recruits;
     if (b.tickets > 0) this.addSkinTickets(b.tickets);
+    if (b.scrolls > 0) this.addLineageScrolls(b.scrolls);
     this.grantSectExp(b.exp);
 
     if (!silent) {
       this.cb.sfx('quest');
+      const scTxt = b.scrolls > 0 ? ` · +${b.scrolls}📜` : '';
       const extra = b.recruits > 0 ? ` · +${b.recruits} ใบรับศิษย์` : '';
-      this.cb.toast(`🌕 มหาหีบรายเดือน 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.tickets}🎫${extra}`);
+      this.cb.toast(`🌕 มหาหีบรายเดือน 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.tickets}🎫${scTxt}${extra}`);
     }
     this.cb.onUiSync();
     return true;
@@ -9863,10 +9832,12 @@ export class SectSystem {
     };
     const sitIn = smooth01(chanFrac / (fromProne ? 0.14 : 0.18));
     const coilU = smooth01((chanFrac - 0.78) / 0.22);
-    const startBodyX = fromProne ? 1.35 : 0.04;
-    const startBodyY = fromProne ? 0.1 : 0;
-    const startLegX = fromProne ? 0.12 : 0;
-    const startArmX = fromProne ? 2.4 : -0.15;
+    const startBodyX = fromProne ? 1.18 : 0.04;
+    const startBodyY = fromProne ? 0.105 : 0;
+    const startLegX = fromProne ? -0.02 : 0;
+    const startLegZ = fromProne ? 0.32 : 0;
+    const startArmX = fromProne ? -1.42 : -0.15;
+    const startArmZ = fromProne ? 0.36 : 0;
 
     const settleBump = Math.sin(sitIn * Math.PI) * 0.025;
     const breath = Math.sin(k * 2.1 + idx * 0.9) * (1 - coilU * 0.65);
@@ -9880,8 +9851,8 @@ export class SectSystem {
     const legX = lerp(startLegX, -1.42, sitIn);
     a.leg[0].rotation.x = legX;
     a.leg[1].rotation.x = legX;
-    a.leg[0].rotation.z = -0.09 * sitIn;
-    a.leg[1].rotation.z = 0.09 * sitIn;
+    a.leg[0].rotation.z = -lerp(startLegZ, 0.09, sitIn);
+    a.leg[1].rotation.z = lerp(startLegZ, 0.09, sitIn);
 
     const chanA0x = lerp(-1.08 + Math.sin(wPhase) * 0.11 * weaveScale, -0.78, coilU);
     const chanA1x = lerp(-1.08 - Math.sin(wPhase) * 0.11 * weaveScale, -0.78, coilU);
@@ -9890,8 +9861,8 @@ export class SectSystem {
     const chanA0z = lerp(0.28 + Math.sin(wPhase) * 0.05 * weaveScale, 0.34, coilU);
     const chanA1z = lerp(-0.28 - Math.sin(wPhase) * 0.05 * weaveScale, -0.34, coilU);
 
-    a.arm[0].rotation.set(lerp(startArmX, chanA0x, sitIn), chanA0y * sitIn, chanA0z * sitIn);
-    a.arm[1].rotation.set(lerp(startArmX, chanA1x, sitIn), chanA1y * sitIn, chanA1z * sitIn);
+    a.arm[0].rotation.set(lerp(startArmX, chanA0x, sitIn), chanA0y * sitIn, lerp(-startArmZ, chanA0z, sitIn));
+    a.arm[1].rotation.set(lerp(startArmX, chanA1x, sitIn), chanA1y * sitIn, lerp(startArmZ, chanA1z, sitIn));
     if (a.forearm?.[0]) a.forearm[0].rotation.set(-0.56 * sitIn, 0, 0);
     if (a.forearm?.[1]) a.forearm[1].rotation.set(-0.56 * sitIn, 0, 0);
 
@@ -10100,6 +10071,14 @@ export class SectSystem {
       const dx = (K.tx || p.x) - p.x;
       const dz = (K.tz || p.z) - p.z;
       const dd = Math.hypot(dx, dz);
+      const crawlPhase = K.t * 7.2 + idx * 1.1;
+      const isMovingCrawl = dd > 0.05;
+      const enterRaw = Math.max(0, Math.min(1, K.t / 0.26));
+      const enterU = enterRaw * (2 - enterRaw);
+      const crawlAmp = isMovingCrawl ? enterU : enterU * 0.32;
+      const s = Math.sin(crawlPhase) * crawlAmp;
+      const c = Math.cos(crawlPhase) * crawlAmp;
+
       if (dd > 0.05) {
         let vx = dx / dd;
         let vz = dz / dd;
@@ -10125,9 +10104,11 @@ export class SectSystem {
           }
         }
         const vl = Math.hypot(vx, vz) || 1;
-        const s = Math.min(dd, dt * Math.max(0.5, dd / Math.max(0.3, KCR - K.t)));
-        p.x += (vx / vl) * s;
-        p.z += (vz / vl) * s;
+        const pullSurge = 0.78 + 0.44 * Math.abs(Math.sin(crawlPhase));
+        const baseCrawlSpd = Math.max(0.5, dd / Math.max(0.3, KCR - K.t));
+        const stepDist = Math.min(dd, dt * baseCrawlSpd * pullSurge);
+        p.x += (vx / vl) * stepDist;
+        p.z += (vz / vl) * stepDist;
         if (isTowerKo) {
           const rC = Math.hypot(p.x - o[0], p.z - o[2]);
           if (rC > maxCrawlR) {
@@ -10137,16 +10118,44 @@ export class SectSystem {
         }
         turn(a.grp, Math.atan2(vx, vz), dt * 10);
       }
-      const w = Math.sin(k * 7);
+      // Sleek low panther/shinobi tactical crawl with diagonal limb coordination & torso twist
+      const bodyPitchX = lerp(0.28, 1.18, enterU) + Math.abs(c) * 0.04;
+      const bodyY = lerp(0, 0.105, enterU) + Math.abs(c) * 0.018;
+      const bodyYaw = s * 0.16;
+      const bodyRoll = -s * 0.09;
       if (a.body) {
-        a.body.rotation.set(1.35, 0, 0);
-        a.body.position.y = 0.1;
+        a.body.rotation.set(bodyPitchX, bodyYaw, bodyRoll);
+        a.body.position.y = bodyY;
       }
-      a.leg[0].rotation.x = w * 0.3;
-      a.leg[1].rotation.x = -w * 0.3;
-      a.arm[0].rotation.set(2.5 + w * 0.5, 0, 0);
-      a.arm[1].rotation.set(2.5 - w * 0.5, 0, 0);
-      if (arenaFxVis && Math.random() < dt * 3) this.world.fx.burst(p.x, o[1] + 0.25, p.z, 0x88c8ff, 1, 0.5, 0.05);
+      a.leg[0].rotation.x = lerp(0, -0.02, enterU) - s * 0.25;
+      a.leg[1].rotation.x = lerp(0, -0.02, enterU) + s * 0.25;
+      a.leg[0].rotation.z = -0.32 * enterU - Math.max(0, s) * 0.14;
+      a.leg[1].rotation.z = 0.32 * enterU + Math.max(0, -s) * 0.14;
+
+      const armBaseX = lerp(-0.2, -1.42, enterU);
+      a.arm[0].rotation.set(
+        armBaseX + s * 0.56,
+        (0.18 + s * 0.16) * enterU,
+        -0.34 * enterU - Math.max(0, -s) * 0.24
+      );
+      a.arm[1].rotation.set(
+        armBaseX - s * 0.56,
+        (-0.18 + s * 0.16) * enterU,
+        0.34 * enterU + Math.max(0, s) * 0.24
+      );
+      if (a.forearm?.[0]) a.forearm[0].rotation.set((-0.42 - Math.max(0, -s) * 0.24) * enterU, 0, 0);
+      if (a.forearm?.[1]) a.forearm[1].rotation.set((-0.42 - Math.max(0, s) * 0.24) * enterU, 0, 0);
+      if (a.cp) {
+        a.cpk = (a.cpk || 0) + (-0.36 - (a.cpk || 0)) * Math.min(1, dt * 8);
+        a.cp.rotation.x = a.cpk + Math.sin(crawlPhase * 2) * 0.07;
+      }
+      if (a.blob) {
+        a.blob.position.y = 0.014;
+        a.blob.scale.setScalar(1.04);
+      }
+      if (arenaFxVis && isMovingCrawl && Math.random() < dt * 4.5) {
+        this.world.fx.burst(p.x, o[1] + 0.14, p.z, K.rs ? 0x8ef5c8 : 0x9ed8ff, 1, 0.55, 0.048);
+      }
       if (K.t >= KCR || (dd < 0.06 && K.t > 1.2)) {
         K.ph = 1;
         K.t = 0;
@@ -10292,6 +10301,10 @@ export class SectSystem {
         a.leg[1].rotation.set(0, 0, 0);
         a.arm[0].rotation.set(0, 0, 0);
         a.arm[1].rotation.set(0, 0, 0);
+        if (a.cp) {
+          a.cpk = 0;
+          a.cp.rotation.x = 0.1;
+        }
         if (a.forearm?.[0]) a.forearm[0].rotation.set(0, 0, 0);
         if (a.forearm?.[1]) a.forearm[1].rotation.set(0, 0, 0);
         if (a.blob) {
@@ -10413,7 +10426,7 @@ export class SectSystem {
       0.03 *
         this.world.vs.reduce(
           (sum, v) =>
-            v.sx && v.sx.ln === 5 && v.sx.lv >= 35 && v.sx.st !== 'raid' && !v.sx.ko ? sum + 8 : sum,
+            v.sx && v.sx.ln === 5 && v.sx.lv >= SKILL_UNLOCK_LVS.s3 && v.sx.st !== 'raid' && !v.sx.ko ? sum + 8 : sum,
           0
         ));
 
@@ -11212,15 +11225,15 @@ export class SectSystem {
     const hL = this.BL(39);
 
     const homeStewards = this.world.vs.filter((q) => !q.wk && q.sx && q.sx.ln === 5 && q.sx.st !== 'raid' && !q.sx.ko);
-    const hasStewardS2 = homeStewards.some((q) => q.sx!.lv >= 20);
-    const hasStewardS3 = homeStewards.some((q) => q.sx!.lv >= 35);
-    const hasStewardUlt = homeStewards.some((q) => q.sx!.lv >= 50);
+    const hasStewardS2 = homeStewards.some((q) => q.sx!.lv >= SKILL_UNLOCK_LVS.s2);
+    const hasStewardS3 = homeStewards.some((q) => q.sx!.lv >= SKILL_UNLOCK_LVS.s3);
+    const hasStewardUlt = homeStewards.some((q) => q.sx!.lv >= SKILL_UNLOCK_LVS.ult);
     const stewardCoinMul = (hasStewardS2 ? 1.25 : 1) * (hasStewardUlt ? 1.15 : 1);
 
     const farmSkillSum = this.world.vs.reduce(
       (sum, q) =>
         q.sx && q.sx.ln === 5 && q.sx.st !== 'raid' && !q.sx.ko
-          ? sum + 1.2 + (q.sx.lv >= 20 ? 0.4 : 0)
+          ? sum + 1.2 + (q.sx.lv >= SKILL_UNLOCK_LVS.s2 ? 0.4 : 0)
           : sum,
       0
     );
@@ -13261,21 +13274,24 @@ export class SectSystem {
       ((i >= 1 || (this.st.wt || 0) > 0) && Math.random() < bonusTicketChance ? 1 : 0);
     this.addSkinTickets(ticketDrop);
 
+    const scrollDrop = 1 + ((i >= 1 || (this.st.wt || 0) > 0) && Math.random() < 0.35 ? 1 : 0);
+    this.addLineageScrolls(scrollDrop);
+
     this.cb.sfx('boss_kill');
     if (this.v === 1) {
       if (firstDroppedGear) {
         this.cb.pop(
           this.IS[i].p[0],
           this.IS[i].p[2],
-          `🎁 +${ticketDrop}🎫 · ${firstDroppedGear.icon} ${firstDroppedGear.name} Lv.${firstDroppedGear.lv}`
+          `🎁 +${scrollDrop}📜 +${ticketDrop}🎫 · ${firstDroppedGear.icon} ${firstDroppedGear.name} Lv.${firstDroppedGear.lv}`
         );
       } else {
-        this.cb.pop(this.IS[i].p[0], this.IS[i].p[2], `🎫 +${ticketDrop} ตั๋วสุ่มสกิน`);
+        this.cb.pop(this.IS[i].p[0], this.IS[i].p[2], `📜 +${scrollDrop} ยันต์เปลี่ยนสาย · 🎫 +${ticketDrop}`);
       }
     }
-    this.cb.toast(`🐉 ล้มบอส ${this.IS[i].n} · +${ticketDrop}🎫 · 🎁 ${dropTxt}`);
+    this.cb.toast(`🐉 ล้มบอส ${this.IS[i].n} · +${scrollDrop}📜 · +${ticketDrop}🎫 · 🎁 ${dropTxt}`);
     this.cb.tk(
-      `🐉 ปราบจ้าวอสูรสำเร็จ! ได้รับ +${this.IS[i].ess}🔮 +${ticketDrop}🎫 · 🎁 ${dropTxt}`,
+      `🐉 ปราบจ้าวอสูรสำเร็จ! ได้รับ +${this.IS[i].ess}🔮 +${scrollDrop}📜 +${ticketDrop}🎫 · 🎁 ${dropTxt}`,
       i
     );
     this.bossHP[i].forEach((b) => (b.rs = RSB[Math.min(i, 3)]));
@@ -14572,16 +14588,18 @@ export class SectSystem {
         v.m.visible = false;
 
         if (phase === 'walk') {
-          const wDu = Math.max(0.15, ji.walkDu || 0.5);
+          const wDu = Math.max(0.18, ji.walkDu || 0.42);
           if (!pz) ji.walkT = (ji.walkT || 0) + dt;
           const wt = Math.max(0, Math.min(1, (ji.walkT || 0) / wDu));
           const wsx = ji.walkSx ?? ji.sx;
           const wsz = ji.walkSz ?? ji.sz;
+          const walkDist = Math.hypot(ji.sx - wsx, ji.sz - wsz);
+          const walkSpd = walkDist / wDu;
           const wx = lerp(wsx, ji.sx, wt);
           const wz = lerp(wsz, ji.sz, wt);
           const wy = this.world.jy(this._wPts.guard.set(wx, 0, wz));
           const wYaw = ji.walkYaw ?? ji.yaw;
-          if (!pz) ji.walkPhase = (ji.walkPhase || 0) + dt * 6.4;
+          if (!pz) ji.walkPhase = (ji.walkPhase || 0) + dt * (6.2 * Math.max(0.85, walkSpd));
           v.m.position.set(wx, wy, wz);
           if (this.FAR) {
             a.grp.visible = false;
@@ -14594,7 +14612,7 @@ export class SectSystem {
             if (a.lod) a.lod.visible = false;
             a.grp.visible = showSect || showJump;
             a.grp.position.set(wx, wy, wz);
-            a.grp.rotation.set(0, wYaw, 0);
+            turn(a.grp, wYaw, dt * 12);
             a.grp.scale.setScalar(0.37);
             this.poseCrossIslandWalk(a, ji, dt, ji.walkPhase || 0, true);
           }
@@ -14608,16 +14626,10 @@ export class SectSystem {
 
         if (phase === 'coil') {
           if (!pz) ji.coilT = (ji.coilT || 0) + dt;
-          const ct = Math.max(0, Math.min(1, (ji.coilT || 0) / 0.32));
-          const stepT = ct * ct * (3 - 2 * ct);
-          const cx = lerp(ji.walkSx ?? ji.sx, ji.sx, stepT);
-          const cz = lerp(ji.walkSz ?? ji.sz, ji.sz, stepT);
-          const cy = lerp(ji.walkSy ?? ji.sy, ji.sy, stepT);
-          const startYaw = ji.walkYaw ?? ji.yaw;
-          let dYaw = ji.yaw - startYaw;
-          while (dYaw > Math.PI) dYaw -= Math.PI * 2;
-          while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-          const cYaw = startYaw + dYaw * stepT;
+          const ct = Math.max(0, Math.min(1, (ji.coilT || 0) / 0.3));
+          const cx = ji.sx;
+          const cz = ji.sz;
+          const cy = ji.sy;
           v.m.position.set(cx, cy, cz);
           const qjCoil = {
             arc: 0,
@@ -14632,17 +14644,17 @@ export class SectSystem {
             const lg = this.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
             lg.visible = showSect || showJump;
             lg.position.set(cx, cy, cz);
-            lg.rotation.set(0, cYaw, 0);
+            lg.rotation.set(0, ji.yaw, 0);
             lg.scale.setScalar(0.76);
           } else {
             if (a.lod) a.lod.visible = false;
             a.grp.visible = showSect || showJump;
             a.grp.position.set(cx, cy, cz);
-            a.grp.rotation.set(0, cYaw, 0);
+            turn(a.grp, ji.yaw, dt * 14);
             a.grp.scale.setScalar(0.37);
             this.poseCrossIslandJump(a, ji, dt, qjCoil, 0, true, true);
           }
-          if ((ji.coilT || 0) >= 0.32) {
+          if ((ji.coilT || 0) >= 0.3) {
             ji.phase = 'jump';
             ji.t = 0;
             ji.windCd = 0.08;
@@ -14751,16 +14763,18 @@ export class SectSystem {
 
         const phase = jr.phase || 'jump';
         if (phase === 'walk') {
-          const wDu = Math.max(0.15, jr.walkDu || 0.5);
+          const wDu = Math.max(0.2, jr.walkDu || 0.5);
           if (!pz) jr.walkT = (jr.walkT || 0) + dt;
           const wt = Math.max(0, Math.min(1, (jr.walkT || 0) / wDu));
           const wsx = jr.walkSx ?? jr.sx;
           const wsz = jr.walkSz ?? jr.sz;
+          const walkDist = Math.hypot(jr.sx - wsx, jr.sz - wsz);
+          const walkSpd = walkDist / wDu;
           const wx = lerp(wsx, jr.sx, wt);
           const wz = lerp(wsz, jr.sz, wt);
           const wy = jr.sy;
           const wYaw = jr.walkYaw ?? jr.yaw;
-          if (!pz) jr.walkPhase = (jr.walkPhase || 0) + dt * 6.2;
+          if (!pz) jr.walkPhase = (jr.walkPhase || 0) + dt * (6.2 * Math.max(0.85, walkSpd));
           v.m.position.set(wx, wy, wz);
           if (this.FAR) {
             a.grp.visible = false;
@@ -14773,7 +14787,7 @@ export class SectSystem {
             if (a.lod) a.lod.visible = false;
             a.grp.visible = showJump;
             a.grp.position.set(wx, wy, wz);
-            a.grp.rotation.set(0, wYaw, 0);
+            turn(a.grp, wYaw, dt * 12);
             a.grp.scale.setScalar(0.37);
             this.poseCrossIslandWalk(a, jr, dt, jr.walkPhase || 0, false);
           }
@@ -14808,7 +14822,7 @@ export class SectSystem {
             if (a.lod) a.lod.visible = false;
             a.grp.visible = showJump;
             a.grp.position.set(jr.sx, jr.sy, jr.sz);
-            a.grp.rotation.set(0, jr.yaw, 0);
+            turn(a.grp, jr.yaw, dt * 14);
             a.grp.scale.setScalar(0.37);
             this.poseCrossIslandJump(a, jr, dt, qjCoil, 0, false, true);
           }
@@ -15639,6 +15653,15 @@ export class SectSystem {
       let moveUz = 0;
       let lpWalkEdge = false;
       if (!a.lp && gap) {
+        a.guardT = 0;
+        a.guardDeflectT = 0;
+        v.guardT = 0;
+        a.chargeHold = false;
+        a.chargeT = 0;
+        a.chargeDur = 0;
+        a.readyT = 0;
+        a.landT = 0;
+        this.world.fx.cancelGuardBarrier(`g:${i}`);
         let srcIsl = this.IS[0];
         let bestSrcD = Infinity;
         for (const isl of this.IS) {
@@ -15652,15 +15675,17 @@ export class SectSystem {
         const edgeX = srcIsl ? srcIsl.p[0] + Math.cos(edgeAng) * 3.95 : p.x;
         const edgeZ = srcIsl ? srcIsl.p[2] + Math.sin(edgeAng) * 3.95 : p.z;
         const distToEdge = Math.hypot(edgeX - p.x, edgeZ - p.z);
-        if (srcIsl && bestSrcD < 5.2 && distToEdge > 0.55) {
+        if (srcIsl && bestSrcD < 5.2 && distToEdge > 0.22) {
           a.ed = { x: edgeX, z: edgeZ };
           a.lpCoilT = 0;
           lpWalkEdge = true;
         } else {
           a.ed = null;
           if (!pz) a.lpCoilT = (a.lpCoilT || 0) + dt;
-          if ((a.lpCoilT || 0) < 0.28) {
-            // Brief weighted crouch coil at island rim before jumping
+          if ((a.lpCoilT || 0) < 0.26) {
+            // Brief weighted crouch coil at island rim before jumping (plant feet cleanly, no sliding)
+            a.rvx = 0;
+            a.rvz = 0;
             a.ed = { x: p.x, z: p.z };
             lpWalkEdge = true;
           } else {
@@ -15893,9 +15918,11 @@ export class SectSystem {
             const baseRunSpd =
               ((a.jumpT || 0) > 0
                 ? 1.32 + Math.min(0.45, dd * 0.2)
+                : lpWalkEdge
+                ? 1.28 + Math.min(0.32, dd * 0.14)
                 : 1.15 + Math.min(0.38, dd * 0.18)) * combatMoveMul;
-            const approachRamp = (a.jumpT || 0) > 0 ? 1 : Math.min(1, Math.max(0.28, dd / 0.7));
-            const runSpd = baseRunSpd * approachRamp;
+            const approachRamp = (a.jumpT || 0) > 0 || lpWalkEdge ? 1 : Math.min(1, Math.max(0.28, dd / 0.7));
+            const runSpd = (a.swt || 0) > 0 && lpWalkEdge ? 0 : baseRunSpd * approachRamp;
             const kv = 1 - Math.exp(-10 * dt);
             a.rvx = (a.rvx ?? ux * runSpd) + (ux * runSpd - (a.rvx ?? ux * runSpd)) * kv;
             a.rvz = (a.rvz ?? uz * runSpd) + (uz * runSpd - (a.rvz ?? uz * runSpd)) * kv;
@@ -16288,7 +16315,7 @@ export class SectSystem {
                       this.cb.sfx('charge_ready', p.x, p.z, { vol: 0.78, pitch: 1.08 });
                     }
                   }
-                  if (isUltCast || d.lv < 50) {
+                  if (isUltCast) {
                     this.emitUltimateCutsceneIfEligible(
                       v,
                       i,
@@ -16392,9 +16419,10 @@ export class SectSystem {
       const wantFaceMove =
         onSect ||
         !!a.lp ||
+        lpWalkEdge ||
         !curTarget ||
         (far && dd > 1.35 && rSpd > 0.25 && (a.jumpT || 0) <= 0 && (a.swt || 0) <= 0 && !inStrikeReach);
-      const runYaw = Math.atan2(moveUx || dx, moveUz || dz);
+      const runYaw = lpWalkEdge && !far ? Math.atan2(tgx - p.x, tgz - p.z) : Math.atan2(moveUx || dx, moveUz || dz);
       const desiredRotY = wantFaceMove ? runYaw : aimTargetYaw;
       if (this.FAR) {
         a.grp.visible = false;
@@ -16475,7 +16503,7 @@ export class SectSystem {
       } else if (tt) {
         h.wt = 0;
         if (!a.lp && (h.swt || 0) <= 0 && (a.jumpT || 0) <= 0) {
-          const runMix = Math.min(1, (a.rwb || 0) * 1.15);
+          const runMix = lpWalkEdge && far ? 1 : Math.min(1, (a.rwb || 0) * 1.15);
           if (runMix < 0.99) {
             const qG = { ...q };
             this.guardPose(animGroup, br, qG, d.ln, h.wStyle ?? wProfCombat.style, shoulderXCombat);
@@ -16553,7 +16581,7 @@ export class SectSystem {
       }
       let lpBankZ = 0;
       if (lpWalkEdge && !far) {
-        const ct = Math.max(0, Math.min(1, (a.lpCoilT || 0) / 0.28));
+        const ct = Math.max(0, Math.min(1, (a.lpCoilT || 0) / 0.26));
         const coil = Math.sin(ct * Math.PI * 0.5);
         q.lx = lerp(q.lx, -0.58, coil);
         q.rx = lerp(q.rx, -0.44, coil);
@@ -18332,7 +18360,7 @@ export class SectSystem {
       healTickAcc: 0,
       party: [],
       enemies: [],
-      loot: { gems: 0, es: 0, exp: 0, tickets: 0, weapons: [] },
+      loot: { gems: 0, es: 0, exp: 0, tickets: 0, scrolls: 0, weapons: [] },
       logs: [],
     };
   }
@@ -18363,16 +18391,16 @@ export class SectSystem {
     showSword: boolean
   ): void {
     const s = Math.sin(phase);
-    const lx = s * 0.42;
-    const rx = -s * 0.42;
-    const a0 = -s * 0.34 - 0.08;
-    const a1 = s * 0.34 - 0.08;
-    const ea0 = -0.24 - Math.max(0, -s) * 0.2;
-    const ea1 = -0.24 - Math.max(0, s) * 0.2;
-    const bob = Math.abs(Math.cos(phase)) * 0.032;
-    const R = [lx, rx, a0, a1, 0, s * 0.05, 0.08, bob, -0.1, 0.1, 0, 0, 0, 0, ea0, ea1];
+    const lx = s * 0.72;
+    const rx = -s * 0.72;
+    const a0 = -s * 0.56 - 0.08;
+    const a1 = s * 0.48 - 0.14;
+    const ea0 = -0.26 - Math.max(0, -s) * 0.24;
+    const ea1 = -0.26 - Math.max(0, s) * 0.24;
+    const bob = s * s * 0.044;
+    const R = [lx, rx, a0, a1, 0, -s * 0.08, 0.14, bob, -0.1, 0.1, 0, 0, 0, 0, ea0, ea1];
     const Z = pzState.pz && pzState.pz.length === 16 ? pzState.pz : (pzState.pz = R.slice());
-    const kz = 1 - Math.exp(-15 * dt);
+    const kz = 1 - Math.exp(-18 * dt);
     for (let j = 0; j < 16; j++) Z[j] += (R[j] - Z[j]) * kz;
     if (rig.sw) rig.sw.visible = showSword;
     if (rig.bar) rig.bar.visible = false;
@@ -18380,7 +18408,7 @@ export class SectSystem {
     if (rig.carryGrp) rig.carryGrp.visible = false;
     this.toolOf(rig, '');
     if (rig.cp) {
-      const tgtCp = 0.14 + Math.abs(s) * 0.06;
+      const tgtCp = 0.18 + Math.abs(s) * 0.06;
       rig.cpk = (rig.cpk || 0) + (tgtCp - (rig.cpk || 0)) * Math.min(1, dt * 9);
       rig.cp.rotation.x = 0.1 + rig.cpk;
     }
@@ -18588,6 +18616,30 @@ export class SectSystem {
     const flyDist = Math.hypot(tx - sx, tz - sz);
     const showBoth = v.towerWalk?.showBoth ?? (this.v !== 1 || this.cb.isTowerCloseVisible());
 
+    const walkDist = Math.hypot(sx - walkSx, sz - walkSz);
+    const stepYaw = walkDist > 0.05 ? Math.atan2(sx - walkSx, sz - walkSz) : yaw;
+    const needPadWalk = walkDist > 0.08;
+    const initPz = v.ps
+      ? [
+          v.ps.sitL + v.ps.sw,
+          v.ps.sitL - v.ps.sw,
+          v.ps.a0,
+          v.ps.a1,
+          0,
+          v.ps.tw || 0,
+          v.ps.ln,
+          v.ps.by,
+          v.ps.az0 || 0,
+          v.ps.az1 || 0,
+          v.ps.ay0 || 0,
+          v.ps.ay1 || 0,
+          0,
+          0,
+          v.ps.ea0 || 0,
+          v.ps.ea1 || 0,
+        ]
+      : undefined;
+
     v.towerWalk = null;
     v.zt = null;
     v.zp = null;
@@ -18604,13 +18656,17 @@ export class SectSystem {
       tz,
       yaw,
       slotIdx,
-      phase: 'coil',
+      phase: needPadWalk ? 'walk' : 'coil',
       walkSx,
       walkSy,
       walkSz,
-      walkYaw,
+      walkT: 0,
+      walkDu: Math.max(0.18, walkDist / 1.35),
+      walkYaw: needPadWalk ? stepYaw : walkYaw,
+      walkPhase: v.wph ?? 0,
       coilT: 0,
       windCd: 0.08,
+      pz: initPz,
     };
 
     const rig = v.av2 || (v.av2 = this.mkAv(v));
@@ -19064,7 +19120,7 @@ export class SectSystem {
       sz = tp[2] + Math.sin(edgeAng) * 2.95;
       sy = surfY;
       const walkDist = Math.hypot(sx - walkSx, sz - walkSz);
-      startPhase = walkDist > 0.3 ? 'walk' : 'coil';
+      startPhase = walkDist > 0.08 ? 'walk' : 'coil';
     }
     const yaw = Math.atan2(ex - sx, ez - sz);
     const walkDist = Math.hypot(sx - walkSx, sz - walkSz);
@@ -19105,11 +19161,12 @@ export class SectSystem {
       walkSy,
       walkSz,
       walkT: 0,
-      walkDu: Math.max(0.25, walkDist / 2.15),
+      walkDu: Math.max(0.22, walkDist / 1.45),
       walkYaw,
-      walkPhase: 0,
+      walkPhase: curPv?.rph ?? 0,
       coilT: 0,
       windCd: 0.08,
+      pz: curPv?.pz?.slice(),
     };
 
     if (this.towerRun.party.length === 0 && this.towerRun.phase === 'fighting') {
@@ -19296,7 +19353,7 @@ export class SectSystem {
         };
 
         rig.towerWt = 0;
-        if (pv.swt <= 0 && pv.jumpT <= 0) {
+        if (pv.swt <= 0 && pv.jumpT <= 0 && pv.introPhase !== 'walk') {
           const runMix = Math.min(1, pv.rwb * 1.15);
           if (runMix < 0.99) {
             const qG = { ...q };
@@ -19996,6 +20053,7 @@ export class SectSystem {
 
     const killerV = this.world.vs[killer.vsIdx];
     if (killerV && !killerV.wk && killerV.sx) {
+      this.advanceDiscipleQuest(killerV, tgt.isBoss ? 'boss' : 'kill', 1);
       this.grantDiscipleExp(killerV, exp);
       killer.lv = killerV.sx.lv;
       killer.cp = this.cp(killerV.sx);
@@ -20029,9 +20087,18 @@ export class SectSystem {
         this.towerRun.loot.tickets = (this.towerRun.loot.tickets || 0) + 1;
         this.pushTowerLog('🎫 บอสดรอปตั๋วสุ่มสกิน +1 🎫', 'clear');
       }
+      if (Math.random() < 0.5) {
+        this.addLineageScrolls(1);
+        this.towerRun.loot.scrolls = (this.towerRun.loot.scrolls || 0) + 1;
+        this.pushTowerLog('📜 บอสดรอปยันต์เปลี่ยนสาย +1 📜', 'clear');
+      }
       if (this.v !== 1 && this.cb.isTowerCloseVisible()) {
         this.cb.sfx('boss_kill');
       }
+    } else if (tgt.isElite && Math.random() < 0.15) {
+      this.addLineageScrolls(1);
+      this.towerRun.loot.scrolls = (this.towerRun.loot.scrolls || 0) + 1;
+      this.pushTowerLog('📜 เอลีทดรอปยันต์เปลี่ยนสาย +1 📜', 'clear');
     }
 
     tw.totalClears = (tw.totalClears || 0) + 1;

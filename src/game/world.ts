@@ -11,6 +11,7 @@ import {
   NM,
   rollVillagerIdentity,
   rollWorkerStats,
+  SKILL_UNLOCK_LVS,
   ZN,
 } from './constants';
 import { getDiscipleMoveSpeed } from './gear';
@@ -1804,7 +1805,7 @@ export class WorldState {
     const d = v.sx;
     if (!d) return 1;
     const statMove = getDiscipleMoveSpeed(d).statMul;
-    const roleMul = d.ln === 5 ? (d.lv >= 35 ? 1.22 : 1.12) : d.ln < 0 ? 1.05 : 1;
+    const roleMul = d.ln === 5 ? (d.lv >= SKILL_UNLOCK_LVS.s3 ? 1.22 : 1.12) : d.ln < 0 ? 1.05 : 1;
     return roleMul * statMove * (1 + econBonus);
   }
 
@@ -1820,7 +1821,7 @@ export class WorldState {
     }
     const d = v.sx;
     if (!d) return 0;
-    if (d.ln === 5) return d.lv >= 50 ? 4 : d.lv >= 20 ? 3 : 2;
+    if (d.ln === 5) return d.lv >= SKILL_UNLOCK_LVS.ult ? 4 : d.lv >= SKILL_UNLOCK_LVS.s2 ? 3 : 2;
     if (d.ln < 0) return d.lv >= 5 ? 1 : 0;
     return 0;
   }
@@ -4959,7 +4960,8 @@ export class WorldState {
           sw: 0,
         });
       const kk = 1 - Math.exp(-((v.bl || 0) > 0 ? 11 : 18) * adt);
-      P_.sw = (P_.sw || 0) + (sw - (P_.sw || 0)) * kk;
+      const kkWalkLeg = mvI ? 1 - Math.exp(-22 * adt) : kk;
+      P_.sw = (P_.sw || 0) + (sw - (P_.sw || 0)) * (mvI ? kkWalkLeg : kk);
       sw = P_.sw;
       P_.a0 += (a0 - P_.a0) * kk;
       P_.a1 += (a1 - P_.a1) * kk;
@@ -4981,7 +4983,7 @@ export class WorldState {
       P_.lz0 = (P_.lz0 || 0) + (lz0 - (P_.lz0 || 0)) * kk;
       P_.lz1 = (P_.lz1 || 0) + (lz1 - (P_.lz1 || 0)) * kk;
       P_.hop += (hop - P_.hop) * kk;
-      P_.sitL += (sitL - P_.sitL) * kk;
+      P_.sitL += (sitL - P_.sitL) * (mvI && sitL === 0 ? kkWalkLeg : kk);
       P_.wb += (wb - P_.wb) * kk;
       a0 = P_.a0;
       a1 = P_.a1;

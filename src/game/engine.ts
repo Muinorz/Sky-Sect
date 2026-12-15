@@ -29,6 +29,7 @@ import { getDiscipleAttackSpeed, getWeaponCombatProfile } from './gear';
 import { FxSystem } from './models/fx';
 import { SectSystem } from './sect';
 import { getSectDiscipleCap, getTrainingDummyCount } from './sectLevel';
+import { getEternalEnemyCp } from './tower';
 import { WorldState } from './world';
 import type {
   BuildingEntry,
@@ -65,7 +66,8 @@ export type ResourceAdjustKey =
   | 'water'
   | 'food'
   | 'es'
-  | 'tickets';
+  | 'tickets'
+  | 'lineageScrolls';
 
 export function computeHpTickBg(hpMax: number, maxSegs = 10): string {
   if (!Number.isFinite(hpMax) || hpMax < 15) return 'none';
@@ -183,6 +185,7 @@ export interface HudSnapshot {
   towerFighterCount: number;
   towerMonsterCount: number;
   skinTickets: number;
+  lineageScrolls: number;
   enhanceWeaponLv: number;
   enhanceArmorLv: number;
   enhanceLuckTokens: number;
@@ -220,6 +223,7 @@ export interface FollowedSkillCd {
   baseCd: number;
   unlocked: boolean;
   unlockLv: number;
+  needsAwaken?: boolean;
   cdMax: number;
   cdRem: number;
   scalingBadge?: string;
@@ -588,11 +592,13 @@ export class SkySectEngine {
     el: HTMLDivElement;
     lvRingEl: HTMLDivElement;
     lvEl: HTMLSpanElement;
+    cpEl: HTMLSpanElement;
     iconEl: HTMLSpanElement;
     nameEl: HTMLSpanElement;
     trackEl: HTMLDivElement;
     fillEl: HTMLDivElement;
     lastLv: string;
+    lastCp: string;
     lastIcon: string;
     lastName: string;
     lastPct: string;
@@ -1903,10 +1909,12 @@ export class SkySectEngine {
       const zi = b.userData.i as number;
       const zone = this.sect.IS[zi];
       const hp = this.sect.bossHP[zi]?.[b.userData.k]?.hp ?? 0;
+      const zMul = this.sect.st.m[zi] || 1;
+      const bossCp = getEternalEnemyCp({ maxHp: (zone?.hp || 1) * zMul, atk: (zone?.atk || 1) * zMul, def: 0 });
       register(b, {
         key: `boss_${zi}`,
         title: `🐉 จ้าวอสูร ${zone.n}`,
-        sub: `${zone.lr || ''} · HP ${Math.ceil(hp).toLocaleString('en')}`,
+        sub: `${zone.lr || ''} · ⚡${this.fmtCompactNum(bossCp)} · HP ${Math.ceil(hp).toLocaleString('en')}`,
         x: b.position.x,
         y: b.position.y + 1.95,
         z: b.position.z,
@@ -1920,10 +1928,13 @@ export class SkySectEngine {
       const k = m.userData.k as number;
       const zone = this.sect.IS[zi];
       const hp = this.sect.MN[zi]?.[k]?.hp ?? 0;
+      const zMul = this.sect.st.m[zi] || 1;
+      const mnMaxHp = (this.sect.MN[zi]?.[k]?.mh || zone?.mhp || 1) * zMul;
+      const mnCp = getEternalEnemyCp({ maxHp: mnMaxHp, atk: (zone?.matk || 1) * zMul, def: 0 });
       register(m, {
         key: `mn_${zi}_${k}`,
         title: `${k & 1 ? '👹 ยอดสมุนอสูร' : '👾 สมุนอสูร'} (${zone.n})`,
-        sub: `HP ${Math.ceil(hp).toLocaleString('en')}`,
+        sub: `⚡${this.fmtCompactNum(mnCp)} · HP ${Math.ceil(hp).toLocaleString('en')}`,
         x: m.position.x,
         y: m.position.y + 0.95,
         z: m.position.z,
@@ -2625,6 +2636,15 @@ export class SkySectEngine {
     return ok;
   }
 
+  public craftLineageScroll(): boolean {
+    const ok = this.sect.craftLineageScroll();
+    if (ok) {
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return ok;
+  }
+
   public focusTowerIsland(): void {
     const tp = this.sect.towerPagoda?.position;
     if (!tp) return;
@@ -2991,6 +3011,8 @@ export class SkySectEngine {
       this.sect.st.es = Math.max(0, Math.round(this.sect.st.es + d));
     } else if (key === 'tickets') {
       this.sect.addSkinTickets(d);
+    } else if (key === 'lineageScrolls') {
+      this.sect.addLineageScrolls(d);
     }
     this.audio.sfx('ui');
     this.emitHud();
@@ -3008,6 +3030,7 @@ export class SkySectEngine {
     this.world.food = Math.max(0, Math.round(this.world.food + d));
     this.sect.st.es = Math.max(0, Math.round(this.sect.st.es + d));
     this.sect.addSkinTickets(d);
+    this.sect.addLineageScrolls(d);
     this.audio.sfx('ui');
     this.emitHud();
     this.saveGame(false);
@@ -4374,10 +4397,13 @@ export class SkySectEngine {
         if (!b || !b.visible || hp <= 0) {
           this.selectedBuilding = null;
         } else {
+          const zone = this.sect.IS[sb.bossZoneIdx];
+          const zMul = this.sect.st.m[sb.bossZoneIdx] || 1;
+          const bossCp = getEternalEnemyCp({ maxHp: (zone?.hp || 1) * zMul, atk: (zone?.atk || 1) * zMul, def: 0 });
           sb.x = b.position.x;
           sb.y = b.position.y + 1.95;
           sb.z = b.position.z;
-          sb.sub = `${this.sect.IS[sb.bossZoneIdx]?.lr || ''} · HP ${Math.ceil(hp).toLocaleString('en')}`;
+          sb.sub = `${zone?.lr || ''} · ⚡${this.fmtCompactNum(bossCp)} · HP ${Math.ceil(hp).toLocaleString('en')}`;
         }
       } else if (sb.minionInfo) {
         const { z, k } = sb.minionInfo;
@@ -4386,10 +4412,14 @@ export class SkySectEngine {
         if (!m || !m.visible || hp <= 0) {
           this.selectedBuilding = null;
         } else {
+          const zone = this.sect.IS[z];
+          const zMul = this.sect.st.m[z] || 1;
+          const mnMaxHp = (this.sect.MN[z]?.[k]?.mh || zone?.mhp || 1) * zMul;
+          const mnCp = getEternalEnemyCp({ maxHp: mnMaxHp, atk: (zone?.matk || 1) * zMul, def: 0 });
           sb.x = m.position.x;
           sb.y = m.position.y + 0.95;
           sb.z = m.position.z;
-          sb.sub = `HP ${Math.ceil(hp).toLocaleString('en')}`;
+          sb.sub = `⚡${this.fmtCompactNum(mnCp)} · HP ${Math.ceil(hp).toLocaleString('en')}`;
         }
       }
 
@@ -4799,6 +4829,7 @@ export class SkySectEngine {
         sx: number;
         sy: number;
         lvText: string;
+        cpText: string;
         icon: string;
         name: string;
         pct: string;
@@ -4817,7 +4848,13 @@ export class SkySectEngine {
           if (focusMonsterZone >= 0 && zi !== focusMonsterZone) continue;
           const hp = this.sect.bossHP[zi]?.[b.userData.k]?.hp ?? 0;
           if (hp <= 0) continue;
-          const maxHp = Math.max(1, (this.sect.IS[zi]?.hp || 1) * (this.sect.st.m[zi] || 1));
+          const zMul = this.sect.st.m[zi] || 1;
+          const maxHp = Math.max(1, (this.sect.IS[zi]?.hp || 1) * zMul);
+          const bossCp = getEternalEnemyCp({
+            maxHp,
+            atk: (this.sect.IS[zi]?.atk || 1) * zMul,
+            def: 0,
+          });
           const pct = `${Math.max(2, Math.min(100, (hp / maxHp) * 100)).toFixed(1)}%`;
           const minLv = zoneUnlockLv(zi);
           const bossLv = Math.max(minLv, zoneUnlockLv(zi + 1) - 1);
@@ -4833,6 +4870,7 @@ export class SkySectEngine {
             sx,
             sy,
             lvText: String(bossLv),
+            cpText: `⚡${this.fmtCompactNum(bossCp)}`,
             icon: '🐉',
             name: 'จ้าวอสูร',
             pct,
@@ -4850,6 +4888,7 @@ export class SkySectEngine {
           sx: number;
           sy: number;
           lvText: string;
+          cpText: string;
           icon: string;
           name: string;
           pct: string;
@@ -4865,7 +4904,13 @@ export class SkySectEngine {
           const mnState = this.sect.MN[zi]?.[k];
           const hp = mnState?.hp ?? 0;
           if (hp <= 0) continue;
-          const maxHp = Math.max(1, (mnState?.mh || 1) * (this.sect.st.m[zi] || 1));
+          const zMul = this.sect.st.m[zi] || 1;
+          const maxHp = Math.max(1, (mnState?.mh || 1) * zMul);
+          const mnCp = getEternalEnemyCp({
+            maxHp,
+            atk: (this.sect.IS[zi]?.matk || 1) * zMul,
+            def: 0,
+          });
           const isElite = (k & 1) !== 0;
           const damaged = hp < maxHp * 0.985;
           const baseY = this.sect.IS[zi]?.p[1] ?? m.position.y;
@@ -4887,6 +4932,7 @@ export class SkySectEngine {
             sx,
             sy,
             lvText: String(mobLv),
+            cpText: `⚡${this.fmtCompactNum(mnCp)}`,
             icon: isElite ? '👹' : '👾',
             name: isElite ? 'ยอดอสูร' : 'สมุนอสูร',
             pct,
@@ -4904,6 +4950,7 @@ export class SkySectEngine {
             sx: mc.sx,
             sy: mc.sy,
             lvText: mc.lvText,
+            cpText: mc.cpText,
             icon: mc.icon,
             name: mc.name,
             pct: mc.pct,
@@ -4952,11 +4999,13 @@ export class SkySectEngine {
                 ? ' [พอสู้ได้]'
                 : ' [สูสี]'
               : '';
+          const rtCp = getEternalEnemyCp(rt);
           mobBarCands.push({
             ownerKey: `tw_${rt.id}`,
             sx,
             sy,
             lvText: `Lv.${rt.lv}`,
+            cpText: `⚡${this.fmtCompactNum(rtCp)}`,
             icon: rt.icon,
             name: `${statusPrefix}${rt.name}${tierLabel}`,
             pct,
@@ -4982,6 +5031,7 @@ export class SkySectEngine {
             mb.sx,
             mb.sy,
             mb.lvText,
+            mb.cpText,
             mb.icon,
             mb.name,
             mb.pct,
@@ -5166,6 +5216,7 @@ export class SkySectEngine {
     sx: number,
     sy: number,
     lvText: string,
+    cpText: string,
     icon: string,
     name: string,
     pct: string,
@@ -5182,10 +5233,13 @@ export class SkySectEngine {
       el.className = 'mobHpWrap';
       const topEl = document.createElement('div');
       topEl.className = 'mobTop';
+      const cpEl = document.createElement('span');
+      cpEl.className = 'mobCp';
       const iconEl = document.createElement('span');
       iconEl.className = 'mobIcon';
       const nameEl = document.createElement('span');
       nameEl.className = 'mobName';
+      topEl.appendChild(cpEl);
       topEl.appendChild(iconEl);
       topEl.appendChild(nameEl);
       const hpRowEl = document.createElement('div');
@@ -5210,11 +5264,13 @@ export class SkySectEngine {
         el,
         lvRingEl,
         lvEl,
+        cpEl,
         iconEl,
         nameEl,
         trackEl,
         fillEl,
         lastLv: '',
+        lastCp: '',
         lastIcon: '',
         lastName: '',
         lastPct: '',
@@ -5236,6 +5292,10 @@ export class SkySectEngine {
       slot.lvEl.textContent = lvText;
       slot.lvRingEl.style.display = lvText ? 'inline-flex' : 'none';
       slot.lvRingEl.classList.toggle('is3Digit', lvText.length >= 3);
+    }
+    if (slot.lastCp !== cpText) {
+      slot.lastCp = cpText;
+      slot.cpEl.textContent = cpText;
     }
     if (slot.lastIcon !== icon) {
       slot.lastIcon = icon;
@@ -5525,6 +5585,7 @@ export class SkySectEngine {
                 baseCd: sk.cd,
                 unlocked,
                 unlockLv: sk.unlockLv,
+                needsAwaken: d.ln < 0,
                 cdMax,
                 cdRem,
                 scalingBadge: skScaling.badge,
@@ -5769,6 +5830,7 @@ export class SkySectEngine {
         this.world.vs.filter((v) => !v.wk && (!!v.towerJumpIn || (v.sx?.st === 'tower' && !!v.towerOnSect))).length,
       towerMonsterCount: this.sect.towerRun.enemies.filter((e) => e.hp > 0).length,
       skinTickets: this.sect.getSkinTickets(),
+      lineageScrolls: this.sect.getLineageScrolls(),
       enhanceWeaponLv: this.sect.getEnhanceState().weaponLv,
       enhanceArmorLv: this.sect.getEnhanceState().armorLv,
       enhanceLuckTokens: this.sect.getEnhanceLuckTokens(),

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { RECRUIT_COIN_COST, STORY, STORY_ORDER } from '../game/constants';
+import { LINEAGE_SCROLL_CRAFT_COST, RECRUIT_COIN_COST, STORY, STORY_ORDER } from '../game/constants';
 import type { ResourceAdjustKey, SkySectEngine } from '../game/engine';
 import {
   getDailyAllClearBonus,
@@ -493,7 +493,29 @@ function SectWarehouseContent({
               <span>🔮 แก่นอสูร</span>
               <span className="whVal">{Math.floor(st.es).toLocaleString('en')}</span>
             </div>
-            <div className="whSub">เปลี่ยนสาย · พัฒนาสำนัก</div>
+            <div className="whSub">พัฒนาสำนัก · หลอมยันต์เปลี่ยนสาย</div>
+          </div>
+          <div className="whTreasuryCard">
+            <div className="whCardTop">
+              <span>📜 ยันต์เปลี่ยนสาย</span>
+              <span className="whVal">{engine.sect.getLineageScrolls().toLocaleString('en')}</span>
+            </div>
+            <div className="whTreasuryFoot">
+              <div className="whSub">เปลี่ยนสาย (บอส/หอคอย/หีบ)</div>
+              <button
+                type="button"
+                className="whSellBtn"
+                disabled={
+                  engine.gems < LINEAGE_SCROLL_CRAFT_COST.gems ||
+                  st.es < LINEAGE_SCROLL_CRAFT_COST.es
+                }
+                onClick={() => {
+                  if (engine.craftLineageScroll()) onRefresh();
+                }}
+              >
+                +1 ({LINEAGE_SCROLL_CRAFT_COST.gems}🪙+{LINEAGE_SCROLL_CRAFT_COST.es}🔮)
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -568,6 +590,12 @@ function SectWarehouseContent({
                   icon: '🔮',
                   name: 'แก่นอสูร',
                   val: Math.floor(st.es),
+                },
+                {
+                  key: 'lineageScrolls' as ResourceAdjustKey,
+                  icon: '📜',
+                  name: 'ยันต์เปลี่ยนสาย',
+                  val: engine.sect.getLineageScrolls(),
                 },
               ].map((item) => (
                 <div key={item.key} className="whSandboxRow">
@@ -925,6 +953,9 @@ export function SectLevelModal({
                       <div className="sectInlineRewards">
                         <span className="isTicket">
                           🎫 +{activePeriodData.allBonus.tickets}
+                        </span>
+                        <span className="isSpecial">
+                          📜 +{activePeriodData.allBonus.scrolls}
                         </span>
                         <span className="isExp">
                           ✨ +{activePeriodData.allBonus.exp.toLocaleString('en')}

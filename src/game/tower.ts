@@ -150,6 +150,7 @@ export interface TowerRunLoot {
   es: number;
   exp: number;
   tickets?: number;
+  scrolls?: number;
   weapons: string[];
 }
 

@@ -1274,6 +1274,17 @@ export default function App() {
                     <div className="zn" title={`${hud.zoneIdx + 1}. ${bossZone.n} (${bossZone.lr})`}>
                       {hud.zoneLocked ? '🌫️ ' : ''}
                       {hud.zoneIdx + 1}. {bossZone.n} <span className="znLv">({bossZone.lr})</span>
+                      {!hud.zoneLocked && engine && (
+                        <span className="znCp">
+                          {' '}· ⚡{fmtCombatNum(
+                            getEternalEnemyCp({
+                              maxHp: bossMax,
+                              atk: bossZone.atk * (engine.sect.st.m[hud.zoneIdx] || 1),
+                              def: 0,
+                            })
+                          )}
+                        </span>
+                      )}
                       {engine && engine.sect.st.wt ? ` · 🌐+${engine.sect.st.wt}` : ''}
                     </div>
                     {engine && (
@@ -1501,7 +1512,9 @@ export default function App() {
                   ...(sk.estDmg ? [`~${fmtCombatNum(sk.estDmg)} ดาเมจ`] : []),
                   `คูลดาวน์ ${Math.round(sk.cdMax)} วิ`,
                   !sk.unlocked
-                    ? `ปลดล็อค Lv.${sk.unlockLv}`
+                    ? sk.needsAwaken
+                      ? 'ปลดล็อคเมื่อปลุกสาย (Lv.5)'
+                      : `ปลดล็อค Lv.${sk.unlockLv}`
                     : isCooling
                     ? `กำลังโหลด (เหลือ ${Math.ceil(sk.cdRem)} วิ)`
                     : 'พร้อมใช้งาน',
@@ -1740,7 +1753,7 @@ export default function App() {
                             {!sk.unlocked && <span className="followCdLock">🔒</span>}
                           </div>
                           <span className="followCdLbl">
-                            {!sk.unlocked ? `Lv${sk.unlockLv}` : shortBadge}
+                            {!sk.unlocked ? (sk.needsAwaken ? 'สายLv5' : `Lv${sk.unlockLv}`) : shortBadge}
                           </span>
                         </button>
                       );

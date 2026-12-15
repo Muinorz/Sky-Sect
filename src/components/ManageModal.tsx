@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fmtMonsterRespawn, zoneUnlockLv } from '../game/constants';
 import type { GraphicsQualityMode, SectLabelMode, SkySectEngine } from '../game/engine';
+import { getEternalEnemyCp } from '../game/tower';
 import { PWAInstallButton, PWAUpdateButton } from './PWAInstallButton';
 
 const ZONE_PAGE_SIZE = 4;
@@ -120,6 +121,11 @@ export function DemonsModal({ engine, onClose, onRefresh }: DemonsModalProps) {
                   const hp = bossEntry?.hp ?? 0;
                   const bossRs = bossEntry?.rs ?? 0;
                   const full = z.hp * (st.m[i] ?? 1);
+                  const bossCp = getEternalEnemyCp({
+                    maxHp: full,
+                    atk: z.atk * (st.m[i] ?? 1),
+                    def: 0,
+                  });
                   const reqLv = zoneUnlockLv(i);
                   const prevOk = i === 0 || (st.k[i - 1] || 0) > 0;
                   return (
@@ -155,7 +161,10 @@ export function DemonsModal({ engine, onClose, onRefresh }: DemonsModalProps) {
                         </>
                       ) : (
                         <>
-                          <div style={{ fontSize: 10.5, opacity: 0.88, marginTop: 2 }}>
+                          <div style={{ fontSize: 10.5, color: '#9df0ff', fontWeight: 700, marginTop: 2 }}>
+                            ⚡ พลังรบบอส: {bossCp.toLocaleString('en')}
+                          </div>
+                          <div style={{ fontSize: 10.5, opacity: 0.88, marginTop: 1 }}>
                             {hp > 0
                               ? `บอส HP: ${Math.max(0, Math.ceil(hp)).toLocaleString('en')} / ${Math.ceil(full).toLocaleString('en')}`
                               : `✨ บอสเกิดใหม่ใน ${fmtMonsterRespawn(bossRs)}`}

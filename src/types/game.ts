@@ -824,6 +824,8 @@ export interface SectState {
   tower?: EndlessTowerState;
   skins?: SectSkinState;
   sectLevel?: SectLevelState;
+  lineageScrolls?: number;
+  lineageScrollsInitV1?: boolean;
 }
 
 export type SkinKind = 'char' | 'weapon';

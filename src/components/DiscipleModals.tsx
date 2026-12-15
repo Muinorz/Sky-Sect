@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import {
   COST,
   CP,
+  LINEAGE_SCROLL_CRAFT_COST,
   LN,
   LND,
   NBIC,
@@ -10,6 +11,7 @@ import {
   TOTAL_LINEAGE_COUNT,
   WEAPON_CATEGORY_META,
   WEAPON_CATEGORY_ORDER,
+  ensureDiscipleQuest,
   getAllowedWeaponCategories,
   getDiscipleExpNeed,
   getLineageSkillScaling,
@@ -166,6 +168,7 @@ export function RosterModal({
       const canPill = lvReady && engine.gems >= engine.sect.pc(d);
       const xpMax = Math.max(1, getDiscipleExpNeed(d.lv));
       const xpPct = isMaxTier ? 100 : d.lv >= needLv ? 100 : Math.min(100, (d.ex / xpMax) * 100);
+      const quest = ensureDiscipleQuest(d, Math.max(1, engine.sect.st.un || 1));
       const stLabel = d.ko
         ? '🤕 คลาน'
         : d.st === 'raid'
@@ -197,6 +200,9 @@ export function RosterModal({
         curHp,
         cp,
         xpPct,
+        needLv,
+        lvReady,
+        quest,
         isMaxTier,
         canPill,
         stLabel,
@@ -215,6 +221,7 @@ export function RosterModal({
   const pendingCount = engine.sect.getPendingRecruitCount();
   const skinColStats = getSkinCollectionStats(skins);
   const tickets = engine.sect.getSkinTickets();
+  const lineageScrolls = engine.sect.getLineageScrolls();
 
   return (
     <div className="ov" onClick={onClose}>
@@ -411,8 +418,26 @@ export function RosterModal({
                               <i style={{ width: `${hpPct}%` }} />
                             </div>
                           </div>
-                          <div className="galleryVitalItem">
-                            <span>📘 {isMaxTier ? 'MAX' : `${Math.round(xpPct)}%`}</span>
+                          <div
+                            className="galleryVitalItem"
+                            title={
+                              isMaxTier
+                                ? 'ระดับสูงสุดแล้ว'
+                                : activeRow.lvReady
+                                ? `ถึงเพดานขั้น Lv.${activeRow.needLv} ต้องทะลวงขั้นก่อนจึงจะเลื่อนเลเวลต่อได้`
+                                : `ภารกิจเลื่อนขั้น: ${activeRow.quest.title} (${activeRow.quest.cur}/${activeRow.quest.target})`
+                            }
+                          >
+                            <span>
+                              📘{' '}
+                              {isMaxTier
+                                ? 'MAX'
+                                : activeRow.lvReady
+                                ? `ตัน Lv.${activeRow.needLv} · รอทะลวง`
+                                : xpPct >= 99.9 && activeRow.quest.cur < activeRow.quest.target
+                                ? `เต็ม · รอ ${activeRow.quest.icon}${activeRow.quest.cur}/${activeRow.quest.target}`
+                                : `${Math.round(xpPct)}%`}
+                            </span>
                             <div className="galleryBarTrack isXp">
                               <i style={{ width: `${xpPct}%` }} />
                             </div>
@@ -815,6 +840,35 @@ export function RosterModal({
                             <small>{equippedWeaponCatMeta.perkSummary}</small>
                           </div>
 
+                          {!isMaxTier && (
+                            <div className="rosterQuestStatsBanner">
+                              {activeRow.lvReady ? (
+                                <>
+                                  <span>
+                                    💊 <b>ถึงเพดานขั้น {TN[d.t]} (Lv.{activeRow.needLv})</b> · ต้องทะลวงขั้นเพื่อเลื่อนเลเวลต่อ
+                                  </span>
+                                  <small>
+                                    ใช้ {engine.sect.pc(d).toLocaleString('en')} 🪙 (กดปุ่มทะลวงขั้นด้านล่าง)
+                                  </small>
+                                </>
+                              ) : (
+                                <>
+                                  <span>
+                                    {activeRow.quest.icon} <b>ภารกิจเลื่อน Lv.{d.lv + 1}:</b> {activeRow.quest.title}
+                                  </span>
+                                  <small>
+                                    คืบหน้า {activeRow.quest.cur.toLocaleString('en')}/{activeRow.quest.target.toLocaleString('en')}
+                                    {xpPct >= 99.9 && activeRow.quest.cur < activeRow.quest.target
+                                      ? ' · EXP เต็มแล้ว รอภารกิจครบเพื่อเลื่อนเลเวล'
+                                      : activeRow.quest.cur >= activeRow.quest.target
+                                      ? ' · ✅ ภารกิจครบแล้ว รอ EXP เต็มหลอด'
+                                      : ''}
+                                  </small>
+                                </>
+                              )}
+                            </div>
+                          )}
+
                           <div className="rosterStatsPopGrid">
                             {STAT_META.map((m, idx) => {
                               const totalVal = Math.round(stats[idx] || 0);
@@ -921,7 +975,9 @@ export function RosterModal({
                                     ? 'อันติ'
                                     : `ทักษะ ${sk.badge}`;
                                 const badgeLabel = !unlocked
-                                  ? `${slotLabel} · 🔒 Lv.${sk.unlockLv}`
+                                  ? d.ln < 0 && idx > 0 && d.lv >= sk.unlockLv
+                                    ? `${slotLabel} · 🔒 ปลุกสาย Lv.5`
+                                    : `${slotLabel} · 🔒 Lv.${sk.unlockLv}`
                                   : effectiveCd > 0
                                   ? `${slotLabel} · CD ${effectiveCd}วิ`
                                   : `${slotLabel} · ตลอด`;
@@ -975,8 +1031,13 @@ export function RosterModal({
                     const targetSkills = getLineageSkills(targetLn);
                     const isFirstPick = d.ln < 0;
                     const canAfford = preview
-                      ? engine.gems >= preview.cost.gems && engine.sect.st.es >= preview.cost.es
+                      ? lineageScrolls >= preview.cost.scrolls &&
+                        engine.gems >= preview.cost.gems &&
+                        engine.sect.st.es >= preview.cost.es
                       : false;
+                    const canCraftScroll =
+                      engine.gems >= LINEAGE_SCROLL_CRAFT_COST.gems &&
+                      engine.sect.st.es >= LINEAGE_SCROLL_CRAFT_COST.es;
                     return (
                       <div className="rosterSubOv" onClick={() => setSubPopup(null)}>
                         <div
@@ -995,7 +1056,7 @@ export function RosterModal({
                                 <span>
                                   {isFirstPick
                                     ? 'เลือกแล้วเริ่มใช้งานได้ทันที (ฟรี!) · ชุดเกราะใช้ร่วมกันทุกสาย'
-                                    : `ปัจจุบัน: ${lnObj ? `${lnObj.i} ${lnObj.n}` : 'ฝึกหัด'} · เปลี่ยนแล้วใช้ได้ทันที`}
+                                    : `ปัจจุบัน: ${lnObj ? `${lnObj.i} ${lnObj.n}` : 'ฝึกหัด'} · มี 📜 ยันต์เปลี่ยนสาย ${lineageScrolls} ใบ (ดรอปบอส/หอคอย/หีบ)`}
                                 </span>
                               </div>
                               <button
@@ -1058,7 +1119,7 @@ export function RosterModal({
                                   <span>
                                     {isFirstPick
                                       ? '🎁 ฟรี'
-                                      : `${preview.cost.gems.toLocaleString('en')}🪙 · ${preview.cost.es.toLocaleString('en')}🔮`}
+                                      : `📜 ${preview.cost.scrolls} ยันต์ (มี ${lineageScrolls})`}
                                   </span>
                                 </div>
                                 <div className="lineageSwitchScaleLine">
@@ -1073,7 +1134,7 @@ export function RosterModal({
                                       </b>
                                       <span>
                                         {sk.slot === 'passive'
-                                          ? 'ติดตัว'
+                                          ? `ติดตัว · Lv.${sk.unlockLv}`
                                           : `Lv.${sk.unlockLv} · ${Math.round(sk.mul * 100)}%`}
                                       </span>
                                     </div>
@@ -1082,6 +1143,11 @@ export function RosterModal({
                                 {preview.stashesWeapon && (
                                   <div className="lineageSwitchWarn">
                                     ⚠️ อาวุธเดิม ({preview.stashesWeapon.name}) ไม่ตรงสาย ระบบจะขายเป็นเหรียญและสวมอาวุธใหม่ให้ทันที
+                                  </div>
+                                )}
+                                {!isFirstPick && lineageScrolls < preview.cost.scrolls && (
+                                  <div className="lineageSwitchWarn">
+                                    📜 ยันต์เปลี่ยนสายไม่พอ (ต้องการ {preview.cost.scrolls} ใบ · มี {lineageScrolls} ใบ) — หาได้จากบอสเกาะ หอคอยนิรันดร์ หีบภารกิจ หรือหลอมด้านล่าง
                                   </div>
                                 )}
                                 {!switchCheck.ok && switchCheck.reason && (
@@ -1099,6 +1165,21 @@ export function RosterModal({
                             >
                               ปิด
                             </button>
+                            {!isFirstPick && preview && lineageScrolls < preview.cost.scrolls && (
+                              <button
+                                type="button"
+                                className="btn sec sm"
+                                disabled={!canCraftScroll}
+                                onClick={() => {
+                                  if (engine.craftLineageScroll()) {
+                                    setTick((t) => t + 1);
+                                    onRefresh?.();
+                                  }
+                                }}
+                              >
+                                📜 หลอม 1 ยันต์ ({LINEAGE_SCROLL_CRAFT_COST.gems}🪙+{LINEAGE_SCROLL_CRAFT_COST.es}🔮)
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="btn sm"
@@ -1126,17 +1207,35 @@ export function RosterModal({
 
         {activeRow && (
           <div className="cardFoot rosterFoot">
-            {activeRow.canPill && (
+            {!activeRow.isMaxTier && !activeRow.lvReady && (
+              <div
+                className={`rosterQuestFootChip${
+                  activeRow.xpPct >= 99.9 && activeRow.quest.cur < activeRow.quest.target
+                    ? ' isBlocking'
+                    : ''
+                }`}
+                title={`${activeRow.quest.title} (${activeRow.quest.cur}/${activeRow.quest.target})`}
+              >
+                <span>
+                  {activeRow.quest.icon} {activeRow.quest.title} ({activeRow.quest.cur}/{activeRow.quest.target})
+                </span>
+                {activeRow.xpPct >= 99.9 && activeRow.quest.cur < activeRow.quest.target && (
+                  <small>· รอภารกิจครบเพื่อเลื่อน Lv</small>
+                )}
+              </div>
+            )}
+            {activeRow.lvReady && (
               <button
                 type="button"
                 className="btn sm"
+                disabled={!activeRow.canPill}
                 onClick={() => {
                   engine.pillDisciple(activeRow.vsIdx);
                   setTick((t) => t + 1);
                   onRefresh?.();
                 }}
               >
-                💊 ทะลวงขั้น ({engine.sect.pc(activeRow.d)}🪙)
+                💊 ทะลวงขั้น ({engine.sect.pc(activeRow.d).toLocaleString('en')}🪙)
               </button>
             )}
             <button
@@ -1175,14 +1274,21 @@ export function RosterModal({
             const assignCheck = assignRow
               ? engine.sect.canChangeDiscipleLineage(assignRow.v, safeLn)
               : { ok: false, reason: 'ยังไม่มีศิษย์ Lv.5+ ในสำนัก' };
-            const assignCost = assignRow ? engine.sect.getLineageSwitchCost(assignRow.d) : { gems: 0, es: 0 };
+            const assignCost = assignRow ? engine.sect.getLineageSwitchCost(assignRow.d) : { scrolls: 0, gems: 0, es: 0 };
             const assignPreview =
               assignRow && !isSameAsCurrent
                 ? engine.sect.previewDiscipleLineageSwitch(assignRow.v, safeLn)
                 : null;
             const canAffordAssign = assignRow
-              ? engine.gems >= assignCost.gems && engine.sect.st.es >= assignCost.es
+              ? lineageScrolls >= assignCost.scrolls &&
+                engine.gems >= assignCost.gems &&
+                engine.sect.st.es >= assignCost.es
               : false;
+            const needCraftCodex =
+              !!assignRow && !isSameAsCurrent && assignRow.d.ln >= 0 && lineageScrolls < assignCost.scrolls;
+            const canCraftCodexScroll =
+              engine.gems >= LINEAGE_SCROLL_CRAFT_COST.gems &&
+              engine.sect.st.es >= LINEAGE_SCROLL_CRAFT_COST.es;
             const growthWeights = [0.14, 1, 0.85, 0.9, 1];
             const growthScores = lnDef.g.map((val, idx) => ({ idx, score: val * growthWeights[idx] }));
             const topGrowthSet = new Set(
@@ -1238,6 +1344,8 @@ export function RosterModal({
                       </span>
                       <span aria-hidden="true">·</span>
                       <span>{scaling.badge}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>📜 {lineageScrolls} ยันต์</span>
                       <span aria-hidden="true">·</span>
                       <span>Lv.5+ {lv5Rows.length} คน</span>
                     </div>
@@ -1475,14 +1583,14 @@ export function RosterModal({
                           <small>
                             {assignRow
                               ? `คำนวณจาก ${assignDisplayName}`
-                              : 'ปลดล็อคตามเลเวลศิษย์'}
+                              : 'ปลดล็อคครบทุกทักษะตั้งแต่ Lv.1'}
                           </small>
                         </div>
                         <div className="codexSkillsList">
                           {skills.map((sk) => {
                             const slotMeta =
                               sk.slot === 'passive'
-                                ? 'ติดตัว · Lv.5'
+                                ? `ติดตัว · Lv.${sk.unlockLv}`
                                 : `${sk.slot === 'ult' ? 'อันติ' : `สกิล ${sk.badge}`} · Lv.${sk.unlockLv} · ${Math.round(sk.mul * 100)}% · ${sk.cd}วิ`;
                             const estDmg =
                               sk.slot !== 'passive' && assignPreview
@@ -1574,6 +1682,23 @@ export function RosterModal({
                       <span className="gachaPullTitle">ฝึกศิษย์ถึง Lv.5 ก่อน</span>
                       <span className="gachaPullCost">เพื่อเลือกใช้ {lnDef.n}</span>
                     </button>
+                  ) : needCraftCodex ? (
+                    <button
+                      type="button"
+                      className={`gachaPullBtn isMulti${!canCraftCodexScroll ? ' isLow' : ''}`}
+                      disabled={!canCraftCodexScroll}
+                      onClick={() => {
+                        if (engine.craftLineageScroll()) {
+                          setTick((t) => t + 1);
+                          onRefresh?.();
+                        }
+                      }}
+                    >
+                      <span className="gachaPullTitle">📜 หลอม 1 ยันต์เปลี่ยนสาย</span>
+                      <span className="gachaPullCost">
+                        ใช้ {LINEAGE_SCROLL_CRAFT_COST.gems}🪙 + {LINEAGE_SCROLL_CRAFT_COST.es}🔮 · มี {lineageScrolls} ใบ
+                      </span>
+                    </button>
                   ) : (
                     <button
                       type="button"
@@ -1609,7 +1734,7 @@ export function RosterModal({
                           ? assignDisplayName
                           : assignRow && assignRow.d.ln < 0
                           ? `ฟรี · ${assignDisplayName}`
-                          : `${assignCost.gems}🪙 ${assignCost.es}🔮 · ${assignDisplayName}`}
+                          : `${assignCost.scrolls}📜 ยันต์ (มี ${lineageScrolls}) · ${assignDisplayName}`}
                       </span>
                     </button>
                   )}

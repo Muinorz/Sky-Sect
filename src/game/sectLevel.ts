@@ -395,6 +395,7 @@ export function getDailyAllClearBonus(sectLv: number): {
   es: number;
   recruits: number;
   tickets: number;
+  scrolls: number;
 } {
   const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
   return {
@@ -403,6 +404,7 @@ export function getDailyAllClearBonus(sectLv: number): {
     es: 2 + Math.floor(lv / 2),
     recruits: lv >= 4 ? 1 : 0,
     tickets: QUEST_TICKET_SUMMARY.dailyChest,
+    scrolls: 1,
   };
 }
 
@@ -412,6 +414,7 @@ export function getWeeklyAllClearBonus(sectLv: number): {
   es: number;
   recruits: number;
   tickets: number;
+  scrolls: number;
 } {
   const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
   return {
@@ -420,6 +423,7 @@ export function getWeeklyAllClearBonus(sectLv: number): {
     es: 6 + lv,
     recruits: 1,
     tickets: QUEST_TICKET_SUMMARY.weeklyChest,
+    scrolls: 2,
   };
 }
 
@@ -429,6 +433,7 @@ export function getMonthlyAllClearBonus(sectLv: number): {
   es: number;
   recruits: number;
   tickets: number;
+  scrolls: number;
 } {
   const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
   return {
@@ -437,6 +442,7 @@ export function getMonthlyAllClearBonus(sectLv: number): {
     es: 16 + lv * 2,
     recruits: 2,
     tickets: QUEST_TICKET_SUMMARY.monthlyChest,
+    scrolls: 5,
   };
 }
 
