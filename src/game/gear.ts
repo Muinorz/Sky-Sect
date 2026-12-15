@@ -1,16 +1,36 @@
-import { LINEAGE_CADENCE, LINEAGE_CHARGE_STACKS, LINEAGE_MOVE_SPD, LN, RH } from './constants';
+import {
+  canLineageUseWeaponCategory,
+  getWeaponStyleCategory,
+  LINEAGE_CADENCE,
+  LINEAGE_CHARGE_STACKS,
+  LINEAGE_MOVE_SPD,
+  LN,
+  RH,
+  TOTAL_LINEAGE_COUNT,
+  WEAPON_CATEGORY_META,
+} from './constants';
 import { getActiveSectSkins, getLineageEquippedSkinBonus } from './skins';
-import type { DiscipleData, ForgeElement, ForgeMold, GearItem, GearSlot, SealTier, SectSkinState, WeaponAnimGroup } from '../types/game';
+import type {
+  DiscipleData,
+  ForgeElement,
+  ForgeMold,
+  GearItem,
+  GearSlot,
+  SealTier,
+  SectSkinState,
+  WeaponAnimGroup,
+  WeaponCategory,
+} from '../types/game';
 
 export const GEAR_SLOTS: GearSlot[] = ['weapon', 'helm', 'armor', 'boots', 'bracelet'];
 export const ARMOR_SLOTS: Exclude<GearSlot, 'weapon'>[] = ['helm', 'armor', 'boots', 'bracelet'];
 
 export const GEAR_SLOT_LABEL: Record<GearSlot, string> = {
-  weapon: 'อาวุธ (เฉพาะสาย)',
-  helm: 'หมวก',
-  armor: 'เกราะ',
-  boots: 'รองเท้า',
-  bracelet: 'กำไล',
+  weapon: 'อาวุธ (ตามประเภทสาย)',
+  helm: 'หมวก (ใส่ได้ทุกสาย)',
+  armor: 'เกราะ (ใส่ได้ทุกสาย)',
+  boots: 'รองเท้า (ใส่ได้ทุกสาย)',
+  bracelet: 'กำไล (ใส่ได้ทุกสาย)',
 };
 
 export const GEAR_SLOT_SHORT: Record<GearSlot, string> = {
@@ -141,7 +161,8 @@ export const FORGE_ELEMENT_MAP: Record<ForgeElement, ForgeElementDef> = {
 
 export interface WeaponDef {
   style: string; // matches key in WEAPON_BUILDERS (models/characters.ts)
-  ln: number; // 0..5 lineage index
+  ln: number; // 0..11 lineage index
+  category?: WeaponCategory; // weapon category
   animGroup: WeaponAnimGroup;
   names: [string, string, string, string]; // common, spirit, precious, immortal
   icon: string;
@@ -496,12 +517,233 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       weight: 0.95,
     },
   ],
+
+  // 6: สายดาบยักษ์ (two_hand)
+  6: [
+    {
+      style: 'greatsword_dragon',
+      ln: 6,
+      category: 'two_hand',
+      animGroup: 'sword',
+      names: ['ดาบใหญ่สำริด', 'ดาบยักษ์เกล็ดมังกร', 'ดาบใหญ่มังกรทอง', 'ดาบจักรพรรดิมังกรทลายภพ'],
+      icon: '🗡️',
+      weights: [8, 14, 4, 1, 1, 0],
+      fxColor: 0xffbf3c,
+      weight: 1.15,
+    },
+    {
+      style: 'axe_titan',
+      ln: 6,
+      category: 'two_hand',
+      animGroup: 'hammer',
+      names: ['ขวานหินภูเขาไฟ', 'ขวานศึกอัคคี', 'ขวานยักษ์ผ่าปฐพี', 'ขวานเทพโลกันตร์นิรันดร์'],
+      icon: '🪓',
+      weights: [10, 13, 4, 1, 1, 0],
+      fxColor: 0xff622e,
+      weight: 0.95,
+    },
+    {
+      style: 'hammer_earth_anvil',
+      ln: 6,
+      category: 'two_hand',
+      animGroup: 'hammer',
+      names: ['ค้อนทั่งศิลา', 'ค้อนทั่งเหล็กกล้า', 'ค้อนทั่งมังกรปฐพี', 'มหาค้อนทั่งสร้างภพ'],
+      icon: '🔨',
+      weights: [11, 12, 5, 1, 1, 0],
+      fxColor: 0xffb83c,
+      weight: 0.85,
+    },
+  ],
+
+  // 7: สายทวน (two_hand, one_hand)
+  7: [
+    {
+      style: 'halberd_sky',
+      ln: 7,
+      category: 'two_hand',
+      animGroup: 'hammer',
+      names: ['ทวนง้าวเหล็กกล้า', 'ง้าวจันทร์เสี้ยว', 'ทวนง้าวเทพสงคราม', 'ทวนง้าวฟ้าทลายทัพสวรรค์'],
+      icon: '🔱',
+      weights: [10, 12, 5, 4, 1, 0],
+      fxColor: 0x38c8ff,
+      weight: 1.15,
+    },
+    {
+      style: 'sword_frost',
+      ln: 7,
+      category: 'one_hand',
+      animGroup: 'sword',
+      names: ['กระบี่ผลึกหิมะ', 'กระบี่เหมันต์เยือกแข็ง', 'กระบี่เกล็ดหิมะสวรรค์', 'กระบี่เหมันต์นิรันดร์กาล'],
+      icon: '❄️',
+      weights: [5, 11, 3, 5, 2, 0],
+      fxColor: 0x7ae8ff,
+      weight: 0.85,
+    },
+    {
+      style: 'hammer_thor',
+      ln: 7,
+      category: 'two_hand',
+      animGroup: 'hammer',
+      names: ['ค้อนศิลาสายฟ้า', 'ค้อนอสนีบาต', 'ค้อนเทพโยเนียร์', 'ค้อนอสนีบาตทลายสวรรค์'],
+      icon: '🔨',
+      weights: [10, 11, 5, 3, 2, 0],
+      fxColor: 0x6ce8ff,
+      weight: 0.8,
+    },
+  ],
+
+  // 8: สายปืนกล (ranged)
+  8: [
+    {
+      style: 'crossbow_dragon',
+      ln: 8,
+      category: 'ranged',
+      animGroup: 'bow',
+      names: ['หน้าไม้กลไกเบา', 'หน้าไม้กลคู่', 'หน้าไม้มังกรกลพยัคฆ์', 'หน้าไม้ศรเทพยิงทะลวงภพ'],
+      icon: '🔫',
+      weights: [4, 10, 4, 5, 1, 10],
+      fxColor: 0xffb444,
+      weight: 1.15,
+    },
+    {
+      style: 'launcher_gatling',
+      ln: 8,
+      category: 'ranged',
+      animGroup: 'launcher',
+      names: ['เครื่องยิงเฟืองไม้ผุ', 'ปืนกลเฟืองลานเก่า', 'เครื่องยิงสี่ลำกล้องโบราณ', 'ป้อมปืนกลเซียนจักรกล'],
+      icon: '⚙️',
+      weights: [6, 11, 4, 6, 1, 7],
+      fxColor: 0xffb444,
+      weight: 1.0,
+    },
+    {
+      style: 'gauntlet_nano',
+      ln: 8,
+      category: 'ranged',
+      animGroup: 'gauntlet',
+      names: ['ปลอกแขนกลฝึกหัด', 'ปลอกแขนกลแสง', 'ถุงมือนาโนสุริยัน', 'เกราะแขนดารานาโนเทค'],
+      icon: '🦾',
+      weights: [4, 8, 5, 5, 2, 9],
+      fxColor: 0xff6a3d,
+      weight: 0.85,
+    },
+  ],
+
+  // 9: สายนักพรต (relic, staff)
+  9: [
+    {
+      style: 'bell_spirit',
+      ln: 9,
+      category: 'relic',
+      animGroup: 'alchemy',
+      names: ['กระดิ่งทองเหลือง', 'กระดิ่งเรียกขวัญ', 'กระดิ่งวิญญาณพันปี', 'ระฆังวิญญาณสวรรค์อมตะ'],
+      icon: '🔔',
+      weights: [8, 5, 5, 4, 11, 2],
+      fxColor: 0xb682ff,
+      weight: 1.15,
+    },
+    {
+      style: 'compass_bagua',
+      ln: 9,
+      category: 'relic',
+      animGroup: 'wand',
+      names: ['เข็มทิศไม้แปดทิศ', 'จานหยกฮวงจุ้ย', 'จานค่ายกลแปดทิศ', 'จานดาราค่ายกลสวรรค์'],
+      icon: '🧭',
+      weights: [7, 5, 6, 3, 6, 10],
+      fxColor: 0xffd24a,
+      weight: 0.95,
+    },
+    {
+      style: 'wand_elder',
+      ln: 9,
+      category: 'staff',
+      animGroup: 'wand',
+      names: ['ไม้กายสิทธิ์แกนอสูร', 'ไม้กายสิทธิ์อสนี', 'ไม้กายสิทธิ์เอลเดอร์', 'ไม้กายสิทธิ์มหาจอมเวท'],
+      icon: '🪄',
+      weights: [5, 8, 3, 4, 10, 1],
+      fxColor: 0xa0f8ff,
+      weight: 0.85,
+    },
+  ],
+
+  // 10: สายหมัดปราณ (one_hand)
+  10: [
+    {
+      style: 'gauntlet_iron',
+      ln: 10,
+      category: 'one_hand',
+      animGroup: 'gauntlet',
+      names: ['ถุงมือเหล็กสุริยัน', 'ถุงมือเกราะปราณ', 'ถุงมือเกราะสุริยัน', 'ถุงมือแกนสุริยะมาร์คเซียน'],
+      icon: '🦾',
+      weights: [9, 11, 5, 6, 2, 0],
+      fxColor: 0xffa040,
+      weight: 1.2,
+    },
+    {
+      style: 'shield_xianxia',
+      ln: 10,
+      category: 'one_hand',
+      animGroup: 'shield',
+      names: ['โล่ไม้ศิลา', 'โล่เหล็กไหล', 'โล่พยัคฆ์คำราม', 'โล่เทพอสูรเสวียนอู่'],
+      icon: '🛡️',
+      weights: [13, 8, 7, 3, 1, 0],
+      weight: 0.75,
+    },
+    {
+      style: 'sword_classic',
+      ln: 10,
+      category: 'one_hand',
+      animGroup: 'sword',
+      names: ['กระบี่ไม้ไผ่', 'กระบี่เหล็กกล้า', 'กระบี่เมฆาคล้อย', 'กระบี่เซียนทะลายฟ้า'],
+      icon: '⚔️',
+      weights: [4, 11, 2, 6, 1, 0],
+      weight: 0.75,
+    },
+  ],
+
+  // 11: สายเงา (one_hand, ranged)
+  11: [
+    {
+      style: 'katana_crimson',
+      ln: 11,
+      category: 'one_hand',
+      animGroup: 'sword',
+      names: ['ดาบโค้งเหล็กดำ', 'คาตานะอสูรแดง', 'ดาบคาตานะเพลิงโลหิต', 'ดาบมารผ่าสวรรค์อมตะ'],
+      icon: '🌙',
+      weights: [2, 13, 1, 7, 2, 0],
+      fxColor: 0xc864ff,
+      weight: 1.15,
+    },
+    {
+      style: 'sword_lotus_twin',
+      ln: 11,
+      category: 'one_hand',
+      animGroup: 'sword',
+      names: ['กระบี่เสี้ยวเดือน', 'กระบี่จันทร์กระจ่าง', 'กระบี่บัวเงินแสงจันทร์', 'กระบี่จักรพรรดิแสงจันทร์'],
+      icon: '🌙',
+      weights: [2, 10, 2, 8, 2, 0],
+      fxColor: 0xc588ff,
+      weight: 0.95,
+    },
+    {
+      style: 'chakram_star',
+      ln: 11,
+      category: 'ranged',
+      animGroup: 'gauntlet',
+      names: ['วงแหวนเหล็กกล้า', 'กงจักรแสงจันทร์', 'กงจักรดาราจักร', 'กงจักรดาราจักรนิรันดร์'],
+      icon: '💫',
+      weights: [2, 9, 3, 7, 2, 5],
+      fxColor: 0xb682ff,
+      weight: 0.85,
+    },
+  ],
 };
 
 const LEGACY_ARTISAN_DEFS: Record<string, WeaponDef> = {
   steward_mallet: {
     style: 'steward_mallet',
     ln: 5,
+    category: 'two_hand',
     animGroup: 'hammer',
     names: ['ค้อนไม้ช่างฝึกหัด', 'ค้อนทองเหลืองสายบำรุง', 'ค้อนหยกปฐพี', 'ค้อนเซียนบูรณะฟ้า'],
     icon: '⚒️',
@@ -511,6 +753,7 @@ const LEGACY_ARTISAN_DEFS: Record<string, WeaponDef> = {
   hammer_earth_anvil: {
     style: 'hammer_earth_anvil',
     ln: 5,
+    category: 'two_hand',
     animGroup: 'hammer',
     names: ['ค้อนทั่งศิลา', 'ค้อนทั่งเหล็กกล้า', 'ค้อนทั่งมังกรปฐพี', 'มหาค้อนทั่งสร้างภพ'],
     icon: '🔨',
@@ -520,6 +763,7 @@ const LEGACY_ARTISAN_DEFS: Record<string, WeaponDef> = {
   hammer_jade_chisel: {
     style: 'hammer_jade_chisel',
     ln: 5,
+    category: 'two_hand',
     animGroup: 'hammer',
     names: ['ค้อนหยกช่างสวรรค์', 'ค้อนหยกปราณพฤกษา', 'ค้อนหยกพิทักษ์สำนัก', 'ค้อนเซียนหยกนิรันดร์'],
     icon: '⚒️',
@@ -532,7 +776,7 @@ const WEAPON_BY_STYLE: Record<string, WeaponDef> = (() => {
   const map: Record<string, WeaponDef> = {};
   for (const list of Object.values(WEAPON_CATALOG)) {
     for (const def of list) {
-      map[def.style] = def;
+      if (!map[def.style]) map[def.style] = def;
     }
   }
   return map;
@@ -1819,12 +2063,13 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
 export const STEWARD_TOOL_DEF: WeaponDef = WEAPON_CATALOG[5][0];
 
 export function getDefaultWeaponStyle(ln: number): string {
-  if (ln === 1) return 'shield_xianxia';
-  if (ln === 2) return 'staff_lotus';
-  if (ln === 3) return 'gourd_jade';
-  if (ln === 4) return 'bow_runic';
-  if (ln === 5) return 'launcher_rust';
+  if (ln >= 0 && ln < LN.length) return LN[ln].defaultStyle;
   return 'sword_classic';
+}
+
+export function getGearWeaponCategory(item: Pick<GearItem, 'style' | 'ln' | 'category'>): WeaponCategory {
+  if (item.category) return item.category;
+  return getWeaponStyleCategory(item.style, item.ln);
 }
 
 export function getWeaponCombatProfile(d?: DiscipleData | null): WeaponCombatProfile {
@@ -1851,12 +2096,8 @@ export function getWeaponDef(style?: string): WeaponDef | undefined {
 }
 
 export function getDefaultWeaponAnimGroup(ln: number): WeaponAnimGroup {
-  if (ln === 1) return 'shield';
-  if (ln === 2) return 'staff';
-  if (ln === 3) return 'alchemy';
-  if (ln === 4) return 'bow';
-  if (ln === 5) return 'launcher';
-  return 'sword';
+  const def = getWeaponDef(getDefaultWeaponStyle(ln));
+  return def?.animGroup ?? 'sword';
 }
 
 export function getWeaponAnimGroup(d?: DiscipleData | null): WeaponAnimGroup {
@@ -1926,6 +2167,12 @@ export const LINEAGE_ARMOR_BIAS: Record<number, number[]> = {
   3: [1.1, 0.85, 1.05, 0.95, 1.2, 0.7], // สายโอสถ: HP + ปราณ + DEF
   4: [1.0, 0.95, 1.15, 0.95, 0.9, 1.2], // สายค่ายกล: กล + DEF
   5: [1.05, 0.95, 1.05, 1.05, 0.9, 1.1], // สายช่าง: HP + DEF + กล + SPD
+  6: [1.15, 1.25, 1.0, 0.8, 0.8, 0.7], // สายดาบยักษ์: HP + ATK
+  7: [1.05, 1.15, 1.0, 1.05, 0.9, 0.85], // สายทวน: ATK + SPD + HP
+  8: [0.95, 1.1, 0.9, 1.05, 0.85, 1.2], // สายปืนกล: กล + ATK + SPD
+  9: [1.05, 0.95, 1.0, 0.95, 1.2, 0.95], // สายนักพรต: ปราณ + HP
+  10: [1.1, 1.15, 1.0, 1.15, 0.9, 0.7], // สายหมัดปราณ: HP + ATK + SPD
+  11: [0.9, 1.25, 0.8, 1.25, 0.9, 0.75], // สายเงา: ATK + SPD
 };
 
 export const LINEAGE_ARMOR_ELEMENT: Record<number, ForgeElement | undefined> = {
@@ -1936,6 +2183,12 @@ export const LINEAGE_ARMOR_ELEMENT: Record<number, ForgeElement | undefined> = {
   3: 'wind',
   4: 'fire',
   5: 'earth',
+  6: 'fire',
+  7: 'wind',
+  8: 'metal',
+  9: 'water',
+  10: 'fire',
+  11: 'wind',
 };
 
 export const FORGE_RARITY_RATES = {
@@ -2009,7 +2262,8 @@ export function createStarterGearItem(
   if (slot === 'weapon') {
     const style = getDefaultWeaponStyle(ln);
     const wDef = getWeaponDef(style)!;
-    const wLn = ln >= 0 && ln <= 5 ? ln : -1;
+    const wLn = ln >= 0 && ln < TOTAL_LINEAGE_COUNT ? ln : -1;
+    const cat = getWeaponStyleCategory(style, wLn);
     const stats = computeGearStats({
       slot: 'weapon',
       lv,
@@ -2023,6 +2277,7 @@ export function createStarterGearItem(
       name: wLn < 0 ? ['กระบี่ไม้ฝึกยุทธ', 'กระบี่เหล็กฝึกยุทธ', 'กระบี่ศิษย์เอก', 'กระบี่เซียนเริ่มต้น'][rarity] : wDef.names[rarity],
       rarity,
       ln: wLn,
+      category: cat,
       lv,
       stats,
       icon: wDef.icon,
@@ -2048,7 +2303,7 @@ export function createStarterGearItem(
     slot,
     name: `${tpl.names[rarity]}${elDef ? '' : lnTag}`,
     rarity,
-    ln,
+    ln: -1,
     lv,
     stats,
     icon: tpl.icon,
@@ -2067,6 +2322,10 @@ export function ensureDiscipleGear(d: DiscipleData): boolean {
       changed = true;
     } else if (slot === 'weapon' && (!cur.style || !getWeaponDef(cur.style))) {
       cur.style = getDefaultWeaponStyle(d.ln);
+      cur.category = getWeaponStyleCategory(cur.style, d.ln);
+      changed = true;
+    } else if (slot === 'weapon' && !cur.category) {
+      cur.category = getWeaponStyleCategory(cur.style, cur.ln ?? d.ln);
       changed = true;
     } else if (
       slot === 'weapon' &&
@@ -2081,6 +2340,7 @@ export function ensureDiscipleGear(d: DiscipleData): boolean {
       const elDef = cur.element ? FORGE_ELEMENT_MAP[cur.element] : undefined;
       const suffix = elDef ? `·${elDef.name}` : '';
       cur.style = nextStyle;
+      cur.category = getWeaponStyleCategory(nextStyle, 5);
       cur.icon = nextDef.icon;
       cur.fxColor = nextDef.fxColor;
       cur.name = `${nextDef.names[rar]}${suffix}`;
@@ -2099,12 +2359,13 @@ export function ensureDiscipleGear(d: DiscipleData): boolean {
 }
 
 export function adaptDiscipleGearToLineage(d: DiscipleData): void {
-  if (d.ln < 0 || d.ln > 5) return;
+  if (d.ln < 0 || d.ln >= TOTAL_LINEAGE_COUNT) return;
   d.eq = d.eq || {};
   for (const slot of GEAR_SLOTS) {
     const cur = d.eq[slot];
     if (slot === 'weapon') {
-      if (!cur || cur.ln == null || cur.ln < 0 || (d.ln === 5 && cur.ln !== 5) || (d.ln < 5 && cur.ln === 5)) {
+      const compat = cur ? canLineageUseWeaponCategory(d.ln, getGearWeaponCategory(cur)) : false;
+      if (!cur || cur.ln == null || cur.ln < 0 || !compat) {
         const lv = cur ? Math.max(1, cur.lv || 1) : 1;
         const rar = cur ? cur.rarity : 0;
         d.eq.weapon = createStarterGearItem('weapon', d.ln, lv, rar);
@@ -2130,7 +2391,7 @@ export function previewLineageSwitchGear(
         const lv = cur ? Math.max(1, cur.lv || 1) : 1;
         const rar = cur ? cur.rarity : 0;
         nextEq.weapon = createStarterGearItem('weapon', newLn, lv, rar);
-      } else if (cur.ln !== newLn) {
+      } else if (!canLineageUseWeaponCategory(newLn, getGearWeaponCategory(cur))) {
         if (!cur.personal) {
           stashedWeapon = cur;
           nextEq.weapon = createStarterGearItem('weapon', newLn, 1, 0);
@@ -2155,7 +2416,7 @@ export function adaptGearOnLineageSwitch(
   d: DiscipleData,
   inv: GearItem[]
 ): { stashedWeapon: GearItem | null } {
-  if (d.ln < 0 || d.ln > 5) return { stashedWeapon: null };
+  if (d.ln < 0 || d.ln >= TOTAL_LINEAGE_COUNT) return { stashedWeapon: null };
   d.eq = d.eq || {};
   const { eq, stashedWeapon } = previewLineageSwitchGear(d, d.ln);
   if (stashedWeapon) {
@@ -2351,15 +2612,16 @@ export function rollGearItem(opts: {
 
   if (slot === 'weapon') {
     const hasExactLn =
-      opts.exactLineage != null && opts.exactLineage >= 0 && opts.exactLineage < 6;
+      opts.exactLineage != null && opts.exactLineage >= 0 && opts.exactLineage < TOTAL_LINEAGE_COUNT;
     const hasFocusLn =
-      opts.focusLineage != null && opts.focusLineage >= 0 && opts.focusLineage < 6;
+      opts.focusLineage != null && opts.focusLineage >= 0 && opts.focusLineage < TOTAL_LINEAGE_COUNT;
     const ln = hasExactLn
       ? opts.exactLineage!
       : hasFocusLn && Math.random() < 0.72
       ? opts.focusLineage!
-      : Math.floor(Math.random() * 6);
+      : Math.floor(Math.random() * TOTAL_LINEAGE_COUNT);
     const tpl = pickWeaponDef(ln);
+    const category = getWeaponStyleCategory(tpl.style, ln);
     const stats = isSealed
       ? [0, 0, 0, 0, 0, 0]
       : computeGearStats({
@@ -2376,6 +2638,7 @@ export function rollGearItem(opts: {
       name: `${tpl.names[isSealed ? 2 : rarity]}${suffix}`,
       rarity,
       ln,
+      category,
       lv,
       stats,
       icon: tpl.icon,
@@ -2494,12 +2757,12 @@ export function rollMonsterDropGear(opts: MonsterWeaponDropOpts): GearItem {
     else slot = 'bracelet';
   }
 
-  const hasFocus = opts.focusLineage != null && opts.focusLineage >= 0 && opts.focusLineage < 6;
+  const hasFocus = opts.focusLineage != null && opts.focusLineage >= 0 && opts.focusLineage < TOTAL_LINEAGE_COUNT;
   const pickedLn =
     slot === 'weapon'
       ? hasFocus && Math.random() < 0.32
         ? opts.focusLineage!
-        : Math.floor(Math.random() * 6)
+        : Math.floor(Math.random() * TOTAL_LINEAGE_COUNT)
       : -1;
 
   return rollGearItem({
@@ -2548,11 +2811,16 @@ export function gearSalvageValue(item: GearItem): number {
 export function canEquipGear(d: DiscipleData, item: GearItem): { ok: boolean; reason?: string } {
   if (item.slot === 'weapon') {
     if (d.ln < 0) {
-      return { ok: false, reason: 'ต้องปลุกสายพลัง (Lv.10) ก่อนจึงจะใส่อาวุธจากหอสุ่มได้' };
+      return { ok: false, reason: 'ต้องปลุกสายอาชีพ (Lv.5) ก่อนจึงจะใส่อาวุธจากหอสุ่มได้' };
     }
-    if (item.ln !== d.ln) {
-      const reqName = item.ln != null && LN[item.ln] ? LN[item.ln].n : 'สายอื่น';
-      return { ok: false, reason: `อาวุธเฉพาะ${reqName} (ใช้ข้ามสายไม่ได้)` };
+    const cat = getGearWeaponCategory(item);
+    if (!canLineageUseWeaponCategory(d.ln, cat)) {
+      const catLabel = WEAPON_CATEGORY_META[cat]?.label ?? cat;
+      const allowedList = (LN[d.ln]?.allowedWeapons ?? [])
+        .map((c) => WEAPON_CATEGORY_META[c]?.shortLabel ?? c)
+        .join(' / ');
+      const reqName = LN[d.ln]?.n ?? 'สายนี้';
+      return { ok: false, reason: `${reqName} ใช้ได้เฉพาะ ${allowedList} (อาวุธนี้เป็นประเภท${catLabel})` };
     }
   }
   return { ok: true };
@@ -2564,8 +2832,10 @@ export function gearBonus(d: DiscipleData): number[] {
   for (const slot of GEAR_SLOTS) {
     const it = d.eq[slot];
     if (!it) continue;
-    // Allow unawakened starter weapon (ln < 0) or matching lineage weapon
-    if (it.slot === 'weapon' && it.ln != null && it.ln >= 0 && (d.ln < 0 || it.ln !== d.ln)) continue;
+    // Allow unawakened starter weapon (ln < 0) or category-compatible weapon
+    if (it.slot === 'weapon' && it.ln != null && it.ln >= 0) {
+      if (d.ln < 0 || !canLineageUseWeaponCategory(d.ln, getGearWeaponCategory(it))) continue;
+    }
     for (let k = 0; k < 6; k++) b[k] += it.stats[k] || 0;
   }
   return b;
@@ -2574,7 +2844,7 @@ export function gearBonus(d: DiscipleData): number[] {
 export function effStats(d: DiscipleData, skins?: SectSkinState | null): number[] {
   const b = gearBonus(d);
   const basePlusGear = d.s.map((v, k) => v + b[k]);
-  if (d.ln < 0 || d.ln > 5) return basePlusGear;
+  if (d.ln < 0 || d.ln >= TOTAL_LINEAGE_COUNT) return basePlusGear;
   const resolvedSkins = skins === undefined ? getActiveSectSkins() : skins;
   const { totalArr } = getLineageEquippedSkinBonus(resolvedSkins, d.ln);
   return basePlusGear.map((v, k) => {

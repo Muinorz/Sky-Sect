@@ -5,6 +5,7 @@ export interface TileCoord {
   j: number;
   x: number;
   z: number;
+  isTrainZone?: boolean;
   props?: THREE.Group;
   root?: THREE.Group;
 }
@@ -59,6 +60,8 @@ export interface ForgeAltarState {
   lineageFocus: number | null;
 }
 
+export type WeaponCategory = 'one_hand' | 'two_hand' | 'ranged' | 'staff' | 'relic';
+
 export type WeaponAnimGroup =
   | 'sword'
   | 'shield'
@@ -78,7 +81,8 @@ export interface GearItem {
   slot: GearSlot;
   name: string;
   rarity: 0 | 1 | 2 | 3; // 0: common, 1: spirit, 2: precious, 3: immortal
-  ln?: number; // 0..4 required only when slot === 'weapon'
+  ln?: number; // 0..11 weapon origin lineage (equipped permissions depend on WeaponCategory)
+  category?: WeaponCategory; // weapon category: one_hand, two_hand, ranged, staff, relic
   lv: number; // power tier based on sect stage / world tier when rolled
   stats: number[]; // [hp, atk, def, spd, qi, array]
   icon: string;
@@ -133,7 +137,7 @@ export interface DiscipleData {
   lv: number;
   ex: number;
   t: number; // tier 0..4
-  ln: number; // -1 unawakened, 0..4 combat, 5 steward (6th lineage)
+  ln: number; // -1 unawakened, 0..11 professions (5 = steward)
   s: number[]; // [maxHp, atk, def, spd, qi, array]
   hp: number;
   st: 'home' | 'heal' | 'raid' | 'tower';

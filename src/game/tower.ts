@@ -599,7 +599,7 @@ export function createEternalEnemy(
 
   // Tuned for long, fair 1-on-1 duels matching balanced disciple stats (~10k HP / 2.5k ATK / 1.5k DEF at Lv.99)
   const rankHpMul = isBoss ? 2.2 : isElite ? 1.55 : 1;
-  const rankAtkMul = isBoss ? 1.18 : isElite ? 1.1 : 1;
+  const rankAtkMul = isBoss ? 1.18 : isElite ? 1.08 : 0.74;
   const rankDefMul = isBoss ? 1.14 : isElite ? 1.08 : 1;
 
   const tierMatchHpMul = matchTier === 'easy' ? 0.85 : matchTier === 'hard' ? 1.15 : 1.0;
@@ -607,7 +607,7 @@ export function createEternalEnemy(
   const tierMatchDefMul = matchTier === 'easy' ? 0.88 : matchTier === 'hard' ? 1.08 : 1.0;
 
   const maxHp = Math.max(500, Math.round((560 + (lv - 1) * 390) * rankHpMul * group.hpMul * tierInfo.hpMul * tierMatchHpMul));
-  const atk = Math.max(14, Math.round((15 + (lv - 1) * 8.2) * rankAtkMul * group.atkMul * tierInfo.atkMul * tierMatchAtkMul));
+  const atk = Math.max(10, Math.round((15 + (lv - 1) * 8.2) * rankAtkMul * group.atkMul * tierInfo.atkMul * tierMatchAtkMul));
   const def = Math.max(6, Math.round((10 + (lv - 1) * 5.5) * rankDefMul * group.defMul * tierInfo.defMul * tierMatchDefMul));
 
   const randIdx = Math.floor(Math.random() * 99) + seed + slotIdx;

@@ -6,6 +6,9 @@ import {
   NBIC,
   TH,
   TN,
+  TOTAL_LINEAGE_COUNT,
+  WEAPON_CATEGORY_META,
+  getAllowedWeaponCategories,
   getDiscipleExpNeed,
   getLineageSkills,
 } from '../game/constants';
@@ -21,6 +24,7 @@ import {
   gearScore,
   getDiscipleAttackSpeed,
   getDiscipleMoveSpeed,
+  getGearWeaponCategory,
   getWeaponCombatProfile,
   skinStatBonus,
 } from '../game/gear';
@@ -76,7 +80,8 @@ export function RosterModal({
   const [skinFocusLn, setSkinFocusLn] = useState<number | null>(initialFocusLn);
   const [selectedVsIdx, setSelectedVsIdx] = useState<number | null>(initialVsIdx);
   const [inspectSlot, setInspectSlot] = useState<GearSlot | null>(null);
-  const [subPopup, setSubPopup] = useState<null | 'stats' | 'skills'>(null);
+  const [subPopup, setSubPopup] = useState<null | 'stats' | 'skills' | 'lineage'>(null);
+  const [switchTargetLn, setSwitchTargetLn] = useState<number>(0);
   const {
     yawDeg: discipleYaw,
     setYawDeg: setDiscipleYaw,
@@ -461,6 +466,19 @@ export function RosterModal({
                       >
                         ✨ ทักษะ ({unlockedSkillCount}/{totalSkillCount})
                       </button>
+                      {d.ln >= 0 && (
+                        <button
+                          type="button"
+                          className="btn sec sm"
+                          onClick={() => {
+                            setInspectSlot(null);
+                            setSwitchTargetLn((d.ln + 1) % TOTAL_LINEAGE_COUNT);
+                            setSubPopup('lineage');
+                          }}
+                        >
+                          🔄 เปลี่ยนสาย
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -584,10 +602,14 @@ export function RosterModal({
                                 })}
                               </div>
 
-                              {inspectSlot === 'weapon' && (
+                              {inspectSlot === 'weapon' ? (
                                 <div className="rosterGearPopWeaponBox">
                                   <div className="rosterGearPopWeaponHead">
-                                    <span>⚔️ {weaponProfile.label}</span>
+                                    <span>
+                                      ⚔️ {weaponProfile.label} ·{' '}
+                                      {WEAPON_CATEGORY_META[getGearWeaponCategory(inspectedItem)].icon}{' '}
+                                      {WEAPON_CATEGORY_META[getGearWeaponCategory(inspectedItem)].label}
+                                    </span>
                                     <small>{weaponProfile.isRanged ? 'โจมตีระยะไกล' : 'โจมตีระยะประชิด'}</small>
                                   </div>
                                   <div className="rosterGearPopNormal">{weaponProfile.normalDesc}</div>
@@ -595,12 +617,36 @@ export function RosterModal({
                                     <b>{weaponProfile.specialAttack.icon} ท่าชาร์จ: {weaponProfile.specialAttack.name}</b>
                                     <span>{weaponProfile.specialAttack.desc}</span>
                                   </div>
+                                  <div className="rosterWeaponCatStrip">
+                                    <span style={{ fontSize: '10.6px', color: '#cab68c' }}>
+                                      อาวุธที่ใช้ได้:
+                                    </span>
+                                    {getAllowedWeaponCategories(d.ln).map((cat) => {
+                                      const meta = WEAPON_CATEGORY_META[cat];
+                                      const isCur = cat === getGearWeaponCategory(inspectedItem);
+                                      return (
+                                        <span
+                                          key={cat}
+                                          className={`rosterWeaponCatChip${isCur ? ' isMatch' : ''}`}
+                                        >
+                                          {meta.icon} {meta.label}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="rosterWeaponCatStrip">
+                                  <span className="rosterWeaponCatChip isMatch">
+                                    🛡️ ชุดเกราะสวมใส่ร่วมกันได้ทุกสายอาชีพ
+                                  </span>
                                 </div>
                               )}
                             </>
                           ) : (
                             <div className="rosterPopEmpty">
                               ยังไม่ได้สวมใส่ในช่องนี้ ศิษย์จะสวมใส่อุปกรณ์ที่ดีกว่าให้อัตโนมัติเมื่อเก็บได้
+                              {inspectSlot !== 'weapon' ? ' (ชุดเกราะสวมได้ทุกสายอาชีพ)' : ''}
                             </div>
                           )}
                         </div>
@@ -717,7 +763,7 @@ export function RosterModal({
                               <h4>✨ ทักษะ · {d.name || `ศิษย์ #${id}`}</h4>
                               <span>
                                 {lnObj ? `${lnObj.i} ${lnObj.n}` : '🥋 ศิษย์ฝึกหัด'} · ปลดล็อค {unlockedSkillCount}/{totalSkillCount}
-                                {d.ln < 0 ? ' · ปลุกสายพลัง Lv.10' : ''}
+                                {d.ln < 0 ? ' · ปลุกสายพลัง Lv.5' : ''}
                               </span>
                             </div>
                             <button
@@ -795,6 +841,127 @@ export function RosterModal({
                       </div>
                     </div>
                   )}
+                  {/* Popup 4: Switch Lineage (12 Professions) */}
+                  {subPopup === 'lineage' && d.ln >= 0 && (() => {
+                    const targetLn =
+                      switchTargetLn === d.ln
+                        ? (d.ln + 1) % TOTAL_LINEAGE_COUNT
+                        : switchTargetLn;
+                    const switchCheck = engine.sect.canChangeDiscipleLineage(v, targetLn);
+                    const preview = engine.sect.previewDiscipleLineageSwitch(v, targetLn);
+                    const canAfford = preview
+                      ? engine.gems >= preview.cost.gems && engine.sect.st.es >= preview.cost.es
+                      : false;
+                    return (
+                      <div className="rosterSubOv" onClick={() => setSubPopup(null)}>
+                        <div
+                          className="rosterSubCard isSkillsPop"
+                          style={{ '--rc': tc } as CSSProperties}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="rosterSubHead">
+                            <div className="rosterSubHeadRow">
+                              <div className="rosterSubTitleBlock">
+                                <h4>🔄 เปลี่ยนสายอาชีพ (12 สาย) · {d.name || `ศิษย์ #${id}`}</h4>
+                                <span>
+                                  ปัจจุบัน: {lnObj ? `${lnObj.i} ${lnObj.n}` : 'ฝึกหัด'} · ชุดเกราะใช้ต่อได้ทุกสาย
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                className="modalCloseX"
+                                aria-label="ปิด"
+                                onClick={() => setSubPopup(null)}
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="rosterSubBody">
+                            <div className="lineageSwitchGrid">
+                              {LN.map((lnDef, lnIdx) => {
+                                const isCur = lnIdx === d.ln;
+                                const isSel = !isCur && lnIdx === targetLn;
+                                const cats = getAllowedWeaponCategories(lnIdx)
+                                  .map((c) => `${WEAPON_CATEGORY_META[c].icon}${WEAPON_CATEGORY_META[c].label}`)
+                                  .join(' · ');
+                                const lnHex = `#${(lnDef.c ?? 0xffd26a).toString(16).padStart(6, '0')}`;
+                                return (
+                                  <button
+                                    key={lnIdx}
+                                    type="button"
+                                    disabled={isCur}
+                                    className={`lineageSwitchCard${isCur ? ' isCurrent' : ''}${
+                                      isSel ? ' isSelected' : ''
+                                    }`}
+                                    style={{ '--ln-col': lnHex } as CSSProperties}
+                                    onClick={() => setSwitchTargetLn(lnIdx)}
+                                  >
+                                    <div className="lineageSwitchHead">
+                                      <span style={{ color: lnHex }}>
+                                        {lnDef.i} {lnDef.n}
+                                      </span>
+                                      <small>{isCur ? 'สายปัจจุบัน' : isSel ? '✓ เลือก' : ''}</small>
+                                    </div>
+                                    <div className="lineageSwitchMeta">อาวุธ: {cats}</div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            {preview && (
+                              <div className="lineageSwitchPreviewBox">
+                                <div className="lineageSwitchPreviewStats">
+                                  <span>
+                                    ➡️ {LN[targetLn].i} {LN[targetLn].n}
+                                  </span>
+                                  <span>💥 CP {preview.cp.toLocaleString('en')}</span>
+                                  <span>❤️ HP {preview.maxHp.toLocaleString('en')}</span>
+                                  <span>
+                                    ค่าพิธี: 🪙{preview.cost.gems.toLocaleString('en')} · 🔮
+                                    {preview.cost.es.toLocaleString('en')}
+                                  </span>
+                                </div>
+                                {preview.stashesWeapon && (
+                                  <div className="lineageSwitchWarn">
+                                    ⚠️ อาวุธเดิม ({preview.stashesWeapon.name}) ไม่ตรงกับสายใหม่ ระบบจะเก็บเข้าคลังและสวมอาวุธใหม่ให้
+                                  </div>
+                                )}
+                                {!switchCheck.ok && switchCheck.reason && (
+                                  <div className="lineageSwitchWarn">❌ {switchCheck.reason}</div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="rosterSubFoot">
+                            <button
+                              type="button"
+                              className="btn sec sm"
+                              onClick={() => setSubPopup(null)}
+                            >
+                              ปิด
+                            </button>
+                            <button
+                              type="button"
+                              className="btn sm"
+                              disabled={!switchCheck.ok || !canAfford}
+                              onClick={() => {
+                                if (engine.changeDiscipleLineage(vsIdx, targetLn)) {
+                                  setSubPopup(null);
+                                  setTick((t) => t + 1);
+                                  onRefresh?.();
+                                }
+                              }}
+                            >
+                              ✨ เริ่มพิธีเปลี่ยนสาย
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </>
               );
             })()
@@ -1481,7 +1648,7 @@ export function MasterDetailModal({
               <div className="profileInfoItem">
                 <div className="profileInfoLbl">⚒️ กำลังคนสำนัก</div>
                 <div className="profileInfoText">
-                  ปลุกสาย 6 สาย {combatCount} คน (สายช่าง {stewardCount} คน) · ศิษย์ฝึกหัด Lv.1–9 {apprenticeCount} คน · เร่งก่อสร้าง +{sectBuildBonusPct}%
+                  ปลุกสายอาชีพ 12 สาย {combatCount} คน (สายช่าง {stewardCount} คน) · ศิษย์ฝึกหัด Lv.1–4 {apprenticeCount} คน · เร่งก่อสร้าง +{sectBuildBonusPct}%
                 </div>
               </div>
               <div className="profileInfoItem">

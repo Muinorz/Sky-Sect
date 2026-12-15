@@ -1,4 +1,5 @@
-import type { SectSkinState, SectState, SkinKind, SkinPullResultItem } from '../types/game';
+import { canLineageUseWeaponCategory, getWeaponStyleCategory, TOTAL_LINEAGE_COUNT } from './constants';
+import type { SectSkinState, SectState, SkinKind, SkinPullResultItem, WeaponCategory } from '../types/game';
 
 export interface CharSkinPaletteOverride {
   primary: number;
@@ -12,7 +13,7 @@ export interface CharSkinPaletteOverride {
 
 export interface CharSkinDef {
   id: string;
-  ln: number; // 0..5
+  ln: number; // 0..11 default affinity (universal equippable!)
   name: string;
   rarity: 0 | 1 | 2 | 3; // 0: starter, 1: spirit, 2: precious, 3: immortal
   icon: string;
@@ -25,12 +26,17 @@ export interface CharSkinDef {
 export interface WeaponSkinDef {
   id: string;
   style: string; // matches WEAPON_BUILDERS key
-  ln: number; // 0..5
+  ln: number; // 0..11 primary affinity
+  category?: WeaponCategory;
   name: string;
   rarity: 0 | 1 | 2 | 3; // 0: starter, 1: spirit, 2: precious, 3: immortal
   icon: string;
   desc: string;
   fxColor?: number;
+}
+
+export function getWeaponSkinCategory(def: Pick<WeaponSkinDef, 'style' | 'ln' | 'category'>): WeaponCategory {
+  return def.category ?? getWeaponStyleCategory(def.style, def.ln);
 }
 
 export const SKIN_RARITY_NAME = ['ดั้งเดิม', 'วิญญาณ', 'ล้ำค่า', 'เซียน'] as const;
@@ -606,6 +612,110 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
     hairCol: 0xffefc6,
     haloCol: 0xffd23a,
   },
+
+  // 6..11 Starter outfits (all outfits are universal across all 12 professions!)
+  {
+    id: 'char_6_default',
+    ln: 6,
+    name: 'เกราะดาบยักษ์อัคคี (ดั้งเดิม)',
+    rarity: 0,
+    icon: '🗡️',
+    desc: 'ชุดนักรบดาบยักษ์สีส้มเพลิงตัดเหล็กกล้า (สวมใส่ได้ทุกสายอาชีพ)',
+    theme: {
+      primary: 0xb84018,
+      secondary: 0x2a1a16,
+      inner: 0xf7eee2,
+      sash: 0x3b1e10,
+      trim: 0xffa838,
+      gem: 0xff7838,
+      emissive: 0x361006,
+    },
+  },
+  {
+    id: 'char_7_default',
+    ln: 7,
+    name: 'เกราะทวนนภากาศ (ดั้งเดิม)',
+    rarity: 0,
+    icon: '🔱',
+    desc: 'ชุดขุนพลทวนสีฟ้าครามตัดเงินวาววับ (สวมใส่ได้ทุกสายอาชีพ)',
+    theme: {
+      primary: 0x1a6c9e,
+      secondary: 0x1a2844,
+      inner: 0xeef8ff,
+      sash: 0x16324a,
+      trim: 0x8ae6ff,
+      gem: 0x38c8ff,
+      emissive: 0x0a2844,
+    },
+  },
+  {
+    id: 'char_8_default',
+    ln: 8,
+    name: 'อาภรณ์พลปืนกล (ดั้งเดิม)',
+    rarity: 0,
+    icon: '🔫',
+    desc: 'ชุดคลุมพลแม่นปืนสีทองเหลืองตัดดำนิล (สวมใส่ได้ทุกสายอาชีพ)',
+    theme: {
+      primary: 0x9e5e18,
+      secondary: 0x222630,
+      inner: 0xf5ecdc,
+      sash: 0x2e2214,
+      trim: 0xffc448,
+      gem: 0xffb444,
+      emissive: 0x2c1a06,
+    },
+  },
+  {
+    id: 'char_9_default',
+    ln: 9,
+    name: 'อาภรณ์นักพรตบัวม่วง (ดั้งเดิม)',
+    rarity: 0,
+    icon: '🪷',
+    desc: 'ชุดนักพรตเต๋าประดับยันต์สีม่วงครามตัดทอง (สวมใส่ได้ทุกสายอาชีพ)',
+    theme: {
+      primary: 0x5c2e9c,
+      secondary: 0x22163c,
+      inner: 0xf6f0ff,
+      sash: 0x381a62,
+      trim: 0xe0b4ff,
+      gem: 0xb682ff,
+      emissive: 0x241046,
+    },
+  },
+  {
+    id: 'char_10_default',
+    ln: 10,
+    name: 'ชุดหมัดปราณพยัคฆ์ (ดั้งเดิม)',
+    rarity: 0,
+    icon: '🦾',
+    desc: 'ชุดจอมยุทธหมัดสั้นสีแดงทองทะมัดทะแมง (สวมใส่ได้ทุกสายอาชีพ)',
+    theme: {
+      primary: 0xc44c1c,
+      secondary: 0x2c1c18,
+      inner: 0xf8efe6,
+      sash: 0x482210,
+      trim: 0xffbe54,
+      gem: 0xffa040,
+      emissive: 0x361408,
+    },
+  },
+  {
+    id: 'char_11_default',
+    ln: 11,
+    name: 'อาภรณ์เงาจันทรา (ดั้งเดิม)',
+    rarity: 0,
+    icon: '🌙',
+    desc: 'ชุดนักฆ่าเร้นเงาสีดำม่วงลึกลับขลิบเงิน (สวมใส่ได้ทุกสายอาชีพ)',
+    theme: {
+      primary: 0x261c38,
+      secondary: 0x481a54,
+      inner: 0xe6dcef,
+      sash: 0x1a1228,
+      trim: 0xd888ff,
+      gem: 0xc864ff,
+      emissive: 0x220a34,
+    },
+  },
 ];
 
 // 34 Weapon Skins covering every 3D builder in WEAPON_BUILDERS (models/characters.ts)
@@ -970,14 +1080,8 @@ export const WEAPON_SKIN_CATALOG: WeaponSkinDef[] = [
 ];
 
 const CHAR_SKIN_BY_ID: Record<string, CharSkinDef> = {};
-export const CHAR_SKINS_BY_LINEAGE: Record<number, CharSkinDef[]> = {
-  0: [],
-  1: [],
-  2: [],
-  3: [],
-  4: [],
-  5: [],
-};
+export const CHAR_SKINS_BY_LINEAGE: Record<number, CharSkinDef[]> = {};
+for (let i = 0; i < TOTAL_LINEAGE_COUNT; i++) CHAR_SKINS_BY_LINEAGE[i] = [];
 for (const def of CHAR_SKIN_CATALOG) {
   CHAR_SKIN_BY_ID[def.id] = def;
   if (!CHAR_SKINS_BY_LINEAGE[def.ln]) CHAR_SKINS_BY_LINEAGE[def.ln] = [];
@@ -986,15 +1090,10 @@ for (const def of CHAR_SKIN_CATALOG) {
 
 const WEAPON_SKIN_BY_ID: Record<string, WeaponSkinDef> = {};
 const WEAPON_SKIN_BY_STYLE: Record<string, WeaponSkinDef> = {};
-export const WEAPON_SKINS_BY_LINEAGE: Record<number, WeaponSkinDef[]> = {
-  0: [],
-  1: [],
-  2: [],
-  3: [],
-  4: [],
-  5: [],
-};
+export const WEAPON_SKINS_BY_LINEAGE: Record<number, WeaponSkinDef[]> = {};
+for (let i = 0; i < TOTAL_LINEAGE_COUNT; i++) WEAPON_SKINS_BY_LINEAGE[i] = [];
 for (const def of WEAPON_SKIN_CATALOG) {
+  def.category = getWeaponSkinCategory(def);
   WEAPON_SKIN_BY_ID[def.id] = def;
   WEAPON_SKIN_BY_STYLE[def.style] = def;
   if (!WEAPON_SKINS_BY_LINEAGE[def.ln]) WEAPON_SKINS_BY_LINEAGE[def.ln] = [];
@@ -1045,7 +1144,7 @@ export function ensureSectSkinState(st: SectState): SectSkinState {
   if (typeof s.totalPulls !== 'number' || !Number.isFinite(s.totalPulls)) s.totalPulls = 0;
   if (typeof s.tickets !== 'number' || !Number.isFinite(s.tickets) || s.tickets < 0) s.tickets = 0;
 
-  for (let ln = 0; ln < 6; ln++) {
+  for (let ln = 0; ln < TOTAL_LINEAGE_COUNT; ln++) {
     const defChar = getDefaultCharSkinForLineage(ln);
     if (defChar) {
       if (!s.unlockedCharSkins.includes(defChar.id)) {
@@ -1058,13 +1157,24 @@ export function ensureSectSkinState(st: SectState): SectSkinState {
     }
 
     const defWpn = getDefaultWeaponSkinForLineage(ln);
-    if (defWpn) {
+    if (defWpn && defWpn.rarity === 0) {
       if (!s.unlockedWeaponSkins.includes(defWpn.id)) {
         s.unlockedWeaponSkins.push(defWpn.id);
       }
       const eqWpn = s.equippedWeaponSkinByLineage[ln];
       if (!eqWpn || !WEAPON_SKIN_BY_ID[eqWpn] || !s.unlockedWeaponSkins.includes(eqWpn)) {
         s.equippedWeaponSkinByLineage[ln] = defWpn.id;
+      }
+    } else {
+      const eqWpn = s.equippedWeaponSkinByLineage[ln];
+      const def = eqWpn ? WEAPON_SKIN_BY_ID[eqWpn] : undefined;
+      if (
+        eqWpn &&
+        (!def ||
+          !s.unlockedWeaponSkins.includes(eqWpn) ||
+          !canLineageUseWeaponCategory(ln, getWeaponSkinCategory(def)))
+      ) {
+        delete s.equippedWeaponSkinByLineage[ln];
       }
     }
   }
@@ -1076,10 +1186,10 @@ export function getActiveCharSkin(
   skins: SectSkinState | null | undefined,
   ln: number
 ): CharSkinDef | undefined {
-  if (ln < 0 || ln > 5) return undefined;
+  if (ln < 0 || ln >= TOTAL_LINEAGE_COUNT) return undefined;
   const id = skins?.equippedCharSkinByLineage?.[ln];
   const def = getCharSkinDef(id);
-  if (def && def.ln === ln) return def;
+  if (def) return def;
   return getDefaultCharSkinForLineage(ln);
 }
 
@@ -1087,10 +1197,10 @@ export function getActiveWeaponSkin(
   skins: SectSkinState | null | undefined,
   ln: number
 ): WeaponSkinDef | undefined {
-  if (ln < 0 || ln > 5) return undefined;
+  if (ln < 0 || ln >= TOTAL_LINEAGE_COUNT) return undefined;
   const id = skins?.equippedWeaponSkinByLineage?.[ln];
   const def = getWeaponSkinDef(id);
-  if (def && def.ln === ln) return def;
+  if (def && canLineageUseWeaponCategory(ln, getWeaponSkinCategory(def))) return def;
   return getDefaultWeaponSkinForLineage(ln);
 }
 
@@ -1106,7 +1216,7 @@ export function getLineageEquippedSkinBonus(
   totalArr: [number, number, number, number, number, number];
   hasBonus: boolean;
 } {
-  if (ln < 0 || ln > 5) {
+  if (ln < 0 || ln >= TOTAL_LINEAGE_COUNT) {
     return {
       charSkin: undefined,
       wpnSkin: undefined,

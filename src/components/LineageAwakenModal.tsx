@@ -232,7 +232,7 @@ export function LineageAwakenModal({
                 ? '🔄 พิธีเปลี่ยนสายพลัง'
                 : isSuspense
                 ? '✨ ชะตาใกล้เปิดผนึก!'
-                : '☯️ พิธีเลือกสาย Lv.10'}
+                : '☯️ พิธีเลือกสาย Lv.5'}
             </span>
             {totalQ > 1 && <span className="lineageQueueTag">คิว +{totalQ - 1}</span>}
           </div>

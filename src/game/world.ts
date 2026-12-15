@@ -31,10 +31,12 @@ import {
   type AbyssMistHandle,
   type FountainRiverHandle,
   type QinggongLaunchPadHandle,
+  type TrainingYardHandle,
   buildFountainAndRiver,
   buildIslandCore,
   buildQinggongLaunchPad,
   buildTileMesh,
+  buildTrainingYardPlatform,
 } from './models/islands';
 import type {
   BuildingEntry,
@@ -178,9 +180,12 @@ export class WorldState {
   private frGroup: THREE.Group;
   private fountainRiver: FountainRiverHandle;
   public qinggongPad: QinggongLaunchPadHandle;
+  public trainingYard: TrainingYardHandle;
   private padTileKey = '';
   private crystalMesh: THREE.Mesh;
   private crystalRing: THREE.Mesh;
+  private lastDummyTarget = 2;
+  private bridgeAttachZ = 4.5;
 
   public grid: Record<string, BuildingEntry | 1> = {};
   public bl: BuildingEntry[] = [];
@@ -364,6 +369,7 @@ export class WorldState {
     const DT = [takeNode()];
     const WT = [takeNode()];
 
+    this.trainingYard = buildTrainingYardPlatform(scene);
     this.grow(false);
     for (const [i, j] of [this.FT, this.BT, ...TR, ...RK, ...DT, ...WT]) {
       this.tile(i, j, false);
@@ -426,9 +432,24 @@ export class WorldState {
 
   public tile(i: number, j: number, up: boolean): void {
     const key = `${i},${j}`;
-    if (this.land[key]) return;
+    const existing = this.land[key];
+    if (existing) {
+      if (!existing.isTrainZone) return;
+      const idx = this.tl.indexOf(existing);
+      if (idx >= 0) this.tl.splice(idx, 1);
+      delete this.land[key];
+    }
     const tc = buildTileMesh(this.scene, i, j, up, this.rising);
     if (tc.root) tc.root.visible = this.sectIslandVisible;
+    this.tl.push(tc);
+    this.land[key] = tc;
+    this.obcDirty = true;
+  }
+
+  private registerTrainTile(i: number, j: number): void {
+    const key = `${i},${j}`;
+    if (this.land[key]) return;
+    const tc: TileCoord = { i, j, x: i - 3.5, z: j - 3.5, isTrainZone: true };
     this.tl.push(tc);
     this.land[key] = tc;
     this.obcDirty = true;
@@ -442,6 +463,7 @@ export class WorldState {
     this.isletsGroup.visible = vis;
     this.frGroup.visible = vis;
     if (this.qinggongPad) this.qinggongPad.group.visible = vis;
+    if (this.trainingYard) this.trainingYard.setVisible(vis);
     if (this.TV) this.TV.g.visible = vis;
     for (const tc of this.tl) {
       if (tc.root) tc.root.visible = vis;
@@ -482,6 +504,26 @@ export class WorldState {
         }
       }
     }
+    let maxBridgeAttachJ = 8;
+    for (const col of [3, 4]) {
+      let colMaxJ = 7;
+      for (const t of this.tl) {
+        if (!t.isTrainZone && t.i === col && t.j > colMaxJ) {
+          colMaxJ = t.j;
+        }
+      }
+      if (colMaxJ > maxBridgeAttachJ) maxBridgeAttachJ = colMaxJ;
+      for (let j = colMaxJ + 1; j <= 15; j++) {
+        this.registerTrainTile(col, j);
+      }
+    }
+    for (let i = 0; i <= 7; i++) {
+      for (let j = 16; j <= 20; j++) {
+        this.registerTrainTile(i, j);
+      }
+    }
+    this.bridgeAttachZ = maxBridgeAttachJ - 3.5;
+    this.trainingYard?.setBridgeStart(this.bridgeAttachZ + 0.5);
   }
 
   public onLand(x: number, z: number): TileCoord | undefined {
@@ -530,7 +572,7 @@ export class WorldState {
 
     for (const t of this.tl) {
       const k = `${t.i},${t.j}`;
-      if (this.strm[k] || this.grid[k] || this.isInFountainPlaza(t.i, t.j)) continue;
+      if (t.isTrainZone || this.strm[k] || this.grid[k] || this.isInFountainPlaza(t.i, t.j)) continue;
       if (!this.isWalkable(t.x, t.z, 0.14)) continue;
       const along = t.x * dx + t.z * dz;
       const perp = Math.abs(t.x * -dz + t.z * dx);
@@ -754,8 +796,8 @@ export class WorldState {
   }
 
   public spot(): { x: number; z: number } {
-    const f = this.tl.filter((t) => !this.grid[`${t.i},${t.j}`] && !this.strm[`${t.i},${t.j}`]);
-    const pool = f.length ? f : this.tl;
+    const f = this.tl.filter((t) => !t.isTrainZone && !this.grid[`${t.i},${t.j}`] && !this.strm[`${t.i},${t.j}`]);
+    const pool = f.length ? f : this.tl.filter((t) => !t.isTrainZone);
     let best = { x: pool[0].x, z: pool[0].z };
     let bestSpace = -1;
     for (let k = 0; k < 14; k++) {
@@ -864,7 +906,7 @@ export class WorldState {
     const c: { x: number; z: number; a: number }[] = [];
     for (const q of this.tl) {
       const k = `${q.i},${q.j}`;
-      if (this.grid[k] || this.strm[k]) continue;
+      if (q.isTrainZone || this.grid[k] || this.strm[k]) continue;
       for (const [a, b] of N4) {
         if (!this.land[`${q.i + a},${q.j + b}`]) {
           c.push({ x: q.x + a * 0.2, z: q.z + b * 0.2, a: Math.atan2(a, b) });
@@ -909,6 +951,7 @@ export class WorldState {
       const safe = this.tl
         .filter(
           (tl) =>
+            !tl.isTrainZone &&
             !this.isNearFountainPlaza(tl.i, tl.j) &&
             !this.strm[`${tl.i},${tl.j}`] &&
             !this.grid[`${tl.i},${tl.j}`] &&
@@ -1122,6 +1165,7 @@ export class WorldState {
     const grassTiles = this.tl
       .filter(
         (tl) =>
+          !tl.isTrainZone &&
           !this.street(tl.i, tl.j) &&
           !this.grid[`${tl.i},${tl.j}`] &&
           !this.strm[`${tl.i},${tl.j}`] &&
@@ -1150,6 +1194,7 @@ export class WorldState {
     const anyFree = this.tl
       .filter(
         (tl) =>
+          !tl.isTrainZone &&
           !this.grid[`${tl.i},${tl.j}`] &&
           !this.strm[`${tl.i},${tl.j}`] &&
           !this.isNearFountainPlaza(tl.i, tl.j, 2.15)
@@ -1370,12 +1415,61 @@ export class WorldState {
     return { x: fb.x, z: fb.z, node: null };
   }
 
+  public syncTrainingDummies(targetCount: number): void {
+    const desired = Math.max(1, Math.min(14, Math.round(targetCount || 2)));
+    this.lastDummyTarget = desired;
+
+    // 14 staggered positions across the interior of the 8x5 South Training Yard (i=1..6, j=17..19),
+    // keeping both the perimeter walkway (i=0,7, j=16,20) and bridge arrival lane (i=3..4, j=16..17) open.
+    const slots: [number, number][] = [
+      [1, 17],
+      [6, 17],
+      [2, 18],
+      [5, 18],
+      [1, 19],
+      [6, 19],
+      [3, 18],
+      [4, 18],
+      [2, 17],
+      [5, 17],
+      [3, 19],
+      [4, 19],
+      [1, 18],
+      [6, 18],
+    ];
+    const allowedSlots = slots.slice(0, desired);
+    const allowedKeys = new Set(allowedSlots.map(([i, j]) => `${i},${j}`));
+
+    // Purge any legacy per-lineage arenas or off-yard/excess dummies cleanly
+    for (let k = this.bl.length - 1; k >= 0; k--) {
+      const b = this.bl[k];
+      const key = `${b.i},${b.j}`;
+      const isLegacyArena = b.t === 29 || b.t === 30 || b.t === 41 || b.t === 42 || b.t === 43 || b.t === 45;
+      const isOffSlotDummy = b.t === 44 && !allowedKeys.has(key);
+      if (isLegacyArena || isOffSlotDummy) {
+        if (b.m.parent) this.scene.remove(b.m);
+        this.bl.splice(k, 1);
+        if (this.grid[key] === b) delete this.grid[key];
+        this.obcDirty = true;
+      }
+    }
+
+    for (const [si, sj] of allowedSlots) {
+      const key = `${si},${sj}`;
+      if (!this.land[key]) this.registerTrainTile(si, sj);
+      if (this.bl.some((b) => b.t === 44 && !b.dead && b.i === si && b.j === sj)) continue;
+      if (this.grid[key]) continue;
+      this.addB(si, sj, 44, 1, false);
+    }
+  }
+
   public ensureCamp(silent = false): void {
     let n = 0;
     const freePool = () =>
       this.tl
         .filter(
           (q) =>
+            !q.isTrainZone &&
             !this.grid[`${q.i},${q.j}`] &&
             !this.strm[`${q.i},${q.j}`] &&
             !this.street(q.i, q.j) &&
@@ -1387,63 +1481,41 @@ export class WorldState {
       this.tl
         .filter(
           (q) =>
+            !q.isTrainZone &&
             !this.grid[`${q.i},${q.j}`] &&
             !this.strm[`${q.i},${q.j}`] &&
             !this.isInFountainPlaza(q.i, q.j) &&
             !(q.i === this.BT[0] && q.j === this.BT[1])
         )
         .map((q) => [q.i, q.j] as [number, number]);
-    for (const [c, t] of [
-      [this.CP, 28],
-      [this.TG0, 29],
-      [this.TG1, 30],
-    ] as [[number, number], number][]) {
-      if (this.bl.some((b) => b.t === t)) continue;
+
+    if (!this.bl.some((b) => b.t === 28 && !b.dead)) {
+      const c = this.CP;
       if (!this.grid[`${c[0]},${c[1]}`] && !this.street(c[0], c[1]) && !this.isInFountainPlaza(c[0], c[1])) {
-        this.addB(c[0], c[1], t, 1, false);
+        this.addB(c[0], c[1], 28, 1, false);
         n++;
       } else {
         const free = freePool();
         const fallback = fallbackPool();
-        const pt = this.placeTile(t, free.length ? free : fallback);
+        const pt = this.placeTile(28, free.length ? free : fallback);
         if (pt) {
-          this.addB(pt[0], pt[1], t, 1, false);
+          this.addB(pt[0], pt[1], 28, 1, false);
           n++;
         }
       }
     }
-    for (const t of [41, 42, 43, 45]) {
-      if (this.bl.some((b) => b.t === t)) continue;
-      const free = freePool();
-      const fallback = fallbackPool();
-      const pt = this.placeTile(t, free.length ? free : fallback);
-      if (pt) {
-        this.addB(pt[0], pt[1], t, 1, false);
-        n++;
-      }
-    }
 
-    // Place 1 novice training arena (44) so the island stays clean and uncluttered
-    const targetNoviceArenas = 1;
-    while (this.bl.filter((b) => b.t === 44 && !b.dead).length < targetNoviceArenas) {
-      const existing44 = this.bl.filter((b) => b.t === 44 && !b.dead);
-      const rawFree = freePool();
-      const fallback = fallbackPool();
-      const basePool = rawFree.length ? rawFree : fallback;
-      const spreadPool = existing44.length
-        ? basePool.filter(([i, j]) => existing44.every((b) => Math.hypot(i - b.i, j - b.j) >= 2.2))
-        : basePool;
-      const pt = this.placeTile(44, spreadPool.length ? spreadPool : basePool);
-      if (!pt) break;
-      this.addB(pt[0], pt[1], 44, 1, false);
-      n++;
-    }
+    // Place & sync uniform Training Dummies (t = 44) on the connected South Training Yard
+    const prevDummyCount = this.bl.filter((b) => b.t === 44 && !b.dead).length;
+    this.syncTrainingDummies(this.lastDummyTarget);
+    if (this.bl.filter((b) => b.t === 44 && !b.dead).length > prevDummyCount) n++;
 
     // Starter small warehouse (t = 4) placed in the civic/econ district near Sect Hall, strictly outside the 3x3 Fountain Plaza
     if (!this.bl.some((b) => b.t === 4 && !b.dead)) {
       const nearDepotPool = this.tl
         .filter(
           (q) =>
+            !q.isTrainZone &&
             !this.grid[`${q.i},${q.j}`] &&
             !this.strm[`${q.i},${q.j}`] &&
             !this.street(q.i, q.j) &&
@@ -1475,7 +1547,7 @@ export class WorldState {
       }
     }
 
-    if (n && !silent) this.cb.toast('⛺ ค่ายกระโจมศิษย์โบราณ 📦 หอคลัง 🔨 โรงตีเหล็ก และลานฝึกทั้ง 5 สาย พร้อมแล้ว!');
+    if (n && !silent) this.cb.toast('⛺ ค่ายกระโจมศิษย์ 📦 หอคลัง 🔨 โรงตีเหล็ก และ 🥋 ลานฝึกใหญ่ข้างเกาะ พร้อมแล้ว!');
   }
 
   public tavern(): { x: number; z: number; g: THREE.Group } | null {
@@ -1870,6 +1942,7 @@ export class WorldState {
   public placeTile(t: number, free: [number, number][]): [number, number] | null {
     free = free.filter(
       (c) =>
+        !this.land[`${c[0]},${c[1]}`]?.isTrainZone &&
         !this.isInFountainPlaza(c[0], c[1]) &&
         !(c[0] === this.BT[0] && c[1] === this.BT[1]) &&
         `${c[0]},${c[1]}` !== this.padTileKey
@@ -1946,6 +2019,7 @@ export class WorldState {
       .filter((t) => {
         const key = `${t.i},${t.j}`;
         return (
+          !t.isTrainZone &&
           !this.grid[key] &&
           !this.strm[key] &&
           !reserved.has(key) &&
@@ -2038,6 +2112,7 @@ export class WorldState {
         const free = this.tl
           .filter(
             (q) =>
+              !q.isTrainZone &&
               !this.grid[`${q.i},${q.j}`] &&
               !this.strm[`${q.i},${q.j}`] &&
               !this.street(q.i, q.j) &&
@@ -2045,7 +2120,13 @@ export class WorldState {
           )
           .map((q) => [q.i, q.j] as [number, number]);
         const fallback = this.tl
-          .filter((q) => !this.grid[`${q.i},${q.j}`] && !this.strm[`${q.i},${q.j}`] && !this.isInFountainPlaza(q.i, q.j))
+          .filter(
+            (q) =>
+              !q.isTrainZone &&
+              !this.grid[`${q.i},${q.j}`] &&
+              !this.strm[`${q.i},${q.j}`] &&
+              !this.isInFountainPlaza(q.i, q.j)
+          )
           .map((q) => [q.i, q.j] as [number, number]);
         dest = this.placeTile(b.t, free.length ? free : fallback);
       }
@@ -2073,6 +2154,7 @@ export class WorldState {
         const safe = this.tl
           .filter(
             (tl) =>
+              !tl.isTrainZone &&
               !this.isNearFountainPlaza(tl.i, tl.j) &&
               !this.strm[`${tl.i},${tl.j}`] &&
               !this.grid[`${tl.i},${tl.j}`] &&
@@ -2122,6 +2204,10 @@ export class WorldState {
 
   public face(b: BuildingEntry): void {
     if (b.t === 26 || b.t === 12 || !b.in) return;
+    if (b.t === 44) {
+      b.in.rotation.y = 0;
+      return;
+    }
     b.in.rotation.y = this.faceAngle(b.i, b.j);
   }
 
@@ -2352,7 +2438,9 @@ export class WorldState {
         }
       }
       if (!j) {
-        const all = this.tl.filter((t) => !this.grid[`${t.i},${t.j}`]).map((t) => [t.i, t.j] as [number, number]);
+        const all = this.tl
+          .filter((t) => !t.isTrainZone && !this.grid[`${t.i},${t.j}`])
+          .map((t) => [t.i, t.j] as [number, number]);
         const free = all.filter((c) => !this.strm[`${c[0]},${c[1]}`]);
         const sfree = all.filter((c) => this.strm[`${c[0]},${c[1]}`]);
         const cnt = Array<number>(48).fill(0);
@@ -2500,6 +2588,10 @@ export class WorldState {
     for (const o of this.OW) O.push(o);
     for (const b of this.bl) {
       if (b.t === 26 || b.dead) continue;
+      if (b.t === 44) {
+        O.push([b.x, b.z, 0.24, 0.24]);
+        continue;
+      }
       if (b.t === 28 || b.t === 29 || b.t === 30 || (b.t >= 41 && b.t <= 45)) {
         O.push([b.x, b.z, 0.44, 0.44]);
         continue;
@@ -2773,6 +2865,70 @@ export class WorldState {
     return bx;
   }
 
+  private getTrainBridgeWaypoint(
+    p: { x: number; z: number },
+    tx: number,
+    tz: number
+  ): [number, number] | null {
+    const pYard = p.z >= 11.95;
+    const tYard = tz >= 11.95;
+    const bridgeNorthEdge = this.bridgeAttachZ + 0.35;
+    const pBridge = !pYard && p.z > bridgeNorthEdge && Math.abs(p.x) <= 1.05;
+    const tBridge = !tYard && tz > bridgeNorthEdge && Math.abs(tx) <= 1.05;
+
+    if (pYard && tYard) return null;
+    if (!pYard && !pBridge && !tYard && !tBridge) return null;
+
+    const mainDockZ = this.bridgeAttachZ - 0.35;
+    const yardDockZ = 12.65;
+    const prefX = Math.max(-0.46, Math.min(0.46, (pYard ? tx : p.x) * 0.22));
+    let laneX = prefX;
+    if (!this.isWalkable(laneX, mainDockZ, 0.14)) {
+      const xCands = [0, -0.4, 0.4, -0.68, 0.68].sort((a, b) => Math.abs(a - prefX) - Math.abs(b - prefX));
+      let foundDock = false;
+      for (const dz of [mainDockZ, mainDockZ - 0.5, mainDockZ + 0.45]) {
+        for (const cx of xCands) {
+          if (this.isWalkable(cx, dz, 0.12)) {
+            laneX = cx;
+            foundDock = true;
+            break;
+          }
+        }
+        if (foundDock) break;
+      }
+    }
+
+    if (pYard && !tYard) {
+      if (Math.abs(p.x) > 0.64 && p.z < 13.15) {
+        return [laneX, yardDockZ];
+      }
+      if (Math.abs(p.x) > 0.68) {
+        return [laneX, Math.min(yardDockZ, p.z)];
+      }
+      if (tBridge) return null;
+      return [laneX, mainDockZ];
+    }
+
+    if (!pYard && !pBridge && (tYard || tBridge)) {
+      if (p.z < this.FZ - 0.15) return null;
+      if (p.z < mainDockZ - 0.15 && Math.abs(p.x) > 0.68) {
+        return [laneX, mainDockZ];
+      }
+      if (Math.abs(p.x) > 0.72) {
+        return [laneX, Math.min(p.z, mainDockZ)];
+      }
+      return [laneX, tYard ? yardDockZ : tz];
+    }
+
+    if (pBridge) {
+      const bx = Math.max(-0.46, Math.min(0.46, p.x * 0.45 + laneX * 0.55));
+      if (tYard) return [bx, yardDockZ];
+      if (!tBridge) return [bx, mainDockZ];
+    }
+
+    return null;
+  }
+
   public steer(
     p: any,
     ux: number,
@@ -2785,8 +2941,21 @@ export class WorldState {
     dt = 0.016,
     actorSelf?: VillagerEntity
   ): [number, number] {
-    const tx0 = targetX ?? p.x + ux * d;
-    const tz0 = targetZ ?? p.z + uz * d;
+    let tx0 = targetX ?? p.x + ux * d;
+    let tz0 = targetZ ?? p.z + uz * d;
+    const trainWp = land ? this.getTrainBridgeWaypoint(p, tx0, tz0) : null;
+    if (trainWp) {
+      tx0 = trainWp[0];
+      tz0 = trainWp[1];
+      const wdx = tx0 - p.x;
+      const wdz = tz0 - p.z;
+      const wd = Math.hypot(wdx, wdz);
+      if (wd > 1e-4) {
+        ux = wdx / wd;
+        uz = wdz / wd;
+        d = wd;
+      }
+    }
     const cx = this.crossRiverX(p, tx0, tz0, ra);
     if (cx != null) {
       const exitZ = this.FZ + (tz0 >= this.FZ ? 0.44 : -0.44);
@@ -2797,11 +2966,14 @@ export class WorldState {
       uz = dz / l;
     }
 
+    const onBridge = p.z > this.bridgeAttachZ + 0.15 && p.z < 12.05 && Math.abs(p.x) <= 1.05;
+
     // Gentle tangential + repulsive steering around neighboring actors on Sect Island
     if (d > 0.34) {
       let pax = 0;
       let paz = 0;
-      const avoidR = 0.48;
+      const avoidR = onBridge ? 0.28 : 0.48;
+      const avoidGain = onBridge ? 0.42 : 1.0;
       for (let i = 0; i < this.vs.length; i++) {
         const u = this.vs[i];
         if (u === actorSelf || u.hold || (u.drop || 0) > 0) continue;
@@ -2811,7 +2983,7 @@ export class WorldState {
         const adz = p.z - up.z;
         const ad = Math.hypot(adx, adz);
         if (ad > 1e-4 && ad < avoidR) {
-          const w = ((avoidR - ad) / avoidR) * (u._mv ? 0.55 : 0.9);
+          const w = ((avoidR - ad) / avoidR) * (u._mv ? 0.55 : 0.9) * avoidGain;
           const rx = adx / ad;
           const rz = adz / ad;
           // Push slightly outward + slide tangentially along the side matching current heading
@@ -2824,8 +2996,8 @@ export class WorldState {
         const adx = p.x - this.masterPos.x;
         const adz = p.z - this.masterPos.z;
         const ad = Math.hypot(adx, adz);
-        if (ad > 1e-4 && ad < 0.5) {
-          const w = ((0.5 - ad) / 0.5) * 0.95;
+        if (ad > 1e-4 && ad < (onBridge ? 0.32 : 0.5)) {
+          const w = (((onBridge ? 0.32 : 0.5) - ad) / (onBridge ? 0.32 : 0.5)) * 0.95 * avoidGain;
           const rx = adx / ad;
           const rz = adz / ad;
           const side = ux * -rz + uz * rx >= 0 ? 1 : -1;
@@ -2860,7 +3032,8 @@ export class WorldState {
     }
 
     const a0 = Math.atan2(ux, uz);
-    const L = Math.min(ra + 0.6, d < 1.0 ? Math.max(0.26, d * 0.88) : ra + 0.6);
+    const maxLook = onBridge ? 0.38 : ra + 0.6;
+    const L = Math.min(maxLook, d < 1.0 ? Math.max(0.24, d * 0.88) : maxLook);
     if (p.ss == null) p.ss = Math.random() < 0.5 ? -1 : 1;
     const checkBuildings = !(p.ghost > 0);
     const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
@@ -2893,20 +3066,20 @@ export class WorldState {
     if (bk(a0)) {
       let bestAng: number | null = null;
       let bestScore = -1e9;
-      // Score all candidate detour rays; prefer keeping p.ss side to prevent left-right corner oscillation
-      for (const m of [0.38, 0.76, 1.16, 1.6, 2.08, 2.55, 2.95]) {
+      // Score candidate detour rays across both sides so edge corners never trap actors in a wrong-way bias
+      for (const m of [0.38, 0.76, 1.16, 1.56, 1.98, 2.45, 2.9]) {
         for (const sg of [p.ss, -p.ss]) {
           const candA = a0 + sg * m;
           if (!bk(candA)) {
-            const sideBias = sg === p.ss ? 0.55 : 0;
-            const sc = Math.cos(m) + sideBias - m * 0.25;
+            const sideBias = sg === p.ss ? 0.22 : 0;
+            const sc = Math.cos(m) + sideBias - m * 0.22;
             if (sc > bestScore) {
               bestScore = sc;
               bestAng = candA;
             }
           }
         }
-        if (bestAng !== null && m <= 1.2) break;
+        if (bestAng !== null && m <= 0.78) break;
       }
       if (bestAng !== null) {
         const diff = Math.atan2(Math.sin(bestAng - a0), Math.cos(bestAng - a0));
@@ -2949,6 +3122,9 @@ export class WorldState {
     const tile = this.land[`${ti},${tj}`];
     let tileTop = 0;
     if (tile) {
+      if (tile.isTrainZone) {
+        return tile.j <= 15 ? 0.032 : 0.028;
+      }
       const mi = ((ti % 3) + 3) % 3;
       const mj = ((tj % 3) + 3) % 3;
       const stepIdx = mi * 3 + mj;
@@ -3353,7 +3529,10 @@ export class WorldState {
 
   public freeDir(p: THREE.Vector3, gx: number, gz: number): number | null {
     const O = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
-    const base = Math.atan2(gx - p.x, gz - p.z);
+    const wp = this.getTrainBridgeWaypoint(p, gx, gz);
+    const aimX = wp ? wp[0] : gx;
+    const aimZ = wp ? wp[1] : gz;
+    const base = Math.atan2(aimX - p.x, aimZ - p.z);
     let best: number | null = null;
     let bs = 1e9;
     for (let k = 0; k < 16; k++) {
@@ -3451,8 +3630,17 @@ export class WorldState {
         p.anT = (p.anT || 0) + dt;
       }
 
-      if (tx !== undefined && tz !== undefined) {
-        const curD = Math.hypot(tx - p.x, tz - p.z);
+      const wp = tx !== undefined && tz !== undefined ? this.getTrainBridgeWaypoint(p, tx, tz) : null;
+      const eTx = wp ? wp[0] : tx;
+      const eTz = wp ? wp[1] : tz;
+      const wpKey = wp ? `${wp[0].toFixed(1)},${wp[1].toFixed(1)}` : '';
+      if (p.wpKey !== wpKey) {
+        p.wpKey = wpKey;
+        p.bestTargetD = null;
+        p.progT = 0;
+      }
+      if (eTx !== undefined && eTz !== undefined) {
+        const curD = Math.hypot(eTx - p.x, eTz - p.z);
         if (p.bestTargetD == null || curD < p.bestTargetD - 0.3 || curD > p.bestTargetD + 2.5) {
           p.bestTargetD = curD;
           p.progT = 0;
@@ -3465,7 +3653,7 @@ export class WorldState {
       }
 
       const trappedT = Math.max(p.anT || 0, (p.progT || 0) * 0.85);
-      const targetD = tx !== undefined && tz !== undefined ? Math.hypot(tx - p.x, tz - p.z) : 999;
+      const targetD = eTx !== undefined && eTz !== undefined ? Math.hypot(eTx - p.x, eTz - p.z) : 999;
       const acrossRiver =
         tx !== undefined &&
         tz !== undefined &&
@@ -3904,7 +4092,15 @@ export class WorldState {
               this.brEnd(v);
             } else if (v.pk) {
               v.pk = null;
-            } else if (!v.zt && !v.tr) {
+            } else if (v.tr) {
+              v.tr = null;
+              v.zt = null;
+              v.zp = null;
+              if (v.sx?.rt) v.sx.rt.dst = null;
+              const s0 = this.spot();
+              v.tx = s0.x;
+              v.tz = s0.z;
+            } else if (!v.zt) {
               const s0 = this.spot();
               v.tx = s0.x;
               v.tz = s0.z;
@@ -3977,6 +4173,14 @@ export class WorldState {
           if (safe) {
             v.tx = safe.x;
             v.tz = safe.z;
+            if (v.tr) {
+              v.tr.tx = safe.x;
+              v.tr.tz = safe.z;
+            }
+            if (v.zt) {
+              v.zt.x = safe.x;
+              v.zt.z = safe.z;
+            }
           }
         }
         v.fa = this.freeDir(p, v.tx, v.tz);

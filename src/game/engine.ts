@@ -27,7 +27,7 @@ import {
 import { getDiscipleAttackSpeed, getWeaponCombatProfile } from './gear';
 import { FxSystem } from './models/fx';
 import { SectSystem } from './sect';
-import { getSectDiscipleCap } from './sectLevel';
+import { getSectDiscipleCap, getTrainingDummyCount } from './sectLevel';
 import { WorldState } from './world';
 import type {
   BuildingEntry,
@@ -838,6 +838,7 @@ export class SkySectEngine {
       dmg: (x, y, z, t, kind) => this.emitDamage(x, y, z, t, kind),
       story: (k) => this.triggerStory(k),
       onUiSync: () => this.emitHud(),
+      onSectLevelUp: (lv) => this.world.syncTrainingDummies(getTrainingDummyCount(lv)),
       onExpandFromSect: (_cost, alreadyPaid) => {
         if (alreadyPaid) {
           this.world.stage++;
@@ -1161,10 +1162,10 @@ export class SkySectEngine {
       this.panZT = Math.max(minZ, Math.min(-12.5, this.panZT));
       return;
     }
-    // Sect Island (left) and Eternal Island (right) sit side by side — pan freely across both
+    // Sect Island (left), South Training Yard (+Z), and Eternal Island (right)
     const tp = this.sect?.towerPagoda?.position ?? [18.2, 0.55, -2.6];
     this.panXT = Math.max(-10.5, Math.min(tp[0] + 7.2, this.panXT));
-    this.panZT = Math.max(-10.5, Math.min(10.5, this.panZT));
+    this.panZT = Math.max(-10.5, Math.min(19.5, this.panZT));
   }
 
   private createRenderer(): THREE.WebGLRenderer {
@@ -2156,6 +2157,7 @@ export class SkySectEngine {
     this.setCamMode('orbit');
     this.resetCameraToSect(true);
     this.world.ensureCamp();
+    this.world.syncTrainingDummies(getTrainingDummyCount(this.sect.getSectLevelState().lv));
     this.triggerStory(0);
     if (!this.isSwGl) {
       try {
@@ -2215,7 +2217,7 @@ export class SkySectEngine {
       this.shadowFit();
 
       for (const o of d.bl || []) {
-        if (!o || o.t === 40) continue;
+        if (!o || [29, 30, 40, 41, 42, 43, 44, 45].includes(o.t)) continue;
         this.world.addB(
           o.i,
           o.j,
@@ -2269,6 +2271,7 @@ export class SkySectEngine {
         }
       });
       this.world.ensureCamp();
+      this.world.syncTrainingDummies(getTrainingDummyCount(this.sect.getSectLevelState().lv));
       this.sect.syncAllDiscipleHouses();
       this.sect.migrateLegacyEqInv();
       this.sect.syncZoneUnlocks(false);

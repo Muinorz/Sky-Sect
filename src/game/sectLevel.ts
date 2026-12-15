@@ -28,6 +28,10 @@ export function getSectDiscipleCap(sectLv: number): number {
   return cap;
 }
 
+export function getTrainingDummyCount(sectLv: number): number {
+  return getSectDiscipleCap(sectLv);
+}
+
 export interface SectLevelRewardBundle {
   gems: number;
   es: number;
@@ -41,6 +45,7 @@ export interface SectLevelRewardBundle {
   villagers: number;
   discipleSlots: number;
   maxDisciples: number;
+  trainingDummies: number;
   islandExpandStage: number | null;
 }
 
@@ -176,6 +181,7 @@ export function getSectLevelDef(lv: number): SectLevelDef {
       villagers,
       discipleSlots,
       maxDisciples,
+      trainingDummies: getTrainingDummyCount(safeLv),
       islandExpandStage,
     },
   };

@@ -179,13 +179,73 @@ export const LINEAGE_OUTFIT_THEMES: Record<number, LineageOutfitTheme> = {
     emissive: 0x281a06,
     capeStyle: 'artisan',
   },
+  6: {
+    primary: 0xb84018, // Fiery Heavy Greatsword Breaker
+    secondary: 0x2a1a16,
+    inner: 0xf7eee2,
+    sash: 0x3b1e10,
+    trim: 0xffa838,
+    gem: 0xff7838,
+    emissive: 0x361006,
+    capeStyle: 'mantle',
+  },
+  7: {
+    primary: 0x1a6c9e, // Azure Sky Lancer
+    secondary: 0x1a2844,
+    inner: 0xeef8ff,
+    sash: 0x16324a,
+    trim: 0x8ae6ff,
+    gem: 0x38c8ff,
+    emissive: 0x0a2844,
+    capeStyle: 'swallowtail',
+  },
+  8: {
+    primary: 0x9e5e18, // Brass Siege Marksman
+    secondary: 0x222630,
+    inner: 0xf5ecdc,
+    sash: 0x2e2214,
+    trim: 0xffc448,
+    gem: 0xffb444,
+    emissive: 0x2c1a06,
+    capeStyle: 'tactician',
+  },
+  9: {
+    primary: 0x5c2e9c, // Violet Taoist Mystic
+    secondary: 0x22163c,
+    inner: 0xf6f0ff,
+    sash: 0x381a62,
+    trim: 0xe0b4ff,
+    gem: 0xb682ff,
+    emissive: 0x241046,
+    capeStyle: 'sorcerer',
+  },
+  10: {
+    primary: 0xc44c1c, // Crimson-Amber Qi Brawler
+    secondary: 0x2c1c18,
+    inner: 0xf8efe6,
+    sash: 0x482210,
+    trim: 0xffbe54,
+    gem: 0xffa040,
+    emissive: 0x361408,
+    capeStyle: 'scarf',
+  },
+  11: {
+    primary: 0x261c38, // Midnight Shadow Assassin
+    secondary: 0x481a54,
+    inner: 0xe6dcef,
+    sash: 0x1a1228,
+    trim: 0xd888ff,
+    gem: 0xc864ff,
+    emissive: 0x220a34,
+    capeStyle: 'swallowtail',
+  },
 };
 
 export function getLineageOutfitTheme(ln = -1, charSkinId?: string): LineageOutfitTheme {
   const base = LINEAGE_OUTFIT_THEMES[ln] ?? LINEAGE_OUTFIT_THEMES[-1];
   if (ln >= 0 && charSkinId) {
     const skin = getCharSkinDef(charSkinId);
-    if (skin && skin.ln === ln) {
+    if (skin) {
       return {
         ...base,
         ...skin.theme,
@@ -449,6 +509,12 @@ const DEFAULT_STYLE_BY_LN: Record<number, string> = {
   3: 'gourd_jade',
   4: 'bow_runic',
   5: 'launcher_rust',
+  6: 'greatsword_dragon',
+  7: 'halberd_sky',
+  8: 'crossbow_dragon',
+  9: 'bell_spirit',
+  10: 'gauntlet_iron',
+  11: 'katana_crimson',
 };
 
 /**
@@ -1633,8 +1699,8 @@ export function dressAvatar(h: AvatarRig): void {
   const secCol = theme.secondary;
   const innerCol = theme.inner;
   const wc = TC[h.w] ?? TC[0];
-  const hasCustomSkin = !!(activeCharSkin && activeCharSkin.ln === ln && activeCharSkin.rarity > 0);
-  const skinRar = activeCharSkin?.ln === ln ? activeCharSkin.rarity : 0;
+  const hasCustomSkin = !!(activeCharSkin && activeCharSkin.rarity > 0);
+  const skinRar = activeCharSkin ? activeCharSkin.rarity : 0;
   const ae = hasCustomSkin || armRar >= 2 ? dimColor(theme.primary) : theme.emissive;
   const trimCol = hasCustomSkin
     ? theme.trim

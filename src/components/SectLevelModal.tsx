@@ -8,6 +8,7 @@ import {
   getMsUntilNextDay,
   getMsUntilNextMonth,
   getMsUntilNextWeek,
+  getTrainingDummyCount,
   getWeeklyAllClearBonus,
   SECT_LEVEL_DEFS,
   SECT_MAX_LEVEL,
@@ -124,7 +125,10 @@ function SectUnlockChips({ rewards }: { rewards: SectLevelDef['rewards'] }) {
         <span className="isSpecial">🏝️ ขยายเกาะ {rewards.islandExpandStage}/5</span>
       )}
       {rewards.discipleSlots > 0 && (
-        <span className="isSpecial">👥 จุศิษย์ {rewards.maxDisciples}</span>
+        <>
+          <span className="isSpecial">👥 จุศิษย์ {rewards.maxDisciples}</span>
+          <span className="isSpecial">🎯 หุ่นฝึก {rewards.trainingDummies} ตัว</span>
+        </>
       )}
       {rewards.villagers > 0 && (
         <span className="isVillager">🏡 ชาวบ้าน +{rewards.villagers}</span>
@@ -769,6 +773,7 @@ export function SectLevelModal({
       ? SECT_LEVEL_DEFS.find((d) => d.lv === buffs.lv + 1) ?? null
       : null;
   const expRemaining = Math.max(0, buffs.need - buffs.exp);
+  const trainingDummyCount = getTrainingDummyCount(buffs.lv);
 
   return (
     <div className="ov" onClick={onClose}>
@@ -824,6 +829,9 @@ export function SectLevelModal({
             </span>
             <span title="ชาวบ้านช่วยงานประจำสำนัก">
               🏡 ชาวบ้าน <b>{villagers.length}</b>
+            </span>
+            <span title="จำนวนหุ่นเป้าฝึกบนลานฝึกใหญ่">
+              🎯 หุ่นฝึก <b>{trainingDummyCount}</b>
             </span>
             <span title="ความเร็วเก็บเกี่ยวและก่อสร้าง">
               ⚡ งาน <b>+{buffs.workSpdPct}%</b>
@@ -1143,7 +1151,7 @@ export function SectLevelModal({
                           <div className="sectRoadRewards">
                             {def.lv === 1 ? (
                               <span className="sectRoadStart">
-                                จุดเริ่มต้นสำนัก · จุศิษย์ {r.maxDisciples} คน
+                                จุดเริ่มต้นสำนัก · จุศิษย์ {r.maxDisciples} คน · หุ่นฝึก {r.trainingDummies} ตัว
                               </span>
                             ) : (
                               <div className="sectRoadInfo">

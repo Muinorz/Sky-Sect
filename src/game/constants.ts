@@ -7,6 +7,7 @@ import type {
   VillagerGender,
   VillagerPrefix,
   VillagerProfile,
+  WeaponCategory,
   WorkerSpecialtyId,
   WorkerStats,
 } from '../types/game';
@@ -38,29 +39,132 @@ export const COSTB: Record<number, [number, number]> = {
   26: [4, 2],
 };
 
-export const COMBAT_LINEAGE_COUNT = 5;
-export const TOTAL_LINEAGE_COUNT = 6;
+export const COMBAT_LINEAGE_COUNT = 11;
+export const TOTAL_LINEAGE_COUNT = 12;
 export const RECRUIT_COIN_COST = 250;
+
+export const WEAPON_CATEGORY_META: Record<
+  WeaponCategory,
+  { id: WeaponCategory; label: string; shortLabel: string; icon: string; color: string; desc: string }
+> = {
+  one_hand: {
+    id: 'one_hand',
+    label: 'อาวุธมือเดียว',
+    shortLabel: 'มือเดียว',
+    icon: '🗡️',
+    color: '#ff9070',
+    desc: 'กระบี่ ดาบสั้น สนับมือ และโล่ประชิด คล่องตัว รวดเร็ว',
+  },
+  two_hand: {
+    id: 'two_hand',
+    label: 'อาวุธสองมือ',
+    shortLabel: 'สองมือ',
+    icon: '🪓',
+    color: '#ffb648',
+    desc: 'ดาบใหญ่ ทวน ง้าว ค้อนศึก และขวานหนัก ฟาดรุนแรงสะท้านพื้น',
+  },
+  ranged: {
+    id: 'ranged',
+    label: 'อาวุธระยะไกล',
+    shortLabel: 'ระยะไกล',
+    icon: '🏹',
+    color: '#7cd8ff',
+    desc: 'ธนู หน้าไม้ ปืนกล จักรบิน และเครื่องยิงโจมตีจากระยะปลอดภัย',
+  },
+  staff: {
+    id: 'staff',
+    label: 'คทาเวทมนต์',
+    shortLabel: 'คทาเวทมนต์',
+    icon: '🪄',
+    color: '#9e8cff',
+    desc: 'คทา พัดเพลิง และตรีศูลปราณ ควบคุมธาตุและโจมตีหมู่',
+  },
+  relic: {
+    id: 'relic',
+    label: 'ของปลุกเสก',
+    shortLabel: 'ของปลุกเสก',
+    icon: '🏺',
+    color: '#f790dc',
+    desc: 'น้ำเต้า คัมภีร์ กระดิ่ง เข็มทิศโป๊ยข่วย กระถางธูป และหุ่นกลปลุกเสก',
+  },
+};
+
+export const WEAPON_STYLE_CATEGORY: Record<string, WeaponCategory> = {
+  // one_hand (มือเดียว)
+  sword_classic: 'one_hand',
+  lightsaber_jade: 'one_hand',
+  katana_crimson: 'one_hand',
+  sword_frost: 'one_hand',
+  sword_lotus_twin: 'one_hand',
+  shield_xianxia: 'one_hand',
+  shield_captain: 'one_hand',
+  gauntlet_iron: 'one_hand',
+
+  // two_hand (สองมือ)
+  greatsword_dragon: 'two_hand',
+  hammer_thor: 'two_hand',
+  axe_titan: 'two_hand',
+  halberd_sky: 'two_hand',
+  steward_mallet: 'two_hand',
+  hammer_earth_anvil: 'two_hand',
+  hammer_jade_chisel: 'two_hand',
+
+  // ranged (ระยะไกล)
+  bow_runic: 'ranged',
+  crossbow_dragon: 'ranged',
+  gauntlet_nano: 'ranged',
+  chakram_star: 'ranged',
+  launcher_rust: 'ranged',
+  launcher_gatling: 'ranged',
+  launcher_mortar: 'ranged',
+
+  // staff (คทาเวทมนต์)
+  staff_lotus: 'staff',
+  scepter_loki: 'staff',
+  wand_elder: 'staff',
+  fan_phoenix: 'staff',
+  trident_abyss: 'staff',
+
+  // relic (ของปลุกเสก)
+  gourd_jade: 'relic',
+  wand_life: 'relic',
+  censer_lotus: 'relic',
+  bell_spirit: 'relic',
+  scroll_alchemy: 'relic',
+  compass_bagua: 'relic',
+  bot_clockwork: 'relic',
+  bot_scrap: 'relic',
+};
+
+export function getWeaponStyleCategory(style?: string, fallbackLn?: number): WeaponCategory {
+  if (style && WEAPON_STYLE_CATEGORY[style]) {
+    return WEAPON_STYLE_CATEGORY[style];
+  }
+  if (typeof fallbackLn === 'number' && fallbackLn >= 0 && fallbackLn < LN.length) {
+    return LN[fallbackLn].primaryWeapon;
+  }
+  return 'one_hand';
+}
 
 export const LINEAGE_ARENA: Record<number, number> = {
   [-1]: 44,
-  0: 29,
-  1: 41,
-  2: 42,
-  3: 43,
-  4: 30,
-  5: 45,
+  0: 44,
+  1: 44,
+  2: 44,
+  3: 44,
+  4: 44,
+  5: 44,
+  6: 44,
+  7: 44,
+  8: 44,
+  9: 44,
+  10: 44,
+  11: 44,
 };
 
 export const NM: Record<number, string> = {
   28: '⛺ ค่ายกระโจมศิษย์โบราณ',
-  29: '⚔️ ลานฝึกสายกระบี่โบราณ',
-  30: '🏹 ลานฝึกสายค่ายกลโบราณ',
-  41: '🛡️ ลานฝึกสายกายาโบราณ',
-  42: '🪄 ลานฝึกสายธาตุโบราณ',
-  43: '🏺 ลานฝึกสายโอสถโบราณ',
-  44: '🥋 ลานฝึกหัดโบราณ — ลานฝึกพื้นฐานศิษย์ใหม่',
-  45: '🔧 ลานฝึกสายช่างกลโบราณ',
+  44: '🥋 หุ่นเป้าฝึกยุทธ — ลานฝึกใหญ่ข้างเกาะพร้อมใช้งานแล้ว',
   4: '📦 หอคลังโบราณสร้างเสร็จแล้ว!',
   26: '🌉 สะพานไม้โบราณสร้างเสร็จ — เดินข้ามลำธารได้สบาย',
   35: '🌿 แปลงสมุนไพรวิญญาณโบราณพร้อมแล้ว — ได้เหรียญทุกวินาที',
@@ -70,14 +174,150 @@ export const NM: Record<number, string> = {
   39: '🏥 เรือนหมอเทวดาโบราณเสร็จ — ศิษย์บาดเจ็บฟื้นไวขึ้น',
 };
 
-export const LN = [
-  { n: 'สายกระบี่', i: '⚔️', c: 0xe05050, g: [48, 10, 3, 5, 2, 1] },
-  { n: 'สายกายา', i: '🛡️', c: 0x50d070, g: [66, 5, 6, 2, 2, 1] },
-  { n: 'สายธาตุ', i: '🪄', c: 0x4aa8ff, g: [46, 9, 3, 4, 6, 1] },
-  { n: 'สายโอสถ', i: '🏺', c: 0xff7ac8, g: [56, 5, 5, 3, 6, 1] },
-  { n: 'สายค่ายกล', i: '🏹', c: 0xf0a030, g: [50, 6, 6, 3, 2, 6] },
-  { n: 'สายช่าง', i: '🔧', c: 0xd8a848, g: [54, 7, 5, 4, 2, 5] },
+export interface LineageDef {
+  n: string;
+  i: string;
+  c: number;
+  g: [number, number, number, number, number, number];
+  role: string;
+  allowedWeapons: WeaponCategory[];
+  primaryWeapon: WeaponCategory;
+  defaultStyle: string;
+}
+
+export const LN: LineageDef[] = [
+  {
+    n: 'สายกระบี่',
+    i: '⚔️',
+    c: 0xe05050,
+    g: [48, 10, 3, 5, 2, 1],
+    role: 'จอมกระบี่คริแรง',
+    allowedWeapons: ['one_hand'],
+    primaryWeapon: 'one_hand',
+    defaultStyle: 'sword_classic',
+  },
+  {
+    n: 'สายกายา',
+    i: '🛡️',
+    c: 0x50d070,
+    g: [66, 5, 6, 2, 2, 1],
+    role: 'แทงก์แนวหน้า',
+    allowedWeapons: ['one_hand', 'two_hand'],
+    primaryWeapon: 'one_hand',
+    defaultStyle: 'shield_xianxia',
+  },
+  {
+    n: 'สายธาตุ',
+    i: '🪄',
+    c: 0x4aa8ff,
+    g: [46, 9, 3, 4, 6, 1],
+    role: 'จอมเวทหมู่',
+    allowedWeapons: ['staff'],
+    primaryWeapon: 'staff',
+    defaultStyle: 'staff_lotus',
+  },
+  {
+    n: 'สายโอสถ',
+    i: '🏺',
+    c: 0xff7ac8,
+    g: [56, 5, 5, 3, 6, 1],
+    role: 'หมอเทวดา & บัฟทีม',
+    allowedWeapons: ['relic', 'staff'],
+    primaryWeapon: 'relic',
+    defaultStyle: 'gourd_jade',
+  },
+  {
+    n: 'สายค่ายกล',
+    i: '🏹',
+    c: 0xf0a030,
+    g: [50, 6, 6, 3, 2, 6],
+    role: 'จอมธนูค่ายกล',
+    allowedWeapons: ['ranged', 'relic'],
+    primaryWeapon: 'ranged',
+    defaultStyle: 'bow_runic',
+  },
+  {
+    n: 'สายช่าง',
+    i: '🔧',
+    c: 0xd8a848,
+    g: [54, 7, 5, 4, 2, 5],
+    role: 'ช่างกลประดิษฐ์',
+    allowedWeapons: ['ranged', 'relic', 'two_hand'],
+    primaryWeapon: 'ranged',
+    defaultStyle: 'launcher_rust',
+  },
+  {
+    n: 'สายดาบยักษ์',
+    i: '🗡️',
+    c: 0xff7838,
+    g: [58, 12, 5, 2, 1, 1],
+    role: 'จอมดาบผ่าบอส',
+    allowedWeapons: ['two_hand'],
+    primaryWeapon: 'two_hand',
+    defaultStyle: 'greatsword_dragon',
+  },
+  {
+    n: 'สายทวน',
+    i: '🔱',
+    c: 0x38c8ff,
+    g: [54, 10, 5, 4, 2, 2],
+    role: 'ขุนพลทวนทะลวงแถว',
+    allowedWeapons: ['two_hand', 'one_hand'],
+    primaryWeapon: 'two_hand',
+    defaultStyle: 'halberd_sky',
+  },
+  {
+    n: 'สายปืนกล',
+    i: '🔫',
+    c: 0xffb444,
+    g: [46, 9, 4, 4, 1, 6],
+    role: 'พลยิงรัวระยะไกล',
+    allowedWeapons: ['ranged'],
+    primaryWeapon: 'ranged',
+    defaultStyle: 'crossbow_dragon',
+  },
+  {
+    n: 'สายนักพรต',
+    i: '🪷',
+    c: 0xb682ff,
+    g: [52, 7, 5, 3, 6, 3],
+    role: 'นักพรตยันต์คุ้มกาย',
+    allowedWeapons: ['relic', 'staff'],
+    primaryWeapon: 'relic',
+    defaultStyle: 'bell_spirit',
+  },
+  {
+    n: 'สายหมัดปราณ',
+    i: '🦾',
+    c: 0xffa040,
+    g: [56, 10, 5, 6, 2, 1],
+    role: 'ยอดยุทธหมัดต่อเนื่อง',
+    allowedWeapons: ['one_hand'],
+    primaryWeapon: 'one_hand',
+    defaultStyle: 'gauntlet_iron',
+  },
+  {
+    n: 'สายเงา',
+    i: '🌙',
+    c: 0xc864ff,
+    g: [44, 12, 2, 7, 2, 1],
+    role: 'มือสังหารพิชิตไว',
+    allowedWeapons: ['one_hand', 'ranged'],
+    primaryWeapon: 'one_hand',
+    defaultStyle: 'katana_crimson',
+  },
 ];
+
+export function getAllowedWeaponCategories(ln: number): WeaponCategory[] {
+  if (ln < 0 || ln >= LN.length) return ['one_hand'];
+  return LN[ln].allowedWeapons;
+}
+
+export function canLineageUseWeaponCategory(ln: number, category: WeaponCategory): boolean {
+  if (ln < 0) return category === 'one_hand';
+  if (ln >= LN.length) return false;
+  return LN[ln].allowedWeapons.includes(category);
+}
 
 export const RH = ['#d8d0bc', '#5ae07a', '#4ab0ff', '#ffd23a'];
 export const TN = ['ศิษย์ฝึกหัด', 'ผู้ฝึกยุทธ', 'ยอดฝีมือ', 'ปรมาจารย์', 'เซียน'];
@@ -106,33 +346,51 @@ export const CH = [
 
 export const LINEAGE_CADENCE: Record<number, number> = {
   [-1]: 1.02, // ศิษย์ฝึกหัด: จังหวะพื้นฐานสมดุล
-  0: 0.92,    // สายกระบี่: พลังโจมตีและคริสูงมาก โจมตีคล่องแคล่วตามเพลงกระบี่ (ความเร็วโจมตีขึ้นอยู่กับอาวุธและสายพลัง)
-  1: 1.30,    // สายกายา: แนวหน้ารับดาเมจและอาวุธหนัก จังหวะทุบช้าและหนักแน่นที่สุด
-  2: 1.32,    // สายธาตุ: พลังโจมตีเวทและสกิลหมู่รุนแรงที่สุด ร่ายคาถาช้าลงเพื่อสมดุลกับดาเมจหมู่
-  3: 0.86,    // สายโอสถ: พลังโจมตีเบา ร่ายคล่องตัวเพื่อประคองฮีลและบัฟทีมต่อเนื่อง
-  4: 0.74,    // สายค่ายกล: พลังโจมตีต่อนัดปานกลาง-เบา ยิงศรกลรัวต่อเนื่องไวที่สุด
-  5: 1.18,    // สายช่าง: พลังโจมตีหมู่จากเครื่องยิงและหุ่นกล จังหวะบรรจุกระสุนปานกลาง-ช้า
+  0: 0.92,    // สายกระบี่: คล่องแคล่วตามเพลงกระบี่
+  1: 1.30,    // สายกายา: แนวหน้ารับดาเมจและอาวุธหนัก
+  2: 1.32,    // สายธาตุ: ร่ายเวทปราณธาตุหมู่รุนแรง
+  3: 0.86,    // สายโอสถ: ร่ายคล่องตัวเพื่อฮีลและบัฟทีมต่อเนื่อง
+  4: 0.74,    // สายค่ายกล: ยิงศรกลรัวต่อเนื่องไว
+  5: 1.18,    // สายช่าง: เครื่องยิงและหุ่นกล
+  6: 1.36,    // สายดาบยักษ์: ฟาดหนักสะท้านปฐพี
+  7: 1.04,    // สายทวน: ทิ่มแทงและกวาดระยะกลางรวดเร็ว
+  8: 0.76,    // สายปืนกล: ยิงรัวต่อเนื่อง
+  9: 0.98,    // สายนักพรต: ร่ายยันต์และสั่นกระดิ่งวิญญาณ
+  10: 0.82,   // สายหมัดปราณ: ออกหมัดต่อเนื่องฉับไว
+  11: 0.84,   // สายเงา: ฟันสังหารเฉียบคมรวดเร็ว
 };
 
 // จำนวนสแต๊กจากการโจมตีปกติเพื่อชาร์จท่าชุดพิเศษของอาวุธ — ปรับตามความเร็วโจมตีของแต่ละสาย
 export const LINEAGE_CHARGE_STACKS: Record<number, number> = {
-  [-1]: 5, // ศิษย์ฝึกหัด: ความเร็วปานกลาง · สะสม 5 ครั้ง
-  0: 6,    // สายกระบี่: โจมตีคล่องตัว · สะสม 6 ครั้ง
-  1: 4,    // สายกายา: โจมตีช้าและหนักแน่น · สะสม 4 ครั้ง
-  2: 4,    // สายธาตุ: ร่ายเวทหนักช้า · สะสม 4 ครั้ง
-  3: 6,    // สายโอสถ: ร่ายคล่องตัวต่อเนื่อง · สะสม 6 ครั้ง
-  4: 7,    // สายค่ายกล: ยิงรัวไวที่สุด · สะสม 7 ครั้ง
-  5: 5,    // สายช่าง: บรรจุยิงปานกลาง-ช้า · สะสม 5 ครั้ง
+  [-1]: 5,
+  0: 6,
+  1: 4,
+  2: 4,
+  3: 6,
+  4: 7,
+  5: 5,
+  6: 4,
+  7: 5,
+  8: 7,
+  9: 5,
+  10: 6,
+  11: 6,
 };
 
 export const LINEAGE_MOVE_SPD: Record<number, number> = {
-  [-1]: 0.94, // ศิษย์ฝึกหัด: ความเร็วพื้นฐาน
-  0: 1.32,    // สายกระบี่: เคลื่อนที่รุกประชิดและโฉบหลบเร็วที่สุด
-  1: 0.78,    // สายกายา: โล่และเกราะหนัก เคลื่อนที่มั่นคงแต่ช้าสุด
-  2: 0.9,     // สายธาตุ: ร่ายเวทปราณธาตุ เดินเว้นระยะปานกลางค่อนข้างช้า
-  3: 0.98,    // สายโอสถ: วิ่งสลับตำแหน่งและเข้าประคองฟื้นฟูทีมได้คล่องตัว
-  4: 1.18,    // สายค่ายกล: คล่องแคล่วสูง ยิงธนูไคท์หลบหลีกศัตรูรวดเร็ว
-  5: 0.85,    // สายช่าง: พกเครื่องยิงและหุ่นกลหนัก เคลื่อนที่ช้าลงเล็กน้อย
+  [-1]: 0.94,
+  0: 1.28,
+  1: 0.78,
+  2: 0.90,
+  3: 0.98,
+  4: 1.16,
+  5: 0.85,
+  6: 0.80,
+  7: 1.05,
+  8: 1.10,
+  9: 0.96,
+  10: 1.22,
+  11: 1.34,
 };
 
 export const LINEAGE_CH: Record<number, { n: string; m: number[] }[]> = {
@@ -172,6 +430,36 @@ export const LINEAGE_CH: Record<number, { n: string; m: number[] }[]> = {
     { n: 'ปล่อยหุ่นประจัญบาน', m: [3, 0, 2] },
     { n: 'ระดมยิงปืนครก', m: [1, 3, 5] },
   ],
+  6: [
+    { n: 'ผ่าพสุธาสองจังหวะ', m: [0, 1, 2] },
+    { n: 'สะบั้นปฐพีมังกร', m: [1, 2, 5] },
+    { n: 'พายุคมดาบยักษ์', m: [0, 4, 2] },
+  ],
+  7: [
+    { n: 'แทงสามทวนทะลวง', m: [3, 0, 1] },
+    { n: 'กวาดง้าวเมฆา', m: [1, 3, 4] },
+    { n: 'ทวนมังกรผงาดฟ้า', m: [3, 2, 5] },
+  ],
+  8: [
+    { n: 'ชุดกระสุนต่อเนื่อง', m: [0, 1, 0] },
+    { n: 'ระดมยิงเจาะเกราะ', m: [3, 1, 2] },
+    { n: 'ห่าฝนเหล็กกล้า', m: [1, 4, 5] },
+  ],
+  9: [
+    { n: 'สั่นกระดิ่งสยบมาร', m: [0, 1, 2] },
+    { n: 'ยันต์วิญญาณคุ้มภัย', m: [1, 0, 4] },
+    { n: 'วงแหวนปราณศักดิ์สิทธิ์', m: [3, 2, 5] },
+  ],
+  10: [
+    { n: 'หมัดรัวปราณคลั่ง', m: [0, 1, 3] },
+    { n: 'อัปเปอร์คัตทลายหิน', m: [0, 5, 2] },
+    { n: 'พายุหมัดมังกร', m: [1, 3, 4] },
+  ],
+  11: [
+    { n: 'เฉือนเงาสองคม', m: [0, 1, 3] },
+    { n: 'จู่โจมจันทร์เสี้ยว', m: [3, 1, 4] },
+    { n: 'ปลิดชีพไร้ร่องรอย', m: [3, 2, 5] },
+  ],
 };
 
 export function pickLineageCombo(ln: number): number[] {
@@ -187,6 +475,12 @@ export const LN_MOVES: Record<number, string[]> = {
   3: ['สะบัดคลื่นโอสถ', 'พัดหมอกหยกซ้าย', 'น้ำเต้ากดปราณ', 'เข็มปราณเจาะจุด', 'รำหมอกบุปผา', 'ชูโอสถฟื้นฟ้า'],
   4: ['ยิงศรกลเร็ว', 'ยิงศรคู่แฝด', 'ระดมศรขึ้นฟ้า', 'เล็งศรเจาะเกราะ', 'กางค่ายกลศร', 'ศรอัสนีหนักหน่วง'],
   5: ['ยิงเครื่องยิงเก่า', 'ปล่อยหุ่นกลจู่โจม', 'ยิงปืนครกถล่มพื้น', 'ยิงแรงดันเจาะเกราะ', 'ระดมยิงเฟืองรอบทิศ', 'มหาปืนใหญ่โบราณ'],
+  6: ['เหวี่ยงดาบยักษ์ขวา', 'กวาดดาบยักษ์ซ้าย', 'สับดาบผ่าปฐพี', 'พุ่งกระแทกสันดาบ', 'พายุควงดาบยักษ์', 'ท่าดาบมังกรทะลายฟ้า'],
+  7: ['กวาดทวนขวา', 'สะบัดด้ามทวนซ้าย', 'พุ่งฟาดทวนอัสนี', 'แทงทวนเจ็ดดารา', 'ควงทวนแปดทิศ', 'ทวนสวรรค์ทลายค่าย'],
+  8: ['ยิงนัดเร็ว', 'สลับยิงคู่', 'ยิงปืนหนักระเบิด', 'เล็งยิงเจาะจุดตาย', 'กราดยิงกวาดแถว', 'ปืนกลมหาประลัย'],
+  9: ['สั่นกระดิ่งคลื่นวิญญาณ', 'ซัดยันต์ปราณซ้าย', 'ตราผนึกกดฟ้า', 'เข็มปราณยันต์พุ่ง', 'ร่ายมณฑลศักดิ์สิทธิ์', 'อัญเชิญแสงเทวะ'],
+  10: ['หมัดตรงขวา', 'หมัดฮุคซ้าย', 'ทุบหมัดปฐพี', 'ศอกพุ่งปราณทลาย', 'พายุหมัดหมุน', 'หมัดเสยพยัคฆ์ฟ้า'],
+  11: ['ฟันเงาขวา', 'เฉือนเงาซ้าย', 'ฟันผ่าเงาจันทรา', 'เร้นกายแทงจุดตาย', 'พายุคมมีดเงา', 'ปลิดชีพเงาจันทร์'],
 };
 
 export const ZCOLS = [
@@ -226,7 +520,7 @@ export function rollDisciplePersonalQuest(
     return minZ + ((Math.random() * (maxIsl - minZ + 1)) | 0);
   };
 
-  if (lv <= 5) {
+  if (lv <= 4) {
     const roll = (lv + ((Math.random() * 3) | 0)) % 3;
     if (roll === 0) {
       const target = 3 + (lv - 1) * 2;
@@ -240,18 +534,42 @@ export function rollDisciplePersonalQuest(
     return { kind: 'water', title: `ตักน้ำพุปราณฝึกจิต ${target} ถัง`, icon: '💧', cur: 0, target };
   }
 
+  // Lv.5–9: Newly awakened disciples (or stewards gathering materials)
   if (lv <= 9) {
-    const roll = (lv + ((Math.random() * 3) | 0)) % 3;
-    if (roll === 0) {
-      const target = 12 + (lv - 6) * 3;
-      return { kind: 'wood', title: `ตัดไม้บำเพ็ญตบะ ${target.toLocaleString('en')} ท่อน`, icon: '🪵', cur: 0, target };
+    if (ln === 5 || ln < 0) {
+      const roll = (lv + ((Math.random() * 3) | 0)) % 3;
+      if (roll === 0) {
+        const target = 12 + (lv - 5) * 3;
+        return { kind: 'wood', title: `ตัดไม้บำเพ็ญตบะ ${target.toLocaleString('en')} ท่อน`, icon: '🪵', cur: 0, target };
+      }
+      if (roll === 1) {
+        const target = 10 + (lv - 5) * 3;
+        return { kind: 'stone', title: `สกัดศิลาวิญญาณ ${target.toLocaleString('en')} ก้อน`, icon: '🪨', cur: 0, target };
+      }
+      const target = 8 + (lv - 5) * 2;
+      return { kind: 'water', title: `ตักน้ำพุปราณหล่อจิต ${target.toLocaleString('en')} ถัง`, icon: '💧', cur: 0, target };
     }
-    if (roll === 1) {
-      const target = 10 + (lv - 6) * 3;
-      return { kind: 'stone', title: `สกัดศิลาวิญญาณ ${target.toLocaleString('en')} ก้อน`, icon: '🪨', cur: 0, target };
+    const z = pickZone(0);
+    const zName = zoneTitle(z);
+    if (lv >= 7 && Math.random() < 0.22) {
+      return {
+        kind: 'boss',
+        title: `ร่วมสยบจ้าวอสูร (${zName}) 1 ครั้ง`,
+        icon: '👹',
+        cur: 0,
+        target: 1,
+        islandIdx: z,
+      };
     }
-    const target = 8 + (lv - 6) * 2;
-    return { kind: 'water', title: `ตักน้ำพุปราณหล่อจิต ${target.toLocaleString('en')} ถัง`, icon: '💧', cur: 0, target };
+    const target = 18 + (lv - 5) * 6;
+    return {
+      kind: 'kill',
+      title: `ปราบอสูรบน ${zName} ${target.toLocaleString('en')} ตัว`,
+      icon: '⚔️',
+      cur: 0,
+      target,
+      islandIdx: z,
+    };
   }
 
   // Lv.10+: Island combat & material farming quotas (or mixed craft/combat for stewards)
@@ -333,7 +651,7 @@ export function ensureDiscipleQuest(
     d.quest.title &&
     legacyKind !== 'bone' &&
     legacyKind !== 'hide' &&
-    !(d.lv < 10 && (d.quest.target > 25 || d.quest.kind === 'herb'))
+    !(d.lv < 5 && (d.quest.target > 18 || d.quest.kind === 'herb' || d.quest.kind === 'kill' || d.quest.kind === 'boss'))
   ) {
     return d.quest;
   }
@@ -436,18 +754,24 @@ export const NBIC: Record<string, string> = {
 };
 
 export const LND: Record<number, string> = {
-  [-1]: 'ศิษย์ใหม่ (Lv.1–9) — ช่วยงานสำนักและฝึกพื้นฐาน ก่อนปลุก 1 ใน 6 สายอัตโนมัติที่ Lv.10',
-  0: '⚔️ สายกระบี่: ยอดนักรบคริแรง ฟาดฟันสมุนและปิดฉากบอสด้วยคลื่นกระบี่',
-  1: '🛡️ สายกายา: แนวหน้ารับดาเมจ ฟื้นฟูและกางเกราะแกร่ง พร้อมหา 🪙 ในสำนัก',
-  2: '🪄 สายธาตุ: จอมเวทปราณธาตุ โจมตีหมู่รุนแรงและถล่มทั้งสนามด้วยเพลิงสุริยัน',
-  3: '🏺 สายโอสถ: ผู้ฟื้นฟูประจำทีม ฮีลเลือดทั้งกลุ่มและมอบบัฟตีแรงในสนามรบ',
-  4: '🏹 สายค่ายกล: ตั้งป้อมกลยิงเสริมพลังค่ายกล ถล่มหมู่และช่วยผลิต 🪵/🪨',
-  5: '🔧 สายช่าง: ช่างกลและนักประดิษฐ์ประจำสำนัก ช่วยเก็บเกี่ยว ปลูกสมุนไพร สร้าง/อัปเกรดอาคารไว พร้อมพกหุ่นยนต์เก่าและเครื่องยิงโบราณออกรบระยะไกลบนเกาะอสูร',
+  [-1]: 'ศิษย์ใหม่ (Lv.1–4) — ช่วยงานสำนักและฝึกบนลานฝึกใหญ่ ก่อนปลุก 1 ใน 12 สายอาชีพที่ Lv.5',
+  0: '⚔️ สายกระบี่: ยอดนักรบอาวุธมือเดียว คริแรง ฟาดฟันสมุนและปิดฉากบอสด้วยคลื่นกระบี่',
+  1: '🛡️ สายกายา: แนวหน้ารับดาเมจ ใช้ได้ทั้งมือเดียวและสองมือ ฟื้นฟู กางเกราะ และช่วยหา 🪙',
+  2: '🪄 สายธาตุ: จอมเวทคทาเวทมนต์ โจมตีหมู่รุนแรงและถล่มทั้งสนามด้วยเพลิงสุริยัน',
+  3: '🏺 สายโอสถ: หมอเทวดาผู้ใช้ของปลุกเสกและคทา ฮีลเลือดทั้งกลุ่มและมอบบัฟตีแรง',
+  4: '🏹 สายค่ายกล: พลธนูและค่ายกล ใช้อาวุธระยะไกลและของปลุกเสก ตั้งป้อมยิงและผลิต 🪵/🪨',
+  5: '🔧 สายช่าง: ช่างกลประจำสำนัก ช่วยเก็บเกี่ยว สร้าง/อัปเกรดไว ใช้ระยะไกล ของปลุกเสก และค้อนสองมือ',
+  6: '🗡️ สายดาบยักษ์: จอมดาบสองมือพลังทำลายล้างสูงสุด ฟาดบอสแรงเป็นพิเศษและทุบสะท้านปฐพี',
+  7: '🔱 สายทวน: ขุนพลทวนทะลวงแถว ใช้ได้ทั้งอาวุธสองมือและมือเดียว คริสูงและแทงทะลุหลายเป้า',
+  8: '🔫 สายปืนกล: มือปืนระยะไกล ยิงรัวต่อเนื่องสูงสุด พร้อมเสริมจังหวะยิงและระเบิดศัตรู',
+  9: '🪷 สายนักพรต: นักพรตอัญเชิญของปลุกเสกและคทาเวท กางมณฑลเกราะคุ้มกายและผนึกอสูร',
+  10: '🦾 สายหมัดปราณ: ยอดยุทธมือเดียว ออกหมัดปราณความเร็วสูง ดูดเลือดและฟื้นตัวกลางศึก',
+  11: '🌙 สายเงา: มือสังหารสายความเร็ว ใช้ได้ทั้งมือเดียวและระยะไกล ปิดฉากศิษย์/ศัตรูเลือดน้อยในพริบตา',
 };
 
 export const SKILL_UNLOCK_LVS = {
-  passive: 10,
-  s1: 10,
+  passive: 5,
+  s1: 5,
   s2: 20,
   s3: 35,
   ult: 50,
@@ -462,7 +786,7 @@ export const NOVICE_PASSIVE: LineageSkillDef = {
   cd: 0,
   mul: 1,
   moveId: 0,
-  desc: 'ช่วยงานเก็บทรัพยากร/ก่อสร้างในสำนักและฝึกพื้นฐาน เพื่อปลุก 1 ใน 6 สายพลังที่ Lv.10',
+  desc: 'ช่วยงานเก็บทรัพยากร/ก่อสร้างในสำนักและฝึกพื้นฐาน เพื่อปลุก 1 ใน 12 สายอาชีพที่ Lv.5',
 };
 
 export const LINEAGE_KITS: Record<
@@ -478,7 +802,7 @@ export const LINEAGE_KITS: Record<
       badge: 'ติดตัว',
       name: 'จิตกระบี่สังหาร',
       icon: '🗡️',
-      unlockLv: 10,
+      unlockLv: 5,
       cd: 0,
       mul: 1,
       moveId: 0,
@@ -490,7 +814,7 @@ export const LINEAGE_KITS: Record<
         badge: '1',
         name: 'ดรรชนีกระบี่ทลาย',
         icon: '⚡',
-        unlockLv: 10,
+        unlockLv: 5,
         cd: 22,
         mul: 1.5,
         critBonus: 0.25,
@@ -545,7 +869,7 @@ export const LINEAGE_KITS: Record<
       badge: 'ติดตัว',
       name: 'กายาเหล็กไหล',
       icon: '🛡️',
-      unlockLv: 10,
+      unlockLv: 5,
       cd: 0,
       mul: 1,
       moveId: 0,
@@ -557,7 +881,7 @@ export const LINEAGE_KITS: Record<
         badge: '1',
         name: 'โล่ผ่าศิลา',
         icon: '🛡️',
-        unlockLv: 10,
+        unlockLv: 5,
         cd: 24,
         mul: 1.45,
         selfHealPct: 0.08,
@@ -612,7 +936,7 @@ export const LINEAGE_KITS: Record<
       badge: 'ติดตัว',
       name: 'ปราณธาตุนิรันดร์',
       icon: '🔮',
-      unlockLv: 10,
+      unlockLv: 5,
       cd: 0,
       mul: 1,
       moveId: 0,
@@ -624,7 +948,7 @@ export const LINEAGE_KITS: Record<
         badge: '1',
         name: 'ศรอัคคีเผาผลาญ',
         icon: '🔥',
-        unlockLv: 10,
+        unlockLv: 5,
         cd: 24,
         mul: 1.55,
         maxTargets: 2,
@@ -678,7 +1002,7 @@ export const LINEAGE_KITS: Record<
       badge: 'ติดตัว',
       name: 'กลิ่นอายโอสถเซียน',
       icon: '🌿',
-      unlockLv: 10,
+      unlockLv: 5,
       cd: 0,
       mul: 1,
       moveId: 0,
@@ -690,7 +1014,7 @@ export const LINEAGE_KITS: Record<
         badge: '1',
         name: 'ปราณหยกบริสุทธิ์',
         icon: '💚',
-        unlockLv: 10,
+        unlockLv: 5,
         cd: 26,
         mul: 1.35,
         teamHealPct: 0.1,
@@ -745,7 +1069,7 @@ export const LINEAGE_KITS: Record<
       badge: 'ติดตัว',
       name: 'กลไกค่ายกลเซียน',
       icon: '⚙️',
-      unlockLv: 10,
+      unlockLv: 5,
       cd: 0,
       mul: 1,
       moveId: 0,
@@ -757,7 +1081,7 @@ export const LINEAGE_KITS: Record<
         badge: '1',
         name: 'ศรกลคู่พิฆาต',
         icon: '🏹',
-        unlockLv: 10,
+        unlockLv: 5,
         cd: 23,
         mul: 1.6,
         bossMul: 1.15,
@@ -811,11 +1135,11 @@ export const LINEAGE_KITS: Record<
       badge: 'ติดตัว',
       name: 'ช่างกลเซียนบำรุง',
       icon: '🔧',
-      unlockLv: 10,
+      unlockLv: 5,
       cd: 0,
       mul: 1,
       moveId: 0,
-      desc: 'ในสำนักเก็บทรัพยากร ก่อสร้าง และดูแลแปลงสมุนไพรเร็วขึ้น · ในสนามรบยิงเครื่องยิงและปล่อยหุ่นกลเก่าโจมตีระยะไกล',
+      desc: 'ในสำนักเก็บทรัพยากร ก่อสร้าง และดูแลแปลงสมุนไพรเร็วขึ้น · ในสนามรบยิงเครื่องยิงและปล่อยหุ่นกลโจมตีระยะไกล',
     },
     actives: [
       {
@@ -823,7 +1147,7 @@ export const LINEAGE_KITS: Record<
         badge: '1',
         name: 'กระสุนสนิมทะลวงศึก',
         icon: '🧨',
-        unlockLv: 10,
+        unlockLv: 5,
         cd: 25,
         mul: 1.55,
         maxTargets: 2,
@@ -874,6 +1198,415 @@ export const LINEAGE_KITS: Record<
       },
     ],
   },
+  6: {
+    passive: {
+      slot: 'passive',
+      badge: 'ติดตัว',
+      name: 'ปราณดาบสะบั้นขุนเขา',
+      icon: '🗡️',
+      unlockLv: 5,
+      cd: 0,
+      mul: 1,
+      moveId: 0,
+      desc: 'ฟาดบอสแรงขึ้น +18% และแรงกวาดเป้าหมายใกล้เคียงด้วยน้ำหนักดาบสองมือ',
+    },
+    actives: [
+      {
+        slot: 's1',
+        badge: '1',
+        name: 'สะบั้นปฐพี',
+        icon: '💥',
+        unlockLv: 5,
+        cd: 25,
+        mul: 1.75,
+        maxTargets: 2,
+        bossMul: 1.2,
+        moveId: 2,
+        desc: 'เหวี่ยงดาบใหญ่ผ่าลงพื้น 175% ใส่ 2 เป้าหมาย (แรง ×1.20 ใส่บอส)',
+      },
+      {
+        slot: 's2',
+        badge: '2',
+        name: 'คลื่นคมดาบมังกร',
+        icon: '🔥',
+        unlockLv: 20,
+        cd: 40,
+        mul: 2.55,
+        maxTargets: 3,
+        shieldSec: 3,
+        moveId: 1,
+        desc: 'ฟาดคลื่นปราณดาบ 255% (3 เป้า) พร้อมกางเกราะปราณ 3 วินาที',
+      },
+      {
+        slot: 's3',
+        badge: '3',
+        name: 'พายุควงดาบยักษ์',
+        icon: '🌪️',
+        unlockLv: 35,
+        cd: 58,
+        mul: 3.35,
+        maxTargets: 4,
+        bossMul: 1.25,
+        moveId: 4,
+        desc: 'ควงดาบยักษ์กวาด 4 เป้า 335% (แรง ×1.25 ใส่บอส)',
+      },
+      {
+        slot: 'ult',
+        badge: 'อันติ',
+        name: 'มหาดาบมังกรทลายฟ้า',
+        icon: '🐉',
+        unlockLv: 50,
+        cd: 90,
+        mul: 5.6,
+        maxTargets: 4,
+        bossMul: 1.4,
+        guaranteeCrit: true,
+        moveId: 5,
+        desc: 'ฟาดมหาดาบยักษ์ 560% (แรง ×1.40 ใส่บอส · คริ 100%)',
+      },
+    ],
+  },
+  7: {
+    passive: {
+      slot: 'passive',
+      badge: 'ติดตัว',
+      name: 'ทวนสายฟ้านภากาศ',
+      icon: '🔱',
+      unlockLv: 5,
+      cd: 0,
+      mul: 1,
+      moveId: 0,
+      desc: 'โอกาสคริ +15% · แทงทะลวงสมุนได้ 3 เป้าหมาย พร้อมระยะทวนยาวไกล',
+    },
+    actives: [
+      {
+        slot: 's1',
+        badge: '1',
+        name: 'ทวนเจ็ดดารา',
+        icon: '🔱',
+        unlockLv: 5,
+        cd: 22,
+        mul: 1.55,
+        maxTargets: 2,
+        critBonus: 0.2,
+        moveId: 3,
+        desc: 'แทงทวนเร็วปานสายฟ้า 155% ทะลวง 2 เป้าหมาย (คริ +20%)',
+      },
+      {
+        slot: 's2',
+        badge: '2',
+        name: 'กวาดง้าวเมฆา',
+        icon: '🌊',
+        unlockLv: 20,
+        cd: 36,
+        mul: 2.3,
+        maxTargets: 3,
+        shieldSec: 3,
+        moveId: 1,
+        desc: 'เหวี่ยงทวนกวาด 3 เป้า 230% และเสริมปราณป้องกันตัว 3 วินาที',
+      },
+      {
+        slot: 's3',
+        badge: '3',
+        name: 'ค่ายทวนแปดทิศ',
+        icon: '⚡',
+        unlockLv: 35,
+        cd: 55,
+        mul: 3.1,
+        maxTargets: 4,
+        critBonus: 0.35,
+        moveId: 4,
+        desc: 'ควงทวนอัสนีกวาด 4 เป้า 310% (โอกาสคริ +35%)',
+      },
+      {
+        slot: 'ult',
+        badge: 'อันติ',
+        name: 'ทวนสวรรค์ทลายทัพ',
+        icon: '☄️',
+        unlockLv: 50,
+        cd: 86,
+        mul: 5.15,
+        maxTargets: 5,
+        bossMul: 1.28,
+        guaranteeCrit: true,
+        moveId: 5,
+        desc: 'ทะยานแทงทวนสวรรค์ 515% (5 เป้า · แรง ×1.28 ใส่บอส · คริ 100%)',
+      },
+    ],
+  },
+  8: {
+    passive: {
+      slot: 'passive',
+      badge: 'ติดตัว',
+      name: 'กระสุนปราณต่อเนื่อง',
+      icon: '🔫',
+      unlockLv: 5,
+      cd: 0,
+      mul: 1,
+      moveId: 0,
+      desc: 'ยิงต่อเนื่องรวดเร็วที่สุด และเสริมพลังโจมตีจากกลไก +50%',
+    },
+    actives: [
+      {
+        slot: 's1',
+        badge: '1',
+        name: 'ยิงรัวเจาะเกราะ',
+        icon: '💥',
+        unlockLv: 5,
+        cd: 21,
+        mul: 1.5,
+        maxTargets: 2,
+        critBonus: 0.2,
+        moveId: 0,
+        desc: 'ยิงชุดกระสุนปราณเจาะเกราะ 150% ใส่ 2 เป้าหมาย',
+      },
+      {
+        slot: 's2',
+        badge: '2',
+        name: 'ห่ากระสุนพิฆาต',
+        icon: '🔫',
+        unlockLv: 20,
+        cd: 36,
+        mul: 2.25,
+        maxTargets: 4,
+        moveId: 1,
+        desc: 'กราดยิงกระสุนปราณถล่ม 4 เป้าหมาย 225%',
+      },
+      {
+        slot: 's3',
+        badge: '3',
+        name: 'เร่งเครื่องยิงเต็มพิกัด',
+        icon: '🔥',
+        unlockLv: 35,
+        cd: 56,
+        mul: 3.0,
+        maxTargets: 4,
+        teamAtkBuffSec: 5,
+        moveId: 4,
+        desc: 'ระดมยิงหนัก 4 เป้า 300% + บัฟทีมตีแรงขึ้น 5 วินาที',
+      },
+      {
+        slot: 'ult',
+        badge: 'อันติ',
+        name: 'ปืนกลมังกรถล่มฟ้า',
+        icon: '🌠',
+        unlockLv: 50,
+        cd: 86,
+        mul: 5.05,
+        maxTargets: 5,
+        bossMul: 1.32,
+        critBonus: 0.3,
+        moveId: 5,
+        desc: 'เปิดฉากยิงมหากระสุนต่อเนื่อง 505% (5 เป้า · แรง ×1.32 ใส่บอส)',
+      },
+    ],
+  },
+  9: {
+    passive: {
+      slot: 'passive',
+      badge: 'ติดตัว',
+      name: 'ยันต์ปราณคุ้มมณฑล',
+      icon: '🪷',
+      unlockLv: 5,
+      cd: 0,
+      mul: 1,
+      moveId: 0,
+      desc: 'เสริมพลังจากค่าปราณ +50% ฟื้น HP ทีมเป็นระยะและลดดาเมจที่ได้รับ 8%',
+    },
+    actives: [
+      {
+        slot: 's1',
+        badge: '1',
+        name: 'ยันต์ผนึกวิญญาณ',
+        icon: '🪷',
+        unlockLv: 5,
+        cd: 24,
+        mul: 1.45,
+        maxTargets: 2,
+        teamHealPct: 0.07,
+        moveId: 1,
+        desc: 'ซัดยันต์ปราณ 145% (2 เป้า) + ฟื้นฟู HP ทีม 7%',
+      },
+      {
+        slot: 's2',
+        badge: '2',
+        name: 'ระฆังทองปราบมาร',
+        icon: '🔔',
+        unlockLv: 20,
+        cd: 38,
+        mul: 2.2,
+        maxTargets: 4,
+        shieldSec: 4,
+        moveId: 2,
+        desc: 'สั่นกระดิ่งคลื่นเสียง 220% (4 เป้า) + กางเกราะยันต์ 4 วิ',
+      },
+      {
+        slot: 's3',
+        badge: '3',
+        name: 'มณฑลแปดทิศ',
+        icon: '☯️',
+        unlockLv: 35,
+        cd: 58,
+        mul: 2.95,
+        maxTargets: 5,
+        teamAtkBuffSec: 6,
+        moveId: 4,
+        desc: 'กางมณฑลยันต์โป๊ยข่วย 295% (5 เป้า) + บัฟทีมตีแรง 6 วิ',
+      },
+      {
+        slot: 'ult',
+        badge: 'อันติ',
+        name: 'มหาตราผนึกเทวะ',
+        icon: '✨',
+        unlockLv: 50,
+        cd: 90,
+        mul: 4.75,
+        maxTargets: 5,
+        teamHealPct: 0.22,
+        shieldSec: 5,
+        teamAtkBuffSec: 6,
+        moveId: 5,
+        desc: 'อัญเชิญตราผนึกสวรรค์ 475% · ฮีลทีม 22% · เกราะ 5 วิ + บัฟทีม',
+      },
+    ],
+  },
+  10: {
+    passive: {
+      slot: 'passive',
+      badge: 'ติดตัว',
+      name: 'กายาปราณหมัดคลั่ง',
+      icon: '🦾',
+      unlockLv: 5,
+      cd: 0,
+      mul: 1,
+      moveId: 0,
+      desc: 'ออกหมัดเร็วและดูดซับพลังชีวิต 6% จากความเสียหายที่ทำได้ พร้อมรับดาเมจเบาลง 8%',
+    },
+    actives: [
+      {
+        slot: 's1',
+        badge: '1',
+        name: 'หมัดปราณทลายหิน',
+        icon: '👊',
+        unlockLv: 5,
+        cd: 21,
+        mul: 1.55,
+        selfHealPct: 0.08,
+        moveId: 3,
+        desc: 'พุ่งชกหมัดปราณ 155% พร้อมฟื้น HP ตนเอง 8%',
+      },
+      {
+        slot: 's2',
+        badge: '2',
+        name: 'พายุหมัดมังกร',
+        icon: '🌪️',
+        unlockLv: 20,
+        cd: 35,
+        mul: 2.3,
+        maxTargets: 3,
+        critBonus: 0.2,
+        moveId: 4,
+        desc: 'รัวหมัดปราณ 3 เป้าหมาย 230% (โอกาสคริ +20%)',
+      },
+      {
+        slot: 's3',
+        badge: '3',
+        name: 'คลื่นกระแทกพยัคฆ์',
+        icon: '🐯',
+        unlockLv: 35,
+        cd: 54,
+        mul: 3.1,
+        maxTargets: 4,
+        shieldSec: 4,
+        selfHealPct: 0.14,
+        moveId: 2,
+        desc: 'ทุบคลื่นหมัด 4 เป้า 310% · กางเกราะ 4 วิ + ฟื้น HP 14%',
+      },
+      {
+        slot: 'ult',
+        badge: 'อันติ',
+        name: 'หมัดเซียนสะท้านฟ้า',
+        icon: '💥',
+        unlockLv: 50,
+        cd: 84,
+        mul: 5.2,
+        maxTargets: 4,
+        bossMul: 1.3,
+        selfHealPct: 0.22,
+        guaranteeCrit: true,
+        moveId: 5,
+        desc: 'รวมปราณทั้งหมดชกหมัดเดียว 520% (แรง ×1.30 ใส่บอส · คริ 100% · ฟื้น 22%)',
+      },
+    ],
+  },
+  11: {
+    passive: {
+      slot: 'passive',
+      badge: 'ติดตัว',
+      name: 'เร้นเงาสังหาร',
+      icon: '🌙',
+      unlockLv: 5,
+      cd: 0,
+      mul: 1,
+      moveId: 0,
+      desc: 'โอกาสคริ +25% (เพิ่มตาม SPD) · โจมตีศัตรูที่ HP ต่ำกว่า 45% แรงขึ้น +30%',
+    },
+    actives: [
+      {
+        slot: 's1',
+        badge: '1',
+        name: 'มีดเงาปลิดชีพ',
+        icon: '🗡️',
+        unlockLv: 5,
+        cd: 20,
+        mul: 1.6,
+        critBonus: 0.3,
+        moveId: 3,
+        desc: 'โฉบแทงจุดตาย 160% (โอกาสคริ +30%)',
+      },
+      {
+        slot: 's2',
+        badge: '2',
+        name: 'จันทร์เสี้ยวไร้เงา',
+        icon: '🌙',
+        unlockLv: 20,
+        cd: 34,
+        mul: 2.35,
+        maxTargets: 3,
+        critBonus: 0.25,
+        moveId: 1,
+        desc: 'ฟันคมมีดเงา 235% สูงสุด 3 เป้าหมาย (คริ +25%)',
+      },
+      {
+        slot: 's3',
+        badge: '3',
+        name: 'พายุคมดาบราตรี',
+        icon: '🌀',
+        unlockLv: 35,
+        cd: 52,
+        mul: 3.25,
+        maxTargets: 4,
+        guaranteeCrit: true,
+        moveId: 4,
+        desc: 'พายุเงาฟาดฟัน 4 เป้า 325% (คริ 100%)',
+      },
+      {
+        slot: 'ult',
+        badge: 'อันติ',
+        name: 'วิถีเงาดับตะวัน',
+        icon: '🌑',
+        unlockLv: 50,
+        cd: 82,
+        mul: 5.5,
+        maxTargets: 3,
+        bossMul: 1.38,
+        guaranteeCrit: true,
+        selfHealPct: 0.14,
+        moveId: 2,
+        desc: 'ฟันเงาดับตะวัน 550% (แรง ×1.38 ใส่บอส · คริ 100% · ฟื้น HP 14%)',
+      },
+    ],
+  },
 };
 
 export function getLineageSkills(ln: number): LineageSkillDef[] {
@@ -882,7 +1615,7 @@ export function getLineageSkills(ln: number): LineageSkillDef[] {
     const fallback = LINEAGE_KITS[0].actives.map((sk) => ({
       ...sk,
       name: `ยังไม่ปลุก (${sk.badge === 'อันติ' ? 'อันติ' : 'ทักษะ ' + sk.badge})`,
-      desc: `ปลุก 1 ใน 6 สายพลังเมื่อถึง Lv.10 แล้วจะได้รับทักษะประจำสาย (ปลดล็อคที่ Lv.${sk.unlockLv})`,
+      desc: `ปลุก 1 ใน 12 สายอาชีพเมื่อถึง Lv.5 แล้วจะได้รับทักษะประจำสาย (ปลดล็อคที่ Lv.${sk.unlockLv})`,
     }));
     return [NOVICE_PASSIVE, ...fallback];
   }
@@ -896,13 +1629,19 @@ export const BN = [
   'กลิ่นอายโอสถ',
   'กลไกแม่นยำ',
   'กลไกช่างเซียน',
+  'คมดาบผ่าขุนเขา',
+  'ทวนนภากาศ',
+  'กระสุนปราณรัว',
+  'ยันต์เทวะคุ้มภัย',
+  'หมัดปราณคลั่ง',
+  'เงาสังหารไร้ร่องรอย',
 ];
 
 export const ZN = [
   { n: 'plaza', t: [21, 25, 8, 27], a: [1.0, -2.0] as [number, number], w: 1 },
   { n: 'home', t: [39, 46], a: [-1.5, 2.5] as [number, number], w: 1.4 },
   { n: 'learn', t: [37], a: [-1.5, -2.5] as [number, number], w: 1.3 },
-  { n: 'train', t: [28, 29, 30, 41, 42, 43, 44, 45, 38], a: [1.5, 1.8] as [number, number], w: 1.5 },
+  { n: 'train', t: [28, 44, 38], a: [0.0, 14.5] as [number, number], w: 1.5 },
   { n: 'econ', t: [0, 4, 35, 36], a: [2.4, -1.4] as [number, number], w: 1.2 },
 ];
 
@@ -921,16 +1660,16 @@ export const STORY: Record<number, StoryChapter> = {
     title: 'อาจารย์แห่งสำนักเซียนลอยฟ้า',
     paragraphs: [
       'หมอกทมิฬกลืนแผ่นดินเบื้องล่างจนหมด เหลือเพียงเกาะที่ลอยอยู่ได้ด้วย “ผลึกปราณ” ที่นี่คือที่สุดท้ายที่วิชายุทธและผู้รอดชีวิตยังคงยืนหยัดอยู่ได้',
-      'ท่านคืออาจารย์ผู้ก่อตั้ง “สำนักเซียนลอยฟ้า” ศิษย์ใหม่ที่เพิ่งเข้าสำนักจะช่วยกันทำไร่ ตัดไม้ ขุดหิน ตักน้ำ ก่อสร้างอาคาร และฝึกพื้นฐานยุทธ เมื่อถึง Lv.10 จะปลุกพลังสู่ 1 ใน 6 สายพลังอัตโนมัติ',
-      'ค่ายพักและลานฝึกได้ตั้งขึ้นบนเกาะแล้ว กด “รับศิษย์” เพื่อชักชวนศิษย์รุ่นแรกเข้าสำนัก พัฒนาเลเวลสำนักเพื่อเพิ่มจำนวนศิษย์ ขยายเกาะเพื่อเพิ่มพื้นที่ และออกล่าอสูรเหนือหมู่เมฆ',
+      'ท่านคืออาจารย์ผู้ก่อตั้ง “สำนักเซียนลอยฟ้า” ศิษย์ใหม่ที่เพิ่งเข้าสำนักจะช่วยกันทำไร่ ตัดไม้ ขุดหิน ตักน้ำ ก่อสร้างอาคาร และฝึกบนลานฝึกใหญ่ข้างเกาะ เมื่อถึง Lv.5 จะปลุกพลังสู่ 1 ใน 12 สายอาชีพอัตโนมัติ',
+      'ค่ายพักและลานฝึกยุทธขนาดใหญ่เชื่อมต่อข้างเกาะพร้อมหุ่นเป้าฝึกแล้ว กด “รับศิษย์” เพื่อชักชวนศิษย์รุ่นแรกเข้าสำนัก พัฒนาเลเวลสำนักเพื่อเพิ่มจำนวนศิษย์และหุ่นฝึกบนลาน',
     ],
-    objective: 'กดรับศิษย์รุ่นแรก ฝึกฝนจนถึง Lv.10 และพัฒนาเลเวลสำนักเพื่อรับศิษย์เพิ่ม',
+    objective: 'กดรับศิษย์รุ่นแรก ฝึกฝนจนถึง Lv.5 และพัฒนาเลเวลสำนักเพื่อรับศิษย์เพิ่ม',
   },
   5: {
     chapter: 'บทที่ 1 · แท่นปลุกพลัง',
-    title: 'หกวิถีแห่งเซียน',
+    title: 'สิบสองวิถีแห่งเซียน',
     paragraphs: [
-      'ศิษย์รุ่นแรกเริ่มตื่นสายพลังอย่างเป็นรูปธรรม ทั้ง 6 สายพลัง (กระบี่ กายา ธาตุ โอสถ ค่ายกล และสายช่าง) ต่างมีบทบาทสำคัญทั้งการพัฒนาสำนักและร่วมศึกบนเกาะอสูร',
+      'ศิษย์รุ่นแรกเริ่มตื่นสายอาชีพอย่างเป็นรูปธรรม ทั้ง 12 สายอาชีพต่างมีความถนัดเฉพาะตัวและถือศาสตราวุธคู่กายตามประเภทของตน (มือเดียว สองมือ ระยะไกล คทาเวทมนต์ และของปลุกเสก)',
       'จงจัดเตรียมศาสตราวุธและยุทธภัณฑ์ให้พร้อม แล้วส่งเหล่าศิษย์ทะยานสู่เกาะเมฆาขาวเพื่อชิงแก่นอสูรดวงแรกกลับมาเสริมรากฐานสำนัก',
     ],
     objective: 'ส่งศิษย์บุกเกาะเมฆาขาวเพื่อปราบบอสชั้นที่ 1',
@@ -1535,18 +2274,12 @@ export const BUILDING_INFO: Record<number, { n: string; d: string }> = {
   26: { n: '🌉 สะพานไม้โบราณ', d: 'ทางเดินข้ามลำธารวิญญาณ' },
   27: { n: '🍵 ศาลาชงชาโบราณ', d: 'จุดนั่งจิบชาพักผ่อน' },
   28: { n: '⛺ ค่ายกระโจมศิษย์โบราณ', d: 'ค่ายกระโจมเปิดโล่งรวมพลศิษย์เอกประจำสำนัก' },
-  29: { n: '⚔️ ลานฝึกสายกระบี่โบราณ', d: 'ลานฝึกฟาดฟันกระบี่ของศิษย์สายกระบี่' },
-  30: { n: '🏹 ลานฝึกสายค่ายกลโบราณ', d: 'ลานฝึกยิงเป้าและค่ายกลของศิษย์สายค่ายกล' },
   35: { n: '🌿 แปลงสมุนไพรวิญญาณโบราณ', d: 'ผลิตเหรียญ 🪙 อัตโนมัติทุกวินาที' },
   36: { n: '🏪 ตลาดค้ายุทธภัณฑ์โบราณ', d: 'ขายอาวุธและชุดเกราะที่ดรอปได้ราคาสูงขึ้น' },
   37: { n: '⚗️ หอปรุงโอสถโบราณ', d: 'ลดราคาทะลวงขั้น · ศิษย์ได้ EXP เพิ่ม' },
   38: { n: '🔨 โรงหลอมศาสตราวุธโบราณ', d: 'เพิ่ม ATK / DEF ศิษย์ทั้งสำนัก' },
   39: { n: '🏥 เรือนหมอเทวดาโบราณ', d: 'ศิษย์บาดเจ็บฟื้น HP เร็วขึ้น' },
-  41: { n: '🛡️ ลานฝึกสายกายาโบราณ', d: 'ลานฝึกแกร่งกล้าของศิษย์สายกายา' },
-  42: { n: '🪄 ลานฝึกสายธาตุโบราณ', d: 'ลานฝึกปราณธาตุของศิษย์สายธาตุ' },
-  43: { n: '🏺 ลานฝึกสายโอสถโบราณ', d: 'ลานปรุงโอสถของศิษย์สายโอสถ' },
-  44: { n: '🥋 ลานฝึกหัดโบราณ', d: 'ลานฝึกพื้นฐานยุทธและหุ่นฟางสำหรับศิษย์ที่ยังไม่ปลุกสายพลัง' },
-  45: { n: '🔧 ลานฝึกสายช่างกลโบราณ', d: 'ลานทดสอบเครื่องยิง หุ่นกลเฟืองโบราณ และฝึกวิชาของศิษย์สายช่าง' },
-  46: { n: '🏡 เรือนพักส่วนตัวศิษย์', d: 'ศิษย์เก็บทรัพยากรสร้างและอัปเกรดเรือนของตัวเองอัตโนมัติ (สูงสุด Lv.5) รูปแบบเปลี่ยนตามสายพลัง' },
+  44: { n: '🥋 หุ่นเป้าฝึกยุทธ', d: 'หุ่นฝึกมาตรฐานบนลานฝึกใหญ่ข้างเกาะ ใช้ร่วมกันได้ทุกสายอาชีพและเพิ่มจำนวนตามเลเวลสำนัก' },
+  46: { n: '🏡 เรือนพักส่วนตัวศิษย์', d: 'ศิษย์เก็บทรัพยากรสร้างและอัปเกรดเรือนของตัวเองอัตโนมัติ (สูงสุด Lv.5) รูปแบบเปลี่ยนตามสายอาชีพ' },
 };
 

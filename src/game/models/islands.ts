@@ -2624,5 +2624,190 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
 
 export const createEndlessTowerPagoda = createEternalArenaIsland;
 
+export interface TrainingYardHandle {
+  group: THREE.Group;
+  yardCenterX: number;
+  yardCenterZ: number;
+  setBridgeStart: (northAttachZ: number) => void;
+  setVisible: (vis: boolean) => void;
+}
+
+/**
+ * Unified South Martial Training Courtyard & Connecting Sky Bridge:
+ * - Spacious 8x5 flat stone courtyard centered at (0, 0, 14.5) beside the South rim of Sky Sect
+ * - Connected cleanly to the main island's South edge by a stone-and-timber causeway bridge
+ * - Designed to house 2..14 uniform martial training dummies scaling with Sect Level
+ */
+export function buildTrainingYardPlatform(scene: THREE.Scene): TrainingYardHandle {
+  const yardCenterX = 0;
+  const yardCenterZ = 14.5;
+  const group = grp(scene, 0, 0, 0);
+
+  const stoneOpts = { roughness: 0.9, metalness: 0.04, flatShading: true, tex: 'stone' as const };
+  const woodOpts = { roughness: 0.88, metalness: 0.02, tex: 'wood' as const };
+
+  const yardGroup = grp(group, yardCenterX, 0, yardCenterZ);
+
+  // Main stepped stone terrace slab covering x in [-4.2, +4.2], z in [11.8, 17.2] (local z in [-2.7, +2.7])
+  const terrace = mkMesh(gBox(8.4, 0.24, 5.4), 0x8a8171, 0, -0.1, 0, yardGroup, 0, stoneOpts);
+  terrace.receiveShadow = true;
+  terrace.castShadow = false;
+
+  // Slightly raised martial flagstone sparring floor (top y = 0.028)
+  const matFloor = mkMesh(gBox(7.92, 0.016, 4.92), 0xb0a692, 0, 0.02, 0, yardGroup, 0, {
+    roughness: 0.86,
+    metalness: 0.03,
+    tex: 'stone',
+    ...GROUND_STEP_MAT,
+  });
+  matFloor.receiveShadow = true;
+  matFloor.castShadow = false;
+
+  // Crisp inlaid sparring lines & central bronze martial seal ring
+  const ring = mkMesh(gTorus(1.85, 0.018, 4, 32), 0xb8964c, 0, 0.029 + FLOOR_ZFIGHT_CLEARANCE * 0.4, 0, yardGroup, 0x3b2c0c, {
+    roughness: 0.35,
+    metalness: 0.55,
+    tex: 'none',
+    ...SURFACE_OVERLAY_MAT,
+  });
+  ring.rotation.x = Math.PI / 2;
+  ring.castShadow = false;
+
+  const innerRing = mkMesh(gTorus(0.92, 0.014, 4, 24), 0x4fd2be, 0, 0.029 + FLOOR_ZFIGHT_CLEARANCE * 0.5, 0, yardGroup, 0x104c46, {
+    roughness: 0.3,
+    metalness: 0.4,
+    tex: 'none',
+    ...SURFACE_OVERLAY_MAT,
+  });
+  innerRing.rotation.x = Math.PI / 2;
+  innerRing.castShadow = false;
+
+  // Low perimeter stone curb walls around South, East, West, and North (leaving center x in [-1.15, +1.15] open for bridge)
+  mkMesh(gBox(8.2, 0.08, 0.16), 0x776f60, 0, 0.055, 2.6, yardGroup, 0, stoneOpts).receiveShadow = true;
+  mkMesh(gBox(0.16, 0.08, 5.2), 0x776f60, -4.1, 0.055, 0, yardGroup, 0, stoneOpts).receiveShadow = true;
+  mkMesh(gBox(0.16, 0.08, 5.2), 0x776f60, 4.1, 0.055, 0, yardGroup, 0, stoneOpts).receiveShadow = true;
+  mkMesh(gBox(3.0, 0.08, 0.16), 0x776f60, -2.65, 0.055, -2.6, yardGroup, 0, stoneOpts).receiveShadow = true;
+  mkMesh(gBox(3.0, 0.08, 0.16), 0x776f60, 2.65, 0.055, -2.6, yardGroup, 0, stoneOpts).receiveShadow = true;
+
+  // 4 Corner spirit lantern pillars + 2 North bridge gate posts
+  const lanternCoords: [number, number, boolean][] = [
+    [-4.0, -2.52, false],
+    [4.0, -2.52, false],
+    [-4.0, 2.52, false],
+    [4.0, 2.52, false],
+    [-1.16, -2.54, true],
+    [1.16, -2.54, true],
+  ];
+  for (const [lx, lz, isGate] of lanternCoords) {
+    mkMesh(gCyl(0.08, 0.095, 0.08, 6), 0x766e5e, lx, 0.06, lz, yardGroup, 0, stoneOpts);
+    mkMesh(gCyl(0.045, 0.055, isGate ? 0.42 : 0.28, 6), 0xb8af9a, lx, isGate ? 0.3 : 0.23, lz, yardGroup, 0, stoneOpts);
+    const orb = mkMesh(gOcta(isGate ? 0.065 : 0.052, 0), isGate ? 0xffc660 : 0x62f2d2, lx, isGate ? 0.56 : 0.41, lz, yardGroup, isGate ? 0xc87414 : 0x168872, {
+      roughness: 0.18,
+      emissiveIntensity: 0.9,
+      tex: 'none',
+    });
+    orb.castShadow = false;
+  }
+
+  // Weapon rack props neatly tucked against far East/West edges so courtyard center stays wide open for dummies
+  for (const sx of [-1, 1] as const) {
+    const rx = sx * 3.85;
+    mkMesh(gBox(0.12, 0.04, 0.72), 0x5c391e, rx, 0.045, 0, yardGroup, 0, woodOpts);
+    for (const sz of [-0.28, 0.28]) {
+      mkMesh(gBox(0.04, 0.38, 0.04), 0x5c391e, rx, 0.24, sz, yardGroup, 0, woodOpts);
+    }
+    mkMesh(gBox(0.045, 0.036, 0.68), 0x784e2d, rx, 0.4, 0, yardGroup, 0, woodOpts);
+  }
+
+  // Sculpted floating rock underside beneath the training courtyard
+  const rockUnder = grp(yardGroup, 0, -0.22, 0);
+  mkMesh(gBox(7.85, 0.65, 4.85), 0x725b44, 0, -0.32, 0, rockUnder, 0, stoneOpts).castShadow = false;
+  const mainRoot = mkMesh(gCone(3.45, 3.85, 6), 0x634d39, 0, -2.25, 0, rockUnder, 0, stoneOpts);
+  mainRoot.rotation.x = Math.PI;
+  mainRoot.castShadow = false;
+
+  const buttresses: [number, number, number, number][] = [
+    [-2.4, -1.1, 1.35, 2.2],
+    [2.4, -1.1, 1.35, 2.2],
+    [-2.2, 1.1, 1.25, 2.05],
+    [2.2, 1.1, 1.25, 2.05],
+  ];
+  for (const [bx, bz, br, bh] of buttresses) {
+    const sp = mkMesh(gCone(br, bh, 5), 0x6c5540, bx, -0.45 - bh * 0.5, bz, rockUnder, 0, stoneOpts);
+    sp.rotation.x = Math.PI;
+    sp.rotation.y = Math.atan2(bz, bx);
+    sp.castShadow = false;
+  }
+
+  const crystalTip = grp(rockUnder, 0, -3.72, 0);
+  buildEmbeddedCrystalCore(crystalTip, 0x6beeff, 0x1690be, 0.88, 0x9cf8ff);
+
+  // Connecting stone-and-timber sky bridge along x = 0 between main island south edge and z = 11.8
+  const bridgeGroup = grp(group, 0, 0, 0);
+  const bridgeDeck = mkMesh(gBox(2.04, 0.14, 1.0), 0x9b9280, 0, -0.042, 0, bridgeGroup, 0, stoneOpts);
+  bridgeDeck.receiveShadow = true;
+  bridgeDeck.castShadow = false;
+
+  const bridgeWalk = mkMesh(gBox(1.82, 0.016, 1.0), 0xc4bba6, 0, 0.028, 0, bridgeGroup, 0, {
+    roughness: 0.86,
+    tex: 'stone',
+    ...GROUND_STEP_MAT,
+  });
+  bridgeWalk.receiveShadow = true;
+  bridgeWalk.castShadow = false;
+
+  const railL = mkMesh(gBox(0.11, 0.09, 1.0), 0x6b4426, -0.97, 0.068, 0, bridgeGroup, 0, woodOpts);
+  const railR = mkMesh(gBox(0.11, 0.09, 1.0), 0x6b4426, 0.97, 0.068, 0, bridgeGroup, 0, woodOpts);
+  const bridgeUnder = mkMesh(gBox(1.56, 0.24, 1.0), 0x634d39, 0, -0.22, 0, bridgeGroup, 0, stoneOpts);
+  bridgeUnder.castShadow = false;
+
+  // Decorative bridge posts tucked symmetrically along bridge edges
+  const bridgePosts: { mesh: THREE.Object3D; frac: number }[] = [];
+  for (const frac of [0.22, 0.5, 0.78]) {
+    for (const sx of [-1, 1] as const) {
+      const post = mkMesh(gBox(0.09, 0.22, 0.09), 0x56351c, sx * 0.97, 0.14, 0, bridgeGroup, 0, woodOpts);
+      bridgePosts.push({ mesh: post, frac });
+    }
+  }
+  const bridgeRockKeel = mkMesh(gCone(0.82, 1.35, 5), 0x5c4734, 0, -0.95, 0, bridgeGroup, 0, stoneOpts);
+  bridgeRockKeel.rotation.x = Math.PI;
+  bridgeRockKeel.castShadow = false;
+
+  const setBridgeStart = (northAttachZ: number) => {
+    const yardNorthZ = yardCenterZ - 2.68; // 11.82
+    const startZ = Math.min(yardNorthZ - 0.6, northAttachZ - 0.35);
+    const endZ = yardNorthZ + 0.15;
+    const span = Math.max(0.8, endZ - startZ);
+    const midZ = (startZ + endZ) * 0.5;
+
+    bridgeDeck.position.z = midZ;
+    bridgeDeck.scale.z = span;
+    bridgeWalk.position.z = midZ;
+    bridgeWalk.scale.z = span;
+    railL.position.z = midZ;
+    railL.scale.z = span;
+    railR.position.z = midZ;
+    railR.scale.z = span;
+    bridgeUnder.position.z = midZ;
+    bridgeUnder.scale.z = Math.max(0.4, span - 0.3);
+    bridgeRockKeel.position.z = midZ;
+    for (const bp of bridgePosts) {
+      bp.mesh.position.z = startZ + span * bp.frac;
+    }
+  };
+
+  setBridgeStart(4.8);
+
+  return {
+    group,
+    yardCenterX,
+    yardCenterZ,
+    setBridgeStart,
+    setVisible: (vis: boolean) => {
+      group.visible = vis;
+    },
+  };
+}
+
 
 

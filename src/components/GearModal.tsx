@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { LN } from '../game/constants';
+import {
+  LN,
+  TOTAL_LINEAGE_COUNT,
+  WEAPON_CATEGORY_META,
+  canLineageUseWeaponCategory,
+  getAllowedWeaponCategories,
+} from '../game/constants';
 import type { SkySectEngine } from '../game/engine';
 import { QUEST_TICKET_SUMMARY } from '../game/sectLevel';
 import {
@@ -19,10 +25,11 @@ import {
   getSkinBonusForItem,
   getSkinCollectionStats,
   getSkinDuplicateRefund,
+  getWeaponSkinCategory,
   getWeaponSkinDef,
   type SkinBonusRates,
 } from '../game/skins';
-import type { SkinPullResultItem } from '../types/game';
+import type { SkinPullResultItem, WeaponCategory } from '../types/game';
 import { HeroPreviewCenter, SkinArtwork, useTurntableDrag } from './SectArtwork';
 
 export type SkinModalTab = 'gallery' | 'gacha';
@@ -277,7 +284,9 @@ export function SkinWorkspace({
   onRefresh,
 }: SkinWorkspaceProps) {
   const safeInitLn =
-    initialFocusLn != null && initialFocusLn >= 0 && initialFocusLn <= 5 ? initialFocusLn : null;
+    initialFocusLn != null && initialFocusLn >= 0 && initialFocusLn < TOTAL_LINEAGE_COUNT
+      ? initialFocusLn
+      : null;
   const resolveInitFocus = (key: string | null, lnHint: number | null) => {
     if (key?.startsWith('char_')) {
       const def = getCharSkinDef(key.slice(5));
@@ -347,7 +356,7 @@ export function SkinWorkspace({
   }, []);
 
   useEffect(() => {
-    if (initialFocusLn != null && initialFocusLn >= 0 && initialFocusLn <= 5) {
+    if (initialFocusLn != null && initialFocusLn >= 0 && initialFocusLn < TOTAL_LINEAGE_COUNT) {
       if (!initialFocusKey) {
         setPreviewLn(initialFocusLn);
         setPreviewCharKey(null);
@@ -616,24 +625,26 @@ export function SkinWorkspace({
       kind: 'char' as const,
       id: c.id,
       ln: c.ln,
+      category: null as WeaponCategory | null,
       name: c.name,
       rarity: c.rarity,
       icon: c.icon,
       desc: c.desc,
       unlocked: unlockedCharSet.has(c.id),
-      equipped: isSkinEquipped('char', c.ln, c.id),
+      equipped: isSkinEquipped('char', previewLn, c.id),
     })),
     ...WEAPON_SKIN_CATALOG.map((w) => ({
       key: `weapon_${w.id}`,
       kind: 'weapon' as const,
       id: w.id,
       ln: w.ln,
+      category: getWeaponSkinCategory(w) as WeaponCategory | null,
       name: w.name,
       rarity: w.rarity,
       icon: w.icon,
       desc: w.desc,
       unlocked: unlockedWpnSet.has(w.id),
-      equipped: isSkinEquipped('weapon', w.ln, w.id),
+      equipped: isSkinEquipped('weapon', previewLn, w.id),
     })),
   ].sort(
     (a, b) =>
@@ -642,21 +653,21 @@ export function SkinWorkspace({
       a.rarity - b.rarity
   );
 
-  const lineageCharEntries = allGalleryEntries.filter(
-    (e) => e.ln === previewLn && e.kind === 'char'
-  );
-  const lineageWpnEntries = allGalleryEntries.filter(
-    (e) => e.ln === previewLn && e.kind === 'weapon'
+  const allCharEntries = allGalleryEntries.filter((e) => e.kind === 'char');
+  const compatibleWpnEntries = allGalleryEntries.filter(
+    (e) => e.kind === 'weapon' && e.category != null && canLineageUseWeaponCategory(previewLn, e.category)
   );
   const previewCharEntry =
-    lineageCharEntries.find((e) => e.key === previewCharKey) ??
-    lineageCharEntries.find((e) => e.equipped) ??
-    lineageCharEntries[0] ??
+    (previewCharKey ? allCharEntries.find((e) => e.key === previewCharKey) : undefined) ??
+    allCharEntries.find((e) => e.equipped) ??
+    allCharEntries.find((e) => e.ln === previewLn) ??
+    allCharEntries[0] ??
     null;
   const previewWpnEntry =
-    lineageWpnEntries.find((e) => e.key === previewWpnKey) ??
-    lineageWpnEntries.find((e) => e.equipped) ??
-    lineageWpnEntries[0] ??
+    (previewWpnKey ? allGalleryEntries.find((e) => e.kind === 'weapon' && e.key === previewWpnKey) : undefined) ??
+    compatibleWpnEntries.find((e) => e.equipped) ??
+    compatibleWpnEntries.find((e) => e.ln === previewLn) ??
+    compatibleWpnEntries[0] ??
     null;
 
   const selectedEntry =
@@ -667,11 +678,7 @@ export function SkinWorkspace({
     null;
 
   const selectGalleryEntry = (entry: (typeof allGalleryEntries)[number]) => {
-    if (entry.ln !== previewLn) {
-      setPreviewLn(entry.ln);
-      setPreviewCharKey(entry.kind === 'char' ? entry.key : null);
-      setPreviewWpnKey(entry.kind === 'weapon' ? entry.key : null);
-    } else if (entry.kind === 'char') {
+    if (entry.kind === 'char') {
       setPreviewCharKey(entry.key);
     } else {
       setPreviewWpnKey(entry.key);
@@ -706,11 +713,43 @@ export function SkinWorkspace({
       {mode === 'skins' ? (
         <>
           <div className="cardBody rosterShowcaseBody">
+            <div className="skinLnBar" role="tablist" aria-label="เลือกสายอาชีพที่ต้องการแต่งตัว">
+              {LN.map((lnDef, lnIdx) => {
+                const lnHex = `#${(lnDef.c ?? 0xffd26a).toString(16).padStart(6, '0')}`;
+                return (
+                  <button
+                    key={lnIdx}
+                    type="button"
+                    role="tab"
+                    aria-selected={previewLn === lnIdx}
+                    className={`skinLnPill${previewLn === lnIdx ? ' on' : ''}`}
+                    style={{ '--ln-col': lnHex } as CSSProperties}
+                    onClick={() => {
+                      setPreviewLn(lnIdx);
+                      setPreviewCharKey(null);
+                      setPreviewWpnKey(null);
+                    }}
+                  >
+                    <span aria-hidden="true">{lnDef.i}</span>
+                    <span>{lnDef.n.replace('สาย', '')}</span>
+                  </button>
+                );
+              })}
+            </div>
+
             {selectedEntry && (() => {
               const rc = SKIN_RARITY_COLOR[selectedEntry.rarity];
-              const lnInfo = LN[selectedEntry.ln] ?? LN[0];
+              const previewLnInfo = LN[previewLn] ?? LN[0];
               const itemRates = getSkinBonusForItem(selectedEntry.kind, selectedEntry.rarity);
-              const memberCount = engine.sect.el_().filter((v) => v.sx && v.sx.ln === selectedEntry.ln).length;
+              const memberCount = engine.sect.el_().filter((v) => v.sx && v.sx.ln === previewLn).length;
+              const selectedWpnCat =
+                selectedEntry.kind === 'weapon' && selectedEntry.category
+                  ? WEAPON_CATEGORY_META[selectedEntry.category]
+                  : null;
+              const isSelectedCompatible =
+                selectedEntry.kind === 'char' ||
+                (selectedEntry.category != null &&
+                  canLineageUseWeaponCategory(previewLn, selectedEntry.category));
 
               return (
                 <>
@@ -722,9 +761,13 @@ export function SkinWorkspace({
                           <h3 style={{ color: rc }}>{selectedEntry.name}</h3>
                         </div>
                         <div className="rosterHeroMeta">
-                          <span>{lnInfo.i} {lnInfo.n}</span>
+                          <span>{previewLnInfo.i} {previewLnInfo.n}</span>
                           <span aria-hidden="true">·</span>
-                          <span>{selectedEntry.kind === 'char' ? 'ชุด' : 'อาวุธ'}</span>
+                          <span>
+                            {selectedEntry.kind === 'char'
+                              ? 'ชุดใช้ได้ทุกสาย'
+                              : `${selectedWpnCat?.icon ?? '🗡️'} ${selectedWpnCat?.label ?? 'อาวุธ'}`}
+                          </span>
                           <span aria-hidden="true">·</span>
                           <span style={{ color: rc }}>
                             ระดับ{SKIN_RARITY_NAME[selectedEntry.rarity]}
@@ -740,15 +783,19 @@ export function SkinWorkspace({
                         <div className="skinVitalsSub">
                           <span
                             style={{
-                              color: selectedEntry.equipped
+                              color: !isSelectedCompatible
+                                ? '#ffb88c'
+                                : selectedEntry.equipped
                                 ? '#9ff2af'
                                 : selectedEntry.unlocked
                                 ? '#ffe28a'
                                 : '#ffb4a8',
                             }}
                           >
-                            {selectedEntry.equipped
-                              ? '✓ สวมใส่อยู่'
+                            {!isSelectedCompatible
+                              ? '⚠ ไม่ตรงสายอาวุธ'
+                              : selectedEntry.equipped
+                              ? `✓ ใส่ให้${previewLnInfo.n.replace('สาย', '')}`
                               : selectedEntry.unlocked
                               ? '🔓 ปลดล็อคแล้ว'
                               : '🔒 ยังไม่ปลดล็อค'}
@@ -811,7 +858,7 @@ export function SkinWorkspace({
                       >
                         <SkinArtwork
                           kind="char"
-                          skinId={previewCharEntry?.id ?? getActiveCharSkin(skins, selectedEntry.ln)?.id ?? ''}
+                          skinId={previewCharEntry?.id ?? getActiveCharSkin(skins, previewLn)?.id ?? ''}
                           partnerSkinId={previewWpnEntry?.id}
                           gender={previewGender}
                           fullBody
@@ -930,8 +977,20 @@ export function SkinWorkspace({
                           >
                             <div className="skinGridCardTop">
                               <span className="skinGridCardMeta">
-                                <span aria-hidden="true">{entryLn.i}</span>
-                                <span>{entry.kind === 'char' ? 'ชุด' : 'อาวุธ'}</span>
+                                <span aria-hidden="true">
+                                  {entry.kind === 'char'
+                                    ? entryLn.i
+                                    : entry.category
+                                    ? WEAPON_CATEGORY_META[entry.category].icon
+                                    : entryLn.i}
+                                </span>
+                                <span>
+                                  {entry.kind === 'char'
+                                    ? 'ชุด·ทุกสาย'
+                                    : entry.category
+                                    ? WEAPON_CATEGORY_META[entry.category].label
+                                    : 'อาวุธ'}
+                                </span>
                               </span>
                               <span
                                 className={`skinGridCardStatus${
@@ -968,39 +1027,60 @@ export function SkinWorkspace({
             </div>
           </div>
 
-          {selectedEntry && (
-            <div className="cardFoot rosterFoot">
-              {!selectedEntry.unlocked ? (
-                <button
-                  type="button"
-                  className="btn sm"
-                  onClick={() => onSwitchMode('gacha')}
-                >
-                  🎲 สุ่มปลดล็อค
-                </button>
-              ) : selectedEntry.equipped ? (
-                <button type="button" className="btn sec sm" disabled>
-                  ✓ สวมใส่อยู่
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="btn sm"
-                  onClick={() => {
-                    const ok =
-                      selectedEntry.kind === 'char'
-                        ? engine.setEquippedCharSkin(selectedEntry.ln, selectedEntry.id)
-                        : engine.setEquippedWeaponSkin(selectedEntry.ln, selectedEntry.id);
-                    if (ok) {
-                      onRefresh();
-                    }
-                  }}
-                >
-                  {selectedEntry.kind === 'char' ? '✨ สวมใส่ชุดนี้' : '✨ สวมใส่อาวุธนี้'}
-                </button>
-              )}
-            </div>
-          )}
+          {selectedEntry && (() => {
+            const targetLnInfo = LN[previewLn] ?? LN[0];
+            const isCompat =
+              selectedEntry.kind === 'char' ||
+              (selectedEntry.category != null &&
+                canLineageUseWeaponCategory(previewLn, selectedEntry.category));
+            const allowedText = getAllowedWeaponCategories(previewLn)
+              .map((c) => WEAPON_CATEGORY_META[c].label)
+              .join('/');
+            return (
+              <div className="cardFoot rosterFoot">
+                {!selectedEntry.unlocked ? (
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => onSwitchMode('gacha')}
+                  >
+                    🎲 สุ่มปลดล็อค
+                  </button>
+                ) : selectedEntry.equipped ? (
+                  <button type="button" className="btn sec sm" disabled>
+                    ✓ {targetLnInfo.n} สวมใส่อยู่
+                  </button>
+                ) : !isCompat ? (
+                  <button
+                    type="button"
+                    className="btn sec sm"
+                    disabled
+                    title={`${targetLnInfo.n} ใช้อาวุธประเภท ${allowedText}`}
+                  >
+                    🔒 {targetLnInfo.n} ใช้ได้เฉพาะ {allowedText}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => {
+                      const ok =
+                        selectedEntry.kind === 'char'
+                          ? engine.setEquippedCharSkin(previewLn, selectedEntry.id)
+                          : engine.setEquippedWeaponSkin(previewLn, selectedEntry.id);
+                      if (ok) {
+                        onRefresh();
+                      }
+                    }}
+                  >
+                    {selectedEntry.kind === 'char'
+                      ? `✨ ใส่ชุดให้ ${targetLnInfo.n}`
+                      : `✨ ใส่อาวุธให้ ${targetLnInfo.n}`}
+                  </button>
+                )}
+              </div>
+            );
+          })()}
         </>
       ) : (
         <>
@@ -1252,7 +1332,7 @@ export function SkinWorkspace({
                     <div className="gachaControlPane">
                       <div className="gachaPickSection">
                         <div className="gachaSectionHead">
-                          <span>สกินระดับเซียนเด่น (6 สาย)</span>
+                          <span>สกินระดับเซียนเด่น</span>
                           <small>แตะเพื่อพรีวิว 3D</small>
                         </div>
 
@@ -1426,7 +1506,7 @@ export function SkinWorkspace({
                         })}
                       </div>
                       <div className="gachaRatesNote">
-                        สุ่มรวม 6 สาย · 55% เน้นสกินใหม่ · ดรอป 🧿 เหรียญเสริมดวง (+5%/เหรียญ) ทุกครั้ง
+                        สุ่มสกินชุด (ทุกสาย) &amp; อาวุธ · 55% เน้นสกินใหม่ · ดรอป 🧿 เหรียญเสริมดวง (+5%/เหรียญ) ทุกครั้ง
                       </div>
                     </div>
 
@@ -1796,8 +1876,9 @@ export function SkinWorkspace({
                         </span>
                       </div>
                       <div className="gachaSpotlightMeta">
-                        {focusedItem.kind === 'char' ? '👤 สกินชุดตัวละคร' : '🗡️ สกินอาวุธ 3D'} ·{' '}
-                        {focusedLn ? `${focusedLn.i} เฉพาะ${focusedLn.n}` : ''}
+                        {focusedItem.kind === 'char'
+                          ? '👤 สกินชุดตัวละคร · ใช้ได้ทุกสายอาชีพ'
+                          : `🗡️ สกินอาวุธ 3D · ${focusedLn ? `${focusedLn.i} ${focusedLn.n}` : ''}`}
                         {(focusedItem.bonusLuckTokens || 0) > 0
                           ? ` · 🧿 เหรียญเสริมดวง +${focusedItem.bonusLuckTokens}`
                           : ''}

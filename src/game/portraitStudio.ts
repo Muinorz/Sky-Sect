@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { applyTwoHandShowcaseStance } from './armPose';
-import { FORGE_ELEMENT_MAP, GEAR_RARITY_COLOR, getDefaultWeaponAnimGroup, getWeaponDef } from './gear';
+import { FORGE_ELEMENT_MAP, GEAR_RARITY_COLOR, getDefaultWeaponAnimGroup, getDefaultWeaponStyle, getWeaponDef } from './gear';
 import {
   dimColor,
   disposeNonSharedSubtree,
@@ -345,7 +345,7 @@ export function getDisciplePortraitUrl(
   const rimHex =
     charSkin?.haloCol ??
     (d.ln >= 0
-      ? [0x60d8ff, 0xffaa44, 0xc878ff, 0x60f0a0, 0xffe066, 0xf59e0b][d.ln] ?? 0xffcf70
+      ? [0x60d8ff, 0xffaa44, 0xc878ff, 0x60f0a0, 0xffe066, 0xf59e0b, 0xff7838, 0x38c8ff, 0xffb444, 0xb682ff, 0xffa040, 0xc864ff][d.ln] ?? 0xffcf70
       : [0xd8c8a8, 0x5ae07a, 0x4ab0ff, 0xc97aff, 0xffd23a][tier] ?? 0xffcf70);
 
   const isAscended = tier >= 4 || (charSkin?.rarity ?? 0) >= 3;
@@ -458,19 +458,7 @@ export function createFullBodyPreviewRig(
   if (rig.blob) rig.blob.visible = false;
   if (rig.ring) rig.ring.visible = false;
 
-  const resolvedStyle =
-    wStyle ||
-    (d.ln === 1
-      ? 'shield_xianxia'
-      : d.ln === 2
-      ? 'staff_lotus'
-      : d.ln === 3
-      ? 'gourd_jade'
-      : d.ln === 4
-      ? 'bow_runic'
-      : d.ln === 5
-      ? 'launcher_rust'
-      : 'sword_classic');
+  const resolvedStyle = wStyle || getDefaultWeaponStyle(d.ln);
 
   const animGroup = getWeaponDef(resolvedStyle)?.animGroup ?? getDefaultWeaponAnimGroup(d.ln);
 
@@ -564,7 +552,7 @@ export function createFullBodyPreviewRig(
   const rimHex =
     charSkin?.haloCol ??
     (d.ln >= 0
-      ? [0x60d8ff, 0xffaa44, 0xc878ff, 0x60f0a0, 0xffe066, 0xf59e0b][d.ln] ?? 0xffcf70
+      ? [0x60d8ff, 0xffaa44, 0xc878ff, 0x60f0a0, 0xffe066, 0xf59e0b, 0xff7838, 0x38c8ff, 0xffb444, 0xb682ff, 0xffa040, 0xc864ff][d.ln] ?? 0xffcf70
       : [0xd8c8a8, 0x5ae07a, 0x4ab0ff, 0xc97aff, 0xffd23a][tier] ?? 0xffcf70);
 
   return {
