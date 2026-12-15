@@ -12,7 +12,12 @@ export const ENHANCE_BASE_RATES: readonly number[] = [
   74, 68, 60, 52, // +7 .. +10
 ];
 
-const ASCEND_COINS_BY_STAR = [400, 1200, 2800, 6000, 12000] as const;
+const ASCEND_COINS_BY_STAR = [800, 2500, 6500, 15000, 32000] as const;
+
+export function getSpentStarStonesForStars(stars: number): number {
+  const s = Math.max(0, Math.min(ENHANCE_MAX_STARS, Math.floor(stars || 0)));
+  return (s * (s + 1)) / 2;
+}
 
 function migrateEnhanceSlot(
   rawLv?: number,
@@ -40,6 +45,7 @@ export function ensureSectEnhanceState(raw?: Partial<SectEnhanceState> | null): 
     armorStars: a.stars,
     starStones: Math.max(0, Math.floor(raw?.starStones ?? 0)),
     starStonesSynced: raw?.starStonesSynced === true,
+    starStonesBalancedV1: raw?.starStonesBalancedV1 === true,
     luckTokens: Math.max(0, Math.floor(raw?.luckTokens ?? 0)),
     attempts: Math.max(0, Math.floor(raw?.attempts ?? 0)),
     successes: Math.max(0, Math.floor(raw?.successes ?? 0)),
@@ -76,7 +82,7 @@ export function getAscendStarCost(
 ): { stones: number; coins: number } {
   const idx = Math.max(0, Math.min(ENHANCE_MAX_STARS - 1, Math.floor(currentStars)));
   const stones = idx + 1;
-  const baseCoins = ASCEND_COINS_BY_STAR[idx] ?? 12000;
+  const baseCoins = ASCEND_COINS_BY_STAR[idx] ?? 32000;
   const coins = target === 'weapon' ? baseCoins : Math.round((baseCoins * 0.85) / 10) * 10;
   return { stones, coins };
 }
@@ -88,10 +94,10 @@ export function getEnhanceCost(
 ): number {
   const lv = Math.max(0, Math.min(ENHANCE_STEP_MAX - 1, Math.floor(currentLv)));
   const stars = Math.max(0, Math.min(ENHANCE_MAX_STARS, Math.floor(currentStars)));
-  const effectiveStep = stars * 6 + lv;
-  const weaponCost = Math.round((60 * Math.pow(1.18, effectiveStep) + effectiveStep * 45) / 10) * 10;
-  if (target === 'weapon') return Math.max(60, weaponCost);
-  return Math.max(50, Math.round((weaponCost * 0.85) / 10) * 10);
+  const effectiveStep = stars * 8 + lv;
+  const weaponCost = Math.round((100 * Math.pow(1.145, effectiveStep) + effectiveStep * 85) / 10) * 10;
+  if (target === 'weapon') return Math.max(100, weaponCost);
+  return Math.max(90, Math.round((weaponCost * 0.85) / 10) * 10);
 }
 
 export function getEnhanceBaseRate(currentLv: number, currentStars = 0): number {

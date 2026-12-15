@@ -2876,8 +2876,11 @@ export class SkySectEngine {
     return ok;
   }
 
-  public pullSkinGacha(mode: 'ticket1' | 'ticket10'): SkinPullResultItem[] | null {
-    const res = this.sect.pullSkinGacha(mode);
+  public pullSkinGacha(
+    mode: 'ticket1' | 'ticket10',
+    opts?: { silentFeedback?: boolean }
+  ): SkinPullResultItem[] | null {
+    const res = this.sect.pullSkinGacha(mode, opts);
     if (res) {
       this.emitHud();
       this.saveGame(false);
@@ -2889,8 +2892,12 @@ export class SkySectEngine {
     return this.sect.getEnhanceState();
   }
 
-  public enhanceSectGear(target: EnhanceTarget, requestedLuckTokens = 0): EnhanceAttemptResult {
-    const res = this.sect.enhanceSectGear(target, requestedLuckTokens);
+  public enhanceSectGear(
+    target: EnhanceTarget,
+    requestedLuckTokens = 0,
+    opts?: { silentFeedback?: boolean }
+  ): EnhanceAttemptResult {
+    const res = this.sect.enhanceSectGear(target, requestedLuckTokens, opts);
     if (res.ok) {
       this.emitHud();
       this.saveGame(false);
@@ -2898,8 +2905,11 @@ export class SkySectEngine {
     return res;
   }
 
-  public ascendSectGear(target: EnhanceTarget): EnhanceAttemptResult {
-    const res = this.sect.ascendSectGear(target);
+  public ascendSectGear(
+    target: EnhanceTarget,
+    opts?: { silentFeedback?: boolean }
+  ): EnhanceAttemptResult {
+    const res = this.sect.ascendSectGear(target, opts);
     if (res.ok) {
       this.emitHud();
       this.saveGame(false);

@@ -136,6 +136,7 @@ import {
   getEnhanceCost,
   getEnhanceLevel,
   getEnhanceStars,
+  getSpentStarStonesForStars,
   getWeaponEnhanceBonus,
   isEnhanceAtMax,
 } from './enhance';
@@ -784,6 +785,19 @@ export class SectSystem {
         this.st.enhance.starStones += retroStones;
       }
       this.st.enhance.starStonesSynced = true;
+    }
+    if (!this.st.enhance.starStonesBalancedV1) {
+      let earnedStones = 0;
+      for (const lv of this.st.sectLevel.claimedLevels || []) {
+        if (lv >= 2) {
+          earnedStones += getSectLevelDef(lv).rewards.starStones || 0;
+        }
+      }
+      const spentStones =
+        getSpentStarStonesForStars(this.st.enhance.weaponStars) +
+        getSpentStarStonesForStars(this.st.enhance.armorStars);
+      this.st.enhance.starStones = Math.max(0, earnedStones - spentStones);
+      this.st.enhance.starStonesBalancedV1 = true;
     }
     for (const d of this.st.dis || []) {
       if (!d) continue;
@@ -2340,7 +2354,7 @@ export class SectSystem {
   public getLineageSwitchCost(d: DiscipleData): { gems: number; es: number } {
     const t = Math.max(0, Math.min(4, d.t || 0));
     const lv = Math.max(10, d.lv || 10);
-    const gems = 80 + t * 60 + Math.floor(Math.max(0, lv - 10) / 10) * 20;
+    const gems = 220 + t * 220 + Math.floor(Math.max(0, lv - 10) / 10) * 100;
     const es = 2 + t * 2;
     return { gems, es };
   }
@@ -3234,8 +3248,10 @@ export class SectSystem {
       ],
       this.BL(37)
     );
-  public pc = (d: DiscipleData) =>
-    Math.ceil(55 * (d.t + 1) * (1 - this.pdisc()));
+  public pc = (d: DiscipleData) => {
+    const tierBase = [120, 420, 1200, 3200][Math.max(0, Math.min(3, d.t || 0))] ?? 3200;
+    return Math.ceil(tierBase * (1 - this.pdisc()));
+  };
 
   public getEffectiveStats(d: DiscipleData, skins?: SectSkinState | null): number[] {
     const raw = effStats(d, skins);
@@ -4029,7 +4045,7 @@ export class SectSystem {
 
   public nbCost(t: number, L: number) {
     return {
-      c: Math.round(NB[t].c * Math.pow(1.18, L - 1)),
+      c: Math.round(NB[t].c * Math.pow(1.23, L - 1)),
       m: Object.entries(NB[t].m).map(([k, v]) => [k, v * L] as [string, number]),
     };
   }
@@ -4325,7 +4341,10 @@ export class SectSystem {
     return next;
   }
 
-  public pullSkinGacha(mode: 'ticket1' | 'ticket10'): SkinPullResultItem[] | null {
+  public pullSkinGacha(
+    mode: 'ticket1' | 'ticket10',
+    opts?: { silentFeedback?: boolean }
+  ): SkinPullResultItem[] | null {
     const skins = this.getSkinState();
     const cost = mode === 'ticket10' ? SKIN_GACHA_COSTS.ticket10 : SKIN_GACHA_COSTS.ticket1;
     const currentTickets = Math.max(0, Math.floor(skins.tickets || 0));
@@ -4366,21 +4385,25 @@ export class SectSystem {
       this.addEnhanceLuckTokens(totalLuckTokens);
     }
 
-    const luckNote = totalLuckTokens > 0 ? ` · +${totalLuckTokens}🧿 เหรียญเสริมดวง` : '';
-    if (newCount > 0 && gotImmortal) {
-      this.cb.toast(`🌟 ปลดล็อกสกินระดับ [เซียน] ใหม่! ตั้งค่าใช้งานได้ที่ 👥 ศิษย์ → 🎨 สกิน${luckNote}`);
-    } else if (newCount > 0) {
-      this.cb.toast(`✨ ปลดล็อกสกินใหม่ ${newCount} แบบ!${luckNote}`);
-    } else if (totalRefundCoins > 0 || totalRefundTickets > 0 || totalLuckTokens > 0) {
-      this.cb.toast(
-        `♻️ สุ่มได้สกินซ้ำ — คืนทุน ${totalRefundCoins > 0 ? `+${totalRefundCoins}🪙` : ''}${
-          totalRefundTickets > 0 ? ` +${totalRefundTickets}🎫` : ''
-        }${luckNote}`
-      );
+    if (!opts?.silentFeedback) {
+      const luckNote = totalLuckTokens > 0 ? ` · +${totalLuckTokens}🧿 เหรียญเสริมดวง` : '';
+      if (newCount > 0 && gotImmortal) {
+        this.cb.toast(`🌟 ปลดล็อกสกินระดับ [เซียน] ใหม่! ตั้งค่าใช้งานได้ที่ 👥 ศิษย์ → 🎨 สกิน${luckNote}`);
+      } else if (newCount > 0) {
+        this.cb.toast(`✨ ปลดล็อกสกินใหม่ ${newCount} แบบ!${luckNote}`);
+      } else if (totalRefundCoins > 0 || totalRefundTickets > 0 || totalLuckTokens > 0) {
+        this.cb.toast(
+          `♻️ สุ่มได้สกินซ้ำ — คืนทุน ${totalRefundCoins > 0 ? `+${totalRefundCoins}🪙` : ''}${
+            totalRefundTickets > 0 ? ` +${totalRefundTickets}🎫` : ''
+          }${luckNote}`
+        );
+      }
     }
 
     setActivePortraitSkins(skins);
-    this.cb.sfx(gotImmortal ? 'awaken' : 'forge');
+    if (!opts?.silentFeedback) {
+      this.cb.sfx(gotImmortal ? 'awaken' : 'forge');
+    }
     this.cb.onUiSync();
     return results;
   }
@@ -4403,7 +4426,11 @@ export class SectSystem {
     return next;
   }
 
-  public enhanceSectGear(target: EnhanceTarget, requestedLuckTokens = 0): EnhanceAttemptResult {
+  public enhanceSectGear(
+    target: EnhanceTarget,
+    requestedLuckTokens = 0,
+    opts?: { silentFeedback?: boolean }
+  ): EnhanceAttemptResult {
     const enh = this.getEnhanceState();
     const prevLv = getEnhanceLevel(enh, target);
     const prevStars = getEnhanceStars(enh, target);
@@ -4508,13 +4535,17 @@ export class SectSystem {
         }
       }
 
-      this.cb.sfx(newLv >= ENHANCE_STEP_MAX ? 'awaken' : 'forge');
-      const starBadge = prevStars > 0 ? `${prevStars}★ ` : '';
-      this.cb.toast(`🔨 ตีบวก${label}สำเร็จ! ศิษย์ทุกคนได้รับโบนัส ${starBadge}+${newLv}`);
+      if (!opts?.silentFeedback) {
+        this.cb.sfx(newLv >= ENHANCE_STEP_MAX ? 'awaken' : 'forge');
+        const starBadge = prevStars > 0 ? `${prevStars}★ ` : '';
+        this.cb.toast(`🔨 ตีบวก${label}สำเร็จ! ศิษย์ทุกคนได้รับโบนัส ${starBadge}+${newLv}`);
+      }
     } else {
-      this.cb.sfx('guard_break');
-      const starBadge = prevStars > 0 ? `${prevStars}★ ` : '';
-      this.cb.toast(`💨 ตีบวก${label}ล้มเหลว (ระดับยังคงที่ ${starBadge}+${prevLv})`);
+      if (!opts?.silentFeedback) {
+        this.cb.sfx('guard_break');
+        const starBadge = prevStars > 0 ? `${prevStars}★ ` : '';
+        this.cb.toast(`💨 ตีบวก${label}ล้มเหลว (ระดับยังคงที่ ${starBadge}+${prevLv})`);
+      }
     }
 
     this.cb.onUiSync();
@@ -4533,7 +4564,10 @@ export class SectSystem {
     };
   }
 
-  public ascendSectGear(target: EnhanceTarget): EnhanceAttemptResult {
+  public ascendSectGear(
+    target: EnhanceTarget,
+    opts?: { silentFeedback?: boolean }
+  ): EnhanceAttemptResult {
     const enh = this.getEnhanceState();
     const prevLv = getEnhanceLevel(enh, target);
     const prevStars = getEnhanceStars(enh, target);
@@ -4635,8 +4669,10 @@ export class SectSystem {
       }
     }
 
-    this.cb.sfx('awaken');
-    this.cb.toast(`🌟 อัพเกรด${label}ขึ้นระดับ ${newStars}★ สำเร็จ! เริ่มตีบวกใหม่ที่ +1`);
+    if (!opts?.silentFeedback) {
+      this.cb.sfx('awaken');
+      this.cb.toast(`🌟 อัพเกรด${label}ขึ้นระดับ ${newStars}★ สำเร็จ! เริ่มตีบวกใหม่ที่ +1`);
+    }
     this.cb.onUiSync();
 
     return {

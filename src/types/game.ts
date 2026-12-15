@@ -806,6 +806,7 @@ export interface SectEnhanceState {
   armorStars: number;
   starStones: number;
   starStonesSynced?: boolean;
+  starStonesBalancedV1?: boolean;
   luckTokens: number;
   attempts?: number;
   successes?: number;

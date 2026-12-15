@@ -21,10 +21,10 @@ export const ERA = [
 
 // [wood, stone, dirt, water, coins]
 export const COST: [number, number, number, number, number][] = [
-  [40, 28, 28, 28, 320],
-  [80, 56, 56, 56, 850],
-  [140, 100, 100, 100, 1750],
-  [220, 160, 160, 160, 3200],
+  [40, 28, 28, 28, 650],
+  [80, 56, 56, 56, 2000],
+  [140, 100, 100, 100, 5200],
+  [220, 160, 160, 160, 12000],
 ];
 
 export const ISLAND_DISCIPLE_CAP = [2, 4, 7, 10, 14] as const;
@@ -40,7 +40,7 @@ export const COSTB: Record<number, [number, number]> = {
 
 export const COMBAT_LINEAGE_COUNT = 5;
 export const TOTAL_LINEAGE_COUNT = 6;
-export const RECRUIT_COIN_COST = 100;
+export const RECRUIT_COIN_COST = 250;
 
 export const LINEAGE_ARENA: Record<number, number> = {
   [-1]: 44,
@@ -418,12 +418,12 @@ export const HTF = (t: number, L: number) => {
 };
 
 export const NB: Record<number, { c: number; m: Record<string, number> }> = {
-  4: { c: 45, m: { w: 5, s: 5, dt: 4, wa: 3 } },
-  35: { c: 65, m: { w: 5, s: 5, dt: 5, wa: 5 } },
-  36: { c: 85, m: { w: 6, s: 6, dt: 6, wa: 6 } },
-  37: { c: 100, m: { w: 7, s: 7, dt: 7, wa: 7, e: 1 } },
-  38: { c: 140, m: { w: 9, s: 9, dt: 9, wa: 9, e: 2 } },
-  39: { c: 75, m: { w: 6, s: 6, dt: 6, wa: 6 } },
+  4: { c: 70, m: { w: 5, s: 5, dt: 4, wa: 3 } },
+  35: { c: 100, m: { w: 5, s: 5, dt: 5, wa: 5 } },
+  36: { c: 140, m: { w: 6, s: 6, dt: 6, wa: 6 } },
+  37: { c: 170, m: { w: 7, s: 7, dt: 7, wa: 7, e: 1 } },
+  38: { c: 230, m: { w: 9, s: 9, dt: 9, wa: 9, e: 2 } },
+  39: { c: 120, m: { w: 6, s: 6, dt: 6, wa: 6 } },
 };
 
 export const NBIC: Record<string, string> = {

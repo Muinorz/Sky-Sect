@@ -2183,7 +2183,7 @@ export function getGearUpgradeCost(item: GearItem, slot: GearSlot): GearUpgradeC
   const willPromote = nextRarity > item.rarity;
   const slotMul = slot === 'weapon' ? 1.25 : slot === 'armor' ? 1.12 : slot === 'helm' ? 1.0 : slot === 'bracelet' ? 1.0 : 0.95;
 
-  const gems = Math.round((24 + nextLv * 18 + nextLv * nextLv * 2.8) * slotMul);
+  const gems = Math.round((48 + nextLv * 36 + nextLv * nextLv * 5.2) * slotMul);
   const b = Math.max(1, Math.round((2 + Math.min(nextLv, 10) * 1.35) * slotMul));
   const h = nextLv >= 4 ? Math.max(1, Math.round((nextLv - 3) * 1.35 * slotMul)) : 0;
   const d = nextLv >= 7 ? Math.max(1, Math.round((nextLv - 6) * 1.25 * slotMul)) : 0;

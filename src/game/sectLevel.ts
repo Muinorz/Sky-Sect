@@ -156,8 +156,7 @@ export function getSectLevelDef(lv: number): SectLevelDef {
   const matBase = safeLv <= 1 ? 0 : 14 + safeLv * 9;
   const gems = safeLv <= 1 ? 0 : Math.round((35 + safeLv * 28 + safeLv * safeLv * 4) / 5) * 5;
   const es = safeLv < 3 ? 0 : Math.round(2 + safeLv * 1.6 + (safeLv >= 10 ? safeLv * 0.9 : 0));
-  const starStones =
-    safeLv <= 1 ? 0 : safeLv >= 30 ? 3 : safeLv >= 14 ? 2 : 1;
+  const starStones = safeLv <= 1 ? 0 : safeLv >= 30 ? 2 : 1;
 
   return {
     lv: safeLv,
