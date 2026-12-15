@@ -60,7 +60,14 @@ export interface ForgeAltarState {
   lineageFocus: number | null;
 }
 
-export type WeaponCategory = 'one_hand' | 'two_hand' | 'ranged' | 'staff' | 'relic';
+export type WeaponCategory =
+  | 'blade'
+  | 'heavy'
+  | 'brawl'
+  | 'shooter'
+  | 'arcane'
+  | 'talisman'
+  | 'mech';
 
 export type WeaponAnimGroup =
   | 'sword'
@@ -82,7 +89,7 @@ export interface GearItem {
   name: string;
   rarity: 0 | 1 | 2 | 3; // 0: common, 1: spirit, 2: precious, 3: immortal
   ln?: number; // 0..11 weapon origin lineage (equipped permissions depend on WeaponCategory)
-  category?: WeaponCategory; // weapon category: one_hand, two_hand, ranged, staff, relic
+  category?: WeaponCategory; // weapon category: blade, heavy, brawl, shooter, arcane, talisman, mech
   lv: number; // power tier based on sect stage / world tier when rolled
   stats: number[]; // [hp, atk, def, spd, qi, array]
   icon: string;
@@ -105,6 +112,24 @@ export interface EquipAwakenResult {
 }
 
 export type SkillSlotKey = 'passive' | 's1' | 's2' | 's3' | 'ult';
+
+export type SkillScalingPrimary = 'hp' | 'atk' | 'hybrid';
+
+export interface LineageSkillScaling {
+  primary: SkillScalingPrimary;
+  badge: string;
+  shortBadge: string;
+  label: string;
+  formulaText: string;
+  weights: {
+    hp: number;
+    atk: number;
+    def: number;
+    spd: number;
+    qi: number;
+    array: number;
+  };
+}
 
 export interface LineageSkillDef {
   slot: SkillSlotKey;

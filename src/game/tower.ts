@@ -98,6 +98,7 @@ export interface TowerPartyMember {
   maxHp: number;
   hp: number;
   atk: number;
+  skillPower?: number;
   def: number;
   spd: number;
   qi: number;

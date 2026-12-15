@@ -916,6 +916,18 @@ export function SkinWorkspace({
                         <span aria-hidden="true">📖</span>
                         <span>{selectedEntry.desc}</span>
                       </div>
+                      {selectedWpnCat && (
+                        <div
+                          className="weaponCatStatsBanner"
+                          style={{ '--cat-col': selectedWpnCat.color } as CSSProperties}
+                        >
+                          <span>
+                            {selectedWpnCat.icon} ประเภท{selectedWpnCat.label} ·{' '}
+                            <b>{selectedWpnCat.perkBadge}</b>
+                          </span>
+                          <small>{selectedWpnCat.perkSummary}</small>
+                        </div>
+                      )}
                       <div className="skinInlineBonusGrid">
                         {SKIN_BONUS_ICON_META.map((m) => {
                           const pct = Math.round((itemRates[m.key] || 0) * 100);

@@ -9,6 +9,7 @@ import {
   FN,
   getDiscipleExpNeed,
   getLineageSkills,
+  getLineageSkillScaling,
   getWorkerCraftNextThreshold,
   getWorkerCraftRank,
   LN,
@@ -221,6 +222,9 @@ export interface FollowedSkillCd {
   unlockLv: number;
   cdMax: number;
   cdRem: number;
+  scalingBadge?: string;
+  scalingFormula?: string;
+  estDmg?: number;
 }
 
 export interface FollowedActorHud {
@@ -656,6 +660,9 @@ export class SkySectEngine {
 
     // Renderer setup for crisp PBR clarity (with low-feature fallback)
     this.renderer = this.createRenderer();
+    if (this.isSwGl) {
+      this.perfTier = 2;
+    }
     restoreMaterialsAfterContextLoss();
     this.container.appendChild(this.renderer.domElement);
 
@@ -979,11 +986,27 @@ export class SkySectEngine {
   }
 
   private getShadowsEnabled(): boolean {
-    return !this.isSwGl && this.qualityMode !== 'low';
+    return (
+      !this.isSwGl &&
+      this.qualityMode !== 'low' &&
+      !(this.qualityMode === 'auto' && this.perfTier >= 2)
+    );
+  }
+
+  private syncShadowSettings(): void {
+    const castShadows = this.getShadowsEnabled();
+    this.dirLight.castShadow = castShadows;
+    this.renderer.shadowMap.enabled = castShadows;
+    this.renderer.shadowMap.autoUpdate = castShadows;
+    if (castShadows) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
   }
 
   private applyQualitySettings(resetAutoTier = true): void {
-    if (this.qualityMode === 'high') {
+    if (this.isSwGl) {
+      this.perfTier = 2;
+    } else if (this.qualityMode === 'high') {
       this.perfTier = 0;
     } else if (this.qualityMode === 'balanced') {
       this.perfTier = 1;
@@ -995,13 +1018,7 @@ export class SkySectEngine {
     this.emaFrameMs = 16.6;
     this.slowFrameAccumSec = 0;
 
-    const castShadows = this.getShadowsEnabled();
-    this.dirLight.castShadow = castShadows;
-    this.renderer.shadowMap.enabled = castShadows;
-    this.renderer.shadowMap.autoUpdate = castShadows;
-    if (castShadows) {
-      this.renderer.shadowMap.needsUpdate = true;
-    }
+    this.syncShadowSettings();
     this.fit(true);
   }
 
@@ -3217,10 +3234,12 @@ export class SkySectEngine {
           this.emaFrameMs = 18;
           if (this.perfTier === 0) {
             this.perfTier = 1;
+            this.syncShadowSettings();
             this.fit(true);
             this.emitHud();
           } else if (this.perfTier === 1) {
             this.perfTier = 2;
+            this.syncShadowSettings();
             this.fit(true);
             this.emitHud();
           }
@@ -5462,6 +5481,8 @@ export class SkySectEngine {
             const moveName =
               v.atkMove && v.atkMove.t > 0 ? v.atkMove.name : wProf.label || 'โจมตีปกติ';
             const activeSkills = getLineageSkills(d.ln).slice(1);
+            const skScaling = getLineageSkillScaling(d.ln);
+            const skPower = this.sect.getSkillPowerStat(d);
             const skills: FollowedSkillCd[] = activeSkills.map((sk, sIdx) => {
               const unlocked = d.ln >= 0 && d.lv >= sk.unlockLv;
               const cdRem = v.skCds ? Math.max(0, v.skCds[sIdx] || 0) : 0;
@@ -5478,6 +5499,9 @@ export class SkySectEngine {
                 unlockLv: sk.unlockLv,
                 cdMax,
                 cdRem,
+                scalingBadge: skScaling.badge,
+                scalingFormula: skScaling.formulaText,
+                estDmg: Math.max(1, Math.round(skPower * sk.mul)),
               };
             });
             const healRemSec =

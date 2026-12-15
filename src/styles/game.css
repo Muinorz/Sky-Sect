@@ -410,10 +410,12 @@ canvas {
   z-index: 20;
   display: flex;
   justify-content: center;
+  max-width: calc(100vw - 12px);
   pointer-events: none;
 }
 #zoneSwitchDock > * {
   pointer-events: auto;
+  max-width: 100%;
 }
 
 #hudQuick {
@@ -425,10 +427,12 @@ canvas {
   align-items: flex-end;
   gap: 6px;
   width: auto;
+  max-width: calc(100vw - 12px);
   pointer-events: none;
 }
 #hudQuick > * {
   pointer-events: auto;
+  max-width: 100%;
 }
 .quickHudIconRow {
   display: flex;
@@ -448,6 +452,7 @@ canvas {
   padding: 0 9px;
   height: 29px;
   min-width: 86px;
+  max-width: 100%;
   flex-shrink: 0;
   cursor: pointer;
   white-space: nowrap;
@@ -461,8 +466,9 @@ canvas {
 .quickHudBtn.quickRecruitBtn {
   position: relative;
   height: 32px;
-  min-width: max-content;
+  min-width: 0;
   width: auto;
+  max-width: calc(100vw - 16px);
   padding: 0 11px;
   font-size: 11.5px;
   font-weight: 800;
@@ -687,8 +693,9 @@ canvas {
   }
   .quickHudBtn.quickRecruitBtn {
     height: 33px;
-    min-width: max-content;
-    padding: 0 11px;
+    min-width: 0;
+    max-width: calc(100vw - 12px);
+    padding: 0 10px;
     font-size: 11px;
   }
   .quickHudBtn.isIconOnly,
@@ -717,8 +724,9 @@ canvas {
 @media (max-width: 390px) {
   .quickHudBtn.quickRecruitBtn {
     height: 31px;
-    padding: 0 9px;
-    font-size: 10.5px;
+    padding: 0 8px;
+    font-size: 10.2px;
+    gap: 3px;
   }
   .quickHudBtn.isIconOnly,
   #camSwitch.isIconOnly {
@@ -731,8 +739,8 @@ canvas {
     height: 33px;
   }
   .viewSwitchBtn {
-    font-size: 10px;
-    min-width: 48px;
+    font-size: 9.8px;
+    min-width: 44px;
     padding: 0 5px;
   }
 }
@@ -2651,11 +2659,11 @@ canvas {
   align-items: center;
   justify-content: center;
   gap: clamp(3px, 0.9vw, 6px);
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 .card.cardSteady .cardFoot {
-  height: 42px;
   min-height: 42px;
+  height: auto;
   padding-top: 6px;
   margin-top: 5px;
 }
@@ -2666,6 +2674,7 @@ canvas {
   white-space: nowrap;
   flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
 }
 .cardFoot .btn.sm {
   padding: 4px clamp(5px, 1.5vw, 10px);
@@ -2728,6 +2737,8 @@ canvas {
   font-size: 12.5px;
   cursor: pointer;
   margin: 1px;
+  max-width: 100%;
+  min-width: 0;
 }
 .card .btn:hover {
   background: #b57e2e;
@@ -2945,7 +2956,9 @@ canvas {
   justify-content: center;
   gap: 3px;
   min-height: 52px;
-  padding: 11px 22px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 11px 18px;
   border-radius: 12px;
   border: 1.5px solid #ffd875;
   background: linear-gradient(180deg, #c68a30 0%, #985f19 56%, #74440e 100%);
@@ -2955,7 +2968,8 @@ canvas {
   font-size: 16px;
   line-height: 1.25;
   cursor: pointer;
-  white-space: nowrap;
+  white-space: normal;
+  text-align: center;
   box-shadow:
     inset 0 1px 0 rgba(255, 244, 198, 0.45),
     0 8px 22px rgba(10, 5, 1, 0.55),
@@ -4525,6 +4539,7 @@ canvas {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
   padding: 6px 9px;
   border-radius: 9px;
   background: rgba(28, 16, 6, 0.52);
@@ -4535,11 +4550,13 @@ canvas {
 .setToggleLabel {
   color: #f4e4c4;
   font-weight: 700;
-  white-space: nowrap;
+  min-width: 0;
 }
 .setToggleItem .btn {
   width: auto;
-  min-width: 82px;
+  min-width: 0;
+  max-width: 100%;
+  flex-shrink: 0;
 }
 .setQualityBox {
   display: flex;
@@ -4568,6 +4585,12 @@ canvas {
   gap: 5px;
 }
 .setQualityBtns button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
   padding: 5px 4px;
   border-radius: 7px;
   border: 1px solid rgba(199, 154, 68, 0.34);
@@ -4576,8 +4599,10 @@ canvas {
   font: inherit;
   font-size: 10.5px;
   font-weight: 700;
+  line-height: 1.2;
   cursor: pointer;
-  white-space: nowrap;
+  white-space: normal;
+  text-align: center;
 }
 .setQualityBtns button:hover {
   border-color: #ffd26a;
@@ -4586,6 +4611,25 @@ canvas {
   background: linear-gradient(180deg, rgba(145, 96, 32, 0.85), rgba(92, 56, 18, 0.9));
   border-color: #ffd26a;
   color: #fff7df;
+}
+.setQualityBtns button.isAutoPicked {
+  background: rgba(24, 68, 52, 0.72);
+  border: 1.5px dashed #7ee8a8;
+  color: #eafff2;
+  box-shadow: inset 0 0 0 1px rgba(126, 232, 168, 0.16);
+}
+.setQualityLabel {
+  line-height: 1.2;
+}
+.setQualitySub {
+  font-size: 8.8px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #ffe28a;
+  opacity: 0.92;
+}
+.setQualityBtns button.isAutoPicked .setQualitySub {
+  color: #9ff7c1;
 }
 @media (max-width: 440px) {
   .setQualityBtns {
@@ -6587,10 +6631,11 @@ canvas {
   }
   .gearGrid,
   .setToggleGrid,
+  .setToggleGrid.isTwo,
   .setSliderGrid,
   .whMatGrid,
   .workerCardGrid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .bldGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -6621,11 +6666,12 @@ canvas {
     flex-direction: row;
     align-items: center;
     text-align: left;
-    padding: 4px 7px;
+    padding: 5px 8px;
   }
   .setToggleItem .btn {
     width: auto;
-    min-width: 84px;
+    min-width: 0;
+    max-width: 100%;
   }
   .whGrid,
   .whMiniGrid {
@@ -14277,11 +14323,17 @@ canvas {
 }
 .card .btn.sm.isInstallSettings {
   width: 100%;
+  min-width: 0;
   min-height: 30px;
+  height: auto;
+  padding: 5px 9px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
   border-color: #7ee8a8;
   background: linear-gradient(180deg, #27644b 0%, #194432 100%);
   color: #f0fff7;
@@ -14292,11 +14344,17 @@ canvas {
 .card .btn.sm.isUpdateSettingsReady,
 .card .btn.sm.isUpdateSettingsCheck {
   width: 100%;
+  min-width: 0;
   min-height: 30px;
+  height: auto;
+  padding: 5px 9px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
 }
 .card .btn.sm.isUpdateSettingsReady {
   border-color: #ffe07d;
@@ -14410,12 +14468,24 @@ canvas {
     min-height: 30px;
   }
   .cardFoot {
-    flex-wrap: nowrap;
-    gap: 4px;
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 38px;
+    gap: 5px;
+  }
+  .card.cardSteady .cardFoot {
+    height: auto;
+    min-height: 40px;
+  }
+  .cardFoot .btn {
+    white-space: normal;
+    text-align: center;
+    line-height: 1.25;
   }
   .cardFoot .btn.sm {
     min-height: 31px;
-    padding: 4px 8px;
+    height: auto;
+    padding: 5px 9px;
     font-size: 10.5px;
   }
 }
@@ -14428,6 +14498,30 @@ canvas {
   .setToggleGrid:not(.isTwo) > :last-child:nth-child(odd),
   .setActionGrid.isThree > :last-child:nth-child(odd) {
     grid-column: span 2;
+  }
+  .setInstallRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .setInstallRow > :only-child {
+    grid-column: auto;
+  }
+  .setActionGrid .btn {
+    min-width: 0;
+    height: auto;
+    min-height: 32px;
+    padding: 5px 8px;
+    white-space: normal;
+    line-height: 1.25;
+    text-align: center;
+  }
+}
+
+@media (max-width: 380px) {
+  .setActionGrid.isThree {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .setActionGrid.isThree > :last-child:nth-child(odd) {
+    grid-column: auto;
   }
 }
 
@@ -18427,8 +18521,11 @@ canvas {
     margin-top: 5px;
   }
   .card.cardSteady.cardRoster.isRosterShowcase .cardFoot.rosterFoot .btn.sm {
-    flex: 1 1 0;
-    height: 31px;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: auto;
+    min-height: 31px;
+    padding: 5px 10px;
   }
 }
 
@@ -19461,8 +19558,8 @@ canvas {
 }
 .rosterNavTabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
   margin-top: 6px;
 }
 .rosterNavTabs button {
@@ -23057,19 +23154,26 @@ canvas {
   .cardFoot.gachaPinnedFoot {
     height: auto;
     min-height: 0;
+    grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.16fr);
     padding: 6px 0 2px;
     margin-top: 4px;
     gap: 6px;
   }
   .gachaPullBtn {
+    min-width: 0;
     min-height: 42px;
-    padding: 5px 8px;
+    height: auto;
+    padding: 6px 8px;
   }
   .gachaPullTitle {
-    font-size: 12px;
+    font-size: 11.8px;
+    white-space: normal;
+    text-align: center;
   }
   .gachaPullCost {
-    font-size: 9.8px;
+    font-size: 9.6px;
+    white-space: normal;
+    text-align: center;
   }
 
   /* Compact Non-Scrolling Rates View on Mobile */
@@ -23279,10 +23383,10 @@ canvas {
 .lineageSwitchCard {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   padding: 7px 9px;
   border-radius: 9px;
-  border: 1px solid rgba(218, 178, 98, 0.24);
+  border: 1px solid rgba(218, 178, 98, 0.22);
   background: rgba(24, 17, 10, 0.88);
   color: #f2e2c2;
   font: inherit;
@@ -23296,10 +23400,10 @@ canvas {
 }
 .lineageSwitchCard.isSelected {
   border-color: var(--ln-col, #ffd26a);
-  background: color-mix(in srgb, var(--ln-col, #ffd26a) 18%, rgba(30, 22, 12, 0.95));
+  background: color-mix(in srgb, var(--ln-col, #ffd26a) 16%, rgba(30, 22, 12, 0.95));
 }
 .lineageSwitchCard.isCurrent {
-  opacity: 0.65;
+  opacity: 0.62;
   cursor: default;
 }
 .lineageSwitchHead {
@@ -23310,6 +23414,12 @@ canvas {
   font-size: 12px;
   font-weight: 800;
 }
+.lineageSwitchTag {
+  font-size: 10px;
+  font-weight: 700;
+  color: #d4c096;
+  white-space: nowrap;
+}
 .lineageSwitchMeta {
   font-size: 10.4px;
   color: #cab68c;
@@ -23319,19 +23429,20 @@ canvas {
   margin-top: 8px;
   padding: 8px 10px;
   border-radius: 9px;
-  border: 1px solid rgba(218, 178, 98, 0.3);
-  background: rgba(20, 14, 8, 0.9);
+  border: 1px solid rgba(218, 178, 98, 0.28);
+  background: rgba(20, 14, 8, 0.92);
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font-size: 11.4px;
+  font-size: 11.2px;
 }
 .lineageSwitchPreviewStats {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px 12px;
   font-weight: 700;
   color: #ffe39c;
+  font-variant-numeric: tabular-nums;
 }
 .lineageSwitchWarn {
   font-size: 10.8px;
@@ -23344,6 +23455,576 @@ canvas {
   }
 }
 
+/* Skill Scaling Badges & Professions Codex */
+.lineageScaleChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 9.8px;
+  font-weight: 800;
+  white-space: nowrap;
+  border: 1px solid rgba(255, 220, 130, 0.28);
+  background: rgba(34, 24, 12, 0.85);
+  color: #f5dfb2;
+}
+.lineageScaleChip.is-hp {
+  border-color: rgba(110, 232, 152, 0.52);
+  background: rgba(24, 68, 42, 0.68);
+  color: #a6f7bf;
+}
+.lineageScaleChip.is-atk {
+  border-color: rgba(255, 146, 102, 0.55);
+  background: rgba(74, 28, 18, 0.72);
+  color: #ffc2a3;
+}
+.lineageScaleChip.is-hybrid {
+  border-color: rgba(255, 212, 102, 0.6);
+  background: rgba(72, 48, 14, 0.72);
+  color: #ffe69c;
+}
 
+.skillEstDmgTag {
+  color: #9ff5bd;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 
+.lineageSwitchScaleLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #ffe39c;
+}
+.lineageSwitchScaleLine small {
+  color: #d7c39b;
+  font-size: 10.6px;
+  font-variant-numeric: tabular-nums;
+}
+.lineageSwitchSkillPreviewList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 2px;
+}
+.lineageSwitchSkillMini {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(218, 178, 98, 0.16);
+  background: rgba(14, 10, 5, 0.72);
+  font-size: 10.2px;
+}
+.lineageSwitchSkillMini b {
+  color: #f3e2be;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lineageSwitchSkillMini span {
+  flex-shrink: 0;
+  color: #d0bc92;
+  font-variant-numeric: tabular-nums;
+}
 
+.cardBody.codexBody {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 4px 12px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(218, 178, 98, 0.35) transparent;
+}
+.codexClassGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  flex-shrink: 0;
+}
+.codexClassTile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 3px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(218, 178, 98, 0.22);
+  background: rgba(22, 15, 8, 0.88);
+  color: #f3e3c2;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+.codexClassTile:hover {
+  border-color: color-mix(in srgb, var(--ln-col, #ffd26a) 70%, rgba(255, 255, 255, 0.2));
+  background: rgba(34, 24, 13, 0.94);
+}
+.codexClassTile.isSelected {
+  border-color: var(--ln-col, #ffd26a);
+  background: color-mix(in srgb, var(--ln-col, #ffd26a) 16%, rgba(26, 18, 10, 0.96));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ln-col, #ffd26a) 40%, transparent);
+}
+.codexClassTileTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.codexClassTitle {
+  font-size: 11.6px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.codexSectCount {
+  font-size: 10px;
+  font-weight: 700;
+  color: #e7d4ab;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.codexClassTileBot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.codexClassRoleText {
+  font-size: 10px;
+  color: #c9b58d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.codexClassWpnIcons {
+  font-size: 10.6px;
+  flex-shrink: 0;
+  opacity: 0.88;
+}
+
+.codexDetailCard {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--ln-col, #ffd26a) 42%, rgba(218, 178, 98, 0.24));
+  background: rgba(18, 12, 6, 0.92);
+}
+.codexDetailHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+.codexDetailTitleWrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.codexDetailTitleWrap h3 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+}
+.codexHeadMeta {
+  font-size: 11px;
+  font-weight: 700;
+  color: #d9c59c;
+}
+.codexAllowedSummary {
+  font-size: 11px;
+  font-weight: 700;
+  color: #a9f0c4;
+  white-space: nowrap;
+}
+.codexDetailDesc {
+  margin: 0;
+  font-size: 11.4px;
+  line-height: 1.45;
+  color: #e6d6b6;
+}
+
+.codexCompactMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.codexFormulaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(218, 178, 98, 0.22);
+  background: rgba(30, 21, 11, 0.84);
+  font-size: 11px;
+}
+.codexFormulaRow b {
+  color: #ffe38f;
+}
+.codexFormulaRow span {
+  color: #d6c29a;
+  font-variant-numeric: tabular-nums;
+}
+.codexWeaponInlineList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 5px;
+}
+.codexWeaponPerkItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px 8px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--cat-col, #ffd26a) 36%, rgba(218, 178, 98, 0.16));
+  background: color-mix(in srgb, var(--cat-col, #ffd26a) 8%, rgba(16, 11, 5, 0.88));
+  font-size: 10.6px;
+}
+.codexWeaponPerkItem b {
+  color: color-mix(in srgb, var(--cat-col, #ffd26a) 86%, #fff);
+}
+.codexWeaponPerkItem span {
+  color: #e4d5b4;
+  font-variant-numeric: tabular-nums;
+}
+.codexGrowthStrip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+.codexGrowthCell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 4px;
+  border-radius: 7px;
+  border: 1px solid rgba(218, 178, 98, 0.18);
+  background: rgba(26, 18, 10, 0.84);
+  font-size: 10px;
+  color: #cbb78e;
+}
+.codexGrowthCell b {
+  font-size: 11.2px;
+  color: #edd7a6;
+  font-variant-numeric: tabular-nums;
+}
+.codexGrowthCell.isTop {
+  border-color: color-mix(in srgb, var(--ln-col, #ffd26a) 62%, rgba(255, 224, 145, 0.35));
+  background: color-mix(in srgb, var(--ln-col, #ffd26a) 13%, rgba(30, 21, 10, 0.94));
+  color: #f6e7c7;
+}
+.codexGrowthCell.isTop b {
+  color: #ffe89e;
+}
+
+.codexSkillsList {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.codexSkillRow {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(218, 178, 98, 0.2);
+  background: rgba(25, 17, 9, 0.88);
+}
+.codexSkillRow.isPassive {
+  border-left: 3px solid rgba(124, 216, 255, 0.72);
+  background: rgba(18, 28, 36, 0.68);
+}
+.codexSkillRow.isUlt {
+  border-left: 3px solid rgba(255, 210, 88, 0.85);
+  border-color: rgba(255, 210, 88, 0.42);
+  background: linear-gradient(135deg, rgba(48, 30, 10, 0.86), rgba(24, 16, 8, 0.92));
+}
+.codexSkillRowTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 3px 8px;
+}
+.codexSkillName {
+  font-size: 11.8px;
+  font-weight: 800;
+  color: #fff0cc;
+}
+.codexSkillMeta {
+  font-size: 10.4px;
+  font-weight: 700;
+  color: #d6c298;
+  font-variant-numeric: tabular-nums;
+}
+.codexSkillMeta.isUlt {
+  color: #ffe28a;
+}
+.codexSkillDesc {
+  margin: 0;
+  font-size: 10.9px;
+  line-height: 1.4;
+  color: #ded0ae;
+}
+
+.codexAssignBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(218, 178, 98, 0.28);
+  background: rgba(30, 20, 9, 0.92);
+}
+.codexAssignEmpty {
+  font-size: 11.2px;
+  color: #e6d3ad;
+}
+.codexAssignSelectWrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #e9d7b2;
+  min-width: 0;
+}
+.codexAssignSelect {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(218, 178, 98, 0.42);
+  background: rgba(18, 12, 6, 0.96);
+  color: #fff0cc;
+  font: inherit;
+  font-size: 11.2px;
+  font-weight: 700;
+  max-width: 100%;
+}
+
+@media (max-width: 680px) {
+  .rosterNavTabs button {
+    font-size: 9.2px;
+    padding: 0 2px;
+  }
+  .codexClassGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .codexGrowthStrip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .lineageSwitchSkillPreviewList,
+  .codexWeaponGuideGrid,
+  .codexWeaponInlineList {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.weaponCatPerkBox {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--cat-col, #ffd26a) 48%, rgba(255, 255, 255, 0.14));
+  background: color-mix(in srgb, var(--cat-col, #ffd26a) 11%, rgba(16, 11, 6, 0.92));
+}
+.weaponCatPerkHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.weaponCatPerkHead b {
+  font-size: 11.4px;
+  color: color-mix(in srgb, var(--cat-col, #ffd26a) 84%, #fff);
+}
+.weaponCatPerkHead span {
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #fff6dc;
+  background: color-mix(in srgb, var(--cat-col, #ffd26a) 28%, rgba(18, 12, 6, 0.85));
+}
+.weaponCatPerkList {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10.8px;
+  line-height: 1.38;
+  color: #efe1c2;
+}
+.weaponCatStatsBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--cat-col, #ffd26a) 42%, rgba(218, 178, 98, 0.2));
+  background: color-mix(in srgb, var(--cat-col, #ffd26a) 10%, rgba(18, 12, 6, 0.88));
+  font-size: 10.8px;
+  color: #f3e3c2;
+}
+.weaponCatStatsBanner b {
+  color: color-mix(in srgb, var(--cat-col, #ffd26a) 85%, #fff);
+}
+.weaponCatStatsBanner small {
+  font-size: 10.3px;
+  color: #d8c69d;
+}
+
+.codexWeaponGuideDetails {
+  border-radius: 10px;
+  border: 1px solid rgba(218, 178, 98, 0.24);
+  background: rgba(16, 11, 5, 0.88);
+  padding: 8px 11px;
+}
+.codexWeaponGuideSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.codexWeaponGuideSummary::-webkit-details-marker {
+  display: none;
+}
+.codexWeaponGuideSummary span {
+  font-size: 11.8px;
+  font-weight: 800;
+  color: #ffe39c;
+}
+.codexWeaponGuideSummary small {
+  font-size: 10.2px;
+  color: #cbb68c;
+}
+.codexWeaponGuideDetails[open] .codexWeaponGuideSummary {
+  margin-bottom: 8px;
+}
+.codexWeaponGuideGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.codexWeaponGuideTile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(218, 178, 98, 0.2);
+  background: rgba(24, 17, 9, 0.84);
+}
+.codexWeaponGuideTile:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.codexWeaponGuideTile.isAllowed {
+  border-color: color-mix(in srgb, var(--cat-col, #ffd26a) 68%, rgba(255, 255, 255, 0.2));
+  background: color-mix(in srgb, var(--cat-col, #ffd26a) 13%, rgba(24, 17, 9, 0.94));
+}
+.codexWeaponGuideTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.codexWeaponGuideTop b {
+  font-size: 11px;
+  color: color-mix(in srgb, var(--cat-col, #ffd26a) 85%, #fff);
+}
+.codexWeaponGuideTop span {
+  font-size: 9.8px;
+  font-weight: 700;
+  color: #f3dfb0;
+  font-variant-numeric: tabular-nums;
+}
+.codexWeaponGuideTile p {
+  margin: 0;
+  font-size: 10.4px;
+  line-height: 1.34;
+  color: #decba5;
+}
+
+@media (max-width: 560px) {
+  .codexAssignSelect {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .codexAssignBar .btn {
+    width: 100%;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.25;
+    height: auto;
+    min-height: 32px;
+    padding: 6px 10px;
+  }
+  .smithyForgeBtn {
+    height: auto;
+    min-height: 40px;
+    padding: 7px 10px;
+    font-size: 12px;
+    line-height: 1.28;
+    white-space: normal;
+    text-align: center;
+  }
+  .smithyTokenRow {
+    flex-wrap: wrap;
+  }
+  .smithyTokenStepper {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 440px) {
+  #home .go {
+    padding: 10px 14px;
+    font-size: 15px;
+  }
+  #home .go.sec {
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+  #home .goMain {
+    flex-wrap: wrap;
+    font-size: 15.5px;
+  }
+  .card.cardSteady.cardRoster.isRosterShowcase .cardFoot.rosterFoot {
+    flex-wrap: wrap;
+    justify-content: stretch;
+  }
+}

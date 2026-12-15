@@ -1727,7 +1727,7 @@ export class WorldState {
     }
     const d = v.sx;
     if (!d) return 1 + econBonus;
-    if (d.ln === 5) return (1.2 + Math.min(0.35, Math.max(0, Math.floor((d.lv - 10) / 10)) * 0.06)) * (1 + econBonus);
+    if (d.ln === 5) return (1.25 + Math.min(0.35, Math.floor(Math.max(0, d.lv - 5) / 10) * 0.06)) * (1 + econBonus);
     if (d.ln < 0) return (0.95 + Math.min(0.25, d.lv * 0.025)) * (1 + econBonus);
     return 1 + econBonus;
   }
@@ -1749,7 +1749,7 @@ export class WorldState {
     }
     const d = v.sx;
     if (!d) return 1 + econBonus;
-    if (d.ln === 5) return (1.2 + Math.min(0.35, Math.max(0, Math.floor((d.lv - 10) / 10)) * 0.06)) * (1 + econBonus);
+    if (d.ln === 5) return (1.25 + Math.min(0.35, Math.floor(Math.max(0, d.lv - 5) / 10) * 0.06)) * (1 + econBonus);
     if (d.ln < 0) return (0.95 + Math.min(0.25, d.lv * 0.025)) * (1 + econBonus);
     return 1 + econBonus;
   }

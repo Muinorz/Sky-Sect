@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { LINEAGE_KITS, LN } from '../game/constants';
+import { getLineageSkillScaling, LINEAGE_KITS, LN } from '../game/constants';
 import type { LineageAwakenEvent, LineageCeremonySnapshot } from '../types/game';
 import { CharacterPortrait } from './SectArtwork';
 
@@ -10,6 +10,7 @@ interface LineageAwakenModalProps {
   topPx?: number;
   onWatch: () => void;
   onWatchDisciple?: (vsIdx: number) => void;
+  onChooseLineage?: (vsIdx: number) => void;
   onExpandedChange?: (expanded: boolean) => void;
   onClose: () => void;
 }
@@ -36,6 +37,7 @@ export function LineageAwakenModal({
   topPx = 56,
   onWatch,
   onWatchDisciple,
+  onChooseLineage,
   onExpandedChange,
   onClose,
 }: LineageAwakenModalProps) {
@@ -77,6 +79,7 @@ export function LineageAwakenModal({
     const lnColor = `#${(lnInfo.c >>> 0).toString(16).padStart(6, '0')}`;
     const discipleName = data.disciple.name || `ศิษย์ #${data.eid}`;
     const kit = LINEAGE_KITS[data.lineageIdx] ?? LINEAGE_KITS[0];
+    const scaling = getLineageSkillScaling(data.lineageIdx);
     const doneRatio = Math.max(0, Math.min(1, doneRemMs / COMPLETED_AUTO_CLOSE_MS));
     const doneSec = Math.max(0, Math.ceil(doneRemMs / 1000));
     const isSwitch = data.mode === 'switch';
@@ -90,7 +93,7 @@ export function LineageAwakenModal({
         <div className="lineageDockCard isDone">
           <div className="lineageDockHead">
             <span className="lineageDockBadge">
-              {isSwitch ? '🔄 เปลี่ยนสายเสร็จสิ้น' : '✨ ปลุกสายพลังสำเร็จ'}
+              {isSwitch ? '🔄 เปลี่ยนสายเสร็จ · พร้อมใช้ทันที' : '✨ ปลุกสายสำเร็จ · พร้อมใช้ทันที'}
             </span>
             <button
               type="button"
@@ -121,7 +124,7 @@ export function LineageAwakenModal({
                 </span>
               </div>
               <div className="lineageDockSub">
-                {kit.passive.icon} {kit.passive.name} · {kit.actives[0].icon} {kit.actives[0].name}
+                {scaling.shortBadge} · {kit.passive.icon} {kit.passive.name} · {kit.actives[0].icon} {kit.actives[0].name}
               </div>
               {data.stashedWeaponName && (
                 <div className="lineageDockNote">🪙 ขายอาวุธเดิมแล้ว: {data.stashedWeaponName}</div>
@@ -306,13 +309,23 @@ export function LineageAwakenModal({
         </div>
 
         <div className="lineageDockActions">
+          {onChooseLineage && (
+            <button
+              type="button"
+              className="lineageDockWatchBtn isPrimary"
+              onClick={() => onChooseLineage(c.vsIdx)}
+              title="เลือกสายอาชีพเองทันทีโดยไม่ต้องรอ"
+            >
+              ⚡ เลือกสายเองทันที
+            </button>
+          )}
           <button
             type="button"
-            className="lineageDockWatchBtn isPrimary"
+            className={`lineageDockWatchBtn${onChooseLineage ? '' : ' isPrimary'}`}
             onClick={onWatch}
             title="เลื่อนกล้องไปที่ลานน้ำพุปราณวิญญาณเพื่อชมอาจารย์ทำพิธี"
           >
-            👁️ ดูพิธีลานน้ำพุปราณวิญญาณ
+            👁️ ดูพิธี
           </button>
           <button
             type="button"

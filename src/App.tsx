@@ -40,6 +40,7 @@ type ActiveModal =
       category?: RosterCategory;
       focusVsIdx?: number;
       initialTab?: RosterModalTab;
+      initialSubPopup?: null | 'stats' | 'skills' | 'lineage';
       initialFocusLn?: number | null;
       initialEnhanceTarget?: EnhanceTarget;
     }
@@ -1371,6 +1372,14 @@ export default function App() {
                   setModal(null);
                   engine.followActor({ kind: 'disciple', vsIdx });
                 }}
+                onChooseLineage={(vsIdx) => {
+                  openModal({
+                    type: 'roster',
+                    focusVsIdx: vsIdx,
+                    initialTab: 'roster',
+                    initialSubPopup: 'lineage',
+                  });
+                }}
                 onClose={() => setLineageQueue((prev) => prev.slice(1))}
               />
             )}
@@ -1486,21 +1495,24 @@ export default function App() {
               const sk = fa.skills.find((s) => s.slot === followSkillKey);
               if (sk) {
                 const isCooling = sk.unlocked && sk.cdRem > 0.05;
+                const chips = [
+                  `พลัง ${Math.round(sk.mul * 100)}%`,
+                  ...(sk.scalingBadge ? [sk.scalingBadge] : []),
+                  ...(sk.estDmg ? [`~${fmtCombatNum(sk.estDmg)} ดาเมจ`] : []),
+                  `คูลดาวน์ ${Math.round(sk.cdMax)} วิ`,
+                  !sk.unlocked
+                    ? `ปลดล็อค Lv.${sk.unlockLv}`
+                    : isCooling
+                    ? `กำลังโหลด (เหลือ ${Math.ceil(sk.cdRem)} วิ)`
+                    : 'พร้อมใช้งาน',
+                ];
                 activeDetail = {
                   icon: sk.icon,
                   name: sk.name,
                   badge: sk.slot === 'ult' ? 'ท่าไม้ตาย' : `ทักษะ ${sk.badge}`,
                   isLocked: !sk.unlocked,
-                  chips: [
-                    `พลัง ${Math.round(sk.mul * 100)}%`,
-                    `คูลดาวน์ ${Math.round(sk.cdMax)} วิ`,
-                    !sk.unlocked
-                      ? `ปลดล็อค Lv.${sk.unlockLv}`
-                      : isCooling
-                      ? `กำลังโหลด (เหลือ ${Math.ceil(sk.cdRem)} วิ)`
-                      : 'พร้อมใช้งาน',
-                  ],
-                  desc: sk.desc,
+                  chips,
+                  desc: sk.scalingFormula ? `${sk.desc} (${sk.scalingFormula})` : sk.desc,
                 };
               }
             }
@@ -2042,9 +2054,9 @@ export default function App() {
                   </p>
                 </div>
                 <div className="howToItem">
-                  <div className="howToTitle">2. ศิษย์ · สกิน · ตีบวก</div>
+                  <div className="howToTitle">2. ศิษย์ · สายอาชีพ · สกิน · ตีบวก</div>
                   <p className="howToText">
-                    เปิด 👥 ศิษย์ เพื่อทะลวงขั้น ปลุก 12 สายอาชีพที่ Lv.5 สวมใส่อุปกรณ์แกร่งสุดอัตโนมัติ สุ่มสกิน และ 🔨 ตีบวกทั้งสำนัก
+                    เปิด 👥 ศิษย์ เพื่อดู 📚 สายอาชีพ และทักษะทั้ง 12 สาย เลือก/เปลี่ยนสายใช้งานได้ทันทีที่ Lv.5 สวมใส่อุปกรณ์แกร่งสุดอัตโนมัติ สุ่มสกิน และ 🔨 ตีบวกทั้งสำนัก
                   </p>
                 </div>
                 <div className="howToItem">
@@ -2107,6 +2119,7 @@ export default function App() {
           engine={engine}
           initialVsIdx={modal.focusVsIdx ?? null}
           initialTab={modal.initialTab ?? 'roster'}
+          initialSubPopup={modal.initialSubPopup ?? null}
           initialFocusLn={modal.initialFocusLn ?? null}
           initialEnhanceTarget={modal.initialEnhanceTarget}
           onOpenQuests={() => openSectHub({ tab: 'quests', questTab: 'daily' })}

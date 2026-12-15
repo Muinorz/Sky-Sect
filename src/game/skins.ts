@@ -1,4 +1,9 @@
-import { canLineageUseWeaponCategory, getWeaponStyleCategory, TOTAL_LINEAGE_COUNT } from './constants';
+import {
+  canLineageUseWeaponCategory,
+  getWeaponStyleCategory,
+  TOTAL_LINEAGE_COUNT,
+  WEAPON_CATEGORY_META,
+} from './constants';
 import type { SectSkinState, SectState, SkinKind, SkinPullResultItem, WeaponCategory } from '../types/game';
 
 export interface CharSkinPaletteOverride {
@@ -36,7 +41,10 @@ export interface WeaponSkinDef {
 }
 
 export function getWeaponSkinCategory(def: Pick<WeaponSkinDef, 'style' | 'ln' | 'category'>): WeaponCategory {
-  return def.category ?? getWeaponStyleCategory(def.style, def.ln);
+  if (def.category && WEAPON_CATEGORY_META[def.category]) {
+    return def.category;
+  }
+  return getWeaponStyleCategory(def.style, def.ln);
 }
 
 export const SKIN_RARITY_NAME = ['ดั้งเดิม', 'วิญญาณ', 'ล้ำค่า', 'เซียน'] as const;

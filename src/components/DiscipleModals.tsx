@@ -3,13 +3,16 @@ import {
   COST,
   CP,
   LN,
+  LND,
   NBIC,
   TH,
   TN,
   TOTAL_LINEAGE_COUNT,
   WEAPON_CATEGORY_META,
+  WEAPON_CATEGORY_ORDER,
   getAllowedWeaponCategories,
   getDiscipleExpNeed,
+  getLineageSkillScaling,
   getLineageSkills,
 } from '../game/constants';
 import {
@@ -24,6 +27,7 @@ import {
   gearScore,
   getDiscipleAttackSpeed,
   getDiscipleMoveSpeed,
+  getDiscipleWeaponCategory,
   getGearWeaponCategory,
   getWeaponCombatProfile,
   skinStatBonus,
@@ -37,7 +41,7 @@ import { SkinWorkspace } from './GearModal';
 import { CharacterPortrait, GearArtwork, HeroPreviewCenter, useTurntableDrag } from './SectArtwork';
 
 export type RosterCategory = 'all' | 'disciples';
-export type RosterModalTab = 'roster' | 'skins' | 'gacha' | 'enhance';
+export type RosterModalTab = 'roster' | 'classes' | 'skins' | 'gacha' | 'enhance';
 
 function fmtCompact(n: number): string {
   const v = Math.round(n);
@@ -50,6 +54,7 @@ interface RosterModalProps {
   engine: SkySectEngine;
   initialVsIdx?: number | null;
   initialTab?: RosterModalTab;
+  initialSubPopup?: null | 'stats' | 'skills' | 'lineage';
   initialFocusLn?: number | null;
   initialEnhanceTarget?: EnhanceTarget;
   onOpenQuests?: () => void;
@@ -70,6 +75,7 @@ export function RosterModal({
   engine,
   initialVsIdx = null,
   initialTab = 'roster',
+  initialSubPopup = null,
   initialFocusLn = null,
   initialEnhanceTarget = 'weapon',
   onOpenQuests,
@@ -78,9 +84,15 @@ export function RosterModal({
 }: RosterModalProps) {
   const [tab, setTab] = useState<RosterModalTab>(initialTab);
   const [skinFocusLn, setSkinFocusLn] = useState<number | null>(initialFocusLn);
+  const [codexLn, setCodexLn] = useState<number>(
+    initialFocusLn != null && initialFocusLn >= 0 && initialFocusLn < TOTAL_LINEAGE_COUNT
+      ? initialFocusLn
+      : 0
+  );
+  const [codexAssignVsIdx, setCodexAssignVsIdx] = useState<number | null>(initialVsIdx);
   const [selectedVsIdx, setSelectedVsIdx] = useState<number | null>(initialVsIdx);
   const [inspectSlot, setInspectSlot] = useState<GearSlot | null>(null);
-  const [subPopup, setSubPopup] = useState<null | 'stats' | 'skills' | 'lineage'>(null);
+  const [subPopup, setSubPopup] = useState<null | 'stats' | 'skills' | 'lineage'>(initialSubPopup);
   const [switchTargetLn, setSwitchTargetLn] = useState<number>(0);
   const {
     yawDeg: discipleYaw,
@@ -101,16 +113,20 @@ export function RosterModal({
   useEffect(() => {
     if (initialFocusLn != null) {
       setSkinFocusLn(initialFocusLn);
+      if (initialFocusLn >= 0 && initialFocusLn < TOTAL_LINEAGE_COUNT) {
+        setCodexLn(initialFocusLn);
+      }
     }
   }, [initialFocusLn]);
 
   useEffect(() => {
     if (initialVsIdx != null) {
       setSelectedVsIdx(initialVsIdx);
+      setCodexAssignVsIdx(initialVsIdx);
       setInspectSlot(null);
-      setSubPopup(null);
+      setSubPopup(initialSubPopup ?? null);
     }
-  }, [initialVsIdx]);
+  }, [initialVsIdx, initialSubPopup]);
 
   // Keep disciple status live while Roster is open, but freeze updates when inspecting a sub-popup so text & layout never shift
   useEffect(() => {
@@ -200,6 +216,8 @@ export function RosterModal({
             <h2>
               {tab === 'roster'
                 ? '👥 ศิษย์สำนัก'
+                : tab === 'classes'
+                ? '📚 สายอาชีพ & ทักษะ 12 สาย'
                 : tab === 'skins'
                 ? '🎨 สกินสำนัก'
                 : tab === 'gacha'
@@ -211,6 +229,8 @@ export function RosterModal({
                 <span className="rosterHeadCount">
                   {el.length}{pendingCount > 0 ? `+${pendingCount}` : ''}/{elCap} คน
                 </span>
+              ) : tab === 'classes' ? (
+                <span className="rosterHeadCount">12 สายอาชีพ · 60 ทักษะ</span>
               ) : tab === 'skins' ? (
                 <span className="rosterHeadCount">
                   สะสม {skinColStats.unlockedTotal}/{skinColStats.totalAll}
@@ -230,7 +250,7 @@ export function RosterModal({
             </div>
           </div>
 
-          <div className="rosterNavTabs" role="tablist" aria-label="หมวดหมู่ศิษย์ สกิน และตีบวก">
+          <div className="rosterNavTabs" role="tablist" aria-label="หมวดหมู่ศิษย์ สายอาชีพ สกิน และตีบวก">
             <button
               type="button"
               role="tab"
@@ -239,6 +259,21 @@ export function RosterModal({
               onClick={() => setTab('roster')}
             >
               👥 ศิษย์ ({el.length}/{elCap})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'classes'}
+              className={tab === 'classes' ? 'on' : ''}
+              onClick={() => {
+                if (activeRow && activeRow.d.ln >= 0) {
+                  setCodexLn(activeRow.d.ln);
+                }
+                if (activeRow) setCodexAssignVsIdx(activeRow.vsIdx);
+                setTab('classes');
+              }}
+            >
+              📚 อาชีพ (12)
             </button>
             <button
               type="button"
@@ -252,7 +287,7 @@ export function RosterModal({
                 setTab('skins');
               }}
             >
-              🎨 สกิน ({skinColStats.unlockedTotal}/{skinColStats.totalAll})
+              🎨 สกิน
             </button>
             <button
               type="button"
@@ -261,7 +296,7 @@ export function RosterModal({
               className={tab === 'gacha' ? 'on' : ''}
               onClick={() => setTab('gacha')}
             >
-              <span>🎲 สุ่มสกิน</span>
+              <span>🎲 สุ่ม</span>
               {tickets > 0 && <span className="rosterTabTicket">{tickets}🎫</span>}
             </button>
             <button
@@ -327,6 +362,8 @@ export function RosterModal({
                   ? `ช้าลง ${cdPct}%`
                   : 'ปกติ';
               const weaponProfile = getWeaponCombatProfile(d);
+              const equippedWeaponCat = getDiscipleWeaponCategory(d);
+              const equippedWeaponCatMeta = WEAPON_CATEGORY_META[equippedWeaponCat];
               const inspectedItem = inspectSlot ? d.eq?.[inspectSlot] ?? null : null;
               const inspectElDef = inspectedItem?.element
                 ? FORGE_ELEMENT_MAP[inspectedItem.element]
@@ -466,17 +503,25 @@ export function RosterModal({
                       >
                         ✨ ทักษะ ({unlockedSkillCount}/{totalSkillCount})
                       </button>
-                      {d.ln >= 0 && (
+                      {d.lv >= 5 ? (
                         <button
                           type="button"
                           className="btn sec sm"
                           onClick={() => {
                             setInspectSlot(null);
-                            setSwitchTargetLn((d.ln + 1) % TOTAL_LINEAGE_COUNT);
+                            setSwitchTargetLn(d.ln >= 0 ? (d.ln + 1) % TOTAL_LINEAGE_COUNT : 0);
                             setSubPopup('lineage');
                           }}
                         >
-                          🔄 เปลี่ยนสาย
+                          {d.ln < 0 ? '⚡ เลือกสาย' : '🔄 เปลี่ยนสาย'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn sec sm"
+                          onClick={() => setTab('classes')}
+                        >
+                          📚 ดู 12 อาชีพ
                         </button>
                       )}
                     </div>
@@ -602,40 +647,59 @@ export function RosterModal({
                                 })}
                               </div>
 
-                              {inspectSlot === 'weapon' ? (
-                                <div className="rosterGearPopWeaponBox">
-                                  <div className="rosterGearPopWeaponHead">
-                                    <span>
-                                      ⚔️ {weaponProfile.label} ·{' '}
-                                      {WEAPON_CATEGORY_META[getGearWeaponCategory(inspectedItem)].icon}{' '}
-                                      {WEAPON_CATEGORY_META[getGearWeaponCategory(inspectedItem)].label}
-                                    </span>
-                                    <small>{weaponProfile.isRanged ? 'โจมตีระยะไกล' : 'โจมตีระยะประชิด'}</small>
+                              {inspectSlot === 'weapon' ? (() => {
+                                const inspCat = getGearWeaponCategory(inspectedItem);
+                                const inspCatMeta = WEAPON_CATEGORY_META[inspCat];
+                                return (
+                                  <div className="rosterGearPopWeaponBox">
+                                    <div className="rosterGearPopWeaponHead">
+                                      <span>
+                                        ⚔️ {weaponProfile.label} · {inspCatMeta.icon} {inspCatMeta.label}
+                                      </span>
+                                      <small>{weaponProfile.isRanged ? 'โจมตีระยะไกล' : 'โจมตีระยะประชิด'}</small>
+                                    </div>
+                                    <div
+                                      className="weaponCatPerkBox"
+                                      style={{ '--cat-col': inspCatMeta.color } as CSSProperties}
+                                    >
+                                      <div className="weaponCatPerkHead">
+                                        <b>
+                                          {inspCatMeta.icon} จุดเด่นประเภท{inspCatMeta.label}
+                                        </b>
+                                        <span>{inspCatMeta.perkBadge}</span>
+                                      </div>
+                                      <ul className="weaponCatPerkList">
+                                        {inspCatMeta.perks.map((line) => (
+                                          <li key={line}>{line}</li>
+                                        ))}
+                                      </ul>
+                                    </div>
+                                    <div className="rosterGearPopNormal">{weaponProfile.normalDesc}</div>
+                                    <div className="rosterGearPopSpecial">
+                                      <b>{weaponProfile.specialAttack.icon} ท่าชาร์จ: {weaponProfile.specialAttack.name}</b>
+                                      <span>{weaponProfile.specialAttack.desc}</span>
+                                    </div>
+                                    <div className="rosterWeaponCatStrip">
+                                      <span style={{ fontSize: '10.6px', color: '#cab68c' }}>
+                                        อาวุธที่ใช้ได้:
+                                      </span>
+                                      {getAllowedWeaponCategories(d.ln).map((cat) => {
+                                        const meta = WEAPON_CATEGORY_META[cat];
+                                        const isCur = cat === inspCat;
+                                        return (
+                                          <span
+                                            key={cat}
+                                            className={`rosterWeaponCatChip${isCur ? ' isMatch' : ''}`}
+                                            title={meta.perkSummary}
+                                          >
+                                            {meta.icon} {meta.label} · {meta.perkBadge}
+                                          </span>
+                                        );
+                                      })}
+                                    </div>
                                   </div>
-                                  <div className="rosterGearPopNormal">{weaponProfile.normalDesc}</div>
-                                  <div className="rosterGearPopSpecial">
-                                    <b>{weaponProfile.specialAttack.icon} ท่าชาร์จ: {weaponProfile.specialAttack.name}</b>
-                                    <span>{weaponProfile.specialAttack.desc}</span>
-                                  </div>
-                                  <div className="rosterWeaponCatStrip">
-                                    <span style={{ fontSize: '10.6px', color: '#cab68c' }}>
-                                      อาวุธที่ใช้ได้:
-                                    </span>
-                                    {getAllowedWeaponCategories(d.ln).map((cat) => {
-                                      const meta = WEAPON_CATEGORY_META[cat];
-                                      const isCur = cat === getGearWeaponCategory(inspectedItem);
-                                      return (
-                                        <span
-                                          key={cat}
-                                          className={`rosterWeaponCatChip${isCur ? ' isMatch' : ''}`}
-                                        >
-                                          {meta.icon} {meta.label}
-                                        </span>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              ) : (
+                                );
+                              })() : (
                                 <div className="rosterWeaponCatStrip">
                                   <span className="rosterWeaponCatChip isMatch">
                                     🛡️ ชุดเกราะสวมใส่ร่วมกันได้ทุกสายอาชีพ
@@ -711,8 +775,28 @@ export function RosterModal({
                             <div className="rosterStatsCombatCell">
                               <span>💨 หลบพริ้ว</span>
                               <b>{Math.round(defProf.dodgeChance * 100)}%</b>
-                              <small>ตั้งรับกัน 80%</small>
+                              <small>ตั้งรับกัน {Math.round(defProf.guardChance * 100)}%</small>
                             </div>
+                          </div>
+
+                          <div className="lineageScalingBanner">
+                            <span>
+                              📈 พลังสกิล: <b>{engine.sect.getSkillPowerStat(d, stats).toLocaleString('en')}</b>
+                            </span>
+                            <small>
+                              {getLineageSkillScaling(d.ln).badge} ({getLineageSkillScaling(d.ln).formulaText})
+                            </small>
+                          </div>
+
+                          <div
+                            className="weaponCatStatsBanner"
+                            style={{ '--cat-col': equippedWeaponCatMeta.color } as CSSProperties}
+                          >
+                            <span>
+                              {equippedWeaponCatMeta.icon} ประเภท{equippedWeaponCatMeta.label} ·{' '}
+                              <b>{equippedWeaponCatMeta.perkBadge}</b>
+                            </span>
+                            <small>{equippedWeaponCatMeta.perkSummary}</small>
                           </div>
 
                           <div className="rosterStatsPopGrid">
@@ -747,108 +831,130 @@ export function RosterModal({
                   )}
 
                   {/* Popup 3: Disciple Individual Skills */}
-                  {subPopup === 'skills' && (
-                    <div
-                      className="rosterSubOv"
-                      onClick={() => setSubPopup(null)}
-                    >
+                  {subPopup === 'skills' && (() => {
+                    const skScaling = getLineageSkillScaling(d.ln);
+                    const skillPower = engine.sect.getSkillPowerStat(d, stats);
+                    return (
                       <div
-                        className="rosterSubCard isSkillsPop"
-                        style={{ '--rc': tc } as CSSProperties}
-                        onClick={(e) => e.stopPropagation()}
+                        className="rosterSubOv"
+                        onClick={() => setSubPopup(null)}
                       >
-                        <div className="rosterSubHead">
-                          <div className="rosterSubHeadRow">
-                            <div className="rosterSubTitleBlock">
-                              <h4>✨ ทักษะ · {d.name || `ศิษย์ #${id}`}</h4>
-                              <span>
-                                {lnObj ? `${lnObj.i} ${lnObj.n}` : '🥋 ศิษย์ฝึกหัด'} · ปลดล็อค {unlockedSkillCount}/{totalSkillCount}
-                                {d.ln < 0 ? ' · ปลุกสายพลัง Lv.5' : ''}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              className="modalCloseX"
-                              aria-label="ปิด"
-                              onClick={() => setSubPopup(null)}
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="rosterSubBody">
-                          <div className="rosterSkillsGrid">
-                            <div className="rosterSkillsPopCard isGuard">
-                              <div className="rosterSkillsCardTop">
-                                <span className="rosterSkillsCardName">
-                                  🛡️ ตั้งรับปราณคุ้มกาย
-                                </span>
-                                <span className="rosterSkillsBadge isOk">
-                                  ป้องกัน · CD {Math.round(guardCdMax)}วิ
+                        <div
+                          className="rosterSubCard isSkillsPop"
+                          style={{ '--rc': tc } as CSSProperties}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="rosterSubHead">
+                            <div className="rosterSubHeadRow">
+                              <div className="rosterSubTitleBlock">
+                                <h4>✨ ทักษะ · {d.name || `ศิษย์ #${id}`}</h4>
+                                <span>
+                                  {lnObj ? `${lnObj.i} ${lnObj.n}` : '🥋 ศิษย์ฝึกหัด'} · ปลดล็อค {unlockedSkillCount}/{totalSkillCount}
+                                  {d.ln < 0 ? ' · เลือกสายได้เมื่อ Lv.5' : ''}
                                 </span>
                               </div>
-                              <p>
-                                ตั้งท่า {guardDur.toFixed(1)} วิ กันดาเมจ 80% (1 ครั้ง) · หลบพริ้ว {Math.round(defProf.dodgeChance * 100)}%
-                              </p>
+                              <button
+                                type="button"
+                                className="modalCloseX"
+                                aria-label="ปิด"
+                                onClick={() => setSubPopup(null)}
+                              >
+                                ✕
+                              </button>
                             </div>
-                            {skills.map((sk, idx) => {
-                              const unlocked =
-                                idx === 0
-                                  ? d.lv >= sk.unlockLv
-                                  : d.ln >= 0 && d.lv >= sk.unlockLv;
-                              const effectiveCd =
-                                sk.cd > 0
-                                  ? Math.max(1, Math.round(sk.cd * atkSpd.skillCdScale))
-                                  : 0;
-                              const slotLabel =
-                                sk.slot === 'passive'
-                                  ? 'ติดตัว'
-                                  : sk.slot === 'ult'
-                                  ? 'อันติ'
-                                  : `ทักษะ ${sk.badge}`;
-                              const badgeLabel = !unlocked
-                                ? `${slotLabel} · 🔒 Lv.${sk.unlockLv}`
-                                : effectiveCd > 0
-                                ? `${slotLabel} · CD ${effectiveCd}วิ`
-                                : `${slotLabel} · ตลอด`;
+                          </div>
 
-                              return (
-                                <div
-                                  key={sk.slot}
-                                  className={`rosterSkillsPopCard${unlocked ? '' : ' isLocked'}${
-                                    sk.slot === 'ult' ? ' isUlt' : ''
-                                  }`}
-                                >
-                                  <div className="rosterSkillsCardTop">
-                                    <span className="rosterSkillsCardName">
-                                      {sk.icon} {sk.name}
-                                    </span>
-                                    <span
-                                      className={`rosterSkillsBadge${
-                                        unlocked ? (sk.slot === 'ult' ? ' isUlt' : ' isOk') : ''
-                                      }`}
-                                    >
-                                      {badgeLabel}
-                                    </span>
-                                  </div>
-                                  <p>{sk.desc}</p>
+                          <div className="rosterSubBody">
+                            <div className="lineageScalingBanner">
+                              <span>
+                                {skScaling.badge} · พลังสกิล <b>{skillPower.toLocaleString('en')}</b>
+                              </span>
+                              <small>สูตร: {skScaling.formulaText}</small>
+                            </div>
+
+                            <div className="rosterSkillsGrid">
+                              <div className="rosterSkillsPopCard isGuard">
+                                <div className="rosterSkillsCardTop">
+                                  <span className="rosterSkillsCardName">
+                                    🛡️ ตั้งรับปราณคุ้มกาย
+                                  </span>
+                                  <span className="rosterSkillsBadge isOk">
+                                    ป้องกัน · CD {Math.round(guardCdMax)}วิ
+                                  </span>
                                 </div>
-                              );
-                            })}
+                                <p>
+                                  ตั้งท่า {guardDur.toFixed(1)} วิ กันดาเมจ {Math.round(defProf.guardChance * 100)}% (1 ครั้ง) · หลบพริ้ว {Math.round(defProf.dodgeChance * 100)}%
+                                </p>
+                              </div>
+                              {skills.map((sk, idx) => {
+                                const unlocked =
+                                  idx === 0
+                                    ? d.lv >= sk.unlockLv
+                                    : d.ln >= 0 && d.lv >= sk.unlockLv;
+                                const effectiveCd =
+                                  sk.cd > 0
+                                    ? Math.max(1, Math.round(sk.cd * atkSpd.skillCdScale))
+                                    : 0;
+                                const slotLabel =
+                                  sk.slot === 'passive'
+                                    ? 'ติดตัว'
+                                    : sk.slot === 'ult'
+                                    ? 'อันติ'
+                                    : `ทักษะ ${sk.badge}`;
+                                const badgeLabel = !unlocked
+                                  ? `${slotLabel} · 🔒 Lv.${sk.unlockLv}`
+                                  : effectiveCd > 0
+                                  ? `${slotLabel} · CD ${effectiveCd}วิ`
+                                  : `${slotLabel} · ตลอด`;
+                                const estSkillDmg = sk.slot !== 'passive' ? Math.round(skillPower * sk.mul) : 0;
+
+                                return (
+                                  <div
+                                    key={sk.slot}
+                                    className={`rosterSkillsPopCard${unlocked ? '' : ' isLocked'}${
+                                      sk.slot === 'ult' ? ' isUlt' : ''
+                                    }`}
+                                  >
+                                    <div className="rosterSkillsCardTop">
+                                      <span className="rosterSkillsCardName">
+                                        {sk.icon} {sk.name}
+                                      </span>
+                                      <span
+                                        className={`rosterSkillsBadge${
+                                          unlocked ? (sk.slot === 'ult' ? ' isUlt' : ' isOk') : ''
+                                        }`}
+                                      >
+                                        {badgeLabel}
+                                      </span>
+                                    </div>
+                                    <p>
+                                      {sk.desc}
+                                      {estSkillDmg > 0 && d.ln >= 0 ? (
+                                        <span className="skillEstDmgTag">
+                                          {' '}· ดาเมจพื้นฐาน ~{estSkillDmg.toLocaleString('en')}
+                                        </span>
+                                      ) : null}
+                                    </p>
+                                  </div>
+                                );
+                              })}
+                            </div>
                           </div>
                         </div>
                       </div>
-                    </div>
-                  )}
-                  {/* Popup 4: Switch Lineage (12 Professions) */}
-                  {subPopup === 'lineage' && d.ln >= 0 && (() => {
+                    );
+                  })()}
+                  {/* Popup 4: Choose / Switch Lineage (12 Professions — Instant Activation) */}
+                  {subPopup === 'lineage' && d.lv >= 5 && (() => {
                     const targetLn =
-                      switchTargetLn === d.ln
+                      d.ln >= 0 && switchTargetLn === d.ln
                         ? (d.ln + 1) % TOTAL_LINEAGE_COUNT
-                        : switchTargetLn;
+                        : Math.max(0, Math.min(TOTAL_LINEAGE_COUNT - 1, switchTargetLn));
                     const switchCheck = engine.sect.canChangeDiscipleLineage(v, targetLn);
                     const preview = engine.sect.previewDiscipleLineageSwitch(v, targetLn);
+                    const targetScaling = getLineageSkillScaling(targetLn);
+                    const targetSkills = getLineageSkills(targetLn);
+                    const isFirstPick = d.ln < 0;
                     const canAfford = preview
                       ? engine.gems >= preview.cost.gems && engine.sect.st.es >= preview.cost.es
                       : false;
@@ -862,9 +968,15 @@ export function RosterModal({
                           <div className="rosterSubHead">
                             <div className="rosterSubHeadRow">
                               <div className="rosterSubTitleBlock">
-                                <h4>🔄 เปลี่ยนสายอาชีพ (12 สาย) · {d.name || `ศิษย์ #${id}`}</h4>
+                                <h4>
+                                  {isFirstPick
+                                    ? `⚡ เลือกสายอาชีพ · ${d.name || `ศิษย์ #${id}`}`
+                                    : `🔄 เปลี่ยนสายอาชีพ · ${d.name || `ศิษย์ #${id}`}`}
+                                </h4>
                                 <span>
-                                  ปัจจุบัน: {lnObj ? `${lnObj.i} ${lnObj.n}` : 'ฝึกหัด'} · ชุดเกราะใช้ต่อได้ทุกสาย
+                                  {isFirstPick
+                                    ? 'เลือกแล้วเริ่มใช้งานได้ทันที (ฟรี!) · ชุดเกราะใช้ร่วมกันทุกสาย'
+                                    : `ปัจจุบัน: ${lnObj ? `${lnObj.i} ${lnObj.n}` : 'ฝึกหัด'} · เปลี่ยนแล้วใช้ได้ทันที`}
                                 </span>
                               </div>
                               <button
@@ -884,8 +996,9 @@ export function RosterModal({
                                 const isCur = lnIdx === d.ln;
                                 const isSel = !isCur && lnIdx === targetLn;
                                 const cats = getAllowedWeaponCategories(lnIdx)
-                                  .map((c) => `${WEAPON_CATEGORY_META[c].icon}${WEAPON_CATEGORY_META[c].label}`)
+                                  .map((c) => `${WEAPON_CATEGORY_META[c].icon}${WEAPON_CATEGORY_META[c].shortLabel}`)
                                   .join(' · ');
+                                const sc = getLineageSkillScaling(lnIdx);
                                 const lnHex = `#${(lnDef.c ?? 0xffd26a).toString(16).padStart(6, '0')}`;
                                 return (
                                   <button
@@ -902,9 +1015,13 @@ export function RosterModal({
                                       <span style={{ color: lnHex }}>
                                         {lnDef.i} {lnDef.n}
                                       </span>
-                                      <small>{isCur ? 'สายปัจจุบัน' : isSel ? '✓ เลือก' : ''}</small>
+                                      <small className="lineageSwitchTag">
+                                        {isCur ? 'ใช้อยู่' : sc.shortBadge}
+                                      </small>
                                     </div>
-                                    <div className="lineageSwitchMeta">อาวุธ: {cats}</div>
+                                    <div className="lineageSwitchMeta">
+                                      {lnDef.role} · {cats}
+                                    </div>
                                   </button>
                                 );
                               })}
@@ -916,16 +1033,36 @@ export function RosterModal({
                                   <span>
                                     ➡️ {LN[targetLn].i} {LN[targetLn].n}
                                   </span>
-                                  <span>💥 CP {preview.cp.toLocaleString('en')}</span>
-                                  <span>❤️ HP {preview.maxHp.toLocaleString('en')}</span>
+                                  <span>CP {preview.cp.toLocaleString('en')}</span>
+                                  <span>HP {preview.maxHp.toLocaleString('en')}</span>
+                                  <span>สกิล {preview.skillPower.toLocaleString('en')}</span>
                                   <span>
-                                    ค่าพิธี: 🪙{preview.cost.gems.toLocaleString('en')} · 🔮
-                                    {preview.cost.es.toLocaleString('en')}
+                                    {isFirstPick
+                                      ? '🎁 ฟรี'
+                                      : `${preview.cost.gems.toLocaleString('en')}🪙 · ${preview.cost.es.toLocaleString('en')}🔮`}
                                   </span>
+                                </div>
+                                <div className="lineageSwitchScaleLine">
+                                  <span>{targetScaling.badge}:</span>
+                                  <small>{targetScaling.formulaText}</small>
+                                </div>
+                                <div className="lineageSwitchSkillPreviewList">
+                                  {targetSkills.map((sk) => (
+                                    <div key={sk.slot} className="lineageSwitchSkillMini">
+                                      <b>
+                                        {sk.icon} {sk.name}
+                                      </b>
+                                      <span>
+                                        {sk.slot === 'passive'
+                                          ? 'ติดตัว'
+                                          : `Lv.${sk.unlockLv} · ${Math.round(sk.mul * 100)}%`}
+                                      </span>
+                                    </div>
+                                  ))}
                                 </div>
                                 {preview.stashesWeapon && (
                                   <div className="lineageSwitchWarn">
-                                    ⚠️ อาวุธเดิม ({preview.stashesWeapon.name}) ไม่ตรงกับสายใหม่ ระบบจะเก็บเข้าคลังและสวมอาวุธใหม่ให้
+                                    ⚠️ อาวุธเดิม ({preview.stashesWeapon.name}) ไม่ตรงสาย ระบบจะขายเป็นเหรียญและสวมอาวุธใหม่ให้ทันที
                                   </div>
                                 )}
                                 {!switchCheck.ok && switchCheck.reason && (
@@ -955,7 +1092,7 @@ export function RosterModal({
                                 }
                               }}
                             >
-                              ✨ เริ่มพิธีเปลี่ยนสาย
+                              ⚡ เลือกใช้สายนี้ทันที
                             </button>
                           </div>
                         </div>
@@ -996,6 +1133,263 @@ export function RosterModal({
           </div>
         )}
           </>
+        ) : tab === 'classes' ? (
+          (() => {
+            const safeLn = Math.max(0, Math.min(TOTAL_LINEAGE_COUNT - 1, codexLn));
+            const lnDef = LN[safeLn];
+            const lnHex = `#${(lnDef.c ?? 0xffd26a).toString(16).padStart(6, '0')}`;
+            const scaling = getLineageSkillScaling(safeLn);
+            const skills = getLineageSkills(safeLn);
+            const allowedCats = getAllowedWeaponCategories(safeLn);
+            const lv5Rows = sortedRows.filter((r) => r.d.lv >= 5);
+            const assignRow =
+              lv5Rows.find((r) => r.vsIdx === codexAssignVsIdx) ??
+              lv5Rows.find((r) => r.d.ln < 0) ??
+              lv5Rows[0] ??
+              null;
+            const isSameAsCurrent = assignRow ? assignRow.d.ln === safeLn : false;
+            const assignCheck = assignRow
+              ? engine.sect.canChangeDiscipleLineage(assignRow.v, safeLn)
+              : { ok: false, reason: 'ยังไม่มีศิษย์ Lv.5+ ในสำนัก' };
+            const assignCost = assignRow ? engine.sect.getLineageSwitchCost(assignRow.d) : { gems: 0, es: 0 };
+            const assignPreview =
+              assignRow && !isSameAsCurrent
+                ? engine.sect.previewDiscipleLineageSwitch(assignRow.v, safeLn)
+                : null;
+            const canAffordAssign = assignRow
+              ? engine.gems >= assignCost.gems && engine.sect.st.es >= assignCost.es
+              : false;
+            const growthWeights = [0.14, 1, 0.85, 0.9, 1, 1];
+            const growthScores = lnDef.g.map((val, idx) => ({ idx, score: val * growthWeights[idx] }));
+            const topGrowthSet = new Set(
+              [...growthScores]
+                .sort((a, b) => b.score - a.score)
+                .slice(0, 2)
+                .map((x) => x.idx)
+            );
+            const growthLabels = [
+              { icon: '❤️', lbl: 'เลือด', val: lnDef.g[0], isTop: topGrowthSet.has(0) },
+              { icon: '⚔️', lbl: 'โจมตี', val: lnDef.g[1], isTop: topGrowthSet.has(1) },
+              { icon: '🛡️', lbl: 'ป้องกัน', val: lnDef.g[2], isTop: topGrowthSet.has(2) },
+              { icon: '💨', lbl: 'ความเร็ว', val: lnDef.g[3], isTop: topGrowthSet.has(3) },
+              { icon: '💫', lbl: 'ปราณ', val: lnDef.g[4], isTop: topGrowthSet.has(4) },
+              { icon: '🏹', lbl: 'ค่ายกล', val: lnDef.g[5], isTop: topGrowthSet.has(5) },
+            ];
+
+            return (
+              <div className="cardBody codexBody">
+                <div className="codexClassGrid">
+                  {LN.map((item, idx) => {
+                    const itemHex = `#${(item.c ?? 0xffd26a).toString(16).padStart(6, '0')}`;
+                    const countInSect = sortedRows.filter((r) => r.d.ln === idx).length;
+                    const weaponIcons = getAllowedWeaponCategories(idx)
+                      .map((c) => WEAPON_CATEGORY_META[c].icon)
+                      .join('');
+                    const isSel = idx === safeLn;
+                    return (
+                      <button
+                        key={item.n}
+                        type="button"
+                        className={`codexClassTile${isSel ? ' isSelected' : ''}`}
+                        style={{ '--ln-col': itemHex } as CSSProperties}
+                        onClick={() => setCodexLn(idx)}
+                      >
+                        <div className="codexClassTileTop">
+                          <span className="codexClassTitle" style={{ color: itemHex }}>
+                            {item.i} {item.n}
+                          </span>
+                          {countInSect > 0 && (
+                            <span className="codexSectCount">×{countInSect}</span>
+                          )}
+                        </div>
+                        <div className="codexClassTileBot">
+                          <span className="codexClassRoleText">{item.role}</span>
+                          <span className="codexClassWpnIcons" aria-hidden="true">
+                            {weaponIcons}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="codexDetailCard" style={{ '--ln-col': lnHex } as CSSProperties}>
+                  <div className="codexDetailHead">
+                    <div className="codexDetailTitleWrap">
+                      <h3 style={{ color: lnHex }}>
+                        {lnDef.i} {lnDef.n}
+                      </h3>
+                      <span className="codexHeadMeta">
+                        {lnDef.role} · {scaling.badge}
+                      </span>
+                    </div>
+                    <span className="codexAllowedSummary">
+                      {allowedCats
+                        .map((cat) => `${WEAPON_CATEGORY_META[cat].icon} ${WEAPON_CATEGORY_META[cat].shortLabel}`)
+                        .join(' · ')}
+                    </span>
+                  </div>
+
+                  <p className="codexDetailDesc">{LND[safeLn]}</p>
+
+                  <div className="codexCompactMeta">
+                    <div className="codexFormulaRow">
+                      <b>📈 พลังสกิล ({scaling.label})</b>
+                      <span>{scaling.formulaText}</span>
+                    </div>
+                    <div className="codexWeaponInlineList">
+                      {allowedCats.map((cat) => {
+                        const meta = WEAPON_CATEGORY_META[cat];
+                        return (
+                          <div
+                            key={cat}
+                            className="codexWeaponPerkItem"
+                            style={{ '--cat-col': meta.color } as CSSProperties}
+                          >
+                            <b>
+                              {meta.icon} {meta.label}
+                            </b>
+                            <span>{meta.perkBadge}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="codexGrowthStrip">
+                      {growthLabels.map((g) => (
+                        <div key={g.lbl} className={`codexGrowthCell${g.isTop ? ' isTop' : ''}`}>
+                          <span>{g.icon} {g.lbl}</span>
+                          <b>+{g.val}/Lv</b>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="codexSkillsList">
+                    {skills.map((sk) => {
+                      const slotMeta =
+                        sk.slot === 'passive'
+                          ? 'ติดตัว · Lv.5'
+                          : `${sk.slot === 'ult' ? 'อันติ' : `สกิล ${sk.badge}`} · Lv.${sk.unlockLv} · ${Math.round(sk.mul * 100)}% · ${sk.cd}วิ`;
+                      const estDmg =
+                        sk.slot !== 'passive' && assignPreview
+                          ? Math.round(assignPreview.skillPower * sk.mul)
+                          : sk.slot !== 'passive' && assignRow && isSameAsCurrent
+                          ? Math.round(engine.sect.getSkillPowerStat(assignRow.d, assignRow.stats) * sk.mul)
+                          : null;
+
+                      return (
+                        <div
+                          key={sk.slot}
+                          className={`codexSkillRow${sk.slot === 'ult' ? ' isUlt' : ''}${
+                            sk.slot === 'passive' ? ' isPassive' : ''
+                          }`}
+                        >
+                          <div className="codexSkillRowTop">
+                            <span className="codexSkillName">
+                              {sk.icon} {sk.name}
+                            </span>
+                            <span className={`codexSkillMeta${sk.slot === 'ult' ? ' isUlt' : ''}`}>
+                              {slotMeta}
+                            </span>
+                          </div>
+                          <p className="codexSkillDesc">
+                            {sk.desc}
+                            {estDmg != null ? (
+                              <span className="skillEstDmgTag">
+                                {' '}· ~{estDmg.toLocaleString('en')}
+                              </span>
+                            ) : null}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="codexAssignBar">
+                    {lv5Rows.length === 0 ? (
+                      <div className="codexAssignEmpty">
+                        ฝึกศิษย์ถึง <b>Lv.5</b> เพื่อเลือกใช้ {lnDef.n} ได้ทันที
+                      </div>
+                    ) : (
+                      <>
+                        <div className="codexAssignSelectWrap">
+                          <label htmlFor="codex-disciple-pick">ศิษย์:</label>
+                          <select
+                            id="codex-disciple-pick"
+                            className="codexAssignSelect"
+                            value={assignRow?.vsIdx ?? ''}
+                            onChange={(e) => setCodexAssignVsIdx(Number(e.target.value))}
+                          >
+                            {lv5Rows.map((r) => {
+                              const curLnName =
+                                r.d.ln >= 0 ? LN[r.d.ln].n.replace('สาย', '') : 'ใหม่';
+                              return (
+                                <option key={r.vsIdx} value={r.vsIdx}>
+                                  {r.d.name || `ศิษย์ #${r.id}`} (Lv.{r.d.lv} · {curLnName})
+                                </option>
+                              );
+                            })}
+                          </select>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn sm"
+                          disabled={
+                            !assignRow ||
+                            isSameAsCurrent ||
+                            !assignCheck.ok ||
+                            !canAffordAssign
+                          }
+                          onClick={() => {
+                            if (!assignRow) return;
+                            if (engine.changeDiscipleLineage(assignRow.vsIdx, safeLn)) {
+                              setSelectedVsIdx(assignRow.vsIdx);
+                              setTick((t) => t + 1);
+                              onRefresh?.();
+                            }
+                          }}
+                        >
+                          {isSameAsCurrent
+                            ? '✓ ใช้สายนี้อยู่แล้ว'
+                            : assignRow && assignRow.d.ln < 0
+                            ? `⚡ ใช้ ${lnDef.n} ทันที (ฟรี)`
+                            : `⚡ เปลี่ยนเป็น ${lnDef.n} (${assignCost.gems}🪙 ${assignCost.es}🔮)`}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <details className="codexWeaponGuideDetails">
+                  <summary className="codexWeaponGuideSummary">
+                    <span>⚔️ คู่มือ 7 ประเภทอาวุธ</span>
+                    <small>แตะเพื่อดูโบนัสทุกประเภท</small>
+                  </summary>
+                  <div className="codexWeaponGuideGrid">
+                    {WEAPON_CATEGORY_ORDER.map((cat) => {
+                      const meta = WEAPON_CATEGORY_META[cat];
+                      const isAllowed = allowedCats.includes(cat);
+                      return (
+                        <div
+                          key={cat}
+                          className={`codexWeaponGuideTile${isAllowed ? ' isAllowed' : ''}`}
+                          style={{ '--cat-col': meta.color } as CSSProperties}
+                        >
+                          <div className="codexWeaponGuideTop">
+                            <b>
+                              {meta.icon} {meta.label}
+                            </b>
+                            <span>{meta.perkBadge}</span>
+                          </div>
+                          <p>{meta.perkSummary}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </details>
+              </div>
+            );
+          })()
         ) : tab === 'enhance' ? (
           <BlacksmithWorkspace
             engine={engine}

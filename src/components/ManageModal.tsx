@@ -298,33 +298,56 @@ export function SettingsModal({
                 </button>
               </div>
             </div>
-            <div className="setQualityBox">
-              <div className="setQualityHead">
-                <span className="setToggleLabel">✨ คุณภาพภาพ 3D</span>
-                <small className="setQualityHint">
-                  {qualityMode === 'auto'
-                    ? `อัตโนมัติ (${perfTier === 0 ? 'สวยคมชัด' : perfTier === 1 ? 'สมดุล' : 'ลื่นพิเศษ'})`
-                    : QUALITY_PRESETS.find((p) => p.id === qualityMode)?.desc}
-                </small>
-              </div>
-              <div className="setQualityBtns" role="group" aria-label="คุณภาพภาพ 3D">
-                {QUALITY_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    className={qualityMode === preset.id ? 'on' : ''}
-                    title={preset.desc}
-                    aria-pressed={qualityMode === preset.id}
-                    onClick={() => {
-                      engine.setQualityMode(preset.id);
-                      onRefresh();
-                    }}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+            {(() => {
+              const autoResolvedId: Exclude<GraphicsQualityMode, 'auto'> =
+                perfTier === 0 ? 'high' : perfTier === 1 ? 'balanced' : 'low';
+              const autoResolvedPreset =
+                QUALITY_PRESETS.find((p) => p.id === autoResolvedId) ?? QUALITY_PRESETS[2];
+              const activeDesc =
+                qualityMode === 'auto'
+                  ? `กำลังใช้: ${autoResolvedPreset.label} · ${autoResolvedPreset.desc}`
+                  : QUALITY_PRESETS.find((p) => p.id === qualityMode)?.desc;
+
+              return (
+                <div className="setQualityBox">
+                  <div className="setQualityHead">
+                    <span className="setToggleLabel">✨ คุณภาพภาพ 3D</span>
+                    <small className="setQualityHint">{activeDesc}</small>
+                  </div>
+                  <div className="setQualityBtns" role="group" aria-label="คุณภาพภาพ 3D">
+                    {QUALITY_PRESETS.map((preset) => {
+                      const isSelected = qualityMode === preset.id;
+                      const isAutoPicked =
+                        qualityMode === 'auto' && preset.id === autoResolvedId;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          className={`${isSelected ? 'on' : ''}${
+                            isAutoPicked ? ' isAutoPicked' : ''
+                          }`.trim()}
+                          title={preset.desc}
+                          aria-pressed={isSelected}
+                          onClick={() => {
+                            engine.setQualityMode(preset.id);
+                            onRefresh();
+                          }}
+                        >
+                          <span className="setQualityLabel">{preset.label}</span>
+                          {preset.id === 'auto' ? (
+                            <small className="setQualitySub">
+                              {isSelected ? `ใช้: ${autoResolvedPreset.label}` : 'เลือกให้ตามเครื่อง'}
+                            </small>
+                          ) : isAutoPicked ? (
+                            <small className="setQualitySub">ใช้อยู่</small>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
             <div className="setInstallRow">
               <PWAUpdateButton
                 variant="settings"

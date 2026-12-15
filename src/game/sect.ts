@@ -4,6 +4,7 @@ import {
   BN,
   canLineageUseWeaponCategory,
   CH,
+  computeLineageSkillPower,
   computeWorkerSpecialty,
   COST,
   CP,
@@ -12,6 +13,8 @@ import {
   ERA,
   FN,
   getDiscipleExpNeed,
+  getLineageSkillScaling,
+  getWeaponCategoryPerk,
   getWorkerCraftNextThreshold,
   getWorkerCraftRank,
   LINEAGE_ARENA,
@@ -47,6 +50,7 @@ import {
   gearScore,
   getDiscipleAttackSpeed,
   getDiscipleMoveSpeed,
+  getDiscipleWeaponCategory,
   getWeaponAnimGroup,
   getWeaponCombatProfile,
   getWeaponFxColor,
@@ -2503,6 +2507,7 @@ export class SectSystem {
   }
 
   public getLineageSwitchCost(d: DiscipleData): { gems: number; es: number } {
+    if (d.ln < 0) return { gems: 0, es: 0 };
     const t = Math.max(0, Math.min(4, d.t || 0));
     const lv = Math.max(5, d.lv || 5);
     const gems = 220 + t * 220 + Math.floor(Math.max(0, lv - 5) / 10) * 100;
@@ -2518,32 +2523,20 @@ export class SectSystem {
     if (!v || v.wk || !d) {
       return { ok: false, reason: 'ไม่พบข้อมูลศิษย์' };
     }
-    if (d.lv < 5 || d.ln < 0) {
-      return { ok: false, reason: 'ศิษย์ต้องถึง Lv.5 และปลุกสายพลังก่อนจึงจะเปลี่ยนสายได้' };
+    if (d.lv < 5) {
+      return { ok: false, reason: 'ศิษย์ต้องถึง Lv.5 ก่อนจึงจะเลือกสายอาชีพได้' };
     }
     if (newLn != null && (!Number.isInteger(newLn) || newLn < 0 || newLn >= TOTAL_LINEAGE_COUNT || newLn === d.ln)) {
-      return { ok: false, reason: 'กรุณาเลือกสายพลังใหม่ที่ต่างจากสายเดิม' };
-    }
-    if (d.st === 'raid' || v.hold || v.raidWarp || v.retWarp || v.riftExit) {
-      return { ok: false, reason: 'ต้องรอให้ศิษย์กลับจากเกาะอสูรมาที่สำนักก่อน' };
+      return { ok: false, reason: 'กรุณาเลือกสายอาชีพใหม่ที่ต่างจากสายเดิม' };
     }
     if (d.ko) {
-      return { ok: false, reason: 'ศิษย์กำลังบาดเจ็บหนัก ต้องรอพักฟื้นในสำนักก่อน' };
+      return { ok: false, reason: 'ศิษย์กำลังบาดเจ็บหนัก รอพักฟื้นสักครู่ก่อน' };
     }
     if (d.dao) {
       return { ok: false, reason: 'ศิษย์กำลังตรัสรู้เต๋า รอให้เสร็จสิ้นก่อน' };
     }
     if (d.as) {
       return { ok: false, reason: 'ศิษย์กำลังจุติสู่สุสานเซียน' };
-    }
-    if (d.ceremony) {
-      return { ok: false, reason: 'ศิษย์กำลังเข้าคิวหรือทำพิธีเลือกสายพลังอยู่ที่ลานน้ำพุปราณวิญญาณ' };
-    }
-    if (this.isDiscipleOnboarding(d)) {
-      return { ok: false, reason: 'รอให้ศิษย์สร้างเรือนพักเริ่มต้นเสร็จก่อน' };
-    }
-    if (d.houseUp) {
-      return { ok: false, reason: 'รอให้ศิษย์อัปเกรดเรือนพักส่วนตัวเสร็จก่อน' };
     }
     return { ok: true };
   }
@@ -2555,6 +2548,7 @@ export class SectSystem {
     stats: number[];
     cp: number;
     maxHp: number;
+    skillPower: number;
     cost: { gems: number; es: number };
     stashesWeapon: GearItem | null;
   } | null {
@@ -2569,11 +2563,12 @@ export class SectSystem {
       s: baseStats,
       eq,
     };
-    const stats = effStats(temp);
+    const stats = this.getEffectiveStats(temp);
     return {
       stats,
       cp: this.cp(temp),
-      maxHp: this.maxHpOf(temp),
+      maxHp: stats[0],
+      skillPower: this.getSkillPowerStat(temp, stats),
       cost: this.getLineageSwitchCost(d),
       stashesWeapon: stashedWeapon,
     };
@@ -2582,52 +2577,180 @@ export class SectSystem {
   public changeDiscipleLineage(v: VillagerEntity | undefined, newLn: number): boolean {
     const check = this.canChangeDiscipleLineage(v, newLn);
     if (!check.ok || !v || !v.sx) {
-      this.cb.toast(`❌ ${check.reason || 'ไม่สามารถเปลี่ยนสายพลังได้ในตอนนี้'}`);
+      this.cb.toast(`❌ ${check.reason || 'ไม่สามารถเลือกสายอาชีพได้ในตอนนี้'}`);
       return false;
     }
 
     const d = v.sx;
     ensureDiscipleGear(d);
+    const oldLn = d.ln;
+    const isFirstAwaken = oldLn < 0;
     const cost = this.getLineageSwitchCost(d);
     const gems = this.cb.getGems();
     if (gems < cost.gems || this.st.es < cost.es) {
       const lack: string[] = [];
       if (gems < cost.gems) lack.push(`${Math.ceil(cost.gems - gems)}🪙`);
       if (this.st.es < cost.es) lack.push(`${Math.ceil(cost.es - this.st.es)}🔮`);
-      this.cb.toast(`❌ ทรัพยากรไม่พอเปลี่ยนสายพลัง (ขาด ${lack.join(' · ')})`);
+      this.cb.toast(`❌ ทรัพยากรไม่พอเปลี่ยนสายอาชีพ (ขาด ${lack.join(' · ')})`);
       return false;
     }
 
-    this.cb.addGems(-cost.gems);
-    this.st.es = Math.max(0, this.st.es - cost.es);
+    if (cost.gems > 0) this.cb.addGems(-cost.gems);
+    if (cost.es > 0) this.st.es = Math.max(0, this.st.es - cost.es);
 
-    const preview = previewLineageSwitchGear(d, newLn);
-    d.ceremony = {
-      key: `${this.eid(v)}-sw-${newLn}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      mode: 'switch',
-      targetLn: newLn,
-      oldLn: d.ln,
-      remSec: LINEAGE_CEREMONY_DURATION_SEC,
-      totalSec: LINEAGE_CEREMONY_DURATION_SEC,
-      phase: 'walk',
-      walkT: 0,
-      milestone: 0,
-      fxT: 0,
-      stashedWeaponName: preview.stashedWeapon?.name,
-    };
+    // Clear any pending/active 60s ceremony so the chosen class activates immediately
+    if (d.ceremony) {
+      d.ceremony = null;
+    }
+    this.ceremonyQueue = this.ceremonyQueue.filter((q) => q !== v);
+    if (this.ceremonyActiveV === v) {
+      this.ceremonyActiveV = null;
+      v.ceremonyStill = false;
+      v.ceremonyFloatY = 0;
+      v.zp = null;
+      this.world.ceremonyZone = null;
+      this.hideCeremonyFx();
+      if (this.MP.s === 'ceremony' || this.MP.s === 'ceremony_walk') {
+        this.mNext('idle');
+      }
+    }
 
-    const wasIdleCeremony = !this.ceremonyActiveV;
-    this.enqueueLineageCeremony(v);
+    const oldMaxHp = Math.max(1, this.maxHpOf(d));
+    const hpRatio = d.hp > 0 ? Math.max(0.1, Math.min(1, d.hp / oldMaxHp)) : 1;
+
+    d.ln = newLn;
+    d.s = this.computeBalancedLineageStats(d.lv, d.t || 0, newLn);
+
+    let stashedWeaponName: string | undefined;
+    const { stashedWeapon } = adaptGearOnLineageSwitch(d, []);
+    if (stashedWeapon) {
+      const soldCoins = this.getGearSellCoins(stashedWeapon);
+      if (soldCoins > 0) this.cb.addGems(soldCoins);
+      stashedWeaponName = `${stashedWeapon.name} (+${soldCoins}🪙)`;
+    }
+
+    const newMaxHp = Math.max(1, this.maxHpOf(d));
+    d.hp = isFirstAwaken || hpRatio >= 0.99 ? newMaxHp : Math.max(1, Math.min(newMaxHp, Math.round(hpRatio * newMaxHp)));
+
+    // Reset all skill & combo cooldowns so the new class can start fighting/casting immediately
+    v.skCds = [0, 0, 0, 0];
+    v.atkMove = null;
+    if (v.av2) {
+      v.av2.cd = 0;
+      v.av2.comboPause = 0;
+      v.av2.readyT = 0;
+      v.av2.pendingSkill = null;
+      v.av2.ci = 0;
+      v.av2.ch = undefined;
+      v.av2.swt = 0;
+    }
+    if (v.tr) {
+      v.tr.ln = newLn;
+      v.tr.cd = 0;
+      v.tr.comboPause = 0;
+      v.tr.readyT = 0;
+      v.tr.pendingSkill = null;
+      v.tr.ci = 0;
+      v.tr.ch = undefined;
+      v.tr.swt = 0;
+    }
+    if (d.rt) {
+      d.rt.dst = null;
+      if (newLn === 5) {
+        d.rt.ph = 1;
+        d.rt.t = rnd(60, 85);
+        d.rt.workMode = 'work';
+        d.rt.workT = rnd(45, 65);
+      } else {
+        d.rt.workMode = undefined;
+        d.rt.workT = undefined;
+      }
+    }
+    if (newLn !== 5 && d.st === 'home') {
+      this.world.abortDiscipleWork(v);
+    }
+
+    this.orb(v);
+    this.syncDiscipleHouse(v, true);
+
+    // Sync live Eternal Arena member if currently fighting in the tower
+    const vsIdx = this.world.vs.indexOf(v);
+    if (vsIdx >= 0 && this.towerRun.party.length > 0) {
+      const p = this.towerRun.party.find((m) => m.vsIdx === vsIdx);
+      if (p) {
+        const eff = this.getEffectiveStats(d);
+        const atkSpd = getDiscipleAttackSpeed(d);
+        const defProf = this.getDiscipleDefenseProfile(d);
+        const pMaxHp = Math.max(20, eff[0]);
+        p.ln = newLn;
+        p.icon = LN[newLn].i;
+        p.color = '#' + LN[newLn].c.toString(16).padStart(6, '0');
+        p.cp = this.cp(d);
+        p.maxHp = pMaxHp;
+        p.hp = isFirstAwaken ? pMaxHp : Math.max(1, Math.min(pMaxHp, Math.round((p.hp / Math.max(1, p.maxHp)) * pMaxHp)));
+        p.atk = this.getCombatAtkStat(d, eff);
+        p.skillPower = this.getSkillPowerStat(d, eff);
+        p.def = eff[2];
+        p.spd = eff[3];
+        p.qi = eff[4];
+        p.mech = eff[5];
+        p.atkInterval = Math.max(0.45, Math.min(2.2, 1.18 * atkSpd.intervalScale));
+        p.atkTimer = 0;
+        p.chargeCur = 0;
+        p.chargeMax = atkSpd.chargeStacks;
+        p.skCds = [0, 0, 0, 0];
+        p.guardDur = defProf.guardDur;
+        p.guardCdMax = defProf.guardCd;
+      }
+      const pv = this.towerArenaParties.find((x) => x.vsIdx === vsIdx);
+      if (pv) {
+        pv.cd = 0;
+        pv.comboPause = 0;
+        pv.readyT = 0;
+        pv.pendingSkill = null;
+        pv.ci = 0;
+        pv.swt = 0;
+        pv.chg = 0;
+        pv.chargeHold = false;
+        pv.chargeSeq = null;
+        pv.isSkill = false;
+      }
+    }
+
+    const fxCol = LN[newLn].c;
+    if (this.v !== 1 && !this.FAR && this.world.fx.ps.length < 90) {
+      this.world.fx.burst(v.m.position.x, 0.95, v.m.position.z, fxCol, 10, 1.8, 0.065);
+    }
+    this.cb.sfx('awaken', v.m.position.x, v.m.position.z);
+
     const dispName = d.name || `ศิษย์ #${this.eid(v)}`;
     const lnName = LN[newLn].n;
-    this.cb.pop(v.m.position.x, v.m.position.z, wasIdleCeremony ? `☯️ ไปลานน้ำพุปราณเปลี่ยนสาย` : `⏳ เข้าคิวเปลี่ยนสาย`);
-    this.cb.toast(
-      wasIdleCeremony
-        ? `☯️ ${dispName} กำลังเดินไปลานน้ำพุปราณวิญญาณให้อาจารย์ทำพิธีเปลี่ยนเป็น ${LN[newLn].i} ${lnName} (1 นาที · ใช้ ${cost.gems}🪙 + ${cost.es}🔮)`
-        : `⏳ ${dispName} เข้าคิวพิธีเปลี่ยนเป็น ${LN[newLn].i} ${lnName} (ทำงานต่อระหว่างรอคิว · ใช้ ${cost.gems}🪙 + ${cost.es}🔮)`
-    );
-    this.cb.tk(`☯️ ${dispName} เข้าคิวพิธีเปลี่ยนเป็น ${LN[newLn].i} ${lnName} ที่ลานน้ำพุปราณวิญญาณ (1 นาที)`, -1);
-    this.cb.sfx('ui');
+    const scalingBadge = getLineageSkillScaling(newLn).shortBadge;
+    this.cb.pop(v.m.position.x, v.m.position.z, `${LN[newLn].i} ${lnName} พร้อมรบ!`);
+
+    if (isFirstAwaken) {
+      const sl = this.getSectLevelState();
+      sl.counters.awakened = (sl.counters.awakened || 0) + 1;
+      this.cb.toast(`⚡ ${dispName} เลือกสาย ${LN[newLn].i} ${lnName} (${scalingBadge}) — เริ่มใช้งานได้ทันที!`);
+      this.cb.tk(`⚡ ${dispName} เลือกสาย ${LN[newLn].i} ${lnName} และเริ่มใช้งานทันที!`, -1);
+    } else {
+      const vaultNote = stashedWeaponName ? ` · ขายอาวุธเดิม ${stashedWeaponName}` : '';
+      this.cb.toast(`🔄 ${dispName} เปลี่ยนเป็น ${LN[newLn].i} ${lnName} (${scalingBadge}) — พร้อมใช้งานทันที!${vaultNote}`);
+      this.cb.tk(`🔄 ${dispName} เปลี่ยนเป็น ${LN[newLn].i} ${lnName} พร้อมใช้งานทันที!`, -1);
+    }
+
+    if (vsIdx >= 0 && this.cb.getRun()) {
+      this.cb.onLineageAwakened?.({
+        key: `${this.eid(v)}-${newLn}-${Date.now()}`,
+        vsIdx,
+        eid: this.eid(v),
+        disciple: { ...d, s: [...d.s], eq: { ...d.eq } },
+        lineageIdx: newLn,
+        mode: isFirstAwaken ? 'awaken' : 'switch',
+        oldLn,
+        stashedWeaponName,
+      });
+    }
     this.cb.onUiSync();
     return true;
   }
@@ -3410,7 +3533,7 @@ export class SectSystem {
     const houseBonus = Math.min(2.5, 0.04 * this.getPersonalHouseStats().totalLv);
     const stewardBonus = this.world.vs.reduce((sum, v) => {
       if (v.wk || !v.sx || v.sx.ln !== 5 || v.sx.st === 'raid' || v.sx.st === 'tower' || v.sx.ko) return sum;
-      return sum + 0.18 + (v.sx.lv >= 50 ? 0.17 : 0);
+      return sum + 0.2 + (v.sx.lv >= 35 ? 0.1 : 0) + (v.sx.lv >= 50 ? 0.1 : 0);
     }, 0);
     return Math.min(20, houseBonus + stewardBonus);
   };
@@ -3419,9 +3542,16 @@ export class SectSystem {
     const bonusLv = Math.max(0, this.getPersonalHouseStats().totalLv - 4);
     return Math.min(1.12, 1 + 0.008 * bonusLv);
   };
+  public getStewardForgeBonus = () => {
+    const count = this.world.vs.filter(
+      (v) => !v.wk && v.sx && v.sx.ln === 5 && v.sx.st !== 'raid' && v.sx.st !== 'tower' && !v.sx.ko
+    ).length;
+    return Math.min(0.2, count * 0.04);
+  };
   public fgm = () => {
     const L = this.BL(38);
-    return 1 + Math.min(0.15, 0.01 * Math.min(10, L) + 0.005 * Math.max(0, L - 10));
+    const buildingBonus = Math.min(0.15, 0.01 * Math.min(10, L) + 0.005 * Math.max(0, L - 10));
+    return 1 + buildingBonus + this.getStewardForgeBonus();
   };
   public pdisc = () =>
     ip(
@@ -3464,12 +3594,19 @@ export class SectSystem {
       1,
       Math.round(
         s[1] +
-          (d.ln === 4 || d.ln === 8 ? s[5] * 0.45 : 0) +
-          (d.ln === 2 || d.ln === 9 ? s[4] * 0.35 : 0) +
-          (d.ln === 10 ? s[3] * 0.25 + s[4] * 0.2 : 0) +
-          (d.ln === 11 ? s[3] * 0.32 : 0)
+          (d.ln === 4 ? s[5] * 0.6 : d.ln === 5 || d.ln === 8 ? s[5] * 0.55 : 0) +
+          (d.ln === 2 ? s[4] * 0.55 : d.ln === 9 ? s[4] * 0.5 : 0) +
+          (d.ln === 10 ? s[3] * 0.3 + s[4] * 0.2 : 0) +
+          (d.ln === 11 ? s[3] * 0.35 : 0)
       )
     );
+  }
+
+  public getSkillPowerStat(d: DiscipleData, eff?: number[]): number {
+    const s = eff ?? this.getEffectiveStats(d);
+    const basePower = computeLineageSkillPower(d.ln, s);
+    const catPerk = getWeaponCategoryPerk(getDiscipleWeaponCategory(d));
+    return Math.max(1, Math.round(basePower * (1 + catPerk.skillPowerBonusPct)));
   }
 
   public maxHpOf(d: DiscipleData): number {
@@ -3489,17 +3626,18 @@ export class SectSystem {
     const homeStewards = this.world.vs.filter(
       (q) => !q.wk && q.sx && q.sx.ln === 5 && q.sx.st !== 'raid' && q.sx.st !== 'tower' && !q.sx.ko
     );
+    const hasHomeSteward = homeStewards.length > 0;
     const hasStewardS3 = homeStewards.some((q) => q.sx!.lv >= 35);
 
     let bedPct = 0;
-    if (hL || hasStewardS3) {
+    if (hL || hasHomeSteward) {
       const beds = hL ? (hL < 5 ? 3 : hL < 10 ? 5 : hL < 20 ? 8 : hL < 30 ? 12 : 999) : 3;
       const bedList = this.world.vs
         .filter((q) => q.sx && q.sx.st !== 'raid' && q.sx.st !== 'tower' && q.sx.hp < this.maxHpOf(q.sx))
         .sort((a, b) => a.sx!.hp / this.maxHpOf(a.sx!) - b.sx!.hp / this.maxHpOf(b.sx!))
         .slice(0, beds);
       if (bedList.includes(v)) {
-        const rawBedPct = (hL ? 0.005 + 0.005 * Math.min(1, hL / 30) : 0.004) + (hasStewardS3 ? 0.006 : 0);
+        const rawBedPct = (hL ? 0.005 + 0.005 * Math.min(1, hL / 30) : 0.003) + (hasHomeSteward ? 0.0025 : 0) + (hasStewardS3 ? 0.004 : 0);
         bedPct = rawBedPct * this.hsb();
       }
     }
@@ -4481,6 +4619,7 @@ export class SectSystem {
         }
         p.maxHp = newMax;
         p.atk = this.getCombatAtkStat(d, eff);
+        p.skillPower = this.getSkillPowerStat(d, eff);
         p.def = eff[2];
         p.spd = eff[3];
         p.qi = eff[4];
@@ -5908,6 +6047,7 @@ export class SectSystem {
 
   public getDiscipleDefenseProfile(d: DiscipleData): { dodgeChance: number; guardDur: number; guardCd: number; guardChance: number } {
     const spd = effStats(d)[3];
+    const catPerk = getWeaponCategoryPerk(getDiscipleWeaponCategory(d));
     const lnDodge =
       d.ln === 11
         ? 0.09
@@ -5917,13 +6057,13 @@ export class SectSystem {
         ? 0.05
         : d.ln === 4 || d.ln === 8
         ? 0.03
-        : d.ln === 3 || d.ln === 9
+        : d.ln === 3 || d.ln === 5 || d.ln === 9
         ? 0.02
         : 0;
-    const dodgeChance = Math.max(0.08, Math.min(0.35, 0.08 + Math.min(0.18, spd * 0.0022) + lnDodge));
-    const guardDur = 1.0;
-    const guardCd = 10;
-    const guardChance = 0.8;
+    const dodgeChance = Math.max(0.08, Math.min(0.4, 0.08 + Math.min(0.18, spd * 0.0022) + lnDodge + catPerk.dodgeBonus));
+    const guardDur = Number((1.0 + catPerk.guardDurAdd).toFixed(2));
+    const guardCd = Math.max(5.5, 10 + catPerk.guardCdDelta);
+    const guardChance = Math.min(0.95, 0.8 + catPerk.guardChanceAdd);
     return { dodgeChance, guardDur, guardCd, guardChance };
   }
 
@@ -10796,9 +10936,19 @@ export class SectSystem {
       return;
     }
 
-    if (d.ln === 1) x *= 0.88; // Passive: กายาเหล็กไหล -12% damage taken
-    else if (d.ln === 6) x *= 0.92; // Passive: ดาบยักษ์หุ้มเกราะ -8% damage taken
-    else if (d.ln === 7) x *= 0.94; // Passive: ทวนมังกร -6% damage taken
+    const catPerk = getWeaponCategoryPerk(getDiscipleWeaponCategory(d));
+    x *= catPerk.dmgTakenMul;
+    if (d.ln === 1) x *= 0.85; // Passive: กายาเหล็กไหล -15% damage taken
+    else if (d.ln === 5) x *= 0.9; // Passive: ศาสตร์ช่างกลเซียน -10% damage taken
+    else if (d.ln === 6) x *= 0.92; // Passive: ปราณดาบสะบั้นขุนเขา -8% damage taken
+    else if (d.ln === 7) x *= 0.94; // Passive: ทวนสายฟ้านภากาศ -6% damage taken
+    else if (d.ln === 9) x *= 0.9; // Passive: ยันต์ปราณคุ้มมณฑล -10% damage taken
+    else if (d.ln === 10) x *= 0.92; // Passive: กายาปราณหมัดคลั่ง -8% damage taken
+    // ออร่าเกราะทีมจากสายช่างบนเกาะเดียวกัน: ลดดาเมจทั้งทีม -5%/คน (สูงสุด -15%)
+    const stewardRaiders = this.world.vs.filter(
+      (q) => !q.wk && q.sx && q.sx.ln === 5 && q.sx.st === 'raid' && q.sx.isl === d.isl && !q.sx.ko
+    ).length;
+    if (stewardRaiders > 0) x *= 1 - Math.min(0.15, stewardRaiders * 0.05);
     if ((v.shieldT || 0) > 0) x *= 0.55; // Active shield from ทักษะ 2 / อันติ สายกายา
     if (d.bf && d.bf.k === 1) x *= 0.78;
     d.hp = Math.max(1, d.hp - x);
@@ -10870,9 +11020,10 @@ export class SectSystem {
       }
     }
 
-    if (hL || hasStewardS3) {
+    const hasHomeSteward = homeStewards.length > 0;
+    if (hL || hasHomeSteward) {
       const beds = hL ? (hL < 5 ? 3 : hL < 10 ? 5 : hL < 20 ? 8 : hL < 30 ? 12 : 999) : 3;
-      const healPct = (hL ? 0.005 + 0.005 * Math.min(1, hL / 30) : 0.004) + (hasStewardS3 ? 0.006 : 0);
+      const healPct = (hL ? 0.005 + 0.005 * Math.min(1, hL / 30) : 0.003) + (hasHomeSteward ? 0.0025 : 0) + (hasStewardS3 ? 0.004 : 0);
       this.world.vs
         .filter((v) => v.sx && v.sx.st !== 'raid' && v.sx.st !== 'tower' && v.sx.hp < this.maxHpOf(v.sx))
         .sort((a, b) => a.sx!.hp / this.maxHpOf(a.sx!) - b.sx!.hp / this.maxHpOf(b.sx!))
@@ -12917,7 +13068,7 @@ export class SectSystem {
       const sk = kit.actives[idx];
       if (d.lv >= sk.unlockLv && cds[idx] <= 0) {
         if (triggerCooldown) {
-          cds[idx] = sk.cd * Math.max(0.85, Math.min(1.25, spdScale));
+          cds[idx] = sk.cd * Math.max(0.68, Math.min(1.25, spdScale));
         }
         return sk;
       }
@@ -12993,21 +13144,25 @@ export class SectSystem {
     const mult = this.getExpMult();
     const gv = this.IS[i].gv;
     const sup = raiders.reduce((n, r) => n + (r.sx?.ln === 3 ? 1 : r.sx?.ln === 9 ? 0.5 : 0), 0);
-    const art = raiders.filter((r) => r.sx?.ln === 4 || r.sx?.ln === 8).length;
-    const buf = 1 + Math.min(0.55, 0.1 * sup);
+    const art = raiders.filter((r) => r.sx?.ln === 4 || r.sx?.ln === 5 || r.sx?.ln === 8).length;
+    const buf = 1 + Math.min(0.4, 0.08 * sup);
     const teamAtkBuff = raiders.some((r) => (r.teamAtkBuffT || 0) > 0) ? 1.28 : 1;
 
     const wProf = getWeaponCombatProfile(d);
+    const catPerk = getWeaponCategoryPerk(getDiscipleWeaponCategory(d));
     const s = this.getEffectiveStats(d);
     const critChance =
       (d.ln === 0
-        ? 0.2 + Math.min(0.4, s[3] * 0.004)
+        ? 0.16 + Math.min(0.26, s[3] * 0.0028)
         : d.ln === 11
-        ? 0.22 + Math.min(0.42, s[3] * 0.0042)
+        ? 0.2 + Math.min(0.28, s[3] * 0.003)
+        : d.ln === 7
+        ? 0.15
         : d.ln === 10
-        ? 0.12 + Math.min(0.22, s[3] * 0.0025)
-        : 0) +
+        ? 0.12 + Math.min(0.2, s[3] * 0.0022)
+        : 0.04) +
       (!activeSkill ? wProf.critBonus : 0) +
+      catPerk.critBonus +
       (d.bf && d.bf.k === 0 ? 0.2 : 0) +
       0.04 * Math.max(0, d.t || 0) +
       (activeSkill?.critBonus || 0) +
@@ -13017,30 +13172,33 @@ export class SectSystem {
       !!activeSkill?.guaranteeCrit ||
       !!chargedSpecial?.guaranteeCrit ||
       Math.random() < critChance;
+    const critMul = (d.ln === 0 || d.ln === 11 ? 2.15 : d.ln === 10 ? 2.05 : 1.85) + catPerk.critDmgAdd;
     const moveMul = activeSkill
       ? activeSkill.mul
       : chargedSpecial
-      ? chargedSpecial.mul * wProf.dmgMul * (chargeStepDmgRatio ?? 1)
-      : (MV[moveId]?.k || 1) * (isFinisher ? 1.25 : 1) * wProf.dmgMul;
-    const combatAtk = this.getCombatAtkStat(d, s);
+      ? chargedSpecial.mul * wProf.dmgMul * catPerk.basicDmgMul * (chargeStepDmgRatio ?? 1)
+      : (MV[moveId]?.k || 1) * (isFinisher ? 1.25 : 1) * wProf.dmgMul * catPerk.basicDmgMul;
+    const combatAtk = activeSkill ? this.getSkillPowerStat(d, s) : this.getCombatAtkStat(d, s);
     const baseVal =
       combatAtk *
       buf *
       teamAtkBuff *
       this.bfm(d) *
       moveMul *
-      (isCrit ? (d.ln === 0 || d.ln === 11 ? 2.25 : d.ln === 10 ? 2.05 : 1.85) : 1);
+      (isCrit ? critMul : 1);
 
-    // Weapon-based basic attack micro-heal (e.g., Gourd / Wand of Life / Crimson Katana lifesteal)
+    // Weapon-based & สายช่าง basic attack repair/heal
     if (!activeSkill && !chargedSpecial) {
-      if (wProf.selfHealPct) {
+      const selfHealBase = (wProf.selfHealPct || 0) + (d.ln === 5 ? 0.025 : 0);
+      if (selfHealBase > 0) {
         const mhp = this.maxHpOf(d);
-        const gain = mhp * wProf.selfHealPct;
+        const gain = mhp * selfHealBase * catPerk.healMul;
         const actualGain = Math.min(Math.max(0, mhp - d.hp), gain);
         d.hp = Math.min(mhp, d.hp + gain);
         if (actualGain > 0) this.addCombatHeal(d, actualGain);
       }
-      if (wProf.teamHealPct && raiders.length) {
+      const teamHealBase = (wProf.teamHealPct || 0) + catPerk.teamHealOnHitPct + (d.ln === 5 ? 0.02 : 0);
+      if (teamHealBase > 0 && raiders.length) {
         let lowest: VillagerEntity | null = null;
         let lowestRatio = 1.01;
         for (const r of raiders) {
@@ -13055,7 +13213,7 @@ export class SectSystem {
         }
         if (lowest?.sx && lowestRatio < 0.995) {
           const lmhp = this.maxHpOf(lowest.sx);
-          const gain = lmhp * wProf.teamHealPct;
+          const gain = lmhp * teamHealBase * catPerk.healMul;
           const actualGain = Math.min(Math.max(0, lmhp - lowest.sx.hp), gain);
           lowest.sx.hp = Math.min(lmhp, lowest.sx.hp + gain);
           if (actualGain > 0) this.addCombatHeal(d, actualGain);
@@ -13068,7 +13226,7 @@ export class SectSystem {
     if (utilSrc) {
       if (utilSrc.selfHealPct) {
         const mhp = this.maxHpOf(d);
-        const heal = mhp * utilSrc.selfHealPct;
+        const heal = mhp * utilSrc.selfHealPct * catPerk.healMul;
         const actualHeal = Math.min(Math.max(0, mhp - d.hp), heal);
         d.hp = Math.min(mhp, d.hp + heal);
         if (actualHeal > 0) this.addCombatHeal(d, actualHeal);
@@ -13080,13 +13238,13 @@ export class SectSystem {
           const rd = r.sx;
           if (!rd || rd.ko) continue;
           const mhp = this.maxHpOf(rd);
-          const gain = mhp * utilSrc.teamHealPct;
+          const gain = mhp * utilSrc.teamHealPct * catPerk.healMul;
           const actualGain = Math.min(Math.max(0, mhp - rd.hp), gain);
           rd.hp = Math.min(mhp, rd.hp + gain);
           totalHealed += actualGain;
         }
         if (totalHealed > 0) this.addCombatHeal(d, totalHealed);
-        if (totalHealed >= 1) this.cb.pop(v.m.position.x, v.m.position.z, `💚 ฮีลทีม +${Math.round(utilSrc.teamHealPct * 100)}%`);
+        if (totalHealed >= 1) this.cb.pop(v.m.position.x, v.m.position.z, `💚 ฮีลทีม +${Math.round(utilSrc.teamHealPct * catPerk.healMul * 100)}%`);
       }
       if (utilSrc.shieldSec) {
         v.shieldT = Math.max(v.shieldT || 0, utilSrc.shieldSec);
@@ -13151,7 +13309,7 @@ export class SectSystem {
       const hx = (0.75 + i * 1.1) * (1 + 0.08 * Math.max(0, d.t || 0)) * mult * 0.1 * (d.bf ? (d.bf.k === 2 ? 1.25 : 1) * (d.bf.cam ? 1.15 : 1) : 1);
       this.grantDiscipleExp(v, hx);
       this.cb.addGems(gv * 0.0025 * this.gmul());
-      let rem = baseVal * (d.ln === 0 ? 2.5 : d.ln === 11 ? 2.25 : d.ln === 10 ? 1.85 : d.ln === 6 ? 1.65 : 1);
+      let rem = baseVal;
       const hitList: { k: number; amt: number }[] = [];
       const prefK = preferredTarget && preferredTarget.userData?.k != null ? (preferredTarget.userData.k as number) : -1;
       const ordered = [...mn].sort((a, b) => {
@@ -13161,8 +13319,12 @@ export class SectSystem {
         return a.mh - b.mh;
       });
       const aoeCap = chargedSpecial
-        ? Math.max(1, chargedSpecial.aoeTargets)
-        : Math.max(activeSkill?.maxTargets || 1, activeSkill ? 1 : wProf.aoeTargets);
+        ? Math.max(catPerk.aoeMinTargets, chargedSpecial.aoeTargets + catPerk.aoeExtraTargets)
+        : activeSkill
+        ? (activeSkill.maxTargets || 1) > 1
+          ? (activeSkill.maxTargets || 1) + catPerk.aoeExtraTargets
+          : 1
+        : Math.max(catPerk.aoeMinTargets, d.ln === 2 || d.ln === 7 ? 3 : 1, wProf.aoeTargets + catPerk.aoeExtraTargets);
       const aoeRatio = chargedSpecial ? chargedSpecial.aoeRatio : activeSkill ? 0.85 : wProf.aoeRatio;
 
       if (aoeCap > 1) {
@@ -13173,29 +13335,33 @@ export class SectSystem {
           if (n >= aoeCap) break;
           if (m.hp <= 0) continue;
           n++;
-          const dealt = Math.min(m.hp, x);
+          const execMul = d.ln === 11 && m.hp < m.mh * 0.45 ? 1.25 : 1;
+          const strikeDmg = x * execMul;
+          const dealt = Math.min(m.hp, strikeDmg);
           hitList.push({ k: m.k, amt: dealt });
           m.lastCombatT = this.frTime;
-          if (x >= m.hp) {
+          if (strikeDmg >= m.hp) {
             m.hp = 0;
             m.rs = RSM[Math.min(i, 3)];
             onMinionKill(m.k);
-          } else m.hp -= x;
+          } else m.hp -= strikeDmg;
         }
       }
       for (const m of ordered) {
         if (rem <= 0) break;
         if (m.hp <= 0) continue;
-        const dealt = Math.min(m.hp, rem);
+        const execMul = d.ln === 11 && m.hp < m.mh * 0.45 ? 1.25 : 1;
+        const strikeDmg = rem * execMul;
+        const dealt = Math.min(m.hp, strikeDmg);
         hitList.push({ k: m.k, amt: dealt });
         m.lastCombatT = this.frTime;
-        if (rem >= m.hp) {
-          rem -= m.hp;
+        if (strikeDmg >= m.hp) {
+          rem = Math.max(0, rem - m.hp / execMul);
           m.hp = 0;
           m.rs = RSM[Math.min(i, 3)];
           onMinionKill(m.k);
         } else {
-          m.hp -= rem;
+          m.hp -= strikeDmg;
           rem = 0;
         }
       }
@@ -13223,6 +13389,13 @@ export class SectSystem {
       }
       if (minionDmgSum > 0) {
         this.addCombatDmg(d, minionDmgSum);
+        if (d.ln === 10 && !d.ko) {
+          const lsMhp = this.maxHpOf(d);
+          const lsGain = minionDmgSum * 0.06;
+          const actualLs = Math.min(Math.max(0, lsMhp - d.hp), lsGain);
+          d.hp = Math.min(lsMhp, d.hp + lsGain);
+          if (actualLs > 0) this.addCombatHeal(d, actualLs);
+        }
         const fst = this.mnm.find((x) => x.userData.i === i && x.userData.k === hitList[0]?.k);
         const hx0 = fst ? fst.position.x : this.IS[i].p[0];
         const hz0 = fst ? fst.position.z : this.IS[i].p[2];
@@ -13233,18 +13406,31 @@ export class SectSystem {
       }
     } else if (bs.length) {
       const sortedBs = [...bs].sort((a, b) => a.hp - b.hp);
-      const weaponBossMul = chargedSpecial?.bossMul || (!activeSkill ? wProf.bossMul : undefined) || 1;
+      const bossTarget = sortedBs[0];
+      const weaponBossMul = (chargedSpecial?.bossMul || (!activeSkill ? wProf.bossMul : undefined) || 1) * catPerk.bossMul;
+      const passiveBossMul = d.ln === 6 ? 1.2 : 1;
+      const bossMaxHp = Math.max(1, this.IS[i].hp * (this.st.m[i] || 1));
+      const execMul = d.ln === 11 && bossTarget.hp < bossMaxHp * 0.45 ? 1.25 : 1;
       const dm =
         baseVal *
         (activeSkill?.bossMul || 1) *
         weaponBossMul *
+        passiveBossMul *
+        execMul *
         (d.t >= 4 ? 1.2 : 1) *
         (1 + 0.05 * raiders.length) *
         (1 + Math.min(0.4, 0.1 * art));
-      const dealtBoss = Math.min(Math.max(0, sortedBs[0].hp), dm);
-      sortedBs[0].hp -= dm;
-      sortedBs[0].lastCombatT = this.frTime;
+      const dealtBoss = Math.min(Math.max(0, bossTarget.hp), dm);
+      bossTarget.hp -= dm;
+      bossTarget.lastCombatT = this.frTime;
       this.addCombatDmg(d, dealtBoss);
+      if (d.ln === 10 && dealtBoss > 0 && !d.ko) {
+        const lsMhp = this.maxHpOf(d);
+        const lsGain = dealtBoss * 0.06;
+        const actualLs = Math.min(Math.max(0, lsMhp - d.hp), lsGain);
+        d.hp = Math.min(lsMhp, d.hp + lsGain);
+        if (actualLs > 0) this.addCombatHeal(d, actualLs);
+      }
       const bossMesh = this.bms.find((b) => b.userData.i === i);
       if (bossMesh) bossMesh.userData.hurtT = 0.2;
       const bx0 = bossMesh ? bossMesh.position.x : this.IS[i].p[0];
@@ -19302,6 +19488,7 @@ export class SectSystem {
       maxHp,
       hp,
       atk: this.getCombatAtkStat(d, eff),
+      skillPower: this.getSkillPowerStat(d, eff),
       def: eff[2],
       spd: eff[3],
       qi: eff[4],
@@ -20319,7 +20506,7 @@ export class SectSystem {
                 const sk = kit.actives[idx];
                 if (p.lv >= sk.unlockLv && p.skCds[idx] <= 0) {
                   activeSkill = sk;
-                  p.skCds[idx] = sk.cd * Math.max(0.85, Math.min(1.25, atkSpd.skillCdScale));
+                  p.skCds[idx] = sk.cd * Math.max(0.68, Math.min(1.25, atkSpd.skillCdScale));
                   break;
                 }
               }
@@ -20378,6 +20565,7 @@ export class SectSystem {
         );
         if (pp >= hitAt && !pv.drawn) {
           pv.drawn = 1;
+          const catPerk = getWeaponCategoryPerk(getDiscipleWeaponCategory(d));
           const activeSkill = pv.pendingSkill || null;
           const isChargeFinisher = !!(pv.pendingCharge && (!pv.chargeSeq || (pv.chargeStepIdx ?? 0) >= pv.chargeSeq.length - 1));
           const chargedSpec = pv.pendingCharge ? { ...wProf.specialAttack, choreo: pvActiveChoreo } : null;
@@ -20391,17 +20579,27 @@ export class SectSystem {
           }
           p.chargeCur = pv.chg;
 
+          if (!activeSkill && !chargedSpec) {
+            const towerSelfHeal = (wProf.selfHealPct || 0) + (wProf.teamHealPct || 0) + catPerk.teamHealOnHitPct + (p.ln === 5 ? 0.035 : 0);
+            if (towerSelfHeal > 0) {
+              const actual = Math.min(Math.max(0, p.maxHp - p.hp), p.maxHp * towerSelfHeal * catPerk.healMul);
+              p.hp += actual;
+              p.healDone += actual;
+              if (actual > 0) this.addCombatHeal(d, actual);
+            }
+          }
+
           const utilSrc = activeSkill || (isChargeFinisher ? chargedSpec : null);
           if (utilSrc) {
             if (utilSrc.selfHealPct) {
-              const heal = p.maxHp * utilSrc.selfHealPct;
+              const heal = p.maxHp * utilSrc.selfHealPct * catPerk.healMul;
               const actual = Math.min(Math.max(0, p.maxHp - p.hp), heal);
               p.hp += actual;
               p.healDone += actual;
               if (actual > 0) this.addCombatHeal(d, actual);
             }
             if (utilSrc.teamHealPct) {
-              const gain = p.maxHp * utilSrc.teamHealPct;
+              const gain = p.maxHp * utilSrc.teamHealPct * catPerk.healMul;
               const actual = Math.min(Math.max(0, p.maxHp - p.hp), gain);
               p.hp += actual;
               p.healDone += actual;
@@ -20416,27 +20614,31 @@ export class SectSystem {
 
           const critChance =
             (p.ln === 0
-              ? 0.2 + Math.min(0.35, p.spd * 0.004)
+              ? 0.16 + Math.min(0.26, p.spd * 0.0028)
               : p.ln === 11
-              ? 0.22 + Math.min(0.38, p.spd * 0.0042)
+              ? 0.2 + Math.min(0.28, p.spd * 0.003)
+              : p.ln === 7
+              ? 0.15
               : p.ln === 10
-              ? 0.12 + Math.min(0.22, p.spd * 0.0025)
+              ? 0.12 + Math.min(0.2, p.spd * 0.0022)
               : 0.06) +
             (!activeSkill ? wProf.critBonus : 0) +
+            catPerk.critBonus +
             0.04 * p.tier +
             (activeSkill?.critBonus || 0) +
             (chargedSpec?.critBonus || 0);
           const isCrit =
             Boolean(activeSkill?.guaranteeCrit || chargedSpec?.guaranteeCrit) || Math.random() < critChance;
-          const critMul = p.ln === 0 || p.ln === 11 ? 2.25 : p.ln === 10 ? 2.05 : 1.85;
+          const critMul = (p.ln === 0 || p.ln === 11 ? 2.15 : p.ln === 10 ? 2.05 : 1.85) + catPerk.critDmgAdd;
           const moveMul = activeSkill
             ? activeSkill.mul
             : chargedSpec
-            ? chargedSpec.mul * wProf.dmgMul * (pvChargeStep?.dmgRatio ?? 1)
-            : wProf.dmgMul * (MV[pv.combo]?.k || 1);
+            ? chargedSpec.mul * wProf.dmgMul * catPerk.basicDmgMul * (pvChargeStep?.dmgRatio ?? 1)
+            : wProf.dmgMul * catPerk.basicDmgMul * (MV[pv.combo]?.k || 1);
 
           const selfAtkBuff = p.teamAtkBuffT > 0 ? 1.25 : 1;
-          const rawBase = p.atk * selfAtkBuff * moveMul * (isCrit ? critMul : 1);
+          const strikeStat = activeSkill ? (p.skillPower ?? this.getSkillPowerStat(d)) : p.atk;
+          const rawBase = strikeStat * selfAtkBuff * moveMul * (isCrit ? critMul : 1);
 
           // Strict 1-on-1 duel: strike only paired opponent
           const aoeRatio = 1;
@@ -20459,10 +20661,14 @@ export class SectSystem {
           for (let ti = 0; ti < targets.length; ti++) {
             const tgt = targets[ti];
             const wasAlive = tgt.hp > 0;
-            const bossBonus = tgt.isBoss || tgt.isElite ? activeSkill?.bossMul || chargedSpec?.bossMul || 1 : 1;
-            const defMit = 450 / (450 + tgt.def * 0.6);
+            const bossBonus =
+              (tgt.isBoss || tgt.isElite ? activeSkill?.bossMul || chargedSpec?.bossMul || 1 : 1) *
+              (tgt.isBoss || tgt.isElite ? catPerk.bossMul * (p.ln === 6 ? 1.2 : 1) : 1);
+            const execMul = p.ln === 11 && tgt.hp < tgt.maxHp * 0.45 ? 1.25 : 1;
+            const effEnemyDef = tgt.def * (1 - catPerk.armorPenPct);
+            const defMit = 450 / (450 + effEnemyDef * 0.6);
             const guardMul = (tgt.shieldT || 0) > 0 ? 0.7 : 1;
-            const dmg = Math.max(1, rawBase * (ti === 0 ? 1 : aoeRatio) * bossBonus * defMit * guardMul);
+            const dmg = Math.max(1, rawBase * (ti === 0 ? 1 : aoeRatio) * bossBonus * execMul * defMit * guardMul);
             const actual = Math.min(tgt.hp, dmg);
             tgt.hp = Math.max(0, tgt.hp - actual);
             tgt.lastCombatT = this.frTime;
@@ -20515,11 +20721,28 @@ export class SectSystem {
           }
           p.dmgDealt += totalDealt;
           this.addCombatDmg(d, totalDealt);
+          if (p.ln === 10 && totalDealt > 0 && !p.ko) {
+            const lsGain = totalDealt * 0.06;
+            const actualLs = Math.min(Math.max(0, p.maxHp - p.hp), lsGain);
+            p.hp = Math.min(p.maxHp, p.hp + lsGain);
+            p.healDone += actualLs;
+            if (actualLs > 0) this.addCombatHeal(d, actualLs);
+          }
 
           // Sparring EXP per combat hit helps lower-level disciples catch up steadily
           const hitExp = Math.max(1, Math.round((1 + primaryEnemy.lv * 0.6) * (p.lv < 5 ? 1.6 : p.lv < 10 ? 1.15 : 0.65)));
           this.grantDiscipleExp(v, hitExp);
-          p.lv = d.lv;
+          if (p.lv !== d.lv) {
+            const eff = this.getEffectiveStats(d);
+            p.lv = d.lv;
+            p.maxHp = Math.max(20, eff[0]);
+            p.atk = this.getCombatAtkStat(d, eff);
+            p.skillPower = this.getSkillPowerStat(d, eff);
+            p.def = eff[2];
+            p.spd = eff[3];
+            p.qi = eff[4];
+            p.mech = eff[5];
+          }
           p.cp = this.cp(d);
 
           if (activeSkill) {
@@ -20925,11 +21148,14 @@ export class SectSystem {
         if (chosen.ko || chosen.hp <= 0) continue;
         if (defenseOutcome.get(chosen.vsIdx) !== 'hit') continue;
         const defMit = 450 / (450 + chosen.def * 0.5);
-        const tankMul = chosen.ln === 1 ? 0.82 : 1;
+        const tankMul =
+          chosen.ln === 1 ? 0.85 : chosen.ln === 5 || chosen.ln === 9 ? 0.9 : chosen.ln === 6 || chosen.ln === 10 ? 0.92 : chosen.ln === 7 ? 0.94 : 1;
+        const vDefCat = this.world.vs[chosen.vsIdx]?.sx;
+        const weaponMitMul = vDefCat ? getWeaponCategoryPerk(getDiscipleWeaponCategory(vDefCat)).dmgTakenMul : 1;
         const shieldMul = chosen.shieldT > 0 ? 0.55 : 1;
         const aoeFalloff = ti === 0 ? 1 : spec.aoeRatio;
         const hitDecay = hitIdx === 0 ? 1 : 0.78;
-        const rawDmg = e.atk * spec.dmgMul * lvSkillScale * aoeFalloff * hitDecay * defMit * tankMul * shieldMul;
+        const rawDmg = e.atk * spec.dmgMul * lvSkillScale * aoeFalloff * hitDecay * defMit * tankMul * weaponMitMul * shieldMul;
 
         // Safeguard: Per-hit damage cap keeps 1-on-1 duels dramatic while tough higher-tier challengers still pose real danger
         const baseCap = chosen.lv < e.lv ? 0.22 : e.isBoss ? 0.28 : 0.22;
