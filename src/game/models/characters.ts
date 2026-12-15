@@ -2906,197 +2906,287 @@ export function buildVillagerMesh(
 export function buildBossMesh(zoneIdx: number, _zoneColor: number): THREE.Group {
   const b = new THREE.Group();
   const z = Math.min(3, zoneIdx);
-  b.scale.setScalar(0.68 + z * 0.1);
+  // Base visual scale; sect.ts animates scale from baseScale anchored at feet y = 0
+  b.scale.setScalar(0.76 + z * 0.08);
   const bodyOpts = { ...CLOTH_OPTS, unique: true };
 
   if (z === 0) {
-    // Cloud Spirit Ape King (พญาวานรเมฆา) — children[0] MUST remain main body mesh
-    mkMesh(gDodeca(0.98, 0), 0xeef3f8, 0, 0.12, 0, b, 0x182838, bodyOpts);
-    mkMesh(gBox(1.52, 0.26, 0.98), 0x3a6494, 0, 0.14, 0.05, b, 0, CLOTH_OPTS);
-    mkMesh(gBox(0.32, 0.26, 0.1), 0xffd23a, 0, 0.14, 0.54, b, 0x886600, METAL_GOLD);
-    mkMesh(gOcta(0.16, 0), 0x40e8ff, 0, 0.14, 0.62, b, 0x10a0cc, { tex: 'none' });
-    mkMesh(gBox(1.36, 0.18, 0.88), 0x9e1c2c, 0, -0.14, 0, b, 0x3a0810, CLOTH_OPTS);
+    // Cloud-Thunder Ape Sovereign (พญาวานรเมฆาอสุนี) — children[0] MUST remain main body mesh
+    mkMesh(gDodeca(0.92, 0), 0xeef4fa, 0, 1.14, 0, b, 0x1a2c40, bodyOpts);
+    mkMesh(gBox(1.44, 0.34, 0.94), 0x356296, 0, 1.18, 0.06, b, 0x102238, CLOTH_OPTS);
+    mkMesh(gBox(0.36, 0.3, 0.12), 0xffd23a, 0, 1.18, 0.54, b, 0x886600, METAL_GOLD);
+    mkMesh(gOcta(0.17, 0), 0x48ecff, 0, 1.18, 0.63, b, 0x14b0d8, { tex: 'none' });
+    // Crimson war sash & golden waist buckle
+    mkMesh(gBox(1.28, 0.2, 0.86), 0x9e1c2c, 0, 0.84, 0, b, 0x3a0810, CLOTH_OPTS);
+    mkMesh(gBox(0.28, 0.22, 0.92), 0xffd23a, 0, 0.84, 0.04, b, 0x775500, METAL_GOLD);
+
+    // Swirling fluffy cloud-mane collar around chest/back
+    for (let cIdx = 0; cIdx < 6; cIdx++) {
+      const ca = (cIdx / 6) * Math.PI * 2;
+      mkMesh(
+        gDodeca(0.26, 0),
+        0xf7fbff,
+        Math.cos(ca) * 0.68,
+        1.56,
+        Math.sin(ca) * 0.48 - 0.04,
+        b,
+        0x223850,
+        CLOTH_OPTS
+      );
+    }
+
+    // Articulated fluffy cloud tail with golden tip ring
+    const tail = grp(b, 0, 0.78, -0.44);
+    for (let k = 0; k < 4; k++) {
+      const seg = mkMesh(
+        gDodeca(0.18 - k * 0.02, 0),
+        k === 3 ? 0xffd23a : 0xf4f9ff,
+        0,
+        0.08 + k * 0.14,
+        -0.16 - k * 0.22,
+        tail,
+        k === 3 ? 0x996600 : 0x203548,
+        k === 3 ? METAL_GOLD : CLOTH_OPTS
+      );
+      seg.rotation.x = -0.35;
+    }
 
     const legs: THREE.Group[] = [];
     for (const d of [-1, 1]) {
-      const leg = grp(b, d * 0.44, -0.24, 0.02);
-      mkMesh(gCyl(0.24, 0.2, 0.72, 5), 0xd4dfec, 0, -0.34, 0, leg, 0, CLOTH_OPTS);
-      mkMesh(gBox(0.38, 0.18, 0.54), 0xffd23a, 0, -0.72, 0.1, leg, 0x775500, METAL_GOLD);
+      const leg = grp(b, d * 0.42, 0.68, 0.02);
+      mkMesh(gCyl(0.24, 0.2, 0.56, 5), 0xd4dfec, 0, -0.28, 0, leg, 0, CLOTH_OPTS);
+      mkMesh(gBox(0.36, 0.14, 0.42), 0x356296, 0, -0.5, 0.04, leg, 0, CLOTH_OPTS);
+      mkMesh(gBox(0.38, 0.16, 0.54), 0xffd23a, 0, -0.6, 0.08, leg, 0x775500, METAL_GOLD);
       legs.push(leg);
     }
 
-    const head = grp(b, 0, 0.54, 0.08);
-    mkMesh(gDodeca(0.72, 0), 0xd4dfec, 0, 0.26, 0.1, head, 0, CLOTH_OPTS);
-    mkMesh(gBox(0.56, 0.26, 0.42), 0xf6d8b8, 0, 0.1, 0.48, head, 0, SKIN_OPTS);
+    const head = grp(b, 0, 1.56, 0.08);
+    mkMesh(gDodeca(0.7, 0), 0xdbe6f2, 0, 0.28, 0.08, head, 0x162436, CLOTH_OPTS);
+    mkMesh(gBox(0.58, 0.28, 0.44), 0xf6d8b8, 0, 0.12, 0.46, head, 0, SKIN_OPTS);
     for (const d of [-1, 1]) {
-      mkMesh(gCone(0.055, 0.14, 4), 0xffffff, d * 0.14, 0.18, 0.64, head, 0, { tex: 'none' });
-      mkMesh(gCone(0.22, 0.82, 4), 0xffd23a, d * 0.48, 0.94, 0, head, 0x775500, METAL_GOLD).rotation.z = -d * 0.34;
-      mkMesh(gOcta(0.14, 0), 0x40e8ff, d * 0.32, 0.32, 0.76, head, 0x10a0cc, { tex: 'none' });
+      // Cute fluffy monkey ears with warm inner ear
+      mkMesh(gDodeca(0.22, 0), 0xdbe6f2, d * 0.66, 0.34, 0.04, head, 0, CLOTH_OPTS);
+      mkMesh(gDodeca(0.13, 0), 0xf4b6a2, d * 0.66, 0.34, 0.12, head, 0, SKIN_OPTS);
+      // Fierce angled golden brow ridge + glowing cyan-gold eyes + twin tusks
+      const brow = mkMesh(gBox(0.22, 0.065, 0.12), 0xffd23a, d * 0.24, 0.44, 0.62, head, 0x775500, METAL_GOLD);
+      brow.rotation.z = -d * 0.28;
+      mkMesh(gOcta(0.125, 0), 0x48ecff, d * 0.25, 0.33, 0.64, head, 0x10a8d8, { tex: 'none' });
+      mkMesh(gOcta(0.055, 0), 0xffffff, d * 0.23, 0.35, 0.72, head, 0xffffff, { tex: 'none' });
+      mkMesh(gCone(0.055, 0.16, 4), 0xfff8ea, d * 0.16, 0.19, 0.66, head, 0, { tex: 'none' });
+      // Celestial curved golden horns
+      mkMesh(gCone(0.2, 0.78, 4), 0xffd23a, d * 0.44, 0.92, -0.02, head, 0x775500, METAL_GOLD).rotation.z = -d * 0.34;
     }
-    const mane = mkMesh(gTorus(0.76, 0.18, 4, 8), 0xf8fbff, 0, 0.0, -0.02, head, 0x203548, CLOTH_OPTS);
-    mane.rotation.x = Math.PI / 2;
-    const headband = mkMesh(gTorus(0.7, 0.07, 4, 8), 0xffd23a, 0, 0.5, 0.1, head, 0x886600, METAL_GOLD);
+    const headband = mkMesh(gTorus(0.68, 0.065, 4, 10), 0xffd23a, 0, 0.54, 0.08, head, 0x886600, METAL_GOLD);
     headband.rotation.x = Math.PI / 2;
+    mkMesh(gOcta(0.13, 0), 0x48ecff, 0, 0.56, 0.72, head, 0x18b8e0, { tex: 'none' });
 
     const arms: THREE.Group[] = [];
     for (const d of [-1, 1]) {
-      const arm = grp(b, d * 0.98, 0.48, 0.04);
-      mkMesh(gBox(0.52, 0.34, 0.54), 0x3a6494, 0, 0, 0, arm, 0, CLOTH_OPTS).rotation.z = -d * 0.22;
-      mkMesh(gIco(0.32, 0), 0xd4dfec, 0, -0.26, 0.01, arm, 0, CLOTH_OPTS);
-      mkMesh(gCyl(0.2, 0.17, 0.64, 5), 0xd4dfec, d * 0.12, -0.68, 0.08, arm, 0, CLOTH_OPTS);
-      mkMesh(gBox(0.34, 0.28, 0.34), 0xf6d8b8, d * 0.14, -1.06, 0.14, arm, 0, SKIN_OPTS);
+      const arm = grp(b, d * 0.96, 1.46, 0.04);
+      mkMesh(gBox(0.5, 0.34, 0.52), 0x356296, 0, 0.02, 0, arm, 0, CLOTH_OPTS).rotation.z = -d * 0.22;
+      mkMesh(gIco(0.3, 0), 0xd4dfec, 0, -0.24, 0.01, arm, 0, CLOTH_OPTS);
+      mkMesh(gCyl(0.2, 0.17, 0.58, 5), 0xd4dfec, d * 0.1, -0.62, 0.08, arm, 0, CLOTH_OPTS);
+      mkMesh(gBox(0.34, 0.26, 0.34), 0xf6d8b8, d * 0.12, -0.96, 0.14, arm, 0, SKIN_OPTS);
       if (d === 1) {
-        // Giant Ruyi Jingu Bang golden-banded staff attached to right hand
-        const staff = grp(arm, 0.26, -0.96, 0.21);
-        mkMesh(gCyl(0.095, 0.095, 2.5, 6), 0xa83228, 0, 0.83, 0, staff, 0, CLOTH_OPTS);
-        mkMesh(gCyl(0.125, 0.125, 0.38, 6), 0xffd23a, 0, 1.96, 0, staff, 0x775500, METAL_GOLD);
-        mkMesh(gCyl(0.125, 0.125, 0.38, 6), 0xffd23a, 0, -0.3, 0, staff, 0x775500, METAL_GOLD);
+        const staff = grp(arm, 0.24, -0.88, 0.21);
+        mkMesh(gCyl(0.095, 0.095, 2.55, 6), 0xa83228, 0, 0.85, 0, staff, 0x3a0c08, CLOTH_OPTS);
+        mkMesh(gCyl(0.13, 0.13, 0.36, 6), 0xffd23a, 0, 2.02, 0, staff, 0x886600, METAL_GOLD);
+        mkMesh(gCyl(0.13, 0.13, 0.36, 6), 0xffd23a, 0, -0.32, 0, staff, 0x886600, METAL_GOLD);
+        mkMesh(gOcta(0.16, 0), 0x48ecff, 0, 2.26, 0, staff, 0x18b8e0, { tex: 'none' });
       }
       arms.push(arm);
     }
 
-    b.userData.anim = { kind: 0, head, lArm: arms[0], rArm: arms[1], lLeg: legs[0], rLeg: legs[1] };
+    b.userData.anim = { kind: 0, head, lArm: arms[0], rArm: arms[1], lLeg: legs[0], rLeg: legs[1], tail };
   } else if (z === 1) {
-    // Gale Tempest Garuda Demon (ครุฑวายุคลั่ง) — children[0] MUST remain main body mesh
-    mkMesh(gCyl(0.66, 0.86, 1.5, 6), 0x26645c, 0, 0.12, 0, b, 0x0a302c, bodyOpts);
-    mkMesh(gBox(0.76, 0.32, 0.58), 0xd9a85c, 0, 0.44, 0.3, b, 0x664400, METAL_GOLD);
-    mkMesh(gOcta(0.18, 0), 0x60ffda, 0, 0.44, 0.62, b, 0x10a080, { tex: 'none' });
+    // Gale Tempest Garuda Sovereign (ครุฑวายุคลั่ง) — children[0] MUST remain main body mesh
+    mkMesh(gCyl(0.66, 0.82, 1.38, 6), 0x24665d, 0, 1.16, 0, b, 0x0a302c, bodyOpts);
+    mkMesh(gBox(0.78, 0.34, 0.56), 0xd9a85c, 0, 1.44, 0.28, b, 0x664400, METAL_GOLD);
+    mkMesh(gOcta(0.19, 0), 0x60ffda, 0, 1.44, 0.6, b, 0x14b892, { tex: 'none' });
+    mkMesh(gBox(0.92, 0.16, 0.72), 0x184842, 0, 0.74, 0, b, 0, CLOTH_OPTS);
+
+    // Fanned tail plumes
+    const tail = grp(b, 0, 0.72, -0.44);
+    for (const ang of [-0.38, -0.14, 0.14, 0.38]) {
+      const plume = mkMesh(gBox(0.22, 0.08, 0.72), 0x48e0b8, Math.sin(ang) * 0.26, 0.06, -0.32, tail, 0x107860, CLOTH_OPTS);
+      plume.rotation.y = ang;
+      plume.rotation.x = 0.24;
+    }
 
     const legs: THREE.Group[] = [];
     for (const d of [-1, 1]) {
-      const leg = grp(b, d * 0.38, -0.46, 0.04);
-      mkMesh(gCyl(0.16, 0.12, 0.64, 5), 0xd9a85c, 0, -0.32, 0, leg, 0x553d00, METAL_GOLD);
-      mkMesh(gCone(0.12, 0.26, 4), 0x22282c, 0, -0.58, 0.16, leg, 0, METAL_STEEL).rotation.x = Math.PI * 0.45;
+      const leg = grp(b, d * 0.36, 0.62, 0.04);
+      mkMesh(gCyl(0.17, 0.13, 0.5, 5), 0xd9a85c, 0, -0.25, 0, leg, 0x553d00, METAL_GOLD);
+      mkMesh(gBox(0.26, 0.12, 0.32), 0x262d32, 0, -0.56, 0.06, leg, 0, METAL_STEEL);
+      mkMesh(gCone(0.1, 0.24, 4), 0xffd23a, 0, -0.54, 0.24, leg, 0x664400, METAL_GOLD).rotation.x = Math.PI * 0.45;
       legs.push(leg);
     }
 
-    const head = grp(b, 0, 0.86, 0.08);
-    mkMesh(gDodeca(0.68, 0), 0x358278, 0, 0.14, 0.02, head, 0x104038, CLOTH_OPTS);
-    const beak = mkMesh(gCone(0.22, 0.5, 4), 0xffd23a, 0, 0.1, 0.7, head, 0x886600, METAL_GOLD);
+    const head = grp(b, 0, 1.84, 0.08);
+    mkMesh(gDodeca(0.64, 0), 0x358278, 0, 0.18, 0.02, head, 0x104038, CLOTH_OPTS);
+    const beak = mkMesh(gCone(0.21, 0.48, 4), 0xffd23a, 0, 0.14, 0.66, head, 0x886600, METAL_GOLD);
     beak.rotation.x = Math.PI * 0.48;
+    mkMesh(gOcta(0.12, 0), 0x60ffda, 0, 0.56, 0.48, head, 0x14b892, { tex: 'none' });
     for (const d of [-1, 1]) {
-      mkMesh(gCone(0.22, 0.9, 4), 0xf0e0b8, d * 0.42, 0.7, -0.13, head, 0, CLOTH_OPTS).rotation.z = -d * 0.35;
-      mkMesh(gOcta(0.14, 0), 0xffe066, d * 0.28, 0.22, 0.6, head, 0xaa8000, { tex: 'none' });
+      const brow = mkMesh(gBox(0.2, 0.06, 0.12), 0xffd23a, d * 0.22, 0.36, 0.54, head, 0x775500, METAL_GOLD);
+      brow.rotation.z = -d * 0.32;
+      mkMesh(gOcta(0.13, 0), 0xffe066, d * 0.25, 0.25, 0.56, head, 0xaa8000, { tex: 'none' });
+      mkMesh(gOcta(0.05, 0), 0xffffff, d * 0.24, 0.27, 0.65, head, 0xffffff, { tex: 'none' });
+      mkMesh(gCone(0.2, 0.88, 4), 0xf4e6be, d * 0.4, 0.72, -0.12, head, 0x204840, CLOTH_OPTS).rotation.z = -d * 0.36;
     }
 
-    const windHalo = grp(b, 0, 0.65, -0.35);
-    const whRing = mkMesh(gTorus(1.25, 0.06, 4, 10), 0x80ffda, 0, 0, 0, windHalo, 0x20b090, { tex: 'none' });
+    const windHalo = grp(b, 0, 1.7, -0.38);
+    const whRing = mkMesh(gTorus(1.18, 0.055, 4, 12), 0x80ffda, 0, 0, 0, windHalo, 0x20b090, { tex: 'none' });
     whRing.rotation.x = Math.PI * 0.08;
     for (let k = 0; k < 6; k++) {
       const wa = (k / 6) * Math.PI * 2;
-      mkMesh(gOcta(0.14, 0), 0xa0ffea, Math.cos(wa) * 1.25, Math.sin(wa) * 1.25, 0, windHalo, 0x20c090, { tex: 'none' });
+      mkMesh(gOcta(0.13, 0), 0xa0ffea, Math.cos(wa) * 1.18, Math.sin(wa) * 1.18, 0, windHalo, 0x20c090, { tex: 'none' });
     }
 
     const arms: THREE.Group[] = [];
     const wings: THREE.Group[] = [];
     for (const d of [-1, 1]) {
-      const arm = grp(b, d * 0.86, 0.4, 0.12);
-      mkMesh(gCyl(0.16, 0.14, 0.62, 5), 0x2f7d72, d * 0.06, -0.28, 0.04, arm, 0x0a302c, CLOTH_OPTS).rotation.z = d * 0.35;
-      mkMesh(gCone(0.1, 0.3, 4), 0xffd23a, d * 0.2, -0.64, 0.12, arm, 0x664400, METAL_GOLD).rotation.x = Math.PI;
+      const arm = grp(b, d * 0.84, 1.44, 0.12);
+      mkMesh(gBox(0.36, 0.26, 0.36), 0xd9a85c, 0, 0.04, 0, arm, 0x664400, METAL_GOLD).rotation.z = -d * 0.22;
+      mkMesh(gCyl(0.16, 0.14, 0.56, 5), 0x2f7d72, d * 0.06, -0.26, 0.04, arm, 0x0a302c, CLOTH_OPTS).rotation.z = d * 0.3;
+      mkMesh(gCone(0.11, 0.32, 4), 0xffd23a, d * 0.18, -0.6, 0.12, arm, 0x664400, METAL_GOLD).rotation.x = Math.PI;
       arms.push(arm);
 
-      const wg = grp(b, d * 0.44, 0.56, -0.26);
+      const wg = grp(b, d * 0.44, 1.56, -0.26);
       for (let k = 0; k < 4; k++) {
         const wing = mkMesh(
-          gBox(1.48 - k * 0.22, 0.11, 0.36 - k * 0.04),
-          k === 0 ? 0x60e8c0 : 0x289a84,
-          d * (0.62 - k * 0.11),
-          0.1 - k * 0.2,
+          gBox(1.42 - k * 0.2, 0.1, 0.34 - k * 0.04),
+          k === 0 ? 0x66f2c8 : 0x289a84,
+          d * (0.6 - k * 0.1),
+          0.1 - k * 0.18,
           -0.02,
           wg,
           0x107058,
           CLOTH_OPTS
         );
-        wing.rotation.z = d * (0.44 - k * 0.18);
-        wing.rotation.y = -d * 0.32;
+        wing.rotation.z = d * (0.42 - k * 0.18);
+        wing.rotation.y = -d * 0.3;
       }
       wings.push(wg);
     }
 
-    b.userData.anim = { kind: 1, head, lArm: arms[0], rArm: arms[1], lWing: wings[0], rWing: wings[1], windHalo, lLeg: legs[0], rLeg: legs[1] };
+    b.userData.anim = { kind: 1, head, lArm: arms[0], rArm: arms[1], lWing: wings[0], rWing: wings[1], windHalo, lLeg: legs[0], rLeg: legs[1], tail };
   } else if (z === 2) {
-    // Abyssal Flame Titan (ยักษ์อัคคีโลกันตร์) — children[0] MUST remain main body mesh
-    mkMesh(gDodeca(1.14, 0), 0x2e1a1e, 0, 0.15, 0, b, 0x280600, { flatShading: true, tex: 'none', unique: true });
-    mkMesh(gIco(0.8, 0), 0xff5a12, 0, 0.18, 0.12, b, 0xff4500, { tex: 'none' });
-    mkMesh(gBox(0.58, 0.58, 0.2), 0xffaa20, 0, 0.25, 0.8, b, 0xff6600, { tex: 'none' }).rotation.z = Math.PI / 4;
-    mkMesh(gBox(1.36, 0.2, 1.1), 0x3b282c, 0, -0.45, 0, b, 0, METAL_STEEL);
+    // Volcanic Furnace Magma Titan (ยักษ์อัคคีเตาหลอม) — children[0] MUST remain main body mesh
+    mkMesh(gDodeca(1.06, 0), 0x2e1a1e, 0, 1.18, 0, b, 0x280600, { flatShading: true, tex: 'none', unique: true });
+    mkMesh(gIco(0.76, 0), 0xff5a12, 0, 1.22, 0.12, b, 0xff4500, { tex: 'none' });
+    mkMesh(gBox(0.56, 0.56, 0.2), 0xffb830, 0, 1.26, 0.78, b, 0xff6600, { tex: 'none' }).rotation.z = Math.PI / 4;
+    mkMesh(gBox(1.32, 0.22, 1.04), 0x3b282c, 0, 0.64, 0, b, 0, METAL_STEEL);
+    // Dorsal obsidian spikes
+    for (let s = 0; s < 3; s++) {
+      const sp = mkMesh(gCone(0.18 - s * 0.03, 0.55 - s * 0.08, 4), 0xff6a18, 0, 1.72 - s * 0.32, -0.78, b, 0xc83000, { tex: 'none' });
+      sp.rotation.x = -Math.PI * 0.38;
+    }
 
-    const head = grp(b, 0, 0.85, 0.06);
-    mkMesh(gDodeca(0.58, 0), 0x2d181c, 0, 0.17, 0.02, head, 0x3a0800, { tex: 'none' });
-    mkMesh(gBox(0.46, 0.18, 0.34), 0xff6818, 0, -0.03, 0.3, head, 0xcc3800, { tex: 'none' });
+    const head = grp(b, 0, 1.88, 0.08);
+    mkMesh(gDodeca(0.58, 0), 0x2d181c, 0, 0.2, 0.02, head, 0x3a0800, { tex: 'none' });
+    mkMesh(gBox(0.48, 0.18, 0.36), 0xff6818, 0, 0.0, 0.3, head, 0xcc3800, { tex: 'none' });
     for (const d of [-1, 1]) {
-      mkMesh(gCone(0.28, 1.04, 4), 0xff8a2a, d * 0.52, 0.67, -0.01, head, 0xcc3800, { tex: 'none' }).rotation.z = -d * 0.26;
-      mkMesh(gOcta(0.15, 0), 0xffea60, d * 0.3, 0.19, 0.52, head, 0xffaa00, { tex: 'none' });
+      const brow = mkMesh(gBox(0.22, 0.075, 0.14), 0xff9228, d * 0.24, 0.34, 0.46, head, 0xc83800, { tex: 'none' });
+      brow.rotation.z = -d * 0.3;
+      mkMesh(gOcta(0.14, 0), 0xfff06a, d * 0.26, 0.22, 0.5, head, 0xffaa00, { tex: 'none' });
+      mkMesh(gCone(0.065, 0.18, 4), 0xfff3d8, d * 0.18, 0.08, 0.48, head, 0xaa6600, { tex: 'none' });
+      mkMesh(gCone(0.26, 0.98, 4), 0xff8a2a, d * 0.5, 0.68, -0.02, head, 0xcc3800, { tex: 'none' }).rotation.z = -d * 0.28;
     }
 
     const legs: THREE.Group[] = [];
     const arms: THREE.Group[] = [];
     const shards: THREE.Mesh[] = [];
     for (const d of [-1, 1]) {
-      const leg = grp(b, d * 0.46, -0.48, 0);
-      mkMesh(gBox(0.42, 0.68, 0.44), 0x2e1a1e, 0, -0.34, 0, leg, 0x280600, { tex: 'none' });
+      const leg = grp(b, d * 0.44, 0.62, 0);
+      mkMesh(gBox(0.42, 0.56, 0.44), 0x2e1a1e, 0, -0.28, 0, leg, 0x280600, { tex: 'none' });
+      mkMesh(gBox(0.48, 0.16, 0.54), 0x1d0f12, 0, -0.54, 0.05, leg, 0x300800, { tex: 'none' });
       legs.push(leg);
 
-      const arm = grp(b, d * 1.12, 0.5, 0.02);
-      const pld = mkMesh(gBox(0.64, 0.72, 0.64), 0x3b1b20, 0, 0, -0.02, arm, 0x280800, { tex: 'none' });
-      pld.rotation.z = -d * 0.22;
-      mkMesh(gCone(0.26, 0.62, 4), 0xff7018, d * 0.06, 0.46, -0.02, arm, 0xff4000, { tex: 'none' });
-      mkMesh(gBox(0.46, 0.68, 0.46), 0x2e1a1e, d * 0.12, -0.68, 0.1, arm, 0x3a0800, { tex: 'none' });
-      mkMesh(gIco(0.32, 0), 0xff6a1a, d * 0.12, -1.08, 0.16, arm, 0xff3800, { tex: 'none' });
+      const arm = grp(b, d * 1.08, 1.54, 0.02);
+      mkMesh(gBox(0.62, 0.68, 0.62), 0x3b1b20, 0, 0, -0.02, arm, 0x280800, { tex: 'none' }).rotation.z = -d * 0.22;
+      mkMesh(gCone(0.24, 0.58, 4), 0xff7018, d * 0.06, 0.44, -0.02, arm, 0xff4000, { tex: 'none' });
+      mkMesh(gBox(0.44, 0.64, 0.44), 0x2e1a1e, d * 0.12, -0.64, 0.1, arm, 0x3a0800, { tex: 'none' });
+      mkMesh(gIco(0.34, 0), 0xff6a1a, d * 0.12, -1.02, 0.16, arm, 0xff3800, { tex: 'none' });
       arms.push(arm);
 
-      shards.push(mkMesh(gDodeca(0.24, 0), 0xff5a12, d * 1.55, 1.15, -0.35, b, 0xcc3800, { tex: 'none' }));
+      shards.push(mkMesh(gDodeca(0.24, 0), 0xff6818, d * 1.48, 2.08, -0.35, b, 0xcc3800, { tex: 'none' }));
     }
 
     b.userData.anim = { kind: 2, head, lArm: arms[0], rArm: arms[1], lLeg: legs[0], rLeg: legs[1], shards };
   } else {
-    // Abyssal Dragon Sovereign (จักรพรรดิมังกรทมิฬ - Zone 3) — children[0] MUST remain main body mesh
-    mkMesh(gCyl(0.74, 1.0, 1.78, 6), 0x3a1856, 0, 0.08, 0, b, 0x200a35, bodyOpts);
-    mkMesh(gBox(0.8, 1.18, 0.24), 0xd99f26, 0, 0.16, 0.66, b, 0x5a3a00, METAL_GOLD);
-    mkMesh(gOcta(0.24, 0), 0xff3a88, 0, 0.28, 0.84, b, 0xd01868, { tex: 'none', roughness: 0.12 });
+    // Abyssal Star-Dragon Sovereign (จักรพรรดิมังกรทมิฬ - Zone 3) — children[0] MUST remain main body mesh
+    mkMesh(gCyl(0.72, 0.94, 1.56, 6), 0x3a1856, 0, 1.2, 0, b, 0x200a35, bodyOpts);
+    mkMesh(gBox(0.78, 1.06, 0.24), 0xd99f26, 0, 1.24, 0.64, b, 0x5a3a00, METAL_GOLD);
+    mkMesh(gOcta(0.24, 0), 0xff3a88, 0, 1.34, 0.82, b, 0xd01868, { tex: 'none', roughness: 0.12 });
 
-    const tail = grp(b, 0, -0.62, -0.45);
-    for (let k = 0; k < 4; k++) {
-      mkMesh(gCone(0.26 - k * 0.04, 0.5, 5), 0x4d2172, 0, -0.06 - k * 0.12, -0.1 - k * 0.34, tail, 0x2a1045, CLOTH_OPTS).rotation.x = -Math.PI * 0.45;
-    }
-
-    const head = grp(b, 0, 0.88, 0.16);
-    mkMesh(gDodeca(0.76, 0), 0x4d2172, 0, 0.12, 0.04, head, 0x2a1045, CLOTH_OPTS);
-    mkMesh(gBox(0.56, 0.38, 0.68), 0x5c2b84, 0, 0.04, 0.58, head, 0x2a1045, CLOTH_OPTS);
+    const legs: THREE.Group[] = [];
     for (const d of [-1, 1]) {
-      mkMesh(gCone(0.065, 0.2, 4), 0xf6f0dc, d * 0.16, -0.16, 0.82, head, 0, { tex: 'none' }).rotation.x = Math.PI;
-      mkMesh(gCone(0.05, 0.34, 4), 0xffd23a, d * 0.32, 0.06, 0.8, head, 0x886600, METAL_GOLD).rotation.z = -d * 0.8;
-      mkMesh(gCone(0.22, 1.28, 5), 0xffd23a, d * 0.44, 0.78, -0.21, head, 0x886600, METAL_GOLD).rotation.z = -d * 0.28;
-      mkMesh(gCone(0.12, 0.56, 4), 0xffd23a, d * 0.68, 0.88, -0.21, head, 0x886600, METAL_GOLD).rotation.z = -d * 0.65;
-      mkMesh(gOcta(0.15, 0), 0xff4060, d * 0.26, 0.2, 0.78, head, 0xcc1030, { tex: 'none' });
+      const leg = grp(b, d * 0.42, 0.62, 0.02);
+      mkMesh(gCyl(0.22, 0.17, 0.5, 5), 0x4d2172, 0, -0.25, 0, leg, 0x2a1045, CLOTH_OPTS);
+      mkMesh(gBox(0.32, 0.14, 0.44), 0xd99f26, 0, -0.55, 0.06, leg, 0x5a3a00, METAL_GOLD);
+      legs.push(leg);
     }
 
-    const crown = grp(b, 0, 1.81, 0.25);
-    mkMesh(gOcta(0.26, 0), 0xff3a88, 0, -0.01, 0.2, crown, 0xd01868, { tex: 'none', roughness: 0.12 });
-    const voidCrown = mkMesh(gTorus(0.54, 0.05, 4, 8), 0xd460ff, 0, 0.01, -0.05, crown, 0x8020d0, { tex: 'none' });
+    const tail = grp(b, 0, 0.68, -0.45);
+    for (let k = 0; k < 4; k++) {
+      const seg = mkMesh(
+        gCone(0.24 - k * 0.035, 0.48, 5),
+        k === 3 ? 0xffd23a : 0x4d2172,
+        0,
+        -0.04 - k * 0.08,
+        -0.1 - k * 0.32,
+        tail,
+        k === 3 ? 0x886600 : 0x2a1045,
+        k === 3 ? METAL_GOLD : CLOTH_OPTS
+      );
+      seg.rotation.x = -Math.PI * 0.46;
+    }
+
+    const head = grp(b, 0, 1.92, 0.14);
+    mkMesh(gDodeca(0.72, 0), 0x4d2172, 0, 0.16, 0.04, head, 0x2a1045, CLOTH_OPTS);
+    mkMesh(gBox(0.54, 0.36, 0.66), 0x5c2b84, 0, 0.06, 0.56, head, 0x2a1045, CLOTH_OPTS);
+    for (const d of [-1, 1]) {
+      const brow = mkMesh(gBox(0.22, 0.06, 0.14), 0xffd23a, d * 0.24, 0.34, 0.68, head, 0x775500, METAL_GOLD);
+      brow.rotation.z = -d * 0.32;
+      mkMesh(gCone(0.065, 0.2, 4), 0xf6f0dc, d * 0.16, -0.14, 0.8, head, 0, { tex: 'none' }).rotation.x = Math.PI;
+      mkMesh(gCone(0.05, 0.34, 4), 0xffd23a, d * 0.32, 0.08, 0.78, head, 0x886600, METAL_GOLD).rotation.z = -d * 0.8;
+      mkMesh(gCone(0.2, 1.2, 5), 0xffd23a, d * 0.42, 0.78, -0.2, head, 0x886600, METAL_GOLD).rotation.z = -d * 0.28;
+      mkMesh(gCone(0.11, 0.52, 4), 0xffd23a, d * 0.66, 0.88, -0.2, head, 0x886600, METAL_GOLD).rotation.z = -d * 0.65;
+      mkMesh(gOcta(0.14, 0), 0xff4070, d * 0.25, 0.23, 0.74, head, 0xcc1038, { tex: 'none' });
+      mkMesh(gOcta(0.05, 0), 0xffffff, d * 0.24, 0.25, 0.84, head, 0xffffff, { tex: 'none' });
+    }
+
+    const crown = grp(b, 0, 2.86, 0.24);
+    mkMesh(gOcta(0.25, 0), 0xff3a88, 0, -0.01, 0.2, crown, 0xd01868, { tex: 'none', roughness: 0.12 });
+    const voidCrown = mkMesh(gTorus(0.52, 0.05, 4, 10), 0xd460ff, 0, 0.01, -0.05, crown, 0x8020d0, { tex: 'none' });
     voidCrown.rotation.x = Math.PI / 2;
 
     const arms: THREE.Group[] = [];
     const wings: THREE.Group[] = [];
     for (const d of [-1, 1]) {
-      const arm = grp(b, d * 0.96, 0.56, 0.04);
-      mkMesh(gBox(0.52, 0.36, 0.56), 0xd99f26, 0, 0, 0, arm, 0x5a3a00, METAL_GOLD).rotation.z = -d * 0.24;
-      mkMesh(gCyl(0.2, 0.16, 0.68, 5), 0x4d2172, d * 0.09, -0.54, 0.12, arm, 0x2a1045, CLOTH_OPTS);
-      mkMesh(gCone(0.12, 0.32, 4), 0xffd23a, d * 0.09, -0.96, 0.18, arm, 0x886600, METAL_GOLD).rotation.x = Math.PI;
+      const arm = grp(b, d * 0.94, 1.58, 0.04);
+      mkMesh(gBox(0.5, 0.36, 0.54), 0xd99f26, 0, 0, 0, arm, 0x5a3a00, METAL_GOLD).rotation.z = -d * 0.24;
+      mkMesh(gCyl(0.2, 0.16, 0.64, 5), 0x4d2172, d * 0.08, -0.5, 0.12, arm, 0x2a1045, CLOTH_OPTS);
+      mkMesh(gCone(0.12, 0.32, 4), 0xffd23a, d * 0.08, -0.9, 0.18, arm, 0x886600, METAL_GOLD).rotation.x = Math.PI;
       arms.push(arm);
 
-      const wg = grp(b, d * 0.52, 0.58, -0.32);
-      const wing = mkMesh(gBox(1.64, 0.1, 0.74), 0x8636cc, d * 0.76, 0, -0.02, wg, 0x401070, CLOTH_OPTS);
-      wing.rotation.z = d * 0.42;
-      wing.rotation.y = -d * 0.34;
-      const spine = mkMesh(gBox(1.68, 0.085, 0.11), 0xffd23a, d * 0.76, 0.14, 0.3, wg, 0x886600, METAL_GOLD);
-      spine.rotation.z = d * 0.42;
-      spine.rotation.y = -d * 0.34;
+      const wg = grp(b, d * 0.5, 1.62, -0.32);
+      const wing = mkMesh(gBox(1.58, 0.1, 0.72), 0x8636cc, d * 0.74, 0, -0.02, wg, 0x401070, CLOTH_OPTS);
+      wing.rotation.z = d * 0.4;
+      wing.rotation.y = -d * 0.32;
+      const spine = mkMesh(gBox(1.64, 0.085, 0.11), 0xffd23a, d * 0.74, 0.13, 0.29, wg, 0x886600, METAL_GOLD);
+      spine.rotation.z = d * 0.4;
+      spine.rotation.y = -d * 0.32;
       wings.push(wg);
     }
 
-    b.userData.anim = { kind: 3, head, lArm: arms[0], rArm: arms[1], lWing: wings[0], rWing: wings[1], tail, crown };
+    b.userData.anim = { kind: 3, head, lArm: arms[0], rArm: arms[1], lLeg: legs[0], rLeg: legs[1], lWing: wings[0], rWing: wings[1], tail, crown };
   }
+
+  const blob = createBlobShadow(z === 3 ? 1.58 : 1.46);
+  blob.position.y = 0.015;
+  b.add(blob);
 
   b.traverse((m) => {
     if ((m as THREE.Mesh).isMesh) {
@@ -3108,93 +3198,279 @@ export function buildBossMesh(zoneIdx: number, _zoneColor: number): THREE.Group 
 }
 
 /**
- * Faceted low-poly Zone-themed Demon Monsters.
+ * Faceted low-poly Zone-themed Cute-Fierce Demon Monsters (4 distinct island species).
  * NOTE: m.children[0] MUST remain the main torso mesh with `unique: true` for sect.ts aura().
  */
 export function buildMonsterMesh(zoneIdx: number, zoneColor: number, isElite: boolean): THREE.Group {
   const m = new THREE.Group();
   const z = zoneIdx % 4;
   m.scale.setScalar(0.36 + Math.min(5, zoneIdx) * 0.02);
-  const col = new THREE.Color(zoneColor).multiplyScalar(isElite ? 1.12 : 0.72).getHex();
-  const darkCol = new THREE.Color(col).multiplyScalar(0.55).getHex();
-  const em = isElite ? new THREE.Color(zoneColor).multiplyScalar(0.36).getHex() : 0;
-  const hornCol = isElite ? 0xffd23a : 0xf0e0c0;
+  const col = new THREE.Color(zoneColor).multiplyScalar(isElite ? 1.12 : 0.78).getHex();
+  const darkCol = new THREE.Color(col).multiplyScalar(0.54).getHex();
+  const accentCol = isElite ? 0xffd23a : new THREE.Color(zoneColor).lerp(new THREE.Color(0xffffff), 0.38).getHex();
+  const em = isElite ? new THREE.Color(zoneColor).multiplyScalar(0.34).getHex() : 0;
+  const hornCol = isElite ? 0xffd23a : 0xf4e8ce;
   const hornEm = isElite ? 0x664400 : 0;
+  const bodyOpts = { ...CLOTH_OPTS, unique: true };
 
-  // Keep children[0] as the main body mesh with unique material so sect.ts aura() works cleanly
-  const torso = mkMesh(gCyl(0.3, 0.24, 0.56, 6), col, 0, 0.66, 0, m, em, { ...CLOTH_OPTS, unique: true });
-  torso.scale.set(1.18, 1, 0.86);
-  mkMesh(gBox(0.54, 0.34, 0.4), darkCol, 0, 0.68, 0.06, m, 0, CLOTH_OPTS);
-  mkMesh(gBox(0.52, 0.1, 0.38), 0x362418, 0, 0.42, 0, m, 0, CLOTH_OPTS);
-  if (z >= 2 || isElite) {
-    mkMesh(gOcta(0.095, 0), isElite ? 0xffd23a : 0xff6820, 0, 0.7, 0.27, m, isElite ? 0xaa6600 : 0xcc3800, { tex: 'none' });
-  }
-
-  for (let spIdx = 0; spIdx < 3; spIdx++) {
-    const sp = mkMesh(gCone(0.055, 0.18 - spIdx * 0.02, 4), hornCol, 0, 0.84 - spIdx * 0.16, -0.28, m, hornEm, { tex: 'none' });
-    sp.rotation.x = -Math.PI * 0.4;
-  }
-
-  const tailPivot = grp(m, 0, 0.38, -0.26);
-  const tail = mkMesh(gCone(0.085, 0.48, 5), darkCol, 0, -0.06, -0.08, tailPivot, 0, CLOTH_OPTS);
-  tail.rotation.x = -Math.PI * 0.62;
-
-  const head = grp(m, 0, 0.96, 0.06);
-  mkMesh(gDodeca(0.28, 0), col, 0, 0.16, 0.02, head, em, CLOTH_OPTS);
-  mkMesh(gBox(0.28, 0.14, 0.24), darkCol, 0, 0.03, 0.2, head, 0, CLOTH_OPTS);
-
-  const legs: THREE.Group[] = [];
+  let head: THREE.Group;
   const arms: THREE.Group[] = [];
   const wings: THREE.Group[] = [];
-  for (const d of [-1, 1]) {
-    const leg = grp(m, d * 0.15, 0.4, 0);
-    mkMesh(gCyl(0.11, 0.09, 0.38, 5), darkCol, 0, -0.19, 0, leg, 0, CLOTH_OPTS);
-    mkMesh(gBox(0.19, 0.09, 0.26), 0x261d18, 0, -0.355, 0.04, leg, 0, CLOTH_OPTS);
-    legs.push(leg);
+  let tailPivot: THREE.Group | undefined;
+  let hoverBase: THREE.Group | undefined;
+  let auraRing: THREE.Group | undefined;
 
-    const arm = grp(m, d * 0.39, 0.86, 0.02);
-    mkMesh(gIco(0.16, 0), darkCol, 0, 0, 0, arm, 0, CLOTH_OPTS);
-    mkMesh(gCyl(0.088, 0.078, 0.38, 5), col, d * 0.03, -0.24, 0.03, arm, em, CLOTH_OPTS);
-    mkMesh(gCone(0.06, 0.17, 4), hornCol, d * 0.03, -0.5, 0.06, arm, hornEm, { tex: 'none' }).rotation.x = Math.PI * 0.88;
-    mkMesh(gCone(0.075, 0.22, 4), hornCol, d * 0.04, 0.17, 0, arm, hornEm, { tex: 'none' }).rotation.z = -d * 0.42;
-    if (z === 1) {
-      mkMesh(gBox(0.04, 0.28, 0.14), 0x60e8c0, d * 0.09, -0.26, -0.08, arm, 0x107058, CLOTH_OPTS).rotation.x = -0.35;
+  if (z === 0) {
+    // 🌩️ Zone 0: Cloud-Thunder Raijin Spirit (อสูรเมฆาอัสนีลอยฟ้า — ไร้ขา)
+    const torso = mkMesh(gDodeca(0.33, 0), col, 0, 0.74, 0, m, em, bodyOpts);
+    torso.scale.set(1.14, 0.96, 0.94);
+    mkMesh(gBox(0.46, 0.26, 0.38), darkCol, 0, 0.72, 0.08, m, 0, CLOTH_OPTS);
+    mkMesh(gBox(0.5, 0.11, 0.42), 0x8b1e2c, 0, 0.52, 0, m, 0x30080e, CLOTH_OPTS);
+    if (isElite) {
+      mkMesh(gOcta(0.09, 0), 0xffd23a, 0, 0.78, 0.28, m, 0xaa6600, { tex: 'none' });
     }
-    arms.push(arm);
+    // Fluffy spiky cloud collar around neck
+    for (let ci = 0; ci < 5; ci++) {
+      const ca = (ci / 5) * Math.PI * 2;
+      mkMesh(gDodeca(0.12, 0), 0xf2f8ff, Math.cos(ca) * 0.26, 0.96, Math.sin(ca) * 0.22, m, 0x203548, CLOTH_OPTS);
+    }
 
-    mkMesh(gCone(0.03, 0.09, 4), 0xffffff, d * 0.08, 0.11, 0.3, head, 0, { tex: 'none' }).rotation.x = Math.PI;
-    mkMesh(gOcta(0.058, 0), z === 1 ? 0x60ffda : 0xff4040, d * 0.12, 0.19, 0.25, head, z === 1 ? 0x10a080 : 0xa01818, { tex: 'none' });
+    // Legless floating cloud-djinn tail & crackling waist vortex ring
+    tailPivot = grp(m, 0, 0.5, -0.04);
+    const djinnTail = mkMesh(gCone(0.24, 0.42, 6), 0xe6f2ff, 0, -0.18, -0.06, tailPivot, 0x24405c, CLOTH_OPTS);
+    djinnTail.rotation.x = Math.PI * 0.88;
+    for (let ci = 0; ci < 4; ci++) {
+      const ca = (ci / 4) * Math.PI * 2 + 0.4;
+      mkMesh(gDodeca(0.11, 0), 0xf2f8ff, Math.cos(ca) * 0.2, -0.04, Math.sin(ca) * 0.2, tailPivot, 0x203548, CLOTH_OPTS);
+    }
+    hoverBase = grp(m, 0, 0.28, 0);
+    const thunderRing = mkMesh(gTorus(0.28, 0.025, 4, 10), accentCol, 0, 0, 0, hoverBase, 0x3070b0, { tex: 'none' });
+    thunderRing.rotation.x = Math.PI / 2;
 
-    if (z === 1) {
-      mkMesh(gBox(0.24, 0.08, 0.03), 0x60e8c0, d * 0.34, 0.28, -0.04, head, 0x107058, CLOTH_OPTS).rotation.z = d * 0.45;
-    } else if (z === 3) {
-      mkMesh(gCone(0.095, 0.42, 4), 0xd460ff, d * 0.22, 0.46, -0.02, head, 0x7010c0, { tex: 'none' }).rotation.z = -d * 0.26;
-      const wg = grp(m, d * 0.28, 0.84, -0.18);
-      mkMesh(gBox(0.46, 0.06, 0.22), 0x6a28a0, d * 0.2, 0, 0, wg, 0x301060, CLOTH_OPTS).rotation.z = d * 0.42;
+    head = grp(m, 0, 1.02, 0.04);
+    mkMesh(gDodeca(0.32, 0), col, 0, 0.2, 0.02, head, em, CLOTH_OPTS);
+    mkMesh(gBox(0.32, 0.13, 0.24), 0xf0c9a8, 0, 0.08, 0.2, head, 0, SKIN_OPTS);
+    for (const d of [-1, 1]) {
+      mkMesh(gDodeca(0.09, 0), col, d * 0.3, 0.24, 0, head, em, CLOTH_OPTS);
+      const brow = mkMesh(gBox(0.12, 0.036, 0.06), 0x2a1810, d * 0.12, 0.29, 0.29, head, 0, CLOTH_OPTS);
+      brow.rotation.z = -d * 0.32;
+      mkMesh(gOcta(0.062, 0), 0xffc838, d * 0.12, 0.21, 0.28, head, 0xc86a00, { tex: 'none' });
+      mkMesh(gOcta(0.024, 0), 0xffffff, d * 0.11, 0.22, 0.32, head, 0xffffff, { tex: 'none' });
+      mkMesh(gCone(0.032, 0.09, 4), 0xfff8e8, d * 0.09, 0.12, 0.32, head, 0, { tex: 'none' });
+      mkMesh(gCone(0.085, 0.32, 4), hornCol, d * 0.19, 0.48, 0.02, head, hornEm, { tex: 'none' }).rotation.z = -d * 0.34;
+    }
+
+    for (const d of [-1, 1]) {
+      const arm = grp(m, d * 0.4, 0.94, 0.03);
+      mkMesh(gIco(0.16, 0), accentCol, 0, 0.02, 0, arm, hornEm, CLOTH_OPTS);
+      mkMesh(gCyl(0.095, 0.085, 0.34, 5), col, d * 0.03, -0.22, 0.04, arm, em, CLOTH_OPTS);
+      mkMesh(gDodeca(0.13, 0), darkCol, d * 0.04, -0.42, 0.08, arm, 0, CLOTH_OPTS);
+      mkMesh(gCone(0.048, 0.14, 4), hornCol, d * 0.04, -0.54, 0.1, arm, hornEm, { tex: 'none' }).rotation.x = Math.PI * 0.86;
+      arms.push(arm);
+    }
+
+    if (isElite) {
+      auraRing = grp(m, 0, 1.02, -0.24);
+      const rRing = mkMesh(gTorus(0.42, 0.026, 4, 10), 0xffd23a, 0, 0, 0, auraRing, 0xaa7000, METAL_GOLD);
+      rRing.rotation.x = Math.PI * 0.06;
+      for (let ti = 0; ti < 4; ti++) {
+        const ta = (ti / 4) * Math.PI * 2 + Math.PI * 0.25;
+        mkMesh(gOcta(0.06, 0), 0x48ecff, Math.cos(ta) * 0.42, Math.sin(ta) * 0.42, 0, auraRing, 0x18b8e0, { tex: 'none' });
+      }
+    }
+  } else if (z === 1) {
+    // 🌬️ Zone 1: Gale Wind-Lynx Tengu Sprite (อสูรวายุกรงเล็บหยก — ลอยตัวบนพายุหมุน ไร้ขา)
+    const torso = mkMesh(gCyl(0.28, 0.21, 0.52, 6), 0x1f766a, 0, 0.76, 0, m, em, bodyOpts);
+    torso.scale.set(1.12, 1.0, 0.88);
+    mkMesh(gBox(0.38, 0.24, 0.3), 0xe6f6ee, 0, 0.82, 0.09, m, 0x14483e, CLOTH_OPTS);
+    mkMesh(gBox(0.44, 0.1, 0.36), 0xd4a448, 0, 0.54, 0, m, 0x5c4200, METAL_GOLD);
+    mkMesh(gOcta(0.085, 0), 0x62ffe0, 0, 0.85, 0.26, m, 0x18b896, { tex: 'none' });
+
+    // Whirlwind vortex funnel underneath (no legs)
+    hoverBase = grp(m, 0, 0.34, 0);
+    mkMesh(gCyl(0.24, 0.05, 0.38, 6), 0x4ae0bd, 0, 0, 0, hoverBase, 0x148a70, CLOTH_OPTS);
+    const windRing = mkMesh(gTorus(0.3, 0.024, 4, 12), 0xa8ffea, 0, -0.06, 0, hoverBase, 0x20c89e, { tex: 'none' });
+    windRing.rotation.x = Math.PI / 2;
+
+    tailPivot = grp(m, 0, 0.56, -0.22);
+    for (const ang of [-0.26, 0, 0.26]) {
+      const plume = mkMesh(gBox(0.11, 0.045, 0.44), 0x54eac4, ang * 0.24, 0.03, -0.18, tailPivot, 0x107058, CLOTH_OPTS);
+      plume.rotation.y = ang;
+      plume.rotation.x = 0.24;
+    }
+
+    head = grp(m, 0, 1.04, 0.05);
+    mkMesh(gDodeca(0.29, 0), 0x26887a, 0, 0.17, 0.01, head, em, CLOTH_OPTS);
+    mkMesh(gBox(0.26, 0.13, 0.26), 0xe6f6ee, 0, 0.06, 0.18, head, 0, CLOTH_OPTS);
+    const snout = mkMesh(gCone(0.08, 0.22, 4), 0xffd24a, 0, 0.11, 0.31, head, 0x775500, METAL_GOLD);
+    snout.rotation.x = Math.PI * 0.46;
+    for (const d of [-1, 1]) {
+      const ear = mkMesh(gCone(0.08, 0.34, 4), 0x60f0c8, d * 0.2, 0.42, -0.02, head, 0x147058, CLOTH_OPTS);
+      ear.rotation.z = -d * 0.3;
+      const brow = mkMesh(gBox(0.11, 0.032, 0.06), 0x123e38, d * 0.11, 0.26, 0.26, head, 0, CLOTH_OPTS);
+      brow.rotation.z = -d * 0.34;
+      mkMesh(gOcta(0.058, 0), 0x72ffe6, d * 0.11, 0.18, 0.25, head, 0x18c49e, { tex: 'none' });
+      mkMesh(gOcta(0.022, 0), 0xffffff, d * 0.1, 0.19, 0.29, head, 0xffffff, { tex: 'none' });
+    }
+
+    for (const d of [-1, 1]) {
+      const arm = grp(m, d * 0.36, 0.94, 0.04);
+      mkMesh(gIco(0.14, 0), 0x54eac4, 0, 0.02, 0, arm, 0x107058, CLOTH_OPTS);
+      mkMesh(gCyl(0.08, 0.068, 0.34, 5), 0x1f766a, d * 0.03, -0.2, 0.03, arm, em, CLOTH_OPTS);
+      mkMesh(gBox(0.04, 0.3, 0.15), 0x72ffe6, d * 0.08, -0.26, -0.06, arm, 0x149074, CLOTH_OPTS).rotation.x = -0.32;
+      mkMesh(gCone(0.05, 0.15, 4), hornCol, d * 0.04, -0.44, 0.06, arm, hornEm, { tex: 'none' }).rotation.x = Math.PI * 0.9;
+      arms.push(arm);
+
+      const wg = grp(m, d * 0.22, 0.92, -0.16);
+      for (let f = 0; f < 2; f++) {
+        const feather = mkMesh(
+          gBox(0.56 - f * 0.12, 0.05, 0.18 - f * 0.03),
+          f === 0 ? 0x66f5cc : 0x24967e,
+          d * (0.26 - f * 0.05),
+          0.03 - f * 0.08,
+          -0.02,
+          wg,
+          0x106852,
+          CLOTH_OPTS
+        );
+        feather.rotation.z = d * (0.4 - f * 0.16);
+        feather.rotation.y = -d * 0.26;
+      }
       wings.push(wg);
-    } else {
-      mkMesh(gCone(0.09, 0.36, 4), hornCol, d * 0.2, 0.42, -0.02, head, hornEm, { tex: 'none' }).rotation.z = -d * 0.28;
+    }
+  } else if (z === 2) {
+    // 🔥 Zone 2: Magma-Core Obsidian Djinn (อสูรเกราะหินลาวาลอยตัว — แกนหลอมละลายไร้ขา)
+    const torso = mkMesh(gDodeca(0.36, 0), 0x351b1e, 0, 0.76, 0, m, em, bodyOpts);
+    torso.scale.set(1.18, 0.96, 1.0);
+    mkMesh(gIco(0.24, 0), 0xff5a18, 0, 0.76, 0.14, m, 0xff3800, { tex: 'none' });
+    mkMesh(gOcta(0.11, 0), 0xffc838, 0, 0.78, 0.34, m, 0xff8000, { tex: 'none' });
+    mkMesh(gDodeca(0.32, 0), 0x221114, 0, 0.78, -0.2, m, 0x380800, { tex: 'none' });
+    for (let s = 0; s < 3; s++) {
+      const sp = mkMesh(gCone(0.07, 0.22 - s * 0.025, 4), 0xff7020, 0, 0.94 - s * 0.17, -0.36, m, 0xc83000, { tex: 'none' });
+      sp.rotation.x = -Math.PI * 0.42;
+    }
+
+    // Tapered floating obsidian-magma spire + orbiting ember stones (no legs)
+    hoverBase = grp(m, 0, 0.36, 0);
+    const magmaSpire = mkMesh(gCone(0.25, 0.42, 6), 0x261216, 0, -0.02, 0, hoverBase, 0x3a0800, { tex: 'none' });
+    magmaSpire.rotation.x = Math.PI;
+    mkMesh(gOcta(0.1, 0), 0xff8824, 0, -0.18, 0, hoverBase, 0xff4500, { tex: 'none' });
+    for (let r = 0; r < 3; r++) {
+      const ra = (r / 3) * Math.PI * 2;
+      mkMesh(gDodeca(0.08, 0), 0xff6e20, Math.cos(ra) * 0.32, 0.04, Math.sin(ra) * 0.32, hoverBase, 0xc82800, { tex: 'none' });
+    }
+
+    tailPivot = grp(m, 0, 0.5, -0.26);
+    const lTail = mkMesh(gCone(0.09, 0.38, 5), 0xff5a18, 0, -0.02, -0.14, tailPivot, 0xc82400, { tex: 'none' });
+    lTail.rotation.x = -Math.PI * 0.56;
+
+    head = grp(m, 0, 1.05, 0.06);
+    mkMesh(gDodeca(0.3, 0), 0x2b1518, 0, 0.17, 0.02, head, em, { tex: 'none' });
+    mkMesh(gBox(0.3, 0.13, 0.22), 0xff5e1c, 0, 0.04, 0.19, head, 0xd03000, { tex: 'none' });
+    for (const d of [-1, 1]) {
+      const brow = mkMesh(gBox(0.12, 0.038, 0.07), 0xff8c28, d * 0.12, 0.27, 0.27, head, 0xc83800, { tex: 'none' });
+      brow.rotation.z = -d * 0.32;
+      mkMesh(gOcta(0.062, 0), 0xffe858, d * 0.12, 0.19, 0.26, head, 0xff9800, { tex: 'none' });
+      mkMesh(gCone(0.034, 0.095, 4), 0xfff2dc, d * 0.1, 0.1, 0.29, head, 0, { tex: 'none' });
+      mkMesh(gCone(0.1, 0.42, 4), 0xff7c24, d * 0.22, 0.44, 0, head, 0xd03800, { tex: 'none' }).rotation.z = -d * 0.32;
+    }
+
+    for (const d of [-1, 1]) {
+      const arm = grp(m, d * 0.43, 0.94, 0.03);
+      mkMesh(gBox(0.24, 0.24, 0.24), 0x3b1a1e, 0, 0.04, 0, arm, 0, { tex: 'none' }).rotation.z = -d * 0.24;
+      mkMesh(gCone(0.085, 0.24, 4), 0xff6e24, d * 0.04, 0.21, 0, arm, 0xc82800, { tex: 'none' });
+      mkMesh(gBox(0.18, 0.34, 0.18), 0x2e1518, d * 0.04, -0.22, 0.04, arm, 0, { tex: 'none' });
+      mkMesh(gIco(0.145, 0), 0xff741c, d * 0.05, -0.43, 0.08, arm, 0xff3a00, { tex: 'none' });
+      arms.push(arm);
+    }
+  } else {
+    // 🐉 Zone 3: Abyssal Astral Wyrm-Spirit (อสูรมังกรทมิฬลอยฟ้า — ลำตัวพญานาค/มังกรไร้ขา)
+    const torso = mkMesh(gCyl(0.31, 0.22, 0.56, 6), 0x48206a, 0, 0.76, 0, m, em, bodyOpts);
+    torso.scale.set(1.14, 1.0, 0.9);
+    mkMesh(gBox(0.36, 0.42, 0.16), 0xd8a02a, 0, 0.76, 0.22, m, 0x5c3c00, METAL_GOLD);
+    mkMesh(gOcta(0.105, 0), 0xff4690, 0, 0.8, 0.32, m, 0xc81860, { tex: 'none' });
+    for (let s = 0; s < 3; s++) {
+      const sp = mkMesh(gCone(0.055, 0.2 - s * 0.02, 4), 0xffd24a, 0, 0.94 - s * 0.16, -0.26, m, 0x775500, METAL_GOLD);
+      sp.rotation.x = -Math.PI * 0.42;
+    }
+
+    // Serpentine legless lower wyrm body & curling astral tail
+    tailPivot = grp(m, 0, 0.5, -0.02);
+    for (let k = 0; k < 4; k++) {
+      const seg = mkMesh(
+        gCone(0.2 - k * 0.036, 0.26, 6),
+        k === 3 ? 0xffd24a : 0x5c2b84,
+        0,
+        -0.1 - k * 0.04,
+        -0.06 - k * 0.16,
+        tailPivot,
+        k === 3 ? 0x775500 : em,
+        k === 3 ? METAL_GOLD : CLOTH_OPTS
+      );
+      seg.rotation.x = -Math.PI * (0.62 - k * 0.05);
+    }
+    hoverBase = grp(m, 0, 0.3, 0);
+    const astralRing = mkMesh(gTorus(0.27, 0.022, 4, 12), 0xd460ff, 0, 0, 0, hoverBase, 0x8020d0, { tex: 'none' });
+    astralRing.rotation.x = Math.PI / 2;
+
+    head = grp(m, 0, 1.05, 0.06);
+    mkMesh(gDodeca(0.29, 0), 0x58287e, 0, 0.16, 0.02, head, em, CLOTH_OPTS);
+    mkMesh(gBox(0.24, 0.15, 0.28), 0x6c3599, 0, 0.07, 0.23, head, em, CLOTH_OPTS);
+    mkMesh(gOcta(0.06, 0), 0xff4690, 0, 0.32, 0.24, head, 0xc81860, { tex: 'none' });
+    for (const d of [-1, 1]) {
+      const brow = mkMesh(gBox(0.11, 0.032, 0.06), 0xffd24a, d * 0.11, 0.26, 0.26, head, 0x775500, METAL_GOLD);
+      brow.rotation.z = -d * 0.32;
+      mkMesh(gOcta(0.058, 0), 0xff4668, d * 0.11, 0.19, 0.26, head, 0xcc1030, { tex: 'none' });
+      mkMesh(gOcta(0.022, 0), 0xffffff, d * 0.1, 0.2, 0.3, head, 0xffffff, { tex: 'none' });
+      mkMesh(gCone(0.03, 0.09, 4), 0xf8f0dc, d * 0.08, -0.02, 0.35, head, 0, { tex: 'none' }).rotation.x = Math.PI;
+      mkMesh(gCone(0.09, 0.44, 5), 0xd460ff, d * 0.18, 0.44, -0.05, head, 0x7010c0, { tex: 'none' }).rotation.z = -d * 0.28;
+    }
+
+    for (const d of [-1, 1]) {
+      const arm = grp(m, d * 0.39, 0.94, 0.03);
+      mkMesh(gBox(0.2, 0.15, 0.22), 0xd8a02a, 0, 0.02, 0, arm, 0x5c3c00, METAL_GOLD).rotation.z = -d * 0.22;
+      mkMesh(gCyl(0.085, 0.072, 0.34, 5), 0x58287e, d * 0.03, -0.21, 0.04, arm, em, CLOTH_OPTS);
+      mkMesh(gCone(0.055, 0.16, 4), 0xffd24a, d * 0.04, -0.42, 0.07, arm, 0x775500, METAL_GOLD).rotation.x = Math.PI * 0.88;
+      arms.push(arm);
+
+      const wg = grp(m, d * 0.24, 0.92, -0.18);
+      const wingMem = mkMesh(gBox(0.58, 0.045, 0.28), 0x8636cc, d * 0.28, 0, 0, wg, 0x401070, CLOTH_OPTS);
+      wingMem.rotation.z = d * 0.4;
+      wingMem.rotation.y = -d * 0.3;
+      const wingRib = mkMesh(gBox(0.6, 0.04, 0.05), 0xffd24a, d * 0.28, 0.05, 0.12, wg, 0x775500, METAL_GOLD);
+      wingRib.rotation.z = d * 0.4;
+      wingRib.rotation.y = -d * 0.3;
+      wings.push(wg);
+    }
+
+    if (isElite) {
+      auraRing = grp(m, 0, 0.98, -0.24);
+      const vRing = mkMesh(gTorus(0.4, 0.024, 4, 10), 0xd460ff, 0, 0, 0, auraRing, 0x8020d0, { tex: 'none' });
+      vRing.rotation.x = Math.PI * 0.06;
     }
   }
 
   if (isElite) {
-    const crest = mkMesh(gTorus(0.28, 0.032, 4, 8), 0xffd23a, 0, 0.46, -0.08, head, 0xaa7700, METAL_GOLD);
-    crest.rotation.x = Math.PI * 0.18;
+    const crest = mkMesh(gTorus(0.25, 0.03, 4, 8), 0xffd23a, 0, 0.45, -0.06, head, 0xaa7700, METAL_GOLD);
+    crest.rotation.x = Math.PI * 0.2;
   }
 
+  const blob = createBlobShadow(isElite ? 0.84 : 0.74);
+  blob.position.y = 0.015;
+  m.add(blob);
+
   m.userData.anim = {
+    kind: z,
     head,
     lArm: arms[0],
     rArm: arms[1],
-    lLeg: legs[0],
-    rLeg: legs[1],
     tail: tailPivot,
+    hoverBase,
     lWing: wings[0],
     rWing: wings[1],
+    auraRing,
+    blob,
   };
-
-  const blob = createBlobShadow(0.74);
-  m.add(blob);
 
   m.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {

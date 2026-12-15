@@ -90,6 +90,21 @@ export interface FxItem {
     rings?: THREE.Object3D;
     shards?: { mesh: THREE.Object3D; dx: number; dy: number; dz: number; speed: number; spin: number }[];
   };
+  bossUltFx?: {
+    kind: 'charge' | 'release';
+    ownerKey?: string;
+    zType: number;
+    spin: number;
+    baseScale: number;
+    sigil?: THREE.Object3D;
+    ring?: THREE.Object3D;
+    ringOuter?: THREE.Object3D;
+    core?: THREE.Object3D;
+    beams?: THREE.Object3D;
+    bolts?: THREE.Object3D;
+    spikes?: { mesh: THREE.Object3D; dx: number; dz: number; baseY: number; speed: number; targetScaleY: number }[];
+    blades?: { mesh: THREE.Object3D; dx: number; dz: number; speed: number; spin: number }[];
+  };
   disposeGroup?: boolean;
 }
 
@@ -1523,6 +1538,17 @@ export class FxSystem {
     }
   }
 
+  public cancelAllGuardBarriers(): void {
+    for (let i = this.fx.length - 1; i >= 0; i--) {
+      const f = this.fx[i];
+      if (f.martialFx?.kind === 'barrier') {
+        this.scene.remove(f.m);
+        this.disposeObjectTree(f.m);
+        this.fx.splice(i, 1);
+      }
+    }
+  }
+
   public syncGuardBarrier(ownerKey: string, x: number, y: number, z: number): void {
     if (!ownerKey) return;
     for (let i = 0; i < this.fx.length; i++) {
@@ -2665,11 +2691,571 @@ export class FxSystem {
     }
   }
 
-  public update(dt: number): void {
+  public bossSlamDust(x: number, y: number, z: number, color: number, scale = 1): void {
+    const pw = Math.max(0.6, Math.min(1.6, scale));
+    if (this.fx.length < 110) {
+      this.wave(x, z, color, 1.05 * pw, y + 0.05);
+      this.wave(x, z, 0xfff0c8, 0.65 * pw, y + 0.06);
+    }
+    const n = Math.round(7 * pw);
+    for (let i = 0; i < n && this.ps.length < 164; i++) {
+      const ang = (i / n) * Math.PI * 2 + rnd(-0.22, 0.22);
+      const spd = rnd(1.3, 2.5) * pw;
+      const sz = rnd(0.024, 0.044) * pw;
+      this.spawnParticle(
+        this.octGeo,
+        x + Math.sin(ang) * 0.25 * pw,
+        y + 0.08,
+        z + Math.cos(ang) * 0.25 * pw,
+        i % 2 === 0 ? color : 0xe8dcc8,
+        i % 2 === 0 ? color : 0x5c4a38,
+        sz * 1.15,
+        sz * 0.72,
+        sz * 1.15,
+        Math.sin(ang) * spd,
+        rnd(0.95, 1.95) * pw,
+        Math.cos(ang) * spd,
+        rnd(0.24, 0.38),
+        { opacity: 0.88, grav: 9.5, drag: 3.6, spin: 12, floor: y + 0.03 }
+      );
+    }
+  }
+
+  public monsterSpawnFx(x: number, y: number, z: number, color: number, isBoss = false, isElite = false): void {
+    const pw = isBoss ? 1.28 : isElite ? 0.92 : 0.72;
+    if (this.fx.length < 110) {
+      this.wave(x, z, color, 0.92 * pw, y + 0.05);
+      this.flash(x, y + 0.42 * pw, z, color, 0.42 * pw, 0.28, this.octGeo);
+    }
+    const n = isBoss ? 8 : 5;
+    for (let i = 0; i < n && this.ps.length < 164; i++) {
+      const ang = (i / n) * Math.PI * 2 + rnd(-0.2, 0.2);
+      const rad = rnd(0.18, 0.48) * pw;
+      const sz = rnd(0.018, 0.032) * pw;
+      this.spawnParticle(
+        this.octGeo,
+        x + Math.sin(ang) * rad,
+        y + 0.08,
+        z + Math.cos(ang) * rad,
+        i % 2 === 0 ? color : 0xfff2c2,
+        color,
+        sz * 0.75,
+        sz * 1.35,
+        sz * 0.75,
+        Math.sin(ang) * 0.35,
+        rnd(1.1, 2.0) * pw,
+        Math.cos(ang) * 0.35,
+        rnd(0.32, 0.48),
+        { opacity: 0.84, grav: -1.4, drag: 3.0, spin: 7, floor: y + 0.02 }
+      );
+    }
+  }
+
+  public cancelBossUltFx(ownerKey: string): void {
+    if (!ownerKey) return;
+    for (let i = this.fx.length - 1; i >= 0; i--) {
+      const f = this.fx[i];
+      if (f.bossUltFx?.ownerKey === ownerKey) {
+        this.scene.remove(f.m);
+        this.disposeObjectTree(f.m);
+        this.fx.splice(i, 1);
+      }
+    }
+  }
+
+  public cancelAllBossUltFx(): void {
+    for (let i = this.fx.length - 1; i >= 0; i--) {
+      const f = this.fx[i];
+      if (f.bossUltFx) {
+        this.scene.remove(f.m);
+        this.disposeObjectTree(f.m);
+        this.fx.splice(i, 1);
+      }
+    }
+  }
+
+  public bossUltCharge(
+    x: number,
+    y: number,
+    z: number,
+    color: number,
+    zType: number,
+    scale = 1,
+    dur = 0.62,
+    ownerKey?: string
+  ): void {
+    if (ownerKey) this.cancelBossUltFx(ownerKey);
+    if (this.fx.length >= 138) return;
+
+    const pw = Math.max(0.75, Math.min(1.5, scale));
+    const life = Math.max(0.3, Math.min(1.1, dur));
+    const root = new THREE.Group();
+    root.position.set(x, y, z);
+    this.scene.add(root);
+
+    // 1. Ground runic warning ring + 8-point star array
+    const sigilGrp = new THREE.Group();
+    sigilGrp.position.y = 0.055;
+    root.add(sigilGrp);
+
+    const outerRingGeo = new THREE.RingGeometry(1.92 * pw, 2.14 * pw, 24);
+    const outerRingMat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    outerRingMat.userData.baseOp = 0.78;
+    const ringOuter = new THREE.Mesh(outerRingGeo, outerRingMat);
+    ringOuter.rotation.x = -Math.PI / 2;
+    ringOuter.renderOrder = 5;
+    sigilGrp.add(ringOuter);
+
+    const innerRingGeo = new THREE.RingGeometry(1.15 * pw, 1.3 * pw, 16);
+    const innerRingMat = new THREE.MeshBasicMaterial({
+      color: 0xfff8dc,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    innerRingMat.userData.baseOp = 0.85;
+    const ring = new THREE.Mesh(innerRingGeo, innerRingMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.renderOrder = 6;
+    sigilGrp.add(ring);
+
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      const isMaj = i % 2 === 0;
+      const bGeo = this.buildSharpBladeGeo((isMaj ? 1.88 : 1.34) * pw, (isMaj ? 0.16 : 0.1) * pw);
+      const bOp = isMaj ? 0.84 : 0.66;
+      const bMat = new THREE.MeshBasicMaterial({
+        color: isMaj ? color : 0xfff8dc,
+        transparent: true,
+        opacity: bOp,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      bMat.userData.baseOp = bOp;
+      const bm = new THREE.Mesh(bGeo, bMat);
+      bm.rotation.y = ang;
+      bm.renderOrder = 5;
+      sigilGrp.add(bm);
+    }
+
+    // 2. Converging light ribbons pulling inward toward boss chest
+    const beamsGrp = new THREE.Group();
+    root.add(beamsGrp);
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const rad = 1.35 * pw;
+      const pGeo = new THREE.CylinderGeometry(0.025 * pw, 0.11 * pw, 2.2 * pw, 4, 1, true);
+      const pOp = 0.68;
+      const pMat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? color : 0xfff6d2,
+        transparent: true,
+        opacity: pOp,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      pMat.userData.baseOp = pOp;
+      const pm = new THREE.Mesh(pGeo, pMat);
+      pm.position.set(Math.sin(ang) * rad, 1.15 * pw, Math.cos(ang) * rad);
+      pm.rotation.z = -Math.sin(ang) * 0.34;
+      pm.rotation.x = Math.cos(ang) * 0.34;
+      pm.renderOrder = 6;
+      beamsGrp.add(pm);
+    }
+
+    // 3. Gathering energy core around boss torso
+    const coreGrp = new THREE.Group();
+    coreGrp.position.y = 1.25 * pw;
+    root.add(coreGrp);
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0xfff8e0,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    coreMat.userData.baseOp = 0.72;
+    const coreMesh = new THREE.Mesh(this.octGeo, coreMat);
+    coreMesh.scale.setScalar(0.32 * pw);
+    coreMesh.renderOrder = 7;
+    coreGrp.add(coreMesh);
+
+    const haloGeo = new THREE.TorusGeometry(0.75 * pw, 0.045 * pw, 4, 14);
+    const haloMat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.82,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    haloMat.userData.baseOp = 0.82;
+    const haloMesh = new THREE.Mesh(haloGeo, haloMat);
+    haloMesh.rotation.x = Math.PI * 0.38;
+    haloMesh.renderOrder = 7;
+    coreGrp.add(haloMesh);
+
+    this.fx.push({
+      m: root,
+      l: life,
+      t: life,
+      disposeGroup: true,
+      bossUltFx: {
+        kind: 'charge',
+        ownerKey,
+        zType: zType % 4,
+        spin: 3.8,
+        baseScale: pw,
+        sigil: sigilGrp,
+        ring,
+        ringOuter,
+        core: coreGrp,
+        beams: beamsGrp,
+      },
+    });
+  }
+
+  public bossUltRelease(
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    color: number,
+    zType: number,
+    scale = 1,
+    ownerKey?: string,
+    fullFx = true
+  ): void {
+    if (ownerKey) this.cancelBossUltFx(ownerKey);
+    if (this.fx.length >= 138) return;
+
+    const pw = Math.max(0.75, Math.min(1.5, scale));
+    const kind = ((zType % 4) + 4) % 4;
+    const life = kind === 1 ? 0.72 : 0.76;
+    const root = new THREE.Group();
+    root.position.set(x, y, z);
+    root.rotation.y = yaw;
+    this.scene.add(root);
+
+    // 1. Expanding outer shockwave + blazing inner core ring + 8-point ground light star
+    const outerRingGeo = new THREE.RingGeometry(0.95 * pw, 1.38 * pw, 24);
+    const outerRingMat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    outerRingMat.userData.baseOp = 0.92;
+    const ringOuter = new THREE.Mesh(outerRingGeo, outerRingMat);
+    ringOuter.position.y = 0.06;
+    ringOuter.rotation.x = -Math.PI / 2;
+    ringOuter.renderOrder = 6;
+    root.add(ringOuter);
+
+    const innerRingGeo = new THREE.RingGeometry(0.55 * pw, 0.88 * pw, 20);
+    const innerRingMat = new THREE.MeshBasicMaterial({
+      color: 0xfff8dc,
+      transparent: true,
+      opacity: 0.95,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    innerRingMat.userData.baseOp = 0.95;
+    const ring = new THREE.Mesh(innerRingGeo, innerRingMat);
+    ring.position.y = 0.075;
+    ring.rotation.x = -Math.PI / 2;
+    ring.renderOrder = 7;
+    root.add(ring);
+
+    const sigilGrp = new THREE.Group();
+    sigilGrp.position.y = 0.068;
+    root.add(sigilGrp);
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      const isMaj = i % 2 === 0;
+      const bGeo = this.buildSharpBladeGeo((isMaj ? 2.25 : 1.55) * pw, (isMaj ? 0.28 : 0.16) * pw);
+      const bOp = isMaj ? 0.9 : 0.78;
+      const bMat = new THREE.MeshBasicMaterial({
+        color: isMaj ? color : 0xfff8dc,
+        transparent: true,
+        opacity: bOp,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      bMat.userData.baseOp = bOp;
+      const bm = new THREE.Mesh(bGeo, bMat);
+      bm.rotation.y = ang;
+      bm.renderOrder = 6;
+      sigilGrp.add(bm);
+    }
+
+    // 2. Central towering light pillar (outer colored prism + bright white inner core)
+    const beamsGrp = new THREE.Group();
+    root.add(beamsGrp);
+    const pillarSegs = kind === 0 || kind === 3 ? 8 : 6;
+    const pillarH = (kind === 1 ? 4.4 : 5.6) * pw;
+    const outerPGeo = new THREE.CylinderGeometry(0.46 * pw, 0.88 * pw, pillarH, pillarSegs, 1, true);
+    const outerPMat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.62,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    outerPMat.userData.baseOp = 0.62;
+    const outerPMesh = new THREE.Mesh(outerPGeo, outerPMat);
+    outerPMesh.position.y = pillarH * 0.5;
+    outerPMesh.renderOrder = 6;
+    beamsGrp.add(outerPMesh);
+
+    const innerPGeo = new THREE.CylinderGeometry(0.18 * pw, 0.36 * pw, pillarH * 1.06, 6, 1, true);
+    const innerPMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    innerPMat.userData.baseOp = 0.9;
+    const innerPMesh = new THREE.Mesh(innerPGeo, innerPMat);
+    innerPMesh.position.y = pillarH * 0.52;
+    innerPMesh.renderOrder = 7;
+    beamsGrp.add(innerPMesh);
+
+    let boltsGrp: THREE.Group | undefined;
+    let spikes: { mesh: THREE.Object3D; dx: number; dz: number; baseY: number; speed: number; targetScaleY: number }[] | undefined;
+    let blades: { mesh: THREE.Object3D; dx: number; dz: number; speed: number; spin: number }[] | undefined;
+
+    if (kind === 0) {
+      // Zone 0: Sky-Shattering Thunder Slam — 4 jagged golden-cyan lightning bolts around impact
+      boltsGrp = new THREE.Group();
+      root.add(boltsGrp);
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2 + 0.35;
+        const rad = 1.45 * pw;
+        const bWrap = new THREE.Group();
+        bWrap.position.set(Math.sin(ang) * rad, 0, Math.cos(ang) * rad);
+        const segCount = 3;
+        for (let s = 0; s < segCount; s++) {
+          const segH = 1.45 * pw;
+          const bGeo = new THREE.CylinderGeometry(0.055 * pw, 0.08 * pw, segH, 4);
+          const bOp = s % 2 === 0 ? 0.95 : 0.85;
+          const bMat = new THREE.MeshBasicMaterial({
+            color: s % 2 === 0 ? 0xfff8dc : 0x52e8ff,
+            transparent: true,
+            opacity: bOp,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          });
+          bMat.userData.baseOp = bOp;
+          const bm = new THREE.Mesh(bGeo, bMat);
+          bm.position.set((s % 2 === 0 ? 1 : -1) * 0.16 * pw, (s + 0.5) * segH * 0.9, 0);
+          bm.rotation.z = (s % 2 === 0 ? -1 : 1) * 0.24;
+          bm.renderOrder = 8;
+          bWrap.add(bm);
+        }
+        boltsGrp.add(bWrap);
+      }
+    } else if (kind === 1) {
+      // Zone 1: Tempest Gale Blade Nova — vortex rings + 8 radiating crescent gale blades
+      boltsGrp = new THREE.Group();
+      root.add(boltsGrp);
+      for (let t = 0; t < 3; t++) {
+        const tGeo = new THREE.TorusGeometry((0.72 + t * 0.44) * pw, (0.065 - t * 0.01) * pw, 5, 18);
+        const tOp = 0.82 - t * 0.14;
+        const tMat = new THREE.MeshBasicMaterial({
+          color: t === 0 ? 0xfff8dc : color,
+          transparent: true,
+          opacity: tOp,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+        tMat.userData.baseOp = tOp;
+        const tm = new THREE.Mesh(tGeo, tMat);
+        tm.position.y = (0.42 + t * 0.85) * pw;
+        tm.rotation.x = Math.PI * 0.5 + (t % 2 === 0 ? 0.12 : -0.12);
+        tm.renderOrder = 7;
+        boltsGrp.add(tm);
+      }
+
+      blades = [];
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        const cGeo = buildCrescentSlashGeo(0.75 * pw, 0.22 * pw, Math.PI * 0.72, 10);
+        const cOp = i % 2 === 0 ? 0.92 : 0.8;
+        const cMat = new THREE.MeshBasicMaterial({
+          color: i % 2 === 0 ? color : 0xd8fff4,
+          transparent: true,
+          opacity: cOp,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+        cMat.userData.baseOp = cOp;
+        const cm = new THREE.Mesh(cGeo, cMat);
+        cm.position.set(Math.sin(ang) * 0.35 * pw, (0.36 + (i % 2) * 0.24) * pw, Math.cos(ang) * 0.35 * pw);
+        cm.rotation.y = ang;
+        cm.rotation.x = 0.14 * (i % 2 === 0 ? 1 : -1);
+        cm.renderOrder = 8;
+        root.add(cm);
+        blades.push({ mesh: cm, dx: Math.sin(ang), dz: Math.cos(ang), speed: 3.1 * pw, spin: 5.5 });
+      }
+    } else if (kind === 2) {
+      // Zone 2: Volcanic Eruption Cataclysm — 6 erupting magma crystal pillars
+      spikes = [];
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        const rad = 1.28 * pw;
+        const sGeo = new THREE.ConeGeometry(0.24 * pw, 1.85 * pw, 5);
+        const sOp = i % 2 === 0 ? 0.94 : 0.84;
+        const sMat = new THREE.MeshBasicMaterial({
+          color: i % 2 === 0 ? 0xff7820 : 0xffe066,
+          transparent: true,
+          opacity: sOp,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+        sMat.userData.baseOp = sOp;
+        const sm = new THREE.Mesh(sGeo, sMat);
+        sm.position.set(Math.sin(ang) * rad, 0.15 * pw, Math.cos(ang) * rad);
+        sm.rotation.z = -Math.sin(ang) * 0.32;
+        sm.rotation.x = Math.cos(ang) * 0.32;
+        sm.scale.set(1, 0.2, 1);
+        sm.renderOrder = 7;
+        root.add(sm);
+        spikes.push({
+          mesh: sm,
+          dx: Math.sin(ang),
+          dz: Math.cos(ang),
+          baseY: 0.75 * pw,
+          speed: 1.05 * pw,
+          targetScaleY: 1.15,
+        });
+      }
+    } else {
+      // Zone 3: Abyssal Starfall Annihilation — celestial halo + 5 plunging astral star spears
+      boltsGrp = new THREE.Group();
+      root.add(boltsGrp);
+      const cHaloGeo = new THREE.TorusGeometry(1.55 * pw, 0.08 * pw, 5, 20);
+      const cHaloMat = new THREE.MeshBasicMaterial({
+        color: 0xff90e8,
+        transparent: true,
+        opacity: 0.86,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      cHaloMat.userData.baseOp = 0.86;
+      const cHalo = new THREE.Mesh(cHaloGeo, cHaloMat);
+      cHalo.position.y = 2.4 * pw;
+      cHalo.rotation.x = Math.PI * 0.44;
+      cHalo.renderOrder = 7;
+      boltsGrp.add(cHalo);
+
+      for (let i = 0; i < 5; i++) {
+        const ang = (i / 5) * Math.PI * 2;
+        const rad = 1.48 * pw;
+        const lGeo = new THREE.CylinderGeometry(0.06 * pw, 0.14 * pw, 3.3 * pw, 5, 1, true);
+        const lOp = 0.88;
+        const lMat = new THREE.MeshBasicMaterial({
+          color: i % 2 === 0 ? 0xff4da6 : 0xd460ff,
+          transparent: true,
+          opacity: lOp,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+        lMat.userData.baseOp = lOp;
+        const lm = new THREE.Mesh(lGeo, lMat);
+        lm.position.set(Math.sin(ang) * rad, 1.55 * pw, Math.cos(ang) * rad);
+        lm.rotation.z = Math.sin(ang) * 0.22;
+        lm.rotation.x = -Math.cos(ang) * 0.22;
+        lm.renderOrder = 8;
+        boltsGrp.add(lm);
+      }
+    }
+
+    this.fx.push({
+      m: root,
+      l: life,
+      t: life,
+      disposeGroup: true,
+      bossUltFx: {
+        kind: 'release',
+        ownerKey,
+        zType: kind,
+        spin: kind === 1 ? 6.2 : 3.2,
+        baseScale: pw,
+        sigil: sigilGrp,
+        ring,
+        ringOuter,
+        beams: beamsGrp,
+        bolts: boltsGrp,
+        spikes,
+        blades,
+      },
+    });
+
+    if (fullFx) {
+      this.flash(x, y + 1.05 * pw, z, 0xfff8dc, 1.15 * pw, 0.22, this.octGeo);
+      const nSparks = 14;
+      for (let i = 0; i < nSparks && this.ps.length < 164; i++) {
+        const ang = (i / nSparks) * Math.PI * 2 + rnd(-0.2, 0.2);
+        const spd = rnd(2.1, 4.1) * pw;
+        const sz = rnd(0.028, 0.05) * pw;
+        this.spawnParticle(
+          this.octGeo,
+          x + Math.sin(ang) * 0.28 * pw,
+          y + rnd(0.25, 0.95) * pw,
+          z + Math.cos(ang) * 0.28 * pw,
+          i % 3 === 0 ? 0xffffff : i % 3 === 1 ? color : 0xffe488,
+          color,
+          sz * 0.65,
+          sz * 2.1,
+          sz * 0.65,
+          Math.sin(ang) * spd,
+          rnd(1.8, 3.8) * pw,
+          Math.cos(ang) * spd,
+          rnd(0.28, 0.5),
+          { opacity: 0.95, grav: 9.0, drag: 3.1, spin: 16, floor: y + 0.03 }
+        );
+      }
+    }
+  }
+
+  public update(rawDt: number): void {
+    const dt = Math.min(Math.max(0, Number.isFinite(rawDt) ? rawDt : 0), 0.05);
     const deferredBoltImpacts: { x: number; y: number; z: number; c: number }[] = [];
     const deferredRiftResidues: { x: number; y: number; z: number; color: number; baseScale: number }[] = [];
 
     this.fx = this.fx.filter((f) => {
+      if (!Number.isFinite(f.t) || !Number.isFinite(f.l) || f.l <= 0) {
+        this.scene.remove(f.m);
+        if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.m.children.length > 0) {
+          this.disposeObjectTree(f.m);
+        } else {
+          const o = (f.mt || f.m) as THREE.Mesh;
+          if (o.material) (o.material as THREE.Material).dispose();
+          if (o.geometry && !this.sharedGeos.has(o.geometry)) {
+            o.geometry.dispose();
+          }
+        }
+        return false;
+      }
       f.t -= dt;
       const k = Math.min(1, Math.max(0, 1 - f.t / f.l));
       if (f.arc && f.mt) {
@@ -2991,20 +3577,122 @@ export class FxSystem {
         m.scale.setScalar(fp.baseScale * scCurve);
         (m.material as THREE.Material & { opacity: number }).opacity = 0.94 * Math.pow(Math.max(0, 1 - k), 1.6);
       } else if (f.disposeGroup) {
-        if (f.t < 0.75) {
-          const fade = Math.max(0, f.t / 0.75);
+        const fadeWin = Math.min(0.65, f.l);
+        if (f.t < fadeWin) {
+          const fade = Math.max(0, f.t / Math.max(0.01, fadeWin));
           f.m.traverse((ch) => {
             const mesh = ch as THREE.Mesh;
             if (mesh.isMesh && mesh.material) {
               const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
               mats.forEach((mat) => {
                 if (!mat.transparent) mat.transparent = true;
-                mat.opacity = fade * (mesh === f.mt ? 0.36 : 1);
+                const baseOp = typeof mat.userData?.baseOp === 'number' ? mat.userData.baseOp : mesh === f.mt ? 0.36 : 1;
+                mat.opacity = fade * baseOp;
               });
             }
           });
         }
-      } else if (!f.line) {
+      } else if (f.line) {
+        const ln = f.m as THREE.Line;
+        const mat = ln.material as THREE.LineBasicMaterial;
+        if (mat) {
+          mat.opacity = Math.pow(Math.max(0, 1 - k), 1.4);
+        }
+      } else if (f.bossUltFx) {
+        const bu = f.bossUltFx;
+        const ease = 1 - Math.pow(1 - k, 3);
+        if (bu.kind === 'charge') {
+          const openIn = k < 0.2 ? k / 0.2 : 1;
+          const closeOut = k > 0.84 ? Math.max(0, 1 - (k - 0.84) / 0.16) : 1;
+          const envOp = openIn * closeOut;
+          if (bu.sigil) {
+            bu.sigil.rotation.y += bu.spin * (0.8 + k * 0.9) * dt;
+            const sSc = 0.65 + 0.42 * openIn;
+            bu.sigil.scale.set(sSc, 1, sSc);
+          }
+          if (bu.ringOuter) {
+            const rSc = 1.18 - 0.36 * ease;
+            bu.ringOuter.scale.set(rSc, rSc, 1);
+          }
+          if (bu.ring) {
+            const irSc = 0.72 + Math.sin(k * Math.PI * 4) * 0.08 + k * 0.25;
+            bu.ring.scale.set(irSc, irSc, 1);
+          }
+          if (bu.beams) {
+            const bRad = 1.15 - 0.65 * ease;
+            bu.beams.scale.set(bRad, 0.5 + 0.75 * ease, bRad);
+            bu.beams.rotation.y -= bu.spin * 0.8 * dt;
+          }
+          if (bu.core) {
+            const cSc = 0.45 + ease * 1.15;
+            bu.core.scale.setScalar(cSc);
+            bu.core.rotation.y += bu.spin * 1.4 * dt;
+            bu.core.rotation.x += bu.spin * 0.5 * dt;
+          }
+          f.m.traverse((ch) => {
+            const mesh = ch as THREE.Mesh;
+            if (mesh.isMesh && mesh.material) {
+              const mat = mesh.material as THREE.MeshBasicMaterial;
+              const baseOp = typeof mat.userData?.baseOp === 'number' ? mat.userData.baseOp : 0.8;
+              mat.opacity = baseOp * envOp;
+            }
+          });
+        } else {
+          // release
+          const fade = k < 0.1 ? k / 0.1 : Math.pow(Math.max(0, 1 - (k - 0.1) / 0.9), 1.45);
+          if (bu.ringOuter) {
+            const sc = 0.55 + ease * 1.85;
+            bu.ringOuter.scale.set(sc, sc, 1);
+          }
+          if (bu.ring) {
+            const sc = 0.45 + ease * 1.45;
+            bu.ring.scale.set(sc, sc, 1);
+          }
+          if (bu.sigil) {
+            const sc = 0.5 + ease * 0.95;
+            bu.sigil.scale.set(sc, 1, sc);
+            bu.sigil.rotation.y += bu.spin * 0.35 * dt;
+          }
+          if (bu.beams) {
+            const thin = Math.max(0.12, 1.15 - ease * 1.02);
+            bu.beams.scale.set(thin, 0.75 + ease * 0.52, thin);
+            bu.beams.rotation.y += bu.spin * 0.7 * dt;
+          }
+          if (bu.bolts) {
+            bu.bolts.rotation.y += bu.spin * (bu.zType === 1 ? 1.4 : 0.45) * dt;
+            if (bu.zType === 1) {
+              const vSc = 0.75 + ease * 0.85;
+              bu.bolts.scale.set(vSc, 0.85 + ease * 0.45, vSc);
+            } else if (bu.zType === 3) {
+              bu.bolts.position.y = -ease * 0.65 * bu.baseScale;
+            }
+          }
+          if (bu.spikes) {
+            for (const sp of bu.spikes) {
+              sp.mesh.position.x += sp.dx * sp.speed * dt;
+              sp.mesh.position.z += sp.dz * sp.speed * dt;
+              const rise = k < 0.25 ? k / 0.25 : 1;
+              sp.mesh.scale.set(1.05 - k * 0.35, 0.2 + sp.targetScaleY * rise, 1.05 - k * 0.35);
+              sp.mesh.position.y = sp.baseY * (0.25 + 0.75 * rise);
+            }
+          }
+          if (bu.blades) {
+            for (const bl of bu.blades) {
+              bl.mesh.position.x += bl.dx * bl.speed * dt;
+              bl.mesh.position.z += bl.dz * bl.speed * dt;
+              bl.mesh.rotation.y += bl.spin * dt;
+            }
+          }
+          f.m.traverse((ch) => {
+            const mesh = ch as THREE.Mesh;
+            if (mesh.isMesh && mesh.material) {
+              const mat = mesh.material as THREE.MeshBasicMaterial;
+              const baseOp = typeof mat.userData?.baseOp === 'number' ? mat.userData.baseOp : 0.85;
+              mat.opacity = baseOp * Math.max(0, fade);
+            }
+          });
+        }
+      } else {
         const m = f.m as THREE.Mesh;
         const ease = 1 - Math.pow(1 - k, 4);
         const mat = m.material as THREE.Material & { opacity: number };
@@ -3029,7 +3717,7 @@ export class FxSystem {
           });
         }
         this.scene.remove(f.m);
-        if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam) {
+        if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.m.children.length > 0) {
           this.disposeObjectTree(f.m);
         } else {
           const o = (f.mt || f.m) as THREE.Mesh;
@@ -3055,6 +3743,12 @@ export class FxSystem {
     for (let i = this.ps.length - 1; i >= 0; i--) {
       const q = this.ps[i];
       const m = q.m;
+      if (!Number.isFinite(q.l) || q.l <= 0) {
+        this.scene.remove(m);
+        (m.material as THREE.Material).dispose();
+        this.ps.splice(i, 1);
+        continue;
+      }
       q.l -= dt;
       const g = q.grav ?? 12;
       q.vy -= g * dt;
@@ -3095,7 +3789,7 @@ export class FxSystem {
   public clear(): void {
     for (const f of this.fx) {
       this.scene.remove(f.m);
-      if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam) {
+      if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.bossUltFx || f.m.children.length > 0) {
         this.disposeObjectTree(f.m);
       } else {
         const o = (f.mt || f.m) as THREE.Mesh;

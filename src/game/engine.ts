@@ -1789,7 +1789,7 @@ export class SkySectEngine {
         title: `🐉 จ้าวอสูร ${zone.n}`,
         sub: `${zone.lr || ''} · HP ${Math.ceil(hp).toLocaleString('en')}`,
         x: b.position.x,
-        y: b.position.y + 1.45,
+        y: b.position.y + 1.95,
         z: b.position.z,
         bossZoneIdx: zi,
       });
@@ -2557,6 +2557,7 @@ export class SkySectEngine {
     this.followedActor = actor;
     if (actor) {
       const prevV = this.sect.v;
+      const prevVi = this.sect.vi;
       let actorV: (typeof this.world.vs)[number] | null = null;
       if (actor.kind === 'disciple') {
         actorV = this.world.vs[actor.vsIdx] ?? null;
@@ -2585,7 +2586,9 @@ export class SkySectEngine {
           }
         }
         this.sect.v = nextV;
-        if ((prevV === 1) !== (nextV === 1)) this.clearZoneOverlays();
+        if ((prevV === 1) !== (nextV === 1) || (nextV === 1 && prevVi !== this.sect.vi)) {
+          this.clearZoneOverlays();
+        }
         this.sect.onViewChanged(nextV);
         this.world.setSectVisible(nextV !== 1);
         this.panXT = pos.x;
@@ -3273,7 +3276,7 @@ export class SkySectEngine {
     }
 
     if (this.run && !this.pz) {
-      this.fx.update(raw);
+      this.fx.update(Math.min(raw, 0.05));
     }
     this.sect.frStep(raw);
 
@@ -3282,6 +3285,7 @@ export class SkySectEngine {
       const fpos = this.getActorWorldPos(this.followedActor);
       if (fpos) {
         const prevFollowV = this.sect.v;
+        const prevFollowVi = this.sect.vi;
         const tp = this.sect.towerPagoda?.position;
         if (this.followedActor.kind === 'disciple') {
           const fv = this.world.vs[this.followedActor.vsIdx];
@@ -3314,11 +3318,14 @@ export class SkySectEngine {
         } else {
           this.sect.v = 0;
         }
-        if (prevFollowV !== this.sect.v) {
-          if ((prevFollowV === 1) !== (this.sect.v === 1)) {
+        if (prevFollowV !== this.sect.v || (this.sect.v === 1 && prevFollowVi !== this.sect.vi)) {
+          if ((prevFollowV === 1) !== (this.sect.v === 1) || (this.sect.v === 1 && prevFollowVi !== this.sect.vi)) {
             this.clearZoneOverlays();
           }
-          this.world.setSectVisible(this.sect.v !== 1);
+          if (prevFollowV !== this.sect.v) {
+            this.sect.onViewChanged(this.sect.v);
+            this.world.setSectVisible(this.sect.v !== 1);
+          }
           this.emitHud();
         }
         if (Math.hypot(fpos.x - this.panXT, fpos.z - this.panZT) > 0.002) {
@@ -4108,7 +4115,7 @@ export class SkySectEngine {
           this.selectedBuilding = null;
         } else {
           sb.x = b.position.x;
-          sb.y = b.position.y + 1.45;
+          sb.y = b.position.y + 1.95;
           sb.z = b.position.z;
           sb.sub = `${this.sect.IS[sb.bossZoneIdx]?.lr || ''} · HP ${Math.ceil(hp).toLocaleString('en')}`;
         }
@@ -4554,9 +4561,9 @@ export class SkySectEngine {
           const pct = `${Math.max(2, Math.min(100, (hp / maxHp) * 100)).toFixed(1)}%`;
           const minLv = zoneUnlockLv(zi);
           const bossLv = Math.max(minLv, zoneUnlockLv(zi + 1) - 1);
-          const baseY = this.sect.IS[zi]?.p[1] ?? b.position.y - 1.15;
-          const bossBaseScale = zi >= 4 ? 1.08 + Math.min(0.24, (zi - 3) * 0.04) : 1.0;
-          const bossTopY = baseY + 1.15 + (zi % 4 === 3 ? 1.78 : 1.38) * bossBaseScale;
+          const baseY = this.sect.IS[zi]?.p[1] ?? b.position.y;
+          const bossBaseScale = (0.72 + Math.min(3, zi) * 0.09) * (zi >= 4 ? 1.06 + Math.min(0.2, (zi - 3) * 0.035) : 1.0);
+          const bossTopY = baseY + (zi % 4 === 3 ? 2.55 : 2.25) * bossBaseScale;
           this._proj.set(b.position.x, bossTopY, b.position.z).project(this.cam);
           const sx = (this._proj.x + 1) * 0.5 * vw;
           const sy = (1 - this._proj.y) * 0.5 * vh;

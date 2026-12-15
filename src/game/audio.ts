@@ -5,6 +5,8 @@ export type SfxKey =
   | 'kill'
   | 'boss_kill'
   | 'boss_atk'
+  | 'boss_ult_charge'
+  | 'boss_ult'
   | 'hurt'
   | 'ko'
   | 'slash'
@@ -51,6 +53,8 @@ const SFX_COOLDOWN: Record<SfxKey, number> = {
   kill: 110,
   boss_kill: 450,
   boss_atk: 180,
+  boss_ult_charge: 350,
+  boss_ult: 350,
   hurt: 150,
   ko: 320,
   slash: 85,
@@ -422,6 +426,20 @@ export class AudioEngine {
         this.tone(108 * p(j), 0.28, 'sawtooth', 0.09 * gVol, 38 * p(j), false, 0, 0.004);
         this.tone(72 * p(j), 0.3, 'sine', 0.14 * gVol, 32 * p(j), false, 0, 0.004);
         this.noise(0.24, 'lowpass', 950, 140, 0.11 * gVol, 0.8);
+        break;
+      }
+      case 'boss_ult_charge': {
+        this.tone(140, 0.42, 'sawtooth', 0.08 * gVol, 420, false, 0, 0.03);
+        this.tone(280, 0.38, 'triangle', 0.09 * gVol, 660, false, 0.06, 0.02);
+        this.noise(0.36, 'bandpass', 420, 1850, 0.085 * gVol, 1.8);
+        break;
+      }
+      case 'boss_ult': {
+        const j = jitter();
+        this.tone(132 * p(j), 0.46, 'sawtooth', 0.13 * gVol, 28 * p(j), false, 0, 0.004);
+        this.tone(86 * p(j), 0.52, 'sine', 0.18 * gVol, 24 * p(j), false, 0, 0.004);
+        this.tone(780 * p(j), 0.22, 'triangle', 0.09 * gVol, 220 * p(j), false, 0.02, 0.003);
+        this.noise(0.42, 'lowpass', 1900, 110, 0.16 * gVol, 0.9);
         break;
       }
       case 'boss_kill': {
