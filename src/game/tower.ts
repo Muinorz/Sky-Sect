@@ -102,7 +102,6 @@ export interface TowerPartyMember {
   def: number;
   spd: number;
   qi: number;
-  mech: number;
   atkInterval: number;
   atkTimer: number;
   chargeCur: number;

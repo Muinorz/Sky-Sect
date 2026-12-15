@@ -104,12 +104,14 @@ import {
   getActiveCharSkin,
   getActiveWeaponSkin,
   getCharSkinDef,
+  getSkinStar,
   getWeaponSkinCategory,
   getWeaponSkinDef,
   rollSkinGachaEntry,
   setActiveSectSkins,
   SKIN_GACHA_COSTS,
   SKIN_TICKET_BOSS_RATES,
+  unlockOrUpgradeSkinWithShards,
 } from './skins';
 import {
   ensureDailyState,
@@ -183,7 +185,9 @@ import type {
   SectPeriodQuestState,
   SectSkinState,
   SectState,
+  SkinBannerMode,
   SkinPullResultItem,
+  SkinStatFocus,
   UltimateCutsceneEvent,
   VillagerEntity,
   WorkerSpecialtyId,
@@ -732,8 +736,8 @@ export class SectSystem {
     }
     if (!this.st.v7) {
       this.st.v7 = 1;
-      const baseLv1 = [100, 10, 5, 5, 5, 3];
-      const noviceG = [24, 3, 2, 2, 2, 1];
+      const baseLv1 = [100, 10, 5, 5, 8];
+      const noviceG = [24, 3, 2, 2, 3];
       const recomputeItem = (it: GearItem | undefined | null) => {
         if (!it || it.sealed) return;
         it.stats = computeGearStats({
@@ -770,6 +774,35 @@ export class SectSystem {
       }
       if (this.st.bh) {
         this.st.bh = [];
+      }
+    }
+    if (!this.st.v8) {
+      this.st.v8 = 1;
+      const recomputeItem5 = (it: GearItem | undefined | null) => {
+        if (!it) return;
+        if (it.sealed) {
+          it.stats = [0, 0, 0, 0, 0];
+          return;
+        }
+        it.stats = computeGearStats({
+          slot: it.slot,
+          lv: it.lv || 1,
+          rarity: it.rarity,
+          ln: it.ln,
+          style: it.style,
+          element: it.element,
+        });
+      };
+      for (const d of this.st.dis || []) {
+        if (!d) continue;
+        d.s = this.computeBalancedLineageStats(d.lv, d.t || 0, d.ln);
+        if (d.eq) {
+          for (const sl of GEAR_SLOTS) recomputeItem5(d.eq[sl]);
+        }
+        d.hp = Math.max(1, Math.min(d.hp || d.s[0], d.s[0]));
+      }
+      if (Array.isArray(this.st.eqInv)) {
+        for (const it of this.st.eqInv) recomputeItem5(it);
       }
     }
 
@@ -926,7 +959,7 @@ export class SectSystem {
   }
 
   public fresh(): DiscipleData {
-    return { lv: 1, ex: 0, t: 0, ln: -1, s: [100, 10, 5, 5, 5, 3], hp: 100, st: 'home', isl: -1, eq: {} };
+    return { lv: 1, ex: 0, t: 0, ln: -1, s: [100, 10, 5, 5, 8], hp: 100, st: 'home', isl: -1, eq: {} };
   }
 
   private assignDiscipleName(d: DiscipleData, idx: number, extraUsed?: Set<string>): void {
@@ -940,7 +973,7 @@ export class SectSystem {
   }
 
   public createNoviceDisciple(idxHint = 0, excludeNames?: Set<string>): DiscipleData {
-    const base = [40, 4, 2, 3, 3, 2];
+    const base = [40, 4, 2, 3, 5];
     const d: DiscipleData = {
       lv: 1,
       ex: 0,
@@ -1014,6 +1047,7 @@ export class SectSystem {
       raid: 1,
       v6: 1,
       v7: 1,
+      v8: 1,
       v5: 1,
       v4: 1,
       keep: 0,
@@ -2482,14 +2516,14 @@ export class SectSystem {
   }
 
   public computeBalancedLineageStats(lv: number, tier: number, ln: number): number[] {
-    let s = [40, 4, 2, 3, 3, 2];
+    let s = [40, 4, 2, 3, 5];
     const safeLv = Math.max(1, Math.round(lv || 1));
     const safeTier = Math.max(0, Math.min(4, Math.round(tier || 0)));
     let appliedTiers = 0;
 
     for (let curLv = 2; curLv <= safeLv; curLv++) {
-      const growth = curLv <= 5 || ln < 0 || !LN[ln] ? [2, 1, 1, 1, 1, 1] : LN[ln].g;
-      for (let k = 0; k < 6; k++) {
+      const growth = curLv <= 5 || ln < 0 || !LN[ln] ? [2, 1, 1, 1, 2] : LN[ln].g;
+      for (let k = 0; k < 5; k++) {
         s[k] += growth[k];
       }
       while (appliedTiers < safeTier && curLv >= (CP[appliedTiers] ?? 1e9)) {
@@ -2693,7 +2727,6 @@ export class SectSystem {
         p.def = eff[2];
         p.spd = eff[3];
         p.qi = eff[4];
-        p.mech = eff[5];
         p.atkInterval = Math.max(0.45, Math.min(2.2, 1.18 * atkSpd.intervalScale));
         p.atkTimer = 0;
         p.chargeCur = 0;
@@ -3583,8 +3616,7 @@ export class SectSystem {
       Math.max(1, Math.round((raw[1] || 0) * statMul * forge * (1 + wBon.atkPct) + wBon.atkFlat)),
       Math.max(1, Math.round((raw[2] || 0) * statMul * (1 + (forge - 1) * 0.6) * (1 + aBon.defPct) + aBon.defFlat)),
       Math.max(1, Math.round((raw[3] || 0) * statMul * (1 + aBon.spdPct))),
-      Math.max(1, Math.round((raw[4] || 0) * statMul * (1 + wBon.qiMechPct))),
-      Math.max(1, Math.round((raw[5] || 0) * statMul * (1 + wBon.qiMechPct))),
+      Math.max(1, Math.round((raw[4] || 0) * statMul * (1 + wBon.qiPct))),
     ];
   }
 
@@ -3594,7 +3626,7 @@ export class SectSystem {
       1,
       Math.round(
         s[1] +
-          (d.ln === 4 ? s[5] * 0.6 : d.ln === 5 || d.ln === 8 ? s[5] * 0.55 : 0) +
+          (d.ln === 4 ? s[4] * 0.52 : d.ln === 5 || d.ln === 8 ? s[4] * 0.48 : 0) +
           (d.ln === 2 ? s[4] * 0.55 : d.ln === 9 ? s[4] * 0.5 : 0) +
           (d.ln === 10 ? s[3] * 0.3 + s[4] * 0.2 : 0) +
           (d.ln === 11 ? s[3] * 0.35 : 0)
@@ -3650,7 +3682,7 @@ export class SectSystem {
     const s = this.getEffectiveStats(d);
     return Math.max(
       1,
-      Math.round(s[0] * 0.2 + s[1] * 1.8 + s[2] * 1.4 + s[3] * 0.9 + s[4] + s[5])
+      Math.round(s[0] * 0.2 + s[1] * 1.8 + s[2] * 1.4 + s[3] * 1.0 + s[4] * 1.25)
     );
   }
 
@@ -4623,7 +4655,6 @@ export class SectSystem {
         p.def = eff[2];
         p.spd = eff[3];
         p.qi = eff[4];
-        p.mech = eff[5];
         p.cp = this.cp(d);
       }
     }
@@ -4643,8 +4674,10 @@ export class SectSystem {
     this.syncLineageStatsAfterSkinChange(ln, prevMaxHps);
     this.refreshAllDiscipleVisuals();
     this.cb.sfx('shield', undefined, undefined, { vol: 0.45, pitch: 1.25 });
-    const bonStr = def.rarity > 0 ? ` (${formatSkinBonusSummary('char', def.rarity)})` : '';
-    this.cb.toast(`👘 เปลี่ยนชุดของ${LN[ln].n}: ${def.icon} ${def.name}${bonStr}`);
+    const star = getSkinStar(s, def.id);
+    const starStr = star > 0 ? ` ★${star}` : '';
+    const bonStr = def.rarity > 0 ? ` (${formatSkinBonusSummary('char', def.rarity, def, star)})` : '';
+    this.cb.toast(`👘 เปลี่ยนชุดของ${LN[ln].n}: ${def.icon} ${def.name}${starStr}${bonStr}`);
     return true;
   }
 
@@ -4667,8 +4700,10 @@ export class SectSystem {
     this.syncLineageStatsAfterSkinChange(ln, prevMaxHps);
     this.refreshAllDiscipleVisuals();
     this.cb.sfx('forge');
-    const bonStr = def.rarity > 0 ? ` (${formatSkinBonusSummary('weapon', def.rarity)})` : '';
-    this.cb.toast(`⚔️ เปลี่ยนสกินอาวุธ${LN[ln].n}: ${def.icon} ${def.name}${bonStr}`);
+    const star = getSkinStar(s, def.id);
+    const starStr = star > 0 ? ` ★${star}` : '';
+    const bonStr = def.rarity > 0 ? ` (${formatSkinBonusSummary('weapon', def.rarity, def, star)})` : '';
+    this.cb.toast(`⚔️ เปลี่ยนสกินอาวุธ${LN[ln].n}: ${def.icon} ${def.name}${starStr}${bonStr}`);
     return true;
   }
 
@@ -4683,11 +4718,111 @@ export class SectSystem {
     return next;
   }
 
+  public setSkinBannerOptions(opts: {
+    bannerMode?: SkinBannerMode;
+    focusLn?: number | null;
+    focusStat?: SkinStatFocus;
+  }): SectSkinState {
+    const skins = this.getSkinState();
+    if (opts.bannerMode === 'all' || opts.bannerMode === 'char' || opts.bannerMode === 'weapon') {
+      skins.bannerMode = opts.bannerMode;
+    }
+    if ('focusLn' in opts) {
+      skins.focusLn =
+        opts.focusLn != null && opts.focusLn >= 0 && opts.focusLn < TOTAL_LINEAGE_COUNT
+          ? opts.focusLn
+          : null;
+    }
+    if (
+      opts.focusStat === 'any' ||
+      opts.focusStat === 'hp' ||
+      opts.focusStat === 'atk' ||
+      opts.focusStat === 'def' ||
+      opts.focusStat === 'spd' ||
+      opts.focusStat === 'qi'
+    ) {
+      skins.focusStat = opts.focusStat;
+    }
+    return this.getSkinState();
+  }
+
+  public upgradeSkinWithShards(
+    kind: 'char' | 'weapon',
+    skinId: string
+  ): { ok: boolean; reason?: string; wasNew?: boolean; newStar?: number; cost?: number } {
+    const skins = this.getSkinState();
+    const prevByLn = new Map<number, Map<DiscipleData, number>>();
+    for (let ln = 0; ln < TOTAL_LINEAGE_COUNT; ln++) {
+      const equipped =
+        kind === 'char' ? skins.equippedCharSkinByLineage[ln] : skins.equippedWeaponSkinByLineage[ln];
+      if (equipped === skinId) {
+        prevByLn.set(ln, this.snapshotLineageMaxHps(ln));
+      }
+    }
+
+    const res = unlockOrUpgradeSkinWithShards(skins, kind, skinId);
+    const wasNew = res.action === 'unlock';
+    if (!res.ok) {
+      const errMsg =
+        res.reason === 'shards'
+          ? `💎 เศษสกินไม่พอ (ต้องการ ${res.spentShards}💎)`
+          : res.reason === 'max'
+            ? '★ สกินนี้อัปดาวเต็ม 5 ดาวแล้ว'
+            : res.reason === 'starter'
+              ? 'สกินเริ่มต้นไม่รองรับการอัปดาว'
+              : 'ไม่พบข้อมูลสกิน';
+      this.cb.toast(errMsg);
+      return { ok: false, reason: errMsg, wasNew: false, newStar: res.newStar, cost: res.spentShards };
+    }
+
+    setActiveSectSkins(skins);
+    setActivePortraitSkins(skins);
+    if (!wasNew) {
+      for (const [ln, prevMax] of prevByLn.entries()) {
+        this.syncLineageStatsAfterSkinChange(ln, prevMax);
+      }
+    }
+    this.refreshAllDiscipleVisuals();
+    this.cb.sfx(wasNew || res.newStar >= 5 ? 'awaken' : 'forge');
+
+    const def = kind === 'char' ? getCharSkinDef(skinId) : getWeaponSkinDef(skinId);
+    if (def) {
+      const bonStr = formatSkinBonusSummary(kind, def.rarity, def, res.newStar);
+      if (wasNew) {
+        this.cb.toast(`💎 ปลดล็อกสกินใหม่: ${def.icon} ${def.name} (${bonStr})`);
+      } else {
+        this.cb.toast(`★ อัปเกรดดาวสกิน: ${def.icon} ${def.name} → ★${res.newStar} (${bonStr})`);
+      }
+    }
+    return {
+      ok: true,
+      wasNew,
+      newStar: res.newStar,
+      cost: res.spentShards,
+    };
+  }
+
   public pullSkinGacha(
     mode: 'ticket1' | 'ticket10',
-    opts?: { silentFeedback?: boolean }
+    opts?: {
+      silentFeedback?: boolean;
+      bannerMode?: SkinBannerMode;
+      focusLn?: number | null;
+      focusStat?: SkinStatFocus;
+    }
   ): SkinPullResultItem[] | null {
     const skins = this.getSkinState();
+    const bannerMode: SkinBannerMode = opts?.bannerMode ?? skins.bannerMode ?? 'all';
+    const focusLn =
+      opts && 'focusLn' in opts
+        ? opts.focusLn ?? null
+        : skins.focusLn ?? null;
+    const focusStat: SkinStatFocus = opts?.focusStat ?? skins.focusStat ?? 'any';
+    skins.bannerMode = bannerMode;
+    skins.focusLn =
+      focusLn != null && focusLn >= 0 && focusLn < TOTAL_LINEAGE_COUNT ? focusLn : null;
+    skins.focusStat = focusStat;
+
     const cost = mode === 'ticket10' ? SKIN_GACHA_COSTS.ticket10 : SKIN_GACHA_COSTS.ticket1;
     const currentTickets = Math.max(0, Math.floor(skins.tickets || 0));
     if (currentTickets < cost) {
@@ -4698,23 +4833,41 @@ export class SectSystem {
     }
     skins.tickets = currentTickets - cost;
 
+    const prevHpsByLn = new Map<number, Map<DiscipleData, number>>();
+    for (let ln = 0; ln < TOTAL_LINEAGE_COUNT; ln++) {
+      prevHpsByLn.set(ln, this.snapshotLineageMaxHps(ln));
+    }
+
     const count = mode === 'ticket10' ? 10 : 1;
     const results: SkinPullResultItem[] = [];
     let totalRefundCoins = 0;
     let totalRefundTickets = 0;
     let totalLuckTokens = 0;
+    let totalShards = 0;
     let newCount = 0;
+    let starUpCount = 0;
     let gotImmortal = false;
+    const starredSkinIds = new Set<string>();
 
     for (let i = 0; i < count; i++) {
-      const entry = rollSkinGachaEntry({ skins });
+      const entry = rollSkinGachaEntry({
+        skins,
+        bannerMode,
+        focusLn: skins.focusLn,
+        focusStat,
+      });
       results.push(entry);
       if (entry.isNew) {
         newCount++;
       } else {
         totalRefundCoins += entry.refundCoins;
         totalRefundTickets += entry.refundTickets || 0;
+        if (entry.isStarUp) {
+          starUpCount++;
+          starredSkinIds.add(entry.id);
+        }
       }
+      totalShards += entry.grantedShards || 0;
       totalLuckTokens += entry.bonusLuckTokens || 0;
       if (entry.rarity >= 3) gotImmortal = true;
     }
@@ -4727,23 +4880,38 @@ export class SectSystem {
       this.addEnhanceLuckTokens(totalLuckTokens);
     }
 
-    if (!opts?.silentFeedback) {
-      const luckNote = totalLuckTokens > 0 ? ` · +${totalLuckTokens}🧿 เหรียญเสริมดวง` : '';
-      if (newCount > 0 && gotImmortal) {
-        this.cb.toast(`🌟 ปลดล็อกสกินระดับ [เซียน] ใหม่! ตั้งค่าใช้งานได้ที่ 👥 ศิษย์ → 🎨 สกิน${luckNote}`);
-      } else if (newCount > 0) {
-        this.cb.toast(`✨ ปลดล็อกสกินใหม่ ${newCount} แบบ!${luckNote}`);
-      } else if (totalRefundCoins > 0 || totalRefundTickets > 0 || totalLuckTokens > 0) {
-        this.cb.toast(
-          `♻️ สุ่มได้สกินซ้ำ — คืนทุน ${totalRefundCoins > 0 ? `+${totalRefundCoins}🪙` : ''}${
-            totalRefundTickets > 0 ? ` +${totalRefundTickets}🎫` : ''
-          }${luckNote}`
-        );
+    if (starredSkinIds.size > 0) {
+      for (let ln = 0; ln < TOTAL_LINEAGE_COUNT; ln++) {
+        const eqChar = skins.equippedCharSkinByLineage[ln];
+        const eqWpn = skins.equippedWeaponSkinByLineage[ln];
+        if ((eqChar && starredSkinIds.has(eqChar)) || (eqWpn && starredSkinIds.has(eqWpn))) {
+          const prevMax = prevHpsByLn.get(ln);
+          if (prevMax) this.syncLineageStatsAfterSkinChange(ln, prevMax);
+        }
       }
+      this.refreshAllDiscipleVisuals();
+    } else {
+      setActivePortraitSkins(skins);
     }
 
-    setActivePortraitSkins(skins);
     if (!opts?.silentFeedback) {
+      const extras: string[] = [];
+      if (totalShards > 0) extras.push(`+${totalShards}💎`);
+      if (totalRefundCoins > 0) extras.push(`+${totalRefundCoins}🪙`);
+      if (totalRefundTickets > 0) extras.push(`+${totalRefundTickets}🎫`);
+      if (totalLuckTokens > 0) extras.push(`+${totalLuckTokens}🧿`);
+      const extraStr = extras.length > 0 ? ` (${extras.join(' · ')})` : '';
+      if (newCount > 0 && gotImmortal) {
+        this.cb.toast(`🌟 ปลดล็อกสกินระดับ [เซียน] ใหม่! ตั้งค่าใช้งานได้ที่ 👥 ศิษย์ → 🎨 สกิน${extraStr}`);
+      } else if (newCount > 0 && starUpCount > 0) {
+        this.cb.toast(`✨ ได้สกินใหม่ ${newCount} แบบ และอัปดาว ★ ${starUpCount} ชิ้น${extraStr}`);
+      } else if (newCount > 0) {
+        this.cb.toast(`✨ ปลดล็อกสกินใหม่ ${newCount} แบบ!${extraStr}`);
+      } else if (starUpCount > 0) {
+        this.cb.toast(`★ สกินซ้ำหลอมรวมอัปดาว ${starUpCount} ชิ้น!${extraStr}`);
+      } else if (extras.length > 0) {
+        this.cb.toast(`♻️ สุ่มได้สกินดาวเต็ม${extraStr}`);
+      }
       this.cb.sfx(gotImmortal ? 'awaken' : 'forge');
     }
     this.cb.onUiSync();
@@ -5860,14 +6028,15 @@ export class SectSystem {
       o.y = -0.03 + br * 0.016;
     } else if (animGroup === 'hammer') {
       // Heavy 2-hand warhammer / battle-axe / sky halberd brace across chest
+      const isPolearm = weaponStyle === 'halberd_sky' || weaponStyle === 'spear_azure';
       o.lx = ln === 1 ? -0.38 : -0.34;
       o.rx = ln === 1 ? 0.38 : 0.35;
-      o.a1 = (weaponStyle === 'halberd_sky' ? -0.84 : -0.88) + br * 0.03;
+      o.a1 = (isPolearm ? -0.84 : -0.88) + br * 0.03;
       o.ay1 = -0.18;
-      o.az1 = weaponStyle === 'halberd_sky' ? -0.66 : -0.68;
-      o.wr = weaponStyle === 'halberd_sky' ? 1.06 : 1.1;
+      o.az1 = isPolearm ? -0.66 : -0.68;
+      o.wr = isPolearm ? 1.06 : 1.1;
       o.swy = 0.12;
-      o.swz = weaponStyle === 'halberd_sky' ? 0.66 : 0.64;
+      o.swz = isPolearm ? 0.66 : 0.64;
       o.tw = ln === 1 ? -0.24 : -0.18;
       o.ln = ln === 1 ? 0.16 : 0.12;
       o.y = (ln === 1 ? -0.055 : -0.04) + br * 0.013;
@@ -5971,8 +6140,8 @@ export class SectSystem {
         o.y = 0.035 + br * 0.022;
       }
     } else if (animGroup === 'bow') {
-      if (weaponStyle === 'crossbow_dragon') {
-        // Two-handed dragon repeating crossbow stock brace
+      if (weaponStyle === 'crossbow_dragon' || weaponStyle === 'cannon_repeater') {
+        // Two-handed dragon repeating crossbow / spirit cannon stock brace
         o.lx = -0.36;
         o.rx = 0.38;
         o.a1 = -0.54 + br * 0.02;
@@ -6002,7 +6171,11 @@ export class SectSystem {
         solveDiscipleLeftHandOnWeapon(o, shoulderX, grip[0], grip[1], grip[2]);
       }
     } else if (animGroup === 'sword' || ln === 0 || ln === 6 || ln === 11) {
-      if (weaponStyle === 'greatsword_dragon') {
+      if (
+        weaponStyle === 'greatsword_dragon' ||
+        weaponStyle === 'greatsword_colossus' ||
+        weaponStyle === 'greatsword_abyss'
+      ) {
         // Heroic diagonal up-right dragon greatsword stance: pommel lower-left (left hand), blade up-right
         o.lx = -0.34;
         o.rx = 0.36;
@@ -6046,7 +6219,7 @@ export class SectSystem {
   }
 
   public getDiscipleDefenseProfile(d: DiscipleData): { dodgeChance: number; guardDur: number; guardCd: number; guardChance: number } {
-    const spd = effStats(d)[3];
+    const spd = Math.max(0, effStats(d)[3] || 0);
     const catPerk = getWeaponCategoryPerk(getDiscipleWeaponCategory(d));
     const lnDodge =
       d.ln === 11
@@ -6060,7 +6233,8 @@ export class SectSystem {
         : d.ln === 3 || d.ln === 5 || d.ln === 9
         ? 0.02
         : 0;
-    const dodgeChance = Math.max(0.08, Math.min(0.4, 0.08 + Math.min(0.18, spd * 0.0022) + lnDodge + catPerk.dodgeBonus));
+    const spdDodge = (0.24 * spd) / (spd + 380);
+    const dodgeChance = Math.max(0.08, Math.min(0.45, 0.08 + spdDodge + lnDodge + catPerk.dodgeBonus));
     const guardDur = Number((1.0 + catPerk.guardDurAdd).toFixed(2));
     const guardCd = Math.max(5.5, 10 + catPerk.guardCdDelta);
     const guardChance = Math.min(0.95, 0.8 + catPerk.guardChanceAdd);
@@ -6169,9 +6343,15 @@ export class SectSystem {
     }
 
     if (animGroup === 'bow' || animGroup === 'launcher' || animGroup === 'bot' || animGroup === 'gauntlet') {
-      if (weaponStyle === 'crossbow_dragon' || animGroup === 'launcher' || weaponStyle === 'bow_runic' || animGroup === 'bow') {
+      if (
+        weaponStyle === 'crossbow_dragon' ||
+        weaponStyle === 'cannon_repeater' ||
+        animGroup === 'launcher' ||
+        weaponStyle === 'bow_runic' ||
+        animGroup === 'bow'
+      ) {
         const ik = this._ikPoseTmp;
-        const isBow = animGroup === 'bow' && weaponStyle !== 'crossbow_dragon';
+        const isBow = animGroup === 'bow' && weaponStyle !== 'crossbow_dragon' && weaponStyle !== 'cannon_repeater';
         ik.a1 = (isBow ? -1.16 : -0.56) - breathe * 0.45 - df * 0.12;
         ik.ea1 = 0;
         ik.ay1 = isBow ? 0.14 : -0.2;
@@ -6220,7 +6400,10 @@ export class SectSystem {
 
     const twoHandMeleeGrip =
       weaponStyle === 'greatsword_dragon' ||
+      weaponStyle === 'greatsword_colossus' ||
+      weaponStyle === 'greatsword_abyss' ||
       weaponStyle === 'halberd_sky' ||
+      weaponStyle === 'spear_azure' ||
       weaponStyle === 'axe_titan' ||
       weaponStyle === 'hammer_thor' ||
       weaponStyle === 'steward_mallet' ||
@@ -6232,7 +6415,10 @@ export class SectSystem {
     if (twoHandMeleeGrip) {
       // อาวุธหนักสองมือ / ดาบใหญ่: ย่อเข่าขวางด้ามอาวุธรับแรงปะทะทั้งสองมือ
       const ik = this._ikPoseTmp;
-      const isGreatsword = weaponStyle === 'greatsword_dragon';
+      const isGreatsword =
+        weaponStyle === 'greatsword_dragon' ||
+        weaponStyle === 'greatsword_colossus' ||
+        weaponStyle === 'greatsword_abyss';
       ik.a1 = (isGreatsword ? -1.36 : -0.94) + breathe * 0.5 - df * 0.14;
       ik.ea1 = 0;
       ik.ay1 = isGreatsword ? -0.14 : -0.18;
@@ -6379,7 +6565,7 @@ export class SectSystem {
       o.lx = lerp(o.lx, -0.45, draw);
       o.rx = lerp(o.rx, 0.45, draw);
       o.y = lerp(-0.04, -0.15, draw) + peak * 0.05 + Math.abs(tremor) * 0.18;
-      if (weaponStyle === 'crossbow_dragon' || animGroup === 'launcher') {
+      if (weaponStyle === 'crossbow_dragon' || weaponStyle === 'cannon_repeater' || animGroup === 'launcher') {
         o.a1 = lerp(-0.52, -0.66, surge) + tremor * 0.4;
         o.ay1 = -0.2;
         o.az1 = -0.82;
@@ -6431,7 +6617,10 @@ export class SectSystem {
 
     const twoHandChargeGrip =
       weaponStyle === 'greatsword_dragon' ||
+      weaponStyle === 'greatsword_colossus' ||
+      weaponStyle === 'greatsword_abyss' ||
       weaponStyle === 'halberd_sky' ||
+      weaponStyle === 'spear_azure' ||
       weaponStyle === 'axe_titan' ||
       weaponStyle === 'hammer_thor' ||
       weaponStyle === 'steward_mallet' ||
@@ -6444,7 +6633,10 @@ export class SectSystem {
     if (choreo === 'cleave' || twoHandChargeGrip) {
       o.lx = lerp(o.lx, -0.46, draw);
       o.rx = lerp(o.rx, 0.46, draw);
-      const isGreatsword = weaponStyle === 'greatsword_dragon';
+      const isGreatsword =
+        weaponStyle === 'greatsword_dragon' ||
+        weaponStyle === 'greatsword_colossus' ||
+        weaponStyle === 'greatsword_abyss';
       if (choreo === 'cleave') {
         o.a1 = lerp(-0.98, -2.52, surge) + tremor * 0.55;
         o.wr = lerp(1.18, 1.24, surge);
@@ -6539,7 +6731,10 @@ export class SectSystem {
     }
 
     // Two-handed bow: keep bow drawn diagonally across front-center so left hand stays locked on bowstring
-    if (weaponStyle === 'bow_runic' || (animGroup === 'bow' && weaponStyle !== 'crossbow_dragon')) {
+    if (
+      weaponStyle === 'bow_runic' ||
+      (animGroup === 'bow' && weaponStyle !== 'crossbow_dragon' && weaponStyle !== 'cannon_repeater')
+    ) {
       o.a1 = Math.max(-1.85, Math.min(-0.85, o.a1 + 0.36));
       o.wr = o.wr - 0.36;
       o.az1 = Math.max(-0.82, Math.min(-0.56, (o.az1 || 0) * 0.3 - 0.7));
@@ -6551,8 +6746,8 @@ export class SectSystem {
       return;
     }
 
-    // Two-handed crossbow / launcher: shift right arm back to hip-brace while keeping barrel angled forward-center
-    if (weaponStyle === 'crossbow_dragon' || animGroup === 'launcher') {
+    // Two-handed crossbow / launcher / spirit cannon: shift right arm back to hip-brace while keeping barrel angled forward-center
+    if (weaponStyle === 'crossbow_dragon' || weaponStyle === 'cannon_repeater' || animGroup === 'launcher') {
       o.a1 = Math.max(-1.25, Math.min(-0.32, o.a1 + 0.94));
       o.wr = o.wr - 0.94;
       o.az1 = Math.max(-0.88, Math.min(-0.62, (o.az1 || 0) * 0.3 - 0.78));
@@ -6564,10 +6759,13 @@ export class SectSystem {
       return;
     }
 
-    // Two-handed melee weapons: greatsword, halberd, titan axe, warhammers, lotus staff, abyss trident
+    // Two-handed melee weapons: greatsword, halberd, spear, titan axe, warhammers, lotus staff, abyss trident
     const twoHandGrip =
       weaponStyle === 'greatsword_dragon' ||
+      weaponStyle === 'greatsword_colossus' ||
+      weaponStyle === 'greatsword_abyss' ||
       weaponStyle === 'halberd_sky' ||
+      weaponStyle === 'spear_azure' ||
       weaponStyle === 'axe_titan' ||
       weaponStyle === 'hammer_thor' ||
       weaponStyle === 'steward_mallet' ||
@@ -6581,7 +6779,10 @@ export class SectSystem {
 
     if (twoHandGrip) {
       // Smooth cross-body reachable arc (no sudden threshold snaps; torso twist delivers wide sweep)
-      const isGreatsword = weaponStyle === 'greatsword_dragon';
+      const isGreatsword =
+        weaponStyle === 'greatsword_dragon' ||
+        weaponStyle === 'greatsword_colossus' ||
+        weaponStyle === 'greatsword_abyss';
       const liftBlend = Math.max(0, Math.min(1, (-o.a1 - 1.2) / 1.4));
       const azLow = Math.max(-0.86, Math.min(-0.46, o.az1 * 0.28 - (isGreatsword ? 0.76 : 0.66)));
       const azHigh = Math.max(-0.62, Math.min(-0.32, o.az1 * 0.22 - 0.42));
@@ -7817,10 +8018,13 @@ export class SectSystem {
     }
 
     // สายกระบี่ (ln === 0) fast, sweeping, left sword-seal extended + per-weapon nuance
-    const isKatana = weaponStyle === 'katana_crimson';
-    const isGreatsword = weaponStyle === 'greatsword_dragon';
+    const isKatana = weaponStyle === 'katana_crimson' || weaponStyle === 'dagger_shadow';
+    const isGreatsword =
+      weaponStyle === 'greatsword_dragon' ||
+      weaponStyle === 'greatsword_colossus' ||
+      weaponStyle === 'greatsword_abyss';
     const isTwinLotus = weaponStyle === 'sword_lotus_twin';
-    const isHalberd = weaponStyle === 'halberd_sky';
+    const isHalberd = weaponStyle === 'halberd_sky' || weaponStyle === 'spear_azure';
     if (id < 2) {
       const dir = id === 0 ? 1 : -1;
       const sweep = p < 0.34 ? -0.98 * dir * up : lerp(-0.98 * dir, 1.12 * dir, go) * hold;
@@ -8322,12 +8526,23 @@ export class SectSystem {
   ): void {
     const ln = d.ln;
     const wProf = getWeaponCombatProfile(d);
-    const wStyle = wProf.style;
+    const wStyle = a.wStyle ?? wProf.style;
     const customCol = a.wFxColor ?? getWeaponFxColor(d);
     const scaleR = isRaid ? 0.94 : 0.78;
     const hitY = ty + (isRaid ? 0.62 : 0.44);
     const hitPow = isRaid ? 0.84 : 0.68;
-    const fxStyle = wProf.fxStyle;
+    const fxStyle =
+      wStyle === 'cannon_repeater'
+        ? 'bow'
+        : wStyle === 'greatsword_colossus' ||
+          wStyle === 'greatsword_abyss' ||
+          wStyle === 'spear_azure' ||
+          wStyle === 'dagger_shadow' ||
+          wStyle === 'claw_tiger'
+        ? 'sword'
+        : wStyle === 'whisk_daoist'
+        ? 'wand_arcane'
+        : wProf.fxStyle;
     const pts = this.resolveWeaponFxPoints(d, a, px, py, pz, tx, ty, tz, yaw);
 
     if (fxStyle === 'repulsor_iron' || fxStyle === 'repulsor_nano') {
@@ -8524,12 +8739,15 @@ export class SectSystem {
         this.world.fx.beam(px, py, pz, 0xffe488, 0.13, 2.3, 0.22);
       }
     } else if (fxStyle === 'bow') {
-      const isCrossbow = wStyle === 'crossbow_dragon';
+      const isCrossbow = wStyle === 'crossbow_dragon' || wStyle === 'cannon_repeater';
+      const isCannon = wStyle === 'cannon_repeater';
       const isBagua = wStyle === 'compass_bagua';
       const isChakram = wStyle === 'chakram_star';
       const boltCol =
         customCol ??
-        (isChakram
+        (isCannon
+          ? 0xff7048
+          : isChakram
           ? 0xd48cff
           : isBagua
           ? 0xffe066
@@ -8541,19 +8759,20 @@ export class SectSystem {
       const sx = pts.cast.x;
       const sy = pts.cast.y;
       const sz = pts.cast.z;
-      this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, boltCol, sk?.slot === 'ult' ? 0.08 : isBagua ? 0.068 : 0.06, isCrossbow ? 20 : 18.5, true);
+      this.world.fx.bolt(sx, sy, sz, tx, hitY, tz, boltCol, sk?.slot === 'ult' || isCannon ? 0.08 : isBagua ? 0.068 : 0.06, isCrossbow ? 20 : 18.5, true);
       if (isCrossbow) {
         const wingL = pts.hasAltL ? pts.altL : pts.cast;
         const wingR = pts.hasAlt ? pts.alt : pts.cast;
-        this.world.fx.bolt(wingL.x, wingL.y, wingL.z, tx, hitY, tz, 0xffd058, 0.052, 20, false);
-        this.world.fx.bolt(wingR.x, wingR.y, wingR.z, tx, hitY, tz, 0xffd058, 0.052, 20, false);
+        const subCol = customCol ?? 0xffd058;
+        this.world.fx.bolt(wingL.x, wingL.y, wingL.z, tx, hitY, tz, subCol, 0.054, 20, false);
+        this.world.fx.bolt(wingR.x, wingR.y, wingR.z, tx, hitY, tz, subCol, 0.054, 20, false);
       } else if (isBagua && !sk) {
-        this.world.fx.wave(tx, tz, 0xffcf48, 1.12 * scaleR, ty + 0.08);
+        this.world.fx.wave(tx, tz, customCol ?? 0xffcf48, 1.12 * scaleR, ty + 0.08);
       } else if (isChakram) {
         const ricAng = yaw + (moveId % 2 === 0 ? 0.3 : -0.3);
         const ricOrig = moveId % 2 === 0 ? pts.alt : pts.altL;
         const dDist = Math.max(0.8, Math.hypot(tx - ricOrig.x, tz - ricOrig.z));
-        this.world.fx.bolt(ricOrig.x, ricOrig.y, ricOrig.z, ricOrig.x + Math.sin(ricAng) * dDist, hitY, ricOrig.z + Math.cos(ricAng) * dDist, 0xffe07d, 0.058, 18, false);
+        this.world.fx.bolt(ricOrig.x, ricOrig.y, ricOrig.z, ricOrig.x + Math.sin(ricAng) * dDist, hitY, ricOrig.z + Math.cos(ricAng) * dDist, customCol ?? 0xffe07d, 0.058, 18, false);
       } else if (!sk && (moveId === 1 || moveId === 2 || moveId === 4)) {
         const angL = yaw - 0.2;
         const angR = yaw + 0.2;
@@ -8618,20 +8837,26 @@ export class SectSystem {
         }
       }
     } else {
-      // Sword ('sword' | 'lightsaber'), Polearm ('halberd_sky'), & Melee Shield ('shield_bash')
+      // Sword ('sword' | 'lightsaber'), Polearm ('halberd_sky' | 'spear_azure'), Claws ('claw_tiger'), & Melee Shield ('shield_bash')
       const isShield = fxStyle === 'shield_bash';
       const isSaber = fxStyle === 'lightsaber';
-      const isKatana = wStyle === 'katana_crimson';
+      const isKatana = wStyle === 'katana_crimson' || wStyle === 'dagger_shadow';
+      const isClaw = wStyle === 'claw_tiger';
       const isFrost = wStyle === 'sword_frost';
-      const isDragon = wStyle === 'greatsword_dragon';
+      const isDragon =
+        wStyle === 'greatsword_dragon' ||
+        wStyle === 'greatsword_colossus' ||
+        wStyle === 'greatsword_abyss';
       const isLotusTwin = wStyle === 'sword_lotus_twin';
-      const isHalberd = wStyle === 'halberd_sky';
+      const isHalberd = wStyle === 'halberd_sky' || wStyle === 'spear_azure';
       const slashCol =
         customCol ??
         (isShield
           ? 0x58e882
           : isSaber
           ? 0x3ee8ff
+          : isClaw
+          ? 0xff9a38
           : isKatana
           ? 0xff3b58
           : isFrost
@@ -8656,6 +8881,8 @@ export class SectSystem {
           ? 0.94
           : isSaber
           ? 0.82
+          : isClaw
+          ? 0.8
           : ln < 0
           ? 0.62
           : 0.74) * scaleR;
@@ -8676,7 +8903,7 @@ export class SectSystem {
       } else if (!sk && moveId === 4 && (ln === 0 || isFrost || isLotusTwin || isHalberd)) {
         this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, slashCol, 0.08, arcR * 1.1, Math.PI * 2);
         if (isLotusTwin) {
-          this.world.fx.slash(pts.slash.x, pts.leftHand.y, pts.slash.z, yaw + 0.7, 0x62f4b8, -0.14, arcR * 0.95, Math.PI * 1.6);
+          this.world.fx.slash(pts.slash.x, pts.leftHand.y, pts.slash.z, yaw + 0.7, customCol ?? 0x62f4b8, -0.14, arcR * 0.95, Math.PI * 1.6);
         }
       } else if (!sk) {
         const tilt =
@@ -8691,13 +8918,15 @@ export class SectSystem {
         if (isSaber) {
           this.world.fx.slash(pts.slash.x, pts.mid.y + 0.02, pts.slash.z, yaw, 0xe8ffff, tilt * 0.8, arcR * heavyMul * 0.86, 2.1);
         } else if (isLotusTwin) {
-          this.world.fx.slash(pts.slash.x, pts.leftHand.y, pts.slash.z, yaw, 0x68ffb8, -tilt, arcR * 0.88, 2.15);
+          this.world.fx.slash(pts.slash.x, pts.leftHand.y, pts.slash.z, yaw, customCol ?? 0x68ffb8, -tilt, arcR * 0.88, 2.15);
+        } else if (isClaw) {
+          this.world.fx.slash(pts.slash.x, pts.leftHand.y + 0.03, pts.slash.z, yaw, customCol ?? 0xffe07d, -tilt * 0.9, arcR * 0.88, 2.05);
         } else if (isKatana) {
-          this.world.fx.slash(pts.slash.x, pts.mid.y + 0.02, pts.slash.z, yaw, 0xffd270, tilt * 0.7, arcR * 0.86, 1.85);
+          this.world.fx.slash(pts.slash.x, pts.mid.y + 0.02, pts.slash.z, yaw, customCol ?? 0xffd270, tilt * 0.7, arcR * 0.86, 1.85);
         } else if (isDragon && moveId === 2) {
-          this.world.fx.wave(tx, tz, 0xff7a28, 1.2 * scaleR, ty + 0.08);
+          this.world.fx.wave(tx, tz, customCol ?? 0xff7a28, 1.2 * scaleR, ty + 0.08);
         } else if (isFrost && moveId === 2) {
-          this.world.fx.wave(tx, tz, 0x9beeff, 0.96 * scaleR, ty + 0.08);
+          this.world.fx.wave(tx, tz, customCol ?? 0x9beeff, 0.96 * scaleR, ty + 0.08);
         }
       }
       if (!sk && (isShield || isSaber || isDragon || isHalberd) && (moveId === 2 || moveId === 5)) {
@@ -8739,7 +8968,13 @@ export class SectSystem {
       atkSfx = 'bow';
     } else if (fxStyle === 'shield_throw' || fxStyle === 'shield_bash') {
       atkSfx = 'shield';
-    } else if (fxStyle === 'hammer_thunder' || wStyle === 'greatsword_dragon' || moveId === 2) {
+    } else if (
+      fxStyle === 'hammer_thunder' ||
+      wStyle === 'greatsword_dragon' ||
+      wStyle === 'greatsword_colossus' ||
+      wStyle === 'greatsword_abyss' ||
+      moveId === 2
+    ) {
       atkSfx = 'heavy';
     }
     this.cb.sfx(atkSfx, px, pz, { vol: sfxVol });
@@ -10698,8 +10933,8 @@ export class SectSystem {
       d.ex -= need;
       d.lv++;
       leveled = true;
-      (d.ln < 0 ? [24, 3, 2, 2, 2, 1] : LN[d.ln].g).forEach((x, k) => {
-        d.s[k] += x;
+      (d.ln < 0 ? [24, 3, 2, 2, 3] : LN[d.ln].g).forEach((x, k) => {
+        d.s[k] = (d.s[k] || 0) + x;
       });
       d.quest = rollDisciplePersonalQuest(d, Math.max(1, this.st?.un || 1));
       if (d.lv >= 5 && d.ln < 0) {
@@ -12860,7 +13095,7 @@ export class SectSystem {
           : 1);
       this.grantDiscipleExp(v, expGain);
 
-      if (d.st === 'home' && d.ln === 4) bx += es[5] * 0.1 * (this.st.pol === 0 ? 1.5 : 1);
+      if (d.st === 'home' && d.ln === 4) bx += es[4] * 0.1 * (this.st.pol === 0 ? 1.5 : 1);
       if (d.st === 'home' && d.ln === 1) this.cb.addGems(0.04);
       if (d.st === 'raid') on[d.isl].push(v);
     });
@@ -13068,7 +13303,7 @@ export class SectSystem {
       const sk = kit.actives[idx];
       if (d.lv >= sk.unlockLv && cds[idx] <= 0) {
         if (triggerCooldown) {
-          cds[idx] = sk.cd * Math.max(0.68, Math.min(1.25, spdScale));
+          cds[idx] = sk.cd * Math.max(0.52, Math.min(1.25, spdScale));
         }
         return sk;
       }
@@ -13151,16 +13386,17 @@ export class SectSystem {
     const wProf = getWeaponCombatProfile(d);
     const catPerk = getWeaponCategoryPerk(getDiscipleWeaponCategory(d));
     const s = this.getEffectiveStats(d);
+    const spdVal = Math.max(0, s[3] || 0);
     const critChance =
       (d.ln === 0
-        ? 0.16 + Math.min(0.26, s[3] * 0.0028)
+        ? 0.16 + (0.28 * spdVal) / (spdVal + 360)
         : d.ln === 11
-        ? 0.2 + Math.min(0.28, s[3] * 0.003)
+        ? 0.2 + (0.3 * spdVal) / (spdVal + 360)
         : d.ln === 7
-        ? 0.15
+        ? 0.14 + (0.18 * spdVal) / (spdVal + 420)
         : d.ln === 10
-        ? 0.12 + Math.min(0.2, s[3] * 0.0022)
-        : 0.04) +
+        ? 0.12 + (0.22 * spdVal) / (spdVal + 400)
+        : 0.04 + (0.14 * spdVal) / (spdVal + 460)) +
       (!activeSkill ? wProf.critBonus : 0) +
       catPerk.critBonus +
       (d.bf && d.bf.k === 0 ? 0.2 : 0) +
@@ -16233,7 +16469,7 @@ export class SectSystem {
           const runMix = Math.min(1, (a.rwb || 0) * 1.15);
           if (runMix < 0.99) {
             const qG = { ...q };
-            this.guardPose(animGroup, br, qG, d.ln, wProfCombat.style, shoulderXCombat);
+            this.guardPose(animGroup, br, qG, d.ln, h.wStyle ?? wProfCombat.style, shoulderXCombat);
             if ((h.readyT || 0) > 0) {
               qG.a1 -= 0.14 * (1 - Math.min(1, (h.readyT || 0) / 0.7));
             }
@@ -16411,7 +16647,8 @@ export class SectSystem {
           h.pendingCharge && h.chargeSeq
             ? ((h.chargeSeq[h.chargeStepIdx ?? 0] as ChargedComboStep | undefined)?.choreo ?? wProfCombat.specialAttack.choreo)
             : wProfCombat.specialAttack.choreo;
-        this.swp(h.combo || 0, pp, q, animGroup, d.ln, h.pendingSkill?.slot, wProfCombat.style, !!h.pendingCharge, hPoseChoreo, shoulderXCombat);
+        const activeWeaponStyle = h.wStyle ?? wProfCombat.style;
+        this.swp(h.combo || 0, pp, q, animGroup, d.ln, h.pendingSkill?.slot, activeWeaponStyle, !!h.pendingCharge, hPoseChoreo, shoulderXCombat);
         if (qjCombatJump && !a.lp) {
           q.y = Math.min(q.y, 0.06);
           q.lx = lerp(q.lx, Math.min(q.lx, -0.56), qjCombatJump.env);
@@ -16419,10 +16656,10 @@ export class SectSystem {
         }
       } else if ((h.guardT || 0) > 0 && !a.lp) {
         const guardU = 1 - (h.guardT || 0) / Math.max(0.2, h.guardDur || 1.0);
-        this.defenseGuardPose(animGroup, guardU, br, k, q, d.ln, h.guardDeflectT || 0, wProfCombat.style, shoulderXCombat);
+        this.defenseGuardPose(animGroup, guardU, br, k, q, d.ln, h.guardDeflectT || 0, h.wStyle ?? wProfCombat.style, shoulderXCombat);
       } else if (h.chargeHold && inStrikeReach && !a.lp) {
         const pChg = Math.max(0, Math.min(1, (h.chargeT || 0) / Math.max(0.1, h.chargeDur || 3.4)));
-        this.chargePose(pChg, k, q, animGroup, d.ln, wProfCombat.specialAttack.choreo, wProfCombat.style, shoulderXCombat);
+        this.chargePose(pChg, k, q, animGroup, d.ln, wProfCombat.specialAttack.choreo, h.wStyle ?? wProfCombat.style, shoulderXCombat);
       }
 
       let raidDodgeFx = { latOffset: 0, rollZ: 0, capeFlare: 0 };
@@ -19054,7 +19291,7 @@ export class SectSystem {
           const runMix = Math.min(1, pv.rwb * 1.15);
           if (runMix < 0.99) {
             const qG = { ...q };
-            this.guardPose(animGroup, br, qG, d.ln, wProf.style, shoulderXPv);
+            this.guardPose(animGroup, br, qG, d.ln, rig.wStyle ?? wProf.style, shoulderXPv);
             if (pv.readyT > 0) qG.a1 -= 0.14 * (1 - Math.min(1, pv.readyT / 0.7));
             q.lx = lerp(qG.lx, q.lx, runMix);
             q.rx = lerp(qG.rx, q.rx, runMix);
@@ -19107,7 +19344,8 @@ export class SectSystem {
             pv.pendingCharge && pv.chargeSeq
               ? ((pv.chargeSeq[pv.chargeStepIdx ?? 0] as ChargedComboStep | undefined)?.choreo ?? wProf.specialAttack.choreo)
               : wProf.specialAttack.choreo;
-          this.swp(pv.combo, pp, q, animGroup, d.ln, pv.pendingSkill?.slot, wProf.style, !!pv.pendingCharge, pvPoseChoreo, shoulderXPv);
+          const pvWeaponStyle = rig.wStyle ?? wProf.style;
+          this.swp(pv.combo, pp, q, animGroup, d.ln, pv.pendingSkill?.slot, pvWeaponStyle, !!pv.pendingCharge, pvPoseChoreo, shoulderXPv);
           if (qjJump) {
             q.y = Math.min(q.y, 0.06);
             q.lx = lerp(q.lx, Math.min(q.lx, -0.56), qjJump.env);
@@ -19115,10 +19353,10 @@ export class SectSystem {
           }
         } else if (pv.guardT > 0) {
           const guardU = 1 - pv.guardT / Math.max(0.2, pv.guardDur || 1.0);
-          this.defenseGuardPose(animGroup, guardU, br, time, q, d.ln, pv.guardDeflectT || 0, wProf.style, shoulderXPv);
+          this.defenseGuardPose(animGroup, guardU, br, time, q, d.ln, pv.guardDeflectT || 0, rig.wStyle ?? wProf.style, shoulderXPv);
         } else if (pv.chargeHold) {
           const pChg = Math.max(0, Math.min(1, pv.chargeT / Math.max(0.1, pv.chargeDur || 3.4)));
-          this.chargePose(pChg, time, q, animGroup, d.ln, wProf.specialAttack.choreo, wProf.style, shoulderXPv);
+          this.chargePose(pChg, time, q, animGroup, d.ln, wProf.specialAttack.choreo, rig.wStyle ?? wProf.style, shoulderXPv);
         }
 
         let towerDodgeFx = { latOffset: 0, rollZ: 0, capeFlare: 0 };
@@ -19492,7 +19730,6 @@ export class SectSystem {
       def: eff[2],
       spd: eff[3],
       qi: eff[4],
-      mech: eff[5],
       atkInterval,
       atkTimer: 0.15 + Math.random() * 0.25,
       chargeCur: 0,
@@ -20506,7 +20743,7 @@ export class SectSystem {
                 const sk = kit.actives[idx];
                 if (p.lv >= sk.unlockLv && p.skCds[idx] <= 0) {
                   activeSkill = sk;
-                  p.skCds[idx] = sk.cd * Math.max(0.68, Math.min(1.25, atkSpd.skillCdScale));
+                  p.skCds[idx] = sk.cd * Math.max(0.52, Math.min(1.25, atkSpd.skillCdScale));
                   break;
                 }
               }
@@ -20614,14 +20851,14 @@ export class SectSystem {
 
           const critChance =
             (p.ln === 0
-              ? 0.16 + Math.min(0.26, p.spd * 0.0028)
+              ? 0.16 + (0.28 * p.spd) / (p.spd + 360)
               : p.ln === 11
-              ? 0.2 + Math.min(0.28, p.spd * 0.003)
+              ? 0.2 + (0.3 * p.spd) / (p.spd + 360)
               : p.ln === 7
-              ? 0.15
+              ? 0.14 + (0.18 * p.spd) / (p.spd + 420)
               : p.ln === 10
-              ? 0.12 + Math.min(0.2, p.spd * 0.0022)
-              : 0.06) +
+              ? 0.12 + (0.22 * p.spd) / (p.spd + 400)
+              : 0.06 + (0.14 * p.spd) / (p.spd + 460)) +
             (!activeSkill ? wProf.critBonus : 0) +
             catPerk.critBonus +
             0.04 * p.tier +
@@ -20741,7 +20978,6 @@ export class SectSystem {
             p.def = eff[2];
             p.spd = eff[3];
             p.qi = eff[4];
-            p.mech = eff[5];
           }
           p.cp = this.cp(d);
 

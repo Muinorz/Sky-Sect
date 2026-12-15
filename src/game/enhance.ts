@@ -161,12 +161,12 @@ export function getWeaponEnhanceBonus(
   stars = 0
 ): {
   atkPct: number;
-  qiMechPct: number;
+  qiPct: number;
   atkFlat: number;
 } {
   const safeStars = Math.max(0, Math.min(ENHANCE_MAX_STARS, Math.floor(stars)));
   const safeLv = Math.max(0, Math.min(ENHANCE_STEP_MAX, Math.floor(lv)));
-  if (safeStars === 0 && safeLv <= 0) return { atkPct: 0, qiMechPct: 0, atkFlat: 0 };
+  if (safeStars === 0 && safeLv <= 0) return { atkPct: 0, qiPct: 0, atkFlat: 0 };
 
   let atkPctPoints = 0;
   let atkFlat = 0;
@@ -179,7 +179,7 @@ export function getWeaponEnhanceBonus(
 
   return {
     atkPct: atkPctPoints / 100,
-    qiMechPct: Math.round(atkPctPoints / 2) / 100,
+    qiPct: Math.round(atkPctPoints / 2) / 100,
     atkFlat,
   };
 }

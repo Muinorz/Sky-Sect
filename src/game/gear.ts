@@ -119,7 +119,7 @@ export const FORGE_ELEMENTS: ForgeElementDef[] = [
     glyph: '風',
     name: 'วายุ',
     title: 'วายุเมฆา',
-    bonusText: 'ความเร็วเคลื่อนที่ +8%',
+    bonusText: 'ความว่องไว +8%',
     primary: '#5cd4a6',
     core: '#d8fff1',
     glow: 'rgba(92, 212, 166, 0.40)',
@@ -131,7 +131,7 @@ export const FORGE_ELEMENTS: ForgeElementDef[] = [
     glyph: '水',
     name: 'วารี',
     title: 'ธาราเซียน',
-    bonusText: 'ปราณ +8%',
+    bonusText: 'พลังปราณ +8%',
     primary: '#5db8ff',
     core: '#dbf2ff',
     glow: 'rgba(93, 184, 255, 0.42)',
@@ -143,11 +143,11 @@ export const FORGE_ELEMENTS: ForgeElementDef[] = [
     glyph: '金',
     name: 'สุวรรณ',
     title: 'ทองคำสวรรค์',
-    bonusText: 'กล/ATK +6%',
+    bonusText: 'ปราณ/ATK +6%',
     primary: '#ffd966',
     core: '#fff9da',
     glow: 'rgba(255, 217, 102, 0.44)',
-    statIndices: [5, 1],
+    statIndices: [4, 1],
     boostPct: 0.06,
   },
 ];
@@ -167,7 +167,7 @@ export interface WeaponDef {
   animGroup: WeaponAnimGroup;
   names: [string, string, string, string]; // common, spirit, precious, immortal
   icon: string;
-  weights: number[]; // [hp, atk, def, spd, qi, array]
+  weights: number[]; // [hp, atk, def, spd, qi]
   fxColor?: number; // optional custom FX hex color
   weight?: number; // optional drop weight inside lineage (default 1)
 }
@@ -187,7 +187,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'sword',
       names: ['กระบี่ไม้ไผ่', 'กระบี่เหล็กกล้า', 'กระบี่เมฆาคล้อย', 'กระบี่เซียนทะลายฟ้า'],
       icon: '⚔️',
-      weights: [4, 10, 2, 6, 1, 0],
+      weights: [4, 10, 2, 6, 1],
       weight: 1.15,
     },
     {
@@ -196,7 +196,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'sword',
       names: ['ดาบแสงฝึกหัด', 'ดาบแสงผลึกปราณ', 'ดาบแสงดารา', 'ดาบแสงจักรวาลนิรันดร์'],
       icon: '⚔️',
-      weights: [4, 10, 1, 7, 2, 0],
+      weights: [4, 10, 1, 7, 2],
       fxColor: 0x3ee8ff,
       weight: 0.95,
     },
@@ -206,7 +206,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'sword',
       names: ['ดาบโค้งเหล็กดำ', 'คาตานะอสูรแดง', 'ดาบคาตานะเพลิงโลหิต', 'ดาบมารผ่าสวรรค์อมตะ'],
       icon: '🗡️',
-      weights: [2, 11, 1, 7, 1, 0],
+      weights: [2, 11, 1, 7, 1],
       fxColor: 0xff3b4e,
       weight: 0.95,
     },
@@ -216,7 +216,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'sword',
       names: ['กระบี่ผลึกหิมะ', 'กระบี่เหมันต์เยือกแข็ง', 'กระบี่เกล็ดหิมะสวรรค์', 'กระบี่เหมันต์นิรันดร์กาล'],
       icon: '❄️',
-      weights: [6, 9, 3, 5, 2, 0],
+      weights: [6, 9, 3, 5, 2],
       fxColor: 0x7ae8ff,
       weight: 0.95,
     },
@@ -226,7 +226,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'sword',
       names: ['ดาบใหญ่สำริด', 'ดาบยักษ์เกล็ดมังกร', 'ดาบใหญ่มังกรทอง', 'ดาบจักรพรรดิมังกรทลายภพ'],
       icon: '⚔️',
-      weights: [10, 10, 4, 1, 1, 0],
+      weights: [10, 10, 4, 1, 1],
       fxColor: 0xffbf3c,
       weight: 0.9,
     },
@@ -236,7 +236,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'sword',
       names: ['กระบี่เสี้ยวเดือน', 'กระบี่จันทร์กระจ่าง', 'กระบี่บัวเงินแสงจันทร์', 'กระบี่จักรพรรดิแสงจันทร์'],
       icon: '🌙',
-      weights: [4, 9, 2, 8, 2, 0],
+      weights: [4, 9, 2, 8, 2],
       fxColor: 0xc588ff,
       weight: 0.9,
     },
@@ -250,7 +250,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'shield',
       names: ['โล่ไม้ศิลา', 'โล่เหล็กไหล', 'โล่พยัคฆ์คำราม', 'โล่เทพอสูรเสวียนอู่'],
       icon: '🛡️',
-      weights: [20, 5, 8, 1, 1, 0],
+      weights: [20, 5, 8, 1, 1],
       weight: 1.05,
     },
     {
@@ -259,7 +259,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'shield',
       names: ['โล่ดาวฝึกหัด', 'โล่ดาวเหล็กไหล', 'โล่ดาวพิทักษ์ภพ', 'โล่ดาวอมตะไวเบรเนียม'],
       icon: '🛡️',
-      weights: [16, 6, 7, 2, 1, 0],
+      weights: [16, 6, 7, 2, 1],
       fxColor: 0x4aa8ff,
       weight: 0.95,
     },
@@ -269,7 +269,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'hammer',
       names: ['ค้อนศิลาสายฟ้า', 'ค้อนอสนีบาต', 'ค้อนเทพโยเนียร์', 'ค้อนอสนีบาตทลายสวรรค์'],
       icon: '🔨',
-      weights: [12, 9, 4, 2, 2, 0],
+      weights: [12, 9, 4, 2, 2],
       fxColor: 0x6ce8ff,
       weight: 0.95,
     },
@@ -279,7 +279,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'gauntlet',
       names: ['ถุงมือเหล็กสุริยัน', 'ถุงมือเกราะปราณ', 'ถุงมือเกราะสุริยัน', 'ถุงมือแกนสุริยะมาร์คเซียน'],
       icon: '🦾',
-      weights: [12, 8, 4, 5, 1, 0],
+      weights: [12, 8, 4, 5, 1],
       fxColor: 0xffc848,
       weight: 0.95,
     },
@@ -289,7 +289,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'hammer',
       names: ['ขวานหินภูเขาไฟ', 'ขวานศึกอัคคี', 'ขวานยักษ์ผ่าปฐพี', 'ขวานเทพโลกันตร์นิรันดร์'],
       icon: '🪓',
-      weights: [12, 10, 4, 1, 1, 0],
+      weights: [12, 10, 4, 1, 1],
       fxColor: 0xff622e,
       weight: 0.95,
     },
@@ -299,7 +299,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'hammer',
       names: ['ทวนง้าวเหล็กกล้า', 'ง้าวจันทร์เสี้ยว', 'ทวนง้าวเทพสงคราม', 'ทวนง้าวฟ้าทลายทัพสวรรค์'],
       icon: '🔱',
-      weights: [10, 10, 3, 4, 1, 0],
+      weights: [10, 10, 3, 4, 1],
       fxColor: 0xff3b3b,
       weight: 0.95,
     },
@@ -313,7 +313,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'staff',
       names: ['คทาปราณธาตุเริ่มต้น', 'คทาหยกเบญจธาตุ', 'คทาลูกแก้วห้าธาตุ', 'มหาคทาเซียนเบญจธาตุ'],
       icon: '🔮',
-      weights: [6, 8, 2, 3, 8, 0],
+      weights: [6, 8, 2, 3, 8],
       weight: 1.05,
     },
     {
@@ -322,7 +322,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'staff',
       names: ['คทามณีฝึกหัด', 'คทามณีมิติ', 'คทาจ้าวเล่ห์มายา', 'คทามณีจิตวิญญาณนิรันดร์'],
       icon: '⚡',
-      weights: [4, 8, 2, 4, 8, 0],
+      weights: [4, 8, 2, 4, 8],
       fxColor: 0x38d8ff,
       weight: 0.95,
     },
@@ -332,7 +332,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'wand',
       names: ['ไม้กายสิทธิ์แกนอสูร', 'ไม้กายสิทธิ์อสนี', 'ไม้กายสิทธิ์เอลเดอร์', 'ไม้กายสิทธิ์มหาจอมเวท'],
       icon: '🪄',
-      weights: [4, 8, 2, 5, 7, 0],
+      weights: [4, 8, 2, 5, 7],
       fxColor: 0xa0f8ff,
       weight: 0.95,
     },
@@ -342,7 +342,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'wand',
       names: ['พัดเพลิงหงส์แดง', 'พัดเปลวสุริยัน', 'พัดขนนกหงส์เพลิง', 'พัดหงส์สวรรค์อมตะนิรันดร์'],
       icon: '🪭',
-      weights: [4, 9, 2, 4, 6, 0],
+      weights: [4, 9, 2, 4, 6],
       fxColor: 0xff6b38,
       weight: 0.95,
     },
@@ -352,7 +352,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'staff',
       names: ['ฉมวกวารีสมุทร', 'สามง่ามคลื่นยักษ์', 'สามง่ามจ้าวสมุทร', 'สามง่ามมังกรวารีสวรรค์'],
       icon: '🔱',
-      weights: [8, 9, 2, 2, 7, 0],
+      weights: [8, 9, 2, 2, 7],
       fxColor: 0x30c8ff,
       weight: 0.95,
     },
@@ -366,7 +366,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'alchemy',
       names: ['น้ำเต้าสมุนไพร', 'น้ำเต้าหยกปรุงยา', 'น้ำเต้าหม้อโอสถเซียน', 'น้ำเต้าเซียนอมฤตนิรันดร์'],
       icon: '🏺',
-      weights: [14, 5, 5, 2, 8, 0],
+      weights: [14, 5, 5, 2, 8],
       fxColor: 0x52ebb0,
       weight: 1.05,
     },
@@ -376,7 +376,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'alchemy',
       names: ['กิ่งหลิวสมานแผล', 'กิ่งไม้อมฤตหยก', 'กิ่งบุปผาสวรรค์', 'กิ่งพฤกษาอมตะนิรันดร์'],
       icon: '🌿',
-      weights: [12, 5, 4, 4, 8, 0],
+      weights: [12, 5, 4, 4, 8],
       fxColor: 0x7affc8,
       weight: 0.95,
     },
@@ -386,7 +386,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'alchemy',
       names: ['เตากำยานทองแดง', 'เตากำยานหยกหอม', 'กระถางกำยานดอกบัวหยก', 'กระถางกำยานเซียนบรรพกาล'],
       icon: '🪷',
-      weights: [16, 4, 6, 2, 7, 0],
+      weights: [16, 4, 6, 2, 7],
       fxColor: 0xff94cc,
       weight: 0.95,
     },
@@ -396,7 +396,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'alchemy',
       names: ['กระดิ่งทองเหลือง', 'กระดิ่งเรียกขวัญ', 'กระดิ่งวิญญาณพันปี', 'ระฆังวิญญาณสวรรค์อมตะ'],
       icon: '🔔',
-      weights: [12, 5, 4, 4, 8, 0],
+      weights: [12, 5, 4, 4, 8],
       fxColor: 0xffe474,
       weight: 0.95,
     },
@@ -406,7 +406,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'alchemy',
       names: ['ตำราสมุนไพร', 'ม้วนคัมภีร์โอสถ', 'คัมภีร์โอสถมรกต', 'มหาคัมภีร์โอสถนิรันดร์'],
       icon: '📜',
-      weights: [12, 5, 4, 4, 8, 0],
+      weights: [12, 5, 4, 4, 8],
       fxColor: 0x80ff9f,
       weight: 0.95,
     },
@@ -420,7 +420,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'bow',
       names: ['หน้าไม้ไม้จันทน์', 'กระบอกยันต์กลไก', 'คันธนูค่ายกล', 'ศรกลสวรรค์ไร้พ่าย'],
       icon: '🏹',
-      weights: [6, 8, 3, 3, 1, 6],
+      weights: [6, 8, 3, 3, 7],
       weight: 1.05,
     },
     {
@@ -429,7 +429,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'gauntlet',
       names: ['ปลอกแขนกลฝึกหัด', 'ปลอกแขนกลแสง', 'ถุงมือนาโนสุริยัน', 'เกราะแขนดารานาโนเทค'],
       icon: '🦾',
-      weights: [6, 7, 4, 3, 1, 6],
+      weights: [6, 7, 4, 3, 7],
       fxColor: 0xff6a3d,
       weight: 0.95,
     },
@@ -439,7 +439,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'bow',
       names: ['หน้าไม้กลไกเบา', 'หน้าไม้กลคู่', 'หน้าไม้มังกรกลพยัคฆ์', 'หน้าไม้ศรเทพยิงทะลวงภพ'],
       icon: '🏹',
-      weights: [6, 8, 3, 4, 1, 5],
+      weights: [6, 8, 3, 4, 6],
       fxColor: 0x52e8ff,
       weight: 0.95,
     },
@@ -449,7 +449,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'wand',
       names: ['เข็มทิศไม้แปดทิศ', 'จานหยกฮวงจุ้ย', 'จานค่ายกลแปดทิศ', 'จานดาราค่ายกลสวรรค์'],
       icon: '🧭',
-      weights: [8, 5, 4, 2, 4, 7],
+      weights: [8, 5, 4, 2, 9],
       fxColor: 0xffd24a,
       weight: 0.95,
     },
@@ -459,7 +459,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'gauntlet',
       names: ['วงแหวนเหล็กกล้า', 'กงจักรแสงจันทร์', 'กงจักรดาราจักร', 'กงจักรดาราจักรนิรันดร์'],
       icon: '💫',
-      weights: [4, 8, 3, 5, 1, 4],
+      weights: [4, 8, 3, 5, 5],
       fxColor: 0xb682ff,
       weight: 0.95,
     },
@@ -473,7 +473,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'launcher',
       names: ['เครื่องยิงท่อเหล็กเก่า', 'เครื่องยิงทองเหลืองสนิม', 'ปืนใหญ่ไอน้ำโบราณ', 'มหาเครื่องยิงปราณนิรันดร์'],
       icon: '🧨',
-      weights: [10, 7, 5, 2, 1, 4],
+      weights: [10, 7, 5, 2, 5],
       fxColor: 0xd88838,
       weight: 1.05,
     },
@@ -483,7 +483,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'bot',
       names: ['หุ่นยนต์ไขลานเก่า', 'หุ่นกลทองเหลืองสนิม', 'หุ่นจักรกลโบราณ', 'มหาหุ่นยนต์บรรพกาล'],
       icon: '🤖',
-      weights: [10, 6, 5, 3, 2, 4],
+      weights: [10, 6, 5, 3, 6],
       fxColor: 0x58e2c4,
       weight: 1.0,
     },
@@ -493,7 +493,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'bot',
       names: ['หุ่นเศษเหล็กสนิม', 'หุ่นซ่อมบำรุงโบราณ', 'หุ่นจักรกลปราณเขียว', 'หุ่นเซียนนิรันดร์กาล'],
       icon: '🤖',
-      weights: [12, 6, 5, 2, 2, 4],
+      weights: [12, 6, 5, 2, 6],
       fxColor: 0x68f09c,
       weight: 0.98,
     },
@@ -503,7 +503,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'launcher',
       names: ['เครื่องยิงเฟืองไม้ผุ', 'ปืนกลเฟืองลานเก่า', 'เครื่องยิงสี่ลำกล้องโบราณ', 'ป้อมปืนกลเซียนจักรกล'],
       icon: '⚙️',
-      weights: [8, 8, 3, 4, 1, 4],
+      weights: [8, 8, 3, 4, 5],
       fxColor: 0xffb444,
       weight: 0.98,
     },
@@ -513,7 +513,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'launcher',
       names: ['ปืนครกทองแดงเก่า', 'เครื่องยิงกระสุนศิลา', 'มหาปืนใหญ่สนิมเหล็ก', 'ปืนใหญ่ทลายนภาโบราณ'],
       icon: '💣',
-      weights: [10, 8, 4, 2, 1, 4],
+      weights: [10, 8, 4, 2, 5],
       fxColor: 0xff6830,
       weight: 0.95,
     },
@@ -528,7 +528,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'sword',
       names: ['ดาบใหญ่สำริด', 'ดาบยักษ์เกล็ดมังกร', 'ดาบใหญ่มังกรทอง', 'ดาบจักรพรรดิมังกรทลายภพ'],
       icon: '🗡️',
-      weights: [10, 10, 4, 1, 1, 0],
+      weights: [10, 10, 4, 1, 1],
       fxColor: 0xffbf3c,
       weight: 1.15,
     },
@@ -539,7 +539,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'hammer',
       names: ['ขวานหินภูเขาไฟ', 'ขวานศึกอัคคี', 'ขวานยักษ์ผ่าปฐพี', 'ขวานเทพโลกันตร์นิรันดร์'],
       icon: '🪓',
-      weights: [12, 10, 4, 1, 1, 0],
+      weights: [12, 10, 4, 1, 1],
       fxColor: 0xff622e,
       weight: 0.95,
     },
@@ -550,7 +550,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'hammer',
       names: ['ค้อนทั่งศิลา', 'ค้อนทั่งเหล็กกล้า', 'ค้อนทั่งมังกรปฐพี', 'มหาค้อนทั่งสร้างภพ'],
       icon: '🔨',
-      weights: [12, 10, 4, 1, 1, 0],
+      weights: [12, 10, 4, 1, 1],
       fxColor: 0xffb83c,
       weight: 0.85,
     },
@@ -565,7 +565,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'hammer',
       names: ['ทวนง้าวเหล็กกล้า', 'ง้าวจันทร์เสี้ยว', 'ทวนง้าวเทพสงคราม', 'ทวนง้าวฟ้าทลายทัพสวรรค์'],
       icon: '🔱',
-      weights: [10, 10, 3, 4, 1, 0],
+      weights: [10, 10, 3, 4, 1],
       fxColor: 0x38c8ff,
       weight: 1.15,
     },
@@ -576,7 +576,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'sword',
       names: ['กระบี่ผลึกหิมะ', 'กระบี่เหมันต์เยือกแข็ง', 'กระบี่เกล็ดหิมะสวรรค์', 'กระบี่เหมันต์นิรันดร์กาล'],
       icon: '❄️',
-      weights: [6, 9, 3, 5, 2, 0],
+      weights: [6, 9, 3, 5, 2],
       fxColor: 0x7ae8ff,
       weight: 0.85,
     },
@@ -587,7 +587,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'hammer',
       names: ['ค้อนศิลาสายฟ้า', 'ค้อนอสนีบาต', 'ค้อนเทพโยเนียร์', 'ค้อนอสนีบาตทลายสวรรค์'],
       icon: '🔨',
-      weights: [12, 9, 4, 2, 2, 0],
+      weights: [12, 9, 4, 2, 2],
       fxColor: 0x6ce8ff,
       weight: 0.8,
     },
@@ -602,7 +602,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'bow',
       names: ['หน้าไม้กลไกเบา', 'หน้าไม้กลคู่', 'หน้าไม้มังกรกลพยัคฆ์', 'หน้าไม้ศรเทพยิงทะลวงภพ'],
       icon: '🔫',
-      weights: [6, 8, 3, 4, 1, 5],
+      weights: [6, 8, 3, 4, 6],
       fxColor: 0xffb444,
       weight: 1.15,
     },
@@ -613,7 +613,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'launcher',
       names: ['เครื่องยิงเฟืองไม้ผุ', 'ปืนกลเฟืองลานเก่า', 'เครื่องยิงสี่ลำกล้องโบราณ', 'ป้อมปืนกลเซียนจักรกล'],
       icon: '⚙️',
-      weights: [8, 8, 3, 4, 1, 4],
+      weights: [8, 8, 3, 4, 5],
       fxColor: 0xffb444,
       weight: 1.0,
     },
@@ -624,7 +624,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'gauntlet',
       names: ['ปลอกแขนกลฝึกหัด', 'ปลอกแขนกลแสง', 'ถุงมือนาโนสุริยัน', 'เกราะแขนดารานาโนเทค'],
       icon: '🦾',
-      weights: [6, 7, 4, 3, 1, 6],
+      weights: [6, 7, 4, 3, 7],
       fxColor: 0xff6a3d,
       weight: 0.85,
     },
@@ -639,7 +639,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'alchemy',
       names: ['กระดิ่งทองเหลือง', 'กระดิ่งเรียกขวัญ', 'กระดิ่งวิญญาณพันปี', 'ระฆังวิญญาณสวรรค์อมตะ'],
       icon: '🔔',
-      weights: [12, 5, 4, 4, 8, 0],
+      weights: [12, 5, 4, 4, 8],
       fxColor: 0xb682ff,
       weight: 1.15,
     },
@@ -650,7 +650,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'wand',
       names: ['เข็มทิศไม้แปดทิศ', 'จานหยกฮวงจุ้ย', 'จานค่ายกลแปดทิศ', 'จานดาราค่ายกลสวรรค์'],
       icon: '🧭',
-      weights: [8, 5, 4, 2, 4, 7],
+      weights: [8, 5, 4, 2, 9],
       fxColor: 0xffd24a,
       weight: 0.95,
     },
@@ -661,7 +661,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'wand',
       names: ['ไม้กายสิทธิ์แกนอสูร', 'ไม้กายสิทธิ์อสนี', 'ไม้กายสิทธิ์เอลเดอร์', 'ไม้กายสิทธิ์มหาจอมเวท'],
       icon: '🪄',
-      weights: [4, 8, 2, 5, 7, 0],
+      weights: [4, 8, 2, 5, 7],
       fxColor: 0xa0f8ff,
       weight: 0.85,
     },
@@ -676,7 +676,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'gauntlet',
       names: ['ถุงมือเหล็กสุริยัน', 'ถุงมือเกราะปราณ', 'ถุงมือเกราะสุริยัน', 'ถุงมือแกนสุริยะมาร์คเซียน'],
       icon: '🦾',
-      weights: [12, 8, 4, 5, 1, 0],
+      weights: [12, 8, 4, 5, 1],
       fxColor: 0xffa040,
       weight: 1.2,
     },
@@ -687,7 +687,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'shield',
       names: ['โล่ไม้ศิลา', 'โล่เหล็กไหล', 'โล่พยัคฆ์คำราม', 'โล่เทพอสูรเสวียนอู่'],
       icon: '🛡️',
-      weights: [20, 5, 8, 1, 1, 0],
+      weights: [20, 5, 8, 1, 1],
       weight: 0.75,
     },
     {
@@ -697,7 +697,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'sword',
       names: ['กระบี่ไม้ไผ่', 'กระบี่เหล็กกล้า', 'กระบี่เมฆาคล้อย', 'กระบี่เซียนทะลายฟ้า'],
       icon: '⚔️',
-      weights: [4, 10, 2, 6, 1, 0],
+      weights: [4, 10, 2, 6, 1],
       weight: 0.75,
     },
   ],
@@ -711,7 +711,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'sword',
       names: ['ดาบโค้งเหล็กดำ', 'คาตานะอสูรแดง', 'ดาบคาตานะเพลิงโลหิต', 'ดาบมารผ่าสวรรค์อมตะ'],
       icon: '🌙',
-      weights: [2, 11, 1, 7, 1, 0],
+      weights: [2, 11, 1, 7, 1],
       fxColor: 0xc864ff,
       weight: 1.15,
     },
@@ -722,7 +722,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'sword',
       names: ['กระบี่เสี้ยวเดือน', 'กระบี่จันทร์กระจ่าง', 'กระบี่บัวเงินแสงจันทร์', 'กระบี่จักรพรรดิแสงจันทร์'],
       icon: '🌙',
-      weights: [4, 9, 2, 8, 2, 0],
+      weights: [4, 9, 2, 8, 2],
       fxColor: 0xc588ff,
       weight: 0.95,
     },
@@ -733,7 +733,7 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       animGroup: 'gauntlet',
       names: ['วงแหวนเหล็กกล้า', 'กงจักรแสงจันทร์', 'กงจักรดาราจักร', 'กงจักรดาราจักรนิรันดร์'],
       icon: '💫',
-      weights: [4, 8, 3, 5, 1, 4],
+      weights: [4, 8, 3, 5, 5],
       fxColor: 0xb682ff,
       weight: 0.85,
     },
@@ -748,7 +748,7 @@ const LEGACY_ARTISAN_DEFS: Record<string, WeaponDef> = {
     animGroup: 'hammer',
     names: ['ค้อนไม้ช่างฝึกหัด', 'ค้อนทองเหลืองสายบำรุง', 'ค้อนหยกปฐพี', 'ค้อนเซียนบูรณะฟ้า'],
     icon: '⚒️',
-    weights: [10, 7, 5, 2, 1, 4],
+    weights: [10, 7, 5, 2, 5],
     fxColor: 0xd8a848,
   },
   hammer_earth_anvil: {
@@ -758,7 +758,7 @@ const LEGACY_ARTISAN_DEFS: Record<string, WeaponDef> = {
     animGroup: 'hammer',
     names: ['ค้อนทั่งศิลา', 'ค้อนทั่งเหล็กกล้า', 'ค้อนทั่งมังกรปฐพี', 'มหาค้อนทั่งสร้างภพ'],
     icon: '🔨',
-    weights: [12, 10, 4, 1, 1, 0],
+    weights: [12, 10, 4, 1, 1],
     fxColor: 0xffb83c,
   },
   hammer_jade_chisel: {
@@ -768,7 +768,7 @@ const LEGACY_ARTISAN_DEFS: Record<string, WeaponDef> = {
     animGroup: 'hammer',
     names: ['ค้อนหยกช่างสวรรค์', 'ค้อนหยกปราณพฤกษา', 'ค้อนหยกพิทักษ์สำนัก', 'ค้อนเซียนหยกนิรันดร์'],
     icon: '⚒️',
-    weights: [10, 7, 4, 3, 2, 3],
+    weights: [10, 7, 4, 3, 5],
     fxColor: 0x3ce89e,
   },
 };
@@ -2154,39 +2154,39 @@ export const UNIVERSAL_TEMPLATES: Record<
   helm: {
     names: ['ผ้าโพกศีรษะฝึกยุทธ', 'มงกุฎหยกศิษย์เอก', 'หมวกเกราะมังกรเมฆ', 'ปิ่นเซียนประกายดารา'],
     icon: '🪖',
-    weights: [20, 2, 3, 1, 2, 1],
+    weights: [20, 2, 3, 1, 3],
   },
   armor: {
     names: ['เสื้อคลุมผ้าป่าน', 'เกราะหนังอสูร', 'อาภรณ์ไหมทอง', 'เกราะเซียนอมตะ'],
     icon: '🦺',
-    weights: [36, 1, 4, 0, 2, 1],
+    weights: [36, 1, 4, 0, 3],
   },
   boots: {
     names: ['รองเท้าฟางเดินเมฆ', 'รองเท้าบูทสายลม', 'รองเท้าเหยียบเมฆา', 'รองเท้าเซียนไร้เงา'],
     icon: '🥾',
-    weights: [10, 2, 1, 6, 1, 1],
+    weights: [10, 2, 1, 6, 2],
   },
   bracelet: {
     names: ['กำไลไม้กฤษณา', 'กำไลหยกจิตปราณ', 'กำไลผนึกวิญญาณ', 'กำไลเซียนฟ้าดิน'],
     icon: '📿',
-    weights: [14, 4, 2, 2, 5, 4],
+    weights: [14, 4, 2, 2, 8],
   },
 };
 
 export const LINEAGE_ARMOR_BIAS: Record<number, number[]> = {
-  [-1]: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
-  0: [0.95, 1.2, 0.85, 1.15, 0.9, 0.7], // สายกระบี่: ATK + SPD
-  1: [1.2, 0.85, 1.2, 0.85, 0.85, 0.7], // สายกายา: HP + DEF
-  2: [0.95, 1.15, 0.85, 1.0, 1.2, 0.7], // สายธาตุ: ปราณ + ATK
-  3: [1.1, 0.85, 1.05, 0.95, 1.2, 0.7], // สายโอสถ: HP + ปราณ + DEF
-  4: [1.0, 0.95, 1.15, 0.95, 0.9, 1.2], // สายค่ายกล: กล + DEF
-  5: [1.05, 0.95, 1.05, 1.05, 0.9, 1.1], // สายช่าง: HP + DEF + กล + SPD
-  6: [1.15, 1.25, 1.0, 0.8, 0.8, 0.7], // สายดาบยักษ์: HP + ATK
-  7: [1.05, 1.15, 1.0, 1.05, 0.9, 0.85], // สายทวน: ATK + SPD + HP
-  8: [0.95, 1.1, 0.9, 1.05, 0.85, 1.2], // สายปืนกล: กล + ATK + SPD
-  9: [1.05, 0.95, 1.0, 0.95, 1.2, 0.95], // สายนักพรต: ปราณ + HP
-  10: [1.1, 1.15, 1.0, 1.15, 0.9, 0.7], // สายหมัดปราณ: HP + ATK + SPD
-  11: [0.9, 1.25, 0.8, 1.25, 0.9, 0.75], // สายเงา: ATK + SPD
+  [-1]: [1.0, 1.0, 1.0, 1.0, 1.0],
+  0: [0.95, 1.2, 0.85, 1.15, 0.85], // สายกระบี่: ATK + ว่องไว
+  1: [1.2, 0.85, 1.2, 0.85, 0.8], // สายกายา: HP + DEF
+  2: [0.95, 1.15, 0.85, 1.0, 1.2], // สายธาตุ: ปราณ + ATK
+  3: [1.1, 0.85, 1.05, 0.95, 1.2], // สายโอสถ: HP + ปราณ + DEF
+  4: [1.0, 0.95, 1.15, 0.95, 1.2], // สายค่ายกล: ปราณ + DEF
+  5: [1.05, 0.95, 1.05, 1.05, 1.1], // สายช่าง: HP + ปราณ + DEF + ว่องไว
+  6: [1.15, 1.25, 1.0, 0.8, 0.8], // สายดาบยักษ์: HP + ATK
+  7: [1.05, 1.15, 1.0, 1.05, 0.9], // สายทวน: ATK + ว่องไว + HP
+  8: [0.95, 1.1, 0.9, 1.05, 1.2], // สายปืนกล: ปราณ + ATK + ว่องไว
+  9: [1.05, 0.95, 1.0, 0.95, 1.2], // สายนักพรต: ปราณ + HP
+  10: [1.1, 1.15, 1.0, 1.15, 0.85], // สายหมัดปราณ: HP + ATK + ว่องไว
+  11: [0.9, 1.25, 0.8, 1.25, 0.85], // สายเงา: ATK + ว่องไว
 };
 
 export const LINEAGE_ARMOR_ELEMENT: Record<number, ForgeElement | undefined> = {
@@ -2640,7 +2640,7 @@ export function rollGearItem(opts: {
     const tpl = pickWeaponDef(ln);
     const category = getWeaponStyleCategory(tpl.style, ln);
     const stats = isSealed
-      ? [0, 0, 0, 0, 0, 0]
+      ? [0, 0, 0, 0, 0]
       : computeGearStats({
           slot: 'weapon',
           lv,
@@ -2809,11 +2809,15 @@ export function gearScore(item: GearItem): number {
       element: item.element,
     });
     return Math.round(
-      estStats[0] / 4 + estStats[1] * 2 + estStats[2] * 2 + estStats[3] + estStats[4] + estStats[5]
+      (estStats[0] || 0) / 4 +
+        (estStats[1] || 0) * 2 +
+        (estStats[2] || 0) * 2 +
+        (estStats[3] || 0) +
+        (estStats[4] || 0)
     );
   }
   const s = item.stats;
-  return Math.round(s[0] / 4 + s[1] * 2 + s[2] * 2 + s[3] + s[4] + s[5]);
+  return Math.round((s[0] || 0) / 4 + (s[1] || 0) * 2 + (s[2] || 0) * 2 + (s[3] || 0) + (s[4] || 0) + (s[5] || 0));
 }
 
 export function gearSalvageValue(item: GearItem): number {
@@ -2844,7 +2848,7 @@ export function canEquipGear(d: DiscipleData, item: GearItem): { ok: boolean; re
 }
 
 export function gearBonus(d: DiscipleData): number[] {
-  const b = [0, 0, 0, 0, 0, 0];
+  const b = [0, 0, 0, 0, 0];
   if (!d.eq) return b;
   for (const slot of GEAR_SLOTS) {
     const it = d.eq[slot];
@@ -2853,14 +2857,18 @@ export function gearBonus(d: DiscipleData): number[] {
     if (it.slot === 'weapon' && it.ln != null && it.ln >= 0) {
       if (d.ln < 0 || !canLineageUseWeaponCategory(d.ln, getGearWeaponCategory(it))) continue;
     }
-    for (let k = 0; k < 6; k++) b[k] += it.stats[k] || 0;
+    for (let k = 0; k < 5; k++) b[k] += it.stats[k] || 0;
+    if (it.stats[5]) b[4] += it.stats[5];
   }
   return b;
 }
 
 export function effStats(d: DiscipleData, skins?: SectSkinState | null): number[] {
   const b = gearBonus(d);
-  const basePlusGear = d.s.map((v, k) => v + b[k]);
+  const basePlusGear = [0, 1, 2, 3, 4].map((k) => {
+    const baseVal = k === 4 ? (d.s[4] || 0) + (d.s[5] || 0) : d.s[k] || 0;
+    return baseVal + b[k];
+  });
   if (d.ln < 0 || d.ln >= TOTAL_LINEAGE_COUNT) return basePlusGear;
   const resolvedSkins = skins === undefined ? getActiveSectSkins() : skins;
   const { totalArr } = getLineageEquippedSkinBonus(resolvedSkins, d.ln);
@@ -2873,7 +2881,10 @@ export function effStats(d: DiscipleData, skins?: SectSkinState | null): number[
 export function skinStatBonus(d: DiscipleData, skins?: SectSkinState | null): number[] {
   const b = gearBonus(d);
   const total = effStats(d, skins);
-  return total.map((v, k) => Math.max(0, v - (d.s[k] + b[k])));
+  return total.map((v, k) => {
+    const baseVal = k === 4 ? (d.s[4] || 0) + (d.s[5] || 0) : d.s[k] || 0;
+    return Math.max(0, v - (baseVal + b[k]));
+  });
 }
 
 export interface AttackSpeedInfo {
@@ -2912,16 +2923,22 @@ export function getDiscipleMoveSpeed(d: DiscipleData): MoveSpeedInfo {
 }
 
 export function getDiscipleAttackSpeed(d: DiscipleData): AttackSpeedInfo {
+  const s = effStats(d);
+  const spdVal = Math.max(0, s[3] || 0);
+  const qiVal = Math.max(0, s[4] || 0);
+  const spdAtkMul = 1 / (1 + (0.45 * spdVal) / (spdVal + 420));
+  const qiCdMul = 1 - (0.28 * qiVal) / (qiVal + 520);
+
   const wProf = getWeaponCombatProfile(d);
   const wCat = getDiscipleWeaponCategory(d);
   const catPerk = getWeaponCategoryPerk(wCat);
   const linCadence = LINEAGE_CADENCE[d.ln] ?? 1.02;
-  const rawScale = wProf.spdMul * linCadence * catPerk.atkIntervalMul * 1.08;
-  const intervalScale = Math.max(0.64, Math.min(1.85, rawScale));
-  const animScale = Math.max(0.7, Math.min(1.55, intervalScale * 0.92));
+  const rawScale = wProf.spdMul * linCadence * catPerk.atkIntervalMul * 1.08 * spdAtkMul;
+  const intervalScale = Math.max(0.55, Math.min(1.85, rawScale));
+  const animScale = Math.max(0.65, Math.min(1.55, intervalScale * 0.92));
   const stewardCdMul = d.ln === 5 ? 0.9 : 1;
-  const rawCdScale = intervalScale * 0.45 + catPerk.skillCdMul * 0.55;
-  const skillCdScale = Math.max(0.68, Math.min(1.25, rawCdScale * stewardCdMul));
+  const rawCdScale = (intervalScale * 0.35 + catPerk.skillCdMul * 0.65) * qiCdMul;
+  const skillCdScale = Math.max(0.52, Math.min(1.25, rawCdScale * stewardCdMul));
   const speedMul = 1 / intervalScale;
   const avgCycleSec = 3 * 0.62 * animScale + 2 * 0.58 * intervalScale + 2.2 * intervalScale;
   const hitsPerSec = 3 / Math.max(0.4, avgCycleSec);
@@ -2947,10 +2964,11 @@ export function getDiscipleAttackSpeed(d: DiscipleData): AttackSpeedInfo {
 }
 
 export function formatGearStats(stats: number[]): string {
-  const labels = ['❤HP', '⚔️ATK', '🛡DEF', '💨ความเร็วเคลื่อนที่', '💫ปราณ', '🏹กล'];
+  const labels = ['❤️HP', '⚔️ATK', '🛡️DEF', '⚡ว่องไว', '💫ปราณ'];
   const out: string[] = [];
-  for (let i = 0; i < 6; i++) {
-    if (stats[i] > 0) out.push(`${labels[i]} +${stats[i]}`);
+  for (let i = 0; i < 5; i++) {
+    const val = i === 4 ? (stats[4] || 0) + (stats[5] || 0) : stats[i] || 0;
+    if (val > 0) out.push(`${labels[i]} +${val}`);
   }
   return out.join(' · ');
 }

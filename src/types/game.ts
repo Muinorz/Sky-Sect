@@ -91,7 +91,7 @@ export interface GearItem {
   ln?: number; // 0..11 weapon origin lineage (equipped permissions depend on WeaponCategory)
   category?: WeaponCategory; // weapon category: blade, heavy, brawl, shooter, arcane, talisman, mech
   lv: number; // power tier based on sect stage / world tier when rolled
-  stats: number[]; // [hp, atk, def, spd, qi, array]
+  stats: number[]; // [hp, atk, def, spd, qi]
   icon: string;
   element?: ForgeElement;
   style?: string; // 3D model & weapon family key (e.g. 'hammer_thor', 'shield_captain')
@@ -127,7 +127,6 @@ export interface LineageSkillScaling {
     def: number;
     spd: number;
     qi: number;
-    array: number;
   };
 }
 
@@ -163,7 +162,7 @@ export interface DiscipleData {
   ex: number;
   t: number; // tier 0..4
   ln: number; // -1 unawakened, 0..11 professions (5 = steward)
-  s: number[]; // [maxHp, atk, def, spd, qi, array]
+  s: number[]; // [maxHp, atk, def, spd, qi]
   hp: number;
   st: 'home' | 'heal' | 'raid' | 'tower';
   isl: number;
@@ -783,6 +782,7 @@ export interface SectState {
   v5?: number;
   v6?: number;
   v7?: number;
+  v8?: number;
   raid?: number;
   rest?: number;
   need?: number;
@@ -806,15 +806,23 @@ export interface SectState {
 }
 
 export type SkinKind = 'char' | 'weapon';
+export type SkinBannerMode = 'all' | 'char' | 'weapon';
+export type SkinStatFocus = 'any' | 'hp' | 'atk' | 'def' | 'spd' | 'qi';
+export type SkinStatRole = 'assault' | 'bastion' | 'arcane' | 'swift' | 'vital' | 'balanced';
 
 export interface SectSkinState {
   unlockedCharSkins: string[];
   unlockedWeaponSkins: string[];
   equippedCharSkinByLineage: Record<number, string>;
   equippedWeaponSkinByLineage: Record<number, string>;
+  skinStars?: Record<string, number>; // 0..5 star upgrades per unlocked skin id
+  shards?: number; // skin shards earned from pulls & max-star overflows
   pity: number;
   totalPulls?: number;
   tickets?: number;
+  bannerMode?: SkinBannerMode;
+  focusLn?: number | null;
+  focusStat?: SkinStatFocus;
 }
 
 export interface SkinPullResultItem {
@@ -826,6 +834,11 @@ export interface SkinPullResultItem {
   icon: string;
   isNew: boolean;
   isDuplicate: boolean;
+  isStarUp?: boolean;
+  newStar?: number;
+  isMaxStar?: boolean;
+  grantedShards?: number;
+  statRole?: SkinStatRole;
   refundCoins: number;
   refundEs: number;
   refundTickets?: number;

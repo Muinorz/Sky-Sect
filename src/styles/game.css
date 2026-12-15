@@ -19724,7 +19724,7 @@ canvas {
 }
 .skinInlineBonusGrid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 5px;
 }
 .skinInlineBonusCell {
@@ -23708,7 +23708,7 @@ canvas {
 }
 .codexGrowthStrip {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 5px;
 }
 .codexGrowthCell {
@@ -24028,3 +24028,187 @@ canvas {
     justify-content: stretch;
   }
 }
+
+/* ======================== Skin Roles, Stars, Shards & Banner Focus ======================== */
+.skinRoleBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--role-col, #ffe07d) 44%, rgba(255, 255, 255, 0.16));
+  background: color-mix(in srgb, var(--role-col, #ffe07d) 14%, rgba(18, 12, 8, 0.9));
+  color: color-mix(in srgb, var(--role-col, #ffe07d) 82%, #ffffff);
+  font-size: 9.8px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.skinStarPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 214, 96, 0.45);
+  background: rgba(54, 34, 12, 0.85);
+  color: #ffe37a;
+  font-size: 10.2px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+.skinNextStarHint {
+  font-size: 10px;
+  font-weight: 700;
+  color: #ffe08a;
+  line-height: 1.25;
+  text-align: left;
+}
+.skinGridCardStarBadge {
+  color: #ffe270;
+  font-weight: 800;
+  font-size: 9.4px;
+  margin-left: 2px;
+}
+.skinShardWallet {
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.4px;
+  font-weight: 700;
+  color: #9de8ff;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.skinShardWallet b {
+  color: #dff7ff;
+  font-weight: 800;
+}
+.gachaLedgerRow .isShard {
+  color: #8eeeff;
+}
+
+.gachaControlStrip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 4px 6px;
+  border-radius: 9px;
+  background: rgba(16, 14, 22, 0.78);
+  border: 1px solid rgba(218, 178, 98, 0.16);
+  flex-shrink: 0;
+}
+.gachaBannerTabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 7px;
+  background: rgba(10, 8, 14, 0.85);
+  border: 1px solid rgba(218, 178, 98, 0.18);
+}
+.gachaBannerTabs button {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 0;
+  background: transparent;
+  color: #cbb894;
+  font: inherit;
+  font-size: 10.6px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.gachaBannerTabs button:hover:not(:disabled) {
+  color: #fff6dc;
+}
+.gachaBannerTabs button.on {
+  background: linear-gradient(180deg, rgba(168, 118, 42, 0.9), rgba(108, 72, 24, 0.95));
+  color: #fff9e6;
+}
+.gachaFocusRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+.gachaFocusSelect {
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(218, 178, 98, 0.34);
+  background: rgba(24, 18, 16, 0.94);
+  color: #ffe8ad;
+  font: inherit;
+  font-size: 10.6px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.gachaFocusStatChips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.gachaFocusStatChip {
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(218, 178, 98, 0.2);
+  background: rgba(24, 20, 26, 0.86);
+  color: #cab896;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+.gachaFocusStatChip:hover:not(:disabled) {
+  border-color: rgba(255, 222, 130, 0.55);
+  color: #fff4d2;
+}
+.gachaFocusStatChip.on {
+  border-color: #ffd872;
+  background: rgba(164, 114, 38, 0.42);
+  color: #fff8de;
+}
+
+.gachaDivBadge.isStarUp {
+  color: #ffe372;
+}
+.gachaDivBadge.isMax {
+  color: #8eeeff;
+}
+
+@media (max-width: 780px) {
+  .gachaControlStrip {
+    padding: 4px 5px;
+    gap: 4px 6px;
+  }
+  .gachaBannerTabs button {
+    height: 22px;
+    padding: 0 6px;
+    font-size: 9.8px;
+  }
+  .gachaFocusSelect {
+    height: 22px;
+    font-size: 9.8px;
+    padding: 0 5px;
+  }
+  .gachaFocusStatChip {
+    height: 20px;
+    padding: 0 5px;
+    font-size: 9.2px;
+  }
+  .skinShardWallet {
+    font-size: 10.2px;
+  }
+}
+

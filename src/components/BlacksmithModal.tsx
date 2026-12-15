@@ -781,11 +781,11 @@ export function BlacksmithWorkspace({
                     </b>
                   </div>
                   <div className="smithyStatRow">
-                    <span>💫 ปราณ &amp; 🏹 ค่ายกล</span>
+                    <span>💫 พลังปราณ</span>
                     <b>
-                      +{fmtPct(curW.qiMechPct)}
+                      +{fmtPct(curW.qiPct)}
                       {!isMax && (
-                        <em className="smithyStatNext"> → +{fmtPct(nextW.qiMechPct)}</em>
+                        <em className="smithyStatNext"> → +{fmtPct(nextW.qiPct)}</em>
                       )}
                     </b>
                   </div>
@@ -802,7 +802,7 @@ export function BlacksmithWorkspace({
                     </b>
                   </div>
                   <div className="smithyStatRow">
-                    <span>💨 ความเร็ววิ่ง</span>
+                    <span>⚡ ความว่องไว</span>
                     <b>
                       +{fmtPct(curA.spdPct)}
                       {!isMax && (

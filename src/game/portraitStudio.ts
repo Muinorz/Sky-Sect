@@ -477,12 +477,17 @@ export function createFullBodyPreviewRig(
         if (
           resolvedStyle === 'gauntlet_iron' ||
           resolvedStyle === 'gauntlet_nano' ||
+          resolvedStyle === 'claw_tiger' ||
           resolvedStyle === 'chakram_star'
         ) {
           rig.sw.rotation.set(0, 0, 0);
         } else if (resolvedStyle === 'shield_xianxia' || resolvedStyle === 'shield_captain') {
           rig.sw.rotation.set(0.34, 0.26, -0.32);
-        } else if (resolvedStyle === 'bow_runic' || resolvedStyle === 'crossbow_dragon') {
+        } else if (
+          resolvedStyle === 'bow_runic' ||
+          resolvedStyle === 'crossbow_dragon' ||
+          resolvedStyle === 'cannon_repeater'
+        ) {
           rig.sw.rotation.set(0.36, 0.04, -0.24);
         } else if (
           resolvedStyle === 'launcher_rust' ||
@@ -494,6 +499,7 @@ export function createFullBodyPreviewRig(
           rig.sw.rotation.set(0.58, 0.16, -0.4);
         } else if (
           resolvedStyle === 'halberd_sky' ||
+          resolvedStyle === 'spear_azure' ||
           resolvedStyle === 'staff_lotus' ||
           resolvedStyle === 'scepter_loki' ||
           resolvedStyle === 'trident_abyss'
@@ -514,14 +520,19 @@ export function createFullBodyPreviewRig(
           resolvedStyle === 'scroll_alchemy' ||
           resolvedStyle === 'compass_bagua' ||
           resolvedStyle === 'bell_spirit' ||
+          resolvedStyle === 'whisk_daoist' ||
           resolvedStyle === 'wand_elder' ||
           resolvedStyle === 'wand_life'
         ) {
           rig.sw.rotation.set(0.84, 0.18, -0.5);
-        } else if (resolvedStyle === 'greatsword_dragon') {
+        } else if (
+          resolvedStyle === 'greatsword_dragon' ||
+          resolvedStyle === 'greatsword_colossus' ||
+          resolvedStyle === 'greatsword_abyss'
+        ) {
           rig.sw.rotation.set(0.84, 0.16, -0.48);
         } else {
-          // Swords & default hero ready stance angled forward & outward
+          // Swords, katanas, daggers & default hero ready stance angled forward & outward
           rig.sw.rotation.set(0.86, 0.16, -0.5);
         }
       }
@@ -860,7 +871,7 @@ export function getGearRenderUrl(opts: {
       model.rotation.set(-0.12, 0.38, 0.04);
     } else if (style === 'bow_runic') {
       model.rotation.set(0.1, -0.82, 0.24);
-    } else if (style === 'crossbow_dragon') {
+    } else if (style === 'crossbow_dragon' || style === 'cannon_repeater') {
       model.rotation.set(0.32, -0.68, 0.2);
     } else if (
       style === 'launcher_rust' ||
@@ -871,18 +882,28 @@ export function getGearRenderUrl(opts: {
       model.rotation.set(0.24, -0.78, 0.14);
     } else if (style === 'bot_clockwork' || style === 'bot_scrap') {
       model.rotation.set(0.16, -0.44, 0.04);
-    } else if (style === 'gauntlet_iron' || style === 'gauntlet_nano') {
+    } else if (style === 'gauntlet_iron' || style === 'gauntlet_nano' || style === 'claw_tiger') {
       model.rotation.set(0.55, -0.45, -0.35);
     } else if (style === 'chakram_star') {
       model.rotation.set(0.38, 0.36, -0.18);
-    } else if (style === 'hammer_thor' || style === 'axe_titan' || style === 'halberd_sky') {
+    } else if (
+      style === 'hammer_thor' ||
+      style === 'axe_titan' ||
+      style === 'halberd_sky' ||
+      style === 'spear_azure'
+    ) {
       model.rotation.set(0.18, 0.48, -0.52);
-    } else if (style === 'compass_bagua' || style === 'fan_phoenix' || style === 'scroll_alchemy') {
+    } else if (
+      style === 'compass_bagua' ||
+      style === 'fan_phoenix' ||
+      style === 'scroll_alchemy' ||
+      style === 'whisk_daoist'
+    ) {
       model.rotation.set(0.16, -0.26, -0.28);
     } else if (style === 'gourd_jade' || style === 'censer_lotus' || style === 'bell_spirit' || (!style && ln === 3)) {
       model.rotation.set(0.14, 0.24, -0.18);
     } else {
-      // Swords, katanas, staves, tridents, wands
+      // Swords, greatswords, katanas, daggers, staves, tridents, wands
       model.rotation.set(0.14, 0.38, -0.62);
     }
   } else {

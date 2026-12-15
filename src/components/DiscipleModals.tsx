@@ -66,9 +66,8 @@ const STAT_META = [
   { icon: '❤️', label: 'พลังชีวิต' },
   { icon: '⚔️', label: 'โจมตี' },
   { icon: '🛡️', label: 'ป้องกัน' },
-  { icon: '💨', label: 'ความเร็ว' },
-  { icon: '💫', label: 'ปราณ' },
-  { icon: '🏹', label: 'ค่ายกล' },
+  { icon: '⚡', label: 'ความว่องไว' },
+  { icon: '💫', label: 'พลังปราณ' },
 ] as const;
 
 export function RosterModal({
@@ -812,7 +811,10 @@ export function RosterModal({
                               if (sAdd > 0) parts.push(`สกิน +${fmtCompact(sAdd)}`);
                               if (sectAdd > 0) parts.push(`สำนัก +${fmtCompact(sectAdd)}`);
                               if (idx === 3) {
-                                parts.unshift(`×${moveSpd.totalMul.toFixed(2)}`);
+                                parts.unshift(`เดิน ×${moveSpd.totalMul.toFixed(2)}`);
+                              } else if (idx === 4) {
+                                const qiCdPct = Math.round(((0.28 * totalVal) / (totalVal + 520)) * 100);
+                                if (qiCdPct > 0) parts.unshift(`ลดคูลดาวน์ -${qiCdPct}%`);
                               }
                               return (
                                 <div key={m.label} className="rosterStatsPopCard">
@@ -1159,7 +1161,7 @@ export function RosterModal({
             const canAffordAssign = assignRow
               ? engine.gems >= assignCost.gems && engine.sect.st.es >= assignCost.es
               : false;
-            const growthWeights = [0.14, 1, 0.85, 0.9, 1, 1];
+            const growthWeights = [0.14, 1, 0.85, 0.9, 1];
             const growthScores = lnDef.g.map((val, idx) => ({ idx, score: val * growthWeights[idx] }));
             const topGrowthSet = new Set(
               [...growthScores]
@@ -1168,12 +1170,11 @@ export function RosterModal({
                 .map((x) => x.idx)
             );
             const growthLabels = [
-              { icon: '❤️', lbl: 'เลือด', val: lnDef.g[0], isTop: topGrowthSet.has(0) },
+              { icon: '❤️', lbl: 'พลังชีวิต', val: lnDef.g[0], isTop: topGrowthSet.has(0) },
               { icon: '⚔️', lbl: 'โจมตี', val: lnDef.g[1], isTop: topGrowthSet.has(1) },
               { icon: '🛡️', lbl: 'ป้องกัน', val: lnDef.g[2], isTop: topGrowthSet.has(2) },
-              { icon: '💨', lbl: 'ความเร็ว', val: lnDef.g[3], isTop: topGrowthSet.has(3) },
-              { icon: '💫', lbl: 'ปราณ', val: lnDef.g[4], isTop: topGrowthSet.has(4) },
-              { icon: '🏹', lbl: 'ค่ายกล', val: lnDef.g[5], isTop: topGrowthSet.has(5) },
+              { icon: '⚡', lbl: 'ความว่องไว', val: lnDef.g[3], isTop: topGrowthSet.has(3) },
+              { icon: '💫', lbl: 'พลังปราณ', val: lnDef.g[4], isTop: topGrowthSet.has(4) },
             ];
 
             return (

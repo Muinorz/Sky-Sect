@@ -3035,9 +3035,37 @@ export class SkySectEngine {
     return ok;
   }
 
+  public setSkinBannerOptions(opts: {
+    bannerMode?: import('../types/game').SkinBannerMode;
+    focusLn?: number | null;
+    focusStat?: import('../types/game').SkinStatFocus;
+  }): SectSkinState {
+    const res = this.sect.setSkinBannerOptions(opts);
+    this.emitHud();
+    this.saveGame(false);
+    return res;
+  }
+
+  public upgradeSkinWithShards(
+    kind: 'char' | 'weapon',
+    skinId: string
+  ): { ok: boolean; reason?: string; wasNew?: boolean; newStar?: number; cost?: number } {
+    const res = this.sect.upgradeSkinWithShards(kind, skinId);
+    if (res.ok) {
+      this.emitHud();
+      this.saveGame(false);
+    }
+    return res;
+  }
+
   public pullSkinGacha(
     mode: 'ticket1' | 'ticket10',
-    opts?: { silentFeedback?: boolean }
+    opts?: {
+      silentFeedback?: boolean;
+      bannerMode?: import('../types/game').SkinBannerMode;
+      focusLn?: number | null;
+      focusStat?: import('../types/game').SkinStatFocus;
+    }
   ): SkinPullResultItem[] | null {
     const res = this.sect.pullSkinGacha(mode, opts);
     if (res) {
@@ -5557,7 +5585,7 @@ export class SkySectEngine {
               guardSkill: {
                 icon: '🛡️',
                 name: 'ตั้งรับปราณคุ้มกาย & หลบพริ้ว',
-                desc: `ตั้งท่าป้องกันค้าง ${guardDur.toFixed(1)} วิ โอกาส ${Math.round(defProf.guardChance * 100)}% กันดาเมจจากการโจมตีได้ 1 ครั้งแล้วจบลงทันที (คูลดาวน์ ${Math.round(guardCdMax)} วิ) และมีโอกาสหลบพริ้วธรรมชาติ ${Math.round(defProf.dodgeChance * 100)}% ตามความเร็วและสาย`,
+                desc: `ตั้งท่าป้องกันค้าง ${guardDur.toFixed(1)} วิ โอกาส ${Math.round(defProf.guardChance * 100)}% กันดาเมจจากการโจมตีได้ 1 ครั้งแล้วจบลงทันที (คูลดาวน์ ${Math.round(guardCdMax)} วิ) และมีโอกาสหลบพริ้วธรรมชาติ ${Math.round(defProf.dodgeChance * 100)}% ตามความว่องไว (SPD) และสาย`,
                 dodgeChance: defProf.dodgeChance,
                 guardDur,
                 activeRem: guardActiveRem,

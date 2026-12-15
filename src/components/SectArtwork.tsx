@@ -315,6 +315,7 @@ function FallbackGearSvg({
         style === 'launcher_rust' ||
         style === 'launcher_gatling' ||
         style === 'launcher_mortar' ||
+        style === 'cannon_repeater' ||
         (!style && ln === 5)
       ) {
         return 'launcher';
@@ -323,13 +324,14 @@ function FallbackGearSvg({
         style === 'hammer_thor' ||
         style === 'axe_titan' ||
         style === 'halberd_sky' ||
+        style === 'spear_azure' ||
         style === 'steward_mallet' ||
         style === 'hammer_earth_anvil' ||
         style === 'hammer_jade_chisel'
       ) {
         return 'hammer';
       }
-      if (style === 'gauntlet_iron' || style === 'gauntlet_nano') return 'gauntlet';
+      if (style === 'gauntlet_iron' || style === 'gauntlet_nano' || style === 'claw_tiger') return 'gauntlet';
       if (style === 'chakram_star') return 'bracelet';
       if (style === 'bow_runic' || style === 'crossbow_dragon' || (!style && ln === 4)) return 'bow';
       if (style === 'shield_captain') return 'shield_star';
@@ -346,6 +348,7 @@ function FallbackGearSvg({
         style === 'scepter_loki' ||
         style === 'wand_elder' ||
         style === 'compass_bagua' ||
+        style === 'whisk_daoist' ||
         (!style && ln === 2)
       ) {
         return 'staff';

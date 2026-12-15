@@ -274,11 +274,15 @@ export function getTwoHandWeaponGripPoint(
   weaponStyle: string | undefined,
   animGroup: string
 ): [number, number, number] | null {
-  if (weaponStyle === 'greatsword_dragon') {
+  if (
+    weaponStyle === 'greatsword_dragon' ||
+    weaponStyle === 'greatsword_colossus' ||
+    weaponStyle === 'greatsword_abyss'
+  ) {
     // Lower dragon hilt right above pommel
     return [0, -0.115, 0];
   }
-  if (weaponStyle === 'halberd_sky') {
+  if (weaponStyle === 'halberd_sky' || weaponStyle === 'spear_azure') {
     // Forward polearm brace along halberd shaft
     return [0, 0.24, 0];
   }
@@ -291,7 +295,10 @@ export function getTwoHandWeaponGripPoint(
     weaponStyle === 'steward_mallet' ||
     weaponStyle === 'hammer_earth_anvil' ||
     weaponStyle === 'hammer_jade_chisel' ||
-    (animGroup === 'hammer' && weaponStyle !== 'halberd_sky' && weaponStyle !== 'axe_titan')
+    (animGroup === 'hammer' &&
+      weaponStyle !== 'halberd_sky' &&
+      weaponStyle !== 'spear_azure' &&
+      weaponStyle !== 'axe_titan')
   ) {
     // Heavy warhammer two-handed shaft grip
     return [0, 0.17, 0];
@@ -300,8 +307,8 @@ export function getTwoHandWeaponGripPoint(
     // Left hand pinches & draws the glowing bowstring behind the stave
     return [0, 0.3, -0.04];
   }
-  if (weaponStyle === 'crossbow_dragon') {
-    // Left hand supports forward repeating crossbow stock
+  if (weaponStyle === 'crossbow_dragon' || weaponStyle === 'cannon_repeater') {
+    // Left hand supports forward repeating crossbow / spirit cannon stock
     return [0, 0.17, 0.17];
   }
   if (animGroup === 'bow') {
@@ -359,8 +366,8 @@ export function applyTwoHandShowcaseStance(
     q.swy = 0.04;
     q.swz = 1.04;
     solveDiscipleLeftHandOnWeapon(q, shoulderX, 0, 0.3, -0.04);
-  } else if (weaponStyle === 'crossbow_dragon') {
-    // Braced hip-chest repeating crossbow: right hand on grip, left hand cradling forend across chest
+  } else if (weaponStyle === 'crossbow_dragon' || weaponStyle === 'cannon_repeater') {
+    // Braced hip-chest repeating crossbow / cannon: right hand on grip, left hand cradling forend across chest
     q.a1 = -0.54;
     q.ay1 = -0.2;
     q.az1 = -0.82;
@@ -377,7 +384,11 @@ export function applyTwoHandShowcaseStance(
     q.swy = -0.26;
     q.swz = 0.42;
     solveDiscipleLeftHandOnWeapon(q, shoulderX, 0, 0.16, 0.18);
-  } else if (weaponStyle === 'greatsword_dragon') {
+  } else if (
+    weaponStyle === 'greatsword_dragon' ||
+    weaponStyle === 'greatsword_colossus' ||
+    weaponStyle === 'greatsword_abyss'
+  ) {
     // Heroic diagonal up-right dragon greatsword stance: left hand grips lower pommel, right hand leads above
     q.a1 = -1.36;
     q.ay1 = -0.14;
@@ -386,7 +397,12 @@ export function applyTwoHandShowcaseStance(
     q.swy = 0.04;
     q.swz = -0.46;
     solveDiscipleLeftHandOnWeapon(q, shoulderX, 0, -0.115, 0);
-  } else if (weaponStyle === 'halberd_sky' || weaponStyle === 'trident_abyss' || weaponStyle === 'staff_lotus') {
+  } else if (
+    weaponStyle === 'halberd_sky' ||
+    weaponStyle === 'spear_azure' ||
+    weaponStyle === 'trident_abyss' ||
+    weaponStyle === 'staff_lotus'
+  ) {
     // Heroic diagonal polearm / lotus staff brace across chest: right hand low, left hand high on shaft
     q.a1 = -0.84;
     q.ay1 = -0.18;
