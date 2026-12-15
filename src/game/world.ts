@@ -185,7 +185,10 @@ export class WorldState {
   private crystalMesh: THREE.Mesh;
   private crystalRing: THREE.Mesh;
   private lastDummyTarget = 2;
-  private bridgeAttachZ = 4.5;
+  private yardStartJ = 10;
+  private southLeapZ = 4.72;
+  private arenaPadZ = 6.52;
+  public yardCenterZ = 8.5;
 
   public grid: Record<string, BuildingEntry | 1> = {};
   public bl: BuildingEntry[] = [];
@@ -504,26 +507,56 @@ export class WorldState {
         }
       }
     }
-    let maxBridgeAttachJ = 8;
-    for (const col of [3, 4]) {
-      let colMaxJ = 7;
-      for (const t of this.tl) {
-        if (!t.isTrainZone && t.i === col && t.j > colMaxJ) {
-          colMaxJ = t.j;
-        }
-      }
-      if (colMaxJ > maxBridgeAttachJ) maxBridgeAttachJ = colMaxJ;
-      for (let j = colMaxJ + 1; j <= 15; j++) {
-        this.registerTrainTile(col, j);
+    let southMaxJ = 8;
+    for (const t of this.tl) {
+      if (!t.isTrainZone && t.i >= 0 && t.i <= 7 && t.j > southMaxJ) {
+        southMaxJ = t.j;
       }
     }
+    const newYardStartJ = southMaxJ + 2; // Guaranteed 1 full open sky row (southMaxJ + 1) between main rim & arena
+    const newYardCenterZ = newYardStartJ + 2 - 3.5;
+    const newSouthLeapZ = southMaxJ - 3.5 + 0.22;
+    const newArenaPadZ = newYardCenterZ - 1.98;
+
+    let hadOldYard = false;
+    const oldVoidMidZ = this.yardStartJ - 4.5;
+    const deltaJ = newYardStartJ - this.yardStartJ;
+    for (let k = this.tl.length - 1; k >= 0; k--) {
+      const t = this.tl[k];
+      if (t.isTrainZone) {
+        hadOldYard = true;
+        this.tl.splice(k, 1);
+        delete this.land[`${t.i},${t.j}`];
+      }
+    }
+    if (hadOldYard && deltaJ !== 0) {
+      for (const v of this.vs) {
+        if (v.m.position.z >= oldVoidMidZ) v.m.position.z += deltaJ;
+        if (v.tx != null && v.tz != null && v.tz >= oldVoidMidZ) v.tz += deltaJ;
+        if (v.tr && v.tr.tz >= oldVoidMidZ) v.tr.tz += deltaJ;
+        if (v.zt && v.zt.z >= oldVoidMidZ) v.zt.z += deltaJ;
+      }
+      if (this.masterPos && this.masterPos.z >= oldVoidMidZ) {
+        this.masterPos.z += deltaJ;
+      }
+    }
+
+    this.yardStartJ = newYardStartJ;
+    this.yardCenterZ = newYardCenterZ;
+    this.southLeapZ = newSouthLeapZ;
+    this.arenaPadZ = newArenaPadZ;
+
     for (let i = 0; i <= 7; i++) {
-      for (let j = 16; j <= 20; j++) {
+      for (let j = this.yardStartJ; j <= this.yardStartJ + 4; j++) {
         this.registerTrainTile(i, j);
       }
     }
-    this.bridgeAttachZ = maxBridgeAttachJ - 3.5;
-    this.trainingYard?.setBridgeStart(this.bridgeAttachZ + 0.5);
+    this.trainingYard?.setPlacement(this.southLeapZ, this.yardCenterZ);
+    this.obcDirty = true;
+    if (up) {
+      this.syncTrainingDummies(this.lastDummyTarget);
+      this.syncQinggongPad();
+    }
   }
 
   public onLand(x: number, z: number): TileCoord | undefined {
@@ -573,6 +606,7 @@ export class WorldState {
     for (const t of this.tl) {
       const k = `${t.i},${t.j}`;
       if (t.isTrainZone || this.strm[k] || this.grid[k] || this.isInFountainPlaza(t.i, t.j)) continue;
+      if (Math.hypot(t.x, t.z - this.southLeapZ) < 1.25) continue;
       if (!this.isWalkable(t.x, t.z, 0.14)) continue;
       const along = t.x * dx + t.z * dz;
       const perp = Math.abs(t.x * -dz + t.z * dx);
@@ -641,6 +675,10 @@ export class WorldState {
   }
 
   public keep(p: THREE.Vector3, m = 0.16, ignoreRiver = false): void {
+    const pa = p as THREE.Vector3 & { ghost?: number; ghostVoidLeap?: number };
+    if ((pa.ghost || 0) > 0 && pa.ghostVoidLeap) {
+      return;
+    }
     let ti = Math.round(p.x + 3.5);
     let tj = Math.round(p.z + 3.5);
     if (!this.land[`${ti},${tj}`]) {
@@ -1419,23 +1457,26 @@ export class WorldState {
     const desired = Math.max(1, Math.min(14, Math.round(targetCount || 2)));
     this.lastDummyTarget = desired;
 
-    // 14 staggered positions across the interior of the 8x5 South Training Yard (i=1..6, j=17..19),
-    // keeping both the perimeter walkway (i=0,7, j=16,20) and bridge arrival lane (i=3..4, j=16..17) open.
+    // 14 staggered positions across the interior of the 8x5 Floating Bagua Sword Arena,
+    // keeping both the perimeter walkway and North Cloud-Step arrival seal (i=3..4, j=yardStartJ) open.
+    const j1 = this.yardStartJ + 1;
+    const j2 = this.yardStartJ + 2;
+    const j3 = this.yardStartJ + 3;
     const slots: [number, number][] = [
-      [1, 17],
-      [6, 17],
-      [2, 18],
-      [5, 18],
-      [1, 19],
-      [6, 19],
-      [3, 18],
-      [4, 18],
-      [2, 17],
-      [5, 17],
-      [3, 19],
-      [4, 19],
-      [1, 18],
-      [6, 18],
+      [1, j1],
+      [6, j1],
+      [2, j2],
+      [5, j2],
+      [1, j3],
+      [6, j3],
+      [3, j2],
+      [4, j2],
+      [2, j1],
+      [5, j1],
+      [3, j3],
+      [4, j3],
+      [1, j2],
+      [6, j2],
     ];
     const allowedSlots = slots.slice(0, desired);
     const allowedKeys = new Set(allowedSlots.map(([i, j]) => `${i},${j}`));
@@ -1447,6 +1488,7 @@ export class WorldState {
       const isLegacyArena = b.t === 29 || b.t === 30 || b.t === 41 || b.t === 42 || b.t === 43 || b.t === 45;
       const isOffSlotDummy = b.t === 44 && !allowedKeys.has(key);
       if (isLegacyArena || isOffSlotDummy) {
+        b.dead = 1;
         if (b.m.parent) this.scene.remove(b.m);
         this.bl.splice(k, 1);
         if (this.grid[key] === b) delete this.grid[key];
@@ -1547,7 +1589,7 @@ export class WorldState {
       }
     }
 
-    if (n && !silent) this.cb.toast('⛺ ค่ายกระโจมศิษย์ 📦 หอคลัง 🔨 โรงตีเหล็ก และ 🥋 ลานฝึกใหญ่ข้างเกาะ พร้อมแล้ว!');
+    if (n && !silent) this.cb.toast('⛺ ค่ายกระโจมศิษย์ 📦 หอคลัง 🔨 โรงตีเหล็ก และ ⚔️ ลานค่ายกลกระบี่ลอยฟ้า พร้อมแล้ว!');
   }
 
   public tavern(): { x: number; z: number; g: THREE.Group } | null {
@@ -2865,68 +2907,66 @@ export class WorldState {
     return bx;
   }
 
-  private getTrainBridgeWaypoint(
+  private getTrainLeapWaypoint(
     p: { x: number; z: number },
     tx: number,
     tz: number
   ): [number, number] | null {
-    const pYard = p.z >= 11.95;
-    const tYard = tz >= 11.95;
-    const bridgeNorthEdge = this.bridgeAttachZ + 0.35;
-    const pBridge = !pYard && p.z > bridgeNorthEdge && Math.abs(p.x) <= 1.05;
-    const tBridge = !tYard && tz > bridgeNorthEdge && Math.abs(tx) <= 1.05;
+    const voidMidZ = this.yardStartJ - 4.5;
+    const pYard = p.z >= voidMidZ;
+    const tYard = tz >= voidMidZ;
+    if (pYard === tYard) return null;
 
-    if (pYard && tYard) return null;
-    if (!pYard && !pBridge && !tYard && !tBridge) return null;
-
-    const mainDockZ = this.bridgeAttachZ - 0.35;
-    const yardDockZ = 12.65;
-    const prefX = Math.max(-0.46, Math.min(0.46, (pYard ? tx : p.x) * 0.22));
+    const prefX = Math.max(-0.36, Math.min(0.36, (pYard ? tx : p.x) * 0.25));
+    const sealZ = pYard ? this.arenaPadZ : this.southLeapZ;
     let laneX = prefX;
-    if (!this.isWalkable(laneX, mainDockZ, 0.14)) {
-      const xCands = [0, -0.4, 0.4, -0.68, 0.68].sort((a, b) => Math.abs(a - prefX) - Math.abs(b - prefX));
-      let foundDock = false;
-      for (const dz of [mainDockZ, mainDockZ - 0.5, mainDockZ + 0.45]) {
-        for (const cx of xCands) {
-          if (this.isWalkable(cx, dz, 0.12)) {
-            laneX = cx;
-            foundDock = true;
-            break;
-          }
+    if (!this.isWalkable(laneX, sealZ, 0.12)) {
+      for (const cx of [0, -0.32, 0.32, -0.5, 0.5]) {
+        if (this.isWalkable(cx, sealZ, 0.1)) {
+          laneX = cx;
+          break;
         }
-        if (foundDock) break;
       }
     }
+    return [laneX, sealZ];
+  }
 
-    if (pYard && !tYard) {
-      if (Math.abs(p.x) > 0.64 && p.z < 13.15) {
-        return [laneX, yardDockZ];
-      }
-      if (Math.abs(p.x) > 0.68) {
-        return [laneX, Math.min(yardDockZ, p.z)];
-      }
-      if (tBridge) return null;
-      return [laneX, mainDockZ];
+  public tryTriggerTrainCloudStep(p: any, tx: number, tz: number, windScale = 0.68): boolean {
+    if ((p.ghost || 0) > 0) return false;
+    const voidMidZ = this.yardStartJ - 4.5;
+    const pYard = p.z >= voidMidZ;
+    const tYard = tz >= voidMidZ;
+    if (pYard === tYard) return false;
+
+    const srcZ = pYard ? this.arenaPadZ : this.southLeapZ;
+    if (Math.hypot(p.x, p.z - srcZ) > 0.62) return false;
+
+    const landX = Math.max(-0.32, Math.min(0.32, (pYard ? tx : p.x) * 0.22));
+    const landZ = tYard ? this.arenaPadZ : this.southLeapZ;
+    const dist = Math.hypot(landX - p.x, landZ - p.z);
+    const dur = Math.max(0.56, Math.min(0.76, dist / 2.5));
+
+    p.ghostH = 0.72;
+    p.ghostDur = dur;
+    p.ghost = dur;
+    p.ghostVoidLeap = 1;
+    p.ghostLandX = landX;
+    p.ghostLandZ = landZ;
+    p.ghostExt = 0;
+    p.windT = 0.08;
+    p.anc = null;
+    p.anT = 0;
+    p.progT = 0;
+    p.bestTargetD = null;
+    p.stk = 0;
+    p.anDetour = 0;
+
+    if (this.sectIslandVisible) {
+      this.fx.jumpWind(p.x, this.jy(p), p.z, 0x7ae8ff, windScale, 'takeoff');
+      this.fx.burst(p.x, this.jy(p) + 0.16, p.z, 0x8ef5ff, 6, 0.9, 0.042);
     }
-
-    if (!pYard && !pBridge && (tYard || tBridge)) {
-      if (p.z < this.FZ - 0.15) return null;
-      if (p.z < mainDockZ - 0.15 && Math.abs(p.x) > 0.68) {
-        return [laneX, mainDockZ];
-      }
-      if (Math.abs(p.x) > 0.72) {
-        return [laneX, Math.min(p.z, mainDockZ)];
-      }
-      return [laneX, tYard ? yardDockZ : tz];
-    }
-
-    if (pBridge) {
-      const bx = Math.max(-0.46, Math.min(0.46, p.x * 0.45 + laneX * 0.55));
-      if (tYard) return [bx, yardDockZ];
-      if (!tBridge) return [bx, mainDockZ];
-    }
-
-    return null;
+    this.cb.sfx?.('jump', p.x, p.z, { vol: 0.52, pitch: 1.12 });
+    return true;
   }
 
   public steer(
@@ -2943,7 +2983,7 @@ export class WorldState {
   ): [number, number] {
     let tx0 = targetX ?? p.x + ux * d;
     let tz0 = targetZ ?? p.z + uz * d;
-    const trainWp = land ? this.getTrainBridgeWaypoint(p, tx0, tz0) : null;
+    const trainWp = land ? this.getTrainLeapWaypoint(p, tx0, tz0) : null;
     if (trainWp) {
       tx0 = trainWp[0];
       tz0 = trainWp[1];
@@ -2966,14 +3006,11 @@ export class WorldState {
       uz = dz / l;
     }
 
-    const onBridge = p.z > this.bridgeAttachZ + 0.15 && p.z < 12.05 && Math.abs(p.x) <= 1.05;
-
     // Gentle tangential + repulsive steering around neighboring actors on Sect Island
     if (d > 0.34) {
       let pax = 0;
       let paz = 0;
-      const avoidR = onBridge ? 0.28 : 0.48;
-      const avoidGain = onBridge ? 0.42 : 1.0;
+      const avoidR = 0.48;
       for (let i = 0; i < this.vs.length; i++) {
         const u = this.vs[i];
         if (u === actorSelf || u.hold || (u.drop || 0) > 0) continue;
@@ -2983,7 +3020,7 @@ export class WorldState {
         const adz = p.z - up.z;
         const ad = Math.hypot(adx, adz);
         if (ad > 1e-4 && ad < avoidR) {
-          const w = ((avoidR - ad) / avoidR) * (u._mv ? 0.55 : 0.9) * avoidGain;
+          const w = ((avoidR - ad) / avoidR) * (u._mv ? 0.55 : 0.9);
           const rx = adx / ad;
           const rz = adz / ad;
           // Push slightly outward + slide tangentially along the side matching current heading
@@ -2996,8 +3033,8 @@ export class WorldState {
         const adx = p.x - this.masterPos.x;
         const adz = p.z - this.masterPos.z;
         const ad = Math.hypot(adx, adz);
-        if (ad > 1e-4 && ad < (onBridge ? 0.32 : 0.5)) {
-          const w = (((onBridge ? 0.32 : 0.5) - ad) / (onBridge ? 0.32 : 0.5)) * 0.95 * avoidGain;
+        if (ad > 1e-4 && ad < 0.5) {
+          const w = ((0.5 - ad) / 0.5) * 0.95;
           const rx = adx / ad;
           const rz = adz / ad;
           const side = ux * -rz + uz * rx >= 0 ? 1 : -1;
@@ -3032,7 +3069,7 @@ export class WorldState {
     }
 
     const a0 = Math.atan2(ux, uz);
-    const maxLook = onBridge ? 0.38 : ra + 0.6;
+    const maxLook = ra + 0.6;
     const L = Math.min(maxLook, d < 1.0 ? Math.max(0.24, d * 0.88) : maxLook);
     if (p.ss == null) p.ss = Math.random() < 0.5 ? -1 : 1;
     const checkBuildings = !(p.ghost > 0);
@@ -3123,7 +3160,7 @@ export class WorldState {
     let tileTop = 0;
     if (tile) {
       if (tile.isTrainZone) {
-        return tile.j <= 15 ? 0.032 : 0.028;
+        return 0.028;
       }
       const mi = ((ti % 3) + 3) % 3;
       const mj = ((tj % 3) + 3) % 3;
@@ -3529,7 +3566,7 @@ export class WorldState {
 
   public freeDir(p: THREE.Vector3, gx: number, gz: number): number | null {
     const O = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
-    const wp = this.getTrainBridgeWaypoint(p, gx, gz);
+    const wp = this.getTrainLeapWaypoint(p, gx, gz);
     const aimX = wp ? wp[0] : gx;
     const aimZ = wp ? wp[1] : gz;
     const base = Math.atan2(aimX - p.x, aimZ - p.z);
@@ -3605,6 +3642,9 @@ export class WorldState {
       }
       if (p.ghost <= 0) {
         p.ghostExt = 0;
+        p.ghostVoidLeap = 0;
+        p.ghostLandX = null;
+        p.ghostLandZ = null;
         p.landT = 0.28;
         p.anc = { x: p.x, z: p.z };
         p.anT = 0;
@@ -3621,6 +3661,9 @@ export class WorldState {
     }
 
     if (mv) {
+      if (tx !== undefined && tz !== undefined && this.tryTriggerTrainCloudStep(p, tx, tz, windScale)) {
+        return;
+      }
       p.idle = 0;
       if (!p.anc || Math.hypot(p.x - p.anc.x, p.z - p.anc.z) > 0.72) {
         p.anc = { x: p.x, z: p.z };
@@ -3630,7 +3673,7 @@ export class WorldState {
         p.anT = (p.anT || 0) + dt;
       }
 
-      const wp = tx !== undefined && tz !== undefined ? this.getTrainBridgeWaypoint(p, tx, tz) : null;
+      const wp = tx !== undefined && tz !== undefined ? this.getTrainLeapWaypoint(p, tx, tz) : null;
       const eTx = wp ? wp[0] : tx;
       const eTz = wp ? wp[1] : tz;
       const wpKey = wp ? `${wp[0].toFixed(1)},${wp[1].toFixed(1)}` : '';
@@ -3740,6 +3783,7 @@ export class WorldState {
       this.crystalRing.rotation.z -= dt * 0.8;
 
       this.fountainRiver.update(dt, this.time);
+      this.trainingYard?.update(dt, this.time);
       const padBusy = this.vs.some(
         (v) => !v.wk && (!!v.towerJumpIn || (v.sx?.st === 'tower' && !!v.towerOnSect))
       );
@@ -4247,11 +4291,25 @@ export class WorldState {
         const wkMv = this.getUnitMoveSpd(v);
         const baseSpd = (v.carry ? 1.15 : 1.3) * wkMv * ((v.hb || 0) > 0 ? 1.35 : 1);
         const isVaulting = (p.ghost || 0) > 0;
-        const vs_ = isVaulting ? Math.max(baseSpd, 1.85) : baseSpd;
+        const pa = p as THREE.Vector3 & { ghostVoidLeap?: number; ghostLandX?: number; ghostLandZ?: number };
+        const vs_ = isVaulting ? Math.max(baseSpd, pa.ghostVoidLeap ? 2.55 : 1.85) : baseSpd;
         v.vs_ = vs_;
         const useDetour = !isVaulting && (v.sh || 0) > 0 && v.fa != null && curD > 0.55;
-        const dirX = useDetour ? Math.sin(v.fa!) : curD > 1e-4 ? curDx / curD : Math.sin(v.m.rotation.y);
-        const dirZ = useDetour ? Math.cos(v.fa!) : curD > 1e-4 ? curDz / curD : Math.cos(v.m.rotation.y);
+        let aimDx = curDx;
+        let aimDz = curDz;
+        let aimD = curD;
+        if (isVaulting && pa.ghostVoidLeap && pa.ghostLandX != null && pa.ghostLandZ != null) {
+          const dLand = Math.hypot(pa.ghostLandX - p.x, pa.ghostLandZ - p.z);
+          if (dLand > 0.22) {
+            aimDx = pa.ghostLandX - p.x;
+            aimDz = pa.ghostLandZ - p.z;
+            aimD = dLand;
+          } else {
+            pa.ghostVoidLeap = 0;
+          }
+        }
+        const dirX = useDetour ? Math.sin(v.fa!) : aimD > 1e-4 ? aimDx / aimD : Math.sin(v.m.rotation.y);
+        const dirZ = useDetour ? Math.cos(v.fa!) : aimD > 1e-4 ? aimDz / aimD : Math.cos(v.m.rotation.y);
         let ux = dirX;
         let uz = dirZ;
         if (!isVaulting) {
@@ -4269,7 +4327,7 @@ export class WorldState {
         const stepX = v.vx * dt;
         const stepZ = v.vz * dt;
         const stepLen = Math.hypot(stepX, stepZ);
-        if (stepLen > curD && curD > 1e-4 && !airborneBlocked) {
+        if (stepLen > curD && curD > 1e-4 && !airborneBlocked && !pa.ghostVoidLeap) {
           p.x = v.tx;
           p.z = v.tz;
         } else {

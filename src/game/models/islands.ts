@@ -872,7 +872,7 @@ function evalWaterfallCurve(t: number): { x: number; y: number } {
     const u = t / 0.14;
     return {
       x: 0.14 * (1 - u) - 0.05 * u,
-      y: 0.036 - 0.045 * u * u,
+      y: 0.044 - 0.053 * u * u,
     };
   }
   const s = (t - 0.14) / 0.86;
@@ -969,6 +969,42 @@ function createUnitCurbBoxGeo(height: number, widthZ: number): THREE.BufferGeome
   // Box spanning x in [-1, 0], centered at y=0, z=0 with clean UVs along x
   const geo = new THREE.BoxGeometry(1, height, widthZ);
   geo.translate(-0.5, 0, 0);
+  return geo;
+}
+
+function createSpillwaySheetGeo(widthZ: number, segX = 8): THREE.BufferGeometry {
+  // Smooth cascade apron from pool rim (x = 0.01, y = 0.152) down into river surface (x = -0.25, y = 0.046)
+  const pos: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const hw = widthZ * 0.5;
+
+  for (let i = 0; i <= segX; i++) {
+    const t = i / segX; // 0 = top crest at pool, 1 = bottom splash into river
+    const x = 0.01 - t * 0.26;
+    const smoothT = t * t * (3 - 2 * t);
+    const y = 0.152 - smoothT * 0.106;
+    const vUv = 1 - t;
+    for (let j = 0; j <= 1; j++) {
+      const u = j;
+      const z = (u - 0.5) * 2 * hw;
+      pos.push(x, y, z);
+      uvs.push(u, vUv);
+    }
+  }
+  for (let i = 0; i < segX; i++) {
+    const a = i * 2;
+    const b = a + 1;
+    const c = a + 2;
+    const d = a + 3;
+    indices.push(a, c, b);
+    indices.push(b, c, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
   return geo;
 }
 
@@ -1147,8 +1183,8 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   const group = new THREE.Group();
   scene.add(group);
 
-  // Wide stepped octagonal Jade Spirit Plaza (non-overlapping tier stacking + polygonOffset runes)
-  const plazaBase = mkMesh(gCyl(1.48, 1.54, 0.036, 8), 0x6f6858, FX, 0.002, FZ, group, 0, {
+  // Wide stepped octagonal Jade Spirit Plaza seated cleanly above island tile caps (<= -0.014) and below river bed (0.020)
+  const plazaBase = mkMesh(gCyl(1.48, 1.54, 0.024, 8), 0x6f6858, FX, -0.006, FZ, group, 0, {
     roughness: 0.92,
     metalness: 0.04,
     tex: 'stone',
@@ -1156,7 +1192,7 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   plazaBase.receiveShadow = true;
   plazaBase.castShadow = false;
 
-  const plazaTerrace = mkMesh(gCyl(1.38, 1.44, 0.018, 8), 0x8d8573, FX, 0.029, FZ, group, 0, {
+  const plazaTerrace = mkMesh(gCyl(1.38, 1.44, 0.014, 8), 0x8d8573, FX, 0.009, FZ, group, 0, {
     roughness: 0.88,
     metalness: 0.05,
     tex: 'stone',
@@ -1164,23 +1200,25 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   plazaTerrace.receiveShadow = true;
   plazaTerrace.castShadow = false;
 
-  // Embedded multi-ritual Dao & spirit rune rings seated cleanly above plazaTerrace top (y=0.038)
-  const outerRune = mkMesh(gTorus(1.14, 0.011, 4, 32), 0xb8964c, FX, 0.038 + FLOOR_ZFIGHT_CLEARANCE * 0.4, FZ, group, 0x3b2c0c, {
+  // Embedded multi-ritual Dao & spirit rune arcs seated above plazaTerrace top (y=0.016), open along -X river channel
+  const outerRune = mkMesh(gTorus(1.14, 0.011, 4, 28, Math.PI * 1.72), 0xb8964c, FX, 0.016 + FLOOR_ZFIGHT_CLEARANCE * 0.5, FZ, group, 0x3b2c0c, {
     roughness: 0.35,
     metalness: 0.65,
     tex: 'none',
     ...SURFACE_OVERLAY_MAT,
   });
   outerRune.rotation.x = Math.PI / 2;
+  outerRune.rotation.z = Math.PI * 1.14;
   outerRune.castShadow = false;
 
-  const midRune = mkMesh(gTorus(0.76, 0.01, 4, 24), 0x4fd2be, FX, 0.038 + FLOOR_ZFIGHT_CLEARANCE * 0.5, FZ, group, 0x104c46, {
+  const midRune = mkMesh(gTorus(0.76, 0.01, 4, 22, Math.PI * 1.62), 0x4fd2be, FX, 0.016 + FLOOR_ZFIGHT_CLEARANCE * 0.6, FZ, group, 0x104c46, {
     roughness: 0.25,
     metalness: 0.45,
     tex: 'none',
     ...SURFACE_OVERLAY_MAT,
   });
   midRune.rotation.x = Math.PI / 2;
+  midRune.rotation.z = Math.PI * 1.19;
   midRune.castShadow = false;
 
   // 4 Spirit Jade Pillars on NE/SE/NW/SW plaza corners (clear of N/S/E cardinal ceremony/heal lanes & -X river)
@@ -1188,9 +1226,9 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
     const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
     const px = FX + Math.cos(a) * 1.24;
     const pz = FZ + Math.sin(a) * 1.24;
-    mkMesh(gCyl(0.055, 0.068, 0.06, 6), 0x7c7462, px, 0.068, pz, group, 0, { roughness: 0.9, tex: 'stone' });
-    mkMesh(gCyl(0.032, 0.04, 0.2, 6), 0xb6ad98, px, 0.188, pz, group, 0, { roughness: 0.88, tex: 'stone' });
-    const lantern = mkMesh(gOcta(0.042, 0), 0x62f2d2, px, 0.328, pz, group, 0x168872, {
+    mkMesh(gCyl(0.055, 0.068, 0.06, 6), 0x7c7462, px, 0.046, pz, group, 0, { roughness: 0.9, tex: 'stone' });
+    mkMesh(gCyl(0.032, 0.04, 0.2, 6), 0xb6ad98, px, 0.166, pz, group, 0, { roughness: 0.88, tex: 'stone' });
+    const lantern = mkMesh(gOcta(0.042, 0), 0x62f2d2, px, 0.306, pz, group, 0x168872, {
       roughness: 0.18,
       emissiveIntensity: 0.85,
       tex: 'none',
@@ -1198,17 +1236,40 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
     lantern.castShadow = false;
   }
 
-  // Central carved Spirit Qi Fountain basin
-  mkMesh(gCyl(0.56, 0.6, 0.075, 8), 0x7c7462, FX, 0.066, FZ, group, 0, {
+  // Central carved Spirit Qi Fountain basin: lower plinth, recessed wet-stone floor (top=0.116), and 7 perimeter stone curb walls + -X spillway notch
+  const lowerBasin = mkMesh(gCyl(0.56, 0.6, 0.07, 8), 0x7c7462, FX, 0.048, FZ, group, 0, {
     roughness: 0.9,
     metalness: 0.04,
     tex: 'stone',
   });
-  mkMesh(gCyl(0.49, 0.53, 0.06, 8), 0xa49b87, FX, 0.114, FZ, group, 0, {
-    roughness: 0.88,
-    metalness: 0.04,
+  lowerBasin.rotation.y = Math.PI / 8;
+
+  const basinFloor = mkMesh(gCyl(0.49, 0.53, 0.036, 8), 0x2b4554, FX, 0.098, FZ, group, 0, {
+    roughness: 0.9,
+    metalness: 0.06,
     tex: 'stone',
   });
+  basinFloor.rotation.y = Math.PI / 8;
+
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    const isSpillwaySide = k === 4; // -X side where water flows out over the weir
+    if (isSpillwaySide) {
+      // Lowered spillway stone sill strictly beneath water overflow crest (top = 0.128 vs water 0.150)
+      const sill = mkMesh(gBox(0.076, 0.036, 0.35), 0x8d8573, FX + Math.cos(a) * 0.452, 0.11, FZ + Math.sin(a) * 0.452, group, 0, {
+        roughness: 0.88,
+        tex: 'stone',
+      });
+      sill.rotation.y = -a;
+    } else {
+      const curb = mkMesh(gBox(0.078, 0.056, 0.36), 0xa49b87, FX + Math.cos(a) * 0.452, 0.142, FZ + Math.sin(a) * 0.452, group, 0, {
+        roughness: 0.86,
+        metalness: 0.04,
+        tex: 'stone',
+      });
+      curb.rotation.y = -a;
+    }
+  }
   for (let k = 0; k < 8; k++) {
     const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
     const px = FX + Math.cos(a) * 0.46;
@@ -1217,17 +1278,18 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
     mkMesh(gOcta(0.024, 0), 0x9b927f, px, 0.208, pz, group, 0, { tex: 'stone' });
   }
 
-  const pool = mkMesh(gCyl(0.41, 0.41, 0.03, 8), 0x44c8ff, FX, 0.132, FZ, group, 0x12789e, {
+  // Opaque depth-writing glossy spirit water (top = 0.150, +0.034 clear above stone basinFloor top = 0.116; receiveShadow=false prevents shadow acne)
+  const pool = mkMesh(gCyl(0.415, 0.415, 0.028, 8), 0x44c8ff, FX, 0.136, FZ, group, 0x12789e, {
     roughness: 0.08,
     metalness: 0.24,
     clearcoat: 0.95,
     emissiveIntensity: 0.58,
-    transparent: true,
-    opacity: 0.92,
+    flatShading: false,
     tex: 'none',
   });
+  pool.rotation.y = Math.PI / 8;
   pool.castShadow = false;
-  pool.renderOrder = 1;
+  pool.receiveShadow = false;
 
   const poolRippleRing = new THREE.Mesh(
     new THREE.RingGeometry(0.18, 0.22, 24),
@@ -1235,7 +1297,7 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
       color: 0xcff8ff,
       transparent: true,
       opacity: 0.45,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
@@ -1243,7 +1305,7 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
     })
   );
   poolRippleRing.rotation.x = -Math.PI / 2;
-  poolRippleRing.position.set(FX, 0.151, FZ);
+  poolRippleRing.position.set(FX, 0.153, FZ);
   poolRippleRing.renderOrder = 2;
   group.add(poolRippleRing);
 
@@ -1251,18 +1313,20 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
     [0.19, 0.15, 1],
     [-0.17, -0.14, 0.82],
   ]) {
-    const pad = mkMesh(gCyl(0.088 * sc, 0.088 * sc, 0.01, 6), 0x3ea855, FX + lx, 0.152, FZ + lz, group, 0, {
+    // Bottom of pad sits inside water (0.146..0.160) so there is zero coplanar contact with pool top (0.150)
+    const pad = mkMesh(gCyl(0.088 * sc, 0.088 * sc, 0.014, 6), 0x3ea855, FX + lx, 0.153, FZ + lz, group, 0, {
       tex: 'none',
     });
     pad.castShadow = false;
-    const lotus = mkMesh(gOcta(0.038 * sc, 0), 0xffb5cb, FX + lx, 0.172, FZ + lz, group, 0x662238, {
+    const lotus = mkMesh(gOcta(0.038 * sc, 0), 0xffb5cb, FX + lx, 0.175, FZ + lz, group, 0x662238, {
       tex: 'none',
     });
     lotus.scale.y = 0.68;
     lotus.castShadow = false;
   }
 
-  mkMesh(gCyl(0.11, 0.15, 0.14, 8), 0xb7ae9b, FX, 0.17, FZ, group, 0, { tex: 'stone' });
+  const centerPedestal = mkMesh(gCyl(0.11, 0.15, 0.14, 8), 0xb7ae9b, FX, 0.17, FZ, group, 0, { tex: 'stone' });
+  centerPedestal.rotation.y = Math.PI / 8;
   const crystal = mkMesh(gOcta(0.19, 0), 0x82eeff, FX, 0.42, FZ, group, 0x2094be, {
     roughness: 0.1,
     metalness: 0.3,
@@ -1277,18 +1341,18 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   });
   ring.rotation.x = Math.PI / 2;
 
-  // Carved Jade Fountain Spillway Weir connecting raised basin (y=0.128) cleanly into river canal (y=0.036)
-  const weirGroup = grp(group, FX - 0.5, 0, FZ);
-  mkMesh(gBox(0.24, 0.06, 0.42), 0x7c7462, -0.02, 0.048, 0, weirGroup, 0, {
+  // Carved Jade Fountain Spillway Weir connecting raised pool (y=0.150) cleanly into river canal (y=0.044)
+  const weirGroup = grp(group, FX - 0.4, 0, FZ);
+  mkMesh(gBox(0.18, 0.078, 0.4), 0x7c7462, -0.09, 0.056, 0, weirGroup, 0, {
     roughness: 0.88,
     tex: 'stone',
   });
   for (const s of [-1, 1]) {
-    mkMesh(gBox(0.26, 0.095, 0.07), 0xa49b87, -0.02, 0.072, s * 0.2, weirGroup, 0, {
+    mkMesh(gBox(0.24, 0.095, 0.068), 0xa49b87, -0.1, 0.074, s * 0.205, weirGroup, 0, {
       roughness: 0.86,
       tex: 'stone',
     });
-    mkMesh(gOcta(0.026, 0), 0x62f2d2, 0.04, 0.138, s * 0.2, weirGroup, 0x168872, {
+    mkMesh(gOcta(0.026, 0), 0x62f2d2, -0.04, 0.14, s * 0.205, weirGroup, 0x168872, {
       roughness: 0.2,
       emissiveIntensity: 0.7,
       tex: 'none',
@@ -1297,7 +1361,7 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   const weirCascadeTex = createCascadeCoreTexture();
   weirCascadeTex.repeat.set(1, 0.6);
   const weirChute = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.34, 0.24),
+    createSpillwaySheetGeo(0.34, 8),
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: weirCascadeTex,
@@ -1306,19 +1370,17 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
       roughness: 0.08,
       metalness: 0.24,
       envMapIntensity: 1.38,
-      transparent: true,
-      opacity: 0.92,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     })
   );
-  weirChute.rotation.order = 'YXZ';
-  weirChute.rotation.x = -Math.PI / 2 + 0.44;
-  weirChute.rotation.y = -Math.PI / 2;
-  weirChute.position.set(-0.04, 0.088, 0);
-  weirChute.renderOrder = 2;
+  weirChute.castShadow = false;
+  weirChute.receiveShadow = false;
   weirGroup.add(weirChute);
 
-  const weirFoamRoll = mkMesh(gCyl(0.028, 0.032, 0.34, 8), 0xecfbff, -0.14, 0.042, 0, weirGroup, 0x78d8ff, {
+  const weirFoamRoll = mkMesh(gCyl(0.026, 0.03, 0.34, 8), 0xecfbff, -0.22, 0.05, 0, weirGroup, 0x78d8ff, {
     roughness: 0.25,
     emissiveIntensity: 0.45,
     transparent: true,
@@ -1327,6 +1389,7 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
     tex: 'none',
   });
   weirFoamRoll.rotation.x = Math.PI / 2;
+  weirFoamRoll.receiveShadow = false;
   weirFoamRoll.renderOrder = 2;
 
   // Adaptive Dressed Stone Canal & Flowing River Surface (anchored at FX - 0.56 extending toward -X)
@@ -1334,16 +1397,18 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   const riverTex = createRiverStreamTexture();
   const curbTex = createStoneCurbTexture();
 
-  const riverBed = mkMesh(createUnitRiverPlaneGeo(0.42, 2), 0x253e48, 0, 0.014, 0, riverGroup, 0, {
+  // Stone riverBed top sits at y = 0.020 (+0.004 above plazaTerrace top = 0.016 with polygonOffset clearance)
+  const riverBed = mkMesh(createUnitRiverPlaneGeo(0.42, 2), 0x253e48, 0, 0.02, 0, riverGroup, 0, {
     roughness: 0.92,
     metalness: 0.05,
     flatShading: false,
     tex: 'none',
+    ...GROUND_STEP_MAT,
   });
   riverBed.receiveShadow = true;
   riverBed.castShadow = false;
 
-  const curbGeo = createUnitCurbBoxGeo(0.044, 0.058);
+  const curbGeo = createUnitCurbBoxGeo(0.064, 0.058);
   const curbMat = new THREE.MeshStandardMaterial({
     color: 0x9b9484,
     map: curbTex,
@@ -1351,17 +1416,18 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
     metalness: 0.04,
   });
   const curbL = new THREE.Mesh(curbGeo, curbMat);
-  curbL.position.set(0, 0.026, -0.22);
+  curbL.position.set(0, 0.036, -0.22);
   curbL.receiveShadow = true;
   curbL.castShadow = false;
   riverGroup.add(curbL);
 
   const curbR = new THREE.Mesh(curbGeo, curbMat);
-  curbR.position.set(0, 0.026, 0.22);
+  curbR.position.set(0, 0.036, 0.22);
   curbR.receiveShadow = true;
   curbR.castShadow = false;
   riverGroup.add(curbR);
 
+  // River water surface sits cleanly at y = 0.044 (+0.024 above riverBed 0.020, +0.028 above plazaTerrace 0.016)
   const riverMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: riverTex,
@@ -1370,18 +1436,12 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
     roughness: 0.08,
     metalness: 0.24,
     envMapIntensity: 1.38,
-    transparent: true,
-    opacity: 0.92,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
+    side: THREE.FrontSide,
   });
   const str = new THREE.Mesh(createUnitRiverPlaneGeo(0.38, 6), riverMat);
-  str.position.set(0, 0.036, 0);
-  str.receiveShadow = true;
+  str.position.set(0, 0.044, 0);
+  str.receiveShadow = false;
   str.castShadow = false;
-  str.renderOrder = 1;
   riverGroup.add(str);
 
   // Neat deterministic stone & moss bank accents toggled cleanly along active stream span
@@ -1504,12 +1564,12 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
   for (const s of [-1, 1]) {
     const sideRibbon = new THREE.Mesh(sideGeo, sideMat);
     sideRibbon.position.set(0.015, -0.012, s * 0.16);
-    sideRibbon.renderOrder = 2;
+    sideRibbon.renderOrder = 1;
     waterfallGroup.add(sideRibbon);
   }
 
   // Rolling white-water crest foam at the waterfall lip
-  const crestFoam = mkMesh(gCyl(0.038, 0.044, 0.36, 8), 0xf0fbff, -0.03, 0.026, 0, waterfallGroup, 0x80dcff, {
+  const crestFoam = mkMesh(gCyl(0.038, 0.044, 0.36, 8), 0xf0fbff, -0.03, 0.034, 0, waterfallGroup, 0x80dcff, {
     roughness: 0.26,
     emissiveIntensity: 0.45,
     transparent: true,
@@ -1518,6 +1578,7 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
     tex: 'none',
   });
   crestFoam.rotation.x = Math.PI / 2;
+  crestFoam.receiveShadow = false;
   crestFoam.renderOrder = 4;
 
   // Soft swirling mist & spray cloud at the bottom plunge (y ~ -2.18) so water dissolves gracefully
@@ -1639,7 +1700,7 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
 
     // Fountain pool pulse & weir crest shimmer
     const rPulse = (time * 0.65) % 1;
-    const rSc = 0.65 + rPulse * 1.15;
+    const rSc = 0.65 + rPulse * 0.9;
     poolRippleRing.scale.set(rSc, rSc, 1);
     (poolRippleRing.material as THREE.MeshBasicMaterial).opacity = Math.max(0, (1 - rPulse) * 0.42);
 
@@ -2628,90 +2689,182 @@ export interface TrainingYardHandle {
   group: THREE.Group;
   yardCenterX: number;
   yardCenterZ: number;
-  setBridgeStart: (northAttachZ: number) => void;
+  setPlacement: (southLeapZ: number, yardCenterZ: number) => void;
+  update: (dt: number, time: number) => void;
   setVisible: (vis: boolean) => void;
 }
 
 /**
- * Unified South Martial Training Courtyard & Connecting Sky Bridge:
- * - Spacious 8x5 flat stone courtyard centered at (0, 0, 14.5) beside the South rim of Sky Sect
- * - Connected cleanly to the main island's South edge by a stone-and-timber causeway bridge
- * - Designed to house 2..14 uniform martial training dummies scaling with Sect Level
+ * Bridge-free Floating Celestial Bagua Sword-Formation Training Arena ("ลานค่ายกลกระบี่สวรรค์แปดทิศ"):
+ * - Hovering closely beside the active South rim across an open sky gap (no bridge)
+ * - Connected via Twin Cloud-Step Qinggong Seals (main island South rim <-> arena North threshold)
+ * - Features rotating golden Bagua & cyan Taiji inlay rings, 4 floating giant Immortal Spirit Swords at corners,
+ *   and spacious flat jade-stone footing for 2..14 training dummies
  */
 export function buildTrainingYardPlatform(scene: THREE.Scene): TrainingYardHandle {
+  let yardCenterZ = 8.5;
   const yardCenterX = 0;
-  const yardCenterZ = 14.5;
   const group = grp(scene, 0, 0, 0);
 
   const stoneOpts = { roughness: 0.9, metalness: 0.04, flatShading: true, tex: 'stone' as const };
+  const obsidianOpts = { roughness: 0.78, metalness: 0.14, flatShading: true, tex: 'stone' as const };
   const woodOpts = { roughness: 0.88, metalness: 0.02, tex: 'wood' as const };
 
   const yardGroup = grp(group, yardCenterX, 0, yardCenterZ);
 
-  // Main stepped stone terrace slab covering x in [-4.2, +4.2], z in [11.8, 17.2] (local z in [-2.7, +2.7])
-  const terrace = mkMesh(gBox(8.4, 0.24, 5.4), 0x8a8171, 0, -0.1, 0, yardGroup, 0, stoneOpts);
+  // Obsidian basalt base slab (x in [-4.1, +4.1], local z in [-2.55, +2.55]) + chamfered corner wings
+  const terrace = mkMesh(gBox(8.2, 0.24, 5.1), 0x4b535e, 0, -0.1, 0, yardGroup, 0, obsidianOpts);
   terrace.receiveShadow = true;
   terrace.castShadow = false;
 
-  // Slightly raised martial flagstone sparring floor (top y = 0.028)
-  const matFloor = mkMesh(gBox(7.92, 0.016, 4.92), 0xb0a692, 0, 0.02, 0, yardGroup, 0, {
-    roughness: 0.86,
-    metalness: 0.03,
+  // Pale jade & carved travertine martial floor (flat top y = 0.028 for zero foot clipping)
+  const matFloor = mkMesh(gBox(7.84, 0.016, 4.76), 0x99b3a6, 0, 0.02, 0, yardGroup, 0x0a1c17, {
+    roughness: 0.78,
+    metalness: 0.08,
+    emissiveIntensity: 0.08,
     tex: 'stone',
     ...GROUND_STEP_MAT,
   });
   matFloor.receiveShadow = true;
   matFloor.castShadow = false;
 
-  // Crisp inlaid sparring lines & central bronze martial seal ring
-  const ring = mkMesh(gTorus(1.85, 0.018, 4, 32), 0xb8964c, 0, 0.029 + FLOOR_ZFIGHT_CLEARANCE * 0.4, 0, yardGroup, 0x3b2c0c, {
-    roughness: 0.35,
-    metalness: 0.55,
-    tex: 'none',
-    ...SURFACE_OVERLAY_MAT,
-  });
-  ring.rotation.x = Math.PI / 2;
-  ring.castShadow = false;
-
-  const innerRing = mkMesh(gTorus(0.92, 0.014, 4, 24), 0x4fd2be, 0, 0.029 + FLOOR_ZFIGHT_CLEARANCE * 0.5, 0, yardGroup, 0x104c46, {
+  // Rotating Celestial Bagua Formation Rings inlaid cleanly above floor (no Z-fighting)
+  const baguaOuterGroup = grp(yardGroup, 0, 0.03 + FLOOR_ZFIGHT_CLEARANCE * 0.4, 0);
+  const outerGoldRing = mkMesh(gTorus(1.88, 0.022, 4, 32), 0xd4ad52, 0, 0, 0, baguaOuterGroup, 0x624610, {
     roughness: 0.3,
-    metalness: 0.4,
+    metalness: 0.65,
+    emissiveIntensity: 0.45,
     tex: 'none',
     ...SURFACE_OVERLAY_MAT,
   });
-  innerRing.rotation.x = Math.PI / 2;
-  innerRing.castShadow = false;
+  outerGoldRing.rotation.x = Math.PI / 2;
+  outerGoldRing.castShadow = false;
 
-  // Low perimeter stone curb walls around South, East, West, and North (leaving center x in [-1.15, +1.15] open for bridge)
-  mkMesh(gBox(8.2, 0.08, 0.16), 0x776f60, 0, 0.055, 2.6, yardGroup, 0, stoneOpts).receiveShadow = true;
-  mkMesh(gBox(0.16, 0.08, 5.2), 0x776f60, -4.1, 0.055, 0, yardGroup, 0, stoneOpts).receiveShadow = true;
-  mkMesh(gBox(0.16, 0.08, 5.2), 0x776f60, 4.1, 0.055, 0, yardGroup, 0, stoneOpts).receiveShadow = true;
-  mkMesh(gBox(3.0, 0.08, 0.16), 0x776f60, -2.65, 0.055, -2.6, yardGroup, 0, stoneOpts).receiveShadow = true;
-  mkMesh(gBox(3.0, 0.08, 0.16), 0x776f60, 2.65, 0.055, -2.6, yardGroup, 0, stoneOpts).receiveShadow = true;
-
-  // 4 Corner spirit lantern pillars + 2 North bridge gate posts
-  const lanternCoords: [number, number, boolean][] = [
-    [-4.0, -2.52, false],
-    [4.0, -2.52, false],
-    [-4.0, 2.52, false],
-    [4.0, 2.52, false],
-    [-1.16, -2.54, true],
-    [1.16, -2.54, true],
-  ];
-  for (const [lx, lz, isGate] of lanternCoords) {
-    mkMesh(gCyl(0.08, 0.095, 0.08, 6), 0x766e5e, lx, 0.06, lz, yardGroup, 0, stoneOpts);
-    mkMesh(gCyl(0.045, 0.055, isGate ? 0.42 : 0.28, 6), 0xb8af9a, lx, isGate ? 0.3 : 0.23, lz, yardGroup, 0, stoneOpts);
-    const orb = mkMesh(gOcta(isGate ? 0.065 : 0.052, 0), isGate ? 0xffc660 : 0x62f2d2, lx, isGate ? 0.56 : 0.41, lz, yardGroup, isGate ? 0xc87414 : 0x168872, {
-      roughness: 0.18,
-      emissiveIntensity: 0.9,
+  for (let k = 0; k < 8; k++) {
+    const ang = (k / 8) * Math.PI * 2;
+    const tx = Math.sin(ang) * 2.12;
+    const tz = Math.cos(ang) * 2.12;
+    const bar = mkMesh(gBox(0.32, 0.008, 0.045), 0xe6c366, tx, 0, tz, baguaOuterGroup, 0x6e4d12, {
+      roughness: 0.28,
+      metalness: 0.65,
+      emissiveIntensity: 0.5,
       tex: 'none',
+      ...SURFACE_OVERLAY_MAT,
     });
-    orb.castShadow = false;
+    bar.rotation.y = ang;
+    bar.castShadow = false;
   }
 
-  // Weapon rack props neatly tucked against far East/West edges so courtyard center stays wide open for dummies
+  const baguaInnerGroup = grp(yardGroup, 0, 0.031 + FLOOR_ZFIGHT_CLEARANCE * 0.6, 0);
+  const innerCyanRing = mkMesh(gTorus(1.16, 0.016, 4, 24), 0x56f0d8, 0, 0, 0, baguaInnerGroup, 0x12786a, {
+    roughness: 0.24,
+    metalness: 0.45,
+    emissiveIntensity: 0.75,
+    tex: 'none',
+    ...SURFACE_OVERLAY_MAT,
+  });
+  innerCyanRing.rotation.x = Math.PI / 2;
+  innerCyanRing.castShadow = false;
+
+  const coreSealMat = new THREE.MeshBasicMaterial({
+    color: 0x6efbe4,
+    transparent: true,
+    opacity: 0.36,
+    side: THREE.FrontSide,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const coreSealRing = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 24), coreSealMat);
+  coreSealRing.rotation.x = -Math.PI / 2;
+  coreSealRing.position.y = 0.032 + FLOOR_ZFIGHT_CLEARANCE * 0.8;
+  coreSealRing.renderOrder = 2;
+  yardGroup.add(coreSealRing);
+
+  // Low carved obsidian perimeter curbs (opening North center x in [-1.05, +1.05] for Cloud-Step arrivals)
+  mkMesh(gBox(8.08, 0.075, 0.14), 0x454d58, 0, 0.052, 2.48, yardGroup, 0, obsidianOpts).receiveShadow = true;
+  mkMesh(gBox(0.14, 0.075, 5.0), 0x454d58, -4.02, 0.052, 0, yardGroup, 0, obsidianOpts).receiveShadow = true;
+  mkMesh(gBox(0.14, 0.075, 5.0), 0x454d58, 4.02, 0.052, 0, yardGroup, 0, obsidianOpts).receiveShadow = true;
+  mkMesh(gBox(2.96, 0.075, 0.14), 0x454d58, -2.56, 0.052, -2.48, yardGroup, 0, obsidianOpts).receiveShadow = true;
+  mkMesh(gBox(2.96, 0.075, 0.14), 0x454d58, 2.56, 0.052, -2.48, yardGroup, 0, obsidianOpts).receiveShadow = true;
+
+  // 4 Corner Floating Giant Immortal Spirit Swords ("กระบี่ยักษ์ลอยฟ้า") above carved corner rune plinths
+  const swordCorners: [number, number, number][] = [
+    [-3.68, -2.14, 0],
+    [3.68, -2.14, 1.55],
+    [-3.68, 2.14, 3.1],
+    [3.68, 2.14, 4.65],
+  ];
+  const floatingSwords: { grp: THREE.Group; halo: THREE.Mesh; baseY: number; phase: number }[] = [];
+  for (const [sx, sz, phase] of swordCorners) {
+    mkMesh(gCyl(0.28, 0.34, 0.044, 8), 0x3b434e, sx, 0.04, sz, yardGroup, 0, obsidianOpts).receiveShadow = true;
+    const runePad = mkMesh(gTorus(0.22, 0.012, 4, 16), 0x5ff6df, sx, 0.066, sz, yardGroup, 0x168872, {
+      roughness: 0.25,
+      emissiveIntensity: 0.85,
+      tex: 'none',
+      ...SURFACE_OVERLAY_MAT,
+    });
+    runePad.rotation.x = Math.PI / 2;
+    runePad.castShadow = false;
+
+    const baseY = 1.05;
+    const swGrp = grp(yardGroup, sx, baseY, sz);
+    swGrp.rotation.x = sz > 0 ? -0.09 : 0.09;
+    swGrp.rotation.z = sx > 0 ? 0.09 : -0.09;
+
+    // Blade + pointed tip + central qi spine
+    const blade = mkMesh(gBox(0.105, 1.18, 0.03), 0x8efcf0, 0, 0.08, 0, swGrp, 0x1ebea8, {
+      roughness: 0.18,
+      metalness: 0.6,
+      emissiveIntensity: 0.65,
+      tex: 'none',
+    });
+    blade.castShadow = false;
+    const tip = mkMesh(gCone(0.074, 0.24, 4), 0xb8fff6, 0, -0.62, 0, swGrp, 0x32d6bd, {
+      roughness: 0.16,
+      metalness: 0.65,
+      emissiveIntensity: 0.72,
+      tex: 'none',
+    });
+    tip.rotation.x = Math.PI;
+    tip.rotation.y = Math.PI / 4;
+    tip.castShadow = false;
+    mkMesh(gBox(0.028, 1.05, 0.044), 0xf5d678, 0, 0.1, 0, swGrp, 0x9b7016, {
+      roughness: 0.25,
+      metalness: 0.78,
+      emissiveIntensity: 0.42,
+      tex: 'none',
+    }).castShadow = false;
+
+    // Ornate gold crossguard + hilt + spirit crystal pommel
+    mkMesh(gBox(0.32, 0.058, 0.072), 0xe6be56, 0, 0.68, 0, swGrp, 0x725010, {
+      roughness: 0.26,
+      metalness: 0.82,
+      emissiveIntensity: 0.35,
+      tex: 'none',
+    }).castShadow = false;
+    mkMesh(gCyl(0.026, 0.03, 0.24, 8), 0x3e2514, 0, 0.82, 0, swGrp, 0, woodOpts).castShadow = false;
+    mkMesh(gOcta(0.052, 0), 0x62f7e2, 0, 0.97, 0, swGrp, 0x1aa890, {
+      roughness: 0.14,
+      emissiveIntensity: 0.95,
+      tex: 'none',
+    }).castShadow = false;
+
+    const halo = mkMesh(gTorus(0.22, 0.011, 4, 20), 0xffd56b, 0, 0.68, 0, swGrp, 0xa87616, {
+      roughness: 0.22,
+      metalness: 0.7,
+      emissiveIntensity: 0.72,
+      tex: 'none',
+    });
+    halo.rotation.x = Math.PI / 2;
+    halo.castShadow = false;
+    floatingSwords.push({ grp: swGrp, halo, baseY, phase });
+  }
+
+  // Sleek weapon racks neatly tucked against far East/West midpoints
   for (const sx of [-1, 1] as const) {
-    const rx = sx * 3.85;
+    const rx = sx * 3.84;
     mkMesh(gBox(0.12, 0.04, 0.72), 0x5c391e, rx, 0.045, 0, yardGroup, 0, woodOpts);
     for (const sz of [-0.28, 0.28]) {
       mkMesh(gBox(0.04, 0.38, 0.04), 0x5c391e, rx, 0.24, sz, yardGroup, 0, woodOpts);
@@ -2719,95 +2872,188 @@ export function buildTrainingYardPlatform(scene: THREE.Scene): TrainingYardHandl
     mkMesh(gBox(0.045, 0.036, 0.68), 0x784e2d, rx, 0.4, 0, yardGroup, 0, woodOpts);
   }
 
-  // Sculpted floating rock underside beneath the training courtyard
+  // Sculpted floating basalt rock keel & spinning formation halo beneath the arena
   const rockUnder = grp(yardGroup, 0, -0.22, 0);
-  mkMesh(gBox(7.85, 0.65, 4.85), 0x725b44, 0, -0.32, 0, rockUnder, 0, stoneOpts).castShadow = false;
-  const mainRoot = mkMesh(gCone(3.45, 3.85, 6), 0x634d39, 0, -2.25, 0, rockUnder, 0, stoneOpts);
+  mkMesh(gBox(7.75, 0.62, 4.7), 0x5b5149, 0, -0.31, 0, rockUnder, 0, stoneOpts).castShadow = false;
+  const mainRoot = mkMesh(gCone(3.35, 3.65, 6), 0x4f453e, 0, -2.15, 0, rockUnder, 0, stoneOpts);
   mainRoot.rotation.x = Math.PI;
   mainRoot.castShadow = false;
 
   const buttresses: [number, number, number, number][] = [
-    [-2.4, -1.1, 1.35, 2.2],
-    [2.4, -1.1, 1.35, 2.2],
-    [-2.2, 1.1, 1.25, 2.05],
-    [2.2, 1.1, 1.25, 2.05],
+    [-2.35, -1.05, 1.3, 2.05],
+    [2.35, -1.05, 1.3, 2.05],
+    [-2.15, 1.05, 1.2, 1.95],
+    [2.15, 1.05, 1.2, 1.95],
   ];
   for (const [bx, bz, br, bh] of buttresses) {
-    const sp = mkMesh(gCone(br, bh, 5), 0x6c5540, bx, -0.45 - bh * 0.5, bz, rockUnder, 0, stoneOpts);
+    const sp = mkMesh(gCone(br, bh, 5), 0x574c44, bx, -0.42 - bh * 0.5, bz, rockUnder, 0, stoneOpts);
     sp.rotation.x = Math.PI;
     sp.rotation.y = Math.atan2(bz, bx);
     sp.castShadow = false;
   }
 
-  const crystalTip = grp(rockUnder, 0, -3.72, 0);
+  const crystalTip = grp(rockUnder, 0, -3.55, 0);
   buildEmbeddedCrystalCore(crystalTip, 0x6beeff, 0x1690be, 0.88, 0x9cf8ff);
 
-  // Connecting stone-and-timber sky bridge along x = 0 between main island south edge and z = 11.8
-  const bridgeGroup = grp(group, 0, 0, 0);
-  const bridgeDeck = mkMesh(gBox(2.04, 0.14, 1.0), 0x9b9280, 0, -0.042, 0, bridgeGroup, 0, stoneOpts);
-  bridgeDeck.receiveShadow = true;
-  bridgeDeck.castShadow = false;
-
-  const bridgeWalk = mkMesh(gBox(1.82, 0.016, 1.0), 0xc4bba6, 0, 0.028, 0, bridgeGroup, 0, {
-    roughness: 0.86,
-    tex: 'stone',
-    ...GROUND_STEP_MAT,
+  const underHalo = mkMesh(gTorus(2.85, 0.025, 4, 32), 0x52ebd5, 0, -0.78, 0, rockUnder, 0x13786b, {
+    roughness: 0.25,
+    emissiveIntensity: 0.65,
+    tex: 'none',
   });
-  bridgeWalk.receiveShadow = true;
-  bridgeWalk.castShadow = false;
+  underHalo.rotation.x = Math.PI / 2;
+  underHalo.castShadow = false;
 
-  const railL = mkMesh(gBox(0.11, 0.09, 1.0), 0x6b4426, -0.97, 0.068, 0, bridgeGroup, 0, woodOpts);
-  const railR = mkMesh(gBox(0.11, 0.09, 1.0), 0x6b4426, 0.97, 0.068, 0, bridgeGroup, 0, woodOpts);
-  const bridgeUnder = mkMesh(gBox(1.56, 0.24, 1.0), 0x634d39, 0, -0.22, 0, bridgeGroup, 0, stoneOpts);
-  bridgeUnder.castShadow = false;
+  // Twin Cloud-Step Qinggong Seals ("แท่นก้าวเมฆา"): one on Main Island South edge, one on Arena North edge
+  const sealOrbs: { mesh: THREE.Mesh; baseY: number; phase: number }[] = [];
+  const sealRings: THREE.Mesh[] = [];
+  const buildCloudStepSeal = (parent: THREE.Group, facingSouth: boolean) => {
+    const sGrp = grp(parent, 0, 0, 0);
+    const base = mkMesh(gCyl(0.46, 0.52, 0.036, 8), 0x4c5460, 0, 0.008, 0, sGrp, 0, obsidianOpts);
+    base.receiveShadow = true;
+    base.castShadow = false;
 
-  // Decorative bridge posts tucked symmetrically along bridge edges
-  const bridgePosts: { mesh: THREE.Object3D; frac: number }[] = [];
-  for (const frac of [0.22, 0.5, 0.78]) {
-    for (const sx of [-1, 1] as const) {
-      const post = mkMesh(gBox(0.09, 0.22, 0.09), 0x56351c, sx * 0.97, 0.14, 0, bridgeGroup, 0, woodOpts);
-      bridgePosts.push({ mesh: post, frac });
+    const dais = mkMesh(gCyl(0.39, 0.42, 0.018, 8), 0x7da497, 0, 0.032, 0, sGrp, 0x0b2c24, {
+      roughness: 0.58,
+      metalness: 0.16,
+      emissiveIntensity: 0.2,
+      tex: 'stone',
+      ...GROUND_STEP_MAT,
+    });
+    dais.receiveShadow = true;
+    dais.castShadow = false;
+
+    const outerMat = new THREE.MeshBasicMaterial({
+      color: 0x56f0d8,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.FrontSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const outerRing = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.33, 24), outerMat);
+    outerRing.rotation.x = -Math.PI / 2;
+    outerRing.position.y = 0.043 + FLOOR_ZFIGHT_CLEARANCE * 0.5;
+    outerRing.renderOrder = 2;
+    sGrp.add(outerRing);
+    sealRings.push(outerRing);
+
+    const innerMat = new THREE.MeshBasicMaterial({
+      color: 0xffdc72,
+      transparent: true,
+      opacity: 0.7,
+      side: THREE.FrontSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const innerRing = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.175, 16), innerMat);
+    innerRing.rotation.x = -Math.PI / 2;
+    innerRing.position.y = 0.044 + FLOOR_ZFIGHT_CLEARANCE * 0.7;
+    innerRing.renderOrder = 2;
+    sGrp.add(innerRing);
+    sealRings.push(innerRing);
+
+    const dirSign = facingSouth ? 1 : -1;
+    for (const cz of [0.16 * dirSign, 0.28 * dirSign]) {
+      for (const sgn of [-1, 1] as const) {
+        const chev = mkMesh(gBox(0.022, 0.008, 0.1), 0x7efce8, sgn * 0.042, 0.045, cz, sGrp, 0x22caa8, {
+          roughness: 0.25,
+          emissiveIntensity: 0.9,
+          tex: 'none',
+          ...SURFACE_OVERLAY_MAT,
+        });
+        chev.rotation.y = sgn * dirSign * 0.62;
+        chev.castShadow = false;
+      }
     }
-  }
-  const bridgeRockKeel = mkMesh(gCone(0.82, 1.35, 5), 0x5c4734, 0, -0.95, 0, bridgeGroup, 0, stoneOpts);
-  bridgeRockKeel.rotation.x = Math.PI;
-  bridgeRockKeel.castShadow = false;
 
-  const setBridgeStart = (northAttachZ: number) => {
-    const yardNorthZ = yardCenterZ - 2.68; // 11.82
-    const startZ = Math.min(yardNorthZ - 0.6, northAttachZ - 0.35);
-    const endZ = yardNorthZ + 0.15;
-    const span = Math.max(0.8, endZ - startZ);
-    const midZ = (startZ + endZ) * 0.5;
-
-    bridgeDeck.position.z = midZ;
-    bridgeDeck.scale.z = span;
-    bridgeWalk.position.z = midZ;
-    bridgeWalk.scale.z = span;
-    railL.position.z = midZ;
-    railL.scale.z = span;
-    railR.position.z = midZ;
-    railR.scale.z = span;
-    bridgeUnder.position.z = midZ;
-    bridgeUnder.scale.z = Math.max(0.4, span - 0.3);
-    bridgeRockKeel.position.z = midZ;
-    for (const bp of bridgePosts) {
-      bp.mesh.position.z = startZ + span * bp.frac;
+    for (const sgn of [-1, 1] as const) {
+      const px = sgn * 0.42;
+      mkMesh(gCyl(0.045, 0.056, 0.05, 6), 0x454d58, px, 0.055, 0, sGrp, 0, obsidianOpts);
+      mkMesh(gCyl(0.026, 0.034, 0.2, 6), 0xa8b5ad, px, 0.175, 0, sGrp, 0, stoneOpts);
+      const orb = mkMesh(gOcta(0.044, 0), 0x7dfce8, px, 0.32, 0, sGrp, 0x19b89e, {
+        roughness: 0.15,
+        emissiveIntensity: 0.95,
+        tex: 'none',
+      });
+      orb.castShadow = false;
+      sealOrbs.push({ mesh: orb, baseY: 0.32, phase: (facingSouth ? 0 : 1.7) + sgn * 0.8 });
     }
+    return sGrp;
   };
 
-  setBridgeStart(4.8);
+  const mainLeapSeal = buildCloudStepSeal(group, true);
+  mainLeapSeal.position.set(0, 0, 4.72);
+  const yardLeapSeal = buildCloudStepSeal(yardGroup, false);
+  yardLeapSeal.position.set(0, 0, -1.98);
 
-  return {
+  // Decorative floating jade-spirit stepping motes drifting softly in the open sky gap below floor level
+  const gapGroup = grp(group, 0, 0, 0);
+  const gapMotes: { mesh: THREE.Object3D; baseY: number; phase: number }[] = [];
+  for (const [mx, my, mz, r, phase] of [
+    [-0.55, -0.14, -0.22, 0.16, 0.4],
+    [0.0, -0.18, 0.02, 0.2, 1.3],
+    [0.58, -0.12, 0.24, 0.15, 2.2],
+  ] as const) {
+    const stoneChip = mkMesh(gDodeca(r, 0), 0x5c6b78, mx, my, mz, gapGroup, 0, obsidianOpts);
+    stoneChip.scale.set(1.2, 0.45, 1.2);
+    stoneChip.castShadow = false;
+    const runeTop = mkMesh(gOcta(r * 0.32, 0), 0x78fae6, mx, my + 0.12, mz, gapGroup, 0x19b89e, {
+      roughness: 0.18,
+      emissiveIntensity: 0.9,
+      tex: 'none',
+    });
+    runeTop.castShadow = false;
+    gapMotes.push({ mesh: stoneChip, baseY: my, phase });
+    gapMotes.push({ mesh: runeTop, baseY: my + 0.12, phase: phase + 0.6 });
+  }
+
+  const handle: TrainingYardHandle = {
     group,
     yardCenterX,
     yardCenterZ,
-    setBridgeStart,
+    setPlacement: (southLeapZ: number, nextYardCenterZ: number) => {
+      yardCenterZ = nextYardCenterZ;
+      handle.yardCenterZ = nextYardCenterZ;
+      yardGroup.position.z = nextYardCenterZ;
+      mainLeapSeal.position.z = southLeapZ;
+      gapGroup.position.z = (southLeapZ + (nextYardCenterZ - 1.98)) * 0.5;
+    },
+    update: (_dt: number, time: number) => {
+      baguaOuterGroup.rotation.y = time * 0.18;
+      baguaInnerGroup.rotation.y = -time * 0.32;
+      coreSealRing.rotation.z = time * 0.45;
+      underHalo.rotation.z = time * 0.24;
+      for (let i = 0; i < floatingSwords.length; i++) {
+        const sw = floatingSwords[i];
+        sw.grp.position.y = sw.baseY + Math.sin(time * 1.9 + sw.phase) * 0.085;
+        sw.grp.rotation.y = time * 0.45 + sw.phase;
+        sw.halo.rotation.z = time * 1.6 * (i % 2 === 0 ? 1 : -1);
+      }
+      for (const sr of sealRings) {
+        sr.rotation.z = time * 0.9;
+      }
+      for (const so of sealOrbs) {
+        so.mesh.position.y = so.baseY + Math.sin(time * 2.8 + so.phase) * 0.032;
+        so.mesh.rotation.y = time * 1.4;
+      }
+      for (const gm of gapMotes) {
+        gm.mesh.position.y = gm.baseY + Math.sin(time * 2.1 + gm.phase) * 0.045;
+        gm.mesh.rotation.y = time * 0.7 + gm.phase;
+      }
+    },
     setVisible: (vis: boolean) => {
       group.visible = vis;
     },
   };
+
+  handle.setPlacement(4.72, yardCenterZ);
+  return handle;
 }
+
 
 
 

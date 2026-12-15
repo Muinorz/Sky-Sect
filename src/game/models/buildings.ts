@@ -1247,10 +1247,12 @@ export function buildResourceNode(t: number): THREE.Group {
       if (isChipped) curb.rotation.z = 0.14;
     }
 
-    // Glowing azure spring water pool + faint ripple
-    mkMesh(gCyl(0.24, 0.24, 0.068, 8), 0x35b8e8, 0, 0.072, 0, g, 0x106a94, { roughness: 0.16, metalness: 0.16, clearcoat: 0.85 }, mf);
-    const ripple = mkMesh(gTorus(0.115, 0.012, 4, 8), 0xb8eeff, 0, 0.108, 0, g, 0x44bbe8, { roughness: 0.22 }, mf);
+    // Glowing azure spring water pool + faint ripple (receiveShadow=false & polygonOffset prevent flicker)
+    const wellPool = mkMesh(gCyl(0.24, 0.24, 0.068, 8), 0x35b8e8, 0, 0.072, 0, g, 0x106a94, { roughness: 0.16, metalness: 0.16, clearcoat: 0.85 }, mf);
+    wellPool.receiveShadow = false;
+    const ripple = mkMesh(gTorus(0.115, 0.012, 4, 8), 0xb8eeff, 0, 0.11, 0, g, 0x44bbe8, { roughness: 0.22, ...SURFACE_OVERLAY_MAT }, mf);
     ripple.rotation.x = Math.PI / 2;
+    ripple.receiveShadow = false;
 
     // Two weathered timber support posts (one leaning), crooked windlass beam, rope & wooden bucket
     for (const sx of [-0.25, 0.25]) {
@@ -3089,7 +3091,8 @@ function buildTownOrLegacyBuilding(
     const h = 0.3;
     const wellWear = Math.max(0.76, wear);
     addBrokenCylPlinth(mf, body, 0.29 + 0.04 * l, h + 0.01, 0x9b9280, 0, -0.01, 0, wellWear, 8);
-    cy(0.2 + 0.04 * l, 0.04, 0x35b8e8, 0, h - 0.002, 0, 0x0a4a66, 8);
+    const wellWater = cy(0.2 + 0.03 * l, 0.04, 0x35b8e8, 0, h, 0, 0x0a4a66, 8);
+    wellWater.receiveShadow = false;
     for (const sx of [-1, 1]) addAncientPillar(mf, body, sx * 0.24, h, 0, 0.28, 0.018, 0x4a2d17, wellWear);
     const windlass = cy(0.014, 0.52, 0x5c391e, 0, h + 0.24, 0, 0, 5);
     windlass.rotation.z = Math.PI / 2 + 0.04;
@@ -3239,9 +3242,10 @@ function buildTownOrLegacyBuilding(
         }
         addLanternPost(mf, body, 0.24, bH, 0.22, 0.18, 0.78);
       } else if (t === 21) {
-        // ⛲ Decorative Two-Tier Courtyard Fountain with splash crystals
+        // ⛲ Decorative Two-Tier Courtyard Fountain with splash crystals (water cleanly recessed inside rim & +0.03 above plinth disc)
         addBrokenCylPlinth(mf, body, 0.39, 0.12, 0xb5ac98, 0, bH - 0.004, 0, 0.78, 8);
-        cy(0.33, 0.04, 0x4fc3f7, 0, bH + 0.11, 0, 0x1a6a99, 8);
+        const cfPool = cy(0.285, 0.04, 0x4fc3f7, 0, bH + 0.122, 0, 0x1a6a99, 8);
+        cfPool.receiveShadow = false;
         cy(0.065, 0.28, 0xc9bfa8, 0, bH + 0.14, 0, 0, 6);
         addBrokenCylPlinth(mf, body, 0.16, 0.04, 0xb5ac98, 0, bH + 0.28, 0, 0.72, 8);
         m(gOcta(0.08, 0), 0xbfefff, 0, bH + 0.47, 0, 0x4488aa);

@@ -601,6 +601,9 @@ export class SectSystem {
     ghost?: number;
     ghostH?: number;
     ghostDur?: number;
+    ghostVoidLeap?: number;
+    ghostLandX?: number | null;
+    ghostLandZ?: number | null;
     windT?: number;
     landT?: number;
     lp?: { x: number; z: number } | null;
@@ -9285,37 +9288,37 @@ export class SectSystem {
         }
       }
     } else if (s === 'summon_portal') {
-      // Elder Master channels arcane qi with staff & raised palm to tear open a dimensional portal
+      // Elder Master extends a serene welcoming palm and channels ambient qi to unfold a dimensional portal
       const px = p.portalX ?? p.x + Math.sin(g.rotation.y);
       const pz = p.portalZ ?? p.z + Math.cos(g.rotation.y);
       turn(g, Math.atan2(px - p.x, pz - p.z), dt * 11);
-      const rise = Math.min(1, t / 0.32);
+      const rise = Math.min(1, t / 0.36);
       const fadeOut = t > 1.65 ? Math.max(0, 1 - (t - 1.65) / 0.5) : 1;
       const cast = rise * fadeOut;
-      const pulse = Math.sin(t * 7.5);
-      o.a0 = lerp(o.a0, -2.18 + pulse * 0.12, cast);
-      o.a1 = lerp(o.a1, -1.52 + Math.cos(t * 6) * 0.08, cast);
-      o.wr = lerp(o.wr, 0.58, cast);
-      o.az0 = lerp(o.az0, -0.22, cast);
-      o.az1 = lerp(o.az1, 0.22, cast);
-      o.ay0 = -0.22 * cast;
-      o.ln = -0.06 * cast + pulse * 0.02 * cast;
-      o.tw = Math.sin(t * 3.6) * 0.07 * cast;
+      const pulse = Math.sin(t * 5.2);
+      o.a0 = lerp(o.a0, -1.72 + pulse * 0.07, cast);
+      o.a1 = lerp(o.a1, -0.68 + Math.cos(t * 4.4) * 0.04, cast);
+      o.wr = lerp(o.wr, 0.44, cast);
+      o.az0 = lerp(o.az0, -0.34, cast);
+      o.az1 = lerp(o.az1, 0.18, cast);
+      o.ay0 = -0.18 * cast;
+      o.ln = -0.04 * cast + pulse * 0.015 * cast;
+      o.tw = Math.sin(t * 2.8) * 0.05 * cast;
       if (t >= 0.04 && !p.fx) {
         p.fx = 1;
         if (this.v !== 1 && !this.FAR) {
-          this.world.fx.wave(p.x, p.z, 0xa855f7, 1.15);
-          this.world.fx.burst(p.x, 1.05, p.z, 0xffd23a, 7, 1.1, 0.06);
+          this.world.fx.wave(p.x, p.z, 0x7ae8ff, 1.05);
+          this.world.fx.burst(p.x, 1.02, p.z, 0xffe59a, 5, 0.65, 0.048);
         }
       }
-      if (t < 1.25 && (p.bt -= dt) <= 0) {
-        p.bt = 0.22;
+      if (t < 1.35 && (p.bt -= dt) <= 0) {
+        p.bt = 0.36;
         if (this.v !== 1 && !this.FAR) {
           const castAng = g.rotation.y;
-          const handX = p.x + Math.sin(castAng) * 0.26;
-          const handZ = p.z + Math.cos(castAng) * 0.26;
-          this.world.fx.bolt(handX, 0.96, handZ, px, 0.78, pz, 0xc084fc, 0.055, 7, false);
-          this.world.fx.burst(handX, 0.96, handZ, 0xffe08a, 2, 0.55, 0.042);
+          const handX = p.x + Math.sin(castAng) * 0.24;
+          const handZ = p.z + Math.cos(castAng) * 0.24;
+          this.world.fx.burst(handX, 0.96, handZ, 0xffe08a, 2, 0.32, 0.036);
+          this.world.fx.burst(px, 0.32, pz, 0xc084fc, 2, 0.36, 0.04);
         }
       }
     } else if (s === 'walk' || s === 'ceremony_walk') {
@@ -9328,7 +9331,7 @@ export class SectSystem {
         p.sh = Math.max(0, p.sh - dt);
         this.world.stuck(p, true, 0.36, dt, p.gx, p.gz, 0.72);
         const nowVaulting = !!(p.ghost && p.ghost > 0);
-        if (!isVaulting && nowVaulting) {
+        if (!isVaulting && nowVaulting && !p.ghostVoidLeap) {
           // Give the Elder Master a slower, graceful weightless qinggong arc
           const slowDur = Math.max(1.38, Math.min(2.15, (p.ghostDur || 1.0) * 1.48));
           p.ghostDur = slowDur;
@@ -9362,8 +9365,22 @@ export class SectSystem {
         }
         const detourAng = p.fa;
         const useDetour = !nowVaulting && p.sh > 0 && detourAng != null && d > 0.55;
-        const dirX = useDetour ? Math.sin(detourAng) : d > 1e-4 ? dx / d : Math.sin(g.rotation.y);
-        const dirZ = useDetour ? Math.cos(detourAng) : d > 1e-4 ? dz / d : Math.cos(g.rotation.y);
+        let aimX = p.gx;
+        let aimZ = p.gz;
+        if (nowVaulting && p.ghostVoidLeap && p.ghostLandX != null && p.ghostLandZ != null) {
+          const dLand = Math.hypot(p.ghostLandX - p.x, p.ghostLandZ - p.z);
+          if (dLand > 0.24) {
+            aimX = p.ghostLandX;
+            aimZ = p.ghostLandZ;
+          } else {
+            p.ghostVoidLeap = 0;
+          }
+        }
+        const aimDx = aimX - p.x;
+        const aimDz = aimZ - p.z;
+        const aimD = Math.hypot(aimDx, aimDz);
+        const dirX = useDetour ? Math.sin(detourAng) : aimD > 1e-4 ? aimDx / aimD : Math.sin(g.rotation.y);
+        const dirZ = useDetour ? Math.cos(detourAng) : aimD > 1e-4 ? aimDz / aimD : Math.cos(g.rotation.y);
         let ux = dirX;
         let uz = dirZ;
         if (!nowVaulting) {
@@ -9399,7 +9416,9 @@ export class SectSystem {
         // Unhurried elderly sage stroll on ground, brisker during ceremony summons, weightless qinggong when vaulting
         const groundMaxSpd = s === 'ceremony_walk' ? 0.72 : 0.38;
         const tgtSpd = nowVaulting
-          ? Math.max(0.76, Math.min(1.06, Math.max(0.78, d * 0.72)))
+          ? p.ghostVoidLeap
+            ? 2.45
+            : Math.max(0.76, Math.min(1.06, Math.max(0.78, d * 0.72)))
           : Math.min(groundMaxSpd, Math.max(0.16, d * 0.85));
         const kv = 1 - Math.exp(-(nowVaulting ? 7.5 : 6.5) * dt);
         p.vx += (ux * tgtSpd - p.vx) * kv;
@@ -9410,7 +9429,7 @@ export class SectSystem {
         g.position.set(p.x, 0, p.z);
         if (!nowVaulting) {
           this.world.sepPoint(g.position, 0.16, false);
-        } else {
+        } else if (!p.ghostVoidLeap) {
           this.world.keep(g.position, 0.12, true);
         }
         p.x = g.position.x;
@@ -15774,10 +15793,24 @@ export class SectSystem {
             a.sh = a.fa != null ? 0.95 : 0;
           }
           if (wantMove && (dd > 1e-4 || airborneBlocked)) {
-            const effRunSpd = isVaulting ? Math.max(runSpd, 1.95) : runSpd;
+            const effRunSpd = isVaulting ? Math.max(runSpd, pAny.ghostVoidLeap ? 2.55 : 1.95) : runSpd;
             const useDetour = !isVaulting && (a.sh || 0) > 0 && a.fa != null && dd > 0.55;
-            const dirX = useDetour ? Math.sin(a.fa!) : dd > 1e-4 ? dx / dd : Math.sin(v.m.rotation.y);
-            const dirZ = useDetour ? Math.cos(a.fa!) : dd > 1e-4 ? dz / dd : Math.cos(v.m.rotation.y);
+            let aimX = wx;
+            let aimZ = wz;
+            if (isVaulting && pAny.ghostVoidLeap && pAny.ghostLandX != null && pAny.ghostLandZ != null) {
+              const dLand = Math.hypot(pAny.ghostLandX - p.x, pAny.ghostLandZ - p.z);
+              if (dLand > 0.24) {
+                aimX = pAny.ghostLandX;
+                aimZ = pAny.ghostLandZ;
+              } else {
+                pAny.ghostVoidLeap = 0;
+              }
+            }
+            const aimDx = aimX - p.x;
+            const aimDz = aimZ - p.z;
+            const aimDd = Math.hypot(aimDx, aimDz);
+            const dirX = useDetour ? Math.sin(a.fa!) : aimDd > 1e-4 ? aimDx / aimDd : Math.sin(v.m.rotation.y);
+            const dirZ = useDetour ? Math.cos(a.fa!) : aimDd > 1e-4 ? aimDz / aimDd : Math.cos(v.m.rotation.y);
             let ux = dirX;
             let uz = dirZ;
             if (!isVaulting) {
