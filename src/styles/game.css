@@ -24390,3 +24390,163 @@ canvas {
   }
 }
 
+/* =========================================================
+   Unified Sanctuary Layout (Classes & Skins Matching Gacha)
+   ========================================================= */
+.gachaFocusRow.isScrollRow {
+  width: 100%;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.gachaFocusRow.isScrollRow::-webkit-scrollbar {
+  display: none;
+}
+.gachaFocusStatChips.isLineageChips {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+.gachaFocusSelect.isDiscipleTarget {
+  margin-left: auto;
+  max-width: 240px;
+}
+.codexStripHint {
+  margin-left: auto;
+  font-size: 10.6px;
+  color: #cab896;
+  white-space: nowrap;
+}
+
+.gachaPickSection.isFlexScroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.gachaPickGrid.isScrollable {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 3px;
+  align-content: start;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(218, 178, 98, 0.32) transparent;
+}
+.gachaPickGrid.isScrollable::-webkit-scrollbar {
+  width: 5px;
+}
+.gachaPickGrid.isScrollable::-webkit-scrollbar-thumb {
+  border-radius: 99px;
+  background: rgba(218, 178, 98, 0.32);
+}
+
+.gachaPickGrid.isClassPickGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.gachaPickBtn.isClassBtn {
+  min-height: 46px;
+  padding: 5px 7px;
+}
+.codexPickEmblem {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  background: rgba(14, 12, 16, 0.86);
+  border: 1px solid color-mix(in srgb, var(--rc, #ffd26a) 32%, transparent);
+}
+
+.sanctuaryStatStrip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+.sanctuaryStatCell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 5px 3px;
+  border-radius: 8px;
+  background: rgba(18, 15, 22, 0.84);
+  border: 1px solid rgba(218, 178, 98, 0.16);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.sanctuaryStatCell span {
+  font-size: 9.4px;
+  color: #bba988;
+  white-space: nowrap;
+}
+.sanctuaryStatCell b {
+  font-size: 11.4px;
+  font-weight: 800;
+  color: #9e917a;
+  line-height: 1.18;
+}
+.sanctuaryStatCell.isHi {
+  background: rgba(34, 28, 22, 0.9);
+  border-color: rgba(218, 178, 98, 0.34);
+}
+.sanctuaryStatCell.isHi b {
+  color: #fff2cc;
+}
+
+.gachaRatesLayout.isScrollableView {
+  overflow-y: auto;
+  justify-content: flex-start;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(218, 178, 98, 0.32) transparent;
+}
+.codexRatesDesc {
+  font-size: 11.4px;
+  line-height: 1.42;
+  color: #e4d6bb;
+}
+
+@media (max-width: 780px) {
+  .gachaFocusSelect.isDiscipleTarget {
+    max-width: 155px;
+  }
+  .codexStripHint {
+    font-size: 9.4px;
+  }
+  .gachaPickSection.isFlexScroll {
+    flex: 0 0 auto;
+    max-height: 162px;
+  }
+  .gachaPickGrid.isClassPickGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .gachaPickBtn.isClassBtn {
+    min-height: 38px;
+    padding: 3px 5px;
+    gap: 4px;
+  }
+  .codexPickEmblem {
+    width: 24px;
+    height: 24px;
+    font-size: 13px;
+    border-radius: 5px;
+  }
+  .sanctuaryStatStrip {
+    gap: 4px;
+  }
+  .sanctuaryStatCell {
+    padding: 4px 2px;
+  }
+  .sanctuaryStatCell span {
+    font-size: 8.6px;
+  }
+  .sanctuaryStatCell b {
+    font-size: 10.4px;
+  }
+}
+
+

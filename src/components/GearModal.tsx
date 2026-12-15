@@ -79,17 +79,17 @@ function toRitualTier(rarity: number): 1 | 2 | 3 {
   return rarity >= 3 ? 3 : rarity === 2 ? 2 : 1;
 }
 
-function GachaAstrolabeBackdropSvg({
-  forgePhase,
-  forgeMode,
-  pityReady,
-  maxRarity,
+export function GachaAstrolabeBackdropSvg({
+  forgePhase = 'idle',
+  forgeMode = null,
+  pityReady = false,
+  maxRarity = 1,
   accentColor,
 }: {
-  forgePhase: GachaRitualPhase;
-  forgeMode: SkinPullMode | null;
-  pityReady: boolean;
-  maxRarity: 1 | 2 | 3;
+  forgePhase?: GachaRitualPhase;
+  forgeMode?: SkinPullMode | null;
+  pityReady?: boolean;
+  maxRarity?: 1 | 2 | 3;
   accentColor: string;
 }) {
   const isTenPull = forgeMode === 'ticket10';
@@ -688,34 +688,95 @@ export function SkinWorkspace({
     <>
       {mode === 'skins' ? (
         <>
-          <div className="cardBody rosterShowcaseBody">
-            <div className="skinLnBar" role="tablist" aria-label="เลือกสายอาชีพที่ต้องการแต่งตัว">
-              {LN.map((lnDef, lnIdx) => {
-                const lnHex = `#${(lnDef.c ?? 0xffd26a).toString(16).padStart(6, '0')}`;
-                return (
+          <div className="cardBody gachaSanctuaryBody">
+            {/* Top Bar matching Gacha: Segmented Scope Tabs + Unboxed Ledger */}
+            <div className="gachaTopToolbar">
+              <div className="gachaToolbarLeft">
+                <div className="gachaModeTabs" role="tablist" aria-label="กรองรายการอาวุธ">
                   <button
-                    key={lnIdx}
                     type="button"
                     role="tab"
-                    aria-selected={previewLn === lnIdx}
-                    className={`skinLnPill${previewLn === lnIdx ? ' on' : ''}`}
-                    style={{ '--ln-col': lnHex } as CSSProperties}
-                    onClick={() => {
-                      setPreviewLn(lnIdx);
-                      setPreviewWpnKey(null);
-                      setSkinScope('native');
-                    }}
+                    aria-selected={skinScope === 'native'}
+                    className={skinScope === 'native' ? 'on' : ''}
+                    onClick={() => setSkinScope('native')}
                   >
-                    <span aria-hidden="true">{lnDef.i}</span>
-                    <span>{lnDef.n.replace('สาย', '')}</span>
+                    {(LN[previewLn] ?? LN[0]).i} สายนี้ ({nativeWpnEntries.length})
                   </button>
-                );
-              })}
+                  {sharedCompatEntries.length > 0 && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={skinScope === 'shared'}
+                      className={skinScope === 'shared' ? 'on' : ''}
+                      onClick={() => setSkinScope('shared')}
+                    >
+                      🔗 ใช้ร่วมได้ ({sharedCompatEntries.length})
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="gachaLedgerRow" aria-label="สถานะคลังสกิน">
+                <span className="isShard" title="เศษสกินใช้ปลดล็อคสกินอาวุธโดยตรง">
+                  🧩 {shards.toLocaleString('en')}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  ปลดล็อค {visibleUnlockedCount}/{visibleSkinEntries.length}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{memberCountByLn[previewLn] ?? 0} คนในสาย</span>
+              </div>
             </div>
 
+            {/* Compact Control Strip matching Gacha: Lineage Picker + Quick Chips */}
+            <div className="gachaControlStrip">
+              <div className="gachaFocusRow isScrollRow">
+                <select
+                  className="gachaFocusSelect"
+                  aria-label="เลือกสายอาชีพที่ต้องการแต่งตัว"
+                  value={String(previewLn)}
+                  onChange={(e) => {
+                    const lnIdx = Number(e.target.value);
+                    setPreviewLn(lnIdx);
+                    setPreviewWpnKey(null);
+                    setSkinScope('native');
+                  }}
+                >
+                  {LN.map((lnDef, lnIdx) => (
+                    <option key={lnIdx} value={String(lnIdx)}>
+                      {lnDef.i} {lnDef.n}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="gachaFocusStatChips isLineageChips" role="tablist" aria-label="เลือกสายอาชีพด่วน">
+                  {LN.map((lnDef, lnIdx) => (
+                    <button
+                      key={lnIdx}
+                      type="button"
+                      role="tab"
+                      aria-selected={previewLn === lnIdx}
+                      className={`gachaFocusStatChip${previewLn === lnIdx ? ' on' : ''}`}
+                      onClick={() => {
+                        setPreviewLn(lnIdx);
+                        setPreviewWpnKey(null);
+                        setSkinScope('native');
+                      }}
+                    >
+                      <span aria-hidden="true">{lnDef.i}</span>{' '}
+                      {lnDef.n.replace('สาย', '')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Main 2-Column Sanctuary Grid (Exact Gacha Structure) */}
             {selectedEntry && (() => {
               const rc = SKIN_RARITY_COLOR[selectedEntry.rarity];
               const previewLnInfo = LN[previewLn] ?? LN[0];
+              const previewLnColor = `#${(previewLnInfo.c ?? 0xffd26a).toString(16).padStart(6, '0')}`;
               const itemRates = getSkinBonusForItem(
                 selectedEntry.kind,
                 selectedEntry.rarity,
@@ -730,37 +791,46 @@ export function SkinWorkspace({
                 canLineageUseWeaponCategory(previewLn, selectedEntry.category);
 
               return (
-                <div className="skinShowcaseStage" style={{ '--rc': rc } as CSSProperties}>
-                  {/* Left: Fixed-height unframed 3D Hero turntable */}
-                  <div className="skinShowcaseHeroPane">
-                    <HeroPreviewCenter
-                      dragProps={bindDrag}
-                      locked={!selectedEntry.unlocked}
-                      title="ลากซ้าย-ขวาเพื่อหมุนดูสกินอาวุธ 360°"
-                      gender={previewGender}
-                      onToggleGender={() => setPreviewGender((g) => (g === 0 ? 1 : 0))}
-                      onRotate={() => rotateStep(90)}
-                    >
-                      <SkinArtwork
-                        kind="char"
-                        skinId={getActiveCharSkin(skins, previewLn)?.id ?? ''}
-                        ln={previewLn}
-                        partnerSkinId={previewWpnEntry?.id}
-                        gender={previewGender}
-                        fullBody
-                        yawDeg={yawDeg}
-                        className="rosterHeroFullImg"
-                      />
-                    </HeroPreviewCenter>
-                  </div>
+                <div className="gachaBannerGrid">
+                  {/* Left Focal Anchor: Live 3D Celestial Astrolabe Showcase */}
+                  <div
+                    className="gachaStagePane"
+                    style={
+                      {
+                        '--gacha-ln-col': previewLnColor,
+                        '--gacha-rc': rc,
+                        '--omen-col': previewLnColor,
+                      } as CSSProperties
+                    }
+                  >
+                    <GachaAstrolabeBackdropSvg accentColor={previewLnColor} />
 
-                  {/* Right: Clean, fixed-height weapon details (no duplicate weapon thumb) */}
-                  <div className="skinShowcaseMetaPane">
-                    <div className="skinShowcaseTitleBlock">
-                      <div className="skinShowcaseTitleLine">
-                        <h3 style={{ color: rc }}>{selectedEntry.name}</h3>
-                      </div>
-                      <div className="skinShowcaseSubLine">
+                    <div className="gachaHeroStageWrap">
+                      <HeroPreviewCenter
+                        dragProps={bindDrag}
+                        locked={!selectedEntry.unlocked}
+                        title="ลากซ้าย-ขวาเพื่อหมุนดูสกินอาวุธ 360°"
+                        gender={previewGender}
+                        onToggleGender={() => setPreviewGender((g) => (g === 0 ? 1 : 0))}
+                        onRotate={() => rotateStep(90)}
+                      >
+                        <SkinArtwork
+                          kind="char"
+                          skinId={getActiveCharSkin(skins, previewLn)?.id ?? ''}
+                          ln={previewLn}
+                          partnerSkinId={previewWpnEntry?.id}
+                          gender={previewGender}
+                          fullBody
+                          yawDeg={yawDeg}
+                          className="gachaHero3dImg"
+                        />
+                      </HeroPreviewCenter>
+                    </div>
+
+                    <div className="gachaStageScrim">
+                      <div className="gachaStageKicker">
+                        <span>{previewLnInfo.i} {previewLnInfo.n}</span>
+                        <span aria-hidden="true">·</span>
                         <span style={{ color: rc }}>ระดับ{SKIN_RARITY_NAME[selectedEntry.rarity]}</span>
                         {selectedEntry.rarity > 0 && (
                           <>
@@ -787,155 +857,142 @@ export function SkinWorkspace({
                             : selectedEntry.equipped
                             ? `✓ ใส่อยู่ (${memberCount} คน)`
                             : selectedEntry.unlocked
-                            ? `พร้อมใส่ (${memberCount} คน)`
+                            ? 'พร้อมใส่'
                             : '🔒 ยังไม่ปลดล็อค'}
                         </span>
                       </div>
-                    </div>
 
-                    {selectedWpnCat && (
-                      <div
-                        className="weaponCatStatsBanner"
-                        style={{ '--cat-col': selectedWpnCat.color } as CSSProperties}
-                      >
-                        <span>
-                          {selectedWpnCat.icon} {selectedWpnCat.label} ·{' '}
-                          <b>{selectedWpnCat.perkBadge}</b>
-                        </span>
+                      <div className="gachaStageTitleRow">
+                        <h3 style={{ color: rc }}>{selectedEntry.name}</h3>
+                        <button
+                          type="button"
+                          className="gachaInspectLink"
+                          onClick={() => onSwitchMode('gacha', previewLn)}
+                        >
+                          🎲 ไปสุ่ม ↗
+                        </button>
                       </div>
-                    )}
 
-                    <p className="skinShowcaseDesc" title={selectedEntry.desc}>
-                      {selectedEntry.desc}
-                    </p>
+                      <div className="gachaStageStats" title={selectedEntry.desc}>
+                        {selectedWpnCat
+                          ? `${selectedWpnCat.icon} ${selectedWpnCat.label} · ${selectedWpnCat.perkBadge} · ${selectedEntry.desc}`
+                          : selectedEntry.desc}
+                      </div>
+                    </div>
+                  </div>
 
-                    <div className="skinInlineBonusGrid">
-                      {SKIN_BONUS_ICON_META.map((m) => {
-                        const pct = Math.round((itemRates[m.key] || 0) * 100);
-                        return (
-                          <div
-                            key={m.key}
-                            className={`skinInlineBonusCell${pct > 0 ? '' : ' isZero'}`}
-                            title={m.desc}
-                          >
-                            <span>{m.icon} {m.label}</span>
-                            <b style={pct > 0 ? { color: rc } : undefined}>
-                              {pct > 0 ? `+${pct}%` : '—'}
-                            </b>
-                          </div>
-                        );
-                      })}
+                  {/* Right Control Rail: Scrollable Pick Grid + 5-Stat Bonus + Summary */}
+                  <div className="gachaControlPane">
+                    <div className="gachaPickSection isFlexScroll">
+                      <div className="gachaSectionHead">
+                        <span>
+                          {skinScope === 'shared'
+                            ? `อาวุธใช้ร่วมสาย${previewLnInfo.n.replace('สาย', '')}`
+                            : `คลังอาวุธ${previewLnInfo.n}`}
+                        </span>
+                        <small>แตะเพื่อพรีวิว 3D</small>
+                      </div>
+
+                      <div className="gachaPickGrid isScrollable">
+                        {visibleSkinEntries.map((entry) => {
+                          const entryRc = SKIN_RARITY_COLOR[entry.rarity];
+                          const isActive = selectedEntry.key === entry.key;
+                          const fxHex =
+                            entry.fxColor != null
+                              ? `#${entry.fxColor.toString(16).padStart(6, '0')}`
+                              : null;
+                          return (
+                            <button
+                              key={entry.key}
+                              type="button"
+                              className={`gachaPickBtn${isActive ? ' isActive' : ''}${
+                                entry.unlocked ? ' isOwned' : ''
+                              }`}
+                              style={{ '--rc': entryRc } as CSSProperties}
+                              onClick={() => selectGalleryEntry(entry)}
+                            >
+                              <div className="gachaPickThumb">
+                                <SkinArtwork
+                                  kind={entry.kind}
+                                  skinId={entry.id}
+                                  gender={previewGender}
+                                />
+                              </div>
+                              <div className="gachaPickMeta">
+                                <div className="gachaPickName" style={{ color: entryRc }}>
+                                  {entry.name}
+                                </div>
+                                <div className="gachaPickSub">
+                                  {fxHex && (
+                                    <span
+                                      className="skinAuraDot"
+                                      style={{ backgroundColor: fxHex }}
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                  <span>
+                                    {entry.category
+                                      ? WEAPON_CATEGORY_META[entry.category].shortLabel
+                                      : 'อาวุธ'}
+                                  </span>
+                                  <span aria-hidden="true">·</span>
+                                  <span className={entry.equipped ? 'isOwnedTxt' : ''}>
+                                    {entry.equipped
+                                      ? '✓ ใส่'
+                                      : !entry.unlocked
+                                      ? '🔒'
+                                      : SKIN_RARITY_NAME[entry.rarity]}
+                                  </span>
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
 
-                    <div className="skinNextStarSlot">
-                      <div className="skinNextStarHint isMuted">
-                        {selectedEntry.rarity === 0
-                          ? `อาวุธประจำ${previewLnInfo.n} (สุ่มสกินเพิ่มเพื่อรับโบนัสค่าพลัง)`
-                          : `โบนัสทั้งสาย · อัปเกรดดาวและตีบวกได้ที่โรงตีเหล็ก`}
+                    {/* 5-Stat Bonus Strip matching Gacha Pity Section Divider */}
+                    <div className="gachaPitySection">
+                      <div className="gachaSectionHead">
+                        <span>โบนัสสกินอาวุธ (ทั้งสาย)</span>
+                        <small>{selectedEntry.rarity === 0 ? 'อาวุธประจำสาย' : `ระดับ${SKIN_RARITY_NAME[selectedEntry.rarity]}`}</small>
+                      </div>
+                      <div className="sanctuaryStatStrip">
+                        {SKIN_BONUS_ICON_META.map((m) => {
+                          const pct = Math.round((itemRates[m.key] || 0) * 100);
+                          return (
+                            <div
+                              key={m.key}
+                              className={`sanctuaryStatCell${pct > 0 ? ' isHi' : ''}`}
+                              title={m.desc}
+                            >
+                              <span>{m.icon} {m.label}</span>
+                              <b style={pct > 0 ? { color: rc } : undefined}>
+                                {pct > 0 ? `+${pct}%` : '—'}
+                              </b>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Unboxed Footer Hint matching Gacha Rate Summary */}
+                    <div className="gachaRateSummary">
+                      <div className="gachaRateLegend">
+                        <span>
+                          {selectedEntry.rarity === 0
+                            ? `สุ่มสกินอาวุธเพิ่มเพื่อรับโบนัสทั้ง${previewLnInfo.n}`
+                            : 'โบนัสมีผลกับศิษย์ทั้งสาย · ตีบวกและอัปดาวได้ที่โรงตีเหล็ก'}
+                        </span>
                       </div>
                     </div>
                   </div>
                 </div>
               );
             })()}
-
-            {/* Filtered Weapon Skin Grid (selected lineage by default — fast & zero duplicate headers) */}
-            <div className="rosterCardsSection">
-              <div className="skinScopeBar">
-                <div className="skinScopeTabs" role="tablist" aria-label="กรองรายการอาวุธ">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={skinScope === 'native'}
-                    className={`skinScopeBtn${skinScope === 'native' ? ' on' : ''}`}
-                    onClick={() => setSkinScope('native')}
-                  >
-                    {(LN[previewLn] ?? LN[0]).i} สายนี้ ({nativeWpnEntries.length})
-                  </button>
-                  {sharedCompatEntries.length > 0 && (
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={skinScope === 'shared'}
-                      className={`skinScopeBtn${skinScope === 'shared' ? ' on' : ''}`}
-                      onClick={() => setSkinScope('shared')}
-                    >
-                      🔗 ใช้ร่วมได้ ({sharedCompatEntries.length})
-                    </button>
-                  )}
-                </div>
-                <span className="skinLineageSectionCount">
-                  ปลดล็อค {visibleUnlockedCount}/{visibleSkinEntries.length}
-                </span>
-              </div>
-
-              <div className="skinSectionsScroll">
-                <div className="rosterCardsGrid4 isSkinCardsGrid">
-                  {visibleSkinEntries.map((entry) => {
-                    const entryRc = SKIN_RARITY_COLOR[entry.rarity];
-                    const isSel = selectedEntry?.key === entry.key;
-                    const fxHex =
-                      entry.fxColor != null
-                        ? `#${entry.fxColor.toString(16).padStart(6, '0')}`
-                        : null;
-                    return (
-                      <button
-                        key={entry.key}
-                        type="button"
-                        className={`rosterFullCard isSkinGridCard${isSel ? ' isSelected' : ''}${
-                          entry.equipped ? ' isEquipped' : ''
-                        }${entry.unlocked ? '' : ' isLocked'}`}
-                        style={{ '--rc': entryRc } as CSSProperties}
-                        onClick={() => selectGalleryEntry(entry)}
-                      >
-                        <div className="skinGridCardTop">
-                          <span className="skinGridCardMeta">
-                            {fxHex && (
-                              <span
-                                className="skinAuraDot"
-                                style={{ backgroundColor: fxHex }}
-                                aria-hidden="true"
-                              />
-                            )}
-                            <span>
-                              {entry.category
-                                ? WEAPON_CATEGORY_META[entry.category].shortLabel
-                                : 'อาวุธ'}
-                            </span>
-                          </span>
-                          <span
-                            className={`skinGridCardStatus${
-                              entry.equipped ? ' isEq' : !entry.unlocked ? ' isLock' : ''
-                            }`}
-                            style={
-                              entry.unlocked && !entry.equipped ? { color: entryRc } : undefined
-                            }
-                          >
-                            {entry.equipped
-                              ? '✓ ใส่'
-                              : !entry.unlocked
-                              ? '🔒'
-                              : SKIN_RARITY_NAME[entry.rarity]}
-                          </span>
-                        </div>
-                        <div className="rosterFullCardArt">
-                          <SkinArtwork
-                            kind={entry.kind}
-                            skinId={entry.id}
-                            gender={previewGender}
-                          />
-                        </div>
-                        <div className="rosterFullCardName" style={{ color: entryRc }}>
-                          {entry.name}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
           </div>
 
+          {/* Permanently Pinned Action Dock (Exact Gacha Footer Pattern) */}
           {selectedEntry && (() => {
             const targetLnInfo = LN[previewLn] ?? LN[0];
             const isCompat =
@@ -947,62 +1004,82 @@ export function SkinWorkspace({
             const paidRarity =
               selectedEntry.rarity > 0 ? (selectedEntry.rarity as 1 | 2 | 3) : null;
             const unlockCost = paidRarity ? SKIN_SHARD_UNLOCK_COST[paidRarity] : null;
-            return (
-              <div className="cardFoot rosterFoot">
-                <div className="skinShardWallet" title="เศษสกินใช้ปลดล็อคสกินอาวุธโดยตรง">
-                  <span>🧩 เศษสกิน</span>
-                  <b>{shards.toLocaleString('en')}</b>
-                </div>
+            const memberCount = memberCountByLn[previewLn] ?? 0;
 
+            return (
+              <div className="cardFoot gachaPinnedFoot">
                 {!selectedEntry.unlocked ? (
                   <>
-                    {unlockCost != null && (
-                      <button
-                        type="button"
-                        className="btn sec sm"
-                        disabled={shards < unlockCost}
-                        onClick={() => {
-                          engine.upgradeSkinWithShards(selectedEntry.kind, selectedEntry.id);
-                          onRefresh();
-                        }}
-                      >
-                        🧩 ปลดล็อค ({unlockCost}🧩)
-                      </button>
-                    )}
                     <button
                       type="button"
-                      className="btn sm"
-                      onClick={() => onSwitchMode('gacha')}
+                      className={`gachaPullBtn isSingle${
+                        unlockCost != null && shards < unlockCost ? ' isLow' : ''
+                      }`}
+                      disabled={unlockCost == null || shards < unlockCost}
+                      onClick={() => {
+                        engine.upgradeSkinWithShards(selectedEntry.kind, selectedEntry.id);
+                        onRefresh();
+                      }}
                     >
-                      🎲 สุ่มอาวุธ
+                      <span className="gachaPullTitle">
+                        {unlockCost != null ? `🧩 ปลดล็อค (${unlockCost}🧩)` : 'ปลดล็อคไม่ได้'}
+                      </span>
+                      <span className="gachaPullCost">
+                        มีเศษสกิน {shards.toLocaleString('en')} 🧩
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="gachaPullBtn isMulti"
+                      onClick={() => onSwitchMode('gacha', previewLn)}
+                    >
+                      <span className="gachaPullTitle">🎲 สุ่มอาวุธ</span>
+                      <span className="gachaPullCost">ลุ้นอาวุธ &amp; สะสม 🧩 เพิ่ม</span>
                     </button>
                   </>
                 ) : (
                   <>
+                    <button
+                      type="button"
+                      className="gachaPullBtn isSingle"
+                      onClick={() => onSwitchMode('gacha', previewLn)}
+                    >
+                      <span className="gachaPullTitle">🎲 สุ่มอาวุธเพิ่ม</span>
+                      <span className="gachaPullCost">ไปแท่นอัญเชิญสกิน</span>
+                    </button>
+
                     {selectedEntry.equipped ? (
-                      <button type="button" className="btn sec sm" disabled>
-                        ✓ {targetLnInfo.n} สวมใส่อยู่
+                      <button type="button" className="gachaPullBtn isMulti" disabled>
+                        <span className="gachaPullTitle">✓ {targetLnInfo.n} สวมใส่อยู่</span>
+                        <span className="gachaPullCost">
+                          โบนัสทั้งสาย · {memberCount} คน
+                        </span>
                       </button>
                     ) : !isCompat ? (
                       <button
                         type="button"
-                        className="btn sec sm"
+                        className="gachaPullBtn isMulti"
                         disabled
                         title={`${targetLnInfo.n} ใช้อาวุธประเภท ${allowedText}`}
                       >
-                        🔒 {targetLnInfo.n} ใช้ได้เฉพาะ {allowedText}
+                        <span className="gachaPullTitle">🔒 ใช้กับสายนี้ไม่ได้</span>
+                        <span className="gachaPullCost">ใช้ได้เฉพาะ {allowedText}</span>
                       </button>
                     ) : (
                       <button
                         type="button"
-                        className="btn sm"
+                        className="gachaPullBtn isMulti"
                         onClick={() => {
                           if (engine.setEquippedWeaponSkin(previewLn, selectedEntry.id)) {
                             onRefresh();
                           }
                         }}
                       >
-                        {`✨ ใส่อาวุธให้ ${targetLnInfo.n}`}
+                        <span className="gachaPullTitle">✨ ใส่ให้ {targetLnInfo.n}</span>
+                        <span className="gachaPullCost">
+                          มีผลกับศิษย์ทั้งสาย ({memberCount} คน)
+                        </span>
                       </button>
                     )}
                   </>

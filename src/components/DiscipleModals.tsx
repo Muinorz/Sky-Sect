@@ -41,11 +41,11 @@ import {
 } from '../game/gear';
 import type { SkySectEngine } from '../game/engine';
 import { getIslandExpandReqSectLv } from '../game/sectLevel';
-import { getSkinCollectionStats } from '../game/skins';
+import { getActiveCharSkin, getActiveWeaponSkin, getSkinCollectionStats } from '../game/skins';
 import type { EnhanceTarget, GearSlot } from '../types/game';
 import { BlacksmithWorkspace } from './BlacksmithModal';
-import { SkinWorkspace } from './GearModal';
-import { CharacterPortrait, GearArtwork, HeroPreviewCenter, useTurntableDrag } from './SectArtwork';
+import { GachaAstrolabeBackdropSvg, SkinWorkspace } from './GearModal';
+import { CharacterPortrait, GearArtwork, HeroPreviewCenter, SkinArtwork, useTurntableDrag } from './SectArtwork';
 
 export type RosterCategory = 'all' | 'disciples';
 export type RosterModalTab = 'roster' | 'classes' | 'skins' | 'gacha' | 'enhance';
@@ -96,6 +96,8 @@ export function RosterModal({
       : 0
   );
   const [codexAssignVsIdx, setCodexAssignVsIdx] = useState<number | null>(initialVsIdx);
+  const [codexView, setCodexView] = useState<'overview' | 'skills'>('overview');
+  const [codexGender, setCodexGender] = useState<0 | 1>(0);
   const [selectedVsIdx, setSelectedVsIdx] = useState<number | null>(initialVsIdx);
   const [inspectSlot, setInspectSlot] = useState<GearSlot | null>(null);
   const [subPopup, setSubPopup] = useState<null | 'stats' | 'skills' | 'lineage'>(initialSubPopup);
@@ -1190,224 +1192,429 @@ export function RosterModal({
                 .map((x) => x.idx)
             );
             const growthLabels = [
-              { icon: '❤️', lbl: 'พลังชีวิต', val: lnDef.g[0], isTop: topGrowthSet.has(0) },
+              { icon: '❤️', lbl: 'ชีวิต', val: lnDef.g[0], isTop: topGrowthSet.has(0) },
               { icon: '⚔️', lbl: 'โจมตี', val: lnDef.g[1], isTop: topGrowthSet.has(1) },
               { icon: '🛡️', lbl: 'ป้องกัน', val: lnDef.g[2], isTop: topGrowthSet.has(2) },
-              { icon: '⚡', lbl: 'ความว่องไว', val: lnDef.g[3], isTop: topGrowthSet.has(3) },
-              { icon: '💫', lbl: 'พลังปราณ', val: lnDef.g[4], isTop: topGrowthSet.has(4) },
+              { icon: '⚡', lbl: 'ว่องไว', val: lnDef.g[3], isTop: topGrowthSet.has(3) },
+              { icon: '💫', lbl: 'ปราณ', val: lnDef.g[4], isTop: topGrowthSet.has(4) },
             ];
             const otherWeaponCats = WEAPON_CATEGORY_ORDER.filter((c) => !allowedCats.includes(c));
+            const curLnCount = countByLn[safeLn] ?? 0;
+            const activeCharSkinId = getActiveCharSkin(skins, safeLn)?.id ?? '';
+            const activeWpnSkinId = getActiveWeaponSkin(skins, safeLn)?.id;
+            const assignDisplayName = assignRow ? assignRow.d.name || `ศิษย์ #${assignRow.id}` : '';
 
             return (
-              <div className="cardBody codexBody">
-                <div className="codexClassGrid">
-                  {LN.map((item, idx) => {
-                    const itemHex = `#${(item.c ?? 0xffd26a).toString(16).padStart(6, '0')}`;
-                    const countInSect = countByLn[idx] ?? 0;
-                    const weaponIcons = getAllowedWeaponCategories(idx)
-                      .map((c) => WEAPON_CATEGORY_META[c].icon)
-                      .join('');
-                    const isSel = idx === safeLn;
-                    return (
-                      <button
-                        key={item.n}
-                        type="button"
-                        className={`codexClassTile${isSel ? ' isSelected' : ''}`}
-                        style={{ '--ln-col': itemHex } as CSSProperties}
-                        onClick={() => setCodexLn(idx)}
-                      >
-                        <div className="codexClassTileTop">
-                          <span className="codexClassTitle" style={{ color: itemHex }}>
-                            {item.i} {item.n}
-                          </span>
-                          {countInSect > 0 && (
-                            <span className="codexSectCount">×{countInSect}</span>
-                          )}
-                        </div>
-                        <div className="codexClassTileBot">
-                          <span className="codexClassRoleText">{item.role}</span>
-                          <span className="codexClassWpnIcons" aria-hidden="true">
-                            {weaponIcons}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="codexDetailCard" style={{ '--ln-col': lnHex } as CSSProperties}>
-                  <div className="codexDetailHead">
-                    <div className="codexDetailTitleWrap">
-                      <h3 style={{ color: lnHex }}>
-                        {lnDef.i} {lnDef.n}
-                      </h3>
-                      <span className="codexHeadMeta">{lnDef.role}</span>
-                    </div>
-                    <span className="codexAllowedSummary">{scaling.badge}</span>
-                  </div>
-
-                  <p className="codexDetailDesc">{LND[safeLn]}</p>
-
-                  <div className="codexCompactMeta">
-                    <div className="codexFormulaRow">
-                      <b>📈 สูตรพลังสกิล</b>
-                      <span>{scaling.formulaText}</span>
-                    </div>
-                    <div className="codexWeaponInlineList">
-                      {allowedCats.map((cat) => {
-                        const meta = WEAPON_CATEGORY_META[cat];
-                        return (
-                          <div
-                            key={cat}
-                            className="codexWeaponPerkItem isAllowed"
-                            style={{ '--cat-col': meta.color } as CSSProperties}
-                          >
-                            <div className="codexWeaponPerkHead">
-                              <b>
-                                {meta.icon} {meta.label}
-                              </b>
-                              <span>{meta.perkBadge}</span>
-                            </div>
-                            <small>{meta.perkSummary}</small>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    <div className="codexGrowthStrip">
-                      {growthLabels.map((g) => (
-                        <div key={g.lbl} className={`codexGrowthCell${g.isTop ? ' isTop' : ''}`}>
-                          <span>{g.icon} {g.lbl}</span>
-                          <b>+{g.val}/Lv</b>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="codexSkillsList">
-                    {skills.map((sk) => {
-                      const slotMeta =
-                        sk.slot === 'passive'
-                          ? 'ติดตัว · Lv.5'
-                          : `${sk.slot === 'ult' ? 'อันติ' : `สกิล ${sk.badge}`} · Lv.${sk.unlockLv} · ${Math.round(sk.mul * 100)}% · ${sk.cd}วิ`;
-                      const estDmg =
-                        sk.slot !== 'passive' && assignPreview
-                          ? Math.round(assignPreview.skillPower * sk.mul)
-                          : sk.slot !== 'passive' && assignRow && isSameAsCurrent
-                          ? Math.round(engine.sect.getSkillPowerStat(assignRow.d, assignRow.stats) * sk.mul)
-                          : null;
-
-                      return (
-                        <div
-                          key={sk.slot}
-                          className={`codexSkillRow${sk.slot === 'ult' ? ' isUlt' : ''}${
-                            sk.slot === 'passive' ? ' isPassive' : ''
-                          }`}
-                        >
-                          <div className="codexSkillRowTop">
-                            <span className="codexSkillName">
-                              {sk.icon} {sk.name}
-                            </span>
-                            <span className={`codexSkillMeta${sk.slot === 'ult' ? ' isUlt' : ''}`}>
-                              {slotMeta}
-                            </span>
-                          </div>
-                          <p className="codexSkillDesc">
-                            {sk.desc}
-                            {estDmg != null ? (
-                              <span className="skillEstDmgTag">
-                                {' '}· ~{estDmg.toLocaleString('en')}
-                              </span>
-                            ) : null}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <div className="codexAssignBar">
-                    {lv5Rows.length === 0 ? (
-                      <div className="codexAssignEmpty">
-                        ฝึกศิษย์ถึง <b>Lv.5</b> เพื่อเลือกใช้ {lnDef.n} ได้ทันที
-                      </div>
-                    ) : (
-                      <>
-                        <div className="codexAssignSelectWrap">
-                          <label htmlFor="codex-disciple-pick">ศิษย์:</label>
-                          <select
-                            id="codex-disciple-pick"
-                            className="codexAssignSelect"
-                            value={assignRow?.vsIdx ?? ''}
-                            onChange={(e) => setCodexAssignVsIdx(Number(e.target.value))}
-                          >
-                            {lv5Rows.map((r) => {
-                              const curLnName =
-                                r.d.ln >= 0 ? LN[r.d.ln].n.replace('สาย', '') : 'ใหม่';
-                              return (
-                                <option key={r.vsIdx} value={r.vsIdx}>
-                                  {r.d.name || `ศิษย์ #${r.id}`} (Lv.{r.d.lv} · {curLnName})
-                                </option>
-                              );
-                            })}
-                          </select>
-                        </div>
+              <>
+                <div className="cardBody gachaSanctuaryBody">
+                  {/* Top Toolbar matching Gacha: Segmented Tabs + Unboxed Ledger */}
+                  <div className="gachaTopToolbar">
+                    <div className="gachaToolbarLeft">
+                      <div className="gachaModeTabs" role="tablist" aria-label="มุมมองหน้าสายอาชีพ">
                         <button
                           type="button"
-                          className="btn sm"
-                          disabled={
-                            !assignRow ||
-                            isSameAsCurrent ||
-                            !assignCheck.ok ||
-                            !canAffordAssign
-                          }
-                          onClick={() => {
-                            if (!assignRow) return;
-                            if (engine.changeDiscipleLineage(assignRow.vsIdx, safeLn)) {
-                              setSelectedVsIdx(assignRow.vsIdx);
-                              setTick((t) => t + 1);
-                              onRefresh?.();
-                            }
-                          }}
+                          role="tab"
+                          aria-selected={codexView === 'overview'}
+                          className={codexView === 'overview' ? 'on' : ''}
+                          onClick={() => setCodexView('overview')}
                         >
-                          {isSameAsCurrent
-                            ? '✓ ใช้สายนี้อยู่แล้ว'
-                            : assignRow && assignRow.d.ln < 0
-                            ? `⚡ ใช้ ${lnDef.n} ทันที (ฟรี)`
-                            : `⚡ เปลี่ยนเป็น ${lnDef.n} (${assignCost.gems}🪙 ${assignCost.es}🔮)`}
+                          ✨ ภาพรวมสาย
                         </button>
-                      </>
-                    )}
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={codexView === 'skills'}
+                          className={codexView === 'skills' ? 'on' : ''}
+                          onClick={() => setCodexView('skills')}
+                        >
+                          ⚔️ ทักษะ &amp; อาวุธ
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="gachaLedgerRow" aria-label="ข้อมูลสายอาชีพ">
+                      <span style={{ color: lnHex }}>
+                        {lnDef.i} {curLnCount} คนในสาย
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{scaling.badge}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>Lv.5+ {lv5Rows.length} คน</span>
+                    </div>
                   </div>
+
+                  {/* Compact Control Strip matching Gacha: Target Disciple & Lineage Select */}
+                  <div className="gachaControlStrip">
+                    <div className="gachaFocusRow isScrollRow">
+                      <select
+                        className="gachaFocusSelect"
+                        aria-label="เลือกสายอาชีพ"
+                        value={String(safeLn)}
+                        onChange={(e) => setCodexLn(Number(e.target.value))}
+                      >
+                        {LN.map((item, idx) => (
+                          <option key={item.n} value={String(idx)}>
+                            {item.i} {item.n} · {item.role}
+                          </option>
+                        ))}
+                      </select>
+
+                      {lv5Rows.length > 0 ? (
+                        <select
+                          className="gachaFocusSelect isDiscipleTarget"
+                          aria-label="เลือกศิษย์ที่ต้องการเปลี่ยนสาย"
+                          value={assignRow?.vsIdx ?? ''}
+                          onChange={(e) => setCodexAssignVsIdx(Number(e.target.value))}
+                        >
+                          {lv5Rows.map((r) => {
+                            const curLnName = r.d.ln >= 0 ? LN[r.d.ln].n.replace('สาย', '') : 'ใหม่';
+                            return (
+                              <option key={r.vsIdx} value={r.vsIdx}>
+                                ศิษย์: {r.d.name || `#${r.id}`} (Lv.{r.d.lv} · {curLnName})
+                              </option>
+                            );
+                          })}
+                        </select>
+                      ) : (
+                        <span className="codexStripHint">
+                          ฝึกศิษย์ถึง Lv.5 เพื่อเปลี่ยนสายอาชีพได้ทันที
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {codexView === 'overview' ? (
+                    <div className="gachaBannerGrid">
+                      {/* Left Focal Anchor: Live 3D Celestial Astrolabe Showcase */}
+                      <div
+                        className="gachaStagePane"
+                        style={
+                          {
+                            '--gacha-ln-col': lnHex,
+                            '--gacha-rc': lnHex,
+                            '--omen-col': lnHex,
+                          } as CSSProperties
+                        }
+                      >
+                        <GachaAstrolabeBackdropSvg accentColor={lnHex} />
+
+                        <div className="gachaHeroStageWrap">
+                          <HeroPreviewCenter
+                            dragProps={bindDiscipleDrag}
+                            title="ลากซ้าย-ขวาเพื่อหมุนดูชุดประจำอาชีพ 360°"
+                            gender={codexGender}
+                            onToggleGender={() => setCodexGender((g) => (g === 0 ? 1 : 0))}
+                            onRotate={() => rotateDiscipleYaw(90)}
+                          >
+                            <SkinArtwork
+                              kind="char"
+                              skinId={activeCharSkinId}
+                              ln={safeLn}
+                              partnerSkinId={activeWpnSkinId}
+                              gender={codexGender}
+                              fullBody
+                              yawDeg={discipleYaw}
+                              className="gachaHero3dImg"
+                            />
+                          </HeroPreviewCenter>
+                        </div>
+
+                        <div className="gachaStageScrim">
+                          <div className="gachaStageKicker">
+                            <span>{lnDef.i} {lnDef.role}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{scaling.badge}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              {allowedCats.map((c) => WEAPON_CATEGORY_META[c].icon).join(' ')}{' '}
+                              {allowedCats.map((c) => WEAPON_CATEGORY_META[c].shortLabel).join('/')}
+                            </span>
+                          </div>
+
+                          <div className="gachaStageTitleRow">
+                            <h3 style={{ color: lnHex }}>
+                              {lnDef.i} {lnDef.n}
+                            </h3>
+                            <button
+                              type="button"
+                              className="gachaInspectLink"
+                              onClick={() => {
+                                setSkinFocusLn(safeLn);
+                                setTab('skins');
+                              }}
+                            >
+                              🎨 ดูสกิน ↗
+                            </button>
+                          </div>
+
+                          <div className="gachaStageStats" title={LND[safeLn]}>
+                            {LND[safeLn]}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Right Control Rail: 12-Class Pick Grid + Growth Strip + Formula */}
+                      <div className="gachaControlPane">
+                        <div className="gachaPickSection isFlexScroll">
+                          <div className="gachaSectionHead">
+                            <span>เลือกดู 12 สายอาชีพ</span>
+                            <small>แตะเพื่อพรีวิว 3D</small>
+                          </div>
+
+                          <div className="gachaPickGrid isScrollable isClassPickGrid">
+                            {LN.map((item, idx) => {
+                              const itemHex = `#${(item.c ?? 0xffd26a).toString(16).padStart(6, '0')}`;
+                              const countInSect = countByLn[idx] ?? 0;
+                              const isActive = idx === safeLn;
+                              const wpnIcons = getAllowedWeaponCategories(idx)
+                                .map((c) => WEAPON_CATEGORY_META[c].icon)
+                                .join('');
+                              return (
+                                <button
+                                  key={item.n}
+                                  type="button"
+                                  className={`gachaPickBtn isClassBtn${isActive ? ' isActive' : ''}`}
+                                  style={{ '--rc': itemHex } as CSSProperties}
+                                  onClick={() => setCodexLn(idx)}
+                                >
+                                  <span className="codexPickEmblem" aria-hidden="true">
+                                    {item.i}
+                                  </span>
+                                  <div className="gachaPickMeta">
+                                    <div className="gachaPickName" style={{ color: itemHex }}>
+                                      {item.n.replace('สาย', '')}
+                                    </div>
+                                    <div className="gachaPickSub">
+                                      <span>{wpnIcons}</span>
+                                      <span aria-hidden="true">·</span>
+                                      <span className={countInSect > 0 ? 'isOwnedTxt' : ''}>
+                                        {countInSect > 0 ? `×${countInSect}` : item.role}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* 5-Stat Growth Strip matching Gacha Pity Section */}
+                        <div className="gachaPitySection">
+                          <div className="gachaSectionHead">
+                            <span>อัตราเติบโตต่อเลเวล</span>
+                            <small>จุดเด่นเน้นสีสาย</small>
+                          </div>
+                          <div className="sanctuaryStatStrip">
+                            {growthLabels.map((g) => (
+                              <div
+                                key={g.lbl}
+                                className={`sanctuaryStatCell${g.isTop ? ' isHi' : ''}`}
+                              >
+                                <span>{g.icon} {g.lbl}</span>
+                                <b style={g.isTop ? { color: lnHex } : undefined}>
+                                  +{g.val}
+                                </b>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Unboxed Skill Formula & Weapons Summary */}
+                        <div className="gachaRateSummary">
+                          <div className="gachaRateLegend">
+                            <span>
+                              📈 <b>{scaling.formulaText}</b>
+                            </span>
+                            <span className="gachaSep" aria-hidden="true">·</span>
+                            <span>
+                              อาวุธ:{' '}
+                              {allowedCats
+                                .map((c) => `${WEAPON_CATEGORY_META[c].icon} ${WEAPON_CATEGORY_META[c].label}`)
+                                .join(' / ')}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    /* Secondary View: Skills & Weapons Layout matching Gacha Rates View */
+                    <div className="gachaRatesLayout isScrollableView">
+                      <div className="gachaRateSection">
+                        <div className="gachaSectionHead">
+                          <span style={{ color: lnHex }}>
+                            {lnDef.i} {lnDef.n} · {lnDef.role}
+                          </span>
+                          <b className="gachaPityCounter">{scaling.formulaText}</b>
+                        </div>
+                        <div className="codexRatesDesc">{LND[safeLn]}</div>
+                        <div className="codexWeaponInlineList">
+                          {allowedCats.map((cat) => {
+                            const meta = WEAPON_CATEGORY_META[cat];
+                            return (
+                              <div
+                                key={cat}
+                                className="codexWeaponPerkItem isAllowed"
+                                style={{ '--cat-col': meta.color } as CSSProperties}
+                              >
+                                <div className="codexWeaponPerkHead">
+                                  <b>
+                                    {meta.icon} {meta.label}
+                                  </b>
+                                  <span>{meta.perkBadge}</span>
+                                </div>
+                                <small>{meta.perkSummary}</small>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="gachaRateSection">
+                        <div className="gachaSectionHead">
+                          <span>ทักษะประจำสาย ({skills.length})</span>
+                          <small>
+                            {assignRow
+                              ? `คำนวณจาก ${assignDisplayName}`
+                              : 'ปลดล็อคตามเลเวลศิษย์'}
+                          </small>
+                        </div>
+                        <div className="codexSkillsList">
+                          {skills.map((sk) => {
+                            const slotMeta =
+                              sk.slot === 'passive'
+                                ? 'ติดตัว · Lv.5'
+                                : `${sk.slot === 'ult' ? 'อันติ' : `สกิล ${sk.badge}`} · Lv.${sk.unlockLv} · ${Math.round(sk.mul * 100)}% · ${sk.cd}วิ`;
+                            const estDmg =
+                              sk.slot !== 'passive' && assignPreview
+                                ? Math.round(assignPreview.skillPower * sk.mul)
+                                : sk.slot !== 'passive' && assignRow && isSameAsCurrent
+                                ? Math.round(
+                                    engine.sect.getSkillPowerStat(assignRow.d, assignRow.stats) *
+                                      sk.mul
+                                  )
+                                : null;
+                            return (
+                              <div
+                                key={sk.slot}
+                                className={`codexSkillRow${sk.slot === 'ult' ? ' isUlt' : ''}${
+                                  sk.slot === 'passive' ? ' isPassive' : ''
+                                }`}
+                              >
+                                <div className="codexSkillRowTop">
+                                  <span className="codexSkillName">
+                                    {sk.icon} {sk.name}
+                                  </span>
+                                  <span className={`codexSkillMeta${sk.slot === 'ult' ? ' isUlt' : ''}`}>
+                                    {slotMeta}
+                                  </span>
+                                </div>
+                                <p className="codexSkillDesc">
+                                  {sk.desc}
+                                  {estDmg != null ? (
+                                    <span className="skillEstDmgTag">
+                                      {' '}· ~{estDmg.toLocaleString('en')}
+                                    </span>
+                                  ) : null}
+                                </p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {otherWeaponCats.length > 0 && (
+                        <details className="codexWeaponGuideDetails">
+                          <summary className="codexWeaponGuideSummary">
+                            <span>⚔️ ดูเปรียบเทียบอาวุธประเภทอื่น ({otherWeaponCats.length})</span>
+                            <small>แตะเพื่อเปิด/ปิด</small>
+                          </summary>
+                          <div className="codexWeaponGuideGrid">
+                            {otherWeaponCats.map((cat) => {
+                              const meta = WEAPON_CATEGORY_META[cat];
+                              return (
+                                <div
+                                  key={cat}
+                                  className="codexWeaponGuideTile"
+                                  style={{ '--cat-col': meta.color } as CSSProperties}
+                                >
+                                  <div className="codexWeaponGuideTop">
+                                    <b>
+                                      {meta.icon} {meta.label}
+                                    </b>
+                                    <span>{meta.perkBadge}</span>
+                                  </div>
+                                  <p>{meta.perkSummary}</p>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </details>
+                      )}
+                    </div>
+                  )}
                 </div>
 
-                {otherWeaponCats.length > 0 && (
-                  <details className="codexWeaponGuideDetails">
-                    <summary className="codexWeaponGuideSummary">
-                      <span>⚔️ ดูเปรียบเทียบอาวุธประเภทอื่น ({otherWeaponCats.length})</span>
-                      <small>แตะเพื่อเปิด/ปิด</small>
-                    </summary>
-                    <div className="codexWeaponGuideGrid">
-                      {otherWeaponCats.map((cat) => {
-                        const meta = WEAPON_CATEGORY_META[cat];
-                        return (
-                          <div
-                            key={cat}
-                            className="codexWeaponGuideTile"
-                            style={{ '--cat-col': meta.color } as CSSProperties}
-                          >
-                            <div className="codexWeaponGuideTop">
-                              <b>
-                                {meta.icon} {meta.label}
-                              </b>
-                              <span>{meta.perkBadge}</span>
-                            </div>
-                            <p>{meta.perkSummary}</p>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </details>
-                )}
-              </div>
+                {/* Permanently Pinned Action Dock (Exact Gacha Footer Pattern) */}
+                <div className="cardFoot gachaPinnedFoot">
+                  <button
+                    type="button"
+                    className="gachaPullBtn isSingle"
+                    onClick={() => setCodexView((v) => (v === 'overview' ? 'skills' : 'overview'))}
+                  >
+                    <span className="gachaPullTitle">
+                      {codexView === 'overview' ? '⚔️ ดูทักษะ & อาวุธ' : '← กลับภาพรวม 3D'}
+                    </span>
+                    <span className="gachaPullCost">
+                      {codexView === 'overview' ? '5 ทักษะ · สูตรพลังสกิล' : 'พรีวิวตัวละคร & 12 สาย'}
+                    </span>
+                  </button>
+
+                  {lv5Rows.length === 0 ? (
+                    <button type="button" className="gachaPullBtn isMulti" disabled>
+                      <span className="gachaPullTitle">ฝึกศิษย์ถึง Lv.5 ก่อน</span>
+                      <span className="gachaPullCost">เพื่อเลือกใช้ {lnDef.n}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className={`gachaPullBtn isMulti${
+                        !assignRow || isSameAsCurrent || !assignCheck.ok || !canAffordAssign
+                          ? ' isLow'
+                          : ''
+                      }`}
+                      disabled={
+                        !assignRow ||
+                        isSameAsCurrent ||
+                        !assignCheck.ok ||
+                        !canAffordAssign
+                      }
+                      onClick={() => {
+                        if (!assignRow) return;
+                        if (engine.changeDiscipleLineage(assignRow.vsIdx, safeLn)) {
+                          setSelectedVsIdx(assignRow.vsIdx);
+                          setTick((t) => t + 1);
+                          onRefresh?.();
+                        }
+                      }}
+                    >
+                      <span className="gachaPullTitle">
+                        {isSameAsCurrent
+                          ? `✓ ใช้${lnDef.n}อยู่แล้ว`
+                          : assignRow && assignRow.d.ln < 0
+                          ? `⚡ ใช้ ${lnDef.n} ทันที`
+                          : `⚡ เปลี่ยนเป็น ${lnDef.n}`}
+                      </span>
+                      <span className="gachaPullCost">
+                        {isSameAsCurrent
+                          ? assignDisplayName
+                          : assignRow && assignRow.d.ln < 0
+                          ? `ฟรี · ${assignDisplayName}`
+                          : `${assignCost.gems}🪙 ${assignCost.es}🔮 · ${assignDisplayName}`}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </>
             );
           })()
         ) : tab === 'enhance' ? (
