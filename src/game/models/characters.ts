@@ -17,6 +17,15 @@ import {
   mkMesh,
 } from '../materials';
 import { getCharSkinDef } from '../skins';
+import {
+  EYE_COLOR_GLOW,
+  EYE_COLOR_PALETTE,
+  HAIR_COLOR_PALETTE,
+  SKIN_BLUSH_PALETTE,
+  SKIN_NOSE_PALETTE,
+  SKIN_TONE_PALETTE,
+  resolveVillagerBodyMetrics,
+} from '../appearance';
 import type { MonsterGroupId } from '../tower';
 import type {
   AvatarRig,
@@ -1850,8 +1859,12 @@ function dressElderMaster(h: AvatarRig): void {
   const pal = palettes[(rng() * palettes.length) | 0];
   const hairCols = [0xf2efe8, 0xe2ded6, 0xcfcfc8];
   const hairCol = hairCols[(rng() * hairCols.length) | 0];
-  const skinCols = [0xf0c9a4, 0xe8bc92, 0xdfb084];
-  const skn = skinCols[(rng() * skinCols.length) | 0];
+  const eSkinIdx = (rng() * SKIN_TONE_PALETTE.length) | 0;
+  const skn = SKIN_TONE_PALETTE[eSkinIdx];
+  const eNoseCol = SKIN_NOSE_PALETTE[eSkinIdx];
+  const eBlushCol = SKIN_BLUSH_PALETTE[eSkinIdx];
+  const eHeight = 0.91 + rng() * 0.16;
+  const eBuild = 0.92 + rng() * 0.18;
   const headStyle = (rng() * 4) | 0; // 0: Daoist bun, 1: bamboo sage hat, 2: elder cloth cap, 3: twin/low bun
   const beardStyle = (rng() * 3) | 0; // 0: long flowing sage beard, 1: goatee + mustache, 2: full beard
   const staffStyle = (rng() * 3) | 0;
@@ -1861,6 +1874,7 @@ function dressElderMaster(h: AvatarRig): void {
   const staffAccent = staffAccents[(rng() * staffAccents.length) | 0];
 
   const bd = grp(g);
+  bd.scale.set(eBuild, eHeight, eBuild);
   // Cozy hunched elder upper torso group (slight elderly stoop without breaking hip leg pivots)
   const hunch = grp(bd, 0, 0.44, 0);
   hunch.rotation.x = 0.14;
@@ -1936,10 +1950,10 @@ function dressElderMaster(h: AvatarRig): void {
     const eye = mkMesh(gTaperedBox(0.064, 0.012, 0.048, 0.012, 0.022), 0x2b1d12, s * 0.068, headY + 0.012, zEye + 0.002, hunch, 0, HAIR_OPTS);
     eye.rotation.z = s * 0.08;
 
-    const blush = mkMesh(gTaperedBox(0.052, 0.008, 0.04, 0.008, 0.028), 0xf09d88, s * 0.092, headY - 0.038, zEye - 0.008, hunch, 0, SKIN_OPTS);
+    const blush = mkMesh(gTaperedBox(0.052, 0.008, 0.04, 0.008, 0.028), eBlushCol, s * 0.092, headY - 0.038, zEye - 0.008, hunch, 0, SKIN_OPTS);
     blush.rotation.x = -0.04;
   }
-  const nose = mkMesh(gCone(0.024, 0.044, 3), 0xdeb084, 0, headY - 0.016, zEye + 0.008, hunch, 0, SKIN_OPTS);
+  const nose = mkMesh(gCone(0.024, 0.044, 3), eNoseCol, 0, headY - 0.016, zEye + 0.008, hunch, 0, SKIN_OPTS);
   nose.rotation.x = Math.PI * 0.35;
   mkMesh(gTaperedBox(0.048, 0.012, 0.036, 0.012, 0.012), 0x9c5242, 0, headY - 0.072, zEye - 0.005, hunch, 0, SKIN_OPTS);
 
@@ -2033,7 +2047,20 @@ export function dressAvatar(h: AvatarRig): void {
   const bd = grp(g);
   const f = h.g;
   const ln = h.ln ?? -1;
-  const SKN = f ? 0xffdfc0 : 0xebb98e;
+  const look = h.look;
+  const skinIdx = look ? Math.abs(look.skinIdx | 0) % SKIN_TONE_PALETTE.length : f ? 0 : 1;
+  const SKN = SKIN_TONE_PALETTE[skinIdx];
+  const noseCol = SKIN_NOSE_PALETTE[skinIdx];
+  const blushCol = SKIN_BLUSH_PALETTE[skinIdx];
+  const hairColorIdx = look ? Math.abs(look.hairColorIdx | 0) % HAIR_COLOR_PALETTE.length : f ? 2 : 0;
+  const hairStyleIdx = look ? Math.abs(look.hairStyle | 0) % 8 : f ? (ln === 3 ? 1 : 0) : ln === 0 ? 1 : 0;
+  const eyeColorIdx = look ? Math.abs(look.eyeColorIdx | 0) % EYE_COLOR_PALETTE.length : f ? 2 : 1;
+  const browStyle = look ? Math.abs(look.browStyle | 0) % 4 : 0;
+  const faceStyle = look ? Math.abs(look.faceStyle | 0) % 3 : 0;
+  const faceMark = look ? Math.abs(look.faceMark | 0) % 3 : 0;
+  const heightScale = look && Number.isFinite(look.heightScale) ? look.heightScale : 1;
+  const buildScale = look && Number.isFinite(look.buildScale) ? look.buildScale : 1;
+  bd.scale.set(buildScale, heightScale, buildScale);
   const t = tierOf(h);
   const activeCharSkin = ln >= 0 && h.charSkinId ? getCharSkinDef(h.charSkinId) : undefined;
   const theme = getLineageOutfitTheme(ln, h.charSkinId);
@@ -2572,45 +2599,88 @@ export function dressAvatar(h: AvatarRig): void {
   }
 
   // Sculpted 6-sided chiseled low-poly head with adorable chubby plump cheeks
+  const hairCol = h.master
+    ? f
+      ? 0x221814
+      : 0xe4e0d8
+    : activeCharSkin?.hairCol != null
+    ? activeCharSkin.hairCol
+    : HAIR_COLOR_PALETTE[hairColorIdx];
+  const browCol = hairColorIdx === 5 ? 0x9e9a92 : hairCol;
+  const irisCol = EYE_COLOR_PALETTE[eyeColorIdx];
+  const irisGlow = t >= 3 ? EYE_COLOR_GLOW[eyeColorIdx] : 0;
+
   mkMesh(gLowPolyHead(f ? 0.425 : 0.442, f ? 0.372 : 0.386, f ? 0.398 : 0.415, f ? 0.68 : 0.7), SKN, 0, 1.19, 0, bd, 0, SKIN_OPTS);
   const zEye = f ? 0.168 : 0.175;
   const zBrow = f ? 0.172 : 0.179;
+  const eyeScaleY = browStyle === 1 ? 0.88 : browStyle === 2 ? 1.06 : 1;
+  const browY = browStyle === 2 ? 1.26 : browStyle === 1 ? 1.248 : 1.254;
+  const browTilt =
+    browStyle === 0
+      ? f ? 0.12 : -0.1
+      : browStyle === 1
+      ? -0.22
+      : browStyle === 2
+      ? 0.16
+      : 0.04;
+  const browThick = browStyle === 3 ? 0.015 : browStyle === 1 ? 0.012 : 0.01;
+  const blushW = faceStyle === 1 ? 0.062 : 0.05;
+  const mouthW = faceStyle === 1 ? 0.058 : faceStyle === 2 ? 0.036 : 0.046;
+  const mouthCol = faceStyle === 1 ? 0xb85242 : faceStyle === 2 ? 0x8f4338 : 0xa44b3c;
+
   for (const s of [-1, 1]) {
     const ear = mkMesh(gOcta(0.046, 0), SKN, s * (f ? 0.21 : 0.218), 1.186, -0.01, bd, 0, SKIN_OPTS);
     ear.scale.set(0.5, 1.04, 0.54);
 
-    const lash = mkMesh(gTaperedBox(0.072, 0.01, 0.058, 0.01, 0.012), 0x1a120c, s * 0.068, 1.226, zEye + 0.003, bd, 0, HAIR_OPTS);
-    lash.rotation.z = f ? s * 0.09 : -s * 0.05;
+    const lash = mkMesh(gTaperedBox(0.072, 0.01, 0.058, 0.01, 0.012), 0x1a120c, s * 0.068, 1.224, zEye + 0.003, bd, 0, HAIR_OPTS);
+    lash.rotation.z = browStyle === 1 ? -s * 0.12 : f ? s * 0.09 : -s * 0.05;
     lash.rotation.x = -0.05;
 
-    const sclera = mkMesh(gTaperedBox(0.062, 0.009, 0.052, 0.009, 0.05), 0xffffff, s * 0.068, 1.196, zEye, bd, 0, { tex: 'none' });
+    const sclera = mkMesh(gTaperedBox(0.062, 0.009, 0.052, 0.009, 0.05 * eyeScaleY), 0xffffff, s * 0.068, 1.196, zEye, bd, 0, { tex: 'none' });
     sclera.rotation.x = -0.05;
 
     const iris = mkMesh(
-      gTaperedBox(0.044, 0.01, 0.036, 0.01, 0.046),
-      t >= 3 ? 0x1e6098 : f ? 0x26486e : 0x321d0e,
+      gTaperedBox(0.044, 0.01, 0.036, 0.01, 0.046 * eyeScaleY),
+      irisCol,
       s * 0.068,
       1.194,
       zEye + 0.003,
       bd,
-      t >= 3 ? 0x103050 : 0,
+      irisGlow,
       { tex: 'none', roughness: 0.2 }
     );
     iris.rotation.x = -0.05;
 
     mkMesh(gOcta(0.009, 0), 0xffffff, s * 0.076, 1.206, zEye + 0.009, bd, 0xffffff, { tex: 'none' });
 
-    const br = mkMesh(gTaperedBox(0.072, 0.01, 0.054, 0.01, 0.012), f ? 0x5c2b14 : 0x201308, s * 0.07, 1.254, zBrow, bd, 0, HAIR_OPTS);
-    br.rotation.z = f ? s * 0.12 : -s * 0.14;
+    const br = mkMesh(gTaperedBox(0.072, browThick, 0.054, browThick, 0.012), browCol, s * 0.07, browY, zBrow, bd, 0, HAIR_OPTS);
+    br.rotation.z = s * browTilt;
     br.rotation.x = -0.05;
 
-    const blush = mkMesh(gTaperedBox(0.052, 0.006, 0.04, 0.006, 0.028), 0xf69a88, s * 0.092, 1.148, zEye - 0.006, bd, 0, SKIN_OPTS);
+    const blush = mkMesh(gTaperedBox(blushW, 0.006, blushW * 0.78, 0.006, 0.028), blushCol, s * 0.092, 1.148, zEye - 0.006, bd, 0, SKIN_OPTS);
     blush.rotation.x = -0.04;
   }
-  const nose = mkMesh(gCone(0.016, 0.032, 3), f ? 0xf2c8a8 : 0xd8a070, 0, 1.166, zEye + 0.006, bd, 0, SKIN_OPTS);
+  const nose = mkMesh(gCone(0.016, 0.032, 3), noseCol, 0, 1.166, zEye + 0.006, bd, 0, SKIN_OPTS);
   nose.rotation.x = Math.PI * 0.36;
-  const mouth = mkMesh(gTaperedBox(0.046, 0.01, 0.032, 0.01, 0.011), 0xa44b3c, 0, 1.112, zEye - 0.005, bd, 0, SKIN_OPTS);
+  const mouth = mkMesh(gTaperedBox(mouthW, 0.01, mouthW * 0.7, 0.01, 0.011), mouthCol, 0, 1.112, zEye - 0.005, bd, 0, SKIN_OPTS);
   mouth.rotation.x = -0.04;
+
+  // Optional individualized face accents (visible when not covered by shadow ninja mask)
+  if (ln !== 11 && !h.master) {
+    if (faceMark === 1) {
+      // Cute beauty mark beneath left eye
+      mkMesh(gOcta(0.007, 0), 0x2c1b14, 0.088, 1.162, zEye + 0.001, bd, 0, HAIR_OPTS);
+    } else if (faceMark === 2) {
+      if (f) {
+        // Delicate Xianxia forehead cinnabar / spirit petal mark
+        mkMesh(gOcta(0.012, 0), theme.gem, 0, 1.268, zBrow + 0.006, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.24 });
+      } else {
+        // Small diagonal cheek scar
+        const scar = mkMesh(gTaperedBox(0.009, 0.008, 0.007, 0.006, 0.042), noseCol, -0.094, 1.158, zEye - 0.002, bd, 0, SKIN_OPTS);
+        scar.rotation.z = 0.58;
+      }
+    }
+  }
 
   // Signature profession face/head accents (visible cleanly with or without helm!)
   if (ln === 11 && !h.master) {
@@ -2630,15 +2700,6 @@ export function dressAvatar(h: AvatarRig): void {
     }
   }
 
-  const hairCol = h.master
-    ? f
-      ? 0x221814
-      : 0xe4e0d8
-    : activeCharSkin?.hairCol != null
-    ? activeCharSkin.hairCol
-    : f
-    ? 0x4b2110
-    : 0x1e140c;
   if (h.master && !f) {
     const beard = mkMesh(gCone(0.046, 0.16, 4), hairCol, 0, 1.03, zEye - 0.008, bd, 0, HAIR_OPTS);
     beard.rotation.x = Math.PI - 0.14;
@@ -2651,7 +2712,7 @@ export function dressAvatar(h: AvatarRig): void {
 
   h.cp = buildLineageBackMount(bd, !!h.master, f, t, ln, theme, trimCol, trimEm, trimOpts);
 
-  // Crisp sculpted 6-sided faceted hair crown, hexagonal back volume, angled bangs & cheek locks
+  // Crisp sculpted 6-sided faceted hair crown, hexagonal back volume & varied bangs/cheek locks
   mkMesh(gLowPolyHead(f ? 0.45 : 0.466, 0.245, f ? 0.432 : 0.448, 0.94), hairCol, 0, 1.298, -0.016, bd, 0, HAIR_OPTS);
   const backShell = mkMesh(
     gCyl(f ? 0.205 : 0.214, f ? 0.184 : 0.194, 0.215, 6),
@@ -2667,18 +2728,41 @@ export function dressAvatar(h: AvatarRig): void {
   backShell.scale.z = 0.72;
   backShell.rotation.x = 0.08;
 
-  for (const s of [-1, 1]) {
-    // Faceted swept brow fringe fitted snugly against plump forehead
-    const bang = mkMesh(gTaperedBox(0.132, 0.042, 0.088, 0.032, 0.056), hairCol, s * 0.084, 1.326, 0.14, bd, 0, HAIR_OPTS);
-    bang.rotation.z = s * 0.24;
-    bang.rotation.y = -s * 0.16;
+  // Varied front bangs matching hairstyle silhouette
+  if (hairStyleIdx === 3 || hairStyleIdx === 7) {
+    // Side-parted / curtain bangs sweeping left & right cleanly
+    for (const s of [-1, 1]) {
+      const curtain = mkMesh(
+        gTaperedBox(0.142, 0.046, 0.076, 0.036, 0.092),
+        hairCol,
+        s * (hairStyleIdx === 3 ? (s > 0 ? 0.118 : 0.078) : 0.112),
+        1.304,
+        0.15,
+        bd,
+        0,
+        HAIR_OPTS
+      );
+      curtain.rotation.z = s * 0.34;
+      curtain.rotation.y = -s * 0.22;
+    }
+  } else {
+    for (const s of [-1, 1]) {
+      const bang = mkMesh(gTaperedBox(0.132, 0.042, 0.088, 0.032, 0.056), hairCol, s * 0.084, 1.326, 0.14, bd, 0, HAIR_OPTS);
+      bang.rotation.z = s * 0.24;
+      bang.rotation.y = -s * 0.16;
+    }
+    const centerBang = mkMesh(gCone(0.022, hairStyleIdx === 2 ? 0.048 : 0.07, 4), hairCol, hairStyleIdx === 5 ? 0.026 : 0, 1.314, 0.184, bd, 0, HAIR_OPTS);
+    centerBang.rotation.x = Math.PI - 0.22;
+    if (hairStyleIdx === 5) centerBang.rotation.z = -0.2;
+  }
 
-    // Slender faceted cheek-framing side locks
-    const lock = mkMesh(gTaperedBox(0.044, 0.054, 0.02, 0.026, 0.2), hairCol, s * (f ? 0.198 : 0.206), 1.152, 0.056, bd, 0, HAIR_OPTS);
+  for (const s of [-1, 1]) {
+    // Cheek-framing side locks (fuller on bobs/long hair, shorter on spiky short hair)
+    const lockLen = f ? (hairStyleIdx === 3 ? 0.23 : 0.21) : hairStyleIdx === 2 ? 0.11 : hairStyleIdx === 5 ? 0.2 : 0.17;
+    const lockW = f && hairStyleIdx === 3 ? 0.062 : 0.044;
+    const lock = mkMesh(gTaperedBox(lockW, 0.054, 0.024, 0.026, lockLen), hairCol, s * (f ? 0.198 : 0.206), 1.24 - lockLen * 0.45, 0.056, bd, 0, HAIR_OPTS);
     lock.rotation.z = s * 0.08;
   }
-  const centerBang = mkMesh(gCone(0.022, 0.07, 4), hairCol, 0, 1.314, 0.184, bd, 0, HAIR_OPTS);
-  centerBang.rotation.x = Math.PI - 0.22;
 
   const helmVis = h.eqHelm;
   const helmRar = helmVis ? Math.max(0, Math.min(3, helmVis.rarity)) : -1;
@@ -2687,26 +2771,77 @@ export function dressAvatar(h: AvatarRig): void {
   const helmOpts = helmRar >= 3 ? METAL_GOLD : helmRar >= 1 ? METAL_STEEL : CLOTH_OPTS;
 
   if (f) {
-    // Faceted long back hair panel + tapered point tips
-    const longHair = mkMesh(gTaperedBox(0.34, 0.092, 0.4, 0.072, 0.45), hairCol, 0, 0.985, -0.196, bd, 0, HAIR_OPTS);
-    longHair.rotation.x = 0.05;
-    for (const s of [-1, 1]) {
-      const tip = mkMesh(gCone(0.056, 0.12, 4), hairCol, s * 0.108, 0.728, -0.208, bd, 0, HAIR_OPTS);
-      tip.scale.z = 0.55;
-      tip.rotation.x = Math.PI;
-      tip.rotation.z = s * 0.08;
-    }
-    if (ln === 3) {
+    // 8 distinct sculpted female hairstyles
+    const hasLongBack = hairStyleIdx === 0 || hairStyleIdx === 1 || hairStyleIdx === 5 || hairStyleIdx === 6;
+    if (hasLongBack) {
+      const len = hairStyleIdx === 6 ? 0.5 : 0.45;
+      const wTop = hairStyleIdx === 6 ? 0.37 : 0.34;
+      const longHair = mkMesh(gTaperedBox(wTop, 0.092, wTop + 0.06, 0.072, len), hairCol, 0, 1.01 - (len - 0.45) * 0.4, -0.196, bd, 0, HAIR_OPTS);
+      longHair.rotation.x = 0.05;
       for (const s of [-1, 1]) {
-        mkMesh(gCyl(0.048, 0.066, 0.09, 6), hairCol, s * 0.164, 1.4, -0.045, bd, 0, HAIR_OPTS);
-        mkMesh(gOcta(0.026, 0), 0xff8ad4, s * 0.202, 1.408, -0.035, bd, 0xc03890, { tex: 'none' });
+        const tip = mkMesh(gCone(0.056, 0.12, 4), hairCol, s * (wTop * 0.32), 0.728 - (len - 0.45) * 0.7, -0.208, bd, 0, HAIR_OPTS);
+        tip.scale.z = 0.55;
+        tip.rotation.x = Math.PI;
+        tip.rotation.z = s * 0.08;
       }
-    } else {
-      mkMesh(gCyl(0.06, 0.084, 0.105, 6), hairCol, 0, 1.41, -0.08, bd, 0, HAIR_OPTS);
+    } else if (hairStyleIdx === 3) {
+      // Shoulder-length curved Xianxia bob
+      const bobBack = mkMesh(gTaperedBox(0.39, 0.11, 0.44, 0.095, 0.24), hairCol, 0, 1.09, -0.17, bd, 0, HAIR_OPTS);
+      bobBack.rotation.x = 0.04;
+      for (const s of [-1, 1]) {
+        mkMesh(gTaperedBox(0.078, 0.08, 0.095, 0.072, 0.19), hairCol, s * 0.186, 1.08, -0.02, bd, 0, HAIR_OPTS).rotation.z = s * 0.14;
+      }
+    } else if (hairStyleIdx === 4) {
+      // Mid nape panel + twin front braids resting over shoulders
+      mkMesh(gTaperedBox(0.32, 0.085, 0.34, 0.065, 0.22), hairCol, 0, 1.1, -0.18, bd, 0, HAIR_OPTS);
+      for (const s of [-1, 1]) {
+        const braid = mkMesh(gCyl(0.036, 0.024, 0.34, 6), hairCol, s * 0.19, 0.99, 0.1, bd, 0, HAIR_OPTS);
+        braid.rotation.z = s * 0.1;
+        braid.rotation.x = -0.12;
+        mkMesh(gOcta(0.022, 0), theme.gem, s * 0.205, 0.86, 0.122, bd, dimColor(theme.gem), { tex: 'none' });
+      }
     }
+
     const pinCol = helmPal ? (helmRar >= 3 ? 0xffd23a : helmPal.trim) : trimCol;
     const pinEm = helmPal ? helmPal.trimEm : trimEm;
-    mkMesh(gCyl(0.009, 0.009, 0.36, 4), pinCol, 0, 1.42, -0.08, bd, pinEm, METAL_GOLD).rotation.z = 1.25;
+
+    if (hairStyleIdx === 1) {
+      // Twin buns (Odango)
+      for (const s of [-1, 1]) {
+        mkMesh(gCyl(0.052, 0.068, 0.092, 6), hairCol, s * 0.168, 1.4, -0.045, bd, 0, HAIR_OPTS);
+        mkMesh(gOcta(0.026, 0), ln === 3 ? 0xff8ad4 : theme.gem, s * 0.204, 1.408, -0.035, bd, dimColor(ln === 3 ? 0xff8ad4 : theme.gem), { tex: 'none' });
+      }
+    } else if (hairStyleIdx === 2) {
+      // Sleek high swept ponytail
+      mkMesh(gCyl(0.05, 0.062, 0.072, 6), trimCol, 0, 1.38, -0.145, bd, trimEm, CLOTH_OPTS).rotation.x = 0.6;
+      const tail = mkMesh(gTaperedBox(0.118, 0.088, 0.064, 0.048, 0.44), hairCol, 0, 1.18, -0.28, bd, 0, HAIR_OPTS);
+      tail.rotation.x = 0.38;
+      mkMesh(gCone(0.044, 0.12, 4), hairCol, 0, 0.94, -0.365, bd, 0, HAIR_OPTS).rotation.x = Math.PI - 0.22;
+    } else if (hairStyleIdx === 5) {
+      // Asymmetric right side bun with silk ribbon
+      mkMesh(gCyl(0.058, 0.078, 0.098, 6), hairCol, 0.155, 1.34, -0.09, bd, 0, HAIR_OPTS).rotation.z = -0.5;
+      mkMesh(gTaperedBox(0.034, 0.012, 0.048, 0.012, 0.2), secCol, 0.19, 1.21, -0.11, bd, 0, CLOTH_OPTS).rotation.z = -0.18;
+      mkMesh(gCyl(0.009, 0.009, 0.24, 4), pinCol, 0.155, 1.35, -0.09, bd, pinEm, METAL_GOLD).rotation.z = 0.85;
+    } else if (hairStyleIdx === 6) {
+      // Half-up flowing loop + hairpin
+      mkMesh(gCyl(0.046, 0.062, 0.075, 6), hairCol, 0, 1.39, -0.12, bd, 0, HAIR_OPTS).rotation.x = 0.45;
+      mkMesh(gCyl(0.009, 0.009, 0.32, 4), pinCol, 0, 1.395, -0.12, bd, pinEm, METAL_GOLD).rotation.z = 1.48;
+    } else if (hairStyleIdx === 7) {
+      // Double-loop noble chignon
+      for (const s of [-1, 1]) {
+        const loop = mkMesh(gTorus(0.062, 0.026, 5, 8), hairCol, s * 0.088, 1.41, -0.095, bd, 0, HAIR_OPTS);
+        loop.rotation.y = s * 0.4;
+      }
+      mkMesh(gCyl(0.009, 0.009, 0.36, 4), pinCol, 0, 1.42, -0.095, bd, pinEm, METAL_GOLD).rotation.z = 1.32;
+    } else if (hairStyleIdx === 0) {
+      // Classic high bun + hairpin
+      mkMesh(gCyl(0.06, 0.084, 0.105, 6), hairCol, 0, 1.41, -0.08, bd, 0, HAIR_OPTS);
+      mkMesh(gCyl(0.009, 0.009, 0.36, 4), pinCol, 0, 1.42, -0.08, bd, pinEm, METAL_GOLD).rotation.z = 1.25;
+    } else if (hairStyleIdx === 3) {
+      // Cute side hairclip on bob
+      mkMesh(gOcta(0.026, 0), pinCol, -0.165, 1.335, 0.095, bd, pinEm, METAL_GOLD);
+    }
+
     if (!helmPal) {
       for (const s of [-1, 1]) {
         mkMesh(gOcta(0.024, 0), theme.gem, s * 0.172, 1.37, 0.032, bd, dimColor(theme.gem), { tex: 'none' });
@@ -2719,18 +2854,68 @@ export function dressAvatar(h: AvatarRig): void {
       }
     }
   } else {
-    if (ln === 0) {
-      const pony = mkMesh(gTaperedBox(0.096, 0.07, 0.046, 0.038, 0.32), hairCol, 0, 1.34, -0.234, bd, 0, HAIR_OPTS);
-      pony.rotation.x = 0.58;
+    // 8 distinct sculpted male hairstyles
+    if (hairStyleIdx === 0 || hairStyleIdx === 4) {
+      // Classic topknot (style 4 also adds long flowing back hair)
+      mkMesh(gCyl(0.052, 0.07, 0.086, 6), hairCol, 0, 1.43, -0.024, bd, 0, HAIR_OPTS);
+      if (hairStyleIdx === 4) {
+        mkMesh(gTaperedBox(0.32, 0.086, 0.36, 0.068, 0.42), hairCol, 0, 1.0, -0.194, bd, 0, HAIR_OPTS).rotation.x = 0.06;
+      }
+    } else if (hairStyleIdx === 1) {
+      // High warrior ponytail
+      mkMesh(gCyl(0.048, 0.062, 0.075, 6), hairCol, 0, 1.42, -0.085, bd, 0, HAIR_OPTS);
+      const pony = mkMesh(gTaperedBox(0.098, 0.072, 0.048, 0.038, 0.34), hairCol, 0, 1.32, -0.24, bd, 0, HAIR_OPTS);
+      pony.rotation.x = 0.56;
+    } else if (hairStyleIdx === 2) {
+      // Spiky dynamic short warrior hair
+      for (const [sx, sy, sz, rx, rz] of [
+        [0, 1.45, 0.04, 0.4, 0],
+        [-0.09, 1.42, 0.01, 0.25, 0.5],
+        [0.09, 1.42, 0.01, 0.25, -0.5],
+        [-0.06, 1.41, -0.11, -0.45, 0.32],
+        [0.06, 1.41, -0.11, -0.45, -0.32],
+      ]) {
+        const sp = mkMesh(gCone(0.056, 0.14, 4), hairCol, sx, sy, sz, bd, 0, HAIR_OPTS);
+        sp.rotation.set(rx, 0, rz);
+      }
+    } else if (hairStyleIdx === 3) {
+      // Side-parted swept hair with neat mid nape
+      mkMesh(gTaperedBox(0.28, 0.08, 0.32, 0.06, 0.19), hairCol, 0, 1.11, -0.18, bd, 0, HAIR_OPTS);
+      const sweep = mkMesh(gTaperedBox(0.18, 0.065, 0.12, 0.045, 0.11), hairCol, 0.06, 1.4, 0.07, bd, 0, HAIR_OPTS);
+      sweep.rotation.z = -0.34;
+    } else if (hairStyleIdx === 5) {
+      // Shaggy wolf-cut mid hair with flared nape tips
+      mkMesh(gTaperedBox(0.36, 0.095, 0.41, 0.08, 0.24), hairCol, 0, 1.07, -0.175, bd, 0, HAIR_OPTS);
+      for (const s of [-1, 1]) {
+        const flick = mkMesh(gCone(0.044, 0.12, 4), hairCol, s * 0.18, 1.02, -0.14, bd, 0, HAIR_OPTS);
+        flick.rotation.set(-0.3, 0, -s * 0.65);
+      }
+    } else if (hairStyleIdx === 6) {
+      // Low calm scholar nape bun
+      mkMesh(gCyl(0.054, 0.072, 0.095, 6), hairCol, 0, 1.18, -0.22, bd, 0, HAIR_OPTS).rotation.x = Math.PI / 2;
+    } else {
+      // Style 7: Wild voluminous swept-up mane
+      for (const [sx, sy, sz, rx, rz, rad, len] of [
+        [0, 1.45, -0.02, -0.35, 0, 0.085, 0.18],
+        [-0.12, 1.4, -0.05, -0.2, 0.62, 0.068, 0.15],
+        [0.12, 1.4, -0.05, -0.2, -0.62, 0.068, 0.15],
+        [0, 1.36, -0.19, -0.95, 0, 0.092, 0.21],
+      ]) {
+        const sp = mkMesh(gCone(rad, len, 4), hairCol, sx, sy, sz, bd, 0, HAIR_OPTS);
+        sp.rotation.set(rx, 0, rz);
+      }
     }
-    mkMesh(gCyl(0.052, 0.07, 0.086, 6), hairCol, 0, 1.43, -0.024, bd, 0, HAIR_OPTS);
+
     if (!helmPal) {
       const hb = mkMesh(gCyl(0.234, 0.24, 0.04, 6), ln === 0 ? ac : ln === 3 ? secCol : trimCol, 0, 1.27, -0.01, bd, trimEm, CLOTH_OPTS);
       hb.rotation.y = Math.PI / 6;
-      if (t >= 2 || h.master || ln === 2 || ln === 4 || skinRar >= 1) {
+      const hasTopknot = hairStyleIdx === 0 || hairStyleIdx === 4;
+      if (hasTopknot && (t >= 2 || h.master || ln === 2 || ln === 4 || skinRar >= 1)) {
         mkMesh(gCyl(0.072, 0.088, 0.09, 6), trimCol, 0, 1.43, -0.024, bd, trimEm, METAL_GOLD);
         mkMesh(gOcta(0.032, 0), theme.gem, 0, 1.27, 0.224, bd, dimColor(theme.gem), { tex: 'none' });
         mkMesh(gCyl(0.009, 0.009, 0.3, 4), trimCol, 0, 1.448, -0.024, bd, trimEm, METAL_GOLD).rotation.z = Math.PI / 2;
+      } else if (t >= 2 || h.master || ln === 2 || ln === 4 || skinRar >= 1) {
+        mkMesh(gOcta(0.032, 0), theme.gem, 0, 1.27, 0.224, bd, dimColor(theme.gem), { tex: 'none' });
       }
       if (ln === 2 && skinRar >= 1) {
         for (const s of [-1, 1]) {
@@ -2746,11 +2931,11 @@ export function dressAvatar(h: AvatarRig): void {
           horn.rotation.x = 0.2;
         }
       } else if (ln === 7) {
-        // Lancer: crisp sky-lancer plume crest on topknot
+        // Lancer: crisp sky-lancer plume crest on top
         const plume = mkMesh(gCone(0.046, 0.2, 4), theme.gem, 0, 1.54, -0.05, bd, dimColor(theme.gem), CLOTH_OPTS);
         plume.rotation.x = -0.35;
       } else if (ln === 9) {
-        // Daoist: tall sacred lotus crown on topknot
+        // Daoist: tall sacred lotus crown
         mkMesh(gCyl(0.082, 0.098, 0.14, 6), secCol, 0, 1.465, -0.024, bd, 0, CLOTH_OPTS);
         mkMesh(gTorus(0.092, 0.014, 4, 6), trimCol, 0, 1.44, -0.024, bd, trimEm, METAL_GOLD).rotation.x = Math.PI / 2;
       } else if (ln === 10) {
@@ -2917,6 +3102,7 @@ export function dressAvatar(h: AvatarRig): void {
     }
   });
   h.blob = createBlobShadow(1.0);
+  h.blob.scale.set(buildScale, 1, buildScale);
   h.grp.add(h.blob);
 }
 
@@ -2936,7 +3122,7 @@ export function buildVillagerMesh(
   profile?: VillagerProfile
 ) {
   const g = new THREE.Group();
-  const skinPalette = [0xffd8b5, 0xf1c08e, 0xe0a878, 0xc68e5e, 0x9a6440];
+  const skinPalette = SKIN_TONE_PALETTE;
   const wkMalePalette = [0x4c8a48, 0x3a648a, 0xb5651d, 0x6a5482, 0x8a5236, 0x3c7a6e];
   const wkFemalePalette = [0x9e4b45, 0x4b7a78, 0xc47e3c, 0x76588c, 0x5c8552, 0xb25874];
   const nonWkPalette = [0x8a3a2a, 0x5a7a4a, 0x3a5a7a, 0xb07a3a, 0x7a5a8a, 0xa8823f];
@@ -2950,7 +3136,12 @@ export function buildVillagerMesh(
   const kid = profile ? profile.age === 'youth' : !old && Math.random() < 0.16;
   const skirt = profile ? profile.hasSkirt : female;
 
-  const sk = profile ? skinPalette[profile.skinIdx % skinPalette.length] : pick(skinPalette);
+  const vSkinIdx = profile ? Math.abs(profile.skinIdx | 0) % skinPalette.length : (Math.random() * skinPalette.length) | 0;
+  const sk = skinPalette[vSkinIdx];
+  const vNoseCol = SKIN_NOSE_PALETTE[vSkinIdx];
+  const vBlushCol = SKIN_BLUSH_PALETTE[vSkinIdx];
+  const vBody = resolveVillagerBodyMetrics(profile, existingCount);
+  const vIrisCol = EYE_COLOR_PALETTE[Math.abs(vBody.eyeColorIdx | 0) % EYE_COLOR_PALETTE.length];
   const wkPalette = female ? wkFemalePalette : wkMalePalette;
   const c = wk
     ? wkPalette[(profile ? profile.clothIdx : existingCount) % wkPalette.length]
@@ -2979,6 +3170,7 @@ export function buildVillagerMesh(
     backTools?: Record<string, THREE.Group>;
   } = { leg: [], arm: [], cl: c, b: new THREE.Group(), hm: new THREE.Group() };
   u.b = grp(g);
+  u.b.scale.set(vBody.buildScale, vBody.heightScale, vBody.buildScale);
 
   for (const k of [-1, 1]) {
     const l = grp(u.b, k * 0.078, 0.229, 0);
@@ -3071,14 +3263,14 @@ export function buildVillagerMesh(
     const sclera = mkMesh(gTaperedBox(0.034, 0.008, 0.028, 0.008, 0.03), 0xffffff, s * 0.042, 0.648, vZEye, u.b, 0, { tex: 'none' });
     sclera.rotation.x = -0.04;
 
-    const iris = mkMesh(gTaperedBox(0.024, 0.009, 0.02, 0.009, 0.024), 0x221810, s * 0.042, 0.646, vZEye + 0.002, u.b, 0, { tex: 'none' });
+    const iris = mkMesh(gTaperedBox(0.024, 0.009, 0.02, 0.009, 0.024), vIrisCol, s * 0.042, 0.646, vZEye + 0.002, u.b, 0, { tex: 'none' });
     iris.rotation.x = -0.04;
 
     mkMesh(gOcta(0.006, 0), 0xffffff, s * 0.046, 0.653, vZEye + 0.007, u.b, 0xffffff, { tex: 'none' });
 
     const blush = mkMesh(
       gTaperedBox(kid || female ? 0.034 : 0.026, 0.006, 0.026, 0.006, 0.016),
-      female || kid ? 0xf28f7e : 0xeb9e84,
+      vBlushCol,
       s * 0.058,
       0.612,
       vZEye - 0.004,
@@ -3088,7 +3280,7 @@ export function buildVillagerMesh(
     );
     blush.rotation.x = -0.04;
   }
-  const vNose = mkMesh(gCone(0.013, 0.026, 3), sk, 0, 0.625, vZEye + 0.006, u.b, 0, SKIN_OPTS);
+  const vNose = mkMesh(gCone(0.013, 0.026, 3), vNoseCol, 0, 0.625, vZEye + 0.006, u.b, 0, SKIN_OPTS);
   vNose.rotation.x = Math.PI * 0.35;
   mkMesh(
     gTaperedBox(0.034, 0.009, 0.024, 0.009, 0.01),
@@ -3429,6 +3621,7 @@ export function buildVillagerMesh(
     }
   });
   const blob = createBlobShadow(0.52);
+  blob.scale.set(vBody.buildScale, 1, vBody.buildScale);
   g.add(blob);
   const baseScale = kid ? 0.55 : old ? 0.665 : 0.69;
   u.blob = blob;

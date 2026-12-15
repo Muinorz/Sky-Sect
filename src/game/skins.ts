@@ -69,7 +69,6 @@ export const SKIN_GACHA_COSTS = {
 } as const;
 
 export const SKIN_PITY_MAX = 20;
-export const SKIN_MAX_STARS = 5;
 
 export const SKIN_RARITY_RATES = [0, 0.5, 0.36, 0.14] as const;
 
@@ -86,12 +85,6 @@ export const SKIN_SHARD_UNLOCK_COST: Record<1 | 2 | 3, number> = {
   1: 12,
   2: 28,
   3: 60,
-};
-
-export const SKIN_SHARD_STAR_COST: Record<1 | 2 | 3, number> = {
-  1: 6,
-  2: 12,
-  3: 24,
 };
 
 export const SKIN_STAT_ROLE_META: Record<
@@ -298,20 +291,6 @@ export function getActiveSectSkins(): SectSkinState | null {
   return activeSectSkinsRef;
 }
 
-export function getSkinStar(
-  skins: SectSkinState | null | undefined,
-  skinId?: string | null
-): number {
-  if (!skins || !skinId) return 0;
-  const raw = skins.skinStars?.[skinId] ?? 0;
-  return Math.max(0, Math.min(SKIN_MAX_STARS, Math.floor(raw)));
-}
-
-export function getSkinStarMultiplier(star = 0): number {
-  const s = Math.max(0, Math.min(SKIN_MAX_STARS, Math.floor(star || 0)));
-  return 1 + s * 0.2;
-}
-
 export function getSkinStatRole(
   kind: SkinKind,
   skinOrId?: string | CharSkinDef | WeaponSkinDef | SkinStatRole | null
@@ -328,21 +307,19 @@ export function getSkinStatRole(
 export function getSkinBonusForItem(
   kind: SkinKind,
   rarity: 0 | 1 | 2 | 3,
-  skinOrId?: string | CharSkinDef | WeaponSkinDef | SkinStatRole | null,
-  star = 0
+  skinOrId?: string | CharSkinDef | WeaponSkinDef | SkinStatRole | null
 ): SkinBonusRates {
   if (rarity === 0) return ZERO_SKIN_BONUS;
   const role = getSkinStatRole(kind, skinOrId);
   const table = kind === 'char' ? CHAR_ROLE_BASE_PCT : WEAPON_ROLE_BASE_PCT;
   const base = table[role]?.[rarity] ?? table.balanced[rarity];
   if (!base) return ZERO_SKIN_BONUS;
-  const mul = getSkinStarMultiplier(star);
   return {
-    hpPct: Math.round(base.hp * mul) / 100,
-    atkPct: Math.round(base.atk * mul) / 100,
-    defPct: Math.round(base.def * mul) / 100,
-    spdPct: Math.round(base.spd * mul) / 100,
-    qiPct: Math.round(base.qi * mul) / 100,
+    hpPct: Math.round(base.hp) / 100,
+    atkPct: Math.round(base.atk) / 100,
+    defPct: Math.round(base.def) / 100,
+    spdPct: Math.round(base.spd) / 100,
+    qiPct: Math.round(base.qi) / 100,
   };
 }
 
@@ -354,7 +331,7 @@ export function skinMatchesStatFocus(
 ): boolean {
   if (focusStat === 'any') return true;
   if (rarity === 0) return false;
-  const r = getSkinBonusForItem(kind, rarity, skinOrId, 0);
+  const r = getSkinBonusForItem(kind, rarity, skinOrId);
   const vals = [r.hpPct, r.atkPct, r.defPct, r.spdPct, r.qiPct];
   const sorted = [...vals].sort((a, b) => b - a);
   const threshold = Math.max(0.01, sorted[1] ?? sorted[0] ?? 0.01);
@@ -397,27 +374,18 @@ export function formatTotalSkinBonusSummary(rates: SkinBonusRates): string {
 export function formatSkinBonusSummary(
   kind: SkinKind,
   rarity: 0 | 1 | 2 | 3,
-  skinOrId?: string | CharSkinDef | WeaponSkinDef | SkinStatRole | null,
-  star = 0
+  skinOrId?: string | CharSkinDef | WeaponSkinDef | SkinStatRole | null
 ): string {
-  return formatTotalSkinBonusSummary(getSkinBonusForItem(kind, rarity, skinOrId, star));
+  return formatTotalSkinBonusSummary(getSkinBonusForItem(kind, rarity, skinOrId));
 }
 
 export function getSkinDuplicateRefund(
-  rarity: 0 | 1 | 2 | 3,
-  isMaxStar = false
+  rarity: 0 | 1 | 2 | 3
 ): { coins: number; tickets: number; shards: number } {
-  if (isMaxStar) {
-    return {
-      coins: [45, 110, 240, 480][rarity] ?? 110,
-      tickets: rarity >= 3 ? 1 : 0,
-      shards: [1, 4, 9, 20][rarity] ?? 4,
-    };
-  }
   return {
-    coins: [45, 75, 160, 320][rarity] ?? 75,
-    tickets: 0,
-    shards: [1, 1, 2, 4][rarity] ?? 1,
+    coins: [45, 95, 200, 400][rarity] ?? 95,
+    tickets: rarity >= 3 ? 1 : 0,
+    shards: [1, 3, 6, 14][rarity] ?? 3,
   };
 }
 
@@ -1419,7 +1387,6 @@ export function ensureSectSkinState(st: SectState): SectSkinState {
       unlockedWeaponSkins: [],
       equippedCharSkinByLineage: {},
       equippedWeaponSkinByLineage: {},
-      skinStars: {},
       shards: 0,
       pity: 0,
       totalPulls: 0,
@@ -1437,8 +1404,8 @@ export function ensureSectSkinState(st: SectState): SectSkinState {
   if (!s.equippedWeaponSkinByLineage || typeof s.equippedWeaponSkinByLineage !== 'object') {
     s.equippedWeaponSkinByLineage = {};
   }
-  if (!s.skinStars || typeof s.skinStars !== 'object') {
-    s.skinStars = {};
+  if ('skinStars' in (s as unknown as Record<string, unknown>)) {
+    delete (s as unknown as Record<string, unknown>).skinStars;
   }
   if (typeof s.shards !== 'number' || !Number.isFinite(s.shards) || s.shards < 0) s.shards = 0;
   if (typeof s.pity !== 'number' || !Number.isFinite(s.pity)) s.pity = 0;
@@ -1468,11 +1435,6 @@ export function ensureSectSkinState(st: SectState): SectSkinState {
 
   // Prune any removed gacha/drop character skin IDs from legacy saves
   s.unlockedCharSkins = s.unlockedCharSkins.filter((id) => Boolean(CHAR_SKIN_BY_ID[id]));
-  for (const key of Object.keys(s.skinStars)) {
-    if (key.startsWith('char_') && !CHAR_SKIN_BY_ID[key]) {
-      delete s.skinStars[key];
-    }
-  }
 
   for (let ln = 0; ln < TOTAL_LINEAGE_COUNT; ln++) {
     const defChar = getDefaultCharSkinForLineage(ln);
@@ -1557,10 +1519,8 @@ export function getLineageEquippedSkinBonus(
   const resolved = skins ?? activeSectSkinsRef;
   const charSkin = getActiveCharSkin(resolved, ln);
   const wpnSkin = getActiveWeaponSkin(resolved, ln);
-  const charStar = getSkinStar(resolved, charSkin?.id);
-  const wpnStar = getSkinStar(resolved, wpnSkin?.id);
-  const charBonus = getSkinBonusForItem('char', charSkin?.rarity ?? 0, charSkin, charStar);
-  const wpnBonus = getSkinBonusForItem('weapon', wpnSkin?.rarity ?? 0, wpnSkin, wpnStar);
+  const charBonus = getSkinBonusForItem('char', charSkin?.rarity ?? 0, charSkin);
+  const wpnBonus = getSkinBonusForItem('weapon', wpnSkin?.rarity ?? 0, wpnSkin);
   const totalRates: SkinBonusRates = {
     hpPct: charBonus.hpPct + wpnBonus.hpPct,
     atkPct: charBonus.atkPct + wpnBonus.atkPct,
@@ -1614,46 +1574,30 @@ export function unlockOrUpgradeSkinWithShards(
   id: string
 ): {
   ok: boolean;
-  action?: 'unlock' | 'star';
-  newStar: number;
+  action?: 'unlock';
   spentShards: number;
-  reason?: 'invalid' | 'starter' | 'max' | 'shards';
+  reason?: 'invalid' | 'starter' | 'owned' | 'shards';
 } {
   const def = kind === 'char' ? getCharSkinDef(id) : getWeaponSkinDef(id);
   if (!def) {
-    return { ok: false, newStar: 0, spentShards: 0, reason: 'invalid' };
+    return { ok: false, spentShards: 0, reason: 'invalid' };
   }
   if (def.rarity === 0) {
-    return { ok: false, newStar: 0, spentShards: 0, reason: 'starter' };
+    return { ok: false, spentShards: 0, reason: 'starter' };
   }
   const rarity = def.rarity as 1 | 2 | 3;
   const unlockedList = kind === 'char' ? skins.unlockedCharSkins : skins.unlockedWeaponSkins;
-  const isUnlocked = unlockedList.includes(def.id);
+  if (unlockedList.includes(def.id)) {
+    return { ok: false, spentShards: 0, reason: 'owned' };
+  }
   const curShards = Math.max(0, Math.floor(skins.shards || 0));
-
-  if (!isUnlocked) {
-    const cost = SKIN_SHARD_UNLOCK_COST[rarity];
-    if (curShards < cost) {
-      return { ok: false, newStar: 0, spentShards: cost, reason: 'shards' };
-    }
-    skins.shards = curShards - cost;
-    unlockedList.push(def.id);
-    return { ok: true, action: 'unlock', newStar: 0, spentShards: cost };
-  }
-
-  const curStar = getSkinStar(skins, def.id);
-  if (curStar >= SKIN_MAX_STARS) {
-    return { ok: false, newStar: SKIN_MAX_STARS, spentShards: 0, reason: 'max' };
-  }
-  const cost = SKIN_SHARD_STAR_COST[rarity];
+  const cost = SKIN_SHARD_UNLOCK_COST[rarity];
   if (curShards < cost) {
-    return { ok: false, newStar: curStar, spentShards: cost, reason: 'shards' };
+    return { ok: false, spentShards: cost, reason: 'shards' };
   }
   skins.shards = curShards - cost;
-  if (!skins.skinStars) skins.skinStars = {};
-  const nextStar = curStar + 1;
-  skins.skinStars[def.id] = nextStar;
-  return { ok: true, action: 'star', newStar: nextStar, spentShards: cost };
+  unlockedList.push(def.id);
+  return { ok: true, action: 'unlock', spentShards: cost };
 }
 
 export function rollSkinGachaEntry(opts: {
@@ -1682,7 +1626,6 @@ export function rollSkinGachaEntry(opts: {
     kind: 'weapon';
     def: WeaponSkinDef;
     unlocked: boolean;
-    star: number;
   };
 
   const unlockedWpns = new Set(skins.unlockedWeaponSkins);
@@ -1697,7 +1640,6 @@ export function rollSkinGachaEntry(opts: {
         kind: 'weapon',
         def,
         unlocked: unlockedWpns.has(def.id),
-        star: getSkinStar(skins, def.id),
       });
     }
     return list;
@@ -1726,10 +1668,9 @@ export function rollSkinGachaEntry(opts: {
     }
   }
 
-  // Pity guarantees unowned Rarity 3 if any exist in pool; normal rolls give 65% unowned protection + prefer non-max-star
+  // Pity guarantees unowned Rarity 3 if any exist in pool; normal rolls give 65% unowned protection
   const unownedInSub = activeSubPool.filter((it) => !it.unlocked);
   const unownedInBucket = bucket.filter((it) => !it.unlocked);
-  const upgradableInSub = activeSubPool.filter((it) => !it.unlocked || it.star < SKIN_MAX_STARS);
 
   let picked: UnifiedPoolEntry;
   if (forceImmortal && unownedInSub.length > 0) {
@@ -1738,8 +1679,8 @@ export function rollSkinGachaEntry(opts: {
     picked = unownedInBucket[(Math.random() * unownedInBucket.length) | 0];
   } else if (unownedInSub.length > 0 && Math.random() < 0.65) {
     picked = unownedInSub[(Math.random() * unownedInSub.length) | 0];
-  } else if (upgradableInSub.length > 0 && Math.random() < 0.8) {
-    picked = upgradableInSub[(Math.random() * upgradableInSub.length) | 0];
+  } else if (unownedInBucket.length > 0 && Math.random() < 0.35) {
+    picked = unownedInBucket[(Math.random() * unownedInBucket.length) | 0];
   } else {
     picked = activeSubPool[(Math.random() * activeSubPool.length) | 0];
   }
@@ -1750,33 +1691,18 @@ export function rollSkinGachaEntry(opts: {
     skins.pity = Math.min(SKIN_PITY_MAX - 1, (skins.pity || 0) + 1);
   }
   skins.totalPulls = (skins.totalPulls || 0) + 1;
-  if (!skins.skinStars) skins.skinStars = {};
 
   const def = picked.def;
   const isDuplicate = picked.unlocked;
   const bonusLuckTokens = rollSkinPullLuckTokens(rarity, isDuplicate);
   let refundCoins = 0;
   let refundTickets = 0;
-  let isStarUp = false;
-  let newStar = picked.star;
-  let isMaxStar = false;
   let grantedShards = 1; // +1 base shard per pull
 
   if (!isDuplicate) {
     skins.unlockedWeaponSkins.push(def.id);
-    newStar = 0;
-  } else if (picked.star < SKIN_MAX_STARS) {
-    isStarUp = true;
-    newStar = picked.star + 1;
-    skins.skinStars[def.id] = newStar;
-    const ref = getSkinDuplicateRefund(def.rarity, false);
-    refundCoins = ref.coins;
-    refundTickets = ref.tickets;
-    grantedShards = ref.shards;
   } else {
-    isMaxStar = true;
-    newStar = SKIN_MAX_STARS;
-    const ref = getSkinDuplicateRefund(def.rarity, true);
+    const ref = getSkinDuplicateRefund(def.rarity);
     refundCoins = ref.coins;
     refundTickets = ref.tickets;
     grantedShards = ref.shards;
@@ -1793,9 +1719,6 @@ export function rollSkinGachaEntry(opts: {
     icon: def.icon,
     isNew: !isDuplicate,
     isDuplicate,
-    isStarUp,
-    newStar,
-    isMaxStar,
     grantedShards,
     statRole: getSkinStatRole('weapon', def),
     refundCoins,

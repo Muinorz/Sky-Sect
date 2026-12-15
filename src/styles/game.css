@@ -19695,6 +19695,142 @@ canvas {
 .rosterHeroCenter.isLockedPreview .rosterHeroFullImg {
   filter: grayscale(0.55) brightness(0.76) drop-shadow(0 12px 18px rgba(0, 0, 0, 0.72));
 }
+.skinShowcaseStage {
+  flex-shrink: 0;
+  height: 236px;
+  display: grid;
+  grid-template-columns: minmax(170px, 0.9fr) minmax(0, 1.1fr);
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--rc, #d4a64a) 34%, rgba(218, 178, 98, 0.2));
+  background: radial-gradient(
+    circle at 26% 52%,
+    color-mix(in srgb, var(--rc, #d4a64a) 16%, rgba(24, 18, 12, 0.9)),
+    rgba(16, 12, 7, 0.94) 68%
+  );
+  overflow: hidden;
+}
+.skinShowcaseHeroPane {
+  position: relative;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.skinShowcaseHeroPane .rosterHeroCenter {
+  height: 100%;
+}
+.skinShowcaseMetaPane {
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  text-align: left;
+  overflow: hidden;
+  padding: 2px 0;
+}
+.skinShowcaseTitleBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.skinShowcaseTitleLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.skinShowcaseTitleLine h3 {
+  margin: 0;
+  font-size: clamp(14.5px, 2vw, 17px);
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.skinShowcaseSubLine {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 5px;
+  font-size: 11.4px;
+  font-weight: 700;
+  color: #d6c39c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.skinShowcaseDesc {
+  margin: 0;
+  font-size: 11.6px;
+  font-weight: 500;
+  color: #e8dac0;
+  line-height: 1.38;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 32px;
+}
+.skinNextStarSlot {
+  min-height: 20px;
+  display: flex;
+  align-items: center;
+}
+.skinNextStarHint.isMuted {
+  color: #b8a47c;
+}
+.skinNextStarHint.isMax {
+  color: #ffe382;
+}
+.skinScopeBar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.skinScopeTabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.skinScopeBtn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(218, 178, 98, 0.28);
+  background: rgba(24, 16, 8, 0.86);
+  color: #d9c59c;
+  font: inherit;
+  font-size: 11.4px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+.skinScopeBtn:hover {
+  border-color: rgba(242, 200, 108, 0.65);
+  color: #fff3d6;
+}
+.skinScopeBtn.on {
+  border-color: rgba(248, 208, 114, 0.82);
+  background: rgba(74, 52, 20, 0.88);
+  color: #fff6db;
+}
+.skinAuraDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 6px currentColor;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+}
 .skinInlineInfoBox {
   display: flex;
   flex-direction: column;
@@ -19708,7 +19844,7 @@ canvas {
   display: flex;
   align-items: baseline;
   gap: 5px;
-  font-size: 11px;
+  font-size: 11.4px;
   font-weight: 600;
   color: #e4d4b4;
   line-height: 1.3;
@@ -19724,32 +19860,32 @@ canvas {
 }
 .skinInlineBonusGrid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
 }
 .skinInlineBonusCell {
   height: 24px;
   padding: 0 7px;
   border-radius: 6px;
-  border: 1px solid rgba(218, 178, 98, 0.18);
-  background: rgba(28, 19, 10, 0.78);
+  border: 1px solid rgba(218, 178, 98, 0.2);
+  background: rgba(28, 19, 10, 0.82);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 4px;
-  font-size: 10.2px;
+  font-size: 10.8px;
   font-weight: 700;
-  color: #d6c39c;
+  color: #dccaa4;
   white-space: nowrap;
   min-width: 0;
 }
 .skinInlineBonusCell b {
-  font-size: 10.6px;
+  font-size: 11.2px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 .skinInlineBonusCell.isZero {
-  opacity: 0.62;
+  opacity: 0.56;
 }
 .skinSectionsScroll {
   flex: 1 1 0;
@@ -19826,21 +19962,21 @@ canvas {
 .skinGridCardMeta {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  font-size: 9.8px;
+  gap: 4px;
+  font-size: 10.6px;
   font-weight: 700;
-  color: #dbc59c;
+  color: #e2cfa6;
   line-height: 1;
   white-space: nowrap;
   min-width: 0;
 }
 .skinGridCardStatus {
   flex-shrink: 0;
-  height: 16px;
-  padding: 0 4px;
+  height: 17px;
+  padding: 0 5px;
   display: inline-flex;
   align-items: center;
-  font-size: 9.2px;
+  font-size: 9.8px;
   font-weight: 800;
   line-height: 1;
   white-space: nowrap;
@@ -19965,25 +20101,45 @@ canvas {
     height: 27px;
     font-size: 10px;
   }
+  .skinShowcaseStage {
+    height: auto;
+    min-height: 184px;
+    grid-template-columns: 122px minmax(0, 1fr);
+    gap: 8px;
+    padding: 5px 6px;
+  }
+  .skinShowcaseHeroPane {
+    height: 176px;
+  }
+  .skinShowcaseTitleLine h3 {
+    font-size: 13.5px;
+  }
+  .skinShowcaseSubLine {
+    font-size: 10px;
+  }
+  .skinShowcaseDesc {
+    font-size: 10.4px;
+    min-height: 28px;
+  }
   .skinInlineInfoBox {
     gap: 4px;
     padding: 4px 6px;
   }
   .skinInlineDesc {
-    font-size: 9.8px;
+    font-size: 10px;
     line-height: 1.25;
   }
   .skinInlineBonusGrid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px;
   }
   .skinInlineBonusCell {
-    height: 20px;
+    height: 21px;
     padding: 0 5px;
-    font-size: 9px;
+    font-size: 9.4px;
   }
   .skinInlineBonusCell b {
-    font-size: 9.4px;
+    font-size: 9.8px;
   }
   .skinSectionsScroll {
     gap: 8px;
@@ -19993,13 +20149,13 @@ canvas {
     padding: 0 6px;
   }
   .skinLineageSectionTitle {
-    font-size: 10.6px;
+    font-size: 10.8px;
   }
   .skinLineageSectionCount {
-    font-size: 9.6px;
+    font-size: 10px;
   }
   .rosterCardsGrid4.isSkinCardsGrid {
-    grid-auto-rows: 132px;
+    grid-auto-rows: 136px;
     gap: 6px;
   }
   .rosterFullCard.isSkinGridCard {
@@ -20007,15 +20163,15 @@ canvas {
     gap: 3px;
   }
   .skinGridCardTop {
-    height: 16px;
+    height: 17px;
   }
   .skinGridCardMeta {
-    font-size: 8.8px;
-    gap: 2px;
+    font-size: 9.6px;
+    gap: 3px;
   }
   .skinGridCardStatus {
-    height: 14px;
-    font-size: 8.4px;
+    height: 15px;
+    font-size: 9px;
     padding: 0 3px;
   }
   .rosterFullCard.isSkinGridCard .rosterFullCardName {
@@ -22030,7 +22186,7 @@ canvas {
 
 .gachaHeroStageWrap {
   position: absolute;
-  inset: 0 0 78px 0;
+  inset: 0 0 88px 0;
   z-index: 1;
 }
 .gachaHeroStageWrap .rosterHeroCenter {
@@ -22076,40 +22232,51 @@ canvas {
 .gachaStageScrim {
   position: relative;
   z-index: 2;
-  padding: 20px 12px 10px;
+  height: 88px;
+  box-sizing: border-box;
+  padding: 16px 12px 10px;
   background: linear-gradient(
     180deg,
     rgba(10, 9, 15, 0) 0%,
-    rgba(10, 9, 15, 0.86) 36%,
-    rgba(10, 9, 15, 0.97) 100%
+    rgba(10, 9, 15, 0.88) 34%,
+    rgba(10, 9, 15, 0.98) 100%
   );
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
   gap: 2px;
   text-align: left;
+  overflow: hidden;
 }
 .gachaStageKicker {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 5px;
-  font-size: 10.6px;
+  font-size: 10.8px;
   font-weight: 700;
   color: #cbbba0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .gachaStageTitleRow {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
 .gachaStageTitleRow h3 {
   margin: 0;
   font-family: 'Noto Serif Thai', 'Noto Sans Thai', serif;
-  font-size: clamp(15px, 2.1vw, 19px);
+  font-size: clamp(15px, 2.1vw, 18.5px);
   font-weight: 700;
-  line-height: 1.22;
-  text-wrap: balance;
+  line-height: 1.24;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 .gachaInspectLink {
   flex-shrink: 0;
@@ -22128,9 +22295,9 @@ canvas {
   text-underline-offset: 2px;
 }
 .gachaStageStats {
-  font-size: 11px;
+  font-size: 11.4px;
   line-height: 1.35;
-  color: #e4d8c0;
+  color: #e9dec8;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -22308,9 +22475,9 @@ canvas {
   gap: 2px;
 }
 .gachaPickName {
-  font-size: 11.2px;
+  font-size: 11.6px;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.22;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -22319,8 +22486,8 @@ canvas {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 10px;
-  color: #b4a385;
+  font-size: 10.6px;
+  color: #c2b090;
   white-space: nowrap;
 }
 .gachaPickSub .isOwnedTxt {
@@ -23079,27 +23246,28 @@ canvas {
     min-height: 150px;
   }
   .gachaHeroStageWrap {
-    inset: 0 0 62px 0;
+    inset: 0 0 70px 0;
   }
   .gachaAstrolabeWrap {
-    inset: 4px 4px 58px 4px;
+    inset: 4px 4px 66px 4px;
   }
   .gachaAstrolabeSvg {
     width: min(88cqw, 88cqh, 220px);
     height: min(88cqw, 88cqh, 220px);
   }
   .gachaStageScrim {
-    padding: 14px 10px 7px;
+    height: 70px;
+    padding: 12px 10px 7px;
     gap: 1px;
   }
   .gachaStageKicker {
-    font-size: 9.8px;
+    font-size: 10px;
   }
   .gachaStageTitleRow h3 {
     font-size: 14.5px;
   }
   .gachaStageStats {
-    font-size: 10px;
+    font-size: 10.4px;
   }
   .gachaControlPane {
     gap: 6px;
@@ -23581,14 +23749,14 @@ canvas {
   gap: 4px;
 }
 .codexClassTitle {
-  font-size: 11.6px;
+  font-size: 12px;
   font-weight: 800;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .codexSectCount {
-  font-size: 10px;
+  font-size: 10.6px;
   font-weight: 700;
   color: #e7d4ab;
   font-variant-numeric: tabular-nums;
@@ -23601,23 +23769,23 @@ canvas {
   gap: 4px;
 }
 .codexClassRoleText {
-  font-size: 10px;
-  color: #c9b58d;
+  font-size: 10.6px;
+  color: #d1bd95;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .codexClassWpnIcons {
-  font-size: 10.6px;
+  font-size: 11px;
   flex-shrink: 0;
-  opacity: 0.88;
+  opacity: 0.9;
 }
 
 .codexDetailCard {
   display: flex;
   flex-direction: column;
   gap: 9px;
-  padding: 11px 13px;
+  padding: 12px 14px;
   border-radius: 12px;
   border: 1px solid color-mix(in srgb, var(--ln-col, #ffd26a) 42%, rgba(218, 178, 98, 0.24));
   background: rgba(18, 12, 6, 0.92);
@@ -23637,25 +23805,25 @@ canvas {
 }
 .codexDetailTitleWrap h3 {
   margin: 0;
-  font-size: 15.5px;
+  font-size: 16px;
   font-weight: 800;
 }
 .codexHeadMeta {
-  font-size: 11px;
+  font-size: 11.6px;
   font-weight: 700;
-  color: #d9c59c;
+  color: #decba2;
 }
 .codexAllowedSummary {
-  font-size: 11px;
+  font-size: 11.2px;
   font-weight: 700;
-  color: #a9f0c4;
+  color: #ffe394;
   white-space: nowrap;
 }
 .codexDetailDesc {
   margin: 0;
-  font-size: 11.4px;
-  line-height: 1.45;
-  color: #e6d6b6;
+  font-size: 11.8px;
+  line-height: 1.48;
+  color: #eadbc0;
 }
 
 .codexCompactMeta {
@@ -23669,42 +23837,52 @@ canvas {
   align-items: center;
   justify-content: space-between;
   gap: 4px 10px;
-  padding: 6px 9px;
+  padding: 7px 10px;
   border-radius: 8px;
   border: 1px solid rgba(218, 178, 98, 0.22);
   background: rgba(30, 21, 11, 0.84);
-  font-size: 11px;
+  font-size: 11.4px;
 }
 .codexFormulaRow b {
   color: #ffe38f;
 }
 .codexFormulaRow span {
-  color: #d6c29a;
+  color: #decaa2;
   font-variant-numeric: tabular-nums;
 }
 .codexWeaponInlineList {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 6px;
 }
 .codexWeaponPerkItem {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--cat-col, #ffd26a) 44%, rgba(218, 178, 98, 0.18));
+  background: color-mix(in srgb, var(--cat-col, #ffd26a) 10%, rgba(16, 11, 5, 0.9));
+  font-size: 11px;
+}
+.codexWeaponPerkHead {
+  display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 3px 8px;
-  padding: 5px 8px;
-  border-radius: 7px;
-  border: 1px solid color-mix(in srgb, var(--cat-col, #ffd26a) 36%, rgba(218, 178, 98, 0.16));
-  background: color-mix(in srgb, var(--cat-col, #ffd26a) 8%, rgba(16, 11, 5, 0.88));
-  font-size: 10.6px;
+  gap: 6px;
 }
 .codexWeaponPerkItem b {
-  color: color-mix(in srgb, var(--cat-col, #ffd26a) 86%, #fff);
+  color: color-mix(in srgb, var(--cat-col, #ffd26a) 88%, #fff);
 }
 .codexWeaponPerkItem span {
-  color: #e4d5b4;
+  color: #f3e4c2;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+.codexWeaponPerkItem small {
+  color: #d6c39c;
+  font-size: 10.6px;
+  line-height: 1.35;
 }
 .codexGrowthStrip {
   display: grid;
@@ -23716,16 +23894,16 @@ canvas {
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 5px 4px;
+  padding: 6px 4px;
   border-radius: 7px;
   border: 1px solid rgba(218, 178, 98, 0.18);
   background: rgba(26, 18, 10, 0.84);
-  font-size: 10px;
-  color: #cbb78e;
+  font-size: 10.6px;
+  color: #d3bf96;
 }
 .codexGrowthCell b {
-  font-size: 11.2px;
-  color: #edd7a6;
+  font-size: 11.6px;
+  color: #f2dda8;
   font-variant-numeric: tabular-nums;
 }
 .codexGrowthCell.isTop {
@@ -23768,14 +23946,14 @@ canvas {
   gap: 3px 8px;
 }
 .codexSkillName {
-  font-size: 11.8px;
+  font-size: 12.2px;
   font-weight: 800;
   color: #fff0cc;
 }
 .codexSkillMeta {
-  font-size: 10.4px;
+  font-size: 10.8px;
   font-weight: 700;
-  color: #d6c298;
+  color: #ddca9f;
   font-variant-numeric: tabular-nums;
 }
 .codexSkillMeta.isUlt {
@@ -23783,9 +23961,9 @@ canvas {
 }
 .codexSkillDesc {
   margin: 0;
-  font-size: 10.9px;
-  line-height: 1.4;
-  color: #ded0ae;
+  font-size: 11.4px;
+  line-height: 1.44;
+  color: #e5d8b8;
 }
 
 .codexAssignBar {

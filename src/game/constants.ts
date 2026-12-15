@@ -12,6 +12,7 @@ import type {
   WorkerSpecialtyId,
   WorkerStats,
 } from '../types/game';
+import { rollVillagerBodyMetrics } from './appearance';
 
 export const ERA = [
   '🏕 ยุคหมู่บ้าน',
@@ -2263,19 +2264,25 @@ export function buildVillagerProfileFor(
   gender: VillagerGender,
   age: VillagerAgeGroup
 ): VillagerProfile {
+  const body = rollVillagerBodyMetrics(gender, age);
   return {
     gender,
     age,
     prefix,
     hairStyle: pickVillagerHairStyle(gender, age),
     hairColorIdx: age === 'elder' ? (Math.random() * 3) | 0 : (Math.random() * 4) | 0,
-    skinIdx: (Math.random() * 5) | 0,
+    skinIdx: (Math.random() * 6) | 0,
     clothIdx: (Math.random() * 6) | 0,
     pantsIdx: (Math.random() * 5) | 0,
     hatColorIdx: (Math.random() * 5) | 0,
     hasApron: gender === 'f' ? Math.random() < 0.55 : Math.random() < 0.28,
     hasBeard: gender === 'm' && age !== 'youth' ? Math.random() < (age === 'elder' ? 0.65 : 0.25) : false,
     hasSkirt: gender === 'f',
+    eyeColorIdx: body.eyeColorIdx,
+    heightCm: body.heightCm,
+    weightKg: body.weightKg,
+    heightScale: body.heightScale,
+    buildScale: body.buildScale,
   };
 }
 

@@ -1256,6 +1256,10 @@ export function SectLevelModal({
                               <span>
                                 {vil.traitIcon} {vil.trait}
                               </span>
+                              <span>·</span>
+                              <span>
+                                {vil.heightCm} ซม. · {vil.weightKg} กก.
+                              </span>
                             </div>
                             <div className="sectVillagerStamRow">
                               <div className="whBar sectVillagerStamBar">

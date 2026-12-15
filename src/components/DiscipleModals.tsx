@@ -16,6 +16,13 @@ import {
   getLineageSkills,
 } from '../game/constants';
 import {
+  ensureDiscipleLook,
+  getBuildDescriptor,
+  getHairStyleLabel,
+  HAIR_COLOR_LABELS,
+  SKIN_TONE_LABELS,
+} from '../game/appearance';
+import {
   ARMOR_SLOTS,
   FORGE_ELEMENT_MAP,
   GEAR_RARITY_COLOR,
@@ -745,6 +752,14 @@ export function RosterModal({
                               <span>
                                 Lv.{d.lv} · {TN[d.t]} · {lnObj ? `${lnObj.i} ${lnObj.n}` : '🥋 ศิษย์ฝึกหัด'}
                               </span>
+                              {(() => {
+                                const look = ensureDiscipleLook(d, vsIdx);
+                                return (
+                                  <span style={{ opacity: 0.88 }}>
+                                    สูง {look.heightCm} ซม. · หนัก {look.weightKg} กก. ({getBuildDescriptor(look.heightCm, look.weightKg)}) · ผิว{SKIN_TONE_LABELS[look.skinIdx] ?? SKIN_TONE_LABELS[0]} · ผม{getHairStyleLabel(d.g ?? 0, look.hairStyle)} ({HAIR_COLOR_LABELS[look.hairColorIdx] ?? HAIR_COLOR_LABELS[0]})
+                                  </span>
+                                );
+                              })()}
                             </div>
                             <button
                               type="button"
@@ -1143,7 +1158,12 @@ export function RosterModal({
             const scaling = getLineageSkillScaling(safeLn);
             const skills = getLineageSkills(safeLn);
             const allowedCats = getAllowedWeaponCategories(safeLn);
-            const lv5Rows = sortedRows.filter((r) => r.d.lv >= 5);
+            const countByLn = new Array<number>(TOTAL_LINEAGE_COUNT).fill(0);
+            const lv5Rows: typeof sortedRows = [];
+            for (const r of sortedRows) {
+              if (r.d.ln >= 0 && r.d.ln < TOTAL_LINEAGE_COUNT) countByLn[r.d.ln]++;
+              if (r.d.lv >= 5) lv5Rows.push(r);
+            }
             const assignRow =
               lv5Rows.find((r) => r.vsIdx === codexAssignVsIdx) ??
               lv5Rows.find((r) => r.d.ln < 0) ??
@@ -1176,13 +1196,14 @@ export function RosterModal({
               { icon: '⚡', lbl: 'ความว่องไว', val: lnDef.g[3], isTop: topGrowthSet.has(3) },
               { icon: '💫', lbl: 'พลังปราณ', val: lnDef.g[4], isTop: topGrowthSet.has(4) },
             ];
+            const otherWeaponCats = WEAPON_CATEGORY_ORDER.filter((c) => !allowedCats.includes(c));
 
             return (
               <div className="cardBody codexBody">
                 <div className="codexClassGrid">
                   {LN.map((item, idx) => {
                     const itemHex = `#${(item.c ?? 0xffd26a).toString(16).padStart(6, '0')}`;
-                    const countInSect = sortedRows.filter((r) => r.d.ln === idx).length;
+                    const countInSect = countByLn[idx] ?? 0;
                     const weaponIcons = getAllowedWeaponCategories(idx)
                       .map((c) => WEAPON_CATEGORY_META[c].icon)
                       .join('');
@@ -1220,22 +1241,16 @@ export function RosterModal({
                       <h3 style={{ color: lnHex }}>
                         {lnDef.i} {lnDef.n}
                       </h3>
-                      <span className="codexHeadMeta">
-                        {lnDef.role} · {scaling.badge}
-                      </span>
+                      <span className="codexHeadMeta">{lnDef.role}</span>
                     </div>
-                    <span className="codexAllowedSummary">
-                      {allowedCats
-                        .map((cat) => `${WEAPON_CATEGORY_META[cat].icon} ${WEAPON_CATEGORY_META[cat].shortLabel}`)
-                        .join(' · ')}
-                    </span>
+                    <span className="codexAllowedSummary">{scaling.badge}</span>
                   </div>
 
                   <p className="codexDetailDesc">{LND[safeLn]}</p>
 
                   <div className="codexCompactMeta">
                     <div className="codexFormulaRow">
-                      <b>📈 พลังสกิล ({scaling.label})</b>
+                      <b>📈 สูตรพลังสกิล</b>
                       <span>{scaling.formulaText}</span>
                     </div>
                     <div className="codexWeaponInlineList">
@@ -1244,13 +1259,16 @@ export function RosterModal({
                         return (
                           <div
                             key={cat}
-                            className="codexWeaponPerkItem"
+                            className="codexWeaponPerkItem isAllowed"
                             style={{ '--cat-col': meta.color } as CSSProperties}
                           >
-                            <b>
-                              {meta.icon} {meta.label}
-                            </b>
-                            <span>{meta.perkBadge}</span>
+                            <div className="codexWeaponPerkHead">
+                              <b>
+                                {meta.icon} {meta.label}
+                              </b>
+                              <span>{meta.perkBadge}</span>
+                            </div>
+                            <small>{meta.perkSummary}</small>
                           </div>
                         );
                       })}
@@ -1361,33 +1379,34 @@ export function RosterModal({
                   </div>
                 </div>
 
-                <details className="codexWeaponGuideDetails">
-                  <summary className="codexWeaponGuideSummary">
-                    <span>⚔️ คู่มือ 7 ประเภทอาวุธ</span>
-                    <small>แตะเพื่อดูโบนัสทุกประเภท</small>
-                  </summary>
-                  <div className="codexWeaponGuideGrid">
-                    {WEAPON_CATEGORY_ORDER.map((cat) => {
-                      const meta = WEAPON_CATEGORY_META[cat];
-                      const isAllowed = allowedCats.includes(cat);
-                      return (
-                        <div
-                          key={cat}
-                          className={`codexWeaponGuideTile${isAllowed ? ' isAllowed' : ''}`}
-                          style={{ '--cat-col': meta.color } as CSSProperties}
-                        >
-                          <div className="codexWeaponGuideTop">
-                            <b>
-                              {meta.icon} {meta.label}
-                            </b>
-                            <span>{meta.perkBadge}</span>
+                {otherWeaponCats.length > 0 && (
+                  <details className="codexWeaponGuideDetails">
+                    <summary className="codexWeaponGuideSummary">
+                      <span>⚔️ ดูเปรียบเทียบอาวุธประเภทอื่น ({otherWeaponCats.length})</span>
+                      <small>แตะเพื่อเปิด/ปิด</small>
+                    </summary>
+                    <div className="codexWeaponGuideGrid">
+                      {otherWeaponCats.map((cat) => {
+                        const meta = WEAPON_CATEGORY_META[cat];
+                        return (
+                          <div
+                            key={cat}
+                            className="codexWeaponGuideTile"
+                            style={{ '--cat-col': meta.color } as CSSProperties}
+                          >
+                            <div className="codexWeaponGuideTop">
+                              <b>
+                                {meta.icon} {meta.label}
+                              </b>
+                              <span>{meta.perkBadge}</span>
+                            </div>
+                            <p>{meta.perkSummary}</p>
                           </div>
-                          <p>{meta.perkSummary}</p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </details>
+                        );
+                      })}
+                    </div>
+                  </details>
+                )}
               </div>
             );
           })()

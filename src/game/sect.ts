@@ -97,6 +97,12 @@ import {
   type TowerPartyMember,
   type TowerRunState,
 } from './tower';
+import {
+  discipleLookKey,
+  ensureDiscipleLook,
+  resolveVillagerBodyMetrics,
+  rollDiscipleLook,
+} from './appearance';
 import { setActivePortraitSkins } from './portraitStudio';
 import {
   ensureSectSkinState,
@@ -104,7 +110,6 @@ import {
   getActiveCharSkin,
   getActiveWeaponSkin,
   getCharSkinDef,
-  getSkinStar,
   getWeaponSkinCategory,
   getWeaponSkinDef,
   rollSkinGachaEntry,
@@ -962,7 +967,7 @@ export class SectSystem {
   }
 
   public fresh(): DiscipleData {
-    return { lv: 1, ex: 0, t: 0, ln: -1, s: [100, 10, 5, 5, 8], hp: 100, st: 'home', isl: -1, eq: {} };
+    return { lv: 1, ex: 0, t: 0, ln: -1, s: [100, 10, 5, 5, 8], hp: 100, st: 'home', isl: -1, eq: {}, look: rollDiscipleLook(0) };
   }
 
   private assignDiscipleName(d: DiscipleData, idx: number, extraUsed?: Set<string>): void {
@@ -977,12 +982,13 @@ export class SectSystem {
 
   public createNoviceDisciple(idxHint = 0, excludeNames?: Set<string>): DiscipleData {
     const base = [40, 4, 2, 3, 5];
+    const gender = Math.random() < 0.5 ? 0 : 1;
     const d: DiscipleData = {
       lv: 1,
       ex: 0,
       t: 0,
       ln: -1,
-      g: idxHint % 2,
+      g: gender,
       s: base,
       hp: base[0],
       st: 'home',
@@ -990,6 +996,7 @@ export class SectSystem {
       eq: {},
       house: null,
       onboard: { step: 'greet', sub: 0, t: 0 },
+      look: rollDiscipleLook(gender),
     };
     this.assignDiscipleName(d, this.world.vs.length + idxHint + (excludeNames?.size || 0), excludeNames);
     ensureDiscipleQuest(d, Math.max(1, this.st?.un || 1));
@@ -1021,6 +1028,7 @@ export class SectSystem {
       onboard: data.onboard ?? { step: 'greet', sub: 0, t: 0 },
     };
     ensureDiscipleGear(d);
+    ensureDiscipleLook(d, this.world.vs.length);
     ensureDiscipleQuest(d, Math.max(1, this.st?.un || 1));
     d.hp = this.maxHpOf(d);
     v.sx = d;
@@ -4033,6 +4041,8 @@ export class SectSystem {
     moveSpd: number;
     endurance: number;
     activity: string;
+    heightCm: number;
+    weightKg: number;
   }[] {
     const rows: {
       vsIdx: number;
@@ -4058,6 +4068,8 @@ export class SectSystem {
       moveSpd: number;
       endurance: number;
       activity: string;
+      heightCm: number;
+      weightKg: number;
     }[] = [];
     for (let i = 0; i < this.world.vs.length; i++) {
       const v = this.world.vs[i];
@@ -4077,6 +4089,7 @@ export class SectSystem {
       const end = ws?.endurance || 1;
       const maxSt = Math.max(60, Math.round(v.maxStamina || 100 * end));
       const curSt = Math.max(0, Math.min(maxSt, Math.round(v.stamina ?? maxSt)));
+      const vBody = resolveVillagerBodyMetrics(v.profile, i);
       rows.push({
         vsIdx: i,
         name: v.name || 'ชาวบ้าน',
@@ -4101,6 +4114,8 @@ export class SectSystem {
         moveSpd: +(ws?.moveSpd || 1).toFixed(2),
         endurance: +end.toFixed(2),
         activity: meta.activity,
+        heightCm: vBody.heightCm,
+        weightKg: vBody.weightKg,
       });
     }
     return rows;
@@ -4677,10 +4692,8 @@ export class SectSystem {
     this.syncLineageStatsAfterSkinChange(ln, prevMaxHps);
     this.refreshAllDiscipleVisuals();
     this.cb.sfx('shield', undefined, undefined, { vol: 0.45, pitch: 1.25 });
-    const star = getSkinStar(s, def.id);
-    const starStr = star > 0 ? ` ★${star}` : '';
-    const bonStr = def.rarity > 0 ? ` (${formatSkinBonusSummary('char', def.rarity, def, star)})` : '';
-    this.cb.toast(`👘 เปลี่ยนชุดของ${LN[ln].n}: ${def.icon} ${def.name}${starStr}${bonStr}`);
+    const bonStr = def.rarity > 0 ? ` (${formatSkinBonusSummary('char', def.rarity, def)})` : '';
+    this.cb.toast(`👘 เปลี่ยนชุดของ${LN[ln].n}: ${def.icon} ${def.name}${bonStr}`);
     return true;
   }
 
@@ -4703,10 +4716,8 @@ export class SectSystem {
     this.syncLineageStatsAfterSkinChange(ln, prevMaxHps);
     this.refreshAllDiscipleVisuals();
     this.cb.sfx('forge');
-    const star = getSkinStar(s, def.id);
-    const starStr = star > 0 ? ` ★${star}` : '';
-    const bonStr = def.rarity > 0 ? ` (${formatSkinBonusSummary('weapon', def.rarity, def, star)})` : '';
-    this.cb.toast(`⚔️ เปลี่ยนสกินอาวุธ${LN[ln].n}: ${def.icon} ${def.name}${starStr}${bonStr}`);
+    const bonStr = def.rarity > 0 ? ` (${formatSkinBonusSummary('weapon', def.rarity, def)})` : '';
+    this.cb.toast(`⚔️ เปลี่ยนสกินอาวุธ${LN[ln].n}: ${def.icon} ${def.name}${bonStr}`);
     return true;
   }
 
@@ -4751,55 +4762,35 @@ export class SectSystem {
   public upgradeSkinWithShards(
     kind: 'char' | 'weapon',
     skinId: string
-  ): { ok: boolean; reason?: string; wasNew?: boolean; newStar?: number; cost?: number } {
+  ): { ok: boolean; reason?: string; wasNew?: boolean; cost?: number } {
     const skins = this.getSkinState();
-    const prevByLn = new Map<number, Map<DiscipleData, number>>();
-    for (let ln = 0; ln < TOTAL_LINEAGE_COUNT; ln++) {
-      const equipped =
-        kind === 'char' ? skins.equippedCharSkinByLineage[ln] : skins.equippedWeaponSkinByLineage[ln];
-      if (equipped === skinId) {
-        prevByLn.set(ln, this.snapshotLineageMaxHps(ln));
-      }
-    }
-
     const res = unlockOrUpgradeSkinWithShards(skins, kind, skinId);
-    const wasNew = res.action === 'unlock';
     if (!res.ok) {
       const errMsg =
         res.reason === 'shards'
-          ? `💎 เศษสกินไม่พอ (ต้องการ ${res.spentShards}💎)`
-          : res.reason === 'max'
-            ? '★ สกินนี้อัปดาวเต็ม 5 ดาวแล้ว'
+          ? `🧩 เศษสกินไม่พอ (ต้องการ ${res.spentShards}🧩)`
+          : res.reason === 'owned'
+            ? 'ปลดล็อคสกินนี้ไปแล้ว'
             : res.reason === 'starter'
-              ? 'สกินเริ่มต้นไม่รองรับการอัปดาว'
+              ? 'สกินเริ่มต้นปลดล็อคอยู่แล้ว'
               : 'ไม่พบข้อมูลสกิน';
       this.cb.toast(errMsg);
-      return { ok: false, reason: errMsg, wasNew: false, newStar: res.newStar, cost: res.spentShards };
+      return { ok: false, reason: errMsg, wasNew: false, cost: res.spentShards };
     }
 
     setActiveSectSkins(skins);
     setActivePortraitSkins(skins);
-    if (!wasNew) {
-      for (const [ln, prevMax] of prevByLn.entries()) {
-        this.syncLineageStatsAfterSkinChange(ln, prevMax);
-      }
-    }
     this.refreshAllDiscipleVisuals();
-    this.cb.sfx(wasNew || res.newStar >= 5 ? 'awaken' : 'forge');
+    this.cb.sfx('awaken');
 
     const def = kind === 'char' ? getCharSkinDef(skinId) : getWeaponSkinDef(skinId);
     if (def) {
-      const bonStr = formatSkinBonusSummary(kind, def.rarity, def, res.newStar);
-      if (wasNew) {
-        this.cb.toast(`💎 ปลดล็อกสกินใหม่: ${def.icon} ${def.name} (${bonStr})`);
-      } else {
-        this.cb.toast(`★ อัปเกรดดาวสกิน: ${def.icon} ${def.name} → ★${res.newStar} (${bonStr})`);
-      }
+      const bonStr = formatSkinBonusSummary(kind, def.rarity, def);
+      this.cb.toast(`🧩 ปลดล็อกสกินใหม่: ${def.icon} ${def.name} (${bonStr})`);
     }
     return {
       ok: true,
-      wasNew,
-      newStar: res.newStar,
+      wasNew: true,
       cost: res.spentShards,
     };
   }
@@ -4835,11 +4826,6 @@ export class SectSystem {
     }
     skins.tickets = currentTickets - cost;
 
-    const prevHpsByLn = new Map<number, Map<DiscipleData, number>>();
-    for (let ln = 0; ln < TOTAL_LINEAGE_COUNT; ln++) {
-      prevHpsByLn.set(ln, this.snapshotLineageMaxHps(ln));
-    }
-
     const count = mode === 'ticket10' ? 10 : 1;
     const results: SkinPullResultItem[] = [];
     let totalRefundCoins = 0;
@@ -4847,9 +4833,7 @@ export class SectSystem {
     let totalLuckTokens = 0;
     let totalShards = 0;
     let newCount = 0;
-    let starUpCount = 0;
     let gotImmortal = false;
-    const starredSkinIds = new Set<string>();
 
     for (let i = 0; i < count; i++) {
       const entry = rollSkinGachaEntry({
@@ -4864,10 +4848,6 @@ export class SectSystem {
       } else {
         totalRefundCoins += entry.refundCoins;
         totalRefundTickets += entry.refundTickets || 0;
-        if (entry.isStarUp) {
-          starUpCount++;
-          starredSkinIds.add(entry.id);
-        }
       }
       totalShards += entry.grantedShards || 0;
       totalLuckTokens += entry.bonusLuckTokens || 0;
@@ -4882,36 +4862,21 @@ export class SectSystem {
       this.addEnhanceLuckTokens(totalLuckTokens);
     }
 
-    if (starredSkinIds.size > 0) {
-      for (let ln = 0; ln < TOTAL_LINEAGE_COUNT; ln++) {
-        const eqWpn = skins.equippedWeaponSkinByLineage[ln];
-        if (eqWpn && starredSkinIds.has(eqWpn)) {
-          const prevMax = prevHpsByLn.get(ln);
-          if (prevMax) this.syncLineageStatsAfterSkinChange(ln, prevMax);
-        }
-      }
-      this.refreshAllDiscipleVisuals();
-    } else {
-      setActivePortraitSkins(skins);
-    }
+    setActivePortraitSkins(skins);
 
     if (!opts?.silentFeedback) {
       const extras: string[] = [];
-      if (totalShards > 0) extras.push(`+${totalShards}💎`);
+      if (totalShards > 0) extras.push(`+${totalShards}🧩`);
       if (totalRefundCoins > 0) extras.push(`+${totalRefundCoins}🪙`);
       if (totalRefundTickets > 0) extras.push(`+${totalRefundTickets}🎫`);
       if (totalLuckTokens > 0) extras.push(`+${totalLuckTokens}🧿`);
       const extraStr = extras.length > 0 ? ` (${extras.join(' · ')})` : '';
       if (newCount > 0 && gotImmortal) {
         this.cb.toast(`🌟 ปลดล็อกสกินระดับ [เซียน] ใหม่! ตั้งค่าใช้งานได้ที่ 👥 ศิษย์ → 🎨 สกิน${extraStr}`);
-      } else if (newCount > 0 && starUpCount > 0) {
-        this.cb.toast(`✨ ได้สกินใหม่ ${newCount} แบบ และอัปดาว ★ ${starUpCount} ชิ้น${extraStr}`);
       } else if (newCount > 0) {
         this.cb.toast(`✨ ปลดล็อกสกินใหม่ ${newCount} แบบ!${extraStr}`);
-      } else if (starUpCount > 0) {
-        this.cb.toast(`★ สกินซ้ำหลอมรวมอัปดาว ${starUpCount} ชิ้น!${extraStr}`);
       } else if (extras.length > 0) {
-        this.cb.toast(`♻️ สุ่มได้สกินดาวเต็ม${extraStr}`);
+        this.cb.toast(`♻️ สุ่มได้สกินซ้ำ แลกคืน${extraStr}`);
       }
       this.cb.sfx(gotImmortal ? 'awaken' : 'forge');
     }
@@ -5701,12 +5666,14 @@ export class SectSystem {
       ? (wpnSkin.fxColor ?? this.weaponFxHex(d.eq?.weapon))
       : this.weaponFxHex(d.eq?.weapon);
     const wPlus = wpnSkin ? Math.max(d.eq?.weapon?.rarity ?? 0, wpnSkin.rarity) : d.eq?.weapon?.rarity ?? 0;
-    const skinKey = `${charSkin?.id ?? ''}:${rawWpnSkin?.id ?? ''}:${wStyle ?? ''}:${wFxColor ?? ''}`;
+    const look = ensureDiscipleLook(d, Math.max(0, this.world.vs.indexOf(v)));
+    const skinKey = `${charSkin?.id ?? ''}:${rawWpnSkin?.id ?? ''}:${wStyle ?? ''}:${wFxColor ?? ''}:${discipleLookKey(look)}`;
     const f: AvatarRig = {
       g: d.g ?? (this.world.vs.indexOf(v) % 2),
       w: t0,
       a: t0,
       ln: d.ln,
+      look,
       charSkinId: charSkin?.id,
       skinKey,
       wStyle,
@@ -5743,7 +5710,8 @@ export class SectSystem {
     const wFxColor = wpnSkin
       ? (wpnSkin.fxColor ?? this.weaponFxHex(d.eq?.weapon))
       : this.weaponFxHex(d.eq?.weapon);
-    const skinKey = `${charSkin?.id ?? ''}:${rawWpnSkin?.id ?? ''}:${wStyle ?? ''}:${wFxColor ?? ''}`;
+    const look = ensureDiscipleLook(d, Math.max(0, this.world.vs.indexOf(v)));
+    const skinKey = `${charSkin?.id ?? ''}:${rawWpnSkin?.id ?? ''}:${wStyle ?? ''}:${wFxColor ?? ''}:${discipleLookKey(look)}`;
     const gender = (d.g ?? (this.world.vs.indexOf(v) % 2)) ? 1 : 0;
     const eqVis = this.eqVisKey(d);
     if (
@@ -5769,6 +5737,7 @@ export class SectSystem {
       h.g = gender;
       h.w = h.a = t0;
       h.ln = d.ln;
+      h.look = look;
       h.charSkinId = charSkin?.id;
       h.skinKey = skinKey;
       h.plus = wPlus;
@@ -12844,6 +12813,7 @@ export class SectSystem {
       this.assignDiscipleName(d, Math.max(0, i));
       d.eq = d.eq || {};
       ensureDiscipleGear(d);
+      ensureDiscipleLook(d, Math.max(0, i));
       if (fromSave) {
         if (!d.house?.built && !d.onboard) {
           d.onboard = { step: 'gather', sub: 0, t: 0 };

@@ -189,6 +189,21 @@ export interface DiscipleData {
   onboard?: DiscipleOnboardState | null;
   ceremony?: DiscipleCeremonyState | null;
   quest?: DisciplePersonalQuest | null;
+  look?: DiscipleLook;
+}
+
+export interface DiscipleLook {
+  skinIdx: number;
+  hairStyle: number;
+  hairColorIdx: number;
+  eyeColorIdx: number;
+  browStyle: number;
+  faceStyle: number;
+  faceMark: number;
+  heightCm: number;
+  weightKg: number;
+  heightScale: number;
+  buildScale: number;
 }
 
 export type DiscipleQuestKind =
@@ -279,6 +294,7 @@ export interface AvatarRig {
   a: number;
   plus: number;
   ln?: number;
+  look?: DiscipleLook;
   wStyle?: string;
   wFxColor?: number;
   charSkinId?: string;
@@ -416,6 +432,11 @@ export interface VillagerProfile {
   hasApron: boolean;
   hasBeard: boolean;
   hasSkirt: boolean;
+  eyeColorIdx?: number;
+  heightCm?: number;
+  weightKg?: number;
+  heightScale?: number;
+  buildScale?: number;
 }
 
 export interface WorkerSaveData {
@@ -815,8 +836,7 @@ export interface SectSkinState {
   unlockedWeaponSkins: string[];
   equippedCharSkinByLineage: Record<number, string>;
   equippedWeaponSkinByLineage: Record<number, string>;
-  skinStars?: Record<string, number>; // 0..5 star upgrades per unlocked skin id
-  shards?: number; // skin shards earned from pulls & max-star overflows
+  shards?: number; // skin shards earned from pulls & duplicates
   pity: number;
   totalPulls?: number;
   tickets?: number;
@@ -834,9 +854,6 @@ export interface SkinPullResultItem {
   icon: string;
   isNew: boolean;
   isDuplicate: boolean;
-  isStarUp?: boolean;
-  newStar?: number;
-  isMaxStar?: boolean;
   grantedShards?: number;
   statRole?: SkinStatRole;
   refundCoins: number;

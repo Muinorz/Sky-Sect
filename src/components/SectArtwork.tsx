@@ -8,6 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
+import { discipleLookKey } from '../game/appearance';
 import { FORGE_ELEMENT_MAP, GEAR_RARITY_COLOR, GEAR_SLOT_ICON } from '../game/gear';
 import {
   getActivePortraitSkins,
@@ -211,6 +212,7 @@ export function CharacterPortrait({
     disciple?.ln,
     disciple?.g,
     disciple?.name,
+    discipleLookKey(disciple?.look),
     eqSig,
     vsIdx,
     resolvedCharSkinId,
@@ -223,6 +225,9 @@ export function CharacterPortrait({
     p?.hairStyle,
     p?.hairColorIdx,
     p?.skinIdx,
+    p?.eyeColorIdx,
+    p?.heightCm,
+    p?.weightKg,
     p?.clothIdx,
     p?.pantsIdx,
     p?.hatColorIdx,
@@ -619,7 +624,7 @@ export function SkinArtwork({
         charSkinId: kind === 'char' ? charDef?.id : partnerSkinId,
         weaponSkinId: kind === 'weapon' ? wpnDef?.id : partnerSkinId,
         gender,
-        tier: Math.max(1, Math.min(3, rarity + 1)),
+        tier: 2,
         yawDeg,
       });
     }
@@ -628,7 +633,7 @@ export function SkinArtwork({
         ln: lnProp ?? charDef.ln,
         charSkinId: charDef.id,
         gender,
-        tier: Math.max(1, Math.min(3, charDef.rarity + 1)),
+        tier: 2,
       });
     }
     if (kind === 'weapon' && wpnDef) {

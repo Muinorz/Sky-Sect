@@ -3049,7 +3049,7 @@ export class SkySectEngine {
   public upgradeSkinWithShards(
     kind: 'char' | 'weapon',
     skinId: string
-  ): { ok: boolean; reason?: string; wasNew?: boolean; newStar?: number; cost?: number } {
+  ): { ok: boolean; reason?: string; wasNew?: boolean; cost?: number } {
     const res = this.sect.upgradeSkinWithShards(kind, skinId);
     if (res.ok) {
       this.emitHud();
@@ -3524,7 +3524,7 @@ export class SkySectEngine {
         const q = this.quests[this.qi];
         if (q && q[1]()) {
           this.gems += q[2];
-          this.toast(`🎯 ภารกิจสำเร็จ! +💎${q[2]}`);
+          this.toast(`🎯 ภารกิจสำเร็จ! +🪙${q[2]}`);
           this.qi++;
           if (this.qi >= this.quests.length && !this.won) {
             this.won = 1;

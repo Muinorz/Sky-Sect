@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { applyTwoHandShowcaseStance } from './armPose';
+import { discipleLookKey, ensureDiscipleLook } from './appearance';
 import { FORGE_ELEMENT_MAP, GEAR_RARITY_COLOR, getDefaultWeaponAnimGroup, getDefaultWeaponStyle, getWeaponDef } from './gear';
 import {
   dimColor,
@@ -33,6 +34,7 @@ import {
 import type {
   AvatarRig,
   DiscipleData,
+  DiscipleLook,
   EquippedSlotVisual,
   ForgeElement,
   GearItem,
@@ -42,8 +44,8 @@ import type {
 } from '../types/game';
 
 const STUDIO_SIZE = 192;
-const FULL_BODY_W = 512;
-const FULL_BODY_H = 480;
+const FULL_BODY_W = 420;
+const FULL_BODY_H = 400;
 const MAX_CACHE_ENTRIES = 800;
 
 interface StudioContext {
@@ -303,7 +305,9 @@ export function getDisciplePortraitUrl(
     slotVisKey(d.eq?.boots),
     slotVisKey(d.eq?.bracelet),
   ].join('|');
-  const key = `d7|g=${gender}|t=${tier}|ln=${d.ln}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}`;
+  const look = ensureDiscipleLook(d, vsIdx ?? 0);
+  const lkSig = discipleLookKey(look);
+  const key = `d9|g=${gender}|t=${tier}|ln=${d.ln}|lk=${lkSig}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}`;
 
   const hit = renderCache.get(key);
   if (hit) return hit;
@@ -316,6 +320,7 @@ export function getDisciplePortraitUrl(
     w: tier,
     a: tier,
     ln: d.ln,
+    look,
     charSkinId: charSkin?.id,
     wStyle: wStyle || undefined,
     wFxColor: wFx,
@@ -355,14 +360,29 @@ export function getDisciplePortraitUrl(
       : [0xd8c8a8, 0x5ae07a, 0x4ab0ff, 0xc97aff, 0xffd23a][tier] ?? 0xffcf70);
 
   const isAscended = tier >= 4 || (charSkin?.rarity ?? 0) >= 3;
-  const targetY = isAscended ? 1.2 : 1.15;
+  const hScale = look.heightScale || 1;
+  const targetY = (isAscended ? 1.2 : 1.15) * hScale;
   const camPos: [number, number, number] = isAscended
-    ? [0.42, 1.31, 1.44]
-    : [0.38, 1.24, 1.22];
+    ? [0.42, 1.31 * hScale, 1.44 * Math.max(1, look.buildScale)]
+    : [0.38, 1.24 * hScale, 1.22 * Math.max(1, look.buildScale)];
 
   const url = captureSnapshot(rimHex, camPos, [0, targetY, 0]);
   return url ? rememberCache(key, url) : null;
 }
+
+const NEUTRAL_PREVIEW_LOOK: DiscipleLook = {
+  skinIdx: 1,
+  hairStyle: 0,
+  hairColorIdx: 0,
+  eyeColorIdx: 0,
+  browStyle: 0,
+  faceStyle: 0,
+  faceMark: 0,
+  heightCm: 170,
+  weightKg: 62,
+  heightScale: 1,
+  buildScale: 1,
+};
 
 export function makeSkinSynthDisciple(opts: {
   ln: number;
@@ -380,6 +400,7 @@ export function makeSkinSynthDisciple(opts: {
     st: 'home',
     isl: 0,
     g: opts.gender ?? 0,
+    look: NEUTRAL_PREVIEW_LOOK,
   };
 }
 
@@ -446,11 +467,13 @@ export function createFullBodyPreviewRig(
     : d.eq?.weapon?.fxColor ??
       (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined);
 
+  const look = ensureDiscipleLook(d, vsIdx ?? 0);
   const rig: AvatarRig = {
     g: gender,
     w: tier,
     a: tier,
     ln: d.ln,
+    look,
     charSkinId: charSkin?.id,
     wStyle: wStyle || undefined,
     wFxColor: wFx,
@@ -592,15 +615,11 @@ export function computeBottomAnchoredFraming(
   const safeAspect = Math.max(0.35, aspect);
   const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(15));
   const BASE_MIN_Y = -0.058;
-  const BASE_V_CENTER = 0.922;
-  const isAscendedOversize = bounds.heightY > 1.82;
-  const vNeeded = isAscendedOversize
-    ? Math.max(
-        BASE_V_CENTER,
-        bounds.heightY / 1.9,
-        (bounds.maxHalfX * 0.94) / safeAspect
-      )
-    : BASE_V_CENTER;
+  // Slightly wider fixed anchor keeps feet pinned and body size consistent across all classes & weapons
+  const BASE_V_CENTER = 0.99;
+  const vByHeight = bounds.heightY > 1.98 ? bounds.heightY / 1.94 : BASE_V_CENTER;
+  const vByWidth = bounds.maxHalfX > safeAspect * 1.04 ? (bounds.maxHalfX * 0.94) / safeAspect : BASE_V_CENTER;
+  const vNeeded = Math.max(BASE_V_CENTER, vByHeight, vByWidth);
   const dist = vNeeded / tanHalfFov;
   const lookY = BASE_MIN_Y + vNeeded;
   return { dist, lookY, tanHalfFov };
@@ -635,7 +654,8 @@ export function getDiscipleFullBodyUrl(
     slotVisKey(d.eq?.boots),
     slotVisKey(d.eq?.bracelet),
   ].join('|');
-  const key = `fb16|g=${gender}|t=${tier}|ln=${d.ln}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}|y=${yawDeg}`;
+  const lkSig = discipleLookKey(ensureDiscipleLook(d, vsIdx ?? 0));
+  const key = `fb18|g=${gender}|t=${tier}|ln=${d.ln}|lk=${lkSig}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}|y=${yawDeg}`;
 
   const hit = renderCache.get(key);
   if (hit) return hit;
@@ -682,8 +702,8 @@ export function getVillagerPortraitUrl(v: VillagerEntity, villagerIdx = 0): stri
   const p = v.profile;
   const spec = v.wStats?.specialty || 'novice';
   const key = p
-    ? `v4|wk=${v.wk}|sp=${spec}|g=${p.gender}|a=${p.age}|hs=${p.hairStyle}|hc=${p.hairColorIdx}|sk=${p.skinIdx}|cl=${p.clothIdx}|pa=${p.pantsIdx}|ha=${p.hatColorIdx}|ap=${p.hasApron ? 1 : 0}|bd=${p.hasBeard ? 1 : 0}|skt=${p.hasSkirt ? 1 : 0}`
-    : `v4|wk=${v.wk}|sp=${spec}|idx=${villagerIdx}`;
+    ? `v5|wk=${v.wk}|sp=${spec}|g=${p.gender}|a=${p.age}|hs=${p.hairStyle}|hc=${p.hairColorIdx}|sk=${p.skinIdx}|ec=${p.eyeColorIdx ?? 0}|hc2=${p.heightCm ?? 0}|wk2=${p.weightKg ?? 0}|cl=${p.clothIdx}|pa=${p.pantsIdx}|ha=${p.hatColorIdx}|ap=${p.hasApron ? 1 : 0}|bd=${p.hasBeard ? 1 : 0}|skt=${p.hasSkirt ? 1 : 0}`
+    : `v5|wk=${v.wk}|sp=${spec}|idx=${villagerIdx}`;
 
   const hit = renderCache.get(key);
   if (hit) return hit;
