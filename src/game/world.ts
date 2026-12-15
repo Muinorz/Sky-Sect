@@ -1591,7 +1591,7 @@ export class WorldState {
       }
     }
 
-    if (n && !silent) this.cb.toast('🏘️ หอพักชาวบ้าน 📦 หอคลัง 🔨 โรงตีเหล็ก และ ⚔️ ลานค่ายกลกระบี่ลอยฟ้า พร้อมแล้ว!');
+    if (n && !silent) this.cb.toast('🏘️ เรือนพักรวมโบราณ 📦 หอคลังโบราณ 🔨 โรงหลอมศาสตราวุธโบราณ และ ⚔️ ลานค่ายกลกระบี่ลอยฟ้า พร้อมแล้ว!');
   }
 
   public tavern(): { x: number; z: number; g: THREE.Group } | null {

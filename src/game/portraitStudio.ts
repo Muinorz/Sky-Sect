@@ -44,8 +44,8 @@ import type {
 } from '../types/game';
 
 const STUDIO_SIZE = 192;
-const FULL_BODY_W = 420;
-const FULL_BODY_H = 400;
+const FULL_BODY_W = 336;
+const FULL_BODY_H = 320;
 const MAX_CACHE_ENTRIES = 800;
 
 interface StudioContext {
@@ -578,7 +578,7 @@ export function createFullBodyPreviewRig(
   let maxY = -Infinity;
   let maxHalfX = 0.3;
   let maxHalfZ = 0.3;
-  for (const sampleDeg of [0, 30, 60, 90, 120, 150]) {
+  for (const sampleDeg of [0, 90]) {
     rig.grp.rotation.y = THREE.MathUtils.degToRad(sampleDeg);
     rig.grp.updateMatrixWorld(true);
     TMP_BOX.setFromObject(rig.grp);

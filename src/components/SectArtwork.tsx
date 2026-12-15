@@ -26,13 +26,37 @@ import {
 } from '../game/skins';
 import type { DiscipleData, GearItem, GearSlot, SkinKind, VillagerEntity } from '../types/game';
 
-export function snapYawDeg(deg: number, step = 15): number {
+export function snapYawDeg(deg: number, step = 30): number {
   return ((Math.round(deg / step) * step) % 360 + 360) % 360;
 }
 
-export function useTurntableDrag(initialYaw = 15) {
-  const [yawDeg, setYawDeg] = useState<number>(() => snapYawDeg(initialYaw, 15));
+export function useTurntableDrag(initialYaw = 30) {
+  const [yawDeg, setYawDeg] = useState<number>(() => snapYawDeg(initialYaw, 30));
   const dragRef = useRef<{ pointerId: number; startX: number; startYaw: number } | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const pendingYawRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current != null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, []);
+
+  const clearDrag = () => {
+    dragRef.current = null;
+    if (rafRef.current != null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (pendingYawRef.current != null) {
+      const finalYaw = pendingYawRef.current;
+      pendingYawRef.current = null;
+      setYawDeg((prev) => (prev === finalYaw ? prev : finalYaw));
+    }
+  };
 
   const bindDrag = {
     onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
@@ -53,12 +77,22 @@ export function useTurntableDrag(initialYaw = 15) {
       const st = dragRef.current;
       if (!st || st.pointerId !== e.pointerId) return;
       const dx = e.clientX - st.startX;
-      const nextYaw = snapYawDeg(st.startYaw + dx * 1.15, 15);
-      setYawDeg((prev) => (prev === nextYaw ? prev : nextYaw));
+      const nextYaw = snapYawDeg(st.startYaw + dx * 1.15, 30);
+      pendingYawRef.current = nextYaw;
+      if (rafRef.current == null) {
+        rafRef.current = window.requestAnimationFrame(() => {
+          rafRef.current = null;
+          const targetYaw = pendingYawRef.current;
+          pendingYawRef.current = null;
+          if (targetYaw != null) {
+            setYawDeg((prev) => (prev === targetYaw ? prev : targetYaw));
+          }
+        });
+      }
     },
     onPointerUp: (e: ReactPointerEvent<HTMLElement>) => {
       if (dragRef.current?.pointerId === e.pointerId) {
-        dragRef.current = null;
+        clearDrag();
         try {
           if (e.currentTarget.hasPointerCapture(e.pointerId)) {
             e.currentTarget.releasePointerCapture(e.pointerId);
@@ -70,13 +104,13 @@ export function useTurntableDrag(initialYaw = 15) {
     },
     onPointerCancel: (e: ReactPointerEvent<HTMLElement>) => {
       if (dragRef.current?.pointerId === e.pointerId) {
-        dragRef.current = null;
+        clearDrag();
       }
     },
   };
 
   const rotateStep = (delta = 90) => {
-    setYawDeg((prev) => snapYawDeg(prev + delta, 15));
+    setYawDeg((prev) => snapYawDeg(prev + delta, 30));
   };
 
   return { yawDeg, setYawDeg, rotateStep, bindDrag };

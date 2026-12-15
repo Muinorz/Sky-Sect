@@ -26,10 +26,6 @@ export interface BlacksmithWorkspaceProps {
   onRefresh: () => void;
 }
 
-interface BlacksmithModalProps extends BlacksmithWorkspaceProps {
-  onClose: () => void;
-}
-
 function fmtPct(ratio: number): string {
   return `${Math.round(ratio * 100)}%`;
 }
@@ -1061,66 +1057,6 @@ export function BlacksmithWorkspace({
             </span>
           </button>
         )}
-      </div>
-    </div>
-  );
-}
-
-export function BlacksmithModal({
-  onClose,
-  ...workspaceProps
-}: BlacksmithModalProps) {
-  const enh = workspaceProps.engine.getEnhanceState();
-  const coins = Math.floor(workspaceProps.engine.gems);
-  const starStones = Math.max(0, Math.floor(enh.starStones || 0));
-  const discipleCount = workspaceProps.engine.sect.el_().length;
-  const focusTarget = workspaceProps.initialTarget ?? 'weapon';
-  const curLv = getEnhanceLevel(enh, focusTarget);
-  const curStars = getEnhanceStars(enh, focusTarget);
-  const tierMeta = getEnhanceTierMeta(curLv, curStars);
-
-  return (
-    <div className="ov" onClick={onClose}>
-      <div
-        className="card cardSteady cardSmithy"
-        style={
-          {
-            '--smithy-col': tierMeta.color,
-            '--smithy-glow': tierMeta.glow,
-          } as CSSProperties
-        }
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="cardHead hasCloseBtn smithyHead">
-          <div className="cardHeadMain">
-            <h2>🔨 ร้านตีเหล็กสำนัก</h2>
-            <div className="cardSubMeta">
-              ตีบวกทั้งสำนัก · ศิษย์ทุกคนรับผลเท่ากัน ({discipleCount} คน) · 0★–{ENHANCE_MAX_STARS}★ (+1–{ENHANCE_STEP_MAX})
-            </div>
-          </div>
-          <div className="smithyHeadRight">
-            <div className="smithyWalletMeta" aria-label="ทรัพยากรตีเหล็ก">
-              <span>🪙 {coins.toLocaleString('en')}</span>
-              <span aria-hidden="true">·</span>
-              <span className={starStones > 0 ? 'hasStones' : ''} title="ศิลาดารา (จากเลเวลสำนัก)">
-                🌟 {starStones.toLocaleString('en')}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className={enh.luckTokens > 0 ? 'hasTokens' : ''} title="เหรียญเสริมดวง">
-                🧿 {enh.luckTokens.toLocaleString('en')}
-              </span>
-            </div>
-            <button
-              type="button"
-              className="modalCloseX"
-              aria-label="ปิดร้านตีเหล็ก"
-              onClick={onClose}
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-        <BlacksmithWorkspace {...workspaceProps} />
       </div>
     </div>
   );

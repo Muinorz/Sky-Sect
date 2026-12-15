@@ -305,7 +305,7 @@ export function SkinWorkspace({
   const [previewWpnKey, setPreviewWpnKey] = useState<string | null>(initState.wpnKey);
   const [skinScope, setSkinScope] = useState<'native' | 'shared'>('native');
   const [previewGender, setPreviewGender] = useState<0 | 1>(0);
-  const { yawDeg, setYawDeg, rotateStep, bindDrag } = useTurntableDrag(15);
+  const { yawDeg, setYawDeg, rotateStep, bindDrag } = useTurntableDrag(30);
   const [showRates, setShowRates] = useState(false);
   const [gachaSpotlightKey, setGachaSpotlightKey] = useState<string | null>(null);
 
@@ -361,7 +361,7 @@ export function SkinWorkspace({
 
   useEffect(() => {
     setShowRates(false);
-    setYawDeg(15);
+    setYawDeg(30);
   }, [mode, setYawDeg]);
 
   const clearTimers = () => {
@@ -684,46 +684,101 @@ export function SkinWorkspace({
     onSwitchMode('skins', item.ln);
   };
 
+  const renderUnifiedToolbar = () => (
+    <div className="gachaTopToolbar">
+      <div className="gachaToolbarLeft">
+        <div className="gachaModeTabs" role="tablist" aria-label="มุมมองสกินและอัญเชิญ">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!showRates && mode === 'skins'}
+            disabled={isPulling}
+            className={!showRates && mode === 'skins' ? 'on' : ''}
+            onClick={() => {
+              setShowRates(false);
+              if (mode !== 'skins') onSwitchMode('skins', previewLn);
+            }}
+          >
+            🎨 คลังอาวุธ
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!showRates && mode === 'gacha'}
+            disabled={isPulling}
+            className={!showRates && mode === 'gacha' ? 'on' : ''}
+            onClick={() => {
+              setShowRates(false);
+              if (mode !== 'gacha') onSwitchMode('gacha', previewLn);
+            }}
+          >
+            🎲 อัญเชิญ
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={showRates}
+            disabled={isPulling}
+            className={showRates ? 'on' : ''}
+            onClick={() => setShowRates(true)}
+          >
+            📊 เรต &amp; ตั๋ว
+          </button>
+        </div>
+        {recentPull.length > 0 && !showResultModal && !isPulling && (
+          <button
+            type="button"
+            className="gachaLedgerLink isRecentLink"
+            onClick={() => setShowResultModal(true)}
+          >
+            🃏 ล่าสุด ({recentPull.length})
+          </button>
+        )}
+      </div>
+
+      <div className="gachaLedgerRow" aria-label="ทรัพยากรสกินและอัญเชิญ">
+        {!showRates && mode === 'skins' ? (
+          <>
+            <span>
+              ปลดล็อค {visibleUnlockedCount}/{visibleSkinEntries.length}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="isShard">🧩 {shards.toLocaleString('en')}</span>
+            <span aria-hidden="true">·</span>
+            <span>{memberCountByLn[previewLn] ?? 0} คน</span>
+          </>
+        ) : (
+          <>
+            <span className={pityReady ? 'isGold' : ''}>
+              การันตี {displayPity}/{SKIN_PITY_MAX}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="isShard">🧩 {shards.toLocaleString('en')}</span>
+            {onOpenQuests && (
+              <>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  className="gachaLedgerLink"
+                  disabled={isPulling}
+                  onClick={onOpenQuests}
+                >
+                  +หาตั๋ว 🎫
+                </button>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <>
-      {mode === 'skins' ? (
+      {!showRates && mode === 'skins' ? (
         <>
           <div className="cardBody gachaSanctuaryBody">
-            {/* Top Bar matching Gacha: Segmented Scope Tabs + Unboxed Ledger */}
-            <div className="gachaTopToolbar">
-              <div className="gachaToolbarLeft">
-                <div className="gachaModeTabs" role="tablist" aria-label="กรองรายการอาวุธ">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={skinScope === 'native'}
-                    className={skinScope === 'native' ? 'on' : ''}
-                    onClick={() => setSkinScope('native')}
-                  >
-                    {(LN[previewLn] ?? LN[0]).i} สายนี้ ({nativeWpnEntries.length})
-                  </button>
-                  {sharedCompatEntries.length > 0 && (
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={skinScope === 'shared'}
-                      className={skinScope === 'shared' ? 'on' : ''}
-                      onClick={() => setSkinScope('shared')}
-                    >
-                      🔗 ใช้ร่วมได้ ({sharedCompatEntries.length})
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="gachaLedgerRow" aria-label="สถานะคลังสกิน">
-                <span>
-                  ปลดล็อค {visibleUnlockedCount}/{visibleSkinEntries.length}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>{memberCountByLn[previewLn] ?? 0} คนในสาย</span>
-              </div>
-            </div>
+            {renderUnifiedToolbar()}
 
             {/* Main 2-Column Sanctuary Grid (Exact Gacha Structure) */}
             {selectedEntry && (() => {
@@ -817,13 +872,6 @@ export function SkinWorkspace({
 
                       <div className="gachaStageTitleRow">
                         <h3 style={{ color: rc }}>{selectedEntry.name}</h3>
-                        <button
-                          type="button"
-                          className="gachaInspectLink"
-                          onClick={() => onSwitchMode('gacha', previewLn)}
-                        >
-                          🎲 ไปสุ่ม ↗
-                        </button>
                       </div>
 
                       <div className="gachaStageStats" title={selectedEntry.desc}>
@@ -889,6 +937,25 @@ export function SkinWorkspace({
                           </button>
                         </div>
                       </div>
+
+                      {sharedCompatEntries.length > 0 && (
+                        <div className="gachaFocusStatChips" role="group" aria-label="กรองรายการอาวุธ">
+                          <button
+                            type="button"
+                            className={`gachaFocusStatChip${skinScope === 'native' ? ' on' : ''}`}
+                            onClick={() => setSkinScope('native')}
+                          >
+                            {previewLnInfo.i} ประจำสาย ({nativeWpnEntries.length})
+                          </button>
+                          <button
+                            type="button"
+                            className={`gachaFocusStatChip${skinScope === 'shared' ? ' on' : ''}`}
+                            onClick={() => setSkinScope('shared')}
+                          >
+                            🔗 ใช้ร่วมได้ ({sharedCompatEntries.length})
+                          </button>
+                        </div>
+                      )}
 
                       <div className="gachaPickGrid isScrollable">
                         {visibleSkinEntries.map((entry) => {
@@ -979,7 +1046,7 @@ export function SkinWorkspace({
                         <span>
                           {selectedEntry.rarity === 0
                             ? `สุ่มสกินอาวุธเพิ่มเพื่อรับโบนัสทั้ง${previewLnInfo.n}`
-                            : 'โบนัสมีผลกับศิษย์ทั้งสาย · ตีบวกและอัปดาวได้ที่โรงตีเหล็ก'}
+                            : 'โบนัสมีผลกับศิษย์ทั้งสาย · ตีบวกและอัปดาวได้ที่แท็บ 🔨 ตีบวก (โรงหลอมศาสตราวุธ)'}
                         </span>
                       </div>
                     </div>
@@ -1088,60 +1155,7 @@ export function SkinWorkspace({
       ) : (
         <>
           <div className="cardBody gachaSanctuaryBody">
-            {/* Clean Top Bar: Segmented View Switch + Unboxed Telemetry Ledger */}
-            <div className="gachaTopToolbar">
-              <div className="gachaToolbarLeft">
-                <div className="gachaModeTabs" role="tablist" aria-label="มุมมองหน้าอัญเชิญสกิน">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={!showRates}
-                    className={!showRates ? 'on' : ''}
-                    onClick={() => setShowRates(false)}
-                  >
-                    ✨ แท่นอัญเชิญ
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={showRates}
-                    disabled={isPulling}
-                    className={showRates ? 'on' : ''}
-                    onClick={() => setShowRates(true)}
-                  >
-                    📊 เรต &amp; แหล่งตั๋ว
-                  </button>
-                </div>
-                {recentPull.length > 0 && !showResultModal && !isPulling && (
-                  <button
-                    type="button"
-                    className="gachaLedgerLink isRecentLink"
-                    onClick={() => setShowResultModal(true)}
-                  >
-                    🃏 ล่าสุด ({recentPull.length})
-                  </button>
-                )}
-              </div>
-
-              <div className="gachaLedgerRow" aria-label="สถานะการันตี">
-                <span className={pityReady ? 'isGold' : ''}>
-                  การันตีเซียน {displayPity}/{SKIN_PITY_MAX}
-                </span>
-                {onOpenQuests && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <button
-                      type="button"
-                      className="gachaLedgerLink"
-                      disabled={isPulling}
-                      onClick={onOpenQuests}
-                    >
-                      +หาตั๋ว 🎫
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
+            {renderUnifiedToolbar()}
 
             {!showRates ? (
               (() => {
@@ -1696,7 +1710,10 @@ export function SkinWorkspace({
                 <button
                   type="button"
                   className="gachaPullBtn isSingle"
-                  onClick={() => setShowRates(false)}
+                  onClick={() => {
+                    setShowRates(false);
+                    onSwitchMode('gacha', previewLn);
+                  }}
                 >
                   <span className="gachaPullTitle">← กลับแท่นอัญเชิญ</span>
                   <span className="gachaPullCost">พรีวิว 3D &amp; สุ่มอาวุธ</span>
@@ -1710,6 +1727,7 @@ export function SkinWorkspace({
                   disabled={isPulling}
                   onClick={() => {
                     setShowRates(false);
+                    if (mode !== 'gacha') onSwitchMode('gacha', previewLn);
                     handlePull('ticket10');
                   }}
                 >

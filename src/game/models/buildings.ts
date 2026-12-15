@@ -165,7 +165,7 @@ export function addLowPolyRubbleCluster(
       oz,
       g,
       0,
-      { roughness: 0.9, flatShading: true, tex: 'stone' },
+      { roughness: 0.9, flatShading: true, tex: 'stone', ...GROUND_STEP_MAT },
       mf
     );
     shard.rotation.set(rnd(-0.35, 0.35), rnd(0, 3.14), rnd(-0.35, 0.35));
@@ -383,10 +383,11 @@ function addBrokenPlinth(
   const darkCoreCol = isWood ? 0x2a1c10 : 0x271f17;
   const edgeMatCol = isWood ? pick(WEATHER_WOOD_COLS) : pick(WEATHER_STONE_COLS);
 
-  // Recessed dark inner sub-foundation core kept strictly below top slab so it never Z-fights
+  // Recessed dark inner sub-foundation core kept strictly inside perimeter rim & below top slab so it never Z-fights
+  const coreRim = Math.min(0.11, Math.min(w, d) * 0.14);
   const coreH = Math.max(0.008, h * 0.60);
   mkMesh(
-    gBox(Math.max(0.02, w - 0.1), coreH, Math.max(0.02, d - 0.1)),
+    gBox(Math.max(0.02, w - coreRim * 2 - 0.02), coreH, Math.max(0.02, d - coreRim * 2 - 0.02)),
     darkCoreCol,
     0,
     coreH * 0.5 + 0.001,
@@ -479,7 +480,7 @@ function addBrokenPlinth(
         mf
       );
       stub.rotation.set(rnd(-0.05, 0.05), rnd(-0.18, 0.18), rnd(-0.05, 0.05));
-      addLowPolyRubbleCluster(mf, pg, cx + sx * 0.015, 0, cz + sz * 0.015, 0.036, 2);
+      addLowPolyRubbleCluster(mf, pg, cx + sx * 0.015, 0.006, cz + sz * 0.015, 0.032, 2);
       if (maybe(0.65)) addLowPolyMossCluster(mf, pg, cx, stubH, cz, 0.72);
     } else {
       const blk = mkMesh(gBox(rim - 0.006, cornerH, rim - 0.006), col, cx, cornerH * 0.5, cz, pg, 0, { roughness: 0.88, tex: 'stone' }, mf);
@@ -564,7 +565,7 @@ function addWeatheredStairStep(
     0,
     sg,
     0,
-    { roughness: 0.94, tex: 'stone' },
+    { roughness: 0.94, tex: 'stone', ...GROUND_STEP_MAT },
     mf
   );
   // Two split tread slabs seated cleanly above riser top with zero grazing face intersection
@@ -1520,7 +1521,7 @@ function addLanternPost(
   wear = 0.7
 ) {
   const tg = grp(g, x, y, z);
-  const baseBlk = mkMesh(gBox(0.076, 0.044, 0.076), pick(STONE_BASE_COLS), 0, 0.02, 0, tg, 0, { tex: 'stone' }, mf);
+  const baseBlk = mkMesh(gBox(0.076, 0.044, 0.076), pick(STONE_BASE_COLS), 0, 0.022, 0, tg, 0, { tex: 'stone', ...GROUND_STEP_MAT }, mf);
   if (wear >= 0.45) {
     baseBlk.rotation.y = rnd(-0.18, 0.18);
     tg.rotation.z = rnd(-0.045, 0.045);
@@ -2659,8 +2660,8 @@ function buildCoreSectBuilding(
     const rCol = tr >= 4 ? pick(WARM_ROOF_COLS) : pick(SLATE_ROOF_COLS);
     const eaveCol = 0x5c391e;
 
-    // Clean stone entrance stair at front
-    addWeatheredStairStep(mf, body, 0.44, 0.062, 0.11, 0xb5ac98, 0, -0.004, 0.498, smithWear);
+    // Clean stone entrance stair at front (separated cleanly from plinth & ground tiles)
+    addWeatheredStairStep(mf, body, 0.44, 0.062, 0.11, 0xb5ac98, 0, 0.002, 0.502, smithWear);
 
     // 4 neat open-air corner pillars & perimeter tie-beams (no enclosing walls)
     for (const sx of [-1, 1] as const) {
@@ -2872,35 +2873,46 @@ function buildTownOrLegacyBuilding(
   if (t === 28) {
     // 🏚️ Ancient Ruined Xianxia Villager Dormitory (หอพักชาวบ้านโบราณผุพัง — ไม้เก่าคร่ำคร่า ผนังร้าว มีมอสเกาะ หลังคาแหว่งเท่ๆ และเตียงนอนเรียงเปิดโล่ง)
     const dormWear = 0.82;
-    const w = 0.96;
-    const d = 0.94;
-    const plinthH = 0.05;
-    const deckY = -0.008 + plinthH;
+    const w = 0.92;
+    const d = 0.86;
+    const plinthH = 0.046;
+    const plinthBaseY = -0.002;
+    const deckY = plinthBaseY + plinthH;
     const trimWood = 0x3b2414;
     const beamWood = 0x4d311b;
     const agedPlaster = 0xc5b89d;
     const rCol = pick([0x434852, 0x52453c, 0x3c4a46]);
     const tarnishBronze = 0x6c572f;
 
-    // 1. Cracked ancient courtyard plinth + weathered plank deck + chipped entry stone step + corner moss/rubble
-    addBrokenPlinth(mf, body, w, plinthH, d, 0x8f8877, 0, -0.008, 0, dormWear, false);
-    mkMesh(gBox(w - 0.09, 0.012, d - 0.09), 0x5c3e26, 0, deckY + 0.004, 0, body, 0, { roughness: 0.92, tex: 'wood' }, mf);
-    // Crooked weathered overlay floorboards & dark floor seam cracks
+    // 1. Cracked ancient courtyard plinth + raised plank deck + cleanly separated entry stone step + corner moss/rubble
+    addBrokenPlinth(mf, body, w, plinthH, d, 0x8f8877, 0, plinthBaseY, 0, dormWear, false);
+    mkMesh(gBox(w - 0.06, 0.01, d - 0.06), 0x5c3e26, 0, deckY + 0.006, 0, body, 0, { roughness: 0.92, tex: 'wood' }, mf);
+    // Crooked weathered overlay floorboards & dark floor seam cracks seated cleanly on top of deck
     for (const [fx, fz, fw, fd, ry] of [
-      [-0.24, 0.2, 0.22, 0.06, 0.06],
+      [-0.24, 0.18, 0.22, 0.06, 0.06],
       [0.18, -0.1, 0.2, 0.055, -0.05],
-      [-0.02, 0.28, 0.26, 0.05, 0.03],
+      [-0.02, 0.25, 0.26, 0.05, 0.03],
     ] as [number, number, number, number, number][]) {
-      const pBoard = mkMesh(gBox(fw, 0.007, fd), pick(WEATHER_WOOD_COLS), fx, deckY + 0.011, fz, body, 0, { roughness: 0.94, tex: 'wood' }, mf);
+      const pBoard = mkMesh(
+        gBox(fw, 0.005, fd),
+        pick(WEATHER_WOOD_COLS),
+        fx,
+        deckY + 0.0135,
+        fz,
+        body,
+        0,
+        { roughness: 0.94, tex: 'wood', ...GROUND_STEP_MAT },
+        mf
+      );
       pBoard.rotation.y = ry;
     }
-    addPlinthWeathering(mf, body, w, d, deckY, 0, 0, dormWear, true, true);
-    addWeatheredStairStep(mf, body, 0.44, 0.036, 0.12, 0x9e9582, 0, -0.004, d * 0.5 + 0.045, dormWear);
-    addGardenBorder(mf, body, w * 0.96, d * 0.92, 0, 0, -0.06, true);
+    addPlinthWeathering(mf, body, w, d, deckY + 0.012, 0, 0, dormWear, true, true);
+    addWeatheredStairStep(mf, body, 0.42, 0.038, 0.105, 0x9e9582, 0, 0.002, d * 0.5 + 0.062, dormWear);
+    addGardenBorder(mf, body, w, d, 0.006, 0, -0.14, true);
 
     // 2. Six ancient weathered timber pillars with split cores, tarnished bronze collars & crooked eaves beams
-    const px = 0.42;
-    const pz = 0.39;
+    const px = 0.4;
+    const pz = 0.365;
     const pH = 0.44;
     for (const sx of [-1, 1] as const) {
       for (const sz of [-1, 0, 1] as const) {
@@ -2978,24 +2990,24 @@ function buildTownOrLegacyBuilding(
       [0.26, 0x3b4d66],
     ];
     const bedSlots: BedSlotMeta[] = [];
-    const bzPos = -0.01;
-    const bunkLen = 0.68;
-    const pillowLz = -0.27;
+    const bzPos = 0.0;
+    const bunkLen = 0.64;
+    const pillowLz = -0.25;
     for (const [bxPos, blanketCol] of bunkSpecs) {
-      // Aged timber frame + slightly worn headboard & footboard posts
-      mkMesh(gBox(0.195, 0.036, bunkLen), beamWood, bxPos, deckY + 0.022, bzPos, body, 0, { roughness: 0.9, tex: 'wood' }, mf);
-      mkMesh(gBox(0.202, 0.068, 0.022), trimWood, bxPos, deckY + 0.052, bzPos - bunkLen * 0.5 + 0.012, body, 0, { roughness: 0.9, tex: 'wood' }, mf);
-      mkMesh(gBox(0.202, 0.044, 0.018), trimWood, bxPos, deckY + 0.04, bzPos + bunkLen * 0.5 - 0.01, body, 0, { roughness: 0.9, tex: 'wood' }, mf);
+      // Aged timber frame + slightly worn headboard & footboard posts seated cleanly above deckY + 0.011
+      mkMesh(gBox(0.195, 0.036, bunkLen), beamWood, bxPos, deckY + 0.029, bzPos, body, 0, { roughness: 0.9, tex: 'wood' }, mf);
+      mkMesh(gBox(0.202, 0.068, 0.022), trimWood, bxPos, deckY + 0.059, bzPos - bunkLen * 0.5 + 0.012, body, 0, { roughness: 0.9, tex: 'wood' }, mf);
+      mkMesh(gBox(0.202, 0.044, 0.018), trimWood, bxPos, deckY + 0.047, bzPos + bunkLen * 0.5 - 0.01, body, 0, { roughness: 0.9, tex: 'wood' }, mf);
       // Woven straw sleeping mat + faded patched quilt + plump pillow
-      mkMesh(gBox(0.172, 0.018, bunkLen - 0.045), 0xa8925e, bxPos, deckY + 0.048, bzPos, body, 0, { roughness: 0.9 }, mf);
-      mkMesh(gBox(0.176, 0.016, 0.36), blanketCol, bxPos, deckY + 0.058, bzPos + 0.09, body, 0, { roughness: 0.9 }, mf);
-      mkMesh(gBox(0.124, 0.024, 0.066), 0xded4bc, bxPos, deckY + 0.064, pillowLz, body, 0, { roughness: 0.85 }, mf);
+      mkMesh(gBox(0.172, 0.018, bunkLen - 0.045), 0xa8925e, bxPos, deckY + 0.055, bzPos, body, 0, { roughness: 0.9 }, mf);
+      mkMesh(gBox(0.176, 0.016, 0.34), blanketCol, bxPos, deckY + 0.065, bzPos + 0.085, body, 0, { roughness: 0.9 }, mf);
+      mkMesh(gBox(0.124, 0.024, 0.066), 0xded4bc, bxPos, deckY + 0.071, pillowLz, body, 0, { roughness: 0.85 }, mf);
 
       bedSlots.push({
         lx: bxPos,
         lz: bzPos,
         pillowLz,
-        topY: deckY + 0.068,
+        topY: deckY + 0.075,
         entryLx: bxPos,
         entryLz: d * 0.5 + 0.14,
         bedYawLocal: 0,
@@ -3003,16 +3015,26 @@ function buildTownOrLegacyBuilding(
     }
     root.userData.bedSlots = bedSlots;
 
-    // 6. Outer weathered props tucked cleanly at front-right corner outside bed entrances
-    const crX = px + 0.02;
-    const crZ = d * 0.5 - 0.1;
-    const crate = mkMesh(gBox(0.09, 0.064, 0.08), pick(WEATHER_WOOD_COLS), crX, 0.032, crZ, body, 0, { roughness: 0.92, tex: 'wood' }, mf);
+    // 6. Outer weathered props tucked cleanly outside the plinth with non-overlapping ground clearance
+    const crX = w * 0.5 + 0.055;
+    const crZ = d * 0.5 - 0.13;
+    const crate = mkMesh(
+      gBox(0.09, 0.064, 0.08),
+      pick(WEATHER_WOOD_COLS),
+      crX,
+      0.034,
+      crZ,
+      body,
+      0,
+      { roughness: 0.92, tex: 'wood', ...GROUND_STEP_MAT },
+      mf
+    );
     crate.rotation.y = 0.28;
-    const hat = mkMesh(gCone(0.062, 0.032, 7), 0xb09352, crX, 0.08, crZ, body, 0, { roughness: 0.92 }, mf);
+    const hat = mkMesh(gCone(0.062, 0.032, 7), 0xb09352, crX, 0.082, crZ, body, 0, { roughness: 0.92 }, mf);
     hat.rotation.z = -0.18;
 
-    // Mossy ancient stone lantern at front-left courtyard corner
-    addLanternPost(mf, body, -(px + 0.035), 0, d * 0.5 + 0.03, 0.22, dormWear);
+    // Mossy ancient stone lantern at front-left courtyard corner clear of plinth & front step
+    addLanternPost(mf, body, -(w * 0.5 + 0.046), 0.004, d * 0.5 + 0.048, 0.22, dormWear);
 
     markSolidCasters(root);
     root.userData.an = (_dt: number, tm: number) => {
@@ -3269,10 +3291,10 @@ function buildTownOrLegacyBuilding(
     const d = 0.5 + tier * 0.035;
     const rCol = tier >= 2 ? pick([0x32495e, 0x2c4054]) : pick([0x7a3b2a, 0x6e3526]);
 
-    // Cracked & mossy ancient stone dais + chipped entry threshold (clear of stepping stones)
-    addBrokenPlinth(mf, body, plat, bH + 0.012, plat, 0x9b9280, 0, -0.01, 0, storeWear, false);
-    addWeatheredStairStep(mf, body, 0.3, 0.038, 0.08, 0xb3aa98, 0, -0.01, plat * 0.5 + 0.042, storeWear);
-    addPlinthWeathering(mf, body, plat, plat, bH, 0, 0, storeWear, false, true);
+    // Cracked & mossy ancient stone dais + chipped entry threshold (clear of ground tiles & stepping stones)
+    addBrokenPlinth(mf, body, plat, bH + 0.004, plat, 0x9b9280, 0, -0.002, 0, storeWear, false);
+    addWeatheredStairStep(mf, body, 0.3, 0.038, 0.08, 0xb3aa98, 0, 0.002, plat * 0.5 + 0.048, storeWear);
+    addPlinthWeathering(mf, body, plat, plat, bH + 0.002, 0, 0, storeWear, false, true);
 
     // Open-air heavy timber pillars & top tie-beams (no enclosing walls!)
     const px = w * 0.48;
@@ -3630,7 +3652,8 @@ function buildDiscipleHouseMesh(
   const w = 0.88 + (houseLv >= 3 ? 0.04 : 0);
   const d = 0.86 + (houseLv >= 3 ? 0.04 : 0);
   const plinthH = 0.044 + (houseLv - 1) * 0.008;
-  const deckY = -0.008 + plinthH;
+  const plinthBaseY = -0.002;
+  const deckY = plinthBaseY + plinthH;
   const ruinWear = Math.max(0.56, 0.84 - (houseLv - 1) * 0.06);
   const agedDeckCol = dimColor(cfg.deckCol, 0.78);
   const agedPillarCol = dimColor(cfg.pillarCol, 0.84);
@@ -3639,21 +3662,31 @@ function buildDiscipleHouseMesh(
   const tarnishBronze = 0x765e32;
 
   // 1. Cracked ancient terrace plinth + weathered stone front step + corner moss & rubble
-  addBrokenPlinth(mf, body, w, plinthH, d, agedDeckCol, 0, -0.008, 0, ruinWear, cfg.isWoodDeck);
+  addBrokenPlinth(mf, body, w, plinthH, d, agedDeckCol, 0, plinthBaseY, 0, ruinWear, cfg.isWoodDeck);
   if (cfg.isWoodDeck) {
     for (const [fx, fz, fw, fd, ry] of [
       [-0.16, 0.22, 0.22, 0.055, 0.05],
       [0.14, -0.12, 0.2, 0.05, -0.06],
     ] as [number, number, number, number, number][]) {
-      const pBoard = mkMesh(gBox(fw, 0.007, fd), pick(WEATHER_WOOD_COLS), fx, deckY + 0.006, fz, body, 0, { roughness: 0.94, tex: 'wood' }, mf);
+      const pBoard = mkMesh(
+        gBox(fw, 0.006, fd),
+        pick(WEATHER_WOOD_COLS),
+        fx,
+        deckY + 0.004,
+        fz,
+        body,
+        0,
+        { roughness: 0.94, tex: 'wood', ...GROUND_STEP_MAT },
+        mf
+      );
       pBoard.rotation.y = ry;
     }
   }
-  addPlinthWeathering(mf, body, w, d, deckY, 0, 0, ruinWear, cfg.isWoodDeck, true);
-  addWeatheredStairStep(mf, body, 0.36, 0.032, 0.115, cfg.isWoodDeck ? 0x998e7b : agedDeckCol, 0, -0.002, d * 0.5 + 0.045, ruinWear);
+  addPlinthWeathering(mf, body, w, d, deckY + 0.004, 0, 0, ruinWear, cfg.isWoodDeck, true);
+  addWeatheredStairStep(mf, body, 0.36, 0.036, 0.105, cfg.isWoodDeck ? 0x998e7b : agedDeckCol, 0, 0.002, d * 0.5 + 0.06, ruinWear);
 
   // Subtle corner garden tufts at outer back corners so front & sides stay cleanly open
-  addGardenBorder(mf, body, w * 0.96, d * 0.9, 0, 0, -0.14, true);
+  addGardenBorder(mf, body, w, d, 0.006, 0, -0.14, true);
 
   // 2. 4 weathered corner pillars + darkened eaves beams (front & sides remain open for bed entry)
   const px = 0.365 + (houseLv >= 3 ? 0.015 : 0);
@@ -3715,7 +3748,7 @@ function buildDiscipleHouseMesh(
   addHangingLantern(mf, body, px - 0.02, deckY + pH - 0.01, pz + 0.03, 0.72, cfg.lanternCol);
   if (houseLv >= 2) {
     addHangingLantern(mf, body, -px + 0.02, deckY + pH - 0.01, pz + 0.03, 0.72, cfg.lanternCol);
-    addCozyWallProps(mf, body, px + 0.03, 0, -0.06, 'planter', agedTrimCol);
+    addCozyWallProps(mf, body, px - 0.02, deckY + 0.002, -0.16, 'planter', agedTrimCol);
   }
   if (houseLv >= 3) {
     for (const sx of [-1, 1]) {
@@ -3744,8 +3777,8 @@ function buildDiscipleHouseMesh(
     }
   }
   if (houseLv >= 4) {
-    addLanternPost(mf, body, -px - 0.035, 0, d * 0.5 + 0.04, 0.22, ruinWear);
-    addLanternPost(mf, body, px + 0.035, 0, d * 0.5 + 0.04, 0.22, ruinWear);
+    addLanternPost(mf, body, -(w * 0.5 + 0.042), 0.004, d * 0.5 + 0.046, 0.22, ruinWear);
+    addLanternPost(mf, body, w * 0.5 + 0.042, 0.004, d * 0.5 + 0.046, 0.22, ruinWear);
     const seal = mkMesh(
       gTorus(0.145, 0.008, 5, 16),
       cfg.lanternCol,

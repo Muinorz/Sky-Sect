@@ -13548,24 +13548,99 @@ export class SectSystem {
   }
 
   private pickReadySkill(
-    v: VillagerEntity,
-    d: DiscipleData,
+    cds: number[],
+    lv: number,
+    ln: number,
     spdScale: number,
-    triggerCooldown: boolean
+    triggerCooldown: boolean,
+    ctx?: {
+      selfHpPct?: number;
+      minTeamHpPct?: number;
+      hasTeamAtkBuff?: boolean;
+      hasSelfShield?: boolean;
+      hasBoss?: boolean;
+      enemyCount?: number;
+      targetHpPct?: number;
+      isTrainingDummy?: boolean;
+    }
   ): LineageSkillDef | null {
-    if (d.ln < 0) return null;
-    const kit = LINEAGE_KITS[d.ln];
+    if (ln < 0) return null;
+    const kit = LINEAGE_KITS[ln];
     if (!kit) return null;
-    const cds = (v.skCds ||= [0, 0, 0, 0]);
-    for (let idx = 3; idx >= 0; idx--) {
+    const canCast = (idx: number): boolean => {
       const sk = kit.actives[idx];
-      if (d.lv >= sk.unlockLv && cds[idx] <= 0) {
-        if (triggerCooldown) {
-          cds[idx] = sk.cd * Math.max(0.52, Math.min(1.25, spdScale));
+      return Boolean(sk && lv >= sk.unlockLv && (cds[idx] || 0) <= 0);
+    };
+    const commit = (idx: number): LineageSkillDef => {
+      const sk = kit.actives[idx];
+      if (triggerCooldown) {
+        cds[idx] = sk.cd * Math.max(0.52, Math.min(1.25, spdScale));
+      }
+      return sk;
+    };
+
+    // 1) Training dummy: showcase unlocked skills sequentially (1 -> 2 -> 3 -> Ult)
+    if (ctx?.isTrainingDummy) {
+      for (const idx of [0, 1, 2, 3]) {
+        if (canCast(idx)) return commit(idx);
+      }
+      return null;
+    }
+
+    const selfHpPct = ctx?.selfHpPct ?? 1;
+    const minTeamHpPct = ctx?.minTeamHpPct ?? selfHpPct;
+    const enemyCount = ctx?.enemyCount ?? 1;
+    const targetHpPct = ctx?.targetHpPct ?? 1;
+    const hasBoss = Boolean(ctx?.hasBoss);
+    const hasTeamAtkBuff = Boolean(ctx?.hasTeamAtkBuff);
+    const hasSelfShield = Boolean(ctx?.hasSelfShield);
+
+    // 2) Emergency Heal / Shield when self or squad HP drops
+    if (minTeamHpPct < 0.75 || selfHpPct < 0.65) {
+      if (canCast(3)) {
+        const ult = kit.actives[3];
+        if ((minTeamHpPct < 0.58 && (ult.teamHealPct || 0) > 0) || (selfHpPct < 0.45 && (ult.selfHealPct || 0) > 0)) {
+          return commit(3);
         }
-        return sk;
+      }
+      for (const idx of [1, 0, 2]) {
+        if (!canCast(idx)) continue;
+        const sk = kit.actives[idx];
+        const healsAlly = minTeamHpPct < 0.78 && (sk.teamHealPct || 0) > 0;
+        const healsSelf = selfHpPct < 0.68 && ((sk.selfHealPct || 0) > 0 || ((sk.shieldSec || 0) > 0 && !hasSelfShield));
+        if (healsAlly || healsSelf) return commit(idx);
       }
     }
+
+    // 3) Team ATK Buff opener before heavy burst when facing boss, group, or healthy enemy
+    if (!hasTeamAtkBuff && (hasBoss || enemyCount >= 2 || targetHpPct >= 0.45)) {
+      for (const idx of [2, 1, 0]) {
+        if (canCast(idx) && (kit.actives[idx].teamAtkBuffSec || 0) > 0) {
+          return commit(idx);
+        }
+      }
+    }
+
+    // 4) Ultimate timing: unleash on Boss, multi-enemy crowd, or healthy target; avoid wasting on near-dead single mob or full-HP heal Ult
+    if (canCast(3)) {
+      const ult = kit.actives[3];
+      const isMajorTeamHeal = (ult.teamHealPct || 0) >= 0.2;
+      const healNeeded = minTeamHpPct < 0.86 || (hasBoss && !hasTeamAtkBuff && (ult.teamAtkBuffSec || 0) > 0);
+      const worthBurst = hasBoss || enemyCount >= 2 || targetHpPct >= 0.45;
+      if (worthBurst && (!isMajorTeamHeal || healNeeded)) {
+        return commit(3);
+      }
+    }
+
+    // 5) Active rotation: heavy-to-light (3 -> 2 -> 1) against Boss or 3+ enemies, otherwise clean 1 -> 2 -> 3 flow
+    const order = hasBoss || enemyCount >= 3 ? [2, 1, 0] : [0, 1, 2];
+    for (const idx of order) {
+      if (!canCast(idx)) continue;
+      // Don't burn skill 3 on a dying solo minion when 1/2 are just on cooldown unless target still has >= 30% HP
+      if (idx === 2 && !hasBoss && enemyCount <= 1 && targetHpPct < 0.25) continue;
+      return commit(idx);
+    }
+
     return null;
   }
 
@@ -14037,11 +14112,15 @@ export class SectSystem {
       let sz = 0;
       let wounded: VillagerEntity | null = null;
       let lowestRatio = 0.86;
+      let minHpRatio = 1;
+      let hasAtkBuff = false;
       for (const r of members) {
         sx += r.m.position.x;
         sz += r.m.position.z;
+        if ((r.teamAtkBuffT || 0) > 0) hasAtkBuff = true;
         if (r.sx) {
           const ratio = r.sx.hp / Math.max(1, this.maxHpOf(r.sx));
+          if (ratio < minHpRatio) minHpRatio = ratio;
           if (ratio < lowestRatio) {
             lowestRatio = ratio;
             wounded = r;
@@ -14059,7 +14138,7 @@ export class SectSystem {
             if (Math.abs(mA.hp - mB.hp) > 0.5) return mA.hp - mB.hp;
             return Math.hypot(aM.position.x - cx, aM.position.z - cz) - Math.hypot(bM.position.x - cx, bM.position.z - cz);
           })[0] || null;
-      return { cx, cz, count: members.length, wounded, focusMinion };
+      return { cx, cz, count: members.length, wounded, focusMinion, minHpRatio, hasAtkBuff };
     });
     const zoneSlot = this._zoneSlot;
     for (const v of this.world.vs) {
@@ -15391,7 +15470,9 @@ export class SectSystem {
                 const atkSpdTr = atkSpdTrPre;
                 const trMotionScale = getTrMotionScale(atkSpdTr);
                 const wProfTr = getWeaponCombatProfile(d);
-                const sk = this.pickReadySkill(v, d, atkSpdTr.skillCdScale, true);
+                const sk = this.pickReadySkill((v.skCds ||= [0, 0, 0, 0]), d.lv, d.ln, atkSpdTr.skillCdScale, true, {
+                  isTrainingDummy: true,
+                });
                 if (!tr.ch || tr.ci >= tr.ch.length) {
                   tr.ch = pickWeaponCombo(d);
                   tr.ci = 0;
@@ -16515,7 +16596,29 @@ export class SectSystem {
               a.cd = Math.max(0, (a.cd || 0) - dt);
               if (a.cd <= 0 && a.swt <= 0 && facingTarget) {
                 const atkSpd = atkSpdPre;
-                const sk = this.pickReadySkill(v, d, atkSpd.skillCdScale, true);
+                const selfHpPctRaid = maxHpRaid > 0 ? d.hp / maxHpRaid : 1;
+                const islMult = this.st.m[d.isl] || 1;
+                const curEnemyHpPct = tm
+                  ? (() => {
+                      const md = this.MN[d.isl]?.[tm.userData.k];
+                      return md ? Math.min(1, md.hp / Math.max(1, md.mh * islMult)) : 1;
+                    })()
+                  : tb
+                  ? (() => {
+                      const bd = this.bossHP[d.isl]?.[tb.userData.k];
+                      const bossMax = Math.max(1, (this.IS[d.isl]?.hp || 1) * islMult);
+                      return bd ? Math.min(1, bd.hp / bossMax) : 1;
+                    })()
+                  : 1;
+                const sk = this.pickReadySkill((v.skCds ||= [0, 0, 0, 0]), d.lv, d.ln, atkSpd.skillCdScale, true, {
+                  selfHpPct: selfHpPctRaid,
+                  minTeamHpPct: team ? Math.min(selfHpPctRaid, team.minHpRatio) : selfHpPctRaid,
+                  hasTeamAtkBuff: Boolean(team?.hasAtkBuff || (v.teamAtkBuffT || 0) > 0),
+                  hasSelfShield: (v.shieldT || 0) > 0,
+                  hasBoss: curTarget === tb && !!tb,
+                  enemyCount: al.length + (tb ? 1 : 0),
+                  targetHpPct: curEnemyHpPct,
+                });
                 if (!a.ch || (a.ci || 0) >= a.ch.length) {
                   a.ch = pickWeaponCombo(d);
                   a.ci = 0;
@@ -21076,18 +21179,15 @@ export class SectSystem {
         } else {
           pv.cd = Math.max(0, pv.cd - dt);
           if (pv.cd <= 0 && pv.swt <= 0) {
-            let activeSkill: LineageSkillDef | null = null;
-            if (p.ln >= 0 && LINEAGE_KITS[p.ln]) {
-              const kit = LINEAGE_KITS[p.ln];
-              for (let idx = 3; idx >= 0; idx--) {
-                const sk = kit.actives[idx];
-                if (p.lv >= sk.unlockLv && p.skCds[idx] <= 0) {
-                  activeSkill = sk;
-                  p.skCds[idx] = sk.cd * Math.max(0.52, Math.min(1.25, atkSpd.skillCdScale));
-                  break;
-                }
-              }
-            }
+            const activeSkill = this.pickReadySkill(p.skCds, p.lv, p.ln, atkSpd.skillCdScale, true, {
+              selfHpPct: p.maxHp > 0 ? p.hp / p.maxHp : 1,
+              minTeamHpPct: p.maxHp > 0 ? p.hp / p.maxHp : 1,
+              hasTeamAtkBuff: p.teamAtkBuffT > 0,
+              hasSelfShield: p.shieldT > 0,
+              hasBoss: Boolean(primaryEnemy.isBoss || primaryEnemy.isElite),
+              enemyCount: 1,
+              targetHpPct: primaryEnemy.maxHp > 0 ? primaryEnemy.hp / primaryEnemy.maxHp : 1,
+            });
             if (!pv.ch || pv.ci >= pv.ch.length) {
               pv.ch = pickWeaponCombo(d);
               pv.ci = 0;

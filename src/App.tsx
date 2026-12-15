@@ -13,7 +13,7 @@ import {
   OfflineIndicator,
   PWAInstallButton,
 } from './components/PWAInstallButton';
-import { CharacterPortrait } from './components/SectArtwork';
+import { CharacterPortrait, GearArtwork } from './components/SectArtwork';
 import {
   SectLevelModal,
   type SectLevelTab,
@@ -21,7 +21,13 @@ import {
   type SectQuestTab,
 } from './components/SectLevelModal';
 import { UltimateCutsceneOverlay } from './components/UltimateCutsceneOverlay';
-import { CP, fmtMonsterRespawn, RECRUIT_COIN_COST, RSB } from './game/constants';
+import {
+  CP,
+  fmtMonsterRespawn,
+  RECRUIT_COIN_COST,
+  RSB,
+  WEAPON_CATEGORY_META,
+} from './game/constants';
 import {
   SkySectEngine,
   computeChargeVisual,
@@ -29,9 +35,32 @@ import {
   type CombatHudRow,
   type HudSnapshot,
 } from './game/engine';
+import {
+  FORGE_ELEMENT_MAP,
+  GEAR_RARITY_COLOR,
+  GEAR_RARITY_NAME,
+  GEAR_SLOT_ICON,
+  GEAR_SLOT_SHORT,
+  gearScore,
+  getGearWeaponCategory,
+} from './game/gear';
 import { getEternalEnemyCp } from './game/tower';
 import { usePWAInstall } from './hooks/usePWAInstall';
-import type { EnhanceTarget, LineageAwakenEvent, UltimateCutsceneEvent } from './types/game';
+import type {
+  EnhanceTarget,
+  GearItem,
+  GearSlot,
+  LineageAwakenEvent,
+  UltimateCutsceneEvent,
+} from './types/game';
+
+const FOLLOW_STAT_META = [
+  { icon: '❤️', short: 'ชีวิต' },
+  { icon: '⚔️', short: 'โจมตี' },
+  { icon: '🛡️', short: 'ป้องกัน' },
+  { icon: '⚡', short: 'ว่องไว' },
+  { icon: '💫', short: 'ปราณ' },
+] as const;
 
 type ActiveModal =
   | null
@@ -1387,8 +1416,7 @@ export default function App() {
                   openModal({
                     type: 'roster',
                     focusVsIdx: vsIdx,
-                    initialTab: 'roster',
-                    initialSubPopup: 'lineage',
+                    initialTab: 'classes',
                   });
                 }}
                 onClose={() => setLineageQueue((prev) => prev.slice(1))}
@@ -1438,6 +1466,10 @@ export default function App() {
               chips: string[];
               desc: string;
               isLocked?: boolean;
+              gearSlot?: GearSlot;
+              gearItem?: GearItem | null;
+              gearLn?: number;
+              rarColor?: string;
             } | null = null;
 
             if (followSkillKey === 'basic' && basic) {
@@ -1502,6 +1534,60 @@ export default function App() {
                 ],
                 desc: gs.desc,
               };
+            } else if (followSkillKey?.startsWith('gear:') && fa.gear) {
+              const slotKey = followSkillKey.slice(5) as GearSlot;
+              const slotEntry = fa.gear.slots.find((s) => s.slot === slotKey);
+              if (slotEntry) {
+                const it = slotEntry.item;
+                const rarCol = it ? GEAR_RARITY_COLOR[it.rarity] : '#c9b389';
+                const elDef = it?.element ? FORGE_ELEMENT_MAP[it.element] : undefined;
+                const enhLbl =
+                  slotKey === 'weapon' ? fa.gear.weaponEnhanceLabel : fa.gear.armorEnhanceLabel;
+                const chips: string[] = [];
+                if (it) {
+                  chips.push(`⭐ คะแนน ${gearScore(it).toLocaleString('en')}`);
+                  if (elDef) {
+                    chips.push(`${elDef.glyph} ธาตุ${elDef.name} (${elDef.bonusText})`);
+                  }
+                  if (slotKey === 'weapon') {
+                    const catMeta = WEAPON_CATEGORY_META[getGearWeaponCategory(it)];
+                    chips.push(`${catMeta.icon} ${catMeta.label}`);
+                  }
+                  FOLLOW_STAT_META.forEach((sm, idx) => {
+                    const val = Math.round(it.stats?.[idx] || 0);
+                    if (val > 0) chips.push(`${sm.icon} +${val.toLocaleString('en')}`);
+                  });
+                }
+                if (enhLbl) {
+                  chips.push(`🔨 ตีบวก ${enhLbl}`);
+                }
+                if (slotKey === 'weapon' && fa.gear.weaponSkinName) {
+                  chips.push(`✨ สกิน: ${fa.gear.weaponSkinName}`);
+                }
+                const descText = it
+                  ? slotKey === 'weapon' && basic
+                    ? `${basic.normalDesc}${
+                        fa.specialAttack && chargeMax > 0
+                          ? ` · ท่าชาร์จ ${fa.specialAttack.icon} ${fa.specialAttack.name}`
+                          : ''
+                      }`
+                    : `${GEAR_SLOT_SHORT[slotKey]}ประจำตัวศิษย์ (สวมใส่ชุดเกราะร่วมกันได้ทุกสายอาชีพ)`
+                  : `ยังไม่ได้สวมใส่${GEAR_SLOT_SHORT[slotKey]} · ศิษย์จะสวมใส่อุปกรณ์ที่ดีกว่าให้อัตโนมัติเมื่อเก็บได้`;
+                activeDetail = {
+                  icon: it?.icon || GEAR_SLOT_ICON[slotKey],
+                  name: it ? it.name : `${GEAR_SLOT_SHORT[slotKey]} (ว่าง)`,
+                  badge: it
+                    ? `${GEAR_SLOT_SHORT[slotKey]} · ${GEAR_RARITY_NAME[it.rarity]} Lv.${it.lv || 1}`
+                    : `${GEAR_SLOT_SHORT[slotKey]} · ยังไม่สวมใส่`,
+                  chips,
+                  desc: descText,
+                  isLocked: !it,
+                  gearSlot: slotKey,
+                  gearItem: it,
+                  gearLn: fa.gear.ln,
+                  rarColor: rarCol,
+                };
+              }
             } else if (followSkillKey && fa.skills) {
               const sk = fa.skills.find((s) => s.slot === followSkillKey);
               if (sk) {
@@ -1543,29 +1629,57 @@ export default function App() {
                 style={{ bottom: `calc(var(--sp-bottom) + ${spHeightPx + 10}px)` }}
               >
                 {activeDetail && (
-                  <div className={`followSkillPop${activeDetail.isLocked ? ' isLocked' : ''}`}>
+                  <div
+                    className={`followSkillPop${activeDetail.isLocked ? ' isLocked' : ''}`}
+                    style={
+                      activeDetail.rarColor
+                        ? ({ borderColor: activeDetail.rarColor } as CSSProperties)
+                        : undefined
+                    }
+                  >
                     <div className="followSkillPopHead">
-                      <span className="followSkillPopIcon">{activeDetail.icon}</span>
+                      {activeDetail.gearSlot ? (
+                        <span className="followSkillPopIcon isGear">
+                          <GearArtwork
+                            item={activeDetail.gearItem}
+                            slot={activeDetail.gearSlot}
+                            ln={activeDetail.gearLn}
+                            muted={!activeDetail.gearItem}
+                            className="isInspectSm"
+                          />
+                        </span>
+                      ) : (
+                        <span className="followSkillPopIcon">{activeDetail.icon}</span>
+                      )}
                       <div className="followSkillPopTitleWrap">
-                        <span className="followSkillPopName">{activeDetail.name}</span>
+                        <span
+                          className="followSkillPopName"
+                          style={
+                            activeDetail.rarColor ? { color: activeDetail.rarColor } : undefined
+                          }
+                        >
+                          {activeDetail.name}
+                        </span>
                         <span className="followSkillPopBadge">{activeDetail.badge}</span>
                       </div>
                       <button
                         type="button"
                         className="followSkillPopClose"
-                        aria-label="ปิดรายละเอียดทักษะ"
+                        aria-label="ปิดรายละเอียด"
                         onClick={() => setFollowSkillKey(null)}
                       >
                         ✕
                       </button>
                     </div>
-                    <div className="followSkillPopChips">
-                      {activeDetail.chips.map((ch, idx) => (
-                        <span key={idx} className="followSkillPopChip">
-                          {ch}
-                        </span>
-                      ))}
-                    </div>
+                    {activeDetail.chips.length > 0 && (
+                      <div className="followSkillPopChips">
+                        {activeDetail.chips.map((ch, idx) => (
+                          <span key={idx} className="followSkillPopChip">
+                            {ch}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     <div className="followSkillPopDesc">{activeDetail.desc}</div>
                   </div>
                 )}
@@ -1633,6 +1747,91 @@ export default function App() {
                     </div>
                   )}
                 </div>
+
+                {fa.kind === 'disciple' && fa.gear && (() => {
+                  const gear = fa.gear;
+                  const weaponItem = gear.slots.find((s) => s.slot === 'weapon')?.item ?? null;
+                  const armorEquippedCount = gear.slots.filter(
+                    (s) => s.slot !== 'weapon' && s.item
+                  ).length;
+                  const weaponColor = weaponItem
+                    ? GEAR_RARITY_COLOR[weaponItem.rarity]
+                    : '#d6c198';
+                  const weaponTitle = weaponItem?.name || basic?.weaponName || 'อาวุธฝึกหัด';
+                  return (
+                    <div className="followGearSection">
+                      <div className="followGearSummary">
+                        <span className="followGearWpnTxt" title={weaponTitle}>
+                          <span>⚔️</span>
+                          <b style={{ color: weaponColor }}>{weaponTitle}</b>
+                          {gear.weaponEnhanceLabel && (
+                            <span className="followGearEnhTag">{gear.weaponEnhanceLabel}</span>
+                          )}
+                          {gear.weaponSkinName && (
+                            <span
+                              className="followGearSkinTag"
+                              style={{ color: gear.weaponSkinColor || '#ffe28a' }}
+                              title={`สกินอาวุธ: ${gear.weaponSkinName}`}
+                            >
+                              ✨
+                            </span>
+                          )}
+                        </span>
+                        <span className="followGearArmTxt">
+                          <span>🛡️ ชุด {armorEquippedCount}/4</span>
+                          {gear.armorEnhanceLabel && (
+                            <span className="followGearEnhTag">{gear.armorEnhanceLabel}</span>
+                          )}
+                        </span>
+                      </div>
+                      <div className="followGearStrip" role="group" aria-label="อาวุธและชุดเกราะ">
+                        {gear.slots.map(({ slot, item }) => {
+                          const key = `gear:${slot}`;
+                          const rarColor = item
+                            ? GEAR_RARITY_COLOR[item.rarity]
+                            : 'rgba(255, 224, 150, 0.22)';
+                          return (
+                            <button
+                              key={slot}
+                              type="button"
+                              onClick={() =>
+                                setFollowSkillKey((cur) => (cur === key ? null : key))
+                              }
+                              title={
+                                item
+                                  ? `${GEAR_SLOT_SHORT[slot]}: ${item.name} (Lv.${item.lv || 1})`
+                                  : `${GEAR_SLOT_SHORT[slot]} (ว่าง)`
+                              }
+                              className={`followGearTile${item ? ' isEquipped' : ' isEmpty'}${
+                                followSkillKey === key ? ' isSelected' : ''
+                              }`}
+                              style={{ '--gear-col': rarColor } as CSSProperties}
+                            >
+                              <div className="followGearIconWrap">
+                                <GearArtwork
+                                  item={item}
+                                  slot={slot}
+                                  ln={gear.ln}
+                                  muted={!item}
+                                  className="isFollowSlot"
+                                />
+                                {item && (
+                                  <span className="followGearLvTag">Lv.{item.lv || 1}</span>
+                                )}
+                              </div>
+                              <span
+                                className="followGearLbl"
+                                style={item ? { color: rarColor } : undefined}
+                              >
+                                {GEAR_SLOT_SHORT[slot]}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {fa.kind === 'disciple' && (basic || fa.guardSkill || (fa.skills && fa.skills.length > 0)) && (
                   <div className="followCdStrip">
@@ -1720,45 +1919,6 @@ export default function App() {
                       </button>
                     )}
 
-                    {fa.skills?.map((sk) => {
-                      const isCooling = sk.unlocked && sk.cdRem > 0.05;
-                      const isReady = sk.unlocked && !isCooling;
-                      const cdPct =
-                        sk.unlocked && sk.cdMax > 0
-                          ? Math.max(0, Math.min(100, (sk.cdRem / sk.cdMax) * 100))
-                          : 0;
-                      const cdDeg = `${Math.round((cdPct / 100) * 360)}deg`;
-                      const shortBadge = sk.slot === 'ult' ? 'อันติ' : sk.badge;
-
-                      return (
-                        <button
-                          key={sk.slot}
-                          type="button"
-                          onClick={() =>
-                            setFollowSkillKey((cur) => (cur === sk.slot ? null : sk.slot))
-                          }
-                          title={`${sk.name} · แตะเพื่อดูรายละเอียด`}
-                          className={`followCdTile${isReady ? ' isReady' : ''}${
-                            isCooling ? ' isCooling' : ''
-                          }${!sk.unlocked ? ' isLocked' : ''}${
-                            sk.slot === 'ult' ? ' isUlt' : ''
-                          }${followSkillKey === sk.slot ? ' isSelected' : ''}`}
-                        >
-                          <div
-                            className="followCdIconBox"
-                            style={{ '--cd-deg': isCooling ? cdDeg : '0deg' } as CSSProperties}
-                          >
-                            <span className="followCdEmoji">{sk.icon}</span>
-                            {isCooling && <span className="followCdMask" />}
-                            {!sk.unlocked && <span className="followCdLock">🔒</span>}
-                          </div>
-                          <span className="followCdLbl">
-                            {!sk.unlocked ? (sk.needsAwaken ? 'สายLv5' : `Lv${sk.unlockLv}`) : shortBadge}
-                          </span>
-                        </button>
-                      );
-                    })}
-
                     {fa.guardSkill && (() => {
                       const gs = fa.guardSkill;
                       const isActive = gs.activeRem > 0.05;
@@ -1800,6 +1960,51 @@ export default function App() {
                         </button>
                       );
                     })()}
+
+                    {fa.skills?.map((sk) => {
+                      const isCooling = sk.unlocked && sk.cdRem > 0.05;
+                      const isReady = sk.unlocked && !isCooling;
+                      const cdPct =
+                        sk.unlocked && sk.cdMax > 0
+                          ? Math.max(0, Math.min(100, (sk.cdRem / sk.cdMax) * 100))
+                          : 0;
+                      const cdDeg = `${Math.round((cdPct / 100) * 360)}deg`;
+                      const readyBadge = sk.slot === 'ult' ? 'อันติ' : `สกิล ${sk.badge}`;
+
+                      return (
+                        <button
+                          key={sk.slot}
+                          type="button"
+                          onClick={() =>
+                            setFollowSkillKey((cur) => (cur === sk.slot ? null : sk.slot))
+                          }
+                          title={`${sk.name} · แตะเพื่อดูรายละเอียด`}
+                          className={`followCdTile${isReady ? ' isReady' : ''}${
+                            isCooling ? ' isCooling' : ''
+                          }${!sk.unlocked ? ' isLocked' : ''}${
+                            sk.slot === 'ult' ? ' isUlt' : ''
+                          }${followSkillKey === sk.slot ? ' isSelected' : ''}`}
+                        >
+                          <div
+                            className="followCdIconBox"
+                            style={{ '--cd-deg': isCooling ? cdDeg : '0deg' } as CSSProperties}
+                          >
+                            <span className="followCdEmoji">{sk.icon}</span>
+                            {isCooling && <span className="followCdMask" />}
+                            {!sk.unlocked && <span className="followCdLock">🔒</span>}
+                          </div>
+                          <span className="followCdLbl">
+                            {!sk.unlocked
+                              ? sk.needsAwaken
+                                ? 'สายLv5'
+                                : `Lv${sk.unlockLv}`
+                              : isCooling
+                              ? `${Math.ceil(sk.cdRem)}วิ`
+                              : readyBadge}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>

@@ -25,10 +25,11 @@ import {
   restoreMaterialsAfterContextLoss,
   setMaxAnisotropy,
 } from './materials';
-import { getDiscipleAttackSpeed, getWeaponCombatProfile } from './gear';
+import { GEAR_SLOTS, getDiscipleAttackSpeed, getWeaponCombatProfile } from './gear';
 import { FxSystem } from './models/fx';
 import { SectSystem } from './sect';
 import { getSectDiscipleCap, getTrainingDummyCount } from './sectLevel';
+import { getActiveWeaponSkin, SKIN_RARITY_COLOR } from './skins';
 import { getEternalEnemyCp } from './tower';
 import { WorldState } from './world';
 import type {
@@ -231,6 +232,21 @@ export interface FollowedSkillCd {
   estDmg?: number;
 }
 
+export interface FollowedActorGearSlot {
+  slot: GearSlot;
+  item: GearItem | null;
+}
+
+export interface FollowedActorGear {
+  ln: number;
+  weaponEnhanceLabel: string;
+  armorEnhanceLabel: string;
+  weaponSkinName?: string;
+  weaponSkinRarity?: number;
+  weaponSkinColor?: string;
+  slots: FollowedActorGearSlot[];
+}
+
 export interface FollowedActorHud {
   kind: 'disciple' | 'master';
   vsIdx?: number;
@@ -284,6 +300,7 @@ export interface FollowedActorHud {
     cdMax: number;
   };
   skills?: FollowedSkillCd[];
+  gear?: FollowedActorGear;
 }
 
 export type SelectedActor =
@@ -712,23 +729,10 @@ export class SkySectEngine {
       this.cb.onOpenBuildings?.();
     });
 
-    const btnOpenSectLv = document.createElement('button');
-    btnOpenSectLv.type = 'button';
-    btnOpenSectLv.className = 'bldActBtn isSect';
-    btnOpenSectLv.textContent = '🏯 เลเวลสำนัก';
-    btnOpenSectLv.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-    btnOpenSectLv.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      if (!this.run || this.modalOpen) return;
-      this.audio.sfx('ui');
-      this.selectedBuilding = null;
-      this.cb.onOpenSectLevel?.('levels');
-    });
-
     this.bldSmithyBtn = document.createElement('button');
     this.bldSmithyBtn.type = 'button';
     this.bldSmithyBtn.className = 'bldActBtn';
-    this.bldSmithyBtn.textContent = '🔨 ร้านตีเหล็ก';
+    this.bldSmithyBtn.textContent = '🔨 โรงหลอมศาสตราวุธ';
     this.bldSmithyBtn.style.display = 'none';
     this.bldSmithyBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     this.bldSmithyBtn.addEventListener('click', (ev) => {
@@ -741,7 +745,6 @@ export class SkySectEngine {
 
     this.bldActsEl.appendChild(this.bldSmithyBtn);
     this.bldActsEl.appendChild(btnOpenBld);
-    this.bldActsEl.appendChild(btnOpenSectLv);
     this.bldLabelEl.appendChild(this.bldTitleEl);
     this.bldLabelEl.appendChild(this.bldSubEl);
     this.bldLabelEl.appendChild(this.bldActsEl);
@@ -2946,12 +2949,13 @@ export class SkySectEngine {
     const activeSame = this.world.getActiveBuildProgress()?.t === t ? 1 : 0;
     const targetLv = this.sect.BL(t) + activeSame + 1;
     const lock = this.sect.getBuildingLockInfo(t, targetLv);
+    const bLabel = BUILDING_INFO[t]?.n || 'อาคาร';
     if (lock.isMax) {
-      this.toast('✨ โรงหลอมอาวุธถึงระดับสูงสุดแล้ว');
+      this.toast(`✨ ${bLabel}ถึงระดับสูงสุดแล้ว`);
       return false;
     }
     if (lock.locked) {
-      this.toast(`🔒 ต้องให้เลเวลสำนักถึง Lv.${lock.reqSectLv} ก่อน จึงจะอัปโรงตีเหล็ก Lv.${targetLv} ได้`);
+      this.toast(`🔒 ต้องให้เลเวลสำนักถึง Lv.${lock.reqSectLv} ก่อน จึงจะอัป ${bLabel} Lv.${targetLv} ได้`);
       return false;
     }
     if (this.world.job) {
@@ -5600,6 +5604,21 @@ export class SkySectEngine {
             const guardCdRem = Math.max(0, v.guardCd || 0);
             const guardCdMax = v.guardCdMax || defProf.guardCd;
             const guardDur = v.guardDur || defProf.guardDur;
+            const enh = this.getEnhanceState();
+            const wpnEnhLbl =
+              enh.weaponStars > 0
+                ? `${enh.weaponStars}★+${enh.weaponLv}`
+                : enh.weaponLv > 0
+                ? `+${enh.weaponLv}`
+                : '';
+            const armEnhLbl =
+              enh.armorStars > 0
+                ? `${enh.armorStars}★+${enh.armorLv}`
+                : enh.armorLv > 0
+                ? `+${enh.armorLv}`
+                : '';
+            const rawWpnSkin = d.ln >= 0 ? getActiveWeaponSkin(this.sect.st.skins, d.ln) : undefined;
+            const activeWpnSkin = rawWpnSkin && rawWpnSkin.rarity > 0 ? rawWpnSkin : undefined;
             followedActorHud = {
               kind: 'disciple',
               vsIdx: this.followedActor.vsIdx,
@@ -5654,6 +5673,18 @@ export class SkySectEngine {
                 cdMax: guardCdMax,
               },
               skills,
+              gear: {
+                ln: d.ln,
+                weaponEnhanceLabel: wpnEnhLbl,
+                armorEnhanceLabel: armEnhLbl,
+                weaponSkinName: activeWpnSkin?.name,
+                weaponSkinRarity: activeWpnSkin?.rarity,
+                weaponSkinColor: activeWpnSkin ? SKIN_RARITY_COLOR[activeWpnSkin.rarity] : undefined,
+                slots: GEAR_SLOTS.map((slot) => ({
+                  slot,
+                  item: d.eq?.[slot] ?? null,
+                })),
+              },
             };
           } else if (v.wk === 1) {
             const ws = v.wStats;
