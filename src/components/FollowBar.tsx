@@ -299,19 +299,30 @@ export function FollowBar({
       <div className="followHeadRow">
         <div className="followHeadIdent">
           <span className="followPortraitFrame" style={{ borderColor: toLightInk(fa.color, '#94a3b8') }}>
-            {fa.kind === 'disciple' && fa.vsIdx != null ? (
+            {fa.kind === 'master' ? (
               <CharacterPortrait
-                kind="disciple"
-                disciple={engine?.world.vs[fa.vsIdx]?.sx}
-                vsIdx={fa.vsIdx}
-                ln={engine?.world.vs[fa.vsIdx]?.sx?.ln ?? -1}
+                kind="master"
+                masterSeed={engine?.sect.MA?.g ?? 0}
+                accentColor={fa.color}
+                alt={fa.name}
+              />
+            ) : fa.vsIdx != null && engine?.world.vs[fa.vsIdx]?.wk === 1 ? (
+              <CharacterPortrait
+                kind="villager"
+                villager={engine.world.vs[fa.vsIdx]}
+                villagerIdx={fa.vsIdx}
                 accentColor={fa.color}
                 alt={fa.name}
               />
             ) : (
-              <span className="followMasterCrest" aria-hidden="true">
-                {fa.icon}
-              </span>
+              <CharacterPortrait
+                kind="disciple"
+                disciple={fa.vsIdx != null ? engine?.world.vs[fa.vsIdx]?.sx : undefined}
+                vsIdx={fa.vsIdx ?? 0}
+                ln={fa.vsIdx != null ? engine?.world.vs[fa.vsIdx]?.sx?.ln ?? -1 : -1}
+                accentColor={fa.color}
+                alt={fa.name}
+              />
             )}
           </span>
           <div className="followHeadText">
@@ -439,13 +450,12 @@ export function FollowBar({
                           muted={!item}
                           className="isFollowSlot"
                         />
-                        {item && <span className="followGearLvTag">Lv.{item.lv || 1}</span>}
                       </div>
                       <span
                         className="followGearLbl"
                         style={item ? { color: rarColor } : undefined}
                       >
-                        {GEAR_SLOT_SHORT[slot]}
+                        {item ? `${GEAR_SLOT_SHORT[slot]}·${item.lv || 1}` : GEAR_SLOT_SHORT[slot]}
                       </span>
                     </button>
                   );

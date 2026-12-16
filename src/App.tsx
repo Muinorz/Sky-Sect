@@ -100,7 +100,6 @@ export default function App() {
   const followBarRef = useRef<HTMLDivElement | null>(null);
   const utilityRowRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<SkySectEngine | null>(null);
-  const justExitedFsRef = useRef(0);
 
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
@@ -135,7 +134,6 @@ export default function App() {
 
   const toastTimersRef = useRef<Map<number, number>>(new Map());
   const toastSeqRef = useRef(1);
-  const lastFsAttemptRef = useRef(0);
   const prevLandscapeBlockedRef = useRef(false);
 
   const dismissToast = (id: number) => {
@@ -219,16 +217,6 @@ export default function App() {
       }
       if (isInstalled) {
         lockPortraitOrientation();
-      }
-      if (!getFullscreenElement()) {
-        const now = Date.now();
-        const skipFs = !!target?.closest?.(
-          '[data-fs-toggle="1"], [data-pwa-install="1"], input, textarea, select, option'
-        );
-        if (!skipFs && now - justExitedFsRef.current > 600 && now - lastFsAttemptRef.current > 350) {
-          lastFsAttemptRef.current = now;
-          enterAppFullscreen();
-        }
       }
     };
 
@@ -426,11 +414,13 @@ export default function App() {
   const forceRefresh = () => setUiTick((t) => t + 1);
 
   const closeModal = (resume = true) => {
+    engineRef.current?.setModalOpen(false);
     setModal(null);
     if (resume && engine) engine.resumeFromModal();
   };
 
   const openModal = (next: ActiveModal, pause = false) => {
+    engineRef.current?.setModalOpen(Boolean(next));
     if (pause && engine) engine.pz = true;
     setModal(next);
   };
@@ -457,7 +447,6 @@ export default function App() {
     if (!getFullscreenElement()) {
       enterAppFullscreen();
     } else {
-      justExitedFsRef.current = Date.now();
       exitAppFullscreen();
     }
   };
@@ -720,19 +709,19 @@ export default function App() {
                     {hud.sectIcon}
                   </span>
                   <b>Lv.{hud.sectLv}</b>
-                  <span className="topSectLvTitle" style={{ color: toLightInk(hud.sectColor, '#334155') }}>
+                  <span className="topSectLvTitle" style={{ color: toLightInk(hud.sectColor, '#5a3d1c') }}>
                     {hud.sectTitle}
                   </span>
+                  {sectBadgeTotal > 0 && <span className="topStoryBadge">{sectBadgeTotal}</span>}
                 </span>
                 <span className="topSectLvTrack">
                   <i
                     style={{
                       width: `${Math.min(100, Math.max(4, Math.round((hud.sectExp / Math.max(1, hud.sectExpNeed)) * 100)))}%`,
-                      background: toLightInk(hud.sectColor, '#b45309'),
+                      background: toLightInk(hud.sectColor, '#9c5612'),
                     }}
                   />
                 </span>
-                {sectBadgeTotal > 0 && <span className="topStoryBadge">{sectBadgeTotal}</span>}
               </button>
 
               <div

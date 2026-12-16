@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   DISCIPLE_GRADE_META,
   DISCIPLE_GRADE_ORDER,
@@ -30,16 +30,9 @@ const STAT_LABELS = ['❤️', '⚔️', '🛡️', '⚡', '💫'] as const;
 
 export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) {
   const [lastPull, setLastPull] = useState<LastPullPreview | null>(null);
-  const [, setTick] = useState(0);
 
   const pendingQ = engine.sect.getPendingRecruits();
   const pendingCount = pendingQ.length;
-
-  useEffect(() => {
-    if (pendingCount === 0) return;
-    const id = window.setInterval(() => setTick((t) => t + 1), 500);
-    return () => window.clearInterval(id);
-  }, [pendingCount]);
 
   const activeCount = engine.sect.el_().length;
   const elCap = Math.min(engine.world.eliteCap, engine.world.totalPopCap);

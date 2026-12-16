@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ENHANCE_MAX_STARS,
   ENHANCE_STEP_MAX,
@@ -48,45 +48,22 @@ function SmithyStars({
   );
 }
 
-type ForgePhase = 'idle' | 'heat' | 'strike' | 'suspense' | 'success' | 'ascend' | 'fail';
-
 function SmithyAnvilSvg({
   target,
-  level,
-  stars,
   color,
-  phase,
-  strikeTick,
-  isAscendRun,
 }: {
   target: EnhanceTarget;
-  level: number;
-  stars: number;
   color: string;
-  phase: ForgePhase;
-  strikeTick: number;
-  isAscendRun: boolean;
 }) {
-  const tierPower = Math.min(5, stars + (level >= 8 ? 1 : 0));
-  const isSpinningFast = phase === 'heat' || phase === 'strike' || phase === 'suspense';
-  const isHammering = phase === 'strike' && strikeTick > 0;
-  const showBurst =
-    (phase === 'strike' && strikeTick > 0) || phase === 'success' || phase === 'ascend';
-
   return (
     <svg
-      className={`smithyAnvilSvg is-${phase} tier-${tierPower}${isAscendRun ? ' is-ascend-run' : ''}`}
+      className="smithyAnvilSvg"
       viewBox="-10 -12 200 174"
       width="174"
       height="152"
       aria-hidden="true"
     >
       <defs>
-        <radialGradient id="smithyForgeGlow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor={color} stopOpacity="0.5" />
-          <stop offset="56%" stopColor={color} stopOpacity="0.16" />
-          <stop offset="100%" stopColor={color} stopOpacity="0" />
-        </radialGradient>
         <linearGradient id="smithySteel" x1="0%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" stopColor="#756d64" />
           <stop offset="48%" stopColor="#403a34" />
@@ -102,139 +79,69 @@ function SmithyAnvilSvg({
           <stop offset="55%" stopColor="#2b2624" />
           <stop offset="100%" stopColor="#191514" />
         </linearGradient>
-        <linearGradient id="smithyHammerHead" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#fff4cf" />
-          <stop offset="45%" stopColor="#e8b856" />
-          <stop offset="100%" stopColor="#7a4c16" />
-        </linearGradient>
       </defs>
 
-      {/* Halo & Dual Rotating Celestial Rune Rings */}
-      <circle cx="90" cy="60" r="64" fill="url(#smithyForgeGlow)" className="smithyHaloGlow" />
-      <g className={`smithyRuneOuter${isSpinningFast ? ' isActive' : ''}`}>
-        <circle
-          cx="90"
-          cy="60"
-          r="54"
-          fill="none"
-          stroke={color}
-          strokeOpacity={stars >= 2 || isSpinningFast ? 0.36 : 0.16}
-          strokeWidth="1.2"
-          strokeDasharray="6 5"
-        />
-        {(stars >= 2 || isSpinningFast) && (
-          <>
-            <circle cx="90" cy="6" r="2.1" fill={color} opacity="0.85" />
-            <circle cx="144" cy="60" r="2.1" fill={color} opacity="0.85" />
-            <circle cx="90" cy="114" r="2.1" fill={color} opacity="0.85" />
-            <circle cx="36" cy="60" r="2.1" fill={color} opacity="0.85" />
-          </>
-        )}
-      </g>
-      <g className={`smithyRuneInner${isSpinningFast ? ' isActive' : ''}`}>
-        <circle
-          cx="90"
-          cy="60"
-          r="43"
-          fill="none"
-          stroke={color}
-          strokeOpacity={isSpinningFast ? 0.52 : 0.24}
-          strokeWidth="1.25"
-          strokeDasharray="3 4"
-        />
-        {stars >= 3 && (
+      <circle
+        cx="90"
+        cy="60"
+        r="50"
+        fill={color}
+        fillOpacity="0.1"
+        stroke={color}
+        strokeOpacity="0.32"
+        strokeWidth="1.2"
+      />
+
+      {target === 'weapon' ? (
+        <g transform="translate(90 58) rotate(-20)">
           <polygon
-            points="90,22 123,41 123,79 90,98 57,79 57,41"
-            fill="none"
+            points="0,-49 6.5,-32 5,15 -5,15 -6.5,-32"
+            fill="url(#smithyBlade)"
             stroke={color}
-            strokeOpacity="0.28"
-            strokeWidth="1"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
           />
-        )}
-      </g>
+          <line x1="0" y1="-38" x2="0" y2="12" stroke={color} strokeWidth="1.3" strokeOpacity="0.65" />
+          <path
+            d="M-19,12 L-7,15 L7,15 L19,12 L15,20 L-15,20 Z"
+            fill={color}
+            stroke="#fff4cf"
+            strokeWidth="1"
+            strokeLinejoin="round"
+          />
+          <circle cx="0" cy="17" r="2.8" fill="#fff8de" />
+          <rect x="-3" y="20" width="6" height="15" rx="1.6" fill="#6f431d" stroke="#d8b068" strokeWidth="0.9" />
+          <polygon points="0,35 5.5,40 0,46 -5.5,40" fill={color} stroke="#fff4cf" strokeWidth="1" />
+        </g>
+      ) : (
+        <g transform="translate(90 58)">
+          <path
+            d="M-36,-24 C-32,-37 -18,-40 -10,-32 L-13,-14 L-32,-11 Z"
+            fill="url(#smithyArmorPlate)"
+            stroke={color}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M36,-24 C32,-37 18,-40 10,-32 L13,-14 L32,-11 Z"
+            fill="url(#smithyArmorPlate)"
+            stroke={color}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M0,-43 L25,-31 L22,4 C20,21 10,33 0,39 C-10,33 -20,21 -22,4 L-25,-31 Z"
+            fill="url(#smithyArmorPlate)"
+            stroke={color}
+            strokeWidth="2.4"
+            strokeLinejoin="round"
+          />
+          <polygon points="0,-16 8,-6 0,4 -8,-6" fill={color} stroke="#fff7db" strokeWidth="1.3" />
+          <circle cx="0" cy="-6" r="2.6" fill="#ffffff" fillOpacity="0.88" />
+        </g>
+      )}
 
-      {/* Tall Emblem floating above the anvil */}
-      <g className="smithyFloatingGear">
-        {target === 'weapon' ? (
-          <g transform="translate(90 58) rotate(-20)">
-            {/* Blade glow */}
-            <polygon
-              points="0,-52 9,-34 7,16 -7,16 -9,-34"
-              fill={color}
-              fillOpacity="0.18"
-            />
-            {/* Sword blade */}
-            <polygon
-              points="0,-49 6.5,-32 5,15 -5,15 -6.5,-32"
-              fill="url(#smithyBlade)"
-              stroke={color}
-              strokeWidth="1.5"
-              strokeLinejoin="round"
-            />
-            {/* Central fuller groove */}
-            <line x1="0" y1="-38" x2="0" y2="12" stroke={color} strokeWidth="1.3" strokeOpacity="0.65" />
-            {/* Winged crossguard */}
-            <path
-              d="M-19,12 L-7,15 L7,15 L19,12 L15,20 L-15,20 Z"
-              fill={color}
-              stroke="#fff4cf"
-              strokeWidth="1"
-              strokeLinejoin="round"
-            />
-            <circle cx="0" cy="17" r="2.8" fill="#fff8de" />
-            {/* Grip */}
-            <rect x="-3" y="20" width="6" height="15" rx="1.6" fill="#6f431d" stroke="#d8b068" strokeWidth="0.9" />
-            <line x1="-3" y1="25" x2="3" y2="25" stroke="#d8b068" strokeWidth="0.9" />
-            <line x1="-3" y1="30" x2="3" y2="30" stroke="#d8b068" strokeWidth="0.9" />
-            {/* Pommel */}
-            <polygon points="0,35 5.5,40 0,46 -5.5,40" fill={color} stroke="#fff4cf" strokeWidth="1" />
-          </g>
-        ) : (
-          <g transform="translate(90 58)">
-            {/* Shoulder Pauldrons */}
-            <path
-              d="M-36,-24 C-32,-37 -18,-40 -10,-32 L-13,-14 L-32,-11 Z"
-              fill="url(#smithyArmorPlate)"
-              stroke={color}
-              strokeWidth="1.8"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M36,-24 C32,-37 18,-40 10,-32 L13,-14 L32,-11 Z"
-              fill="url(#smithyArmorPlate)"
-              stroke={color}
-              strokeWidth="1.8"
-              strokeLinejoin="round"
-            />
-            {/* Tall Breastplate / Aegis Shield Core */}
-            <path
-              d="M0,-43 L25,-31 L22,4 C20,21 10,33 0,39 C-10,33 -20,21 -22,4 L-25,-31 Z"
-              fill="url(#smithyArmorPlate)"
-              stroke={color}
-              strokeWidth="2.4"
-              strokeLinejoin="round"
-            />
-            {/* Inner Plate Bevel */}
-            <path
-              d="M0,-34 L17,-25 L15,3 C13,16 6,25 0,30 C-6,25 -13,16 -15,3 L-17,-25 Z"
-              fill={color}
-              fillOpacity="0.18"
-              stroke={color}
-              strokeOpacity="0.58"
-              strokeWidth="1.1"
-            />
-            {/* Chest Collar & Belt Ribbons */}
-            <path d="M-12,-28 Q0,-20 12,-28" fill="none" stroke="#fff2c8" strokeWidth="1.4" strokeOpacity="0.8" />
-            <path d="M-13,8 L0,14 L13,8" fill="none" stroke={color} strokeWidth="1.4" strokeOpacity="0.8" />
-            {/* Spirit Gem Core */}
-            <polygon points="0,-16 8,-6 0,4 -8,-6" fill={color} stroke="#fff7db" strokeWidth="1.3" />
-            <circle cx="0" cy="-6" r="2.6" fill="#ffffff" fillOpacity="0.88" />
-          </g>
-        )}
-      </g>
-
-      {/* Anvil Base */}
-      <g transform="translate(0 4)" className="smithyAnvilBase">
+      <g transform="translate(0 4)">
         <ellipse cx="90" cy="144" rx="52" ry="5.5" fill={color} fillOpacity="0.2" />
         <path
           d="M40,114 L140,114 L132,124 L114,124 L119,138 L61,138 L66,124 L48,124 Z"
@@ -246,74 +153,9 @@ function SmithyAnvilSvg({
         <path d="M132,114 L154,114 L140,122 L132,122 Z" fill="#4f4740" />
         <rect x="52" y="138" width="76" height="7" rx="2.5" fill="#17120e" stroke="rgba(218, 178, 98, 0.2)" strokeWidth="0.9" />
       </g>
-
-      {/* Animated Celestial Forge Hammer (strikes on each blow) */}
-      {isHammering && (
-        <g key={`ham-${strikeTick}`} className="smithyHammerSwing">
-          <rect
-            x="104"
-            y="42"
-            width="44"
-            height="5.5"
-            rx="2.6"
-            transform="rotate(-28 104 44)"
-            fill="#6c3d18"
-            stroke="#e0b25c"
-            strokeWidth="0.9"
-          />
-          <rect
-            x="86"
-            y="34"
-            width="24"
-            height="16"
-            rx="3.2"
-            transform="rotate(-28 98 42)"
-            fill="url(#smithyHammerHead)"
-            stroke="#fff7da"
-            strokeWidth="1.1"
-          />
-        </g>
-      )}
-
-      {/* Impact Shockwave Ring & Radial Sparks */}
-      {showBurst && (
-        <g key={`burst-${phase}-${strikeTick}`}>
-          <circle
-            cx="90"
-            cy="72"
-            r="14"
-            fill="none"
-            stroke={phase === 'ascend' ? '#ffe88a' : color}
-            strokeWidth={phase === 'success' || phase === 'ascend' ? '3' : '2'}
-            className={`smithyImpactRing${phase === 'success' || phase === 'ascend' ? ' isVerdict' : ''}`}
-          />
-          <g className="smithyBurstSparks" fill={phase === 'ascend' ? '#fff4b0' : color}>
-            <line x1="90" y1="62" x2="90" y2="38" stroke={color} strokeWidth="2" strokeLinecap="round" />
-            <line x1="100" y1="68" x2="128" y2="52" stroke="#ffe794" strokeWidth="1.8" strokeLinecap="round" />
-            <line x1="80" y1="68" x2="52" y2="52" stroke="#ffe794" strokeWidth="1.8" strokeLinecap="round" />
-            <line x1="104" y1="78" x2="132" y2="86" stroke={color} strokeWidth="1.6" strokeLinecap="round" />
-            <line x1="76" y1="78" x2="48" y2="86" stroke={color} strokeWidth="1.6" strokeLinecap="round" />
-            <circle cx="58" cy="40" r="2.2" />
-            <circle cx="122" cy="40" r="2.2" />
-            <circle cx="136" cy="70" r="2" />
-            <circle cx="44" cy="70" r="2" />
-          </g>
-        </g>
-      )}
-
-      {/* Ambient Tier Sparks */}
-      {(stars >= 1 || level >= 6 || phase === 'success' || phase === 'ascend') && (
-        <g fill={color} className="smithySparks">
-          <circle cx="38" cy="36" r="2.2" opacity="0.85" />
-          <circle cx="142" cy="30" r="2.5" opacity="0.9" />
-          <circle cx="136" cy="76" r="1.8" opacity="0.72" />
-          <circle cx="44" cy="82" r="1.6" opacity="0.68" />
-        </g>
-      )}
     </svg>
   );
 }
-
 
 export function BlacksmithWorkspace({
   engine,
@@ -323,44 +165,15 @@ export function BlacksmithWorkspace({
 }: BlacksmithWorkspaceProps) {
   const [target, setTarget] = useState<EnhanceTarget>(initialTarget);
   const [requestedTokens, setRequestedTokens] = useState(0);
-  const [forgePhase, setForgePhase] = useState<ForgePhase>('idle');
-  const [forgeStatusText, setForgeStatusText] = useState<string>('');
-  const [strikeTick, setStrikeTick] = useState(0);
-  const [pendingAscendRun, setPendingAscendRun] = useState(false);
   const [lastResult, setLastResult] = useState<EnhanceAttemptResult | null>(null);
-  const [holdSnapshot, setHoldSnapshot] = useState<{
-    enh: ReturnType<SkySectEngine['getEnhanceState']>;
-    coins: number;
-    sectCp: number;
-  } | null>(null);
-
-  const timersRef = useRef<number[]>([]);
-  const pendingVerdictRef = useRef<(() => void) | null>(null);
-
-  const clearTimers = () => {
-    for (const id of timersRef.current) {
-      window.clearTimeout(id);
-    }
-    timersRef.current = [];
-  };
 
   useEffect(() => {
     setTarget(initialTarget);
   }, [initialTarget]);
 
-  useEffect(() => {
-    return () => {
-      clearTimers();
-      pendingVerdictRef.current = null;
-    };
-  }, []);
-
-  const isForging = forgePhase === 'heat' || forgePhase === 'strike' || forgePhase === 'suspense';
-
-  const liveEnh = engine.getEnhanceState();
-  const enh = holdSnapshot ? holdSnapshot.enh : liveEnh;
-  const coins = holdSnapshot ? holdSnapshot.coins : Math.floor(engine.gems);
-  const sectCp = holdSnapshot ? holdSnapshot.sectCp : Math.round(engine.sect.sectCP());
+  const enh = engine.getEnhanceState();
+  const coins = Math.floor(engine.gems);
+  const sectCp = Math.round(engine.sect.sectCP());
 
   const starStones = Math.max(0, Math.floor(enh.starStones || 0));
   const smithyLv = engine.sect.BL(38);
@@ -399,12 +212,11 @@ export function BlacksmithWorkspace({
         });
 
   useEffect(() => {
-    if (isForging) return;
     setRequestedTokens((prev) => {
       const clamped = Math.min(prev, rates.maxUsefulTokens);
       return clamped === prev ? prev : clamped;
     });
-  }, [rates.maxUsefulTokens, isForging]);
+  }, [rates.maxUsefulTokens]);
 
   const tierMeta = getEnhanceTierMeta(curLv, curStars);
   const targetLabel = target === 'weapon' ? 'อาวุธ' : 'ชุดเกราะ';
@@ -425,191 +237,45 @@ export function BlacksmithWorkspace({
     aAsc ? enh.armorStars + 1 : enh.armorStars
   );
 
-  const runForgingSequence = (
-    res: EnhanceAttemptResult,
-    snap: { enh: ReturnType<SkySectEngine['getEnhanceState']>; coins: number; sectCp: number }
-  ) => {
-    clearTimers();
-    setHoldSnapshot(snap);
-    const isAsc = !!res.isAscend;
-    const stepTargetLv = res.prevLv + 1;
-    const isHighStakes = isAsc || res.prevStars >= 3 || stepTargetLv >= 8;
-    const isMidStakes = !isHighStakes && (res.prevStars >= 2 || stepTargetLv >= 5);
-    setPendingAscendRun(isAsc);
-
-    const finishVerdict = () => {
-      clearTimers();
-      pendingVerdictRef.current = null;
-      setHoldSnapshot(null);
-      setLastResult(res);
-      setForgeStatusText('');
-      setPendingAscendRun(false);
-
-      const finalPhase: ForgePhase = isAsc ? 'ascend' : res.success ? 'success' : 'fail';
-      setForgePhase(finalPhase);
-
-      const tLbl = res.target === 'weapon' ? 'อาวุธ' : 'ชุดเกราะ';
-      if (isAsc) {
-        engine.audio.sfx('awaken');
-        engine.toast(`🌟 อัพเกรด${tLbl}ขึ้นระดับ ${res.newStars}★ สำเร็จ! เริ่มตีบวกใหม่ที่ +1`);
-      } else if (res.success) {
-        engine.audio.sfx(res.newLv >= ENHANCE_STEP_MAX ? 'awaken' : 'forge');
-        const starBadge = res.prevStars > 0 ? `${res.prevStars}★ ` : '';
-        engine.toast(`🔨 ตีบวก${tLbl}สำเร็จ! ศิษย์ทุกคนได้รับโบนัส ${starBadge}+${res.newLv}`);
-      } else {
-        engine.audio.sfx('guard_break');
-        const starBadge = res.prevStars > 0 ? `${res.prevStars}★ ` : '';
-        engine.toast(`💨 ตีบวก${tLbl}ล้มเหลว (ระดับยังคงที่ ${starBadge}+${res.prevLv})`);
-      }
-
-      onRefresh();
-
-      const settleId = window.setTimeout(() => {
-        setForgePhase('idle');
-      }, isAsc ? 1050 : 780);
-      timersRef.current.push(settleId);
-    };
-
-    pendingVerdictRef.current = finishVerdict;
-
-    const schedule = (ms: number, fn: () => void) => {
-      const id = window.setTimeout(fn, ms);
-      timersRef.current.push(id);
-    };
-
-    // Stage 1: Ignite the celestial furnace
-    setForgePhase('heat');
-    setStrikeTick(0);
-    setForgeStatusText(isAsc ? `🌟 จุดประกายศิลาดารา ${res.prevStars + 1}★...` : '🔥 จุดเตาหลอมวิญญาณ...');
-    engine.audio.sfx('charge_tick', { vol: 0.75, pitch: 0.92 });
-
-    if (!isMidStakes && !isHighStakes) {
-      // Low tier (+1..+4 at 0★-1★): ~1.35s crisp sequence
-      schedule(280, () => {
-        setForgePhase('strike');
-        setStrikeTick(1);
-        setForgeStatusText('⚒️ ตีขึ้นรูปปราณ (1/2)...');
-        engine.audio.sfx('mine', { vol: 0.85, pitch: 0.96 });
-      });
-      schedule(640, () => {
-        setForgePhase('strike');
-        setStrikeTick(2);
-        setForgeStatusText('⚒️ ตีผนึกอักขระ (2/2)...');
-        engine.audio.sfx('forge', { vol: 0.75, pitch: 1.05 });
-      });
-      schedule(950, () => {
-        setForgePhase('suspense');
-        setForgeStatusText('✨ รวมพลังปราณ...');
-        engine.audio.sfx('charge_tick', { vol: 0.8, pitch: 1.2 });
-      });
-      schedule(1350, finishVerdict);
-    } else if (isMidStakes) {
-      // Mid tier (+5..+7 or 2★): ~2.1s rhythmic forge + tension hold
-      schedule(320, () => {
-        setForgePhase('strike');
-        setStrikeTick(1);
-        setForgeStatusText('⚒️ ตีหลอมแก่นวิญญาณ (1/3)...');
-        engine.audio.sfx('build_tick', { vol: 0.95, pitch: 0.95 });
-      });
-      schedule(680, () => {
-        setForgePhase('strike');
-        setStrikeTick(2);
-        setForgeStatusText('⚒️ ขับเคลื่อนวงแหวนอักขระ (2/3)...');
-        engine.audio.sfx('mine', { vol: 0.9, pitch: 1.1 });
-      });
-      schedule(1060, () => {
-        setForgePhase('strike');
-        setStrikeTick(3);
-        setForgeStatusText('🔥 อัดแน่นพลังขั้นสูง (3/3)...');
-        engine.audio.sfx('forge', { vol: 0.85, pitch: 1.16 });
-      });
-      schedule(1380, () => {
-        setForgePhase('suspense');
-        setForgeStatusText('⚡ ชั่งใจชะตาศาสตรา...');
-        engine.audio.sfx('charge_tick', { vol: 0.88, pitch: 1.25 });
-      });
-      schedule(1740, () => {
-        engine.audio.sfx('charge_tick', { vol: 0.95, pitch: 1.42 });
-      });
-      schedule(2100, finishVerdict);
+  const applyForgeFeedback = (res: EnhanceAttemptResult) => {
+    setLastResult(res);
+    const tLbl = res.target === 'weapon' ? 'อาวุธ' : 'ชุดเกราะ';
+    if (res.isAscend) {
+      engine.audio.sfx('awaken');
+      engine.toast(`🌟 อัพเกรด${tLbl}ขึ้นระดับ ${res.newStars}★ สำเร็จ! เริ่มตีบวกใหม่ที่ +1`);
+    } else if (res.success) {
+      engine.audio.sfx(res.newLv >= ENHANCE_STEP_MAX ? 'awaken' : 'forge');
+      const starBadge = res.prevStars > 0 ? `${res.prevStars}★ ` : '';
+      engine.toast(`🔨 ตีบวก${tLbl}สำเร็จ! ศิษย์ทุกคนได้รับโบนัส ${starBadge}+${res.newLv}`);
     } else {
-      // High stakes (+8..+10, 3★-5★, or Star Ascension): ~2.75s - 3.15s heart-pounding ritual
-      const suspenseMs = isAsc ? 1250 + res.prevStars * 100 : 1120;
-      schedule(340, () => {
-        setForgePhase('strike');
-        setStrikeTick(1);
-        setForgeStatusText(isAsc ? '🌌 ผสานศิลาดารา (1/3)...' : '⚒️ ทุบหลอมปราณบรรพกาล (1/3)...');
-        engine.audio.sfx('heavy', { vol: 0.55, pitch: 1.05 });
-      });
-      schedule(740, () => {
-        setForgePhase('strike');
-        setStrikeTick(2);
-        setForgeStatusText(isAsc ? '⚡ ปลุกกลุ่มดาวประจำสำนัก (2/3)...' : '🔥 เร่งพลังเตาสวรรค์ (2/3)...');
-        engine.audio.sfx('mine', { vol: 0.95, pitch: 1.18 });
-      });
-      schedule(1140, () => {
-        setForgePhase('strike');
-        setStrikeTick(3);
-        setForgeStatusText(isAsc ? '🌟 ลงทัณฑ์อักขระดารา (3/3)...' : '💥 ตีผนึกขั้นสูงสุด (3/3)...');
-        engine.audio.sfx('skill_cast', { vol: 0.72, pitch: 1.08 });
-      });
-      schedule(1520, () => {
-        setForgePhase('suspense');
-        setForgeStatusText(
-          isAsc
-            ? `🌠 ดารากำลังจุติเป็น ${res.prevStars + 1}★...`
-            : `⚡ ลุ้นชี้ชะตา ${res.prevStars > 0 ? `${res.prevStars}★ ` : ''}+${stepTargetLv}!`
-        );
-        engine.audio.sfx('charge_tick', { vol: 0.9, pitch: 1.25 });
-      });
-      schedule(1880, () => {
-        engine.audio.sfx('charge_tick', { vol: 0.95, pitch: 1.45 });
-      });
-      schedule(2240, () => {
-        engine.audio.sfx('charge_tick', { vol: 1.0, pitch: 1.66 });
-      });
-      schedule(1520 + suspenseMs, finishVerdict);
+      engine.audio.sfx('guard_break');
+      const starBadge = res.prevStars > 0 ? `${res.prevStars}★ ` : '';
+      engine.toast(`💨 ตีบวก${tLbl}ล้มเหลว (ระดับยังคงที่ ${starBadge}+${res.prevLv})`);
     }
-  };
-
-  const skipForge = () => {
-    if (isForging && pendingVerdictRef.current) {
-      pendingVerdictRef.current();
-    }
+    onRefresh();
   };
 
   const triggerForge = () => {
-    if (isForging || isMax || canAscend) return;
-    const snap = {
-      enh: { ...engine.getEnhanceState() },
-      coins: Math.floor(engine.gems),
-      sectCp: Math.round(engine.sect.sectCP()),
-    };
+    if (isMax || canAscend) return;
     const res = engine.enhanceSectGear(target, rates.usedTokens, { silentFeedback: true });
     if (!res.ok) {
       onRefresh();
       return;
     }
-    runForgingSequence(res, snap);
+    applyForgeFeedback(res);
   };
 
   const triggerAscend = () => {
-    if (isForging || !canAscend) return;
-    const snap = {
-      enh: { ...engine.getEnhanceState() },
-      coins: Math.floor(engine.gems),
-      sectCp: Math.round(engine.sect.sectCP()),
-    };
+    if (!canAscend) return;
     const res = engine.ascendSectGear(target, { silentFeedback: true });
     if (!res.ok) {
       onRefresh();
       return;
     }
-    runForgingSequence(res, snap);
+    applyForgeFeedback(res);
   };
 
-  const activeFeedback = !isForging && lastResult && lastResult.target === target ? lastResult : null;
-
+  const activeFeedback = lastResult && lastResult.target === target ? lastResult : null;
   const tierInk = toLightInk(tierMeta.color, '#92400e');
 
   return (
@@ -621,7 +287,6 @@ export function BlacksmithWorkspace({
               type="button"
               role="tab"
               aria-selected={target === 'weapon'}
-              disabled={isForging}
               className={target === 'weapon' ? 'on' : ''}
               onClick={() => setTarget('weapon')}
             >
@@ -631,7 +296,6 @@ export function BlacksmithWorkspace({
               type="button"
               role="tab"
               aria-selected={target === 'armor'}
-              disabled={isForging}
               className={target === 'armor' ? 'on' : ''}
               onClick={() => setTarget('armor')}
             >
@@ -643,22 +307,9 @@ export function BlacksmithWorkspace({
           </span>
         </div>
 
-        <div
-          className="smAnvilBanner"
-          onClick={isForging ? skipForge : undefined}
-          style={{ cursor: isForging ? 'pointer' : undefined }}
-          title={isForging ? 'แตะเพื่อข้ามแอนิเมชั่น' : undefined}
-        >
+        <div className="smAnvilBanner">
           <div className="smAnvilWrap">
-            <SmithyAnvilSvg
-              target={target}
-              level={curLv}
-              stars={curStars}
-              color={pendingAscendRun ? '#d97706' : tierMeta.color}
-              phase={forgePhase}
-              strikeTick={strikeTick}
-              isAscendRun={pendingAscendRun}
-            />
+            <SmithyAnvilSvg target={target} color={tierMeta.color} />
           </div>
           <div className="smHeroInfo">
             <div className="smMuted">
@@ -678,18 +329,10 @@ export function BlacksmithWorkspace({
             </h3>
             <div
               className={`smListSub ${
-                isForging
-                  ? 'smAccent'
-                  : activeFeedback
-                  ? activeFeedback.success
-                    ? 'smOk'
-                    : 'smLack'
-                  : ''
+                activeFeedback ? (activeFeedback.success ? 'smOk' : 'smLack') : ''
               }`}
             >
-              {isForging
-                ? `${forgeStatusText} (แตะเพื่อข้าม)`
-                : activeFeedback
+              {activeFeedback
                 ? activeFeedback.isAscend
                   ? `เลื่อนขั้น ${activeFeedback.newStars}★ สำเร็จ! เริ่มที่ +1`
                   : activeFeedback.success
@@ -808,7 +451,7 @@ export function BlacksmithWorkspace({
                 <button
                   type="button"
                   className="smBtn isSq"
-                  disabled={isForging || rates.usedTokens <= 0}
+                  disabled={rates.usedTokens <= 0}
                   aria-label="ลดเหรียญเสริมดวง"
                   onClick={() => setRequestedTokens((n) => Math.max(0, n - 1))}
                 >
@@ -820,7 +463,7 @@ export function BlacksmithWorkspace({
                 <button
                   type="button"
                   className="smBtn isSq"
-                  disabled={isForging || rates.usedTokens >= rates.maxUsefulTokens}
+                  disabled={rates.usedTokens >= rates.maxUsefulTokens}
                   aria-label="เพิ่มเหรียญเสริมดวง"
                   onClick={() =>
                     setRequestedTokens((n) => Math.min(rates.maxUsefulTokens, n + 1))
@@ -832,7 +475,6 @@ export function BlacksmithWorkspace({
                   type="button"
                   className="smBtn isXs isInfoSoft"
                   disabled={
-                    isForging ||
                     rates.maxUsefulTokens <= 0 ||
                     rates.usedTokens >= rates.maxUsefulTokens
                   }
@@ -848,7 +490,7 @@ export function BlacksmithWorkspace({
 
       <div className="smFoot">
         {onOpenSkinGacha && (
-          <button type="button" className="smBtn isInfoSoft" disabled={isForging} onClick={onOpenSkinGacha}>
+          <button type="button" className="smBtn isInfoSoft" onClick={onOpenSkinGacha}>
             หา 🧿 เพิ่ม
           </button>
         )}
@@ -861,12 +503,10 @@ export function BlacksmithWorkspace({
           <button
             type="button"
             className="smBtn isOk"
-            disabled={isForging || !canAffordAscend}
+            disabled={!canAffordAscend}
             onClick={triggerAscend}
           >
-            {isForging
-              ? `กำลังอัป ${nextStars}★...`
-              : canAffordAscend
+            {canAffordAscend
               ? `อัปเป็น ${nextStars}★ · ${ascendCost.stones}🌟 ${ascendCost.coins.toLocaleString('en')}🪙`
               : starStones < ascendCost.stones
               ? `🌟 ไม่พอ (${starStones}/${ascendCost.stones})`
@@ -876,12 +516,10 @@ export function BlacksmithWorkspace({
           <button
             type="button"
             className="smBtn isPri"
-            disabled={isForging || !canAffordEnhance}
+            disabled={!canAffordEnhance}
             onClick={triggerForge}
           >
-            {isForging
-              ? `กำลังตีบวก +${nextLv}...`
-              : canAffordEnhance
+            {canAffordEnhance
               ? `ตีบวก +${nextLv} · ${enhanceCostCoins.toLocaleString('en')}🪙 (${rates.totalRate}%)`
               : `🪙 ไม่พอ (${coins.toLocaleString('en')}/${enhanceCostCoins.toLocaleString('en')})`}
           </button>

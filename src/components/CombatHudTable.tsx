@@ -319,6 +319,16 @@ export function IslandCenterHud({ engine, hud }: IslandCenterHudProps) {
                 <div key={p.vsIdx} className="tlhDuelRow">
                   <div className="tlhSide isParty">
                     <div className="tlhNameRow">
+                      <span className="tlhAvatar" style={{ borderColor: toLightInk(p.color, '#047857') }}>
+                        <CharacterPortrait
+                          kind="disciple"
+                          disciple={engine.world.vs[p.vsIdx]?.sx}
+                          vsIdx={p.vsIdx}
+                          ln={p.ln}
+                          accentColor={p.color}
+                          alt={p.name}
+                        />
+                      </span>
                       <span className="tlhName" style={{ color: toLightInk(p.color, '#047857') }}>
                         {p.icon} {p.name}
                       </span>

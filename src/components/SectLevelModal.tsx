@@ -20,6 +20,7 @@ import {
 } from '../game/sectLevel';
 import type { RawResourceKey } from '../types/game';
 import { toLightInk } from '../utils/hudHelpers';
+import { CharacterPortrait } from './SectArtwork';
 
 export type SectLevelTab = 'quests' | 'levels' | 'manage' | 'story';
 export type SectQuestTab = 'daily' | 'weekly' | 'monthly' | 'commissions' | 'milestones';
@@ -645,7 +646,6 @@ export function SectLevelModal({
   const [storyPage, setStoryPage] = useState(() =>
     Math.max(0, engine.getUnlockedStoryKeys().length - 1)
   );
-  const [, setLiveTick] = useState(0);
 
   useEffect(() => {
     setView(mapInitialView(initialTab, initialManageView));
@@ -668,11 +668,6 @@ export function SectLevelModal({
       engine.markStoriesRead();
     }
   }, [view, engine]);
-
-  useEffect(() => {
-    const id = window.setInterval(() => setLiveTick((t) => t + 1), 1000);
-    return () => window.clearInterval(id);
-  }, []);
 
   const sl = engine.sect.getSectLevelState();
   const buffs = engine.sect.getSectLevelBuffs();
@@ -1209,6 +1204,14 @@ export function SectLevelModal({
                     );
                     return (
                       <div key={vil.vsIdx} className="smListItem">
+                        <CharacterPortrait
+                          kind="villager"
+                          villager={engine.world.vs[vil.vsIdx]}
+                          villagerIdx={vil.vsIdx}
+                          accentColor={vil.specialtyColor}
+                          alt={vil.name}
+                          className="smRowAvatar"
+                        />
                         <div className="smListMain">
                           <div className="smListTop">
                             <span

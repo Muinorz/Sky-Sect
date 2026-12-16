@@ -179,12 +179,6 @@ export function RosterModal({
     }
   }, [initialVsIdx]);
 
-  useEffect(() => {
-    if (tab !== 'roster' || inspectSlot !== null) return;
-    const id = window.setInterval(() => setTick((t) => t + 1), 900);
-    return () => window.clearInterval(id);
-  }, [tab, inspectSlot]);
-
   const el = engine.sect.el_();
   const skins = engine.getSkinState();
   const enh = engine.getEnhanceState();
@@ -685,6 +679,15 @@ export function RosterModal({
                           >
                             <td>
                               <div className="smNameCell" style={{ color: rTcInk }} title={rName}>
+                                <CharacterPortrait
+                                  kind="disciple"
+                                  disciple={rD}
+                                  vsIdx={rVsIdx}
+                                  ln={rD.ln}
+                                  accentColor={rTcInk}
+                                  alt={rName}
+                                  className="smNameAvatar"
+                                />
                                 {rGrade && (
                                   <span style={{ color: toLightInk(rGrade.color, '#475569') }}>
                                     {rGrade.icon}
@@ -1267,7 +1270,20 @@ export function RosterModal({
                   <div className="smBody">
                   {lv5Rows.length > 0 && (
                     <div className="smBar">
-                      <span className="smMuted">ศิษย์เป้าหมาย</span>
+                      <div className="smBarGroup">
+                        {assignRow && (
+                          <CharacterPortrait
+                            kind="disciple"
+                            disciple={assignRow.d}
+                            vsIdx={assignRow.vsIdx}
+                            ln={assignRow.d.ln}
+                            accentColor={TH[Math.min(4, assignRow.d.t || 0)] || TH[0]}
+                            alt={assignName}
+                            className="smNameAvatar"
+                          />
+                        )}
+                        <span className="smMuted">ศิษย์เป้าหมาย</span>
+                      </div>
                       <select
                         className="smSelect"
                         aria-label="เลือกศิษย์ที่ต้องการเปลี่ยนสาย"
@@ -1984,13 +2000,22 @@ export function MasterDetailModal({ engine, eraText, onClose }: MasterDetailModa
       <div className="smCard" onClick={(e) => e.stopPropagation()}>
         <div className="smHead">
           <div className="smHeadRow">
-            <div className="smHeadLeft">
-              <h2 className="smTitle">
-                {mm.icon} {mm.name}เจ้าสำนัก
-              </h2>
-              <span className="smMeta">
-                {eraText} · {raidLabel} · {polLabel}
-              </span>
+            <div className="smBarGroup">
+              <CharacterPortrait
+                kind="master"
+                masterSeed={engine.sect.MA?.g ?? 0}
+                accentColor={mm.color}
+                alt={`${mm.name}เจ้าสำนัก`}
+                className="smMasterAvatar"
+              />
+              <div className="smHeadLeft">
+                <h2 className="smTitle">
+                  {mm.name}เจ้าสำนัก
+                </h2>
+                <span className="smMeta">
+                  {eraText} · {raidLabel} · {polLabel}
+                </span>
+              </div>
             </div>
             <button type="button" className="smClose" aria-label="ปิด" onClick={onClose}>
               ✕

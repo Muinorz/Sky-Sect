@@ -75,7 +75,6 @@ export function UltimateCutsceneOverlay({ event, onDone }: UltimateCutsceneOverl
                 className="ultCutPortraitImg"
               />
             </div>
-            <span className="ultCutSkillGlyph">{event.skillIcon}</span>
           </div>
 
           <div className="ultCutText">
@@ -83,7 +82,9 @@ export function UltimateCutsceneOverlay({ event, onDone }: UltimateCutsceneOverl
               <span className="ultCutTierTag">{tierLabel}</span>
               <span className="ultCutIslandTag">· {event.islandName}</span>
             </div>
-            <div className="ultCutSkillTitle">{event.skillName}</div>
+            <div className="ultCutSkillTitle">
+              {event.skillIcon} {event.skillName}
+            </div>
             <div className="ultCutMetaRow">
               <span className="ultCutDiscipleName">
                 {lnDef.i} {discipleName}

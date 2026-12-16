@@ -194,6 +194,16 @@ export function LineageAwakenModal({
             onClick={() => setMinimized(false)}
             title="ขยายดูรายละเอียดพิธีเลือกสาย"
           >
+            <span className="lineagePillAvatar">
+              <CharacterPortrait
+                kind="disciple"
+                disciple={c.disciple}
+                vsIdx={c.vsIdx}
+                ln={c.oldLn}
+                accentColor={lnColor}
+                alt={c.name}
+              />
+            </span>
             <span>{isSuspense && !isSwitch ? reelInfo.i : '☯️'}</span>
             <b>{c.name}</b>
             <small>{c.phase === 'walk' ? 'เดินไป...' : formatSecThai(c.remSec, isSuspense)}</small>

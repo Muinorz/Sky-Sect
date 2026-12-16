@@ -882,7 +882,7 @@ export class SkySectEngine {
       },
       getMain: () => this.main,
       getRun: () => this.run,
-      getPaused: () => this.pz,
+      getPaused: () => this.pz || this.modalOpen,
       getUz: () => this.uz,
       toast: (s) => this.toast(s),
       tk: (m, i) => this.cb.onTicker(m, i),
@@ -2072,13 +2072,31 @@ export class SkySectEngine {
   }
 
   public setModalOpen(open: boolean): void {
+    const prev = this.modalOpen;
     this.modalOpen = open;
     if (open) {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+      }
+      if (this.swTimeoutId !== null) {
+        window.clearTimeout(this.swTimeoutId);
+        this.swTimeoutId = null;
+      }
       this.popRoot.style.display = 'none';
       this.popRoot.replaceChildren();
       this.popCount = 0;
+      this.labelRoot.style.display = 'none';
+      this.dmgRoot.style.display = 'none';
     } else {
       this.popRoot.style.display = 'block';
+      this.labelRoot.style.display = 'block';
+      this.dmgRoot.style.display = 'block';
+      if (prev) {
+        this.lastTs = 0;
+        this.ensureRenderLoop();
+        this.emitHud();
+      }
     }
   }
 
@@ -3405,7 +3423,7 @@ export class SkySectEngine {
 
   /* ===== Main Loop ===== */
   private scheduleSoftwareAfterDraw(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.modalOpen) return;
     if (this.swTimeoutId !== null) {
       window.clearTimeout(this.swTimeoutId);
       this.swTimeoutId = null;
@@ -3416,7 +3434,7 @@ export class SkySectEngine {
       const sync = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl2.flush();
       const poll = () => {
-        if (this.disposed) {
+        if (this.disposed || this.modalOpen) {
           if (sync) gl2.deleteSync(sync);
           return;
         }
@@ -3427,7 +3445,7 @@ export class SkySectEngine {
           if (sync) gl2.deleteSync(sync);
           this.swTimeoutId = window.setTimeout(() => {
             this.swTimeoutId = null;
-            if (!this.disposed && !this.rafId) {
+            if (!this.disposed && !this.modalOpen && !this.rafId) {
               this.rafId = requestAnimationFrame(this.loopStep);
             }
           }, 80);
@@ -3438,14 +3456,17 @@ export class SkySectEngine {
     }
     this.swTimeoutId = window.setTimeout(() => {
       this.swTimeoutId = null;
-      if (!this.disposed && !this.rafId) {
+      if (!this.disposed && !this.modalOpen && !this.rafId) {
         this.rafId = requestAnimationFrame(this.loopStep);
       }
     }, 80);
   }
 
   private loopStep = (ts: number): void => {
-    if (this.disposed) return;
+    if (this.disposed || this.modalOpen) {
+      this.rafId = 0;
+      return;
+    }
     this.rafId = 0;
     this.lastFrameTimeMs = performance.now();
     const frameDeltaMs = this.lastTs ? ts - this.lastTs : 16.6;
@@ -3494,7 +3515,7 @@ export class SkySectEngine {
   };
 
   private ensureRenderLoop(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.modalOpen) return;
     if (this.rafId && performance.now() - this.lastFrameTimeMs > 250) {
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;

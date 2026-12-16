@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { fmtMonsterRespawn, zoneUnlockLv } from '../game/constants';
 import type { GraphicsQualityMode, SectLabelMode, SkySectEngine } from '../game/engine';
 import { PWAInstallButton, PWAUpdateButton } from './PWAInstallButton';
@@ -18,13 +18,6 @@ function fmtCompact(n: number): string {
 }
 
 export function DemonsModal({ engine, onClose, onRefresh }: DemonsModalProps) {
-  const [, setLiveTick] = useState(0);
-
-  useEffect(() => {
-    const id = window.setInterval(() => setLiveTick((t) => t + 1), 600);
-    return () => window.clearInterval(id);
-  }, []);
-
   const st = engine.sect.st;
   const el = engine.sect.el_();
   const wt = st.wt || 0;

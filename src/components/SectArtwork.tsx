@@ -1,32 +1,58 @@
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { FORGE_ELEMENT_MAP, GEAR_RARITY_COLOR } from '../game/gear';
 import {
-  useEffect,
-  useId,
-  useMemo,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from 'react';
-import { discipleLookKey } from '../game/appearance';
-import { FORGE_ELEMENT_MAP, GEAR_RARITY_COLOR, GEAR_SLOT_ICON } from '../game/gear';
-import {
-  getActivePortraitSkins,
-  getDiscipleFullBodyUrl,
-  getDisciplePortraitUrl,
-  getGearRenderUrl,
-  getSkinFullBodyPreviewUrl,
-  getSkinPreviewPortraitUrl,
-  getVillagerPortraitUrl,
+  enqueuePortraitTask,
+  makeSkinSynthDisciple,
+  resolveDiscipleFullBody,
+  resolveDisciplePortrait,
+  resolveGearRender,
+  resolveMasterPortrait,
+  resolveSkinFullBodyPreview,
+  resolveSkinPreviewPortrait,
+  resolveVillagerPortrait,
+  type PortraitRenderTask,
 } from '../game/portraitStudio';
-import {
-  getCharSkinDef,
-  getWeaponSkinDef,
-  SKIN_RARITY_COLOR,
-} from '../game/skins';
-import type { DiscipleData, GearItem, GearSlot, SkinKind, VillagerEntity } from '../types/game';
+import { getCharSkinDef, getWeaponSkinDef, SKIN_RARITY_COLOR } from '../game/skins';
+import type {
+  DiscipleData,
+  GearItem,
+  GearSlot,
+  SkinKind,
+  VillagerEntity,
+} from '../types/game';
+
+function usePortraitTask(task: PortraitRenderTask | null, priority = 1): string | null {
+  const [loaded, setLoaded] = useState<{ key: string; url: string | null }>({
+    key: '',
+    url: null,
+  });
+
+  useEffect(() => {
+    if (!task || task.cached) return;
+    let alive = true;
+    const cancel = enqueuePortraitTask(
+      task,
+      (url) => {
+        if (!alive) return;
+        setLoaded({ key: task.key, url });
+      },
+      priority
+    );
+    return () => {
+      alive = false;
+      cancel();
+    };
+  }, [task?.key, task?.cached, priority]);
+
+  if (!task) return null;
+  if (task.cached) return task.cached;
+  return loaded.key === task.key ? loaded.url : null;
+}
 
 interface HeroPreviewCenterProps {
   gender?: 0 | 1;
   onToggleGender?: () => void;
+  onRotateYaw?: (deltaDeg: number) => void;
   locked?: boolean;
   title?: string;
   children: ReactNode;
@@ -35,40 +61,70 @@ interface HeroPreviewCenterProps {
 export function HeroPreviewCenter({
   gender = 0,
   onToggleGender,
+  onRotateYaw,
   locked = false,
   title,
   children,
 }: HeroPreviewCenterProps) {
+  const hasControls = Boolean(onRotateYaw || onToggleGender);
   return (
     <div
-      className={`rosterHeroCenter${locked ? ' isLockedPreview' : ''}`}
+      className={`rosterHeroCenter${locked ? ' isLockedPreview' : ''}${
+        hasControls ? ' hasControls' : ''
+      }`}
       title={title}
     >
-      <div className="rosterHeroAura" aria-hidden="true" />
-      <div className="rosterHeroPedestal" aria-hidden="true" />
-      {children}
-      {onToggleGender && (
-        <button
-          type="button"
-          className="heroGenderBtn"
-          title="สลับรูปลักษณ์ ชาย/หญิง"
-          aria-label="สลับรูปลักษณ์ ชาย หรือ หญิง"
-          onClick={onToggleGender}
-        >
-          {gender === 0 ? '👨 ชาย' : '👩 หญิง'}
-        </button>
+      <div className="heroPreviewStage">{children}</div>
+      {hasControls && (
+        <div className="heroMediaControls">
+          {onRotateYaw && (
+            <div className="heroRotateBtns">
+              <button
+                type="button"
+                className="heroRotBtn"
+                title="หมุนซ้าย"
+                aria-label="หมุนโมเดลไปทางซ้าย"
+                onClick={() => onRotateYaw(-45)}
+              >
+                ⟲
+              </button>
+              <button
+                type="button"
+                className="heroRotBtn"
+                title="หมุนขวา"
+                aria-label="หมุนโมเดลไปทางขวา"
+                onClick={() => onRotateYaw(45)}
+              >
+                ⟳
+              </button>
+            </div>
+          )}
+          {onToggleGender && (
+            <button
+              type="button"
+              className="heroGenderBtn"
+              title="สลับรูปลักษณ์ ชาย/หญิง"
+              aria-label="สลับรูปลักษณ์ ชาย หรือ หญิง"
+              onClick={onToggleGender}
+            >
+              {gender === 0 ? '👨 ชาย' : '👩 หญิง'}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
 }
 
 interface CharacterPortraitProps {
-  kind: 'disciple' | 'villager';
+  kind: 'disciple' | 'villager' | 'master';
   disciple?: DiscipleData | null;
   vsIdx?: number;
   villager?: VillagerEntity | null;
   villagerIdx?: number;
+  masterSeed?: number;
   ln?: number;
+  gender?: number;
   charSkinId?: string;
   weaponSkinId?: string;
   fullBody?: boolean;
@@ -81,10 +137,12 @@ interface CharacterPortraitProps {
 export function CharacterPortrait({
   kind,
   disciple,
-  vsIdx,
+  vsIdx = 0,
   villager,
   villagerIdx = 0,
+  masterSeed = 0,
   ln = -1,
+  gender = 0,
   charSkinId,
   weaponSkinId,
   fullBody = false,
@@ -93,118 +151,53 @@ export function CharacterPortrait({
   alt,
   className = '',
 }: CharacterPortraitProps) {
-  const [imgFailed, setImgFailed] = useState(false);
-
-  const effectiveLn = disciple?.ln ?? ln;
-  const eqSig = disciple?.eq
-    ? ['weapon', 'helm', 'armor', 'boots', 'bracelet']
-        .map((sl) => {
-          const it = disciple.eq?.[sl as GearSlot];
-          return it ? `${it.rarity}:${it.element ?? ''}:${it.fxColor ?? ''}:${it.style ?? ''}` : '-';
-        })
-        .join('|')
-    : '';
-  const p = villager?.profile;
-  const spec = villager?.wStats?.specialty ?? 'novice';
-  const activeSkins = getActivePortraitSkins();
-  const resolvedCharSkinId =
-    charSkinId ??
-    (effectiveLn >= 0 ? activeSkins?.equippedCharSkinByLineage?.[effectiveLn] ?? '' : '');
-  const resolvedWeaponSkinId =
-    weaponSkinId ??
-    (effectiveLn >= 0 ? activeSkins?.equippedWeaponSkinByLineage?.[effectiveLn] ?? '' : '');
-
-  const portraitUrl = useMemo(() => {
-    if (kind === 'villager' && villager) {
-      return getVillagerPortraitUrl(villager, villagerIdx);
+  let task: PortraitRenderTask | null = null;
+  if (kind === 'master') {
+    task = resolveMasterPortrait(masterSeed);
+  } else if (kind === 'villager') {
+    if (villager) {
+      task = resolveVillagerPortrait(villager, villagerIdx);
     }
-    if (kind === 'disciple' && disciple) {
-      if (fullBody) {
-        return getDiscipleFullBodyUrl(disciple, vsIdx, {
-          charSkinId: charSkinId || undefined,
-          weaponSkinId: weaponSkinId || undefined,
-          yawDeg,
-        });
-      }
-      return getDisciplePortraitUrl(disciple, vsIdx, {
-        charSkinId: charSkinId || undefined,
-        weaponSkinId: weaponSkinId || undefined,
-      });
-    }
-    return null;
-  }, [
-    kind,
-    fullBody,
-    yawDeg,
-    disciple?.t,
-    disciple?.ln,
-    disciple?.g,
-    disciple?.name,
-    discipleLookKey(disciple?.look),
-    eqSig,
-    vsIdx,
-    resolvedCharSkinId,
-    resolvedWeaponSkinId,
-    villager?.wk,
-    villagerIdx,
-    spec,
-    p?.gender,
-    p?.age,
-    p?.hairStyle,
-    p?.hairColorIdx,
-    p?.skinIdx,
-    p?.eyeColorIdx,
-    p?.heightCm,
-    p?.weightKg,
-    p?.clothIdx,
-    p?.pantsIdx,
-    p?.hatColorIdx,
-    p?.hasApron,
-    p?.hasBeard,
-    p?.hasSkirt,
-  ]);
-
-  useEffect(() => {
-    setImgFailed(false);
-  }, [portraitUrl]);
-
-  const fallbackGlyph =
-    kind === 'villager'
-      ? '👷'
-      : effectiveLn === 0
-      ? '⚔️'
-      : effectiveLn === 1
-      ? '🛡️'
-      : effectiveLn === 2
-      ? '🪄'
-      : effectiveLn === 3
-      ? '🏺'
-      : effectiveLn === 4
-      ? '🏹'
-      : effectiveLn === 5
-      ? '🔧'
-      : '🥋';
-
-  if (!portraitUrl || imgFailed) {
-    return (
-      <div
-        className={`sectPortraitFallback ${className}`.trim()}
-        style={accentColor ? ({ '--art-glow': accentColor } as CSSProperties) : undefined}
-        aria-label={alt}
-      >
-        <span>{fallbackGlyph}</span>
-      </div>
-    );
+  } else {
+    const targetDisciple =
+      disciple ?? makeSkinSynthDisciple({ ln: ln >= 0 ? ln : 0, gender });
+    const skinOverride =
+      charSkinId !== undefined || weaponSkinId !== undefined
+        ? { charSkinId, weaponSkinId, yawDeg }
+        : fullBody
+        ? { yawDeg }
+        : undefined;
+    task = fullBody
+      ? resolveDiscipleFullBody(targetDisciple, vsIdx, skinOverride)
+      : resolveDisciplePortrait(targetDisciple, vsIdx, skinOverride);
   }
 
+  const url = usePortraitTask(task, fullBody ? 10 : 2);
+  const frameStyle = accentColor
+    ? ({ '--art-glow': accentColor } as CSSProperties)
+    : undefined;
+
   return (
-    <img
-      src={portraitUrl}
-      alt={alt}
-      draggable={false}
-      className={`sectPortraitImg ${className}`.trim()}
-      onError={() => setImgFailed(true)}
-    />
+    <span
+      className={`sectPortraitFrame${fullBody ? ' isFullBody' : ''}${
+        !url ? ' isPending' : ''
+      } ${className}`.trim()}
+      style={frameStyle}
+      aria-label={alt}
+    >
+      {url ? (
+        <img
+          src={url}
+          alt={alt}
+          className={`sectPortraitImg${fullBody ? ' isFullBody' : ''}`}
+          draggable={false}
+        />
+      ) : (
+        <span className="sectPortraitPlaceholder" aria-hidden="true">
+          {kind === 'master' ? '🧙' : kind === 'villager' ? '👷' : '🧑'}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -238,12 +231,7 @@ function FallbackGearSvg({
 
   const visualType = (() => {
     if (slot === 'weapon') {
-      if (
-        style === 'bot_clockwork' ||
-        style === 'bot_scrap'
-      ) {
-        return 'bot';
-      }
+      if (style === 'bot_clockwork' || style === 'bot_scrap') return 'bot';
       if (
         style === 'launcher_rust' ||
         style === 'launcher_gatling' ||
@@ -264,7 +252,9 @@ function FallbackGearSvg({
       ) {
         return 'hammer';
       }
-      if (style === 'gauntlet_iron' || style === 'gauntlet_nano' || style === 'claw_tiger') return 'gauntlet';
+      if (style === 'gauntlet_iron' || style === 'gauntlet_nano' || style === 'claw_tiger') {
+        return 'gauntlet';
+      }
       if (style === 'chakram_star') return 'bracelet';
       if (style === 'bow_runic' || style === 'crossbow_dragon' || (!style && ln === 4)) return 'bow';
       if (style === 'shield_captain') return 'shield_star';
@@ -448,10 +438,7 @@ export function GearArtwork({
   className = '',
   muted = false,
 }: GearArtworkProps) {
-  const rawId = useId();
-  const uid = rawId.replace(/:/g, '');
-  const [imgFailed, setImgFailed] = useState(false);
-
+  const uid = useId().replace(/:/g, '');
   const effectiveLn = item?.ln ?? ln;
   const rarityColor = item ? GEAR_RARITY_COLOR[item.rarity] : '#8b6a38';
   const elDef = item?.element ? FORGE_ELEMENT_MAP[item.element] : undefined;
@@ -459,22 +446,15 @@ export function GearArtwork({
     elDef?.primary ??
     (item?.fxColor != null ? `#${item.fxColor.toString(16).padStart(6, '0')}` : rarityColor);
 
-  const gearUrl = useMemo(
-    () =>
-      getGearRenderUrl({
-        slot,
-        style: item?.style,
-        ln: effectiveLn,
-        rarity: item?.rarity ?? 0,
-        element: item?.element,
-        fxColor: item?.fxColor,
-      }),
-    [slot, item?.style, effectiveLn, item?.rarity, item?.element, item?.fxColor]
-  );
-
-  useEffect(() => {
-    setImgFailed(false);
-  }, [gearUrl]);
+  const task = resolveGearRender({
+    slot,
+    style: item?.style,
+    ln: effectiveLn,
+    rarity: item?.rarity ?? 0,
+    element: item?.element,
+    fxColor: item?.fxColor,
+  });
+  const url = usePortraitTask(task, 3);
 
   return (
     <div
@@ -483,13 +463,12 @@ export function GearArtwork({
       }${item ? ` rarity-${item.rarity}` : ''} ${className}`.trim()}
       style={{ '--rar-color': rarityColor } as CSSProperties}
     >
-      {gearUrl && !imgFailed ? (
+      {url ? (
         <img
-          src={gearUrl}
-          alt={alt ?? item?.name ?? GEAR_SLOT_ICON[slot]}
-          draggable={false}
+          src={url}
+          alt={alt ?? item?.name ?? slot}
           className="gearArtImg"
-          onError={() => setImgFailed(true)}
+          draggable={false}
         />
       ) : (
         <FallbackGearSvg
@@ -499,13 +478,6 @@ export function GearArtwork({
           rarityColor={rarityColor}
           coreColor={coreColor}
           uid={uid}
-        />
-      )}
-      {elDef && (
-        <span
-          className="gearArtElDot"
-          style={{ background: elDef.primary }}
-          title={`ธาตุ${elDef.name}`}
         />
       )}
     </div>
@@ -531,70 +503,99 @@ export function SkinArtwork({
   gender = 0,
   fullBody = false,
   partnerSkinId,
-  yawDeg = 18,
+  yawDeg = 24,
   className = '',
   alt,
 }: SkinArtworkProps) {
-  const [imgFailed, setImgFailed] = useState(false);
-
+  const uid = useId().replace(/:/g, '');
   const charDef = kind === 'char' ? getCharSkinDef(skinId) : undefined;
-  const wpnDef = kind === 'weapon' ? getWeaponSkinDef(skinId) : undefined;
-  const rarity = charDef?.rarity ?? wpnDef?.rarity ?? 0;
+  const wpnDef =
+    kind === 'weapon'
+      ? getWeaponSkinDef(skinId)
+      : partnerSkinId
+      ? getWeaponSkinDef(partnerSkinId)
+      : undefined;
+  const rarity = (kind === 'weapon' ? wpnDef?.rarity : charDef?.rarity ?? wpnDef?.rarity) ?? 0;
   const rarColor = SKIN_RARITY_COLOR[rarity] ?? '#d8d0bc';
-  const icon = charDef?.icon ?? wpnDef?.icon ?? '✨';
-  const name = charDef?.name ?? wpnDef?.name ?? 'สกิน';
+  const effectiveLn = lnProp ?? wpnDef?.ln ?? charDef?.ln ?? 0;
+  const coreColor =
+    wpnDef?.fxColor != null ? `#${wpnDef.fxColor.toString(16).padStart(6, '0')}` : rarColor;
 
-  const artUrl = useMemo(() => {
-    if (fullBody) {
-      const ln = lnProp ?? charDef?.ln ?? wpnDef?.ln ?? 0;
-      return getSkinFullBodyPreviewUrl({
-        ln,
-        charSkinId: kind === 'char' ? charDef?.id : partnerSkinId,
-        weaponSkinId: kind === 'weapon' ? wpnDef?.id : partnerSkinId,
-        gender,
-        tier: 2,
-        yawDeg,
-      });
-    }
-    if (kind === 'char' && charDef) {
-      return getSkinPreviewPortraitUrl({
-        ln: lnProp ?? charDef.ln,
-        charSkinId: charDef.id,
-        gender,
-        tier: 2,
-      });
-    }
-    if (kind === 'weapon' && wpnDef) {
-      return getGearRenderUrl({
-        slot: 'weapon',
-        style: wpnDef.style,
-        ln: wpnDef.ln,
-        rarity: wpnDef.rarity,
-        fxColor: wpnDef.fxColor,
-      });
-    }
-    return null;
-  }, [kind, skinId, lnProp, charDef, wpnDef, gender, fullBody, partnerSkinId, yawDeg, rarity]);
+  let task: PortraitRenderTask | null = null;
+  if (fullBody) {
+    task = resolveSkinFullBodyPreview({
+      ln: effectiveLn,
+      charSkinId: charDef?.id,
+      weaponSkinId: wpnDef?.id,
+      gender,
+      yawDeg,
+    });
+  } else if (wpnDef) {
+    task = resolveGearRender({
+      slot: 'weapon',
+      style: wpnDef.style,
+      ln: wpnDef.ln,
+      rarity: wpnDef.rarity,
+      fxColor: wpnDef.fxColor,
+    });
+  } else {
+    task = resolveSkinPreviewPortrait({
+      ln: effectiveLn,
+      charSkinId: charDef?.id,
+      gender,
+    });
+  }
 
-  useEffect(() => {
-    setImgFailed(false);
-  }, [artUrl]);
+  const url = usePortraitTask(task, fullBody ? 10 : 5);
+  const label = alt ?? wpnDef?.name ?? charDef?.name ?? skinId;
+
+  if (fullBody) {
+    return (
+      <div
+        className={`gearArtFrame rarity-${rarity} isCharSkinPreview ${className}`.trim()}
+        style={{ '--rar-color': rarColor } as CSSProperties}
+      >
+        {url ? (
+          <img
+            src={url}
+            alt={label}
+            className="sectPortraitImg isFullBody"
+            draggable={false}
+          />
+        ) : (
+          <span className="sectPortraitPlaceholder" aria-hidden="true">
+            {wpnDef?.icon ?? '⚔️'}
+          </span>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div
-      className={`gearArtFrame rarity-${rarity} ${className}`.trim()}
+      className={`gearArtFrame rarity-${rarity}${!charDef && !wpnDef ? ' isMuted' : ''} ${className}`.trim()}
       style={{ '--rar-color': rarColor } as CSSProperties}
     >
-      {artUrl && !imgFailed ? (
+      {url ? (
         <img
-          src={artUrl}
-          alt={alt ?? name}
+          src={url}
+          alt={label}
+          className="gearArtImg"
           draggable={false}
-          className={fullBody || kind === 'char' ? 'sectPortraitImg' : 'gearArtImg'}
-          onError={() => setImgFailed(true)}
+        />
+      ) : wpnDef ? (
+        <FallbackGearSvg
+          slot="weapon"
+          style={wpnDef.style}
+          ln={wpnDef.ln}
+          rarityColor={rarColor}
+          coreColor={coreColor}
+          uid={uid}
         />
       ) : (
-        <span style={{ fontSize: 24 }}>{icon}</span>
+        <span className="sectPortraitPlaceholder" aria-hidden="true">
+          🧑
+        </span>
       )}
     </div>
   );

@@ -2,11 +2,16 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { applyTwoHandShowcaseStance } from './armPose';
 import { discipleLookKey, ensureDiscipleLook } from './appearance';
-import { FORGE_ELEMENT_MAP, GEAR_RARITY_COLOR, getDefaultWeaponAnimGroup, getDefaultWeaponStyle, getWeaponDef } from './gear';
+import {
+  FORGE_ELEMENT_MAP,
+  GEAR_RARITY_COLOR,
+  getDefaultWeaponAnimGroup,
+  getDefaultWeaponStyle,
+  getWeaponDef,
+} from './gear';
 import {
   dimColor,
   disposeNonSharedSubtree,
-  gBox,
   gCone,
   gCyl,
   gIco,
@@ -43,10 +48,11 @@ import type {
   VillagerEntity,
 } from '../types/game';
 
-const STUDIO_SIZE = 192;
-const FULL_BODY_W = 336;
-const FULL_BODY_H = 320;
-const MAX_CACHE_ENTRIES = 800;
+const STUDIO_SIZE = 128;
+const FULL_BODY_W = 280;
+const FULL_BODY_H = 272;
+const MAX_CACHE_ENTRIES = 900;
+const FRAME_BUDGET_MS = 10;
 
 interface StudioContext {
   canvas: HTMLCanvasElement;
@@ -58,10 +64,49 @@ interface StudioContext {
   envRT: THREE.WebGLRenderTarget | null;
 }
 
+export interface PortraitRenderTask {
+  key: string;
+  cached: string | null;
+  render: () => string | null;
+}
+
+interface QueuedRenderItem {
+  task: PortraitRenderTask;
+  priority: number;
+}
+
 let studioCtx: StudioContext | null = null;
 let studioFailed = false;
+let isSoftwareGl = false;
+let cachedMimeType: 'image/webp' | 'image/png' | null = null;
 const renderCache = new Map<string, string>();
 let activePortraitSkins: SectSkinState | null = null;
+
+const pendingListeners = new Map<string, Set<(url: string | null) => void>>();
+const queuedKeys = new Set<string>();
+const renderQueue: QueuedRenderItem[] = [];
+let queueRafId = 0;
+let queueTimerId = 0;
+
+function getSnapshotMimeType(): 'image/webp' | 'image/png' {
+  if (cachedMimeType) return cachedMimeType;
+  if (typeof document !== 'undefined') {
+    try {
+      const test = document.createElement('canvas');
+      test.width = 2;
+      test.height = 2;
+      const url = test.toDataURL('image/webp', 0.9);
+      if (url.startsWith('data:image/webp')) {
+        cachedMimeType = 'image/webp';
+        return cachedMimeType;
+      }
+    } catch {
+      // Fallback to PNG
+    }
+  }
+  cachedMimeType = 'image/png';
+  return cachedMimeType;
+}
 
 function clearSubjectSlot(slot: THREE.Group): void {
   disposeNonSharedSubtree(slot);
@@ -108,6 +153,112 @@ function rememberCache(key: string, url: string): string {
   return url;
 }
 
+function scheduleQueueFlush(): void {
+  if (queueRafId || queueTimerId) return;
+  if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function' && !document.hidden) {
+    queueRafId = window.requestAnimationFrame(() => {
+      queueRafId = 0;
+      flushRenderQueue();
+    });
+  } else {
+    queueTimerId = setTimeout(() => {
+      queueTimerId = 0;
+      flushRenderQueue();
+    }, 16) as unknown as number;
+  }
+}
+
+function flushRenderQueue(): void {
+  if (renderQueue.length === 0) return;
+
+  if (studioFailed) {
+    while (renderQueue.length > 0) {
+      const item = renderQueue.shift()!;
+      queuedKeys.delete(item.task.key);
+      const listeners = pendingListeners.get(item.task.key);
+      if (listeners) {
+        listeners.forEach((cb) => cb(null));
+        pendingListeners.delete(item.task.key);
+      }
+    }
+    return;
+  }
+
+  const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const maxPerFrame = isSoftwareGl ? 1 : 3;
+  let rendered = 0;
+
+  while (renderQueue.length > 0 && rendered < maxPerFrame) {
+    if (rendered > 0) {
+      const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startMs;
+      if (elapsed >= FRAME_BUDGET_MS) break;
+    }
+
+    const item = renderQueue.shift()!;
+    const key = item.task.key;
+    queuedKeys.delete(key);
+
+    const listeners = pendingListeners.get(key);
+    if (!listeners || listeners.size === 0) {
+      pendingListeners.delete(key);
+      continue;
+    }
+
+    let url = renderCache.get(key) ?? null;
+    if (!url) {
+      url = item.task.render();
+      if (url) rendered++;
+    }
+
+    pendingListeners.delete(key);
+    listeners.forEach((cb) => cb(url));
+
+    // High-priority fullBody hero renders take most of a frame, yield immediately
+    if (item.priority >= 8 && rendered >= 1) break;
+  }
+
+  if (renderQueue.length > 0) {
+    scheduleQueueFlush();
+  }
+}
+
+export function enqueuePortraitTask(
+  task: PortraitRenderTask,
+  onReady: (url: string | null) => void,
+  priority = 1
+): () => void {
+  const hit = renderCache.get(task.key);
+  if (hit) {
+    onReady(hit);
+    return () => {};
+  }
+
+  let set = pendingListeners.get(task.key);
+  if (!set) {
+    set = new Set();
+    pendingListeners.set(task.key, set);
+  }
+  set.add(onReady);
+
+  if (!queuedKeys.has(task.key)) {
+    queuedKeys.add(task.key);
+    const entry: QueuedRenderItem = { task, priority };
+    const idx = renderQueue.findIndex((it) => it.priority < priority);
+    if (idx === -1) renderQueue.push(entry);
+    else renderQueue.splice(idx, 0, entry);
+    scheduleQueueFlush();
+  }
+
+  return () => {
+    const cur = pendingListeners.get(task.key);
+    if (!cur) return;
+    cur.delete(onReady);
+    if (cur.size === 0) {
+      pendingListeners.delete(task.key);
+    }
+  };
+}
+
 export function setupStudioLighting(
   scene: THREE.Scene,
   renderer: THREE.WebGLRenderer
@@ -128,18 +279,18 @@ export function setupStudioLighting(
     // Fallback to direct 3-point lights if PMREM fails in restricted software WebGL
   }
 
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x5c9b8e, 1.18);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x62a092, 1.24);
   scene.add(hemi);
 
-  const keyLight = new THREE.DirectionalLight(0xfffaf0, 1.72);
-  keyLight.position.set(1.75, 2.55, 2.55);
+  const keyLight = new THREE.DirectionalLight(0xfffaf0, 1.85);
+  keyLight.position.set(1.55, 2.35, 2.75);
   scene.add(keyLight);
 
-  const fillLight = new THREE.DirectionalLight(0xb2f5ea, 0.92);
-  fillLight.position.set(-2.1, 1.05, 1.55);
+  const fillLight = new THREE.DirectionalLight(0xc4f7ee, 0.98);
+  fillLight.position.set(-2.0, 1.15, 1.8);
   scene.add(fillLight);
 
-  const rimLight = new THREE.DirectionalLight(0x7af5dc, 1.05);
+  const rimLight = new THREE.DirectionalLight(0x7af5dc, 1.08);
   rimLight.position.set(0.25, 1.85, -2.45);
   scene.add(rimLight);
 
@@ -179,7 +330,20 @@ function getStudio(): StudioContext | null {
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.14;
+    renderer.toneMappingExposure = 1.16;
+
+    try {
+      const gl = renderer.getContext();
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      if (dbg) {
+        const str = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '');
+        if (/swiftshader|llvmpipe|software/i.test(str)) {
+          isSoftwareGl = true;
+        }
+      }
+    } catch {
+      // ignore
+    }
 
     const scene = new THREE.Scene();
     const { rimLight, envRT } = setupStudioLighting(scene, renderer);
@@ -225,7 +389,11 @@ function captureSnapshot(
       studioCtx = null;
       return null;
     }
-    const dataUrl = studio.canvas.toDataURL('image/png');
+    const mime = getSnapshotMimeType();
+    const dataUrl =
+      mime === 'image/webp'
+        ? studio.canvas.toDataURL('image/webp', 0.92)
+        : studio.canvas.toDataURL('image/png');
     clearSubjectSlot(studio.subjectSlot);
     return dataUrl;
   } catch {
@@ -262,24 +430,24 @@ function toSlotVisual(it?: GearItem | null): EquippedSlotVisual | undefined {
   return it ? { rarity: it.rarity, element: it.element, fxColor: it.fxColor } : undefined;
 }
 
-export function getDisciplePortraitUrl(
+export function resolveDisciplePortrait(
   d: DiscipleData,
   vsIdx?: number,
   skinOverride?: { charSkinId?: string; weaponSkinId?: string }
-): string | null {
+): PortraitRenderTask {
   const gender = d.g ?? (vsIdx != null && vsIdx >= 0 ? vsIdx % 2 : deterministicGender(d.name));
   const tier = Math.min(4, Math.max(0, d.t || 0));
   const charSkin =
     d.ln >= 0
-      ? (skinOverride?.charSkinId
-          ? getCharSkinDef(skinOverride.charSkinId)
-          : getActiveCharSkin(activePortraitSkins, d.ln))
+      ? skinOverride?.charSkinId
+        ? getCharSkinDef(skinOverride.charSkinId)
+        : getActiveCharSkin(activePortraitSkins, d.ln)
       : undefined;
   const rawWpnSkin =
     d.ln >= 0
-      ? (skinOverride?.weaponSkinId
-          ? getWeaponSkinDef(skinOverride.weaponSkinId)
-          : getActiveWeaponSkin(activePortraitSkins, d.ln))
+      ? skinOverride?.weaponSkinId
+        ? getWeaponSkinDef(skinOverride.weaponSkinId)
+        : getActiveWeaponSkin(activePortraitSkins, d.ln)
       : undefined;
   const wpnSkin =
     rawWpnSkin && (skinOverride?.weaponSkinId || rawWpnSkin.rarity > 0 || !d.eq?.weapon?.style)
@@ -293,9 +461,9 @@ export function getDisciplePortraitUrl(
     ? d.eq.weapon.rarity
     : 0;
   const wFx = wpnSkin
-    ? (wpnSkin.fxColor ??
+    ? wpnSkin.fxColor ??
       d.eq?.weapon?.fxColor ??
-      (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined))
+      (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined)
     : d.eq?.weapon?.fxColor ??
       (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined);
   const eqSig = [
@@ -307,67 +475,74 @@ export function getDisciplePortraitUrl(
   ].join('|');
   const look = ensureDiscipleLook(d, vsIdx ?? 0);
   const lkSig = discipleLookKey(look);
-  const key = `d9|g=${gender}|t=${tier}|ln=${d.ln}|lk=${lkSig}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}`;
+  const key = `d10|g=${gender}|t=${tier}|ln=${d.ln}|lk=${lkSig}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}`;
 
-  const hit = renderCache.get(key);
-  if (hit) return hit;
+  return {
+    key,
+    cached: renderCache.get(key) ?? null,
+    render: () => {
+      const hit = renderCache.get(key);
+      if (hit) return hit;
 
-  const studio = getStudio();
-  if (!studio) return null;
+      const studio = getStudio();
+      if (!studio) return null;
 
-  const rig: AvatarRig = {
-    g: gender,
-    w: tier,
-    a: tier,
-    ln: d.ln,
-    look,
-    charSkinId: charSkin?.id,
-    wStyle: wStyle || undefined,
-    wFxColor: wFx,
-    plus: wPlus,
-    eqHelm: toSlotVisual(d.eq?.helm),
-    eqArmor: toSlotVisual(d.eq?.armor),
-    eqBoots: toSlotVisual(d.eq?.boots),
-    eqBracelet: toSlotVisual(d.eq?.bracelet),
-    grp: new THREE.Group(),
-    leg: [],
-    arm: [],
-    hp: 1,
+      const rig: AvatarRig = {
+        g: gender,
+        w: tier,
+        a: tier,
+        ln: d.ln,
+        look,
+        charSkinId: charSkin?.id,
+        wStyle: wStyle || undefined,
+        wFxColor: wFx,
+        plus: wPlus,
+        eqHelm: toSlotVisual(d.eq?.helm),
+        eqArmor: toSlotVisual(d.eq?.armor),
+        eqBoots: toSlotVisual(d.eq?.boots),
+        eqBracelet: toSlotVisual(d.eq?.bracelet),
+        grp: new THREE.Group(),
+        leg: [],
+        arm: [],
+        hp: 1,
+      };
+
+      dressAvatar(rig);
+      if (rig.blob) rig.blob.visible = false;
+      if (rig.ring) rig.ring.visible = false;
+      if (rig.arm[1]) rig.arm[1].rotation.set(-0.58, 0, 0.24);
+      if (rig.arm[0]) rig.arm[0].rotation.set(-0.16, 0, -0.16);
+
+      clearSubjectSlot(studio.subjectSlot);
+      studio.subjectSlot.add(rig.grp);
+      rig.grp.updateMatrixWorld(true);
+
+      const rimHex =
+        charSkin?.haloCol ??
+        (d.ln >= 0
+          ? [0x60d8ff, 0xffaa44, 0xc878ff, 0x60f0a0, 0xffe066, 0xf59e0b, 0xff7838, 0x38c8ff, 0xffb444, 0xb682ff, 0xffa040, 0xc864ff][d.ln] ?? 0xffcf70
+          : [0xd8c8a8, 0x5ae07a, 0x4ab0ff, 0xc97aff, 0xffd23a][tier] ?? 0xffcf70);
+
+      const isAscended = tier >= 4 || (charSkin?.rarity ?? 0) >= 3;
+      const hScale = look.heightScale || 1;
+      const bScale = Math.max(1, look.buildScale);
+      const targetY = (isAscended ? 1.2 : 1.16) * hScale;
+      const camPos: [number, number, number] = isAscended
+        ? [0.34, 1.28 * hScale, 1.22 * bScale]
+        : [0.31, 1.22 * hScale, 1.04 * bScale];
+
+      const url = captureSnapshot(rimHex, camPos, [0, targetY, 0]);
+      return url ? rememberCache(key, url) : null;
+    },
   };
+}
 
-  dressAvatar(rig);
-
-  // Hide ground-plane accessories so they don't appear in portrait bust frame
-  if (rig.blob) rig.blob.visible = false;
-  if (rig.ring) rig.ring.visible = false;
-
-  // Heroic 3/4 portrait stance: angle right arm outward/forward so weapon & bracelet frame cleanly away from head
-  if (rig.arm[1]) {
-    rig.arm[1].rotation.set(-0.58, 0, 0.24);
-  }
-  if (rig.arm[0]) {
-    rig.arm[0].rotation.set(-0.16, 0, -0.16);
-  }
-
-  clearSubjectSlot(studio.subjectSlot);
-  studio.subjectSlot.add(rig.grp);
-  rig.grp.updateMatrixWorld(true);
-
-  const rimHex =
-    charSkin?.haloCol ??
-    (d.ln >= 0
-      ? [0x60d8ff, 0xffaa44, 0xc878ff, 0x60f0a0, 0xffe066, 0xf59e0b, 0xff7838, 0x38c8ff, 0xffb444, 0xb682ff, 0xffa040, 0xc864ff][d.ln] ?? 0xffcf70
-      : [0xd8c8a8, 0x5ae07a, 0x4ab0ff, 0xc97aff, 0xffd23a][tier] ?? 0xffcf70);
-
-  const isAscended = tier >= 4 || (charSkin?.rarity ?? 0) >= 3;
-  const hScale = look.heightScale || 1;
-  const targetY = (isAscended ? 1.2 : 1.15) * hScale;
-  const camPos: [number, number, number] = isAscended
-    ? [0.42, 1.31 * hScale, 1.44 * Math.max(1, look.buildScale)]
-    : [0.38, 1.24 * hScale, 1.22 * Math.max(1, look.buildScale)];
-
-  const url = captureSnapshot(rimHex, camPos, [0, targetY, 0]);
-  return url ? rememberCache(key, url) : null;
+export function getDisciplePortraitUrl(
+  d: DiscipleData,
+  vsIdx?: number,
+  skinOverride?: { charSkinId?: string; weaponSkinId?: string }
+): string | null {
+  return resolveDisciplePortrait(d, vsIdx, skinOverride).render();
 }
 
 const NEUTRAL_PREVIEW_LOOK: DiscipleLook = {
@@ -404,6 +579,19 @@ export function makeSkinSynthDisciple(opts: {
   };
 }
 
+export function resolveSkinPreviewPortrait(opts: {
+  ln: number;
+  charSkinId?: string;
+  weaponSkinId?: string;
+  gender?: number;
+  tier?: number;
+}): PortraitRenderTask {
+  return resolveDisciplePortrait(makeSkinSynthDisciple(opts), undefined, {
+    charSkinId: opts.charSkinId,
+    weaponSkinId: opts.weaponSkinId,
+  });
+}
+
 export function getSkinPreviewPortraitUrl(opts: {
   ln: number;
   charSkinId?: string;
@@ -411,10 +599,7 @@ export function getSkinPreviewPortraitUrl(opts: {
   gender?: number;
   tier?: number;
 }): string | null {
-  return getDisciplePortraitUrl(makeSkinSynthDisciple(opts), undefined, {
-    charSkinId: opts.charSkinId,
-    weaponSkinId: opts.weaponSkinId,
-  });
+  return resolveSkinPreviewPortrait(opts).render();
 }
 
 export interface FullBodyBounds {
@@ -439,15 +624,15 @@ export function createFullBodyPreviewRig(
   const tier = Math.min(4, Math.max(0, d.t || 0));
   const charSkin =
     d.ln >= 0
-      ? (skinOverride?.charSkinId
-          ? getCharSkinDef(skinOverride.charSkinId)
-          : getActiveCharSkin(activePortraitSkins, d.ln))
+      ? skinOverride?.charSkinId
+        ? getCharSkinDef(skinOverride.charSkinId)
+        : getActiveCharSkin(activePortraitSkins, d.ln)
       : undefined;
   const rawWpnSkin =
     d.ln >= 0
-      ? (skinOverride?.weaponSkinId
-          ? getWeaponSkinDef(skinOverride.weaponSkinId)
-          : getActiveWeaponSkin(activePortraitSkins, d.ln))
+      ? skinOverride?.weaponSkinId
+        ? getWeaponSkinDef(skinOverride.weaponSkinId)
+        : getActiveWeaponSkin(activePortraitSkins, d.ln)
       : undefined;
   const wpnSkin =
     rawWpnSkin && (skinOverride?.weaponSkinId || rawWpnSkin.rarity > 0 || !d.eq?.weapon?.style)
@@ -461,9 +646,9 @@ export function createFullBodyPreviewRig(
     ? d.eq.weapon.rarity
     : 0;
   const wFx = wpnSkin
-    ? (wpnSkin.fxColor ??
+    ? wpnSkin.fxColor ??
       d.eq?.weapon?.fxColor ??
-      (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined))
+      (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined)
     : d.eq?.weapon?.fxColor ??
       (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined);
 
@@ -494,10 +679,8 @@ export function createFullBodyPreviewRig(
   if (rig.ring) rig.ring.visible = false;
 
   const resolvedStyle = wStyle || getDefaultWeaponStyle(d.ln);
-
   const animGroup = getWeaponDef(resolvedStyle)?.animGroup ?? getDefaultWeaponAnimGroup(d.ln);
 
-  // Two-handed weapons use clean rigid-arm analytical stances; 1H/shield/orb weapons use natural showcase pose
   if (!applyTwoHandShowcaseStance(rig, resolvedStyle, animGroup)) {
     if (rig.arm[0]) {
       rig.arm[0].rotation.set(-0.08, 0, -0.18);
@@ -560,14 +743,7 @@ export function createFullBodyPreviewRig(
           resolvedStyle === 'wand_life'
         ) {
           rig.sw.rotation.set(0.84, 0.18, -0.5);
-        } else if (
-          resolvedStyle === 'greatsword_dragon' ||
-          resolvedStyle === 'greatsword_colossus' ||
-          resolvedStyle === 'greatsword_abyss'
-        ) {
-          rig.sw.rotation.set(0.84, 0.16, -0.48);
         } else {
-          // Swords, katanas, daggers & default hero ready stance angled forward & outward
           rig.sw.rotation.set(0.86, 0.16, -0.5);
         }
       }
@@ -615,7 +791,6 @@ export function computeBottomAnchoredFraming(
   const safeAspect = Math.max(0.35, aspect);
   const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(15));
   const BASE_MIN_Y = -0.058;
-  // Slightly wider fixed anchor keeps feet pinned and body size consistent across all classes & weapons
   const BASE_V_CENTER = 0.99;
   const vByHeight = bounds.heightY > 1.98 ? bounds.heightY / 1.94 : BASE_V_CENTER;
   const vByWidth = bounds.maxHalfX > safeAspect * 1.04 ? (bounds.maxHalfX * 0.94) / safeAspect : BASE_V_CENTER;
@@ -625,26 +800,26 @@ export function computeBottomAnchoredFraming(
   return { dist, lookY, tanHalfFov };
 }
 
-export function getDiscipleFullBodyUrl(
+export function resolveDiscipleFullBody(
   d: DiscipleData,
   vsIdx?: number,
   skinOverride?: { charSkinId?: string; weaponSkinId?: string; yawDeg?: number }
-): string | null {
+): PortraitRenderTask {
   const gender = d.g ?? (vsIdx != null && vsIdx >= 0 ? vsIdx % 2 : deterministicGender(d.name));
   const tier = Math.min(4, Math.max(0, d.t || 0));
   const rawYaw = skinOverride?.yawDeg ?? 18;
   const yawDeg = ((Math.round(rawYaw) % 360) + 360) % 360;
   const charSkin =
     d.ln >= 0
-      ? (skinOverride?.charSkinId
-          ? getCharSkinDef(skinOverride.charSkinId)
-          : getActiveCharSkin(activePortraitSkins, d.ln))
+      ? skinOverride?.charSkinId
+        ? getCharSkinDef(skinOverride.charSkinId)
+        : getActiveCharSkin(activePortraitSkins, d.ln)
       : undefined;
   const wpnSkin =
     d.ln >= 0
-      ? (skinOverride?.weaponSkinId
-          ? getWeaponSkinDef(skinOverride.weaponSkinId)
-          : getActiveWeaponSkin(activePortraitSkins, d.ln))
+      ? skinOverride?.weaponSkinId
+        ? getWeaponSkinDef(skinOverride.weaponSkinId)
+        : getActiveWeaponSkin(activePortraitSkins, d.ln)
       : undefined;
 
   const eqSig = [
@@ -655,32 +830,55 @@ export function getDiscipleFullBodyUrl(
     slotVisKey(d.eq?.bracelet),
   ].join('|');
   const lkSig = discipleLookKey(ensureDiscipleLook(d, vsIdx ?? 0));
-  const key = `fb18|g=${gender}|t=${tier}|ln=${d.ln}|lk=${lkSig}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}|y=${yawDeg}`;
+  const key = `fb19|g=${gender}|t=${tier}|ln=${d.ln}|lk=${lkSig}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}|y=${yawDeg}`;
 
-  const hit = renderCache.get(key);
-  if (hit) return hit;
+  return {
+    key,
+    cached: renderCache.get(key) ?? null,
+    render: () => {
+      const hit = renderCache.get(key);
+      if (hit) return hit;
 
-  const studio = getStudio();
-  if (!studio) return null;
+      const studio = getStudio();
+      if (!studio) return null;
 
-  const { rig, rimHex, bounds } = createFullBodyPreviewRig(d, vsIdx, skinOverride);
-  rig.grp.rotation.y = THREE.MathUtils.degToRad(yawDeg);
+      const { rig, rimHex, bounds } = createFullBodyPreviewRig(d, vsIdx, skinOverride);
+      rig.grp.rotation.y = THREE.MathUtils.degToRad(yawDeg);
 
-  clearSubjectSlot(studio.subjectSlot);
-  studio.subjectSlot.add(rig.grp);
-  rig.grp.updateMatrixWorld(true);
+      clearSubjectSlot(studio.subjectSlot);
+      studio.subjectSlot.add(rig.grp);
+      rig.grp.updateMatrixWorld(true);
 
-  const { dist, lookY } = computeBottomAnchoredFraming(bounds, FULL_BODY_W / FULL_BODY_H);
-  const camPos: [number, number, number] = [0, lookY, dist];
+      const { dist, lookY } = computeBottomAnchoredFraming(bounds, FULL_BODY_W / FULL_BODY_H);
+      const camPos: [number, number, number] = [0, lookY, dist];
 
-  const url = captureSnapshot(
-    rimHex,
-    camPos,
-    [0, lookY, 0],
-    FULL_BODY_W,
-    FULL_BODY_H
-  );
-  return url ? rememberCache(key, url) : null;
+      const url = captureSnapshot(rimHex, camPos, [0, lookY, 0], FULL_BODY_W, FULL_BODY_H);
+      return url ? rememberCache(key, url) : null;
+    },
+  };
+}
+
+export function getDiscipleFullBodyUrl(
+  d: DiscipleData,
+  vsIdx?: number,
+  skinOverride?: { charSkinId?: string; weaponSkinId?: string; yawDeg?: number }
+): string | null {
+  return resolveDiscipleFullBody(d, vsIdx, skinOverride).render();
+}
+
+export function resolveSkinFullBodyPreview(opts: {
+  ln: number;
+  charSkinId?: string;
+  weaponSkinId?: string;
+  gender?: number;
+  tier?: number;
+  yawDeg?: number;
+}): PortraitRenderTask {
+  return resolveDiscipleFullBody(makeSkinSynthDisciple(opts), undefined, {
+    charSkinId: opts.charSkinId,
+    weaponSkinId: opts.weaponSkinId,
+    yawDeg: opts.yawDeg,
+  });
 }
 
 export function getSkinFullBodyPreviewUrl(opts: {
@@ -691,53 +889,121 @@ export function getSkinFullBodyPreviewUrl(opts: {
   tier?: number;
   yawDeg?: number;
 }): string | null {
-  return getDiscipleFullBodyUrl(makeSkinSynthDisciple(opts), undefined, {
-    charSkinId: opts.charSkinId,
-    weaponSkinId: opts.weaponSkinId,
-    yawDeg: opts.yawDeg,
-  });
+  return resolveSkinFullBodyPreview(opts).render();
 }
 
-export function getVillagerPortraitUrl(v: VillagerEntity, villagerIdx = 0): string | null {
+export function resolveVillagerPortrait(v: VillagerEntity, villagerIdx = 0): PortraitRenderTask {
   const p = v.profile;
   const spec = v.wStats?.specialty || 'novice';
   const key = p
-    ? `v5|wk=${v.wk}|sp=${spec}|g=${p.gender}|a=${p.age}|hs=${p.hairStyle}|hc=${p.hairColorIdx}|sk=${p.skinIdx}|ec=${p.eyeColorIdx ?? 0}|hc2=${p.heightCm ?? 0}|wk2=${p.weightKg ?? 0}|cl=${p.clothIdx}|pa=${p.pantsIdx}|ha=${p.hatColorIdx}|ap=${p.hasApron ? 1 : 0}|bd=${p.hasBeard ? 1 : 0}|skt=${p.hasSkirt ? 1 : 0}`
-    : `v5|wk=${v.wk}|sp=${spec}|idx=${villagerIdx}`;
+    ? `v6|wk=${v.wk}|sp=${spec}|g=${p.gender}|a=${p.age}|hs=${p.hairStyle}|hc=${p.hairColorIdx}|sk=${p.skinIdx}|ec=${p.eyeColorIdx ?? 0}|hc2=${p.heightCm ?? 0}|wk2=${p.weightKg ?? 0}|cl=${p.clothIdx}|pa=${p.pantsIdx}|ha=${p.hatColorIdx}|ap=${p.hasApron ? 1 : 0}|bd=${p.hasBeard ? 1 : 0}|skt=${p.hasSkirt ? 1 : 0}`
+    : `v6|wk=${v.wk}|sp=${spec}|idx=${villagerIdx}`;
 
-  const hit = renderCache.get(key);
-  if (hit) return hit;
+  return {
+    key,
+    cached: renderCache.get(key) ?? null,
+    render: () => {
+      const hit = renderCache.get(key);
+      if (hit) return hit;
 
-  const studio = getStudio();
-  if (!studio) return null;
+      const studio = getStudio();
+      if (!studio) return null;
 
-  const { g } = buildVillagerMesh(v.wk, villagerIdx, spec, v.profile);
-  g.traverse((obj) => {
-    if (obj.userData?.noHit) obj.visible = false;
-  });
+      const { g } = buildVillagerMesh(v.wk, villagerIdx, spec, v.profile);
+      g.traverse((obj) => {
+        if (obj.userData?.noHit) obj.visible = false;
+      });
 
-  clearSubjectSlot(studio.subjectSlot);
-  studio.subjectSlot.add(g);
-  g.updateMatrixWorld(true);
+      clearSubjectSlot(studio.subjectSlot);
+      studio.subjectSlot.add(g);
+      g.updateMatrixWorld(true);
 
-  TMP_BOX.setFromObject(g);
-  TMP_BOX.getCenter(TMP_CENTER);
-  TMP_BOX.getSize(TMP_SIZE);
+      TMP_BOX.setFromObject(g);
+      TMP_BOX.getCenter(TMP_CENTER);
+      TMP_BOX.getSize(TMP_SIZE);
 
-  // Frame head, hat/hair, face, and upper shoulders cleanly for youth/adult/elder scales
-  const targetY = TMP_BOX.min.y + TMP_SIZE.y * 0.71;
-  const halfSpan = Math.max(TMP_SIZE.y * 0.34, TMP_SIZE.x * 0.56, 0.14);
-  const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(15));
-  const dist = (halfSpan / tanHalfFov) + TMP_SIZE.z * 0.35;
+      const targetY = TMP_BOX.min.y + TMP_SIZE.y * 0.72;
+      const halfSpan = Math.max(TMP_SIZE.y * 0.31, TMP_SIZE.x * 0.5, 0.14);
+      const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(15));
+      const dist = halfSpan / tanHalfFov + TMP_SIZE.z * 0.35;
 
-  const camPos: [number, number, number] = [
-    TMP_CENTER.x + dist * 0.3,
-    targetY + TMP_SIZE.y * 0.08,
-    TMP_CENTER.z + dist * 0.95,
-  ];
+      const camPos: [number, number, number] = [
+        TMP_CENTER.x + dist * 0.28,
+        targetY + TMP_SIZE.y * 0.06,
+        TMP_CENTER.z + dist * 0.96,
+      ];
 
-  const url = captureSnapshot(0xffd088, camPos, [TMP_CENTER.x, targetY, TMP_CENTER.z]);
-  return url ? rememberCache(key, url) : null;
+      const url = captureSnapshot(0xffd088, camPos, [TMP_CENTER.x, targetY, TMP_CENTER.z]);
+      return url ? rememberCache(key, url) : null;
+    },
+  };
+}
+
+export function getVillagerPortraitUrl(v: VillagerEntity, villagerIdx = 0): string | null {
+  return resolveVillagerPortrait(v, villagerIdx).render();
+}
+
+export function resolveMasterPortrait(masterSeed = 0): PortraitRenderTask {
+  const seed = masterSeed | 0;
+  const key = `m1|s=${seed}`;
+
+  return {
+    key,
+    cached: renderCache.get(key) ?? null,
+    render: () => {
+      const hit = renderCache.get(key);
+      if (hit) return hit;
+
+      const studio = getStudio();
+      if (!studio) return null;
+
+      const rig: AvatarRig = {
+        g: seed,
+        w: 4,
+        a: 4,
+        ln: -1,
+        plus: 0,
+        master: 1,
+        grp: new THREE.Group(),
+        leg: [],
+        arm: [],
+        hp: 1,
+      };
+      dressAvatar(rig);
+      if (rig.blob) rig.blob.visible = false;
+      if (rig.ring) rig.ring.visible = false;
+      if (rig.arm[1]) rig.arm[1].rotation.set(-0.32, 0, 0.22);
+
+      // Temporarily exclude tall walking staff when measuring head & shoulder bounds
+      if (rig.sw) rig.sw.visible = false;
+      clearSubjectSlot(studio.subjectSlot);
+      studio.subjectSlot.add(rig.grp);
+      rig.grp.updateMatrixWorld(true);
+
+      TMP_BOX.setFromObject(rig.grp);
+      TMP_BOX.getCenter(TMP_CENTER);
+      TMP_BOX.getSize(TMP_SIZE);
+      if (rig.sw) rig.sw.visible = true;
+
+      const targetY = TMP_BOX.min.y + TMP_SIZE.y * 0.74;
+      const halfSpan = Math.max(TMP_SIZE.y * 0.27, TMP_SIZE.x * 0.46, 0.18);
+      const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(15));
+      const dist = halfSpan / tanHalfFov + TMP_SIZE.z * 0.38;
+
+      const camPos: [number, number, number] = [
+        TMP_CENTER.x + dist * 0.25,
+        targetY + TMP_SIZE.y * 0.04,
+        TMP_CENTER.z + dist * 0.96,
+      ];
+
+      const url = captureSnapshot(0xffcf70, camPos, [TMP_CENTER.x, targetY, TMP_CENTER.z]);
+      return url ? rememberCache(key, url) : null;
+    },
+  };
+}
+
+export function getMasterPortraitUrl(masterSeed = 0): string | null {
+  return resolveMasterPortrait(masterSeed).render();
 }
 
 function buildArmorSlotPreview(
@@ -762,16 +1028,32 @@ function buildArmorSlotPreview(
 
   if (slot === 'helm') {
     if (rarity === 0) {
-      // Martial Headband & Top Crest
       mkMesh(gLowPolyHead(0.38, 0.14, 0.38, 0.92), primaryCol, 0, 0.02, 0, g, 0, clothOpts);
       mkMesh(gCyl(0.205, 0.212, 0.06, 8), trimCol, 0, -0.02, 0, g, 0, clothOpts);
       mkMesh(gOcta(0.036, 0), coreColorHex, 0, -0.02, 0.2, g, gemEm, gemOpts);
-      const tail = mkMesh(gTaperedBox(0.05, 0.016, 0.075, 0.014, 0.18), trimCol, -0.09, -0.08, -0.19, g, 0, clothOpts);
+      const tail = mkMesh(
+        gTaperedBox(0.05, 0.016, 0.075, 0.014, 0.18),
+        trimCol,
+        -0.09,
+        -0.08,
+        -0.19,
+        g,
+        0,
+        clothOpts
+      );
       tail.rotation.x = 0.25;
       tail.rotation.z = -0.2;
     } else {
-      // Jade/Dragon/Immortal War Crown & Helmet
-      mkMesh(gLowPolyHead(0.4, 0.24, 0.4, 0.92), primaryCol, 0, 0.04, 0, g, 0, rarity >= 2 ? metalOpts : clothOpts);
+      mkMesh(
+        gLowPolyHead(0.4, 0.24, 0.4, 0.92),
+        primaryCol,
+        0,
+        0.04,
+        0,
+        g,
+        0,
+        rarity >= 2 ? metalOpts : clothOpts
+      );
       mkMesh(gCyl(0.21, 0.22, 0.058, 8), trimCol, 0, -0.035, 0, g, trimEm, metalOpts);
       mkMesh(gCyl(0.082, 0.1, 0.11, 6), trimCol, 0, 0.18, -0.02, g, trimEm, metalOpts);
       mkMesh(gOcta(0.048, 0), coreColorHex, 0, -0.03, 0.21, g, gemEm, gemOpts);
@@ -790,7 +1072,8 @@ function buildArmorSlotPreview(
         wing.rotation.y = s * 0.25;
       }
       if (rarity >= 3) {
-        mkMesh(gCyl(0.012, 0.012, 0.36, 4), 0xffd23a, 0, 0.22, -0.02, g, 0x664400, metalOpts).rotation.z = Math.PI / 2;
+        mkMesh(gCyl(0.012, 0.012, 0.36, 4), 0xffd23a, 0, 0.22, -0.02, g, 0x664400, metalOpts).rotation.z =
+          Math.PI / 2;
       }
     }
     g.rotation.set(0.24, -0.45, 0);
@@ -798,11 +1081,28 @@ function buildArmorSlotPreview(
   }
 
   if (slot === 'armor') {
-    // Sculpted Xianxia Cuirass + Pauldrons + Waist Sash + Chest Spirit Gem
-    mkMesh(gTaperedBox(0.46, 0.26, 0.32, 0.2, 0.34), primaryCol, 0, 0.04, 0, g, 0, rarity >= 2 ? metalOpts : clothOpts);
+    mkMesh(
+      gTaperedBox(0.46, 0.26, 0.32, 0.2, 0.34),
+      primaryCol,
+      0,
+      0.04,
+      0,
+      g,
+      0,
+      rarity >= 2 ? metalOpts : clothOpts
+    );
     mkMesh(gTaperedBox(0.22, 0.22, 0.13, 0.18, 0.3), innerCol, 0, 0.07, 0.03, g, 0, clothOpts);
     for (const s of [-1, 1]) {
-      const lapel = mkMesh(gTaperedBox(0.048, 0.024, 0.032, 0.024, 0.28), trimCol, s * 0.068, 0.07, 0.14, g, trimEm, metalOpts);
+      const lapel = mkMesh(
+        gTaperedBox(0.048, 0.024, 0.032, 0.024, 0.28),
+        trimCol,
+        s * 0.068,
+        0.07,
+        0.14,
+        g,
+        trimEm,
+        metalOpts
+      );
       lapel.rotation.z = s * 0.44;
       lapel.rotation.x = -0.15;
 
@@ -818,7 +1118,8 @@ function buildArmorSlotPreview(
       );
       pauldron.rotation.z = -s * 0.32;
       if (rarity >= 2) {
-        mkMesh(gCone(0.036, 0.1, 4), trimCol, s * 0.34, 0.22, 0, g, trimEm, metalOpts).rotation.z = -s * 0.5;
+        mkMesh(gCone(0.036, 0.1, 4), trimCol, s * 0.34, 0.22, 0, g, trimEm, metalOpts).rotation.z =
+          -s * 0.5;
       }
     }
     mkMesh(gTaperedBox(0.36, 0.23, 0.4, 0.26, 0.085), sashCol, 0, -0.15, 0, g, 0, clothOpts);
@@ -828,18 +1129,27 @@ function buildArmorSlotPreview(
   }
 
   if (slot === 'boots') {
-    // Cloud-Stepping Martial Boot Pair (front angled hero silhouette)
     for (const s of [-1, 1]) {
       const b = grp(g, s * 0.13, 0, s * -0.03);
       mkMesh(gCyl(0.085, 0.068, 0.3, 6), primaryCol, 0, 0.08, 0, b, 0, clothOpts);
       mkMesh(gCyl(0.095, 0.088, 0.05, 6), trimCol, 0, 0.21, 0, b, trimEm, metalOpts);
       mkMesh(gTaperedBox(0.125, 0.15, 0.15, 0.23, 0.11, 0, 0.028), 0x362014, 0, -0.09, 0.03, b, 0, clothOpts);
-      mkMesh(gCone(0.048, 0.095, 4), trimCol, 0, -0.095, 0.165, b, trimEm, metalOpts).rotation.x = Math.PI * 0.42;
+      mkMesh(gCone(0.048, 0.095, 4), trimCol, 0, -0.095, 0.165, b, trimEm, metalOpts).rotation.x =
+        Math.PI * 0.42;
       if (rarity >= 1) {
         mkMesh(gOcta(0.028, 0), coreColorHex, s * 0.04, 0.17, 0.068, b, gemEm, gemOpts);
       }
       if (rarity >= 2) {
-        const wing = mkMesh(gTaperedBox(0.022, 0.11, 0.016, 0.06, 0.12), trimCol, s * 0.095, 0.14, -0.03, b, trimEm, metalOpts);
+        const wing = mkMesh(
+          gTaperedBox(0.022, 0.11, 0.016, 0.06, 0.12),
+          trimCol,
+          s * 0.095,
+          0.14,
+          -0.03,
+          b,
+          trimEm,
+          metalOpts
+        );
         wing.rotation.x = -0.35;
         wing.rotation.z = -s * 0.3;
       }
@@ -848,7 +1158,6 @@ function buildArmorSlotPreview(
     return g;
   }
 
-  // 'bracelet': Spirit Jade / Gold Engraved Bangle with Elemental Gem
   const band = mkMesh(gTorus(0.22, 0.052, 6, 12), trimCol, 0, 0, 0, g, trimEm, metalOpts);
   band.rotation.x = Math.PI * 0.35;
   const inner = mkMesh(gTorus(0.195, 0.034, 6, 12), primaryCol, 0, 0, 0, g, 0, clothOpts);
@@ -861,6 +1170,116 @@ function buildArmorSlotPreview(
   return g;
 }
 
+export function resolveGearRender(opts: {
+  slot: GearSlot;
+  style?: string;
+  ln?: number;
+  rarity?: number;
+  element?: ForgeElement;
+  fxColor?: number;
+}): PortraitRenderTask {
+  const rarity = Math.max(0, Math.min(3, opts.rarity ?? 0));
+  const ln = opts.ln ?? -1;
+  const style = opts.style ?? '';
+  const el = opts.element ?? '';
+  const fx = opts.fxColor ?? -1;
+  const key = `g2|s=${opts.slot}|st=${style}|ln=${ln}|r=${rarity}|el=${el}|fx=${fx}`;
+
+  return {
+    key,
+    cached: renderCache.get(key) ?? null,
+    render: () => {
+      const hit = renderCache.get(key);
+      if (hit) return hit;
+
+      const studio = getStudio();
+      if (!studio) return null;
+
+      const elDef = opts.element ? FORGE_ELEMENT_MAP[opts.element] : undefined;
+      const rarityHex = hexStringToNumber(GEAR_RARITY_COLOR[rarity], 0xffd23a);
+      const coreColorHex =
+        opts.fxColor ?? (elDef ? hexStringToNumber(elDef.primary, rarityHex) : rarityHex);
+
+      const pivot = new THREE.Group();
+      let model: THREE.Group;
+
+      if (opts.slot === 'weapon') {
+        model = buildWeaponPreviewGroup({
+          style: style || undefined,
+          ln,
+          plus: rarity,
+          fxColor: opts.fxColor ?? (elDef ? hexStringToNumber(elDef.primary, rarityHex) : undefined),
+        });
+
+        if (style === 'shield_xianxia' || style === 'shield_captain') {
+          model.rotation.set(-0.12, 0.38, 0.04);
+        } else if (style === 'bow_runic') {
+          model.rotation.set(0.1, -0.82, 0.24);
+        } else if (style === 'crossbow_dragon' || style === 'cannon_repeater') {
+          model.rotation.set(0.32, -0.68, 0.2);
+        } else if (
+          style === 'launcher_rust' ||
+          style === 'launcher_gatling' ||
+          style === 'launcher_mortar' ||
+          (!style && ln === 5)
+        ) {
+          model.rotation.set(0.24, -0.78, 0.14);
+        } else if (style === 'bot_clockwork' || style === 'bot_scrap') {
+          model.rotation.set(0.16, -0.44, 0.04);
+        } else if (style === 'gauntlet_iron' || style === 'gauntlet_nano' || style === 'claw_tiger') {
+          model.rotation.set(0.55, -0.45, -0.35);
+        } else if (style === 'chakram_star') {
+          model.rotation.set(0.38, 0.36, -0.18);
+        } else if (
+          style === 'hammer_thor' ||
+          style === 'axe_titan' ||
+          style === 'halberd_sky' ||
+          style === 'spear_azure'
+        ) {
+          model.rotation.set(0.18, 0.48, -0.52);
+        } else if (
+          style === 'compass_bagua' ||
+          style === 'fan_phoenix' ||
+          style === 'scroll_alchemy' ||
+          style === 'whisk_daoist'
+        ) {
+          model.rotation.set(0.16, -0.26, -0.28);
+        } else if (
+          style === 'gourd_jade' ||
+          style === 'censer_lotus' ||
+          style === 'bell_spirit' ||
+          (!style && ln === 3)
+        ) {
+          model.rotation.set(0.14, 0.24, -0.18);
+        } else {
+          model.rotation.set(0.14, 0.38, -0.62);
+        }
+      } else {
+        model = buildArmorSlotPreview(opts.slot, rarity, coreColorHex, ln);
+      }
+
+      pivot.add(model);
+      clearSubjectSlot(studio.subjectSlot);
+      studio.subjectSlot.add(pivot);
+      pivot.updateMatrixWorld(true);
+
+      TMP_BOX.setFromObject(pivot);
+      TMP_BOX.getCenter(TMP_CENTER);
+      TMP_BOX.getSize(TMP_SIZE);
+
+      pivot.position.sub(TMP_CENTER);
+      pivot.updateMatrixWorld(true);
+
+      const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(15));
+      const halfExtent = Math.max(TMP_SIZE.x, TMP_SIZE.y) * 0.56;
+      const dist = Math.max(0.42, halfExtent / tanHalfFov + TMP_SIZE.z * 0.52);
+
+      const url = captureSnapshot(coreColorHex, [0, dist * 0.08, dist], [0, 0, 0]);
+      return url ? rememberCache(key, url) : null;
+    },
+  };
+}
+
 export function getGearRenderUrl(opts: {
   slot: GearSlot;
   style?: string;
@@ -869,100 +1288,5 @@ export function getGearRenderUrl(opts: {
   element?: ForgeElement;
   fxColor?: number;
 }): string | null {
-  const rarity = Math.max(0, Math.min(3, opts.rarity ?? 0));
-  const ln = opts.ln ?? -1;
-  const style = opts.style ?? '';
-  const el = opts.element ?? '';
-  const fx = opts.fxColor ?? -1;
-  const key = `g|s=${opts.slot}|st=${style}|ln=${ln}|r=${rarity}|el=${el}|fx=${fx}`;
-
-  const hit = renderCache.get(key);
-  if (hit) return hit;
-
-  const studio = getStudio();
-  if (!studio) return null;
-
-  const elDef = opts.element ? FORGE_ELEMENT_MAP[opts.element] : undefined;
-  const rarityHex = hexStringToNumber(GEAR_RARITY_COLOR[rarity], 0xffd23a);
-  const coreColorHex =
-    opts.fxColor ??
-    (elDef ? hexStringToNumber(elDef.primary, rarityHex) : rarityHex);
-
-  const pivot = new THREE.Group();
-  let model: THREE.Group;
-
-  if (opts.slot === 'weapon') {
-    model = buildWeaponPreviewGroup({
-      style: style || undefined,
-      ln,
-      plus: rarity,
-      fxColor: opts.fxColor ?? (elDef ? hexStringToNumber(elDef.primary, rarityHex) : undefined),
-    });
-
-    if (style === 'shield_xianxia' || style === 'shield_captain') {
-      model.rotation.set(-0.12, 0.38, 0.04);
-    } else if (style === 'bow_runic') {
-      model.rotation.set(0.1, -0.82, 0.24);
-    } else if (style === 'crossbow_dragon' || style === 'cannon_repeater') {
-      model.rotation.set(0.32, -0.68, 0.2);
-    } else if (
-      style === 'launcher_rust' ||
-      style === 'launcher_gatling' ||
-      style === 'launcher_mortar' ||
-      (!style && ln === 5)
-    ) {
-      model.rotation.set(0.24, -0.78, 0.14);
-    } else if (style === 'bot_clockwork' || style === 'bot_scrap') {
-      model.rotation.set(0.16, -0.44, 0.04);
-    } else if (style === 'gauntlet_iron' || style === 'gauntlet_nano' || style === 'claw_tiger') {
-      model.rotation.set(0.55, -0.45, -0.35);
-    } else if (style === 'chakram_star') {
-      model.rotation.set(0.38, 0.36, -0.18);
-    } else if (
-      style === 'hammer_thor' ||
-      style === 'axe_titan' ||
-      style === 'halberd_sky' ||
-      style === 'spear_azure'
-    ) {
-      model.rotation.set(0.18, 0.48, -0.52);
-    } else if (
-      style === 'compass_bagua' ||
-      style === 'fan_phoenix' ||
-      style === 'scroll_alchemy' ||
-      style === 'whisk_daoist'
-    ) {
-      model.rotation.set(0.16, -0.26, -0.28);
-    } else if (style === 'gourd_jade' || style === 'censer_lotus' || style === 'bell_spirit' || (!style && ln === 3)) {
-      model.rotation.set(0.14, 0.24, -0.18);
-    } else {
-      // Swords, greatswords, katanas, daggers, staves, tridents, wands
-      model.rotation.set(0.14, 0.38, -0.62);
-    }
-  } else {
-    model = buildArmorSlotPreview(opts.slot, rarity, coreColorHex, ln);
-  }
-
-  pivot.add(model);
-  clearSubjectSlot(studio.subjectSlot);
-  studio.subjectSlot.add(pivot);
-  pivot.updateMatrixWorld(true);
-
-  TMP_BOX.setFromObject(pivot);
-  TMP_BOX.getCenter(TMP_CENTER);
-  TMP_BOX.getSize(TMP_SIZE);
-
-  // Shift model so bounding box center sits cleanly at world origin
-  pivot.position.sub(TMP_CENTER);
-  pivot.updateMatrixWorld(true);
-
-  const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(15));
-  const halfExtent = Math.max(TMP_SIZE.x, TMP_SIZE.y) * 0.57;
-  const dist = Math.max(0.45, halfExtent / tanHalfFov + TMP_SIZE.z * 0.52);
-
-  const url = captureSnapshot(
-    coreColorHex,
-    [0, dist * 0.08, dist],
-    [0, 0, 0]
-  );
-  return url ? rememberCache(key, url) : null;
+  return resolveGearRender(opts).render();
 }
