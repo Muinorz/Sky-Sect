@@ -3375,9 +3375,12 @@ export class WorldState {
     return this.vs.some(
       (u) =>
         u !== exclude &&
-        !u.hold &&
-        ((u.br?.k === 'sleep' && u.br.bedB === b && u.br.bedIdx === bedIdx) ||
-          (u.sx?.rt?.dst?.bedB === b && u.sx.rt.dst.bedIdx === bedIdx))
+        ((u.riftExit?.destSt === 'heal' &&
+          u.riftExit.sleepBedB === b &&
+          (u.riftExit.sleepBedIdx ?? 0) === bedIdx) ||
+          (!u.hold &&
+            ((u.br?.k === 'sleep' && u.br.bedB === b && u.br.bedIdx === bedIdx) ||
+              (u.sx?.rt?.dst?.bedB === b && u.sx.rt.dst.bedIdx === bedIdx))))
     );
   }
 
@@ -4742,10 +4745,10 @@ export class WorldState {
           }
         }
         const wkMv = this.getUnitMoveSpd(v);
-        const baseSpd = (v.carry ? 1.15 : 1.3) * wkMv * ((v.hb || 0) > 0 ? 1.35 : 1);
+        const baseSpd = (v.carry ? 1.9 : 2.2) * wkMv * ((v.hb || 0) > 0 ? 1.35 : 1);
         const isVaulting = (p.ghost || 0) > 0;
         const pa = p as THREE.Vector3 & { ghostVoidLeap?: number; ghostLandX?: number; ghostLandZ?: number };
-        const vs_ = isVaulting ? Math.max(baseSpd, pa.ghostVoidLeap ? 2.55 : 1.85) : baseSpd;
+        const vs_ = isVaulting ? Math.max(baseSpd, pa.ghostVoidLeap ? 3.4 : 2.65) : baseSpd;
         v.vs_ = vs_;
         const useDetour = !isVaulting && (v.sh || 0) > 0 && v.fa != null && curD > 0.55;
         let aimDx = curDx;
@@ -4789,10 +4792,10 @@ export class WorldState {
         }
         const moveSpd = Math.hypot(v.vx, v.vz);
         if (moveSpd > 0.12) {
-          turn(v.m, Math.atan2(v.vx, v.vz), adt * 9);
+          turn(v.m, Math.atan2(v.vx, v.vz), adt * 11);
         }
-        v.wb = (v.wb || 0) + (Math.min(1, moveSpd / Math.max(0.4, vs_ * 0.72)) - (v.wb || 0)) * (1 - Math.exp(-14 * adt));
-        v.wph = (v.wph == null ? v.ph : v.wph) + adt * (5.2 * Math.max(0.45, moveSpd)) * (0.4 + 0.6 * (v.wb || 0));
+        v.wb = (v.wb || 0) + (Math.min(1, moveSpd / Math.max(0.45, vs_ * 0.72)) - (v.wb || 0)) * (1 - Math.exp(-14 * adt));
+        v.wph = (v.wph == null ? v.ph : v.wph) + adt * (4.2 * Math.max(0.55, moveSpd)) * (0.4 + 0.6 * (v.wb || 0));
         const ws = Math.sin(v.wph);
         sw = ws * 0.68 * (v.wb || 0);
         a0 = -sw;
@@ -5736,15 +5739,15 @@ export class WorldState {
       return;
     }
 
-    const spd = 1.25;
+    const spd = 2.05;
     const dirX = d > 1e-4 ? dx / d : 0;
     const dirZ = d > 1e-4 ? dz / d : 0;
     const [ux, uz] = this.steer(p, dirX, dirZ, 0.12, d, true, mn.tx, mn.tz, dt);
     p.x += ux * spd * dt;
     p.z += uz * spd * dt;
-    turn(mn.m, Math.atan2(ux, uz), adt * 8);
+    turn(mn.m, Math.atan2(ux, uz), adt * 10);
 
-    mn.wph += adt * 5.2;
+    mn.wph += adt * 7.6;
     const ws = Math.sin(mn.wph);
     if (this.sectIslandVisible) {
       const sw = ws * 0.62;

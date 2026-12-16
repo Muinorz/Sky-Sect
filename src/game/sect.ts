@@ -411,61 +411,6 @@ export class SectSystem {
   private retiredSteles: { m: THREE.Object3D; rem: number }[] = [];
   private towerReturnCd = new WeakMap<DiscipleData, number>();
   private towerWantRaid = new WeakSet<DiscipleData>();
-  // Hidden per-disciple, per-island boredom (no UI exposure): 5-7 min to leave, 8-10 min away to fully reset
-  private static readonly BOREDOM_STAY_MIN_SEC = 5 * 60;
-  private static readonly BOREDOM_STAY_MAX_SEC = 7 * 60;
-  private static readonly BOREDOM_RESET_MIN_SEC = 8 * 60;
-  private static readonly BOREDOM_RESET_MAX_SEC = 10 * 60;
-  private boredomState = new WeakMap<
-    DiscipleData,
-    { levels: Map<string, number>; staySec: number; resetSec: number; cooling: Set<string> }
-  >();
-
-  private getDiscipleBoredom(d: DiscipleData) {
-    let st = this.boredomState.get(d);
-    if (!st) {
-      st = {
-        levels: new Map<string, number>(),
-        staySec: rnd(SectSystem.BOREDOM_STAY_MIN_SEC, SectSystem.BOREDOM_STAY_MAX_SEC),
-        resetSec: rnd(SectSystem.BOREDOM_RESET_MIN_SEC, SectSystem.BOREDOM_RESET_MAX_SEC),
-        cooling: new Set<string>(),
-      };
-      this.boredomState.set(d, st);
-    }
-    return st;
-  }
-
-  private isIslandBored(d: DiscipleData | null | undefined, key: string): boolean {
-    if (!d) return false;
-    const st = this.boredomState.get(d);
-    if (!st) return false;
-    return st.cooling.has(key) || (st.levels.get(key) ?? 0) >= 1;
-  }
-
-  private tickDiscipleBoredom(d: DiscipleData, activeKey: string | null, dtSec = 1): void {
-    const st = this.getDiscipleBoredom(d);
-    if (activeKey) {
-      const next = (st.levels.get(activeKey) ?? 0) + dtSec / Math.max(1, st.staySec);
-      if (next >= 1) {
-        st.levels.set(activeKey, 1);
-        st.cooling.add(activeKey);
-      } else {
-        st.levels.set(activeKey, next);
-      }
-    }
-    if (st.levels.size === 0) return;
-    const decay = dtSec / Math.max(1, st.resetSec);
-    for (const [key, val] of st.levels) {
-      if (key === activeKey) continue;
-      const next = val - decay;
-      if (next <= 0.001) {
-        st.levels.delete(key);
-        st.cooling.delete(key);
-      } else {
-        st.levels.set(key, next);
-      }
-    }
-  }
   public towerArenaParties: {
     vsIdx: number;
     baseX: number;
@@ -9561,13 +9506,13 @@ export class SectSystem {
           uz = dirZ;
         }
 
-        // Unhurried elderly sage stroll on ground, brisker during ceremony summons, weightless qinggong when vaulting
-        const groundMaxSpd = s === 'ceremony_walk' ? 0.72 : 0.38;
+        // Calm yet brisk sage pace on ground, swifter during ceremony summons, weightless qinggong when vaulting
+        const groundMaxSpd = s === 'ceremony_walk' ? 1.45 : 0.95;
         const tgtSpd = nowVaulting
           ? p.ghostVoidLeap
-            ? 2.45
-            : Math.max(0.76, Math.min(1.06, Math.max(0.78, d * 0.72)))
-          : Math.min(groundMaxSpd, Math.max(0.16, d * 0.85));
+            ? 3.2
+            : Math.max(1.25, Math.min(1.65, Math.max(1.2, d * 0.9)))
+          : Math.min(groundMaxSpd, Math.max(0.32, d * 1.15));
         const kv = 1 - Math.exp(-(nowVaulting ? 7.5 : 6.5) * dt);
         p.vx += (ux * tgtSpd - p.vx) * kv;
         p.vz += (uz * tgtSpd - p.vz) * kv;
@@ -9598,12 +9543,12 @@ export class SectSystem {
     }
 
     const spd = Math.hypot(p.vx, p.vz);
-    const tgtWb = (s === 'walk' || s === 'ceremony_walk') && !fin ? Math.min(1, spd / 0.24) : 0;
+    const tgtWb = (s === 'walk' || s === 'ceremony_walk') && !fin ? Math.min(1, spd / 0.45) : 0;
     p.wb += (tgtWb - p.wb) * Math.min(1, dt * 6.5);
     if (p.wb > 0.02) {
       // Footstep cadence locked smoothly to ground speed for zero foot-sliding
-      p.wph += dt * (1.4 + 7.4 * spd);
-      if (spd > 0.06) turn(g, Math.atan2(p.vx, p.vz), dt * 5.2);
+      p.wph += dt * (1.8 + 5.8 * spd);
+      if (spd > 0.06) turn(g, Math.atan2(p.vx, p.vz), dt * 7.5);
       const w = Math.sin(p.wph) * p.wb;
       // Short, steady elderly steps + gentle torso sway + realistic 2-beat cane support
       o.lx = lerp(o.lx, w * 0.42, p.wb);
@@ -9751,35 +9696,60 @@ export class SectSystem {
     v.pk = null;
     v.w = v.n = 0;
 
-    let destX: number;
-    let destZ: number;
+    let destX = 0;
+    let destZ = 0;
     let b: BuildingEntry | undefined;
+    let sleepBedB: BuildingEntry | undefined;
+    let sleepBedIdx: number | undefined;
+    let preferYaw = 0;
+    let healPopLabel = '💧 พักฟื้นฟูข้างบ่อน้ำพุปราณ';
+
     if (destSt === 'heal') {
-      const occupied = this.collectOccupiedSpots(v);
-      const fountainHub = { x: this.world.FX, z: this.world.FZ };
-      const ceremonyActive = !!this.world.ceremonyZone;
-      const rings = ceremonyActive ? [1.14, 1.34] : [0.84, 1.08, 1.3];
-      const slot = this.pickSpacedSlot(v, fountainHub, rings, 0.44, occupied, this.world.obsList(), false);
-      if (slot && !this.world.onRiver(slot.x, slot.z, 0.14)) {
-        destX = slot.x;
-        destZ = slot.z;
-      } else {
-        const q = this.world.sideSpot(fountainHub.x, fountainHub.z, p, 0.96, v);
-        destX = q.x;
-        destZ = q.z;
+      const ownHouse = this.getDiscipleHouse(d);
+      const dorms = this.Bfs(28);
+      const bedBuildings = [ownHouse, ...dorms].filter((bd): bd is BuildingEntry => !!bd && !bd.dead);
+      for (const bd of bedBuildings) {
+        const freeBed = this.world.getBuildingBedSpots(bd, false).find((bs) => !this.world.isBedSlotBusy(bd, bs.idx, v));
+        if (freeBed) {
+          sleepBedB = bd;
+          sleepBedIdx = freeBed.idx;
+          b = bd;
+          destX = freeBed.entryX;
+          destZ = freeBed.entryZ;
+          preferYaw = Math.atan2(destX - bd.x, destZ - bd.z);
+          healPopLabel = bd === ownHouse ? '🛌 กลับมานอนพักที่เรือนส่วนตัว' : '🛌 กลับมานอนพักที่เรือนพัก';
+          break;
+        }
       }
-      if (this.world.onRiver(destX, destZ, 0.14) || !this.world.onLand(destX, destZ) || this.world.isBlockedAt(destX, destZ, 0.14)) {
-        const o = this.world.spot();
-        destX = o.x;
-        destZ = o.z;
+
+      if (!sleepBedB) {
+        const occupied = this.collectOccupiedSpots(v);
+        const fountainHub = { x: this.world.FX, z: this.world.FZ };
+        const ceremonyActive = !!this.world.ceremonyZone;
+        const rings = ceremonyActive ? [1.14, 1.34] : [0.84, 1.08, 1.3];
+        const slot = this.pickSpacedSlot(v, fountainHub, rings, 0.44, occupied, this.world.obsList(), false);
+        if (slot && !this.world.onRiver(slot.x, slot.z, 0.14)) {
+          destX = slot.x;
+          destZ = slot.z;
+        } else {
+          const q = this.world.sideSpot(fountainHub.x, fountainHub.z, p, 0.96, v);
+          destX = q.x;
+          destZ = q.z;
+        }
+        if (this.world.onRiver(destX, destZ, 0.14) || !this.world.onLand(destX, destZ) || this.world.isBlockedAt(destX, destZ, 0.14)) {
+          const o = this.world.spot();
+          destX = o.x;
+          destZ = o.z;
+        }
+        preferYaw = Math.atan2(destX - this.world.FX, destZ - this.world.FZ);
       }
     } else {
       const o = this.world.spot();
       destX = o.x;
       destZ = o.z;
+      preferYaw = Math.atan2(destX - this.world.FX, destZ - this.world.FZ);
     }
 
-    const preferYaw = Math.atan2(destX - this.world.FX, destZ - this.world.FZ);
     const pair = this.pickClearSectRiftPair(destX, destZ, preferYaw, 0.88);
     destX = pair.ex;
     destZ = pair.ez;
@@ -9812,9 +9782,11 @@ export class SectSystem {
       yaw,
       col,
       destSt,
-      popLabel: destSt === 'heal' ? '💧 กลับจากรอยแยกมิติ' : '🌀 กลับจากรอยแยกมิติ',
-      healBx: destSt === 'heal' ? this.world.FX : b?.x,
-      healBz: destSt === 'heal' ? this.world.FZ : b?.z,
+      popLabel: destSt === 'heal' ? healPopLabel : '🌀 กลับจากรอยแยกมิติ',
+      healBx: destSt === 'heal' ? (sleepBedB ? sleepBedB.x : this.world.FX) : b?.x,
+      healBz: destSt === 'heal' ? (sleepBedB ? sleepBedB.z : this.world.FZ) : b?.z,
+      sleepBedB: sleepBedB ?? null,
+      sleepBedIdx,
     };
   }
 
@@ -10634,7 +10606,7 @@ export class SectSystem {
           0
         ));
 
-  private zoneGo(d: DiscipleData): number {
+  private zoneGo(d: DiscipleData, plannedCounts?: number[]): number {
     let maxZ = 0;
     for (let zi = 1; zi < this.st.un; zi++) {
       if (d.lv >= zoneUnlockLv(zi)) maxZ = zi;
@@ -10645,12 +10617,11 @@ export class SectSystem {
 
     const canPickZone = (zi: number): boolean => {
       if (!this.IS[zi]) return false;
-      if (this.isIslandBored(d, `isl_${zi}`)) return false;
       if (this.MN[zi].some((m) => m.hp > 0) || this.bossHP[zi].some((b) => b.hp > 0)) return true;
       let mr = 1e9;
       for (const m of this.MN[zi]) if (m.hp <= 0 && m.rs > 0) mr = Math.min(mr, m.rs);
       for (const b of this.bossHP[zi]) if (b.hp <= 0 && b.rs > 0) mr = Math.min(mr, b.rs);
-      return mr <= (d.st === 'raid' && d.isl === zi ? (d.ms ? 900 : 15) : 22);
+      return mr <= (d.st === 'raid' && d.isl === zi ? (d.ms ? 900 : 18) : 22);
     };
 
     const q = d.quest;
@@ -10672,21 +10643,42 @@ export class SectSystem {
       }
     }
 
-    // Keep fighting on the current island until it reaches hidden boredom or runs empty
+    const currentCounts =
+      plannedCounts ??
+      this.IS.map((_, zi) =>
+        this.world.vs.reduce((cnt, w) => (!w.wk && w.sx?.st === 'raid' && w.sx.isl === zi ? cnt + 1 : cnt), 0)
+      );
+
+    // Stay on current island if it still has active targets or is the highest frontier island
     if (d.st === 'raid' && d.isl >= 0 && d.isl <= maxZ && canPickZone(d.isl)) {
-      return d.isl;
+      const curHasAlive =
+        this.MN[d.isl].some((m) => m.hp > 0) || this.bossHP[d.isl].some((b) => b.hp > 0);
+      const topHasNeed =
+        d.isl < maxZ &&
+        (this.MN[maxZ].some((m) => m.hp > 0) || this.bossHP[maxZ].some((b) => b.hp > 0)) &&
+        (currentCounts[maxZ] || 0) === 0;
+      if (curHasAlive && !topHasNeed) {
+        return d.isl;
+      }
+      if (d.isl === maxZ) {
+        return d.isl;
+      }
     }
 
-    // Prefer highest level-appropriate island that isn't bored; fall back to lower unlocked islands
-    const boredom = this.boredomState.get(d);
+    // AI picks best unlocked island balancing frontier progression, live targets, and team spread
     let bestZ = -1;
-    let bestLvl = Infinity;
+    let bestScore = -Infinity;
     for (let zi = maxZ; zi >= 0; zi--) {
       if (!canPickZone(zi)) continue;
-      const lvl = boredom?.levels.get(`isl_${zi}`) ?? 0;
-      if (lvl === 0) return zi;
-      if (lvl < bestLvl) {
-        bestLvl = lvl;
+      const bossAlive = this.bossHP[zi]?.some((b) => b.hp > 0) ? 1 : 0;
+      const mobAlive = this.MN[zi]?.some((m) => m.hp > 0) ? 1 : 0;
+      const countHere = Math.max(
+        0,
+        (currentCounts[zi] || 0) - (d.st === 'raid' && d.isl === zi ? 1 : 0)
+      );
+      const score = zi * 120 + bossAlive * 90 + mobAlive * 60 - countHere * 32;
+      if (score > bestScore) {
+        bestScore = score;
         bestZ = zi;
       }
     }
@@ -11070,14 +11062,14 @@ export class SectSystem {
     v.pk = null;
   }
 
-  private rtTick(v: VillagerEntity, d: DiscipleData, tea: number): void {
+  private rtTick(v: VillagerEntity, d: DiscipleData, tea: number, aiWantsRaid = false): void {
     const mhp = this.maxHpOf(d);
     const isSectWorker = d.ln < 0 || d.ln === 5;
     if (!d.rt) {
       if (d.hp < mhp * 0.6 && d.st !== 'heal') d.st = 'heal';
       d.rt = {
         ph: d.st === 'heal' ? 0 : 1,
-        t: rnd(46, 68),
+        t: rnd(38, 56),
         w: 0,
         cam: 0,
         workMode: isSectWorker ? 'work' : undefined,
@@ -11107,13 +11099,25 @@ export class SectSystem {
       !!this.st.raid &&
       this.IS.length > 0 &&
       d.lv >= 5 &&
-      d.hp >= mhp * 0.75 &&
+      d.hp >= mhp * 0.72 &&
       this.zoneGo(d) >= 0;
+    const canAiDeployNow =
+      canRaidQuestNow ||
+      (aiWantsRaid &&
+        !hasGatherQuest &&
+        d.ln >= 0 &&
+        d.ln !== 5 &&
+        !!this.st.raid &&
+        !this.st.rest &&
+        this.IS.length > 0 &&
+        d.lv >= 5 &&
+        d.hp >= mhp * 0.76 &&
+        this.zoneGo(d) >= 0);
 
     if (r.ph === 0) {
       r.workMode = isSectWorker ? 'work' : undefined;
       r.workT = isSectWorker ? (d.ln === 5 ? rnd(48, 66) : rnd(26, 36)) : undefined;
-      this.rtNext(v, r, 1, canRaidQuestNow ? 6 : rnd(46, 68));
+      this.rtNext(v, r, 1, canAiDeployNow ? 4 : rnd(38, 56));
     }
     if (r.ph === 1 || r.ph === 2) {
       r.t -= 1;
@@ -11167,13 +11171,13 @@ export class SectSystem {
         return;
       }
 
-      if (canRaidQuestNow && (r.ph === 2 || (r.ph === 1 && r.t > 8))) {
+      if (canAiDeployNow && (r.ph === 2 || (r.ph === 1 && r.t > 5))) {
         if (r.ph === 2) {
           this.rtNext(v, r, 3, 0);
           r.w = 0;
           return;
         }
-        r.t = 8;
+        r.t = 5;
       }
 
       if (r.t > 0) {
@@ -11198,11 +11202,11 @@ export class SectSystem {
       if (r.ph === 1) {
         d.bf = { k: d.ln };
         this.cb.pop(p.x, p.z, d.ln >= 0 ? '✨ ' + BN[d.ln] : '📈');
-        if (canRaidQuestNow) {
+        if (canAiDeployNow) {
           this.rtNext(v, r, 3, 0);
           r.w = 0;
         } else {
-          this.rtNext(v, r, 2, rnd(18, 28));
+          this.rtNext(v, r, 2, rnd(14, 22));
         }
         if (!d.dao && !d.as && d.st === 'home' && Math.random() < 0.05) {
           d.dao = { t: 15 };
@@ -13284,23 +13288,93 @@ export class SectSystem {
 
     const el = this.world.vs.filter((v) => v.sx && v.sx.lv >= 100).length;
     const mult = (1 + 0.05 * el + 0.1 * gf(this.BL(37)) + 0.08 * (this.st.tomb || 0)) * this.dq();
-    const fr = [0.2, 1, 0.6][this.st.pol];
     const on: VillagerEntity[][] = this.IS.map(() => []);
     let bx = 0;
 
     const teaN = this.world.vs.filter((u) => u.sx && u.sx.rt && u.sx.rt.ph === 2 && u.sx.st !== 'heal').length;
     if (teaN >= 3) this.cb.toast(`🤝 ศิษย์ ${teaN} คนจิบชาร่วมวง — ได้บัฟร่วมแรงร่วมใจ`);
 
+    // AI Dynamic Allocation: evaluate sect construction/resource needs vs combat readiness
+    const hasActiveBuildJob = !!this.world.job;
+    const minResRatio =
+      Math.min(this.world.wood, this.world.stone, this.world.dirt, this.world.water) /
+      Math.max(1, this.world.capR || 100);
+    const sectNeedsSupport = hasActiveBuildJob || minResRatio < 0.25;
+    const aiRaidSet = new Set<number>();
+    const aiRaidCandidates: { idx: number; score: number }[] = [];
+
+    if (this.st.raid && this.IS.length > 0) {
+      this.world.vs.forEach((v, idx) => {
+        const d = v.sx;
+        if (!d || v.wk || (v.drop || 0) > 0 || d.ko || v.riftExit || v.towerJumpRet || v.towerJumpIn) return;
+        if (d.st === 'tower' || d.st === 'heal') return;
+        if (d.ln < 0 || d.ln === 5 || d.lv < 5) return;
+        if (d.dao || d.as || d.houseUp || d.ceremony || this.isDiscipleOnboarding(d)) return;
+        if (v === this.ceremonyActiveV || !!v.ceremonyFinish) return;
+        const mhp = this.maxHpOf(d);
+        if (d.hp < mhp * 0.35) return;
+        const hasGatherQ = !!(
+          d.quest &&
+          d.quest.cur < d.quest.target &&
+          (d.quest.kind === 'wood' || d.quest.kind === 'stone' || d.quest.kind === 'water' || d.quest.kind === 'herb')
+        );
+        if (hasGatherQ) return;
+
+        const hasCombatQ = !!(
+          d.quest &&
+          d.quest.cur < d.quest.target &&
+          (d.quest.kind === 'kill' || d.quest.kind === 'boss')
+        );
+        if (hasCombatQ && d.hp >= mhp * 0.65) {
+          aiRaidSet.add(idx);
+          return;
+        }
+        if (this.st.rest) return;
+
+        let score = Math.min(120, this.cp(d) * 0.04);
+        if (d.st === 'raid') score += v.av2?.lp ? 520 : 340;
+        if (d.hp >= mhp * 0.72) score += 240;
+        else if (d.hp < mhp * 0.6) score -= 450;
+        if (d.ln >= 0 && d.ln <= 3) score += 140;
+        if (d.ln === 4 && sectNeedsSupport) score -= 220;
+        aiRaidCandidates.push({ idx, score });
+      });
+
+      aiRaidCandidates.sort((a, b) => b.score - a.score);
+      const totalEligible = aiRaidSet.size + aiRaidCandidates.length;
+      const aiShare =
+        this.st.pol === 1
+          ? 1
+          : this.st.pol === 0
+            ? sectNeedsSupport
+              ? 0.28
+              : 0.42
+            : sectNeedsSupport
+              ? 0.62
+              : 0.78;
+      const desiredRaiders =
+        this.st.pol === 1
+          ? totalEligible
+          : Math.max(totalEligible > 0 ? 1 : 0, Math.round(totalEligible * aiShare));
+
+      for (const c of aiRaidCandidates) {
+        if (aiRaidSet.size >= desiredRaiders) {
+          // Keep already-engaged raiders from dropping mid-fight unless hurt
+          const cv = this.world.vs[c.idx];
+          if (!(cv?.sx?.st === 'raid' && cv.av2?.lp)) continue;
+        }
+        aiRaidSet.add(c.idx);
+      }
+    }
+
+    const plannedZoneCounts = this.IS.map((_, zi) =>
+      this.world.vs.reduce((cnt, w) => (!w.wk && w.sx?.st === 'raid' && w.sx.isl === zi ? cnt + 1 : cnt), 0)
+    );
+
     this.world.vs.forEach((v, idx) => {
       const d = v.sx;
       if (!d || (v.drop || 0) > 0 || d.ko || v.riftExit || v.towerJumpRet || v.towerJumpIn) return;
       const onTowerPartyNow = d.st === 'tower' && this.towerRun.party.some((m) => m.vsIdx === idx);
-      const activeIslandKey = onTowerPartyNow
-        ? 'tower'
-        : d.st === 'raid' && d.isl >= 0 && !v.raidWarp && !v.retWarp
-          ? `isl_${d.isl}`
-          : null;
-      this.tickDiscipleBoredom(d, activeIslandKey, 1);
       const mhp = this.maxHpOf(d);
       if (d.hp > mhp) d.hp = mhp;
       if ((d.mo || 0) > 0) d.mo!--;
@@ -13340,29 +13414,22 @@ export class SectSystem {
       if (d.lv >= 5 && d.ln < 0 && !d.ceremony && !isOnboarding && !d.dao && !d.as && d.st === 'home') {
         this.autoAwakenDiscipleLineage(v);
       }
-      if (d.st !== 'raid' && !d.as && !d.dao && !isOnboarding && !isHouseUpgrading && !pendingCeremony) this.rtTick(v, d, teaN);
+      const aiWantsRaid = aiRaidSet.has(idx);
+      if (d.st !== 'raid' && !d.as && !d.dao && !isOnboarding && !isHouseUpgrading && !pendingCeremony) {
+        this.rtTick(v, d, teaN, aiWantsRaid);
+      }
 
-      const hasActiveCombatQuest = !!(
-        d.quest &&
-        d.quest.cur < d.quest.target &&
-        (d.quest.kind === 'kill' || d.quest.kind === 'boss')
-      );
       let g = -1;
       if (
-        this.st.raid &&
-        !isOnboarding &&
-        !isHouseUpgrading &&
-        !pendingCeremony &&
-        !d.dao &&
-        !d.as &&
-        d.ln >= 0 &&
-        (!this.st.rest || idx % 2 === 0) &&
-        d.st !== 'heal' &&
-        d.lv >= 5 &&
-        (hasActiveCombatQuest || ((idx * 37) % 100) / 100 < fr) &&
+        aiWantsRaid &&
         (d.st === 'raid' || (d.rt && d.rt.ph === 3))
       ) {
-        g = d.st === 'raid' && v.av2?.lp && d.isl >= 0 ? d.isl : this.zoneGo(d);
+        const prevIsl = d.st === 'raid' ? d.isl : -1;
+        g = d.st === 'raid' && v.av2?.lp && d.isl >= 0 ? d.isl : this.zoneGo(d, plannedZoneCounts);
+        if (g >= 0 && g !== prevIsl) {
+          if (prevIsl >= 0 && plannedZoneCounts[prevIsl] > 0) plannedZoneCounts[prevIsl]--;
+          plannedZoneCounts[g] = (plannedZoneCounts[g] || 0) + 1;
+        }
       }
 
       const was = !!d.out;
@@ -15000,9 +15067,14 @@ export class SectSystem {
               if (!this.FAR) this.world.fx.burst(re.ex, baseY + 0.35, re.ez, 0xcff2ff, 8, 1.15, 0.065);
             }
           } else {
+            const sleepTargetB =
+              re.destSt === 'heal' && re.sleepBedB && !re.sleepBedB.dead ? re.sleepBedB : undefined;
+            const liveBed = sleepTargetB
+              ? this.world.getBuildingBedSpots(sleepTargetB, false).find((bs) => bs.idx === (re.sleepBedIdx ?? 0))
+              : undefined;
             v.hold = 0;
             v.m.visible = this.v !== 1;
-            v.sk = re.destSt === 'heal' ? '0sit' : '0';
+            v.sk = re.destSt === 'heal' && !liveBed ? '0sit' : '0';
             v.bl = 0.25;
             v.ps = {
               a0: 0,
@@ -15023,8 +15095,53 @@ export class SectSystem {
               sw: 0,
             };
             if (re.destSt === 'heal') {
-              v.br = { k: 'sit', x: re.ex, z: re.ez, t: 0, d: 999, to: 12, hubX: re.healBx, hubZ: re.healBz, o: 0 };
-              this.cb.pop(re.ex, re.ez, '💧 พักฟื้นฟูข้างบ่อน้ำพุปราณ');
+              if (sleepTargetB && liveBed) {
+                v.br = {
+                  k: 'sleep',
+                  x: liveBed.entryX,
+                  z: liveBed.entryZ,
+                  entryX: liveBed.entryX,
+                  entryZ: liveBed.entryZ,
+                  bedX: liveBed.sleepX,
+                  bedZ: liveBed.sleepZ,
+                  bedYaw: liveBed.bedYaw,
+                  bedY: liveBed.topY,
+                  bedB: sleepTargetB,
+                  bedIdx: liveBed.idx,
+                  entered: false,
+                  t: 0,
+                  d: 999,
+                  to: 20,
+                  hubX: sleepTargetB.x,
+                  hubZ: sleepTargetB.z,
+                  o: 0,
+                };
+                d.rt = {
+                  ph: 0,
+                  t: 0,
+                  w: 0,
+                  cam: 0,
+                  dst: {
+                    x: liveBed.entryX,
+                    z: liveBed.entryZ,
+                    k: 'sleep',
+                    hubX: sleepTargetB.x,
+                    hubZ: sleepTargetB.z,
+                    bedB: sleepTargetB,
+                    bedIdx: liveBed.idx,
+                    entryX: liveBed.entryX,
+                    entryZ: liveBed.entryZ,
+                    bedX: liveBed.sleepX,
+                    bedZ: liveBed.sleepZ,
+                    bedYaw: liveBed.bedYaw,
+                    bedY: liveBed.topY,
+                  },
+                };
+                this.cb.pop(re.ex, re.ez, re.popLabel || '🛌 กลับมานอนพักที่เรือน');
+              } else {
+                v.br = { k: 'sit', x: re.ex, z: re.ez, t: 0, d: 999, to: 12, hubX: re.healBx, hubZ: re.healBz, o: 0 };
+                this.cb.pop(re.ex, re.ez, '💧 พักฟื้นฟูข้างบ่อน้ำพุปราณ');
+              }
             } else {
               this.cb.pop(re.ex, re.ez, re.popLabel || '🌀 กลับจากรอยแยกมิติ');
             }
@@ -16244,7 +16361,7 @@ export class SectSystem {
         a.mvg = far;
         if (runningOnSect) {
           const pAny: GhostVector3 = p;
-          const runSpd = (1.05 + Math.min(0.35, dd * 0.14)) * combatMoveMul;
+          const runSpd = (1.85 + Math.min(0.55, dd * 0.18)) * combatMoveMul;
           const airborneBlocked = (pAny.ghost || 0) > 0 && this.world.isBlockedAt(p.x, p.z, 0.12);
           const wantMove = far || airborneBlocked;
           a.sh = Math.max(0, (a.sh || 0) - dt);
@@ -16256,7 +16373,7 @@ export class SectSystem {
             a.sh = a.fa != null ? 0.95 : 0;
           }
           if (wantMove && (dd > 1e-4 || airborneBlocked)) {
-            const effRunSpd = isVaulting ? Math.max(runSpd, pAny.ghostVoidLeap ? 2.55 : 1.95) : runSpd;
+            const effRunSpd = isVaulting ? Math.max(runSpd, pAny.ghostVoidLeap ? 3.4 : 2.65) : runSpd;
             const useDetour = !isVaulting && (a.sh || 0) > 0 && a.fa != null && dd > 0.55;
             let aimX = wx;
             let aimZ = wz;
@@ -16380,10 +16497,10 @@ export class SectSystem {
             uz /= ul;
             const baseRunSpd =
               ((a.jumpT || 0) > 0
-                ? 1.32 + Math.min(0.45, dd * 0.2)
+                ? 2.15 + Math.min(0.65, dd * 0.24)
                 : lpWalkEdge
-                ? 1.28 + Math.min(0.32, dd * 0.14)
-                : 1.15 + Math.min(0.38, dd * 0.18)) * combatMoveMul;
+                ? 2.05 + Math.min(0.45, dd * 0.18)
+                : 1.92 + Math.min(0.55, dd * 0.22)) * combatMoveMul;
             const approachRamp = (a.jumpT || 0) > 0 || lpWalkEdge ? 1 : Math.min(1, Math.max(0.28, dd / 0.7));
             const runSpd = (a.swt || 0) > 0 && lpWalkEdge ? 0 : baseRunSpd * approachRamp;
             const kv = 1 - Math.exp(-10 * dt);
@@ -16956,7 +17073,7 @@ export class SectSystem {
 
       const activeMoveBlend = (far || rSpd > 0.12) && (a.jumpT || 0) <= 0 && (h.swt || 0) <= 0 ? Math.min(1, rSpd / 0.72) : 0;
       a.rwb = (a.rwb || 0) + (activeMoveBlend - (a.rwb || 0)) * (1 - Math.exp(-12 * dt));
-      a.rph = (a.rph == null ? i : a.rph) + dt * (6.2 * Math.max(0.45, rSpd)) * (0.35 + 0.65 * (a.rwb || 0));
+      a.rph = (a.rph == null ? i : a.rph) + dt * (4.6 * Math.max(0.5, rSpd)) * (0.35 + 0.65 * (a.rwb || 0));
       const w = Math.sin(a.rph) * (a.rwb || 0);
       const br = Math.sin(k * 3 + i * 2);
       const animGroup = getWeaponAnimGroup(d);
@@ -19008,9 +19125,9 @@ export class SectSystem {
       if (v === this.ceremonyActiveV || v.ceremonyFinish || d.ceremony) continue;
       if (v.raidWarp || v.retWarp || v.riftExit || v.towerJumpIn || v.towerJumpRet || v.towerOnSect) continue;
       if ((this.towerReturnCd.get(d) ?? 0) > this.towerSimTime) continue;
-      if (this.isIslandBored(d, 'tower')) continue;
       if (
         this.st.raid &&
+        !this.st.rest &&
         this.IS.length > 0 &&
         d.lv >= 5 &&
         d.ln >= 0 &&
@@ -19022,7 +19139,7 @@ export class SectSystem {
       )
         continue;
       const mhp = this.maxHpOf(d);
-      if (d.hp < mhp * 0.75) continue;
+      if (d.hp < mhp * 0.72) continue;
       if (hasBuildJob && villagerCount === 0 && (d.ln < 0 || d.ln === 5) && homeBuilderCount <= 1) {
         continue;
       }
@@ -19164,7 +19281,7 @@ export class SectSystem {
       walkSy,
       walkSz,
       walkT: 0,
-      walkDu: Math.max(0.18, walkDist / 1.35),
+      walkDu: Math.max(0.16, walkDist / 2.2),
       walkYaw: needPadWalk ? stepYaw : walkYaw,
       walkPhase: v.wph ?? 0,
       coilT: 0,
@@ -19664,7 +19781,7 @@ export class SectSystem {
       walkSy,
       walkSz,
       walkT: 0,
-      walkDu: Math.max(0.22, walkDist / 1.45),
+      walkDu: Math.max(0.18, walkDist / 2.3),
       walkYaw,
       walkPhase: curPv?.rph ?? 0,
       coilT: 0,
@@ -19833,7 +19950,7 @@ export class SectSystem {
         const rSpd = Math.hypot(pv.vx, pv.vz);
         const moving = rSpd > 0.12 && pv.jumpT <= 0 && pv.swt <= 0;
         pv.rwb += ((moving ? Math.min(1, rSpd / 0.78) : 0) - pv.rwb) * (1 - Math.exp(-12 * dt));
-        pv.rph += dt * (6.2 * Math.max(0.45, rSpd)) * (0.35 + 0.65 * pv.rwb);
+        pv.rph += dt * (4.6 * Math.max(0.5, rSpd)) * (0.35 + 0.65 * pv.rwb);
         const w = Math.sin(pv.rph) * pv.rwb;
         const br = Math.sin(time * 3 + i * 2);
         const q = {
@@ -20613,21 +20730,31 @@ export class SectSystem {
     tgt.pendingAtk = null;
     tgt.respawnT = Math.round(rnd(4.5, 7.5) * 10) / 10;
     killer.sessionWins = (killer.sessionWins || 0) + 1;
-    const canRaid = !!(this.st.raid && this.IS.length > 0 && killer.ln >= 0 && killer.lv >= 5);
-    const maxWins = canRaid ? 1 : 2;
-    const isBoredTower = !!killerV?.sx && this.isIslandBored(killerV.sx, 'tower');
-    if (isBoredTower || killer.sessionWins >= maxWins) {
+    const canRaid = !!(this.st.raid && !this.st.rest && this.IS.length > 0 && killer.ln >= 0 && killer.lv >= 5);
+    const hasCombatQuest = !!(
+      killerV?.sx?.quest &&
+      killerV.sx.quest.cur < killerV.sx.quest.target &&
+      (killerV.sx.quest.kind === 'kill' || killerV.sx.quest.kind === 'boss')
+    );
+    const lowHpReturn = killer.hp < killer.maxHp * 0.42;
+    const waitingCandidates = this.getTowerFreeCandidateIndices().length > 0;
+    const shouldRotateToRaid = canRaid && (hasCombatQuest || (killer.sessionWins >= 3 && this.zoneGo(killerV!.sx!) >= 0));
+    const shouldRotateSlot = killer.sessionWins >= 4 && waitingCandidates;
+
+    if (lowHpReturn || shouldRotateToRaid || shouldRotateSlot) {
       killer.pendingReturn = true;
-      if (canRaid && killerV?.sx) {
+      if (shouldRotateToRaid && killerV?.sx) {
         this.towerWantRaid.add(killerV.sx);
       }
       this.pushTowerLog(
-        `🏆 ${killer.name} ชนะดวน ${tgt.name} (+${coins}🪙${es > 0 ? ` +${es}🔮` : ''}) · กลับสำนัก${canRaid ? 'เตรียมออกล่าเกาะอสูร' : 'พักก่อน'}`,
+        `🏆 ${killer.name} ชนะดวล ${tgt.name} (+${coins}🪙${es > 0 ? ` +${es}🔮` : ''}) · ${
+          lowHpReturn ? 'กลับสำนักฟื้นตัว' : shouldRotateToRaid ? 'สลับไปเกาะอสูร' : 'สลับศิษย์ลงประลอง'
+        }`,
         'clear'
       );
     } else {
       this.pushTowerLog(
-        `🏆 ${killer.name} ชนะดวน ${tgt.name} (+${coins}🪙${es > 0 ? ` +${es}🔮` : ''}) · สุ่มคู่ใหม่ใน ${Math.ceil(tgt.respawnT)}วิ`,
+        `🏆 ${killer.name} ชนะดวล ${tgt.name} (+${coins}🪙${es > 0 ? ` +${es}🔮` : ''}) · สุ่มคู่ใหม่ใน ${Math.ceil(tgt.respawnT)}วิ`,
         'clear'
       );
     }
@@ -20795,7 +20922,7 @@ export class SectSystem {
           uz /= ul;
           const moveMulWalk = getDiscipleMoveSpeed(d).totalMul;
           const ramp = Math.min(1, Math.max(0.38, wdd / 0.45));
-          const walkSpd = 1.38 * Math.max(0.88, Math.min(1.42, moveMulWalk)) * ramp;
+          const walkSpd = 2.18 * Math.max(0.88, Math.min(1.42, moveMulWalk)) * ramp;
           const kv = 1 - Math.exp(-10 * dt);
           pv.vx += (ux * walkSpd - pv.vx) * kv;
           pv.vz += (uz * walkSpd - pv.vz) * kv;
@@ -20926,8 +21053,8 @@ export class SectSystem {
         const wdd = Math.hypot(wdx, wdz);
         if (wdd > 0.18) {
           const kv = 1 - Math.exp(-8 * dt);
-          pv.vx += ((wdx / wdd) * 0.9 - pv.vx) * kv;
-          pv.vz += ((wdz / wdd) * 0.9 - pv.vz) * kv;
+          pv.vx += ((wdx / wdd) * 1.65 - pv.vx) * kv;
+          pv.vz += ((wdz / wdd) * 1.65 - pv.vz) * kv;
           pv.x += pv.vx * dt;
           pv.z += pv.vz * dt;
           pv.yaw = Math.atan2(pv.vx, pv.vz);
@@ -21106,7 +21233,7 @@ export class SectSystem {
         ux /= ul;
         uz /= ul;
         const approachRamp = pv.jumpT > 0 ? 1 : Math.min(1, Math.max(0.28, dd / 0.65));
-        const spd = (pv.jumpT > 0 ? 1.55 : 1.24) * Math.max(0.85, Math.min(1.45, moveMul)) * approachRamp;
+        const spd = (pv.jumpT > 0 ? 2.35 : 1.98) * Math.max(0.85, Math.min(1.45, moveMul)) * approachRamp;
         const kv = 1 - Math.exp(-10 * dt);
         pv.vx += (ux * spd - pv.vx) * kv;
         pv.vz += (uz * spd - pv.vz) * kv;
@@ -21598,13 +21725,10 @@ export class SectSystem {
 
     for (const m of run.party) {
       if (m.pendingReturn || m.ko || m.hp <= 0) continue;
-      const mv = this.world.vs[m.vsIdx];
-      if (!mv?.sx || !this.isIslandBored(mv.sx, 'tower')) continue;
-      const inActiveDuel = run.enemies.some((en) => en.hp > 0 && en.duelVsIdx === m.vsIdx);
-      if (!inActiveDuel) {
-        m.pendingReturn = true;
-        if (this.st.raid && this.IS.length > 0 && m.ln >= 0 && m.lv >= 5) {
-          this.towerWantRaid.add(mv.sx);
+      if (m.hp < m.maxHp * 0.35) {
+        const inActiveDuel = run.enemies.some((en) => en.hp > 0 && en.duelVsIdx === m.vsIdx);
+        if (!inActiveDuel) {
+          m.pendingReturn = true;
         }
       }
     }

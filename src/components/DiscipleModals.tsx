@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   COST,
   CP,
@@ -78,6 +78,86 @@ function fmtCompact(n: number): string {
   return String(v);
 }
 
+type SkillNumKind = 'isDmg' | 'isHeal' | 'isDef' | 'isBuff' | 'isTime' | 'isTarget';
+
+const SKILL_NUM_RE = /(Lv\.\d+|[~×<>+-]?\d[\d,]*(?:\.\d+)?(?:[kKmM%])?)/g;
+
+function classifySkillNumber(text: string, start: number, token: string, end: number): SkillNumKind {
+  if (token.startsWith('Lv.')) return 'isTime';
+  const beforeFull = text.slice(0, start);
+  const lastSepIdx = Math.max(
+    beforeFull.lastIndexOf('·'),
+    beforeFull.lastIndexOf('|'),
+    beforeFull.lastIndexOf('+')
+  );
+  const clauseBefore = beforeFull.slice(lastSepIdx + 1);
+  const afterRaw = text.slice(end, end + 24);
+  const sepAfter = afterRaw.search(/[·|+]/);
+  const clauseAfter = sepAfter >= 0 ? afterRaw.slice(0, sepAfter) : afterRaw;
+
+  if (/^\s*(?:วิ|วินาที|รอบ)/.test(clauseAfter) || /(?:^|[^a-zA-Z])(?:CD|คูลดาวน์)\s*$/i.test(clauseBefore)) {
+    return 'isTime';
+  }
+  if (/^\s*(?:เป้า(?:หมาย)?|ตัว|ครั้ง)/.test(clauseAfter)) {
+    return 'isTarget';
+  }
+  if (
+    /(?:ฮีล|ฟื้น(?:ฟู)?|ดูดเลือด|ซ่อม\s*HP|ฟื้น\s*HP)/.test(clauseBefore) ||
+    /^\s*(?:❤️|ชีวิต|ฮีล|ฟื้น)/.test(clauseAfter)
+  ) {
+    return 'isHeal';
+  }
+  if (
+    /(?:ลดดาเมจ|กันดาเมจ|รับดาเมจเบาลง|รับเบา|เกราะ|ป้องกัน|หลบ|คุ้มกาย)/.test(clauseBefore) ||
+    /^\s*(?:🛡️|ป้องกัน|เกราะ)/.test(clauseAfter)
+  ) {
+    return 'isDef';
+  }
+  if (
+    /(?:คริ|โอกาสคริ|บัฟ|ปราณ|ว่องไว|SPD|เร็ว|ไว|โจมตีเร็ว)/.test(clauseBefore) ||
+    /^\s*(?:⚡|💫|ว่องไว|ปราณ)/.test(clauseAfter)
+  ) {
+    return 'isBuff';
+  }
+  if (
+    token.startsWith('~') ||
+    token.startsWith('×') ||
+    token.endsWith('%') ||
+    /^\s*(?:⚔️|โจมตี|ดาเมจ)/.test(clauseAfter) ||
+    /(?:บอส|เอลีท|แรงขึ้น|ดาเมจ|ความเสียหาย|ตี|ยิง|ฟาด|แทง|ซัด|ทุบ|เหวี่ยง|ควง|ชก|เผา|ฟัน|ถล่ม|ปลิดชีพ|ทลาย)/.test(
+      clauseBefore
+    )
+  ) {
+    return 'isDmg';
+  }
+  return 'isTime';
+}
+
+function renderSkillNumbers(text: string): ReactNode {
+  if (!text) return text;
+  const parts: ReactNode[] = [];
+  let lastIdx = 0;
+  SKILL_NUM_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let key = 0;
+  while ((match = SKILL_NUM_RE.exec(text)) !== null) {
+    const token = match[0];
+    const start = match.index;
+    const end = start + token.length;
+    if (start > lastIdx) parts.push(text.slice(lastIdx, start));
+    const kind = classifySkillNumber(text, start, token, end);
+    parts.push(
+      <span key={key++} className={`skNum ${kind}`}>
+        {token}
+      </span>
+    );
+    lastIdx = end;
+  }
+  if (lastIdx === 0) return text;
+  if (lastIdx < text.length) parts.push(text.slice(lastIdx));
+  return parts;
+}
+
 function resolveTab(t: RosterModalTab, sub?: null | 'stats' | 'skills' | 'lineage'): ActiveTopTab {
   if (sub === 'lineage' || t === 'classes') return 'roster';
   return t;
@@ -136,9 +216,6 @@ export function RosterModal({
   const [codexAssignVsIdx, setCodexAssignVsIdx] = useState<number | null>(initialVsIdx);
   const [codexView, setCodexView] = useState<'overview' | 'skills'>('overview');
   const [codexGender, setCodexGender] = useState<0 | 1>(0);
-  const [rosterView, setRosterView] = useState<'overview' | 'skills'>(() =>
-    initialSubPopup === 'stats' || initialSubPopup === 'skills' ? 'skills' : 'overview'
-  );
   const [rosterDetailOpen, setRosterDetailOpen] = useState<boolean>(
     () =>
       (initialVsIdx != null && initialTab !== 'classes' && initialSubPopup !== 'lineage') ||
@@ -171,12 +248,9 @@ export function RosterModal({
     setTab(resolveTab(initialTab, initialSubPopup));
     setRosterSection(resolveRosterSection(initialTab, initialSubPopup));
     if (initialSubPopup === 'stats' || initialSubPopup === 'skills') {
-      setRosterView('skills');
       setRosterDetailOpen(true);
     } else if (initialTab === 'classes' || initialSubPopup === 'lineage') {
       setRosterDetailOpen(false);
-    } else {
-      setRosterView('overview');
     }
   }, [initialTab, initialSubPopup]);
 
@@ -711,7 +785,6 @@ export function RosterModal({
                         const openRow = () => {
                           setSelectedVsIdx(rVsIdx);
                           setInspectSlot(null);
-                          setRosterView('overview');
                           setRosterDetailOpen(true);
                         };
                         return (
@@ -895,12 +968,15 @@ export function RosterModal({
               const defProf = engine.sect.getDiscipleDefenseProfile(d);
               const guardDur = v.guardDur || defProf.guardDur;
               const guardCdMax = v.guardCdMax || defProf.guardCd;
+              const scaling = getLineageSkillScaling(d.ln);
               const cdPct = Math.round((atkSpd.skillCdScale - 1) * 100);
               const cdModLabel = cdPct < 0 ? `${cdPct}%` : cdPct > 0 ? `+${cdPct}%` : 'ปกติ';
               const weaponProfile = getWeaponCombatProfile(d);
               const equippedWeaponCat = getDiscipleWeaponCategory(d);
               const equippedWeaponCatMeta = WEAPON_CATEGORY_META[equippedWeaponCat];
               const skillPower = engine.sect.getSkillPowerStat(d, stats);
+              const dodgePct = Math.round(defProf.dodgeChance * 100);
+              const guardPct = Math.round(defProf.guardChance * 100);
               const xpLabel = isMaxTier
                 ? 'MAX'
                 : lvReady
@@ -921,26 +997,47 @@ export function RosterModal({
                 const unlocked = idx === 0 ? d.lv >= sk.unlockLv : d.ln >= 0 && d.lv >= sk.unlockLv;
                 const effectiveCd = sk.cd > 0 ? Math.max(1, Math.round(sk.cd * atkSpd.skillCdScale)) : 0;
                 const kindLabel = sk.slot === 'passive' ? 'ติดตัว' : sk.slot === 'ult' ? 'อันติ' : `สกิล ${sk.badge}`;
-                const metaLabel = !unlocked
-                  ? `🔒 ${d.ln < 0 && idx > 0 ? 'ปลุกสาย Lv.5' : `Lv.${sk.unlockLv}`}`
-                  : effectiveCd > 0
-                  ? `${kindLabel} · ${effectiveCd}วิ`
-                  : kindLabel;
                 const estDmg = sk.slot !== 'passive' && d.ln >= 0 ? Math.round(skillPower * sk.mul) : 0;
+                const rowCls =
+                  sk.slot === 'passive'
+                    ? ' isPassive'
+                    : sk.slot === 'ult'
+                    ? ' isUlt'
+                    : '';
                 return (
-                  <div key={sk.slot} className={`smListItem${unlocked ? '' : ' isDone'}`}>
+                  <div key={sk.slot} className={`smListItem smSkillRow${rowCls}${unlocked ? '' : ' isDone'}`}>
                     <div className="smListMain">
                       <div className="smListTop">
                         <span className="smListTitle">
                           {sk.icon} {sk.name}
                         </span>
-                        <span className={unlocked ? (sk.slot === 'ult' ? 'smAccent' : 'smMuted') : 'smMuted'}>
-                          {metaLabel}
+                        <span className="smSkillMeta">
+                          {!unlocked ? (
+                            <>
+                              🔒 {d.ln < 0 && idx > 0 ? 'ปลุกสาย ' : ''}
+                              <span className="skNum isTime">
+                                Lv.{d.ln < 0 && idx > 0 ? 5 : sk.unlockLv}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span className={sk.slot === 'ult' ? 'smAccent' : undefined}>{kindLabel}</span>
+                              {sk.slot !== 'passive' && (
+                                <span className="skNum isDmg">{Math.round(sk.mul * 100)}%</span>
+                              )}
+                              {effectiveCd > 0 && <span className="skNum isTime">CD {effectiveCd}วิ</span>}
+                            </>
+                          )}
                         </span>
                       </div>
                       <div className="smListWrap">
-                        {sk.desc}
-                        {estDmg > 0 && <b className="smAccent"> · ~{fmtCompact(estDmg)}</b>}
+                        {renderSkillNumbers(sk.desc)}
+                        {estDmg > 0 && (
+                          <>
+                            {' · ดาเมจ '}
+                            <span className="skNum isDmg">~{fmtCompact(estDmg)}</span>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -962,171 +1059,215 @@ export function RosterModal({
                         >
                           ← รายชื่อ
                         </button>
-                        <div className="smSeg" role="tablist" aria-label="มุมมองศิษย์">
-                          <button
-                            type="button"
-                            role="tab"
-                            aria-selected={rosterView === 'overview'}
-                            className={rosterView === 'overview' ? 'on' : ''}
-                            onClick={() => setRosterView('overview')}
-                          >
-                            ข้อมูล
-                          </button>
-                          <button
-                            type="button"
-                            role="tab"
-                            aria-selected={rosterView === 'skills'}
-                            className={rosterView === 'skills' ? 'on' : ''}
-                            onClick={() => setRosterView('skills')}
-                          >
-                            ทักษะ
-                          </button>
-                        </div>
+                        <span className="smSecTitle">📋 ข้อมูลภาพรวม</span>
                       </div>
                       <span className="smMeta">💥 {cp.toLocaleString('en')}</span>
                     </div>
 
-                    {rosterView === 'overview' ? (
-                      <>
-                        <div className="smHero" style={{ '--sm-acc': stageAccent } as CSSProperties}>
-                          <div className="smHeroMedia">
-                            <HeroPreviewCenter>
-                              <CharacterPortrait
-                                key={`hero-${vsIdx}`}
-                                kind="disciple"
-                                disciple={d}
-                                vsIdx={vsIdx}
-                                ln={d.ln}
-                                fullBody
-                                yawDeg={30}
-                                accentColor={tc}
-                                alt={d.name || `#${id}`}
-                              />
-                            </HeroPreviewCenter>
+                    <div className="smHero" style={{ '--sm-acc': stageAccent } as CSSProperties}>
+                      <div className="smHeroMedia">
+                        <HeroPreviewCenter>
+                          <CharacterPortrait
+                            key={`hero-${vsIdx}`}
+                            kind="disciple"
+                            disciple={d}
+                            vsIdx={vsIdx}
+                            ln={d.ln}
+                            fullBody
+                            yawDeg={30}
+                            accentColor={tc}
+                            alt={d.name || `#${id}`}
+                          />
+                        </HeroPreviewCenter>
+                      </div>
+                      <div className="smHeroInfo">
+                        <div className="smListSub">
+                          <span style={{ color: gradeInk, fontWeight: 700 }}>
+                            {gradeMeta.icon} {gradeMeta.name}
+                          </span>
+                          {' · '}
+                          <span style={{ color: tcInk, fontWeight: 600 }}>{TN[d.t]}</span>
+                          {' · '}
+                          {lnObj ? `${lnObj.i} ${lnObj.n.replace('สาย', '')}` : 'ฝึกหัด'}
+                          {' · '}
+                          {stLabel}
+                        </div>
+                        <h3 className="smHeroName" style={{ color: tcInk }}>
+                          Lv.{d.lv} {d.name || `ศิษย์ #${id}`}
+                        </h3>
+                        <div className="smVital">
+                          <div className="smVitalLbl">
+                            <span>❤️ HP</span>
+                            <b>
+                              {fmtCompact(curHp)}/{fmtCompact(maxHp)}
+                            </b>
                           </div>
-                          <div className="smHeroInfo">
-                            <div className="smListSub">
-                              <span style={{ color: gradeInk, fontWeight: 700 }}>
-                                {gradeMeta.icon} {gradeMeta.name}
-                              </span>
-                              {' · '}
-                              <span style={{ color: tcInk, fontWeight: 600 }}>{TN[d.t]}</span>
-                              {' · '}
-                              {lnObj ? `${lnObj.i} ${lnObj.n.replace('สาย', '')}` : 'ฝึกหัด'}
-                              {' · '}
-                              {stLabel}
-                            </div>
-                            <h3 className="smHeroName" style={{ color: tcInk }}>
-                              Lv.{d.lv} {d.name || `ศิษย์ #${id}`}
-                            </h3>
-                            <div className="smVital">
-                              <div className="smVitalLbl">
-                                <span>❤️ HP</span>
-                                <b>
-                                  {fmtCompact(curHp)}/{fmtCompact(maxHp)}
-                                </b>
-                              </div>
-                              <div className="smProg">
-                                <i className="isOk" style={{ width: `${hpPct}%` }} />
-                              </div>
-                            </div>
-                            <div className="smVital">
-                              <div className="smVitalLbl">
-                                <span>📘 EXP</span>
-                                <b>{xpLabel}</b>
-                              </div>
-                              <div className="smProg">
-                                <i className="isSky" style={{ width: `${xpPct}%` }} />
-                              </div>
-                            </div>
+                          <div className="smProg">
+                            <i className="isOk" style={{ width: `${hpPct}%` }} />
                           </div>
                         </div>
-
-                        <div className="smStats">
-                          {STAT_META.map((m, idx) => (
-                            <div key={m.label} className="smStat">
-                              <span>
-                                {m.icon} {m.label}
-                              </span>
-                              <b>{fmtCompact(stats[idx] || 0)}</b>
-                            </div>
-                          ))}
+                        <div className="smVital">
+                          <div className="smVitalLbl">
+                            <span>📘 EXP</span>
+                            <b>{xpLabel}</b>
+                          </div>
+                          <div className="smProg">
+                            <i className="isSky" style={{ width: `${xpPct}%` }} />
+                          </div>
                         </div>
+                      </div>
+                    </div>
 
-                        <div className="smGearRow" aria-label="อุปกรณ์ที่สวมใส่">
+                    <div className="smStats">
+                      {STAT_META.map((m, idx) => (
+                        <div key={m.label} className="smStat">
+                          <span>
+                            {m.icon} {m.label}
+                          </span>
+                          <b>{fmtCompact(stats[idx] || 0)}</b>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="smGearRow" aria-label="อุปกรณ์ที่สวมใส่">
+                      <button
+                        type="button"
+                        className="smGearBtn"
+                        title={d.eq?.weapon?.name || 'อาวุธ'}
+                        onClick={() => setInspectSlot('weapon')}
+                      >
+                        <GearArtwork
+                          item={d.eq?.weapon}
+                          slot="weapon"
+                          ln={d.ln}
+                          className="smGearArt"
+                        />
+                        <span>อาวุธ</span>
+                      </button>
+                      {ARMOR_SLOTS.map((sl) => {
+                        const it = d.eq?.[sl];
+                        return (
                           <button
+                            key={sl}
                             type="button"
                             className="smGearBtn"
-                            title={d.eq?.weapon?.name || 'อาวุธ'}
-                            onClick={() => setInspectSlot('weapon')}
+                            title={it?.name || GEAR_SLOT_SHORT[sl]}
+                            onClick={() => setInspectSlot(sl)}
                           >
                             <GearArtwork
-                              item={d.eq?.weapon}
-                              slot="weapon"
+                              item={it}
+                              slot={sl}
                               ln={d.ln}
+                              muted={!it}
                               className="smGearArt"
                             />
-                            <span>อาวุธ</span>
+                            <span>{GEAR_SLOT_SHORT[sl]}</span>
                           </button>
-                          {ARMOR_SLOTS.map((sl) => {
-                            const it = d.eq?.[sl];
-                            return (
-                              <button
-                                key={sl}
-                                type="button"
-                                className="smGearBtn"
-                                title={it?.name || GEAR_SLOT_SHORT[sl]}
-                                onClick={() => setInspectSlot(sl)}
-                              >
-                                <GearArtwork
-                                  item={it}
-                                  slot={sl}
-                                  ln={d.ln}
-                                  muted={!it}
-                                  className="smGearArt"
-                                />
-                                <span>{GEAR_SLOT_SHORT[sl]}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
+                        );
+                      })}
+                    </div>
 
-                        <div className="smNote">
-                          {isMaxTier
-                            ? `✨ บรรลุขั้นสูงสุดแล้ว (${TN[d.t]})`
-                            : lvReady
-                            ? `💊 พร้อมทะลวงเป็น ${TN[Math.min(4, d.t + 1)]} (${engine.sect.pc(d).toLocaleString('en')}🪙)`
-                            : `${quest.icon} Lv.${d.lv + 1}: ${quest.title} (${quest.cur}/${quest.target})`}
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div className="smBox">
-                          <div className="smListSub" style={{ color: '#1f2937', fontWeight: 600 }}>
-                            ตี {atkSpd.hitsPerSec.toFixed(1)}/วิ · CD {cdModLabel} · หลบ{' '}
-                            {Math.round(defProf.dodgeChance * 100)}% · กัน{' '}
-                            {Math.round(defProf.guardChance * 100)}% · สกิล {fmtCompact(skillPower)} (
-                            {equippedWeaponCatMeta.icon} {equippedWeaponCatMeta.shortLabel})
+                    <div className="smNote">
+                      {isMaxTier
+                        ? `✨ บรรลุขั้นสูงสุดแล้ว (${TN[d.t]})`
+                        : lvReady
+                        ? `💊 พร้อมทะลวงเป็น ${TN[Math.min(4, d.t + 1)]} (${engine.sect.pc(d).toLocaleString('en')}🪙)`
+                        : `${quest.icon} Lv.${d.lv + 1}: ${quest.title} (${quest.cur}/${quest.target})`}
+                    </div>
+
+                    <div className="smSecHead">
+                      <span className="smSecTitle">⚡ ทักษะ &amp; การต่อสู้</span>
+                      <span className="smMuted">
+                        {equippedWeaponCatMeta.icon} {equippedWeaponCatMeta.shortLabel} · {scaling.shortBadge}
+                      </span>
+                    </div>
+
+                    <div className="smStats is4">
+                      <div className="smStat">
+                        <span>⚡ โจมตีไว</span>
+                        <b>
+                          <span className="skNum isBuff">{atkSpd.hitsPerSec.toFixed(1)}</span>/วิ
+                        </b>
+                      </div>
+                      <div className="smStat">
+                        <span>⏱️ คูลดาวน์</span>
+                        <b>
+                          <span className="skNum isTime">{cdModLabel}</span>
+                        </b>
+                      </div>
+                      <div className="smStat">
+                        <span>💨 หลบ / 🛡️ กัน</span>
+                        <b>
+                          <span className="skNum isDef">{dodgePct}%</span> /{' '}
+                          <span className="skNum isDef">{guardPct}%</span>
+                        </b>
+                      </div>
+                      <div className="smStat">
+                        <span>💥 พลังสกิล</span>
+                        <b>
+                          <span className="skNum isDmg">{fmtCompact(skillPower)}</span>
+                        </b>
+                      </div>
+                    </div>
+
+                    <div className="smLegend" aria-label="คำอธิบายสีตัวเลข">
+                      <span className="smLegendItem">
+                        <i className="smLegendDot isDmg" /> โจมตี
+                      </span>
+                      <span className="smLegendItem">
+                        <i className="smLegendDot isHeal" /> ฟื้นฟู
+                      </span>
+                      <span className="smLegendItem">
+                        <i className="smLegendDot isDef" /> ป้องกัน
+                      </span>
+                      <span className="smLegendItem">
+                        <i className="smLegendDot isBuff" /> บัฟ/คริ
+                      </span>
+                      <span className="smLegendItem">
+                        <i className="smLegendDot isTarget" /> เป้าหมาย
+                      </span>
+                      <span className="smLegendItem">
+                        <i className="smLegendDot isTime" /> เวลา/CD
+                      </span>
+                    </div>
+
+                    <div className="smList">
+                      {skills[0] && renderSkillRow(skills[0], 0)}
+                      <div className="smListItem smSkillRow">
+                        <div className="smListMain">
+                          <div className="smListTop">
+                            <span className="smListTitle">
+                              {weaponProfile.specialAttack.icon} {weaponProfile.label}
+                            </span>
+                            <span className="smSkillMeta">
+                              <span>{weaponProfile.isRanged ? 'ระยะไกล' : 'ประชิด'}</span>
+                              <span className="skNum isBuff">{weaponProfile.specialAttack.name}</span>
+                            </span>
+                          </div>
+                          <div className="smListWrap">
+                            ท่าชาร์จ: {renderSkillNumbers(weaponProfile.specialAttack.desc)}
                           </div>
                         </div>
-                        <div className="smList">
-                          {skills[0] && renderSkillRow(skills[0], 0)}
-                          <div className="smListItem">
-                            <div className="smListMain">
-                              <div className="smListTop">
-                                <span className="smListTitle">🛡️ ตั้งรับปราณคุ้มกาย</span>
-                                <span className="smMuted">ป้องกัน · {Math.round(guardCdMax)}วิ</span>
-                              </div>
-                              <div className="smListWrap">
-                                ตั้งท่า {guardDur.toFixed(1)} วิ กันดาเมจ{' '}
-                                {Math.round(defProf.guardChance * 100)}% · โจมตีปกติ: {weaponProfile.label}
-                              </div>
-                            </div>
+                      </div>
+                      <div className="smListItem smSkillRow">
+                        <div className="smListMain">
+                          <div className="smListTop">
+                            <span className="smListTitle">🛡️ ตั้งรับปราณคุ้มกาย</span>
+                            <span className="smSkillMeta">
+                              <span>ป้องกัน</span>
+                              <span className="skNum isDef">{guardPct}%</span>
+                              <span className="skNum isTime">CD {Math.round(guardCdMax)}วิ</span>
+                            </span>
                           </div>
-                          {skills.slice(1).map((sk, idx) => renderSkillRow(sk, idx + 1))}
+                          <div className="smListWrap">
+                            ตั้งท่า <span className="skNum isTime">{guardDur.toFixed(1)} วิ</span> · กันดาเมจ{' '}
+                            <span className="skNum isDef">{guardPct}%</span> · หลบหลีก{' '}
+                            <span className="skNum isDef">{dodgePct}%</span>
+                          </div>
                         </div>
-                      </>
-                    )}
+                      </div>
+                      {skills.slice(1).map((sk, idx) => renderSkillRow(sk, idx + 1))}
+                    </div>
                   </div>
 
                   <div className="smFoot">
@@ -1233,9 +1374,9 @@ export function RosterModal({
                                 const inspCatMeta = WEAPON_CATEGORY_META[getGearWeaponCategory(inspectedItem)];
                                 return (
                                   <div className="smNote">
-                                    {inspCatMeta.icon} {inspCatMeta.label} ({inspCatMeta.perkBadge}) ·{' '}
+                                    {inspCatMeta.icon} {inspCatMeta.label} ({renderSkillNumbers(inspCatMeta.perkBadge)}) ·{' '}
                                     {weaponProfile.isRanged ? 'ระยะไกล' : 'ประชิด'} · ชาร์จ:{' '}
-                                    {weaponProfile.specialAttack.name} ({weaponProfile.specialAttack.desc})
+                                    {weaponProfile.specialAttack.name} ({renderSkillNumbers(weaponProfile.specialAttack.desc)})
                                   </div>
                                 );
                               })()}
@@ -1537,11 +1678,19 @@ export function RosterModal({
                       </div>
 
                       <div className="smNote">
-                        {assignPreview
-                          ? `➡️ ${assignName}: CP ${fmtCompact(assignPreview.cp)} · สกิล ${fmtCompact(
-                              assignPreview.skillPower
-                            )}${assignPreview.stashesWeapon ? ' · เปลี่ยนอาวุธตรงสาย' : ''}`
-                          : `สูตรสกิล: ${scaling.formulaText} · มีศิษย์ ${countByLn[safeLn] ?? 0} คน`}
+                        {assignPreview ? (
+                          <>
+                            ➡️ {assignName}: CP{' '}
+                            <span className="skNum isBuff">{fmtCompact(assignPreview.cp)}</span> · สกิล{' '}
+                            <span className="skNum isDmg">{fmtCompact(assignPreview.skillPower)}</span>
+                            {assignPreview.stashesWeapon ? ' · เปลี่ยนอาวุธตรงสาย' : ''}
+                          </>
+                        ) : (
+                          <>
+                            สูตรสกิล: {renderSkillNumbers(scaling.formulaText)} · มีศิษย์{' '}
+                            <span className="skNum isTime">{countByLn[safeLn] ?? 0}</span> คน
+                          </>
+                        )}
                       </div>
                     </>
                   ) : (
@@ -1553,16 +1702,10 @@ export function RosterModal({
                             .map((c) => `${WEAPON_CATEGORY_META[c].icon} ${WEAPON_CATEGORY_META[c].label}`)
                             .join(' / ')}
                         </b>{' '}
-                        · {scaling.formulaText}
+                        · {renderSkillNumbers(scaling.formulaText)}
                       </div>
                       <div className="smList">
                         {skills.map((sk) => {
-                          const meta =
-                            sk.slot === 'passive'
-                              ? `ติดตัว · Lv.${sk.unlockLv}`
-                              : `${sk.slot === 'ult' ? 'อันติ' : `สกิล ${sk.badge}`} · ${Math.round(
-                                  sk.mul * 100
-                                )}% · ${sk.cd}วิ`;
                           const estDmg =
                             sk.slot !== 'passive' && assignPreview
                               ? Math.round(assignPreview.skillPower * sk.mul)
@@ -1571,18 +1714,44 @@ export function RosterModal({
                                   engine.sect.getSkillPowerStat(assignRow.d, assignRowStats) * sk.mul
                                 )
                               : null;
+                          const rowCls =
+                            sk.slot === 'passive'
+                              ? ' isPassive'
+                              : sk.slot === 'ult'
+                              ? ' isUlt'
+                              : '';
                           return (
-                            <div key={sk.slot} className="smListItem">
+                            <div key={sk.slot} className={`smListItem smSkillRow${rowCls}`}>
                               <div className="smListMain">
                                 <div className="smListTop">
                                   <span className="smListTitle">
                                     {sk.icon} {sk.name}
                                   </span>
-                                  <span className={sk.slot === 'ult' ? 'smAccent' : 'smMuted'}>{meta}</span>
+                                  <span className="smSkillMeta">
+                                    {sk.slot === 'passive' ? (
+                                      <>
+                                        <span>ติดตัว</span>
+                                        <span className="skNum isTime">Lv.{sk.unlockLv}</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <span className={sk.slot === 'ult' ? 'smAccent' : undefined}>
+                                          {sk.slot === 'ult' ? 'อันติ' : `สกิล ${sk.badge}`}
+                                        </span>
+                                        <span className="skNum isDmg">{Math.round(sk.mul * 100)}%</span>
+                                        <span className="skNum isTime">CD {sk.cd}วิ</span>
+                                      </>
+                                    )}
+                                  </span>
                                 </div>
                                 <div className="smListWrap">
-                                  {sk.desc}
-                                  {estDmg != null && <b className="smAccent"> · ~{fmtCompact(estDmg)}</b>}
+                                  {renderSkillNumbers(sk.desc)}
+                                  {estDmg != null && (
+                                    <>
+                                      {' · ดาเมจ '}
+                                      <span className="skNum isDmg">~{fmtCompact(estDmg)}</span>
+                                    </>
+                                  )}
                                 </div>
                               </div>
                             </div>

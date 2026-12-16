@@ -387,56 +387,28 @@ export function FollowBar({
         fa.gear &&
         (() => {
           const gear = fa.gear;
-          const weaponItem = gear.slots.find((s) => s.slot === 'weapon')?.item ?? null;
-          const armorEquippedCount = gear.slots.filter(
-            (s) => s.slot !== 'weapon' && s.item
-          ).length;
-          const weaponColor = weaponItem
-            ? toLightInk(GEAR_RARITY_COLOR[weaponItem.rarity], '#0f172a')
-            : '#475569';
-          const weaponTitle = weaponItem?.name || basic?.weaponName || 'อาวุธฝึกหัด';
           return (
             <div className="followGearSection">
-              <div className="followGearSummary">
-                <span className="followGearWpnTxt" title={weaponTitle}>
-                  <span>⚔️</span>
-                  <b style={{ color: weaponColor }}>{weaponTitle}</b>
-                  {gear.weaponEnhanceLabel && (
-                    <span className="followGearEnhTag">{gear.weaponEnhanceLabel}</span>
-                  )}
-                  {gear.weaponSkinName && (
-                    <span
-                      className="followGearSkinTag"
-                      style={{ color: toLightInk(gear.weaponSkinColor || '#b45309', '#b45309') }}
-                      title={`สกินอาวุธ: ${gear.weaponSkinName}`}
-                    >
-                      ✨
-                    </span>
-                  )}
-                </span>
-                <span className="followGearArmTxt">
-                  <span>🛡️ ชุด {armorEquippedCount}/4</span>
-                  {gear.armorEnhanceLabel && (
-                    <span className="followGearEnhTag">{gear.armorEnhanceLabel}</span>
-                  )}
-                </span>
-              </div>
               <div className="followGearStrip" role="group" aria-label="อาวุธและชุดเกราะ">
                 {gear.slots.map(({ slot, item }) => {
                   const key = `gear:${slot}`;
                   const rarColor = item
                     ? toLightInk(GEAR_RARITY_COLOR[item.rarity], '#0f172a')
                     : '#94a3b8';
+                  const enhLbl =
+                    slot === 'weapon' ? gear.weaponEnhanceLabel : gear.armorEnhanceLabel;
+                  const titleText = item
+                    ? `${GEAR_SLOT_SHORT[slot]}: ${item.name} (Lv.${item.lv || 1})${
+                        enhLbl ? ` ${enhLbl}` : ''
+                      }`
+                    : `${GEAR_SLOT_SHORT[slot]} (ว่าง)`;
                   return (
                     <button
                       key={slot}
                       type="button"
                       onClick={() => setFollowSkillKey((cur) => (cur === key ? null : key))}
-                      title={
-                        item
-                          ? `${GEAR_SLOT_SHORT[slot]}: ${item.name} (Lv.${item.lv || 1})`
-                          : `${GEAR_SLOT_SHORT[slot]} (ว่าง)`
-                      }
+                      title={titleText}
+                      aria-label={titleText}
                       className={`followGearTile${item ? ' isEquipped' : ' isEmpty'}${
                         followSkillKey === key ? ' isSelected' : ''
                       }`}
@@ -450,13 +422,12 @@ export function FollowBar({
                           muted={!item}
                           className="isFollowSlot"
                         />
+                        {item && (
+                          <span className="followGearLvTag" style={{ color: rarColor }}>
+                            {item.lv || 1}
+                          </span>
+                        )}
                       </div>
-                      <span
-                        className="followGearLbl"
-                        style={item ? { color: rarColor } : undefined}
-                      >
-                        {item ? `${GEAR_SLOT_SHORT[slot]}·${item.lv || 1}` : GEAR_SLOT_SHORT[slot]}
-                      </span>
                     </button>
                   );
                 })}
@@ -600,7 +571,7 @@ export function FollowBar({
                   ? Math.max(0, Math.min(100, (sk.cdRem / sk.cdMax) * 100))
                   : 0;
               const cdDeg = `${Math.round((cdPct / 100) * 360)}deg`;
-              const readyBadge = sk.slot === 'ult' ? 'อันติ' : `สกิล ${sk.badge}`;
+              const readyBadge = sk.slot === 'ult' ? 'อันติ' : `S${sk.badge}`;
 
               return (
                 <button

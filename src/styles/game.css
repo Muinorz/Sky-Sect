@@ -181,7 +181,7 @@ canvas {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: start;
-  gap: 10px;
+  gap: 8px;
   pointer-events: none;
   transition: top 0.2s;
 }
@@ -191,9 +191,9 @@ canvas {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
-  max-width: min(390px, calc(100vw - 24px));
+  max-width: min(312px, calc(100vw - 20px));
   pointer-events: none;
 }
 
@@ -204,7 +204,7 @@ canvas {
   flex-direction: column;
   gap: 4px;
   pointer-events: none;
-  width: clamp(284px, 34vw, 352px);
+  width: clamp(238px, 28vw, 300px);
   max-width: calc(100vw - 16px);
   min-width: 0;
 }
@@ -868,10 +868,11 @@ canvas {
   z-index: 21;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 7px 9px 7px;
-  width: min(326px, calc(50vw - 274px));
-  min-width: 256px;
+  gap: 3px;
+  padding: 5px 7px;
+  width: min(268px, calc(50vw - 260px));
+  min-width: 220px;
+  border-radius: 10px;
   pointer-events: auto;
   background: linear-gradient(180deg, rgba(24, 19, 14, 0.95) 0%, rgba(13, 10, 7, 0.97) 100%);
   border: 1px solid rgba(232, 186, 98, 0.46);
@@ -881,7 +882,7 @@ canvas {
 }
 @media (max-width: 1199px) {
   #followBar {
-    width: min(344px, calc(100vw - 20px));
+    width: min(286px, calc(100vw - 18px));
     min-width: 0;
   }
 }
@@ -889,19 +890,19 @@ canvas {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 7px;
+  gap: 6px;
 }
 .followHeadIdent {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
   flex: 1 1 auto;
 }
 .followPortraitFrame {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
   border: 1.5px solid #e6ba5a;
   overflow: hidden;
   flex-shrink: 0;
@@ -912,30 +913,30 @@ canvas {
   box-shadow: inset 0 1px 0 rgba(255, 236, 180, 0.16);
 }
 .followMasterCrest {
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1;
 }
 .followHeadText {
   display: flex;
   flex-direction: column;
-  gap: 1.5px;
+  gap: 1px;
   min-width: 0;
   flex: 1 1 auto;
 }
 .followTag {
-  font-size: 9px;
+  font-size: 8.5px;
   line-height: 1;
   color: #ffe8a3;
   background: rgba(255, 206, 92, 0.14);
   border: 1px solid rgba(255, 214, 114, 0.34);
   border-radius: 4px;
-  padding: 1.5px 3.5px;
+  padding: 1px 3px;
   flex-shrink: 0;
 }
 .followName {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.15;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -945,12 +946,12 @@ canvas {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  font-size: 9.5px;
-  line-height: 1.15;
+  gap: 5px;
+  font-size: 8.8px;
+  line-height: 1.1;
 }
 .followSub {
-  font-size: 9.5px;
+  font-size: 8.8px;
   color: #e4cfa5;
   font-weight: 600;
   min-width: 0;
@@ -961,7 +962,7 @@ canvas {
 }
 .followSubMeta {
   flex-shrink: 0;
-  font-size: 9.2px;
+  font-size: 8.6px;
   font-weight: 700;
   color: #f6ddb0;
   font-variant-numeric: tabular-nums;
@@ -970,19 +971,19 @@ canvas {
 .followBtns {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   flex-shrink: 0;
 }
 .followInfoBtn {
-  height: 26px;
-  border-radius: 7px;
+  height: 22px;
+  border-radius: 6px;
   border: 1px solid rgba(255, 212, 106, 0.72);
   background: linear-gradient(180deg, #b87b22 0%, #865314 100%);
   color: #fff8e2;
   font: inherit;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
-  padding: 0 9px;
+  padding: 0 7px;
   cursor: pointer;
   white-space: nowrap;
   display: inline-flex;
@@ -997,14 +998,14 @@ canvas {
   transform: scale(0.95);
 }
 .followStopBtn {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
   border: 1px solid rgba(255, 224, 150, 0.34);
   background: rgba(48, 30, 16, 0.9);
   color: #f6e4bc;
   font: inherit;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -1022,15 +1023,15 @@ canvas {
 .followVitals {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1.5px;
 }
 .followActRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  font-size: 9.2px;
-  line-height: 1.15;
+  gap: 5px;
+  font-size: 8.8px;
+  line-height: 1.1;
   color: #f6e7c4;
 }
 .followAct {
@@ -1046,7 +1047,7 @@ canvas {
   color: #dfffe9;
 }
 .followHealTime {
-  font-size: 8.8px;
+  font-size: 8.4px;
   font-weight: 700;
   color: #9bffc4;
   font-variant-numeric: tabular-nums;
@@ -1058,7 +1059,7 @@ canvas {
 .followTrack {
   position: relative;
   width: 100%;
-  height: 4.5px;
+  height: 3.5px;
   border-radius: 3px;
   background: rgba(12, 7, 3, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.22);
@@ -1154,66 +1155,21 @@ canvas {
 .followGearSection {
   display: flex;
   flex-direction: column;
-  gap: 2.5px;
-  padding-top: 3px;
+  padding-top: 2px;
   border-top: 1px solid rgba(255, 220, 140, 0.16);
-}
-.followGearSummary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 9.2px;
-  line-height: 1.15;
-}
-.followGearWpnTxt {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-.followGearWpnTxt b {
-  font-weight: 700;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.followGearArmTxt {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex-shrink: 0;
-  font-weight: 700;
-  color: #e4cfa5;
-  white-space: nowrap;
-}
-.followGearEnhTag {
-  flex-shrink: 0;
-  font-size: 8.4px;
-  font-weight: 800;
-  color: #ffe27a;
-  font-variant-numeric: tabular-nums;
-}
-.followGearSkinTag {
-  flex-shrink: 0;
-  font-size: 9px;
-  line-height: 1;
 }
 .followGearStrip {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 3.5px;
+  gap: 3px;
 }
 .followGearTile {
   position: relative;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 2px;
-  padding: 2.5px 2px;
-  border-radius: 6px;
+  justify-content: center;
+  padding: 2px;
+  border-radius: 5px;
   border: 1px solid color-mix(in srgb, var(--gear-col, rgba(255, 224, 150, 0.22)) 48%, rgba(255, 224, 150, 0.14));
   background: rgba(18, 10, 4, 0.82);
   min-width: 0;
@@ -1230,7 +1186,7 @@ canvas {
   transform: scale(0.95);
 }
 .followGearTile.isEmpty {
-  opacity: 0.62;
+  opacity: 0.56;
   border-style: dashed;
 }
 .followGearTile.isSelected {
@@ -1245,38 +1201,27 @@ canvas {
 }
 .followGearLvTag {
   position: absolute;
-  right: -2px;
-  bottom: -1px;
+  right: -3px;
+  bottom: -2px;
   z-index: 3;
-  padding: 0 2.5px;
+  padding: 0 2px;
   border-radius: 3px;
   background: rgba(12, 6, 2, 0.92);
   border: 0.5px solid rgba(255, 222, 146, 0.35);
-  font-size: 7px;
+  font-size: 6.8px;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.15;
   color: #fff2cc;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
-}
-.followGearLbl {
-  font-size: 7.8px;
-  font-weight: 800;
-  line-height: 1.05;
-  color: #cbb890;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
 }
 
 /* Compact 6-Column Cooldown Strip */
 .followCdStrip {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 3.5px;
-  padding-top: 3px;
+  gap: 2.5px;
+  padding-top: 2.5px;
   border-top: 1px solid rgba(255, 220, 140, 0.16);
 }
 .followCdTile {
@@ -1285,9 +1230,9 @@ canvas {
   flex-direction: column;
   align-items: stretch;
   justify-content: space-between;
-  gap: 2px;
-  padding: 3px 2px 3px;
-  border-radius: 6px;
+  gap: 1.5px;
+  padding: 2px 1.5px;
+  border-radius: 5px;
   border: 1px solid rgba(255, 224, 150, 0.22);
   background: rgba(18, 10, 4, 0.8);
   min-width: 0;
@@ -1344,10 +1289,10 @@ canvas {
 }
 .followCdIconBox {
   position: relative;
-  width: 25px;
-  height: 25px;
+  width: 21px;
+  height: 21px;
   margin: 0 auto;
-  border-radius: 6px;
+  border-radius: 5px;
   flex-shrink: 0;
   background: radial-gradient(circle at 50% 35%, rgba(212, 166, 74, 0.2), #150b04);
   border: 1px solid rgba(255, 222, 146, 0.34);
@@ -1370,14 +1315,14 @@ canvas {
 .followCdIconBox.isChargeBox .followCdEmoji {
   width: 100%;
   height: 100%;
-  border-radius: 4.5px;
+  border-radius: 4px;
   background: #1a0f06;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .followCdEmoji {
-  font-size: 13px;
+  font-size: 11px;
   line-height: 1;
   position: relative;
   z-index: 1;
@@ -1418,7 +1363,7 @@ canvas {
   font-size: 10px;
 }
 .followCdLbl {
-  font-size: 7.8px;
+  font-size: 7.3px;
   font-weight: 800;
   line-height: 1.05;
   color: #cbb890;
@@ -1577,39 +1522,39 @@ canvas {
   #followBar {
     left: 50%;
     transform: translateX(-50%);
-    width: min(344px, calc(100vw - 14px));
+    width: min(286px, calc(100vw - 16px));
     min-width: 0;
-    padding: 6px 8px;
-    gap: 3px;
+    padding: 4px 6px;
+    gap: 2.5px;
   }
   .followPortraitFrame {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
   }
   .followTag {
     display: none;
   }
   .followCdIconBox {
-    width: 23px;
-    height: 23px;
+    width: 19px;
+    height: 19px;
   }
   .followCdEmoji {
-    font-size: 12px;
+    font-size: 10.5px;
   }
   .followInfoBtn {
-    height: 24px;
-    font-size: 9.5px;
-    padding: 0 8px;
+    height: 21px;
+    font-size: 9px;
+    padding: 0 6px;
   }
   .followStopBtn {
-    width: 24px;
-    height: 24px;
-  }
-  .gearArtFrame.isFollowSlot {
     width: 21px;
     height: 21px;
-    border-radius: 5px;
+  }
+  .gearArtFrame.isFollowSlot {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
   }
 }
 
@@ -1733,8 +1678,8 @@ canvas {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  width: min(380px, calc(100vw - 24px));
+  gap: 4px;
+  width: min(310px, calc(100vw - 24px));
   max-width: 100%;
   pointer-events: none;
 }
@@ -1744,7 +1689,7 @@ canvas {
 #notifRail.isSubHud {
   position: relative;
   z-index: 18;
-  width: min(370px, 100%);
+  width: min(296px, 100%);
 }
 #notifRail.isHomeTop {
   position: fixed;
@@ -1752,7 +1697,7 @@ canvas {
   left: 50%;
   transform: translateX(-50%);
   z-index: 95;
-  width: min(390px, calc(100vw - 20px));
+  width: min(320px, calc(100vw - 20px));
 }
 #notifRail.isModalTop {
   position: fixed;
@@ -1760,13 +1705,13 @@ canvas {
   left: 50%;
   transform: translateX(-50%);
   z-index: 95;
-  width: min(340px, calc(100vw - 92px));
+  width: min(300px, calc(100vw - 92px));
 }
 .notifToastList {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   width: 100%;
   pointer-events: none;
 }
@@ -1776,22 +1721,22 @@ canvas {
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   max-width: 100%;
-  padding: 7px 10px 7px 12px;
-  border-radius: 11px;
+  padding: 4px 7px 4px 9px;
+  border-radius: 8px;
   font: inherit;
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 700;
-  line-height: 1.38;
+  line-height: 1.28;
   text-align: left;
   color: #fff6dc;
-  background: linear-gradient(180deg, rgba(28, 22, 15, 0.96), rgba(16, 12, 8, 0.98));
-  border: 1px solid rgba(255, 210, 106, 0.56);
+  background: linear-gradient(180deg, rgba(28, 22, 15, 0.94), rgba(16, 12, 8, 0.96));
+  border: 1px solid rgba(255, 210, 106, 0.54);
   box-shadow:
     inset 0 1px 0 rgba(255, 240, 194, 0.12),
-    0 8px 24px rgba(0, 0, 0, 0.56);
-  animation: notifSlideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+    0 5px 14px rgba(0, 0, 0, 0.44);
+  animation: notifSlideIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
   transition: filter 0.14s ease, transform 0.12s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .notifToast:hover {
@@ -1802,31 +1747,35 @@ canvas {
 }
 .notifToast.is-success {
   border-color: rgba(126, 232, 168, 0.62);
-  background: linear-gradient(180deg, rgba(20, 44, 30, 0.94), rgba(13, 28, 20, 0.96));
+  background: linear-gradient(180deg, rgba(20, 44, 30, 0.92), rgba(13, 28, 20, 0.95));
   color: #ebfff2;
 }
 .notifToast.is-warn {
   border-color: rgba(255, 156, 112, 0.64);
-  background: linear-gradient(180deg, rgba(54, 22, 18, 0.94), rgba(34, 14, 10, 0.96));
+  background: linear-gradient(180deg, rgba(54, 22, 18, 0.92), rgba(34, 14, 10, 0.95));
   color: #ffece6;
 }
 .notifToast.is-info {
   border-color: rgba(127, 212, 255, 0.62);
-  background: linear-gradient(180deg, rgba(18, 36, 52, 0.94), rgba(12, 22, 32, 0.96));
+  background: linear-gradient(180deg, rgba(18, 36, 52, 0.92), rgba(12, 22, 32, 0.95));
   color: #eaf6ff;
 }
 .notifToastMsg {
   min-width: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 .notifToastDismiss {
   flex-shrink: 0;
-  width: 20px;
-  height: 20px;
-  border-radius: 6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 4.5px;
   background: rgba(255, 255, 255, 0.1);
   color: rgba(255, 246, 220, 0.85);
-  font-size: 9.5px;
+  font-size: 8.5px;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
@@ -1848,18 +1797,18 @@ canvas {
   justify-self: center;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 6px 10px 7px;
-  min-width: 256px;
-  max-width: min(352px, 92vw);
+  gap: 3px;
+  padding: 4px 8px 5px;
+  min-width: 214px;
+  max-width: min(296px, 88vw);
   pointer-events: none;
   text-align: center;
   background: rgba(14, 11, 8, 0.92);
   border: 1px solid rgba(232, 186, 98, 0.34);
-  border-radius: 12px;
+  border-radius: 10px;
   box-shadow:
     inset 0 1px 0 rgba(255, 236, 178, 0.1),
-    0 8px 22px rgba(0, 0, 0, 0.48);
+    0 6px 18px rgba(0, 0, 0, 0.42);
 }
 #bh.isLocked {
   background: rgba(14, 18, 26, 0.78);
@@ -1869,7 +1818,7 @@ canvas {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
 }
 #bh .zn {
@@ -1879,19 +1828,19 @@ canvas {
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: left;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.18;
   color: #ffe28a;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
 }
 #bh .znLv {
-  font-size: 10.5px;
+  font-size: 9.8px;
   font-weight: 600;
   opacity: 0.94;
 }
 #bh .znCp {
-  font-size: 10.8px;
+  font-size: 9.8px;
   font-weight: 800;
   color: #9df0ff;
   font-variant-numeric: tabular-nums;
@@ -1901,14 +1850,14 @@ canvas {
 }
 #bh .bhHomeBtn {
   flex-shrink: 0;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 7px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
   border: 1px solid rgba(232, 186, 98, 0.56);
   background: rgba(54, 34, 16, 0.92);
   color: #fff6dc;
   font: inherit;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
@@ -1929,20 +1878,20 @@ canvas {
 #bh .bhBot {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   width: 100%;
 }
 #bh .bhNavBtn {
   flex-shrink: 0;
-  width: 26px;
-  height: 22px;
+  width: 22px;
+  height: 20px;
   padding: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   border: 1px solid rgba(232, 186, 98, 0.56);
   background: rgba(54, 34, 16, 0.92);
   color: #fff6dc;
   font: inherit;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   line-height: 1;
   display: inline-flex;
@@ -1966,16 +1915,16 @@ canvas {
 #bh .mistCompact {
   flex: 1 1 auto;
   min-width: 0;
-  height: 20px;
+  height: 18px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 0 6px;
+  gap: 5px;
+  padding: 0 5px;
   border-radius: 0;
   background: transparent;
   border: none;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   color: #eef5ff;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
@@ -1987,9 +1936,9 @@ canvas {
 #bh .hb {
   position: relative;
   flex: 1 1 auto;
-  min-width: 120px;
-  height: 16px;
-  border-radius: 6px;
+  min-width: 110px;
+  height: 14px;
+  border-radius: 5px;
   background: #2a1808;
   border: 1px solid #c79a44;
   overflow: hidden;
@@ -2017,8 +1966,8 @@ canvas {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 6px;
-  font-size: 10px;
+  padding: 0 5px;
+  font-size: 9.2px;
   font-weight: 700;
   line-height: 1;
   color: #fff8e6;
@@ -3420,15 +3369,15 @@ canvas {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 11px;
+  font-size: 9.8px;
   color: #ffe28a;
   font-weight: 700;
   opacity: 0;
-  transition: opacity 0.3s;
+  transition: opacity 0.25s;
   pointer-events: none;
   background: rgba(54, 34, 16, 0.9);
-  padding: 4px 9px;
-  border-radius: 8px;
+  padding: 3px 7px;
+  border-radius: 6px;
   border: 1px solid #c79a44;
 }
 #svf.on {
@@ -5098,13 +5047,13 @@ canvas {
     grid-row: 2;
     justify-self: center;
     width: 100%;
-    max-width: min(380px, 100%);
+    max-width: min(306px, 100%);
   }
   #bh {
     align-self: center;
     margin-top: 1px;
-    padding: 5px 8px 6px;
-    max-width: min(326px, 94vw);
+    padding: 4px 7px;
+    max-width: min(290px, 90vw);
   }
 }
 
@@ -11244,9 +11193,9 @@ canvas {
   border-radius: 5px;
 }
 .gearArtFrame.isFollowSlot {
-  width: 23px;
-  height: 23px;
-  border-radius: 5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
 }
 .gearArtFrame.isMiniSlot {
   width: 32px;
@@ -11999,8 +11948,8 @@ canvas {
 #combatHud {
   pointer-events: auto;
   width: 100%;
-  padding: 3px 5px;
-  border-radius: 9px;
+  padding: 2.5px 5px;
+  border-radius: 8px;
   background: rgba(44, 27, 12, 0.9);
   border-color: rgba(199, 154, 68, 0.85);
   display: flex;
@@ -12010,6 +11959,8 @@ canvas {
 #combatHud.isCollapsed {
   width: fit-content;
   max-width: 100%;
+  padding: 2px 7px;
+  border-radius: 7px;
 }
 .combatHudHead {
   display: flex;
@@ -12023,12 +11974,12 @@ canvas {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 0 1px;
+  padding: 0;
   border: 0;
   background: transparent;
   color: #ffe8a3;
   font: inherit;
-  font-size: 9.8px;
+  font-size: 9.4px;
   font-weight: 700;
   cursor: pointer;
   text-align: left;
@@ -12037,26 +11988,26 @@ canvas {
   color: #fff6dc;
 }
 .combatHudCount {
-  font-size: 9px;
+  font-size: 8.8px;
   font-weight: 700;
   color: #b8e6c6;
   font-variant-numeric: tabular-nums;
 }
 .combatHudArrow {
   margin-left: auto;
-  font-size: 9.5px;
+  font-size: 9.2px;
   color: #e6c98a;
 }
 .combatHudReset {
-  width: 22px;
-  height: 20px;
+  width: 20px;
+  height: 18px;
   flex-shrink: 0;
-  border-radius: 6px;
+  border-radius: 5px;
   border: 1px solid rgba(212, 166, 74, 0.42);
   background: rgba(48, 34, 20, 0.85);
   color: #ffe28a;
   font: inherit;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
@@ -12074,7 +12025,7 @@ canvas {
   transform: scale(0.94);
 }
 .combatHudBody {
-  max-height: 158px;
+  max-height: 122px;
   overflow-y: auto;
   overflow-x: auto;
   scrollbar-width: thin;
@@ -12090,7 +12041,7 @@ canvas {
 }
 .combatHudTable {
   width: 100%;
-  min-width: 240px;
+  min-width: 210px;
   border-collapse: collapse;
   table-layout: fixed;
   font-variant-numeric: tabular-nums;
@@ -12101,7 +12052,7 @@ canvas {
   z-index: 1;
   background: rgba(34, 20, 8, 0.96);
   padding: 0;
-  font-size: 8.6px;
+  font-size: 8.2px;
   font-weight: 700;
   color: #e8cfa0;
   border-bottom: 1px solid rgba(212, 166, 74, 0.32);
@@ -12112,12 +12063,12 @@ canvas {
   align-items: center;
   gap: 2px;
   width: 100%;
-  padding: 2.5px 3px;
+  padding: 2px 2.5px;
   border: none;
   background: transparent;
   color: inherit;
   font: inherit;
-  line-height: 1.15;
+  line-height: 1.1;
   cursor: pointer;
   white-space: nowrap;
   transition: color 0.14s ease, background 0.14s ease;
@@ -12135,14 +12086,14 @@ canvas {
   background: rgba(212, 166, 74, 0.18);
 }
 .chSortArrow {
-  font-size: 7.6px;
+  font-size: 7.4px;
   line-height: 1;
   color: #ffe38e;
   flex-shrink: 0;
 }
 .combatHudTable th.chColName,
 .combatHudTable td.chColName {
-  width: 39%;
+  width: 40%;
   text-align: left;
 }
 .combatHudTable th.chColName .chSortBtn {
@@ -12150,7 +12101,7 @@ canvas {
 }
 .combatHudTable th.chColIsl,
 .combatHudTable td.chColIsl {
-  width: 16%;
+  width: 15%;
   text-align: center;
 }
 .combatHudTable th.chColIsl .chSortBtn {
@@ -12169,8 +12120,8 @@ canvas {
   transition: background 0.12s ease;
 }
 .combatHudRow td {
-  padding: 1.5px 3px;
-  font-size: 9.2px;
+  padding: 1px 2.5px;
+  font-size: 8.6px;
   font-weight: 600;
   border-bottom: 1px solid rgba(212, 166, 74, 0.12);
   vertical-align: middle;
@@ -12192,26 +12143,26 @@ canvas {
 .chPersonCell {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
 }
 .chPortrait {
   position: relative;
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
   border: 1px solid #c6a05d;
   overflow: hidden;
   flex-shrink: 0;
   background: radial-gradient(circle at 50% 38%, #fffdf8, #f2e5cb 92%);
 }
 .chPortrait .sectPortraitFallback {
-  font-size: 11px;
+  font-size: 9.5px;
 }
 .chFollowPin {
   margin-left: auto;
   flex-shrink: 0;
-  font-size: 8.5px;
+  font-size: 8px;
   line-height: 1;
   opacity: 0.92;
 }
@@ -12222,8 +12173,8 @@ canvas {
   gap: 0.5px;
   flex: 1 1 auto;
   min-width: 0;
-  padding: 1px 4px;
-  border-radius: 4px;
+  padding: 1px 3px;
+  border-radius: 3.5px;
   background: rgba(14, 8, 3, 0.72);
   border: 1px solid rgba(212, 166, 74, 0.16);
   overflow: hidden;
@@ -12252,12 +12203,12 @@ canvas {
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 2.5px;
+  gap: 2px;
   min-width: 0;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
 }
 .chIcon {
-  font-size: 8.6px;
+  font-size: 8px;
   line-height: 1;
   flex-shrink: 0;
 }
@@ -12266,17 +12217,17 @@ canvas {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 700;
-  font-size: 9px;
-  line-height: 1.06;
+  font-size: 8.5px;
+  line-height: 1.04;
 }
 .chMetaLine {
   position: relative;
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 3.5px;
-  font-size: 7.8px;
-  line-height: 1.04;
+  gap: 3px;
+  font-size: 7.4px;
+  line-height: 1.02;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -12293,16 +12244,16 @@ canvas {
   margin-left: auto;
   flex-shrink: 0;
   color: #9bffc4;
-  font-size: 7.6px;
+  font-size: 7.2px;
   font-weight: 800;
 }
 .chIslTag {
   display: inline-block;
   padding: 0;
   border-radius: 0;
-  font-size: 8.4px;
+  font-size: 8px;
   font-weight: 800;
-  line-height: 1.25;
+  line-height: 1.2;
   color: #e6d5b3;
   background: transparent;
   border: none;
@@ -12333,29 +12284,29 @@ canvas {
 }
 @media (max-width: 600px) {
   #combatHud {
-    padding: 3px 5px;
+    padding: 2px 4px;
   }
   .combatHudBody {
-    max-height: 118px;
+    max-height: 102px;
   }
   .combatHudTable thead th {
-    font-size: 8.2px;
+    font-size: 7.8px;
     padding: 0;
   }
   .chSortBtn {
-    padding: 2px 2px;
+    padding: 1.5px 2px;
   }
   .combatHudRow td {
-    font-size: 8.8px;
+    font-size: 8.2px;
     padding: 1px 2px;
   }
   .chPersonCell {
-    gap: 3px;
+    gap: 2.5px;
   }
   .chPortrait {
-    width: 18px;
-    height: 18px;
-    border-radius: 4px;
+    width: 15px;
+    height: 15px;
+    border-radius: 3.5px;
   }
   .chName {
     font-size: 8.6px;
@@ -13560,69 +13511,93 @@ canvas {
   color: #e8fff0;
 }
 
-/* Live 3D Eternal Island Floating 1v1 Duel HUD (Fixed Width, Non-Shifting) */
+/* Live 3D Eternal Island Floating 1v1 Duel HUD (Compact, Collapsible, Non-Shifting) */
 #towerLiveHud {
   grid-column: 2;
   justify-self: center;
   pointer-events: auto;
-  width: min(352px, 94vw);
-  max-width: 94vw;
+  width: min(296px, 90vw);
+  max-width: 90vw;
   box-sizing: border-box;
   contain: layout style;
-  padding: 6px 8px;
-  border-radius: 10px;
+  padding: 4px 6px;
+  border-radius: 9px;
   background: rgba(12, 22, 28, 0.9);
   border: 1.5px solid rgba(123, 240, 212, 0.54);
-  box-shadow: 0 6px 20px rgba(4, 10, 14, 0.55);
+  box-shadow: 0 5px 16px rgba(4, 10, 14, 0.48);
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 3px;
   color: #f4fbf8;
+}
+#towerLiveHud.isCollapsed {
+  width: fit-content;
+  min-width: 204px;
 }
 .tlhHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
-  height: 20px;
+  height: 19px;
+}
+.tlhToggleBtn {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
 }
 .tlhTitle {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 11px;
+  font-size: 10.2px;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.15;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .tlhCount {
   flex: 0 0 auto;
-  min-width: 46px;
+  min-width: 38px;
   text-align: center;
-  padding: 1px 5px;
+  padding: 1px 4px;
   border-radius: 5px;
   background: rgba(24, 52, 56, 0.86);
   border: 1px solid rgba(123, 240, 212, 0.34);
-  font-size: 10px;
+  font-size: 9.2px;
   font-weight: 800;
-  line-height: 1.25;
+  line-height: 1.2;
   color: #9bf5df;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.tlhChev {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  color: #9ed2c8;
+  line-height: 1;
+}
 .tlhHomeBtn {
   flex: 0 0 auto;
-  padding: 2px 7px;
-  border-radius: 6px;
+  padding: 1.5px 6px;
+  border-radius: 5.5px;
   border: 1px solid rgba(154, 228, 210, 0.42);
   background: rgba(24, 48, 54, 0.92);
   color: #ecfff9;
   font: inherit;
-  font-size: 10px;
+  font-size: 9.4px;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -13633,8 +13608,8 @@ canvas {
 .tlhDuelList {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  max-height: 180px;
+  gap: 2px;
+  max-height: 112px;
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -13643,21 +13618,21 @@ canvas {
 }
 .tlhDuelRow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr);
   align-items: center;
-  gap: 4px;
-  padding: 3px 5px;
-  border-radius: 7px;
+  gap: 3px;
+  padding: 2px 4px;
+  border-radius: 6px;
   background: rgba(8, 15, 20, 0.72);
   border: 1px solid rgba(123, 240, 212, 0.16);
-  height: 36px;
+  height: 23px;
   box-sizing: border-box;
   overflow: hidden;
 }
 .tlhSide {
   display: flex;
   flex-direction: column;
-  gap: 1.5px;
+  gap: 2px;
   min-width: 0;
 }
 .tlhSide.isWaiting {
@@ -13666,63 +13641,44 @@ canvas {
 .tlhNameRow {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 3px;
   min-width: 0;
   height: 12px;
 }
 .tlhName {
-  font-size: 9.5px;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 9px;
   font-weight: 700;
-  line-height: 12px;
+  line-height: 11px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.tlhStats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: center;
-  gap: 2px;
-  height: 11px;
-  font-size: 8.5px;
-  font-weight: 700;
+.tlhHpMini {
+  flex-shrink: 0;
+  font-size: 8.2px;
+  font-weight: 800;
   line-height: 11px;
+  color: #9bf5be;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.tlhStats.isRespawn {
-  grid-template-columns: 1fr;
-  color: #9ed2c8;
-  font-size: 8.5px;
-}
-.tlhStat {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tlhStat.isCp {
-  color: #ffe388;
-}
-.tlhStat.isAtk {
-  color: #ffb07a;
-}
-.tlhStat.isHp {
-  color: #9bf5be;
-}
-.tlhSide.isEnemy .tlhStat.isHp {
+.tlhHpMini.isEnemy {
   color: #ff9c8a;
 }
 .tlhVs {
   text-align: center;
-  font-size: 8px;
+  font-size: 7.5px;
   font-weight: 900;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.2px;
   color: rgba(255, 224, 140, 0.65);
   user-select: none;
 }
 .tlhTrack {
   width: 100%;
-  height: 3.5px;
+  height: 3px;
   border-radius: 999px;
   background: rgba(4, 8, 12, 0.9);
   overflow: hidden;
@@ -13743,7 +13699,7 @@ canvas {
   justify-content: space-between;
   gap: 6px;
   padding: 2px 4px;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 600;
   color: #cbe6df;
   font-variant-numeric: tabular-nums;
@@ -27900,9 +27856,143 @@ canvas {
 .ov .smListWrap,
 .smSheet .smListWrap {
   font-size: 11px;
-  line-height: 1.35;
+  line-height: 1.42;
   color: #4f3d28;
   white-space: normal;
+}
+
+/* Semantic Skill Number Highlights */
+.ov .skNum,
+.smSheet .skNum {
+  display: inline-block;
+  padding: 0 3.5px;
+  margin: 0 0.5px;
+  border-radius: 4px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.ov .skNum.isDmg,
+.smSheet .skNum.isDmg {
+  color: #b42318;
+  background: rgba(220, 38, 38, 0.11);
+}
+
+.ov .skNum.isHeal,
+.smSheet .skNum.isHeal {
+  color: #067647;
+  background: rgba(16, 185, 129, 0.13);
+}
+
+.ov .skNum.isDef,
+.smSheet .skNum.isDef {
+  color: #175cd3;
+  background: rgba(37, 99, 235, 0.11);
+}
+
+.ov .skNum.isBuff,
+.smSheet .skNum.isBuff {
+  color: #6941c6;
+  background: rgba(124, 58, 237, 0.11);
+}
+
+.ov .skNum.isTime,
+.smSheet .skNum.isTime {
+  color: #0e7490;
+  background: rgba(14, 116, 144, 0.1);
+}
+
+.ov .skNum.isTarget,
+.smSheet .skNum.isTarget {
+  color: #b54708;
+  background: rgba(217, 119, 6, 0.12);
+}
+
+/* Character Overview Skills Section */
+.ov .smSecHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding-top: 2px;
+}
+
+.ov .smSecTitle {
+  font-size: 11.8px;
+  font-weight: 800;
+  color: #3a2a19;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ov .smLegend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  font-size: 9.8px;
+  font-weight: 700;
+  color: #5c4832;
+}
+
+.ov .smLegendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.ov .smLegendDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.ov .smLegendDot.isDmg {
+  background: #b42318;
+}
+
+.ov .smLegendDot.isHeal {
+  background: #067647;
+}
+
+.ov .smLegendDot.isDef {
+  background: #175cd3;
+}
+
+.ov .smLegendDot.isBuff {
+  background: #6941c6;
+}
+
+.ov .smLegendDot.isTarget {
+  background: #b54708;
+}
+
+.ov .smLegendDot.isTime {
+  background: #0e7490;
+}
+
+.ov .smSkillRow.isPassive {
+  border-left: 3px solid #6941c6;
+  background: linear-gradient(90deg, rgba(124, 58, 237, 0.05) 0%, transparent 48%);
+}
+
+.ov .smSkillRow.isUlt {
+  border-left: 3px solid #c2610c;
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.09) 0%, transparent 48%);
+}
+
+.ov .smSkillMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font-size: 10.6px;
+  font-weight: 700;
+  color: #67523b;
 }
 
 .ov .smListActs,
@@ -29420,6 +29510,10 @@ canvas {
   color: #124b5f;
 }
 
+.tlhChev {
+  color: #67523a;
+}
+
 .tlhHomeBtn {
   background: linear-gradient(180deg, #168d69 0%, #0b684c 100%);
   border-color: #074d38;
@@ -29437,23 +29531,14 @@ canvas {
   border-color: #dec697;
 }
 
-.tlhStat.isCp {
-  color: #8c440a;
-}
-
-.tlhStat.isAtk {
-  color: #a94414;
-}
-
-.tlhStat.isHp {
+.tlhHpMini {
   color: var(--accent-ok);
 }
 
-.tlhSide.isEnemy .tlhStat.isHp {
+.tlhHpMini.isEnemy {
   color: var(--accent-danger);
 }
 
-.tlhStats.isRespawn,
 .tlhEmpty {
   color: #67523a;
 }
@@ -29710,26 +29795,26 @@ canvas {
 
 /* Toasts, Save Flash & Offline Banner */
 .notifToast {
-  background: rgba(255, 253, 248, 0.97);
-  border: 1.5px solid #d49428;
+  background: rgba(255, 253, 248, 0.93);
+  border: 1px solid #d49428;
   color: var(--chrome-ink);
-  box-shadow: 0 8px 24px rgba(44, 27, 8, 0.16);
+  box-shadow: 0 4px 12px rgba(44, 27, 8, 0.14);
 }
 
 .notifToast.is-success {
-  background: #edf9f2;
+  background: rgba(237, 249, 242, 0.94);
   border-color: var(--accent-ok);
   color: #0b4c39;
 }
 
 .notifToast.is-warn {
-  background: #fdf0ee;
+  background: rgba(253, 240, 238, 0.94);
   border-color: var(--accent-danger);
   color: #731a11;
 }
 
 .notifToast.is-info {
-  background: #eef7fb;
+  background: rgba(238, 247, 251, 0.94);
   border-color: var(--accent-info);
   color: #0d4457;
 }
@@ -29740,10 +29825,10 @@ canvas {
 }
 
 #svf {
-  background: rgba(255, 253, 248, 0.97);
+  background: rgba(255, 253, 248, 0.94);
   border: 1px solid var(--accent-ok);
   color: #0b4c39;
-  box-shadow: 0 4px 14px rgba(44, 27, 8, 0.14);
+  box-shadow: 0 3px 10px rgba(44, 27, 8, 0.12);
 }
 
 .pwaOfflineBanner {
@@ -30046,9 +30131,9 @@ canvas {
 }
 
 .tlhAvatar {
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
   border: 1px solid var(--chrome-border);
   overflow: hidden;
   flex-shrink: 0;

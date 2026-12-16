@@ -113,9 +113,7 @@ export default function App() {
   const [isFullscreen, setIsFullscreen] = useState(() => !!getFullscreenElement());
   const { isInstalled } = usePWAInstall();
   const [isLandscapeBlocked, setIsLandscapeBlocked] = useState(() => checkIsLandscapeBlocked());
-  const [combatOpen, setCombatOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth > 960 : true
-  );
+  const [combatOpen, setCombatOpen] = useState(false);
   const [hudClean, setHudClean] = useState(() => {
     try {
       return localStorage.getItem('skyisl_hud_clean') === '1';
@@ -164,8 +162,8 @@ export default function App() {
         }
       }
       const next = [...deduped, { id, msg, tone }];
-      if (next.length > 3) {
-        const dropped = next.slice(0, next.length - 3);
+      if (next.length > 2) {
+        const dropped = next.slice(0, next.length - 2);
         for (const oldItem of dropped) {
           const oldTimer = toastTimersRef.current.get(oldItem.id);
           if (oldTimer) {
@@ -173,14 +171,14 @@ export default function App() {
             toastTimersRef.current.delete(oldItem.id);
           }
         }
-        return next.slice(-3);
+        return next.slice(-2);
       }
       return next;
     });
     const timer = window.setTimeout(() => {
       toastTimersRef.current.delete(id);
       setToasts((prev) => prev.filter((item) => item.id !== id));
-    }, 3400);
+    }, 2500);
     toastTimersRef.current.set(id, timer);
   };
 
@@ -504,7 +502,7 @@ export default function App() {
                 key={item.id}
                 type="button"
                 className={`notifToast is-${item.tone}`}
-                title="แตะเพื่อปิดการแจ้งเตือน"
+                title={`${item.msg} · แตะเพื่อปิด`}
                 onClick={() => dismissToast(item.id)}
               >
                 <span className="notifToastMsg">{item.msg}</span>
