@@ -5965,7 +5965,7 @@ export class SectSystem {
     if (this.v !== 1 && !this.FAR) {
       this.world.fx.burst(p.x, 0.85, p.z, TC[Math.min(4, d.t)] ?? 0xffd23a, 12, 1.4, 0.07);
     }
-    this.cb.sfx('lvl', p.x, p.z);
+    this.cb.sfx('breakthrough', p.x, p.z);
     this.cb.pop(p.x, p.z, `💊 ${TN[d.t] || 'ทะลวงขั้น!'}`);
     this.recordSectProgress('pill', 1);
     if (d.lv >= 5 && d.ln < 0 && !this.isDiscipleOnboarding(d)) {
@@ -5987,7 +5987,7 @@ export class SectSystem {
     if (this.v !== 1 && !this.FAR) {
       this.world.fx.burst(p.x, 0.85, p.z, TC[Math.min(4, d.t)] ?? 0xffd23a, 14, 1.5, 0.075);
     }
-    this.cb.sfx('lvl', p.x, p.z);
+    this.cb.sfx('breakthrough', p.x, p.z);
     this.cb.pop(p.x, p.z, `⚡ ทะลวงขั้นเอง! ${TN[d.t] || ''}`);
     this.recordSectProgress('pill', 1);
     if (d.lv >= 5 && d.ln < 0 && !this.isDiscipleOnboarding(d)) {

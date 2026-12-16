@@ -135,52 +135,164 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
         <div className="smBody isRecruitBody">
           {showRates ? (
             <div className="smRecruitRatesPanel">
-              <div className="smListTop">
-                <span className="smListTitle">📊 อัตราการสุ่ม &amp; โบนัสพลังศิษย์</span>
-                <span className="smMeta">การันตี {pity}/{RECRUIT_PITY_IMMORTAL}</span>
+              <div className="smRatesHero">
+                <div className="smRatesHeroTop">
+                  <div className="smRatesTitleCol">
+                    <h3 className="smRatesHeading">โอกาสออกศิษย์แต่ละระดับ (เทียบ 2 ปุ่มสุ่ม)</h3>
+                    <p className="smRatesSub">
+                      สุ่มทีละ 3 คน · สุ่มแก่นอสูรตัดระดับสามัญทิ้ง ได้วิญญาณขึ้นไปแน่นอน
+                    </p>
+                  </div>
+                  <div className="smRatesPityBox">
+                    <span className="smRatesPityLabel">การันตีระดับเซียน</span>
+                    <strong className="smRatesPityVal">
+                      {pity} / {RECRUIT_PITY_IMMORTAL}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="smRatesHeroTrack" aria-label={`ความคืบหน้าการันตี ${pity} จาก ${RECRUIT_PITY_IMMORTAL}`}>
+                  <i style={{ width: `${Math.max(4, pityPct)}%` }} />
+                </div>
+
+                <div className="smRatesSpectrumList">
+                  <div className="smRatesSpecRow">
+                    <span className="smRatesSpecLabel">
+                      🎲 สุ่มธรรมดา <em>({RECRUIT_COIN_COST}🪙)</em>
+                    </span>
+                    <div className="smRatesSpecBar" role="img" aria-label="โอกาสออกเมื่อกดสุ่มธรรมดา">
+                      {[...DISCIPLE_GRADE_ORDER].reverse().map((gradeKey) => {
+                        const gm = DISCIPLE_GRADE_META[gradeKey];
+                        const pct = Math.round(gm.coinRate * 100);
+                        if (pct <= 0) return null;
+                        return (
+                          <span
+                            key={gradeKey}
+                            className="smRatesSpecSeg"
+                            style={{
+                              width: `${pct}%`,
+                              background: gm.color,
+                              color: '#1b140c',
+                            }}
+                            title={`${gm.name} ${pct}%`}
+                          >
+                            {pct >= 10 ? `${pct}%` : ''}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="smRatesSpecRow">
+                    <span className="smRatesSpecLabel">
+                      🔮 สุ่มแก่นอสูร <em>({RECRUIT_ESS_COST.gems}🪙+{RECRUIT_ESS_COST.es}🔮)</em>
+                    </span>
+                    <div className="smRatesSpecBar" role="img" aria-label="โอกาสออกเมื่อกดสุ่มแก่นอสูร">
+                      {[...DISCIPLE_GRADE_ORDER].reverse().map((gradeKey) => {
+                        const gm = DISCIPLE_GRADE_META[gradeKey];
+                        const pct = Math.round(gm.essRate * 100);
+                        if (pct <= 0) return null;
+                        return (
+                          <span
+                            key={gradeKey}
+                            className="smRatesSpecSeg"
+                            style={{
+                              width: `${pct}%`,
+                              background: gm.color,
+                              color: '#1b140c',
+                            }}
+                            title={`${gm.name} ${pct}%`}
+                          >
+                            {pct >= 10 ? `${pct}%` : ''}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div className="smTableWrap">
-                <table className="smTable isTight" aria-label="อัตราการสุ่มระดับศิษย์">
-                  <colgroup>
-                    <col style={{ width: '28%' }} />
-                    <col style={{ width: '16%' }} />
-                    <col style={{ width: '16%' }} />
-                    <col style={{ width: '40%' }} />
-                  </colgroup>
-                  <thead>
-                    <tr>
-                      <th>ระดับ</th>
-                      <th className="isC">🪙 เหรียญ</th>
-                      <th className="isC">🔮 แก่น</th>
-                      <th className="isR">โบนัสพลัง</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {DISCIPLE_GRADE_ORDER.map((gradeKey) => {
-                      const gm = DISCIPLE_GRADE_META[gradeKey];
-                      const coinPct = Math.round(gm.coinRate * 100);
-                      const essPct = Math.round(gm.essRate * 100);
-                      const basePct = Math.round((gm.baseMul - 1) * 100);
-                      const growPct = Math.round((gm.growthMul - 1) * 100);
-                      return (
-                        <tr key={gradeKey}>
-                          <td style={{ fontWeight: 700, color: toLightInk(gm.color, '#374151') }}>
-                            {gm.icon} {gm.name}
-                          </td>
-                          <td className="isC smMuted">{coinPct > 0 ? `${coinPct}%` : '—'}</td>
-                          <td className="isC smMuted">{essPct > 0 ? `${essPct}%` : '—'}</td>
-                          <td className="isR smMuted">
-                            {basePct === 0 ? 'มาตรฐาน' : `ต้น +${basePct}% · โต +${growPct}%`}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+
+              <div className="smRatesTierGrid">
+                {[...DISCIPLE_GRADE_ORDER].reverse().map((gradeKey) => {
+                  const gm = DISCIPLE_GRADE_META[gradeKey];
+                  const ink = toLightInk(gm.color, '#2a1d0f');
+                  const coinPct = Math.round(gm.coinRate * 100);
+                  const essPct = Math.round(gm.essRate * 100);
+                  const basePct = Math.round((gm.baseMul - 1) * 100);
+                  const growPct = Math.round((gm.growthMul - 1) * 100);
+                  const rankTitles: Record<DiscipleGrade, string> = {
+                    3: 'ตำนานสูงสุด',
+                    2: 'อัจฉริยะหายาก',
+                    1: 'พรสวรรค์เด่น',
+                    0: 'ศิษย์พื้นฐาน',
+                  };
+                  const essRatio =
+                    coinPct > 0 && essPct > coinPct
+                      ? Math.round((essPct / coinPct) * 10) / 10
+                      : 0;
+                  return (
+                    <div
+                      key={gradeKey}
+                      className={`smRatesTierCard${gradeKey >= 2 ? ' isRare' : ''}${
+                        gradeKey === 3 ? ' isImmortal' : ''
+                      }`}
+                      style={{ '--tier-col': gm.color, '--tier-ink': ink } as CSSProperties}
+                    >
+                      <div className="smRatesTierHead">
+                        <div className="smRatesTierIdentity">
+                          <span className="smRatesTierEmblem" aria-hidden="true">
+                            {gm.icon}
+                          </span>
+                          <div className="smRatesTierNameWrap">
+                            <span className="smRatesTierName">{gm.name}</span>
+                            <span className="smRatesTierSub">{rankTitles[gradeKey]}</span>
+                          </div>
+                        </div>
+                        <div className="smRatesTierPower">
+                          {basePct === 0 ? (
+                            <span className="smRatesPowerStd">พลังมาตรฐาน</span>
+                          ) : (
+                            <>
+                              <strong>+{basePct}% พลังตั้งต้น</strong>
+                              <span>+{growPct}% เติบโต/Lv</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="smRatesTierOdds">
+                        <div className="smRatesOddRow">
+                          <span className="smRatesOddMode">🎲 สุ่มธรรมดา</span>
+                          <div className="smRatesOddTrack">
+                            <i style={{ width: `${coinPct}%` }} />
+                          </div>
+                          <strong className="smRatesOddPct">{coinPct}%</strong>
+                        </div>
+                        <div className="smRatesOddRow">
+                          <span className="smRatesOddMode">🔮 สุ่มแก่นอสูร</span>
+                          <div className="smRatesOddTrack">
+                            <i style={{ width: `${essPct}%` }} />
+                          </div>
+                          <strong className={`smRatesOddPct${essPct > 0 ? '' : ' isZero'}`}>
+                            {essPct > 0 ? `${essPct}%` : '0%'}
+                            {essRatio >= 2 && <em> ×{essRatio}</em>}
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-              <div className="smNote">
-                🎯 การันตีระดับ <b>ล้ำค่า+</b> ทุก {RECRUIT_PITY_RARE} ครั้ง (อีก {toRare} ครั้ง) และระดับ{' '}
-                <b>เซียน</b> เมื่อครบ {RECRUIT_PITY_IMMORTAL} ครั้ง (อีก {toImmortal} ครั้ง)
+
+              <div className="smRatesRules">
+                <span>
+                  🔵 การันตี <b>ล้ำค่า+</b> ทุก {RECRUIT_PITY_RARE} ครั้ง (อีก {toRare})
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  🟡 การันตี <b>เซียน</b> ครบ {RECRUIT_PITY_IMMORTAL} ครั้ง (อีก {toImmortal})
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>🔒 ล็อกเก็บศิษย์ได้สูงสุด 2 คน</span>
               </div>
             </div>
           ) : (
@@ -188,14 +300,14 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
               <div className={`smRecruitBar ${statusTone}`}>
                 <div className="smRecruitPityBlock">
                   <div className="smRecruitPityTop">
-                    <span>
-                      🎯 การันตี <b>{pity}/{RECRUIT_PITY_IMMORTAL}</b>
+                    <span className="smRecruitPityMain">
+                      🎯 การันตีเซียน <b>{pity}/{RECRUIT_PITY_IMMORTAL}</b>
                     </span>
-                    <span className="smMuted">
+                    <span className="smRecruitPityHint">
                       ล้ำค่า+ อีก {toRare} · เซียน อีก {toImmortal}
                     </span>
                   </div>
-                  <div className="smProg">
+                  <div className="smRecruitTrack">
                     <i style={{ width: `${Math.max(4, pityPct)}%` }} />
                   </div>
                 </div>
@@ -207,6 +319,7 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
                   const grade = Math.max(0, Math.min(3, cand.d.r ?? 0)) as DiscipleGrade;
                   const gm = DISCIPLE_GRADE_META[grade] ?? DISCIPLE_GRADE_META[0];
                   const gradeInk = toLightInk(gm.color, '#2a1d0f');
+                  const bonusPct = Math.round((gm.baseMul - 1) * 100);
                   const costInfo = engine.getRecruitHireCost(cand);
                   const cp = Math.round(engine.sect.cp(cand.d));
                   const look = ensureDiscipleLook(cand.d);
@@ -215,6 +328,7 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
                   const lookDesc = isFemale
                     ? `หญิง · ${hairLabel} · ${getBustDescriptor(look.bustScale)}`
                     : `ชาย · ${hairLabel}`;
+                  const maxStatVal = Math.max(...cand.d.s.slice(0, 5).map((v) => v ?? 0));
                   const canPick =
                     !cand.hired &&
                     hasOpenSlot &&
@@ -232,10 +346,32 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
                       key={cand.id}
                       className={`smRecruitCard${cand.hired ? ' isHired' : ''}${
                         cand.locked ? ' isLocked' : ''
-                      }${grade >= 2 ? ' isHighGrade' : ''}`}
-                      style={{ '--rec-acc': gm.color } as CSSProperties}
+                      }${grade >= 2 ? ' isHighGrade' : ''}${grade === 3 ? ' isImmortal' : ''}`}
+                      style={{ '--rec-acc': gm.color, '--rec-ink': gradeInk } as CSSProperties}
                     >
+                      <div className="smRecruitCardHead">
+                        <div className="smRecruitGradeGroup">
+                          <span className="smRecruitGradeTag" style={{ color: gradeInk }}>
+                            {gm.icon} {gm.name}
+                          </span>
+                          {bonusPct > 0 && (
+                            <span className="smRecruitGradeBonus">+{bonusPct}%</span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          className={`smRecruitLock${cand.locked ? ' on' : ''}`}
+                          disabled={cand.hired}
+                          title={cand.locked ? 'ปลดล็อกช่องนี้' : 'ล็อกเก็บไว้ไม่ให้ถูกรีใหม่'}
+                          aria-label={cand.locked ? 'ปลดล็อกช่องนี้' : 'ล็อกเก็บไว้ไม่ให้ถูกรีใหม่'}
+                          onClick={() => handleToggleLock(cand.id)}
+                        >
+                          {cand.hired ? '✓' : cand.locked ? '🔒 ล็อก' : '🔓'}
+                        </button>
+                      </div>
+
                       <div className="smRecruitPortrait">
+                        <span className="smRecruitStagePedestal" aria-hidden="true" />
                         <CharacterPortrait
                           kind="disciple"
                           disciple={cand.d}
@@ -244,18 +380,6 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
                           accentColor={gm.color}
                           alt={cand.d.name || 'ผู้สมัครศิษย์'}
                         />
-                        <span className="smRecruitGradeTag" style={{ color: gradeInk }}>
-                          {gm.icon} {gm.name}
-                        </span>
-                        <button
-                          type="button"
-                          className={`smRecruitLock${cand.locked ? ' on' : ''}`}
-                          disabled={cand.hired}
-                          title={cand.locked ? 'ปลดล็อกช่องนี้' : 'ล็อกเก็บไว้ไม่ให้ถูกรีใหม่'}
-                          onClick={() => handleToggleLock(cand.id)}
-                        >
-                          {cand.hired ? '✓' : cand.locked ? '🔒' : '🔓'}
-                        </button>
                       </div>
 
                       <div className="smRecruitInfo">
@@ -274,12 +398,20 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
                         </div>
 
                         <div className="smRecruitStats">
-                          {STAT_LABELS.map((stMeta, idx) => (
-                            <div key={stMeta.label} className="smRecruitStat" title={stMeta.label}>
-                              <span>{stMeta.icon}</span>
-                              <b>{cand.d.s[idx] ?? 0}</b>
-                            </div>
-                          ))}
+                          {STAT_LABELS.map((stMeta, idx) => {
+                            const val = cand.d.s[idx] ?? 0;
+                            const isTop = val > 0 && val === maxStatVal;
+                            return (
+                              <div
+                                key={stMeta.label}
+                                className={`smRecruitStat${isTop ? ' isTop' : ''}`}
+                                title={`${stMeta.label}: ${val}`}
+                              >
+                                <span>{stMeta.icon}</span>
+                                <b>{val}</b>
+                              </div>
+                            );
+                          })}
                         </div>
 
                         <button
@@ -289,7 +421,7 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
                               ? 'isInfoSoft'
                               : costInfo.type !== 'coin'
                               ? 'isOk'
-                              : 'isInfo'
+                              : 'isPri'
                           }`}
                           disabled={!canPick}
                           onClick={() => handleHire(cand)}
@@ -312,7 +444,7 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
             disabled={!canCoinRoll}
             onClick={() => handleRollPool('coin')}
           >
-            🎲 สุ่มใหม่ · {RECRUIT_COIN_COST.toLocaleString('en')}🪙
+            🎲 สุ่มธรรมดา · {RECRUIT_COIN_COST.toLocaleString('en')}🪙
           </button>
           <button
             type="button"
@@ -320,7 +452,7 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
             disabled={!canEssRoll}
             onClick={() => handleRollPool('ess')}
           >
-            🔮 ปราณสูง · {RECRUIT_ESS_COST.gems}🪙+{RECRUIT_ESS_COST.es}🔮
+            🔮 สุ่มแก่นอสูร · {RECRUIT_ESS_COST.gems}🪙+{RECRUIT_ESS_COST.es}🔮
           </button>
           <button type="button" className="smBtn isFit" onClick={onClose}>
             ปิด

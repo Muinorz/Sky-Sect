@@ -34,6 +34,7 @@ export type SfxKey =
   | 'forge'
   | 'awaken'
   | 'lvl'
+  | 'breakthrough'
   | 'quest'
   | 'victory'
   | 'unlock'
@@ -82,6 +83,7 @@ const SFX_COOLDOWN: Record<SfxKey, number> = {
   forge: 180,
   awaken: 300,
   lvl: 220,
+  breakthrough: 280,
   quest: 350,
   victory: 600,
   unlock: 450,
@@ -99,6 +101,7 @@ const HIGH_PRIORITY_SFX = new Set<SfxKey>([
   'forge',
   'awaken',
   'lvl',
+  'breakthrough',
   'quest',
   'victory',
   'unlock',
@@ -108,7 +111,7 @@ const HIGH_PRIORITY_SFX = new Set<SfxKey>([
 
 export class AudioEngine {
   private ctx: AudioContext | null = null;
-  private master: DynamicsCompressorNode | null = null;
+  private master: AudioNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
   public mvol = 0.5;
   public svol = 0.7;
@@ -151,16 +154,24 @@ export class AudioEngine {
 
   private initAudioGraph(ctx: AudioContext): void {
     try {
-      const comp = ctx.createDynamicsCompressor();
-      comp.threshold.setValueAtTime(-16, ctx.currentTime);
-      comp.knee.setValueAtTime(14, ctx.currentTime);
-      comp.ratio.setValueAtTime(6, ctx.currentTime);
-      comp.attack.setValueAtTime(0.004, ctx.currentTime);
-      comp.release.setValueAtTime(0.18, ctx.currentTime);
-      comp.connect(ctx.destination);
-      this.master = comp;
+      // Soft warmth lowpass before compressor so cute chimes & pops never sound harsh
+      const warmth = ctx.createBiquadFilter();
+      warmth.type = 'lowpass';
+      warmth.frequency.setValueAtTime(7600, ctx.currentTime);
+      warmth.Q.setValueAtTime(0.55, ctx.currentTime);
 
-      // 1-second procedural white noise buffer for wind, impacts, blades, and water
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.setValueAtTime(-15, ctx.currentTime);
+      comp.knee.setValueAtTime(16, ctx.currentTime);
+      comp.ratio.setValueAtTime(4.5, ctx.currentTime);
+      comp.attack.setValueAtTime(0.005, ctx.currentTime);
+      comp.release.setValueAtTime(0.18, ctx.currentTime);
+
+      warmth.connect(comp);
+      comp.connect(ctx.destination);
+      this.master = warmth;
+
+      // 1-second procedural white noise buffer for breeze, water, blades, and sparkles
       const len = Math.max(1, Math.floor(ctx.sampleRate * 1.0));
       const buf = ctx.createBuffer(1, len, ctx.sampleRate);
       const data = buf.getChannelData(0);
@@ -180,16 +191,27 @@ export class AudioEngine {
 
   public startMusic(): void {
     if (this.musicTimer !== null) return;
-    const SC = [0, 2, 4, 7, 9, 12];
-    const RT = [196, 175, 165, 147];
+    // Cozy pentatonic music-box / kalimba progression (gentle rests + warm bell overtone)
+    const SC = [0, 2, 4, 7, 9, 12, 14, 16];
+    const RT = [261.63, 220.0, 196.0, 220.0]; // C4 -> A3 -> G3 -> A3
+    const PAT = [0, 2, 3, -1, 4, 3, 2, 5];
     this.musicTimer = window.setInterval(() => {
       if (!this.ctx || this.mute || document.hidden) return;
-      const r = RT[(this.mst >> 3) & 3];
-      const n = SC[(this.mst * 3 + (this.mst >> 2)) % 6];
-      this.tone(r * Math.pow(2, n / 12) * 2, 0.5, 'triangle', 0.07, 0, true);
-      if (this.mst % 4 === 0) this.tone(r, 1.1, 'sine', 0.1, 0, true);
+      const step = this.mst & 7;
+      const bar = (this.mst >> 3) & 3;
+      const root = RT[bar];
+      const patIdx = PAT[step];
+      if (patIdx >= 0) {
+        const semi = SC[(patIdx + bar) % SC.length];
+        const noteF = root * Math.pow(2, semi / 12) * 2;
+        this.tone(noteF, 0.44, 'sine', 0.048, 0, true, 0, 0.01);
+        this.tone(noteF * 2, 0.24, 'sine', 0.015, 0, true, 0.005, 0.008);
+      }
+      if (step === 0 || step === 4) {
+        this.tone(root, 1.05, 'sine', 0.055, 0, true, 0, 0.025);
+      }
       this.mst++;
-    }, 330);
+    }, 360);
   }
 
   public stop(): void {
@@ -226,7 +248,10 @@ export class AudioEngine {
     const safeF = Math.max(24, Math.min(14000, f));
     o.frequency.setValueAtTime(safeF, t);
     if (sl > 0) {
-      o.frequency.exponentialRampToValueAtTime(Math.max(24, Math.min(14000, sl)), t + Math.max(0.01, d));
+      o.frequency.exponentialRampToValueAtTime(
+        Math.max(24, Math.min(14000, sl)),
+        t + Math.max(0.01, d)
+      );
     }
     const atk = Math.min(atkSec, d * 0.4);
     g.gain.setValueAtTime(0.0001, t);
@@ -236,6 +261,59 @@ export class AudioEngine {
     g.connect(this.getDest(a));
     o.start(t);
     o.stop(t + d + 0.03);
+  }
+
+  /** Soft music-box / celesta bell with gentle octave shimmer */
+  private bell(f: number, d: number, v: number, delaySec = 0, shimmer = 0.28): void {
+    this.tone(f, d, 'sine', v, 0, false, delaySec, 0.004);
+    if (shimmer > 0) {
+      this.tone(f * 2, d * 0.58, 'sine', v * shimmer, 0, false, delaySec + 0.003, 0.004);
+    }
+  }
+
+  /** Immortal jade/spirit wind-bell ("กระดิ่งเซียน") with bell partials & twin shimmer */
+  private immortalBell(f: number, d: number, v: number, delaySec = 0): void {
+    this.tone(f, d, 'sine', v, 0, false, delaySec, 0.003);
+    this.tone(f * 1.0045, d * 0.92, 'sine', v * 0.45, 0, false, delaySec + 0.002, 0.004);
+    this.tone(f * 2, d * 0.68, 'sine', v * 0.34, 0, false, delaySec + 0.003, 0.003);
+    // Classic crystalline bell partial (~2.756x) for authentic fairy/jade bell ring
+    this.tone(f * 2.756, d * 0.42, 'sine', v * 0.2, 0, false, delaySec + 0.002, 0.002);
+  }
+
+  /** Ethereal heavenly choir / halo pad ("เสียงสวรรค์") with gentle detuned swell */
+  private heavenlyPad(freqs: number[], d: number, v: number, delaySec = 0): void {
+    for (let i = 0; i < freqs.length; i++) {
+      const f = freqs[i];
+      const atk = Math.min(0.14, d * 0.24);
+      this.tone(f * 0.996, d, 'sine', v, 0, false, delaySec + i * 0.015, atk);
+      this.tone(f * 1.004, d * 0.96, 'sine', v * 0.85, 0, false, delaySec + i * 0.015 + 0.006, atk);
+    }
+  }
+
+  /** Cute rounded bubble / boing / waterdrop pitch glide */
+  private bubble(
+    f0: number,
+    f1: number,
+    d: number,
+    v: number,
+    delaySec = 0,
+    ty: OscillatorType = 'sine'
+  ): void {
+    this.tone(f0, d, ty, v, f1, false, delaySec, 0.003);
+  }
+
+  /** Playful ascending chime arpeggio */
+  private chimeSeq(
+    freqs: number[],
+    stepSec: number,
+    durSec: number,
+    vol: number,
+    startDelay = 0,
+    shimmer = 0.25
+  ): void {
+    for (let i = 0; i < freqs.length; i++) {
+      this.bell(freqs[i], durSec, vol, startDelay + i * stepSec, shimmer);
+    }
   }
 
   private noise(
@@ -295,288 +373,312 @@ export class AudioEngine {
 
     const gVol = Math.max(0.12, Math.min(1.25, opts?.vol ?? 1));
     const basePitch = Math.max(0.55, Math.min(1.75, opts?.pitch ?? 1));
-    const jitter = () => 0.94 + Math.random() * 0.12;
+    const jitter = () => 0.95 + Math.random() * 0.1;
     const p = (mult = 1) => basePitch * mult;
 
     switch (k) {
       case 'ui': {
-        // Warm wooden-jade click tap
+        // Cute wooden-bubble pop + tiny kalimba glint
         const j = jitter();
-        this.tone(720 * p(j), 0.045, 'triangle', 0.065 * gVol, 520 * p(j), false, 0, 0.002);
-        this.tone(1180 * p(j), 0.032, 'sine', 0.03 * gVol, 880 * p(j), false, 0, 0.002);
+        this.bubble(660 * p(j), 1020 * p(j), 0.045, 0.065 * gVol);
+        this.bell(1396 * p(j), 0.055, 0.032 * gVol, 0.008, 0.2);
         break;
       }
       case 'slash': {
-        // Airy blade whoosh + crisp edge glint
+        // Light crisp swish + cute blade glint
         const j = jitter();
-        this.noise(0.11, 'bandpass', 2400 * p(j), 820 * p(j), 0.085 * gVol, 1.4);
-        this.tone(680 * p(j), 0.075, 'triangle', 0.055 * gVol, 210 * p(j), false, 0, 0.003);
-        this.tone(1640 * p(j), 0.05, 'sine', 0.025 * gVol, 980 * p(j), false, 0.01, 0.002);
+        this.noise(0.095, 'bandpass', 2600 * p(j), 1100 * p(j), 0.065 * gVol, 1.6);
+        this.bubble(780 * p(j), 360 * p(j), 0.065, 0.048 * gVol, 0, 'triangle');
+        this.bell(1568 * p(j), 0.075, 0.026 * gVol, 0.012, 0.15);
         break;
       }
       case 'heavy': {
-        // Heavy cleave / hammer slam
+        // Bouncy chunky bonk-thump!
         const j = jitter();
-        this.tone(155 * p(j), 0.19, 'triangle', 0.14 * gVol, 44 * p(j), false, 0, 0.003);
-        this.tone(95 * p(j), 0.22, 'sine', 0.13 * gVol, 36 * p(j), false, 0, 0.003);
-        this.noise(0.17, 'lowpass', 1200 * p(j), 180, 0.11 * gVol, 0.9);
+        this.bubble(210 * p(j), 58 * p(j), 0.16, 0.14 * gVol, 0, 'sine');
+        this.bubble(340 * p(j), 120 * p(j), 0.11, 0.08 * gVol, 0, 'triangle');
+        this.noise(0.13, 'lowpass', 1100 * p(j), 220, 0.075 * gVol, 0.9);
         break;
       }
       case 'laser': {
-        // Repulsor / sci-fi arc pulse
+        // Cute arcade pew-twinkle!
         const j = jitter();
-        this.tone(1320 * p(j), 0.11, 'sawtooth', 0.055 * gVol, 310 * p(j), false, 0, 0.002);
-        this.tone(1980 * p(j), 0.09, 'sine', 0.05 * gVol, 520 * p(j), false, 0, 0.002);
-        this.noise(0.07, 'highpass', 2200, 900, 0.04 * gVol, 1.1);
+        this.bubble(1520 * p(j), 480 * p(j), 0.095, 0.065 * gVol);
+        this.bubble(1080 * p(j), 390 * p(j), 0.085, 0.04 * gVol, 0.008, 'triangle');
+        this.bell(2093 * p(j), 0.08, 0.028 * gVol, 0.015, 0.12);
         break;
       }
       case 'bow': {
-        // String twang + swift arrow zip
+        // Playful plucked string twang + crisp arrow zip
         const j = jitter();
-        this.tone(360 * p(j), 0.09, 'triangle', 0.08 * gVol, 190 * p(j), false, 0, 0.002);
-        this.noise(0.085, 'bandpass', 3200 * p(j), 1400 * p(j), 0.065 * gVol, 2.2, 0.01);
+        this.bubble(480 * p(j), 290 * p(j), 0.075, 0.07 * gVol, 0, 'triangle');
+        this.bubble(720 * p(j), 1040 * p(j), 0.045, 0.032 * gVol, 0.01);
+        this.noise(0.075, 'bandpass', 3200 * p(j), 1600 * p(j), 0.05 * gVol, 2.2, 0.01);
         break;
       }
       case 'spell': {
-        // Elementalist mystical cast shimmer
+        // Fairy stardust sparkle shimmer
         const j = jitter();
-        this.noise(0.14, 'bandpass', 1600 * p(j), 3600 * p(j), 0.055 * gVol, 2.0);
-        this.tone(587 * p(j), 0.14, 'sine', 0.06 * gVol, 880 * p(j), false, 0, 0.005);
-        this.tone(880 * p(j), 0.16, 'triangle', 0.042 * gVol, 1320 * p(j), false, 0.02, 0.005);
+        this.noise(0.12, 'bandpass', 1800 * p(j), 3800 * p(j), 0.04 * gVol, 2.2);
+        this.chimeSeq([659 * p(j), 988 * p(j), 1319 * p(j)], 0.028, 0.15, 0.048 * gVol, 0, 0.25);
         break;
       }
       case 'heal': {
-        // Warm alchemy bell / lotus chime
+        // Warm soothing lotus chimes
         const j = jitter();
-        this.tone(660 * p(j), 0.22, 'sine', 0.07 * gVol, 0, false, 0, 0.006);
-        this.tone(990 * p(j), 0.24, 'sine', 0.055 * gVol, 0, false, 0.045, 0.006);
-        this.tone(1320 * p(j), 0.26, 'triangle', 0.035 * gVol, 0, false, 0.09, 0.006);
+        this.chimeSeq([587 * p(j), 880 * p(j), 1175 * p(j), 1568 * p(j)], 0.045, 0.25, 0.055 * gVol, 0, 0.3);
         break;
       }
       case 'shield': {
-        // Metallic guard clang + firm thud
+        // Cute jade bell clink-boing
         const j = jitter();
-        this.tone(420 * p(j), 0.12, 'triangle', 0.09 * gVol, 240 * p(j), false, 0, 0.002);
-        this.tone(1060 * p(j), 0.16, 'sine', 0.055 * gVol, 790 * p(j), false, 0, 0.002);
-        this.noise(0.08, 'bandpass', 1800, 700, 0.055 * gVol, 1.5);
+        this.bubble(460 * p(j), 620 * p(j), 0.085, 0.075 * gVol, 0, 'triangle');
+        this.bell(1175 * p(j), 0.16, 0.052 * gVol, 0.005, 0.25);
         break;
       }
       case 'guard_cast': {
-        // Crystalline jade barrier draw + ascending metallic seal chime
+        // Shimmering jade bubble barrier
         const j = jitter();
-        this.noise(0.14, 'bandpass', 1100 * p(j), 3200 * p(j), 0.06 * gVol, 2.0);
-        this.tone(330 * p(j), 0.14, 'triangle', 0.075 * gVol, 660 * p(j), false, 0, 0.004);
-        this.tone(880 * p(j), 0.22, 'sine', 0.06 * gVol, 1320 * p(j), false, 0.025, 0.005);
-        this.tone(1320 * p(j), 0.18, 'triangle', 0.032 * gVol, 1760 * p(j), false, 0.05, 0.004);
+        this.noise(0.12, 'bandpass', 1200 * p(j), 3400 * p(j), 0.042 * gVol, 2.0);
+        this.chimeSeq([523 * p(j), 784 * p(j), 1047 * p(j), 1568 * p(j)], 0.03, 0.18, 0.05 * gVol, 0, 0.28);
         break;
       }
       case 'guard_break': {
-        // Dramatic shield shatter: glassy crack + descending chime + heavy impact
+        // Cute crystalline tinkle-pop shatter (gentle, not harsh)
         const j = jitter();
-        this.tone(210 * p(j), 0.2, 'sawtooth', 0.1 * gVol, 64 * p(j), false, 0, 0.002);
-        this.tone(1480 * p(j), 0.11, 'triangle', 0.075 * gVol, 420 * p(j), false, 0, 0.002);
-        this.tone(920 * p(j), 0.16, 'sine', 0.06 * gVol, 280 * p(j), false, 0.035, 0.002);
-        this.noise(0.22, 'highpass', 3600 * p(j), 900, 0.1 * gVol, 1.2);
-        this.noise(0.16, 'bandpass', 1500, 420, 0.07 * gVol, 0.9, 0.02);
+        this.bubble(340 * p(j), 115 * p(j), 0.15, 0.075 * gVol, 0, 'triangle');
+        this.bubble(1568 * p(j), 720 * p(j), 0.11, 0.055 * gVol);
+        this.bell(1175 * p(j), 0.13, 0.045 * gVol, 0.03, 0.22);
+        this.noise(0.16, 'highpass', 3200 * p(j), 1200, 0.065 * gVol, 1.4);
         break;
       }
       case 'skill_cast': {
-        // Rising xianxia technique surge: wind rush + resonant fifth chord
+        // Heroic yet bright xianxia spirit sparkle surge
         const j = jitter();
-        this.noise(0.22, 'bandpass', 900 * p(j), 4200 * p(j), 0.08 * gVol, 1.5);
-        this.tone(392 * p(j), 0.18, 'triangle', 0.095 * gVol, 784 * p(j), false, 0, 0.005);
-        this.tone(587 * p(j), 0.24, 'sine', 0.08 * gVol, 1175 * p(j), false, 0.025, 0.005);
-        this.tone(1175 * p(j), 0.26, 'triangle', 0.045 * gVol, 1568 * p(j), false, 0.055, 0.004);
+        this.noise(0.18, 'bandpass', 1100 * p(j), 4000 * p(j), 0.055 * gVol, 1.7);
+        this.bubble(440 * p(j), 880 * p(j), 0.14, 0.065 * gVol, 0, 'triangle');
+        this.chimeSeq([587 * p(j), 880 * p(j), 1175 * p(j), 1568 * p(j)], 0.035, 0.2, 0.055 * gVol, 0.015, 0.3);
         break;
       }
       case 'charge_tick': {
-        // Subtle crystalline qi resonance rising with charge progress
-        this.tone(440 * basePitch, 0.12, 'sine', 0.045 * gVol, 540 * basePitch, false, 0, 0.012);
-        this.tone(880 * basePitch, 0.1, 'triangle', 0.025 * gVol, 1080 * basePitch, false, 0.01, 0.01);
+        // Tiny rising crystal pip
+        this.bubble(523 * basePitch, 680 * basePitch, 0.1, 0.045 * gVol);
+        this.bell(1047 * basePitch, 0.11, 0.028 * gVol, 0.01, 0.22);
         break;
       }
       case 'charge_ready': {
-        // Powerful charged special unleash
-        this.tone(523 * basePitch, 0.16, 'triangle', 0.11 * gVol, 1046 * basePitch, false, 0, 0.004);
-        this.tone(784 * basePitch, 0.22, 'sine', 0.09 * gVol, 1568 * basePitch, false, 0.03, 0.004);
-        this.noise(0.18, 'bandpass', 1200, 3800, 0.08 * gVol, 1.3);
+        // Bright cheerful ta-da sparkle!
+        this.noise(0.14, 'bandpass', 1400, 3800, 0.05 * gVol, 1.6);
+        this.chimeSeq([587 * basePitch, 880 * basePitch, 1175 * basePitch, 1760 * basePitch], 0.032, 0.22, 0.07 * gVol, 0, 0.32);
         break;
       }
       case 'hit': {
+        // Crisp cute rounded pop-bonk
         const j = jitter();
-        this.tone(190 * p(j), 0.075, 'triangle', 0.085 * gVol, 72 * p(j), false, 0, 0.002);
-        this.noise(0.06, 'lowpass', 1400 * p(j), 320, 0.065 * gVol, 0.9);
+        this.bubble(250 * p(j), 96 * p(j), 0.065, 0.08 * gVol);
+        this.bubble(440 * p(j), 180 * p(j), 0.04, 0.04 * gVol, 0, 'triangle');
+        this.noise(0.05, 'lowpass', 1500 * p(j), 360, 0.048 * gVol, 0.9);
         break;
       }
       case 'crit': {
+        // Snappy pow-sparkle!
         const j = jitter();
-        this.tone(240 * p(j), 0.13, 'sawtooth', 0.075 * gVol, 62 * p(j), false, 0, 0.002);
-        this.tone(1480 * p(j), 0.11, 'sine', 0.07 * gVol, 660 * p(j), false, 0, 0.002);
-        this.noise(0.11, 'bandpass', 2800 * p(j), 700, 0.09 * gVol, 1.1);
+        this.bubble(320 * p(j), 92 * p(j), 0.1, 0.095 * gVol, 0, 'triangle');
+        this.bell(1319 * p(j), 0.12, 0.06 * gVol, 0, 0.35);
+        this.bell(1976 * p(j), 0.14, 0.045 * gVol, 0.025, 0.2);
+        this.noise(0.09, 'bandpass', 2600 * p(j), 900, 0.06 * gVol, 1.2);
         break;
       }
       case 'kill': {
+        // Cheerful poof-ding!
         const j = jitter();
-        this.tone(440 * p(j), 0.1, 'triangle', 0.09 * gVol, 880 * p(j), false, 0, 0.003);
-        this.tone(660 * p(j), 0.13, 'sine', 0.07 * gVol, 1320 * p(j), false, 0.035, 0.003);
+        this.bubble(523 * p(j), 1047 * p(j), 0.085, 0.07 * gVol);
+        this.chimeSeq([784 * p(j), 1175 * p(j), 1568 * p(j)], 0.032, 0.14, 0.06 * gVol, 0.025, 0.28);
         break;
       }
       case 'boss_atk': {
+        // Deep cozy-dramatic boom-thud (rounded, zero harsh buzz)
         const j = jitter();
-        this.tone(108 * p(j), 0.28, 'sawtooth', 0.09 * gVol, 38 * p(j), false, 0, 0.004);
-        this.tone(72 * p(j), 0.3, 'sine', 0.14 * gVol, 32 * p(j), false, 0, 0.004);
-        this.noise(0.24, 'lowpass', 950, 140, 0.11 * gVol, 0.8);
+        this.bubble(135 * p(j), 38 * p(j), 0.26, 0.14 * gVol);
+        this.bubble(185 * p(j), 54 * p(j), 0.2, 0.09 * gVol, 0, 'triangle');
+        this.noise(0.2, 'lowpass', 880, 150, 0.095 * gVol, 0.85);
         break;
       }
       case 'boss_ult_charge': {
-        this.tone(140, 0.42, 'sawtooth', 0.08 * gVol, 420, false, 0, 0.03);
-        this.tone(280, 0.38, 'triangle', 0.09 * gVol, 660, false, 0.06, 0.02);
-        this.noise(0.36, 'bandpass', 420, 1850, 0.085 * gVol, 1.8);
+        this.bubble(190, 520, 0.38, 0.085 * gVol, 0, 'triangle');
+        this.bubble(380, 780, 0.34, 0.065 * gVol, 0.04);
+        this.noise(0.32, 'bandpass', 520, 2200, 0.065 * gVol, 1.8);
         break;
       }
       case 'boss_ult': {
         const j = jitter();
-        this.tone(132 * p(j), 0.46, 'sawtooth', 0.13 * gVol, 28 * p(j), false, 0, 0.004);
-        this.tone(86 * p(j), 0.52, 'sine', 0.18 * gVol, 24 * p(j), false, 0, 0.004);
-        this.tone(780 * p(j), 0.22, 'triangle', 0.09 * gVol, 220 * p(j), false, 0.02, 0.003);
-        this.noise(0.42, 'lowpass', 1900, 110, 0.16 * gVol, 0.9);
+        this.bubble(145 * p(j), 30 * p(j), 0.44, 0.17 * gVol);
+        this.bubble(210 * p(j), 48 * p(j), 0.36, 0.12 * gVol, 0, 'triangle');
+        this.bell(880 * p(j), 0.24, 0.065 * gVol, 0.015, 0.25);
+        this.noise(0.38, 'lowpass', 1650, 120, 0.13 * gVol, 0.9);
         break;
       }
       case 'boss_kill': {
-        // Deep gong + triumphant pentatonic chord
-        this.tone(110, 0.65, 'triangle', 0.16 * gVol, 82, false, 0, 0.005);
-        this.noise(0.42, 'lowpass', 1600, 220, 0.12 * gVol, 0.7);
-        [523, 659, 784, 1047, 1319].forEach((f, idx) => {
-          this.tone(f, 0.32, 'triangle', 0.11 * gVol, 0, false, idx * 0.075, 0.005);
-        });
+        // Warm temple gong + triumphant sparkling music-box cascade
+        this.bubble(130, 82, 0.55, 0.14 * gVol, 0, 'triangle');
+        this.noise(0.32, 'lowpass', 1400, 240, 0.09 * gVol, 0.75);
+        this.chimeSeq([523, 659, 784, 1047, 1319, 1568], 0.065, 0.32, 0.095 * gVol, 0.03, 0.35);
         break;
       }
       case 'hurt': {
+        // Soft cartoon oops-pip (rounded, cute)
         const j = jitter();
-        this.tone(165 * p(j), 0.12, 'sawtooth', 0.07 * gVol, 68 * p(j), false, 0, 0.003);
-        this.noise(0.08, 'lowpass', 900, 220, 0.055 * gVol, 1.0);
+        this.bubble(340 * p(j), 175 * p(j), 0.09, 0.065 * gVol, 0, 'triangle');
+        this.noise(0.055, 'lowpass', 820, 260, 0.038 * gVol, 1.0);
         break;
       }
       case 'ko': {
-        this.tone(330, 0.18, 'triangle', 0.11 * gVol, 140, false, 0, 0.004);
-        this.tone(220, 0.28, 'sine', 0.11 * gVol, 92, false, 0.1, 0.005);
+        // Cute sleepy descending bloop-bloop
+        this.bubble(440, 240, 0.15, 0.085 * gVol);
+        this.bubble(310, 148, 0.22, 0.085 * gVol, 0.11);
         break;
       }
       case 'jump': {
-        // Qinggong light wind leap
+        // Bouncy chibi boing-hop!
         const j = jitter();
-        this.noise(0.16, 'bandpass', 700 * p(j), 2200 * p(j), 0.065 * gVol, 1.6);
-        this.tone(320 * p(j), 0.13, 'sine', 0.045 * gVol, 640 * p(j), false, 0, 0.006);
+        this.bubble(310 * p(j), 720 * p(j), 0.115, 0.065 * gVol);
+        this.noise(0.11, 'bandpass', 900 * p(j), 2400 * p(j), 0.038 * gVol, 1.7);
         break;
       }
       case 'warp': {
-        // Ethereal dimensional rift shimmer
-        this.noise(0.28, 'bandpass', 600, 2800, 0.065 * gVol, 2.2);
-        this.tone(392, 0.22, 'sine', 0.075 * gVol, 784, false, 0, 0.01);
-        this.tone(587, 0.24, 'triangle', 0.055 * gVol, 1175, false, 0.06, 0.01);
+        // Cute bubbly dimensional twinkle
+        this.noise(0.22, 'bandpass', 750, 3000, 0.045 * gVol, 2.2);
+        this.bubble(440, 988, 0.18, 0.065 * gVol);
+        this.chimeSeq([880, 1175, 1568], 0.045, 0.2, 0.05 * gVol, 0.04, 0.3);
         break;
       }
       case 'chop': {
+        // Cozy woodblock tok!
         const j = jitter();
-        this.tone(175 * p(j), 0.065, 'triangle', 0.08 * gVol, 78 * p(j), false, 0, 0.002);
-        this.noise(0.055, 'bandpass', 900 * p(j), 360, 0.06 * gVol, 1.3);
+        this.bubble(295 * p(j), 155 * p(j), 0.055, 0.075 * gVol, 0, 'triangle');
+        this.bubble(560 * p(j), 320 * p(j), 0.035, 0.035 * gVol);
+        this.noise(0.045, 'bandpass', 1000 * p(j), 420, 0.04 * gVol, 1.4);
         break;
       }
       case 'mine': {
+        // Clear crystal-ore ting-plink!
         const j = jitter();
-        this.tone(1380 * p(j), 0.09, 'triangle', 0.055 * gVol, 920 * p(j), false, 0, 0.002);
-        this.tone(2050 * p(j), 0.08, 'sine', 0.04 * gVol, 1450 * p(j), false, 0, 0.002);
-        this.noise(0.06, 'highpass', 1800, 850, 0.04 * gVol, 1.0);
+        this.bell(1245 * p(j), 0.12, 0.052 * gVol, 0, 0.32);
+        this.bell(1865 * p(j), 0.11, 0.035 * gVol, 0.025, 0.22);
+        this.noise(0.04, 'highpass', 2200, 1100, 0.025 * gVol, 1.1);
         break;
       }
       case 'dig': {
+        // Soft earthy puf-pat
         const j = jitter();
-        this.tone(130 * p(j), 0.08, 'sine', 0.07 * gVol, 65 * p(j), false, 0, 0.003);
-        this.noise(0.09, 'lowpass', 720 * p(j), 220, 0.065 * gVol, 1.0);
+        this.bubble(175 * p(j), 82 * p(j), 0.075, 0.062 * gVol);
+        this.noise(0.08, 'lowpass', 680 * p(j), 220, 0.05 * gVol, 1.0);
         break;
       }
       case 'splash': {
+        // Playful bubbly water bloop-splash!
         const j = jitter();
-        this.noise(0.16, 'bandpass', 1100 * p(j), 2400 * p(j), 0.06 * gVol, 1.8);
-        this.tone(480 * p(j), 0.08, 'sine', 0.045 * gVol, 760 * p(j), false, 0.03, 0.004);
+        this.bubble(380 * p(j), 780 * p(j), 0.075, 0.055 * gVol);
+        this.bubble(540 * p(j), 1040 * p(j), 0.07, 0.045 * gVol, 0.04);
+        this.noise(0.13, 'bandpass', 1200 * p(j), 2600 * p(j), 0.042 * gVol, 1.9);
         break;
       }
       case 'harvest': {
+        // Cute fruit-pick pop-plink!
         const j = jitter();
-        this.noise(0.09, 'highpass', 2200 * p(j), 1200 * p(j), 0.048 * gVol, 1.4);
-        this.tone(540 * p(j), 0.06, 'sine', 0.035 * gVol, 720 * p(j), false, 0, 0.003);
+        this.bubble(480 * p(j), 820 * p(j), 0.06, 0.055 * gVol);
+        this.bell(1319 * p(j), 0.09, 0.032 * gVol, 0.025, 0.2);
+        this.noise(0.065, 'highpass', 2400 * p(j), 1400 * p(j), 0.032 * gVol, 1.4);
         break;
       }
       case 'build_tick': {
+        // Cute mini wooden hammer tap
         const j = jitter();
-        this.tone(240 * p(j), 0.055, 'triangle', 0.065 * gVol, 115 * p(j), false, 0, 0.002);
-        this.noise(0.04, 'bandpass', 1300, 500, 0.04 * gVol, 1.4);
+        this.bubble(340 * p(j), 185 * p(j), 0.05, 0.06 * gVol, 0, 'triangle');
+        this.bell(740 * p(j), 0.045, 0.025 * gVol, 0, 0.15);
         break;
       }
       case 'build': {
-        this.tone(392, 0.12, 'triangle', 0.12 * gVol, 0, false, 0, 0.004);
-        this.tone(523, 0.14, 'triangle', 0.12 * gVol, 0, false, 0.08, 0.004);
-        this.tone(659, 0.22, 'sine', 0.1 * gVol, 0, false, 0.16, 0.004);
+        // Warm cozy marimba + celesta completion chime
+        this.chimeSeq([392, 523, 659, 784, 1047], 0.058, 0.22, 0.09 * gVol, 0, 0.28);
         break;
       }
       case 'expand': {
-        this.tone(130, 0.45, 'triangle', 0.14 * gVol, 196, false, 0, 0.01);
-        this.noise(0.35, 'bandpass', 300, 1400, 0.09 * gVol, 1.0);
-        this.tone(523, 0.28, 'sine', 0.09 * gVol, 784, false, 0.12, 0.01);
+        // Uplifting island expansion bloom
+        this.bubble(196, 294, 0.38, 0.1 * gVol, 0, 'triangle');
+        this.noise(0.28, 'bandpass', 420, 1800, 0.065 * gVol, 1.1);
+        this.chimeSeq([523, 659, 784, 1047], 0.07, 0.28, 0.08 * gVol, 0.08, 0.32);
         break;
       }
       case 'forge': {
-        // Crisp anvil strike + quench hiss
-        this.tone(920, 0.22, 'triangle', 0.11 * gVol, 760, false, 0, 0.002);
-        this.tone(1840, 0.24, 'sine', 0.075 * gVol, 1620, false, 0, 0.002);
-        this.noise(0.18, 'highpass', 2400, 900, 0.06 * gVol, 0.9, 0.04);
+        // Musical blacksmith bell strike + crisp sparkle quench
+        this.bell(1047, 0.24, 0.085 * gVol, 0, 0.4);
+        this.bell(1568, 0.22, 0.05 * gVol, 0.04, 0.25);
+        this.noise(0.14, 'highpass', 2600, 1100, 0.045 * gVol, 1.0, 0.045);
         break;
       }
       case 'awaken': {
-        [440, 554, 659, 880, 1108].forEach((f, idx) => {
-          this.tone(f, 0.24, idx % 2 === 0 ? 'triangle' : 'sine', 0.095 * gVol, 0, false, idx * 0.065, 0.004);
+        // Celestial realm awakening: heavenly choir halo + immortal jade wind-bells
+        this.heavenlyPad([392, 587, 740, 988], 0.85, 0.036 * gVol, 0);
+        this.noise(0.32, 'bandpass', 1600, 4800, 0.032 * gVol, 1.9, 0.04);
+        [523, 659, 784, 988, 1175, 1568, 1976].forEach((f, idx) => {
+          this.immortalBell(f, 0.38, 0.072 * gVol, idx * 0.055);
         });
-        this.noise(0.24, 'bandpass', 1800, 4200, 0.045 * gVol, 1.8, 0.05);
         break;
       }
       case 'lvl': {
-        [523, 659, 784, 1047].forEach((f, idx) => {
-          this.tone(f, 0.19, 'triangle', 0.12 * gVol, 0, false, idx * 0.075, 0.004);
+        // Immortal wind-bells + light celestial shimmer for disciple level-up
+        const j = jitter();
+        this.heavenlyPad([523 * p(j), 784 * p(j), 1175 * p(j)], 0.52, 0.026 * gVol, 0.02);
+        this.noise(0.18, 'bandpass', 1800 * p(j), 4600 * p(j), 0.024 * gVol, 2.1, 0.01);
+        [587, 784, 988, 1175, 1568].forEach((f, idx) => {
+          this.immortalBell(f * p(j), 0.3 + idx * 0.03, 0.075 * gVol, idx * 0.052);
+        });
+        break;
+      }
+      case 'breakthrough': {
+        // Grand realm breakthrough: deep jade temple bell + heavenly choir swell + cascading immortal bells
+        this.immortalBell(261.6, 0.72, 0.085 * gVol, 0);
+        this.heavenlyPad([523.25, 783.99, 1174.66, 1318.51], 1.05, 0.042 * gVol, 0.03);
+        this.noise(0.45, 'bandpass', 1400, 5200, 0.034 * gVol, 2.0, 0.04);
+        [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0].forEach((f, idx) => {
+          this.immortalBell(f, 0.42 + idx * 0.04, 0.078 * gVol, 0.04 + idx * 0.058);
         });
         break;
       }
       case 'quest': {
-        [587, 740, 880, 1175].forEach((f, idx) => {
-          this.tone(f, 0.22, 'sine', 0.11 * gVol, 0, false, idx * 0.07, 0.004);
-        });
+        // Bright celebratory bell fanfare
+        this.chimeSeq([587, 740, 880, 1175, 1480], 0.062, 0.24, 0.09 * gVol, 0, 0.32);
         break;
       }
       case 'victory': {
-        [523, 659, 784, 1047, 1319, 1568].forEach((f, idx) => {
-          this.tone(f, 0.34, idx % 2 === 0 ? 'triangle' : 'sine', 0.12 * gVol, 0, false, idx * 0.09, 0.005);
-        });
+        // Heartwarming grand music-box fanfare
+        this.chimeSeq([523, 659, 784, 1047, 1319, 1568, 2093], 0.078, 0.36, 0.095 * gVol, 0, 0.38);
         break;
       }
       case 'unlock': {
-        this.tone(220, 0.35, 'triangle', 0.12 * gVol, 330, false, 0, 0.008);
-        [440, 587, 880].forEach((f, idx) => {
-          this.tone(f, 0.26, 'sine', 0.095 * gVol, 0, false, 0.07 + idx * 0.08, 0.005);
-        });
+        // Bright welcoming chime bloom
+        this.bubble(294, 440, 0.24, 0.085 * gVol, 0, 'triangle');
+        this.chimeSeq([523, 659, 880, 1319], 0.068, 0.26, 0.085 * gVol, 0.05, 0.32);
         break;
       }
       case 'wave': {
-        this.tone(110, 0.48, 'sawtooth', 0.09 * gVol, 70, false, 0, 0.006);
-        this.tone(165, 0.42, 'triangle', 0.08 * gVol, 95, false, 0.04, 0.006);
+        // Stylized soft warning horn chimes
+        this.bubble(262, 196, 0.32, 0.08 * gVol, 0, 'triangle');
+        this.bubble(392, 294, 0.3, 0.065 * gVol, 0.05);
         break;
       }
       case 'coin': {
+        // Sparkling double-bling coin chime!
         const j = jitter();
-        this.tone(988 * p(j), 0.08, 'sine', 0.075 * gVol, 0, false, 0, 0.002);
-        this.tone(1480 * p(j), 0.14, 'triangle', 0.07 * gVol, 0, false, 0.055, 0.002);
+        this.bell(1047 * p(j), 0.09, 0.068 * gVol, 0, 0.32);
+        this.bell(1568 * p(j), 0.16, 0.068 * gVol, 0.05, 0.35);
         break;
       }
       case 'note': {
-        this.tone(740, 0.11, 'sine', 0.065 * gVol, 0, false, 0, 0.004);
+        // Sweet twin-bell notification chime
+        this.bell(880, 0.12, 0.055 * gVol, 0, 0.25);
+        this.bell(1175, 0.15, 0.048 * gVol, 0.055, 0.25);
         break;
       }
     }

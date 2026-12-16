@@ -422,7 +422,7 @@ export class SkySectEngine {
   private static readonly INITIAL_SECT_ELEVATION = 0.58;
 
   public labelMode: SectLabelMode = 'clean';
-  public qualityMode: GraphicsQualityMode = 'auto';
+  public qualityMode: GraphicsQualityMode = 'high';
   public camMode: 'pan' | 'orbit' = 'orbit';
 
   // Camera state: expanded close zoom [0.12 .. 1.75] + smooth pan
@@ -1184,6 +1184,7 @@ export class SkySectEngine {
       key === 'note' ||
       key === 'wave' ||
       (key === 'lvl' && wx === undefined) ||
+      (key === 'breakthrough' && wx === undefined) ||
       (key === 'shield' && wx === undefined);
 
     if (isGlobalMilestone) {
@@ -2741,7 +2742,7 @@ export class SkySectEngine {
         const lack: string[] = [];
         if (this.gems < RECRUIT_ESS_COST.gems) lack.push(`${Math.ceil(RECRUIT_ESS_COST.gems - this.gems)}🪙`);
         if (this.sect.st.es < RECRUIT_ESS_COST.es) lack.push(`${Math.ceil(RECRUIT_ESS_COST.es - this.sect.st.es)}🔮`);
-        this.toast(`ทรัพยากรไม่พอสุ่มปราณสูง (ขาด ${lack.join(' · ')})`);
+        this.toast(`ทรัพยากรไม่พอสุ่มแก่นอสูร (ขาด ${lack.join(' · ')})`);
         return null;
       }
     }
@@ -2876,7 +2877,7 @@ export class SkySectEngine {
         const lack: string[] = [];
         if (this.gems < RECRUIT_ESS_COST.gems) lack.push(`${Math.ceil(RECRUIT_ESS_COST.gems - this.gems)}🪙`);
         if (this.sect.st.es < RECRUIT_ESS_COST.es) lack.push(`${Math.ceil(RECRUIT_ESS_COST.es - this.sect.st.es)}🔮`);
-        this.toast(`ทรัพยากรไม่พอสุ่มปราณสูง (ขาด ${lack.join(' · ')})`);
+        this.toast(`ทรัพยากรไม่พอสุ่มแก่นอสูร (ขาด ${lack.join(' · ')})`);
         return null;
       }
     }
@@ -2959,7 +2960,7 @@ export class SkySectEngine {
     }
     if (count > 0) {
       this.sect.mNext('raise');
-      this.audio.sfx('lvl');
+      this.audio.sfx('breakthrough');
       this.toast(`💊 ทะลวงขั้นสำเร็จ ${count} คน!`);
       this.emitHud();
       this.saveGame(false);

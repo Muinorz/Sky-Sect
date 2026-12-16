@@ -1919,16 +1919,16 @@ function dressElderMaster(h: AvatarRig): void {
   shawlTrim.rotation.y = Math.PI / 6;
   shawlTrim.scale.z = 0.86;
 
-  // Flowing plump hexagonal lower elder robe hem + belt sash + medicine gourd at waist
-  const eSkirt = mkMesh(gCyl(0.225, 0.355, 0.29, 6), pal.robe, 0, 0.34, 0, bd, 0, CLOTH_OPTS);
+  // Sleek short lower elder tunic hem + belt sash + medicine gourd at waist
+  const eSkirt = mkMesh(gCyl(0.225, 0.295, 0.14, 6), pal.robe, 0, 0.415, 0, bd, 0, CLOTH_OPTS);
   eSkirt.rotation.y = Math.PI / 6;
-  const eSkirtTrim = mkMesh(gCyl(0.34, 0.36, 0.032, 6), pal.trim, 0, 0.205, 0, bd, 0, METAL_GOLD);
+  const eSkirtTrim = mkMesh(gCyl(0.285, 0.3, 0.026, 6), pal.trim, 0, 0.345, 0, bd, 0, METAL_GOLD);
   eSkirtTrim.rotation.y = Math.PI / 6;
   mkMesh(gTaperedBox(0.45, 0.34, 0.49, 0.37, 0.085), pal.sash, 0, 0.47, 0, bd, 0, CLOTH_OPTS);
   mkMesh(gTaperedBox(0.105, 0.032, 0.12, 0.034, 0.07), pal.trim, 0, 0.47, 0.182, bd, 0, METAL_GOLD);
   mkMesh(gGourd(0.26), 0xb87634, -0.2, 0.37, 0.135, bd, 0, CLOTH_OPTS);
 
-  // Chubby sturdy angular legs with connected hip sockets & plump elder slippers
+  // Chubby sturdy legs in fitted shorts + bare knees + cozy socks & plump elder slippers
   h.body = bd;
   h.leg = [];
   h.arm = [];
@@ -1936,7 +1936,9 @@ function dressElderMaster(h: AvatarRig): void {
   for (const s of [-1, 1]) {
     const l = grp(bd, s * 0.106, 0.365, 0);
     mkMesh(gOcta(0.078, 0), 0x2a2520, 0, 0, 0, l, 0, CLOTH_OPTS);
-    mkMesh(gTaperedBox(0.152, 0.152, 0.122, 0.122, 0.29), 0x2a2520, 0, -0.13, 0, l, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.152, 0.152, 0.144, 0.144, 0.088), 0x2a2520, 0, -0.042, 0, l, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.132, 0.132, 0.118, 0.118, 0.106), skn, 0, -0.134, 0, l, 0, SKIN_OPTS);
+    mkMesh(gTaperedBox(0.122, 0.122, 0.118, 0.118, 0.098), pal.inner, 0, -0.23, 0, l, 0, CLOTH_OPTS);
     mkMesh(gTaperedBox(0.118, 0.145, 0.142, 0.195, 0.098, 0, 0.02), 0x362418, 0, -0.309, 0.02, l, 0, CLOTH_OPTS);
     h.leg.push(l);
 
@@ -2424,63 +2426,63 @@ export function dressAvatar(h: AvatarRig): void {
     }
   } else {
     const backTail = mkMesh(
-      gTaperedBox(0.3, 0.026, 0.38, 0.028, 0.24),
+      gTaperedBox(0.3, 0.026, 0.34, 0.028, 0.135),
       ln === 2 || ln === 4 ? secCol : ac,
       0,
-      0.39,
-      -0.142,
+      0.435,
+      -0.136,
       bd,
       ae,
       CLOTH_OPTS
     );
-    backTail.rotation.x = 0.07;
-    mkMesh(gTaperedBox(0.37, 0.032, 0.39, 0.034, 0.024), trimCol, 0, 0.28, -0.152, bd, trimEm, trimOpts);
+    backTail.rotation.x = 0.06;
+    mkMesh(gTaperedBox(0.33, 0.03, 0.35, 0.032, 0.022), trimCol, 0, 0.372, -0.142, bd, trimEm, trimOpts);
     for (const s of [-1, 1]) {
       const tassetCol = ln === 1 ? secCol : ln === 3 ? innerCol : ac;
       const tasset = mkMesh(
-        gTaperedBox(0.032, 0.2, 0.036, 0.23, 0.175),
+        gTaperedBox(0.03, 0.2, 0.034, 0.215, 0.115),
         tassetCol,
-        s * 0.206,
-        0.41,
+        s * 0.204,
+        0.442,
         0,
         bd,
         ae,
         ln === 1 ? METAL_STEEL : CLOTH_OPTS
       );
-      tasset.rotation.z = s * 0.08;
+      tasset.rotation.z = s * 0.07;
       const tTrim = mkMesh(
-        gTaperedBox(0.036, 0.22, 0.04, 0.24, 0.024),
+        gTaperedBox(0.034, 0.21, 0.038, 0.22, 0.022),
         ln === 3 ? secCol : trimCol,
-        s * 0.212,
-        0.33,
+        s * 0.208,
+        0.388,
         0,
         bd,
         ln === 3 ? 0 : trimEm,
         ln === 3 ? CLOTH_OPTS : trimOpts
       );
-      tTrim.rotation.z = s * 0.08;
+      tTrim.rotation.z = s * 0.07;
     }
   }
 
-  // Faceted tapered front waist tabard banner (ultra-short hip flap for female so skort stays clean & short)
+  // Faceted tapered front waist tabard banner (sleek hip flap so shorts & legs stay cleanly visible)
   if (ln >= 0) {
     const tabard = mkMesh(
-      gTaperedBox(f ? 0.086 : ln === 3 ? 0.114 : 0.096, 0.016, f ? 0.094 : ln === 3 ? 0.148 : 0.128, 0.018, f ? 0.105 : 0.235),
+      gTaperedBox(f ? 0.086 : ln === 3 ? 0.106 : 0.094, 0.016, f ? 0.094 : ln === 3 ? 0.12 : 0.108, 0.018, f ? 0.105 : 0.118),
       secCol,
       0,
-      f ? 0.452 : 0.37,
-      f ? 0.142 : 0.152,
+      f ? 0.452 : 0.446,
+      f ? 0.142 : 0.146,
       bd,
       ae,
       CLOTH_OPTS
     );
-    tabard.rotation.x = f ? -0.02 : -0.09;
+    tabard.rotation.x = f ? -0.02 : -0.04;
     mkMesh(
-      gTaperedBox(f ? 0.096 : ln === 3 ? 0.144 : 0.126, 0.02, f ? 0.1 : ln === 3 ? 0.154 : 0.136, 0.02, 0.02),
+      gTaperedBox(f ? 0.096 : ln === 3 ? 0.118 : 0.106, 0.02, f ? 0.1 : ln === 3 ? 0.126 : 0.114, 0.02, 0.02),
       trimCol,
       0,
-      f ? 0.402 : 0.26,
-      f ? 0.146 : 0.162,
+      f ? 0.402 : 0.39,
+      f ? 0.146 : 0.15,
       bd,
       trimEm,
       trimOpts
@@ -2669,11 +2671,19 @@ export function dressAvatar(h: AvatarRig): void {
       }
       h.leg.push(l);
     } else {
-      // Balanced athletic male legs socketed cleanly into pelvis (`0.4675`) via faceted hip joint
+      // Athletic male legs in fitted shorts + bare sculpted thighs/knees + sleek calf socks & boots
       const l = grp(bd, s * 0.112, 0.462, 0);
       const legCol = ln === 0 ? 0x1b1e2a : ln === 3 ? 0x284e42 : 0x262e45;
+      const sockCol = ln === 3 ? 0xeef4f0 : ln === 9 ? 0x231d32 : 0x1a1e2b;
       mkMesh(gOcta(0.076, 0), legCol, 0, 0, 0, l, 0, CLOTH_OPTS);
-      mkMesh(gTaperedBox(0.148, 0.148, 0.106, 0.106, 0.375), legCol, 0, -0.175, 0, l, 0, CLOTH_OPTS);
+      // Fitted shorts leg cuff (0 .. -0.104)
+      mkMesh(gTaperedBox(0.15, 0.15, 0.142, 0.142, 0.112), legCol, 0, -0.048, 0, l, 0, CLOTH_OPTS);
+      mkMesh(gTaperedBox(0.146, 0.146, 0.148, 0.148, 0.018), trimCol, 0, -0.102, 0, l, trimEm, trimOpts);
+      // Bare sculpted leg (-0.102 .. -0.242)
+      mkMesh(gTaperedBox(0.134, 0.134, 0.114, 0.114, 0.146), SKN, 0, -0.172, 0, l, 0, SKIN_OPTS);
+      // Sleek calf socks & top cuff stripe (-0.242 .. -0.348)
+      mkMesh(gTaperedBox(0.12, 0.12, 0.122, 0.122, 0.02), secCol, 0, -0.242, 0, l, 0, CLOTH_OPTS);
+      mkMesh(gTaperedBox(0.116, 0.116, 0.108, 0.108, 0.114), sockCol, 0, -0.294, 0, l, 0, CLOTH_OPTS);
       if (bootDetailLevel >= 1 || ln === 1 || skinRar >= 1) {
         mkMesh(
           gTaperedBox(0.088, 0.034, 0.074, 0.03, 0.12),
@@ -3583,8 +3593,11 @@ export function buildVillagerMesh(
       u.arm.push(r);
     } else {
       const l = grp(u.b, k * 0.072, 0.229, 0);
+      const vMaleSockCol = 0x24212e;
       mkMesh(gOcta(0.048, 0), pa, 0, 0, 0, l, 0, CLOTH_OPTS);
-      mkMesh(gTaperedBox(0.096, 0.096, 0.074, 0.074, 0.23), pa, 0, -0.105, 0, l, 0, CLOTH_OPTS);
+      mkMesh(gTaperedBox(0.096, 0.096, 0.092, 0.092, 0.056), pa, 0, -0.024, 0, l, 0, CLOTH_OPTS);
+      mkMesh(gTaperedBox(0.086, 0.086, 0.074, 0.074, 0.082), sk, 0, -0.084, 0, l, 0, SKIN_OPTS);
+      mkMesh(gTaperedBox(0.076, 0.076, 0.07, 0.07, 0.076), vMaleSockCol, 0, -0.152, 0, l, 0, CLOTH_OPTS);
       mkMesh(
         gTaperedBox(0.078, 0.098, 0.094, 0.132, 0.054, 0, 0.015),
         pick([0x3a2a1a, 0x4a2f1a, 0x5a3a1a]),
@@ -3638,10 +3651,10 @@ export function buildVillagerMesh(
   }
   if (skirt) {
     const vSkirt = mkMesh(
-      gCyl(female ? 0.136 : 0.136, female ? 0.138 : 0.215, female ? 0.088 : 0.225, 6),
+      gCyl(female ? 0.136 : 0.142, female ? 0.138 : 0.156, 0.088, 6),
       female ? hatAccent : 0x5a4a6a,
       0,
-      female ? 0.216 : 0.155,
+      0.216,
       0,
       u.b,
       0,
@@ -3654,16 +3667,16 @@ export function buildVillagerMesh(
   }
   if (showApron) {
     const apron = mkMesh(
-      gTaperedBox(female ? 0.115 : 0.148, 0.014, female ? 0.125 : 0.185, 0.014, female ? 0.088 : 0.23),
+      gTaperedBox(female ? 0.115 : 0.136, 0.014, female ? 0.125 : 0.146, 0.014, 0.088),
       0xe8dcc0,
       0,
-      female ? 0.22 : 0.27,
+      0.22,
       female ? 0.102 : 0.108,
       u.b,
       0,
       CLOTH_OPTS
     );
-    apron.rotation.x = female ? -0.02 : -0.06;
+    apron.rotation.x = -0.02;
   }
 
   // Sculpted 6-sided chiseled low-poly head with plump cute chubby cheeks

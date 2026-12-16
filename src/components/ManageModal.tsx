@@ -172,6 +172,7 @@ export function SettingsModal({
   lastSaveInfo,
   labelMode,
   qualityMode,
+  perfTier,
   isFullscreen,
   onToggleFullscreen,
   onRefresh,
@@ -289,6 +290,11 @@ export function SettingsModal({
               <div className="smListMain">
                 <div className="smListTop" style={{ marginBottom: 4 }}>
                   <span className="smListTitle">คุณภาพภาพ 3D</span>
+                  {qualityMode === 'auto' && (
+                    <span className="smMuted">
+                      ตอนนี้: {perfTier === 0 ? 'สูง' : perfTier === 1 ? 'กลาง' : 'ต่ำ'}
+                    </span>
+                  )}
                 </div>
                 <div className="smSeg isFull" role="group" aria-label="คุณภาพภาพ 3D">
                   {QUALITY_PRESETS.map((preset) => (

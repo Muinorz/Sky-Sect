@@ -368,12 +368,15 @@ export default function App() {
           nextFollowClearance = Math.max(0, Math.ceil(vh - fbRect.top) - baseSpBottom + 12);
         }
       }
+      const lineageEl = document.querySelector('#subHud .lineageDockWrap') as HTMLElement | null;
+      const lineageStackedH =
+        vw <= 760 && combatOpen && lineageEl ? Math.ceil(lineageEl.getBoundingClientRect().height) + 6 : 0;
       const hudLRectTop = hudLRef.current
         ? hudLRef.current.getBoundingClientRect().top
         : (topRef.current?.getBoundingClientRect().bottom || 52) + 8;
       const availCombatBodyH = Math.max(
         68,
-        Math.min(210, Math.floor(bottomBarrierTop - hudLRectTop - 44))
+        Math.min(210, Math.floor(bottomBarrierTop - lineageStackedH - hudLRectTop - 44))
       );
       setCombatBodyMaxH(availCombatBodyH);
       engineRef.current?.setFollowClearance(nextFollowClearance);
