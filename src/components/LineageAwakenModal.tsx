@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { getLineageSkillScaling, LINEAGE_KITS, LN } from '../game/constants';
 import type { LineageAwakenEvent, LineageCeremonySnapshot } from '../types/game';
 import { CharacterPortrait } from './SectArtwork';
+import { toLightInk } from '../utils/hudHelpers';
 
 interface LineageAwakenModalProps {
   activeCeremony?: LineageCeremonySnapshot | null;
@@ -119,7 +120,7 @@ export function LineageAwakenModal({
             <div className="lineageDockInfo">
               <div className="lineageDockTitle">
                 <b>{discipleName}</b>
-                <span className="lineageDockLn" style={{ color: lnColor }}>
+                <span className="lineageDockLn" style={{ color: toLightInk(lnColor, '#92400e') }}>
                   {lnInfo.i} {lnInfo.n}
                 </span>
               </div>

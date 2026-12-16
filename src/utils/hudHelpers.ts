@@ -176,3 +176,114 @@ export function classifyToastTone(msg: string): ToastTone {
   }
   return 'gold';
 }
+
+const lightInkCache = new Map<string, string>();
+const LIGHT_SURFACE_LUM = 0.927; // relative luminance of #f6f7f9
+
+function parseHexRgb(hex: string): [number, number, number] | null {
+  const clean = hex.trim().replace(/^#/, '');
+  if (clean.length === 3 && /^[0-9a-fA-F]{3}$/.test(clean)) {
+    return [
+      parseInt(clean[0] + clean[0], 16),
+      parseInt(clean[1] + clean[1], 16),
+      parseInt(clean[2] + clean[2], 16),
+    ];
+  }
+  if ((clean.length === 6 || clean.length === 8) && /^[0-9a-fA-F]+$/.test(clean)) {
+    return [
+      parseInt(clean.slice(0, 2), 16),
+      parseInt(clean.slice(2, 4), 16),
+      parseInt(clean.slice(4, 6), 16),
+    ];
+  }
+  return null;
+}
+
+function relLuminance(r: number, g: number, b: number): number {
+  const lin = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = 0;
+  if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
+  else if (max === gn) h = (bn - rn) / d + 2;
+  else h = (rn - gn) / d + 4;
+  return [h / 6, s, l];
+}
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  if (s === 0) {
+    const v = Math.round(l * 255);
+    return [v, v, v];
+  }
+  const hue2rgb = (p: number, q: number, t: number) => {
+    let tt = t;
+    if (tt < 0) tt += 1;
+    if (tt > 1) tt -= 1;
+    if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+    if (tt < 1 / 2) return q;
+    if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+    return p;
+  };
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  return [
+    Math.round(hue2rgb(p, q, h + 1 / 3) * 255),
+    Math.round(hue2rgb(p, q, h) * 255),
+    Math.round(hue2rgb(p, q, h - 1 / 3) * 255),
+  ];
+}
+
+/**
+ * Darkens a bright accent hex color (designed for dark HUDs/3D lights) just enough
+ * to guarantee WCAG AA text contrast (>= 4.6:1) against white/off-white modal surfaces.
+ */
+export function toLightInk(hex?: string | null, fallback = '#374151'): string {
+  if (!hex) return fallback;
+  const key = hex.trim().toLowerCase();
+  const cached = lightInkCache.get(key);
+  if (cached) return cached;
+
+  const rgb = parseHexRgb(key);
+  if (!rgb) return fallback;
+
+  const contrast = (r: number, g: number, b: number) =>
+    (LIGHT_SURFACE_LUM + 0.05) / (relLuminance(r, g, b) + 0.05);
+
+  if (contrast(rgb[0], rgb[1], rgb[2]) >= 4.6) {
+    lightInkCache.set(key, hex);
+    return hex;
+  }
+
+  let [h, s, l] = rgbToHsl(rgb[0], rgb[1], rgb[2]);
+  // Slightly enrich warm yellows/golds so they settle into readable ochre instead of olive-gray
+  const isYellow = h >= 0.11 && h <= 0.19 && s > 0.25;
+  if (isYellow) h = Math.max(0.085, h - 0.035);
+
+  let [r, g, b] = rgb;
+  for (let step = 0; step < 32 && l > 0.14; step++) {
+    l = Math.max(0.14, l - 0.028);
+    if (s > 0.15) s = Math.min(0.88, s + 0.012);
+    [r, g, b] = hslToRgb(h, s, l);
+    if (contrast(r, g, b) >= 4.6) break;
+  }
+
+  const out = `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b
+    .toString(16)
+    .padStart(2, '0')}`;
+  lightInkCache.set(key, out);
+  return out;
+}

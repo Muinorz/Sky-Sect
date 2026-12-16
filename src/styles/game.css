@@ -22427,6 +22427,15 @@ canvas {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
+}
+.gachaStageKicker > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gachaStageKicker > span[aria-hidden='true'] {
+  flex-shrink: 0;
 }
 .gachaStageTitleRow {
   display: flex;
@@ -22545,25 +22554,37 @@ canvas {
   flex-direction: column;
   justify-content: space-between;
   gap: 9px;
+  height: 100%;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
   padding: 2px 0;
   text-align: left;
 }
 
 .gachaSectionHead {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 24px;
+  min-width: 0;
   font-size: 11.6px;
   font-weight: 700;
   color: #ebd9b4;
+}
+.gachaSectionHead > span:first-child {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .gachaSectionHead small {
   font-size: 10.6px;
   font-weight: 600;
   color: #a8997c;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .gachaSectionHead .isPityHot {
   color: #ffe47a;
@@ -22654,9 +22675,16 @@ canvas {
   display: flex;
   align-items: center;
   gap: 4px;
+  min-width: 0;
+  overflow: hidden;
   font-size: 10.6px;
   color: #c2b090;
   white-space: nowrap;
+}
+.gachaPickSub > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .gachaPickSub .isOwnedTxt {
   color: #8df2a8;
@@ -22766,6 +22794,12 @@ canvas {
   color: #cbb998;
   font-variant-numeric: tabular-nums;
 }
+.gachaRateLegendItem {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  white-space: nowrap;
+}
 .gachaRateLegend b {
   color: #fff2cf;
 }
@@ -22785,6 +22819,11 @@ canvas {
   padding: 8px 0 2px;
   margin-top: 4px;
   border-top: 1px solid rgba(218, 178, 98, 0.16);
+}
+.card.cardSteady .cardFoot.gachaPinnedFoot > button:only-child,
+.cardFoot.gachaPinnedFoot > button:only-child,
+.gachaRevealFoot > button:only-child {
+  grid-column: 1 / -1;
 }
 .gachaPullBtn {
   position: relative;
@@ -22836,6 +22875,9 @@ canvas {
 }
 .gachaPullBtn:disabled {
   opacity: 0.58;
+  cursor: not-allowed;
+}
+.gachaPullBtn.isSummoning:disabled {
   cursor: wait;
 }
 .gachaPullTitle {
@@ -22853,17 +22895,19 @@ canvas {
   white-space: nowrap;
 }
 
-/* Clean Non-Scrolling Rates & Ticket Sources View */
+/* Scroll-Safe Rates & Ticket Sources View */
 .gachaRatesLayout {
   flex: 1 1 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 2px;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 2px 4px 2px 2px;
   text-align: left;
-  overflow: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(218, 178, 98, 0.32) transparent;
 }
 .gachaRateSection {
   display: flex;
@@ -23043,7 +23087,8 @@ canvas {
 .gachaRevealBalances {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 3px 6px;
   font-size: 11.2px;
   font-weight: 700;
   color: #dfd1b0;
@@ -23067,16 +23112,19 @@ canvas {
 .gachaRevealBody {
   flex: 1 1 auto;
   min-height: 0;
-  overflow: hidden;
+  overflow-y: auto;
   padding: 8px 12px;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(218, 178, 98, 0.32) transparent;
 }
 .gachaDivSpread {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
+  margin: auto 0;
   perspective: 1100px;
 }
 .gachaDivSpread.isSingle {
@@ -23407,11 +23455,11 @@ canvas {
   }
   .gachaBannerGrid {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(150px, 1fr) auto;
-    gap: 7px;
+    grid-template-rows: minmax(140px, 1fr) minmax(0, auto);
+    gap: 6px;
   }
   .gachaStagePane {
-    min-height: 150px;
+    min-height: 140px;
   }
   .gachaHeroStageWrap {
     inset: 0 0 70px 0;
@@ -23438,6 +23486,7 @@ canvas {
     font-size: 10.4px;
   }
   .gachaControlPane {
+    height: auto;
     gap: 6px;
     padding: 0;
   }
@@ -23445,25 +23494,25 @@ canvas {
     gap: 4px;
   }
   .gachaPickGrid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 5px;
   }
   .gachaPickBtn {
-    min-height: 40px;
-    padding: 4px 5px;
-    gap: 5px;
+    min-height: 44px;
+    padding: 5px 6px;
+    gap: 6px;
     border-radius: 8px;
   }
   .gachaPickThumb {
-    width: 28px;
-    height: 28px;
+    width: 32px;
+    height: 32px;
     border-radius: 6px;
   }
   .gachaPickName {
-    font-size: 9.8px;
+    font-size: 10.6px;
   }
   .gachaPickSub {
-    font-size: 8.8px;
+    font-size: 9.4px;
   }
   .gachaPitySection {
     gap: 4px;
@@ -23536,6 +23585,7 @@ canvas {
     line-height: 1.3;
   }
   .gachaRatesCols {
+    flex: 0 0 auto;
     grid-template-columns: 1fr;
     gap: 7px;
     padding-top: 6px;
@@ -23573,24 +23623,57 @@ canvas {
   .gachaRevealModal {
     height: min(600px, 94dvh);
   }
+  .gachaSpotlightStats {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.3;
+  }
 }
 
 @media (max-width: 560px) {
   .gachaTopToolbar {
-    gap: 4px;
+    gap: 4px 6px;
   }
   .gachaToolbarLeft {
     width: 100%;
+    gap: 6px;
     justify-content: space-between;
   }
+  .gachaModeTabs {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
   .gachaModeTabs button {
+    flex: 1 1 0;
+    min-width: 0;
     height: 26px;
-    padding: 0 9px;
-    font-size: 10.8px;
+    padding: 0 6px;
+    font-size: 10.6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .gachaLedgerRow {
-    font-size: 10.8px;
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    font-size: 10.6px;
     gap: 4px;
+    white-space: nowrap;
+  }
+  .gachaLedgerRow::-webkit-scrollbar {
+    display: none;
+  }
+  .gachaRuleTable {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+  .recruitModalCard .rosterHeadRow {
+    flex-wrap: wrap;
+    gap: 6px 8px;
   }
   .cardFoot.gachaPinnedFoot,
   .gachaRevealFoot {
@@ -23614,7 +23697,13 @@ canvas {
   }
 }
 
-@media (max-height: 540px) {
+@media (max-width: 440px) {
+  .gachaHideTiny {
+    display: none;
+  }
+}
+
+@media (max-height: 580px) {
   .card.cardSteady.cardRoster.isRosterShowcase .cardBody.gachaSanctuaryBody,
   .gachaRatesLayout,
   .gachaRevealBody {
@@ -24502,6 +24591,19 @@ canvas {
   gap: 3px;
   flex-wrap: wrap;
 }
+.gachaFocusStatChips.isScopeToggle {
+  display: flex;
+  width: 100%;
+  gap: 5px;
+}
+.gachaFocusStatChips.isScopeToggle .gachaFocusStatChip {
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+}
 .gachaFocusStatChip {
   height: 22px;
   padding: 0 6px;
@@ -24547,11 +24649,29 @@ canvas {
     height: 22px;
     font-size: 9.8px;
     padding: 0 5px;
+    max-width: 148px;
+  }
+  .gachaFocusStatChips {
+    display: flex;
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    gap: 4px;
+  }
+  .gachaFocusStatChips::-webkit-scrollbar {
+    display: none;
   }
   .gachaFocusStatChip {
-    height: 20px;
-    padding: 0 5px;
-    font-size: 9.2px;
+    flex-shrink: 0;
+    height: 22px;
+    padding: 0 7px;
+    font-size: 9.8px;
+  }
+  .gachaFocusStatChips.isScopeToggle .gachaFocusStatChip {
+    flex: 1 1 0;
+    height: 23px;
   }
   .skinShardWallet {
     font-size: 10.2px;
@@ -24579,6 +24699,81 @@ canvas {
   margin-left: auto;
   max-width: 240px;
 }
+.sanctuaryLineageStepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+.sanctuaryLineageStepper .gachaFocusSelect {
+  max-width: 158px;
+  min-width: 0;
+}
+.sanctuaryLineageStepper.codexQuickStepper .gachaFocusSelect {
+  height: 28px;
+  font-size: 11px;
+  padding: 0 8px;
+  max-width: 196px;
+}
+.sanctuaryLineageStepper.codexQuickStepper .sanctuaryStepBtn {
+  width: 28px;
+  height: 28px;
+  font-size: 15px;
+}
+.sanctuaryStepBtn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  flex-shrink: 0;
+  border-radius: 6px;
+  border: 1px solid rgba(218, 178, 98, 0.34);
+  background: rgba(24, 18, 16, 0.94);
+  color: #ffe8ad;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+.sanctuaryStepBtn:hover:not(:disabled) {
+  border-color: #ffd872;
+  background: rgba(54, 40, 26, 0.96);
+  color: #fff8de;
+}
+.sanctuaryStepBtn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.sanctuaryStepBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.lineageScalingBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px 10px;
+  margin-top: 6px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(218, 178, 98, 0.24);
+  background: rgba(22, 18, 20, 0.86);
+  font-size: 10.6px;
+  color: #e6d8bc;
+  font-variant-numeric: tabular-nums;
+}
+.lineageScalingBanner b {
+  color: #ffe39a;
+}
+.lineageScalingBanner small {
+  font-size: 10px;
+  color: #bfb092;
+}
 .codexStripHint {
   margin-left: auto;
   font-size: 10.6px;
@@ -24590,6 +24785,158 @@ canvas {
   flex: 1 1 0;
   min-height: 0;
   overflow: hidden;
+}
+.sanctuaryTableWrap {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  border-radius: 9px;
+  border: 1px solid rgba(218, 178, 98, 0.22);
+  background: rgba(16, 13, 16, 0.88);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(218, 178, 98, 0.34) transparent;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+.sanctuaryTableWrap::-webkit-scrollbar {
+  width: 5px;
+}
+.sanctuaryTableWrap::-webkit-scrollbar-thumb {
+  border-radius: 99px;
+  background: rgba(218, 178, 98, 0.34);
+}
+.sanctuaryTable {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: #efe2c8;
+}
+.sanctuaryTable thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 5px 7px;
+  font-size: 9.8px;
+  font-weight: 700;
+  color: #c8b48c;
+  background: #1c1614;
+  border-bottom: 1px solid rgba(218, 178, 98, 0.26);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sanctuaryTable th.isNum,
+.sanctuaryTable td.isNum {
+  text-align: right;
+}
+.sanctuaryTable th.isCenter,
+.sanctuaryTable td.isCenter {
+  text-align: center;
+}
+.sanctuarySortBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sanctuarySortBtn:hover,
+.sanctuarySortBtn.on {
+  color: #ffe39a;
+}
+.sanctuaryTable tbody tr {
+  cursor: pointer;
+  transition: background-color 0.1s ease;
+}
+.sanctuaryTable tbody tr:nth-child(even) {
+  background: rgba(255, 236, 192, 0.025);
+}
+.sanctuaryTable tbody tr:hover {
+  background: rgba(218, 178, 98, 0.11);
+}
+.sanctuaryTable tbody tr:focus-visible {
+  outline: 1.5px solid #ffd872;
+  outline-offset: -1.5px;
+}
+.sanctuaryTable tbody tr.isActive {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--rc, #ffd23a) 22%, rgba(36, 28, 20, 0.96)) 0%,
+    rgba(36, 28, 20, 0.92) 78%
+  );
+}
+.sanctuaryTable tbody tr.isActive td:first-child {
+  box-shadow: inset 3px 0 0 var(--rc, #ffd23a);
+}
+.sanctuaryTable tbody tr.isLockedRow {
+  opacity: 0.78;
+}
+.sanctuaryTable tbody tr.isLockedRow.isActive {
+  opacity: 1;
+}
+.sanctuaryTable tbody td {
+  padding: 5.5px 7px;
+  border-bottom: 1px solid rgba(218, 178, 98, 0.09);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  line-height: 1.25;
+}
+.sanctuaryTable tbody tr:last-child td {
+  border-bottom: 0;
+}
+.sanctuaryCellName {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-weight: 700;
+}
+.sanctuaryCellName .skinAuraDot {
+  flex-shrink: 0;
+}
+.sanctuaryCellNameText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sanctuaryCellIcon {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  line-height: 1;
+}
+.sanctuaryCellMuted {
+  color: #bfb092;
+}
+.sanctuaryCellOk {
+  color: #8df2a8;
+  font-weight: 700;
+}
+.sanctuaryCellLock {
+  color: #c79a90;
+}
+.sanctuaryCellWarn {
+  color: #ffb88c;
+  font-weight: 700;
+}
+.sanctuaryTableEmpty {
+  padding: 16px 10px;
+  text-align: center;
+  color: #a8997c;
+  font-size: 11px;
+  cursor: default;
 }
 .gachaPickGrid.isScrollable {
   flex: 1 1 0;
@@ -24682,20 +25029,86 @@ canvas {
   .gachaFocusSelect.isDiscipleTarget {
     max-width: 155px;
   }
+  .sanctuaryStepBtn {
+    width: 22px;
+    height: 22px;
+    font-size: 13px;
+  }
+  .sanctuaryLineageStepper .gachaFocusSelect {
+    max-width: 122px;
+  }
+  .sanctuaryLineageStepper.codexQuickStepper .gachaFocusSelect {
+    height: 24px;
+    font-size: 10.4px;
+    padding: 0 6px;
+    max-width: 146px;
+  }
+  .sanctuaryLineageStepper.codexQuickStepper .sanctuaryStepBtn {
+    width: 24px;
+    height: 24px;
+    font-size: 13px;
+  }
+  .gachaTopToolbar:has(.codexQuickStepper) .gachaLedgerRow {
+    width: auto;
+    flex: 1 1 110px;
+    min-width: 0;
+    justify-content: flex-start;
+  }
   .codexStripHint {
     font-size: 9.4px;
   }
   .gachaPickSection.isFlexScroll {
-    flex: 0 0 auto;
-    max-height: 162px;
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 196px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(218, 178, 98, 0.32) transparent;
+  }
+  .gachaPickSection.isFlexScroll:has(.gachaPickGrid),
+  .gachaPickSection.isFlexScroll:has(.sanctuaryTableWrap) {
+    max-height: none;
+    overflow: visible;
+  }
+  .sanctuaryTableWrap {
+    flex: 0 1 auto;
+    min-height: 58px;
+    max-height: clamp(120px, 22dvh, 200px);
+  }
+  .sanctuaryTable {
+    font-size: 10.4px;
+  }
+  .sanctuaryTable thead th {
+    padding: 4px 5px;
+    font-size: 9.2px;
+  }
+  .sanctuaryTable tbody td {
+    padding: 4.5px 5px;
+  }
+  .gachaPickGrid.isScrollable {
+    flex: 0 1 auto;
+    min-height: 44px;
+    max-height: clamp(94px, 17dvh, 148px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
   }
   .gachaPickGrid.isClassPickGrid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .gachaPickGrid.isScrollable.isClassPickGrid {
+    max-height: clamp(102px, 19dvh, 160px);
   }
   .gachaPickBtn.isClassBtn {
     min-height: 38px;
     padding: 3px 5px;
     gap: 4px;
+  }
+  .gachaPickBtn.isClassBtn .gachaPickName {
+    font-size: 10px;
+  }
+  .gachaPickBtn.isClassBtn .gachaPickSub {
+    font-size: 8.8px;
   }
   .codexPickEmblem {
     width: 24px;
@@ -25109,4 +25522,1553 @@ canvas {
   border: 1px solid rgba(248, 113, 113, 0.3);
   color: #fecaca;
 }
+
+/* =========================================================
+   Tap-to-Open Detail Views & Crisp White Info Theme
+   Scoped strictly to modal roots so 3D-world HUD stays dark glass.
+   ========================================================= */
+
+.ov,
+.gachaRevealBackdrop,
+.detailInspectBackdrop,
+.rosterSubOv,
+.lineageDockWrap {
+  --ui-bg-glass: #ffffff;
+  --ui-bg-card: #ffffff;
+  --ui-bg-surface: #f6f7f9;
+  --ui-bg-inset: #f1f4f8;
+  --ui-border-subtle: #e2e6ec;
+  --ui-border-med: #cbd2dc;
+  --ui-border-strong: #b45309;
+  --ui-gold: #92400e;
+  --ui-text: #111827;
+  --ui-text-muted: #5b6472;
+}
+
+/* ---- Soft Translucent Slate Backdrops ---- */
+.ov,
+.gachaRevealBackdrop,
+.detailInspectBackdrop,
+.rosterSubOv {
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+/* ---- Primary Modal Shells ---- */
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .card,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .card.cardSteady,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .card.cardSteady.cardForge,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .detailInspectSheet,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .detailInspectSheet.towerBlessingSheet,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .rosterSubCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaRevealModal,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockPill {
+  background: #ffffff;
+  background-image: none;
+  color: #111827;
+  border: 1px solid #dde2ea;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18), 0 4px 12px rgba(15, 23, 42, 0.06);
+  text-shadow: none;
+}
+
+.detailInspectBackdrop .detailInspectSheet.isDangerSheet {
+  background: #ffffff;
+  border-color: #fca5a5;
+}
+
+.gachaRevealBackdrop .gachaRevealModal {
+  border-color: color-mix(in srgb, var(--reveal-col, #b45309) 38%, #d1d5db);
+}
+
+.lineageDockWrap .lineageDockCard,
+.lineageDockWrap .lineageDockPill {
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .cardHead,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .rosterSubHead,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .detailInspectHead,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .gachaRevealHead {
+  background: #ffffff;
+  border-bottom-color: #e2e6ec;
+  color: #111827;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .cardFoot,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card.cardSteady .cardFoot.gachaPinnedFoot,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .cardFoot.gachaPinnedFoot,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .rosterSubFoot,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .gachaRevealFoot {
+  background: #ffffff;
+  border-top-color: #e2e6ec;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .card h1,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .card h2,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .card h3,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .card h4,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .profileNameRow h2,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectLvTitleRow h2,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaRevealTitleRow h3 {
+  color: #111827;
+  text-shadow: none;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .card p,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .card .howToText,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .card .storyProse p,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .howToTitle,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .cardSecHead,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .storyChapterTitle,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .storyObjectiveText {
+  color: #1f2937;
+  text-shadow: none;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .cardSubMeta,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .cardSecMeta,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .manageHeadMeta,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaSep,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .profileSubDot,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .storyPagerStat,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .storyKicker {
+  color: #5b6472;
+}
+
+/* ---- Close Button & Scrollbars ---- */
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .modalCloseX,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockMinBtn,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockCloseBtn {
+  background: #f3f5f8;
+  border: 1px solid #d5dbe4;
+  color: #374151;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .modalCloseX:hover,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockMinBtn:hover,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockCloseBtn:hover {
+  background: #e5e9f0;
+  border-color: #9ca3af;
+  color: #111827;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .cardBody,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sanctuaryTableWrap,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sanctuaryDetailScroll,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .gachaRatesLayout,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .gachaRevealBody,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .rosterSubBody,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .storyScrollPanel {
+  scrollbar-color: #cbd2dc transparent;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .cardBody::-webkit-scrollbar-thumb,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sanctuaryTableWrap::-webkit-scrollbar-thumb,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sanctuaryDetailScroll::-webkit-scrollbar-thumb,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .gachaRatesLayout::-webkit-scrollbar-thumb,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .gachaRevealBody::-webkit-scrollbar-thumb,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .rosterSubBody::-webkit-scrollbar-thumb,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .storyScrollPanel::-webkit-scrollbar-thumb {
+  background: #cbd2dc;
+}
+
+/* =========================================================
+   New Tap-to-Open List & Detail View Layouts
+   ========================================================= */
+
+.ov .card.cardSteady.cardRoster.isRosterShowcase .cardBody.gachaSanctuaryBody {
+  position: relative;
+}
+
+.ov .sanctuaryListPane {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow: hidden;
+}
+
+.ov .sanctuaryGachaTop {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #f6f7f9;
+  border: 1px solid #e2e6ec;
+}
+
+.ov .sanctuaryGachaTop .gachaPitySection,
+.ov .sanctuaryGachaTop .gachaRateSummary {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+
+.ov .sanctuaryBackBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #cbd2dc;
+  background: #ffffff;
+  color: #111827;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.ov .sanctuaryBackBtn:hover {
+  background: #f3f5f8;
+  border-color: #9ca3af;
+}
+
+.ov .sanctuaryBackBtn:focus-visible {
+  outline: 2px solid #b45309;
+  outline-offset: 1px;
+}
+
+.ov .sanctuaryDetailBar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+}
+
+.ov .sanctuaryDetailBarMeta {
+  font-size: 11.2px;
+  font-weight: 600;
+  color: #5b6472;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov .sanctuaryDetailScroll {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 1px;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.ov .sanctuaryDetailHero {
+  display: grid;
+  grid-template-columns: 178px minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f8f9fb;
+  border: 1px solid #e2e6ec;
+}
+
+.ov .sanctuaryDetailMedia {
+  position: relative;
+  min-height: 196px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: radial-gradient(
+    circle at 50% 62%,
+    color-mix(in srgb, var(--gacha-ln-col, #d97706) 14%, #ffffff),
+    #eef1f6 82%
+  );
+  border: 1px solid #e2e6ec;
+}
+
+.ov .sanctuaryDetailMedia .gachaAstrolabeWrap {
+  inset: 4px;
+  opacity: 0.78;
+}
+
+.ov .sanctuaryDetailMedia .gachaHeroStageWrap {
+  position: absolute;
+  inset: 4px;
+  z-index: 1;
+}
+
+.ov .sanctuaryDetailMedia .gachaHeroStageWrap .rosterHeroAura,
+.ov .sanctuaryDetailMedia .gachaHeroStageWrap .rosterHeroPedestal {
+  opacity: 0.28;
+}
+
+.ov .sanctuaryDetailMedia .gachaHeroStageWrap img.gachaHero3dImg,
+.ov .sanctuaryDetailMedia .gachaHeroStageWrap .gachaHero3dImg .sectPortraitImg {
+  filter: drop-shadow(0 8px 14px rgba(15, 23, 42, 0.18));
+}
+
+.ov .sanctuaryDetailInfo {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
+.ov .sanctuaryDetailInfo .gachaStageTitleRow h3 {
+  font-size: 16px;
+  line-height: 1.25;
+  margin: 0;
+  text-shadow: none;
+}
+
+.ov .sanctuaryDetailDesc {
+  font-size: 11.8px;
+  line-height: 1.5;
+  color: #374151;
+}
+
+.ov .sanctuaryDetailTargetRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid #e2e6ec;
+  font-size: 11.2px;
+  font-weight: 700;
+  color: #374151;
+}
+
+.ov .sanctuaryDetailGearRow {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.ov .rosterSlotBtn.sanctuaryGearTile {
+  width: 100%;
+  height: auto;
+  padding: 5px 4px 4px;
+  border-radius: 9px;
+  border: 1px solid #dce1e9;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.ov .rosterSlotBtn.sanctuaryGearTile:hover {
+  background: #f3f5f8;
+  border-color: #b45309;
+}
+
+.ov .rosterSlotBtn.sanctuaryGearTile .rosterSlotArt {
+  width: 34px;
+  height: 34px;
+}
+
+.ov .sanctuaryGearLabel {
+  font-size: 9.6px;
+  font-weight: 600;
+  color: #5b6472;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.ov .sanctuaryDetailScroll > .gachaPitySection,
+.ov .sanctuaryDetailScroll > .gachaRateSummary {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8f9fb;
+  border: 1px solid #e2e6ec;
+}
+
+.ov .sanctuaryRowChevron {
+  display: inline-block;
+  margin-left: 4px;
+  color: #94a3b8;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1;
+}
+
+/* ---- Lightweight Tables (White Theme) ---- */
+.ov .sanctuaryTableWrap {
+  background: #ffffff;
+  border: 1px solid #e2e6ec;
+  border-radius: 10px;
+}
+
+.ov .sanctuaryTable {
+  color: #111827;
+  font-size: 11.8px;
+}
+
+.ov .sanctuaryTable thead th {
+  background: #f3f5f8;
+  color: #4b5563;
+  border-bottom: 1px solid #dde2ea;
+  padding: 7px 9px;
+  font-size: 10.6px;
+}
+
+.ov .sanctuarySortBtn:hover,
+.ov .sanctuarySortBtn.on {
+  color: #92400e;
+}
+
+.ov .sanctuaryTable tbody td {
+  padding: 8px 9px;
+  border-bottom: 1px solid #eef1f5;
+  color: #111827;
+}
+
+.ov .sanctuaryTable tbody tr:nth-child(even) {
+  background: #fafbfc;
+}
+
+.ov .sanctuaryTable tbody tr:hover {
+  background: #f1f4f9;
+}
+
+.ov .sanctuaryTable tbody tr:focus-visible {
+  outline: 2px solid #b45309;
+  outline-offset: -2px;
+}
+
+.ov .sanctuaryTable tbody tr.isActive {
+  background: color-mix(in srgb, var(--rc, #b45309) 9%, #ffffff);
+}
+
+.ov .sanctuaryTable tbody tr.isActive td:first-child {
+  box-shadow: none;
+}
+
+.ov .sanctuaryTable tbody tr.isLockedRow {
+  opacity: 0.82;
+}
+
+.ov .sanctuaryTable tbody tr.isLockedRow.isActive {
+  opacity: 1;
+}
+
+.ov .sanctuaryCellMuted,
+.ov .sanctuaryTableEmpty {
+  color: #5b6472;
+}
+
+.ov .sanctuaryCellOk {
+  color: #15803d;
+}
+
+.ov .sanctuaryCellWarn {
+  color: #c2410c;
+}
+
+.ov .sanctuaryCellLock {
+  color: #64748b;
+}
+
+.ov .sanctuaryStatCell {
+  background: #ffffff;
+  border: 1px solid #e2e6ec;
+}
+
+.ov .sanctuaryStatCell.isHi {
+  background: #ffffff;
+  border-color: #d5dbe4;
+}
+
+.ov .sanctuaryStatCell span {
+  color: #5b6472;
+}
+
+.ov .sanctuaryStatCell b,
+.ov .sanctuaryStatCell.isHi b {
+  color: #111827;
+}
+
+/* ---- Modal-wide Gacha Summon Ritual Overlay ---- */
+.ov .gachaSanctuaryBody > .gachaRitualOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  border-radius: 12px;
+  overflow: hidden;
+  background: radial-gradient(
+    circle at 50% 44%,
+    color-mix(in srgb, var(--omen-col, #d97706) 18%, rgba(255, 255, 255, 0.96)),
+    rgba(248, 250, 252, 0.98) 74%
+  );
+  color: #111827;
+}
+
+.ov .gachaSanctuaryBody > .gachaRitualOverlay .gachaAstrolabeWrap {
+  inset: 14px;
+  opacity: 0.9;
+}
+
+.ov .gachaSanctuaryBody > .gachaRitualOverlay .gachaRitualCrest,
+.ov .gachaSanctuaryBody > .gachaRitualOverlay b,
+.ov .gachaSanctuaryBody > .gachaRitualOverlay small {
+  position: relative;
+  z-index: 1;
+}
+
+.ov .gachaRitualCrest {
+  background: #ffffff;
+  border-color: color-mix(in srgb, var(--omen-col, #d97706) 65%, #cbd2dc);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--omen-col, #d97706) 24%, rgba(15, 23, 42, 0.12));
+}
+
+.ov .gachaRitualOverlay b {
+  color: #111827;
+  text-shadow: none;
+}
+
+.ov .gachaRitualOverlay.is-omen3 b {
+  color: #92400e;
+}
+
+.ov .gachaRitualOverlay small {
+  color: #5b6472;
+}
+
+/* =========================================================
+   Buttons, Segmented Tabs & Form Controls (White Theme)
+   ========================================================= */
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn,
+:is(.gachaRevealModal, .detailInspectSheet, .rosterSubCard) .btn {
+  background: linear-gradient(180deg, #b45309 0%, #92400e 100%);
+  border: 1px solid #92400e;
+  color: #ffffff;
+  text-shadow: none;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn:hover:not(:disabled),
+:is(.gachaRevealModal, .detailInspectSheet, .rosterSubCard) .btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #9a3412 0%, #78350f 100%);
+  border-color: #78350f;
+  color: #ffffff;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn:disabled,
+:is(.gachaRevealModal, .detailInspectSheet, .rosterSubCard) .btn:disabled {
+  background: #e5e7eb;
+  border-color: #d1d5db;
+  color: #6b7280;
+  opacity: 1;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sec,
+:is(.gachaRevealModal, .detailInspectSheet, .rosterSubCard) .btn.sec {
+  background: #ffffff;
+  border: 1px solid #cbd2dc;
+  color: #1f2937;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sec:hover,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sec:hover:not(:disabled),
+:is(.gachaRevealModal, .detailInspectSheet, .rosterSubCard) .btn.sec:hover:not(:disabled) {
+  background: #f3f5f8;
+  border-color: #9ca3af;
+  color: #111827;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sec.sm.isDanger {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sec.sm.isDanger:hover {
+  background: #fee2e2;
+  border-color: #ef4444;
+  color: #991b1b;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sm.isDangerSolid {
+  background: #b91c1c;
+  border-color: #991b1b;
+  color: #ffffff;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sm.isInstallSettings {
+  background: #0369a1;
+  border-color: #075985;
+  color: #ffffff;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sm.isInstallSettings:hover {
+  background: #075985;
+  color: #ffffff;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sm.isUpdateSettingsReady,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sm.rosterRecruitBtn.isFree {
+  background: #15803d;
+  border-color: #166534;
+  color: #ffffff;
+}
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sm.bldHeadBtn.isAutoOn,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .card .btn.sec.sm.isActiveToggle {
+  background: #fffbeb;
+  border-color: #d97706;
+  color: #92400e;
+}
+
+/* Primary & Secondary Dock Pull/Action Buttons */
+:is(.ov, .gachaRevealBackdrop) .gachaPullBtn.isSingle {
+  background: #ffffff;
+  border: 1px solid #cbd2dc;
+  color: #111827;
+  box-shadow: none;
+}
+
+:is(.ov, .gachaRevealBackdrop) .gachaPullBtn.isSingle:hover:not(:disabled) {
+  background: #f3f5f8;
+  border-color: #9ca3af;
+  color: #111827;
+}
+
+:is(.ov, .gachaRevealBackdrop) .gachaPullBtn.isSingle .gachaPullCost {
+  color: #5b6472;
+}
+
+:is(.ov, .gachaRevealBackdrop) .gachaPullBtn.isMulti {
+  background: linear-gradient(180deg, #b45309 0%, #92400e 100%);
+  border: 1px solid #92400e;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(146, 64, 14, 0.22);
+}
+
+:is(.ov, .gachaRevealBackdrop) .gachaPullBtn.isMulti:hover:not(:disabled) {
+  background: linear-gradient(180deg, #9a3412 0%, #78350f 100%);
+  color: #ffffff;
+}
+
+:is(.ov, .gachaRevealBackdrop) .gachaPullBtn.isMulti .gachaPullCost {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+:is(.ov, .gachaRevealBackdrop) .gachaPullBtn:disabled:not(.isSummoning) {
+  background: #f1f3f6;
+  border-color: #d5dbe4;
+  color: #6b7280;
+  box-shadow: none;
+  opacity: 1;
+}
+
+:is(.ov, .gachaRevealBackdrop) .gachaPullBtn:disabled:not(.isSummoning) .gachaPullCost {
+  color: #6b7280;
+}
+
+/* Segmented Navigation Tabs */
+.ov .gachaModeTabs,
+.ov .tabs {
+  background: #eef1f5;
+  border: 1px solid #e2e6ec;
+  padding: 2px;
+  border-radius: 9px;
+}
+
+.ov .rosterNavTabs {
+  background: #eef1f5;
+  border: 1px solid #e2e6ec;
+  padding: 3px;
+  border-radius: 10px;
+}
+
+.ov .gachaModeTabs button,
+.ov .rosterNavTabs button,
+.ov .tabs button {
+  background: transparent;
+  border-color: transparent;
+  color: #4b5563;
+  box-shadow: none;
+}
+
+.ov .gachaModeTabs button:hover,
+.ov .rosterNavTabs button:hover,
+.ov .tabs button:hover {
+  background: rgba(255, 255, 255, 0.65);
+  color: #111827;
+}
+
+.ov .gachaModeTabs button.on,
+.ov .rosterNavTabs button.on,
+.ov .tabs button.on {
+  background: #ffffff;
+  border-color: #d5dbe4;
+  color: #111827;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+/* Filter Chips, Selects, Steppers, Gender Button, Pagers */
+.ov .gachaFocusSelect,
+.ov .sanctuaryStepBtn,
+.ov .gachaFocusStatChip,
+.ov .sectSubPill,
+.ov .pg button,
+.ov .heroGenderBtn,
+.ov .gachaHeroStageWrap .heroGenderBtn,
+.ov .heroRotateBtn,
+.ov .gachaHeroStageWrap .heroRotateBtn,
+.ov .zoneJumpBtn,
+.ov .setQualityBtns button,
+.ov .whStepBtn,
+.ov .whAdjBtn.isAdd,
+.ov .whAdjBtn.isSub,
+.ov .whSellBtn,
+.ov .whCancelBtn,
+.ov .sectStoryChBtn,
+.ov .au button,
+.ov .expReqChips .expReqLink,
+.ov .bldQueueMoreBtn,
+.ov .bldQueueClearBtn,
+.lineageDockWrap .lineageDockWatchBtn {
+  background: #ffffff;
+  border: 1px solid #cbd2dc;
+  color: #1f2937;
+  box-shadow: none;
+}
+
+.ov .gachaFocusSelect option {
+  background: #ffffff;
+  color: #111827;
+}
+
+.ov .sanctuaryStepBtn:hover:not(:disabled),
+.ov .gachaFocusStatChip:hover:not(:disabled),
+.ov .sectSubPill:hover,
+.ov .whStepBtn:hover,
+.ov .whCancelBtn:hover,
+.ov .sectStoryChBtn:hover:not(:disabled),
+.ov .expReqChips .expReqLink:hover,
+.ov .bldQueueClearBtn:hover,
+.ov .zoneJumpBtn:hover,
+.ov .heroGenderBtn:hover,
+.ov .gachaHeroStageWrap .heroGenderBtn:hover {
+  background: #f3f5f8;
+  border-color: #9ca3af;
+  color: #111827;
+}
+
+.ov .gachaFocusStatChip.on,
+.ov .sectSubPill.on,
+.ov .pg button.on,
+.ov .setQualityBtns button.on,
+.ov .setQualityBtns button.isAutoPicked,
+.ov .au button.on {
+  background: #fffbeb;
+  border-color: #d97706;
+  color: #92400e;
+}
+
+.ov .whSellBtn.isAll {
+  background: #b45309;
+  border-color: #92400e;
+  color: #ffffff;
+}
+
+.ov .whAdjBtn.isAdd {
+  color: #15803d;
+  border-color: #86efac;
+  background: #f0fdf4;
+}
+
+.ov .whAdjBtn.isSub {
+  color: #b91c1c;
+  border-color: #fca5a5;
+  background: #fef2f2;
+}
+
+.ov .zoneCard.isLocked .zoneJumpBtn {
+  background: #f3f5f8;
+  border-color: #d5dbe4;
+  color: #4b5563;
+}
+
+/* =========================================================
+   Shared Surfaces, Sections & Cards (White Theme)
+   ========================================================= */
+
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .cardSection,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .cardSection.isTight,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .cardSection.isTight.profileWeaponCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .cardActivity,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .cardActivity.profileActivityStrip,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .au,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .bldCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .bldExpandCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .bldStatusBar,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .bldQueueChip,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .bldQueueSheetRow,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .codexSkillRow,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .codexWeaponGuideDetails,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .codexWeaponGuideTile,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .codexWeaponPerkItem,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .gachaRateTierCol,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .gachaStagePane,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .gachaStagePane.isSmithyStagePane,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .howToItem,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .lineageScalingBanner,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .lineageSuspenseReel,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .profileAvatar,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .profileAvatar.isMaster,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .profileCpBox,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .profileInfoItem,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .pwaGuideAppRow,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .recruitGradeCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .recruitPityCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .recruitRevealCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .recruitRevealPortrait,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .rosterEmpty,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .rosterGearPopStatRow,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .rosterGearPopSummary,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .rosterGearPopWeaponBox,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .rosterHeadCount,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .rosterSkillsPopCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .rosterStatsCombatCell,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .rosterStatsPopCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .rosterWeaponCatChip,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectChestCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectDiffTag,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectEmptyHint,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectHeroCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectLvBadgeIcon,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectLvStatsStrip,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectNextGoalCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectNextGoalUnlocks > span,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectQuestIcon,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectQuestRow,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectRoadRow,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectRoadUnlocks > span,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectStageDot,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectStageStep,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectVillagerCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .setQualityBox,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .setSaveTextarea,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .setSliderItem,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .setToggleItem,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sg div,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sg.isProfileStats div,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .smithyAscendCosts span,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .smithyAscendPanel,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .smithyMaxPanel,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .smithyRateBox,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .storyScrollPanel,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .weaponCatPerkBox,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .whBanner,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .whCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .whEmptyBox,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .whInputPill,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .whMerchHistCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .whMerchKpis > div,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .whQueueChip,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .whRecipeCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .whSandboxRow,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .whShopCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .whShopItemRow,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .whSlotCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .whStepBar,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .whTreasuryCard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .zoneCard {
+  background: #f6f7f9;
+  background-image: none;
+  border-color: #e2e6ec;
+  color: #111827;
+  box-shadow: none;
+}
+
+/* Nested boxes inside #f6f7f9 cards stay crisp #ffffff for clear hierarchy */
+.ov .cardSection .bldCard,
+.ov .cardSection .au,
+.ov .cardSection .zoneCard,
+.ov .cardSection .whCard,
+.ov .cardSection .whRecipeCard,
+.ov .cardSection .whShopCard,
+.ov .cardSection .whShopItemRow,
+.ov .cardSection .whSlotCard,
+.ov .cardSection .whTreasuryCard,
+.ov .cardSection .whMerchHistCard,
+.ov .cardSection .whMerchKpis > div,
+.ov .cardSection .whSandboxRow,
+.ov .cardSection .whEmptyBox,
+.ov .cardSection .setSliderItem,
+.ov .cardSection .setToggleItem,
+.ov .cardSection .setQualityBox,
+.ov .cardSection .profileInfoItem,
+.ov .cardSection .sg.isProfileStats div,
+.ov .cardSection .howToItem,
+.ov .cardSection .sectQuestRow,
+.ov .cardSection .sectRoadRow,
+.ov .cardSection .sectVillagerCard,
+.ov .gachaRatesLayout .gachaRateTierCol,
+.ov .gachaRatesLayout .rosterStatsCombatCell,
+.ov .gachaRatesLayout .rosterStatsPopCard,
+.ov .gachaRatesLayout .rosterSkillsPopCard,
+.ov .gachaRatesLayout .codexSkillRow,
+.ov .gachaRatesLayout .codexWeaponPerkItem,
+.ov .gachaRatesLayout .codexWeaponGuideTile,
+.ov .rosterSubCard .rosterGearPopStatRow,
+.ov .rosterSubCard .rosterGearPopSummary,
+.ov .rosterSubCard .rosterGearPopWeaponBox,
+.ov .rosterSubCard .weaponCatPerkBox,
+.ov .recruitGradeCard {
+  background: #ffffff;
+  border-color: #e2e6ec;
+}
+
+/* Tinted status variants */
+.ov .bldCard.isBuilding,
+.ov .bldCard.isNext,
+.ov .sectRoadRow.isCurrent,
+.ov .sectStageStep.isCurrent,
+.ov .profileInfoItem.isAccent,
+.ov .codexSkillRow.isUlt,
+.ov .rosterSkillsPopCard.isUlt,
+.ov .recruitGradeCard.r3,
+.ov .sectChestCard.isPeriod-monthly,
+.ov .whCard.isNearCap {
+  background: #fffbeb;
+  border-color: #fcd34d;
+}
+
+.ov .bldExpandCard.isReady,
+.ov .sectQuestRow.isReady,
+.ov .sectRoadRow.isReady,
+.ov .sectRoadState.isDone,
+.ov .sectStageStep.isDone,
+.ov .codexSkillRow.isPassive,
+.ov .codexWeaponGuideTile.isAllowed,
+.ov .rosterSkillsPopCard.isOk,
+.ov .rosterWeaponCatChip.isMatch,
+.ov .recruitGradeCard.r2,
+.ov .sectChestCard.isPeriod-weekly,
+.ov .sectRoadUnlocks > span.isVillager {
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+
+.ov .rosterSkillsPopCard.isBasicSpan,
+.ov .rosterSkillsPopCard.isGuard,
+.ov .setSubPanel.isDanger {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.ov .setSubPanel.isDanger {
+  background: #fef2f2;
+  border-color: #fca5a5;
+}
+
+.ov .zoneCard.isLocked,
+.ov .sectVillagerCard.isTired,
+.ov .sectRoadRow.isLocked {
+  background: #f3f4f6;
+  border-color: #e5e7eb;
+}
+
+.ov .codexClassTile.isSelected,
+.ov .galleryCard.isSelected,
+.ov .lineagePickBtn.isSel,
+.ov .lineageSwitchCard.isSelected,
+.ov .rosterFullCard.isSelected,
+.ov .skillSlot.isSel,
+.ov .eqSlot.isSel,
+.ov .towerPickCard.isSelected,
+.ov .lineageReelCell.isActive {
+  background: #fffbeb;
+  border-color: #d97706;
+  color: #111827;
+}
+
+/* Blacksmith / Stage Scrim */
+.ov .gachaStagePane.isSmithyStagePane {
+  background: radial-gradient(
+    circle at 50% 42%,
+    color-mix(in srgb, var(--gacha-ln-col, #d97706) 14%, #ffffff),
+    #eef1f6 82%
+  );
+  border: 1px solid #e2e6ec;
+}
+
+.ov .gachaStagePane.isSmithyStagePane .smithyHeroStageWrap svg {
+  filter: drop-shadow(0 8px 16px rgba(15, 23, 42, 0.16));
+}
+
+.ov .gachaStageScrim {
+  background: rgba(255, 255, 255, 0.94);
+  background-image: none;
+  border-top: 1px solid #e2e6ec;
+  color: #111827;
+}
+
+/* Progress Tracks & Badges */
+:is(.ov, .gachaRevealBackdrop, .lineageDockWrap) .galleryBarTrack,
+:is(.ov, .gachaRevealBackdrop, .lineageDockWrap) .qbProg,
+:is(.ov, .gachaRevealBackdrop, .lineageDockWrap) .whBar,
+:is(.ov, .gachaRevealBackdrop, .lineageDockWrap) .smithyRateTrack,
+:is(.ov, .gachaRevealBackdrop, .lineageDockWrap) .gachaRateBar,
+:is(.ov, .gachaRevealBackdrop, .lineageDockWrap) .lineageDockBarTrack,
+:is(.ov, .gachaRevealBackdrop, .lineageDockWrap) .lineageDockPillTrack {
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+}
+
+.ov .gachaStarNode {
+  background: #ffffff;
+  border-color: #cbd2dc;
+  color: #94a3b8;
+}
+
+.ov .gachaStarNode.isLit,
+.ov .gachaStarNode.isReadyPulse {
+  background: #fffbeb;
+  border-color: #d97706;
+  color: #b45309;
+}
+
+.ov .discipleGradeBadge,
+.ov .skinRoleBadge,
+.ov .rosterSkillsBadge,
+.ov .weaponCatPerkHead span,
+.ov .profileAvatarLv,
+.ov .rtStBadge {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+.ov .rtStBadge.isKo {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.ov .rtStBadge.isHeal,
+.ov .rosterSkillsBadge.isOk {
+  background: #ecfdf5;
+  border-color: #86efac;
+  color: #15803d;
+}
+
+.ov .rtStBadge.isRaid {
+  background: #fff7ed;
+  border-color: #fdba74;
+  color: #c2410c;
+}
+
+.ov .rosterSkillsBadge.isUlt {
+  background: #f5f3ff;
+  border-color: #c4b5fd;
+  color: #6d28d9;
+}
+
+.ov .recruitPendingBanner {
+  background: #f0f9ff;
+  border-color: #7dd3fc;
+  color: #0369a1;
+}
+
+.ov .recruitFullBanner {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+/* Gacha Reveal Spread Cards */
+.gachaRevealBackdrop .gachaSpotlightBar {
+  background: #f8f9fb;
+  border-top: 1px solid #e2e6ec;
+}
+
+.gachaRevealBackdrop .gachaSpotlightCard,
+.gachaRevealBackdrop .gachaDivCard,
+.gachaRevealBackdrop .gachaDivCard.rarity-3,
+.gachaRevealBackdrop .gachaDivCardInner {
+  background: #ffffff;
+  background-image: none;
+  border-color: color-mix(in srgb, var(--rar-color, #cbd2dc) 45%, #d5dbe4);
+  color: #111827;
+}
+
+.gachaRevealBackdrop .gachaDivCard.rarity-3 .gachaDivCardInner {
+  background: radial-gradient(circle at 50% 24%, #fffbeb 0%, #ffffff 74%);
+}
+
+.gachaRevealBackdrop .gachaDivCard.isFocused {
+  border-color: #b45309;
+  box-shadow: 0 0 0 2px rgba(180, 83, 9, 0.2);
+}
+
+.gachaRevealBackdrop .gachaDivBadge {
+  background: #f1f5f9;
+  color: #334155;
+  border-color: #cbd5e1;
+}
+
+.gachaRevealBackdrop .gachaDivBadge.isNew {
+  background: #ecfdf5;
+  color: #15803d;
+  border-color: #86efac;
+}
+
+.gachaRevealBackdrop .gachaDivBadge.isMax,
+.gachaRevealBackdrop .gachaDivBadge.isStarUp {
+  background: #fffbeb;
+  color: #92400e;
+  border-color: #fcd34d;
+}
+
+.lineageDockWrap .lineageDockAvatar {
+  background: #f3f5f8;
+  border-color: #cbd2dc;
+}
+
+/* =========================================================
+   Typography & Semantic Text Colors (WCAG AA on White)
+   ========================================================= */
+
+/* Primary dark text */
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .bldCardTitle,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .bldExpandTitle,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .bldQueueTitle,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .bldStatusInfo b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .codexSkillName,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .codexWeaponGuideTop b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .codexWeaponPerkItem b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaBonusStatText,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaLedgerRow b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaRateLegend b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaRateTierTop,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaRateTierTop b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaRuleItem b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaSectionHead,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .galleryVitalItem,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .inlinePager,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockTitle b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageScalingBanner b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .profileCpVal,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .profileInfoText,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .pwaGuideAppInfo b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .pwaGuideSteps b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .recruitPityTop,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .recruitRevealStats,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .rosterGearPopNormal,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .rosterGearPopSummary,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .rosterGearPopWeaponHead,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .rosterHeadCount,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .rosterSkillsCardName,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .rosterStatsCardTop b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectChestTitleRow,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectCountdownNum,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectEraBarMeta b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectHeroEra,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectLvStatsStrip b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectNextGoalTitle b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectQuestHead,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectRoadLvNum,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectSubMetaLine b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .setSaveTextarea,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .setSliderVal,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .setToggleLabel,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sg.isProfileStats div b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyAscendDesc b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyAscendHead,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyMaxPanel,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyRateGridRow.isCurrent,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyRateGridRow.isCurrent b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyRateTop,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyStatRow b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyTokenLabel b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyTokenVal,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .storyObjectiveLabel,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .towerPickCheck,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .towerPickCard.isSelected .towerPickCheck,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .weaponCatPerkHead b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whBannerV,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whCardTop,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whMerchHistTop,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whMerchInfo b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whMerchKpis b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whProcStats b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whQueueChip,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whQueueLbl,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whRecipeCatHead,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whRecipeName,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whSandboxName,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whShopHead b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whShopItemName,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whSlotHead,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whStepLabel,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whVal {
+  color: #111827;
+}
+
+/* Secondary / muted slate text */
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .bldCardDesc,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .bldCardLv,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .bldCardState,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .bldExpandSub,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .bldQueueChip,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .bldQueueDel,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .bldQueueEmptyHint,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .bldQueueSheetRow,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .bldStatusSub,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .cardActivity.profileActivityStrip,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .codexRatesDesc,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .codexSkillDesc,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .codexSkillMeta,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .codexStripHint,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .codexWeaponGuideSummary small,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .codexWeaponGuideSummary span,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .codexWeaponGuideTile p,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .codexWeaponGuideTop span,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .codexWeaponPerkItem small,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .codexWeaponPerkItem span,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .detailRoleBadge.isVillager,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .forgeCmp.isMuted,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaDivLn,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaDivStatus,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaDivType,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaLedgerRow,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaRateLegend,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaRateTierMeta,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaRatesNote,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaRevealBalances,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaRevealSummary,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaRuleItem,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaSectionHead small,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaSpotlightMeta,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaSpotlightState,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaSpotlightStats,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaStageKicker,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaStageStats,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockBadge,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockNote,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockPillOpen small,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockSub,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockTimer,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageQueueTag,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageScalingBanner,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageScalingBanner small,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .profileCpLbl,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .profileInfoLbl,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .profileSubChip.isRole,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .profileSubMeta,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .pwaGuideAppInfo span,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .pwaGuideSteps,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .recruitGradeDesc,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .recruitGradeMulti,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .recruitGradeRate,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .recruitPityTop small,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .recruitRuleStrip,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .relicCardState.isLock,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .rosterGearPopStatRow,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .rosterSkillsPopCard p,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .rosterStatsCardTop span,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .rosterStatsCombatCell small,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .rosterWeaponCatChip,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectCountdownWrap,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectDiffTag,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectEmptyHint,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectEraBarMeta,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectEraTag,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectHeroSub,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectInlineRewards,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectLvExpTxt,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectLvStatsStrip,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectNextGoalKicker,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectNextGoalUnlocks > span,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectQuestCount,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectQuestDesc,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectQuestStep,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectRoadResLine,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectRoadStart,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectRoadState.isLock,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectRoadUnlocks > span,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectStageStep,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectSubMetaLine,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectVillagerAct,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectVillagerMeta,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectVillagerSpd,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectVillagerStamTxt,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .setQualityHint,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .setQualitySub,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sg.isProfileStats div span,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .skillSlot.locked .skTop span:last-child,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .skinGridCardStatus.isLock,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .skinNextStarHint.isMuted,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyAscendDesc,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyAscendHint,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyFeedbackLine.isNeutral,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyMaxPanel small,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyRateGridRow,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyRateGridRow b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyRateMeta,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyStarGlyph,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyStatRow,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyTokenLabel small,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .weaponCatPerkList,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whAutoNote,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whBannerK,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whEmptyBox,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whInputPill,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whLockTxt,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whMerchHistTop small,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whMerchInfo p,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whMerchKpis > div,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whMerchPill,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whMetaLine,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whProcStats,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whRecipeCatHead small,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whSandboxVal,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whShopCap,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whShopDesc,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whShopItemQty,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whSlotIdleTxt,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whStockMini,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whSub,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whTimePill {
+  color: #4b5563;
+}
+
+.ov .bldQueueDel:hover {
+  color: #b91c1c;
+}
+
+.ov .setQualityBtns button.isAutoPicked .setQualitySub {
+  color: #92400e;
+}
+
+/* Amber / Gold accent ink */
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .bldCardState.isBuilding,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .bldCardState.isNext,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaInspectLink,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaLedgerLink,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaLedgerLink.isRecentLink,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaLedgerRow .isGold,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaPityCounter,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaRateLegend .isGold,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .gachaSectionHead .isPityHot,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .lineageDockTimer.isSuspense,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .recruitPityTag,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .rosterGearPopSpecial b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .rosterHeadCount.isTickets,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .rosterTabTicket,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectInlineRewards .isTicket,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectLvNumTag,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .sectRoadHereTag,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .skillEstDmgTag,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .skinNextStarHint.isMax,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyFeedbackLine.isForging,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyLvAscendNext,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyLvMaxTag,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyRateTop strong.isMid,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .smithyStarGlyph.isLit,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whMerchEarn,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whRecipePrice,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv, .lineageDockWrap) .whShopItemPrice {
+  color: #92400e;
+}
+
+.ov .gachaLedgerLink:hover {
+  color: #78350f;
+}
+
+.ov .gachaBonusTierTitle {
+  color: color-mix(in srgb, var(--rc, #92400e) 58%, #111827);
+}
+
+.ov .skinRoleBadge {
+  color: var(--role-col, #374151);
+  border-color: color-mix(in srgb, var(--role-col, #94a3b8) 38%, #cbd5e1);
+}
+
+.ov .weaponCatPerkHead span {
+  color: color-mix(in srgb, var(--cat-col, #475569) 62%, #111827);
+}
+
+/* Green / Success ink */
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .bldCardCost .isOk,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .expReqChips .isOk,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .nextIslReqs span.ok,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .qbReqs span.ok,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .rosterGearPopStatRow b,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .rosterStatsCombatCell b.isOk,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .rosterWeaponCatChip.isMatch,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectExpandPct.isReady,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectRoadState.isDone,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectStageStep.isDone,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sg.isProfileStats .statPlus,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .smithyAscendCosts span.isOk,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .smithyFeedbackLine.isSuccess,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .smithyLvNext,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .smithyRateTop strong.isHigh,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .smithyStatNext,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .whShopItemQty.hasStock,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .workerStatePill.isHigh {
+  color: #15803d;
+}
+
+/* Sky / Azure / Info ink */
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .gachaLedgerRow .isAzure,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .gachaLedgerRow .isShard,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .recruitRevealEta,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .rosterTabTicket.isAzure,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectExpandPct,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectInlineRewards .isExp,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectNextGoalUnlocks > span.isVillager,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectRoadUnlocks > span.isVillager,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectStageStep.isCurrent,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .smithyAscendGuarantee {
+  color: #0369a1;
+}
+
+/* Violet / Special / Ultimate ink */
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .codexSkillMeta.isUlt,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectInlineRewards .isSpecial,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectNextGoalUnlocks > span.isSpecial {
+  color: #6d28d9;
+}
+
+/* Red / Danger / Lack / Warning ink */
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .bldCardCost .isLack,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .expReqChips .isLack,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .gachaLedgerRow .isEmpty,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .profileGearCost .isLack,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .rosterStatsCombatCell b.isSlow,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .sectVillagerCard.isTired .sectVillagerStamTxt,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .setWarnText,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .smithyAscendCosts span.isLack,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .smithyFeedbackLine.isFail,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .smithyRateTop strong.isLow,
+:is(.ov, .gachaRevealBackdrop, .detailInspectBackdrop, .rosterSubOv) .whMetaLine .isWarnText {
+  color: #b91c1c;
+}
+
+.ov .sectTabDot {
+  color: #ffffff;
+  background: #b91c1c;
+}
+
+/* =========================================================
+   Responsive Detail View Tuning (Portrait & Compact Screens)
+   ========================================================= */
+
+@media (max-width: 780px) {
+  .ov .sanctuaryDetailHero {
+    grid-template-columns: 142px minmax(0, 1fr);
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .ov .sanctuaryDetailMedia {
+    min-height: 168px;
+  }
+
+  .ov .sanctuaryTable {
+    font-size: 11.2px;
+  }
+
+  .ov .sanctuaryTable thead th {
+    padding: 6px 7px;
+    font-size: 10px;
+  }
+
+  .ov .sanctuaryTable tbody td {
+    padding: 7px 7px;
+  }
+
+  .ov .gachaTopToolbar.hasBackBtn {
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+}
+
+@media (max-width: 560px) {
+  .ov .sanctuaryDetailHero {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 9px;
+  }
+
+  .ov .sanctuaryDetailMedia {
+    min-height: 0;
+    height: 158px;
+  }
+
+  .ov .sanctuaryDetailInfo .gachaStageTitleRow h3 {
+    font-size: 14.8px;
+  }
+
+  .ov .sanctuaryDetailDesc {
+    font-size: 11.2px;
+  }
+
+  .ov .sanctuaryDetailGearRow {
+    gap: 4px;
+  }
+
+  .ov .rosterSlotBtn.sanctuaryGearTile {
+    padding: 4px 2px 3px;
+  }
+
+  .ov .rosterSlotBtn.sanctuaryGearTile .rosterSlotArt {
+    width: 30px;
+    height: 30px;
+  }
+
+  .ov .sanctuaryBackBtn {
+    height: 26px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .ov .sanctuaryGachaTop {
+    padding: 7px 9px;
+    gap: 5px;
+  }
+
+  .ov .sanctuaryTable {
+    font-size: 10.8px;
+  }
+
+  .ov .sanctuaryTable thead th {
+    padding: 5.5px 5px;
+  }
+
+  .ov .sanctuaryTable tbody td {
+    padding: 6.5px 5px;
+  }
+
+  .ov .sanctuaryRowChevron {
+    margin-left: 2px;
+    font-size: 11px;
+  }
+}
+
 

@@ -18,6 +18,7 @@ import {
 } from '../game/enhance';
 import type { SkySectEngine } from '../game/engine';
 import type { EnhanceAttemptResult, EnhanceTarget } from '../types/game';
+import { toLightInk } from '../utils/hudHelpers';
 
 export interface BlacksmithWorkspaceProps {
   engine: SkySectEngine;
@@ -713,7 +714,7 @@ export function BlacksmithWorkspace({
 
             <div className="gachaStageScrim isSmithyScrim">
               <div className="gachaStageKicker">
-                <span style={{ color: tierMeta.color }}>{tierMeta.label}</span>
+                <span style={{ color: toLightInk(tierMeta.color, '#92400e') }}>{tierMeta.label}</span>
                 <span aria-hidden="true">·</span>
                 <SmithyStars stars={curStars} />
                 <span>

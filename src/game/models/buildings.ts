@@ -1136,6 +1136,281 @@ function addTimberDoor(
 }
 
 /**
+ * Weathered lean-to shed roof built from individual aged planks/shingles over exposed timber purlins
+ * and rafters, with real 3D broken-through holes, sagging snapped plank stubs, a notched rotted eave,
+ * crooked repair battens, water-leak stains, and creeping moss.
+ */
+function addBrokenShedRoof(
+  mf: ReturnType<typeof createLocalMatFactory>,
+  g: THREE.Object3D,
+  w: number,
+  d: number,
+  thick: number,
+  x: number,
+  y: number,
+  z: number,
+  tiltX: number,
+  tiltZ: number,
+  col: number,
+  beamCol: number,
+  texKind: 'wood' | 'roof' = 'wood'
+): void {
+  const rg = grp(g, x, y, z);
+  rg.rotation.set(tiltX, 0, tiltZ);
+
+  const variant = (Math.random() * 4) | 0;
+  const hd = d * 0.5;
+  const plankCount = w >= 0.54 ? 6 : 4;
+  const pitch = w / plankCount;
+  const plankW = pitch - 0.011;
+
+  // Exposed dark cross-purlins directly beneath the planks (visible through every roof hole)
+  const purlinH = 0.016;
+  const purlinD = 0.018;
+  const purlinY = -thick * 0.5 - purlinH * 0.5 - 0.002;
+  const rafterCol = pick(WEATHER_WOOD_COLS);
+  for (const [idx, zFrac] of [
+    [0, -0.38],
+    [1, 0.0],
+    [2, 0.38],
+  ] as const) {
+    const purlin = mkMesh(
+      gBox(w - 0.05, purlinH, purlinD),
+      idx === 1 ? rafterCol : beamCol,
+      0,
+      purlinY - (idx === 1 ? 0.002 : 0),
+      d * zFrac,
+      rg,
+      0,
+      { roughness: 0.94, tex: 'wood' },
+      mf
+    );
+    if (idx === 1) {
+      purlin.rotation.z = variant % 2 === 0 ? 0.024 : -0.024;
+    }
+  }
+
+  // Longitudinal rafters seated strictly below purlins (zero coplanar intersection)
+  const rafterH = 0.014;
+  const rafterY = purlinY - purlinH * 0.5 - rafterH * 0.5 - 0.002;
+  const rafterCount = plankCount >= 6 ? 3 : 2;
+  const rafterSpan = w - 0.14;
+  for (let i = 0; i < rafterCount; i++) {
+    const rx = (i / (rafterCount - 1) - 0.5) * rafterSpan;
+    const rafter = mkMesh(
+      gBox(0.016, rafterH, d - 0.07),
+      rafterCol,
+      rx,
+      rafterY,
+      0,
+      rg,
+      0,
+      { roughness: 0.94, tex: 'wood' },
+      mf
+    );
+    if (i === (variant % rafterCount)) {
+      rafter.rotation.x = 0.022;
+      rafter.position.y -= 0.003;
+    }
+  }
+
+  // Guaranteed staggered jagged hole pair + 1 rotted/notched eave edge plank per shed
+  const layouts6: { holeA: number; holeB: number; notch: number; notchEnd: -1 | 1; shift: number }[] = [
+    { holeA: 1, holeB: 2, notch: 5, notchEnd: 1, shift: -0.04 },
+    { holeA: 3, holeB: 4, notch: 0, notchEnd: -1, shift: 0.04 },
+    { holeA: 2, holeB: 3, notch: 0, notchEnd: 1, shift: -0.03 },
+    { holeA: 4, holeB: 3, notch: 5, notchEnd: -1, shift: 0.03 },
+  ];
+  const layouts4: { holeA: number; holeB: number; notch: number; notchEnd: -1 | 1; shift: number }[] = [
+    { holeA: 1, holeB: 2, notch: 3, notchEnd: 1, shift: -0.03 },
+    { holeA: 2, holeB: 1, notch: 0, notchEnd: -1, shift: 0.03 },
+    { holeA: 1, holeB: 2, notch: 0, notchEnd: 1, shift: 0.02 },
+    { holeA: 2, holeB: 1, notch: 3, notchEnd: -1, shift: -0.02 },
+  ];
+  const layout = (plankCount >= 6 ? layouts6 : layouts4)[variant];
+  const skewIdx = (layout.holeA + 2) % plankCount;
+  const shardPalette = texKind === 'roof' ? WEATHER_STONE_COLS : WEATHER_WOOD_COLS;
+
+  const plankOpts: MatOpts = { roughness: texKind === 'roof' ? 0.84 : 0.92, tex: texKind };
+  const addPlankSeg = (
+    px: number,
+    zMin: number,
+    zMax: number,
+    segCol: number,
+    sagY = 0,
+    rx = 0,
+    ry = 0,
+    rz = 0,
+    wScale = 1
+  ) => {
+    const len = zMax - zMin;
+    if (len < 0.045) return;
+    const pm = mkMesh(
+      gBox(plankW * wScale, thick, len),
+      segCol,
+      px,
+      sagY,
+      (zMin + zMax) * 0.5,
+      rg,
+      0,
+      plankOpts,
+      mf
+    );
+    pm.rotation.set(rx, ry, rz);
+  };
+
+  for (let k = 0; k < plankCount; k++) {
+    const px = -w * 0.5 + pitch * (k + 0.5);
+    const shade = k % 3 === 0 ? dimColor(col, 0.86) : k % 3 === 1 ? col : dimColor(col, 0.94);
+
+    if (k === layout.holeA || k === layout.holeB) {
+      const isPrimary = k === layout.holeA;
+      const centerZ = d * (layout.shift + (isPrimary ? 0.0 : -0.06));
+      const gapHalf = d * (isPrimary ? rnd(0.19, 0.24) : rnd(0.11, 0.16));
+      const zGapStart = Math.max(-hd + d * 0.14, centerZ - gapHalf);
+      const zGapEnd = Math.min(hd - d * 0.14, centerZ + gapHalf);
+      const rotCol = isPrimary ? dimColor(col, 0.72) : pick(shardPalette);
+
+      // Back stub: broken front tip tilts slightly downward into the hole
+      addPlankSeg(
+        px,
+        -hd,
+        zGapStart,
+        isPrimary ? rotCol : shade,
+        -0.004,
+        rnd(0.06, 0.105),
+        rnd(-0.025, 0.025),
+        rnd(-0.025, 0.025),
+        0.95
+      );
+      // Front stub: broken back tip tilts slightly downward into the hole
+      addPlankSeg(
+        px,
+        zGapEnd,
+        hd,
+        isPrimary ? shade : rotCol,
+        -0.005,
+        -rnd(0.065, 0.11),
+        rnd(-0.025, 0.025),
+        rnd(-0.03, 0.03),
+        0.93
+      );
+
+      // Jagged splintered stub clinging to the broken edge of the primary hole
+      if (isPrimary) {
+        const splinter = mkMesh(
+          gBox(plankW * 0.34, thick * 0.55, d * 0.12),
+          pick(shardPalette),
+          px + (k < plankCount / 2 ? -1 : 1) * (plankW * 0.24),
+          -thick * 0.28,
+          zGapStart + d * 0.04,
+          rg,
+          0,
+          plankOpts,
+          mf
+        );
+        splinter.rotation.set(0.28, rnd(-0.18, 0.18), rnd(-0.14, 0.14));
+      }
+      continue;
+    }
+
+    if (k === layout.notch) {
+      // Rotted-off eave corner bite exposing the purlin end underneath
+      const bite = d * rnd(0.21, 0.28);
+      const zMin = layout.notchEnd < 0 ? -hd + bite : -hd;
+      const zMax = layout.notchEnd > 0 ? hd - bite : hd;
+      addPlankSeg(
+        px,
+        zMin,
+        zMax,
+        dimColor(col, 0.8),
+        -0.002,
+        layout.notchEnd * 0.025,
+        rnd(-0.02, 0.02),
+        (k === 0 ? -1 : 1) * 0.035,
+        0.96
+      );
+      continue;
+    }
+
+    if (k === skewIdx) {
+      addPlankSeg(px, -hd + 0.008, hd - 0.006, dimColor(col, 0.82), 0.002, rnd(-0.015, 0.018), rnd(-0.028, 0.028), rnd(-0.035, 0.035), 0.98);
+      continue;
+    }
+
+    addPlankSeg(px, -hd, hd, shade, k & 1 ? 0.001 : -0.001, 0, rnd(-0.012, 0.012), 0, 1);
+  }
+
+  // Split weathered cross-batten strip along the upper back edge (leaves a broken gap in the middle)
+  const battenY = thick * 0.5 + 0.006;
+  const battenL = mkMesh(
+    gBox(w * 0.34, 0.011, 0.022),
+    beamCol,
+    -w * 0.28,
+    battenY,
+    -hd + 0.032,
+    rg,
+    0,
+    { roughness: 0.94, tex: 'wood' },
+    mf
+  );
+  battenL.rotation.y = variant % 2 === 0 ? 0.04 : -0.03;
+  const battenR = mkMesh(
+    gBox(w * 0.28, 0.011, 0.02),
+    rafterCol,
+    w * 0.26,
+    battenY,
+    -hd + 0.036,
+    rg,
+    0,
+    { roughness: 0.94, tex: 'wood' },
+    mf
+  );
+  battenR.rotation.y = variant % 2 === 0 ? -0.08 : 0.07;
+
+  // Loose crooked plank/shingle shard & dark water-leak rot stain beside the broken hole
+  const holeX = -w * 0.5 + pitch * (layout.holeA + 0.5);
+  const shard = mkMesh(
+    gBox(plankW * 0.58, 0.008, Math.min(0.095, d * 0.16)),
+    pick(shardPalette),
+    holeX + (layout.holeA < plankCount / 2 ? -pitch * 0.55 : pitch * 0.55),
+    thick * 0.5 + 0.005,
+    d * (layout.shift - 0.2),
+    rg,
+    0,
+    plankOpts,
+    mf
+  );
+  shard.rotation.set(0.06, variant % 2 === 0 ? 0.42 : -0.38, -0.08);
+
+  const leak = mkMesh(
+    gBox(plankW * 0.52, 0.004, Math.min(0.11, d * 0.2)),
+    0x231c15,
+    holeX,
+    thick * 0.5 + 0.002,
+    hd - d * 0.12,
+    rg,
+    0,
+    { roughness: 0.96, tex: 'none', ...SURFACE_OVERLAY_MAT },
+    mf
+  );
+  leak.rotation.y = rnd(-0.08, 0.08);
+
+  // Creeping moss clusters clinging to intact damp planks along upper/opposite edge
+  const mossIdxA = layout.notch === 0 ? plankCount - 1 : 0;
+  const mossX1 = -w * 0.5 + pitch * (mossIdxA + 0.5);
+  addLowPolyMossCluster(mf, rg, mossX1, thick * 0.5 - 0.002, -hd + d * 0.18, 0.62);
+  addLowPolyMossCluster(
+    mf,
+    rg,
+    holeX + (layout.holeB > layout.holeA ? pitch : -pitch),
+    thick * 0.5 - 0.002,
+    d * (layout.shift + 0.26),
+    0.48
+  );
+}
+
+/**
  * Faceted low-poly tree (grounded stump + cut face + multi-branch angular canopy) & spirit crystal outcrop.
  */
 export function buildResourceNode(t: number): THREE.Group {
@@ -1143,6 +1418,7 @@ export function buildResourceNode(t: number): THREE.Group {
   const mf = createLocalMatFactory();
   const darkWood = 0x4a2d17;
   const weatheredShedRoof = pick([0x6b4530, 0x5c3c2a, 0x4b535e]);
+  const shedRoofTex: 'wood' | 'roof' = weatheredShedRoof === 0x4b535e ? 'roof' : 'wood';
   g.rotation.y = rnd(0, Math.PI * 2);
 
   if (t === 1) {
@@ -1156,9 +1432,7 @@ export function buildResourceNode(t: number): THREE.Group {
     ] as [number, number, number][]) {
       addAncientPillar(mf, g, px, 0.048, pz, ph, 0.021, darkWood, 0.86);
     }
-    const roof = mkMesh(gBox(0.64, 0.028, 0.58), weatheredShedRoof, 0, 0.43, 0, g, 0, { roughness: 0.9, tex: 'wood' }, mf);
-    roof.rotation.x = 0.17;
-    roof.rotation.z = -0.03;
+    addBrokenShedRoof(mf, g, 0.64, 0.58, 0.024, 0, 0.448, 0, 0.185, -0.028, weatheredShedRoof, darkWood, shedRoofTex);
     // Wooden hoist beam + stone cutting table & chisel
     mkMesh(gBox(0.56, 0.022, 0.024), darkWood, 0, 0.41, -0.23, g, 0, { roughness: 0.92, tex: 'wood' }, mf);
     mkMesh(gBox(0.24, 0.11, 0.18), 0x676054, -0.1, 0.105, -0.04, g, 0, { roughness: 0.94, flatShading: true, tex: 'stone' }, mf);
@@ -1175,6 +1449,8 @@ export function buildResourceNode(t: number): THREE.Group {
 
     addLowPolyMossCluster(mf, g, -0.25, 0.05, 0.23, 0.85);
     addLowPolyRubbleCluster(mf, g, 0.24, 0, -0.24, 0.05, 3);
+    const fallenShard = mkMesh(gBox(0.095, 0.01, 0.048), dimColor(weatheredShedRoof, 0.78), -0.18, 0.056, 0.26, g, 0, { roughness: 0.92, tex: shedRoofTex }, mf);
+    fallenShard.rotation.set(0.05, 0.62, -0.08);
     g.userData.factory = { stockGrp };
   } else if (t === 3) {
     // 🟤 โรงผลิตดินเก่า (Old Clay Pit & Brick Molding Shed)
@@ -1187,9 +1463,7 @@ export function buildResourceNode(t: number): THREE.Group {
     ] as [number, number, number][]) {
       addAncientPillar(mf, g, px, 0.044, pz, ph, 0.02, darkWood, 0.88);
     }
-    const roof = mkMesh(gBox(0.62, 0.026, 0.56), 0x6d5034, 0, 0.39, 0, g, 0, { roughness: 0.94, tex: 'wood' }, mf);
-    roof.rotation.x = 0.18;
-    roof.rotation.z = 0.035;
+    addBrokenShedRoof(mf, g, 0.62, 0.56, 0.024, 0, 0.414, 0, 0.2, 0.028, 0x6d5034, darkWood, 'wood');
     // Mud trough + wooden brick mold bench
     mkMesh(gBox(0.24, 0.075, 0.17), 0x4f331d, -0.11, 0.082, -0.05, g, 0, { roughness: 0.94, tex: 'wood' }, mf);
     mkMesh(gBox(0.2, 0.02, 0.13), 0x7f5531, -0.11, 0.115, -0.05, g, 0, { roughness: 0.95, tex: 'none' }, mf);
@@ -1208,6 +1482,8 @@ export function buildResourceNode(t: number): THREE.Group {
 
     addLowPolyMossCluster(mf, g, -0.24, 0.045, 0.2, 0.8);
     addLowPolyRubbleCluster(mf, g, 0.22, 0, 0.21, 0.045, 2);
+    const fallenShard = mkMesh(gBox(0.09, 0.01, 0.044), 0x563e27, 0.04, 0.051, -0.23, g, 0, { roughness: 0.94, tex: 'wood' }, mf);
+    fallenShard.rotation.set(-0.04, -0.54, 0.07);
     g.userData.factory = { stockGrp };
   } else if (t === 4) {
     // 💧 โรงผลิตน้ำเก่า (Old Waterworks & Wooden Waterwheel Shed)
@@ -1224,8 +1500,7 @@ export function buildResourceNode(t: number): THREE.Group {
       addAncientPillar(mf, g, sx, 0.05, -0.22, 0.36, 0.02, darkWood, wellWear);
       addAncientPillar(mf, g, sx, 0.05, 0.12, 0.32, 0.02, darkWood, wellWear);
     }
-    const pumpRoof = mkMesh(gBox(0.42, 0.024, 0.42), 0x33495c, -0.08, 0.4, -0.05, g, 0, { roughness: 0.9, tex: 'wood' }, mf);
-    pumpRoof.rotation.x = 0.14;
+    addBrokenShedRoof(mf, g, 0.42, 0.42, 0.022, -0.08, 0.405, -0.05, 0.12, -0.022, 0x33495c, darkWood, 'roof');
 
     // Rustic rotating wooden waterwheel on side
     const wheel = grp(g, 0.12, 0.21, -0.05);
@@ -1244,6 +1519,8 @@ export function buildResourceNode(t: number): THREE.Group {
     mkMesh(gCyl(0.04, 0.034, 0.088, 6), 0x355c7d, 0.065, 0.044, -0.04, stockGrp, 0x0e2840, { roughness: 0.55 }, mf);
 
     addLowPolyMossCluster(mf, g, -0.24, 0.05, 0.21, 0.72);
+    const fallenShard = mkMesh(gBox(0.072, 0.009, 0.046), 0x293b4a, -0.06, 0.056, 0.24, g, 0, { roughness: 0.88, tex: 'roof' }, mf);
+    fallenShard.rotation.set(0.04, 0.48, 0.06);
     g.userData.factory = { stockGrp, wheel };
   } else {
     // 🪵 โรงผลิตไม้เก่า (Old Weathered Sawmill & Timber Shed)
@@ -1256,9 +1533,7 @@ export function buildResourceNode(t: number): THREE.Group {
     ] as [number, number, number][]) {
       addAncientPillar(mf, g, px, 0.046, pz, ph, 0.021, darkWood, 0.86);
     }
-    const roof = mkMesh(gBox(0.64, 0.026, 0.56), weatheredShedRoof, 0, 0.41, 0, g, 0, { roughness: 0.92, tex: 'wood' }, mf);
-    roof.rotation.x = 0.17;
-    roof.rotation.z = 0.025;
+    addBrokenShedRoof(mf, g, 0.64, 0.56, 0.024, 0, 0.436, 0, 0.2, 0.022, weatheredShedRoof, darkWood, shedRoofTex);
 
     // Sawhorse workbench & tarnished iron saw blade
     mkMesh(gBox(0.32, 0.03, 0.16), 0x6e4726, -0.09, 0.165, -0.04, g, 0, { roughness: 0.92, tex: 'wood' }, mf);
@@ -1283,6 +1558,8 @@ export function buildResourceNode(t: number): THREE.Group {
 
     addLowPolyMossCluster(mf, g, -0.25, 0.048, 0.2, 0.78);
     addLowPolyRubbleCluster(mf, g, 0.23, 0, -0.22, 0.04, 2);
+    const fallenShard = mkMesh(gBox(0.092, 0.01, 0.046), dimColor(weatheredShedRoof, 0.78), -0.14, 0.053, 0.24, g, 0, { roughness: 0.92, tex: shedRoofTex }, mf);
+    fallenShard.rotation.set(0.04, -0.66, 0.06);
     g.userData.factory = { stockGrp };
   }
   markSolidCasters(g);

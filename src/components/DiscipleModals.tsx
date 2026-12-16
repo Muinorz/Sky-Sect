@@ -49,7 +49,8 @@ import { getActiveCharSkin, getActiveWeaponSkin, getSkinCollectionStats } from '
 import type { EnhanceTarget, GearSlot } from '../types/game';
 import { BlacksmithWorkspace } from './BlacksmithModal';
 import { GachaAstrolabeBackdropSvg, SkinWorkspace } from './GearModal';
-import { CharacterPortrait, GearArtwork, HeroPreviewCenter, SkinArtwork, useTurntableDrag } from './SectArtwork';
+import { CharacterPortrait, GearArtwork, HeroPreviewCenter, SkinArtwork } from './SectArtwork';
+import { toLightInk } from '../utils/hudHelpers';
 
 export type RosterCategory = 'all' | 'disciples';
 export type RosterModalTab = 'roster' | 'classes' | 'skins' | 'gacha' | 'enhance';
@@ -115,14 +116,24 @@ export function RosterModal({
   const [rosterView, setRosterView] = useState<'overview' | 'details'>(() =>
     initialSubPopup === 'stats' || initialSubPopup === 'skills' ? 'details' : 'overview'
   );
+  const [rosterDetailOpen, setRosterDetailOpen] = useState<boolean>(
+    () => initialVsIdx != null || initialSubPopup === 'stats' || initialSubPopup === 'skills'
+  );
+  const [codexDetailOpen, setCodexDetailOpen] = useState<boolean>(
+    () => initialFocusLn != null && initialFocusLn >= 0 && initialFocusLn < TOTAL_LINEAGE_COUNT
+  );
   const [selectedVsIdx, setSelectedVsIdx] = useState<number | null>(initialVsIdx);
   const [inspectSlot, setInspectSlot] = useState<GearSlot | null>(null);
-  const {
-    yawDeg: discipleYaw,
-    setYawDeg: setDiscipleYaw,
-    rotateStep: rotateDiscipleYaw,
-    bindDrag: bindDiscipleDrag,
-  } = useTurntableDrag(30);
+  const [rosterSort, setRosterSort] = useState<{
+    col: 'name' | 'ln' | 'lv' | 'cp';
+    dir: 'asc' | 'desc';
+  }>({ col: 'cp', dir: 'desc' });
+  const toggleRosterSort = (col: 'name' | 'ln' | 'lv' | 'cp') =>
+    setRosterSort((prev) =>
+      prev.col === col
+        ? { col, dir: prev.dir === 'desc' ? 'asc' : 'desc' }
+        : { col, dir: col === 'name' || col === 'ln' ? 'asc' : 'desc' }
+    );
   const [, setTick] = useState(0);
 
   useEffect(() => {
@@ -134,14 +145,11 @@ export function RosterModal({
     }
     if (initialSubPopup === 'stats' || initialSubPopup === 'skills') {
       setRosterView('details');
+      setRosterDetailOpen(true);
     } else {
       setRosterView('overview');
     }
   }, [initialTab, initialSubPopup]);
-
-  useEffect(() => {
-    setDiscipleYaw(30);
-  }, [tab, selectedVsIdx, setDiscipleYaw]);
 
   useEffect(() => {
     if (initialFocusLn != null) {
@@ -157,6 +165,7 @@ export function RosterModal({
       setSelectedVsIdx(initialVsIdx);
       setCodexAssignVsIdx(initialVsIdx);
       setInspectSlot(null);
+      setRosterDetailOpen(true);
     }
   }, [initialVsIdx]);
 
@@ -194,7 +203,23 @@ export function RosterModal({
         canPill,
       };
     })
-    .sort((a, b) => b.cp - a.cp || b.d.lv - a.d.lv || a.id - b.id);
+    .sort((a, b) => {
+      const mul = rosterSort.dir === 'asc' ? 1 : -1;
+      let diff = 0;
+      if (rosterSort.col === 'name') {
+        const na = a.d.name || `ศิษย์ #${a.id}`;
+        const nb = b.d.name || `ศิษย์ #${b.id}`;
+        diff = na.localeCompare(nb, 'th');
+      } else if (rosterSort.col === 'ln') {
+        diff = (a.d.ln < 0 ? 99 : a.d.ln) - (b.d.ln < 0 ? 99 : b.d.ln);
+      } else if (rosterSort.col === 'lv') {
+        diff = a.d.lv - b.d.lv;
+      } else {
+        diff = a.cp - b.cp;
+      }
+      if (diff !== 0) return diff * mul;
+      return b.cp - a.cp || b.d.lv - a.d.lv || a.id - b.id;
+    });
 
   const activeRow =
     sortedRows.find((r) => r.vsIdx === selectedVsIdx) ??
@@ -212,6 +237,9 @@ export function RosterModal({
     setCodexAssignVsIdx(rowVsIdx);
     if (rowLn >= 0 && rowLn < TOTAL_LINEAGE_COUNT) {
       setCodexLn(rowLn);
+      setCodexDetailOpen(true);
+    } else {
+      setCodexDetailOpen(false);
     }
     setCodexView('overview');
     setTab('classes');
@@ -261,7 +289,11 @@ export function RosterModal({
               role="tab"
               aria-selected={tab === 'roster'}
               className={tab === 'roster' ? 'on' : ''}
-              onClick={() => setTab('roster')}
+              onClick={() => {
+                setRosterDetailOpen(false);
+                setInspectSlot(null);
+                setTab('roster');
+              }}
             >
               <span>👥 ศิษย์ ({el.length}/{elCap})</span>
             </button>
@@ -275,6 +307,7 @@ export function RosterModal({
                   setCodexAssignVsIdx(activeRow.vsIdx);
                   if (activeRow.d.ln >= 0) setCodexLn(activeRow.d.ln);
                 }
+                setCodexDetailOpen(false);
                 setTab('classes');
               }}
             >
@@ -414,12 +447,171 @@ export function RosterModal({
                 ? `รอ ${quest.icon}${quest.cur}/${quest.target}`
                 : `${Math.round(xpPct)}%`;
 
+              const readyBreakCount = sortedRows.filter((r) => r.canPill).length;
+              const tcInk = toLightInk(tc, '#374151');
+              const gradeInk = toLightInk(gradeMeta.color, '#475569');
+
+              if (!rosterDetailOpen) {
+                return (
+                  <div className="cardBody gachaSanctuaryBody">
+                    <div className="sanctuaryListPane">
+                      <div className="gachaSectionHead">
+                        <span>
+                          ศิษย์สำนัก ({sortedRows.length}/{elCap})
+                          {readyBreakCount > 0 ? ` · ✨ พร้อมทะลวง ${readyBreakCount}` : ''}
+                        </span>
+                        <small>แตะหัวตารางเพื่อเรียง · แตะแถวเพื่อดูรายละเอียด</small>
+                      </div>
+
+                      <div className="sanctuaryTableWrap">
+                        <table className="sanctuaryTable" aria-label="รายชื่อศิษย์สำนัก">
+                          <colgroup>
+                            <col style={{ width: '35%' }} />
+                            <col style={{ width: '21%' }} />
+                            <col style={{ width: '11%' }} />
+                            <col style={{ width: '17%' }} />
+                            <col style={{ width: '16%' }} />
+                          </colgroup>
+                          <thead>
+                            <tr>
+                              <th>
+                                <button
+                                  type="button"
+                                  className={`sanctuarySortBtn${rosterSort.col === 'name' ? ' on' : ''}`}
+                                  onClick={() => toggleRosterSort('name')}
+                                >
+                                  ศิษย์{rosterSort.col === 'name' ? (rosterSort.dir === 'asc' ? ' ▴' : ' ▾') : ''}
+                                </button>
+                              </th>
+                              <th>
+                                <button
+                                  type="button"
+                                  className={`sanctuarySortBtn${rosterSort.col === 'ln' ? ' on' : ''}`}
+                                  onClick={() => toggleRosterSort('ln')}
+                                >
+                                  สาย{rosterSort.col === 'ln' ? (rosterSort.dir === 'asc' ? ' ▴' : ' ▾') : ''}
+                                </button>
+                              </th>
+                              <th className="isCenter">
+                                <button
+                                  type="button"
+                                  className={`sanctuarySortBtn${rosterSort.col === 'lv' ? ' on' : ''}`}
+                                  onClick={() => toggleRosterSort('lv')}
+                                >
+                                  Lv.{rosterSort.col === 'lv' ? (rosterSort.dir === 'asc' ? ' ▴' : ' ▾') : ''}
+                                </button>
+                              </th>
+                              <th className="isNum">
+                                <button
+                                  type="button"
+                                  className={`sanctuarySortBtn${rosterSort.col === 'cp' ? ' on' : ''}`}
+                                  onClick={() => toggleRosterSort('cp')}
+                                >
+                                  พลังรบ{rosterSort.col === 'cp' ? (rosterSort.dir === 'asc' ? ' ▴' : ' ▾') : ''}
+                                </button>
+                              </th>
+                              <th className="isNum">สถานะ</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {sortedRows.map((row) => {
+                              const { v: rV, vsIdx: rVsIdx, id: rId, d: rD, cp: rCp, canPill: rCanPill } = row;
+                              const rTierIdx = Math.min(4, rD.t || 0);
+                              const rTc = TH[rTierIdx] || TH[0];
+                              const rTcInk = toLightInk(rTc, '#374151');
+                              const rLn = rD.ln >= 0 ? LN[rD.ln] : null;
+                              const isSel = selectedVsIdx === rVsIdx;
+                              const rName = rD.name || `ศิษย์ #${rId}`;
+                              const rGrade = (rD.r ?? 0) > 0 ? DISCIPLE_GRADE_META[(rD.r ?? 0) as DiscipleGrade] : null;
+                              const rStShort = rCanPill
+                                ? '✨ ทะลวง'
+                                : rD.ko
+                                ? '🤕 คลาน'
+                                : rD.st === 'raid'
+                                ? `⚔️ ก.${rD.isl + 1}`
+                                : rD.st === 'tower'
+                                ? rV.towerOnSect
+                                  ? '🌀 รวมพล'
+                                  : '🏝️ นิรันดร์'
+                                : rD.st === 'heal'
+                                ? '💚 พัก'
+                                : rD.ln === 5
+                                ? '⚒️ ช่าง'
+                                : rD.ln < 0
+                                ? '🧹 ฝึกหัด'
+                                : '🏠 สำนัก';
+                              const openRowDetail = () => {
+                                setSelectedVsIdx(rVsIdx);
+                                setInspectSlot(null);
+                                setRosterView('overview');
+                                setRosterDetailOpen(true);
+                              };
+                              return (
+                                <tr
+                                  key={`pick-${rVsIdx}`}
+                                  tabIndex={0}
+                                  aria-selected={isSel}
+                                  className={isSel ? 'isActive' : ''}
+                                  style={{ '--rc': rTcInk } as CSSProperties}
+                                  onClick={openRowDetail}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      openRowDetail();
+                                    }
+                                  }}
+                                >
+                                  <td>
+                                    <div className="sanctuaryCellName" style={{ color: rTcInk }} title={rName}>
+                                      {rGrade && (
+                                        <span
+                                          className="sanctuaryCellIcon"
+                                          style={{ color: toLightInk(rGrade.color, '#475569') }}
+                                          title={`พรสวรรค์ระดับ${rGrade.name}`}
+                                        >
+                                          {rGrade.icon}
+                                        </span>
+                                      )}
+                                      <span className="sanctuaryCellNameText">{rName}</span>
+                                    </div>
+                                  </td>
+                                  <td className="sanctuaryCellMuted" title={rLn ? rLn.n : 'ศิษย์ฝึกหัด'}>
+                                    {rLn ? `${rLn.i} ${rLn.n.replace('สาย', '')}` : '🥋 ฝึกหัด'}
+                                  </td>
+                                  <td className="isCenter">{rD.lv}</td>
+                                  <td className="isNum" title={`พลังรบ ${rCp.toLocaleString('en')}`}>
+                                    {fmtCompact(rCp)}
+                                  </td>
+                                  <td className={`isNum ${rCanPill ? 'sanctuaryCellOk' : 'sanctuaryCellMuted'}`}>
+                                    <span>{rStShort}</span>
+                                    <span className="sanctuaryRowChevron" aria-hidden="true">›</span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
               return (
                 <>
                   <div className="cardBody gachaSanctuaryBody">
-                    {/* Unified Top Toolbar matching Classes / Skins / Enhance */}
-                    <div className="gachaTopToolbar">
+                    <div className="gachaTopToolbar hasBackBtn">
                       <div className="gachaToolbarLeft">
+                        <button
+                          type="button"
+                          className="sanctuaryBackBtn"
+                          onClick={() => {
+                            setInspectSlot(null);
+                            setRosterDetailOpen(false);
+                          }}
+                        >
+                          ← รายชื่อ
+                        </button>
                         <div className="gachaModeTabs" role="tablist" aria-label="มุมมองศิษย์สำนัก">
                           <button
                             type="button"
@@ -428,7 +620,7 @@ export function RosterModal({
                             className={rosterView === 'overview' ? 'on' : ''}
                             onClick={() => setRosterView('overview')}
                           >
-                            👤 ศิษย์ &amp; สวมใส่
+                            👤 ข้อมูล &amp; สวมใส่
                           </button>
                           <button
                             type="button"
@@ -443,7 +635,7 @@ export function RosterModal({
                       </div>
 
                       <div className="gachaLedgerRow" aria-label="สถานะศิษย์ที่เลือก">
-                        <span style={{ color: tc }}>Lv.{d.lv} {TN[d.t]}</span>
+                        <span style={{ color: tcInk }}>Lv.{d.lv} {TN[d.t]}</span>
                         <span aria-hidden="true">·</span>
                         <span className="isGold">💥 {cp.toLocaleString('en')}</span>
                         <span aria-hidden="true">·</span>
@@ -452,91 +644,44 @@ export function RosterModal({
                     </div>
 
                     {rosterView === 'overview' ? (
-                      <div className="gachaBannerGrid">
-                        {/* Left Focal Anchor: 3D Disciple + Floating Gear Slots + Scrim */}
+                      <div className="sanctuaryDetailScroll">
                         <div
-                          className="gachaStagePane"
+                          className="sanctuaryDetailHero"
                           style={
                             {
                               '--gacha-ln-col': stageAccent,
-                              '--gacha-rc': tc,
+                              '--gacha-rc': tcInk,
                               '--omen-col': stageAccent,
                             } as CSSProperties
                           }
                         >
-                          <GachaAstrolabeBackdropSvg accentColor={stageAccent} />
-
-                          <div className="gachaHeroStageWrap">
-                            <HeroPreviewCenter
-                              dragProps={bindDiscipleDrag}
-                              title="ลากซ้าย-ขวาเพื่อหมุนดูตัวละคร 360°"
-                              onRotate={() => rotateDiscipleYaw(90)}
-                            >
-                              <CharacterPortrait
-                                key={`hero-${vsIdx}`}
-                                kind="disciple"
-                                disciple={d}
-                                vsIdx={vsIdx}
-                                ln={d.ln}
-                                fullBody
-                                yawDeg={discipleYaw}
-                                accentColor={tc}
-                                alt={d.name || `#${id}`}
-                                className="gachaHero3dImg"
-                              />
-                            </HeroPreviewCenter>
-
-                            {/* Floating Left: Weapon Slot */}
-                            <div className="rosterStageGearLeft">
-                              <button
-                                type="button"
-                                className="rosterSlotBtn isWeaponSlot isStageSlot"
-                                aria-label="ดูรายละเอียดอาวุธ"
-                                title={d.eq?.weapon?.name || 'อาวุธ'}
-                                onClick={() => setInspectSlot('weapon')}
-                              >
-                                <GearArtwork
-                                  item={d.eq?.weapon}
-                                  slot="weapon"
+                          <div className="sanctuaryDetailMedia">
+                            <GachaAstrolabeBackdropSvg accentColor={stageAccent} />
+                            <div className="gachaHeroStageWrap">
+                              <HeroPreviewCenter>
+                                <CharacterPortrait
+                                  key={`hero-${vsIdx}`}
+                                  kind="disciple"
+                                  disciple={d}
+                                  vsIdx={vsIdx}
                                   ln={d.ln}
-                                  className="rosterSlotArt"
+                                  fullBody
+                                  yawDeg={30}
+                                  accentColor={tc}
+                                  alt={d.name || `#${id}`}
+                                  className="gachaHero3dImg"
                                 />
-                              </button>
-                            </div>
-
-                            {/* Floating Right: 4 Armor Slots */}
-                            <div className="rosterStageGearRight">
-                              {ARMOR_SLOTS.map((sl) => {
-                                const it = d.eq?.[sl];
-                                return (
-                                  <button
-                                    key={sl}
-                                    type="button"
-                                    className="rosterSlotBtn isStageSlot"
-                                    aria-label={`ดูรายละเอียด${GEAR_SLOT_SHORT[sl]}`}
-                                    title={it?.name || GEAR_SLOT_SHORT[sl]}
-                                    onClick={() => setInspectSlot(sl)}
-                                  >
-                                    <GearArtwork
-                                      item={it}
-                                      slot={sl}
-                                      ln={d.ln}
-                                      muted={!it}
-                                      className="rosterSlotArt"
-                                    />
-                                  </button>
-                                );
-                              })}
+                              </HeroPreviewCenter>
                             </div>
                           </div>
 
-                          <div className="gachaStageScrim isRosterScrim">
+                          <div className="sanctuaryDetailInfo">
                             <div className="gachaStageKicker">
-                              <span style={{ color: gradeMeta.color }}>
+                              <span style={{ color: gradeInk }}>
                                 {gradeMeta.icon} {gradeMeta.name}
                               </span>
                               <span aria-hidden="true">·</span>
-                              <span style={{ color: tc }}>{TN[d.t]}</span>
+                              <span style={{ color: tcInk }}>{TN[d.t]}</span>
                               <span aria-hidden="true">·</span>
                               <span>{lnObj ? `${lnObj.i} ${lnObj.n}` : '🥋 ศิษย์ฝึกหัด'}</span>
                               <span aria-hidden="true">·</span>
@@ -544,7 +689,7 @@ export function RosterModal({
                             </div>
 
                             <div className="gachaStageTitleRow">
-                              <h3 style={{ color: tc }}>
+                              <h3 style={{ color: tcInk }}>
                                 Lv.{d.lv} {d.name || `ศิษย์ #${id}`}
                               </h3>
                               {d.lv >= 5 && (
@@ -572,106 +717,81 @@ export function RosterModal({
                                 </div>
                               </div>
                             </div>
-                          </div>
-                        </div>
 
-                        {/* Right Control Rail: Scrollable Disciple Picker + 5-Stat Strip + Quest Summary */}
-                        <div className="gachaControlPane">
-                          <div className="gachaPickSection isFlexScroll">
-                            <div className="gachaSectionHead">
-                              <span>ศิษย์สำนัก ({sortedRows.length}/{elCap})</span>
-                              <small>เรียงตามพลังรบ · แตะเพื่อสลับ</small>
-                            </div>
-
-                            <div className="gachaPickGrid isScrollable">
-                              {sortedRows.map((row) => {
-                                const { vsIdx: rVsIdx, id: rId, d: rD, cp: rCp, canPill: rCanPill } = row;
-                                const rTierIdx = Math.min(4, rD.t || 0);
-                                const rTc = TH[rTierIdx] || TH[0];
-                                const rLn = rD.ln >= 0 ? LN[rD.ln] : null;
-                                const isSel = activeRow.vsIdx === rVsIdx;
+                            <div className="sanctuaryDetailGearRow" aria-label="อุปกรณ์ที่สวมใส่">
+                              <button
+                                type="button"
+                                className="rosterSlotBtn isWeaponSlot sanctuaryGearTile"
+                                aria-label="ดูรายละเอียดอาวุธ"
+                                title={d.eq?.weapon?.name || 'อาวุธ'}
+                                onClick={() => setInspectSlot('weapon')}
+                              >
+                                <GearArtwork
+                                  item={d.eq?.weapon}
+                                  slot="weapon"
+                                  ln={d.ln}
+                                  className="rosterSlotArt"
+                                />
+                                <span className="sanctuaryGearLabel">อาวุธ</span>
+                              </button>
+                              {ARMOR_SLOTS.map((sl) => {
+                                const it = d.eq?.[sl];
                                 return (
                                   <button
-                                    key={`pick-${rVsIdx}`}
+                                    key={sl}
                                     type="button"
-                                    className={`gachaPickBtn${isSel ? ' isActive' : ''}${rCanPill ? ' isOwned' : ''}`}
-                                    style={{ '--rc': rTc } as CSSProperties}
-                                    onClick={() => {
-                                      setSelectedVsIdx(rVsIdx);
-                                      setInspectSlot(null);
-                                    }}
+                                    className="rosterSlotBtn sanctuaryGearTile"
+                                    aria-label={`ดูรายละเอียด${GEAR_SLOT_SHORT[sl]}`}
+                                    title={it?.name || GEAR_SLOT_SHORT[sl]}
+                                    onClick={() => setInspectSlot(sl)}
                                   >
-                                    <div className="gachaPickThumb">
-                                      <CharacterPortrait
-                                        kind="disciple"
-                                        disciple={rD}
-                                        vsIdx={rVsIdx}
-                                        ln={rD.ln}
-                                        accentColor={rTc}
-                                        alt={rD.name || `#${rId}`}
-                                      />
-                                    </div>
-                                    <div className="gachaPickMeta">
-                                      <div className="gachaPickName" style={{ color: rTc }}>
-                                        {(rD.r ?? 0) > 0 && (
-                                          <span
-                                            style={{ color: DISCIPLE_GRADE_META[(rD.r ?? 0) as DiscipleGrade].color }}
-                                            title={`พรสวรรค์ระดับ${DISCIPLE_GRADE_META[(rD.r ?? 0) as DiscipleGrade].name}`}
-                                          >
-                                            {DISCIPLE_GRADE_META[(rD.r ?? 0) as DiscipleGrade].icon}{' '}
-                                          </span>
-                                        )}
-                                        {rD.name || `ศิษย์ #${rId}`}
-                                      </div>
-                                      <div className="gachaPickSub">
-                                        <span>{rLn ? `${rLn.i} ${rLn.n.replace('สาย', '')}` : '🥋 ฝึกหัด'}</span>
-                                        <span aria-hidden="true">·</span>
-                                        <span className={rCanPill ? 'isOwnedTxt' : ''}>
-                                          {rCanPill ? '✨ ทะลวง' : `Lv.${rD.lv} (${fmtCompact(rCp)})`}
-                                        </span>
-                                      </div>
-                                    </div>
+                                    <GearArtwork
+                                      item={it}
+                                      slot={sl}
+                                      ln={d.ln}
+                                      muted={!it}
+                                      className="rosterSlotArt"
+                                    />
+                                    <span className="sanctuaryGearLabel">{GEAR_SLOT_SHORT[sl]}</span>
                                   </button>
                                 );
                               })}
                             </div>
                           </div>
+                        </div>
 
-                          {/* Middle 5-Stat Strip matching Classes & Skins */}
-                          <div className="gachaPitySection">
-                            <div className="gachaSectionHead">
-                              <span>ค่าพลังรวม</span>
-                              <small>{equippedWeaponCatMeta.icon} {equippedWeaponCatMeta.label} · {atkSpd.hitsPerSec.toFixed(1)}/วิ</small>
-                            </div>
-                            <div className="sanctuaryStatStrip">
-                              {STAT_META.map((m, idx) => (
-                                <div key={m.label} className="sanctuaryStatCell isHi">
-                                  <span>{m.icon} {m.short}</span>
-                                  <b>{fmtCompact(stats[idx] || 0)}</b>
-                                </div>
-                              ))}
-                            </div>
+                        <div className="gachaPitySection">
+                          <div className="gachaSectionHead">
+                            <span>ค่าพลังรวม</span>
+                            <small>{equippedWeaponCatMeta.icon} {equippedWeaponCatMeta.label} · {atkSpd.hitsPerSec.toFixed(1)}/วิ</small>
                           </div>
+                          <div className="sanctuaryStatStrip">
+                            {STAT_META.map((m, idx) => (
+                              <div key={m.label} className="sanctuaryStatCell isHi">
+                                <span>{m.icon} {m.short}</span>
+                                <b>{fmtCompact(stats[idx] || 0)}</b>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
 
-                          {/* Bottom Quest / Progression Summary */}
-                          <div className="gachaRateSummary">
-                            <div className="gachaRateLegend">
-                              {isMaxTier ? (
-                                <span>✨ บรรลุขั้นสูงสุดแล้ว ({TN[d.t]} Lv.{d.lv})</span>
-                              ) : lvReady ? (
-                                <span className="isGold">
-                                  💊 ถึงเพดานขั้น Lv.{needLv} ·{' '}
-                                  {engine.sect.st.au[1]
-                                    ? `ทะลวงขั้นเอง ${Math.round(selfBreakPct)}% หรือใช้ ${engine.sect.pc(d).toLocaleString('en')}🪙`
-                                    : `พร้อมทะลวงขั้น (${engine.sect.pc(d).toLocaleString('en')}🪙)`}
-                                </span>
-                              ) : (
-                                <span>
-                                  {quest.icon} <b>ภารกิจ Lv.{d.lv + 1}:</b> {quest.title} ({quest.cur.toLocaleString('en')}/{quest.target.toLocaleString('en')})
-                                  {xpPct >= 99.9 && quest.cur < quest.target ? ' · EXP เต็ม รอภารกิจครบ' : ''}
-                                </span>
-                              )}
-                            </div>
+                        <div className="gachaRateSummary">
+                          <div className="gachaRateLegend">
+                            {isMaxTier ? (
+                              <span>✨ บรรลุขั้นสูงสุดแล้ว ({TN[d.t]} Lv.{d.lv})</span>
+                            ) : lvReady ? (
+                              <span className="isGold">
+                                💊 ถึงเพดานขั้น Lv.{needLv} ·{' '}
+                                {engine.sect.st.au[1]
+                                  ? `ทะลวงขั้นเอง ${Math.round(selfBreakPct)}% หรือใช้ ${engine.sect.pc(d).toLocaleString('en')}🪙`
+                                  : `พร้อมทะลวงขั้น (${engine.sect.pc(d).toLocaleString('en')}🪙)`}
+                              </span>
+                            ) : (
+                              <span>
+                                {quest.icon} <b>ภารกิจ Lv.{d.lv + 1}:</b> {quest.title} ({quest.cur.toLocaleString('en')}/{quest.target.toLocaleString('en')})
+                                {xpPct >= 99.9 && quest.cur < quest.target ? ' · EXP เต็ม รอภารกิจครบ' : ''}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -680,9 +800,9 @@ export function RosterModal({
                       <div className="gachaRatesLayout isScrollableView">
                         <div className="gachaRateSection">
                           <div className="gachaSectionHead">
-                            <span style={{ color: tc }}>
+                            <span style={{ color: tcInk }}>
                               {d.name || `ศิษย์ #${id}`} ·{' '}
-                              <span style={{ color: gradeMeta.color }}>
+                              <span style={{ color: gradeInk }}>
                                 {gradeMeta.icon} ระดับ{gradeMeta.name}
                               </span>{' '}
                               · {lnObj ? `${lnObj.i} ${lnObj.n}` : '🥋 ศิษย์ฝึกหัด'}
@@ -874,7 +994,7 @@ export function RosterModal({
                                 className="rosterPopGearArt"
                               />
                               <div className="rosterGearPopMeta">
-                                <h4 style={{ color: inspectedItem ? inspectRarColor : '#e6d3ad' }}>
+                                <h4 style={{ color: inspectedItem ? toLightInk(inspectRarColor, '#374151') : '#64748b' }}>
                                   {inspectedItem ? inspectedItem.name : `${GEAR_SLOT_SHORT[inspectSlot]} (ว่าง)`}
                                 </h4>
                                 <div className="rosterGearPopTags">
@@ -882,7 +1002,7 @@ export function RosterModal({
                                   {inspectedItem && (
                                     <>
                                       <span>·</span>
-                                      <span style={{ color: inspectRarColor }}>
+                                      <span style={{ color: toLightInk(inspectRarColor, '#374151') }}>
                                         ระดับ{GEAR_RARITY_NAME[inspectedItem.rarity]}
                                       </span>
                                       <span>·</span>
@@ -900,7 +1020,7 @@ export function RosterModal({
                                 <div className="rosterGearPopSummary">
                                   <span>⭐ คะแนนอุปกรณ์ <b>{gearScore(inspectedItem).toLocaleString('en')}</b></span>
                                   {inspectElDef && (
-                                    <span style={{ color: inspectElDef.primary }}>
+                                    <span style={{ color: toLightInk(inspectElDef.primary, '#0369a1') }}>
                                       {inspectElDef.glyph} ธาตุ{inspectElDef.name} ({inspectElDef.bonusText})
                                     </span>
                                   )}
@@ -950,7 +1070,7 @@ export function RosterModal({
                                         <span>{weaponProfile.specialAttack.desc}</span>
                                       </div>
                                       <div className="rosterWeaponCatStrip">
-                                        <span style={{ fontSize: '10.6px', color: '#cab68c' }}>
+                                        <span style={{ fontSize: '10.6px', color: '#64748b' }}>
                                           อาวุธที่ใช้ได้:
                                         </span>
                                         {getAllowedWeaponCategories(d.ln).map((cat) => {
@@ -1019,7 +1139,7 @@ export function RosterModal({
                         className="gachaPullBtn isSingle"
                         onClick={() => setRosterView('overview')}
                       >
-                        <span className="gachaPullTitle">← กลับภาพรวม 3D</span>
+                        <span className="gachaPullTitle">← กลับภาพรวม</span>
                         <span className="gachaPullCost">ตัวละคร &amp; อุปกรณ์สวมใส่</span>
                       </button>
                     )}
@@ -1132,12 +1252,125 @@ export function RosterModal({
             const assignDisplayName = assignRow ? assignRow.d.name || `ศิษย์ #${assignRow.id}` : '';
             const assignRowStats = assignRow ? engine.sect.getEffectiveStats(assignRow.d, skins) : null;
 
+            const lnInk = toLightInk(lnHex, '#374151');
+
+            if (!codexDetailOpen) {
+              return (
+                <div className="cardBody gachaSanctuaryBody">
+                  <div className="sanctuaryListPane">
+                    <div className="gachaSectionHead">
+                      <span>สายอาชีพทั้งหมด ({LN.length})</span>
+                      {lv5Rows.length > 0 ? (
+                        <select
+                          className="gachaFocusSelect isDiscipleTarget"
+                          aria-label="เลือกศิษย์ที่ต้องการเปลี่ยนสาย"
+                          value={assignRow?.vsIdx ?? ''}
+                          onChange={(e) => setCodexAssignVsIdx(Number(e.target.value))}
+                        >
+                          {lv5Rows.map((r) => {
+                            const curLnName = r.d.ln >= 0 ? LN[r.d.ln].n.replace('สาย', '') : 'ใหม่';
+                            return (
+                              <option key={r.vsIdx} value={r.vsIdx}>
+                                ศิษย์: {r.d.name || `#${r.id}`} (Lv.{r.d.lv}·{curLnName})
+                              </option>
+                            );
+                          })}
+                        </select>
+                      ) : (
+                        <small>แตะแถวเพื่อดูรายละเอียด · ฝึกถึง Lv.5 เพื่อใช้สาย</small>
+                      )}
+                    </div>
+
+                    <div className="sanctuaryTableWrap">
+                      <table className="sanctuaryTable" aria-label="ตารางสายอาชีพทั้งหมด">
+                        <colgroup>
+                          <col style={{ width: '32%' }} />
+                          <col style={{ width: '30%' }} />
+                          <col style={{ width: '22%' }} />
+                          <col style={{ width: '16%' }} />
+                        </colgroup>
+                        <thead>
+                          <tr>
+                            <th>สายอาชีพ</th>
+                            <th>บทบาท</th>
+                            <th className="isCenter">อาวุธ</th>
+                            <th className="isNum">ศิษย์</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {LN.map((item, idx) => {
+                            const itemHex = `#${(item.c ?? 0xffd26a).toString(16).padStart(6, '0')}`;
+                            const itemInk = toLightInk(itemHex, '#374151');
+                            const countInSect = countByLn[idx] ?? 0;
+                            const isActive = idx === safeLn;
+                            const allowedMeta = getAllowedWeaponCategories(idx).map(
+                              (c) => WEAPON_CATEGORY_META[c]
+                            );
+                            const wpnIcons = allowedMeta.map((m) => m.icon).join(' ');
+                            const wpnTitle = allowedMeta.map((m) => m.shortLabel).join(' / ');
+                            const openClassDetail = () => {
+                              setCodexLn(idx);
+                              setCodexView('overview');
+                              setCodexDetailOpen(true);
+                            };
+                            return (
+                              <tr
+                                key={item.n}
+                                tabIndex={0}
+                                aria-selected={isActive}
+                                className={isActive ? 'isActive' : ''}
+                                style={{ '--rc': itemInk } as CSSProperties}
+                                onClick={openClassDetail}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    openClassDetail();
+                                  }
+                                }}
+                              >
+                                <td>
+                                  <div className="sanctuaryCellName" style={{ color: itemInk }} title={item.n}>
+                                    <span className="sanctuaryCellIcon" aria-hidden="true">
+                                      {item.i}
+                                    </span>
+                                    <span className="sanctuaryCellNameText">
+                                      {item.n.replace('สาย', '')}
+                                    </span>
+                                  </div>
+                                </td>
+                                <td className="sanctuaryCellMuted" title={item.role}>
+                                  {item.role}
+                                </td>
+                                <td className="isCenter" title={wpnTitle}>
+                                  {wpnIcons}
+                                </td>
+                                <td className={`isNum${countInSect > 0 ? ' sanctuaryCellOk' : ' sanctuaryCellMuted'}`}>
+                                  <span>{countInSect > 0 ? `×${countInSect}` : '—'}</span>
+                                  <span className="sanctuaryRowChevron" aria-hidden="true">›</span>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+
             return (
               <>
                 <div className="cardBody gachaSanctuaryBody">
-                  {/* Top Toolbar matching Roster / Skins / Enhance */}
-                  <div className="gachaTopToolbar">
+                  <div className="gachaTopToolbar hasBackBtn">
                     <div className="gachaToolbarLeft">
+                      <button
+                        type="button"
+                        className="sanctuaryBackBtn"
+                        onClick={() => setCodexDetailOpen(false)}
+                      >
+                        ← สายอาชีพ
+                      </button>
                       <div className="gachaModeTabs" role="tablist" aria-label="มุมมองหน้าสายอาชีพ">
                         <button
                           type="button"
@@ -1160,8 +1393,43 @@ export function RosterModal({
                       </div>
                     </div>
 
+                    <div className="sanctuaryLineageStepper codexQuickStepper">
+                      <button
+                        type="button"
+                        className="sanctuaryStepBtn"
+                        aria-label="ดูสายอาชีพก่อนหน้า"
+                        onClick={() => setCodexLn((safeLn + LN.length - 1) % LN.length)}
+                      >
+                        ‹
+                      </button>
+                      <select
+                        className="gachaFocusSelect"
+                        aria-label="เลือกดูสายอาชีพ"
+                        value={String(safeLn)}
+                        onChange={(e) => setCodexLn(Number(e.target.value))}
+                      >
+                        {LN.map((item, idx) => {
+                          const cnt = countByLn[idx] ?? 0;
+                          return (
+                            <option key={item.n} value={String(idx)}>
+                              {item.i} {item.n}
+                              {cnt > 0 ? ` (×${cnt})` : ''}
+                            </option>
+                          );
+                        })}
+                      </select>
+                      <button
+                        type="button"
+                        className="sanctuaryStepBtn"
+                        aria-label="ดูสายอาชีพถัดไป"
+                        onClick={() => setCodexLn((safeLn + 1) % LN.length)}
+                      >
+                        ›
+                      </button>
+                    </div>
+
                     <div className="gachaLedgerRow" aria-label="ข้อมูลสายอาชีพ">
-                      <span style={{ color: lnHex }}>
+                      <span style={{ color: lnInk }}>
                         {lnDef.i} {curLnCount} คน
                       </span>
                       <span aria-hidden="true">·</span>
@@ -1174,42 +1442,39 @@ export function RosterModal({
                   </div>
 
                   {codexView === 'overview' ? (
-                    <div className="gachaBannerGrid">
-                      {/* Left Focal Anchor: Live 3D Celestial Astrolabe Showcase */}
+                    <div className="sanctuaryDetailScroll">
                       <div
-                        className="gachaStagePane"
+                        className="sanctuaryDetailHero"
                         style={
                           {
                             '--gacha-ln-col': lnHex,
-                            '--gacha-rc': lnHex,
+                            '--gacha-rc': lnInk,
                             '--omen-col': lnHex,
                           } as CSSProperties
                         }
                       >
-                        <GachaAstrolabeBackdropSvg accentColor={lnHex} />
-
-                        <div className="gachaHeroStageWrap">
-                          <HeroPreviewCenter
-                            dragProps={bindDiscipleDrag}
-                            title="ลากซ้าย-ขวาเพื่อหมุนดูชุดประจำอาชีพ 360°"
-                            gender={codexGender}
-                            onToggleGender={() => setCodexGender((g) => (g === 0 ? 1 : 0))}
-                            onRotate={() => rotateDiscipleYaw(90)}
-                          >
-                            <SkinArtwork
-                              kind="char"
-                              skinId={activeCharSkinId}
-                              ln={safeLn}
-                              partnerSkinId={activeWpnSkinId}
+                        <div className="sanctuaryDetailMedia">
+                          <GachaAstrolabeBackdropSvg accentColor={lnHex} />
+                          <div className="gachaHeroStageWrap">
+                            <HeroPreviewCenter
                               gender={codexGender}
-                              fullBody
-                              yawDeg={discipleYaw}
-                              className="gachaHero3dImg"
-                            />
-                          </HeroPreviewCenter>
+                              onToggleGender={() => setCodexGender((g) => (g === 0 ? 1 : 0))}
+                            >
+                              <SkinArtwork
+                                kind="char"
+                                skinId={activeCharSkinId}
+                                ln={safeLn}
+                                partnerSkinId={activeWpnSkinId}
+                                gender={codexGender}
+                                fullBody
+                                yawDeg={30}
+                                className="gachaHero3dImg"
+                              />
+                            </HeroPreviewCenter>
+                          </div>
                         </div>
 
-                        <div className="gachaStageScrim">
+                        <div className="sanctuaryDetailInfo">
                           <div className="gachaStageKicker">
                             <span>{lnDef.i} {lnDef.role}</span>
                             <span aria-hidden="true">·</span>
@@ -1222,7 +1487,7 @@ export function RosterModal({
                           </div>
 
                           <div className="gachaStageTitleRow">
-                            <h3 style={{ color: lnHex }}>
+                            <h3 style={{ color: lnInk }}>
                               {lnDef.i} {lnDef.n}
                             </h3>
                             <button
@@ -1238,18 +1503,13 @@ export function RosterModal({
                             </button>
                           </div>
 
-                          <div className="gachaStageStats" title={LND[safeLn]}>
+                          <div className="sanctuaryDetailDesc" title={LND[safeLn]}>
                             {LND[safeLn]}
                           </div>
-                        </div>
-                      </div>
 
-                      {/* Right Control Rail: Target Disciple Selector + 12-Class Pick Grid + Growth Strip + Formula */}
-                      <div className="gachaControlPane">
-                        <div className="gachaPickSection isFlexScroll">
-                          <div className="gachaSectionHead">
-                            <span>สายอาชีพ (12)</span>
-                            {lv5Rows.length > 0 ? (
+                          {lv5Rows.length > 0 && (
+                            <div className="sanctuaryDetailTargetRow">
+                              <span>ศิษย์เป้าหมาย</span>
                               <select
                                 className="gachaFocusSelect isDiscipleTarget"
                                 aria-label="เลือกศิษย์ที่ต้องการเปลี่ยนสาย"
@@ -1260,94 +1520,54 @@ export function RosterModal({
                                   const curLnName = r.d.ln >= 0 ? LN[r.d.ln].n.replace('สาย', '') : 'ใหม่';
                                   return (
                                     <option key={r.vsIdx} value={r.vsIdx}>
-                                      ศิษย์: {r.d.name || `#${r.id}`} (Lv.{r.d.lv}·{curLnName})
+                                      {r.d.name || `#${r.id}`} (Lv.{r.d.lv} · {curLnName})
                                     </option>
                                   );
                                 })}
                               </select>
-                            ) : (
-                              <small>ฝึกถึง Lv.5 เพื่อใช้สาย</small>
-                            )}
-                          </div>
-
-                          <div className="gachaPickGrid isScrollable isClassPickGrid">
-                            {LN.map((item, idx) => {
-                              const itemHex = `#${(item.c ?? 0xffd26a).toString(16).padStart(6, '0')}`;
-                              const countInSect = countByLn[idx] ?? 0;
-                              const isActive = idx === safeLn;
-                              const wpnIcons = getAllowedWeaponCategories(idx)
-                                .map((c) => WEAPON_CATEGORY_META[c].icon)
-                                .join('');
-                              return (
-                                <button
-                                  key={item.n}
-                                  type="button"
-                                  className={`gachaPickBtn isClassBtn${isActive ? ' isActive' : ''}`}
-                                  style={{ '--rc': itemHex } as CSSProperties}
-                                  onClick={() => setCodexLn(idx)}
-                                >
-                                  <span className="codexPickEmblem" aria-hidden="true">
-                                    {item.i}
-                                  </span>
-                                  <div className="gachaPickMeta">
-                                    <div className="gachaPickName" style={{ color: itemHex }}>
-                                      {item.n.replace('สาย', '')}
-                                    </div>
-                                    <div className="gachaPickSub">
-                                      <span>{wpnIcons}</span>
-                                      <span aria-hidden="true">·</span>
-                                      <span className={countInSect > 0 ? 'isOwnedTxt' : ''}>
-                                        {countInSect > 0 ? `×${countInSect}` : item.role}
-                                      </span>
-                                    </div>
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
+                            </div>
+                          )}
                         </div>
+                      </div>
 
-                        {/* 5-Stat Growth Strip */}
-                        <div className="gachaPitySection">
-                          <div className="gachaSectionHead">
-                            <span>อัตราเติบโตต่อเลเวล</span>
-                            <small>จุดเด่นเน้นสีสาย</small>
-                          </div>
-                          <div className="sanctuaryStatStrip">
-                            {growthLabels.map((g) => (
-                              <div
-                                key={g.lbl}
-                                className={`sanctuaryStatCell${g.isTop ? ' isHi' : ''}`}
-                              >
-                                <span>{g.icon} {g.lbl}</span>
-                                <b style={g.isTop ? { color: lnHex } : undefined}>
-                                  +{g.val}
-                                </b>
-                              </div>
-                            ))}
-                          </div>
+                      <div className="gachaPitySection">
+                        <div className="gachaSectionHead">
+                          <span>อัตราเติบโตต่อเลเวล</span>
+                          <small>จุดเด่นเน้นสีสาย</small>
                         </div>
+                        <div className="sanctuaryStatStrip">
+                          {growthLabels.map((g) => (
+                            <div
+                              key={g.lbl}
+                              className={`sanctuaryStatCell${g.isTop ? ' isHi' : ''}`}
+                            >
+                              <span>{g.icon} {g.lbl}</span>
+                              <b style={g.isTop ? { color: lnInk } : undefined}>
+                                +{g.val}
+                              </b>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
 
-                        {/* Skill Formula & Switch Preview Summary */}
-                        <div className="gachaRateSummary">
-                          <div className="gachaRateLegend">
-                            {assignPreview ? (
+                      <div className="gachaRateSummary">
+                        <div className="gachaRateLegend">
+                          {assignPreview ? (
+                            <span>
+                              ➡️ {assignDisplayName}: <b>CP {assignPreview.cp.toLocaleString('en')}</b> · สกิล <b>{assignPreview.skillPower.toLocaleString('en')}</b>
+                              {assignPreview.stashesWeapon ? ' · ♻️ เปลี่ยนอาวุธตรงสาย' : ''}
+                            </span>
+                          ) : (
+                            <>
+                              <span>📈 <b>{scaling.formulaText}</b></span>
+                              <span className="gachaSep" aria-hidden="true">·</span>
                               <span>
-                                ➡️ {assignDisplayName}: <b>CP {assignPreview.cp.toLocaleString('en')}</b> · สกิล <b>{assignPreview.skillPower.toLocaleString('en')}</b>
-                                {assignPreview.stashesWeapon ? ' · ♻️ เปลี่ยนอาวุธตรงสาย' : ''}
+                                {allowedCats
+                                  .map((c) => `${WEAPON_CATEGORY_META[c].icon} ${WEAPON_CATEGORY_META[c].label}`)
+                                  .join(' / ')}
                               </span>
-                            ) : (
-                              <>
-                                <span>📈 <b>{scaling.formulaText}</b></span>
-                                <span className="gachaSep" aria-hidden="true">·</span>
-                                <span>
-                                  {allowedCats
-                                    .map((c) => `${WEAPON_CATEGORY_META[c].icon} ${WEAPON_CATEGORY_META[c].label}`)
-                                    .join(' / ')}
-                                </span>
-                              </>
-                            )}
-                          </div>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1356,7 +1576,7 @@ export function RosterModal({
                     <div className="gachaRatesLayout isScrollableView">
                       <div className="gachaRateSection">
                         <div className="gachaSectionHead">
-                          <span style={{ color: lnHex }}>
+                          <span style={{ color: lnInk }}>
                             {lnDef.i} {lnDef.n} · {lnDef.role}
                           </span>
                           <b className="gachaPityCounter">{scaling.formulaText}</b>
@@ -1473,10 +1693,10 @@ export function RosterModal({
                     onClick={() => setCodexView((v) => (v === 'overview' ? 'skills' : 'overview'))}
                   >
                     <span className="gachaPullTitle">
-                      {codexView === 'overview' ? '⚔️ ดูทักษะ & อาวุธ' : '← กลับภาพรวม 3D'}
+                      {codexView === 'overview' ? '⚔️ ดูทักษะ & อาวุธ' : '← กลับภาพรวม'}
                     </span>
                     <span className="gachaPullCost">
-                      {codexView === 'overview' ? '5 ทักษะ · สูตรพลังสกิล' : 'พรีวิวตัวละคร & 12 สาย'}
+                      {codexView === 'overview' ? '5 ทักษะ · สูตรพลังสกิล' : 'รายละเอียด & อัตราเติบโต'}
                     </span>
                   </button>
 
@@ -2121,11 +2341,11 @@ export function MasterDetailModal({
                   </span>
                 </div>
                 <div className="profileSubMeta">
-                  <span className="profileSubChip" style={{ color: '#ffd23a' }}>
+                  <span className="profileSubChip" style={{ color: '#92400e' }}>
                     🏯 {eraText}
                   </span>
                   <span className="profileSubDot">·</span>
-                  <span className="profileSubChip" style={{ color: '#b8f5c8' }}>
+                  <span className="profileSubChip" style={{ color: '#15803d' }}>
                     {polLabel}
                   </span>
                 </div>

@@ -134,7 +134,7 @@ export function DemonsModal({ engine, onClose, onRefresh }: DemonsModalProps) {
                       className={`zoneCard${locked ? ' isLocked' : ''}`}
                     >
                       <div className="zoneCardHead">
-                        <div style={{ fontWeight: 700, color: locked ? '#cfdcf0' : '#ffe8a3' }}>
+                        <div style={{ fontWeight: 700, color: locked ? '#475569' : '#92400e' }}>
                           {locked ? '🌫️ ' : ''}
                           {i + 1}. {z.n} ({z.lr})
                         </div>
@@ -151,17 +151,17 @@ export function DemonsModal({ engine, onClose, onRefresh }: DemonsModalProps) {
                       </div>
                       {locked ? (
                         <>
-                          <div style={{ fontSize: 10.5, color: '#b7cbe6', marginTop: 2 }}>
+                          <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 2 }}>
                             🔒 ปกคลุมด้วยหมอกทมิฬ
                           </div>
-                          <div style={{ fontSize: 10, color: '#dce6f5', marginTop: 2 }}>
+                          <div style={{ fontSize: 10, color: '#475569', marginTop: 2 }}>
                             {i > 0 ? `ปราบบอสชั้น ${i} ${prevOk ? '✅' : '⏳'} · ` : ''}
                             ศิษย์ Lv.{maxLv}/{reqLv} {maxLv >= reqLv ? '✅' : '⏳'}
                           </div>
                         </>
                       ) : (
                         <>
-                          <div style={{ fontSize: 10.5, color: '#9df0ff', fontWeight: 700, marginTop: 2 }}>
+                          <div style={{ fontSize: 10.5, color: '#0369a1', fontWeight: 700, marginTop: 2 }}>
                             ⚡ พลังรบบอส: {bossCp.toLocaleString('en')}
                           </div>
                           <div style={{ fontSize: 10.5, opacity: 0.88, marginTop: 1 }}>
@@ -169,7 +169,7 @@ export function DemonsModal({ engine, onClose, onRefresh }: DemonsModalProps) {
                               ? `บอส HP: ${Math.max(0, Math.ceil(hp)).toLocaleString('en')} / ${Math.ceil(full).toLocaleString('en')}`
                               : `✨ บอสเกิดใหม่ใน ${fmtMonsterRespawn(bossRs)}`}
                           </div>
-                          <div style={{ fontSize: 10, color: '#b8f5c8', marginTop: 1 }}>
+                          <div style={{ fontSize: 10, color: '#15803d', marginTop: 1 }}>
                             ฆ่าแล้ว: {st.k[i] || 0} ครั้ง
                           </div>
                         </>

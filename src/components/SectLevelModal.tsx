@@ -8,6 +8,7 @@ import {
 } from '../game/constants';
 import type { ResourceAdjustKey, SkySectEngine } from '../game/engine';
 import type { RawResourceKey } from '../types/game';
+import { toLightInk } from '../utils/hudHelpers';
 import {
   getDailyAllClearBonus,
   getDailyDifficultyMeta,
@@ -353,10 +354,10 @@ function SectWarehouseContent({
         f.resourceKey === 'wood'
           ? '#78d968'
           : f.resourceKey === 'stone'
-          ? '#b4c6dc'
+          ? '#64748b'
           : f.resourceKey === 'dirt'
-          ? '#d49a62'
-          : '#58d4ff',
+          ? '#b45309'
+          : '#0284c7',
       nodeLabel: `${f.name} · พร้อม ${f.readyCount}/${f.nodeCount}`,
     })),
     {
@@ -366,7 +367,7 @@ function SectWarehouseContent({
       factoryName: RAW_RESOURCE_META.food.factoryName,
       val: ind.foodStock,
       cap: null,
-      color: '#f2cb54',
+      color: '#d97706',
       nodeLabel: `${RAW_RESOURCE_META.food.factoryName} · แปลงพร้อม ${ind.farmCropReady}/${ind.farmCropTotal}`,
     },
   ];
@@ -1154,7 +1155,7 @@ export function SectLevelModal({
                 <div className="sectLvTitleRow">
                   <h2>สำนัก</h2>
                   <span className="sectLvNumTag">Lv.{buffs.lv}</span>
-                  <span className="sectTitleChip" style={{ color: buffs.color }}>
+                  <span className="sectTitleChip" style={{ color: toLightInk(buffs.color, '#92400e') }}>
                     {buffs.title}
                   </span>
                   <span className="sectEraTag">· {prosperity.eraName}</span>
@@ -1280,7 +1281,7 @@ export function SectLevelModal({
                           {activePeriodData.chestTitle} ({activePeriodData.metrics.doneCount}/
                           {activePeriodData.quests.length})
                         </b>
-                        <span className="sectDiffTag" style={{ color: diffMeta.color }}>
+                        <span className="sectDiffTag" style={{ color: toLightInk(diffMeta.color, '#92400e') }}>
                           Lv.{activePeriodData.lv} · {diffMeta.label}
                         </span>
                         <span className="sectCountdownWrap">
@@ -1465,7 +1466,7 @@ export function SectLevelModal({
                         </span>
                         <div className="sectNextGoalTitle">
                           <b>Lv.{nextLevelDef.lv}</b>
-                          <span style={{ color: nextLevelDef.color }}>
+                          <span style={{ color: toLightInk(nextLevelDef.color, '#92400e') }}>
                             {nextLevelDef.icon} {nextLevelDef.title}
                           </span>
                         </div>
@@ -1506,7 +1507,7 @@ export function SectLevelModal({
                               <span className="sectRoadLvNum">Lv.{def.lv}</span>
                               {isCurrent && <span className="sectRoadHereTag">ปัจจุบัน</span>}
                             </span>
-                            <span className="sectRoadTitle" style={{ color: def.color }}>
+                            <span className="sectRoadTitle" style={{ color: toLightInk(def.color, '#374151') }}>
                               {def.icon} {def.title}
                             </span>
                           </div>
@@ -1595,7 +1596,7 @@ export function SectLevelModal({
                             className={`sectVillagerCard${vil.tired ? ' isTired' : ''}`}
                           >
                             <div className="sectVillagerTop">
-                              <span className="sectVillagerName" style={{ color: vil.specialtyColor }}>
+                              <span className="sectVillagerName" style={{ color: toLightInk(vil.specialtyColor, '#111827') }}>
                                 {vil.specialtyIcon} {vil.name}
                               </span>
                               <button
@@ -1610,7 +1611,7 @@ export function SectLevelModal({
                               </button>
                             </div>
                             <div className="sectVillagerMeta">
-                              <span style={{ color: vil.rankColor, fontWeight: 700 }}>
+                              <span style={{ color: toLightInk(vil.rankColor, '#475569'), fontWeight: 700 }}>
                                 Lv.{vil.rankLv} {vil.rankName}
                               </span>
                               <span>·</span>

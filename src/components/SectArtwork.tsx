@@ -2,10 +2,8 @@ import {
   useEffect,
   useId,
   useMemo,
-  useRef,
   useState,
   type CSSProperties,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
 import { discipleLookKey } from '../game/appearance';
@@ -26,120 +24,25 @@ import {
 } from '../game/skins';
 import type { DiscipleData, GearItem, GearSlot, SkinKind, VillagerEntity } from '../types/game';
 
-export function snapYawDeg(deg: number, step = 30): number {
-  return ((Math.round(deg / step) * step) % 360 + 360) % 360;
-}
-
-export function useTurntableDrag(initialYaw = 30) {
-  const [yawDeg, setYawDeg] = useState<number>(() => snapYawDeg(initialYaw, 30));
-  const dragRef = useRef<{ pointerId: number; startX: number; startYaw: number } | null>(null);
-  const rafRef = useRef<number | null>(null);
-  const pendingYawRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (rafRef.current != null) {
-        window.cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-    };
-  }, []);
-
-  const clearDrag = () => {
-    dragRef.current = null;
-    if (rafRef.current != null) {
-      window.cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
-    if (pendingYawRef.current != null) {
-      const finalYaw = pendingYawRef.current;
-      pendingYawRef.current = null;
-      setYawDeg((prev) => (prev === finalYaw ? prev : finalYaw));
-    }
-  };
-
-  const bindDrag = {
-    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
-      if (e.button !== 0 && e.pointerType === 'mouse') return;
-      if ((e.target as HTMLElement | null)?.closest('button')) return;
-      dragRef.current = {
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startYaw: yawDeg,
-      };
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        // ignore pointer capture fallback
-      }
-    },
-    onPointerMove: (e: ReactPointerEvent<HTMLElement>) => {
-      const st = dragRef.current;
-      if (!st || st.pointerId !== e.pointerId) return;
-      const dx = e.clientX - st.startX;
-      const nextYaw = snapYawDeg(st.startYaw + dx * 1.15, 30);
-      pendingYawRef.current = nextYaw;
-      if (rafRef.current == null) {
-        rafRef.current = window.requestAnimationFrame(() => {
-          rafRef.current = null;
-          const targetYaw = pendingYawRef.current;
-          pendingYawRef.current = null;
-          if (targetYaw != null) {
-            setYawDeg((prev) => (prev === targetYaw ? prev : targetYaw));
-          }
-        });
-      }
-    },
-    onPointerUp: (e: ReactPointerEvent<HTMLElement>) => {
-      if (dragRef.current?.pointerId === e.pointerId) {
-        clearDrag();
-        try {
-          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-            e.currentTarget.releasePointerCapture(e.pointerId);
-          }
-        } catch {
-          // ignore
-        }
-      }
-    },
-    onPointerCancel: (e: ReactPointerEvent<HTMLElement>) => {
-      if (dragRef.current?.pointerId === e.pointerId) {
-        clearDrag();
-      }
-    },
-  };
-
-  const rotateStep = (delta = 90) => {
-    setYawDeg((prev) => snapYawDeg(prev + delta, 30));
-  };
-
-  return { yawDeg, setYawDeg, rotateStep, bindDrag };
-}
-
 interface HeroPreviewCenterProps {
-  dragProps: ReturnType<typeof useTurntableDrag>['bindDrag'];
   gender?: 0 | 1;
   onToggleGender?: () => void;
-  onRotate: () => void;
   locked?: boolean;
   title?: string;
   children: ReactNode;
 }
 
 export function HeroPreviewCenter({
-  dragProps,
   gender = 0,
   onToggleGender,
-  onRotate,
   locked = false,
-  title = 'ลากซ้าย-ขวาเพื่อหมุนดูตัวละคร 360°',
+  title,
   children,
 }: HeroPreviewCenterProps) {
   return (
     <div
-      className={`rosterHeroCenter isRotatable${locked ? ' isLockedPreview' : ''}`}
+      className={`rosterHeroCenter${locked ? ' isLockedPreview' : ''}`}
       title={title}
-      {...dragProps}
     >
       <div className="rosterHeroAura" aria-hidden="true" />
       <div className="rosterHeroPedestal" aria-hidden="true" />
@@ -155,15 +58,6 @@ export function HeroPreviewCenter({
           {gender === 0 ? '👨 ชาย' : '👩 หญิง'}
         </button>
       )}
-      <button
-        type="button"
-        className="heroRotateBtn"
-        title="หมุนมุมมอง 3D"
-        aria-label="หมุนมุมมองตัวละคร 3D"
-        onClick={onRotate}
-      >
-        ↻ หมุน
-      </button>
     </div>
   );
 }

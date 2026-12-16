@@ -11,6 +11,7 @@ import {
 import type { SkySectEngine } from '../game/engine';
 import type { DiscipleData } from '../types/game';
 import { CharacterPortrait } from './SectArtwork';
+import { toLightInk } from '../utils/hudHelpers';
 
 interface RecruitModalProps {
   engine: SkySectEngine;
@@ -119,7 +120,7 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
             <div className="whBar">
               <div
                 className="whBarFill"
-                style={{ width: `${Math.max(4, pityPct)}%`, background: '#ffd23a' }}
+                style={{ width: `${Math.max(4, pityPct)}%`, background: '#d97706' }}
               />
             </div>
           </div>
@@ -144,7 +145,7 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
                     style={{ '--rc': gm.color } as CSSProperties}
                   >
                     <div className="recruitGradeHead">
-                      <b style={{ color: gm.color }}>
+                      <b style={{ color: toLightInk(gm.color, '#374151') }}>
                         {gm.icon} ระดับ{gm.name}
                       </b>
                       <span className="recruitGradeRate">
@@ -183,7 +184,13 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
                 </div>
                 <div className="recruitRevealBody">
                   <div className="recruitRevealTop">
-                    <span className="discipleGradeBadge" style={{ color: gm.color, borderColor: gm.color }}>
+                    <span
+                      className="discipleGradeBadge"
+                      style={{
+                        color: toLightInk(gm.color, '#374151'),
+                        borderColor: toLightInk(gm.color, '#94a3b8'),
+                      }}
+                    >
                       {gm.icon} ระดับ{gm.name}
                     </span>
                     {lastPull.hitPity && (
@@ -192,7 +199,7 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
                       </span>
                     )}
                   </div>
-                  <div className="recruitRevealName" style={{ color: gm.color }}>
+                  <div className="recruitRevealName" style={{ color: toLightInk(gm.color, '#111827') }}>
                     {lastPull.disciple.name}
                   </div>
                   <div className="recruitRevealStats">
