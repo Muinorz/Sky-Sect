@@ -4863,7 +4863,7 @@ export class SectSystem {
   ): SkinPullResultItem[] | null {
     const skins = this.getSkinState();
     const bannerMode: SkinBannerMode = 'weapon';
-    const focusStat: SkinStatFocus = opts?.focusStat ?? skins.focusStat ?? 'any';
+    const focusStat: SkinStatFocus = opts?.focusStat ?? 'any';
     skins.bannerMode = bannerMode;
     skins.focusLn = null;
     skins.focusStat = focusStat;
@@ -9506,8 +9506,8 @@ export class SectSystem {
           uz = dirZ;
         }
 
-        // Calm yet brisk sage pace on ground, swifter during ceremony summons, weightless qinggong when vaulting
-        const groundMaxSpd = s === 'ceremony_walk' ? 1.45 : 0.95;
+        // Calm yet grounded sage pace on ground, swifter during ceremony summons, weightless qinggong when vaulting
+        const groundMaxSpd = s === 'ceremony_walk' ? 1.25 : 0.72;
         const tgtSpd = nowVaulting
           ? p.ghostVoidLeap
             ? 3.2
@@ -9543,23 +9543,23 @@ export class SectSystem {
     }
 
     const spd = Math.hypot(p.vx, p.vz);
-    const tgtWb = (s === 'walk' || s === 'ceremony_walk') && !fin ? Math.min(1, spd / 0.45) : 0;
-    p.wb += (tgtWb - p.wb) * Math.min(1, dt * 6.5);
+    const tgtWb = (s === 'walk' || s === 'ceremony_walk') && !fin ? Math.min(1, spd / 0.36) : 0;
+    p.wb += (tgtWb - p.wb) * Math.min(1, dt * 7.5);
     if (p.wb > 0.02) {
       // Footstep cadence locked smoothly to ground speed for zero foot-sliding
-      p.wph += dt * (1.8 + 5.8 * spd);
+      p.wph += dt * (2.2 + 10.4 * spd);
       if (spd > 0.06) turn(g, Math.atan2(p.vx, p.vz), dt * 7.5);
       const w = Math.sin(p.wph) * p.wb;
-      // Short, steady elderly steps + gentle torso sway + realistic 2-beat cane support
-      o.lx = lerp(o.lx, w * 0.42, p.wb);
-      o.rx = lerp(o.rx, -w * 0.42, p.wb);
-      o.tw = lerp(o.tw, Math.cos(p.wph) * 0.055, p.wb);
-      o.a0 = lerp(o.a0, -0.08 - w * 0.28, p.wb);
-      const staffSwing = -0.26 - w * 0.16 * p.wb;
+      // Steady elderly steps + gentle torso sway + realistic 2-beat cane support
+      o.lx = lerp(o.lx, w * 0.54, p.wb);
+      o.rx = lerp(o.rx, -w * 0.54, p.wb);
+      o.tw = lerp(o.tw, Math.cos(p.wph) * 0.065, p.wb);
+      o.a0 = lerp(o.a0, -0.08 - w * 0.34, p.wb);
+      const staffSwing = -0.26 - w * 0.2 * p.wb;
       o.a1 = lerp(o.a1, staffSwing, p.wb);
       o.wr = lerp(o.wr, -staffSwing + 0.04, p.wb);
-      o.ln = lerp(o.ln, 0.16 + Math.sin(p.wph * 2) * 0.018, p.wb);
-      o.y = lerp(o.y, Math.abs(Math.cos(p.wph)) * 0.022, p.wb);
+      o.ln = lerp(o.ln, 0.16 + Math.sin(p.wph * 2) * 0.02, p.wb);
+      o.y = lerp(o.y, Math.abs(Math.cos(p.wph)) * 0.028, p.wb);
     }
 
     if (s !== 'walk' && s !== 'ceremony_walk' && s !== 'ceremony' && t >= p.d) fin = true;
@@ -9705,43 +9705,162 @@ export class SectSystem {
     let healPopLabel = '💧 พักฟื้นฟูข้างบ่อน้ำพุปราณ';
 
     if (destSt === 'heal') {
+      if (d.house?.built && !this.getDiscipleHouse(d)) {
+        this.syncDiscipleHouse(v, false);
+      }
       const ownHouse = this.getDiscipleHouse(d);
       const dorms = this.Bfs(28);
-      const bedBuildings = [ownHouse, ...dorms].filter((bd): bd is BuildingEntry => !!bd && !bd.dead);
-      for (const bd of bedBuildings) {
-        const freeBed = this.world.getBuildingBedSpots(bd, false).find((bs) => !this.world.isBedSlotBusy(bd, bs.idx, v));
-        if (freeBed) {
-          sleepBedB = bd;
-          sleepBedIdx = freeBed.idx;
-          b = bd;
-          destX = freeBed.entryX;
-          destZ = freeBed.entryZ;
-          preferYaw = Math.atan2(destX - bd.x, destZ - bd.z);
-          healPopLabel = bd === ownHouse ? '🛌 กลับมานอนพักที่เรือนส่วนตัว' : '🛌 กลับมานอนพักที่เรือนพัก';
-          break;
+      const isReservedByRift = (bd: BuildingEntry, bedIdx: number) =>
+        this.world.vs.some(
+          (u) =>
+            u !== v &&
+            u.riftExit?.destSt === 'heal' &&
+            u.riftExit.sleepBedB === bd &&
+            (u.riftExit.sleepBedIdx ?? 0) === bedIdx
+        );
+
+      let chosenBed: ReturnType<typeof this.world.getBuildingBedSpots>[number] | undefined;
+      let chosenBuilding: BuildingEntry | undefined;
+
+      if (ownHouse && !ownHouse.dead) {
+        const spots = this.world.getBuildingBedSpots(ownHouse, false);
+        const freeOwn = spots.find((bs) => !this.world.isBedSlotBusy(ownHouse, bs.idx, v));
+        const reclaimOwn = freeOwn ?? spots.find((bs) => !isReservedByRift(ownHouse, bs.idx));
+        if (reclaimOwn) {
+          this.world.vacateBedSlot(ownHouse, reclaimOwn.idx, v);
+          chosenBed = reclaimOwn;
+          chosenBuilding = ownHouse;
         }
       }
 
-      if (!sleepBedB) {
-        const occupied = this.collectOccupiedSpots(v);
-        const fountainHub = { x: this.world.FX, z: this.world.FZ };
-        const ceremonyActive = !!this.world.ceremonyZone;
-        const rings = ceremonyActive ? [1.14, 1.34] : [0.84, 1.08, 1.3];
-        const slot = this.pickSpacedSlot(v, fountainHub, rings, 0.44, occupied, this.world.obsList(), false);
-        if (slot && !this.world.onRiver(slot.x, slot.z, 0.14)) {
-          destX = slot.x;
-          destZ = slot.z;
-        } else {
-          const q = this.world.sideSpot(fountainHub.x, fountainHub.z, p, 0.96, v);
-          destX = q.x;
-          destZ = q.z;
+      if (!chosenBed) {
+        const fallbackHouses = [...dorms, ...this.Bfs(46).filter((h) => h !== ownHouse)].filter(
+          (bd): bd is BuildingEntry => !!bd && !bd.dead
+        );
+        for (const bd of fallbackHouses) {
+          const spots = this.world.getBuildingBedSpots(bd, false);
+          const freeSpot = spots.find((bs) => !this.world.isBedSlotBusy(bd, bs.idx, v));
+          if (freeSpot) {
+            chosenBed = freeSpot;
+            chosenBuilding = bd;
+            break;
+          }
         }
-        if (this.world.onRiver(destX, destZ, 0.14) || !this.world.onLand(destX, destZ) || this.world.isBlockedAt(destX, destZ, 0.14)) {
-          const o = this.world.spot();
-          destX = o.x;
-          destZ = o.z;
+        if (!chosenBed) {
+          for (const dorm of dorms) {
+            if (dorm.dead) continue;
+            const spots = this.world.getBuildingBedSpots(dorm, false);
+            const villagerOccupied = spots.find(
+              (bs) =>
+                !isReservedByRift(dorm, bs.idx) &&
+                this.world.vs.some(
+                  (u) =>
+                    u !== v &&
+                    u.wk === 1 &&
+                    ((u.br?.k === 'sleep' && u.br.bedB === dorm && (u.br.bedIdx ?? 0) === bs.idx) ||
+                      (u.sx?.rt?.dst?.bedB === dorm && (u.sx.rt.dst.bedIdx ?? 0) === bs.idx))
+                )
+            );
+            if (villagerOccupied) {
+              this.world.vacateBedSlot(dorm, villagerOccupied.idx, v);
+              chosenBed = villagerOccupied;
+              chosenBuilding = dorm;
+              break;
+            }
+          }
         }
+      }
+
+      if (chosenBed && chosenBuilding) {
+        sleepBedB = chosenBuilding;
+        sleepBedIdx = chosenBed.idx;
+        b = chosenBuilding;
+        destX = chosenBed.sleepX;
+        destZ = chosenBed.sleepZ;
+        const outDx = chosenBed.entryX - chosenBed.sleepX;
+        const outDz = chosenBed.entryZ - chosenBed.sleepZ;
+        const outLen = Math.hypot(outDx, outDz) || 1;
+        preferYaw = Math.atan2(outDx / outLen, outDz / outLen);
+        healPopLabel =
+          chosenBuilding === ownHouse ? '🛌 วาปมานอนเตียงที่พักตัวเอง' : '🛌 วาปมานอนเตียงเรือนพัก';
+
+        const portalDist = 0.28;
+        const rawSx = chosenBed.entryX + (outDx / outLen) * portalDist;
+        const rawSz = chosenBed.entryZ + (outDz / outLen) * portalDist;
+        const sxClear = (qx: number, qz: number) =>
+          this.world.isWalkable(qx, qz, 0.12) &&
+          !this.world.isBlockedAt(qx, qz, 0.12) &&
+          !this.world.onRiver(qx, qz, 0.1);
+        let sx = rawSx;
+        let sz = rawSz;
+        if (!sxClear(sx, sz)) {
+          if (sxClear(chosenBed.entryX, chosenBed.entryZ)) {
+            sx = chosenBed.entryX;
+            sz = chosenBed.entryZ;
+          } else {
+            let foundPortal = false;
+            for (let step = 1; step <= 12; step++) {
+              const ang = preferYaw + (step % 2 === 1 ? 1 : -1) * Math.ceil(step / 2) * (Math.PI / 8);
+              const candX = chosenBed.entryX + Math.sin(ang) * 0.45;
+              const candZ = chosenBed.entryZ + Math.cos(ang) * 0.45;
+              if (sxClear(candX, candZ)) {
+                sx = candX;
+                sz = candZ;
+                foundPortal = true;
+                break;
+              }
+            }
+            if (!foundPortal) {
+              const fb = this.world.nearestWalkable(chosenBed.entryX, chosenBed.entryZ, 0.14) || {
+                x: chosenBed.entryX,
+                z: chosenBed.entryZ,
+              };
+              sx = fb.x;
+              sz = fb.z;
+            }
+          }
+        }
+        const yaw = Math.atan2(destX - sx, destZ - sz);
+        const ey = Math.max(0, chosenBed.topY - 0.056);
+        const col = d.ln < 0 ? 0x6ce8ff : LN[d.ln].c;
+        if (this.v !== 1 && !this.FAR) {
+          this.world.fx.dimensionalRift(sx, 0.78, sz, yaw, col, 1.22, 0.96, 0.14);
+          this.cb.sfx('warp', sx, sz, { vol: 0.65 });
+        }
+        v.hold = 1;
+        v.m.visible = false;
+        if (v.av2) {
+          v.av2.grp.visible = false;
+          if (v.av2.lod) v.av2.lod.visible = false;
+          if (v.av2.blob) v.av2.blob.visible = true;
+        }
+        v.m.position.set(sx, 0, sz);
+        v.tx = destX;
+        v.tz = destZ;
+        v.riftExit = {
+          t: 0,
+          du: 1.18,
+          sx,
+          sz,
+          ex: destX,
+          ez: destZ,
+          ey,
+          yaw,
+          col,
+          destSt,
+          popLabel: healPopLabel,
+          healBx: sleepBedB.x,
+          healBz: sleepBedB.z,
+          sleepBedB,
+          sleepBedIdx,
+        };
+        return;
+      } else {
+        const o = this.world.spot();
+        destX = o.x;
+        destZ = o.z;
         preferYaw = Math.atan2(destX - this.world.FX, destZ - this.world.FZ);
+        healPopLabel = '🌀 กลับสำนักพักฟื้น';
       }
     } else {
       const o = this.world.spot();
@@ -9783,10 +9902,10 @@ export class SectSystem {
       col,
       destSt,
       popLabel: destSt === 'heal' ? healPopLabel : '🌀 กลับจากรอยแยกมิติ',
-      healBx: destSt === 'heal' ? (sleepBedB ? sleepBedB.x : this.world.FX) : b?.x,
-      healBz: destSt === 'heal' ? (sleepBedB ? sleepBedB.z : this.world.FZ) : b?.z,
-      sleepBedB: sleepBedB ?? null,
-      sleepBedIdx,
+      healBx: destSt === 'heal' ? this.world.FX : b?.x,
+      healBz: destSt === 'heal' ? this.world.FZ : b?.z,
+      sleepBedB: null,
+      sleepBedIdx: undefined,
     };
   }
 
@@ -10757,9 +10876,48 @@ export class SectSystem {
     const occupiedSpots = this.collectOccupiedSpots(v);
 
     if (ph === 0) {
+      if (d.house?.built && !this.getDiscipleHouse(d)) {
+        this.syncDiscipleHouse(v, false);
+      }
       const ownHouse = this.getDiscipleHouse(d);
       const dorms = this.Bfs(28);
-      const bedBuildings = [ownHouse, ...dorms].filter((b): b is BuildingEntry => !!b && !b.dead);
+      if (ownHouse && !ownHouse.dead) {
+        const spots = this.world.getBuildingBedSpots(ownHouse, false);
+        const freeOwn = spots.find((bs) => !this.world.isBedSlotBusy(ownHouse, bs.idx, v));
+        const targetOwn =
+          freeOwn ??
+          spots.find(
+            (bs) =>
+              !this.world.vs.some(
+                (u) =>
+                  u !== v &&
+                  u.riftExit?.destSt === 'heal' &&
+                  u.riftExit.sleepBedB === ownHouse &&
+                  (u.riftExit.sleepBedIdx ?? 0) === bs.idx
+              )
+          );
+        if (targetOwn) {
+          this.world.vacateBedSlot(ownHouse, targetOwn.idx, v);
+          return {
+            x: targetOwn.entryX,
+            z: targetOwn.entryZ,
+            k: 'sleep',
+            hubX: ownHouse.x,
+            hubZ: ownHouse.z,
+            bedB: ownHouse,
+            bedIdx: targetOwn.idx,
+            entryX: targetOwn.entryX,
+            entryZ: targetOwn.entryZ,
+            bedX: targetOwn.sleepX,
+            bedZ: targetOwn.sleepZ,
+            bedYaw: targetOwn.bedYaw,
+            bedY: targetOwn.topY,
+          };
+        }
+      }
+      const bedBuildings = [...dorms, ...this.Bfs(46).filter((b) => b !== ownHouse)].filter(
+        (b): b is BuildingEntry => !!b && !b.dead
+      );
       for (const b of bedBuildings) {
         const freeBed = this.world.getBuildingBedSpots(b, false).find((bs) => !this.world.isBedSlotBusy(b, bs.idx, v));
         if (freeBed) {
@@ -10811,7 +10969,6 @@ export class SectSystem {
       if (ownHouse && Math.random() < 0.78) addBedB(ownHouse);
       if (Math.random() < (ownHouse ? 0.45 : 0.74)) {
         for (const dorm of this.Bfs(28)) addBedB(dorm);
-        for (const h46 of this.Bfs(46)) addBedB(h46);
       }
       for (const b of bedCandidates) {
         const freeBed = this.world
@@ -15074,7 +15231,7 @@ export class SectSystem {
               : undefined;
             v.hold = 0;
             v.m.visible = this.v !== 1;
-            v.sk = re.destSt === 'heal' && !liveBed ? '0sit' : '0';
+            v.sk = re.destSt === 'heal' ? (liveBed ? '0sleep' : '0sit') : '0';
             v.bl = 0.25;
             v.ps = {
               a0: 0,
@@ -15096,10 +15253,16 @@ export class SectSystem {
             };
             if (re.destSt === 'heal') {
               if (sleepTargetB && liveBed) {
+                this.world.vacateBedSlot(sleepTargetB, liveBed.idx, v);
+                v.m.position.set(liveBed.sleepX, liveBed.topY, liveBed.sleepZ);
+                v.m.rotation.y = liveBed.bedYaw;
+                v.tx = liveBed.sleepX;
+                v.tz = liveBed.sleepZ;
+                v._arrived = true;
                 v.br = {
                   k: 'sleep',
-                  x: liveBed.entryX,
-                  z: liveBed.entryZ,
+                  x: liveBed.sleepX,
+                  z: liveBed.sleepZ,
                   entryX: liveBed.entryX,
                   entryZ: liveBed.entryZ,
                   bedX: liveBed.sleepX,
@@ -15108,8 +15271,8 @@ export class SectSystem {
                   bedY: liveBed.topY,
                   bedB: sleepTargetB,
                   bedIdx: liveBed.idx,
-                  entered: false,
-                  t: 0,
+                  entered: true,
+                  t: 0.01,
                   d: 999,
                   to: 20,
                   hubX: sleepTargetB.x,
@@ -15122,8 +15285,8 @@ export class SectSystem {
                   w: 0,
                   cam: 0,
                   dst: {
-                    x: liveBed.entryX,
-                    z: liveBed.entryZ,
+                    x: liveBed.sleepX,
+                    z: liveBed.sleepZ,
                     k: 'sleep',
                     hubX: sleepTargetB.x,
                     hubZ: sleepTargetB.z,
@@ -15137,10 +15300,10 @@ export class SectSystem {
                     bedY: liveBed.topY,
                   },
                 };
-                this.cb.pop(re.ex, re.ez, re.popLabel || '🛌 กลับมานอนพักที่เรือน');
+                this.cb.pop(liveBed.sleepX, liveBed.sleepZ, re.popLabel || '🛌 วาปมานอนเตียงที่พักตัวเอง');
               } else {
                 v.br = { k: 'sit', x: re.ex, z: re.ez, t: 0, d: 999, to: 12, hubX: re.healBx, hubZ: re.healBz, o: 0 };
-                this.cb.pop(re.ex, re.ez, '💧 พักฟื้นฟูข้างบ่อน้ำพุปราณ');
+                this.cb.pop(re.ex, re.ez, '🌀 กลับสำนักพักฟื้น');
               }
             } else {
               this.cb.pop(re.ex, re.ez, re.popLabel || '🌀 กลับจากรอยแยกมิติ');
@@ -17073,14 +17236,14 @@ export class SectSystem {
 
       const activeMoveBlend = (far || rSpd > 0.12) && (a.jumpT || 0) <= 0 && (h.swt || 0) <= 0 ? Math.min(1, rSpd / 0.72) : 0;
       a.rwb = (a.rwb || 0) + (activeMoveBlend - (a.rwb || 0)) * (1 - Math.exp(-12 * dt));
-      a.rph = (a.rph == null ? i : a.rph) + dt * (4.6 * Math.max(0.5, rSpd)) * (0.35 + 0.65 * (a.rwb || 0));
+      a.rph = (a.rph == null ? i : a.rph) + dt * (6.8 * Math.max(0.5, rSpd)) * (0.55 + 0.45 * (a.rwb || 0));
       const w = Math.sin(a.rph) * (a.rwb || 0);
       const br = Math.sin(k * 3 + i * 2);
       const animGroup = getWeaponAnimGroup(d);
       const shoulderXCombat = Math.abs(h.arm[1]?.position.x || 0.26);
       const q = {
-        lx: w * 0.78,
-        rx: -w * 0.78,
+        lx: w * 0.84,
+        rx: -w * 0.84,
         a0: lerp(-0.15 + br * 0.05, -w * 0.62, a.rwb || 0),
         a1: lerp(-0.35 + br * 0.07, -0.5 + w * 0.35, a.rwb || 0),
         wr: 1.15,
@@ -19950,12 +20113,12 @@ export class SectSystem {
         const rSpd = Math.hypot(pv.vx, pv.vz);
         const moving = rSpd > 0.12 && pv.jumpT <= 0 && pv.swt <= 0;
         pv.rwb += ((moving ? Math.min(1, rSpd / 0.78) : 0) - pv.rwb) * (1 - Math.exp(-12 * dt));
-        pv.rph += dt * (4.6 * Math.max(0.5, rSpd)) * (0.35 + 0.65 * pv.rwb);
+        pv.rph += dt * (6.8 * Math.max(0.5, rSpd)) * (0.55 + 0.45 * pv.rwb);
         const w = Math.sin(pv.rph) * pv.rwb;
         const br = Math.sin(time * 3 + i * 2);
         const q = {
-          lx: w * 0.78,
-          rx: -w * 0.78,
+          lx: w * 0.84,
+          rx: -w * 0.84,
           a0: lerp(-0.15 + br * 0.05, -w * 0.62, pv.rwb),
           a1: lerp(-0.35 + br * 0.07, -0.5 + w * 0.35, pv.rwb),
           wr: 1.15,

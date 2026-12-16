@@ -1880,25 +1880,26 @@ function dressElderMaster(h: AvatarRig): void {
   hunch.rotation.x = 0.14;
 
   // Cozy plump chubby elder robe torso with beveled shoulder yoke connecting cleanly into collar & neck
-  mkMesh(gTaperedBox(0.46, 0.35, 0.44, 0.32, 0.26), pal.robe, 0, 0.24, 0, hunch, 0, CLOTH_OPTS);
-  mkMesh(gTaperedBox(0.30, 0.24, 0.45, 0.34, 0.042), pal.robe, 0, 0.382, 0, hunch, 0, CLOTH_OPTS);
+  mkMesh(gTaperedBox(0.45, 0.33, 0.44, 0.32, 0.23), pal.robe, 0, 0.225, 0, hunch, 0, CLOTH_OPTS);
+  mkMesh(gTaperedBox(0.26, 0.19, 0.45, 0.33, 0.044), pal.robe, 0, 0.362, 0, hunch, 0, CLOTH_OPTS);
   mkMesh(gTaperedBox(0.44, 0.32, 0.48, 0.36, 0.14), pal.robe, 0, 0.08, 0, hunch, 0, CLOTH_OPTS);
-  mkMesh(gTaperedBox(0.20, 0.24, 0.13, 0.18, 0.24, 0.014, 0), pal.inner, 0, 0.26, 0.032, hunch, 0, CLOTH_OPTS);
-  // Seated hexagonal elder collar & folded cloth lapel
-  const eCol = mkMesh(gCyl(0.122, 0.162, 0.052, 6), pal.inner, 0, 0.408, 0.006, hunch, 0, CLOTH_OPTS);
+  mkMesh(gTaperedBox(0.18, 0.22, 0.12, 0.18, 0.20, 0.014, 0), pal.inner, 0, 0.242, 0.062, hunch, 0, CLOTH_OPTS);
+  // Seated hexagonal elder collar & folded cloth lapel (clear of chin & shawl top plane)
+  const eCol = mkMesh(gCyl(0.114, 0.148, 0.044, 6), pal.inner, 0, 0.406, 0.004, hunch, 0, CLOTH_OPTS);
   eCol.rotation.y = Math.PI / 6;
+  eCol.scale.z = 0.82;
   for (const s of [-1, 1]) {
-    const lapel = mkMesh(gTaperedBox(0.044, 0.02, 0.028, 0.02, 0.24), pal.trim, s * 0.064, 0.27, 0.172, hunch, 0, METAL_GOLD);
+    const lapel = mkMesh(gTaperedBox(0.042, 0.02, 0.028, 0.02, 0.19), pal.trim, s * 0.062, 0.242, 0.178, hunch, 0, METAL_GOLD);
     lapel.rotation.z = s * 0.42;
     lapel.rotation.x = -0.15;
   }
-  // Crisp hexagonal shoulder shawl seated flush onto broader cozy shoulder yoke
-  const shawl = mkMesh(gCyl(0.195, 0.315, 0.082, 6), pal.inner, 0, 0.362, -0.01, hunch, 0, CLOTH_OPTS);
+  // Crisp hexagonal shoulder shawl enclosing shoulder yoke cleanly & clear of arm sockets
+  const shawl = mkMesh(gCyl(0.175, 0.292, 0.056, 6), pal.inner, 0, 0.386, 0, hunch, 0, CLOTH_OPTS);
   shawl.rotation.y = Math.PI / 6;
-  shawl.scale.z = 0.74;
-  const shawlTrim = mkMesh(gCyl(0.31, 0.33, 0.024, 6), pal.trim, 0, 0.322, -0.01, hunch, 0, METAL_GOLD);
+  shawl.scale.z = 0.86;
+  const shawlTrim = mkMesh(gCyl(0.296, 0.312, 0.018, 6), pal.trim, 0, 0.352, 0, hunch, 0, METAL_GOLD);
   shawlTrim.rotation.y = Math.PI / 6;
-  shawlTrim.scale.z = 0.74;
+  shawlTrim.scale.z = 0.86;
 
   // Flowing plump hexagonal lower elder robe hem + belt sash + medicine gourd at waist
   const eSkirt = mkMesh(gCyl(0.225, 0.355, 0.29, 6), pal.robe, 0, 0.34, 0, bd, 0, CLOTH_OPTS);
@@ -1921,11 +1922,11 @@ function dressElderMaster(h: AvatarRig): void {
     mkMesh(gTaperedBox(0.118, 0.145, 0.142, 0.195, 0.098, 0, 0.02), 0x362418, 0, -0.309, 0.02, l, 0, CLOTH_OPTS);
     h.leg.push(l);
 
-    // Clean single-piece elder sleeve & hand mounted into shoulder socket
-    const r = grp(hunch, s * 0.252, 0.322, 0.005);
-    mkMesh(gTaperedBox(0.168, 0.168, 0.148, 0.148, 0.092), pal.robe, 0, 0, 0, r, 0, CLOTH_OPTS);
-    mkMesh(gTaperedBox(0.15, 0.15, 0.228, 0.228, 0.28), pal.robe, 0, -0.14, 0, r, 0, CLOTH_OPTS);
-    mkMesh(gTaperedBox(0.22, 0.22, 0.235, 0.235, 0.042), pal.inner, 0, -0.27, 0, r, 0, CLOTH_OPTS);
+    // Clean single-piece elder sleeve & hand mounted cleanly below shawl hem
+    const r = grp(hunch, s * 0.258, 0.312, 0.005);
+    mkMesh(gTaperedBox(0.150, 0.150, 0.148, 0.148, 0.048), pal.robe, 0, -0.004, 0, r, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.148, 0.148, 0.224, 0.224, 0.265), pal.robe, 0, -0.155, 0, r, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.218, 0.218, 0.232, 0.232, 0.042), pal.inner, 0, -0.272, 0, r, 0, CLOTH_OPTS);
     mkMesh(gTaperedBox(0.102, 0.09, 0.084, 0.074, 0.094), skn, 0, -0.308, 0, r, 0, SKIN_OPTS);
     h.arm.push(r);
   }

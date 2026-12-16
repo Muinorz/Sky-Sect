@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import {
   ENHANCE_MAX_STARS,
   ENHANCE_STEP_MAX,
@@ -17,7 +17,6 @@ import {
 } from '../game/enhance';
 import type { SkySectEngine } from '../game/engine';
 import type { EnhanceAttemptResult, EnhanceTarget } from '../types/game';
-import { toLightInk } from '../utils/hudHelpers';
 
 export interface BlacksmithWorkspaceProps {
   engine: SkySectEngine;
@@ -69,14 +68,14 @@ function SmithyAnvilSvg({
     <svg
       className="smithyAnvilSvg"
       viewBox="0 0 120 120"
-      width="88"
-      height="88"
+      width="92"
+      height="92"
       aria-hidden="true"
     >
       <defs>
         <radialGradient id={auraId} cx="50%" cy="46%" r="50%">
-          <stop offset="0%" stopColor={color} stopOpacity="0.32" />
-          <stop offset="65%" stopColor={color} stopOpacity="0.1" />
+          <stop offset="0%" stopColor={color} stopOpacity="0.42" />
+          <stop offset="65%" stopColor={color} stopOpacity="0.14" />
           <stop offset="100%" stopColor={color} stopOpacity="0" />
         </radialGradient>
         <linearGradient id={goldId} x1="0%" y1="0%" x2="100%" y2="100%">
@@ -123,23 +122,23 @@ function SmithyAnvilSvg({
         r="43"
         fill="none"
         stroke={color}
-        strokeOpacity="0.28"
-        strokeWidth="1.1"
+        strokeOpacity="0.45"
+        strokeWidth="1.2"
       />
       <circle
         cx="60"
         cy="54"
         r="38"
         fill="none"
-        stroke="#c69d53"
-        strokeOpacity="0.35"
+        stroke="#f59e0b"
+        strokeOpacity="0.42"
         strokeWidth="0.9"
         strokeDasharray="3 4"
       />
 
       {/* Sleek forged base plinth */}
       <g>
-        <ellipse cx="60" cy="109" rx="34" ry="3.2" fill="#4f371b" fillOpacity="0.18" />
+        <ellipse cx="60" cy="109" rx="34" ry="3.2" fill="#020617" fillOpacity="0.55" />
         <path
           d="M32,100 L88,100 L83,107 L37,107 Z"
           fill={`url(#${pedestalId})`}
@@ -147,7 +146,7 @@ function SmithyAnvilSvg({
           strokeWidth="1.1"
           strokeLinejoin="round"
         />
-        <line x1="41" y1="103.5" x2="79" y2="103.5" stroke={color} strokeOpacity="0.6" strokeWidth="1.1" strokeLinecap="round" />
+        <line x1="41" y1="103.5" x2="79" y2="103.5" stroke={color} strokeOpacity="0.72" strokeWidth="1.2" strokeLinecap="round" />
       </g>
 
       {target === 'weapon' ? (
@@ -157,7 +156,7 @@ function SmithyAnvilSvg({
           <polygon
             points="0,-46 7.5,-29 7.2,13 -7.2,13 -7.5,-29"
             fill={color}
-            fillOpacity="0.16"
+            fillOpacity="0.22"
           />
           {/* Blade left & right bevels */}
           <polygon
@@ -348,6 +347,65 @@ function SmithyAnvilSvg({
   );
 }
 
+function ForgeHammerSvg({ color }: { color: string }) {
+  const uid = useId().replace(/:/g, '');
+  const headId = `fhHead_${uid}`;
+  const goldId = `fhGold_${uid}`;
+  return (
+    <svg className="forgeHammerSvg" viewBox="0 0 80 80" width="62" height="62" aria-hidden="true">
+      <defs>
+        <linearGradient id={headId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#94a3b8" />
+          <stop offset="48%" stopColor="#334155" />
+          <stop offset="100%" stopColor="#0f172a" />
+        </linearGradient>
+        <linearGradient id={goldId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#fef08a" />
+          <stop offset="55%" stopColor="#f59e0b" />
+          <stop offset="100%" stopColor="#92400e" />
+        </linearGradient>
+      </defs>
+      {/* Hilt */}
+      <rect
+        x="36"
+        y="30"
+        width="7.5"
+        height="42"
+        rx="3"
+        fill="#5c2d16"
+        stroke={`url(#${goldId})`}
+        strokeWidth="1.2"
+      />
+      {/* Heavy Runic Forge Hammer Head */}
+      <rect
+        x="14"
+        y="12"
+        width="52"
+        height="22"
+        rx="4"
+        fill={`url(#${headId})`}
+        stroke={`url(#${goldId})`}
+        strokeWidth="1.8"
+      />
+      {/* Glowing ember core inlay */}
+      <polygon points="40,16 46,23 40,30 34,23" fill={color} stroke="#fffbeb" strokeWidth="1" />
+      <line x1="20" y1="16" x2="20" y2="30" stroke="#fbbf24" strokeWidth="1.4" strokeLinecap="round" />
+      <line x1="60" y1="16" x2="60" y2="30" stroke="#fbbf24" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+interface ForgeRitualState {
+  seq: number;
+  target: EnhanceTarget;
+  phase: 'heating' | 'strike';
+  preLv: number;
+  preStars: number;
+  preRate: number;
+  isAscendRun: boolean;
+  res: EnhanceAttemptResult;
+}
+
 export function BlacksmithWorkspace({
   engine,
   initialTarget = 'weapon',
@@ -357,6 +415,7 @@ export function BlacksmithWorkspace({
   const [target, setTarget] = useState<EnhanceTarget>(initialTarget);
   const [requestedTokens, setRequestedTokens] = useState(0);
   const [lastResult, setLastResult] = useState<EnhanceAttemptResult | null>(null);
+  const [forging, setForging] = useState<ForgeRitualState | null>(null);
   const [animState, setAnimState] = useState<{
     seq: number;
     target: EnhanceTarget;
@@ -364,10 +423,25 @@ export function BlacksmithWorkspace({
     label: string;
   } | null>(null);
 
+  const forgeTimersRef = useRef<number[]>([]);
+
+  const clearForgeTimers = useCallback(() => {
+    for (const id of forgeTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    forgeTimersRef.current = [];
+  }, []);
+
   useEffect(() => {
+    return () => clearForgeTimers();
+  }, [clearForgeTimers]);
+
+  useEffect(() => {
+    clearForgeTimers();
+    setForging(null);
     setTarget(initialTarget);
     setAnimState(null);
-  }, [initialTarget]);
+  }, [initialTarget, clearForgeTimers]);
 
   const enh = engine.getEnhanceState();
   const coins = Math.floor(engine.gems);
@@ -435,251 +509,402 @@ export function BlacksmithWorkspace({
     aAsc ? enh.armorStars + 1 : enh.armorStars
   );
 
-  const applyForgeFeedback = (res: EnhanceAttemptResult) => {
-    setLastResult(res);
-    setAnimState((prev) => ({
-      seq: (prev?.seq ?? 0) + 1,
-      target: res.target,
-      mode: res.isAscend ? 'ascend' : res.success ? 'success' : 'fail',
-      label: res.isAscend
-        ? `🌟 ${res.newStars}★ เลื่อนขั้น!`
-        : res.success
-        ? `✨ +${res.newLv} สำเร็จ!`
-        : `💨 คงที่ +${res.prevLv}`,
-    }));
-    const tLbl = res.target === 'weapon' ? 'อาวุธ' : 'ชุดเกราะ';
-    if (res.isAscend) {
-      engine.audio.sfx('awaken');
-      engine.toast(`🌟 อัพเกรด${tLbl}ขึ้นระดับ ${res.newStars}★ สำเร็จ! เริ่มตีบวกใหม่ที่ +1`);
-    } else if (res.success) {
-      engine.audio.sfx(res.newLv >= ENHANCE_STEP_MAX ? 'awaken' : 'forge');
-      const starBadge = res.prevStars > 0 ? `${res.prevStars}★ ` : '';
-      engine.toast(`🔨 ตีบวก${tLbl}สำเร็จ! ศิษย์ทุกคนได้รับโบนัส ${starBadge}+${res.newLv}`);
-    } else {
-      engine.audio.sfx('guard_break');
-      const starBadge = res.prevStars > 0 ? `${res.prevStars}★ ` : '';
-      engine.toast(`💨 ตีบวก${tLbl}ล้มเหลว (ระดับยังคงที่ ${starBadge}+${res.prevLv})`);
+  const applyForgeFeedback = useCallback(
+    (res: EnhanceAttemptResult) => {
+      clearForgeTimers();
+      setForging(null);
+      setLastResult(res);
+      setAnimState((prev) => ({
+        seq: (prev?.seq ?? 0) + 1,
+        target: res.target,
+        mode: res.isAscend ? 'ascend' : res.success ? 'success' : 'fail',
+        label: res.isAscend
+          ? `🌟 เลื่อนขั้น ${res.newStars}★!`
+          : res.success
+          ? `🔥 สำเร็จ +${res.newLv}!`
+          : `💨 คงที่ +${res.prevLv}`,
+      }));
+      const tLbl = res.target === 'weapon' ? 'อาวุธ' : 'ชุดเกราะ';
+      if (res.isAscend) {
+        engine.audio.sfx('awaken');
+        engine.toast(`🌟 อัพเกรด${tLbl}ขึ้นระดับ ${res.newStars}★ สำเร็จ! เริ่มตีบวกใหม่ที่ +1`);
+      } else if (res.success) {
+        engine.audio.sfx(res.newLv >= ENHANCE_STEP_MAX ? 'awaken' : 'forge');
+        const starBadge = res.prevStars > 0 ? `${res.prevStars}★ ` : '';
+        engine.toast(`🔨 ตีบวก${tLbl}สำเร็จ! ศิษย์ทุกคนได้รับโบนัส ${starBadge}+${res.newLv}`);
+      } else {
+        engine.audio.sfx('guard_break');
+        const starBadge = res.prevStars > 0 ? `${res.prevStars}★ ` : '';
+        engine.toast(`💨 ตีบวก${tLbl}ล้มเหลว (ระดับยังคงที่ ${starBadge}+${res.prevLv})`);
+      }
+      onRefresh();
+    },
+    [clearForgeTimers, engine, onRefresh]
+  );
+
+  const startForgeRitual = (res: EnhanceAttemptResult, preLv: number, preStars: number, preRate: number) => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      applyForgeFeedback(res);
+      return;
     }
-    onRefresh();
+
+    const seq = Date.now();
+    const isHighStakes = res.isAscend || preLv >= 7 || preRate < 70;
+    clearForgeTimers();
+    setAnimState(null);
+    setForging({
+      seq,
+      target: res.target,
+      phase: 'heating',
+      preLv,
+      preStars,
+      preRate,
+      isAscendRun: Boolean(res.isAscend),
+      res,
+    });
+    engine.audio.sfx('charge_tick');
+
+    const tStrike = window.setTimeout(() => {
+      setForging((prev) => (prev && prev.seq === seq ? { ...prev, phase: 'strike' } : prev));
+      engine.audio.sfx(isHighStakes ? 'boss_ult_charge' : 'slash');
+    }, 420);
+
+    const tDone = window.setTimeout(() => {
+      applyForgeFeedback(res);
+    }, 880);
+
+    forgeTimersRef.current = [tStrike, tDone];
+  };
+
+  const skipForgeRitual = () => {
+    if (!forging) return;
+    applyForgeFeedback(forging.res);
   };
 
   const triggerForge = () => {
-    if (isMax || canAscend) return;
+    if (forging || isMax || canAscend) return;
+    const preLv = curLv;
+    const preStars = curStars;
+    const preRate = rates.totalRate;
     const res = engine.enhanceSectGear(target, rates.usedTokens, { silentFeedback: true });
     if (!res.ok) {
       onRefresh();
       return;
     }
-    applyForgeFeedback(res);
+    startForgeRitual(res, preLv, preStars, preRate);
   };
 
   const triggerAscend = () => {
-    if (!canAscend) return;
+    if (forging || !canAscend) return;
+    const preLv = curLv;
+    const preStars = curStars;
     const res = engine.ascendSectGear(target, { silentFeedback: true });
     if (!res.ok) {
       onRefresh();
       return;
     }
-    applyForgeFeedback(res);
+    startForgeRitual(res, preLv, preStars, 100);
   };
 
-  const activeFeedback = lastResult && lastResult.target === target ? lastResult : null;
-  const activeAnim = animState && animState.target === target ? animState : null;
-  const tierInk = toLightInk(tierMeta.color, '#92400e');
+  const activeForging = forging && forging.target === target ? forging : null;
+  const activeFeedback = !activeForging && lastResult && lastResult.target === target ? lastResult : null;
+  const activeAnim = !activeForging && animState && animState.target === target ? animState : null;
+
+  // Hold pre-forge display state during the hammer ritual so the outcome stays suspenseful
+  const dispLv = activeForging ? activeForging.preLv : curLv;
+  const dispStars = activeForging ? activeForging.preStars : curStars;
+  const dispTierMeta = activeForging ? getEnhanceTierMeta(dispLv, dispStars) : tierMeta;
+  const tierInk = dispTierMeta.color;
+  const dispIsMax = !activeForging && isMax;
+  const dispCanAscend = activeForging ? activeForging.isAscendRun : canAscend;
+  const dispNextStars = dispCanAscend ? dispStars + 1 : dispStars;
+  const dispNextLv = dispIsMax ? dispLv : dispCanAscend ? 1 : dispLv + 1;
+
+  const dispW =
+    activeForging && target === 'weapon' ? getWeaponEnhanceBonus(dispLv, dispStars) : curW;
+  const dispA =
+    activeForging && target === 'armor' ? getArmorEnhanceBonus(dispLv, dispStars) : curA;
 
   return (
     <>
-      <div className="smBody">
-        <div className="smBar">
-          <div className="smSeg" role="tablist" aria-label="เลือกประเภทการตีบวก">
+      <div className="smBody isForgeAltar">
+        {/* Top Obsidian Forge Target Switcher + Smithy Mastery */}
+        <div className="forgeTopBar">
+          <div className="forgeSeg" role="tablist" aria-label="เลือกประเภทการตีบวก">
             <button
               type="button"
               role="tab"
               aria-selected={target === 'weapon'}
+              disabled={Boolean(activeForging)}
               className={target === 'weapon' ? 'on' : ''}
               onClick={() => {
                 setTarget('weapon');
                 setAnimState(null);
               }}
             >
-              อาวุธ ({enh.weaponStars > 0 ? `${enh.weaponStars}★ ` : ''}+{enh.weaponLv})
+              ⚔️ อาวุธ ({enh.weaponStars > 0 ? `${enh.weaponStars}★ ` : ''}+{enh.weaponLv})
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={target === 'armor'}
+              disabled={Boolean(activeForging)}
               className={target === 'armor' ? 'on' : ''}
               onClick={() => {
                 setTarget('armor');
                 setAnimState(null);
               }}
             >
-              ชุดเกราะ ({enh.armorStars > 0 ? `${enh.armorStars}★ ` : ''}+{enh.armorLv})
+              🛡️ ชุดเกราะ ({enh.armorStars > 0 ? `${enh.armorStars}★ ` : ''}+{enh.armorLv})
             </button>
           </div>
-          <span className="smMuted">
-            โรงหลอม Lv.{smithyLv} (+{smithyBonusPct}%) · CP {sectCp.toLocaleString('en')}
+          <span className="forgeInfoPill">
+            🔥 โรงหลอม Lv.{smithyLv} (+{smithyBonusPct}%) · CP {sectCp.toLocaleString('en')}
           </span>
         </div>
 
+        {/* Dramatic Dark Obsidian Anvil Stage */}
         <div
-          className={`smAnvilBanner${activeAnim ? ` isForge-${activeAnim.mode}` : ''}`}
-          style={{ '--sm-acc': tierMeta.color } as CSSProperties}
+          className={`forgeAltarStage smAnvilBanner${
+            activeForging
+              ? ` isRitual-${activeForging.phase}${activeForging.isAscendRun ? ' isAscendRun' : ''}`
+              : activeAnim
+              ? ` isForge-${activeAnim.mode}`
+              : ''
+          }`}
+          style={{ '--sm-acc': dispTierMeta.color } as CSSProperties}
+          onClick={activeForging ? skipForgeRitual : undefined}
+          title={activeForging ? 'แตะเพื่อเปิดผลทันที' : undefined}
         >
+          <svg
+            className={`forgeArrayRing${activeForging ? ' isFast' : ''}`}
+            viewBox="0 0 200 200"
+            aria-hidden="true"
+          >
+            <circle cx="100" cy="100" r="88" stroke="currentColor" strokeWidth="1" strokeDasharray="6 6" fill="none" opacity="0.28" />
+            <circle cx="100" cy="100" r="70" stroke="currentColor" strokeWidth="1.2" fill="none" opacity="0.22" />
+            <polygon
+              points="100,12 162,38 188,100 162,162 100,188 38,162 12,100 38,38"
+              stroke="currentColor"
+              strokeWidth="1"
+              fill="none"
+              opacity="0.24"
+            />
+          </svg>
+
           {activeAnim && activeAnim.mode !== 'fail' && (
             <div key={`sheen_${activeAnim.seq}`} className="smAnvilSheenClip" aria-hidden="true">
               <span className="smAnvilSheen" />
             </div>
           )}
-          {activeAnim && (
-            <div key={`badge_${activeAnim.seq}`} className={`smithyPopBadge is-${activeAnim.mode}`}>
-              {activeAnim.label}
-            </div>
+
+          {activeForging && (
+            <div
+              key={`heat_${activeForging.seq}`}
+              className={`forgeHeatSweep isPhase-${activeForging.phase}`}
+              aria-hidden="true"
+            />
           )}
+
           <div
-            key={activeAnim ? `wrap_${activeAnim.seq}` : 'wrap_idle'}
-            className={`smAnvilWrap${activeAnim ? ` isForgeAnim isForge-${activeAnim.mode}` : ''}`}
+            key={
+              activeForging
+                ? `ritual_${activeForging.seq}_${activeForging.phase}`
+                : activeAnim
+                ? `wrap_${activeAnim.seq}`
+                : 'wrap_idle'
+            }
+            className={`forgeAnvilFrame smAnvilWrap${
+              activeForging
+                ? ` isRitual-${activeForging.phase}`
+                : activeAnim
+                ? ` isForgeAnim isForge-${activeAnim.mode}`
+                : ''
+            }`}
           >
+            {activeForging && activeForging.phase === 'strike' && (
+              <span className="forgeImpactFlare" aria-hidden="true" />
+            )}
             {activeAnim && activeAnim.mode !== 'fail' && (
               <div className={`smForgeBurst is-${activeAnim.mode}`} aria-hidden="true">
                 <span className="smForgeRing" />
                 <span className="smForgeSparks" />
               </div>
             )}
-            <SmithyAnvilSvg target={target} color={tierMeta.color} />
+            <SmithyAnvilSvg target={target} color={dispTierMeta.color} />
+            {activeForging && (
+              <div className={`forgeHammerOverlay isPhase-${activeForging.phase}`} aria-hidden="true">
+                <ForgeHammerSvg color={dispTierMeta.color} />
+              </div>
+            )}
           </div>
-          <div className="smHeroInfo">
-            <div className="smMuted">
-              <span style={{ color: tierInk, fontWeight: 700 }}>{tierMeta.label}</span>
-              {' · '}
+
+          <div className="forgeHeroInfo">
+            <div className="forgeTierLine">
+              <span className="forgeTierTag" style={{ color: tierInk, borderColor: tierInk }}>
+                {dispTierMeta.label}
+              </span>
               <span
                 key={activeAnim?.mode === 'ascend' ? `stars_${activeAnim.seq}` : 'stars_idle'}
                 className={activeAnim?.mode === 'ascend' ? 'smithyStarBurst' : undefined}
               >
-                <SmithyStars stars={curStars} />
+                <SmithyStars stars={dispStars} />
               </span>
-            </div>
-            <h3 className="smHeroName">
-              {targetLabel}ทั้งสำนัก +{curLv}
-              {isMax ? (
-                <span className="smAccent"> MAX</span>
-              ) : canAscend ? (
-                <span className="smOk"> → {nextStars}★ +1</span>
+              {activeForging ? (
+                <span className="forgeVerdictPill isForging">
+                  {activeForging.phase === 'heating' ? '🔥 รวบรวมปราณ' : '🔨 ฟาดทั่ง!'}
+                </span>
               ) : (
-                <span className="smOk"> → +{nextLv}</span>
+                activeAnim && (
+                  <span
+                    key={`badge_${activeAnim.seq}`}
+                    className={`forgeVerdictPill is-${activeAnim.mode}`}
+                  >
+                    {activeAnim.label}
+                  </span>
+                )
+              )}
+            </div>
+
+            <h3 className="forgeStageHeading">
+              {targetLabel}ทั้งสำนัก +{dispLv}
+              {dispIsMax ? (
+                <span className="forgeDeltaMax"> MAX</span>
+              ) : dispCanAscend ? (
+                <span className="forgeDeltaAsc"> → {dispNextStars}★ +1</span>
+              ) : (
+                <span className="forgeDeltaUp"> → +{dispNextLv}</span>
               )}
             </h3>
+
             <div
-              className={`smListSub ${
-                activeFeedback ? (activeFeedback.success ? 'smOk' : 'smLack') : ''
+              className={`forgeFeedbackMsg${
+                activeForging
+                  ? ' isForging'
+                  : activeFeedback
+                  ? activeFeedback.success
+                    ? ' isSuccess'
+                    : ' isFail'
+                  : ''
               }`}
             >
-              {activeFeedback
+              {activeForging
+                ? activeForging.phase === 'heating'
+                  ? `กำลังอัดเปลวเพลิงหลอม${targetLabel} (${activeForging.preRate}%)...`
+                  : 'ค้อนเซียนฟาดลงทั่ง! กำลังตัดสินชะตาศาสตรา...'
+                : activeFeedback
                 ? activeFeedback.isAscend
-                  ? `เลื่อนขั้น ${activeFeedback.newStars}★ สำเร็จ! เริ่มที่ +1`
+                  ? `🌟 เลื่อนขั้น ${activeFeedback.newStars}★ สำเร็จ! เริ่มตีบวกต่อที่ +1`
                   : activeFeedback.success
-                  ? `ตีบวกสำเร็จเป็น ${activeFeedback.newStars > 0 ? `${activeFeedback.newStars}★ ` : ''}+${activeFeedback.newLv}`
-                  : `ล้มเหลว — ระดับคงที่ ${activeFeedback.prevStars > 0 ? `${activeFeedback.prevStars}★ ` : ''}+${activeFeedback.prevLv}`
+                  ? `🔥 ตีบวกสำเร็จเป็น ${activeFeedback.newStars > 0 ? `${activeFeedback.newStars}★ ` : ''}+${activeFeedback.newLv}`
+                  : `💨 ล้มเหลว — ระดับคงที่ ${activeFeedback.prevStars > 0 ? `${activeFeedback.prevStars}★ ` : ''}+${activeFeedback.prevLv}`
                 : 'ล้มเหลวไม่ลดระดับ · ครบ +10 อัปดาวได้ถึง 5★'}
             </div>
           </div>
         </div>
 
+        {/* Stat Comparison Grid */}
         <div
           key={activeAnim && activeAnim.mode !== 'fail' ? `stats_${activeAnim.seq}` : 'stats_idle'}
-          className={`smStats is2${
+          className={`forgeStatGrid smStats is2${
             activeAnim && activeAnim.mode !== 'fail' ? ` isStatPop is-${activeAnim.mode}` : ''
           }`}
         >
           {target === 'weapon' ? (
             <>
-              <div className="smStat">
-                <span>โจมตี</span>
+              <div className="forgeStatCard smStat">
+                <span>⚔️ โจมตีทั้งสำนัก</span>
                 <b>
-                  +{fmtPct(curW.atkPct)} (+{curW.atkFlat})
-                  {!isMax && <span className="smOk"> → +{fmtPct(nextW.atkPct)}</span>}
+                  +{fmtPct(dispW.atkPct)} (+{dispW.atkFlat})
+                  {!dispIsMax && <span className="forgeDeltaUp"> → +{fmtPct(nextW.atkPct)}</span>}
                 </b>
               </div>
-              <div className="smStat">
-                <span>พลังปราณ</span>
+              <div className="forgeStatCard smStat">
+                <span>💫 พลังปราณทั้งสำนัก</span>
                 <b>
-                  +{fmtPct(curW.qiPct)}
-                  {!isMax && <span className="smOk"> → +{fmtPct(nextW.qiPct)}</span>}
+                  +{fmtPct(dispW.qiPct)}
+                  {!dispIsMax && <span className="forgeDeltaUp"> → +{fmtPct(nextW.qiPct)}</span>}
                 </b>
               </div>
             </>
           ) : (
             <>
-              <div className="smStat">
-                <span>ชีวิต &amp; ป้องกัน</span>
+              <div className="forgeStatCard smStat">
+                <span>❤️ ชีวิต &amp; ป้องกันทั้งสำนัก</span>
                 <b>
-                  +{fmtPct(curA.hpPct)}
-                  {!isMax && <span className="smOk"> → +{fmtPct(nextA.hpPct)}</span>}
+                  +{fmtPct(dispA.hpPct)}
+                  {!dispIsMax && <span className="forgeDeltaUp"> → +{fmtPct(nextA.hpPct)}</span>}
                 </b>
               </div>
-              <div className="smStat">
-                <span>ความว่องไว</span>
+              <div className="forgeStatCard smStat">
+                <span>⚡ ความว่องไวทั้งสำนัก</span>
                 <b>
-                  +{fmtPct(curA.spdPct)}
-                  {!isMax && <span className="smOk"> → +{fmtPct(nextA.spdPct)}</span>}
+                  +{fmtPct(dispA.spdPct)}
+                  {!dispIsMax && <span className="forgeDeltaUp"> → +{fmtPct(nextA.spdPct)}</span>}
                 </b>
               </div>
             </>
           )}
         </div>
 
+        {/* Forge Probability / Ascension / Max Chamber */}
         {isMax ? (
-          <div className="smBox isReady">
-            <div className="smListTitle smOk">
-              {targetLabel}บรรลุขั้นสูงสุด {ENHANCE_MAX_STARS}★ +{ENHANCE_STEP_MAX} แล้ว
+          <div className="forgeControlPanel isMax">
+            <div className="forgePanelHead">
+              <span className="forgeDeltaAsc">
+                👑 {targetLabel}บรรลุขั้นสูงสุด {ENHANCE_MAX_STARS}★ +{ENHANCE_STEP_MAX} แล้ว
+              </span>
             </div>
           </div>
         ) : canAscend ? (
-          <div className="smBox isWarn">
-            <div className="smListTop">
-              <span className="smListTitle">อัปเกรดเป็น {nextStars}★</span>
-              <span className="smOk">สำเร็จ 100%</span>
+          <div className="forgeControlPanel isAscend">
+            <div className="forgePanelHead">
+              <span className="forgePanelTitle">🌟 อัปเกรดเลื่อนขั้นเป็น {nextStars}★</span>
+              <span className="forgeDeltaUp">สำเร็จ 100%</span>
             </div>
-            <div className="smCosts">
-              <span className={starStones >= ascendCost.stones ? 'smOk' : 'smLack'}>
+            <div className="forgeCostRow">
+              <span className={starStones >= ascendCost.stones ? 'isReady' : 'isShort'}>
                 🌟 ศิลาดารา {starStones.toLocaleString('en')}/{ascendCost.stones}
               </span>
-              <span className={coins >= ascendCost.coins ? 'smOk' : 'smLack'}>
+              <span className={coins >= ascendCost.coins ? 'isReady' : 'isShort'}>
                 🪙 {coins.toLocaleString('en')}/{ascendCost.coins.toLocaleString('en')}
               </span>
-              <span className="smMuted">หา 🌟 จากเลเวลสำนัก</span>
+              <span className="forgeMuted">หา 🌟 ได้จากเลเวลสำนัก</span>
             </div>
           </div>
         ) : (
-          <div className="smBox">
-            <div className="smListTop">
-              <span className="smListTitle">
-                โอกาสสำเร็จ{' '}
-                <span className="smMuted">
+          <div className="forgeControlPanel">
+            <div className="forgePanelHead">
+              <span className="forgePanelTitle">
+                🔥 โอกาสหลอมสำเร็จ{' '}
+                <span className="forgeMuted">
                   (ฐาน {rates.baseRate}% · โรงหลอม +{rates.smithyBonusPct}%
                   {rates.tokenBonusPct > 0 ? ` · 🧿 +${rates.tokenBonusPct}%` : ''})
                 </span>
               </span>
               <b
-                className={
-                  rates.totalRate >= 75 ? 'smOk' : rates.totalRate >= 45 ? 'smAccent' : 'smLack'
-                }
+                className={`forgeRateNum ${
+                  rates.totalRate >= 75 ? 'isHigh' : rates.totalRate >= 45 ? 'isMid' : 'isLow'
+                }`}
               >
                 {rates.totalRate}%
               </b>
             </div>
 
-            <div className="smProg isMd" aria-hidden="true">
-              <i className="isOk" style={{ width: `${Math.min(100, rates.baseRate)}%` }} />
+            <div className="forgeRateTrack" aria-hidden="true">
+              <i className="isBase" style={{ width: `${Math.min(100, rates.baseRate)}%` }} />
               {rates.smithyBonusPct > 0 && (
                 <i
-                  className="isSky"
+                  className="isSmithy"
                   style={{ width: `${Math.min(100 - rates.baseRate, rates.smithyBonusPct)}%` }}
                 />
               )}
               {rates.tokenBonusPct > 0 && (
                 <i
-                  className="isViolet"
+                  className="isLuck"
                   style={{
                     width: `${Math.max(
                       0,
@@ -690,27 +915,28 @@ export function BlacksmithWorkspace({
               )}
             </div>
 
-            <div className="smBar" style={{ marginTop: 2 }}>
-              <span className="smListSub" style={{ color: '#111827', fontWeight: 600 }}>
-                🧿 เสริมดวง (+{ENHANCE_TOKEN_BONUS_PCT}%/ชิ้น) · มี {enh.luckTokens.toLocaleString('en')}
+            <div className="forgeTokenRow">
+              <span className="forgeTokenLabel">
+                🧿 ยันต์เสริมดวง (+{ENHANCE_TOKEN_BONUS_PCT}%/ชิ้น) · มี{' '}
+                <b>{enh.luckTokens.toLocaleString('en')}</b>
               </span>
               <div className="smBarGroup">
                 <button
                   type="button"
-                  className="smBtn isSq"
-                  disabled={rates.usedTokens <= 0}
+                  className="forgeStepBtn"
+                  disabled={Boolean(activeForging) || rates.usedTokens <= 0}
                   aria-label="ลดเหรียญเสริมดวง"
                   onClick={() => setRequestedTokens((n) => Math.max(0, n - 1))}
                 >
                   −
                 </button>
-                <span className="smMeta" style={{ minWidth: 32, textAlign: 'center' }}>
+                <span className="forgeStepVal">
                   {rates.usedTokens}/{rates.maxUsefulTokens}
                 </span>
                 <button
                   type="button"
-                  className="smBtn isSq"
-                  disabled={rates.usedTokens >= rates.maxUsefulTokens}
+                  className="forgeStepBtn"
+                  disabled={Boolean(activeForging) || rates.usedTokens >= rates.maxUsefulTokens}
                   aria-label="เพิ่มเหรียญเสริมดวง"
                   onClick={() =>
                     setRequestedTokens((n) => Math.min(rates.maxUsefulTokens, n + 1))
@@ -720,8 +946,9 @@ export function BlacksmithWorkspace({
                 </button>
                 <button
                   type="button"
-                  className="smBtn isXs isInfoSoft"
+                  className="gachaGhostBtn"
                   disabled={
+                    Boolean(activeForging) ||
                     rates.maxUsefulTokens <= 0 ||
                     rates.usedTokens >= rates.maxUsefulTokens
                   }
@@ -735,40 +962,54 @@ export function BlacksmithWorkspace({
         )}
       </div>
 
-      <div className="smFoot">
+      {/* Fierce Dark Obsidian Forge Footer */}
+      <div className="smFoot isGachaFoot">
         {onOpenSkinGacha && (
-          <button type="button" className="smBtn isInfoSoft" onClick={onOpenSkinGacha}>
-            หา 🧿 เพิ่ม
+          <button
+            type="button"
+            className="gachaGhostBtn isFooterBtn"
+            disabled={Boolean(activeForging)}
+            onClick={onOpenSkinGacha}
+          >
+            🎲 หา 🧿 เพิ่ม
           </button>
         )}
 
-        {isMax ? (
-          <button type="button" className="smBtn isPri" disabled>
-            สูงสุดแล้ว ({ENHANCE_MAX_STARS}★ +{ENHANCE_STEP_MAX})
+        {activeForging ? (
+          <button
+            type="button"
+            className="smBtn gachaPullBtn isTen"
+            onClick={skipForgeRitual}
+          >
+            ⏩ กำลังหลอม... (แตะเพื่อเปิดผลทันที)
+          </button>
+        ) : isMax ? (
+          <button type="button" className="smBtn gachaPullBtn isTen" disabled>
+            👑 สูงสุดแล้ว ({ENHANCE_MAX_STARS}★ +{ENHANCE_STEP_MAX})
           </button>
         ) : canAscend ? (
           <button
             type="button"
-            className="smBtn isOk"
+            className="smBtn gachaPullBtn isAscend"
             disabled={!canAffordAscend}
             onClick={triggerAscend}
           >
             {canAffordAscend
-              ? `อัปเป็น ${nextStars}★ · ${ascendCost.stones}🌟 ${ascendCost.coins.toLocaleString('en')}🪙`
+              ? `🌟 อัปขั้นเป็น ${nextStars}★ · ${ascendCost.stones}🌟 ${ascendCost.coins.toLocaleString('en')}🪙`
               : starStones < ascendCost.stones
-              ? `🌟 ไม่พอ (${starStones}/${ascendCost.stones})`
-              : `🪙 ไม่พอ (${coins.toLocaleString('en')}/${ascendCost.coins.toLocaleString('en')})`}
+              ? `🌟 ศิลาดาราไม่พอ (${starStones}/${ascendCost.stones})`
+              : `🪙 เหรียญไม่พอ (${coins.toLocaleString('en')}/${ascendCost.coins.toLocaleString('en')})`}
           </button>
         ) : (
           <button
             type="button"
-            className="smBtn isPri"
+            className="smBtn gachaPullBtn isTen"
             disabled={!canAffordEnhance}
             onClick={triggerForge}
           >
             {canAffordEnhance
-              ? `ตีบวก +${nextLv} · ${enhanceCostCoins.toLocaleString('en')}🪙 (${rates.totalRate}%)`
-              : `🪙 ไม่พอ (${coins.toLocaleString('en')}/${enhanceCostCoins.toLocaleString('en')})`}
+              ? `🔨 หลอมตีบวก +${nextLv} · ${enhanceCostCoins.toLocaleString('en')}🪙 (${rates.totalRate}%)`
+              : `🪙 เหรียญไม่พอ (${coins.toLocaleString('en')}/${enhanceCostCoins.toLocaleString('en')})`}
           </button>
         )}
       </div>
