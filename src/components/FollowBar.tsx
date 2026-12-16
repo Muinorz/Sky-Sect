@@ -37,7 +37,11 @@ export function FollowBar({
     : 0;
   const chargeRemSec = fa.chargeRemSec ?? 0;
   const chargeVis = isRunningCharge ? computeChargeVisual(chargePct, isChargeUnleashing) : null;
-  const chargeColInk = chargeVis ? toLightInk(chargeVis.color, '#b45309') : '#b45309';
+  const chargeColInk = isChargeUnleashing
+    ? '#b45309'
+    : chargeVis
+    ? toLightInk(chargeVis.color, '#b45309')
+    : '#b45309';
   const chargeFull = isChargeUnleashing || (isChargingHold && chargePct >= 0.98);
   const chargeDeg = isRunningCharge
     ? `${Math.round(chargePct * 360)}deg`

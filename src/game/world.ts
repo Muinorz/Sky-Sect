@@ -248,7 +248,7 @@ export class WorldState {
   public pt = 1;
   public spT = 0;
   public masterPos: THREE.Vector3 | null = null;
-  public ceremonyZone: { x: number; z: number; r: number; actor?: unknown } | null = null;
+  public ceremonyZone: { x: number; z: number; r: number; actor?: unknown; actors?: Set<unknown> } | null = null;
   public merchantNpc: {
     m: THREE.Group;
     name: string;
@@ -3154,7 +3154,12 @@ export class WorldState {
           }
         }
       }
-      if (!aStill && this.ceremonyZone && this.ceremonyZone.actor !== av) {
+      if (
+        !aStill &&
+        this.ceremonyZone &&
+        this.ceremonyZone.actor !== av &&
+        !this.ceremonyZone.actors?.has(av)
+      ) {
         const cz = this.ceremonyZone;
         const dx = a.x - cz.x;
         const dz = a.z - cz.z;
@@ -3359,7 +3364,13 @@ export class WorldState {
           paz += (rz * 0.65 + rx * side * 0.55) * w;
         }
       }
-      if (actorSelf && this.ceremonyZone && this.ceremonyZone.actor !== actorSelf && !actorSelf.ceremonyStill) {
+      if (
+        actorSelf &&
+        this.ceremonyZone &&
+        this.ceremonyZone.actor !== actorSelf &&
+        !this.ceremonyZone.actors?.has(actorSelf) &&
+        !actorSelf.ceremonyStill
+      ) {
         const cz = this.ceremonyZone;
         const adx = p.x - cz.x;
         const adz = p.z - cz.z;
@@ -4728,7 +4739,18 @@ export class WorldState {
       const dx = v.tx - p.x;
       const dz = v.tz - p.z;
       const d = Math.hypot(dx, dz);
-      const isIdlingOnly = !v.job && !v.task && !v.br && !v.pk && !v.zt && !v.tr && !v.proc && !v.ceremonyStill && !v.ceremonyFinish;
+      const inPostCombatPause = (v.postCombatPauseT || 0) > 0;
+      const isIdlingOnly =
+        !inPostCombatPause &&
+        !v.job &&
+        !v.task &&
+        !v.br &&
+        !v.pk &&
+        !v.zt &&
+        !v.tr &&
+        !v.proc &&
+        !v.ceremonyStill &&
+        !v.ceremonyFinish;
       if (isIdlingOnly) {
         v.st = (v.st || 0) + dt;
         if (v.st > 1.8) {
@@ -4779,6 +4801,7 @@ export class WorldState {
       const stayStillInAction =
         isCeremonyLocked ||
         isWakingOnBed ||
+        inPostCombatPause ||
         (!isAirborne &&
           (isDropping ||
             !!(v.br && v.br.t > 0 && !v.job) ||

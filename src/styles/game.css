@@ -186,8 +186,10 @@ canvas {
   transition: top 0.2s;
 }
 .subHudCenter {
+  position: relative;
   grid-column: 2;
   justify-self: center;
+  z-index: 18;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -198,8 +200,10 @@ canvas {
 }
 
 #hudL {
+  position: relative;
   grid-column: 1;
   justify-self: start;
+  z-index: 19;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1093,17 +1097,41 @@ canvas {
   color: #9bffc4;
   font-variant-numeric: tabular-nums;
 }
-/* Embedded Stack Pips replacing bottom text inside Normal Attack Tile */
+/* Embedded Stack Tag & Pips inside Attack Tile */
+.followStackTag {
+  position: absolute;
+  top: 1px;
+  right: 1.5px;
+  z-index: 4;
+  padding: 0 2.5px;
+  border-radius: 3px;
+  background: rgba(34, 20, 6, 0.9);
+  border: 0.6px solid rgba(255, 208, 102, 0.72);
+  color: #fff3c4;
+  font-size: 6.5px;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.followStackTag.isFull {
+  background: #b45309;
+  border-color: #fde68a;
+  color: #ffffff;
+}
 .followBasicPips {
   position: relative;
   display: flex;
   align-items: center;
   gap: 1.5px;
   width: 100%;
-  height: 7px;
+  height: 7.5px;
   border-radius: 2.5px;
   overflow: hidden;
   padding: 1px 1.5px;
+  background: rgba(38, 24, 10, 0.24);
+  border: 0.5px solid rgba(120, 88, 44, 0.45);
 }
 .followStackRunFill {
   position: absolute;
@@ -1121,32 +1149,32 @@ canvas {
   position: relative;
   z-index: 1;
   flex: 1 1 0;
-  height: 4px;
+  height: 4.5px;
   border-radius: 1.5px;
-  background: rgba(255, 255, 255, 0.18);
-  border: 0.6px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.22);
+  border: 0.6px solid rgba(255, 255, 255, 0.36);
   transition:
     background 0.14s ease,
     border-color 0.14s ease,
     box-shadow 0.14s ease;
 }
 .followCdTile.isBasic.isCharging .followBasicPip {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.34);
+  background: rgba(68, 46, 20, 0.35);
+  border-color: rgba(255, 224, 160, 0.52);
 }
 .followBasicPip.isOn {
-  background: linear-gradient(180deg, #ffffff 0%, #eaf2ff 100%);
-  border-color: #ffffff;
-  box-shadow: 0 0 5px rgba(255, 255, 255, 0.8);
+  background: linear-gradient(180deg, #ffd466 0%, #e68a00 100%);
+  border-color: #8c440a;
+  box-shadow: 0 0 4px rgba(245, 158, 11, 0.72);
 }
 .followCdTile.isBasic.isFull .followBasicPip {
-  border-color: rgba(255, 255, 255, 0.72);
+  border-color: #92400e;
 }
 .followCdTile.isBasic.isFull .followStackRunFill,
 .followCdTile.isBasic.isFull .followBasicPip.isOn {
   box-shadow:
-    0 0 7px rgba(255, 255, 255, 0.95),
-    0 0 10px rgba(255, 224, 130, 0.55);
+    0 0 6px rgba(245, 158, 11, 0.85),
+    0 0 9px rgba(180, 83, 9, 0.5);
   animation: followWhitePulse 0.9s ease-in-out infinite alternate;
 }
 @keyframes followWhitePulse {
@@ -1314,14 +1342,27 @@ canvas {
   padding: 1.5px;
   background: conic-gradient(
     from 0deg,
-    var(--chg-col, #ffffff) 0deg,
-    var(--chg-col, #dff0ff) var(--chg-deg, 0deg),
-    rgba(255, 255, 255, 0.14) var(--chg-deg, 0deg),
-    rgba(255, 255, 255, 0.14) 360deg
+    var(--chg-col, #d97706) 0deg,
+    var(--chg-col, #b45309) var(--chg-deg, 0deg),
+    rgba(68, 46, 20, 0.24) var(--chg-deg, 0deg),
+    rgba(68, 46, 20, 0.24) 360deg
   );
-  border-color: var(--chg-col, rgba(255, 255, 255, 0.52));
+  border-color: var(--chg-col, #b45309);
 }
-.followCdIconBox.isChargeBox .followCdEmoji {
+.followCdIconBox.isGuardActiveBox {
+  padding: 1.5px;
+  background: conic-gradient(
+    from 0deg,
+    #0284c7 0deg,
+    #0369a1 var(--guard-deg, 360deg),
+    rgba(12, 74, 110, 0.24) var(--guard-deg, 360deg),
+    rgba(12, 74, 110, 0.24) 360deg
+  );
+  border-color: #0284c7;
+  box-shadow: 0 0 6px rgba(2, 132, 199, 0.42);
+}
+.followCdIconBox.isChargeBox .followCdEmoji,
+.followCdIconBox.isGuardActiveBox .followCdEmoji {
   width: 100%;
   height: 100%;
   border-radius: 4px;
@@ -2260,9 +2301,13 @@ canvas {
   align-items: center;
   gap: 1px;
   width: 58px;
-  height: 2.8px;
+  height: 3.4px;
   margin-left: -2.5px;
-  padding-left: 2.5px;
+  padding: 0.5px 1px 0.5px 2.5px;
+  border-radius: 2px;
+  background: rgba(14, 9, 4, 0.88);
+  border: 0.6px solid rgba(0, 0, 0, 0.72);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
   overflow: hidden;
 }
 .actorStackFill {
@@ -2281,21 +2326,21 @@ canvas {
   flex: 1 1 0;
   height: 100%;
   border-radius: 0.8px;
-  background: rgba(12, 8, 4, 0.9);
-  border: 0.5px solid rgba(255, 255, 255, 0.3);
+  background: rgba(34, 24, 14, 0.92);
+  border: 0.6px solid rgba(180, 142, 86, 0.55);
 }
 .actorStackRow.isCharging .actorStackPip {
-  background: transparent;
-  border-color: rgba(255, 255, 255, 0.36);
+  background: rgba(24, 16, 8, 0.45);
+  border-color: rgba(255, 224, 146, 0.65);
 }
 .actorStackPip.isOn {
-  background: #ffffff;
-  border-color: #ffffff;
-  box-shadow: 0 0 4px rgba(255, 255, 255, 0.85);
+  background: linear-gradient(180deg, #ffe58f 0%, #ffa928 100%);
+  border-color: #4a2604;
+  box-shadow: 0 0 3px rgba(255, 196, 60, 0.88);
 }
 .actorStackRow.isFull .actorStackPip.isOn,
 .actorStackRow.isFull .actorStackPip {
-  border-color: rgba(255, 255, 255, 0.78);
+  border-color: #7c2d12;
 }
 .actorHpTime {
   display: none;
@@ -5075,28 +5120,36 @@ canvas {
     align-items: start;
     gap: 6px;
   }
+  .subHudCenter {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-self: center;
+    width: 100%;
+    max-width: min(306px, calc(100vw - 20px));
+  }
+  #notifRail.isSubHud {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 24;
+    width: min(296px, calc(100vw - 20px));
+  }
   #hudL {
     grid-column: 1;
-    grid-row: 1;
+    grid-row: 2;
     justify-self: start;
     width: auto;
     max-width: 100%;
   }
   #hudL:not(.isCollapsed) {
-    width: min(340px, 100%);
+    width: min(336px, 100%);
   }
   .lineageDockWrap {
     grid-column: 2;
-    grid-row: 1;
+    grid-row: 2;
     justify-self: end;
     max-width: 100%;
-  }
-  .subHudCenter {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    justify-self: center;
-    width: 100%;
-    max-width: min(306px, 100%);
   }
   #bh {
     align-self: center;
@@ -5106,22 +5159,33 @@ canvas {
   }
 }
 
-@media (max-width: 680px) {
-  #subHud.hasExpandedSide #hudL {
+@media (max-width: 760px) {
+  #subHud.hasExpandedSide #hudL,
+  #subHud.hasCombatOpen #hudL {
     grid-column: 1 / -1;
-    grid-row: 1;
+    grid-row: 2;
     width: min(340px, 100%);
   }
-  #subHud.hasExpandedSide .lineageDockWrap {
+  #subHud.hasExpandedSide .lineageDockWrap,
+  #subHud.hasCombatOpen .lineageDockWrap {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-self: end;
+    width: 100%;
+  }
+  #subHud.hasLineageOpen:not(.hasCombatOpen) .lineageDockWrap {
     grid-column: 1 / -1;
     grid-row: 2;
     justify-self: end;
     width: 100%;
   }
-  #subHud.hasExpandedSide .subHudCenter {
+  #subHud.hasLineageOpen:not(.hasCombatOpen) #hudL {
     grid-column: 1 / -1;
     grid-row: 3;
   }
+}
+
+@media (max-width: 680px) {
   #top {
     display: flex;
     align-items: center;
@@ -12077,7 +12141,7 @@ canvas {
   transform: scale(0.94);
 }
 .combatHudBody {
-  max-height: 122px;
+  max-height: min(195px, var(--combat-body-max-h, 130px));
   overflow-y: auto;
   overflow-x: auto;
   scrollbar-width: thin;
@@ -12378,7 +12442,7 @@ canvas {
     padding: 2px 4px;
   }
   .combatHudBody {
-    max-height: 102px;
+    max-height: min(160px, var(--combat-body-max-h, 108px));
   }
   .combatHudTable thead th {
     font-size: 7.8px;
@@ -30638,9 +30702,9 @@ canvas {
 }
 
 .followCdTile.isActive {
-  background: #eaf5fa;
-  border-color: #54a3be;
-  box-shadow: none;
+  background: #dbeafe;
+  border-color: #0284c7;
+  box-shadow: 0 0 0 1px rgba(2, 132, 199, 0.26);
 }
 
 .followCdTile.isReady.isUlt,
@@ -30672,6 +30736,21 @@ canvas {
   background: #fffdf8;
 }
 
+.followCdIconBox.isGuardActiveBox {
+  background: conic-gradient(
+    from 0deg,
+    #0284c7 0deg,
+    #0369a1 var(--guard-deg, 360deg),
+    rgba(12, 74, 110, 0.18) var(--guard-deg, 360deg),
+    rgba(12, 74, 110, 0.18) 360deg
+  );
+  border-color: #0284c7;
+}
+
+.followCdIconBox.isGuardActiveBox .followCdEmoji {
+  background: #ecfeff;
+}
+
 .followCdMask {
   background: conic-gradient(
     from 0deg,
@@ -30686,15 +30765,43 @@ canvas {
   background: rgba(239, 230, 210, 0.85);
 }
 
-.followBasicPip {
-  background: #e4d4b2;
-  border-color: #c6a05d;
+.followStackTag {
+  background: #3a2a19;
+  border-color: #b45309;
+  color: #fef3c7;
+  box-shadow: 0 1px 2px rgba(44, 27, 8, 0.26);
+}
+
+.followStackTag.isFull {
+  background: #b45309;
+  border-color: #78350f;
+  color: #ffffff;
+}
+
+.followBasicPips {
+  background: rgba(90, 68, 45, 0.16);
+  border-color: #b89864;
+}
+
+.followBasicPip,
+.followCdTile.isBasic.isCharging .followBasicPip {
+  background: #dcc8a4;
+  border-color: #9e7d4b;
 }
 
 .followBasicPip.isOn {
-  background: var(--accent-pri);
-  border-color: var(--accent-pri-h);
-  box-shadow: none;
+  background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+  border-color: #78350f;
+  box-shadow: 0 0 3px rgba(180, 83, 9, 0.45);
+}
+
+.followCdTile.isBasic.isFull .followBasicPip {
+  border-color: #78350f;
+}
+
+.followCdTile.isBasic.isFull .followStackRunFill,
+.followCdTile.isBasic.isFull .followBasicPip.isOn {
+  box-shadow: 0 0 4px rgba(180, 83, 9, 0.6);
 }
 
 .followCdLbl {

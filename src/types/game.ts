@@ -406,6 +406,7 @@ export interface AvatarRig {
   jumpCd?: number;
   hurtT?: number;
   towerWt?: number;
+  postCombatPauseT?: number;
   guardT?: number;
   guardDur?: number;
   guardCd?: number;

@@ -100,6 +100,7 @@ export default function App() {
   const followBarRef = useRef<HTMLDivElement | null>(null);
   const utilityRowRef = useRef<HTMLDivElement | null>(null);
   const hudLRef = useRef<HTMLDivElement | null>(null);
+  const subHudCenterRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<SkySectEngine | null>(null);
 
   const [hud, setHud] = useState<HudSnapshot | null>(null);
@@ -379,15 +380,18 @@ export default function App() {
       setSvfBottomPx(nextSvfBottom);
     };
     syncHeights();
+    const rafId = window.requestAnimationFrame(syncHeights);
     const ro = new ResizeObserver(syncHeights);
     if (spRef.current) ro.observe(spRef.current);
     if (topRef.current) ro.observe(topRef.current);
     if (utilityRowRef.current) ro.observe(utilityRowRef.current);
     if (followBarRef.current) ro.observe(followBarRef.current);
     if (hudLRef.current) ro.observe(hudLRef.current);
+    if (subHudCenterRef.current) ro.observe(subHudCenterRef.current);
     window.addEventListener('resize', syncHeights);
     document.addEventListener('fullscreenchange', syncHeights);
     return () => {
+      window.cancelAnimationFrame(rafId);
       ro.disconnect();
       window.removeEventListener('resize', syncHeights);
       document.removeEventListener('fullscreenchange', syncHeights);
@@ -844,6 +848,26 @@ export default function App() {
           {/* Sub-HUD Row: Left Combat Status Table + Center Live Arena/Boss & Notif Rail + Right Ceremony Dock */}
           <div
             id="subHud"
+            className={
+              [
+                combatOpen && !hudClean && !modal ? 'hasCombatOpen' : '',
+                lineageExpanded &&
+                !hudClean &&
+                !modal &&
+                ((hud?.lineageCeremonies?.length ?? 0) > 0 || !!lineageQueue[0])
+                  ? 'hasLineageOpen'
+                  : '',
+                ((combatOpen && !hudClean && !modal) ||
+                  (lineageExpanded &&
+                    !hudClean &&
+                    !modal &&
+                    ((hud?.lineageCeremonies?.length ?? 0) > 0 || !!lineageQueue[0])))
+                  ? 'hasExpandedSide'
+                  : '',
+              ]
+                .filter(Boolean)
+                .join(' ') || undefined
+            }
             style={{ top: `${hudLTop}px`, '--svf-bottom': `${svfBottomPx}px` } as CSSProperties}
           >
             {!hudClean && !modal && (
@@ -864,7 +888,7 @@ export default function App() {
               </div>
             )}
 
-            <div className="subHudCenter">
+            <div ref={subHudCenterRef} className="subHudCenter">
               {!modal && <IslandCenterHud engine={engine} hud={hud} />}
               {!modal && renderNotifStack(true)}
             </div>

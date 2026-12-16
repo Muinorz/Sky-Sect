@@ -535,14 +535,11 @@ export class SectSystem {
   private sg: THREE.Sprite;
   private ml: THREE.Sprite;
   public MA: AvatarRig;
-  private ceremonyQueue: VillagerEntity[] = [];
-  private ceremonyFx: THREE.Group | null = null;
-  private ceremonyFinishFx: THREE.Group | null = null;
+  private ceremonyParticipants: VillagerEntity[] = [];
+  private ceremonyFxMap = new Map<VillagerEntity, THREE.Group>();
+  private ceremonyFinishFxMap = new Map<VillagerEntity, THREE.Group>();
   private ceremonyTexCache: Partial<Record<'outer' | 'inner' | 'blade' | 'veil', THREE.CanvasTexture>> = {};
-  private ceremonyActiveV: VillagerEntity | null = null;
   private ceremonyLastUiEmit = 0;
-  private ceremonyOrbitPhase = 0;
-  private ceremonyHoverPhase = 0;
   private MP: {
     s: string;
     t: number;
@@ -1104,8 +1101,7 @@ export class SectSystem {
     this.qRefillSec = 0;
     this.W_ = {};
     this.zoneRetreatNeed = {};
-    this.ceremonyQueue = [];
-    this.ceremonyActiveV = null;
+    this.ceremonyParticipants = [];
     this.world.ceremonyZone = null;
     this.hideCeremonyFx();
     this.clearTowerArenaVisuals();
@@ -1411,95 +1407,113 @@ export class SectSystem {
     const clear = (x: number, z: number) =>
       this.world.isWalkable(x, z, 0.14) && !this.world.onRiver(x, z, 0.14) && !this.world.isBlockedAt(x, z, 0.14);
 
-    // Wide Jade Spirit Plaza around the Spirit Qi Fountain: Master & Disciple face each other on the clear terrace
-    const pairs: [{ x: number; z: number }, { x: number; z: number }][] = [
-      [{ x: fx + 0.42, z: fz - 0.86 }, { x: fx + 0.88, z: fz + 0.08 }],
-      [{ x: fx + 0.14, z: fz - 0.94 }, { x: fx + 0.14, z: fz + 0.94 }],
-      [{ x: fx + 0.84, z: fz - 0.52 }, { x: fx + 0.84, z: fz + 0.52 }],
+    // Master stands outside the Jade Spirit Plaza directly opposite the -X bridge side (+X edge)
+    const masterCands: { x: number; z: number }[] = [
+      { x: fx + 1.6, z: fz },
+      { x: fx + 1.72, z: fz },
+      { x: fx + 1.48, z: fz },
+      { x: fx + 1.56, z: fz - 0.28 },
+      { x: fx + 1.56, z: fz + 0.28 },
     ];
+    let master =
+      masterCands.find((c) => clear(c.x, c.z)) ||
+      this.world.nearestWalkable(fx + 1.6, fz, 0.14) || { x: fx + 1.6, z: fz };
 
-    let master = pairs[0][0];
-    let disciple = pairs[0][1];
-    let found = false;
-    for (const [mCand, dCand] of pairs) {
-      if (clear(mCand.x, mCand.z) && clear(dCand.x, dCand.z)) {
-        master = mCand;
-        disciple = dCand;
-        found = true;
-        break;
-      }
-    }
-    if (!found) {
-      master = this.world.nearestWalkable(pairs[0][0].x, pairs[0][0].z, 0.14) || pairs[0][0];
-      disciple = this.world.nearestWalkable(pairs[0][1].x, pairs[0][1].z, 0.14) || pairs[0][1];
-    }
+    // Single centered disciple stands around the pond on +X facing the Master
+    const discCands: { x: number; z: number }[] = [
+      { x: fx + 0.86, z: fz },
+      { x: fx + 0.94, z: fz },
+      { x: fx + 0.84, z: fz + 0.22 },
+      { x: fx + 0.84, z: fz - 0.22 },
+    ];
+    let disciple =
+      discCands.find((c) => clear(c.x, c.z) && Math.hypot(c.x - master.x, c.z - master.z) >= 0.56) ||
+      this.world.nearestWalkable(fx + 0.86, fz, 0.14) || { x: fx + 0.86, z: fz };
 
-    const center = { x: (master.x + disciple.x) * 0.5, z: (master.z + disciple.z) * 0.5 };
+    const center = { x: fx + 0.36, z: fz };
     return { center, master, disciple };
   }
 
-  private getCeremonyQueueSpot(queueIdx: number): { x: number; z: number } {
-    const spots = this.getHallFrontSpots();
-    const yaw = this.hall.rotation.y;
-    const fx = Math.sin(yaw);
-    const fz = Math.cos(yaw);
-    const rx = fz;
-    const rz = -fx;
+  private getCeremonyDiscipleSpots(
+    count: number,
+    masterSpot: { x: number; z: number }
+  ): { x: number; z: number }[] {
+    const fx = this.world.FX;
+    const fz = this.world.FZ;
+    const n = Math.max(1, count);
+    const clear = (x: number, z: number) =>
+      this.world.isWalkable(x, z, 0.14) &&
+      !this.world.onRiver(x, z, 0.14) &&
+      !this.world.isBlockedAt(x, z, 0.14) &&
+      Math.hypot(x - masterSpot.x, z - masterSpot.z) >= 0.54;
 
-    const taken: { x: number; z: number }[] = [spots.master, spots.disciple];
-    const isOk = (x: number, z: number, list: { x: number; z: number }[]): boolean => {
-      if (!this.world.isWalkable(x, z, 0.14)) return false;
-      if (this.world.onRiver(x, z, 0.18)) return false;
-      if (this.world.isBlockedAt(x, z, 0.14)) return false;
-      if (Math.hypot(x - spots.master.x, z - spots.master.z) < 1.05) return false;
-      if (Math.hypot(x - spots.disciple.x, z - spots.disciple.z) < 1.05) return false;
-      for (let k = 2; k < list.length; k++) {
-        if (Math.hypot(x - list[k].x, z - list[k].z) < 0.56) return false;
-      }
-      return true;
-    };
-
-    for (let qi = 0; qi <= queueIdx; qi++) {
-      let chosen: { x: number; z: number } | null = null;
-      const row = Math.floor(qi / 4);
-      const col = qi % 4;
-      const candidates: { x: number; z: number }[] = [
-        {
-          x: spots.disciple.x + fx * (1.18 + col * 0.62) + rx * (row * 0.65),
-          z: spots.disciple.z + fz * (1.18 + col * 0.62) + rz * (row * 0.65),
-        },
-        {
-          x: spots.center.x + fx * (1.28 + row * 0.65) + rx * ((col - 1) * 0.62),
-          z: spots.center.z + fz * (1.28 + row * 0.65) + rz * ((col - 1) * 0.62),
-        },
-      ];
-      for (let ring = 0; ring < 3; ring++) {
-        const r = 1.38 + ring * 0.62;
-        for (let s = 0; s < 12; s++) {
-          const ang = yaw + ((s % 2 === 0 ? 1 : -1) * Math.ceil(s / 2) * (Math.PI / 6));
-          candidates.push({
-            x: spots.center.x + Math.sin(ang) * r,
-            z: spots.center.z + Math.cos(ang) * r,
-          });
-        }
-      }
-      for (const c of candidates) {
-        if (isOk(c.x, c.z, taken)) {
-          chosen = c;
-          break;
-        }
-      }
-      if (!chosen) {
-        const fallbackRaw = {
-          x: spots.center.x + fx * (1.35 + qi * 0.45),
-          z: spots.center.z + fz * (1.35 + qi * 0.45),
-        };
-        chosen = this.world.nearestWalkable(fallbackRaw.x, fallbackRaw.z, 0.14) || spots.center;
-      }
-      taken.push(chosen);
+    if (n === 1) {
+      return [this.getHallFrontSpots().disciple];
     }
 
-    return taken[taken.length - 1];
+    const result: { x: number; z: number }[] = [];
+    const innerCount = Math.min(n, 7);
+    const maxArc = Math.min(Math.PI * 0.72, innerCount === 2 ? 0.42 : 0.36 * (innerCount - 1) * 0.5 + 0.22);
+    const takenOk = (x: number, z: number) =>
+      clear(x, z) && result.every((p) => Math.hypot(x - p.x, z - p.z) >= 0.38);
+
+    // Inner ring closely framing the Spirit Qi Fountain (center angle = 0 on +X side)
+    for (let i = 0; i < innerCount; i++) {
+      const frac = innerCount === 1 ? 0 : (i / (innerCount - 1)) * 2 - 1;
+      const baseAng = frac * maxArc;
+      let picked: { x: number; z: number } | null = null;
+      for (const rOff of [0.86, 0.96, 1.06, 0.78]) {
+        for (const aOff of [0, 0.1, -0.1, 0.22, -0.22]) {
+          const ang = baseAng + aOff;
+          if (Math.abs(ang) > Math.PI * 0.78) continue;
+          const cx = fx + Math.cos(ang) * rOff;
+          const cz = fz + Math.sin(ang) * rOff;
+          if (takenOk(cx, cz)) {
+            picked = { x: cx, z: cz };
+            break;
+          }
+        }
+        if (picked) break;
+      }
+      if (!picked) {
+        const cx = fx + Math.cos(baseAng) * 0.88;
+        const cz = fz + Math.sin(baseAng) * 0.88;
+        picked = this.world.nearestWalkable(cx, cz, 0.14) || { x: cx, z: cz };
+      }
+      result.push(picked);
+    }
+
+    // Outer staggered semicircle around the pond for 8+ simultaneous disciples (avoiding corner jade lanterns at ±45°, ±135°)
+    if (n > innerCount) {
+      const outerCount = n - innerCount;
+      const outerArc = Math.PI * 0.74;
+      for (let i = 0; i < outerCount; i++) {
+        const frac = outerCount === 1 ? 0 : (i / (outerCount - 1)) * 2 - 1;
+        const baseAng = frac * outerArc;
+        let picked: { x: number; z: number } | null = null;
+        for (const rOff of [1.26, 1.38, 1.14, 1.48]) {
+          for (const aOff of [0, 0.14, -0.14, 0.28, -0.28]) {
+            const ang = baseAng + aOff;
+            if (Math.abs(ang) > Math.PI * 0.8) continue;
+            const cx = fx + Math.cos(ang) * rOff;
+            const cz = fz + Math.sin(ang) * rOff;
+            if (takenOk(cx, cz)) {
+              picked = { x: cx, z: cz };
+              break;
+            }
+          }
+          if (picked) break;
+        }
+        if (!picked) {
+          const cx = fx + Math.cos(baseAng) * 1.28;
+          const cz = fz + Math.sin(baseAng) * 1.28;
+          picked = this.world.nearestWalkable(cx, cz, 0.14) || { x: cx, z: cz };
+        }
+        result.push(picked);
+      }
+    }
+
+    return result;
   }
 
   public getActiveCeremonyState(): {
@@ -1508,8 +1522,8 @@ export class SectSystem {
     discSpot: { x: number; z: number };
     center: { x: number; z: number };
   } | null {
-    const v = this.ceremonyActiveV;
-    if (!v || v.wk || !v.sx?.ceremony) return null;
+    const v = this.ceremonyParticipants.find((p) => !p.wk && !!p.sx?.ceremony);
+    if (!v) return null;
     const spots = this.getHallFrontSpots();
     return {
       v,
@@ -1546,8 +1560,7 @@ export class SectSystem {
       });
     };
 
-    if (this.ceremonyActiveV) pushV(this.ceremonyActiveV);
-    for (const qv of this.ceremonyQueue) pushV(qv);
+    for (const pv of this.ceremonyParticipants) pushV(pv);
     for (const wv of this.world.vs) pushV(wv);
 
     const total = list.length;
@@ -1608,11 +1621,17 @@ export class SectSystem {
   }
 
   private enqueueLineageCeremony(v: VillagerEntity): void {
-    if (!this.ceremonyQueue.includes(v) && this.ceremonyActiveV !== v) {
-      this.ceremonyQueue.push(v);
+    const isNew = !this.ceremonyParticipants.includes(v);
+    if (isNew) {
+      this.ceremonyParticipants.push(v);
     }
-    if (this.ceremonyActiveV === v) {
-      this.beginActiveCeremony(v);
+    this.beginActiveCeremony(v);
+    if (isNew && v.sx?.ceremony) {
+      this.cb.pop(
+        v.m.position.x,
+        v.m.position.z,
+        v.sx.ceremony.mode === 'switch' ? '🔄 เดินไปลานน้ำพุปราณเปลี่ยนสาย' : '🙏 เดินไปลานน้ำพุปราณรับพิธีเลือกสาย'
+      );
     }
   }
 
@@ -1778,8 +1797,9 @@ export class SectSystem {
     return tex;
   }
 
-  private ensureCeremonyFx(): THREE.Group {
-    if (this.ceremonyFx) return this.ceremonyFx;
+  private ensureCeremonyFxFor(v: VillagerEntity): THREE.Group {
+    const existing = this.ceremonyFxMap.get(v);
+    if (existing) return existing;
     const g = new THREE.Group();
 
     const outerMat = new THREE.MeshBasicMaterial({
@@ -1791,7 +1811,7 @@ export class SectSystem {
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     });
-    const sealOuter = new THREE.Mesh(new THREE.PlaneGeometry(1.76, 1.76), outerMat);
+    const sealOuter = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 1.36), outerMat);
     sealOuter.rotation.x = -Math.PI / 2;
     sealOuter.position.y = 0.028;
     sealOuter.renderOrder = 3;
@@ -1806,7 +1826,7 @@ export class SectSystem {
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     });
-    const sealInner = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 1.12), innerMat);
+    const sealInner = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.92), innerMat);
     sealInner.rotation.x = -Math.PI / 2;
     sealInner.position.y = 0.06;
     sealInner.renderOrder = 4;
@@ -1821,12 +1841,12 @@ export class SectSystem {
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     });
-    const veil = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.28, 1.25, 16, 1, true), veilMat);
-    veil.position.y = 0.66;
+    const veil = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.25, 1.18, 16, 1, true), veilMat);
+    veil.position.y = 0.62;
     veil.renderOrder = 4;
     g.add(veil);
 
-    const bladeGeo = new THREE.PlaneGeometry(0.14, 0.56);
+    const bladeGeo = new THREE.PlaneGeometry(0.13, 0.5);
     const bladeMat = new THREE.MeshBasicMaterial({
       map: this.getCeremonyTexture('blade'),
       color: 0xffdf86,
@@ -1845,15 +1865,27 @@ export class SectSystem {
       blades.push(blade);
     }
 
-    g.userData = { sealOuter, outerMat, sealInner, innerMat, veil, veilMat, blades, bladeMat };
+    g.userData = {
+      sealOuter,
+      outerMat,
+      sealInner,
+      innerMat,
+      veil,
+      veilMat,
+      blades,
+      bladeMat,
+      orbitPhase: 0,
+      hoverPhase: 0,
+    };
     g.visible = false;
     this.scene.add(g);
-    this.ceremonyFx = g;
+    this.ceremonyFxMap.set(v, g);
     return g;
   }
 
-  private ensureCeremonyFinishFx(): THREE.Group {
-    if (this.ceremonyFinishFx) return this.ceremonyFinishFx;
+  private ensureCeremonyFinishFxFor(v: VillagerEntity): THREE.Group {
+    const existing = this.ceremonyFinishFxMap.get(v);
+    if (existing) return existing;
     const g = new THREE.Group();
 
     const shockMat = new THREE.MeshBasicMaterial({
@@ -1865,7 +1897,7 @@ export class SectSystem {
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     });
-    const shockSeal = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 2.35), shockMat);
+    const shockSeal = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9), shockMat);
     shockSeal.rotation.x = -Math.PI / 2;
     shockSeal.position.y = 0.035;
     shockSeal.renderOrder = 4;
@@ -1880,8 +1912,8 @@ export class SectSystem {
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     });
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.44, 3.4, 16, 1, true), pillarMat);
-    pillar.position.y = 1.7;
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.38, 3.1, 16, 1, true), pillarMat);
+    pillar.position.y = 1.55;
     pillar.renderOrder = 5;
     g.add(pillar);
 
@@ -1894,12 +1926,12 @@ export class SectSystem {
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     });
-    const ascendHalo = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 1.42), haloMat);
+    const ascendHalo = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 1.24), haloMat);
     ascendHalo.rotation.x = -Math.PI / 2;
     ascendHalo.renderOrder = 5;
     g.add(ascendHalo);
 
-    const wingGeo = new THREE.PlaneGeometry(0.18, 0.72);
+    const wingGeo = new THREE.PlaneGeometry(0.16, 0.64);
     const wingMat = new THREE.MeshBasicMaterial({
       map: this.getCeremonyTexture('blade'),
       color: 0xffdf80,
@@ -1921,35 +1953,75 @@ export class SectSystem {
     g.userData = { shockSeal, shockMat, pillar, pillarMat, ascendHalo, haloMat, wingBlades, wingMat };
     g.visible = false;
     this.scene.add(g);
-    this.ceremonyFinishFx = g;
+    this.ceremonyFinishFxMap.set(v, g);
     return g;
   }
 
-  private hideCeremonyFx(): void {
-    if (this.ceremonyFx) this.ceremonyFx.visible = false;
-    if (this.ceremonyFinishFx) this.ceremonyFinishFx.visible = false;
+  private disposeCeremonyFxFor(v: VillagerEntity, which: 'both' | 'ritual' | 'finish' = 'both'): void {
+    if (which === 'both' || which === 'ritual') {
+      const fg = this.ceremonyFxMap.get(v);
+      if (fg) {
+        this.scene.remove(fg);
+        this.world.fx.disposeObjectTree(fg);
+        this.ceremonyFxMap.delete(v);
+      }
+    }
+    if (which === 'both' || which === 'finish') {
+      const ffg = this.ceremonyFinishFxMap.get(v);
+      if (ffg) {
+        this.scene.remove(ffg);
+        this.world.fx.disposeObjectTree(ffg);
+        this.ceremonyFinishFxMap.delete(v);
+      }
+    }
+  }
+
+  private hideCeremonyFx(disposeUnused = false): void {
+    for (const [v, g] of this.ceremonyFxMap) {
+      g.visible = false;
+      if (disposeUnused) {
+        this.scene.remove(g);
+        this.world.fx.disposeObjectTree(g);
+        this.ceremonyFxMap.delete(v);
+      }
+    }
+    for (const [v, g] of this.ceremonyFinishFxMap) {
+      g.visible = false;
+      if (disposeUnused) {
+        this.scene.remove(g);
+        this.world.fx.disposeObjectTree(g);
+        this.ceremonyFinishFxMap.delete(v);
+      }
+    }
   }
 
   private stepCeremonyFinishEffects(dt: number, showSect: boolean): void {
-    let activeFinishV: VillagerEntity | null = null;
     const smooth01 = (x: number) => {
       const t = Math.max(0, Math.min(1, x));
       return t * t * (3 - 2 * t);
     };
 
+    const finishingSet = new Set<VillagerEntity>();
+    let lastFinishPos: { x: number; z: number } | null = null;
+
     for (const v of this.world.vs) {
       const f = v.ceremonyFinish;
-      if (!f) continue;
+      if (!f) {
+        this.disposeCeremonyFxFor(v, 'finish');
+        continue;
+      }
       f.t += dt;
       if (f.t >= f.du) {
         v.ceremonyFinish = null;
         v.ceremonyFloatY = 0;
         v.zp = null;
         v.zt = null;
+        this.disposeCeremonyFxFor(v, 'finish');
         continue;
       }
 
-      activeFinishV = v;
+      finishingSet.add(v);
+      lastFinishPos = { x: f.x, z: f.z };
       v.vx = 0;
       v.vz = 0;
       v.wb = 0;
@@ -1960,7 +2032,6 @@ export class SectSystem {
 
       const t = f.t;
       if (t < 0.34) {
-        // Stage 1: Qi coil & rise upward
         const u = smooth01(t / 0.34);
         v.ceremonyFloatY = lerp(f.startFloatY, 0.56, u);
         v.m.rotation.y = f.baseYaw;
@@ -1976,7 +2047,6 @@ export class SectSystem {
           lz1: 0.04,
         };
       } else if (t < 1.18) {
-        // Stage 2: 360-degree ascension spin & arm-open unleash
         const u = smooth01((t - 0.34) / 0.84);
         v.ceremonyFloatY = 0.56 - Math.sin(u * Math.PI * 0.5) * 0.06;
         v.m.rotation.y = f.baseYaw + u * Math.PI * 2;
@@ -1992,7 +2062,6 @@ export class SectSystem {
           lz1: 0.06,
         };
       } else if (t < 1.72) {
-        // Stage 3: Graceful feather descent
         const u = smooth01((t - 1.18) / 0.54);
         v.ceremonyFloatY = lerp(0.5, 0, u);
         v.m.rotation.y = f.baseYaw;
@@ -2008,7 +2077,6 @@ export class SectSystem {
           lz1: 0,
         };
       } else {
-        // Stage 4: Heroic sword-salute & settle
         v.ceremonyFloatY = 0;
         v.m.rotation.y = f.baseYaw;
         v.zp = {
@@ -2023,78 +2091,83 @@ export class SectSystem {
           lz1: 0,
         };
       }
+
+      const fxG = this.ensureCeremonyFinishFxFor(v);
+      if (!showSect || f.t >= 1.6) {
+        fxG.visible = false;
+        continue;
+      }
+
+      fxG.visible = true;
+      fxG.position.set(f.x, 0, f.z);
+
+      const ud = fxG.userData as {
+        shockSeal: THREE.Mesh;
+        shockMat: THREE.MeshBasicMaterial;
+        pillar: THREE.Mesh;
+        pillarMat: THREE.MeshBasicMaterial;
+        ascendHalo: THREE.Mesh;
+        haloMat: THREE.MeshBasicMaterial;
+        wingBlades: THREE.Mesh[];
+        wingMat: THREE.MeshBasicMaterial;
+      };
+
+      const fxU = Math.max(0, Math.min(1, f.t / 1.6));
+      const burstIn = smooth01(f.t / 0.28);
+      const fadeOut = 1 - smooth01((f.t - 0.55) / 1.05);
+      const env = Math.max(0, Math.min(1, burstIn * fadeOut));
+
+      ud.shockMat.color.setHex(f.col);
+      ud.shockMat.opacity = 0.88 * (1 - fxU);
+      ud.shockSeal.scale.setScalar(0.35 + fxU * 1.15);
+      ud.shockSeal.rotation.z = f.t * 1.4;
+
+      ud.pillarMat.color.setHex(f.col);
+      ud.pillarMat.opacity = 0.52 * env;
+      const beamWidth = 1.25 - fxU * 0.72;
+      ud.pillar.scale.set(beamWidth, 0.65 + burstIn * 0.45, beamWidth);
+
+      ud.haloMat.color.setHex(f.col);
+      ud.haloMat.opacity = 0.92 * env;
+      ud.ascendHalo.position.y = 0.08 + fxU * 1.75;
+      ud.ascendHalo.scale.setScalar(0.65 + Math.sin(fxU * Math.PI) * 0.55);
+      ud.ascendHalo.rotation.z = -f.t * 4.2;
+
+      ud.wingMat.color.setHex(f.col);
+      ud.wingMat.opacity = 0.88 * env;
+      const spread = 0.25 + smooth01((f.t - 0.22) / 0.85) * 0.78;
+      const baseSpin = f.t * 2.8;
+      const floatCenterY = 0.52 + (v.ceremonyFloatY || 0);
+      for (let k = 0; k < ud.wingBlades.length; k++) {
+        const wb = ud.wingBlades[k];
+        const ang = (k / 6) * Math.PI * 2 + baseSpin;
+        wb.position.set(
+          Math.cos(ang) * spread,
+          floatCenterY + Math.sin(ang * 2 + f.t * 4) * 0.12,
+          Math.sin(ang) * spread
+        );
+        wb.rotation.set(0.32, -ang + Math.PI * 0.5, 0.28);
+        wb.scale.set(1, 0.75 + env * 0.55, 1);
+      }
     }
 
-    if (!this.ceremonyActiveV) {
-      if (activeFinishV?.ceremonyFinish) {
+    for (const [v] of this.ceremonyFinishFxMap) {
+      if (!this.world.vs.includes(v) || !v.ceremonyFinish) {
+        this.disposeCeremonyFxFor(v, 'finish');
+      }
+    }
+
+    if (this.ceremonyParticipants.length === 0) {
+      if (finishingSet.size > 0 && lastFinishPos) {
         this.world.ceremonyZone = {
-          x: activeFinishV.ceremonyFinish.x,
-          z: activeFinishV.ceremonyFinish.z,
-          r: 0.96,
-          actor: activeFinishV,
+          x: this.world.FX,
+          z: this.world.FZ,
+          r: 1.15,
+          actors: finishingSet,
         };
       } else {
         this.world.ceremonyZone = null;
       }
-    }
-
-    if (!activeFinishV || !showSect || activeFinishV.ceremonyFinish!.t >= 1.6) {
-      if (this.ceremonyFinishFx) this.ceremonyFinishFx.visible = false;
-      return;
-    }
-
-    const f = activeFinishV.ceremonyFinish!;
-    const fxG = this.ensureCeremonyFinishFx();
-    fxG.visible = true;
-    fxG.position.set(f.x, 0, f.z);
-
-    const ud = fxG.userData as {
-      shockSeal: THREE.Mesh;
-      shockMat: THREE.MeshBasicMaterial;
-      pillar: THREE.Mesh;
-      pillarMat: THREE.MeshBasicMaterial;
-      ascendHalo: THREE.Mesh;
-      haloMat: THREE.MeshBasicMaterial;
-      wingBlades: THREE.Mesh[];
-      wingMat: THREE.MeshBasicMaterial;
-    };
-
-    const fxU = Math.max(0, Math.min(1, f.t / 1.6));
-    const burstIn = smooth01(f.t / 0.28);
-    const fadeOut = 1 - smooth01((f.t - 0.55) / 1.05);
-    const env = Math.max(0, Math.min(1, burstIn * fadeOut));
-
-    ud.shockMat.color.setHex(f.col);
-    ud.shockMat.opacity = 0.88 * (1 - fxU);
-    ud.shockSeal.scale.setScalar(0.35 + fxU * 1.15);
-    ud.shockSeal.rotation.z = f.t * 1.4;
-
-    ud.pillarMat.color.setHex(f.col);
-    ud.pillarMat.opacity = 0.52 * env;
-    const beamWidth = 1.25 - fxU * 0.72;
-    ud.pillar.scale.set(beamWidth, 0.65 + burstIn * 0.45, beamWidth);
-
-    ud.haloMat.color.setHex(f.col);
-    ud.haloMat.opacity = 0.92 * env;
-    ud.ascendHalo.position.y = 0.08 + fxU * 1.75;
-    ud.ascendHalo.scale.setScalar(0.65 + Math.sin(fxU * Math.PI) * 0.55);
-    ud.ascendHalo.rotation.z = -f.t * 4.2;
-
-    ud.wingMat.color.setHex(f.col);
-    ud.wingMat.opacity = 0.88 * env;
-    const spread = 0.25 + smooth01((f.t - 0.22) / 0.85) * 0.78;
-    const baseSpin = f.t * 2.8;
-    const floatCenterY = 0.52 + (activeFinishV.ceremonyFloatY || 0);
-    for (let k = 0; k < ud.wingBlades.length; k++) {
-      const wb = ud.wingBlades[k];
-      const ang = (k / 6) * Math.PI * 2 + baseSpin;
-      wb.position.set(
-        Math.cos(ang) * spread,
-        floatCenterY + Math.sin(ang * 2 + f.t * 4) * 0.12,
-        Math.sin(ang) * spread
-      );
-      wb.rotation.set(0.32, -ang + Math.PI * 0.5, 0.28);
-      wb.scale.set(1, 0.75 + env * 0.55, 1);
     }
   }
 
@@ -2110,9 +2183,8 @@ export class SectSystem {
     const startFloatY = v.ceremonyFloatY ?? 0.24;
 
     d.ceremony = null;
-    if (this.ceremonyActiveV === v) this.ceremonyActiveV = null;
-    this.ceremonyQueue = this.ceremonyQueue.filter((q) => q !== v);
-    this.hideCeremonyFx();
+    this.ceremonyParticipants = this.ceremonyParticipants.filter((q) => q !== v);
+    this.disposeCeremonyFxFor(v, 'ritual');
 
     if (mode === 'awaken') {
       d.ln = targetLn;
@@ -2240,124 +2312,82 @@ export class SectSystem {
   }
 
   private stepLineageCeremony(dt: number): void {
-    // Re-enqueue any disciples whose saved ceremony is still pending
+    // Sync all disciples with pending ceremony immediately (all Lv.5 / switching perform simultaneously!)
     for (const v of this.world.vs) {
-      if (!v.wk && v.sx?.ceremony && v !== this.ceremonyActiveV && !this.ceremonyQueue.includes(v)) {
-        this.ceremonyQueue.push(v);
+      if (!v.wk && v.sx?.ceremony && !this.ceremonyParticipants.includes(v)) {
+        this.ceremonyParticipants.push(v);
+        this.beginActiveCeremony(v);
       }
     }
 
-    // Drop invalid active ceremony
-    if (this.ceremonyActiveV && (this.ceremonyActiveV.wk || !this.ceremonyActiveV.sx?.ceremony)) {
-      this.ceremonyActiveV.ceremonyStill = false;
-      this.ceremonyActiveV.ceremonyFloatY = 0;
-      this.ceremonyActiveV = null;
-      this.world.ceremonyZone = null;
-      this.hideCeremonyFx();
+    // Prune invalid or completed participants
+    for (let i = this.ceremonyParticipants.length - 1; i >= 0; i--) {
+      const pv = this.ceremonyParticipants[i];
+      if (!this.world.vs.includes(pv) || pv.wk || !pv.sx?.ceremony) {
+        pv.ceremonyStill = false;
+        pv.ceremonyFloatY = 0;
+        this.disposeCeremonyFxFor(pv, 'ritual');
+        this.ceremonyParticipants.splice(i, 1);
+      }
     }
-
-    // Promote next disciple from queue if none active
-    while (!this.ceremonyActiveV && this.ceremonyQueue.length > 0) {
-      const next = this.ceremonyQueue.shift()!;
-      if (!next.wk && next.sx?.ceremony && this.world.vs.includes(next)) {
-        this.ceremonyActiveV = next;
-        this.beginActiveCeremony(next);
-        this.ceremonyQueue = this.ceremonyQueue.filter((q) => q !== next);
-        this.MP.s = 'ceremony_walk';
-        this.MP.t = 0;
-        this.MP.d = 999;
-        this.MP.fx = 0;
-        this.MP.bt = 0;
-        this.cb.pop(
-          next.m.position.x,
-          next.m.position.z,
-          next.sx.ceremony.mode === 'switch' ? '🔄 เดินไปลานน้ำพุปราณเปลี่ยนสาย' : '🙏 เดินไปลานน้ำพุปราณรับพิธีเลือกสาย'
-        );
+    for (const [fxV] of this.ceremonyFxMap) {
+      if (!this.ceremonyParticipants.includes(fxV)) {
+        this.disposeCeremonyFxFor(fxV, 'ritual');
       }
     }
 
-    const qSpots = this.getHallFrontSpots();
-    for (let qi = 0; qi < this.ceremonyQueue.length; qi++) {
-      const qv = this.ceremonyQueue[qi];
-      if (!qv || qv.wk || !qv.sx?.ceremony || qv === this.ceremonyActiveV) continue;
-      if (!qv.carry && (qv.job || qv.task || qv.fe)) {
-        this.world.abortDiscipleWork(qv);
-      }
-      qv.tr = null;
-      qv.pk = null;
-      if (qv.br) this.world.brEnd(qv);
-      qv.brT = qv.pkT = 3;
-      if (!qv.carry && !qv.job) {
-        const qSpot = this.getCeremonyQueueSpot(qi);
-        qv.zt = { x: qSpot.x, z: qSpot.z };
-        const qDist = Math.hypot(qSpot.x - qv.m.position.x, qSpot.z - qv.m.position.z);
-        if (qDist <= 0.24) {
-          qv.vx = 0;
-          qv.vz = 0;
-          qv.wb = 0;
-          qv._mv = false;
-          qv.ceremonyStill = true;
-          turn(qv.m, Math.atan2(qSpots.center.x - qv.m.position.x, qSpots.center.z - qv.m.position.z), dt * 6);
-          qv.zp = { a0: -0.1, a1: -0.1, az0: 0.03, az1: -0.03, ln: 0.01, tw: 0 };
-        } else {
-          qv.ceremonyStill = false;
-          qv.zp = null;
-        }
-      }
-    }
-
-    const v = this.ceremonyActiveV;
-    const d = v?.sx;
-    const c = d?.ceremony;
-    if (!v || !d || !c) {
-      this.hideCeremonyFx();
-      this.world.ceremonyZone = null;
+    if (this.ceremonyParticipants.length === 0) {
       if (this.MP.s === 'ceremony_walk' || this.MP.s === 'ceremony') {
         this.mNext('idle');
       }
       return;
     }
 
+    // Keep stable participant ordering by disciple id so positions around the pond stay orderly
+    this.ceremonyParticipants.sort((a, b) => this.eid(a) - this.eid(b));
+
     const spots = this.getHallFrontSpots();
-    const discPos = v.m.position;
+    const discSpots = this.getCeremonyDiscipleSpots(this.ceremonyParticipants.length, spots.master);
     const mPos = this.MP;
+    const fx = this.world.FX;
+    const fz = this.world.FZ;
+
+    const actorSet = new Set<unknown>(this.ceremonyParticipants);
+    for (const v of this.world.vs) {
+      if (v.ceremonyFinish) actorSet.add(v);
+    }
     this.world.ceremonyZone = {
-      x: spots.center.x,
-      z: spots.center.z,
-      r: 1.04,
-      actor: v,
+      x: fx,
+      z: fz,
+      r: this.ceremonyParticipants.length > 7 ? 1.48 : 1.18,
+      actors: actorSet,
     };
 
-    if (c.phase === 'walk') {
+    const mDist = Math.hypot(spots.master.x - mPos.x, spots.master.z - mPos.z);
+    const anyRitual = this.ceremonyParticipants.some((pv) => pv.sx?.ceremony?.phase === 'ritual');
+    const masterArrived = mDist <= 0.24;
+
+    if (anyRitual && mDist <= 0.35) {
+      // Master stays in calm ritual stance at opposite side of bridge while new disciples join around the pond
+      this.MP.s = 'ceremony';
+      this.MP.d = 999;
+      this.MP.gx = spots.master.x;
+      this.MP.gz = spots.master.z;
+      const mSettle = Math.min(1, dt * 8);
+      mPos.x += (spots.master.x - mPos.x) * mSettle;
+      mPos.z += (spots.master.z - mPos.z) * mSettle;
+      mPos.vx = 0;
+      mPos.vz = 0;
+      mPos.wb = 0;
+      this.MA.grp.position.set(mPos.x, 0, mPos.z);
+      turn(this.MA.grp, Math.atan2(fx - mPos.x, fz - mPos.z), dt * 8);
+    } else {
       this.MP.s = 'ceremony_walk';
       this.MP.gx = spots.master.x;
       this.MP.gz = spots.master.z;
       this.MP.d = 999;
 
-      v.zt = { x: spots.disciple.x, z: spots.disciple.z };
-      v.ceremonyFloatY = 0;
-      c.walkT = (c.walkT || 0) + dt;
-
-      const dDist = Math.hypot(spots.disciple.x - discPos.x, spots.disciple.z - discPos.z);
-      const mDist = Math.hypot(spots.master.x - mPos.x, spots.master.z - mPos.z);
-
-      if (dDist <= 0.16) {
-        const settle = Math.min(1, dt * 10);
-        discPos.x += (spots.disciple.x - discPos.x) * settle;
-        discPos.z += (spots.disciple.z - discPos.z) * settle;
-        v.vx = 0;
-        v.vz = 0;
-        v.wb = 0;
-        v._mv = false;
-        v.ceremonyStill = true;
-        turn(v.m, Math.atan2(spots.master.x - discPos.x, spots.master.z - discPos.z), dt * 8);
-        v.zp = { a0: -0.14, a1: -0.14, az0: 0.04, az1: -0.04, ln: 0.02, tw: 0 };
-      } else {
-        v.ceremonyStill = false;
-        v.zp = null;
-      }
-
-      if (mDist <= 0.16) {
+      if (mDist <= 0.18) {
         const settle = Math.min(1, dt * 10);
         mPos.x += (spots.master.x - mPos.x) * settle;
         mPos.z += (spots.master.z - mPos.z) * settle;
@@ -2365,32 +2395,13 @@ export class SectSystem {
         mPos.vz = 0;
         mPos.wb = 0;
         this.MA.grp.position.set(mPos.x, 0, mPos.z);
-        turn(this.MA.grp, Math.atan2(spots.disciple.x - mPos.x, spots.disciple.z - mPos.z), dt * 8);
-      }
-
-      // Smooth qinggong vault assist if either actor is still > 0.65 away after 14s (no instant teleport)
-      if (c.walkT >= 14) {
-        const dpAny = discPos as THREE.Vector3 & {
-          ghost?: number;
-          ghostDur?: number;
-          ghostH?: number;
-          ghostExt?: number;
-          windT?: number;
-        };
-        if (dDist > 0.65 && !(dpAny.ghost && dpAny.ghost > 0)) {
-          const vh = this.world.vaultHeightAt(discPos.x, discPos.z, spots.disciple.x, spots.disciple.z);
-          const dur = Math.max(1.04, Math.min(1.62, 0.88 + vh * 0.22));
-          dpAny.ghostH = vh;
-          dpAny.ghostDur = dur;
-          dpAny.ghost = dur;
-          dpAny.ghostExt = 0;
-          dpAny.windT = 0.14;
-          if (this.v !== 1 && !this.FAR) {
-            this.world.fx.jumpWind(discPos.x, this.world.jy(discPos), discPos.z, 0xeaf8ff, 0.62, 'takeoff');
-          }
-          this.cb.sfx('jump', discPos.x, discPos.z, { vol: 0.5 });
-        }
-        if (mDist > 0.65 && !(mPos.ghost && mPos.ghost > 0)) {
+        turn(this.MA.grp, Math.atan2(fx - mPos.x, fz - mPos.z), dt * 8);
+      } else {
+        const maxWalkT = this.ceremonyParticipants.reduce(
+          (mx, pv) => Math.max(mx, pv.sx?.ceremony?.walkT || 0),
+          0
+        );
+        if (maxWalkT >= 14 && mDist > 0.65 && !(mPos.ghost && mPos.ghost > 0)) {
           const vh = this.world.vaultHeightAt(mPos.x, mPos.z, spots.master.x, spots.master.z);
           const dur = Math.max(1.38, Math.min(2.05, (0.88 + vh * 0.22) * 1.45));
           mPos.ghostH = vh;
@@ -2404,159 +2415,238 @@ export class SectSystem {
           this.cb.sfx('jump', mPos.x, mPos.z, { vol: 0.5 });
         }
       }
+    }
 
-      if (dDist <= 0.22 && mDist <= 0.22) {
-        c.phase = 'ritual';
-        c.milestone = 0;
-        c.fxT = 0;
-        this.ceremonyOrbitPhase = 0;
-        this.ceremonyHoverPhase = 0;
-        v.ceremonyStill = true;
-        v.vx = 0;
-        v.vz = 0;
-        v.wb = 0;
-        v._mv = false;
-        this.MP.s = 'ceremony';
-        this.MP.t = 0;
-        this.MP.d = 999;
-        this.MP.vx = 0;
-        this.MP.vz = 0;
-        this.MP.wb = 0;
-        this.cb.pop(
-          spots.master.x,
-          spots.master.z,
-          c.mode === 'switch' ? '🔄 เริ่มพิธีเปลี่ยนสายพลัง (1 นาที)' : '☯️ เริ่มพิธีเลือกสายพลัง (1 นาที)'
-        );
-        this.cb.sfx('ui', spots.center.x, spots.center.z);
-        this.cb.onUiSync();
+    const completedList: VillagerEntity[] = [];
+    let needUiSync = false;
+    let minRemSec = 999;
+
+    for (let idx = 0; idx < this.ceremonyParticipants.length; idx++) {
+      const v = this.ceremonyParticipants[idx];
+      const d = v.sx;
+      const c = d?.ceremony;
+      if (!d || !c) continue;
+      const slotSpot = discSpots[idx] ?? spots.disciple;
+      const discPos = v.m.position;
+
+      // Clear residual work/break tasks cleanly
+      if (v.tr || v.pk || v.job || v.task || v.fe) {
+        this.world.abortDiscipleWork(v);
+        v.tr = null;
+        v.pk = null;
+        v.job = null;
+        v.task = null;
+        v.fe = null;
       }
-      this.hideCeremonyFx();
-      return;
+      if (v.br) this.world.brEnd(v);
+      v.brT = v.pkT = 3;
+
+      if (c.phase === 'walk') {
+        v.zt = { x: slotSpot.x, z: slotSpot.z };
+        v.ceremonyFloatY = 0;
+        c.walkT = (c.walkT || 0) + dt;
+        const dDist = Math.hypot(slotSpot.x - discPos.x, slotSpot.z - discPos.z);
+
+        if (dDist <= 0.18) {
+          const settle = Math.min(1, dt * 10);
+          discPos.x += (slotSpot.x - discPos.x) * settle;
+          discPos.z += (slotSpot.z - discPos.z) * settle;
+          v.vx = 0;
+          v.vz = 0;
+          v.wb = 0;
+          v._mv = false;
+          v.ceremonyStill = true;
+          turn(v.m, Math.atan2(spots.master.x - discPos.x, spots.master.z - discPos.z), dt * 8);
+          v.zp = { a0: -0.14, a1: -0.14, az0: 0.04, az1: -0.04, ln: 0.02, tw: 0 };
+        } else {
+          v.ceremonyStill = false;
+          v.zp = null;
+          if (c.walkT >= 14 && dDist > 0.65) {
+            const dpAny = discPos as THREE.Vector3 & {
+              ghost?: number;
+              ghostDur?: number;
+              ghostH?: number;
+              ghostExt?: number;
+              windT?: number;
+            };
+            if (!(dpAny.ghost && dpAny.ghost > 0)) {
+              const vh = this.world.vaultHeightAt(discPos.x, discPos.z, slotSpot.x, slotSpot.z);
+              const dur = Math.max(1.04, Math.min(1.62, 0.88 + vh * 0.22));
+              dpAny.ghostH = vh;
+              dpAny.ghostDur = dur;
+              dpAny.ghost = dur;
+              dpAny.ghostExt = 0;
+              dpAny.windT = 0.14;
+              if (this.v !== 1 && !this.FAR) {
+                this.world.fx.jumpWind(discPos.x, this.world.jy(discPos), discPos.z, 0xeaf8ff, 0.62, 'takeoff');
+              }
+              this.cb.sfx('jump', discPos.x, discPos.z, { vol: 0.5 });
+            }
+          }
+        }
+
+        if (dDist <= 0.24 && (masterArrived || anyRitual)) {
+          c.phase = 'ritual';
+          c.milestone = 0;
+          c.fxT = 0;
+          v.ceremonyStill = true;
+          v.vx = 0;
+          v.vz = 0;
+          v.wb = 0;
+          v._mv = false;
+          if (!anyRitual) {
+            this.MP.s = 'ceremony';
+            this.MP.t = 0;
+            this.MP.d = 999;
+            this.MP.vx = 0;
+            this.MP.vz = 0;
+            this.MP.wb = 0;
+            this.cb.pop(
+              spots.master.x,
+              spots.master.z,
+              c.mode === 'switch' ? '🔄 เริ่มพิธีเปลี่ยนสายพลัง (1 นาที)' : '☯️ เริ่มพิธีเลือกสายพลัง (1 นาที)'
+            );
+            this.cb.sfx('ui', spots.center.x, spots.center.z);
+          }
+          needUiSync = true;
+        } else {
+          this.disposeCeremonyFxFor(v, 'ritual');
+        }
+        continue;
+      }
+
+      // Phase: ritual — each disciple smoothly holds their neat pond-ring slot and completes independently
+      v.ceremonyStill = true;
+      v.vx = 0;
+      v.vz = 0;
+      v.wb = 0;
+      v._mv = false;
+      const ringGlide = Math.min(1, dt * 8);
+      discPos.x += (slotSpot.x - discPos.x) * ringGlide;
+      discPos.z += (slotSpot.z - discPos.z) * ringGlide;
+      v.zt = { x: slotSpot.x, z: slotSpot.z };
+      turn(v.m, Math.atan2(spots.master.x - discPos.x, spots.master.z - discPos.z), dt * 8);
+
+      c.remSec = Math.max(0, c.remSec - dt);
+      c.fxT = (c.fxT || 0) + dt;
+      minRemSec = Math.min(minRemSec, c.remSec);
+      const prog = Math.max(0, Math.min(1, 1 - c.remSec / Math.max(1, c.totalSec)));
+      const fxCol = LN[c.targetLn]?.c ?? 0xffd23a;
+
+      const suspenseU = c.remSec <= 8 ? Math.max(0, Math.min(1, (8 - c.remSec) / 8)) : 0;
+      const slowFactor = suspenseU > 0 ? 0.06 + 0.94 * Math.pow(1 - suspenseU, 2.35) : 1;
+      const heartbeat =
+        suspenseU > 0
+          ? Math.pow(0.5 + 0.5 * Math.sin(c.fxT * (5.2 - suspenseU * 2.4)), 3) * suspenseU
+          : 0;
+
+      const rise = Math.min(1, c.fxT / 1.5);
+      const smoothRise = rise * rise * (3 - 2 * rise);
+
+      const fxG = this.ensureCeremonyFxFor(v);
+      const ud = fxG.userData as {
+        sealOuter: THREE.Mesh;
+        outerMat: THREE.MeshBasicMaterial;
+        sealInner: THREE.Mesh;
+        innerMat: THREE.MeshBasicMaterial;
+        veil: THREE.Mesh;
+        veilMat: THREE.MeshBasicMaterial;
+        blades: THREE.Mesh[];
+        bladeMat: THREE.MeshBasicMaterial;
+        orbitPhase: number;
+        hoverPhase: number;
+      };
+
+      ud.hoverPhase += dt * (2.1 * (0.28 + 0.72 * (1 - suspenseU)));
+      const floatY =
+        (0.24 + suspenseU * 0.14 + Math.sin(ud.hoverPhase) * (0.03 * (1 - suspenseU * 0.65))) * smoothRise;
+      v.ceremonyFloatY = floatY;
+
+      v.zp = {
+        a0: -0.78 - suspenseU * 0.24,
+        a1: -0.78 - suspenseU * 0.24,
+        az0: -0.22 - suspenseU * 0.12,
+        az1: 0.22 + suspenseU * 0.12,
+        ln: -0.03 + suspenseU * 0.06,
+        tw: 0,
+        sitL: -0.18 * smoothRise,
+        lz0: -0.05 * smoothRise,
+        lz1: 0.05 * smoothRise,
+      };
+
+      fxG.visible = this.cb.getRun() && this.v !== 1;
+      fxG.position.set(discPos.x, 0, discPos.z);
+
+      const isSwitchMode = c.mode === 'switch';
+      const finalLock = c.remSec <= 2.0;
+      const teaseStage = !isSwitchMode && c.remSec <= 8 && !finalLock;
+      const teaseStep = Math.floor(Math.pow(Math.max(0, 8 - c.remSec), 0.72) * 3.2);
+      const teaseCol = LN[teaseStep % LN.length]?.c ?? fxCol;
+      const mainCol = finalLock
+        ? fxCol
+        : teaseStage
+        ? teaseCol
+        : isSwitchMode
+        ? suspenseU > 0
+          ? fxCol
+          : 0xb07cff
+        : 0xffd26a;
+      const subCol = finalLock
+        ? fxCol
+        : teaseStage
+        ? teaseCol
+        : isSwitchMode
+        ? suspenseU > 0
+          ? fxCol
+          : 0x5ce8ff
+        : 0x7ef2dc;
+
+      const sealPulseScale = 1 + heartbeat * 0.08;
+      ud.outerMat.color.setHex(mainCol);
+      ud.outerMat.opacity = Math.min(1, (0.66 + prog * 0.24 + heartbeat * 0.12) * smoothRise);
+      ud.sealOuter.scale.setScalar(sealPulseScale);
+      ud.sealOuter.rotation.z += dt * (isSwitchMode ? -0.65 - prog * 1.25 : 0.45 + prog * 1.1) * slowFactor;
+
+      ud.innerMat.color.setHex(subCol);
+      ud.innerMat.opacity = Math.min(1, (0.62 + prog * 0.24 + heartbeat * 0.14) * smoothRise);
+      ud.sealInner.position.y = 0.06 + floatY * 0.28;
+      ud.sealInner.scale.setScalar(1 + heartbeat * 0.1);
+      ud.sealInner.rotation.z += dt * (isSwitchMode ? 0.95 + prog * 1.55 : -(0.75 + prog * 1.4)) * slowFactor;
+
+      ud.veilMat.color.setHex(mainCol);
+      ud.veilMat.opacity =
+        (0.09 + prog * 0.11 + heartbeat * 0.12 + Math.sin(ud.hoverPhase * 1.5) * 0.02) * smoothRise;
+      ud.veil.position.y = 0.62 + floatY * 0.5;
+      ud.veil.scale.set(1 - suspenseU * 0.12, 1 + suspenseU * 0.15, 1 - suspenseU * 0.12);
+
+      ud.bladeMat.color.setHex(finalLock ? fxCol : teaseStage ? teaseCol : isSwitchMode ? 0x9ef6ff : 0xffe49a);
+      ud.bladeMat.opacity = Math.min(1, (0.52 + prog * 0.28 + heartbeat * 0.16) * smoothRise);
+      ud.orbitPhase += dt * (0.95 + prog * 0.95) * slowFactor;
+      const bladeRad = (suspenseU > 0 ? 0.44 - suspenseU * 0.09 : 0.48 - prog * 0.06) + heartbeat * 0.025;
+      for (let k = 0; k < ud.blades.length; k++) {
+        const ang = ud.orbitPhase + (k / ud.blades.length) * Math.PI * 2;
+        const blade = ud.blades[k];
+        blade.position.set(
+          Math.cos(ang) * bladeRad,
+          0.48 + floatY + Math.sin(ud.hoverPhase * 1.15 + k * 1.57) * (0.09 * (1 - suspenseU * 0.55)),
+          Math.sin(ang) * bladeRad
+        );
+        blade.rotation.set(0.24 - suspenseU * 0.14, -ang + Math.PI * 0.5, 0);
+      }
+
+      if (c.remSec <= 0) {
+        completedList.push(v);
+      }
     }
 
-    // Phase: ritual (60s exact real-time countdown) — Master stands calmly, Disciple levitates slightly
-    this.MP.s = 'ceremony';
-    this.MP.d = 999;
-    this.MP.x = spots.master.x;
-    this.MP.z = spots.master.z;
-    this.MP.gx = spots.master.x;
-    this.MP.gz = spots.master.z;
-    this.MP.vx = 0;
-    this.MP.vz = 0;
-    this.MP.wb = 0;
-    this.MA.grp.position.set(spots.master.x, 0, spots.master.z);
-
-    v.ceremonyStill = true;
-    v.vx = 0;
-    v.vz = 0;
-    v.wb = 0;
-    v._mv = false;
-    discPos.x = spots.disciple.x;
-    discPos.z = spots.disciple.z;
-    v.zt = { x: spots.disciple.x, z: spots.disciple.z };
-    turn(v.m, Math.atan2(this.MP.x - discPos.x, this.MP.z - discPos.z), dt * 8);
-    turn(this.MA.grp, Math.atan2(discPos.x - this.MP.x, discPos.z - this.MP.z), dt * 8);
-
-    c.remSec = Math.max(0, c.remSec - dt);
-    c.fxT = (c.fxT || 0) + dt;
-    const prog = Math.max(0, Math.min(1, 1 - c.remSec / Math.max(1, c.totalSec)));
-    const fxCol = LN[c.targetLn]?.c ?? 0xffd23a;
-
-    // Dramatic slow-motion deceleration in the final 8 seconds to build suspense
-    const suspenseU = c.remSec <= 8 ? Math.max(0, Math.min(1, (8 - c.remSec) / 8)) : 0;
-    const slowFactor = suspenseU > 0 ? 0.06 + 0.94 * Math.pow(1 - suspenseU, 2.35) : 1;
-    const heartbeat =
-      suspenseU > 0
-        ? Math.pow(0.5 + 0.5 * Math.sin(c.fxT * (5.2 - suspenseU * 2.4)), 3) * suspenseU
-        : 0;
-
-    // Gentle levitation (~0.24m off ground, rising slightly higher & slowing down during climax)
-    const rise = Math.min(1, c.fxT / 1.5);
-    const smoothRise = rise * rise * (3 - 2 * rise);
-    this.ceremonyHoverPhase += dt * (2.1 * (0.28 + 0.72 * (1 - suspenseU)));
-    const floatY =
-      (0.24 + suspenseU * 0.14 + Math.sin(this.ceremonyHoverPhase) * (0.03 * (1 - suspenseU * 0.65))) *
-      smoothRise;
-    v.ceremonyFloatY = floatY;
-
-    // Serene levitating qi-gathering pose (no fidgeting or pacing)
-    v.zp = {
-      a0: -0.78 - suspenseU * 0.24,
-      a1: -0.78 - suspenseU * 0.24,
-      az0: -0.22 - suspenseU * 0.12,
-      az1: 0.22 + suspenseU * 0.12,
-      ln: -0.03 + suspenseU * 0.06,
-      tw: 0,
-      sitL: -0.18 * smoothRise,
-      lz0: -0.05 * smoothRise,
-      lz1: 0.05 * smoothRise,
-    };
-
-    // Update lightweight Bagua rune seals + slender spirit blades (zero spheres/orbs, zero allocations)
-    const fxG = this.ensureCeremonyFx();
-    fxG.visible = this.cb.getRun() && this.v !== 1;
-    fxG.position.set(discPos.x, 0, discPos.z);
-
-    const ud = fxG.userData as {
-      sealOuter: THREE.Mesh;
-      outerMat: THREE.MeshBasicMaterial;
-      sealInner: THREE.Mesh;
-      innerMat: THREE.MeshBasicMaterial;
-      veil: THREE.Mesh;
-      veilMat: THREE.MeshBasicMaterial;
-      blades: THREE.Mesh[];
-      bladeMat: THREE.MeshBasicMaterial;
-    };
-
-    const isSwitchMode = c.mode === 'switch';
-    const finalLock = c.remSec <= 2.0;
-    const teaseStage = !isSwitchMode && c.remSec <= 8 && !finalLock;
-    // Decelerating roulette color step from 8s -> 2s, then locks to destiny color in final 2s
-    const teaseStep = Math.floor(Math.pow(Math.max(0, 8 - c.remSec), 0.72) * 3.2);
-    const teaseCol = LN[teaseStep % LN.length]?.c ?? fxCol;
-    const mainCol = finalLock ? fxCol : teaseStage ? teaseCol : isSwitchMode ? (suspenseU > 0 ? fxCol : 0xb07cff) : 0xffd26a;
-    const subCol = finalLock ? fxCol : teaseStage ? teaseCol : isSwitchMode ? (suspenseU > 0 ? fxCol : 0x5ce8ff) : 0x7ef2dc;
-
-    const sealPulseScale = 1 + heartbeat * 0.08;
-    ud.outerMat.color.setHex(mainCol);
-    ud.outerMat.opacity = Math.min(1, (0.66 + prog * 0.24 + heartbeat * 0.12) * smoothRise);
-    ud.sealOuter.scale.setScalar(sealPulseScale);
-    ud.sealOuter.rotation.z += dt * (isSwitchMode ? -0.65 - prog * 1.25 : 0.45 + prog * 1.1) * slowFactor;
-
-    ud.innerMat.color.setHex(subCol);
-    ud.innerMat.opacity = Math.min(1, (0.62 + prog * 0.24 + heartbeat * 0.14) * smoothRise);
-    ud.sealInner.position.y = 0.06 + floatY * 0.28;
-    ud.sealInner.scale.setScalar(1 + heartbeat * 0.1);
-    ud.sealInner.rotation.z += dt * (isSwitchMode ? 0.95 + prog * 1.55 : -(0.75 + prog * 1.4)) * slowFactor;
-
-    ud.veilMat.color.setHex(mainCol);
-    ud.veilMat.opacity = (0.09 + prog * 0.11 + heartbeat * 0.12 + Math.sin(this.ceremonyHoverPhase * 1.5) * 0.02) * smoothRise;
-    ud.veil.position.y = 0.62 + floatY * 0.5;
-    ud.veil.scale.set(1 - suspenseU * 0.12, 1 + suspenseU * 0.15, 1 - suspenseU * 0.12);
-
-    ud.bladeMat.color.setHex(finalLock ? fxCol : teaseStage ? teaseCol : isSwitchMode ? 0x9ef6ff : 0xffe49a);
-    ud.bladeMat.opacity = Math.min(1, (0.52 + prog * 0.28 + heartbeat * 0.16) * smoothRise);
-    this.ceremonyOrbitPhase += dt * (0.95 + prog * 0.95) * slowFactor;
-    const bladeRad = (suspenseU > 0 ? 0.52 - suspenseU * 0.12 : 0.58 - prog * 0.08) + heartbeat * 0.03;
-    for (let k = 0; k < ud.blades.length; k++) {
-      const ang = this.ceremonyOrbitPhase + (k / ud.blades.length) * Math.PI * 2;
-      const blade = ud.blades[k];
-      blade.position.set(
-        Math.cos(ang) * bladeRad,
-        0.48 + floatY + Math.sin(this.ceremonyHoverPhase * 1.15 + k * 1.57) * (0.09 * (1 - suspenseU * 0.55)),
-        Math.sin(ang) * bladeRad
-      );
-      blade.rotation.set(0.24 - suspenseU * 0.14, -ang + Math.PI * 0.5, 0);
-    }
-
-    const uiInterval = c.remSec <= 8.5 ? 0.12 : 0.45;
-    if (this.frTime - this.ceremonyLastUiEmit >= uiInterval) {
+    const uiInterval = minRemSec <= 8.5 ? 0.12 : 0.45;
+    if (needUiSync || this.frTime - this.ceremonyLastUiEmit >= uiInterval) {
       this.ceremonyLastUiEmit = this.frTime;
       this.cb.onUiSync();
     }
 
-    if (c.remSec <= 0) {
-      this.completeLineageCeremony(v);
+    for (const cv of completedList) {
+      this.completeLineageCeremony(cv);
     }
   }
 
@@ -2603,15 +2693,10 @@ export class SectSystem {
       milestone: 0,
       fxT: 0,
     };
-    const wasIdleCeremony = !this.ceremonyActiveV;
     this.enqueueLineageCeremony(v);
     const dispName = d.name || `ศิษย์ #${this.eid(v)}`;
-    if (wasIdleCeremony) {
-      this.cb.toast(`☯️ ${dispName} ถึง Lv.5! กำลังเดินไปลานน้ำพุปราณวิญญาณให้อาจารย์ทำพิธีเลือกสาย (1 นาที)`);
-    } else {
-      this.cb.pop(v.m.position.x, v.m.position.z, '🙏 รออาจารย์ทำพิธีเลือกสายที่ลานน้ำพุ');
-    }
-    this.cb.tk(`☯️ ${dispName} เข้าคิวพิธีเลือกสายพลังที่ลานน้ำพุปราณวิญญาณ (1 นาที)`, -1);
+    this.cb.toast(`☯️ ${dispName} ถึง Lv.5! กำลังเดินไปรอบบ่อน้ำพุปราณให้อาจารย์ทำพิธีเลือกสายพร้อมกัน (1 นาที)`);
+    this.cb.tk(`☯️ ${dispName} เริ่มพิธีเลือกสายพลังที่ลานน้ำพุปราณวิญญาณ (1 นาที)`, -1);
     this.cb.sfx('ui');
     this.cb.onUiSync();
     return true;
@@ -2787,7 +2872,6 @@ export class SectSystem {
     if (cost.gems > 0) this.cb.addGems(-cost.gems);
     if (cost.es > 0) this.st.es = Math.max(0, this.st.es - cost.es);
 
-    const wasIdleCeremony = !this.ceremonyActiveV && this.ceremonyQueue.length === 0;
     d.ceremony = {
       key: `${this.eid(v)}-${newLn}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       mode: isFirstAwaken ? 'awaken' : 'switch',
@@ -2804,21 +2888,11 @@ export class SectSystem {
     this.cb.sfx('ui', v.m.position.x, v.m.position.z);
 
     if (isFirstAwaken) {
-      if (wasIdleCeremony) {
-        this.cb.toast(`☯️ ${dispName} กำลังเดินไปลานน้ำพุปราณวิญญาณให้อาจารย์ทำพิธีสาย ${LN[newLn].i} ${lnName} (1 นาที)`);
-      } else {
-        this.cb.pop(v.m.position.x, v.m.position.z, `⏳ เข้าคิวพิธีสาย ${LN[newLn].i} ${lnName}`);
-        this.cb.toast(`⏳ ${dispName} เข้าคิวรออาจารย์ทำพิธีสาย ${LN[newLn].i} ${lnName} ที่ลานน้ำพุ`);
-      }
-      this.cb.tk(`☯️ ${dispName} เข้าคิวพิธีเลือกสาย ${LN[newLn].i} ${lnName} ที่ลานน้ำพุปราณวิญญาณ (1 นาที)`, -1);
+      this.cb.toast(`☯️ ${dispName} กำลังเดินไปลานน้ำพุปราณวิญญาณให้อาจารย์ทำพิธีสาย ${LN[newLn].i} ${lnName} (1 นาที)`);
+      this.cb.tk(`☯️ ${dispName} เริ่มพิธีเลือกสาย ${LN[newLn].i} ${lnName} ที่ลานน้ำพุปราณวิญญาณ (1 นาที)`, -1);
     } else {
-      if (wasIdleCeremony) {
-        this.cb.toast(`🔄 ${dispName} กำลังเดินไปลานน้ำพุปราณวิญญาณให้อาจารย์ทำพิธีเปลี่ยนสายเป็น ${LN[newLn].i} ${lnName} (1 นาที)`);
-      } else {
-        this.cb.pop(v.m.position.x, v.m.position.z, `⏳ เข้าคิวเปลี่ยนสาย ${LN[newLn].i} ${lnName}`);
-        this.cb.toast(`⏳ ${dispName} เข้าคิวรออาจารย์ทำพิธีเปลี่ยนสายเป็น ${LN[newLn].i} ${lnName} ที่ลานน้ำพุ`);
-      }
-      this.cb.tk(`🔄 ${dispName} เข้าคิวพิธีเปลี่ยนสายเป็น ${LN[newLn].i} ${lnName} ที่ลานน้ำพุปราณวิญญาณ (1 นาที)`, -1);
+      this.cb.toast(`🔄 ${dispName} กำลังเดินไปลานน้ำพุปราณวิญญาณให้อาจารย์ทำพิธีเปลี่ยนสายเป็น ${LN[newLn].i} ${lnName} (1 นาที)`);
+      this.cb.tk(`🔄 ${dispName} เริ่มพิธีเปลี่ยนสายเป็น ${LN[newLn].i} ${lnName} ที่ลานน้ำพุปราณวิญญาณ (1 นาที)`, -1);
     }
     this.cb.onUiSync();
     return true;
@@ -3156,7 +3230,7 @@ export class SectSystem {
         activity = '⚔️ รอคู่ดวนเกาะนิรันดร์';
       }
     }
-    else if (d.ceremony && v === this.ceremonyActiveV) {
+    else if (d.ceremony) {
       activity =
         d.ceremony.phase === 'walk'
           ? 'เป้าหมาย: เดินไปลานน้ำพุปราณทำพิธี'
@@ -3968,12 +4042,6 @@ export class SectSystem {
             this.cb.toast(`📅 ภารกิจรายวัน "${dq.title}" สำเร็จแล้ว!`);
           }
         }
-      } else if (!tt && a.chargeHold) {
-        a.chargeHold = false;
-        a.chargeT = 0;
-        a.chargeDur = 0;
-        a.readyT = 0;
-        if (v.atkMove?.isCharging) v.atkMove = null;
       }
 
       const weekly = sl.weekly;
@@ -10783,7 +10851,7 @@ export class SectSystem {
     const d = v.sx;
     if (!d) return false;
     if (d.st === 'tower' && v.towerOnSect) return true;
-    if (d.ceremony && v === this.ceremonyActiveV) return true;
+    if (d.ceremony && !v.wk) return true;
     if (this.isDiscipleOnboarding(d)) return true;
     if (d.houseUp) return true;
     if (d.ln >= 0 && d.ln !== 5) {
@@ -11438,6 +11506,9 @@ export class SectSystem {
               v.tr = null;
               v.zt = null;
               v.zp = null;
+              v.postCombatPauseT = Math.max(v.postCombatPauseT || 0, 1.85);
+              v.st = 0;
+              v._arrived = true;
             }
           }
         }
@@ -12081,15 +12152,12 @@ export class SectSystem {
 
     const discipleName = c.sx.name || `ศิษย์ #${this.eid(c)}`;
 
-    // Clean up ceremony state if this disciple was in or queued for lineage ceremony
+    // Clean up ceremony state if this disciple was in lineage ceremony
     if (c.sx.ceremony) {
       c.sx.ceremony = null;
     }
-    if (this.ceremonyActiveV === c) {
-      this.ceremonyActiveV = null;
-      this.hideCeremonyFx();
-    }
-    this.ceremonyQueue = this.ceremonyQueue.filter((q) => q !== c);
+    this.ceremonyParticipants = this.ceremonyParticipants.filter((q) => q !== c);
+    this.disposeCeremonyFxFor(c, 'both');
     c.ceremonyStill = false;
     c.ceremonyFloatY = 0;
     c.ceremonyFinish = null;
@@ -12396,19 +12464,11 @@ export class SectSystem {
     const isOnboardingNow = this.isDiscipleOnboarding(d);
     const awaitingAwaken = d.lv >= 5 && d.ln < 0 && !isOnboardingNow;
     if (d.ceremony || awaitingAwaken) {
-      if (v === this.ceremonyActiveV) {
-        v.tr = null;
-        v.task = null;
-        v.job = null;
-        v.carry = null;
-        v.pk = null;
-        fzDrop(v);
-        if (v.br) this.world.brEnd(v);
-        v.brT = v.pkT = 3;
-        return;
-      }
       if (!v.carry) this.world.abortDiscipleWork(v);
       v.tr = null;
+      v.task = null;
+      v.job = null;
+      v.carry = null;
       v.pk = null;
       fzDrop(v);
       if (v.br) this.world.brEnd(v);
@@ -12479,6 +12539,9 @@ export class SectSystem {
       v.task = null;
       v.job = null;
       v.pk = null;
+      v.zt = null;
+      v.zp = null;
+      v.st = 0;
       fzDrop(v);
       if (v.br) this.world.brEnd(v);
       v.brT = v.pkT = 3;
@@ -12574,6 +12637,9 @@ export class SectSystem {
           v.tr = null;
           v.zt = null;
           v.zp = null;
+          v.postCombatPauseT = 1.85;
+          v.st = 0;
+          v._arrived = true;
           if (d.rt) d.rt.dst = null;
         }
       } else {
@@ -13781,7 +13847,7 @@ export class SectSystem {
         if (d.st === 'tower' || d.st === 'heal') return;
         if (d.ln < 0 || d.ln === 5 || d.lv < 5) return;
         if (d.dao || d.as || d.houseUp || d.ceremony || this.isDiscipleOnboarding(d)) return;
-        if (v === this.ceremonyActiveV || !!v.ceremonyFinish) return;
+        if (this.ceremonyParticipants.includes(v) || !!v.ceremonyFinish) return;
         const mhp = this.maxHpOf(d);
         if (d.hp < mhp * 0.35) return;
         const hasGatherQ = !!(
@@ -13880,7 +13946,7 @@ export class SectSystem {
 
       const isOnboarding = this.isDiscipleOnboarding(d);
       const isHouseUpgrading = !!d.houseUp;
-      const inCeremony = v === this.ceremonyActiveV || !!v.ceremonyFinish;
+      const inCeremony = this.ceremonyParticipants.includes(v) || !!v.ceremonyFinish;
       const pendingCeremony = !!d.ceremony || inCeremony || (d.lv >= 5 && d.ln < 0 && !isOnboarding);
       if (d.lv >= 5 && d.ln < 0 && !d.ceremony && !isOnboarding && !d.dao && !d.as && d.st === 'home') {
         this.autoAwakenDiscipleLineage(v);
@@ -13929,7 +13995,7 @@ export class SectSystem {
         !v.raidWarp &&
         !v.retWarp &&
         (g !== prevIsl || wantHealReturnRaw) &&
-        (isMidCombatAction || combatAge < postCombatHoldSec);
+        (isMidCombatAction || (v.av2?.postCombatPauseT || 0) > 0 || combatAge < postCombatHoldSec);
       if (holdPostCombatPause) {
         if (g >= 0 && g !== prevIsl) {
           if (plannedZoneCounts[g] > 0) plannedZoneCounts[g]--;
@@ -14754,6 +14820,7 @@ export class SectSystem {
       }
       if (pk) {
         for (const r of raiders) r.lastCombatAt = this.frTime;
+        if (v.av2) v.av2.postCombatPauseT = Math.max(v.av2.postCombatPauseT || 0, 1.05);
         this.cb.sfx('kill', v.m.position.x, v.m.position.z, { vol: 0.82 });
       }
     } else if (bs.length) {
@@ -14811,7 +14878,10 @@ export class SectSystem {
       this.cb.addGems(gv * 0.0025 * this.gmul());
 
       if (this.bossHP[i].every((b) => b.hp <= 0 && b.rs === 0)) {
-        for (const r of raiders) r.lastCombatAt = this.frTime;
+        for (const r of raiders) {
+          r.lastCombatAt = this.frTime;
+          if (r.av2) r.av2.postCombatPauseT = Math.max(r.av2.postCombatPauseT || 0, 1.55);
+        }
         this.handleBossDefeated(i);
       }
     }
@@ -14832,8 +14902,7 @@ export class SectSystem {
     this.hall.visible = this.MA.grp.visible = showSect;
     this.towerPagoda.group.visible = showArena;
     this.mgHandle.group.visible = showMonster;
-    if ((!on || !showSect) && this.ceremonyFx) this.ceremonyFx.visible = false;
-    if ((!on || !showSect) && this.ceremonyFinishFx) this.ceremonyFinishFx.visible = false;
+    if (!on || !showSect) this.hideCeremonyFx(false);
     this.sg.visible = false;
     this.ml.visible = false;
     if (this.MA.g !== main) {
@@ -14853,8 +14922,7 @@ export class SectSystem {
       this.stepTowerAutoJoin(dt, showSect, showArena);
       this.stepTowerRun(dt);
     }
-    if ((!on || !showSect) && this.ceremonyFx) this.ceremonyFx.visible = false;
-    if ((!on || !showSect) && this.ceremonyFinishFx) this.ceremonyFinishFx.visible = false;
+    if (!on || !showSect) this.hideCeremonyFx(false);
     this.updateTowerArenaVisuals(dt, k, showArena);
 
     if (showMonster) {
@@ -16687,7 +16755,8 @@ export class SectSystem {
       const onSect = p.z > -12;
       const inComboBurst = (a.swt || 0) > 0 || (a.readyT || 0) > 0 || !!a.chargeHold || (!!a.ch && (a.ci || 0) > 0 && (a.ci || 0) < a.ch.length);
       const combatMoveMul = getDiscipleMoveSpeed(d).totalMul;
-      const holdFooting = (a.swt || 0) > 0 || !!a.chargeHold || (a.guardT || 0) > 0;
+      const inPostPauseRaid = (a.postCombatPauseT || 0) > 0;
+      const holdFooting = (a.swt || 0) > 0 || !!a.chargeHold || (a.guardT || 0) > 0 || inPostPauseRaid;
       if (!pz && tt && !a.lp && !onSect) {
         this.addCombatTime(d, dt);
         a.strafeT -= dt;
@@ -17197,7 +17266,11 @@ export class SectSystem {
           a.ci = 0;
           a.comboPause = 0;
         }
-      } else if (curTarget && a.lastTarget !== curTarget) {
+      } else if (curTarget !== a.lastTarget) {
+        if (a.lastTarget != null && (!curTarget || (!al.some((x) => x === a.lastTarget) && a.lastTarget !== tb))) {
+          a.postCombatPauseT = Math.max(a.postCombatPauseT || 0, curTarget ? 1.05 : 1.55);
+          a.readyT = Math.max(a.readyT || 0, 0.35);
+        }
         a.needReady = 1;
         a.ch = undefined;
         a.ci = 0;
@@ -17237,6 +17310,9 @@ export class SectSystem {
           a.cd = 0;
         }
         a.swt = Math.max(0, (a.swt || 0) - dt);
+        if ((a.postCombatPauseT || 0) > 0 && a.swt <= 0) {
+          a.postCombatPauseT = Math.max(0, (a.postCombatPauseT || 0) - dt);
+        }
         if (inStrikeReach) {
           const defProfRaid = this.getDiscipleDefenseProfile(d);
           const ziCur = Math.max(0, Math.min(this.IS.length - 1, d.isl));
@@ -17471,6 +17547,8 @@ export class SectSystem {
                 isCharging: true,
               };
               if (showMonster && !this.FAR) this.cb.pop(p.x, p.z, `⏳ ชาร์จพลัง: ${spec.name}`);
+            } else if ((a.postCombatPauseT || 0) > 0) {
+              // Brief calm pause after defeating enemy/zone before engaging next target
             } else if ((a.comboPause || 0) > 0) {
               a.comboPause = Math.max(0, (a.comboPause || 0) - dt);
             } else {
@@ -20127,7 +20205,7 @@ export class SectSystem {
       if (v.hold || (v.drop || 0) > 0) continue;
       if (v.job || v.carry || v.fe || v.task || v.pk || v.br) continue;
       if (d.as || d.dao || d.houseUp || this.isDiscipleOnboarding(d)) continue;
-      if (v === this.ceremonyActiveV || v.ceremonyFinish || d.ceremony) continue;
+      if (this.ceremonyParticipants.includes(v) || v.ceremonyFinish || d.ceremony) continue;
       if (v.raidWarp || v.retWarp || v.riftExit || v.towerJumpIn || v.towerJumpRet || v.towerOnSect) continue;
       if ((this.towerReturnCd.get(d) ?? 0) > this.towerSimTime) continue;
       if (

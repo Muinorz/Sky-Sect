@@ -1838,6 +1838,8 @@ export class SkySectEngine {
           (this.followedActor.kind !== 'master' && this.followedActor.vsIdx === pickedActor.vsIdx));
       if (!isSame) {
         this.followActor(pickedActor);
+      } else {
+        this.setZoom(0.18);
       }
       return;
     }
@@ -3118,6 +3120,7 @@ export class SkySectEngine {
         this.world.setSectVisible(nextV !== 1);
         this.panXT = pos.x;
         this.panZT = pos.z;
+        this.setZoom(0.18);
         this.clampPan();
         const fv = actor.kind !== 'master' ? this.world.vs[actor.vsIdx] : null;
         const label =
@@ -4980,8 +4983,8 @@ export class SkySectEngine {
 
     if (this.run) {
       const mode = this.labelMode;
-      const showActorLabels = mode !== 'off' && zoomR <= 1.02;
-      const showTicks = zoomR <= 1.02;
+      const showActorLabels = mode !== 'off' && zoomR <= 0.42;
+      const showTicks = zoomR <= 0.42;
       type LabelCand = {
         actor: SelectedActor;
         actorKey: string;
@@ -5103,7 +5106,7 @@ export class SkySectEngine {
         const isFollowed = followedKey === actorKey;
 
         if ((onRaid || onTower || onTowerJump) && v.sx) {
-          if (!showActorLabels && !isHovered && !isFollowed) continue;
+          if (!showActorLabels && !isHovered) continue;
           const d = v.sx;
           const hpMax = this.sect.maxHpOf(d);
           const hpCur = Math.max(0, d.hp);
@@ -5162,7 +5165,7 @@ export class SkySectEngine {
         }
 
         if (v.wk === 1) {
-          if (!showActorLabels && !isHovered && !isFollowed) continue;
+          if (!showActorLabels && !isHovered) continue;
           const baseY = ((v.m.position as { ghost?: number }).ghost || 0) > 0 ? p.y : this.world.jy(p);
           const yOff = 0.62;
           this._proj.set(p.x, baseY + yOff, p.z).project(this.cam);
@@ -5229,7 +5232,7 @@ export class SkySectEngine {
         }
 
         if (!v.sx) continue;
-        if (!showActorLabels && !isHovered && !isFollowed) continue;
+        if (!showActorLabels && !isHovered) continue;
 
         const d = v.sx;
         const hpMax = this.sect.maxHpOf(d);
