@@ -25,6 +25,7 @@ import {
   fmtCompactRes,
   getFullscreenElement,
   lockPortraitOrientation,
+  toLightInk,
   type CombatSortCol,
   type CombatSortState,
   type ToastEntry,
@@ -719,7 +720,7 @@ export default function App() {
                     {hud.sectIcon}
                   </span>
                   <b>Lv.{hud.sectLv}</b>
-                  <span className="topSectLvTitle" style={{ color: hud.sectColor }}>
+                  <span className="topSectLvTitle" style={{ color: toLightInk(hud.sectColor, '#334155') }}>
                     {hud.sectTitle}
                   </span>
                 </span>
@@ -727,7 +728,7 @@ export default function App() {
                   <i
                     style={{
                       width: `${Math.min(100, Math.max(4, Math.round((hud.sectExp / Math.max(1, hud.sectExpNeed)) * 100)))}%`,
-                      background: hud.sectColor,
+                      background: toLightInk(hud.sectColor, '#b45309'),
                     }}
                   />
                 </span>
@@ -1035,12 +1036,7 @@ export default function App() {
           <div id="sp" ref={spRef} className="pan">
             <button
               type="button"
-              className={`bt pri${
-                hud.popE + hud.pendingRecruits < hud.eliteCap &&
-                hud.popE + hud.pendingRecruits < hud.totalPopCap
-                  ? ''
-                  : ' off'
-              }`}
+              className="bt pri"
               onClick={() => openModal({ type: 'roster', category: 'all' })}
             >
               <span className="ic">👥</span>
@@ -1052,7 +1048,7 @@ export default function App() {
               {rosterBadgeCount > 0 && <span className="bdg">{rosterBadgeCount}</span>}
             </button>
 
-            <button type="button" className="bt" onClick={() => openModal({ type: 'buildings' })}>
+            <button type="button" className="bt isBld" onClick={() => openModal({ type: 'buildings' })}>
               <span className="ic">🏗</span>
               <span>ตึก</span>
               <span className="co">
@@ -1088,7 +1084,7 @@ export default function App() {
               );
             })()}
 
-            <button type="button" className="bt" onClick={() => openSectHub()}>
+            <button type="button" className="bt isSect" onClick={() => openSectHub()}>
               <span className="ic">🏯</span>
               <span>สำนัก</span>
               <span className="co">

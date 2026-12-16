@@ -7,6 +7,7 @@ import {
   fmtShortHealTime,
   fmtShortPower,
   sortCombatHudRows,
+  toLightInk,
   type CombatSortCol,
   type CombatSortState,
 } from '../utils/hudHelpers';
@@ -199,7 +200,7 @@ export function CombatHudTable({
                 >
                   <td className="chColName">
                     <div className="chPersonCell">
-                      <span className="chPortrait" style={{ borderColor: r.color }}>
+                      <span className="chPortrait" style={{ borderColor: toLightInk(r.color, '#94a3b8') }}>
                         <CharacterPortrait
                           kind="disciple"
                           disciple={engine?.world.vs[r.vsIdx]?.sx}
@@ -218,7 +219,7 @@ export function CombatHudTable({
                         />
                         <span className="chNameLine">
                           <span className="chIcon">{r.icon}</span>
-                          <span className="chName" style={{ color: r.color }}>
+                          <span className="chName" style={{ color: toLightInk(r.color, '#0f172a') }}>
                             {r.name}
                           </span>
                           {r.isFollowed && (
@@ -318,7 +319,7 @@ export function IslandCenterHud({ engine, hud }: IslandCenterHudProps) {
                 <div key={p.vsIdx} className="tlhDuelRow">
                   <div className="tlhSide isParty">
                     <div className="tlhNameRow">
-                      <span className="tlhName" style={{ color: p.color }}>
+                      <span className="tlhName" style={{ color: toLightInk(p.color, '#047857') }}>
                         {p.icon} {p.name}
                       </span>
                     </div>
@@ -346,7 +347,7 @@ export function IslandCenterHud({ engine, hud }: IslandCenterHudProps) {
                     {enemy ? (
                       <>
                         <div className="tlhNameRow">
-                          <span className="tlhName" style={{ color: enemy.color }}>
+                          <span className="tlhName" style={{ color: toLightInk(enemy.color, '#b91c1c') }}>
                             {enemy.icon} {enemy.name}
                           </span>
                         </div>

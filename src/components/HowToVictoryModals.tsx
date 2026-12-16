@@ -5,46 +5,53 @@ interface SimpleModalProps {
 export function HowToPlayModal({ onClose }: SimpleModalProps) {
   return (
     <div className="ov" onClick={onClose}>
-      <div className="card cardSteady cardHowTo" onClick={(e) => e.stopPropagation()}>
-        <div className="cardHead hasCloseBtn">
-          <div className="cardHeadMain">
-            <h2>คู่มือเล่นด่วน</h2>
-            <div className="cardSubMeta">เข้าใจระบบหลักของสำนักเซียนภายใน 1 นาที</div>
-          </div>
-          <button type="button" className="modalCloseX" aria-label="ปิด" onClick={onClose}>
-            ✕
-          </button>
-        </div>
-        <div className="cardBody">
-          <div className="howToGrid">
-            <div className="howToItem">
-              <div className="howToTitle">1. กล้อง &amp; สลับ 3 เกาะ</div>
-              <p className="howToText">
-                ลากนิ้วเพื่อย้าย/หมุนกล้อง แตะตัวละครเพื่อติดตาม และใช้ปุ่ม ⛩️ สำนัก | 🐉 อสูร | 🏟️ ลานสู้ ด้านล่างเพื่อสลับมุมมองทันที
-              </p>
-            </div>
-            <div className="howToItem">
-              <div className="howToTitle">2. ศิษย์ · สายอาชีพ · สกิน · ตีบวก</div>
-              <p className="howToText">
-                เปิด 👥 ศิษย์ เพื่อดู 📚 สายอาชีพ และทักษะทั้ง 12 สาย เลือก/เปลี่ยนสายใช้งานได้ทันทีที่ Lv.5 สวมใส่อุปกรณ์แกร่งสุดอัตโนมัติ สุ่มสกิน และ 🔨 ตีบวกทั้งสำนัก
-              </p>
-            </div>
-            <div className="howToItem">
-              <div className="howToTitle">3. ตึก &amp; หมู่เกาะอสูร</div>
-              <p className="howToText">
-                เปิด 🏗 ตึก เพื่อสร้าง/ต่อคิว/ขยายเกาะ และเปิด 🐉 อสูร เพื่อล่าบอสประจำเกาะและจุติโลกอสูรระดับสูงขึ้น
-              </p>
-            </div>
-            <div className="howToItem">
-              <div className="howToTitle">4. ศูนย์รวมสำนัก</div>
-              <p className="howToText">
-                เปิด 🏯 สำนัก เพื่อรับภารกิจรายวัน/สัปดาห์/เดือน ปลดล็อคเลเวลสำนัก จัดการนโยบาย คลังทรัพยากร และอ่านเรื่องราว
-              </p>
-            </div>
+      <div className="smCard" onClick={(e) => e.stopPropagation()}>
+        <div className="smHead">
+          <div className="smHeadRow">
+            <h2 className="smTitle">วิธีเล่น</h2>
+            <button type="button" className="smClose" aria-label="ปิด" onClick={onClose}>
+              ✕
+            </button>
           </div>
         </div>
-        <div className="cardFoot">
-          <button type="button" className="btn sm" onClick={onClose}>
+        <div className="smBody">
+          <div className="smList">
+            <div className="smListItem">
+              <div className="smListMain">
+                <div className="smListTitle">1. กล้องและเกาะ</div>
+                <div className="smListWrap">
+                  ลากเพื่อเลื่อนหรือหมุนกล้อง แตะตัวละครเพื่อติดตาม และกดปุ่มด้านล่างสลับดู สำนัก / อสูร / ลานสู้
+                </div>
+              </div>
+            </div>
+            <div className="smListItem">
+              <div className="smListMain">
+                <div className="smListTitle">2. ศิษย์และสายอาชีพ</div>
+                <div className="smListWrap">
+                  กด “ศิษย์” เพื่อดูรายชื่อ เลือกสายอาชีพเมื่อถึง Lv.5 เปลี่ยนสกิน สุ่มอาวุธ และตีบวกทั้งสำนัก
+                </div>
+              </div>
+            </div>
+            <div className="smListItem">
+              <div className="smListMain">
+                <div className="smListTitle">3. ตึกและหมู่เกาะอสูร</div>
+                <div className="smListWrap">
+                  กด “ตึก” เพื่อสร้าง อัปเกรด และขยายเกาะ กด “อสูร” เพื่อดูสถานะบอสและจุติโลกอสูรเมื่อปราบครบ
+                </div>
+              </div>
+            </div>
+            <div className="smListItem">
+              <div className="smListMain">
+                <div className="smListTitle">4. สำนัก</div>
+                <div className="smListWrap">
+                  กด “สำนัก” เพื่อรับภารกิจ รับรางวัลเลเวล จัดการคลังแปรรูป ตั้งนโยบาย และอ่านตำนาน
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="smFoot">
+          <button type="button" className="smBtn isPri" onClick={onClose}>
             เข้าใจแล้ว
           </button>
         </div>
@@ -56,28 +63,24 @@ export function HowToPlayModal({ onClose }: SimpleModalProps) {
 export function VictoryModal({ onClose }: SimpleModalProps) {
   return (
     <div className="ov">
-      <div className="card cardSteady cardVictory" onClick={(e) => e.stopPropagation()}>
-        <div className="cardHead hasCloseBtn">
-          <div className="cardHeadMain">
-            <h1>นครลอยฟ้าเกรียงไกร</h1>
-          </div>
-          <button type="button" className="modalCloseX" aria-label="ปิด" onClick={onClose}>
-            ✕
-          </button>
-        </div>
-        <div className="cardBody">
-          <div className="storyScrollPanel">
-            <div className="storyProse">
-              <p>
-                ท่านและศิษย์เอกได้พิชิตภารกิจหลักทั้งหมด และสร้างสำนักเซียนลอยฟ้าให้รุ่งเรืองเหนือหมู่เมฆแล้ว
-                สามารถเล่นต่อ จุติโลกอสูร และสะสมยุทธภัณฑ์ระดับเซียนต่อได้
-              </p>
-            </div>
+      <div className="smCard" onClick={(e) => e.stopPropagation()}>
+        <div className="smHead">
+          <div className="smHeadRow">
+            <h2 className="smTitle">นครลอยฟ้าเกรียงไกร</h2>
+            <button type="button" className="smClose" aria-label="ปิด" onClick={onClose}>
+              ✕
+            </button>
           </div>
         </div>
-        <div className="cardFoot">
-          <button type="button" className="btn sm" onClick={onClose}>
-            เล่นต่ออย่างอิสระ
+        <div className="smBody">
+          <p className="smListWrap" style={{ margin: 0, fontSize: '12.5px', lineHeight: 1.55 }}>
+            ท่านและศิษย์เอกได้พิชิตภารกิจหลักทั้งหมด และสร้างสำนักเซียนลอยฟ้าให้รุ่งเรืองเหนือหมู่เมฆแล้ว
+            สามารถเล่นต่อ จุติโลกอสูร และสะสมสกินอาวุธระดับเซียนต่อได้ตามต้องการ
+          </p>
+        </div>
+        <div className="smFoot">
+          <button type="button" className="smBtn isPri" onClick={onClose}>
+            เล่นต่อ
           </button>
         </div>
       </div>

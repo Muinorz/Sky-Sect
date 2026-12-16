@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useState } from 'react';
 import {
   DISCIPLE_GRADE_META,
   DISCIPLE_GRADE_ORDER,
@@ -10,8 +10,8 @@ import {
 } from '../game/constants';
 import type { SkySectEngine } from '../game/engine';
 import type { DiscipleData } from '../types/game';
-import { CharacterPortrait } from './SectArtwork';
 import { toLightInk } from '../utils/hudHelpers';
+import { CharacterPortrait } from './SectArtwork';
 
 interface RecruitModalProps {
   engine: SkySectEngine;
@@ -43,20 +43,17 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
 
   const activeCount = engine.sect.el_().length;
   const elCap = Math.min(engine.world.eliteCap, engine.world.totalPopCap);
-  const bookedCount = activeCount + pendingCount;
-  const hasOpenSlot = bookedCount < elCap;
+  const hasOpenSlot = activeCount + pendingCount < elCap;
   const hasFreeStarter = engine.sect.q > 0 && !engine.sect.st.freeRecruitUsed;
   const gems = Math.floor(engine.gems);
   const es = Math.floor(engine.sect.st.es);
   const pity = engine.getRecruitPity();
   const pityPct = Math.min(100, Math.round((pity / RECRUIT_PITY_IMMORTAL) * 100));
-  const toRare =
-    RECRUIT_PITY_RARE - (pity % RECRUIT_PITY_RARE) || RECRUIT_PITY_RARE;
+  const toRare = RECRUIT_PITY_RARE - (pity % RECRUIT_PITY_RARE) || RECRUIT_PITY_RARE;
   const toImmortal = Math.max(1, RECRUIT_PITY_IMMORTAL - pity);
 
   const canCoin = hasOpenSlot && gems >= RECRUIT_COIN_COST;
-  const canEss =
-    hasOpenSlot && gems >= RECRUIT_ESS_COST.gems && es >= RECRUIT_ESS_COST.es;
+  const canEss = hasOpenSlot && gems >= RECRUIT_ESS_COST.gems && es >= RECRUIT_ESS_COST.es;
 
   const handleSummon = (mode: 'free' | 'coin' | 'ess') => {
     const res = engine.recruitDirectDisciple(mode);
@@ -73,107 +70,83 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
 
   return (
     <div className="ov" onClick={onClose}>
-      <div
-        className="card cardSteady recruitModalCard"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="cardHead rosterHead">
-          <div className="rosterHeadRow">
-            <h2>🎲 แท่นสุ่มศิษย์เข้าสำนัก</h2>
-            <div className="rosterHeadRightMeta">
-              <span className="rosterHeadCount">
-                👥 {activeCount}
-                {pendingCount > 0 ? `+${pendingCount}` : ''}/{elCap}
+      <div className="smCard" onClick={(e) => e.stopPropagation()}>
+        <div className="smHead">
+          <div className="smHeadRow">
+            <div className="smHeadLeft">
+              <h2 className="smTitle">สุ่มศิษย์</h2>
+              <span className="smMeta">
+                {activeCount}
+                {pendingCount > 0 ? `+${pendingCount}` : ''}/{elCap} คน · 🪙 {gems.toLocaleString('en')} · 🔮 {es.toLocaleString('en')}
               </span>
-              <span className="rosterHeadCount isTickets">
-                🪙 {gems.toLocaleString('en')} · 🔮 {es.toLocaleString('en')}
-              </span>
-              <button
-                type="button"
-                className="modalCloseX"
-                aria-label="ปิดหน้าต่าง"
-                onClick={onClose}
-              >
-                ✕
-              </button>
             </div>
-          </div>
-          <div className="recruitRuleStrip">
-            <span>
-              {hasFreeStarter
-                ? '🎁 ศิษย์คนแรกของสำนักรับฟรี! (คนต่อไปจ่ายเหรียญ/แก่นอสูรเพื่อสุ่ม)'
-                : '✨ ฟรีเฉพาะศิษย์คนแรก · คนต่อไปจ่ายเพื่อสุ่มตามระดับพรสวรรค์ 4 ระดับ'}
-            </span>
+            <button type="button" className="smClose" aria-label="ปิดหน้าต่าง" onClick={onClose}>
+              ✕
+            </button>
           </div>
         </div>
 
-        <div className="cardBody recruitModalBody">
-          <div className="recruitPityCard">
-            <div className="recruitPityTop">
-              <span>
-                🎯 สะสมการันตี: <b>{pity}/{RECRUIT_PITY_IMMORTAL}</b>
+        <div className="smBody">
+          <div className="smBox">
+            <div className="smListTop">
+              <span className="smListTitle">
+                การันตี {pity}/{RECRUIT_PITY_IMMORTAL}
               </span>
-              <small>
-                อีก {toRare} ครั้ง การันตี 🔵 ล้ำค่า+ · อีก {toImmortal} ครั้ง การันตี 🟡 เซียน
-              </small>
+              <span className="smMuted">
+                ล้ำค่า+ อีก {toRare} · เซียน อีก {toImmortal}
+              </span>
             </div>
-            <div className="whBar">
-              <div
-                className="whBarFill"
-                style={{ width: `${Math.max(4, pityPct)}%`, background: '#d97706' }}
-              />
+            <div className="smProg isMd">
+              <i style={{ width: `${Math.max(4, pityPct)}%` }} />
             </div>
           </div>
 
-          <div className="recruitGradeSection">
-            <div className="gachaSectionHead">
-              <span>ระดับพรสวรรค์ศิษย์ (4 ระดับ)</span>
-              <small>ส่งผลทั้งพลังเริ่มต้นและการเติบโตทุกเลเวล</small>
-            </div>
-
-            <div className="recruitGradeGrid">
-              {DISCIPLE_GRADE_ORDER.map((gradeKey) => {
-                const gm = DISCIPLE_GRADE_META[gradeKey];
-                const coinPct = Math.round(gm.coinRate * 100);
-                const essPct = Math.round(gm.essRate * 100);
-                const basePct = Math.round((gm.baseMul - 1) * 100);
-                const growPct = Math.round((gm.growthMul - 1) * 100);
-                return (
-                  <div
-                    key={gradeKey}
-                    className={`recruitGradeCard r${gradeKey}`}
-                    style={{ '--rc': gm.color } as CSSProperties}
-                  >
-                    <div className="recruitGradeHead">
-                      <b style={{ color: toLightInk(gm.color, '#374151') }}>
-                        {gm.icon} ระดับ{gm.name}
-                      </b>
-                      <span className="recruitGradeRate">
-                        {coinPct > 0 ? `🪙 ${coinPct}%` : 'ตัดออก'}
-                        {' · '}
-                        {essPct > 0 ? `🔮 ${essPct}%` : '—'}
-                      </span>
-                    </div>
-                    <div className="recruitGradeMulti">
-                      {basePct === 0
-                        ? 'พลังตั้งต้นมาตรฐาน · เติบโต ×1.00'
-                        : `ตั้งต้น +${basePct}% · เติบโต/Lv +${growPct}%`}
-                    </div>
-                    <small className="recruitGradeDesc">{gm.desc}</small>
-                  </div>
-                );
-              })}
-            </div>
+          <div className="smTableWrap">
+            <table className="smTable" aria-label="อัตราการสุ่มระดับศิษย์">
+              <colgroup>
+                <col style={{ width: '28%' }} />
+                <col style={{ width: '16%' }} />
+                <col style={{ width: '16%' }} />
+                <col style={{ width: '40%' }} />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>ระดับ</th>
+                  <th className="isC">🪙 เหรียญ</th>
+                  <th className="isC">🔮 แก่น</th>
+                  <th className="isR">โบนัสพลัง</th>
+                </tr>
+              </thead>
+              <tbody>
+                {DISCIPLE_GRADE_ORDER.map((gradeKey) => {
+                  const gm = DISCIPLE_GRADE_META[gradeKey];
+                  const coinPct = Math.round(gm.coinRate * 100);
+                  const essPct = Math.round(gm.essRate * 100);
+                  const basePct = Math.round((gm.baseMul - 1) * 100);
+                  const growPct = Math.round((gm.growthMul - 1) * 100);
+                  return (
+                    <tr key={gradeKey}>
+                      <td style={{ fontWeight: 700, color: toLightInk(gm.color, '#374151') }}>
+                        {gm.icon} {gm.name}
+                      </td>
+                      <td className="isC smMuted">{coinPct > 0 ? `${coinPct}%` : '—'}</td>
+                      <td className="isC smMuted">{essPct > 0 ? `${essPct}%` : '—'}</td>
+                      <td className="isR smMuted">
+                        {basePct === 0 ? 'มาตรฐาน' : `ต้น +${basePct}% · โต +${growPct}%`}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
 
           {lastPull && (() => {
             const gm = DISCIPLE_GRADE_META[lastPull.grade] ?? DISCIPLE_GRADE_META[0];
+            const ink = toLightInk(gm.color, '#111827');
             return (
-              <div
-                className={`recruitRevealCard r${lastPull.grade}`}
-                style={{ '--rc': gm.color } as CSSProperties}
-              >
-                <div className="recruitRevealPortrait">
+              <div className="smBox isRow">
+                <div style={{ width: 48, height: 48, flexShrink: 0, overflow: 'hidden', borderRadius: 8 }}>
                   <CharacterPortrait
                     kind="disciple"
                     disciple={lastPull.disciple}
@@ -182,88 +155,68 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
                     alt={lastPull.disciple.name || 'ศิษย์ใหม่'}
                   />
                 </div>
-                <div className="recruitRevealBody">
-                  <div className="recruitRevealTop">
-                    <span
-                      className="discipleGradeBadge"
-                      style={{
-                        color: toLightInk(gm.color, '#374151'),
-                        borderColor: toLightInk(gm.color, '#94a3b8'),
-                      }}
-                    >
-                      {gm.icon} ระดับ{gm.name}
+                <div className="smListMain">
+                  <div className="smListTop">
+                    <span className="smListTitle" style={{ color: ink }}>
+                      {gm.icon} {lastPull.disciple.name} · {gm.name}
+                      {lastPull.hitPity ? ' (การันตี)' : ''}
                     </span>
-                    {lastPull.hitPity && (
-                      <span className="recruitPityTag">
-                        {lastPull.hitPity === 'immortal' ? '✨ การันตีเซียน!' : '✨ การันตีล้ำค่า+!'}
-                      </span>
-                    )}
+                    <span className="smInfo">
+                      {pendingCount > 0 ? `คิว ${pendingCount}` : `~${lastPull.waitSec}วิ`}
+                    </span>
                   </div>
-                  <div className="recruitRevealName" style={{ color: toLightInk(gm.color, '#111827') }}>
-                    {lastPull.disciple.name}
-                  </div>
-                  <div className="recruitRevealStats">
+                  <div className="smCosts">
                     {STAT_LABELS.map((ic, idx) => (
                       <span key={ic}>
                         {ic} {lastPull.disciple.s[idx] ?? 0}
                       </span>
                     ))}
                   </div>
-                  <small className="recruitRevealEta">
-                    🌀 กำลังเดินออกจากประตูมิติ ({pendingCount > 0 ? `คิวรอ ${pendingCount} คน` : `~${lastPull.waitSec}วิ`})
-                  </small>
                 </div>
               </div>
             );
           })()}
 
           {!lastPull && pendingCount > 0 && (
-            <div className="recruitPendingBanner">
-              ⏳ ศิษย์กำลังทยอยเดินออกจากประตูมิติ +{pendingCount} คน (~{Math.max(1, Math.ceil(pendingQ[0].remSec))} วิ)
+            <div className="smNote">
+              กำลังเดินทางมา +{pendingCount} คน (~{Math.max(1, Math.ceil(pendingQ[0].remSec))} วิ)
             </div>
           )}
 
           {!hasOpenSlot && (
-            <div className="recruitFullBanner">
-              🏠 ศิษย์เต็มจำนวนสูงสุดของสำนักแล้ว ({activeCount}{pendingCount > 0 ? `+${pendingCount}` : ''}/{elCap}) — พัฒนาเลเวลสำนักเพื่อปลดล็อคช่องศิษย์เพิ่ม
+            <div className="smNote smLack">
+              ช่องศิษย์เต็ม ({activeCount + pendingCount}/{elCap}) — เพิ่มเลเวลสำนักเพื่อขยายช่อง
             </div>
           )}
         </div>
 
-        <div className="cardFoot gachaPinnedFoot">
+        <div className="smFoot">
           {hasFreeStarter ? (
             <button
               type="button"
-              className="gachaPullBtn isMulti"
+              className="smBtn isOk"
               disabled={!hasOpenSlot}
               onClick={() => handleSummon('free')}
             >
-              <span className="gachaPullTitle">🎁 รับศิษย์คนแรก</span>
-              <span className="gachaPullCost">ฟรี! (เฉพาะคนแรกเท่านั้น)</span>
+              รับศิษย์คนแรก (ฟรี)
             </button>
           ) : (
             <>
               <button
                 type="button"
-                className="gachaPullBtn isSingle"
+                className="smBtn isInfo"
                 disabled={!canCoin}
                 onClick={() => handleSummon('coin')}
               >
-                <span className="gachaPullTitle">🎲 สุ่มศิษย์มาตรฐาน</span>
-                <span className="gachaPullCost">
-                  ใช้ {RECRUIT_COIN_COST.toLocaleString('en')} 🪙 · +1 การันตี
-                </span>
+                สุ่มเหรียญ · {RECRUIT_COIN_COST.toLocaleString('en')}🪙
               </button>
               <button
                 type="button"
-                className="gachaPullBtn isMulti"
+                className="smBtn isPri"
                 disabled={!canEss}
                 onClick={() => handleSummon('ess')}
               >
-                <span className="gachaPullTitle">🔮 สุ่มศิษย์ปราณสูง</span>
-                <span className="gachaPullCost">
-                  {RECRUIT_ESS_COST.gems}🪙 + {RECRUIT_ESS_COST.es}🔮 · การันตี 🟢+ · +2 การันตี
-                </span>
+                สุ่มแก่น · {RECRUIT_ESS_COST.gems}🪙+{RECRUIT_ESS_COST.es}🔮
               </button>
             </>
           )}

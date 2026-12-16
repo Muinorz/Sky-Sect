@@ -9,7 +9,6 @@ import {
 import type { SkySectEngine } from '../game/engine';
 import { QUEST_TICKET_SUMMARY } from '../game/sectLevel';
 import {
-  SKIN_BANNER_META,
   SKIN_FOCUS_STAT_OPTIONS,
   SKIN_GACHA_COSTS,
   SKIN_PITY_MAX,
@@ -41,6 +40,7 @@ interface SkinWorkspaceProps {
   mode: 'skins' | 'gacha';
   initialFocusLn?: number | null;
   initialFocusKey?: string | null;
+  resetTick?: number;
   onSwitchMode: (mode: 'skins' | 'gacha', focusLn?: number | null) => void;
   onOpenQuests?: () => void;
   onRefresh: () => void;
@@ -282,6 +282,7 @@ export function SkinWorkspace({
   mode,
   initialFocusLn = null,
   initialFocusKey = null,
+  resetTick = 0,
   onSwitchMode,
   onOpenQuests,
   onRefresh,
@@ -316,10 +317,7 @@ export function SkinWorkspace({
   const [recentPull, setRecentPull] = useState<SkinPullResultItem[]>([]);
   const [showResultModal, setShowResultModal] = useState(false);
   const [focusedResultIdx, setFocusedResultIdx] = useState<number>(0);
-  const [resultPage, setResultPage] = useState(0);
-  const [isCompactViewport, setIsCompactViewport] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth <= 780 : false
-  );
+  const [skinPage, setSkinPage] = useState(0);
   const [forgePhase, setForgePhase] = useState<GachaRitualPhase>('idle');
   const [forgeMode, setForgeMode] = useState<SkinPullMode | null>(null);
   const [ritualMaxRarity, setRitualMaxRarity] = useState<1 | 2 | 3>(1);
@@ -336,17 +334,11 @@ export function SkinWorkspace({
   const ritualTimersRef = useRef<number[]>([]);
   const pendingPullRef = useRef<SkinPullResultItem[] | null>(null);
   const burstPlayedRef = useRef(false);
+  const skipModeResetRef = useRef(false);
   const isPulling = forgePhase !== 'idle';
 
   useEffect(() => {
-    const onResize = () => {
-      setIsCompactViewport(window.innerWidth <= 780);
-    };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
-  useEffect(() => {
+    if (skipModeResetRef.current) return;
     if (initialFocusLn != null && initialFocusLn >= 0 && initialFocusLn < TOTAL_LINEAGE_COUNT) {
       if (!initialFocusKey) {
         setPreviewLn(initialFocusLn);
@@ -366,7 +358,17 @@ export function SkinWorkspace({
 
   useEffect(() => {
     setShowRates(false);
-  }, [mode]);
+    if (skipModeResetRef.current) {
+      skipModeResetRef.current = false;
+      return;
+    }
+    setSkinDetailOpen(false);
+    setGachaDetailOpen(false);
+  }, [mode, resetTick]);
+
+  useEffect(() => {
+    setSkinPage(0);
+  }, [previewLn, skinScope]);
 
   const clearTimers = () => {
     for (const id of ritualTimersRef.current) {
@@ -472,7 +474,6 @@ export function SkinWorkspace({
 
       setRecentPull(res);
       setFocusedResultIdx(bestIdx);
-      setResultPage(isCompactViewport ? Math.floor(bestIdx / 4) : 0);
       setShowResultModal(true);
       setRevealSeq((s) => s + 1);
       onRefresh();
@@ -683,6 +684,7 @@ export function SkinWorkspace({
   const visibleUnlockedCount = visibleSkinEntries.filter((e) => e.unlocked).length;
 
   const inspectInGallery = (item: SkinPullResultItem) => {
+    skipModeResetRef.current = true;
     setShowResultModal(false);
     setShowRates(false);
     setSkinScope('native');
@@ -693,302 +695,592 @@ export function SkinWorkspace({
     onSwitchMode('skins', item.ln);
   };
 
-  const renderUnifiedToolbar = () => (
-    <div className="gachaTopToolbar">
-      <div className="gachaToolbarLeft">
-        <div className="gachaModeTabs" role="tablist" aria-label="มุมมองสกินและอัญเชิญ">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={!showRates && mode === 'skins'}
-            disabled={isPulling}
-            className={!showRates && mode === 'skins' ? 'on' : ''}
-            onClick={() => {
-              setShowRates(false);
-              setSkinDetailOpen(false);
-              setGachaDetailOpen(false);
-              if (mode !== 'skins') onSwitchMode('skins', previewLn);
-            }}
-          >
-            🎨 คลังอาวุธ
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={!showRates && mode === 'gacha'}
-            disabled={isPulling}
-            className={!showRates && mode === 'gacha' ? 'on' : ''}
-            onClick={() => {
-              setShowRates(false);
-              setSkinDetailOpen(false);
-              setGachaDetailOpen(false);
-              if (mode !== 'gacha') onSwitchMode('gacha', previewLn);
-            }}
-          >
-            🎲 อัญเชิญ
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={showRates}
-            disabled={isPulling}
-            className={showRates ? 'on' : ''}
-            onClick={() => {
-              setShowRates(true);
-              setGachaDetailOpen(false);
-            }}
-          >
-            📊 เรต &amp; ตั๋ว
-          </button>
-        </div>
-        {recentPull.length > 0 && !showResultModal && !isPulling && (
-          <button
-            type="button"
-            className="gachaLedgerLink isRecentLink"
-            onClick={() => setShowResultModal(true)}
-          >
-            🃏 ล่าสุด ({recentPull.length})
-          </button>
+  const SKIN_PAGE_SIZE = 10;
+  const totalSkinPages = Math.max(1, Math.ceil(visibleSkinEntries.length / SKIN_PAGE_SIZE));
+  const safeSkinPage = Math.min(skinPage, totalSkinPages - 1);
+  const pagedSkinEntries = visibleSkinEntries.slice(
+    safeSkinPage * SKIN_PAGE_SIZE,
+    (safeSkinPage + 1) * SKIN_PAGE_SIZE
+  );
+
+  const renderPityBox = (withActions: boolean) => (
+    <div className={`smBox${pityReady ? ' isWarn' : ''}`}>
+      <div className="smListTop">
+        <span className="smListTitle">
+          {pityReady ? '✨ ครั้งหน้าการันตีเซียน 100%' : 'การันตีเซียน'}{' '}
+          <span className={pityReady ? 'smAccent' : 'smMuted'}>
+            {displayPity}/{SKIN_PITY_MAX}
+          </span>
+        </span>
+        {withActions && (
+          <div className="smBarGroup">
+            {recentPull.length > 0 && !isPulling && (
+              <button
+                type="button"
+                className="smBtn isXs isInfoSoft"
+                onClick={() => setShowResultModal(true)}
+              >
+                ล่าสุด ({recentPull.length})
+              </button>
+            )}
+            <button
+              type="button"
+              className="smBtn isXs isInfoSoft"
+              disabled={isPulling}
+              onClick={() => setShowRates(true)}
+            >
+              เรต
+            </button>
+          </div>
         )}
       </div>
-
-      <div className="gachaLedgerRow" aria-label="ทรัพยากรสกินและอัญเชิญ">
-        {!showRates && mode === 'skins' ? (
-          <>
-            <span>
-              ปลดล็อค {visibleUnlockedCount}/{visibleSkinEntries.length}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="isShard">🧩 {shards.toLocaleString('en')}</span>
-            <span aria-hidden="true">·</span>
-            <span>👥 {memberCountByLn[previewLn] ?? 0} คน</span>
-          </>
-        ) : (
-          <>
-            <span className={pityReady ? 'isGold' : ''}>
-              การันตี {displayPity}/{SKIN_PITY_MAX}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="isShard">🧩 {shards.toLocaleString('en')}</span>
-            {onOpenQuests && (
-              <>
-                <span aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  className="gachaLedgerLink"
-                  disabled={isPulling}
-                  onClick={onOpenQuests}
-                >
-                  +หาตั๋ว 🎫
-                </button>
-              </>
-            )}
-          </>
-        )}
+      <div className="smProg">
+        <i className={pityReady ? 'isOk' : 'isWarn'} style={{ width: `${pityPct}%` }} />
+      </div>
+      <div className="smListSub">
+        {([1, 2, 3] as const).map((r, idx) => (
+          <span key={r}>
+            {idx > 0 ? ' · ' : ''}
+            <span style={{ color: toLightInk(SKIN_RARITY_COLOR[r], '#374151'), fontWeight: 600 }}>
+              {SKIN_RARITY_NAME[r]}
+            </span>{' '}
+            {Math.round(SKIN_RARITY_RATES[r] * 100)}%
+          </span>
+        ))}
+        {' · ซ้ำได้ 🪙+🧩'}
       </div>
     </div>
   );
 
   return (
     <>
-      {!showRates && mode === 'skins' ? (
-        <>
-          <div className="cardBody gachaSanctuaryBody">
-            {renderUnifiedToolbar()}
+      {mode === 'skins' ? (
+        (() => {
+          const previewLnInfo = LN[previewLn] ?? LN[0];
+          const previewLnColor = `#${(previewLnInfo.c ?? 0xffd26a).toString(16).padStart(6, '0')}`;
 
-            {(() => {
-              const previewLnInfo = LN[previewLn] ?? LN[0];
-              const previewLnColor = `#${(previewLnInfo.c ?? 0xffd26a).toString(16).padStart(6, '0')}`;
+          if (!skinDetailOpen || !selectedEntry) {
+            return (
+              <>
+                <div className="smBody">
+                <div className="smBar">
+                  <div className="smBarGroup">
+                    <button
+                      type="button"
+                      className="smBtn isSq"
+                      aria-label="สายก่อนหน้า"
+                      onClick={() => {
+                        setPreviewLn((previewLn + TOTAL_LINEAGE_COUNT - 1) % TOTAL_LINEAGE_COUNT);
+                        setPreviewWpnKey(null);
+                        setSkinScope('native');
+                      }}
+                    >
+                      ‹
+                    </button>
+                    <select
+                      className="smSelect"
+                      aria-label="เลือกสายอาชีพ"
+                      value={String(previewLn)}
+                      onChange={(e) => {
+                        setPreviewLn(Number(e.target.value));
+                        setPreviewWpnKey(null);
+                        setSkinScope('native');
+                      }}
+                    >
+                      {LN.map((lnDef, lnIdx) => (
+                        <option key={lnIdx} value={String(lnIdx)}>
+                          {lnDef.i} {lnDef.n}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="smBtn isSq"
+                      aria-label="สายถัดไป"
+                      onClick={() => {
+                        setPreviewLn((previewLn + 1) % TOTAL_LINEAGE_COUNT);
+                        setPreviewWpnKey(null);
+                        setSkinScope('native');
+                      }}
+                    >
+                      ›
+                    </button>
+                  </div>
 
-              if (!skinDetailOpen || !selectedEntry) {
-                return (
-                  <div className="sanctuaryListPane">
-                    <div className="gachaSectionHead">
-                      <span>
-                        {skinScope === 'shared'
-                          ? `อาวุธใช้ร่วมสาย${previewLnInfo.n.replace('สาย', '')}`
-                          : 'คลังอาวุธประจำสาย'}
+                  {sharedCompatEntries.length > 0 && (
+                    <div className="smSeg" role="tablist" aria-label="หมวดสกิน">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={skinScope === 'native'}
+                        className={skinScope === 'native' ? 'on' : ''}
+                        onClick={() => setSkinScope('native')}
+                      >
+                        ประจำสาย
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={skinScope === 'shared'}
+                        className={skinScope === 'shared' ? 'on' : ''}
+                        onClick={() => setSkinScope('shared')}
+                      >
+                        ใช้ร่วม ({sharedCompatEntries.length})
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="smTableWrap">
+                  <table className="smTable isTight" aria-label="รายการสกินอาวุธ">
+                    <colgroup>
+                      <col style={{ width: '54%' }} />
+                      <col style={{ width: '20%' }} />
+                      <col style={{ width: '26%' }} />
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        <th>อาวุธ</th>
+                        <th className="isC">ระดับ</th>
+                        <th className="isR">สถานะ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pagedSkinEntries.length === 0 ? (
+                        <tr>
+                          <td colSpan={3} className="smEmpty">
+                            ไม่พบอาวุธในหมวดนี้
+                          </td>
+                        </tr>
+                      ) : (
+                        pagedSkinEntries.map((entry) => {
+                          const entryRcInk = toLightInk(SKIN_RARITY_COLOR[entry.rarity], '#111827');
+                          const fxHex =
+                            entry.fxColor != null
+                              ? `#${entry.fxColor.toString(16).padStart(6, '0')}`
+                              : null;
+                          const isCompat =
+                            entry.category != null &&
+                            canLineageUseWeaponCategory(previewLn, entry.category);
+                          const openDetail = () => {
+                            selectGalleryEntry(entry);
+                            setSkinDetailOpen(true);
+                          };
+                          return (
+                            <tr
+                              key={entry.key}
+                              tabIndex={0}
+                              className={`isClick${selectedEntry?.key === entry.key ? ' isCur' : ''}${
+                                !entry.unlocked ? ' isDim' : ''
+                              }`}
+                              onClick={openDetail}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  openDetail();
+                                }
+                              }}
+                            >
+                              <td>
+                                <div className="smNameCell" style={{ color: entryRcInk }} title={entry.name}>
+                                  {fxHex && <span className="smDot" style={{ backgroundColor: fxHex }} />}
+                                  <span>{entry.icon}</span>
+                                  <span className="isTxt">{entry.name}</span>
+                                </div>
+                              </td>
+                              <td className="isC" style={{ color: entryRcInk }}>
+                                {SKIN_RARITY_NAME[entry.rarity]}
+                              </td>
+                              <td
+                                className={`isR ${
+                                  !isCompat
+                                    ? 'smLack'
+                                    : entry.equipped
+                                    ? 'smOk'
+                                    : 'smMuted'
+                                }`}
+                              >
+                                {!isCompat
+                                  ? 'ใช้ไม่ได้'
+                                  : entry.equipped
+                                  ? '✓ ใส่'
+                                  : entry.unlocked
+                                  ? 'พร้อม'
+                                  : '🔒 ล็อค'}
+                                <span className="smChev" aria-hidden="true">›</span>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div className="smFoot isSpread">
+                {totalSkinPages > 1 ? (
+                  <div className="smPager">
+                    <button
+                      type="button"
+                      className="smBtn isSq"
+                      aria-label="หน้าก่อนหน้า"
+                      disabled={safeSkinPage <= 0}
+                      onClick={() => setSkinPage((p) => Math.max(0, p - 1))}
+                    >
+                      ◀
+                    </button>
+                    <span>
+                      {safeSkinPage + 1}/{totalSkinPages}
+                    </span>
+                    <button
+                      type="button"
+                      className="smBtn isSq"
+                      aria-label="หน้าถัดไป"
+                      disabled={safeSkinPage >= totalSkinPages - 1}
+                      onClick={() => setSkinPage((p) => Math.min(totalSkinPages - 1, p + 1))}
+                    >
+                      ▶
+                    </button>
+                  </div>
+                ) : (
+                  <span className="smMuted">
+                    ปลดล็อค {visibleUnlockedCount}/{visibleSkinEntries.length}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="smBtn isPri isFit"
+                  onClick={() => onSwitchMode('gacha', previewLn)}
+                >
+                  🎲 สุ่มอาวุธ
+                </button>
+              </div>
+              </>
+            );
+          }
+
+          const rcInk = toLightInk(SKIN_RARITY_COLOR[selectedEntry.rarity], '#111827');
+          const itemRates = getSkinBonusForItem(
+            selectedEntry.kind,
+            selectedEntry.rarity,
+            selectedEntry.id
+          );
+          const roleMeta = SKIN_STAT_ROLE_META[selectedEntry.statRole];
+          const memberCount = memberCountByLn[previewLn] ?? 0;
+          const isCompat =
+            selectedEntry.category != null &&
+            canLineageUseWeaponCategory(previewLn, selectedEntry.category);
+          const allowedText = getAllowedWeaponCategories(previewLn)
+            .map((c) => WEAPON_CATEGORY_META[c].shortLabel)
+            .join('/');
+          const unlockCost =
+            selectedEntry.rarity > 0
+              ? SKIN_SHARD_UNLOCK_COST[selectedEntry.rarity as 1 | 2 | 3]
+              : null;
+
+          return (
+            <>
+              <div className="smBody">
+                <div className="smBar">
+                  <button
+                    type="button"
+                    className="smBtn isXs"
+                    onClick={() => setSkinDetailOpen(false)}
+                  >
+                    ← คลังสกิน
+                  </button>
+                  <span className="smMeta">
+                    {previewLnInfo.i} {previewLnInfo.n} · {SKIN_RARITY_NAME[selectedEntry.rarity]}
+                  </span>
+                </div>
+
+                <div className="smHero" style={{ '--sm-acc': previewLnColor } as CSSProperties}>
+                  <div className="smHeroMedia">
+                    <HeroPreviewCenter
+                      locked={!selectedEntry.unlocked}
+                      gender={previewGender}
+                      onToggleGender={() => setPreviewGender((g) => (g === 0 ? 1 : 0))}
+                    >
+                      <SkinArtwork
+                        kind="char"
+                        skinId={getActiveCharSkin(skins, previewLn)?.id ?? ''}
+                        ln={previewLn}
+                        partnerSkinId={previewWpnEntry?.id}
+                        gender={previewGender}
+                        fullBody
+                        yawDeg={30}
+                      />
+                    </HeroPreviewCenter>
+                  </div>
+                  <div className="smHeroInfo">
+                    <div className="smListSub">
+                      <span style={{ color: rcInk, fontWeight: 700 }}>
+                        {SKIN_RARITY_NAME[selectedEntry.rarity]}
                       </span>
-                      <div className="sanctuaryLineageStepper">
-                        <button
-                          type="button"
-                          className="sanctuaryStepBtn"
-                          aria-label="สายก่อนหน้า"
-                          onClick={() => {
-                            const prevLn = (previewLn + TOTAL_LINEAGE_COUNT - 1) % TOTAL_LINEAGE_COUNT;
-                            setPreviewLn(prevLn);
-                            setPreviewWpnKey(null);
-                            setSkinScope('native');
-                          }}
-                        >
-                          ‹
-                        </button>
-                        <select
-                          className="gachaFocusSelect"
-                          aria-label="เลือกสายอาชีพที่ต้องการแต่งตัว"
-                          value={String(previewLn)}
-                          onChange={(e) => {
-                            const lnIdx = Number(e.target.value);
-                            setPreviewLn(lnIdx);
-                            setPreviewWpnKey(null);
-                            setSkinScope('native');
-                          }}
-                        >
-                          {LN.map((lnDef, lnIdx) => (
-                            <option key={lnIdx} value={String(lnIdx)}>
-                              {lnDef.i} {lnDef.n}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          className="sanctuaryStepBtn"
-                          aria-label="สายถัดไป"
-                          onClick={() => {
-                            const nextLn = (previewLn + 1) % TOTAL_LINEAGE_COUNT;
-                            setPreviewLn(nextLn);
-                            setPreviewWpnKey(null);
-                            setSkinScope('native');
-                          }}
-                        >
-                          ›
-                        </button>
+                      {selectedEntry.rarity > 0 && ` · ${roleMeta.icon} ${roleMeta.label}`}
+                      {' · '}
+                      <span className={selectedEntry.equipped ? 'smOk' : !isCompat ? 'smLack' : 'smMuted'}>
+                        {!isCompat
+                          ? 'ใช้ไม่ได้'
+                          : selectedEntry.equipped
+                          ? `✓ ใส่อยู่ (${memberCount})`
+                          : selectedEntry.unlocked
+                          ? 'พร้อมใส่'
+                          : '🔒 ล็อค'}
+                      </span>
+                    </div>
+                    <h3 className="smHeroName" style={{ color: rcInk }}>
+                      {selectedEntry.name}
+                    </h3>
+                    <div className="smHeroDesc">{selectedEntry.desc}</div>
+                  </div>
+                </div>
+
+                <div className="smStats">
+                  {SKIN_BONUS_ICON_META.map((m) => {
+                    const pct = Math.round((itemRates[m.key] || 0) * 100);
+                    return (
+                      <div key={m.key} className="smStat" title={m.desc}>
+                        <span>
+                          {m.icon} {m.label}
+                        </span>
+                        <b style={pct > 0 ? { color: rcInk } : undefined}>
+                          {pct > 0 ? `+${pct}%` : '—'}
+                        </b>
                       </div>
+                    );
+                  })}
+                </div>
+
+                <div className="smNote">
+                  โบนัสมีผลกับศิษย์ทั้ง{previewLnInfo.n} ({memberCount} คน)
+                </div>
+              </div>
+
+              <div className="smFoot">
+                {!selectedEntry.unlocked ? (
+                  <>
+                    <button
+                      type="button"
+                      className="smBtn isOk"
+                      disabled={unlockCost == null || shards < unlockCost}
+                      onClick={() => {
+                        engine.upgradeSkinWithShards(selectedEntry.kind, selectedEntry.id);
+                        onRefresh();
+                      }}
+                    >
+                      {unlockCost != null ? `ปลดล็อค (${unlockCost}🧩)` : 'ปลดล็อคไม่ได้'}
+                    </button>
+                    <button
+                      type="button"
+                      className="smBtn isPri"
+                      onClick={() => onSwitchMode('gacha', previewLn)}
+                    >
+                      🎲 สุ่มอาวุธ
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="smBtn isInfoSoft"
+                      onClick={() => onSwitchMode('gacha', previewLn)}
+                    >
+                      🎲 สุ่มเพิ่ม
+                    </button>
+                    <button
+                      type="button"
+                      className="smBtn isOk"
+                      disabled={selectedEntry.equipped || !isCompat}
+                      onClick={() => {
+                        if (engine.setEquippedWeaponSkin(previewLn, selectedEntry.id)) {
+                          onRefresh();
+                        }
+                      }}
+                    >
+                      {selectedEntry.equipped
+                        ? '✓ ใส่อยู่แล้ว'
+                        : !isCompat
+                        ? `ใช้ได้เฉพาะ ${allowedText}`
+                        : `ใส่ให้สายนี้`}
+                    </button>
+                  </>
+                )}
+              </div>
+            </>
+          );
+        })()
+      ) : (
+        (() => {
+          const bannerEntries = allGalleryEntries.filter((e) => e.rarity > 0 && e.kind === 'weapon');
+          const immortalPool = bannerEntries.filter((e) => e.rarity === 3);
+          const matchesFocus = (e: (typeof allGalleryEntries)[number]) =>
+            (focusLn == null || e.ln === focusLn) &&
+            skinMatchesStatFocus(e.kind, e.rarity, e.id, focusStat);
+
+          let featuredPicks: typeof allGalleryEntries = [];
+          if (focusLn != null) {
+            featuredPicks = bannerEntries
+              .filter((e) => e.ln === focusLn)
+              .sort((a, b) => {
+                const mA = skinMatchesStatFocus(a.kind, a.rarity, a.id, focusStat) ? 1 : 0;
+                const mB = skinMatchesStatFocus(b.kind, b.rarity, b.id, focusStat) ? 1 : 0;
+                if (mA !== mB) return mB - mA;
+                if (a.rarity !== b.rarity) return b.rarity - a.rarity;
+                return (a.unlocked ? 1 : 0) - (b.unlocked ? 1 : 0);
+              })
+              .slice(0, 6);
+          } else {
+            const statMatched = bannerEntries
+              .filter(
+                (e) => e.rarity === 3 && skinMatchesStatFocus(e.kind, e.rarity, e.id, focusStat)
+              )
+              .sort((a, b) => (a.unlocked ? 1 : 0) - (b.unlocked ? 1 : 0));
+            const seenKeys = new Set<string>();
+            const seenStyles = new Set<string>();
+            for (const e of statMatched) {
+              if (featuredPicks.length >= 6) break;
+              if (seenStyles.has(e.style)) continue;
+              featuredPicks.push(e);
+              seenKeys.add(e.key);
+              seenStyles.add(e.style);
+            }
+            if (featuredPicks.length < 6) {
+              for (let lnIdx = 0; lnIdx < LN.length; lnIdx++) {
+                if (featuredPicks.length >= 6) break;
+                const poolForLn = immortalPool.filter(
+                  (e) => e.ln === lnIdx && !seenKeys.has(e.key) && !seenStyles.has(e.style)
+                );
+                const pick = poolForLn.find((e) => !e.unlocked) ?? poolForLn[0];
+                if (pick) {
+                  featuredPicks.push(pick);
+                  seenKeys.add(pick.key);
+                  seenStyles.add(pick.style);
+                }
+              }
+            }
+          }
+
+          const spotlightEntry =
+            featuredPicks.find((p) => p.key === gachaSpotlightKey) ??
+            featuredPicks.find((p) => matchesFocus(p) && !p.unlocked) ??
+            featuredPicks.find((p) => !p.unlocked) ??
+            featuredPicks[0] ??
+            bannerEntries[0] ??
+            allGalleryEntries[0];
+
+          const spotLnInfo = spotlightEntry ? LN[spotlightEntry.ln] ?? LN[0] : LN[0];
+          const spotLnColor = `#${(spotLnInfo.c ?? 0xffd26a).toString(16).padStart(6, '0')}`;
+          const spotRcInk = spotlightEntry
+            ? toLightInk(SKIN_RARITY_COLOR[spotlightEntry.rarity], '#92400e')
+            : '#92400e';
+          const pairedPartnerId = spotlightEntry
+            ? getActiveCharSkin(skins, spotlightEntry.ln)?.id
+            : undefined;
+          const ritualOmenColor = getRitualOmenColor(forgePhase, ritualMaxRarity, spotLnColor);
+
+          return (
+            <>
+              <div
+                className="smBody"
+                style={isPulling ? ({ '--omen-col': ritualOmenColor } as CSSProperties) : undefined}
+              >
+                {!gachaDetailOpen || !spotlightEntry ? (
+                  <>
+                    {renderPityBox(true)}
+
+                    <div className="smGrid2">
+                      <select
+                        className="smSelect"
+                        aria-label="ปักหมุดสายอาชีพ"
+                        disabled={isPulling}
+                        value={focusLn == null ? 'all' : String(focusLn)}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          handleChangeFocusLn(v === 'all' ? null : Number(v));
+                        }}
+                      >
+                        <option value="all">ทุกสาย (+50%)</option>
+                        {LN.map((lnDef, idx) => (
+                          <option key={idx} value={String(idx)}>
+                            {lnDef.i} {lnDef.n.replace('สาย', '')} (+50%)
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        className="smSelect"
+                        aria-label="ปักหมุดแนวพลัง"
+                        disabled={isPulling}
+                        value={focusStat}
+                        onChange={(e) => handleChangeFocusStat(e.target.value as SkinStatFocus)}
+                      >
+                        {SKIN_FOCUS_STAT_OPTIONS.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.icon} {opt.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
 
-                    {sharedCompatEntries.length > 0 && (
-                      <div className="gachaFocusStatChips isScopeToggle" role="group" aria-label="กรองรายการอาวุธ">
-                        <button
-                          type="button"
-                          className={`gachaFocusStatChip${skinScope === 'native' ? ' on' : ''}`}
-                          onClick={() => setSkinScope('native')}
-                        >
-                          {previewLnInfo.i} ประจำสาย ({nativeWpnEntries.length})
-                        </button>
-                        <button
-                          type="button"
-                          className={`gachaFocusStatChip${skinScope === 'shared' ? ' on' : ''}`}
-                          onClick={() => setSkinScope('shared')}
-                        >
-                          🔗 ใช้ร่วมได้ ({sharedCompatEntries.length})
-                        </button>
-                      </div>
-                    )}
-
-                    <div className="sanctuaryTableWrap">
-                      <table className="sanctuaryTable" aria-label="รายการสกินอาวุธ">
+                    <div className="smTableWrap">
+                      <table className="smTable isTight" aria-label="อาวุธเด่นในตู้สุ่ม">
                         <colgroup>
-                          <col style={{ width: '44%' }} />
-                          <col style={{ width: '18%' }} />
-                          <col style={{ width: '14%' }} />
+                          <col style={{ width: '50%' }} />
                           <col style={{ width: '24%' }} />
+                          <col style={{ width: '26%' }} />
                         </colgroup>
                         <thead>
                           <tr>
                             <th>อาวุธ</th>
-                            <th className="isCenter">ระดับ</th>
-                            <th className="isCenter">แนว</th>
-                            <th className="isNum">สถานะ</th>
+                            <th>สาย</th>
+                            <th className="isR">ระดับ</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {visibleSkinEntries.length === 0 ? (
+                          {featuredPicks.length === 0 ? (
                             <tr>
-                              <td colSpan={4} className="sanctuaryTableEmpty">
-                                ไม่พบรายการอาวุธในหมวดนี้
+                              <td colSpan={3} className="smEmpty">
+                                ไม่พบอาวุธที่ตรงตัวกรอง
                               </td>
                             </tr>
                           ) : (
-                            visibleSkinEntries.map((entry) => {
-                              const entryRc = SKIN_RARITY_COLOR[entry.rarity];
-                              const entryRcInk = toLightInk(entryRc, '#374151');
-                              const isActive = selectedEntry?.key === entry.key;
+                            featuredPicks.map((entry) => {
+                              const rcInk = toLightInk(SKIN_RARITY_COLOR[entry.rarity], '#111827');
+                              const lnInfo = LN[entry.ln] ?? LN[0];
                               const fxHex =
                                 entry.fxColor != null
                                   ? `#${entry.fxColor.toString(16).padStart(6, '0')}`
                                   : null;
-                              const entryRole = SKIN_STAT_ROLE_META[entry.statRole];
-                              const isCompat =
-                                entry.category != null &&
-                                canLineageUseWeaponCategory(previewLn, entry.category);
-                              const catLabel = entry.category
-                                ? WEAPON_CATEGORY_META[entry.category].shortLabel
-                                : 'อาวุธ';
-                              const openSkinDetail = () => {
-                                selectGalleryEntry(entry);
-                                setSkinDetailOpen(true);
+                              const openDetail = () => {
+                                setGachaSpotlightKey(entry.key);
+                                setGachaDetailOpen(true);
                               };
                               return (
                                 <tr
                                   key={entry.key}
                                   tabIndex={0}
-                                  aria-selected={isActive}
-                                  className={`${isActive ? 'isActive' : ''}${
-                                    !entry.unlocked ? ' isLockedRow' : ''
-                                  }`.trim()}
-                                  style={{ '--rc': entryRcInk } as CSSProperties}
-                                  onClick={openSkinDetail}
+                                  className={`isClick${spotlightEntry?.key === entry.key ? ' isCur' : ''}`}
+                                  onClick={openDetail}
                                   onKeyDown={(e) => {
                                     if (e.key === 'Enter' || e.key === ' ') {
                                       e.preventDefault();
-                                      openSkinDetail();
+                                      openDetail();
                                     }
                                   }}
                                 >
                                   <td>
-                                    <div
-                                      className="sanctuaryCellName"
-                                      style={{ color: entryRcInk }}
-                                      title={`${entry.name} (${catLabel})`}
-                                    >
-                                      {fxHex && (
-                                        <span
-                                          className="skinAuraDot"
-                                          style={{ backgroundColor: fxHex }}
-                                          aria-hidden="true"
-                                        />
-                                      )}
-                                      <span className="sanctuaryCellIcon" aria-hidden="true">
-                                        {entry.icon}
-                                      </span>
-                                      <span className="sanctuaryCellNameText">{entry.name}</span>
+                                    <div className="smNameCell" style={{ color: rcInk }} title={entry.name}>
+                                      {fxHex && <span className="smDot" style={{ backgroundColor: fxHex }} />}
+                                      <span className="isTxt">{entry.name}</span>
                                     </div>
                                   </td>
-                                  <td className="isCenter" style={{ color: entryRcInk }}>
+                                  <td className="smMuted">
+                                    {lnInfo.i} {lnInfo.n.replace('สาย', '')}
+                                  </td>
+                                  <td className="isR" style={{ color: rcInk }}>
+                                    {entry.unlocked && <span className="smOk">✓ </span>}
                                     {SKIN_RARITY_NAME[entry.rarity]}
-                                  </td>
-                                  <td
-                                    className="isCenter"
-                                    style={
-                                      entry.rarity > 0
-                                        ? { color: toLightInk(entryRole.color, '#475569') }
-                                        : undefined
-                                    }
-                                    title={entry.rarity > 0 ? entryRole.label : 'พื้นฐาน'}
-                                  >
-                                    {entry.rarity > 0 ? entryRole.icon : '—'}
-                                  </td>
-                                  <td
-                                    className={`isNum ${
-                                      !isCompat
-                                        ? 'sanctuaryCellWarn'
-                                        : entry.equipped
-                                        ? 'sanctuaryCellOk'
-                                        : entry.unlocked
-                                        ? 'sanctuaryCellMuted'
-                                        : 'sanctuaryCellLock'
-                                    }`}
-                                  >
-                                    <span>
-                                      {!isCompat
-                                        ? '⚠ ใช้ไม่ได้'
-                                        : entry.equipped
-                                        ? '✓ ใส่'
-                                        : entry.unlocked
-                                        ? 'พร้อม'
-                                        : '🔒 ล็อค'}
-                                    </span>
-                                    <span className="sanctuaryRowChevron" aria-hidden="true">›</span>
+                                    <span className="smChev" aria-hidden="true">›</span>
                                   </td>
                                 </tr>
                               );
@@ -997,1232 +1289,371 @@ export function SkinWorkspace({
                         </tbody>
                       </table>
                     </div>
-                  </div>
-                );
-              }
-
-              const rc = SKIN_RARITY_COLOR[selectedEntry.rarity];
-              const rcInk = toLightInk(rc, '#374151');
-              const itemRates = getSkinBonusForItem(
-                selectedEntry.kind,
-                selectedEntry.rarity,
-                selectedEntry.id
-              );
-              const roleMeta = SKIN_STAT_ROLE_META[selectedEntry.statRole];
-              const memberCount = memberCountByLn[previewLn] ?? 0;
-              const selectedWpnCat =
-                selectedEntry.category ? WEAPON_CATEGORY_META[selectedEntry.category] : null;
-              const isSelectedCompatible =
-                selectedEntry.category != null &&
-                canLineageUseWeaponCategory(previewLn, selectedEntry.category);
-
-              return (
-                <>
-                  <div className="sanctuaryDetailBar">
-                    <button
-                      type="button"
-                      className="sanctuaryBackBtn"
-                      onClick={() => setSkinDetailOpen(false)}
-                    >
-                      ← คลังอาวุธ
-                    </button>
-                    <span className="sanctuaryDetailBarMeta">
-                      {previewLnInfo.i} {previewLnInfo.n} · ระดับ{SKIN_RARITY_NAME[selectedEntry.rarity]}
-                    </span>
-                  </div>
-
-                  <div className="sanctuaryDetailScroll">
-                    <div
-                      className="sanctuaryDetailHero"
-                      style={
-                        {
-                          '--gacha-ln-col': previewLnColor,
-                          '--gacha-rc': rcInk,
-                          '--omen-col': previewLnColor,
-                        } as CSSProperties
-                      }
-                    >
-                      <div className="sanctuaryDetailMedia">
-                        <GachaAstrolabeBackdropSvg accentColor={previewLnColor} />
-                        <div className="gachaHeroStageWrap">
-                          <HeroPreviewCenter
-                            locked={!selectedEntry.unlocked}
-                            gender={previewGender}
-                            onToggleGender={() => setPreviewGender((g) => (g === 0 ? 1 : 0))}
-                          >
-                            <SkinArtwork
-                              kind="char"
-                              skinId={getActiveCharSkin(skins, previewLn)?.id ?? ''}
-                              ln={previewLn}
-                              partnerSkinId={previewWpnEntry?.id}
-                              gender={previewGender}
-                              fullBody
-                              yawDeg={30}
-                              className="gachaHero3dImg"
-                            />
-                          </HeroPreviewCenter>
-                        </div>
-                      </div>
-
-                      <div className="sanctuaryDetailInfo">
-                        <div className="gachaStageKicker">
-                          <span>{previewLnInfo.i} {previewLnInfo.n}</span>
-                          <span aria-hidden="true">·</span>
-                          <span style={{ color: rcInk }}>ระดับ{SKIN_RARITY_NAME[selectedEntry.rarity]}</span>
-                          {selectedEntry.rarity > 0 && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span style={{ color: toLightInk(roleMeta.color, '#475569') }}>
-                                {roleMeta.icon} {roleMeta.label}
-                              </span>
-                            </>
-                          )}
-                          <span aria-hidden="true">·</span>
-                          <span
-                            style={{
-                              color: !isSelectedCompatible
-                                ? '#c2410c'
-                                : selectedEntry.equipped
-                                ? '#15803d'
-                                : selectedEntry.unlocked
-                                ? '#92400e'
-                                : '#b91c1c',
-                            }}
-                          >
-                            {!isSelectedCompatible
-                              ? '⚠ ใช้กับสายนี้ไม่ได้'
-                              : selectedEntry.equipped
-                              ? `✓ ใส่อยู่ (${memberCount} คน)`
-                              : selectedEntry.unlocked
-                              ? 'พร้อมใส่'
-                              : '🔒 ยังไม่ปลดล็อค'}
-                          </span>
-                        </div>
-
-                        <div className="gachaStageTitleRow">
-                          <h3 style={{ color: rcInk }}>{selectedEntry.name}</h3>
-                        </div>
-
-                        <div className="sanctuaryDetailDesc" title={selectedEntry.desc}>
-                          {selectedWpnCat
-                            ? `${selectedWpnCat.icon} ${selectedWpnCat.label} · ${selectedWpnCat.perkBadge} · ${selectedEntry.desc}`
-                            : selectedEntry.desc}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="gachaPitySection">
-                      <div className="gachaSectionHead">
-                        <span>โบนัสสกินอาวุธ (ทั้งสาย)</span>
-                        <small>{selectedEntry.rarity === 0 ? 'อาวุธประจำสาย' : `ระดับ${SKIN_RARITY_NAME[selectedEntry.rarity]}`}</small>
-                      </div>
-                      <div className="sanctuaryStatStrip">
-                        {SKIN_BONUS_ICON_META.map((m) => {
-                          const pct = Math.round((itemRates[m.key] || 0) * 100);
-                          return (
-                            <div
-                              key={m.key}
-                              className={`sanctuaryStatCell${pct > 0 ? ' isHi' : ''}`}
-                              title={m.desc}
-                            >
-                              <span>{m.icon} {m.label}</span>
-                              <b style={pct > 0 ? { color: rcInk } : undefined}>
-                                {pct > 0 ? `+${pct}%` : '—'}
-                              </b>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="gachaRateSummary">
-                      <div className="gachaRateLegend">
-                        <span>
-                          {selectedEntry.rarity === 0
-                            ? `สุ่มสกินอาวุธเพิ่มเพื่อรับโบนัสทั้ง${previewLnInfo.n}`
-                            : 'โบนัสมีผลกับศิษย์ทั้งสาย · ตีบวกและอัปดาวได้ที่แท็บ 🔨 ตีบวก (โรงหลอมศาสตราวุธ)'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </>
-              );
-            })()}
-          </div>
-
-          {skinDetailOpen && selectedEntry && (() => {
-            const targetLnInfo = LN[previewLn] ?? LN[0];
-            const isCompat =
-              selectedEntry.category != null &&
-              canLineageUseWeaponCategory(previewLn, selectedEntry.category);
-            const allowedText = getAllowedWeaponCategories(previewLn)
-              .map((c) => WEAPON_CATEGORY_META[c].label)
-              .join('/');
-            const paidRarity =
-              selectedEntry.rarity > 0 ? (selectedEntry.rarity as 1 | 2 | 3) : null;
-            const unlockCost = paidRarity ? SKIN_SHARD_UNLOCK_COST[paidRarity] : null;
-            const memberCount = memberCountByLn[previewLn] ?? 0;
-
-            return (
-              <div className="cardFoot gachaPinnedFoot">
-                {!selectedEntry.unlocked ? (
-                  <>
-                    <button
-                      type="button"
-                      className={`gachaPullBtn isSingle${
-                        unlockCost != null && shards < unlockCost ? ' isLow' : ''
-                      }`}
-                      disabled={unlockCost == null || shards < unlockCost}
-                      onClick={() => {
-                        engine.upgradeSkinWithShards(selectedEntry.kind, selectedEntry.id);
-                        onRefresh();
-                      }}
-                    >
-                      <span className="gachaPullTitle">
-                        {unlockCost != null ? `🧩 ปลดล็อค (${unlockCost}🧩)` : 'ปลดล็อคไม่ได้'}
-                      </span>
-                      <span className="gachaPullCost">
-                        มีเศษสกิน {shards.toLocaleString('en')} 🧩
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className="gachaPullBtn isMulti"
-                      onClick={() => {
-                        setSkinDetailOpen(false);
-                        setGachaDetailOpen(false);
-                        onSwitchMode('gacha', previewLn);
-                      }}
-                    >
-                      <span className="gachaPullTitle">🎲 สุ่มอาวุธ</span>
-                      <span className="gachaPullCost">ลุ้นอาวุธ &amp; สะสม 🧩 เพิ่ม</span>
-                    </button>
                   </>
                 ) : (
                   <>
-                    <button
-                      type="button"
-                      className="gachaPullBtn isSingle"
-                      onClick={() => {
-                        setSkinDetailOpen(false);
-                        setGachaDetailOpen(false);
-                        onSwitchMode('gacha', previewLn);
-                      }}
-                    >
-                      <span className="gachaPullTitle">🎲 สุ่มอาวุธเพิ่ม</span>
-                      <span className="gachaPullCost">ไปแท่นอัญเชิญสกิน</span>
-                    </button>
-
-                    {selectedEntry.equipped ? (
-                      <button type="button" className="gachaPullBtn isMulti" disabled>
-                        <span className="gachaPullTitle">✓ {targetLnInfo.n} สวมใส่อยู่</span>
-                        <span className="gachaPullCost">
-                          โบนัสทั้งสาย · {memberCount} คน
-                        </span>
-                      </button>
-                    ) : !isCompat ? (
+                    <div className="smBar">
                       <button
                         type="button"
-                        className="gachaPullBtn isMulti"
-                        disabled
-                        title={`${targetLnInfo.n} ใช้อาวุธประเภท ${allowedText}`}
+                        className="smBtn isXs"
+                        onClick={() => setGachaDetailOpen(false)}
                       >
-                        <span className="gachaPullTitle">🔒 ใช้กับสายนี้ไม่ได้</span>
-                        <span className="gachaPullCost">ใช้ได้เฉพาะ {allowedText}</span>
+                        ← แท่นสุ่ม
                       </button>
-                    ) : (
                       <button
                         type="button"
-                        className="gachaPullBtn isMulti"
+                        className="smBtn isXs isInfoSoft"
                         onClick={() => {
-                          if (engine.setEquippedWeaponSkin(previewLn, selectedEntry.id)) {
-                            onRefresh();
-                          }
+                          skipModeResetRef.current = true;
+                          setPreviewLn(spotlightEntry.ln);
+                          setPreviewWpnKey(spotlightEntry.key);
+                          setSkinScope('native');
+                          setSkinDetailOpen(true);
+                          setGachaDetailOpen(false);
+                          onSwitchMode('skins', spotlightEntry.ln);
                         }}
                       >
-                        <span className="gachaPullTitle">✨ ใส่ให้ {targetLnInfo.n}</span>
-                        <span className="gachaPullCost">
-                          มีผลกับศิษย์ทั้งสาย ({memberCount} คน)
-                        </span>
+                        ดูในคลัง ↗
                       </button>
-                    )}
+                    </div>
+
+                    <div className="smHero" style={{ '--sm-acc': spotLnColor } as CSSProperties}>
+                      <div className="smHeroMedia">
+                        <HeroPreviewCenter
+                          gender={previewGender}
+                          onToggleGender={() => setPreviewGender((g) => (g === 0 ? 1 : 0))}
+                        >
+                          <SkinArtwork
+                            kind={spotlightEntry.kind}
+                            skinId={spotlightEntry.id}
+                            partnerSkinId={pairedPartnerId}
+                            gender={previewGender}
+                            fullBody
+                            yawDeg={30}
+                          />
+                        </HeroPreviewCenter>
+                      </div>
+                      <div className="smHeroInfo">
+                        <div className="smListSub">
+                          {spotLnInfo.i} {spotLnInfo.n.replace('สาย', '')} ·{' '}
+                          {SKIN_STAT_ROLE_META[spotlightEntry.statRole].icon}{' '}
+                          {SKIN_STAT_ROLE_META[spotlightEntry.statRole].label} ·{' '}
+                          <span className={spotlightEntry.unlocked ? 'smOk' : 'smAccent'}>
+                            {spotlightEntry.unlocked
+                              ? '✓ มีแล้ว'
+                              : SKIN_RARITY_NAME[spotlightEntry.rarity]}
+                          </span>
+                        </div>
+                        <h3 className="smHeroName" style={{ color: spotRcInk }}>
+                          {spotlightEntry.name}
+                        </h3>
+                        <div className="smHeroDesc">
+                          {formatSkinBonusSummary(
+                            spotlightEntry.kind,
+                            spotlightEntry.rarity,
+                            spotlightEntry.id
+                          )}
+                          {spotlightEntry.desc ? ` · ${spotlightEntry.desc}` : ''}
+                        </div>
+                      </div>
+                    </div>
+
+                    {renderPityBox(false)}
                   </>
                 )}
+
+                {isPulling && (
+                  <button
+                    type="button"
+                    className={`gachaRitualOverlay is-${forgePhase}${
+                      ritualMaxRarity >= 3 ? ' isImmortalPull' : ''
+                    }`}
+                    style={{ '--omen-col': ritualOmenColor } as CSSProperties}
+                    onClick={skipPullAnim}
+                  >
+                    <GachaAstrolabeBackdropSvg
+                      forgePhase={forgePhase}
+                      forgeMode={forgeMode}
+                      pityReady={pityReady}
+                      maxRarity={ritualMaxRarity}
+                      accentColor={spotLnColor}
+                    />
+                    <span className="gachaRitualCrest" aria-hidden="true">
+                      <span className="gachaRitualGlyph">
+                        {forgePhase === 'omen3' ||
+                        (forgePhase === 'burst' && ritualMaxRarity >= 3)
+                          ? '🌟'
+                          : forgePhase === 'omen2' ||
+                            (forgePhase === 'burst' && ritualMaxRarity === 2)
+                          ? '⚡'
+                          : forgePhase === 'omen1'
+                          ? '💠'
+                          : '✦'}
+                      </span>
+                    </span>
+                    <b>{ritualStatus || 'กำลังเปิดนิมิต...'}</b>
+                    <small>แตะเพื่อข้าม</small>
+                  </button>
+                )}
               </div>
-            );
-          })()}
-        </>
-      ) : (
-        <>
-          <div
-            className={`cardBody gachaSanctuaryBody${isPulling ? ' isRitualActive' : ''}`}
-            style={
-              isPulling
-                ? ({
-                    '--omen-col': getRitualOmenColor(forgePhase, ritualMaxRarity, '#d97706'),
-                  } as CSSProperties)
-                : undefined
-            }
-          >
-            {renderUnifiedToolbar()}
 
-            {!showRates ? (
-              (() => {
-                const bannerEntries = allGalleryEntries.filter(
-                  (e) => e.rarity > 0 && e.kind === 'weapon'
-                );
-                const immortalPool = bannerEntries.filter((e) => e.rarity === 3);
-                const matchesFocus = (e: (typeof allGalleryEntries)[number]) =>
-                  (focusLn == null || e.ln === focusLn) &&
-                  skinMatchesStatFocus(e.kind, e.rarity, e.id, focusStat);
-
-                let featuredPicks: typeof allGalleryEntries = [];
-                if (focusLn != null) {
-                  const lnPool = bannerEntries
-                    .filter((e) => e.ln === focusLn)
-                    .sort((a, b) => {
-                      const mA = skinMatchesStatFocus(a.kind, a.rarity, a.id, focusStat) ? 1 : 0;
-                      const mB = skinMatchesStatFocus(b.kind, b.rarity, b.id, focusStat) ? 1 : 0;
-                      if (mA !== mB) return mB - mA;
-                      if (a.rarity !== b.rarity) return b.rarity - a.rarity;
-                      return (a.unlocked ? 1 : 0) - (b.unlocked ? 1 : 0);
-                    });
-                  featuredPicks = lnPool.slice(0, 6);
-                } else {
-                  const statMatched = bannerEntries
-                    .filter(
-                      (e) => e.rarity === 3 && skinMatchesStatFocus(e.kind, e.rarity, e.id, focusStat)
-                    )
-                    .sort((a, b) => (a.unlocked ? 1 : 0) - (b.unlocked ? 1 : 0));
-                  const seenKeys = new Set<string>();
-                  const seenStyles = new Set<string>();
-                  for (const e of statMatched) {
-                    if (featuredPicks.length >= 6) break;
-                    if (seenStyles.has(e.style)) continue;
-                    featuredPicks.push(e);
-                    seenKeys.add(e.key);
-                    seenStyles.add(e.style);
-                  }
-                  if (featuredPicks.length < 6) {
-                    for (let lnIdx = 0; lnIdx < LN.length; lnIdx++) {
-                      if (featuredPicks.length >= 6) break;
-                      const poolForLn = immortalPool.filter(
-                        (e) => e.ln === lnIdx && !seenKeys.has(e.key) && !seenStyles.has(e.style)
-                      );
-                      if (poolForLn.length === 0) continue;
-                      const pickEntry =
-                        poolForLn.find((e) => !e.unlocked) ??
-                        poolForLn[0];
-                      if (pickEntry) {
-                        featuredPicks.push(pickEntry);
-                        seenKeys.add(pickEntry.key);
-                        seenStyles.add(pickEntry.style);
-                      }
-                    }
-                  }
-                }
-
-                const spotlightEntry =
-                  featuredPicks.find((p) => p.key === gachaSpotlightKey) ??
-                  featuredPicks.find((p) => matchesFocus(p) && !p.unlocked) ??
-                  featuredPicks.find((p) => !p.unlocked) ??
-                  featuredPicks[0] ??
-                  bannerEntries[0] ??
-                  allGalleryEntries[0];
-
-                const spotLnInfo = spotlightEntry ? (LN[spotlightEntry.ln] ?? LN[0]) : LN[0];
-                const spotLnColor = spotLnInfo
-                  ? `#${(spotLnInfo.c ?? 0xffd26a).toString(16).padStart(6, '0')}`
-                  : '#ffd26a';
-                const spotRc = spotlightEntry
-                  ? SKIN_RARITY_COLOR[spotlightEntry.rarity]
-                  : '#ffd23a';
-
-                const pairedPartnerId = spotlightEntry
-                  ? getActiveCharSkin(skins, spotlightEntry.ln)?.id
-                  : undefined;
-
-                const spotRcInk = toLightInk(spotRc, '#92400e');
-                const pityNodes = Array.from({ length: SKIN_PITY_MAX }, (_, idx) => idx);
-                const ritualOmenColor = getRitualOmenColor(forgePhase, ritualMaxRarity, spotLnColor);
-
-                const renderPityAndRates = () => (
-                  <div className="sanctuaryGachaTop">
-                    <div className="gachaPitySection">
-                      <div className="gachaSectionHead">
-                        <span className={pityReady ? 'isPityHot' : ''}>
-                          {pityReady
-                            ? '✨ ครั้งถัดไปการันตีระดับเซียน 100%'
-                            : '🎯 พลังดาราการันตีระดับเซียน'}
-                        </span>
-                        <b className="gachaPityCounter">
-                          {displayPity}/{SKIN_PITY_MAX}
-                        </b>
-                      </div>
-
-                      <div
-                        className="gachaStarTrack"
-                        aria-label={`สะสมการันตี ${displayPity} จาก ${SKIN_PITY_MAX}`}
-                      >
-                        <div
-                          className="gachaStarLineFill"
-                          style={{ width: `${pityPct}%` }}
-                          aria-hidden="true"
-                        />
-                        {pityNodes.map((idx) => {
-                          const lit = idx < displayPity;
-                          const isFinal = idx === SKIN_PITY_MAX - 1;
-                          const isNextTarget = idx === displayPity;
-                          return (
-                            <span
-                              key={idx}
-                              className={`gachaStarNode${lit ? ' isLit' : ''}${
-                                isFinal ? ' isFinal' : ''
-                              }${isNextTarget && pityReady ? ' isReadyPulse' : ''}`}
-                              aria-hidden="true"
-                            >
-                              {isFinal ? '✦' : '◆'}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="gachaRateSummary">
-                      <div className="gachaRateBar" aria-hidden="true">
-                        {([1, 2, 3] as const).map((r) => (
-                          <span
-                            key={r}
-                            style={{
-                              width: `${Math.round(SKIN_RARITY_RATES[r] * 100)}%`,
-                              backgroundColor: toLightInk(SKIN_RARITY_COLOR[r], '#b45309'),
-                            }}
-                          />
-                        ))}
-                      </div>
-                      <div className="gachaRateLegend">
-                        {([1, 2, 3] as const).map((r, idx) => (
-                          <span key={r} className="gachaRateLegendItem">
-                            {idx > 0 && <span className="gachaSep" aria-hidden="true">· </span>}
-                            <span style={{ color: toLightInk(SKIN_RARITY_COLOR[r], '#374151') }}>
-                              {SKIN_RARITY_NAME[r]}
-                            </span>{' '}
-                            <b>{Math.round(SKIN_RARITY_RATES[r] * 100)}%</b>
-                          </span>
-                        ))}
-                        <span className="gachaSep" aria-hidden="true">·</span>
-                        <span>ซ้ำ = 🪙 + 🧩</span>
-                      </div>
-                    </div>
-                  </div>
-                );
-
-                return (
-                  <>
-                    {!gachaDetailOpen || !spotlightEntry ? (
-                      <div className="sanctuaryListPane">
-                        {renderPityAndRates()}
-
-                        <div className="gachaSectionHead">
-                          <span>
-                            {focusLn != null
-                              ? `สกินสาย${LN[focusLn]?.n.replace('สาย', '') ?? ''}`
-                              : SKIN_BANNER_META[bannerMode].label}
-                          </span>
-                          <select
-                            className="gachaFocusSelect"
-                            aria-label="ปักหมุดสายอาชีพ"
-                            disabled={isPulling}
-                            value={focusLn == null ? 'all' : String(focusLn)}
-                            onChange={(e) => {
-                              const v = e.target.value;
-                              handleChangeFocusLn(v === 'all' ? null : Number(v));
-                            }}
-                          >
-                            <option value="all">🎯 ทุกสาย (ไม่ปักหมุด)</option>
-                            {LN.map((lnDef, idx) => (
-                              <option key={idx} value={String(idx)}>
-                                {lnDef.i} {lnDef.n} (+50%)
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div className="gachaFocusStatChips" role="group" aria-label="ปักหมุดแนวค่าพลัง">
-                          {SKIN_FOCUS_STAT_OPTIONS.map((opt) => (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              disabled={isPulling}
-                              className={`gachaFocusStatChip${focusStat === opt.id ? ' on' : ''}`}
-                              onClick={() => handleChangeFocusStat(opt.id)}
-                            >
-                              {opt.icon} {opt.label}
-                            </button>
-                          ))}
-                        </div>
-
-                        <div className="sanctuaryTableWrap">
-                          <table className="sanctuaryTable" aria-label="รายการอาวุธเด่นในตู้อัญเชิญ">
-                            <colgroup>
-                              <col style={{ width: '42%' }} />
-                              <col style={{ width: '22%' }} />
-                              <col style={{ width: '12%' }} />
-                              <col style={{ width: '24%' }} />
-                            </colgroup>
-                            <thead>
-                              <tr>
-                                <th>อาวุธ</th>
-                                <th>สาย</th>
-                                <th className="isCenter">แนว</th>
-                                <th className="isNum">ระดับ</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {featuredPicks.length === 0 ? (
-                                <tr>
-                                  <td colSpan={4} className="sanctuaryTableEmpty">
-                                    ไม่พบอาวุธที่ตรงกับตัวกรอง
-                                  </td>
-                                </tr>
-                              ) : (
-                                featuredPicks.map((entry) => {
-                                  const rc = SKIN_RARITY_COLOR[entry.rarity];
-                                  const rcInk = toLightInk(rc, '#374151');
-                                  const lnInfo = LN[entry.ln] ?? LN[0];
-                                  const isActive = spotlightEntry?.key === entry.key;
-                                  const entryRole = SKIN_STAT_ROLE_META[entry.statRole];
-                                  const fxHex =
-                                    entry.fxColor != null
-                                      ? `#${entry.fxColor.toString(16).padStart(6, '0')}`
-                                      : null;
-                                  const openGachaDetail = () => {
-                                    setGachaSpotlightKey(entry.key);
-                                    setGachaDetailOpen(true);
-                                  };
-                                  return (
-                                    <tr
-                                      key={entry.key}
-                                      tabIndex={0}
-                                      aria-selected={isActive}
-                                      className={isActive ? 'isActive' : ''}
-                                      style={{ '--rc': rcInk } as CSSProperties}
-                                      onClick={openGachaDetail}
-                                      onKeyDown={(e) => {
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                          e.preventDefault();
-                                          openGachaDetail();
-                                        }
-                                      }}
-                                    >
-                                      <td>
-                                        <div
-                                          className="sanctuaryCellName"
-                                          style={{ color: rcInk }}
-                                          title={entry.name}
-                                        >
-                                          {fxHex && (
-                                            <span
-                                              className="skinAuraDot"
-                                              style={{ backgroundColor: fxHex }}
-                                              aria-hidden="true"
-                                            />
-                                          )}
-                                          <span className="sanctuaryCellNameText">{entry.name}</span>
-                                        </div>
-                                      </td>
-                                      <td className="sanctuaryCellMuted" title={lnInfo.n}>
-                                        {lnInfo.i} {lnInfo.n.replace('สาย', '')}
-                                      </td>
-                                      <td
-                                        className="isCenter"
-                                        style={{ color: toLightInk(entryRole.color, '#475569') }}
-                                        title={entryRole.label}
-                                      >
-                                        {entryRole.icon}
-                                      </td>
-                                      <td
-                                        className="isNum"
-                                        style={{ color: rcInk }}
-                                        title={entry.unlocked ? 'สะสมแล้ว' : `ระดับ${SKIN_RARITY_NAME[entry.rarity]}`}
-                                      >
-                                        <span>
-                                          {entry.unlocked && (
-                                            <span className="sanctuaryCellOk" aria-label="สะสมแล้ว">
-                                              ✓{' '}
-                                            </span>
-                                          )}
-                                          {SKIN_RARITY_NAME[entry.rarity]}
-                                        </span>
-                                        <span className="sanctuaryRowChevron" aria-hidden="true">›</span>
-                                      </td>
-                                    </tr>
-                                  );
-                                })
-                              )}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="sanctuaryDetailBar">
-                          <button
-                            type="button"
-                            className="sanctuaryBackBtn"
-                            onClick={() => setGachaDetailOpen(false)}
-                          >
-                            ← แท่นอัญเชิญ
-                          </button>
-                          <button
-                            type="button"
-                            className="gachaInspectLink"
-                            onClick={() => {
-                              setPreviewLn(spotlightEntry.ln);
-                              setPreviewWpnKey(spotlightEntry.key);
-                              setSkinScope('native');
-                              setSkinDetailOpen(true);
-                              setGachaDetailOpen(false);
-                              onSwitchMode('skins', spotlightEntry.ln);
-                            }}
-                          >
-                            ดูในคลัง ↗
-                          </button>
-                        </div>
-
-                        <div className="sanctuaryDetailScroll">
-                          <div
-                            className="sanctuaryDetailHero"
-                            style={
-                              {
-                                '--gacha-ln-col': spotLnColor,
-                                '--gacha-rc': spotRcInk,
-                                '--omen-col': spotLnColor,
-                              } as CSSProperties
-                            }
-                          >
-                            <div className="sanctuaryDetailMedia">
-                              <GachaAstrolabeBackdropSvg
-                                forgePhase="idle"
-                                pityReady={pityReady}
-                                accentColor={spotLnColor}
-                              />
-                              <div className="gachaHeroStageWrap">
-                                <HeroPreviewCenter
-                                  gender={previewGender}
-                                  onToggleGender={() => setPreviewGender((g) => (g === 0 ? 1 : 0))}
-                                >
-                                  <SkinArtwork
-                                    kind={spotlightEntry.kind}
-                                    skinId={spotlightEntry.id}
-                                    partnerSkinId={pairedPartnerId}
-                                    gender={previewGender}
-                                    fullBody
-                                    yawDeg={30}
-                                    className="gachaHero3dImg"
-                                  />
-                                </HeroPreviewCenter>
-                              </div>
-                            </div>
-
-                            <div className="sanctuaryDetailInfo">
-                              <div className="gachaStageKicker">
-                                <span>{spotLnInfo.i} {spotLnInfo.n}</span>
-                                <span aria-hidden="true" className="gachaHideTiny">·</span>
-                                <span className="gachaHideTiny">อาวุธ 3D</span>
-                                <span aria-hidden="true">·</span>
-                                <span
-                                  className="skinRoleBadge"
-                                  style={
-                                    {
-                                      '--role-col': toLightInk(
-                                        SKIN_STAT_ROLE_META[spotlightEntry.statRole].color,
-                                        '#475569'
-                                      ),
-                                    } as CSSProperties
-                                  }
-                                >
-                                  {SKIN_STAT_ROLE_META[spotlightEntry.statRole].icon}{' '}
-                                  {SKIN_STAT_ROLE_META[spotlightEntry.statRole].label}
-                                </span>
-                                <span aria-hidden="true">·</span>
-                                <span style={{ color: spotlightEntry.unlocked ? '#15803d' : '#92400e' }}>
-                                  {spotlightEntry.unlocked
-                                    ? '✓ สะสมแล้ว'
-                                    : `ระดับ${SKIN_RARITY_NAME[spotlightEntry.rarity]}`}
-                                </span>
-                              </div>
-
-                              <div className="gachaStageTitleRow">
-                                <h3 style={{ color: spotRcInk }}>{spotlightEntry.name}</h3>
-                              </div>
-
-                              <div className="sanctuaryDetailDesc">
-                                {formatSkinBonusSummary(
-                                  spotlightEntry.kind,
-                                  spotlightEntry.rarity,
-                                  spotlightEntry.id
-                                )}
-                                {spotlightEntry.desc ? ` · ${spotlightEntry.desc}` : ''}
-                              </div>
-                            </div>
-                          </div>
-
-                          {renderPityAndRates()}
-                        </div>
-                      </>
-                    )}
-
-                    {isPulling && (
-                      <button
-                        type="button"
-                        className={`gachaRitualOverlay is-${forgePhase}${
-                          ritualMaxRarity >= 3 ? ' isImmortalPull' : ''
-                        }`}
-                        style={{ '--omen-col': ritualOmenColor } as CSSProperties}
-                        onClick={skipPullAnim}
-                      >
-                        <GachaAstrolabeBackdropSvg
-                          forgePhase={forgePhase}
-                          forgeMode={forgeMode}
-                          pityReady={pityReady}
-                          maxRarity={ritualMaxRarity}
-                          accentColor={spotLnColor}
-                        />
-                        <span className="gachaRitualCrest" aria-hidden="true">
-                          <span className="gachaRitualGlyph">
-                            {forgePhase === 'omen3' ||
-                            (forgePhase === 'burst' && ritualMaxRarity >= 3)
-                              ? '🌟'
-                              : forgePhase === 'omen2' ||
-                                (forgePhase === 'burst' && ritualMaxRarity === 2)
-                              ? '⚡'
-                              : forgePhase === 'omen1'
-                              ? '💠'
-                              : '✦'}
-                          </span>
-                        </span>
-                        <b>{ritualStatus || 'กำลังเปิดนิมิตดาราสวรรค์...'}</b>
-                        <small>แตะเพื่อข้ามแอนิเมชั่น</small>
-                      </button>
-                    )}
-                  </>
-                );
-              })()
-            ) : (
-              (() => {
-                const gachaWpns = WEAPON_SKIN_CATALOG.filter((d) => d.rarity > 0);
-                const activePoolTotal = gachaWpns.length;
-                const immortalRefund = getSkinDuplicateRefund(3);
-                return (
-                  <div className="gachaRatesLayout">
-                    <div className="gachaRateSection">
-                      <div className="gachaSectionHead">
-                        <span>
-                          อัตราการออก · {SKIN_BANNER_META[bannerMode].label} ({activePoolTotal} แบบ)
-                        </span>
-                        <b className="gachaPityCounter">
-                          การันตีเซียน {skins.pity}/{SKIN_PITY_MAX}
-                        </b>
-                      </div>
-                      <div className="gachaRateBar isTall" aria-hidden="true">
-                        {([1, 2, 3] as const).map((r) => (
-                          <span
-                            key={r}
-                            style={{
-                              width: `${Math.round(SKIN_RARITY_RATES[r] * 100)}%`,
-                              backgroundColor: SKIN_RARITY_COLOR[r],
-                            }}
-                          />
-                        ))}
-                      </div>
-                      <div className="gachaRateTierSplit">
-                        {([1, 2, 3] as const).map((r) => {
-                          const wItems = gachaWpns.filter((d) => d.rarity === r);
-                          const ownedCount = wItems.filter((d) => unlockedWpnSet.has(d.id)).length;
-                          const tierTotal = wItems.length;
-                          const ref = getSkinDuplicateRefund(r);
-                          return (
-                            <div
-                              key={r}
-                              className="gachaRateTierCol"
-                              style={{ '--rc': SKIN_RARITY_COLOR[r] } as CSSProperties}
-                            >
-                              <div className="gachaRateTierTop">
-                                <span>{SKIN_RARITY_NAME[r]}</span>
-                                <b>{Math.round(SKIN_RARITY_RATES[r] * 100)}%</b>
-                              </div>
-                              <div className="gachaRateTierMeta">
-                                {wItems.length} อาวุธ · มี {ownedCount}/{tierTotal}
-                              </div>
-                              <div className="gachaRateTierMeta">
-                                ซ้ำ: +{ref.coins}🪙 +{ref.shards}🧩
-                                {ref.tickets > 0 ? ` +${immortalRefund.tickets}🎫` : ''}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                      <div className="gachaRatesNote">
-                        ตู้สุ่มเฉพาะสกินอาวุธ 3D ({activePoolTotal} แบบ) · ปักหมุดเรต +50% · การันตีเซียนเน้นอาวุธใหม่ที่ยังไม่มี · ได้ +1🧩 เศษสกิน/ครั้ง
-                      </div>
-                    </div>
-
-                    <div className="gachaRatesCols">
-                      <div className="gachaRateSection">
-                        <div className="gachaSectionHead">
-                          <span>แหล่งรับตั๋ว</span>
-                          {onOpenQuests && (
-                            <button
-                              type="button"
-                              className="gachaLedgerLink"
-                              onClick={onOpenQuests}
-                            >
-                              เปิดหน้าภารกิจ ↗
-                            </button>
-                          )}
-                        </div>
-                        <div className="gachaRuleTable">
-                          <div className="gachaRuleItem">
-                            <span>📅 รายวัน / 🗓️ สัปดาห์</span>
-                            <b>
-                              {QUEST_TICKET_SUMMARY.dailyTotal} / {QUEST_TICKET_SUMMARY.weeklyTotal} 🎫
-                            </b>
-                          </div>
-                          <div className="gachaRuleItem">
-                            <span>🌕 รายเดือน</span>
-                            <b>สูงสุด {QUEST_TICKET_SUMMARY.monthlyTotal} 🎫/เดือน</b>
-                          </div>
-                          <div className="gachaRuleItem">
-                            <span>🐉 บอสอสูร / 🏝️ นิรันดร์</span>
-                            <b>
-                              {SKIN_TICKET_BOSS_RATES.islandBase} 🎫 /{' '}
-                              {Math.round(SKIN_TICKET_BOSS_RATES.towerBossChance * 100)}%
-                            </b>
-                          </div>
-                          <div className="gachaRuleItem">
-                            <span>🧩 แลกปลดล็อคสกินตรง</span>
-                            <b>
-                              {SKIN_SHARD_UNLOCK_COST[1]}/{SKIN_SHARD_UNLOCK_COST[2]}/
-                              {SKIN_SHARD_UNLOCK_COST[3]} 🧩
-                            </b>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="gachaRateSection">
-                        <div className="gachaSectionHead">
-                          <span>แนวพลังสกิน 5 ค่า</span>
-                        </div>
-                        <div className="gachaBonusList">
-                          {([1, 2, 3] as const).map((r) => {
-                            const wpnPctRange = r === 1 ? '3%–10%' : r === 2 ? '6%–16%' : '10%–24%';
-                            return (
-                              <div
-                                key={r}
-                                className="gachaBonusTierLine"
-                                style={{ '--rc': SKIN_RARITY_COLOR[r] } as CSSProperties}
-                              >
-                                <div className="gachaBonusTierTitle">
-                                  {SKIN_RARITY_NAME[r]} (6 สายพลัง: จู่โจม/ยืนชน/ปราณ/พริ้วไว/โอสถ/สมดุล)
-                                </div>
-                                <div className="gachaBonusStatText">
-                                  🗡️ อาวุธ 3D: +{wpnPctRange}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()
-            )}
-          </div>
-
-          {/* Permanently Pinned Summon Action Dock (No Scrolling Needed to Press) */}
-          <div className="cardFoot gachaPinnedFoot">
-            {!showRates ? (
-              <>
+              <div className="smFoot">
                 <button
                   type="button"
-                  className={`gachaPullBtn isSingle${
-                    tickets < SKIN_GACHA_COSTS.ticket1 ? ' isLow' : ''
-                  }${isPulling && forgeMode === 'ticket1' ? ' isSummoning' : ''}`}
+                  className="smBtn isInfo"
                   disabled={isPulling}
                   onClick={() => handlePull('ticket1')}
                 >
-                  <span className="gachaPullTitle">
-                    {isPulling && forgeMode === 'ticket1' ? '✨ กำลังอัญเชิญ...' : '🎫 สุ่ม 1 ครั้ง'}
-                  </span>
-                  <span className="gachaPullCost">{SKIN_GACHA_COSTS.ticket1} 🎫</span>
+                  {isPulling && forgeMode === 'ticket1'
+                    ? 'กำลังสุ่ม...'
+                    : `สุ่ม ×1 (${SKIN_GACHA_COSTS.ticket1}🎫)`}
                 </button>
-
                 <button
                   type="button"
-                  className={`gachaPullBtn isMulti${
-                    tickets < SKIN_GACHA_COSTS.ticket10 ? ' isLow' : ''
-                  }${isPulling && forgeMode === 'ticket10' ? ' isSummoning' : ''}`}
+                  className="smBtn isPri"
                   disabled={isPulling}
                   onClick={() => handlePull('ticket10')}
                 >
-                  <span className="gachaPullTitle">
-                    {isPulling && forgeMode === 'ticket10' ? '🌟 กำลังเปิดนิมิต ×10...' : '✨ อัญเชิญ 10 ครั้ง'}
-                  </span>
-                  <span className="gachaPullCost">
-                    {SKIN_GACHA_COSTS.ticket10} 🎫 · ลุ้นเซียน + รับ 🧿
-                  </span>
+                  {isPulling && forgeMode === 'ticket10'
+                    ? 'กำลังสุ่ม ×10...'
+                    : `สุ่ม ×10 (${SKIN_GACHA_COSTS.ticket10}🎫)`}
                 </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="gachaPullBtn isSingle"
-                  onClick={() => {
-                    setShowRates(false);
-                    onSwitchMode('gacha', previewLn);
-                  }}
-                >
-                  <span className="gachaPullTitle">← กลับแท่นอัญเชิญ</span>
-                  <span className="gachaPullCost">รายการอาวุธ &amp; สุ่มอาวุธ</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`gachaPullBtn isMulti${
-                    tickets < SKIN_GACHA_COSTS.ticket10 ? ' isLow' : ''
-                  }`}
-                  disabled={isPulling}
-                  onClick={() => {
-                    setShowRates(false);
-                    if (mode !== 'gacha') onSwitchMode('gacha', previewLn);
-                    handlePull('ticket10');
-                  }}
-                >
-                  <span className="gachaPullTitle">✨ อัญเชิญ 10 ครั้ง</span>
-                  <span className="gachaPullCost">
-                    {SKIN_GACHA_COSTS.ticket10} 🎫 · ลุ้นเซียน + รับ 🧿
-                  </span>
-                </button>
-              </>
-            )}
-          </div>
-        </>
+              </div>
+            </>
+          );
+        })()
       )}
 
-      {/* Summon Results Celestial Spread Modal */}
+      {showRates && (() => {
+        const gachaWpns = WEAPON_SKIN_CATALOG.filter((d) => d.rarity > 0);
+        const immortalRefund = getSkinDuplicateRefund(3);
+        return (
+          <div className="smSheetBackdrop" onClick={() => setShowRates(false)}>
+            <div className="smSheet" onClick={(e) => e.stopPropagation()}>
+              <div className="smHead">
+                <div className="smHeadRow">
+                  <div className="smHeadLeft">
+                    <h3 className="smTitle">เรต &amp; แหล่งตั๋ว</h3>
+                    <span className="smMeta">{gachaWpns.length} แบบ</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="smClose"
+                    aria-label="ปิด"
+                    onClick={() => setShowRates(false)}
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+              <div className="smBody">
+                <div className="smStats is3">
+                  {([1, 2, 3] as const).map((r) => {
+                    const items = gachaWpns.filter((d) => d.rarity === r);
+                    const owned = items.filter((d) => unlockedWpnSet.has(d.id)).length;
+                    const ref = getSkinDuplicateRefund(r);
+                    return (
+                      <div key={r} className="smStat">
+                        <span style={{ color: toLightInk(SKIN_RARITY_COLOR[r], '#374151'), fontWeight: 700 }}>
+                          {SKIN_RARITY_NAME[r]}
+                        </span>
+                        <b>{Math.round(SKIN_RARITY_RATES[r] * 100)}%</b>
+                        <span>
+                          มี {owned}/{items.length} · ซ้ำ +{ref.coins}🪙 +{ref.shards}🧩
+                          {ref.tickets > 0 ? ` +${immortalRefund.tickets}🎫` : ''}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="smList">
+                  <div className="smListItem">
+                    <span className="smListTitle">📅 รายวัน / สัปดาห์</span>
+                    <b>
+                      {QUEST_TICKET_SUMMARY.dailyTotal} / {QUEST_TICKET_SUMMARY.weeklyTotal} 🎫
+                    </b>
+                  </div>
+                  <div className="smListItem">
+                    <span className="smListTitle">🌕 รายเดือน</span>
+                    <b>{QUEST_TICKET_SUMMARY.monthlyTotal} 🎫</b>
+                  </div>
+                  <div className="smListItem">
+                    <span className="smListTitle">🐉 บอสเกาะ / นิรันดร์</span>
+                    <b>
+                      {SKIN_TICKET_BOSS_RATES.islandBase}🎫 /{' '}
+                      {Math.round(SKIN_TICKET_BOSS_RATES.towerBossChance * 100)}%
+                    </b>
+                  </div>
+                  <div className="smListItem">
+                    <span className="smListTitle">🧩 แลกปลดล็อคตรง</span>
+                    <b>
+                      {SKIN_SHARD_UNLOCK_COST[1]}/{SKIN_SHARD_UNLOCK_COST[2]}/
+                      {SKIN_SHARD_UNLOCK_COST[3]} 🧩
+                    </b>
+                  </div>
+                </div>
+                <div className="smNote">ปักหมุดสาย +50% · การันตีเซียนทุก {SKIN_PITY_MAX} ครั้ง · +1🧩/ครั้ง</div>
+              </div>
+              {onOpenQuests && (
+                <div className="smFoot">
+                  <button
+                    type="button"
+                    className="smBtn isPri"
+                    onClick={() => {
+                      setShowRates(false);
+                      onOpenQuests();
+                    }}
+                  >
+                    เปิดหน้าภารกิจ
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
       {showResultModal && recentPull.length > 0 && (() => {
         const safeIdx = Math.min(focusedResultIdx, recentPull.length - 1);
         const focusedItem = recentPull[safeIdx] ?? recentPull[0];
-        const focusedRc = SKIN_RARITY_COLOR[focusedItem.rarity];
+        const focusedRcInk = toLightInk(SKIN_RARITY_COLOR[focusedItem.rarity], '#111827');
         const focusedLn = LN[focusedItem.ln];
-        const focusedDef = getWeaponSkinDef(focusedItem.id);
         const newCount = recentPull.filter((x) => x.isNew).length;
-        const totalPullShards = recentPull.reduce((s, x) => s + (x.grantedShards || 0), 0);
-        const dupCoins = recentPull.reduce((s, x) => s + (x.refundCoins || 0), 0);
-        const dupTickets = recentPull.reduce((s, x) => s + (x.refundTickets || 0), 0);
-        const dropLuckTokens = recentPull.reduce((s, x) => s + (x.bonusLuckTokens || 0), 0);
-        const focusedRole = focusedItem.statRole ?? getSkinStatRole(focusedItem.kind, focusedItem.id);
-        const focusedRoleMeta = SKIN_STAT_ROLE_META[focusedRole];
         const alreadyEq = isSkinEquipped(focusedItem.kind, focusedItem.ln, focusedItem.id);
-        const revealMaxRarity = recentPull.reduce<1 | 2 | 3>((m, x) => {
-          const t = toRitualTier(x.rarity);
-          return t > m ? t : m;
-        }, 1);
-        const revealMaxCol = SKIN_RARITY_COLOR[revealMaxRarity];
-
-        const resultPageSize = isCompactViewport ? 4 : recentPull.length;
-        const totalResultPages = Math.max(1, Math.ceil(recentPull.length / Math.max(1, resultPageSize)));
-        const safeResultPage = Math.min(resultPage, totalResultPages - 1);
-        const visiblePullItems = isCompactViewport
-          ? recentPull.slice(safeResultPage * resultPageSize, (safeResultPage + 1) * resultPageSize)
-          : recentPull;
+        const totalShards = recentPull.reduce((s, x) => s + (x.grantedShards || 0), 0);
+        const dupCoins = recentPull.reduce((s, x) => s + (x.refundCoins || 0), 0);
+        const dropLuck = recentPull.reduce((s, x) => s + (x.bonusLuckTokens || 0), 0);
 
         return (
           <div
-            className={`gachaRevealBackdrop max-rarity-${revealMaxRarity}`}
-            style={{ '--reveal-col': revealMaxCol } as CSSProperties}
+            className="smSheetBackdrop"
             onClick={(e) => {
               e.stopPropagation();
               setShowResultModal(false);
             }}
           >
-            <div
-              className={`gachaRevealModal max-rarity-${revealMaxRarity}`}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="gachaRevealHead">
-                <div className="gachaRevealHeadTop">
-                  <div className="gachaRevealTitleWrap">
-                    <div className="gachaRevealTitleRow">
-                      <h3>✨ นิมิตอัญเชิญสกิน ({recentPull.length} ชิ้น)</h3>
-                      <div className="gachaRevealBalances">
-                        <span>🎫 {tickets.toLocaleString('en')}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>🧩 {shards.toLocaleString('en')}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>🪙 {gems.toLocaleString('en')}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>🧿 {luckTokens.toLocaleString('en')}</span>
-                      </div>
-                    </div>
-                    <div className="gachaRevealSummary">
-                      <span style={{ color: '#15803d' }}>
-                        <b>✨ ใหม่ {newCount} ชิ้น</b>
-                      </span>
-                      {totalPullShards > 0 && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span style={{ color: '#0369a1' }}>
-                            <b>🧩 เศษสกิน +{totalPullShards}</b>
-                          </span>
-                        </>
-                      )}
-                      {(dupCoins > 0 || dupTickets > 0) && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>
-                            ♻️ คืนซ้ำ {dupCoins > 0 ? `+${dupCoins.toLocaleString('en')}🪙` : ''}
-                            {dupTickets > 0 ? ` +${dupTickets}🎫` : ''}
-                          </span>
-                        </>
-                      )}
-                      {dropLuckTokens > 0 && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span style={{ color: '#0369a1' }}>
-                            <b>🧿 +{dropLuckTokens}</b>
-                          </span>
-                        </>
-                      )}
-                    </div>
+            <div className="smSheet isWide" onClick={(e) => e.stopPropagation()}>
+              <div className="smHead">
+                <div className="smHeadRow">
+                  <div className="smHeadLeft">
+                    <h3 className="smTitle">ผลสุ่ม ({recentPull.length})</h3>
+                    <span className="smMeta">
+                      ใหม่ {newCount} · 🎫 {tickets.toLocaleString('en')}
+                      {totalShards > 0 ? ` · +${totalShards}🧩` : ''}
+                      {dupCoins > 0 ? ` · +${dupCoins}🪙` : ''}
+                      {dropLuck > 0 ? ` · +${dropLuck}🧿` : ''}
+                    </span>
                   </div>
-                  <button
-                    type="button"
-                    className="modalCloseX"
-                    aria-label="ปิดหน้าต่างผลสุ่ม"
-                    onClick={() => setShowResultModal(false)}
-                  >
-                    ✕
-                  </button>
-                </div>
-
-                {(newCount > 0 || totalResultPages > 1) && (
-                  <div className="gachaRevealHeadActs">
+                  <div className="smHeadRight">
                     {newCount > 0 && (
                       <button
                         type="button"
-                        className="btn sm"
+                        className="smBtn isXs isOk"
                         onClick={equipAllNewFromPull}
                       >
-                        ✨ สวมใส่ของใหม่ทั้งหมด
+                        ใส่ของใหม่ทั้งหมด
                       </button>
                     )}
-                    {totalResultPages > 1 && (
-                      <div className="inlinePager isResultPager">
-                        <button
-                          type="button"
-                          className="btn sec sm"
-                          disabled={safeResultPage <= 0}
-                          onClick={() => setResultPage((p) => Math.max(0, p - 1))}
-                        >
-                          ◀
-                        </button>
-                        <span>
-                          {safeResultPage + 1}/{totalResultPages}
-                        </span>
-                        <button
-                          type="button"
-                          className="btn sec sm"
-                          disabled={safeResultPage >= totalResultPages - 1}
-                          onClick={() => setResultPage((p) => Math.min(totalResultPages - 1, p + 1))}
-                        >
-                          ▶
-                        </button>
-                      </div>
-                    )}
+                    <button
+                      type="button"
+                      className="smClose"
+                      aria-label="ปิดผลสุ่ม"
+                      onClick={() => setShowResultModal(false)}
+                    >
+                      ✕
+                    </button>
                   </div>
-                )}
+                </div>
               </div>
 
-              <div className="gachaRevealBody">
-                <div
-                  className={`gachaDivSpread${recentPull.length === 1 ? ' isSingle' : ''}${
-                    isCompactViewport && visiblePullItems.length > 1 ? ' isMobilePaged' : ''
-                  }`}
-                >
-                  {visiblePullItems.map((it, localIdx) => {
-                    const idx = isCompactViewport ? safeResultPage * resultPageSize + localIdx : localIdx;
-                    const rc = SKIN_RARITY_COLOR[it.rarity];
-                    const lnInfo = LN[it.ln];
+              <div className="smBody">
+                <div className={`smRevealGrid${recentPull.length === 1 ? ' isSingle' : ''}`}>
+                  {recentPull.map((it, idx) => {
+                    const rcInk = toLightInk(SKIN_RARITY_COLOR[it.rarity], '#111827');
                     const isFocused = idx === safeIdx;
                     return (
                       <button
                         key={`${revealSeq}_${idx}_${it.id}`}
                         type="button"
-                        className={`gachaDivCard rarity-${it.rarity}${isFocused ? ' isFocused' : ''}`}
-                        style={
-                          {
-                            '--rar-color': rc,
-                            animationDelay: `${localIdx * 64}ms`,
-                          } as CSSProperties
-                        }
+                        className={`smRevealCell${isFocused ? ' on' : ''}`}
+                        style={{ '--rc': rcInk } as CSSProperties}
                         onClick={() => setFocusedResultIdx(idx)}
                       >
-                        <div className="gachaDivCardInner">
-                          <div className="gachaDivTop">
-                            <span className="gachaDivLn">
-                              {lnInfo ? `${lnInfo.i} ${lnInfo.n.replace('สาย', '')}` : '✨'}
-                            </span>
-                            <span className="gachaDivRar" style={{ color: toLightInk(rc, '#374151') }}>
-                              {SKIN_RARITY_NAME[it.rarity]}
-                            </span>
-                          </div>
-
-                          <div className="gachaDivStage">
-                            <div className="gachaDivHalo" aria-hidden="true" />
-                            <div className="gachaDivSeal" aria-hidden="true" />
-                            <SkinArtwork
-                              kind={it.kind}
-                              skinId={it.id}
-                              gender={previewGender}
-                              className="isTarotArt"
-                            />
-                          </div>
-
-                          <div className="gachaDivBody">
-                            <div className="gachaDivTitle" style={{ color: toLightInk(rc, '#111827') }}>
-                              {it.name}
-                            </div>
-                            <div className="gachaDivType">
-                              อาวุธ 3D ·{' '}
-                              {formatSkinBonusSummary('weapon', it.rarity, it.id)}
-                            </div>
-                          </div>
-
-                          <div className="gachaDivFoot">
-                            <span className="gachaDivStatus">
-                              {it.isNew ? '✨ ใหม่' : '♻️ ซ้ำ'}
-                              {(it.grantedShards || 0) > 0 ? ` +${it.grantedShards}🧩` : ''}
-                            </span>
-                            <span
-                              className={`gachaDivBadge${
-                                it.isNew ? ' isNew' : ' isMax'
-                              }`}
-                            >
-                              {it.isNew
-                                ? 'NEW'
-                                : `+${it.refundCoins}🪙`}
-                            </span>
-                          </div>
+                        <SkinArtwork
+                          kind={it.kind}
+                          skinId={it.id}
+                          gender={previewGender}
+                          className="smRevealArt"
+                        />
+                        <div className="smListMain">
+                          <b style={{ color: rcInk }}>{it.name}</b>
+                          <small className={it.isNew ? 'smOk' : ''}>
+                            {it.isNew ? 'NEW' : `+${it.refundCoins}🪙`}
+                          </small>
                         </div>
                       </button>
                     );
                   })}
                 </div>
-              </div>
 
-              {/* Pinned Interactive Spotlight Inspector */}
-              <div className="gachaSpotlightBar">
-                <div
-                  className="gachaSpotlightCard"
-                  style={{ '--rar-color': focusedRc } as CSSProperties}
-                >
-                  <div className="gachaSpotlightMain">
-                    <SkinArtwork
-                      kind={focusedItem.kind}
-                      skinId={focusedItem.id}
-                      gender={previewGender}
-                      className="isSpotlightArt"
-                    />
-                    <div className="gachaSpotlightInfo">
-                      <div className="gachaSpotlightTitleRow">
-                        <b style={{ color: toLightInk(focusedRc, '#111827') }}>{focusedItem.name}</b>
-                        <span style={{ color: toLightInk(focusedRc, '#374151') }}>
-                          {SKIN_RARITY_NAME[focusedItem.rarity]} ·{' '}
-                          {focusedItem.isNew
-                            ? '✨ ปลดล็อคใหม่'
-                            : `♻️ ซ้ำ +${focusedItem.refundCoins}🪙${
-                                (focusedItem.refundTickets || 0) > 0
-                                  ? ` +${focusedItem.refundTickets}🎫`
-                                  : ''
-                              }`}
-                        </span>
-                      </div>
-                      <div className="gachaSpotlightMeta">
-                        {`🗡️ อาวุธ 3D · ${focusedLn ? `${focusedLn.i} ${focusedLn.n}` : ''}`}
-                        {' · '}
-                        {focusedRoleMeta.icon} {focusedRoleMeta.label}
-                        {(focusedItem.grantedShards || 0) > 0
-                          ? ` · 🧩 +${focusedItem.grantedShards}`
-                          : ''}
-                        {(focusedItem.bonusLuckTokens || 0) > 0
-                          ? ` · 🧿 +${focusedItem.bonusLuckTokens}`
-                          : ''}
-                      </div>
-                      <div className="gachaSpotlightStats">
-                        {formatSkinBonusSummary(
-                          focusedItem.kind,
-                          focusedItem.rarity,
-                          focusedItem.id
-                        )}
-                        {focusedDef?.desc ? ` · ${focusedDef.desc}` : ''}
-                      </div>
+                <div className="smSpotlight">
+                  <SkinArtwork
+                    kind={focusedItem.kind}
+                    skinId={focusedItem.id}
+                    gender={previewGender}
+                    className="smSpotArt"
+                  />
+                  <div className="smListMain">
+                    <div className="smListTop">
+                      <span className="smListTitle" style={{ color: focusedRcInk }}>
+                        {focusedItem.name}
+                      </span>
+                      <span className={focusedItem.isNew ? 'smOk' : 'smMuted'}>
+                        {SKIN_RARITY_NAME[focusedItem.rarity]} ·{' '}
+                        {focusedItem.isNew ? 'ใหม่' : `+${focusedItem.refundCoins}🪙`}
+                      </span>
+                    </div>
+                    <div className="smListSub">
+                      {focusedLn ? `${focusedLn.i} ${focusedLn.n.replace('สาย', '')} · ` : ''}
+                      {formatSkinBonusSummary(focusedItem.kind, focusedItem.rarity, focusedItem.id)}
                     </div>
                   </div>
-
-                  <div className="gachaSpotlightActs">
-                    <span className="gachaSpotlightState">
-                      {alreadyEq
-                        ? '✓ กำลังสวมใส่ทั้งสาย'
-                        : `พร้อมใช้กับ${focusedLn?.n ?? 'สายนี้'}`}
-                    </span>
-                    <div className="gachaSpotlightBtns">
-                      <button
-                        type="button"
-                        className="btn sm"
-                        disabled={alreadyEq}
-                        onClick={() => equipPulledSkin(focusedItem)}
-                      >
-                        {alreadyEq ? '✓ ใช้งานอยู่แล้ว' : '✨ ใช้งานทันที'}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn sec sm"
-                        onClick={() => inspectInGallery(focusedItem)}
-                      >
-                        🎨 ดูในคลังสกิน
-                      </button>
-                    </div>
+                  <div className="smListActs">
+                    <button
+                      type="button"
+                      className="smBtn isXs isOk"
+                      disabled={alreadyEq}
+                      onClick={() => equipPulledSkin(focusedItem)}
+                    >
+                      {alreadyEq ? '✓ ใส่แล้ว' : 'ใส่ทันที'}
+                    </button>
+                    <button
+                      type="button"
+                      className="smBtn isXs isInfoSoft"
+                      onClick={() => inspectInGallery(focusedItem)}
+                    >
+                      ดูในคลัง
+                    </button>
                   </div>
                 </div>
               </div>
 
-              <div className="gachaRevealFoot">
+              <div className="smFoot">
                 <button
                   type="button"
-                  className={`gachaPullBtn isSingle${
-                    tickets < SKIN_GACHA_COSTS.ticket1 ? ' isLow' : ''
-                  }`}
+                  className="smBtn isInfo"
                   disabled={isPulling}
                   onClick={() => handlePull('ticket1')}
                 >
-                  <span className="gachaPullTitle">🎫 สุ่มอีก ×1</span>
-                  <span className="gachaPullCost">{SKIN_GACHA_COSTS.ticket1} 🎫</span>
+                  สุ่มอีก ×1 ({SKIN_GACHA_COSTS.ticket1}🎫)
                 </button>
                 <button
                   type="button"
-                  className={`gachaPullBtn isMulti${
-                    tickets < SKIN_GACHA_COSTS.ticket10 ? ' isLow' : ''
-                  }`}
+                  className="smBtn isPri"
                   disabled={isPulling}
                   onClick={() => handlePull('ticket10')}
                 >
-                  <span className="gachaPullTitle">✨ อัญเชิญต่อ ×10</span>
-                  <span className="gachaPullCost">{SKIN_GACHA_COSTS.ticket10} 🎫</span>
+                  สุ่มอีก ×10 ({SKIN_GACHA_COSTS.ticket10}🎫)
                 </button>
               </div>
             </div>

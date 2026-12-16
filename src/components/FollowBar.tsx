@@ -16,7 +16,7 @@ import {
   getGearWeaponCategory,
 } from '../game/gear';
 import type { GearItem, GearSlot } from '../types/game';
-import { fmtCombatNum, fmtShortHealTime } from '../utils/hudHelpers';
+import { fmtCombatNum, fmtShortHealTime, toLightInk } from '../utils/hudHelpers';
 import { CharacterPortrait, GearArtwork } from './SectArtwork';
 
 const FOLLOW_STAT_META = [
@@ -238,7 +238,7 @@ export function FollowBar({
           className={`followSkillPop${activeDetail.isLocked ? ' isLocked' : ''}`}
           style={
             activeDetail.rarColor
-              ? ({ borderColor: activeDetail.rarColor } as CSSProperties)
+              ? ({ borderColor: toLightInk(activeDetail.rarColor, '#cbd5e1') } as CSSProperties)
               : undefined
           }
         >
@@ -259,7 +259,11 @@ export function FollowBar({
             <div className="followSkillPopTitleWrap">
               <span
                 className="followSkillPopName"
-                style={activeDetail.rarColor ? { color: activeDetail.rarColor } : undefined}
+                style={
+                  activeDetail.rarColor
+                    ? { color: toLightInk(activeDetail.rarColor, '#0f172a') }
+                    : undefined
+                }
               >
                 {activeDetail.name}
               </span>
@@ -294,7 +298,7 @@ export function FollowBar({
 
       <div className="followHeadRow">
         <div className="followHeadIdent">
-          <span className="followPortraitFrame" style={{ borderColor: fa.color }}>
+          <span className="followPortraitFrame" style={{ borderColor: toLightInk(fa.color, '#94a3b8') }}>
             {fa.kind === 'disciple' && fa.vsIdx != null ? (
               <CharacterPortrait
                 kind="disciple"
@@ -311,7 +315,7 @@ export function FollowBar({
             )}
           </span>
           <div className="followHeadText">
-            <span className="followName" style={{ color: fa.color }}>
+            <span className="followName" style={{ color: toLightInk(fa.color, '#0f172a') }}>
               {fa.icon} {fa.name}
             </span>
             {(fa.sub || fa.subMeta) && (
@@ -376,7 +380,9 @@ export function FollowBar({
           const armorEquippedCount = gear.slots.filter(
             (s) => s.slot !== 'weapon' && s.item
           ).length;
-          const weaponColor = weaponItem ? GEAR_RARITY_COLOR[weaponItem.rarity] : '#d6c198';
+          const weaponColor = weaponItem
+            ? toLightInk(GEAR_RARITY_COLOR[weaponItem.rarity], '#0f172a')
+            : '#475569';
           const weaponTitle = weaponItem?.name || basic?.weaponName || 'อาวุธฝึกหัด';
           return (
             <div className="followGearSection">
@@ -390,7 +396,7 @@ export function FollowBar({
                   {gear.weaponSkinName && (
                     <span
                       className="followGearSkinTag"
-                      style={{ color: gear.weaponSkinColor || '#ffe28a' }}
+                      style={{ color: toLightInk(gear.weaponSkinColor || '#b45309', '#b45309') }}
                       title={`สกินอาวุธ: ${gear.weaponSkinName}`}
                     >
                       ✨
@@ -408,8 +414,8 @@ export function FollowBar({
                 {gear.slots.map(({ slot, item }) => {
                   const key = `gear:${slot}`;
                   const rarColor = item
-                    ? GEAR_RARITY_COLOR[item.rarity]
-                    : 'rgba(255, 224, 150, 0.22)';
+                    ? toLightInk(GEAR_RARITY_COLOR[item.rarity], '#0f172a')
+                    : '#94a3b8';
                   return (
                     <button
                       key={slot}
@@ -472,7 +478,10 @@ export function FollowBar({
                     ? ({
                         '--chg-col': chargeVis.color,
                         '--chg-glow': chargeVis.glow,
-                        borderColor: chargeVis.color,
+                        borderColor:
+                          followSkillKey === 'basic'
+                            ? undefined
+                            : toLightInk(chargeVis.color, '#b45309'),
                       } as CSSProperties)
                     : undefined
                 }
@@ -519,7 +528,7 @@ export function FollowBar({
                 )}
                 <span
                   className="followCdLbl"
-                  style={chargeVis ? { color: chargeVis.color } : undefined}
+                  style={chargeVis ? { color: toLightInk(chargeVis.color, '#92400e') } : undefined}
                 >
                   {isChargeUnleashing
                     ? '⚡ปล่อย'

@@ -1,10 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { fmtMonsterRespawn, zoneUnlockLv } from '../game/constants';
 import type { GraphicsQualityMode, SectLabelMode, SkySectEngine } from '../game/engine';
-import { getEternalEnemyCp } from '../game/tower';
 import { PWAInstallButton, PWAUpdateButton } from './PWAInstallButton';
-
-const ZONE_PAGE_SIZE = 4;
 
 interface DemonsModalProps {
   engine: SkySectEngine;
@@ -12,12 +9,19 @@ interface DemonsModalProps {
   onRefresh: () => void;
 }
 
+function fmtCompact(n: number): string {
+  const v = Math.max(0, Math.ceil(n));
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
+  if (v >= 10_000) return `${Math.round(v / 1000)}k`;
+  if (v >= 1_000) return `${(v / 1000).toFixed(1)}k`;
+  return String(v);
+}
+
 export function DemonsModal({ engine, onClose, onRefresh }: DemonsModalProps) {
-  const [zonePage, setZonePage] = useState(0);
   const [, setLiveTick] = useState(0);
 
   useEffect(() => {
-    const id = window.setInterval(() => setLiveTick((t) => t + 1), 500);
+    const id = window.setInterval(() => setLiveTick((t) => t + 1), 600);
     return () => window.clearInterval(id);
   }, []);
 
@@ -31,168 +35,116 @@ export function DemonsModal({ engine, onClose, onRefresh }: DemonsModalProps) {
 
   return (
     <div className="ov" onClick={onClose}>
-      <div className="card cardSteady cardManage" onClick={(e) => e.stopPropagation()}>
-        <div className="cardHead manageHead">
-          <div className="manageHeadTop">
-            <h2>🐉 หมู่เกาะอสูร</h2>
-            <div className="manageHeadRight">
-              <div className="manageHeadMeta">
-                <span>🌐 โลกอสูร +{wt}</span>
-                <span aria-hidden="true">·</span>
-                <span>ปลดล็อค {st.un}/{engine.sect.IS.length} เกาะ</span>
-              </div>
-              <button type="button" className="modalCloseX" aria-label="ปิดหน้าต่าง" onClick={onClose}>
-                ✕
-              </button>
+      <div className="smCard isWide" onClick={(e) => e.stopPropagation()}>
+        <div className="smHead">
+          <div className="smHeadRow">
+            <div className="smHeadLeft">
+              <h2 className="smTitle">หมู่เกาะอสูร</h2>
+              <span className="smMeta">
+                โลก +{wt} · {st.un}/{engine.sect.IS.length} เกาะ · มอน ×{Math.pow(2.5, wt).toFixed(1)} · ดรอป ×{Math.pow(2, wt)}
+              </span>
             </div>
+            <button type="button" className="smClose" aria-label="ปิดหน้าต่าง" onClick={onClose}>
+              ✕
+            </button>
           </div>
         </div>
 
-        <div className="cardBody">
-          <div className="cardSection">
-            <div className="cardSecHead">
-              <span>🌐 ระดับโลกอสูร +{wt}</span>
-              <span className="cardSecMeta">ปลดล็อค {st.un} เกาะ</span>
-            </div>
-            <div className="au" style={{ marginBottom: 0 }}>
-              <div>
-                <b>ความแกร่งและอัตราของดรอป</b>
-                <br />
-                <small style={{ opacity: 0.85 }}>
-                  มอนแกร่ง ×{Math.pow(2.5, wt).toFixed(1)} · ดรอป ×{Math.pow(2, wt)}
-                </small>
-              </div>
-              {allBossDown ? (
-                <span className="sectExpandPct isReady">✨ พร้อมจุติโลกอสูร +{wt + 1}</span>
-              ) : (
-                <span className="cardSecMeta">ปราบบอสครบทุกเกาะที่เปิดเพื่อจุติ</span>
-              )}
-            </div>
-          </div>
-
-          <div className="cardSection">
-            <div className="cardSecHead">
-              <span>🐉 เกาะและบอสประจำถิ่น ({engine.sect.IS.length} แห่ง)</span>
-              {engine.sect.IS.length > ZONE_PAGE_SIZE && (() => {
-                const totalZonePages = Math.max(
-                  1,
-                  Math.ceil(engine.sect.IS.length / ZONE_PAGE_SIZE)
-                );
-                const safeZP = Math.min(zonePage, totalZonePages - 1);
-                return (
-                  <div className="inlinePager">
-                    <button
-                      type="button"
-                      className="btn sec sm"
-                      disabled={safeZP <= 0}
-                      onClick={() => setZonePage((p) => Math.max(0, p - 1))}
-                    >
-                      ◀
-                    </button>
-                    <span>
-                      {safeZP + 1}/{totalZonePages}
-                    </span>
-                    <button
-                      type="button"
-                      className="btn sec sm"
-                      disabled={safeZP >= totalZonePages - 1}
-                      onClick={() => setZonePage((p) => Math.min(totalZonePages - 1, p + 1))}
-                    >
-                      ▶
-                    </button>
-                  </div>
-                );
-              })()}
-            </div>
-            <div className="zoneGrid" style={{ marginTop: 0 }}>
-              {(() => {
-                const totalZonePages = Math.max(
-                  1,
-                  Math.ceil(engine.sect.IS.length / ZONE_PAGE_SIZE)
-                );
-                const safeZP = Math.min(zonePage, totalZonePages - 1);
-                return engine.sect.IS.slice(
-                  safeZP * ZONE_PAGE_SIZE,
-                  (safeZP + 1) * ZONE_PAGE_SIZE
-                ).map((z, idx) => {
-                  const i = safeZP * ZONE_PAGE_SIZE + idx;
+        <div className="smBody">
+          <div className="smTableWrap">
+            <table className="smTable" aria-label="รายชื่อเกาะอสูรทั้งหมด">
+              <colgroup>
+                <col style={{ width: '36%' }} />
+                <col style={{ width: '38%' }} />
+                <col style={{ width: '12%' }} />
+                <col style={{ width: '14%' }} />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>เกาะ</th>
+                  <th>สถานะบอส</th>
+                  <th className="isC">ฆ่า</th>
+                  <th className="isR">ไปยัง</th>
+                </tr>
+              </thead>
+              <tbody>
+                {engine.sect.IS.map((z, i) => {
                   const locked = i >= st.un;
                   const bossEntry = engine.sect.bossHP[i]?.[0];
                   const hp = bossEntry?.hp ?? 0;
                   const bossRs = bossEntry?.rs ?? 0;
                   const full = z.hp * (st.m[i] ?? 1);
-                  const bossCp = getEternalEnemyCp({
-                    maxHp: full,
-                    atk: z.atk * (st.m[i] ?? 1),
-                    def: 0,
-                  });
                   const reqLv = zoneUnlockLv(i);
                   const prevOk = i === 0 || (st.k[i - 1] || 0) > 0;
                   return (
-                    <div
-                      key={`${i}-${z.n}`}
-                      className={`zoneCard${locked ? ' isLocked' : ''}`}
-                    >
-                      <div className="zoneCardHead">
-                        <div style={{ fontWeight: 700, color: locked ? '#475569' : '#92400e' }}>
-                          {locked ? '🌫️ ' : ''}
-                          {i + 1}. {z.n} ({z.lr})
-                        </div>
+                    <tr key={`${i}-${z.n}`} className={locked ? 'isDim' : ''}>
+                      <td
+                        style={{ fontWeight: 700, color: locked ? '#4b5563' : '#111827' }}
+                        title={`${i + 1}. ${z.n} (${z.lr})`}
+                      >
+                        {i + 1}. {z.n}
+                      </td>
+                      <td>
+                        {locked ? (
+                          <span className="smMuted">
+                            {i > 0 && !prevOk ? `บอส ${i} · ` : ''}
+                            ศิษย์ Lv.{maxLv}/{reqLv}
+                          </span>
+                        ) : hp > 0 ? (
+                          <span className="smInfo">
+                            HP {fmtCompact(hp)}/{fmtCompact(full)}
+                          </span>
+                        ) : (
+                          <span className="smOk">เกิดใน {fmtMonsterRespawn(bossRs)}</span>
+                        )}
+                      </td>
+                      <td className="isC smMuted">{locked ? '—' : st.k[i] || 0}</td>
+                      <td className="isR">
                         <button
                           type="button"
-                          className="zoneJumpBtn"
+                          className="smBtn isXs isInfo"
                           onClick={() => {
                             engine.focusZone(i);
                             onClose();
                           }}
                         >
-                          {locked ? '🌫️ ส่องหมอก' : '👁️ ดู'}
+                          {locked ? 'ส่อง' : 'ดู'}
                         </button>
-                      </div>
-                      {locked ? (
-                        <>
-                          <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 2 }}>
-                            🔒 ปกคลุมด้วยหมอกทมิฬ
-                          </div>
-                          <div style={{ fontSize: 10, color: '#475569', marginTop: 2 }}>
-                            {i > 0 ? `ปราบบอสชั้น ${i} ${prevOk ? '✅' : '⏳'} · ` : ''}
-                            ศิษย์ Lv.{maxLv}/{reqLv} {maxLv >= reqLv ? '✅' : '⏳'}
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <div style={{ fontSize: 10.5, color: '#0369a1', fontWeight: 700, marginTop: 2 }}>
-                            ⚡ พลังรบบอส: {bossCp.toLocaleString('en')}
-                          </div>
-                          <div style={{ fontSize: 10.5, opacity: 0.88, marginTop: 1 }}>
-                            {hp > 0
-                              ? `บอส HP: ${Math.max(0, Math.ceil(hp)).toLocaleString('en')} / ${Math.ceil(full).toLocaleString('en')}`
-                              : `✨ บอสเกิดใหม่ใน ${fmtMonsterRespawn(bossRs)}`}
-                          </div>
-                          <div style={{ fontSize: 10, color: '#15803d', marginTop: 1 }}>
-                            ฆ่าแล้ว: {st.k[i] || 0} ครั้ง
-                          </div>
-                        </>
-                      )}
-                    </div>
+                      </td>
+                    </tr>
                   );
-                });
-              })()}
-            </div>
+                })}
+              </tbody>
+            </table>
           </div>
+          {!allBossDown && st.un >= 4 && (
+            <div className="smNote">ปราบบอสครบทุกเกาะที่เปิดอยู่เพื่อจุติโลกอสูร +{wt + 1}</div>
+          )}
         </div>
 
-        {allBossDown && (
-          <div className="cardFoot">
+        {allBossDown ? (
+          <div className="smFoot">
             <button
               type="button"
-              className="btn sm"
+              className="smBtn isPri"
               onClick={() => {
                 engine.sect.tierUp();
                 onRefresh();
               }}
             >
-              🌐 จุติโลกอสูร +{wt + 1}
+              จุติโลกอสูร +{wt + 1}
+            </button>
+            <button type="button" className="smBtn isFit" onClick={onClose}>
+              ปิด
+            </button>
+          </div>
+        ) : (
+          <div className="smFoot isSpread">
+            <span className="smMuted">
+              เปิดแล้ว {st.un}/{engine.sect.IS.length} เกาะ
+            </span>
+            <button type="button" className="smBtn isFit" onClick={onClose}>
+              ปิด
             </button>
           </div>
         )}
@@ -215,11 +167,11 @@ interface SettingsModalProps {
   onReturnHome: () => void;
 }
 
-const QUALITY_PRESETS: { id: GraphicsQualityMode; label: string; desc: string }[] = [
-  { id: 'auto', label: 'อัตโนมัติ', desc: 'ปรับความละเอียดตามความลื่นของเครื่อง' },
-  { id: 'high', label: 'สวยคมชัด', desc: 'ความละเอียดสูงสุด · เงาครบ · ภาพคมชัด' },
-  { id: 'balanced', label: 'สมดุล', desc: 'ความละเอียดกลาง · มีเงา · ลื่นไหล' },
-  { id: 'low', label: 'ประหยัดแบต', desc: 'ลื่นสุด · ปิดเงา' },
+const QUALITY_PRESETS: { id: GraphicsQualityMode; label: string }[] = [
+  { id: 'auto', label: 'อัตโนมัติ' },
+  { id: 'high', label: 'สูง' },
+  { id: 'balanced', label: 'กลาง' },
+  { id: 'low', label: 'ต่ำ' },
 ];
 
 export function SettingsModal({
@@ -227,7 +179,6 @@ export function SettingsModal({
   lastSaveInfo,
   labelMode,
   qualityMode,
-  perfTier,
   isFullscreen,
   onToggleFullscreen,
   onRefresh,
@@ -280,7 +231,7 @@ export function SettingsModal({
       a.click();
       a.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      engine.toast('💾 ดาวน์โหลดไฟล์เซฟแล้ว');
+      engine.toast('ดาวน์โหลดไฟล์เซฟแล้ว');
     } catch {
       engine.toast('ไม่สามารถดาวน์โหลดไฟล์เซฟได้');
     }
@@ -297,270 +248,236 @@ export function SettingsModal({
         engine.toast('ไฟล์เซฟไม่ถูกต้อง หรือเสียหาย');
       }
     };
-    reader.onerror = () => {
-      engine.toast('ไม่สามารถอ่านไฟล์เซฟได้');
-    };
+    reader.onerror = () => engine.toast('ไม่สามารถอ่านไฟล์เซฟได้');
     reader.readAsText(file);
   };
 
   return (
     <div className="ov" onClick={onClose}>
-      <div className="card cardSteady cardSettings" onClick={(e) => e.stopPropagation()}>
-        <div className="cardHead hasCloseBtn">
-          <h2>⚙️ ตั้งค่า</h2>
-          <button type="button" className="modalCloseX" aria-label="ปิดหน้าต่าง" onClick={onClose}>
-            ✕
+      <div className="smCard" onClick={(e) => e.stopPropagation()}>
+        <div className="smHead">
+          <div className="smHeadRow">
+            <h2 className="smTitle">ตั้งค่า</h2>
+            <button type="button" className="smClose" aria-label="ปิดหน้าต่าง" onClick={onClose}>
+              ✕
+            </button>
+          </div>
+        </div>
+
+        <div className="smBody">
+          <div className="smList">
+            <div className="smListItem">
+              <span className="smListTitle">หน้าจอเต็ม</span>
+              <button
+                type="button"
+                data-fs-toggle="1"
+                className={`smBtn isXs${isFullscreen ? ' isOk' : ''}`}
+                onClick={onToggleFullscreen}
+              >
+                {isFullscreen ? 'เปิดอยู่' : 'ปิดอยู่'}
+              </button>
+            </div>
+
+            <div className="smListItem">
+              <span className="smListTitle">ป้ายชื่อบนเกาะ</span>
+              <button
+                type="button"
+                className="smBtn isXs isInfoSoft"
+                onClick={() => {
+                  engine.cycleLabelMode();
+                  onRefresh();
+                }}
+              >
+                {labelMode === 'clean' ? 'กระชับ' : labelMode === 'off' ? 'ซ่อน' : 'ทั้งหมด'}
+              </button>
+            </div>
+
+            <div className="smListItem">
+              <div className="smListMain">
+                <div className="smListTop" style={{ marginBottom: 4 }}>
+                  <span className="smListTitle">คุณภาพภาพ 3D</span>
+                </div>
+                <div className="smSeg isFull" role="group" aria-label="คุณภาพภาพ 3D">
+                  {QUALITY_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={qualityMode === preset.id ? 'on' : ''}
+                      aria-pressed={qualityMode === preset.id}
+                      onClick={() => {
+                        engine.setQualityMode(preset.id);
+                        onRefresh();
+                      }}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="smListItem">
+              <div className="smListMain">
+                <div className="smListTop">
+                  <span className="smListTitle">เสียงเกม</span>
+                  <button
+                    type="button"
+                    className={`smBtn isXs${mute ? '' : ' isOk'}`}
+                    onClick={() => syncAudio(mvol, svol, !mute)}
+                  >
+                    {mute ? 'ปิดเสียง' : 'เปิดเสียง'}
+                  </button>
+                </div>
+                <div className={`smSliderPair${mute ? ' isMuted' : ''}`}>
+                  <label className="smRangeRow">
+                    <span>เพลง</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round(mvol * 100)}
+                      onChange={(e) => syncAudio(Number(e.target.value) / 100, svol, mute)}
+                    />
+                    <span className="smMuted" style={{ textAlign: 'right' }}>
+                      {Math.round(mvol * 100)}%
+                    </span>
+                  </label>
+                  <label className="smRangeRow">
+                    <span>เอฟเฟกต์</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round(svol * 100)}
+                      onChange={(e) => syncAudio(mvol, Number(e.target.value) / 100, mute)}
+                    />
+                    <span className="smMuted" style={{ textAlign: 'right' }}>
+                      {Math.round(svol * 100)}%
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div className="smListItem">
+              <div className="smListMain">
+                <div className="smListTop" style={{ marginBottom: 5 }}>
+                  <span className="smListTitle">ข้อมูลเซฟ</span>
+                  <span className="smMuted">{lastSaveInfo}</span>
+                </div>
+                <div className="smGrid3">
+                  <button type="button" className="smBtn isXs isOk" onClick={() => engine.saveGame(true)}>
+                    บันทึก
+                  </button>
+                  <button
+                    type="button"
+                    className="smBtn isXs isInfoSoft"
+                    onClick={() => {
+                      setConfirmReset(false);
+                      setSaveCode(engine.exportSaveCode());
+                      setSaveIoOpen(true);
+                    }}
+                  >
+                    ส่งออก/นำเข้า
+                  </button>
+                  <button
+                    type="button"
+                    className="smBtn isXs isDanger"
+                    onClick={() => {
+                      setSaveIoOpen(false);
+                      setConfirmReset(true);
+                    }}
+                  >
+                    ล้างเซฟ
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="smPwaRow">
+            <PWAUpdateButton
+              variant="settings"
+              onBeforeUpdate={() => engine.saveGame(false)}
+              onStatusMessage={(msg) => engine.toast(msg)}
+            />
+            <PWAInstallButton
+              variant="settings"
+              onInstalled={() => engine.toast('ติดตั้งแอปลงเครื่องแล้ว!')}
+            />
+          </div>
+        </div>
+
+        <div className="smFoot">
+          <button type="button" className="smBtn isInfoSoft" onClick={onOpenHowToPlay}>
+            วิธีเล่น
+          </button>
+          <button type="button" className="smBtn" onClick={onReturnHome}>
+            หน้าแรก
+          </button>
+          <button type="button" className="smBtn isPri" onClick={onClose}>
+            กลับเกม
           </button>
         </div>
 
-        <div className="cardBody setBody">
-          <div className="cardSection">
-            <div className="cardSecHead">
-              <span>🖥️ หน้าจอ &amp; แอป</span>
-            </div>
-            <div className="setToggleGrid isTwo">
-              <div className="setToggleItem">
-                <span className="setToggleLabel">⛶ หน้าจอ</span>
-                <button
-                  type="button"
-                  data-fs-toggle="1"
-                  className={`btn sm${isFullscreen ? '' : ' sec'}`}
-                  onClick={onToggleFullscreen}
-                >
-                  {isFullscreen ? 'เต็มจอ' : 'ขยายเต็มจอ'}
-                </button>
-              </div>
-              <div className="setToggleItem">
-                <span className="setToggleLabel">🏷️ ป้ายบนเกาะ</span>
-                <button
-                  type="button"
-                  className={`btn sm${labelMode === 'off' ? ' sec' : ''}`}
-                  title="สลับการแสดงป้ายชื่อบนเกาะ: กระชับ / ทั้งหมด / ซ่อน"
-                  onClick={() => {
-                    engine.cycleLabelMode();
-                    onRefresh();
-                  }}
-                >
-                  {labelMode === 'clean'
-                    ? 'กระชับ'
-                    : labelMode === 'off'
-                      ? 'ซ่อน'
-                      : 'ทั้งหมด'}
-                </button>
-              </div>
-            </div>
-            {(() => {
-              const autoResolvedId: Exclude<GraphicsQualityMode, 'auto'> =
-                perfTier === 0 ? 'high' : perfTier === 1 ? 'balanced' : 'low';
-              const autoResolvedPreset =
-                QUALITY_PRESETS.find((p) => p.id === autoResolvedId) ?? QUALITY_PRESETS[2];
-              const activeDesc =
-                qualityMode === 'auto'
-                  ? `กำลังใช้: ${autoResolvedPreset.label} · ${autoResolvedPreset.desc}`
-                  : QUALITY_PRESETS.find((p) => p.id === qualityMode)?.desc;
-
-              return (
-                <div className="setQualityBox">
-                  <div className="setQualityHead">
-                    <span className="setToggleLabel">✨ คุณภาพภาพ 3D</span>
-                    <small className="setQualityHint">{activeDesc}</small>
-                  </div>
-                  <div className="setQualityBtns" role="group" aria-label="คุณภาพภาพ 3D">
-                    {QUALITY_PRESETS.map((preset) => {
-                      const isSelected = qualityMode === preset.id;
-                      const isAutoPicked =
-                        qualityMode === 'auto' && preset.id === autoResolvedId;
-                      return (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          className={`${isSelected ? 'on' : ''}${
-                            isAutoPicked ? ' isAutoPicked' : ''
-                          }`.trim()}
-                          title={preset.desc}
-                          aria-pressed={isSelected}
-                          onClick={() => {
-                            engine.setQualityMode(preset.id);
-                            onRefresh();
-                          }}
-                        >
-                          <span className="setQualityLabel">{preset.label}</span>
-                          {preset.id === 'auto' ? (
-                            <small className="setQualitySub">
-                              {isSelected ? `ใช้: ${autoResolvedPreset.label}` : 'เลือกให้ตามเครื่อง'}
-                            </small>
-                          ) : isAutoPicked ? (
-                            <small className="setQualitySub">ใช้อยู่</small>
-                          ) : null}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })()}
-            <div className="setInstallRow">
-              <PWAUpdateButton
-                variant="settings"
-                onBeforeUpdate={() => engine.saveGame(false)}
-                onStatusMessage={(msg) => engine.toast(msg)}
-              />
-              <PWAInstallButton
-                variant="settings"
-                onInstalled={() => engine.toast('ติดตั้งแอปลงเครื่องแล้ว!')}
-              />
-            </div>
-          </div>
-
-          <div className="cardSection">
-            <div className="cardSecHead">
-              <span>{mute ? '🔇' : '🔊'} เสียงเกม</span>
-              <button
-                type="button"
-                className={`btn sm setAudioMuteBtn${mute ? ' sec' : ''}`}
-                onClick={() => syncAudio(mvol, svol, !mute)}
-              >
-                {mute ? '🔇 ปิดเสียงอยู่' : '🔊 เปิดเสียง'}
-              </button>
-            </div>
-            <div className={`setSliderGrid${mute ? ' isMuted' : ''}`}>
-              <div className="setSliderItem">
-                <div className="setSliderHead">
-                  <span>🎵 เพลงประกอบ</span>
-                  <span className="setSliderVal">{Math.round(mvol * 100)}%</span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  aria-label="ระดับเสียงเพลงประกอบ"
-                  value={Math.round(mvol * 100)}
-                  onChange={(e) => syncAudio(Number(e.target.value) / 100, svol, mute)}
-                />
-              </div>
-              <div className="setSliderItem">
-                <div className="setSliderHead">
-                  <span>🔊 เอฟเฟกต์</span>
-                  <span className="setSliderVal">{Math.round(svol * 100)}%</span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  aria-label="ระดับเสียงเอฟเฟกต์"
-                  value={Math.round(svol * 100)}
-                  onChange={(e) => syncAudio(mvol, Number(e.target.value) / 100, mute)}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="cardSection">
-            <div className="cardSecHead">
-              <span>💾 ข้อมูลเซฟ</span>
-              <span className="cardSecMeta">{lastSaveInfo}</span>
-            </div>
-
-            <div className="setActionGrid isThree">
-              <button
-                type="button"
-                className="btn sec sm"
-                onClick={() => {
-                  engine.saveGame(true);
-                }}
-              >
-                💾 บันทึกทันที
-              </button>
-              <button
-                type="button"
-                className={`btn sm${saveIoOpen ? '' : ' sec'}`}
-                onClick={() => {
-                  setConfirmReset(false);
-                  setSaveCode(engine.exportSaveCode());
-                  setSaveIoOpen(true);
-                }}
-              >
-                📤 ส่งออก / นำเข้า
-              </button>
-              <button
-                type="button"
-                className="btn sec sm isDanger"
-                onClick={() => {
-                  setSaveIoOpen(false);
-                  setConfirmReset(true);
-                }}
-              >
-                🗑 ล้างเซฟ
-              </button>
-            </div>
-          </div>
-        </div>
-
         {saveIoOpen && (
-          <div className="detailInspectBackdrop" onClick={() => setSaveIoOpen(false)}>
-            <div className="detailInspectSheet isCompactSheet" onClick={(e) => e.stopPropagation()}>
-              <div className="detailInspectHead">
-                <b>📤 ส่งออก / นำเข้ารหัสเซฟ</b>
-                <button
-                  type="button"
-                  className="detailInspectClose"
-                  aria-label="ปิดหน้าต่างเซฟ"
-                  onClick={() => setSaveIoOpen(false)}
-                >
-                  ✕
-                </button>
+          <div className="smSheetBackdrop" onClick={() => setSaveIoOpen(false)}>
+            <div className="smSheet" onClick={(e) => e.stopPropagation()}>
+              <div className="smHead">
+                <div className="smHeadRow">
+                  <h3 className="smTitle">ส่งออก / นำเข้าเซฟ</h3>
+                  <button
+                    type="button"
+                    className="smClose"
+                    aria-label="ปิด"
+                    onClick={() => setSaveIoOpen(false)}
+                  >
+                    ✕
+                  </button>
+                </div>
               </div>
-              <textarea
-                className="setSaveTextarea"
-                value={saveCode}
-                onChange={(e) => setSaveCode(e.target.value)}
-                rows={4}
-                placeholder="วางรหัสเซฟหรือ JSON ที่นี่เพื่อนำเข้า หรือคัดลอกรหัสเพื่อสำรอง..."
-              />
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json,.txt,application/json,text/plain"
-                className="hidden"
-                onChange={handleFileChange}
-              />
-              <div className="setSaveFileRow">
-                <button
-                  type="button"
-                  className="btn sec sm"
-                  onClick={handleDownloadSaveFile}
-                >
-                  💾 ดาวน์โหลดไฟล์ (.json)
-                </button>
-                <button
-                  type="button"
-                  className="btn sec sm"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  📂 นำเข้าจากไฟล์
-                </button>
+              <div className="smBody">
+                <textarea
+                  className="smTextarea"
+                  value={saveCode}
+                  onChange={(e) => setSaveCode(e.target.value)}
+                  rows={4}
+                  placeholder="วางรหัสเซฟหรือ JSON เพื่อนำเข้า..."
+                />
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,.txt,application/json,text/plain"
+                  className="hidden"
+                  onChange={handleFileChange}
+                />
+                <div className="smGrid2">
+                  <button type="button" className="smBtn isXs isInfoSoft" onClick={handleDownloadSaveFile}>
+                    ดาวน์โหลด (.json)
+                  </button>
+                  <button
+                    type="button"
+                    className="smBtn isXs isInfoSoft"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    เลือกไฟล์
+                  </button>
+                </div>
               </div>
-              <div className="detailInspectFoot">
+              <div className="smFoot">
+                <button type="button" className="smBtn isInfo" onClick={handleCopySave}>
+                  คัดลอก
+                </button>
                 <button
                   type="button"
-                  className="btn sm"
+                  className="smBtn isPri"
                   onClick={() => {
                     if (!engine.importSaveCode(saveCode)) {
                       engine.toast('รหัสเซฟไม่ถูกต้อง');
                     }
                   }}
                 >
-                  📥 นำเข้า &amp; โหลด
-                </button>
-                <button type="button" className="btn sec sm" onClick={handleCopySave}>
-                  📋 คัดลอก
-                </button>
-                <button
-                  type="button"
-                  className="btn sec sm"
-                  onClick={() => setSaveIoOpen(false)}
-                >
-                  ปิด
+                  นำเข้า &amp; โหลด
                 </button>
               </div>
             </div>
@@ -568,53 +485,41 @@ export function SettingsModal({
         )}
 
         {confirmReset && (
-          <div className="detailInspectBackdrop" onClick={() => setConfirmReset(false)}>
-            <div className="detailInspectSheet isCompactSheet isDangerSheet" onClick={(e) => e.stopPropagation()}>
-              <div className="detailInspectHead">
-                <b>⚠️ ยืนยันการล้างข้อมูลเซฟ</b>
-                <button
-                  type="button"
-                  className="detailInspectClose"
-                  aria-label="ปิดหน้าต่างยืนยัน"
-                  onClick={() => setConfirmReset(false)}
-                >
-                  ✕
-                </button>
+          <div className="smSheetBackdrop" onClick={() => setConfirmReset(false)}>
+            <div className="smSheet" onClick={(e) => e.stopPropagation()}>
+              <div className="smHead">
+                <div className="smHeadRow">
+                  <h3 className="smTitle">ยืนยันล้างเซฟ</h3>
+                  <button
+                    type="button"
+                    className="smClose"
+                    aria-label="ปิด"
+                    onClick={() => setConfirmReset(false)}
+                  >
+                    ✕
+                  </button>
+                </div>
               </div>
-              <p className="setWarnText">
-                การล้างเซฟจะลบความคืบหน้า ศิษย์ และยุทธภัณฑ์ทั้งหมดเพื่อเริ่มเกมใหม่ ยืนยันหรือไม่?
-              </p>
-              <div className="detailInspectFoot">
+              <div className="smBody">
+                <p className="smListWrap" style={{ margin: 0, fontSize: '12px' }}>
+                  การล้างเซฟจะลบความคืบหน้า ศิษย์ และอุปกรณ์ทั้งหมดเพื่อเริ่มใหม่ ยืนยันหรือไม่?
+                </p>
+              </div>
+              <div className="smFoot">
+                <button type="button" className="smBtn" onClick={() => setConfirmReset(false)}>
+                  ยกเลิก
+                </button>
                 <button
                   type="button"
-                  className="btn sm isDangerSolid"
+                  className="smBtn isDangerSolid"
                   onClick={() => engine.resetSaveAndReload()}
                 >
                   ยืนยันล้างเซฟ
-                </button>
-                <button
-                  type="button"
-                  className="btn sec sm"
-                  onClick={() => setConfirmReset(false)}
-                >
-                  ยกเลิก
                 </button>
               </div>
             </div>
           </div>
         )}
-
-        <div className="cardFoot">
-          <button type="button" className="btn sec sm" onClick={onOpenHowToPlay}>
-            ❓ วิธีเล่น
-          </button>
-          <button type="button" className="btn sec sm" onClick={onReturnHome}>
-            🏠 หน้าแรก
-          </button>
-          <button type="button" className="btn sm" onClick={onClose}>
-            ▶ กลับสู่เกม
-          </button>
-        </div>
       </div>
     </div>
   );
