@@ -476,7 +476,7 @@ export function resolveDisciplePortrait(
   ].join('|');
   const look = ensureDiscipleLook(d, vsIdx ?? 0);
   const lkSig = discipleLookKey(look);
-  const key = `d10|g=${gender}|t=${tier}|ln=${d.ln}|lk=${lkSig}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}`;
+  const key = `d11|g=${gender}|t=${tier}|ln=${d.ln}|lk=${lkSig}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}`;
 
   return {
     key,
@@ -831,7 +831,7 @@ export function resolveDiscipleFullBody(
     slotVisKey(d.eq?.bracelet),
   ].join('|');
   const lkSig = discipleLookKey(ensureDiscipleLook(d, vsIdx ?? 0));
-  const key = `fb19|g=${gender}|t=${tier}|ln=${d.ln}|lk=${lkSig}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}|y=${yawDeg}`;
+  const key = `fb20|g=${gender}|t=${tier}|ln=${d.ln}|lk=${lkSig}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}|y=${yawDeg}`;
 
   return {
     key,
@@ -897,8 +897,8 @@ export function resolveVillagerPortrait(v: VillagerEntity, villagerIdx = 0): Por
   const p = v.profile;
   const spec = v.wStats?.specialty || 'novice';
   const key = p
-    ? `v7|wk=${v.wk}|sp=${spec}|g=${p.gender}|a=${p.age}|hs=${p.hairStyle}|hc=${p.hairColorIdx}|sk=${p.skinIdx}|ec=${p.eyeColorIdx ?? 0}|hc2=${p.heightCm ?? 0}|wk2=${p.weightKg ?? 0}|bs=${Math.round((p.bustScale ?? 1) * 100)}|cl=${p.clothIdx}|pa=${p.pantsIdx}|ha=${p.hatColorIdx}|ap=${p.hasApron ? 1 : 0}|bd=${p.hasBeard ? 1 : 0}|skt=${p.hasSkirt ? 1 : 0}`
-    : `v7|wk=${v.wk}|sp=${spec}|idx=${villagerIdx}`;
+    ? `v8|wk=${v.wk}|sp=${spec}|g=${p.gender}|a=${p.age}|hs=${p.hairStyle}|hc=${p.hairColorIdx}|sk=${p.skinIdx}|ec=${p.eyeColorIdx ?? 0}|hc2=${p.heightCm ?? 0}|wk2=${p.weightKg ?? 0}|bs=${Math.round((p.bustScale ?? 1) * 100)}|cl=${p.clothIdx}|pa=${p.pantsIdx}|ha=${p.hatColorIdx}|ap=${p.hasApron ? 1 : 0}|bd=${p.hasBeard ? 1 : 0}|skt=${p.hasSkirt ? 1 : 0}`
+    : `v8|wk=${v.wk}|sp=${spec}|idx=${villagerIdx}`;
 
   return {
     key,

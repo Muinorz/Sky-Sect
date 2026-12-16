@@ -294,12 +294,14 @@ function buildLineageBackMount(
   const tr = isMaster ? 0xffd23a : trimCol;
   const te = isMaster ? 0x7a5900 : trimEm;
   const capeStyle = isMaster ? 'sorcerer' : theme.capeStyle;
-  const pv = grp(bd, 0, 0.916, f ? -0.176 : -0.204);
+  const pv = grp(bd, 0, 0.916, f ? -0.176 : -0.174);
   pv.rotation.x = 0.12;
 
-  const broochY = f ? 0.946 : 0.895;
+  const broochY = f ? 0.946 : 0.912;
   const fCollarZ = -0.056;
   const fCollarZScale = 0.48;
+  const mCollarZ = -0.02;
+  const mCollarZScale = 0.58;
 
   if (capeStyle === 'scarf') {
     // Novice: crisp hexagonal cloth shoulder collar + sleek draped back ribbon
@@ -308,14 +310,14 @@ function buildLineageBackMount(
       lin,
       0,
       0.916,
-      f ? fCollarZ : -0.008,
+      f ? fCollarZ : mCollarZ,
       bd,
       0,
       CLOTH_OPTS
     );
     scarfCol.rotation.y = Math.PI / 6;
-    scarfCol.scale.z = f ? fCollarZScale : 0.72;
-    mkMesh(gTaperedBox(f ? 0.21 : 0.26, 0.018, f ? 0.17 : 0.21, 0.014, 0.22), lin, 0, -0.1, 0.02, pv, 0, CLOTH_OPTS);
+    scarfCol.scale.z = f ? fCollarZScale : mCollarZScale;
+    mkMesh(gTaperedBox(f ? 0.21 : 0.24, 0.018, f ? 0.17 : 0.19, 0.014, 0.22), lin, 0, -0.1, 0.02, pv, 0, CLOTH_OPTS);
     mkMesh(gTaperedBox(0.048, 0.016, 0.032, 0.014, 0.14), tr, 0.05, -0.24, 0.025, pv, 0, CLOTH_OPTS).rotation.z = -0.14;
     bd.userData.cp = pv;
     return pv;
@@ -323,28 +325,28 @@ function buildLineageBackMount(
 
   if (capeStyle === 'artisan') {
     // สายบำรุง (ln=5): Artisan sage shoulder wrap + woven steward backpack & blueprint scroll
-    const shawl = mkMesh(gCyl(0.2, 0.305, 0.064, 6), lin, 0, 0.902, f ? fCollarZ : -0.012, bd, 0, CLOTH_OPTS);
+    const shawl = mkMesh(gCyl(0.2, 0.305, 0.064, 6), lin, 0, 0.902, f ? fCollarZ : mCollarZ, bd, 0, CLOTH_OPTS);
     shawl.rotation.y = Math.PI / 6;
-    shawl.scale.z = f ? fCollarZScale : 0.72;
-    mkMesh(gTaperedBox(f ? 0.27 : 0.33, 0.022, f ? 0.25 : 0.29, 0.02, 0.28), lin, 0, -0.14, 0, pv, 0, CLOTH_OPTS);
+    shawl.scale.z = f ? fCollarZScale : mCollarZScale;
+    mkMesh(gTaperedBox(f ? 0.27 : 0.31, 0.022, f ? 0.25 : 0.27, 0.02, 0.28), lin, 0, -0.14, 0, pv, 0, CLOTH_OPTS);
     // Woven steward supply pack + blueprint scroll + brass ruler
     mkMesh(gTaperedBox(0.22, 0.12, 0.25, 0.14, 0.28), 0x8e5d32, 0, -0.16, -0.055, pv, 0, CLOTH_OPTS);
     mkMesh(gTaperedBox(0.23, 0.13, 0.24, 0.14, 0.05), 0x6b421f, 0, -0.02, -0.055, pv, 0, CLOTH_OPTS);
     mkMesh(gCyl(0.026, 0.026, 0.24, 6), 0xf3e6c4, -0.09, -0.05, -0.12, pv, 0, CLOTH_OPTS).rotation.z = 0.34;
     mkMesh(gOcta(0.036, 0), theme.gem, 0, -0.13, -0.13, pv, dimColor(theme.gem), { tex: 'none', roughness: 0.18 });
-    mkMesh(gOcta(f ? 0.026 : 0.038, 0), theme.gem, 0, broochY, f ? 0.098 : 0.184, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.2 });
+    mkMesh(gOcta(f ? 0.026 : 0.034, 0), theme.gem, 0, broochY, f ? 0.098 : 0.15, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.2 });
     bd.userData.cp = pv;
     return pv;
   }
 
   if (capeStyle === 'shawl') {
     // สายโอสถ (ln=3): Crisp hexagonal lotus-petal apothecary shawl + woven herb basket + floating elixir halo
-    const shawl = mkMesh(gCyl(0.205, 0.325, 0.088, 6), lin, 0, 0.898, f ? fCollarZ : -0.015, bd, 0, CLOTH_OPTS);
+    const shawl = mkMesh(gCyl(0.205, 0.325, 0.088, 6), lin, 0, 0.898, f ? fCollarZ : mCollarZ, bd, 0, CLOTH_OPTS);
     shawl.rotation.y = Math.PI / 6;
-    shawl.scale.z = f ? fCollarZScale : 0.76;
-    const shawlTrim = mkMesh(gCyl(0.315, 0.335, 0.026, 6), tr, 0, 0.854, f ? fCollarZ : -0.015, bd, te, trimOpts);
+    shawl.scale.z = f ? fCollarZScale : 0.6;
+    const shawlTrim = mkMesh(gCyl(0.315, 0.335, 0.026, 6), tr, 0, 0.854, f ? fCollarZ : mCollarZ, bd, te, trimOpts);
     shawlTrim.rotation.y = Math.PI / 6;
-    shawlTrim.scale.z = f ? fCollarZScale : 0.76;
+    shawlTrim.scale.z = f ? fCollarZScale : 0.6;
     // Soft twin lotus-pink silk shoulder ribbons trailing gently
     for (const s of [-1, 1]) {
       const rib = mkMesh(gTaperedBox(0.075, 0.02, 0.095, 0.016, 0.36), lin, s * 0.12, -0.18, 0.005, pv, 0, CLOTH_OPTS);
@@ -366,33 +368,33 @@ function buildLineageBackMount(
     // Luminous pink lotus bud & subtle emerald pill halo behind basket
     mkMesh(gOcta(0.044, 0), 0xff8ad4, 0, 0.04, -0.07, pv, 0xe048a8, { tex: 'none', roughness: 0.15 });
     // Front lotus clasp
-    mkMesh(gOcta(f ? 0.028 : 0.04, 0), 0xff8ad4, 0, broochY, f ? 0.098 : 0.186, bd, 0xd04098, { tex: 'none', roughness: 0.18 });
+    mkMesh(gOcta(f ? 0.028 : 0.034, 0), 0xff8ad4, 0, broochY, f ? 0.098 : 0.152, bd, 0xd04098, { tex: 'none', roughness: 0.18 });
     bd.userData.cp = pv;
     return pv;
   }
 
   if (capeStyle === 'mantle') {
     // สายกายา (ln=1): Heavy armored war-mantle + hexagonal shoulder pelt
-    const mCol = mkMesh(gCyl(0.23, 0.34, 0.068, 6), lin, 0, 0.902, f ? fCollarZ : -0.015, bd, 0, CLOTH_OPTS);
+    const mCol = mkMesh(gCyl(0.23, 0.34, 0.068, 6), lin, 0, 0.902, f ? fCollarZ : mCollarZ, bd, 0, CLOTH_OPTS);
     mCol.rotation.y = Math.PI / 6;
-    mCol.scale.z = f ? fCollarZScale : 0.7;
-    const mTrim = mkMesh(gCyl(0.335, 0.355, 0.028, 6), tr, 0, 0.868, f ? fCollarZ : -0.015, bd, te, METAL_GOLD);
+    mCol.scale.z = f ? fCollarZScale : mCollarZScale;
+    const mTrim = mkMesh(gCyl(0.335, 0.355, 0.028, 6), tr, 0, 0.868, f ? fCollarZ : mCollarZ, bd, te, METAL_GOLD);
     mTrim.rotation.y = Math.PI / 6;
-    mTrim.scale.z = f ? fCollarZScale : 0.7;
-    mkMesh(gTaperedBox(f ? 0.36 : 0.45, 0.032, f ? 0.4 : 0.5, 0.028, 0.34), lin, 0, -0.17, 0, pv, 0, CLOTH_OPTS);
-    mkMesh(gTaperedBox(f ? 0.4 : 0.5, 0.042, f ? 0.4 : 0.5, 0.04, 0.04), tr, 0, -0.34, 0, pv, te, METAL_GOLD);
+    mTrim.scale.z = f ? fCollarZScale : mCollarZScale;
+    mkMesh(gTaperedBox(f ? 0.36 : 0.4, 0.032, f ? 0.4 : 0.44, 0.028, 0.34), lin, 0, -0.17, 0, pv, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(f ? 0.4 : 0.44, 0.042, f ? 0.4 : 0.44, 0.04, 0.04), tr, 0, -0.34, 0, pv, te, METAL_GOLD);
     mkMesh(gOcta(0.058, 0), tr, 0, -0.16, -0.025, pv, te, METAL_GOLD).scale.set(1.1, 1.1, 0.4);
-    mkMesh(gOcta(f ? 0.028 : 0.046, 0), theme.gem, 0, broochY, f ? 0.102 : 0.198, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.2 });
+    mkMesh(gOcta(f ? 0.028 : 0.038, 0), theme.gem, 0, broochY, f ? 0.102 : 0.156, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.2 });
     bd.userData.cp = pv;
     return pv;
   }
 
   if (capeStyle === 'swallowtail') {
     // สายกระบี่ (ln=0): Sleek split swallowtail duelist cloak + diagonal sword scabbard on back
-    const wTop = f ? 0.32 : 0.4;
-    const dCol = mkMesh(gCyl(0.2, 0.29, 0.042, 6), lin, 0, 0.902, f ? fCollarZ : -0.012, bd, 0, CLOTH_OPTS);
+    const wTop = f ? 0.32 : 0.36;
+    const dCol = mkMesh(gCyl(0.2, 0.29, 0.042, 6), lin, 0, 0.902, f ? fCollarZ : mCollarZ, bd, 0, CLOTH_OPTS);
     dCol.rotation.y = Math.PI / 6;
-    dCol.scale.z = f ? fCollarZScale : 0.72;
+    dCol.scale.z = f ? fCollarZScale : mCollarZScale;
     mkMesh(gTaperedBox(wTop + 0.04, 0.04, wTop + 0.02, 0.038, 0.04), tr, 0, 0, 0, pv, te, trimOpts);
     for (const s of [-1, 1]) {
       const wing = mkMesh(gTaperedBox(0.15, 0.024, 0.075, 0.02, 0.62), o, s * 0.12, -0.31, 0, pv, 0, CLOTH_OPTS);
@@ -409,18 +411,18 @@ function buildLineageBackMount(
     mkMesh(gCyl(0.02, 0.02, 0.14, 5), 0x4a2f1a, 0, 0.45, 0, scabbard, 0, CLOTH_OPTS);
     mkMesh(gOcta(0.03, 0), 0xff4048, 0, 0.53, 0, scabbard, 0xaa1020, { tex: 'none' });
     mkMesh(gTaperedBox(0.018, 0.018, 0.032, 0.02, 0.15), 0xd82838, 0.03, 0.34, 0, scabbard, 0, CLOTH_OPTS).rotation.z = 0.25;
-    mkMesh(gOcta(f ? 0.026 : 0.04, 0), 0xff5a5a, 0, broochY, f ? 0.098 : 0.186, bd, 0xb01020, { tex: 'none', roughness: 0.18 });
+    mkMesh(gOcta(f ? 0.026 : 0.034, 0), 0xff5a5a, 0, broochY, f ? 0.098 : 0.15, bd, 0xb01020, { tex: 'none', roughness: 0.18 });
     bd.userData.cp = pv;
     return pv;
   }
 
   if (capeStyle === 'tactician') {
     // สายค่ายกล (ln=4): Structured strategist cloak + arrow quiver + rotating Bagua compass halo
-    const wTop = f ? 0.36 : 0.45;
-    const wMid = f ? 0.46 : 0.56;
-    const dCol = mkMesh(gCyl(0.2, 0.3, 0.046, 6), lin, 0, 0.902, f ? fCollarZ : -0.012, bd, 0, CLOTH_OPTS);
+    const wTop = f ? 0.36 : 0.4;
+    const wMid = f ? 0.46 : 0.5;
+    const dCol = mkMesh(gCyl(0.2, 0.3, 0.046, 6), lin, 0, 0.902, f ? fCollarZ : mCollarZ, bd, 0, CLOTH_OPTS);
     dCol.rotation.y = Math.PI / 6;
-    dCol.scale.z = f ? fCollarZScale : 0.72;
+    dCol.scale.z = f ? fCollarZScale : mCollarZScale;
     mkMesh(gTaperedBox(wTop, 0.026, wMid, 0.024, 0.54), lin, 0, -0.27, 0, pv, 0, CLOTH_OPTS);
     mkMesh(gTaperedBox(wMid + 0.02, 0.036, wMid + 0.04, 0.036, 0.038), tr, 0, -0.54, 0, pv, te, METAL_GOLD);
     // Quiver with 4 feathered spirit arrows slung at right back shoulder
@@ -439,26 +441,26 @@ function buildLineageBackMount(
       const ang = (k * Math.PI) / 2 + Math.PI / 4;
       mkMesh(gOcta(0.024, 0), 0x6ceeff, -0.02 + Math.cos(ang) * 0.19, 0.08 + Math.sin(ang) * 0.19, -0.08, pv, 0x20a8e0, { tex: 'none' });
     }
-    mkMesh(gOcta(f ? 0.026 : 0.04, 0), 0xffcf48, 0, broochY, f ? 0.098 : 0.186, bd, 0xaa7700, { tex: 'none', roughness: 0.18 });
+    mkMesh(gOcta(f ? 0.026 : 0.034, 0), 0xffcf48, 0, broochY, f ? 0.098 : 0.15, bd, 0xaa7700, { tex: 'none', roughness: 0.18 });
     bd.userData.cp = pv;
     return pv;
   }
 
   if (capeStyle === 'colossus') {
     // สายดาบยักษ์ (ln=6): Forged heavy war-cape + riveted shoulder yoke + massive diagonal greatsword back-sheath
-    const col = mkMesh(gCyl(0.24, 0.36, 0.08, 6), lin, 0, 0.905, f ? fCollarZ : -0.015, bd, 0, METAL_STEEL);
+    const col = mkMesh(gCyl(0.24, 0.36, 0.08, 6), lin, 0, 0.905, f ? fCollarZ : mCollarZ, bd, 0, METAL_STEEL);
     col.rotation.y = Math.PI / 6;
-    col.scale.z = f ? fCollarZScale : 0.72;
-    const colTrim = mkMesh(gCyl(0.35, 0.37, 0.028, 6), tr, 0, 0.872, f ? fCollarZ : -0.015, bd, te, METAL_GOLD);
+    col.scale.z = f ? fCollarZScale : 0.6;
+    const colTrim = mkMesh(gCyl(0.35, 0.37, 0.028, 6), tr, 0, 0.872, f ? fCollarZ : mCollarZ, bd, te, METAL_GOLD);
     colTrim.rotation.y = Math.PI / 6;
-    colTrim.scale.z = f ? fCollarZScale : 0.72;
+    colTrim.scale.z = f ? fCollarZScale : 0.6;
     // Split ragged heavy war-cape behind armored torso
-    mkMesh(gTaperedBox(f ? 0.42 : 0.5, 0.032, f ? 0.48 : 0.58, 0.026, 0.44), o, 0, -0.22, 0.01, pv, 0, CLOTH_OPTS);
-    mkMesh(gTaperedBox(f ? 0.46 : 0.56, 0.038, f ? 0.48 : 0.58, 0.036, 0.04), tr, 0, -0.44, 0.01, pv, te, METAL_GOLD);
+    mkMesh(gTaperedBox(f ? 0.42 : 0.45, 0.032, f ? 0.48 : 0.52, 0.026, 0.44), o, 0, -0.22, 0.01, pv, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(f ? 0.46 : 0.5, 0.038, f ? 0.48 : 0.52, 0.036, 0.04), tr, 0, -0.44, 0.01, pv, te, METAL_GOLD);
     // Riveted spine armor plate & twin forge ember cores
     mkMesh(gTaperedBox(0.18, 0.042, 0.22, 0.036, 0.26), lin, 0, -0.14, -0.028, pv, 0, METAL_STEEL);
     for (const s of [-1, 1]) {
-      const spike = mkMesh(gCone(0.036, 0.11, 4), tr, s * 0.2, 0.92, -0.08, bd, te, METAL_GOLD);
+      const spike = mkMesh(gCone(0.036, 0.11, 4), tr, s * (f ? 0.175 : 0.185), 0.92, -0.06, bd, te, METAL_GOLD);
       spike.rotation.z = -s * 0.62;
       spike.rotation.x = -0.3;
     }
@@ -471,21 +473,21 @@ function buildLineageBackMount(
     mkMesh(gCyl(0.026, 0.028, 0.18, 6), theme.sash, 0, 0.46, 0, sheath, 0, CLOTH_OPTS);
     mkMesh(gOcta(0.04, 0), theme.gem, 0, 0.56, 0, sheath, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
     // Front iron-gold clasp
-    mkMesh(gOcta(f ? 0.028 : 0.048, 0), theme.gem, 0, broochY, f ? 0.104 : 0.204, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.18 });
+    mkMesh(gOcta(f ? 0.028 : 0.038, 0), theme.gem, 0, broochY, f ? 0.104 : 0.158, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.18 });
     bd.userData.cp = pv;
     return pv;
   }
 
   if (capeStyle === 'lancer') {
     // สายทวน (ln=7): Regal cavalry cloak + tall upright Sky War-Banner (`ธงทัพ`) + silver guard collar
-    const col = mkMesh(gCyl(0.195, 0.285, 0.056, 6), lin, 0, 0.908, f ? fCollarZ : -0.012, bd, 0, METAL_STEEL);
+    const col = mkMesh(gCyl(0.195, 0.285, 0.056, 6), lin, 0, 0.908, f ? fCollarZ : mCollarZ, bd, 0, METAL_STEEL);
     col.rotation.y = Math.PI / 6;
-    col.scale.z = f ? fCollarZScale : 0.72;
-    const colTrim = mkMesh(gCyl(0.282, 0.295, 0.022, 6), tr, 0, 0.882, f ? fCollarZ : -0.012, bd, te, METAL_STEEL);
+    col.scale.z = f ? fCollarZScale : mCollarZScale;
+    const colTrim = mkMesh(gCyl(0.282, 0.295, 0.022, 6), tr, 0, 0.882, f ? fCollarZ : mCollarZ, bd, te, METAL_STEEL);
     colTrim.rotation.y = Math.PI / 6;
-    colTrim.scale.z = f ? fCollarZScale : 0.72;
+    colTrim.scale.z = f ? fCollarZScale : mCollarZScale;
     // Sleek layered lance-cavalry cape panels
-    const wTop = f ? 0.3 : 0.38;
+    const wTop = f ? 0.3 : 0.34;
     mkMesh(gTaperedBox(wTop, 0.022, wTop + 0.14, 0.02, 0.56), o, 0, -0.28, 0.012, pv, 0, CLOTH_OPTS);
     mkMesh(gTaperedBox(wTop * 0.58, 0.016, (wTop + 0.12) * 0.62, 0.016, 0.52), lin, 0, -0.27, -0.002, pv, 0, CLOTH_OPTS);
     mkMesh(gTaperedBox(wTop + 0.16, 0.026, wTop + 0.18, 0.026, 0.032), tr, 0, -0.56, 0.012, pv, te, METAL_STEEL);
@@ -500,20 +502,20 @@ function buildLineageBackMount(
     mkMesh(gOcta(0.034, 0), theme.gem, -0.11, 0.5, -0.012, pole, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
     mkMesh(gCone(0.046, 0.13, 4), tr, -0.11, 0.22, 0, pole, te, METAL_GOLD).rotation.x = Math.PI;
     // Front spear-crest brooch
-    mkMesh(gOcta(f ? 0.026 : 0.04, 0), theme.gem, 0, broochY, f ? 0.098 : 0.192, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
+    mkMesh(gOcta(f ? 0.026 : 0.034, 0), theme.gem, 0, broochY, f ? 0.098 : 0.154, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
     bd.userData.cp = pv;
     return pv;
   }
 
   if (capeStyle === 'gunner') {
     // สายปืนกล (ln=8): Short tactical ranger half-cape + twin brass ammo drums & steam exhaust vents
-    const col = mkMesh(gCyl(0.2, 0.295, 0.052, 6), lin, 0, 0.902, f ? fCollarZ : -0.012, bd, 0, CLOTH_OPTS);
+    const col = mkMesh(gCyl(0.2, 0.295, 0.052, 6), lin, 0, 0.902, f ? fCollarZ : mCollarZ, bd, 0, CLOTH_OPTS);
     col.rotation.y = Math.PI / 6;
-    col.scale.z = f ? fCollarZScale : 0.72;
+    col.scale.z = f ? fCollarZScale : mCollarZScale;
     // Crisp asymmetrical short half-cape
-    const halfCape = mkMesh(gTaperedBox(f ? 0.24 : 0.28, 0.02, f ? 0.3 : 0.36, 0.018, 0.42), o, -0.07, -0.21, 0.014, pv, 0, CLOTH_OPTS);
+    const halfCape = mkMesh(gTaperedBox(f ? 0.24 : 0.26, 0.02, f ? 0.3 : 0.34, 0.018, 0.42), o, -0.07, -0.21, 0.014, pv, 0, CLOTH_OPTS);
     halfCape.rotation.z = -0.12;
-    mkMesh(gTaperedBox(f ? 0.31 : 0.37, 0.026, f ? 0.32 : 0.38, 0.026, 0.032), tr, -0.095, -0.42, 0.014, pv, te, METAL_GOLD).rotation.z = -0.12;
+    mkMesh(gTaperedBox(f ? 0.31 : 0.35, 0.026, f ? 0.32 : 0.36, 0.026, 0.032), tr, -0.095, -0.42, 0.014, pv, te, METAL_GOLD).rotation.z = -0.12;
     // Mechanical ammo pack housing
     mkMesh(gTaperedBox(0.26, 0.11, 0.24, 0.1, 0.24), lin, 0.02, -0.12, -0.068, pv, 0, METAL_STEEL);
     mkMesh(gTaperedBox(0.27, 0.12, 0.25, 0.11, 0.032), tr, 0.02, -0.01, -0.068, pv, te, METAL_GOLD);
@@ -526,20 +528,20 @@ function buildLineageBackMount(
       const vent = mkMesh(gCyl(0.018, 0.022, 0.15, 6), tr, 0.02 + s * 0.08, 0.07, -0.085, pv, te, METAL_GOLD);
       vent.rotation.x = -0.22;
     }
-    mkMesh(gOcta(f ? 0.026 : 0.038, 0), theme.gem, 0, broochY, f ? 0.098 : 0.19, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.18 });
+    mkMesh(gOcta(f ? 0.026 : 0.034, 0), theme.gem, 0, broochY, f ? 0.098 : 0.152, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.18 });
     bd.userData.cp = pv;
     return pv;
   }
 
   if (capeStyle === 'daoist') {
     // สายนักพรต (ln=9): Flowing ceremonial stole + floating Yin-Yang Talisman Wheel (`วงแหวนยันต์`) + hanging talismans
-    const wTop = f ? 0.34 : 0.42;
-    const col = mkMesh(gCyl(0.22, 0.32, 0.068, 6), lin, 0, 0.908, f ? fCollarZ : -0.018, bd, 0, CLOTH_OPTS);
+    const wTop = f ? 0.34 : 0.38;
+    const col = mkMesh(gCyl(0.22, 0.32, 0.068, 6), lin, 0, 0.908, f ? fCollarZ : mCollarZ, bd, 0, CLOTH_OPTS);
     col.rotation.y = Math.PI / 6;
-    col.scale.z = f ? fCollarZScale : 0.72;
-    const colRim = mkMesh(gCyl(0.312, 0.33, 0.022, 6), tr, 0, 0.878, f ? fCollarZ : -0.018, bd, te, METAL_GOLD);
+    col.scale.z = f ? fCollarZScale : mCollarZScale;
+    const colRim = mkMesh(gCyl(0.312, 0.33, 0.022, 6), tr, 0, 0.878, f ? fCollarZ : mCollarZ, bd, te, METAL_GOLD);
     colRim.rotation.y = Math.PI / 6;
-    colRim.scale.z = f ? fCollarZScale : 0.72;
+    colRim.scale.z = f ? fCollarZScale : mCollarZScale;
     // Layered ceremonial outer stole
     mkMesh(gTaperedBox(wTop, 0.024, wTop + 0.16, 0.022, 0.56), o, 0, -0.28, 0.01, pv, 0, CLOTH_OPTS);
     mkMesh(gTaperedBox(wTop * 0.56, 0.028, (wTop + 0.14) * 0.62, 0.026, 0.58), theme.inner, 0, -0.29, 0.002, pv, 0, CLOTH_OPTS);
@@ -567,24 +569,24 @@ function buildLineageBackMount(
       tal.rotation.z = ang - Math.PI / 2;
       mkMesh(gTaperedBox(0.018, 0.014, 0.018, 0.014, 0.07), theme.gem, Math.cos(ang) * 0.265, Math.sin(ang) * 0.265, -0.016, wheel, dimColor(theme.gem), { tex: 'none' }).rotation.z = ang - Math.PI / 2;
     }
-    mkMesh(gOcta(f ? 0.026 : 0.04, 0), theme.gem, 0, broochY, f ? 0.098 : 0.192, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
+    mkMesh(gOcta(f ? 0.026 : 0.034, 0), theme.gem, 0, broochY, f ? 0.098 : 0.154, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
     bd.userData.cp = pv;
     return pv;
   }
 
   if (capeStyle === 'brawler') {
     // สายหมัดปราณ (ln=10): Oversized Qi Prayer-Bead Ring (`ลูกประคำปราณ`) + twin blazing martial wind-sashes
-    const neckWrap = mkMesh(gCyl(0.18, 0.245, 0.048, 6), lin, 0, 0.908, f ? fCollarZ : -0.008, bd, 0, CLOTH_OPTS);
+    const neckWrap = mkMesh(gCyl(0.18, 0.245, 0.048, 6), lin, 0, 0.908, f ? fCollarZ : mCollarZ, bd, 0, CLOTH_OPTS);
     neckWrap.rotation.y = Math.PI / 6;
-    neckWrap.scale.z = f ? fCollarZScale : 0.72;
+    neckWrap.scale.z = f ? fCollarZScale : mCollarZScale;
     // Giant martial prayer beads arcing cleanly across chest & shoulders
     for (let k = 0; k < 10; k++) {
       const ang = (k / 10) * Math.PI * 2;
-      const bx = Math.cos(ang) * (f ? 0.2 : 0.22);
-      const by = (f ? 0.855 : 0.825) + Math.sin(ang) * (f ? 0.095 : 0.115);
-      const bz = (f ? -0.032 : -0.01) + Math.sin(ang) * (f ? -0.12 : -0.14);
+      const bx = Math.cos(ang) * (f ? 0.2 : 0.205);
+      const by = (f ? 0.855 : 0.84) + Math.sin(ang) * (f ? 0.095 : 0.105);
+      const bz = (f ? -0.032 : -0.022) + Math.sin(ang) * (f ? -0.12 : -0.128);
       const beadCol = k % 2 === 0 ? tr : theme.gem;
-      mkMesh(gOcta(f ? 0.03 : 0.036, 0), beadCol, bx, by, bz, bd, dimColor(beadCol), k % 2 === 0 ? METAL_GOLD : { tex: 'none', roughness: 0.2 });
+      mkMesh(gOcta(f ? 0.03 : 0.033, 0), beadCol, bx, by, bz, bd, dimColor(beadCol), k % 2 === 0 ? METAL_GOLD : { tex: 'none', roughness: 0.2 });
     }
     // Dynamic twin crimson/accent wind-sashes trailing from back collar
     for (const s of [-1, 1]) {
@@ -603,12 +605,12 @@ function buildLineageBackMount(
 
   if (capeStyle === 'shadow') {
     // สายเงา (ln=11): Billowing stealth ninja scarf + criss-crossed twin shadow dagger sheaths + crescent moon halo
-    const scarfCol = mkMesh(gCyl(0.205, 0.265, 0.082, 6), lin, 0, 0.926, f ? fCollarZ : -0.01, bd, 0, CLOTH_OPTS);
+    const scarfCol = mkMesh(gCyl(0.205, 0.265, 0.082, 6), lin, 0, 0.926, f ? fCollarZ : mCollarZ, bd, 0, CLOTH_OPTS);
     scarfCol.rotation.y = Math.PI / 6;
-    scarfCol.scale.z = f ? fCollarZScale : 0.78;
-    const scarfTrim = mkMesh(gCyl(0.258, 0.272, 0.022, 6), tr, 0, 0.892, f ? fCollarZ : -0.01, bd, te, { tex: 'none', roughness: 0.3 });
+    scarfCol.scale.z = f ? fCollarZScale : 0.62;
+    const scarfTrim = mkMesh(gCyl(0.258, 0.272, 0.022, 6), tr, 0, 0.892, f ? fCollarZ : mCollarZ, bd, te, { tex: 'none', roughness: 0.3 });
     scarfTrim.rotation.y = Math.PI / 6;
-    scarfTrim.scale.z = f ? fCollarZScale : 0.78;
+    scarfTrim.scale.z = f ? fCollarZScale : 0.62;
     // Split twin sharp ninja scarf tails sweeping backwards asymmetrically
     const tailL = mkMesh(gTaperedBox(0.115, 0.018, 0.155, 0.014, 0.62), lin, -0.085, -0.28, -0.025, pv, 0, CLOTH_OPTS);
     tailL.rotation.z = -0.22;
@@ -629,15 +631,15 @@ function buildLineageBackMount(
     // Subtle Crescent Eclipse shadow arc floating behind collar
     const arc = mkMesh(gTorus(0.185, 0.012, 4, 8), tr, 0, 0.12, -0.075, pv, te, { tex: 'none', roughness: 0.2 });
     arc.scale.set(1, 0.85, 0.5);
-    mkMesh(gOcta(f ? 0.024 : 0.03, 0), theme.gem, 0, broochY, f ? 0.098 : 0.19, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
+    mkMesh(gOcta(f ? 0.024 : 0.028, 0), theme.gem, 0, broochY, f ? 0.098 : 0.152, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
     bd.userData.cp = pv;
     return pv;
   }
 
   // 'sorcerer' (ln=2 สายธาตุ & Master): Flowing cosmic archmage cloak + floating elemental crystal halo
-  const wTop = f ? 0.38 : 0.47;
-  const wMid = f ? 0.5 : 0.6;
-  const wBot = f ? 0.6 : 0.72;
+  const wTop = f ? 0.38 : 0.42;
+  const wMid = f ? 0.5 : 0.54;
+  const wBot = f ? 0.6 : 0.64;
   const L = isMaster ? 0.44 : 0.36;
 
   mkMesh(gTaperedBox(wTop, 0.026, wMid, 0.026, 0.34), o, 0, -0.17, 0, pv, 0, CLOTH_OPTS);
@@ -672,9 +674,9 @@ function buildLineageBackMount(
     }
   } else {
     // High upturned hexagonal archmage collar + cosmic back ring + 3 orbiting elemental crystals
-    const dCol = mkMesh(gCyl(0.24, 0.275, 0.085, 6), lin, 0, 0.918, f ? fCollarZ : -0.022, bd, 0x181040, CLOTH_OPTS);
+    const dCol = mkMesh(gCyl(0.24, 0.275, 0.085, 6), lin, 0, 0.918, f ? fCollarZ : mCollarZ, bd, 0x181040, CLOTH_OPTS);
     dCol.rotation.y = Math.PI / 6;
-    dCol.scale.z = f ? fCollarZScale : 0.68;
+    dCol.scale.z = f ? fCollarZScale : 0.56;
     const elemHalo = mkMesh(gTorus(0.24, 0.012, 4, 6), 0x70e4ff, 0, 0.09, -0.07, pv, 0x2090e0, { tex: 'none' });
     elemHalo.rotation.x = 0.08;
     const elemCrystals: [number, number, number, number][] = [
@@ -690,18 +692,18 @@ function buildLineageBackMount(
   }
 
   mkMesh(
-    gOcta(f ? 0.028 : 0.042, 0),
+    gOcta(f ? 0.028 : 0.036, 0),
     isMaster ? 0xffd23a : 0x7ee8ff,
     0,
     broochY,
-    f ? 0.098 : 0.186,
+    f ? 0.098 : 0.15,
     bd,
     isMaster ? 0xaa7700 : 0x2080a0,
     { tex: 'none', roughness: 0.18, metalness: 0.3 }
   );
   if (!f) {
     for (const s of [-1, 1]) {
-      mkMesh(gOcta(0.022, 0), tr, s * 0.154, 0.914, 0.176, bd, te, trimOpts);
+      mkMesh(gOcta(0.02, 0), tr, s * 0.145, 0.914, 0.145, bd, te, trimOpts);
     }
   }
   bd.userData.cp = pv;
@@ -2251,8 +2253,9 @@ export function dressAvatar(h: AvatarRig): void {
     );
     choker.rotation.y = Math.PI / 6;
   } else {
+    // Athletic V-tapered male torso harmonizing cleanly with female proportions
     mkMesh(
-      gTaperedBox(0.51 * chestScale, 0.37 * chestScale, 0.45, 0.34, 0.29),
+      gTaperedBox(0.455 * chestScale, 0.295 * chestScale, 0.335, 0.235, 0.29),
       ac,
       0,
       0.775,
@@ -2263,7 +2266,7 @@ export function dressAvatar(h: AvatarRig): void {
     );
     // Sloped faceted upper shoulder yoke so torso connects cleanly into stand collar & neck
     mkMesh(
-      gTaperedBox(0.31, 0.23, 0.49 * chestScale, 0.35 * chestScale, 0.036),
+      gTaperedBox(0.255, 0.18, 0.435 * chestScale, 0.285 * chestScale, 0.036),
       ac,
       0,
       0.926,
@@ -2272,9 +2275,9 @@ export function dressAvatar(h: AvatarRig): void {
       ae,
       bodyOpts
     );
-    // Cozy round pelvis / hip frustum spanning down to 0.4675 so chubby thighs socket cleanly with zero gap
+    // Trim athletic pelvis / hip frustum spanning down to 0.4675 so thighs socket cleanly with zero gap
     mkMesh(
-      gTaperedBox(0.45, 0.34, 0.49, 0.37, 0.175),
+      gTaperedBox(0.335, 0.235, 0.388, 0.268, 0.175),
       ln === 1 ? secCol : ac,
       0,
       0.555,
@@ -2285,23 +2288,23 @@ export function dressAvatar(h: AvatarRig): void {
     );
 
     mkMesh(
-      gTaperedBox(0.245, 0.285, 0.16, 0.23, 0.265, 0.01, 0),
+      gTaperedBox(0.205, 0.23, 0.125, 0.185, 0.265, 0.01, 0),
       innerCol,
       0,
       0.798,
-      0.056,
+      0.044,
       bd,
       0,
       CLOTH_OPTS
     );
 
-    // Faceted hexagonal stand collar seated directly onto upper shoulder yoke (0.924 .. 0.976)
+    // Sleek faceted hexagonal stand collar seated directly onto upper shoulder yoke (0.925 .. 0.975)
     const standCol = mkMesh(
-      gCyl(0.14, 0.18, ln === 2 ? 0.062 : 0.052, 6),
+      gCyl(0.112, 0.146, ln === 2 ? 0.056 : 0.046, 6),
       ln === 2 ? secCol : innerCol,
       0,
-      ln === 2 ? 0.955 : 0.95,
-      0.005,
+      ln === 2 ? 0.952 : 0.948,
+      0.004,
       bd,
       0,
       CLOTH_OPTS
@@ -2314,11 +2317,11 @@ export function dressAvatar(h: AvatarRig): void {
   const lapelOpts = ln === 3 ? CLOTH_OPTS : trimOpts;
   for (const s of [-1, 1]) {
     const lapel = mkMesh(
-      gTaperedBox(f ? 0.028 : ln === 4 ? 0.046 : 0.038, 0.016, 0.022, 0.016, f ? 0.195 : 0.25),
+      gTaperedBox(f ? 0.028 : ln === 4 ? 0.04 : 0.032, 0.016, 0.022, 0.016, f ? 0.195 : 0.225),
       lapelCol,
       s * (f ? 0.066 : 0.064),
-      f ? 0.795 : 0.81,
-      (f ? 0.148 + bustExtraZ * 0.75 : 0.188) + chestZOff,
+      f ? 0.795 : 0.805,
+      (f ? 0.148 + bustExtraZ * 0.75 : 0.148) + chestZOff,
       bd,
       ln === 3 ? 0 : trimEm,
       lapelOpts
@@ -2328,41 +2331,41 @@ export function dressAvatar(h: AvatarRig): void {
   }
 
   // Chest Spirit Medallion / Armored Plastron + lineage-styled chest ornament
-  const chestFrontZ = (f ? 0.156 + bustExtraZ : 0.196) + chestZOff;
+  const chestFrontZ = (f ? 0.156 + bustExtraZ : 0.156) + chestZOff;
   if (ln === 3) {
-    mkMesh(gTorus(0.052, 0.01, 4, 8), trimCol, 0, 0.805, f ? 0.156 + bustExtraZ : 0.196, bd, trimEm, METAL_GOLD);
-    mkMesh(gOcta(0.034, 0), chestGemCol, 0, 0.805, f ? 0.164 + bustExtraZ : 0.204, bd, dimColor(chestGemCol), { tex: 'none', roughness: 0.18 });
+    mkMesh(gTorus(0.052, 0.01, 4, 8), trimCol, 0, 0.805, f ? 0.156 + bustExtraZ : 0.156, bd, trimEm, METAL_GOLD);
+    mkMesh(gOcta(0.034, 0), chestGemCol, 0, 0.805, f ? 0.164 + bustExtraZ : 0.164, bd, dimColor(chestGemCol), { tex: 'none', roughness: 0.18 });
   } else if (ln === 8) {
     // Gunner: diagonal leather & brass ammo bandolier across chest
-    const band = mkMesh(gTaperedBox(0.046, 0.022, 0.046, 0.022, f ? 0.36 : 0.42), theme.sash, 0, 0.78, chestFrontZ, bd, 0, CLOTH_OPTS);
+    const band = mkMesh(gTaperedBox(0.042, 0.02, 0.042, 0.02, f ? 0.36 : 0.39), theme.sash, 0, 0.78, chestFrontZ, bd, 0, CLOTH_OPTS);
     band.rotation.z = -0.68;
     for (let k = -1; k <= 1; k++) {
-      const shell = mkMesh(gCyl(0.015, 0.015, 0.048, 6), trimCol, k * 0.07, 0.78 + k * 0.055, chestFrontZ + 0.016, bd, trimEm, METAL_GOLD);
+      const shell = mkMesh(gCyl(0.015, 0.015, 0.046, 6), trimCol, k * 0.066, 0.78 + k * 0.052, chestFrontZ + 0.015, bd, trimEm, METAL_GOLD);
       shell.rotation.z = -0.68;
     }
   } else if (ln === 9) {
     // Daoist: sacred Yin-Yang chest emblem medallion
-    mkMesh(gTorus(0.054, 0.011, 4, 8), trimCol, 0, 0.8, f ? 0.158 + bustExtraZ : 0.198, bd, trimEm, METAL_GOLD);
-    mkMesh(gCyl(0.04, 0.04, 0.014, 8), theme.inner, 0, 0.812, f ? 0.162 + bustExtraZ : 0.202, bd, 0, CLOTH_OPTS).rotation.x = Math.PI / 2;
-    mkMesh(gCyl(0.04, 0.04, 0.014, 8), secCol, 0, 0.788, f ? 0.16 + bustExtraZ : 0.2, bd, 0, CLOTH_OPTS).rotation.x = Math.PI / 2;
+    mkMesh(gTorus(0.054, 0.011, 4, 8), trimCol, 0, 0.8, f ? 0.158 + bustExtraZ : 0.158, bd, trimEm, METAL_GOLD);
+    mkMesh(gCyl(0.04, 0.04, 0.014, 8), theme.inner, 0, 0.812, f ? 0.162 + bustExtraZ : 0.162, bd, 0, CLOTH_OPTS).rotation.x = Math.PI / 2;
+    mkMesh(gCyl(0.04, 0.04, 0.014, 8), secCol, 0, 0.788, f ? 0.16 + bustExtraZ : 0.16, bd, 0, CLOTH_OPTS).rotation.x = Math.PI / 2;
   } else if (ln === 10) {
     // Brawler: crossed martial arts chest wraps + glowing qi core knot
     for (const s of [-1, 1]) {
-      const strap = mkMesh(gTaperedBox(0.032, 0.016, 0.032, 0.016, f ? 0.3 : 0.34), trimCol, 0, 0.785, f ? 0.156 + bustExtraZ : 0.196, bd, trimEm, CLOTH_OPTS);
+      const strap = mkMesh(gTaperedBox(0.03, 0.016, 0.03, 0.016, f ? 0.3 : 0.32), trimCol, 0, 0.785, f ? 0.156 + bustExtraZ : 0.156, bd, trimEm, CLOTH_OPTS);
       strap.rotation.z = s * 0.72;
     }
-    mkMesh(gOcta(0.034, 0), chestGemCol, 0, 0.79, f ? 0.168 + bustExtraZ : 0.212, bd, dimColor(chestGemCol), { tex: 'none', roughness: 0.16 });
+    mkMesh(gOcta(0.034, 0), chestGemCol, 0, 0.79, f ? 0.168 + bustExtraZ : 0.17, bd, dimColor(chestGemCol), { tex: 'none', roughness: 0.16 });
   } else if (ln === 11) {
     // Shadow: sleek double stealth cross-straps + crescent shadow clasp
     for (const s of [-1, 1]) {
-      const strap = mkMesh(gTaperedBox(0.024, 0.014, 0.024, 0.014, f ? 0.3 : 0.34), secCol, 0, 0.79, f ? 0.154 + bustExtraZ : 0.194, bd, 0, CLOTH_OPTS);
+      const strap = mkMesh(gTaperedBox(0.024, 0.014, 0.024, 0.014, f ? 0.3 : 0.32), secCol, 0, 0.79, f ? 0.154 + bustExtraZ : 0.154, bd, 0, CLOTH_OPTS);
       strap.rotation.z = s * 0.78;
     }
-    mkMesh(gTorus(0.034, 0.008, 4, 8), trimCol, 0, 0.8, f ? 0.164 + bustExtraZ : 0.208, bd, trimEm, METAL_STEEL);
-    mkMesh(gOcta(0.024, 0), chestGemCol, 0, 0.8, f ? 0.17 + bustExtraZ : 0.214, bd, dimColor(chestGemCol), { tex: 'none', roughness: 0.16 });
+    mkMesh(gTorus(0.034, 0.008, 4, 8), trimCol, 0, 0.8, f ? 0.164 + bustExtraZ : 0.166, bd, trimEm, METAL_STEEL);
+    mkMesh(gOcta(0.024, 0), chestGemCol, 0, 0.8, f ? 0.17 + bustExtraZ : 0.172, bd, dimColor(chestGemCol), { tex: 'none', roughness: 0.16 });
   } else if (armPlastronLevel >= 2 && (ln === 1 || ln === 6 || armRar >= 2 || skinRar >= 2 || t >= 2)) {
     const pl = mkMesh(
-      gTaperedBox(f ? 0.29 : 0.38, 0.026, f ? 0.19 : 0.26, 0.022, f ? 0.15 : 0.17),
+      gTaperedBox(f ? 0.29 : 0.33, 0.026, f ? 0.19 : 0.22, 0.022, f ? 0.15 : 0.16),
       ln === 1 || ln === 6 ? secCol : trimCol,
       0,
       0.805,
@@ -2378,9 +2381,9 @@ export function dressAvatar(h: AvatarRig): void {
         const fin = mkMesh(
           gTaperedBox(0.072, 0.024, 0.048, 0.02, 0.032),
           ln === 2 ? secCol : trimCol,
-          s * (f ? 0.132 : 0.142),
-          f ? 0.882 : 0.896,
-          (f ? 0.125 : 0.184) + chestZOff,
+          s * 0.132,
+          f ? 0.882 : 0.89,
+          (f ? 0.125 : 0.138) + chestZOff,
           bd,
           ln === 2 ? 0x181040 : trimEm,
           trimOpts
@@ -2389,11 +2392,11 @@ export function dressAvatar(h: AvatarRig): void {
       }
     }
   } else if (armVis && ln >= 0) {
-    mkMesh(gTaperedBox(0.072, 0.016, 0.054, 0.014, 0.056), trimCol, 0, 0.8, f ? 0.152 + bustExtraZ : 0.19, bd, trimEm, trimOpts);
-    mkMesh(gOcta(0.032, 0), chestGemCol, 0, 0.8, f ? 0.162 + bustExtraZ : 0.2, bd, dimColor(chestGemCol), { tex: 'none', roughness: 0.22 });
+    mkMesh(gTaperedBox(0.072, 0.016, 0.054, 0.014, 0.056), trimCol, 0, 0.8, f ? 0.152 + bustExtraZ : 0.152, bd, trimEm, trimOpts);
+    mkMesh(gOcta(0.032, 0), chestGemCol, 0, 0.8, f ? 0.162 + bustExtraZ : 0.162, bd, dimColor(chestGemCol), { tex: 'none', roughness: 0.22 });
   } else if (skinRar >= 1 && ln >= 0) {
-    mkMesh(gTaperedBox(0.07, 0.016, 0.052, 0.014, 0.054), trimCol, 0, 0.802, f ? 0.15 + bustExtraZ : 0.188, bd, trimEm, trimOpts);
-    mkMesh(gOcta(0.03, 0), chestGemCol, 0, 0.802, f ? 0.16 + bustExtraZ : 0.198, bd, dimColor(chestGemCol), { tex: 'none', roughness: 0.18 });
+    mkMesh(gTaperedBox(0.07, 0.016, 0.052, 0.014, 0.054), trimCol, 0, 0.802, f ? 0.15 + bustExtraZ : 0.15, bd, trimEm, trimOpts);
+    mkMesh(gOcta(0.03, 0), chestGemCol, 0, 0.802, f ? 0.16 + bustExtraZ : 0.16, bd, dimColor(chestGemCol), { tex: 'none', roughness: 0.18 });
   }
 
   // Female lower wear (all lineages & novice): sleek non-flared micro-skort over fitted short hot-pants
@@ -2421,23 +2424,23 @@ export function dressAvatar(h: AvatarRig): void {
     }
   } else {
     const backTail = mkMesh(
-      gTaperedBox(0.37, 0.032, 0.47, 0.036, 0.24),
+      gTaperedBox(0.3, 0.026, 0.38, 0.028, 0.24),
       ln === 2 || ln === 4 ? secCol : ac,
       0,
       0.39,
-      -0.178,
+      -0.142,
       bd,
       ae,
       CLOTH_OPTS
     );
     backTail.rotation.x = 0.07;
-    mkMesh(gTaperedBox(0.46, 0.038, 0.49, 0.04, 0.026), trimCol, 0, 0.28, -0.188, bd, trimEm, trimOpts);
+    mkMesh(gTaperedBox(0.37, 0.032, 0.39, 0.034, 0.024), trimCol, 0, 0.28, -0.152, bd, trimEm, trimOpts);
     for (const s of [-1, 1]) {
       const tassetCol = ln === 1 ? secCol : ln === 3 ? innerCol : ac;
       const tasset = mkMesh(
-        gTaperedBox(0.038, 0.23, 0.042, 0.28, 0.175),
+        gTaperedBox(0.032, 0.2, 0.036, 0.23, 0.175),
         tassetCol,
-        s * 0.252,
+        s * 0.206,
         0.41,
         0,
         bd,
@@ -2446,9 +2449,9 @@ export function dressAvatar(h: AvatarRig): void {
       );
       tasset.rotation.z = s * 0.08;
       const tTrim = mkMesh(
-        gTaperedBox(0.042, 0.27, 0.046, 0.285, 0.026),
+        gTaperedBox(0.036, 0.22, 0.04, 0.24, 0.024),
         ln === 3 ? secCol : trimCol,
-        s * 0.26,
+        s * 0.212,
         0.33,
         0,
         bd,
@@ -2462,22 +2465,22 @@ export function dressAvatar(h: AvatarRig): void {
   // Faceted tapered front waist tabard banner (ultra-short hip flap for female so skort stays clean & short)
   if (ln >= 0) {
     const tabard = mkMesh(
-      gTaperedBox(f ? 0.086 : ln === 3 ? 0.124 : 0.106, 0.016, f ? 0.094 : ln === 3 ? 0.172 : 0.146, 0.018, f ? 0.105 : 0.235),
+      gTaperedBox(f ? 0.086 : ln === 3 ? 0.114 : 0.096, 0.016, f ? 0.094 : ln === 3 ? 0.148 : 0.128, 0.018, f ? 0.105 : 0.235),
       secCol,
       0,
       f ? 0.452 : 0.37,
-      f ? 0.142 : 0.222,
+      f ? 0.142 : 0.152,
       bd,
       ae,
       CLOTH_OPTS
     );
     tabard.rotation.x = f ? -0.02 : -0.09;
     mkMesh(
-      gTaperedBox(f ? 0.096 : ln === 3 ? 0.166 : 0.142, 0.02, f ? 0.1 : ln === 3 ? 0.176 : 0.152, 0.02, 0.02),
+      gTaperedBox(f ? 0.096 : ln === 3 ? 0.144 : 0.126, 0.02, f ? 0.1 : ln === 3 ? 0.154 : 0.136, 0.02, 0.02),
       trimCol,
       0,
       f ? 0.402 : 0.26,
-      f ? 0.146 : 0.234,
+      f ? 0.146 : 0.162,
       bd,
       trimEm,
       trimOpts
@@ -2486,7 +2489,7 @@ export function dressAvatar(h: AvatarRig): void {
 
   // Crisp faceted waist sash + belt buckle & waist accessories sized to hug cinched waist
   mkMesh(
-    gTaperedBox(f ? 0.355 : 0.495, f ? 0.255 : 0.38, f ? 0.385 : 0.52, f ? 0.272 : 0.4, f ? 0.072 : 0.088),
+    gTaperedBox(f ? 0.355 : 0.395, f ? 0.255 : 0.275, f ? 0.385 : 0.42, f ? 0.272 : 0.292, f ? 0.072 : 0.082),
     theme.sash,
     0,
     0.538,
@@ -2496,20 +2499,20 @@ export function dressAvatar(h: AvatarRig): void {
     CLOTH_OPTS
   );
   mkMesh(
-    gTaperedBox(ln === 1 ? (f ? 0.092 : 0.114) : f ? 0.078 : 0.094, 0.022, ln === 1 ? (f ? 0.1 : 0.126) : f ? 0.088 : 0.106, 0.024, f ? 0.056 : 0.068),
+    gTaperedBox(ln === 1 ? (f ? 0.092 : 0.104) : f ? 0.078 : 0.088, 0.022, ln === 1 ? (f ? 0.1 : 0.116) : f ? 0.088 : 0.098, 0.024, f ? 0.056 : 0.064),
     trimCol,
     0,
     0.538,
-    f ? 0.138 : 0.202,
+    f ? 0.138 : 0.15,
     bd,
     trimEm,
     METAL_GOLD
   );
-  mkMesh(gOcta(f ? 0.019 : 0.022, 0), theme.gem, 0, 0.538, f ? 0.152 : 0.22, bd, dimColor(theme.gem), { tex: 'none' });
+  mkMesh(gOcta(f ? 0.019 : 0.021, 0), theme.gem, 0, 0.538, f ? 0.152 : 0.166, bd, dimColor(theme.gem), { tex: 'none' });
 
-  const zBelt = f ? 0.146 : 0.208;
-  const xBelt = f ? 0.168 : 0.196;
-  const yBeltAcc = f ? 0.468 : 0.425;
+  const zBelt = f ? 0.146 : 0.154;
+  const xBelt = f ? 0.168 : 0.172;
+  const yBeltAcc = f ? 0.468 : 0.435;
   if (ln === 3) {
     mkMesh(gGourd(0.22), 0xc88232, xBelt + 0.008, yBeltAcc, zBelt - 0.02, bd, 0, CLOTH_OPTS);
     mkMesh(gTaperedBox(0.048, 0.032, 0.056, 0.038, 0.074), secCol, -xBelt, yBeltAcc, zBelt, bd, 0, CLOTH_OPTS);
@@ -2525,7 +2528,7 @@ export function dressAvatar(h: AvatarRig): void {
     mkMesh(gCyl(0.018, 0.018, 0.11, 6), 0x6e4420, xBelt + 0.006, yBeltAcc + 0.005, zBelt - 0.02, bd, 0, CLOTH_OPTS);
   } else if (ln === 5) {
     const apron = mkMesh(
-      gTaperedBox(f ? 0.16 : 0.25, 0.014, f ? 0.172 : 0.28, 0.016, f ? 0.105 : 0.27),
+      gTaperedBox(f ? 0.16 : 0.2, 0.014, f ? 0.172 : 0.22, 0.016, f ? 0.105 : 0.25),
       innerCol,
       0,
       f ? 0.456 : 0.36,
@@ -2666,47 +2669,47 @@ export function dressAvatar(h: AvatarRig): void {
       }
       h.leg.push(l);
     } else {
-      // Sturdy chubby legs socketed cleanly into pelvis (`0.4675`) via faceted hip joint
-      const l = grp(bd, s * 0.124, 0.462, 0);
+      // Balanced athletic male legs socketed cleanly into pelvis (`0.4675`) via faceted hip joint
+      const l = grp(bd, s * 0.112, 0.462, 0);
       const legCol = ln === 0 ? 0x1b1e2a : ln === 3 ? 0x284e42 : 0x262e45;
-      mkMesh(gOcta(0.092, 0), legCol, 0, 0, 0, l, 0, CLOTH_OPTS);
-      mkMesh(gTaperedBox(0.178, 0.178, 0.132, 0.132, 0.375), legCol, 0, -0.175, 0, l, 0, CLOTH_OPTS);
+      mkMesh(gOcta(0.076, 0), legCol, 0, 0, 0, l, 0, CLOTH_OPTS);
+      mkMesh(gTaperedBox(0.148, 0.148, 0.106, 0.106, 0.375), legCol, 0, -0.175, 0, l, 0, CLOTH_OPTS);
       if (bootDetailLevel >= 1 || ln === 1 || skinRar >= 1) {
         mkMesh(
-          gTaperedBox(0.104, 0.038, 0.086, 0.034, 0.125),
+          gTaperedBox(0.088, 0.034, 0.074, 0.03, 0.12),
           bootDetailLevel >= 1 ? bootTrim : secCol,
           0,
           -0.245,
-          0.044,
+          0.038,
           l,
           bootDetailLevel >= 1 ? bootTrimEm : 0,
           bootDetailLevel >= 1 ? bootTrimOpts : CLOTH_OPTS
         );
       }
       if (bootDetailLevel >= 2 || skinRar >= 2) {
-        mkMesh(gOcta(0.022, 0), bootGem, 0, -0.185, 0.076, l, dimColor(bootGem), { tex: 'none' });
+        mkMesh(gOcta(0.02, 0), bootGem, 0, -0.185, 0.065, l, dimColor(bootGem), { tex: 'none' });
       }
-      mkMesh(gTaperedBox(0.124, 0.156, 0.148, 0.21, 0.102, 0, 0.018), bootCol, 0, -0.404, 0.018, l, 0, CLOTH_OPTS);
+      mkMesh(gTaperedBox(0.106, 0.136, 0.128, 0.178, 0.102, 0, 0.018), bootCol, 0, -0.404, 0.016, l, 0, CLOTH_OPTS);
       if (bootRar >= 1 || skinRar >= 1 || t >= 2) {
         mkMesh(
-          gCone(0.04, 0.074, 4),
+          gCone(0.034, 0.066, 4),
           bootTrim,
           0,
           -0.402,
-          0.142,
+          0.122,
           l,
           bootTrimEm,
           bootTrimOpts
         ).rotation.x = Math.PI * 0.42;
       }
-      mkMesh(gTaperedBox(0.156, 0.164, 0.168, 0.174, 0.04, 0, 0.006), bootTrim, 0, -0.348, 0, l, bootTrimEm, bootTrimOpts);
+      mkMesh(gTaperedBox(0.134, 0.142, 0.144, 0.15, 0.038, 0, 0.006), bootTrim, 0, -0.348, 0, l, bootTrimEm, bootTrimOpts);
       if (bootRar >= 2 || skinRar >= 3) {
         const ankleWing = mkMesh(
-          gTaperedBox(0.016, 0.07, 0.012, 0.04, 0.09),
+          gTaperedBox(0.014, 0.062, 0.01, 0.036, 0.082),
           bootTrim,
-          s * 0.096,
+          s * 0.082,
           -0.31,
-          -0.02,
+          -0.018,
           l,
           bootTrimEm,
           bootTrimOpts
@@ -2803,19 +2806,19 @@ export function dressAvatar(h: AvatarRig): void {
       }
       h.arm.push(r);
     } else {
-      const r = grp(bd, s * (0.282 * chestScale), 0.875, 0);
-      mkMesh(gTaperedBox(0.188, 0.188, 0.168, 0.168, 0.092), ac, 0, 0, 0, r, ae, bodyOpts);
-      const sleeveWTop = 0.168;
+      const r = grp(bd, s * (0.244 * chestScale), 0.875, 0);
+      mkMesh(gTaperedBox(0.146, 0.146, 0.134, 0.134, 0.088), ac, 0, 0, 0, r, ae, bodyOpts);
+      const sleeveWTop = 0.134;
       const sleeveWBot =
         ln === 2 || ln === 3 || ln === 9
-          ? 0.235
+          ? 0.176
           : ln === 10 || ln === 11
-          ? 0.132
-          : 0.176;
+          ? 0.112
+          : 0.142;
       mkMesh(gTaperedBox(sleeveWTop, sleeveWTop, sleeveWBot, sleeveWBot, 0.31), ac, 0, -0.152, 0, r, ae, bodyOpts);
       if (armRar >= 1 || skinRar >= 1 || ln === 1 || ln === 6 || ln === 7 || ln === 8 || ln === 10 || ln === 11) {
         mkMesh(
-          gTaperedBox(0.154, 0.154, 0.138, 0.138, 0.13),
+          gTaperedBox(0.126, 0.126, 0.116, 0.116, 0.126),
           ln === 4 && s < 0 ? 0xffcf48 : ln === 11 ? secCol : trimCol,
           0,
           -0.235,
@@ -2825,11 +2828,11 @@ export function dressAvatar(h: AvatarRig): void {
           ln === 10 || ln === 11 ? CLOTH_OPTS : trimOpts
         );
         if (skinRar >= 2 || armEffectTier >= 2 || ln === 10 || ln === 6) {
-          mkMesh(gOcta(0.02, 0), chestGemCol, s * 0.072, -0.232, 0.02, r, dimColor(chestGemCol), { tex: 'none' });
+          mkMesh(gOcta(0.018, 0), chestGemCol, s * 0.062, -0.232, 0.018, r, dimColor(chestGemCol), { tex: 'none' });
         }
       }
       mkMesh(
-        gTaperedBox(0.168, 0.168, sleeveWBot + 0.012, sleeveWBot + 0.012, 0.044),
+        gTaperedBox(0.136, 0.136, sleeveWBot + 0.01, sleeveWBot + 0.01, 0.038),
         ln === 3 ? secCol : trimCol,
         0,
         -0.3,
@@ -2838,44 +2841,44 @@ export function dressAvatar(h: AvatarRig): void {
         ln === 3 ? 0 : trimEm,
         ln === 3 ? CLOTH_OPTS : trimOpts
       );
-      mkMesh(gTaperedBox(0.114, 0.102, 0.096, 0.086, 0.094), SKN, 0, -0.345, 0, r, 0, SKIN_OPTS);
+      mkMesh(gTaperedBox(0.096, 0.088, 0.082, 0.074, 0.094), SKN, 0, -0.345, 0, r, 0, SKIN_OPTS);
       if (brPal) {
-        const bangle = mkMesh(gTorus(0.096, 0.015, 4, 6), brPal.trim, 0, -0.318, 0, r, brPal.trimEm, brOpts);
+        const bangle = mkMesh(gTorus(0.076, 0.013, 4, 6), brPal.trim, 0, -0.318, 0, r, brPal.trimEm, brOpts);
         bangle.rotation.x = Math.PI / 2;
-        mkMesh(gOcta(0.024, 0), brGem, s * 0.1, -0.318, 0.02, r, dimColor(brGem), { tex: 'none', roughness: 0.16 });
+        mkMesh(gOcta(0.021, 0), brGem, s * 0.082, -0.318, 0.018, r, dimColor(brGem), { tex: 'none', roughness: 0.16 });
       }
 
       if (pauldronLevel >= 2) {
         const pld = mkMesh(
-          gTaperedBox(0.172, 0.195, 0.235, 0.25, 0.076),
+          gTaperedBox(0.144, 0.16, 0.184, 0.194, 0.062),
           ln === 1 ? secCol : trimCol,
-          s * 0.018,
-          0.04,
+          s * 0.015,
+          0.036,
           0,
           r,
           ln === 1 ? 0 : trimEm,
           trimOpts
         );
-        pld.rotation.z = -s * 0.26;
+        pld.rotation.z = -s * 0.25;
         if (pauldronLevel >= 3 || armRar >= 2 || skinRar >= 2) {
           const pldTop = mkMesh(
-            gTaperedBox(0.13, 0.145, 0.185, 0.198, 0.04),
+            gTaperedBox(0.11, 0.122, 0.148, 0.158, 0.034),
             ac,
-            s * 0.01,
-            0.08,
+            s * 0.008,
+            0.068,
             0,
             r,
             ae,
             bodyOpts
           );
           pldTop.rotation.z = -s * 0.22;
-          mkMesh(gCone(0.034, 0.09, 4), trimCol, s * 0.092, 0.102, 0, r, trimEm, trimOpts).rotation.z = -s * 0.46;
+          mkMesh(gCone(0.028, 0.076, 4), trimCol, s * 0.076, 0.088, 0, r, trimEm, trimOpts).rotation.z = -s * 0.46;
         }
-        mkMesh(gTaperedBox(0.176, 0.176, 0.194, 0.194, 0.095), ac, 0, -0.015, 0, r, ae, bodyOpts);
+        mkMesh(gTaperedBox(0.14, 0.14, 0.15, 0.15, 0.072), ac, 0, -0.015, 0, r, ae, bodyOpts);
       } else if (ln === 3) {
-        mkMesh(gTaperedBox(0.18, 0.18, 0.208, 0.208, 0.078), secCol, 0, 0, 0, r, 0, CLOTH_OPTS);
+        mkMesh(gTaperedBox(0.144, 0.144, 0.16, 0.16, 0.064), secCol, 0, 0, 0, r, 0, CLOTH_OPTS);
       } else {
-        mkMesh(gTaperedBox(0.168, 0.168, 0.186, 0.186, 0.086), ac, 0, -0.012, 0, r, ae, bodyOpts);
+        mkMesh(gTaperedBox(0.138, 0.138, 0.148, 0.148, 0.07), ac, 0, -0.012, 0, r, ae, bodyOpts);
       }
       h.arm.push(r);
     }
@@ -2893,16 +2896,16 @@ export function dressAvatar(h: AvatarRig): void {
   const irisCol = EYE_COLOR_PALETTE[eyeColorIdx];
   const irisGlow = t >= 3 ? EYE_COLOR_GLOW[eyeColorIdx] : 0;
 
-  mkMesh(gLowPolyHead(f ? 0.425 : 0.442, f ? 0.372 : 0.386, f ? 0.398 : 0.415, f ? 0.68 : 0.7), SKN, 0, 1.19, 0, bd, 0, SKIN_OPTS);
-  const zEye = f ? 0.168 : 0.175;
-  const zBrow = f ? 0.172 : 0.179;
+  mkMesh(gLowPolyHead(f ? 0.425 : 0.43, f ? 0.372 : 0.376, f ? 0.398 : 0.402, 0.68), SKN, 0, 1.19, 0, bd, 0, SKIN_OPTS);
+  const zEye = f ? 0.168 : 0.17;
+  const zBrow = f ? 0.172 : 0.174;
   const eyeScaleY = browStyle === 1 ? 0.88 : browStyle === 2 ? 1.06 : 1;
   const browY = browStyle === 2 ? 1.26 : browStyle === 1 ? 1.248 : 1.254;
   const browTilt =
     browStyle === 0
-      ? f ? 0.12 : -0.1
+      ? f ? 0.12 : 0.06
       : browStyle === 1
-      ? -0.22
+      ? -0.2
       : browStyle === 2
       ? 0.16
       : 0.04;
@@ -2912,11 +2915,11 @@ export function dressAvatar(h: AvatarRig): void {
   const mouthCol = faceStyle === 1 ? 0xb85242 : faceStyle === 2 ? 0x8f4338 : 0xa44b3c;
 
   for (const s of [-1, 1]) {
-    const ear = mkMesh(gOcta(0.046, 0), SKN, s * (f ? 0.21 : 0.218), 1.186, -0.01, bd, 0, SKIN_OPTS);
+    const ear = mkMesh(gOcta(0.046, 0), SKN, s * (f ? 0.21 : 0.212), 1.186, -0.01, bd, 0, SKIN_OPTS);
     ear.scale.set(0.5, 1.04, 0.54);
 
     const lash = mkMesh(gTaperedBox(0.072, 0.01, 0.058, 0.01, 0.012), 0x1a120c, s * 0.068, 1.224, zEye + 0.003, bd, 0, HAIR_OPTS);
-    lash.rotation.z = browStyle === 1 ? -s * 0.12 : f ? s * 0.09 : -s * 0.05;
+    lash.rotation.z = browStyle === 1 ? -s * 0.12 : f ? s * 0.09 : s * 0.02;
     lash.rotation.x = -0.05;
 
     const sclera = mkMesh(gTaperedBox(0.062, 0.009, 0.052, 0.009, 0.05 * eyeScaleY), 0xffffff, s * 0.068, 1.196, zEye, bd, 0, { tex: 'none' });
@@ -2968,8 +2971,8 @@ export function dressAvatar(h: AvatarRig): void {
   // Signature profession face/head accents (visible cleanly with or without helm!)
   if (ln === 11 && !h.master) {
     // Shadow Assassin: sleek lower-face ninja shadow mask leaving eyes crisp & expressive
-    mkMesh(gTaperedBox(f ? 0.28 : 0.295, 0.088, f ? 0.22 : 0.235, 0.078, 0.105), secCol, 0, 1.124, zEye - 0.028, bd, 0, CLOTH_OPTS);
-    mkMesh(gTaperedBox(f ? 0.286 : 0.302, 0.092, f ? 0.282 : 0.298, 0.09, 0.016), trimCol, 0, 1.168, zEye - 0.024, bd, trimEm, CLOTH_OPTS);
+    mkMesh(gTaperedBox(f ? 0.28 : 0.286, 0.088, f ? 0.22 : 0.226, 0.078, 0.105), secCol, 0, 1.124, zEye - 0.028, bd, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(f ? 0.286 : 0.292, 0.092, f ? 0.282 : 0.288, 0.09, 0.016), trimCol, 0, 1.168, zEye - 0.024, bd, trimEm, CLOTH_OPTS);
   }
   if (ln === 8 && !h.master) {
     // Gunner: brass aviator goggles resting neatly above eyebrows on forehead
@@ -2996,9 +2999,9 @@ export function dressAvatar(h: AvatarRig): void {
   h.cp = buildLineageBackMount(bd, !!h.master, f, t, ln, theme, trimCol, trimEm, trimOpts);
 
   // Crisp sculpted 6-sided faceted hair crown, hexagonal back volume & varied bangs/cheek locks
-  mkMesh(gLowPolyHead(f ? 0.45 : 0.466, 0.245, f ? 0.432 : 0.448, 0.94), hairCol, 0, 1.298, -0.016, bd, 0, HAIR_OPTS);
+  mkMesh(gLowPolyHead(f ? 0.45 : 0.456, 0.245, f ? 0.432 : 0.438, 0.94), hairCol, 0, 1.298, -0.016, bd, 0, HAIR_OPTS);
   const backShell = mkMesh(
-    gCyl(f ? 0.205 : 0.214, f ? 0.184 : 0.194, 0.215, 6),
+    gCyl(f ? 0.205 : 0.208, f ? 0.184 : 0.188, 0.215, 6),
     hairCol,
     0,
     1.206,
@@ -3067,7 +3070,7 @@ export function dressAvatar(h: AvatarRig): void {
       ? 0.2
       : 0.17;
     const lockW = f && (hairStyleIdx === 3 || hairStyleIdx === 8) ? 0.062 : hairStyleIdx === 9 ? 0.034 : 0.044;
-    const lock = mkMesh(gTaperedBox(lockW, 0.054, 0.024, 0.026, lockLen), hairCol, s * (f ? 0.198 : 0.206), 1.24 - lockLen * 0.45, 0.056, bd, 0, HAIR_OPTS);
+    const lock = mkMesh(gTaperedBox(lockW, 0.054, 0.024, 0.026, lockLen), hairCol, s * (f ? 0.198 : 0.201), 1.24 - lockLen * 0.45, 0.056, bd, 0, HAIR_OPTS);
     lock.rotation.z = s * (hairStyleIdx === 3 ? -0.06 : 0.08);
   }
 
@@ -3254,15 +3257,15 @@ export function dressAvatar(h: AvatarRig): void {
     }
 
     if (!helmPal) {
-      const hb = mkMesh(gCyl(0.234, 0.24, 0.04, 6), ln === 0 ? ac : ln === 3 ? secCol : trimCol, 0, 1.27, -0.01, bd, trimEm, CLOTH_OPTS);
+      const hb = mkMesh(gCyl(0.228, 0.234, 0.038, 6), ln === 0 ? ac : ln === 3 ? secCol : trimCol, 0, 1.272, -0.01, bd, trimEm, CLOTH_OPTS);
       hb.rotation.y = Math.PI / 6;
       const hasTopknot = hairStyleIdx === 0 || hairStyleIdx === 4;
       if (hasTopknot && (t >= 2 || h.master || ln === 2 || ln === 4 || skinRar >= 1)) {
-        mkMesh(gCyl(0.072, 0.088, 0.09, 6), trimCol, 0, 1.43, -0.024, bd, trimEm, METAL_GOLD);
-        mkMesh(gOcta(0.032, 0), theme.gem, 0, 1.27, 0.224, bd, dimColor(theme.gem), { tex: 'none' });
-        mkMesh(gCyl(0.009, 0.009, 0.3, 4), trimCol, 0, 1.448, -0.024, bd, trimEm, METAL_GOLD).rotation.z = Math.PI / 2;
+        mkMesh(gCyl(0.068, 0.084, 0.088, 6), trimCol, 0, 1.43, -0.024, bd, trimEm, METAL_GOLD);
+        mkMesh(gOcta(0.03, 0), theme.gem, 0, 1.272, 0.218, bd, dimColor(theme.gem), { tex: 'none' });
+        mkMesh(gCyl(0.009, 0.009, 0.29, 4), trimCol, 0, 1.448, -0.024, bd, trimEm, METAL_GOLD).rotation.z = Math.PI / 2;
       } else if (t >= 2 || h.master || ln === 2 || ln === 4 || skinRar >= 1) {
-        mkMesh(gOcta(0.032, 0), theme.gem, 0, 1.27, 0.224, bd, dimColor(theme.gem), { tex: 'none' });
+        mkMesh(gOcta(0.03, 0), theme.gem, 0, 1.272, 0.218, bd, dimColor(theme.gem), { tex: 'none' });
       }
       if (ln === 2 && skinRar >= 1) {
         for (const s of [-1, 1]) {
@@ -3273,23 +3276,23 @@ export function dressAvatar(h: AvatarRig): void {
       if (ln === 6) {
         // Colossus: twin battle forehead horn tabs
         for (const s of [-1, 1]) {
-          const horn = mkMesh(gCone(0.026, 0.095, 4), trimCol, s * 0.165, 1.335, 0.14, bd, trimEm, METAL_GOLD);
+          const horn = mkMesh(gCone(0.024, 0.09, 4), trimCol, s * 0.16, 1.335, 0.136, bd, trimEm, METAL_GOLD);
           horn.rotation.z = -s * 0.56;
           horn.rotation.x = 0.2;
         }
       } else if (ln === 7) {
         // Lancer: crisp sky-lancer plume crest on top
-        const plume = mkMesh(gCone(0.046, 0.2, 4), theme.gem, 0, 1.54, -0.05, bd, dimColor(theme.gem), CLOTH_OPTS);
+        const plume = mkMesh(gCone(0.044, 0.19, 4), theme.gem, 0, 1.54, -0.05, bd, dimColor(theme.gem), CLOTH_OPTS);
         plume.rotation.x = -0.35;
       } else if (ln === 9) {
         // Daoist: tall sacred lotus crown
-        mkMesh(gCyl(0.082, 0.098, 0.14, 6), secCol, 0, 1.465, -0.024, bd, 0, CLOTH_OPTS);
-        mkMesh(gTorus(0.092, 0.014, 4, 6), trimCol, 0, 1.44, -0.024, bd, trimEm, METAL_GOLD).rotation.x = Math.PI / 2;
+        mkMesh(gCyl(0.078, 0.094, 0.136, 6), secCol, 0, 1.465, -0.024, bd, 0, CLOTH_OPTS);
+        mkMesh(gTorus(0.088, 0.014, 4, 6), trimCol, 0, 1.44, -0.024, bd, trimEm, METAL_GOLD).rotation.x = Math.PI / 2;
       } else if (ln === 10) {
         // Brawler: side-knotted martial bandana bow
-        mkMesh(gOcta(0.036, 0), ac, 0.215, 1.28, -0.01, bd, 0, CLOTH_OPTS);
+        mkMesh(gOcta(0.034, 0), ac, 0.21, 1.28, -0.01, bd, 0, CLOTH_OPTS);
       }
-      const bandTail = mkMesh(gTaperedBox(0.036, 0.014, 0.054, 0.012, 0.21), ln === 0 ? ac : secCol, -0.072, 1.168, -0.234, bd, 0, CLOTH_OPTS);
+      const bandTail = mkMesh(gTaperedBox(0.034, 0.014, 0.052, 0.012, 0.2), ln === 0 ? ac : secCol, -0.07, 1.168, -0.228, bd, 0, CLOTH_OPTS);
       bandTail.rotation.x = 0.2;
       bandTail.rotation.z = -0.14;
     }
@@ -3346,11 +3349,15 @@ export function dressAvatar(h: AvatarRig): void {
           horn.rotation.z = -s * 0.35;
         }
       } else {
-        mkMesh(gLowPolyHead(0.464, 0.12, 0.448, 0.92), hPrimary, 0, 1.372, -0.016, bd, 0, CLOTH_OPTS);
-        const hBand = mkMesh(gCyl(0.238, 0.246, 0.046, 6), hTrim, 0, 1.278, -0.01, bd, 0, CLOTH_OPTS);
+        // Sleek martial brow circlet / forehead guard leaving male hair styled & expressive
+        const hBand = mkMesh(gCyl(0.23, 0.238, 0.042, 6), hTrim, 0, 1.278, -0.01, bd, 0, CLOTH_OPTS);
         hBand.rotation.y = Math.PI / 6;
-        mkMesh(gOcta(0.032, 0), helmGem, 0, 1.278, 0.228, bd, dimColor(helmGem), { tex: 'none', roughness: 0.18 });
-        const tail = mkMesh(gTaperedBox(0.036, 0.014, 0.056, 0.012, 0.21), hTrim, -0.072, 1.175, -0.234, bd, 0, CLOTH_OPTS);
+        mkMesh(gTaperedBox(0.11, 0.016, 0.082, 0.014, 0.042), hPrimary, 0, 1.286, 0.208, bd, 0, CLOTH_OPTS);
+        mkMesh(gOcta(0.032, 0), helmGem, 0, 1.286, 0.224, bd, dimColor(helmGem), { tex: 'none', roughness: 0.18 });
+        for (const s of [-1, 1]) {
+          mkMesh(gTaperedBox(0.022, 0.014, 0.032, 0.016, 0.078), hTrim, s * 0.228, 1.298, 0.01, bd, 0, CLOTH_OPTS).rotation.z = -s * 0.28;
+        }
+        const tail = mkMesh(gTaperedBox(0.034, 0.014, 0.052, 0.012, 0.2), hTrim, -0.07, 1.175, -0.228, bd, 0, CLOTH_OPTS);
         tail.rotation.x = 0.22;
         tail.rotation.z = -0.14;
       }
@@ -3358,7 +3365,7 @@ export function dressAvatar(h: AvatarRig): void {
       const isSoftCrown = ln === 2 || ln === 3;
       if (!isSoftCrown) {
         mkMesh(
-          gLowPolyHead(0.49, 0.2, 0.474, 0.92),
+          gLowPolyHead(0.468, 0.185, 0.454, 0.92),
           hPrimary,
           0,
           1.342,
@@ -3368,17 +3375,17 @@ export function dressAvatar(h: AvatarRig): void {
           helmRar >= 2 ? METAL_STEEL : CLOTH_OPTS
         );
       }
-      const hBand = mkMesh(gCyl(0.248, 0.256, 0.052, 6), hTrim, 0, 1.276, -0.01, bd, helmPal.trimEm, helmOpts);
+      const hBand = mkMesh(gCyl(0.236, 0.244, 0.048, 6), hTrim, 0, 1.276, -0.01, bd, helmPal.trimEm, helmOpts);
       hBand.rotation.y = Math.PI / 6;
-      mkMesh(gCyl(0.084, 0.104, 0.108, 6), ln === 3 ? secCol : hTrim, 0, 1.442, -0.024, bd, helmPal.trimEm, helmOpts);
-      mkMesh(gOcta(0.042, 0), helmGem, 0, 1.28, 0.236, bd, dimColor(helmGem), { tex: 'none', roughness: 0.16 });
+      mkMesh(gCyl(0.078, 0.098, 0.102, 6), ln === 3 ? secCol : hTrim, 0, 1.44, -0.024, bd, helmPal.trimEm, helmOpts);
+      mkMesh(gOcta(0.038, 0), helmGem, 0, 1.28, 0.226, bd, dimColor(helmGem), { tex: 'none', roughness: 0.16 });
       for (const s of [-1, 1]) {
         const wing = mkMesh(
-          gTaperedBox(0.04, 0.018, 0.072, 0.022, helmRar >= 2 ? 0.2 : 0.14),
+          gTaperedBox(0.036, 0.016, 0.066, 0.02, helmRar >= 2 ? 0.185 : 0.135),
           ln === 3 ? secCol : hTrim,
-          s * 0.256,
+          s * 0.244,
           1.358,
-          -0.02,
+          -0.018,
           bd,
           ln === 3 ? 0 : helmPal.trimEm,
           ln === 3 ? CLOTH_OPTS : helmOpts
@@ -3387,7 +3394,7 @@ export function dressAvatar(h: AvatarRig): void {
         wing.rotation.y = s * 0.24;
       }
       if (helmRar >= 3) {
-        mkMesh(gCyl(0.011, 0.011, 0.36, 4), 0xffd23a, 0, 1.468, -0.024, bd, 0x664400, METAL_GOLD).rotation.z = Math.PI / 2;
+        mkMesh(gCyl(0.011, 0.011, 0.34, 4), 0xffd23a, 0, 1.466, -0.024, bd, 0x664400, METAL_GOLD).rotation.z = Math.PI / 2;
       }
     }
   }
@@ -3575,26 +3582,26 @@ export function buildVillagerMesh(
       mkMesh(gTaperedBox(0.06, 0.054, 0.05, 0.044, 0.062), sk, 0, -0.214, 0, r, 0, SKIN_OPTS);
       u.arm.push(r);
     } else {
-      const l = grp(u.b, k * 0.078, 0.229, 0);
-      mkMesh(gOcta(0.054, 0), pa, 0, 0, 0, l, 0, CLOTH_OPTS);
-      mkMesh(gTaperedBox(0.112, 0.112, 0.088, 0.088, 0.23), pa, 0, -0.105, 0, l, 0, CLOTH_OPTS);
+      const l = grp(u.b, k * 0.072, 0.229, 0);
+      mkMesh(gOcta(0.048, 0), pa, 0, 0, 0, l, 0, CLOTH_OPTS);
+      mkMesh(gTaperedBox(0.096, 0.096, 0.074, 0.074, 0.23), pa, 0, -0.105, 0, l, 0, CLOTH_OPTS);
       mkMesh(
-        gTaperedBox(0.088, 0.11, 0.106, 0.148, 0.054, 0, 0.015),
+        gTaperedBox(0.078, 0.098, 0.094, 0.132, 0.054, 0, 0.015),
         pick([0x3a2a1a, 0x4a2f1a, 0x5a3a1a]),
         0,
         -0.2,
-        0.018,
+        0.016,
         l,
         0,
         CLOTH_OPTS
       );
       u.leg.push(l);
 
-      const r = grp(u.b, k * 0.174, 0.442, 0);
-      mkMesh(gTaperedBox(0.108, 0.108, 0.098, 0.098, 0.056), c, 0, 0, 0, r, 0, CLOTH_OPTS);
-      mkMesh(gTaperedBox(0.098, 0.098, 0.11, 0.11, 0.196), c, 0, -0.098, 0, r, 0, CLOTH_OPTS);
-      mkMesh(gTaperedBox(0.106, 0.106, 0.114, 0.114, 0.032), 0xe8dcc0, 0, -0.18, 0, r, 0, CLOTH_OPTS);
-      mkMesh(gTaperedBox(0.068, 0.06, 0.054, 0.048, 0.066), sk, 0, -0.214, 0, r, 0, SKIN_OPTS);
+      const r = grp(u.b, k * 0.158, 0.442, 0);
+      mkMesh(gTaperedBox(0.09, 0.09, 0.082, 0.082, 0.054), c, 0, 0, 0, r, 0, CLOTH_OPTS);
+      mkMesh(gTaperedBox(0.082, 0.082, 0.086, 0.086, 0.196), c, 0, -0.098, 0, r, 0, CLOTH_OPTS);
+      mkMesh(gTaperedBox(0.088, 0.088, 0.092, 0.092, 0.03), 0xe8dcc0, 0, -0.18, 0, r, 0, CLOTH_OPTS);
+      mkMesh(gTaperedBox(0.062, 0.056, 0.052, 0.046, 0.064), sk, 0, -0.214, 0, r, 0, SKIN_OPTS);
       u.arm.push(r);
     }
   }
@@ -3622,16 +3629,16 @@ export function buildVillagerMesh(
     mkMesh(gTaperedBox(0.23, 0.165, 0.255, 0.178, 0.04), 0x8a4536, 0, 0.245, 0, u.b, 0, CLOTH_OPTS);
     mkMesh(gTaperedBox(0.048, 0.036, 0.058, 0.042, 0.062), 0x8a5e34, -0.115, 0.215, 0.088, u.b, 0, CLOTH_OPTS);
   } else {
-    mkMesh(gTaperedBox(0.32, 0.225, 0.285, 0.2, 0.176), c, 0, 0.393, 0, u.b, 0, CLOTH_OPTS);
-    mkMesh(gTaperedBox(0.2, 0.15, 0.31, 0.22, 0.026), c, 0, 0.486, 0, u.b, 0, CLOTH_OPTS);
-    mkMesh(gTaperedBox(0.285, 0.2, 0.33, 0.23, 0.106), c, 0, 0.252, 0, u.b, 0, CLOTH_OPTS);
-    mkMesh(gTaperedBox(0.145, 0.165, 0.092, 0.145, 0.146, 0.012, 0), 0xf0e4ca, 0, 0.422, 0.025, u.b, 0, CLOTH_OPTS);
-    mkMesh(gTaperedBox(0.295, 0.21, 0.34, 0.24, 0.042), 0x4a2f1a, 0, 0.245, 0, u.b, 0, CLOTH_OPTS);
-    mkMesh(gTaperedBox(0.054, 0.042, 0.066, 0.048, 0.07), 0x8a5e34, -0.142, 0.215, 0.102, u.b, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.292, 0.205, 0.226, 0.158, 0.176), c, 0, 0.393, 0, u.b, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.185, 0.135, 0.28, 0.195, 0.026), c, 0, 0.486, 0, u.b, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.228, 0.16, 0.278, 0.19, 0.106), c, 0, 0.252, 0, u.b, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.13, 0.14, 0.082, 0.125, 0.146, 0.012, 0), 0xf0e4ca, 0, 0.422, 0.022, u.b, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.242, 0.172, 0.268, 0.188, 0.042), 0x4a2f1a, 0, 0.245, 0, u.b, 0, CLOTH_OPTS);
+    mkMesh(gTaperedBox(0.048, 0.036, 0.058, 0.042, 0.064), 0x8a5e34, -0.122, 0.215, 0.09, u.b, 0, CLOTH_OPTS);
   }
   if (skirt) {
     const vSkirt = mkMesh(
-      gCyl(female ? 0.136 : 0.148, female ? 0.138 : 0.235, female ? 0.088 : 0.225, 6),
+      gCyl(female ? 0.136 : 0.136, female ? 0.138 : 0.215, female ? 0.088 : 0.225, 6),
       female ? hatAccent : 0x5a4a6a,
       0,
       female ? 0.216 : 0.155,
@@ -3647,11 +3654,11 @@ export function buildVillagerMesh(
   }
   if (showApron) {
     const apron = mkMesh(
-      gTaperedBox(female ? 0.115 : 0.165, 0.014, female ? 0.125 : 0.215, 0.014, female ? 0.088 : 0.23),
+      gTaperedBox(female ? 0.115 : 0.148, 0.014, female ? 0.125 : 0.185, 0.014, female ? 0.088 : 0.23),
       0xe8dcc0,
       0,
       female ? 0.22 : 0.27,
-      female ? 0.102 : 0.126,
+      female ? 0.102 : 0.108,
       u.b,
       0,
       CLOTH_OPTS
@@ -3907,10 +3914,10 @@ export function buildVillagerMesh(
   // Proficiency-based 3D tool backpacks on Sect Island villagers (wk === 1)
   // Built as switchable variants in u.packs so backpack swaps seamlessly as villagers develop specialties
   if (wk) {
-    const packRoot = grp(u.b, 0, 0.34, -0.158);
-    // Shared shoulder straps wrapping around plumper torso shoulders
+    const packRoot = grp(u.b, 0, 0.34, female ? -0.14 : -0.146);
+    // Shared shoulder straps wrapping around torso shoulders
     for (const s of [-1, 1]) {
-      const strap = mkMesh(gBox(0.024, 0.19, 0.175), 0x4a2a14, s * 0.086, 0.075, 0.084, packRoot, 0, CLOTH_OPTS);
+      const strap = mkMesh(gBox(0.022, 0.185, 0.165), 0x4a2a14, s * 0.078, 0.075, 0.076, packRoot, 0, CLOTH_OPTS);
       strap.rotation.x = 0.08;
     }
 
@@ -4145,15 +4152,16 @@ export function buildMerchantMesh(variantIdx = 0) {
     mkMesh(gBox(0.24, 0.04, 0.16), 0x4a2d17, 0, 0.12, 0, pack, 0, CLOTH_OPTS);
     mkMesh(gCyl(0.055, 0.055, 0.24, 6), 0xd8a848, 0, 0.16, 0, pack, 0, CLOTH_OPTS).rotation.z = Math.PI / 2;
     mkMesh(gCyl(0.042, 0.042, 0.18, 6), 0x8a3a2a, -0.05, 0.21, -0.02, pack, 0, CLOTH_OPTS).rotation.z = Math.PI / 2;
-    // Tall bamboo merchant banner pole + pennant
-    mkMesh(gCyl(0.01, 0.012, 0.52, 5), 0x6b4426, 0.1, 0.24, -0.02, pack, 0, CLOTH_OPTS);
-    mkMesh(gBox(0.14, 0.18, 0.014), 0xd8442c, 0.17, 0.42, -0.02, pack, 0x3b0c04, CLOTH_OPTS);
-    mkMesh(gBox(0.06, 0.06, 0.02), 0xffd23a, 0.17, 0.42, -0.02, pack, 0x775500, METAL_GOLD);
+    // Compact bamboo merchant banner pole + pennant
+    mkMesh(gCyl(0.01, 0.012, 0.36, 5), 0x6b4426, 0.1, 0.16, -0.02, pack, 0, CLOTH_OPTS);
+    mkMesh(gBox(0.12, 0.14, 0.014), 0xd8442c, 0.16, 0.28, -0.02, pack, 0x3b0c04, CLOTH_OPTS);
+    mkMesh(gBox(0.05, 0.05, 0.02), 0xffd23a, 0.16, 0.28, -0.02, pack, 0x775500, METAL_GOLD);
     // Coin pouch on belt
     mkMesh(gOcta(0.048, 0), 0xffd23a, -0.15, 0.16, 0.09, u.b, 0x775500, METAL_GOLD);
   }
-  g.scale.setScalar(0.73);
-  u.baseScale = 0.73;
+  const merchantScale = prof.age === 'elder' ? 0.64 : 0.66;
+  g.scale.setScalar(merchantScale);
+  u.baseScale = merchantScale;
   return res;
 }
 

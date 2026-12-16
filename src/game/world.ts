@@ -932,6 +932,125 @@ export class WorldState {
     return best;
   }
 
+  public getBuildingFrontYaw(
+    x: number,
+    z: number,
+    b?: BuildingEntry | { x: number; z: number } | null
+  ): number | null {
+    if (b && 't' in b) {
+      if (b.t === 26 || b.t === 12) return null;
+      return b.t === 44 ? 0 : (b.in?.rotation.y ?? this.faceAngle(b.i, b.j));
+    }
+    const foundB = this.bl.find((it) => !it.dead && it.t !== 26 && it.t !== 12 && Math.hypot(it.x - x, it.z - z) < 0.25);
+    if (foundB) {
+      return foundB.t === 44 ? 0 : (foundB.in?.rotation.y ?? this.faceAngle(foundB.i, foundB.j));
+    }
+    if (this.TV && typeof this.TV === 'object' && Math.hypot(this.TV.x - x, this.TV.z - z) < 0.25) {
+      return this.TV.g.rotation.y;
+    }
+    if (Math.hypot(x - this.BX, z - this.BZ) < 0.25) {
+      return this.faceAngle(this.BT[0], this.BT[1]);
+    }
+    if (this.job && this.job.t !== -10 && Math.hypot(x - this.job.x, z - this.job.z) < 0.25) {
+      const ti = Math.round(this.job.x + 3.5);
+      const tj = Math.round(this.job.z + 3.5);
+      return this.job.t === 44 ? 0 : this.faceAngle(ti, tj);
+    }
+    if (Math.hypot(x - this.FX, z - this.FZ) >= 0.4) {
+      const ti = Math.round(x + 3.5);
+      const tj = Math.round(z + 3.5);
+      if (this.grid[`${ti},${tj}`] === 1) {
+        return this.faceAngle(ti, tj);
+      }
+    }
+    return null;
+  }
+
+  public buildingFrontSpot(
+    x: number,
+    z: number,
+    p: { x: number; z: number },
+    off: number,
+    owner?: VillagerEntity,
+    b?: BuildingEntry | { x: number; z: number } | null
+  ): { x: number; z: number } {
+    const yaw = this.getBuildingFrontYaw(x, z, b);
+    if (yaw == null) {
+      return this.sideSpot(x, z, p, off, owner);
+    }
+    const isTaken = (sx: number, sz: number): boolean => this.isSpotOccupied(sx, sz, owner, 0.26);
+    const okSpot = (sx: number, sz: number): boolean =>
+      this.isWalkable(sx, sz, 0.12, { x, z }) && !this.isBlockedAt(sx, sz, 0.12);
+    const OB = this.queryObsNear(x, z);
+    let minFrontR = off;
+    for (let i = 0; i < OB.length; i++) {
+      const o = OB[i];
+      if (Math.hypot(o[0] - x, o[1] - z) < 0.22) {
+        minFrontR = Math.max(minFrontR, Math.max(o[2], o[3]) + 0.13);
+      }
+    }
+    if (Math.hypot(x - this.BX, z - this.BZ) < 0.25) {
+      minFrontR = Math.max(minFrontR, 0.82);
+    }
+
+    const fx = Math.sin(yaw);
+    const fz = Math.cos(yaw);
+    const lx = Math.cos(yaw);
+    const lz = -Math.sin(yaw);
+
+    // 1) Row 1: directly in front of the building at close range, neat center-first lineup
+    const row1Laterals = [0, -0.28, 0.28];
+    let bestFallback: { x: number; z: number } | null = null;
+    let bestFallbackClear = -1;
+
+    for (const lat of row1Laterals) {
+      const sx = x + fx * minFrontR + lx * lat;
+      const sz = z + fz * minFrontR + lz * lat;
+      if (!okSpot(sx, sz)) continue;
+      if (!isTaken(sx, sz)) return { x: sx, z: sz };
+      const clr = this.nearestPeerDist(sx, sz, owner);
+      if (clr > bestFallbackClear) {
+        bestFallbackClear = clr;
+        bestFallback = { x: sx, z: sz };
+      }
+    }
+
+    // 2) Row 2: second tidy front row slightly behind Row 1 if Row 1 is full
+    const row2Dist = minFrontR + 0.21;
+    const row2Laterals = [0, -0.24, 0.24, -0.44, 0.44];
+    for (const lat of row2Laterals) {
+      const sx = x + fx * row2Dist + lx * lat;
+      const sz = z + fz * row2Dist + lz * lat;
+      if (!okSpot(sx, sz)) continue;
+      if (!isTaken(sx, sz)) return { x: sx, z: sz };
+      const clr = this.nearestPeerDist(sx, sz, owner);
+      if (clr > bestFallbackClear) {
+        bestFallbackClear = clr;
+        bestFallback = { x: sx, z: sz };
+      }
+    }
+
+    // 3) Front hemisphere arc if straight-front tiles are blocked
+    const arcAngles = [0.65, -0.65, 1.0, -1.0, 1.32, -1.32];
+    for (const rOff of [minFrontR + 0.04, minFrontR + 0.22]) {
+      for (const da of arcAngles) {
+        const ang = yaw + da;
+        const sx = x + Math.sin(ang) * rOff;
+        const sz = z + Math.cos(ang) * rOff;
+        if (!okSpot(sx, sz)) continue;
+        if (!isTaken(sx, sz)) return { x: sx, z: sz };
+        const clr = this.nearestPeerDist(sx, sz, owner);
+        if (clr > bestFallbackClear) {
+          bestFallbackClear = clr;
+          bestFallback = { x: sx, z: sz };
+        }
+      }
+    }
+
+    if (bestFallback) return bestFallback;
+    return this.sideSpot(x, z, p, minFrontR, owner);
+  }
+
   public sideSpot(
     x: number,
     z: number,
@@ -2699,8 +2818,10 @@ export class WorldState {
       bv.job = j;
       bv.look = rnd(0.5, 1.2);
       bv.lk = null;
-      const spotOff = j.t === -10 ? 0.78 : 0.56;
-      const q = this.sideSpot(j.x, j.z, bv.m.position, spotOff, bv);
+      const q =
+        j.t === -10
+          ? this.sideSpot(j.x, j.z, bv.m.position, 0.78, bv)
+          : this.buildingFrontSpot(j.x, j.z, bv.m.position, 0.58, bv);
       bv.tx = q.x;
       bv.tz = q.z;
       bv.jt = 0;
@@ -3640,25 +3761,35 @@ export class WorldState {
       const dorms = this.bl.filter((b) => (b.t === 28 || b.t === 46) && !b.dead);
       if (tiredRest && dorms.length) {
         const dorm = dorms[0];
-        const baseAng = Math.atan2(p.x - dorm.x, p.z - dorm.z);
-        const rings = [0.78, 0.96, 1.14];
-        outerDorm: for (const dist of rings) {
-          for (let s = 0; s < 12; s++) {
-            const ang = baseAng + (s / 12) * Math.PI * 2;
-            const qx = dorm.x + Math.sin(ang) * dist;
-            const qz = dorm.z + Math.cos(ang) * dist;
-            if (!clearSpot(qx, qz)) continue;
-            const clash = this.vs.some(
-              (u) => u !== v && u.br && Math.hypot(u.br.x - qx, u.br.z - qz) < 0.42
-            );
-            if (!clash) {
-              x = qx;
-              z = qz;
-              hubX = dorm.x;
-              hubZ = dorm.z;
-              k = k === 'eat' ? 'eat' : 'sit';
-              d = rnd(7, 11);
-              break outerDorm;
+        const fq = this.buildingFrontSpot(dorm.x, dorm.z, p, 0.58, v, dorm);
+        if (clearSpot(fq.x, fq.z)) {
+          x = fq.x;
+          z = fq.z;
+          hubX = dorm.x;
+          hubZ = dorm.z;
+          k = k === 'eat' ? 'eat' : 'sit';
+          d = rnd(7, 11);
+        } else {
+          const baseAng = Math.atan2(p.x - dorm.x, p.z - dorm.z);
+          const rings = [0.62, 0.78, 0.96];
+          outerDorm: for (const dist of rings) {
+            for (let s = 0; s < 12; s++) {
+              const ang = baseAng + (s / 12) * Math.PI * 2;
+              const qx = dorm.x + Math.sin(ang) * dist;
+              const qz = dorm.z + Math.cos(ang) * dist;
+              if (!clearSpot(qx, qz)) continue;
+              const clash = this.vs.some(
+                (u) => u !== v && u.br && Math.hypot(u.br.x - qx, u.br.z - qz) < 0.42
+              );
+              if (!clash) {
+                x = qx;
+                z = qz;
+                hubX = dorm.x;
+                hubZ = dorm.z;
+                k = k === 'eat' ? 'eat' : 'sit';
+                d = rnd(7, 11);
+                break outerDorm;
+              }
             }
           }
         }
@@ -3707,7 +3838,7 @@ export class WorldState {
     if (!(b.t > 0)) {
       b.t = 0.001;
       b.at = 0;
-      b.yaw = v.m.rotation.y;
+      b.yaw = b.hubX != null && b.hubZ != null ? Math.atan2(b.hubX - p.x, b.hubZ - p.z) : v.m.rotation.y;
       const ic: Record<string, string> = { sleep: '😴', sit: '😮‍💨', eat: '🍞', stretch: '🥱', look: '👀', dance: '🎵', drink: '💧', chat: '💬', teachat: '🍵' };
       if (ic[k]) this.cb.pop(p.x, p.z, ic[k]);
     }
@@ -3806,6 +3937,9 @@ export class WorldState {
         }
       }
     } else if (k === 'stretch') {
+      if (b.hubX != null && b.hubZ != null) {
+        turn(v.m, Math.atan2(b.hubX - p.x, b.hubZ - p.z), adt * 7);
+      }
       const pr = t / b.d;
       const up = ss(pr / 0.2) * (1 - ss((pr - 0.45) / 0.12));
       const dn = ss((pr - 0.5) / 0.15) * (1 - ss((pr - 0.88) / 0.12));
@@ -3816,7 +3950,8 @@ export class WorldState {
       o.a1 = -2.2 * e;
       o.a0 = -0.12 * e;
       o.ln = 0.06 * e;
-      turn(v.m, b.yaw + Math.sin(b.at * 1.4) * 1.2 * e, adt * 12);
+      const baseLookYaw = b.hubX != null && b.hubZ != null ? Math.atan2(b.hubX - p.x, b.hubZ - p.z) : b.yaw;
+      turn(v.m, baseLookYaw + Math.sin(b.at * 1.4) * (b.hubX != null ? 0.55 : 1.2) * e, adt * 12);
     } else if (k === 'dance') {
       const sn = Math.sin(this.atime * 9) * e;
       o.hop = Math.abs(Math.sin(this.atime * 9)) * 0.13 * e;
@@ -3878,7 +4013,7 @@ export class WorldState {
           v.task?.drop && v.task.q && Math.hypot(v.task.q.x - d.x, v.task.q.z - d.z) < 1.35
             ? v.task.q
             : null;
-        const q = reuseQ || this.sideSpot(d.x, d.z, p, 0.58, v);
+        const q = reuseQ || this.buildingFrontSpot(d.x, d.z, p, 0.59, v);
         v.task = { drop: 1, q };
         v.tx = q.x;
         v.tz = q.z;
@@ -4286,8 +4421,10 @@ export class WorldState {
         bestCand.w = this.job.savedW || 0;
         bestCand.n = 0;
         bestCand.look = 0;
-        const off = this.job.t === -10 ? 0.78 : builderCount === 0 ? 0.56 : 0.58;
-        const q = this.sideSpot(this.job.x, this.job.z, bestCand.m.position, off, bestCand);
+        const q =
+          this.job.t === -10
+            ? this.sideSpot(this.job.x, this.job.z, bestCand.m.position, 0.78, bestCand)
+            : this.buildingFrontSpot(this.job.x, this.job.z, bestCand.m.position, 0.58, bestCand);
         bestCand.tx = q.x;
         bestCand.tz = q.z;
         bestCand.jt = 0;
@@ -4414,7 +4551,7 @@ export class WorldState {
               }
             }
             if (bestFarm) {
-              const q = this.sideSpot(bestFarm.x, bestFarm.z, p, 0.52, v);
+              const q = this.buildingFrontSpot(bestFarm.x, bestFarm.z, p, 0.53, v, bestFarm);
               v.pk = { x: q.x, z: q.z, bx: bestFarm.x, bz: bestFarm.z, a: Math.atan2(bestFarm.x - q.x, bestFarm.z - q.z), t: 0, to: 14, sl: 0, td: 1, n: 0 };
               v.task = null;
               v.w = v.n = 0;
@@ -4499,7 +4636,10 @@ export class WorldState {
         if ((v.look || 0) <= 0) {
           v.lk = null;
           if (v.job) {
-            const q = this.sideSpot(v.job.x, v.job.z, p, 0.56, v);
+            const q =
+              v.job.t === -10
+                ? this.sideSpot(v.job.x, v.job.z, p, 0.78, v)
+                : this.buildingFrontSpot(v.job.x, v.job.z, p, 0.58, v);
             v.tx = q.x;
             v.tz = q.z;
             v.jt = 0;
@@ -4541,7 +4681,7 @@ export class WorldState {
           if (procWorkers.length < targetWorkers && (!needsRawUrgently || procWorkers.length === 0)) {
             const jobSlot =
               activeJobs.find((j) => !procWorkers.some((u) => u.proc?.slotIdx === j.slotIdx)) || activeJobs[0];
-            const q = this.sideSpot(wh.x, wh.z, p, 0.58, v);
+            const q = this.buildingFrontSpot(wh.x, wh.z, p, 0.59, v, wh);
             v.proc = {
               slotIdx: jobSlot.slotIdx,
               x: q.x,
@@ -4561,7 +4701,10 @@ export class WorldState {
           this.gather(v, p);
         }
       } else if ((v.jt = (v.jt || 0) + dt) > 16) {
-        const q = this.sideSpot(v.job.x, v.job.z, p, v.job.t === -10 ? 0.78 : 0.56, v);
+        const q =
+          v.job.t === -10
+            ? this.sideSpot(v.job.x, v.job.z, p, 0.78, v)
+            : this.buildingFrontSpot(v.job.x, v.job.z, p, 0.58, v);
         v.tx = q.x;
         v.tz = q.z;
         v._arrived = false;
@@ -4616,7 +4759,7 @@ export class WorldState {
           : v.task
           ? v.task.drop
             ? this.depot()
-              ? 0.36
+              ? 0.22
               : 0.24
             : 0.14
           : v.zt
@@ -4665,7 +4808,10 @@ export class WorldState {
             v._approachT = 0;
             v._approachD = d;
             if (v.job) {
-              const q = this.sideSpot(v.job.x, v.job.z, p, 0.57, v);
+              const q =
+                v.job.t === -10
+                  ? this.sideSpot(v.job.x, v.job.z, p, 0.78, v)
+                  : this.buildingFrontSpot(v.job.x, v.job.z, p, 0.58, v);
               v.tx = q.x;
               v.tz = q.z;
             } else if (v.task && !v.task.drop) {
@@ -4778,7 +4924,10 @@ export class WorldState {
           v.sh = v.fa != null ? 0.95 : 0;
         }
         if (v.job) {
-          const q = this.sideSpot(v.job.x, v.job.z, p, 0.57, v);
+          const q =
+            v.job.t === -10
+              ? this.sideSpot(v.job.x, v.job.z, p, 0.78, v)
+              : this.buildingFrontSpot(v.job.x, v.job.z, p, 0.58, v);
           v.tx = q.x;
           v.tz = q.z;
         } else if (!v.zt && !v.tr) {
@@ -4786,7 +4935,7 @@ export class WorldState {
           else if (v.proc) {
             const wh = this.bl.find((b) => b.t === 4 && !b.dead);
             if (wh) {
-              const q = this.sideSpot(wh.x, wh.z, p, 0.58, v);
+              const q = this.buildingFrontSpot(wh.x, wh.z, p, 0.59, v, wh);
               v.proc.x = q.x;
               v.proc.z = q.z;
               v.tx = q.x;
@@ -5040,7 +5189,7 @@ export class WorldState {
       } else if (
         (v.job || v.task) &&
         !(v.task?.drop && (v.task.dropT || 0) > 0) &&
-        d > (v.task && v.task.drop ? (this.depot() ? 0.62 : 0.48) : stopR + 0.12)
+        d > (v.task && v.task.drop ? stopR + 0.14 : stopR + 0.12)
       ) {
         // approaching
       } else if (v.job) {
@@ -5890,10 +6039,10 @@ export class WorldState {
       this.bl.find((b) => b.t === 4 && !b.dead);
     const lookX = targetB ? targetB.x : this.BX;
     const lookZ = targetB ? targetB.z : this.BZ;
-    const stop = this.sideSpot(lookX, lookZ, { x: lookX, z: lookZ + 1 }, 0.72);
+    const stop = this.buildingFrontSpot(lookX, lookZ, { x: lookX, z: lookZ + 1 }, 0.59, undefined, targetB);
     const portal = this.pickMerchantPortalSpot(stop);
     const { g, u } = buildMerchantMesh(variantIdx);
-    const baseScale = u?.baseScale || 0.73;
+    const baseScale = u?.baseScale || 0.66;
     g.userData = u;
     g.position.set(portal.portalX, this.getTileSurfaceY(portal.portalX, portal.portalZ), portal.portalZ);
     g.rotation.y = portal.yaw;
@@ -5961,7 +6110,7 @@ export class WorldState {
     mn.t += adt;
     const p = mn.m.position as THREE.Vector3 & { ghost?: number; stk?: number };
     const u = mn.m.userData;
-    const baseScale = u?.baseScale || 0.73;
+    const baseScale = u?.baseScale || 0.66;
 
     const animateStride = (spd: number) => {
       mn.wph += adt * (6.8 * spd);
@@ -6085,7 +6234,7 @@ export class WorldState {
         mn.m.visible = this.sectIslandVisible;
         mn.phase = 'walk_in';
         mn.t = 0;
-        const stop = this.sideSpot(mn.lookX, mn.lookZ, { x: p.x, z: p.z }, 0.72);
+        const stop = this.buildingFrontSpot(mn.lookX, mn.lookZ, { x: p.x, z: p.z }, 0.59);
         mn.tx = stop.x;
         mn.tz = stop.z;
         mn.walkDist = Math.max(0.25, Math.hypot(stop.x - p.x, stop.z - p.z));

@@ -4899,7 +4899,7 @@ export class SkySectEngine {
         : null;
     let showMerchantJob = false;
     if (mn && mn.m.visible) {
-      this._proj.set(mn.m.position.x, mn.m.position.y + 0.76, mn.m.position.z).project(this.cam);
+      this._proj.set(mn.m.position.x, mn.m.position.y + 0.68, mn.m.position.z).project(this.cam);
       const sx = (this._proj.x + 1) * 0.5 * vw;
       const sy = (1 - this._proj.y) * 0.5 * vh;
       if (this.isInCameraView(sx, sy, vw, vh)) {

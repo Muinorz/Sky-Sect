@@ -130,8 +130,8 @@ export function computeTwoHandToolPose(
   gripZ = 0.11,
   _ea1 = 0
 ): TwoHandToolPose {
-  // Rigid villager rig: shoulder=(±0.174, 0.442, 0), tWrap=(0, -0.200, 0), hand=(0, -0.214, 0)
-  const shoulderX = 0.174;
+  // Rigid villager rig: shoulder=(±0.158, 0.442, 0), tWrap=(0, -0.200, 0), hand=(0, -0.214, 0)
+  const shoulderX = 0.158;
   const shoulderY = 0.442;
   const armLen = 0.2;
 
@@ -205,7 +205,7 @@ export function computeTwoHandCarryPose(bob = 0, spanX = 0.14, reachZ = 0.185): 
   az1: number;
   ea1: number;
 } {
-  const sx = 0.174;
+  const sx = 0.158;
   const sy = 0.442;
   const effSpan = clamp(spanX * 0.9, 0.11, 0.145);
   const ty = 0.33 + bob;
@@ -340,8 +340,8 @@ export function applyTwoHandShowcaseStance(
   animGroup: string
 ): boolean {
   const isF = !!rig.g;
-  const chestScale = isF ? 0.94 : 1.04;
-  const shoulderX = (isF ? 0.242 : 0.282) * chestScale;
+  const chestScale = isF ? 0.96 : 1.02;
+  const shoulderX = (isF ? 0.222 : 0.244) * chestScale;
 
   const q: DiscipleArmPoseLike = {
     a0: 0,

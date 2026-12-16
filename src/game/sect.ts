@@ -883,12 +883,7 @@ export class SectSystem {
     this.sg.visible = false;
     scene.add(this.sg);
 
-    const mh = (() => {
-      const px = world.BX - 0.6;
-      const pz = world.BZ + 0.85;
-      if (world.onLand(px, pz) && !world.onRiver(px, pz, 0.18)) return { x: px, z: pz };
-      return world.sideSpot(world.BX, world.BZ, { x: px, z: pz }, 0.78);
-    })();
+    const mh = world.buildingFrontSpot(world.BX, world.BZ, { x: world.BX - 0.6, z: world.BZ + 0.85 }, 0.82);
     this.MA = { g: mainGender, w: 0, a: 0, plus: 0, master: 1, grp: new THREE.Group(), leg: [], arm: [], hp: 1 };
     scene.add(this.MA.grp);
     this.MA.grp.scale.setScalar(0.29);
@@ -5967,7 +5962,7 @@ export class SectSystem {
         let cand: { x: number; z: number } | null = null;
         if (validB.length && attempt < 10 && Math.random() < 0.6) {
           const b = pick(validB);
-          cand = this.world.sideSpot(b.x, b.z, { x: p.x, z: p.z }, 0.82);
+          cand = this.world.buildingFrontSpot(b.x, b.z, { x: p.x, z: p.z }, 0.62, undefined, b);
         } else {
           cand = this.world.spot();
         }
@@ -10888,11 +10883,8 @@ export class SectSystem {
   private rtSpot(v: VillagerEntity, b: BuildingEntry | undefined, off: number) {
     const p = v.m.position;
     if (b) {
-      const q = this.world.sideSpot(b.x, b.z, p, off, v);
-      const rx = q.x + rnd(-0.04, 0.04);
-      const rz = q.z + rnd(-0.04, 0.04);
-      const ok = !!this.world.onLand(rx, rz) && !this.world.onRiver(rx, rz, 0.1);
-      return { x: ok ? rx : q.x, z: ok ? rz : q.z, a: Math.atan2(b.x - q.x, b.z - q.z) };
+      const q = this.world.buildingFrontSpot(b.x, b.z, p, off, v, b);
+      return { x: q.x, z: q.z, a: Math.atan2(b.x - q.x, b.z - q.z) };
     }
     const q = this.world.spot();
     return { x: q.x, z: q.z, a: 0 };
@@ -11074,8 +11066,8 @@ export class SectSystem {
         }
       }
       if (ownHouse && Math.random() < 0.48) {
-        const homeSlot = this.pickSpacedSlot(v, ownHouse, [0.58, 0.78], 0.42, occupiedSpots, OB);
-        if (homeSlot) {
+        const homeSlot = this.world.buildingFrontSpot(ownHouse.x, ownHouse.z, v.m.position, 0.55, v, ownHouse);
+        if (spotClear(homeSlot.x, homeSlot.z) || this.world.isWalkable(homeSlot.x, homeSlot.z, 0.12, ownHouse)) {
           return { x: homeSlot.x, z: homeSlot.z, k: Math.random() < 0.58 ? 'sit' : 'look', hubX: ownHouse.x, hubZ: ownHouse.z };
         }
       }
@@ -11103,14 +11095,14 @@ export class SectSystem {
         const ax = anchor.br.x;
         const az = anchor.br.z;
         for (let ring = 0; ring < 2; ring++) {
-          const dist = 0.62 + ring * 0.22;
+          const dist = 0.56 + ring * 0.22;
           const baseAng = Math.atan2(hubZ - az, hubX - ax);
           for (let k = 0; k < 8; k++) {
             const ang = baseAng + (k - 3.5) * 0.68;
             const qx = ax + Math.cos(ang) * dist;
             const qz = az + Math.sin(ang) * dist;
             if (!spotClear(qx, qz)) continue;
-            const clash = occupiedSpots.some((sp) => Math.hypot(sp.x - qx, sp.z - qz) < 0.46);
+            const clash = occupiedSpots.some((sp) => Math.hypot(sp.x - qx, sp.z - qz) < 0.44);
             if (!clash) {
               if (!anchor.br.p) anchor.br.p = v;
               return { x: qx, z: qz, k: 'teachat', p: anchor, hubX, hubZ };
@@ -11120,8 +11112,19 @@ export class SectSystem {
       }
 
       for (const hub of sortedHubs) {
+        if (this.world.getBuildingFrontYaw(hub.x, hub.z, hub.b) != null) {
+          const fq = this.world.buildingFrontSpot(hub.x, hub.z, v.m.position, 0.62, v, hub.b);
+          const clashF = occupiedSpots.some((sp) => Math.hypot(sp.x - fq.x, sp.z - fq.z) < 0.26);
+          if (!clashF && this.world.isWalkable(fq.x, fq.z, 0.12, { x: hub.x, z: hub.z })) {
+            if (anchor && !anchor.br.p) anchor.br.p = v;
+            return { x: fq.x, z: fq.z, k: 'teachat', p: anchor || undefined, hubX: hub.x, hubZ: hub.z };
+          }
+        }
+      }
+
+      for (const hub of sortedHubs) {
         for (let ring = 0; ring < 3; ring++) {
-          const dist = 0.72 + ring * 0.24;
+          const dist = 0.64 + ring * 0.22;
           const slots = ring === 0 ? 8 : 12;
           const slotOffset = Math.abs(this.eid(v)) % slots;
           for (let s = 0; s < slots; s++) {
@@ -11130,7 +11133,7 @@ export class SectSystem {
             const qx = hub.x + Math.cos(ang) * dist;
             const qz = hub.z + Math.sin(ang) * dist;
             if (!spotClear(qx, qz)) continue;
-            const clash = occupiedSpots.some((sp) => Math.hypot(sp.x - qx, sp.z - qz) < 0.46);
+            const clash = occupiedSpots.some((sp) => Math.hypot(sp.x - qx, sp.z - qz) < 0.44);
             if (!clash) {
               if (anchor && !anchor.br.p) anchor.br.p = v;
               return { x: qx, z: qz, k: 'teachat', p: anchor || undefined, hubX: hub.x, hubZ: hub.z };
@@ -11140,7 +11143,7 @@ export class SectSystem {
       }
 
       const fallbackBuilding = sortedHubs[0].b || hubBuildings[0];
-      const s = this.rtSpot(v, fallbackBuilding, 0.76);
+      const s = this.rtSpot(v, fallbackBuilding, 0.62);
       if (anchor && !anchor.br.p) anchor.br.p = v;
       return { x: s.x, z: s.z, k: 'teachat', p: anchor || undefined, hubX, hubZ };
     }
@@ -11155,10 +11158,19 @@ export class SectSystem {
 
     const wProfTrain = getWeaponCombatProfile(d);
     const candidateArenas = this.Bfs(44).sort((a, b) => countTraineesAt(a) - countTraineesAt(b));
-    const slotRings = wProfTrain.isRanged ? [0.76, 0.96, 1.12] : [0.62, 0.82, 0.98];
+    const trainOff = wProfTrain.isRanged ? 0.68 : 0.45;
+    const slotRings = wProfTrain.isRanged ? [0.68, 0.88, 1.04] : [0.50, 0.70, 0.88];
 
-    const pickTrainSlot = (b: BuildingEntry) =>
-      this.pickSpacedSlot(v, b, slotRings, 0.44, occupiedSpots, OB, false);
+    const pickTrainSlot = (b: BuildingEntry) => {
+      const fq = this.world.buildingFrontSpot(b.x, b.z, v.m.position, trainOff, v, b);
+      if (
+        this.world.isWalkable(fq.x, fq.z, 0.12, b) &&
+        !occupiedSpots.some((sp) => Math.hypot(sp.x - fq.x, sp.z - fq.z) < 0.28)
+      ) {
+        return fq;
+      }
+      return this.pickSpacedSlot(v, b, slotRings, 0.42, occupiedSpots, OB, false);
+    };
 
     const arenaB = candidateArenas[0];
     if (candidateArenas.length && (d.ln === 5 || d.rt?.workMode === 'train' || Math.random() < 0.86)) {
@@ -11194,7 +11206,12 @@ export class SectSystem {
     if (ok.length) {
       ok.sort((a, b) => this.countNearBuilding(a[0], v) - this.countNearBuilding(b[0], v));
       for (const [b, k] of ok) {
-        const chosen = this.pickSpacedSlot(v, b, [0.68, 0.92, 1.14], 0.48, occupiedSpots, OB);
+        const distOff = b.t === 35 ? 0.53 : 0.59;
+        const fq = this.world.buildingFrontSpot(b.x, b.z, v.m.position, distOff, v, b);
+        const fqValid =
+          this.world.isWalkable(fq.x, fq.z, 0.12, b) &&
+          !occupiedSpots.some((sp) => Math.hypot(sp.x - fq.x, sp.z - fq.z) < 0.26);
+        const chosen = fqValid ? fq : this.pickSpacedSlot(v, b, [distOff, 0.78, 0.96], 0.42, occupiedSpots, OB);
         if (chosen) {
           return {
             x: chosen.x,
@@ -11202,19 +11219,21 @@ export class SectSystem {
             a: Math.atan2(b.x - chosen.x, b.z - chosen.z),
             k: k === 'pk' ? 'look' : k,
             pk: k === 'pk',
+            hubX: b.x,
+            hubZ: b.z,
           };
         }
       }
       const [b, k] = ok[0];
-      const s = this.rtSpot(v, b, 0.72);
-      return { x: s.x, z: s.z, a: s.a, k: k === 'pk' ? 'look' : k, pk: k === 'pk' };
+      const s = this.rtSpot(v, b, b.t === 35 ? 0.53 : 0.59);
+      return { x: s.x, z: s.z, a: s.a, k: k === 'pk' ? 'look' : k, pk: k === 'pk', hubX: b.x, hubZ: b.z };
     }
     if (arenaB) {
       for (const b of candidateArenas) {
         const chosen = pickTrainSlot(b);
         if (chosen) return { x: chosen.x, z: chosen.z, k: 'train', trainB: b };
       }
-      const s = this.rtSpot(v, arenaB, 0.82);
+      const s = this.rtSpot(v, arenaB, trainOff);
       return { x: s.x, z: s.z, k: 'train', trainB: arenaB };
     }
     const s = this.rtSpot(v, undefined, 0.64);
@@ -12233,7 +12252,7 @@ export class SectSystem {
           v.brT = v.pkT = 3;
           if (f.ph === 0 || f.ph === 1) {
             f.ph = 1;
-            if (!f.q) f.q = this.world.sideSpot(b35.x, b35.z, p, 0.58, v);
+            if (!f.q) f.q = this.world.buildingFrontSpot(b35.x, b35.z, p, 0.53, v, b35);
             if (!f.m && v.m?.userData?.b) {
               const sack = new THREE.Group();
               sack.position.set(0, 0.36, 0.19);
@@ -12255,7 +12274,7 @@ export class SectSystem {
               f.t = 0;
             } else if (!isAirborne && f.walkT > 9 && !f.rerouted) {
               f.rerouted = true;
-              f.q = this.world.sideSpot(b35.x, b35.z, p, 0.58, v);
+              f.q = this.world.buildingFrontSpot(b35.x, b35.z, p, 0.53, v, b35);
               v.zt = f.q;
             }
           } else if (f.ph === 2) {
@@ -12765,12 +12784,12 @@ export class SectSystem {
         addPt(fSpot.x, fSpot.z);
         const arena = this.Bfs(44)[0] || this.Bfs(28)[0] || this.Bf(38) || this.Bf(36);
         if (arena) {
-          const aSpot = this.world.sideSpot(arena.x, arena.z, p, 0.92, v);
+          const aSpot = this.world.buildingFrontSpot(arena.x, arena.z, p, 0.58, v, arena);
           addPt(aSpot.x, aSpot.z);
         }
         const tv = this.world.getTavernInfo();
         if (tv) {
-          const tSpot = this.world.sideSpot(tv.x, tv.z, p, 0.86, v);
+          const tSpot = this.world.buildingFrontSpot(tv.x, tv.z, p, 0.62, v);
           addPt(tSpot.x, tSpot.z);
         }
         if (pts.length < 3) {
@@ -12991,7 +13010,7 @@ export class SectSystem {
           v.zp = null;
           this.world.attachPersonalCarry(v, 'wood');
           this.onDiscipleChore(v, 'gather', 1, 0);
-          const hSpot = this.world.sideSpot(hx, hz, p, 0.56, v);
+          const hSpot = this.world.buildingFrontSpot(hx, hz, p, 0.55, v);
           ob.ex = hSpot.x;
           ob.ez = hSpot.z;
           v.zt = { x: hSpot.x, z: hSpot.z };
@@ -13004,7 +13023,7 @@ export class SectSystem {
         v._personalGatherBack = 'x';
         if (!v.carry) this.world.attachPersonalCarry(v, 'wood');
         if (ob.ex == null || ob.ez == null || !this.world.isWalkable(ob.ex, ob.ez, 0.12)) {
-          const hSpot = this.world.sideSpot(hx, hz, p, 0.56, v);
+          const hSpot = this.world.buildingFrontSpot(hx, hz, p, 0.55, v);
           ob.ex = hSpot.x;
           ob.ez = hSpot.z;
         }
@@ -13013,7 +13032,7 @@ export class SectSystem {
         const dSpot = Math.hypot(ob.ex - p.x, ob.ez - p.z);
         const dHome = Math.hypot(hx - p.x, hz - p.z);
         if (!isAirborne && ob.t > 16 && dSpot > 0.32 && dHome > 0.82) {
-          const hSpot = this.world.sideSpot(hx, hz, p, 0.56, v);
+          const hSpot = this.world.buildingFrontSpot(hx, hz, p, 0.55, v);
           ob.ex = hSpot.x;
           ob.ez = hSpot.z;
           v.zt = { x: ob.ex, z: ob.ez };
@@ -13114,7 +13133,7 @@ export class SectSystem {
         ob.bw = 0;
         ob.bn = 0;
         ob.bswp = 0;
-        const hSpot = this.world.sideSpot(hx, hz, p, 0.56, v);
+        const hSpot = this.world.buildingFrontSpot(hx, hz, p, 0.55, v);
         ob.ex = hSpot.x;
         ob.ez = hSpot.z;
         v.zt = { x: hSpot.x, z: hSpot.z };
@@ -13143,7 +13162,7 @@ export class SectSystem {
         ob.bswp = 0;
         const hx = tile[0] - 3.5;
         const hz = tile[1] - 3.5;
-        const sp = this.world.sideSpot(hx, hz, p, 0.56, v);
+        const sp = this.world.buildingFrontSpot(hx, hz, p, 0.55, v);
         ob.ex = sp.x;
         ob.ez = sp.z;
         this.cb.pop(p.x, p.z, '🏡 ไปสร้างเรือนของตัวเองดีกว่า!');
@@ -13154,7 +13173,7 @@ export class SectSystem {
       if (!ob.sub) {
         v._personalBuild = 'walk';
         if (ob.ex == null || ob.ez == null || !this.world.isWalkable(ob.ex, ob.ez, 0.12)) {
-          const sp = this.world.sideSpot(hx, hz, p, 0.56, v);
+          const sp = this.world.buildingFrontSpot(hx, hz, p, 0.55, v);
           ob.ex = sp.x;
           ob.ez = sp.z;
         }
@@ -13163,7 +13182,7 @@ export class SectSystem {
         const distSpot = Math.hypot(ob.ex - p.x, ob.ez - p.z);
         const distCenter = Math.hypot(hx - p.x, hz - p.z);
         if (!isAirborne && ob.t > 16 && distSpot > 0.28 && distCenter > 0.8) {
-          const sp = this.world.sideSpot(hx, hz, p, 0.56, v);
+          const sp = this.world.buildingFrontSpot(hx, hz, p, 0.55, v);
           ob.ex = sp.x;
           ob.ez = sp.z;
           v.zt = { x: ob.ex, z: ob.ez };
@@ -13369,7 +13388,7 @@ export class SectSystem {
           v.zp = null;
           this.world.attachPersonalCarry(v, 'wood');
           this.onDiscipleChore(v, 'gather', 1, 0);
-          const hSpot = this.world.sideSpot(hx, hz, p, 0.56, v);
+          const hSpot = this.world.buildingFrontSpot(hx, hz, p, 0.55, v);
           hu.ex = hSpot.x;
           hu.ez = hSpot.z;
           v.zt = { x: hSpot.x, z: hSpot.z };
@@ -13382,7 +13401,7 @@ export class SectSystem {
         v._personalGatherBack = 'x';
         if (!v.carry) this.world.attachPersonalCarry(v, 'wood');
         if (hu.ex == null || hu.ez == null || !this.world.isWalkable(hu.ex, hu.ez, 0.12)) {
-          const hSpot = this.world.sideSpot(hx, hz, p, 0.56, v);
+          const hSpot = this.world.buildingFrontSpot(hx, hz, p, 0.55, v);
           hu.ex = hSpot.x;
           hu.ez = hSpot.z;
         }
@@ -13391,7 +13410,7 @@ export class SectSystem {
         const dSpot = Math.hypot(hu.ex - p.x, hu.ez - p.z);
         const dHome = Math.hypot(hx - p.x, hz - p.z);
         if (!isAirborne && hu.t > 16 && dSpot > 0.32 && dHome > 0.82) {
-          const hSpot = this.world.sideSpot(hx, hz, p, 0.56, v);
+          const hSpot = this.world.buildingFrontSpot(hx, hz, p, 0.55, v);
           hu.ex = hSpot.x;
           hu.ez = hSpot.z;
           v.zt = { x: hu.ex, z: hu.ez };
@@ -13491,7 +13510,7 @@ export class SectSystem {
         hu.bw = 0;
         hu.bn = 0;
         hu.bswp = 0;
-        const hSpot = this.world.sideSpot(hx, hz, p, 0.56, v);
+        const hSpot = this.world.buildingFrontSpot(hx, hz, p, 0.55, v);
         hu.ex = hSpot.x;
         hu.ez = hSpot.z;
         v.zt = { x: hSpot.x, z: hSpot.z };
@@ -13503,7 +13522,7 @@ export class SectSystem {
     if (!hu.sub) {
       v._personalBuild = 'walk';
       if (hu.ex == null || hu.ez == null || !this.world.isWalkable(hu.ex, hu.ez, 0.12)) {
-        const sp = this.world.sideSpot(hx, hz, p, 0.56, v);
+        const sp = this.world.buildingFrontSpot(hx, hz, p, 0.55, v);
         hu.ex = sp.x;
         hu.ez = sp.z;
       }
@@ -13512,7 +13531,7 @@ export class SectSystem {
       const distSpot = Math.hypot(hu.ex - p.x, hu.ez - p.z);
       const distCenter = Math.hypot(hx - p.x, hz - p.z);
       if (!isAirborne && hu.t > 16 && distSpot > 0.28 && distCenter > 0.8) {
-        const sp = this.world.sideSpot(hx, hz, p, 0.56, v);
+        const sp = this.world.buildingFrontSpot(hx, hz, p, 0.55, v);
         hu.ex = sp.x;
         hu.ez = sp.z;
         v.zt = { x: hu.ex, z: hu.ez };

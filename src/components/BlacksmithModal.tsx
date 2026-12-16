@@ -29,6 +29,25 @@ function fmtPct(ratio: number): string {
   return `${Math.round(ratio * 100)}%`;
 }
 
+function clampPct(n: number): number {
+  return Math.max(0, Math.min(100, n));
+}
+
+function computeSuspenseStopPct(res: EnhanceAttemptResult, preRate: number, seq: number): number {
+  const rate = Math.max(1, Math.min(99, Math.round(preRate)));
+  const frac = ((seq * 9301 + 49297) % 233280) / 233280;
+  if (res.success) {
+    // Dramatic near-threshold or crisp center hit inside [0..rate]
+    const minHit = Math.max(4, Math.round(rate * 0.25));
+    const maxHit = Math.max(minHit, rate - 2);
+    return Math.round(minHit + frac * (maxHit - minHit));
+  }
+  // Suspenseful near-miss just past the threshold or deeper in the fail zone
+  const minMiss = Math.min(98, rate + 3);
+  const maxMiss = Math.max(minMiss, Math.min(98, rate + 26));
+  return Math.round(minMiss + frac * (maxMiss - minMiss));
+}
+
 function SmithyStars({
   stars,
   max = ENHANCE_MAX_STARS,
@@ -74,7 +93,7 @@ function SmithyAnvilSvg({
     >
       <defs>
         <radialGradient id={auraId} cx="50%" cy="46%" r="50%">
-          <stop offset="0%" stopColor={color} stopOpacity="0.42" />
+          <stop offset="0%" stopColor={color} stopOpacity="0.44" />
           <stop offset="65%" stopColor={color} stopOpacity="0.14" />
           <stop offset="100%" stopColor={color} stopOpacity="0" />
         </radialGradient>
@@ -114,17 +133,8 @@ function SmithyAnvilSvg({
         </linearGradient>
       </defs>
 
-      {/* Celestial forge seal halo */}
       <circle cx="60" cy="54" r="46" fill={`url(#${auraId})`} />
-      <circle
-        cx="60"
-        cy="54"
-        r="43"
-        fill="none"
-        stroke={color}
-        strokeOpacity="0.45"
-        strokeWidth="1.2"
-      />
+      <circle cx="60" cy="54" r="43" fill="none" stroke={color} strokeOpacity="0.45" strokeWidth="1.2" />
       <circle
         cx="60"
         cy="54"
@@ -136,7 +146,6 @@ function SmithyAnvilSvg({
         strokeDasharray="3 4"
       />
 
-      {/* Sleek forged base plinth */}
       <g>
         <ellipse cx="60" cy="109" rx="34" ry="3.2" fill="#020617" fillOpacity="0.55" />
         <path
@@ -146,28 +155,23 @@ function SmithyAnvilSvg({
           strokeWidth="1.1"
           strokeLinejoin="round"
         />
-        <line x1="41" y1="103.5" x2="79" y2="103.5" stroke={color} strokeOpacity="0.72" strokeWidth="1.2" strokeLinecap="round" />
+        <line
+          x1="41"
+          y1="103.5"
+          x2="79"
+          y2="103.5"
+          stroke={color}
+          strokeOpacity="0.72"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+        />
       </g>
 
       {target === 'weapon' ? (
-        /* Refined Celestial Jian Sword */
         <g transform="translate(60 53) rotate(36)">
-          {/* Soft blade glow */}
-          <polygon
-            points="0,-46 7.5,-29 7.2,13 -7.2,13 -7.5,-29"
-            fill={color}
-            fillOpacity="0.22"
-          />
-          {/* Blade left & right bevels */}
-          <polygon
-            points="0,-44 -5.4,-29 -5.6,12 0,12"
-            fill={`url(#${bladeLightId})`}
-          />
-          <polygon
-            points="0,-44 5.4,-29 5.6,12 0,12"
-            fill={`url(#${bladeDarkId})`}
-          />
-          {/* Crisp outer edge */}
+          <polygon points="0,-46 7.5,-29 7.2,13 -7.2,13 -7.5,-29" fill={color} fillOpacity="0.22" />
+          <polygon points="0,-44 -5.4,-29 -5.6,12 0,12" fill={`url(#${bladeLightId})`} />
+          <polygon points="0,-44 5.4,-29 5.6,12 0,12" fill={`url(#${bladeDarkId})`} />
           <polygon
             points="0,-44 5.4,-29 5.6,12 -5.6,12 -5.4,-29"
             fill="none"
@@ -175,11 +179,18 @@ function SmithyAnvilSvg({
             strokeWidth="0.95"
             strokeLinejoin="round"
           />
-          {/* Central ridge & spirit fuller */}
           <line x1="0" y1="-39" x2="0" y2="11" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
-          <line x1="0" y1="-34" x2="0" y2="9" stroke="#ffffff" strokeOpacity="0.82" strokeWidth="0.7" strokeLinecap="round" />
+          <line
+            x1="0"
+            y1="-34"
+            x2="0"
+            y2="9"
+            stroke="#ffffff"
+            strokeOpacity="0.82"
+            strokeWidth="0.7"
+            strokeLinecap="round"
+          />
 
-          {/* Lotus-wing crossguard */}
           <path
             d="M-17,9 Q-9,14 -4.5,12 L4.5,12 Q9,14 17,9 Q14,19 5.5,19 L-5.5,19 Q-14,19 -17,9 Z"
             fill={`url(#${goldId})`}
@@ -187,30 +198,14 @@ function SmithyAnvilSvg({
             strokeWidth="1"
             strokeLinejoin="round"
           />
-          <polygon
-            points="0,12.5 4,16 0,19.5 -4,16"
-            fill={color}
-            stroke="#fff7dc"
-            strokeWidth="0.8"
-          />
+          <polygon points="0,12.5 4,16 0,19.5 -4,16" fill={color} stroke="#fff7dc" strokeWidth="0.8" />
           <circle cx="-0.7" cy="15.2" r="0.9" fill="#ffffff" fillOpacity="0.9" />
 
-          {/* Bound hilt */}
-          <rect
-            x="-2.8"
-            y="19"
-            width="5.6"
-            height="14.5"
-            rx="1.5"
-            fill="#5e2e18"
-            stroke="#b48336"
-            strokeWidth="0.85"
-          />
+          <rect x="-2.8" y="19" width="5.6" height="14.5" rx="1.5" fill="#5e2e18" stroke="#b48336" strokeWidth="0.85" />
           <line x1="-2.5" y1="22.5" x2="2.5" y2="24" stroke="#e5b864" strokeWidth="1" />
           <line x1="-2.5" y1="26.5" x2="2.5" y2="28" stroke="#e5b864" strokeWidth="1" />
           <line x1="-2.5" y1="30.5" x2="2.5" y2="32" stroke="#e5b864" strokeWidth="1" />
 
-          {/* Pommel & spirit ring */}
           <rect x="-4" y="33" width="8" height="2.6" rx="1" fill={`url(#${goldId})`} />
           <polygon
             points="0,35.5 5,40 0,44.5 -5,40"
@@ -222,9 +217,7 @@ function SmithyAnvilSvg({
           <circle cx="0" cy="40" r="1.6" fill={color} />
         </g>
       ) : (
-        /* Refined Celestial Martial Robe & Breastplate */
         <g transform="translate(60 54)">
-          {/* Sleeves / lower arm guards */}
           <path
             d="M-24,-25 C-32,-20 -37,-9 -35,4 L-21,6 L-18,-14 Z"
             fill={`url(#${robeId})`}
@@ -239,11 +232,9 @@ function SmithyAnvilSvg({
             strokeWidth="1.15"
             strokeLinejoin="round"
           />
-          {/* Sleeve cuff gold trim */}
           <path d="M-34,1 L-21,3" stroke={`url(#${goldId})`} strokeWidth="2.4" strokeLinecap="round" />
           <path d="M34,1 L21,3" stroke={`url(#${goldId})`} strokeWidth="2.4" strokeLinecap="round" />
 
-          {/* Main tailored surcoat & flared skirt */}
           <path
             d="M-12,-35 L0,-27 L12,-35 L25,-26 L21,3 L31,34 Q16,38 3,36 L0,25 L-3,36 Q-16,38 -31,34 L-21,3 L-25,-26 Z"
             fill={`url(#${robeId})`}
@@ -252,7 +243,6 @@ function SmithyAnvilSvg({
             strokeLinejoin="round"
           />
 
-          {/* Inner silk mandarin collar */}
           <path
             d="M-11,-36 L0,-25 L11,-36 L7,-40 L0,-33 L-7,-40 Z"
             fill="#fbf2dc"
@@ -260,19 +250,9 @@ function SmithyAnvilSvg({
             strokeWidth="1.1"
             strokeLinejoin="round"
           />
-          {/* Crossed V-lapel brocade */}
-          <path
-            d="M-11,-33 L2,-15 L-2,-11 L-15,-29 Z"
-            fill={`url(#${goldId})`}
-            fillOpacity="0.88"
-          />
-          <path
-            d="M11,-33 L-2,-15 L2,-11 L15,-29 Z"
-            fill={`url(#${goldId})`}
-            fillOpacity="0.88"
-          />
+          <path d="M-11,-33 L2,-15 L-2,-11 L-15,-29 Z" fill={`url(#${goldId})`} fillOpacity="0.88" />
+          <path d="M11,-33 L-2,-15 L2,-11 L15,-29 Z" fill={`url(#${goldId})`} fillOpacity="0.88" />
 
-          {/* Layered shoulder pauldrons */}
           <path
             d="M-14,-33 C-25,-34 -34,-27 -35,-18 C-28,-15 -20,-15 -14,-19 Z"
             fill={`url(#${plateId})`}
@@ -290,7 +270,6 @@ function SmithyAnvilSvg({
           <path d="M-31,-21 Q-24,-24 -17,-22" fill="none" stroke="#fff4cf" strokeOpacity="0.7" strokeWidth="1" strokeLinecap="round" />
           <path d="M31,-21 Q24,-24 17,-22" fill="none" stroke="#fff4cf" strokeOpacity="0.7" strokeWidth="1" strokeLinecap="round" />
 
-          {/* Sculpted chest breastplate */}
           <path
             d="M0,-21 L14,-14 L12,3 L0,9 L-12,3 L-14,-14 Z"
             fill={`url(#${steelId})`}
@@ -306,17 +285,9 @@ function SmithyAnvilSvg({
             strokeWidth="0.9"
           />
 
-          {/* Spirit core crest */}
-          <polygon
-            points="0,-13 6,-6 0,1 -6,-6"
-            fill={color}
-            stroke="#fff7db"
-            strokeWidth="1.1"
-            strokeLinejoin="round"
-          />
+          <polygon points="0,-13 6,-6 0,1 -6,-6" fill={color} stroke="#fff7db" strokeWidth="1.1" strokeLinejoin="round" />
           <circle cx="-1.1" cy="-7.2" r="1.3" fill="#ffffff" fillOpacity="0.9" />
 
-          {/* Golden waist sash & jade buckle */}
           <path
             d="M-21,4 Q0,9 21,4 L22,10 Q0,15 -22,10 Z"
             fill={`url(#${goldId})`}
@@ -324,19 +295,9 @@ function SmithyAnvilSvg({
             strokeWidth="1"
             strokeLinejoin="round"
           />
-          <rect
-            x="-5.5"
-            y="4.5"
-            width="11"
-            height="7.5"
-            rx="2"
-            fill="#2b2118"
-            stroke="#fff0b8"
-            strokeWidth="1.1"
-          />
+          <rect x="-5.5" y="4.5" width="11" height="7.5" rx="2" fill="#2b2118" stroke="#fff0b8" strokeWidth="1.1" />
           <circle cx="0" cy="8.2" r="2.2" fill={color} />
 
-          {/* Lower robe skirt drape & gold hem */}
           <path d="M-12,13 L-16,33" stroke="#d8ad58" strokeOpacity="0.55" strokeWidth="1.1" strokeLinecap="round" />
           <path d="M12,13 L16,33" stroke="#d8ad58" strokeOpacity="0.55" strokeWidth="1.1" strokeLinecap="round" />
           <path d="M-27,31 Q-15,35 -4,33" fill="none" stroke={`url(#${goldId})`} strokeWidth="1.6" strokeLinecap="round" />
@@ -365,32 +326,90 @@ function ForgeHammerSvg({ color }: { color: string }) {
           <stop offset="100%" stopColor="#92400e" />
         </linearGradient>
       </defs>
-      {/* Hilt */}
-      <rect
-        x="36"
-        y="30"
-        width="7.5"
-        height="42"
-        rx="3"
-        fill="#5c2d16"
-        stroke={`url(#${goldId})`}
-        strokeWidth="1.2"
-      />
-      {/* Heavy Runic Forge Hammer Head */}
-      <rect
-        x="14"
-        y="12"
-        width="52"
-        height="22"
-        rx="4"
-        fill={`url(#${headId})`}
-        stroke={`url(#${goldId})`}
-        strokeWidth="1.8"
-      />
-      {/* Glowing ember core inlay */}
+      <rect x="36" y="30" width="7.5" height="42" rx="3" fill="#5c2d16" stroke={`url(#${goldId})`} strokeWidth="1.2" />
+      <rect x="14" y="12" width="52" height="22" rx="4" fill={`url(#${headId})`} stroke={`url(#${goldId})`} strokeWidth="1.8" />
       <polygon points="40,16 46,23 40,30 34,23" fill={color} stroke="#fffbeb" strokeWidth="1" />
       <line x1="20" y1="16" x2="20" y2="30" stroke="#fbbf24" strokeWidth="1.4" strokeLinecap="round" />
       <line x1="60" y1="16" x2="60" y2="30" stroke="#fbbf24" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function ArmorPressWingSvg({ side }: { side: 'left' | 'right' }) {
+  const uid = useId().replace(/:/g, '');
+  const jadeId = `apJade_${uid}`;
+  const steelId = `apSteel_${uid}`;
+  return (
+    <svg
+      className={`forgePressWingSvg ${side === 'left' ? 'isLeft' : 'isRight'}`}
+      viewBox="0 0 36 88"
+      width="28"
+      height="74"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={jadeId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#a7f3d0" />
+          <stop offset="50%" stopColor="#2dd4bf" />
+          <stop offset="100%" stopColor="#0f766e" />
+        </linearGradient>
+        <linearGradient id={steelId} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#334155" />
+          <stop offset="100%" stopColor="#0f172a" />
+        </linearGradient>
+      </defs>
+      {side === 'left' ? (
+        <g>
+          <path d="M2,12 L22,22 L28,44 L22,66 L2,76 L8,44 Z" fill={`url(#${steelId})`} stroke={`url(#${jadeId})`} strokeWidth="2" />
+          <polygon points="15,34 25,44 15,54 10,44" fill={`url(#${jadeId})`} />
+        </g>
+      ) : (
+        <g>
+          <path d="M34,12 L14,22 L8,44 L14,66 L34,76 L28,44 Z" fill={`url(#${steelId})`} stroke={`url(#${jadeId})`} strokeWidth="2" />
+          <polygon points="21,34 26,44 21,54 11,44" fill={`url(#${jadeId})`} />
+        </g>
+      )}
+    </svg>
+  );
+}
+
+function AstralGateSvg({ stars }: { stars: number }) {
+  return (
+    <svg className="ascendGateSvg" viewBox="0 0 120 120" width="112" height="112" aria-hidden="true">
+      <circle
+        cx="60"
+        cy="60"
+        r="52"
+        fill="none"
+        stroke="#fbbf24"
+        strokeOpacity="0.45"
+        strokeWidth="1.2"
+        strokeDasharray="4 4"
+      />
+      <polygon
+        points="60,8 73,42 109,44 81,66 90,101 60,81 30,101 39,66 11,44 47,42"
+        fill="none"
+        stroke="#fde68a"
+        strokeOpacity="0.34"
+        strokeWidth="1.1"
+      />
+      {[0, 1, 2, 3, 4].map((idx) => {
+        const ang = ((-90 + idx * 72) * Math.PI) / 180;
+        const cx = 60 + Math.cos(ang) * 47;
+        const cy = 60 + Math.sin(ang) * 47;
+        const lit = idx < stars;
+        return (
+          <circle
+            key={idx}
+            cx={cx}
+            cy={cy}
+            r={lit ? 3.5 : 2.2}
+            fill={lit ? '#fef08a' : '#475569'}
+            stroke={lit ? '#f59e0b' : '#94a3b8'}
+            strokeWidth="1"
+          />
+        );
+      })}
     </svg>
   );
 }
@@ -402,8 +421,17 @@ interface ForgeRitualState {
   preLv: number;
   preStars: number;
   preRate: number;
+  stopPct: number;
   isHighStakes: boolean;
-  isAscendRun: boolean;
+  res: EnhanceAttemptResult;
+}
+
+interface AscendRitualState {
+  seq: number;
+  target: EnhanceTarget;
+  phase: 'aligning' | 'converge' | 'ascendBurst';
+  preLv: number;
+  preStars: number;
   res: EnhanceAttemptResult;
 }
 
@@ -420,32 +448,37 @@ export function BlacksmithWorkspace({
   const [requestedTokens, setRequestedTokens] = useState(0);
   const [lastResult, setLastResult] = useState<EnhanceAttemptResult | null>(null);
   const [forging, setForging] = useState<ForgeRitualState | null>(null);
+  const [ascending, setAscending] = useState<AscendRitualState | null>(null);
   const [animState, setAnimState] = useState<{
     seq: number;
     target: EnhanceTarget;
     mode: 'success' | 'ascend' | 'fail';
+    isPeak: boolean;
+    stopPct: number | null;
+    preRate: number | null;
     label: string;
   } | null>(null);
 
-  const forgeTimersRef = useRef<number[]>([]);
+  const timersRef = useRef<number[]>([]);
 
-  const clearForgeTimers = useCallback(() => {
-    for (const id of forgeTimersRef.current) {
+  const clearRitualTimers = useCallback(() => {
+    for (const id of timersRef.current) {
       window.clearTimeout(id);
     }
-    forgeTimersRef.current = [];
+    timersRef.current = [];
   }, []);
 
   useEffect(() => {
-    return () => clearForgeTimers();
-  }, [clearForgeTimers]);
+    return () => clearRitualTimers();
+  }, [clearRitualTimers]);
 
   useEffect(() => {
-    clearForgeTimers();
+    clearRitualTimers();
     setForging(null);
+    setAscending(null);
     setTarget(initialTarget);
     setAnimState(null);
-  }, [initialTarget, clearForgeTimers]);
+  }, [initialTarget, clearRitualTimers]);
 
   const enh = engine.getEnhanceState();
   const coins = Math.floor(engine.gems);
@@ -513,20 +546,29 @@ export function BlacksmithWorkspace({
     aAsc ? enh.armorStars + 1 : enh.armorStars
   );
 
-  const applyForgeFeedback = useCallback(
-    (res: EnhanceAttemptResult) => {
-      clearForgeTimers();
+  const applyOutcomeFeedback = useCallback(
+    (res: EnhanceAttemptResult, stopPct: number | null, preRate: number | null) => {
+      clearRitualTimers();
       setForging(null);
+      setAscending(null);
       setLastResult(res);
+      const isPeak = Boolean(!res.isAscend && res.success && res.newLv >= ENHANCE_STEP_MAX);
       setAnimState((prev) => ({
         seq: (prev?.seq ?? 0) + 1,
         target: res.target,
         mode: res.isAscend ? 'ascend' : res.success ? 'success' : 'fail',
+        isPeak,
+        stopPct,
+        preRate,
         label: res.isAscend
-          ? `🌟 เลื่อนขั้น ${res.newStars}★!`
+          ? `🌟 เลื่อนขั้นดารา ${res.newStars}★!`
+          : isPeak
+          ? `👑 จุดสูงสุด +${res.newLv}!`
           : res.success
-          ? `🔥 สำเร็จ +${res.newLv}!`
-          : `💨 คงที่ +${res.prevLv}`,
+          ? res.target === 'weapon'
+            ? `🔥 หลอมสำเร็จ +${res.newLv}!`
+            : `🛡️ ผนึกสำเร็จ +${res.newLv}!`
+          : `💨 ดับไฟ — คงที่ +${res.prevLv}`,
       }));
       const tLbl = res.target === 'weapon' ? 'อาวุธ' : 'ชุดเกราะ';
       if (res.isAscend) {
@@ -543,22 +585,25 @@ export function BlacksmithWorkspace({
       }
       onRefresh();
     },
-    [clearForgeTimers, engine, onRefresh]
+    [clearRitualTimers, engine, onRefresh]
   );
 
   const startForgeRitual = (res: EnhanceAttemptResult, preLv: number, preStars: number, preRate: number) => {
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const seq = Date.now();
+    const stopPct = computeSuspenseStopPct(res, preRate, seq);
     if (prefersReduced) {
-      applyForgeFeedback(res);
+      applyOutcomeFeedback(res, stopPct, preRate);
       return;
     }
 
-    const seq = Date.now();
-    const isHighStakes = Boolean(res.isAscend) || preLv >= 7 || preRate < 70;
-    clearForgeTimers();
+    const isHighStakes = preLv >= 7 || preRate < 70;
+    const isArmor = res.target === 'armor';
+    clearRitualTimers();
     setAnimState(null);
+    setAscending(null);
     setForging({
       seq,
       target: res.target,
@@ -566,36 +611,81 @@ export function BlacksmithWorkspace({
       preLv,
       preStars,
       preRate,
+      stopPct,
       isHighStakes,
-      isAscendRun: Boolean(res.isAscend),
       res,
     });
-    engine.audio.sfx('charge_tick');
+    engine.audio.sfx(isArmor ? 'guard_cast' : 'charge_tick');
 
     const tOmen = window.setTimeout(() => {
       setForging((prev) => (prev && prev.seq === seq ? { ...prev, phase: 'omen' } : prev));
-      engine.audio.sfx(isHighStakes ? 'boss_ult_charge' : 'charge_tick');
-    }, 390);
+      engine.audio.sfx(isHighStakes && !isArmor ? 'boss_ult_charge' : 'charge_tick');
+    }, 440);
 
     const tStrike = window.setTimeout(() => {
       setForging((prev) => (prev && prev.seq === seq ? { ...prev, phase: 'strike' } : prev));
-      engine.audio.sfx(res.isAscend ? 'awaken' : 'slash');
-    }, 780);
+      engine.audio.sfx(isArmor ? 'shield' : 'heavy');
+    }, 920);
 
     const tDone = window.setTimeout(() => {
-      applyForgeFeedback(res);
-    }, 1160);
+      applyOutcomeFeedback(res, stopPct, preRate);
+    }, 1360);
 
-    forgeTimersRef.current = [tOmen, tStrike, tDone];
+    timersRef.current = [tOmen, tStrike, tDone];
   };
 
-  const skipForgeRitual = () => {
-    if (!forging) return;
-    applyForgeFeedback(forging.res);
+  const startAscendRitual = (res: EnhanceAttemptResult, preLv: number, preStars: number) => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      applyOutcomeFeedback(res, null, null);
+      return;
+    }
+
+    const seq = Date.now();
+    clearRitualTimers();
+    setAnimState(null);
+    setForging(null);
+    setAscending({
+      seq,
+      target: res.target,
+      phase: 'aligning',
+      preLv,
+      preStars,
+      res,
+    });
+    engine.audio.sfx('spell');
+
+    const tConverge = window.setTimeout(() => {
+      setAscending((prev) => (prev && prev.seq === seq ? { ...prev, phase: 'converge' } : prev));
+      engine.audio.sfx('charge_ready');
+    }, 420);
+
+    const tBurst = window.setTimeout(() => {
+      setAscending((prev) => (prev && prev.seq === seq ? { ...prev, phase: 'ascendBurst' } : prev));
+      engine.audio.sfx('lvl');
+    }, 860);
+
+    const tDone = window.setTimeout(() => {
+      applyOutcomeFeedback(res, null, null);
+    }, 1320);
+
+    timersRef.current = [tConverge, tBurst, tDone];
+  };
+
+  const skipActiveRitual = () => {
+    if (forging) {
+      applyOutcomeFeedback(forging.res, forging.stopPct, forging.preRate);
+      return;
+    }
+    if (ascending) {
+      applyOutcomeFeedback(ascending.res, null, null);
+    }
   };
 
   const triggerForge = () => {
-    if (forging || isMax || canAscend) return;
+    if (forging || ascending || isMax || canAscend) return;
     const preLv = curLv;
     const preStars = curStars;
     const preRate = rates.totalRate;
@@ -608,7 +698,7 @@ export function BlacksmithWorkspace({
   };
 
   const triggerAscend = () => {
-    if (forging || !canAscend) return;
+    if (forging || ascending || !canAscend) return;
     const preLv = curLv;
     const preStars = curStars;
     const res = engine.ascendSectGear(target, { silentFeedback: true });
@@ -616,45 +706,61 @@ export function BlacksmithWorkspace({
       onRefresh();
       return;
     }
-    startForgeRitual(res, preLv, preStars, 100);
+    startAscendRitual(res, preLv, preStars);
   };
 
   const activeForging = forging && forging.target === target ? forging : null;
-  const activeFeedback = !activeForging && lastResult && lastResult.target === target ? lastResult : null;
-  const activeAnim = !activeForging && animState && animState.target === target ? animState : null;
+  const activeAscending = ascending && ascending.target === target ? ascending : null;
+  const isBusy = Boolean(activeForging || activeAscending);
+  const activeFeedback = !isBusy && lastResult && lastResult.target === target ? lastResult : null;
+  const activeAnim = !isBusy && animState && animState.target === target ? animState : null;
 
-  // Hold pre-forge display state during the hammer ritual so the outcome stays suspenseful
-  const dispLv = activeForging ? activeForging.preLv : curLv;
-  const dispStars = activeForging ? activeForging.preStars : curStars;
-  const dispTierMeta = activeForging ? getEnhanceTierMeta(dispLv, dispStars) : tierMeta;
+  const dispLv = activeForging ? activeForging.preLv : activeAscending ? activeAscending.preLv : curLv;
+  const dispStars = activeForging ? activeForging.preStars : activeAscending ? activeAscending.preStars : curStars;
+  const dispTierMeta = activeForging || activeAscending ? getEnhanceTierMeta(dispLv, dispStars) : tierMeta;
   const tierInk = dispTierMeta.color;
-  const dispIsMax = !activeForging && isMax;
-  const dispCanAscend = activeForging ? activeForging.isAscendRun : canAscend;
+  const dispIsMax = !isBusy && isMax;
+  const dispCanAscend = Boolean(activeAscending) || (!activeForging && canAscend);
   const dispNextStars = dispCanAscend ? dispStars + 1 : dispStars;
   const dispNextLv = dispIsMax ? dispLv : dispCanAscend ? 1 : dispLv + 1;
 
   const dispW =
-    activeForging && target === 'weapon' ? getWeaponEnhanceBonus(dispLv, dispStars) : curW;
+    isBusy && target === 'weapon' ? getWeaponEnhanceBonus(dispLv, dispStars) : curW;
   const dispA =
-    activeForging && target === 'armor' ? getArmorEnhanceBonus(dispLv, dispStars) : curA;
+    isBusy && target === 'armor' ? getArmorEnhanceBonus(dispLv, dispStars) : curA;
+
+  const isAscendMode = dispCanAscend;
+  const stageModeClass = isAscendMode ? 'isMode-ascend' : target === 'armor' ? 'isMode-armor' : 'isMode-weapon';
+
+  const gaugeRate = activeForging
+    ? activeForging.preRate
+    : activeAnim?.preRate != null && activeAnim.mode !== 'ascend'
+    ? activeAnim.preRate
+    : rates.totalRate;
+  const needleStopPct = activeForging
+    ? activeForging.stopPct
+    : activeAnim?.stopPct != null
+    ? activeAnim.stopPct
+    : Math.min(92, Math.max(12, Math.round(gaugeRate * 0.5)));
 
   const heatGaugeMode = activeForging
     ? `isPhase-${activeForging.phase}`
+    : activeAscending
+    ? `isAscend-${activeAscending.phase}`
     : activeAnim
     ? `isResult-${activeAnim.mode}`
     : 'isIdle';
 
   return (
     <>
-      <div className="smBody isForgeAltar">
-        {/* Top Obsidian Forge Target Switcher + Smithy Mastery */}
+      <div className={`smBody isForgeAltar ${stageModeClass}`}>
         <div className="forgeTopBar">
           <div className="forgeSeg" role="tablist" aria-label="เลือกประเภทการตีบวก">
             <button
               type="button"
               role="tab"
               aria-selected={target === 'weapon'}
-              disabled={Boolean(activeForging)}
+              disabled={isBusy}
               className={target === 'weapon' ? 'on' : ''}
               onClick={() => {
                 setTarget('weapon');
@@ -667,8 +773,8 @@ export function BlacksmithWorkspace({
               type="button"
               role="tab"
               aria-selected={target === 'armor'}
-              disabled={Boolean(activeForging)}
-              className={target === 'armor' ? 'on' : ''}
+              disabled={isBusy}
+              className={target === 'armor' ? 'on isArmorTab' : ''}
               onClick={() => {
                 setTarget('armor');
                 setAnimState(null);
@@ -678,29 +784,45 @@ export function BlacksmithWorkspace({
             </button>
           </div>
           <span className="forgeInfoPill">
-            🔥 โรงหลอม Lv.{smithyLv} (+{smithyBonusPct}%) · CP {sectCp.toLocaleString('en')}
+            {isAscendMode
+              ? `🌟 ตำหนักดารา · ศิลาดารา ${starStones.toLocaleString('en')}`
+              : `🔥 โรงหลอม Lv.${smithyLv} (+${smithyBonusPct}%) · CP ${sectCp.toLocaleString('en')}`}
           </span>
         </div>
 
-        {/* Dramatic Dark Obsidian Anvil Stage */}
+        {/* Distinct Forge / Bastion / Astral Gate Stage */}
         <div
-          className={`forgeAltarStage smAnvilBanner${
+          className={`forgeAltarStage smAnvilBanner ${stageModeClass}${
             activeForging
-              ? ` isRitual-${activeForging.phase}${activeForging.isHighStakes ? ' isHighStakes' : ''}${
-                  activeForging.isAscendRun ? ' isAscendRun' : ''
-                }`
+              ? ` isRitual-${activeForging.phase}${activeForging.isHighStakes ? ' isHighStakes' : ''}`
+              : activeAscending
+              ? ` isAscendRitual-${activeAscending.phase}`
               : activeAnim
-              ? ` isForge-${activeAnim.mode}`
+              ? ` isForge-${activeAnim.mode}${activeAnim.isPeak ? ' isPeakMasterwork' : ''}`
               : ''
           }`}
-          style={{ '--sm-acc': dispTierMeta.color } as CSSProperties}
-          onClick={activeForging ? skipForgeRitual : undefined}
-          title={activeForging ? 'แตะเพื่อเปิดผลทันที' : undefined}
+          style={
+            {
+              '--sm-acc': isAscendMode
+                ? '#fbbf24'
+                : target === 'armor'
+                ? '#2dd4bf'
+                : dispTierMeta.color,
+              '--forge-rate': `${clampPct(gaugeRate)}%`,
+              '--forge-stop': `${clampPct(needleStopPct)}%`,
+            } as CSSProperties
+          }
+          onClick={isBusy ? skipActiveRitual : undefined}
+          title={isBusy ? 'แตะเพื่อเปิดผลทันที' : undefined}
         >
           <svg
-            className={`forgeArrayRing${
+            className={`forgeArrayRing ${stageModeClass}${
               activeForging
                 ? activeForging.phase === 'omen' || activeForging.phase === 'strike'
+                  ? ' isHyper'
+                  : ' isFast'
+                : activeAscending
+                ? activeAscending.phase === 'ascendBurst'
                   ? ' isHyper'
                   : ' isFast'
                 : ''
@@ -710,13 +832,31 @@ export function BlacksmithWorkspace({
           >
             <circle cx="100" cy="100" r="88" stroke="currentColor" strokeWidth="1.2" strokeDasharray="6 6" fill="none" opacity="0.34" />
             <circle cx="100" cy="100" r="70" stroke="currentColor" strokeWidth="1.4" fill="none" opacity="0.26" />
-            <polygon
-              points="100,12 162,38 188,100 162,162 100,188 38,162 12,100 38,38"
-              stroke="currentColor"
-              strokeWidth="1.1"
-              fill="none"
-              opacity="0.28"
-            />
+            {isAscendMode ? (
+              <polygon
+                points="100,14 123,66 179,72 136,109 148,164 100,135 52,164 64,109 21,72 77,66"
+                stroke="currentColor"
+                strokeWidth="1.2"
+                fill="none"
+                opacity="0.4"
+              />
+            ) : target === 'armor' ? (
+              <polygon
+                points="100,16 173,58 173,142 100,184 27,142 27,58"
+                stroke="currentColor"
+                strokeWidth="1.3"
+                fill="none"
+                opacity="0.34"
+              />
+            ) : (
+              <polygon
+                points="100,12 162,38 188,100 162,162 100,188 38,162 12,100 38,38"
+                stroke="currentColor"
+                strokeWidth="1.1"
+                fill="none"
+                opacity="0.3"
+              />
+            )}
           </svg>
 
           {activeAnim && activeAnim.mode !== 'fail' && (
@@ -728,7 +868,15 @@ export function BlacksmithWorkspace({
           {activeForging && (
             <div
               key={`heat_${activeForging.seq}`}
-              className={`forgeHeatSweep isPhase-${activeForging.phase}`}
+              className={`forgeHeatSweep ${stageModeClass} isPhase-${activeForging.phase}`}
+              aria-hidden="true"
+            />
+          )}
+
+          {activeAscending && (
+            <div
+              key={`beam_${activeAscending.seq}`}
+              className={`ascendSkyBeam isPhase-${activeAscending.phase}`}
               aria-hidden="true"
             />
           )}
@@ -737,20 +885,37 @@ export function BlacksmithWorkspace({
             key={
               activeForging
                 ? `ritual_${activeForging.seq}_${activeForging.phase}`
+                : activeAscending
+                ? `ascend_${activeAscending.seq}_${activeAscending.phase}`
                 : activeAnim
                 ? `wrap_${activeAnim.seq}`
-                : 'wrap_idle'
+                : `wrap_idle_${target}`
             }
-            className={`forgeAnvilFrame smAnvilWrap${
+            className={`forgeAnvilFrame smAnvilWrap ${stageModeClass}${
               activeForging
                 ? ` isRitual-${activeForging.phase}`
+                : activeAscending
+                ? ` isAscendRitual-${activeAscending.phase}`
                 : activeAnim
-                ? ` isForgeAnim isForge-${activeAnim.mode}`
+                ? ` isForgeAnim isForge-${activeAnim.mode}${activeAnim.isPeak ? ' isPeakMasterwork' : ''}`
                 : ''
             }`}
           >
+            {/* Star Ascension Constellation Gate (strictly isolated from forge hammer/press) */}
+            {isAscendMode && (
+              <div className="ascendGateOverlay" aria-hidden="true">
+                <AstralGateSvg stars={dispStars} />
+              </div>
+            )}
+
+            {/* Weapon / Armor heating particles */}
             {activeForging && (activeForging.phase === 'heating' || activeForging.phase === 'omen') && (
-              <div className={`forgeEmberLayer isPhase-${activeForging.phase}`} aria-hidden="true">
+              <div
+                className={`forgeEmberLayer isPhase-${activeForging.phase}${
+                  activeForging.target === 'armor' ? ' isArmorMotif' : ''
+                }`}
+                aria-hidden="true"
+              >
                 {FORGE_EMBER_ANGLES.map((deg, idx) => (
                   <span
                     key={idx}
@@ -766,34 +931,77 @@ export function BlacksmithWorkspace({
               </div>
             )}
 
-            {activeForging && activeForging.phase === 'strike' && (
+            {/* Weapon Strike FX: Hammer + Diagonal Quench Slash */}
+            {activeForging && activeForging.target === 'weapon' && activeForging.phase === 'strike' && (
               <>
                 <span className="forgeImpactFlare" aria-hidden="true" />
                 <span className="forgeShockwaveRing" aria-hidden="true" />
+                <span className="forgeBladeSlash" aria-hidden="true" />
                 <div className="forgeSparkBurst" aria-hidden="true">
                   {FORGE_SPARK_ANGLES.map((deg) => (
-                    <span
-                      key={deg}
-                      className="forgeSparkRay"
-                      style={{ '--sa': `${deg}deg` } as CSSProperties}
-                    />
+                    <span key={deg} className="forgeSparkRay" style={{ '--sa': `${deg}deg` } as CSSProperties} />
                   ))}
                 </div>
               </>
             )}
 
+            {/* Armor Seal Strike FX: Jade Shield Hex Rings */}
+            {activeForging && activeForging.target === 'armor' && activeForging.phase === 'strike' && (
+              <>
+                <span className="forgeImpactFlare isArmorMotif" aria-hidden="true" />
+                <span className="forgeHexShieldWave" aria-hidden="true" />
+                <span className="forgeHexShieldWave isOuter" aria-hidden="true" />
+              </>
+            )}
+
+            {/* Star Ascension Burst FX */}
+            {activeAscending && activeAscending.phase === 'ascendBurst' && (
+              <>
+                <span className="ascendStarNova" aria-hidden="true" />
+                <span className="forgeShockwaveRing isAscend" aria-hidden="true" />
+                <div className="forgeSparkBurst isAscend" aria-hidden="true">
+                  {FORGE_SPARK_ANGLES.map((deg) => (
+                    <span key={deg} className="forgeSparkRay isAscend" style={{ '--sa': `${deg}deg` } as CSSProperties} />
+                  ))}
+                </div>
+              </>
+            )}
+
+            {/* Post-result Outcome Burst / Fail Smoke Plumes */}
             {activeAnim && activeAnim.mode !== 'fail' && (
-              <div className={`smForgeBurst is-${activeAnim.mode}`} aria-hidden="true">
+              <div
+                className={`smForgeBurst is-${activeAnim.mode}${activeAnim.isPeak ? ' isPeak' : ''}`}
+                aria-hidden="true"
+              >
                 <span className="smForgeRing" />
                 <span className="smForgeSparks" />
               </div>
             )}
+            {activeAnim && activeAnim.mode === 'fail' && (
+              <div className="forgeFailPlumeLayer" aria-hidden="true">
+                <span className="forgeFailSmoke isLeft" />
+                <span className="forgeFailSmoke isRight" />
+              </div>
+            )}
 
-            <SmithyAnvilSvg target={target} color={dispTierMeta.color} />
+            <SmithyAnvilSvg target={target} color={isAscendMode ? '#fbbf24' : dispTierMeta.color} />
 
-            {activeForging && (
+            {/* Weapon Overlay: Twin-Rebound Forge Hammer */}
+            {activeForging && activeForging.target === 'weapon' && (
               <div className={`forgeHammerOverlay isPhase-${activeForging.phase}`} aria-hidden="true">
                 <ForgeHammerSvg color={dispTierMeta.color} />
+              </div>
+            )}
+
+            {/* Armor Overlay: Twin Counter-Sliding Hexagonal Qi Press Wings */}
+            {activeForging && activeForging.target === 'armor' && (
+              <div className={`forgePressOverlay isPhase-${activeForging.phase}`} aria-hidden="true">
+                <div className="forgePressWing isLeft">
+                  <ArmorPressWingSvg side="left" />
+                </div>
+                <div className="forgePressWing isRight">
+                  <ArmorPressWingSvg side="right" />
+                </div>
               </div>
             )}
           </div>
@@ -809,24 +1017,48 @@ export function BlacksmithWorkspace({
               >
                 <SmithyStars stars={dispStars} />
               </span>
-              {activeForging ? (
-                <span className={`forgeVerdictPill isForging isPhase-${activeForging.phase}`}>
-                  {activeForging.phase === 'heating'
-                    ? '🔥 เร่งเปลวเพลิง'
+              {activeAscending ? (
+                <span className={`forgeVerdictPill isAscendRitual isPhase-${activeAscending.phase}`}>
+                  {activeAscending.phase === 'aligning'
+                    ? '✨ รวมแสงศิลาดารา'
+                    : activeAscending.phase === 'converge'
+                    ? '🌟 เชื่อมค่ายกล 5 ดารา'
+                    : '🌠 ทะลวงขั้นดารา!'}
+                </span>
+              ) : activeForging ? (
+                <span
+                  className={`forgeVerdictPill isForging isPhase-${activeForging.phase}${
+                    activeForging.target === 'armor' ? ' isArmorMotif' : ''
+                  }`}
+                >
+                  {activeForging.target === 'armor'
+                    ? activeForging.phase === 'heating'
+                      ? '💠 รีดปราณหยก'
+                      : activeForging.phase === 'omen'
+                      ? '🛡️ บีบผนึกอาคม!'
+                      : '🔷 ประทับตราเกราะ!'
+                    : activeForging.phase === 'heating'
+                    ? '🔥 เร่งเพลิงเตา'
                     : activeForging.phase === 'omen'
-                    ? '⚡ อัดปราณสู่ทั่ง!'
+                    ? '⚡ วัดจังหวะชี้ขาด!'
                     : '🔨 ฟาดค้อนเซียน!'}
                 </span>
               ) : activeAnim ? (
                 <span
                   key={`badge_${activeAnim.seq}`}
-                  className={`forgeVerdictPill is-${activeAnim.mode}`}
+                  className={`forgeVerdictPill is-${activeAnim.mode}${activeAnim.isPeak ? ' isPeak' : ''}`}
                 >
                   {activeAnim.label}
                 </span>
               ) : (
                 <span className="forgeVerdictPill isStandby">
-                  {dispIsMax ? '👑 ขั้นสูงสุด' : dispCanAscend ? '🌟 พร้อมเลื่อนขั้น' : '⚒️ พร้อมหลอม'}
+                  {dispIsMax
+                    ? '👑 ขั้นสูงสุด'
+                    : dispCanAscend
+                    ? '🌟 พร้อมเลื่อนขั้น'
+                    : target === 'armor'
+                    ? '🛡️ พร้อมผนึกเกราะ'
+                    : '⚔️ พร้อมหลอมศาสตรา'}
                 </span>
               )}
             </div>
@@ -844,7 +1076,7 @@ export function BlacksmithWorkspace({
 
             <div
               className={`forgeFeedbackMsg${
-                activeForging
+                isBusy
                   ? ' isForging'
                   : activeFeedback
                   ? activeFeedback.success
@@ -853,30 +1085,55 @@ export function BlacksmithWorkspace({
                   : ''
               }`}
             >
-              {activeForging
-                ? activeForging.phase === 'heating'
-                  ? `เตาหลอมลุกโชน อัดปราณเข้า${targetLabel} (${activeForging.preRate}%)...`
+              {activeAscending
+                ? activeAscending.phase === 'aligning'
+                  ? `ปลุกค่ายกลดารา เตรียมเลื่อน${targetLabel}สู่ ${dispStars + 1}★...`
+                  : activeAscending.phase === 'converge'
+                  ? 'ศิลาดาราหลอมรวมกับแก่นศาสตรา แสงดาราสว่างไสว!'
+                  : `เปรี้ยง!! ปลดขีดจำกัด${targetLabel}ทะลวงขึ้น ${dispStars + 1}★!`
+                : activeForging
+                ? activeForging.target === 'armor'
+                  ? activeForging.phase === 'heating'
+                    ? `แผ่ปราณหยกคลุมชุดเกราะ โอกาสสำเร็จ ${activeForging.preRate}%...`
+                    : activeForging.phase === 'omen'
+                    ? 'เข็มปราณสั่นไหวใกล้ขีดชี้ขาด แท่นผนึกกำลังจะหนีบ!'
+                    : 'ครืน!! ประทับตราผนึกเกราะเต็มกำลัง ลุ้นผลลัพธ์!'
+                  : activeForging.phase === 'heating'
+                  ? `เร่งไฟเตาหลอมเพลิงโลหิต โอกาสสำเร็จ ${activeForging.preRate}%...`
                   : activeForging.phase === 'omen'
-                  ? activeForging.isAscendRun
-                    ? 'พลังศิลาดาราหลอมรวมถึงขีดสุด เตรียมผ่าขั้นดารา!'
-                    : 'อักขระเรืองแสงเต็มทั่ง! ค้อนเซียนกำลังจะฟาดลง...'
-                  : 'เปรี้ยง!! ค้อนเซียนฟาดสะท้านทั่ง รอชี้ชะตาศาสตรา!'
+                  ? 'เข็มชี้ชะตาวิ่งเข้าใกล้ขอบเส้น! ค้อนเซียนกำลังจะฟาด...'
+                  : 'เปรี้ยง!! ค้อนเซียนฟาดสะท้านทั่ง ชี้ชะตาศาสตรา!'
                 : activeFeedback
                 ? activeFeedback.isAscend
                   ? `🌟 เลื่อนขั้น ${activeFeedback.newStars}★ สำเร็จ! เริ่มตีบวกต่อที่ +1`
                   : activeFeedback.success
-                  ? `🔥 ตีบวกสำเร็จเป็น ${activeFeedback.newStars > 0 ? `${activeFeedback.newStars}★ ` : ''}+${activeFeedback.newLv}`
-                  : `💨 ล้มเหลว — ระดับคงที่ ${activeFeedback.prevStars > 0 ? `${activeFeedback.prevStars}★ ` : ''}+${activeFeedback.prevLv}`
-                : 'ล้มเหลวไม่ลดระดับ · ครบ +10 อัปดาวได้ถึง 5★'}
+                  ? activeFeedback.newLv >= ENHANCE_STEP_MAX
+                    ? `👑 บรรลุจุดสูงสุด +${activeFeedback.newLv} แล้ว! พร้อมเลื่อนขั้นดารา`
+                    : `🔥 ตีบวกสำเร็จเป็น ${activeFeedback.newStars > 0 ? `${activeFeedback.newStars}★ ` : ''}+${activeFeedback.newLv}`
+                  : `💨 ดับไฟล้มเหลว — ระดับคงที่ ${activeFeedback.prevStars > 0 ? `${activeFeedback.prevStars}★ ` : ''}+${activeFeedback.prevLv}`
+                : isAscendMode
+                ? `บรรลุ +10 แล้ว · ใช้ศิลาดาราเปิดค่ายกลเลื่อนขั้นสู่ ${nextStars}★`
+                : 'ล้มเหลวไม่ลดระดับ · แตะปุ่มตีบวกเพื่อลุ้นจังหวะหลอม'}
             </div>
 
-            <div className="forgeCrucibleBar" aria-hidden="true">
-              <span className={`forgeCrucibleFill ${heatGaugeMode}`} />
-            </div>
+            {/* Suspense Tempering Gauge (only for Weapon/Armor enhance; Astral Ascension uses progress bar) */}
+            {!isAscendMode && !dispIsMax ? (
+              <div
+                className={`forgeSuspenseGauge ${target === 'armor' ? 'isArmor' : 'isWeapon'} ${heatGaugeMode}`}
+                aria-hidden="true"
+              >
+                <div className="forgeGaugeZone isSuccess" style={{ width: `${clampPct(gaugeRate)}%` }} />
+                <div className="forgeGaugeThreshold" style={{ left: `${clampPct(gaugeRate)}%` }} />
+                <span className={`forgeGaugeNeedle ${heatGaugeMode}`} />
+              </div>
+            ) : (
+              <div className="forgeCrucibleBar" aria-hidden="true">
+                <span className={`forgeCrucibleFill ${heatGaugeMode}`} />
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Stat Comparison Grid */}
         <div
           key={activeAnim && activeAnim.mode !== 'fail' ? `stats_${activeAnim.seq}` : 'stats_idle'}
           className={`forgeStatGrid smStats is2${
@@ -920,7 +1177,6 @@ export function BlacksmithWorkspace({
           )}
         </div>
 
-        {/* Forge Probability / Ascension / Max Chamber (fixed-height container prevents vertical shift) */}
         {isMax ? (
           <div className="forgeControlPanel isMax">
             <div className="forgePanelHead">
@@ -939,7 +1195,7 @@ export function BlacksmithWorkspace({
         ) : canAscend ? (
           <div className="forgeControlPanel isAscend">
             <div className="forgePanelHead">
-              <span className="forgePanelTitle">🌟 อัปเกรดเลื่อนขั้นเป็น {nextStars}★</span>
+              <span className="forgePanelTitle">🌠 พิธีเลื่อนขั้นดารา {curStars}★ → {nextStars}★</span>
               <span className="forgeRateNum isHigh">100%</span>
             </div>
             <div className="forgeRateTrack" aria-hidden="true">
@@ -959,7 +1215,7 @@ export function BlacksmithWorkspace({
           <div className="forgeControlPanel">
             <div className="forgePanelHead">
               <span className="forgePanelTitle">
-                🔥 โอกาสหลอม{' '}
+                {target === 'armor' ? '💠 โอกาสผนึกเกราะ' : '🔥 โอกาสหลอม'}{' '}
                 <span className="forgeMuted">
                   (ฐาน {rates.baseRate}% · เตา +{rates.smithyBonusPct}%
                   {rates.tokenBonusPct > 0 ? ` · 🧿 +${rates.tokenBonusPct}%` : ''})
@@ -1004,7 +1260,7 @@ export function BlacksmithWorkspace({
                 <button
                   type="button"
                   className="forgeStepBtn"
-                  disabled={Boolean(activeForging) || rates.usedTokens <= 0}
+                  disabled={isBusy || rates.usedTokens <= 0}
                   aria-label="ลดเหรียญเสริมดวง"
                   onClick={() => setRequestedTokens((n) => Math.max(0, n - 1))}
                 >
@@ -1016,7 +1272,7 @@ export function BlacksmithWorkspace({
                 <button
                   type="button"
                   className="forgeStepBtn"
-                  disabled={Boolean(activeForging) || rates.usedTokens >= rates.maxUsefulTokens}
+                  disabled={isBusy || rates.usedTokens >= rates.maxUsefulTokens}
                   aria-label="เพิ่มเหรียญเสริมดวง"
                   onClick={() =>
                     setRequestedTokens((n) => Math.min(rates.maxUsefulTokens, n + 1))
@@ -1028,7 +1284,7 @@ export function BlacksmithWorkspace({
                   type="button"
                   className="gachaGhostBtn"
                   disabled={
-                    Boolean(activeForging) ||
+                    isBusy ||
                     rates.maxUsefulTokens <= 0 ||
                     rates.usedTokens >= rates.maxUsefulTokens
                   }
@@ -1042,26 +1298,29 @@ export function BlacksmithWorkspace({
         )}
       </div>
 
-      {/* Fierce Dark Obsidian Forge Footer */}
       <div className="smFoot isGachaFoot">
         {onOpenSkinGacha && (
           <button
             type="button"
             className="gachaGhostBtn isFooterBtn"
-            disabled={Boolean(activeForging)}
+            disabled={isBusy}
             onClick={onOpenSkinGacha}
           >
             🎲 หา 🧿 เพิ่ม
           </button>
         )}
 
-        {activeForging ? (
+        {isBusy ? (
           <button
             type="button"
-            className="smBtn gachaPullBtn isTen"
-            onClick={skipForgeRitual}
+            className={`smBtn gachaPullBtn ${activeAscending ? 'isAscend' : 'isTen'}`}
+            onClick={skipActiveRitual}
           >
-            ⏩ กำลังหลอม... (แตะเพื่อเปิดผลทันที)
+            {activeAscending
+              ? '⏩ กำลังเลื่อนขั้นดารา... (แตะเพื่อเปิดผลทันที)'
+              : activeForging?.target === 'armor'
+              ? '⏩ กำลังผนึกเกราะ... (แตะเพื่อเปิดผลทันที)'
+              : '⏩ กำลังหลอม... (แตะเพื่อเปิดผลทันที)'}
           </button>
         ) : isMax ? (
           <button type="button" className="smBtn gachaPullBtn isTen" disabled>
@@ -1075,7 +1334,7 @@ export function BlacksmithWorkspace({
             onClick={triggerAscend}
           >
             {canAffordAscend
-              ? `🌟 อัปขั้นเป็น ${nextStars}★ · ${ascendCost.stones}🌟 ${ascendCost.coins.toLocaleString('en')}🪙`
+              ? `🌠 เลื่อนขั้นดารา ${nextStars}★ · ${ascendCost.stones}🌟 ${ascendCost.coins.toLocaleString('en')}🪙`
               : starStones < ascendCost.stones
               ? `🌟 ศิลาดาราไม่พอ (${starStones}/${ascendCost.stones})`
               : `🪙 เหรียญไม่พอ (${coins.toLocaleString('en')}/${ascendCost.coins.toLocaleString('en')})`}
@@ -1083,12 +1342,14 @@ export function BlacksmithWorkspace({
         ) : (
           <button
             type="button"
-            className="smBtn gachaPullBtn isTen"
+            className={`smBtn gachaPullBtn ${target === 'armor' ? 'isArmorEnhance' : 'isTen'}`}
             disabled={!canAffordEnhance}
             onClick={triggerForge}
           >
             {canAffordEnhance
-              ? `🔨 หลอมตีบวก +${nextLv} · ${enhanceCostCoins.toLocaleString('en')}🪙 (${rates.totalRate}%)`
+              ? target === 'armor'
+                ? `🛡️ ผนึกเกราะ +${nextLv} · ${enhanceCostCoins.toLocaleString('en')}🪙 (${rates.totalRate}%)`
+                : `🔨 หลอมตีบวก +${nextLv} · ${enhanceCostCoins.toLocaleString('en')}🪙 (${rates.totalRate}%)`
               : `🪙 เหรียญไม่พอ (${coins.toLocaleString('en')}/${enhanceCostCoins.toLocaleString('en')})`}
           </button>
         )}
@@ -1096,4 +1357,3 @@ export function BlacksmithWorkspace({
     </>
   );
 }
-
