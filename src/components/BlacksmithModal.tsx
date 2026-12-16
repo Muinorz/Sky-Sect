@@ -398,13 +398,17 @@ function ForgeHammerSvg({ color }: { color: string }) {
 interface ForgeRitualState {
   seq: number;
   target: EnhanceTarget;
-  phase: 'heating' | 'strike';
+  phase: 'heating' | 'omen' | 'strike';
   preLv: number;
   preStars: number;
   preRate: number;
+  isHighStakes: boolean;
   isAscendRun: boolean;
   res: EnhanceAttemptResult;
 }
+
+const FORGE_EMBER_ANGLES = [-74, -46, -18, 12, 42, 70];
+const FORGE_SPARK_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315];
 
 export function BlacksmithWorkspace({
   engine,
@@ -552,7 +556,7 @@ export function BlacksmithWorkspace({
     }
 
     const seq = Date.now();
-    const isHighStakes = res.isAscend || preLv >= 7 || preRate < 70;
+    const isHighStakes = Boolean(res.isAscend) || preLv >= 7 || preRate < 70;
     clearForgeTimers();
     setAnimState(null);
     setForging({
@@ -562,21 +566,27 @@ export function BlacksmithWorkspace({
       preLv,
       preStars,
       preRate,
+      isHighStakes,
       isAscendRun: Boolean(res.isAscend),
       res,
     });
     engine.audio.sfx('charge_tick');
 
+    const tOmen = window.setTimeout(() => {
+      setForging((prev) => (prev && prev.seq === seq ? { ...prev, phase: 'omen' } : prev));
+      engine.audio.sfx(isHighStakes ? 'boss_ult_charge' : 'charge_tick');
+    }, 390);
+
     const tStrike = window.setTimeout(() => {
       setForging((prev) => (prev && prev.seq === seq ? { ...prev, phase: 'strike' } : prev));
-      engine.audio.sfx(isHighStakes ? 'boss_ult_charge' : 'slash');
-    }, 420);
+      engine.audio.sfx(res.isAscend ? 'awaken' : 'slash');
+    }, 780);
 
     const tDone = window.setTimeout(() => {
       applyForgeFeedback(res);
-    }, 880);
+    }, 1160);
 
-    forgeTimersRef.current = [tStrike, tDone];
+    forgeTimersRef.current = [tOmen, tStrike, tDone];
   };
 
   const skipForgeRitual = () => {
@@ -628,6 +638,12 @@ export function BlacksmithWorkspace({
   const dispA =
     activeForging && target === 'armor' ? getArmorEnhanceBonus(dispLv, dispStars) : curA;
 
+  const heatGaugeMode = activeForging
+    ? `isPhase-${activeForging.phase}`
+    : activeAnim
+    ? `isResult-${activeAnim.mode}`
+    : 'isIdle';
+
   return (
     <>
       <div className="smBody isForgeAltar">
@@ -670,7 +686,9 @@ export function BlacksmithWorkspace({
         <div
           className={`forgeAltarStage smAnvilBanner${
             activeForging
-              ? ` isRitual-${activeForging.phase}${activeForging.isAscendRun ? ' isAscendRun' : ''}`
+              ? ` isRitual-${activeForging.phase}${activeForging.isHighStakes ? ' isHighStakes' : ''}${
+                  activeForging.isAscendRun ? ' isAscendRun' : ''
+                }`
               : activeAnim
               ? ` isForge-${activeAnim.mode}`
               : ''
@@ -680,18 +698,24 @@ export function BlacksmithWorkspace({
           title={activeForging ? 'แตะเพื่อเปิดผลทันที' : undefined}
         >
           <svg
-            className={`forgeArrayRing${activeForging ? ' isFast' : ''}`}
+            className={`forgeArrayRing${
+              activeForging
+                ? activeForging.phase === 'omen' || activeForging.phase === 'strike'
+                  ? ' isHyper'
+                  : ' isFast'
+                : ''
+            }`}
             viewBox="0 0 200 200"
             aria-hidden="true"
           >
-            <circle cx="100" cy="100" r="88" stroke="currentColor" strokeWidth="1" strokeDasharray="6 6" fill="none" opacity="0.28" />
-            <circle cx="100" cy="100" r="70" stroke="currentColor" strokeWidth="1.2" fill="none" opacity="0.22" />
+            <circle cx="100" cy="100" r="88" stroke="currentColor" strokeWidth="1.2" strokeDasharray="6 6" fill="none" opacity="0.34" />
+            <circle cx="100" cy="100" r="70" stroke="currentColor" strokeWidth="1.4" fill="none" opacity="0.26" />
             <polygon
               points="100,12 162,38 188,100 162,162 100,188 38,162 12,100 38,38"
               stroke="currentColor"
-              strokeWidth="1"
+              strokeWidth="1.1"
               fill="none"
-              opacity="0.24"
+              opacity="0.28"
             />
           </svg>
 
@@ -725,16 +749,48 @@ export function BlacksmithWorkspace({
                 : ''
             }`}
           >
-            {activeForging && activeForging.phase === 'strike' && (
-              <span className="forgeImpactFlare" aria-hidden="true" />
+            {activeForging && (activeForging.phase === 'heating' || activeForging.phase === 'omen') && (
+              <div className={`forgeEmberLayer isPhase-${activeForging.phase}`} aria-hidden="true">
+                {FORGE_EMBER_ANGLES.map((deg, idx) => (
+                  <span
+                    key={idx}
+                    className="forgeEmberDot"
+                    style={
+                      {
+                        '--ex': `${Math.round(Math.sin((deg * Math.PI) / 180) * 34)}px`,
+                        '--ed': `${idx * 75}ms`,
+                      } as CSSProperties
+                    }
+                  />
+                ))}
+              </div>
             )}
+
+            {activeForging && activeForging.phase === 'strike' && (
+              <>
+                <span className="forgeImpactFlare" aria-hidden="true" />
+                <span className="forgeShockwaveRing" aria-hidden="true" />
+                <div className="forgeSparkBurst" aria-hidden="true">
+                  {FORGE_SPARK_ANGLES.map((deg) => (
+                    <span
+                      key={deg}
+                      className="forgeSparkRay"
+                      style={{ '--sa': `${deg}deg` } as CSSProperties}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+
             {activeAnim && activeAnim.mode !== 'fail' && (
               <div className={`smForgeBurst is-${activeAnim.mode}`} aria-hidden="true">
                 <span className="smForgeRing" />
                 <span className="smForgeSparks" />
               </div>
             )}
+
             <SmithyAnvilSvg target={target} color={dispTierMeta.color} />
+
             {activeForging && (
               <div className={`forgeHammerOverlay isPhase-${activeForging.phase}`} aria-hidden="true">
                 <ForgeHammerSvg color={dispTierMeta.color} />
@@ -749,23 +805,29 @@ export function BlacksmithWorkspace({
               </span>
               <span
                 key={activeAnim?.mode === 'ascend' ? `stars_${activeAnim.seq}` : 'stars_idle'}
-                className={activeAnim?.mode === 'ascend' ? 'smithyStarBurst' : undefined}
+                className={`forgeStarsSlot${activeAnim?.mode === 'ascend' ? ' smithyStarBurst' : ''}`}
               >
                 <SmithyStars stars={dispStars} />
               </span>
               {activeForging ? (
-                <span className="forgeVerdictPill isForging">
-                  {activeForging.phase === 'heating' ? '🔥 รวบรวมปราณ' : '🔨 ฟาดทั่ง!'}
+                <span className={`forgeVerdictPill isForging isPhase-${activeForging.phase}`}>
+                  {activeForging.phase === 'heating'
+                    ? '🔥 เร่งเปลวเพลิง'
+                    : activeForging.phase === 'omen'
+                    ? '⚡ อัดปราณสู่ทั่ง!'
+                    : '🔨 ฟาดค้อนเซียน!'}
+                </span>
+              ) : activeAnim ? (
+                <span
+                  key={`badge_${activeAnim.seq}`}
+                  className={`forgeVerdictPill is-${activeAnim.mode}`}
+                >
+                  {activeAnim.label}
                 </span>
               ) : (
-                activeAnim && (
-                  <span
-                    key={`badge_${activeAnim.seq}`}
-                    className={`forgeVerdictPill is-${activeAnim.mode}`}
-                  >
-                    {activeAnim.label}
-                  </span>
-                )
+                <span className="forgeVerdictPill isStandby">
+                  {dispIsMax ? '👑 ขั้นสูงสุด' : dispCanAscend ? '🌟 พร้อมเลื่อนขั้น' : '⚒️ พร้อมหลอม'}
+                </span>
               )}
             </div>
 
@@ -793,8 +855,12 @@ export function BlacksmithWorkspace({
             >
               {activeForging
                 ? activeForging.phase === 'heating'
-                  ? `กำลังอัดเปลวเพลิงหลอม${targetLabel} (${activeForging.preRate}%)...`
-                  : 'ค้อนเซียนฟาดลงทั่ง! กำลังตัดสินชะตาศาสตรา...'
+                  ? `เตาหลอมลุกโชน อัดปราณเข้า${targetLabel} (${activeForging.preRate}%)...`
+                  : activeForging.phase === 'omen'
+                  ? activeForging.isAscendRun
+                    ? 'พลังศิลาดาราหลอมรวมถึงขีดสุด เตรียมผ่าขั้นดารา!'
+                    : 'อักขระเรืองแสงเต็มทั่ง! ค้อนเซียนกำลังจะฟาดลง...'
+                  : 'เปรี้ยง!! ค้อนเซียนฟาดสะท้านทั่ง รอชี้ชะตาศาสตรา!'
                 : activeFeedback
                 ? activeFeedback.isAscend
                   ? `🌟 เลื่อนขั้น ${activeFeedback.newStars}★ สำเร็จ! เริ่มตีบวกต่อที่ +1`
@@ -802,6 +868,10 @@ export function BlacksmithWorkspace({
                   ? `🔥 ตีบวกสำเร็จเป็น ${activeFeedback.newStars > 0 ? `${activeFeedback.newStars}★ ` : ''}+${activeFeedback.newLv}`
                   : `💨 ล้มเหลว — ระดับคงที่ ${activeFeedback.prevStars > 0 ? `${activeFeedback.prevStars}★ ` : ''}+${activeFeedback.prevLv}`
                 : 'ล้มเหลวไม่ลดระดับ · ครบ +10 อัปดาวได้ถึง 5★'}
+            </div>
+
+            <div className="forgeCrucibleBar" aria-hidden="true">
+              <span className={`forgeCrucibleFill ${heatGaugeMode}`} />
             </div>
           </div>
         </div>
@@ -850,20 +920,30 @@ export function BlacksmithWorkspace({
           )}
         </div>
 
-        {/* Forge Probability / Ascension / Max Chamber */}
+        {/* Forge Probability / Ascension / Max Chamber (fixed-height container prevents vertical shift) */}
         {isMax ? (
           <div className="forgeControlPanel isMax">
             <div className="forgePanelHead">
               <span className="forgeDeltaAsc">
                 👑 {targetLabel}บรรลุขั้นสูงสุด {ENHANCE_MAX_STARS}★ +{ENHANCE_STEP_MAX} แล้ว
               </span>
+              <span className="forgeRateNum isHigh">MAX</span>
+            </div>
+            <div className="forgeRateTrack" aria-hidden="true">
+              <i className="isLuck" style={{ width: '100%' }} />
+            </div>
+            <div className="forgeTokenRow">
+              <span className="forgeMuted">โบนัสหลอมศาสตราทั้งสำนักเต็มระดับสูงสุดแล้ว</span>
             </div>
           </div>
         ) : canAscend ? (
           <div className="forgeControlPanel isAscend">
             <div className="forgePanelHead">
               <span className="forgePanelTitle">🌟 อัปเกรดเลื่อนขั้นเป็น {nextStars}★</span>
-              <span className="forgeDeltaUp">สำเร็จ 100%</span>
+              <span className="forgeRateNum isHigh">100%</span>
+            </div>
+            <div className="forgeRateTrack" aria-hidden="true">
+              <i className="isLuck" style={{ width: '100%' }} />
             </div>
             <div className="forgeCostRow">
               <span className={starStones >= ascendCost.stones ? 'isReady' : 'isShort'}>
@@ -872,16 +952,16 @@ export function BlacksmithWorkspace({
               <span className={coins >= ascendCost.coins ? 'isReady' : 'isShort'}>
                 🪙 {coins.toLocaleString('en')}/{ascendCost.coins.toLocaleString('en')}
               </span>
-              <span className="forgeMuted">หา 🌟 ได้จากเลเวลสำนัก</span>
+              <span className="forgeMuted">หา 🌟 จากเลเวลสำนัก</span>
             </div>
           </div>
         ) : (
           <div className="forgeControlPanel">
             <div className="forgePanelHead">
               <span className="forgePanelTitle">
-                🔥 โอกาสหลอมสำเร็จ{' '}
+                🔥 โอกาสหลอม{' '}
                 <span className="forgeMuted">
-                  (ฐาน {rates.baseRate}% · โรงหลอม +{rates.smithyBonusPct}%
+                  (ฐาน {rates.baseRate}% · เตา +{rates.smithyBonusPct}%
                   {rates.tokenBonusPct > 0 ? ` · 🧿 +${rates.tokenBonusPct}%` : ''})
                 </span>
               </span>
@@ -917,7 +997,7 @@ export function BlacksmithWorkspace({
 
             <div className="forgeTokenRow">
               <span className="forgeTokenLabel">
-                🧿 ยันต์เสริมดวง (+{ENHANCE_TOKEN_BONUS_PCT}%/ชิ้น) · มี{' '}
+                🧿 ยันต์ (+{ENHANCE_TOKEN_BONUS_PCT}%/ชิ้น) · มี{' '}
                 <b>{enh.luckTokens.toLocaleString('en')}</b>
               </span>
               <div className="smBarGroup">

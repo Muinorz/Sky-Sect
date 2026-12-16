@@ -6357,16 +6357,18 @@ export class SectSystem {
     weaponStyle?: string,
     shoulderX = 0.26
   ): void {
-    const breath = Math.sin(time * 2.7 + seedIdx * 1.3);
-    const sway = Math.sin(time * 1.35 + seedIdx * 1.9);
-    const flourish = Math.cos(time * 2.05 + seedIdx * 1.1);
-    this.guardPose(animGroup, breath * 1.15, o, ln, weaponStyle, shoulderX);
+    const breath = Math.sin(time * 2.5 + seedIdx * 1.3);
+    const sway = Math.sin(time * 1.25 + seedIdx * 1.9);
+    const flourish = Math.cos(time * 1.9 + seedIdx * 1.1);
+    const weightShift = Math.sin(time * 1.1 + seedIdx * 1.7);
+    const bounce = breath * 0.5 + 0.5;
+    this.guardPose(animGroup, breath * 1.05, o, ln, weaponStyle, shoulderX);
 
-    // Relaxed martial warm-up & look-around while waiting for next monster
-    o.lx = lerp(o.lx, -0.22, 0.45) - sway * 0.09;
-    o.rx = lerp(o.rx, 0.22, 0.45) + sway * 0.09;
-    o.tw += sway * 0.22;
-    o.ln = lerp(o.ln, 0.06, 0.45) + breath * 0.038;
+    // Balanced, natural waiting stance with subtle weight shift instead of a frozen one-leg-forward lunge
+    o.lx = -0.055 + weightShift * 0.045;
+    o.rx = 0.055 - weightShift * 0.045;
+    o.tw += sway * 0.16;
+    o.ln = 0.03 + breath * 0.024;
 
     const twoHandedLocked =
       animGroup === 'hammer' ||
@@ -6379,18 +6381,18 @@ export class SectSystem {
       weaponStyle === 'greatsword_abyss';
 
     if (!twoHandedLocked) {
-      o.a0 += sway * 0.09 + breath * 0.05;
-      o.a1 += flourish * 0.08 - 0.05;
-      o.ea0 = (o.ea0 || 0) - 0.16 + breath * 0.08;
-      o.ea1 = (o.ea1 || 0) - 0.18 + flourish * 0.07;
-      o.wr += sway * 0.08;
+      o.a0 += sway * 0.08 + breath * 0.045;
+      o.a1 += flourish * 0.07 - 0.04;
+      o.ea0 = (o.ea0 || 0) - 0.14 + breath * 0.07;
+      o.ea1 = (o.ea1 || 0) - 0.16 + flourish * 0.06;
+      o.wr += sway * 0.07;
     } else {
       o.a1 += breath * 0.04;
       o.swz += sway * 0.04;
     }
 
     const minFloorY = computeAvatarMinBodyY(o.ln, o.lx, o.rx);
-    o.y = minFloorY + 0.008 + (breath * 0.5 + 0.5) * 0.022;
+    o.y = minFloorY + 0.005 + bounce * 0.015;
   }
 
   public getDiscipleDefenseProfile(d: DiscipleData): { dodgeChance: number; guardDur: number; guardCd: number; guardChance: number } {
@@ -11228,7 +11230,7 @@ export class SectSystem {
     }
     if (!r.dst) r.dst = this.rtDest(v, d, r.ph);
     const q = r.dst;
-    if (v.tr || v.br || v.pk || v.job || v.carry) return;
+    if (v.tr || v.br || v.bedExit || v.pk || v.job || v.carry) return;
     if (q.trainB) {
       v.tr = {
         ln: d.ln,
@@ -11515,7 +11517,7 @@ export class SectSystem {
     }
     const q = ensureDiscipleQuest(d, Math.max(1, this.st?.un || 1));
     d.ex += gain;
-    let leveled = false;
+    let levelsGained = 0;
     while (d.lv < CP[d.t]) {
       const need = getDiscipleExpNeed(d.lv);
       const curQuest = ensureDiscipleQuest(d, Math.max(1, this.st?.un || 1));
@@ -11528,7 +11530,7 @@ export class SectSystem {
       }
       d.ex -= need;
       d.lv++;
-      leveled = true;
+      levelsGained++;
       const growthMul = DISCIPLE_GRADE_META[(d.r ?? 0) as DiscipleGrade]?.growthMul ?? 1;
       (d.ln < 0 ? [24, 3, 2, 2, 3] : LN[d.ln].g).forEach((x, k) => {
         d.s[k] = Math.round(((d.s[k] || 0) + x * growthMul) * 10) / 10;
@@ -11538,10 +11540,10 @@ export class SectSystem {
         this.autoAwakenDiscipleLineage(v);
       }
     }
-    if (leveled) {
+    if (levelsGained > 0) {
       this.cb.sfx('lvl', v.m.position.x, v.m.position.z, { vol: 0.55, pitch: 1.08 });
       this.cb.pop(v.m.position.x, v.m.position.z, `⬆️ Lv.${d.lv}!`);
-      this.recordSectProgress('exp', 1);
+      this.recordSectProgress('exp', levelsGained);
     }
     if (d.lv >= 5 && d.ln < 0 && !d.ceremony && !this.isDiscipleOnboarding(d)) {
       this.autoAwakenDiscipleLineage(v);
@@ -11550,7 +11552,7 @@ export class SectSystem {
       if (this.st.au[1]) this.tryAutoBreakthrough(v);
       return;
     }
-    if (!leveled && q.cur >= q.target && d.ex >= getDiscipleExpNeed(d.lv)) {
+    if (levelsGained === 0 && q.cur >= q.target && d.ex >= getDiscipleExpNeed(d.lv)) {
       d.ex = Math.min(d.ex, getDiscipleExpNeed(d.lv));
     }
   }
@@ -15495,7 +15497,7 @@ export class SectSystem {
             if (re.destSt === 'heal') {
               if (sleepTargetB && liveBed) {
                 this.world.vacateBedSlot(sleepTargetB, liveBed.idx, v);
-                v.m.position.set(liveBed.sleepX, liveBed.topY, liveBed.sleepZ);
+                v.m.position.set(liveBed.sleepX, Math.max(0, liveBed.topY - 0.056), liveBed.sleepZ);
                 v.m.rotation.y = liveBed.bedYaw;
                 v.tx = liveBed.sleepX;
                 v.tz = liveBed.sleepZ;
@@ -16320,8 +16322,9 @@ export class SectSystem {
           continue;
         }
         const isBedSleep = !!(v.br?.k === 'sleep' && v.br.t > 0);
+        const isBedWake = !!(v.bedExit && (v.bedExit.wakeT || 0) > 0);
         if (a.blob) {
-          a.blob.visible = !isBedSleep;
+          a.blob.visible = !isBedSleep && !isBedWake;
           a.blob.position.y = 0.014;
           a.blob.scale.setScalar(0.84);
         }
@@ -16336,12 +16339,22 @@ export class SectSystem {
           if (a.forearm?.[0] && u.forearm?.[0]) a.forearm[0].rotation.copy(u.forearm[0].rotation);
           if (a.forearm?.[1] && u.forearm?.[1]) a.forearm[1].rotation.copy(u.forearm[1].rotation);
           a.body.rotation.copy(u.b.rotation);
-          const sleepE = isBedSleep ? Math.min(1, v.br.t / 0.22) : 0;
-          a.body.position.y = Math.max(
-            u.b.position.y,
-            0.24 * sleepE,
-            computeAvatarMinBodyY(a.body.rotation.x, a.leg[0].rotation.x, a.leg[1].rotation.x, !!a.master)
+          const standMinY = computeAvatarMinBodyY(
+            a.body.rotation.x,
+            a.leg[0].rotation.x,
+            a.leg[1].rotation.x,
+            !!a.master
           );
+          const standOrOtherY = Math.max(u.b.position.y, standMinY);
+          const liePitchFrac =
+            isBedSleep || isBedWake
+              ? Math.max(0, Math.min(1, -a.body.rotation.x / (Math.PI * 0.5)))
+              : 0;
+          const flushBedY = d.g ? 0.132 : 0.164;
+          a.body.position.y =
+            liePitchFrac > 0.01
+              ? lerp(standOrOtherY, flushBedY + (u.b.position.y - 0.088) * 0.35, liePitchFrac)
+              : standOrOtherY;
         }
         if (a.cp) {
           const isSit = !!(v.br && (v.br.k === 'sit' || v.br.k === 'eat' || v.br.k === 'teachat'));
@@ -17541,9 +17554,13 @@ export class SectSystem {
           const runMix = lpWalkEdge && far ? 1 : Math.min(1, (a.rwb || 0) * 1.15);
           if (runMix < 0.99) {
             const qG = { ...q };
-            this.guardPose(animGroup, br, qG, d.ln, h.wStyle ?? wProfCombat.style, shoulderXCombat);
-            if ((h.readyT || 0) > 0) {
-              qG.a1 -= 0.14 * (1 - Math.min(1, (h.readyT || 0) / 0.7));
+            if ((h.readyT || 0) > 0.18) {
+              this.waitingReadyPose(animGroup, k, i, qG, d.ln, h.wStyle ?? wProfCombat.style, shoulderXCombat);
+            } else {
+              this.guardPose(animGroup, br, qG, d.ln, h.wStyle ?? wProfCombat.style, shoulderXCombat);
+              if ((h.readyT || 0) > 0) {
+                qG.a1 -= 0.14 * (1 - Math.min(1, (h.readyT || 0) / 0.7));
+              }
             }
             q.lx = lerp(qG.lx, q.lx, runMix);
             q.rx = lerp(qG.rx, q.rx, runMix);
@@ -20435,12 +20452,14 @@ export class SectSystem {
           ea1: lerp(-0.32, -0.46 - Math.max(0, w) * 0.32, pv.rwb),
         };
 
-        rig.towerWt = pv.waitingRespawn && !moving ? 1 : 0;
+        const isWaitingMonster =
+          pv.waitingRespawn || pv.introPhase === 'spawn_wait' || (pv.entryWaitT || 0) > 0;
+        rig.towerWt = isWaitingMonster && !moving ? 1 : 0;
         if (pv.swt <= 0 && pv.jumpT <= 0 && pv.introPhase !== 'walk') {
           const runMix = Math.min(1, pv.rwb * 1.15);
           if (runMix < 0.99) {
             const qG = { ...q };
-            if (pv.waitingRespawn) {
+            if (isWaitingMonster) {
               this.waitingReadyPose(animGroup, time, i, qG, d.ln, rig.wStyle ?? wProf.style, shoulderXPv);
             } else {
               this.guardPose(animGroup, br, qG, d.ln, rig.wStyle ?? wProf.style, shoulderXPv);
@@ -20555,11 +20574,11 @@ export class SectSystem {
               ? chgCp
               : moving
               ? 0.22
-              : pv.waitingRespawn
+              : isWaitingMonster
               ? 0.12
               : 0.05;
           rig.cpk = (rig.cpk || 0) + (q_ - (rig.cpk || 0)) * Math.min(1, dt * 6);
-          rig.cp.rotation.x = 0.1 + rig.cpk + Math.sin(time * (pv.chargeHold ? 7.2 : moving ? 5.5 : pv.waitingRespawn ? 2.6 : 1.5) + i) * (pv.chargeHold ? 0.055 : 0.035);
+          rig.cp.rotation.x = 0.1 + rig.cpk + Math.sin(time * (pv.chargeHold ? 7.2 : moving ? 5.5 : isWaitingMonster ? 2.4 : 1.5) + i) * (pv.chargeHold ? 0.055 : 0.035);
         }
         if (rig.blob) {
           const airHeight = Math.max(0, pv.y - surfY);

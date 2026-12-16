@@ -345,10 +345,11 @@ export default function App() {
           baseUtilityBottom = Math.max(baseSpBottom, Math.ceil(vh - uRect.top));
         }
       }
-      setFollowBottomPx(
-        vw >= 1200 ? Math.max(12, baseSpBottom - spHeightPx) : baseUtilityBottom + 8
-      );
+      const nextFollowBottom =
+        vw >= 1200 ? Math.max(12, baseSpBottom - spHeightPx) : baseUtilityBottom + 5;
+      setFollowBottomPx(nextFollowBottom);
       let nextSvfBottom = baseUtilityBottom + 10;
+      let nextFollowClearance = 0;
       if (followBarRef.current) {
         const fbRect = followBarRef.current.getBoundingClientRect();
         const popEl = followBarRef.current.querySelector('.followSkillPop');
@@ -358,7 +359,11 @@ export default function App() {
         if (effectiveTop > 0) {
           nextSvfBottom = Math.max(nextSvfBottom, Math.ceil(vh - effectiveTop) + 8);
         }
+        if (hasFollowedActorBar && vw < 1200 && fbRect.top > 0) {
+          nextFollowClearance = Math.max(0, Math.ceil(vh - fbRect.top) - baseSpBottom + 12);
+        }
       }
+      engineRef.current?.setFollowClearance(nextFollowClearance);
       setSvfBottomPx(nextSvfBottom);
     };
     syncHeights();
@@ -430,12 +435,56 @@ export default function App() {
     levelsView?: 'roadmap' | 'villagers';
     manageView?: SectManageView;
   }) => {
-    const autoTab: SectLevelTab =
-      hud && hud.sectClaimable === 0 && hud.unreadStoryCount > 0 ? 'story' : 'quests';
+    let autoTab: SectLevelTab = 'quests';
+    let autoQuestTab: SectQuestTab = 'daily';
+    if (engine) {
+      const sl = engine.sect.getSectLevelState();
+      const hasPeriodReady = (
+        quests: { cur: number; target: number; claimed?: boolean }[] | undefined,
+        bonusClaimed?: boolean
+      ) =>
+        Boolean(
+          quests &&
+            (quests.some((q) => !q.claimed && q.cur >= q.target) ||
+              (!bonusClaimed && quests.length > 0 && quests.every((q) => q.cur >= q.target)))
+        );
+
+      const dailyReady = hasPeriodReady(sl.daily?.quests, sl.daily?.bonusClaimed);
+      const weeklyReady = hasPeriodReady(sl.weekly?.quests, sl.weekly?.bonusClaimed);
+      const monthlyReady = hasPeriodReady(sl.monthly?.quests, sl.monthly?.bonusClaimed);
+      const commReady = sl.commissions.some((c) => c.cur >= c.target);
+      const milestoneReady = engine.sect.getSectMilestones().some((m) => m.ready);
+
+      let unclaimedLevels = 0;
+      for (let lv = 2; lv <= sl.lv; lv++) {
+        if (!sl.claimedLevels.includes(lv)) unclaimedLevels++;
+      }
+
+      if (dailyReady) {
+        autoQuestTab = 'daily';
+      } else if (weeklyReady) {
+        autoQuestTab = 'weekly';
+      } else if (monthlyReady) {
+        autoQuestTab = 'monthly';
+      } else if (commReady) {
+        autoQuestTab = 'commissions';
+      } else if (milestoneReady) {
+        autoQuestTab = 'milestones';
+      } else if (!opts?.tab) {
+        if (unclaimedLevels > 0) {
+          autoTab = 'levels';
+        } else if (hud && hud.unreadStoryCount > 0) {
+          autoTab = 'story';
+        }
+      }
+    } else if (hud && hud.sectClaimable === 0 && hud.unreadStoryCount > 0) {
+      autoTab = 'story';
+    }
+
     openModal({
       type: 'sectLevel',
       initialTab: opts?.tab ?? autoTab,
-      initialQuestTab: opts?.questTab,
+      initialQuestTab: opts?.questTab ?? autoQuestTab,
       initialLevelsView: opts?.levelsView,
       initialManageView: opts?.manageView,
     });
@@ -857,7 +906,7 @@ export default function App() {
             <div
               id="hudUtilityRow"
               ref={utilityRowRef}
-              style={{ bottom: `calc(var(--sp-bottom) + ${spHeightPx + 8}px)` }}
+              style={{ bottom: `calc(var(--sp-bottom) + ${spHeightPx + 6}px)` }}
             >
               <div id="zoneSwitchDock">
                 <div className="viewSwitchGroup" role="group" aria-label="สลับมุมมองเกาะ">
@@ -898,7 +947,8 @@ export default function App() {
               </div>
 
               <div id="hudQuick">
-                {(() => {
+                {!hasFollowedActorBar &&
+                  (() => {
                   const bookedPop = hud.popE + hud.pendingRecruits;
                   const hasOpenSlot = bookedPop < hud.eliteCap && bookedPop < hud.totalPopCap;
                   const isFree = hud.qCount > 0;

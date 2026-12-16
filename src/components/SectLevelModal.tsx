@@ -656,9 +656,14 @@ export function SectLevelModal({
   const [questTab, setQuestTab] = useState<SectQuestTab>(initialQuestTab);
   const [questPage, setQuestPage] = useState(0);
   const [levelsView, setLevelsView] = useState<SectLevelsView>(initialLevelsView);
-  const [levelPage, setLevelPage] = useState(() =>
-    Math.floor((engine.sect.getSectLevelBuffs().lv - 1) / LEVEL_PAGE_SIZE)
-  );
+  const [levelPage, setLevelPage] = useState(() => {
+    const sl0 = engine.sect.getSectLevelState();
+    const curLv0 = engine.sect.getSectLevelBuffs().lv;
+    const unclaimed0 = SECT_LEVEL_DEFS.find(
+      (def) => def.lv >= 2 && def.lv <= curLv0 && !sl0.claimedLevels.includes(def.lv)
+    )?.lv;
+    return Math.floor(((unclaimed0 ?? curLv0) - 1) / LEVEL_PAGE_SIZE);
+  });
   const [storyPage, setStoryPage] = useState(() =>
     Math.max(0, engine.getUnlockedStoryKeys().length - 1)
   );
@@ -722,9 +727,34 @@ export function SectLevelModal({
   const totalMissionClaimable =
     dailyMeta.badge + weeklyMeta.badge + monthlyMeta.badge + commReadyCount + milestoneReadyCount;
 
+  const firstUnclaimedLv = SECT_LEVEL_DEFS.find(
+    (def) => def.lv >= 2 && def.lv <= buffs.lv && !sl.claimedLevels.includes(def.lv)
+  )?.lv;
   const unclaimedLevelCount = SECT_LEVEL_DEFS.filter(
     (def) => def.lv >= 2 && def.lv <= buffs.lv && !sl.claimedLevels.includes(def.lv)
   ).length;
+  const firstReadyQuestTab: SectQuestTab =
+    dailyMeta.badge > 0
+      ? 'daily'
+      : weeklyMeta.badge > 0
+      ? 'weekly'
+      : monthlyMeta.badge > 0
+      ? 'monthly'
+      : commReadyCount > 0
+      ? 'commissions'
+      : milestoneReadyCount > 0
+      ? 'milestones'
+      : questTab;
+  const activeQuestTabBadge =
+    questTab === 'daily'
+      ? dailyMeta.badge
+      : questTab === 'weekly'
+      ? weeklyMeta.badge
+      : questTab === 'monthly'
+      ? monthlyMeta.badge
+      : questTab === 'commissions'
+      ? commReadyCount
+      : milestoneReadyCount;
 
   const isPeriodQuest = questTab === 'daily' || questTab === 'weekly' || questTab === 'monthly';
   const activePeriod =
@@ -780,9 +810,16 @@ export function SectLevelModal({
         )
       : 100;
 
-  const commPages = Math.max(1, Math.ceil(sl.commissions.length / QUEST_PAGE_SIZE));
+  const sortedCommissions = [...sl.commissions].sort(
+    (a, b) => Number(b.cur >= b.target) - Number(a.cur >= a.target)
+  );
+  const sortedMilestones = [...milestones].sort((a, b) => {
+    const rank = (m: (typeof milestones)[number]) => (m.ready ? 0 : m.allDone ? 2 : 1);
+    return rank(a) - rank(b);
+  });
+  const commPages = Math.max(1, Math.ceil(sortedCommissions.length / QUEST_PAGE_SIZE));
   const safeCommPage = Math.min(questPage, commPages - 1);
-  const milestonePages = Math.max(1, Math.ceil(milestones.length / QUEST_PAGE_SIZE));
+  const milestonePages = Math.max(1, Math.ceil(sortedMilestones.length / QUEST_PAGE_SIZE));
   const safeMilestonePage = Math.min(questPage, milestonePages - 1);
 
   return (
@@ -817,7 +854,12 @@ export function SectLevelModal({
               role="tab"
               aria-selected={view === 'quests'}
               className={`smTab${view === 'quests' ? ' on' : ''}`}
-              onClick={() => setView('quests')}
+              onClick={() => {
+                if (view !== 'quests' && activeQuestTabBadge === 0 && totalMissionClaimable > 0) {
+                  setQuestTab(firstReadyQuestTab);
+                }
+                setView('quests');
+              }}
             >
               <span>ภารกิจ</span>
               {totalMissionClaimable > 0 && (
@@ -830,7 +872,7 @@ export function SectLevelModal({
               aria-selected={view === 'levels'}
               className={`smTab${view === 'levels' ? ' on' : ''}`}
               onClick={() => {
-                setLevelPage(Math.floor((buffs.lv - 1) / LEVEL_PAGE_SIZE));
+                setLevelPage(Math.floor(((firstUnclaimedLv ?? buffs.lv) - 1) / LEVEL_PAGE_SIZE));
                 setView('levels');
               }}
             >
@@ -892,11 +934,11 @@ export function SectLevelModal({
                     type="button"
                     role="tab"
                     aria-selected={questTab === item.id}
-                    className={questTab === item.id ? 'on' : ''}
+                    className={`${questTab === item.id ? 'on' : ''}${item.badge > 0 ? ' hasReady' : ''}`.trim()}
                     onClick={() => setQuestTab(item.id)}
                   >
-                    {item.label}
-                    {item.badge > 0 ? ` (${item.badge})` : ''}
+                    <span>{item.label}</span>
+                    {item.badge > 0 && <span className="smSegBadge">{item.badge}</span>}
                   </button>
                 ))}
               </div>
@@ -936,33 +978,39 @@ export function SectLevelModal({
                   </div>
 
                   <div className="smList">
-                    {activePeriod.quests.map((dq) => {
-                      const pct = Math.max(0, Math.min(100, Math.round((dq.cur / Math.max(1, dq.target)) * 100)));
-                      const isDone = dq.cur >= dq.target;
-                      const isClaimed = Boolean(dq.claimed);
-                      return (
-                        <QuestRow
-                          key={dq.id}
-                          icon={dq.icon}
-                          title={dq.title}
-                          desc={dq.desc}
-                          cur={dq.cur}
-                          target={dq.target}
-                          rewardExp={dq.rewardExp}
-                          rewardGems={dq.rewardGems}
-                          rewardEs={dq.rewardEs}
-                          rewardTickets={dq.rewardTickets}
-                          isReady={isDone && !isClaimed}
-                          isDone={isClaimed}
-                          actionLabel={isClaimed ? '✓' : isDone ? 'รับ' : `${pct}%`}
-                          actionDisabled={!isDone || isClaimed}
-                          onAction={() => {
-                            activePeriod.onClaimQuest(dq.id);
-                            onRefresh();
-                          }}
-                        />
-                      );
-                    })}
+                    {[...activePeriod.quests]
+                      .sort((a, b) => {
+                        const rank = (q: (typeof activePeriod.quests)[number]) =>
+                          q.claimed ? 2 : q.cur >= q.target ? 0 : 1;
+                        return rank(a) - rank(b);
+                      })
+                      .map((dq) => {
+                        const pct = Math.max(0, Math.min(100, Math.round((dq.cur / Math.max(1, dq.target)) * 100)));
+                        const isDone = dq.cur >= dq.target;
+                        const isClaimed = Boolean(dq.claimed);
+                        return (
+                          <QuestRow
+                            key={dq.id}
+                            icon={dq.icon}
+                            title={dq.title}
+                            desc={dq.desc}
+                            cur={dq.cur}
+                            target={dq.target}
+                            rewardExp={dq.rewardExp}
+                            rewardGems={dq.rewardGems}
+                            rewardEs={dq.rewardEs}
+                            rewardTickets={dq.rewardTickets}
+                            isReady={isDone && !isClaimed}
+                            isDone={isClaimed}
+                            actionLabel={isClaimed ? '✓' : isDone ? 'รับ' : `${pct}%`}
+                            actionDisabled={!isDone || isClaimed}
+                            onAction={() => {
+                              activePeriod.onClaimQuest(dq.id);
+                              onRefresh();
+                            }}
+                          />
+                        );
+                      })}
                   </div>
                 </>
               )}
@@ -998,7 +1046,7 @@ export function SectLevelModal({
                     </div>
                   )}
                   <div className="smList">
-                    {sl.commissions
+                    {sortedCommissions
                       .slice(safeCommPage * QUEST_PAGE_SIZE, (safeCommPage + 1) * QUEST_PAGE_SIZE)
                       .map((comm) => {
                         const pct = Math.max(
@@ -1061,7 +1109,7 @@ export function SectLevelModal({
                     </div>
                   )}
                   <div className="smList">
-                    {milestones
+                    {sortedMilestones
                       .slice(
                         safeMilestonePage * QUEST_PAGE_SIZE,
                         (safeMilestonePage + 1) * QUEST_PAGE_SIZE
@@ -1176,11 +1224,11 @@ export function SectLevelModal({
                     </div>
                   </div>
                   <div className="smTableWrap">
-                  <table className="smTable isTight" aria-label="ตารางเลเวลสำนัก">
+                  <table className="smTable isTight isLvTable" aria-label="ตารางเลเวลสำนัก">
                     <colgroup>
-                      <col style={{ width: '28%' }} />
-                      <col style={{ width: '54%' }} />
-                      <col style={{ width: '18%' }} />
+                      <col style={{ width: '27%' }} />
+                      <col style={{ width: '53%' }} />
+                      <col style={{ width: '20%' }} />
                     </colgroup>
                     <thead>
                       <tr>
@@ -1211,11 +1259,11 @@ export function SectLevelModal({
                             </td>
                             <td className="isR">
                               {def.lv === 1 ? (
-                                <span className="smMuted">เริ่ม</span>
+                                <span className="smLvStatusSlot smMuted">เริ่ม</span>
                               ) : canClaim ? (
                                 <button
                                   type="button"
-                                  className="smBtn isXs isOk"
+                                  className="smBtn isXs isOk smLvClaimBtn"
                                   onClick={() => {
                                     engine.claimSectLevelReward(def.lv);
                                     onRefresh();
@@ -1224,9 +1272,9 @@ export function SectLevelModal({
                                   รับ
                                 </button>
                               ) : claimed ? (
-                                <span className="smOk">✓</span>
+                                <span className="smLvStatusSlot smOk">✓</span>
                               ) : (
-                                <span className="smMuted">🔒</span>
+                                <span className="smLvStatusSlot smMuted">🔒</span>
                               )}
                             </td>
                           </tr>

@@ -1,31 +1,12 @@
 import type { CSSProperties, Dispatch, RefObject, SetStateAction } from 'react';
-import { WEAPON_CATEGORY_META } from '../game/constants';
 import {
   SkySectEngine,
   computeChargeVisual,
   computeHpTickBg,
   type HudSnapshot,
 } from '../game/engine';
-import {
-  FORGE_ELEMENT_MAP,
-  GEAR_RARITY_COLOR,
-  GEAR_RARITY_NAME,
-  GEAR_SLOT_ICON,
-  GEAR_SLOT_SHORT,
-  gearScore,
-  getGearWeaponCategory,
-} from '../game/gear';
-import type { GearItem, GearSlot } from '../types/game';
 import { fmtCombatNum, fmtShortHealTime, toLightInk } from '../utils/hudHelpers';
-import { CharacterPortrait, GearArtwork } from './SectArtwork';
-
-const FOLLOW_STAT_META = [
-  { icon: '❤️', short: 'ชีวิต' },
-  { icon: '⚔️', short: 'โจมตี' },
-  { icon: '🛡️', short: 'ป้องกัน' },
-  { icon: '⚡', short: 'ว่องไว' },
-  { icon: '💫', short: 'ปราณ' },
-] as const;
+import { CharacterPortrait } from './SectArtwork';
 
 interface FollowBarProps {
   engine: SkySectEngine | null;
@@ -59,7 +40,7 @@ export function FollowBar({
   const chargeFull = isChargeUnleashing || (isChargingHold && chargePct >= 0.98);
   const chargeDeg = isRunningCharge
     ? `${Math.round(chargePct * 360)}deg`
-    : chargeMax > 0
+    : chargeMax > 0 && chargeCur > 0
     ? `${Math.round((chargeCur / chargeMax) * 360)}deg`
     : '0deg';
   const hpTicks = fa.barKind === 'hp' && fa.hpMax ? computeHpTickBg(fa.hpMax, 10) : 'none';
@@ -76,10 +57,6 @@ export function FollowBar({
     chips: string[];
     desc: string;
     isLocked?: boolean;
-    gearSlot?: GearSlot;
-    gearItem?: GearItem | null;
-    gearLn?: number;
-    rarColor?: string;
   } | null = null;
 
   if (followSkillKey === 'basic' && basic) {
@@ -116,7 +93,7 @@ export function FollowBar({
         ? `⏳ ชาร์จ ${Math.round(chargePct * 100)}%`
         : basic.isSwinging
         ? `ออกท่า: ${basic.moveName}`
-        : chargeMax > 0
+        : chargeMax > 0 && chargeCur > 0
         ? `สแตก ${chargeCur}/${chargeMax}`
         : 'ตีธรรมดา',
       chips: bChips,
@@ -144,60 +121,6 @@ export function FollowBar({
       ],
       desc: gs.desc,
     };
-  } else if (followSkillKey?.startsWith('gear:') && fa.gear) {
-    const slotKey = followSkillKey.slice(5) as GearSlot;
-    const slotEntry = fa.gear.slots.find((s) => s.slot === slotKey);
-    if (slotEntry) {
-      const it = slotEntry.item;
-      const rarCol = it ? GEAR_RARITY_COLOR[it.rarity] : '#c9b389';
-      const elDef = it?.element ? FORGE_ELEMENT_MAP[it.element] : undefined;
-      const enhLbl =
-        slotKey === 'weapon' ? fa.gear.weaponEnhanceLabel : fa.gear.armorEnhanceLabel;
-      const chips: string[] = [];
-      if (it) {
-        chips.push(`⭐ คะแนน ${gearScore(it).toLocaleString('en')}`);
-        if (elDef) {
-          chips.push(`${elDef.glyph} ธาตุ${elDef.name} (${elDef.bonusText})`);
-        }
-        if (slotKey === 'weapon') {
-          const catMeta = WEAPON_CATEGORY_META[getGearWeaponCategory(it)];
-          chips.push(`${catMeta.icon} ${catMeta.label}`);
-        }
-        FOLLOW_STAT_META.forEach((sm, idx) => {
-          const val = Math.round(it.stats?.[idx] || 0);
-          if (val > 0) chips.push(`${sm.icon} +${val.toLocaleString('en')}`);
-        });
-      }
-      if (enhLbl) {
-        chips.push(`🔨 ตีบวก ${enhLbl}`);
-      }
-      if (slotKey === 'weapon' && fa.gear.weaponSkinName) {
-        chips.push(`✨ สกิน: ${fa.gear.weaponSkinName}`);
-      }
-      const descText = it
-        ? slotKey === 'weapon' && basic
-          ? `${basic.normalDesc}${
-              fa.specialAttack && chargeMax > 0
-                ? ` · ท่าชาร์จ ${fa.specialAttack.icon} ${fa.specialAttack.name}`
-                : ''
-            }`
-          : `${GEAR_SLOT_SHORT[slotKey]}ประจำตัวศิษย์ (สวมใส่ชุดเกราะร่วมกันได้ทุกสายอาชีพ)`
-        : `ยังไม่ได้สวมใส่${GEAR_SLOT_SHORT[slotKey]} · ศิษย์จะสวมใส่อุปกรณ์ที่ดีกว่าให้อัตโนมัติเมื่อเก็บได้`;
-      activeDetail = {
-        icon: it?.icon || GEAR_SLOT_ICON[slotKey],
-        name: it ? it.name : `${GEAR_SLOT_SHORT[slotKey]} (ว่าง)`,
-        badge: it
-          ? `${GEAR_SLOT_SHORT[slotKey]} · ${GEAR_RARITY_NAME[it.rarity]} Lv.${it.lv || 1}`
-          : `${GEAR_SLOT_SHORT[slotKey]} · ยังไม่สวมใส่`,
-        chips,
-        desc: descText,
-        isLocked: !it,
-        gearSlot: slotKey,
-        gearItem: it,
-        gearLn: fa.gear.ln,
-        rarColor: rarCol,
-      };
-    }
   } else if (followSkillKey && fa.skills) {
     const sk = fa.skills.find((s) => s.slot === followSkillKey);
     if (sk) {
@@ -234,39 +157,11 @@ export function FollowBar({
       style={{ bottom: `${followBottomPx}px` }}
     >
       {activeDetail && (
-        <div
-          className={`followSkillPop${activeDetail.isLocked ? ' isLocked' : ''}`}
-          style={
-            activeDetail.rarColor
-              ? ({ borderColor: toLightInk(activeDetail.rarColor, '#cbd5e1') } as CSSProperties)
-              : undefined
-          }
-        >
+        <div className={`followSkillPop${activeDetail.isLocked ? ' isLocked' : ''}`}>
           <div className="followSkillPopHead">
-            {activeDetail.gearSlot ? (
-              <span className="followSkillPopIcon isGear">
-                <GearArtwork
-                  item={activeDetail.gearItem}
-                  slot={activeDetail.gearSlot}
-                  ln={activeDetail.gearLn}
-                  muted={!activeDetail.gearItem}
-                  className="isInspectSm"
-                />
-              </span>
-            ) : (
-              <span className="followSkillPopIcon">{activeDetail.icon}</span>
-            )}
+            <span className="followSkillPopIcon">{activeDetail.icon}</span>
             <div className="followSkillPopTitleWrap">
-              <span
-                className="followSkillPopName"
-                style={
-                  activeDetail.rarColor
-                    ? { color: toLightInk(activeDetail.rarColor, '#0f172a') }
-                    : undefined
-                }
-              >
-                {activeDetail.name}
-              </span>
+              <span className="followSkillPopName">{activeDetail.name}</span>
               <span className="followSkillPopBadge">{activeDetail.badge}</span>
             </div>
             <button
@@ -326,15 +221,15 @@ export function FollowBar({
             )}
           </span>
           <div className="followHeadText">
-            <span className="followName" style={{ color: toLightInk(fa.color, '#0f172a') }}>
-              {fa.icon} {fa.name}
-            </span>
-            {(fa.sub || fa.subMeta) && (
-              <div className="followMetaRow">
-                <span className="followSub">{fa.sub}</span>
-                {fa.subMeta && <span className="followSubMeta">{fa.subMeta}</span>}
-              </div>
-            )}
+            <div className="followTitleRow">
+              <span className="followName" style={{ color: toLightInk(fa.color, '#0f172a') }}>
+                {fa.icon} {fa.name}
+              </span>
+              {fa.sub && (
+                <span className={`followSub${fa.subMeta ? ' isFluid' : ''}`}>{fa.sub}</span>
+              )}
+            </div>
+            {fa.subMeta && <span className="followSubMeta">{fa.subMeta}</span>}
           </div>
         </div>
         <div className="followBtns">
@@ -358,83 +253,21 @@ export function FollowBar({
         </div>
       </div>
 
-      <div className="followVitals">
-        <div className="followActRow">
-          <span className="followAct">{fa.activity}</span>
-          {fa.barKind !== 'none' && (
-            <span className="followBarStat">
-              {fa.barLabel}
-              {fa.healRemSec != null && fa.healRemSec > 0 && (
-                <span className="followHealTime"> · ⏱{fmtShortHealTime(fa.healRemSec)}</span>
-              )}
-            </span>
-          )}
-        </div>
-
+      <div
+        className={`followVitalBar ${fa.barKind}`}
+        style={fa.barKind === 'hp' ? ({ '--hp-ticks': hpTicks } as CSSProperties) : undefined}
+      >
+        {fa.barKind !== 'none' && <i className="followVitalFill" style={{ width: `${fa.pct}%` }} />}
+        <span className="followAct">{fa.activity}</span>
         {fa.barKind !== 'none' && (
-          <div className="followTrackRow">
-            <div
-              className={`followTrack ${fa.barKind}`}
-              style={{ '--hp-ticks': hpTicks } as CSSProperties}
-            >
-              <i style={{ width: `${fa.pct}%` }} />
-            </div>
-          </div>
+          <span className="followBarStat">
+            {fa.barLabel}
+            {fa.healRemSec != null && fa.healRemSec > 0 && (
+              <span className="followHealTime"> · ⏱{fmtShortHealTime(fa.healRemSec)}</span>
+            )}
+          </span>
         )}
       </div>
-
-      {fa.kind === 'disciple' &&
-        fa.gear &&
-        (() => {
-          const gear = fa.gear;
-          return (
-            <div className="followGearSection">
-              <div className="followGearStrip" role="group" aria-label="อาวุธและชุดเกราะ">
-                {gear.slots.map(({ slot, item }) => {
-                  const key = `gear:${slot}`;
-                  const rarColor = item
-                    ? toLightInk(GEAR_RARITY_COLOR[item.rarity], '#0f172a')
-                    : '#94a3b8';
-                  const enhLbl =
-                    slot === 'weapon' ? gear.weaponEnhanceLabel : gear.armorEnhanceLabel;
-                  const titleText = item
-                    ? `${GEAR_SLOT_SHORT[slot]}: ${item.name} (Lv.${item.lv || 1})${
-                        enhLbl ? ` ${enhLbl}` : ''
-                      }`
-                    : `${GEAR_SLOT_SHORT[slot]} (ว่าง)`;
-                  return (
-                    <button
-                      key={slot}
-                      type="button"
-                      onClick={() => setFollowSkillKey((cur) => (cur === key ? null : key))}
-                      title={titleText}
-                      aria-label={titleText}
-                      className={`followGearTile${item ? ' isEquipped' : ' isEmpty'}${
-                        followSkillKey === key ? ' isSelected' : ''
-                      }`}
-                      style={{ '--gear-col': rarColor } as CSSProperties}
-                    >
-                      <div className="followGearIconWrap">
-                        <GearArtwork
-                          item={item}
-                          slot={slot}
-                          ln={gear.ln}
-                          muted={!item}
-                          className="isFollowSlot"
-                        />
-                        {item && (
-                          <span className="followGearLvTag" style={{ color: rarColor }}>
-                            {item.lv || 1}
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })()}
 
       {fa.kind === 'disciple' &&
         (basic || fa.guardSkill || (fa.skills && fa.skills.length > 0)) && (
@@ -466,9 +299,7 @@ export function FollowBar({
                       } as CSSProperties)
                     : undefined
                 }
-                title={`${basic.styleLabel || basic.label}${
-                  chargeMax > 0 ? ` · สแตก ${chargeCur}/${chargeMax}` : ''
-                } · แตะเพื่อดูรายละเอียด`}
+                title={`${basic.styleLabel || basic.label} · แตะเพื่อดูรายละเอียด`}
               >
                 <div
                   className={`followCdIconBox${
@@ -487,40 +318,35 @@ export function FollowBar({
                   </span>
                   {basicCooling && <span className="followCdMask" />}
                 </div>
-                {chargeMax > 0 && (
+                {chargeMax > 0 ? (
                   <div className="followBasicPips" aria-hidden="true">
-                    {isRunningCharge && chargeVis && (
+                    {isRunningCharge && (
                       <span
                         className="followStackRunFill"
                         style={{
                           width: `${Math.round(chargePct * 100)}%`,
-                          background: chargeVis.grad,
-                          boxShadow: `0 0 6px ${chargeVis.glow}`,
+                          background: chargeVis?.color ?? '#fbbf24',
+                          boxShadow: chargeVis?.glow ? `0 0 8px ${chargeVis.glow}` : undefined,
                         }}
                       />
                     )}
-                    {Array.from({ length: chargeMax }).map((_, idx) => (
-                      <span
+                    {Array.from({ length: Math.min(7, chargeMax) }, (_, idx) => (
+                      <i
                         key={idx}
-                        className={`followBasicPip${!isRunningCharge && idx < chargeCur ? ' isOn' : ''}`}
+                        className={`followBasicPip${idx < chargeCur ? ' isOn' : ''}`}
+                        style={
+                          isRunningCharge && idx < chargeCur && chargeVis
+                            ? { background: chargeVis.color, borderColor: chargeVis.color }
+                            : undefined
+                        }
                       />
                     ))}
                   </div>
+                ) : (
+                  <span className="followCdLbl">
+                    {basic.isSwinging ? '⚡ตี' : 'ปกติ'}
+                  </span>
                 )}
-                <span
-                  className="followCdLbl"
-                  style={chargeVis ? { color: toLightInk(chargeVis.color, '#92400e') } : undefined}
-                >
-                  {isChargeUnleashing
-                    ? '⚡ปล่อย'
-                    : isChargingHold
-                    ? `⏳${Math.round(chargePct * 100)}%`
-                    : chargeMax > 0
-                    ? `${chargeCur}/${chargeMax}`
-                    : basic.isSwinging
-                    ? '⚡ตี'
-                    : 'ปกติ'}
-                </span>
               </button>
             )}
 
@@ -612,3 +438,4 @@ export function FollowBar({
     </div>
   );
 }
+

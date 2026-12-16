@@ -2917,8 +2917,15 @@ export class WorldState {
     for (const v of this.vs) {
       if (!v.hold && !((v.drop || 0) > 0)) {
         const isEnteringBed = !!(v.br?.k === 'sleep' && v.br.entered);
-        const isWorking = !v._mv || isEnteringBed || !!(v.job || (v.task && !v.task.drop) || v.tr || v.pk?.td || v.fe || v.proc);
-        const isBedSleeping = !!(v.br?.k === 'sleep' && v.br.t > 0);
+        const isWorking =
+          !v._mv ||
+          isEnteringBed ||
+          !!v.bedExit ||
+          !!(v.job || (v.task && !v.task.drop) || v.tr || v.pk?.td || v.fe || v.proc);
+        const isBedSleeping = !!(
+          (v.br?.k === 'sleep' && v.br.t > 0) ||
+          (v.bedExit && (v.bedExit.wakeT || 0) > 0)
+        );
         Ls.push([
           v.m.position as THREE.Vector3 & { ghost?: number },
           0.12,
@@ -3194,7 +3201,9 @@ export class WorldState {
     }
 
     // Gentle tangential + repulsive steering around neighboring actors on Sect Island
-    if (d > 0.34) {
+    // Keep straight corridor alignment when entering/exiting a bed slot
+    const inBedCorridor = !!((actorSelf?.br?.k === 'sleep' && actorSelf.br.entered) || actorSelf?.bedExit);
+    if (d > 0.34 && !inBedCorridor) {
       let pax = 0;
       let paz = 0;
       const avoidR = 0.48;
@@ -3414,7 +3423,7 @@ export class WorldState {
     const yaw = b.in.rotation.y || 0;
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
-    const footOff = b.t === 46 ? (isVillager ? 0.48 : 0.41) : isVillager ? 0.56 : 0.42;
+    const footOff = b.t === 46 ? (isVillager ? 0.45 : 0.39) : isVillager ? 0.50 : 0.40;
     return slots.map((sl, idx) => {
       const sleepLx = sl.lx;
       const sleepLz = sl.pillowLz + footOff;
@@ -3461,11 +3470,22 @@ export class WorldState {
     v.w = v.n = 0;
     if (prev?.k === 'sleep' && prev.bedB && prev.entryX != null && prev.entryZ != null && !v.hold) {
       const p = v.m.position;
-      if (Math.abs(p.x - prev.bedB.x) < 0.56 && Math.abs(p.z - prev.bedB.z) < 0.56) {
-        v.bedExit = { x: prev.entryX, z: prev.entryZ, b: prev.bedB, t: 2.2 };
-        v.tx = prev.entryX;
-        v.tz = prev.entryZ;
-        v._arrived = false;
+      if (Math.hypot(p.x - prev.bedB.x, p.z - prev.bedB.z) < 0.72) {
+        const wasLying = (prev.t || 0) > 0.04;
+        const wakeDur = wasLying ? 0.32 : 0;
+        v.bedExit = {
+          x: prev.entryX,
+          z: prev.entryZ,
+          b: prev.bedB,
+          t: 2.6,
+          wakeT: wakeDur,
+          wakeDur,
+          bedY: prev.bedY,
+          bedYaw: prev.bedYaw,
+        };
+        v.tx = wakeDur > 0 ? p.x : prev.entryX;
+        v.tz = wakeDur > 0 ? p.z : prev.entryZ;
+        v._arrived = wakeDur > 0;
       }
     }
   }
@@ -3709,19 +3729,19 @@ export class WorldState {
     }
     if (k === 'sleep') {
       if (b.bedX != null && b.bedZ != null) {
-        const settleK = Math.min(1, dt * 8);
+        const settleK = Math.min(1, dt * 10);
         p.x = lerp(p.x, b.bedX, settleK);
         p.z = lerp(p.z, b.bedZ, settleK);
       }
       if (b.bedYaw != null) {
         turn(v.m, b.bedYaw, adt * 10);
       }
-      const breath = Math.sin(this.atime * 1.9) * 0.014;
+      const breath = Math.sin(this.atime * 1.9) * 0.008;
       o.ln = -Math.PI * 0.5 * e;
-      o.by = 0.125 * e + breath * e;
+      o.by = 0.088 * e + breath * e;
       o.sitL = 0;
-      o.a0 = (-0.16 + breath * 1.8) * e;
-      o.a1 = (-0.22 - breath * 1.8) * e;
+      o.a0 = (-0.12 + breath * 1.6) * e;
+      o.a1 = (-0.18 - breath * 1.6) * e;
       const zSlot = Math.floor(b.t / 4.2);
       if (zSlot > (b._zPop || 0)) {
         b._zPop = zSlot;
@@ -4403,20 +4423,27 @@ export class WorldState {
         }
       }
 
-      if (v.zt && !v.job) {
+      if (v.bedExit) {
+        v.st = 0;
+        if ((v.bedExit.wakeT || 0) > 0) {
+          v.bedExit.wakeT = Math.max(0, (v.bedExit.wakeT || 0) - dt);
+          v.tx = p.x;
+          v.tz = p.z;
+          v._arrived = true;
+        } else {
+          v.bedExit.t -= dt;
+          const distToExit = Math.hypot(p.x - v.bedExit.x, p.z - v.bedExit.z);
+          if (v.bedExit.t <= 0 || distToExit < 0.12) {
+            v.bedExit = null;
+          } else {
+            v.tx = v.bedExit.x;
+            v.tz = v.bedExit.z;
+          }
+        }
+      } else if (v.zt && !v.job) {
         v.tx = v.zt.x;
         v.tz = v.zt.z;
         v.st = 0;
-      } else if (v.bedExit && !v.job && !v.br) {
-        v.bedExit.t -= dt;
-        const outOfBox =
-          Math.abs(p.x - v.bedExit.b.x) >= 0.58 || Math.abs(p.z - v.bedExit.b.z) >= 0.58;
-        if (v.bedExit.t <= 0 || outOfBox || Math.hypot(p.x - v.bedExit.x, p.z - v.bedExit.z) < 0.2) {
-          v.bedExit = null;
-        } else {
-          v.tx = v.bedExit.x;
-          v.tz = v.bedExit.z;
-        }
       } else if (v.br && !v.job) {
         if (v.br.k === 'sleep' && v.br.bedB) {
           if (v.br.bedB.dead) {
@@ -4435,7 +4462,7 @@ export class WorldState {
             if (!v.br.entered) {
               v.br.x = v.br.entryX;
               v.br.z = v.br.entryZ;
-              if (Math.hypot(p.x - v.br.entryX, p.z - v.br.entryZ) < 0.34) {
+              if (Math.hypot(p.x - v.br.entryX, p.z - v.br.entryZ) < 0.22) {
                 v.br.entered = true;
                 v.br.x = v.br.bedX;
                 v.br.z = v.br.bedZ;
@@ -4578,8 +4605,11 @@ export class WorldState {
 
       const u = v.m.userData;
       v.sh = Math.max(0, (v.sh || 0) - dt);
+      const inBedPrecision = !!(v.bedExit || (v.br?.k === 'sleep' && v.br.entered));
       const arR =
-        (v.look || 0) > 0
+        inBedPrecision
+          ? 0.08
+          : (v.look || 0) > 0
           ? 0.24
           : v.job
           ? 0.14
@@ -4598,12 +4628,14 @@ export class WorldState {
           : v.br || v.pk
           ? 0.16
           : 0.22;
-      const stopR = arR + 0.08;
+      const stopR = inBedPrecision ? 0.11 : arR + 0.08;
       const isCeremonyLocked = !!(v.ceremonyStill || v.ceremonyFinish);
       const isAirborne = !isCeremonyLocked && (p.ghost || 0) > 0;
       const isDropping = !!(v.task?.drop && (v.task.dropT || 0) > 0 && !v.job);
+      const isWakingOnBed = !!(v.bedExit && (v.bedExit.wakeT || 0) > 0);
       const stayStillInAction =
         isCeremonyLocked ||
+        isWakingOnBed ||
         (!isAirborne &&
           (isDropping ||
             !!(v.br && v.br.t > 0 && !v.job) ||
@@ -4891,6 +4923,11 @@ export class WorldState {
         // Wait for airborne qinggong descent to finish touching down before any gathering/building/resting work begins
         v.vx = 0;
         v.vz = 0;
+      } else if (v.bedExit && (v.bedExit.wakeT || 0) > 0) {
+        // Standing smoothly up from lying on bed before walking straight out
+        if ((v.ps?.ln ?? 0) > -0.75) {
+          turn(v.m, Math.atan2(v.bedExit.x - p.x, v.bedExit.z - p.z), adt * 9);
+        }
       } else if (v.zp && !v.job) {
         a0 = v.zp.a0;
         a1 = v.zp.a1;
@@ -5490,22 +5527,30 @@ export class WorldState {
       const baseGroundY = this.jy(p);
       let sleepSurfaceY = baseGroundY;
       if (v.br?.k === 'sleep' && v.br.bedY != null) {
+        const deckLiftY = Math.max(baseGroundY, v.br.bedY - 0.056);
         if (v.br.t > 0) {
-          const sleepEnv = Math.min(1, Math.min(v.br.t / 0.22, Math.max(0, (v.br.d - v.br.t) / 0.22)));
-          const deckLiftY = Math.max(baseGroundY, v.br.bedY - 0.056);
+          const sleepEnv = Math.min(1, Math.min(v.br.t / 0.24, Math.max(0, (v.br.d - v.br.t) / 0.24)));
           sleepSurfaceY = lerp(deckLiftY, v.br.bedY, sleepEnv);
         } else if (v.br.entered && v.br.bedB) {
           const distCenter = Math.hypot(p.x - v.br.bedB.x, p.z - v.br.bedB.z);
-          if (distCenter < 0.52) {
-            const stepFrac = Math.max(0, Math.min(1, (0.52 - distCenter) / 0.14));
-            sleepSurfaceY = lerp(baseGroundY, Math.max(baseGroundY, v.br.bedY - 0.056), stepFrac);
+          if (distCenter < 0.56) {
+            const stepFrac = Math.max(0, Math.min(1, (0.56 - distCenter) / 0.16));
+            sleepSurfaceY = lerp(baseGroundY, deckLiftY, stepFrac);
           }
         }
       } else if (v.bedExit) {
-        const distCenter = Math.hypot(p.x - v.bedExit.b.x, p.z - v.bedExit.b.z);
-        if (distCenter < 0.52) {
-          const stepFrac = Math.max(0, Math.min(1, (0.52 - distCenter) / 0.14));
-          sleepSurfaceY = lerp(baseGroundY, baseGroundY + 0.044, stepFrac);
+        const exitBedY = v.bedExit.bedY ?? baseGroundY + 0.11;
+        const deckLiftY = Math.max(baseGroundY, exitBedY - 0.056);
+        if ((v.bedExit.wakeT || 0) > 0) {
+          const wakeDur = Math.max(0.1, v.bedExit.wakeDur || 0.32);
+          const wakeEnv = Math.max(0, Math.min(1, (v.bedExit.wakeT || 0) / wakeDur));
+          sleepSurfaceY = lerp(deckLiftY, exitBedY, wakeEnv);
+        } else {
+          const distCenter = Math.hypot(p.x - v.bedExit.b.x, p.z - v.bedExit.b.z);
+          if (distCenter < 0.56) {
+            const stepFrac = Math.max(0, Math.min(1, (0.56 - distCenter) / 0.16));
+            sleepSurfaceY = lerp(baseGroundY, deckLiftY, stepFrac);
+          }
         }
       }
 

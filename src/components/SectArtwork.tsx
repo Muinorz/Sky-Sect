@@ -21,20 +21,37 @@ import type {
   VillagerEntity,
 } from '../types/game';
 
-function usePortraitTask(task: PortraitRenderTask | null, priority = 1): string | null {
-  const [loaded, setLoaded] = useState<{ key: string; url: string | null }>({
+function usePortraitTask(
+  task: PortraitRenderTask | null,
+  priority = 1,
+  holdKey?: string | null
+): { url: string | null; isUpdating: boolean } {
+  const [loaded, setLoaded] = useState<{
+    key: string;
+    holdKey: string | null;
+    url: string | null;
+  }>({
     key: '',
+    holdKey: null,
     url: null,
   });
 
   useEffect(() => {
-    if (!task || task.cached) return;
+    if (!task) return;
+    if (task.cached) {
+      setLoaded((prev) =>
+        prev.key === task.key && prev.url === task.cached
+          ? prev
+          : { key: task.key, holdKey: holdKey ?? null, url: task.cached }
+      );
+      return;
+    }
     let alive = true;
     const cancel = enqueuePortraitTask(
       task,
       (url) => {
         if (!alive) return;
-        setLoaded({ key: task.key, url });
+        setLoaded({ key: task.key, holdKey: holdKey ?? null, url });
       },
       priority
     );
@@ -42,11 +59,17 @@ function usePortraitTask(task: PortraitRenderTask | null, priority = 1): string 
       alive = false;
       cancel();
     };
-  }, [task?.key, task?.cached, priority]);
+  }, [task?.key, task?.cached, priority, holdKey]);
 
-  if (!task) return null;
-  if (task.cached) return task.cached;
-  return loaded.key === task.key ? loaded.url : null;
+  if (!task) return { url: null, isUpdating: false };
+  if (task.cached) return { url: task.cached, isUpdating: false };
+  if (loaded.key === task.key && loaded.url) {
+    return { url: loaded.url, isUpdating: false };
+  }
+  if (holdKey && loaded.holdKey === holdKey && loaded.url) {
+    return { url: loaded.url, isUpdating: true };
+  }
+  return { url: null, isUpdating: false };
 }
 
 interface HeroPreviewCenterProps {
@@ -172,7 +195,10 @@ export function CharacterPortrait({
       : resolveDisciplePortrait(targetDisciple, vsIdx, skinOverride);
   }
 
-  const url = usePortraitTask(task, fullBody ? 10 : 2);
+  const holdKey = fullBody
+    ? `cp|${kind}|${vsIdx}|${disciple?.name ?? ''}|${disciple?.ln ?? ln}|${charSkinId ?? ''}|${weaponSkinId ?? ''}`
+    : null;
+  const { url, isUpdating } = usePortraitTask(task, fullBody ? 10 : 2, holdKey);
   const frameStyle = accentColor
     ? ({ '--art-glow': accentColor } as CSSProperties)
     : undefined;
@@ -180,7 +206,7 @@ export function CharacterPortrait({
   return (
     <span
       className={`sectPortraitFrame${fullBody ? ' isFullBody' : ''}${
-        !url ? ' isPending' : ''
+        !url ? ' isPending' : isUpdating ? ' isUpdating' : ''
       } ${className}`.trim()}
       style={frameStyle}
       aria-label={alt}
@@ -192,6 +218,8 @@ export function CharacterPortrait({
           className={`sectPortraitImg${fullBody ? ' isFullBody' : ''}`}
           draggable={false}
         />
+      ) : fullBody ? (
+        <span className="sectPortraitLoadingOrb" aria-hidden="true" />
       ) : (
         <span className="sectPortraitPlaceholder" aria-hidden="true">
           {kind === 'master' ? '🧙' : kind === 'villager' ? '👷' : '🧑'}
@@ -454,7 +482,7 @@ export function GearArtwork({
     element: item?.element,
     fxColor: item?.fxColor,
   });
-  const url = usePortraitTask(task, 3);
+  const { url } = usePortraitTask(task, 3);
 
   return (
     <div
@@ -546,13 +574,18 @@ export function SkinArtwork({
     });
   }
 
-  const url = usePortraitTask(task, fullBody ? 10 : 5);
+  const holdKey = fullBody
+    ? `sk|${kind}|${skinId}|${partnerSkinId ?? ''}|${effectiveLn}`
+    : null;
+  const { url, isUpdating } = usePortraitTask(task, fullBody ? 10 : 5, holdKey);
   const label = alt ?? wpnDef?.name ?? charDef?.name ?? skinId;
 
   if (fullBody) {
     return (
       <div
-        className={`gearArtFrame rarity-${rarity} isCharSkinPreview ${className}`.trim()}
+        className={`gearArtFrame rarity-${rarity} isCharSkinPreview${
+          isUpdating ? ' isUpdating' : ''
+        } ${className}`.trim()}
         style={{ '--rar-color': rarColor } as CSSProperties}
       >
         {url ? (
@@ -563,9 +596,7 @@ export function SkinArtwork({
             draggable={false}
           />
         ) : (
-          <span className="sectPortraitPlaceholder" aria-hidden="true">
-            {wpnDef?.icon ?? '⚔️'}
-          </span>
+          <span className="sectPortraitLoadingOrb" aria-hidden="true" />
         )}
       </div>
     );

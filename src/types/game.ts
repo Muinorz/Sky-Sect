@@ -626,7 +626,16 @@ export interface VillagerEntity {
   vz?: number;
   _arrived?: boolean;
   hSc?: THREE.Group | null;
-  bedExit?: { x: number; z: number; b: BuildingEntry; t: number } | null;
+  bedExit?: {
+    x: number;
+    z: number;
+    b: BuildingEntry;
+    t: number;
+    wakeT?: number;
+    wakeDur?: number;
+    bedY?: number;
+    bedYaw?: number;
+  } | null;
   _personalBuild?: 'walk' | 'work' | null;
   _personalGather?: 'wood' | 'stone' | null;
   _personalGatherBack?: 'x' | 'p' | null;

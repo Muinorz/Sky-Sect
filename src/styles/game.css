@@ -868,8 +868,8 @@ canvas {
   z-index: 21;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 5px 7px;
+  gap: 2.5px;
+  padding: 4px 6px;
   width: min(268px, calc(50vw - 260px));
   min-width: 220px;
   border-radius: 10px;
@@ -923,6 +923,12 @@ canvas {
   min-width: 0;
   flex: 1 1 auto;
 }
+.followTitleRow {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
 .followTag {
   font-size: 8.5px;
   line-height: 1;
@@ -937,6 +943,7 @@ canvas {
   font-size: 11px;
   font-weight: 800;
   line-height: 1.15;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -951,18 +958,24 @@ canvas {
   line-height: 1.1;
 }
 .followSub {
-  font-size: 8.8px;
+  font-size: 9px;
   color: #e4cfa5;
-  font-weight: 600;
+  font-weight: 700;
+  line-height: 1.15;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.followSub.isFluid {
+  flex: 0 1 auto;
   min-width: 0;
-  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .followSubMeta {
   flex-shrink: 0;
-  font-size: 8.6px;
+  font-size: 8.4px;
+  line-height: 1.1;
   font-weight: 700;
   color: #f6ddb0;
   font-variant-numeric: tabular-nums;
@@ -1020,27 +1033,55 @@ canvas {
 .followStopBtn:active {
   transform: scale(0.95);
 }
-.followVitals {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5px;
-}
-.followActRow {
+.followVitalBar {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 5px;
+  height: 17px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: rgba(12, 7, 3, 0.72);
+  border: 1px solid rgba(255, 224, 150, 0.2);
   font-size: 8.8px;
-  line-height: 1.1;
+  line-height: 1;
   color: #f6e7c4;
+  overflow: hidden;
+}
+.followVitalBar.none {
+  height: 16px;
+  justify-content: flex-start;
+  background: rgba(12, 7, 3, 0.45);
+}
+.followVitalFill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 0;
+  pointer-events: none;
+  transition: width 0.14s linear;
+}
+.followVitalBar.hp .followVitalFill {
+  background: linear-gradient(90deg, rgba(46, 204, 113, 0.26), rgba(109, 247, 166, 0.2));
+  box-shadow: inset -1px 0 0 rgba(109, 247, 166, 0.55);
+}
+.followVitalBar.stam .followVitalFill {
+  background: linear-gradient(90deg, rgba(39, 157, 240, 0.26), rgba(102, 227, 255, 0.2));
+  box-shadow: inset -1px 0 0 rgba(102, 227, 255, 0.55);
 }
 .followAct {
+  position: relative;
+  z-index: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: 0.9;
+  opacity: 0.94;
 }
 .followBarStat {
+  position: relative;
+  z-index: 1;
   flex-shrink: 0;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -1052,49 +1093,17 @@ canvas {
   color: #9bffc4;
   font-variant-numeric: tabular-nums;
 }
-.followTrackRow {
-  display: flex;
-  align-items: center;
-}
-.followTrack {
-  position: relative;
-  width: 100%;
-  height: 3.5px;
-  border-radius: 3px;
-  background: rgba(12, 7, 3, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  overflow: hidden;
-}
-.followTrack::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-  background-image: var(--hp-ticks, none);
-}
-.followTrack i {
-  display: block;
-  height: 100%;
-  transition: width 0.14s linear;
-}
-.followTrack.hp i {
-  background: linear-gradient(90deg, #2ecc71, #6df7a6);
-}
-.followTrack.stam i {
-  background: linear-gradient(90deg, #279df0, #66e3ff);
-}
-/* Embedded Stack Pips inside Normal Attack Tile */
+/* Embedded Stack Pips replacing bottom text inside Normal Attack Tile */
 .followBasicPips {
   position: relative;
   display: flex;
   align-items: center;
   gap: 1.5px;
   width: 100%;
-  height: 3.5px;
-  border-radius: 2px;
+  height: 7px;
+  border-radius: 2.5px;
   overflow: hidden;
-  padding: 0 1px;
+  padding: 1px 1.5px;
 }
 .followStackRunFill {
   position: absolute;
@@ -1102,7 +1111,7 @@ canvas {
   top: 0;
   bottom: 0;
   z-index: 0;
-  border-radius: 1.5px;
+  border-radius: 2px;
   transition:
     width 0.1s linear,
     background 0.14s linear,
@@ -1112,10 +1121,10 @@ canvas {
   position: relative;
   z-index: 1;
   flex: 1 1 0;
-  height: 3px;
+  height: 4px;
   border-radius: 1.5px;
-  background: rgba(255, 255, 255, 0.16);
-  border: 0.6px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.18);
+  border: 0.6px solid rgba(255, 255, 255, 0.3);
   transition:
     background 0.14s ease,
     border-color 0.14s ease,
@@ -1220,8 +1229,8 @@ canvas {
 .followCdStrip {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 2.5px;
-  padding-top: 2.5px;
+  gap: 2px;
+  padding-top: 2px;
   border-top: 1px solid rgba(255, 220, 140, 0.16);
 }
 .followCdTile {
@@ -1230,8 +1239,8 @@ canvas {
   flex-direction: column;
   align-items: stretch;
   justify-content: space-between;
-  gap: 1.5px;
-  padding: 2px 1.5px;
+  gap: 1px;
+  padding: 1.5px 1px;
   border-radius: 5px;
   border: 1px solid rgba(255, 224, 150, 0.22);
   background: rgba(18, 10, 4, 0.8);
@@ -1289,8 +1298,8 @@ canvas {
 }
 .followCdIconBox {
   position: relative;
-  width: 21px;
-  height: 21px;
+  width: 18px;
+  height: 18px;
   margin: 0 auto;
   border-radius: 5px;
   flex-shrink: 0;
@@ -1524,23 +1533,23 @@ canvas {
     transform: translateX(-50%);
     width: min(286px, calc(100vw - 16px));
     min-width: 0;
-    padding: 4px 6px;
-    gap: 2.5px;
+    padding: 3.5px 5.5px;
+    gap: 2px;
   }
   .followPortraitFrame {
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     border-radius: 6px;
   }
   .followTag {
     display: none;
   }
   .followCdIconBox {
-    width: 19px;
-    height: 19px;
+    width: 17px;
+    height: 17px;
   }
   .followCdEmoji {
-    font-size: 10.5px;
+    font-size: 10px;
   }
   .followInfoBtn {
     height: 21px;
@@ -2117,7 +2126,7 @@ canvas {
   display: none;
   flex-direction: column;
   align-items: center;
-  gap: 1px;
+  gap: 0.5px;
   width: auto;
   flex-shrink: 0;
 }
@@ -2207,7 +2216,7 @@ canvas {
   position: relative;
   z-index: 1;
   width: 58px;
-  height: 6px;
+  height: 5.5px;
   margin-left: -2.5px;
   padding-left: 2.5px;
   border-radius: 0 1px 1px 0;
@@ -2243,15 +2252,15 @@ canvas {
 .actorHpBarsCol {
   display: flex;
   flex-direction: column;
-  gap: 1.5px;
+  gap: 0.5px;
 }
 .actorStackRow {
   position: relative;
   display: none;
   align-items: center;
-  gap: 1.5px;
+  gap: 1px;
   width: 58px;
-  height: 3.5px;
+  height: 2.8px;
   margin-left: -2.5px;
   padding-left: 2.5px;
   overflow: hidden;
@@ -2271,9 +2280,9 @@ canvas {
   z-index: 1;
   flex: 1 1 0;
   height: 100%;
-  border-radius: 1px;
-  background: rgba(12, 8, 4, 0.88);
-  border: 0.6px solid rgba(255, 255, 255, 0.3);
+  border-radius: 0.8px;
+  background: rgba(12, 8, 4, 0.9);
+  border: 0.5px solid rgba(255, 255, 255, 0.3);
 }
 .actorStackRow.isCharging .actorStackPip {
   background: transparent;
@@ -27395,6 +27404,35 @@ canvas {
   box-shadow: inset 0 1px 0 rgba(255, 244, 212, 0.38), 0 1px 2px rgba(74, 38, 6, 0.24);
 }
 
+.ov .smSeg > button.hasReady:not(.on),
+.smSheet .smSeg > button.hasReady:not(.on) {
+  background: rgba(230, 249, 238, 0.85);
+  border-color: rgba(16, 132, 92, 0.38);
+  color: #0b5d40;
+}
+
+.ov .smSegBadge,
+.smSheet .smSegBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3.5px;
+  border-radius: 5px;
+  font-size: 9.4px;
+  font-weight: 800;
+  line-height: 1;
+  background: #b53224;
+  color: #ffffff;
+}
+
+.ov .smSeg > button.on .smSegBadge,
+.smSheet .smSeg > button.on .smSegBadge {
+  background: rgba(255, 255, 255, 0.94);
+  color: #8c3f08;
+}
+
 .ov .smSeg > button:disabled,
 .smSheet .smSeg > button:disabled {
   opacity: 0.48;
@@ -27428,6 +27466,7 @@ canvas {
 .ov .smFoot,
 .smSheet .smFoot {
   flex-shrink: 0;
+  height: 54px;
   min-height: 54px;
   padding: 8px 14px 9px;
   border-top: 1px solid var(--chrome-border);
@@ -27783,6 +27822,37 @@ canvas {
 .smSheet .smTable.isTight tbody td {
   padding: 4.5px 8px;
   font-size: 11.2px;
+}
+
+.ov .smTable.isLvTable tbody td {
+  height: 30px;
+  padding: 3.5px 8px;
+}
+
+.ov .smLvStatusSlot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 22px;
+  line-height: 1;
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.ov .smBtn.isXs.smLvClaimBtn {
+  min-width: 44px;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 10.6px;
+  border-radius: 6px;
+  vertical-align: middle;
+  box-shadow: inset 0 1px 0 rgba(220, 255, 240, 0.44), 0 1px 0 #043828;
+}
+
+.ov .smBtn.isXs.smLvClaimBtn:active:not(:disabled) {
+  transform: none;
 }
 
 .ov .smTable tbody tr:last-child td,
@@ -29449,6 +29519,7 @@ canvas {
 
   .ov .smFoot,
   .smSheet .smFoot {
+    height: 50px;
     min-height: 50px;
     padding: 7px 11px 8px;
     gap: 6px;
@@ -29480,6 +29551,17 @@ canvas {
   .smSheet .smTable.isTight tbody td {
     padding: 4px 4px;
     font-size: 10.4px;
+  }
+
+  .ov .smTable.isLvTable tbody td {
+    height: 28px;
+    padding: 3px 4px;
+  }
+
+  .ov .smLvStatusSlot,
+  .ov .smBtn.isXs.smLvClaimBtn {
+    min-width: 40px;
+    height: 21px;
   }
 
   .ov .smListItem,
@@ -30429,8 +30511,24 @@ canvas {
   color: var(--accent-danger-h);
 }
 
-.followActRow {
+.followVitalBar {
+  background: rgba(255, 253, 248, 0.92);
+  border-color: #dec697;
   color: #4e3b27;
+}
+
+.followVitalBar.none {
+  background: rgba(255, 252, 244, 0.72);
+}
+
+.followVitalBar.hp .followVitalFill {
+  background: linear-gradient(90deg, rgba(14, 118, 87, 0.2), rgba(52, 211, 153, 0.15));
+  box-shadow: inset -1px 0 0 rgba(14, 118, 87, 0.52);
+}
+
+.followVitalBar.stam .followVitalFill {
+  background: linear-gradient(90deg, rgba(30, 124, 156, 0.2), rgba(102, 227, 255, 0.16));
+  box-shadow: inset -1px 0 0 rgba(30, 124, 156, 0.52);
 }
 
 .followBarStat {
@@ -30439,11 +30537,6 @@ canvas {
 
 .followHealTime {
   color: var(--accent-ok);
-}
-
-.followTrack {
-  background: #e4d4b2;
-  border-color: var(--chrome-border);
 }
 
 .followGearSection {
@@ -30869,6 +30962,27 @@ canvas {
 .sectPortraitImg.isFullBody {
   object-fit: contain;
   object-position: center bottom;
+}
+
+.sectPortraitFrame.isUpdating .sectPortraitImg,
+.gearArtFrame.isCharSkinPreview.isUpdating .sectPortraitImg {
+  opacity: 0.94;
+  transition: opacity 0.14s ease;
+}
+
+.sectPortraitLoadingOrb {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--art-glow, var(--rar-color, #f59e0b)) 32%, transparent);
+  border-top-color: var(--art-glow, var(--rar-color, #f59e0b));
+  animation: forgeSpinOrb 0.85s linear infinite;
+}
+
+@keyframes forgeSpinOrb {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .sectPortraitPlaceholder {
@@ -32280,6 +32394,13 @@ canvas {
   box-shadow: inset 0 1px 0 rgba(220, 255, 240, 0.46), 0 2px 0 #043828;
 }
 
+.ov .smBtn.isXs.isOk.smLvClaimBtn,
+.ov .smBtn.isXs.isOk.smLvClaimBtn:hover:not(:disabled),
+.ov .smBtn.isXs.isOk.smLvClaimBtn:active:not(:disabled) {
+  transform: none;
+  box-shadow: inset 0 1px 0 rgba(220, 255, 240, 0.44), 0 1px 0 #043828;
+}
+
 .ov .smBtn.isXs.isInfo,
 .smSheet .smBtn.isXs.isInfo {
   box-shadow: inset 0 1px 0 rgba(220, 248, 255, 0.46), 0 2px 0 #083546;
@@ -33360,6 +33481,16 @@ canvas {
 
 .gachaStageMedia .heroRotBtn,
 .gachaStageMedia .heroGenderBtn {
+  position: static;
+  top: auto;
+  bottom: auto;
+  left: auto;
+  right: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  flex-shrink: 0;
   height: 22px;
   border-radius: 6px;
   border: 1px solid #475569;
@@ -33377,6 +33508,7 @@ canvas {
 
 .gachaStageMedia .heroGenderBtn {
   flex: 1 1 auto;
+  min-width: 0;
   padding: 0 6px;
 }
 
@@ -33939,8 +34071,9 @@ canvas {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
+  min-height: 35px;
 }
 
 .forgeSeg {
@@ -33951,11 +34084,13 @@ canvas {
   border-radius: 9px;
   background: #070b13;
   border: 1px solid #334155;
+  flex-shrink: 0;
 }
 
 .forgeSeg > button {
   height: 28px;
-  padding: 0 11px;
+  min-width: 106px;
+  padding: 0 10px;
   border: 1px solid transparent;
   border-radius: 6.5px;
   background: transparent;
@@ -33963,6 +34098,7 @@ canvas {
   font: inherit;
   font-size: 11.4px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   white-space: nowrap;
   transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
@@ -33983,12 +34119,16 @@ canvas {
 .forgeInfoPill {
   font-size: 10.6px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: #cbd5e1;
   padding: 4px 9px;
   border-radius: 7px;
   background: rgba(15, 23, 42, 0.85);
   border: 1px solid #334155;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .ov .smBody.isForgeAltar .forgeAltarStage {
@@ -33998,6 +34138,7 @@ canvas {
   grid-template-columns: 114px minmax(0, 1fr);
   gap: 12px;
   align-items: center;
+  min-height: 142px;
   padding: 12px 13px;
   border-radius: 12px;
   border: 1.5px solid color-mix(in srgb, var(--sm-acc, #f59e0b) 52%, #334155);
@@ -34010,46 +34151,67 @@ canvas {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
     0 10px 26px rgba(2, 6, 23, 0.48);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .ov .smBody.isForgeAltar .forgeAltarStage.isRitual-heating,
+.ov .smBody.isForgeAltar .forgeAltarStage.isRitual-omen,
 .ov .smBody.isForgeAltar .forgeAltarStage.isRitual-strike {
   cursor: pointer;
   border-color: #f59e0b;
   background:
-    radial-gradient(circle at 20% 52%, rgba(245, 158, 11, 0.28), #141b2b 72%),
+    radial-gradient(circle at 20% 52%, rgba(245, 158, 11, 0.3), #141b2b 72%),
     #0b101b;
   box-shadow:
-    inset 0 1px 0 rgba(254, 240, 138, 0.2),
-    0 0 24px rgba(245, 158, 11, 0.22);
+    inset 0 1px 0 rgba(254, 240, 138, 0.24),
+    0 0 26px rgba(245, 158, 11, 0.24);
+}
+
+.ov .smBody.isForgeAltar .forgeAltarStage.isRitual-omen {
+  border-color: #fb923c;
+  background:
+    radial-gradient(circle at 20% 52%, rgba(251, 146, 60, 0.38), #191627 72%),
+    #0b101b;
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.32),
+    0 0 32px rgba(249, 115, 22, 0.34);
+}
+
+.ov .smBody.isForgeAltar .forgeAltarStage.isRitual-omen.isHighStakes {
+  border-color: #fde047;
+  box-shadow:
+    inset 0 1px 0 rgba(254, 249, 195, 0.36),
+    0 0 34px rgba(251, 191, 36, 0.4);
 }
 
 .ov .smBody.isForgeAltar .forgeAltarStage.isRitual-strike {
-  border-color: #fde047;
+  border-color: #fef08a;
+  background:
+    radial-gradient(circle at 20% 52%, rgba(253, 224, 71, 0.42), #1c1926 70%),
+    #0b101b;
   box-shadow:
-    inset 0 1px 0 rgba(254, 249, 195, 0.32),
-    0 0 28px rgba(251, 191, 36, 0.34);
+    inset 0 1px 0 rgba(255, 251, 235, 0.48),
+    0 0 36px rgba(251, 191, 36, 0.45);
 }
 
 .ov .smBody.isForgeAltar .forgeAltarStage.isAscendRun {
   border-color: #fbbf24;
   background:
-    radial-gradient(circle at 20% 52%, rgba(251, 191, 36, 0.34), #221712 72%),
+    radial-gradient(circle at 20% 52%, rgba(251, 191, 36, 0.36), #221712 72%),
     #0e111a;
 }
 
 .ov .smBody.isForgeAltar .forgeAltarStage.isForge-success {
   border-color: #34d399;
   background:
-    radial-gradient(circle at 20% 52%, rgba(52, 211, 153, 0.24), #111b2a 70%),
+    radial-gradient(circle at 20% 52%, rgba(52, 211, 153, 0.26), #111b2a 70%),
     #0b111c;
 }
 
 .ov .smBody.isForgeAltar .forgeAltarStage.isForge-ascend {
   border-color: #fbbf24;
   background:
-    radial-gradient(circle at 20% 52%, rgba(251, 191, 36, 0.28), #241914 70%),
+    radial-gradient(circle at 20% 52%, rgba(251, 191, 36, 0.3), #241914 70%),
     #0e111a;
   box-shadow:
     inset 0 1px 0 rgba(254, 240, 138, 0.25),
@@ -34060,8 +34222,8 @@ canvas {
   position: absolute;
   left: 69px;
   top: 50%;
-  width: 150px;
-  height: 150px;
+  width: 152px;
+  height: 152px;
   color: var(--sm-acc, #f59e0b);
   pointer-events: none;
   animation: gachaSlowSpin 28s linear infinite;
@@ -34069,8 +34231,14 @@ canvas {
 
 .forgeArrayRing.isFast {
   color: #fbbf24;
-  opacity: 0.9;
-  animation: gachaSlowSpin 2.2s linear infinite;
+  opacity: 0.92;
+  animation: gachaSlowSpin 2.8s linear infinite;
+}
+
+.forgeArrayRing.isHyper {
+  color: #fef08a;
+  opacity: 1;
+  animation: gachaSlowSpin 0.95s linear infinite;
 }
 
 .forgeHeatSweep {
@@ -34080,21 +34248,25 @@ canvas {
   bottom: 0;
   height: 3px;
   background: linear-gradient(90deg, #b45309 0%, #f59e0b 45%, #fef08a 100%);
-  box-shadow: 0 0 10px rgba(251, 191, 36, 0.72);
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.8);
   transform-origin: left center;
   pointer-events: none;
   z-index: 3;
-  animation: forgeHeatCharge 0.88s cubic-bezier(0.25, 0.85, 0.45, 1) forwards;
+  animation: forgeHeatCharge 1.16s cubic-bezier(0.22, 0.85, 0.38, 1) forwards;
 }
 
 @keyframes forgeHeatCharge {
   0% {
-    transform: scaleX(0.06);
-    opacity: 0.75;
+    transform: scaleX(0.05);
+    opacity: 0.78;
   }
-  48% {
-    transform: scaleX(0.56);
+  34% {
+    transform: scaleX(0.55);
     opacity: 0.95;
+  }
+  68% {
+    transform: scaleX(0.92);
+    opacity: 1;
   }
   100% {
     transform: scaleX(1);
@@ -34106,13 +34278,35 @@ canvas {
   0%,
   100% {
     box-shadow:
-      inset 0 0 14px rgba(245, 158, 11, 0.22),
-      0 0 8px rgba(245, 158, 11, 0.18);
+      inset 0 0 14px rgba(245, 158, 11, 0.25),
+      0 0 10px rgba(245, 158, 11, 0.22);
   }
   50% {
     box-shadow:
-      inset 0 0 24px rgba(251, 191, 36, 0.45),
-      0 0 16px rgba(251, 191, 36, 0.35);
+      inset 0 0 26px rgba(251, 191, 36, 0.52),
+      0 0 18px rgba(251, 191, 36, 0.4);
+  }
+}
+
+@keyframes forgeAnvilTension {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+    box-shadow:
+      inset 0 0 28px rgba(251, 146, 60, 0.58),
+      0 0 22px rgba(251, 191, 36, 0.48);
+  }
+  25% {
+    transform: translate(-1px, 0.5px) scale(1.012);
+  }
+  50% {
+    transform: translate(1px, -0.5px) scale(1.02);
+    box-shadow:
+      inset 0 0 34px rgba(253, 224, 71, 0.72),
+      0 0 28px rgba(253, 224, 71, 0.58);
+  }
+  75% {
+    transform: translate(-0.5px, -0.5px) scale(1.012);
   }
 }
 
@@ -34120,74 +34314,125 @@ canvas {
   0% {
     transform: scale(1);
   }
-  34% {
-    transform: scale(0.95) translateY(2px);
+  28% {
+    transform: scale(0.93) translateY(3px);
   }
-  68% {
-    transform: scale(1.03) translateY(-1px);
+  62% {
+    transform: scale(1.04) translateY(-1px);
   }
   100% {
     transform: scale(1);
   }
 }
 
+@keyframes forgeEmberRise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 26px) scale(0.5);
+  }
+  28% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--ex, 0px), -48px) scale(1.1);
+  }
+}
+
 @keyframes forgeHammerCock {
   0% {
     opacity: 0;
-    transform: translate(14px, -12px) rotate(-14deg) scale(0.86);
+    transform: translate(16px, -10px) rotate(-12deg) scale(0.84);
   }
-  45% {
+  55% {
     opacity: 1;
     transform: translate(10px, -16px) rotate(-42deg) scale(1);
   }
   100% {
     opacity: 1;
-    transform: translate(12px, -18px) rotate(-46deg) scale(1.03);
+    transform: translate(12px, -18px) rotate(-46deg) scale(1.04);
+  }
+}
+
+@keyframes forgeHammerPoised {
+  0%,
+  100% {
+    opacity: 1;
+    transform: translate(12px, -18px) rotate(-46deg) scale(1.05);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(13px, -21px) rotate(-52deg) scale(1.08);
   }
 }
 
 @keyframes forgeHammerSlam {
   0% {
     opacity: 1;
-    transform: translate(12px, -18px) rotate(-46deg) scale(1.04);
+    transform: translate(13px, -20px) rotate(-50deg) scale(1.08);
   }
-  32% {
+  26% {
     opacity: 1;
-    transform: translate(-6px, 4px) rotate(14deg) scale(1);
+    transform: translate(-7px, 5px) rotate(16deg) scale(1.02);
   }
-  58% {
+  54% {
     opacity: 1;
     transform: translate(0px, -4px) rotate(-6deg) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translate(4px, -8px) rotate(-14deg) scale(0.94);
+    transform: translate(4px, -9px) rotate(-14deg) scale(0.92);
   }
 }
 
 @keyframes forgeImpactFlash {
   0% {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.3);
+    transform: translate(-50%, -50%) scale(0.28);
   }
-  30% {
+  24% {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1.15);
+    transform: translate(-50%, -50%) scale(1.22);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(1.55);
+    transform: translate(-50%, -50%) scale(1.65);
+  }
+}
+
+@keyframes forgeShockwave {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.22);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.42);
+  }
+}
+
+@keyframes forgeSparkShoot {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--sa, 0deg)) translateX(8px) scaleX(0.45);
+  }
+  55% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--sa, 0deg)) translateX(52px) scaleX(1.1);
   }
 }
 
 @keyframes forgeVerdictPop {
   0% {
     opacity: 0;
-    transform: scale(0.84) translateY(2px);
+    transform: scale(0.86);
   }
-  60% {
+  65% {
     opacity: 1;
-    transform: scale(1.05) translateY(0);
+    transform: scale(1.05);
   }
   100% {
     opacity: 1;
@@ -34236,13 +34481,45 @@ canvas {
   animation: forgeAnvilPulse 0.42s ease-in-out infinite;
 }
 
+.forgeAnvilFrame.isRitual-omen {
+  border-color: #fb923c;
+  animation: forgeAnvilTension 0.22s ease-in-out infinite;
+}
+
 .forgeAnvilFrame.isRitual-strike {
-  border-color: #fde047;
-  animation: forgeAnvilRecoil 0.42s cubic-bezier(0.22, 1.25, 0.36, 1) both;
+  border-color: #fef08a;
+  animation: forgeAnvilRecoil 0.38s cubic-bezier(0.22, 1.25, 0.36, 1) both;
 }
 
 .ov .smBody.isForgeAltar .smAnvilWrap.isForgeAnim.isForge-fail {
   animation: forgeTidyFailShake 0.32s ease-out both;
+}
+
+.forgeEmberLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.forgeEmberDot {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffbeb 0%, #fbbf24 55%, #ea580c 100%);
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.9);
+  animation: forgeEmberRise 0.56s ease-out var(--ed, 0ms) infinite;
+}
+
+.forgeEmberLayer.isPhase-omen .forgeEmberDot {
+  width: 6px;
+  height: 6px;
+  background: radial-gradient(circle, #ffffff 0%, #fde047 55%, #f97316 100%);
+  animation-duration: 0.38s;
 }
 
 .forgeHammerOverlay {
@@ -34256,11 +34533,15 @@ canvas {
 }
 
 .forgeHammerOverlay.isPhase-heating {
-  animation: forgeHammerCock 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: forgeHammerCock 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.forgeHammerOverlay.isPhase-omen {
+  animation: forgeHammerPoised 0.22s ease-in-out infinite;
 }
 
 .forgeHammerOverlay.isPhase-strike {
-  animation: forgeHammerSlam 0.46s cubic-bezier(0.22, 1.3, 0.36, 1) forwards;
+  animation: forgeHammerSlam 0.38s cubic-bezier(0.22, 1.3, 0.36, 1) forwards;
 }
 
 .forgeHammerSvg {
@@ -34273,37 +34554,90 @@ canvas {
   position: absolute;
   top: 52%;
   left: 50%;
-  width: 96px;
-  height: 96px;
+  width: 98px;
+  height: 98px;
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    rgba(255, 251, 235, 0.92) 0%,
-    rgba(251, 191, 36, 0.52) 38%,
+    rgba(255, 251, 235, 0.95) 0%,
+    rgba(251, 191, 36, 0.58) 38%,
     rgba(245, 158, 11, 0) 72%
   );
   pointer-events: none;
   z-index: 4;
-  animation: forgeImpactFlash 0.44s ease-out 0.1s both;
+  animation: forgeImpactFlash 0.38s ease-out 0.08s both;
+}
+
+.forgeShockwaveRing {
+  position: absolute;
+  top: 52%;
+  left: 50%;
+  width: 102px;
+  height: 102px;
+  border-radius: 50%;
+  border: 2.5px solid #fef08a;
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.8);
+  pointer-events: none;
+  z-index: 4;
+  animation: forgeShockwave 0.38s ease-out 0.08s both;
+}
+
+.forgeSparkBurst {
+  position: absolute;
+  top: 52%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.forgeSparkRay {
+  position: absolute;
+  left: 0;
+  top: -1px;
+  width: 14px;
+  height: 2.2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #fffbeb 0%, #fbbf24 55%, rgba(249, 115, 22, 0) 100%);
+  transform-origin: left center;
+  animation: forgeSparkShoot 0.34s ease-out 0.08s both;
 }
 
 .forgeVerdictPill {
   display: inline-flex;
   align-items: center;
-  padding: 1.5px 8px;
+  justify-content: center;
+  height: 20px;
+  padding: 0 8px;
   border-radius: 6px;
   font-size: 10.2px;
   font-weight: 800;
-  line-height: 1.35;
+  line-height: 1;
   white-space: nowrap;
+  flex-shrink: 0;
   border: 1px solid #475569;
-  animation: forgeVerdictPop 0.28s cubic-bezier(0.22, 1.25, 0.36, 1) both;
+  animation: forgeVerdictPop 0.24s cubic-bezier(0.22, 1.25, 0.36, 1) both;
+}
+
+.forgeVerdictPill.isStandby {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: #334155;
+  color: #94a3b8;
+  animation: none;
 }
 
 .forgeVerdictPill.isForging {
-  background: linear-gradient(180deg, rgba(180, 83, 9, 0.45) 0%, rgba(120, 53, 15, 0.55) 100%);
+  background: linear-gradient(180deg, rgba(180, 83, 9, 0.55) 0%, rgba(120, 53, 15, 0.65) 100%);
   border-color: #f59e0b;
   color: #fde68a;
+}
+
+.forgeVerdictPill.isForging.isPhase-omen,
+.forgeVerdictPill.isForging.isPhase-strike {
+  background: linear-gradient(180deg, rgba(217, 119, 6, 0.85) 0%, rgba(146, 64, 14, 0.9) 100%);
+  border-color: #fde047;
+  color: #fffbeb;
 }
 
 .forgeVerdictPill.is-success {
@@ -34336,17 +34670,28 @@ canvas {
 .forgeTierLine {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 8px;
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-height: 22px;
+  overflow: hidden;
 }
 
 .forgeTierTag {
-  font-size: 10.4px;
+  font-size: 10.2px;
   font-weight: 800;
   padding: 1px 7px;
   border-radius: 5px;
   border: 1px solid;
   background: rgba(9, 13, 22, 0.72);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.forgeStarsSlot {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .forgeHeroInfo .smithyStarGlyph {
@@ -34365,7 +34710,12 @@ canvas {
   font-size: 16.5px;
   font-weight: 700;
   color: #f8fafc;
-  line-height: 1.25;
+  line-height: 22px;
+  height: 22px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 
 .forgeDeltaUp {
@@ -34387,7 +34737,13 @@ canvas {
   font-size: 11px;
   font-weight: 600;
   color: #cbd5e1;
-  line-height: 1.35;
+  line-height: 15.5px;
+  height: 31px;
+  min-height: 31px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .forgeFeedbackMsg.isForging {
@@ -34402,6 +34758,57 @@ canvas {
   color: #f87171;
 }
 
+.forgeCrucibleBar {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(6, 9, 17, 0.85);
+  border: 1px solid #283349;
+  overflow: hidden;
+}
+
+.forgeCrucibleFill {
+  display: block;
+  height: 100%;
+  width: 18%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #334155 0%, #64748b 100%);
+  transition: width 0.36s cubic-bezier(0.22, 0.85, 0.38, 1), background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.forgeCrucibleFill.isPhase-heating {
+  width: 56%;
+  background: linear-gradient(90deg, #b45309 0%, #f59e0b 100%);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.72);
+}
+
+.forgeCrucibleFill.isPhase-omen {
+  width: 92%;
+  background: linear-gradient(90deg, #ea580c 0%, #fbbf24 55%, #fef08a 100%);
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.9);
+}
+
+.forgeCrucibleFill.isPhase-strike {
+  width: 100%;
+  background: linear-gradient(90deg, #f59e0b 0%, #fef08a 50%, #ffffff 100%);
+  box-shadow: 0 0 16px rgba(255, 251, 235, 0.95);
+}
+
+.forgeCrucibleFill.isResult-success {
+  width: 100%;
+  background: linear-gradient(90deg, #059669 0%, #34d399 100%);
+}
+
+.forgeCrucibleFill.isResult-ascend {
+  width: 100%;
+  background: linear-gradient(90deg, #d97706 0%, #fde047 100%);
+}
+
+.forgeCrucibleFill.isResult-fail {
+  width: 34%;
+  background: linear-gradient(90deg, #475569 0%, #94a3b8 100%);
+}
+
 .forgeStatGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -34409,19 +34816,25 @@ canvas {
 }
 
 .ov .smBody.isForgeAltar .forgeStatCard {
+  min-height: 48px;
   padding: 8px 10px;
   border-radius: 10px;
   border: 1px solid #2e3b52;
   background: linear-gradient(180deg, #161e2e 0%, #0e131e 100%);
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 3px;
+  min-width: 0;
 }
 
 .ov .smBody.isForgeAltar .forgeStatCard > span {
   font-size: 10.6px;
   color: #94a3b8;
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ov .smBody.isForgeAltar .forgeStatCard > b {
@@ -34429,15 +34842,20 @@ canvas {
   font-weight: 800;
   color: #f8fafc;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .forgeControlPanel {
+  min-height: 92px;
   padding: 10px 11px;
   border-radius: 10px;
   border: 1px solid #334155;
   background: linear-gradient(135deg, rgba(22, 30, 46, 0.96) 0%, rgba(13, 18, 29, 0.98) 100%);
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 8px;
 }
 
@@ -34456,13 +34874,19 @@ canvas {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: nowrap;
   gap: 8px;
+  min-height: 20px;
 }
 
 .forgePanelTitle {
   font-size: 11.8px;
   font-weight: 700;
   color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .forgeMuted {
@@ -34475,6 +34899,9 @@ canvas {
   font-size: 14px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+  min-width: 42px;
+  text-align: right;
+  flex-shrink: 0;
 }
 
 .forgeRateNum.isHigh {
@@ -34520,10 +34947,17 @@ canvas {
 .forgeCostRow {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 12px;
+  flex-wrap: nowrap;
+  gap: 10px;
+  min-height: 24px;
   font-size: 11.5px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+
+.forgeCostRow > span {
+  white-space: nowrap;
 }
 
 .forgeCostRow .isReady {
@@ -34538,14 +34972,19 @@ canvas {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
+  min-height: 24px;
 }
 
 .forgeTokenLabel {
   font-size: 11px;
   font-weight: 600;
   color: #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 
 .forgeTokenLabel b {
@@ -34595,11 +35034,21 @@ canvas {
   padding: 0 12px;
   font-size: 11.5px;
   border-radius: 9px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .gachaGhostBtn:disabled {
   opacity: 0.42;
   cursor: not-allowed;
+}
+
+.ov .smFoot.isGachaFoot .smBtn.gachaPullBtn,
+.smSheet .smFoot.isGachaFoot .smBtn.gachaPullBtn {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 
 .ov .smBtn.gachaPullBtn.isAscend,
@@ -34651,9 +35100,19 @@ canvas {
   .gachaRitualTitle {
     font-size: 17px;
   }
+  .forgeSeg > button {
+    min-width: 92px;
+    padding: 0 7px;
+    font-size: 10.6px;
+  }
+  .forgeInfoPill {
+    font-size: 9.8px;
+    padding: 3px 7px;
+  }
   .ov .smBody.isForgeAltar .forgeAltarStage {
     grid-template-columns: 94px minmax(0, 1fr);
     gap: 10px;
+    min-height: 124px;
     padding: 10px;
   }
   .forgeAnvilFrame {
@@ -34667,6 +35126,10 @@ canvas {
   .forgeImpactFlare {
     width: 80px;
     height: 80px;
+  }
+  .forgeShockwaveRing {
+    width: 84px;
+    height: 84px;
   }
   .forgeArrayRing {
     left: 57px;
@@ -34694,8 +35157,11 @@ canvas {
   .gachaArrayRing,
   .forgeArrayRing,
   .forgeHeatSweep,
+  .forgeEmberLayer,
   .forgeHammerOverlay,
   .forgeImpactFlare,
+  .forgeShockwaveRing,
+  .forgeSparkBurst,
   .gachaRitualRing,
   .gachaRitualCore,
   .gachaRitualFlare {
@@ -34715,7 +35181,8 @@ canvas {
   .ov .smAnvilWrap.isForgeAnim,
   .ov .smithyStarBurst,
   .ov .smStats.isStatPop .smStat,
-  .gachaRitualStage.isPhase-omen.isTier-3 {
+  .gachaRitualStage.isPhase-omen.isTier-3,
+  .sectPortraitLoadingOrb {
     animation: none !important;
   }
   #home .go,

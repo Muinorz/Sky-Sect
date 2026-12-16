@@ -457,6 +457,7 @@ export class SkySectEngine {
   private lastToastTime: Record<string, number> = {};
   private unreadStoryKeys = new Set<number>();
   private spHeight = 72;
+  private followClearance = 0;
   private hoverX = -9999;
   private hoverY = -9999;
   private hoverActive = false;
@@ -2583,6 +2584,10 @@ export class SkySectEngine {
     this.spHeight = h;
   }
 
+  public setFollowClearance(h: number): void {
+    this.followClearance = Math.max(0, h);
+  }
+
   public cycleLabelMode(): void {
     this.labelMode = this.labelMode === 'clean' ? 'off' : this.labelMode === 'off' ? 'full' : 'clean';
     try {
@@ -4027,7 +4032,9 @@ export class SkySectEngine {
       }
     }
 
-    const sp = this.run ? this.spHeight || 72 : 0;
+    const sp = this.run
+      ? (this.spHeight || 72) + (this.followedActor ? this.followClearance : 0)
+      : 0;
     const sh = ((sp / (window.innerHeight || 720)) * this.cam.top) / 0.62;
     this.shS += (sh - this.shS) * (1 - Math.exp(-raw * 10));
 
@@ -4467,7 +4474,7 @@ export class SkySectEngine {
       const clampedCur = Math.max(0, Math.min(clampedMax, chargeCur));
       const chargingActive = isChargingHold || isChargeUnleashing;
       const clampedPct = isChargeUnleashing ? 1 : isChargingHold ? Math.max(0, Math.min(1, chargePct)) : 0;
-      const stackShow = clampedMax > 0 && (isFollowed || clampedCur > 0 || chargingActive);
+      const stackShow = clampedMax > 0;
       if (slot.lastStackShow !== stackShow) {
         slot.lastStackShow = stackShow;
         slot.stackRowEl.style.display = stackShow ? 'flex' : 'none';
@@ -5533,11 +5540,11 @@ export class SkySectEngine {
               c.name.length * 6.2 +
               12
           ) * sc;
-        const hasStacks = (c.chargeMax || 0) > 0 && (c.isFollowed || (c.chargeCur || 0) > 0);
+        const hasStacks = (c.chargeMax || 0) > 0;
         const estH =
           (14 +
             (c.hpCur !== null ? (c.showHpNum ? 22 : c.hpLvNum ? 16 : 7) : 0) +
-            (hasStacks ? 4 : 0) +
+            (hasStacks ? 3 : 0) +
             (c.fatigue ? (c.hpLvNum ? 13 : 5) : 0) +
             (c.progress ? 18 : 0)) *
           sc;

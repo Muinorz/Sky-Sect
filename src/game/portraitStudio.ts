@@ -383,6 +383,7 @@ function captureSnapshot(
     studio.camera.position.set(camPos[0], camPos[1], camPos[2]);
     studio.camera.lookAt(lookAt[0], lookAt[1], lookAt[2]);
     studio.camera.updateMatrixWorld(true);
+    studio.renderer.clear(true, true, true);
     studio.renderer.render(studio.scene, studio.camera);
     if (studio.renderer.getContext().isContextLost()) {
       disposeStudioContext(studioCtx);
