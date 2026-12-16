@@ -751,29 +751,29 @@ export default function App() {
                   📜 <b>{fmtCompactRes(hud.lineageScrolls)}</b>
                 </span>
               </div>
+            </div>
 
-              <div className="topActions">
-                <button
-                  type="button"
-                  className={`topIconBtn${hudClean ? ' isHudClean' : ''}`}
-                  title={hudClean ? 'แสดงหน้าต่าง HUD ทั้งหมด' : 'ย่อหน้าต่างเสริมเพื่อชมฉาก 3D'}
-                  aria-label={hudClean ? 'แสดงหน้าต่าง HUD ทั้งหมด' : 'ย่อหน้าต่างเสริมเพื่อชมฉาก 3D'}
-                  aria-pressed={hudClean}
-                  onClick={toggleHudClean}
-                >
-                  👁️
-                </button>
-                <button
-                  type="button"
-                  id="topCfg"
-                  className="topIconBtn"
-                  title="ตั้งค่า & ระบบเกม"
-                  aria-label="ตั้งค่าและระบบเกม"
-                  onClick={() => openModal({ type: 'settings' }, true)}
-                >
-                  ⚙️
-                </button>
-              </div>
+            <div className="topActions">
+              <button
+                type="button"
+                className={`topIconBtn${hudClean ? ' isHudClean' : ''}`}
+                title={hudClean ? 'แสดงหน้าต่าง HUD ทั้งหมด' : 'ย่อหน้าต่างเสริมเพื่อชมฉาก 3D'}
+                aria-label={hudClean ? 'แสดงหน้าต่าง HUD ทั้งหมด' : 'ย่อหน้าต่างเสริมเพื่อชมฉาก 3D'}
+                aria-pressed={hudClean}
+                onClick={toggleHudClean}
+              >
+                👁️
+              </button>
+              <button
+                type="button"
+                id="topCfg"
+                className="topIconBtn"
+                title="ตั้งค่า & ระบบเกม"
+                aria-label="ตั้งค่าและระบบเกม"
+                onClick={() => openModal({ type: 'settings' }, true)}
+              >
+                ⚙️
+              </button>
             </div>
           </div>
 

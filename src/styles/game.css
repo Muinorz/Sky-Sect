@@ -64,28 +64,29 @@ canvas {
 
 #top {
   position: fixed;
-  top: max(8px, env(safe-area-inset-top));
-  left: max(10px, env(safe-area-inset-left));
-  right: max(10px, env(safe-area-inset-right));
+  top: max(6px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  right: max(8px, env(safe-area-inset-right));
   z-index: 20;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  justify-content: center;
+  gap: 8px;
   pointer-events: none;
 }
 #top > * {
   pointer-events: auto;
 }
 .topUnifiedBar {
+  flex: 1 1 auto;
   display: flex;
   align-items: stretch;
   flex-wrap: nowrap;
-  width: fit-content;
-  max-width: 100%;
-  height: 40px;
+  width: 100%;
+  min-width: 0;
+  height: 34px;
   padding: 0;
-  border-radius: 12px;
+  border-radius: 10px;
   overflow: visible;
 }
 .bar {
@@ -93,16 +94,16 @@ canvas {
   align-items: center;
   justify-content: center;
   height: 100%;
-  gap: clamp(6px, 1vw, 12px);
-  padding: 0 clamp(9px, 1.2vw, 14px);
-  border-radius: 0;
+  gap: clamp(8px, 2.2vw, 24px);
+  padding: 0 clamp(10px, 1.5vw, 18px);
+  border-radius: 0 9px 9px 0;
   font-weight: 700;
   font-size: clamp(10.5px, 1.15vw, 12px);
   line-height: 1;
   flex-wrap: nowrap;
   white-space: nowrap;
   overflow: hidden;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   width: auto;
   max-width: 100%;
   min-width: 0;
@@ -348,18 +349,18 @@ canvas {
 .topActions {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 5px;
-  border-left: 1px solid rgba(255, 226, 138, 0.18);
+  height: 34px;
+  gap: 5px;
+  padding: 0;
   flex-shrink: 0;
 }
 .topIconBtn,
 #topCfg {
   position: relative;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   flex-shrink: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid transparent;
   background: transparent;
   color: #fff6dc;
@@ -5123,23 +5124,29 @@ canvas {
     grid-column: 1 / -1;
     grid-row: 3;
   }
+  #top {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
   .topUnifiedBar {
+    flex: 1 1 auto;
     display: flex;
     align-items: stretch;
     flex-wrap: nowrap;
-    width: fit-content;
-    max-width: 100%;
-    height: 36px;
-    border-radius: 11px;
+    width: 100%;
+    min-width: 0;
+    height: 30px;
+    border-radius: 9px;
   }
   .topUnifiedBar .topSectLvBtn {
     height: 100%;
     flex-direction: column;
     justify-content: center;
-    gap: 2px;
-    padding: 3px 8px 4px;
+    gap: 1.5px;
+    padding: 2px 7px 3px;
     border-right: 1px solid var(--chrome-border-soft);
-    border-radius: 10px 0 0 10px;
+    border-radius: 8px 0 0 8px;
   }
   .topUnifiedBar .topSectLvTitle {
     display: none;
@@ -5148,20 +5155,27 @@ canvas {
     width: 100%;
     min-width: 34px;
   }
-  .topUnifiedBar .topActions {
-    height: 100%;
-    gap: 3px;
-    padding: 0 5px;
-    border-left: 1px solid var(--chrome-border-soft);
+  .topActions {
+    height: 30px;
+    gap: 4px;
+    padding: 0;
+  }
+  .topIconBtn,
+  #topCfg {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    font-size: 13.5px;
   }
   .topUnifiedBar .bar {
+    flex: 1 1 auto;
     height: 100%;
     min-height: 0;
-    padding: 0 8px;
+    padding: 0 7px;
     border-top: none;
-    border-radius: 0;
-    font-size: clamp(10px, 2.75vw, 11.4px);
-    gap: clamp(5px, 1.8vw, 9px);
+    border-radius: 0 8px 8px 0;
+    font-size: clamp(10px, 2.7vw, 11.2px);
+    gap: clamp(6px, 2.4vw, 14px);
     flex-wrap: nowrap;
     justify-content: center;
     overflow: hidden;
@@ -5186,15 +5200,8 @@ canvas {
     right: max(6px, env(safe-area-inset-right));
     flex-wrap: nowrap;
   }
-  .topIconBtn,
-  #topCfg {
-    width: 26px;
-    height: 26px;
-    border-radius: 7px;
-    font-size: 13px;
-  }
   .topUpdateBtn {
-    height: 34px;
+    height: 30px;
     padding: 0 8px;
     border-radius: 10px;
     font-size: 10.5px;
@@ -18875,10 +18882,10 @@ canvas {
 .topSectLvBtn {
   position: relative;
   height: 100%;
-  padding: 4px 10px 6px;
+  padding: 2px 9px 3px;
   border: none;
   border-right: 1px solid rgba(255, 226, 138, 0.22);
-  border-radius: 11px 0 0 11px;
+  border-radius: 9px 0 0 9px;
   background: transparent;
   color: #fff6dc;
   font: inherit;
@@ -18887,7 +18894,7 @@ canvas {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   flex-shrink: 0;
   transition: transform 0.12s, background-color 0.15s;
 }
@@ -19716,8 +19723,8 @@ canvas {
 @media (max-width: 600px) {
   .topSectLvBtn {
     height: 100%;
-    padding: 3px 8px 5px;
-    border-radius: 10px 0 0 10px;
+    padding: 2px 7px 3px;
+    border-radius: 8px 0 0 8px;
   }
   .topSectLvMain {
     font-size: 10.5px;
@@ -28803,7 +28810,7 @@ canvas {
 
 /* Top Bar */
 .topUnifiedBar {
-  border-radius: 12px;
+  border-radius: 10px;
   color: var(--chrome-ink);
 }
 
@@ -28907,7 +28914,7 @@ canvas {
 }
 
 .topActions {
-  border-left-color: var(--chrome-border-soft);
+  border-left: none;
 }
 
 .topIconBtn,
