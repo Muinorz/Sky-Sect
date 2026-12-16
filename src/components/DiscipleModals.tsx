@@ -42,6 +42,8 @@ import { CharacterPortrait, GearArtwork, HeroPreviewCenter, SkinArtwork } from '
 
 export type RosterCategory = 'all' | 'disciples';
 export type RosterModalTab = 'roster' | 'classes' | 'skins' | 'gacha' | 'enhance';
+type ActiveTopTab = 'roster' | 'skins' | 'gacha' | 'enhance';
+type RosterSection = 'list' | 'classes';
 type RosterColSet = 'overview' | 'stats' | 'gear' | 'combat';
 type RosterSortCol =
   | 'name'
@@ -76,9 +78,17 @@ function fmtCompact(n: number): string {
   return String(v);
 }
 
-function resolveTab(t: RosterModalTab, sub?: null | 'stats' | 'skills' | 'lineage'): RosterModalTab {
-  if (sub === 'lineage') return 'classes';
+function resolveTab(t: RosterModalTab, sub?: null | 'stats' | 'skills' | 'lineage'): ActiveTopTab {
+  if (sub === 'lineage' || t === 'classes') return 'roster';
   return t;
+}
+
+function resolveRosterSection(
+  t: RosterModalTab,
+  sub?: null | 'stats' | 'skills' | 'lineage'
+): RosterSection {
+  if (sub === 'lineage' || t === 'classes') return 'classes';
+  return 'list';
 }
 
 interface RosterModalProps {
@@ -112,7 +122,10 @@ export function RosterModal({
   onRefresh,
   onClose,
 }: RosterModalProps) {
-  const [tab, setTab] = useState<RosterModalTab>(() => resolveTab(initialTab, initialSubPopup));
+  const [tab, setTab] = useState<ActiveTopTab>(() => resolveTab(initialTab, initialSubPopup));
+  const [rosterSection, setRosterSection] = useState<RosterSection>(() =>
+    resolveRosterSection(initialTab, initialSubPopup)
+  );
   const [skinFocusLn, setSkinFocusLn] = useState<number | null>(initialFocusLn);
   const [skinResetTick, setSkinResetTick] = useState(0);
   const [codexLn, setCodexLn] = useState<number>(
@@ -127,7 +140,10 @@ export function RosterModal({
     initialSubPopup === 'stats' || initialSubPopup === 'skills' ? 'skills' : 'overview'
   );
   const [rosterDetailOpen, setRosterDetailOpen] = useState<boolean>(
-    () => initialVsIdx != null || initialSubPopup === 'stats' || initialSubPopup === 'skills'
+    () =>
+      (initialVsIdx != null && initialTab !== 'classes' && initialSubPopup !== 'lineage') ||
+      initialSubPopup === 'stats' ||
+      initialSubPopup === 'skills'
   );
   const [codexDetailOpen, setCodexDetailOpen] = useState<boolean>(
     () => initialFocusLn != null && initialFocusLn >= 0 && initialFocusLn < TOTAL_LINEAGE_COUNT
@@ -153,9 +169,12 @@ export function RosterModal({
 
   useEffect(() => {
     setTab(resolveTab(initialTab, initialSubPopup));
+    setRosterSection(resolveRosterSection(initialTab, initialSubPopup));
     if (initialSubPopup === 'stats' || initialSubPopup === 'skills') {
       setRosterView('skills');
       setRosterDetailOpen(true);
+    } else if (initialTab === 'classes' || initialSubPopup === 'lineage') {
+      setRosterDetailOpen(false);
     } else {
       setRosterView('overview');
     }
@@ -175,9 +194,11 @@ export function RosterModal({
       setSelectedVsIdx(initialVsIdx);
       setCodexAssignVsIdx(initialVsIdx);
       setInspectSlot(null);
-      setRosterDetailOpen(true);
+      if (initialTab !== 'classes' && initialSubPopup !== 'lineage') {
+        setRosterDetailOpen(true);
+      }
     }
-  }, [initialVsIdx]);
+  }, [initialVsIdx, initialTab, initialSubPopup]);
 
   const el = engine.sect.el_();
   const skins = engine.getSkinState();
@@ -290,24 +311,38 @@ export function RosterModal({
   const shards = Math.max(0, Math.floor(skins.shards || 0));
   const lineageScrolls = engine.sect.getLineageScrolls();
 
-  const jumpToClassesForDisciple = (rowVsIdx: number, rowLn: number) => {
+  const openClassesSection = (opts?: { vsIdx?: number; ln?: number; openDetail?: boolean }) => {
     setInspectSlot(null);
-    setCodexAssignVsIdx(rowVsIdx);
-    if (rowLn >= 0 && rowLn < TOTAL_LINEAGE_COUNT) {
-      setCodexLn(rowLn);
-      setCodexDetailOpen(true);
-    } else {
-      setCodexDetailOpen(false);
+    setRosterDetailOpen(false);
+    if (opts?.vsIdx != null) {
+      setCodexAssignVsIdx(opts.vsIdx);
+    } else if (activeRow) {
+      setCodexAssignVsIdx(activeRow.vsIdx);
     }
+    if (opts?.ln != null && opts.ln >= 0 && opts.ln < TOTAL_LINEAGE_COUNT) {
+      setCodexLn(opts.ln);
+    } else if (opts?.ln == null && activeRow && activeRow.d.ln >= 0) {
+      setCodexLn(activeRow.d.ln);
+    }
+    setCodexDetailOpen(Boolean(opts?.openDetail));
     setCodexView('overview');
-    setTab('classes');
+    setRosterSection('classes');
+    setTab('roster');
+  };
+
+  const jumpToClassesForDisciple = (rowVsIdx: number, rowLn: number) => {
+    openClassesSection({
+      vsIdx: rowVsIdx,
+      ln: rowLn >= 0 ? rowLn : undefined,
+      openDetail: rowLn >= 0 && rowLn < TOTAL_LINEAGE_COUNT,
+    });
   };
 
   const headTitle =
     tab === 'roster'
-      ? 'ศิษย์สำนัก'
-      : tab === 'classes'
-      ? 'สายอาชีพ'
+      ? rosterSection === 'classes'
+        ? 'ศิษย์ · สายอาชีพ'
+        : 'ศิษย์สำนัก'
       : tab === 'skins'
       ? 'คลังสกิน'
       : tab === 'gacha'
@@ -316,16 +351,46 @@ export function RosterModal({
 
   const headMeta =
     tab === 'roster'
-      ? `${el.length}${pendingCount > 0 ? `+${pendingCount}` : ''}/${elCap} คน${
-          readyBreakCount > 0 ? ` · ทะลวง ${readyBreakCount}` : ''
-        }`
-      : tab === 'classes'
-      ? `12 สาย · 📜 ${lineageScrolls}`
+      ? rosterSection === 'classes'
+        ? `12 สาย · 📜 ${lineageScrolls}`
+        : `${el.length}${pendingCount > 0 ? `+${pendingCount}` : ''}/${elCap} คน${
+            readyBreakCount > 0 ? ` · ทะลวง ${readyBreakCount}` : ''
+          }`
       : tab === 'skins'
       ? `${skinColStats.unlockedTotal}/${skinColStats.totalAll} · 🧩 ${shards.toLocaleString('en')}`
       : tab === 'gacha'
       ? `🎫 ${tickets.toLocaleString('en')} · 🧩 ${shards.toLocaleString('en')}`
       : `🪙 ${Math.floor(engine.gems).toLocaleString('en')} · 🌟 ${(enh.starStones || 0).toLocaleString('en')} · 🧿 ${enh.luckTokens.toLocaleString('en')}`;
+
+  const renderRosterSectionSwitch = () => (
+    <div className="smBar">
+      <div className="smSeg" role="tablist" aria-label="หมวดในศิษย์">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={rosterSection === 'list'}
+          className={rosterSection === 'list' ? 'on' : ''}
+          onClick={() => {
+            setInspectSlot(null);
+            setRosterDetailOpen(false);
+            setRosterSection('list');
+          }}
+        >
+          รายชื่อ ({el.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={rosterSection === 'classes'}
+          className={rosterSection === 'classes' ? 'on' : ''}
+          onClick={() => openClassesSection()}
+        >
+          ดูสาย (12)
+        </button>
+      </div>
+      <span className="smMuted">📜 คัมภีร์ {lineageScrolls}</span>
+    </div>
+  );
 
   return (
     <div className="ov" onClick={onClose}>
@@ -341,7 +406,7 @@ export function RosterModal({
             </button>
           </div>
 
-          <div className="smTabs" role="tablist" aria-label="หมวดศิษย์ สายอาชีพ สกิน สุ่ม ตีบวก">
+          <div className="smTabs" role="tablist" aria-label="หมวดศิษย์ สกิน สุ่ม ตีบวก">
             <button
               type="button"
               role="tab"
@@ -350,6 +415,7 @@ export function RosterModal({
               onClick={() => {
                 setRosterDetailOpen(false);
                 setInspectSlot(null);
+                setRosterSection('list');
                 setTab('roster');
               }}
             >
@@ -359,28 +425,10 @@ export function RosterModal({
             <button
               type="button"
               role="tab"
-              aria-selected={tab === 'classes'}
-              className={`smTab${tab === 'classes' ? ' on' : ''}`}
-              onClick={() => {
-                if (activeRow) {
-                  setCodexAssignVsIdx(activeRow.vsIdx);
-                  if (activeRow.d.ln >= 0) setCodexLn(activeRow.d.ln);
-                }
-                setCodexDetailOpen(false);
-                setTab('classes');
-              }}
-            >
-              <span>สาย</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
               aria-selected={tab === 'skins'}
               className={`smTab${tab === 'skins' ? ' on' : ''}`}
               onClick={() => {
-                if (activeRow && activeRow.d.ln >= 0 && skinFocusLn == null) {
-                  setSkinFocusLn(activeRow.d.ln);
-                }
+                setSkinFocusLn(null);
                 setSkinResetTick((n) => n + 1);
                 setTab('skins');
               }}
@@ -413,10 +461,11 @@ export function RosterModal({
           </div>
         </div>
 
-        {tab === 'roster' ? (
+        {tab === 'roster' && rosterSection === 'list' ? (
           !activeRow ? (
             <>
               <div className="smBody">
+                {renderRosterSectionSwitch()}
                 <div className="smEmpty">
                   ยังไม่มีศิษย์ในสำนัก — กดปุ่ม &ldquo;รับศิษย์&rdquo; ที่หน้าจอหลักเพื่อเชิญศิษย์
                 </div>
@@ -425,7 +474,7 @@ export function RosterModal({
                 <button
                   type="button"
                   className="smBtn isPri"
-                  onClick={() => setTab('classes')}
+                  onClick={() => openClassesSection()}
                 >
                   ดูสายอาชีพทั้งหมด
                 </button>
@@ -437,6 +486,7 @@ export function RosterModal({
           ) : !rosterDetailOpen ? (
             <>
               <div className="smBody">
+                {renderRosterSectionSwitch()}
                 <div className="smSeg isFull" role="tablist" aria-label="ชุดข้อมูลรายชื่อศิษย์">
                   {ROSTER_COL_SETS.map((cs) => (
                     <button
@@ -1210,7 +1260,7 @@ export function RosterModal({
               );
             })()
           )
-        ) : tab === 'classes' ? (
+        ) : tab === 'roster' && rosterSection === 'classes' ? (
           (() => {
             const safeLn = Math.max(0, Math.min(TOTAL_LINEAGE_COUNT - 1, codexLn));
             const lnDef = LN[safeLn];
@@ -1268,6 +1318,7 @@ export function RosterModal({
               return (
                 <>
                   <div className="smBody">
+                  {renderRosterSectionSwitch()}
                   {lv5Rows.length > 0 && (
                     <div className="smBar">
                       <div className="smBarGroup">

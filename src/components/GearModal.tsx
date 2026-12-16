@@ -88,19 +88,21 @@ export function SkinWorkspace({
     if (key?.startsWith('weapon_')) {
       const def = getWeaponSkinDef(key.slice(7));
       return {
-        ln: def?.ln ?? lnHint ?? 0,
+        filterLn: (def?.ln ?? lnHint ?? 'all') as 'all' | number,
         wpnKey: key,
       };
     }
     return {
-      ln: lnHint ?? 0,
+      filterLn: (lnHint ?? 'all') as 'all' | number,
       wpnKey: null as string | null,
     };
   };
   const initState = resolveInitFocus(initialFocusKey, safeInitLn);
-  const [previewLn, setPreviewLn] = useState<number>(initState.ln);
+  const [filterLn, setFilterLn] = useState<'all' | number>(initState.filterLn);
+  const [ownedFilter, setOwnedFilter] = useState<'all' | 'owned' | 'locked'>('all');
+  const [roleFilter, setRoleFilter] = useState<SkinStatFocus>('any');
+  const [sortBy, setSortBy] = useState<'smart' | 'rarity_desc' | 'rarity_asc' | 'lineage'>('smart');
   const [previewWpnKey, setPreviewWpnKey] = useState<string | null>(initState.wpnKey);
-  const [skinScope, setSkinScope] = useState<'native' | 'shared'>('native');
   const [previewGender, setPreviewGender] = useState<0 | 1>(0);
   const [previewYaw, setPreviewYaw] = useState<number>(28);
   const [showRates, setShowRates] = useState(false);
@@ -119,7 +121,7 @@ export function SkinWorkspace({
     if (skipModeResetRef.current) return;
     if (initialFocusLn != null && initialFocusLn >= 0 && initialFocusLn < TOTAL_LINEAGE_COUNT) {
       if (!initialFocusKey) {
-        setPreviewLn(initialFocusLn);
+        setFilterLn(initialFocusLn);
         setPreviewWpnKey(null);
       }
     }
@@ -128,7 +130,7 @@ export function SkinWorkspace({
   useEffect(() => {
     if (initialFocusKey) {
       const next = resolveInitFocus(initialFocusKey, safeInitLn);
-      setPreviewLn(next.ln);
+      setFilterLn(next.filterLn);
       setPreviewWpnKey(next.wpnKey);
       setSkinDetailOpen(true);
     }
@@ -141,11 +143,15 @@ export function SkinWorkspace({
       return;
     }
     setSkinDetailOpen(false);
-  }, [mode, resetTick]);
+    if (!initialFocusKey) {
+      setFilterLn(safeInitLn ?? 'all');
+      setPreviewWpnKey(null);
+    }
+  }, [mode, resetTick, safeInitLn, initialFocusKey]);
 
   useEffect(() => {
     setSkinPage(0);
-  }, [previewLn, skinScope]);
+  }, [filterLn, ownedFilter, roleFilter, sortBy]);
 
   const skins = engine.getSkinState();
   const unlockedWpnKeySig = skins.unlockedWeaponSkins.join('|');
@@ -155,17 +161,10 @@ export function SkinWorkspace({
   );
 
   const bannerMode = 'weapon' as const;
-  const focusLn: number | null = skins.focusLn ?? null;
   const focusStat: SkinStatFocus = skins.focusStat ?? 'any';
-  const handleChangeFocusLn = (nextLn: number | null) => {
-    if (nextLn === focusLn) return;
-    engine.setSkinBannerOptions({ focusLn: nextLn });
-    setGachaSpotlightKey(null);
-    onRefresh();
-  };
   const handleChangeFocusStat = (nextStat: SkinStatFocus) => {
     if (nextStat === focusStat) return;
-    engine.setSkinBannerOptions({ focusStat: nextStat });
+    engine.setSkinBannerOptions({ focusLn: null, focusStat: nextStat });
     setGachaSpotlightKey(null);
     onRefresh();
   };
@@ -246,7 +245,7 @@ export function SkinWorkspace({
     const res = engine.pullSkinGacha(pullMode, {
       silentFeedback: true,
       bannerMode,
-      focusLn,
+      focusLn: null,
       focusStat,
     });
     if (!res || res.length === 0) {
@@ -283,27 +282,33 @@ export function SkinWorkspace({
     }
   };
 
-  const equippedWpnId = skins.equippedWeaponSkinByLineage[previewLn] ?? '';
+  const equippedByLnSig = LN.map((_, idx) => skins.equippedWeaponSkinByLineage[idx] ?? '').join('|');
 
   const allGalleryEntries = useMemo(
     () =>
-      WEAPON_SKIN_CATALOG.map((w) => ({
-        key: `weapon_${w.id}`,
-        kind: 'weapon' as const,
-        id: w.id,
-        style: w.style,
-        fxColor: w.fxColor,
-        ln: w.ln,
-        category: getWeaponSkinCategory(w) as WeaponCategory | null,
-        name: w.name,
-        rarity: w.rarity,
-        icon: w.icon,
-        desc: w.desc,
-        statRole: getSkinStatRole('weapon', w.id),
-        unlocked: unlockedWpnSet.has(w.id),
-        equipped: equippedWpnId === w.id,
-      })).sort((a, b) => a.ln - b.ln || a.rarity - b.rarity),
-    [unlockedWpnSet, equippedWpnId]
+      WEAPON_SKIN_CATALOG.map((w) => {
+        const targetLn = typeof filterLn === 'number' ? filterLn : w.ln;
+        const cat = getWeaponSkinCategory(w) as WeaponCategory | null;
+        return {
+          key: `weapon_${w.id}`,
+          kind: 'weapon' as const,
+          id: w.id,
+          style: w.style,
+          fxColor: w.fxColor,
+          ln: w.ln,
+          targetLn,
+          category: cat,
+          name: w.name,
+          rarity: w.rarity,
+          icon: w.icon,
+          desc: w.desc,
+          statRole: getSkinStatRole('weapon', w.id),
+          unlocked: unlockedWpnSet.has(w.id),
+          equipped: skins.equippedWeaponSkinByLineage[targetLn] === w.id,
+          isCompat: cat != null && canLineageUseWeaponCategory(targetLn, cat),
+        };
+      }),
+    [unlockedWpnSet, equippedByLnSig, filterLn]
   );
 
   const disciplesSig = engine.sect
@@ -320,29 +325,73 @@ export function SkinWorkspace({
     return counts;
   }, [disciplesSig]);
 
-  const compatibleWpnEntries = useMemo(
-    () =>
-      allGalleryEntries.filter(
-        (e) => e.category != null && canLineageUseWeaponCategory(previewLn, e.category)
-      ),
-    [allGalleryEntries, previewLn]
-  );
+  const scopeAndRoleEntries = useMemo(() => {
+    return allGalleryEntries.filter((e) => {
+      if (typeof filterLn === 'number') {
+        if (!e.isCompat) return false;
+        if (e.ln !== filterLn && e.rarity === 0) return false;
+      }
+      if (roleFilter !== 'any' && !skinMatchesStatFocus(e.kind, e.rarity, e.id, roleFilter)) {
+        return false;
+      }
+      return true;
+    });
+  }, [allGalleryEntries, filterLn, roleFilter]);
 
-  const nativeWpnEntries = useMemo(
-    () => allGalleryEntries.filter((e) => e.ln === previewLn),
-    [allGalleryEntries, previewLn]
+  const ownedInScopeCount = useMemo(
+    () => scopeAndRoleEntries.filter((e) => e.unlocked).length,
+    [scopeAndRoleEntries]
   );
+  const lockedInScopeCount = scopeAndRoleEntries.length - ownedInScopeCount;
 
-  const sharedCompatEntries = useMemo(
-    () => compatibleWpnEntries.filter((e) => e.ln !== previewLn && e.rarity > 0),
-    [compatibleWpnEntries, previewLn]
-  );
+  const visibleSkinEntries = useMemo(() => {
+    const filtered = scopeAndRoleEntries.filter((e) => {
+      if (ownedFilter === 'owned') return e.unlocked;
+      if (ownedFilter === 'locked') return !e.unlocked;
+      return true;
+    });
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'smart') {
+        if (a.equipped !== b.equipped) return a.equipped ? -1 : 1;
+        if (a.unlocked !== b.unlocked) return a.unlocked ? -1 : 1;
+        if (typeof filterLn === 'number' && a.unlocked && b.unlocked) {
+          const aNat = a.ln === filterLn ? 1 : 0;
+          const bNat = b.ln === filterLn ? 1 : 0;
+          if (aNat !== bNat && a.rarity === b.rarity) return bNat - aNat;
+        }
+        const aCost = a.rarity > 0 ? SKIN_SHARD_UNLOCK_COST[a.rarity as 1 | 2 | 3] : 999999;
+        const bCost = b.rarity > 0 ? SKIN_SHARD_UNLOCK_COST[b.rarity as 1 | 2 | 3] : 999999;
+        const aReady = !a.unlocked && shards >= aCost ? 1 : 0;
+        const bReady = !b.unlocked && shards >= bCost ? 1 : 0;
+        if (aReady !== bReady) return bReady - aReady;
+        if (a.rarity !== b.rarity) return b.rarity - a.rarity;
+        return a.ln - b.ln || a.name.localeCompare(b.name, 'th');
+      }
+      if (sortBy === 'rarity_desc') {
+        if (a.rarity !== b.rarity) return b.rarity - a.rarity;
+        if (a.unlocked !== b.unlocked) return a.unlocked ? -1 : 1;
+        return a.ln - b.ln;
+      }
+      if (sortBy === 'rarity_asc') {
+        if (a.rarity !== b.rarity) return a.rarity - b.rarity;
+        if (a.unlocked !== b.unlocked) return a.unlocked ? -1 : 1;
+        return a.ln - b.ln;
+      }
+      // lineage
+      if (typeof filterLn === 'number') {
+        const aNat = a.ln === filterLn ? 0 : 1;
+        const bNat = b.ln === filterLn ? 0 : 1;
+        if (aNat !== bNat) return aNat - bNat;
+      }
+      if (a.ln !== b.ln) return a.ln - b.ln;
+      return b.rarity - a.rarity;
+    });
+  }, [scopeAndRoleEntries, ownedFilter, sortBy, filterLn, shards]);
 
   const previewWpnEntry =
     (previewWpnKey ? allGalleryEntries.find((e) => e.key === previewWpnKey) : undefined) ??
-    compatibleWpnEntries.find((e) => e.equipped) ??
-    nativeWpnEntries[0] ??
-    compatibleWpnEntries[0] ??
+    visibleSkinEntries[0] ??
+    allGalleryEntries[0] ??
     null;
 
   const selectedEntry = previewWpnEntry ?? allGalleryEntries[0] ?? null;
@@ -351,21 +400,21 @@ export function SkinWorkspace({
     setPreviewWpnKey(entry.key);
   };
 
-  const visibleSkinEntries = skinScope === 'shared' ? sharedCompatEntries : nativeWpnEntries;
   const visibleUnlockedCount = visibleSkinEntries.filter((e) => e.unlocked).length;
 
   const inspectInGallery = (item: SkinPullResultItem) => {
     skipModeResetRef.current = true;
     setShowResultModal(false);
     setShowRates(false);
-    setSkinScope('native');
-    setPreviewLn(item.ln);
+    setOwnedFilter('all');
+    setRoleFilter('any');
+    setFilterLn(item.ln);
     setPreviewWpnKey(`weapon_${item.id}`);
     setSkinDetailOpen(true);
     onSwitchMode('skins', item.ln);
   };
 
-  const SKIN_PAGE_SIZE = 12;
+  const SKIN_PAGE_SIZE = 18;
   const totalSkinPages = Math.max(1, Math.ceil(visibleSkinEntries.length / SKIN_PAGE_SIZE));
   const safeSkinPage = Math.min(skinPage, totalSkinPages - 1);
   const pagedSkinEntries = visibleSkinEntries.slice(
@@ -425,96 +474,109 @@ export function SkinWorkspace({
     <>
       {mode === 'skins' ? (
         (() => {
-          const previewLnInfo = LN[previewLn] ?? LN[0];
-          const previewLnColor = `#${(previewLnInfo.c ?? 0xffd26a).toString(16).padStart(6, '0')}`;
-
           if (!skinDetailOpen || !selectedEntry) {
+            const gachaFocusLn = typeof filterLn === 'number' ? filterLn : null;
             return (
               <>
                 <div className="smBody">
-                  <div className="smBar">
-                    <div className="smBarGroup">
+                  <div className="smBar smSkinToolbar">
+                    <div className="smSeg" role="tablist" aria-label="กรองสถานะสกิน">
                       <button
                         type="button"
-                        className="smBtn isSq"
-                        aria-label="สายก่อนหน้า"
-                        onClick={() => {
-                          setPreviewLn((previewLn + TOTAL_LINEAGE_COUNT - 1) % TOTAL_LINEAGE_COUNT);
-                          setPreviewWpnKey(null);
-                          setSkinScope('native');
-                        }}
+                        role="tab"
+                        aria-selected={ownedFilter === 'all'}
+                        className={ownedFilter === 'all' ? 'on' : ''}
+                        onClick={() => setOwnedFilter('all')}
                       >
-                        ‹
+                        ทั้งหมด ({scopeAndRoleEntries.length})
                       </button>
-                      <select
-                        className="smSelect"
-                        aria-label="เลือกสายอาชีพ"
-                        value={String(previewLn)}
-                        onChange={(e) => {
-                          setPreviewLn(Number(e.target.value));
-                          setPreviewWpnKey(null);
-                          setSkinScope('native');
-                        }}
-                      >
-                        {LN.map((lnDef, lnIdx) => (
-                          <option key={lnIdx} value={String(lnIdx)}>
-                            {lnDef.i} {lnDef.n}
-                          </option>
-                        ))}
-                      </select>
                       <button
                         type="button"
-                        className="smBtn isSq"
-                        aria-label="สายถัดไป"
-                        onClick={() => {
-                          setPreviewLn((previewLn + 1) % TOTAL_LINEAGE_COUNT);
-                          setPreviewWpnKey(null);
-                          setSkinScope('native');
-                        }}
+                        role="tab"
+                        aria-selected={ownedFilter === 'owned'}
+                        className={ownedFilter === 'owned' ? 'on' : ''}
+                        onClick={() => setOwnedFilter('owned')}
                       >
-                        ›
+                        มีแล้ว ({ownedInScopeCount})
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={ownedFilter === 'locked'}
+                        className={ownedFilter === 'locked' ? 'on' : ''}
+                        onClick={() => setOwnedFilter('locked')}
+                      >
+                        ยังไม่ปลด ({lockedInScopeCount})
                       </button>
                     </div>
 
-                    {sharedCompatEntries.length > 0 && (
-                      <div className="smSeg" role="tablist" aria-label="หมวดสกิน">
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={skinScope === 'native'}
-                          className={skinScope === 'native' ? 'on' : ''}
-                          onClick={() => setSkinScope('native')}
-                        >
-                          ประจำสาย
-                        </button>
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={skinScope === 'shared'}
-                          className={skinScope === 'shared' ? 'on' : ''}
-                          onClick={() => setSkinScope('shared')}
-                        >
-                          ใช้ร่วม ({sharedCompatEntries.length})
-                        </button>
-                      </div>
-                    )}
+                    <select
+                      className="smSelect"
+                      aria-label="เรียงลำดับสกิน"
+                      value={sortBy}
+                      onChange={(e) =>
+                        setSortBy(
+                          e.target.value as 'smart' | 'rarity_desc' | 'rarity_asc' | 'lineage'
+                        )
+                      }
+                    >
+                      <option value="smart">เรียง: ใช้งาน/มีแล้วก่อน</option>
+                      <option value="rarity_desc">เรียง: เซียน → พื้นฐาน</option>
+                      <option value="rarity_asc">เรียง: พื้นฐาน → เซียน</option>
+                      <option value="lineage">เรียง: ตามสายอาชีพ</option>
+                    </select>
+                  </div>
+
+                  <div className="smGrid2">
+                    <select
+                      className="smSelect"
+                      aria-label="กรองตามสายอาชีพ"
+                      value={filterLn === 'all' ? 'all' : String(filterLn)}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setFilterLn(v === 'all' ? 'all' : Number(v));
+                        setPreviewWpnKey(null);
+                      }}
+                    >
+                      <option value="all">🌐 ทุกสาย ({WEAPON_SKIN_CATALOG.length})</option>
+                      {LN.map((lnDef, lnIdx) => (
+                        <option key={lnIdx} value={String(lnIdx)}>
+                          {lnDef.i} {lnDef.n}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      className="smSelect"
+                      aria-label="กรองตามแนวพลัง"
+                      value={roleFilter}
+                      onChange={(e) => setRoleFilter(e.target.value as SkinStatFocus)}
+                    >
+                      <option value="any">✨ ทุกแนวพลัง</option>
+                      {SKIN_FOCUS_STAT_OPTIONS.filter((opt) => opt.id !== 'any').map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.icon} {opt.label.replace('เน้น', '')}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   {pagedSkinEntries.length === 0 ? (
-                    <div className="smEmpty">ไม่พบอาวุธในหมวดนี้</div>
+                    <div className="smEmpty">ไม่พบสกินอาวุธที่ตรงตัวกรอง</div>
                   ) : (
                     <div className="smSkinGrid" role="list" aria-label="รายการสกินอาวุธ">
                       {pagedSkinEntries.map((entry) => {
                         const entryRcInk = toLightInk(SKIN_RARITY_COLOR[entry.rarity], '#111827');
                         const entryRates = getSkinBonusForItem(entry.kind, entry.rarity, entry.id);
                         const statSummary = formatCompactStatTags(entryRates);
-                        const isCompat =
-                          entry.category != null &&
-                          canLineageUseWeaponCategory(previewLn, entry.category);
                         const unlockCost =
                           entry.rarity > 0
                             ? SKIN_SHARD_UNLOCK_COST[entry.rarity as 1 | 2 | 3]
                             : null;
+                        const canQuickUnlock =
+                          !entry.unlocked && unlockCost != null && shards >= unlockCost;
+                        const entryLnInfo = LN[entry.ln] ?? LN[0];
+                        const showLnTag = filterLn === 'all' || entry.ln !== filterLn;
                         const openDetail = () => {
                           selectGalleryEntry(entry);
                           setSkinDetailOpen(true);
@@ -526,7 +588,7 @@ export function SkinWorkspace({
                             tabIndex={0}
                             className={`smSkinCard${entry.equipped ? ' isEq' : ''}${
                               !entry.unlocked ? ' isLocked' : ''
-                            }${!isCompat ? ' isIncompat' : ''}${
+                            }${!entry.isCompat ? ' isIncompat' : ''}${
                               selectedEntry?.key === entry.key ? ' isCur' : ''
                             }`}
                             style={{ '--rc': entryRcInk } as CSSProperties}
@@ -544,23 +606,25 @@ export function SkinWorkspace({
                               </span>
                               <span
                                 className={`smSkinStatus ${
-                                  !isCompat
+                                  !entry.isCompat
                                     ? 'smLack'
                                     : entry.equipped
                                     ? 'smOk'
                                     : entry.unlocked
                                     ? 'smAccent'
+                                    : canQuickUnlock
+                                    ? 'smInfo'
                                     : 'smMuted'
                                 }`}
                               >
-                                {!isCompat
+                                {!entry.isCompat
                                   ? 'ใช้ไม่ได้'
                                   : entry.equipped
                                   ? '✓ ใส่อยู่'
                                   : entry.unlocked
                                   ? 'พร้อมใส่'
                                   : unlockCost != null
-                                  ? `🔒 ${unlockCost}🧩`
+                                  ? `${canQuickUnlock ? '🧩' : '🔒'} ${unlockCost}🧩`
                                   : '🔒 ล็อค'}
                               </span>
                             </div>
@@ -578,21 +642,36 @@ export function SkinWorkspace({
                             </div>
 
                             <div className="smSkinCardFoot">
-                              <span className="smSkinCardStats">{statSummary}</span>
-                              {entry.unlocked && isCompat && !entry.equipped && (
+                              <span className="smSkinCardStats">
+                                {showLnTag ? `${entryLnInfo.i} ` : ''}
+                                {statSummary}
+                              </span>
+                              {entry.unlocked && entry.isCompat && !entry.equipped ? (
                                 <button
                                   type="button"
                                   className="smBtn isXs isOk smSkinQuickBtn"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    if (engine.setEquippedWeaponSkin(previewLn, entry.id)) {
+                                    if (engine.setEquippedWeaponSkin(entry.targetLn, entry.id)) {
                                       onRefresh();
                                     }
                                   }}
                                 >
                                   ใส่
                                 </button>
-                              )}
+                              ) : canQuickUnlock ? (
+                                <button
+                                  type="button"
+                                  className="smBtn isXs isInfo smSkinQuickBtn"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    engine.upgradeSkinWithShards(entry.kind, entry.id);
+                                    onRefresh();
+                                  }}
+                                >
+                                  ปลด
+                                </button>
+                              ) : null}
                             </div>
                           </div>
                         );
@@ -628,13 +707,13 @@ export function SkinWorkspace({
                     </div>
                   ) : (
                     <span className="smMuted">
-                      ปลดล็อค {visibleUnlockedCount}/{visibleSkinEntries.length} · แตะการ์ดดูโมเดล 3D
+                      มีแล้ว {visibleUnlockedCount}/{visibleSkinEntries.length} · แตะการ์ดดู 3D
                     </span>
                   )}
                   <button
                     type="button"
                     className="smBtn isPri isFit"
-                    onClick={() => onSwitchMode('gacha', previewLn)}
+                    onClick={() => onSwitchMode('gacha', gachaFocusLn)}
                   >
                     🎲 สุ่มอาวุธ
                   </button>
@@ -643,6 +722,9 @@ export function SkinWorkspace({
             );
           }
 
+          const detailLn = typeof filterLn === 'number' ? filterLn : selectedEntry.ln;
+          const previewLnInfo = LN[detailLn] ?? LN[0];
+          const previewLnColor = `#${(previewLnInfo.c ?? 0xffd26a).toString(16).padStart(6, '0')}`;
           const rcInk = toLightInk(SKIN_RARITY_COLOR[selectedEntry.rarity], '#111827');
           const itemRates = getSkinBonusForItem(
             selectedEntry.kind,
@@ -650,11 +732,12 @@ export function SkinWorkspace({
             selectedEntry.id
           );
           const roleMeta = SKIN_STAT_ROLE_META[selectedEntry.statRole];
-          const memberCount = memberCountByLn[previewLn] ?? 0;
+          const memberCount = memberCountByLn[detailLn] ?? 0;
           const isCompat =
             selectedEntry.category != null &&
-            canLineageUseWeaponCategory(previewLn, selectedEntry.category);
-          const allowedText = getAllowedWeaponCategories(previewLn)
+            canLineageUseWeaponCategory(detailLn, selectedEntry.category);
+          const isDetailEquipped = skins.equippedWeaponSkinByLineage[detailLn] === selectedEntry.id;
+          const allowedText = getAllowedWeaponCategories(detailLn)
             .map((c) => WEAPON_CATEGORY_META[c].shortLabel)
             .join('/');
           const unlockCost =
@@ -720,8 +803,8 @@ export function SkinWorkspace({
                     >
                       <SkinArtwork
                         kind="char"
-                        skinId={getActiveCharSkin(skins, previewLn)?.id ?? ''}
-                        ln={previewLn}
+                        skinId={getActiveCharSkin(skins, detailLn)?.id ?? ''}
+                        ln={detailLn}
                         partnerSkinId={previewWpnEntry?.id}
                         gender={previewGender}
                         fullBody
@@ -737,10 +820,10 @@ export function SkinWorkspace({
                       </span>
                       {selectedEntry.rarity > 0 && ` · ${roleMeta.icon} ${roleMeta.label}`}
                       {' · '}
-                      <span className={selectedEntry.equipped ? 'smOk' : !isCompat ? 'smLack' : 'smMuted'}>
+                      <span className={isDetailEquipped ? 'smOk' : !isCompat ? 'smLack' : 'smMuted'}>
                         {!isCompat
                           ? 'ใช้ไม่ได้'
-                          : selectedEntry.equipped
+                          : isDetailEquipped
                           ? `✓ ใส่อยู่ (${memberCount})`
                           : selectedEntry.unlocked
                           ? 'พร้อมใส่'
@@ -792,7 +875,7 @@ export function SkinWorkspace({
                     <button
                       type="button"
                       className="smBtn isPri"
-                      onClick={() => onSwitchMode('gacha', previewLn)}
+                      onClick={() => onSwitchMode('gacha', detailLn)}
                     >
                       🎲 สุ่มอาวุธ
                     </button>
@@ -802,25 +885,25 @@ export function SkinWorkspace({
                     <button
                       type="button"
                       className="smBtn isInfoSoft"
-                      onClick={() => onSwitchMode('gacha', previewLn)}
+                      onClick={() => onSwitchMode('gacha', detailLn)}
                     >
                       🎲 สุ่มเพิ่ม
                     </button>
                     <button
                       type="button"
                       className="smBtn isOk"
-                      disabled={selectedEntry.equipped || !isCompat}
+                      disabled={isDetailEquipped || !isCompat}
                       onClick={() => {
-                        if (engine.setEquippedWeaponSkin(previewLn, selectedEntry.id)) {
+                        if (engine.setEquippedWeaponSkin(detailLn, selectedEntry.id)) {
                           onRefresh();
                         }
                       }}
                     >
-                      {selectedEntry.equipped
+                      {isDetailEquipped
                         ? '✓ ใส่อยู่แล้ว'
                         : !isCompat
                         ? `ใช้ได้เฉพาะ ${allowedText}`
-                        : `ใส่ให้สายนี้`}
+                        : `ใส่ให้สาย${previewLnInfo.n.replace('สาย', '')}`}
                     </button>
                   </>
                 )}
@@ -833,48 +916,32 @@ export function SkinWorkspace({
           const bannerEntries = allGalleryEntries.filter((e) => e.rarity > 0 && e.kind === 'weapon');
           const immortalPool = bannerEntries.filter((e) => e.rarity === 3);
           const matchesFocus = (e: (typeof allGalleryEntries)[number]) =>
-            (focusLn == null || e.ln === focusLn) &&
             skinMatchesStatFocus(e.kind, e.rarity, e.id, focusStat);
 
-          let featuredPicks: typeof allGalleryEntries = [];
-          if (focusLn != null) {
-            featuredPicks = bannerEntries
-              .filter((e) => e.ln === focusLn)
-              .sort((a, b) => {
-                const mA = skinMatchesStatFocus(a.kind, a.rarity, a.id, focusStat) ? 1 : 0;
-                const mB = skinMatchesStatFocus(b.kind, b.rarity, b.id, focusStat) ? 1 : 0;
-                if (mA !== mB) return mB - mA;
-                if (a.rarity !== b.rarity) return b.rarity - a.rarity;
-                return (a.unlocked ? 1 : 0) - (b.unlocked ? 1 : 0);
-              })
-              .slice(0, 6);
-          } else {
-            const statMatched = bannerEntries
-              .filter(
-                (e) => e.rarity === 3 && skinMatchesStatFocus(e.kind, e.rarity, e.id, focusStat)
-              )
-              .sort((a, b) => (a.unlocked ? 1 : 0) - (b.unlocked ? 1 : 0));
-            const seenKeys = new Set<string>();
-            const seenStyles = new Set<string>();
-            for (const e of statMatched) {
+          const featuredPicks: typeof allGalleryEntries = [];
+          const statMatched = bannerEntries
+            .filter((e) => e.rarity === 3 && matchesFocus(e))
+            .sort((a, b) => (a.unlocked ? 1 : 0) - (b.unlocked ? 1 : 0));
+          const seenKeys = new Set<string>();
+          const seenStyles = new Set<string>();
+          for (const e of statMatched) {
+            if (featuredPicks.length >= 6) break;
+            if (seenStyles.has(e.style)) continue;
+            featuredPicks.push(e);
+            seenKeys.add(e.key);
+            seenStyles.add(e.style);
+          }
+          if (featuredPicks.length < 6) {
+            for (let lnIdx = 0; lnIdx < LN.length; lnIdx++) {
               if (featuredPicks.length >= 6) break;
-              if (seenStyles.has(e.style)) continue;
-              featuredPicks.push(e);
-              seenKeys.add(e.key);
-              seenStyles.add(e.style);
-            }
-            if (featuredPicks.length < 6) {
-              for (let lnIdx = 0; lnIdx < LN.length; lnIdx++) {
-                if (featuredPicks.length >= 6) break;
-                const poolForLn = immortalPool.filter(
-                  (e) => e.ln === lnIdx && !seenKeys.has(e.key) && !seenStyles.has(e.style)
-                );
-                const pick = poolForLn.find((e) => !e.unlocked) ?? poolForLn[0];
-                if (pick) {
-                  featuredPicks.push(pick);
-                  seenKeys.add(pick.key);
-                  seenStyles.add(pick.style);
-                }
+              const poolForLn = immortalPool.filter(
+                (e) => e.ln === lnIdx && !seenKeys.has(e.key) && !seenStyles.has(e.style)
+              );
+              const pick = poolForLn.find((e) => !e.unlocked) ?? poolForLn[0];
+              if (pick) {
+                featuredPicks.push(pick);
+                seenKeys.add(pick.key);
+                seenStyles.add(pick.style);
               }
             }
           }
@@ -901,23 +968,8 @@ export function SkinWorkspace({
               <div className="smBody">
                 {renderPityBox(true)}
 
-                <div className="smGrid2">
-                  <select
-                    className="smSelect"
-                    aria-label="ปักหมุดสายอาชีพ"
-                    value={focusLn == null ? 'all' : String(focusLn)}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      handleChangeFocusLn(v === 'all' ? null : Number(v));
-                    }}
-                  >
-                    <option value="all">ทุกสาย (+50%)</option>
-                    {LN.map((lnDef, idx) => (
-                      <option key={idx} value={String(idx)}>
-                        {lnDef.i} {lnDef.n.replace('สาย', '')} (+50%)
-                      </option>
-                    ))}
-                  </select>
+                <div className="smBar">
+                  <span className="smMuted">สุ่มรวมทุกสาย · แนวพลังเด่น (+50%)</span>
                   <select
                     className="smSelect"
                     aria-label="ปักหมุดแนวพลัง"
@@ -977,9 +1029,10 @@ export function SkinWorkspace({
                           className="smBtn isXs isInfoSoft"
                           onClick={() => {
                             skipModeResetRef.current = true;
-                            setPreviewLn(spotlightEntry.ln);
+                            setOwnedFilter('all');
+                            setRoleFilter('any');
+                            setFilterLn(spotlightEntry.ln);
                             setPreviewWpnKey(spotlightEntry.key);
-                            setSkinScope('native');
                             setSkinDetailOpen(true);
                             onSwitchMode('skins', spotlightEntry.ln);
                           }}
@@ -1118,7 +1171,7 @@ export function SkinWorkspace({
                     </b>
                   </div>
                 </div>
-                <div className="smNote">ปักหมุดสาย +50% · การันตีเซียนทุก {SKIN_PITY_MAX} ครั้ง · +1🧩/ครั้ง</div>
+                <div className="smNote">สุ่มรวมทุกสาย · แนวพลังเด่น +50% · การันตีเซียนทุก {SKIN_PITY_MAX} ครั้ง · +1🧩/ครั้ง</div>
               </div>
               {onOpenQuests && (
                 <div className="smFoot">
@@ -1150,15 +1203,28 @@ export function SkinWorkspace({
         const dupCoins = recentPull.reduce((s, x) => s + (x.refundCoins || 0), 0);
         const dropLuck = recentPull.reduce((s, x) => s + (x.bonusLuckTokens || 0), 0);
 
+        const hasImmortalPull = recentPull.some((x) => x.rarity >= 3);
+        const bestPullRarity = recentPull.reduce((m, x) => Math.max(m, x.rarity), 1);
+
         return (
           <div
-            className="smSheetBackdrop"
+            className="smSheetBackdrop smPopBackdrop"
             onClick={(e) => {
               e.stopPropagation();
               setShowResultModal(false);
             }}
           >
-            <div className="smSheet isWide" onClick={(e) => e.stopPropagation()}>
+            <div
+              key={revealSeq}
+              className={`smSheet isWide isRevealPop${
+                hasImmortalPull ? ' isMythicPop' : bestPullRarity === 2 ? ' isRarePop' : ''
+              }`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="smRevealHalo" aria-hidden="true">
+                <span className="smRevealRing" />
+                <span className="smRevealRing isOuter" />
+              </div>
               <div className="smHead">
                 <div className="smHeadRow">
                   <div className="smHeadLeft">
@@ -1201,8 +1267,12 @@ export function SkinWorkspace({
                       <button
                         key={`${revealSeq}_${idx}_${it.id}`}
                         type="button"
-                        className={`smRevealCell${isFocused ? ' on' : ''}`}
-                        style={{ '--rc': rcInk } as CSSProperties}
+                        className={`smRevealCell isRevealCard${
+                          it.isNew ? ' isNewPull' : ''
+                        }${it.rarity >= 3 ? ' isMythic' : it.rarity === 2 ? ' isRare' : ''}${
+                          isFocused ? ' on' : ''
+                        }`}
+                        style={{ '--rc': rcInk, '--reveal-idx': idx } as CSSProperties}
                         onClick={() => setFocusedResultIdx(idx)}
                       >
                         <SkinArtwork
@@ -1213,7 +1283,7 @@ export function SkinWorkspace({
                         />
                         <div className="smListMain">
                           <b style={{ color: rcInk }}>{it.name}</b>
-                          <small className={it.isNew ? 'smOk' : ''}>
+                          <small className={it.isNew ? 'smOk isNewTag' : ''}>
                             {it.isNew ? 'NEW' : `+${it.refundCoins}🪙`}
                           </small>
                         </div>
@@ -1222,7 +1292,11 @@ export function SkinWorkspace({
                   })}
                 </div>
 
-                <div className="smSpotlight">
+                <div
+                  key={`spot_${revealSeq}`}
+                  className="smSpotlight isSpotPop"
+                  style={{ '--rc': focusedRcInk } as CSSProperties}
+                >
                   <SkinArtwork
                     kind={focusedItem.kind}
                     skinId={focusedItem.id}

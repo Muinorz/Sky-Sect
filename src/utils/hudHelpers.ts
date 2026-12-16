@@ -105,8 +105,15 @@ export function fmtShortPower(n: number): string {
 
 export function fmtCompactRes(n: number): string {
   const v = Math.max(0, Math.floor(n));
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
-  if (v >= 100_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+  if (v >= 1_000_000_000) {
+    return `${(Math.floor(v / 100_000_000) / 10).toFixed(1).replace(/\.0$/, '')}B`;
+  }
+  if (v >= 1_000_000) {
+    return `${(Math.floor(v / 100_000) / 10).toFixed(1).replace(/\.0$/, '')}M`;
+  }
+  if (v >= 10_000) {
+    return `${(Math.floor(v / 100) / 10).toFixed(1).replace(/\.0$/, '')}K`;
+  }
   return v.toLocaleString('en');
 }
 

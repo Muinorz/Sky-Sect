@@ -1411,17 +1411,9 @@ export function ensureSectSkinState(st: SectState): SectSkinState {
   if (typeof s.pity !== 'number' || !Number.isFinite(s.pity)) s.pity = 0;
   if (typeof s.totalPulls !== 'number' || !Number.isFinite(s.totalPulls)) s.totalPulls = 0;
   if (typeof s.tickets !== 'number' || !Number.isFinite(s.tickets) || s.tickets < 0) s.tickets = 0;
-  // Skin gacha is simplified to weapon skins only; character skins drop from monsters.
+  // Skin gacha is simplified to weapon skins only without lineage pinning; character skins drop from monsters.
   s.bannerMode = 'weapon';
-  if (
-    s.focusLn !== null &&
-    (typeof s.focusLn !== 'number' ||
-      !Number.isInteger(s.focusLn) ||
-      s.focusLn < 0 ||
-      s.focusLn >= TOTAL_LINEAGE_COUNT)
-  ) {
-    s.focusLn = null;
-  }
+  s.focusLn = null;
   if (
     s.focusStat !== 'any' &&
     s.focusStat !== 'hp' &&
@@ -1607,7 +1599,6 @@ export function rollSkinGachaEntry(opts: {
   focusStat?: SkinStatFocus;
 }): SkinPullResultItem {
   const { skins } = opts;
-  const focusLn = opts.focusLn !== undefined ? opts.focusLn : (skins.focusLn ?? null);
   const focusStat: SkinStatFocus = opts.focusStat ?? skins.focusStat ?? 'any';
 
   const forceImmortal = (skins.pity || 0) >= SKIN_PITY_MAX - 1;
@@ -1648,24 +1639,13 @@ export function rollSkinGachaEntry(opts: {
   let bucket = buildPool(rarity);
   if (bucket.length === 0) bucket = buildPool();
 
-  // Focus rate-up (50% chance to narrow pool to focused lineage & stat profile if available)
-  const hasFocus = focusLn !== null || focusStat !== 'any';
+  // Focus rate-up by stat profile only (50% chance to narrow pool to matching stat role)
   let activeSubPool = bucket;
-  if (hasFocus && Math.random() < 0.5) {
-    const matchesLn = (it: UnifiedPoolEntry) => focusLn === null || it.def.ln === focusLn;
-    const matchesStat = (it: UnifiedPoolEntry) =>
-      focusStat === 'any' ||
-      skinMatchesStatFocus(it.kind, it.def.rarity, it.def, focusStat);
-    const both = bucket.filter((it) => matchesLn(it) && matchesStat(it));
-    if (both.length > 0) {
-      activeSubPool = both;
-    } else if (focusLn !== null) {
-      const lnOnly = bucket.filter(matchesLn);
-      if (lnOnly.length > 0) activeSubPool = lnOnly;
-    } else if (focusStat !== 'any') {
-      const statOnly = bucket.filter(matchesStat);
-      if (statOnly.length > 0) activeSubPool = statOnly;
-    }
+  if (focusStat !== 'any' && Math.random() < 0.5) {
+    const statOnly = bucket.filter((it) =>
+      skinMatchesStatFocus(it.kind, it.def.rarity, it.def, focusStat)
+    );
+    if (statOnly.length > 0) activeSubPool = statOnly;
   }
 
   // Pity guarantees unowned Rarity 3 if any exist in pool; normal rolls give 65% unowned protection

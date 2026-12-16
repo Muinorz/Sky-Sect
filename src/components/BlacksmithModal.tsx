@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState, type CSSProperties } from 'react';
 import {
   ENHANCE_MAX_STARS,
   ENHANCE_STEP_MAX,
@@ -55,104 +55,295 @@ function SmithyAnvilSvg({
   target: EnhanceTarget;
   color: string;
 }) {
+  const uid = useId().replace(/:/g, '');
+  const auraId = `smAura_${uid}`;
+  const goldId = `smGold_${uid}`;
+  const bladeLightId = `smBladeL_${uid}`;
+  const bladeDarkId = `smBladeD_${uid}`;
+  const steelId = `smSteel_${uid}`;
+  const robeId = `smRobe_${uid}`;
+  const plateId = `smPlate_${uid}`;
+  const pedestalId = `smPed_${uid}`;
+
   return (
     <svg
       className="smithyAnvilSvg"
-      viewBox="-10 -12 200 174"
-      width="174"
-      height="152"
+      viewBox="0 0 120 120"
+      width="88"
+      height="88"
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id="smithySteel" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#756d64" />
-          <stop offset="48%" stopColor="#403a34" />
-          <stop offset="100%" stopColor="#1f1a16" />
+        <radialGradient id={auraId} cx="50%" cy="46%" r="50%">
+          <stop offset="0%" stopColor={color} stopOpacity="0.32" />
+          <stop offset="65%" stopColor={color} stopOpacity="0.1" />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={goldId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#fff6cf" />
+          <stop offset="45%" stopColor="#e5b34f" />
+          <stop offset="100%" stopColor="#8b5916" />
         </linearGradient>
-        <linearGradient id="smithyBlade" x1="0%" y1="0%" x2="100%" y2="100%">
+        <linearGradient id={bladeLightId} x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#ffffff" />
-          <stop offset="50%" stopColor="#dce7f5" />
-          <stop offset="100%" stopColor="#9ab0cc" />
+          <stop offset="55%" stopColor="#e7eff9" />
+          <stop offset="100%" stopColor="#bdd0e6" />
         </linearGradient>
-        <linearGradient id="smithyArmorPlate" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#4d4642" />
-          <stop offset="55%" stopColor="#2b2624" />
-          <stop offset="100%" stopColor="#191514" />
+        <linearGradient id={bladeDarkId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#b8cce3" />
+          <stop offset="100%" stopColor="#637b98" />
+        </linearGradient>
+        <linearGradient id={steelId} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#58697c" />
+          <stop offset="55%" stopColor="#354251" />
+          <stop offset="100%" stopColor="#1e2733" />
+        </linearGradient>
+        <linearGradient id={robeId} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#3a556e" />
+          <stop offset="55%" stopColor="#26394c" />
+          <stop offset="100%" stopColor="#192634" />
+        </linearGradient>
+        <linearGradient id={plateId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#d8e3ef" />
+          <stop offset="50%" stopColor="#77899d" />
+          <stop offset="100%" stopColor="#394654" />
+        </linearGradient>
+        <linearGradient id={pedestalId} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#73614d" />
+          <stop offset="50%" stopColor="#483b2e" />
+          <stop offset="100%" stopColor="#271f17" />
         </linearGradient>
       </defs>
 
+      {/* Celestial forge seal halo */}
+      <circle cx="60" cy="54" r="46" fill={`url(#${auraId})`} />
       <circle
-        cx="90"
-        cy="60"
-        r="50"
-        fill={color}
-        fillOpacity="0.1"
+        cx="60"
+        cy="54"
+        r="43"
+        fill="none"
         stroke={color}
-        strokeOpacity="0.32"
-        strokeWidth="1.2"
+        strokeOpacity="0.28"
+        strokeWidth="1.1"
+      />
+      <circle
+        cx="60"
+        cy="54"
+        r="38"
+        fill="none"
+        stroke="#c69d53"
+        strokeOpacity="0.35"
+        strokeWidth="0.9"
+        strokeDasharray="3 4"
       />
 
+      {/* Sleek forged base plinth */}
+      <g>
+        <ellipse cx="60" cy="109" rx="34" ry="3.2" fill="#4f371b" fillOpacity="0.18" />
+        <path
+          d="M32,100 L88,100 L83,107 L37,107 Z"
+          fill={`url(#${pedestalId})`}
+          stroke={`url(#${goldId})`}
+          strokeWidth="1.1"
+          strokeLinejoin="round"
+        />
+        <line x1="41" y1="103.5" x2="79" y2="103.5" stroke={color} strokeOpacity="0.6" strokeWidth="1.1" strokeLinecap="round" />
+      </g>
+
       {target === 'weapon' ? (
-        <g transform="translate(90 58) rotate(-20)">
+        /* Refined Celestial Jian Sword */
+        <g transform="translate(60 53) rotate(36)">
+          {/* Soft blade glow */}
           <polygon
-            points="0,-49 6.5,-32 5,15 -5,15 -6.5,-32"
-            fill="url(#smithyBlade)"
-            stroke={color}
-            strokeWidth="1.5"
+            points="0,-46 7.5,-29 7.2,13 -7.2,13 -7.5,-29"
+            fill={color}
+            fillOpacity="0.16"
+          />
+          {/* Blade left & right bevels */}
+          <polygon
+            points="0,-44 -5.4,-29 -5.6,12 0,12"
+            fill={`url(#${bladeLightId})`}
+          />
+          <polygon
+            points="0,-44 5.4,-29 5.6,12 0,12"
+            fill={`url(#${bladeDarkId})`}
+          />
+          {/* Crisp outer edge */}
+          <polygon
+            points="0,-44 5.4,-29 5.6,12 -5.6,12 -5.4,-29"
+            fill="none"
+            stroke="#f7fbff"
+            strokeWidth="0.95"
             strokeLinejoin="round"
           />
-          <line x1="0" y1="-38" x2="0" y2="12" stroke={color} strokeWidth="1.3" strokeOpacity="0.65" />
+          {/* Central ridge & spirit fuller */}
+          <line x1="0" y1="-39" x2="0" y2="11" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
+          <line x1="0" y1="-34" x2="0" y2="9" stroke="#ffffff" strokeOpacity="0.82" strokeWidth="0.7" strokeLinecap="round" />
+
+          {/* Lotus-wing crossguard */}
           <path
-            d="M-19,12 L-7,15 L7,15 L19,12 L15,20 L-15,20 Z"
-            fill={color}
-            stroke="#fff4cf"
+            d="M-17,9 Q-9,14 -4.5,12 L4.5,12 Q9,14 17,9 Q14,19 5.5,19 L-5.5,19 Q-14,19 -17,9 Z"
+            fill={`url(#${goldId})`}
+            stroke="#6e4411"
             strokeWidth="1"
             strokeLinejoin="round"
           />
-          <circle cx="0" cy="17" r="2.8" fill="#fff8de" />
-          <rect x="-3" y="20" width="6" height="15" rx="1.6" fill="#6f431d" stroke="#d8b068" strokeWidth="0.9" />
-          <polygon points="0,35 5.5,40 0,46 -5.5,40" fill={color} stroke="#fff4cf" strokeWidth="1" />
+          <polygon
+            points="0,12.5 4,16 0,19.5 -4,16"
+            fill={color}
+            stroke="#fff7dc"
+            strokeWidth="0.8"
+          />
+          <circle cx="-0.7" cy="15.2" r="0.9" fill="#ffffff" fillOpacity="0.9" />
+
+          {/* Bound hilt */}
+          <rect
+            x="-2.8"
+            y="19"
+            width="5.6"
+            height="14.5"
+            rx="1.5"
+            fill="#5e2e18"
+            stroke="#b48336"
+            strokeWidth="0.85"
+          />
+          <line x1="-2.5" y1="22.5" x2="2.5" y2="24" stroke="#e5b864" strokeWidth="1" />
+          <line x1="-2.5" y1="26.5" x2="2.5" y2="28" stroke="#e5b864" strokeWidth="1" />
+          <line x1="-2.5" y1="30.5" x2="2.5" y2="32" stroke="#e5b864" strokeWidth="1" />
+
+          {/* Pommel & spirit ring */}
+          <rect x="-4" y="33" width="8" height="2.6" rx="1" fill={`url(#${goldId})`} />
+          <polygon
+            points="0,35.5 5,40 0,44.5 -5,40"
+            fill={`url(#${goldId})`}
+            stroke="#6e4411"
+            strokeWidth="0.9"
+            strokeLinejoin="round"
+          />
+          <circle cx="0" cy="40" r="1.6" fill={color} />
         </g>
       ) : (
-        <g transform="translate(90 58)">
+        /* Refined Celestial Martial Robe & Breastplate */
+        <g transform="translate(60 54)">
+          {/* Sleeves / lower arm guards */}
           <path
-            d="M-36,-24 C-32,-37 -18,-40 -10,-32 L-13,-14 L-32,-11 Z"
-            fill="url(#smithyArmorPlate)"
-            stroke={color}
-            strokeWidth="1.8"
+            d="M-24,-25 C-32,-20 -37,-9 -35,4 L-21,6 L-18,-14 Z"
+            fill={`url(#${robeId})`}
+            stroke="#d9aa52"
+            strokeWidth="1.15"
             strokeLinejoin="round"
           />
           <path
-            d="M36,-24 C32,-37 18,-40 10,-32 L13,-14 L32,-11 Z"
-            fill="url(#smithyArmorPlate)"
-            stroke={color}
-            strokeWidth="1.8"
+            d="M24,-25 C32,-20 37,-9 35,4 L21,6 L18,-14 Z"
+            fill={`url(#${robeId})`}
+            stroke="#d9aa52"
+            strokeWidth="1.15"
+            strokeLinejoin="round"
+          />
+          {/* Sleeve cuff gold trim */}
+          <path d="M-34,1 L-21,3" stroke={`url(#${goldId})`} strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M34,1 L21,3" stroke={`url(#${goldId})`} strokeWidth="2.4" strokeLinecap="round" />
+
+          {/* Main tailored surcoat & flared skirt */}
+          <path
+            d="M-12,-35 L0,-27 L12,-35 L25,-26 L21,3 L31,34 Q16,38 3,36 L0,25 L-3,36 Q-16,38 -31,34 L-21,3 L-25,-26 Z"
+            fill={`url(#${robeId})`}
+            stroke={`url(#${goldId})`}
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+
+          {/* Inner silk mandarin collar */}
+          <path
+            d="M-11,-36 L0,-25 L11,-36 L7,-40 L0,-33 L-7,-40 Z"
+            fill="#fbf2dc"
+            stroke="#cfa04b"
+            strokeWidth="1.1"
+            strokeLinejoin="round"
+          />
+          {/* Crossed V-lapel brocade */}
+          <path
+            d="M-11,-33 L2,-15 L-2,-11 L-15,-29 Z"
+            fill={`url(#${goldId})`}
+            fillOpacity="0.88"
+          />
+          <path
+            d="M11,-33 L-2,-15 L2,-11 L15,-29 Z"
+            fill={`url(#${goldId})`}
+            fillOpacity="0.88"
+          />
+
+          {/* Layered shoulder pauldrons */}
+          <path
+            d="M-14,-33 C-25,-34 -34,-27 -35,-18 C-28,-15 -20,-15 -14,-19 Z"
+            fill={`url(#${plateId})`}
+            stroke={`url(#${goldId})`}
+            strokeWidth="1.4"
             strokeLinejoin="round"
           />
           <path
-            d="M0,-43 L25,-31 L22,4 C20,21 10,33 0,39 C-10,33 -20,21 -22,4 L-25,-31 Z"
-            fill="url(#smithyArmorPlate)"
-            stroke={color}
-            strokeWidth="2.4"
+            d="M14,-33 C25,-34 34,-27 35,-18 C28,-15 20,-15 14,-19 Z"
+            fill={`url(#${plateId})`}
+            stroke={`url(#${goldId})`}
+            strokeWidth="1.4"
             strokeLinejoin="round"
           />
-          <polygon points="0,-16 8,-6 0,4 -8,-6" fill={color} stroke="#fff7db" strokeWidth="1.3" />
-          <circle cx="0" cy="-6" r="2.6" fill="#ffffff" fillOpacity="0.88" />
+          <path d="M-31,-21 Q-24,-24 -17,-22" fill="none" stroke="#fff4cf" strokeOpacity="0.7" strokeWidth="1" strokeLinecap="round" />
+          <path d="M31,-21 Q24,-24 17,-22" fill="none" stroke="#fff4cf" strokeOpacity="0.7" strokeWidth="1" strokeLinecap="round" />
+
+          {/* Sculpted chest breastplate */}
+          <path
+            d="M0,-21 L14,-14 L12,3 L0,9 L-12,3 L-14,-14 Z"
+            fill={`url(#${steelId})`}
+            stroke={`url(#${goldId})`}
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M0,-18 L10,-12 L8.5,1 L0,5.5 L-8.5,1 L-10,-12 Z"
+            fill="none"
+            stroke="#eef6ff"
+            strokeOpacity="0.32"
+            strokeWidth="0.9"
+          />
+
+          {/* Spirit core crest */}
+          <polygon
+            points="0,-13 6,-6 0,1 -6,-6"
+            fill={color}
+            stroke="#fff7db"
+            strokeWidth="1.1"
+            strokeLinejoin="round"
+          />
+          <circle cx="-1.1" cy="-7.2" r="1.3" fill="#ffffff" fillOpacity="0.9" />
+
+          {/* Golden waist sash & jade buckle */}
+          <path
+            d="M-21,4 Q0,9 21,4 L22,10 Q0,15 -22,10 Z"
+            fill={`url(#${goldId})`}
+            stroke="#6e4411"
+            strokeWidth="1"
+            strokeLinejoin="round"
+          />
+          <rect
+            x="-5.5"
+            y="4.5"
+            width="11"
+            height="7.5"
+            rx="2"
+            fill="#2b2118"
+            stroke="#fff0b8"
+            strokeWidth="1.1"
+          />
+          <circle cx="0" cy="8.2" r="2.2" fill={color} />
+
+          {/* Lower robe skirt drape & gold hem */}
+          <path d="M-12,13 L-16,33" stroke="#d8ad58" strokeOpacity="0.55" strokeWidth="1.1" strokeLinecap="round" />
+          <path d="M12,13 L16,33" stroke="#d8ad58" strokeOpacity="0.55" strokeWidth="1.1" strokeLinecap="round" />
+          <path d="M-27,31 Q-15,35 -4,33" fill="none" stroke={`url(#${goldId})`} strokeWidth="1.6" strokeLinecap="round" />
+          <path d="M27,31 Q15,35 4,33" fill="none" stroke={`url(#${goldId})`} strokeWidth="1.6" strokeLinecap="round" />
         </g>
       )}
-
-      <g transform="translate(0 4)">
-        <ellipse cx="90" cy="144" rx="52" ry="5.5" fill={color} fillOpacity="0.2" />
-        <path
-          d="M40,114 L140,114 L132,124 L114,124 L119,138 L61,138 L66,124 L48,124 Z"
-          fill="url(#smithySteel)"
-          stroke="rgba(244, 212, 146, 0.36)"
-          strokeWidth="1.4"
-        />
-        <path d="M28,114 L48,114 L48,122 L32,119 Z" fill="#4f4740" />
-        <path d="M132,114 L154,114 L140,122 L132,122 Z" fill="#4f4740" />
-        <rect x="52" y="138" width="76" height="7" rx="2.5" fill="#17120e" stroke="rgba(218, 178, 98, 0.2)" strokeWidth="0.9" />
-      </g>
     </svg>
   );
 }
@@ -166,9 +357,16 @@ export function BlacksmithWorkspace({
   const [target, setTarget] = useState<EnhanceTarget>(initialTarget);
   const [requestedTokens, setRequestedTokens] = useState(0);
   const [lastResult, setLastResult] = useState<EnhanceAttemptResult | null>(null);
+  const [animState, setAnimState] = useState<{
+    seq: number;
+    target: EnhanceTarget;
+    mode: 'success' | 'ascend' | 'fail';
+    label: string;
+  } | null>(null);
 
   useEffect(() => {
     setTarget(initialTarget);
+    setAnimState(null);
   }, [initialTarget]);
 
   const enh = engine.getEnhanceState();
@@ -239,6 +437,16 @@ export function BlacksmithWorkspace({
 
   const applyForgeFeedback = (res: EnhanceAttemptResult) => {
     setLastResult(res);
+    setAnimState((prev) => ({
+      seq: (prev?.seq ?? 0) + 1,
+      target: res.target,
+      mode: res.isAscend ? 'ascend' : res.success ? 'success' : 'fail',
+      label: res.isAscend
+        ? `🌟 ${res.newStars}★ เลื่อนขั้น!`
+        : res.success
+        ? `✨ +${res.newLv} สำเร็จ!`
+        : `💨 คงที่ +${res.prevLv}`,
+    }));
     const tLbl = res.target === 'weapon' ? 'อาวุธ' : 'ชุดเกราะ';
     if (res.isAscend) {
       engine.audio.sfx('awaken');
@@ -276,6 +484,7 @@ export function BlacksmithWorkspace({
   };
 
   const activeFeedback = lastResult && lastResult.target === target ? lastResult : null;
+  const activeAnim = animState && animState.target === target ? animState : null;
   const tierInk = toLightInk(tierMeta.color, '#92400e');
 
   return (
@@ -288,7 +497,10 @@ export function BlacksmithWorkspace({
               role="tab"
               aria-selected={target === 'weapon'}
               className={target === 'weapon' ? 'on' : ''}
-              onClick={() => setTarget('weapon')}
+              onClick={() => {
+                setTarget('weapon');
+                setAnimState(null);
+              }}
             >
               อาวุธ ({enh.weaponStars > 0 ? `${enh.weaponStars}★ ` : ''}+{enh.weaponLv})
             </button>
@@ -297,7 +509,10 @@ export function BlacksmithWorkspace({
               role="tab"
               aria-selected={target === 'armor'}
               className={target === 'armor' ? 'on' : ''}
-              onClick={() => setTarget('armor')}
+              onClick={() => {
+                setTarget('armor');
+                setAnimState(null);
+              }}
             >
               ชุดเกราะ ({enh.armorStars > 0 ? `${enh.armorStars}★ ` : ''}+{enh.armorLv})
             </button>
@@ -307,15 +522,42 @@ export function BlacksmithWorkspace({
           </span>
         </div>
 
-        <div className="smAnvilBanner">
-          <div className="smAnvilWrap">
+        <div
+          className={`smAnvilBanner${activeAnim ? ` isForge-${activeAnim.mode}` : ''}`}
+          style={{ '--sm-acc': tierMeta.color } as CSSProperties}
+        >
+          {activeAnim && activeAnim.mode !== 'fail' && (
+            <div key={`sheen_${activeAnim.seq}`} className="smAnvilSheenClip" aria-hidden="true">
+              <span className="smAnvilSheen" />
+            </div>
+          )}
+          {activeAnim && (
+            <div key={`badge_${activeAnim.seq}`} className={`smithyPopBadge is-${activeAnim.mode}`}>
+              {activeAnim.label}
+            </div>
+          )}
+          <div
+            key={activeAnim ? `wrap_${activeAnim.seq}` : 'wrap_idle'}
+            className={`smAnvilWrap${activeAnim ? ` isForgeAnim isForge-${activeAnim.mode}` : ''}`}
+          >
+            {activeAnim && activeAnim.mode !== 'fail' && (
+              <div className={`smForgeBurst is-${activeAnim.mode}`} aria-hidden="true">
+                <span className="smForgeRing" />
+                <span className="smForgeSparks" />
+              </div>
+            )}
             <SmithyAnvilSvg target={target} color={tierMeta.color} />
           </div>
           <div className="smHeroInfo">
             <div className="smMuted">
               <span style={{ color: tierInk, fontWeight: 700 }}>{tierMeta.label}</span>
               {' · '}
-              <SmithyStars stars={curStars} />
+              <span
+                key={activeAnim?.mode === 'ascend' ? `stars_${activeAnim.seq}` : 'stars_idle'}
+                className={activeAnim?.mode === 'ascend' ? 'smithyStarBurst' : undefined}
+              >
+                <SmithyStars stars={curStars} />
+              </span>
             </div>
             <h3 className="smHeroName">
               {targetLabel}ทั้งสำนัก +{curLv}
@@ -343,7 +585,12 @@ export function BlacksmithWorkspace({
           </div>
         </div>
 
-        <div className="smStats is2">
+        <div
+          key={activeAnim && activeAnim.mode !== 'fail' ? `stats_${activeAnim.seq}` : 'stats_idle'}
+          className={`smStats is2${
+            activeAnim && activeAnim.mode !== 'fail' ? ` isStatPop is-${activeAnim.mode}` : ''
+          }`}
+        >
           {target === 'weapon' ? (
             <>
               <div className="smStat">

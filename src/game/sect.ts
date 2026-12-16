@@ -4855,14 +4855,9 @@ export class SectSystem {
     focusStat?: SkinStatFocus;
   }): SectSkinState {
     const skins = this.getSkinState();
-    // Gacha is locked to weapon skins; outfit skins drop automatically from monsters.
+    // Gacha is locked to weapon skins without lineage pinning; outfit skins drop automatically from monsters.
     skins.bannerMode = 'weapon';
-    if ('focusLn' in opts) {
-      skins.focusLn =
-        opts.focusLn != null && opts.focusLn >= 0 && opts.focusLn < TOTAL_LINEAGE_COUNT
-          ? opts.focusLn
-          : null;
-    }
+    skins.focusLn = null;
     if (
       opts.focusStat === 'any' ||
       opts.focusStat === 'hp' ||
@@ -4923,14 +4918,9 @@ export class SectSystem {
   ): SkinPullResultItem[] | null {
     const skins = this.getSkinState();
     const bannerMode: SkinBannerMode = 'weapon';
-    const focusLn =
-      opts && 'focusLn' in opts
-        ? opts.focusLn ?? null
-        : skins.focusLn ?? null;
     const focusStat: SkinStatFocus = opts?.focusStat ?? skins.focusStat ?? 'any';
     skins.bannerMode = bannerMode;
-    skins.focusLn =
-      focusLn != null && focusLn >= 0 && focusLn < TOTAL_LINEAGE_COUNT ? focusLn : null;
+    skins.focusLn = null;
     skins.focusStat = focusStat;
 
     const cost = mode === 'ticket10' ? SKIN_GACHA_COSTS.ticket10 : SKIN_GACHA_COSTS.ticket1;
@@ -4956,7 +4946,7 @@ export class SectSystem {
       const entry = rollSkinGachaEntry({
         skins,
         bannerMode,
-        focusLn: skins.focusLn,
+        focusLn: null,
         focusStat,
       });
       results.push(entry);

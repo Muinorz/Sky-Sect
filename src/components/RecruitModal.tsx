@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import {
   DISCIPLE_GRADE_META,
   DISCIPLE_GRADE_ORDER,
@@ -30,6 +30,7 @@ const STAT_LABELS = ['❤️', '⚔️', '🛡️', '⚡', '💫'] as const;
 
 export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) {
   const [lastPull, setLastPull] = useState<LastPullPreview | null>(null);
+  const [pullSeq, setPullSeq] = useState(0);
 
   const pendingQ = engine.sect.getPendingRecruits();
   const pendingCount = pendingQ.length;
@@ -57,6 +58,7 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
         hitPity: res.hitPity,
         waitSec: res.waitSec,
       });
+      setPullSeq((s) => s + 1);
       onRefresh();
     }
   };
@@ -138,8 +140,13 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
             const gm = DISCIPLE_GRADE_META[lastPull.grade] ?? DISCIPLE_GRADE_META[0];
             const ink = toLightInk(gm.color, '#111827');
             return (
-              <div className="smBox isRow">
-                <div style={{ width: 48, height: 48, flexShrink: 0, overflow: 'hidden', borderRadius: 8 }}>
+              <div
+                key={pullSeq}
+                className={`smBox isRow smSummonPop${lastPull.grade >= 2 ? ' isHighGrade' : ''}`}
+                style={{ '--pop-acc': gm.color } as CSSProperties}
+              >
+                <div className="smSummonHalo" aria-hidden="true" />
+                <div className="smSummonAvatar">
                   <CharacterPortrait
                     kind="disciple"
                     disciple={lastPull.disciple}
@@ -154,8 +161,8 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
                       {gm.icon} {lastPull.disciple.name} · {gm.name}
                       {lastPull.hitPity ? ' (การันตี)' : ''}
                     </span>
-                    <span className="smInfo">
-                      {pendingCount > 0 ? `คิว ${pendingCount}` : `~${lastPull.waitSec}วิ`}
+                    <span className="smSummonTag">
+                      ✨ ใหม่ · {pendingCount > 0 ? `คิว ${pendingCount}` : `~${lastPull.waitSec}วิ`}
                     </span>
                   </div>
                   <div className="smCosts">
