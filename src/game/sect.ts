@@ -475,6 +475,7 @@ export class SectSystem {
     spawnAnchorX?: number;
     spawnAnchorZ?: number;
     spawnWaitT?: number;
+    waitingRespawn?: boolean;
   }[] = [];
   public towerArenaEnemies: {
     id: string;
@@ -6336,6 +6337,60 @@ export class SectSystem {
       o.ln = 0.06;
       o.y = -0.015 + br * 0.01;
     }
+
+    // Living breath & subtle knee weight shift kept above ground clamp so standing guard never looks frozen
+    const breath01 = br * 0.5 + 0.5;
+    o.lx -= breath01 * 0.036;
+    o.rx += breath01 * 0.028;
+    o.ln += br * 0.026;
+    o.tw += br * 0.026;
+    const minFloorY = computeAvatarMinBodyY(o.ln, o.lx, o.rx);
+    o.y = Math.max(o.y, minFloorY + 0.003) + breath01 * 0.014;
+  }
+
+  private waitingReadyPose(
+    animGroup: WeaponAnimGroup,
+    time: number,
+    seedIdx: number,
+    o: any,
+    ln = -1,
+    weaponStyle?: string,
+    shoulderX = 0.26
+  ): void {
+    const breath = Math.sin(time * 2.7 + seedIdx * 1.3);
+    const sway = Math.sin(time * 1.35 + seedIdx * 1.9);
+    const flourish = Math.cos(time * 2.05 + seedIdx * 1.1);
+    this.guardPose(animGroup, breath * 1.15, o, ln, weaponStyle, shoulderX);
+
+    // Relaxed martial warm-up & look-around while waiting for next monster
+    o.lx = lerp(o.lx, -0.22, 0.45) - sway * 0.09;
+    o.rx = lerp(o.rx, 0.22, 0.45) + sway * 0.09;
+    o.tw += sway * 0.22;
+    o.ln = lerp(o.ln, 0.06, 0.45) + breath * 0.038;
+
+    const twoHandedLocked =
+      animGroup === 'hammer' ||
+      animGroup === 'bow' ||
+      animGroup === 'launcher' ||
+      weaponStyle === 'staff_lotus' ||
+      weaponStyle === 'trident_abyss' ||
+      weaponStyle === 'greatsword_dragon' ||
+      weaponStyle === 'greatsword_colossus' ||
+      weaponStyle === 'greatsword_abyss';
+
+    if (!twoHandedLocked) {
+      o.a0 += sway * 0.09 + breath * 0.05;
+      o.a1 += flourish * 0.08 - 0.05;
+      o.ea0 = (o.ea0 || 0) - 0.16 + breath * 0.08;
+      o.ea1 = (o.ea1 || 0) - 0.18 + flourish * 0.07;
+      o.wr += sway * 0.08;
+    } else {
+      o.a1 += breath * 0.04;
+      o.swz += sway * 0.04;
+    }
+
+    const minFloorY = computeAvatarMinBodyY(o.ln, o.lx, o.rx);
+    o.y = minFloorY + 0.008 + (breath * 0.5 + 0.5) * 0.022;
   }
 
   public getDiscipleDefenseProfile(d: DiscipleData): { dodgeChance: number; guardDur: number; guardCd: number; guardChance: number } {
@@ -17374,10 +17429,16 @@ export class SectSystem {
         onSect ||
         !!a.lp ||
         lpWalkEdge ||
-        !curTarget ||
+        (!curTarget && far) ||
         (far && dd > 1.35 && rSpd > 0.25 && (a.jumpT || 0) <= 0 && (a.swt || 0) <= 0 && !inStrikeReach);
-      const runYaw = lpWalkEdge && !far ? Math.atan2(tgx - p.x, tgz - p.z) : Math.atan2(moveUx || dx, moveUz || dz);
-      const desiredRotY = wantFaceMove ? runYaw : aimTargetYaw;
+      const waitScanYaw = Math.atan2(o[0] - p.x, o[2] - p.z) + Math.sin(k * 0.85 + i * 2.1) * 0.24;
+      const runYaw =
+        lpWalkEdge && !far
+          ? Math.atan2(tgx - p.x, tgz - p.z)
+          : !curTarget && !far
+          ? waitScanYaw
+          : Math.atan2(moveUx || dx, moveUz || dz);
+      const desiredRotY = wantFaceMove ? runYaw : !curTarget && !far ? waitScanYaw : aimTargetYaw;
       if (this.FAR) {
         a.grp.visible = false;
         if (a.tur) a.tur.visible = false;
@@ -17449,18 +17510,31 @@ export class SectSystem {
         ea1: lerp(-0.32, -0.46 - Math.max(0, w) * 0.32, a.rwb || 0),
       };
       if (!tt && !far) {
-        q.lx = q.rx = -1.45;
-        q.a0 = q.a1 = -0.55;
-        q.ea0 = q.ea1 = -0.52;
-        q.ln = 0.14;
-        q.y = -0.2;
-        q.az0 = 0.14;
-        q.az1 = -0.14;
+        const medT = k * 2.1 + i * 1.45;
+        const medS = Math.sin(medT);
+        const medC = Math.cos(medT);
+        const medScan = Math.sin(k * 0.85 + i * 2.1);
+        q.lx = -1.36 + medS * 0.05;
+        q.rx = -1.36 - medS * 0.05;
+        q.a0 = -0.55 + medS * 0.11;
+        q.a1 = -0.55 + medC * 0.11;
+        q.ea0 = -0.6 - medS * 0.14;
+        q.ea1 = -0.6 - medC * 0.14;
+        q.wr = 1.2 + medS * 0.12;
+        q.ln = 0.08 + medS * 0.045;
+        q.tw = medScan * 0.15;
+        q.y = -0.11 + medS * 0.042;
+        q.az0 = 0.16 + medC * 0.07;
+        q.az1 = -0.16 - medC * 0.07;
+        q.ay0 = medS * 0.12;
+        q.ay1 = -medS * 0.12;
         if (!h.wt) {
           h.wt = 1;
           if (showMonster) this.cb.pop(p.x, p.z, '🧘 โคจรลมปราณ');
         }
-        if (showMonster && !this.FAR && Math.random() < dt * 3) this.world.fx.burst(p.x + rnd(-0.35, 0.35), p.y + 0.1, p.z + rnd(-0.35, 0.35), 0x9ad8ff, 1, 1, 0.05);
+        if (showMonster && !this.FAR && Math.random() < dt * 3.4) {
+          this.world.fx.burst(p.x + rnd(-0.35, 0.35), p.y + 0.14 + Math.max(0, medS) * 0.08, p.z + rnd(-0.35, 0.35), 0x9ad8ff, 1, 1, 0.05);
+        }
       } else if (tt) {
         h.wt = 0;
         if (!a.lp && (h.swt || 0) <= 0 && (a.jumpT || 0) <= 0) {
@@ -20361,13 +20435,17 @@ export class SectSystem {
           ea1: lerp(-0.32, -0.46 - Math.max(0, w) * 0.32, pv.rwb),
         };
 
-        rig.towerWt = 0;
+        rig.towerWt = pv.waitingRespawn && !moving ? 1 : 0;
         if (pv.swt <= 0 && pv.jumpT <= 0 && pv.introPhase !== 'walk') {
           const runMix = Math.min(1, pv.rwb * 1.15);
           if (runMix < 0.99) {
             const qG = { ...q };
-            this.guardPose(animGroup, br, qG, d.ln, rig.wStyle ?? wProf.style, shoulderXPv);
-            if (pv.readyT > 0) qG.a1 -= 0.14 * (1 - Math.min(1, pv.readyT / 0.7));
+            if (pv.waitingRespawn) {
+              this.waitingReadyPose(animGroup, time, i, qG, d.ln, rig.wStyle ?? wProf.style, shoulderXPv);
+            } else {
+              this.guardPose(animGroup, br, qG, d.ln, rig.wStyle ?? wProf.style, shoulderXPv);
+              if (pv.readyT > 0) qG.a1 -= 0.14 * (1 - Math.min(1, pv.readyT / 0.7));
+            }
             q.lx = lerp(qG.lx, q.lx, runMix);
             q.rx = lerp(qG.rx, q.rx, runMix);
             q.a0 = lerp(qG.a0, q.a0, runMix);
@@ -20477,9 +20555,11 @@ export class SectSystem {
               ? chgCp
               : moving
               ? 0.22
+              : pv.waitingRespawn
+              ? 0.12
               : 0.05;
           rig.cpk = (rig.cpk || 0) + (q_ - (rig.cpk || 0)) * Math.min(1, dt * 6);
-          rig.cp.rotation.x = 0.1 + rig.cpk + Math.sin(time * (pv.chargeHold ? 7.2 : moving ? 5.5 : 1.5) + i) * (pv.chargeHold ? 0.055 : 0.03);
+          rig.cp.rotation.x = 0.1 + rig.cpk + Math.sin(time * (pv.chargeHold ? 7.2 : moving ? 5.5 : pv.waitingRespawn ? 2.6 : 1.5) + i) * (pv.chargeHold ? 0.055 : 0.035);
         }
         if (rig.blob) {
           const airHeight = Math.max(0, pv.y - surfY);
@@ -21291,6 +21371,7 @@ export class SectSystem {
 
       // Phase 1 after landing: walk forward onto the arena before any monster spawns
       if (pv.introPhase === 'walk') {
+        pv.waitingRespawn = false;
         const destX = pv.walkToX ?? pv.tx;
         const destZ = pv.walkToZ ?? pv.tz;
         const wdx = destX - pv.x;
@@ -21428,6 +21509,7 @@ export class SectSystem {
 
       // Waiting between 1-on-1 rounds while defeated opponent is on respawn cooldown
       if (!slotEnemy || slotEnemy.hp <= 0) {
+        pv.waitingRespawn = true;
         pv.chargeHold = false;
         pv.chargeT = 0;
         pv.pendingCharge = false;
@@ -21443,20 +21525,27 @@ export class SectSystem {
           t: 0.4,
           hv: false,
         };
-        const wdx = duelAnchorX - pv.x;
-        const wdz = duelAnchorZ - pv.z;
+        // Gentle arena-side pacing near duelAnchor while anticipating next opponent
+        const paceYaw = Math.atan2(cx - duelAnchorX, cz - duelAnchorZ);
+        const paceSw = Math.sin(this.frTime * 1.15 + pi * 1.9);
+        const paceTargetX = duelAnchorX + Math.cos(paceYaw) * (paceSw * 0.32);
+        const paceTargetZ = duelAnchorZ - Math.sin(paceYaw) * (paceSw * 0.32);
+        const wdx = paceTargetX - pv.x;
+        const wdz = paceTargetZ - pv.z;
         const wdd = Math.hypot(wdx, wdz);
-        if (wdd > 0.18) {
-          const kv = 1 - Math.exp(-8 * dt);
-          pv.vx += ((wdx / wdd) * 1.65 - pv.vx) * kv;
-          pv.vz += ((wdz / wdd) * 1.65 - pv.vz) * kv;
+        if (wdd > 0.16) {
+          const paceSpd = wdd > 0.65 ? 1.55 : 0.68;
+          const kv = 1 - Math.exp(-7 * dt);
+          pv.vx += ((wdx / wdd) * paceSpd - pv.vx) * kv;
+          pv.vz += ((wdz / wdd) * paceSpd - pv.vz) * kv;
           pv.x += pv.vx * dt;
           pv.z += pv.vz * dt;
-          pv.yaw = Math.atan2(pv.vx, pv.vz);
+          pv.yaw = wdd > 0.65 ? Math.atan2(pv.vx, pv.vz) : paceYaw + Math.sin(this.frTime * 1.3 + pi) * 0.25;
         } else {
-          const brake = Math.exp(-12 * dt);
+          const brake = Math.exp(-10 * dt);
           pv.vx *= brake;
           pv.vz *= brake;
+          pv.yaw = paceYaw + Math.sin(this.frTime * 1.2 + pi * 1.4) * 0.28;
         }
         if (pv.jumpT > 0) {
           pv.jumpT = Math.max(0, pv.jumpT - dt);
@@ -21480,6 +21569,7 @@ export class SectSystem {
         continue;
       }
 
+      pv.waitingRespawn = false;
       slotEnemy.duelVsIdx = p.vsIdx;
       p.duelEnemyId = slotEnemy.id;
       const primaryEnemy = slotEnemy;

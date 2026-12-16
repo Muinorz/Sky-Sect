@@ -63,6 +63,7 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
     if (res) {
       setRollSeq((s) => s + 1);
       setLastHireMsg(null);
+      setShowRates(false);
       onRefresh();
     }
   };
@@ -77,53 +78,68 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
     if (res) {
       const gm = DISCIPLE_GRADE_META[res.grade] ?? DISCIPLE_GRADE_META[0];
       setLastHireMsg(
-        `✅ เลือกรับ ${gm.icon} ${res.disciple.name} เข้าสำนักแล้ว (~${res.waitSec} วิ)`
+        `✅ รับ ${gm.icon} ${res.disciple.name} เข้าสำนัก (~${res.waitSec}วิ)`
       );
       onRefresh();
     }
   };
 
+  const statusTone = !hasOpenSlot
+    ? 'isWarn'
+    : lastHireMsg
+    ? 'isOk'
+    : hasFreeStarter || freePicks > 0
+    ? 'isReady'
+    : '';
+
+  const statusText = !hasOpenSlot
+    ? `⚠️ ช่องเต็ม (${activeCount + pendingCount}/${elCap})`
+    : lastHireMsg
+    ? lastHireMsg
+    : hasFreeStarter
+    ? '🎁 เลือกศิษย์คนแรกเข้าสำนักฟรี 1 คน'
+    : freePicks > 0
+    ? '✨ สิทธิ์เลือกฟรี 1 คนในรอบนี้'
+    : pendingCount > 0
+    ? `⏳ กำลังเข้าสำนัก +${pendingCount} (~${Math.max(1, Math.ceil(pendingQ[0].remSec))}วิ)`
+    : 'ล็อกเก็บได้สูงสุด 2 คนก่อนสุ่มใหม่';
+
   return (
     <div className="ov" onClick={onClose}>
-      <div className="smCard isWide" onClick={(e) => e.stopPropagation()}>
+      <div className="smCard isWide isRecruitCard" onClick={(e) => e.stopPropagation()}>
         <div className="smHead">
           <div className="smHeadRow">
             <div className="smHeadLeft">
-              <h2 className="smTitle">ศาลาสุ่มศิษย์ · เลือกได้ 3 คน</h2>
+              <h2 className="smTitle">ศาลาสุ่มศิษย์</h2>
               <span className="smMeta">
                 {activeCount}
                 {pendingCount > 0 ? `+${pendingCount}` : ''}/{elCap} คน · 🪙{' '}
-                {gems.toLocaleString('en')} · 🔮 {es.toLocaleString('en')}
+                {fmtCompactRes(gems)} · 🔮 {fmtCompactRes(es)}
               </span>
             </div>
-            <button type="button" className="smClose" aria-label="ปิดหน้าต่าง" onClick={onClose}>
-              ✕
-            </button>
+            <div className="smHeadRight">
+              <button
+                type="button"
+                className={`smChipBtn isInfo${showRates ? ' on' : ''}`}
+                onClick={() => setShowRates((v) => !v)}
+              >
+                {showRates ? '← กลับหน้าสุ่ม' : '📊 เรตสุ่ม'}
+              </button>
+              <button type="button" className="smClose" aria-label="ปิดหน้าต่าง" onClick={onClose}>
+                ✕
+              </button>
+            </div>
           </div>
         </div>
 
-        <div className="smBody">
-          <div className="smBox">
-            <div className="smListTop">
-              <span className="smListTitle">
-                🎯 การันตี {pity}/{RECRUIT_PITY_IMMORTAL}{' '}
-                <span className="smMuted">
-                  (ล้ำค่า+ อีก {toRare} · เซียน อีก {toImmortal})
-                </span>
-              </span>
-              <button
-                type="button"
-                className="smChipBtn isInfo"
-                onClick={() => setShowRates((v) => !v)}
-              >
-                {showRates ? 'ซ่อนเรต ▲' : 'ดูเรตสุ่ม ▼'}
-              </button>
-            </div>
-            <div className="smProg isMd">
-              <i style={{ width: `${Math.max(4, pityPct)}%` }} />
-            </div>
-            {showRates && (
-              <div className="smTableWrap" style={{ marginTop: 4 }}>
+        <div className="smBody isRecruitBody">
+          {showRates ? (
+            <div className="smRecruitRatesPanel">
+              <div className="smListTop">
+                <span className="smListTitle">📊 อัตราการสุ่ม &amp; โบนัสพลังศิษย์</span>
+                <span className="smMeta">การันตี {pity}/{RECRUIT_PITY_IMMORTAL}</span>
+              </div>
+              <div className="smTableWrap">
                 <table className="smTable isTight" aria-label="อัตราการสุ่มระดับศิษย์">
                   <colgroup>
                     <col style={{ width: '28%' }} />
@@ -162,125 +178,130 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
                   </tbody>
                 </table>
               </div>
-            )}
-          </div>
-
-          <div className={`smBox isRow${hasFreeStarter || freePicks > 0 ? ' isReady' : ''}`}>
-            <span className="smListTitle">
-              {hasFreeStarter
-                ? '🎁 เลือกศิษย์คนแรกเข้าสำนักฟรี 1 คน จากทั้ง 3 คนด้านล่าง'
-                : freePicks > 0
-                ? '✨ สิทธิ์เลือกฟรีจากรอบสุ่มนี้ (เลือกได้ 1 คนฟรี หรือจ่ายเหรียญรับเพิ่ม)'
-                : '🎲 เลือกรับศิษย์ที่เหลืออยู่ หรือกดสุ่มชุดใหม่ 3 คน (ล็อกเก็บได้สูงสุด 2 คน)'}
-            </span>
-            {pendingCount > 0 && (
-              <span className="smMeta">
-                ⏳ รอมา +{pendingCount} (~{Math.max(1, Math.ceil(pendingQ[0].remSec))}วิ)
-              </span>
-            )}
-          </div>
-
-          <div key={rollSeq} className="smRecruitGrid" aria-label="ศิษย์ที่สุ่มได้ 3 คน">
-            {board.pool.slice(0, 3).map((cand) => {
-              const grade = Math.max(0, Math.min(3, cand.d.r ?? 0)) as DiscipleGrade;
-              const gm = DISCIPLE_GRADE_META[grade] ?? DISCIPLE_GRADE_META[0];
-              const gradeInk = toLightInk(gm.color, '#2a1d0f');
-              const costInfo = engine.getRecruitHireCost(cand);
-              const cp = Math.round(engine.sect.cp(cand.d));
-              const look = ensureDiscipleLook(cand.d);
-              const isFemale = Boolean(cand.d.g);
-              const hairLabel = getHairStyleLabel(isFemale ? 1 : 0, look.hairStyle);
-              const lookDesc = isFemale
-                ? `หญิง · ${hairLabel} · ${getBustDescriptor(look.bustScale)}`
-                : `ชาย · ${hairLabel}`;
-              const canPick =
-                !cand.hired &&
-                hasOpenSlot &&
-                (costInfo.type !== 'coin' || gems >= costInfo.cost);
-              const pickLabel = cand.hired
-                ? '✓ รับเข้าสำนักแล้ว'
-                : costInfo.type === 'queue'
-                ? '🎁 เลือกคนแรก (ฟรี)'
-                : costInfo.type === 'freePick'
-                ? '✨ เลือกเข้าสำนัก (ฟรี)'
-                : `🪙 รับเพิ่ม (${costInfo.cost})`;
-
-              return (
-                <div
-                  key={cand.id}
-                  className={`smRecruitCard${cand.hired ? ' isHired' : ''}${
-                    cand.locked ? ' isLocked' : ''
-                  }${grade >= 2 ? ' isHighGrade' : ''}`}
-                  style={{ '--rec-acc': gm.color } as CSSProperties}
-                >
-                  <div className="smRecruitTop">
-                    <span className="smRecruitGrade" style={{ color: gradeInk }}>
-                      {gm.icon} {gm.name}
-                    </span>
-                    <button
-                      type="button"
-                      className={`smRecruitLock${cand.locked ? ' on' : ''}`}
-                      disabled={cand.hired}
-                      title={cand.locked ? 'ปลดล็อกช่องนี้' : 'ล็อกเก็บไว้ไม่ให้ถูกรีใหม่'}
-                      onClick={() => handleToggleLock(cand.id)}
-                    >
-                      {cand.hired ? '✓' : cand.locked ? '🔒 ล็อก' : '🔓 ล็อก'}
-                    </button>
-                  </div>
-
-                  <div className="smRecruitPortrait">
-                    <CharacterPortrait
-                      kind="disciple"
-                      disciple={cand.d}
-                      ln={-1}
-                      fullBody
-                      accentColor={gm.color}
-                      alt={cand.d.name || 'ผู้สมัครศิษย์'}
-                    />
-                  </div>
-
-                  <div className="smRecruitName" style={{ color: gradeInk }}>
-                    {cand.d.name || 'ศิษย์ใหม่'}
-                  </div>
-                  <div className="smRecruitCp">{lookDesc}</div>
-                  <div className="smRecruitCp">
-                    💥 พลังเริ่มต้น <b>{fmtCompactRes(cp)}</b>
-                  </div>
-
-                  <div className="smRecruitStats">
-                    {STAT_LABELS.map((stMeta, idx) => (
-                      <div key={stMeta.label} className="smRecruitStat">
-                        <span>{stMeta.icon}</span>
-                        <b>{cand.d.s[idx] ?? 0}</b>
-                      </div>
-                    ))}
-                  </div>
-
-                  <button
-                    type="button"
-                    className={`smBtn isXs ${
-                      cand.hired
-                        ? 'isInfoSoft'
-                        : costInfo.type !== 'coin'
-                        ? 'isOk'
-                        : 'isInfo'
-                    }`}
-                    disabled={!canPick}
-                    onClick={() => handleHire(cand)}
-                  >
-                    {pickLabel}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-
-          {lastHireMsg && <div className="smNote smOk">{lastHireMsg}</div>}
-
-          {!hasOpenSlot && (
-            <div className="smNote smLack">
-              ช่องศิษย์เต็ม ({activeCount + pendingCount}/{elCap}) — ปลดศิษย์ที่ไม่ใช้ หรืออัปเลเวลสำนักเพื่อเพิ่มช่อง
+              <div className="smNote">
+                🎯 การันตีระดับ <b>ล้ำค่า+</b> ทุก {RECRUIT_PITY_RARE} ครั้ง (อีก {toRare} ครั้ง) และระดับ{' '}
+                <b>เซียน</b> เมื่อครบ {RECRUIT_PITY_IMMORTAL} ครั้ง (อีก {toImmortal} ครั้ง)
+              </div>
             </div>
+          ) : (
+            <>
+              <div className={`smRecruitBar ${statusTone}`}>
+                <div className="smRecruitPityBlock">
+                  <div className="smRecruitPityTop">
+                    <span>
+                      🎯 การันตี <b>{pity}/{RECRUIT_PITY_IMMORTAL}</b>
+                    </span>
+                    <span className="smMuted">
+                      ล้ำค่า+ อีก {toRare} · เซียน อีก {toImmortal}
+                    </span>
+                  </div>
+                  <div className="smProg">
+                    <i style={{ width: `${Math.max(4, pityPct)}%` }} />
+                  </div>
+                </div>
+                <div className={`smRecruitStatus ${statusTone}`}>{statusText}</div>
+              </div>
+
+              <div key={rollSeq} className="smRecruitGrid" aria-label="ศิษย์ที่สุ่มได้ 3 คน">
+                {board.pool.slice(0, 3).map((cand) => {
+                  const grade = Math.max(0, Math.min(3, cand.d.r ?? 0)) as DiscipleGrade;
+                  const gm = DISCIPLE_GRADE_META[grade] ?? DISCIPLE_GRADE_META[0];
+                  const gradeInk = toLightInk(gm.color, '#2a1d0f');
+                  const costInfo = engine.getRecruitHireCost(cand);
+                  const cp = Math.round(engine.sect.cp(cand.d));
+                  const look = ensureDiscipleLook(cand.d);
+                  const isFemale = Boolean(cand.d.g);
+                  const hairLabel = getHairStyleLabel(isFemale ? 1 : 0, look.hairStyle);
+                  const lookDesc = isFemale
+                    ? `หญิง · ${hairLabel} · ${getBustDescriptor(look.bustScale)}`
+                    : `ชาย · ${hairLabel}`;
+                  const canPick =
+                    !cand.hired &&
+                    hasOpenSlot &&
+                    (costInfo.type !== 'coin' || gems >= costInfo.cost);
+                  const pickLabel = cand.hired
+                    ? '✓ รับแล้ว'
+                    : costInfo.type === 'queue'
+                    ? '🎁 รับฟรี'
+                    : costInfo.type === 'freePick'
+                    ? '✨ รับฟรี'
+                    : `🪙 รับเพิ่ม (${costInfo.cost})`;
+
+                  return (
+                    <div
+                      key={cand.id}
+                      className={`smRecruitCard${cand.hired ? ' isHired' : ''}${
+                        cand.locked ? ' isLocked' : ''
+                      }${grade >= 2 ? ' isHighGrade' : ''}`}
+                      style={{ '--rec-acc': gm.color } as CSSProperties}
+                    >
+                      <div className="smRecruitPortrait">
+                        <CharacterPortrait
+                          kind="disciple"
+                          disciple={cand.d}
+                          ln={-1}
+                          fullBody
+                          accentColor={gm.color}
+                          alt={cand.d.name || 'ผู้สมัครศิษย์'}
+                        />
+                        <span className="smRecruitGradeTag" style={{ color: gradeInk }}>
+                          {gm.icon} {gm.name}
+                        </span>
+                        <button
+                          type="button"
+                          className={`smRecruitLock${cand.locked ? ' on' : ''}`}
+                          disabled={cand.hired}
+                          title={cand.locked ? 'ปลดล็อกช่องนี้' : 'ล็อกเก็บไว้ไม่ให้ถูกรีใหม่'}
+                          onClick={() => handleToggleLock(cand.id)}
+                        >
+                          {cand.hired ? '✓' : cand.locked ? '🔒' : '🔓'}
+                        </button>
+                      </div>
+
+                      <div className="smRecruitInfo">
+                        <div className="smRecruitIdentity">
+                          <div className="smRecruitNameRow">
+                            <span className="smRecruitName" style={{ color: gradeInk }}>
+                              {cand.d.name || 'ศิษย์ใหม่'}
+                            </span>
+                            <span className="smRecruitCp">
+                              💥 <b>{fmtCompactRes(cp)}</b>
+                            </span>
+                          </div>
+                          <div className="smRecruitLook" title={lookDesc}>
+                            {lookDesc}
+                          </div>
+                        </div>
+
+                        <div className="smRecruitStats">
+                          {STAT_LABELS.map((stMeta, idx) => (
+                            <div key={stMeta.label} className="smRecruitStat" title={stMeta.label}>
+                              <span>{stMeta.icon}</span>
+                              <b>{cand.d.s[idx] ?? 0}</b>
+                            </div>
+                          ))}
+                        </div>
+
+                        <button
+                          type="button"
+                          className={`smBtn isXs smRecruitPickBtn ${
+                            cand.hired
+                              ? 'isInfoSoft'
+                              : costInfo.type !== 'coin'
+                              ? 'isOk'
+                              : 'isInfo'
+                          }`}
+                          disabled={!canPick}
+                          onClick={() => handleHire(cand)}
+                        >
+                          {pickLabel}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
 
@@ -291,7 +312,7 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
             disabled={!canCoinRoll}
             onClick={() => handleRollPool('coin')}
           >
-            🎲 สุ่มใหม่ 3 คน · {RECRUIT_COIN_COST.toLocaleString('en')}🪙
+            🎲 สุ่มใหม่ · {RECRUIT_COIN_COST.toLocaleString('en')}🪙
           </button>
           <button
             type="button"
@@ -299,7 +320,7 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
             disabled={!canEssRoll}
             onClick={() => handleRollPool('ess')}
           >
-            🔮 สุ่มปราณสูง 3 คน · {RECRUIT_ESS_COST.gems}🪙+{RECRUIT_ESS_COST.es}🔮
+            🔮 ปราณสูง · {RECRUIT_ESS_COST.gems}🪙+{RECRUIT_ESS_COST.es}🔮
           </button>
           <button type="button" className="smBtn isFit" onClick={onClose}>
             ปิด

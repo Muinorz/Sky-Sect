@@ -29028,8 +29028,95 @@ canvas {
   color: #2a1d0f;
 }
 
-/* 3-Candidate Recruit Board */
+/* 3-Candidate Recruit Board (Zero-Scroll Layout) */
+.ov .smCard.isRecruitCard {
+  width: min(760px, calc(100vw - 16px));
+  height: min(560px, calc(100dvh - 16px));
+}
+
+.ov .smBody.isRecruitBody {
+  padding: 9px 12px;
+  gap: 7px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.ov .smRecruitBar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid #dec697;
+  background: linear-gradient(180deg, #fffdf8 0%, #f9f0dc 100%);
+  flex-shrink: 0;
+}
+
+.ov .smRecruitBar.isReady {
+  border-color: #d3962e;
+  background: linear-gradient(180deg, #fffdf4 0%, #fdf0cc 100%);
+}
+
+.ov .smRecruitBar.isWarn {
+  border-color: #d97a6c;
+  background: #fff5f3;
+}
+
+.ov .smRecruitPityBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ov .smRecruitPityTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: #3c2a17;
+  white-space: nowrap;
+}
+
+.ov .smRecruitPityTop .smMuted {
+  font-size: 10.2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov .smRecruitStatus {
+  font-size: 11px;
+  font-weight: 700;
+  color: #5c4832;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ov .smRecruitStatus.isReady {
+  color: #964e08;
+}
+
+.ov .smRecruitStatus.isOk {
+  color: #166534;
+}
+
+.ov .smRecruitStatus.isWarn {
+  color: #9e271b;
+}
+
+.ov .smRecruitRatesPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .ov .smRecruitGrid {
+  flex: 1 1 auto;
+  min-height: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
@@ -29039,12 +29126,13 @@ canvas {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px;
+  padding: 7px;
   border-radius: 10px;
   border: 1.5px solid #dec697;
   background: linear-gradient(180deg, #fffdf8 0%, #faf2e2 100%);
   box-shadow: 0 2px 6px rgba(74, 48, 16, 0.06);
   min-width: 0;
+  min-height: 0;
   transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
@@ -29060,7 +29148,7 @@ canvas {
 
 .ov .smRecruitCard.isLocked {
   border-color: #b25d12;
-  box-shadow: 0 0 0 1px rgba(178, 93, 18, 0.22);
+  box-shadow: 0 0 0 1px rgba(178, 93, 18, 0.24);
 }
 
 .ov .smRecruitCard.isHired {
@@ -29068,54 +29156,15 @@ canvas {
   background: #f3ecdd;
 }
 
-.ov .smRecruitTop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-}
-
-.ov .smRecruitGrade {
-  font-size: 10.6px;
-  font-weight: 800;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ov .smRecruitLock {
-  height: 21px;
-  padding: 0 6px;
-  border-radius: 6px;
-  border: 1px solid #d4b681;
-  background: #fffdf8;
-  color: #5c4832;
-  font: inherit;
-  font-size: 9.8px;
-  font-weight: 700;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.ov .smRecruitLock.on {
-  background: #fef4d6;
-  border-color: #c27816;
-  color: #8c440a;
-}
-
-.ov .smRecruitLock:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
 .ov .smRecruitPortrait {
   position: relative;
-  height: 104px;
+  flex: 1 1 auto;
+  min-height: 118px;
   border-radius: 8px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--rec-acc, #d4a54a) 38%, #d8c49e);
   background: radial-gradient(
-    circle at 50% 58%,
+    circle at 50% 56%,
     color-mix(in srgb, var(--rec-acc, #d4a54a) 22%, #1d273b),
     #0c121e 90%
   );
@@ -29136,23 +29185,105 @@ canvas {
   object-fit: contain;
 }
 
+.ov .smRecruitGradeTag {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 252, 244, 0.92);
+  border: 1px solid color-mix(in srgb, var(--rec-acc, #d4a54a) 48%, #d8c49e);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
+  max-width: calc(100% - 36px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.ov .smRecruitLock {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid #d4b681;
+  background: rgba(255, 253, 248, 0.92);
+  color: #5c4832;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+
+.ov .smRecruitLock.on {
+  background: #fef4d6;
+  border-color: #c27816;
+  color: #8c440a;
+}
+
+.ov .smRecruitLock:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.ov .smRecruitInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.ov .smRecruitIdentity {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ov .smRecruitNameRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
 .ov .smRecruitName {
   font-size: 12.2px;
   font-weight: 800;
-  text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .ov .smRecruitCp {
-  font-size: 10.2px;
+  font-size: 10.6px;
   color: #67523b;
-  text-align: center;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .ov .smRecruitCp b {
   color: #2a1d0f;
+}
+
+.ov .smRecruitLook {
+  font-size: 10px;
+  color: #67523b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ov .smRecruitStats {
@@ -29170,14 +29301,19 @@ canvas {
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  font-size: 9.4px;
-  line-height: 1.15;
+  font-size: 9.2px;
+  line-height: 1.1;
 }
 
 .ov .smRecruitStat b {
   font-size: 10.2px;
   font-weight: 800;
   color: #2a1d0f;
+}
+
+.ov .smRecruitPickBtn {
+  width: 100%;
+  height: 29px;
 }
 
 /* Sect Modal Artwork Showcase Cards */
@@ -29471,13 +29607,83 @@ canvas {
     font-size: 10.2px;
   }
 
+  .ov .smCard.isRecruitCard {
+    height: min(600px, calc(100dvh - 14px));
+  }
+
+  .ov .smBody.isRecruitBody {
+    padding: 7px 9px;
+    gap: 6px;
+  }
+
+  .ov .smRecruitBar {
+    grid-template-columns: 1fr;
+    gap: 4px;
+    padding: 5px 8px;
+  }
+
+  .ov .smRecruitStatus {
+    font-size: 10.2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .ov .smRecruitGrid {
     grid-template-columns: 1fr;
-    gap: 7px;
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .ov .smRecruitCard {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    align-items: stretch;
+    gap: 8px;
+    padding: 6px;
   }
 
   .ov .smRecruitPortrait {
-    height: 88px;
+    min-height: 0;
+    height: 100%;
+  }
+
+  .ov .smRecruitGradeTag {
+    top: 3px;
+    left: 3px;
+    padding: 1.5px 4px;
+    font-size: 9px;
+    max-width: calc(100% - 28px);
+  }
+
+  .ov .smRecruitLock {
+    top: 3px;
+    right: 3px;
+    width: 21px;
+    height: 21px;
+    font-size: 10px;
+  }
+
+  .ov .smRecruitInfo {
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .ov .smRecruitStats {
+    padding: 3px 2px;
+  }
+
+  .ov .smRecruitPickBtn {
+    height: 27px;
+  }
+
+  .ov .smCard.isRecruitCard .smFoot > .smBtn {
+    padding: 0 6px;
+    font-size: 10.8px;
+  }
+
+  .ov .smCard.isRecruitCard .smFoot > .smBtn.isFit {
+    min-width: 52px;
   }
 
   .ov .smSectHero {
