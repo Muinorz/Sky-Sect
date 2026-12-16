@@ -83,8 +83,7 @@ canvas {
   flex-wrap: nowrap;
   width: fit-content;
   max-width: 100%;
-  min-height: 40px;
-  height: auto;
+  height: 40px;
   padding: 0;
   border-radius: 12px;
   overflow: visible;
@@ -93,16 +92,16 @@ canvas {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 38px;
-  gap: 5px clamp(6px, 0.9vw, 11px);
-  padding: 4px clamp(9px, 1.2vw, 13px);
+  height: 100%;
+  gap: clamp(6px, 1vw, 12px);
+  padding: 0 clamp(9px, 1.2vw, 14px);
   border-radius: 0;
   font-weight: 700;
   font-size: clamp(10.5px, 1.15vw, 12px);
-  line-height: 1.15;
-  flex-wrap: wrap;
+  line-height: 1;
+  flex-wrap: nowrap;
   white-space: nowrap;
-  overflow: visible;
+  overflow: hidden;
   flex: 0 1 auto;
   width: auto;
   max-width: 100%;
@@ -161,6 +160,15 @@ canvas {
 }
 .e {
   color: #ffd870;
+}
+.bar .es {
+  color: #e4c4ff;
+}
+.bar .tk {
+  color: #8ce6ff;
+}
+.bar .sc {
+  color: #ffe8b8;
 }
 
 #subHud {
@@ -5116,51 +5124,47 @@ canvas {
     grid-row: 3;
   }
   .topUnifiedBar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    width: 100%;
+    display: flex;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    width: fit-content;
     max-width: 100%;
-    min-height: 0;
-    height: auto;
+    height: 36px;
     border-radius: 11px;
   }
   .topUnifiedBar .topSectLvBtn {
-    grid-column: 1;
-    grid-row: 1;
-    flex-direction: row;
-    justify-content: flex-start;
-    gap: 6px;
-    height: 32px;
-    padding: 0 9px;
-    border-right: none;
-    border-radius: 10px 0 0 0;
+    height: 100%;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 3px 8px 4px;
+    border-right: 1px solid var(--chrome-border-soft);
+    border-radius: 10px 0 0 10px;
+  }
+  .topUnifiedBar .topSectLvTitle {
+    display: none;
   }
   .topUnifiedBar .topSectLvTrack {
-    width: 44px;
-    flex: 0 0 44px;
+    width: 100%;
+    min-width: 34px;
   }
   .topUnifiedBar .topActions {
-    grid-column: 2;
-    grid-row: 1;
-    height: 32px;
-    gap: 4px;
+    height: 100%;
+    gap: 3px;
     padding: 0 5px;
     border-left: 1px solid var(--chrome-border-soft);
   }
   .topUnifiedBar .bar {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    min-height: 26px;
-    height: auto;
-    padding: 4px 8px 5px;
-    border-top: 1px solid var(--chrome-border-soft);
-    border-radius: 0 0 10px 10px;
-    font-size: clamp(10.2px, 2.75vw, 11.4px);
-    gap: 3px 8px;
-    flex-wrap: wrap;
+    height: 100%;
+    min-height: 0;
+    padding: 0 8px;
+    border-top: none;
+    border-radius: 0;
+    font-size: clamp(10px, 2.75vw, 11.4px);
+    gap: clamp(5px, 1.8vw, 9px);
+    flex-wrap: nowrap;
     justify-content: center;
-    overflow: visible;
+    overflow: hidden;
     backdrop-filter: none;
   }
 }
@@ -28889,8 +28893,17 @@ canvas {
   color: #0f6d43;
 }
 
-.bar .e {
+.bar .e,
+.bar .es {
   color: #6a2eb0;
+}
+
+.bar .tk {
+  color: #0e6b88;
+}
+
+.bar .sc {
+  color: #7c4412;
 }
 
 .topActions {

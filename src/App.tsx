@@ -728,7 +728,7 @@ export default function App() {
                 className="bar isClickable"
                 role="button"
                 tabIndex={0}
-                title={`ความจุคลัง ${hud.capR} · แตะเพื่อเปิดคลังทรัพยากรสำนัก`}
+                title="เหรียญ แก่นอสูร ตั๋วสุ่ม และยันต์ · แตะเพื่อเปิดคลังทรัพยากรทั้งหมด"
                 onClick={() => openSectHub({ tab: 'manage', manageView: 'warehouse' })}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -741,27 +741,14 @@ export default function App() {
                 <span className="g" title={`เหรียญสำนัก ${Math.floor(hud.gems).toLocaleString('en')}`}>
                   🪙 <b>{fmtCompactRes(hud.gems)}</b>
                 </span>
-                <span className="r" title={`ไม้ ${hud.wood}/${hud.capR}`}>
-                  🪵 <b>{fmtCompactRes(hud.wood)}</b>
-                  <span className="cap">/{fmtCompactRes(hud.capR)}</span>
-                </span>
-                <span className="s" title={`หิน ${hud.stone}/${hud.capR}`}>
-                  🪨 <b>{fmtCompactRes(hud.stone)}</b>
-                  <span className="cap">/{fmtCompactRes(hud.capR)}</span>
-                </span>
-                <span className="d" title={`ดิน ${hud.dirt}/${hud.capR}`}>
-                  🟤 <b>{fmtCompactRes(hud.dirt)}</b>
-                  <span className="cap">/{fmtCompactRes(hud.capR)}</span>
-                </span>
-                <span className="w" title={`น้ำ ${hud.water}/${hud.capR}`}>
-                  💧 <b>{fmtCompactRes(hud.water)}</b>
-                  <span className="cap">/{fmtCompactRes(hud.capR)}</span>
-                </span>
-                <span className="f" title={`เสบียงอาหาร ${hud.food}`}>
-                  🌾 <b>{fmtCompactRes(hud.food)}</b>
-                </span>
-                <span className="e" title={`แก่นอสูร ${Math.floor(engine?.sect.st.es ?? 0)}`}>
+                <span className="es" title={`แก่นอสูร ${Math.floor(engine?.sect.st.es ?? 0).toLocaleString('en')}`}>
                   🔮 <b>{fmtCompactRes(engine?.sect.st.es ?? 0)}</b>
+                </span>
+                <span className="tk" title={`ตั๋วสุ่มสกิน ${Math.floor(hud.skinTickets).toLocaleString('en')}`}>
+                  🎫 <b>{fmtCompactRes(hud.skinTickets)}</b>
+                </span>
+                <span className="sc" title={`ยันต์เปลี่ยนสาย ${Math.floor(hud.lineageScrolls).toLocaleString('en')}`}>
+                  📜 <b>{fmtCompactRes(hud.lineageScrolls)}</b>
                 </span>
               </div>
 
