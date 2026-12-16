@@ -22684,13 +22684,13 @@ export class SectSystem {
           this.world.spawnMerchantNpc(mIdx, () => {
             const cur = this.ensureIndustryState();
             cur.merchant.phase = 'browsing';
-            cur.merchant.phaseT = 4;
+            cur.merchant.phaseT = 6;
             const b = this.Bf(36) || this.Bf(4);
             if (b && this.v === 0) {
               this.cb.pop(b.x, b.z, `🧳 ${mDef.name} มาซื้อสินค้า!`);
             }
           });
-          this.cb.tk(`🧳 ${mDef.name} (${mDef.title}) เดินทางมาแวะชมสินค้าที่ร้านค้าสำนัก...`, -1);
+          this.cb.tk(`🧳 ${mDef.name} (${mDef.title}) เปิดประตูมิติการค้าแวะมาชมสินค้าที่ร้านค้าสำนัก...`, -1);
         } else {
           merch.nextVisitInSec = 8;
         }

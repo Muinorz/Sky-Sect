@@ -251,11 +251,14 @@ export class WorldState {
   public ceremonyZone: { x: number; z: number; r: number; actor?: unknown } | null = null;
   public merchantNpc: {
     m: THREE.Group;
-    phase: 'walk_in' | 'browse' | 'walk_out';
+    phase: 'portal_in' | 'walk_in' | 'browse' | 'walk_out' | 'portal_out';
     tx: number;
     tz: number;
     ex: number;
     ez: number;
+    portalX: number;
+    portalZ: number;
+    portalYaw: number;
     lookX: number;
     lookZ: number;
     wph: number;
@@ -325,6 +328,14 @@ export class WorldState {
         if (Math.hypot(x, z) <= this.rad(Math.atan2(z, x))) cand.push([i, j]);
       }
     }
+    let initSouthMaxJ = 8;
+    for (const [ci, cj] of cand) {
+      if (ci >= 0 && ci <= 7 && cj > initSouthMaxJ) initSouthMaxJ = cj;
+    }
+    const initSouthLeapZ = initSouthMaxJ - 3.5 + 0.22;
+    const nearJumpSeal = (q: [number, number]) =>
+      Math.hypot(q[0] - 3.5, q[1] - 3.5 - initSouthLeapZ) < 1.25;
+
     const take = (f: (c: [number, number]) => boolean) => {
       const list = cand.filter(f);
       const c = pick(list.length ? list : cand);
@@ -371,7 +382,7 @@ export class WorldState {
     this.BX = this.BT[0] - 3.5;
     this.BZ = this.BT[1] - 3.5;
 
-    // Place 4 outer perimeter resource nodes, well separated from each other, Plaza, Hall front, and central blocks
+    // Place 4 outer perimeter resource nodes, well separated from each other, Plaza, Hall front, jump seals, and central blocks
     const nearFountainRim = (q: [number, number]) =>
       inPlaza(q) ||
       Math.hypot(q[0] - this.FT[0], q[1] - this.FT[1]) < 2.2 ||
@@ -382,6 +393,7 @@ export class WorldState {
         (q) =>
           !isSt(q[0], q[1]) &&
           !nearFountainRim(q) &&
+          !nearJumpSeal(q) &&
           !(q[0] === this.BT[0] && q[1] === this.BT[1] + 1) &&
           !near1(q, this.BT) &&
           Math.hypot(q[0] - 3.5, q[1] - 3.5) >= 3.35 &&
@@ -390,13 +402,14 @@ export class WorldState {
         (q) =>
           !isSt(q[0], q[1]) &&
           !nearFountainRim(q) &&
+          !nearJumpSeal(q) &&
           !near1(q, this.BT) &&
           Math.hypot(q[0] - 3.5, q[1] - 3.5) >= 2.6 &&
           !(q[0] >= 4 && q[0] <= 5 && q[1] >= 4 && q[1] <= 5) &&
           pickedNodes.every((pn) => Math.hypot(q[0] - pn[0], q[1] - pn[1]) >= 1.8),
-        (q) => !isSt(q[0], q[1]) && !nearFountainRim(q) && Math.hypot(q[0] - 3.5, q[1] - 3.5) >= 2.1,
-        (q) => !isSt(q[0], q[1]) && !nearFountainRim(q),
-        (q) => !nearFountainRim(q) && q[0] !== 3 && q[1] !== 3
+        (q) => !isSt(q[0], q[1]) && !nearFountainRim(q) && !nearJumpSeal(q) && Math.hypot(q[0] - 3.5, q[1] - 3.5) >= 2.1,
+        (q) => !isSt(q[0], q[1]) && !nearFountainRim(q) && !nearJumpSeal(q),
+        (q) => !nearFountainRim(q) && !nearJumpSeal(q) && q[0] !== 3 && q[1] !== 3
       );
       pickedNodes.push(c);
       return c;
@@ -430,22 +443,23 @@ export class WorldState {
     // Organize starter camp & training grounds in SE/East district cleanly outside the 3x3 Fountain Plaza
     const dc = (a1: [number, number], b1: [number, number]) => Math.hypot(a1[0] - b1[0], a1[1] - b1[1]);
     this.CP = takeBest(
-      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && c[0] >= 4 && c[0] <= 5 && c[1] >= 4 && c[1] <= 5 && !near1(c, this.BT),
-      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && c[0] >= 4 && c[1] >= 4 && !near1(c, this.BT),
-      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && dc(c, [3.5, 3.5]) >= 1.0 && !near1(c, this.BT)
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && !nearJumpSeal(c) && c[0] >= 4 && c[0] <= 5 && c[1] >= 4 && c[1] <= 5 && !near1(c, this.BT),
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && !nearJumpSeal(c) && c[0] >= 4 && c[1] >= 4 && !near1(c, this.BT),
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && !nearJumpSeal(c) && dc(c, [3.5, 3.5]) >= 1.0 && !near1(c, this.BT)
     );
     this.TG0 = takeBest(
-      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && c[0] >= 4 && c[0] <= 5 && c[1] >= 4 && c[1] <= 5,
-      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && c[0] >= 4 && c[1] >= 4,
-      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && dc(c, this.CP) >= 1.0
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && !nearJumpSeal(c) && c[0] >= 4 && c[0] <= 5 && c[1] >= 4 && c[1] <= 5,
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && !nearJumpSeal(c) && c[0] >= 4 && c[1] >= 4,
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && !nearJumpSeal(c) && dc(c, this.CP) >= 1.0
     );
     this.TG1 = takeBest(
-      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && c[0] >= 4 && c[0] <= 5 && c[1] >= 4 && c[1] <= 5,
-      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && c[0] >= 4 && c[1] >= 4,
-      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && dc(c, this.CP) >= 1.0 && dc(c, this.TG0) >= 1.0
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && !nearJumpSeal(c) && c[0] >= 4 && c[0] <= 5 && c[1] >= 4 && c[1] <= 5,
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && !nearJumpSeal(c) && c[0] >= 4 && c[1] >= 4,
+      (c) => !isSt(c[0], c[1]) && !inPlaza(c) && !nearJumpSeal(c) && dc(c, this.CP) >= 1.0 && dc(c, this.TG0) >= 1.0
     );
 
     this.flow();
+    this.relocatePlazaConflicts();
     } finally {
       Math.random = this._origRandom;
     }
@@ -461,6 +475,16 @@ export class WorldState {
       Math.hypot(i - this.FT[0], j - this.FT[1]) < minDist ||
       (j === this.FT[1] && i <= this.FT[0])
     );
+  }
+
+  public isNearJumpPoint(i: number, j: number): boolean {
+    const key = `${i},${j}`;
+    if (this.padTileKey && key === this.padTileKey) return true;
+    const x = i - 3.5;
+    const z = j - 3.5;
+    if (Math.hypot(x, z - this.southLeapZ) < 1.25) return true;
+    if (this.land[key]?.isTrainZone && Math.hypot(x, z - this.arenaPadZ) < 1.25) return true;
+    return false;
   }
 
   public rad(a: number): number {
@@ -701,6 +725,7 @@ export class WorldState {
         !!this.strm[k] ||
         !!this.grid[k] ||
         k === this.padTileKey ||
+        this.isNearJumpPoint(t.i, t.j) ||
         this.isInFountainPlaza(t.i, t.j) ||
         Math.hypot(t.x - this.FX, t.z - this.FZ) < 1.85 ||
         Math.hypot(t.x - this.BX, t.z - this.BZ) < 1.25;
@@ -1022,12 +1047,13 @@ export class WorldState {
   }
 
   public mkNode(i: number, j: number, t: number): void {
-    if (this.isNearFountainPlaza(i, j) || this.strm[`${i},${j}`]) {
+    if (this.isNearFountainPlaza(i, j) || this.strm[`${i},${j}`] || this.isNearJumpPoint(i, j)) {
       const safe = this.tl
         .filter(
           (tl) =>
             !tl.isTrainZone &&
             !this.isNearFountainPlaza(tl.i, tl.j) &&
+            !this.isNearJumpPoint(tl.i, tl.j) &&
             !this.strm[`${tl.i},${tl.j}`] &&
             !this.grid[`${tl.i},${tl.j}`] &&
             !this.street(tl.i, tl.j)
@@ -1156,13 +1182,15 @@ export class WorldState {
         this.street(ci, cj) ||
         this.strm[ck] ||
         this.grid[ck] ||
-        this.isInFountainPlaza(ci, cj)
+        this.isInFountainPlaza(ci, cj) ||
+        this.isNearJumpPoint(ci, cj)
       ) {
         return false;
       }
     }
     if (Math.hypot(x - this.BX, z - this.BZ) < 0.85) return false;
     if (Math.hypot(x - this.FX, z - this.FZ) < 2.15) return false;
+    if (Math.hypot(x, z - this.southLeapZ) < 1.15) return false;
     if (this.TV && typeof this.TV === 'object' && Math.hypot(x - this.TV.x, z - this.TV.z) < 0.72) return false;
     if (this.job && Math.hypot(x - this.job.x, z - this.job.z) < 0.72) return false;
     for (const b of this.bl) {
@@ -1205,7 +1233,8 @@ export class WorldState {
           !this.street(tl.i, tl.j) &&
           !this.grid[`${tl.i},${tl.j}`] &&
           !this.strm[`${tl.i},${tl.j}`] &&
-          !this.isNearFountainPlaza(tl.i, tl.j, 2.15)
+          !this.isNearFountainPlaza(tl.i, tl.j, 2.15) &&
+          !this.isNearJumpPoint(tl.i, tl.j)
       )
       .sort((a, b) => Math.hypot(a.x - this.BX, a.z - this.BZ) - Math.hypot(b.x - this.BX, b.z - this.BZ));
 
@@ -1233,7 +1262,8 @@ export class WorldState {
           !tl.isTrainZone &&
           !this.grid[`${tl.i},${tl.j}`] &&
           !this.strm[`${tl.i},${tl.j}`] &&
-          !this.isNearFountainPlaza(tl.i, tl.j, 2.15)
+          !this.isNearFountainPlaza(tl.i, tl.j, 2.15) &&
+          !this.isNearJumpPoint(tl.i, tl.j)
       )
       .sort((a, b) => Math.hypot(a.x - this.BX, a.z - this.BZ) - Math.hypot(b.x - this.BX, b.z - this.BZ));
     for (const tl of anyFree) {
@@ -1515,6 +1545,7 @@ export class WorldState {
             !this.strm[`${q.i},${q.j}`] &&
             !this.street(q.i, q.j) &&
             !this.isInFountainPlaza(q.i, q.j) &&
+            !this.isNearJumpPoint(q.i, q.j) &&
             !(q.i === this.BT[0] && q.j === this.BT[1])
         )
         .map((q) => [q.i, q.j] as [number, number]);
@@ -1526,6 +1557,7 @@ export class WorldState {
             !this.grid[`${q.i},${q.j}`] &&
             !this.strm[`${q.i},${q.j}`] &&
             !this.isInFountainPlaza(q.i, q.j) &&
+            !this.isNearJumpPoint(q.i, q.j) &&
             !(q.i === this.BT[0] && q.j === this.BT[1])
         )
         .map((q) => [q.i, q.j] as [number, number]);
@@ -1629,6 +1661,7 @@ export class WorldState {
           df < 1.95 ||
           d > 4.8 ||
           this.isInFountainPlaza(i, j) ||
+          this.isNearJumpPoint(i, j) ||
           this.grid[k] ||
           this.strm[k] ||
           !this.onLand(x, z)
@@ -1684,6 +1717,7 @@ export class WorldState {
     this.stage++;
     this.grow(true);
     this.flow();
+    this.relocatePlazaConflicts();
     this.cb.onExpandShadowFit();
     this.ensureCamp(true);
     this.shake = 0.7;
@@ -2012,6 +2046,7 @@ export class WorldState {
       (c) =>
         !this.land[`${c[0]},${c[1]}`]?.isTrainZone &&
         !this.isInFountainPlaza(c[0], c[1]) &&
+        !this.isNearJumpPoint(c[0], c[1]) &&
         !(c[0] === this.BT[0] && c[1] === this.BT[1]) &&
         `${c[0]},${c[1]}` !== this.padTileKey
     );
@@ -2092,6 +2127,7 @@ export class WorldState {
           !this.strm[key] &&
           !reserved.has(key) &&
           key !== this.padTileKey &&
+          !this.isNearJumpPoint(t.i, t.j) &&
           !this.isInFountainPlaza(t.i, t.j) &&
           !(t.i === this.BT[0] && t.j === this.BT[1]) &&
           !(t.i === this.BT[0] && t.j === this.BT[1] + 1)
@@ -2159,71 +2195,85 @@ export class WorldState {
     const conflicts = this.bl.filter(
       (b) =>
         !b.dead &&
-        (this.isInFountainPlaza(b.i, b.j) || (b.i === this.BT[0] && b.j === this.BT[1]))
+        (this.isInFountainPlaza(b.i, b.j) ||
+          (b.i === this.BT[0] && b.j === this.BT[1]) ||
+          this.isNearJumpPoint(b.i, b.j))
     );
-    if (!conflicts.length) return 0;
     let moved = 0;
-    const dummyOwner = this.vs[0] || ({ m: { position: new THREE.Vector3() } } as VillagerEntity);
-    for (const b of conflicts) {
-      const oldI = b.i;
-      const oldJ = b.j;
-      const oldKey = `${oldI},${oldJ}`;
-      if (b.m.parent) this.scene.remove(b.m);
-      const idx = this.bl.indexOf(b);
-      if (idx >= 0) this.bl.splice(idx, 1);
-      if (this.grid[oldKey] === b) delete this.grid[oldKey];
+    if (conflicts.length) {
+      const dummyOwner = this.vs[0] || ({ m: { position: new THREE.Vector3() } } as VillagerEntity);
+      for (const b of conflicts) {
+        const oldI = b.i;
+        const oldJ = b.j;
+        const oldKey = `${oldI},${oldJ}`;
+        if (b.m.parent) this.scene.remove(b.m);
+        const idx = this.bl.indexOf(b);
+        if (idx >= 0) this.bl.splice(idx, 1);
+        if (this.grid[oldKey] === b) delete this.grid[oldKey];
 
-      let dest: [number, number] | null = null;
-      if (b.t === 46) {
-        dest = this.placePersonalHouseTile(dummyOwner);
-      } else {
-        const free = this.tl
-          .filter(
-            (q) =>
-              !q.isTrainZone &&
-              !this.grid[`${q.i},${q.j}`] &&
-              !this.strm[`${q.i},${q.j}`] &&
-              !this.street(q.i, q.j) &&
-              !this.isInFountainPlaza(q.i, q.j)
-          )
-          .map((q) => [q.i, q.j] as [number, number]);
-        const fallback = this.tl
-          .filter(
-            (q) =>
-              !q.isTrainZone &&
-              !this.grid[`${q.i},${q.j}`] &&
-              !this.strm[`${q.i},${q.j}`] &&
-              !this.isInFountainPlaza(q.i, q.j)
-          )
-          .map((q) => [q.i, q.j] as [number, number]);
-        dest = this.placeTile(b.t, free.length ? free : fallback);
-      }
-      if (dest) {
-        const nb = this.addB(
-          dest[0],
-          dest[1],
-          b.t,
-          1,
-          false,
-          b.t === 46 ? { houseLn: b.houseLn, ownerName: b.ownerName } : undefined
-        );
-        if (nb && b.l > 1) {
-          nb.l = b.l;
-          this.setB(nb, false);
+        let dest: [number, number] | null = null;
+        if (b.t === 46) {
+          dest = this.placePersonalHouseTile(dummyOwner);
+        } else {
+          const free = this.tl
+            .filter(
+              (q) =>
+                !q.isTrainZone &&
+                !this.grid[`${q.i},${q.j}`] &&
+                !this.strm[`${q.i},${q.j}`] &&
+                !this.street(q.i, q.j) &&
+                !this.isInFountainPlaza(q.i, q.j) &&
+                !this.isNearJumpPoint(q.i, q.j)
+            )
+            .map((q) => [q.i, q.j] as [number, number]);
+          const fallback = this.tl
+            .filter(
+              (q) =>
+                !q.isTrainZone &&
+                !this.grid[`${q.i},${q.j}`] &&
+                !this.strm[`${q.i},${q.j}`] &&
+                !this.isInFountainPlaza(q.i, q.j) &&
+                !this.isNearJumpPoint(q.i, q.j)
+            )
+            .map((q) => [q.i, q.j] as [number, number]);
+          dest = this.placeTile(b.t, free.length ? free : fallback);
         }
-        if (b.t === 46) onHouseMoved?.(oldI, oldJ, dest[0], dest[1]);
-        moved++;
+        if (dest) {
+          const nb = this.addB(
+            dest[0],
+            dest[1],
+            b.t,
+            1,
+            false,
+            b.t === 46 ? { houseLn: b.houseLn, ownerName: b.ownerName } : undefined
+          );
+          if (nb && b.l > 1) {
+            nb.l = b.l;
+            this.setB(nb, false);
+          }
+          if (b.t === 46) {
+            for (const v of this.vs) {
+              if (v.sx?.house && v.sx.house.i === oldI && v.sx.house.j === oldJ) {
+                v.sx.house.i = dest[0];
+                v.sx.house.j = dest[1];
+              }
+            }
+            onHouseMoved?.(oldI, oldJ, dest[0], dest[1]);
+          }
+          moved++;
+        }
       }
     }
     for (const nd of this.nodes) {
       const ni = Math.round(nd.x + 3.5);
       const nj = Math.round(nd.z + 3.5);
-      if (this.isNearFountainPlaza(ni, nj)) {
+      if (this.isNearFountainPlaza(ni, nj) || this.isNearJumpPoint(ni, nj)) {
         const safe = this.tl
           .filter(
             (tl) =>
               !tl.isTrainZone &&
               !this.isNearFountainPlaza(tl.i, tl.j) &&
+              !this.isNearJumpPoint(tl.i, tl.j) &&
               !this.strm[`${tl.i},${tl.j}`] &&
               !this.grid[`${tl.i},${tl.j}`] &&
               !this.street(tl.i, tl.j)
@@ -2245,6 +2295,7 @@ export class WorldState {
       }
     }
     this.relocatePilesNear(this.FX, this.FZ);
+    this.relocatePilesNear(0, this.southLeapZ);
     this.syncTileProps();
     this.obcDirty = true;
     return moved;
@@ -5655,6 +5706,62 @@ export class WorldState {
     return this.TV || null;
   }
 
+  private pickMerchantPortalSpot(stop: { x: number; z: number }): {
+    ex: number;
+    ez: number;
+    portalX: number;
+    portalZ: number;
+    yaw: number;
+  } {
+    const tmpPos = new THREE.Vector3();
+    let best: TileCoord | null = null;
+    let bestScore = -1e9;
+
+    for (const q of this.tl) {
+      const k = `${q.i},${q.j}`;
+      if (
+        q.isTrainZone ||
+        this.grid[k] ||
+        this.strm[k] ||
+        this.isInFountainPlaza(q.i, q.j) ||
+        this.isNearJumpPoint(q.i, q.j)
+      ) {
+        continue;
+      }
+      if (!this.isWalkable(q.x, q.z, 0.16) || this.isBlockedAt(q.x, q.z, 0.15) || this.onRiver(q.x, q.z, 0.22)) {
+        continue;
+      }
+      const d = Math.hypot(q.x - stop.x, q.z - stop.z);
+      if (d < 1.15) continue;
+
+      tmpPos.set(q.x, 0, q.z);
+      const needsRiverCross = this.crossRiverX(tmpPos, stop.x, stop.z, 0.12) !== null;
+      const isStreet = this.street(q.i, q.j);
+      let sc = (isStreet ? 3.2 : 0.8) - Math.abs(d - 2.5) * 1.1;
+      if (needsRiverCross) sc -= 12;
+      if (d > 4.2) sc -= (d - 4.2) * 1.5;
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = q;
+      }
+    }
+
+    const chosen = best || this.nearestWalkable(stop.x, stop.z, 0.14) || this.spot();
+    const ex = chosen.x;
+    const ez = chosen.z;
+    const yaw = Math.atan2(stop.x - ex, stop.z - ez);
+    const backX = ex - Math.sin(yaw) * 0.28;
+    const backZ = ez - Math.cos(yaw) * 0.28;
+    const portalOnLand = !!this.onLand(backX, backZ) && !this.onRiver(backX, backZ, 0.1);
+    return {
+      ex,
+      ez,
+      portalX: portalOnLand ? backX : ex,
+      portalZ: portalOnLand ? backZ : ez,
+      yaw,
+    };
+  }
+
   public spawnMerchantNpc(variantIdx: number, onArrived?: () => void): void {
     this.clearMerchantNpc();
     const targetB =
@@ -5662,24 +5769,31 @@ export class WorldState {
       this.bl.find((b) => b.t === 4 && !b.dead);
     const lookX = targetB ? targetB.x : this.BX;
     const lookZ = targetB ? targetB.z : this.BZ;
-    const edge = this.edgeSpot() || this.spot();
-    const stop = this.sideSpot(lookX, lookZ, { x: edge.x, z: edge.z }, 0.72);
+    const stop = this.sideSpot(lookX, lookZ, { x: lookX, z: lookZ + 1 }, 0.72);
+    const portal = this.pickMerchantPortalSpot(stop);
     const { g, u } = buildMerchantMesh(variantIdx);
     g.userData = u;
-    g.position.set(edge.x, this.getTileSurfaceY(edge.x, edge.z), edge.z);
-    g.visible = this.sectIslandVisible;
+    g.position.set(portal.portalX, this.getTileSurfaceY(portal.portalX, portal.portalZ), portal.portalZ);
+    g.rotation.y = portal.yaw;
+    g.scale.setScalar(0.05);
+    g.visible = false;
     this.scene.add(g);
     if (this.sectIslandVisible) {
-      this.fx.wave(edge.x, edge.z, 0xffd26a, 0.85);
-      this.fx.burst(edge.x, 0.4, edge.z, 0xffd26a, 8, 1.1, 0.06);
+      const py = this.getTileSurfaceY(portal.portalX, portal.portalZ);
+      this.fx.dimensionalRift(portal.portalX, py + 0.78, portal.portalZ, portal.yaw, 0xf59e0b, 1.45, 0.96, 0.14);
+      this.fx.wave(portal.portalX, portal.portalZ, 0xffd23a, 1.05);
+      this.cb.sfx?.('warp', portal.portalX, portal.portalZ, { vol: 0.55 });
     }
     this.merchantNpc = {
       m: g,
-      phase: 'walk_in',
+      phase: 'portal_in',
       tx: stop.x,
       tz: stop.z,
-      ex: edge.x,
-      ez: edge.z,
+      ex: portal.ex,
+      ez: portal.ez,
+      portalX: portal.portalX,
+      portalZ: portal.portalZ,
+      portalYaw: portal.yaw,
       lookX,
       lookZ,
       wph: 0,
@@ -5708,11 +5822,73 @@ export class WorldState {
   private stepMerchant(dt: number): void {
     const mn = this.merchantNpc;
     if (!mn) return;
-    mn.m.visible = this.sectIslandVisible;
     mn.t += dt;
     const p = mn.m.position as THREE.Vector3 & { ghost?: number; stk?: number };
     const u = mn.m.userData;
+    const baseScale = u?.baseScale || 0.73;
     const adt = dt / 0.36;
+
+    const animateStride = (spd: number) => {
+      mn.wph += adt * (6.8 * spd);
+      const ws = Math.sin(mn.wph);
+      if (this.sectIslandVisible) {
+        const sw = ws * 0.76;
+        if (u?.leg?.[0]) u.leg[0].rotation.x = sw;
+        if (u?.leg?.[1]) u.leg[1].rotation.x = -sw;
+        if (u?.arm?.[0]) u.arm[0].rotation.set(-sw * 0.8, 0, 0);
+        if (u?.arm?.[1]) u.arm[1].rotation.set(sw * 0.8, 0, 0);
+        if (u?.b) {
+          u.b.rotation.x = 0.08;
+          u.b.position.y = computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x);
+        }
+      }
+      return ws * ws * 0.04;
+    };
+
+    if (mn.phase === 'portal_in') {
+      const dur = 1.05;
+      const prog = Math.max(0, Math.min(1, mn.t / dur));
+      mn.m.visible = this.sectIslandVisible && mn.t >= 0.12;
+      const scF = prog < 0.14 ? 0.06 : Math.min(1, (prog - 0.14) / 0.66);
+      mn.m.scale.setScalar(baseScale * (0.1 + 0.9 * scF));
+      const moveF = smooth01(prog);
+      p.x = lerp(mn.portalX, mn.ex, moveF);
+      p.z = lerp(mn.portalZ, mn.ez, moveF);
+      turn(mn.m, mn.portalYaw, adt * 14);
+      const wb = animateStride(1.1);
+      p.y = this.jy(p) + wb;
+      if (prog >= 1) {
+        mn.m.scale.setScalar(baseScale);
+        mn.m.visible = this.sectIslandVisible;
+        mn.phase = 'walk_in';
+        mn.t = 0;
+        const stop = this.sideSpot(mn.lookX, mn.lookZ, { x: p.x, z: p.z }, 0.72);
+        mn.tx = stop.x;
+        mn.tz = stop.z;
+      }
+      return;
+    }
+
+    if (mn.phase === 'portal_out') {
+      const dur = 0.95;
+      const prog = Math.max(0, Math.min(1, mn.t / dur));
+      mn.m.visible = this.sectIslandVisible && prog < 0.92;
+      const scF = Math.max(0.02, 1 - Math.max(0, (prog - 0.18) / 0.72));
+      mn.m.scale.setScalar(baseScale * scF);
+      const moveF = smooth01(prog);
+      p.x = lerp(mn.tx, mn.portalX, moveF);
+      p.z = lerp(mn.tz, mn.portalZ, moveF);
+      turn(mn.m, mn.portalYaw, adt * 14);
+      const wb = animateStride(1.0);
+      p.y = this.jy(p) + wb;
+      if (prog >= 1) {
+        this.clearMerchantNpc();
+      }
+      return;
+    }
+
+    mn.m.visible = this.sectIslandVisible;
+    mn.m.scale.setScalar(baseScale);
 
     if (mn.phase === 'browse') {
       turn(mn.m, Math.atan2(mn.lookX - p.x, mn.lookZ - p.z), adt * 8);
@@ -5735,7 +5911,11 @@ export class WorldState {
     const dx = mn.tx - p.x;
     const dz = mn.tz - p.z;
     const d = Math.hypot(dx, dz);
-    if (mn.phase === 'walk_in' && (d < 0.25 || mn.t > 16)) {
+    if (mn.phase === 'walk_in' && (d < 0.25 || mn.t > 24)) {
+      if (mn.t > 24 && d >= 0.25) {
+        p.x = mn.tx;
+        p.z = mn.tz;
+      }
       mn.phase = 'browse';
       mn.t = 0;
       const cb = mn.onArrived;
@@ -5743,11 +5923,37 @@ export class WorldState {
       cb?.();
       return;
     }
-    if (mn.phase === 'walk_out' && (d < 0.28 || mn.t > 15)) {
-      if (this.sectIslandVisible) {
-        this.fx.burst(p.x, 0.35, p.z, 0xffd26a, 8, 1.0, 0.06);
+    if (mn.phase === 'walk_out' && (d < 0.28 || mn.t > 24)) {
+      const startX = p.x;
+      const startZ = p.z;
+      let depX = mn.portalX;
+      let depZ = mn.portalZ;
+      if (d > 0.65) {
+        const curYaw = mn.m.rotation.y;
+        const candX = startX + Math.sin(curYaw) * 0.36;
+        const candZ = startZ + Math.cos(curYaw) * 0.36;
+        if (this.onLand(candX, candZ)) {
+          depX = candX;
+          depZ = candZ;
+        } else {
+          depX = startX;
+          depZ = startZ;
+        }
       }
-      this.clearMerchantNpc();
+      const depYaw = Math.atan2(depX - startX, depZ - startZ) || mn.m.rotation.y;
+      mn.phase = 'portal_out';
+      mn.t = 0;
+      mn.tx = startX;
+      mn.tz = startZ;
+      mn.portalX = depX;
+      mn.portalZ = depZ;
+      mn.portalYaw = depYaw;
+      if (this.sectIslandVisible) {
+        const py = this.getTileSurfaceY(depX, depZ);
+        this.fx.dimensionalRift(depX, py + 0.78, depZ, depYaw, 0xf59e0b, 1.35, 0.94, 0.14);
+        this.fx.wave(depX, depZ, 0xffd23a, 1.0);
+        this.cb.sfx?.('warp', depX, depZ, { vol: 0.45 });
+      }
       return;
     }
 
@@ -5757,22 +5963,10 @@ export class WorldState {
     const [ux, uz] = this.steer(p, dirX, dirZ, 0.12, d, true, mn.tx, mn.tz, dt);
     p.x += ux * spd * dt;
     p.z += uz * spd * dt;
+    this.keep(p, 0.14, false);
     turn(mn.m, Math.atan2(ux, uz), adt * 10);
 
-    mn.wph += adt * (6.8 * spd);
-    const ws = Math.sin(mn.wph);
-    if (this.sectIslandVisible) {
-      const sw = ws * 0.76;
-      if (u?.leg?.[0]) u.leg[0].rotation.x = sw;
-      if (u?.leg?.[1]) u.leg[1].rotation.x = -sw;
-      if (u?.arm?.[0]) u.arm[0].rotation.set(-sw * 0.8, 0, 0);
-      if (u?.arm?.[1]) u.arm[1].rotation.set(sw * 0.8, 0, 0);
-      if (u?.b) {
-        u.b.rotation.x = 0.08;
-        u.b.position.y = computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x);
-      }
-    }
-    const wb = ws * ws * 0.04;
+    const wb = animateStride(spd);
     p.y = this.jy(p) + wb;
   }
 }
