@@ -42,6 +42,7 @@ import {
 import type {
   BedSlotMeta,
   BuildingEntry,
+  GhostPoint,
   ResourceNode,
   TileCoord,
   VillagerEntity,
@@ -55,6 +56,8 @@ export const pick = <T,>(a: T[]): T => a[(Math.random() * a.length) | 0];
 export const turn = (o: THREE.Object3D, a: number, k: number) => {
   o.rotation.y += Math.atan2(Math.sin(a - o.rotation.y), Math.cos(a - o.rotation.y)) * Math.min(1, k);
 };
+
+const EMPTY_OBS: ObstacleBox[] = [];
 
 export interface QinggongSample {
   arc: number;
@@ -264,11 +267,17 @@ export class WorldState {
 
   private TV: { x: number; z: number; g: THREE.Group } | false | null = null;
   private OBC: ObstacleBox[] = [];
+  private obsGrid = new Map<number, ObstacleBox[]>();
+  private actorGrid = new Map<number, number[]>();
   private obcDirty = true;
   private obcAge = 999;
   private OW: ObstacleBox[] = [];
   private SH: [number, number, number][];
   private _origRandom: () => number;
+
+  private static hashCell(ix: number, iz: number): number {
+    return ((ix + 1024) << 12) | ((iz + 1024) & 0xfff);
+  }
 
   public markObstaclesDirty(): void {
     this.obcDirty = true;
@@ -787,8 +796,9 @@ export class WorldState {
       }
     }
     if (this.onRiver(x, z, ra + 0.03)) return false;
-    const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
-    for (const o of OB) {
+    const OB = this.queryObsNear(x, z);
+    for (let i = 0; i < OB.length; i++) {
+      const o = OB[i];
       const pad =
         ignorePos && Math.hypot(o[0] - ignorePos.x, o[1] - ignorePos.z) < 0.2 ? 0.04 : ra + 0.02;
       if (Math.abs(x - o[0]) < o[2] + pad && Math.abs(z - o[1]) < o[3] + pad) {
@@ -801,8 +811,9 @@ export class WorldState {
   public isBlockedAt(x: number, z: number, ra = 0.12): boolean {
     if (!this.onLand(x, z)) return true;
     if (this.onRiver(x, z, ra * 0.45)) return true;
-    const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
-    for (const o of OB) {
+    const OB = this.queryObsNear(x, z);
+    for (let i = 0; i < OB.length; i++) {
+      const o = OB[i];
       if (Math.abs(x - o[0]) < o[2] + ra && Math.abs(z - o[1]) < o[3] + ra) {
         return true;
       }
@@ -898,9 +909,10 @@ export class WorldState {
     const isTaken = (sx: number, sz: number): boolean => this.isSpotOccupied(sx, sz, owner, 0.28);
     const okSpot = (sx: number, sz: number): boolean =>
       this.isWalkable(sx, sz, 0.12, { x, z }) && !this.isBlockedAt(sx, sz, 0.12);
-    const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
+    const OB = this.queryObsNear(x, z);
     let minTargetR = off;
-    for (const o of OB) {
+    for (let i = 0; i < OB.length; i++) {
+      const o = OB[i];
       if (Math.hypot(o[0] - x, o[1] - z) < 0.2) {
         minTargetR = Math.max(minTargetR, Math.max(o[2], o[3]) + 0.14);
       }
@@ -1123,6 +1135,7 @@ export class WorldState {
     }
     this.gp.length = 0;
     this.OBC = [];
+    this.obsGrid.clear();
   }
 
   public isCleanPileSpot(x: number, z: number, ignoreType?: number): boolean {
@@ -1175,7 +1188,10 @@ export class WorldState {
         moved = true;
       }
     }
-    if (moved) this.OBC = [];
+    if (moved) {
+      this.OBC = [];
+      this.obsGrid.clear();
+    }
   }
 
   public campPileSpot(t: number, from?: THREE.Vector3): { x: number; z: number } {
@@ -1254,6 +1270,7 @@ export class WorldState {
       g = { t, x, z, n: 0, m };
       this.gp.push(g);
       this.OBC = [];
+      this.obsGrid.clear();
     }
     g.n = Math.min(12, g.n + 1);
     const layers = (g.m.userData.layers as THREE.Object3D[] | undefined) || [];
@@ -2708,7 +2725,43 @@ export class WorldState {
       }
     }
     this.OBC = O;
+    this.rebuildObsGrid();
     return O;
+  }
+
+  private rebuildObsGrid(): void {
+    this.obsGrid.clear();
+    const pad = 0.9;
+    const invCell = 0.5;
+    for (let idx = 0; idx < this.OBC.length; idx++) {
+      const o = this.OBC[idx];
+      const minIx = Math.floor((o[0] - o[2] - pad) * invCell);
+      const maxIx = Math.floor((o[0] + o[2] + pad) * invCell);
+      const minIz = Math.floor((o[1] - o[3] - pad) * invCell);
+      const maxIz = Math.floor((o[1] + o[3] + pad) * invCell);
+      for (let ix = minIx; ix <= maxIx; ix++) {
+        for (let iz = minIz; iz <= maxIz; iz++) {
+          const key = WorldState.hashCell(ix, iz);
+          let bucket = this.obsGrid.get(key);
+          if (!bucket) {
+            bucket = [];
+            this.obsGrid.set(key, bucket);
+          }
+          bucket.push(o);
+        }
+      }
+    }
+  }
+
+  private queryObsNear(x: number, z: number): ObstacleBox[] {
+    if (this.OBC.length === 0) {
+      this.obsList();
+    } else if (this.obsGrid.size === 0) {
+      this.rebuildObsGrid();
+    }
+    const ix = Math.floor(x * 0.5);
+    const iz = Math.floor(z * 0.5);
+    return this.obsGrid.get(WorldState.hashCell(ix, iz)) || EMPTY_OBS;
   }
 
   private pushBox(a: THREE.Vector3, ra: number, o: ObstacleBox): void {
@@ -2733,7 +2786,8 @@ export class WorldState {
   }
 
   private solid(p: THREE.Vector3, ra: number, OB: ObstacleBox[], ignoreBox?: { x: number; z: number } | null): void {
-    for (const o of OB) {
+    for (let i = 0; i < OB.length; i++) {
+      const o = OB[i];
       if (ignoreBox && Math.abs(o[0] - ignoreBox.x) < 0.05 && Math.abs(o[1] - ignoreBox.z) < 0.05) continue;
       const dx = p.x - o[0];
       const dz = p.z - o[1];
@@ -2754,7 +2808,8 @@ export class WorldState {
       let ok: [number, number] | null = null;
       for (const q of c) {
         if (!this.onLand(q[0], q[1]) || this.onRiver(q[0], q[1])) continue;
-        if (OB.some((o2) => o2 !== o && Math.abs(q[0] - o2[0]) < o2[2] + ra * 0.9 && Math.abs(q[1] - o2[1]) < o2[3] + ra * 0.9)) {
+        const nearQ = this.queryObsNear(q[0], q[1]);
+        if (nearQ.some((o2) => o2 !== o && Math.abs(q[0] - o2[0]) < o2[2] + ra * 0.9 && Math.abs(q[1] - o2[1]) < o2[3] + ra * 0.9)) {
           continue;
         }
         ok = q;
@@ -2767,7 +2822,7 @@ export class WorldState {
   }
 
   public sepPoint(p: THREE.Vector3, ra = 0.14, avoidActors = false): void {
-    const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
+    if (this.OBC.length === 0) this.obsList();
     if (avoidActors) {
       for (let i = 0; i < this.vs.length; i++) {
         const v = this.vs[i];
@@ -2790,14 +2845,15 @@ export class WorldState {
         }
       }
     }
-    for (const o of OB) this.pushBox(p, ra, o);
+    const OB = this.queryObsNear(p.x, p.z);
+    for (let i = 0; i < OB.length; i++) this.pushBox(p, ra, OB[i]);
     this.keep(p, Math.max(0.14, ra));
-    this.solid(p, ra, OB);
+    this.solid(p, ra, this.queryObsNear(p.x, p.z));
     if (this.onRiver(p.x, p.z)) this.keep(p, Math.max(0.14, ra));
   }
 
   public sepAll(): void {
-    const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
+    if (this.OBC.length === 0) this.obsList();
     const Ls: [THREE.Vector3 & { ghost?: number }, number, boolean, boolean, VillagerEntity][] = [];
     for (const v of this.vs) {
       if (!v.hold && !((v.drop || 0) > 0)) {
@@ -2814,58 +2870,83 @@ export class WorldState {
       }
     }
 
+    // Build 1.0m spatial hash grid for O(N) pairwise separation checks
+    this.actorGrid.forEach((bucket) => {
+      bucket.length = 0;
+    });
+    for (let i = 0; i < Ls.length; i++) {
+      const a = Ls[i][0];
+      if ((a.ghost || 0) > 0) continue;
+      const key = WorldState.hashCell(Math.floor(a.x), Math.floor(a.z));
+      let bucket = this.actorGrid.get(key);
+      if (!bucket) {
+        bucket = [];
+        this.actorGrid.set(key, bucket);
+      }
+      bucket.push(i);
+    }
+
     // Gentle pairwise separation on Sect Island: stationary/working/ceremony/sleeping actors keep their spot, passersby glide around smoothly
     const minActorDist = 0.34;
     for (let i = 0; i < Ls.length; i++) {
       const [a, , aBusy, aStill, av] = Ls[i];
       if ((a.ghost || 0) > 0) continue;
-      for (let j = i + 1; j < Ls.length; j++) {
-        const [b, , bBusy, bStill, bv] = Ls[j];
-        if ((b.ghost || 0) > 0) continue;
-        if (aStill && bStill) continue;
-        if (
-          av.br?.k === 'sleep' &&
-          bv.br?.k === 'sleep' &&
-          av.br.bedB &&
-          av.br.bedB === bv.br.bedB &&
-          (av.br.entered || bv.br.entered)
-        ) {
-          continue;
-        }
-        const dx = a.x - b.x;
-        const dz = a.z - b.z;
-        const d = Math.hypot(dx, dz);
-        const reqD = aBusy && bBusy ? 0.24 : minActorDist;
-        if (d < reqD) {
-          let nx: number;
-          let nz: number;
-          if (d < 1e-4) {
-            const ang = (i * 2.3 + j * 1.7) % (Math.PI * 2);
-            nx = Math.sin(ang);
-            nz = Math.cos(ang);
-          } else {
-            nx = dx / d;
-            nz = dz / d;
-          }
-          const gap = Math.min(0.08, (reqD - d) * 0.55);
-          if (aStill && !bStill) {
-            b.x -= nx * gap;
-            b.z -= nz * gap;
-          } else if (!aStill && bStill) {
-            a.x += nx * gap;
-            a.z += nz * gap;
-          } else if (aBusy && !bBusy) {
-            b.x -= nx * gap;
-            b.z -= nz * gap;
-          } else if (!aBusy && bBusy) {
-            a.x += nx * gap;
-            a.z += nz * gap;
-          } else {
-            const push = gap * (aBusy && bBusy ? 0.3 : 0.5);
-            a.x += nx * push;
-            a.z += nz * push;
-            b.x -= nx * push;
-            b.z -= nz * push;
+      const cx = Math.floor(a.x);
+      const cz = Math.floor(a.z);
+      for (let gx = cx - 1; gx <= cx + 1; gx++) {
+        for (let gz = cz - 1; gz <= cz + 1; gz++) {
+          const bucket = this.actorGrid.get(WorldState.hashCell(gx, gz));
+          if (!bucket || bucket.length === 0) continue;
+          for (let bi = 0; bi < bucket.length; bi++) {
+            const j = bucket[bi];
+            if (j <= i) continue;
+            const [b, , bBusy, bStill, bv] = Ls[j];
+            if (aStill && bStill) continue;
+            if (
+              av.br?.k === 'sleep' &&
+              bv.br?.k === 'sleep' &&
+              av.br.bedB &&
+              av.br.bedB === bv.br.bedB &&
+              (av.br.entered || bv.br.entered)
+            ) {
+              continue;
+            }
+            const dx = a.x - b.x;
+            const dz = a.z - b.z;
+            const d = Math.hypot(dx, dz);
+            const reqD = aBusy && bBusy ? 0.24 : minActorDist;
+            if (d < reqD) {
+              let nx: number;
+              let nz: number;
+              if (d < 1e-4) {
+                const ang = (i * 2.3 + j * 1.7) % (Math.PI * 2);
+                nx = Math.sin(ang);
+                nz = Math.cos(ang);
+              } else {
+                nx = dx / d;
+                nz = dz / d;
+              }
+              const gap = Math.min(0.08, (reqD - d) * 0.55);
+              if (aStill && !bStill) {
+                b.x -= nx * gap;
+                b.z -= nz * gap;
+              } else if (!aStill && bStill) {
+                a.x += nx * gap;
+                a.z += nz * gap;
+              } else if (aBusy && !bBusy) {
+                b.x -= nx * gap;
+                b.z -= nz * gap;
+              } else if (!aBusy && bBusy) {
+                a.x += nx * gap;
+                a.z += nz * gap;
+              } else {
+                const push = gap * (aBusy && bBusy ? 0.3 : 0.5);
+                a.x += nx * push;
+                a.z += nz * push;
+                b.x -= nx * push;
+                b.z -= nz * push;
+              }
+            }
           }
         }
       }
@@ -2912,12 +2993,14 @@ export class WorldState {
         av.br?.k === 'sleep' && av.br.entered && av.br.bedB
           ? av.br.bedB
           : av.bedExit?.b ?? null;
-      for (const o of OB) {
+      const nearObs = this.queryObsNear(a.x, a.z);
+      for (let oi = 0; oi < nearObs.length; oi++) {
+        const o = nearObs[oi];
         if (ignoreB && Math.abs(o[0] - ignoreB.x) < 0.05 && Math.abs(o[1] - ignoreB.z) < 0.05) continue;
         this.pushBox(a, ra, o);
       }
       this.keep(a, 0.16, false);
-      this.solid(a, ra, OB, ignoreB);
+      this.solid(a, ra, this.queryObsNear(a.x, a.z), ignoreB);
       if (this.onRiver(a.x, a.z)) this.keep(a, 0.16, false);
     }
   }
@@ -3122,7 +3205,6 @@ export class WorldState {
       actorSelf?.br?.k === 'sleep' && actorSelf.br.entered && actorSelf.br.bedB
         ? (actorSelf.br.bedB as BuildingEntry)
         : actorSelf?.bedExit?.b ?? null;
-    const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
     const bk = (a: number) => {
       const sx = Math.sin(a);
       const sz = Math.cos(a);
@@ -3131,9 +3213,10 @@ export class WorldState {
         const z = p.z + sz * L * distScale;
         if (land && !this.onLand(x, z)) return true;
         if (this.onRiver(x, z, ra * 0.45)) return true;
-        for (const o of this.OW) if (Math.abs(x - o[0]) < o[2] + ra && Math.abs(z - o[1]) < o[3] + ra) return true;
         if (checkBuildings) {
-          for (const o of OB) {
+          const OB = this.queryObsNear(x, z);
+          for (let oi = 0; oi < OB.length; oi++) {
+            const o = OB[oi];
             if (ignoreBedB && Math.abs(o[0] - ignoreBedB.x) < 0.05 && Math.abs(o[1] - ignoreBedB.z) < 0.05) {
               continue;
             }
@@ -3146,6 +3229,8 @@ export class WorldState {
             }
             if (Math.abs(x - o[0]) < o[2] + ra && Math.abs(z - o[1]) < o[3] + ra) return true;
           }
+        } else {
+          for (const o of this.OW) if (Math.abs(x - o[0]) < o[2] + ra && Math.abs(z - o[1]) < o[3] + ra) return true;
         }
       }
       return false;
@@ -3184,7 +3269,9 @@ export class WorldState {
           if (land && !this.onLand(px, pz)) continue;
           if (this.onRiver(px, pz, ra * 0.35)) continue;
           let minGap = 1e9;
-          for (const o of OB) {
+          const nearObs = this.queryObsNear(px, pz);
+          for (let oi = 0; oi < nearObs.length; oi++) {
+            const o = nearObs[oi];
             if (ignoreBedB && Math.abs(o[0] - ignoreBedB.x) < 0.05 && Math.abs(o[1] - ignoreBedB.z) < 0.05) continue;
             minGap = Math.min(minGap, Math.hypot(px - o[0], pz - o[1]) - Math.max(o[2], o[3]));
           }
@@ -3233,7 +3320,7 @@ export class WorldState {
     return tileTop;
   }
 
-  public jy(p: THREE.Vector3): number {
+  public jy(p: { x: number; z: number }): number {
     const d = Math.abs(p.z - this.FZ);
     if (d < 0.52) {
       const ti = Math.round(p.x + 3.5);
@@ -3366,11 +3453,10 @@ export class WorldState {
   }
 
   public brStart(v: VillagerEntity, p: THREE.Vector3, tiredRest = false): void {
-    const OB = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
     const clearSpot = (X: number, Z: number) =>
       this.onLand(X, Z) &&
       !this.onRiver(X, Z, 0.12) &&
-      !OB.some((o) => Math.abs(X - o[0]) < o[2] + 0.16 && Math.abs(Z - o[1]) < o[3] + 0.16);
+      !this.queryObsNear(X, Z).some((o) => Math.abs(X - o[0]) < o[2] + 0.16 && Math.abs(Z - o[1]) < o[3] + 0.16);
 
     if (v.br && !v.job && v.tea) {
       v.tea = 0;
@@ -3791,7 +3877,6 @@ export class WorldState {
   }
 
   public freeDir(p: THREE.Vector3, gx: number, gz: number): number | null {
-    const O = this.OBC.length ? this.OBC : (this.OBC = this.obsList());
     const wp = this.getTrainLeapWaypoint(p, gx, gz);
     const aimX = wp ? wp[0] : gx;
     const aimZ = wp ? wp[1] : gz;
@@ -3803,8 +3888,10 @@ export class WorldState {
       const x = p.x + Math.sin(a) * 0.72;
       const z = p.z + Math.cos(a) * 0.72;
       if (!this.onLand(x, z) || this.onRiver(x, z, 0.14)) continue;
+      const O = this.queryObsNear(x, z);
       let ok = true;
-      for (const o of O) {
+      for (let oi = 0; oi < O.length; oi++) {
+        const o = O[oi];
         if (Math.abs(x - o[0]) < o[2] + 0.18 && Math.abs(z - o[1]) < o[3] + 0.18) {
           ok = false;
           break;
@@ -3858,9 +3945,10 @@ export class WorldState {
     return Math.min(3.8, maxH + 0.5);
   }
 
-  public stuck(p: any, mv: boolean, sp: number, dt: number, tx?: number, tz?: number, windScale = 0.62): void {
-    if ((p.ghost || 0) > 0) {
-      p.ghost = Math.max(0, p.ghost - dt);
+  public stuck(p: GhostPoint, mv: boolean, sp: number, dt: number, tx?: number, tz?: number, windScale = 0.62): void {
+    const ghostRem = p.ghost ?? 0;
+    if (ghostRem > 0) {
+      p.ghost = Math.max(0, ghostRem - dt);
       // Extend vault glide only when genuinely above an obstacle or river (use tight 0.08 radius so clean work spots never pin airborne)
       if (p.ghost <= 0.24 && this.isBlockedAt(p.x, p.z, 0.08) && (p.ghostExt || 0) < 2.0) {
         p.ghost = 0.24;
@@ -3972,8 +4060,9 @@ export class WorldState {
       p.st = 0;
       return;
     }
-    p.st += dt;
-    if (p.st >= 0.5) {
+    const nextSt = (p.st || 0) + dt;
+    p.st = nextSt;
+    if (nextSt >= 0.5) {
       if (Math.hypot(p.x - p.lp.x, p.z - p.lp.z) < sp * 0.14) {
         p.stk = 1;
       }
@@ -4542,20 +4631,22 @@ export class WorldState {
         : v.pk?.td || v.fe
         ? 'w'
         : '';
-      if (u.tools) {
-        for (const tk in u.tools) {
-          u.tools[tk].visible = tk === vTool;
+      if (this.sectIslandVisible) {
+        if (u.tools) {
+          for (const tk in u.tools) {
+            u.tools[tk].visible = tk === vTool;
+          }
+        } else if (u.hm) {
+          u.hm.visible = !!vTool;
         }
-      } else if (u.hm) {
-        u.hm.visible = !!vTool;
-      }
-      if (u.backTools) {
-        for (const tk in u.backTools) {
-          u.backTools[tk].visible = tk === backTool;
+        if (u.backTools) {
+          for (const tk in u.backTools) {
+            u.backTools[tk].visible = tk === backTool;
+          }
         }
-      }
-      if (u.backStrap) {
-        u.backStrap.visible = !!backTool;
+        if (u.backStrap) {
+          u.backStrap.visible = !!backTool;
+        }
       }
       this.stuck(p, mvI, 1.3, dt, v.tx, v.tz);
       if (p.stk) {
@@ -5317,6 +5408,44 @@ export class WorldState {
         v.tz = s0.z;
       }
 
+      const gDur = p.ghostDur || 1.05;
+      const gH = p.ghostH || 1.2;
+      if ((p.landT || 0) > 0 && (p.ghost || 0) <= 0) {
+        p.landT = Math.max(0, (p.landT || 0) - dt);
+      }
+      const baseGroundY = this.jy(p);
+      let sleepSurfaceY = baseGroundY;
+      if (v.br?.k === 'sleep' && v.br.bedY != null) {
+        if (v.br.t > 0) {
+          const sleepEnv = Math.min(1, Math.min(v.br.t / 0.22, Math.max(0, (v.br.d - v.br.t) / 0.22)));
+          const deckLiftY = Math.max(baseGroundY, v.br.bedY - 0.056);
+          sleepSurfaceY = lerp(deckLiftY, v.br.bedY, sleepEnv);
+        } else if (v.br.entered && v.br.bedB) {
+          const distCenter = Math.hypot(p.x - v.br.bedB.x, p.z - v.br.bedB.z);
+          if (distCenter < 0.52) {
+            const stepFrac = Math.max(0, Math.min(1, (0.52 - distCenter) / 0.14));
+            sleepSurfaceY = lerp(baseGroundY, Math.max(baseGroundY, v.br.bedY - 0.056), stepFrac);
+          }
+        }
+      } else if (v.bedExit) {
+        const distCenter = Math.hypot(p.x - v.bedExit.b.x, p.z - v.bedExit.b.z);
+        if (distCenter < 0.52) {
+          const stepFrac = Math.max(0, Math.min(1, (0.52 - distCenter) / 0.14));
+          sleepSurfaceY = lerp(baseGroundY, baseGroundY + 0.044, stepFrac);
+        }
+      }
+
+      if (!this.sectIslandVisible) {
+        if ((p.ghost || 0) > 0) {
+          const uProg = 1 - Math.max(0, Math.min(1, p.ghost / gDur));
+          const qj = evalQinggongJump(uProg, 1.32);
+          p.y = qj.arc * gH + baseGroundY + hop * (1 - qj.env);
+        } else {
+          p.y = wb + sleepSurfaceY + hop + (v.ceremonyFloatY || 0);
+        }
+        continue;
+      }
+
       const sk =
         (mvI ? '1' : '0') +
         (v.br ? v.br.k : '') +
@@ -5419,32 +5548,6 @@ export class WorldState {
         by,
         computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x)
       );
-      const gDur = p.ghostDur || 1.05;
-      const gH = p.ghostH || 1.2;
-      if ((p.landT || 0) > 0 && (p.ghost || 0) <= 0) {
-        p.landT = Math.max(0, (p.landT || 0) - dt);
-      }
-      const baseGroundY = this.jy(p);
-      let sleepSurfaceY = baseGroundY;
-      if (v.br?.k === 'sleep' && v.br.bedY != null) {
-        if (v.br.t > 0) {
-          const sleepEnv = Math.min(1, Math.min(v.br.t / 0.22, Math.max(0, (v.br.d - v.br.t) / 0.22)));
-          const deckLiftY = Math.max(baseGroundY, v.br.bedY - 0.056);
-          sleepSurfaceY = lerp(deckLiftY, v.br.bedY, sleepEnv);
-        } else if (v.br.entered && v.br.bedB) {
-          const distCenter = Math.hypot(p.x - v.br.bedB.x, p.z - v.br.bedB.z);
-          if (distCenter < 0.52) {
-            const stepFrac = Math.max(0, Math.min(1, (0.52 - distCenter) / 0.14));
-            sleepSurfaceY = lerp(baseGroundY, Math.max(baseGroundY, v.br.bedY - 0.056), stepFrac);
-          }
-        }
-      } else if (v.bedExit) {
-        const distCenter = Math.hypot(p.x - v.bedExit.b.x, p.z - v.bedExit.b.z);
-        if (distCenter < 0.52) {
-          const stepFrac = Math.max(0, Math.min(1, (0.52 - distCenter) / 0.14));
-          sleepSurfaceY = lerp(baseGroundY, baseGroundY + 0.044, stepFrac);
-        }
-      }
       if ((p.ghost || 0) > 0) {
         const uProg = 1 - Math.max(0, Math.min(1, p.ghost / gDur));
         const qj = evalQinggongJump(uProg, 1.32);
@@ -5489,9 +5592,7 @@ export class WorldState {
           p.windT = (p.windT || 0) - dt;
           if (p.windT <= 0) {
             p.windT = 0.15;
-            if (this.sectIslandVisible) {
-              this.fx.jumpWind(p.x, p.y, p.z, 0xe8f7ff, 0.58, 'glide', v.vx || 0, v.vz || 0);
-            }
+            this.fx.jumpWind(p.x, p.y, p.z, 0xe8f7ff, 0.58, 'glide', v.vx || 0, v.vz || 0);
           }
         }
       } else if ((p.landT || 0) > 0) {
@@ -5510,7 +5611,6 @@ export class WorldState {
     }
 
     this.wave = Math.floor(this.popN / 2) + this.stage;
-    this.sepAll();
     this.sepAll();
   }
 
@@ -5602,14 +5702,16 @@ export class WorldState {
     if (mn.phase === 'browse') {
       turn(mn.m, Math.atan2(mn.lookX - p.x, mn.lookZ - p.z), adt * 8);
       mn.wb = (mn.wb || 0) * Math.exp(-12 * adt);
-      const breath = Math.sin(this.atime * 2.5) * 0.025;
-      if (u?.leg?.[0]) u.leg[0].rotation.x *= 0.85;
-      if (u?.leg?.[1]) u.leg[1].rotation.x *= 0.85;
-      if (u?.arm?.[0]) u.arm[0].rotation.set(-0.2 + breath, 0, 0.08);
-      if (u?.arm?.[1]) u.arm[1].rotation.set(-0.42 + Math.sin(this.atime * 3.5) * 0.14, 0, -0.08);
-      if (u?.b) {
-        u.b.rotation.x = 0.04 + breath;
-        u.b.position.y = computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x);
+      if (this.sectIslandVisible) {
+        const breath = Math.sin(this.atime * 2.5) * 0.025;
+        if (u?.leg?.[0]) u.leg[0].rotation.x *= 0.85;
+        if (u?.leg?.[1]) u.leg[1].rotation.x *= 0.85;
+        if (u?.arm?.[0]) u.arm[0].rotation.set(-0.2 + breath, 0, 0.08);
+        if (u?.arm?.[1]) u.arm[1].rotation.set(-0.42 + Math.sin(this.atime * 3.5) * 0.14, 0, -0.08);
+        if (u?.b) {
+          u.b.rotation.x = 0.04 + breath;
+          u.b.position.y = computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x);
+        }
       }
       p.y = this.jy(p);
       return;
@@ -5644,14 +5746,16 @@ export class WorldState {
 
     mn.wph += adt * 5.2;
     const ws = Math.sin(mn.wph);
-    const sw = ws * 0.62;
-    if (u?.leg?.[0]) u.leg[0].rotation.x = sw;
-    if (u?.leg?.[1]) u.leg[1].rotation.x = -sw;
-    if (u?.arm?.[0]) u.arm[0].rotation.set(-sw * 0.8, 0, 0);
-    if (u?.arm?.[1]) u.arm[1].rotation.set(sw * 0.8, 0, 0);
-    if (u?.b) {
-      u.b.rotation.x = 0.08;
-      u.b.position.y = computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x);
+    if (this.sectIslandVisible) {
+      const sw = ws * 0.62;
+      if (u?.leg?.[0]) u.leg[0].rotation.x = sw;
+      if (u?.leg?.[1]) u.leg[1].rotation.x = -sw;
+      if (u?.arm?.[0]) u.arm[0].rotation.set(-sw * 0.8, 0, 0);
+      if (u?.arm?.[1]) u.arm[1].rotation.set(sw * 0.8, 0, 0);
+      if (u?.b) {
+        u.b.rotation.x = 0.08;
+        u.b.position.y = computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x);
+      }
     }
     const wb = ws * ws * 0.04;
     p.y = this.jy(p) + wb;

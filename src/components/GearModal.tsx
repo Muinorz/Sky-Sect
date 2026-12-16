@@ -376,8 +376,7 @@ export function SkinWorkspace({
   const skins = engine.getSkinState();
   const unlockedWpnKeySig = skins.unlockedWeaponSkins.join('|');
   const unlockedWpnSet = useMemo(
-    () => new Set(skins.unlockedWeaponSkins),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () => new Set(unlockedWpnKeySig ? unlockedWpnKeySig.split('|') : []),
     [unlockedWpnKeySig]
   );
 
@@ -631,15 +630,19 @@ export function SkinWorkspace({
     [unlockedWpnSet, equippedWpnId]
   );
 
+  const disciplesSig = engine.sect
+    .el_()
+    .map((v) => v.sx?.ln ?? -1)
+    .join(',');
   const memberCountByLn = useMemo(() => {
     const counts = new Array<number>(TOTAL_LINEAGE_COUNT).fill(0);
-    for (const v of engine.sect.el_()) {
-      const ln = v.sx?.ln ?? -1;
+    if (!disciplesSig) return counts;
+    for (const rawLn of disciplesSig.split(',')) {
+      const ln = Number(rawLn);
       if (ln >= 0 && ln < TOTAL_LINEAGE_COUNT) counts[ln]++;
     }
     return counts;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine.sect.el_().length, mode, previewLn]);
+  }, [disciplesSig]);
 
   const compatibleWpnEntries = useMemo(
     () =>

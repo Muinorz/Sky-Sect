@@ -2,6 +2,8 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import {
   COST,
   CP,
+  DISCIPLE_GRADE_META,
+  type DiscipleGrade,
   LINEAGE_SCROLL_CRAFT_COST,
   LN,
   LND,
@@ -365,6 +367,8 @@ export function RosterModal({
 
               const tierIdx = Math.min(4, d.t || 0);
               const tc = TH[tierIdx] || TH[0];
+              const gradeIdx = (Math.max(0, Math.min(3, d.r ?? 0)) as DiscipleGrade);
+              const gradeMeta = DISCIPLE_GRADE_META[gradeIdx];
               const lnObj = d.ln >= 0 ? LN[d.ln] : null;
               const stageAccent = lnObj
                 ? `#${(lnObj.c ?? 0xffd26a).toString(16).padStart(6, '0')}`
@@ -528,6 +532,10 @@ export function RosterModal({
 
                           <div className="gachaStageScrim isRosterScrim">
                             <div className="gachaStageKicker">
+                              <span style={{ color: gradeMeta.color }}>
+                                {gradeMeta.icon} {gradeMeta.name}
+                              </span>
+                              <span aria-hidden="true">·</span>
                               <span style={{ color: tc }}>{TN[d.t]}</span>
                               <span aria-hidden="true">·</span>
                               <span>{lnObj ? `${lnObj.i} ${lnObj.n}` : '🥋 ศิษย์ฝึกหัด'}</span>
@@ -605,6 +613,14 @@ export function RosterModal({
                                     </div>
                                     <div className="gachaPickMeta">
                                       <div className="gachaPickName" style={{ color: rTc }}>
+                                        {(rD.r ?? 0) > 0 && (
+                                          <span
+                                            style={{ color: DISCIPLE_GRADE_META[(rD.r ?? 0) as DiscipleGrade].color }}
+                                            title={`พรสวรรค์ระดับ${DISCIPLE_GRADE_META[(rD.r ?? 0) as DiscipleGrade].name}`}
+                                          >
+                                            {DISCIPLE_GRADE_META[(rD.r ?? 0) as DiscipleGrade].icon}{' '}
+                                          </span>
+                                        )}
                                         {rD.name || `ศิษย์ #${rId}`}
                                       </div>
                                       <div className="gachaPickSub">
@@ -665,7 +681,11 @@ export function RosterModal({
                         <div className="gachaRateSection">
                           <div className="gachaSectionHead">
                             <span style={{ color: tc }}>
-                              {d.name || `ศิษย์ #${id}`} · {lnObj ? `${lnObj.i} ${lnObj.n}` : '🥋 ศิษย์ฝึกหัด'}
+                              {d.name || `ศิษย์ #${id}`} ·{' '}
+                              <span style={{ color: gradeMeta.color }}>
+                                {gradeMeta.icon} ระดับ{gradeMeta.name}
+                              </span>{' '}
+                              · {lnObj ? `${lnObj.i} ${lnObj.n}` : '🥋 ศิษย์ฝึกหัด'}
                             </span>
                             <small>
                               {(() => {
@@ -1774,7 +1794,7 @@ export function BuildingsModal({
                 <span className="bldExpandTitle">🏝️ ขยายเกาะลอยฟ้า (ขั้น {stage + 1}/5)</span>
                 <span className="bldExpandSub">
                   {expandCost
-                    ? `สำนัก Lv.${sectLv}/${reqSectLv} · +พื้นที่ & +30 จุคลัง · ${
+                    ? `สำนัก Lv.${sectLv}/${reqSectLv} · +พื้นที่ & +35 จุคลัง · ${
                         !sectLvOk
                           ? `🔒 ต้องสำนัก Lv.${reqSectLv}`
                           : canExpand

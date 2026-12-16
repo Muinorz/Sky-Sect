@@ -3976,11 +3976,22 @@ function markSolidCasters(root: THREE.Object3D): void {
     const m = o as THREE.Mesh;
     const mat = m.material as THREE.MeshStandardMaterial | undefined;
     if (!mat) return;
-    if (m.userData?.noHit || mat.transparent || mat.polygonOffset || (mat.emissiveIntensity ?? 0) > 0.5) {
+    if (
+      m.userData?.noHit ||
+      m.userData?.noShadow ||
+      mat.transparent ||
+      mat.polygonOffset ||
+      (mat.emissiveIntensity ?? 0) > 0.5
+    ) {
       m.castShadow = false;
-    } else {
-      m.castShadow = true;
+      return;
     }
+    if (!m.geometry.boundingSphere) {
+      m.geometry.computeBoundingSphere();
+    }
+    const maxScale = Math.max(Math.abs(m.scale.x), Math.abs(m.scale.y), Math.abs(m.scale.z));
+    const r = (m.geometry.boundingSphere?.radius ?? 0) * maxScale;
+    m.castShadow = r >= 0.14;
   });
 }
 

@@ -8,11 +8,14 @@ import {
   computeWorkerSpecialty,
   COST,
   CP,
+  DISCIPLE_GRADE_META,
   DISCIPLE_NAMES,
+  type DiscipleGrade,
   ensureDiscipleQuest,
   ERA,
   FN,
   getDiscipleExpNeed,
+  getIslandExpandEssenceCost,
   getLineageSkillScaling,
   getWeaponCategoryPerk,
   getWorkerCraftNextThreshold,
@@ -27,6 +30,8 @@ import {
   PROCESSING_RECIPE_MAP,
   PROCESSING_RECIPES,
   RAW_RESOURCE_META,
+  RECRUIT_PITY_IMMORTAL,
+  rollDiscipleGrade,
   rollDisciplePersonalQuest,
   RSB,
   RSM,
@@ -146,6 +151,7 @@ import {
   rollSectCommission,
   SECT_MAX_LEVEL,
   SECT_MILESTONE_CHAINS,
+  syncPeriodRewardsToLevel,
 } from './sectLevel';
 import {
   ENHANCE_MAX_STARS,
@@ -180,6 +186,7 @@ import type {
   ForgeMold,
   GearItem,
   GearSlot,
+  GhostVector3,
   IslandZone,
   LineageAwakenEvent,
   LineageCeremonySnapshot,
@@ -719,8 +726,21 @@ export class SectSystem {
     this.st.pendingRecruits = Array.isArray(this.st.pendingRecruits)
       ? this.st.pendingRecruits
           .filter((r) => r && Number.isFinite(r.remSec) && r.remSec > 0)
-          .map((r) => ({ remSec: Math.max(0.1, Number(r.remSec)) }))
+          .map((r) => ({
+            remSec: Math.max(0.1, Number(r.remSec)),
+            ...(r.disciple ? { disciple: r.disciple } : {}),
+          }))
       : [];
+    const hasAnyDiscipleEver =
+      (this.st.dis || []).some(Boolean) ||
+      this.st.pendingRecruits.length > 0 ||
+      (this.st.sectLevel?.counters?.recruited || 0) > 0 ||
+      (this.st.asc || 0) > 0;
+    if (this.st.freeRecruitUsed == null) {
+      this.st.freeRecruitUsed = hasAnyDiscipleEver;
+    }
+    this.q = this.st.freeRecruitUsed ? 0 : 1;
+    this.st.v9 = 1;
     const validQueue = Array.isArray(this.st.buildQueue)
       ? this.st.buildQueue.filter((t) => t === 4 || (t >= 35 && t <= 39)).slice(0, 10)
       : [];
@@ -1007,13 +1027,20 @@ export class SectSystem {
       : DISCIPLE_NAMES[(Math.floor(Math.random() * DISCIPLE_NAMES.length) + idx) % DISCIPLE_NAMES.length];
   }
 
-  public createNoviceDisciple(idxHint = 0, excludeNames?: Set<string>): DiscipleData {
-    const base = [40, 4, 2, 3, 5];
+  public createNoviceDisciple(
+    idxHint = 0,
+    excludeNames?: Set<string>,
+    grade: DiscipleGrade = 0
+  ): DiscipleData {
+    const safeGrade = (Math.max(0, Math.min(3, Math.floor(grade || 0))) as DiscipleGrade);
+    const gMeta = DISCIPLE_GRADE_META[safeGrade] ?? DISCIPLE_GRADE_META[0];
+    const base = [40, 4, 2, 3, 5].map((x) => Math.max(1, Math.round(x * gMeta.baseMul)));
     const gender = Math.random() < 0.5 ? 0 : 1;
     const d: DiscipleData = {
       lv: 1,
       ex: 0,
       t: 0,
+      r: safeGrade,
       ln: -1,
       g: gender,
       s: base,
@@ -1030,13 +1057,39 @@ export class SectSystem {
     return d;
   }
 
+  public rollRecruitGacha(
+    mode: 'free' | 'coin' | 'ess' = 'coin',
+    minRarity: DiscipleGrade = 0,
+    excludeNames?: Set<string>
+  ): { disciple: DiscipleData; grade: DiscipleGrade; hitPity: 'immortal' | 'rare' | null } {
+    const board = this.ensureRecruitBoard();
+    let finalGrade: DiscipleGrade = 0;
+    let hitPity: 'immortal' | 'rare' | null = null;
+    if (mode !== 'free') {
+      const step = mode === 'ess' ? 2 : 1;
+      const nextPity = (board.pity || 0) + step;
+      const rolled = rollDiscipleGrade(mode, nextPity);
+      finalGrade = Math.max(minRarity, rolled.grade) as DiscipleGrade;
+      hitPity = rolled.hitPity;
+      if (finalGrade >= 3 || nextPity >= RECRUIT_PITY_IMMORTAL) {
+        board.pity = 0;
+      } else {
+        board.pity = nextPity;
+      }
+    } else {
+      finalGrade = Math.max(minRarity, 0) as DiscipleGrade;
+    }
+    const disciple = this.createNoviceDisciple(this.world.vs.length, excludeNames, finalGrade);
+    return { disciple, grade: finalGrade, hitPity };
+  }
+
   public rollRandomDisciple(
-    _minRarity: 0 | 1 | 2 | 3 = 0,
+    minRarity: 0 | 1 | 2 | 3 = 0,
     _allowAwakened = true,
     _focus: RecruitFocus = 'any',
     excludeNames?: Set<string>
   ): DiscipleData {
-    return this.createNoviceDisciple(this.world.vs.length, excludeNames);
+    return this.createNoviceDisciple(this.world.vs.length, excludeNames, minRarity);
   }
 
   public recruitFromData(
@@ -1088,6 +1141,8 @@ export class SectSystem {
       v8: 1,
       v5: 1,
       v4: 1,
+      v9: 1,
+      freeRecruitUsed: false,
       keep: 0,
       wt: 0,
       asc: 0,
@@ -1383,10 +1438,13 @@ export class SectSystem {
   public spawnRecruitedDiscipleFromMasterPortal(data: DiscipleData): VillagerEntity {
     const v = this.world.addV(0);
     const d = this.recruitFromData(v, data, { silentPop: true });
+    const gMeta = DISCIPLE_GRADE_META[(d.r ?? 0) as DiscipleGrade] ?? DISCIPLE_GRADE_META[0];
+    const gradeTag = (d.r ?? 0) > 0 ? ` ${gMeta.icon}[${gMeta.name}]` : '';
+    const portalCols = [0x8b5cf6, 0x34d399, 0x38bdf8, 0xfbbf24] as const;
     this.openMasterPortalForUnit(v, {
-      popLabel: `🌀 ${d.name} ก้าวออกจากประตูมิติ!`,
-      masterPop: '🌀 เปิดประตูมิติอัญเชิญศิษย์!',
-      portalCol: 0x8b5cf6,
+      popLabel: `🌀${gradeTag} ${d.name} ก้าวออกจากประตูมิติ!`,
+      masterPop: (d.r ?? 0) >= 2 ? `✨ เปิดประตูมิติอัญเชิญศิษย์${gMeta.name}!` : '🌀 เปิดประตูมิติอัญเชิญศิษย์!',
+      portalCol: portalCols[d.r ?? 0] ?? 0x8b5cf6,
       playWarpSfx: true,
     });
     this.recordSectProgress('recruit', 1);
@@ -2133,7 +2191,7 @@ export class SectSystem {
       const oldMaxHp = Math.max(1, this.maxHpOf(d));
       const hpRatio = Math.max(0.1, Math.min(1, d.hp / oldMaxHp));
       d.ln = targetLn;
-      d.s = this.computeBalancedLineageStats(d.lv, d.t || 0, targetLn);
+      d.s = this.computeBalancedLineageStats(d.lv, d.t || 0, targetLn, (d.r ?? 0) as DiscipleGrade);
       const { stashedWeapon } = adaptGearOnLineageSwitch(d, []);
       if (stashedWeapon) {
         const soldCoins = this.getGearSellCoins(stashedWeapon);
@@ -2614,8 +2672,15 @@ export class SectSystem {
     return true;
   }
 
-  public computeBalancedLineageStats(lv: number, tier: number, ln: number): number[] {
-    let s = [40, 4, 2, 3, 5];
+  public computeBalancedLineageStats(
+    lv: number,
+    tier: number,
+    ln: number,
+    grade: DiscipleGrade = 0
+  ): number[] {
+    const safeGrade = (Math.max(0, Math.min(3, Math.floor(grade || 0))) as DiscipleGrade);
+    const gMeta = DISCIPLE_GRADE_META[safeGrade] ?? DISCIPLE_GRADE_META[0];
+    let s = [40, 4, 2, 3, 5].map((x) => Math.max(1, Math.round(x * gMeta.baseMul)));
     const safeLv = Math.max(1, Math.round(lv || 1));
     const safeTier = Math.max(0, Math.min(4, Math.round(tier || 0)));
     let appliedTiers = 0;
@@ -2623,7 +2688,7 @@ export class SectSystem {
     for (let curLv = 2; curLv <= safeLv; curLv++) {
       const growth = curLv <= 5 || ln < 0 || !LN[ln] ? [2, 1, 1, 1, 2] : LN[ln].g;
       for (let k = 0; k < 5; k++) {
-        s[k] += growth[k];
+        s[k] = Math.round((s[k] + growth[k] * gMeta.growthMul) * 10) / 10;
       }
       while (appliedTiers < safeTier && curLv >= (CP[appliedTiers] ?? 1e9)) {
         s = s.map((val) => Math.round(val * 1.15 * 10) / 10);
@@ -2716,7 +2781,7 @@ export class SectSystem {
     const d = v?.sx;
     if (!v || !d || newLn < 0 || newLn >= TOTAL_LINEAGE_COUNT) return null;
     ensureDiscipleGear(d);
-    const baseStats = this.computeBalancedLineageStats(d.lv, d.t || 0, newLn);
+    const baseStats = this.computeBalancedLineageStats(d.lv, d.t || 0, newLn, (d.r ?? 0) as DiscipleGrade);
     const { eq, stashedWeapon } = previewLineageSwitchGear(d, newLn);
     const temp: DiscipleData = {
       ...d,
@@ -3647,12 +3712,15 @@ export class SectSystem {
     const enh = this.getEnhanceState();
     const wBon = getWeaponEnhanceBonus(enh.weaponLv, enh.weaponStars);
     const aBon = getArmorEnhanceBonus(enh.armorLv, enh.armorStars);
+    const sectLv = Math.max(1, Math.min(SECT_MAX_LEVEL, this.st?.sectLevel?.lv ?? 1));
+    const combatMul = 1 + getSectPassiveBuffs(sectLv).combatPct / 100;
+    const spdCombatMul = 1 + (combatMul - 1) * 0.5;
     return [
-      Math.max(1, Math.round((raw[0] || 0) * statMul * (1 + aBon.hpPct) + aBon.hpFlat)),
-      Math.max(1, Math.round((raw[1] || 0) * statMul * forge * (1 + wBon.atkPct) + wBon.atkFlat)),
-      Math.max(1, Math.round((raw[2] || 0) * statMul * (1 + (forge - 1) * 0.6) * (1 + aBon.defPct) + aBon.defFlat)),
-      Math.max(1, Math.round((raw[3] || 0) * statMul * (1 + aBon.spdPct))),
-      Math.max(1, Math.round((raw[4] || 0) * statMul * (1 + wBon.qiPct))),
+      Math.max(1, Math.round(((raw[0] || 0) * statMul * (1 + aBon.hpPct) + aBon.hpFlat) * combatMul)),
+      Math.max(1, Math.round(((raw[1] || 0) * statMul * forge * (1 + wBon.atkPct) + wBon.atkFlat) * combatMul)),
+      Math.max(1, Math.round(((raw[2] || 0) * statMul * (1 + (forge - 1) * 0.6) * (1 + aBon.defPct) + aBon.defFlat) * combatMul)),
+      Math.max(1, Math.round((raw[3] || 0) * statMul * (1 + aBon.spdPct) * spdCombatMul)),
+      Math.max(1, Math.round((raw[4] || 0) * statMul * (1 + wBon.qiPct) * combatMul)),
     ];
   }
 
@@ -3774,21 +3842,35 @@ export class SectSystem {
     };
   }
 
+  private canAnyDiscipleBreakthrough(): boolean {
+    const el = this.el_();
+    return el.length === 0 || el.some((v) => v.sx && v.sx.t < 4);
+  }
+
   public getSectLevelState(): SectLevelState {
     if (!this.st.sectLevel) {
       this.st.sectLevel = ensureSectLevelState(undefined);
     }
+    const lv = this.st.sectLevel.lv;
     const today = getLocalDayKey();
     if (!this.st.sectLevel.daily || this.st.sectLevel.daily.dayKey !== today) {
-      this.st.sectLevel.daily = ensureDailyState(this.st.sectLevel.daily, this.st.sectLevel.lv);
+      this.st.sectLevel.daily = ensureDailyState(this.st.sectLevel.daily, lv, {
+        allowPill: this.canAnyDiscipleBreakthrough(),
+      });
     }
     const weekKey = getLocalWeekKey();
     if (!this.st.sectLevel.weekly || this.st.sectLevel.weekly.periodKey !== weekKey) {
-      this.st.sectLevel.weekly = ensureWeeklyState(this.st.sectLevel.weekly, this.st.sectLevel.lv);
+      this.st.sectLevel.weekly = ensureWeeklyState(this.st.sectLevel.weekly, lv);
+    } else if ((this.st.sectLevel.weekly.questLv || 1) < lv) {
+      syncPeriodRewardsToLevel(this.st.sectLevel.weekly, lv, 'weekly');
     }
     const monthKey = getLocalMonthKey();
     if (!this.st.sectLevel.monthly || this.st.sectLevel.monthly.periodKey !== monthKey) {
-      this.st.sectLevel.monthly = ensureMonthlyState(this.st.sectLevel.monthly, this.st.sectLevel.lv);
+      this.st.sectLevel.monthly = ensureMonthlyState(this.st.sectLevel.monthly, lv, {
+        allowPill: this.canAnyDiscipleBreakthrough(),
+      });
+    } else if ((this.st.sectLevel.monthly.questLv || 1) < lv) {
+      syncPeriodRewardsToLevel(this.st.sectLevel.monthly, lv, 'monthly');
     }
     return this.st.sectLevel;
   }
@@ -3865,6 +3947,8 @@ export class SectSystem {
       sl.exp = Math.min(sl.exp, getSectExpNeed(SECT_MAX_LEVEL));
     }
     if (leveledUp) {
+      if (sl.weekly) syncPeriodRewardsToLevel(sl.weekly, sl.lv, 'weekly');
+      if (sl.monthly) syncPeriodRewardsToLevel(sl.monthly, sl.lv, 'monthly');
       const info = getSectLevelDef(sl.lv);
       this.cb.sfxLvl();
       this.mNext('cheer');
@@ -3897,49 +3981,57 @@ export class SectSystem {
     else if (kind === 'pill') c.pilled += delta;
     else if (kind === 'recruit') c.recruited += delta;
 
-    for (const comm of sl.commissions) {
-      if (comm.kind !== kind || comm.cur >= comm.target) continue;
-      const prev = comm.cur;
-      comm.cur = Math.min(comm.target, comm.cur + delta);
-      if (prev < comm.target && comm.cur >= comm.target) {
-        this.cb.toast(`📜 ภารกิจสำนัก "${comm.title}" สำเร็จแล้ว! (+${comm.rewardExp} EXP)`);
-      }
-    }
-
-    const daily = sl.daily;
-    if (daily) {
-      for (const dq of daily.quests) {
-        if (dq.claimed || dq.kind !== kind || dq.cur >= dq.target) continue;
-        const prev = dq.cur;
-        dq.cur = Math.min(dq.target, dq.cur + delta);
-        if (prev < dq.target && dq.cur >= dq.target) {
-          this.cb.toast(`📅 ภารกิจรายวัน "${dq.title}" สำเร็จแล้ว!`);
+    const advanceKind = (matchKind: SectMissionEntry['kind'], inc: number) => {
+      for (const comm of sl.commissions) {
+        if (comm.kind !== matchKind || comm.cur >= comm.target) continue;
+        const prev = comm.cur;
+        comm.cur = Math.min(comm.target, comm.cur + inc);
+        if (prev < comm.target && comm.cur >= comm.target) {
+          this.cb.toast(`📜 ภารกิจสำนัก "${comm.title}" สำเร็จแล้ว! (+${comm.rewardExp} EXP)`);
         }
       }
-    }
 
-    const weekly = sl.weekly;
-    if (weekly) {
-      for (const wq of weekly.quests) {
-        if (wq.claimed || wq.kind !== kind || wq.cur >= wq.target) continue;
-        const prev = wq.cur;
-        wq.cur = Math.min(wq.target, wq.cur + delta);
-        if (prev < wq.target && wq.cur >= wq.target) {
-          this.cb.toast(`🗓️ ภารกิจรายสัปดาห์ "${wq.title}" สำเร็จแล้ว!`);
+      const daily = sl.daily;
+      if (daily) {
+        for (const dq of daily.quests) {
+          if (dq.claimed || dq.kind !== matchKind || dq.cur >= dq.target) continue;
+          const prev = dq.cur;
+          dq.cur = Math.min(dq.target, dq.cur + inc);
+          if (prev < dq.target && dq.cur >= dq.target) {
+            this.cb.toast(`📅 ภารกิจรายวัน "${dq.title}" สำเร็จแล้ว!`);
+          }
         }
       }
-    }
 
-    const monthly = sl.monthly;
-    if (monthly) {
-      for (const mq of monthly.quests) {
-        if (mq.claimed || mq.kind !== kind || mq.cur >= mq.target) continue;
-        const prev = mq.cur;
-        mq.cur = Math.min(mq.target, mq.cur + delta);
-        if (prev < mq.target && mq.cur >= mq.target) {
-          this.cb.toast(`🌕 ภารกิจรายเดือน "${mq.title}" สำเร็จแล้ว!`);
+      const weekly = sl.weekly;
+      if (weekly) {
+        for (const wq of weekly.quests) {
+          if (wq.claimed || wq.kind !== matchKind || wq.cur >= wq.target) continue;
+          const prev = wq.cur;
+          wq.cur = Math.min(wq.target, wq.cur + inc);
+          if (prev < wq.target && wq.cur >= wq.target) {
+            this.cb.toast(`🗓️ ภารกิจรายสัปดาห์ "${wq.title}" สำเร็จแล้ว!`);
+          }
         }
       }
+
+      const monthly = sl.monthly;
+      if (monthly) {
+        for (const mq of monthly.quests) {
+          if (mq.claimed || mq.kind !== matchKind || mq.cur >= mq.target) continue;
+          const prev = mq.cur;
+          mq.cur = Math.min(mq.target, mq.cur + inc);
+          if (prev < mq.target && mq.cur >= mq.target) {
+            this.cb.toast(`🌕 ภารกิจรายเดือน "${mq.title}" สำเร็จแล้ว!`);
+          }
+        }
+      }
+    };
+
+    advanceKind(kind, delta);
+    // Prevent soft-lock on existing breakthrough quests once all disciples reach max Tier 4
+    if (kind === 'exp' && !this.canAnyDiscipleBreakthrough()) {
+      advanceKind('pill', delta);
     }
   }
 
@@ -4112,7 +4204,7 @@ export class SectSystem {
       const nextThr = getWorkerCraftNextThreshold(topExp);
       const meta = this.getActorMeta(v);
       const end = ws?.endurance || 1;
-      const maxSt = Math.max(60, Math.round(v.maxStamina || 100 * end));
+      const maxSt = Math.max(80, Math.round(v.maxStamina || 115 * end));
       const curSt = Math.max(0, Math.min(maxSt, Math.round(v.stamina ?? maxSt)));
       const vBody = resolveVillagerBodyMetrics(v.profile, i);
       rows.push({
@@ -4185,7 +4277,6 @@ export class SectSystem {
     if (r.dirt > 0) this.world.dirt += r.dirt;
     if (r.water > 0) this.world.water += r.water;
     if (r.food > 0) this.world.food += r.food;
-    if (r.recruits > 0) this.q += r.recruits;
 
     const spawnedNames: string[] = [];
     for (let vi = 0; vi < r.villagers; vi++) {
@@ -4200,7 +4291,6 @@ export class SectSystem {
       if (r.starStones > 0) parts.push(`+${r.starStones}🌟`);
       if (r.gems > 0) parts.push(`+${r.gems}🪙`);
       if (r.es > 0) parts.push(`+${r.es}🔮`);
-      if (r.recruits > 0) parts.push(`+${r.recruits} ใบรับศิษย์ฟรี`);
       this.cb.toast(`🎁 รับรางวัลสำนัก Lv.${targetLv}: ${parts.join(' ')}`);
     }
     this.cb.onUiSync();
@@ -4254,7 +4344,9 @@ export class SectSystem {
     const prevTitle = c.title;
     const prevGems = c.rewardGems;
 
-    sl.commissions[idx] = rollSectCommission(c.slot, sl.lv, sl.completedCommissions + idx + 1, c.kind);
+    sl.commissions[idx] = rollSectCommission(c.slot, sl.lv, sl.completedCommissions + idx + 1, c.kind, {
+      allowPill: this.canAnyDiscipleBreakthrough(),
+    });
     this.grantSectExp(expGain);
 
     if (!silent) {
@@ -4298,7 +4390,6 @@ export class SectSystem {
     const b = getDailyAllClearBonus(daily.dailyLv);
     if (b.gems > 0) this.cb.addGems(b.gems);
     if (b.es > 0) this.st.es += b.es;
-    if (b.recruits > 0) this.q += b.recruits;
     if (b.tickets > 0) this.addSkinTickets(b.tickets);
     if (b.scrolls > 0) this.addLineageScrolls(b.scrolls);
     this.grantSectExp(b.exp);
@@ -4307,8 +4398,7 @@ export class SectSystem {
       this.cb.sfx('quest');
       const tkTxt = b.tickets > 0 ? ` · +${b.tickets}🎫` : '';
       const scTxt = b.scrolls > 0 ? ` · +${b.scrolls}📜` : '';
-      const extra = b.recruits > 0 ? ` · +${b.recruits} ใบรับศิษย์` : '';
-      this.cb.toast(`🌟 หีบรายวัน 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.es}🔮${tkTxt}${scTxt}${extra}`);
+      this.cb.toast(`🌟 หีบรายวัน 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.es}🔮${tkTxt}${scTxt}`);
     }
     this.cb.onUiSync();
     return true;
@@ -4347,7 +4437,6 @@ export class SectSystem {
     const b = getWeeklyAllClearBonus(weekly.questLv);
     if (b.gems > 0) this.cb.addGems(b.gems);
     if (b.es > 0) this.st.es += b.es;
-    if (b.recruits > 0) this.q += b.recruits;
     if (b.tickets > 0) this.addSkinTickets(b.tickets);
     if (b.scrolls > 0) this.addLineageScrolls(b.scrolls);
     this.grantSectExp(b.exp);
@@ -4355,8 +4444,7 @@ export class SectSystem {
     if (!silent) {
       this.cb.sfx('quest');
       const scTxt = b.scrolls > 0 ? ` · +${b.scrolls}📜` : '';
-      const extra = b.recruits > 0 ? ` · +${b.recruits} ใบรับศิษย์` : '';
-      this.cb.toast(`🗓️ หีบรายสัปดาห์ 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.tickets}🎫${scTxt}${extra}`);
+      this.cb.toast(`🗓️ หีบรายสัปดาห์ 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.tickets}🎫${scTxt}`);
     }
     this.cb.onUiSync();
     return true;
@@ -4395,7 +4483,6 @@ export class SectSystem {
     const b = getMonthlyAllClearBonus(monthly.questLv);
     if (b.gems > 0) this.cb.addGems(b.gems);
     if (b.es > 0) this.st.es += b.es;
-    if (b.recruits > 0) this.q += b.recruits;
     if (b.tickets > 0) this.addSkinTickets(b.tickets);
     if (b.scrolls > 0) this.addLineageScrolls(b.scrolls);
     this.grantSectExp(b.exp);
@@ -4403,8 +4490,7 @@ export class SectSystem {
     if (!silent) {
       this.cb.sfx('quest');
       const scTxt = b.scrolls > 0 ? ` · +${b.scrolls}📜` : '';
-      const extra = b.recruits > 0 ? ` · +${b.recruits} ใบรับศิษย์` : '';
-      this.cb.toast(`🌕 มหาหีบรายเดือน 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.tickets}🎫${scTxt}${extra}`);
+      this.cb.toast(`🌕 มหาหีบรายเดือน 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.tickets}🎫${scTxt}`);
     }
     this.cb.onUiSync();
     return true;
@@ -5544,7 +5630,7 @@ export class SectSystem {
       }
       return;
     }
-    const needEs = 3 * (this.world.stage + 1);
+    const needEs = getIslandExpandEssenceCost(this.world.stage);
     if (!this.cb.getRun()) return;
     if (
       this.world.wood < c[0] ||
@@ -5587,7 +5673,7 @@ export class SectSystem {
     const curSectLv = this.getSectLevelState().lv;
     if (reqSectLv !== null && curSectLv < reqSectLv) return null;
 
-    const needEs = 3 * (stage + 1);
+    const needEs = getIslandExpandEssenceCost(stage);
     const haveEs = this.st.es;
     const maxMatCost = Math.max(c[0], c[1], c[2], c[3]);
     const needsStorage = this.world.capR < maxMatCost;
@@ -11213,8 +11299,9 @@ export class SectSystem {
       d.ex -= need;
       d.lv++;
       leveled = true;
+      const growthMul = DISCIPLE_GRADE_META[(d.r ?? 0) as DiscipleGrade]?.growthMul ?? 1;
       (d.ln < 0 ? [24, 3, 2, 2, 3] : LN[d.ln].g).forEach((x, k) => {
-        d.s[k] = (d.s[k] || 0) + x;
+        d.s[k] = Math.round(((d.s[k] || 0) + x * growthMul) * 10) / 10;
       });
       d.quest = rollDisciplePersonalQuest(d, Math.max(1, this.st?.un || 1));
       if (d.lv >= 5 && d.ln < 0 && !this.isDiscipleOnboarding(d)) {
@@ -11260,10 +11347,10 @@ export class SectSystem {
 
         const bump = (cur: number, add: number, cap: number) =>
           +Math.min(cap, cur + add).toFixed(4);
-        const capG = Math.min(1.55, baseG + 0.25);
-        const capB = Math.min(1.55, baseB + 0.25);
-        const capM = Math.min(1.45, baseM + 0.18);
-        const capE = Math.min(1.55, baseE + 0.25);
+        const capG = Math.min(2.2, baseG + 0.45);
+        const capB = Math.min(2.2, baseB + 0.45);
+        const capM = Math.min(1.75, baseM + 0.25);
+        const capE = Math.min(2.2, baseE + 0.45);
 
         if (kind === 'farm') {
           ws.expFarm = (ws.expFarm || 0) + 3.5;
@@ -11301,7 +11388,7 @@ export class SectSystem {
           this.recordSectProgress('build', 1);
         }
 
-        const nextMaxSt = Math.max(60, Math.round(100 * (ws.endurance || 1)));
+        const nextMaxSt = Math.max(80, Math.round(115 * (ws.endurance || 1)));
         const oldMaxSt = v.maxStamina || nextMaxSt;
         v.maxStamina = nextMaxSt;
         if (nextMaxSt > oldMaxSt && typeof v.stamina === 'number') {
@@ -11643,7 +11730,6 @@ export class SectSystem {
     }
     this.st.tomb = (this.st.tomb || 0) + (c.sx && c.sx.t >= 4 ? 2 : 1);
     this.st.asc = (this.st.asc || 0) + 1;
-    this.q = Math.min(2, this.q + 1);
     this.cb.toast(
       `🪦 ศิลาจารึกเซียน! EXP +${8 * this.st.tomb}% · 🪙/ดรอป +${Math.round((this.gmul() - 1) * 100)}% ถาวร (${this.st.asc % 5}/5 สู่โลกถัดไป)`
     );
@@ -11730,7 +11816,7 @@ export class SectSystem {
     const d = v.sx;
     const t = this.world.atime;
     const adt = dt / 0.36;
-    const isAirborne = ((p as any).ghost || 0) > 0;
+    const isAirborne = ((p as GhostVector3).ghost || 0) > 0;
     const clearFertSack = (u: VillagerEntity) => {
       if (u.fe && u.fe.m && u.m?.userData?.b) {
         u.m.userData.b.remove(u.fe.m);
@@ -11918,7 +12004,7 @@ export class SectSystem {
       }
       if (!isAirborne && tw.t > 16 && dist > 1.25) {
         tw.t = 0;
-        const pAny = p as any;
+        const pAny: GhostVector3 = p;
         const vh = this.world.vaultHeightAt(p.x, p.z, pad.approachX, pad.approachZ);
         const dur = Math.max(1.04, Math.min(1.62, 0.88 + vh * 0.22));
         pAny.ghostH = vh;
@@ -12118,7 +12204,7 @@ export class SectSystem {
             }
           }
           if (!isAirborne && steleDist >= 1.25) {
-            const pAny = p as any;
+            const pAny: GhostVector3 = p;
             const vh = this.world.vaultHeightAt(p.x, p.z, A.hx, A.hz);
             const dur = Math.max(1.04, Math.min(1.62, 0.88 + vh * 0.22));
             pAny.ghostH = vh;
@@ -12205,10 +12291,10 @@ export class SectSystem {
   private stepOnboard(v: VillagerEntity, d: DiscipleData, p: THREE.Vector3, dt: number, adt: number): void {
     const ob = d.onboard || (d.onboard = { step: 'greet', sub: 0, t: 0 });
     if (ob.step === 'done') return;
-    const isAirborne = ((p as any).ghost || 0) > 0;
+    const isAirborne = ((p as GhostVector3).ghost || 0) > 0;
     const smoothVaultOrReroute = (tx: number, tz: number) => {
       if (!isAirborne && Math.hypot(tx - p.x, tz - p.z) >= 1.25) {
-        const pAny = p as any;
+        const pAny: GhostVector3 = p;
         const vh = this.world.vaultHeightAt(p.x, p.z, tx, tz);
         const dur = Math.max(1.04, Math.min(1.62, 0.88 + vh * 0.22));
         pAny.ghostH = vh;
@@ -12791,10 +12877,10 @@ export class SectSystem {
     }
     const hx = house.i - 3.5;
     const hz = house.j - 3.5;
-    const isAirborne = ((p as any).ghost || 0) > 0;
+    const isAirborne = ((p as GhostVector3).ghost || 0) > 0;
     const smoothVaultOrReroute = (tx: number, tz: number) => {
       if (!isAirborne && Math.hypot(tx - p.x, tz - p.z) >= 1.25) {
-        const pAny = p as any;
+        const pAny: GhostVector3 = p;
         const vh = this.world.vaultHeightAt(p.x, p.z, tx, tz);
         const dur = Math.max(1.04, Math.min(1.62, 0.88 + vh * 0.22));
         pAny.ghostH = vh;
@@ -13511,15 +13597,7 @@ export class SectSystem {
         if (m.hp <= 0 && m.rs > 0 && --m.rs === 0) m.hp = m.mh * this.st.m[i];
       })
     );
-    const bookedCount = this.el_().length + this.getPendingRecruitCount();
-    if (this.q < 1 && bookedCount < this.world.totalPopCap) {
-      if (++this.qRefillSec >= 120) {
-        this.qRefillSec = 0;
-        this.q++;
-      }
-    } else {
-      this.qRefillSec = 0;
-    }
+    this.qRefillSec = 0;
     this.cb.onUiSync();
   }
 
@@ -15756,7 +15834,7 @@ export class SectSystem {
         }
         if (a.cp) {
           const isSit = !!(v.br && (v.br.k === 'sit' || v.br.k === 'eat' || v.br.k === 'teachat'));
-          const tgtCp = isBedSleep ? 0.02 : (pm as any).ghost > 0 ? 0.48 : isSit ? 0.32 : v._mv ? 0.24 : 0.05;
+          const tgtCp = isBedSleep ? 0.02 : ((pm as GhostVector3).ghost || 0) > 0 ? 0.48 : isSit ? 0.32 : v._mv ? 0.24 : 0.05;
           a.cpk = (a.cpk || 0) + (tgtCp - (a.cpk || 0)) * Math.min(1, dt * 8);
           a.cp.rotation.x = isBedSleep
             ? 0.04 + a.cpk
@@ -16093,7 +16171,7 @@ export class SectSystem {
             a.ld = 0;
             a.sh = 0;
             a.fa = null;
-            (p as any).ghost = 0;
+            (p as GhostVector3).ghost = 0;
             if (showMonster) {
               this.cb.pop(p.x, p.z, '🌀 วิชาตัวเบา');
               if (!this.FAR) {
@@ -16175,7 +16253,7 @@ export class SectSystem {
         }
         a.mvg = far;
         if (runningOnSect) {
-          const pAny = p as any;
+          const pAny: GhostVector3 = p;
           const runSpd = (1.05 + Math.min(0.35, dd * 0.14)) * combatMoveMul;
           const airborneBlocked = (pAny.ghost || 0) > 0 && this.world.isBlockedAt(p.x, p.z, 0.12);
           const wantMove = far || airborneBlocked;
@@ -16243,16 +16321,17 @@ export class SectSystem {
             this.world.keep(p, 0.12, true);
           }
           if ((pAny.landT || 0) > 0) {
-            a.landT = Math.max(a.landT || 0, pAny.landT);
+            a.landT = Math.max(a.landT || 0, pAny.landT || 0);
             pAny.landT = 0;
           }
           const gDur = pAny.ghostDur || 1.05;
           const gH = pAny.ghostH || 1.2;
-          const uGhost = pAny.ghost > 0 ? 1 - Math.max(0, Math.min(1, pAny.ghost / gDur)) : 0;
-          const qjGhost = pAny.ghost > 0 ? evalQinggongJump(uGhost, 1.32) : null;
+          const gRem = pAny.ghost || 0;
+          const uGhost = gRem > 0 ? 1 - Math.max(0, Math.min(1, gRem / gDur)) : 0;
+          const qjGhost = gRem > 0 ? evalQinggongJump(uGhost, 1.32) : null;
           const vaultY = qjGhost ? qjGhost.arc * gH : 0;
           p.y = vaultY + this.world.jy(p);
-          if (showMonster && pAny.ghost > 0 && vaultY > 0.14 && !this.FAR) {
+          if (showMonster && gRem > 0 && vaultY > 0.14 && !this.FAR) {
             pAny.windT = (pAny.windT || 0) - dt;
             if (pAny.windT <= 0) {
               pAny.windT = 0.15;
@@ -16851,11 +16930,18 @@ export class SectSystem {
       }
       if (a.lod) a.lod.visible = false;
       const h = a;
+      h.grp.visible = !onSect ? showMonster : showSect;
+      h.grp.position.copy(p);
+      h.landT = Math.max(0, (h.landT || 0) - dt);
+      if (!h.grp.visible) {
+        if (h.bar) h.bar.visible = false;
+        if (h.tur) h.tur.visible = false;
+        this.world.fx.cancelUltimateAura(`u:${i}`);
+        continue;
+      }
       if (h.bar) h.bar.visible = true;
       if (h.sw) h.sw.visible = true;
       this.toolOf(h, '');
-      h.grp.visible = !onSect ? showMonster : showSect;
-      h.grp.position.copy(p);
       turn(h.grp, desiredRotY, 1 - Math.exp(-(inStrikeReach && !facingTarget ? 14 : 10) * dt));
 
       if (d.ln === 4) {
@@ -16946,7 +17032,6 @@ export class SectSystem {
         }
       }
 
-      h.landT = Math.max(0, (h.landT || 0) - dt);
       if (h.landT > 0 && !a.lp && (a.jumpT || 0) <= 0) {
         const ld_ = Math.pow(Math.sin((Math.min(0.42, h.landT) / 0.42) * Math.PI * 0.5), 1.2);
         q.lx = lerp(q.lx, -0.44, ld_ * 0.72);
@@ -17077,9 +17162,10 @@ export class SectSystem {
         }
       }
 
-      if ((p as any).ghost > 0 && !a.lp) {
-        const gDur = (p as any).ghostDur || 1.05;
-        const uGhost = 1 - Math.max(0, Math.min(1, (p as any).ghost / gDur));
+      const pGhost = p as GhostVector3;
+      if ((pGhost.ghost || 0) > 0 && !a.lp) {
+        const gDur = pGhost.ghostDur || 1.05;
+        const uGhost = 1 - Math.max(0, Math.min(1, (pGhost.ghost || 0) / gDur));
         const qjV = evalQinggongJump(uGhost, 1.32);
         const crouchF = Math.max(qjV.prep * 0.85, qjV.land * 0.9);
         q.lx = lerp(q.lx, -0.4, crouchF);

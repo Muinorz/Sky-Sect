@@ -27,11 +27,18 @@ export const ERA = [
 
 // [wood, stone, dirt, water, coins]
 export const COST: [number, number, number, number, number][] = [
-  [40, 28, 28, 28, 650],
-  [80, 56, 56, 56, 2000],
-  [140, 100, 100, 100, 5200],
-  [220, 160, 160, 160, 12000],
+  [95, 70, 60, 60, 1200],
+  [190, 145, 130, 130, 4500],
+  [340, 265, 240, 240, 16000],
+  [560, 440, 400, 400, 45000],
 ];
+
+export const ISLAND_EXPAND_ESSENCE_COST = [5, 14, 32, 65] as const;
+
+export function getIslandExpandEssenceCost(stage: number): number {
+  const idx = Math.max(0, Math.min(ISLAND_EXPAND_ESSENCE_COST.length - 1, Math.round(stage || 0)));
+  return ISLAND_EXPAND_ESSENCE_COST[idx] ?? 5;
+}
 
 export const ISLAND_DISCIPLE_CAP = [2, 4, 7, 10, 14] as const;
 
@@ -47,6 +54,9 @@ export const COSTB: Record<number, [number, number]> = {
 export const COMBAT_LINEAGE_COUNT = 11;
 export const TOTAL_LINEAGE_COUNT = 12;
 export const RECRUIT_COIN_COST = 250;
+export const RECRUIT_ESS_COST = { gems: 600, es: 3 } as const;
+export const RECRUIT_PITY_RARE = 5;
+export const RECRUIT_PITY_IMMORTAL = 10;
 export const LINEAGE_SCROLL_CRAFT_COST = { gems: 150, es: 3 } as const;
 
 export interface WeaponCategoryPerk {
@@ -595,6 +605,96 @@ export function canLineageUseWeaponCategory(ln: number, category: WeaponCategory
 }
 
 export const RH = ['#d8d0bc', '#5ae07a', '#4ab0ff', '#ffd23a'];
+export type DiscipleGrade = 0 | 1 | 2 | 3;
+export const DISCIPLE_GRADE_ORDER: readonly DiscipleGrade[] = [0, 1, 2, 3];
+
+export interface DiscipleGradeDef {
+  grade: DiscipleGrade;
+  name: string;
+  icon: string;
+  color: string;
+  coinRate: number;
+  essRate: number;
+  baseMul: number;
+  growthMul: number;
+  desc: string;
+}
+
+export const DISCIPLE_GRADE_META: Record<DiscipleGrade, DiscipleGradeDef> = {
+  0: {
+    grade: 0,
+    name: 'สามัญ',
+    icon: '⚪',
+    color: RH[0],
+    coinRate: 0.6,
+    essRate: 0,
+    baseMul: 1.0,
+    growthMul: 1.0,
+    desc: 'พรสวรรค์พื้นฐาน เติบโตตามมาตรฐานสำนัก',
+  },
+  1: {
+    grade: 1,
+    name: 'วิญญาณ',
+    icon: '🟢',
+    color: RH[1],
+    coinRate: 0.25,
+    essRate: 0.55,
+    baseMul: 1.15,
+    growthMul: 1.1,
+    desc: 'พรสวรรค์เด่น พลังตั้งต้น +15% · เติบโตต่อเลเวล +10%',
+  },
+  2: {
+    grade: 2,
+    name: 'ล้ำค่า',
+    icon: '🔵',
+    color: RH[2],
+    coinRate: 0.11,
+    essRate: 0.33,
+    baseMul: 1.35,
+    growthMul: 1.22,
+    desc: 'อัจฉริยะหายาก พลังตั้งต้น +35% · เติบโตต่อเลเวล +22%',
+  },
+  3: {
+    grade: 3,
+    name: 'เซียน',
+    icon: '🟡',
+    color: RH[3],
+    coinRate: 0.04,
+    essRate: 0.12,
+    baseMul: 1.65,
+    growthMul: 1.36,
+    desc: 'จอมยุทธระดับตำนาน พลังตั้งต้น +65% · เติบโตต่อเลเวล +36%',
+  },
+};
+
+export function rollDiscipleGrade(
+  mode: 'free' | 'coin' | 'ess',
+  nextPityCount = 0
+): { grade: DiscipleGrade; hitPity: 'immortal' | 'rare' | null } {
+  if (mode === 'free') {
+    return { grade: 0, hitPity: null };
+  }
+  if (nextPityCount >= RECRUIT_PITY_IMMORTAL) {
+    return { grade: 3, hitPity: 'immortal' };
+  }
+  const roll = Math.random();
+  let rolled: DiscipleGrade = 0;
+  if (mode === 'ess') {
+    const r1 = DISCIPLE_GRADE_META[1].essRate;
+    const r2 = r1 + DISCIPLE_GRADE_META[2].essRate;
+    rolled = roll < r1 ? 1 : roll < r2 ? 2 : 3;
+  } else {
+    const r0 = DISCIPLE_GRADE_META[0].coinRate;
+    const r1 = r0 + DISCIPLE_GRADE_META[1].coinRate;
+    const r2 = r1 + DISCIPLE_GRADE_META[2].coinRate;
+    rolled = roll < r0 ? 0 : roll < r1 ? 1 : roll < r2 ? 2 : 3;
+  }
+  if (nextPityCount > 0 && nextPityCount % RECRUIT_PITY_RARE === 0 && rolled < 2) {
+    return { grade: 2, hitPity: 'rare' };
+  }
+  return { grade: rolled, hitPity: null };
+}
+
 export const TN = ['ศิษย์ฝึกหัด', 'ผู้ฝึกยุทธ', 'ยอดฝีมือ', 'ปรมาจารย์', 'เซียน'];
 export const TH = ['#d8d0bc', '#5ae07a', '#4ab0ff', '#c97aff', '#ffd23a'];
 export const CP = [10, 30, 60, 99, 1e9];
@@ -2479,9 +2579,9 @@ export const WORKER_CRAFTS: {
 
 export const WORKER_PROF_RANKS = [
   { lv: 0, minExp: 0, title: 'ฝึกหัด', color: '#cbb68e', spdBonus: 0, yieldBonus: 0 },
-  { lv: 1, minExp: 20, title: 'ชำนาญ', color: '#80c8ff', spdBonus: 0.08, yieldBonus: 0 },
-  { lv: 2, minExp: 60, title: 'เชี่ยวชาญ', color: '#8ee08a', spdBonus: 0.16, yieldBonus: 1 },
-  { lv: 3, minExp: 140, title: 'ปรมาจารย์', color: '#ffd26a', spdBonus: 0.25, yieldBonus: 2 },
+  { lv: 1, minExp: 20, title: 'ชำนาญ', color: '#80c8ff', spdBonus: 0.16, yieldBonus: 1 },
+  { lv: 2, minExp: 60, title: 'เชี่ยวชาญ', color: '#8ee08a', spdBonus: 0.32, yieldBonus: 2 },
+  { lv: 3, minExp: 140, title: 'ปรมาจารย์', color: '#ffd26a', spdBonus: 0.5, yieldBonus: 4 },
 ] as const;
 
 export function getWorkerCraftRank(exp: number): (typeof WORKER_PROF_RANKS)[number] {
@@ -2612,11 +2712,11 @@ export function computeWorkerBaseStats(traitIdx: number): {
 } {
   const tr = WORKER_TRAITS[Math.max(0, Math.min(WORKER_TRAITS.length - 1, traitIdx))];
   return {
-    baseGatherSpd: +Math.max(0.85, 1 + tr.gather).toFixed(2),
-    baseBuildSpd: +Math.max(0.85, 1 + tr.build).toFixed(2),
-    baseMoveSpd: +Math.max(0.85, 1 + tr.move).toFixed(2),
-    baseEndurance: +Math.max(0.85, 1 + tr.end).toFixed(2),
-    baseYield: tr.yieldB,
+    baseGatherSpd: +Math.max(1.2, 1.35 + tr.gather).toFixed(2),
+    baseBuildSpd: +Math.max(1.2, 1.35 + tr.build).toFixed(2),
+    baseMoveSpd: +Math.max(1.12, 1.22 + tr.move).toFixed(2),
+    baseEndurance: +Math.max(1.25, 1.4 + tr.end).toFixed(2),
+    baseYield: 1 + tr.yieldB,
   };
 }
 
@@ -2627,7 +2727,7 @@ export function rollWorkerStats(_idx = 0): {
   const traitIdx = Math.floor(Math.random() * WORKER_TRAITS.length);
   const tr = WORKER_TRAITS[traitIdx];
   const base = computeWorkerBaseStats(traitIdx);
-  const maxStamina = Math.round(100 * base.baseEndurance);
+  const maxStamina = Math.round(115 * base.baseEndurance);
   return {
     maxStamina,
     wStats: {
@@ -2668,7 +2768,7 @@ export const BUILDING_INFO: Record<number, { n: string; d: string }> = {
   1: { n: '⛲ โรงผลิตน้ำเก่า', d: 'แหล่งน้ำและเพิ่มความอุดมสมบูรณ์' },
   4: {
     n: '🏭 หอคลังแปรรูปโบราณ',
-    d: 'คลังและโรงแปรรูป: ชาวบ้านขนทรัพยากรมาแปรรูปเป็นสินค้าวางขาย 5 หมวด & เพิ่มความจุ (+25/ขั้น)',
+    d: 'คลังและโรงแปรรูป: ชาวบ้านขนทรัพยากรมาแปรรูปเป็นสินค้าวางขาย 5 หมวด & เพิ่มความจุ (+35/ขั้น)',
   },
   8: { n: '⛩ ศาลเจ้าเซียน', d: 'จุดนั่งสมาธิและสงบจิตใจ' },
   9: { n: '🌿 พุ่มไม้ประดับ', d: 'ตกแต่งทัศนียภาพสำนัก' },

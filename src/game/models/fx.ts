@@ -173,16 +173,149 @@ function buildCrescentSlashGeo(
 export class FxSystem {
   public fx: FxItem[] = [];
   public ps: ParticleItem[] = [];
+  public maxParticles = 165;
+  public maxFx = 100;
   private scene: THREE.Scene;
   private boxGeo = gBox(1, 1, 1);
   private sphGeo = gIco(1, 0);
   private cylGeo = gCyl(0.5, 0.5, 1, 6);
   private octGeo = new THREE.OctahedronGeometry(1, 0);
   private sharedGeos: Set<THREE.BufferGeometry>;
+  private ringGeoCache = new Map<string, THREE.RingGeometry>();
+  private basicMatPool: THREE.MeshBasicMaterial[] = [];
+  private pbrMatPool: THREE.MeshStandardMaterial[] = [];
+  private meshPool: THREE.Mesh[] = [];
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
     this.sharedGeos = new Set([this.boxGeo, this.sphGeo, this.cylGeo, this.octGeo]);
+  }
+
+  private getSharedRingGeo(innerRatio: number, segments: number): THREE.RingGeometry {
+    const key = `${innerRatio.toFixed(3)}|${segments}`;
+    let geo = this.ringGeoCache.get(key);
+    if (!geo) {
+      geo = new THREE.RingGeometry(innerRatio, 1.0, segments);
+      this.ringGeoCache.set(key, geo);
+      this.sharedGeos.add(geo);
+    }
+    return geo;
+  }
+
+  private acquireBasicMat(
+    color: number,
+    opacity: number,
+    opts?: { side?: THREE.Side; polyOffset?: boolean; pf?: number; pu?: number }
+  ): THREE.MeshBasicMaterial {
+    const side = opts?.side ?? THREE.FrontSide;
+    const polyOffset = !!opts?.polyOffset;
+    const pf = opts?.pf ?? 0;
+    const pu = opts?.pu ?? 0;
+    const pooled = this.basicMatPool.pop();
+    if (pooled) {
+      pooled.color.setHex(color);
+      pooled.opacity = opacity;
+      pooled.transparent = true;
+      pooled.depthWrite = false;
+      pooled.side = side;
+      pooled.polygonOffset = polyOffset;
+      pooled.polygonOffsetFactor = pf;
+      pooled.polygonOffsetUnits = pu;
+      pooled.blending = THREE.NormalBlending;
+      return pooled;
+    }
+    return new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity,
+      side,
+      depthWrite: false,
+      polygonOffset: polyOffset,
+      polygonOffsetFactor: pf,
+      polygonOffsetUnits: pu,
+    });
+  }
+
+  private acquirePbrParticleMat(
+    color: number,
+    emissive: number,
+    roughness: number,
+    metalness: number
+  ): THREE.MeshStandardMaterial {
+    const pooled = this.pbrMatPool.pop();
+    if (pooled) {
+      pooled.color.setHex(color);
+      pooled.emissive.setHex(emissive);
+      pooled.emissiveIntensity = emissive > 0 ? 0.88 : 0;
+      pooled.roughness = roughness;
+      pooled.metalness = metalness;
+      return pooled;
+    }
+    return pbrMat(color, emissive, { roughness, metalness, unique: true });
+  }
+
+  private acquirePooledMesh(geo: THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh {
+    const m = this.meshPool.pop();
+    if (m) {
+      m.geometry = geo;
+      m.material = mat;
+      m.rotation.order = 'XYZ';
+      m.rotation.set(0, 0, 0);
+      m.scale.set(1, 1, 1);
+      m.castShadow = false;
+      m.receiveShadow = false;
+      m.renderOrder = 0;
+      m.visible = true;
+      return m;
+    }
+    return new THREE.Mesh(geo, mat);
+  }
+
+  private recycleOrDisposeMesh(m: THREE.Mesh): void {
+    const rawMat = m.material;
+    const mats = Array.isArray(rawMat) ? rawMat : [rawMat];
+    for (let i = 0; i < mats.length; i++) {
+      const mat = mats[i];
+      if (!mat || mat.userData?.sharedMat) continue;
+      if (
+        mat instanceof THREE.MeshBasicMaterial &&
+        !mat.map &&
+        !mat.userData?.baseOp &&
+        this.basicMatPool.length < 220
+      ) {
+        mat.opacity = 1;
+        this.basicMatPool.push(mat);
+      } else if (
+        mat instanceof THREE.MeshStandardMaterial &&
+        !mat.map &&
+        this.pbrMatPool.length < 90
+      ) {
+        this.pbrMatPool.push(mat);
+      } else {
+        mat.dispose();
+      }
+    }
+    if (m.geometry && !this.sharedGeos.has(m.geometry)) {
+      m.geometry.dispose();
+    } else if (m.children.length === 0 && this.meshPool.length < 220) {
+      m.rotation.order = 'XYZ';
+      m.rotation.set(0, 0, 0);
+      m.scale.set(1, 1, 1);
+      m.renderOrder = 0;
+      this.meshPool.push(m);
+    }
+  }
+
+  public dispose(): void {
+    this.clear();
+    this.meshPool.length = 0;
+    for (let i = 0; i < this.basicMatPool.length; i++) this.basicMatPool[i].dispose();
+    this.basicMatPool.length = 0;
+    for (let i = 0; i < this.pbrMatPool.length; i++) this.pbrMatPool[i].dispose();
+    this.pbrMatPool.length = 0;
+    this.sharedGeos.forEach((g) => g.dispose());
+    this.sharedGeos.clear();
+    this.ringGeoCache.clear();
   }
 
   private spawnParticle(
@@ -212,22 +345,13 @@ export class FxSystem {
       rz?: number;
     }
   ): THREE.Mesh | null {
-    if (this.ps.length >= 165) return null;
+    if (this.ps.length >= this.maxParticles) return null;
     const op = opts?.opacity;
     const mat =
       op != null && op < 1
-        ? new THREE.MeshBasicMaterial({
-            color: c,
-            transparent: true,
-            opacity: op,
-            depthWrite: false,
-          })
-        : pbrMat(c, em, {
-            roughness: opts?.roughness ?? 0.55,
-            metalness: opts?.metalness ?? 0.08,
-            unique: true,
-          });
-    const m = new THREE.Mesh(geo, mat);
+        ? this.acquireBasicMat(c, op)
+        : this.acquirePbrParticleMat(c, em, opts?.roughness ?? 0.55, opts?.metalness ?? 0.08);
+    const m = this.acquirePooledMesh(geo, mat);
     m.position.set(x, y, z);
     m.scale.set(sx, sy, sz);
     m.rotation.set(opts?.rx ?? rnd(0, Math.PI), opts?.ry ?? rnd(0, Math.PI), opts?.rz ?? rnd(0, Math.PI));
@@ -252,10 +376,12 @@ export class FxSystem {
   }
 
   public burst(x: number, y: number, z: number, c: number, n: number, v: number, sz: number): void {
-    const count = Math.min(n, 7);
+    const capN = this.maxParticles < 80 ? 3 : this.maxParticles < 120 ? 5 : 7;
+    const count = Math.min(n, capN);
     const speed = v * 1.32;
     const baseSz = Math.min(sz, 0.048) * 0.54;
-    for (let i = 0; i < count && this.ps.length < 155; i++) {
+    const psCap = Math.max(12, this.maxParticles - 10);
+    for (let i = 0; i < count && this.ps.length < psCap; i++) {
       const s = baseSz * rnd(0.58, 1.2);
       const ang = rnd(0, Math.PI * 2);
       const hSpd = speed * rnd(0.5, 1.18);
@@ -280,14 +406,15 @@ export class FxSystem {
 
   public hitImpact(x: number, y: number, z: number, c: number, power = 1, yaw = 0): void {
     const pw = Math.max(0.52, Math.min(1.22, power));
-    if (this.fx.length < 100) {
+    if (this.fx.length < this.maxFx) {
       this.flash(x, y, z, 0xfff8e2, 0.11 * pw, 0.065, this.octGeo);
       this.flash(x, y, z, c, 0.18 * pw, 0.085, this.octGeo);
       this.softRing(x, y, z, c, 0.075 * pw, 1.85 * pw, 0.105, 0.78, -Math.PI * 0.36, yaw, 0.86);
     }
     const nSparks = Math.round(3 + pw * 1.5);
     const spd = 2.0 * pw;
-    for (let i = 0; i < nSparks && this.ps.length < 155; i++) {
+    const psCap = Math.max(12, this.maxParticles - 10);
+    for (let i = 0; i < nSparks && this.ps.length < psCap; i++) {
       const ang = yaw + (i / nSparks) * Math.PI * 2 + rnd(-0.24, 0.24);
       const hSpd = spd * rnd(0.6, 1.18);
       const s = 0.018 * pw * rnd(0.72, 1.15);
@@ -323,19 +450,10 @@ export class FxSystem {
     tiltZ = 0,
     innerRatio = 0.82
   ): void {
-    if (this.fx.length > 105) return;
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(innerRatio, 1.0, 18),
-      new THREE.MeshBasicMaterial({
-        color: c,
-        transparent: true,
-        opacity: maxOp,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      })
+    if (this.fx.length > this.maxFx + 5) return;
+    const ring = this.acquirePooledMesh(
+      this.getSharedRingGeo(innerRatio, 18),
+      this.acquireBasicMat(c, maxOp, { side: THREE.DoubleSide, polyOffset: true, pf: -2, pu: -2 })
     );
     ring.rotation.order = 'YXZ';
     ring.rotation.x = tiltX;
@@ -734,7 +852,7 @@ export class FxSystem {
     r: number,
     sweepRad = 2.4
   ): void {
-    if (this.fx.length > 105) return;
+    if (this.fx.length > this.maxFx + 5) return;
     const g = grp(this.scene, x, y, z);
     g.rotation.y = yaw;
     const isFull = sweepRad >= Math.PI * 1.95;
@@ -799,7 +917,7 @@ export class FxSystem {
   }
 
   public thrust(x: number, y: number, z: number, yaw: number, c: number, len = 0.95, w = 0.068): void {
-    if (this.fx.length > 105) return;
+    if (this.fx.length > this.maxFx + 5) return;
     const clampedLen = Math.min(len * 0.76, 0.88);
     const clampedW = Math.min(w, 0.068) * 0.66;
     const dx = Math.sin(yaw);
@@ -869,7 +987,7 @@ export class FxSystem {
     speed = 18,
     hitBurst = true
   ): void {
-    if (this.fx.length > 108) return;
+    if (this.fx.length > this.maxFx + 8) return;
     const dx = x1 - x0;
     const dy = y1 - y0;
     const dz = z1 - z0;
@@ -918,7 +1036,7 @@ export class FxSystem {
   }
 
   public beam(x: number, y0: number, z: number, c: number, r = 0.12, h = 2.6, l = 0.22): void {
-    if (this.fx.length > 105) return;
+    if (this.fx.length > this.maxFx + 5) return;
     const sleekR = Math.min(r * 0.42, 0.082);
     const sleekH = Math.min(h * 0.68, 2.05);
     const dur = Math.min(l * 0.62, 0.145);
@@ -957,22 +1075,13 @@ export class FxSystem {
   }
 
   public wave(x: number, z: number, c: number, r: number, y?: number): void {
-    if (this.fx.length > 105) return;
+    if (this.fx.length > this.maxFx + 5) return;
     const isWorldExpand = r >= 5;
     const targetR = isWorldExpand ? r : Math.min(r * 0.54, 1.02);
     const dur = isWorldExpand ? 0.38 : 0.135;
-    const m = new THREE.Mesh(
-      new THREE.RingGeometry(0.89, 1, 22),
-      new THREE.MeshBasicMaterial({
-        color: c,
-        transparent: true,
-        opacity: 0.86,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      })
+    const m = this.acquirePooledMesh(
+      this.getSharedRingGeo(0.89, 22),
+      this.acquireBasicMat(c, 0.86, { side: THREE.DoubleSide, polyOffset: true, pf: -2, pu: -2 })
     );
     m.rotation.x = -Math.PI / 2;
     m.position.set(x, y == null ? 0.05 : y, z);
@@ -992,21 +1101,12 @@ export class FxSystem {
     mvx = 0,
     mvz = 0
   ): void {
-    if (this.fx.length > 94) return;
+    if (this.fx.length > Math.max(24, this.maxFx - 6)) return;
     if (mode === 'takeoff' || mode === 'land') {
       const isTakeoff = mode === 'takeoff';
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(isTakeoff ? 0.8 : 0.84, 0.98, 16),
-        new THREE.MeshBasicMaterial({
-          color: c,
-          transparent: true,
-          opacity: isTakeoff ? 0.28 : 0.24,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-          polygonOffset: true,
-          polygonOffsetFactor: -2,
-          polygonOffsetUnits: -2,
-        })
+      const ring = this.acquirePooledMesh(
+        this.getSharedRingGeo(isTakeoff ? 0.8 : 0.84, 16),
+        this.acquireBasicMat(c, isTakeoff ? 0.28 : 0.24, { side: THREE.DoubleSide, polyOffset: true, pf: -2, pu: -2 })
       );
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(x, y + (isTakeoff ? 0.05 : 0.04), z);
@@ -1037,15 +1137,7 @@ export class FxSystem {
         for (let i = 0; i < wispCount; i++) {
           const ang = Math.random() * Math.PI * 2 + i * Math.PI;
           const rad = 0.11 * scale;
-          const wisp = new THREE.Mesh(
-            this.cylGeo,
-            new THREE.MeshBasicMaterial({
-              color: c,
-              transparent: true,
-              opacity: 0.2,
-              depthWrite: false,
-            })
-          );
+          const wisp = this.acquirePooledMesh(this.cylGeo, this.acquireBasicMat(c, 0.2));
           const wx = 0.013 * scale;
           const wy = 0.18 * scale;
           wisp.position.set(x + Math.cos(ang) * rad, y + 0.12 * scale, z + Math.sin(ang) * rad);
@@ -1078,15 +1170,7 @@ export class FxSystem {
       return;
     }
 
-    const wisp = new THREE.Mesh(
-      this.cylGeo,
-      new THREE.MeshBasicMaterial({
-        color: c,
-        transparent: true,
-        opacity: 0.16,
-        depthWrite: false,
-      })
-    );
+    const wisp = this.acquirePooledMesh(this.cylGeo, this.acquireBasicMat(c, 0.16));
     const spd = Math.hypot(mvx, mvz);
     const wx = 0.011 * scale;
     const wy = 0.21 * scale;
@@ -1135,7 +1219,7 @@ export class FxSystem {
     scale = 0.72
   ): void {
     const spd = Math.hypot(mvx, mvz);
-    if (spd < 0.08 || this.fx.length > 106) return;
+    if (spd < 0.08 || this.fx.length > this.maxFx + 6) return;
     const fx = mvx / spd;
     const fz = mvz / spd;
     // Perpendicular right vector for left/right flank slipstream streaks
@@ -1144,22 +1228,14 @@ export class FxSystem {
     const yaw = Math.atan2(fx, fz);
 
     for (const side of [-1, 1]) {
-      if (this.fx.length > 110) break;
+      if (this.fx.length > this.maxFx + 10) break;
       const lat = side * rnd(0.24, 0.38) * scale;
       const back = rnd(-0.18, 0.06) * scale;
       const hOff = rnd(0.18, 0.56) * scale;
       const wx = 0.0085 * scale;
       const wy = rnd(0.42, 0.68) * scale;
       const maxOp = rnd(0.22, 0.32);
-      const streak = new THREE.Mesh(
-        this.cylGeo,
-        new THREE.MeshBasicMaterial({
-          color: c,
-          transparent: true,
-          opacity: maxOp,
-          depthWrite: false,
-        })
-      );
+      const streak = this.acquirePooledMesh(this.cylGeo, this.acquireBasicMat(c, maxOp));
       streak.position.set(x + rx * lat + fx * back, y + hOff, z + rz * lat + fz * back);
       streak.rotation.order = 'YXZ';
       streak.rotation.y = yaw;
@@ -1191,18 +1267,10 @@ export class FxSystem {
   }
 
   public flash(x: number, y: number, z: number, c: number, s: number, l: number, geo?: THREE.BufferGeometry): void {
-    if (this.fx.length > 108) return;
+    if (this.fx.length > this.maxFx + 8) return;
     const dur = Math.min(l * 0.65, 0.105);
     const sz = geo ? Math.min(s, 0.44) : Math.min(s * 0.42, 0.38);
-    const m = new THREE.Mesh(
-      geo || this.octGeo,
-      new THREE.MeshBasicMaterial({
-        color: c,
-        transparent: true,
-        opacity: 0.92,
-        depthWrite: false,
-      })
-    );
+    const m = this.acquirePooledMesh(geo || this.octGeo, this.acquireBasicMat(c, 0.92));
     m.position.set(x, y, z);
     m.scale.setScalar(sz * 0.45);
     m.castShadow = false;
@@ -1564,7 +1632,7 @@ export class FxSystem {
     ownerKey?: string
   ): void {
     if (ownerKey) this.cancelGuardBarrier(ownerKey);
-    if (this.fx.length >= 115) return;
+    if (this.fx.length >= this.maxFx + 15) return;
 
     const life = Math.max(0.25, Math.min(2.2, dur));
     const root = new THREE.Group();
@@ -1673,7 +1741,8 @@ export class FxSystem {
 
   public guardPulseShard(x: number, y: number, z: number, c: number, yaw = 0): void {
     // Rising crisp diamond crystal sparks — zero circle/ring
-    for (let i = 0; i < 3 && this.ps.length < 160; i++) {
+    const psCap = Math.max(12, this.maxParticles - 5);
+    for (let i = 0; i < 3 && this.ps.length < psCap; i++) {
       const ang = yaw + (i / 3) * Math.PI * 2 + rnd(-0.3, 0.3);
       const rad = rnd(0.28, 0.44);
       const s = rnd(0.02, 0.032);
@@ -1699,7 +1768,7 @@ export class FxSystem {
 
   public guardDeflectCross(x: number, y: number, z: number, c: number, yaw = 0, ownerKey?: string): void {
     if (ownerKey) this.cancelGuardBarrier(ownerKey);
-    if (this.fx.length >= 115) return;
+    if (this.fx.length >= this.maxFx + 15) return;
 
     const root = new THREE.Group();
     root.position.set(x, y + 0.46, z);
@@ -1780,7 +1849,8 @@ export class FxSystem {
     });
 
     // Crisp outward octahedral deflect sparks
-    for (let i = 0; i < 8 && this.ps.length < 162; i++) {
+    const psCap = Math.max(12, this.maxParticles - 3);
+    for (let i = 0; i < 8 && this.ps.length < psCap; i++) {
       const ang = yaw + (i / 8) * Math.PI * 2 + rnd(-0.22, 0.22);
       const spd = rnd(1.8, 3.3);
       const sz = rnd(0.022, 0.036);
@@ -1805,7 +1875,7 @@ export class FxSystem {
 
   public guardBreakShatter(x: number, y: number, z: number, c: number, ownerKey?: string): void {
     if (ownerKey) this.cancelGuardBarrier(ownerKey);
-    if (this.fx.length >= 115) return;
+    if (this.fx.length >= this.maxFx + 15) return;
 
     const root = new THREE.Group();
     root.position.set(x, y + 0.45, z);
@@ -1848,7 +1918,7 @@ export class FxSystem {
     });
 
     // Shattering broken shield crystal shards falling with gravity
-    for (let i = 0; i < 11 && this.ps.length < 164; i++) {
+    for (let i = 0; i < 11 && this.ps.length < this.maxParticles; i++) {
       const ang = (i / 11) * Math.PI * 2 + rnd(-0.25, 0.25);
       const spd = rnd(1.5, 3.4);
       const sz = rnd(0.032, 0.056);
@@ -1879,7 +1949,7 @@ export class FxSystem {
     scale = 0.85,
     dur = 0.28
   ): void {
-    if (this.fx.length >= 115) return;
+    if (this.fx.length >= this.maxFx + 15) return;
     const root = new THREE.Group();
     root.position.set(x, y, z);
     this.scene.add(root);
@@ -1928,7 +1998,7 @@ export class FxSystem {
     yaw = 0,
     isUlt = false
   ): void {
-    if (this.fx.length >= 115) return;
+    if (this.fx.length >= this.maxFx + 15) return;
     const pw = Math.max(0.75, Math.min(1.55, power));
     const root = new THREE.Group();
     root.position.set(x, y, z);
@@ -2031,7 +2101,7 @@ export class FxSystem {
 
     // Sharp octahedral sparks rising skyward
     const nSparks = isUlt ? 10 : 6;
-    for (let i = 0; i < nSparks && this.ps.length < 164; i++) {
+    for (let i = 0; i < nSparks && this.ps.length < this.maxParticles; i++) {
       const ang = (i / nSparks) * Math.PI * 2 + rnd(-0.22, 0.22);
       const spd = rnd(1.0, 2.5) * pw;
       const sz = rnd(0.024, 0.04) * pw;
@@ -2083,7 +2153,7 @@ export class FxSystem {
       const f = this.fx[i];
       if (f.martialFx?.kind === 'ultimateAura' && f.martialFx.ownerKey === ownerKey) {
         f.m.position.set(x, y, z);
-        if (dt > 0 && f.martialFx.tier === 'ult' && f.t > f.l * 0.22 && this.ps.length < 152) {
+        if (dt > 0 && f.martialFx.tier === 'ult' && f.t > f.l * 0.22 && this.ps.length < Math.max(10, this.maxParticles - 12)) {
           f.martialFx.sparkAcc = (f.martialFx.sparkAcc || 0) + dt;
           if (f.martialFx.sparkAcc >= 0.075) {
             f.martialFx.sparkAcc = 0;
@@ -2124,7 +2194,7 @@ export class FxSystem {
     ownerKey?: string
   ): void {
     if (ownerKey) this.cancelUltimateAura(ownerKey);
-    if (this.fx.length >= 115) return;
+    if (this.fx.length >= this.maxFx + 15) return;
 
     const isUlt = tier === 'ult';
     const life = Math.max(0.45, Math.min(2.1, dur));
@@ -2295,7 +2365,8 @@ export class FxSystem {
     this.flash(x, y + 0.48, z, isUlt ? 0xfff8dc : c, isUlt ? 0.44 : 0.34, 0.12);
     this.chargeStarPulse(x, y + 0.05, z, c, isUlt ? 1.12 : 0.86, 0.3);
     const nInit = isUlt ? 7 : 4;
-    for (let i = 0; i < nInit && this.ps.length < 162; i++) {
+    const psCap = Math.max(12, this.maxParticles - 3);
+    for (let i = 0; i < nInit && this.ps.length < psCap; i++) {
       const ang = (i / nInit) * Math.PI * 2 + rnd(-0.2, 0.2);
       const rad = rnd(0.16, 0.34);
       const sz = rnd(0.02, 0.036) * pw;
@@ -2331,7 +2402,7 @@ export class FxSystem {
     isBoss = false,
     isElite = false
   ): void {
-    if (this.fx.length >= 115) return;
+    if (this.fx.length >= this.maxFx + 15) return;
     const pw = Math.max(0.75, Math.min(1.65, scale * (isBoss ? 1.32 : isElite ? 1.14 : 1.0)));
 
     const root = new THREE.Group();
@@ -2418,7 +2489,8 @@ export class FxSystem {
 
     // Inward-spiraling materializing motes
     const nMotes = isBoss ? 8 : 5;
-    for (let i = 0; i < nMotes && this.ps.length < 160; i++) {
+    const psCap = Math.max(12, this.maxParticles - 5);
+    for (let i = 0; i < nMotes && this.ps.length < psCap; i++) {
       const ang = (i / nMotes) * Math.PI * 2 + rnd(-0.2, 0.2);
       const rad = rnd(0.45, 0.66) * pw;
       const sz = rnd(0.018, 0.028) * pw;
@@ -2448,7 +2520,7 @@ export class FxSystem {
    * after the KO dimensional portal closes or when a duelist withdraws.
    */
   public eternalMonsterVanishFx(x: number, y: number, z: number, c: number, scale = 1): void {
-    if (this.fx.length >= 115) return;
+    if (this.fx.length >= this.maxFx + 15) return;
     const pw = Math.max(0.75, Math.min(1.5, scale));
 
     const root = new THREE.Group();
@@ -2516,7 +2588,8 @@ export class FxSystem {
     });
 
     // Quiet ascending mist motes (no burst flash, no gravity drop)
-    for (let i = 0; i < 6 && this.ps.length < 160; i++) {
+    const psCap = Math.max(12, this.maxParticles - 5);
+    for (let i = 0; i < 6 && this.ps.length < psCap; i++) {
       const ang = (i / 6) * Math.PI * 2 + rnd(-0.3, 0.3);
       const rad = rnd(0.08, 0.28) * pw;
       const sz = rnd(0.015, 0.025) * pw;
@@ -2558,14 +2631,14 @@ export class FxSystem {
     const pw = Math.max(0.85, Math.min(1.75, scale * (isBoss ? 1.38 : isElite ? 1.16 : 1.0)));
 
     // 1. Crisp directional X-finisher cross slashes + bright core flash
-    if (this.fx.length < 108) {
+    if (this.fx.length < this.maxFx + 8) {
       this.slash(x, y + 0.44 * pw, z, yaw, killerColor, 0.48, 0.84 * pw, 2.55);
       this.slash(x, y + 0.42 * pw, z, yaw + 0.28, 0xfff8dc, -0.52, 0.72 * pw, 2.25);
       this.flash(x, y + 0.44 * pw, z, 0xfff8e2, 0.38 * pw, 0.14, this.octGeo);
       this.flash(x, y + 0.44 * pw, z, killerColor, 0.54 * pw, 0.22, this.octGeo);
     }
 
-    if (this.fx.length < 115) {
+    if (this.fx.length < this.maxFx + 15) {
       const root = new THREE.Group();
       root.position.set(x, y, z);
       root.rotation.y = yaw;
@@ -2662,7 +2735,7 @@ export class FxSystem {
 
     // 5. High-energy outward octahedral soul shards with gravity arc
     const nSparks = isBoss ? 14 : isElite ? 10 : 8;
-    for (let i = 0; i < nSparks && this.ps.length < 164; i++) {
+    for (let i = 0; i < nSparks && this.ps.length < this.maxParticles; i++) {
       const ang = yaw + (i / nSparks) * Math.PI * 2 + rnd(-0.24, 0.24);
       const spd = rnd(1.45, 2.95) * pw;
       const sz = rnd(0.022, 0.04) * pw;
@@ -2688,12 +2761,12 @@ export class FxSystem {
 
   public bossSlamDust(x: number, y: number, z: number, color: number, scale = 1): void {
     const pw = Math.max(0.6, Math.min(1.6, scale));
-    if (this.fx.length < 110) {
+    if (this.fx.length < this.maxFx + 10) {
       this.wave(x, z, color, 1.05 * pw, y + 0.05);
       this.wave(x, z, 0xfff0c8, 0.65 * pw, y + 0.06);
     }
     const n = Math.round(7 * pw);
-    for (let i = 0; i < n && this.ps.length < 164; i++) {
+    for (let i = 0; i < n && this.ps.length < this.maxParticles; i++) {
       const ang = (i / n) * Math.PI * 2 + rnd(-0.22, 0.22);
       const spd = rnd(1.3, 2.5) * pw;
       const sz = rnd(0.024, 0.044) * pw;
@@ -2718,12 +2791,12 @@ export class FxSystem {
 
   public monsterSpawnFx(x: number, y: number, z: number, color: number, isBoss = false, isElite = false): void {
     const pw = isBoss ? 1.28 : isElite ? 0.92 : 0.72;
-    if (this.fx.length < 110) {
+    if (this.fx.length < this.maxFx + 10) {
       this.wave(x, z, color, 0.92 * pw, y + 0.05);
       this.flash(x, y + 0.42 * pw, z, color, 0.42 * pw, 0.28, this.octGeo);
     }
     const n = isBoss ? 8 : 5;
-    for (let i = 0; i < n && this.ps.length < 164; i++) {
+    for (let i = 0; i < n && this.ps.length < this.maxParticles; i++) {
       const ang = (i / n) * Math.PI * 2 + rnd(-0.2, 0.2);
       const rad = rnd(0.18, 0.48) * pw;
       const sz = rnd(0.018, 0.032) * pw;
@@ -2780,7 +2853,7 @@ export class FxSystem {
     ownerKey?: string
   ): void {
     if (ownerKey) this.cancelBossUltFx(ownerKey);
-    if (this.fx.length >= 138) return;
+    if (this.fx.length >= this.maxFx + 35) return;
 
     const pw = Math.max(0.75, Math.min(1.5, scale));
     const life = Math.max(0.3, Math.min(1.1, dur));
@@ -2931,7 +3004,7 @@ export class FxSystem {
     fullFx = true
   ): void {
     if (ownerKey) this.cancelBossUltFx(ownerKey);
-    if (this.fx.length >= 138) return;
+    if (this.fx.length >= this.maxFx + 35) return;
 
     const pw = Math.max(0.75, Math.min(1.5, scale));
     const kind = ((zType % 4) + 4) % 4;
@@ -3208,7 +3281,7 @@ export class FxSystem {
     if (fullFx) {
       this.flash(x, y + 1.05 * pw, z, 0xfff8dc, 1.15 * pw, 0.22, this.octGeo);
       const nSparks = 14;
-      for (let i = 0; i < nSparks && this.ps.length < 164; i++) {
+      for (let i = 0; i < nSparks && this.ps.length < this.maxParticles; i++) {
         const ang = (i / nSparks) * Math.PI * 2 + rnd(-0.2, 0.2);
         const spd = rnd(2.1, 4.1) * pw;
         const sz = rnd(0.028, 0.05) * pw;
@@ -3705,10 +3778,7 @@ export class FxSystem {
           this.disposeObjectTree(f.m);
         } else {
           const o = (f.mt || f.m) as THREE.Mesh;
-          if (o.material) (o.material as THREE.Material).dispose();
-          if (o.geometry && !this.sharedGeos.has(o.geometry)) {
-            o.geometry.dispose();
-          }
+          this.recycleOrDisposeMesh(o);
         }
         return false;
       }
@@ -3725,7 +3795,7 @@ export class FxSystem {
       const m = q.m;
       if (!Number.isFinite(q.l) || q.l <= 0) {
         this.scene.remove(m);
-        (m.material as THREE.Material).dispose();
+        this.recycleOrDisposeMesh(m);
         this.ps.splice(i, 1);
         continue;
       }
@@ -3765,7 +3835,7 @@ export class FxSystem {
       }
       if (q.l <= 0) {
         this.scene.remove(m);
-        (m.material as THREE.Material).dispose();
+        this.recycleOrDisposeMesh(m);
         this.ps.splice(i, 1);
       }
     }
@@ -3778,16 +3848,13 @@ export class FxSystem {
         this.disposeObjectTree(f.m);
       } else {
         const o = (f.mt || f.m) as THREE.Mesh;
-        if (o.material) (o.material as THREE.Material).dispose();
-        if (o.geometry && !this.sharedGeos.has(o.geometry)) {
-          o.geometry.dispose();
-        }
+        this.recycleOrDisposeMesh(o);
       }
     }
     this.fx = [];
     for (const q of this.ps) {
       this.scene.remove(q.m);
-      (q.m.material as THREE.Material).dispose();
+      this.recycleOrDisposeMesh(q.m);
     }
     this.ps = [];
   }

@@ -378,10 +378,11 @@ canvas {
 #topCfg:active {
   transform: scale(0.93);
 }
-.topIconBtn.isMuted {
-  color: #fca5a5;
-  background: rgba(128, 36, 30, 0.42);
-  border-color: rgba(248, 113, 113, 0.35);
+.topIconBtn.isHudClean {
+  color: #a7f3d0;
+  background: rgba(24, 96, 68, 0.56);
+  border-color: rgba(110, 231, 183, 0.68);
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.24);
 }
 .topStoryBtn.hasUnread {
   border-color: #ffd26a;
@@ -560,6 +561,46 @@ canvas {
   font-size: 10px;
   font-weight: 800;
   line-height: 1.2;
+}
+.quickRecruitNotifDot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 99px;
+  background: #e23e24;
+  border: 1.5px solid #ffe49c;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65), 0 0 8px rgba(255, 112, 68, 0.72);
+  pointer-events: none;
+  z-index: 2;
+  animation: quickRecruitNotifPulse 1.5s ease-in-out infinite;
+}
+.quickRecruitNotifDot::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 99px;
+  border: 1.5px solid rgba(255, 130, 88, 0.75);
+  animation: quickRecruitNotifRing 1.5s ease-out infinite;
+}
+@keyframes quickRecruitNotifPulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.16);
+  }
+}
+@keyframes quickRecruitNotifRing {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
 }
 .quickHudBtn.isIconOnly,
 #camSwitch.isIconOnly {
@@ -5013,6 +5054,12 @@ canvas {
   background: #231306;
   color: #fff6dc;
   resize: vertical;
+}
+.setSaveFileRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
 }
 .setWarnText {
   margin: 0 0 6px;
@@ -9543,7 +9590,9 @@ canvas {
   .lineageHeroHalo,
   .lineagePortraitWrap,
   .lineageCrestStamp,
-  .lineageResultBox {
+  .lineageResultBox,
+  .quickRecruitNotifDot,
+  .quickRecruitNotifDot::after {
     animation: none;
   }
 }
@@ -24884,3 +24933,180 @@ canvas {
     transition: none !important;
   }
 }
+
+.recruitModalCard {
+  width: min(680px, calc(100vw - 24px));
+  max-height: min(86dvh, 720px);
+  display: flex;
+  flex-direction: column;
+}
+.recruitRuleStrip {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 210, 90, 0.08);
+  border: 1px solid rgba(255, 210, 90, 0.22);
+  color: #f3e2b7;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.recruitModalBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+}
+.recruitPityCard {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(18, 25, 36, 0.72);
+  border: 1px solid rgba(255, 210, 90, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.recruitPityTop {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: #f4e6c8;
+}
+.recruitPityTop small {
+  color: #c8d2e3;
+  font-size: 11px;
+}
+.recruitGradeSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.recruitGradeGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 560px) {
+  .recruitGradeGrid {
+    grid-template-columns: 1fr;
+  }
+}
+.recruitGradeCard {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(16, 22, 32, 0.78);
+  border: 1px solid color-mix(in srgb, var(--rc, #d8d0bc) 34%, rgba(255, 255, 255, 0.1));
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.recruitGradeCard.r3 {
+  background: linear-gradient(135deg, rgba(64, 46, 12, 0.56), rgba(18, 24, 34, 0.85));
+}
+.recruitGradeCard.r2 {
+  background: linear-gradient(135deg, rgba(16, 44, 68, 0.52), rgba(18, 24, 34, 0.85));
+}
+.recruitGradeHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.recruitGradeRate {
+  font-size: 11px;
+  color: #d7e2f2;
+  white-space: nowrap;
+}
+.recruitGradeMulti {
+  font-size: 11.5px;
+  color: #f3e4c2;
+  font-weight: 600;
+}
+.recruitGradeDesc {
+  font-size: 11px;
+  color: #aebbd0;
+  line-height: 1.35;
+}
+.recruitRevealCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--rc, #d8d0bc) 16%, rgba(16, 22, 32, 0.92)), rgba(14, 19, 28, 0.94));
+  border: 1px solid color-mix(in srgb, var(--rc, #d8d0bc) 55%, transparent);
+}
+.recruitRevealPortrait {
+  width: 64px;
+  height: 64px;
+  flex: 0 0 64px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(8, 12, 20, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.recruitRevealBody {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.recruitRevealTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.discipleGradeBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid currentColor;
+  background: rgba(10, 14, 22, 0.6);
+}
+.recruitPityTag {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffe37a;
+}
+.recruitRevealName {
+  font-size: 15px;
+  font-weight: 700;
+}
+.recruitRevealStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11.5px;
+  color: #e6eefc;
+}
+.recruitRevealEta {
+  font-size: 11px;
+  color: #9be0ff;
+}
+.recruitPendingBanner,
+.recruitFullBanner {
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.recruitPendingBanner {
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  color: #b8ebff;
+}
+.recruitFullBanner {
+  background: rgba(248, 113, 113, 0.1);
+  border: 1px solid rgba(248, 113, 113, 0.3);
+  color: #fecaca;
+}
+

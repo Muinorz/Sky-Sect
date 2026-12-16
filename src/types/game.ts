@@ -10,6 +10,31 @@ export interface TileCoord {
   root?: THREE.Group;
 }
 
+export interface GhostPosFields {
+  ghost?: number;
+  ghostDur?: number;
+  ghostH?: number;
+  ghostExt?: number;
+  windT?: number;
+  stk?: number;
+  ghostVoidLeap?: number;
+  ghostLandX?: number | null;
+  ghostLandZ?: number | null;
+  landT?: number;
+  anc?: { x: number; z: number } | null;
+  anT?: number;
+  anDetour?: number;
+  progT?: number;
+  bestTargetD?: number | null;
+  lp?: { x: number; z: number } | null;
+  st?: number;
+  idle?: number;
+  wpKey?: string;
+}
+
+export type GhostPoint = { x: number; z: number } & GhostPosFields;
+export type GhostVector3 = THREE.Vector3 & GhostPosFields;
+
 export interface BedSlotMeta {
   lx: number;
   lz: number;
@@ -171,6 +196,7 @@ export interface DiscipleData {
   lv: number;
   ex: number;
   t: number; // tier 0..4
+  r?: 0 | 1 | 2 | 3; // talent grade: 0 common, 1 spirit, 2 precious, 3 immortal
   ln: number; // -1 unawakened, 0..11 professions (5 = steward)
   s: number[]; // [maxHp, atk, def, spd, qi]
   hp: number;
@@ -708,6 +734,7 @@ export interface RecruitBoardState {
 
 export interface PendingRecruitEntry {
   remSec: number;
+  disciple?: DiscipleData;
 }
 
 export type EndlessTowerBlessingId =
@@ -825,6 +852,8 @@ export interface SectState {
   v6?: number;
   v7?: number;
   v8?: number;
+  v9?: number;
+  freeRecruitUsed?: boolean;
   raid?: number;
   rest?: number;
   need?: number;

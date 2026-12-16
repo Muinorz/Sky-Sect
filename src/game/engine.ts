@@ -3,8 +3,11 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { AudioEngine, type SfxKey, type SfxOptions } from './audio';
 import {
   BUILDING_INFO,
+  computeWorkerBaseStats,
   COST,
   CP,
+  DISCIPLE_GRADE_META,
+  type DiscipleGrade,
   ERA,
   FN,
   getDiscipleExpNeed,
@@ -12,9 +15,11 @@ import {
   getLineageSkillScaling,
   getWorkerCraftNextThreshold,
   getWorkerCraftRank,
+  getWorkerTraitIndexByName,
   LN,
   NBIC,
   RECRUIT_COIN_COST,
+  RECRUIT_ESS_COST,
   STORY,
   STORY_ORDER,
   WORKER_SPECIALTIES,
@@ -640,7 +645,7 @@ export class SkySectEngine {
     kind: 'player' | 'crit' | 'enemy' | 'skill';
   }[] = [];
 
-  private quests: [string, () => boolean, number][];
+  private quests: [string, () => boolean, number, number][];
 
   constructor(container: HTMLElement, cb: EngineCallbacks) {
     this.container = container;
@@ -651,8 +656,33 @@ export class SkySectEngine {
     // Load saved state metadata
     let seed = (Math.random() * 4294967296) >>> 0;
     try {
-      const q = JSON.parse(localStorage.getItem('skyisl_save') || 'null') as SaveData | null;
-      if (q && typeof q === 'object' && q.v === 1 && Array.isArray(q.bl)) {
+      let q: SaveData | null = null;
+      const rawPrimary = localStorage.getItem('skyisl_save');
+      if (rawPrimary) {
+        try {
+          const parsed = JSON.parse(rawPrimary) as SaveData | null;
+          if (parsed && typeof parsed === 'object' && parsed.v === 1 && Array.isArray(parsed.bl)) {
+            q = parsed;
+          }
+        } catch {
+          q = null;
+        }
+      }
+      if (!q) {
+        const rawBackup = localStorage.getItem('skyisl_save_bak');
+        if (rawBackup) {
+          try {
+            const parsedBak = JSON.parse(rawBackup) as SaveData | null;
+            if (parsedBak && typeof parsedBak === 'object' && parsedBak.v === 1 && Array.isArray(parsedBak.bl)) {
+              q = parsedBak;
+              localStorage.setItem('skyisl_save', rawBackup);
+            }
+          } catch {
+            q = null;
+          }
+        }
+      }
+      if (q) {
         this.ld = q;
         seed = (Number(q.seed) || seed) >>> 0;
       }
@@ -821,6 +851,7 @@ export class SkySectEngine {
 
     // Initialize Fx, World, and Sect
     this.fx = new FxSystem(this.scene);
+    this.syncFxBudget();
     this.world = new WorldState(this.scene, this.seed, this.fx, {
       toast: (s) => this.toast(s),
       pop: (x, z, t) => this.pop(x, z, t),
@@ -907,16 +938,16 @@ export class SkySectEngine {
     });
 
     this.quests = [
-      ['รับศิษย์เอก 2 คน', () => this.world.vs.filter((v) => !v.wk).length >= 2, 20],
-      ['ศิษย์ปลุกสายพลังคนแรก', () => this.world.vs.some((v) => v.sx && v.sx.ln >= 0), 25],
-      ['สร้างตึกระดับ 3 สักหลัง', () => this.world.bl.some((b) => b.l >= 3), 30],
-      ['ล้มบอสเกาะเมฆาขาว', () => this.sect.st.k[0] > 0, 40],
-      ['เปิดเกาะวายุคลั่ง', () => this.sect.st.un >= 2, 55],
-      ['มียอดฝีมือในสำนัก', () => this.world.vs.some((v) => v.sx && v.sx.t >= 2), 70],
-      ['ล้มบอสเกาะวายุคลั่ง', () => this.sect.st.k[1] > 0, 90],
-      ['สำนักถึงยุคมหานคร', () => this.world.era >= 2, 130],
-      ['ล้มบอสเกาะเพลิงอัคคี', () => this.sect.st.k[2] > 0, 175],
-      ['ล้มบอสเกาะบัลลังก์มังกร', () => this.sect.st.k[3] > 0, 0],
+      ['รับศิษย์เอก 2 คน', () => this.world.vs.filter((v) => !v.wk).length >= 2, 20, 50],
+      ['ศิษย์ปลุกสายพลังคนแรก', () => this.world.vs.some((v) => v.sx && v.sx.ln >= 0), 25, 80],
+      ['สร้างตึกระดับ 3 สักหลัง', () => this.world.bl.some((b) => b.l >= 3), 30, 120],
+      ['ล้มบอสเกาะเมฆาขาว', () => this.sect.st.k[0] > 0, 40, 200],
+      ['เปิดเกาะวายุคลั่ง', () => this.sect.st.un >= 2, 55, 320],
+      ['มียอดฝีมือในสำนัก', () => this.world.vs.some((v) => v.sx && v.sx.t >= 2), 70, 480],
+      ['ล้มบอสเกาะวายุคลั่ง', () => this.sect.st.k[1] > 0, 90, 750],
+      ['สำนักถึงยุคมหานคร', () => this.world.era >= 2, 130, 1200],
+      ['ล้มบอสเกาะเพลิงอัคคี', () => this.sect.st.k[2] > 0, 175, 1800],
+      ['ล้มบอสเกาะบัลลังก์มังกร', () => this.sect.st.k[3] > 0, 0, 2800],
     ];
 
     this.fit(true);
@@ -1017,6 +1048,12 @@ export class SkySectEngine {
     }
   }
 
+  private syncFxBudget(): void {
+    if (!this.fx) return;
+    this.fx.maxParticles = this.perfTier >= 2 ? 55 : this.perfTier === 1 ? 105 : 165;
+    this.fx.maxFx = this.perfTier >= 2 ? 38 : this.perfTier === 1 ? 66 : 100;
+  }
+
   private applyQualitySettings(resetAutoTier = true): void {
     if (this.isSwGl) {
       this.perfTier = 2;
@@ -1033,6 +1070,7 @@ export class SkySectEngine {
     this.slowFrameAccumSec = 0;
 
     this.syncShadowSettings();
+    this.syncFxBudget();
     this.fit(true);
   }
 
@@ -2284,9 +2322,37 @@ export class SkySectEngine {
             profile: savedWorker.profile,
             specialty: savedWorker.wStats?.specialty,
           });
-          if (savedWorker.wStats) v.wStats = { ...savedWorker.wStats };
-          if (savedWorker.maxStamina != null) v.maxStamina = savedWorker.maxStamina;
-          if (savedWorker.stamina != null) v.stamina = savedWorker.stamina;
+          if (savedWorker.wStats) {
+            const ws = { ...savedWorker.wStats };
+            if ((ws.baseGatherSpd ?? ws.gatherSpd ?? 1) < 1.2) {
+              const tIdx = ws.traitIdx ?? getWorkerTraitIndexByName(ws.trait);
+              const nextBase = computeWorkerBaseStats(tIdx);
+              const oldG = ws.baseGatherSpd ?? 1;
+              const oldB = ws.baseBuildSpd ?? 1;
+              const oldM = ws.baseMoveSpd ?? 1;
+              const oldE = ws.baseEndurance ?? 1;
+              ws.baseGatherSpd = nextBase.baseGatherSpd;
+              ws.baseBuildSpd = nextBase.baseBuildSpd;
+              ws.baseMoveSpd = nextBase.baseMoveSpd;
+              ws.baseEndurance = nextBase.baseEndurance;
+              ws.baseYield = nextBase.baseYield;
+              ws.gatherSpd = +(Math.max(nextBase.baseGatherSpd, (ws.gatherSpd || oldG) + (nextBase.baseGatherSpd - oldG))).toFixed(2);
+              ws.buildSpd = +(Math.max(nextBase.baseBuildSpd, (ws.buildSpd || oldB) + (nextBase.baseBuildSpd - oldB))).toFixed(2);
+              ws.moveSpd = +(Math.max(nextBase.baseMoveSpd, (ws.moveSpd || oldM) + (nextBase.baseMoveSpd - oldM))).toFixed(2);
+              ws.endurance = +(Math.max(nextBase.baseEndurance, (ws.endurance || oldE) + (nextBase.baseEndurance - oldE))).toFixed(2);
+              ws.yieldBonus = Math.max(ws.yieldBonus || 0, nextBase.baseYield);
+            }
+            v.wStats = ws;
+          }
+          const upgradedMaxSt = Math.max(80, Math.round(115 * (v.wStats?.endurance || 1)));
+          if (savedWorker.maxStamina != null) {
+            v.maxStamina = Math.max(savedWorker.maxStamina, upgradedMaxSt);
+          } else {
+            v.maxStamina = upgradedMaxSt;
+          }
+          if (savedWorker.stamina != null) {
+            v.stamina = Math.min(v.maxStamina, savedWorker.stamina);
+          }
           v.tired = savedWorker.tired;
           v.manualRest = savedWorker.manualRest;
           continue;
@@ -2382,7 +2448,16 @@ export class SkySectEngine {
           return acc;
         }, []),
       };
-      localStorage.setItem('skyisl_save', JSON.stringify(payload));
+      const serialized = JSON.stringify(payload);
+      try {
+        const prev = localStorage.getItem('skyisl_save');
+        if (prev && prev.length > 20) {
+          localStorage.setItem('skyisl_save_bak', prev);
+        }
+      } catch {
+        // ignore backup quota errors
+      }
+      localStorage.setItem('skyisl_save', serialized);
       this.ld = payload;
       this.savingFlash = true;
       this.emitHud();
@@ -2393,6 +2468,15 @@ export class SkySectEngine {
       if (manual) this.toast('💾 บันทึกเกมแล้ว');
     } catch {
       if (manual) this.toast('บันทึกไม่ได้');
+    }
+  }
+
+  public exportSaveJson(): string {
+    this.saveGame(false);
+    try {
+      return localStorage.getItem('skyisl_save') || '';
+    } catch {
+      return '';
     }
   }
 
@@ -2408,11 +2492,22 @@ export class SkySectEngine {
 
   public importSaveCode(code: string): boolean {
     try {
-      const raw = decodeURIComponent(escape(atob(code.trim())));
+      const trimmed = code.trim();
+      if (!trimmed) return false;
+      const raw = trimmed.startsWith('{')
+        ? trimmed
+        : decodeURIComponent(escape(atob(trimmed)));
       const q = JSON.parse(raw) as SaveData;
       if (!q || q.v !== 1 || !Array.isArray(q.bl)) return false;
+      const normalized = JSON.stringify(q);
       this.noSv = true;
-      localStorage.setItem('skyisl_save', raw);
+      try {
+        const prev = localStorage.getItem('skyisl_save');
+        if (prev) localStorage.setItem('skyisl_save_bak', prev);
+      } catch {
+        // ignore backup quota errors
+      }
+      localStorage.setItem('skyisl_save', normalized);
       location.reload();
       return true;
     } catch {
@@ -2425,6 +2520,7 @@ export class SkySectEngine {
     this.noSv = true;
     try {
       localStorage.removeItem('skyisl_save');
+      localStorage.removeItem('skyisl_save_bak');
     } catch {
       // ignore
     }
@@ -2524,12 +2620,16 @@ export class SkySectEngine {
     this.focusZone(vi);
   }
 
+  public getRecruitPity(): number {
+    return this.sect.ensureRecruitBoard().pity || 0;
+  }
+
   public getRecruitBoard(): RecruitBoardState {
     return this.sect.ensureRecruitBoard();
   }
 
   public getRecruitHireCost(_cand: RecruitCandidate): { type: 'freePick' | 'queue' | 'coin'; cost: number } {
-    if (this.sect.q > 0) return { type: 'queue', cost: 0 };
+    if (this.sect.q > 0 && !this.sect.st.freeRecruitUsed) return { type: 'queue', cost: 0 };
     return { type: 'coin', cost: RECRUIT_COIN_COST };
   }
 
@@ -2545,19 +2645,25 @@ export class SkySectEngine {
     return null;
   }
 
-  public hireRecruitCandidate(_candidateId: string): { queued: true; pendingCount: number; waitSec: number } | null {
-    return this.recruitDirectDisciple();
+  public hireRecruitCandidate(_candidateId: string) {
+    return this.recruitDirectDisciple('coin');
   }
 
-  public recruitDisciple(mode: 'queue' | 'coin' | 'ess' = 'queue'): { queued: true; pendingCount: number; waitSec: number } | null {
-    if (mode === 'queue' && this.sect.q <= 0) {
-      this.toast(`⏳ ยังไม่มีศิษย์ในคิวฟรี — กดรับศิษย์ตรงด้วย ${RECRUIT_COIN_COST} 🪙 ได้เลย`);
-      return null;
+  public recruitDisciple(mode: 'queue' | 'coin' | 'ess' = 'queue') {
+    if (mode === 'queue') {
+      return this.recruitDirectDisciple(this.sect.q > 0 && !this.sect.st.freeRecruitUsed ? 'free' : 'coin');
     }
-    return this.recruitDirectDisciple();
+    return this.recruitDirectDisciple(mode);
   }
 
-  public recruitDirectDisciple(): { queued: true; pendingCount: number; waitSec: number } | null {
+  public recruitDirectDisciple(mode: 'free' | 'coin' | 'ess' = 'coin'): {
+    queued: true;
+    pendingCount: number;
+    waitSec: number;
+    disciple: DiscipleData;
+    grade: DiscipleGrade;
+    hitPity: 'immortal' | 'rare' | null;
+  } | null {
     const activeCount = this.sect.el_().length;
     const pendingQ = this.sect.getPendingRecruits();
     const effectiveCap = Math.min(this.world.eliteCap, this.world.totalPopCap);
@@ -2569,27 +2675,62 @@ export class SkySectEngine {
       );
       return null;
     }
-    const useQueue = this.sect.q > 0;
-    const cost = useQueue ? 0 : RECRUIT_COIN_COST;
-    if (!useQueue && this.gems < cost) {
-      this.toast(`🪙 เหรียญไม่พอ (ต้องการ ${cost} 🪙)`);
+
+    const hasFreeStarter = this.sect.q > 0 && !this.sect.st.freeRecruitUsed;
+    const actualMode: 'free' | 'coin' | 'ess' = hasFreeStarter
+      ? 'free'
+      : mode === 'ess'
+      ? 'ess'
+      : 'coin';
+
+    if (actualMode === 'coin' && this.gems < RECRUIT_COIN_COST) {
+      this.toast(`🪙 เหรียญไม่พอสุ่มศิษย์ (ต้องการ ${RECRUIT_COIN_COST} 🪙)`);
       return null;
     }
-    if (useQueue) this.sect.q--;
-    else this.gems -= cost;
+    if (actualMode === 'ess') {
+      if (this.gems < RECRUIT_ESS_COST.gems || this.sect.st.es < RECRUIT_ESS_COST.es) {
+        const lack: string[] = [];
+        if (this.gems < RECRUIT_ESS_COST.gems) lack.push(`${Math.ceil(RECRUIT_ESS_COST.gems - this.gems)}🪙`);
+        if (this.sect.st.es < RECRUIT_ESS_COST.es) lack.push(`${Math.ceil(RECRUIT_ESS_COST.es - this.sect.st.es)}🔮`);
+        this.toast(`ทรัพยากรไม่พอสุ่มปราณสูง (ขาด ${lack.join(' · ')})`);
+        return null;
+      }
+    }
+
+    if (actualMode === 'free') {
+      this.sect.q = 0;
+      this.sect.st.freeRecruitUsed = true;
+    } else if (actualMode === 'ess') {
+      this.gems -= RECRUIT_ESS_COST.gems;
+      this.sect.st.es -= RECRUIT_ESS_COST.es;
+    } else {
+      this.gems -= RECRUIT_COIN_COST;
+    }
+
+    const usedNames = new Set<string>();
+    for (const p of pendingQ) {
+      if (p.disciple?.name) usedNames.add(p.disciple.name);
+    }
+    const { disciple, grade, hitPity } = this.sect.rollRecruitGacha(actualMode, 0, usedNames);
+    const gMeta = DISCIPLE_GRADE_META[grade] ?? DISCIPLE_GRADE_META[0];
 
     const isFirstArrival = activeCount === 0 && pendingQ.length === 0;
     const lastRem = pendingQ.length ? pendingQ[pendingQ.length - 1].remSec : 0;
     const waitSec = isFirstArrival ? 6 : pendingQ.length ? Math.max(30, lastRem + 6) : 30;
-    pendingQ.push({ remSec: waitSec });
-    this.audio.sfx('ui');
+    pendingQ.push({ remSec: waitSec, disciple });
+    this.audio.sfx(grade >= 2 ? 'lvl' : 'ui');
+    const pityTag = hitPity === 'immortal' ? ' (การันตีเซียน!)' : hitPity === 'rare' ? ' (การันตีล้ำค่า+!)' : '';
+    const rollHeader =
+      actualMode === 'free'
+        ? `🎁 รับศิษย์คนแรกฟรี! ได้ ${gMeta.icon} [${gMeta.name}] ${disciple.name}`
+        : `🎲 สุ่มได้ ${gMeta.icon} ศิษย์ระดับ${gMeta.name} "${disciple.name}"${pityTag}`;
     this.toast(
       pendingQ.length > 1
-        ? `⏳ รับศิษย์เข้าคิว ${pendingQ.length} คน — จะค่อยๆ ออกมาทีละคน (~${Math.ceil(pendingQ[0].remSec)} วิ)`
-        : `⏳ ส่งเทียบเชิญศิษย์แล้ว! จะค่อยๆ เดินทางมาถึงใน ~${waitSec} วินาที`
+        ? `${rollHeader} · รอคิวออกประตูมิติ (~${Math.ceil(pendingQ[0].remSec)} วิ)`
+        : `${rollHeader} — กำลังเดินทางมาถึงใน ~${waitSec} วินาที`
     );
     this.emitHud();
-    return { queued: true, pendingCount: pendingQ.length, waitSec };
+    return { queued: true, pendingCount: pendingQ.length, waitSec, disciple, grade, hitPity };
   }
 
   public pillDisciple(vsIdx: number): void {
@@ -3328,11 +3469,13 @@ export class SkySectEngine {
           if (this.perfTier === 0) {
             this.perfTier = 1;
             this.syncShadowSettings();
+            this.syncFxBudget();
             this.fit(true);
             this.emitHud();
           } else if (this.perfTier === 1) {
             this.perfTier = 2;
             this.syncShadowSettings();
+            this.syncFxBudget();
             this.fit(true);
             this.emitHud();
           }
@@ -3516,7 +3659,7 @@ export class SkySectEngine {
       this.world.eliteCap = effectiveCap;
       this.world.capP = Math.min(this.world.totalPopCap, 4 + this.world.stage);
       this.world.popN = Math.min(this.world.capP, Math.max(2, this.world.vs.length));
-      this.world.capR = 90 + 30 * this.world.stage + 25 * this.world.STO;
+      this.world.capR = 90 + 35 * this.world.stage + 35 * this.world.STO;
 
       const pendingQ = this.sect.getPendingRecruits();
       if (pendingQ.length > 0) {
@@ -3524,12 +3667,15 @@ export class SkySectEngine {
           pendingQ[qi].remSec = Math.max(0, pendingQ[qi].remSec - adt);
         }
         if (pendingQ[0].remSec <= 0) {
-          pendingQ.shift();
+          const arrivalEntry = pendingQ.shift();
           if (this.sect.el_().length < this.world.totalPopCap && this.sect.el_().length < this.world.eliteCap) {
-            const d = this.sect.createNoviceDisciple(this.world.vs.length);
+            const d = arrivalEntry?.disciple ?? this.sect.createNoviceDisciple(this.world.vs.length);
             this.sect.spawnRecruitedDiscipleFromMasterPortal(d);
+            const gMeta = DISCIPLE_GRADE_META[(d.r ?? 0) as DiscipleGrade] ?? DISCIPLE_GRADE_META[0];
             this.audio.sfx('lvl');
-            this.toast(`🌀 ท่านอาจารย์เปิดประตูมิติ — ศิษย์เอก ${d.name} เดินทางมาถึงสำนักแล้ว!`);
+            this.toast(
+              `🌀 ท่านอาจารย์เปิดประตูมิติ — ${gMeta.icon}[${gMeta.name}] ศิษย์เอก ${d.name} เดินทางมาถึงสำนักแล้ว!`
+            );
           }
           if (pendingQ.length > 0 && pendingQ[0].remSec < 6) {
             for (let qi = 0; qi < pendingQ.length; qi++) {
@@ -3547,17 +3693,23 @@ export class SkySectEngine {
           const autoOn = !!this.sect.st.au[0];
           const canAutoDisciple = autoOn && bookedPop < this.world.eliteCap && pendingQ.length === 0;
           if (canAutoDisciple) {
-            const useQueue = this.sect.q > 0;
-            if (useQueue || this.gems >= RECRUIT_COIN_COST) {
-              if (useQueue) this.sect.q--;
-              else this.gems -= RECRUIT_COIN_COST;
+            const useFree = this.sect.q > 0 && !this.sect.st.freeRecruitUsed;
+            if (useFree || this.gems >= RECRUIT_COIN_COST) {
+              if (useFree) {
+                this.sect.q = 0;
+                this.sect.st.freeRecruitUsed = true;
+              } else {
+                this.gems -= RECRUIT_COIN_COST;
+              }
+              const { disciple, grade } = this.sect.rollRecruitGacha(useFree ? 'free' : 'coin');
+              const gMeta = DISCIPLE_GRADE_META[grade] ?? DISCIPLE_GRADE_META[0];
               const waitSec = this.sect.el_().length === 0 ? 6 : 30;
-              pendingQ.push({ remSec: waitSec });
+              pendingQ.push({ remSec: waitSec, disciple });
               this.world.spT = 45;
               this.toast(
-                useQueue
-                  ? `⏳ ส่งเทียบเชิญศิษย์อัตโนมัติ (ฟรี) — จะมาถึงใน ~${waitSec} วินาที`
-                  : `⏳ ส่งเทียบเชิญศิษย์อัตโนมัติ (-${RECRUIT_COIN_COST}🪙) — จะมาถึงใน ~${waitSec} วินาที`
+                useFree
+                  ? `🎁 รับศิษย์คนแรกอัตโนมัติ (ฟรี) — ${gMeta.icon}[${gMeta.name}] ${disciple.name} จะมาถึงใน ~${waitSec} วิ`
+                  : `🎲 สุ่มศิษย์อัตโนมัติ (-${RECRUIT_COIN_COST}🪙) ได้ ${gMeta.icon}[${gMeta.name}] ${disciple.name} — มาถึงใน ~${waitSec} วิ`
               );
               this.emitHud();
             } else {
@@ -3589,7 +3741,10 @@ export class SkySectEngine {
         const q = this.quests[this.qi];
         if (q && q[1]()) {
           this.gems += q[2];
-          this.toast(`🎯 ภารกิจสำเร็จ! +🪙${q[2]}`);
+          if (q[3] > 0) this.sect.grantSectExp(q[3]);
+          const gemTxt = q[2] > 0 ? ` +🪙${q[2]}` : '';
+          const expTxt = q[3] > 0 ? ` +✨${q[3]} EXP สำนัก` : '';
+          this.toast(`🎯 ภารกิจสำเร็จ!${gemTxt}${expTxt}`);
           this.qi++;
           if (this.qi >= this.quests.length && !this.won) {
             this.won = 1;
@@ -4989,7 +5144,7 @@ export class SkySectEngine {
           });
         }
         minionCands.sort((a, b) => b.prio - a.prio || a.zi - b.zi || a.k - b.k);
-        const maxMinionBars = 30;
+        const maxMinionBars = this.perfTier >= 2 ? 10 : this.perfTier === 1 ? 18 : 26;
         for (let i = 0; i < minionCands.length && i < maxMinionBars; i++) {
           const mc = minionCands[i];
           mobBarCands.push({
@@ -5143,12 +5298,35 @@ export class SkySectEngine {
         return { estW, estH };
       };
 
-      const activeLabelKeys = new Set<string>();
-      for (let i = 0; i < raidCandidates.length; i++) {
-        activeLabelKeys.add(raidCandidates[i].actorKey);
+      const maxActorLabels = this.perfTier >= 2 ? 14 : this.perfTier === 1 ? 22 : 32;
+      const totalActorCands = raidCandidates.length + sectCandidates.length;
+      let finalActorCands: LabelCand[];
+      if (totalActorCands <= maxActorLabels) {
+        finalActorCands = [...raidCandidates, ...sectCandidates];
+      } else {
+        const cx = vw * 0.5;
+        const cy = vh * 0.5;
+        const maxDistSq = Math.max(1, cx * cx + cy * cy);
+        const scoreLabelCand = (c: LabelCand): number => {
+          let s = 0;
+          if (c.isMaster) s += 100000;
+          if (c.isFollowed || c.isHovered) s += 50000;
+          if (c.actor.kind === 'disciple') s += 10000;
+          if (c.isAtk || c.breakReady || c.isChargingHold || c.isChargeUnleashing) s += 2000;
+          if (c.progress) s += 500;
+          const ddx = c.sx - cx;
+          const ddy = c.sy - cy;
+          s += 100 * (1 - Math.min(1, (ddx * ddx + ddy * ddy) / maxDistSq));
+          return s;
+        };
+        const combined = [...raidCandidates, ...sectCandidates];
+        combined.sort((a, b) => scoreLabelCand(b) - scoreLabelCand(a));
+        finalActorCands = combined.slice(0, maxActorLabels);
       }
-      for (let i = 0; i < sectCandidates.length; i++) {
-        activeLabelKeys.add(sectCandidates[i].actorKey);
+
+      const activeLabelKeys = new Set<string>();
+      for (let i = 0; i < finalActorCands.length; i++) {
+        activeLabelKeys.add(finalActorCands[i].actorKey);
       }
 
       const renderCand = (c: LabelCand) => {
@@ -5199,14 +5377,9 @@ export class SkySectEngine {
         tryRenderActPop(c, c.sx, c.sy, estH);
       };
 
-      // 4. Steady head-anchored placement for Raid Island Disciples
-      for (let i = 0; i < raidCandidates.length; i++) {
-        renderCand(raidCandidates[i]);
-      }
-
-      // 5. Steady head-anchored placement for Sect Island (Master, Disciples & Villagers always shown)
-      for (let i = 0; i < sectCandidates.length; i++) {
-        renderCand(sectCandidates[i]);
+      // 4 & 5. Priority-capped head-anchored placement for Raid & Sect actors
+      for (let i = 0; i < finalActorCands.length; i++) {
+        renderCand(finalActorCands[i]);
       }
     }
 
@@ -5927,6 +6100,7 @@ export class SkySectEngine {
     this.cleanupDomListeners();
     this.cleanupListeners();
     this.audio.stop();
+    this.fx.dispose();
     disposeNonSharedSubtree(this.scene);
     this.skyTex?.dispose();
     this.envRT?.dispose();

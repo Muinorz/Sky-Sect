@@ -1,66 +1,70 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import appIconUrl from './assets/images/sky_sect_app_icon_1797142729897.jpg';
-import {
-  BuildingsModal,
-  MasterDetailModal,
-  RosterModal,
-  type RosterCategory,
-  type RosterModalTab,
-} from './components/DiscipleModals';
-import { LineageAwakenModal } from './components/LineageAwakenModal';
-import { DemonsModal, SettingsModal } from './components/ManageModal';
-import {
-  OfflineIndicator,
-  PWAInstallButton,
-} from './components/PWAInstallButton';
-import { CharacterPortrait, GearArtwork } from './components/SectArtwork';
-import {
-  SectLevelModal,
-  type SectLevelTab,
-  type SectManageView,
-  type SectQuestTab,
+import { CombatHudTable, IslandCenterHud } from './components/CombatHudTable';
+import type { RosterCategory, RosterModalTab } from './components/DiscipleModals';
+import { FollowBar } from './components/FollowBar';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import type {
+  SectLevelTab,
+  SectManageView,
+  SectQuestTab,
 } from './components/SectLevelModal';
-import { UltimateCutsceneOverlay } from './components/UltimateCutsceneOverlay';
-import {
-  CP,
-  fmtMonsterRespawn,
-  RECRUIT_COIN_COST,
-  RSB,
-  WEAPON_CATEGORY_META,
-} from './game/constants';
-import {
-  SkySectEngine,
-  computeChargeVisual,
-  computeHpTickBg,
-  type CombatHudRow,
-  type HudSnapshot,
-} from './game/engine';
-import {
-  FORGE_ELEMENT_MAP,
-  GEAR_RARITY_COLOR,
-  GEAR_RARITY_NAME,
-  GEAR_SLOT_ICON,
-  GEAR_SLOT_SHORT,
-  gearScore,
-  getGearWeaponCategory,
-} from './game/gear';
-import { getEternalEnemyCp } from './game/tower';
+import { CP, RECRUIT_COIN_COST } from './game/constants';
+import { SkySectEngine, type HudSnapshot } from './game/engine';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import type {
   EnhanceTarget,
-  GearItem,
-  GearSlot,
   LineageAwakenEvent,
   UltimateCutsceneEvent,
 } from './types/game';
+import {
+  checkIsLandscapeBlocked,
+  classifyToastTone,
+  enterAppFullscreen,
+  exitAppFullscreen,
+  fmtCompactRes,
+  getFullscreenElement,
+  lockPortraitOrientation,
+  type CombatSortCol,
+  type CombatSortState,
+  type ToastEntry,
+} from './utils/hudHelpers';
 
-const FOLLOW_STAT_META = [
-  { icon: '❤️', short: 'ชีวิต' },
-  { icon: '⚔️', short: 'โจมตี' },
-  { icon: '🛡️', short: 'ป้องกัน' },
-  { icon: '⚡', short: 'ว่องไว' },
-  { icon: '💫', short: 'ปราณ' },
-] as const;
+const RosterModal = lazy(() =>
+  import('./components/DiscipleModals').then((m) => ({ default: m.RosterModal }))
+);
+const BuildingsModal = lazy(() =>
+  import('./components/DiscipleModals').then((m) => ({ default: m.BuildingsModal }))
+);
+const MasterDetailModal = lazy(() =>
+  import('./components/DiscipleModals').then((m) => ({ default: m.MasterDetailModal }))
+);
+const DemonsModal = lazy(() =>
+  import('./components/ManageModal').then((m) => ({ default: m.DemonsModal }))
+);
+const SettingsModal = lazy(() =>
+  import('./components/ManageModal').then((m) => ({ default: m.SettingsModal }))
+);
+const SectLevelModal = lazy(() =>
+  import('./components/SectLevelModal').then((m) => ({ default: m.SectLevelModal }))
+);
+const LineageAwakenModal = lazy(() =>
+  import('./components/LineageAwakenModal').then((m) => ({ default: m.LineageAwakenModal }))
+);
+const UltimateCutsceneOverlay = lazy(() =>
+  import('./components/UltimateCutsceneOverlay').then((m) => ({
+    default: m.UltimateCutsceneOverlay,
+  }))
+);
+const HowToPlayModal = lazy(() =>
+  import('./components/HowToVictoryModals').then((m) => ({ default: m.HowToPlayModal }))
+);
+const VictoryModal = lazy(() =>
+  import('./components/HowToVictoryModals').then((m) => ({ default: m.VictoryModal }))
+);
+const RecruitModal = lazy(() =>
+  import('./components/RecruitModal').then((m) => ({ default: m.RecruitModal }))
+);
 
 type ActiveModal =
   | null
@@ -84,185 +88,9 @@ type ActiveModal =
       initialManageView?: SectManageView;
     }
   | { type: 'settings' }
+  | { type: 'recruit' }
   | { type: 'howToPlay' }
   | { type: 'victory' };
-
-function getFullscreenElement(): Element | null {
-  const doc = document as Document & {
-    webkitFullscreenElement?: Element | null;
-    mozFullScreenElement?: Element | null;
-    msFullscreenElement?: Element | null;
-  };
-  return (
-    document.fullscreenElement ||
-    doc.webkitFullscreenElement ||
-    doc.mozFullScreenElement ||
-    doc.msFullscreenElement ||
-    null
-  );
-}
-
-function lockPortraitOrientation(): void {
-  try {
-    const ori = window.screen?.orientation as
-      | (ScreenOrientation & { lock?: (orientation: string) => Promise<void> })
-      | undefined;
-    if (ori?.lock) {
-      Promise.resolve(ori.lock('portrait')).catch(() => {});
-    }
-  } catch {
-    // ignore browsers without screen orientation lock support
-  }
-}
-
-function checkIsLandscapeBlocked(): boolean {
-  if (typeof window === 'undefined') return false;
-  const isLandscape = window.matchMedia('(orientation: landscape)').matches;
-  if (!isLandscape) return false;
-  const isTouch = window.matchMedia('(pointer: coarse)').matches;
-  const isShort = window.innerHeight <= 520;
-  return isTouch || isShort;
-}
-
-function enterAppFullscreen(): void {
-  const el = document.documentElement as HTMLElement & {
-    webkitRequestFullscreen?: () => Promise<void> | void;
-    mozRequestFullScreen?: () => Promise<void> | void;
-    msRequestFullscreen?: () => Promise<void> | void;
-  };
-  try {
-    if (el.requestFullscreen) {
-      Promise.resolve(el.requestFullscreen())
-        .then(() => lockPortraitOrientation())
-        .catch(() => {});
-    } else if (el.webkitRequestFullscreen) {
-      Promise.resolve(el.webkitRequestFullscreen())
-        .then(() => lockPortraitOrientation())
-        .catch(() => {});
-    } else if (el.mozRequestFullScreen) {
-      Promise.resolve(el.mozRequestFullScreen())
-        .then(() => lockPortraitOrientation())
-        .catch(() => {});
-    } else if (el.msRequestFullscreen) {
-      Promise.resolve(el.msRequestFullscreen())
-        .then(() => lockPortraitOrientation())
-        .catch(() => {});
-    }
-  } catch {
-    // ignore fullscreen restriction errors
-  }
-}
-
-function exitAppFullscreen(): void {
-  const doc = document as Document & {
-    webkitExitFullscreen?: () => Promise<void> | void;
-    mozCancelFullScreen?: () => Promise<void> | void;
-    msExitFullscreen?: () => Promise<void> | void;
-  };
-  try {
-    if (document.exitFullscreen) {
-      Promise.resolve(document.exitFullscreen()).catch(() => {});
-    } else if (doc.webkitExitFullscreen) {
-      Promise.resolve(doc.webkitExitFullscreen()).catch(() => {});
-    } else if (doc.mozCancelFullScreen) {
-      Promise.resolve(doc.mozCancelFullScreen()).catch(() => {});
-    } else if (doc.msExitFullscreen) {
-      Promise.resolve(doc.msExitFullscreen()).catch(() => {});
-    }
-  } catch {
-    // ignore
-  }
-}
-
-function fmtCombatNum(n: number): string {
-  const v = Math.max(0, Math.round(n));
-  if (v >= 1_000_000_000) return `${(v / 1_000_000_000).toFixed(2).replace(/\.?0+$/, '')}B`;
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2).replace(/\.?0+$/, '')}M`;
-  if (v >= 10_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
-  return v.toLocaleString('en');
-}
-
-function fmtShortPower(n: number): string {
-  const v = Math.max(0, Math.round(n));
-  if (v >= 1_000_000_000) return `${(v / 1_000_000_000).toFixed(1).replace(/\.0$/, '')}B`;
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
-  if (v >= 1_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
-  return String(v);
-}
-
-function fmtCompactRes(n: number): string {
-  const v = Math.max(0, Math.floor(n));
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
-  if (v >= 100_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
-  return v.toLocaleString('en');
-}
-
-function fmtShortHealTime(sec: number): string {
-  const t = Math.max(1, Math.ceil(sec));
-  if (t < 60) return `${t}วิ`;
-  const m = Math.floor(t / 60);
-  const s = t % 60;
-  if (m < 10 && s > 0) return `${m}น${s}`;
-  if (m < 60) return `${m}น`;
-  const h = Math.floor(m / 60);
-  return `${h}ชม`;
-}
-
-type CombatSortCol = 'default' | 'name' | 'isl' | 'dmg' | 'taken' | 'heal';
-type CombatSortState = { col: CombatSortCol; dir: 'asc' | 'desc' };
-
-function getCombatIslandRank(row: CombatHudRow): number {
-  if (row.st === 'raid' && row.isl >= 0) return row.isl * 2 + (row.ko ? 1 : 0);
-  if (row.st === 'tower') return 50 + (row.ko ? 1 : 0);
-  if (row.st === 'heal') return 100;
-  return 200;
-}
-
-function sortCombatHudRows(rows: CombatHudRow[], sort: CombatSortState): CombatHudRow[] {
-  if (sort.col === 'default') return rows;
-  const mul = sort.dir === 'asc' ? 1 : -1;
-  return [...rows].sort((a, b) => {
-    let diff = 0;
-    if (sort.col === 'name') {
-      diff = a.name.localeCompare(b.name, 'th');
-    } else if (sort.col === 'isl') {
-      diff = getCombatIslandRank(a) - getCombatIslandRank(b);
-    } else if (sort.col === 'dmg') {
-      diff = a.dmg - b.dmg;
-    } else if (sort.col === 'taken') {
-      diff = a.taken - b.taken;
-    } else if (sort.col === 'heal') {
-      diff = a.heal - b.heal;
-    }
-    if (diff !== 0) return diff * mul;
-    if (b.dmg !== a.dmg) return b.dmg - a.dmg;
-    return a.vsIdx - b.vsIdx;
-  });
-}
-
-type ToastTone = 'gold' | 'success' | 'warn' | 'info';
-interface ToastEntry {
-  id: number;
-  msg: string;
-  tone: ToastTone;
-}
-
-function classifyToastTone(msg: string): ToastTone {
-  if (/ไม่พอ|ไม่ได้|ยังไม่|ไม่ถูกต้อง|ใหญ่สุด|ถอยทัพ|ต้องมี|สูงสุด|ก่อนจึงจะ|⚠️/.test(msg)) {
-    return 'warn';
-  }
-  if (
-    /สำเร็จ|พร้อมแล้ว|ติดตั้งแอป|เวอร์ชั่นล่าสุด|พิชิต|ตาแจ้งเห็นธรรม|ล้มบอส|ร่วมแรงร่วมใจ|แผ่นดินใหม่|✅/.test(
-      msg
-    )
-  ) {
-    return 'success';
-  }
-  if (/คิว|อัปเดต|พบเวอร์ชั่น|บันทึกเนื้อเรื่อง|โหลดเกม|บันทึกเกมแล้ว|คัดลอก|ตรวจหา|เปิดประตูมิติ|🔄|ℹ️/.test(msg)) {
-    return 'info';
-  }
-  return 'gold';
-}
 
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -288,6 +116,13 @@ export default function App() {
   const [combatOpen, setCombatOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth > 960 : true
   );
+  const [hudClean, setHudClean] = useState(() => {
+    try {
+      return localStorage.getItem('skyisl_hud_clean') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [lineageExpanded, setLineageExpanded] = useState(false);
   const [combatSort, setCombatSort] = useState<CombatSortState>({ col: 'default', dir: 'desc' });
   const [followSkillKey, setFollowSkillKey] = useState<string | null>(null);
@@ -375,7 +210,9 @@ export default function App() {
       const eng = engineRef.current;
       if (eng) {
         eng.audio.unlock();
-        if (target?.closest?.('button:not(:disabled), [role="button"]:not([aria-disabled="true"]), select')) {
+        if (
+          target?.closest?.('button:not(:disabled), [role="button"]:not([aria-disabled="true"]), select')
+        ) {
           eng.audio.sfx('ui', { vol: 0.75 });
         }
       }
@@ -384,7 +221,9 @@ export default function App() {
       }
       if (!getFullscreenElement()) {
         const now = Date.now();
-        const skipFs = !!target?.closest?.('[data-fs-toggle="1"], [data-pwa-install="1"], input, textarea, select, option');
+        const skipFs = !!target?.closest?.(
+          '[data-fs-toggle="1"], [data-pwa-install="1"], input, textarea, select, option'
+        );
         if (!skipFs && now - justExitedFsRef.current > 600 && now - lastFsAttemptRef.current > 350) {
           lastFsAttemptRef.current = now;
           enterAppFullscreen();
@@ -492,7 +331,7 @@ export default function App() {
   }, [modal, homeVisible, hud?.run, hud?.viewIsl]);
 
   const isRunning = !engineError && !homeVisible && !!hud?.run;
-  const hasFollowedActorBar = Boolean(hud?.followedActor && !modal);
+  const hasFollowedActorBar = Boolean(hud?.followedActor && !modal && !hudClean);
   useEffect(() => {
     if (!isRunning) return;
     const syncHeights = () => {
@@ -512,20 +351,23 @@ export default function App() {
           rect.bottom > 0 ? Math.ceil(rect.bottom) : (topRef.current.offsetHeight || 48) + 10;
         setHudLTop(topBottom + 8);
       }
-      let baseUtilityBottom = baseSpBottom + 40;
+      let baseUtilityBottom = baseSpBottom + (hudClean ? 8 : 40);
       if (utilityRowRef.current) {
         const uRect = utilityRowRef.current.getBoundingClientRect();
         if (uRect.top > 0) {
           baseUtilityBottom = Math.max(baseSpBottom, Math.ceil(vh - uRect.top));
         }
       }
-      setFollowBottomPx(vw >= 1200 ? Math.max(12, baseSpBottom - spHeightPx) : baseUtilityBottom + 8);
+      setFollowBottomPx(
+        vw >= 1200 ? Math.max(12, baseSpBottom - spHeightPx) : baseUtilityBottom + 8
+      );
       let nextSvfBottom = baseUtilityBottom + 10;
       if (followBarRef.current) {
         const fbRect = followBarRef.current.getBoundingClientRect();
         const popEl = followBarRef.current.querySelector('.followSkillPop');
         const popTop = popEl ? popEl.getBoundingClientRect().top : fbRect.top;
-        const effectiveTop = fbRect.top > 0 ? Math.min(fbRect.top, popTop > 0 ? popTop : fbRect.top) : 0;
+        const effectiveTop =
+          fbRect.top > 0 ? Math.min(fbRect.top, popTop > 0 ? popTop : fbRect.top) : 0;
         if (effectiveTop > 0) {
           nextSvfBottom = Math.max(nextSvfBottom, Math.ceil(vh - effectiveTop) + 8);
         }
@@ -545,7 +387,15 @@ export default function App() {
       window.removeEventListener('resize', syncHeights);
       document.removeEventListener('fullscreenchange', syncHeights);
     };
-  }, [isRunning, hasFollowedActorBar, followSkillKey, spHeightPx, hud?.pendingRecruits, hud?.eliteCap]);
+  }, [
+    isRunning,
+    hasFollowedActorBar,
+    followSkillKey,
+    spHeightPx,
+    hudClean,
+    hud?.pendingRecruits,
+    hud?.eliteCap,
+  ]);
 
   const engine = engineRef.current;
 
@@ -611,6 +461,19 @@ export default function App() {
     }
   };
 
+  const toggleHudClean = () => {
+    setHudClean((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('skyisl_hud_clean', next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      engine?.toast(next ? '👁️ ย่อหน้าต่างเสริมเพื่อชมฉาก 3D' : '👁️ แสดงหน้าต่าง HUD ทั้งหมด');
+      return next;
+    });
+  };
+
   const handleCombatSort = (col: Exclude<CombatSortCol, 'default'>) => {
     const primaryDir: 'asc' | 'desc' = col === 'name' || col === 'isl' ? 'asc' : 'desc';
     setCombatSort((prev) => {
@@ -619,8 +482,6 @@ export default function App() {
       return { col: 'default', dir: 'desc' };
     });
   };
-
-  const sortedCombatRows = hud?.combatRows ? sortCombatHudRows(hud.combatRows, combatSort) : [];
 
   const pillReadyCount = engine
     ? engine.sect
@@ -634,16 +495,6 @@ export default function App() {
         ).length
     : 0;
   const rosterBadgeCount = pillReadyCount;
-  const bossZone = engine && hud ? engine.sect.IS[hud.zoneIdx] : null;
-  const bossEntry = engine && hud ? engine.sect.bossHP[hud.zoneIdx]?.[0] : null;
-  const bossMax = bossZone && engine && hud ? bossZone.hp * engine.sect.st.m[hud.zoneIdx] : 1;
-  const bossHp = bossEntry ? Math.max(0, Math.ceil(bossEntry.hp)) : 0;
-  const bossPct = bossEntry ? Math.max(0, (bossEntry.hp / Math.max(1, bossMax)) * 100) : 0;
-  const bossRespawnTotal = hud ? RSB[Math.min(hud.zoneIdx, 3)] || 45 : 45;
-  const bossRespawnPct =
-    bossEntry && bossEntry.hp <= 0
-      ? Math.max(0, Math.min(100, ((bossRespawnTotal - bossEntry.rs) / bossRespawnTotal) * 100))
-      : 0;
 
   const renderNotifStack = (inSubHud: boolean) => {
     const showSystemBanners = !modal;
@@ -698,7 +549,9 @@ export default function App() {
               onClick={() => setEngineSession((s) => s + 1)}
             >
               <span className="goMain">
-                <span className="goIc" aria-hidden="true">↻</span>
+                <span className="goIc" aria-hidden="true">
+                  ↻
+                </span>
                 <span>ลองใหม่อีกครั้ง</span>
               </span>
             </button>
@@ -708,13 +561,16 @@ export default function App() {
               onClick={() => {
                 try {
                   localStorage.removeItem('skyisl_save');
+                  localStorage.removeItem('skyisl_save_bak');
                 } catch {
                   // ignore
                 }
                 setEngineSession((s) => s + 1);
               }}
             >
-              <span className="goIc" aria-hidden="true">🗑</span>
+              <span className="goIc" aria-hidden="true">
+                🗑
+              </span>
               <span>ล้างเซฟแล้วเริ่มใหม่</span>
             </button>
           </div>
@@ -774,7 +630,9 @@ export default function App() {
                     }}
                   >
                     <span className="goMain">
-                      <span className="goIc" aria-hidden="true">▶</span>
+                      <span className="goIc" aria-hidden="true">
+                        ▶
+                      </span>
                       <span>เล่นต่อ</span>
                     </span>
                     {hud.saveSummary && <span className="goMeta">{hud.saveSummary}</span>}
@@ -785,7 +643,9 @@ export default function App() {
                       className="go sec"
                       onClick={() => setConfirmHomeReset(true)}
                     >
-                      <span className="goIc" aria-hidden="true">↺</span>
+                      <span className="goIc" aria-hidden="true">
+                        ↺
+                      </span>
                       <span>เริ่มใหม่</span>
                     </button>
                     <button
@@ -793,7 +653,9 @@ export default function App() {
                       className="go sec"
                       onClick={() => setModal({ type: 'howToPlay' })}
                     >
-                      <span className="goIc" aria-hidden="true">?</span>
+                      <span className="goIc" aria-hidden="true">
+                        ?
+                      </span>
                       <span>วิธีเล่น</span>
                     </button>
                   </div>
@@ -813,7 +675,9 @@ export default function App() {
                   }}
                 >
                   <span className="goMain">
-                    <span className="goIc" aria-hidden="true">▶</span>
+                    <span className="goIc" aria-hidden="true">
+                      ▶
+                    </span>
                     <span>เริ่มสร้างสำนัก</span>
                   </span>
                 </button>
@@ -822,7 +686,9 @@ export default function App() {
                   className="go sec isFull"
                   onClick={() => setModal({ type: 'howToPlay' })}
                 >
-                  <span className="goIc" aria-hidden="true">?</span>
+                  <span className="goIc" aria-hidden="true">
+                    ?
+                  </span>
                   <span>วิธีเล่น</span>
                 </button>
               </>
@@ -865,9 +731,7 @@ export default function App() {
                     }}
                   />
                 </span>
-                {sectBadgeTotal > 0 && (
-                  <span className="topStoryBadge">{sectBadgeTotal}</span>
-                )}
+                {sectBadgeTotal > 0 && <span className="topStoryBadge">{sectBadgeTotal}</span>}
               </button>
 
               <div
@@ -914,16 +778,13 @@ export default function App() {
               <div className="topActions">
                 <button
                   type="button"
-                  className={`topIconBtn${engine?.audio.mute ? ' isMuted' : ''}`}
-                  title={engine?.audio.mute ? 'เปิดเสียงเกม' : 'ปิดเสียงเกม'}
-                  aria-label={engine?.audio.mute ? 'เปิดเสียงเกม' : 'ปิดเสียงเกม'}
-                  onClick={() => {
-                    if (!engine) return;
-                    engine.setAudio(engine.audio.mvol, engine.audio.svol, !engine.audio.mute);
-                    forceRefresh();
-                  }}
+                  className={`topIconBtn${hudClean ? ' isHudClean' : ''}`}
+                  title={hudClean ? 'แสดงหน้าต่าง HUD ทั้งหมด' : 'ย่อหน้าต่างเสริมเพื่อชมฉาก 3D'}
+                  aria-label={hudClean ? 'แสดงหน้าต่าง HUD ทั้งหมด' : 'ย่อหน้าต่างเสริมเพื่อชมฉาก 3D'}
+                  aria-pressed={hudClean}
+                  onClick={toggleHudClean}
                 >
-                  {engine?.audio.mute ? '🔇' : '🔊'}
+                  👁️
                 </button>
                 <button
                   type="button"
@@ -942,512 +803,58 @@ export default function App() {
           {/* Sub-HUD Row: Left Combat Status Table + Center Live Arena/Boss & Notif Rail + Right Ceremony Dock */}
           <div
             id="subHud"
-            className={combatOpen || lineageExpanded ? 'hasExpandedSide' : ''}
+            className={!hudClean && (combatOpen || lineageExpanded) ? 'hasExpandedSide' : ''}
             style={{ top: `${hudLTop}px` }}
           >
-            <div id="hudL" className={!combatOpen ? 'isCollapsed' : ''}>
-              {hud.combatRows.length > 0 && (
-                <div id="combatHud" className={`pan${!combatOpen ? ' isCollapsed' : ''}`}>
-                  <div className="combatHudHead">
-                    <button
-                      type="button"
-                      className="combatHudToggle"
-                      title={combatOpen ? 'ย่อหน้าต่างสถานะต่อสู้' : 'ขยายหน้าต่างสถานะต่อสู้'}
-                      onClick={() => setCombatOpen((v) => !v)}
-                    >
-                      <span>⚔️ สถานะต่อสู้</span>
-                      <span className="combatHudCount">
-                        {hud.combatRows.filter((r) => r.st === 'raid' || r.st === 'tower').length}/{hud.combatRows.length}
-                      </span>
-                      <span className="combatHudArrow">{combatOpen ? '▾' : '▸'}</span>
-                    </button>
-                    {combatOpen && (
-                      <button
-                        type="button"
-                        className="combatHudReset"
-                        title="รีเซ็ตตัวเลขดาเมจ / รับดาเมจ / รักษา"
-                        onClick={() => engine?.resetCombatStats()}
-                      >
-                        ↺
-                      </button>
-                    )}
-                  </div>
-
-                  {combatOpen && (
-                    <div className="combatHudBody">
-                      <table className="combatHudTable">
-                        <thead>
-                          <tr>
-                            <th
-                              className="chColName"
-                              aria-sort={
-                                combatSort.col === 'name'
-                                  ? combatSort.dir === 'asc'
-                                    ? 'ascending'
-                                    : 'descending'
-                                  : 'none'
-                              }
-                            >
-                              <button
-                                type="button"
-                                className={`chSortBtn${combatSort.col === 'name' ? ' isActive' : ''}`}
-                                title="เรียงตามชื่อศิษย์"
-                                onClick={() => handleCombatSort('name')}
-                              >
-                                <span>ศิษย์</span>
-                                {combatSort.col === 'name' && (
-                                  <span className="chSortArrow" aria-hidden="true">
-                                    {combatSort.dir === 'asc' ? '▴' : '▾'}
-                                  </span>
-                                )}
-                              </button>
-                            </th>
-                            <th
-                              className="chColIsl"
-                              aria-sort={
-                                combatSort.col === 'isl'
-                                  ? combatSort.dir === 'asc'
-                                    ? 'ascending'
-                                    : 'descending'
-                                  : 'none'
-                              }
-                            >
-                              <button
-                                type="button"
-                                className={`chSortBtn${combatSort.col === 'isl' ? ' isActive' : ''}`}
-                                title="เรียงตามสถานะ / เกาะ"
-                                onClick={() => handleCombatSort('isl')}
-                              >
-                                <span>เกาะ</span>
-                                {combatSort.col === 'isl' && (
-                                  <span className="chSortArrow" aria-hidden="true">
-                                    {combatSort.dir === 'asc' ? '▴' : '▾'}
-                                  </span>
-                                )}
-                              </button>
-                            </th>
-                            <th
-                              className="chColNum"
-                              aria-sort={
-                                combatSort.col === 'dmg'
-                                  ? combatSort.dir === 'asc'
-                                    ? 'ascending'
-                                    : 'descending'
-                                  : 'none'
-                              }
-                            >
-                              <button
-                                type="button"
-                                className={`chSortBtn${combatSort.col === 'dmg' ? ' isActive' : ''}`}
-                                title="เรียงตามดาเมจรวม"
-                                onClick={() => handleCombatSort('dmg')}
-                              >
-                                {combatSort.col === 'dmg' && (
-                                  <span className="chSortArrow" aria-hidden="true">
-                                    {combatSort.dir === 'asc' ? '▴' : '▾'}
-                                  </span>
-                                )}
-                                <span>ดาเมจ</span>
-                              </button>
-                            </th>
-                            <th
-                              className="chColNum"
-                              aria-sort={
-                                combatSort.col === 'taken'
-                                  ? combatSort.dir === 'asc'
-                                    ? 'ascending'
-                                    : 'descending'
-                                  : 'none'
-                              }
-                            >
-                              <button
-                                type="button"
-                                className={`chSortBtn${combatSort.col === 'taken' ? ' isActive' : ''}`}
-                                title="เรียงตามดาเมจที่ได้รับ"
-                                onClick={() => handleCombatSort('taken')}
-                              >
-                                {combatSort.col === 'taken' && (
-                                  <span className="chSortArrow" aria-hidden="true">
-                                    {combatSort.dir === 'asc' ? '▴' : '▾'}
-                                  </span>
-                                )}
-                                <span>รับ</span>
-                              </button>
-                            </th>
-                            <th
-                              className="chColNum"
-                              aria-sort={
-                                combatSort.col === 'heal'
-                                  ? combatSort.dir === 'asc'
-                                    ? 'ascending'
-                                    : 'descending'
-                                  : 'none'
-                              }
-                            >
-                              <button
-                                type="button"
-                                className={`chSortBtn${combatSort.col === 'heal' ? ' isActive' : ''}`}
-                                title="เรียงตามการรักษา"
-                                onClick={() => handleCombatSort('heal')}
-                              >
-                                {combatSort.col === 'heal' && (
-                                  <span className="chSortArrow" aria-hidden="true">
-                                    {combatSort.dir === 'asc' ? '▴' : '▾'}
-                                  </span>
-                                )}
-                                <span>รักษา</span>
-                              </button>
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {sortedCombatRows.map((r) => (
-                            <tr
-                              key={r.vsIdx}
-                              role="button"
-                              tabIndex={0}
-                              className={`combatHudRow${r.isFollowed ? ' isFollowed' : ''}${
-                                r.st === 'raid' || r.st === 'tower' ? ' isRaid' : ''
-                              }${r.ko ? ' isKo' : ''}`}
-                              title="แตะเพื่อติดตามกล้องศิษย์คนนี้"
-                              onClick={() => engine?.toggleFollowDisciple(r.vsIdx)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault();
-                                  engine?.toggleFollowDisciple(r.vsIdx);
-                                }
-                              }}
-                            >
-                              <td className="chColName">
-                                <div className="chPersonCell">
-                                  <span className="chPortrait" style={{ borderColor: r.color }}>
-                                    <CharacterPortrait
-                                      kind="disciple"
-                                      disciple={engine?.world.vs[r.vsIdx]?.sx}
-                                      vsIdx={r.vsIdx}
-                                      ln={r.ln}
-                                      accentColor={r.color}
-                                      alt={r.name}
-                                    />
-                                  </span>
-                                  <div className="chNameWrap">
-                                    <div
-                                      className={`chHpBg${r.hpPct <= 30 ? ' isLow' : r.hpPct <= 60 ? ' isMid' : ''}`}
-                                      style={{ width: `${r.hpPct}%` }}
-                                    />
-                                    <span className="chNameLine">
-                                      <span className="chIcon">{r.icon}</span>
-                                      <span className="chName" style={{ color: r.color }}>
-                                        {r.name}
-                                      </span>
-                                      {r.isFollowed && (
-                                        <span className="chFollowPin" title="กำลังติดตามกล้อง">
-                                          👁️
-                                        </span>
-                                      )}
-                                    </span>
-                                    <span className="chMetaLine">
-                                      <span className="chLvTag">Lv.{r.lv}</span>
-                                      <span className="chCpTag">⚔️{fmtShortPower(r.cp)}</span>
-                                      {r.st === 'heal' && r.healRemSec != null && r.healRemSec > 0 && (
-                                        <span className="chHealTime">
-                                          💚{fmtShortHealTime(r.healRemSec)}
-                                        </span>
-                                      )}
-                                    </span>
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="chColIsl" title={r.islandTitle}>
-                                <span
-                                  className={`chIslTag${
-                                    r.st === 'raid' || r.st === 'tower'
-                                      ? r.ko
-                                        ? ' isKo'
-                                        : ' isRaid'
-                                      : r.st === 'heal'
-                                      ? ' isHeal'
-                                      : ''
-                                  }`}
-                                >
-                                  {r.islandLabel}
-                                </span>
-                              </td>
-                              <td className="chColNum isDmg" title={Math.round(r.dmg).toLocaleString('en')}>
-                                {fmtCombatNum(r.dmg)}
-                              </td>
-                              <td className="chColNum isTaken" title={Math.round(r.taken).toLocaleString('en')}>
-                                {fmtCombatNum(r.taken)}
-                              </td>
-                              <td className="chColNum isHeal" title={Math.round(r.heal).toLocaleString('en')}>
-                                {fmtCombatNum(r.heal)}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+            {!hudClean && (
+              <div id="hudL" className={!combatOpen ? 'isCollapsed' : ''}>
+                <CombatHudTable
+                  engine={engine}
+                  combatRows={hud.combatRows}
+                  combatOpen={combatOpen}
+                  onToggleOpen={() => setCombatOpen((v) => !v)}
+                  combatSort={combatSort}
+                  onSort={handleCombatSort}
+                />
+              </div>
+            )}
 
             <div className="subHudCenter">
-              {hud.viewIsl === 2 && !modal && engine && (() => {
-                const twRun = engine.sect.towerRun;
-                const sortedParty = [...twRun.party].sort((a, b) => a.duelSlot - b.duelSlot);
-                const enemiesAlive = twRun.enemies.filter((e) => e.hp > 0).length;
-
-                return (
-                  <div id="towerLiveHud" className="pan">
-                    <div className="tlhHead">
-                      <div className="tlhTitle">🏝️ เกาะนิรันดร์ · ดวล 1-1</div>
-                      <span className="tlhCount">⚔️ {hud.towerFighterCount}/5</span>
-                      <button
-                        type="button"
-                        className="tlhHomeBtn"
-                        title="สลับมุมมองกลับสำนัก"
-                        onClick={() => engine.setViewIsland(0)}
-                      >
-                        ⛩️ สำนัก
-                      </button>
-                    </div>
-
-                    {sortedParty.length > 0 ? (
-                      <div className="tlhDuelList">
-                        {sortedParty.map((p) => {
-                          const enemy =
-                            twRun.enemies.find((e) => e.id === p.duelEnemyId) ??
-                            twRun.enemies.find((e) => e.duelVsIdx === p.vsIdx) ??
-                            twRun.enemies[p.duelSlot];
-                          const pCurHp = Math.max(0, Math.ceil(p.hp));
-                          const pMaxHp = Math.max(1, p.maxHp);
-                          const pPct = Math.max(0, Math.min(100, (pCurHp / pMaxHp) * 100));
-                          const eAlive = !!enemy && enemy.hp > 0;
-                          const eCurHp = enemy ? Math.max(0, Math.ceil(enemy.hp)) : 0;
-                          const eMaxHp = enemy ? Math.max(1, enemy.maxHp) : 1;
-                          const ePct = eAlive ? Math.max(0, Math.min(100, (eCurHp / eMaxHp) * 100)) : 0;
-                          const eCp = enemy ? getEternalEnemyCp(enemy) : 0;
-                          const respSec = enemy && !eAlive ? Math.max(1, Math.ceil(enemy.respawnT || 0)) : 0;
-
-                          return (
-                            <div key={p.vsIdx} className="tlhDuelRow">
-                              <div className="tlhSide isParty">
-                                <div className="tlhNameRow">
-                                  <span className="tlhName" style={{ color: p.color }}>
-                                    {p.icon} {p.name}
-                                  </span>
-                                </div>
-                                <div className="tlhStats">
-                                  <span className="tlhStat isCp" title="ค่าพลัง">
-                                    ⚡{fmtCombatNum(p.cp)}
-                                  </span>
-                                  <span className="tlhStat isAtk" title="โจมตี">
-                                    ⚔️{fmtCombatNum(p.atk)}
-                                  </span>
-                                  <span className="tlhStat isHp" title="เลือด">
-                                    ❤️{fmtCombatNum(pCurHp)}
-                                  </span>
-                                </div>
-                                <div className="tlhTrack">
-                                  <div className="tlhFill isParty" style={{ width: `${pPct}%` }} />
-                                </div>
-                              </div>
-
-                              <div className="tlhVs" aria-hidden="true">
-                                VS
-                              </div>
-
-                              <div className={`tlhSide isEnemy${!eAlive ? ' isWaiting' : ''}`}>
-                                {enemy ? (
-                                  <>
-                                    <div className="tlhNameRow">
-                                      <span className="tlhName" style={{ color: enemy.color }}>
-                                        {enemy.icon} {enemy.name}
-                                      </span>
-                                    </div>
-                                    {eAlive ? (
-                                      <div className="tlhStats">
-                                        <span className="tlhStat isCp" title="ค่าพลัง">
-                                          ⚡{fmtCombatNum(eCp)}
-                                        </span>
-                                        <span className="tlhStat isAtk" title="โจมตี">
-                                          ⚔️{fmtCombatNum(enemy.atk)}
-                                        </span>
-                                        <span className="tlhStat isHp" title="เลือด">
-                                          ❤️{fmtCombatNum(eCurHp)}
-                                        </span>
-                                      </div>
-                                    ) : (
-                                      <div className="tlhStats isRespawn">
-                                        <span>↻ เกิดใน {respSec}วิ</span>
-                                      </div>
-                                    )}
-                                    <div className="tlhTrack">
-                                      <div className="tlhFill isEnemy" style={{ width: `${ePct}%` }} />
-                                    </div>
-                                  </>
-                                ) : (
-                                  <>
-                                    <div className="tlhNameRow">
-                                      <span className="tlhName">🚶 เดินเข้าลานประลอง</span>
-                                    </div>
-                                    <div className="tlhStats isRespawn">
-                                      <span>รอพบคู่ดวล...</span>
-                                    </div>
-                                    <div className="tlhTrack">
-                                      <div className="tlhFill isEnemy" style={{ width: '0%' }} />
-                                    </div>
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div className="tlhEmpty">
-                        <span>
-                          {twRun.enemies.length > 0
-                            ? `👹 อสูรนิรันดร์ ${enemiesAlive}/${twRun.enemies.length} ตัว`
-                            : '🏝️ ลานประลองนิรันดร์ว่าง'}
-                        </span>
-                        <span>
-                          {hud.towerFighterCount > 0
-                            ? '💨 ศิษย์กำลังกระโดดเข้าลานดวล 1-1'
-                            : '⏳ รอศิษย์กระโดดลงลานดวล 1-1'}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {hud.viewIsl === 1 && bossZone && bossEntry && (
-                <div id="bh" className={hud.zoneLocked ? 'isLocked' : ''}>
-                  <div className="bhTop">
-                    <div className="zn" title={`${hud.zoneIdx + 1}. ${bossZone.n} (${bossZone.lr})`}>
-                      {hud.zoneLocked ? '🌫️ ' : ''}
-                      {hud.zoneIdx + 1}. {bossZone.n} <span className="znLv">({bossZone.lr})</span>
-                      {!hud.zoneLocked && engine && (
-                        <span className="znCp">
-                          {' '}· ⚡{fmtCombatNum(
-                            getEternalEnemyCp({
-                              maxHp: bossMax,
-                              atk: bossZone.atk * (engine.sect.st.m[hud.zoneIdx] || 1),
-                              def: 0,
-                            })
-                          )}
-                        </span>
-                      )}
-                      {engine && engine.sect.st.wt ? ` · 🌐+${engine.sect.st.wt}` : ''}
-                    </div>
-                    {engine && (
-                      <button
-                        type="button"
-                        className="bhHomeBtn"
-                        title="กลับมุมมองสำนัก"
-                        onClick={() => engine.setViewIsland(0)}
-                      >
-                        ⛩️ สำนัก
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="bhBot">
-                    {engine && (
-                      <button
-                        type="button"
-                        className={`bhNavBtn${hud.zoneIdx <= 0 ? ' lk' : ''}`}
-                        disabled={hud.zoneIdx <= 0}
-                        title="เกาะก่อนหน้า"
-                        aria-label="เกาะก่อนหน้า"
-                        onClick={() => engine.focusZone(hud.zoneIdx - 1)}
-                      >
-                        ◀
-                      </button>
-                    )}
-
-                    {hud.zoneLocked ? (
-                      <div className="mistCompact">
-                        <span>🔒</span>
-                        {hud.zoneIdx > 0 && (
-                          <span>
-                            บอส {hud.zoneIdx} {hud.zonePrevKilled ? '✅' : '⏳'}
-                          </span>
-                        )}
-                        <span>
-                          Lv.{hud.maxDiscipleLv}/{hud.zoneUnlockReqLv}{' '}
-                          {hud.maxDiscipleLv >= hud.zoneUnlockReqLv ? '✅' : '⏳'}
-                        </span>
-                      </div>
-                    ) : (
-                      <div
-                        className="hb"
-                        style={
-                          {
-                            '--hp-ticks': bossEntry.hp > 0 ? computeHpTickBg(bossMax, 16) : 'none',
-                          } as CSSProperties
-                        }
-                      >
-                        {bossEntry.hp > 0 ? (
-                          <div className="hf" style={{ width: `${bossPct}%` }} />
-                        ) : (
-                          <div className="hf isRespawn" style={{ width: `${bossRespawnPct}%` }} />
-                        )}
-                        <span className="ht">
-                          {bossEntry.hp > 0
-                            ? `HP ${fmtCombatNum(bossHp)} / ${fmtCombatNum(bossMax)}`
-                            : `✨ เกิดใน ${fmtMonsterRespawn(bossEntry.rs)}`}
-                        </span>
-                      </div>
-                    )}
-
-                    {engine && (
-                      <button
-                        type="button"
-                        className={`bhNavBtn${hud.zoneIdx + 1 >= engine.sect.IS.length ? ' lk' : ''}`}
-                        disabled={hud.zoneIdx + 1 >= engine.sect.IS.length}
-                        title="เกาะถัดไป"
-                        aria-label="เกาะถัดไป"
-                        onClick={() => engine.focusZone(hud.zoneIdx + 1)}
-                      >
-                        ▶
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-
+              {!modal && <IslandCenterHud engine={engine} hud={hud} />}
               {!modal && renderNotifStack(true)}
             </div>
 
-            {!modal && engine && ((hud?.lineageCeremonies?.length ?? 0) > 0 || lineageQueue[0]) && (
-              <LineageAwakenModal
-                key={lineageQueue[0]?.key ?? hud?.lineageCeremonies?.[0]?.key ?? 'lineage'}
-                activeCeremony={hud?.lineageCeremonies?.[0] ?? null}
-                data={lineageQueue[0] ?? null}
-                queueCount={hud?.lineageCeremonies?.length ?? 0}
-                topPx={hudLTop}
-                onExpandedChange={setLineageExpanded}
-                onWatch={() => {
-                  setModal(null);
-                  engine.focusLineageCeremony();
-                }}
-                onWatchDisciple={(vsIdx) => {
-                  setModal(null);
-                  engine.followActor({ kind: 'disciple', vsIdx });
-                }}
-                onChooseLineage={(vsIdx) => {
-                  openModal({
-                    type: 'roster',
-                    focusVsIdx: vsIdx,
-                    initialTab: 'classes',
-                  });
-                }}
-                onClose={() => setLineageQueue((prev) => prev.slice(1))}
-              />
-            )}
+            {!modal &&
+              !hudClean &&
+              engine &&
+              ((hud?.lineageCeremonies?.length ?? 0) > 0 || lineageQueue[0]) && (
+                <Suspense fallback={null}>
+                  <LineageAwakenModal
+                    key={lineageQueue[0]?.key ?? hud?.lineageCeremonies?.[0]?.key ?? 'lineage'}
+                    activeCeremony={hud?.lineageCeremonies?.[0] ?? null}
+                    data={lineageQueue[0] ?? null}
+                    queueCount={hud?.lineageCeremonies?.length ?? 0}
+                    topPx={hudLTop}
+                    onExpandedChange={setLineageExpanded}
+                    onWatch={() => {
+                      setModal(null);
+                      engine.focusLineageCeremony();
+                    }}
+                    onWatchDisciple={(vsIdx) => {
+                      setModal(null);
+                      engine.followActor({ kind: 'disciple', vsIdx });
+                    }}
+                    onChooseLineage={(vsIdx) => {
+                      openModal({
+                        type: 'roster',
+                        focusVsIdx: vsIdx,
+                        initialTab: 'classes',
+                      });
+                    }}
+                    onClose={() => setLineageQueue((prev) => prev.slice(1))}
+                  />
+                </Suspense>
+              )}
           </div>
 
           <div
@@ -1459,738 +866,180 @@ export default function App() {
           </div>
 
           {/* Followed Actor Compact Floating HUD Bar */}
-          {hud.followedActor && !modal && (() => {
-            const fa = hud.followedActor;
-            const chargeMax = fa.chargeMax ?? 0;
-            const chargeCur = fa.chargeCur ?? 0;
-            const isChargeUnleashing = !!fa.isChargeUnleashing;
-            const isChargingHold = !!fa.isChargingHold && chargeCur >= chargeMax;
-            const isRunningCharge = isChargingHold || isChargeUnleashing;
-            const chargePct = isChargeUnleashing ? 1 : isChargingHold ? Math.max(0, Math.min(1, fa.chargePct ?? 0)) : 0;
-            const chargeRemSec = fa.chargeRemSec ?? 0;
-            const chargeVis = isRunningCharge ? computeChargeVisual(chargePct, isChargeUnleashing) : null;
-            const chargeFull = isChargeUnleashing || (isChargingHold && chargePct >= 0.98);
-            const chargeDeg = isRunningCharge
-              ? `${Math.round(chargePct * 360)}deg`
-              : chargeMax > 0
-              ? `${Math.round((chargeCur / chargeMax) * 360)}deg`
-              : '0deg';
-            const hpTicks =
-              fa.barKind === 'hp' && fa.hpMax ? computeHpTickBg(fa.hpMax, 10) : 'none';
-            const basic = fa.basicAtk;
-            const basicCooling = !!basic && !basic.isSwinging && basic.cdRem > 0.08;
-            const basicPct =
-              basic && basic.cdMax > 0
-                ? Math.max(0, Math.min(100, (basic.cdRem / basic.cdMax) * 100))
-                : 0;
-            const basicDeg = `${Math.round((basicPct / 100) * 360)}deg`;
-
-            let activeDetail: {
-              icon: string;
-              name: string;
-              badge: string;
-              chips: string[];
-              desc: string;
-              isLocked?: boolean;
-              gearSlot?: GearSlot;
-              gearItem?: GearItem | null;
-              gearLn?: number;
-              rarColor?: string;
-            } | null = null;
-
-            if (followSkillKey === 'basic' && basic) {
-              const bChips = [
-                `ความเร็วโจมตี ${basic.hitsPerSec.toFixed(2)} ครั้ง/วิ`,
-                `พลัง ${Math.round(basic.dmgMul * 100)}%`,
-                basic.aoeTargets > 1 ? `ตีหมู่ ${basic.aoeTargets} เป้า` : 'ตีเดี่ยว',
-              ];
-              if (basic.critBonus > 0) {
-                bChips.push(`คริ +${Math.round(basic.critBonus * 100)}%`);
-              }
-              if (chargeMax > 0) {
-                bChips.push(
-                  isChargeUnleashing
-                    ? '⚡ กำลังปลดปล่อยท่าพิเศษ!'
-                    : isChargingHold
-                    ? `⏳ ชาร์จ ${Math.round(chargePct * 100)}% (เหลือ ${Math.max(1, Math.ceil(chargeRemSec))} วิ)`
-                    : `สแตก ${chargeCur}/${chargeMax}`
-                );
-              }
-              if (fa.specialAttack && chargeMax > 0) {
-                bChips.push(
-                  `ท่าชาร์จ ${fa.specialAttack.icon} ${fa.specialAttack.name} (${Math.round(fa.specialAttack.mul * 100)}% · ${
-                    fa.specialAttack.aoeTargets > 1 ? `ตีหมู่ ${fa.specialAttack.aoeTargets} เป้า` : 'ตีเดี่ยว'
-                  })`
-                );
-              }
-              activeDetail = {
-                icon: isRunningCharge && fa.specialAttack ? fa.specialAttack.icon : basic.icon,
-                name: `${basic.styleLabel || basic.label} (${basic.weaponName})`,
-                badge: isChargeUnleashing
-                  ? '⚡ กำลังปล่อยท่าพิเศษ!'
-                  : isChargingHold
-                  ? `⏳ ชาร์จ ${Math.round(chargePct * 100)}%`
-                  : basic.isSwinging
-                  ? `ออกท่า: ${basic.moveName}`
-                  : chargeMax > 0
-                  ? `สแตก ${chargeCur}/${chargeMax}`
-                  : 'ตีธรรมดา',
-                chips: bChips,
-                desc:
-                  chargeMax > 0 && fa.specialAttack
-                    ? `${basic.normalDesc} · ทุกครั้งที่ตีโดนจะเก็บสแตก +1 (ครบ ${chargeMax} จะชาร์จปล่อย "${fa.specialAttack.name}": ${fa.specialAttack.desc})`
-                    : basic.normalDesc,
-              };
-            } else if (followSkillKey === 'guard' && fa.guardSkill) {
-              const gs = fa.guardSkill;
-              const guardActive = gs.activeRem > 0.05;
-              const guardCooling = !guardActive && gs.cdRem > 0.05;
-              activeDetail = {
-                icon: gs.icon,
-                name: gs.name,
-                badge: guardActive
-                  ? `🛡️ กำลังป้องกัน (${Math.max(1, Math.ceil(gs.activeRem))} วิ)`
-                  : guardCooling
-                  ? `⏳ คูลดาวน์ ${Math.ceil(gs.cdRem)} วิ`
-                  : '🛡️ ท่าตั้งรับ',
-                chips: [
-                  `โอกาส 80% กันดาเมจ 1 ครั้ง (ป้องกันค้าง ${gs.guardDur.toFixed(1)} วิ)`,
-                  `คูลดาวน์ ${Math.round(gs.cdMax)} วิ`,
-                  `หลบหลีกธรรมชาติ ${Math.round(gs.dodgeChance * 100)}%`,
-                ],
-                desc: gs.desc,
-              };
-            } else if (followSkillKey?.startsWith('gear:') && fa.gear) {
-              const slotKey = followSkillKey.slice(5) as GearSlot;
-              const slotEntry = fa.gear.slots.find((s) => s.slot === slotKey);
-              if (slotEntry) {
-                const it = slotEntry.item;
-                const rarCol = it ? GEAR_RARITY_COLOR[it.rarity] : '#c9b389';
-                const elDef = it?.element ? FORGE_ELEMENT_MAP[it.element] : undefined;
-                const enhLbl =
-                  slotKey === 'weapon' ? fa.gear.weaponEnhanceLabel : fa.gear.armorEnhanceLabel;
-                const chips: string[] = [];
-                if (it) {
-                  chips.push(`⭐ คะแนน ${gearScore(it).toLocaleString('en')}`);
-                  if (elDef) {
-                    chips.push(`${elDef.glyph} ธาตุ${elDef.name} (${elDef.bonusText})`);
-                  }
-                  if (slotKey === 'weapon') {
-                    const catMeta = WEAPON_CATEGORY_META[getGearWeaponCategory(it)];
-                    chips.push(`${catMeta.icon} ${catMeta.label}`);
-                  }
-                  FOLLOW_STAT_META.forEach((sm, idx) => {
-                    const val = Math.round(it.stats?.[idx] || 0);
-                    if (val > 0) chips.push(`${sm.icon} +${val.toLocaleString('en')}`);
-                  });
-                }
-                if (enhLbl) {
-                  chips.push(`🔨 ตีบวก ${enhLbl}`);
-                }
-                if (slotKey === 'weapon' && fa.gear.weaponSkinName) {
-                  chips.push(`✨ สกิน: ${fa.gear.weaponSkinName}`);
-                }
-                const descText = it
-                  ? slotKey === 'weapon' && basic
-                    ? `${basic.normalDesc}${
-                        fa.specialAttack && chargeMax > 0
-                          ? ` · ท่าชาร์จ ${fa.specialAttack.icon} ${fa.specialAttack.name}`
-                          : ''
-                      }`
-                    : `${GEAR_SLOT_SHORT[slotKey]}ประจำตัวศิษย์ (สวมใส่ชุดเกราะร่วมกันได้ทุกสายอาชีพ)`
-                  : `ยังไม่ได้สวมใส่${GEAR_SLOT_SHORT[slotKey]} · ศิษย์จะสวมใส่อุปกรณ์ที่ดีกว่าให้อัตโนมัติเมื่อเก็บได้`;
-                activeDetail = {
-                  icon: it?.icon || GEAR_SLOT_ICON[slotKey],
-                  name: it ? it.name : `${GEAR_SLOT_SHORT[slotKey]} (ว่าง)`,
-                  badge: it
-                    ? `${GEAR_SLOT_SHORT[slotKey]} · ${GEAR_RARITY_NAME[it.rarity]} Lv.${it.lv || 1}`
-                    : `${GEAR_SLOT_SHORT[slotKey]} · ยังไม่สวมใส่`,
-                  chips,
-                  desc: descText,
-                  isLocked: !it,
-                  gearSlot: slotKey,
-                  gearItem: it,
-                  gearLn: fa.gear.ln,
-                  rarColor: rarCol,
-                };
-              }
-            } else if (followSkillKey && fa.skills) {
-              const sk = fa.skills.find((s) => s.slot === followSkillKey);
-              if (sk) {
-                const isCooling = sk.unlocked && sk.cdRem > 0.05;
-                const chips = [
-                  `พลัง ${Math.round(sk.mul * 100)}%`,
-                  ...(sk.scalingBadge ? [sk.scalingBadge] : []),
-                  ...(sk.estDmg ? [`~${fmtCombatNum(sk.estDmg)} ดาเมจ`] : []),
-                  `คูลดาวน์ ${Math.round(sk.cdMax)} วิ`,
-                  !sk.unlocked
-                    ? sk.needsAwaken
-                      ? 'ปลดล็อคเมื่อปลุกสาย (Lv.5)'
-                      : `ปลดล็อค Lv.${sk.unlockLv}`
-                    : isCooling
-                    ? `กำลังโหลด (เหลือ ${Math.ceil(sk.cdRem)} วิ)`
-                    : 'พร้อมใช้งาน',
-                ];
-                activeDetail = {
-                  icon: sk.icon,
-                  name: sk.name,
-                  badge: sk.slot === 'ult' ? 'ท่าไม้ตาย' : `ทักษะ ${sk.badge}`,
-                  isLocked: !sk.unlocked,
-                  chips,
-                  desc: sk.scalingFormula ? `${sk.desc} (${sk.scalingFormula})` : sk.desc,
-                };
-              }
-            }
-
-            return (
-              <div
-                id="followBar"
-                ref={followBarRef}
-                className="pan"
-                style={{ bottom: `${followBottomPx}px` }}
-              >
-                {activeDetail && (
-                  <div
-                    className={`followSkillPop${activeDetail.isLocked ? ' isLocked' : ''}`}
-                    style={
-                      activeDetail.rarColor
-                        ? ({ borderColor: activeDetail.rarColor } as CSSProperties)
-                        : undefined
-                    }
-                  >
-                    <div className="followSkillPopHead">
-                      {activeDetail.gearSlot ? (
-                        <span className="followSkillPopIcon isGear">
-                          <GearArtwork
-                            item={activeDetail.gearItem}
-                            slot={activeDetail.gearSlot}
-                            ln={activeDetail.gearLn}
-                            muted={!activeDetail.gearItem}
-                            className="isInspectSm"
-                          />
-                        </span>
-                      ) : (
-                        <span className="followSkillPopIcon">{activeDetail.icon}</span>
-                      )}
-                      <div className="followSkillPopTitleWrap">
-                        <span
-                          className="followSkillPopName"
-                          style={
-                            activeDetail.rarColor ? { color: activeDetail.rarColor } : undefined
-                          }
-                        >
-                          {activeDetail.name}
-                        </span>
-                        <span className="followSkillPopBadge">{activeDetail.badge}</span>
-                      </div>
-                      <button
-                        type="button"
-                        className="followSkillPopClose"
-                        aria-label="ปิดรายละเอียด"
-                        onClick={() => setFollowSkillKey(null)}
-                      >
-                        ✕
-                      </button>
-                    </div>
-                    {activeDetail.chips.length > 0 && (
-                      <div className="followSkillPopChips">
-                        {activeDetail.chips.map((ch, idx) => (
-                          <span key={idx} className="followSkillPopMeta">
-                            {idx > 0 && <span className="followSkillPopSep" aria-hidden="true">·</span>}
-                            <span>{ch}</span>
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    <div className="followSkillPopDesc">{activeDetail.desc}</div>
-                  </div>
-                )}
-
-                <div className="followHeadRow">
-                  <div className="followHeadIdent">
-                    <span className="followPortraitFrame" style={{ borderColor: fa.color }}>
-                      {fa.kind === 'disciple' && fa.vsIdx != null ? (
-                        <CharacterPortrait
-                          kind="disciple"
-                          disciple={engine?.world.vs[fa.vsIdx]?.sx}
-                          vsIdx={fa.vsIdx}
-                          ln={engine?.world.vs[fa.vsIdx]?.sx?.ln ?? -1}
-                          accentColor={fa.color}
-                          alt={fa.name}
-                        />
-                      ) : (
-                        <span className="followMasterCrest" aria-hidden="true">
-                          {fa.icon}
-                        </span>
-                      )}
-                    </span>
-                    <div className="followHeadText">
-                      <span className="followName" style={{ color: fa.color }}>
-                        {fa.icon} {fa.name}
-                      </span>
-                      {(fa.sub || fa.subMeta) && (
-                        <div className="followMetaRow">
-                          <span className="followSub">{fa.sub}</span>
-                          {fa.subMeta && <span className="followSubMeta">{fa.subMeta}</span>}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <div className="followBtns">
-                    <button
-                      type="button"
-                      className="followInfoBtn"
-                      title="เปิดข้อมูลตัวละคร"
-                      onClick={() => engine?.openFollowedActorInfo()}
-                    >
-                      ข้อมูล
-                    </button>
-                    <button
-                      type="button"
-                      className="followStopBtn"
-                      title="เลิกติดตาม"
-                      aria-label="เลิกติดตาม"
-                      onClick={() => engine?.stopFollowing()}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                </div>
-
-                <div className="followVitals">
-                  <div className="followActRow">
-                    <span className="followAct">{fa.activity}</span>
-                    {fa.barKind !== 'none' && (
-                      <span className="followBarStat">
-                        {fa.barLabel}
-                        {fa.healRemSec != null && fa.healRemSec > 0 && (
-                          <span className="followHealTime">
-                            {' '}· ⏱{fmtShortHealTime(fa.healRemSec)}
-                          </span>
-                        )}
-                      </span>
-                    )}
-                  </div>
-
-                  {fa.barKind !== 'none' && (
-                    <div className="followTrackRow">
-                      <div
-                        className={`followTrack ${fa.barKind}`}
-                        style={{ '--hp-ticks': hpTicks } as CSSProperties}
-                      >
-                        <i style={{ width: `${fa.pct}%` }} />
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {fa.kind === 'disciple' && fa.gear && (() => {
-                  const gear = fa.gear;
-                  const weaponItem = gear.slots.find((s) => s.slot === 'weapon')?.item ?? null;
-                  const armorEquippedCount = gear.slots.filter(
-                    (s) => s.slot !== 'weapon' && s.item
-                  ).length;
-                  const weaponColor = weaponItem
-                    ? GEAR_RARITY_COLOR[weaponItem.rarity]
-                    : '#d6c198';
-                  const weaponTitle = weaponItem?.name || basic?.weaponName || 'อาวุธฝึกหัด';
-                  return (
-                    <div className="followGearSection">
-                      <div className="followGearSummary">
-                        <span className="followGearWpnTxt" title={weaponTitle}>
-                          <span>⚔️</span>
-                          <b style={{ color: weaponColor }}>{weaponTitle}</b>
-                          {gear.weaponEnhanceLabel && (
-                            <span className="followGearEnhTag">{gear.weaponEnhanceLabel}</span>
-                          )}
-                          {gear.weaponSkinName && (
-                            <span
-                              className="followGearSkinTag"
-                              style={{ color: gear.weaponSkinColor || '#ffe28a' }}
-                              title={`สกินอาวุธ: ${gear.weaponSkinName}`}
-                            >
-                              ✨
-                            </span>
-                          )}
-                        </span>
-                        <span className="followGearArmTxt">
-                          <span>🛡️ ชุด {armorEquippedCount}/4</span>
-                          {gear.armorEnhanceLabel && (
-                            <span className="followGearEnhTag">{gear.armorEnhanceLabel}</span>
-                          )}
-                        </span>
-                      </div>
-                      <div className="followGearStrip" role="group" aria-label="อาวุธและชุดเกราะ">
-                        {gear.slots.map(({ slot, item }) => {
-                          const key = `gear:${slot}`;
-                          const rarColor = item
-                            ? GEAR_RARITY_COLOR[item.rarity]
-                            : 'rgba(255, 224, 150, 0.22)';
-                          return (
-                            <button
-                              key={slot}
-                              type="button"
-                              onClick={() =>
-                                setFollowSkillKey((cur) => (cur === key ? null : key))
-                              }
-                              title={
-                                item
-                                  ? `${GEAR_SLOT_SHORT[slot]}: ${item.name} (Lv.${item.lv || 1})`
-                                  : `${GEAR_SLOT_SHORT[slot]} (ว่าง)`
-                              }
-                              className={`followGearTile${item ? ' isEquipped' : ' isEmpty'}${
-                                followSkillKey === key ? ' isSelected' : ''
-                              }`}
-                              style={{ '--gear-col': rarColor } as CSSProperties}
-                            >
-                              <div className="followGearIconWrap">
-                                <GearArtwork
-                                  item={item}
-                                  slot={slot}
-                                  ln={gear.ln}
-                                  muted={!item}
-                                  className="isFollowSlot"
-                                />
-                                {item && (
-                                  <span className="followGearLvTag">Lv.{item.lv || 1}</span>
-                                )}
-                              </div>
-                              <span
-                                className="followGearLbl"
-                                style={item ? { color: rarColor } : undefined}
-                              >
-                                {GEAR_SLOT_SHORT[slot]}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                {fa.kind === 'disciple' && (basic || fa.guardSkill || (fa.skills && fa.skills.length > 0)) && (
-                  <div className="followCdStrip">
-                    {basic && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setFollowSkillKey((cur) => (cur === 'basic' ? null : 'basic'))
-                        }
-                        className={`followCdTile isBasic${
-                          chargeFull
-                            ? ' isFull'
-                            : isChargingHold || chargeCur > 0
-                            ? ' isCharging'
-                            : basic.isSwinging
-                            ? ' isActive'
-                            : basicCooling
-                            ? ' isCooling'
-                            : ' isReady'
-                        }${followSkillKey === 'basic' ? ' isSelected' : ''}`}
-                        style={
-                          chargeVis
-                            ? ({
-                                '--chg-col': chargeVis.color,
-                                '--chg-glow': chargeVis.glow,
-                                borderColor: chargeVis.color,
-                              } as CSSProperties)
-                            : undefined
-                        }
-                        title={`${basic.styleLabel || basic.label}${
-                          chargeMax > 0 ? ` · สแตก ${chargeCur}/${chargeMax}` : ''
-                        } · แตะเพื่อดูรายละเอียด`}
-                      >
-                        <div
-                          className={`followCdIconBox${
-                            chargeMax > 0 && (isRunningCharge || chargeCur > 0) ? ' isChargeBox' : ''
-                          }`}
-                          style={
-                            {
-                              '--cd-deg': basicCooling ? basicDeg : '0deg',
-                              '--chg-deg': chargeDeg,
-                              '--chg-col': chargeVis?.color ?? '#ffffff',
-                            } as CSSProperties
-                          }
-                        >
-                          <span className="followCdEmoji">
-                            {isRunningCharge && fa.specialAttack ? fa.specialAttack.icon : basic.icon}
-                          </span>
-                          {basicCooling && <span className="followCdMask" />}
-                        </div>
-                        {chargeMax > 0 && (
-                          <div className="followBasicPips" aria-hidden="true">
-                            {isRunningCharge && chargeVis && (
-                              <span
-                                className="followStackRunFill"
-                                style={{
-                                  width: `${Math.round(chargePct * 100)}%`,
-                                  background: chargeVis.grad,
-                                  boxShadow: `0 0 6px ${chargeVis.glow}`,
-                                }}
-                              />
-                            )}
-                            {Array.from({ length: chargeMax }).map((_, idx) => (
-                              <span
-                                key={idx}
-                                className={`followBasicPip${!isRunningCharge && idx < chargeCur ? ' isOn' : ''}`}
-                              />
-                            ))}
-                          </div>
-                        )}
-                        <span
-                          className="followCdLbl"
-                          style={chargeVis ? { color: chargeVis.color } : undefined}
-                        >
-                          {isChargeUnleashing
-                            ? '⚡ปล่อย'
-                            : isChargingHold
-                            ? `⏳${Math.round(chargePct * 100)}%`
-                            : chargeMax > 0
-                            ? `${chargeCur}/${chargeMax}`
-                            : basic.isSwinging
-                            ? '⚡ตี'
-                            : 'ปกติ'}
-                        </span>
-                      </button>
-                    )}
-
-                    {fa.guardSkill && (() => {
-                      const gs = fa.guardSkill;
-                      const isActive = gs.activeRem > 0.05;
-                      const isCooling = !isActive && gs.cdRem > 0.05;
-                      const isReady = !isActive && !isCooling;
-                      const cdPct =
-                        gs.cdMax > 0
-                          ? Math.max(0, Math.min(100, (gs.cdRem / gs.cdMax) * 100))
-                          : 0;
-                      const cdDeg = `${Math.round((cdPct / 100) * 360)}deg`;
-
-                      return (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setFollowSkillKey((cur) => (cur === 'guard' ? null : 'guard'))
-                          }
-                          title={`${gs.name} · หลบหลีก ${Math.round(gs.dodgeChance * 100)}%`}
-                          className={`followCdTile${isActive ? ' isActive' : ''}${
-                            isReady ? ' isReady' : ''
-                          }${isCooling ? ' isCooling' : ''}${
-                            followSkillKey === 'guard' ? ' isSelected' : ''
-                          }`}
-                        >
-                          <div
-                            className="followCdIconBox"
-                            style={{ '--cd-deg': isCooling ? cdDeg : '0deg' } as CSSProperties}
-                          >
-                            <span className="followCdEmoji">{gs.icon}</span>
-                            {isCooling && <span className="followCdMask" />}
-                          </div>
-                          <span className="followCdLbl">
-                            {isActive
-                              ? `${Math.max(1, Math.ceil(gs.activeRem))}วิ`
-                              : isCooling
-                              ? `${Math.ceil(gs.cdRem)}วิ`
-                              : 'ตั้งรับ'}
-                          </span>
-                        </button>
-                      );
-                    })()}
-
-                    {fa.skills?.map((sk) => {
-                      const isCooling = sk.unlocked && sk.cdRem > 0.05;
-                      const isReady = sk.unlocked && !isCooling;
-                      const cdPct =
-                        sk.unlocked && sk.cdMax > 0
-                          ? Math.max(0, Math.min(100, (sk.cdRem / sk.cdMax) * 100))
-                          : 0;
-                      const cdDeg = `${Math.round((cdPct / 100) * 360)}deg`;
-                      const readyBadge = sk.slot === 'ult' ? 'อันติ' : `สกิล ${sk.badge}`;
-
-                      return (
-                        <button
-                          key={sk.slot}
-                          type="button"
-                          onClick={() =>
-                            setFollowSkillKey((cur) => (cur === sk.slot ? null : sk.slot))
-                          }
-                          title={`${sk.name} · แตะเพื่อดูรายละเอียด`}
-                          className={`followCdTile${isReady ? ' isReady' : ''}${
-                            isCooling ? ' isCooling' : ''
-                          }${!sk.unlocked ? ' isLocked' : ''}${
-                            sk.slot === 'ult' ? ' isUlt' : ''
-                          }${followSkillKey === sk.slot ? ' isSelected' : ''}`}
-                        >
-                          <div
-                            className="followCdIconBox"
-                            style={{ '--cd-deg': isCooling ? cdDeg : '0deg' } as CSSProperties}
-                          >
-                            <span className="followCdEmoji">{sk.icon}</span>
-                            {isCooling && <span className="followCdMask" />}
-                            {!sk.unlocked && <span className="followCdLock">🔒</span>}
-                          </div>
-                          <span className="followCdLbl">
-                            {!sk.unlocked
-                              ? sk.needsAwaken
-                                ? 'สายLv5'
-                                : `Lv${sk.unlockLv}`
-                              : isCooling
-                              ? `${Math.ceil(sk.cdRem)}วิ`
-                              : readyBadge}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
+          {hud.followedActor && !modal && !hudClean && (
+            <FollowBar
+              engine={engine}
+              followedActor={hud.followedActor}
+              followBottomPx={followBottomPx}
+              followBarRef={followBarRef}
+              followSkillKey={followSkillKey}
+              setFollowSkillKey={setFollowSkillKey}
+            />
+          )}
 
           {/* Unified Non-Overlapping Utility Row above Bottom Dock */}
-          <div
-            id="hudUtilityRow"
-            ref={utilityRowRef}
-            style={{ bottom: `calc(var(--sp-bottom) + ${spHeightPx + 8}px)` }}
-          >
-            <div id="zoneSwitchDock">
-              <div className="viewSwitchGroup" role="group" aria-label="สลับมุมมองเกาะ">
-                <button
-                  type="button"
-                  className={`viewSwitchBtn${hud.viewIsl === 0 ? ' isCurrent' : ''}`}
-                  title="สลับมุมมองไปที่สำนัก"
-                  onClick={() => {
-                    engine?.setViewIsland(0);
-                    forceRefresh();
-                  }}
-                >
-                  ⛩️ สำนัก
-                </button>
-                <button
-                  type="button"
-                  className={`viewSwitchBtn isMonster${hud.viewIsl === 1 ? ' isCurrent' : ''}`}
-                  title="สลับมุมมองไปที่หมู่เกาะอสูร"
-                  onClick={() => {
-                    engine?.setViewIsland(1);
-                    forceRefresh();
-                  }}
-                >
-                  🐉 อสูร
-                </button>
-                <button
-                  type="button"
-                  className={`viewSwitchBtn isArena${hud.viewIsl === 2 ? ' isCurrent' : ''}${hud.towerActive ? ' isLive' : ''}`}
-                  title="สลับมุมมองไปที่ลานต่อสู้เกาะนิรันดร์"
-                  onClick={() => {
-                    engine?.focusTowerIsland();
-                    forceRefresh();
-                  }}
-                >
-                  🏟️ ลานสู้
-                </button>
+          {!hudClean && (
+            <div
+              id="hudUtilityRow"
+              ref={utilityRowRef}
+              style={{ bottom: `calc(var(--sp-bottom) + ${spHeightPx + 8}px)` }}
+            >
+              <div id="zoneSwitchDock">
+                <div className="viewSwitchGroup" role="group" aria-label="สลับมุมมองเกาะ">
+                  <button
+                    type="button"
+                    className={`viewSwitchBtn${hud.viewIsl === 0 ? ' isCurrent' : ''}`}
+                    title="สลับมุมมองไปที่สำนัก"
+                    onClick={() => {
+                      engine?.setViewIsland(0);
+                      forceRefresh();
+                    }}
+                  >
+                    ⛩️ สำนัก
+                  </button>
+                  <button
+                    type="button"
+                    className={`viewSwitchBtn isMonster${hud.viewIsl === 1 ? ' isCurrent' : ''}`}
+                    title="สลับมุมมองไปที่หมู่เกาะอสูร"
+                    onClick={() => {
+                      engine?.setViewIsland(1);
+                      forceRefresh();
+                    }}
+                  >
+                    🐉 อสูร
+                  </button>
+                  <button
+                    type="button"
+                    className={`viewSwitchBtn isArena${hud.viewIsl === 2 ? ' isCurrent' : ''}${hud.towerActive ? ' isLive' : ''}`}
+                    title="สลับมุมมองไปที่ลานต่อสู้เกาะนิรันดร์"
+                    onClick={() => {
+                      engine?.focusTowerIsland();
+                      forceRefresh();
+                    }}
+                  >
+                    🏟️ ลานสู้
+                  </button>
+                </div>
               </div>
-            </div>
 
-            <div id="hudQuick">
-              {(() => {
-                const bookedPop = hud.popE + hud.pendingRecruits;
-                const hasOpenSlot = bookedPop < hud.eliteCap && bookedPop < hud.totalPopCap;
-                const isFree = hud.qCount > 0;
-                const canAfford = isFree || hud.gems >= RECRUIT_COIN_COST;
-                const etaSec = Math.max(1, Math.ceil(hud.nextRecruitSec));
-                if (hasOpenSlot) {
-                  return (
-                    <button
-                      type="button"
-                      className={`quickHudBtn quickRecruitBtn${isFree ? ' isActive' : ' isRecruit'}`}
-                      disabled={!canAfford}
-                      title={
-                        hud.pendingRecruits > 0
-                          ? `รับศิษย์ด่วน (${isFree ? 'ฟรี' : `${RECRUIT_COIN_COST}🪙`}) · กำลังรอมา +${hud.pendingRecruits} (${etaSec}วิ)`
-                          : `รับศิษย์ด่วนเข้าสำนัก (${isFree ? 'รับฟรี' : `ใช้ ${RECRUIT_COIN_COST}🪙`})`
-                      }
-                      aria-label={
-                        isFree
-                          ? `รับศิษย์ด่วนฟรี${hud.pendingRecruits > 0 ? ` กำลังรอ ${hud.pendingRecruits} คน` : ''}`
-                          : `รับศิษย์ด่วน ${RECRUIT_COIN_COST} เหรียญ${hud.pendingRecruits > 0 ? ` กำลังรอ ${hud.pendingRecruits} คน` : ''}`
-                      }
-                      onClick={() => {
-                        engine?.recruitDirectDisciple();
-                        forceRefresh();
-                      }}
-                    >
-                      <span aria-hidden="true">{isFree ? '🎁' : '🌟'}</span>
-                      <span>รับศิษย์</span>
-                      <span className="quickRecruitCost">
-                        {isFree ? (hud.qCount > 1 ? `ฟรี ×${hud.qCount}` : 'ฟรี') : `${RECRUIT_COIN_COST}🪙`}
-                      </span>
-                      {hud.pendingRecruits > 0 && (
-                        <span className="quickRecruitPending">+{hud.pendingRecruits}</span>
-                      )}
-                    </button>
-                  );
-                }
-                if (hud.pendingRecruits > 0) {
-                  return (
-                    <div
-                      className="quickHudBtn quickRecruitBtn isWaiting"
-                      title={`ศิษย์ที่รับกำลังค่อยๆ เดินทางมาถึง (+${hud.pendingRecruits} · ${etaSec}วิ)`}
-                      aria-label={`ศิษย์กำลังเดินทางมา +${hud.pendingRecruits} คน (${etaSec} วินาที)`}
-                    >
-                      <span aria-hidden="true">⏳</span>
-                      <span>รอศิษย์ +{hud.pendingRecruits}</span>
-                      <span className="quickRecruitCost">{etaSec}วิ</span>
-                    </div>
-                  );
-                }
-                return null;
-              })()}
-              <div className="quickHudIconRow">
+              <div id="hudQuick">
                 {(() => {
-                  const isRaiding = Boolean(engine?.sect.st.raid && !engine?.sect.st.rest);
-                  const hasBattleReady = Boolean(engine?.sect.el_().some((v) => v.sx && v.sx.ln >= 0));
-                  const raidLabel = isRaiding
-                    ? hasBattleReady
-                      ? 'ออกรบอยู่ (แตะเพื่อเรียกกลับพักฟื้นในสำนัก)'
-                      : 'เปิดโหมดออกรบแล้ว · รอศิษย์ Lv.5 ปลุกสายพลัง (แตะเพื่อเรียกกลับสำนัก)'
-                    : 'พักสำนัก (แตะเพื่อสั่งศิษย์ออกบุกเกาะอสูร)';
-                  return (
-                    <button
-                      type="button"
-                      className={`quickHudBtn isQuickToggle${isRaiding ? ' isActive' : ''}`}
-                      title={raidLabel}
-                      aria-label={raidLabel}
-                      onClick={() => {
-                        engine?.toggleRaid();
-                        forceRefresh();
-                      }}
-                    >
-                      <span aria-hidden="true">{isRaiding ? '⚔️' : '🏠'}</span>
-                      <span className="quickToggleTxt">{isRaiding ? 'ออกรบ' : 'พักฟื้น'}</span>
-                    </button>
-                  );
+                  const bookedPop = hud.popE + hud.pendingRecruits;
+                  const hasOpenSlot = bookedPop < hud.eliteCap && bookedPop < hud.totalPopCap;
+                  const isFree = hud.qCount > 0;
+                  const canAfford = isFree || hud.gems >= RECRUIT_COIN_COST;
+                  const etaSec = Math.max(1, Math.ceil(hud.nextRecruitSec));
+                  if (hasOpenSlot) {
+                    return (
+                      <button
+                        type="button"
+                        className={`quickHudBtn quickRecruitBtn${isFree ? ' isActive' : ' isRecruit'}${canAfford ? ' hasNotif' : ''}`}
+                        title={
+                          isFree
+                            ? 'รับศิษย์คนแรกเข้าสำนัก (ฟรี!)'
+                            : `เปิดแท่นสุ่มศิษย์ 4 ระดับ (เริ่มที่ ${RECRUIT_COIN_COST}🪙)${
+                                hud.pendingRecruits > 0
+                                  ? ` · กำลังรอมา +${hud.pendingRecruits} (${etaSec}วิ)`
+                                  : ''
+                              }`
+                        }
+                        aria-label={
+                          isFree
+                            ? 'รับศิษย์คนแรกฟรี'
+                            : `สุ่มรับศิษย์ ${RECRUIT_COIN_COST} เหรียญ${
+                                hud.pendingRecruits > 0 ? ` กำลังรอ ${hud.pendingRecruits} คน` : ''
+                              }`
+                        }
+                        onClick={() => {
+                          if (isFree) {
+                            engine?.recruitDirectDisciple('free');
+                            forceRefresh();
+                          } else {
+                            openModal({ type: 'recruit' });
+                          }
+                        }}
+                      >
+                        <span aria-hidden="true">{isFree ? '🎁' : '🎲'}</span>
+                        <span>{isFree ? 'รับศิษย์' : 'สุ่มศิษย์'}</span>
+                        <span className="quickRecruitCost">
+                          {isFree ? 'ฟรี' : `${RECRUIT_COIN_COST}🪙`}
+                        </span>
+                        {hud.pendingRecruits > 0 && (
+                          <span className="quickRecruitPending">+{hud.pendingRecruits}</span>
+                        )}
+                        {canAfford && <span className="quickRecruitNotifDot" aria-hidden="true" />}
+                      </button>
+                    );
+                  }
+                  if (hud.pendingRecruits > 0) {
+                    return (
+                      <div
+                        className="quickHudBtn quickRecruitBtn isWaiting"
+                        title={`ศิษย์ที่รับกำลังค่อยๆ เดินทางมาถึง (+${hud.pendingRecruits} · ${etaSec}วิ)`}
+                        aria-label={`ศิษย์กำลังเดินทางมา +${hud.pendingRecruits} คน (${etaSec} วินาที)`}
+                      >
+                        <span aria-hidden="true">⏳</span>
+                        <span>รอศิษย์ +{hud.pendingRecruits}</span>
+                        <span className="quickRecruitCost">{etaSec}วิ</span>
+                      </div>
+                    );
+                  }
+                  return null;
                 })()}
-                <button
-                  type="button"
-                  id="camSwitch"
-                  className={`pan isQuickToggle${hud.camMode === 'orbit' ? ' isOrbit' : ''}`}
-                  title="แตะเพื่อสลับโหมดลากหน้าจอ ย้าย / หมุน"
-                  aria-label={hud.camMode === 'pan' ? 'โหมดกล้อง: เลื่อนจอ (แตะเพื่อสลับเป็นหมุนจอ)' : 'โหมดกล้อง: หมุนจอ (แตะเพื่อสลับเป็นเลื่อนจอ)'}
-                  onClick={() => engine?.toggleCamMode()}
-                >
-                  <span aria-hidden="true">{hud.camMode === 'pan' ? '✋' : '🔄'}</span>
-                  <span className="quickToggleTxt">{hud.camMode === 'pan' ? 'เลื่อน' : 'หมุน'}</span>
-                </button>
+                <div className="quickHudIconRow">
+                  {(() => {
+                    const isRaiding = Boolean(engine?.sect.st.raid && !engine?.sect.st.rest);
+                    const hasBattleReady = Boolean(engine?.sect.el_().some((v) => v.sx && v.sx.ln >= 0));
+                    const raidLabel = isRaiding
+                      ? hasBattleReady
+                        ? 'ออกรบอยู่ (แตะเพื่อเรียกกลับพักฟื้นในสำนัก)'
+                        : 'เปิดโหมดออกรบแล้ว · รอศิษย์ Lv.5 ปลุกสายพลัง (แตะเพื่อเรียกกลับสำนัก)'
+                      : 'พักสำนัก (แตะเพื่อสั่งศิษย์ออกบุกเกาะอสูร)';
+                    return (
+                      <button
+                        type="button"
+                        className={`quickHudBtn isQuickToggle${isRaiding ? ' isActive' : ''}`}
+                        title={raidLabel}
+                        aria-label={raidLabel}
+                        onClick={() => {
+                          engine?.toggleRaid();
+                          forceRefresh();
+                        }}
+                      >
+                        <span aria-hidden="true">{isRaiding ? '⚔️' : '🏠'}</span>
+                        <span className="quickToggleTxt">{isRaiding ? 'ออกรบ' : 'พักฟื้น'}</span>
+                      </button>
+                    );
+                  })()}
+                  <button
+                    type="button"
+                    id="camSwitch"
+                    className={`pan isQuickToggle${hud.camMode === 'orbit' ? ' isOrbit' : ''}`}
+                    title="แตะเพื่อสลับโหมดลากหน้าจอ ย้าย / หมุน"
+                    aria-label={
+                      hud.camMode === 'pan'
+                        ? 'โหมดกล้อง: เลื่อนจอ (แตะเพื่อสลับเป็นหมุนจอ)'
+                        : 'โหมดกล้อง: หมุนจอ (แตะเพื่อสลับเป็นเลื่อนจอ)'
+                    }
+                    onClick={() => engine?.toggleCamMode()}
+                  >
+                    <span aria-hidden="true">{hud.camMode === 'pan' ? '✋' : '🔄'}</span>
+                    <span className="quickToggleTxt">{hud.camMode === 'pan' ? 'เลื่อน' : 'หมุน'}</span>
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
           {/* Single-Row Bottom Dock */}
           <div id="sp" ref={spRef} className="pan">
             <button
               type="button"
               className={`bt pri${
-                hud.popE + hud.pendingRecruits < hud.eliteCap && hud.popE + hud.pendingRecruits < hud.totalPopCap ? '' : ' off'
+                hud.popE + hud.pendingRecruits < hud.eliteCap &&
+                hud.popE + hud.pendingRecruits < hud.totalPopCap
+                  ? ''
+                  : ' off'
               }`}
               onClick={() => openModal({ type: 'roster', category: 'all' })}
             >
@@ -2203,11 +1052,7 @@ export default function App() {
               {rosterBadgeCount > 0 && <span className="bdg">{rosterBadgeCount}</span>}
             </button>
 
-            <button
-              type="button"
-              className="bt"
-              onClick={() => openModal({ type: 'buildings' })}
-            >
+            <button type="button" className="bt" onClick={() => openModal({ type: 'buildings' })}>
               <span className="ic">🏗</span>
               <span>ตึก</span>
               <span className="co">
@@ -2243,11 +1088,7 @@ export default function App() {
               );
             })()}
 
-            <button
-              type="button"
-              className="bt"
-              onClick={() => openSectHub()}
-            >
+            <button type="button" className="bt" onClick={() => openSectHub()}>
               <span className="ic">🏯</span>
               <span>สำนัก</span>
               <span className="co">
@@ -2261,19 +1102,28 @@ export default function App() {
 
       {/* Non-blocking Mini-Cutscene Banner for Demon Island Ultimates */}
       {!homeVisible && !modal && isRunning && hud?.viewIsl === 1 && ultCutscene && (
-        <UltimateCutsceneOverlay
-          event={ultCutscene}
-          onDone={(doneKey) =>
-            setUltCutscene((cur) => (cur?.key === doneKey ? null : cur))
-          }
-        />
+        <Suspense fallback={null}>
+          <UltimateCutsceneOverlay
+            event={ultCutscene}
+            onDone={(doneKey) =>
+              setUltCutscene((cur) => (cur?.key === doneKey ? null : cur))
+            }
+          />
+        </Suspense>
       )}
 
       {/* Portrait Orientation Lock Overlay for Mobile/Touch Landscape */}
       {isLandscapeBlocked && (
-        <div id="portraitLock" role="dialog" aria-modal="true" aria-label="กรุณาหมุนเครื่องเป็นแนวตั้ง">
+        <div
+          id="portraitLock"
+          role="dialog"
+          aria-modal="true"
+          aria-label="กรุณาหมุนเครื่องเป็นแนวตั้ง"
+        >
           <div className="portraitLockCard">
-            <div className="portraitLockIcon" aria-hidden="true">📱</div>
+            <div className="portraitLockIcon" aria-hidden="true">
+              📱
+            </div>
             <h2>กรุณาหมุนหน้าจอเป็นแนวตั้ง</h2>
             <p>เกมสำนักเซียนลอยฟ้าล็อคการเล่นในแนวตั้งเพื่อการควบคุมที่ถนัดที่สุด</p>
           </div>
@@ -2283,163 +1133,96 @@ export default function App() {
       {/* Top Overlay Notification Rail (Home screen & active Modals) */}
       {(homeVisible || Boolean(modal) || engineError) && renderNotifStack(false)}
 
-      {/* How to Play Modal */}
-      {modal?.type === 'howToPlay' && (
-        <div className="ov" onClick={() => closeModal(true)}>
-          <div className="card cardSteady cardHowTo" onClick={(e) => e.stopPropagation()}>
-            <div className="cardHead hasCloseBtn">
-              <div className="cardHeadMain">
-                <h2>คู่มือเล่นด่วน</h2>
-                <div className="cardSubMeta">เข้าใจระบบหลักของสำนักเซียนภายใน 1 นาที</div>
-              </div>
-              <button type="button" className="modalCloseX" aria-label="ปิด" onClick={() => closeModal(true)}>
-                ✕
-              </button>
-            </div>
-            <div className="cardBody">
-              <div className="howToGrid">
-                <div className="howToItem">
-                  <div className="howToTitle">1. กล้อง &amp; สลับ 3 เกาะ</div>
-                  <p className="howToText">
-                    ลากนิ้วเพื่อย้าย/หมุนกล้อง แตะตัวละครเพื่อติดตาม และใช้ปุ่ม ⛩️ สำนัก | 🐉 อสูร | 🏟️ ลานสู้ ด้านล่างเพื่อสลับมุมมองทันที
-                  </p>
-                </div>
-                <div className="howToItem">
-                  <div className="howToTitle">2. ศิษย์ · สายอาชีพ · สกิน · ตีบวก</div>
-                  <p className="howToText">
-                    เปิด 👥 ศิษย์ เพื่อดู 📚 สายอาชีพ และทักษะทั้ง 12 สาย เลือก/เปลี่ยนสายใช้งานได้ทันทีที่ Lv.5 สวมใส่อุปกรณ์แกร่งสุดอัตโนมัติ สุ่มสกิน และ 🔨 ตีบวกทั้งสำนัก
-                  </p>
-                </div>
-                <div className="howToItem">
-                  <div className="howToTitle">3. ตึก &amp; หมู่เกาะอสูร</div>
-                  <p className="howToText">
-                    เปิด 🏗 ตึก เพื่อสร้าง/ต่อคิว/ขยายเกาะ และเปิด 🐉 อสูร เพื่อล่าบอสประจำเกาะและจุติโลกอสูรระดับสูงขึ้น
-                  </p>
-                </div>
-                <div className="howToItem">
-                  <div className="howToTitle">4. ศูนย์รวมสำนัก</div>
-                  <p className="howToText">
-                    เปิด 🏯 สำนัก เพื่อรับภารกิจรายวัน/สัปดาห์/เดือน ปลดล็อคเลเวลสำนัก จัดการนโยบาย คลังทรัพยากร และอ่านเรื่องราว
-                  </p>
-                </div>
-              </div>
-            </div>
-            <div className="cardFoot">
-              <button type="button" className="btn sm" onClick={() => closeModal(true)}>
-                เข้าใจแล้ว
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Lazy-Loaded Modals */}
+      <Suspense fallback={null}>
+        {modal?.type === 'howToPlay' && <HowToPlayModal onClose={() => closeModal(true)} />}
 
-      {/* Victory Modal */}
-      {modal?.type === 'victory' && (
-        <div className="ov">
-          <div className="card cardSteady cardVictory" onClick={(e) => e.stopPropagation()}>
-            <div className="cardHead hasCloseBtn">
-              <div className="cardHeadMain">
-                <h1>นครลอยฟ้าเกรียงไกร</h1>
-              </div>
-              <button type="button" className="modalCloseX" aria-label="ปิด" onClick={() => closeModal(true)}>
-                ✕
-              </button>
-            </div>
-            <div className="cardBody">
-              <div className="storyScrollPanel">
-                <div className="storyProse">
-                  <p>
-                    ท่านและศิษย์เอกได้พิชิตภารกิจหลักทั้งหมด และสร้างสำนักเซียนลอยฟ้าให้รุ่งเรืองเหนือหมู่เมฆแล้ว
-                    สามารถเล่นต่อ จุติโลกอสูร และสะสมยุทธภัณฑ์ระดับเซียนต่อได้
-                  </p>
-                </div>
-              </div>
-            </div>
-            <div className="cardFoot">
-              <button type="button" className="btn sm" onClick={() => closeModal(true)}>
-                เล่นต่ออย่างอิสระ
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+        {modal?.type === 'victory' && <VictoryModal onClose={() => closeModal(true)} />}
 
-      {/* Active In-Game Modals */}
-      {engine && modal?.type === 'roster' && (
-        <RosterModal
-          engine={engine}
-          initialVsIdx={modal.focusVsIdx ?? null}
-          initialTab={modal.initialTab ?? 'roster'}
-          initialSubPopup={modal.initialSubPopup ?? null}
-          initialFocusLn={modal.initialFocusLn ?? null}
-          initialEnhanceTarget={modal.initialEnhanceTarget}
-          onOpenQuests={() => openSectHub({ tab: 'quests', questTab: 'daily' })}
-          onRefresh={forceRefresh}
-          onClose={() => closeModal(false)}
-        />
-      )}
+        {engine && modal?.type === 'roster' && (
+          <RosterModal
+            engine={engine}
+            initialVsIdx={modal.focusVsIdx ?? null}
+            initialTab={modal.initialTab ?? 'roster'}
+            initialSubPopup={modal.initialSubPopup ?? null}
+            initialFocusLn={modal.initialFocusLn ?? null}
+            initialEnhanceTarget={modal.initialEnhanceTarget}
+            onOpenQuests={() => openSectHub({ tab: 'quests', questTab: 'daily' })}
+            onRefresh={forceRefresh}
+            onClose={() => closeModal(false)}
+          />
+        )}
 
-      {engine && modal?.type === 'master' && hud && (
-        <MasterDetailModal
-          engine={engine}
-          eraText={hud.eraText}
-          onClose={() => closeModal(false)}
-        />
-      )}
+        {engine && modal?.type === 'master' && hud && (
+          <MasterDetailModal
+            engine={engine}
+            eraText={hud.eraText}
+            onClose={() => closeModal(false)}
+          />
+        )}
 
-      {engine && modal?.type === 'buildings' && (
-        <BuildingsModal
-          engine={engine}
-          onClose={() => closeModal(false)}
-          onRefresh={forceRefresh}
-        />
-      )}
+        {engine && modal?.type === 'recruit' && (
+          <RecruitModal
+            engine={engine}
+            onClose={() => closeModal(false)}
+            onRefresh={forceRefresh}
+          />
+        )}
 
-      {engine && modal?.type === 'demons' && (
-        <DemonsModal
-          engine={engine}
-          onClose={() => closeModal(false)}
-          onRefresh={forceRefresh}
-        />
-      )}
+        {engine && modal?.type === 'buildings' && (
+          <BuildingsModal
+            engine={engine}
+            onClose={() => closeModal(false)}
+            onRefresh={forceRefresh}
+          />
+        )}
 
-      {engine && modal?.type === 'sectLevel' && (
-        <SectLevelModal
-          engine={engine}
-          initialTab={modal.initialTab ?? 'quests'}
-          initialQuestTab={modal.initialQuestTab ?? 'daily'}
-          initialLevelsView={modal.initialLevelsView ?? 'roadmap'}
-          initialManageView={modal.initialManageView ?? 'policy'}
-          unreadStoryCount={hud?.unreadStoryCount ?? 0}
-          onClose={() => closeModal(false)}
-          onRefresh={forceRefresh}
-        />
-      )}
+        {engine && modal?.type === 'demons' && (
+          <DemonsModal
+            engine={engine}
+            onClose={() => closeModal(false)}
+            onRefresh={forceRefresh}
+          />
+        )}
 
-      {engine && modal?.type === 'settings' && hud && (
-        <SettingsModal
-          engine={engine}
-          lastSaveInfo={hud.lastSaveInfo}
-          labelMode={hud.labelMode}
-          qualityMode={hud.qualityMode}
-          perfTier={hud.perfTier}
-          isFullscreen={isFullscreen}
-          onToggleFullscreen={toggleFullscreen}
-          onRefresh={forceRefresh}
-          onClose={() => closeModal(true)}
-          onOpenHowToPlay={() => setModal({ type: 'howToPlay' })}
-          onReturnHome={() => {
-            engine.saveGame(false);
-            setModal(null);
-            setLineageQueue([]);
-            setUltCutscene(null);
-            setFollowSkillKey(null);
-            setHomeVisible(true);
-            setHud((prev) => (prev ? { ...prev, run: false } : prev));
-            setEngineSession((n) => n + 1);
-          }}
-        />
-      )}
+        {engine && modal?.type === 'sectLevel' && (
+          <SectLevelModal
+            engine={engine}
+            initialTab={modal.initialTab ?? 'quests'}
+            initialQuestTab={modal.initialQuestTab ?? 'daily'}
+            initialLevelsView={modal.initialLevelsView ?? 'roadmap'}
+            initialManageView={modal.initialManageView ?? 'policy'}
+            unreadStoryCount={hud?.unreadStoryCount ?? 0}
+            onClose={() => closeModal(false)}
+            onRefresh={forceRefresh}
+          />
+        )}
+
+        {engine && modal?.type === 'settings' && hud && (
+          <SettingsModal
+            engine={engine}
+            lastSaveInfo={hud.lastSaveInfo}
+            labelMode={hud.labelMode}
+            qualityMode={hud.qualityMode}
+            perfTier={hud.perfTier}
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={toggleFullscreen}
+            onRefresh={forceRefresh}
+            onClose={() => closeModal(true)}
+            onOpenHowToPlay={() => setModal({ type: 'howToPlay' })}
+            onReturnHome={() => {
+              engine.saveGame(false);
+              setModal(null);
+              setLineageQueue([]);
+              setUltCutscene(null);
+              setFollowSkillKey(null);
+              setHomeVisible(true);
+              setHud((prev) => (prev ? { ...prev, run: false } : prev));
+              setEngineSession((n) => n + 1);
+            }}
+          />
+        )}
+      </Suspense>
     </main>
   );
 }

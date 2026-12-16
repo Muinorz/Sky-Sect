@@ -122,13 +122,13 @@ export const SECT_TITLES: { title: string; icon: string; color: string }[] = [
   { title: 'จอมเซียนสูงสุด', icon: '👑', color: '#ffe866' },   // Lv.30
 ];
 
-export const VILLAGER_GRANT_LEVELS = new Set([2, 4, 6, 8, 11, 14, 17, 21, 25, 29]);
+export const VILLAGER_GRANT_LEVELS = new Set([2, 7, 14, 22]);
 
-// Challenging steep EXP curve: slower progression across early, mid, and late Sect Levels
-const EARLY_EXP_CURVE = [600, 1350, 2500, 4200, 6500, 9600, 13600, 18800, 25400, 33800];
+// Balanced progressive EXP curve: snappy early game (Lv.1-4), steady mid-to-late climb (Lv.10-30)
+const EARLY_EXP_CURVE = [600, 1200, 2100, 3400, 5000, 7000, 9500, 12500, 16000, 20000];
 
 /**
- * Steep, challenging EXP curve from Lv.1 to Lv.30
+ * Balanced progressive EXP curve from Lv.1 to Lv.30 (~2.31M total EXP)
  */
 export function getSectExpNeed(lv: number): number {
   const safeLv = Math.max(1, Math.floor(lv));
@@ -136,7 +136,7 @@ export function getSectExpNeed(lv: number): number {
     return EARLY_EXP_CURVE[safeLv - 1];
   }
   const over = safeLv - 10;
-  return Math.round((33800 + over * 10500 + over * over * 1800) / 50) * 50;
+  return Math.round((20000 + over * 4800 + over * over * 380) / 50) * 50;
 }
 
 export function getSectTitleInfo(lv: number): { title: string; icon: string; color: string } {
@@ -148,17 +148,15 @@ export function getSectLevelDef(lv: number): SectLevelDef {
   const safeLv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(lv)));
   const meta = getSectTitleInfo(safeLv);
   const villagers = VILLAGER_GRANT_LEVELS.has(safeLv) ? 1 : 0;
-  const recruits =
-    safeLv === 3 || safeLv === 7 || safeLv === 12 || safeLv === 17 || safeLv === 22 || safeLv === 28
-      ? 1
-      : 0;
+  const recruits = 0;
   const discipleSlots = DISCIPLE_SLOT_LEVELS.has(safeLv) ? 1 : 0;
   const maxDisciples = getSectDiscipleCap(safeLv);
   const expandIdx = ISLAND_EXPAND_REQ_LEVELS.indexOf(
     safeLv as (typeof ISLAND_EXPAND_REQ_LEVELS)[number]
   );
   const islandExpandStage = expandIdx >= 0 ? expandIdx + 2 : null;
-  const matBase = safeLv <= 1 ? 0 : 14 + safeLv * 9;
+  const matBase =
+    safeLv <= 1 ? 0 : Math.round(14 + safeLv * 11 + safeLv * safeLv * 0.6);
   const gems = safeLv <= 1 ? 0 : Math.round((35 + safeLv * 28 + safeLv * safeLv * 4) / 5) * 5;
   const es = safeLv < 3 ? 0 : Math.round(2 + safeLv * 1.6 + (safeLv >= 10 ? safeLv * 0.9 : 0));
   const starStones = safeLv <= 1 ? 0 : safeLv >= 30 ? 2 : 1;
@@ -195,7 +193,7 @@ export const SECT_LEVEL_DEFS: SectLevelDef[] = Array.from(
 export function getSectPassiveBuffs(lv: number): SectPassiveBuffs {
   const steps = Math.max(0, Math.floor(lv) - 1);
   return {
-    combatPct: 0,
+    combatPct: steps * 2,
     workSpdPct: steps * 3,
     coinPct: steps * 2,
     maxDisciples: getSectDiscipleCap(lv),
@@ -209,13 +207,13 @@ export const SECT_MILESTONE_CHAINS: SectMilestoneChain[] = [
     category: 'ศิษย์สำนัก',
     metric: 'elites',
     tiers: [
-      { target: 2, title: 'เปิดรับศิษย์รุ่นแรก', desc: 'มีศิษย์เอกในสำนัก 2 คน', rewardExp: 75, rewardGems: 30, rewardEs: 0 },
-      { target: 4, title: 'สี่เสาหลักสำนัก', desc: 'มีศิษย์เอกในสำนัก 4 คน', rewardExp: 190, rewardGems: 70, rewardEs: 2 },
-      { target: 6, title: 'หกผู้กล้าแห่งขุนเขา', desc: 'มีศิษย์เอกในสำนัก 6 คน', rewardExp: 440, rewardGems: 140, rewardEs: 4 },
-      { target: 8, title: 'แปดเซียนรวมใจ', desc: 'มีศิษย์เอกในสำนัก 8 คน', rewardExp: 980, rewardGems: 240, rewardEs: 7 },
-      { target: 10, title: 'สิบยอดยุทธฟ้าดิน', desc: 'มีศิษย์เอกในสำนัก 10 คน', rewardExp: 2150, rewardGems: 420, rewardEs: 12 },
-      { target: 12, title: 'สำนักใหญ่มหานคร', desc: 'มีศิษย์เอกในสำนัก 12 คน', rewardExp: 4600, rewardGems: 700, rewardEs: 20 },
-      { target: 14, title: 'จตุรทศเซียนสวรรค์', desc: 'มีศิษย์เอกในสำนัก 14 คน', rewardExp: 9200, rewardGems: 1150, rewardEs: 32 },
+      { target: 2, title: 'เปิดรับศิษย์รุ่นแรก', desc: 'มีศิษย์เอกในสำนัก 2 คน', rewardExp: 90, rewardGems: 35, rewardEs: 0 },
+      { target: 4, title: 'สี่เสาหลักสำนัก', desc: 'มีศิษย์เอกในสำนัก 4 คน', rewardExp: 280, rewardGems: 80, rewardEs: 2 },
+      { target: 6, title: 'หกผู้กล้าแห่งขุนเขา', desc: 'มีศิษย์เอกในสำนัก 6 คน', rewardExp: 850, rewardGems: 160, rewardEs: 4 },
+      { target: 8, title: 'แปดเซียนรวมใจ', desc: 'มีศิษย์เอกในสำนัก 8 คน', rewardExp: 2400, rewardGems: 290, rewardEs: 8 },
+      { target: 10, title: 'สิบยอดยุทธฟ้าดิน', desc: 'มีศิษย์เอกในสำนัก 10 คน', rewardExp: 6500, rewardGems: 520, rewardEs: 14 },
+      { target: 12, title: 'สำนักใหญ่มหานคร', desc: 'มีศิษย์เอกในสำนัก 12 คน', rewardExp: 16500, rewardGems: 880, rewardEs: 24 },
+      { target: 14, title: 'จตุรทศเซียนสวรรค์', desc: 'มีศิษย์เอกในสำนัก 14 คน', rewardExp: 36000, rewardGems: 1450, rewardEs: 38 },
     ],
   },
   {
@@ -224,12 +222,12 @@ export const SECT_MILESTONE_CHAINS: SectMilestoneChain[] = [
     category: 'ปลุกสายพลัง',
     metric: 'awakened',
     tiers: [
-      { target: 1, title: 'ศิษย์ปลุกพลังคนแรก', desc: 'มีศิษย์ที่ปลุกสายพลังแล้ว 1 คน', rewardExp: 95, rewardGems: 40, rewardEs: 1 },
-      { target: 3, title: 'ขบวนสายพลังสามประสาน', desc: 'มีศิษย์ปลุกสายพลังแล้ว 3 คน', rewardExp: 260, rewardGems: 100, rewardEs: 3 },
-      { target: 5, title: 'ห้าธาตุส่องแสง', desc: 'มีศิษย์ปลุกสายพลังแล้ว 5 คน', rewardExp: 620, rewardGems: 190, rewardEs: 6 },
-      { target: 8, title: 'ทัพเซียนเต็มพิกัด', desc: 'มีศิษย์ปลุกสายพลังแล้ว 8 คน', rewardExp: 1500, rewardGems: 340, rewardEs: 10 },
-      { target: 11, title: 'จตุรทิศสั่นสะเทือน', desc: 'มีศิษย์ปลุกสายพลังแล้ว 11 คน', rewardExp: 3500, rewardGems: 580, rewardEs: 18 },
-      { target: 14, title: 'มหาทัพเซียนสมบูรณ์', desc: 'มีศิษย์ปลุกสายพลังแล้ว 14 คน', rewardExp: 7600, rewardGems: 980, rewardEs: 30 },
+      { target: 1, title: 'ศิษย์ปลุกพลังคนแรก', desc: 'มีศิษย์ที่ปลุกสายพลังแล้ว 1 คน', rewardExp: 110, rewardGems: 45, rewardEs: 1 },
+      { target: 3, title: 'ขบวนสายพลังสามประสาน', desc: 'มีศิษย์ปลุกสายพลังแล้ว 3 คน', rewardExp: 360, rewardGems: 110, rewardEs: 3 },
+      { target: 5, title: 'ห้าธาตุส่องแสง', desc: 'มีศิษย์ปลุกสายพลังแล้ว 5 คน', rewardExp: 1100, rewardGems: 210, rewardEs: 6 },
+      { target: 8, title: 'ทัพเซียนเต็มพิกัด', desc: 'มีศิษย์ปลุกสายพลังแล้ว 8 คน', rewardExp: 3400, rewardGems: 390, rewardEs: 12 },
+      { target: 11, title: 'จตุรทิศสั่นสะเทือน', desc: 'มีศิษย์ปลุกสายพลังแล้ว 11 คน', rewardExp: 11500, rewardGems: 700, rewardEs: 20 },
+      { target: 14, title: 'มหาทัพเซียนสมบูรณ์', desc: 'มีศิษย์ปลุกสายพลังแล้ว 14 คน', rewardExp: 32000, rewardGems: 1200, rewardEs: 36 },
     ],
   },
   {
@@ -238,13 +236,13 @@ export const SECT_MILESTONE_CHAINS: SectMilestoneChain[] = [
     category: 'ก่อสร้างสำนัก',
     metric: 'buildSum',
     tiers: [
-      { target: 3, title: 'วางศิลาฤกษ์สำนัก', desc: 'อัปเกรดตึกสำนักรวม 3 ขั้น', rewardExp: 80, rewardGems: 35, rewardEs: 0 },
-      { target: 8, title: 'ตำหนักเริ่มเป็นรูปเป็นร่าง', desc: 'อัปเกรดตึกสำนักรวม 8 ขั้น', rewardExp: 240, rewardGems: 85, rewardEs: 2 },
-      { target: 16, title: 'อาณาจักรเมฆา', desc: 'อัปเกรดตึกสำนักรวม 16 ขั้น', rewardExp: 600, rewardGems: 180, rewardEs: 5 },
-      { target: 28, title: 'มหานครบนฟากฟ้า', desc: 'อัปเกรดตึกสำนักรวม 28 ขั้น', rewardExp: 1450, rewardGems: 330, rewardEs: 9 },
-      { target: 45, title: 'สถาปัตย์แห่งเซียน', desc: 'อัปเกรดตึกสำนักรวม 45 ขั้น', rewardExp: 3250, rewardGems: 560, rewardEs: 16 },
-      { target: 70, title: 'สวรรค์ชั้นฟ้า', desc: 'อัปเกรดตึกสำนักรวม 70 ขั้น', rewardExp: 6600, rewardGems: 920, rewardEs: 28 },
-      { target: 105, title: 'ตำหนักนิรันดร์กาล', desc: 'อัปเกรดตึกสำนักรวม 105 ขั้น', rewardExp: 12500, rewardGems: 1450, rewardEs: 42 },
+      { target: 3, title: 'วางศิลาฤกษ์สำนัก', desc: 'อัปเกรดตึกสำนักรวม 3 ขั้น', rewardExp: 90, rewardGems: 40, rewardEs: 0 },
+      { target: 8, title: 'ตำหนักเริ่มเป็นรูปเป็นร่าง', desc: 'อัปเกรดตึกสำนักรวม 8 ขั้น', rewardExp: 320, rewardGems: 95, rewardEs: 2 },
+      { target: 16, title: 'อาณาจักรเมฆา', desc: 'อัปเกรดตึกสำนักรวม 16 ขั้น', rewardExp: 950, rewardGems: 200, rewardEs: 5 },
+      { target: 28, title: 'มหานครบนฟากฟ้า', desc: 'อัปเกรดตึกสำนักรวม 28 ขั้น', rewardExp: 2900, rewardGems: 380, rewardEs: 10 },
+      { target: 45, title: 'สถาปัตย์แห่งเซียน', desc: 'อัปเกรดตึกสำนักรวม 45 ขั้น', rewardExp: 8800, rewardGems: 680, rewardEs: 18 },
+      { target: 70, title: 'สวรรค์ชั้นฟ้า', desc: 'อัปเกรดตึกสำนักรวม 70 ขั้น', rewardExp: 21000, rewardGems: 1120, rewardEs: 32 },
+      { target: 105, title: 'ตำหนักนิรันดร์กาล', desc: 'อัปเกรดตึกสำนักรวม 105 ขั้น', rewardExp: 42000, rewardGems: 1800, rewardEs: 48 },
     ],
   },
   {
@@ -253,12 +251,12 @@ export const SECT_MILESTONE_CHAINS: SectMilestoneChain[] = [
     category: 'คลังเสบียง',
     metric: 'gatheredTotal',
     tiers: [
-      { target: 25, title: 'แรงงานขยันขันแข็ง', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 25 ครั้ง', rewardExp: 70, rewardGems: 30, rewardEs: 0 },
-      { target: 80, title: 'ยุ้งฉางอุดมสมบูรณ์', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 80 ครั้ง', rewardExp: 210, rewardGems: 75, rewardEs: 2 },
-      { target: 200, title: 'คลังหลวงล้นพูน', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 200 ครั้ง', rewardExp: 520, rewardGems: 155, rewardEs: 4 },
-      { target: 450, title: 'รากฐานมั่งคั่ง', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 450 ครั้ง', rewardExp: 1220, rewardGems: 290, rewardEs: 8 },
-      { target: 900, title: 'คลังสมบัติเทวะ', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 900 ครั้ง', rewardExp: 2850, rewardGems: 520, rewardEs: 15 },
-      { target: 1800, title: 'อุดมสมบูรณ์ไร้ขีดจำกัด', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 1,800 ครั้ง', rewardExp: 6200, rewardGems: 850, rewardEs: 25 },
+      { target: 25, title: 'แรงงานขยันขันแข็ง', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 25 ครั้ง', rewardExp: 80, rewardGems: 35, rewardEs: 0 },
+      { target: 80, title: 'ยุ้งฉางอุดมสมบูรณ์', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 80 ครั้ง', rewardExp: 280, rewardGems: 85, rewardEs: 2 },
+      { target: 200, title: 'คลังหลวงล้นพูน', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 200 ครั้ง', rewardExp: 850, rewardGems: 175, rewardEs: 4 },
+      { target: 450, title: 'รากฐานมั่งคั่ง', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 450 ครั้ง', rewardExp: 2600, rewardGems: 340, rewardEs: 9 },
+      { target: 900, title: 'คลังสมบัติเทวะ', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 900 ครั้ง', rewardExp: 7800, rewardGems: 620, rewardEs: 16 },
+      { target: 1800, title: 'อุดมสมบูรณ์ไร้ขีดจำกัด', desc: 'เก็บเกี่ยว/เพาะปลูกสะสม 1,800 ครั้ง', rewardExp: 20000, rewardGems: 1050, rewardEs: 28 },
     ],
   },
   {
@@ -267,12 +265,12 @@ export const SECT_MILESTONE_CHAINS: SectMilestoneChain[] = [
     category: 'ปราบสมุนอสูร',
     metric: 'slain',
     tiers: [
-      { target: 12, title: 'กวาดล้างแนวหน้า', desc: 'กำจัดสมุนอสูรสะสม 12 ตัว', rewardExp: 105, rewardGems: 42, rewardEs: 1 },
-      { target: 45, title: 'ผู้พิทักษ์น่านฟ้า', desc: 'กำจัดสมุนอสูรสะสม 45 ตัว', rewardExp: 300, rewardGems: 110, rewardEs: 3 },
-      { target: 120, title: 'เพชฌฆาตอสูร', desc: 'กำจัดสมุนอสูรสะสม 120 ตัว', rewardExp: 780, rewardGems: 220, rewardEs: 6 },
-      { target: 300, title: 'สะท้านหมู่เกาะอสูร', desc: 'กำจัดสมุนอสูรสะสม 300 ตัว', rewardExp: 1900, rewardGems: 410, rewardEs: 12 },
-      { target: 680, title: 'มหาปราบอสูร', desc: 'กำจัดสมุนอสูรสะสม 680 ตัว', rewardExp: 4400, rewardGems: 720, rewardEs: 22 },
-      { target: 1400, title: 'ไร้เงาอสูร', desc: 'กำจัดสมุนอสูรสะสม 1,400 ตัว', rewardExp: 9500, rewardGems: 1250, rewardEs: 36 },
+      { target: 12, title: 'กวาดล้างแนวหน้า', desc: 'กำจัดสมุนอสูรสะสม 12 ตัว', rewardExp: 120, rewardGems: 45, rewardEs: 1 },
+      { target: 45, title: 'ผู้พิทักษ์น่านฟ้า', desc: 'กำจัดสมุนอสูรสะสม 45 ตัว', rewardExp: 420, rewardGems: 120, rewardEs: 3 },
+      { target: 120, title: 'เพชฌฆาตอสูร', desc: 'กำจัดสมุนอสูรสะสม 120 ตัว', rewardExp: 1350, rewardGems: 250, rewardEs: 7 },
+      { target: 300, title: 'สะท้านหมู่เกาะอสูร', desc: 'กำจัดสมุนอสูรสะสม 300 ตัว', rewardExp: 4200, rewardGems: 470, rewardEs: 14 },
+      { target: 680, title: 'มหาปราบอสูร', desc: 'กำจัดสมุนอสูรสะสม 680 ตัว', rewardExp: 12500, rewardGems: 850, rewardEs: 24 },
+      { target: 1400, title: 'ไร้เงาอสูร', desc: 'กำจัดสมุนอสูรสะสม 1,400 ตัว', rewardExp: 31000, rewardGems: 1480, rewardEs: 40 },
     ],
   },
   {
@@ -281,12 +279,12 @@ export const SECT_MILESTONE_CHAINS: SectMilestoneChain[] = [
     category: 'พิชิตจ้าวอสูร',
     metric: 'bosses',
     tiers: [
-      { target: 1, title: 'สยบจ้าวอสูรตนแรก', desc: 'ปราบบอสเกาะอสูรสะสม 1 ครั้ง', rewardExp: 130, rewardGems: 55, rewardEs: 2 },
-      { target: 4, title: 'ผู้ท้าชิงบัลลังก์อสูร', desc: 'ปราบบอสเกาะอสูรสะสม 4 ครั้ง', rewardExp: 380, rewardGems: 135, rewardEs: 4 },
-      { target: 10, title: 'นักล่ามังกร', desc: 'ปราบบอสเกาะอสูรสะสม 10 ครั้ง', rewardExp: 1020, rewardGems: 280, rewardEs: 8 },
-      { target: 22, title: 'ผู้พิชิตจตุรเกาะ', desc: 'ปราบบอสเกาะอสูรสะสม 22 ครั้ง', rewardExp: 2450, rewardGems: 520, rewardEs: 16 },
-      { target: 45, title: 'ราชันย์สยบอสูร', desc: 'ปราบบอสเกาะอสูรสะสม 45 ครั้ง', rewardExp: 5700, rewardGems: 920, rewardEs: 28 },
-      { target: 85, title: 'ผู้ทำลายล้างโลกอสูร', desc: 'ปราบบอสเกาะอสูรสะสม 85 ครั้ง', rewardExp: 11800, rewardGems: 1550, rewardEs: 48 },
+      { target: 1, title: 'สยบจ้าวอสูรตนแรก', desc: 'ปราบบอสเกาะอสูรสะสม 1 ครั้ง', rewardExp: 150, rewardGems: 60, rewardEs: 2 },
+      { target: 4, title: 'ผู้ท้าชิงบัลลังก์อสูร', desc: 'ปราบบอสเกาะอสูรสะสม 4 ครั้ง', rewardExp: 520, rewardGems: 150, rewardEs: 5 },
+      { target: 10, title: 'นักล่ามังกร', desc: 'ปราบบอสเกาะอสูรสะสม 10 ครั้ง', rewardExp: 1750, rewardGems: 320, rewardEs: 9 },
+      { target: 22, title: 'ผู้พิชิตจตุรเกาะ', desc: 'ปราบบอสเกาะอสูรสะสม 22 ครั้ง', rewardExp: 5500, rewardGems: 600, rewardEs: 18 },
+      { target: 45, title: 'ราชันย์สยบอสูร', desc: 'ปราบบอสเกาะอสูรสะสม 45 ครั้ง', rewardExp: 15500, rewardGems: 1080, rewardEs: 32 },
+      { target: 85, title: 'ผู้ทำลายล้างโลกอสูร', desc: 'ปราบบอสเกาะอสูรสะสม 85 ครั้ง', rewardExp: 36000, rewardGems: 1850, rewardEs: 54 },
     ],
   },
   {
@@ -295,12 +293,12 @@ export const SECT_MILESTONE_CHAINS: SectMilestoneChain[] = [
     category: 'เกาะนิรันดร์',
     metric: 'towerBest',
     tiers: [
-      { target: 1, title: 'ก้าวแรกสู่นิรันดร์', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 1', rewardExp: 140, rewardGems: 60, rewardEs: 2 },
-      { target: 3, title: 'ฝ่าดงอสูรบรรพกาล', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 3', rewardExp: 410, rewardGems: 145, rewardEs: 5 },
-      { target: 6, title: 'ผู้พิชิตลานศักดิ์สิทธิ์', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 6', rewardExp: 1120, rewardGems: 320, rewardEs: 10 },
-      { target: 10, title: 'ท้าทายขีดจำกัดเซียน', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 10', rewardExp: 2780, rewardGems: 600, rewardEs: 18 },
-      { target: 15, title: 'ยอดขุนพลนิรันดร์', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 15', rewardExp: 6250, rewardGems: 1050, rewardEs: 32 },
-      { target: 22, title: 'ไร้พ่ายแห่งเกาะนิรันดร์', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 22', rewardExp: 12800, rewardGems: 1700, rewardEs: 52 },
+      { target: 1, title: 'ก้าวแรกสู่นิรันดร์', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 1', rewardExp: 160, rewardGems: 65, rewardEs: 2 },
+      { target: 3, title: 'ฝ่าดงอสูรบรรพกาล', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 3', rewardExp: 580, rewardGems: 160, rewardEs: 5 },
+      { target: 6, title: 'ผู้พิชิตลานศักดิ์สิทธิ์', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 6', rewardExp: 1950, rewardGems: 360, rewardEs: 11 },
+      { target: 10, title: 'ท้าทายขีดจำกัดเซียน', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 10', rewardExp: 6200, rewardGems: 680, rewardEs: 20 },
+      { target: 15, title: 'ยอดขุนพลนิรันดร์', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 15', rewardExp: 17000, rewardGems: 1220, rewardEs: 36 },
+      { target: 22, title: 'ไร้พ่ายแห่งเกาะนิรันดร์', desc: 'ปราบอสูรเกาะนิรันดร์จนได้บารมีระดับ 22', rewardExp: 38000, rewardGems: 2000, rewardEs: 58 },
     ],
   },
 ];
@@ -399,10 +397,10 @@ export function getDailyAllClearBonus(sectLv: number): {
 } {
   const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
   return {
-    exp: Math.round((180 + lv * 145 + lv * lv * 18) / 10) * 10,
+    exp: Math.round((180 + lv * 120 + lv * lv * 11.5) / 10) * 10,
     gems: Math.round((65 + lv * 45 + lv * lv * 4) / 5) * 5,
     es: 2 + Math.floor(lv / 2),
-    recruits: lv >= 4 ? 1 : 0,
+    recruits: 0,
     tickets: QUEST_TICKET_SUMMARY.dailyChest,
     scrolls: 1,
   };
@@ -418,10 +416,10 @@ export function getWeeklyAllClearBonus(sectLv: number): {
 } {
   const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
   return {
-    exp: Math.round((600 + lv * 440 + lv * lv * 48) / 10) * 10,
+    exp: Math.round((600 + lv * 370 + lv * lv * 33) / 10) * 10,
     gems: Math.round((200 + lv * 140 + lv * lv * 11) / 10) * 10,
     es: 6 + lv,
-    recruits: 1,
+    recruits: 0,
     tickets: QUEST_TICKET_SUMMARY.weeklyChest,
     scrolls: 2,
   };
@@ -437,21 +435,26 @@ export function getMonthlyAllClearBonus(sectLv: number): {
 } {
   const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
   return {
-    exp: Math.round((1800 + lv * 1250 + lv * lv * 125) / 10) * 10,
+    exp: Math.round((1800 + lv * 1050 + lv * lv * 92) / 10) * 10,
     gems: Math.round((620 + lv * 410 + lv * lv * 30) / 10) * 10,
     es: 16 + lv * 2,
-    recruits: 2,
+    recruits: 0,
     tickets: QUEST_TICKET_SUMMARY.monthlyChest,
     scrolls: 5,
   };
 }
 
-export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestEntry[] {
+export function rollDailyQuests(
+  sectLv: number,
+  dayKey: string,
+  opts?: { allowPill?: boolean }
+): SectDailyQuestEntry[] {
   const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
   const seed = hashDayKey(dayKey);
   const diffMeta = getDailyDifficultyMeta(lv);
-  const baseExp = Math.round((80 + lv * 65 + lv * lv * 8) / 5) * 5;
+  const baseExp = Math.round((80 + lv * 55 + lv * lv * 5) / 5) * 5;
   const baseGems = Math.round((28 + lv * 24 + lv * lv * 2) / 5) * 5;
+  const allowPill = opts?.allowPill ?? true;
 
   type DailyDef = {
     kind: SectDailyQuestEntry['kind'];
@@ -473,7 +476,7 @@ export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestE
         icon: '🪵',
         title: 'ส่งเสบียงประจำวัน',
         descFn: (t) => `เก็บเกี่ยวทรัพยากรเข้าคลัง ${t} รอบ`,
-        targetFn: (l) => 12 + l * 3 + Math.floor(l * l * 0.12),
+        targetFn: (l) => Math.min(70, 10 + Math.floor(l * 2.2)),
         expMul: 0.9,
         gemMul: 0.9,
         esBase: 0,
@@ -484,7 +487,7 @@ export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestE
         icon: '🌾',
         title: 'เพาะปลูกสมุนไพรประจำวัน',
         descFn: (t) => `เก็บเกี่ยวสมุนไพรและพืชผล ${t} รอบ`,
-        targetFn: (l) => 7 + Math.floor(l * 2.1),
+        targetFn: (l) => Math.min(45, 6 + Math.floor(l * 1.4)),
         expMul: 0.95,
         gemMul: 0.95,
         esBase: 0,
@@ -498,7 +501,7 @@ export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestE
         icon: '🏗️',
         title: 'ขยายรากฐานสำนัก',
         descFn: (t) => `ก่อสร้างหรืออัปเกรดอาคาร ${t} ครั้ง`,
-        targetFn: (l) => 1 + Math.floor(l / 4),
+        targetFn: (l) => Math.min(4, 1 + Math.floor(l / 7)),
         expMul: 1.05,
         gemMul: 1.05,
         esBase: 1,
@@ -512,7 +515,7 @@ export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestE
         icon: '⚔️',
         title: 'กวาดล้างอสูรประจำวัน',
         descFn: (t) => `กำจัดสมุนอสูรบนหมู่เกาะ ${t} ตัว`,
-        targetFn: (l) => 10 + l * 4 + Math.floor(l * l * 0.2),
+        targetFn: (l) => Math.min(120, 10 + l * 3 + Math.floor(l * l * 0.04)),
         expMul: 1.05,
         gemMul: 1.0,
         esBase: 1,
@@ -526,7 +529,7 @@ export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestE
         icon: '🐉',
         title: 'พิชิตจ้าวอสูรประจำวัน',
         descFn: (t) => `ร่วมรุมปราบบอสเกาะอสูร ${t} ครั้ง`,
-        targetFn: (l) => 1 + Math.floor(l / 5),
+        targetFn: (l) => Math.min(4, 1 + Math.floor(l / 8)),
         expMul: 1.25,
         gemMul: 1.2,
         esBase: 2,
@@ -537,7 +540,7 @@ export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestE
         icon: '🏝️',
         title: 'ท้าประลองเกาะนิรันดร์',
         descFn: (t) => `ชนะศึกบนเกาะนิรันดร์ ${t} ครั้ง`,
-        targetFn: (l) => 1 + Math.floor(l / 5),
+        targetFn: (l) => Math.min(4, 1 + Math.floor(l / 8)),
         expMul: 1.25,
         gemMul: 1.2,
         esBase: 2,
@@ -551,7 +554,7 @@ export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestE
         icon: '🧘',
         title: 'ขัดเกลาตบะศิษย์',
         descFn: (t) => `พาศิษย์เพิ่มเลเวล ${t} ครั้ง`,
-        targetFn: (l) => 2 + Math.floor(l * 0.7),
+        targetFn: (l) => Math.min(10, 2 + Math.floor(l * 0.3)),
         expMul: 1.0,
         gemMul: 0.95,
         esBase: 1,
@@ -562,7 +565,7 @@ export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestE
         icon: '💊',
         title: 'ทะลวงขั้นบำเพ็ญเพียร',
         descFn: (t) => `ทะลวงขั้นศิษย์ด้วยโอสถ ${t} ครั้ง`,
-        targetFn: (l) => 1 + Math.floor(l / 7),
+        targetFn: (l) => Math.min(2, 1 + Math.floor(l / 12)),
         expMul: 1.1,
         gemMul: 1.0,
         esBase: 1,
@@ -572,7 +575,9 @@ export function rollDailyQuests(sectLv: number, dayKey: string): SectDailyQuestE
   ];
 
   return dailySlots.map((pool, slot) => {
-    const pick = pool[(seed + slot * 7) % pool.length] ?? pool[0];
+    const filtered = allowPill ? pool : pool.filter((item) => item.kind !== 'pill');
+    const activePool = filtered.length > 0 ? filtered : pool;
+    const pick = activePool[(seed + slot * 7) % activePool.length] ?? activePool[0];
     const target = Math.max(1, pick.targetFn(lv));
     return {
       id: `d_${dayKey}_${slot}`,
@@ -597,7 +602,7 @@ export function rollWeeklyQuests(sectLv: number, weekKey: string): SectDailyQues
   const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
   const seed = hashDayKey(`w_${weekKey}`);
   const diffMeta = getDailyDifficultyMeta(lv);
-  const baseExp = Math.round((240 + lv * 180 + lv * lv * 21) / 10) * 10;
+  const baseExp = Math.round((240 + lv * 150 + lv * lv * 14) / 10) * 10;
   const baseGems = Math.round((85 + lv * 65 + lv * lv * 5) / 10) * 10;
 
   type PeriodDef = {
@@ -619,7 +624,7 @@ export function rollWeeklyQuests(sectLv: number, weekKey: string): SectDailyQues
         icon: '🪵',
         title: 'สะสมเสบียงประจำสัปดาห์',
         descFn: (t) => `เก็บเกี่ยวทรัพยากรเข้าคลัง ${t.toLocaleString('en')} รอบ`,
-        targetFn: (l) => 45 + l * 10 + Math.floor(l * l * 0.4),
+        targetFn: (l) => Math.min(260, 40 + l * 8),
         expMul: 0.9,
         gemMul: 0.9,
         esBase: 1,
@@ -630,7 +635,7 @@ export function rollWeeklyQuests(sectLv: number, weekKey: string): SectDailyQues
         icon: '🌾',
         title: 'ไร่นาอุดมสมบูรณ์ประจำสัปดาห์',
         descFn: (t) => `เก็บเกี่ยวพืชผลและสมุนไพร ${t.toLocaleString('en')} รอบ`,
-        targetFn: (l) => 28 + l * 7,
+        targetFn: (l) => Math.min(170, 24 + l * 5),
         expMul: 0.95,
         gemMul: 0.95,
         esBase: 1,
@@ -643,7 +648,7 @@ export function rollWeeklyQuests(sectLv: number, weekKey: string): SectDailyQues
         icon: '⚔️',
         title: 'กวาดล้างกองทัพอสูรประจำสัปดาห์',
         descFn: (t) => `กำจัดสมุนอสูรบนหมู่เกาะ ${t.toLocaleString('en')} ตัว`,
-        targetFn: (l) => 50 + l * 15 + Math.floor(l * l * 0.6),
+        targetFn: (l) => Math.min(420, 45 + l * 13),
         expMul: 1.05,
         gemMul: 1.0,
         esBase: 2,
@@ -656,7 +661,7 @@ export function rollWeeklyQuests(sectLv: number, weekKey: string): SectDailyQues
         icon: '🐉',
         title: 'ปราบจ้าวอสูรประจำสัปดาห์',
         descFn: (t) => `ร่วมรุมปราบบอสเกาะอสูร ${t} ครั้ง`,
-        targetFn: (l) => 4 + Math.floor(l / 4),
+        targetFn: (l) => Math.min(9, 3 + Math.floor(l / 5)),
         expMul: 1.2,
         gemMul: 1.15,
         esBase: 3,
@@ -669,7 +674,7 @@ export function rollWeeklyQuests(sectLv: number, weekKey: string): SectDailyQues
         icon: '🏝️',
         title: 'พิชิตเกาะนิรันดร์ประจำสัปดาห์',
         descFn: (t) => `ชนะศึกบนเกาะนิรันดร์ ${t} ครั้ง`,
-        targetFn: (l) => 3 + Math.floor(l / 4),
+        targetFn: (l) => Math.min(8, 3 + Math.floor(l / 6)),
         expMul: 1.2,
         gemMul: 1.15,
         esBase: 3,
@@ -682,7 +687,7 @@ export function rollWeeklyQuests(sectLv: number, weekKey: string): SectDailyQues
         icon: '🧘',
         title: 'ฝึกฝนตบะศิษย์ประจำสัปดาห์',
         descFn: (t) => `พาศิษย์เพิ่มเลเวล ${t} ครั้ง`,
-        targetFn: (l) => 8 + l * 2,
+        targetFn: (l) => Math.min(35, 6 + Math.floor(l * 1.1)),
         expMul: 1.0,
         gemMul: 0.95,
         esBase: 2,
@@ -693,7 +698,7 @@ export function rollWeeklyQuests(sectLv: number, weekKey: string): SectDailyQues
         icon: '🏛️',
         title: 'พัฒนาสิ่งปลูกสร้างประจำสัปดาห์',
         descFn: (t) => `ก่อสร้างหรืออัปเกรดอาคาร ${t} ครั้ง`,
-        targetFn: (l) => 3 + Math.floor(l / 4),
+        targetFn: (l) => Math.min(10, 2 + Math.floor(l / 4)),
         expMul: 1.05,
         gemMul: 1.05,
         esBase: 2,
@@ -724,12 +729,17 @@ export function rollWeeklyQuests(sectLv: number, weekKey: string): SectDailyQues
   });
 }
 
-export function rollMonthlyQuests(sectLv: number, monthKey: string): SectDailyQuestEntry[] {
+export function rollMonthlyQuests(
+  sectLv: number,
+  monthKey: string,
+  opts?: { allowPill?: boolean }
+): SectDailyQuestEntry[] {
   const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
   const seed = hashDayKey(`m_${monthKey}`);
   const diffMeta = getDailyDifficultyMeta(lv);
-  const baseExp = Math.round((660 + lv * 480 + lv * lv * 52) / 10) * 10;
+  const baseExp = Math.round((660 + lv * 400 + lv * lv * 36) / 10) * 10;
   const baseGems = Math.round((240 + lv * 175 + lv * lv * 13) / 10) * 10;
+  const allowPill = opts?.allowPill ?? true;
 
   type PeriodDef = {
     kind: SectDailyQuestEntry['kind'];
@@ -750,7 +760,7 @@ export function rollMonthlyQuests(sectLv: number, monthKey: string): SectDailyQu
         icon: '🪵',
         title: 'คลังเสบียงมหึมาประจำเดือน',
         descFn: (t) => `เก็บเกี่ยวทรัพยากรเข้าคลัง ${t.toLocaleString('en')} รอบ`,
-        targetFn: (l) => 150 + l * 32 + Math.floor(l * l * 1.1),
+        targetFn: (l) => Math.min(850, 130 + l * 25),
         expMul: 0.9,
         gemMul: 0.9,
         esBase: 3,
@@ -761,7 +771,7 @@ export function rollMonthlyQuests(sectLv: number, monthKey: string): SectDailyQu
         icon: '🌾',
         title: 'เกษตรทิพย์ประจำเดือน',
         descFn: (t) => `เก็บเกี่ยวพืชผลและสมุนไพร ${t.toLocaleString('en')} รอบ`,
-        targetFn: (l) => 95 + l * 22,
+        targetFn: (l) => Math.min(550, 85 + l * 16),
         expMul: 0.95,
         gemMul: 0.95,
         esBase: 3,
@@ -774,7 +784,7 @@ export function rollMonthlyQuests(sectLv: number, monthKey: string): SectDailyQu
         icon: '⚔️',
         title: 'มหาปราบสมุนอสูรประจำเดือน',
         descFn: (t) => `กำจัดสมุนอสูรบนหมู่เกาะ ${t.toLocaleString('en')} ตัว`,
-        targetFn: (l) => 180 + l * 48 + Math.floor(l * l * 1.4),
+        targetFn: (l) => Math.min(1300, 160 + l * 40),
         expMul: 1.05,
         gemMul: 1.0,
         esBase: 5,
@@ -787,7 +797,7 @@ export function rollMonthlyQuests(sectLv: number, monthKey: string): SectDailyQu
         icon: '🐉',
         title: 'ราชันย์ปราบจ้าวอสูรประจำเดือน',
         descFn: (t) => `ร่วมรุมปราบบอสเกาะอสูร ${t} ครั้ง`,
-        targetFn: (l) => 12 + Math.floor(l * 0.8),
+        targetFn: (l) => Math.min(28, 10 + Math.floor(l * 0.6)),
         expMul: 1.2,
         gemMul: 1.15,
         esBase: 7,
@@ -800,7 +810,7 @@ export function rollMonthlyQuests(sectLv: number, monthKey: string): SectDailyQu
         icon: '🏝️',
         title: 'ผู้พิชิตเกาะนิรันดร์ประจำเดือน',
         descFn: (t) => `ชนะศึกบนเกาะนิรันดร์ ${t} ครั้ง`,
-        targetFn: (l) => 10 + Math.floor(l * 0.7),
+        targetFn: (l) => Math.min(24, 8 + Math.floor(l * 0.55)),
         expMul: 1.2,
         gemMul: 1.15,
         esBase: 7,
@@ -813,7 +823,7 @@ export function rollMonthlyQuests(sectLv: number, monthKey: string): SectDailyQu
         icon: '🧘',
         title: 'บ่มเพาะศิษย์เอกประจำเดือน',
         descFn: (t) => `พาศิษย์เพิ่มเลเวล ${t.toLocaleString('en')} ครั้ง`,
-        targetFn: (l) => 28 + l * 6,
+        targetFn: (l) => Math.min(110, 20 + l * 3),
         expMul: 1.0,
         gemMul: 0.95,
         esBase: 5,
@@ -824,7 +834,7 @@ export function rollMonthlyQuests(sectLv: number, monthKey: string): SectDailyQu
         icon: '💊',
         title: 'มหาโอสถทะลวงขั้นประจำเดือน',
         descFn: (t) => `ทะลวงขั้นศิษย์ด้วยโอสถ ${t} ครั้ง`,
-        targetFn: (l) => 5 + Math.floor(l / 2),
+        targetFn: (l) => Math.min(10, 4 + Math.floor(l / 5)),
         expMul: 1.1,
         gemMul: 1.0,
         esBase: 5,
@@ -834,7 +844,9 @@ export function rollMonthlyQuests(sectLv: number, monthKey: string): SectDailyQu
   ];
 
   return monthlySlots.map((pool, slot) => {
-    const pick = pool[(seed + slot * 3) % pool.length] ?? pool[0];
+    const filtered = allowPill ? pool : pool.filter((item) => item.kind !== 'pill');
+    const activePool = filtered.length > 0 ? filtered : pool;
+    const pick = activePool[(seed + slot * 3) % activePool.length] ?? activePool[0];
     const target = Math.max(1, pick.targetFn(lv));
     return {
       id: `m_${monthKey}_${slot}`,
@@ -855,7 +867,11 @@ export function rollMonthlyQuests(sectLv: number, monthKey: string): SectDailyQu
   });
 }
 
-export function ensureDailyState(raw: SectDailyState | undefined, sectLv: number): SectDailyState {
+export function ensureDailyState(
+  raw: SectDailyState | undefined,
+  sectLv: number,
+  opts?: { allowPill?: boolean }
+): SectDailyState {
   const today = getLocalDayKey();
   if (raw && raw.dayKey === today && Array.isArray(raw.quests) && raw.quests.length === 5) {
     return {
@@ -877,9 +893,33 @@ export function ensureDailyState(raw: SectDailyState | undefined, sectLv: number
   return {
     dayKey: today,
     dailyLv: lv,
-    quests: rollDailyQuests(lv, today),
+    quests: rollDailyQuests(lv, today, opts),
     bonusClaimed: false,
   };
+}
+
+export function syncPeriodRewardsToLevel(
+  state: SectPeriodQuestState,
+  sectLv: number,
+  period: 'weekly' | 'monthly'
+): void {
+  const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
+  if (lv <= (state.questLv || 1)) return;
+  state.questLv = lv;
+  const fresh =
+    period === 'weekly'
+      ? rollWeeklyQuests(lv, state.periodKey)
+      : rollMonthlyQuests(lv, state.periodKey);
+  for (let i = 0; i < state.quests.length; i++) {
+    const q = state.quests[i];
+    if (q.claimed) continue;
+    const ref = fresh.find((f) => f.slot === q.slot) ?? fresh[i];
+    if (!ref) continue;
+    q.rewardExp = Math.max(q.rewardExp || 0, ref.rewardExp);
+    q.rewardGems = Math.max(q.rewardGems || 0, ref.rewardGems);
+    q.rewardEs = Math.max(q.rewardEs || 0, ref.rewardEs || 0);
+    q.difficultyLabel = ref.difficultyLabel;
+  }
 }
 
 export function ensureWeeklyState(
@@ -887,10 +927,11 @@ export function ensureWeeklyState(
   sectLv: number
 ): SectPeriodQuestState {
   const weekKey = getLocalWeekKey();
+  const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
   if (raw && raw.periodKey === weekKey && Array.isArray(raw.quests) && raw.quests.length === 5) {
-    return {
+    const state: SectPeriodQuestState = {
       periodKey: weekKey,
-      questLv: Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(raw.questLv || sectLv))),
+      questLv: Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(raw.questLv || lv))),
       quests: raw.quests.map((q) => ({
         ...q,
         cur: Math.max(0, Math.min(q.target || 1, q.cur || 0)),
@@ -898,8 +939,9 @@ export function ensureWeeklyState(
       })),
       bonusClaimed: Boolean(raw.bonusClaimed),
     };
+    if (lv > state.questLv) syncPeriodRewardsToLevel(state, lv, 'weekly');
+    return state;
   }
-  const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
   return {
     periodKey: weekKey,
     questLv: lv,
@@ -910,13 +952,15 @@ export function ensureWeeklyState(
 
 export function ensureMonthlyState(
   raw: SectPeriodQuestState | undefined,
-  sectLv: number
+  sectLv: number,
+  opts?: { allowPill?: boolean }
 ): SectPeriodQuestState {
   const monthKey = getLocalMonthKey();
+  const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
   if (raw && raw.periodKey === monthKey && Array.isArray(raw.quests) && raw.quests.length === 5) {
-    return {
+    const state: SectPeriodQuestState = {
       periodKey: monthKey,
-      questLv: Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(raw.questLv || sectLv))),
+      questLv: Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(raw.questLv || lv))),
       quests: raw.quests.map((q) => ({
         ...q,
         cur: Math.max(0, Math.min(q.target || 1, q.cur || 0)),
@@ -924,12 +968,13 @@ export function ensureMonthlyState(
       })),
       bonusClaimed: Boolean(raw.bonusClaimed),
     };
+    if (lv > state.questLv) syncPeriodRewardsToLevel(state, lv, 'monthly');
+    return state;
   }
-  const lv = Math.max(1, Math.min(SECT_MAX_LEVEL, Math.floor(sectLv)));
   return {
     periodKey: monthKey,
     questLv: lv,
-    quests: rollMonthlyQuests(lv, monthKey),
+    quests: rollMonthlyQuests(lv, monthKey, opts),
     bonusClaimed: false,
   };
 }
@@ -938,11 +983,13 @@ export function rollSectCommission(
   slot: number,
   sectLv: number,
   seq: number,
-  prevKind?: SectMissionEntry['kind']
+  prevKind?: SectMissionEntry['kind'],
+  opts?: { allowPill?: boolean }
 ): SectMissionEntry {
   const lv = Math.max(1, Math.floor(sectLv));
-  const scaleExp = Math.round((55 + lv * 45 + lv * lv * 6.5) / 5) * 5;
+  const scaleExp = Math.round((60 + lv * 42 + lv * lv * 4.5) / 5) * 5;
   const scaleGems = Math.round((22 + lv * 18 + lv * lv * 1.4) / 5) * 5;
+  const allowPill = opts?.allowPill ?? true;
 
   type PoolDef = {
     kind: SectMissionEntry['kind'];
@@ -1047,9 +1094,11 @@ export function rollSectCommission(
     ],
   ];
 
-  const pool = slotPools[slot % slotPools.length];
-  const filtered = pool.length > 1 && prevKind ? pool.filter((p) => p.kind !== prevKind) : pool;
-  const pick = filtered[(seq + slot) % filtered.length] ?? pool[0];
+  const rawPool = slotPools[slot % slotPools.length];
+  const pool = allowPill ? rawPool : rawPool.filter((p) => p.kind !== 'pill');
+  const activePool = pool.length > 0 ? pool : rawPool;
+  const filtered = activePool.length > 1 && prevKind ? activePool.filter((p) => p.kind !== prevKind) : activePool;
+  const pick = filtered[(seq + slot) % filtered.length] ?? activePool[0];
   const target = pick.targetFn(lv);
   const rewardExp = Math.max(35, Math.round((scaleExp * pick.expMul) / 5) * 5);
   const rewardGems = Math.max(15, Math.round((scaleGems * pick.gemMul) / 5) * 5);

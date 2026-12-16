@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { fmtMonsterRespawn, zoneUnlockLv } from '../game/constants';
 import type { GraphicsQualityMode, SectLabelMode, SkySectEngine } from '../game/engine';
 import { getEternalEnemyCp } from '../game/tower';
@@ -241,6 +241,7 @@ export function SettingsModal({
   const [saveIoOpen, setSaveIoOpen] = useState(false);
   const [saveCode, setSaveCode] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const syncAudio = (m: number, s: number, mu: boolean) => {
     setMvol(m);
@@ -259,6 +260,47 @@ export function SettingsModal({
     } else {
       engine.toast('กรุณาคัดลอกจากช่องข้อความด้วยตนเอง');
     }
+  };
+
+  const handleDownloadSaveFile = () => {
+    const json = engine.exportSaveJson();
+    if (!json) {
+      engine.toast('ยังไม่มีข้อมูลเซฟสำหรับดาวน์โหลด');
+      return;
+    }
+    try {
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const d = new Date();
+      const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+      a.href = url;
+      a.download = `sky-sect-save-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      engine.toast('💾 ดาวน์โหลดไฟล์เซฟแล้ว');
+    } catch {
+      engine.toast('ไม่สามารถดาวน์โหลดไฟล์เซฟได้');
+    }
+  };
+
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === 'string' ? reader.result : '';
+      if (!engine.importSaveCode(text)) {
+        engine.toast('ไฟล์เซฟไม่ถูกต้อง หรือเสียหาย');
+      }
+    };
+    reader.onerror = () => {
+      engine.toast('ไม่สามารถอ่านไฟล์เซฟได้');
+    };
+    reader.readAsText(file);
   };
 
   return (
@@ -473,8 +515,31 @@ export function SettingsModal({
                 value={saveCode}
                 onChange={(e) => setSaveCode(e.target.value)}
                 rows={4}
-                placeholder="วางรหัสเซฟที่นี่เพื่อนำเข้า หรือคัดลอกรหัสเพื่อสำรอง..."
+                placeholder="วางรหัสเซฟหรือ JSON ที่นี่เพื่อนำเข้า หรือคัดลอกรหัสเพื่อสำรอง..."
               />
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,.txt,application/json,text/plain"
+                className="hidden"
+                onChange={handleFileChange}
+              />
+              <div className="setSaveFileRow">
+                <button
+                  type="button"
+                  className="btn sec sm"
+                  onClick={handleDownloadSaveFile}
+                >
+                  💾 ดาวน์โหลดไฟล์ (.json)
+                </button>
+                <button
+                  type="button"
+                  className="btn sec sm"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  📂 นำเข้าจากไฟล์
+                </button>
+              </div>
               <div className="detailInspectFoot">
                 <button
                   type="button"

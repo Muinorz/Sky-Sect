@@ -140,9 +140,6 @@ function SectUnlockChips({ rewards }: { rewards: SectLevelDef['rewards'] }) {
       {rewards.villagers > 0 && (
         <span className="isVillager">🏡 ชาวบ้าน +{rewards.villagers}</span>
       )}
-      {rewards.recruits > 0 && (
-        <span className="isSpecial">🎟️ ใบรับศิษย์ +{rewards.recruits}</span>
-      )}
     </>
   );
 }
@@ -275,8 +272,8 @@ function SectPolicyContent({
         {[
           {
             idx: 0,
-            title: 'รับศิษย์เอกอัตโนมัติ',
-            desc: `รับเมื่อมีที่ว่าง (ใช้สิทธิ์ฟรีหรือ ${RECRUIT_COIN_COST}🪙)`,
+            title: 'สุ่มศิษย์เอกอัตโนมัติ',
+            desc: `สุ่มมาตรฐานเมื่อมีที่ว่าง (${RECRUIT_COIN_COST}🪙 · ฟรีเฉพาะคนแรก)`,
           },
           {
             idx: 1,
@@ -1198,6 +1195,9 @@ export function SectLevelModal({
             <span title="จำนวนหุ่นเป้าฝึกบนลานฝึกใหญ่">
               🎯 หุ่นฝึก <b>{trainingDummyCount}</b>
             </span>
+            <span title="โบนัสพลังต่อสู้ทั้งสำนัก (เลือด/โจมตี/ป้องกัน/ปราณ)">
+              ⚔️ สู้ <b>+{buffs.combatPct}%</b>
+            </span>
             <span title="ความเร็วเก็บเกี่ยวและก่อสร้าง">
               ⚡ งาน <b>+{buffs.workSpdPct}%</b>
             </span>
@@ -1299,11 +1299,6 @@ export function SectLevelModal({
                         </span>
                         <span>🪙 +{activePeriodData.allBonus.gems.toLocaleString('en')}</span>
                         <span>🔮 +{activePeriodData.allBonus.es}</span>
-                        {activePeriodData.allBonus.recruits > 0 && (
-                          <span className="isSpecial">
-                            🎟️ +{activePeriodData.allBonus.recruits}
-                          </span>
-                        )}
                       </div>
                     </div>
                     <button
@@ -1577,8 +1572,8 @@ export function SectLevelModal({
               ) : (
                 <div className="sectGroupBlock">
                   <div className="sectSubMetaLine">
-                    <span>ชาวบ้านประจำสำนัก ({villagers.length} คน)</span>
-                    <span>ช่วยเก็บเสบียงและสร้างตึก ไม่กินช่องศิษย์เอก</span>
+                    <span>ชาวบ้านประจำสำนัก ({villagers.length}/4 คน)</span>
+                    <span>ทำงานไว + อึดขึ้น ไม่กินช่องศิษย์เอก</span>
                   </div>
                   {villagers.length === 0 ? (
                     <div className="sectEmptyHint">
