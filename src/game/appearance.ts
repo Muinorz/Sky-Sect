@@ -85,13 +85,15 @@ export const EYE_COLOR_GLOW: readonly number[] = [
 
 export const FEMALE_HAIR_STYLE_LABELS: readonly string[] = [
   'มวยสูงยาว',
-  'แกละคู่',
+  'แกละคู่ยาว',
   'หางม้าสูง',
-  'บ๊อบประบ่า',
+  'บ๊อบสั้นประบ่า',
   'เปียคู่หน้าบ่า',
-  'มวยข้าง',
-  'ปล่อยยาวครึ่งหัว',
+  'มวยข้างคลื่น',
+  'ปล่อยยาวสยาย',
   'เกล้าหงส์คู่',
+  'ลอนดัดเซ็กซี่',
+  'สั้นซอยเปรี้ยว',
 ];
 
 export const MALE_HAIR_STYLE_LABELS: readonly string[] = [
@@ -195,6 +197,18 @@ function rollHeightAndWeight(
   return { heightCm, weightKg, heightScale, buildScale };
 }
 
+/** Randomized female bust proportion spanning petite (~0.72) to full/curvy (~1.44) */
+function rollBustScale(rng: () => number): number {
+  const bucket = rng();
+  if (bucket < 0.28) {
+    return Math.round((0.72 + rng() * 0.16) * 1000) / 1000;
+  }
+  if (bucket < 0.66) {
+    return Math.round((0.92 + rng() * 0.2) * 1000) / 1000;
+  }
+  return Math.round((1.18 + rng() * 0.26) * 1000) / 1000;
+}
+
 export function rollDiscipleLook(gender: number = 0, seed?: number): DiscipleLook {
   const rng = seed != null ? createSeededLookRng(seed) : Math.random;
   const g: 0 | 1 = gender ? 1 : 0;
@@ -202,10 +216,11 @@ export function rollDiscipleLook(gender: number = 0, seed?: number): DiscipleLoo
 
   const markRoll = rng();
   const faceMark = markRoll < 0.62 ? 0 : markRoll < 0.84 ? 1 : 2;
+  const hairCount = g ? FEMALE_HAIR_STYLE_LABELS.length : MALE_HAIR_STYLE_LABELS.length;
 
   return {
     skinIdx: pickSkinIdx(rng),
-    hairStyle: (rng() * 8) | 0,
+    hairStyle: (rng() * hairCount) | 0,
     hairColorIdx: pickHairColorIdx(rng),
     eyeColorIdx: (rng() * EYE_COLOR_PALETTE.length) | 0,
     browStyle: (rng() * 4) | 0,
@@ -215,11 +230,13 @@ export function rollDiscipleLook(gender: number = 0, seed?: number): DiscipleLoo
     weightKg,
     heightScale,
     buildScale,
+    bustScale: g ? rollBustScale(rng) : 1,
   };
 }
 
 export function ensureDiscipleLook(d: DiscipleData, fallbackSeed = 0): DiscipleLook {
   const existing = d.look;
+  const seed = hashLookSeed(`${d.name || 'disciple'}_${d.ln}_${d.g ?? 0}`, fallbackSeed + 17);
   if (
     existing &&
     Number.isFinite(existing.skinIdx) &&
@@ -230,9 +247,12 @@ export function ensureDiscipleLook(d: DiscipleData, fallbackSeed = 0): DiscipleL
     Number.isFinite(existing.heightScale) &&
     Number.isFinite(existing.buildScale)
   ) {
+    if (d.g && !Number.isFinite(existing.bustScale)) {
+      const bustRng = createSeededLookRng(seed ^ 0x51a7b9d3);
+      existing.bustScale = rollBustScale(bustRng);
+    }
     return existing;
   }
-  const seed = hashLookSeed(`${d.name || 'disciple'}_${d.ln}_${d.g ?? 0}`, fallbackSeed + 17);
   const generated = rollDiscipleLook(d.g ?? (seed & 1), seed);
   d.look = generated;
   return generated;
@@ -248,13 +268,17 @@ export function rollVillagerBodyMetrics(
   heightScale: number;
   buildScale: number;
   eyeColorIdx: number;
+  bustScale: number;
 } {
   const rng = seed != null ? createSeededLookRng(seed) : Math.random;
   const g: 0 | 1 = gender === 'f' ? 1 : 0;
   const body = rollHeightAndWeight(g, rng, age);
+  const rawBust = g ? rollBustScale(rng) : 1;
+  const bustScale = g && age === 'youth' ? Math.round(Math.min(1.06, rawBust * 0.88) * 1000) / 1000 : rawBust;
   return {
     ...body,
     eyeColorIdx: (rng() * EYE_COLOR_PALETTE.length) | 0,
+    bustScale,
   };
 }
 
@@ -267,7 +291,14 @@ export function resolveVillagerBodyMetrics(
   heightScale: number;
   buildScale: number;
   eyeColorIdx: number;
+  bustScale: number;
 } {
+  const gender: VillagerGender = profile?.gender ?? 'm';
+  const age: VillagerAgeGroup = profile?.age ?? 'adult';
+  const seed = hashLookSeed(
+    `${profile?.prefix || 'v'}_${gender}_${age}_${profile?.hairStyle ?? 0}_${profile?.skinIdx ?? 0}`,
+    seedKey + 101
+  );
   if (
     profile &&
     Number.isFinite(profile.heightCm) &&
@@ -275,26 +306,30 @@ export function resolveVillagerBodyMetrics(
     Number.isFinite(profile.heightScale) &&
     Number.isFinite(profile.buildScale)
   ) {
+    let bustScale = 1;
+    if (gender === 'f') {
+      if (Number.isFinite(profile.bustScale)) {
+        bustScale = profile.bustScale!;
+      } else {
+        const raw = rollBustScale(createSeededLookRng(seed ^ 0x3b91f2a7));
+        bustScale = age === 'youth' ? Math.round(Math.min(1.06, raw * 0.88) * 1000) / 1000 : raw;
+      }
+    }
     return {
       heightCm: profile.heightCm!,
       weightKg: profile.weightKg!,
       heightScale: profile.heightScale!,
       buildScale: profile.buildScale!,
       eyeColorIdx: profile.eyeColorIdx ?? 0,
+      bustScale,
     };
   }
-  const gender: VillagerGender = profile?.gender ?? 'm';
-  const age: VillagerAgeGroup = profile?.age ?? 'adult';
-  const seed = hashLookSeed(
-    `${profile?.prefix || 'v'}_${gender}_${age}_${profile?.hairStyle ?? 0}_${profile?.skinIdx ?? 0}`,
-    seedKey + 101
-  );
   return rollVillagerBodyMetrics(gender, age, seed);
 }
 
 export function discipleLookKey(look?: DiscipleLook): string {
   if (!look) return '';
-  return `${look.skinIdx},${look.hairStyle},${look.hairColorIdx},${look.eyeColorIdx},${look.browStyle},${look.faceStyle},${look.faceMark},${Math.round(look.heightScale * 100)},${Math.round(look.buildScale * 100)}`;
+  return `${look.skinIdx},${look.hairStyle},${look.hairColorIdx},${look.eyeColorIdx},${look.browStyle},${look.faceStyle},${look.faceMark},${Math.round(look.heightScale * 100)},${Math.round(look.buildScale * 100)},${Math.round((look.bustScale ?? 1) * 100)}`;
 }
 
 export function getBuildDescriptor(heightCm: number, weightKg: number): string {
@@ -304,6 +339,14 @@ export function getBuildDescriptor(heightCm: number, weightKg: number): string {
   if (bmi < 22.8) return 'สมส่วน';
   if (bmi < 25.8) return 'กำยำ';
   return 'ท้วมน่ารัก';
+}
+
+export function getBustDescriptor(bustScale?: number): string {
+  const bs = bustScale ?? 1;
+  if (bs < 0.89) return 'คัพเล็ก';
+  if (bs < 1.15) return 'คัพกลาง';
+  if (bs < 1.3) return 'อวบอิ่ม';
+  return 'คัพใหญ่';
 }
 
 export function getHairStyleLabel(gender: number, hairStyle: number): string {

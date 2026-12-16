@@ -135,6 +135,7 @@ export interface TowerEnemyRuntime extends TowerEnemySpec {
   matchTier?: DuelMatchTier;
   shieldT?: number;
   pendingAtk?: MonsterPendingAttack | null;
+  stunT?: number;
   lastCombatT?: number;
   regenFxT?: number;
 }

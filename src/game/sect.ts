@@ -31,6 +31,7 @@ import {
   PROCESSING_RECIPES,
   RAW_RESOURCE_META,
   RECRUIT_PITY_IMMORTAL,
+  RECRUIT_PITY_RARE,
   rollDiscipleGrade,
   rollDisciplePersonalQuest,
   RSB,
@@ -245,86 +246,86 @@ interface ChargedComboStep {
 const CHARGED_COMBO_CHAINS: Record<WeaponSpecialChoreo, [ChargedComboStep[], ChargedComboStep[]]> = {
   cyclone: [
     [
-      { choreo: 'flurry', moveId: 4, durMul: 0.72, dmgRatio: 0.28 },
-      { choreo: 'cyclone', moveId: 4, durMul: 0.9, dmgRatio: 0.34, hop: true },
-      { choreo: 'cleave', moveId: 2, durMul: 0.92, dmgRatio: 0.46, hop: true },
+      { choreo: 'flurry', moveId: 4, durMul: 0.68, dmgRatio: 0.42 },
+      { choreo: 'cyclone', moveId: 4, durMul: 0.84, dmgRatio: 0.54, hop: true },
+      { choreo: 'cleave', moveId: 2, durMul: 0.88, dmgRatio: 0.72, hop: true },
     ],
     [
-      { choreo: 'pierce', moveId: 3, durMul: 0.68, dmgRatio: 0.26 },
-      { choreo: 'cyclone', moveId: 4, durMul: 0.88, dmgRatio: 0.34, hop: true },
-      { choreo: 'nova', moveId: 2, durMul: 0.9, dmgRatio: 0.48 },
+      { choreo: 'pierce', moveId: 3, durMul: 0.65, dmgRatio: 0.40 },
+      { choreo: 'cyclone', moveId: 4, durMul: 0.82, dmgRatio: 0.54, hop: true },
+      { choreo: 'nova', moveId: 2, durMul: 0.86, dmgRatio: 0.74 },
     ],
   ],
   flurry: [
     [
-      { choreo: 'pierce', moveId: 3, durMul: 0.66, dmgRatio: 0.26 },
-      { choreo: 'flurry', moveId: 4, durMul: 0.82, dmgRatio: 0.34 },
-      { choreo: 'cyclone', moveId: 4, durMul: 0.88, dmgRatio: 0.48, hop: true },
+      { choreo: 'pierce', moveId: 3, durMul: 0.64, dmgRatio: 0.40 },
+      { choreo: 'flurry', moveId: 4, durMul: 0.78, dmgRatio: 0.54 },
+      { choreo: 'cyclone', moveId: 4, durMul: 0.84, dmgRatio: 0.74, hop: true },
     ],
     [
-      { choreo: 'flurry', moveId: 4, durMul: 0.72, dmgRatio: 0.28 },
-      { choreo: 'cleave', moveId: 2, durMul: 0.78, dmgRatio: 0.32, hop: true },
-      { choreo: 'pierce', moveId: 3, durMul: 0.84, dmgRatio: 0.48 },
+      { choreo: 'flurry', moveId: 4, durMul: 0.68, dmgRatio: 0.42 },
+      { choreo: 'cleave', moveId: 2, durMul: 0.74, dmgRatio: 0.52, hop: true },
+      { choreo: 'pierce', moveId: 3, durMul: 0.80, dmgRatio: 0.74 },
     ],
   ],
   cleave: [
     [
-      { choreo: 'flurry', moveId: 4, durMul: 0.72, dmgRatio: 0.26 },
-      { choreo: 'pierce', moveId: 3, durMul: 0.74, dmgRatio: 0.32 },
-      { choreo: 'cleave', moveId: 2, durMul: 0.94, dmgRatio: 0.5, hop: true },
+      { choreo: 'flurry', moveId: 4, durMul: 0.68, dmgRatio: 0.40 },
+      { choreo: 'pierce', moveId: 3, durMul: 0.70, dmgRatio: 0.52 },
+      { choreo: 'cleave', moveId: 2, durMul: 0.88, dmgRatio: 0.76, hop: true },
     ],
     [
-      { choreo: 'pierce', moveId: 3, durMul: 0.7, dmgRatio: 0.26 },
-      { choreo: 'cyclone', moveId: 4, durMul: 0.86, dmgRatio: 0.34, hop: true },
-      { choreo: 'cleave', moveId: 2, durMul: 0.94, dmgRatio: 0.48, hop: true },
+      { choreo: 'pierce', moveId: 3, durMul: 0.66, dmgRatio: 0.42 },
+      { choreo: 'cyclone', moveId: 4, durMul: 0.82, dmgRatio: 0.54, hop: true },
+      { choreo: 'cleave', moveId: 2, durMul: 0.88, dmgRatio: 0.72, hop: true },
     ],
   ],
   pierce: [
     [
-      { choreo: 'barrage', moveId: 5, durMul: 0.68, dmgRatio: 0.26 },
-      { choreo: 'flurry', moveId: 4, durMul: 0.72, dmgRatio: 0.32 },
-      { choreo: 'pierce', moveId: 3, durMul: 0.86, dmgRatio: 0.5 },
+      { choreo: 'barrage', moveId: 5, durMul: 0.64, dmgRatio: 0.40 },
+      { choreo: 'flurry', moveId: 4, durMul: 0.68, dmgRatio: 0.52 },
+      { choreo: 'pierce', moveId: 3, durMul: 0.82, dmgRatio: 0.76 },
     ],
     [
-      { choreo: 'pierce', moveId: 3, durMul: 0.66, dmgRatio: 0.28 },
-      { choreo: 'cyclone', moveId: 4, durMul: 0.82, dmgRatio: 0.34, hop: true },
-      { choreo: 'nova', moveId: 2, durMul: 0.86, dmgRatio: 0.46 },
+      { choreo: 'pierce', moveId: 3, durMul: 0.64, dmgRatio: 0.42 },
+      { choreo: 'cyclone', moveId: 4, durMul: 0.78, dmgRatio: 0.54, hop: true },
+      { choreo: 'nova', moveId: 2, durMul: 0.82, dmgRatio: 0.72 },
     ],
   ],
   barrage: [
     [
-      { choreo: 'pierce', moveId: 3, durMul: 0.68, dmgRatio: 0.26 },
-      { choreo: 'barrage', moveId: 5, durMul: 0.8, dmgRatio: 0.34 },
-      { choreo: 'nova', moveId: 2, durMul: 0.88, dmgRatio: 0.48 },
+      { choreo: 'pierce', moveId: 3, durMul: 0.64, dmgRatio: 0.40 },
+      { choreo: 'barrage', moveId: 5, durMul: 0.76, dmgRatio: 0.54 },
+      { choreo: 'nova', moveId: 2, durMul: 0.84, dmgRatio: 0.74 },
     ],
     [
-      { choreo: 'barrage', moveId: 5, durMul: 0.72, dmgRatio: 0.28 },
-      { choreo: 'flurry', moveId: 4, durMul: 0.76, dmgRatio: 0.32 },
-      { choreo: 'pierce', moveId: 3, durMul: 0.84, dmgRatio: 0.48 },
+      { choreo: 'barrage', moveId: 5, durMul: 0.68, dmgRatio: 0.42 },
+      { choreo: 'flurry', moveId: 4, durMul: 0.72, dmgRatio: 0.52 },
+      { choreo: 'pierce', moveId: 3, durMul: 0.80, dmgRatio: 0.74 },
     ],
   ],
   nova: [
     [
-      { choreo: 'flurry', moveId: 4, durMul: 0.7, dmgRatio: 0.26 },
-      { choreo: 'barrage', moveId: 5, durMul: 0.78, dmgRatio: 0.34 },
-      { choreo: 'nova', moveId: 2, durMul: 0.94, dmgRatio: 0.48 },
+      { choreo: 'flurry', moveId: 4, durMul: 0.66, dmgRatio: 0.40 },
+      { choreo: 'barrage', moveId: 5, durMul: 0.74, dmgRatio: 0.54 },
+      { choreo: 'nova', moveId: 2, durMul: 0.88, dmgRatio: 0.74 },
     ],
     [
-      { choreo: 'pierce', moveId: 3, durMul: 0.68, dmgRatio: 0.26 },
-      { choreo: 'cyclone', moveId: 4, durMul: 0.84, dmgRatio: 0.34, hop: true },
-      { choreo: 'nova', moveId: 2, durMul: 0.92, dmgRatio: 0.48 },
+      { choreo: 'pierce', moveId: 3, durMul: 0.64, dmgRatio: 0.40 },
+      { choreo: 'cyclone', moveId: 4, durMul: 0.80, dmgRatio: 0.54, hop: true },
+      { choreo: 'nova', moveId: 2, durMul: 0.86, dmgRatio: 0.74 },
     ],
   ],
   sanctuary: [
     [
-      { choreo: 'barrage', moveId: 5, durMul: 0.72, dmgRatio: 0.26 },
-      { choreo: 'cyclone', moveId: 4, durMul: 0.84, dmgRatio: 0.34, hop: true },
-      { choreo: 'sanctuary', moveId: 2, durMul: 0.94, dmgRatio: 0.48 },
+      { choreo: 'barrage', moveId: 5, durMul: 0.68, dmgRatio: 0.40 },
+      { choreo: 'cyclone', moveId: 4, durMul: 0.80, dmgRatio: 0.54, hop: true },
+      { choreo: 'sanctuary', moveId: 2, durMul: 0.88, dmgRatio: 0.74 },
     ],
     [
-      { choreo: 'flurry', moveId: 4, durMul: 0.72, dmgRatio: 0.28 },
-      { choreo: 'nova', moveId: 2, durMul: 0.82, dmgRatio: 0.34 },
-      { choreo: 'sanctuary', moveId: 2, durMul: 0.92, dmgRatio: 0.46 },
+      { choreo: 'flurry', moveId: 4, durMul: 0.68, dmgRatio: 0.42 },
+      { choreo: 'nova', moveId: 2, durMul: 0.78, dmgRatio: 0.54 },
+      { choreo: 'sanctuary', moveId: 2, durMul: 0.86, dmgRatio: 0.72 },
     ],
   ],
 };
@@ -496,6 +497,7 @@ export class SectSystem {
     swt: number;
     swD: number;
     hurtT: number;
+    stunT?: number;
     baseScale: number;
     hoverY: number;
     moveSpd: number;
@@ -2854,6 +2856,9 @@ export class SectSystem {
           hired: false,
         });
       }
+      if (this.q > 0 && !this.st.freeRecruitUsed && (board.freePicks || 0) <= 0) {
+        board.freePicks = 1;
+      }
     }
     return board;
   }
@@ -2871,7 +2876,11 @@ export class SectSystem {
     return cand.locked;
   }
 
-  public rollRecruitPool(mode: 'free' | 'coin' | 'ess'): { rolled: RecruitCandidate[]; hitPity: boolean } {
+  public rollRecruitPool(mode: 'free' | 'coin' | 'ess'): {
+    rolled: RecruitCandidate[];
+    hitPity: boolean;
+    hitPityKind: 'immortal' | 'rare' | null;
+  } {
     const board = this.ensureRecruitBoard();
     const replaceIndices: number[] = [];
     for (let i = 0; i < 3; i++) {
@@ -2881,15 +2890,21 @@ export class SectSystem {
       }
     }
     if (replaceIndices.length === 0) {
-      return { rolled: [], hitPity: false };
+      return { rolled: [], hitPity: false, hitPityKind: null };
     }
 
-    let hitPity = false;
+    let hitPityKind: 'immortal' | 'rare' | null = null;
     if (mode !== 'free') {
-      board.pity = (board.pity || 0) + (mode === 'ess' ? 2 : 1);
-      if (board.pity >= 10) {
-        hitPity = true;
+      const step = mode === 'ess' ? 2 : 1;
+      const nextPity = (board.pity || 0) + step;
+      if (nextPity >= RECRUIT_PITY_IMMORTAL) {
+        hitPityKind = 'immortal';
         board.pity = 0;
+      } else {
+        if (nextPity % RECRUIT_PITY_RARE === 0) {
+          hitPityKind = 'rare';
+        }
+        board.pity = nextPity;
       }
     }
 
@@ -2899,35 +2914,44 @@ export class SectSystem {
         used.add(board.pool[i].d.name!);
       }
     }
+    for (const v of this.world.vs) {
+      if (!v.wk && v.sx?.name) used.add(v.sx.name);
+    }
 
     const rolled: RecruitCandidate[] = [];
-    // Pick a random slot among the replaced ones to receive the guaranteed pity/premium highlight
     const highlightPos = replaceIndices[Math.floor(Math.random() * replaceIndices.length)];
+    let rolledImmortal = false;
 
     for (const idx of replaceIndices) {
-      let minR: 0 | 1 | 2 | 3 = 0;
-      if (hitPity && idx === highlightPos) {
-        minR = 3;
-      } else if (mode === 'ess') {
-        minR = idx === highlightPos ? 2 : 1;
+      const baseRoll = rollDiscipleGrade(mode, 0);
+      let finalGrade: DiscipleGrade = baseRoll.grade;
+      if (idx === highlightPos) {
+        if (hitPityKind === 'immortal') {
+          finalGrade = 3;
+        } else if (hitPityKind === 'rare' && finalGrade < 2) {
+          finalGrade = 2;
+        }
       }
-      const d = this.rollRandomDisciple(minR, true, board.focus, used);
+      if (finalGrade >= 3) rolledImmortal = true;
+
+      const d = this.createNoviceDisciple(this.world.vs.length + idx, used, finalGrade);
       if (d.name) used.add(d.name);
       const cand: RecruitCandidate = {
         id: `rc_${Date.now().toString(36)}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
         d,
         locked: false,
         hired: false,
-        premium: mode === 'ess' || (hitPity && idx === highlightPos),
+        premium: mode === 'ess' || finalGrade >= 2,
       };
       board.pool[idx] = cand;
       rolled.push(cand);
     }
 
-    if (mode === 'ess') {
-      board.freePicks = Math.min(3, (board.freePicks || 0) + 1);
+    if (rolledImmortal) {
+      board.pity = 0;
     }
-    return { rolled, hitPity };
+    board.freePicks = 1;
+    return { rolled, hitPity: hitPityKind !== null, hitPityKind };
   }
 
   public getMasterMeta(): { icon: string; name: string; activity: string; color: string; popKey?: string } {
@@ -6591,7 +6615,7 @@ export class SectSystem {
 
   private getChargeHoldDuration(d: DiscipleData): number {
     const atkSpd = getDiscipleAttackSpeed(d);
-    return Math.max(3.2, Math.min(4.2, 3.5 * (0.85 + 0.15 * atkSpd.intervalScale)));
+    return Math.max(1.25, Math.min(1.85, 1.45 * (0.85 + 0.15 * atkSpd.intervalScale)));
   }
 
   private getChargeStageHex(p: number): number {
@@ -11630,7 +11654,11 @@ export class SectSystem {
     this.cb.onUiSync();
   }
 
-  private kn(v: VillagerEntity, x: number): void {
+  private kn(
+    v: VillagerEntity,
+    x: number,
+    attacker?: { kind: 'boss'; zi: number; bi?: number } | { kind: 'minion'; zi: number; mk: number }
+  ): void {
     const d = v.sx!;
     const a = v.av2;
     const defProf = this.getDiscipleDefenseProfile(d);
@@ -11661,9 +11689,46 @@ export class SectSystem {
           this.world.fx.flash(px, py + 0.5, pz, 0xfff3b0, 0.55, 0.22);
           this.cb.sfx('shield', px, pz, { vol: 0.86, pitch: 1.24 });
           this.cb.dmg(px, py + 1.05, pz, '🛡️ ปัดป้อง 0', 'skill');
-          this.cb.pop(px, pz, '🛡️ ป้องกันสมบูรณ์!');
+          this.cb.pop(px, pz, '🛡️ ป้องกันสำเร็จ! สวนมึนงง!');
         } else {
           this.world.fx.cancelGuardBarrier(gKey);
+        }
+        if (attacker?.kind === 'boss') {
+          const bm = this.bms.find(
+            (b) => b.userData.i === attacker.zi && (attacker.bi == null || b.userData.k === attacker.bi)
+          );
+          if (bm) {
+            const bu = bm.userData;
+            bu.stunT = Math.max(bu.stunT || 0, 2.2);
+            bu.atkT = 0;
+            bu.comboLeft = 0;
+            bu.isUlt = false;
+            bu.telegraphDone = false;
+            this.world.fx.cancelBossUltFx(`zone_boss_${attacker.zi}`);
+            if (isRaidVis) {
+              const cy = this.IS[attacker.zi]?.p[1] ?? py;
+              this.world.fx.burst(bm.position.x, cy + 1.15, bm.position.z, 0xffe46b, 10, 1.8, 0.065);
+              this.world.fx.flash(bm.position.x, cy + 1.15, bm.position.z, 0xffe066, 0.65, 0.3);
+              this.cb.dmg(bm.position.x, cy + 1.85, bm.position.z, '💫 มึนงง!', 'skill');
+            }
+          }
+        } else if (attacker?.kind === 'minion') {
+          const mm = this.mnm.find((m) => m.userData.i === attacker.zi && m.userData.k === attacker.mk);
+          if (mm) {
+            const mu = mm.userData;
+            mu.stunT = Math.max(mu.stunT || 0, 2.8);
+            mu.atkT = 0;
+            mu.comboLeft = 0;
+            mu.vx = 0;
+            mu.vz = 0;
+            mu.mvg = false;
+            if (isRaidVis) {
+              const cy = this.IS[attacker.zi]?.p[1] ?? py;
+              this.world.fx.burst(mm.position.x, cy + 0.52, mm.position.z, 0xffe46b, 7, 1.35, 0.055);
+              this.world.fx.flash(mm.position.x, cy + 0.5, mm.position.z, 0xffe066, 0.45, 0.25);
+              this.cb.dmg(mm.position.x, cy + 0.95, mm.position.z, '💫 มึนงง!', 'skill');
+            }
+          }
         }
         return;
       }
@@ -11886,6 +11951,127 @@ export class SectSystem {
     );
     if (this.st.asc % 5 === 0) this.tierUp();
     this.cb.onUiSync();
+  }
+
+  public dismissDisciple(c: VillagerEntity): boolean {
+    if (!c || c.wk || !c.sx) return false;
+    if (c.sx.as) {
+      this.cb.toast('🪦 ศิษย์กำลังเดินทางสู่สุสานเซียน ไม่สามารถปลดได้');
+      return false;
+    }
+    const i = this.world.vs.indexOf(c);
+    if (i < 0) return false;
+
+    const discipleName = c.sx.name || `ศิษย์ #${this.eid(c)}`;
+
+    // Clean up ceremony state if this disciple was in or queued for lineage ceremony
+    if (c.sx.ceremony) {
+      c.sx.ceremony = null;
+    }
+    if (this.ceremonyActiveV === c) {
+      this.ceremonyActiveV = null;
+      this.hideCeremonyFx();
+    }
+    this.ceremonyQueue = this.ceremonyQueue.filter((q) => q !== c);
+    c.ceremonyStill = false;
+    c.ceremonyFloatY = 0;
+    c.ceremonyFinish = null;
+
+    c.tr = null;
+    c.task = null;
+    c.job = null;
+    c.carry = null;
+    c.pk = null;
+    c.fe = null;
+    c.zt = null;
+    c.zp = null;
+    this.world.removePersonalScaffold(c);
+    this.world.clearPersonalCarry(c);
+    if (c.sx.house?.built) {
+      this.world.removeDiscipleHouse(c.sx.house.i, c.sx.house.j);
+    }
+    for (const k of ['dg', 'db', 'dorb'] as const) {
+      if (c[k]) {
+        this.scene.remove(c[k]!);
+        this.world.fx.disposeObjectTree(c[k]!);
+        c[k] = null;
+      }
+    }
+    if (c.ds) {
+      this.scene.remove(c.ds);
+      this.world.fx.disposeObjectTree(c.ds);
+      c.ds = null;
+    }
+    this.world.fx.cancelGuardBarrier(`g:${i}`);
+    this.world.fx.cancelUltimateAura(`u:${i}`);
+    c.hold = 0;
+    c.towerOnSect = false;
+    c.towerWalk = null;
+    c.towerJumpRet = null;
+    c.towerJumpIn = null;
+    this.disposeKr(c);
+    c.raidWarp = null;
+    c.retWarp = null;
+    c.riftExit = null;
+
+    const tpIdx = this.towerArenaParties.findIndex((p) => p.vsIdx === i);
+    if (tpIdx >= 0) this.towerArenaParties.splice(tpIdx, 1);
+    const pmIdx = this.towerRun.party.findIndex((m) => m.vsIdx === i);
+    if (pmIdx >= 0) this.towerRun.party.splice(pmIdx, 1);
+
+    if (c.av2) {
+      this.scene.remove(c.av2.grp);
+      this.world.fx.disposeObjectTree(c.av2.grp);
+      if (c.av2.lod) {
+        c.av2.lod.visible = false;
+        this.scene.remove(c.av2.lod);
+        this.world.fx.disposeObjectTree(c.av2.lod);
+        c.av2.lod = undefined;
+      }
+      if (c.av2.tur) {
+        this.scene.remove(c.av2.tur);
+        this.world.fx.disposeObjectTree(c.av2.tur);
+        c.av2.tur = undefined;
+      }
+    }
+
+    const returnedGear: GearItem[] = [];
+    if (c.sx.eq) {
+      for (const slot of GEAR_SLOTS) {
+        const eqIt = c.sx.eq[slot];
+        if (eqIt && (!eqIt.personal || (eqIt.lv || 1) > 1 || eqIt.rarity > 0)) {
+          returnedGear.push(eqIt);
+        }
+      }
+    }
+
+    this.scene.remove(c.m);
+    this.world.vs.splice(i, 1);
+    this.st.dis.splice(i, 1);
+
+    for (const pm of this.towerRun.party) {
+      if (pm.vsIdx > i) pm.vsIdx--;
+    }
+    for (const pv of this.towerArenaParties) {
+      if (pv.vsIdx > i) pv.vsIdx--;
+    }
+    for (const en of this.towerRun.enemies) {
+      if (en.duelVsIdx != null && en.duelVsIdx > i) en.duelVsIdx--;
+      if (en.pendingAtk && en.pendingAtk.targetVsIdx > i) en.pendingAtk.targetVsIdx--;
+    }
+    for (const ev of this.towerArenaEnemies) {
+      if (ev.koOwnerVsIdx != null && ev.koOwnerVsIdx > i) ev.koOwnerVsIdx--;
+    }
+
+    for (const eqIt of returnedGear) {
+      if (eqIt) this.autoLootAndEquipGear(eqIt, undefined, { silent: true });
+    }
+
+    this.cb.toast(
+      `👋 ปลดศิษย์ ${discipleName} ออกจากสำนักแล้ว${returnedGear.length > 0 ? ' (คืนอุปกรณ์เรียบร้อย)' : ''}`
+    );
+    this.cb.onUiSync();
+    return true;
   }
 
   public asc(quiet: boolean, targetV?: VillagerEntity): number {
@@ -14087,7 +14273,7 @@ export class SectSystem {
       (d.bf && d.bf.k === 0 ? 0.2 : 0) +
       0.04 * Math.max(0, d.t || 0) +
       (activeSkill?.critBonus || 0) +
-      (chargedSpecial?.critBonus || 0);
+      (chargedSpecial ? (chargedSpecial.critBonus || 0) + 0.22 : 0);
     const isCrit =
       !!(d.jb && d.jb > 0 && d.jb-- > 0) ||
       !!activeSkill?.guaranteeCrit ||
@@ -14097,7 +14283,7 @@ export class SectSystem {
     const moveMul = activeSkill
       ? activeSkill.mul
       : chargedSpecial
-      ? chargedSpecial.mul * wProf.dmgMul * catPerk.basicDmgMul * (chargeStepDmgRatio ?? 1)
+      ? chargedSpecial.mul * 1.45 * wProf.dmgMul * catPerk.basicDmgMul * (chargeStepDmgRatio ?? 1)
       : (MV[moveId]?.k || 1) * (isFinisher ? 1.25 : 1) * wProf.dmgMul * catPerk.basicDmgMul;
     const combatAtk = activeSkill ? this.getSkillPowerStat(d, s) : this.getCombatAtkStat(d, s);
     const baseVal =
@@ -14293,7 +14479,7 @@ export class SectSystem {
         minionDmgSum += h.amt;
         const mm = this.mnm.find((x) => x.userData.i === i && x.userData.k === h.k);
         if (mm) {
-          mm.userData.hurtT = 0.2;
+          mm.userData.hurtT = chargedSpecial && applyChargeUtility ? 0.34 : 0.2;
           const perHit = Math.max(1, Math.round(h.amt / hits));
           for (let hi = 0; hi < hits; hi++) {
             const xOff = hits > 1 ? (hi - (hits - 1) * 0.5) * 0.22 : 0;
@@ -14353,7 +14539,7 @@ export class SectSystem {
         if (actualLs > 0) this.addCombatHeal(d, actualLs);
       }
       const bossMesh = this.bms.find((b) => b.userData.i === i);
-      if (bossMesh) bossMesh.userData.hurtT = 0.2;
+      if (bossMesh) bossMesh.userData.hurtT = chargedSpecial && applyChargeUtility ? 0.32 : 0.2;
       const bx0 = bossMesh ? bossMesh.position.x : this.IS[i].p[0];
       const by0 = bossMesh ? bossMesh.position.y + 1.45 : this.IS[i].p[1] + 2.3;
       const bz0 = bossMesh ? bossMesh.position.z : this.IS[i].p[2];
@@ -15731,7 +15917,7 @@ export class SectSystem {
           const getTrMotionScale = (atkSpd: ReturnType<typeof getDiscipleAttackSpeed>) =>
             Math.max(0.68, Math.min(0.95, 0.72 + (atkSpd.animScale - 0.72) * 0.3));
           const getTrChargeDur = (dCur: DiscipleData) =>
-            Math.max(1.35, Math.min(1.9, this.getChargeHoldDuration(dCur) * 0.45));
+            Math.max(1.05, Math.min(1.5, this.getChargeHoldDuration(dCur) * 0.78));
           let trChannelP: number | null = null;
           let trHitFx: {
             charged: boolean;
@@ -15783,7 +15969,7 @@ export class SectSystem {
               tr.chargeSeq = null;
               tr.chargeStepIdx = 0;
               tr.pendingCharge = false;
-              tr.comboPause = rnd(1.85, 2.5) * atkSpdTr.intervalScale;
+              tr.comboPause = rnd(1.15, 1.55) * atkSpdTr.intervalScale;
             }
           } else if (tr.chargeHold && tr.swt <= 0) {
             tr.comboPause = 0;
@@ -16789,23 +16975,26 @@ export class SectSystem {
           const maxHpRaid = Math.max(1, this.maxHpOf(d));
           const threatWindup =
             (tb &&
-              Math.hypot(tb.position.x - p.x, tb.position.z - p.z) <= 2.7 &&
+              Math.hypot(tb.position.x - p.x, tb.position.z - p.z) <= 2.85 &&
               (tb.userData.atkT || 0) > 0 &&
-              !tb.userData.hitDone) ||
+              !tb.userData.hitDone &&
+              (tb.userData.stunT || 0) <= 0) ||
             al.some(
               (mnM) =>
-                Math.hypot(mnM.position.x - p.x, mnM.position.z - p.z) <= 1.65 &&
+                Math.hypot(mnM.position.x - p.x, mnM.position.z - p.z) <= 1.75 &&
                 (mnM.userData.atkT || 0) > 0 &&
-                !mnM.userData.hitDone
+                !mnM.userData.hitDone &&
+                (mnM.userData.stunT || 0) <= 0
             );
           if (
             (a.guardT || 0) <= 0 &&
             (a.guardCd || 0) <= 0 &&
             a.swt <= 0 &&
             !a.chargeHold &&
+            !a.chargeSeq &&
             (a.jumpT || 0) <= 0 &&
             !onSect &&
-            (threatWindup || d.hp < maxHpRaid * 0.78 || Math.random() < dt * 0.9)
+            threatWindup
           ) {
             a.guardDur = defProfRaid.guardDur;
             a.guardT = defProfRaid.guardDur;
@@ -16897,7 +17086,7 @@ export class SectSystem {
               a.chargeSeq = null;
               a.chargeStepIdx = 0;
               a.pendingCharge = false;
-              a.comboPause = rnd(1.85, 2.45) * atkSpd.intervalScale;
+              a.comboPause = rnd(1.15, 1.55) * atkSpd.intervalScale;
             }
           } else if (a.chargeHold && a.swt <= 0) {
             a.readyT = 0;
@@ -17640,6 +17829,7 @@ export class SectSystem {
       }
 
       u.hurtT = Math.max(0, (u.hurtT || 0) - dt);
+      u.stunT = Math.max(0, (u.stunT || 0) - dt);
       const brB = Math.sin(k * 2.3 + zi * 1.3);
       let tiltX = 0;
       let bodyYaw = 0;
@@ -17664,10 +17854,27 @@ export class SectSystem {
         u.atkT = 0;
         u.readyT = 0;
         u.recoverT = 0;
+        u.stunT = 0;
         u.hasTarget = false;
         u.lockedTarget = null;
         u.telegraphDone = false;
         u.isUlt = false;
+      } else if (!pz && (u.stunT || 0) > 0) {
+        if (u.isUlt && !u.hitDone) {
+          this.world.fx.cancelBossUltFx(bossFxKey);
+        }
+        u.atkT = 0;
+        u.comboLeft = 0;
+        u.isUlt = false;
+        u.telegraphDone = false;
+        tiltX = 0.14;
+        squashY = -0.07;
+        bodyYaw = Math.sin(k * 11 + zi) * 0.22;
+        bHeadRx = 0.26 + Math.sin(k * 14 + zi) * 0.14;
+        bLrx = -0.34;
+        bRrx = -0.38;
+        bLrz = -0.26;
+        bRrz = 0.26;
       } else if (!pz && nearest && nearDist <= 2.45) {
         o.lastCombatT = k;
         if (!u.hasTarget || u.lockedTarget !== nearest) {
@@ -17771,15 +17978,16 @@ export class SectSystem {
                 const rawBase = this.IS[zi].atk * this.st.m[zi];
                 const def = this.getEffectiveStats(nearest.sx)[2];
                 const rawDmg = Math.max(rawBase * 0.48, rawBase - def * 0.28);
-                this.kn(nearest, rawDmg * 1.5);
+                this.kn(nearest, rawDmg * 1.5, { kind: 'boss', zi, bi: u.k });
                 const ultCleaveR = 2.95;
                 for (const rv of raiders) {
+                  if ((u.stunT || 0) > 0) break;
                   if (rv === nearest || !rv.sx || rv.sx.ko) continue;
                   const rDist = Math.hypot(rv.m.position.x - c[0], rv.m.position.z - c[2]);
                   if (rDist <= ultCleaveR) {
                     const rDef = this.getEffectiveStats(rv.sx)[2];
                     const rDmg = Math.max(rawBase * 0.45, rawBase - rDef * 0.3);
-                    this.kn(rv, rDmg * 0.88);
+                    this.kn(rv, rDmg * 0.88, { kind: 'boss', zi, bi: u.k });
                   }
                 }
               }
@@ -17860,16 +18068,17 @@ export class SectSystem {
                 const rawBase = this.IS[zi].atk * this.st.m[zi];
                 const def = this.getEffectiveStats(nearest.sx)[2];
                 const rawDmg = Math.max(rawBase * 0.42, rawBase - def * 0.32);
-                this.kn(nearest, rawDmg * (u.isFin ? 1.25 : 0.92));
+                this.kn(nearest, rawDmg * (u.isFin ? 1.25 : 0.92), { kind: 'boss', zi, bi: u.k });
                 const cleaveR = u.isFin ? 1.95 : 1.45;
                 const splashMul = u.isFin ? 0.68 : 0.45;
                 for (const rv of raiders) {
+                  if ((u.stunT || 0) > 0) break;
                   if (rv === nearest || !rv.sx || rv.sx.ko) continue;
                   const rDist = Math.hypot(rv.m.position.x - c[0], rv.m.position.z - c[2]);
                   if (rDist <= cleaveR) {
                     const rDef = this.getEffectiveStats(rv.sx)[2];
                     const rDmg = Math.max(rawBase * 0.42, rawBase - rDef * 0.32);
-                    this.kn(rv, rDmg * splashMul);
+                    this.kn(rv, rDmg * splashMul, { kind: 'boss', zi, bi: u.k });
                   }
                 }
               }
@@ -18080,6 +18289,7 @@ export class SectSystem {
         u.patZ = homeZ;
       }
       u.hurtT = Math.max(0, (u.hurtT || 0) - dt);
+      u.stunT = Math.max(0, (u.stunT || 0) - dt);
       if (u.baseYaw == null) u.baseYaw = b.rotation.y;
 
       const brM = Math.sin(k * 2.5 + u.k * 1.4);
@@ -18102,9 +18312,24 @@ export class SectSystem {
         u.comboLeft = 0;
         u.readyT = 0;
         u.recoverT = 0;
+        u.stunT = 0;
         u.needReady = true;
         u.lockedTarget = null;
         u.lastTarget = null;
+      } else if (!pz && (u.stunT || 0) > 0) {
+        u.atkT = 0;
+        u.comboLeft = 0;
+        u.mvg = false;
+        u.vx = 0;
+        u.vz = 0;
+        tiltX = 0.16;
+        tiltZ = Math.sin(k * 12 + u.k) * 0.14;
+        bodyYaw = Math.sin(k * 11 + u.k) * 0.24;
+        squashY = -0.08;
+        mHeadRx = 0.26;
+        mHeadRy = Math.sin(k * 14 + u.k) * 0.35;
+        mLrx = -0.35;
+        mRrx = -0.35;
       } else if (!pz) {
         const raiders = zoneRaiders[zi] || [];
         const koDisciples = zoneKoDisciples[zi] || [];
@@ -18236,7 +18461,7 @@ export class SectSystem {
                 const def = this.getEffectiveStats(nearest.sx)[2];
                 const rawBase = this.IS[zi].matk * this.st.m[zi];
                 const rawDmg = Math.max(rawBase * 0.36, rawBase - def * 0.32);
-                this.kn(nearest, rawDmg * (u.isFin ? 1.18 : 0.85));
+                this.kn(nearest, rawDmg * (u.isFin ? 1.18 : 0.85), { kind: 'minion', zi, mk: u.k });
               }
             }
             if (u.atkT <= 0) {
@@ -19083,6 +19308,7 @@ export class SectSystem {
       swt: 0,
       swD: 0.34,
       hurtT: 0,
+      stunT: 0,
       baseScale,
       hoverY: e.hoverY,
       moveSpd: e.moveSpd,
@@ -20481,7 +20707,12 @@ export class SectSystem {
         let aRrx = lerp(-0.32 - brE * 0.04, -0.14 - stride * 0.6, walkF);
         let aHeadRx = brE * 0.03;
 
-        if (ev.windupP > 0) {
+        if ((ev.stunT || 0) > 0) {
+          rotX = 0.16;
+          aHeadRx = 0.28 + Math.sin(time * 15 + i) * 0.14;
+          aLrx = -0.35;
+          aRrx = -0.35;
+        } else if (ev.windupP > 0) {
           // Telegraph / windup delay stance: lean back, raise arms & head before striking
           const w = Math.sin(Math.min(1, ev.windupP) * Math.PI * 0.5);
           aLrx = -w * 2.05;
@@ -20535,10 +20766,11 @@ export class SectSystem {
         const knockX = -Math.sin(ev.yaw) * knock;
         const knockZ = -Math.cos(ev.yaw) * knock;
         ev.mesh.position.set(ev.x + lungeX + knockX, surfY + bobY + introLift, ev.z + lungeZ + knockZ);
-        turn(ev.mesh, ev.yaw, 1 - Math.exp(-10 * dt));
+        const stunYaw = (ev.stunT || 0) > 0 ? Math.sin(time * 12 + i) * 0.22 : 0;
+        turn(ev.mesh, ev.yaw + stunYaw, 1 - Math.exp(-10 * dt));
         ev.curRotX = (ev.curRotX || 0) + (rotX - (ev.curRotX || 0)) * (1 - Math.exp(-16 * dt));
         ev.mesh.rotation.x = ev.curRotX;
-        ev.mesh.rotation.z = hurtF * 0.075;
+        ev.mesh.rotation.z = (ev.stunT || 0) > 0 ? Math.sin(time * 13 + i) * 0.16 : hurtF * 0.075;
       }
     }
   }
@@ -21456,18 +21688,23 @@ export class SectSystem {
           pv.needReady = 0;
         }
         const defProfTower = this.getDiscipleDefenseProfile(d);
-        const enemyThreat =
-          Boolean(primaryEnemy.pendingAtk) &&
-          primaryEnemy.pendingAtk?.targetVsIdx === p.vsIdx &&
-          Math.hypot(targetEv.x - pv.x, targetEv.z - pv.z) <= (primaryEnemy.pendingAtk?.spec.range || 1.6) + 0.4;
+        const enemyThreat = run.enemies.some((en) => {
+          if (en.hp <= 0 || (en.stunT || 0) > 0 || !en.pendingAtk || en.pendingAtk.targetVsIdx !== p.vsIdx) {
+            return false;
+          }
+          const enVis = this.towerArenaEnemies.find((x) => x.id === en.id);
+          if (!enVis) return false;
+          return Math.hypot(enVis.x - pv.x, enVis.z - pv.z) <= (en.pendingAtk.spec.range || 1.7) + 0.5;
+        });
         if (
           !inEntryStandoff &&
           p.guardT <= 0 &&
           p.guardCd <= 0 &&
           pv.swt <= 0 &&
           !pv.chargeHold &&
+          !pv.chargeSeq &&
           pv.jumpT <= 0 &&
-          (enemyThreat || p.hp < p.maxHp * 0.78 || Math.random() < dt * 0.85)
+          enemyThreat
         ) {
           p.guardDur = defProfTower.guardDur;
           p.guardT = defProfTower.guardDur;
@@ -21544,11 +21781,11 @@ export class SectSystem {
             pv.chargeSeq = null;
             pv.chargeStepIdx = 0;
             pv.pendingCharge = false;
-            pv.comboPause = rnd(1.05, 1.5) * atkSpd.intervalScale;
+            pv.comboPause = rnd(0.78, 1.15) * atkSpd.intervalScale;
           }
         } else if (pv.chargeHold && pv.swt <= 0) {
           const spec = wProf.specialAttack;
-          const dur = pv.chargeDur || this.getChargeHoldDuration(d) * 0.75;
+          const dur = pv.chargeDur || this.getChargeHoldDuration(d) * 0.82;
           pv.chargeDur = dur;
           pv.chargeT = Math.min(dur, pv.chargeT + dt);
           const pChg = Math.max(0, Math.min(1, pv.chargeT / Math.max(0.1, dur)));
@@ -21591,7 +21828,7 @@ export class SectSystem {
         } else if (pv.chg >= atkSpd.chargeStacks && pv.swt <= 0 && !pv.pendingCharge && !pv.chargeSeq && wProf.specialAttack) {
           pv.chargeHold = true;
           pv.chargeT = 0.001;
-          pv.chargeDur = this.getChargeHoldDuration(d) * 0.72;
+          pv.chargeDur = this.getChargeHoldDuration(d) * 0.82;
           pv.chargeFxCd = 0;
           pv.cd = 0;
           v.atkMove = {
@@ -21729,14 +21966,14 @@ export class SectSystem {
             catPerk.critBonus +
             0.04 * p.tier +
             (activeSkill?.critBonus || 0) +
-            (chargedSpec?.critBonus || 0);
+            (chargedSpec ? (chargedSpec.critBonus || 0) + 0.22 : 0);
           const isCrit =
             Boolean(activeSkill?.guaranteeCrit || chargedSpec?.guaranteeCrit) || Math.random() < critChance;
           const critMul = (p.ln === 0 || p.ln === 11 ? 2.15 : p.ln === 10 ? 2.05 : 1.85) + catPerk.critDmgAdd;
           const moveMul = activeSkill
             ? activeSkill.mul
             : chargedSpec
-            ? chargedSpec.mul * wProf.dmgMul * catPerk.basicDmgMul * (pvChargeStep?.dmgRatio ?? 1)
+            ? chargedSpec.mul * 1.45 * wProf.dmgMul * catPerk.basicDmgMul * (pvChargeStep?.dmgRatio ?? 1)
             : wProf.dmgMul * catPerk.basicDmgMul * (MV[pv.combo]?.k || 1);
 
           const selfAtkBuff = p.teamAtkBuffT > 0 ? 1.25 : 1;
@@ -21768,7 +22005,8 @@ export class SectSystem {
               (tgt.isBoss || tgt.isElite ? activeSkill?.bossMul || chargedSpec?.bossMul || 1 : 1) *
               (tgt.isBoss || tgt.isElite ? catPerk.bossMul * (p.ln === 6 ? 1.2 : 1) : 1);
             const execMul = p.ln === 11 && tgt.hp < tgt.maxHp * 0.45 ? 1.25 : 1;
-            const effEnemyDef = tgt.def * (1 - catPerk.armorPenPct);
+            const armorPen = Math.min(0.65, catPerk.armorPenPct + (chargedSpec ? 0.25 : 0));
+            const effEnemyDef = tgt.def * (1 - armorPen);
             const defMit = 450 / (450 + effEnemyDef * 0.6);
             const guardMul = (tgt.shieldT || 0) > 0 ? 0.7 : 1;
             const dmg = Math.max(1, rawBase * (ti === 0 ? 1 : aoeRatio) * bossBonus * execMul * defMit * guardMul);
@@ -21779,7 +22017,7 @@ export class SectSystem {
 
             const ev = this.towerArenaEnemies.find((x) => x.id === tgt.id);
             if (ev) {
-              ev.hurtT = 0.22;
+              ev.hurtT = chargedSpec && isChargeFinisher ? 0.34 : 0.22;
               if (isArenaVisible && (ti === 0 || targets.length <= 3)) {
                 this.cb.dmg(
                   ev.x,
@@ -21915,6 +22153,24 @@ export class SectSystem {
         if (ev.swt > 0) ev.swt = Math.max(0, ev.swt - dt);
         if (ev.windupGlowCd > 0) ev.windupGlowCd = Math.max(0, ev.windupGlowCd - dt);
       }
+
+      if ((e.stunT || 0) > 0) {
+        e.stunT = Math.max(0, (e.stunT || 0) - dt);
+        e.pendingAtk = null;
+        if (ev) {
+          const brake = Math.exp(-16 * dt);
+          ev.vx *= brake;
+          ev.vz *= brake;
+          if (Math.hypot(ev.vx, ev.vz) < 0.03) {
+            ev.vx = 0;
+            ev.vz = 0;
+          }
+          ev.windupP = 0;
+          ev.stunT = e.stunT;
+        }
+        continue;
+      }
+      if (ev) ev.stunT = 0;
 
       const pool = run.party.filter((p) => !p.ko && p.hp > 0);
       const chaseTarget = e.duelVsIdx != null ? pool.find((p) => p.vsIdx === e.duelVsIdx) : undefined;
@@ -22183,17 +22439,31 @@ export class SectSystem {
         if (blocked) {
           defenseOutcome.set(chosen.vsIdx, 'guard');
           chosen.guardDeflectT = 0.28;
+          const stunSec = e.isBoss ? 2.0 : 2.8;
+          e.stunT = Math.max(e.stunT || 0, stunSec);
+          e.pendingAtk = null;
+          e.atkTimer = Math.max(e.atkTimer, stunSec + 0.35);
+          if (ev) {
+            ev.windupP = 0;
+            ev.swt = 0;
+            ev.stunT = e.stunT;
+          }
           if (pv && isArenaVisible && !this.FAR) {
             this.world.fx.guardDeflectCross(pv.x, surfY, pv.z, gCol, ev ? ev.yaw : 0, gKey);
             this.world.fx.flash(pv.x, surfY + 0.5, pv.z, gCol, 0.56, 0.22);
             this.world.fx.hitImpact(pv.x, surfY + 0.45, pv.z, gCol, 0.72, ev ? ev.yaw : 0);
             this.cb.sfx('shield', pv.x, pv.z, { vol: 0.85, pitch: 1.24 });
             this.cb.dmg(pv.x, surfY + 0.78, pv.z, '🛡️ ปัดป้อง 0', 'skill');
-            this.cb.pop(pv.x, pv.z, '🛡️ ป้องกันสมบูรณ์!');
+            this.cb.pop(pv.x, pv.z, '🛡️ ป้องกันสำเร็จ! สวนมึนงง!');
+            if (ev) {
+              this.world.fx.burst(ev.x, surfY + 0.6 + ev.hoverY, ev.z, 0xffe46b, 8, 1.5, 0.06);
+              this.world.fx.flash(ev.x, surfY + 0.55 + ev.hoverY, ev.z, 0xffe066, 0.55, 0.28);
+              this.cb.dmg(ev.x, surfY + 0.95 + ev.hoverY, ev.z, '💫 มึนงง!', 'skill');
+            }
           } else {
             this.world.fx.cancelGuardBarrier(gKey);
           }
-          this.pushTowerLog(`🛡️ ${chosen.name} ตั้งท่าปัดป้อง ${spec.label} (0 ดาเมจ)`, 'clear');
+          this.pushTowerLog(`🛡️ ${chosen.name} ปัดป้อง ${spec.label} สำเร็จ — 💫 ${e.name} มึนงง ${stunSec.toFixed(1)} วิ!`, 'clear');
           continue;
         }
         defenseOutcome.set(chosen.vsIdx, 'hit');
@@ -22681,15 +22951,24 @@ export class SectSystem {
           merch.boughtThisVisit = false;
           merch.merchantName = mDef.name;
           merch.merchantTitle = mDef.title;
-          this.world.spawnMerchantNpc(mIdx, () => {
-            const cur = this.ensureIndustryState();
-            cur.merchant.phase = 'browsing';
-            cur.merchant.phaseT = 6;
-            const b = this.Bf(36) || this.Bf(4);
-            if (b && this.v === 0) {
-              this.cb.pop(b.x, b.z, `🧳 ${mDef.name} มาซื้อสินค้า!`);
-            }
-          });
+          this.world.spawnMerchantNpc(
+            mIdx,
+            () => {
+              const cur = this.ensureIndustryState();
+              cur.merchant.phase = 'browsing';
+              cur.merchant.phaseT = 6;
+              if (this.world.merchantNpc) {
+                this.world.merchantNpc.browseDur = 6;
+                this.world.merchantNpc.browseElapsed = 0;
+              }
+              const b = this.Bf(36) || this.Bf(4);
+              if (b && this.v === 0) {
+                this.cb.pop(b.x, b.z, `🧳 ${mDef.name} มาซื้อสินค้า!`);
+              }
+            },
+            mDef.name,
+            6
+          );
           this.cb.tk(`🧳 ${mDef.name} (${mDef.title}) เปิดประตูมิติการค้าแวะมาชมสินค้าที่ร้านค้าสำนัก...`, -1);
         } else {
           merch.nextVisitInSec = 8;

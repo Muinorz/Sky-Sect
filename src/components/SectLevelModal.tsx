@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import appIconUrl from '../assets/images/sky_sect_app_icon_1797142729897.jpg';
 import {
   LINEAGE_SCROLL_CRAFT_COST,
   RAW_RESOURCE_META,
@@ -200,11 +201,19 @@ function SectWarehouseView({
     ? ind.merchant.phase === 'browsing'
       ? `${ind.merchant.merchantName} เลือกซื้อ (${Math.max(1, Math.ceil(ind.merchant.phaseT))}วิ)`
       : ind.merchant.phase === 'leaving'
-      ? `${ind.merchant.merchantName} กำลังกลับ`
-      : `${ind.merchant.merchantName} กำลังเดินมา`
+      ? `${ind.merchant.merchantName} กำลังกลับประตูมิติขอบเกาะ`
+      : `${ind.merchant.merchantName} วาร์ปขอบเกาะกำลังเดินมาร้าน`
     : ind.totalStock > 0
     ? `พ่อค้ามาในอีก ${Math.max(1, Math.ceil(ind.merchant.nextVisitInSec))} วิ`
     : 'รอสินค้าวางแผง';
+
+  const merchantBuyPct = ind.merchant.active
+    ? ind.merchant.phase === 'browsing'
+      ? Math.max(4, Math.min(100, Math.round(((6 - Math.max(0, ind.merchant.phaseT)) / 6) * 100)))
+      : ind.merchant.phase === 'leaving'
+      ? 100
+      : 22
+    : 0;
 
   return (
     <>
@@ -492,12 +501,19 @@ function SectWarehouseView({
 
       {whTab === 'merchant' && (
         <>
-          <div className="smBox isRow">
-            <span className="smListTitle">🧳 {merchantStatus}</span>
-            <span className="smMeta">
-              ขาย {ind.totalSoldItems.toLocaleString('en')} · 🪙
-              {ind.totalSoldCoins.toLocaleString('en')}
-            </span>
+          <div className="smBox">
+            <div className="smRow">
+              <span className="smListTitle">🧳 {merchantStatus}</span>
+              <span className="smMeta">
+                ขาย {ind.totalSoldItems.toLocaleString('en')} · 🪙
+                {ind.totalSoldCoins.toLocaleString('en')}
+              </span>
+            </div>
+            {ind.merchant.active && (
+              <div className="smProg isMd">
+                <div className="smProgFill isWarn" style={{ width: `${merchantBuyPct}%` }} />
+              </div>
+            )}
           </div>
 
           {ind.merchant.history.length === 0 ? (
@@ -774,14 +790,17 @@ export function SectLevelModal({
       <div className="smCard isWide" onClick={(e) => e.stopPropagation()}>
         <div className="smHead">
           <div className="smHeadRow">
-            <div className="smHeadLeft">
-              <h2 className="smTitle">สำนัก Lv.{buffs.lv}</h2>
-              <span className="smMeta">
-                {buffs.title} ·{' '}
-                {buffs.lv >= SECT_MAX_LEVEL
-                  ? 'MAX'
-                  : `${buffs.exp.toLocaleString('en')}/${buffs.need.toLocaleString('en')}`}
-              </span>
+            <div className="smHeadLeft isCenter">
+              <img src={appIconUrl} alt="ตราสำนัก" className="smSectEmblem" />
+              <div className="smSectHeadText">
+                <h2 className="smTitle">สำนัก Lv.{buffs.lv}</h2>
+                <span className="smMeta">
+                  {buffs.title} ·{' '}
+                  {buffs.lv >= SECT_MAX_LEVEL
+                    ? 'MAX'
+                    : `${buffs.exp.toLocaleString('en')}/${buffs.need.toLocaleString('en')}`}
+                </span>
+              </div>
             </div>
             <button type="button" className="smClose" aria-label="ปิดหน้าต่าง" onClick={onClose}>
               ✕
@@ -1131,7 +1150,32 @@ export function SectLevelModal({
               </div>
 
               {levelsView === 'roadmap' ? (
-                <div className="smTableWrap">
+                <>
+                  <div className="smSectBanner">
+                    <div className="smSectArtWrap isSmall">
+                      <img src={appIconUrl} alt="สำนักเซียนลอยฟ้า" className="smSectArtImg" />
+                    </div>
+                    <div className="smSectHeroInfo">
+                      <div className="smListTop">
+                        <span
+                          className="smListTitle"
+                          style={{ color: toLightInk(buffs.color, '#8c440a') }}
+                        >
+                          🏯 สำนัก Lv.{buffs.lv} · {buffs.title}
+                        </span>
+                        <span className="smMuted">🏝️ เกาะขั้น {engine.world.stage + 1}/5</span>
+                      </div>
+                      <div className="smSectChips">
+                        <span className="smSectChip">⚔️ พลังรบ +{buffs.combatPct}%</span>
+                        <span className="smSectChip">⚒️ งานไว +{buffs.workSpdPct}%</span>
+                        <span className="smSectChip">🪙 เหรียญ +{buffs.coinPct}%</span>
+                        <span className="smSectChip">
+                          👥 ศิษย์ {engine.sect.el_().length}/{engine.world.eliteCap}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="smTableWrap">
                   <table className="smTable isTight" aria-label="ตารางเลเวลสำนัก">
                     <colgroup>
                       <col style={{ width: '28%' }} />
@@ -1190,7 +1234,8 @@ export function SectLevelModal({
                       })}
                     </tbody>
                   </table>
-                </div>
+                  </div>
+                </>
               ) : villagers.length === 0 ? (
                 <div className="smEmpty">
                   ยังไม่มีชาวบ้าน — อัปสำนักถึง Lv.2 เพื่อรับชาวบ้านคนแรก
@@ -1257,23 +1302,48 @@ export function SectLevelModal({
 
           {view === 'policy' && (
             <>
-              <div className="smBox">
-                <div className="smListTop">
-                  <span className="smListTitle">{prosperity.eraName}</span>
-                  <span className="smAccent">
-                    {prosperity.score}
-                    {prosperity.nextEraScore != null ? `/${prosperity.nextEraScore}` : ' MAX'}
-                  </span>
+              <div className="smSectHero">
+                <div className="smSectArtWrap">
+                  <img src={appIconUrl} alt="สำนักเซียนลอยฟ้า" className="smSectArtImg" />
+                  <CharacterPortrait
+                    kind="master"
+                    masterSeed={0}
+                    accentColor={buffs.color}
+                    alt="เจ้าสำนัก"
+                    className="smSectMasterBadge"
+                  />
                 </div>
-                <div className="smProg">
-                  <i className="isWarn" style={{ width: `${eraPct}%` }} />
-                </div>
-                <div className="smListSub">
-                  เกาะขั้น {engine.world.stage + 1}/5
-                  {prosperity.nextEraName ? ` · ถัดไป ${prosperity.nextEraName}` : ' · ยุคสูงสุด'}
+                <div className="smSectHeroInfo">
+                  <div className="smListTop">
+                    <span className="smListTitle" style={{ color: '#2a1d0f' }}>
+                      🏯 {prosperity.eraName}
+                    </span>
+                    <span className="smAccent">
+                      ความรุ่งเรือง {prosperity.score}
+                      {prosperity.nextEraScore != null ? `/${prosperity.nextEraScore}` : ' MAX'}
+                    </span>
+                  </div>
+                  <div className="smProg isMd">
+                    <i className="isWarn" style={{ width: `${eraPct}%` }} />
+                  </div>
+                  <div className="smListSub">
+                    🏝️ เกาะขั้น {engine.world.stage + 1}/5
+                    {prosperity.nextEraName ? ` · ถัดไป: ${prosperity.nextEraName}` : ' · ยุคสูงสุด'}
+                  </div>
+                  <div className="smSectChips">
+                    <span className="smSectChip">
+                      👥 ศิษย์ {engine.sect.el_().length}/{engine.world.eliteCap}
+                    </span>
+                    <span className="smSectChip">🏡 ชาวบ้าน {villagers.length}/4</span>
+                    <span className="smSectChip">💥 CP {sectCP.toLocaleString('en')}</span>
+                  </div>
                 </div>
               </div>
 
+              <div className="smSecHead">
+                <span className="smSecTitle">🎯 ทิศทางบริหารสำนัก</span>
+                <span className="smMuted">กำหนดแนวทางปฏิบัติงานหลักของศิษย์</span>
+              </div>
               <div className="smSeg isFull" role="tablist" aria-label="ทิศทางสำนัก">
                 {[
                   { i: 0, lbl: '🏛️ ก่อสร้าง' },
@@ -1296,6 +1366,10 @@ export function SectLevelModal({
                 ))}
               </div>
 
+              <div className="smSecHead">
+                <span className="smSecTitle">⚙️ ระบบจัดการอัตโนมัติ</span>
+                <span className="smMuted">ช่วยดูแลสำนักระหว่างเปิดเกม</span>
+              </div>
               <div className="smList">
                 {[
                   {
@@ -1328,21 +1402,25 @@ export function SectLevelModal({
                 ))}
               </div>
 
+              <div className="smSecHead">
+                <span className="smSecTitle">✨ พลังสนับสนุนประจำสำนัก</span>
+                <span className="smMuted">เพิ่มจากเลเวลสำนักปัจจุบัน</span>
+              </div>
               <div className="smStats is4">
                 <div className="smStat">
-                  <span>สู้</span>
+                  <span>⚔️ สู้</span>
                   <b>+{buffs.combatPct}%</b>
                 </div>
                 <div className="smStat">
-                  <span>งาน</span>
+                  <span>⚒️ งาน</span>
                   <b>+{buffs.workSpdPct}%</b>
                 </div>
                 <div className="smStat">
-                  <span>🪙</span>
+                  <span>🪙 เหรียญ</span>
                   <b>+{buffs.coinPct}%</b>
                 </div>
                 <div className="smStat">
-                  <span>CP</span>
+                  <span>💥 CP รวม</span>
                   <b>{sectCP.toLocaleString('en')}</b>
                 </div>
               </div>
@@ -1379,21 +1457,36 @@ export function SectLevelModal({
                 <div className="smEmpty">ยังไม่มีบันทึกตำนาน</div>
               ) : (
                 <>
-                  <div className="smListTitle">
-                    {currentStoryEntry.chapter} · {currentStoryEntry.title}
-                  </div>
-                  <div className="smStoryText">
-                    {currentStoryEntry.paragraphs.map((para, idx) => (
-                      <p key={idx}>{para}</p>
-                    ))}
-                  </div>
-                  {currentStoryEntry.objective && (
-                    <div className="smBox">
-                      <span className="smListSub" style={{ color: '#111827' }}>
-                        <b>เป้าหมาย:</b> {currentStoryEntry.objective}
-                      </span>
+                  <div className="smSectStoryHero">
+                    <div className="smSectArtWrap isSmall">
+                      <img src={appIconUrl} alt={currentStoryEntry.title} className="smSectArtImg" />
+                      <CharacterPortrait
+                        kind="master"
+                        masterSeed={0}
+                        accentColor={buffs.color}
+                        alt="เจ้าสำนัก"
+                        className="smSectMasterBadge"
+                      />
                     </div>
-                  )}
+                    <div className="smSectHeroInfo">
+                      <span className="smSectChip">{currentStoryEntry.chapter}</span>
+                      <div className="smListTitle" style={{ fontSize: 13.5, whiteSpace: 'normal' }}>
+                        {currentStoryEntry.title}
+                      </div>
+                      {currentStoryEntry.objective && (
+                        <div className="smListSub" style={{ whiteSpace: 'normal', color: '#4a351e' }}>
+                          <b>🎯 เป้าหมาย:</b> {currentStoryEntry.objective}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="smBox">
+                    <div className="smStoryText">
+                      {currentStoryEntry.paragraphs.map((para, idx) => (
+                        <p key={idx}>{para}</p>
+                      ))}
+                    </div>
+                  </div>
                 </>
               )}
             </>

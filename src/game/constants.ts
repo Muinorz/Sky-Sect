@@ -2352,11 +2352,10 @@ export const VILLAGER_PREFIXES: VillagerPrefix[] = ['ลุง', 'ป้า', '�
 const YOUTH_GIRL_NAMES = new Set(['มะลิ', 'อิ่ม', 'ส้ม', 'ใบ', 'พลอย', 'แก้ว', 'พิม', 'ดา', 'ฝ้าย', 'นก']);
 
 function pickVillagerHairStyle(gender: VillagerGender, age: VillagerAgeGroup): number {
-  // Note: Style 6 is now full combed-back hair + low bun (zero baldness across all styles)
   if (gender === 'f') {
-    if (age === 'elder') return [2, 4, 6, 1][(Math.random() * 4) | 0];
-    if (age === 'youth') return [4, 5, 2, 3][(Math.random() * 4) | 0];
-    return [2, 4, 5, 6, 1][(Math.random() * 5) | 0];
+    if (age === 'elder') return [0, 4, 5, 2, 6][(Math.random() * 5) | 0];
+    if (age === 'youth') return [1, 3, 6, 5, 2][(Math.random() * 5) | 0];
+    return [0, 1, 2, 3, 4, 5, 6][(Math.random() * 7) | 0];
   }
   if (age === 'elder') return [0, 1, 5, 6][(Math.random() * 4) | 0];
   if (age === 'youth') return [3, 5, 1, 0][(Math.random() * 4) | 0];
@@ -2387,6 +2386,7 @@ export function buildVillagerProfileFor(
     weightKg: body.weightKg,
     heightScale: body.heightScale,
     buildScale: body.buildScale,
+    bustScale: body.bustScale,
   };
 }
 

@@ -240,6 +240,7 @@ export interface DiscipleLook {
   weightKg: number;
   heightScale: number;
   buildScale: number;
+  bustScale?: number;
 }
 
 export type DiscipleQuestKind =
@@ -473,6 +474,7 @@ export interface VillagerProfile {
   weightKg?: number;
   heightScale?: number;
   buildScale?: number;
+  bustScale?: number;
 }
 
 export interface WorkerSaveData {

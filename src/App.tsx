@@ -926,12 +926,7 @@ export default function App() {
                               }`
                         }
                         onClick={() => {
-                          if (isFree) {
-                            engine?.recruitDirectDisciple('free');
-                            forceRefresh();
-                          } else {
-                            openModal({ type: 'recruit' });
-                          }
+                          openModal({ type: 'recruit' });
                         }}
                       >
                         <span aria-hidden="true">{isFree ? '🎁' : '🎲'}</span>

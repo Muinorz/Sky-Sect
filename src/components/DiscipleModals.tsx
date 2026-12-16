@@ -31,10 +31,15 @@ import {
   getGearWeaponCategory,
   getWeaponCombatProfile,
 } from '../game/gear';
+import {
+  ensureDiscipleLook,
+  getBustDescriptor,
+  getHairStyleLabel,
+} from '../game/appearance';
 import type { SkySectEngine } from '../game/engine';
 import { getIslandExpandReqSectLv } from '../game/sectLevel';
 import { getActiveCharSkin, getActiveWeaponSkin, getWeaponSkinDef } from '../game/skins';
-import type { EnhanceTarget, GearSlot } from '../types/game';
+import type { EnhanceTarget, GearSlot, LineageSkillDef } from '../types/game';
 import { toLightInk } from '../utils/hudHelpers';
 import { BlacksmithWorkspace } from './BlacksmithModal';
 import { GachaWorkspace, SkinGalleryPanel } from './GearModal';
@@ -158,6 +163,88 @@ function renderSkillNumbers(text: string): ReactNode {
   return parts;
 }
 
+function SkillLegendBar() {
+  return (
+    <div className="smLegend" aria-label="คำอธิบายสีตัวเลข">
+      <span className="smLegendItem">
+        <i className="smLegendDot isDmg" /> โจมตี
+      </span>
+      <span className="smLegendItem">
+        <i className="smLegendDot isHeal" /> ฟื้นฟู
+      </span>
+      <span className="smLegendItem">
+        <i className="smLegendDot isDef" /> ป้องกัน
+      </span>
+      <span className="smLegendItem">
+        <i className="smLegendDot isBuff" /> บัฟ/คริ
+      </span>
+      <span className="smLegendItem">
+        <i className="smLegendDot isTarget" /> เป้าหมาย
+      </span>
+      <span className="smLegendItem">
+        <i className="smLegendDot isTime" /> เวลา/CD
+      </span>
+    </div>
+  );
+}
+
+function renderLineageSkillCard(
+  sk: LineageSkillDef,
+  options: {
+    unlocked?: boolean;
+    lockLabel?: string;
+    effectiveCd?: number;
+    estDmg?: number | null;
+  } = {}
+) {
+  const unlocked = options.unlocked ?? true;
+  const cdVal = options.effectiveCd ?? sk.cd;
+  const estDmg = options.estDmg ?? null;
+  const isPassive = sk.slot === 'passive';
+  const isUlt = sk.slot === 'ult';
+  const variantCls = isPassive ? ' isPassive' : isUlt ? ' isUlt' : '';
+  const badgeText = isPassive ? 'ติดตัว' : isUlt ? 'ท่าไม้ตาย' : `ทักษะ ${sk.badge}`;
+
+  return (
+    <div key={sk.slot} className={`smSkillCard${variantCls}${unlocked ? '' : ' isLocked'}`}>
+      <div className="smSkillIcon" aria-hidden="true">
+        {sk.icon}
+      </div>
+      <div className="smSkillBody">
+        <div className="smSkillHeader">
+          <span className="smSkillName">{sk.name}</span>
+          {!unlocked ? (
+            <span className="smSkillBadge isLocked">
+              🔒 {options.lockLabel ?? `ปลดล็อก Lv.${sk.unlockLv}`}
+            </span>
+          ) : (
+            <span className={`smSkillBadge${variantCls}`}>{badgeText}</span>
+          )}
+        </div>
+        <div className="smSkillDesc">{renderSkillNumbers(sk.desc)}</div>
+        {(unlocked || sk.slot === 'passive') && (
+          <div className="smSkillChips">
+            {!isPassive && (
+              <span className="smSkillChip isDmg">⚔️ ความแรง {Math.round(sk.mul * 100)}%</span>
+            )}
+            {estDmg != null && estDmg > 0 && (
+              <span className="smSkillChip isDmg">💥 ดาเมจ ~{fmtCompact(estDmg)}</span>
+            )}
+            {cdVal > 0 && <span className="smSkillChip isTime">⏱️ CD {cdVal}วิ</span>}
+            {sk.maxTargets && sk.maxTargets > 1 && (
+              <span className="smSkillChip isTarget">🎯 สูงสุด {sk.maxTargets} เป้า</span>
+            )}
+            {sk.guaranteeCrit && <span className="smSkillChip isBuff">✨ การันตีคริ</span>}
+            {sk.bossMul && sk.bossMul > 1 && (
+              <span className="smSkillChip isDmg">👹 บอส ×{sk.bossMul}</span>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function resolveTab(t: RosterModalTab, sub?: null | 'stats' | 'skills' | 'lineage'): ActiveTopTab {
   if (sub === 'lineage' || t === 'classes' || t === 'skins') return 'roster';
   return t;
@@ -242,6 +329,8 @@ export function RosterModal({
     col: RosterSortCol;
     dir: 'asc' | 'desc';
   }>({ col: 'cp', dir: 'desc' });
+  const [dismissMode, setDismissMode] = useState(false);
+  const [confirmDismissVsIdx, setConfirmDismissVsIdx] = useState<number | null>(null);
   const [, setTick] = useState(0);
 
   const toggleRosterSort = (col: RosterSortCol) => {
@@ -256,6 +345,7 @@ export function RosterModal({
   useEffect(() => {
     setTab(resolveTab(initialTab, initialSubPopup));
     setRosterSection(resolveRosterSection(initialTab, initialSubPopup));
+    setDismissMode(false);
     if (initialSubPopup === 'stats' || initialSubPopup === 'skills') {
       setCharDetailTab('overview');
       setRosterDetailOpen(true);
@@ -401,6 +491,7 @@ export function RosterModal({
   const openClassesSection = (opts?: { vsIdx?: number; ln?: number; openDetail?: boolean }) => {
     setInspectSlot(null);
     setRosterDetailOpen(false);
+    setDismissMode(false);
     if (opts?.vsIdx != null) {
       setCodexAssignVsIdx(opts.vsIdx);
     } else if (activeRow) {
@@ -472,7 +563,18 @@ export function RosterModal({
           ดูสาย (12)
         </button>
       </div>
-      <span className="smMuted">📜 คัมภีร์ {lineageScrolls}</span>
+      <div className="smBarGroup">
+        <span className="smMuted">📜 คัมภีร์ {lineageScrolls}</span>
+        {rosterSection === 'list' && el.length > 0 && (
+          <button
+            type="button"
+            className={`smBtn isXs${dismissMode ? ' isOk' : ' isDanger'}`}
+            onClick={() => setDismissMode((v) => !v)}
+          >
+            {dismissMode ? '✓ เสร็จสิ้น' : '🚪 ปลดศิษย์'}
+          </button>
+        )}
+      </div>
     </div>
   );
 
@@ -562,6 +664,11 @@ export function RosterModal({
             <>
               <div className="smBody">
                 {renderRosterSectionSwitch()}
+                {dismissMode && (
+                  <div className="smNote smLack">
+                    🚪 โหมดปลดศิษย์: กดปุ่ม &ldquo;ปลด&rdquo; หรือแตะที่รายชื่อเพื่อยืนยันการปลดศิษย์ออกจากสำนัก
+                  </div>
+                )}
                 <div className="smSeg isFull" role="tablist" aria-label="ชุดข้อมูลรายชื่อศิษย์">
                   {ROSTER_COL_SETS.map((cs) => (
                     <button
@@ -784,6 +891,10 @@ export function RosterModal({
                           ? '🧹 ฝึกหัด'
                           : '🏠 สำนัก';
                         const openRow = () => {
+                          if (dismissMode) {
+                            setConfirmDismissVsIdx(rVsIdx);
+                            return;
+                          }
                           setSelectedVsIdx(rVsIdx);
                           setInspectSlot(null);
                           setPreviewSkinId(null);
@@ -832,8 +943,23 @@ export function RosterModal({
                                   {fmtCompact(rCp)}
                                 </td>
                                 <td className={`isR ${rCanPill ? 'smOk' : 'smMuted'}`}>
-                                  {rStShort}
-                                  <span className="smChev" aria-hidden="true">›</span>
+                                  {dismissMode ? (
+                                    <button
+                                      type="button"
+                                      className="smChipBtn isDanger"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setConfirmDismissVsIdx(rVsIdx);
+                                      }}
+                                    >
+                                      ปลด
+                                    </button>
+                                  ) : (
+                                    <>
+                                      {rStShort}
+                                      <span className="smChev" aria-hidden="true">›</span>
+                                    </>
+                                  )}
                                 </td>
                               </>
                             )}
@@ -869,8 +995,23 @@ export function RosterModal({
                                   {fmtCompact(rGear)}
                                 </td>
                                 <td className="isR" style={{ color: rTcInk }}>
-                                  {TN[Math.min(4, rD.t || 0)]}
-                                  <span className="smChev" aria-hidden="true">›</span>
+                                  {dismissMode ? (
+                                    <button
+                                      type="button"
+                                      className="smChipBtn isDanger"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setConfirmDismissVsIdx(rVsIdx);
+                                      }}
+                                    >
+                                      ปลด
+                                    </button>
+                                  ) : (
+                                    <>
+                                      {TN[Math.min(4, rD.t || 0)]}
+                                      <span className="smChev" aria-hidden="true">›</span>
+                                    </>
+                                  )}
                                 </td>
                               </>
                             )}
@@ -884,8 +1025,23 @@ export function RosterModal({
                                   {fmtCompact(rTaken)}
                                 </td>
                                 <td className="isR smOk" title={rHeal.toLocaleString('en')}>
-                                  {fmtCompact(rHeal)}
-                                  <span className="smChev" aria-hidden="true">›</span>
+                                  {dismissMode ? (
+                                    <button
+                                      type="button"
+                                      className="smChipBtn isDanger"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setConfirmDismissVsIdx(rVsIdx);
+                                      }}
+                                    >
+                                      ปลด
+                                    </button>
+                                  ) : (
+                                    <>
+                                      {fmtCompact(rHeal)}
+                                      <span className="smChev" aria-hidden="true">›</span>
+                                    </>
+                                  )}
                                 </td>
                               </>
                             )}
@@ -996,56 +1152,27 @@ export function RosterModal({
                 ? toLightInk(GEAR_RARITY_COLOR[inspectedItem.rarity], '#111827')
                 : '#4b5563';
 
-              const renderSkillRow = (sk: (typeof skills)[number], idx: number) => {
+              const renderDiscipleSkill = (sk: (typeof skills)[number], idx: number) => {
                 const unlocked = idx === 0 ? d.lv >= sk.unlockLv : d.ln >= 0 && d.lv >= sk.unlockLv;
                 const effectiveCd = sk.cd > 0 ? Math.max(1, Math.round(sk.cd * atkSpd.skillCdScale)) : 0;
-                const kindLabel = sk.slot === 'passive' ? 'ติดตัว' : sk.slot === 'ult' ? 'อันติ' : `สกิล ${sk.badge}`;
-                const estDmg = sk.slot !== 'passive' && d.ln >= 0 ? Math.round(skillPower * sk.mul) : 0;
-                const rowCls =
-                  sk.slot === 'passive'
-                    ? ' isPassive'
-                    : sk.slot === 'ult'
-                    ? ' isUlt'
-                    : '';
-                return (
-                  <div key={sk.slot} className={`smListItem smSkillRow${rowCls}${unlocked ? '' : ' isDone'}`}>
-                    <div className="smListMain">
-                      <div className="smListTop">
-                        <span className="smListTitle">
-                          {sk.icon} {sk.name}
-                        </span>
-                        <span className="smSkillMeta">
-                          {!unlocked ? (
-                            <>
-                              🔒 {d.ln < 0 && idx > 0 ? 'ปลุกสาย ' : ''}
-                              <span className="skNum isTime">
-                                Lv.{d.ln < 0 && idx > 0 ? 5 : sk.unlockLv}
-                              </span>
-                            </>
-                          ) : (
-                            <>
-                              <span className={sk.slot === 'ult' ? 'smAccent' : undefined}>{kindLabel}</span>
-                              {sk.slot !== 'passive' && (
-                                <span className="skNum isDmg">{Math.round(sk.mul * 100)}%</span>
-                              )}
-                              {effectiveCd > 0 && <span className="skNum isTime">CD {effectiveCd}วิ</span>}
-                            </>
-                          )}
-                        </span>
-                      </div>
-                      <div className="smListWrap">
-                        {renderSkillNumbers(sk.desc)}
-                        {estDmg > 0 && (
-                          <>
-                            {' · ดาเมจ '}
-                            <span className="skNum isDmg">~{fmtCompact(estDmg)}</span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
+                const estDmg =
+                  unlocked && sk.slot !== 'passive' && d.ln >= 0
+                    ? Math.round(skillPower * sk.mul)
+                    : null;
+                const lockLabel =
+                  d.ln < 0 && idx > 0
+                    ? 'ปลุกสาย Lv.5'
+                    : `ปลดล็อก Lv.${d.ln < 0 && idx > 0 ? 5 : sk.unlockLv}`;
+                return renderLineageSkillCard(sk, {
+                  unlocked,
+                  lockLabel,
+                  effectiveCd,
+                  estDmg,
+                });
               };
+              const passiveSkill = skills[0];
+              const activeSkills = skills.slice(1).filter((sk) => sk.slot !== 'ult');
+              const ultSkill = skills.find((sk) => sk.slot === 'ult');
 
               const activeWpnSkin = d.ln >= 0 ? getActiveWeaponSkin(skins, d.ln) : undefined;
               const previewWpnDef = previewSkinId ? getWeaponSkinDef(previewSkinId) : undefined;
@@ -1101,7 +1228,16 @@ export function RosterModal({
                           </>
                         )}
                       </div>
-                      <span className="smMeta">💥 {cp.toLocaleString('en')}</span>
+                      <div className="smBarGroup">
+                        <span className="smMeta">💥 {cp.toLocaleString('en')}</span>
+                        <button
+                          type="button"
+                          className="smBtn isXs isDanger"
+                          onClick={() => setConfirmDismissVsIdx(vsIdx)}
+                        >
+                          🚪 ปลดศิษย์
+                        </button>
+                      </div>
                     </div>
 
                     <div className="smHero" style={{ '--sm-acc': stageAccent } as CSSProperties}>
@@ -1176,6 +1312,21 @@ export function RosterModal({
                             {activeWpnSkin ? activeWpnSkin.name : 'ยังไม่ปลุกสาย'}
                           </b>
                         </div>
+                        {(() => {
+                          const heroLook = ensureDiscipleLook(d, id);
+                          const isFemale = Boolean(d.g);
+                          const hairLabel = getHairStyleLabel(isFemale ? 1 : 0, heroLook.hairStyle);
+                          return (
+                            <div className="smListSub">
+                              ✨ ลักษณะ:{' '}
+                              <b style={{ color: '#2a1d0f' }}>
+                                {isFemale
+                                  ? `หญิง · ทรง${hairLabel} · ${getBustDescriptor(heroLook.bustScale)}`
+                                  : `ชาย · ทรง${hairLabel}`}
+                              </b>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -1294,63 +1445,106 @@ export function RosterModal({
                           </div>
                         </div>
 
-                        <div className="smLegend" aria-label="คำอธิบายสีตัวเลข">
-                          <span className="smLegendItem">
-                            <i className="smLegendDot isDmg" /> โจมตี
-                          </span>
-                          <span className="smLegendItem">
-                            <i className="smLegendDot isHeal" /> ฟื้นฟู
-                          </span>
-                          <span className="smLegendItem">
-                            <i className="smLegendDot isDef" /> ป้องกัน
-                          </span>
-                          <span className="smLegendItem">
-                            <i className="smLegendDot isBuff" /> บัฟ/คริ
-                          </span>
-                          <span className="smLegendItem">
-                            <i className="smLegendDot isTarget" /> เป้าหมาย
-                          </span>
-                          <span className="smLegendItem">
-                            <i className="smLegendDot isTime" /> เวลา/CD
-                          </span>
-                        </div>
+                        <SkillLegendBar />
 
-                        <div className="smList">
-                          {skills[0] && renderSkillRow(skills[0], 0)}
-                          <div className="smListItem smSkillRow">
-                            <div className="smListMain">
-                              <div className="smListTop">
-                                <span className="smListTitle">
-                                  {weaponProfile.specialAttack.icon} {weaponProfile.label}
-                                </span>
-                                <span className="smSkillMeta">
-                                  <span>{weaponProfile.isRanged ? 'ระยะไกล' : 'ประชิด'}</span>
-                                  <span className="skNum isBuff">{weaponProfile.specialAttack.name}</span>
-                                </span>
+                        <div className="smSkillSection">
+                          <div className="smSkillGroup">
+                            <div className="smSkillGroupHead">
+                              <span className="smSkillGroupTitle">🌟 ติดตัว &amp; พื้นฐานต่อสู้</span>
+                              <span className="smSkillGroupHint">ทำงานอัตโนมัติ</span>
+                            </div>
+                            <div className="smSkillGrid">
+                              {passiveSkill && renderDiscipleSkill(passiveSkill, 0)}
+
+                              <div className="smSkillCard isWeapon">
+                                <div className="smSkillIcon" aria-hidden="true">
+                                  {weaponProfile.specialAttack.icon}
+                                </div>
+                                <div className="smSkillBody">
+                                  <div className="smSkillHeader">
+                                    <span className="smSkillName">{weaponProfile.label}</span>
+                                    <span className="smSkillBadge isWeapon">
+                                      {weaponProfile.isRanged ? '🏹 ระยะไกล' : '⚔️ ระยะประชิด'}
+                                    </span>
+                                  </div>
+                                  <div className="smSkillSubLine">
+                                    โจมตีปกติ: {renderSkillNumbers(weaponProfile.normalDesc)}
+                                  </div>
+                                  <div className="smSkillDesc">
+                                    ท่าชาร์จ <b>{weaponProfile.specialAttack.name}</b>:{' '}
+                                    {renderSkillNumbers(weaponProfile.specialAttack.desc)}
+                                  </div>
+                                  <div className="smSkillChips">
+                                    <span className="smSkillChip isDmg">
+                                      💥 คอมโบชาร์จ ~{Math.round(weaponProfile.specialAttack.mul * 1.68 * 1.45 * 100)}%
+                                    </span>
+                                    <span className="smSkillChip isBuff">✨ คริ +22% · เจาะเกราะ</span>
+                                    {weaponProfile.specialAttack.aoeTargets &&
+                                      weaponProfile.specialAttack.aoeTargets > 1 && (
+                                        <span className="smSkillChip isTarget">
+                                          🎯 สูงสุด {weaponProfile.specialAttack.aoeTargets} เป้า
+                                        </span>
+                                      )}
+                                    {weaponProfile.specialAttack.guaranteeCrit && (
+                                      <span className="smSkillChip isBuff">🔥 การันตีคริ</span>
+                                    )}
+                                  </div>
+                                </div>
                               </div>
-                              <div className="smListWrap">
-                                ท่าชาร์จ: {renderSkillNumbers(weaponProfile.specialAttack.desc)}
+
+                              <div className="smSkillCard isGuard">
+                                <div className="smSkillIcon" aria-hidden="true">
+                                  🛡️
+                                </div>
+                                <div className="smSkillBody">
+                                  <div className="smSkillHeader">
+                                    <span className="smSkillName">ตั้งรับปราณคุ้มกาย</span>
+                                    <span className="smSkillBadge isGuard">ป้องกัน · สวนมึนงง</span>
+                                  </div>
+                                  <div className="smSkillDesc">
+                                    ตั้งท่าป้องกันอัตโนมัติเมื่อมอนสเตอร์กำลังโจมตี ปัดป้องดาเมจเป็น{' '}
+                                    <span className="skNum isDef">0</span> และทำให้มอนสเตอร์ที่โจมตีมึนงง{' '}
+                                    <span className="skNum isTime">2–2.8</span> วิ
+                                  </div>
+                                  <div className="smSkillChips">
+                                    <span className="smSkillChip isDef">🛡️ กันดาเมจ {guardPct}%</span>
+                                    <span className="smSkillChip isDef">💨 หลบหลีก {dodgePct}%</span>
+                                    <span className="smSkillChip isBuff">💫 สวนมึนงง 2–2.8วิ</span>
+                                    <span className="smSkillChip isTime">
+                                      ⏳ นาน {guardDur.toFixed(1)}วิ
+                                    </span>
+                                    <span className="smSkillChip isTime">
+                                      ⏱️ CD {Math.round(guardCdMax)}วิ
+                                    </span>
+                                  </div>
+                                </div>
                               </div>
                             </div>
                           </div>
-                          <div className="smListItem smSkillRow">
-                            <div className="smListMain">
-                              <div className="smListTop">
-                                <span className="smListTitle">🛡️ ตั้งรับปราณคุ้มกาย</span>
-                                <span className="smSkillMeta">
-                                  <span>ป้องกัน</span>
-                                  <span className="skNum isDef">{guardPct}%</span>
-                                  <span className="skNum isTime">CD {Math.round(guardCdMax)}วิ</span>
-                                </span>
-                              </div>
-                              <div className="smListWrap">
-                                ตั้งท่า <span className="skNum isTime">{guardDur.toFixed(1)} วิ</span> · กันดาเมจ{' '}
-                                <span className="skNum isDef">{guardPct}%</span> · หลบหลีก{' '}
-                                <span className="skNum isDef">{dodgePct}%</span>
-                              </div>
+
+                          <div className="smSkillGroup">
+                            <div className="smSkillGroupHead">
+                              <span className="smSkillGroupTitle">⚔️ ทักษะประจำสาย</span>
+                              <span className="smSkillGroupHint">
+                                {d.ln < 0 ? 'ปลุกสายเมื่อ Lv.5' : 'สกิลใช้งานหลัก'}
+                              </span>
+                            </div>
+                            <div className="smSkillGrid">
+                              {activeSkills.map((sk, idx) => renderDiscipleSkill(sk, idx + 1))}
                             </div>
                           </div>
-                          {skills.slice(1).map((sk, idx) => renderSkillRow(sk, idx + 1))}
+
+                          {ultSkill && (
+                            <div className="smSkillGroup">
+                              <div className="smSkillGroupHead">
+                                <span className="smSkillGroupTitle">🔥 ท่าไม้ตาย</span>
+                                <span className="smSkillGroupHint">พลังทำลายสูงสุด</span>
+                              </div>
+                              <div className="smSkillGrid">
+                                {renderDiscipleSkill(ultSkill, skills.length - 1)}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </>
                     ) : (
@@ -1824,60 +2018,65 @@ export function RosterModal({
                         </b>{' '}
                         · {renderSkillNumbers(scaling.formulaText)}
                       </div>
-                      <div className="smList">
-                        {skills.map((sk) => {
-                          const estDmg =
-                            sk.slot !== 'passive' && assignPreview
-                              ? Math.round(assignPreview.skillPower * sk.mul)
-                              : sk.slot !== 'passive' && assignRow && isSameAsCurrent && assignRowStats
-                              ? Math.round(
-                                  engine.sect.getSkillPowerStat(assignRow.d, assignRowStats) * sk.mul
-                                )
-                              : null;
-                          const rowCls =
-                            sk.slot === 'passive'
-                              ? ' isPassive'
-                              : sk.slot === 'ult'
-                              ? ' isUlt'
-                              : '';
-                          return (
-                            <div key={sk.slot} className={`smListItem smSkillRow${rowCls}`}>
-                              <div className="smListMain">
-                                <div className="smListTop">
-                                  <span className="smListTitle">
-                                    {sk.icon} {sk.name}
-                                  </span>
-                                  <span className="smSkillMeta">
-                                    {sk.slot === 'passive' ? (
-                                      <>
-                                        <span>ติดตัว</span>
-                                        <span className="skNum isTime">Lv.{sk.unlockLv}</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <span className={sk.slot === 'ult' ? 'smAccent' : undefined}>
-                                          {sk.slot === 'ult' ? 'อันติ' : `สกิล ${sk.badge}`}
-                                        </span>
-                                        <span className="skNum isDmg">{Math.round(sk.mul * 100)}%</span>
-                                        <span className="skNum isTime">CD {sk.cd}วิ</span>
-                                      </>
-                                    )}
-                                  </span>
+                      <SkillLegendBar />
+                      {(() => {
+                        const codexPassive = skills[0];
+                        const codexActives = skills.slice(1).filter((sk) => sk.slot !== 'ult');
+                        const codexUlt = skills.find((sk) => sk.slot === 'ult');
+                        const getCodexEstDmg = (sk: (typeof skills)[number]) =>
+                          sk.slot !== 'passive' && assignPreview
+                            ? Math.round(assignPreview.skillPower * sk.mul)
+                            : sk.slot !== 'passive' && assignRow && isSameAsCurrent && assignRowStats
+                            ? Math.round(
+                                engine.sect.getSkillPowerStat(assignRow.d, assignRowStats) * sk.mul
+                              )
+                            : null;
+                        return (
+                          <div className="smSkillSection">
+                            {codexPassive && (
+                              <div className="smSkillGroup">
+                                <div className="smSkillGroupHead">
+                                  <span className="smSkillGroupTitle">🌟 ทักษะติดตัวประจำสาย</span>
+                                  <span className="smSkillGroupHint">แสดงผลตลอดเวลา</span>
                                 </div>
-                                <div className="smListWrap">
-                                  {renderSkillNumbers(sk.desc)}
-                                  {estDmg != null && (
-                                    <>
-                                      {' · ดาเมจ '}
-                                      <span className="skNum isDmg">~{fmtCompact(estDmg)}</span>
-                                    </>
-                                  )}
+                                <div className="smSkillGrid">
+                                  {renderLineageSkillCard(codexPassive, { unlocked: true })}
                                 </div>
                               </div>
+                            )}
+
+                            <div className="smSkillGroup">
+                              <div className="smSkillGroupHead">
+                                <span className="smSkillGroupTitle">⚔️ ทักษะประจำสาย</span>
+                                <span className="smSkillGroupHint">สกิลใช้งานหลัก 1–3</span>
+                              </div>
+                              <div className="smSkillGrid">
+                                {codexActives.map((sk) =>
+                                  renderLineageSkillCard(sk, {
+                                    unlocked: true,
+                                    estDmg: getCodexEstDmg(sk),
+                                  })
+                                )}
+                              </div>
                             </div>
-                          );
-                        })}
-                      </div>
+
+                            {codexUlt && (
+                              <div className="smSkillGroup">
+                                <div className="smSkillGroupHead">
+                                  <span className="smSkillGroupTitle">🔥 ท่าไม้ตาย</span>
+                                  <span className="smSkillGroupHint">อันติประจำสาย</span>
+                                </div>
+                                <div className="smSkillGrid">
+                                  {renderLineageSkillCard(codexUlt, {
+                                    unlocked: true,
+                                    estDmg: getCodexEstDmg(codexUlt),
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </>
                   ) : (
                     <>
@@ -2006,6 +2205,98 @@ export function RosterModal({
             }}
           />
         )}
+
+        {confirmDismissVsIdx !== null && (() => {
+          const targetRow = sortedRows.find((r) => r.vsIdx === confirmDismissVsIdx);
+          if (!targetRow) return null;
+          const td = targetRow.d;
+          const tName = td.name || `ศิษย์ #${targetRow.id}`;
+          const tGrade = DISCIPLE_GRADE_META[(td.r ?? 0) as DiscipleGrade] ?? DISCIPLE_GRADE_META[0];
+          const tGradeInk = toLightInk(tGrade.color, '#475569');
+          const tLn = td.ln >= 0 ? LN[td.ln] : null;
+          const tTcInk = toLightInk(TH[Math.min(4, td.t || 0)] || TH[0], '#2a1d0f');
+          return (
+            <div className="smSheetBackdrop" onClick={() => setConfirmDismissVsIdx(null)}>
+              <div className="smSheet" onClick={(e) => e.stopPropagation()}>
+                <div className="smHead">
+                  <div className="smHeadRow">
+                    <h3 className="smTitle">🚪 ยืนยันปลดศิษย์</h3>
+                    <button
+                      type="button"
+                      className="smClose"
+                      aria-label="ปิด"
+                      onClick={() => setConfirmDismissVsIdx(null)}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+                <div className="smBody">
+                  <div className="smBox isRow">
+                    <div className="smBarGroup">
+                      <CharacterPortrait
+                        kind="disciple"
+                        disciple={td}
+                        vsIdx={targetRow.vsIdx}
+                        ln={td.ln}
+                        accentColor={tTcInk}
+                        alt={tName}
+                        className="smRowAvatar"
+                      />
+                      <div className="smListMain">
+                        <div className="smListTitle" style={{ color: tTcInk }}>
+                          Lv.{td.lv} {tName}
+                        </div>
+                        <div className="smListSub">
+                          <span style={{ color: tGradeInk, fontWeight: 700 }}>
+                            {tGrade.icon} {tGrade.name}
+                          </span>
+                          {' · '}
+                          {tLn ? `${tLn.i} ${tLn.n}` : '🥋 ศิษย์ฝึกหัด'}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="smAccent">💥 {fmtCompact(targetRow.cp)}</span>
+                  </div>
+                  <div className="smNote smLack">
+                    ⚠️ ศิษย์คนนี้จะออกจากสำนักถาวร และอุปกรณ์สวมใส่ที่ไม่ใช่ชุดเริ่มต้นจะถูกส่งคืนเข้าคลัง (หากคลังเต็มจะขายเป็นเหรียญอัตโนมัติ)
+                  </div>
+                </div>
+                <div className="smFoot">
+                  <button
+                    type="button"
+                    className="smBtn"
+                    onClick={() => setConfirmDismissVsIdx(null)}
+                  >
+                    ยกเลิก
+                  </button>
+                  <button
+                    type="button"
+                    className="smBtn isDangerSolid"
+                    onClick={() => {
+                      const dismissedIdx = targetRow.vsIdx;
+                      if (engine.dismissDisciple(dismissedIdx)) {
+                        if (selectedVsIdx === dismissedIdx) {
+                          setRosterDetailOpen(false);
+                          setSelectedVsIdx(null);
+                        } else if (selectedVsIdx !== null && selectedVsIdx > dismissedIdx) {
+                          setSelectedVsIdx(selectedVsIdx - 1);
+                        }
+                        setConfirmDismissVsIdx(null);
+                        setTick((t) => t + 1);
+                        onRefresh?.();
+                      } else {
+                        setConfirmDismissVsIdx(null);
+                      }
+                    }}
+                  >
+                    🚪 ยืนยันปลดศิษย์
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

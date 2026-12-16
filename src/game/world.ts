@@ -251,6 +251,7 @@ export class WorldState {
   public ceremonyZone: { x: number; z: number; r: number; actor?: unknown } | null = null;
   public merchantNpc: {
     m: THREE.Group;
+    name: string;
     phase: 'portal_in' | 'walk_in' | 'browse' | 'walk_out' | 'portal_out';
     tx: number;
     tz: number;
@@ -264,6 +265,13 @@ export class WorldState {
     wph: number;
     wb: number;
     t: number;
+    browseDur: number;
+    browseElapsed: number;
+    walkDist: number;
+    jumpFxDone?: boolean;
+    landFxDone?: boolean;
+    vanished?: boolean;
+    buyFxStep?: number;
     variantIdx: number;
     onArrived?: () => void;
   } | null = null;
@@ -5714,8 +5722,10 @@ export class WorldState {
     yaw: number;
   } {
     const tmpPos = new THREE.Vector3();
-    let best: TileCoord | null = null;
+    let best: { q: TileCoord; outX: number; outZ: number } | null = null;
     let bestScore = -1e9;
+    let fallbackBest: { q: TileCoord; outX: number; outZ: number } | null = null;
+    let fallbackScore = -1e9;
 
     for (const q of this.tl) {
       const k = `${q.i},${q.j}`;
@@ -5723,46 +5733,112 @@ export class WorldState {
         q.isTrainZone ||
         this.grid[k] ||
         this.strm[k] ||
+        k === this.padTileKey ||
         this.isInFountainPlaza(q.i, q.j) ||
         this.isNearJumpPoint(q.i, q.j)
       ) {
         continue;
       }
-      if (!this.isWalkable(q.x, q.z, 0.16) || this.isBlockedAt(q.x, q.z, 0.15) || this.onRiver(q.x, q.z, 0.22)) {
+
+      let emptyNeighbors = 0;
+      let outX = 0;
+      let outZ = 0;
+      for (const [a, b] of N4) {
+        if (!this.land[`${q.i + a},${q.j + b}`]) {
+          emptyNeighbors++;
+          outX += a;
+          outZ += b;
+        }
+      }
+      if (emptyNeighbors === 0) continue;
+
+      if (!this.isWalkable(q.x, q.z, 0.16) || this.isBlockedAt(q.x, q.z, 0.22) || this.onRiver(q.x, q.z, 0.24)) {
         continue;
       }
+      if (Math.hypot(q.x - this.FX, q.z - this.FZ) < 1.85 || Math.hypot(q.x - this.BX, q.z - this.BZ) < 1.35) {
+        continue;
+      }
+
       const d = Math.hypot(q.x - stop.x, q.z - stop.z);
-      if (d < 1.15) continue;
+      if (d < 1.2) continue;
 
       tmpPos.set(q.x, 0, q.z);
       const needsRiverCross = this.crossRiverX(tmpPos, stop.x, stop.z, 0.12) !== null;
-      const isStreet = this.street(q.i, q.j);
-      let sc = (isStreet ? 3.2 : 0.8) - Math.abs(d - 2.5) * 1.1;
+      const occupied = this.isSpotOccupied(q.x, q.z, undefined, 0.52);
+
+      let sc =
+        (emptyNeighbors === 1 ? 3.2 : 2.6) -
+        Math.abs(d - 3.1) * 0.85 +
+        (this.street(q.i, q.j) ? 0.35 : 0.9) +
+        rnd(0, 0.65);
       if (needsRiverCross) sc -= 12;
-      if (d > 4.2) sc -= (d - 4.2) * 1.5;
-      if (sc > bestScore) {
+      if (d > 5.4) sc -= (d - 5.4) * 1.4;
+
+      if (!occupied && sc > bestScore) {
         bestScore = sc;
-        best = q;
+        best = { q, outX, outZ };
+      }
+      if (sc > fallbackScore) {
+        fallbackScore = sc;
+        fallbackBest = { q, outX, outZ };
       }
     }
 
-    const chosen = best || this.nearestWalkable(stop.x, stop.z, 0.14) || this.spot();
-    const ex = chosen.x;
-    const ez = chosen.z;
-    const yaw = Math.atan2(stop.x - ex, stop.z - ez);
-    const backX = ex - Math.sin(yaw) * 0.28;
-    const backZ = ez - Math.cos(yaw) * 0.28;
-    const portalOnLand = !!this.onLand(backX, backZ) && !this.onRiver(backX, backZ, 0.1);
+    const picked = best || fallbackBest;
+    if (picked) {
+      const { q, outX, outZ } = picked;
+      const outLen = Math.hypot(outX, outZ) || 1;
+      const nx = outX / outLen;
+      const nz = outZ / outLen;
+
+      // Place dimensional rift cleanly on the outer empty edge of the perimeter tile
+      let portalX = q.x + nx * 0.28;
+      let portalZ = q.z + nz * 0.28;
+      if (!this.onLand(portalX, portalZ) || this.onRiver(portalX, portalZ, 0.1) || this.isBlockedAt(portalX, portalZ, 0.12)) {
+        const midX = q.x + nx * 0.16;
+        const midZ = q.z + nz * 0.16;
+        if (this.onLand(midX, midZ) && !this.isBlockedAt(midX, midZ, 0.12)) {
+          portalX = midX;
+          portalZ = midZ;
+        } else {
+          portalX = q.x;
+          portalZ = q.z;
+        }
+      }
+
+      // Landing / takeoff spot sits slightly inward on open walkable ground facing the center
+      const inX = q.x - nx * 0.44;
+      const inZ = q.z - nz * 0.44;
+      const canLandInward =
+        this.isWalkable(inX, inZ, 0.15) &&
+        !this.isBlockedAt(inX, inZ, 0.16) &&
+        !this.onRiver(inX, inZ, 0.18);
+      const ex = canLandInward ? inX : q.x;
+      const ez = canLandInward ? inZ : q.z;
+      const yaw = Math.atan2(ex - portalX, ez - portalZ);
+      return { ex, ez, portalX, portalZ, yaw };
+    }
+
+    const edge = this.edgeSpot();
+    const chosen = edge
+      ? { x: edge.x, z: edge.z }
+      : this.nearestWalkable(stop.x, stop.z, 0.14) || this.spot();
+    const yaw = Math.atan2(stop.x - chosen.x, stop.z - chosen.z);
     return {
-      ex,
-      ez,
-      portalX: portalOnLand ? backX : ex,
-      portalZ: portalOnLand ? backZ : ez,
+      ex: chosen.x,
+      ez: chosen.z,
+      portalX: chosen.x,
+      portalZ: chosen.z,
       yaw,
     };
   }
 
-  public spawnMerchantNpc(variantIdx: number, onArrived?: () => void): void {
+  public spawnMerchantNpc(
+    variantIdx: number,
+    onArrived?: () => void,
+    merchantName = 'พ่อค้าพเนจร',
+    browseDur = 6
+  ): void {
     this.clearMerchantNpc();
     const targetB =
       this.bl.find((b) => b.t === 36 && !b.dead) ||
@@ -5772,20 +5848,23 @@ export class WorldState {
     const stop = this.sideSpot(lookX, lookZ, { x: lookX, z: lookZ + 1 }, 0.72);
     const portal = this.pickMerchantPortalSpot(stop);
     const { g, u } = buildMerchantMesh(variantIdx);
+    const baseScale = u?.baseScale || 0.73;
     g.userData = u;
     g.position.set(portal.portalX, this.getTileSurfaceY(portal.portalX, portal.portalZ), portal.portalZ);
     g.rotation.y = portal.yaw;
-    g.scale.setScalar(0.05);
+    // Always preserve full merchant scale — never shrink character into portal
+    g.scale.setScalar(baseScale);
     g.visible = false;
     this.scene.add(g);
     if (this.sectIslandVisible) {
       const py = this.getTileSurfaceY(portal.portalX, portal.portalZ);
-      this.fx.dimensionalRift(portal.portalX, py + 0.78, portal.portalZ, portal.yaw, 0xf59e0b, 1.45, 0.96, 0.14);
+      this.fx.dimensionalRift(portal.portalX, py + 0.80, portal.portalZ, portal.yaw, 0xf59e0b, 1.32, 0.98, 0.12);
       this.fx.wave(portal.portalX, portal.portalZ, 0xffd23a, 1.05);
       this.cb.sfx?.('warp', portal.portalX, portal.portalZ, { vol: 0.55 });
     }
     this.merchantNpc = {
       m: g,
+      name: merchantName,
       phase: 'portal_in',
       tx: stop.x,
       tz: stop.z,
@@ -5799,17 +5878,28 @@ export class WorldState {
       wph: 0,
       wb: 0,
       t: 0,
+      browseDur,
+      browseElapsed: 0,
+      walkDist: Math.max(0.25, Math.hypot(stop.x - portal.ex, stop.z - portal.ez)),
+      jumpFxDone: false,
+      landFxDone: false,
+      vanished: false,
+      buyFxStep: 0,
       variantIdx,
       onArrived,
     };
   }
 
   public setMerchantLeaving(): void {
-    if (!this.merchantNpc) return;
-    this.merchantNpc.phase = 'walk_out';
-    this.merchantNpc.tx = this.merchantNpc.ex;
-    this.merchantNpc.tz = this.merchantNpc.ez;
-    this.merchantNpc.t = 0;
+    const mn = this.merchantNpc;
+    if (!mn) return;
+    mn.phase = 'walk_out';
+    mn.tx = mn.ex;
+    mn.tz = mn.ez;
+    mn.walkDist = Math.max(0.25, Math.hypot(mn.ex - mn.m.position.x, mn.ez - mn.m.position.z));
+    mn.t = 0;
+    mn.jumpFxDone = false;
+    mn.vanished = false;
   }
 
   public clearMerchantNpc(): void {
@@ -5822,41 +5912,129 @@ export class WorldState {
   private stepMerchant(dt: number): void {
     const mn = this.merchantNpc;
     if (!mn) return;
-    mn.t += dt;
+    const adt = dt / 0.36;
+    mn.t += adt;
     const p = mn.m.position as THREE.Vector3 & { ghost?: number; stk?: number };
     const u = mn.m.userData;
     const baseScale = u?.baseScale || 0.73;
-    const adt = dt / 0.36;
 
     const animateStride = (spd: number) => {
       mn.wph += adt * (6.8 * spd);
       const ws = Math.sin(mn.wph);
       if (this.sectIslandVisible) {
         const sw = ws * 0.76;
-        if (u?.leg?.[0]) u.leg[0].rotation.x = sw;
-        if (u?.leg?.[1]) u.leg[1].rotation.x = -sw;
+        if (u?.leg?.[0]) {
+          u.leg[0].rotation.x = sw;
+          u.leg[0].rotation.z = 0;
+        }
+        if (u?.leg?.[1]) {
+          u.leg[1].rotation.x = -sw;
+          u.leg[1].rotation.z = 0;
+        }
         if (u?.arm?.[0]) u.arm[0].rotation.set(-sw * 0.8, 0, 0);
         if (u?.arm?.[1]) u.arm[1].rotation.set(sw * 0.8, 0, 0);
         if (u?.b) {
-          u.b.rotation.x = 0.08;
+          u.b.rotation.set(0.08, 0, 0);
           u.b.position.y = computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x);
+        }
+        if (u?.blob) {
+          u.blob.visible = true;
+          u.blob.scale.setScalar(0.95);
+          u.blob.position.y = 0.015;
         }
       }
       return ws * ws * 0.04;
     };
 
     if (mn.phase === 'portal_in') {
-      const dur = 1.05;
+      const dur = 1.08;
       const prog = Math.max(0, Math.min(1, mn.t / dur));
-      mn.m.visible = this.sectIslandVisible && mn.t >= 0.12;
-      const scF = prog < 0.14 ? 0.06 : Math.min(1, (prog - 0.14) / 0.66);
-      mn.m.scale.setScalar(baseScale * (0.1 + 0.9 * scF));
-      const moveF = smooth01(prog);
-      p.x = lerp(mn.portalX, mn.ex, moveF);
-      p.z = lerp(mn.portalZ, mn.ez, moveF);
-      turn(mn.m, mn.portalYaw, adt * 14);
-      const wb = animateStride(1.1);
-      p.y = this.jy(p) + wb;
+      mn.m.scale.setScalar(baseScale);
+      const emerged = prog >= 0.16;
+      mn.m.visible = this.sectIslandVisible && emerged;
+
+      const startY = this.getTileSurfaceY(mn.portalX, mn.portalZ);
+      const endY = this.getTileSurfaceY(mn.ex, mn.ez);
+
+      if (!emerged) {
+        p.set(mn.portalX, startY + 0.36, mn.portalZ);
+        turn(mn.m, mn.portalYaw, adt * 20);
+        if (u?.blob) u.blob.visible = false;
+        return;
+      }
+
+      if (!mn.jumpFxDone && this.sectIslandVisible) {
+        mn.jumpFxDone = true;
+        this.fx.burst(mn.portalX, startY + 0.65, mn.portalZ, 0xffd23a, 8, 1.35, 0.05);
+        this.fx.jumpWind(mn.portalX, startY + 0.25, mn.portalZ, 0xffd23a, 0.7, 'takeoff', mn.ex - mn.portalX, mn.ez - mn.portalZ);
+      }
+
+      if (prog < 0.86) {
+        const jumpU = (prog - 0.16) / 0.70;
+        const moveU = smooth01(jumpU);
+        const qg = evalQinggongJump(jumpU, 1.24);
+        p.x = lerp(mn.portalX, mn.ex, moveU);
+        p.z = lerp(mn.portalZ, mn.ez, moveU);
+        p.y = lerp(startY + 0.38, endY, moveU) + qg.arc * 0.44;
+        turn(mn.m, mn.portalYaw, adt * 16);
+        if (this.sectIslandVisible) {
+          const tuck = Math.sin(jumpU * Math.PI);
+          if (u?.leg?.[0]) {
+            u.leg[0].rotation.x = lerp(-0.74, -0.18, jumpU);
+            u.leg[0].rotation.z = -0.05;
+          }
+          if (u?.leg?.[1]) {
+            u.leg[1].rotation.x = lerp(0.56, 0.14, jumpU);
+            u.leg[1].rotation.z = 0.05;
+          }
+          if (u?.arm?.[0]) u.arm[0].rotation.set(-0.46 * tuck + 0.15, 0.14, 0.36 * tuck + 0.12);
+          if (u?.arm?.[1]) u.arm[1].rotation.set(0.32 * tuck - 0.2, -0.14, -0.36 * tuck - 0.12);
+          if (u?.b) {
+            u.b.rotation.set(0.16 * tuck, 0, 0);
+            u.b.position.y = computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x);
+          }
+          if (u?.blob) {
+            u.blob.visible = true;
+            const airRatio = Math.max(0, p.y - endY);
+            u.blob.scale.setScalar(Math.max(0.28, 0.95 - airRatio * 0.85));
+            u.blob.position.y = 0.015 - airRatio / baseScale;
+          }
+        }
+      } else {
+        // Soft touchdown crouch cushion
+        const landU = (prog - 0.86) / 0.14;
+        const cushion = Math.sin(landU * Math.PI);
+        p.x = mn.ex;
+        p.z = mn.ez;
+        p.y = endY;
+        turn(mn.m, mn.portalYaw, adt * 14);
+        if (!mn.landFxDone && this.sectIslandVisible) {
+          mn.landFxDone = true;
+          this.fx.jumpWind(mn.ex, endY, mn.ez, 0xffd23a, 0.66, 'land');
+        }
+        if (this.sectIslandVisible) {
+          if (u?.leg?.[0]) {
+            u.leg[0].rotation.x = -0.34 * cushion;
+            u.leg[0].rotation.z = -0.04;
+          }
+          if (u?.leg?.[1]) {
+            u.leg[1].rotation.x = -0.26 * cushion;
+            u.leg[1].rotation.z = 0.04;
+          }
+          if (u?.arm?.[0]) u.arm[0].rotation.set(-0.22 * cushion, 0, 0.14 * cushion);
+          if (u?.arm?.[1]) u.arm[1].rotation.set(-0.22 * cushion, 0, -0.14 * cushion);
+          if (u?.b) {
+            u.b.rotation.set(0.14 * cushion, 0, 0);
+            u.b.position.y = computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x) - 0.05 * cushion;
+          }
+          if (u?.blob) {
+            u.blob.visible = true;
+            u.blob.scale.setScalar(0.95);
+            u.blob.position.y = 0.015;
+          }
+        }
+      }
+
       if (prog >= 1) {
         mn.m.scale.setScalar(baseScale);
         mn.m.visible = this.sectIslandVisible;
@@ -5865,22 +6043,100 @@ export class WorldState {
         const stop = this.sideSpot(mn.lookX, mn.lookZ, { x: p.x, z: p.z }, 0.72);
         mn.tx = stop.x;
         mn.tz = stop.z;
+        mn.walkDist = Math.max(0.25, Math.hypot(stop.x - p.x, stop.z - p.z));
       }
       return;
     }
 
     if (mn.phase === 'portal_out') {
-      const dur = 0.95;
+      const dur = 1.18;
       const prog = Math.max(0, Math.min(1, mn.t / dur));
-      mn.m.visible = this.sectIslandVisible && prog < 0.92;
-      const scF = Math.max(0.02, 1 - Math.max(0, (prog - 0.18) / 0.72));
-      mn.m.scale.setScalar(baseScale * scF);
-      const moveF = smooth01(prog);
-      p.x = lerp(mn.tx, mn.portalX, moveF);
-      p.z = lerp(mn.tz, mn.portalZ, moveF);
-      turn(mn.m, mn.portalYaw, adt * 14);
-      const wb = animateStride(1.0);
-      p.y = this.jy(p) + wb;
+      // Keep merchant at full scale — leap directly into the rift core and vanish cleanly
+      mn.m.scale.setScalar(baseScale);
+      const vanishedNow = prog >= 0.82;
+      mn.m.visible = this.sectIslandVisible && !vanishedNow;
+
+      const startY = this.getTileSurfaceY(mn.tx, mn.tz);
+      const riftBaseY = this.getTileSurfaceY(mn.portalX, mn.portalZ);
+      const riftCenterY = riftBaseY + 0.56;
+
+      if (prog < 0.28) {
+        // Aim toward portal & coil knees before springing
+        const coilU = prog / 0.28;
+        const crouch = Math.sin(coilU * Math.PI * 0.5);
+        p.x = mn.tx;
+        p.z = mn.tz;
+        p.y = startY;
+        turn(mn.m, mn.portalYaw, adt * 18);
+        if (this.sectIslandVisible) {
+          if (u?.leg?.[0]) {
+            u.leg[0].rotation.x = -0.46 * crouch;
+            u.leg[0].rotation.z = -0.05;
+          }
+          if (u?.leg?.[1]) {
+            u.leg[1].rotation.x = -0.38 * crouch;
+            u.leg[1].rotation.z = 0.05;
+          }
+          if (u?.arm?.[0]) u.arm[0].rotation.set(0.48 * crouch, 0, 0.14);
+          if (u?.arm?.[1]) u.arm[1].rotation.set(0.48 * crouch, 0, -0.14);
+          if (u?.b) {
+            u.b.rotation.set(0.24 * crouch, 0, 0);
+            u.b.position.y = computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x) - 0.06 * crouch;
+          }
+          if (u?.blob) {
+            u.blob.visible = true;
+            u.blob.scale.setScalar(0.95);
+            u.blob.position.y = 0.015;
+          }
+        }
+      } else if (!vanishedNow) {
+        // Athletic qinggong leap straight into the portal tear
+        const jumpU = (prog - 0.28) / 0.54;
+        const su = smooth01(jumpU);
+        if (!mn.jumpFxDone && this.sectIslandVisible) {
+          mn.jumpFxDone = true;
+          this.fx.jumpWind(mn.tx, startY, mn.tz, 0xffd23a, 0.74, 'takeoff', mn.portalX - mn.tx, mn.portalZ - mn.tz);
+        }
+        p.x = lerp(mn.tx, mn.portalX, su);
+        p.z = lerp(mn.tz, mn.portalZ, su);
+        p.y = lerp(startY, riftCenterY, su) + Math.sin(jumpU * Math.PI) * 0.34;
+        turn(mn.m, mn.portalYaw, adt * 20);
+        if (this.sectIslandVisible) {
+          const arcEnv = Math.sin(jumpU * Math.PI);
+          if (u?.leg?.[0]) {
+            u.leg[0].rotation.x = lerp(-0.82, -0.45, jumpU);
+            u.leg[0].rotation.z = -0.04;
+          }
+          if (u?.leg?.[1]) {
+            u.leg[1].rotation.x = lerp(0.68, 0.36, jumpU);
+            u.leg[1].rotation.z = 0.04;
+          }
+          if (u?.arm?.[0]) u.arm[0].rotation.set(-0.68, 0.12, 0.26 * arcEnv + 0.1);
+          if (u?.arm?.[1]) u.arm[1].rotation.set(0.42, -0.12, -0.26 * arcEnv - 0.1);
+          if (u?.b) {
+            u.b.rotation.set(0.28 + 0.08 * arcEnv, 0, 0);
+            u.b.position.y = computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x);
+          }
+          if (u?.blob) {
+            const airRatio = Math.max(0, p.y - startY);
+            u.blob.visible = airRatio < 0.75;
+            u.blob.scale.setScalar(Math.max(0.18, 0.9 - airRatio * 0.95));
+            u.blob.position.y = 0.015 - airRatio / baseScale;
+          }
+        }
+      } else {
+        // Vanished cleanly inside the portal
+        p.set(mn.portalX, riftCenterY, mn.portalZ);
+        if (u?.blob) u.blob.visible = false;
+        if (!mn.vanished && this.sectIslandVisible) {
+          mn.vanished = true;
+          const ry = riftBaseY + 0.80;
+          this.fx.flash(mn.portalX, ry, mn.portalZ, 0xffe08a, 0.82, 0.24);
+          this.fx.burst(mn.portalX, ry, mn.portalZ, 0xffd23a, 10, 1.5, 0.055);
+          this.fx.wave(mn.portalX, mn.portalZ, 0xffd23a, 0.95);
+        }
+      }
+
       if (prog >= 1) {
         this.clearMerchantNpc();
       }
@@ -5891,54 +6147,112 @@ export class WorldState {
     mn.m.scale.setScalar(baseScale);
 
     if (mn.phase === 'browse') {
+      mn.browseElapsed = Math.min(mn.browseDur, mn.browseElapsed + adt);
+      const buyProg = Math.max(0, Math.min(1, mn.browseElapsed / Math.max(1, mn.browseDur)));
       turn(mn.m, Math.atan2(mn.lookX - p.x, mn.lookZ - p.z), adt * 8);
       mn.wb = (mn.wb || 0) * Math.exp(-12 * adt);
+      p.y = this.jy(p);
+
       if (this.sectIslandVisible) {
-        const breath = Math.sin(this.atime * 2.5) * 0.025;
-        if (u?.leg?.[0]) u.leg[0].rotation.x *= 0.85;
-        if (u?.leg?.[1]) u.leg[1].rotation.x *= 0.85;
-        if (u?.arm?.[0]) u.arm[0].rotation.set(-0.2 + breath, 0, 0.08);
-        if (u?.arm?.[1]) u.arm[1].rotation.set(-0.42 + Math.sin(this.atime * 3.5) * 0.14, 0, -0.08);
-        if (u?.b) {
-          u.b.rotation.x = 0.04 + breath;
-          u.b.position.y = computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x);
+        const paying = buyProg >= 0.65;
+        if (!paying) {
+          // Stage 1: Inspecting & weighing goods on display
+          const scan = Math.sin(this.atime * 2.4);
+          const reach = Math.sin(this.atime * 5.0);
+          const nod = Math.sin(this.atime * 4.2);
+          if (u?.leg?.[0]) {
+            u.leg[0].rotation.x = lerp(u.leg[0].rotation.x, -0.06, Math.min(1, adt * 8));
+            u.leg[0].rotation.z = -0.05;
+          }
+          if (u?.leg?.[1]) {
+            u.leg[1].rotation.x = lerp(u.leg[1].rotation.x, 0.06, Math.min(1, adt * 8));
+            u.leg[1].rotation.z = 0.05;
+          }
+          if (u?.arm?.[0]) u.arm[0].rotation.set(-0.60 + Math.sin(this.atime * 2.5) * 0.05, 0.24, 0.14);
+          if (u?.arm?.[1]) u.arm[1].rotation.set(-0.76 + reach * 0.22, -0.16 + scan * 0.14, -0.10);
+          if (u?.b) {
+            u.b.rotation.set(0.14 + nod * 0.045, scan * 0.16, 0);
+            u.b.position.y = computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x) - 0.015;
+          }
+          const stepIdx = buyProg > 0.38 ? 2 : buyProg > 0.14 ? 1 : 0;
+          if ((mn.buyFxStep || 0) < stepIdx) {
+            mn.buyFxStep = stepIdx;
+            const mx = lerp(p.x, mn.lookX, 0.45);
+            const mz = lerp(p.z, mn.lookZ, 0.45);
+            this.fx.burst(mx, p.y + 0.56, mz, 0xffe08a, 4, 0.85, 0.04);
+          }
+        } else {
+          // Stage 2: Pulling coin pouch & extending payment with polite bow
+          const payU = (buyProg - 0.65) / 0.35;
+          const handExtend = smooth01(payU / 0.55);
+          const bow = Math.sin(payU * Math.PI) * 0.22;
+          if (u?.leg?.[0]) {
+            u.leg[0].rotation.x = lerp(u.leg[0].rotation.x, 0, Math.min(1, adt * 8));
+            u.leg[0].rotation.z = -0.04;
+          }
+          if (u?.leg?.[1]) {
+            u.leg[1].rotation.x = lerp(u.leg[1].rotation.x, 0, Math.min(1, adt * 8));
+            u.leg[1].rotation.z = 0.04;
+          }
+          if (u?.arm?.[0]) u.arm[0].rotation.set(-0.36, 0.32, 0.16);
+          if (u?.arm?.[1]) {
+            u.arm[1].rotation.set(
+              lerp(-0.56, -1.08, handExtend) + Math.sin(this.atime * 6.5) * 0.06,
+              -0.12,
+              -0.08
+            );
+          }
+          if (u?.b) {
+            u.b.rotation.set(0.08 + bow, u.b.rotation.y * Math.exp(-adt * 10), 0);
+            u.b.position.y = computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x) - bow * 0.08;
+          }
+          if ((mn.buyFxStep || 0) < 3 && payU > 0.45) {
+            mn.buyFxStep = 3;
+            const mx = lerp(p.x, mn.lookX, 0.55);
+            const mz = lerp(p.z, mn.lookZ, 0.55);
+            this.fx.burst(mx, p.y + 0.62, mz, 0xffd23a, 6, 1.05, 0.045);
+          }
+        }
+        if (u?.blob) {
+          u.blob.visible = true;
+          u.blob.scale.setScalar(0.96);
+          u.blob.position.y = 0.015;
         }
       }
-      p.y = this.jy(p);
       return;
     }
 
     const dx = mn.tx - p.x;
     const dz = mn.tz - p.z;
     const d = Math.hypot(dx, dz);
-    if (mn.phase === 'walk_in' && (d < 0.25 || mn.t > 24)) {
-      if (mn.t > 24 && d >= 0.25) {
+    if (mn.phase === 'walk_in' && (d < 0.25 || mn.t > 16)) {
+      if (mn.t > 16 && d >= 0.25) {
         p.x = mn.tx;
         p.z = mn.tz;
       }
       mn.phase = 'browse';
       mn.t = 0;
+      mn.browseElapsed = 0;
+      mn.buyFxStep = 0;
       const cb = mn.onArrived;
       mn.onArrived = undefined;
       cb?.();
       return;
     }
-    if (mn.phase === 'walk_out' && (d < 0.28 || mn.t > 24)) {
-      const startX = p.x;
-      const startZ = p.z;
+    if (mn.phase === 'walk_out' && (d < 0.28 || mn.t > 18)) {
+      let startX = p.x;
+      let startZ = p.z;
       let depX = mn.portalX;
       let depZ = mn.portalZ;
       if (d > 0.65) {
-        const curYaw = mn.m.rotation.y;
-        const candX = startX + Math.sin(curYaw) * 0.36;
-        const candZ = startZ + Math.cos(curYaw) * 0.36;
-        if (this.onLand(candX, candZ)) {
-          depX = candX;
-          depZ = candZ;
-        } else {
-          depX = startX;
-          depZ = startZ;
-        }
+        // If somehow obstructed mid-way after timeout, find closest empty island edge instead of opening in town
+        const fresh = this.pickMerchantPortalSpot({ x: p.x, z: p.z });
+        depX = fresh.portalX;
+        depZ = fresh.portalZ;
+        startX = fresh.ex;
+        startZ = fresh.ez;
+        p.x = startX;
+        p.z = startZ;
       }
       const depYaw = Math.atan2(depX - startX, depZ - startZ) || mn.m.rotation.y;
       mn.phase = 'portal_out';
@@ -5948,11 +6262,13 @@ export class WorldState {
       mn.portalX = depX;
       mn.portalZ = depZ;
       mn.portalYaw = depYaw;
+      mn.jumpFxDone = false;
+      mn.vanished = false;
       if (this.sectIslandVisible) {
         const py = this.getTileSurfaceY(depX, depZ);
-        this.fx.dimensionalRift(depX, py + 0.78, depZ, depYaw, 0xf59e0b, 1.35, 0.94, 0.14);
+        this.fx.dimensionalRift(depX, py + 0.80, depZ, depYaw, 0xf59e0b, 1.24, 0.98, 0.14);
         this.fx.wave(depX, depZ, 0xffd23a, 1.0);
-        this.cb.sfx?.('warp', depX, depZ, { vol: 0.45 });
+        this.cb.sfx?.('warp', depX, depZ, { vol: 0.48 });
       }
       return;
     }

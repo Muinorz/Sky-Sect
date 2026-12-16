@@ -511,6 +511,13 @@ export class SkySectEngine {
   private buildJobLastTitle = '';
   private buildJobLastPct = '';
   private buildJobLastTf = '';
+  private merchantJobEl!: HTMLDivElement;
+  private merchantJobTitleEl!: HTMLDivElement;
+  private merchantJobFillEl!: HTMLDivElement;
+  private merchantJobVisible = false;
+  private merchantJobLastTitle = '';
+  private merchantJobLastPct = '';
+  private merchantJobLastTf = '';
   private lastCursor = '';
   private canvasRect: { left: number; top: number; width: number; height: number } = { left: 0, top: 0, width: 0, height: 0 };
   private selectedBuilding: {
@@ -795,6 +802,19 @@ export class SkySectEngine {
     this.buildJobEl.appendChild(bjTrack);
     this.buildJobEl.appendChild(this.buildJobTitleEl);
     this.labelRoot.appendChild(this.buildJobEl);
+
+    this.merchantJobEl = document.createElement('div');
+    this.merchantJobEl.id = 'merchantJobLabel';
+    const mjTrack = document.createElement('div');
+    mjTrack.className = 'mjTrack';
+    this.merchantJobFillEl = document.createElement('div');
+    this.merchantJobFillEl.className = 'mjFill';
+    mjTrack.appendChild(this.merchantJobFillEl);
+    this.merchantJobTitleEl = document.createElement('div');
+    this.merchantJobTitleEl.className = 'mjTitle';
+    this.merchantJobEl.appendChild(mjTrack);
+    this.merchantJobEl.appendChild(this.merchantJobTitleEl);
+    this.labelRoot.appendChild(this.merchantJobEl);
 
     this.dmgRoot = document.createElement('div');
     this.dmgRoot.id = 'dmgLayer';
@@ -2648,23 +2668,147 @@ export class SkySectEngine {
 
   public getRecruitHireCost(_cand: RecruitCandidate): { type: 'freePick' | 'queue' | 'coin'; cost: number } {
     if (this.sect.q > 0 && !this.sect.st.freeRecruitUsed) return { type: 'queue', cost: 0 };
+    const board = this.sect.ensureRecruitBoard();
+    if ((board.freePicks || 0) > 0) return { type: 'freePick', cost: 0 };
     return { type: 'coin', cost: RECRUIT_COIN_COST };
   }
 
-  public setRecruitFocus(_focus: RecruitFocus): void {
-    // Legacy no-op retained for compatibility
+  public setRecruitFocus(focus: RecruitFocus): void {
+    this.sect.setRecruitFocus(focus);
   }
 
-  public toggleRecruitLock(_candidateId: string): void {
-    // Legacy no-op retained for compatibility
+  public toggleRecruitLock(candidateId: string): boolean {
+    const board = this.sect.ensureRecruitBoard();
+    const cand = board.pool.find((c) => c.id === candidateId);
+    if (!cand || cand.hired) return false;
+    if (!cand.locked) {
+      const activeLockCount = board.pool.filter((c) => c.locked && !c.hired).length;
+      if (activeLockCount >= 2) {
+        this.toast('🔒 ล็อกเก็บไว้ได้สูงสุด 2 คนต่อรอบ (ต้องเหลืออย่างน้อย 1 ช่องสำหรับสุ่ม)');
+        return false;
+      }
+    }
+    const nextLocked = this.sect.toggleCandidateLock(candidateId);
+    this.audio.sfx('ui');
+    this.saveGame();
+    this.emitHud();
+    return nextLocked;
   }
 
-  public refreshRecruitBoard(_mode: 'free' | 'coin' | 'ess'): { rolled: RecruitCandidate[]; hitPity: boolean } | null {
-    return null;
+  public refreshRecruitBoard(mode: 'free' | 'coin' | 'ess'): {
+    rolled: RecruitCandidate[];
+    hitPity: boolean;
+    hitPityKind?: 'immortal' | 'rare' | null;
+  } | null {
+    const board = this.sect.ensureRecruitBoard();
+    const hasReplaceable = [0, 1, 2].some((idx) => {
+      const c = board.pool[idx];
+      return !c || c.hired || !c.locked;
+    });
+    if (!hasReplaceable) {
+      this.toast('🔒 ทุกช่องถูกล็อกไว้แล้ว — ปลดล็อกอย่างน้อย 1 ช่องก่อนสุ่มใหม่');
+      return null;
+    }
+
+    if (mode === 'coin' && this.gems < RECRUIT_COIN_COST) {
+      this.toast(`🪙 เหรียญไม่พอสุ่มศิษย์ (ต้องการ ${RECRUIT_COIN_COST} 🪙)`);
+      return null;
+    }
+    if (mode === 'ess') {
+      if (this.gems < RECRUIT_ESS_COST.gems || this.sect.st.es < RECRUIT_ESS_COST.es) {
+        const lack: string[] = [];
+        if (this.gems < RECRUIT_ESS_COST.gems) lack.push(`${Math.ceil(RECRUIT_ESS_COST.gems - this.gems)}🪙`);
+        if (this.sect.st.es < RECRUIT_ESS_COST.es) lack.push(`${Math.ceil(RECRUIT_ESS_COST.es - this.sect.st.es)}🔮`);
+        this.toast(`ทรัพยากรไม่พอสุ่มปราณสูง (ขาด ${lack.join(' · ')})`);
+        return null;
+      }
+    }
+
+    if (mode === 'ess') {
+      this.gems -= RECRUIT_ESS_COST.gems;
+      this.sect.st.es -= RECRUIT_ESS_COST.es;
+    } else if (mode === 'coin') {
+      this.gems -= RECRUIT_COIN_COST;
+    }
+
+    const res = this.sect.rollRecruitPool(mode);
+    const bestGrade = res.rolled.reduce((mx, c) => Math.max(mx, c.d.r ?? 0), 0);
+    this.audio.sfx(bestGrade >= 2 ? 'lvl' : 'ui');
+    const pityTag =
+      res.hitPityKind === 'immortal'
+        ? ' (การันตีเซียน!)'
+        : res.hitPityKind === 'rare'
+        ? ' (การันตีล้ำค่า+!)'
+        : '';
+    this.toast(`🎲 สุ่มศิษย์ใหม่ ${res.rolled.length} คนพร้อมให้เลือกแล้ว${pityTag}`);
+    this.saveGame();
+    this.emitHud();
+    return { rolled: res.rolled, hitPity: res.hitPity, hitPityKind: res.hitPityKind };
   }
 
-  public hireRecruitCandidate(_candidateId: string) {
-    return this.recruitDirectDisciple('coin');
+  public hireRecruitCandidate(candidateId: string): {
+    queued: true;
+    pendingCount: number;
+    waitSec: number;
+    disciple: DiscipleData;
+    grade: DiscipleGrade;
+  } | null {
+    const activeCount = this.sect.el_().length;
+    const pendingQ = this.sect.getPendingRecruits();
+    const effectiveCap = Math.min(this.world.eliteCap, this.world.totalPopCap);
+    if (activeCount + pendingQ.length >= effectiveCap) {
+      this.toast(
+        pendingQ.length > 0
+          ? `⏳ ศิษย์ที่รับกำลังเดินทางมาครบจำนวนสูงสุดแล้ว (${activeCount}+${pendingQ.length}/${effectiveCap}) — อัปเลเวลสำนักเพื่อรับศิษย์เพิ่ม`
+          : `🏠 ศิษย์เต็มจำนวนสูงสุดของสำนักแล้ว (${effectiveCap} คน) — อัปเลเวลสำนักเพื่อรับศิษย์เพิ่ม`
+      );
+      return null;
+    }
+
+    const board = this.sect.ensureRecruitBoard();
+    const cand = board.pool.find((c) => c.id === candidateId);
+    if (!cand || cand.hired) return null;
+
+    const costInfo = this.getRecruitHireCost(cand);
+    if (costInfo.type === 'queue') {
+      this.sect.q = 0;
+      this.sect.st.freeRecruitUsed = true;
+      board.freePicks = 0;
+    } else if (costInfo.type === 'freePick') {
+      board.freePicks = Math.max(0, (board.freePicks || 0) - 1);
+    } else {
+      if (this.gems < costInfo.cost) {
+        this.toast(`🪙 เหรียญไม่พอรับศิษย์เพิ่ม (ต้องการ ${costInfo.cost} 🪙)`);
+        return null;
+      }
+      this.gems -= costInfo.cost;
+    }
+
+    cand.hired = true;
+    cand.locked = false;
+    const grade = Math.max(0, Math.min(3, cand.d.r ?? 0)) as DiscipleGrade;
+    const disciple: DiscipleData = {
+      ...cand.d,
+      s: cand.d.s.slice(),
+      eq: {},
+      look: cand.d.look ? { ...cand.d.look } : undefined,
+    };
+
+    const isFirstArrival = activeCount === 0 && pendingQ.length === 0;
+    const lastRem = pendingQ.length ? pendingQ[pendingQ.length - 1].remSec : 0;
+    const waitSec = isFirstArrival ? 6 : pendingQ.length ? Math.max(30, lastRem + 6) : 30;
+    pendingQ.push({ remSec: waitSec, disciple });
+
+    const gMeta = DISCIPLE_GRADE_META[grade] ?? DISCIPLE_GRADE_META[0];
+    this.audio.sfx(grade >= 2 ? 'lvl' : 'ui');
+    this.toast(
+      pendingQ.length > 1
+        ? `✅ เลือกรับ ${gMeta.icon} ${disciple.name} · รอคิวออกประตูมิติ (~${Math.ceil(pendingQ[0].remSec)} วิ)`
+        : `✅ เลือกรับ ${gMeta.icon} [${gMeta.name}] ${disciple.name} — กำลังเดินทางมาถึงใน ~${waitSec} วินาที`
+    );
+    this.saveGame();
+    this.emitHud();
+    return { queued: true, pendingCount: pendingQ.length, waitSec, disciple, grade };
   }
 
   public recruitDisciple(mode: 'queue' | 'coin' | 'ess' = 'queue') {
@@ -2757,6 +2901,24 @@ export class SkySectEngine {
     this.sect.pill(v);
     this.sect.mNext('raise');
     this.emitHud();
+  }
+
+  public dismissDisciple(vsIdx: number): boolean {
+    const v = this.world.vs[vsIdx];
+    if (!v || v.wk) return false;
+    const ok = this.sect.dismissDisciple(v);
+    if (!ok) return false;
+    if (this.followedActor && this.followedActor.kind !== 'master') {
+      if (this.followedActor.vsIdx === vsIdx) {
+        this.followedActor = null;
+      } else if (this.followedActor.vsIdx > vsIdx) {
+        this.followedActor = { ...this.followedActor, vsIdx: this.followedActor.vsIdx - 1 };
+      }
+    }
+    this.audio.sfx('ui');
+    this.saveGame();
+    this.emitHud();
+    return true;
   }
 
   public pillAllDisciples(): number {
@@ -4723,6 +4885,69 @@ export class SkySectEngine {
       this.buildJobEl.style.display = 'none';
     }
 
+    // Active 3D Traveling Merchant progress badge (warp / walk / inspecting & buying loading bar)
+    const mn =
+      this.run && isViewingSect && this.labelMode !== 'off' && zoomR < 1.72
+        ? this.world.merchantNpc
+        : null;
+    let showMerchantJob = false;
+    if (mn && mn.m.visible) {
+      this._proj.set(mn.m.position.x, mn.m.position.y + 0.76, mn.m.position.z).project(this.cam);
+      const sx = (this._proj.x + 1) * 0.5 * vw;
+      const sy = (1 - this._proj.y) * 0.5 * vh;
+      if (this.isInCameraView(sx, sy, vw, vh)) {
+        showMerchantJob = true;
+        let txt = '';
+        let pct = 0;
+        if (mn.phase === 'portal_in') {
+          pct = Math.max(8, Math.min(100, Math.round((mn.t / 1.08) * 100)));
+          txt = `🌀 ${mn.name} เปิดประตูมิติ · ${pct}%`;
+        } else if (mn.phase === 'walk_in') {
+          const remD = Math.hypot(mn.tx - mn.m.position.x, mn.tz - mn.m.position.z);
+          pct = Math.max(5, Math.min(98, Math.round((1 - remD / Math.max(0.25, mn.walkDist)) * 100)));
+          txt = `🧳 ${mn.name} เดินเข้าร้าน · ${pct}%`;
+        } else if (mn.phase === 'browse') {
+          const dur = Math.max(1, mn.browseDur || 6);
+          const frac = Math.max(0, Math.min(1, mn.browseElapsed / dur));
+          pct = Math.round(frac * 100);
+          const remSec = Math.max(1, Math.ceil(dur - mn.browseElapsed));
+          txt =
+            frac >= 0.65
+              ? `🪙 ${mn.name} กำลังจ่ายเงิน (${remSec}วิ) · ${pct}%`
+              : `🛍️ ${mn.name} กำลังซื้อสินค้า (${remSec}วิ) · ${pct}%`;
+        } else if (mn.phase === 'walk_out') {
+          const remD = Math.hypot(mn.tx - mn.m.position.x, mn.tz - mn.m.position.z);
+          pct = Math.max(5, Math.min(98, Math.round((1 - remD / Math.max(0.25, mn.walkDist)) * 100)));
+          txt = `🧳 ${mn.name} กลับขอบเกาะ · ${pct}%`;
+        } else {
+          pct = Math.max(10, Math.min(100, Math.round((mn.t / 1.18) * 100)));
+          txt = `🌀 ${mn.name} กระโดดเข้าประตูมิติ · ${pct}%`;
+        }
+        const pctStr = `${pct}%`;
+        if (this.merchantJobLastTitle !== txt) {
+          this.merchantJobLastTitle = txt;
+          this.merchantJobTitleEl.textContent = txt;
+        }
+        if (this.merchantJobLastPct !== pctStr) {
+          this.merchantJobLastPct = pctStr;
+          this.merchantJobFillEl.style.width = pctStr;
+        }
+        if (!this.merchantJobVisible) {
+          this.merchantJobVisible = true;
+          this.merchantJobEl.style.display = 'flex';
+        }
+        const tf = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%) scale(${lblScale.toFixed(2)})`;
+        if (this.merchantJobLastTf !== tf) {
+          this.merchantJobLastTf = tf;
+          this.merchantJobEl.style.transform = tf;
+        }
+      }
+    }
+    if (!showMerchantJob && this.merchantJobVisible) {
+      this.merchantJobVisible = false;
+      this.merchantJobEl.style.display = 'none';
+    }
+
     // Advance floating activity pop-up timers
     this.actorPopState.forEach((st) => {
       if (st.t > 0) st.t = Math.max(0, st.t - rawDt);
@@ -5901,8 +6126,8 @@ export class SkySectEngine {
               },
               guardSkill: {
                 icon: '🛡️',
-                name: 'ตั้งรับปราณคุ้มกาย & หลบพริ้ว',
-                desc: `ตั้งท่าป้องกันค้าง ${guardDur.toFixed(1)} วิ โอกาส ${Math.round(defProf.guardChance * 100)}% กันดาเมจจากการโจมตีได้ 1 ครั้งแล้วจบลงทันที (คูลดาวน์ ${Math.round(guardCdMax)} วิ) และมีโอกาสหลบพริ้วธรรมชาติ ${Math.round(defProf.dodgeChance * 100)}% ตามความว่องไว (SPD) และสาย`,
+                name: 'ตั้งรับปราณคุ้มกาย & สวนมึนงง',
+                desc: `ตั้งท่าอัตโนมัติเมื่อมอนสเตอร์กำลังจะโจมตี (ค้าง ${guardDur.toFixed(1)} วิ) โอกาส ${Math.round(defProf.guardChance * 100)}% ปัดป้องดาเมจเป็น 0 พร้อมทำให้มอนสเตอร์ที่โจมตีมึนงง 2–2.8 วิ (คูลดาวน์ ${Math.round(guardCdMax)} วิ) และมีโอกาสหลบพริ้ว ${Math.round(defProf.dodgeChance * 100)}%`,
                 dodgeChance: defProf.dodgeChance,
                 guardDur,
                 activeRem: guardActiveRem,
