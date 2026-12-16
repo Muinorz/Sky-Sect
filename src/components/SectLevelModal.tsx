@@ -43,7 +43,7 @@ interface SectLevelModalProps {
 }
 
 const QUEST_PAGE_SIZE = 7;
-const LEVEL_PAGE_SIZE = 10;
+const LEVEL_PAGE_SIZE = 6;
 
 function mapInitialView(tab: SectLevelTab, manageView: SectManageView): FlatSectView {
   if (tab === 'manage') return manageView === 'warehouse' ? 'warehouse' : 'policy';
@@ -60,19 +60,35 @@ function fmtCountdown(ms: number): string {
   return d > 0 ? `${d}ว ${hhmmss}` : hhmmss;
 }
 
-function fmtLevelRewards(def: SectLevelDef): string {
+interface LevelRewardToken {
+  text: string;
+  isKey?: boolean;
+}
+
+function getLevelRewardTokens(def: SectLevelDef): LevelRewardToken[] {
   const r = def.rewards;
-  if (def.lv === 1) return `จุศิษย์ ${r.maxDisciples} · หุ่นฝึก ${r.trainingDummies}`;
-  const parts: string[] = [];
-  if (r.islandExpandStage != null) parts.push(`🏝️เกาะ ${r.islandExpandStage}/5`);
-  if (r.discipleSlots > 0) parts.push(`👥ศิษย์ ${r.maxDisciples}`);
-  if (r.villagers > 0) parts.push(`🏡ชาวบ้าน +${r.villagers}`);
-  if (r.starStones > 0) parts.push(`🌟+${r.starStones}`);
-  if (r.gems > 0) parts.push(`🪙+${r.gems.toLocaleString('en')}`);
-  if (r.es > 0) parts.push(`🔮+${r.es}`);
+  if (def.lv === 1) {
+    return [
+      { text: `👥 ศิษย์ ${r.maxDisciples}`, isKey: true },
+      { text: `🪵 หุ่นฝึก ${r.trainingDummies}` },
+    ];
+  }
+  const tokens: LevelRewardToken[] = [];
+  if (r.islandExpandStage != null) tokens.push({ text: `🏝️ เกาะ ${r.islandExpandStage}/5`, isKey: true });
+  if (r.discipleSlots > 0) tokens.push({ text: `👥 ศิษย์ ${r.maxDisciples}`, isKey: true });
+  if (r.villagers > 0) tokens.push({ text: `🏡 ชาวบ้าน +${r.villagers}`, isKey: true });
+  if (r.starStones > 0) tokens.push({ text: `🌟 +${r.starStones}` });
+  if (r.gems > 0) tokens.push({ text: `🪙 +${r.gems.toLocaleString('en')}` });
+  if (r.es > 0) tokens.push({ text: `🔮 +${r.es}` });
   const matTotal = r.wood + r.stone + r.dirt + r.water + r.food;
-  if (matTotal > 0) parts.push(`📦+${matTotal.toLocaleString('en')}`);
-  return parts.join(' · ') || '—';
+  if (matTotal > 0) tokens.push({ text: `📦 +${matTotal.toLocaleString('en')}` });
+  return tokens;
+}
+
+function fmtLevelRewards(def: SectLevelDef): string {
+  return getLevelRewardTokens(def)
+    .map((t) => t.text)
+    .join(' · ') || '—';
 }
 
 interface QuestRowProps {
@@ -130,7 +146,8 @@ function QuestRow({
             <i className={isReady || isDone ? 'isOk' : 'isWarn'} style={{ width: `${pct}%` }} />
           </div>
           <span className="smListSub" style={{ flexShrink: 0 }}>
-            {tk > 0 ? `🎫+${tk} ` : ''}✨+{rewardExp} 🪙+{rewardGems}
+            {tk > 0 ? `🎫+${tk} ` : ''}✨+{rewardExp.toLocaleString('en')} 🪙+
+            {rewardGems.toLocaleString('en')}
             {rewardEs > 0 ? ` 🔮+${rewardEs}` : ''}
           </span>
         </div>
@@ -830,12 +847,9 @@ export function SectLevelModal({
             <div className="smHeadLeft isCenter">
               <img src={appIconUrl} alt="ตราสำนัก" className="smSectEmblem" />
               <div className="smSectHeadText">
-                <h2 className="smTitle">สำนัก Lv.{buffs.lv}</h2>
+                <h2 className="smTitle">🏯 สำนัก Lv.{buffs.lv}</h2>
                 <span className="smMeta">
-                  {buffs.title} ·{' '}
-                  {buffs.lv >= SECT_MAX_LEVEL
-                    ? 'MAX'
-                    : `${buffs.exp.toLocaleString('en')}/${buffs.need.toLocaleString('en')}`}
+                  {buffs.icon} {buffs.title}
                 </span>
               </div>
             </div>
@@ -844,8 +858,18 @@ export function SectLevelModal({
             </button>
           </div>
 
-          <div className="smProg">
-            <i style={{ width: `${expPct}%`, background: toLightInk(buffs.color, '#b45309') }} />
+          <div className="smVital">
+            <div className="smVitalLbl">
+              <span>🏯 EXP เวลสำนัก</span>
+              <b>
+                {buffs.lv >= SECT_MAX_LEVEL
+                  ? 'MAX'
+                  : `${buffs.exp.toLocaleString('en')}/${buffs.need.toLocaleString('en')} (${expPct}%)`}
+              </b>
+            </div>
+            <div className="smProg">
+              <i style={{ width: `${expPct}%`, background: toLightInk(buffs.color, '#b45309') }} />
+            </div>
           </div>
 
           <div className="smTabs" role="tablist" aria-label="หมวดสำนัก">
@@ -1017,11 +1041,11 @@ export function SectLevelModal({
 
               {questTab === 'commissions' && (
                 <>
-                  {commPages > 1 && (
-                    <div className="smBar">
-                      <span className="smMuted">
-                        ส่งแล้ว {sl.completedCommissions.toLocaleString('en')} งาน
-                      </span>
+                  <div className="smBar">
+                    <span className="smMuted">
+                      ส่งแล้ว {sl.completedCommissions.toLocaleString('en')} งาน
+                    </span>
+                    {commPages > 1 ? (
                       <div className="smPager">
                         <button
                           type="button"
@@ -1043,8 +1067,10 @@ export function SectLevelModal({
                           ▶
                         </button>
                       </div>
-                    </div>
-                  )}
+                    ) : (
+                      <span className="smMuted">{sl.commissions.length} งานพร้อมทำ</span>
+                    )}
+                  </div>
                   <div className="smList">
                     {sortedCommissions
                       .slice(safeCommPage * QUEST_PAGE_SIZE, (safeCommPage + 1) * QUEST_PAGE_SIZE)
@@ -1182,8 +1208,8 @@ export function SectLevelModal({
                     >
                       ◀
                     </button>
-                    <span>
-                      {safeLvPage + 1}/{totalLvPages}
+                    <span title={`หน้า ${safeLvPage + 1}/${totalLvPages}`}>
+                      Lv.{pagedLevels[0]?.lv ?? 1}–{pagedLevels[pagedLevels.length - 1]?.lv ?? LEVEL_PAGE_SIZE}
                     </span>
                     <button
                       type="button"
@@ -1199,89 +1225,94 @@ export function SectLevelModal({
 
               {levelsView === 'roadmap' ? (
                 <>
-                  <div className="smSectBanner">
-                    <div className="smSectArtWrap isSmall">
-                      <img src={appIconUrl} alt="สำนักเซียนลอยฟ้า" className="smSectArtImg" />
-                    </div>
-                    <div className="smSectHeroInfo">
-                      <div className="smListTop">
-                        <span
-                          className="smListTitle"
-                          style={{ color: toLightInk(buffs.color, '#8c440a') }}
-                        >
-                          🏯 สำนัก Lv.{buffs.lv} · {buffs.title}
-                        </span>
-                        <span className="smMuted">🏝️ เกาะขั้น {engine.world.stage + 1}/5</span>
-                      </div>
-                      <div className="smSectChips">
-                        <span className="smSectChip">⚔️ พลังรบ +{buffs.combatPct}%</span>
-                        <span className="smSectChip">⚒️ งานไว +{buffs.workSpdPct}%</span>
-                        <span className="smSectChip">🪙 เหรียญ +{buffs.coinPct}%</span>
-                        <span className="smSectChip">
-                          👥 ศิษย์ {engine.sect.el_().length}/{engine.world.eliteCap}
-                        </span>
-                      </div>
-                    </div>
+                  <div className="smLvSummaryBar">
+                    <span>⚔️ +{buffs.combatPct}%</span>
+                    <span>⚒️ +{buffs.workSpdPct}%</span>
+                    <span>🪙 +{buffs.coinPct}%</span>
+                    <span>
+                      👥 {engine.sect.el_().length}/{engine.world.eliteCap}
+                    </span>
+                    <span>🏝️ เกาะ {engine.world.stage + 1}/5</span>
                   </div>
-                  <div className="smTableWrap">
-                  <table className="smTable isTight isLvTable" aria-label="ตารางเลเวลสำนัก">
-                    <colgroup>
-                      <col style={{ width: '27%' }} />
-                      <col style={{ width: '53%' }} />
-                      <col style={{ width: '20%' }} />
-                    </colgroup>
-                    <thead>
-                      <tr>
-                        <th>เลเวล</th>
-                        <th>รางวัล</th>
-                        <th className="isR">สถานะ</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pagedLevels.map((def) => {
-                        const reached = buffs.lv >= def.lv;
-                        const claimed = def.lv === 1 || sl.claimedLevels.includes(def.lv);
-                        const canClaim = def.lv >= 2 && reached && !claimed;
-                        const isCur = def.lv === buffs.lv;
-                        const rewardText = fmtLevelRewards(def);
-                        return (
-                          <tr
-                            key={def.lv}
-                            className={`${isCur ? 'isCur' : ''}${!reached ? ' isDim' : ''}`.trim()}
-                          >
-                            <td>
-                              <b style={{ color: toLightInk(def.color, '#111827') }}>
-                                Lv.{def.lv} {def.title}
-                              </b>
-                            </td>
-                            <td className="smMuted" title={rewardText}>
-                              {rewardText}
-                            </td>
-                            <td className="isR">
-                              {def.lv === 1 ? (
-                                <span className="smLvStatusSlot smMuted">เริ่ม</span>
-                              ) : canClaim ? (
-                                <button
-                                  type="button"
-                                  className="smBtn isXs isOk smLvClaimBtn"
-                                  onClick={() => {
-                                    engine.claimSectLevelReward(def.lv);
-                                    onRefresh();
-                                  }}
-                                >
-                                  รับ
-                                </button>
-                              ) : claimed ? (
-                                <span className="smLvStatusSlot smOk">✓</span>
-                              ) : (
-                                <span className="smLvStatusSlot smMuted">🔒</span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                  <div className="smTableWrap isLvFit">
+                    <table className="smTable isTight isLvTable" aria-label="ตารางเลเวลสำนัก">
+                      <colgroup>
+                        <col style={{ width: '24%' }} />
+                        <col style={{ width: '61%' }} />
+                        <col style={{ width: '15%' }} />
+                      </colgroup>
+                      <thead>
+                        <tr>
+                          <th>เลเวล</th>
+                          <th>รางวัลทั้งหมด</th>
+                          <th className="isR">สถานะ</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pagedLevels.map((def) => {
+                          const reached = buffs.lv >= def.lv;
+                          const claimed = def.lv === 1 || sl.claimedLevels.includes(def.lv);
+                          const canClaim = def.lv >= 2 && reached && !claimed;
+                          const isCur = def.lv === buffs.lv;
+                          const rewardTokens = getLevelRewardTokens(def);
+                          const rewardText = fmtLevelRewards(def);
+                          const lvInk = toLightInk(def.color, '#111827');
+                          return (
+                            <tr
+                              key={def.lv}
+                              className={`${isCur ? 'isCur' : ''}${!reached ? ' isDim' : ''}`.trim()}
+                            >
+                              <td>
+                                <div className="smLvCell">
+                                  <b style={{ color: lvInk }}>
+                                    {def.icon} Lv.{def.lv}
+                                  </b>
+                                  <span className="smLvCellTitle" style={{ color: lvInk }}>
+                                    {def.title}
+                                  </span>
+                                </div>
+                              </td>
+                              <td title={rewardText}>
+                                <div className="smLvRewards">
+                                  {rewardTokens.length > 0 ? (
+                                    rewardTokens.map((tok, idx) => (
+                                      <span
+                                        key={idx}
+                                        className={`smLvTok${tok.isKey ? ' isKey' : ''}`}
+                                      >
+                                        {tok.text}
+                                      </span>
+                                    ))
+                                  ) : (
+                                    <span className="smMuted">—</span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="isR">
+                                {def.lv === 1 ? (
+                                  <span className="smLvStatusSlot smMuted">เริ่ม</span>
+                                ) : canClaim ? (
+                                  <button
+                                    type="button"
+                                    className="smBtn isXs isOk smLvClaimBtn"
+                                    onClick={() => {
+                                      engine.claimSectLevelReward(def.lv);
+                                      onRefresh();
+                                    }}
+                                  >
+                                    รับ
+                                  </button>
+                                ) : claimed ? (
+                                  <span className="smLvStatusSlot smOk">✓</span>
+                                ) : (
+                                  <span className="smLvStatusSlot smMuted">🔒</span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
                 </>
               ) : villagers.length === 0 ? (

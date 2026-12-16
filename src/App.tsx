@@ -777,11 +777,11 @@ export default function App() {
               >
                 <span className="topSectLvMain">
                   <span className="topSectLvIcon" aria-hidden="true">
-                    {hud.sectIcon}
+                    🏯
                   </span>
                   <b>Lv.{hud.sectLv}</b>
                   <span className="topSectLvTitle" style={{ color: toLightInk(hud.sectColor, '#5a3d1c') }}>
-                    {hud.sectTitle}
+                    {hud.sectIcon} {hud.sectTitle}
                   </span>
                   {sectBadgeTotal > 0 && <span className="topStoryBadge">{sectBadgeTotal}</span>}
                 </span>

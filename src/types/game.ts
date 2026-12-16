@@ -259,6 +259,9 @@ export interface DisciplePersonalQuest {
   cur: number;
   target: number;
   islandIdx?: number;
+  rewardGems?: number;
+  rerolled?: boolean;
+  ver?: number;
 }
 
 export interface DiscipleCeremonyState {
@@ -577,6 +580,8 @@ export interface VillagerEntity {
     x: number;
     z: number;
     startFloatY: number;
+    fxStage?: number;
+    sparkStep?: number;
   } | null;
   zc?: number;
   fe?: any;
@@ -842,6 +847,7 @@ export interface SectPeriodQuestState {
 export interface SectLevelState {
   lv: number;
   exp: number;
+  questVer?: number;
   claimedLevels: number[];
   claimedMilestones: Record<string, number>;
   commissions: SectMissionEntry[];

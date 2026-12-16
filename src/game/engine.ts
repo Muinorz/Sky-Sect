@@ -8,6 +8,7 @@ import {
   CP,
   DISCIPLE_GRADE_META,
   type DiscipleGrade,
+  ensureDiscipleQuest,
   ERA,
   FN,
   getDiscipleExpNeed,
@@ -274,6 +275,14 @@ export interface FollowedActorHud {
   barLabel: string;
   hpMax?: number;
   healRemSec?: number | null;
+  quest?: {
+    icon: string;
+    title: string;
+    cur: number;
+    target: number;
+    done: boolean;
+    expFull: boolean;
+  };
   chargeCur?: number;
   chargeMax?: number;
   chargePct?: number;
@@ -966,16 +975,16 @@ export class SkySectEngine {
     });
 
     this.quests = [
-      ['รับศิษย์เอก 2 คน', () => this.world.vs.filter((v) => !v.wk).length >= 2, 20, 50],
-      ['ศิษย์ปลุกสายพลังคนแรก', () => this.world.vs.some((v) => v.sx && v.sx.ln >= 0), 25, 80],
-      ['สร้างตึกระดับ 3 สักหลัง', () => this.world.bl.some((b) => b.l >= 3), 30, 120],
-      ['ล้มบอสเกาะเมฆาขาว', () => this.sect.st.k[0] > 0, 40, 200],
-      ['เปิดเกาะวายุคลั่ง', () => this.sect.st.un >= 2, 55, 320],
-      ['มียอดฝีมือในสำนัก', () => this.world.vs.some((v) => v.sx && v.sx.t >= 2), 70, 480],
-      ['ล้มบอสเกาะวายุคลั่ง', () => this.sect.st.k[1] > 0, 90, 750],
-      ['สำนักถึงยุคมหานคร', () => this.world.era >= 2, 130, 1200],
-      ['ล้มบอสเกาะเพลิงอัคคี', () => this.sect.st.k[2] > 0, 175, 1800],
-      ['ล้มบอสเกาะบัลลังก์มังกร', () => this.sect.st.k[3] > 0, 0, 2800],
+      ['รับศิษย์เอก 2 คน', () => this.world.vs.filter((v) => !v.wk).length >= 2, 8, 15],
+      ['ศิษย์ปลุกสายพลังคนแรก', () => this.world.vs.some((v) => v.sx && v.sx.ln >= 0), 10, 25],
+      ['สร้างตึกระดับ 3 สักหลัง', () => this.world.bl.some((b) => b.l >= 3), 12, 40],
+      ['ล้มบอสเกาะเมฆาขาว', () => this.sect.st.k[0] > 0, 16, 60],
+      ['เปิดเกาะวายุคลั่ง', () => this.sect.st.un >= 2, 20, 95],
+      ['มียอดฝีมือในสำนัก', () => this.world.vs.some((v) => v.sx && v.sx.t >= 2), 28, 140],
+      ['ล้มบอสเกาะวายุคลั่ง', () => this.sect.st.k[1] > 0, 36, 210],
+      ['สำนักถึงยุคมหานคร', () => this.world.era >= 2, 48, 320],
+      ['ล้มบอสเกาะเพลิงอัคคี', () => this.sect.st.k[2] > 0, 65, 480],
+      ['ล้มบอสเกาะบัลลังก์มังกร', () => this.sect.st.k[3] > 0, 0, 750],
     ];
 
     this.fit(true);
@@ -3024,7 +3033,8 @@ export class SkySectEngine {
     this.sect.onViewChanged(0);
     this.panXT = spots.center.x;
     this.panZT = spots.center.z;
-    this.uzT = 0.54;
+    const count = active?.count ?? 1;
+    this.uzT = count >= 9 ? 0.72 : count >= 2 ? 0.62 : 0.54;
     this.clampPan();
     this.world.setSectVisible(true);
     this.audio.sfx('ui');
@@ -3196,6 +3206,15 @@ export class SkySectEngine {
   public claimDailyQuest(questId: string): boolean {
     const ok = this.sect.claimDailyQuest(questId);
     if (ok) this.saveGame(false);
+    return ok;
+  }
+
+  public rerollDiscipleQuest(vsIdx: number): boolean {
+    const ok = this.sect.rerollDiscipleQuest(vsIdx);
+    if (ok) {
+      this.saveGame(false);
+      this.emitHud();
+    }
     return ok;
   }
 
@@ -6124,6 +6143,22 @@ export class SkySectEngine {
               barLabel: `❤️ ${curHp.toLocaleString('en')}/${maxHp.toLocaleString('en')}`,
               hpMax: maxHp,
               healRemSec,
+              quest:
+                d.lv < CP[d.t]
+                  ? (() => {
+                      const hasFarm = this.world.bl.some((b) => b.t === 35 && !b.dead);
+                      const dq = ensureDiscipleQuest(d, Math.max(1, this.sect.st.un || 1), { hasFarm });
+                      const expNeed = Math.max(1, getDiscipleExpNeed(d.lv));
+                      return {
+                        icon: dq.icon,
+                        title: dq.title,
+                        cur: dq.cur,
+                        target: dq.target,
+                        done: dq.cur >= dq.target,
+                        expFull: (d.ex || 0) >= expNeed * 0.999,
+                      };
+                    })()
+                  : undefined,
               chargeCur,
               chargeMax,
               chargePct,

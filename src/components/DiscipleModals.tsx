@@ -15,6 +15,7 @@ import {
   ensureDiscipleQuest,
   getAllowedWeaponCategories,
   getDiscipleExpNeed,
+  getDiscipleQuestBonus,
   getLineageSkillScaling,
   getLineageSkills,
 } from '../game/constants';
@@ -49,7 +50,7 @@ export type RosterCategory = 'all' | 'disciples';
 export type RosterModalTab = 'roster' | 'classes' | 'skins' | 'gacha' | 'enhance';
 type ActiveTopTab = 'roster' | 'gacha' | 'enhance';
 type RosterSection = 'list' | 'classes';
-type RosterColSet = 'overview' | 'stats' | 'gear' | 'combat';
+type RosterColSet = 'overview' | 'stats' | 'gear' | 'combat' | 'quest';
 type RosterSortCol =
   | 'name'
   | 'ln'
@@ -73,6 +74,7 @@ const ROSTER_COL_SETS: { id: RosterColSet; label: string }[] = [
   { id: 'stats', label: 'ค่าพลัง' },
   { id: 'gear', label: 'อุปกรณ์' },
   { id: 'combat', label: 'สู้รบ' },
+  { id: 'quest', label: 'ภารกิจ' },
 ];
 
 function fmtCompact(n: number): string {
@@ -722,6 +724,14 @@ export function RosterModal({
                         <col style={{ width: '17%' }} />
                       </colgroup>
                     )}
+                    {rosterCols === 'quest' && (
+                      <colgroup>
+                        <col style={{ width: '28%' }} />
+                        <col style={{ width: '10%' }} />
+                        <col style={{ width: '44%' }} />
+                        <col style={{ width: '18%' }} />
+                      </colgroup>
+                    )}
                     <thead>
                       <tr>
                         <th>
@@ -850,6 +860,21 @@ export function RosterModal({
                             </th>
                           </>
                         )}
+                        {rosterCols === 'quest' && (
+                          <>
+                            <th className="isC">
+                              <button
+                                type="button"
+                                className={`smSort${rosterSort.col === 'lv' ? ' on' : ''}`}
+                                onClick={() => toggleRosterSort('lv')}
+                              >
+                                Lv{rosterSort.col === 'lv' ? (rosterSort.dir === 'asc' ? '▴' : '▾') : ''}
+                              </button>
+                            </th>
+                            <th>ภารกิจประจำตัว</th>
+                            <th className="isR">คืบหน้า</th>
+                          </>
+                        )}
                       </tr>
                     </thead>
                     <tbody>
@@ -867,6 +892,8 @@ export function RosterModal({
                           dmg: rDmg,
                           taken: rTaken,
                           heal: rHeal,
+                          isMaxTier: rIsMaxTier,
+                          lvReady: rLvReady,
                           canPill: rCanPill,
                         } = row;
                         const rTcInk = toLightInk(TH[Math.min(4, rD.t || 0)] || TH[0], '#111827');
@@ -1045,6 +1072,83 @@ export function RosterModal({
                                 </td>
                               </>
                             )}
+                            {rosterCols === 'quest' &&
+                              (() => {
+                                const rHasFarm = engine.world.bl.some((b) => b.t === 35 && !b.dead);
+                                const rQ =
+                                  rIsMaxTier || rLvReady
+                                    ? null
+                                    : ensureDiscipleQuest(rD, Math.max(1, engine.sect.st.un || 1), {
+                                        hasFarm: rHasFarm,
+                                      });
+                                const rQDone = !!rQ && rQ.cur >= rQ.target;
+                                const rExpFull =
+                                  !!rQ && (rD.ex || 0) >= Math.max(1, getDiscipleExpNeed(rD.lv)) * 0.999;
+                                return (
+                                  <>
+                                    <td className="isC">{rD.lv}</td>
+                                    <td
+                                      className="smQuestColCell"
+                                      title={
+                                        rIsMaxTier
+                                          ? 'บรรลุขั้นสูงสุดแล้ว'
+                                          : rLvReady
+                                          ? `พร้อมทะลวงขั้นเป็น ${TN[Math.min(4, rD.t + 1)]}`
+                                          : rQ?.title
+                                      }
+                                    >
+                                      {rIsMaxTier ? (
+                                        <span className="smMuted">✨ ขั้นสูงสุด</span>
+                                      ) : rLvReady ? (
+                                        <span className="smOk">💊 พร้อมทะลวงขั้น</span>
+                                      ) : rQ ? (
+                                        <>
+                                          {rQ.icon} {rQ.title}
+                                        </>
+                                      ) : (
+                                        '—'
+                                      )}
+                                    </td>
+                                    <td
+                                      className={`isR ${
+                                        rIsMaxTier
+                                          ? 'smMuted'
+                                          : rLvReady || rQDone
+                                          ? 'smOk'
+                                          : rExpFull
+                                          ? 'smAccent'
+                                          : 'smMuted'
+                                      }`}
+                                    >
+                                      {dismissMode ? (
+                                        <button
+                                          type="button"
+                                          className="smChipBtn isDanger"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setConfirmDismissVsIdx(rVsIdx);
+                                          }}
+                                        >
+                                          ปลด
+                                        </button>
+                                      ) : rIsMaxTier ? (
+                                        'MAX'
+                                      ) : rLvReady ? (
+                                        'ทะลวง'
+                                      ) : rQ ? (
+                                        <>
+                                          {rQDone
+                                            ? '✓ ครบ'
+                                            : `${rExpFull ? '⚠️' : ''}${rQ.cur}/${rQ.target}`}
+                                          <span className="smChev" aria-hidden="true">›</span>
+                                        </>
+                                      ) : (
+                                        '—'
+                                      )}
+                                    </td>
+                                  </>
+                                );
+                              })()}
                           </tr>
                         );
                       })}
@@ -1097,7 +1201,11 @@ export function RosterModal({
                 lvReady && selfBreakNeed > 0 ? Math.min(100, ((d.ex || 0) / selfBreakNeed) * 100) : 0;
               const xpMax = Math.max(1, getDiscipleExpNeed(d.lv));
               const xpPct = isMaxTier ? 100 : lvReady ? selfBreakPct : Math.min(100, (d.ex / xpMax) * 100);
-              const quest = ensureDiscipleQuest(d, Math.max(1, engine.sect.st.un || 1));
+              const hasFarm = engine.world.bl.some((b) => b.t === 35 && !b.dead);
+              const quest = ensureDiscipleQuest(d, Math.max(1, engine.sect.st.un || 1), { hasFarm });
+              const questBonus = getDiscipleQuestBonus(d.lv);
+              const questDone = quest.cur >= quest.target;
+              const questPct = Math.max(0, Math.min(100, Math.round((quest.cur / Math.max(1, quest.target)) * 100)));
               const stLabel = d.ko
                 ? 'คลาน'
                 : d.st === 'raid'
@@ -1353,6 +1461,85 @@ export function RosterModal({
 
                     {charDetailTab === 'overview' ? (
                       <>
+                        {isMaxTier || lvReady ? (
+                          <div className="smNote">
+                            {isMaxTier
+                              ? `✨ บรรลุขั้นสูงสุดแล้ว (${TN[d.t]})`
+                              : `💊 พร้อมทะลวงเป็น ${TN[Math.min(4, d.t + 1)]} (${engine.sect.pc(d).toLocaleString('en')}🪙)`}
+                          </div>
+                        ) : (
+                          (() => {
+                            const questWaitingExp = questDone && xpPct < 99.9;
+                            const questBlockingLv = !questDone && xpPct >= 99.9;
+                            const canReroll =
+                              !questDone && !(d.lv >= 5 && d.lv < 8 && d.ln >= 0 && d.ln !== 5);
+                            const rerollCost = quest.rerolled ? 5 : 0;
+                            const canAffordReroll = rerollCost === 0 || engine.gems >= rerollCost;
+                            return (
+                              <div
+                                className={`smBox${
+                                  questDone ? ' isReady' : questBlockingLv ? ' isWarn' : ''
+                                }`}
+                              >
+                                <div className="smListTop">
+                                  <span className="smListTitle">
+                                    {quest.icon} ภารกิจ Lv.{d.lv + 1}: {quest.title}
+                                  </span>
+                                  <span className="smQuestHeadRight">
+                                    <span
+                                      className={
+                                        questDone
+                                          ? 'smOk'
+                                          : questBlockingLv
+                                          ? 'smAccent'
+                                          : 'smMuted'
+                                      }
+                                    >
+                                      {questDone
+                                        ? '✓ ครบแล้ว'
+                                        : `${quest.cur.toLocaleString('en')}/${quest.target.toLocaleString('en')}`}
+                                    </span>
+                                    {canReroll && (
+                                      <button
+                                        type="button"
+                                        className="smChipBtn smQuestRerollBtn"
+                                        disabled={!canAffordReroll}
+                                        title={
+                                          rerollCost === 0
+                                            ? 'เปลี่ยนภารกิจฟรี (1 ครั้งต่อเลเวล)'
+                                            : `เปลี่ยนภารกิจใหม่ (${rerollCost} เหรียญ)`
+                                        }
+                                        onClick={() => {
+                                          if (engine.rerollDiscipleQuest(vsIdx)) {
+                                            onRefresh?.();
+                                          }
+                                        }}
+                                      >
+                                        {rerollCost === 0 ? '🔄 เปลี่ยน' : `🔄 ${rerollCost}🪙`}
+                                      </button>
+                                    )}
+                                  </span>
+                                </div>
+                                <div className="smBarGroup smQuestBarRow">
+                                  <div className="smProg">
+                                    <i
+                                      className={questDone ? 'isOk' : 'isWarn'}
+                                      style={{ width: `${questPct}%` }}
+                                    />
+                                  </div>
+                                  <span className="smListSub smQuestMeta">
+                                    {questWaitingExp
+                                      ? 'รอ EXP เต็มเพื่อเลื่อนขั้น'
+                                      : questBlockingLv
+                                      ? `⚠️ EXP เต็ม · 📘+${questBonus.exp} 🪙+${quest.rewardGems ?? questBonus.gems}`
+                                      : `📘+${questBonus.exp} 🪙+${quest.rewardGems ?? questBonus.gems}`}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })()
+                        )}
+
                         <div className="smStats">
                           {STAT_META.map((m, idx) => (
                             <div key={m.label} className="smStat">
@@ -1400,14 +1587,6 @@ export function RosterModal({
                               </button>
                             );
                           })}
-                        </div>
-
-                        <div className="smNote">
-                          {isMaxTier
-                            ? `✨ บรรลุขั้นสูงสุดแล้ว (${TN[d.t]})`
-                            : lvReady
-                            ? `💊 พร้อมทะลวงเป็น ${TN[Math.min(4, d.t + 1)]} (${engine.sect.pc(d).toLocaleString('en')}🪙)`
-                            : `${quest.icon} Lv.${d.lv + 1}: ${quest.title} (${quest.cur}/${quest.target})`}
                         </div>
 
                         <div className="smSecHead">

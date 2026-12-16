@@ -16,6 +16,7 @@ import {
   FN,
   getBossRespawnSec,
   getDiscipleExpNeed,
+  getDiscipleQuestBonus,
   getIslandExpandEssenceCost,
   getLineageSkillScaling,
   getMinionRespawnSec,
@@ -133,6 +134,7 @@ import {
   unlockOrUpgradeSkinWithShards,
 } from './skins';
 import {
+  DAILY_QUEST_COUNT,
   ensureDailyState,
   ensureMonthlyState,
   ensureSectLevelState,
@@ -149,10 +151,13 @@ import {
   getSectPassiveBuffs,
   getSectTitleInfo,
   getWeeklyAllClearBonus,
+  MONTHLY_QUEST_COUNT,
   rollSectCommission,
   SECT_MAX_LEVEL,
   SECT_MILESTONE_CHAINS,
+  SECT_QUEST_BALANCE_VERSION,
   syncPeriodRewardsToLevel,
+  WEEKLY_QUEST_COUNT,
 } from './sectLevel';
 import {
   ENHANCE_MAX_STARS,
@@ -821,11 +826,15 @@ export class SectSystem {
     ensureSectSkinState(this.st);
     setActivePortraitSkins(this.st.skins);
     this.st.enhance = ensureSectEnhanceState(this.st.enhance);
-    this.st.sectLevel = ensureSectLevelState(this.st.sectLevel, {
-      bossKills: (this.st.k || []).reduce((sum, n) => sum + (n || 0), 0),
-      buildSum: this.world.bl.reduce((sum, b) => sum + (FN(b.t) ? b.l || 0 : 0), 0),
-      towerClears: this.st.tower?.totalClears || 0,
-    });
+    this.st.sectLevel = ensureSectLevelState(
+      this.st.sectLevel,
+      {
+        bossKills: (this.st.k || []).reduce((sum, n) => sum + (n || 0), 0),
+        buildSum: this.world.bl.reduce((sum, b) => sum + (FN(b.t) ? b.l || 0 : 0), 0),
+        towerClears: this.st.tower?.totalClears || 0,
+      },
+      { allowPill: this.canAnyDiscipleBreakthrough() }
+    );
     const initInd = this.ensureIndustryState();
     initInd.merchant.active = false;
     initInd.merchant.phase = 'idle';
@@ -994,7 +1003,7 @@ export class SectSystem {
       look: rollDiscipleLook(gender),
     };
     this.assignDiscipleName(d, this.world.vs.length + idxHint + (excludeNames?.size || 0), excludeNames);
-    ensureDiscipleQuest(d, Math.max(1, this.st?.un || 1));
+    ensureDiscipleQuest(d, Math.max(1, this.st?.un || 1), { hasFarm: this.hasSectFarm() });
     return d;
   }
 
@@ -1050,7 +1059,7 @@ export class SectSystem {
     };
     ensureDiscipleGear(d);
     ensureDiscipleLook(d, this.world.vs.length);
-    ensureDiscipleQuest(d, Math.max(1, this.st?.un || 1));
+    ensureDiscipleQuest(d, Math.max(1, this.st?.un || 1), { hasFarm: this.hasSectFarm() });
     d.hp = this.maxHpOf(d);
     v.sx = d;
     this.orb(v);
@@ -1407,113 +1416,330 @@ export class SectSystem {
     const clear = (x: number, z: number) =>
       this.world.isWalkable(x, z, 0.14) && !this.world.onRiver(x, z, 0.14) && !this.world.isBlockedAt(x, z, 0.14);
 
-    // Master stands outside the Jade Spirit Plaza directly opposite the -X bridge side (+X edge)
+    // Master stands just outside the Jade Spirit Plaza opposite the -X river side (+X edge)
     const masterCands: { x: number; z: number }[] = [
+      { x: fx + 1.68, z: fz },
+      { x: fx + 1.76, z: fz },
       { x: fx + 1.6, z: fz },
-      { x: fx + 1.72, z: fz },
-      { x: fx + 1.48, z: fz },
-      { x: fx + 1.56, z: fz - 0.28 },
-      { x: fx + 1.56, z: fz + 0.28 },
+      { x: fx + 1.52, z: fz },
+      { x: fx + 1.64, z: fz - 0.28 },
+      { x: fx + 1.64, z: fz + 0.28 },
     ];
     let master =
       masterCands.find((c) => clear(c.x, c.z)) ||
-      this.world.nearestWalkable(fx + 1.6, fz, 0.14) || { x: fx + 1.6, z: fz };
+      this.world.nearestWalkable(fx + 1.68, fz, 0.14) || { x: fx + 1.68, z: fz };
 
-    // Single centered disciple stands around the pond on +X facing the Master
+    // Single centered disciple stands between the fountain and the Master on +X
     const discCands: { x: number; z: number }[] = [
-      { x: fx + 0.86, z: fz },
-      { x: fx + 0.94, z: fz },
+      { x: fx + 0.88, z: fz },
+      { x: fx + 0.96, z: fz },
       { x: fx + 0.84, z: fz + 0.22 },
       { x: fx + 0.84, z: fz - 0.22 },
     ];
     let disciple =
-      discCands.find((c) => clear(c.x, c.z) && Math.hypot(c.x - master.x, c.z - master.z) >= 0.56) ||
-      this.world.nearestWalkable(fx + 0.86, fz, 0.14) || { x: fx + 0.86, z: fz };
+      discCands.find((c) => clear(c.x, c.z) && Math.hypot(c.x - master.x, c.z - master.z) >= 0.6) ||
+      this.world.nearestWalkable(fx + 0.88, fz, 0.14) || { x: fx + 0.88, z: fz };
 
-    const center = { x: fx + 0.36, z: fz };
+    const center = { x: fx + 0.24, z: fz };
     return { center, master, disciple };
+  }
+
+  private getCeremonyPillarPositions(): { x: number; z: number }[] {
+    const fx = this.world.FX;
+    const fz = this.world.FZ;
+    return [0, 1, 2, 3].map((k) => {
+      const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+      return { x: fx + Math.cos(a) * 1.24, z: fz + Math.sin(a) * 1.24 };
+    });
+  }
+
+  private isCeremonySpotClear(
+    x: number,
+    z: number,
+    masterSpot: { x: number; z: number },
+    pillars: { x: number; z: number }[],
+    minMasterDist = 0.58,
+    minPillarDist = 0.27
+  ): boolean {
+    if (
+      !this.world.isWalkable(x, z, 0.14) ||
+      this.world.onRiver(x, z, 0.14) ||
+      this.world.isBlockedAt(x, z, 0.14)
+    ) {
+      return false;
+    }
+    if (Math.hypot(x - masterSpot.x, z - masterSpot.z) < minMasterDist) return false;
+    for (let i = 0; i < pillars.length; i++) {
+      if (Math.hypot(x - pillars[i].x, z - pillars[i].z) < minPillarDist) return false;
+    }
+    return true;
+  }
+
+  private findFreeCeremonySpot(
+    baseAng: number,
+    baseR: number,
+    masterSpot: { x: number; z: number },
+    occupied: { x: number; z: number }[],
+    pillars: { x: number; z: number }[],
+    preferredMinPeer = 0.56
+  ): { x: number; z: number } {
+    const fx = this.world.FX;
+    const fz = this.world.FZ;
+    const isTakenOk = (x: number, z: number, minPeer: number, minMaster = 0.58, minPillar = 0.27) =>
+      this.isCeremonySpotClear(x, z, masterSpot, pillars, minMaster, minPillar) &&
+      occupied.every((p) => Math.hypot(x - p.x, z - p.z) >= minPeer);
+
+    // 1. Check exact ideal spot and small balanced local adjustments first
+    const localRadii = [baseR, baseR + 0.08, Math.max(0.84, baseR - 0.08), baseR + 0.18, baseR + 0.3];
+    const localAngs = [0, 0.07, -0.07, 0.14, -0.14, 0.22, -0.22];
+    for (const r of localRadii) {
+      for (const da of localAngs) {
+        const ang = baseAng + da;
+        if (Math.abs(ang) > Math.PI * 0.89) continue;
+        const cx = fx + Math.cos(ang) * r;
+        const cz = fz + Math.sin(ang) * r;
+        if (isTakenOk(cx, cz, preferredMinPeer)) {
+          return { x: cx, z: cz };
+        }
+      }
+    }
+
+    // 2. Sweep full concentric rings around the fountain, relaxing spacing gradually before ever crowding
+    const peerSteps = [preferredMinPeer, 0.5, 0.44, 0.38];
+    const sweepRadii = [
+      1.02, 1.12, 1.24, 1.46, 1.6, 1.74, 1.92, 2.1, 2.28, 2.48, 2.68, 2.88,
+    ];
+    for (const minPeer of peerSteps) {
+      let best: { x: number; z: number } | null = null;
+      let bestScore = Infinity;
+      for (const r of sweepRadii) {
+        for (let deg = -162; deg <= 162; deg += 6) {
+          const ang = (deg * Math.PI) / 180;
+          const cx = fx + Math.cos(ang) * r;
+          const cz = fz + Math.sin(ang) * r;
+          if (!isTakenOk(cx, cz, minPeer, minPeer < 0.44 ? 0.46 : 0.56, minPeer < 0.44 ? 0.22 : 0.27)) {
+            continue;
+          }
+          const angDiff = Math.abs(Math.atan2(Math.sin(ang - baseAng), Math.cos(ang - baseAng)));
+          const rDiff = Math.abs(r - baseR);
+          const score = angDiff * 1.15 + rDiff * 1.6;
+          if (score < bestScore) {
+            bestScore = score;
+            best = { x: cx, z: cz };
+          }
+        }
+      }
+      if (best) return best;
+    }
+
+    // 3. Maximin guarantee: pick the walkable spot around the fountain maximizing distance to everyone else
+    let fallback: { x: number; z: number } | null = null;
+    let bestClearance = -1;
+    for (const r of [1.02, 1.28, 1.56, 1.88, 2.2, 2.55, 2.95, 3.35]) {
+      for (let deg = -168; deg <= 168; deg += 12) {
+        const ang = (deg * Math.PI) / 180;
+        const cx = fx + Math.cos(ang) * r;
+        const cz = fz + Math.sin(ang) * r;
+        if (!this.world.isWalkable(cx, cz, 0.14) || this.world.onRiver(cx, cz, 0.12)) continue;
+        let minD = Math.hypot(cx - masterSpot.x, cz - masterSpot.z);
+        for (let i = 0; i < occupied.length; i++) {
+          const d = Math.hypot(cx - occupied[i].x, cz - occupied[i].z);
+          if (d < minD) minD = d;
+        }
+        if (minD > bestClearance) {
+          bestClearance = minD;
+          fallback = { x: cx, z: cz };
+        }
+      }
+    }
+    if (fallback) return fallback;
+
+    const idealX = fx + Math.cos(baseAng) * Math.max(1.02, baseR);
+    const idealZ = fz + Math.sin(baseAng) * Math.max(1.02, baseR);
+    return this.world.nearestWalkable(idealX, idealZ, 0.12) || { x: idealX, z: idealZ };
   }
 
   private getCeremonyDiscipleSpots(
     count: number,
-    masterSpot: { x: number; z: number }
+    masterSpot: { x: number; z: number },
+    reservedSpots: { x: number; z: number }[] = []
   ): { x: number; z: number }[] {
-    const fx = this.world.FX;
-    const fz = this.world.FZ;
     const n = Math.max(1, count);
-    const clear = (x: number, z: number) =>
-      this.world.isWalkable(x, z, 0.14) &&
-      !this.world.onRiver(x, z, 0.14) &&
-      !this.world.isBlockedAt(x, z, 0.14) &&
-      Math.hypot(x - masterSpot.x, z - masterSpot.z) >= 0.54;
+    const pillars = this.getCeremonyPillarPositions();
+    const occupied = reservedSpots.map((p) => ({ x: p.x, z: p.z }));
 
     if (n === 1) {
-      return [this.getHallFrontSpots().disciple];
+      const single = this.getHallFrontSpots().disciple;
+      if (
+        this.isCeremonySpotClear(single.x, single.z, masterSpot, pillars, 0.56, 0.27) &&
+        occupied.every((p) => Math.hypot(single.x - p.x, single.z - p.z) >= 0.56)
+      ) {
+        return [single];
+      }
+      return [this.findFreeCeremonySpot(0, 1.02, masterSpot, occupied, pillars, 0.56)];
+    }
+
+    // Mirror-symmetric inner-ring presets clearing the fountain square AABB (0.70*sqrt2=0.99),
+    // the -X river channel (|ang|<=148 deg), the 4 jade lantern pillars (r=1.24, +-45/+-135 deg), and the Master (+X).
+    const INNER_PRESETS: Record<number, [number, number][]> = {
+      2: [[-34, 1.02], [34, 1.02]],
+      3: [[-62, 1.02], [0, 1.02], [62, 1.02]],
+      4: [[-86, 1.02], [-28, 1.02], [28, 1.02], [86, 1.02]],
+      5: [[-116, 1.02], [-60, 1.02], [0, 1.02], [60, 1.02], [116, 1.02]],
+      6: [[-120, 1.02], [-74, 1.02], [-26, 1.02], [26, 1.02], [74, 1.02], [120, 1.02]],
+      7: [[-146, 1.04], [-100, 1.02], [-58, 1.02], [0, 1.02], [58, 1.02], [100, 1.02], [146, 1.04]],
+      8: [[-146, 1.04], [-104, 1.02], [-64, 1.02], [-24, 1.02], [24, 1.02], [64, 1.02], [104, 1.02], [146, 1.04]],
+    };
+
+    const buildSymmetricPairs = (
+      slotCount: number,
+      radius: number,
+      minDeg: number,
+      maxDeg: number
+    ): [number, number][] => {
+      if (slotCount <= 0) return [];
+      const pairs = Math.floor(slotCount / 2);
+      const out: [number, number][] = [];
+      for (let i = 0; i < pairs; i++) {
+        let deg: number;
+        if (pairs === 1) deg = 78;
+        else if (pairs === 2) deg = i === 0 ? 45 : 122;
+        else deg = minDeg + (i / (pairs - 1)) * (maxDeg - minDeg);
+        out.push([-deg, radius], [deg, radius]);
+      }
+      if (slotCount % 2 === 1) {
+        out.push([0, radius]);
+      }
+      out.sort((a, b) => a[0] - b[0]);
+      return out;
+    };
+
+    const idealSpecs: [number, number][] = [];
+    if (n <= 8) {
+      idealSpecs.push(...INNER_PRESETS[n]);
+    } else {
+      // Match odd totals with 7-spot inner ring and even totals with 8-spot inner ring
+      // so the outer ring always splits into clean mirror-symmetric left/right pairs leaving +X open for the Master.
+      const innerCount = n % 2 === 1 ? 7 : 8;
+      idealSpecs.push(...INNER_PRESETS[innerCount]);
+      let rem = n - innerCount;
+
+      const outerCount = Math.min(rem, 10);
+      idealSpecs.push(...buildSymmetricPairs(outerCount, 1.6, 28, 152));
+      rem -= outerCount;
+
+      if (rem > 0) {
+        const thirdCount = Math.min(rem, 14);
+        idealSpecs.push(...buildSymmetricPairs(thirdCount, 2.12, 20, 158));
+        rem -= thirdCount;
+      }
+
+      let extraRingIdx = 0;
+      while (rem > 0) {
+        const take = Math.min(rem, 16);
+        idealSpecs.push(...buildSymmetricPairs(take, 2.58 + extraRingIdx * 0.48, 16, 162));
+        rem -= take;
+        extraRingIdx++;
+      }
     }
 
     const result: { x: number; z: number }[] = [];
-    const innerCount = Math.min(n, 7);
-    const maxArc = Math.min(Math.PI * 0.72, innerCount === 2 ? 0.42 : 0.36 * (innerCount - 1) * 0.5 + 0.22);
-    const takenOk = (x: number, z: number) =>
-      clear(x, z) && result.every((p) => Math.hypot(x - p.x, z - p.z) >= 0.38);
-
-    // Inner ring closely framing the Spirit Qi Fountain (center angle = 0 on +X side)
-    for (let i = 0; i < innerCount; i++) {
-      const frac = innerCount === 1 ? 0 : (i / (innerCount - 1)) * 2 - 1;
-      const baseAng = frac * maxArc;
-      let picked: { x: number; z: number } | null = null;
-      for (const rOff of [0.86, 0.96, 1.06, 0.78]) {
-        for (const aOff of [0, 0.1, -0.1, 0.22, -0.22]) {
-          const ang = baseAng + aOff;
-          if (Math.abs(ang) > Math.PI * 0.78) continue;
-          const cx = fx + Math.cos(ang) * rOff;
-          const cz = fz + Math.sin(ang) * rOff;
-          if (takenOk(cx, cz)) {
-            picked = { x: cx, z: cz };
-            break;
-          }
-        }
-        if (picked) break;
-      }
-      if (!picked) {
-        const cx = fx + Math.cos(baseAng) * 0.88;
-        const cz = fz + Math.sin(baseAng) * 0.88;
-        picked = this.world.nearestWalkable(cx, cz, 0.14) || { x: cx, z: cz };
-      }
+    const minPeer = n <= 8 ? 0.62 : 0.56;
+    for (let i = 0; i < idealSpecs.length; i++) {
+      const [deg, r] = idealSpecs[i];
+      const ang = (deg * Math.PI) / 180;
+      const picked = this.findFreeCeremonySpot(ang, r, masterSpot, occupied, pillars, minPeer);
       result.push(picked);
-    }
-
-    // Outer staggered semicircle around the pond for 8+ simultaneous disciples (avoiding corner jade lanterns at ±45°, ±135°)
-    if (n > innerCount) {
-      const outerCount = n - innerCount;
-      const outerArc = Math.PI * 0.74;
-      for (let i = 0; i < outerCount; i++) {
-        const frac = outerCount === 1 ? 0 : (i / (outerCount - 1)) * 2 - 1;
-        const baseAng = frac * outerArc;
-        let picked: { x: number; z: number } | null = null;
-        for (const rOff of [1.26, 1.38, 1.14, 1.48]) {
-          for (const aOff of [0, 0.14, -0.14, 0.28, -0.28]) {
-            const ang = baseAng + aOff;
-            if (Math.abs(ang) > Math.PI * 0.8) continue;
-            const cx = fx + Math.cos(ang) * rOff;
-            const cz = fz + Math.sin(ang) * rOff;
-            if (takenOk(cx, cz)) {
-              picked = { x: cx, z: cz };
-              break;
-            }
-          }
-          if (picked) break;
-        }
-        if (!picked) {
-          const cx = fx + Math.cos(baseAng) * 1.28;
-          const cz = fz + Math.sin(baseAng) * 1.28;
-          picked = this.world.nearestWalkable(cx, cz, 0.14) || { x: cx, z: cz };
-        }
-        result.push(picked);
-      }
+      occupied.push(picked);
     }
 
     return result;
+  }
+
+  private resolveCeremonySlotMap(
+    participants: VillagerEntity[],
+    finishing: VillagerEntity[],
+    masterSpot: { x: number; z: number }
+  ): Map<VillagerEntity, { x: number; z: number }> {
+    const slotMap = new Map<VillagerEntity, { x: number; z: number }>();
+    if (participants.length === 0) return slotMap;
+
+    const totalCount = participants.length + finishing.length;
+    const rawSpots = this.getCeremonyDiscipleSpots(totalCount, masterSpot);
+    const available = rawSpots.map((s) => ({ x: s.x, z: s.z }));
+    const fixedFinishing = finishing
+      .filter((fv) => !!fv.ceremonyFinish)
+      .map((fv) => ({ x: fv.ceremonyFinish!.x, z: fv.ceremonyFinish!.z }));
+
+    // Match each hovering/finishing disciple to its nearest preset slot without moving them,
+    // so remaining participants stay neatly anchored in their spots instead of shifting into a pillar of light.
+    for (let i = 0; i < fixedFinishing.length; i++) {
+      const fp = fixedFinishing[i];
+      let bestIdx = -1;
+      let bestD = Infinity;
+      for (let j = 0; j < available.length; j++) {
+        const d = Math.hypot(available[j].x - fp.x, available[j].z - fp.z);
+        if (d < bestD) {
+          bestD = d;
+          bestIdx = j;
+        }
+      }
+      if (bestIdx >= 0) {
+        available.splice(bestIdx, 1);
+      }
+    }
+
+    const pillars = this.getCeremonyPillarPositions();
+    const taken: { x: number; z: number }[] = [...fixedFinishing];
+    const minPeer = totalCount <= 8 ? 0.58 : 0.52;
+    const fx = this.world.FX;
+    const fz = this.world.FZ;
+
+    for (let i = 0; i < participants.length; i++) {
+      const v = participants[i];
+      let chosen: { x: number; z: number } | null = null;
+      for (let j = 0; j < available.length; j++) {
+        const cand = available[j];
+        if (taken.every((p) => Math.hypot(cand.x - p.x, cand.z - p.z) >= minPeer)) {
+          chosen = cand;
+          available.splice(j, 1);
+          break;
+        }
+      }
+      if (!chosen) {
+        const ref = available.shift() ?? { x: fx + 1.02, z: fz };
+        const baseAng = Math.atan2(ref.z - fz, ref.x - fx);
+        const baseR = Math.max(1.02, Math.hypot(ref.x - fx, ref.z - fz));
+        chosen = this.findFreeCeremonySpot(baseAng, baseR, masterSpot, taken, pillars, minPeer);
+      }
+      slotMap.set(v, chosen);
+      taken.push(chosen);
+    }
+
+    return slotMap;
+  }
+
+  private getAssignedCeremonySpotFor(v: VillagerEntity): { x: number; z: number } {
+    const spots = this.getHallFrontSpots();
+    const finishing: VillagerEntity[] = [];
+    const activeSet = new Set<VillagerEntity>();
+    for (const u of this.ceremonyParticipants) {
+      if (!u.wk && u.sx?.ceremony) activeSet.add(u);
+    }
+    for (const u of this.world.vs) {
+      if (u.wk) continue;
+      if (u.sx?.ceremony) {
+        activeSet.add(u);
+      } else if (u.ceremonyFinish) {
+        finishing.push(u);
+      } else if (u.sx && u.sx.lv >= 5 && u.sx.ln < 0 && !this.isDiscipleOnboarding(u.sx)) {
+        activeSet.add(u);
+      }
+    }
+    if (!v.wk && !v.ceremonyFinish) activeSet.add(v);
+    const participants = Array.from(activeSet).sort((a, b) => this.eid(a) - this.eid(b));
+    const slotMap = this.resolveCeremonySlotMap(participants, finishing, spots.master);
+    return slotMap.get(v) ?? spots.disciple;
   }
 
   public getActiveCeremonyState(): {
@@ -1521,15 +1747,22 @@ export class SectSystem {
     masterSpot: { x: number; z: number };
     discSpot: { x: number; z: number };
     center: { x: number; z: number };
+    count: number;
   } | null {
-    const v = this.ceremonyParticipants.find((p) => !p.wk && !!p.sx?.ceremony);
+    const activeList = this.ceremonyParticipants.filter((p) => !p.wk && !!p.sx?.ceremony);
+    const finishingList = this.world.vs.filter(
+      (p) => !p.wk && !!p.ceremonyFinish && !activeList.includes(p)
+    );
+    const v = activeList[0] ?? finishingList[0];
     if (!v) return null;
     const spots = this.getHallFrontSpots();
+    const count = activeList.length + finishingList.length;
     return {
       v,
       masterSpot: spots.master,
-      discSpot: spots.disciple,
-      center: spots.center,
+      discSpot: this.getAssignedCeremonySpotFor(v),
+      center: count >= 2 ? { x: this.world.FX + 0.08, z: this.world.FZ } : spots.center,
+      count,
     };
   }
 
@@ -1598,7 +1831,7 @@ export class SectSystem {
       this.world.fx.cancelUltimateAura(`u:${cerIdx}`);
     }
     if (v.sx && (v.hold || v.sx.st === 'raid' || v.sx.st === 'tower')) {
-      const spots = this.getHallFrontSpots();
+      const assignedSpot = this.getAssignedCeremonySpotFor(v);
       v.hold = 0;
       v.raidWarp = null;
       v.retWarp = null;
@@ -1616,7 +1849,7 @@ export class SectSystem {
       v.sx.st = 'home';
       v.sx.out = 0;
       v.sx.isl = -1;
-      v.m.position.set(spots.disciple.x, 0, spots.disciple.z);
+      v.m.position.set(assignedSpot.x, 0, assignedSpot.z);
     }
   }
 
@@ -1912,8 +2145,8 @@ export class SectSystem {
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     });
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.38, 3.1, 16, 1, true), pillarMat);
-    pillar.position.y = 1.55;
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.42, 4.2, 16, 1, true), pillarMat);
+    pillar.position.y = 2.1;
     pillar.renderOrder = 5;
     g.add(pillar);
 
@@ -1930,6 +2163,20 @@ export class SectSystem {
     ascendHalo.rotation.x = -Math.PI / 2;
     ascendHalo.renderOrder = 5;
     g.add(ascendHalo);
+
+    const crownMat = new THREE.MeshBasicMaterial({
+      map: this.getCeremonyTexture('inner'),
+      color: 0xfff3c4,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const crownHalo = new THREE.Mesh(new THREE.PlaneGeometry(1.08, 1.08), crownMat);
+    crownHalo.rotation.order = 'YXZ';
+    crownHalo.renderOrder = 6;
+    g.add(crownHalo);
 
     const wingGeo = new THREE.PlaneGeometry(0.16, 0.64);
     const wingMat = new THREE.MeshBasicMaterial({
@@ -1950,7 +2197,18 @@ export class SectSystem {
       wingBlades.push(wb);
     }
 
-    g.userData = { shockSeal, shockMat, pillar, pillarMat, ascendHalo, haloMat, wingBlades, wingMat };
+    g.userData = {
+      shockSeal,
+      shockMat,
+      pillar,
+      pillarMat,
+      ascendHalo,
+      haloMat,
+      crownHalo,
+      crownMat,
+      wingBlades,
+      wingMat,
+    };
     g.visible = false;
     this.scene.add(g);
     this.ceremonyFinishFxMap.set(v, g);
@@ -2000,9 +2258,26 @@ export class SectSystem {
       const t = Math.max(0, Math.min(1, x));
       return t * t * (3 - 2 * t);
     };
+    const easeOutCubic = (x: number) => {
+      const t = Math.max(0, Math.min(1, x));
+      return 1 - Math.pow(1 - t, 3);
+    };
 
     const finishingSet = new Set<VillagerEntity>();
-    let lastFinishPos: { x: number; z: number } | null = null;
+    let maxFinishR = 0;
+    let finishingCount = 0;
+    for (const u of this.world.vs) {
+      if (u.ceremonyFinish) finishingCount++;
+    }
+    const fxScale = finishingCount <= 1 ? 1 : finishingCount <= 3 ? 0.88 : finishingCount <= 6 ? 0.78 : 0.7;
+    const fxAlphaMul = finishingCount <= 2 ? 1 : finishingCount <= 5 ? 0.84 : 0.72;
+
+    const ASCEND_END = 0.72;
+    const HOVER_END = 3.45;
+    const DESCEND_END = 4.45;
+    const PEAK_Y = 1.55;
+    const HOVER_AMP = 0.075;
+    const HOVER_FREQ = 2.2;
 
     for (const v of this.world.vs) {
       const f = v.ceremonyFinish;
@@ -2021,7 +2296,7 @@ export class SectSystem {
       }
 
       finishingSet.add(v);
-      lastFinishPos = { x: f.x, z: f.z };
+      maxFinishR = Math.max(maxFinishR, Math.hypot(f.x - this.world.FX, f.z - this.world.FZ));
       v.vx = 0;
       v.vz = 0;
       v.wb = 0;
@@ -2031,52 +2306,87 @@ export class SectSystem {
       v.zt = { x: f.x, z: f.z };
 
       const t = f.t;
-      if (t < 0.34) {
-        const u = smooth01(t / 0.34);
-        v.ceremonyFloatY = lerp(f.startFloatY, 0.56, u);
+      const phaseOff = (f.baseYaw || 0) * 0.35;
+      const hoverEndY = PEAK_Y + Math.sin((HOVER_END - ASCEND_END) * HOVER_FREQ + phaseOff) * HOVER_AMP;
+      const canEmitFx = showSect && this.v !== 1 && !this.FAR;
+      let stage = f.fxStage ?? 0;
+
+      if (t < ASCEND_END) {
+        // Phase 1: Heroic surge skyward with a crisp 360-degree spin
+        const u = easeOutCubic(t / ASCEND_END);
+        const startBobY = PEAK_Y + Math.sin(phaseOff) * HOVER_AMP;
+        v.ceremonyFloatY = lerp(f.startFloatY, startBobY, u);
+        v.m.rotation.y = f.baseYaw + smooth01(t / ASCEND_END) * Math.PI * 2;
+        v.zp = {
+          a0: lerp(-1.12, -1.96, u),
+          a1: lerp(-1.12, -1.96, u),
+          az0: lerp(0.32, -0.84, u),
+          az1: lerp(-0.32, 0.84, u),
+          ay0: lerp(0.1, -0.18, u),
+          ay1: lerp(-0.1, 0.18, u),
+          ln: lerp(0.1, -0.14, u),
+          tw: 0,
+          sitL: lerp(-0.22, -0.15, u),
+          lz0: -0.05,
+          lz1: 0.05,
+        };
+      } else if (t < HOVER_END) {
+        // Phase 2: Sovereign suspension high in the sky with calm breathing bob
+        const hT = t - ASCEND_END;
+        const settleU = smooth01(hT / 0.32);
+        const breath = Math.sin(hT * HOVER_FREQ + phaseOff);
+        v.ceremonyFloatY = PEAK_Y + breath * HOVER_AMP;
         v.m.rotation.y = f.baseYaw;
         v.zp = {
-          a0: -1.18,
-          a1: -1.18,
-          az0: 0.34,
-          az1: -0.34,
-          ln: 0.12,
-          tw: 0,
-          sitL: -0.22,
-          lz0: -0.04,
-          lz1: 0.04,
-        };
-      } else if (t < 1.18) {
-        const u = smooth01((t - 0.34) / 0.84);
-        v.ceremonyFloatY = 0.56 - Math.sin(u * Math.PI * 0.5) * 0.06;
-        v.m.rotation.y = f.baseYaw + u * Math.PI * 2;
-        v.zp = {
-          a0: -2.05,
-          a1: -2.05,
-          az0: -0.82,
-          az1: 0.82,
-          ln: -0.15,
-          tw: 0,
-          sitL: -0.14,
+          a0: lerp(-1.96, -1.66, settleU) + breath * 0.06,
+          a1: lerp(-1.96, -1.66, settleU) + breath * 0.06,
+          az0: -0.86 - breath * 0.06,
+          az1: 0.86 + breath * 0.06,
+          ay0: -0.18,
+          ay1: 0.18,
+          ln: lerp(-0.14, -0.1, settleU) + breath * 0.02,
+          tw: Math.sin(hT * 1.15 + phaseOff) * 0.03,
+          sitL: -0.15 + breath * 0.015,
           lz0: -0.06,
           lz1: 0.06,
         };
-      } else if (t < 1.72) {
-        const u = smooth01((t - 1.18) / 0.54);
-        v.ceremonyFloatY = lerp(0.5, 0, u);
+        if (stage < 1) {
+          stage = 1;
+          f.fxStage = 1;
+          if (canEmitFx) {
+            this.world.fx.wave(f.x, f.z, f.col, 0.96 * fxScale, v.ceremonyFloatY + 0.06);
+            if (this.world.fx.ps.length < 105) {
+              this.world.fx.burst(f.x, v.ceremonyFloatY + 0.52, f.z, f.col, 7, 1.55, 0.058);
+            }
+          }
+        }
+        const sparkStep = Math.floor(hT / 0.72);
+        if (sparkStep > (f.sparkStep ?? 0)) {
+          f.sparkStep = sparkStep;
+          if (canEmitFx && this.world.fx.ps.length < 95) {
+            this.world.fx.burst(f.x, v.ceremonyFloatY + 0.56, f.z, f.col, 3, 0.9, 0.046);
+          }
+        }
+      } else if (t < DESCEND_END) {
+        // Phase 3: Graceful, poised descent back to the plaza ring
+        const u = smooth01((t - HOVER_END) / (DESCEND_END - HOVER_END));
+        v.ceremonyFloatY = lerp(hoverEndY, 0, u);
         v.m.rotation.y = f.baseYaw;
         v.zp = {
-          a0: -0.65,
-          a1: -1.05,
-          az0: -0.22,
-          az1: 0.22,
-          ln: 0.05,
+          a0: lerp(-1.66, -0.62, u),
+          a1: lerp(-1.66, -0.98, u),
+          az0: lerp(-0.84, -0.24, u),
+          az1: lerp(0.84, 0.24, u),
+          ay0: lerp(-0.16, 0, u),
+          ay1: lerp(0.16, 0, u),
+          ln: lerp(-0.1, 0.06, u),
           tw: 0,
           sitL: lerp(-0.14, 0, u),
-          lz0: 0,
-          lz1: 0,
+          lz0: lerp(-0.05, 0, u),
+          lz1: lerp(0.05, 0, u),
         };
       } else {
+        // Phase 4: Confident grounded touchdown pose
         v.ceremonyFloatY = 0;
         v.m.rotation.y = f.baseYaw;
         v.zp = {
@@ -2090,10 +2400,21 @@ export class SectSystem {
           lz0: 0,
           lz1: 0,
         };
+        if (stage < 2) {
+          stage = 2;
+          f.fxStage = 2;
+          if (canEmitFx) {
+            this.world.fx.wave(f.x, f.z, f.col, 0.9 * fxScale, 0.05);
+            if (this.world.fx.ps.length < 105) {
+              this.world.fx.burst(f.x, 0.24, f.z, f.col, 5, 1.15, 0.048);
+            }
+          }
+        }
       }
 
       const fxG = this.ensureCeremonyFinishFxFor(v);
-      if (!showSect || f.t >= 1.6) {
+      const fxEnd = Math.max(4.95, f.du - 0.05);
+      if (!showSect || t >= fxEnd) {
         fxG.visible = false;
         continue;
       }
@@ -2108,46 +2429,95 @@ export class SectSystem {
         pillarMat: THREE.MeshBasicMaterial;
         ascendHalo: THREE.Mesh;
         haloMat: THREE.MeshBasicMaterial;
+        crownHalo: THREE.Mesh;
+        crownMat: THREE.MeshBasicMaterial;
         wingBlades: THREE.Mesh[];
         wingMat: THREE.MeshBasicMaterial;
       };
 
-      const fxU = Math.max(0, Math.min(1, f.t / 1.6));
-      const burstIn = smooth01(f.t / 0.28);
-      const fadeOut = 1 - smooth01((f.t - 0.55) / 1.05);
-      const env = Math.max(0, Math.min(1, burstIn * fadeOut));
+      const floatY = v.ceremonyFloatY || 0;
+      const burstIn = smooth01(t / 0.26);
+      const hoverPulse = 0.5 + 0.5 * Math.sin(t * 3.1 + phaseOff);
+      const descendFade = 1 - smooth01((t - HOVER_END) / (DESCEND_END - HOVER_END + 0.35));
+      const landingFade = 1 - smooth01((t - DESCEND_END) / 0.48);
 
+      // Ground rune seal: bright opening shockwave, then calmly anchors the disciple's plaza spot
       ud.shockMat.color.setHex(f.col);
-      ud.shockMat.opacity = 0.88 * (1 - fxU);
-      ud.shockSeal.scale.setScalar(0.35 + fxU * 1.15);
-      ud.shockSeal.rotation.z = f.t * 1.4;
+      if (t < ASCEND_END) {
+        const u = easeOutCubic(t / ASCEND_END);
+        ud.shockMat.opacity = (0.9 - u * 0.38) * burstIn * fxAlphaMul;
+        ud.shockSeal.scale.setScalar((0.36 + u * 0.56) * fxScale);
+      } else {
+        ud.shockMat.opacity = (0.44 + hoverPulse * 0.14) * landingFade * fxAlphaMul;
+        ud.shockSeal.scale.setScalar((0.84 + hoverPulse * 0.06) * fxScale);
+      }
+      ud.shockSeal.rotation.z = t * 0.95;
 
+      // Heavenly light pillar: roars upward on takeoff, shimmers steadily while hovering, fades on descent
       ud.pillarMat.color.setHex(f.col);
-      ud.pillarMat.opacity = 0.52 * env;
-      const beamWidth = 1.25 - fxU * 0.72;
-      ud.pillar.scale.set(beamWidth, 0.65 + burstIn * 0.45, beamWidth);
+      const pillarBurst = 1 - smooth01((t - 0.25) / 0.75);
+      const pillarAlpha = burstIn * (0.28 + pillarBurst * 0.3 + hoverPulse * 0.08) * descendFade * fxAlphaMul;
+      ud.pillarMat.opacity = Math.max(0, pillarAlpha);
+      const beamW = (0.68 + pillarBurst * 0.52 + hoverPulse * 0.08) * fxScale;
+      const beamH = 0.72 + burstIn * 0.34;
+      ud.pillar.scale.set(beamW, beamH, beamW);
+      ud.pillar.position.y = 2.1 * beamH;
 
+      // Aerial formation halo hovering right beneath the disciple's feet
       ud.haloMat.color.setHex(f.col);
-      ud.haloMat.opacity = 0.92 * env;
-      ud.ascendHalo.position.y = 0.08 + fxU * 1.75;
-      ud.ascendHalo.scale.setScalar(0.65 + Math.sin(fxU * Math.PI) * 0.55);
-      ud.ascendHalo.rotation.z = -f.t * 4.2;
+      ud.haloMat.opacity = Math.max(0, (0.8 + hoverPulse * 0.14) * burstIn * landingFade * fxAlphaMul);
+      ud.ascendHalo.position.y = 0.05 + floatY;
+      const haloScale =
+        t < ASCEND_END
+          ? 0.58 + easeOutCubic(t / ASCEND_END) * 0.42
+          : t < HOVER_END
+          ? 0.96 + hoverPulse * 0.08
+          : lerp(0.96, 1.18, smooth01((t - HOVER_END) / (DESCEND_END - HOVER_END)));
+      ud.ascendHalo.scale.setScalar(haloScale * fxScale);
+      ud.ascendHalo.rotation.z = -t * (t < ASCEND_END ? 3.8 : 1.75);
 
+      // Radiant immortal crown halo behind the hovering disciple's shoulders
+      const crownIn = smooth01((t - 0.38) / 0.48);
+      const crownOut = 1 - smooth01((t - HOVER_END) / 0.65);
+      const crownEnv = Math.max(0, crownIn * crownOut);
+      ud.crownHalo.visible = crownEnv > 0.01;
+      if (ud.crownHalo.visible) {
+        const backDist = 0.22 * fxScale;
+        const curYaw = v.m.rotation.y;
+        ud.crownMat.color.setHex(f.col);
+        ud.crownMat.opacity = (0.68 + hoverPulse * 0.18) * crownEnv * fxAlphaMul;
+        ud.crownHalo.position.set(
+          -Math.sin(curYaw) * backDist,
+          0.74 + floatY,
+          -Math.cos(curYaw) * backDist
+        );
+        ud.crownHalo.rotation.set(-0.22, curYaw, t * 1.1);
+        ud.crownHalo.scale.setScalar((0.55 + crownEnv * 0.48 + hoverPulse * 0.05) * fxScale);
+      }
+
+      // 6 radiant orbiting spirit blades fanning around the suspended disciple
+      const bladeFade = 1 - smooth01((t - (DESCEND_END - 0.15)) / 0.5);
       ud.wingMat.color.setHex(f.col);
-      ud.wingMat.opacity = 0.88 * env;
-      const spread = 0.25 + smooth01((f.t - 0.22) / 0.85) * 0.78;
-      const baseSpin = f.t * 2.8;
-      const floatCenterY = 0.52 + (v.ceremonyFloatY || 0);
+      ud.wingMat.opacity = Math.max(0, (0.82 + hoverPulse * 0.12) * burstIn * bladeFade * fxAlphaMul);
+      const spread =
+        (t < ASCEND_END
+          ? lerp(0.24, 0.82, easeOutCubic(t / ASCEND_END))
+          : t < HOVER_END
+          ? 0.8 + Math.sin(t * 2.1 + phaseOff) * 0.05
+          : lerp(0.8, 0.38, smooth01((t - HOVER_END) / (DESCEND_END - HOVER_END)))) * fxScale;
+      const baseSpin = t < ASCEND_END ? t * 3.1 : ASCEND_END * 3.1 + (t - ASCEND_END) * 1.55;
+      const floatCenterY = 0.54 + floatY;
       for (let k = 0; k < ud.wingBlades.length; k++) {
         const wb = ud.wingBlades[k];
         const ang = (k / 6) * Math.PI * 2 + baseSpin;
         wb.position.set(
           Math.cos(ang) * spread,
-          floatCenterY + Math.sin(ang * 2 + f.t * 4) * 0.12,
+          floatCenterY + Math.sin(ang * 2 + t * 2.8 + phaseOff) * 0.11,
           Math.sin(ang) * spread
         );
-        wb.rotation.set(0.32, -ang + Math.PI * 0.5, 0.28);
-        wb.scale.set(1, 0.75 + env * 0.55, 1);
+        wb.rotation.set(0.36, -ang + Math.PI * 0.5, 0.26);
+        const bladeLen = (0.78 + burstIn * 0.45 + hoverPulse * 0.12) * fxScale;
+        wb.scale.set(fxScale, bladeLen, fxScale);
       }
     }
 
@@ -2158,11 +2528,11 @@ export class SectSystem {
     }
 
     if (this.ceremonyParticipants.length === 0) {
-      if (finishingSet.size > 0 && lastFinishPos) {
+      if (finishingSet.size > 0) {
         this.world.ceremonyZone = {
           x: this.world.FX,
           z: this.world.FZ,
-          r: 1.15,
+          r: Math.min(2.45, Math.max(1.24, maxFinishR + 0.28)),
           actors: finishingSet,
         };
       } else {
@@ -2255,29 +2625,38 @@ export class SectSystem {
       }
     }
 
+    ensureDiscipleQuest(d, Math.max(1, this.st?.un || 1), { hasFarm: this.hasSectFarm() });
+
     const fxCol = LN[targetLn].c;
     v.zt = { x: v.m.position.x, z: v.m.position.z };
     v.ceremonyStill = false;
     v.ceremonyFloatY = startFloatY;
     v.ceremonyFinish = {
       t: 0,
-      du: 2.15,
+      du: 5.0,
       col: fxCol,
       baseYaw: v.m.rotation.y,
       x: v.m.position.x,
       z: v.m.position.z,
       startFloatY,
+      fxStage: 0,
+      sparkStep: 0,
     };
     v.sh = 2.8;
     v.fa = null;
 
     this.orb(v);
     this.syncDiscipleHouse(v, true);
-    if (this.v !== 1 && !this.FAR && this.world.fx.ps.length < 90) {
-      this.world.fx.burst(v.m.position.x, 0.95, v.m.position.z, fxCol, 8, 1.8, 0.065);
+    if (this.v !== 1 && !this.FAR) {
+      this.world.fx.wave(v.m.position.x, v.m.position.z, fxCol, 1.05, 0.05);
+      if (this.world.fx.ps.length < 110) {
+        this.world.fx.burst(v.m.position.x, 0.95 + startFloatY * 0.6, v.m.position.z, fxCol, 9, 1.9, 0.065);
+      }
     }
     this.cb.sfx('awaken');
-    this.mNext('raise');
+    if (this.ceremonyParticipants.length === 0) {
+      this.mNext('raise');
+    }
 
     const dispName = d.name || `ศิษย์ #${this.eid(v)}`;
     const lnName = LN[targetLn].n;
@@ -2343,23 +2722,38 @@ export class SectSystem {
       return;
     }
 
-    // Keep stable participant ordering by disciple id so positions around the pond stay orderly
+    // Keep stable participant ordering by disciple id so positions around the fountain stay orderly
     this.ceremonyParticipants.sort((a, b) => this.eid(a) - this.eid(b));
 
     const spots = this.getHallFrontSpots();
-    const discSpots = this.getCeremonyDiscipleSpots(this.ceremonyParticipants.length, spots.master);
+    const finishingDisciples = this.world.vs.filter(
+      (v) => !v.wk && !!v.ceremonyFinish && !this.ceremonyParticipants.includes(v)
+    );
+    const slotMap = this.resolveCeremonySlotMap(this.ceremonyParticipants, finishingDisciples, spots.master);
     const mPos = this.MP;
     const fx = this.world.FX;
     const fz = this.world.FZ;
+    const totalCeremonyCount = this.ceremonyParticipants.length + finishingDisciples.length;
+    const ritualCount = this.ceremonyParticipants.filter((pv) => pv.sx?.ceremony?.phase === 'ritual').length;
+    const ritualFxScale =
+      ritualCount <= 1 ? 1 : ritualCount === 2 ? 0.88 : ritualCount <= 4 ? 0.78 : ritualCount <= 8 ? 0.68 : 0.6;
+    const ritualFxAlpha = ritualCount <= 2 ? 1 : ritualCount <= 6 ? 0.88 : 0.78;
 
     const actorSet = new Set<unknown>(this.ceremonyParticipants);
-    for (const v of this.world.vs) {
-      if (v.ceremonyFinish) actorSet.add(v);
+    let maxSlotR = 1.02;
+    for (const s of slotMap.values()) {
+      maxSlotR = Math.max(maxSlotR, Math.hypot(s.x - fx, s.z - fz));
+    }
+    for (const v of finishingDisciples) {
+      actorSet.add(v);
+      if (v.ceremonyFinish) {
+        maxSlotR = Math.max(maxSlotR, Math.hypot(v.ceremonyFinish.x - fx, v.ceremonyFinish.z - fz));
+      }
     }
     this.world.ceremonyZone = {
       x: fx,
       z: fz,
-      r: this.ceremonyParticipants.length > 7 ? 1.48 : 1.18,
+      r: Math.min(2.45, Math.max(1.24, maxSlotR + 0.28)),
       actors: actorSet,
     };
 
@@ -2426,8 +2820,10 @@ export class SectSystem {
       const d = v.sx;
       const c = d?.ceremony;
       if (!d || !c) continue;
-      const slotSpot = discSpots[idx] ?? spots.disciple;
+      const slotSpot = slotMap.get(v) ?? spots.disciple;
       const discPos = v.m.position;
+      const faceTargetX = totalCeremonyCount >= 2 ? fx : spots.master.x;
+      const faceTargetZ = totalCeremonyCount >= 2 ? fz : spots.master.z;
 
       // Clear residual work/break tasks cleanly
       if (v.tr || v.pk || v.job || v.task || v.fe) {
@@ -2447,7 +2843,7 @@ export class SectSystem {
         c.walkT = (c.walkT || 0) + dt;
         const dDist = Math.hypot(slotSpot.x - discPos.x, slotSpot.z - discPos.z);
 
-        if (dDist <= 0.18) {
+        if (dDist <= 0.26) {
           const settle = Math.min(1, dt * 10);
           discPos.x += (slotSpot.x - discPos.x) * settle;
           discPos.z += (slotSpot.z - discPos.z) * settle;
@@ -2456,7 +2852,7 @@ export class SectSystem {
           v.wb = 0;
           v._mv = false;
           v.ceremonyStill = true;
-          turn(v.m, Math.atan2(spots.master.x - discPos.x, spots.master.z - discPos.z), dt * 8);
+          turn(v.m, Math.atan2(faceTargetX - discPos.x, faceTargetZ - discPos.z), dt * 8);
           v.zp = { a0: -0.14, a1: -0.14, az0: 0.04, az1: -0.04, ln: 0.02, tw: 0 };
         } else {
           v.ceremonyStill = false;
@@ -2521,11 +2917,23 @@ export class SectSystem {
       v.vz = 0;
       v.wb = 0;
       v._mv = false;
-      const ringGlide = Math.min(1, dt * 8);
-      discPos.x += (slotSpot.x - discPos.x) * ringGlide;
-      discPos.z += (slotSpot.z - discPos.z) * ringGlide;
+      const ringGlide = Math.min(1, dt * 7);
+      const curAng = Math.atan2(discPos.z - fz, discPos.x - fx);
+      const tgtAng = Math.atan2(slotSpot.z - fz, slotSpot.x - fx);
+      const curR = Math.hypot(discPos.x - fx, discPos.z - fz);
+      const tgtR = Math.hypot(slotSpot.x - fx, slotSpot.z - fz);
+      if (curR >= 0.65 && Math.abs(tgtAng - curAng) > 0.25) {
+        // Interpolate in [-pi, pi] so disciples glide along the dry side of the fountain without crossing the basin or -X river
+        const nextAng = curAng + (tgtAng - curAng) * ringGlide;
+        const nextR = Math.max(1.0, curR + (tgtR - curR) * ringGlide);
+        discPos.x = fx + Math.cos(nextAng) * nextR;
+        discPos.z = fz + Math.sin(nextAng) * nextR;
+      } else {
+        discPos.x += (slotSpot.x - discPos.x) * ringGlide;
+        discPos.z += (slotSpot.z - discPos.z) * ringGlide;
+      }
       v.zt = { x: slotSpot.x, z: slotSpot.z };
-      turn(v.m, Math.atan2(spots.master.x - discPos.x, spots.master.z - discPos.z), dt * 8);
+      turn(v.m, Math.atan2(faceTargetX - discPos.x, faceTargetZ - discPos.z), dt * 8);
 
       c.remSec = Math.max(0, c.remSec - dt);
       c.fxT = (c.fxT || 0) + dt;
@@ -2601,28 +3009,31 @@ export class SectSystem {
           : 0x5ce8ff
         : 0x7ef2dc;
 
-      const sealPulseScale = 1 + heartbeat * 0.08;
+      const sealPulseScale = (1 + heartbeat * 0.08) * ritualFxScale;
       ud.outerMat.color.setHex(mainCol);
-      ud.outerMat.opacity = Math.min(1, (0.66 + prog * 0.24 + heartbeat * 0.12) * smoothRise);
+      ud.outerMat.opacity = Math.min(1, (0.66 + prog * 0.24 + heartbeat * 0.12) * smoothRise * ritualFxAlpha);
       ud.sealOuter.scale.setScalar(sealPulseScale);
       ud.sealOuter.rotation.z += dt * (isSwitchMode ? -0.65 - prog * 1.25 : 0.45 + prog * 1.1) * slowFactor;
 
       ud.innerMat.color.setHex(subCol);
-      ud.innerMat.opacity = Math.min(1, (0.62 + prog * 0.24 + heartbeat * 0.14) * smoothRise);
+      ud.innerMat.opacity = Math.min(1, (0.62 + prog * 0.24 + heartbeat * 0.14) * smoothRise * ritualFxAlpha);
       ud.sealInner.position.y = 0.06 + floatY * 0.28;
-      ud.sealInner.scale.setScalar(1 + heartbeat * 0.1);
+      ud.sealInner.scale.setScalar((1 + heartbeat * 0.1) * ritualFxScale);
       ud.sealInner.rotation.z += dt * (isSwitchMode ? 0.95 + prog * 1.55 : -(0.75 + prog * 1.4)) * slowFactor;
 
       ud.veilMat.color.setHex(mainCol);
       ud.veilMat.opacity =
-        (0.09 + prog * 0.11 + heartbeat * 0.12 + Math.sin(ud.hoverPhase * 1.5) * 0.02) * smoothRise;
+        (0.09 + prog * 0.11 + heartbeat * 0.12 + Math.sin(ud.hoverPhase * 1.5) * 0.02) * smoothRise * ritualFxAlpha;
       ud.veil.position.y = 0.62 + floatY * 0.5;
-      ud.veil.scale.set(1 - suspenseU * 0.12, 1 + suspenseU * 0.15, 1 - suspenseU * 0.12);
+      const veilXZ = (1 - suspenseU * 0.12) * Math.max(0.76, ritualFxScale);
+      ud.veil.scale.set(veilXZ, 1 + suspenseU * 0.15, veilXZ);
 
       ud.bladeMat.color.setHex(finalLock ? fxCol : teaseStage ? teaseCol : isSwitchMode ? 0x9ef6ff : 0xffe49a);
-      ud.bladeMat.opacity = Math.min(1, (0.52 + prog * 0.28 + heartbeat * 0.16) * smoothRise);
+      ud.bladeMat.opacity = Math.min(1, (0.52 + prog * 0.28 + heartbeat * 0.16) * smoothRise * ritualFxAlpha);
       ud.orbitPhase += dt * (0.95 + prog * 0.95) * slowFactor;
-      const bladeRad = (suspenseU > 0 ? 0.44 - suspenseU * 0.09 : 0.48 - prog * 0.06) + heartbeat * 0.025;
+      const bladeRad =
+        ((suspenseU > 0 ? 0.44 - suspenseU * 0.09 : 0.48 - prog * 0.06) + heartbeat * 0.025) * ritualFxScale;
+      const bladeScale = Math.max(0.74, ritualFxScale);
       for (let k = 0; k < ud.blades.length; k++) {
         const ang = ud.orbitPhase + (k / ud.blades.length) * Math.PI * 2;
         const blade = ud.blades[k];
@@ -2632,6 +3043,7 @@ export class SectSystem {
           Math.sin(ang) * bladeRad
         );
         blade.rotation.set(0.24 - suspenseU * 0.14, -ang + Math.PI * 0.5, 0);
+        blade.scale.setScalar(bladeScale);
       }
 
       if (c.remSec <= 0) {
@@ -2859,7 +3271,9 @@ export class SectSystem {
     // If Lv.5 awaken ceremony is already queued/active, lock in the player's chosen lineage for the Master
     if (isFirstAwaken && d.ceremony && d.ceremony.mode === 'awaken') {
       d.ceremony.targetLn = newLn;
-      this.enqueueLineageCeremony(v);
+      if (!this.ceremonyParticipants.includes(v)) {
+        this.enqueueLineageCeremony(v);
+      }
       this.cb.sfx('ui', v.m.position.x, v.m.position.z);
       this.cb.pop(v.m.position.x, v.m.position.z, `🎯 กำหนดพิธีสาย ${LN[newLn].i} ${lnName}`);
       this.cb.toast(`☯️ กำหนดเป้าหมายพิธีของ ${dispName} เป็น ${LN[newLn].i} ${lnName} — อาจารย์กำลังทำพิธีที่ลานน้ำพุ!`);
@@ -3883,35 +4297,48 @@ export class SectSystem {
     };
   }
 
+  private hasSectFarm(): boolean {
+    return this.world.bl.some((b) => b.t === 35 && !b.dead);
+  }
+
   private canAnyDiscipleBreakthrough(): boolean {
     const el = this.el_();
     return el.length === 0 || el.some((v) => v.sx && v.sx.t < 4);
   }
 
   public getSectLevelState(): SectLevelState {
-    if (!this.st.sectLevel) {
-      this.st.sectLevel = ensureSectLevelState(undefined);
+    const allowPill = this.canAnyDiscipleBreakthrough();
+    if (!this.st.sectLevel || (this.st.sectLevel.questVer ?? 1) < SECT_QUEST_BALANCE_VERSION) {
+      this.st.sectLevel = ensureSectLevelState(this.st.sectLevel, undefined, { allowPill });
     }
     const lv = this.st.sectLevel.lv;
     const today = getLocalDayKey();
-    if (!this.st.sectLevel.daily || this.st.sectLevel.daily.dayKey !== today) {
-      this.st.sectLevel.daily = ensureDailyState(this.st.sectLevel.daily, lv, {
-        allowPill: this.canAnyDiscipleBreakthrough(),
-      });
+    if (
+      !this.st.sectLevel.daily ||
+      this.st.sectLevel.daily.dayKey !== today ||
+      this.st.sectLevel.daily.quests.length !== DAILY_QUEST_COUNT
+    ) {
+      this.st.sectLevel.daily = ensureDailyState(this.st.sectLevel.daily, lv, { allowPill });
     }
     const weekKey = getLocalWeekKey();
-    if (!this.st.sectLevel.weekly || this.st.sectLevel.weekly.periodKey !== weekKey) {
-      this.st.sectLevel.weekly = ensureWeeklyState(this.st.sectLevel.weekly, lv);
+    if (
+      !this.st.sectLevel.weekly ||
+      this.st.sectLevel.weekly.periodKey !== weekKey ||
+      this.st.sectLevel.weekly.quests.length !== WEEKLY_QUEST_COUNT
+    ) {
+      this.st.sectLevel.weekly = ensureWeeklyState(this.st.sectLevel.weekly, lv, { allowPill });
     } else if ((this.st.sectLevel.weekly.questLv || 1) < lv) {
-      syncPeriodRewardsToLevel(this.st.sectLevel.weekly, lv, 'weekly');
+      syncPeriodRewardsToLevel(this.st.sectLevel.weekly, lv, 'weekly', { allowPill });
     }
     const monthKey = getLocalMonthKey();
-    if (!this.st.sectLevel.monthly || this.st.sectLevel.monthly.periodKey !== monthKey) {
-      this.st.sectLevel.monthly = ensureMonthlyState(this.st.sectLevel.monthly, lv, {
-        allowPill: this.canAnyDiscipleBreakthrough(),
-      });
+    if (
+      !this.st.sectLevel.monthly ||
+      this.st.sectLevel.monthly.periodKey !== monthKey ||
+      this.st.sectLevel.monthly.quests.length !== MONTHLY_QUEST_COUNT
+    ) {
+      this.st.sectLevel.monthly = ensureMonthlyState(this.st.sectLevel.monthly, lv, { allowPill });
     } else if ((this.st.sectLevel.monthly.questLv || 1) < lv) {
-      syncPeriodRewardsToLevel(this.st.sectLevel.monthly, lv, 'monthly');
+      syncPeriodRewardsToLevel(this.st.sectLevel.monthly, lv, 'monthly', { allowPill });
     }
     return this.st.sectLevel;
   }
@@ -4105,10 +4532,14 @@ export class SectSystem {
       awakened,
       buildSum,
       gatheredTotal,
+      farmed: sl.counters.farmed || 0,
       slain: sl.counters.slain || 0,
       bosses: sl.counters.bosses || 0,
       towerBest,
       towerClears: sl.counters.towerClears || 0,
+      completedCommissions: sl.completedCommissions || 0,
+      pilled: sl.counters.pilled || 0,
+      expanded: sl.counters.expanded || 0,
     };
 
     return SECT_MILESTONE_CHAINS.map((chain) => {
@@ -4439,7 +4870,7 @@ export class SectSystem {
       this.cb.sfx('quest');
       const tkTxt = b.tickets > 0 ? ` · +${b.tickets}🎫` : '';
       const scTxt = b.scrolls > 0 ? ` · +${b.scrolls}📜` : '';
-      this.cb.toast(`🌟 หีบรายวัน 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.es}🔮${tkTxt}${scTxt}`);
+      this.cb.toast(`🌟 หีบรายวัน ${daily.quests.length}/${daily.quests.length}: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.es}🔮${tkTxt}${scTxt}`);
     }
     this.cb.onUiSync();
     return true;
@@ -4485,7 +4916,7 @@ export class SectSystem {
     if (!silent) {
       this.cb.sfx('quest');
       const scTxt = b.scrolls > 0 ? ` · +${b.scrolls}📜` : '';
-      this.cb.toast(`🗓️ หีบรายสัปดาห์ 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.tickets}🎫${scTxt}`);
+      this.cb.toast(`🗓️ หีบรายสัปดาห์ ${weekly.quests.length}/${weekly.quests.length}: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.tickets}🎫${scTxt}`);
     }
     this.cb.onUiSync();
     return true;
@@ -4531,7 +4962,7 @@ export class SectSystem {
     if (!silent) {
       this.cb.sfx('quest');
       const scTxt = b.scrolls > 0 ? ` · +${b.scrolls}📜` : '';
-      this.cb.toast(`🌕 มหาหีบรายเดือน 5/5: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.tickets}🎫${scTxt}`);
+      this.cb.toast(`🌕 มหาหีบรายเดือน ${monthly.quests.length}/${monthly.quests.length}: +${b.exp} EXP สำนัก · +${b.gems}🪙 · +${b.tickets}🎫${scTxt}`);
     }
     this.cb.onUiSync();
     return true;
@@ -11108,7 +11539,8 @@ export class SectSystem {
       }
       const fountainHub = { x: this.world.FX, z: this.world.FZ };
       const ceremonyActive = !!this.world.ceremonyZone;
-      const rings = ceremonyActive ? [1.14, 1.34] : [0.84, 1.08, 1.3];
+      const outerR = Math.max(1.28, (this.world.ceremonyZone?.r ?? 1.24) + 0.14);
+      const rings = ceremonyActive ? [outerR, outerR + 0.24] : [0.84, 1.08, 1.3];
       const slot = this.pickSpacedSlot(v, fountainHub, rings, 0.44, occupiedSpots, OB, false);
       if (slot && !this.world.onRiver(slot.x, slot.z, 0.14)) {
         return { x: slot.x, z: slot.z, k: 'sit', hubX: fountainHub.x, hubZ: fountainHub.z };
@@ -11603,22 +12035,48 @@ export class SectSystem {
   ): void {
     const d = v.sx;
     if (!d || delta <= 0) return;
-    const q = ensureDiscipleQuest(d, Math.max(1, this.st?.un || 1));
+    const hasFarm = this.hasSectFarm();
+    const q = ensureDiscipleQuest(d, Math.max(1, this.st?.un || 1), { hasFarm });
     if (q.kind !== kind) return;
     if (q.islandIdx != null && islandIdx != null && islandIdx < q.islandIdx) return;
     if (q.cur >= q.target) return;
     const prev = q.cur;
     q.cur = Math.min(q.target, q.cur + delta);
     if (prev < q.target && q.cur >= q.target) {
-      const questBonusExp =
-        d.lv < 5
-          ? Math.round(getDiscipleExpNeed(d.lv) * 0.72)
-          : d.lv < 10
-            ? Math.round(getDiscipleExpNeed(d.lv) * 0.42)
-            : Math.min(350, Math.round(getDiscipleExpNeed(d.lv) * 0.16));
-      this.cb.pop(v.m.position.x, v.m.position.z, `✅ ภารกิจครบ! +${questBonusExp} EXP`);
-      this.grantDiscipleExp(v, questBonusExp);
+      const bonus = getDiscipleQuestBonus(d.lv);
+      const coinBonus = q.rewardGems ?? bonus.gems;
+      if (coinBonus > 0) this.cb.addGems(coinBonus);
+      this.cb.pop(v.m.position.x, v.m.position.z, `✅ ภารกิจครบ! +${bonus.exp} EXP +${coinBonus}🪙`);
+      this.grantDiscipleExp(v, bonus.exp);
     }
+  }
+
+  public rerollDiscipleQuest(vsIdx: number): boolean {
+    const v = this.world.vs[vsIdx];
+    const d = v && !v.wk ? v.sx : null;
+    if (!d) return false;
+    if (d.lv >= CP[d.t]) return false;
+    if (d.lv >= 5 && d.lv < 8 && d.ln >= 0 && d.ln !== 5) return false;
+    const hasFarm = this.hasSectFarm();
+    const cur = ensureDiscipleQuest(d, Math.max(1, this.st?.un || 1), { hasFarm });
+    if (cur.cur >= cur.target) return false;
+    const cost = cur.rerolled ? 5 : 0;
+    if (cost > 0 && this.cb.getGems() < cost) {
+      this.cb.toast(`🪙 เหรียญไม่พอสำหรับเปลี่ยนภารกิจ (ต้องใช้ ${cost}🪙)`);
+      return false;
+    }
+    if (cost > 0) this.cb.addGems(-cost);
+    const next = rollDisciplePersonalQuest(d, Math.max(1, this.st?.un || 1), {
+      hasFarm,
+      prevKind: cur.kind,
+      forceSwitch: true,
+      prevTitle: cur.title,
+    });
+    next.rerolled = true;
+    d.quest = next;
+    this.cb.sfx('ui');
+    this.cb.onUiSync();
+    return true;
   }
 
   public grantDiscipleExp(v: VillagerEntity, gain: number): void {
@@ -11632,12 +12090,13 @@ export class SectSystem {
       }
       return;
     }
-    const q = ensureDiscipleQuest(d, Math.max(1, this.st?.un || 1));
+    const hasFarm = this.hasSectFarm();
+    const q = ensureDiscipleQuest(d, Math.max(1, this.st?.un || 1), { hasFarm });
     d.ex += gain;
     let levelsGained = 0;
     while (d.lv < CP[d.t]) {
       const need = getDiscipleExpNeed(d.lv);
-      const curQuest = ensureDiscipleQuest(d, Math.max(1, this.st?.un || 1));
+      const curQuest = ensureDiscipleQuest(d, Math.max(1, this.st?.un || 1), { hasFarm });
       const questDone = curQuest.cur >= curQuest.target;
       if (d.ex < need || !questDone) {
         if (!questDone && d.ex > need) {
@@ -11652,7 +12111,10 @@ export class SectSystem {
       (d.ln < 0 ? [24, 3, 2, 2, 3] : LN[d.ln].g).forEach((x, k) => {
         d.s[k] = Math.round(((d.s[k] || 0) + x * growthMul) * 10) / 10;
       });
-      d.quest = rollDisciplePersonalQuest(d, Math.max(1, this.st?.un || 1));
+      d.quest = rollDisciplePersonalQuest(d, Math.max(1, this.st?.un || 1), {
+        hasFarm,
+        prevKind: curQuest.kind,
+      });
       if (d.lv >= 5 && d.ln < 0 && !this.isDiscipleOnboarding(d)) {
         this.autoAwakenDiscipleLineage(v);
       }
@@ -12474,8 +12936,8 @@ export class SectSystem {
       if (v.br) this.world.brEnd(v);
       v.brT = v.pkT = 3;
       if (!v.zt) {
-        const spots = this.getHallFrontSpots();
-        v.zt = { x: spots.disciple.x, z: spots.disciple.z };
+        const assignedSpot = this.getAssignedCeremonySpotFor(v);
+        v.zt = { x: assignedSpot.x, z: assignedSpot.z };
       }
       return;
     }
@@ -13794,7 +14256,7 @@ export class SectSystem {
         v.sx.onboard = { step: 'gather', sub: 0, t: 0 };
         v.sx.houseUp = null;
       }
-      ensureDiscipleQuest(v.sx, Math.max(1, this.st?.un || 1));
+      ensureDiscipleQuest(v.sx, Math.max(1, this.st?.un || 1), { hasFarm: this.hasSectFarm() });
       if (ensureDiscipleGear(v.sx)) {
         this.orb(v);
       }
@@ -14653,7 +15115,11 @@ export class SectSystem {
         this.recordSectProgress('slay', 1);
         const isElite = (mIdx & 1) === 1;
         this.grantDiscipleExp(v, 3.5 * (i + 1) * (1 + 0.08 * Math.max(0, d.t || 0)));
-        this.advanceDiscipleQuest(v, 'kill', 1, i);
+        for (const rv of this.world.vs) {
+          if (rv.sx && rv.sx.st === 'raid' && rv.sx.isl === i && !rv.sx.ko) {
+            this.advanceDiscipleQuest(rv, 'kill', 1, i);
+          }
+        }
         if (isElite && i >= 1 && Math.random() < 0.08) {
           this.st.es += 1;
         }
@@ -21769,8 +22235,18 @@ export class SectSystem {
     this.towerRun.loot.exp += exp;
 
     const killerV = this.world.vs[killer.vsIdx];
+    const towerQuestKind: DiscipleQuestKind = tgt.isBoss ? 'boss' : 'kill';
+    for (const pm of this.towerRun.party) {
+      if (pm.ko) continue;
+      const pv = this.world.vs[pm.vsIdx];
+      if (!pv || pv.wk || !pv.sx) continue;
+      this.advanceDiscipleQuest(pv, towerQuestKind, 1);
+      if (pm.vsIdx !== killer.vsIdx) {
+        pm.lv = pv.sx.lv;
+        pm.cp = this.cp(pv.sx);
+      }
+    }
     if (killerV && !killerV.wk && killerV.sx) {
-      this.advanceDiscipleQuest(killerV, tgt.isBoss ? 'boss' : 'kill', 1);
       this.grantDiscipleExp(killerV, exp);
       killer.lv = killerV.sx.lv;
       killer.cp = this.cp(killerV.sx);
@@ -21836,7 +22312,8 @@ export class SectSystem {
     );
     const lowHpReturn = killer.hp < killer.maxHp * 0.42;
     const waitingCandidates = this.getTowerFreeCandidateIndices().length > 0;
-    const shouldRotateToRaid = canRaid && (hasCombatQuest || (killer.sessionWins >= 3 && this.zoneGo(killerV!.sx!) >= 0));
+    const shouldRotateToRaid =
+      canRaid && (hasCombatQuest || (killer.sessionWins >= 3 && !!killerV?.sx && this.zoneGo(killerV.sx) >= 0));
     const shouldRotateSlot = killer.sessionWins >= 4 && waitingCandidates;
 
     if (lowHpReturn || shouldRotateToRaid || shouldRotateSlot) {

@@ -893,156 +893,227 @@ export function getDiscipleExpNeed(lv: number): number {
   return Math.max(45, Math.round(80 + safeLv * 50 + safeLv * safeLv * 2.15));
 }
 
+export const DISCIPLE_QUEST_VER = 2;
+
+export function getDiscipleQuestBonus(lv: number): { exp: number; gems: number } {
+  const safeLv = Math.max(1, Math.round(lv || 1));
+  const need = getDiscipleExpNeed(safeLv);
+  const exp =
+    safeLv < 5
+      ? Math.max(15, Math.round(need * 0.35))
+      : safeLv < 10
+        ? Math.max(25, Math.round(need * 0.22))
+        : Math.min(480, Math.max(40, Math.round(need * 0.14)));
+  const gems = Math.min(18, 2 + Math.floor(safeLv / 6));
+  return { exp, gems };
+}
+
+function getMaxReachableIsland(lv: number, unlockedIslands: number): number {
+  const cap = Math.max(0, Math.floor(unlockedIslands || 1) - 1);
+  let maxZ = 0;
+  for (let zi = 1; zi <= cap; zi++) {
+    if (lv >= zoneUnlockLv(zi)) maxZ = zi;
+    else break;
+  }
+  return maxZ;
+}
+
+function pickQuestText(items: readonly string[]): string {
+  return items[(Math.random() * items.length) | 0] ?? items[0];
+}
+
 export function rollDisciplePersonalQuest(
   d: Pick<DiscipleData, 'lv' | 'ln' | 't' | 'isl'>,
-  unlockedIslands = 1
+  unlockedIslands = 1,
+  opts?: { hasFarm?: boolean; prevKind?: DiscipleQuestKind; forceSwitch?: boolean; prevTitle?: string }
 ): DisciplePersonalQuest {
   const lv = Math.max(1, Math.round(d.lv || 1));
   const ln = d.ln ?? -1;
-  const maxIsl = Math.max(0, unlockedIslands - 1);
-  const pickZone = (pref?: number) => {
-    if (maxIsl <= 0) return 0;
-    if (pref !== undefined && pref >= 0 && pref <= maxIsl) return pref;
-    const minZ = Math.max(0, maxIsl - 1);
-    return minZ + ((Math.random() * (maxIsl - minZ + 1)) | 0);
-  };
+  const hasFarm = opts?.hasFarm ?? false;
+  const prevKind = opts?.prevKind;
+  const rewardGems = getDiscipleQuestBonus(lv).gems;
 
-  if (lv <= 4) {
-    const roll = (lv + ((Math.random() * 3) | 0)) % 3;
-    if (roll === 0) {
-      const target = 3 + (lv - 1) * 2;
-      return { kind: 'wood', title: `ตัดไม้หล่อหลอมกาย ${target} ท่อน`, icon: '🪵', cur: 0, target };
+  const isWorkerRole = lv < 5 || ln < 0 || ln === 5;
+  if (isWorkerRole) {
+    const basePool: DiscipleQuestKind[] = hasFarm
+      ? ['wood', 'stone', 'water', 'herb']
+      : ['wood', 'stone', 'water'];
+    const filtered = prevKind && basePool.length > 1 ? basePool.filter((k) => k !== prevKind) : basePool;
+    const kind = filtered[(Math.random() * filtered.length) | 0] ?? basePool[0];
+    const isLightRes = kind === 'water' || kind === 'herb';
+
+    let target: number;
+    if (lv <= 4) {
+      target = (isLightRes ? 2 : 3) + (lv - 1) * 2;
+    } else if (ln < 0) {
+      target = isLightRes
+        ? 8 + Math.min(20, (lv - 5) * 2)
+        : 10 + Math.min(24, (lv - 5) * 3);
+    } else {
+      // Steward / artisan (ln === 5): smooth monotonic progression, never soft-locked on combat
+      target = isLightRes
+        ? Math.min(110, Math.round(7 + (lv - 4) * 1.6 + Math.floor(lv / 15) * 4))
+        : Math.min(160, Math.round(10 + (lv - 4) * 2.2 + Math.floor(lv / 15) * 6));
     }
-    if (roll === 1) {
-      const target = 3 + (lv - 1) * 2;
-      return { kind: 'stone', title: `สกัดศิลาฝึกจิต ${target} ก้อน`, icon: '🪨', cur: 0, target };
+
+    const fmtT = target.toLocaleString('en');
+    const isSteward = ln === 5 && lv >= 5;
+    if (kind === 'wood') {
+      const title = isSteward
+        ? pickQuestText([
+            `คัดไม้ซ่อมตำหนัก ${fmtT} ท่อน`,
+            `แปรรูปไม้ก่อสร้าง ${fmtT} ท่อน`,
+            `จัดหาเสาไม้สำนัก ${fmtT} ท่อน`,
+          ])
+        : pickQuestText([
+            `ตัดไม้หล่อหลอมกาย ${fmtT} ท่อน`,
+            `หาฟืนเติมเตาโอสถ ${fmtT} ท่อน`,
+            `ฝึกกำลังแขนตัดไม้ ${fmtT} ท่อน`,
+          ]);
+      return { kind, title, icon: '🪵', cur: 0, target, rewardGems, ver: DISCIPLE_QUEST_VER };
     }
-    const target = 2 + (lv - 1) * 2;
-    return { kind: 'water', title: `ตักน้ำพุปราณฝึกจิต ${target} ถัง`, icon: '💧', cur: 0, target };
+    if (kind === 'stone') {
+      const title = isSteward
+        ? pickQuestText([
+            `สกัดศิลาสร้างค่ายกล ${fmtT} ก้อน`,
+            `ขนศิลาเสริมรากฐาน ${fmtT} ก้อน`,
+            `เจียระไนศิลาวิญญาณ ${fmtT} ก้อน`,
+          ])
+        : pickQuestText([
+            `สกัดศิลาฝึกจิต ${fmtT} ก้อน`,
+            `ขนศิลาปูทางสำนัก ${fmtT} ก้อน`,
+            `ฝึกปราณสกัดศิลา ${fmtT} ก้อน`,
+          ]);
+      return { kind, title, icon: '🪨', cur: 0, target, rewardGems, ver: DISCIPLE_QUEST_VER };
+    }
+    if (kind === 'herb') {
+      const title = isSteward
+        ? pickQuestText([
+            `เก็บเกี่ยวสมุนไพรทิพย์ ${fmtT} รอบ`,
+            `ดูแลแปลงข้าววิญญาณ ${fmtT} รอบ`,
+          ])
+        : pickQuestText([
+            `เก็บสมุนไพรบำรุงกาย ${fmtT} รอบ`,
+            `ช่วยเก็บเกี่ยวพืชผล ${fmtT} รอบ`,
+          ]);
+      return { kind, title, icon: '🌾', cur: 0, target, rewardGems, ver: DISCIPLE_QUEST_VER };
+    }
+    const title = isSteward
+      ? pickQuestText([
+          `ตักน้ำพุหล่อเลี้ยงแปลง ${fmtT} ถัง`,
+          `ลำเลียงน้ำปราณคลังหลวง ${fmtT} ถัง`,
+        ])
+      : pickQuestText([
+          `ตักน้ำพุปราณฝึกจิต ${fmtT} ถัง`,
+          `ตักน้ำใสบำรุงตบะ ${fmtT} ถัง`,
+          `ลำเลียงน้ำพุเข้าสำนัก ${fmtT} ถัง`,
+        ]);
+    return { kind: 'water', title, icon: '💧', cur: 0, target, rewardGems, ver: DISCIPLE_QUEST_VER };
   }
 
-  // Lv.5–9: Newly awakened disciples (or stewards gathering materials)
-  if (lv <= 9) {
-    if (ln === 5 || ln < 0) {
-      const roll = (lv + ((Math.random() * 3) | 0)) % 3;
-      if (roll === 0) {
-        const target = 12 + (lv - 5) * 3;
-        return { kind: 'wood', title: `ตัดไม้บำเพ็ญตบะ ${target.toLocaleString('en')} ท่อน`, icon: '🪵', cur: 0, target };
-      }
-      if (roll === 1) {
-        const target = 10 + (lv - 5) * 3;
-        return { kind: 'stone', title: `สกัดศิลาวิญญาณ ${target.toLocaleString('en')} ก้อน`, icon: '🪨', cur: 0, target };
-      }
-      const target = 8 + (lv - 5) * 2;
-      return { kind: 'water', title: `ตักน้ำพุปราณหล่อจิต ${target.toLocaleString('en')} ถัง`, icon: '💧', cur: 0, target };
-    }
-    const z = pickZone(0);
-    const zName = zoneTitle(z);
-    if (lv >= 7 && Math.random() < 0.22) {
-      return {
-        kind: 'boss',
-        title: `ร่วมสยบจ้าวอสูร (${zName}) 1 ครั้ง`,
-        icon: '👹',
-        cur: 0,
-        target: 1,
-        islandIdx: z,
-      };
-    }
-    const target = 18 + (lv - 5) * 6;
-    return {
-      kind: 'kill',
-      title: `ปราบอสูรบน ${zName} ${target.toLocaleString('en')} ตัว`,
-      icon: '⚔️',
-      cur: 0,
-      target,
-      islandIdx: z,
-    };
-  }
+  // Combat disciples (ln >= 0, ln !== 5, lv >= 5): always pick a zone reachable at this disciple's level
+  const maxReachable = getMaxReachableIsland(lv, unlockedIslands);
+  const minZ = Math.max(0, maxReachable - 1);
+  const z = maxReachable <= 0 ? 0 : minZ + ((Math.random() * (maxReachable - minZ + 1)) | 0);
+  const zName = zoneTitle(z);
 
-  // Lv.10+: Island combat & material farming quotas (or mixed craft/combat for stewards)
-  if (ln === 5 && Math.random() < 0.45) {
-    const target = Math.min(1200, 500 + Math.floor((lv - 10) / 3) * 100);
-    const kind: DiscipleQuestKind = Math.random() < 0.55 ? 'wood' : 'stone';
-    return {
-      kind,
-      title:
-        kind === 'wood'
-          ? `ตัดไม้ซ่อมบำรุงสำนัก ${target.toLocaleString('en')} ท่อน`
-          : `สกัดศิลาสร้างค่ายกล ${target.toLocaleString('en')} ก้อน`,
-      icon: kind === 'wood' ? '🪵' : '🪨',
-      cur: 0,
-      target,
-    };
-  }
-
-  if (lv <= 25) {
-    const z = pickZone();
-    const zName = zoneTitle(z);
-    const roll = Math.random();
-    if (roll < 0.72) {
-      const target = 55 + (lv - 10) * 8;
-      return {
-        kind: 'kill',
-        title: `ปราบอสูรบน ${zName} ${target.toLocaleString('en')} ตัว`,
-        icon: '⚔️',
-        cur: 0,
-        target,
-        islandIdx: z,
-      };
-    }
-    const target = lv >= 18 ? 2 : 1;
+  const bossChance = lv < 8 ? 0 : prevKind === 'kill' ? 0.34 : prevKind === 'boss' ? 0.1 : 0.24;
+  const pickBoss =
+    lv >= 8 && opts?.forceSwitch && (prevKind === 'kill' || prevKind === 'boss')
+      ? prevKind === 'kill'
+      : Math.random() < bossChance;
+  if (pickBoss) {
+    const target = Math.min(5, 1 + Math.floor(Math.max(0, lv - 8) / 20));
+    const title = pickQuestText([
+      `ร่วมสยบจ้าวอสูร (${zName}) ${target} ครั้ง`,
+      `ท้าดวลจ้าวอสูร (${zName}) ${target} ครั้ง`,
+      `พิชิตจ้าวอสูร (${zName}) ${target} ครั้ง`,
+    ]);
     return {
       kind: 'boss',
-      title: `ร่วมสยบจ้าวอสูร (${zName}) ${target} ครั้ง`,
+      title,
       icon: '👹',
       cur: 0,
       target,
       islandIdx: z,
+      rewardGems,
+      ver: DISCIPLE_QUEST_VER,
     };
   }
 
-  // Lv.26+ Veteran cultivation trials across unlocked Monster Islands
-  const z = pickZone();
-  const zName = zoneTitle(z);
-  if (Math.random() < 0.65) {
-    const target = Math.min(260, 120 + Math.floor((lv - 26) / 5) * 20);
-    return {
-      kind: 'kill',
-      title: `กวาดล้างอสูร (${zName}) ${target.toLocaleString('en')} ตัว`,
-      icon: '⚔️',
-      cur: 0,
-      target,
-      islandIdx: z,
-    };
-  }
-  const target = Math.min(8, 3 + Math.floor((lv - 26) / 14));
+  const target = Math.min(160, Math.round(10 + (lv - 5) * 2.8));
+  const fmtT = target.toLocaleString('en');
+  const killTitles = [
+    `ปราบอสูรบน ${zName} ${fmtT} ตัว`,
+    `ลาดตระเวนกำจัดอสูร (${zName}) ${fmtT} ตัว`,
+    `กวาดล้างสมุนอสูร (${zName}) ${fmtT} ตัว`,
+  ];
+  const filteredKillTitles = opts?.prevTitle
+    ? killTitles.filter((t) => t !== opts.prevTitle)
+    : killTitles;
+  const title = pickQuestText(filteredKillTitles.length ? filteredKillTitles : killTitles);
   return {
-    kind: 'boss',
-    title: `ร่วมสยบจ้าวอสูร (${zName}) ${target} ครั้ง`,
-    icon: '👹',
+    kind: 'kill',
+    title,
+    icon: '⚔️',
     cur: 0,
     target,
     islandIdx: z,
+    rewardGems,
+    ver: DISCIPLE_QUEST_VER,
   };
 }
 
 export function ensureDiscipleQuest(
   d: DiscipleData,
-  unlockedIslands = 1
+  unlockedIslands = 1,
+  opts?: { hasFarm?: boolean }
 ): DisciplePersonalQuest {
-  const legacyKind = d.quest?.kind as string | undefined;
-  if (
-    d.quest &&
-    d.quest.target > 0 &&
-    d.quest.kind &&
-    d.quest.title &&
-    legacyKind !== 'bone' &&
-    legacyKind !== 'hide' &&
-    !(d.lv < 5 && (d.quest.target > 18 || d.quest.kind === 'herb' || d.quest.kind === 'kill' || d.quest.kind === 'boss'))
-  ) {
-    return d.quest;
+  const q = d.quest;
+  const legacyKind = q?.kind as string | undefined;
+  const lv = Math.max(1, Math.round(d.lv || 1));
+  const ln = d.ln ?? -1;
+  const isLegacy = legacyKind === 'bone' || legacyKind === 'hide';
+
+  if (q && q.target > 0 && q.kind && q.title && !isLegacy) {
+    if (q.cur >= q.target) {
+      q.cur = q.target;
+      if (q.ver !== DISCIPLE_QUEST_VER) q.ver = DISCIPLE_QUEST_VER;
+      if (q.rewardGems == null) q.rewardGems = getDiscipleQuestBonus(lv).gems;
+      return q;
+    }
+
+    const isGather = q.kind === 'wood' || q.kind === 'stone' || q.kind === 'water' || q.kind === 'herb';
+    const isCombat = q.kind === 'kill' || q.kind === 'boss';
+    const isWorkerRole = lv < 5 || ln < 0 || ln === 5;
+    const maxReachable = getMaxReachableIsland(lv, unlockedIslands);
+
+    const valid =
+      !(q.kind === 'herb' && opts?.hasFarm === false) &&
+      !(isWorkerRole && isCombat) &&
+      !(!isWorkerRole && isGather) &&
+      !(isCombat && q.islandIdx != null && (q.islandIdx > maxReachable || q.islandIdx >= Math.max(1, unlockedIslands))) &&
+      !(lv < 5 && q.target > 16) &&
+      !(isWorkerRole && q.target > 180) &&
+      !(q.kind === 'kill' && q.target > 180) &&
+      !(q.kind === 'boss' && q.target > 6);
+
+    if (valid && q.ver === DISCIPLE_QUEST_VER) {
+      q.cur = Math.max(0, Math.min(q.target, Math.floor(q.cur || 0)));
+      if (q.rewardGems == null) q.rewardGems = getDiscipleQuestBonus(lv).gems;
+      return q;
+    }
+
+    if (valid && q.ver !== DISCIPLE_QUEST_VER) {
+      const ratio = Math.max(0, Math.min(0.99, (q.cur || 0) / Math.max(1, q.target)));
+      const next = rollDisciplePersonalQuest(d, unlockedIslands, { hasFarm: opts?.hasFarm });
+      next.cur = Math.min(Math.max(0, next.target - 1), Math.floor(ratio * next.target));
+      d.quest = next;
+      return next;
+    }
   }
-  d.quest = rollDisciplePersonalQuest(d, unlockedIslands);
+
+  d.quest = rollDisciplePersonalQuest(d, unlockedIslands, { hasFarm: opts?.hasFarm });
   return d.quest;
 }
 

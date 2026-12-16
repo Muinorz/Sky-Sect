@@ -274,6 +274,30 @@ export function FollowBar({
         )}
       </div>
 
+      {fa.kind === 'disciple' && fa.quest && (
+        <button
+          type="button"
+          className={`followQuestBar${fa.quest.done ? ' isDone' : fa.quest.expFull ? ' isWarn' : ''}`}
+          title={`ภารกิจประจำตัว: ${fa.quest.title} (${fa.quest.cur.toLocaleString('en')}/${fa.quest.target.toLocaleString('en')}) · แตะเพื่อดูรายละเอียด`}
+          onClick={() => engine?.openFollowedActorInfo()}
+        >
+          <i
+            className="followQuestFill"
+            style={{
+              width: `${Math.max(0, Math.min(100, Math.round((fa.quest.cur / Math.max(1, fa.quest.target)) * 100)))}%`,
+            }}
+          />
+          <span className="followQuestTxt">
+            {fa.quest.icon} {fa.quest.title}
+          </span>
+          <span className="followQuestStat">
+            {fa.quest.done
+              ? '✓ ครบ'
+              : `${fa.quest.expFull ? '⚠️ ' : ''}${fa.quest.cur.toLocaleString('en')}/${fa.quest.target.toLocaleString('en')}`}
+          </span>
+        </button>
+      )}
+
       {fa.kind === 'disciple' &&
         (basic || fa.guardSkill || (fa.skills && fa.skills.length > 0)) && (
           <div className="followCdStrip">

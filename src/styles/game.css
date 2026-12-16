@@ -1075,6 +1075,59 @@ canvas {
   background: linear-gradient(90deg, rgba(39, 157, 240, 0.26), rgba(102, 227, 255, 0.2));
   box-shadow: inset -1px 0 0 rgba(102, 227, 255, 0.55);
 }
+.followQuestBar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  height: 16px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: rgba(12, 7, 3, 0.58);
+  border: 1px solid rgba(255, 224, 150, 0.2);
+  color: #f6e7c4;
+  font: inherit;
+  font-size: 9.8px;
+  line-height: 1;
+  cursor: pointer;
+  overflow: hidden;
+  text-align: left;
+}
+.followQuestBar.isDone {
+  border-color: rgba(74, 222, 128, 0.45);
+}
+.followQuestBar.isWarn {
+  border-color: rgba(251, 191, 36, 0.65);
+}
+.followQuestFill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 0;
+  background: linear-gradient(90deg, rgba(217, 119, 6, 0.28), rgba(245, 158, 11, 0.18));
+  transition: width 0.2s ease;
+}
+.followQuestBar.isDone .followQuestFill {
+  background: linear-gradient(90deg, rgba(22, 163, 74, 0.28), rgba(74, 222, 128, 0.18));
+}
+.followQuestTxt {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.followQuestStat {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 .followAct {
   position: relative;
   z-index: 1;
@@ -14413,19 +14466,26 @@ canvas {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   max-width: 100%;
-  padding: 5px 12px;
-  border-radius: 10px;
-  background: rgba(34, 20, 9, 0.94);
-  border: 1.5px solid #e6ba5a;
-  color: #ffe7a3;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.3;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(24, 15, 8, 0.78);
+  border: 1px solid rgba(230, 186, 90, 0.55);
+  color: rgba(255, 234, 178, 0.92);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.25;
   text-align: center;
-  pointer-events: none;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+.pwaOfflineBannerClose {
+  opacity: 0.65;
+  font-size: 9px;
+  margin-left: 1px;
 }
 
 @media (max-width: 640px) {
@@ -19042,7 +19102,7 @@ canvas {
 .topSectLvTitle {
   font-weight: 700;
   font-size: 11px;
-  max-width: 88px;
+  max-width: 112px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -27917,9 +27977,113 @@ canvas {
   font-size: 11.2px;
 }
 
+.ov .smLvSummaryBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 5px 10px;
+  border: 1px solid #e2cca0;
+  border-radius: 8px;
+  background: #faf2df;
+  color: #4f3a22;
+  font-size: 10.8px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.ov .smTableWrap.isLvFit {
+  flex: 1 1 auto;
+  min-height: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.ov .smTable.isLvTable {
+  flex: 1 1 auto;
+  height: 100%;
+}
+
 .ov .smTable.isLvTable tbody td {
-  height: 30px;
-  padding: 3.5px 8px;
+  height: auto;
+  padding: 4px 8px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.25;
+}
+
+.ov .smLvCell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ov .smLvCell b {
+  font-size: 11.4px;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.ov .smLvCellTitle {
+  font-size: 9.9px;
+  font-weight: 600;
+  line-height: 1.15;
+  opacity: 0.9;
+  word-break: break-word;
+}
+
+.ov .smLvRewards {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: 10.6px;
+  line-height: 1.25;
+  color: #5b462e;
+}
+
+.ov .smLvTok {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ov .smLvTok.isKey {
+  color: #8c440a;
+  font-weight: 700;
+}
+
+.ov .smQuestHeadRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ov .smQuestRerollBtn {
+  height: 19px;
+  padding: 0 6px;
+  font-size: 9.8px;
+  line-height: 1;
+}
+
+.ov .smQuestBarRow {
+  margin-top: 3px;
+}
+
+.ov .smQuestMeta {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ov .smQuestColCell {
+  font-size: 10.6px;
+  color: #3f2e1b;
 }
 
 .ov .smLvStatusSlot {
@@ -30048,9 +30212,29 @@ canvas {
     font-size: 10.4px;
   }
 
+  .ov .smLvSummaryBar {
+    padding: 4px 8px;
+    gap: 2px 6px;
+    font-size: 9.8px;
+  }
+
   .ov .smTable.isLvTable tbody td {
-    height: 28px;
+    height: auto;
     padding: 3px 4px;
+  }
+
+  .ov .smLvCell b {
+    font-size: 10.4px;
+  }
+
+  .ov .smLvCellTitle {
+    font-size: 9px;
+  }
+
+  .ov .smLvRewards {
+    gap: 1.5px 6px;
+    font-size: 9.6px;
+    line-height: 1.22;
   }
 
   .ov .smLvStatusSlot,
@@ -31069,6 +31253,36 @@ canvas {
   box-shadow: inset -1px 0 0 rgba(30, 124, 156, 0.52);
 }
 
+.followQuestBar {
+  background: rgba(255, 252, 244, 0.9);
+  border-color: #dec697;
+  color: #4e3b27;
+}
+
+.followQuestBar.isDone {
+  border-color: rgba(14, 118, 87, 0.45);
+}
+
+.followQuestBar.isWarn {
+  border-color: rgba(180, 83, 9, 0.55);
+}
+
+.followQuestFill {
+  background: linear-gradient(90deg, rgba(200, 122, 18, 0.18), rgba(245, 158, 11, 0.12));
+}
+
+.followQuestBar.isDone .followQuestFill {
+  background: linear-gradient(90deg, rgba(14, 118, 87, 0.18), rgba(52, 211, 153, 0.12));
+}
+
+.followQuestBar.isDone .followQuestStat {
+  color: var(--accent-ok);
+}
+
+.followQuestBar.isWarn .followQuestStat {
+  color: #8c440a;
+}
+
 .followBarStat {
   color: var(--accent-ok);
 }
@@ -31338,10 +31552,10 @@ canvas {
 }
 
 .pwaOfflineBanner {
-  background: #fef7df;
-  border: 1px solid #d49428;
-  color: #783c0c;
-  box-shadow: 0 4px 12px rgba(44, 27, 8, 0.14);
+  background: rgba(254, 249, 232, 0.86);
+  border: 1px solid rgba(196, 146, 62, 0.52);
+  color: #6e3d12;
+  box-shadow: 0 2px 6px rgba(44, 27, 8, 0.08);
 }
 
 /* Lineage Awaken Dock Buttons & Pill (match Sky Sect chrome & .smBtn) */

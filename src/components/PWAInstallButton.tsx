@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useOnlineStatus, usePWAInstall, usePWAUpdate } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
@@ -171,14 +171,49 @@ export function PWAUpdateButton({
   );
 }
 
+let offlineNoticeDismissed = false;
+
 export function OfflineIndicator() {
   const isOnline = useOnlineStatus();
-  if (isOnline) return null;
+  const [visible, setVisible] = useState(() => !isOnline && !offlineNoticeDismissed);
+
+  useEffect(() => {
+    if (isOnline) {
+      offlineNoticeDismissed = false;
+      setVisible(false);
+      return;
+    }
+    if (offlineNoticeDismissed) {
+      setVisible(false);
+      return;
+    }
+    setVisible(true);
+    const timer = window.setTimeout(() => {
+      offlineNoticeDismissed = true;
+      setVisible(false);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [isOnline]);
+
+  if (isOnline || !visible) return null;
 
   return (
-    <div className="pwaOfflineBanner" role="status" aria-live="polite">
+    <button
+      type="button"
+      className="pwaOfflineBanner"
+      role="status"
+      aria-live="polite"
+      aria-label="โหมดออฟไลน์ แตะเพื่อปิด"
+      onClick={() => {
+        offlineNoticeDismissed = true;
+        setVisible(false);
+      }}
+    >
       <span aria-hidden="true">📡</span>
-      <span>โหมดออฟไลน์ · กำลังเล่นจากข้อมูลที่บันทึกไว้ในเครื่อง</span>
-    </div>
+      <span>ออฟไลน์</span>
+      <span className="pwaOfflineBannerClose" aria-hidden="true">
+        ✕
+      </span>
+    </button>
   );
 }
