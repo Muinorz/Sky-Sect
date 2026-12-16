@@ -125,6 +125,7 @@ export interface TowerPartyMember {
   duelEnemyId: string | null;
   sessionWins?: number;
   pendingReturn?: boolean;
+  postCombatWaitT?: number;
 }
 
 export interface TowerEnemyRuntime extends TowerEnemySpec {

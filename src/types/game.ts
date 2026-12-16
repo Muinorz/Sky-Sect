@@ -189,6 +189,7 @@ export interface DiscipleCombatStats {
   dmg: number;
   taken: number;
   heal: number;
+  combatSec?: number;
 }
 
 export interface DiscipleData {
@@ -608,6 +609,8 @@ export interface VillagerEntity {
   kr?: THREE.Group | null;
   raidWarp?: { isl: number; t: number; du: number; rx?: number; rz?: number; ryaw?: number; enterX?: number; enterZ?: number; popSent?: boolean; enterPopSent?: boolean; swallowFx?: boolean } | null;
   retWarp?: { isl: number; t: number; du: number; destSt: 'home' | 'heal'; rx?: number; rz?: number; ryaw?: number; enterX?: number; enterZ?: number; popSent?: boolean; enterPopSent?: boolean; swallowFx?: boolean } | null;
+  lastCombatAt?: number;
+  postCombatPauseT?: number;
   riftExit?: { t: number; du: number; sx: number; sz: number; ex: number; ez: number; ey?: number; isl?: number; yaw: number; col: number; destSt: 'home' | 'heal' | 'raid'; popLabel?: string; healBx?: number; healBz?: number; sleepBedB?: BuildingEntry | null; sleepBedIdx?: number; landed?: boolean } | null;
   dg?: THREE.Group | null;
   ds?: THREE.Group | null;

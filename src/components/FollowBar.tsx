@@ -37,6 +37,7 @@ export function FollowBar({
     : 0;
   const chargeRemSec = fa.chargeRemSec ?? 0;
   const chargeVis = isRunningCharge ? computeChargeVisual(chargePct, isChargeUnleashing) : null;
+  const chargeColInk = chargeVis ? toLightInk(chargeVis.color, '#b45309') : '#b45309';
   const chargeFull = isChargeUnleashing || (isChargingHold && chargePct >= 0.98);
   const chargeDeg = isRunningCharge
     ? `${Math.round(chargePct * 360)}deg`
@@ -290,17 +291,21 @@ export function FollowBar({
                 style={
                   chargeVis
                     ? ({
-                        '--chg-col': chargeVis.color,
+                        '--chg-col': chargeColInk,
                         '--chg-glow': chargeVis.glow,
-                        borderColor:
-                          followSkillKey === 'basic'
-                            ? undefined
-                            : toLightInk(chargeVis.color, '#b45309'),
+                        borderColor: followSkillKey === 'basic' ? undefined : chargeColInk,
                       } as CSSProperties)
                     : undefined
                 }
-                title={`${basic.styleLabel || basic.label} · แตะเพื่อดูรายละเอียด`}
+                title={`${basic.styleLabel || basic.label}${
+                  chargeMax > 0 ? ` · สแตก ${chargeCur}/${chargeMax}` : ''
+                } · แตะเพื่อดูรายละเอียด`}
               >
+                {chargeMax > 0 && chargeCur > 0 && (
+                  <span className={`followStackTag${chargeFull || isRunningCharge ? ' isFull' : ''}`}>
+                    {chargeCur}/{chargeMax}
+                  </span>
+                )}
                 <div
                   className={`followCdIconBox${
                     chargeMax > 0 && (isRunningCharge || chargeCur > 0) ? ' isChargeBox' : ''
@@ -309,7 +314,7 @@ export function FollowBar({
                     {
                       '--cd-deg': basicCooling ? basicDeg : '0deg',
                       '--chg-deg': chargeDeg,
-                      '--chg-col': chargeVis?.color ?? '#ffffff',
+                      '--chg-col': chargeColInk,
                     } as CSSProperties
                   }
                 >
@@ -325,8 +330,7 @@ export function FollowBar({
                         className="followStackRunFill"
                         style={{
                           width: `${Math.round(chargePct * 100)}%`,
-                          background: chargeVis?.color ?? '#fbbf24',
-                          boxShadow: chargeVis?.glow ? `0 0 8px ${chargeVis.glow}` : undefined,
+                          background: chargeColInk,
                         }}
                       />
                     )}
@@ -336,7 +340,7 @@ export function FollowBar({
                         className={`followBasicPip${idx < chargeCur ? ' isOn' : ''}`}
                         style={
                           isRunningCharge && idx < chargeCur && chargeVis
-                            ? { background: chargeVis.color, borderColor: chargeVis.color }
+                            ? { background: chargeColInk, borderColor: '#78350f' }
                             : undefined
                         }
                       />
@@ -359,6 +363,9 @@ export function FollowBar({
                 const cdPct =
                   gs.cdMax > 0 ? Math.max(0, Math.min(100, (gs.cdRem / gs.cdMax) * 100)) : 0;
                 const cdDeg = `${Math.round((cdPct / 100) * 360)}deg`;
+                const guardActivePct =
+                  gs.guardDur > 0 ? Math.max(0, Math.min(100, (gs.activeRem / gs.guardDur) * 100)) : 0;
+                const guardDeg = `${Math.round((guardActivePct / 100) * 360)}deg`;
 
                 return (
                   <button
@@ -372,8 +379,13 @@ export function FollowBar({
                     }`}
                   >
                     <div
-                      className="followCdIconBox"
-                      style={{ '--cd-deg': isCooling ? cdDeg : '0deg' } as CSSProperties}
+                      className={`followCdIconBox${isActive ? ' isGuardActiveBox' : ''}`}
+                      style={
+                        {
+                          '--cd-deg': isCooling ? cdDeg : '0deg',
+                          '--guard-deg': isActive ? guardDeg : '0deg',
+                        } as CSSProperties
+                      }
                     >
                       <span className="followCdEmoji">{gs.icon}</span>
                       {isCooling && <span className="followCdMask" />}

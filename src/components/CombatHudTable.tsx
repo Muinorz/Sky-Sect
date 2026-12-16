@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import { fmtMonsterRespawn, RSB } from '../game/constants';
+import { fmtMonsterRespawn, getBossRespawnSec } from '../game/constants';
 import { computeHpTickBg, SkySectEngine, type HudSnapshot } from '../game/engine';
 import { getEternalEnemyCp } from '../game/tower';
 import {
@@ -231,6 +231,14 @@ export function CombatHudTable({
                         <span className="chMetaLine">
                           <span className="chLvTag">Lv.{r.lv}</span>
                           <span className="chCpTag">⚔️{fmtShortPower(r.cp)}</span>
+                          {(r.hasGuard || r.hasShield || r.hasAtkBuff || r.ultReady) && (
+                            <span className="chBuffRow">
+                              {r.hasGuard && <span title="กำลังตั้งท่าป้องกัน">🛡️</span>}
+                              {r.hasShield && <span title="เกราะกายาทำงาน">💠</span>}
+                              {r.hasAtkBuff && <span title="บัฟพลังโจมตีทีม">🔥</span>}
+                              {r.ultReady && <span title="ท่าไม้ตายพร้อมใช้">⚡</span>}
+                            </span>
+                          )}
                           {r.st === 'heal' && r.healRemSec != null && r.healRemSec > 0 && (
                             <span className="chHealTime">💚{fmtShortHealTime(r.healRemSec)}</span>
                           )}
@@ -239,22 +247,47 @@ export function CombatHudTable({
                     </div>
                   </td>
                   <td className="chColIsl" title={r.islandTitle}>
-                    <span
-                      className={`chIslTag${
-                        r.st === 'raid' || r.st === 'tower'
-                          ? r.ko
-                            ? ' isKo'
-                            : ' isRaid'
-                          : r.st === 'heal'
-                          ? ' isHeal'
-                          : ''
-                      }`}
-                    >
-                      {r.islandLabel}
-                    </span>
+                    <div className="chIslCell">
+                      <span
+                        className={`chIslTag${
+                          r.st === 'raid' || r.st === 'tower'
+                            ? r.ko
+                              ? ' isKo'
+                              : ' isRaid'
+                            : r.st === 'heal'
+                            ? ' isHeal'
+                            : ''
+                        }`}
+                      >
+                        {r.islandLabel}
+                      </span>
+                      {r.targetKind && (
+                        <span
+                          className={`chTargetTag${
+                            r.targetKind === 'boss' || r.targetKind === 'towerBoss' ? ' isBoss' : ' isMob'
+                          }`}
+                        >
+                          {r.targetKind === 'boss'
+                            ? '🐉 บอส'
+                            : r.targetKind === 'minion'
+                            ? '🐺 มอน'
+                            : r.targetKind === 'towerBoss'
+                            ? '👹 บอส'
+                            : '⚔️ ดวล'}
+                        </span>
+                      )}
+                    </div>
                   </td>
-                  <td className="chColNum isDmg" title={Math.round(r.dmg).toLocaleString('en')}>
-                    {fmtCombatNum(r.dmg)}
+                  <td
+                    className="chColNum isDmg"
+                    title={`${Math.round(r.dmg).toLocaleString('en')}${
+                      r.dps > 0 ? ` (${Math.round(r.dps).toLocaleString('en')}/วิ)` : ''
+                    }`}
+                  >
+                    <div className="chDmgStack">
+                      <span>{fmtCombatNum(r.dmg)}</span>
+                      {r.dps > 0 && <span className="chDpsSub">{fmtCombatNum(r.dps)}/วิ</span>}
+                    </div>
                   </td>
                   <td className="chColNum isTaken" title={Math.round(r.taken).toLocaleString('en')}>
                     {fmtCombatNum(r.taken)}
@@ -419,7 +452,7 @@ export function IslandCenterHud({ engine, hud }: IslandCenterHudProps) {
     const bossMax = bossZone.hp * engine.sect.st.m[hud.zoneIdx];
     const bossHp = Math.max(0, Math.ceil(bossEntry.hp));
     const bossPct = Math.max(0, (bossEntry.hp / Math.max(1, bossMax)) * 100);
-    const bossRespawnTotal = RSB[Math.min(hud.zoneIdx, 3)] || 45;
+    const bossRespawnTotal = getBossRespawnSec(hud.zoneIdx) || 30;
     const bossRespawnPct =
       bossEntry.hp <= 0
         ? Math.max(0, Math.min(100, ((bossRespawnTotal - bossEntry.rs) / bossRespawnTotal) * 100))
@@ -439,7 +472,7 @@ export function IslandCenterHud({ engine, hud }: IslandCenterHudProps) {
                   getEternalEnemyCp({
                     maxHp: bossMax,
                     atk: bossZone.atk * (engine.sect.st.m[hud.zoneIdx] || 1),
-                    def: 0,
+                    def: Math.round((32 + hud.zoneIdx * 28) * (engine.sect.st.m[hud.zoneIdx] || 1)),
                   })
                 )}
               </span>

@@ -869,8 +869,20 @@ export const ZCOLS = [
   0x70f088, // 7: Jade Void
 ];
 export const AUC = [0, 0x66e0ff, 0xa0ff70, 0xffd23a, 0xff6adf, 0xff4040, 0xffffff];
-export const RSM = [7, 11, 16, 22];
-export const RSB = [18, 28, 40, 56];
+export const RSM = [6, 8, 11, 14];
+export const RSB = [14, 18, 24, 30];
+
+export function getMinionRespawnSec(zoneIdx: number): number {
+  const z = Math.max(0, zoneIdx | 0);
+  if (z <= 3) return RSM[z];
+  return Math.min(18, RSM[3] + (z - 3) * 2);
+}
+
+export function getBossRespawnSec(zoneIdx: number): number {
+  const z = Math.max(0, zoneIdx | 0);
+  if (z <= 3) return RSB[z];
+  return Math.min(42, RSB[3] + (z - 3) * 4);
+}
 export const LR = ['Lv.1–15', 'Lv.16–35', 'Lv.36–60', 'Lv.61–90'];
 
 export function getDiscipleExpNeed(lv: number): number {

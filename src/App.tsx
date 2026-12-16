@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
 import appIconUrl from './assets/images/sky_sect_app_icon_1797142729897.jpg';
 import { CombatHudTable, IslandCenterHud } from './components/CombatHudTable';
 import type { RosterCategory, RosterModalTab } from './components/DiscipleModals';
@@ -99,6 +99,7 @@ export default function App() {
   const topRef = useRef<HTMLDivElement | null>(null);
   const followBarRef = useRef<HTMLDivElement | null>(null);
   const utilityRowRef = useRef<HTMLDivElement | null>(null);
+  const hudLRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<SkySectEngine | null>(null);
 
   const [hud, setHud] = useState<HudSnapshot | null>(null);
@@ -107,6 +108,7 @@ export default function App() {
   const [homeVisible, setHomeVisible] = useState(true);
   const [confirmHomeReset, setConfirmHomeReset] = useState(false);
   const [hudLTop, setHudLTop] = useState(64);
+  const [combatBodyMaxH, setCombatBodyMaxH] = useState(150);
   const [spHeightPx, setSpHeightPx] = useState(72);
   const [followBottomPx, setFollowBottomPx] = useState(118);
   const [svfBottomPx, setSvfBottomPx] = useState(90);
@@ -350,6 +352,7 @@ export default function App() {
       setFollowBottomPx(nextFollowBottom);
       let nextSvfBottom = baseUtilityBottom + 10;
       let nextFollowClearance = 0;
+      let bottomBarrierTop = vh - baseUtilityBottom;
       if (followBarRef.current) {
         const fbRect = followBarRef.current.getBoundingClientRect();
         const popEl = followBarRef.current.querySelector('.followSkillPop');
@@ -358,11 +361,20 @@ export default function App() {
           fbRect.top > 0 ? Math.min(fbRect.top, popTop > 0 ? popTop : fbRect.top) : 0;
         if (effectiveTop > 0) {
           nextSvfBottom = Math.max(nextSvfBottom, Math.ceil(vh - effectiveTop) + 8);
+          bottomBarrierTop = Math.min(bottomBarrierTop, effectiveTop);
         }
         if (hasFollowedActorBar && vw < 1200 && fbRect.top > 0) {
           nextFollowClearance = Math.max(0, Math.ceil(vh - fbRect.top) - baseSpBottom + 12);
         }
       }
+      const hudLRectTop = hudLRef.current
+        ? hudLRef.current.getBoundingClientRect().top
+        : (topRef.current?.getBoundingClientRect().bottom || 52) + 8;
+      const availCombatBodyH = Math.max(
+        68,
+        Math.min(210, Math.floor(bottomBarrierTop - hudLRectTop - 44))
+      );
+      setCombatBodyMaxH(availCombatBodyH);
       engineRef.current?.setFollowClearance(nextFollowClearance);
       setSvfBottomPx(nextSvfBottom);
     };
@@ -372,6 +384,7 @@ export default function App() {
     if (topRef.current) ro.observe(topRef.current);
     if (utilityRowRef.current) ro.observe(utilityRowRef.current);
     if (followBarRef.current) ro.observe(followBarRef.current);
+    if (hudLRef.current) ro.observe(hudLRef.current);
     window.addEventListener('resize', syncHeights);
     document.addEventListener('fullscreenchange', syncHeights);
     return () => {
@@ -385,6 +398,10 @@ export default function App() {
     followSkillKey,
     spHeightPx,
     hudClean,
+    combatOpen,
+    lineageExpanded,
+    hud?.viewIsl,
+    hud?.towerActive,
     hud?.pendingRecruits,
     hud?.eliteCap,
   ]);
@@ -827,11 +844,15 @@ export default function App() {
           {/* Sub-HUD Row: Left Combat Status Table + Center Live Arena/Boss & Notif Rail + Right Ceremony Dock */}
           <div
             id="subHud"
-            className={!hudClean && (combatOpen || lineageExpanded) ? 'hasExpandedSide' : ''}
-            style={{ top: `${hudLTop}px` }}
+            style={{ top: `${hudLTop}px`, '--svf-bottom': `${svfBottomPx}px` } as CSSProperties}
           >
-            {!hudClean && (
-              <div id="hudL" className={!combatOpen ? 'isCollapsed' : ''}>
+            {!hudClean && !modal && (
+              <div
+                id="hudL"
+                ref={hudLRef}
+                className={!combatOpen ? 'isCollapsed' : ''}
+                style={{ '--combat-body-max-h': `${combatBodyMaxH}px` } as CSSProperties}
+              >
                 <CombatHudTable
                   engine={engine}
                   combatRows={hud.combatRows}

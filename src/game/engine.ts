@@ -20,6 +20,7 @@ import {
   NBIC,
   RECRUIT_COIN_COST,
   RECRUIT_ESS_COST,
+  SKILL_UNLOCK_LVS,
   STORY,
   STORY_ORDER,
   WORKER_SPECIALTIES,
@@ -217,6 +218,12 @@ export interface CombatHudRow {
   dmg: number;
   taken: number;
   heal: number;
+  dps: number;
+  targetKind?: 'boss' | 'minion' | 'towerBoss' | 'towerMob' | null;
+  hasGuard?: boolean;
+  hasShield?: boolean;
+  hasAtkBuff?: boolean;
+  ultReady?: boolean;
   isFollowed: boolean;
 }
 
@@ -2153,14 +2160,20 @@ export class SkySectEngine {
     if (!this.run) return;
     if (!this.isPointInActiveZone(x, z)) return;
     const zoomR = this.getZoomOutRatio();
-    if (zoomR >= 1.38 && (kind === 'player' || kind === 'enemy') && Math.random() < 0.72) return;
-    if (zoomR >= 1.52 && kind === 'skill' && Math.random() < 0.5) return;
+    if (zoomR >= 1.5 && (kind === 'player' || kind === 'enemy') && Math.random() < 0.55) return;
     this._proj.set(x, y, z).project(this.cam);
     if (this._proj.z < -1 || this._proj.z > 1 || Math.abs(this._proj.x) > 1 || Math.abs(this._proj.y) > 1) return;
 
+    let overlapCount = 0;
+    for (let i = 0; i < this.dmgPool.length; i++) {
+      const s = this.dmgPool[i];
+      if (!s.active || s.t > 0.26) continue;
+      if (Math.hypot(s.wx - x, s.wz - z) < 0.95) overlapCount++;
+    }
+
     let slot = this.dmgPool.find((s) => !s.active);
     if (!slot) {
-      if (this.dmgPool.length < 28) {
+      if (this.dmgPool.length < 56) {
         const el = document.createElement('div');
         el.className = 'dmgPop';
         this.dmgRoot.appendChild(el);
@@ -2171,13 +2184,15 @@ export class SkySectEngine {
       }
     }
 
+    const side = overlapCount % 2 === 0 ? 1 : -1;
+    const spreadX = overlapCount > 0 ? side * Math.min(26, Math.ceil(overlapCount / 2) * 11) : 0;
     slot.active = true;
     slot.t = 0;
-    slot.dur = kind === 'crit' ? 1.05 : kind === 'skill' ? 1.0 : 0.88;
+    slot.dur = kind === 'crit' ? 1.08 : kind === 'skill' ? 1.05 : 0.9;
     slot.wx = x;
-    slot.wy = y;
+    slot.wy = y + (kind === 'skill' ? 0.34 : 0) + (overlapCount % 4) * 0.22;
     slot.wz = z;
-    slot.ox = kind === 'skill' ? 0 : (Math.random() - 0.5) * 26;
+    slot.ox = (kind === 'skill' ? 0 : (Math.random() - 0.5) * 18) + spreadX;
     slot.kind = kind;
     slot.el.textContent = text;
     slot.el.className = `dmgPop ${kind}`;
@@ -3227,6 +3242,7 @@ export class SkySectEngine {
     if (pol === 1) {
       this.sect.st.raid = 1;
       this.sect.st.rest = 0;
+      this.sect.clearZoneRetreats();
     }
     this.audio.sfx('ui');
     this.emitHud();
@@ -3320,6 +3336,7 @@ export class SkySectEngine {
   public toggleRaid(): void {
     if (this.sect.st.rest) {
       this.sect.st.rest = 0;
+      this.sect.clearZoneRetreats();
       this.sect.st.raid = 1;
       this.toast('⚔️ สั่งบุกทันที');
     } else {
@@ -6227,6 +6244,38 @@ export class SkySectEngine {
           islandTitle = 'พักฟื้นที่เรือนหมอ';
         }
         const cs = d.cStats;
+        const dmgVal = cs?.dmg || 0;
+        const dpsVal = dmgVal > 0 ? dmgVal / Math.max(2, cs?.combatSec || 2) : 0;
+        const twParty = d.st === 'tower' ? this.sect.towerRun.party.find((m) => m.vsIdx === idx) : undefined;
+        let targetKind: CombatHudRow['targetKind'] = null;
+        if (!isKo && d.st === 'raid' && d.isl >= 0) {
+          const hasMn = !!this.sect.MN[d.isl]?.some((m) => m.hp > 0);
+          const hasBoss = !!this.sect.bossHP[d.isl]?.some((b) => b.hp > 0);
+          if (d.fm && hasMn) targetKind = 'minion';
+          else if (hasBoss) targetKind = 'boss';
+          else if (hasMn) targetKind = 'minion';
+        } else if (!isKo && d.st === 'tower' && twParty) {
+          const foe =
+            this.sect.towerRun.enemies.find((e) => e.id === twParty.duelEnemyId) ??
+            this.sect.towerRun.enemies[twParty.duelSlot];
+          if (foe && foe.hp > 0) {
+            targetKind = foe.isBoss || foe.isElite ? 'towerBoss' : 'towerMob';
+          }
+        }
+        const hasGuard = (v.guardT || 0) > 0 || (v.av2?.guardT || 0) > 0 || (twParty?.guardT || 0) > 0;
+        const hasShield = (v.shieldT || 0) > 0 || (twParty?.shieldT || 0) > 0;
+        const hasAtkBuff =
+          (v.teamAtkBuffT || 0) > 0 ||
+          (twParty?.teamAtkBuffT || 0) > 0 ||
+          (d.st === 'raid' &&
+            d.isl >= 0 &&
+            this.world.vs.some((r) => !r.wk && r.sx?.st === 'raid' && r.sx.isl === d.isl && (r.teamAtkBuffT || 0) > 0));
+        const ultReady =
+          !isKo &&
+          (d.st === 'raid' || d.st === 'tower') &&
+          d.ln >= 0 &&
+          d.lv >= SKILL_UNLOCK_LVS.ult &&
+          Math.max(0, v.skCds?.[3] || 0) <= 0.1;
         const isFollowed =
           this.followedActor?.kind === 'disciple' && this.followedActor.vsIdx === idx;
         combatRows.push({
@@ -6244,9 +6293,15 @@ export class SkySectEngine {
           islandTitle,
           hpPct,
           healRemSec,
-          dmg: cs?.dmg || 0,
+          dmg: dmgVal,
           taken: cs?.taken || 0,
           heal: cs?.heal || 0,
+          dps: dpsVal,
+          targetKind,
+          hasGuard,
+          hasShield,
+          hasAtkBuff,
+          ultReady,
           isFollowed,
         });
       }

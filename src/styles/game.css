@@ -12325,6 +12325,45 @@ canvas {
   background: transparent;
   border: none;
 }
+.chIslCell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5px;
+  line-height: 1.05;
+}
+.chTargetTag {
+  font-size: 6.9px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.chTargetTag.isBoss {
+  color: #ffb088;
+}
+.chTargetTag.isMob {
+  color: #9be7ff;
+}
+.chBuffRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  margin-left: auto;
+  font-size: 7.4px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.chDmgStack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.06;
+}
+.chDpsSub {
+  font-size: 6.9px;
+  font-weight: 700;
+  color: #ffe39a;
+  opacity: 0.85;
+}
 .chColNum.isDmg {
   color: #ffd778;
 }
@@ -30325,6 +30364,19 @@ canvas {
 
 .chIslTag.isHeal {
   color: var(--accent-ok);
+}
+
+.chTargetTag.isBoss {
+  color: #b43c1a;
+}
+
+.chTargetTag.isMob {
+  color: #146c94;
+}
+
+.chDpsSub {
+  color: #6b4b22;
+  opacity: 0.86;
 }
 
 .chColNum.isDmg {
