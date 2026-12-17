@@ -1,5 +1,5 @@
 import {
-  canLineageUseWeaponCategory,
+  canLineageUseWeaponStyle,
   getWeaponStyleCategory,
   TOTAL_LINEAGE_COUNT,
   WEAPON_CATEGORY_META,
@@ -703,7 +703,8 @@ export const WEAPON_SKIN_CATALOG: WeaponSkinDef[] = [
   {
     id: 'wpn_greatsword_dragon',
     style: 'greatsword_dragon',
-    ln: 0,
+    ln: 6,
+    category: 'heavy',
     name: 'ดาบใหญ่มังกรทอง',
     rarity: 3,
     icon: '🐉',
@@ -770,7 +771,8 @@ export const WEAPON_SKIN_CATALOG: WeaponSkinDef[] = [
   {
     id: 'wpn_halberd_sky',
     style: 'halberd_sky',
-    ln: 1,
+    ln: 7,
+    category: 'heavy',
     name: 'ทวนง้าวเทพสงคราม',
     rarity: 3,
     icon: '🔱',
@@ -928,7 +930,8 @@ export const WEAPON_SKIN_CATALOG: WeaponSkinDef[] = [
   {
     id: 'wpn_gauntlet_nano',
     style: 'gauntlet_nano',
-    ln: 4,
+    ln: 8,
+    category: 'mech',
     name: 'ถุงมือนาโนสุริยัน',
     rarity: 2,
     icon: '🦾',
@@ -1167,7 +1170,7 @@ export const WEAPON_SKIN_CATALOG: WeaponSkinDef[] = [
     id: 'wpn_8_plasma',
     style: 'cannon_repeater',
     ln: 8,
-    category: 'mech',
+    category: 'shooter',
     name: 'ปืนกลปราณพลาสมา',
     rarity: 2,
     icon: '💠',
@@ -1229,7 +1232,7 @@ export const WEAPON_SKIN_CATALOG: WeaponSkinDef[] = [
     id: 'wpn_9_celestial',
     style: 'whisk_daoist',
     ln: 9,
-    category: 'arcane',
+    category: 'talisman',
     name: 'แส้เซียนเทวะเก้าชั้นฟ้า',
     rarity: 3,
     icon: '🪷',
@@ -1438,25 +1441,21 @@ export function ensureSectSkinState(st: SectState): SectSkinState {
     }
 
     const defWpn = getDefaultWeaponSkinForLineage(ln);
+    const eqWpn = s.equippedWeaponSkinByLineage[ln];
+    const eqDef = eqWpn ? WEAPON_SKIN_BY_ID[eqWpn] : undefined;
+    const eqValid =
+      Boolean(eqWpn && eqDef && s.unlockedWeaponSkins.includes(eqWpn)) &&
+      canLineageUseWeaponStyle(ln, eqDef!.style, getWeaponSkinCategory(eqDef!));
+
     if (defWpn && defWpn.rarity === 0) {
       if (!s.unlockedWeaponSkins.includes(defWpn.id)) {
         s.unlockedWeaponSkins.push(defWpn.id);
       }
-      const eqWpn = s.equippedWeaponSkinByLineage[ln];
-      if (!eqWpn || !WEAPON_SKIN_BY_ID[eqWpn] || !s.unlockedWeaponSkins.includes(eqWpn)) {
+      if (!eqValid) {
         s.equippedWeaponSkinByLineage[ln] = defWpn.id;
       }
-    } else {
-      const eqWpn = s.equippedWeaponSkinByLineage[ln];
-      const def = eqWpn ? WEAPON_SKIN_BY_ID[eqWpn] : undefined;
-      if (
-        eqWpn &&
-        (!def ||
-          !s.unlockedWeaponSkins.includes(eqWpn) ||
-          !canLineageUseWeaponCategory(ln, getWeaponSkinCategory(def)))
-      ) {
-        delete s.equippedWeaponSkinByLineage[ln];
-      }
+    } else if (eqWpn && !eqValid) {
+      delete s.equippedWeaponSkinByLineage[ln];
     }
   }
   setActiveSectSkins(s);
@@ -1481,7 +1480,7 @@ export function getActiveWeaponSkin(
   if (ln < 0 || ln >= TOTAL_LINEAGE_COUNT) return undefined;
   const id = skins?.equippedWeaponSkinByLineage?.[ln];
   const def = getWeaponSkinDef(id);
-  if (def && canLineageUseWeaponCategory(ln, getWeaponSkinCategory(def))) return def;
+  if (def && canLineageUseWeaponStyle(ln, def.style, getWeaponSkinCategory(def))) return def;
   return getDefaultWeaponSkinForLineage(ln);
 }
 

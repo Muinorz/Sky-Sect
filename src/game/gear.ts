@@ -1,5 +1,6 @@
 import {
   canLineageUseWeaponCategory,
+  canLineageUseWeaponStyle,
   getWeaponCategoryPerk,
   getWeaponStyleCategory,
   LINEAGE_CADENCE,
@@ -221,16 +222,6 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       weight: 0.95,
     },
     {
-      style: 'greatsword_dragon',
-      ln: 0,
-      animGroup: 'sword',
-      names: ['ดาบใหญ่สำริด', 'ดาบยักษ์เกล็ดมังกร', 'ดาบใหญ่มังกรทอง', 'ดาบจักรพรรดิมังกรทลายภพ'],
-      icon: '⚔️',
-      weights: [10, 10, 4, 1, 1],
-      fxColor: 0xffbf3c,
-      weight: 0.9,
-    },
-    {
       style: 'sword_lotus_twin',
       ln: 0,
       animGroup: 'sword',
@@ -291,16 +282,6 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       icon: '🪓',
       weights: [12, 10, 4, 1, 1],
       fxColor: 0xff622e,
-      weight: 0.95,
-    },
-    {
-      style: 'halberd_sky',
-      ln: 1,
-      animGroup: 'hammer',
-      names: ['ทวนง้าวเหล็กกล้า', 'ง้าวจันทร์เสี้ยว', 'ทวนง้าวเทพสงคราม', 'ทวนง้าวฟ้าทลายทัพสวรรค์'],
-      icon: '🔱',
-      weights: [10, 10, 3, 4, 1],
-      fxColor: 0xff3b3b,
       weight: 0.95,
     },
   ],
@@ -421,17 +402,8 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       names: ['หน้าไม้ไม้จันทน์', 'กระบอกยันต์กลไก', 'คันธนูค่ายกล', 'ศรกลสวรรค์ไร้พ่าย'],
       icon: '🏹',
       weights: [6, 8, 3, 3, 7],
+      fxColor: undefined,
       weight: 1.05,
-    },
-    {
-      style: 'gauntlet_nano',
-      ln: 4,
-      animGroup: 'gauntlet',
-      names: ['ปลอกแขนกลฝึกหัด', 'ปลอกแขนกลแสง', 'ถุงมือนาโนสุริยัน', 'เกราะแขนดารานาโนเทค'],
-      icon: '🦾',
-      weights: [6, 7, 4, 3, 7],
-      fxColor: 0xff6a3d,
-      weight: 0.95,
     },
     {
       style: 'crossbow_dragon',
@@ -602,28 +574,6 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       fxColor: 0xff5a5a,
       weight: 1.0,
     },
-    {
-      style: 'sword_frost',
-      ln: 7,
-      category: 'blade',
-      animGroup: 'sword',
-      names: ['กระบี่ผลึกหิมะ', 'กระบี่เหมันต์เยือกแข็ง', 'กระบี่เกล็ดหิมะสวรรค์', 'กระบี่เหมันต์นิรันดร์กาล'],
-      icon: '❄️',
-      weights: [6, 9, 3, 5, 2],
-      fxColor: 0x7ae8ff,
-      weight: 0.8,
-    },
-    {
-      style: 'hammer_thor',
-      ln: 7,
-      category: 'heavy',
-      animGroup: 'hammer',
-      names: ['ค้อนศิลาสายฟ้า', 'ค้อนอสนีบาต', 'ค้อนเทพโยเนียร์', 'ค้อนอสนีบาตทลายสวรรค์'],
-      icon: '🔨',
-      weights: [12, 9, 4, 2, 2],
-      fxColor: 0x6ce8ff,
-      weight: 0.75,
-    },
   ],
 
   // 8: สายปืนกล (shooter, mech)
@@ -709,17 +659,6 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       fxColor: 0xffd24a,
       weight: 0.9,
     },
-    {
-      style: 'wand_elder',
-      ln: 9,
-      category: 'arcane',
-      animGroup: 'wand',
-      names: ['ไม้กายสิทธิ์แกนอสูร', 'ไม้กายสิทธิ์อสนี', 'ไม้กายสิทธิ์เอลเดอร์', 'ไม้กายสิทธิ์มหาจอมเวท'],
-      icon: '🪄',
-      weights: [4, 8, 2, 5, 7],
-      fxColor: 0xa0f8ff,
-      weight: 0.8,
-    },
   ],
 
   // 10: สายหมัดปราณ (brawl, blade)
@@ -745,26 +684,6 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       weights: [12, 8, 4, 5, 1],
       fxColor: 0xff8a30,
       weight: 1.0,
-    },
-    {
-      style: 'shield_xianxia',
-      ln: 10,
-      category: 'brawl',
-      animGroup: 'shield',
-      names: ['โล่ไม้ศิลา', 'โล่เหล็กไหล', 'โล่พยัคฆ์คำราม', 'โล่เทพอสูรเสวียนอู่'],
-      icon: '🛡️',
-      weights: [20, 5, 8, 1, 1],
-      weight: 0.7,
-    },
-    {
-      style: 'sword_classic',
-      ln: 10,
-      category: 'blade',
-      animGroup: 'sword',
-      names: ['กระบี่ไม้ไผ่', 'กระบี่เหล็กกล้า', 'กระบี่เมฆาคล้อย', 'กระบี่เซียนทะลายฟ้า'],
-      icon: '⚔️',
-      weights: [4, 10, 2, 6, 1],
-      weight: 0.7,
     },
   ],
 
@@ -802,17 +721,6 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       weights: [4, 9, 2, 8, 2],
       fxColor: 0xc588ff,
       weight: 0.9,
-    },
-    {
-      style: 'chakram_star',
-      ln: 11,
-      category: 'shooter',
-      animGroup: 'gauntlet',
-      names: ['วงแหวนเหล็กกล้า', 'กงจักรแสงจันทร์', 'กงจักรดาราจักร', 'กงจักรดาราจักรนิรันดร์'],
-      icon: '💫',
-      weights: [4, 8, 3, 5, 5],
-      fxColor: 0xb682ff,
-      weight: 0.8,
     },
   ],
 };
@@ -947,9 +855,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 0, 2],
     ],
     isRanged: false,
-    rangeMinion: 1.66,
-    rangeBoss: 2.21,
-    comfortDist: 0.66,
+    rangeMinion: 1.12,
+    rangeBoss: 1.52,
+    comfortDist: 0.5,
     aoeTargets: 2,
     aoeRatio: 0.72,
     dmgMul: 1.03,
@@ -980,9 +888,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 4, 5],
     ],
     isRanged: false,
-    rangeMinion: 1.7,
-    rangeBoss: 2.25,
-    comfortDist: 0.68,
+    rangeMinion: 1.16,
+    rangeBoss: 1.56,
+    comfortDist: 0.52,
     aoeTargets: 2,
     aoeRatio: 0.78,
     dmgMul: 1.02,
@@ -1013,9 +921,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 1, 5],
     ],
     isRanged: false,
-    rangeMinion: 1.52,
-    rangeBoss: 2.07,
-    comfortDist: 0.61,
+    rangeMinion: 1.04,
+    rangeBoss: 1.44,
+    comfortDist: 0.46,
     aoeTargets: 2,
     aoeRatio: 0.78,
     dmgMul: 1.06,
@@ -1047,10 +955,10 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 4, 1],
       [1, 3, 0],
     ],
-    isRanged: true,
-    rangeMinion: 2.36,
-    rangeBoss: 2.91,
-    comfortDist: 1.32,
+    isRanged: false,
+    rangeMinion: 1.08,
+    rangeBoss: 1.48,
+    comfortDist: 0.48,
     aoeTargets: 3,
     aoeRatio: 0.76,
     dmgMul: 1.02,
@@ -1082,9 +990,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [3, 2, 5],
     ],
     isRanged: false,
-    rangeMinion: 1.86,
-    rangeBoss: 2.41,
-    comfortDist: 0.74,
+    rangeMinion: 1.24,
+    rangeBoss: 1.64,
+    comfortDist: 0.56,
     aoeTargets: 3,
     aoeRatio: 0.78,
     dmgMul: 1.18,
@@ -1116,10 +1024,10 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 1, 5],
       [3, 0, 4],
     ],
-    isRanged: true,
-    rangeMinion: 2.54,
-    rangeBoss: 3.09,
-    comfortDist: 1.42,
+    isRanged: false,
+    rangeMinion: 1.02,
+    rangeBoss: 1.42,
+    comfortDist: 0.45,
     aoeTargets: 2,
     aoeRatio: 0.78,
     dmgMul: 1.04,
@@ -1152,9 +1060,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 3, 1],
     ],
     isRanged: true,
-    rangeMinion: 2.7,
-    rangeBoss: 3.25,
-    comfortDist: 1.51,
+    rangeMinion: 1.98,
+    rangeBoss: 2.38,
+    comfortDist: 1.19,
     aoeTargets: 2,
     aoeRatio: 0.8,
     dmgMul: 1.02,
@@ -1185,9 +1093,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 2, 5],
     ],
     isRanged: true,
-    rangeMinion: 3.18,
-    rangeBoss: 3.73,
-    comfortDist: 1.78,
+    rangeMinion: 2.15,
+    rangeBoss: 2.55,
+    comfortDist: 1.29,
     aoeTargets: 3,
     aoeRatio: 0.78,
     dmgMul: 1.04,
@@ -1218,9 +1126,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [3, 2, 4],
     ],
     isRanged: true,
-    rangeMinion: 3.22,
-    rangeBoss: 3.77,
-    comfortDist: 1.8,
+    rangeMinion: 2.18,
+    rangeBoss: 2.58,
+    comfortDist: 1.31,
     aoeTargets: 3,
     aoeRatio: 0.78,
     dmgMul: 1.08,
@@ -1253,9 +1161,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 2, 3],
     ],
     isRanged: true,
-    rangeMinion: 3.36,
-    rangeBoss: 3.91,
-    comfortDist: 1.88,
+    rangeMinion: 2.26,
+    rangeBoss: 2.66,
+    comfortDist: 1.36,
     aoeTargets: 2,
     aoeRatio: 0.82,
     dmgMul: 1.0,
@@ -1286,9 +1194,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 3, 5],
     ],
     isRanged: true,
-    rangeMinion: 2.42,
-    rangeBoss: 2.97,
-    comfortDist: 1.36,
+    rangeMinion: 1.66,
+    rangeBoss: 2.06,
+    comfortDist: 1.0,
     aoeTargets: 2,
     aoeRatio: 0.76,
     dmgMul: 1.0,
@@ -1321,9 +1229,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 3, 4],
     ],
     isRanged: true,
-    rangeMinion: 2.5,
-    rangeBoss: 3.05,
-    comfortDist: 1.4,
+    rangeMinion: 1.7,
+    rangeBoss: 2.1,
+    comfortDist: 1.02,
     aoeTargets: 2,
     aoeRatio: 0.78,
     dmgMul: 0.98,
@@ -1355,9 +1263,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 4, 0],
     ],
     isRanged: true,
-    rangeMinion: 3.66,
-    rangeBoss: 4.21,
-    comfortDist: 2.05,
+    rangeMinion: 2.48,
+    rangeBoss: 2.88,
+    comfortDist: 1.49,
     aoeTargets: 2,
     aoeRatio: 0.8,
     dmgMul: 1.02,
@@ -1388,9 +1296,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 4, 3],
     ],
     isRanged: false,
-    rangeMinion: 1.74,
-    rangeBoss: 2.29,
-    comfortDist: 0.7,
+    rangeMinion: 1.14,
+    rangeBoss: 1.54,
+    comfortDist: 0.51,
     aoeTargets: 2,
     aoeRatio: 0.78,
     dmgMul: 1.04,
@@ -1425,9 +1333,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 5, 4],
     ],
     isRanged: false,
-    rangeMinion: 1.78,
-    rangeBoss: 2.33,
-    comfortDist: 0.71,
+    rangeMinion: 1.18,
+    rangeBoss: 1.58,
+    comfortDist: 0.53,
     aoeTargets: 3,
     aoeRatio: 0.76,
     dmgMul: 1.02,
@@ -1458,9 +1366,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 2, 4],
     ],
     isRanged: false,
-    rangeMinion: 1.94,
-    rangeBoss: 2.49,
-    comfortDist: 0.78,
+    rangeMinion: 1.34,
+    rangeBoss: 1.74,
+    comfortDist: 0.6,
     aoeTargets: 3,
     aoeRatio: 0.8,
     dmgMul: 1.16,
@@ -1493,9 +1401,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 3, 1, 5],
     ],
     isRanged: false,
-    rangeMinion: 1.68,
-    rangeBoss: 2.23,
-    comfortDist: 0.67,
+    rangeMinion: 1.1,
+    rangeBoss: 1.5,
+    comfortDist: 0.5,
     aoeTargets: 2,
     aoeRatio: 0.8,
     dmgMul: 0.98,
@@ -1526,9 +1434,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [2, 4, 2],
     ],
     isRanged: false,
-    rangeMinion: 1.9,
-    rangeBoss: 2.45,
-    comfortDist: 0.76,
+    rangeMinion: 1.28,
+    rangeBoss: 1.68,
+    comfortDist: 0.58,
     aoeTargets: 3,
     aoeRatio: 0.8,
     dmgMul: 1.2,
@@ -1561,9 +1469,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [3, 4, 5],
     ],
     isRanged: false,
-    rangeMinion: 2.18,
-    rangeBoss: 2.72,
-    comfortDist: 0.86,
+    rangeMinion: 1.44,
+    rangeBoss: 1.84,
+    comfortDist: 0.65,
     aoeTargets: 3,
     aoeRatio: 0.78,
     dmgMul: 1.1,
@@ -1596,9 +1504,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 4, 2],
     ],
     isRanged: true,
-    rangeMinion: 3.3,
-    rangeBoss: 3.85,
-    comfortDist: 1.85,
+    rangeMinion: 2.22,
+    rangeBoss: 2.62,
+    comfortDist: 1.33,
     aoeTargets: 4,
     aoeRatio: 0.75,
     dmgMul: 1.04,
@@ -1630,9 +1538,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [3, 4, 2],
     ],
     isRanged: true,
-    rangeMinion: 3.26,
-    rangeBoss: 3.81,
-    comfortDist: 1.83,
+    rangeMinion: 2.2,
+    rangeBoss: 2.6,
+    comfortDist: 1.32,
     aoeTargets: 3,
     aoeRatio: 0.8,
     dmgMul: 1.08,
@@ -1665,9 +1573,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 2, 4],
     ],
     isRanged: true,
-    rangeMinion: 2.46,
-    rangeBoss: 3.01,
-    comfortDist: 1.38,
+    rangeMinion: 1.68,
+    rangeBoss: 2.08,
+    comfortDist: 1.01,
     aoeTargets: 2,
     aoeRatio: 0.78,
     dmgMul: 0.98,
@@ -1700,9 +1608,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 3, 4],
     ],
     isRanged: true,
-    rangeMinion: 2.58,
-    rangeBoss: 3.13,
-    comfortDist: 1.44,
+    rangeMinion: 1.76,
+    rangeBoss: 2.16,
+    comfortDist: 1.06,
     aoeTargets: 2,
     aoeRatio: 0.78,
     dmgMul: 0.98,
@@ -1735,9 +1643,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 4, 2],
     ],
     isRanged: true,
-    rangeMinion: 2.64,
-    rangeBoss: 3.19,
-    comfortDist: 1.48,
+    rangeMinion: 1.8,
+    rangeBoss: 2.2,
+    comfortDist: 1.08,
     aoeTargets: 2,
     aoeRatio: 0.8,
     dmgMul: 1.0,
@@ -1772,9 +1680,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 0, 4],
     ],
     isRanged: true,
-    rangeMinion: 3.74,
-    rangeBoss: 4.29,
-    comfortDist: 2.09,
+    rangeMinion: 2.54,
+    rangeBoss: 2.94,
+    comfortDist: 1.52,
     aoeTargets: 3,
     aoeRatio: 0.76,
     dmgMul: 1.0,
@@ -1807,9 +1715,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 2, 4],
     ],
     isRanged: true,
-    rangeMinion: 3.6,
-    rangeBoss: 4.15,
-    comfortDist: 2.02,
+    rangeMinion: 2.4,
+    rangeBoss: 2.8,
+    comfortDist: 1.44,
     aoeTargets: 3,
     aoeRatio: 0.82,
     dmgMul: 1.06,
@@ -1841,9 +1749,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 3, 5],
     ],
     isRanged: true,
-    rangeMinion: 3.54,
-    rangeBoss: 4.09,
-    comfortDist: 1.98,
+    rangeMinion: 2.36,
+    rangeBoss: 2.76,
+    comfortDist: 1.42,
     aoeTargets: 3,
     aoeRatio: 0.78,
     dmgMul: 1.02,
@@ -1874,9 +1782,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 0, 2],
     ],
     isRanged: true,
-    rangeMinion: 2.92,
-    rangeBoss: 3.47,
-    comfortDist: 1.64,
+    rangeMinion: 1.92,
+    rangeBoss: 2.32,
+    comfortDist: 1.15,
     aoeTargets: 2,
     aoeRatio: 0.78,
     dmgMul: 1.06,
@@ -1909,9 +1817,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 2, 1],
     ],
     isRanged: true,
-    rangeMinion: 3.02,
-    rangeBoss: 3.57,
-    comfortDist: 1.69,
+    rangeMinion: 1.96,
+    rangeBoss: 2.36,
+    comfortDist: 1.18,
     aoeTargets: 2,
     aoeRatio: 0.8,
     dmgMul: 1.02,
@@ -1942,9 +1850,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 3, 5],
     ],
     isRanged: true,
-    rangeMinion: 2.82,
-    rangeBoss: 3.37,
-    comfortDist: 1.58,
+    rangeMinion: 1.88,
+    rangeBoss: 2.28,
+    comfortDist: 1.13,
     aoeTargets: 3,
     aoeRatio: 0.74,
     dmgMul: 1.0,
@@ -1977,9 +1885,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 3, 1, 4],
     ],
     isRanged: true,
-    rangeMinion: 3.4,
-    rangeBoss: 3.95,
-    comfortDist: 1.9,
+    rangeMinion: 2.12,
+    rangeBoss: 2.52,
+    comfortDist: 1.27,
     aoeTargets: 3,
     aoeRatio: 0.76,
     dmgMul: 1.0,
@@ -2010,9 +1918,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 2, 5],
     ],
     isRanged: true,
-    rangeMinion: 3.5,
-    rangeBoss: 4.05,
-    comfortDist: 1.96,
+    rangeMinion: 2.18,
+    rangeBoss: 2.58,
+    comfortDist: 1.31,
     aoeTargets: 4,
     aoeRatio: 0.78,
     dmgMul: 1.14,
@@ -2044,9 +1952,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 3, 5],
     ],
     isRanged: false,
-    rangeMinion: 1.8,
-    rangeBoss: 2.35,
-    comfortDist: 0.72,
+    rangeMinion: 1.22,
+    rangeBoss: 1.62,
+    comfortDist: 0.55,
     aoeTargets: 3,
     aoeRatio: 0.78,
     dmgMul: 1.1,
@@ -2077,9 +1985,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 2, 5],
     ],
     isRanged: false,
-    rangeMinion: 1.88,
-    rangeBoss: 2.43,
-    comfortDist: 0.75,
+    rangeMinion: 1.26,
+    rangeBoss: 1.66,
+    comfortDist: 0.57,
     aoeTargets: 3,
     aoeRatio: 0.8,
     dmgMul: 1.18,
@@ -2111,9 +2019,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 2, 5],
     ],
     isRanged: false,
-    rangeMinion: 1.82,
-    rangeBoss: 2.37,
-    comfortDist: 0.73,
+    rangeMinion: 1.24,
+    rangeBoss: 1.64,
+    comfortDist: 0.56,
     aoeTargets: 3,
     aoeRatio: 0.78,
     dmgMul: 1.06,
@@ -2147,9 +2055,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 1, 2],
     ],
     isRanged: false,
-    rangeMinion: 1.96,
-    rangeBoss: 2.51,
-    comfortDist: 0.78,
+    rangeMinion: 1.34,
+    rangeBoss: 1.74,
+    comfortDist: 0.6,
     aoeTargets: 3,
     aoeRatio: 0.82,
     dmgMul: 1.2,
@@ -2181,9 +2089,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 4, 5],
     ],
     isRanged: false,
-    rangeMinion: 2.02,
-    rangeBoss: 2.57,
-    comfortDist: 0.81,
+    rangeMinion: 1.38,
+    rangeBoss: 1.78,
+    comfortDist: 0.62,
     aoeTargets: 3,
     aoeRatio: 0.82,
     dmgMul: 1.16,
@@ -2218,9 +2126,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [3, 0, 5],
     ],
     isRanged: false,
-    rangeMinion: 2.24,
-    rangeBoss: 2.79,
-    comfortDist: 0.9,
+    rangeMinion: 1.48,
+    rangeBoss: 1.88,
+    comfortDist: 0.67,
     aoeTargets: 3,
     aoeRatio: 0.82,
     dmgMul: 1.12,
@@ -2253,9 +2161,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 3, 5],
     ],
     isRanged: true,
-    rangeMinion: 3.46,
-    rangeBoss: 4.01,
-    comfortDist: 1.94,
+    rangeMinion: 2.34,
+    rangeBoss: 2.74,
+    comfortDist: 1.4,
     aoeTargets: 3,
     aoeRatio: 0.8,
     dmgMul: 1.04,
@@ -2288,9 +2196,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 3, 4],
     ],
     isRanged: true,
-    rangeMinion: 2.75,
-    rangeBoss: 3.3,
-    comfortDist: 1.54,
+    rangeMinion: 1.84,
+    rangeBoss: 2.24,
+    comfortDist: 1.1,
     aoeTargets: 3,
     aoeRatio: 0.82,
     dmgMul: 1.02,
@@ -2325,9 +2233,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 3, 4],
     ],
     isRanged: false,
-    rangeMinion: 1.32,
-    rangeBoss: 1.87,
-    comfortDist: 0.56,
+    rangeMinion: 0.9,
+    rangeBoss: 1.3,
+    comfortDist: 0.42,
     aoeTargets: 2,
     aoeRatio: 0.8,
     dmgMul: 1.05,
@@ -2360,9 +2268,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [3, 1, 5],
     ],
     isRanged: false,
-    rangeMinion: 1.44,
-    rangeBoss: 1.99,
-    comfortDist: 0.58,
+    rangeMinion: 0.96,
+    rangeBoss: 1.36,
+    comfortDist: 0.44,
     aoeTargets: 2,
     aoeRatio: 0.76,
     dmgMul: 1.04,
@@ -2410,19 +2318,19 @@ export function getDiscipleWeaponCategory(d?: DiscipleData | null): WeaponCatego
 }
 
 export const LINEAGE_BASE_RANGE: Record<number, number> = {
-  [-1]: 1.4,
-  0: 1.66,
-  1: 1.52,
-  2: 3.18,
-  3: 2.42,
-  4: 3.66,
-  5: 2.92,
-  6: 1.96,
-  7: 2.24,
-  8: 3.46,
-  9: 2.75,
-  10: 1.32,
-  11: 1.44,
+  [-1]: 1.05,
+  0: 1.12,
+  1: 1.04,
+  2: 2.15,
+  3: 1.66,
+  4: 2.48,
+  5: 1.92,
+  6: 1.34,
+  7: 1.48,
+  8: 2.34,
+  9: 1.84,
+  10: 0.9,
+  11: 0.96,
 };
 
 export type AttackRangeSource = 'skin' | 'weapon' | 'lineage';
@@ -2487,25 +2395,25 @@ export function getDiscipleAttackRange(
     isRanged = weaponProf.isRanged;
   }
 
-  effectiveRange = Number(Math.max(1.25, Math.min(3.9, effectiveRange)).toFixed(2));
-  const bossBonus = 0.55;
-  const chargedRange = Number(Math.min(4.2, effectiveRange + (isRanged ? 0.35 : 0.42)).toFixed(2));
+  effectiveRange = Number(Math.max(0.84, Math.min(2.6, effectiveRange)).toFixed(2));
+  const bossBonus = 0.4;
+  const chargedRange = Number(Math.min(2.85, effectiveRange + (isRanged ? 0.25 : 0.3)).toFixed(2));
   const comfortDist = Number(
     (isRanged
-      ? Math.max(0.95, Math.min(2.15, effectiveRange * 0.56))
-      : Math.max(0.55, Math.min(1.05, effectiveRange * 0.42))
+      ? Math.max(0.86, Math.min(1.52, effectiveRange * 0.6))
+      : Math.max(0.42, Math.min(0.76, effectiveRange * 0.45))
     ).toFixed(2)
   );
 
   let tierKey: DiscipleAttackRangeInfo['tierKey'] = 'melee';
   let tierLabel = 'ระยะประชิด';
-  if (effectiveRange < 1.62) {
+  if (effectiveRange < 1.08) {
     tierKey = 'close';
     tierLabel = 'ประชิดตัว';
-  } else if (effectiveRange < 2.28) {
+  } else if (effectiveRange < 1.54) {
     tierKey = 'melee';
     tierLabel = 'ระยะประชิด';
-  } else if (effectiveRange < 3.05) {
+  } else if (effectiveRange < 2.05) {
     tierKey = 'mid';
     tierLabel = 'ระยะกลาง';
   } else {
@@ -2780,7 +2688,7 @@ export function createStarterGearItem(
   };
 }
 
-export function ensureDiscipleGear(d: DiscipleData): boolean {
+export function ensureDiscipleGear(d: DiscipleData, inv?: GearItem[]): boolean {
   let changed = false;
   d.eq = d.eq || {};
   for (const slot of GEAR_SLOTS) {
@@ -2824,6 +2732,20 @@ export function ensureDiscipleGear(d: DiscipleData): boolean {
         cur.category = resolvedCat;
         changed = true;
       }
+      if (!canLineageUseWeaponStyle(d.ln, cur.style, resolvedCat)) {
+        if (!cur.personal && inv) {
+          inv.unshift(cur);
+          d.eq.weapon = createStarterGearItem('weapon', d.ln, 1, 0);
+        } else {
+          d.eq.weapon = createStarterGearItem(
+            'weapon',
+            d.ln,
+            Math.max(1, cur.lv || 1),
+            cur.rarity
+          );
+        }
+        changed = true;
+      }
     }
   }
   return changed;
@@ -2835,7 +2757,9 @@ export function adaptDiscipleGearToLineage(d: DiscipleData): void {
   for (const slot of GEAR_SLOTS) {
     const cur = d.eq[slot];
     if (slot === 'weapon') {
-      const compat = cur ? canLineageUseWeaponCategory(d.ln, getGearWeaponCategory(cur)) : false;
+      const compat = cur
+        ? canLineageUseWeaponStyle(d.ln, cur.style, getGearWeaponCategory(cur))
+        : false;
       if (!cur || cur.ln == null || cur.ln < 0 || !compat) {
         const lv = cur ? Math.max(1, cur.lv || 1) : 1;
         const rar = cur ? cur.rarity : 0;
@@ -2862,7 +2786,7 @@ export function previewLineageSwitchGear(
         const lv = cur ? Math.max(1, cur.lv || 1) : 1;
         const rar = cur ? cur.rarity : 0;
         nextEq.weapon = createStarterGearItem('weapon', newLn, lv, rar);
-      } else if (!canLineageUseWeaponCategory(newLn, getGearWeaponCategory(cur))) {
+      } else if (!canLineageUseWeaponStyle(newLn, cur.style, getGearWeaponCategory(cur))) {
         if (!cur.personal) {
           stashedWeapon = cur;
           nextEq.weapon = createStarterGearItem('weapon', newLn, 1, 0);
@@ -3289,13 +3213,16 @@ export function canEquipGear(d: DiscipleData, item: GearItem): { ok: boolean; re
       return { ok: false, reason: 'ต้องปลุกสายอาชีพ (Lv.5) ก่อนจึงจะใส่อาวุธจากหอสุ่มได้' };
     }
     const cat = getGearWeaponCategory(item);
-    if (!canLineageUseWeaponCategory(d.ln, cat)) {
+    if (!canLineageUseWeaponStyle(d.ln, item.style, cat)) {
       const catLabel = WEAPON_CATEGORY_META[cat]?.label ?? cat;
       const allowedList = (LN[d.ln]?.allowedWeapons ?? [])
         .map((c) => WEAPON_CATEGORY_META[c]?.shortLabel ?? c)
         .join(' / ');
       const reqName = LN[d.ln]?.n ?? 'สายนี้';
-      return { ok: false, reason: `${reqName} ใช้ได้เฉพาะ ${allowedList} (อาวุธนี้เป็นประเภท${catLabel})` };
+      if (!canLineageUseWeaponCategory(d.ln, cat)) {
+        return { ok: false, reason: `${reqName} ใช้ได้เฉพาะ ${allowedList} (อาวุธนี้เป็นประเภท${catLabel})` };
+      }
+      return { ok: false, reason: `${reqName} ไม่สามารถใช้อาวุธรูปแบบ ${item.name} ได้ (ทรงอาวุธต่างสายเกินไป)` };
     }
   }
   return { ok: true };
@@ -3307,9 +3234,9 @@ export function gearBonus(d: DiscipleData): number[] {
   for (const slot of GEAR_SLOTS) {
     const it = d.eq[slot];
     if (!it) continue;
-    // Allow unawakened starter weapon (ln < 0) or category-compatible weapon
+    // Allow unawakened starter weapon (ln < 0) or style/category-compatible weapon
     if (it.slot === 'weapon' && it.ln != null && it.ln >= 0) {
-      if (d.ln < 0 || !canLineageUseWeaponCategory(d.ln, getGearWeaponCategory(it))) continue;
+      if (d.ln < 0 || !canLineageUseWeaponStyle(d.ln, it.style, getGearWeaponCategory(it))) continue;
     }
     for (let k = 0; k < 5; k++) b[k] += it.stats[k] || 0;
     if (it.stats[5]) b[4] += it.stats[5];

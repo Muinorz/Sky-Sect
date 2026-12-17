@@ -206,10 +206,6 @@ export function ManualControlHud({
         e.preventDefault();
         triggerBurst('s2');
         engine?.triggerManualSkill(2);
-      } else if (code === 'Digit4' || code === 'KeyT') {
-        e.preventDefault();
-        triggerBurst('s3');
-        engine?.triggerManualSkill(3);
       } else if (code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyK') {
         e.preventDefault();
         triggerBurst('dash');
@@ -539,8 +535,8 @@ export function ManualControlHud({
           <span className="rovKeyTag">F</span>
         </button>
 
-        {/* Inner Skill Arc: S1, S2, S3, Ult */}
-        {[0, 1, 2, 3].map((slotIdx) => {
+        {/* Inner Skill Arc: S1, S2, Ult */}
+        {[0, 1, 2].map((slotIdx) => {
           const sk = skills[slotIdx];
           const unlocked = !!sk?.unlocked;
           const isCooling = unlocked && (sk?.cdRem ?? 0) > 0.05;
@@ -549,7 +545,7 @@ export function ManualControlHud({
             sk && sk.cdMax > 0
               ? `${Math.round(Math.min(1, sk.cdRem / sk.cdMax) * 360)}deg`
               : '0deg';
-          const isUlt = slotIdx === 3;
+          const isUlt = slotIdx === 2;
           const keyHint = `${slotIdx + 1}`;
           const burstKey = `s${slotIdx}`;
           const cdText = sk

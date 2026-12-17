@@ -2,6 +2,22 @@ import * as THREE from 'three';
 import { gBox, gCyl, gIco, gTorus, grp, mkMesh, pbrMat } from '../materials';
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+const _boltLookTarget = new THREE.Vector3();
+
+export type ProjectileKind =
+  | 'arrow'
+  | 'lance'
+  | 'cannon'
+  | 'orb'
+  | 'disc'
+  | 'talisman'
+  | 'shadow';
+
+export interface BoltOpts {
+  kind?: ProjectileKind;
+  arcH?: number;
+  muzzle?: boolean;
+}
 
 export interface FxItem {
   m: THREE.Object3D;
@@ -20,6 +36,12 @@ export interface FxItem {
     z1: number;
     c: number;
     hitBurst?: boolean;
+    arcH?: number;
+    yaw?: number;
+    baseScale?: number;
+    spinGroup?: THREE.Object3D;
+    rollSpin?: number;
+    yawSpin?: number;
   };
   thrust?: {
     x0: number;
@@ -30,16 +52,22 @@ export interface FxItem {
     sx: number;
     sy: number;
     sz: number;
+    collar?: THREE.Object3D;
   };
   beam?: {
     r: number;
     h: number;
     core?: THREE.Mesh;
+    baseRing?: THREE.Mesh;
   };
   slash?: {
     spin: number;
     baseScale: number;
     core?: THREE.Mesh;
+  };
+  hitStar?: {
+    baseScale: number;
+    spin: number;
   };
   flashPulse?: {
     peakK: number;
@@ -66,7 +94,7 @@ export interface FxItem {
   martialFx?: {
     kind: 'barrier' | 'deflect' | 'shatter' | 'skillBurst' | 'starSigil' | 'ultimateAura';
     ownerKey?: string;
-    tier?: 'ult' | 's3' | 'charge';
+    tier?: 'ult' | 's2' | 'charge';
     color?: number;
     sparkAcc?: number;
     spin: number;
@@ -634,15 +662,48 @@ export class FxSystem {
     if (this.fx.length < this.maxFx) {
       this.flash(x, y, z, 0xfff8e2, 0.11 * pw, 0.065, this.octGeo);
       this.flash(x, y, z, c, 0.18 * pw, 0.085, this.octGeo);
-      this.softRing(x, y, z, c, 0.075 * pw, 1.85 * pw, 0.105, 0.78, -Math.PI * 0.36, yaw, 0.86);
+      this.softRing(x, y, z, c, 0.075 * pw, 1.95 * pw, 0.11, 0.82, -Math.PI * 0.36, yaw, 0.8);
+
+      // Sharp X-cross impact flare aligned along attack angle
+      const starGrp = new THREE.Group();
+      starGrp.position.set(x, y, z);
+      starGrp.rotation.y = yaw;
+      starGrp.scale.setScalar(0.55 * pw);
+      this.scene.add(starGrp);
+
+      const bladeGeo = this.getCultSharedGeo('impactCrossBladeGeo', () => this.buildDiamondPlateGeo(0.08, 0.44));
+      for (let bIdx = 0; bIdx < 2; bIdx++) {
+        const tilt = bIdx === 0 ? 0.68 : -0.68;
+        const outerM = new THREE.Mesh(
+          bladeGeo,
+          new THREE.MeshBasicMaterial({
+            color: bIdx === 0 ? c : 0xfff4cf,
+            transparent: true,
+            opacity: 0.92,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          })
+        );
+        outerM.rotation.z = tilt;
+        outerM.renderOrder = 6;
+        starGrp.add(outerM);
+      }
+      this.fx.push({
+        m: starGrp,
+        l: 0.095,
+        t: 0.095,
+        disposeGroup: true,
+        hitStar: { baseScale: 0.55 * pw, spin: 3.4 },
+      });
     }
     const nSparks = Math.round(3 + pw * 1.5);
-    const spd = 2.0 * pw;
+    const spd = 2.15 * pw;
     const psCap = Math.max(12, this.maxParticles - 10);
     for (let i = 0; i < nSparks && this.ps.length < psCap; i++) {
-      const ang = yaw + (i / nSparks) * Math.PI * 2 + rnd(-0.24, 0.24);
-      const hSpd = spd * rnd(0.6, 1.18);
-      const s = 0.018 * pw * rnd(0.72, 1.15);
+      const ang = yaw + (i / nSparks) * Math.PI * 2 + rnd(-0.22, 0.22);
+      const hSpd = spd * rnd(0.62, 1.2);
+      const s = 0.017 * pw * rnd(0.75, 1.15);
       this.spawnParticle(
         this.octGeo,
         x,
@@ -650,11 +711,11 @@ export class FxSystem {
         z,
         i % 2 === 0 ? 0xfff8e0 : c,
         c,
-        s * 0.5,
-        s * 1.65,
-        s * 0.5,
+        s * 0.46,
+        s * 1.78,
+        s * 0.46,
         Math.sin(ang) * hSpd,
-        rnd(spd * 0.22, spd * 0.85),
+        rnd(spd * 0.24, spd * 0.88),
         Math.cos(ang) * hSpd,
         rnd(0.1, 0.16),
         { opacity: 0.96, grav: 15.2, drag: 8.6, spin: 16 }
@@ -1107,15 +1168,16 @@ export class FxSystem {
     bladeHolder.add(outerMesh);
 
     // Inner razor-sharp bright highlight edge
-    const coreGeo = buildCrescentSlashGeo(clampedR * 0.97, clampedR * 0.08, sweepRad * 0.88, isFull ? 20 : 12);
+    const coreGeo = buildCrescentSlashGeo(clampedR * 0.98, clampedR * 0.085, sweepRad * 0.9, isFull ? 20 : 12);
     const coreMesh = new THREE.Mesh(
       coreGeo,
       new THREE.MeshBasicMaterial({
         color: 0xfff9e6,
         transparent: true,
-        opacity: 0.94,
+        opacity: 0.95,
         side: THREE.DoubleSide,
         depthWrite: false,
+        blending: THREE.AdditiveBlending,
         polygonOffset: true,
         polygonOffsetFactor: -3,
         polygonOffsetUnits: -3,
@@ -1143,59 +1205,84 @@ export class FxSystem {
 
   public thrust(x: number, y: number, z: number, yaw: number, c: number, len = 0.95, w = 0.068): void {
     if (this.fx.length > this.maxFx + 5) return;
-    const clampedLen = Math.min(len * 0.76, 0.88);
-    const clampedW = Math.min(w, 0.068) * 0.66;
+    const clampedLen = Math.min(len * 0.78, 0.94);
+    const clampedW = Math.min(w, 0.075) * 0.68;
     const dx = Math.sin(yaw);
     const dz = Math.cos(yaw);
-    const x0 = x + dx * (clampedLen * 0.3);
-    const z0 = z + dz * (clampedLen * 0.3);
+    const x0 = x + dx * (clampedLen * 0.28);
+    const z0 = z + dz * (clampedLen * 0.28);
 
     const g = new THREE.Group();
     g.position.set(x0, y, z0);
     g.rotation.order = 'YXZ';
     g.rotation.y = yaw;
-    g.rotation.x = Math.PI / 2;
-    g.scale.set(clampedW, clampedLen * 0.52, clampedW);
+    g.scale.set(clampedW, clampedW, clampedLen * 0.56);
     this.scene.add(g);
 
+    const spearGeo = this.getCultSharedGeo('thrustSpearGeo', () => {
+      const cg = new THREE.ConeGeometry(1.0, 2.0, 6);
+      cg.rotateX(Math.PI / 2);
+      return cg;
+    });
     const outer = new THREE.Mesh(
-      this.octGeo,
+      spearGeo,
       new THREE.MeshBasicMaterial({
         color: c,
         transparent: true,
         opacity: 0.9,
         depthWrite: false,
+        blending: THREE.AdditiveBlending,
       })
     );
     outer.renderOrder = 4;
     g.add(outer);
 
     const core = new THREE.Mesh(
-      this.octGeo,
+      spearGeo,
       new THREE.MeshBasicMaterial({
         color: 0xfff9e8,
         transparent: true,
         opacity: 0.96,
         depthWrite: false,
+        blending: THREE.AdditiveBlending,
       })
     );
-    core.scale.set(0.45, 0.86, 0.45);
+    core.scale.set(0.45, 0.45, 0.92);
+    core.position.z = 0.08;
     core.renderOrder = 5;
     g.add(core);
 
+    const collarGeo = this.getSharedRingGeo(0.66, 14);
+    const collar = new THREE.Mesh(
+      collarGeo,
+      new THREE.MeshBasicMaterial({
+        color: c,
+        transparent: true,
+        opacity: 0.86,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    collar.scale.set(1.9, 1.9, 1);
+    collar.position.z = -0.35;
+    collar.renderOrder = 5;
+    g.add(collar);
+
     this.fx.push({
       m: g,
-      l: 0.088,
-      t: 0.088,
+      l: 0.092,
+      t: 0.092,
       thrust: {
         x0,
         y0: y,
         z0,
-        dx: dx * clampedLen * 0.32,
-        dz: dz * clampedLen * 0.32,
+        dx: dx * clampedLen * 0.36,
+        dz: dz * clampedLen * 0.36,
         sx: clampedW,
-        sy: clampedLen * 0.56,
-        sz: clampedW,
+        sy: clampedW,
+        sz: clampedLen * 0.56,
+        collar,
       },
     });
   }
@@ -1210,93 +1297,681 @@ export class FxSystem {
     c: number,
     sz = 0.065,
     speed = 18,
-    hitBurst = true
+    hitBurst = true,
+    opts?: BoltOpts
   ): void {
     if (this.fx.length > this.maxFx + 8) return;
     const dx = x1 - x0;
     const dy = y1 - y0;
     const dz = z1 - z0;
     const dist = Math.hypot(dx, dy, dz);
-    const effSpeed = Math.max(speed * 1.65, 26);
-    const dur = Math.max(0.045, Math.min(0.105, dist / effSpeed));
-    const slim = Math.min(sz, 0.075) * 0.46;
+    const kind: ProjectileKind = opts?.kind ?? 'lance';
+    const arcH = opts?.arcH ?? (kind === 'disc' ? 0.06 : 0);
+    const speedFactor = kind === 'cannon' || kind === 'lance' ? 1.28 : kind === 'arrow' ? 1.22 : 1.12;
+    const effSpeed = Math.max(speed * speedFactor, 16);
+    const dur = Math.max(0.072, Math.min(0.165, dist / effSpeed));
+    const pw = Math.max(0.76, Math.min(1.55, sz / 0.065));
+    const yaw = Math.atan2(dx, dz);
 
     const g = new THREE.Group();
     g.position.set(x0, y0, z0);
     g.lookAt(x1, y1, z1);
-    g.scale.set(slim, slim, Math.max(slim * 4.2, 0.16));
+    g.scale.setScalar(pw * 0.72);
     this.scene.add(g);
 
-    const outer = new THREE.Mesh(
-      this.octGeo,
-      new THREE.MeshBasicMaterial({
+    let spinGroup: THREE.Object3D | undefined;
+    let rollSpin = 0;
+    let yawSpin = 0;
+
+    if (kind === 'arrow') {
+      // Sleek razor arrowhead + slender shaft + 3-fin fletching + slipstream wake
+      const headGeo = this.getCultSharedGeo('projArrowHeadGeo', () => {
+        const cg = new THREE.ConeGeometry(0.052, 0.19, 4);
+        cg.rotateX(Math.PI / 2);
+        return cg;
+      });
+      const shaftGeo = this.getCultSharedGeo('projArrowShaftGeo', () => {
+        const cg = new THREE.CylinderGeometry(0.011, 0.013, 0.34, 6);
+        cg.rotateX(Math.PI / 2);
+        return cg;
+      });
+      const finGeo = this.getCultSharedGeo('projArrowFinGeo', () =>
+        this.buildSharpBladeGeo(0.22, 0.075)
+      );
+      const wakeGeo = this.getCultSharedGeo('projWakeConeGeo', () => {
+        const cg = new THREE.ConeGeometry(0.048, 0.32, 6);
+        cg.rotateX(-Math.PI / 2);
+        return cg;
+      });
+
+      const spinner = new THREE.Group();
+      g.add(spinner);
+      spinGroup = spinner;
+      rollSpin = 14;
+
+      const headAura = new THREE.Mesh(
+        headGeo,
+        new THREE.MeshBasicMaterial({
+          color: c,
+          transparent: true,
+          opacity: 0.94,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      headAura.position.z = 0.16;
+      headAura.scale.set(1.18, 1.18, 1.12);
+      headAura.renderOrder = 5;
+      spinner.add(headAura);
+
+      const headCore = new THREE.Mesh(
+        headGeo,
+        new THREE.MeshBasicMaterial({ color: 0xfffce6, transparent: true, opacity: 0.98, depthWrite: false })
+      );
+      headCore.position.z = 0.17;
+      headCore.scale.set(0.58, 0.58, 0.92);
+      headCore.renderOrder = 6;
+      spinner.add(headCore);
+
+      const shaft = new THREE.Mesh(
+        shaftGeo,
+        new THREE.MeshBasicMaterial({ color: 0xfff4cf, transparent: true, opacity: 0.95, depthWrite: false })
+      );
+      shaft.position.z = -0.02;
+      shaft.renderOrder = 5;
+      spinner.add(shaft);
+
+      const finMat = new THREE.MeshBasicMaterial({
         color: c,
         transparent: true,
-        opacity: 0.94,
+        opacity: 0.88,
+        side: THREE.DoubleSide,
         depthWrite: false,
-      })
-    );
-    outer.renderOrder = 4;
-    g.add(outer);
+        blending: THREE.AdditiveBlending,
+      });
+      for (let fi = 0; fi < 2; fi++) {
+        const fin = new THREE.Mesh(finGeo, fi === 0 ? finMat : finMat.clone());
+        fin.position.z = -0.14;
+        fin.rotation.z = fi === 0 ? 0 : Math.PI / 2;
+        fin.renderOrder = 5;
+        spinner.add(fin);
+      }
 
-    const core = new THREE.Mesh(
-      this.octGeo,
-      new THREE.MeshBasicMaterial({
-        color: 0xfffbe8,
-        transparent: true,
-        opacity: 0.98,
-        depthWrite: false,
-      })
-    );
-    core.scale.set(0.46, 0.46, 0.85);
-    core.renderOrder = 5;
-    g.add(core);
+      const wake = new THREE.Mesh(
+        wakeGeo,
+        new THREE.MeshBasicMaterial({
+          color: c,
+          transparent: true,
+          opacity: 0.54,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      wake.position.z = -0.22;
+      wake.scale.set(0.68, 0.68, 1.08);
+      wake.renderOrder = 4;
+      g.add(wake);
+    } else if (kind === 'cannon') {
+      // Aerodynamic armored warhead + glowing plasma collar + fierce jet exhaust cone
+      const noseGeo = this.getCultSharedGeo('projCannonNoseGeo', () => {
+        const cg = new THREE.ConeGeometry(0.064, 0.19, 8);
+        cg.rotateX(Math.PI / 2);
+        return cg;
+      });
+      const collarGeo = this.getCultSharedGeo('projCannonCollarGeo', () => new THREE.TorusGeometry(0.056, 0.014, 6, 12));
+      const wakeGeo = this.getCultSharedGeo('projWakeConeGeo', () => {
+        const cg = new THREE.ConeGeometry(0.048, 0.32, 6);
+        cg.rotateX(-Math.PI / 2);
+        return cg;
+      });
+
+      const spinner = new THREE.Group();
+      g.add(spinner);
+      spinGroup = spinner;
+      rollSpin = 18;
+
+      const shell = new THREE.Mesh(
+        noseGeo,
+        new THREE.MeshBasicMaterial({
+          color: c,
+          transparent: true,
+          opacity: 0.96,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      shell.position.z = 0.12;
+      shell.scale.set(1.12, 1.12, 1.08);
+      shell.renderOrder = 5;
+      spinner.add(shell);
+
+      const core = new THREE.Mesh(
+        noseGeo,
+        new THREE.MeshBasicMaterial({ color: 0xfffce8, transparent: true, opacity: 0.98, depthWrite: false })
+      );
+      core.position.z = 0.13;
+      core.scale.set(0.54, 0.54, 0.88);
+      core.renderOrder = 6;
+      spinner.add(core);
+
+      const collar = new THREE.Mesh(
+        collarGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0xffea9f,
+          transparent: true,
+          opacity: 0.92,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      collar.position.z = 0.01;
+      collar.renderOrder = 6;
+      spinner.add(collar);
+
+      const jetOuter = new THREE.Mesh(
+        wakeGeo,
+        new THREE.MeshBasicMaterial({
+          color: c,
+          transparent: true,
+          opacity: 0.72,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      jetOuter.position.z = -0.18;
+      jetOuter.scale.set(1.06, 1.06, 1.24);
+      jetOuter.renderOrder = 4;
+      g.add(jetOuter);
+
+      const jetCore = new THREE.Mesh(
+        wakeGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0xfff4c2,
+          transparent: true,
+          opacity: 0.88,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      jetCore.position.z = -0.13;
+      jetCore.scale.set(0.48, 0.48, 0.86);
+      jetCore.renderOrder = 5;
+      g.add(jetCore);
+    } else if (kind === 'disc') {
+      // Spinning razor star-chakram / energy shield disc
+      const bladeGeo = this.getCultSharedGeo('projDiscBladeGeo', () => this.buildSharpBladeGeo(0.18, 0.062));
+      const discCoreGeo = this.getCultSharedGeo('projDiscCoreGeo', () => new THREE.CylinderGeometry(0.088, 0.088, 0.024, 12));
+      const rimRingGeo = this.getSharedRingGeo(0.68, 16);
+      const leadArcGeo = this.getCultSharedGeo('projDiscLeadGeo', () =>
+        buildCrescentSlashGeo(0.185, 0.045, Math.PI * 1.15, 12)
+      );
+
+      const spinner = new THREE.Group();
+      g.add(spinner);
+      spinGroup = spinner;
+      yawSpin = 28;
+
+      const boss = new THREE.Mesh(
+        discCoreGeo,
+        new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.94, depthWrite: false })
+      );
+      boss.renderOrder = 5;
+      spinner.add(boss);
+
+      const rim = new THREE.Mesh(
+        rimRingGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0xfffbe8,
+          transparent: true,
+          opacity: 0.95,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      rim.rotation.x = -Math.PI / 2;
+      rim.scale.setScalar(0.155);
+      rim.renderOrder = 6;
+      spinner.add(rim);
+
+      for (let bi = 0; bi < 4; bi++) {
+        const blade = new THREE.Mesh(
+          bladeGeo,
+          new THREE.MeshBasicMaterial({
+            color: bi % 2 === 0 ? c : 0xfff6cf,
+            transparent: true,
+            opacity: 0.94,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          })
+        );
+        blade.rotation.y = (bi / 4) * Math.PI * 2;
+        blade.renderOrder = 6;
+        spinner.add(blade);
+      }
+
+      const leadArc = new THREE.Mesh(
+        leadArcGeo,
+        new THREE.MeshBasicMaterial({
+          color: c,
+          transparent: true,
+          opacity: 0.85,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      leadArc.rotation.y = Math.PI;
+      leadArc.renderOrder = 5;
+      g.add(leadArc);
+    } else if (kind === 'talisman') {
+      // Razor crescent spirit wave blade / glowing talisman card
+      const crescentGeo = this.getCultSharedGeo('projTalismanWaveGeo', () =>
+        buildCrescentSlashGeo(0.175, 0.068, 2.25, 12)
+      );
+      const cardGeo = this.getCultSharedGeo('projTalismanCardGeo', () => {
+        const pg = new THREE.PlaneGeometry(0.1, 0.22);
+        pg.rotateX(Math.PI / 2);
+        return pg;
+      });
+      const wakeGeo = this.getCultSharedGeo('projWakeConeGeo', () => {
+        const cg = new THREE.ConeGeometry(0.048, 0.32, 6);
+        cg.rotateX(-Math.PI / 2);
+        return cg;
+      });
+
+      const spinner = new THREE.Group();
+      g.add(spinner);
+      spinGroup = spinner;
+      rollSpin = 12;
+
+      const waveOuter = new THREE.Mesh(
+        crescentGeo,
+        new THREE.MeshBasicMaterial({
+          color: c,
+          transparent: true,
+          opacity: 0.92,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      waveOuter.position.z = 0.04;
+      waveOuter.rotation.y = Math.PI;
+      waveOuter.renderOrder = 5;
+      spinner.add(waveOuter);
+
+      const waveCore = new THREE.Mesh(
+        crescentGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0xfffce6,
+          transparent: true,
+          opacity: 0.96,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      waveCore.position.z = 0.05;
+      waveCore.rotation.y = Math.PI;
+      waveCore.scale.set(0.86, 1, 0.65);
+      waveCore.renderOrder = 6;
+      spinner.add(waveCore);
+
+      const card = new THREE.Mesh(
+        cardGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0xffefb0,
+          transparent: true,
+          opacity: 0.88,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      card.renderOrder = 5;
+      spinner.add(card);
+
+      const wake = new THREE.Mesh(
+        wakeGeo,
+        new THREE.MeshBasicMaterial({
+          color: c,
+          transparent: true,
+          opacity: 0.52,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      wake.position.z = -0.15;
+      wake.scale.set(0.75, 0.45, 0.96);
+      wake.renderOrder = 4;
+      g.add(wake);
+    } else if (kind === 'orb') {
+      // Concentrated radiant elemental sphere + 2 tilted spinning rune rings + comet wake
+      const coreGeo = this.getCultSharedGeo('projOrbCoreGeo', () => new THREE.IcosahedronGeometry(0.068, 1));
+      const haloGeo = this.getSharedRingGeo(0.72, 14);
+      const wakeGeo = this.getCultSharedGeo('projWakeConeGeo', () => {
+        const cg = new THREE.ConeGeometry(0.048, 0.32, 6);
+        cg.rotateX(-Math.PI / 2);
+        return cg;
+      });
+
+      const aura = new THREE.Mesh(
+        coreGeo,
+        new THREE.MeshBasicMaterial({
+          color: c,
+          transparent: true,
+          opacity: 0.84,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      aura.scale.setScalar(1.38);
+      aura.renderOrder = 5;
+      g.add(aura);
+
+      const core = new THREE.Mesh(
+        coreGeo,
+        new THREE.MeshBasicMaterial({ color: 0xfffce8, transparent: true, opacity: 0.98, depthWrite: false })
+      );
+      core.scale.setScalar(0.84);
+      core.renderOrder = 6;
+      g.add(core);
+
+      const spinner = new THREE.Group();
+      g.add(spinner);
+      spinGroup = spinner;
+      yawSpin = 16;
+      rollSpin = 12;
+
+      for (let ri = 0; ri < 2; ri++) {
+        const ring = new THREE.Mesh(
+          haloGeo,
+          new THREE.MeshBasicMaterial({
+            color: ri === 0 ? c : 0xfff4c2,
+            transparent: true,
+            opacity: 0.9,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          })
+        );
+        ring.scale.setScalar(0.145);
+        ring.rotation.set(ri === 0 ? 0.65 : -0.65, ri * 0.9, 0);
+        ring.renderOrder = 6;
+        spinner.add(ring);
+      }
+
+      const wake = new THREE.Mesh(
+        wakeGeo,
+        new THREE.MeshBasicMaterial({
+          color: c,
+          transparent: true,
+          opacity: 0.6,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      wake.position.z = -0.15;
+      wake.scale.set(1.22, 1.22, 1.05);
+      wake.renderOrder = 4;
+      g.add(wake);
+    } else if (kind === 'shadow') {
+      // Jagged abyssal fang bolt + swept barbs + dark-violet/crimson rim core
+      const fangGeo = this.getCultSharedGeo('projShadowFangGeo', () => {
+        const cg = new THREE.ConeGeometry(0.068, 0.25, 5);
+        cg.rotateX(Math.PI / 2);
+        return cg;
+      });
+      const barbGeo = this.getCultSharedGeo('projShadowBarbGeo', () => this.buildSharpBladeGeo(0.28, 0.088));
+      const wakeGeo = this.getCultSharedGeo('projWakeConeGeo', () => {
+        const cg = new THREE.ConeGeometry(0.048, 0.32, 6);
+        cg.rotateX(-Math.PI / 2);
+        return cg;
+      });
+
+      const spinner = new THREE.Group();
+      g.add(spinner);
+      spinGroup = spinner;
+      rollSpin = 16;
+
+      const darkSheath = new THREE.Mesh(
+        fangGeo,
+        new THREE.MeshBasicMaterial({ color: 0x1a0b2e, transparent: true, opacity: 0.92, depthWrite: false })
+      );
+      darkSheath.position.z = 0.13;
+      darkSheath.scale.set(1.16, 1.16, 1.08);
+      darkSheath.renderOrder = 5;
+      spinner.add(darkSheath);
+
+      const neonEdge = new THREE.Mesh(
+        fangGeo,
+        new THREE.MeshBasicMaterial({
+          color: c,
+          transparent: true,
+          opacity: 0.95,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      neonEdge.position.z = 0.16;
+      neonEdge.scale.set(0.7, 0.7, 0.96);
+      neonEdge.renderOrder = 6;
+      spinner.add(neonEdge);
+
+      for (let bi = 0; bi < 2; bi++) {
+        const barb = new THREE.Mesh(
+          barbGeo,
+          new THREE.MeshBasicMaterial({
+            color: c,
+            transparent: true,
+            opacity: 0.9,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          })
+        );
+        barb.position.z = -0.02;
+        barb.rotation.z = bi === 0 ? 0.42 : -0.42;
+        barb.renderOrder = 5;
+        spinner.add(barb);
+      }
+
+      const wake = new THREE.Mesh(
+        wakeGeo,
+        new THREE.MeshBasicMaterial({
+          color: c,
+          transparent: true,
+          opacity: 0.58,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      wake.position.z = -0.17;
+      wake.scale.set(0.95, 0.95, 1.15);
+      wake.renderOrder = 4;
+      g.add(wake);
+    } else {
+      // 'lance': Piercing energy spearhead + swept stabilizer fins + supersonic wake
+      const lanceGeo = this.getCultSharedGeo('projLanceHeadGeo', () => {
+        const cg = new THREE.ConeGeometry(0.062, 0.25, 6);
+        cg.rotateX(Math.PI / 2);
+        return cg;
+      });
+      const wingGeo = this.getCultSharedGeo('projLanceWingGeo', () => this.buildSharpBladeGeo(0.28, 0.1));
+      const collarGeo = this.getSharedRingGeo(0.68, 14);
+      const wakeGeo = this.getCultSharedGeo('projWakeConeGeo', () => {
+        const cg = new THREE.ConeGeometry(0.048, 0.32, 6);
+        cg.rotateX(-Math.PI / 2);
+        return cg;
+      });
+
+      const spinner = new THREE.Group();
+      g.add(spinner);
+      spinGroup = spinner;
+      rollSpin = 14;
+
+      const outer = new THREE.Mesh(
+        lanceGeo,
+        new THREE.MeshBasicMaterial({
+          color: c,
+          transparent: true,
+          opacity: 0.94,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      outer.position.z = 0.16;
+      outer.scale.set(1.12, 1.12, 1.1);
+      outer.renderOrder = 5;
+      spinner.add(outer);
+
+      const core = new THREE.Mesh(
+        lanceGeo,
+        new THREE.MeshBasicMaterial({ color: 0xfffce8, transparent: true, opacity: 0.98, depthWrite: false })
+      );
+      core.position.z = 0.17;
+      core.scale.set(0.52, 0.52, 0.92);
+      core.renderOrder = 6;
+      spinner.add(core);
+
+      for (let wi = 0; wi < 2; wi++) {
+        const wing = new THREE.Mesh(
+          wingGeo,
+          new THREE.MeshBasicMaterial({
+            color: wi === 0 ? c : 0xfff6cf,
+            transparent: true,
+            opacity: 0.88,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          })
+        );
+        wing.position.z = -0.04;
+        wing.rotation.z = wi === 0 ? 0.24 : -0.24 + Math.PI / 2;
+        wing.renderOrder = 5;
+        spinner.add(wing);
+      }
+
+      const collar = new THREE.Mesh(
+        collarGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0xfff6cf,
+          transparent: true,
+          opacity: 0.86,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      collar.position.z = 0.04;
+      collar.scale.setScalar(0.088);
+      collar.renderOrder = 6;
+      g.add(collar);
+
+      const wake = new THREE.Mesh(
+        wakeGeo,
+        new THREE.MeshBasicMaterial({
+          color: c,
+          transparent: true,
+          opacity: 0.64,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      wake.position.z = -0.18;
+      wake.scale.set(0.88, 0.88, 1.32);
+      wake.renderOrder = 4;
+      g.add(wake);
+    }
+
+    // Crisp muzzle shock-collar on primary launch
+    if (hitBurst && opts?.muzzle !== false) {
+      this.softRing(x0, y0, z0, c, 0.045 * pw, 2.2, 0.085, 0.78, 0, yaw, 0.72);
+    }
 
     this.fx.push({
       m: g,
       l: dur,
       t: dur,
-      bolt: { x0, y0, z0, x1, y1, z1, c, hitBurst },
+      bolt: {
+        x0,
+        y0,
+        z0,
+        x1,
+        y1,
+        z1,
+        c,
+        hitBurst,
+        arcH,
+        yaw,
+        baseScale: pw,
+        spinGroup,
+        rollSpin,
+        yawSpin,
+      },
     });
   }
 
   public beam(x: number, y0: number, z: number, c: number, r = 0.12, h = 2.6, l = 0.22): void {
     if (this.fx.length > this.maxFx + 5) return;
-    const sleekR = Math.min(r * 0.42, 0.082);
-    const sleekH = Math.min(h * 0.68, 2.05);
-    const dur = Math.min(l * 0.62, 0.145);
+    const sleekR = Math.min(r * 0.44, 0.088);
+    const sleekH = Math.min(h * 0.7, 2.15);
+    const dur = Math.min(l * 0.66, 0.16);
 
     const g = new THREE.Group();
     g.position.set(x, y0 + sleekH * 0.5, z);
     g.scale.set(sleekR, sleekH, sleekR);
     this.scene.add(g);
 
+    const taperHexGeo = this.getCultSharedGeo('beamTaperHexGeo', () => new THREE.CylinderGeometry(0.38, 0.72, 1, 6));
+    const coreDiamondGeo = this.getCultSharedGeo('beamCoreDiamGeo', () => new THREE.CylinderGeometry(0.28, 0.46, 1, 4));
+
     const outer = new THREE.Mesh(
-      this.cylGeo,
+      taperHexGeo,
       new THREE.MeshBasicMaterial({
         color: c,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.8,
         depthWrite: false,
+        blending: THREE.AdditiveBlending,
       })
     );
     outer.renderOrder = 4;
     g.add(outer);
 
     const core = new THREE.Mesh(
-      this.cylGeo,
+      coreDiamondGeo,
       new THREE.MeshBasicMaterial({
         color: 0xfffbe8,
         transparent: true,
-        opacity: 0.94,
+        opacity: 0.96,
         depthWrite: false,
+        blending: THREE.AdditiveBlending,
       })
     );
-    core.scale.set(0.38, 1, 0.38);
+    core.scale.set(0.5, 1, 0.5);
     core.renderOrder = 5;
     g.add(core);
 
-    this.fx.push({ m: g, l: dur, t: dur, beam: { r: sleekR, h: sleekH, core } });
+    const baseRing = new THREE.Mesh(
+      this.getSharedRingGeo(0.7, 16),
+      new THREE.MeshBasicMaterial({
+        color: c,
+        transparent: true,
+        opacity: 0.86,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    baseRing.rotation.x = -Math.PI / 2;
+    baseRing.position.y = -0.49;
+    baseRing.scale.setScalar(2.6);
+    baseRing.renderOrder = 5;
+    g.add(baseRing);
+
+    this.fx.push({ m: g, l: dur, t: dur, beam: { r: sleekR, h: sleekH, core, baseRing } });
   }
 
   public wave(x: number, z: number, c: number, r: number, y?: number): void {
@@ -2901,7 +3576,7 @@ export class FxSystem {
     y: number,
     z: number,
     c: number,
-    tier: 'ult' | 's3' | 'charge' = 'ult',
+    tier: 'ult' | 's2' | 'charge' = 'ult',
     yaw = 0,
     dur = 1.25,
     ownerKey?: string
@@ -2911,7 +3586,7 @@ export class FxSystem {
 
     const isUlt = tier === 'ult';
     const life = Math.max(0.45, Math.min(2.1, dur));
-    const pw = isUlt ? 1.15 : tier === 's3' ? 0.94 : 0.88;
+    const pw = isUlt ? 1.15 : tier === 's2' ? 0.92 : 0.88;
 
     const root = new THREE.Group();
     root.position.set(x, y, z);
@@ -3022,9 +3697,9 @@ export class FxSystem {
     polyRing.renderOrder = 5;
     sigilGrp.add(polyRing);
 
-    // 4. Orbiting elevated spirit talisman seals for Ult / S3
+    // 4. Orbiting elevated spirit talisman seals for Ult
     let sealsGrp: THREE.Group | undefined;
-    if (isUlt || tier === 's3') {
+    if (isUlt) {
       sealsGrp = new THREE.Group();
       sealsGrp.position.y = 0.58 * pw;
       root.add(sealsGrp);
@@ -4347,12 +5022,12 @@ export class FxSystem {
 
   public update(rawDt: number): void {
     const dt = Math.min(Math.max(0, Number.isFinite(rawDt) ? rawDt : 0), 0.05);
-    const deferredBoltImpacts: { x: number; y: number; z: number; c: number }[] = [];
+    const deferredBoltImpacts: { x: number; y: number; z: number; c: number; yaw: number }[] = [];
 
     this.fx = this.fx.filter((f) => {
       if (!Number.isFinite(f.t) || !Number.isFinite(f.l) || f.l <= 0) {
         this.scene.remove(f.m);
-        if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.martialFx || f.eternalFx || f.bossUltFx || f.m.children.length > 0) {
+        if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.hitStar || f.martialFx || f.eternalFx || f.bossUltFx || f.m.children.length > 0) {
           this.disposeObjectTree(f.m);
         } else {
           const o = (f.mt || f.m) as THREE.Mesh;
@@ -4377,30 +5052,64 @@ export class FxSystem {
         if (f.slash?.spin) {
           f.m.rotation.y += f.slash.spin * (1.15 - k * 0.55) * dt;
         }
-      } else if (f.bolt) {
-        const b = f.bolt;
-        f.m.position.set(
-          b.x0 + (b.x1 - b.x0) * k,
-          b.y0 + (b.y1 - b.y0) * k,
-          b.z0 + (b.z1 - b.z0) * k
-        );
-        const op = k > 0.82 ? (1 - k) / 0.18 : 0.95;
+      } else if (f.hitStar) {
+        const ease = 1 - Math.pow(1 - k, 3.5);
+        f.m.scale.setScalar(f.hitStar.baseScale * (0.72 + ease * 0.95));
+        f.m.rotation.z += f.hitStar.spin * dt;
+        const op = Math.pow(Math.max(0, 1 - k), 1.65);
         f.m.traverse((ch) => {
           const mesh = ch as THREE.Mesh;
           if (mesh.isMesh && mesh.material) {
-            (mesh.material as THREE.MeshBasicMaterial).opacity = op;
+            (mesh.material as THREE.MeshBasicMaterial).opacity = 0.94 * op;
           }
         });
+      } else if (f.bolt) {
+        const b = f.bolt;
+        const arcH = b.arcH || 0;
+        const curX = b.x0 + (b.x1 - b.x0) * k;
+        const curY = b.y0 + (b.y1 - b.y0) * k + 4 * k * (1 - k) * arcH;
+        const curZ = b.z0 + (b.z1 - b.z0) * k;
+        f.m.position.set(curX, curY, curZ);
+        if (arcH > 0.005) {
+          const nk = Math.min(1, k + 0.05);
+          _boltLookTarget.set(
+            b.x0 + (b.x1 - b.x0) * nk,
+            b.y0 + (b.y1 - b.y0) * nk + 4 * nk * (1 - nk) * arcH,
+            b.z0 + (b.z1 - b.z0) * nk
+          );
+          f.m.lookAt(_boltLookTarget);
+        }
+        const snapIn = k < 0.14 ? 0.68 + (k / 0.14) * 0.32 : 1.0;
+        const baseSc = (b.baseScale || 1) * snapIn;
+        f.m.scale.setScalar(baseSc);
+        if (b.spinGroup) {
+          if (b.rollSpin) b.spinGroup.rotation.z += b.rollSpin * dt;
+          if (b.yawSpin) b.spinGroup.rotation.y += b.yawSpin * dt;
+        }
+        const op = k > 0.84 ? (1 - k) / 0.16 : 0.96;
+        if (k > 0.84) {
+          f.m.traverse((ch) => {
+            const mesh = ch as THREE.Mesh;
+            if (mesh.isMesh && mesh.material) {
+              (mesh.material as THREE.MeshBasicMaterial).opacity = op;
+            }
+          });
+        }
         if (f.t <= 0 && b.hitBurst) {
-          deferredBoltImpacts.push({ x: b.x1, y: b.y1, z: b.z1, c: b.c });
+          deferredBoltImpacts.push({ x: b.x1, y: b.y1, z: b.z1, c: b.c, yaw: b.yaw ?? 0 });
         }
       } else if (f.thrust) {
         const th = f.thrust;
         const ease = 1 - Math.pow(1 - k, 4);
         f.m.position.set(th.x0 + th.dx * ease, th.y0, th.z0 + th.dz * ease);
-        const thin = Math.max(0.14, 1 - k * 0.84);
-        f.m.scale.set(th.sx * thin, th.sy * (0.72 + ease * 0.58), th.sz * thin);
-        const op = 0.92 * Math.pow(1 - k, 1.6);
+        const thin = Math.max(0.18, 1 - k * 0.8);
+        f.m.scale.set(th.sx * thin, th.sy * thin, th.sz * (0.74 + ease * 0.64));
+        if (th.collar) {
+          const cSc = 1.45 + ease * 1.45;
+          th.collar.scale.set(cSc, cSc, 1);
+          th.collar.position.z = -0.38 + ease * 0.48;
+        }
+        const op = 0.92 * Math.pow(1 - k, 1.55);
         f.m.traverse((ch) => {
           const mesh = ch as THREE.Mesh;
           if (mesh.isMesh && mesh.material) {
@@ -4410,14 +5119,17 @@ export class FxSystem {
       } else if (f.beam) {
         const bm = f.beam;
         const ease = 1 - Math.pow(1 - k, 3.5);
-        const fade = k < 0.1 ? k / 0.1 : Math.pow(Math.max(0, 1 - (k - 0.1) / 0.9), 1.8);
-        const radMul = 1.24 - ease * 0.98;
+        const fade = k < 0.1 ? k / 0.1 : Math.pow(Math.max(0, 1 - (k - 0.1) / 0.9), 1.75);
+        const radMul = 1.24 - ease * 0.92;
         f.m.scale.set(bm.r * radMul, bm.h * (0.86 + Math.min(1, k * 5) * 0.16), bm.r * radMul);
+        if (bm.baseRing) {
+          bm.baseRing.scale.setScalar(2.1 + ease * 2.8);
+        }
         f.m.traverse((ch) => {
           const mesh = ch as THREE.Mesh;
           if (mesh.isMesh && mesh.material) {
             const isCore = mesh === bm.core;
-            (mesh.material as THREE.MeshBasicMaterial).opacity = (isCore ? 0.94 : 0.78) * Math.max(0, fade);
+            (mesh.material as THREE.MeshBasicMaterial).opacity = (isCore ? 0.96 : 0.82) * Math.max(0, fade);
           }
         });
       } else if (f.wind) {
@@ -4953,7 +5665,7 @@ export class FxSystem {
 
     for (let i = 0; i < deferredBoltImpacts.length; i++) {
       const imp = deferredBoltImpacts[i];
-      this.hitImpact(imp.x, imp.y, imp.z, imp.c, 0.68);
+      this.hitImpact(imp.x, imp.y, imp.z, imp.c, 0.74, imp.yaw);
     }
 
     for (let i = this.ps.length - 1; i >= 0; i--) {

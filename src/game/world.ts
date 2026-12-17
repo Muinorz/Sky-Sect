@@ -2050,7 +2050,7 @@ export class WorldState {
     const d = v.sx;
     if (!d) return 1;
     const statMove = getDiscipleMoveSpeed(d).statMul;
-    const roleMul = d.ln === 5 ? (d.lv >= SKILL_UNLOCK_LVS.s3 ? 1.22 : 1.12) : d.ln < 0 ? 1.05 : 1;
+    const roleMul = d.ln === 5 ? (d.lv >= SKILL_UNLOCK_LVS.s2 ? 1.22 : 1.12) : d.ln < 0 ? 1.05 : 1;
     return roleMul * statMove * (1 + econBonus);
   }
 
@@ -4715,11 +4715,19 @@ export class WorldState {
         const jumpU = jumping ? Math.min(1, Math.max(0, 1 - mc.jumpT / Math.max(0.1, mc.jumpDur))) : 0;
         const qjJump = jumping ? evalQinggongJump(jumpU, 1.25) : null;
         const jumpAirEnv = qjJump ? qjJump.env : 0;
-        const swingSlow = !dashActive && (v.av2?.swt || 0) > 0.04 ? 0.62 : 1;
+        const swRem = v.av2?.swt || 0;
+        const swDur = Math.max(0.1, v.av2?.swD || 0.4);
+        const swProg = swRem > 0 ? 1 - swRem / swDur : 1;
+        const isSkillCastLock =
+          !dashActive &&
+          swRem > 0.04 &&
+          (!!v.av2?.pendingSkill || (v.atkMove?.t || 0) > 0 && !!v.atkMove?.skillSlot) &&
+          swProg < 0.62;
+        const swingSlow = isSkillCastLock ? 0 : !dashActive && swRem > 0.04 ? 0.62 : 1;
         const walkSpd = getManualWalkSpeed(v.sx!) * swingSlow;
-        const tgtVx = dashActive ? mc.dashVx : rawMag > 0.04 ? mc.moveX * walkSpd : 0;
-        const tgtVz = dashActive ? mc.dashVz : rawMag > 0.04 ? mc.moveZ * walkSpd : 0;
-        const kv = 1 - Math.exp(-(dashActive ? 30 : rawMag > 0.04 ? 20 : 24) * adt);
+        const tgtVx = dashActive ? mc.dashVx : isSkillCastLock ? 0 : rawMag > 0.04 ? mc.moveX * walkSpd : 0;
+        const tgtVz = dashActive ? mc.dashVz : isSkillCastLock ? 0 : rawMag > 0.04 ? mc.moveZ * walkSpd : 0;
+        const kv = 1 - Math.exp(-(dashActive || isSkillCastLock ? 32 : rawMag > 0.04 ? 20 : 24) * adt);
         v.vx = (v.vx || 0) + (tgtVx - (v.vx || 0)) * kv;
         v.vz = (v.vz || 0) + (tgtVz - (v.vz || 0)) * kv;
         p.x += v.vx * adt;

@@ -3516,7 +3516,7 @@ export class SkySectEngine {
       this.toast('✨ ศิษย์คนนี้ยังไม่ปลุกสายพลัง');
       return;
     }
-    const slotIdx = Math.max(0, Math.min(3, idx));
+    const slotIdx = Math.max(0, Math.min(2, idx));
     const sk = getLineageSkills(d.ln).slice(1)[slotIdx];
     if (!sk) return;
     if (d.lv < sk.unlockLv) {
@@ -4721,16 +4721,80 @@ export class SkySectEngine {
       }
     } else {
       locKind = 'sect';
-      let nearDummyDist = Infinity;
+      let bestDist = Infinity;
+      let bestTarget: ManualControlHudState['nearbyTarget'] = null;
+      let bestReach = (chargeReady ? rangeInfo.chargedRange : rangeInfo.effectiveRange) + 0.25;
+
+      // 1. Construction / Island Expansion job
+      const job = this.world.job;
+      if (job) {
+        const dJob = Math.hypot(job.x - hx, job.z - hz);
+        if (dJob <= 7.5 && dJob < bestDist) {
+          bestDist = dJob;
+          bestReach = 2.05;
+          const jobAct = job.t === -10 ? 'ขยายเกาะ' : job.upgrade ? 'อัปเกรด' : 'ก่อสร้าง';
+          bestTarget = {
+            name: `${jobAct}: ${job.title || 'สิ่งปลูกสร้าง'}`,
+            icon: '🔨',
+            hp: Math.max(0, Math.round((job.savedW || 0) * 10)),
+            maxHp: Math.max(10, Math.round((job.ht || 6) * 10)),
+            isBoss: false,
+          };
+        }
+      }
+
+      // 2. Resource nodes (wood, stone, water, soil) & ripe farms
+      if (!bestTarget || bestDist > 2.2) {
+        for (const n of this.world.nodes) {
+          if (n.hp <= 0 || n.re > 0) continue;
+          const dn = Math.hypot(n.x - hx, n.z - hz);
+          if (dn <= 6.5 && dn < bestDist) {
+            bestDist = dn;
+            bestReach = 1.9;
+            const resLabel =
+              n.t === 0 ? 'ตัดต้นไม้' : n.t === 1 ? 'ขุดหิน' : n.t === 4 ? 'ตักน้ำ' : 'ขุดดิน';
+            const resIcon = n.t === 0 ? '🪓' : n.t === 1 ? '⛏️' : n.t === 4 ? '💧' : '🪴';
+            bestTarget = {
+              name: resLabel,
+              icon: resIcon,
+              hp: n.hp,
+              maxHp: Math.max(4, n.hp),
+              isBoss: false,
+            };
+          }
+        }
+        for (const b of this.world.bl) {
+          if ((b.t !== 35 && b.t !== 0) || b.dead || !b.node || b.node.hp <= 0) continue;
+          const df = Math.hypot(b.x - hx, b.z - hz);
+          if (df <= 6.5 && df < bestDist) {
+            bestDist = df;
+            bestReach = 1.9;
+            bestTarget = {
+              name: 'เก็บเกี่ยวแปลงผัก',
+              icon: '🌾',
+              hp: 1,
+              maxHp: 1,
+              isBoss: false,
+            };
+          }
+        }
+      }
+
+      // 3. Training dummy fallback
       for (const b of this.world.bl) {
         if (b.t !== 3 || b.dead) continue;
         const dDummy = Math.hypot(b.x - hx, b.z - hz);
-        if (dDummy < nearDummyDist) nearDummyDist = dDummy;
+        if (dDummy <= 7.5 && (!bestTarget || dDummy < bestDist)) {
+          bestDist = dDummy;
+          bestReach = (chargeReady ? rangeInfo.chargedRange : rangeInfo.effectiveRange) + 0.25;
+          bestTarget = null;
+        }
       }
-      if (Number.isFinite(nearDummyDist) && nearDummyDist <= 7.5) {
-        targetDist = nearDummyDist;
-        const reach = (chargeReady ? rangeInfo.chargedRange : rangeInfo.effectiveRange) + 0.25;
-        inRange = nearDummyDist <= reach;
+
+      if (Number.isFinite(bestDist)) {
+        targetDist = bestDist;
+        inRange = bestDist <= bestReach;
+        if (bestTarget) nearbyTarget = bestTarget;
       }
     }
 
@@ -6991,7 +7055,7 @@ export class SkySectEngine {
           (d.st === 'raid' || d.st === 'tower') &&
           d.ln >= 0 &&
           d.lv >= SKILL_UNLOCK_LVS.ult &&
-          Math.max(0, v.skCds?.[3] || 0) <= 0.1;
+          Math.max(0, v.skCds?.[2] || 0) <= 0.1;
         const isFollowed =
           this.followedActor?.kind === 'disciple' && this.followedActor.vsIdx === idx;
         combatRows.push({

@@ -1378,6 +1378,17 @@ canvas {
 .followCdTile.isLocked {
   opacity: 0.56;
 }
+.followCdTile.isPlayTile {
+  border-color: rgba(52, 211, 153, 0.72);
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.28), rgba(6, 95, 70, 0.42));
+}
+.followCdTile.isPlayTile .followCdIconBox {
+  border-color: rgba(110, 231, 183, 0.8);
+  background: linear-gradient(180deg, #10b981 0%, #047857 100%);
+}
+.followCdTile.isPlayTile .followCdLbl {
+  color: #a7f3d0;
+}
 .followCdIconBox {
   position: relative;
   width: 18px;
@@ -30943,22 +30954,6 @@ canvas {
   color: #3a2a19;
 }
 
-.followPlayBtn {
-  background: linear-gradient(180deg, #10b981 0%, #047857 100%);
-  border: 1px solid #065f46;
-  color: #ffffff;
-  font: 700 10.5px/1 'Noto Sans Thai', sans-serif;
-  padding: 5px 8px;
-  border-radius: 7px;
-  cursor: pointer;
-  white-space: nowrap;
-  box-shadow: inset 0 1px 0 rgba(167, 243, 208, 0.45);
-}
-
-.followPlayBtn:hover {
-  background: linear-gradient(180deg, #34d399 0%, #059669 100%);
-}
-
 .followInfoBtn {
   background: linear-gradient(180deg, #1e7c9c 0%, #125c76 100%);
   border-color: #0c465a;
@@ -31121,6 +31116,24 @@ canvas {
 
 .followCdTile.isBasic.isCharging {
   border-color: var(--accent-info);
+}
+
+.followCdTile.isPlayTile {
+  background: linear-gradient(180deg, #ecfdf5 0%, #d1fae5 100%);
+  border-color: #10b981;
+}
+
+.followCdTile.isPlayTile:hover {
+  background: linear-gradient(180deg, #d1fae5 0%, #a7f3d0 100%);
+}
+
+.followCdTile.isPlayTile .followCdIconBox {
+  background: linear-gradient(180deg, #10b981 0%, #047857 100%);
+  border-color: #065f46;
+}
+
+.followCdTile.isPlayTile .followCdLbl {
+  color: #065f46;
 }
 
 .followCdIconBox {
@@ -37177,20 +37190,16 @@ main.isVirtualLandscape .rovActionCluster {
     0 4px 14px rgba(2, 132, 199, 0.45);
 }
 .rovSkillBtn.isSlot0 {
-  right: 123px;
-  bottom: 21px;
+  right: 120px;
+  bottom: 20px;
 }
 .rovSkillBtn.isSlot1 {
-  right: 107px;
-  bottom: 77px;
+  right: 88px;
+  bottom: 84px;
 }
-.rovSkillBtn.isSlot2 {
-  right: 62px;
-  bottom: 114px;
-}
-.rovSkillBtn.isSlot3.isUlt {
-  right: 2px;
-  bottom: 119px;
+.rovSkillBtn.isSlot2.isUlt {
+  right: 12px;
+  bottom: 118px;
   width: 54px;
   height: 54px;
   border-color: #fbbf24;
@@ -37417,22 +37426,18 @@ main.isVirtualLandscape .rovActionCluster {
     height: 42px;
   }
   .rovSkillBtn.isSlot0 {
-    right: 104px;
+    right: 102px;
     bottom: 17px;
   }
   .rovSkillBtn.isSlot1 {
-    right: 90px;
-    bottom: 65px;
+    right: 74px;
+    bottom: 72px;
   }
-  .rovSkillBtn.isSlot2 {
-    right: 52px;
-    bottom: 96px;
-  }
-  .rovSkillBtn.isSlot3.isUlt {
+  .rovSkillBtn.isSlot2.isUlt {
     width: 48px;
     height: 48px;
-    right: 2px;
-    bottom: 100px;
+    right: 8px;
+    bottom: 99px;
   }
   .rovUtilBtn {
     width: 36px;

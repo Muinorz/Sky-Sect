@@ -106,7 +106,7 @@ export interface TowerPartyMember {
   atkTimer: number;
   chargeCur: number;
   chargeMax: number;
-  skCds: [number, number, number, number];
+  skCds: [number, number, number];
   shieldT: number;
   teamAtkBuffT: number;
   guardT: number;

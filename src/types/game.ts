@@ -147,7 +147,7 @@ export interface EquipAwakenResult {
   prevScore?: number;
 }
 
-export type SkillSlotKey = 'passive' | 's1' | 's2' | 's3' | 'ult';
+export type SkillSlotKey = 'passive' | 's1' | 's2' | 'ult';
 
 export type SkillScalingPrimary = 'hp' | 'atk' | 'hybrid';
 
@@ -547,7 +547,7 @@ export interface VillagerEntity {
     walkT?: number;
   } | null;
   atkMove?: { name: string; t: number; hv?: boolean; skillSlot?: SkillSlotKey; isCharged?: boolean; isCharging?: boolean } | null;
-  skCds?: [number, number, number, number];
+  skCds?: [number, number, number];
   shieldT?: number;
   teamAtkBuffT?: number;
   guardT?: number;

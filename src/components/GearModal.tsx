@@ -3,7 +3,7 @@ import {
   LN,
   TOTAL_LINEAGE_COUNT,
   WEAPON_CATEGORY_META,
-  canLineageUseWeaponCategory,
+  canLineageUseWeaponStyle,
   getAllowedWeaponCategories,
 } from '../game/constants';
 import type { SkySectEngine } from '../game/engine';
@@ -155,7 +155,7 @@ export function SkinGalleryPanel({
         const isCompat =
           targetLn == null
             ? true
-            : cat != null && canLineageUseWeaponCategory(targetLn, cat);
+            : cat != null && canLineageUseWeaponStyle(targetLn, w.style, cat);
         const equipped =
           targetLn != null
             ? skins.equippedWeaponSkinByLineage[targetLn] === w.id
@@ -188,7 +188,7 @@ export function SkinGalleryPanel({
         if (!e.isCompat) return false;
         if (e.ln !== lineageIdx && e.rarity === 0) return false;
       } else if (typeof scopeFilter === 'number') {
-        const catOk = e.category != null && canLineageUseWeaponCategory(scopeFilter, e.category);
+        const catOk = e.category != null && canLineageUseWeaponStyle(scopeFilter, e.style, e.category);
         if (!catOk) return false;
         if (e.ln !== scopeFilter && e.rarity === 0) return false;
       }

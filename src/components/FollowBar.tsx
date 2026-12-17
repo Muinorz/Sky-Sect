@@ -301,20 +301,6 @@ export function FollowBar({
           </div>
         </div>
         <div className="followBtns">
-          {fa.kind === 'disciple' && fa.barKind === 'hp' && fa.vsIdx != null && (
-            <button
-              type="button"
-              className="followPlayBtn"
-              title="เข้าควบคุมศิษย์คนนี้เล่นเองสไตล์ RoV"
-              onClick={() => {
-                if (engine?.enterManualControl(fa.vsIdx)) {
-                  enterManualLandscapeSession();
-                }
-              }}
-            >
-              🎮 เล่นเอง
-            </button>
-          )}
           <button
             type="button"
             className="followInfoBtn"
@@ -378,6 +364,24 @@ export function FollowBar({
       {fa.kind === 'disciple' &&
         (basic || fa.guardSkill || (fa.skills && fa.skills.length > 0)) && (
           <div className="followCdStrip">
+            {fa.barKind === 'hp' && fa.vsIdx != null && (
+              <button
+                type="button"
+                className="followCdTile isPlayTile"
+                title="เข้าควบคุมศิษย์คนนี้เล่นเองสไตล์ RoV"
+                aria-label="เข้าควบคุมศิษย์เล่นเอง"
+                onClick={() => {
+                  if (engine?.enterManualControl(fa.vsIdx)) {
+                    enterManualLandscapeSession();
+                  }
+                }}
+              >
+                <div className="followCdIconBox">
+                  <span className="followCdEmoji">🎮</span>
+                </div>
+                <span className="followCdLbl">เล่นเอง</span>
+              </button>
+            )}
             {basic && (
               <button
                 type="button"
