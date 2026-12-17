@@ -27,11 +27,14 @@ let updateSWCallback: ((reloadPage?: boolean) => Promise<void>) | null = null;
 let updateAvailableState = false;
 let isCheckingState = false;
 let isUpdatingState = false;
+let controllerAlreadyChanged = false;
+let updateBannerDismissedState = false;
 
 interface UpdateStateSnapshot {
   updateAvailable: boolean;
   isChecking: boolean;
   isUpdating: boolean;
+  bannerDismissed: boolean;
 }
 
 const updateListeners = new Set<(snap: UpdateStateSnapshot) => void>();
@@ -41,6 +44,7 @@ function emitUpdateState(): void {
     updateAvailable: updateAvailableState,
     isChecking: isCheckingState,
     isUpdating: isUpdatingState,
+    bannerDismissed: updateBannerDismissedState,
   };
   updateListeners.forEach((cb) => cb(snap));
 }
@@ -48,6 +52,15 @@ function emitUpdateState(): void {
 function setUpdateAvailable(next: boolean): void {
   if (updateAvailableState === next) return;
   updateAvailableState = next;
+  if (next) {
+    updateBannerDismissedState = false;
+  }
+  emitUpdateState();
+}
+
+export function dismissUpdateBanner(): void {
+  if (updateBannerDismissedState) return;
+  updateBannerDismissedState = true;
   emitUpdateState();
 }
 
@@ -56,28 +69,16 @@ let lastAutoCheckAt = 0;
 
 function triggerBackgroundUpdateCheck(force = false): void {
   if (typeof window === 'undefined' || !swRegistration) return;
+  if (swRegistration.waiting && navigator.serviceWorker?.controller) {
+    setUpdateAvailable(true);
+    return;
+  }
   if (!navigator.onLine) return;
   if (!force && document.visibilityState !== 'visible') return;
   const now = Date.now();
   if (!force && now - lastAutoCheckAt < 10_000) return;
   lastAutoCheckAt = now;
   swRegistration.update().catch(() => {});
-}
-
-const SW_RELOAD_GUARD_KEY = 'skysect_sw_reloaded_at';
-
-function canSafelyAutoReload(): boolean {
-  try {
-    const raw = sessionStorage.getItem(SW_RELOAD_GUARD_KEY);
-    const prev = raw ? Number(raw) : 0;
-    if (Number.isFinite(prev) && Date.now() - prev < 15_000) {
-      return false;
-    }
-    sessionStorage.setItem(SW_RELOAD_GUARD_KEY, String(Date.now()));
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function activateWaitingWorker(reg: ServiceWorkerRegistration): boolean {
@@ -92,14 +93,10 @@ function activateWaitingWorker(reg: ServiceWorkerRegistration): boolean {
   return false;
 }
 
-function watchRegistration(reg: ServiceWorkerRegistration, autoActivate: boolean): void {
+function watchRegistration(reg: ServiceWorkerRegistration): void {
   swRegistration = reg;
   if (reg.waiting && navigator.serviceWorker?.controller) {
-    if (autoActivate) {
-      activateWaitingWorker(reg);
-    } else {
-      setUpdateAvailable(true);
-    }
+    setUpdateAvailable(true);
   }
   if (watchedRegistrations.has(reg)) return;
   watchedRegistrations.add(reg);
@@ -109,11 +106,7 @@ function watchRegistration(reg: ServiceWorkerRegistration, autoActivate: boolean
     if (!installing) return;
     installing.addEventListener('statechange', () => {
       if (installing.state === 'installed' && navigator.serviceWorker?.controller) {
-        if (autoActivate) {
-          activateWaitingWorker(reg);
-        } else {
-          setUpdateAvailable(true);
-        }
+        setUpdateAvailable(true);
       }
     });
   });
@@ -123,7 +116,6 @@ export function initPWAUpdates(): void {
   if (swInitialized || typeof window === 'undefined') return;
   swInitialized = true;
 
-  const bootTime = performance.now();
   const hadControllerAtBoot =
     'serviceWorker' in navigator && !!navigator.serviceWorker.controller;
 
@@ -131,16 +123,11 @@ export function initPWAUpdates(): void {
     updateSWCallback = registerSW({
       immediate: true,
       onNeedRefresh() {
-        // With autoUpdate, immediately activate on startup/refresh; otherwise flag availability
-        if (performance.now() - bootTime < 8000 && updateSWCallback) {
-          updateSWCallback(true).catch(() => {});
-        } else {
-          setUpdateAvailable(true);
-        }
+        setUpdateAvailable(true);
       },
       onRegisteredSW(_swUrl, reg) {
         if (!reg) return;
-        watchRegistration(reg, true);
+        watchRegistration(reg);
         triggerBackgroundUpdateCheck(true);
       },
     });
@@ -153,20 +140,23 @@ export function initPWAUpdates(): void {
       .getRegistration?.()
       .then((reg) => {
         if (!reg) return;
-        watchRegistration(reg, true);
+        watchRegistration(reg);
         triggerBackgroundUpdateCheck(true);
       })
       .catch(() => {});
 
     let reloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      setUpdateAvailable(false);
       if (reloading) return;
-      const isInitialBootUpdate =
-        hadControllerAtBoot && performance.now() - bootTime < 8000;
-      if (isUpdatingState || (isInitialBootUpdate && canSafelyAutoReload())) {
+      if (isUpdatingState) {
+        setUpdateAvailable(false);
         reloading = true;
         window.location.reload();
+        return;
+      }
+      if (hadControllerAtBoot) {
+        controllerAlreadyChanged = true;
+        setUpdateAvailable(true);
       }
     });
 
@@ -180,7 +170,7 @@ export function initPWAUpdates(): void {
 
     window.setInterval(() => {
       triggerBackgroundUpdateCheck();
-    }, 3 * 60 * 1000);
+    }, 2 * 60 * 1000);
   }
 }
 
@@ -191,6 +181,7 @@ export function usePWAUpdate() {
     updateAvailable: updateAvailableState,
     isChecking: isCheckingState,
     isUpdating: isUpdatingState,
+    bannerDismissed: updateBannerDismissedState,
   }));
 
   useEffect(() => {
@@ -200,6 +191,7 @@ export function usePWAUpdate() {
       updateAvailable: updateAvailableState,
       isChecking: isCheckingState,
       isUpdating: isUpdatingState,
+      bannerDismissed: updateBannerDismissedState,
     });
     return () => {
       updateListeners.delete(onChange);
@@ -219,7 +211,7 @@ export function usePWAUpdate() {
     try {
       const reg = swRegistration ?? (await navigator.serviceWorker.getRegistration()) ?? null;
       if (!reg) return 'unavailable';
-      watchRegistration(reg, false);
+      watchRegistration(reg);
       if (reg.waiting && navigator.serviceWorker.controller) {
         setUpdateAvailable(true);
         return 'update';
@@ -234,7 +226,11 @@ export function usePWAUpdate() {
         await new Promise<void>((resolve) => {
           const timer = window.setTimeout(resolve, 4000);
           const onState = () => {
-            if (installing.state === 'installed' || installing.state === 'redundant' || installing.state === 'activated') {
+            if (
+              installing.state === 'installed' ||
+              installing.state === 'redundant' ||
+              installing.state === 'activated'
+            ) {
               window.clearTimeout(timer);
               installing.removeEventListener('statechange', onState);
               resolve();
@@ -265,24 +261,35 @@ export function usePWAUpdate() {
     } catch {
       // keep updating even if save callback throws
     }
+    if (controllerAlreadyChanged) {
+      window.location.reload();
+      return;
+    }
     try {
-      if (updateSWCallback) {
+      const reg = swRegistration ?? (await navigator.serviceWorker?.getRegistration()) ?? null;
+      if (reg?.waiting) {
+        if (updateSWCallback) {
+          await updateSWCallback(true);
+        } else {
+          activateWaitingWorker(reg);
+        }
+      } else if (updateSWCallback) {
         await updateSWCallback(true);
-      } else if (swRegistration?.waiting) {
-        swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
       }
     } catch {
       // fall through to reload fallback
     }
     window.setTimeout(() => {
       window.location.reload();
-    }, 900);
+    }, 1500);
   };
 
   return {
     updateAvailable: snap.updateAvailable,
     isChecking: snap.isChecking,
     isUpdating: snap.isUpdating,
+    bannerDismissed: snap.bannerDismissed,
+    dismissBanner: dismissUpdateBanner,
     checkForUpdate,
     applyUpdate,
   };

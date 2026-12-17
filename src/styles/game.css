@@ -37024,6 +37024,14 @@ main.isVirtualLandscape .rovActionCluster {
 .manualTopActBtn:hover {
   background: #ffffff;
 }
+.topUpdateBtn.isManual {
+  height: auto;
+  padding: 6px 9px;
+  border-radius: 9px;
+  font: 700 11px/1 'Noto Sans Thai', sans-serif;
+  border-width: 1px;
+  border-style: solid;
+}
 
 .manualExitBtn {
   background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);

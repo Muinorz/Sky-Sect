@@ -12,6 +12,7 @@ import {
   exitAppFullscreen,
   toLightInk,
 } from '../utils/hudHelpers';
+import { PWAUpdateButton } from './PWAInstallButton';
 import { CharacterPortrait } from './SectArtwork';
 
 interface ManualControlHudProps {
@@ -392,6 +393,10 @@ export const ManualControlHud = memo(function ManualControlHud({
             ))}
           </div>
           <div className="manualTopBtns">
+            <PWAUpdateButton
+              variant="manual"
+              onBeforeUpdate={() => engine?.saveGame(false)}
+            />
             <button
               type="button"
               className="manualTopActBtn"

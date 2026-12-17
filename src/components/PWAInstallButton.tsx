@@ -126,16 +126,21 @@ export function PWAInstallButton({ variant = 'home', onInstalled }: PWAInstallBu
 }
 
 interface PWAUpdateButtonProps {
-  variant?: 'settings';
+  variant?: 'settings' | 'home' | 'top' | 'manual';
   onBeforeUpdate?: () => void;
   onStatusMessage?: (msg: string) => void;
 }
 
 export function PWAUpdateButton({
+  variant = 'settings',
   onBeforeUpdate,
   onStatusMessage,
 }: PWAUpdateButtonProps) {
   const { updateAvailable, isChecking, isUpdating, checkForUpdate, applyUpdate } = usePWAUpdate();
+
+  if (variant !== 'settings' && !updateAvailable) {
+    return null;
+  }
 
   const handleClick = async () => {
     if (updateAvailable) {
@@ -151,6 +156,42 @@ export function PWAUpdateButton({
       onStatusMessage?.('ℹ️ ยังไม่พบการอัปเดตในสภาพแวดล้อมนี้');
     }
   };
+
+  if (variant === 'home') {
+    return (
+      <button
+        type="button"
+        data-pwa-install="1"
+        className="go sec isFull isUpdateHome"
+        disabled={isUpdating}
+        onClick={handleClick}
+      >
+        <span className="goIc" aria-hidden="true">
+          {isUpdating ? '⏳' : '🔄'}
+        </span>
+        <span>
+          {isUpdating ? 'กำลังบันทึกและอัปเดตเกม...' : 'มีเวอร์ชั่นใหม่! กดเพื่ออัปเดต'}
+        </span>
+      </button>
+    );
+  }
+
+  if (variant === 'top' || variant === 'manual') {
+    return (
+      <button
+        type="button"
+        data-pwa-install="1"
+        className={variant === 'manual' ? 'topUpdateBtn isManual' : 'topUpdateBtn'}
+        disabled={isUpdating}
+        title="มีเวอร์ชั่นใหม่! แตะเพื่อบันทึกเซฟและอัปเดตเกม"
+        aria-label="มีเวอร์ชั่นใหม่ แตะเพื่ออัปเดตเกม"
+        onClick={handleClick}
+      >
+        <span aria-hidden="true">{isUpdating ? '⏳' : '🔄'}</span>
+        <span>{isUpdating ? 'อัปเดต...' : 'อัปเดต'}</span>
+      </button>
+    );
+  }
 
   return (
     <button
@@ -168,6 +209,58 @@ export function PWAUpdateButton({
             ? '🔍 กำลังตรวจหาเวอร์ชั่นใหม่...'
             : '🔍 ตรวจหาอัปเดต'}
     </button>
+  );
+}
+
+interface PWAUpdateBannerProps {
+  onBeforeUpdate?: () => void;
+}
+
+export function PWAUpdateBanner({ onBeforeUpdate }: PWAUpdateBannerProps) {
+  const { updateAvailable, isUpdating, bannerDismissed, dismissBanner, applyUpdate } =
+    usePWAUpdate();
+
+  if (!updateAvailable || bannerDismissed) {
+    return null;
+  }
+
+  return (
+    <div
+      className="pwaUpdateBanner"
+      data-pwa-install="1"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="pwaUpdateBannerText">
+        <span className="pwaUpdateBannerIc" aria-hidden="true">
+          🔄
+        </span>
+        <div className="pwaUpdateBannerCopy">
+          <b>มีเวอร์ชั่นใหม่พร้อมใช้งาน</b>
+          <span>กดอัปเดตเพื่อบันทึกเซฟและโหลดเกมล่าสุด</span>
+        </div>
+      </div>
+      <div className="pwaUpdateBannerActions">
+        <button
+          type="button"
+          className="pwaUpdateBannerBtn"
+          disabled={isUpdating}
+          onClick={() => applyUpdate(onBeforeUpdate)}
+        >
+          {isUpdating ? 'กำลังอัปเดต...' : 'อัปเดตเลย'}
+        </button>
+        <button
+          type="button"
+          className="pwaUpdateBannerClose"
+          aria-label="ซ่อนแจ้งเตือนอัปเดตชั่วคราว"
+          title="ซ่อนแจ้งเตือนชั่วคราว (ยังกดอัปเดตจากปุ่มด้านบนได้)"
+          disabled={isUpdating}
+          onClick={dismissBanner}
+        >
+          ✕
+        </button>
+      </div>
+    </div>
   );
 }
 

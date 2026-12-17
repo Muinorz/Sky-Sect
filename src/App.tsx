@@ -4,7 +4,12 @@ import { CombatHudTable, IslandCenterHud } from './components/CombatHudTable';
 import type { RosterCategory, RosterModalTab } from './components/DiscipleModals';
 import { FollowBar } from './components/FollowBar';
 import { ManualControlHud } from './components/ManualControlHud';
-import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import {
+  OfflineIndicator,
+  PWAInstallButton,
+  PWAUpdateBanner,
+  PWAUpdateButton,
+} from './components/PWAInstallButton';
 import type {
   SectLevelTab,
   SectManageView,
@@ -546,6 +551,9 @@ export default function App() {
         aria-label="การแจ้งเตือน"
       >
         {showSystemBanners && <OfflineIndicator />}
+        {showSystemBanners && !homeVisible && (
+          <PWAUpdateBanner onBeforeUpdate={() => engine?.saveGame(false)} />
+        )}
         {hasToasts && (
           <div className="notifToastList" role="status" aria-live="polite">
             {toasts.map((item) => (
@@ -729,6 +737,10 @@ export default function App() {
                 </button>
               </>
             )}
+            <PWAUpdateButton
+              variant="home"
+              onBeforeUpdate={() => engine?.saveGame(false)}
+            />
             <PWAInstallButton
               variant="home"
               onInstalled={() => engine?.toast('ติดตั้งแอปลงเครื่องแล้ว!')}
@@ -812,6 +824,10 @@ export default function App() {
             </div>
 
             <div className="topActions">
+              <PWAUpdateButton
+                variant="top"
+                onBeforeUpdate={() => engine?.saveGame(false)}
+              />
               <button
                 type="button"
                 className={`topIconBtn${hudClean ? ' isHudClean' : ''}`}
