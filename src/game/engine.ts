@@ -61,7 +61,6 @@ import type {
   SectSkinState,
   ShopCategoryId,
   SkinPullResultItem,
-  UltimateCutsceneEvent,
   WorkerSaveData,
 } from '../types/game';
 
@@ -343,7 +342,6 @@ export interface EngineCallbacks {
   onTicker: (msg: string, zoneIdx?: number) => void;
   onSelectActor: (actor: SelectedActor) => void;
   onLineageAwakened?: (evt: LineageAwakenEvent) => void;
-  onUltimateCutscene?: (evt: UltimateCutsceneEvent) => void;
   onOpenSectLevel?: (tab?: 'daily' | 'missions' | 'levels' | 'story') => void;
   onOpenBlacksmith?: () => void;
   onOpenWarehouse?: () => void;
@@ -456,7 +454,6 @@ export class SkySectEngine {
   private camBase = new THREE.Vector3(0, 0.6, 0);
   private _fw = 0;
   private _fh = 0;
-  private ultCamPulse = 0;
 
   private isSwGl: boolean;
   private perfTier: 0 | 1 | 2 = 0;
@@ -963,11 +960,6 @@ export class SkySectEngine {
       sfxLvl: () => this.audio.sfx('lvl'),
       sfx: (key, wx, wz, opts) => this.playSpatialSfx(key, wx, wz, opts),
       onLineageAwakened: (evt) => this.cb.onLineageAwakened?.(evt),
-      onUltimateCutscene: (evt) => {
-        if (this.modalOpen || !this.run || this.pz) return;
-        this.ultCamPulse = evt.skillSlot === 'ult' ? 1.0 : 0.55;
-        this.cb.onUltimateCutscene?.(evt);
-      },
       isFollowedDisciple: (vsIdx) =>
         this.followedActor?.kind === 'disciple' && this.followedActor.vsIdx === vsIdx,
       isTowerCloseVisible: () => {
@@ -1019,8 +1011,7 @@ export class SkySectEngine {
     // Stage-compensated close-up capability without jarring zoom jumps between islands
     const baseScale = (a < 1 ? 8.4 : 10.5 * a) * this.world.zoom;
     const closeBias = this.uz < 0.45 ? Math.max(0.55, this.uz / 0.45) : 1;
-    const pulseScale = this.ultCamPulse > 0.001 ? 1 - 0.045 * this.ultCamPulse : 1;
-    const hw = baseScale * this.uz * pulseScale * (1 / Math.max(0.65, 1 + (this.world.zoom - 1) * (1 - closeBias)));
+    const hw = baseScale * this.uz * (1 / Math.max(0.65, 1 + (this.world.zoom - 1) * (1 - closeBias)));
     const nextDpr = this.getTargetDpr();
     const dprChanged = Math.abs(this.renderer.getPixelRatio() - nextDpr) > 0.01;
     if (dprChanged) {
@@ -1297,7 +1288,6 @@ export class SkySectEngine {
 
   private clearZoneOverlays(): void {
     this.selectedBuilding = null;
-    this.ultCamPulse = 0;
     this.fx.clear();
     this.popRoot.replaceChildren();
     this.popCount = 0;
@@ -3885,11 +3875,6 @@ export class SkySectEngine {
       this.fit();
     } else if (this.uz !== this.uzT) {
       this.uz = this.uzT;
-      this.fit();
-    }
-    if (this.ultCamPulse > 0.001) {
-      this.ultCamPulse *= Math.exp(-raw * 2.2);
-      if (this.ultCamPulse <= 0.001) this.ultCamPulse = 0;
       this.fit();
     }
 

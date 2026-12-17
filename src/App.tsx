@@ -12,10 +12,7 @@ import type {
 import { CP, RECRUIT_COIN_COST } from './game/constants';
 import { SkySectEngine, type HudSnapshot } from './game/engine';
 import { usePWAInstall } from './hooks/usePWAInstall';
-import type {
-  EnhanceTarget,
-  UltimateCutsceneEvent,
-} from './types/game';
+import type { EnhanceTarget } from './types/game';
 import {
   checkIsLandscapeBlocked,
   classifyToastTone,
@@ -50,11 +47,6 @@ const SectLevelModal = lazy(() =>
 );
 const LineageAwakenModal = lazy(() =>
   import('./components/LineageAwakenModal').then((m) => ({ default: m.LineageAwakenModal }))
-);
-const UltimateCutsceneOverlay = lazy(() =>
-  import('./components/UltimateCutsceneOverlay').then((m) => ({
-    default: m.UltimateCutsceneOverlay,
-  }))
 );
 const HowToPlayModal = lazy(() =>
   import('./components/HowToVictoryModals').then((m) => ({ default: m.HowToPlayModal }))
@@ -126,7 +118,6 @@ export default function App() {
   const [lineageExpanded, setLineageExpanded] = useState(false);
   const [combatSort, setCombatSort] = useState<CombatSortState>({ col: 'default', dir: 'desc' });
   const [followSkillKey, setFollowSkillKey] = useState<string | null>(null);
-  const [ultCutscene, setUltCutscene] = useState<UltimateCutsceneEvent | null>(null);
   const [engineSession, setEngineSession] = useState(0);
   const [engineError, setEngineError] = useState<string | null>(null);
   const [, setUiTick] = useState(0);
@@ -270,9 +261,6 @@ export default function App() {
             setModal({ type: 'master' });
           }
         },
-        onUltimateCutscene: (evt) => {
-          setUltCutscene(evt);
-        },
         onOpenSectLevel: (tab) => {
           if (tab === 'daily') {
             openSectHub({ tab: 'quests', questTab: 'daily' });
@@ -303,17 +291,10 @@ export default function App() {
         window.clearTimeout(timer);
       }
       toastTimersRef.current.clear();
-      setUltCutscene(null);
       eng?.dispose();
       engineRef.current = null;
     };
   }, [engineSession]);
-
-  useEffect(() => {
-    if (modal || homeVisible || !hud?.run || hud?.viewIsl !== 1) {
-      setUltCutscene(null);
-    }
-  }, [modal, homeVisible, hud?.run, hud?.viewIsl]);
 
   const isRunning = !engineError && !homeVisible && !!hud?.run;
   const hasFollowedActorBar = Boolean(hud?.followedActor && !modal && !hudClean);
@@ -657,7 +638,6 @@ export default function App() {
                       onClick={() => {
                         setConfirmHomeReset(false);
                         setModal(null);
-                        setUltCutscene(null);
                         setHomeVisible(false);
                         engine?.startNewGame();
                       }}
@@ -1150,18 +1130,6 @@ export default function App() {
         </>
       )}
 
-      {/* Non-blocking Mini-Cutscene Banner for Demon Island Ultimates */}
-      {!homeVisible && !modal && isRunning && hud?.viewIsl === 1 && ultCutscene && (
-        <Suspense fallback={null}>
-          <UltimateCutsceneOverlay
-            event={ultCutscene}
-            onDone={(doneKey) =>
-              setUltCutscene((cur) => (cur?.key === doneKey ? null : cur))
-            }
-          />
-        </Suspense>
-      )}
-
       {/* Portrait Orientation Lock Overlay for Mobile/Touch Landscape */}
       {isLandscapeBlocked && (
         <div
@@ -1263,7 +1231,6 @@ export default function App() {
             onReturnHome={() => {
               engine.saveGame(false);
               setModal(null);
-              setUltCutscene(null);
               setFollowSkillKey(null);
               setHomeVisible(true);
               setHud((prev) => (prev ? { ...prev, run: false } : prev));

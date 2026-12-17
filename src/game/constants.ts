@@ -539,7 +539,7 @@ export const LN: LineageDef[] = [
     role: 'จอมดาบผ่าบอส',
     allowedWeapons: ['heavy', 'blade'],
     primaryWeapon: 'heavy',
-    defaultStyle: 'greatsword_dragon',
+    defaultStyle: 'greatsword_colossus',
   },
   {
     n: 'สายทวน',
@@ -549,7 +549,7 @@ export const LN: LineageDef[] = [
     role: 'ขุนพลทวนทะลวงแถว',
     allowedWeapons: ['heavy', 'blade'],
     primaryWeapon: 'heavy',
-    defaultStyle: 'halberd_sky',
+    defaultStyle: 'spear_azure',
   },
   {
     n: 'สายปืนกล',
@@ -559,7 +559,7 @@ export const LN: LineageDef[] = [
     role: 'พลยิงรัวระยะไกล',
     allowedWeapons: ['shooter', 'mech'],
     primaryWeapon: 'shooter',
-    defaultStyle: 'crossbow_dragon',
+    defaultStyle: 'cannon_repeater',
   },
   {
     n: 'สายนักพรต',
@@ -569,7 +569,7 @@ export const LN: LineageDef[] = [
     role: 'นักพรตยันต์คุ้มกาย',
     allowedWeapons: ['talisman', 'arcane'],
     primaryWeapon: 'talisman',
-    defaultStyle: 'bell_spirit',
+    defaultStyle: 'whisk_daoist',
   },
   {
     n: 'สายหมัดปราณ',
@@ -579,7 +579,7 @@ export const LN: LineageDef[] = [
     role: 'ยอดยุทธดูดเลือด',
     allowedWeapons: ['brawl', 'blade'],
     primaryWeapon: 'brawl',
-    defaultStyle: 'gauntlet_iron',
+    defaultStyle: 'claw_tiger',
   },
   {
     n: 'สายเงา',
@@ -589,7 +589,7 @@ export const LN: LineageDef[] = [
     role: 'มือสังหารปิดฉาก',
     allowedWeapons: ['blade', 'shooter'],
     primaryWeapon: 'blade',
-    defaultStyle: 'katana_crimson',
+    defaultStyle: 'dagger_shadow',
   },
 ];
 

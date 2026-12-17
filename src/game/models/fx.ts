@@ -115,6 +115,14 @@ export interface FxItem {
     innerPillar: THREE.Mesh;
     petals: { mesh: THREE.Mesh; dx: number; dz: number; speed: number; baseY: number }[];
   };
+  summonedWeaponFx?: {
+    ln: number;
+    baseScale: number;
+    primary: THREE.Object3D;
+    secondary?: THREE.Object3D;
+    halo?: THREE.Object3D;
+    subs?: { mesh: THREE.Object3D; dx: number; dy: number; dz: number; spin: number; phase: number }[];
+  };
   disposeGroup?: boolean;
 }
 
@@ -1620,7 +1628,7 @@ export class FxSystem {
     root.traverse((ch) => {
       const mesh = ch as THREE.Mesh;
       if (mesh.isMesh) {
-        if (mesh.geometry && !this.sharedGeos.has(mesh.geometry)) {
+        if (mesh.geometry && !this.sharedGeos.has(mesh.geometry) && !mesh.geometry.userData?.sharedGeo) {
           mesh.geometry.dispose();
         }
         const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
@@ -3095,6 +3103,333 @@ export class FxSystem {
   }
 
   /**
+   * Summons a class-signature giant 3D phantom weapon / sacred construct during an Ultimate release.
+   */
+  public summonedWeaponUlt(
+    ln: number,
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    c: number,
+    scale = 1
+  ): void {
+    if (this.fx.length >= this.maxFx + 22) return;
+    const sc = Math.max(0.68, Math.min(1.45, scale));
+    const root = new THREE.Group();
+    root.position.set(x, y, z);
+    root.rotation.y = yaw;
+    this.scene.add(root);
+
+    const mkAdd = (
+      geo: THREE.BufferGeometry,
+      col: number,
+      op: number,
+      px = 0,
+      py = 0,
+      pz = 0,
+      parent: THREE.Object3D = root,
+      ro = 8
+    ): THREE.Mesh => {
+      const mat = new THREE.MeshBasicMaterial({
+        color: col,
+        transparent: true,
+        opacity: op,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      mat.userData.baseOp = op;
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(px, py, pz);
+      m.renderOrder = ro;
+      parent.add(m);
+      return m;
+    };
+
+    const primary = new THREE.Group();
+    root.add(primary);
+    const halo = new THREE.Group();
+    root.add(halo);
+    let secondary: THREE.Object3D | undefined;
+    const subs: { mesh: THREE.Object3D; dx: number; dy: number; dz: number; spin: number; phase: number }[] = [];
+
+    const mainCol = c || 0xffe07a;
+    const goldCol = 0xffe488;
+    const whiteCol = 0xfff8dc;
+    let life = 0.84;
+
+    if (ln === 0) {
+      // Giant Celestial Spirit Jian plunging vertically + 4 orbiting flying spirit swords
+      life = 0.86;
+      const sword = primary;
+      sword.position.y = 2.4 * sc;
+      // Inverted giant sword pointing straight down (-Y tip)
+      mkAdd(new THREE.BoxGeometry(0.16 * sc, 1.55 * sc, 0.045 * sc), mainCol, 0.82, 0, 0.95 * sc, 0, sword);
+      mkAdd(new THREE.BoxGeometry(0.065 * sc, 1.48 * sc, 0.055 * sc), whiteCol, 0.94, 0, 0.95 * sc, 0, sword);
+      const tip = mkAdd(new THREE.ConeGeometry(0.115 * sc, 0.44 * sc, 4), whiteCol, 0.92, 0, -0.04 * sc, 0, sword);
+      tip.rotation.x = Math.PI;
+      mkAdd(new THREE.BoxGeometry(0.58 * sc, 0.09 * sc, 0.1 * sc), goldCol, 0.9, 0, 1.72 * sc, 0, sword);
+      mkAdd(new THREE.CylinderGeometry(0.042 * sc, 0.042 * sc, 0.34 * sc, 6), goldCol, 0.85, 0, 1.92 * sc, 0, sword);
+      mkAdd(new THREE.OctahedronGeometry(0.1 * sc, 0), mainCol, 0.92, 0, 1.72 * sc, 0, sword);
+
+      halo.position.y = 0.08;
+      const rOuter = mkAdd(new THREE.RingGeometry(0.74 * sc, 0.92 * sc, 8), mainCol, 0.78, 0, 0, 0, halo, 6);
+      rOuter.rotation.x = -Math.PI / 2;
+      const rInner = mkAdd(new THREE.RingGeometry(0.42 * sc, 0.54 * sc, 6), goldCol, 0.86, 0, 0.02, 0, halo, 6);
+      rInner.rotation.x = -Math.PI / 2;
+
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const sub = new THREE.Group();
+        sub.position.set(Math.sin(ang) * 0.62 * sc, 1.45 * sc, Math.cos(ang) * 0.62 * sc);
+        mkAdd(new THREE.BoxGeometry(0.065 * sc, 0.62 * sc, 0.024 * sc), i % 2 === 0 ? whiteCol : mainCol, 0.86, 0, 0.3, 0, sub);
+        const sTip = mkAdd(new THREE.ConeGeometry(0.055 * sc, 0.18 * sc, 4), goldCol, 0.9, 0, -0.09, 0, sub);
+        sTip.rotation.x = Math.PI;
+        mkAdd(new THREE.BoxGeometry(0.24 * sc, 0.045 * sc, 0.05 * sc), goldCol, 0.86, 0, 0.6, 0, sub);
+        root.add(sub);
+        subs.push({ mesh: sub, dx: Math.sin(ang), dy: -1.1, dz: Math.cos(ang), spin: 3.5, phase: ang });
+      }
+    } else if (ln === 1) {
+      // Giant Xuanwu Golden-Jade Aegis Bastion Shield + 4 interlocking shield pillars
+      life = 0.88;
+      primary.position.set(0, 0.82 * sc, 0.15 * sc);
+      mkAdd(new THREE.BoxGeometry(1.05 * sc, 1.18 * sc, 0.12 * sc), mainCol, 0.72, 0, 0, 0, primary);
+      mkAdd(new THREE.BoxGeometry(1.16 * sc, 0.14 * sc, 0.16 * sc), goldCol, 0.88, 0, 0.56 * sc, 0, primary);
+      mkAdd(new THREE.BoxGeometry(0.68 * sc, 0.12 * sc, 0.16 * sc), goldCol, 0.88, 0, -0.56 * sc, 0, primary);
+      mkAdd(new THREE.TorusGeometry(0.32 * sc, 0.036 * sc, 4, 8), whiteCol, 0.92, 0, 0, 0.08 * sc, primary);
+      mkAdd(new THREE.OctahedronGeometry(0.18 * sc, 0), mainCol, 0.94, 0, 0, 0.1 * sc, primary);
+
+      halo.position.y = 0.06;
+      const baseRing = mkAdd(new THREE.RingGeometry(0.86 * sc, 1.06 * sc, 8), goldCol, 0.82, 0, 0, 0, halo, 6);
+      baseRing.rotation.x = -Math.PI / 2;
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const p = new THREE.Group();
+        p.position.set(Math.sin(ang) * 0.78 * sc, 0.45 * sc, Math.cos(ang) * 0.78 * sc);
+        p.rotation.y = ang;
+        mkAdd(new THREE.BoxGeometry(0.28 * sc, 0.9 * sc, 0.08 * sc), i % 2 === 0 ? goldCol : mainCol, 0.76, 0, 0, 0, p);
+        root.add(p);
+        subs.push({ mesh: p, dx: Math.sin(ang), dy: 0, dz: Math.cos(ang), spin: 0, phase: ang });
+      }
+    } else if (ln === 2) {
+      // Descending Solar Crown Spire + 5 Orbiting Elemental Gems + Twin Rune Halos
+      life = 0.88;
+      primary.position.y = 1.45 * sc;
+      const spire = mkAdd(new THREE.ConeGeometry(0.36 * sc, 1.45 * sc, 6), mainCol, 0.78, 0, 0, 0, primary);
+      spire.rotation.x = Math.PI;
+      mkAdd(new THREE.OctahedronGeometry(0.24 * sc, 0), whiteCol, 0.94, 0, 0.78 * sc, 0, primary);
+      mkAdd(new THREE.TorusGeometry(0.55 * sc, 0.032 * sc, 4, 12), goldCol, 0.86, 0.4 * sc, 0, 0, primary).rotation.x = Math.PI / 2;
+
+      halo.position.y = 0.1;
+      const r1 = mkAdd(new THREE.RingGeometry(0.8 * sc, 0.98 * sc, 8), mainCol, 0.8, 0, 0, 0, halo, 6);
+      r1.rotation.x = -Math.PI / 2;
+      const r2 = mkAdd(new THREE.RingGeometry(0.45 * sc, 0.56 * sc, 6), goldCol, 0.86, 0, 0.02, 0, halo, 6);
+      r2.rotation.x = -Math.PI / 2;
+
+      const elemCols = [0xff6b2e, 0x58e8ff, 0x9c6cff, 0xffe066, 0x5eff9c];
+      for (let i = 0; i < 5; i++) {
+        const ang = (i / 5) * Math.PI * 2;
+        const orb = mkAdd(new THREE.OctahedronGeometry(0.13 * sc, 0), elemCols[i], 0.94, Math.sin(ang) * 0.74 * sc, 0.92 * sc, Math.cos(ang) * 0.74 * sc);
+        subs.push({ mesh: orb, dx: Math.sin(ang), dy: 0, dz: Math.cos(ang), spin: 5.5, phase: ang });
+      }
+    } else if (ln === 3) {
+      // Giant Floating Jade Immortal Elixir Gourd + Blooming Sanctuary Lotus Halos
+      life = 0.88;
+      primary.position.y = 1.48 * sc;
+      primary.rotation.z = 0.36;
+      mkAdd(new THREE.OctahedronGeometry(0.32 * sc, 1), mainCol, 0.78, 0, -0.18 * sc, 0, primary);
+      mkAdd(new THREE.OctahedronGeometry(0.22 * sc, 1), whiteCol, 0.88, 0, 0.24 * sc, 0, primary);
+      mkAdd(new THREE.TorusGeometry(0.26 * sc, 0.028 * sc, 4, 10), goldCol, 0.9, 0, 0.04 * sc, 0, primary).rotation.x = Math.PI / 2;
+      const spout = mkAdd(new THREE.CylinderGeometry(0.08 * sc, 0.16 * sc, 1.4 * sc, 8, 1, true), mainCol, 0.56, 0, -0.82 * sc, 0, primary);
+      spout.rotation.z = -0.36;
+
+      halo.position.y = 0.08;
+      const r1 = mkAdd(new THREE.RingGeometry(0.84 * sc, 1.04 * sc, 8), 0xff94d2, 0.84, 0, 0, 0, halo, 6);
+      r1.rotation.x = -Math.PI / 2;
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        const petal = mkAdd(new THREE.ConeGeometry(0.14 * sc, 0.48 * sc, 4), i % 2 === 0 ? 0xff94d2 : mainCol, 0.82, Math.sin(ang) * 0.72 * sc, 0.22 * sc, Math.cos(ang) * 0.72 * sc);
+        petal.rotation.z = -Math.sin(ang) * 0.6;
+        petal.rotation.x = Math.cos(ang) * 0.6;
+        subs.push({ mesh: petal, dx: Math.sin(ang), dy: 0.45, dz: Math.cos(ang), spin: 2.2, phase: ang });
+      }
+    } else if (ln === 4) {
+      // Summoned Sky Bagua War-Bow Array + Converging Golden Spirit Arrows
+      life = 0.84;
+      primary.position.y = 1.95 * sc;
+      const baguaRing = mkAdd(new THREE.TorusGeometry(0.86 * sc, 0.042 * sc, 4, 8), goldCol, 0.88, 0, 0, 0, primary);
+      baguaRing.rotation.x = Math.PI / 2;
+      const bowArc = mkAdd(new THREE.TorusGeometry(0.74 * sc, 0.045 * sc, 4, 12, Math.PI * 1.15), mainCol, 0.9, 0, 0.12 * sc, 0, primary);
+      bowArc.rotation.z = -Math.PI * 0.575;
+      bowArc.rotation.x = Math.PI / 2;
+
+      halo.position.y = 0.07;
+      const targetSeal = mkAdd(new THREE.RingGeometry(0.68 * sc, 0.88 * sc, 8), goldCol, 0.82, 0, 0, 0, halo, 6);
+      targetSeal.rotation.x = -Math.PI / 2;
+
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        const arr = new THREE.Group();
+        const rad = i === 0 ? 0 : 0.44 * sc;
+        arr.position.set(Math.sin(ang) * rad, (1.85 + (i % 2) * 0.25) * sc, Math.cos(ang) * rad);
+        mkAdd(new THREE.CylinderGeometry(0.025 * sc, 0.025 * sc, 0.72 * sc, 6), i % 2 === 0 ? goldCol : 0x70f4ff, 0.9, 0, 0.36 * sc, 0, arr);
+        const head = mkAdd(new THREE.ConeGeometry(0.072 * sc, 0.22 * sc, 4), whiteCol, 0.95, 0, 0, 0, arr);
+        head.rotation.x = Math.PI;
+        root.add(arr);
+        subs.push({ mesh: arr, dx: 0, dy: -2.2, dz: 0, spin: 4, phase: ang });
+      }
+    } else if (ln === 5) {
+      // Orbital Brass Siege Bombard Cannon + Spinning Clockwork Gear Array Firing Energy Column
+      life = 0.86;
+      primary.position.y = 1.85 * sc;
+      mkAdd(new THREE.CylinderGeometry(0.24 * sc, 0.32 * sc, 0.85 * sc, 8), goldCol, 0.86, 0, 0.22 * sc, 0, primary);
+      mkAdd(new THREE.CylinderGeometry(0.36 * sc, 0.28 * sc, 0.22 * sc, 8), mainCol, 0.92, 0, -0.24 * sc, 0, primary);
+      mkAdd(new THREE.CylinderGeometry(0.16 * sc, 0.28 * sc, 1.8 * sc, 8, 1, true), 0xff8c38, 0.68, 0, -1.0 * sc, 0, primary);
+
+      secondary = new THREE.Group();
+      secondary.position.y = 1.55 * sc;
+      root.add(secondary);
+      const gear1 = mkAdd(new THREE.TorusGeometry(0.68 * sc, 0.04 * sc, 4, 8), goldCol, 0.86, 0, 0, 0, secondary);
+      gear1.rotation.x = Math.PI / 2;
+      const gear2 = mkAdd(new THREE.TorusGeometry(0.46 * sc, 0.03 * sc, 4, 6), 0x58e2c4, 0.88, 0, -0.24 * sc, 0, secondary);
+      gear2.rotation.x = Math.PI / 2;
+
+      halo.position.y = 0.08;
+      const bRing = mkAdd(new THREE.RingGeometry(0.75 * sc, 0.96 * sc, 8), mainCol, 0.82, 0, 0, 0, halo, 6);
+      bRing.rotation.x = -Math.PI / 2;
+    } else if (ln === 6) {
+      // Colossal Crimson-Gold Colossus Greatsword Phantom pivoting through an overhead slam arc
+      life = 0.86;
+      primary.position.set(0, 0.12 * sc, -0.35 * sc);
+      primary.rotation.x = -1.35;
+      const bladeWrap = new THREE.Group();
+      bladeWrap.position.y = 0.25 * sc;
+      primary.add(bladeWrap);
+      mkAdd(new THREE.BoxGeometry(0.32 * sc, 1.95 * sc, 0.085 * sc), mainCol, 0.82, 0, 1.15 * sc, 0, bladeWrap);
+      mkAdd(new THREE.BoxGeometry(0.11 * sc, 1.85 * sc, 0.11 * sc), whiteCol, 0.94, 0, 1.1 * sc, 0, bladeWrap);
+      mkAdd(new THREE.ConeGeometry(0.22 * sc, 0.52 * sc, 4), goldCol, 0.92, 0, 2.34 * sc, 0, bladeWrap);
+      mkAdd(new THREE.BoxGeometry(0.78 * sc, 0.13 * sc, 0.14 * sc), goldCol, 0.9, 0, 0.18 * sc, 0, bladeWrap);
+      mkAdd(new THREE.CylinderGeometry(0.055 * sc, 0.055 * sc, 0.42 * sc, 6), 0xff8c38, 0.86, 0, -0.06 * sc, 0, bladeWrap);
+
+      halo.position.y = 0.08;
+      const cRing = mkAdd(new THREE.RingGeometry(0.84 * sc, 1.08 * sc, 8), mainCol, 0.82, 0, 0, 0, halo, 6);
+      cRing.rotation.x = -Math.PI / 2;
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const shard = mkAdd(new THREE.ConeGeometry(0.13 * sc, 0.58 * sc, 4), i % 2 === 0 ? goldCol : mainCol, 0.86, Math.sin(ang) * 0.52 * sc, 0.25 * sc, Math.cos(ang) * 0.52 * sc);
+        shard.rotation.z = -Math.sin(ang) * 0.45;
+        shard.rotation.x = Math.cos(ang) * 0.45;
+        subs.push({ mesh: shard, dx: Math.sin(ang), dy: 0.2, dz: Math.cos(ang), spin: 0, phase: ang });
+      }
+    } else if (ln === 7) {
+      // Giant Azure Dragon Spirit Spear lunging forward through spiraling wind-vortex rings
+      life = 0.84;
+      primary.position.set(0, 0.72 * sc, -1.15 * sc);
+      primary.rotation.x = Math.PI * 0.5;
+      mkAdd(new THREE.CylinderGeometry(0.048 * sc, 0.06 * sc, 1.7 * sc, 6), goldCol, 0.84, 0, -0.2 * sc, 0, primary);
+      mkAdd(new THREE.ConeGeometry(0.17 * sc, 0.82 * sc, 4), mainCol, 0.94, 0, 1.02 * sc, 0, primary);
+      mkAdd(new THREE.ConeGeometry(0.09 * sc, 0.72 * sc, 4), whiteCol, 0.96, 0, 1.02 * sc, 0, primary);
+      mkAdd(new THREE.OctahedronGeometry(0.14 * sc, 0), 0x8ef2ff, 0.94, 0, 0.6 * sc, 0, primary);
+
+      for (let i = 0; i < 3; i++) {
+        const ring = mkAdd(new THREE.TorusGeometry((0.36 + i * 0.16) * sc, 0.028 * sc, 4, 12), i % 2 === 0 ? mainCol : whiteCol, 0.84, 0, 0.68 * sc, (-0.2 + i * 0.38) * sc);
+        subs.push({ mesh: ring, dx: 0, dy: 0, dz: 1.35, spin: 7.5, phase: i });
+      }
+      halo.position.y = 0.07;
+      const sRing = mkAdd(new THREE.RingGeometry(0.75 * sc, 0.95 * sc, 8), mainCol, 0.8, 0, 0, 0, halo, 6);
+      sRing.rotation.x = -Math.PI / 2;
+    } else if (ln === 8) {
+      // Twin Summoned Hovering Arcane Rail-Cannons firing converging beams
+      life = 0.84;
+      for (const s of [-1, 1]) {
+        const pod = new THREE.Group();
+        pod.position.set(s * 0.72 * sc, 0.95 * sc, -0.48 * sc);
+        pod.rotation.y = -s * 0.24;
+        pod.rotation.x = 0.22;
+        mkAdd(new THREE.BoxGeometry(0.18 * sc, 0.16 * sc, 0.78 * sc), mainCol, 0.88, 0, 0, 0, pod);
+        mkAdd(new THREE.CylinderGeometry(0.06 * sc, 0.06 * sc, 0.92 * sc, 6), goldCol, 0.9, 0, 0.05 * sc, 0.1 * sc, pod).rotation.x = Math.PI / 2;
+        mkAdd(new THREE.CylinderGeometry(0.055 * sc, 0.095 * sc, 1.85 * sc, 6, 1, true), 0x7cf0ff, 0.72, 0, 0, 1.25 * sc, pod).rotation.x = Math.PI / 2;
+        mkAdd(new THREE.TorusGeometry(0.16 * sc, 0.022 * sc, 4, 10), whiteCol, 0.9, 0, 0, 0.44 * sc, pod);
+        root.add(pod);
+        subs.push({ mesh: pod, dx: s * 0.12, dy: 0, dz: -0.25, spin: 0, phase: s });
+      }
+      mkAdd(new THREE.OctahedronGeometry(0.24 * sc, 0), whiteCol, 0.94, 0, 0.62 * sc, 0.35 * sc, primary);
+      halo.position.y = 0.08;
+      const gRing = mkAdd(new THREE.RingGeometry(0.75 * sc, 0.95 * sc, 8), 0x7cf0ff, 0.82, 0, 0, 0, halo, 6);
+      gRing.rotation.x = -Math.PI / 2;
+    } else if (ln === 9) {
+      // Descending Giant Golden Daoist Spirit Bell + Bagua Suppression Halo
+      life = 0.88;
+      primary.position.y = 1.95 * sc;
+      mkAdd(new THREE.ConeGeometry(0.56 * sc, 0.96 * sc, 10, 1, true), goldCol, 0.78, 0, 0.48 * sc, 0, primary);
+      mkAdd(new THREE.TorusGeometry(0.56 * sc, 0.048 * sc, 4, 14), mainCol, 0.92, 0, 0.04 * sc, 0, primary).rotation.x = Math.PI / 2;
+      mkAdd(new THREE.TorusGeometry(0.38 * sc, 0.032 * sc, 4, 12), whiteCol, 0.9, 0, 0.48 * sc, 0, primary).rotation.x = Math.PI / 2;
+      mkAdd(new THREE.OctahedronGeometry(0.16 * sc, 0), mainCol, 0.94, 0, 1.04 * sc, 0, primary);
+
+      halo.position.y = 0.08;
+      const sealOuter = mkAdd(new THREE.RingGeometry(0.84 * sc, 1.04 * sc, 8), goldCol, 0.88, 0, 0, 0, halo, 6);
+      sealOuter.rotation.x = -Math.PI / 2;
+      const sealInner = mkAdd(new THREE.RingGeometry(0.42 * sc, 0.54 * sc, 8), mainCol, 0.86, 0, 0.02, 0, halo, 6);
+      sealInner.rotation.x = -Math.PI / 2;
+    } else if (ln === 10) {
+      // Giant Blazing White-Tiger Qi Claw Projection lunging forward through sonic rings
+      life = 0.84;
+      primary.position.set(0, 0.65 * sc, -0.45 * sc);
+      mkAdd(new THREE.BoxGeometry(0.52 * sc, 0.28 * sc, 0.42 * sc), goldCol, 0.8, 0, 0, 0, primary);
+      for (const cx of [-0.22, 0, 0.22]) {
+        const claw = mkAdd(new THREE.ConeGeometry(0.085 * sc, 0.92 * sc, 4), cx === 0 ? whiteCol : mainCol, 0.92, cx * sc, 0.02 * sc, 0.62 * sc, primary);
+        claw.rotation.x = Math.PI / 2;
+      }
+      for (let i = 0; i < 3; i++) {
+        const ring = mkAdd(new THREE.TorusGeometry((0.42 + i * 0.16) * sc, 0.03 * sc, 4, 12), i % 2 === 0 ? mainCol : goldCol, 0.84, 0, 0.65 * sc, (-0.1 + i * 0.36) * sc);
+        subs.push({ mesh: ring, dx: 0, dy: 0, dz: 1.45, spin: 6.5, phase: i });
+      }
+      halo.position.y = 0.08;
+      const tRing = mkAdd(new THREE.RingGeometry(0.75 * sc, 0.96 * sc, 8), mainCol, 0.82, 0, 0, 0, halo, 6);
+      tRing.rotation.x = -Math.PI / 2;
+    } else {
+      // ln === 11: Eclipse Crescent Halo + 6 Shadow Phantom Daggers converging to center cross-slash
+      life = 0.84;
+      primary.position.y = 0.86 * sc;
+      const eclipse = mkAdd(new THREE.TorusGeometry(0.76 * sc, 0.044 * sc, 4, 16, Math.PI * 1.45), mainCol, 0.88, 0, 0, 0, primary);
+      eclipse.rotation.z = Math.PI * 0.25;
+      mkAdd(new THREE.OctahedronGeometry(0.2 * sc, 0), 0xff5ca8, 0.92, 0, 0, 0, primary);
+
+      halo.position.y = 0.08;
+      const sRing = mkAdd(new THREE.RingGeometry(0.74 * sc, 0.94 * sc, 8), 0xff5ca8, 0.82, 0, 0, 0, halo, 6);
+      sRing.rotation.x = -Math.PI / 2;
+
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        const dag = new THREE.Group();
+        dag.position.set(Math.sin(ang) * 0.96 * sc, 0.78 * sc, Math.cos(ang) * 0.96 * sc);
+        dag.rotation.y = ang + Math.PI;
+        dag.rotation.x = Math.PI * 0.5;
+        mkAdd(new THREE.BoxGeometry(0.068 * sc, 0.58 * sc, 0.022 * sc), i % 2 === 0 ? mainCol : 0xff5ca8, 0.9, 0, 0, 0, dag);
+        mkAdd(new THREE.ConeGeometry(0.06 * sc, 0.2 * sc, 4), whiteCol, 0.94, 0, 0.36 * sc, 0, dag);
+        root.add(dag);
+        subs.push({ mesh: dag, dx: -Math.sin(ang), dy: -0.18, dz: -Math.cos(ang), spin: 5, phase: ang });
+      }
+    }
+
+    this.fx.push({
+      m: root,
+      l: life,
+      t: life,
+      disposeGroup: true,
+      summonedWeaponFx: {
+        ln,
+        baseScale: sc,
+        primary,
+        secondary,
+        halo,
+        subs,
+      },
+    });
+  }
+
+  /**
    * Eternal Island monster SPAWN FX (ตอนเกิด):
    * Astral beast summoning seal on the ground + converging prism pillars + inward-gathering wisps.
    */
@@ -4500,6 +4835,96 @@ export class FxSystem {
           pt.mesh.rotation.z += 2.2 * dt;
           (pt.mesh.material as THREE.MeshBasicMaterial).opacity = 0.88 * envOp;
         }
+      } else if (f.summonedWeaponFx) {
+        const swf = f.summonedWeaponFx;
+        const sc = swf.baseScale;
+        const ease = 1 - Math.pow(1 - k, 3);
+        const fadeIn = Math.min(1, k / 0.14);
+        const fadeOut = k > 0.68 ? Math.pow(Math.max(0, 1 - (k - 0.68) / 0.32), 1.45) : 1;
+        const envOp = fadeIn * fadeOut;
+
+        if (swf.halo) {
+          swf.halo.rotation.y += 2.8 * dt;
+          const hSc = 0.58 + ease * 0.72;
+          swf.halo.scale.set(hSc, 1, hSc);
+        }
+
+        if (swf.ln === 0) {
+          // Plunge giant celestial sword smoothly to ground impact
+          const drop = k < 0.36 ? Math.pow(k / 0.36, 2.2) : 1;
+          swf.primary.position.y = (2.4 - drop * 2.15) * sc;
+          swf.primary.rotation.y += 1.6 * dt;
+        } else if (swf.ln === 1) {
+          const slam = k < 0.3 ? Math.pow(k / 0.3, 2) : 1;
+          swf.primary.position.y = (1.35 - slam * 0.58) * sc;
+          swf.primary.scale.setScalar(0.7 + 0.34 * ease);
+        } else if (swf.ln === 2) {
+          swf.primary.position.y = (1.58 - ease * 0.62) * sc;
+          swf.primary.rotation.y += 3.2 * dt;
+        } else if (swf.ln === 3) {
+          swf.primary.rotation.y += 2.4 * dt;
+          swf.primary.position.y = (1.42 + Math.sin(k * Math.PI * 2) * 0.1) * sc;
+        } else if (swf.ln === 4 || swf.ln === 5) {
+          swf.primary.rotation.y += 2.5 * dt;
+          if (swf.secondary) swf.secondary.rotation.y -= 3.8 * dt;
+        } else if (swf.ln === 6) {
+          // Overhead greatsword cleave arc
+          const cleaveT = Math.min(1, k / 0.42);
+          const cleaveEase = 1 - Math.pow(1 - cleaveT, 3);
+          swf.primary.rotation.x = -1.35 + cleaveEase * 1.62;
+        } else if (swf.ln === 7 || swf.ln === 10) {
+          // Forward piercing dragon spear / tiger claw lunge
+          const lunge = Math.min(1, k / 0.38);
+          const lungeEase = 1 - Math.pow(1 - lunge, 3);
+          swf.primary.position.z = (-1.1 + lungeEase * 1.55) * sc;
+          if (swf.ln === 7) swf.primary.rotation.z += 5.5 * dt;
+        } else if (swf.ln === 8) {
+          swf.primary.rotation.y += 4.2 * dt;
+          swf.primary.scale.setScalar(0.65 + ease * 0.55);
+        } else if (swf.ln === 9) {
+          // Heavy Daoist Bell descent slam
+          const drop = Math.min(1, k / 0.35);
+          const dropEase = Math.pow(drop, 2.2);
+          swf.primary.position.y = (2.0 - dropEase * 1.78) * sc;
+          swf.primary.rotation.y += 1.4 * dt;
+        } else {
+          // Eclipse shadow ring spin
+          swf.primary.rotation.z += 3.8 * dt;
+          swf.primary.scale.setScalar(0.62 + ease * 0.6);
+        }
+
+        if (swf.subs) {
+          for (const sub of swf.subs) {
+            if (swf.ln === 0 || swf.ln === 4) {
+              sub.mesh.position.y += sub.dy * sc * dt * 1.35;
+              sub.mesh.rotation.y += sub.spin * dt;
+            } else if (swf.ln === 2) {
+              const ang = sub.phase + k * 4.2;
+              const rad = (0.74 - 0.14 * ease) * sc;
+              sub.mesh.position.set(Math.sin(ang) * rad, (0.92 + Math.sin(k * Math.PI * 2 + sub.phase) * 0.16) * sc, Math.cos(ang) * rad);
+              sub.mesh.rotation.y += sub.spin * dt;
+            } else if (swf.ln === 7 || swf.ln === 10) {
+              sub.mesh.position.z += sub.dz * sc * dt * 0.9;
+              sub.mesh.rotation.z += sub.spin * dt;
+            } else if (swf.ln === 11) {
+              const hitIn = Math.min(1, k / 0.44);
+              const r = Math.max(0.14, 0.96 * (1 - hitIn * 0.85)) * sc;
+              sub.mesh.position.set(Math.sin(sub.phase) * r, (0.78 - hitIn * 0.25) * sc, Math.cos(sub.phase) * r);
+              sub.mesh.rotation.z += sub.spin * dt;
+            } else if (sub.spin !== 0) {
+              sub.mesh.rotation.y += sub.spin * dt;
+            }
+          }
+        }
+
+        f.m.traverse((ch) => {
+          const mesh = ch as THREE.Mesh;
+          if (mesh.isMesh && mesh.material) {
+            const mat = mesh.material as THREE.MeshBasicMaterial;
+            const baseOp = typeof mat.userData?.baseOp === 'number' ? mat.userData.baseOp : 0.84;
+            mat.opacity = baseOp * envOp;
+          }
+        });
       } else {
         const m = f.m as THREE.Mesh;
         const ease = 1 - Math.pow(1 - k, 4);
@@ -4515,7 +4940,7 @@ export class FxSystem {
       }
       if (f.t <= 0) {
         this.scene.remove(f.m);
-        if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.martialFx || f.eternalFx || f.bossUltFx || f.cultBurst || f.m.children.length > 0) {
+        if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.martialFx || f.eternalFx || f.bossUltFx || f.cultBurst || f.summonedWeaponFx || f.m.children.length > 0) {
           this.disposeObjectTree(f.m);
         } else {
           const o = (f.mt || f.m) as THREE.Mesh;
@@ -4585,7 +5010,7 @@ export class FxSystem {
   public clear(): void {
     for (const f of this.fx) {
       this.scene.remove(f.m);
-      if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.martialFx || f.eternalFx || f.bossUltFx || f.cultBurst || f.m.children.length > 0) {
+      if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.martialFx || f.eternalFx || f.bossUltFx || f.cultBurst || f.summonedWeaponFx || f.m.children.length > 0) {
         this.disposeObjectTree(f.m);
       } else {
         const o = (f.mt || f.m) as THREE.Mesh;

@@ -1093,21 +1093,3 @@ export interface LineageCeremonySnapshot {
   totalSec: number;
   queueCount: number;
 }
-
-export interface UltimateCutsceneEvent {
-  key: string;
-  vsIdx: number;
-  eid: number;
-  disciple: DiscipleData;
-  lineageIdx: number;
-  skillName: string;
-  skillIcon: string;
-  skillSlot: 'ult' | 's3' | 'charge';
-  accentHex: string;
-  islandIdx: number;
-  islandName: string;
-  weaponName?: string;
-  powerMulPct: number;
-  durationMs: number;
-}
-
