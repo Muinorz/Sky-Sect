@@ -162,6 +162,23 @@ export interface WorldCallbacks {
   onDiscipleChore?: (v: VillagerEntity, kind: 'gather' | 'deliver' | 'farm' | 'buildTick' | 'build', amount?: number, resourceType?: number) => void;
 }
 
+export interface ManualControlState {
+  active: boolean;
+  vsIdx: number | null;
+  moveX: number;
+  moveZ: number;
+  dashT: number;
+  dashDur: number;
+  dashCd: number;
+  dashCdMax: number;
+  dashVx: number;
+  dashVz: number;
+  reqAtkT: number;
+  reqSkillIdx: number;
+  reqSkillT: number;
+  sectSwingT: number;
+}
+
 export class WorldState {
   public scene: THREE.Scene;
   public fx: FxSystem;
@@ -285,6 +302,22 @@ export class WorldState {
   private OW: ObstacleBox[] = [];
   private SH: [number, number, number][];
   private _origRandom: () => number;
+  public manualControl: ManualControlState = {
+    active: false,
+    vsIdx: null,
+    moveX: 0,
+    moveZ: 0,
+    dashT: 0,
+    dashDur: 0.24,
+    dashCd: 0,
+    dashCdMax: 1.8,
+    dashVx: 0,
+    dashVz: 0,
+    reqAtkT: 0,
+    reqSkillIdx: -1,
+    reqSkillT: 0,
+    sectSwingT: 0,
+  };
 
   private static hashCell(ix: number, iz: number): number {
     return ((ix + 1024) << 12) | ((iz + 1024) & 0xfff);
@@ -4521,7 +4554,8 @@ export class WorldState {
       }
     }
 
-    for (const v of this.vs) {
+    for (let vsIdx = 0; vsIdx < this.vs.length; vsIdx++) {
+      const v = this.vs[vsIdx];
       const p: any = v.m.position;
       if (v.hold) continue;
       if ((v.drop || 0) > 0) {
@@ -4610,6 +4644,145 @@ export class WorldState {
       }
 
       if (this.cb.onDiscipleStep) this.cb.onDiscipleStep(v, p, dt);
+      const mc = this.manualControl;
+      const isManualHero =
+        mc.active &&
+        mc.vsIdx === vsIdx &&
+        !v.wk &&
+        !!v.sx &&
+        !v.sx.ko &&
+        !v.ceremonyStill &&
+        !v.ceremonyFinish &&
+        !v.sx.ceremony &&
+        !v.sx.dao &&
+        !v.sx.as;
+      if (isManualHero) {
+        if (v.br) this.brEnd(v);
+        v.pk = null;
+        v.task = null;
+        v.job = null;
+        v.fe = null;
+        v.proc = null;
+        v.zt = null;
+        v.zp = null;
+        v.tr = null;
+        v.look = 0;
+        v.lk = null;
+        v.brT = 4;
+        v.pkT = 4;
+        v._workTool = '';
+        const u = v.m.userData;
+        if (this.sectIslandVisible) {
+          if (u.tools) {
+            for (const tk in u.tools) u.tools[tk].visible = false;
+          } else if (u.hm) {
+            u.hm.visible = false;
+          }
+          if (u.backTools) {
+            for (const tk in u.backTools) u.backTools[tk].visible = false;
+          }
+          if (u.backStrap) u.backStrap.visible = false;
+        }
+        const rawMag = Math.hypot(mc.moveX, mc.moveZ);
+        const dashActive = mc.dashT > 0;
+        const wkMv = this.getUnitMoveSpd(v);
+        const swingSlow = !dashActive && (v.av2?.swt || 0) > 0.04 ? 0.52 : 1;
+        const walkSpd = 2.45 * wkMv * ((v.hb || 0) > 0 ? 1.35 : 1) * swingSlow;
+        const tgtVx = dashActive ? mc.dashVx : rawMag > 0.04 ? mc.moveX * walkSpd : 0;
+        const tgtVz = dashActive ? mc.dashVz : rawMag > 0.04 ? mc.moveZ * walkSpd : 0;
+        const kv = 1 - Math.exp(-(dashActive ? 28 : rawMag > 0.04 ? 18 : 22) * adt);
+        v.vx = (v.vx || 0) + (tgtVx - (v.vx || 0)) * kv;
+        v.vz = (v.vz || 0) + (tgtVz - (v.vz || 0)) * kv;
+        p.x += v.vx * dt;
+        p.z += v.vz * dt;
+        this.sepPoint(p, 0.14, false);
+        v.tx = p.x;
+        v.tz = p.z;
+        const moveSpd = Math.hypot(v.vx, v.vz);
+        const mvI = moveSpd > 0.08;
+        v._mv = mvI;
+        v._arrived = !mvI;
+        v.m.rotation.x = 0;
+        v.m.rotation.z = 0;
+        if (moveSpd > 0.12 && (v.av2?.swt || 0) <= 0.04) {
+          turn(v.m, Math.atan2(v.vx, v.vz), adt * 15);
+        }
+        let sw = 0;
+        let ln = 0;
+        let wb = 0;
+        if (mvI) {
+          v.wb = (v.wb || 0) + (Math.min(1, moveSpd / Math.max(0.4, walkSpd * 0.68)) - (v.wb || 0)) * (1 - Math.exp(-15 * adt));
+          v.wph = (v.wph == null ? v.ph : v.wph) + adt * (7.2 * Math.max(0.5, moveSpd)) * (0.55 + 0.45 * (v.wb || 0));
+          const ws = Math.sin(v.wph);
+          sw = ws * 0.84 * (v.wb || 0);
+          ln = 0.12 * (v.wb || 0);
+          wb = ws * ws * 0.05 * (v.wb || 0);
+        } else {
+          v.wb = (v.wb || 0) * Math.exp(-14 * adt);
+        }
+        const idleBr = Math.sin(this.atime * 2.2 + v.ph) * 0.04;
+        const a0 = mvI ? -sw : -0.14 + idleBr;
+        const a1 = mvI ? sw : -0.18 - idleBr;
+        const P_ =
+          v.ps ||
+          (v.ps = {
+            a0: 0,
+            a1: 0,
+            az0: 0,
+            az1: 0,
+            ay0: 0,
+            ay1: 0,
+            ea0: 0,
+            ea1: 0,
+            toolRoll: 0,
+            tw: 0,
+            ln: 0,
+            by: 0,
+            rz: 0,
+            lz0: 0,
+            lz1: 0,
+            hop: 0,
+            sitL: 0,
+            wb: 0,
+            sw: 0,
+          });
+        const kk = 1 - Math.exp(-20 * adt);
+        P_.sw = (P_.sw || 0) + (sw - (P_.sw || 0)) * kk;
+        P_.a0 += (a0 - P_.a0) * kk;
+        P_.a1 += (a1 - P_.a1) * kk;
+        P_.az0 += (-0.08 - (P_.az0 || 0)) * kk;
+        P_.az1 += (0.08 - (P_.az1 || 0)) * kk;
+        P_.ay0 += (0 - (P_.ay0 || 0)) * kk;
+        P_.ay1 += (0 - (P_.ay1 || 0)) * kk;
+        P_.ea0 += (-0.18 - (P_.ea0 || 0)) * kk;
+        P_.ea1 += (-0.22 - (P_.ea1 || 0)) * kk;
+        P_.tw += (0 - (P_.tw || 0)) * kk;
+        P_.ln += (ln - P_.ln) * kk;
+        P_.by += (0 - P_.by) * kk;
+        P_.rz += (0 - P_.rz) * kk;
+        P_.lz0 += (0 - (P_.lz0 || 0)) * kk;
+        P_.lz1 += (0 - (P_.lz1 || 0)) * kk;
+        P_.hop += (0 - P_.hop) * kk;
+        P_.sitL += (0 - P_.sitL) * kk;
+        P_.wb += (wb - P_.wb) * kk;
+        if (this.sectIslandVisible && u.leg && u.arm && u.b) {
+          u.leg[0].rotation.x = P_.sw;
+          u.leg[1].rotation.x = -P_.sw;
+          u.leg[0].rotation.z = P_.lz0 || 0;
+          u.leg[1].rotation.z = P_.lz1 || 0;
+          u.arm[0].rotation.set(P_.a0, P_.ay0 || 0, P_.az0 || 0);
+          u.arm[1].rotation.set(P_.a1, P_.ay1 || 0, P_.az1 || 0);
+          if (u.forearm?.[0]) u.forearm[0].rotation.set(P_.ea0 || 0, 0, 0);
+          if (u.forearm?.[1]) u.forearm[1].rotation.set(P_.ea1 || 0, 0, 0);
+          u.b.rotation.set(P_.ln, P_.tw || 0, P_.rz);
+          u.b.position.y = Math.max(
+            P_.by,
+            computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x)
+          );
+        }
+        p.y = (P_.wb || 0) + this.jy(p) + (v.daoFloatY || 0);
+        continue;
+      }
       const inRtNow = this.cb.inRoutine ? this.cb.inRoutine(v) : false;
       const hasNonHerbQuest = !!(
         v.sx?.quest &&
