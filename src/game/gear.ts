@@ -3489,32 +3489,27 @@ export function getManualDashSpeed(d: DiscipleData): number {
 export function getDiscipleMoveSpeed(d: DiscipleData): MoveSpeedInfo {
   const s = effStats(d);
   const statVal = Math.max(0, s[3] || 0);
-  const statBonus = (0.65 * statVal) / (statVal + 550);
-  const statMul = 1 + statBonus;
-  const catPerk = getWeaponCategoryPerk(getDiscipleWeaponCategory(d));
-  const lineageMul = (LINEAGE_MOVE_SPD[d.ln] ?? 1) * catPerk.moveMul;
-  const totalMul = lineageMul * statMul;
+  const statMul = 1;
+  const lineageMul = LINEAGE_MOVE_SPD[d.ln] ?? 1;
+  const totalMul = lineageMul;
   return {
     statVal,
     statMul,
     lineageMul,
     totalMul,
-    bonusPct: Math.round(statBonus * 100),
+    bonusPct: 0,
   };
 }
 
 export function getDiscipleAttackSpeed(d: DiscipleData): AttackSpeedInfo {
   const s = effStats(d);
-  const spdVal = Math.max(0, s[3] || 0);
   const qiVal = Math.max(0, s[4] || 0);
-  const spdAtkMul = 1 / (1 + (0.45 * spdVal) / (spdVal + 420));
   const qiCdMul = 1 - (0.28 * qiVal) / (qiVal + 520);
 
-  const wProf = getWeaponCombatProfile(d);
   const wCat = getDiscipleWeaponCategory(d);
   const catPerk = getWeaponCategoryPerk(wCat);
   const linCadence = LINEAGE_CADENCE[d.ln] ?? 1.02;
-  const rawScale = wProf.spdMul * linCadence * catPerk.atkIntervalMul * 1.08 * spdAtkMul;
+  const rawScale = linCadence * 1.08;
   const intervalScale = Math.max(0.55, Math.min(1.85, rawScale));
   const animScale = Math.max(0.65, Math.min(1.55, intervalScale * 0.92));
   const stewardCdMul = d.ln === 5 ? 0.9 : 1;

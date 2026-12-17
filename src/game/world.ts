@@ -15,7 +15,6 @@ import {
   ZN,
 } from './constants';
 import {
-  getDiscipleMoveSpeed,
   getManualWalkSpeed,
   MANUAL_AIR_SPEED_MUL,
   MANUAL_ATTACK_WALK_MUL,
@@ -2468,15 +2467,10 @@ export class WorldState {
   }
 
   public getUnitMoveSpd(v: VillagerEntity): number {
-    const econBonus = (this.cb.getEconomySpeedBonus?.() ?? 0) * 0.5;
     if (v.wk === 1 && v.wStats) {
-      return (v.wStats.moveSpd || 1) * (1 + econBonus);
+      return v.wStats.baseMoveSpd ?? v.wStats.moveSpd ?? 1;
     }
-    const d = v.sx;
-    if (!d) return 1;
-    const statMove = getDiscipleMoveSpeed(d).statMul;
-    const roleMul = d.ln === 5 ? (d.lv >= SKILL_UNLOCK_LVS.s2 ? 1.22 : 1.12) : d.ln < 0 ? 1.05 : 1;
-    return roleMul * statMove * (1 + econBonus);
+    return 1;
   }
 
   public getUnitYieldBonus(v: VillagerEntity): number {

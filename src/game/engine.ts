@@ -2749,7 +2749,6 @@ export class SkySectEngine {
               const nextBase = computeWorkerBaseStats(tIdx);
               const oldG = ws.baseGatherSpd ?? 1;
               const oldB = ws.baseBuildSpd ?? 1;
-              const oldM = ws.baseMoveSpd ?? 1;
               const oldE = ws.baseEndurance ?? 1;
               ws.baseGatherSpd = nextBase.baseGatherSpd;
               ws.baseBuildSpd = nextBase.baseBuildSpd;
@@ -2758,10 +2757,11 @@ export class SkySectEngine {
               ws.baseYield = nextBase.baseYield;
               ws.gatherSpd = +(Math.max(nextBase.baseGatherSpd, (ws.gatherSpd || oldG) + (nextBase.baseGatherSpd - oldG))).toFixed(2);
               ws.buildSpd = +(Math.max(nextBase.baseBuildSpd, (ws.buildSpd || oldB) + (nextBase.baseBuildSpd - oldB))).toFixed(2);
-              ws.moveSpd = +(Math.max(nextBase.baseMoveSpd, (ws.moveSpd || oldM) + (nextBase.baseMoveSpd - oldM))).toFixed(2);
+              ws.moveSpd = nextBase.baseMoveSpd;
               ws.endurance = +(Math.max(nextBase.baseEndurance, (ws.endurance || oldE) + (nextBase.baseEndurance - oldE))).toFixed(2);
               ws.yieldBonus = Math.max(ws.yieldBonus || 0, nextBase.baseYield);
             }
+            if (ws.baseMoveSpd != null) ws.moveSpd = ws.baseMoveSpd;
             v.wStats = ws;
           }
           const upgradedMaxSt = Math.max(80, Math.round(115 * (v.wStats?.endurance || 1)));

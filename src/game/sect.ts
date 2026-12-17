@@ -4870,7 +4870,7 @@ export class SectSystem {
         tired: !!v.tired,
         gatherSpd: +(ws?.gatherSpd || 1).toFixed(2),
         buildSpd: +(ws?.buildSpd || 1).toFixed(2),
-        moveSpd: +(ws?.moveSpd || 1).toFixed(2),
+        moveSpd: +(ws?.baseMoveSpd ?? ws?.moveSpd ?? 1).toFixed(2),
         endurance: +end.toFixed(2),
         activity: meta.activity,
         heightCm: vBody.heightCm,
@@ -12937,7 +12937,6 @@ export class SectSystem {
           +Math.min(cap, cur + add).toFixed(4);
         const capG = Math.min(2.2, baseG + 0.45);
         const capB = Math.min(2.2, baseB + 0.45);
-        const capM = Math.min(1.75, baseM + 0.25);
         const capE = Math.min(2.2, baseE + 0.45);
 
         if (kind === 'farm') {
@@ -12960,7 +12959,7 @@ export class SectSystem {
           else if (resourceType === 2) ws.expFarm = (ws.expFarm || 0) + 3.8;
           else ws.expMine = (ws.expMine || 0) + 3.8;
           ws.gatherSpd = bump(ws.gatherSpd || baseG, 0.0025, capG);
-          ws.moveSpd = bump(ws.moveSpd || baseM, 0.002, capM);
+          ws.moveSpd = baseM;
           ws.endurance = bump(ws.endurance || baseE, 0.0025, capE);
           this.cb.addGems(1);
           this.recordSectProgress(resourceType === 2 ? 'farm' : 'gather', 1);
@@ -16080,15 +16079,8 @@ export class SectSystem {
     this.cb.onUiSync();
   }
 
-  private getRuntimeHasteBonus(ln: number, hasteT?: number, hastePct?: number, combatStacks?: number): number {
-    const buff = (hasteT || 0) > 0 ? hastePct || 0 : 0;
-    const stackHaste =
-      ln === 8
-        ? Math.min(0.25, (combatStacks || 0) * 0.05)
-        : ln === 7
-        ? Math.min(0.2, (combatStacks || 0) * 0.04)
-        : 0;
-    return Math.min(0.65, buff + stackHaste);
+  private getRuntimeHasteBonus(_ln: number, _hasteT?: number, _hastePct?: number, _combatStacks?: number): number {
+    return 0;
   }
 
   private getCombatStackBonuses(ln: number, combatStacks?: number): { crit: number; armorPen: number } {
@@ -16484,15 +16476,6 @@ export class SectSystem {
             r.regenPerSec = Math.max(r.regenPerSec || 0, this.maxHpOf(r.sx) * activeSkill.regenPct * catPerk.healMul);
           }
           this.cb.pop(v.m.position.x, v.m.position.z, activeSkill.teamRegen ? '🌿 ฟื้นฟูทีมต่อเนื่อง!' : '🌿 ฟื้นฟูต่อเนื่อง!');
-        }
-        if (activeSkill.hastePct && activeSkill.hasteSec) {
-          const targetsHaste = activeSkill.teamHaste ? raiders : [v];
-          for (const r of targetsHaste) {
-            if (!r.sx || r.sx.ko) continue;
-            r.hasteT = Math.max(r.hasteT || 0, activeSkill.hasteSec);
-            r.hastePct = Math.max(r.hastePct || 0, activeSkill.hastePct);
-          }
-          this.cb.pop(v.m.position.x, v.m.position.z, `⚡ เร่งตีไว +${Math.round(activeSkill.hastePct * 100)}%`);
         }
         if (activeSkill.dodgeBonusPct && activeSkill.dodgeBonusSec) {
           v.dodgeBuffT = Math.max(v.dodgeBuffT || 0, activeSkill.dodgeBonusSec);
@@ -29193,10 +29176,6 @@ export class SectSystem {
               if (activeSkill.regenPct && activeSkill.regenSec) {
                 p.regenT = Math.max(p.regenT || 0, activeSkill.regenSec);
                 p.regenPerSec = Math.max(p.regenPerSec || 0, p.maxHp * activeSkill.regenPct * catPerk.healMul);
-              }
-              if (activeSkill.hastePct && activeSkill.hasteSec) {
-                p.hasteT = Math.max(p.hasteT || 0, activeSkill.hasteSec);
-                p.hastePct = Math.max(p.hastePct || 0, activeSkill.hastePct);
               }
               if (activeSkill.dodgeBonusPct && activeSkill.dodgeBonusSec) {
                 p.dodgeBuffT = Math.max(p.dodgeBuffT || 0, activeSkill.dodgeBonusSec);
