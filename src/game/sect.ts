@@ -16199,7 +16199,7 @@ export class SectSystem {
             const sleepTargetB =
               re.destSt === 'heal' && re.sleepBedB && !re.sleepBedB.dead ? re.sleepBedB : undefined;
             const liveBed = sleepTargetB
-              ? this.world.getBuildingBedSpots(sleepTargetB, false).find((bs) => bs.idx === (re.sleepBedIdx ?? 0))
+              ? this.world.getBuildingBedSpots(sleepTargetB, false, v).find((bs) => bs.idx === (re.sleepBedIdx ?? 0))
               : undefined;
             v.hold = 0;
             v.m.visible = this.v !== 1;
@@ -17079,14 +17079,18 @@ export class SectSystem {
             !!a.master
           );
           const standOrOtherY = Math.max(u.b.position.y, standMinY);
+          const sleepPitch = Math.PI * 0.5 - 0.085;
           const liePitchFrac =
             isBedSleep || isBedWake
-              ? Math.max(0, Math.min(1, -a.body.rotation.x / (Math.PI * 0.5)))
+              ? Math.max(0, Math.min(1, -a.body.rotation.x / sleepPitch))
               : 0;
-          const flushBedY = d.g ? 0.132 : 0.164;
+          const dBuildScale = a.body.scale.z || 1;
+          const vBuildScale = u.b.scale.z || 1;
+          const flushBedY = (d.g ? 0.082 : 0.092) * dBuildScale;
+          const breathDelta = u.b.position.y - 0.064 * vBuildScale;
           a.body.position.y =
             liePitchFrac > 0.01
-              ? lerp(standOrOtherY, flushBedY + (u.b.position.y - 0.088) * 0.35, liePitchFrac)
+              ? lerp(standOrOtherY, flushBedY + breathDelta * 0.35, liePitchFrac)
               : standOrOtherY;
         }
         if (a.cp) {

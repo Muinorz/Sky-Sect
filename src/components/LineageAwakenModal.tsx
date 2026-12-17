@@ -1,22 +1,16 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { getLineageSkillScaling, LINEAGE_KITS, LN } from '../game/constants';
-import type { LineageAwakenEvent, LineageCeremonySnapshot } from '../types/game';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { LN } from '../game/constants';
+import type { LineageCeremonySnapshot } from '../types/game';
 import { CharacterPortrait } from './SectArtwork';
-import { toLightInk } from '../utils/hudHelpers';
 
 interface LineageAwakenModalProps {
   activeCeremony?: LineageCeremonySnapshot | null;
-  data?: LineageAwakenEvent | null;
   queueCount?: number;
   topPx?: number;
   onWatch: () => void;
-  onWatchDisciple?: (vsIdx: number) => void;
   onChooseLineage?: (vsIdx: number) => void;
   onExpandedChange?: (expanded: boolean) => void;
-  onClose: () => void;
 }
-
-const COMPLETED_AUTO_CLOSE_MS = 5_000;
 
 function formatSecThai(sec: number, showTenths = false): string {
   if (showTenths && sec > 0 && sec <= 3.5) {
@@ -33,132 +27,27 @@ function formatSecThai(sec: number, showTenths = false): string {
 
 export function LineageAwakenModal({
   activeCeremony = null,
-  data = null,
   queueCount = 0,
   topPx = 56,
   onWatch,
-  onWatchDisciple,
   onChooseLineage,
   onExpandedChange,
-  onClose,
 }: LineageAwakenModalProps) {
   const [minimized, setMinimized] = useState(true);
-  const [doneRemMs, setDoneRemMs] = useState(COMPLETED_AUTO_CLOSE_MS);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
 
-  const isVisible = Boolean(activeCeremony || data);
-  const isExpandedCard = Boolean(data) || (Boolean(activeCeremony) && !minimized);
+  const isVisible = Boolean(activeCeremony);
+  const isExpandedCard = isVisible && !minimized;
   useEffect(() => {
-    onExpandedChange?.(isVisible && isExpandedCard);
+    onExpandedChange?.(isExpandedCard);
     return () => {
       onExpandedChange?.(false);
     };
-  }, [isVisible, isExpandedCard, onExpandedChange]);
+  }, [isExpandedCard, onExpandedChange]);
 
-  // Auto-close the non-blocking completion banner after 5 seconds
-  useEffect(() => {
-    if (!data) return;
-    setDoneRemMs(COMPLETED_AUTO_CLOSE_MS);
-    const started = Date.now();
-    const id = window.setInterval(() => {
-      const left = Math.max(0, COMPLETED_AUTO_CLOSE_MS - (Date.now() - started));
-      setDoneRemMs(left);
-      if (left <= 0) {
-        window.clearInterval(id);
-        onCloseRef.current();
-      }
-    }, 120);
-    return () => window.clearInterval(id);
-  }, [data?.key]);
+  if (!activeCeremony) return null;
 
-  if (!activeCeremony && !data) return null;
-
-  // Priority 1: Non-blocking completion card when a ceremony finishes
-  if (data) {
-    const lnInfo = LN[data.lineageIdx] ?? LN[0];
-    const lnColor = `#${(lnInfo.c >>> 0).toString(16).padStart(6, '0')}`;
-    const discipleName = data.disciple.name || `ศิษย์ #${data.eid}`;
-    const kit = LINEAGE_KITS[data.lineageIdx] ?? LINEAGE_KITS[0];
-    const scaling = getLineageSkillScaling(data.lineageIdx);
-    const doneRatio = Math.max(0, Math.min(1, doneRemMs / COMPLETED_AUTO_CLOSE_MS));
-    const doneSec = Math.max(0, Math.ceil(doneRemMs / 1000));
-    const isSwitch = data.mode === 'switch';
-
-    return (
-      <aside
-        className="lineageDockWrap"
-        aria-live="polite"
-        style={{ '--ln-color': lnColor, '--lineage-dock-top': `${topPx}px` } as CSSProperties}
-      >
-        <div className="lineageDockCard isDone">
-          <div className="lineageDockHead">
-            <span className="lineageDockBadge">
-              {isSwitch ? '🔄 เปลี่ยนสายเสร็จ · พร้อมใช้ทันที' : '✨ ปลุกสายสำเร็จ · พร้อมใช้ทันที'}
-            </span>
-            <button
-              type="button"
-              className="lineageDockMinBtn"
-              title="ปิด"
-              onClick={onClose}
-            >
-              ✕
-            </button>
-          </div>
-
-          <div className="lineageDockMain">
-            <div className="lineageDockAvatar">
-              <CharacterPortrait
-                kind="disciple"
-                disciple={data.disciple}
-                vsIdx={data.vsIdx}
-                ln={data.lineageIdx}
-                accentColor={lnColor}
-                alt={discipleName}
-              />
-            </div>
-            <div className="lineageDockInfo">
-              <div className="lineageDockTitle">
-                <b>{discipleName}</b>
-                <span className="lineageDockLn" style={{ color: toLightInk(lnColor, '#92400e') }}>
-                  {lnInfo.i} {lnInfo.n}
-                </span>
-              </div>
-              <div className="lineageDockSub">
-                {scaling.shortBadge} · {kit.passive.icon} {kit.passive.name} · {kit.actives[0].icon} {kit.actives[0].name}
-              </div>
-              {data.stashedWeaponName && (
-                <div className="lineageDockNote">🪙 ขายอาวุธเดิมแล้ว: {data.stashedWeaponName}</div>
-              )}
-            </div>
-          </div>
-
-          <div className="lineageDockActions">
-            <button
-              type="button"
-              className="lineageDockWatchBtn"
-              onClick={() => (onWatchDisciple ? onWatchDisciple(data.vsIdx) : onWatch())}
-            >
-              👁️ ดูศิษย์
-            </button>
-            <button type="button" className="lineageDockCloseBtn" onClick={onClose}>
-              ปิด ({doneSec}วิ)
-            </button>
-          </div>
-
-          <div className="lineageDockBarTrack" aria-hidden="true">
-            <div
-              className="lineageDockBarFill"
-              style={{ transform: `scaleX(${doneRatio.toFixed(4)})` }}
-            />
-          </div>
-        </div>
-      </aside>
-    );
-  }
-
-  // Priority 2: Non-blocking live 1-minute ceremony tracker at the front of the sect
-  const c = activeCeremony!;
+  // Non-blocking live 1-minute ceremony tracker at the front of the sect
+  const c = activeCeremony;
   const isSwitch = c.mode === 'switch';
   const oldInfo = c.oldLn >= 0 ? LN[c.oldLn] : null;
   const targetInfo = LN[c.targetLn] ?? LN[0];

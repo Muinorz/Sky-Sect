@@ -244,6 +244,9 @@ export interface FollowedSkillCd {
   scalingBadge?: string;
   scalingFormula?: string;
   estDmg?: number;
+  maxTargets?: number;
+  guaranteeCrit?: boolean;
+  bossMul?: number;
 }
 
 export interface FollowedActorGearSlot {
@@ -294,6 +297,7 @@ export interface FollowedActorHud {
     name: string;
     mul: number;
     aoeTargets: number;
+    guaranteeCrit?: boolean;
     desc: string;
   };
   basicAtk?: {
@@ -306,6 +310,7 @@ export interface FollowedActorHud {
     dmgMul: number;
     aoeTargets: number;
     critBonus: number;
+    isRanged?: boolean;
     isSwinging: boolean;
     cdRem: number;
     cdMax: number;
@@ -315,6 +320,7 @@ export interface FollowedActorHud {
     icon: string;
     name: string;
     desc: string;
+    guardChance: number;
     dodgeChance: number;
     guardDur: number;
     activeRem: number;
@@ -1122,6 +1128,52 @@ export class SkySectEngine {
 
   private setZoom(v: number): void {
     this.uzT = Math.max(0.12, Math.min(1.75, v));
+  }
+
+  private getIdealIslandZoom(view: 0 | 1 | 2): number {
+    const w = this._fw || this.container.clientWidth || window.innerWidth;
+    const h = this._fh || this.container.clientHeight || window.innerHeight;
+    if (w <= 0 || h <= 0) return SkySectEngine.INITIAL_SECT_ZOOM;
+    const a = w / Math.max(1, h);
+    const stage = Math.max(0, Math.min(4, this.world.stage | 0));
+    const wz = [1.08, 1.24, 1.42, 1.62, 1.82][stage] ?? this.world.zoom;
+    const sinEl = Math.sin(Math.max(0.35, Math.min(1.15, this.elT)));
+
+    let horizR: number;
+    let vertR: number;
+    let extraTop = 0;
+    if (view === 0) {
+      const sectR = [5.05, 6.05, 7.15, 8.25, 9.4][stage];
+      horizR = sectR * 1.06;
+      vertR = sectR * sinEl + 1.8;
+    } else if (view === 1) {
+      horizR = 5.45;
+      vertR = 5.25 * sinEl + 1.75;
+      extraTop = 44;
+    } else {
+      horizR = 4.85;
+      vertR = 4.55 * sinEl + 1.75;
+      extraTop = 44;
+    }
+
+    const spH = this.spHeight || 72;
+    const padFrac = Math.max(0.16, Math.min(0.32, (62 + extraTop + spH) / Math.max(360, h)));
+    const usableY = 1 - padFrac;
+    const usableX = a < 1 ? 0.87 : 0.86;
+    const reqHw = Math.max(horizR / usableX, (vertR / usableY) * a);
+    const baseScale = (a < 1 ? 8.4 : 10.5 * a) * wz;
+
+    // Invert fit()'s half-width formula (including closeBias when uz < 0.45)
+    let lo = 0.12;
+    let hi = 1.75;
+    for (let i = 0; i < 18; i++) {
+      const mid = (lo + hi) * 0.5;
+      const closeBias = mid < 0.45 ? Math.max(0.55, mid / 0.45) : 1;
+      const hw = (baseScale * mid) / Math.max(0.65, 1 + (wz - 1) * (1 - closeBias));
+      if (hw < reqHw) lo = mid;
+      else hi = mid;
+    }
+    return (lo + hi) * 0.5;
   }
 
   public setCamMode(mode: 'pan' | 'orbit'): void {
@@ -2656,6 +2708,7 @@ export class SkySectEngine {
     this.sect.onViewChanged(1);
     this.panXT = z.p[0];
     this.panZT = z.p[2];
+    this.setZoom(this.getIdealIslandZoom(1));
     this.clampPan();
     this.world.setSectVisible(false);
     this.audio.sfx('ui');
@@ -2678,7 +2731,7 @@ export class SkySectEngine {
       this.sect.onViewChanged(0);
       this.panXT = 0;
       this.panZT = 0;
-      this.uzT = Math.min(this.uzT, 1.15);
+      this.setZoom(this.getIdealIslandZoom(0));
       this.clampPan();
       this.world.setSectVisible(true);
       this.audio.sfx('ui');
@@ -3016,7 +3069,7 @@ export class SkySectEngine {
     this.sect.onViewChanged(2);
     this.panXT = tp[0];
     this.panZT = tp[2];
-    this.uzT = 0.72;
+    this.setZoom(this.getIdealIslandZoom(2));
     this.clampPan();
     this.world.setSectVisible(true);
     this.audio.sfx('ui');
@@ -6103,7 +6156,10 @@ export class SkySectEngine {
                 cdRem,
                 scalingBadge: skScaling.badge,
                 scalingFormula: skScaling.formulaText,
-                estDmg: Math.max(1, Math.round(skPower * sk.mul)),
+                estDmg: unlocked && d.ln >= 0 ? Math.max(1, Math.round(skPower * sk.mul)) : undefined,
+                maxTargets: sk.maxTargets,
+                guaranteeCrit: sk.guaranteeCrit,
+                bossMul: sk.bossMul,
               };
             });
             const healRemSec =
@@ -6170,6 +6226,7 @@ export class SkySectEngine {
                 name: wProf.specialAttack.name,
                 mul: wProf.specialAttack.mul,
                 aoeTargets: wProf.specialAttack.aoeTargets,
+                guaranteeCrit: wProf.specialAttack.guaranteeCrit,
                 desc: wProf.specialAttack.desc,
               },
               basicAtk: {
@@ -6182,6 +6239,7 @@ export class SkySectEngine {
                 dmgMul: wProf.dmgMul,
                 aoeTargets: wProf.aoeTargets,
                 critBonus: wProf.critBonus,
+                isRanged: wProf.isRanged,
                 isSwinging,
                 cdRem: basicCdRem,
                 cdMax: basicCdMax,
@@ -6189,8 +6247,9 @@ export class SkySectEngine {
               },
               guardSkill: {
                 icon: '🛡️',
-                name: 'ตั้งรับปราณคุ้มกาย & สวนมึนงง',
-                desc: `ตั้งท่าอัตโนมัติเมื่อมอนสเตอร์กำลังจะโจมตี (ค้าง ${guardDur.toFixed(1)} วิ) โอกาส ${Math.round(defProf.guardChance * 100)}% ปัดป้องดาเมจเป็น 0 พร้อมทำให้มอนสเตอร์ที่โจมตีมึนงง 2–2.8 วิ (คูลดาวน์ ${Math.round(guardCdMax)} วิ) และมีโอกาสหลบพริ้ว ${Math.round(defProf.dodgeChance * 100)}%`,
+                name: 'ตั้งรับปราณคุ้มกาย',
+                desc: `ตั้งท่าป้องกันอัตโนมัติเมื่อมอนสเตอร์กำลังโจมตี ปัดป้องดาเมจเป็น 0 และทำให้มอนสเตอร์ที่โจมตีมึนงง 2–2.8 วิ`,
+                guardChance: defProf.guardChance,
                 dodgeChance: defProf.dodgeChance,
                 guardDur,
                 activeRem: guardActiveRem,

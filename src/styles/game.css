@@ -189,12 +189,13 @@ canvas {
   position: relative;
   grid-column: 2;
   justify-self: center;
-  z-index: 18;
+  z-index: 22;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
   min-width: 0;
+  min-height: 0;
   max-width: min(312px, calc(100vw - 20px));
   pointer-events: none;
 }
@@ -208,7 +209,7 @@ canvas {
   flex-direction: column;
   gap: 4px;
   pointer-events: none;
-  width: clamp(238px, 28vw, 300px);
+  width: clamp(244px, 25vw, 276px);
   max-width: calc(100vw - 16px);
   min-width: 0;
 }
@@ -1491,27 +1492,52 @@ canvas {
   color: #ffffff;
 }
 
-/* Floating Skill Detail Popover above #followBar */
+/* Floating Skill Detail Popover above #followBar (mirrors .smSkillCard) */
 .followSkillPop {
   position: absolute;
   left: 0;
-  right: 0;
-  bottom: calc(100% + 7px);
+  bottom: calc(100% + 6px);
+  width: max(100%, min(296px, calc(100vw - 24px)));
   z-index: 24;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 9px 11px;
-  border-radius: 11px;
-  background: linear-gradient(180deg, rgba(28, 22, 16, 0.96) 0%, rgba(16, 12, 8, 0.98) 100%);
-  border: 1px solid rgba(255, 212, 106, 0.72);
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 8px 9px;
+  border-radius: 10px;
+  border: 1px solid #e4cfa3;
+  border-left: 3.5px solid #9a6b2f;
+  background: #fffdf8;
+  color: #2a1d0f;
   box-shadow:
-    inset 0 1px 0 rgba(255, 240, 194, 0.16),
-    0 12px 28px rgba(0, 0, 0, 0.78);
-  animation: followPopIn 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 10px 24px rgba(44, 27, 8, 0.24);
+  animation: followPopIn 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.followSkillPop.isWeapon {
+  border-color: #ead0a1;
+  border-left-color: #b45309;
+  background: linear-gradient(135deg, #fdf3e3 0%, #fffdf8 58%);
+}
+.followSkillPop.isGuard {
+  border-color: #c2d7f5;
+  border-left-color: #175cd3;
+  background: linear-gradient(135deg, #eef4fd 0%, #fffdf8 58%);
+}
+.followSkillPop.isUlt {
+  border-color: #efbd6e;
+  border-left-color: #c2410c;
+  background: linear-gradient(135deg, #fef2d6 0%, #fffaf0 65%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 10px 24px rgba(120, 44, 8, 0.24);
 }
 .followSkillPop.isLocked {
-  border-color: rgba(212, 166, 74, 0.52);
+  background: #faf6ee;
+  border-color: #d6c5a9;
+  border-style: dashed;
+  border-left-style: solid;
+  border-left-color: #9e8a72;
 }
 @keyframes followPopIn {
   from {
@@ -1523,61 +1549,107 @@ canvas {
     transform: translateY(0);
   }
 }
-.followSkillPopHead {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
 .followSkillPopIcon {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  background: radial-gradient(circle at 50% 35%, rgba(212, 166, 74, 0.25), #150b04);
-  border: 1px solid rgba(255, 222, 146, 0.44);
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #f5ebd4;
+  border: 1px solid #dec697;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: 16px;
   flex-shrink: 0;
 }
-.followSkillPopIcon.isGear {
-  border: none;
-  background: transparent;
+.followSkillPop.isWeapon .followSkillPopIcon {
+  background: rgba(217, 119, 6, 0.12);
+  border-color: rgba(217, 119, 6, 0.26);
+}
+.followSkillPop.isGuard .followSkillPopIcon {
+  background: rgba(37, 99, 235, 0.11);
+  border-color: rgba(37, 99, 235, 0.25);
+}
+.followSkillPop.isUlt .followSkillPopIcon {
+  background: rgba(245, 158, 11, 0.19);
+  border-color: rgba(217, 119, 6, 0.4);
+}
+.followSkillPop.isLocked .followSkillPopIcon {
+  background: #efe7d8;
+  border-color: #d6c5a9;
+  filter: grayscale(0.45);
+}
+.followSkillPopBody {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.followSkillPopHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 5px;
 }
 .followSkillPopTitleWrap {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex: 1 1 auto;
   min-width: 0;
   flex-wrap: wrap;
 }
 .followSkillPopName {
-  font-size: 11.5px;
+  font-size: 11.4px;
   font-weight: 800;
-  color: #fff2cc;
-  line-height: 1.2;
+  color: #2a1d0f;
+  line-height: 1.24;
 }
 .followSkillPopBadge {
-  font-size: 9px;
-  font-weight: 700;
-  color: #ffe28a;
-  background: rgba(255, 204, 84, 0.14);
-  border: 1px solid rgba(255, 208, 96, 0.3);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 9.2px;
+  font-weight: 800;
+  line-height: 1.28;
+  color: #7c4a15;
+  background: #f3e6cc;
   border-radius: 5px;
-  padding: 1px 5px;
+  padding: 1px 5.5px;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.followSkillPopBadge.isWeapon {
+  color: #b45309;
+  background: rgba(217, 119, 6, 0.13);
+}
+.followSkillPopBadge.isGuard {
+  color: #175cd3;
+  background: rgba(37, 99, 235, 0.12);
+}
+.followSkillPopBadge.isUlt {
+  color: #b42318;
+  background: rgba(245, 158, 11, 0.24);
+}
+.followSkillPopBadge.isCooling {
+  color: #0e7490;
+  background: rgba(14, 116, 144, 0.12);
+}
+.followSkillPopBadge.isLocked {
+  color: #5c4d3c;
+  background: #eae1cf;
 }
 .followSkillPopClose {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 224, 150, 0.32);
-  background: rgba(48, 30, 16, 0.9);
-  color: #f6e4bc;
+  width: 20px;
+  height: 20px;
+  margin: -1px -2px 0 0;
+  border-radius: 6px;
+  border: 1px solid #e2cfa8;
+  background: #f5ebd6;
+  color: #5a432a;
   font: inherit;
-  font-size: 10.5px;
-  font-weight: 700;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1585,40 +1657,74 @@ canvas {
   flex-shrink: 0;
 }
 .followSkillPopClose:hover {
-  background: rgba(114, 44, 32, 0.92);
-  border-color: #ff9c78;
+  background: #fde8e5;
+  border-color: #d96b5f;
+  color: #b42318;
+}
+.followSkillPopSub {
+  font-size: 9.8px;
+  line-height: 1.36;
+  color: #67523b;
+}
+.followSkillPopDesc {
+  font-size: 10.3px;
+  line-height: 1.42;
+  color: #4a3824;
+  white-space: normal;
+}
+.followSkillPop.isLocked .followSkillPopDesc {
+  color: #6b5a46;
 }
 .followSkillPopChips {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 3px 6px;
-}
-.followSkillPopMeta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 9.8px;
-  font-weight: 600;
-  color: #e4d2ad;
-  font-variant-numeric: tabular-nums;
-}
-.followSkillPopSep {
-  opacity: 0.45;
+  gap: 3px;
+  margin-top: 1px;
 }
 .followSkillPopChip {
-  font-size: 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  font-size: 9.2px;
   font-weight: 700;
-  color: #e8d6af;
-  background: rgba(255, 224, 150, 0.1);
-  border: 1px solid rgba(255, 224, 150, 0.22);
+  line-height: 1.25;
+  color: #54402a;
+  background: #f6efe0;
+  border: 1px solid #e6d5b2;
   border-radius: 5px;
-  padding: 1.5px 6px;
+  padding: 1px 5px;
+  font-variant-numeric: tabular-nums;
 }
-.followSkillPopDesc {
-  font-size: 10.5px;
-  line-height: 1.45;
-  color: #f7ebd0;
+.followSkillPopChip.isDmg {
+  background: rgba(220, 38, 38, 0.08);
+  border-color: rgba(220, 38, 38, 0.2);
+  color: #991b1b;
+}
+.followSkillPopChip.isHeal {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.24);
+  color: #067647;
+}
+.followSkillPopChip.isDef {
+  background: rgba(37, 99, 235, 0.08);
+  border-color: rgba(37, 99, 235, 0.2);
+  color: #1d4ed8;
+}
+.followSkillPopChip.isBuff {
+  background: rgba(124, 58, 237, 0.08);
+  border-color: rgba(124, 58, 237, 0.2);
+  color: #6941c6;
+}
+.followSkillPopChip.isTime {
+  background: rgba(14, 116, 144, 0.08);
+  border-color: rgba(14, 116, 144, 0.2);
+  color: #0e7490;
+}
+.followSkillPopChip.isTarget {
+  background: rgba(217, 119, 6, 0.09);
+  border-color: rgba(217, 119, 6, 0.22);
+  color: #b45309;
 }
 
 @media (max-width: 720px) {
@@ -1629,6 +1735,19 @@ canvas {
     min-width: 0;
     padding: 3.5px 5.5px;
     gap: 2px;
+  }
+  .followSkillPop {
+    left: 0;
+    right: 0;
+    width: auto;
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 7px;
+    padding: 7px 8px;
+  }
+  .followSkillPopIcon {
+    width: 28px;
+    height: 28px;
+    font-size: 14.5px;
   }
   .followPortraitFrame {
     width: 22px;
@@ -1790,9 +1909,13 @@ canvas {
   display: none;
 }
 #notifRail.isSubHud {
-  position: relative;
-  z-index: 18;
-  width: min(296px, 100%);
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  width: min(296px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
 }
 #notifRail.isHomeTop {
   position: fixed;
@@ -5181,12 +5304,13 @@ canvas {
     max-width: min(306px, calc(100vw - 20px));
   }
   #notifRail.isSubHud {
-    position: relative;
-    top: auto;
-    left: auto;
-    transform: none;
-    z-index: 24;
-    width: min(296px, 100%);
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 26;
+    width: min(296px, calc(100vw - 20px));
+    max-width: calc(100vw - 20px);
   }
   #hudL {
     grid-column: 1;
@@ -5196,7 +5320,7 @@ canvas {
     max-width: 100%;
   }
   #hudL:not(.isCollapsed) {
-    width: min(336px, 100%);
+    width: min(288px, 100%);
   }
   .lineageDockWrap {
     grid-column: 2;
@@ -5217,7 +5341,7 @@ canvas {
   #subHud.hasCombatOpen #hudL {
     grid-column: 1 / -1;
     grid-row: 2;
-    width: min(340px, 100%);
+    width: min(288px, 100%);
   }
   #subHud.hasExpandedSide .lineageDockWrap,
   #subHud.hasCombatOpen .lineageDockWrap {
@@ -12117,7 +12241,7 @@ canvas {
 #combatHud {
   pointer-events: auto;
   width: 100%;
-  padding: 2.5px 5px;
+  padding: 2.5px 3px 2.5px 5px;
   border-radius: 8px;
   background: rgba(44, 27, 12, 0.9);
   border-color: rgba(199, 154, 68, 0.85);
@@ -12196,7 +12320,8 @@ canvas {
 .combatHudBody {
   max-height: min(195px, var(--combat-body-max-h, 130px));
   overflow-y: auto;
-  overflow-x: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: rgba(199, 154, 68, 0.45) transparent;
 }
@@ -12210,7 +12335,7 @@ canvas {
 }
 .combatHudTable {
   width: 100%;
-  min-width: 210px;
+  min-width: 0;
   border-collapse: collapse;
   table-layout: fixed;
   font-variant-numeric: tabular-nums;
@@ -12262,7 +12387,7 @@ canvas {
 }
 .combatHudTable th.chColName,
 .combatHudTable td.chColName {
-  width: 40%;
+  width: 33%;
   text-align: left;
 }
 .combatHudTable th.chColName .chSortBtn {
@@ -12278,11 +12403,26 @@ canvas {
 }
 .combatHudTable th.chColNum,
 .combatHudTable td.chColNum {
-  width: 15%;
   text-align: right;
+}
+.combatHudTable th:nth-child(3),
+.combatHudTable td:nth-child(3) {
+  width: 17%;
+}
+.combatHudTable th:nth-child(4),
+.combatHudTable td:nth-child(4) {
+  width: 14%;
+}
+.combatHudTable th:nth-child(5),
+.combatHudTable td:nth-child(5) {
+  width: 21%;
 }
 .combatHudTable th.chColNum .chSortBtn {
   justify-content: flex-end;
+}
+.combatHudTable thead th:last-child .chSortBtn,
+.combatHudRow td:last-child {
+  padding-right: 10px;
 }
 .combatHudRow {
   cursor: pointer;
@@ -12312,13 +12452,13 @@ canvas {
 .chPersonCell {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 2.5px;
   min-width: 0;
 }
 .chPortrait {
   position: relative;
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   border-radius: 4px;
   border: 1px solid #c6a05d;
   overflow: hidden;
@@ -12326,7 +12466,7 @@ canvas {
   background: radial-gradient(circle at 50% 38%, #fffdf8, #f2e5cb 92%);
 }
 .chPortrait .sectPortraitFallback {
-  font-size: 9.5px;
+  font-size: 9px;
 }
 .chFollowPin {
   margin-left: auto;
@@ -12342,7 +12482,7 @@ canvas {
   gap: 0.5px;
   flex: 1 1 auto;
   min-width: 0;
-  padding: 1px 3px;
+  padding: 1px 2.5px;
   border-radius: 3.5px;
   background: rgba(14, 8, 3, 0.72);
   border: 1px solid rgba(212, 166, 74, 0.16);
@@ -12492,7 +12632,7 @@ canvas {
 }
 @media (max-width: 600px) {
   #combatHud {
-    padding: 2px 4px;
+    padding: 2px 2px 2px 4px;
   }
   .combatHudBody {
     max-height: min(160px, var(--combat-body-max-h, 108px));
@@ -12507,6 +12647,10 @@ canvas {
   .combatHudRow td {
     font-size: 8.2px;
     padding: 1px 2px;
+  }
+  .combatHudTable thead th:last-child .chSortBtn,
+  .combatHudRow td:last-child {
+    padding-right: 10px;
   }
   .chPersonCell {
     gap: 2.5px;
@@ -28266,7 +28410,8 @@ canvas {
 
 /* Semantic Skill Number Highlights */
 .ov .skNum,
-.smSheet .skNum {
+.smSheet .skNum,
+.followSkillPop .skNum {
   display: inline-block;
   padding: 0 3.5px;
   margin: 0 0.5px;
@@ -28276,38 +28421,48 @@ canvas {
   line-height: 1.25;
 }
 
+.followSkillPop .skNum {
+  padding: 0 2.5px;
+}
+
 .ov .skNum.isDmg,
-.smSheet .skNum.isDmg {
+.smSheet .skNum.isDmg,
+.followSkillPop .skNum.isDmg {
   color: #b42318;
   background: rgba(220, 38, 38, 0.11);
 }
 
 .ov .skNum.isHeal,
-.smSheet .skNum.isHeal {
+.smSheet .skNum.isHeal,
+.followSkillPop .skNum.isHeal {
   color: #067647;
   background: rgba(16, 185, 129, 0.13);
 }
 
 .ov .skNum.isDef,
-.smSheet .skNum.isDef {
+.smSheet .skNum.isDef,
+.followSkillPop .skNum.isDef {
   color: #175cd3;
   background: rgba(37, 99, 235, 0.11);
 }
 
 .ov .skNum.isBuff,
-.smSheet .skNum.isBuff {
+.smSheet .skNum.isBuff,
+.followSkillPop .skNum.isBuff {
   color: #6941c6;
   background: rgba(124, 58, 237, 0.11);
 }
 
 .ov .skNum.isTime,
-.smSheet .skNum.isTime {
+.smSheet .skNum.isTime,
+.followSkillPop .skNum.isTime {
   color: #0e7490;
   background: rgba(14, 116, 144, 0.1);
 }
 
 .ov .skNum.isTarget,
-.smSheet .skNum.isTarget {
+.smSheet .skNum.isTarget,
+.followSkillPop .skNum.isTarget {
   color: #b54708;
   background: rgba(217, 119, 6, 0.12);
 }
@@ -31469,48 +31624,6 @@ canvas {
 
 .followCdTile.isCooling .followCdLbl {
   color: #7c674e;
-}
-
-.followSkillPop {
-  background: #fffdf8;
-  border-color: var(--chrome-border);
-  box-shadow: 0 12px 28px rgba(44, 27, 8, 0.22);
-  color: var(--chrome-ink);
-}
-
-.followSkillPopIcon {
-  background: #f5ebd6;
-  border-color: var(--chrome-border);
-}
-
-.followSkillPopName {
-  color: var(--chrome-ink);
-}
-
-.followSkillPopBadge {
-  background: #f3e7cf;
-  border-color: #dfc593;
-  color: #4e3b27;
-}
-
-.followSkillPopClose {
-  background: #f3e7cf;
-  border-color: var(--chrome-border);
-  color: #3a2a19;
-}
-
-.followSkillPopClose:hover {
-  background: #fde8e5;
-  border-color: #d96b5f;
-  color: var(--accent-danger-h);
-}
-
-.followSkillPopMeta {
-  color: #67523a;
-}
-
-.followSkillPopDesc {
-  color: #4e3b27;
 }
 
 /* Toasts, Save Flash & Offline Banner */

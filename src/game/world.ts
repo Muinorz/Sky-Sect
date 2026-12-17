@@ -3539,7 +3539,8 @@ export class WorldState {
 
   public getBuildingBedSpots(
     b: BuildingEntry,
-    isVillager: boolean
+    isVillager: boolean,
+    actor?: VillagerEntity
   ): {
     idx: number;
     sleepX: number;
@@ -3555,10 +3556,21 @@ export class WorldState {
     const yaw = b.in.rotation.y || 0;
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
-    const footOff = b.t === 46 ? (isVillager ? 0.45 : 0.39) : isVillager ? 0.50 : 0.40;
+    const gScale = isVillager
+      ? typeof actor?.m?.userData?.baseScale === 'number'
+        ? actor.m.userData.baseScale
+        : 0.69
+      : 0.37;
+    const hScale = isVillager
+      ? actor?.m?.userData?.b?.scale?.y || 1
+      : actor?.sx?.look?.heightScale || 1;
+    const crownH = isVillager ? 0.785 : 1.44;
+    const bodySpan = gScale * hScale * crownH;
     return slots.map((sl, idx) => {
       const sleepLx = sl.lx;
-      const sleepLz = sl.pillowLz + footOff;
+      const targetCrownZ = sl.pillowLz - 0.022;
+      const footLimit = (sl.footInnerLz ?? (b.t === 46 ? 0.328 : 0.331)) - 0.012;
+      const sleepLz = Math.min(footLimit, targetCrownZ + bodySpan);
       return {
         idx,
         sleepX: b.x + sleepLx * c + sleepLz * s,
@@ -3647,7 +3659,7 @@ export class WorldState {
       }
     }
     for (const house of candidates) {
-      const bedSpots = this.getBuildingBedSpots(house, v.wk === 1);
+      const bedSpots = this.getBuildingBedSpots(house, v.wk === 1, v);
       const freeBed = bedSpots.find((bs) => !this.isBedSlotBusy(house, bs.idx, v));
       if (freeBed) {
         v.br = {
@@ -3878,10 +3890,11 @@ export class WorldState {
       if (b.bedYaw != null) {
         turn(v.m, b.bedYaw, adt * 10);
       }
-      const breath = Math.sin(this.atime * 1.9) * 0.008;
-      o.ln = -Math.PI * 0.5 * e;
-      o.by = 0.088 * e + breath * e;
-      o.sitL = 0;
+      const buildScale = v.m.userData?.b?.scale?.z || 1;
+      const breath = Math.sin(this.atime * 1.9) * 0.006;
+      o.ln = (-Math.PI * 0.5 + 0.085) * e;
+      o.by = 0.064 * buildScale * e + breath * e;
+      o.sitL = 0.11 * e;
       o.a0 = (-0.12 + breath * 1.6) * e;
       o.a1 = (-0.18 - breath * 1.6) * e;
       const zSlot = Math.floor(b.t / 4.2);
@@ -4597,7 +4610,7 @@ export class WorldState {
           if (v.br.bedB.dead) {
             this.brEnd(v);
           } else {
-            const liveSpots = this.getBuildingBedSpots(v.br.bedB, v.wk === 1);
+            const liveSpots = this.getBuildingBedSpots(v.br.bedB, v.wk === 1, v);
             const live = liveSpots[v.br.bedIdx ?? 0];
             if (live) {
               v.br.entryX = live.entryX;

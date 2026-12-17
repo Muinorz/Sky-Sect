@@ -14,7 +14,6 @@ import { SkySectEngine, type HudSnapshot } from './game/engine';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import type {
   EnhanceTarget,
-  LineageAwakenEvent,
   UltimateCutsceneEvent,
 } from './types/game';
 import {
@@ -127,7 +126,6 @@ export default function App() {
   const [lineageExpanded, setLineageExpanded] = useState(false);
   const [combatSort, setCombatSort] = useState<CombatSortState>({ col: 'default', dir: 'desc' });
   const [followSkillKey, setFollowSkillKey] = useState<string | null>(null);
-  const [lineageQueue, setLineageQueue] = useState<LineageAwakenEvent[]>([]);
   const [ultCutscene, setUltCutscene] = useState<UltimateCutsceneEvent | null>(null);
   const [engineSession, setEngineSession] = useState(0);
   const [engineError, setEngineError] = useState<string | null>(null);
@@ -271,9 +269,6 @@ export default function App() {
           } else {
             setModal({ type: 'master' });
           }
-        },
-        onLineageAwakened: (evt) => {
-          setLineageQueue((prev) => [...prev, evt]);
         },
         onUltimateCutscene: (evt) => {
           setUltCutscene(evt);
@@ -662,7 +657,6 @@ export default function App() {
                       onClick={() => {
                         setConfirmHomeReset(false);
                         setModal(null);
-                        setLineageQueue([]);
                         setUltCutscene(null);
                         setHomeVisible(false);
                         engine?.startNewGame();
@@ -730,7 +724,6 @@ export default function App() {
                   onClick={() => {
                     setConfirmHomeReset(false);
                     setModal(null);
-                    setLineageQueue([]);
                     setHomeVisible(false);
                     engine?.startNewGame();
                   }}
@@ -857,14 +850,14 @@ export default function App() {
                 lineageExpanded &&
                 !hudClean &&
                 !modal &&
-                ((hud?.lineageCeremonies?.length ?? 0) > 0 || !!lineageQueue[0])
+                (hud?.lineageCeremonies?.length ?? 0) > 0
                   ? 'hasLineageOpen'
                   : '',
                 ((combatOpen && !hudClean && !modal) ||
                   (lineageExpanded &&
                     !hudClean &&
                     !modal &&
-                    ((hud?.lineageCeremonies?.length ?? 0) > 0 || !!lineageQueue[0])))
+                    (hud?.lineageCeremonies?.length ?? 0) > 0))
                   ? 'hasExpandedSide'
                   : '',
               ]
@@ -899,22 +892,17 @@ export default function App() {
             {!modal &&
               !hudClean &&
               engine &&
-              ((hud?.lineageCeremonies?.length ?? 0) > 0 || lineageQueue[0]) && (
+              (hud?.lineageCeremonies?.length ?? 0) > 0 && (
                 <Suspense fallback={null}>
                   <LineageAwakenModal
-                    key={lineageQueue[0]?.key ?? hud?.lineageCeremonies?.[0]?.key ?? 'lineage'}
+                    key={hud?.lineageCeremonies?.[0]?.key ?? 'lineage'}
                     activeCeremony={hud?.lineageCeremonies?.[0] ?? null}
-                    data={lineageQueue[0] ?? null}
                     queueCount={hud?.lineageCeremonies?.length ?? 0}
                     topPx={hudLTop}
                     onExpandedChange={setLineageExpanded}
                     onWatch={() => {
                       setModal(null);
                       engine.focusLineageCeremony();
-                    }}
-                    onWatchDisciple={(vsIdx) => {
-                      setModal(null);
-                      engine.followActor({ kind: 'disciple', vsIdx });
                     }}
                     onChooseLineage={(vsIdx) => {
                       openModal({
@@ -923,7 +911,6 @@ export default function App() {
                         initialTab: 'classes',
                       });
                     }}
-                    onClose={() => setLineageQueue((prev) => prev.slice(1))}
                   />
                 </Suspense>
               )}
@@ -1276,7 +1263,6 @@ export default function App() {
             onReturnHome={() => {
               engine.saveGame(false);
               setModal(null);
-              setLineageQueue([]);
               setUltCutscene(null);
               setFollowSkillKey(null);
               setHomeVisible(true);

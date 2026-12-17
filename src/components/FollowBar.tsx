@@ -1,4 +1,4 @@
-import type { CSSProperties, Dispatch, RefObject, SetStateAction } from 'react';
+import type { CSSProperties, Dispatch, ReactNode, RefObject, SetStateAction } from 'react';
 import {
   SkySectEngine,
   computeChargeVisual,
@@ -6,6 +6,7 @@ import {
   type HudSnapshot,
 } from '../game/engine';
 import { fmtCombatNum, fmtShortHealTime, toLightInk } from '../utils/hudHelpers';
+import { renderSkillNumbers, type SkillNumKind } from '../utils/skillFormat';
 import { CharacterPortrait } from './SectArtwork';
 
 interface FollowBarProps {
@@ -59,97 +60,139 @@ export function FollowBar({
     icon: string;
     name: string;
     badge: string;
-    chips: string[];
-    desc: string;
+    badgeTone?: 'isWeapon' | 'isGuard' | 'isUlt' | 'isLocked' | 'isCooling';
+    variant?: 'isWeapon' | 'isGuard' | 'isUlt';
+    subLine?: ReactNode;
+    desc: ReactNode;
+    chips: { text: string; tone?: SkillNumKind }[];
     isLocked?: boolean;
   } | null = null;
 
   if (followSkillKey === 'basic' && basic) {
-    const bChips = [
-      `ความเร็วโจมตี ${basic.hitsPerSec.toFixed(2)} ครั้ง/วิ`,
-      `พลัง ${Math.round(basic.dmgMul * 100)}%`,
-      basic.aoeTargets > 1 ? `ตีหมู่ ${basic.aoeTargets} เป้า` : 'ตีเดี่ยว',
+    const sp = fa.specialAttack;
+    const hasCharge = chargeMax > 0 && !!sp;
+    const chips: { text: string; tone?: SkillNumKind }[] = [
+      { text: `⚡ ${basic.hitsPerSec.toFixed(1)}/วิ`, tone: 'isBuff' },
+      { text: `⚔️ ความแรง ${Math.round(basic.dmgMul * 100)}%`, tone: 'isDmg' },
     ];
+    if (basic.aoeTargets > 1) {
+      chips.push({ text: `🎯 ${basic.aoeTargets} เป้า`, tone: 'isTarget' });
+    }
     if (basic.critBonus > 0) {
-      bChips.push(`คริ +${Math.round(basic.critBonus * 100)}%`);
+      chips.push({ text: `✨ คริ +${Math.round(basic.critBonus * 100)}%`, tone: 'isBuff' });
     }
-    if (chargeMax > 0) {
-      bChips.push(
-        isChargeUnleashing
-          ? '⚡ กำลังปลดปล่อยท่าพิเศษ!'
-          : isChargingHold
-          ? `⏳ ชาร์จ ${Math.round(chargePct * 100)}% (เหลือ ${Math.max(1, Math.ceil(chargeRemSec))} วิ)`
-          : `สแตก ${chargeCur}/${chargeMax}`
-      );
-    }
-    if (fa.specialAttack && chargeMax > 0) {
-      bChips.push(
-        `ท่าชาร์จ ${fa.specialAttack.icon} ${fa.specialAttack.name} (${Math.round(fa.specialAttack.mul * 100)}% · ${
-          fa.specialAttack.aoeTargets > 1 ? `ตีหมู่ ${fa.specialAttack.aoeTargets} เป้า` : 'ตีเดี่ยว'
-        })`
-      );
+    if (hasCharge && sp) {
+      chips.push({
+        text: `💥 ชาร์จ ~${Math.round(sp.mul * 1.68 * 1.45 * 100)}%`,
+        tone: 'isDmg',
+      });
+      if (sp.aoeTargets > 1) {
+        chips.push({ text: `🎯 ชาร์จ ${sp.aoeTargets} เป้า`, tone: 'isTarget' });
+      }
+      if (sp.guaranteeCrit) {
+        chips.push({ text: '🔥 การันตีคริ', tone: 'isBuff' });
+      }
     }
     activeDetail = {
-      icon: isRunningCharge && fa.specialAttack ? fa.specialAttack.icon : basic.icon,
-      name: `${basic.styleLabel || basic.label} (${basic.weaponName})`,
+      icon: isRunningCharge && sp ? sp.icon : basic.icon,
+      name: basic.styleLabel || basic.label,
+      variant: 'isWeapon',
       badge: isChargeUnleashing
-        ? '⚡ กำลังปล่อยท่าพิเศษ!'
+        ? '⚡ ปล่อยท่าชาร์จ'
         : isChargingHold
-        ? `⏳ ชาร์จ ${Math.round(chargePct * 100)}%`
-        : basic.isSwinging
-        ? `ออกท่า: ${basic.moveName}`
+        ? `⏳ ชาร์จ ${Math.round(chargePct * 100)}% · ${Math.max(1, Math.ceil(chargeRemSec))}วิ`
         : chargeMax > 0 && chargeCur > 0
-        ? `สแตก ${chargeCur}/${chargeMax}`
-        : 'ตีธรรมดา',
-      chips: bChips,
+        ? `⚡ สแตก ${chargeCur}/${chargeMax}`
+        : basic.isRanged
+        ? '🏹 ระยะไกล'
+        : '⚔️ ระยะประชิด',
+      badgeTone: isChargingHold ? 'isCooling' : 'isWeapon',
+      subLine: hasCharge ? <>โจมตีปกติ: {renderSkillNumbers(basic.normalDesc)}</> : undefined,
       desc:
-        chargeMax > 0 && fa.specialAttack
-          ? `${basic.normalDesc} · ทุกครั้งที่ตีโดนจะเก็บสแตก +1 (ครบ ${chargeMax} จะชาร์จปล่อย "${fa.specialAttack.name}": ${fa.specialAttack.desc})`
-          : basic.normalDesc,
+        hasCharge && sp ? (
+          <>
+            ท่าชาร์จ <b>{sp.name}</b> ({chargeCur}/{chargeMax}): {renderSkillNumbers(sp.desc)}
+          </>
+        ) : (
+          renderSkillNumbers(basic.normalDesc)
+        ),
+      chips,
     };
   } else if (followSkillKey === 'guard' && fa.guardSkill) {
     const gs = fa.guardSkill;
     const guardActive = gs.activeRem > 0.05;
     const guardCooling = !guardActive && gs.cdRem > 0.05;
+    const guardPct = Math.round(gs.guardChance * 100);
+    const dodgePct = Math.round(gs.dodgeChance * 100);
     activeDetail = {
       icon: gs.icon,
       name: gs.name,
+      variant: 'isGuard',
       badge: guardActive
-        ? `🛡️ กำลังป้องกัน (${Math.max(1, Math.ceil(gs.activeRem))} วิ)`
+        ? `🛡️ กันอยู่ ${Math.max(1, Math.ceil(gs.activeRem))}วิ`
         : guardCooling
-        ? `⏳ คูลดาวน์ ${Math.ceil(gs.cdRem)} วิ`
-        : '🛡️ ท่าตั้งรับ',
+        ? `⏱️ CD ${Math.ceil(gs.cdRem)}วิ`
+        : 'ป้องกัน · สวนมึนงง',
+      badgeTone: guardCooling ? 'isCooling' : 'isGuard',
+      desc: (
+        <>
+          ตั้งท่าป้องกันอัตโนมัติเมื่อมอนสเตอร์กำลังโจมตี ปัดป้องดาเมจเป็น{' '}
+          <span className="skNum isDef">0</span> และทำให้มอนสเตอร์ที่โจมตีมึนงง{' '}
+          <span className="skNum isTime">2–2.8</span> วิ
+        </>
+      ),
       chips: [
-        `โอกาส 80% กันดาเมจ 1 ครั้ง (ป้องกันค้าง ${gs.guardDur.toFixed(1)} วิ)`,
-        `คูลดาวน์ ${Math.round(gs.cdMax)} วิ`,
-        `หลบหลีกธรรมชาติ ${Math.round(gs.dodgeChance * 100)}%`,
+        { text: `🛡️ กันดาเมจ ${guardPct}%`, tone: 'isDef' },
+        { text: `💨 หลบหลีก ${dodgePct}%`, tone: 'isDef' },
+        { text: '💫 สวนมึนงง 2–2.8วิ', tone: 'isBuff' },
+        { text: `⏳ นาน ${gs.guardDur.toFixed(1)}วิ`, tone: 'isTime' },
+        { text: `⏱️ CD ${Math.round(gs.cdMax)}วิ`, tone: 'isTime' },
       ],
-      desc: gs.desc,
     };
   } else if (followSkillKey && fa.skills) {
     const sk = fa.skills.find((s) => s.slot === followSkillKey);
     if (sk) {
       const isCooling = sk.unlocked && sk.cdRem > 0.05;
-      const chips = [
-        `พลัง ${Math.round(sk.mul * 100)}%`,
-        ...(sk.scalingBadge ? [sk.scalingBadge] : []),
-        ...(sk.estDmg ? [`~${fmtCombatNum(sk.estDmg)} ดาเมจ`] : []),
-        `คูลดาวน์ ${Math.round(sk.cdMax)} วิ`,
-        !sk.unlocked
-          ? sk.needsAwaken
-            ? 'ปลดล็อคเมื่อปลุกสาย (Lv.5)'
-            : `ปลดล็อค Lv.${sk.unlockLv}`
-          : isCooling
-          ? `กำลังโหลด (เหลือ ${Math.ceil(sk.cdRem)} วิ)`
-          : 'พร้อมใช้งาน',
-      ];
+      const isUlt = sk.slot === 'ult';
+      const cdVal = Math.max(1, Math.round(sk.cdMax));
+      const chips: { text: string; tone?: SkillNumKind }[] = [];
+      if (sk.unlocked) {
+        chips.push({ text: `⚔️ ความแรง ${Math.round(sk.mul * 100)}%`, tone: 'isDmg' });
+        if (sk.estDmg != null && sk.estDmg > 0) {
+          chips.push({ text: `💥 ดาเมจ ~${fmtCombatNum(sk.estDmg)}`, tone: 'isDmg' });
+        }
+        chips.push({ text: `⏱️ CD ${cdVal}วิ`, tone: 'isTime' });
+        if (sk.maxTargets && sk.maxTargets > 1) {
+          chips.push({ text: `🎯 สูงสุด ${sk.maxTargets} เป้า`, tone: 'isTarget' });
+        }
+        if (sk.guaranteeCrit) {
+          chips.push({ text: '✨ การันตีคริ', tone: 'isBuff' });
+        }
+        if (sk.bossMul && sk.bossMul > 1) {
+          chips.push({ text: `👹 บอส ×${sk.bossMul}`, tone: 'isDmg' });
+        }
+      }
       activeDetail = {
         icon: sk.icon,
         name: sk.name,
-        badge: sk.slot === 'ult' ? 'ท่าไม้ตาย' : `ทักษะ ${sk.badge}`,
+        variant: isUlt ? 'isUlt' : undefined,
+        badge: !sk.unlocked
+          ? `🔒 ${sk.needsAwaken ? 'ปลุกสาย Lv.5' : `ปลดล็อก Lv.${sk.unlockLv}`}`
+          : isCooling
+          ? `⏱️ เหลือ ${Math.ceil(sk.cdRem)}วิ`
+          : isUlt
+          ? 'ท่าไม้ตาย'
+          : `ทักษะ ${sk.badge}`,
+        badgeTone: !sk.unlocked
+          ? 'isLocked'
+          : isCooling
+          ? 'isCooling'
+          : isUlt
+          ? 'isUlt'
+          : undefined,
         isLocked: !sk.unlocked,
+        desc: renderSkillNumbers(sk.desc),
         chips,
-        desc: sk.scalingFormula ? `${sk.desc} (${sk.scalingFormula})` : sk.desc,
       };
     }
   }
@@ -162,37 +205,52 @@ export function FollowBar({
       style={{ bottom: `${followBottomPx}px` }}
     >
       {activeDetail && (
-        <div className={`followSkillPop${activeDetail.isLocked ? ' isLocked' : ''}`}>
-          <div className="followSkillPopHead">
-            <span className="followSkillPopIcon">{activeDetail.icon}</span>
-            <div className="followSkillPopTitleWrap">
-              <span className="followSkillPopName">{activeDetail.name}</span>
-              <span className="followSkillPopBadge">{activeDetail.badge}</span>
-            </div>
-            <button
-              type="button"
-              className="followSkillPopClose"
-              aria-label="ปิดรายละเอียด"
-              onClick={() => setFollowSkillKey(null)}
-            >
-              ✕
-            </button>
+        <div
+          className={`followSkillPop${activeDetail.variant ? ` ${activeDetail.variant}` : ''}${
+            activeDetail.isLocked ? ' isLocked' : ''
+          }`}
+        >
+          <div className="followSkillPopIcon" aria-hidden="true">
+            {activeDetail.icon}
           </div>
-          {activeDetail.chips.length > 0 && (
-            <div className="followSkillPopChips">
-              {activeDetail.chips.map((ch, idx) => (
-                <span key={idx} className="followSkillPopMeta">
-                  {idx > 0 && (
-                    <span className="followSkillPopSep" aria-hidden="true">
-                      ·
-                    </span>
-                  )}
-                  <span>{ch}</span>
+          <div className="followSkillPopBody">
+            <div className="followSkillPopHead">
+              <div className="followSkillPopTitleWrap">
+                <span className="followSkillPopName">{activeDetail.name}</span>
+                <span
+                  className={`followSkillPopBadge${
+                    activeDetail.badgeTone ? ` ${activeDetail.badgeTone}` : ''
+                  }`}
+                >
+                  {activeDetail.badge}
                 </span>
-              ))}
+              </div>
+              <button
+                type="button"
+                className="followSkillPopClose"
+                aria-label="ปิดรายละเอียด"
+                onClick={() => setFollowSkillKey(null)}
+              >
+                ✕
+              </button>
             </div>
-          )}
-          <div className="followSkillPopDesc">{activeDetail.desc}</div>
+            {activeDetail.subLine && (
+              <div className="followSkillPopSub">{activeDetail.subLine}</div>
+            )}
+            <div className="followSkillPopDesc">{activeDetail.desc}</div>
+            {activeDetail.chips.length > 0 && (
+              <div className="followSkillPopChips">
+                {activeDetail.chips.map((ch, idx) => (
+                  <span
+                    key={idx}
+                    className={`followSkillPopChip${ch.tone ? ` ${ch.tone}` : ''}`}
+                  >
+                    {ch.text}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

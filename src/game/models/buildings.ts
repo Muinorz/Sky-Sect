@@ -3198,9 +3198,9 @@ function buildTownOrLegacyBuilding(
       [0.26, 0x3b4d66],
     ];
     const bedSlots: BedSlotMeta[] = [];
-    const bzPos = 0.0;
-    const bunkLen = 0.64;
-    const pillowLz = -0.25;
+    const bzPos = 0.01;
+    const bunkLen = 0.68;
+    const pillowLz = -0.256;
     for (const [bxPos, blanketCol] of bunkSpecs) {
       // Aged timber frame + slightly worn headboard & footboard posts seated cleanly above deckY + 0.011
       mkMesh(gBox(0.195, 0.036, bunkLen), beamWood, bxPos, deckY + 0.029, bzPos, body, 0, { roughness: 0.9, tex: 'wood' }, mf);
@@ -3208,13 +3208,14 @@ function buildTownOrLegacyBuilding(
       mkMesh(gBox(0.202, 0.044, 0.018), trimWood, bxPos, deckY + 0.047, bzPos + bunkLen * 0.5 - 0.01, body, 0, { roughness: 0.9, tex: 'wood' }, mf);
       // Woven straw sleeping mat + faded patched quilt + plump pillow
       mkMesh(gBox(0.172, 0.018, bunkLen - 0.045), 0xa8925e, bxPos, deckY + 0.055, bzPos, body, 0, { roughness: 0.9 }, mf);
-      mkMesh(gBox(0.176, 0.016, 0.34), blanketCol, bxPos, deckY + 0.065, bzPos + 0.085, body, 0, { roughness: 0.9 }, mf);
-      mkMesh(gBox(0.124, 0.024, 0.066), 0xded4bc, bxPos, deckY + 0.071, pillowLz, body, 0, { roughness: 0.85 }, mf);
+      mkMesh(gBox(0.176, 0.016, 0.39), blanketCol, bxPos, deckY + 0.065, bzPos + 0.095, body, 0, { roughness: 0.9 }, mf);
+      mkMesh(gBox(0.128, 0.024, 0.072), 0xded4bc, bxPos, deckY + 0.071, pillowLz, body, 0, { roughness: 0.85 }, mf);
 
       bedSlots.push({
         lx: bxPos,
         lz: bzPos,
         pillowLz,
+        footInnerLz: bzPos + bunkLen * 0.5 - 0.019,
         topY: deckY + 0.075,
         entryLx: bxPos,
         entryLz: d * 0.5 + 0.19,
@@ -4008,22 +4009,23 @@ function buildDiscipleHouseMesh(
 
   // 4. Open-air ancient carved bed on left veranda + weathered tea/study table on front-right
   const bedX = -0.185;
-  const bedZ = -0.02;
+  const bedZ = 0.01;
   const bedW = 0.25;
-  const bedLen = 0.58;
-  const pillowLz = -0.22;
+  const bedLen = 0.68;
+  const pillowLz = -0.252;
   mkMesh(gBox(bedW, 0.036, bedLen), agedTrimCol, bedX, deckY + 0.018, bedZ, body, 0, { roughness: 0.9, tex: 'wood' }, mf);
   mkMesh(gBox(bedW + 0.01, 0.068, 0.024), agedTrimCol, bedX, deckY + 0.048, bedZ - bedLen * 0.5 + 0.014, body, 0, { roughness: 0.9, tex: 'wood' }, mf);
   mkMesh(gBox(bedW + 0.01, 0.042, 0.02), agedTrimCol, bedX, deckY + 0.036, bedZ + bedLen * 0.5 - 0.012, body, 0, { roughness: 0.9, tex: 'wood' }, mf);
   mkMesh(gBox(bedW - 0.032, 0.022, bedLen - 0.044), dimColor(cfg.bedMat, 0.85), bedX, deckY + 0.045, bedZ, body, 0, { roughness: 0.88 }, mf);
-  mkMesh(gBox(bedW - 0.026, 0.018, 0.31), dimColor(cfg.bedBlanket, 0.85), bedX, deckY + 0.058, bedZ + 0.085, body, 0, { roughness: 0.9 }, mf);
-  mkMesh(gBox(0.15, 0.026, 0.072), 0xe2d8c0, bedX, deckY + 0.064, pillowLz, body, 0, { roughness: 0.84 }, mf);
+  mkMesh(gBox(bedW - 0.026, 0.018, 0.38), dimColor(cfg.bedBlanket, 0.85), bedX, deckY + 0.058, bedZ + 0.095, body, 0, { roughness: 0.9 }, mf);
+  mkMesh(gBox(0.154, 0.026, 0.074), 0xe2d8c0, bedX, deckY + 0.064, pillowLz, body, 0, { roughness: 0.84 }, mf);
 
   root.userData.bedSlots = [
     {
       lx: bedX,
       lz: bedZ,
       pillowLz,
+      footInnerLz: bedZ + bedLen * 0.5 - 0.022,
       topY: deckY + 0.068,
       entryLx: bedX,
       entryLz: d * 0.5 + 0.19,

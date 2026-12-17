@@ -39,6 +39,7 @@ export interface BedSlotMeta {
   lx: number;
   lz: number;
   pillowLz: number;
+  footInnerLz?: number;
   topY: number;
   entryLx: number;
   entryLz: number;
