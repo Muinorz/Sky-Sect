@@ -479,6 +479,24 @@ export interface ManualCrossLeapState {
   windCd: number;
 }
 
+export interface ManualWarpCastState {
+  t: number;
+  du: number;
+  dest: 'sect' | 'raid' | 'tower';
+  zoneIdx: number;
+  label: string;
+  icon: string;
+  srcKind: 'sect' | 'raid' | 'tower';
+  sx: number;
+  sy: number;
+  sz: number;
+  startY: number;
+  yaw: number;
+  rx: number;
+  rz: number;
+  swallowFx?: boolean;
+}
+
 export interface ManualControlState {
   active: boolean;
   vsIdx: number | null;
@@ -521,6 +539,7 @@ export interface ManualControlState {
   workActive: boolean;
   aimYaw: number | null;
   crossLeap: ManualCrossLeapState | null;
+  warpCast: ManualWarpCastState | null;
 }
 
 export class WorldState {
@@ -692,6 +711,7 @@ export class WorldState {
     workActive: false,
     aimYaw: null,
     crossLeap: null,
+    warpCast: null,
   };
 
   private static hashCell(ix: number, iz: number): number {
@@ -5125,9 +5145,10 @@ export class WorldState {
           if (u.backStrap) u.backStrap.visible = false;
         }
         const rawMag = Math.hypot(mc.moveX, mc.moveZ);
-        const dashActive = !mc.workActive && !v.carry && mc.dashT > 0;
-        const jumping = !mc.workActive && !v.carry && (mc.jumpY > 0.005 || mc.jumpT > 0);
-        const isGuarding = !mc.workActive && !v.carry && ((v.guardT || 0) > 0 || (v.av2?.guardT || 0) > 0);
+        const warpCasting = !!mc.warpCast;
+        const dashActive = !mc.workActive && !warpCasting && !v.carry && mc.dashT > 0;
+        const jumping = !mc.workActive && !warpCasting && !v.carry && (mc.jumpY > 0.005 || mc.jumpT > 0);
+        const isGuarding = !mc.workActive && !warpCasting && !v.carry && ((v.guardT || 0) > 0 || (v.av2?.guardT || 0) > 0);
         const dashU = dashActive
           ? Math.min(1, Math.max(0, 1 - mc.dashT / Math.max(0.05, mc.dashDur || MANUAL_DASH_DURATION)))
           : 0;
@@ -5175,7 +5196,7 @@ export class WorldState {
           : 24;
         const crossLeaping = !!mc.crossLeap;
         const workLocked = !!mc.workActive;
-        if (crossLeaping || workLocked) {
+        if (crossLeaping || workLocked || warpCasting) {
           v.vx = 0;
           v.vz = 0;
           v._mv = false;
@@ -5360,7 +5381,7 @@ export class WorldState {
         P_.lz1 += ((poseTgt.lz1 ?? 0) - (P_.lz1 || 0)) * kk;
         P_.hop += ((poseTgt.swz ?? 0) - P_.hop) * kk;
         P_.wb += (wb - P_.wb) * kk;
-        if (this.sectIslandVisible && u.leg && u.arm && u.b) {
+        if (!warpCasting && this.sectIslandVisible && u.leg && u.arm && u.b) {
           u.leg[0].rotation.x = P_.sw;
           u.leg[1].rotation.x = jumping || dashActive ? nextRx : -P_.sw;
           u.leg[0].rotation.z = P_.lz0 || 0;
@@ -5375,7 +5396,9 @@ export class WorldState {
             computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x)
           );
         }
-        p.y = (P_.wb || 0) + (jumping ? mc.worldY : this.jy(p) + (v.daoFloatY || 0));
+        if (!warpCasting) {
+          p.y = (P_.wb || 0) + (jumping ? mc.worldY : this.jy(p) + (v.daoFloatY || 0));
+        }
         continue;
       }
       const inRtNow = this.cb.inRoutine ? this.cb.inRoutine(v) : false;

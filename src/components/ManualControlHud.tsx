@@ -278,8 +278,9 @@ export const ManualControlHud = memo(function ManualControlHud({
   const skills = fa?.skills ?? [];
   const target = manual.nearbyTarget;
   const targetPct = target ? Math.max(0, Math.min(100, Math.round((target.hp / target.maxHp) * 100))) : 0;
-  const edgeAct = !chargeUnleashing ? manual.edgeJump : null;
-  const workAct = !chargeUnleashing && !edgeAct ? manual.workAction : null;
+  const warpCast = manual.warpCast;
+  const edgeAct = !warpCast && !chargeUnleashing ? manual.edgeJump : null;
+  const workAct = !warpCast && !chargeUnleashing && !edgeAct ? manual.workAction : null;
   const workDeg = workAct ? `${Math.round(Math.max(0, Math.min(100, workAct.pct)) * 3.6)}deg` : '0deg';
   const fmtWorkSec = (sec: number): string => {
     const s = Math.max(0.1, sec);
@@ -315,21 +316,6 @@ export const ManualControlHud = memo(function ManualControlHud({
               <i className="manualHeroHpFill" style={{ width: `${fa?.pct ?? 100}%` }} />
               <span className="manualHeroHpText">{fa?.barLabel || 'HP 100%'}</span>
             </div>
-            {chargeMax > 0 && (
-              <div className="manualChargePips" aria-label={`สแตกชาร์จ ${chargeCur}/${chargeMax}`}>
-                {Array.from({ length: Math.min(7, chargeMax) }, (_, idx) => (
-                  <i
-                    key={idx}
-                    className={`manualChargePip${idx < chargeCur ? ' isOn' : ''}${
-                      chargeReady ? ' isFull' : ''
-                    }`}
-                  />
-                ))}
-                <span className={`manualChargeLbl${chargeReady ? ' isFull' : ''}`}>
-                  {chargeReady ? `⚡ ${fa?.specialAttack?.icon || ''} พร้อมชาร์จ!` : `${chargeCur}/${chargeMax}`}
-                </span>
-              </div>
-            )}
           </div>
           {manual.canSwitchCount > 1 && (
             <button
@@ -367,31 +353,88 @@ export const ManualControlHud = memo(function ManualControlHud({
           <div className="manualWarpStrip">
             <button
               type="button"
-              className={`manualWarpBtn${manual.locKind === 'sect' ? ' isHere' : ''}`}
+              className={`manualWarpBtn${manual.locKind === 'sect' ? ' isHere' : ''}${
+                warpCast?.dest === 'sect' ? ' isWarping' : ''
+              }`}
+              style={
+                warpCast?.dest === 'sect'
+                  ? ({ '--warp-pct': `${warpCast.pct}%` } as CSSProperties)
+                  : undefined
+              }
+              title={warpCast?.dest === 'sect' ? 'กำลังวาร์ป (แตะซ้ำเพื่อยกเลิก)' : 'วาร์ปกลับสำนัก'}
               onClick={() => engine?.manualTravelTo('sect')}
             >
-              ⛩️ สำนัก
+              {warpCast?.dest === 'sect'
+                ? `🌀 สำนัก ${Math.max(0.1, warpCast.remSec).toFixed(1)}วิ`
+                : '⛩️ สำนัก'}
             </button>
             <button
               type="button"
-              className={`manualWarpBtn${manual.locKind === 'tower' ? ' isHere' : ''}`}
+              className={`manualWarpBtn${manual.locKind === 'tower' ? ' isHere' : ''}${
+                warpCast?.dest === 'tower' ? ' isWarping' : ''
+              }`}
+              style={
+                warpCast?.dest === 'tower'
+                  ? ({ '--warp-pct': `${warpCast.pct}%` } as CSSProperties)
+                  : undefined
+              }
+              title={
+                warpCast?.dest === 'tower'
+                  ? 'กำลังวาร์ป (แตะซ้ำเพื่อยกเลิก)'
+                  : 'วาร์ปไปลานนิรันดร์'
+              }
               onClick={() => engine?.manualTravelTo('tower')}
             >
-              🏟️ นิรันดร์
+              {warpCast?.dest === 'tower'
+                ? `🌀 นิรันดร์ ${Math.max(0.1, warpCast.remSec).toFixed(1)}วิ`
+                : '🏟️ นิรันดร์'}
             </button>
-            {Array.from({ length: manual.unlockedZones }, (_, zi) => (
-              <button
-                key={zi}
-                type="button"
-                className={`manualWarpBtn${
-                  manual.locKind === 'raid' && manual.zoneIdx === zi ? ' isHere' : ''
-                }`}
-                onClick={() => engine?.manualTravelTo('raid', zi)}
-              >
-                🏝️{zi + 1}
-              </button>
-            ))}
+            {Array.from({ length: manual.unlockedZones }, (_, zi) => {
+              const isZoneWarping = warpCast?.dest === 'raid' && warpCast.zoneIdx === zi;
+              return (
+                <button
+                  key={zi}
+                  type="button"
+                  className={`manualWarpBtn${
+                    manual.locKind === 'raid' && manual.zoneIdx === zi ? ' isHere' : ''
+                  }${isZoneWarping ? ' isWarping' : ''}`}
+                  style={
+                    isZoneWarping
+                      ? ({ '--warp-pct': `${warpCast.pct}%` } as CSSProperties)
+                      : undefined
+                  }
+                  title={
+                    isZoneWarping
+                      ? 'กำลังวาร์ป (แตะซ้ำเพื่อยกเลิก)'
+                      : `วาร์ปไปเกาะอสูร ${zi + 1}`
+                  }
+                  onClick={() => engine?.manualTravelTo('raid', zi)}
+                >
+                  {isZoneWarping ? `🌀${zi + 1} ${Math.max(0.1, warpCast.remSec).toFixed(1)}วิ` : `🏝️${zi + 1}`}
+                </button>
+              );
+            })}
           </div>
+          {warpCast && (
+            <div className="manualWarpCastBar" role="status" aria-live="polite">
+              <div className="manualWarpCastMeta">
+                <span className="manualWarpCastLabel">
+                  🌀 กำลังเปิดประตูมิติไป {warpCast.icon} {warpCast.label}
+                </span>
+                <span className="manualWarpCastTime">{Math.max(0.1, warpCast.remSec).toFixed(1)}วิ</span>
+                <button
+                  type="button"
+                  className="manualWarpCancelBtn"
+                  onClick={() => engine?.manualTravelTo(warpCast.dest, warpCast.zoneIdx)}
+                >
+                  ✕ ยกเลิก
+                </button>
+              </div>
+              <div className="manualWarpCastTrack">
+                <i className="manualWarpCastFill" style={{ width: `${warpCast.pct}%` }} />
+              </div>
+            </div>
+          )}
           <div className="manualTopBtns">
             <PWAUpdateButton
               variant="manual"
@@ -681,13 +724,7 @@ export const ManualControlHud = memo(function ManualControlHud({
                 ? `${workAct.pct}% · ${fmtWorkSec(workAct.remSec)}`
                 : `~${fmtWorkSec(workAct.remSec)}`}
             </span>
-          ) : (
-            chargeMax > 0 && (
-              <span className={`rovAtkStackBadge${chargeReady || chargeUnleashing ? ' isFull' : ''}`}>
-                {chargeUnleashing ? '💥' : chargeReady ? '⚡เต็ม!' : `${chargeCur}/${chargeMax}`}
-              </span>
-            )
-          )}
+          ) : null}
           <span className={`rovAtkIcon${workAct?.active && workAct.kind !== 'deliver' ? ' isToolSwing' : ''}`}>
             {edgeAct
               ? edgeAct.icon

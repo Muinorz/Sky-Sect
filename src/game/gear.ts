@@ -3150,6 +3150,7 @@ export interface MoveSpeedInfo {
 export const MANUAL_BASE_WALK_SPEED = 1.48;
 export const MANUAL_DASH_DISTANCE = 1.08;
 export const MANUAL_DASH_DURATION = 0.32;
+export const MANUAL_WARP_DURATION = 2.0;
 export const MANUAL_JUMP_DURATION = 0.62;
 export const MANUAL_JUMP_HEIGHT = 0.96;
 export const MANUAL_JUMP_GRAVITY = 14.5;

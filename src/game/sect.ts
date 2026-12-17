@@ -82,6 +82,7 @@ import {
   MANUAL_JUMP_GRAVITY,
   MANUAL_JUMP_HEIGHT,
   MANUAL_SKILL_WALK_MUL,
+  MANUAL_WARP_DURATION,
   getWeaponFxColor,
   type MonsterDropRank,
   pickWeaponCombo,
@@ -204,6 +205,7 @@ import {
   stepManualGlideVelocity,
   turn,
   WorldState,
+  type ManualWarpCastState,
 } from './world';
 import type {
   AvatarRig,
@@ -3676,7 +3678,16 @@ export class SectSystem {
         : 'เป้าหมาย: บำเพ็ญเพียรในสำนัก';
     let isAtk = false;
 
+    const mcMeta = this.world.manualControl;
+    const isManualWarpingMeta =
+      mcMeta.active && mcMeta.vsIdx != null && this.world.vs[mcMeta.vsIdx] === v && !!mcMeta.warpCast;
     if ((v.drop || 0) > 0) activity = 'กำลังลงสู่สำนัก';
+    else if (isManualWarpingMeta && mcMeta.warpCast) {
+      activity =
+        mcMeta.warpCast.t < mcMeta.warpCast.du * 0.65
+          ? `🌀 กำลังเปิดประตูมิติสู่ ${mcMeta.warpCast.label}`
+          : `🌀 กำลังเข้าสู่ประตูมิติ (${mcMeta.warpCast.label})`;
+    }
     else if (v.towerWalk && v.towerOnSect) activity = '🚶 กำลังเดินไปแท่นเหาะขอบเกาะนิรันดร์';
     else if (v.towerJumpIn) activity = '💨 กำลังใช้วิชาตัวเบาโดดไปสู้เกาะนิรันดร์';
     else if (v.towerJumpRet) activity = '💨 กำลังใช้วิชาตัวเบาข้ามเกาะกลับสำนัก';
@@ -4049,7 +4060,16 @@ export class SectSystem {
     let progress: { pct: number; remSec?: number; label: string; color: string } | undefined;
     if (d.ko && typeof d.ko === 'object') {
       const rate = d.ko.rs ? 2 : 1;
-      if (d.ko.ph === 0) {
+      if (isManualWarpingMeta && mcMeta.warpCast) {
+        const wcMeta = mcMeta.warpCast;
+        const isEntering = wcMeta.t >= wcMeta.du * 0.65;
+        progress = {
+          pct: Math.round(Math.max(0, Math.min(1, wcMeta.t / Math.max(0.1, wcMeta.du))) * 100),
+          remSec: Math.max(0, wcMeta.du - wcMeta.t),
+          label: isEntering ? `เข้าสู่ประตูมิติ` : `วาร์ปสู่ ${wcMeta.label}`,
+          color: '#38bdf8',
+        };
+      } else if (d.ko.ph === 0) {
         progress = {
           pct: Math.round(Math.max(0, Math.min(1, d.ko.t / KCR)) * 100),
           remSec: Math.max(0, (KCR - d.ko.t) / rate),
@@ -4071,6 +4091,15 @@ export class SectSystem {
           color: '#b4f0ff',
         };
       }
+    } else if (isManualWarpingMeta && mcMeta.warpCast) {
+      const wcMeta = mcMeta.warpCast;
+      const isEntering = wcMeta.t >= wcMeta.du * 0.65;
+      progress = {
+        pct: Math.round(Math.max(0, Math.min(1, wcMeta.t / Math.max(0.1, wcMeta.du))) * 100),
+        remSec: Math.max(0, wcMeta.du - wcMeta.t),
+        label: isEntering ? 'เข้าสู่ประตูมิติ' : `วาร์ปสู่ ${wcMeta.label}`,
+        color: '#38bdf8',
+      };
     } else if (v.raidWarp) {
       const isEntering = v.raidWarp.t >= v.raidWarp.du * 0.66;
       progress = {
@@ -16675,6 +16704,26 @@ export class SectSystem {
       v.vz = 0;
       v.hold = 0;
       v.m.visible = true;
+      if (v.av2) {
+        v.av2.grp.position.set(spot.x, 0, spot.z);
+        v.av2.grp.rotation.set(0, v.m.rotation.y, 0);
+        v.av2.grp.scale.setScalar(0.37);
+        v.av2.grp.visible = !this.FAR;
+        if (v.av2.lod) {
+          v.av2.lod.position.set(spot.x, 0, spot.z);
+          v.av2.lod.scale.setScalar(0.76);
+          v.av2.lod.visible = !!this.FAR;
+        }
+      }
+      const mcSectDone = this.world.manualControl;
+      if (mcSectDone.active && mcSectDone.vsIdx === vsIdx) {
+        mcSectDone.worldY = 0;
+        mcSectDone.lastSafeX = spot.x;
+        mcSectDone.lastSafeY = 0;
+        mcSectDone.lastSafeZ = spot.z;
+        mcSectDone.lastSafeSt = 'home';
+        mcSectDone.lastSafeIsl = -1;
+      }
       this.v = 0;
       this.onViewChanged(0);
       this.world.setSectVisible(true);
@@ -16719,6 +16768,26 @@ export class SectSystem {
       v.vz = 0;
       v.hold = 1;
       v.m.visible = false;
+      if (v.av2) {
+        v.av2.grp.position.set(sx, isl.p[1], sz);
+        v.av2.grp.rotation.set(0, v.m.rotation.y, 0);
+        v.av2.grp.scale.setScalar(0.37);
+        v.av2.grp.visible = !this.FAR;
+        if (v.av2.lod) {
+          v.av2.lod.position.set(sx, isl.p[1], sz);
+          v.av2.lod.scale.setScalar(0.76);
+          v.av2.lod.visible = !!this.FAR;
+        }
+      }
+      const mcRaidDone = this.world.manualControl;
+      if (mcRaidDone.active && mcRaidDone.vsIdx === vsIdx) {
+        mcRaidDone.worldY = isl.p[1];
+        mcRaidDone.lastSafeX = sx;
+        mcRaidDone.lastSafeY = isl.p[1];
+        mcRaidDone.lastSafeZ = sz;
+        mcRaidDone.lastSafeSt = 'raid';
+        mcRaidDone.lastSafeIsl = targetZone;
+      }
       this.v = 1;
       this.vi = targetZone;
       this.onViewChanged(1);
@@ -16757,6 +16826,26 @@ export class SectSystem {
     d.st = 'tower';
     d.isl = -1;
     d.out = 0;
+    if (v.av2) {
+      v.av2.grp.position.set(landX, surfY, landZ);
+      v.av2.grp.rotation.set(0, faceYaw, 0);
+      v.av2.grp.scale.setScalar(0.37);
+      v.av2.grp.visible = !this.FAR;
+      if (v.av2.lod) {
+        v.av2.lod.position.set(landX, surfY, landZ);
+        v.av2.lod.scale.setScalar(0.76);
+        v.av2.lod.visible = !!this.FAR;
+      }
+    }
+    const mcTowerDone = this.world.manualControl;
+    if (mcTowerDone.active && mcTowerDone.vsIdx === vsIdx) {
+      mcTowerDone.worldY = surfY;
+      mcTowerDone.lastSafeX = landX;
+      mcTowerDone.lastSafeY = surfY;
+      mcTowerDone.lastSafeZ = landZ;
+      mcTowerDone.lastSafeSt = 'tower';
+      mcTowerDone.lastSafeIsl = -1;
+    }
     this.v = 2;
     this.onViewChanged(2);
     this.world.setSectVisible(true);
@@ -16766,6 +16855,321 @@ export class SectSystem {
     this.cb.pop(landX, landZ, '🏟️ เข้าลานประลองนิรันดร์!');
     this.cb.onUiSync();
     return { ok: true, msg: '🏟️ เข้าสู่ลานประลองนิรันดร์แล้ว' };
+  }
+
+  public cancelManualWarp(vsIdx?: number, restorePose = true): void {
+    const mc = this.world.manualControl;
+    const hadCast = !!mc.warpCast;
+    const idx = vsIdx ?? mc.vsIdx;
+    mc.warpCast = null;
+    if (idx == null) return;
+    const v = this.world.vs[idx];
+    if (!v) return;
+    this.disposeKr(v);
+    if (!restorePose) return;
+    const a = v.av2;
+    if (a) {
+      a.pz = undefined;
+      a.grp.scale.setScalar(0.37);
+      a.grp.rotation.x = 0;
+      a.grp.rotation.z = 0;
+      if (a.lod) a.lod.scale.setScalar(0.76);
+      if (a.body) {
+        a.body.rotation.set(0, 0, 0);
+        a.body.position.y = 0;
+      }
+      a.leg[0].rotation.set(0, 0, 0);
+      a.leg[1].rotation.set(0, 0, 0);
+      a.arm[0].rotation.set(0, 0, 0);
+      a.arm[1].rotation.set(0, 0, 0);
+      if (a.forearm?.[0]) a.forearm[0].rotation.set(0, 0, 0);
+      if (a.forearm?.[1]) a.forearm[1].rotation.set(0, 0, 0);
+      if (a.blob) {
+        a.blob.visible = true;
+        a.blob.position.y = 0.014;
+        a.blob.scale.setScalar(0.84);
+      }
+      if (!v.hold) {
+        a.grp.visible = !this.FAR && v.m.visible;
+        if (a.lod) a.lod.visible = !!this.FAR && v.m.visible;
+      } else {
+        a.grp.visible = !this.FAR;
+        if (a.lod) a.lod.visible = !!this.FAR;
+      }
+    }
+    const pv = this.towerArenaParties.find((x) => x.vsIdx === idx);
+    if (pv) {
+      pv.pz = undefined;
+    }
+    if (hadCast) {
+      this.cb.onUiSync();
+    }
+  }
+
+  public startManualWarp(
+    vsIdx: number,
+    dest: 'sect' | 'raid' | 'tower',
+    zoneIdx?: number
+  ): { ok: boolean; cancelled?: boolean; msg?: string } {
+    const mc = this.world.manualControl;
+    if (!mc.active || mc.vsIdx !== vsIdx || mc.crossLeap) return { ok: false };
+    const v = this.world.vs[vsIdx];
+    const d = v?.sx;
+    if (!v || v.wk || !d) return { ok: false, msg: 'ไม่พบศิษย์ที่เลือก' };
+    if (d.ko) return { ok: false, msg: '🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่' };
+    if (dest === 'raid' && this.IS.length === 0) {
+      return { ok: false, msg: 'ยังไม่มีเกาะอสูรให้เดินทาง' };
+    }
+
+    const targetZone =
+      dest === 'raid' ? Math.max(0, Math.min(Math.max(0, this.st.un - 1), zoneIdx ?? 0)) : -1;
+    const curKind: 'sect' | 'raid' | 'tower' =
+      d.st === 'tower' && !v.towerOnSect ? 'tower' : d.st === 'raid' ? 'raid' : 'sect';
+    const curZone = curKind === 'raid' ? Math.max(0, d.isl) : -1;
+
+    if (mc.warpCast) {
+      const samePending =
+        mc.warpCast.dest === dest && (dest !== 'raid' || mc.warpCast.zoneIdx === targetZone);
+      const clickedCurrentIsland =
+        curKind === dest && (dest !== 'raid' || curZone === targetZone);
+      if (samePending || clickedCurrentIsland) {
+        this.cancelManualWarp(vsIdx, true);
+        if (mc.warpCast == null) {
+          this.cb.pop(v.m.position.x, v.m.position.z, '✕ ยกเลิกการวาร์ป');
+        }
+        return { ok: false, cancelled: true, msg: '✕ ยกเลิกการวาร์ปแล้ว' };
+      }
+    } else if (curKind === dest && (dest !== 'raid' || curZone === targetZone)) {
+      return { ok: false, msg: '📍 อยู่ที่เกาะนี้แล้ว' };
+    }
+
+    const destLabel =
+      dest === 'sect'
+        ? 'สำนักเซียน'
+        : dest === 'tower'
+        ? 'ลานนิรันดร์'
+        : this.IS[targetZone]?.n || `เกาะอสูร ${targetZone + 1}`;
+    const destIcon = dest === 'sect' ? '⛩️' : dest === 'tower' ? '🏟️' : '🏝️';
+
+    if (mc.warpCast) {
+      mc.warpCast.dest = dest;
+      mc.warpCast.zoneIdx = targetZone;
+      mc.warpCast.label = destLabel;
+      mc.warpCast.icon = destIcon;
+      mc.warpCast.t = Math.min(mc.warpCast.t, mc.warpCast.du * 0.45);
+      mc.warpCast.swallowFx = false;
+      this.cb.pop(mc.warpCast.sx, mc.warpCast.sz, `🌀 เปลี่ยนจุดหมายวาร์ปสู่ ${destLabel}`);
+      this.cb.onUiSync();
+      return { ok: true };
+    }
+
+    if (v.av2) {
+      this.clearManualSectWork(v.av2);
+      v.av2.swt = 0;
+      v.av2.chargeHold = false;
+      v.av2.chargeSeq = null;
+      v.av2.chargeStepIdx = 0;
+      v.av2.pendingCharge = false;
+      v.av2.pendingSkill = null;
+      v.av2.guardT = 0;
+      v.av2.dodgeT = 0;
+      v.av2.sectCombatHoldT = 0;
+    }
+    const pv = curKind === 'tower' ? this.towerArenaParties.find((x) => x.vsIdx === vsIdx) : undefined;
+    if (pv) {
+      pv.vx = 0;
+      pv.vz = 0;
+      pv.swt = 0;
+      pv.chargeHold = false;
+      pv.chargeSeq = null;
+      pv.pendingCharge = false;
+      pv.pendingSkill = null;
+      pv.guardT = 0;
+      pv.dodgeT = 0;
+      pv.jumpT = 0;
+    }
+    this.world.fx.cancelUltimateAura(`u:${vsIdx}`);
+    this.world.fx.cancelGuardBarrier(`g:${vsIdx}`);
+
+    mc.moveX = 0;
+    mc.moveZ = 0;
+    mc.dashT = 0;
+    mc.dashVx = 0;
+    mc.dashVz = 0;
+    mc.jumpT = 0;
+    mc.jumpY = 0;
+    mc.jumpVy = 0;
+    mc.jumpCount = 0;
+    mc.jumpPhaseT = 0;
+    mc.glideHeld = false;
+    mc.gliding = false;
+    mc.glideBlend = 0;
+    mc.glideBank = 0;
+    mc.glideAirSpeed = 0;
+    mc.glideOpenT = 0;
+    mc.reqAtkT = 0;
+    mc.reqSkillT = 0;
+    mc.reqGuardT = 0;
+    mc.sectSwingT = 0;
+    mc.workActive = false;
+    mc.aimYaw = null;
+
+    const sx = pv ? pv.x : curKind === 'raid' && v.av2 ? v.av2.grp.position.x : v.m.position.x;
+    const sz = pv ? pv.z : curKind === 'raid' && v.av2 ? v.av2.grp.position.z : v.m.position.z;
+    const startY = pv ? pv.y : curKind === 'raid' && v.av2 ? v.av2.grp.position.y : v.m.position.y;
+    const groundY =
+      curKind === 'tower'
+        ? this.towerPagoda.getSurfaceY()
+        : curKind === 'raid'
+        ? this.IS[curZone]?.p[1] ?? startY
+        : this.world.jy({ x: sx, z: sz });
+    const yaw = pv ? pv.yaw : curKind === 'raid' && v.av2 ? v.av2.grp.rotation.y : v.m.rotation.y;
+    const rx = sx + Math.sin(yaw) * 1.02;
+    const rz = sz + Math.cos(yaw) * 1.02;
+
+    const col = d.ln >= 0 ? LN[d.ln].c : 0x6ce8ff;
+    this.disposeKr(v);
+    const g = this.buildRiftChannelGroup(col);
+    this.scene.add(g);
+    v.kr = g;
+
+    mc.warpCast = {
+      t: 0,
+      du: MANUAL_WARP_DURATION,
+      dest,
+      zoneIdx: targetZone,
+      label: destLabel,
+      icon: destIcon,
+      srcKind: curKind,
+      sx,
+      sy: groundY,
+      sz,
+      startY,
+      yaw,
+      rx,
+      rz,
+    };
+    mc.worldY = groundY;
+
+    if (!this.FAR) {
+      this.world.fx.wave(sx, sz, 0x7c3aed, 0.9, groundY + 0.05);
+    }
+    this.cb.sfx('warp', sx, sz, { vol: 0.62 });
+    this.cb.pop(sx, sz, `🌀 เปิดประตูมิติสู่ ${destLabel}`);
+    this.cb.onUiSync();
+    return { ok: true };
+  }
+
+  private stepManualWarpPose(
+    v: VillagerEntity,
+    d: DiscipleData,
+    a: AvatarRig,
+    dt: number,
+    k: number,
+    idx: number,
+    showActor: boolean,
+    wc: ManualWarpCastState
+  ): void {
+    const col = d.ln >= 0 ? LN[d.ln].c : 0x6ce8ff;
+    if (!v.kr) {
+      const g = this.buildRiftChannelGroup(col);
+      this.scene.add(g);
+      v.kr = g;
+    }
+    const g = v.kr;
+    g.visible = showActor;
+    const u = g.userData;
+    const baseY = wc.sy;
+    const channelEnd = wc.du * 0.65;
+
+    if (a.sw) a.sw.visible = false;
+    if (a.carryGrp) a.carryGrp.visible = false;
+    this.toolOf(a, '');
+
+    if (wc.t < channelEnd) {
+      const chanFrac = Math.min(1, wc.t / Math.max(0.1, channelEnd));
+      const openFrac = Math.min(1, 0.18 + 0.82 * Math.pow(Math.min(1, chanFrac * 2.2), 0.65));
+      const { sitIn, coilU } = this.poseRiftChannel(a, dt, k, idx, chanFrac, false);
+      const settleY = lerp(wc.startY, baseY, Math.min(1, wc.t / 0.22));
+      if (wc.srcKind === 'sect') {
+        v.m.position.set(wc.sx, settleY, wc.sz);
+        v.m.rotation.set(0, wc.yaw, 0);
+      }
+      if (this.FAR) {
+        a.grp.visible = false;
+        const lg = this.lodOf(a, col);
+        lg.visible = showActor;
+        lg.position.set(wc.sx, settleY, wc.sz);
+        lg.scale.setScalar(0.76);
+      } else {
+        if (a.lod) a.lod.visible = false;
+        a.grp.visible = showActor;
+        a.grp.position.set(wc.sx, settleY, wc.sz);
+        a.grp.rotation.set(0, wc.yaw, 0);
+        a.grp.scale.setScalar(0.37);
+      }
+      u.caster.position.set(wc.sx, baseY + 0.05, wc.sz);
+      u.caster.scale.setScalar(
+        (0.45 + 0.55 * sitIn) * (1 - coilU * 0.08 + 0.04 * Math.sin(k * 4.5 + idx))
+      );
+      (u.m1.material as THREE.MeshBasicMaterial).opacity = 0.56 * sitIn;
+      (u.m2.material as THREE.MeshBasicMaterial).opacity = 0.45 * sitIn;
+      u.rift.position.set(wc.rx, baseY + 0.78, wc.rz);
+      u.rift.rotation.y = wc.yaw;
+      if (showActor) this.world.fx.animateDimensionalRiftGroup(u.rift, dt, openFrac, 1);
+      if (showActor && !this.FAR && Math.random() < dt * (coilU > 0.2 ? 3 : 6.5)) {
+        const f = Math.random();
+        const hx = wc.sx + Math.sin(wc.yaw) * 0.24;
+        const hz = wc.sz + Math.cos(wc.yaw) * 0.24;
+        this.world.fx.burst(
+          hx + (wc.rx - hx) * f,
+          baseY + 0.42 + 0.36 * f,
+          hz + (wc.rz - hz) * f,
+          0x8b5cf6,
+          1,
+          0.55,
+          0.055
+        );
+      }
+    } else {
+      const enterFrac = Math.min(1, (wc.t - channelEnd) / Math.max(0.1, wc.du - channelEnd));
+      const pose = this.poseRiftEnter(a, dt, enterFrac);
+      const cx = lerp(wc.sx, wc.rx, pose.pathT);
+      const cz = lerp(wc.sz, wc.rz, pose.pathT);
+      const liftY = baseY + pose.liftOff;
+      if (wc.srcKind === 'sect') {
+        v.m.position.set(cx, liftY, cz);
+        v.m.rotation.set(0, wc.yaw, 0);
+      }
+      if (this.FAR) {
+        a.grp.visible = false;
+        const lg = this.lodOf(a, col);
+        lg.position.set(cx, liftY, cz);
+        lg.scale.setScalar(0.76 * pose.scaleMul);
+        lg.visible = showActor && pose.visible;
+      } else {
+        if (a.lod) a.lod.visible = false;
+        a.grp.position.set(cx, liftY, cz);
+        a.grp.rotation.set(0, wc.yaw, 0);
+        a.grp.scale.setScalar(0.37 * pose.scaleMul);
+        a.grp.visible = showActor && pose.visible;
+      }
+      if (enterFrac >= 0.8 && !wc.swallowFx) {
+        wc.swallowFx = true;
+        if (showActor && !this.FAR) {
+          this.world.fx.wave(wc.rx, wc.rz, col, 0.9, baseY + 0.06);
+          this.world.fx.burst(wc.rx, baseY + 0.76, wc.rz, col, 8, 1.2, 0.06);
+        }
+      }
+      const cFade = Math.max(0, 1 - Math.max(0, (enterFrac - 0.32) / 0.52));
+      u.caster.position.set(wc.sx, baseY + 0.05, wc.sz);
+      u.caster.scale.setScalar(Math.max(0.05, cFade * 0.96));
+      (u.m1.material as THREE.MeshBasicMaterial).opacity = 0.62 * cFade;
+      (u.m2.material as THREE.MeshBasicMaterial).opacity = 0.48 * cFade;
+      u.rift.position.set(wc.rx, baseY + 0.78, wc.rz);
+      u.rift.rotation.y = wc.yaw;
+      if (showActor) this.world.fx.animateDimensionalRiftGroup(u.rift, dt, 1.0, 1);
+    }
   }
 
   public isManualCrossBiomeBridge(): boolean {
@@ -17636,6 +18040,7 @@ export class SectSystem {
         mcStep.glideBlend = 0;
         mcStep.jumpT = 0;
         mcStep.crossLeap = null;
+        if (mcStep.warpCast) this.cancelManualWarp(mcStep.vsIdx ?? undefined, false);
       } else {
         const jPv = this.towerArenaParties.find((x) => x.vsIdx === mcStep.vsIdx);
         if (mcStep.crossLeap && jv) {
@@ -17732,6 +18137,35 @@ export class SectSystem {
               this.world.fx.burst(cl.tx, cl.ty + 0.1, cl.tz, 0x7ce2ff, 6, 0.95, 0.045);
             }
             this.cb.sfx('hit', cl.tx, cl.tz, { vol: 0.36, pitch: 0.72 });
+            this.cb.onUiSync();
+          }
+        } else if (mcStep.warpCast && jv && jv.sx) {
+          const wc = mcStep.warpCast;
+          if (!pz) wc.t += dt;
+          if (wc.t >= wc.du) {
+            const targetIdx = mcStep.vsIdx!;
+            const dest = wc.dest;
+            const zoneIdx = wc.zoneIdx;
+            this.cancelManualWarp(targetIdx, true);
+            const res = this.manualWarpDisciple(targetIdx, dest, zoneIdx);
+            if (res.msg) this.cb.toast(res.msg);
+            mcStep.moveX = 0;
+            mcStep.moveZ = 0;
+            mcStep.dashT = 0;
+            mcStep.dashVx = 0;
+            mcStep.dashVz = 0;
+            mcStep.jumpT = 0;
+            mcStep.jumpY = 0;
+            mcStep.jumpVy = 0;
+            mcStep.jumpCount = 0;
+            mcStep.jumpPhaseT = 0;
+            mcStep.glideHeld = false;
+            mcStep.gliding = false;
+            mcStep.glideBlend = 0;
+            mcStep.glideBank = 0;
+            mcStep.glideAirSpeed = 0;
+            mcStep.glideOpenT = 0;
+            mcStep.crossLeap = null;
             this.cb.onUiSync();
           }
         } else {
@@ -19263,6 +19697,12 @@ export class SectSystem {
         if (a.bar) a.bar.visible = false;
 
         if (isManualSect) {
+          if (mcSect.warpCast) {
+            this.world.fx.cancelUltimateAura(`u:${homeIdx}`);
+            this.world.fx.cancelGuardBarrier(`g:${homeIdx}`);
+            this.stepManualWarpPose(v, d, a, dt, k, homeIdx, showSect && v.m.visible, mcSect.warpCast);
+            continue;
+          }
           const sectSkins = this.getSkinState();
           const atkSpdM = getDiscipleAttackSpeed(d);
           const rangeInfoM = getDiscipleAttackRange(d, sectSkins);
@@ -20612,6 +21052,13 @@ export class SectSystem {
       const i = this.world.vs.indexOf(v);
       const mcRaid = this.world.manualControl;
       const isManualHero = mcRaid.active && mcRaid.vsIdx === i && !d.ko;
+      if (isManualHero && mcRaid.warpCast) {
+        this.world.fx.cancelUltimateAura(`u:${i}`);
+        this.world.fx.cancelGuardBarrier(`g:${i}`);
+        v.m.visible = false;
+        this.stepManualWarpPose(v, d, a, dt, k, i, showMonster && !this.FAR, mcRaid.warpCast);
+        continue;
+      }
       const ziSafe = d.isl >= 0 && d.isl < zoneSlot.length ? d.isl : 0;
       const slot = zoneSlot[ziSafe]++;
       const team = zoneTeam[ziSafe];
@@ -23910,11 +24357,15 @@ export class SectSystem {
     }
 
     // Strictly cull off-zone actors so GPU/CPU never renders characters belonging to hidden islands
+    const mcCull = this.world.manualControl;
+    const manualWarpTarget =
+      mcCull.active && mcCull.warpCast && mcCull.vsIdx != null ? this.world.vs[mcCull.vsIdx] : null;
     for (const v of this.world.vs) {
       const isChannelingKr =
         !v.wk &&
         !!v.sx &&
-        ((!!v.raidWarp && !!v.hold) ||
+        (v === manualWarpTarget ||
+          (!!v.raidWarp && !!v.hold) ||
           (!!v.retWarp && !!v.hold) ||
           (!!v.sx.ko &&
             !!v.hold &&
@@ -25385,6 +25836,14 @@ export class SectSystem {
         const knockZ = -Math.cos(pv.yaw) * knock;
         v.m.position.set(pv.x + knockX, pv.y, pv.z + knockZ);
 
+        const mcTowerVis = this.world.manualControl;
+        if (mcTowerVis.active && mcTowerVis.vsIdx === pv.vsIdx && mcTowerVis.warpCast && !d.ko) {
+          if (rig.tur) rig.tur.visible = false;
+          if (rig.bar) rig.bar.visible = false;
+          this.stepManualWarpPose(v, d, rig, dt, time, pv.vsIdx, true, mcTowerVis.warpCast);
+          continue;
+        }
+
         if (this.FAR) {
           rig.grp.visible = false;
           const lg = this.lodOf(rig, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
@@ -26455,6 +26914,18 @@ export class SectSystem {
       if (!pv || !v || !d) continue;
       const rig = v.av2 || (v.av2 = this.mkAv(v));
       const isManualTower = mcTower.active && mcTower.vsIdx === p.vsIdx && !p.ko;
+      if (isManualTower && mcTower.warpCast) {
+        const wcTower = mcTower.warpCast;
+        pv.vx = 0;
+        pv.vz = 0;
+        pv.x = wcTower.sx;
+        pv.z = wcTower.sz;
+        pv.y = lerp(wcTower.startY, wcTower.sy, Math.min(1, wcTower.t / 0.22));
+        pv.yaw = wcTower.yaw;
+        pv.jumpT = 0;
+        this.syncTowerMemberToDisciple(p);
+        continue;
+      }
 
       if (pv.hurtT > 0) pv.hurtT = Math.max(0, pv.hurtT - dt);
       if (pv.landT > 0) pv.landT = Math.max(0, pv.landT - dt);

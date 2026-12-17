@@ -778,9 +778,11 @@ export function computeBottomAnchoredFraming(
 ): { dist: number; lookY: number; tanHalfFov: number } {
   const safeAspect = Math.max(0.35, aspect);
   const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(15));
-  const BASE_MIN_Y = -0.058;
-  const BASE_V_CENTER = 0.99;
-  const vByHeight = bounds.heightY > 1.98 ? bounds.heightY / 1.94 : BASE_V_CENTER;
+  const BASE_MIN_Y = -0.22;
+  const BASE_V_CENTER = 1.12;
+  const maxY = bounds.minY + bounds.heightY;
+  const neededSpan = maxY - BASE_MIN_Y + 0.14;
+  const vByHeight = neededSpan > BASE_V_CENTER * 2 ? neededSpan * 0.5 : BASE_V_CENTER;
   const vByWidth = bounds.maxHalfX > safeAspect * 1.04 ? (bounds.maxHalfX * 0.94) / safeAspect : BASE_V_CENTER;
   const vNeeded = Math.max(BASE_V_CENTER, vByHeight, vByWidth);
   const dist = vNeeded / tanHalfFov;
@@ -822,7 +824,7 @@ export function resolveDiscipleFullBody(
     slotVisKey(d.eq?.bracelet),
   ].join('|');
   const lkSig = discipleLookKey(ensureDiscipleLook(d, vsIdx ?? 0));
-  const key = `fb20|g=${gender}|t=${tier}|ln=${d.ln}|lk=${lkSig}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}|y=${yawDeg}`;
+  const key = `fb22|g=${gender}|t=${tier}|ln=${d.ln}|lk=${lkSig}|cs=${charSkin?.id ?? ''}|ws=${wpnSkin?.id ?? ''}|eq=${eqSig}|y=${yawDeg}`;
 
   return {
     key,

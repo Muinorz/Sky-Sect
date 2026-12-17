@@ -255,6 +255,15 @@ export interface ManualControlHudState {
     lockReason?: string;
     crossing: boolean;
   } | null;
+  warpCast: {
+    dest: 'sect' | 'raid' | 'tower';
+    zoneIdx: number;
+    label: string;
+    icon: string;
+    pct: number;
+    remSec: number;
+    totalSec: number;
+  } | null;
 }
 
 export interface CombatHudRow {
@@ -3525,7 +3534,9 @@ export class SkySectEngine {
     mc.workActive = false;
     mc.aimYaw = null;
     mc.crossLeap = null;
+    mc.warpCast = null;
     if (prevIdx != null) {
+      this.sect.cancelManualWarp(prevIdx, true);
       this.sect.releaseDiscipleFromManualControl(prevIdx);
     }
     if (restoreCamera && this.preManualCam) {
@@ -3571,6 +3582,7 @@ export class SkySectEngine {
       this.preManualCam = { uzT: this.uzT, elT: this.elT };
     }
     if (prevIdx != null && prevIdx !== chosenIdx) {
+      this.sect.cancelManualWarp(prevIdx, true);
       this.sect.releaseDiscipleFromManualControl(prevIdx);
     }
 
@@ -3613,6 +3625,7 @@ export class SkySectEngine {
     mc.workActive = false;
     mc.aimYaw = null;
     mc.crossLeap = null;
+    mc.warpCast = null;
 
     this.sect.clearDiscipleForManualControl(chosenIdx);
 
@@ -3667,7 +3680,7 @@ export class SkySectEngine {
 
   public triggerManualAttack(): void {
     const mc = this.world.manualControl;
-    if (!mc.active || mc.vsIdx == null || mc.crossLeap) return;
+    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.warpCast) return;
     const v = this.world.vs[mc.vsIdx];
     if (!v || !v.sx) return;
     if (v.sx.ko) {
@@ -3686,7 +3699,7 @@ export class SkySectEngine {
 
   public triggerManualSkill(idx: number): void {
     const mc = this.world.manualControl;
-    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.workActive) return;
+    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.warpCast || mc.workActive) return;
     const v = this.world.vs[mc.vsIdx];
     const d = v?.sx;
     if (!v || !d || v.carry) return;
@@ -3712,7 +3725,7 @@ export class SkySectEngine {
 
   public triggerManualDash(): void {
     const mc = this.world.manualControl;
-    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.workActive) return;
+    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.warpCast || mc.workActive) return;
     if (mc.dashCd > 0 || mc.dashT > 0) return;
     const v = this.world.vs[mc.vsIdx];
     if (!v || !v.sx || v.carry) return;
@@ -3751,7 +3764,7 @@ export class SkySectEngine {
 
   public triggerManualEdgeCross(): void {
     const mc = this.world.manualControl;
-    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.workActive) return;
+    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.warpCast || mc.workActive) return;
     const v = this.world.vs[mc.vsIdx];
     if (v?.carry) {
       this.toast('🏭 นำทรัพยากรไปส่งที่หอคลังแปรรูปก่อน!');
@@ -3767,7 +3780,7 @@ export class SkySectEngine {
 
   public triggerManualJump(): void {
     const mc = this.world.manualControl;
-    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.workActive) return;
+    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.warpCast || mc.workActive) return;
     const v = this.world.vs[mc.vsIdx];
     if (!v || !v.sx || v.carry) return;
     if (v.sx.ko) {
@@ -3825,6 +3838,7 @@ export class SkySectEngine {
 
   public setManualGlideHeld(held: boolean): void {
     const mc = this.world.manualControl;
+    if (mc.warpCast && held) return;
     mc.glideHeld = held;
     if (!held && !mc.crossLeap) {
       mc.gliding = false;
@@ -3833,7 +3847,7 @@ export class SkySectEngine {
 
   public triggerManualGuard(): void {
     const mc = this.world.manualControl;
-    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.workActive) return;
+    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.warpCast || mc.workActive) return;
     const v = this.world.vs[mc.vsIdx];
     if (!v || !v.sx || v.carry) return;
     if (v.sx.ko) {
@@ -3847,38 +3861,12 @@ export class SkySectEngine {
   public manualTravelTo(dest: 'sect' | 'raid' | 'tower', zoneIdx?: number): void {
     const mc = this.world.manualControl;
     if (!mc.active || mc.vsIdx == null) return;
-    const res = this.sect.manualWarpDisciple(mc.vsIdx, dest, zoneIdx);
-    if (res.msg) this.toast(res.msg);
-    if (res.ok) {
-      mc.moveX = 0;
-      mc.moveZ = 0;
-      mc.dashT = 0;
-      mc.dashVx = 0;
-      mc.dashVz = 0;
-      mc.jumpT = 0;
-      mc.jumpY = 0;
-      mc.jumpVy = 0;
-      mc.jumpCount = 0;
-      mc.jumpPhaseT = 0;
-      mc.crossLeap = null;
-      const wp = this.getActorWorldPos({ kind: 'disciple', vsIdx: mc.vsIdx });
-      const wg = wp ? this.getActorStableGroundY(wp) : 0;
-      mc.worldY = wg;
-      mc.lastSafeX = wp ? wp.x : 0;
-      mc.lastSafeY = wg;
-      mc.lastSafeZ = wp ? wp.z : 0;
-      mc.lastSafeSt = dest === 'raid' ? 'raid' : dest === 'tower' ? 'tower' : 'home';
-      mc.lastSafeIsl = dest === 'raid' ? (zoneIdx ?? 0) : -1;
-      mc.glideHeld = false;
-      mc.gliding = false;
-      mc.glideBlend = 0;
-      mc.glideBank = 0;
-      mc.glideAirSpeed = 0;
-      mc.glideOpenT = 0;
-      this.followActor({ kind: 'disciple', vsIdx: mc.vsIdx });
-      this.elT = SkySectEngine.ROV_MANUAL_ELEVATION;
-      this.setZoom(SkySectEngine.ROV_MANUAL_ZOOM);
+    if (mc.crossLeap) {
+      this.toast('💨 รอกระโดดข้ามเกาะให้เสร็จก่อน');
+      return;
     }
+    const res = this.sect.startManualWarp(mc.vsIdx, dest, zoneIdx);
+    if (res.msg) this.toast(res.msg);
     this.emitHud();
   }
 
@@ -4667,7 +4655,7 @@ export class SkySectEngine {
           this.exitManualControl();
         } else {
           const jLen = Math.hypot(mc.joyX, mc.joyY);
-          if (jLen >= 0.08) {
+          if (!mc.warpCast && jLen >= 0.08) {
             mc.moveX = mc.joyX * Math.cos(this.az) + mc.joyY * Math.sin(this.az);
             mc.moveZ = -mc.joyX * Math.sin(this.az) + mc.joyY * Math.cos(this.az);
           } else {
@@ -5062,6 +5050,7 @@ export class SkySectEngine {
         crossing: true,
       };
     } else if (
+      !mcState.warpCast &&
       !md.ko &&
       !mv.carry &&
       !mcState.workActive &&
@@ -5198,9 +5187,10 @@ export class SkySectEngine {
     }
 
     // Update 3D glowing island-edge jump-point beacons on the current island
-    const edgePts = this.world.manualControl.crossLeap
-      ? []
-      : this.sect.getManualEdgeJumpPoints(st.locKind, st.zoneIdx, st.onTrainYard);
+    const edgePts =
+      this.world.manualControl.crossLeap || this.world.manualControl.warpCast
+        ? []
+        : this.sect.getManualEdgeJumpPoints(st.locKind, st.zoneIdx, st.onTrainYard);
     for (let i = 0; i < this.manualEdgeBeacons.length; i++) {
       const beacon = this.manualEdgeBeacons[i];
       const pt = edgePts[i];
@@ -6403,14 +6393,17 @@ export class SkySectEngine {
 
         const meta = this.sect.getActorMeta(v);
         const atkSpd = getDiscipleAttackSpeed(d);
+        const isManualActor =
+          this.world.manualControl.active && this.world.manualControl.vsIdx === i;
+        const srcTiming = isManualActor ? v.av2 : v.tr;
         const chargeMax = atkSpd.chargeStacks;
-        const chargeCur = Math.max(0, Math.min(chargeMax, v.tr?.chg || 0));
-        const isChargeUnleashing = !!v.tr?.pendingCharge && (v.tr?.swt || 0) > 0;
-        const isChargingHold = !!v.tr?.chargeHold && chargeCur >= chargeMax;
+        const chargeCur = Math.max(0, Math.min(chargeMax, srcTiming?.chg || 0));
+        const isChargeUnleashing = !!srcTiming?.pendingCharge && (srcTiming?.swt || 0) > 0;
+        const isChargingHold = !!srcTiming?.chargeHold && chargeCur >= chargeMax;
         const chargePct = isChargeUnleashing
           ? 1
           : isChargingHold
-          ? Math.max(0, Math.min(1, (v.tr?.chargeT || 0) / Math.max(0.1, v.tr?.chargeDur || 3.4)))
+          ? Math.max(0, Math.min(1, (srcTiming?.chargeT || 0) / Math.max(0.1, srcTiming?.chargeDur || 3.4)))
           : 0;
         const healRem = d.st === 'heal' && !d.ko ? this.sect.getHealRemainingSec(v) : null;
         const hpTimeText = healRem != null && healRem > 0 ? this.fmtShortHealSec(healRem) : '';
@@ -7528,6 +7521,19 @@ export class SkySectEngine {
       nearbyTarget: mcNearbyTarget,
       workAction: mcResolved?.workAction ?? null,
       edgeJump: mcResolved?.edgeJump ?? null,
+      warpCast: mcState.warpCast
+        ? {
+            dest: mcState.warpCast.dest,
+            zoneIdx: mcState.warpCast.zoneIdx,
+            label: mcState.warpCast.label,
+            icon: mcState.warpCast.icon,
+            pct: Math.round(
+              Math.max(0, Math.min(1, mcState.warpCast.t / Math.max(0.1, mcState.warpCast.du))) * 100
+            ),
+            remSec: Math.max(0, mcState.warpCast.du - mcState.warpCast.t),
+            totalSec: mcState.warpCast.du,
+          }
+        : null,
     };
 
     this.cb.onHud({
