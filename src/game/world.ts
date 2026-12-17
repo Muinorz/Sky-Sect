@@ -841,12 +841,13 @@ export class WorldState {
     return true;
   }
 
-  public isBlockedAt(x: number, z: number, ra = 0.12): boolean {
+  public isBlockedAt(x: number, z: number, ra = 0.12, ignoreBox?: { x: number; z: number } | null): boolean {
     if (!this.onLand(x, z)) return true;
     if (this.onRiver(x, z, ra * 0.45)) return true;
     const OB = this.queryObsNear(x, z);
     for (let i = 0; i < OB.length; i++) {
       const o = OB[i];
+      if (ignoreBox && Math.hypot(o[0] - ignoreBox.x, o[1] - ignoreBox.z) < 0.25) continue;
       if (Math.abs(x - o[0]) < o[2] + ra && Math.abs(z - o[1]) < o[3] + ra) {
         return true;
       }
@@ -3852,7 +3853,24 @@ export class WorldState {
     const b = v.br;
     const k = b.k;
     const adt = dt / 0.36;
-    const o = { a0: 0, a1: 0, ln: 0, by: 0, rz: 0, hop: 0, sitL: 0, sw: 0 };
+    const o = {
+      a0: 0,
+      a1: 0,
+      az0: 0,
+      az1: 0,
+      ay0: 0,
+      ay1: 0,
+      ea0: 0,
+      ea1: 0,
+      lz0: 0,
+      lz1: 0,
+      ln: 0,
+      by: 0,
+      rz: 0,
+      hop: 0,
+      sitL: 0,
+      sw: 0,
+    };
     const cl = (x: number) => Math.max(0, Math.min(1, x));
     const ss = (x: number) => {
       x = cl(x);
@@ -3862,7 +3880,7 @@ export class WorldState {
       b.t = 0.001;
       b.at = 0;
       b.yaw = b.hubX != null && b.hubZ != null ? Math.atan2(b.hubX - p.x, b.hubZ - p.z) : v.m.rotation.y;
-      const ic: Record<string, string> = { sleep: '😴', sit: '😮‍💨', eat: '🍞', stretch: '🥱', look: '👀', dance: '🎵', drink: '💧', chat: '💬', teachat: '🍵' };
+      const ic: Record<string, string> = { sleep: '😴', sit: '🧘', eat: '🍞', stretch: '🥱', look: '👀', dance: '🎵', drink: '💧', chat: '💬', teachat: '🍵' };
       if (ic[k]) this.cb.pop(p.x, p.z, ic[k]);
     }
     b.t += dt;
@@ -3902,26 +3920,55 @@ export class WorldState {
         b._zPop = zSlot;
         this.cb.pop(p.x, p.z, '💤');
       }
-    } else if (k === 'sit' || k === 'eat') {
+    } else if (k === 'sit') {
+      if (b.hubX != null && b.hubZ != null) {
+        turn(v.m, Math.atan2(b.hubX - p.x, b.hubZ - p.z), adt * 7);
+      }
+      const breath = Math.sin(this.atime * 1.85 + (b.o || 0) * 1.35);
+      // Serene lotus qi cultivation cycle: gentle Dantian mudra -> smooth chest-rise qi gather -> calm settle
+      const cycle = ((b.at + (b.o || 0) * 1.15) % 6.8);
+      const liftU =
+        cycle > 3.2 && cycle < 6.2 && e > 0.85
+          ? ss((cycle - 3.2) / 0.85) * ss((6.2 - cycle) / 0.95)
+          : 0;
+      o.by = (-0.205 + liftU * 0.014 + breath * 0.005) * e;
+      o.sitL = -1.42 * e;
+      o.lz0 = -0.31 * e;
+      o.lz1 = 0.31 * e;
+      o.ln = (0.068 - 0.042 * liftU + breath * 0.02) * e;
+      o.a0 = (-0.78 - 0.34 * liftU + breath * 0.038) * e;
+      o.a1 = (-0.78 - 0.34 * liftU + breath * 0.038) * e;
+      o.ay0 = lerp(0.26, 0.14, liftU) * e;
+      o.ay1 = -lerp(0.26, 0.14, liftU) * e;
+      o.az0 = lerp(0.33, 0.22, liftU) * e;
+      o.az1 = -lerp(0.33, 0.22, liftU) * e;
+      o.ea0 = lerp(-0.54, -0.76, liftU) * e;
+      o.ea1 = lerp(-0.54, -0.76, liftU) * e;
+      if (this.sectIslandVisible && !v.wk && e > 0.85 && Math.random() < dt * (1.25 + liftU * 1.4)) {
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 0.14 + Math.random() * 0.14;
+        const wispCol = liftU > 0.35 ? 0xffe49a : 0x9ef5e2;
+        this.fx.qiWisp(
+          p.x + Math.cos(ang) * rad,
+          p.y + 0.12 + liftU * 0.1,
+          p.z + Math.sin(ang) * rad,
+          wispCol,
+          0.72,
+          0.32
+        );
+      }
+    } else if (k === 'eat') {
       if (b.hubX != null && b.hubZ != null) {
         turn(v.m, Math.atan2(b.hubX - p.x, b.hubZ - p.z), adt * 7);
       }
       o.by = -0.2 * e;
-      o.sitL = -1.45 * e;
+      o.sitL = -1.42 * e;
+      o.lz0 = -0.15 * e;
+      o.lz1 = 0.15 * e;
       o.ln = 0.14 * e + br;
-      o.a0 = o.a1 = -0.55 * e;
-      if (k === 'sit') {
-        const w = (b.at + b.o) % 5;
-        if (w > 3 && w < 4.3 && e > 0.9) {
-          const q = ss((w - 3) / 0.3) * ss((4.3 - w) / 0.3);
-          o.a1 = -0.55 * (1 - q) - 2.7 * q + Math.sin(this.atime * 9) * 0.1 * q;
-          o.ln = 0.1;
-        }
-      } else {
-        const q = Math.sin(this.atime * 4.5) * 0.5 + 0.5;
-        o.a1 = -0.6 - 1.7 * q * e;
-        o.a0 = -0.5 * e;
-      }
+      const q = Math.sin(this.atime * 4.5) * 0.5 + 0.5;
+      o.a1 = -0.6 - 1.7 * q * e;
+      o.a0 = -0.5 * e;
     } else if (k === 'teachat') {
       const peer = b.p as VillagerEntity | undefined;
       const peerAlive = !!(peer && peer.br && !peer.hold && !((peer.drop || 0) > 0));
@@ -4198,12 +4245,25 @@ export class WorldState {
     return Math.min(3.8, maxH + 0.5);
   }
 
-  public stuck(p: GhostPoint, mv: boolean, sp: number, dt: number, tx?: number, tz?: number, windScale = 0.62): void {
+  public stuck(
+    p: GhostPoint,
+    mv: boolean,
+    sp: number,
+    dt: number,
+    tx?: number,
+    tz?: number,
+    windScale = 0.62,
+    actorSelf?: VillagerEntity
+  ): void {
+    const ignoreBedB =
+      actorSelf?.br?.k === 'sleep' && actorSelf.br.entered && actorSelf.br.bedB
+        ? actorSelf.br.bedB
+        : actorSelf?.bedExit?.b ?? null;
     const ghostRem = p.ghost ?? 0;
     if (ghostRem > 0) {
       p.ghost = Math.max(0, ghostRem - dt);
-      // Extend vault glide only when genuinely above an obstacle or river (use tight 0.08 radius so clean work spots never pin airborne)
-      if (p.ghost <= 0.24 && this.isBlockedAt(p.x, p.z, 0.08) && (p.ghostExt || 0) < 2.0) {
+      // Extend vault glide only when genuinely above an obstacle or river (exclude own active bed house so sleepers land cleanly)
+      if (p.ghost <= 0.24 && this.isBlockedAt(p.x, p.z, 0.08, ignoreBedB) && (p.ghostExt || 0) < 2.0) {
         p.ghost = 0.24;
         p.ghostExt = (p.ghostExt || 0) + dt;
       }
@@ -4269,7 +4329,13 @@ export class WorldState {
         tz !== undefined &&
         (p.z - this.FZ) * (tz - this.FZ) < 0 &&
         this.onRiver((p.x + tx) * 0.5, this.FZ, 0.1);
-      const allowVault = targetD >= 1.35 || acrossRiver;
+      const nearSleepHouse = !!(
+        actorSelf?.bedExit ||
+        (actorSelf?.br?.k === 'sleep' &&
+          actorSelf.br.bedB &&
+          (actorSelf.br.entered || Math.hypot(p.x - actorSelf.br.bedB.x, p.z - actorSelf.br.bedB.z) < 2.3))
+      );
+      const allowVault = (targetD >= 1.35 && !nearSleepHouse) || acrossRiver;
       if (trappedT > 0.85 && !p.anDetour) {
         p.anDetour = 1;
         p.stk = 1;
@@ -4623,7 +4689,7 @@ export class WorldState {
             if (!v.br.entered) {
               v.br.x = v.br.entryX;
               v.br.z = v.br.entryZ;
-              if (Math.hypot(p.x - v.br.entryX, p.z - v.br.entryZ) < 0.22) {
+              if (!((p.ghost || 0) > 0) && Math.hypot(p.x - v.br.entryX, p.z - v.br.entryZ) < 0.22) {
                 v.br.entered = true;
                 v.br.x = v.br.bedX;
                 v.br.z = v.br.bedZ;
@@ -4829,7 +4895,11 @@ export class WorldState {
       } else if (d > stopR + (arR <= 0.15 ? 0.12 : 0.22)) {
         v._arrived = false;
       }
-      const airborneBlocked = isAirborne && this.isBlockedAt(p.x, p.z, 0.09);
+      const airborneIgnoreBox =
+        v.br?.k === 'sleep' && v.br.entered && v.br.bedB
+          ? v.br.bedB
+          : v.bedExit?.b ?? null;
+      const airborneBlocked = isAirborne && this.isBlockedAt(p.x, p.z, 0.09, airborneIgnoreBox);
       const mvI = (!stayStillInAction && !v._arrived && d > arR) || airborneBlocked;
       v._mv = mvI;
 
@@ -4936,7 +5006,7 @@ export class WorldState {
           u.backStrap.visible = !!backTool;
         }
       }
-      this.stuck(p, mvI, 1.3, dt, v.tx, v.tz);
+      this.stuck(p, mvI, 1.3, dt, v.tx, v.tz, 0.62, v);
       if (p.stk) {
         p.stk = 0;
         const inBedPath = !!((v.br?.k === 'sleep' && v.br.entered) || v.bedExit);
@@ -5079,6 +5149,8 @@ export class WorldState {
           p.z += stepZ;
         }
         const moveSpd = Math.hypot(v.vx, v.vz);
+        v.m.rotation.x = 0;
+        v.m.rotation.z = 0;
         if (moveSpd > 0.12) {
           turn(v.m, Math.atan2(v.vx, v.vz), adt * 11);
         }
@@ -5133,6 +5205,14 @@ export class WorldState {
         const o = this.brPose(v, p, dt);
         a0 = o.a0;
         a1 = o.a1;
+        az0 = o.az0 || 0;
+        az1 = o.az1 || 0;
+        ay0 = o.ay0 || 0;
+        ay1 = o.ay1 || 0;
+        ea0 = o.ea0 || 0;
+        ea1 = o.ea1 || 0;
+        lz0 = o.lz0 || 0;
+        lz1 = o.lz1 || 0;
         ln = o.ln;
         by = o.by;
         rz = o.rz;
@@ -5745,7 +5825,7 @@ export class WorldState {
           const qj = evalQinggongJump(uProg, 1.32);
           p.y = qj.arc * gH + baseGroundY + hop * (1 - qj.env);
         } else {
-          p.y = wb + sleepSurfaceY + hop + (v.ceremonyFloatY || 0);
+          p.y = wb + sleepSurfaceY + hop + (v.ceremonyFloatY || 0) + (v.daoFloatY || 0);
         }
         continue;
       }
@@ -5807,7 +5887,7 @@ export class WorldState {
       P_.tw = (P_.tw || 0) + (tw - (P_.tw || 0)) * kk;
       P_.ln += (ln - P_.ln) * kk;
       P_.by += (by - P_.by) * kk;
-      P_.rz += (rz - P_.rz) * kk;
+      P_.rz += (rz - P_.rz) * (mvI && rz === 0 ? kkWalkLeg : kk);
       P_.lz0 = (P_.lz0 || 0) + (lz0 - (P_.lz0 || 0)) * kk;
       P_.lz1 = (P_.lz1 || 0) + (lz1 - (P_.lz1 || 0)) * kk;
       P_.hop += (hop - P_.hop) * kk;
@@ -5908,9 +5988,9 @@ export class WorldState {
           by - 0.048 * ld,
           computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x)
         );
-        p.y = wb + sleepSurfaceY + hop + (v.ceremonyFloatY || 0);
+        p.y = wb + sleepSurfaceY + hop + (v.ceremonyFloatY || 0) + (v.daoFloatY || 0);
       } else {
-        p.y = wb + sleepSurfaceY + hop + (v.ceremonyFloatY || 0);
+        p.y = wb + sleepSurfaceY + hop + (v.ceremonyFloatY || 0) + (v.daoFloatY || 0);
       }
     }
 

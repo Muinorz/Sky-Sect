@@ -105,6 +105,16 @@ export interface FxItem {
     spikes?: { mesh: THREE.Object3D; dx: number; dz: number; baseY: number; speed: number; targetScaleY: number }[];
     blades?: { mesh: THREE.Object3D; dx: number; dz: number; speed: number; spin: number }[];
   };
+  cultBurst?: {
+    isGrand: boolean;
+    baseScale: number;
+    spin: number;
+    groundSeal: THREE.Mesh;
+    riseHalo: THREE.Mesh;
+    pillar: THREE.Mesh;
+    innerPillar: THREE.Mesh;
+    petals: { mesh: THREE.Mesh; dx: number; dz: number; speed: number; baseY: number }[];
+  };
   disposeGroup?: boolean;
 }
 
@@ -182,6 +192,8 @@ export class FxSystem {
   private octGeo = new THREE.OctahedronGeometry(1, 0);
   private sharedGeos: Set<THREE.BufferGeometry>;
   private ringGeoCache = new Map<string, THREE.RingGeometry>();
+  private cultTexCache: Partial<Record<'bagua' | 'lotus' | 'petal' | 'veil', THREE.CanvasTexture>> = {};
+  private cultGeoCache: Record<string, THREE.BufferGeometry> = {};
   private basicMatPool: THREE.MeshBasicMaterial[] = [];
   private pbrMatPool: THREE.MeshStandardMaterial[] = [];
   private meshPool: THREE.Mesh[] = [];
@@ -189,6 +201,206 @@ export class FxSystem {
   constructor(scene: THREE.Scene) {
     this.scene = scene;
     this.sharedGeos = new Set([this.boxGeo, this.sphGeo, this.cylGeo, this.octGeo]);
+  }
+
+  private getCultSharedGeo(
+    key: string,
+    factory: () => THREE.BufferGeometry
+  ): THREE.BufferGeometry {
+    let geo = this.cultGeoCache[key];
+    if (!geo) {
+      geo = factory();
+      this.cultGeoCache[key] = geo;
+      this.sharedGeos.add(geo);
+    }
+    return geo;
+  }
+
+  public getCultivationTexture(kind: 'bagua' | 'lotus' | 'petal' | 'veil'): THREE.CanvasTexture {
+    const cached = this.cultTexCache[kind];
+    if (cached) return cached;
+
+    const canvas = document.createElement('canvas');
+    if (kind === 'bagua') {
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d')!;
+      const cx = 128;
+      const cy = 128;
+      ctx.clearRect(0, 0, 256, 256);
+
+      const radial = ctx.createRadialGradient(cx, cy, 12, cx, cy, 124);
+      radial.addColorStop(0, 'rgba(255,255,255,0.28)');
+      radial.addColorStop(0.55, 'rgba(255,255,255,0.08)');
+      radial.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = radial;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 124, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 118, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.lineWidth = 1.6;
+      ctx.globalAlpha = 0.72;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 96, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 8 Bagua trigram dashes
+      ctx.lineWidth = 2.5;
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(ang);
+        for (let b = 0; b < 3; b++) {
+          const r = 101 + b * 5.2;
+          const broken = ((i >> b) & 1) === 1;
+          ctx.globalAlpha = 0.88;
+          ctx.beginPath();
+          if (broken) {
+            ctx.moveTo(-11, -r);
+            ctx.lineTo(-2.5, -r);
+            ctx.moveTo(2.5, -r);
+            ctx.lineTo(11, -r);
+          } else {
+            ctx.moveTo(-11, -r);
+            ctx.lineTo(11, -r);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Octagram lattice
+      ctx.globalAlpha = 0.56;
+      ctx.lineWidth = 1.5;
+      for (let pass = 0; pass < 2; pass++) {
+        ctx.beginPath();
+        for (let k = 0; k <= 4; k++) {
+          const a = (k / 4) * Math.PI * 2 + pass * (Math.PI / 4);
+          const x = cx + Math.cos(a) * 86;
+          const y = cy + Math.sin(a) * 86;
+          if (k === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+
+      // Inner Taiji emblem
+      ctx.globalAlpha = 0.72;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 42, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy - 21, 21, -Math.PI / 2, Math.PI / 2, false);
+      ctx.arc(cx, cy + 21, 21, -Math.PI / 2, Math.PI / 2, true);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy - 21, 4.2, 0, Math.PI * 2);
+      ctx.arc(cx, cy + 21, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (kind === 'lotus') {
+      canvas.width = 192;
+      canvas.height = 192;
+      const ctx = canvas.getContext('2d')!;
+      const cx = 96;
+      const cy = 96;
+      ctx.clearRect(0, 0, 192, 192);
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+
+      const rg = ctx.createRadialGradient(cx, cy, 8, cx, cy, 90);
+      rg.addColorStop(0, 'rgba(255,255,255,0.34)');
+      rg.addColorStop(0.65, 'rgba(255,255,255,0.12)');
+      rg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 90, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.lineWidth = 2.2;
+      ctx.globalAlpha = 0.88;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 84, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 1.4;
+      ctx.globalAlpha = 0.65;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 52, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 8 outer + 8 inner curved lotus petals
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(a);
+        ctx.globalAlpha = 0.72;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(0, -30);
+        ctx.quadraticCurveTo(18, -56, 0, -86);
+        ctx.quadraticCurveTo(-18, -56, 0, -30);
+        ctx.stroke();
+
+        ctx.rotate(Math.PI / 8);
+        ctx.globalAlpha = 0.48;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(0, -24);
+        ctx.quadraticCurveTo(12, -46, 0, -70);
+        ctx.quadraticCurveTo(-12, -46, 0, -24);
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (kind === 'petal') {
+      canvas.width = 64;
+      canvas.height = 192;
+      const ctx = canvas.getContext('2d')!;
+      ctx.clearRect(0, 0, 64, 192);
+      const grad = ctx.createRadialGradient(32, 98, 4, 32, 96, 86);
+      grad.addColorStop(0, 'rgba(255,255,255,0.96)');
+      grad.addColorStop(0.42, 'rgba(255,255,255,0.52)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(32, 8);
+      ctx.quadraticCurveTo(56, 94, 32, 184);
+      ctx.quadraticCurveTo(8, 94, 32, 8);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(32, 16);
+      ctx.lineTo(32, 174);
+      ctx.stroke();
+    } else {
+      canvas.width = 64;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d')!;
+      ctx.clearRect(0, 0, 64, 128);
+      const grad = ctx.createLinearGradient(0, 0, 0, 128);
+      grad.addColorStop(0, 'rgba(255,255,255,0)');
+      grad.addColorStop(0.28, 'rgba(255,255,255,0.28)');
+      grad.addColorStop(0.76, 'rgba(255,255,255,0.68)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 64, 128);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    this.cultTexCache[kind] = tex;
+    return tex;
   }
 
   private getSharedRingGeo(innerRatio: number, segments: number): THREE.RingGeometry {
@@ -316,6 +528,11 @@ export class FxSystem {
     this.sharedGeos.forEach((g) => g.dispose());
     this.sharedGeos.clear();
     this.ringGeoCache.clear();
+    this.cultGeoCache = {};
+    for (const k of Object.keys(this.cultTexCache) as (keyof typeof this.cultTexCache)[]) {
+      this.cultTexCache[k]?.dispose();
+    }
+    this.cultTexCache = {};
   }
 
   private spawnParticle(
@@ -1445,6 +1662,459 @@ export class FxSystem {
     return g;
   }
 
+  public qiWisp(
+    x: number,
+    y: number,
+    z: number,
+    c = 0xffe48a,
+    scale = 1,
+    vy = 0.42
+  ): void {
+    const psCap = Math.max(12, this.maxParticles - 10);
+    if (this.ps.length >= psCap) return;
+    const sz = rnd(0.015, 0.028) * scale;
+    const ang = rnd(0, Math.PI * 2);
+    const radialSpd = rnd(0.04, 0.14) * scale;
+    this.spawnParticle(
+      this.octGeo,
+      x,
+      y,
+      z,
+      Math.random() < 0.35 ? 0xfff8dc : c,
+      c,
+      sz * 0.55,
+      sz * 1.9,
+      sz * 0.55,
+      Math.cos(ang) * radialSpd,
+      vy * rnd(0.75, 1.25),
+      Math.sin(ang) * radialSpd,
+      rnd(0.62, 1.08),
+      { opacity: 0.84, grav: -0.95, drag: 2.1, spin: 5.5, floor: y - 0.5 }
+    );
+  }
+
+  public createDaoFormationGroup(
+    mode: 'dao' | 'ascend' | 'master' = 'dao',
+    primaryColor = 0xffd23a,
+    accentColor = 0x8ef2dc
+  ): THREE.Group {
+    const g = new THREE.Group();
+    const texBagua = this.getCultivationTexture('bagua');
+    const texLotus = this.getCultivationTexture('lotus');
+    const texPetal = this.getCultivationTexture('petal');
+    const texVeil = this.getCultivationTexture('veil');
+
+    const sealGeo = this.getCultSharedGeo('sealPlane', () => new THREE.PlaneGeometry(1.42, 1.42));
+    const lotusGeo = this.getCultSharedGeo('lotusPlane', () => new THREE.PlaneGeometry(0.96, 0.96));
+    const haloGeo = this.getCultSharedGeo('crownHaloPlane', () => new THREE.PlaneGeometry(0.94, 0.94));
+    const petalGeo = this.getCultSharedGeo('petalBladePlane', () => new THREE.PlaneGeometry(0.24, 0.44));
+    const bladeGeo = this.getCultSharedGeo('talismanBladePlane', () => new THREE.PlaneGeometry(0.11, 0.46));
+    const veilGeo = this.getCultSharedGeo('cultVeilCyl', () => new THREE.CylinderGeometry(0.36, 0.24, 1.24, 18, 1, true));
+
+    const groundMat = new THREE.MeshBasicMaterial({
+      map: texBagua,
+      color: primaryColor,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const groundSeal = new THREE.Mesh(sealGeo, groundMat);
+    groundSeal.rotation.x = -Math.PI / 2;
+    groundSeal.position.y = 0.024;
+    groundSeal.renderOrder = 3;
+    g.add(groundSeal);
+
+    const lotusPivot = new THREE.Group();
+    lotusPivot.position.y = 0.05;
+    g.add(lotusPivot);
+
+    const lotusDiscMat = new THREE.MeshBasicMaterial({
+      map: texLotus,
+      color: accentColor,
+      transparent: true,
+      opacity: 0.74,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const lotusDisc = new THREE.Mesh(lotusGeo, lotusDiscMat);
+    lotusDisc.rotation.x = -Math.PI / 2;
+    lotusDisc.renderOrder = 4;
+    lotusPivot.add(lotusDisc);
+
+    // 8 blooming radiant lotus petals angled smoothly around the cultivator
+    const petalMat = new THREE.MeshBasicMaterial({
+      map: texPetal,
+      color: mode === 'master' ? accentColor : primaryColor,
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const lotusPetals: THREE.Mesh[] = [];
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      const pm = new THREE.Mesh(petalGeo, petalMat);
+      pm.rotation.order = 'YXZ';
+      pm.position.set(Math.cos(ang) * 0.34, 0.06, Math.sin(ang) * 0.34);
+      pm.rotation.y = -ang + Math.PI * 0.5;
+      pm.rotation.x = 0.92;
+      pm.renderOrder = 4;
+      lotusPivot.add(pm);
+      lotusPetals.push(pm);
+    }
+
+    const veilMat = new THREE.MeshBasicMaterial({
+      map: texVeil,
+      color: primaryColor,
+      transparent: true,
+      opacity: mode === 'master' ? 0.1 : 0.16,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const veil = new THREE.Mesh(veilGeo, veilMat);
+    veil.position.y = 0.62;
+    veil.renderOrder = 4;
+    g.add(veil);
+
+    const crownMat = new THREE.MeshBasicMaterial({
+      map: texLotus,
+      color: primaryColor,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const crownHalo = new THREE.Mesh(haloGeo, crownMat);
+    crownHalo.rotation.order = 'YXZ';
+    crownHalo.renderOrder = 5;
+    g.add(crownHalo);
+
+    const bladeCount = mode === 'master' ? 4 : 6;
+    const bladeMat = new THREE.MeshBasicMaterial({
+      map: texPetal,
+      color: mode === 'master' ? primaryColor : 0xffe99a,
+      transparent: true,
+      opacity: 0.68,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const orbMat = new THREE.MeshBasicMaterial({
+      color: mode === 'master' ? accentColor : 0xfff5c4,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const blades: THREE.Mesh[] = [];
+    const orbs: THREE.Mesh[] = [];
+    for (let i = 0; i < bladeCount; i++) {
+      const bm = new THREE.Mesh(bladeGeo, bladeMat);
+      bm.rotation.order = 'YXZ';
+      bm.renderOrder = 5;
+      g.add(bm);
+      blades.push(bm);
+
+      const om = new THREE.Mesh(this.octGeo, orbMat);
+      om.scale.set(0.022, 0.044, 0.022);
+      om.renderOrder = 5;
+      g.add(om);
+      orbs.push(om);
+    }
+
+    g.userData = {
+      mode,
+      groundSeal,
+      groundMat,
+      lotusPivot,
+      lotusDisc,
+      lotusDiscMat,
+      lotusPetals,
+      petalMat,
+      veil,
+      veilMat,
+      crownHalo,
+      crownMat,
+      blades,
+      bladeMat,
+      orbs,
+      orbMat,
+      spinTime: 0,
+    };
+    return g;
+  }
+
+  public updateDaoFormationGroup(
+    g: THREE.Group,
+    elapsed: number,
+    totalDur: number,
+    floatY: number,
+    yaw: number,
+    dt: number,
+    scale = 1
+  ): void {
+    const ud = g.userData as {
+      mode: 'dao' | 'ascend' | 'master';
+      groundSeal: THREE.Mesh;
+      groundMat: THREE.MeshBasicMaterial;
+      lotusPivot: THREE.Group;
+      lotusDisc: THREE.Mesh;
+      lotusDiscMat: THREE.MeshBasicMaterial;
+      lotusPetals: THREE.Mesh[];
+      petalMat: THREE.MeshBasicMaterial;
+      veil: THREE.Mesh;
+      veilMat: THREE.MeshBasicMaterial;
+      crownHalo: THREE.Mesh;
+      crownMat: THREE.MeshBasicMaterial;
+      blades: THREE.Mesh[];
+      bladeMat: THREE.MeshBasicMaterial;
+      orbs: THREE.Mesh[];
+      orbMat: THREE.MeshBasicMaterial;
+      spinTime: number;
+    };
+    if (!ud?.groundSeal) return;
+
+    ud.spinTime = (ud.spinTime || 0) + dt;
+    const t = ud.spinTime;
+    const cl = (v: number) => Math.max(0, Math.min(1, v));
+    const sm = (v: number) => {
+      const c = cl(v);
+      return c * c * (3 - 2 * c);
+    };
+
+    const fadeIn = sm(elapsed / 1.15);
+    const fadeOut =
+      ud.mode === 'dao'
+        ? 1 - sm((elapsed - (totalDur - 0.55)) / 0.55)
+        : 1;
+    const climax =
+      ud.mode === 'dao'
+        ? sm((elapsed - Math.max(1.5, totalDur - 2.6)) / 2.2)
+        : ud.mode === 'ascend'
+        ? sm(elapsed / Math.max(1, totalDur))
+        : 0;
+    const env = fadeIn * fadeOut;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 2.4);
+
+    // 1. Ground Bagua seal slowly turns and breathes
+    ud.groundMat.opacity = (0.48 + pulse * 0.16 + climax * 0.24) * env;
+    const groundSc = (0.76 + 0.24 * fadeIn + pulse * 0.04 + climax * 0.14) * scale;
+    ud.groundSeal.scale.setScalar(groundSc);
+    ud.groundSeal.rotation.z = t * (0.45 + climax * 0.85);
+
+    // 2. Blooming 8-petal floating lotus dais tracks the levitating cultivator
+    const lotusY = 0.045 + floatY * 0.96;
+    ud.lotusPivot.position.y = lotusY;
+    ud.lotusPivot.rotation.y = -t * (0.55 + climax * 0.75);
+    const lotusSc = (0.72 + 0.28 * fadeIn + pulse * 0.05) * scale;
+    ud.lotusPivot.scale.setScalar(lotusSc);
+    ud.lotusDiscMat.opacity = (0.52 + pulse * 0.16 + climax * 0.2) * env;
+    ud.petalMat.opacity = (0.38 + pulse * 0.16 + climax * 0.22) * env;
+    const petalTilt = 1.05 - fadeIn * 0.22 + Math.sin(t * 1.9) * 0.08 - climax * 0.16;
+    for (let i = 0; i < ud.lotusPetals.length; i++) {
+      ud.lotusPetals[i].rotation.x = petalTilt;
+    }
+
+    // 3. Soft vertical spirit qi veil
+    ud.veilMat.opacity = ((ud.mode === 'master' ? 0.08 : 0.14) + pulse * 0.04 + climax * 0.12) * env;
+    const veilScale = (0.88 + pulse * 0.06 + climax * 0.18) * scale;
+    ud.veil.scale.set(veilScale, (0.8 + 0.2 * fadeIn + floatY * 0.45) * scale, veilScale);
+    ud.veil.position.y = 0.56 * scale + floatY * 0.6;
+    ud.veil.rotation.y = t * 0.35;
+
+    // 4. Upright mandala halo behind cultivator's shoulders
+    const haloBack = 0.19 * scale;
+    ud.crownMat.opacity = (0.42 + pulse * 0.14 + climax * 0.24) * env;
+    ud.crownHalo.position.set(
+      -Math.sin(yaw) * haloBack,
+      0.66 * scale + floatY,
+      -Math.cos(yaw) * haloBack
+    );
+    ud.crownHalo.rotation.set(-0.14, yaw, t * (0.68 + climax * 0.9));
+    ud.crownHalo.scale.setScalar((0.68 + 0.28 * fadeIn + pulse * 0.05 + climax * 0.16) * scale);
+
+    // 5. Orbiting spirit calligraphy blades & crystal motes
+    const n = ud.blades.length;
+    const orbitRadius = (0.64 - climax * 0.16 + Math.sin(t * 1.6) * 0.03) * scale;
+    const orbitSpeed = 0.95 + climax * 1.4;
+    ud.bladeMat.opacity = (0.48 + pulse * 0.18 + climax * 0.24) * env;
+    ud.orbMat.opacity = (0.66 + pulse * 0.22 + climax * 0.12) * env;
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2 + t * orbitSpeed;
+      const waveY = Math.sin(t * 2.2 + i * 1.05) * 0.085 * scale;
+      const by = 0.48 * scale + floatY * 0.9 + waveY;
+      const bx = Math.cos(ang) * orbitRadius;
+      const bz = Math.sin(ang) * orbitRadius;
+      const bm = ud.blades[i];
+      bm.position.set(bx, by, bz);
+      bm.rotation.set(0.24 + Math.sin(t * 1.7 + i) * 0.08, -ang + Math.PI * 0.5, 0.18);
+      bm.scale.setScalar((0.74 + 0.26 * fadeIn + climax * 0.22) * scale);
+
+      const orbAng = -ang * 1.25 + Math.PI / n;
+      const orbR = orbitRadius * 0.78;
+      const om = ud.orbs[i];
+      om.position.set(
+        Math.cos(orbAng) * orbR,
+        0.34 * scale + floatY + Math.cos(t * 2.6 + i * 1.3) * 0.09 * scale,
+        Math.sin(orbAng) * orbR
+      );
+      om.rotation.y = t * 2.4 + i;
+    }
+  }
+
+  public cultivationBreakthrough(
+    x: number,
+    y: number,
+    z: number,
+    c = 0xffd23a,
+    tierLevel = 1,
+    isGrand = false
+  ): void {
+    if (this.fx.length >= this.maxFx + 12) return;
+    const sc = (isGrand ? 1.28 : 0.92 + Math.min(3, tierLevel) * 0.08);
+    const root = new THREE.Group();
+    root.position.set(x, y, z);
+    this.scene.add(root);
+
+    const texBagua = this.getCultivationTexture('bagua');
+    const texLotus = this.getCultivationTexture('lotus');
+    const texPetal = this.getCultivationTexture('petal');
+    const texVeil = this.getCultivationTexture('veil');
+
+    const sealMat = new THREE.MeshBasicMaterial({
+      map: texBagua,
+      color: c,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const groundSeal = new THREE.Mesh(
+      this.getCultSharedGeo('burstSealPlane', () => new THREE.PlaneGeometry(2.1, 2.1)),
+      sealMat
+    );
+    groundSeal.rotation.x = -Math.PI / 2;
+    groundSeal.position.y = 0.04;
+    groundSeal.renderOrder = 5;
+    root.add(groundSeal);
+
+    const haloMat = new THREE.MeshBasicMaterial({
+      map: texLotus,
+      color: 0xfff3c4,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const riseHalo = new THREE.Mesh(
+      this.getCultSharedGeo('burstLotusPlane', () => new THREE.PlaneGeometry(1.45, 1.45)),
+      haloMat
+    );
+    riseHalo.rotation.x = -Math.PI / 2;
+    riseHalo.position.y = 0.14;
+    riseHalo.renderOrder = 6;
+    root.add(riseHalo);
+
+    const pillarMat = new THREE.MeshBasicMaterial({
+      map: texVeil,
+      color: c,
+      transparent: true,
+      opacity: isGrand ? 0.62 : 0.48,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const pillar = new THREE.Mesh(
+      this.getCultSharedGeo('burstOuterPillar', () => new THREE.CylinderGeometry(0.32, 0.56, 3.8, 16, 1, true)),
+      pillarMat
+    );
+    pillar.position.y = 1.9;
+    pillar.renderOrder = 5;
+    root.add(pillar);
+
+    const innerMat = new THREE.MeshBasicMaterial({
+      map: texVeil,
+      color: 0xfff8dc,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const innerPillar = new THREE.Mesh(
+      this.getCultSharedGeo('burstInnerPillar', () => new THREE.CylinderGeometry(0.11, 0.22, 4.4, 12, 1, true)),
+      innerMat
+    );
+    innerPillar.position.y = 2.2;
+    innerPillar.renderOrder = 6;
+    root.add(innerPillar);
+
+    const petalCount = isGrand ? 10 : 6;
+    const petalGeo = this.getCultSharedGeo('petalBladePlane', () => new THREE.PlaneGeometry(0.24, 0.44));
+    const petals: { mesh: THREE.Mesh; dx: number; dz: number; speed: number; baseY: number }[] = [];
+    for (let i = 0; i < petalCount; i++) {
+      const ang = (i / petalCount) * Math.PI * 2;
+      const pMat = new THREE.MeshBasicMaterial({
+        map: texPetal,
+        color: i % 2 === 0 ? c : 0xfff5c8,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      });
+      const pm = new THREE.Mesh(petalGeo, pMat);
+      const rad = 0.22 * sc;
+      const py = 0.35 + (i % 3) * 0.16;
+      pm.position.set(Math.cos(ang) * rad, py, Math.sin(ang) * rad);
+      pm.rotation.order = 'YXZ';
+      pm.rotation.set(0.45, -ang + Math.PI * 0.5, 0.25);
+      pm.renderOrder = 7;
+      root.add(pm);
+      petals.push({
+        mesh: pm,
+        dx: Math.cos(ang),
+        dz: Math.sin(ang),
+        speed: (isGrand ? 1.55 : 1.15) * sc,
+        baseY: py,
+      });
+    }
+
+    const life = isGrand ? 1.35 : 0.95;
+    this.fx.push({
+      m: root,
+      l: life,
+      t: life,
+      disposeGroup: true,
+      cultBurst: {
+        isGrand,
+        baseScale: sc,
+        spin: isGrand ? 2.1 : 1.65,
+        groundSeal,
+        riseHalo,
+        pillar,
+        innerPillar,
+        petals,
+      },
+    });
+
+    this.flash(x, y + 0.9, z, 0xfff5cc, (isGrand ? 0.95 : 0.65) * sc, 0.26);
+    const wispN = isGrand ? 10 : 6;
+    for (let i = 0; i < wispN; i++) {
+      const ang = (i / wispN) * Math.PI * 2;
+      const r = rnd(0.18, 0.52) * sc;
+      this.qiWisp(x + Math.cos(ang) * r, y + rnd(0.16, 0.68), z + Math.sin(ang) * r, i % 2 === 0 ? c : 0xfff3b0, sc, rnd(0.75, 1.35));
+    }
+  }
+
   public sparkRing(g: THREE.Group, y: number, r: number, c: number): THREE.Mesh {
     const m = mkMesh(
       gTorus(r, 0.035, 4, 10),
@@ -1467,21 +2137,56 @@ export class FxSystem {
     g.position.set(x, 0, z);
     g.rotation.y = a;
     this.scene.add(g);
-    mkMesh(gCyl(0.52, 0.56, 0.1, 6), 0x8c8a86, 0, 0.05, 0, g);
-    mkMesh(gBox(0.58, 1.3, 0.16), 0x9a968e, 0, 0.72, 0, g);
-    mkMesh(gBox(0.64, 0.1, 0.24), 0x7a766e, 0, 1.38, 0, g);
-    mkMesh(gBox(0.32, 0.64, 0.04), AC, 0, 0.78, 0.095, g, 0xffb000);
-    const bm = mkMesh(
-      gCyl(0.14, 0.14, 3.4, 6),
-      AC,
-      0,
-      1.75,
-      0,
-      g,
-      AC,
-      { transparent: true, opacity: 0.22, depthWrite: false, unique: true }
+
+    // Carved 2-tier hexagonal immortal stone plinth
+    mkMesh(gCyl(0.56, 0.62, 0.08, 6), 0x7b7872, 0, 0.04, 0, g);
+    mkMesh(gCyl(0.42, 0.48, 0.09, 6), 0x8e8b85, 0, 0.125, 0, g);
+    // Tapered stele monolith & gable crown
+    mkMesh(gBox(0.54, 1.24, 0.16), 0x9b978e, 0, 0.78, 0, g);
+    mkMesh(gBox(0.62, 0.09, 0.24), 0x747068, 0, 1.42, 0, g);
+    mkMesh(gCyl(0.08, 0.22, 0.16, 4), 0xc9b47a, 0, 1.54, 0, g, 0x5c4714);
+
+    // Golden engraved rune plaque
+    const plaque = mkMesh(gBox(0.3, 0.68, 0.035), AC, 0, 0.82, 0.092, g, 0xffaa00);
+    plaque.castShadow = false;
+
+    // Ground lotus seal + shimmering spirit veil
+    const sealMat = new THREE.MeshBasicMaterial({
+      map: this.getCultivationTexture('lotus'),
+      color: AC,
+      transparent: true,
+      opacity: 0.54,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const seal = new THREE.Mesh(
+      this.getCultSharedGeo('steleSealPlane', () => new THREE.PlaneGeometry(1.42, 1.42)),
+      sealMat
     );
-    bm.castShadow = false;
+    seal.rotation.x = -Math.PI / 2;
+    seal.position.y = 0.03;
+    seal.renderOrder = 3;
+    g.add(seal);
+
+    const beamMat = new THREE.MeshBasicMaterial({
+      map: this.getCultivationTexture('veil'),
+      color: AC,
+      transparent: true,
+      opacity: 0.26,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const beam = new THREE.Mesh(
+      this.getCultSharedGeo('steleBeamCyl', () => new THREE.CylinderGeometry(0.18, 0.3, 3.6, 14, 1, true)),
+      beamMat
+    );
+    beam.position.y = 1.82;
+    beam.renderOrder = 4;
+    g.add(beam);
+
+    g.userData = { plaque, seal, sealMat, beam, beamMat };
     return g;
   }
 
@@ -3759,6 +4464,42 @@ export class FxSystem {
             }
           });
         }
+      } else if (f.cultBurst) {
+        const cb = f.cultBurst;
+        const ease = 1 - Math.pow(1 - k, 3);
+        const fadeOut = k > 0.24 ? Math.pow(Math.max(0, 1 - (k - 0.24) / 0.76), 1.45) : 1;
+        const fadeIn = Math.min(1, k / 0.12);
+        const envOp = fadeIn * fadeOut;
+
+        const sealSc = cb.baseScale * (0.42 + ease * 0.92);
+        cb.groundSeal.scale.setScalar(sealSc);
+        cb.groundSeal.rotation.z += cb.spin * dt;
+        (cb.groundSeal.material as THREE.MeshBasicMaterial).opacity = 0.88 * envOp;
+
+        const haloSc = cb.baseScale * (0.48 + ease * 0.74);
+        cb.riseHalo.scale.setScalar(haloSc);
+        cb.riseHalo.position.y = 0.12 + ease * (cb.isGrand ? 2.1 : 1.55);
+        cb.riseHalo.rotation.z -= cb.spin * 1.4 * dt;
+        (cb.riseHalo.material as THREE.MeshBasicMaterial).opacity = 0.84 * envOp;
+
+        const pillarThin = Math.max(0.28, 1 - ease * 0.56);
+        cb.pillar.scale.set(cb.baseScale * pillarThin, 0.7 + ease * 0.55, cb.baseScale * pillarThin);
+        cb.pillar.position.y = 1.9 * (0.7 + ease * 0.55);
+        cb.pillar.rotation.y += cb.spin * 0.7 * dt;
+        (cb.pillar.material as THREE.MeshBasicMaterial).opacity = (cb.isGrand ? 0.58 : 0.44) * envOp;
+
+        cb.innerPillar.scale.set(cb.baseScale * Math.max(0.22, 1 - ease * 0.7), 0.75 + ease * 0.65, cb.baseScale * Math.max(0.22, 1 - ease * 0.7));
+        cb.innerPillar.position.y = 2.2 * (0.75 + ease * 0.65);
+        (cb.innerPillar.material as THREE.MeshBasicMaterial).opacity = 0.78 * envOp;
+
+        for (let pi = 0; pi < cb.petals.length; pi++) {
+          const pt = cb.petals[pi];
+          pt.mesh.position.x += pt.dx * pt.speed * (1 - k * 0.55) * dt;
+          pt.mesh.position.z += pt.dz * pt.speed * (1 - k * 0.55) * dt;
+          pt.mesh.position.y = pt.baseY + ease * (cb.isGrand ? 1.85 : 1.25);
+          pt.mesh.rotation.z += 2.2 * dt;
+          (pt.mesh.material as THREE.MeshBasicMaterial).opacity = 0.88 * envOp;
+        }
       } else {
         const m = f.m as THREE.Mesh;
         const ease = 1 - Math.pow(1 - k, 4);
@@ -3774,7 +4515,7 @@ export class FxSystem {
       }
       if (f.t <= 0) {
         this.scene.remove(f.m);
-        if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.martialFx || f.eternalFx || f.bossUltFx || f.m.children.length > 0) {
+        if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.martialFx || f.eternalFx || f.bossUltFx || f.cultBurst || f.m.children.length > 0) {
           this.disposeObjectTree(f.m);
         } else {
           const o = (f.mt || f.m) as THREE.Mesh;
@@ -3844,7 +4585,7 @@ export class FxSystem {
   public clear(): void {
     for (const f of this.fx) {
       this.scene.remove(f.m);
-      if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.martialFx || f.eternalFx || f.bossUltFx || f.m.children.length > 0) {
+      if (f.disposeGroup || f.rift || f.arc || f.bolt || f.thrust || f.beam || f.martialFx || f.eternalFx || f.bossUltFx || f.cultBurst || f.m.children.length > 0) {
         this.disposeObjectTree(f.m);
       } else {
         const o = (f.mt || f.m) as THREE.Mesh;

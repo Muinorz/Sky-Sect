@@ -415,6 +415,7 @@ export class SectSystem {
   private towerAutoJoinCd = 2.5;
   private towerSimTime = 0;
   private retiredSteles: { m: THREE.Object3D; rem: number }[] = [];
+  private masterSitFx: THREE.Group | null = null;
   private towerReturnCd = new WeakMap<DiscipleData, number>();
   private towerWantRaid = new WeakSet<DiscipleData>();
   public towerArenaParties: {
@@ -1160,6 +1161,12 @@ export class SectSystem {
         this.world.fx.disposeObjectTree(v.dorb);
         v.dorb = null;
       }
+      v.daoFloatY = 0;
+    }
+    if (this.masterSitFx) {
+      this.scene.remove(this.masterSitFx);
+      this.world.fx.disposeObjectTree(this.masterSitFx);
+      this.masterSitFx = null;
     }
     if (this.MG.au) {
       this.MG.remove(this.MG.au);
@@ -1815,7 +1822,9 @@ export class SectSystem {
     v.zp = null;
     v.ceremonyStill = false;
     v.ceremonyFloatY = 0;
+    v.daoFloatY = 0;
     v.ceremonyFinish = null;
+    v.m.scale.setScalar(1);
     v.vx = 0;
     v.vz = 0;
     if (v.br) this.world.brEnd(v);
@@ -6394,7 +6403,7 @@ export class SectSystem {
     this.orb(v);
     const p = v.m.position;
     if (this.v !== 1 && !this.FAR) {
-      this.world.fx.burst(p.x, 0.85, p.z, TC[Math.min(4, d.t)] ?? 0xffd23a, 12, 1.4, 0.07);
+      this.world.fx.cultivationBreakthrough(p.x, this.world.jy(p), p.z, TC[Math.min(4, d.t)] ?? 0xffd23a, Math.max(1, d.t), d.t >= 3);
     }
     this.cb.sfx('breakthrough', p.x, p.z);
     this.cb.pop(p.x, p.z, `💊 ${TN[d.t] || 'ทะลวงขั้น!'}`);
@@ -6416,7 +6425,7 @@ export class SectSystem {
     this.orb(v);
     const p = v.m.position;
     if (this.v !== 1 && !this.FAR) {
-      this.world.fx.burst(p.x, 0.85, p.z, TC[Math.min(4, d.t)] ?? 0xffd23a, 14, 1.5, 0.075);
+      this.world.fx.cultivationBreakthrough(p.x, this.world.jy(p), p.z, TC[Math.min(4, d.t)] ?? 0xffd23a, Math.max(1, d.t), d.t >= 3);
     }
     this.cb.sfx('breakthrough', p.x, p.z);
     this.cb.pop(p.x, p.z, `⚡ ทะลวงขั้นเอง! ${TN[d.t] || ''}`);
@@ -7372,6 +7381,8 @@ export class SectSystem {
   private applyRigPose(rig: AvatarRig, Z: number[]): void {
     rig.leg[0].rotation.x = Z[0];
     rig.leg[1].rotation.x = Z[1];
+    rig.leg[0].rotation.z = Z[16] || 0;
+    rig.leg[1].rotation.z = Z[17] || 0;
     rig.arm[0].rotation.set(Z[2], Z[10] || 0, Z[8]);
     rig.arm[1].rotation.set(Z[3], Z[11] || 0, Z[9]);
     if (rig.forearm?.[0]) rig.forearm[0].rotation.set(Z[14] || 0, 0, 0);
@@ -9854,6 +9865,8 @@ export class SectSystem {
       swz: 0,
       ea0: -0.18,
       ea1: -0.12,
+      lz0: 0,
+      lz1: 0,
     };
     let greetV: VillagerEntity | null = null;
     for (const u of this.world.vs) {
@@ -9897,17 +9910,38 @@ export class SectSystem {
         o.az1 = 0.14;
       }
     } else if (s === 'sit') {
-      o.y = -0.24 * q;
+      const mSitSmooth = Math.min(1, t / 0.9);
+      const sitEase = mSitSmooth * mSitSmooth * (3 - 2 * mSitSmooth);
+      const mBreath = Math.sin(k * 1.7);
+      const qiFloat = sitEase > 0.65 ? Math.sin(t * 1.8) * 0.018 * sitEase : 0;
+      o.y = -0.22 * q + qiFloat + mBreath * 0.004 * sitEase;
       o.lx = o.rx = -1.42 * q;
-      o.a0 = lerp(o.a0, -0.58, q);
-      o.a1 = lerp(o.a1, -0.42, q);
-      o.wr = lerp(o.wr, 0.42, q);
-      o.az0 = lerp(o.az0, 0.14, q);
-      o.az1 = lerp(o.az1, 0.16, q);
-      o.ln = -0.04 * q + br * 0.025;
+      o.lz0 = -0.34 * q;
+      o.lz1 = 0.34 * q;
+      o.a0 = lerp(o.a0, -0.78 + mBreath * 0.04, q);
+      o.a1 = lerp(o.a1, -0.52 + mBreath * 0.03, q);
+      o.wr = lerp(o.wr, 0.48, q);
+      o.ay0 = lerp(o.ay0, 0.25, q);
+      o.ay1 = lerp(o.ay1, -0.18, q);
+      o.az0 = lerp(o.az0, 0.32, q);
+      o.az1 = lerp(o.az1, -0.16, q);
+      o.ea0 = lerp(o.ea0, -0.52, q);
+      o.ea1 = lerp(o.ea1, -0.36, q);
+      o.ln = 0.04 * q + mBreath * 0.016 * q;
       if ((p.bt -= dt) <= 0) {
-        p.bt = 0.5;
-        if (this.v !== 1 && !this.FAR) this.world.fx.burst(p.x, 0.7 + Math.random() * 0.35, p.z, 0x9fe8ff, 1, 0.3, 0.05);
+        p.bt = 0.46;
+        if (this.v !== 1 && !this.FAR) {
+          const ang = Math.random() * Math.PI * 2;
+          const r = 0.16 + Math.random() * 0.22;
+          this.world.fx.qiWisp(
+            p.x + Math.cos(ang) * r,
+            this.world.jy(g.position) + 0.18 + Math.random() * 0.24,
+            p.z + Math.sin(ang) * r,
+            Math.random() < 0.4 ? 0xffe598 : 0x8ef2ff,
+            0.9,
+            0.42
+          );
+        }
       }
     } else if (s === 'salute') {
       const b = Math.sin(Math.min(1, t / p.d) * Math.PI);
@@ -10182,10 +10216,10 @@ export class SectSystem {
       o.ln += 0.1 * ld;
     }
 
-    const R = [o.lx, o.rx, o.a0, o.a1, o.wr, o.tw, o.ln, o.y, o.az0, o.az1, o.ay0, o.ay1, o.swy, o.swz, o.ea0, o.ea1];
-    const Z = p.pz && p.pz.length === 16 ? p.pz : (p.pz = R.slice());
+    const R = [o.lx, o.rx, o.a0, o.a1, o.wr, o.tw, o.ln, o.y, o.az0, o.az1, o.ay0, o.ay1, o.swy, o.swz, o.ea0, o.ea1, o.lz0, o.lz1];
+    const Z = p.pz && p.pz.length === 18 ? p.pz : (p.pz = R.slice());
     const kz = 1 - Math.exp(-12 * dt);
-    for (let i = 0; i < 16; i++) Z[i] += (R[i] - Z[i]) * kz;
+    for (let i = 0; i < 18; i++) Z[i] += (R[i] - Z[i]) * kz;
     this.applyRigPose(this.MA, Z);
     if (this.MA.cp) {
       const tgtCp = qjVault && qjVault.env > 0.04 ? 0.48 + qjVault.env * 0.12 : s === 'sit' ? 0.35 : 0.06 + p.wb * 0.24;
@@ -10200,8 +10234,25 @@ export class SectSystem {
       p.z = g.position.z;
     }
     const vaultY = qjVault ? qjVault.arc * gH : 0;
-    const masterY = vaultY + this.world.jy(g.position);
+    const sitHoverY = s === 'sit' && !fin ? Math.min(1, t / 0.85) * 0.065 + Math.sin(t * 1.9) * 0.012 * Math.min(1, t / 0.85) : 0;
+    const groundAtM = this.world.jy(g.position);
+    const masterY = vaultY + groundAtM + sitHoverY;
     g.position.set(p.x, masterY, p.z);
+    if (this.MA.blob) {
+      this.MA.blob.position.y = 0.014 - sitHoverY / 0.42;
+      this.MA.blob.scale.setScalar(0.84 * Math.max(0.55, 1 - sitHoverY * 0.6));
+    }
+    if (s === 'sit' && !fin && this.v !== 1 && !this.FAR) {
+      if (!this.masterSitFx) {
+        this.masterSitFx = this.world.fx.createDaoFormationGroup('master', 0x7ae8ff, 0xffe49a);
+        this.scene.add(this.masterSitFx);
+      }
+      this.masterSitFx.visible = true;
+      this.masterSitFx.position.set(p.x, groundAtM, p.z);
+      this.world.fx.updateDaoFormationGroup(this.masterSitFx, t, Math.max(6, p.d || 12), sitHoverY, g.rotation.y, dt, 1.15);
+    } else if (this.masterSitFx) {
+      this.masterSitFx.visible = false;
+    }
     if (p.ghost && p.ghost > 0 && vaultY > 0.14 && !this.FAR) {
       p.windT = (p.windT || 0) - dt;
       if (p.windT <= 0) {
@@ -10511,7 +10562,6 @@ export class SectSystem {
     d.out = 1;
     d.isl = islIdx;
     d.rt = null;
-    d.bf = null;
     v.tr = null;
     v.task = null;
     v.pk = null;
@@ -10602,6 +10652,8 @@ export class SectSystem {
     const a = v.av2;
     if (a) {
       a.grp.scale.setScalar(0.37);
+      a.grp.rotation.x = 0;
+      a.grp.rotation.z = 0;
       if (a.lod) a.lod.scale.setScalar(0.76);
       if (a.body) {
         a.body.rotation.set(0, 0, 0);
@@ -11174,6 +11226,7 @@ export class SectSystem {
         a.grp.visible = false;
         if (a.lod) a.lod.visible = false;
         a.grp.scale.setScalar(0.37);
+        a.grp.rotation.set(0, a.grp.rotation.y, 0);
         if (a.lod) a.lod.scale.setScalar(0.76);
         if (a.body) {
           a.body.rotation.set(0, 0, 0);
@@ -11296,14 +11349,50 @@ export class SectSystem {
     let m = (d.mo || 0) > 0 ? 1.08 : 1;
     if (!b) return m;
     if (b.k === 0) m *= 1.15;
-    if (b.k === 2) m *= 1.25;
-    if (b.k === 4) m *= 1.3;
+    else if (b.k === 2) m *= 1.25;
+    else if (b.k === 4) m *= 1.3;
+    else if (b.k === 5) m *= 1.15;
+    else if (b.k === 6) m *= 1.25;
+    else if (b.k === 7) m *= 1.2;
+    else if (b.k === 8) m *= 1.25;
+    else if (b.k === 9) m *= 1.15;
+    else if (b.k === 10) m *= 1.25;
+    else if (b.k === 11) m *= 1.18;
     if (b.cam) m *= 1.15;
     return m;
   }
 
+  private bfCritBonus(d: DiscipleData): number {
+    const b = d.bf;
+    if (!b) return 0;
+    if (b.k === 0) return 0.2;
+    if (b.k === 7) return 0.1;
+    if (b.k === 8) return 0.08;
+    if (b.k === 10) return 0.12;
+    if (b.k === 11) return 0.22;
+    return 0;
+  }
+
+  private bfDmgTakenMul(d: DiscipleData): number {
+    const b = d.bf;
+    if (!b) return 1;
+    let m = 1;
+    if (b.k === 1) m *= 0.78;
+    else if (b.k === 5) m *= 0.9;
+    else if (b.k === 9) m *= 0.82;
+    if (b.cam) m *= 0.92;
+    return m;
+  }
+
+  private bfExpMul(d: DiscipleData): number {
+    const b = d.bf;
+    if (!b) return 1;
+    return (b.k === 2 ? 1.25 : 1) * (b.cam ? 1.15 : 1);
+  }
+
   private hsb = () =>
     (this.world.vs.some((v) => v.sx && v.sx.bf && v.sx.bf.k === 3) ? 1.3 : 1) *
+    (this.world.vs.some((v) => v.sx && v.sx.bf?.cam) ? 1.15 : 1) *
     (1 +
       0.03 *
         this.world.vs.reduce(
@@ -11987,7 +12076,8 @@ export class SectSystem {
         return;
       }
       if (r.ph === 1) {
-        d.bf = { k: d.ln };
+        const prevCam = d.bf?.cam;
+        d.bf = { k: d.ln < 0 ? 0 : d.ln, ...(prevCam ? { cam: prevCam } : {}) };
         this.cb.pop(p.x, p.z, d.ln >= 0 ? '✨ ' + BN[d.ln] : '📈');
         if (canAiDeployNow) {
           this.rtNext(v, r, 3, 0);
@@ -12022,7 +12112,6 @@ export class SectSystem {
     }
     if (r.ph === 3 && ++r.w > 6) {
       r.cam = 0;
-      d.bf = null;
       this.rtNext(v, r, 1, rnd(42, 62));
     }
   }
@@ -12305,7 +12394,8 @@ export class SectSystem {
     x: number,
     attacker?: { kind: 'boss'; zi: number; bi?: number } | { kind: 'minion'; zi: number; mk: number }
   ): void {
-    const d = v.sx!;
+    const d = v.sx;
+    if (!d || d.st !== 'raid' || d.ko || v.retWarp || v.riftExit || v.raidWarp) return;
     const a = v.av2;
     const defProf = this.getDiscipleDefenseProfile(d);
     const px = v.m.position.x;
@@ -12422,7 +12512,7 @@ export class SectSystem {
     ).length;
     if (stewardRaiders > 0) x *= 1 - Math.min(0.15, stewardRaiders * 0.05);
     if ((v.shieldT || 0) > 0) x *= 0.55; // Active shield from ทักษะ 2 / อันติ สายกายา
-    if (d.bf && d.bf.k === 1) x *= 0.78;
+    x *= this.bfDmgTakenMul(d);
     d.hp = Math.max(1, d.hp - x);
     if (a) a.hurtT = 0.22;
     this.addCombatTaken(d, x);
@@ -13128,44 +13218,108 @@ export class SectSystem {
       d.rt?.workMode !== 'train' &&
       d.rt?.ph !== 2;
     if (stepFertilize(canDiscipleFert)) return;
+    if (!d.dao && !d.as) v.daoFloatY = 0;
     const AC = 0xffd23a;
     if (d.dao) {
       const D = d.dao;
       D.t -= dt;
       v.brT = v.pkT = 3;
+      v.task = null;
+      v.job = null;
+      v.pk = null;
+      v.tr = null;
+      v.vx = 0;
+      v.vz = 0;
+      v.zt = { x: p.x, z: p.z };
+      if (v.br) this.world.brEnd(v);
+
+      const DAO_DUR = 15;
+      const elapsed = Math.max(0, Math.min(DAO_DUR, DAO_DUR - D.t));
+      const smooth01 = (x: number) => {
+        const c = Math.max(0, Math.min(1, x));
+        return c * c * (3 - 2 * c);
+      };
+      const sitIn = smooth01(elapsed / 1.35);
+      const hoverIn = smooth01((elapsed - 1.2) / 1.7);
+      const climaxU = smooth01((elapsed - 12.1) / 2.2);
+      const touchDown = 1 - smooth01((elapsed - 14.15) / 0.85);
+      const breath = Math.sin(t * 1.9 + this.eid(v) * 0.8);
+      const groundY = this.world.jy(p);
+      const canEmitFx = this.v !== 1 && !this.FAR;
+
+      v.daoFloatY = (0.28 * hoverIn + breath * 0.028 * hoverIn + climaxU * 0.14) * touchDown;
+
+      const openHands = climaxU * touchDown;
+      const poseScale = sitIn * (1 - smooth01((elapsed - 14.4) / 0.6));
+      v.zp = {
+        a0: lerp(-0.78 + breath * 0.035, -1.32, openHands) * poseScale,
+        a1: lerp(-0.78 + breath * 0.035, -1.32, openHands) * poseScale,
+        ay0: lerp(0.26, -0.14, openHands) * poseScale,
+        ay1: lerp(-0.26, 0.14, openHands) * poseScale,
+        az0: lerp(0.34 + breath * 0.02, -0.38, openHands) * poseScale,
+        az1: lerp(-0.34 - breath * 0.02, 0.38, openHands) * poseScale,
+        ea0: lerp(-0.54, -0.28, openHands) * poseScale,
+        ea1: lerp(-0.54, -0.28, openHands) * poseScale,
+        ln: lerp(0.06, -0.05, openHands) * poseScale + breath * 0.018 * poseScale,
+        by: -0.21 * poseScale,
+        sitL: -1.42 * poseScale,
+        lz0: -0.34 * poseScale,
+        lz1: 0.34 * poseScale,
+        tw: Math.sin(t * 0.65) * 0.025 * hoverIn * touchDown,
+      };
+
       if (!v.dg) {
-        const g = new THREE.Group();
+        const g = this.world.fx.createDaoFormationGroup('dao', AC, 0x8ef2dc);
         this.scene.add(g);
-        const r1 = this.world.fx.sparkRing(g, 0.1, 0.62, AC);
-        const r2 = this.world.fx.sparkRing(g, 0.9, 0.45, AC);
-        const sp: THREE.Mesh[] = [];
-        for (let k = 0; k < 6; k++) {
-          const m = mkMesh(gBox(0.07, 0.12, 0.02), AC, Math.cos(k * 1.047) * 0.7, 0.6, Math.sin(k * 1.047) * 0.7, g, AC);
-          m.castShadow = false;
-          sp.push(m);
-        }
-        g.userData = { r1, r2, sp };
         v.dg = g;
-        this.world.fx.wave(p.x, p.z, AC, 1.4);
+        if (canEmitFx) {
+          this.world.fx.wave(p.x, p.z, AC, 1.25, groundY + 0.04);
+        }
       }
-      v.dg.position.set(p.x, 0, p.z);
-      v.dg.rotation.y += adt * 2.6;
-      v.dg.userData.r2.position.y = 0.9 + Math.sin(t * 3) * 0.18;
-      (v.dg.userData.sp as THREE.Mesh[]).forEach((m, k) => (m.position.y = 0.5 + 0.5 * Math.sin(t * 3 + k) + 0.15));
-      if (Math.random() < dt * 6) this.world.fx.burst(p.x + rnd(-0.4, 0.4), 0.3, p.z + rnd(-0.4, 0.4), AC, 1, 1, 0.06);
-      if (!v.br) v.br = { k: 'sit', x: p.x, z: p.z, t: 0, d: 999, to: 12, o: 0 };
+      v.dg.visible = this.v !== 1 && !this.FAR;
+      v.dg.position.set(p.x, groundY, p.z);
+      if (v.dg.visible) {
+        this.world.fx.updateDaoFormationGroup(
+          v.dg,
+          elapsed,
+          DAO_DUR,
+          v.daoFloatY || 0,
+          v.m.rotation.y,
+          adt,
+          1.04
+        );
+      }
+
+      if (canEmitFx && Math.random() < dt * (2.6 + climaxU * 4.5)) {
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 0.18 + Math.random() * 0.32;
+        this.world.fx.qiWisp(
+          p.x + Math.cos(ang) * rad,
+          groundY + 0.1 + (v.daoFloatY || 0) * 0.7,
+          p.z + Math.sin(ang) * rad,
+          Math.random() < 0.35 ? 0x8ef2dc : AC,
+          0.88 + climaxU * 0.28,
+          0.44 + climaxU * 0.34
+        );
+      }
+
       if (D.t <= 0) {
         const gain = Math.round(Math.min(160, d.lv * 5 + 18));
         this.grantDiscipleExp(v, gain);
         d.jb = 3;
         d.dao = null;
-        this.scene.remove(v.dg);
-        this.world.fx.disposeObjectTree(v.dg);
-        v.dg = null;
+        v.daoFloatY = 0;
+        v.zp = null;
+        v.zt = null;
+        if (v.dg) {
+          this.scene.remove(v.dg);
+          this.world.fx.disposeObjectTree(v.dg);
+          v.dg = null;
+        }
         if (v.br && v.br.k === 'sit') this.world.brEnd(v);
-        this.world.fx.wave(p.x, p.z, AC, 1.55);
-        this.world.fx.flash(p.x, 0.9, p.z, 0xffe08a, 0.85, 0.22);
-        this.world.fx.burst(p.x, 0.6, p.z, AC, 9, 1.8, 0.055);
+        if (canEmitFx) {
+          this.world.fx.cultivationBreakthrough(p.x, groundY, p.z, AC, Math.max(2, d.t + 1), true);
+        }
         this.cb.sfx('awaken', p.x, p.z, { vol: 0.85 });
         this.cb.pop(p.x, p.z, '🌟 บรรลุเต๋า!');
         this.cb.toast(`🌟 ศิษย์ #${this.eid(v)} ตาแจ้งเห็นธรรม! EXP +${gain} · ได้บัฟ “จิตกระบี่กระจ่าง” (คริ 100% ×3 ครั้งแรกที่ออกรบ)`);
@@ -13173,7 +13327,7 @@ export class SectSystem {
       }
       return;
     }
-    if (v.dg) {
+    if (v.dg && !d.as) {
       this.scene.remove(v.dg);
       this.world.fx.disposeObjectTree(v.dg);
       v.dg = null;
@@ -13182,8 +13336,23 @@ export class SectSystem {
       const A = d.as;
       v.brT = v.pkT = 3;
       if (!v.ds) v.ds = this.world.fx.mkStele(A.ex, A.ez, A.a);
+      const dsAny = v.ds as THREE.Group;
+      dsAny.visible = this.v !== 1;
+      if (dsAny.userData?.seal && dsAny.userData?.beamMat) {
+        dsAny.userData.seal.rotation.z += adt * 0.6;
+        dsAny.userData.beamMat.opacity = 0.22 + 0.1 * Math.sin(t * 2.8);
+      }
+      const groundY = this.world.jy(p);
+      const canEmitFx = this.v !== 1 && !this.FAR;
+      const smooth01 = (x: number) => {
+        const c = Math.max(0, Math.min(1, x));
+        return c * c * (3 - 2 * c);
+      };
+
       if (A.ph === 0) {
         v.pk = null;
+        v.zp = null;
+        v.daoFloatY = 0;
         if (v.br) this.world.brEnd(v);
         A.w += dt;
         const steleDist = Math.hypot(A.hx - p.x, A.hz - p.z);
@@ -13205,8 +13374,8 @@ export class SectSystem {
             pAny.ghost = dur;
             pAny.ghostExt = 0;
             pAny.windT = 0.14;
-            if (this.v !== 1 && !this.FAR) {
-              this.world.fx.jumpWind(p.x, this.world.jy(p), p.z, 0xeaf8ff, 0.62, 'takeoff');
+            if (canEmitFx) {
+              this.world.fx.jumpWind(p.x, groundY, p.z, 0xeaf8ff, 0.62, 'takeoff');
             }
             this.cb.sfx('jump', p.x, p.z, { vol: 0.5 });
           }
@@ -13219,59 +13388,175 @@ export class SectSystem {
         }
       } else if (A.ph === 1) {
         A.t += dt;
+        v.vx = 0;
+        v.vz = 0;
+        v.zt = { x: p.x, z: p.z };
+        if (v.br) this.world.brEnd(v);
         turn(v.m, A.a, adt * 6);
-        if (!v.br) v.br = { k: 'sit', x: p.x, z: p.z, t: 0, d: 999, to: 12, o: 0 };
+        const sitIn = smooth01(A.t / 1.0);
+        const liftIn = smooth01((A.t - 0.9) / 2.4);
+        const breath = Math.sin(t * 2.1);
+        v.daoFloatY = liftIn * 0.24 + breath * 0.015 * liftIn;
+        v.zp = {
+          a0: (-0.78 + breath * 0.03) * sitIn,
+          a1: (-0.78 + breath * 0.03) * sitIn,
+          ay0: 0.26 * sitIn,
+          ay1: -0.26 * sitIn,
+          az0: 0.34 * sitIn,
+          az1: -0.34 * sitIn,
+          ea0: -0.54 * sitIn,
+          ea1: -0.54 * sitIn,
+          ln: (0.06 + breath * 0.02 - liftIn * 0.05) * sitIn,
+          by: -0.21 * sitIn,
+          sitL: -1.42 * sitIn,
+          lz0: -0.34 * sitIn,
+          lz1: 0.34 * sitIn,
+        };
         if (!v.dg) {
-          const g = new THREE.Group();
+          const g = this.world.fx.createDaoFormationGroup('ascend', AC, 0xffe8a3);
           this.scene.add(g);
-          g.userData = { r1: this.world.fx.sparkRing(g, 0.12, 0.7, AC) };
           v.dg = g;
         }
-        v.dg.position.set(p.x, 0, p.z);
-        v.dg.rotation.y += adt * 2;
-        v.dg.scale.setScalar(1 + A.t * 0.18);
-        if (Math.random() < dt * 8) this.world.fx.burst(p.x + rnd(-0.4, 0.4), 0.2, p.z + rnd(-0.4, 0.4), AC, 1, 1.1, 0.06);
+        v.dg.visible = this.v !== 1 && !this.FAR;
+        v.dg.position.set(p.x, groundY, p.z);
+        if (v.dg.visible) {
+          this.world.fx.updateDaoFormationGroup(v.dg, A.t, 3.4, v.daoFloatY || 0, v.m.rotation.y, adt, 1.06);
+        }
+        if (canEmitFx && Math.random() < dt * 4.5) {
+          const ang = Math.random() * Math.PI * 2;
+          const r = 0.22 + Math.random() * 0.25;
+          this.world.fx.qiWisp(
+            p.x + Math.cos(ang) * r,
+            groundY + 0.1 + (v.daoFloatY || 0) * 0.8,
+            p.z + Math.sin(ang) * r,
+            AC,
+            0.92,
+            0.52
+          );
+        }
         if (A.t > 3.4) {
           A.ph = 2;
           A.t = 0;
         }
       } else {
         A.t += dt;
+        v.vx = 0;
+        v.vz = 0;
+        v.zt = { x: p.x, z: p.z };
+        if (v.br) this.world.brEnd(v);
+        const TRANS_T = 1.15;
         if (!v.db) {
-          this.world.brEnd(v);
-          v.m.visible = false;
+          const bm = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.24, 0.42, 24, 16, 1, true),
+            new THREE.MeshBasicMaterial({
+              map: this.world.fx.getCultivationTexture('veil'),
+              color: AC,
+              transparent: true,
+              opacity: 0.46,
+              depthWrite: false,
+              blending: THREE.AdditiveBlending,
+              side: THREE.DoubleSide,
+            })
+          );
+          bm.position.set(p.x, groundY + 12, p.z);
+          bm.renderOrder = 5;
+          this.scene.add(bm);
+          v.db = bm;
+          if (canEmitFx) {
+            this.world.fx.cultivationBreakthrough(p.x, groundY, p.z, AC, 3, true);
+          }
+          this.cb.sfx('awaken', p.x, p.z, { vol: 0.9 });
+        }
+
+        if (A.t < TRANS_T) {
+          const ascU = smooth01(A.t / TRANS_T);
+          const shrinkU = smooth01((A.t - 0.65) / (TRANS_T - 0.65));
+          v.daoFloatY = 0.24 + ascU * 1.15;
+          v.m.scale.setScalar(1 - shrinkU * 0.72);
+          v.zp = {
+            a0: lerp(-0.78, -1.62, ascU),
+            a1: lerp(-0.78, -1.62, ascU),
+            ay0: lerp(0.26, -0.15, ascU),
+            ay1: lerp(-0.26, 0.15, ascU),
+            az0: lerp(0.34, -0.44, ascU),
+            az1: lerp(-0.34, 0.44, ascU),
+            ea0: lerp(-0.54, -0.18, ascU),
+            ea1: lerp(-0.54, -0.18, ascU),
+            ln: lerp(0.02, -0.14, ascU),
+            by: lerp(-0.21, -0.04, ascU),
+            sitL: lerp(-1.42, -0.42, ascU),
+            lz0: lerp(-0.34, -0.08, ascU),
+            lz1: lerp(0.34, 0.08, ascU),
+            tw: ascU * Math.PI * 1.5,
+          };
+          if (v.dg) {
+            v.dg.visible = this.v !== 1 && !this.FAR;
+            v.dg.position.set(p.x, groundY, p.z);
+            if (v.dg.visible) {
+              this.world.fx.updateDaoFormationGroup(v.dg, 3.4 + A.t, 4.6, v.daoFloatY, v.m.rotation.y, adt, 1.08);
+            }
+          }
+          if (canEmitFx && Math.random() < dt * 7) {
+            this.world.fx.qiWisp(p.x + rnd(-0.24, 0.24), groundY + v.daoFloatY + 0.3, p.z + rnd(-0.24, 0.24), 0xfff5c4, 1.05, 0.85);
+          }
+        } else {
+          if (v.m.visible) {
+            v.m.visible = false;
+            v.m.scale.setScalar(1);
+            v.daoFloatY = 0;
+            v.zp = null;
+          }
           if (v.dg) {
             this.scene.remove(v.dg);
             this.world.fx.disposeObjectTree(v.dg);
             v.dg = null;
           }
-          const bm = mkMesh(
-            gCyl(0.3, 0.3, 26, 10),
-            AC,
-            p.x,
-            13,
-            p.z,
-            this.scene,
-            AC,
-            { transparent: true, opacity: 0.5, depthWrite: false, unique: true }
-          );
-          bm.castShadow = false;
-          v.db = bm;
-          const dorb = mkMesh(gSph(0.3, 12, 10), 0xfff3c0, p.x, 0.9, p.z, this.scene, 0xffd23a);
-          dorb.castShadow = false;
-          v.dorb = dorb;
-          this.world.fx.flash(p.x, 0.95, p.z, 0xffe08a, 0.95, 0.24);
-          this.world.fx.wave(p.x, p.z, AC, 1.65);
-          this.cb.sfx('awaken', p.x, p.z, { vol: 0.9 });
+          if (!v.dorb) {
+            const dorb = mkMesh(gSph(0.24, 14, 12), 0xfff7d2, p.x, groundY + 1.4, p.z, this.scene, AC);
+            dorb.castShadow = false;
+            const halo = new THREE.Mesh(
+              new THREE.PlaneGeometry(1.18, 1.18),
+              new THREE.MeshBasicMaterial({
+                map: this.world.fx.getCultivationTexture('lotus'),
+                color: AC,
+                transparent: true,
+                opacity: 0.88,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending,
+                side: THREE.DoubleSide,
+              })
+            );
+            halo.rotation.x = -Math.PI / 2;
+            dorb.add(halo);
+            dorb.userData.halo = halo;
+            v.dorb = dorb;
+            if (canEmitFx) {
+              this.world.fx.flash(p.x, groundY + 1.45, p.z, 0xffe490, 1.05, 0.26);
+              this.world.fx.wave(p.x, p.z, AC, 1.55, groundY + 0.06);
+            }
+          }
         }
-        const u = Math.min(1, A.t / 4.2);
-        if (v.dorb) v.dorb.position.y = 0.9 + u * u * 16;
+
+        const u = Math.min(1, Math.max(0, (A.t - TRANS_T) / Math.max(0.5, 4.2 - TRANS_T)));
+        if (v.dorb) {
+          v.dorb.visible = this.v !== 1;
+          v.dorb.position.y = groundY + 1.4 + u * u * 15.5;
+          v.dorb.rotation.y += adt * 2.4;
+          const halo = v.dorb.userData?.halo as THREE.Mesh | undefined;
+          if (halo) {
+            halo.rotation.z -= adt * 2.2;
+            halo.scale.setScalar(1 + Math.sin(t * 5) * 0.12);
+          }
+        }
         if (v.db) {
-          v.db.scale.set(1 + Math.sin(u * Math.PI) * 0.6, 1, 1 + Math.sin(u * Math.PI) * 0.6);
-          (v.db.material as THREE.MeshStandardMaterial).opacity = 0.5 * (1 - u * 0.5);
+          v.db.visible = this.v !== 1;
+          const wave = 1 + Math.sin(Math.min(1, A.t / 4.2) * Math.PI) * 0.48;
+          v.db.scale.set(wave, 1, wave);
+          v.db.rotation.y += adt * 0.7;
+          (v.db.material as THREE.MeshBasicMaterial).opacity = 0.46 * (1 - u * 0.62);
         }
-        if (Math.random() < dt * 14 && v.dorb) {
-          this.world.fx.burst(p.x + rnd(-0.3, 0.3), v.dorb.position.y, p.z + rnd(-0.3, 0.3), AC, 1, 0.8, 0.07);
+        if (canEmitFx && Math.random() < dt * 11 && v.dorb) {
+          this.world.fx.qiWisp(p.x + rnd(-0.28, 0.28), v.dorb.position.y - 0.15, p.z + rnd(-0.28, 0.28), AC, 0.95, 0.9);
         }
         if (A.t >= 4.2 && !A.d) {
           A.d = 1;
@@ -14319,6 +14604,7 @@ export class SectSystem {
         );
         if (hasGatherQ) return;
 
+        if (this.st.rest) return;
         const hasCombatQ = !!(
           d.quest &&
           d.quest.cur < d.quest.target &&
@@ -14328,7 +14614,6 @@ export class SectSystem {
           aiRaidSet.add(idx);
           return;
         }
-        if (this.st.rest) return;
 
         let score = Math.min(120, this.cp(d) * 0.04);
         if (d.st === 'raid') score += v.av2?.lp ? 520 : 340;
@@ -14442,6 +14727,7 @@ export class SectSystem {
       const was = !!d.out;
       const prevIsl = d.isl;
       const wantHealReturnRaw = d.hp < mhp * 0.35;
+      const manualRecall = !this.st.raid || !!this.st.rest;
       const combatAge = this.frTime - (v.lastCombatAt ?? -99);
       const isMidCombatAction =
         (v.av2?.swt ?? 0) > 0 ||
@@ -14450,6 +14736,7 @@ export class SectSystem {
         !!v.av2?.chargeSeq;
       const postCombatHoldSec = wantHealReturnRaw ? 1.1 : 2.05;
       const holdPostCombatPause =
+        !manualRecall &&
         was &&
         d.st === 'raid' &&
         prevIsl >= 0 &&
@@ -14502,6 +14789,32 @@ export class SectSystem {
         }
       } else if (was) {
         const destSt: 'home' | 'heal' = d.st === 'heal' || wantHealReturn ? 'heal' : 'home';
+        v.atkMove = null;
+        this.world.fx.cancelUltimateAura(`u:${idx}`);
+        this.world.fx.cancelGuardBarrier(`g:${idx}`);
+        if (v.av2) {
+          v.av2.swt = 0;
+          v.av2.pendingSkill = null;
+          v.av2.pendingCharge = false;
+          v.av2.chargeSeq = null;
+          v.av2.chargeStepIdx = 0;
+          v.av2.chargeHold = false;
+          v.av2.chargeT = 0;
+          v.av2.chargeDur = 0;
+          v.av2.chargeFxCd = 0;
+          v.av2.comboPause = 0;
+          v.av2.guardT = 0;
+          v.av2.guardDeflectT = 0;
+          v.av2.dodgeT = 0;
+          v.av2.dodgeLatX = 0;
+          v.av2.dodgeLatZ = 0;
+          v.av2.hurtT = 0;
+          v.av2.lp = null;
+          v.av2.jumpT = 0;
+          v.av2.ed = null;
+          v.av2.ld = 0;
+        }
+        v.guardT = 0;
         if (v.raidWarp) {
           this.cancelRaidWarpOnSect(v);
           d.out = 0;
@@ -14636,7 +14949,7 @@ export class SectSystem {
         const d = v.sx!;
         const s = effStats(d);
         if (d.ln === 3) {
-          const hAmt = (s[4] * 0.25 + s[0] * 0.004) * (d.bf && d.bf.k === 3 ? 1.3 : 1);
+          const hAmt = (s[4] * 0.25 + s[0] * 0.004) * (d.bf && d.bf.k === 3 ? 1.3 : 1) * (d.bf?.cam ? 1.15 : 1);
           hl += hAmt;
           healers.push({ d, amt: hAmt });
         } else if (d.ln === 9) {
@@ -15007,7 +15320,7 @@ export class SectSystem {
         : 0.04 + (0.14 * spdVal) / (spdVal + 460)) +
       (!activeSkill ? wProf.critBonus : 0) +
       catPerk.critBonus +
-      (d.bf && d.bf.k === 0 ? 0.2 : 0) +
+      this.bfCritBonus(d) +
       0.04 * Math.max(0, d.t || 0) +
       (activeSkill?.critBonus || 0) +
       (chargedSpecial ? (chargedSpecial.critBonus || 0) + 0.22 : 0);
@@ -15095,6 +15408,11 @@ export class SectSystem {
         this.cb.pop(v.m.position.x, v.m.position.z, chargedSpecial ? '🛡️ เกราะอาวุธ' : '🛡️ เกราะกายา');
       }
       if (utilSrc.teamAtkBuffSec) {
+        for (const r of raiders) {
+          if (r.sx && !r.sx.ko) {
+            r.teamAtkBuffT = Math.max(r.teamAtkBuffT || 0, utilSrc.teamAtkBuffSec);
+          }
+        }
         v.teamAtkBuffT = Math.max(v.teamAtkBuffT || 0, utilSrc.teamAtkBuffSec);
         this.cb.pop(v.m.position.x, v.m.position.z, '🔥 บัฟทีม +28%');
       }
@@ -15340,7 +15658,7 @@ export class SectSystem {
           dmgStyle
         );
       }
-      this.grantDiscipleExp(v, (1.2 + i * 1.4) * (1 + 0.08 * Math.max(0, d.t || 0)) * mult * 0.1);
+      this.grantDiscipleExp(v, (1.2 + i * 1.4) * (1 + 0.08 * Math.max(0, d.t || 0)) * mult * 0.1 * this.bfExpMul(d));
       this.cb.addGems(gv * 0.0025 * this.gmul());
 
       if (this.bossHP[i].every((b) => b.hp <= 0 && b.rs === 0)) {
@@ -15388,7 +15706,12 @@ export class SectSystem {
       this.stepTowerAutoJoin(dt, showSect, showArena);
       this.stepTowerRun(dt);
     }
-    if (!on || !showSect) this.hideCeremonyFx(false);
+    if (!on || !showSect) {
+      this.hideCeremonyFx(false);
+      if (this.masterSitFx) this.masterSitFx.visible = false;
+    } else if (this.FAR && this.masterSitFx) {
+      this.masterSitFx.visible = false;
+    }
     this.updateTowerArenaVisuals(dt, k, showArena);
 
     if (showMonster) {
@@ -15729,6 +16052,8 @@ export class SectSystem {
           if (a.lod) a.lod.visible = false;
           a.grp.visible = showSect;
           a.grp.position.copy(p);
+          a.grp.rotation.x = 0;
+          a.grp.rotation.z = 0;
           a.grp.scale.setScalar(0.37);
         }
         if (a.blob) {
@@ -15825,6 +16150,8 @@ export class SectSystem {
           a.grp.visible = false;
           if (a.lod) a.lod.visible = false;
           a.grp.scale.setScalar(0.37);
+          a.grp.rotation.x = 0;
+          a.grp.rotation.z = 0;
           if (a.lod) a.lod.scale.setScalar(0.76);
           if (a.body) {
             a.body.rotation.set(0, 0, 0);
@@ -15881,17 +16208,42 @@ export class SectSystem {
         if (a.tur) a.tur.visible = false;
         if (a.carryGrp) a.carryGrp.visible = false;
         this.toolOf(a, '');
+        v.atkMove = null;
         if (p.z > -12) {
           p.set(o[0] + rnd(-0.6, 0.6), o[1], o[2] + 2.2);
         } else if (rw.enterX == null) {
+          for (const col of islandCols) {
+            const cdx = p.x - col.x;
+            const cdz = p.z - col.z;
+            const cd = Math.hypot(cdx, cdz);
+            const minC = col.r + 0.44;
+            if (cd < minC) {
+              if (cd < 1e-4) p.x = col.x + minC;
+              else {
+                p.x = col.x + (cdx / cd) * minC;
+                p.z = col.z + (cdz / cd) * minC;
+              }
+            }
+          }
+          const bossLiveNow = this.bms.find((b) => b.userData.i === islIdx && this.bossHP[islIdx][b.userData.k].hp > 0);
+          if (bossLiveNow) {
+            const bdx = p.x - bossLiveNow.position.x;
+            const bdz = p.z - bossLiveNow.position.z;
+            const bd = Math.hypot(bdx, bdz);
+            if (bd < 1.15 && bd > 1e-4) {
+              p.x = bossLiveNow.position.x + (bdx / bd) * 1.15;
+              p.z = bossLiveNow.position.z + (bdz / bd) * 1.15;
+            }
+          }
           const rx = p.x - o[0];
           const rz = p.z - o[2];
           const rd = Math.hypot(rx, rz);
-          if (rd > 3.8) {
-            p.x = o[0] + (rx / rd) * 3.6;
-            p.z = o[2] + (rz / rd) * 3.6;
+          if (rd > 3.55) {
+            p.x = o[0] + (rx / rd) * 3.55;
+            p.z = o[2] + (rz / rd) * 3.55;
           }
-          p.y += (o[1] - p.y) * Math.min(1, dt * 14);
+          if (Math.abs(p.y - o[1]) < 0.02) p.y = o[1];
+          else p.y += (o[1] - p.y) * Math.min(1, dt * 20);
         }
         if (rw.rx == null || rw.rz == null || rw.ryaw == null) {
           const outX = p.x - o[0];
@@ -15938,6 +16290,8 @@ export class SectSystem {
           if (a.lod) a.lod.visible = false;
           a.grp.visible = showMonster;
           a.grp.position.copy(p);
+          a.grp.rotation.x = 0;
+          a.grp.rotation.z = 0;
           a.grp.scale.setScalar(0.37);
         }
         if (a.blob) {
@@ -16035,6 +16389,8 @@ export class SectSystem {
           a.grp.visible = false;
           if (a.lod) a.lod.visible = false;
           a.grp.scale.setScalar(0.37);
+          a.grp.rotation.x = 0;
+          a.grp.rotation.z = 0;
           if (a.lod) a.lod.scale.setScalar(0.76);
           if (a.body) {
             a.body.rotation.set(0, 0, 0);
@@ -16111,7 +16467,7 @@ export class SectSystem {
           if (a.lod) a.lod.visible = false;
           a.grp.visible = vis && inVisibleZone;
           a.grp.position.set(cx, emergeY, cz);
-          a.grp.rotation.y = re.yaw;
+          a.grp.rotation.set(0, re.yaw, 0);
           a.grp.scale.setScalar(0.37 * scMul);
 
           if (u < 0.62) {
@@ -16154,7 +16510,7 @@ export class SectSystem {
         if (re.t >= re.du) {
           a.grp.scale.setScalar(0.37);
           a.grp.position.set(re.ex, baseY, re.ez);
-          a.grp.rotation.y = re.yaw;
+          a.grp.rotation.set(0, re.yaw, 0);
           if (a.lod) a.lod.scale.setScalar(0.76);
           if (a.body) {
             a.body.rotation.set(0, 0, 0);
@@ -16172,28 +16528,39 @@ export class SectSystem {
             a.blob.scale.setScalar(0.84);
           }
           v.m.position.set(re.ex, baseY, re.ez);
-          v.m.rotation.y = re.yaw;
+          v.m.rotation.set(0, re.yaw, 0);
           v.tx = re.ex;
           v.tz = re.ez;
           v.riftExit = null;
           if (re.destSt === 'raid') {
-            v.hold = 1;
-            v.m.visible = false;
-            a.ld = 1;
-            a.ed = null;
-            a.lp = null;
-            a.landT = 0.34;
-            a.needReady = 1;
-            a.readyT = 0;
-            a.comboPause = 0;
-            a.ch = undefined;
-            a.ci = 0;
-            a.swt = 0;
-            a.cd = 0;
-            a.pz = undefined;
-            if (inVisibleZone) {
-              this.cb.pop(re.ex, re.ez, re.popLabel || '🌀 ถึงเกาะอสูร');
-              if (!this.FAR) this.world.fx.burst(re.ex, baseY + 0.35, re.ez, 0xcff2ff, 8, 1.15, 0.065);
+            if (!this.st.raid || this.st.rest) {
+              const recallSt: 'home' | 'heal' = d.hp < this.maxHpOf(d) * 0.35 ? 'heal' : 'home';
+              const retIsl = d.isl >= 0 ? d.isl : re.isl ?? 0;
+              v.hold = 1;
+              v.m.visible = false;
+              d.st = recallSt;
+              d.isl = retIsl;
+              d.out = 1;
+              v.retWarp = { isl: retIsl, t: 0, du: 3.1, destSt: recallSt };
+            } else {
+              v.hold = 1;
+              v.m.visible = false;
+              a.ld = 1;
+              a.ed = null;
+              a.lp = null;
+              a.landT = 0.34;
+              a.needReady = 1;
+              a.readyT = 0;
+              a.comboPause = 0;
+              a.ch = undefined;
+              a.ci = 0;
+              a.swt = 0;
+              a.cd = 0;
+              a.pz = undefined;
+              if (inVisibleZone) {
+                this.cb.pop(re.ex, re.ez, re.popLabel || '🌀 ถึงเกาะอสูร');
+                if (!this.FAR) this.world.fx.burst(re.ex, baseY + 0.35, re.ez, 0xcff2ff, 8, 1.15, 0.065);
+              }
             }
           } else {
             const sleepTargetB =
@@ -16226,8 +16593,11 @@ export class SectSystem {
             if (re.destSt === 'heal') {
               if (sleepTargetB && liveBed) {
                 this.world.vacateBedSlot(sleepTargetB, liveBed.idx, v);
-                v.m.position.set(liveBed.sleepX, Math.max(0, liveBed.topY - 0.056), liveBed.sleepZ);
-                v.m.rotation.y = liveBed.bedYaw;
+                const healPos = v.m.position as GhostVector3;
+                healPos.ghost = 0;
+                healPos.ghostExt = 0;
+                healPos.set(liveBed.sleepX, Math.max(0, liveBed.topY - 0.056), liveBed.sleepZ);
+                v.m.rotation.set(0, liveBed.bedYaw, 0);
                 v.tx = liveBed.sleepX;
                 v.tz = liveBed.sleepZ;
                 v._arrived = true;
@@ -16465,6 +16835,24 @@ export class SectSystem {
         const afterDelay = jr.t - jr.delay;
 
         if (afterDelay < 0) {
+          const preX = jr.walkSx ?? jr.sx;
+          const preY = jr.walkSy ?? jr.sy;
+          const preZ = jr.walkSz ?? jr.sz;
+          const preYaw = jr.walkYaw ?? jr.yaw;
+          if (this.FAR) {
+            a.grp.visible = false;
+            const lg = this.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
+            lg.visible = showJump;
+            lg.position.set(preX, preY, preZ);
+            lg.rotation.set(0, preYaw, 0);
+            lg.scale.setScalar(0.76);
+          } else {
+            if (a.lod) a.lod.visible = false;
+            a.grp.visible = showJump;
+            a.grp.position.set(preX, preY, preZ);
+            a.grp.rotation.set(0, preYaw, 0);
+            a.grp.scale.setScalar(0.37);
+          }
           continue;
         }
 
@@ -16494,6 +16882,8 @@ export class SectSystem {
             if (a.lod) a.lod.visible = false;
             a.grp.visible = showJump;
             a.grp.position.set(wx, wy, wz);
+            a.grp.rotation.x = 0;
+            a.grp.rotation.z = 0;
             turn(a.grp, wYaw, dt * 12);
             a.grp.scale.setScalar(0.37);
             this.poseCrossIslandWalk(a, jr, dt, jr.walkPhase || 0, false);
@@ -16529,6 +16919,8 @@ export class SectSystem {
             if (a.lod) a.lod.visible = false;
             a.grp.visible = showJump;
             a.grp.position.set(jr.sx, jr.sy, jr.sz);
+            a.grp.rotation.x = 0;
+            a.grp.rotation.z = 0;
             turn(a.grp, jr.yaw, dt * 14);
             a.grp.scale.setScalar(0.37);
             this.poseCrossIslandJump(a, jr, dt, qjCoil, 0, false, true);
@@ -16548,7 +16940,7 @@ export class SectSystem {
         const cx = lerp(jr.sx, jr.ex, hEase);
         const cz = lerp(jr.sz, jr.ez, hEase);
         const groundY = lerp(jr.sy, jr.ey, hEase);
-        const airH = qj.arc * 3.45;
+        const airH = qj.arc * (jr.arcH ?? 3.45) + (jr.startAirOffset || 0) * (1 - u);
         const curY = groundY + airH;
 
         v.m.position.set(cx, curY, cz);
@@ -16615,7 +17007,7 @@ export class SectSystem {
             a.blob.scale.setScalar(0.84);
           }
           v.m.position.set(jr.ex, jr.ey, jr.ez);
-          v.m.rotation.y = jr.yaw;
+          v.m.rotation.set(0, jr.yaw, 0);
           v.tx = jr.ex;
           v.tz = jr.ez;
           v.towerJumpRet = null;
@@ -16626,7 +17018,7 @@ export class SectSystem {
           if (jr.destSt === 'home' && this.towerWantRaid.has(d)) {
             this.towerWantRaid.delete(d);
             v.postCombatPauseT = 0;
-            if (this.st.raid && this.IS.length > 0 && d.lv >= 5 && d.ln >= 0) {
+            if (this.st.raid && !this.st.rest && this.IS.length > 0 && d.lv >= 5 && d.ln >= 0) {
               d.rt = { ph: 3, t: 0, w: 0, cam: 0 };
             }
           } else if (jr.destSt === 'home') {
@@ -16682,7 +17074,7 @@ export class SectSystem {
         if (a.lod) a.lod.visible = false;
         a.grp.visible = v.m.visible;
         a.grp.position.copy(pm);
-        a.grp.rotation.y = v.m.rotation.y;
+        a.grp.rotation.set(0, v.m.rotation.y, 0);
         if (a.bar) a.bar.visible = false;
 
         const tr = v.tr;
@@ -16911,7 +17303,7 @@ export class SectSystem {
           const trLunge = tr.swt > 0 ? Math.sin((1 - tr.swt / (tr.swD || 0.4)) * Math.PI) * (trIsRanged ? -0.04 : 0.06) : 0;
           a.grp.position.set(pm.x + fwdX * trLunge, pm.y + trJumpY, pm.z + fwdZ * trLunge);
           turn(v.m, trTargetYaw, dt * 12);
-          a.grp.rotation.y = v.m.rotation.y;
+          a.grp.rotation.set(0, v.m.rotation.y, 0);
           if (a.blob) {
             a.blob.position.y = 0.014 - trJumpY / 0.37;
             a.blob.scale.setScalar(0.84 * Math.max(0.45, 1 - trJumpY * 0.42));
@@ -17056,10 +17448,11 @@ export class SectSystem {
         }
         const isBedSleep = !!(v.br?.k === 'sleep' && v.br.t > 0);
         const isBedWake = !!(v.bedExit && (v.bedExit.wakeT || 0) > 0);
+        const floatY = Math.max(0, (v.ceremonyFloatY || 0) + (v.daoFloatY || 0));
         if (a.blob) {
           a.blob.visible = !isBedSleep && !isBedWake;
-          a.blob.position.y = 0.014;
-          a.blob.scale.setScalar(0.84);
+          a.blob.position.y = 0.014 - floatY / 0.37;
+          a.blob.scale.setScalar(0.84 * Math.max(0.32, 1 - floatY * 0.35));
         }
 
         if (u.leg && u.arm && u.b && a.body) {
@@ -18284,32 +18677,43 @@ export class SectSystem {
         swz: 0,
         ea0: lerp(-0.22, -0.44 - Math.max(0, -w) * 0.32, a.rwb || 0),
         ea1: lerp(-0.32, -0.46 - Math.max(0, w) * 0.32, a.rwb || 0),
+        lz0: 0,
+        lz1: 0,
       };
       if (!tt && !far) {
-        const medT = k * 2.1 + i * 1.45;
+        const medT = k * 1.75 + i * 1.45;
         const medS = Math.sin(medT);
-        const medC = Math.cos(medT);
-        const medScan = Math.sin(k * 0.85 + i * 2.1);
-        q.lx = -1.36 + medS * 0.05;
-        q.rx = -1.36 - medS * 0.05;
-        q.a0 = -0.55 + medS * 0.11;
-        q.a1 = -0.55 + medC * 0.11;
-        q.ea0 = -0.6 - medS * 0.14;
-        q.ea1 = -0.6 - medC * 0.14;
-        q.wr = 1.2 + medS * 0.12;
-        q.ln = 0.08 + medS * 0.045;
-        q.tw = medScan * 0.15;
-        q.y = -0.11 + medS * 0.042;
-        q.az0 = 0.16 + medC * 0.07;
-        q.az1 = -0.16 - medC * 0.07;
-        q.ay0 = medS * 0.12;
-        q.ay1 = -medS * 0.12;
+        q.lx = -1.38;
+        q.rx = -1.38;
+        q.lz0 = -0.32;
+        q.lz1 = 0.32;
+        q.a0 = -0.74 + medS * 0.04;
+        q.a1 = -0.72 + medS * 0.04;
+        q.ea0 = -0.52;
+        q.ea1 = -0.52;
+        q.wr = 1.15;
+        q.ln = 0.05 + medS * 0.018;
+        q.tw = Math.sin(medT * 0.45) * 0.03;
+        q.y = -0.15 + medS * 0.026;
+        q.az0 = 0.3 + medS * 0.02;
+        q.az1 = -0.26 - medS * 0.02;
+        q.ay0 = 0.24;
+        q.ay1 = -0.22;
         if (!h.wt) {
           h.wt = 1;
           if (showMonster) this.cb.pop(p.x, p.z, '🧘 โคจรลมปราณ');
         }
-        if (showMonster && !this.FAR && Math.random() < dt * 3.4) {
-          this.world.fx.burst(p.x + rnd(-0.35, 0.35), p.y + 0.14 + Math.max(0, medS) * 0.08, p.z + rnd(-0.35, 0.35), 0x9ad8ff, 1, 1, 0.05);
+        if (showMonster && !this.FAR && Math.random() < dt * 2.4) {
+          const wCol = d.ln >= 0 ? LN[d.ln].c : 0x9ad8ff;
+          const ang = Math.random() * Math.PI * 2;
+          this.world.fx.qiWisp(
+            p.x + Math.cos(ang) * 0.24,
+            p.y + 0.14 + Math.max(0, medS) * 0.06,
+            p.z + Math.sin(ang) * 0.24,
+            wCol,
+            0.85,
+            0.42
+          );
         }
       } else if (tt) {
         h.wt = 0;
@@ -18519,8 +18923,8 @@ export class SectSystem {
         raidDodgeFx = this.applyDodgePoseOffset(h.dodgeT || 0, h.dodgeDur || 0.38, h.dodgeDir || 1, q);
       }
 
-      const R = [q.lx, q.rx, q.a0, q.a1, q.wr, q.tw, q.ln, q.y, q.az0, q.az1, q.ay0, q.ay1, q.swy, q.swz, q.ea0, q.ea1];
-      const Z = h.pz && h.pz.length === 16 ? h.pz : (h.pz = R.slice());
+      const R = [q.lx, q.rx, q.a0, q.a1, q.wr, q.tw, q.ln, q.y, q.az0, q.az1, q.ay0, q.ay1, q.swy, q.swz, q.ea0, q.ea1, q.lz0, q.lz1];
+      const Z = h.pz && h.pz.length === 18 ? h.pz : (h.pz = R.slice());
       const hSpinChoreo =
         h.pendingCharge && h.chargeSeq
           ? ((h.chargeSeq[h.chargeStepIdx ?? 0] as ChargedComboStep | undefined)?.choreo ?? wProfCombat.specialAttack.choreo)
@@ -18534,7 +18938,7 @@ export class SectSystem {
         while (Z[5] - R[5] < -Math.PI) Z[5] += Math.PI * 2;
       }
       const kz = 1 - Math.exp(-((h.dodgeT || 0) > 0 ? 28 : (h.swt || 0) > 0 ? 22 : (h.guardT || 0) > 0 ? 18 : h.chargeHold ? 16 : a.lp ? 10 : 14) * dt);
-      for (let j = 0; j < 16; j++) Z[j] += (R[j] - Z[j]) * kz;
+      for (let j = 0; j < 18; j++) Z[j] += (R[j] - Z[j]) * kz;
       if (raidDodgeFx.latOffset !== 0) {
         const gyaw = h.grp.rotation.y;
         h.dodgeLatX = Math.cos(gyaw) * raidDodgeFx.latOffset;
@@ -18545,6 +18949,7 @@ export class SectSystem {
         h.dodgeLatX = 0;
         h.dodgeLatZ = 0;
       }
+      h.grp.rotation.x = 0;
       h.grp.rotation.z = (h.hurtT || 0) > 0 ? Math.sin(k * 45) * 0.14 : raidDodgeFx.rollZ + lpBankZ;
       if (h.cp) {
         const chgCp = h.chargeHold ? 0.24 + 0.22 * Math.min(1, (h.chargeT || 0) / Math.max(0.1, h.chargeDur || 3.4)) : 0;
@@ -20875,7 +21280,6 @@ export class SectSystem {
     d.out = 0;
     d.isl = -1;
     d.rt = null;
-    d.bf = null;
     d.st = 'tower';
     v.towerOnSect = true;
 
@@ -21249,48 +21653,134 @@ export class SectSystem {
     let walkSx = curPv ? curPv.x : v.m.position.x;
     let walkSy = curPv ? surfY : v.m.position.y;
     let walkSz = curPv ? curPv.z : v.m.position.z;
+    let startGroundY = walkSy;
     if (ji) {
       if (ji.phase === 'walk') {
         const wt = Math.max(0, Math.min(1, (ji.walkT || 0) / Math.max(0.15, ji.walkDu || 0.5)));
         walkSx = lerp(ji.walkSx ?? ji.sx, ji.sx, wt);
         walkSz = lerp(ji.walkSz ?? ji.sz, ji.sz, wt);
         walkSy = this.world.jy(this._wPts.guard.set(walkSx, 0, walkSz));
+        startGroundY = walkSy;
       } else if (ji.phase === 'coil') {
         walkSx = ji.sx;
         walkSy = ji.sy;
         walkSz = ji.sz;
+        startGroundY = ji.sy;
       } else {
         const u = Math.max(0, Math.min(1, ji.t / Math.max(0.1, ji.du)));
         const qj = evalQinggongJump(u, 1.52);
         const hEase = qj.ascent * qj.ascent * (3 - 2 * qj.ascent);
         walkSx = lerp(ji.sx, ji.tx, hEase);
         walkSz = lerp(ji.sz, ji.tz, hEase);
-        walkSy = lerp(ji.sy, ji.ty, hEase) + qj.arc * 3.65;
+        startGroundY = lerp(ji.sy, ji.ty, hEase);
+        walkSy = startGroundY + qj.arc * 3.65;
       }
       v.towerJumpIn = null;
     }
+    const startAirOffset = wasMidAir ? Math.max(0, walkSy - startGroundY) : 0;
 
+    const activeRets = this.world.vs.filter((w) => w !== v && !w.wk && !!w.towerJumpRet);
     const tp = this.towerPagoda.position;
     const pad = this.world.getQinggongLaunchSpot(tp[0], tp[2]);
     const baseAng = Math.atan2(pad.approachZ, pad.approachX);
-    const latAng = baseAng + (retIdx % 2 === 0 ? 1 : -1) * Math.ceil(retIdx / 2) * 0.14;
-    const landR = Math.max(3.4, this.world.rad(latAng) - 1.15);
-    const rawEx = Math.cos(latAng) * landR;
-    const rawEz = Math.sin(latAng) * landR;
-    const safeLand = this.world.nearestWalkable(rawEx, rawEz, 0.16) || this.world.spot();
-    const ex = safeLand.x;
-    const ez = safeLand.z;
+
+    const pickRimForLand = (lx: number, lz: number): { sx: number; sz: number; minSep: number } => {
+      const baseEdgeAng = Math.atan2(lz - tp[2], lx - tp[0]);
+      const offsets = [0, 0.24, -0.24, 0.48, -0.48, 0.72, -0.72];
+      let bestSx = tp[0] + Math.cos(baseEdgeAng) * 2.95;
+      let bestSz = tp[2] + Math.sin(baseEdgeAng) * 2.95;
+      let bestSep = -1;
+      for (const eo of offsets) {
+        const ang = baseEdgeAng + eo;
+        const cx = tp[0] + Math.cos(ang) * 2.95;
+        const cz = tp[2] + Math.sin(ang) * 2.95;
+        let minSep = 999;
+        for (const w of activeRets) {
+          const j = w.towerJumpRet!;
+          minSep = Math.min(minSep, Math.hypot(cx - j.sx, cz - j.sz));
+        }
+        if (minSep >= 0.85) {
+          return { sx: cx, sz: cz, minSep };
+        }
+        if (minSep > bestSep) {
+          bestSep = minSep;
+          bestSx = cx;
+          bestSz = cz;
+        }
+      }
+      return { sx: bestSx, sz: bestSz, minSep: bestSep };
+    };
+
+    const startLane = Math.max(retIdx, activeRets.length);
+    let chosenLane = startLane;
+    let ex = 0;
+    let ez = 0;
+    let bestRim = { sx: walkSx, sz: walkSz };
+    let fallbackScore = -1e9;
+    let foundClean = false;
+
+    for (let step = 0; step < 18; step++) {
+      const lane = (startLane + step) % 18;
+      const side = lane % 2 === 0 ? 1 : -1;
+      const ring = Math.floor(lane / 7);
+      const stepIdx = Math.ceil((lane % 7) / 2);
+      const latAng = baseAng + side * stepIdx * 0.24;
+      const landR = Math.max(2.9, this.world.rad(latAng) - 1.15 - ring * 0.72);
+      const rawEx = Math.cos(latAng) * landR;
+      const rawEz = Math.sin(latAng) * landR;
+      const safeLand = this.world.nearestWalkable(rawEx, rawEz, 0.16);
+      if (!safeLand) continue;
+
+      let minRetLandSep = 999;
+      for (const w of activeRets) {
+        const j = w.towerJumpRet!;
+        minRetLandSep = Math.min(minRetLandSep, Math.hypot(safeLand.x - j.ex, safeLand.z - j.ez));
+      }
+      let minVillagerSep = 999;
+      for (const w of this.world.vs) {
+        if (w === v || w.hold || w.towerJumpRet) continue;
+        minVillagerSep = Math.min(minVillagerSep, Math.hypot(safeLand.x - w.m.position.x, safeLand.z - w.m.position.z));
+      }
+      const rimCand = !wasMidAir && curPv ? pickRimForLand(safeLand.x, safeLand.z) : { sx: walkSx, sz: walkSz, minSep: 999 };
+
+      if (minRetLandSep >= 0.95 && minVillagerSep >= 0.52 && rimCand.minSep >= 0.85) {
+        ex = safeLand.x;
+        ez = safeLand.z;
+        chosenLane = lane;
+        bestRim = { sx: rimCand.sx, sz: rimCand.sz };
+        foundClean = true;
+        break;
+      }
+
+      const candScore = Math.min(minRetLandSep, 1.5) * 2 + Math.min(rimCand.minSep, 1.2) + Math.min(minVillagerSep, 0.8);
+      if (candScore > fallbackScore) {
+        fallbackScore = candScore;
+        ex = safeLand.x;
+        ez = safeLand.z;
+        chosenLane = lane;
+        bestRim = { sx: rimCand.sx, sz: rimCand.sz };
+      }
+    }
+
+    if (!foundClean && fallbackScore <= -1e8) {
+      const safeLand = this.world.nearestWalkable(Math.cos(baseAng) * 3.4, Math.sin(baseAng) * 3.4, 0.16) || this.world.spot();
+      ex = safeLand.x;
+      ez = safeLand.z;
+      if (!wasMidAir && curPv) {
+        const rimCand = pickRimForLand(ex, ez);
+        bestRim = { sx: rimCand.sx, sz: rimCand.sz };
+      }
+    }
     const ey = this.world.jy(this._wPts.guard.set(ex, 0, ez));
 
     // Walk to Eternal Island rim facing Sect Island before leaping back (unless recalled mid-flight)
     let sx = walkSx;
-    let sy = walkSy;
+    let sy = wasMidAir ? startGroundY : walkSy;
     let sz = walkSz;
     let startPhase: 'walk' | 'coil' | 'jump' = 'jump';
     if (!wasMidAir && curPv) {
-      const edgeAng = Math.atan2(ez - tp[2], ex - tp[0]);
-      sx = tp[0] + Math.cos(edgeAng) * 2.95;
-      sz = tp[2] + Math.sin(edgeAng) * 2.95;
+      sx = bestRim.sx;
+      sz = bestRim.sz;
       sy = surfY;
       const walkDist = Math.hypot(sx - walkSx, sz - walkSz);
       startPhase = walkDist > 0.08 ? 'walk' : 'coil';
@@ -21299,6 +21789,22 @@ export class SectSystem {
     const walkDist = Math.hypot(sx - walkSx, sz - walkSz);
     const walkYaw = walkDist > 0.05 ? Math.atan2(sx - walkSx, sz - walkSz) : yaw;
     const flyDist = Math.hypot(ex - sx, ez - sz);
+    const jumpDur = wasMidAir
+      ? Math.max(1.8, Math.min(4.2, flyDist * 0.36))
+      : Math.max(4.6, Math.min(6.2, flyDist * 0.42));
+
+    let maxActiveWait = -1;
+    let nearLaunchCount = 0;
+    for (const w of activeRets) {
+      const j = w.towerJumpRet!;
+      if (j.phase !== 'jump' || j.t < j.delay + 0.32) {
+        nearLaunchCount++;
+        maxActiveWait = Math.max(maxActiveWait, Math.max(0, j.delay - j.t));
+      }
+    }
+    const staggerDelay =
+      nearLaunchCount > 0 ? Math.min(1.25, Math.max(retIdx * 0.24, maxActiveWait + 0.24)) : retIdx * 0.24;
+    const arcH = wasMidAir ? 1.45 : 3.35 + (chosenLane % 3) * 0.24;
 
     d.ko = 0;
     d.st = targetSt;
@@ -21319,8 +21825,8 @@ export class SectSystem {
     v.tz = ez;
     v.towerJumpRet = {
       t: 0,
-      du: Math.max(4.6, Math.min(6.2, flyDist * 0.42)),
-      delay: retIdx * 0.08,
+      du: jumpDur,
+      delay: staggerDelay,
       sx,
       sy,
       sz,
@@ -21340,6 +21846,8 @@ export class SectSystem {
       coilT: 0,
       windCd: 0.08,
       pz: curPv?.pz?.slice(),
+      startAirOffset,
+      arcH,
     };
 
     if (this.towerRun.party.length === 0 && this.towerRun.phase === 'fighting') {
@@ -21375,6 +21883,7 @@ export class SectSystem {
       this.world.fx.cancelAllUltimateAuras();
       this.world.fx.cancelAllGuardBarriers();
       this.world.fx.cancelAllBossUltFx();
+      if (this.masterSitFx) this.masterSitFx.visible = false;
       for (const st of this.retiredSteles) {
         this.scene.remove(st.m);
         this.world.fx.disposeObjectTree(st.m);
@@ -22425,11 +22934,12 @@ export class SectSystem {
       run.healTickAcc -= 1.0;
       for (const healer of activeParty) {
         if (healer.ln !== 3 || healer.hp >= healer.maxHp) continue;
-        const rawHeal = healer.qi * 0.55 + healer.maxHp * 0.022;
+        const vHealer = this.world.vs[healer.vsIdx];
+        const healBfMul = (vHealer?.sx?.bf?.k === 3 ? 1.3 : 1) * (vHealer?.sx?.bf?.cam ? 1.15 : 1);
+        const rawHeal = (healer.qi * 0.55 + healer.maxHp * 0.022) * healBfMul;
         const actual = Math.min(Math.max(0, healer.maxHp - healer.hp), rawHeal);
         healer.hp += actual;
         healer.healDone += actual;
-        const vHealer = this.world.vs[healer.vsIdx];
         if (vHealer?.sx && actual > 0) this.addCombatHeal(vHealer.sx, actual);
         if (actual >= 1 && isArenaVisible) {
           const pvH = this.towerArenaParties.find((x) => x.vsIdx === healer.vsIdx);
@@ -23167,6 +23677,7 @@ export class SectSystem {
               : 0.06 + (0.14 * p.spd) / (p.spd + 460)) +
             (!activeSkill ? wProf.critBonus : 0) +
             catPerk.critBonus +
+            this.bfCritBonus(d) +
             0.04 * p.tier +
             (activeSkill?.critBonus || 0) +
             (chargedSpec ? (chargedSpec.critBonus || 0) + 0.22 : 0);
@@ -23179,9 +23690,9 @@ export class SectSystem {
             ? chargedSpec.mul * 1.45 * wProf.dmgMul * catPerk.basicDmgMul * (pvChargeStep?.dmgRatio ?? 1)
             : wProf.dmgMul * catPerk.basicDmgMul * (MV[pv.combo]?.k || 1);
 
-          const selfAtkBuff = p.teamAtkBuffT > 0 ? 1.25 : 1;
+          const selfAtkBuff = p.teamAtkBuffT > 0 ? 1.28 : 1;
           const strikeStat = activeSkill ? (p.skillPower ?? this.getSkillPowerStat(d)) : p.atk;
-          const rawBase = strikeStat * selfAtkBuff * moveMul * (isCrit ? critMul : 1);
+          const rawBase = strikeStat * selfAtkBuff * this.bfm(d) * moveMul * (isCrit ? critMul : 1);
 
           // Strict 1-on-1 duel: strike only paired opponent
           const aoeRatio = 1;
@@ -23275,7 +23786,7 @@ export class SectSystem {
 
           // Sparring EXP per combat hit helps lower-level disciples catch up steadily
           const hitExp = Math.max(1, Math.round((1 + primaryEnemy.lv * 0.6) * (p.lv < 5 ? 1.6 : p.lv < 10 ? 1.15 : 0.65)));
-          this.grantDiscipleExp(v, hitExp);
+          this.grantDiscipleExp(v, hitExp * this.bfExpMul(d));
           if (p.lv !== d.lv) {
             const eff = this.getEffectiveStats(d);
             p.lv = d.lv;
@@ -23735,6 +24246,7 @@ export class SectSystem {
           chosen.ln === 1 ? 0.85 : chosen.ln === 5 || chosen.ln === 9 ? 0.9 : chosen.ln === 6 || chosen.ln === 10 ? 0.92 : chosen.ln === 7 ? 0.94 : 1;
         const vDefCat = this.world.vs[chosen.vsIdx]?.sx;
         const weaponMitMul = vDefCat ? getWeaponCategoryPerk(getDiscipleWeaponCategory(vDefCat)).dmgTakenMul : 1;
+        const bfMitMul = vDefCat ? this.bfDmgTakenMul(vDefCat) : 1;
         const shieldMul = chosen.shieldT > 0 ? 0.55 : 1;
         const aoeFalloff = ti === 0 ? 1 : spec.aoeRatio;
         const hitDecay = hitIdx === 0 ? 1 : 0.78;
@@ -23747,6 +24259,7 @@ export class SectSystem {
           defMit *
           tankMul *
           weaponMitMul *
+          bfMitMul *
           shieldMul *
           guardBreakMul;
 

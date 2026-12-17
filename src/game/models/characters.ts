@@ -106,6 +106,8 @@ const SKIN_OPTS = { tex: 'none' as const, roughness: 0.58, metalness: 0.02 };
 const HAIR_OPTS = { tex: 'none' as const, roughness: 0.48, metalness: 0.1 };
 const METAL_GOLD = { tex: 'none' as const, roughness: 0.22, metalness: 0.86 };
 const METAL_STEEL = { tex: 'none' as const, roughness: 0.2, metalness: 0.88 };
+const DARK_IRON = { tex: 'none' as const, roughness: 0.28, metalness: 0.82 };
+const SPIRIT_GEM = { tex: 'none' as const, roughness: 0.1, metalness: 0.22, emissiveIntensity: 1.15, unique: true };
 
 export interface LineageOutfitTheme {
   primary: number;
@@ -757,37 +759,51 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
     auraPos: [0, 0.88, 0],
     emit: { guard: [0, 0.08, 0.02], mid: [0, 0.52, 0], tip: [0, 1.07, 0], cast: [0, 0.88, 0] },
     build: ({ sw, wc, em }) => {
-      mkMesh(gTaperedBox(0.064, 0.022, 0.082, 0.028, 0.86), wc, 0, 0.5, 0, sw, em, METAL_STEEL);
-      mkMesh(gTaperedBox(0.02, 0.03, 0.028, 0.036, 0.74), 0xffd23a, 0, 0.47, 0, sw, 0x664400, METAL_GOLD);
-      mkMesh(gCone(0.052, 0.16, 4), wc, 0, 0.99, 0, sw, em, METAL_STEEL);
-      mkMesh(gTaperedBox(0.28, 0.072, 0.22, 0.064, 0.048), 0xe0bd56, 0, 0.06, 0, sw, 0x664400, METAL_GOLD);
+      // Double-edged Immortal Jian with spirit-jade fuller, swept dragon-wing guard & silk tassel
+      mkMesh(gTaperedBox(0.068, 0.02, 0.088, 0.028, 0.86), 0xedf6ff, 0, 0.51, 0, sw, em, METAL_STEEL);
+      mkMesh(gTaperedBox(0.022, 0.032, 0.032, 0.038, 0.78), wc, 0, 0.48, 0, sw, em, SPIRIT_GEM);
+      mkMesh(gTaperedBox(0.008, 0.036, 0.012, 0.04, 0.72), 0xffd23a, 0, 0.47, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gCone(0.056, 0.18, 4), 0xf6fbff, 0, 1.01, 0, sw, em, METAL_STEEL);
+      // Swept gilded wing crossguard + glowing spirit core
+      mkMesh(gTaperedBox(0.29, 0.072, 0.22, 0.06, 0.052), 0xe6bf54, 0, 0.065, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gTaperedBox(0.14, 0.08, 0.11, 0.074, 0.044), 0xfff0a0, 0, 0.095, 0, sw, 0x805a00, METAL_GOLD);
       for (const s of [-1, 1]) {
-        mkMesh(gCone(0.024, 0.07, 4), 0xffd23a, s * 0.15, 0.08, 0, sw, 0x664400, METAL_GOLD).rotation.z = -s * 0.65;
+        const wing = mkMesh(gCone(0.028, 0.09, 4), 0xffd444, s * 0.165, 0.095, 0, sw, 0x664400, METAL_GOLD);
+        wing.rotation.z = -s * 0.75;
+        mkMesh(gOcta(0.018, 0), wc, s * 0.12, 0.07, 0.032, sw, em, SPIRIT_GEM);
       }
-      mkMesh(gOcta(0.04, 0), 0x40e8ff, 0, 0.06, 0.038, sw, 0x1090b0, { tex: 'none' });
-      mkMesh(gCyl(0.024, 0.024, 0.15, 5), 0x4a2f1a, 0, -0.04, 0, sw, 0, { tex: 'none' });
-      mkMesh(gOcta(0.032, 0), 0xffd23a, 0, -0.11, 0, sw, 0x664400, METAL_GOLD);
-      mkMesh(gTaperedBox(0.018, 0.02, 0.036, 0.03, 0.15), 0xc92c3e, 0, -0.18, 0, sw, 0x4a0c14, CLOTH_OPTS);
+      mkMesh(gOcta(0.044, 0), wc, 0, 0.07, 0.04, sw, em, SPIRIT_GEM);
+      // Corded grip, lotus collar, pommel & flowing crimson-gold tassel
+      mkMesh(gCyl(0.025, 0.027, 0.16, 6), 0x3b2416, 0, -0.04, 0, sw, 0, CLOTH_OPTS);
+      for (const gy of [-0.07, -0.01]) {
+        mkMesh(gTorus(0.026, 0.006, 4, 8), 0xffcf48, 0, gy, 0, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI / 2;
+      }
+      mkMesh(gOcta(0.036, 0), 0xffd23a, 0, -0.12, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gTaperedBox(0.022, 0.022, 0.04, 0.032, 0.16), 0xd42c44, 0, -0.2, 0, sw, 0x4a0c14, CLOTH_OPTS);
     },
   },
   lightsaber_jade: {
     auraPos: [0, 0.86, 0],
     emit: { guard: [0, 0.15, 0], mid: [0, 0.59, 0], tip: [0, 1.03, 0], cast: [0, 0.86, 0] },
     build: ({ sw, wc, em }) => {
-      // Metallic sci-fi hilt + activation box + glowing energy plasma blade
-      mkMesh(gCyl(0.028, 0.03, 0.24, 8), 0x3b4450, 0, 0.01, 0, sw, 0, METAL_STEEL);
-      mkMesh(gCyl(0.036, 0.036, 0.04, 8), 0x1e2228, 0, 0.09, 0, sw, 0, { tex: 'none', roughness: 0.4 });
-      mkMesh(gCyl(0.042, 0.034, 0.035, 8), 0xc8d4e0, 0, 0.14, 0, sw, 0x304050, METAL_STEEL);
-      mkMesh(gBox(0.032, 0.055, 0.046), 0xffc848, 0, 0.03, 0.024, sw, 0x664400, METAL_GOLD);
+      // Sculpted Xianxia-Tech Rune Hilt + emitter shroud + dual-layer plasma sword blade
+      mkMesh(gCyl(0.029, 0.032, 0.25, 8), 0x303844, 0, 0.01, 0, sw, 0, DARK_IRON);
+      for (const gy of [-0.07, -0.01, 0.05]) {
+        mkMesh(gCyl(0.035, 0.035, 0.018, 8), 0x161a20, 0, gy, 0, sw, 0, DARK_IRON);
+      }
+      mkMesh(gCyl(0.048, 0.035, 0.045, 8), 0xd4e0ec, 0, 0.145, 0, sw, 0x304050, METAL_STEEL);
+      mkMesh(gTorus(0.054, 0.01, 4, 10), 0xffcf48, 0, 0.15, 0, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI / 2;
+      mkMesh(gBox(0.034, 0.06, 0.048), 0xffc848, 0, 0.03, 0.026, sw, 0x664400, METAL_GOLD);
+      mkMesh(gOcta(0.024, 0), wc || 0x2de0ff, 0, -0.125, 0, sw, em || 0x20d4ff, SPIRIT_GEM);
+      for (const s of [-1, 1]) {
+        const claw = mkMesh(gTaperedBox(0.018, 0.026, 0.024, 0.03, 0.11), 0xe0eaf4, s * 0.048, 0.19, 0, sw, 0x283848, METAL_STEEL);
+        claw.rotation.z = -s * 0.18;
+      }
       const bladeCol = wc || 0x2de0ff;
       const bladeEm = em || 0x20d4ff;
-      // Inner white-hot core + tinted outer plasma blade
-      mkMesh(gCyl(0.018, 0.02, 0.86, 8), 0xf4ffff, 0, 0.59, 0, sw, bladeCol, {
-        tex: 'none',
-        roughness: 0.1,
-        unique: true,
-      });
-      const glow = mkMesh(gCyl(0.034, 0.036, 0.88, 8), bladeCol, 0, 0.59, 0, sw, bladeEm, {
+      mkMesh(gTaperedBox(0.024, 0.018, 0.032, 0.022, 0.84), 0xf6ffff, 0, 0.59, 0, sw, bladeCol, SPIRIT_GEM);
+      mkMesh(gCone(0.02, 0.08, 4), 0xffffff, 0, 1.03, 0, sw, bladeCol, SPIRIT_GEM);
+      const glow = mkMesh(gTaperedBox(0.048, 0.032, 0.062, 0.04, 0.88), bladeCol, 0, 0.59, 0, sw, bladeEm, {
         tex: 'none',
         transparent: true,
         opacity: 0.44,
@@ -800,51 +816,60 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   katana_crimson: {
     auraPos: [0.03, 0.9, 0],
     emit: { guard: [0, 0.1, 0], mid: [0.022, 0.58, 0], tip: [0.061, 0.96, 0], cast: [0.045, 0.86, 0] },
-    build: ({ sw }) => {
-      // Dark wrapped tsuka grip + crimson diamond wrap + demon pommel
-      mkMesh(gCyl(0.023, 0.025, 0.22, 6), 0x22181c, 0, -0.03, 0, sw, 0, CLOTH_OPTS);
-      mkMesh(gOcta(0.032, 0), 0xff2c44, 0, -0.15, 0, sw, 0x8a0c1c, METAL_GOLD);
-      mkMesh(gTaperedBox(0.018, 0.02, 0.032, 0.028, 0.14), 0xb8182b, 0, -0.22, 0, sw, 0x4a0812, CLOTH_OPTS);
-      // Ornate gilded circular tsuba guard
-      mkMesh(gCyl(0.088, 0.088, 0.024, 10), 0x1c1a22, 0, 0.09, 0, sw, 0, METAL_STEEL);
-      mkMesh(gTorus(0.088, 0.012, 4, 12), 0xffc948, 0, 0.09, 0, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI / 2;
-      mkMesh(gOcta(0.028, 0), 0xff2c44, 0, 0.105, 0.075, sw, 0xa81024, { tex: 'none' });
-      // Graceful curved sori katana blade built in three subtly tilted segments
-      const b1 = mkMesh(gTaperedBox(0.05, 0.018, 0.056, 0.02, 0.34), 0x242a34, 0.005, 0.26, 0, sw, 0x140810, METAL_STEEL);
+    build: ({ sw, wc, em }) => {
+      const edgeCol = wc || 0xff3b52;
+      const edgeEm = em || 0xd81830;
+      // Braided dark tsuka grip + crimson diamond menuki + demon pommel
+      mkMesh(gCyl(0.024, 0.026, 0.23, 6), 0x1e161c, 0, -0.03, 0, sw, 0, CLOTH_OPTS);
+      for (const gy of [-0.08, -0.03, 0.02]) {
+        mkMesh(gTorus(0.026, 0.006, 4, 8), 0xd82840, 0, gy, 0, sw, 0x5a0814, CLOTH_OPTS).rotation.x = Math.PI / 2;
+      }
+      mkMesh(gOcta(0.034, 0), edgeCol, 0, -0.155, 0, sw, edgeEm, SPIRIT_GEM);
+      mkMesh(gTaperedBox(0.02, 0.02, 0.034, 0.03, 0.14), 0xb8182b, 0, -0.22, 0, sw, 0x4a0812, CLOTH_OPTS);
+      // Ornate gilded octagonal tsuba guard + habaki collar
+      mkMesh(gCyl(0.094, 0.094, 0.024, 8), 0x1a1822, 0, 0.09, 0, sw, 0, DARK_IRON);
+      mkMesh(gTorus(0.092, 0.013, 4, 12), 0xffc948, 0, 0.09, 0, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI / 2;
+      mkMesh(gBox(0.052, 0.044, 0.036), 0xe6b438, 0, 0.118, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gOcta(0.03, 0), edgeCol, 0, 0.105, 0.075, sw, edgeEm, SPIRIT_GEM);
+      // Curved sori katana blade built in three segments with glowing demon hamon edge
+      const b1 = mkMesh(gTaperedBox(0.052, 0.019, 0.058, 0.021, 0.34), 0x242a34, 0.005, 0.26, 0, sw, 0x140810, METAL_STEEL);
       b1.rotation.z = -0.03;
-      const b2 = mkMesh(gTaperedBox(0.044, 0.016, 0.05, 0.018, 0.34), 0x2c3440, 0.022, 0.58, 0, sw, 0x1a0812, METAL_STEEL);
+      const b2 = mkMesh(gTaperedBox(0.046, 0.017, 0.052, 0.019, 0.34), 0x2e3644, 0.022, 0.58, 0, sw, 0x1a0812, METAL_STEEL);
       b2.rotation.z = -0.07;
-      const tip = mkMesh(gTaperedBox(0.014, 0.012, 0.044, 0.016, 0.22), 0xd4dde8, 0.048, 0.85, 0, sw, 0x3a2028, METAL_STEEL);
+      const tip = mkMesh(gTaperedBox(0.012, 0.012, 0.046, 0.016, 0.24), 0xdbe4ef, 0.049, 0.86, 0, sw, 0x3a2028, METAL_STEEL);
       tip.rotation.z = -0.12;
-      // Glowing crimson demon edge along the cutting side
-      const h1 = mkMesh(gTaperedBox(0.016, 0.012, 0.018, 0.014, 0.34), 0xff3b52, -0.016, 0.26, 0, sw, 0xd81830, { tex: 'none', unique: true });
+      const h1 = mkMesh(gTaperedBox(0.016, 0.012, 0.018, 0.014, 0.34), edgeCol, -0.016, 0.26, 0, sw, edgeEm, SPIRIT_GEM);
       h1.rotation.z = -0.03;
-      const h2 = mkMesh(gTaperedBox(0.014, 0.012, 0.016, 0.012, 0.34), 0xff4b62, 0.002, 0.58, 0, sw, 0xe8243c, { tex: 'none', unique: true });
+      const h2 = mkMesh(gTaperedBox(0.014, 0.012, 0.016, 0.012, 0.34), edgeCol, 0.002, 0.58, 0, sw, edgeEm, SPIRIT_GEM);
       h2.rotation.z = -0.07;
+      const h3 = mkMesh(gTaperedBox(0.01, 0.01, 0.014, 0.01, 0.22), edgeCol, 0.032, 0.85, 0, sw, edgeEm, SPIRIT_GEM);
+      h3.rotation.z = -0.12;
     },
   },
   sword_frost: {
     auraPos: [0, 0.92, 0],
     emit: { guard: [0, 0.09, 0], mid: [0, 0.53, 0], tip: [0, 1.09, 0], cast: [0, 0.92, 0] },
-    build: ({ sw }) => {
-      // Silver-cyan frost grip & pommel crystal
-      mkMesh(gCyl(0.023, 0.025, 0.18, 6), 0xcce2f2, 0, -0.03, 0, sw, 0x203c58, METAL_STEEL);
-      mkMesh(gOcta(0.038, 0), 0x82eeff, 0, -0.14, 0, sw, 0x2498d8, { tex: 'none', roughness: 0.14, unique: true });
-      // Six-point crystalline snowflake crossguard
-      mkMesh(gOcta(0.056, 0), 0x6ce8ff, 0, 0.09, 0, sw, 0x22a8ee, { tex: 'none', roughness: 0.12, unique: true });
+    build: ({ sw, wc, em }) => {
+      const iceCol = wc || 0x5ed8ff;
+      const iceEm = em || 0x2098e8;
+      // Silver-frost grip, crystal pommel & six-point snowflake crossguard
+      mkMesh(gCyl(0.024, 0.026, 0.19, 6), 0xcce2f2, 0, -0.03, 0, sw, 0x203c58, METAL_STEEL);
+      mkMesh(gOcta(0.04, 0), 0x82eeff, 0, -0.145, 0, sw, 0x2498d8, SPIRIT_GEM);
+      mkMesh(gOcta(0.058, 0), iceCol, 0, 0.09, 0, sw, iceEm, SPIRIT_GEM);
       for (let i = 0; i < 3; i++) {
-        const rib = mkMesh(gTaperedBox(0.28, 0.032, 0.24, 0.032, 0.026), 0xdbf4ff, 0, 0.09, 0, sw, 0x3a6c94, METAL_STEEL);
+        const rib = mkMesh(gTaperedBox(0.29, 0.032, 0.25, 0.032, 0.028), 0xe0f6ff, 0, 0.09, 0, sw, 0x3a6c94, METAL_STEEL);
         rib.rotation.z = (i * Math.PI) / 3;
       }
-      // Faceted sapphire-ice crystal blade + translucent frost aura sheath
-      mkMesh(gTaperedBox(0.052, 0.026, 0.082, 0.034, 0.84), 0x5ed8ff, 0, 0.52, 0, sw, 0x2098e8, {
+      // Faceted sapphire-ice crystal blade + inner silver core + frost mist aura
+      mkMesh(gTaperedBox(0.052, 0.026, 0.084, 0.034, 0.84), iceCol, 0, 0.52, 0, sw, iceEm, {
         tex: 'none',
         roughness: 0.12,
-        metalness: 0.28,
+        metalness: 0.3,
         unique: true,
       });
-      mkMesh(gCone(0.044, 0.17, 4), 0xa8f4ff, 0, 1.01, 0, sw, 0x48c4ff, { tex: 'none', roughness: 0.1, unique: true });
-      const sheath = mkMesh(gTaperedBox(0.074, 0.038, 0.106, 0.046, 0.86), 0xb8f6ff, 0, 0.53, 0, sw, 0x60dcff, {
+      mkMesh(gTaperedBox(0.018, 0.032, 0.024, 0.038, 0.76), 0xeefbff, 0, 0.5, 0, sw, 0x58c8ff, SPIRIT_GEM);
+      mkMesh(gCone(0.046, 0.18, 4), 0xb8f6ff, 0, 1.02, 0, sw, 0x48c4ff, SPIRIT_GEM);
+      const sheath = mkMesh(gTaperedBox(0.078, 0.038, 0.11, 0.048, 0.86), 0xb8f6ff, 0, 0.53, 0, sw, 0x60dcff, {
         tex: 'none',
         transparent: true,
         opacity: 0.34,
@@ -857,59 +882,68 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   greatsword_dragon: {
     auraPos: [0, 0.94, 0],
     emit: { guard: [0, 0.11, 0.03], mid: [0, 0.56, 0], tip: [0, 1.17, 0], cast: [0, 0.94, 0] },
-    build: ({ sw }) => {
+    build: ({ sw, wc, em }) => {
+      const gemCol = wc || 0x46ff9c;
+      const gemEm = em || 0x16a85c;
       // Heavy bronze-gold dragon hilt + massive dragon-tail pommel
-      mkMesh(gCyl(0.028, 0.03, 0.22, 6), 0x4a2414, 0, -0.04, 0, sw, 0, CLOTH_OPTS);
-      mkMesh(gOcta(0.046, 0), 0xffcb3c, 0, -0.17, 0, sw, 0x664400, METAL_GOLD);
-      // Sweeping dragon-wing crossguard
-      mkMesh(gTaperedBox(0.32, 0.072, 0.22, 0.058, 0.058), 0xe6b438, 0, 0.09, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gCyl(0.029, 0.031, 0.23, 6), 0x4a2414, 0, -0.04, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gOcta(0.048, 0), 0xffcb3c, 0, -0.175, 0, sw, 0x664400, METAL_GOLD);
+      // Sweeping dragon-wing crossguard with serrated fangs
+      mkMesh(gTaperedBox(0.34, 0.076, 0.24, 0.06, 0.06), 0xe6b438, 0, 0.09, 0, sw, 0x664400, METAL_GOLD);
       for (const s of [-1, 1]) {
-        const wing = mkMesh(gTaperedBox(0.042, 0.048, 0.068, 0.054, 0.18), 0xffd23a, s * 0.17, 0.16, 0, sw, 0x664400, METAL_GOLD);
+        const wing = mkMesh(gTaperedBox(0.044, 0.05, 0.072, 0.056, 0.19), 0xffd23a, s * 0.175, 0.165, 0, sw, 0x664400, METAL_GOLD);
         wing.rotation.z = -s * 0.52;
-        mkMesh(gCone(0.028, 0.09, 4), 0xffdf70, s * 0.22, 0.24, 0, sw, 0x664400, METAL_GOLD).rotation.z = -s * 0.35;
+        mkMesh(gCone(0.03, 0.1, 4), 0xffe478, s * 0.23, 0.25, 0, sw, 0x664400, METAL_GOLD).rotation.z = -s * 0.35;
       }
-      // Glowing emerald dragon pearl at guard heart
-      mkMesh(gOcta(0.05, 0), 0x46ff9c, 0, 0.1, 0.044, sw, 0x16a85c, { tex: 'none', roughness: 0.12, unique: true });
-      // Broad dark-steel greatsword blade + golden stepped fuller ridge
-      mkMesh(gTaperedBox(0.11, 0.03, 0.145, 0.038, 0.88), 0x3b424e, 0, 0.54, 0, sw, 0x181c22, METAL_STEEL);
-      mkMesh(gTaperedBox(0.042, 0.036, 0.058, 0.044, 0.78), 0xffc638, 0, 0.5, 0, sw, 0x664400, METAL_GOLD);
-      mkMesh(gCone(0.088, 0.2, 4), 0xd8e0ec, 0, 1.07, 0, sw, 0x404a58, METAL_STEEL);
+      mkMesh(gOcta(0.054, 0), gemCol, 0, 0.1, 0.046, sw, gemEm, SPIRIT_GEM);
+      // Broad dark-steel greatsword blade + stepped golden spine + silver cutting edge
+      mkMesh(gTaperedBox(0.114, 0.03, 0.15, 0.038, 0.88), 0x353c48, 0, 0.54, 0, sw, 0x181c22, METAL_STEEL);
+      mkMesh(gTaperedBox(0.128, 0.014, 0.166, 0.018, 0.84), 0xc8d4e4, 0, 0.53, 0, sw, 0x262e3a, METAL_STEEL);
+      mkMesh(gTaperedBox(0.042, 0.038, 0.058, 0.046, 0.78), 0xffc638, 0, 0.5, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gTaperedBox(0.016, 0.042, 0.022, 0.048, 0.66), gemCol, 0, 0.48, 0, sw, gemEm, SPIRIT_GEM);
+      mkMesh(gCone(0.092, 0.22, 4), 0xdce4f0, 0, 1.07, 0, sw, 0x404a58, METAL_STEEL);
     },
   },
   sword_lotus_twin: {
     auraPos: [0, 0.9, 0],
     emit: { guard: [0, 0.11, 0.02], mid: [0, 0.53, 0], tip: [0, 1.1, 0], cast: [0, 0.9, 0] },
-    build: ({ sw }) => {
-      // Elegant silver-amethyst hilt + moonstone pommel
-      mkMesh(gCyl(0.021, 0.023, 0.18, 6), 0x2e2248, 0, -0.03, 0, sw, 0, CLOTH_OPTS);
-      mkMesh(gOcta(0.034, 0), 0xd49eff, 0, -0.14, 0, sw, 0x7030c0, { tex: 'none', unique: true });
-      // Twin crescent moon-arc guard + glowing amethyst lotus orb
+    build: ({ sw, wc, em }) => {
+      const lotusCol = wc || 0xd494ff;
+      const lotusEm = em || 0x7e38e8;
+      // Silver-amethyst hilt + moonstone pommel + twin crescent guard
+      mkMesh(gCyl(0.022, 0.024, 0.18, 6), 0x2e2248, 0, -0.03, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gOcta(0.036, 0), lotusCol, 0, -0.145, 0, sw, lotusEm, SPIRIT_GEM);
       for (const s of [-1, 1]) {
-        const arc = mkMesh(gTorus(0.11, 0.015, 4, 10, Math.PI * 0.95), 0xe8eeff, s * 0.055, 0.12, 0, sw, 0x443c66, METAL_STEEL);
+        const arc = mkMesh(gTorus(0.115, 0.016, 4, 10, Math.PI * 0.95), 0xe8eeff, s * 0.058, 0.12, 0, sw, 0x443c66, METAL_STEEL);
         arc.rotation.z = s > 0 ? -Math.PI * 0.48 : Math.PI * 0.52;
       }
-      mkMesh(gOcta(0.044, 0), 0xd494ff, 0, 0.11, 0.035, sw, 0x7e38e8, { tex: 'none', roughness: 0.12, unique: true });
-      // Slender silver-violet blade + crescent energy halo ring
-      mkMesh(gTaperedBox(0.048, 0.02, 0.072, 0.026, 0.84), 0xe4ecff, 0, 0.53, 0, sw, 0x584498, METAL_STEEL);
-      mkMesh(gTaperedBox(0.018, 0.024, 0.024, 0.028, 0.72), 0xc280ff, 0, 0.5, 0, sw, 0x7a34d8, { tex: 'none', unique: true });
-      mkMesh(gCone(0.04, 0.16, 4), 0xf4f8ff, 0, 1.02, 0, sw, 0x6a50b8, METAL_STEEL);
-      const halo = mkMesh(gTorus(0.115, 0.01, 4, 12), 0xd89eff, 0, 0.24, 0, sw, 0x9c4cff, {
+      mkMesh(gOcta(0.046, 0), lotusCol, 0, 0.11, 0.036, sw, lotusEm, SPIRIT_GEM);
+      // Slender silver blade + luminous spirit spine + twin astral lotus rings
+      mkMesh(gTaperedBox(0.05, 0.02, 0.074, 0.026, 0.84), 0xe6eeff, 0, 0.53, 0, sw, 0x584498, METAL_STEEL);
+      mkMesh(gTaperedBox(0.018, 0.026, 0.024, 0.03, 0.72), lotusCol, 0, 0.5, 0, sw, lotusEm, SPIRIT_GEM);
+      mkMesh(gCone(0.042, 0.17, 4), 0xf6f8ff, 0, 1.03, 0, sw, 0x6a50b8, METAL_STEEL);
+      const halo1 = mkMesh(gTorus(0.12, 0.01, 4, 14), lotusCol, 0, 0.24, 0, sw, lotusEm, {
         tex: 'none',
         transparent: true,
-        opacity: 0.75,
+        opacity: 0.78,
         unique: true,
       });
-      halo.rotation.x = Math.PI * 0.35;
+      halo1.rotation.x = Math.PI * 0.35;
+      const halo2 = mkMesh(gTorus(0.085, 0.008, 4, 12), 0xffcf48, 0, 0.62, 0, sw, 0x805a00, METAL_GOLD);
+      halo2.rotation.x = -Math.PI * 0.32;
     },
   },
   sword_novice: {
     auraPos: [0, 0.82, 0],
     emit: { guard: [0, 0.06, 0], mid: [0, 0.44, 0], tip: [0, 0.9, 0], cast: [0, 0.78, 0] },
     build: ({ sw }) => {
-      mkMesh(gTaperedBox(0.054, 0.022, 0.07, 0.028, 0.72), 0x9aa4b0, 0, 0.42, 0, sw, 0, METAL_STEEL);
-      mkMesh(gCone(0.044, 0.12, 4), 0x9aa4b0, 0, 0.84, 0, sw, 0, METAL_STEEL);
-      mkMesh(gTaperedBox(0.22, 0.065, 0.18, 0.06, 0.042), 0x8b6b3d, 0, 0.05, 0, sw, 0, { tex: 'none' });
-      mkMesh(gCyl(0.022, 0.022, 0.13, 5), 0x4a2f1a, 0, -0.04, 0, sw, 0, { tex: 'none' });
+      // Crisp iron sect-initiate Jian with fuller spine & bronze guard
+      mkMesh(gTaperedBox(0.056, 0.022, 0.074, 0.028, 0.72), 0xaeb8c4, 0, 0.42, 0, sw, 0, METAL_STEEL);
+      mkMesh(gTaperedBox(0.018, 0.028, 0.024, 0.032, 0.62), 0x707c8a, 0, 0.39, 0, sw, 0, DARK_IRON);
+      mkMesh(gCone(0.046, 0.13, 4), 0xc2ccd8, 0, 0.84, 0, sw, 0, METAL_STEEL);
+      mkMesh(gTaperedBox(0.23, 0.066, 0.19, 0.06, 0.044), 0xa27e46, 0, 0.05, 0, sw, 0, METAL_GOLD);
+      mkMesh(gCyl(0.023, 0.024, 0.14, 6), 0x4a2f1a, 0, -0.04, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gOcta(0.028, 0), 0xa27e46, 0, -0.11, 0, sw, 0, METAL_GOLD);
     },
   },
 
@@ -918,143 +952,144 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
     auraPos: [0, 0.08, 0.13],
     emit: { guard: [0, 0.08, 0.09], mid: [0, 0.08, 0.12], tip: [0, 0.08, 0.15], cast: [0, 0.08, 0.14] },
     build: ({ sw, wc, em }) => {
-      mkMesh(gCyl(0.018, 0.018, 0.18, 5), 0x4e2d18, 0, 0.02, -0.02, sw, 0, { tex: 'none', roughness: 0.7 });
-      mkMesh(gTaperedBox(0.09, 0.04, 0.09, 0.04, 0.04), 0x3b2616, 0, 0.14, 0.01, sw, 0, { tex: 'none' });
-      mkMesh(gTaperedBox(0.42, 0.042, 0.48, 0.048, 0.34), 0x263830, 0, 0.14, 0.06, sw, em, METAL_STEEL);
-      const lowerPlate = mkMesh(gTaperedBox(0.14, 0.036, 0.42, 0.044, 0.24), 0x263830, 0, -0.14, 0.06, sw, em, METAL_STEEL);
+      // Sculpted Xuanwu Immortal Aegis Shield with layered jade-bronze armor plates & glowing core
+      mkMesh(gCyl(0.018, 0.018, 0.18, 5), 0x4e2d18, 0, 0.02, -0.02, sw, 0, CLOTH_OPTS);
+      mkMesh(gTaperedBox(0.09, 0.04, 0.09, 0.04, 0.04), 0x3b2616, 0, 0.14, 0.01, sw, 0, CLOTH_OPTS);
+      mkMesh(gTaperedBox(0.44, 0.044, 0.5, 0.05, 0.35), 0x20352e, 0, 0.14, 0.06, sw, em, METAL_STEEL);
+      const lowerPlate = mkMesh(gTaperedBox(0.14, 0.038, 0.44, 0.046, 0.25), 0x20352e, 0, -0.145, 0.06, sw, em, METAL_STEEL);
       lowerPlate.castShadow = false;
-      mkMesh(gTaperedBox(0.5, 0.048, 0.46, 0.048, 0.055), 0xd9b860, 0, 0.31, 0.062, sw, 0x553d00, METAL_GOLD);
-      mkMesh(gTaperedBox(0.24, 0.046, 0.12, 0.046, 0.05), 0xffd23a, 0, 0.36, 0.064, sw, 0x664400, METAL_GOLD);
+      mkMesh(gTaperedBox(0.52, 0.05, 0.48, 0.05, 0.058), 0xe2c060, 0, 0.315, 0.064, sw, 0x553d00, METAL_GOLD);
+      mkMesh(gTaperedBox(0.25, 0.048, 0.13, 0.048, 0.054), 0xffd23a, 0, 0.365, 0.066, sw, 0x664400, METAL_GOLD);
       for (const s of [-1, 1]) {
-        const sideTrim = mkMesh(gTaperedBox(0.045, 0.046, 0.048, 0.048, 0.36), 0xd9b860, s * 0.225, 0.12, 0.064, sw, 0x553d00, METAL_GOLD);
+        const sideTrim = mkMesh(gTaperedBox(0.046, 0.048, 0.05, 0.05, 0.37), 0xd9b860, s * 0.23, 0.12, 0.066, sw, 0x553d00, METAL_GOLD);
         sideTrim.rotation.z = s * 0.08;
-        mkMesh(gCone(0.036, 0.11, 4), 0xffd23a, s * 0.24, 0.33, 0.068, sw, 0x664400, METAL_GOLD).rotation.z = -s * 0.65;
+        mkMesh(gCone(0.038, 0.12, 4), 0xffd23a, s * 0.245, 0.335, 0.07, sw, 0x664400, METAL_GOLD).rotation.z = -s * 0.65;
+        mkMesh(gOcta(0.02, 0), wc, s * 0.17, 0.24, 0.092, sw, em, SPIRIT_GEM);
       }
-      mkMesh(gCone(0.075, 0.14, 4), 0xd9b860, 0, -0.29, 0.062, sw, 0x553d00, METAL_GOLD).rotation.x = Math.PI;
-      const bossRing = mkMesh(gCyl(0.125, 0.145, 0.035, 6), 0xe0bd56, 0, 0.08, 0.095, sw, 0x664400, METAL_GOLD);
+      mkMesh(gCone(0.08, 0.15, 4), 0xd9b860, 0, -0.3, 0.064, sw, 0x553d00, METAL_GOLD).rotation.x = Math.PI;
+      const bossRing = mkMesh(gCyl(0.135, 0.152, 0.038, 8), 0xe6c258, 0, 0.08, 0.098, sw, 0x664400, METAL_GOLD);
       bossRing.rotation.x = Math.PI / 2;
-      mkMesh(gOcta(0.072, 0), wc, 0, 0.08, 0.118, sw, em, {
-        tex: 'none',
-        roughness: 0.18,
-        metalness: 0.35,
-      });
-      mkMesh(gTaperedBox(0.034, 0.025, 0.04, 0.025, 0.42), 0xd9b860, 0, 0.06, 0.092, sw, 0x553d00, METAL_GOLD);
-      mkMesh(gTaperedBox(0.32, 0.025, 0.32, 0.025, 0.034), 0xd9b860, 0, 0.08, 0.092, sw, 0x553d00, METAL_GOLD);
+      mkMesh(gTorus(0.145, 0.012, 4, 12), wc, 0, 0.08, 0.102, sw, em, SPIRIT_GEM);
+      mkMesh(gOcta(0.076, 0), wc, 0, 0.08, 0.122, sw, em, SPIRIT_GEM);
+      mkMesh(gTaperedBox(0.036, 0.026, 0.042, 0.026, 0.43), 0xd9b860, 0, 0.06, 0.094, sw, 0x553d00, METAL_GOLD);
+      mkMesh(gTaperedBox(0.34, 0.026, 0.34, 0.026, 0.036), 0xd9b860, 0, 0.08, 0.094, sw, 0x553d00, METAL_GOLD);
     },
   },
   shield_captain: {
     auraPos: [0, 0.1, 0.15],
     emit: { guard: [0, 0.1, 0.08], mid: [0, 0.1, 0.12], tip: [0, 0.1, 0.16], cast: [0, 0.1, 0.15] },
-    build: ({ sw }) => {
-      // Iconic Vibranium Round Star Shield facing +Z
-      mkMesh(gCyl(0.018, 0.018, 0.18, 5), 0x4e2d18, 0, 0.02, -0.02, sw, 0, { tex: 'none', roughness: 0.7 });
-      mkMesh(gTaperedBox(0.11, 0.04, 0.11, 0.04, 0.04), 0x3b2616, 0, 0.14, 0.01, sw, 0, { tex: 'none' });
-      // Concentric red / silver / red / navy discs facing +Z
-      const rimRed = mkMesh(gCyl(0.34, 0.34, 0.036, 8), 0xd8282f, 0, 0.1, 0.055, sw, 0x4a0808, METAL_STEEL);
+    build: ({ sw, wc, em }) => {
+      // Domed Celestial Aegis Disc with metallic stepped rings & radiant star crest
+      mkMesh(gCyl(0.018, 0.018, 0.18, 5), 0x4e2d18, 0, 0.02, -0.02, sw, 0, CLOTH_OPTS);
+      mkMesh(gTaperedBox(0.11, 0.04, 0.11, 0.04, 0.04), 0x3b2616, 0, 0.14, 0.01, sw, 0, CLOTH_OPTS);
+      const rimRed = mkMesh(gCyl(0.35, 0.35, 0.036, 12), 0xd8282f, 0, 0.1, 0.055, sw, 0x4a0808, METAL_STEEL);
       rimRed.rotation.x = Math.PI / 2;
-      const ringWhite = mkMesh(gCyl(0.275, 0.275, 0.042, 8), 0xedf2f8, 0, 0.1, 0.062, sw, 0x354050, METAL_STEEL);
+      mkMesh(gTorus(0.345, 0.012, 4, 16), 0xf4f8ff, 0, 0.1, 0.068, sw, 0x354050, METAL_STEEL);
+      const ringWhite = mkMesh(gCyl(0.28, 0.28, 0.042, 12), 0xedf2f8, 0, 0.1, 0.064, sw, 0x354050, METAL_STEEL);
       ringWhite.rotation.x = Math.PI / 2;
-      const ringRed = mkMesh(gCyl(0.21, 0.21, 0.048, 8), 0xd8282f, 0, 0.1, 0.068, sw, 0x4a0808, METAL_STEEL);
+      const ringRed = mkMesh(gCyl(0.215, 0.215, 0.048, 12), 0xd8282f, 0, 0.1, 0.072, sw, 0x4a0808, METAL_STEEL);
       ringRed.rotation.x = Math.PI / 2;
-      const centerBlue = mkMesh(gCyl(0.145, 0.145, 0.054, 8), 0x1a4ca8, 0, 0.1, 0.074, sw, 0x0d2860, METAL_STEEL);
+      const centerBlue = mkMesh(gCyl(0.15, 0.15, 0.054, 12), 0x1a4ca8, 0, 0.1, 0.08, sw, 0x0d2860, METAL_STEEL);
       centerBlue.rotation.x = Math.PI / 2;
-      // 5-pointed star in silver/platinum at center (+Z)
       for (let k = 0; k < 5; k++) {
         const ang = (k * Math.PI * 2) / 5;
-        const tip = mkMesh(gCone(0.032, 0.11, 4), 0xf4f8ff, Math.sin(ang) * 0.055, 0.1 + Math.cos(ang) * 0.055, 0.105, sw, 0x6088cc, METAL_STEEL);
+        const tip = mkMesh(gCone(0.032, 0.115, 4), 0xf8fbff, Math.sin(ang) * 0.056, 0.1 + Math.cos(ang) * 0.056, 0.112, sw, 0x6088cc, METAL_STEEL);
         tip.rotation.z = -ang;
       }
-      mkMesh(gOcta(0.048, 0), 0xf4f8ff, 0, 0.1, 0.108, sw, 0x5588dd, METAL_STEEL);
+      mkMesh(gOcta(0.048, 0), wc || 0xf4f8ff, 0, 0.1, 0.116, sw, em || 0x5588dd, SPIRIT_GEM);
     },
   },
   hammer_thor: {
     auraPos: [0, 0.68, 0],
     emit: { guard: [0, 0.46, 0], mid: [0, 0.65, 0], tip: [0, 0.77, 0], cast: [0, 0.68, 0], alt: [-0.26, 0.65, 0] },
-    build: ({ sw }) => {
-      // Mjolnir: leather-wrapped handle, silver pommel loop & massive Uru hammer head with lightning runes
-      mkMesh(gCyl(0.025, 0.027, 0.56, 6), 0x5a341b, 0, 0.24, 0, sw, 0, { tex: 'none', roughness: 0.72 });
-      mkMesh(gCyl(0.036, 0.03, 0.055, 6), 0x9aa6b4, 0, -0.05, 0, sw, 0x203040, METAL_STEEL);
-      mkMesh(gTorus(0.04, 0.009, 4, 8), 0x6e4222, 0, -0.1, 0, sw, 0, { tex: 'none' });
-      mkMesh(gCyl(0.04, 0.034, 0.06, 6), 0xc0cad4, 0, 0.5, 0, sw, 0x304050, METAL_STEEL);
-      // Massive Uru steel head oriented along X axis
-      const head = mkMesh(gBox(0.46, 0.24, 0.24), 0x6e7b88, 0, 0.65, 0, sw, 0x1c2c3c, METAL_STEEL);
-      head.castShadow = false;
-      for (const s of [-1, 1]) {
-        const cap = mkMesh(gTaperedBox(0.2, 0.2, 0.15, 0.15, 0.07), 0x8d9aa8, s * 0.245, 0.65, 0, sw, 0x203848, METAL_STEEL);
-        cap.rotation.z = -s * Math.PI * 0.5;
+    build: ({ sw, wc, em }) => {
+      const boltCol = wc || 0x38d8ff;
+      const boltEm = em || 0x20b8ff;
+      // Chamfered Uru War Hammer with leather-ribbed haft, lightning core & beveled striking faces
+      mkMesh(gCyl(0.025, 0.027, 0.56, 6), 0x5a341b, 0, 0.24, 0, sw, 0, CLOTH_OPTS);
+      for (const gy of [0.06, 0.16, 0.26]) {
+        mkMesh(gTorus(0.028, 0.006, 4, 8), 0x9aa6b4, 0, gy, 0, sw, 0x203040, METAL_STEEL).rotation.x = Math.PI / 2;
       }
-      // Glowing cyan Asgardian rune belt around the hammer head
-      mkMesh(gBox(0.18, 0.246, 0.246), 0x38d8ff, 0, 0.65, 0, sw, 0x20b8ff, {
-        tex: 'none',
-        roughness: 0.2,
-        metalness: 0.5,
-        unique: true,
-      });
-      mkMesh(gBox(0.12, 0.252, 0.252), 0x525d68, 0, 0.65, 0, sw, 0x101820, METAL_STEEL);
+      mkMesh(gCyl(0.038, 0.03, 0.058, 8), 0x9aa6b4, 0, -0.05, 0, sw, 0x203040, METAL_STEEL);
+      mkMesh(gTorus(0.042, 0.01, 4, 10), 0x6e4222, 0, -0.1, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gCyl(0.042, 0.034, 0.065, 8), 0xc8d2dc, 0, 0.5, 0, sw, 0x304050, METAL_STEEL);
+      // Octagonal beveled hammer head along X
+      const coreHead = mkMesh(gCyl(0.135, 0.135, 0.4, 8), 0x5b6775, 0, 0.65, 0, sw, 0x1c2c3c, METAL_STEEL);
+      coreHead.rotation.z = Math.PI / 2;
+      coreHead.castShadow = false;
+      for (const s of [-1, 1]) {
+        const cap = mkMesh(gCyl(0.115, 0.145, 0.075, 8), 0x8fa0b2, s * 0.235, 0.65, 0, sw, 0x203848, METAL_STEEL);
+        cap.rotation.z = -s * Math.PI * 0.5;
+        mkMesh(gTorus(0.128, 0.011, 4, 8), 0xffd24c, s * 0.16, 0.65, 0, sw, 0x664400, METAL_GOLD).rotation.y = Math.PI / 2;
+      }
+      // Glowing thunder rune belt & central arc crystal
+      const runeBelt = mkMesh(gCyl(0.142, 0.142, 0.13, 8), boltCol, 0, 0.65, 0, sw, boltEm, SPIRIT_GEM);
+      runeBelt.rotation.z = Math.PI / 2;
+      const strap = mkMesh(gCyl(0.146, 0.146, 0.06, 8), 0x39424d, 0, 0.65, 0, sw, 0x101820, DARK_IRON);
+      strap.rotation.z = Math.PI / 2;
+      mkMesh(gOcta(0.052, 0), boltCol, 0, 0.785, 0, sw, boltEm, SPIRIT_GEM);
     },
   },
   gauntlet_iron: {
     auraPos: [0, -0.04, 0],
     emit: { guard: [0, 0.08, 0.02], mid: [0, -0.02, 0], tip: [0, -0.08, 0], cast: [0, -0.08, 0] },
-    build: ({ sw }) => {
-      // Heavy Forearm-mounted Crimson & Gold Armored Gauntlet (sized larger than sleeve cuff)
-      mkMesh(gCyl(0.154, 0.14, 0.34, 8), 0xb81d24, 0, 0.18, 0, sw, 0x3a0608, METAL_STEEL);
-      mkMesh(gCyl(0.164, 0.152, 0.095, 8), 0xf0c248, 0, 0.29, 0, sw, 0x664400, METAL_GOLD);
-      mkMesh(gBox(0.24, 0.2, 0.22), 0xd0262c, 0, 0.07, 0.02, sw, 0x400a0c, METAL_STEEL);
-      // Golden knuckle plates + articulated armored fingers
-      mkMesh(gBox(0.225, 0.075, 0.2), 0xf5cb52, 0, -0.02, 0.025, sw, 0x664400, METAL_GOLD);
-      // Glowing Arc Repulsor emitter on palm/knuckle tip facing -Y (plus glowing dorsal core)
-      mkMesh(gCyl(0.086, 0.086, 0.038, 10), 0x9cf4ff, 0, -0.062, 0, sw, 0x38d8ff, {
-        tex: 'none',
-        roughness: 0.12,
-        unique: true,
-      });
-      mkMesh(gTorus(0.094, 0.014, 4, 10), 0xf5cb52, 0, -0.058, 0, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI / 2;
-      mkMesh(gOcta(0.044, 0), 0x9cf4ff, 0, 0.08, 0.135, sw, 0x38d8ff, { tex: 'none', roughness: 0.12, unique: true });
+    build: ({ sw, wc, em }) => {
+      const coreCol = wc || 0x9cf4ff;
+      const coreEm = em || 0x38d8ff;
+      // Sculpted Crimson-Gold Armored Power Gauntlet with layered pauldrons & arc core
+      mkMesh(gCyl(0.156, 0.142, 0.34, 8), 0xb81d24, 0, 0.18, 0, sw, 0x3a0608, METAL_STEEL);
+      mkMesh(gCyl(0.168, 0.154, 0.095, 8), 0xf0c248, 0, 0.29, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gTaperedBox(0.24, 0.2, 0.22, 0.18, 0.2), 0xd42830, 0, 0.07, 0.02, sw, 0x400a0c, METAL_STEEL);
+      // Articulated golden knuckle ridge & armored finger plates
+      mkMesh(gTaperedBox(0.23, 0.21, 0.19, 0.18, 0.07), 0xf5cb52, 0, -0.02, 0.025, sw, 0x664400, METAL_GOLD);
+      for (const fx of [-0.07, 0, 0.07]) {
+        mkMesh(gBox(0.048, 0.06, 0.055), 0xffe27a, fx, -0.04, 0.1, sw, 0x664400, METAL_GOLD);
+      }
+      mkMesh(gCyl(0.088, 0.088, 0.04, 10), coreCol, 0, -0.062, 0, sw, coreEm, SPIRIT_GEM);
+      mkMesh(gTorus(0.096, 0.014, 4, 10), 0xf5cb52, 0, -0.058, 0, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI / 2;
+      mkMesh(gOcta(0.05, 0), coreCol, 0, 0.08, 0.138, sw, coreEm, SPIRIT_GEM);
+      mkMesh(gTorus(0.064, 0.01, 4, 8), 0xf5cb52, 0, 0.08, 0.13, sw, 0x664400, METAL_GOLD);
     },
   },
   gauntlet_nano: {
     auraPos: [0, -0.04, 0],
     emit: { guard: [0, 0.1, 0], mid: [0, -0.02, 0], tip: [0, -0.085, 0], cast: [0, -0.085, 0], alt: [0.15, 0.04, 0] },
-    build: ({ sw }) => {
-      // Heavy Nano-Tech Repulsor Cannon Gauntlet (sized larger than sleeve cuff)
-      mkMesh(gCyl(0.148, 0.136, 0.36, 8), 0x8f1a24, 0, 0.19, 0, sw, 0x30080c, METAL_STEEL);
-      mkMesh(gCyl(0.158, 0.148, 0.1, 8), 0xd8a83c, 0, 0.295, 0, sw, 0x553800, METAL_GOLD);
-      mkMesh(gBox(0.22, 0.18, 0.2), 0xa81f2c, 0, 0.06, 0.018, sw, 0x3c0a10, METAL_STEEL);
-      mkMesh(gBox(0.205, 0.065, 0.185), 0xe6b84c, 0, -0.02, 0.022, sw, 0x664400, METAL_GOLD);
+    build: ({ sw, wc, em }) => {
+      const nanoCol = wc || 0xffa058;
+      const nanoEm = em || 0xff5a20;
+      // Sleek Nano-Array Energy Gauntlet with side stabilizer fins & plasma emitter
+      mkMesh(gCyl(0.15, 0.136, 0.36, 8), 0x8f1a24, 0, 0.19, 0, sw, 0x30080c, METAL_STEEL);
+      mkMesh(gCyl(0.16, 0.148, 0.1, 8), 0xe0b040, 0, 0.295, 0, sw, 0x553800, METAL_GOLD);
+      mkMesh(gTaperedBox(0.22, 0.19, 0.18, 0.16, 0.18), 0xa81f2c, 0, 0.06, 0.018, sw, 0x3c0a10, METAL_STEEL);
+      mkMesh(gTaperedBox(0.21, 0.19, 0.17, 0.15, 0.065), 0xe6b84c, 0, -0.02, 0.022, sw, 0x664400, METAL_GOLD);
       for (const s of [-1, 1]) {
-        const fin = mkMesh(gTaperedBox(0.028, 0.15, 0.02, 0.09, 0.24), 0xff5a30, s * 0.155, 0.14, 0, sw, 0xaa2800, METAL_GOLD);
+        const fin = mkMesh(gTaperedBox(0.03, 0.16, 0.022, 0.1, 0.26), 0xff5a30, s * 0.158, 0.14, 0, sw, 0xaa2800, METAL_GOLD);
         fin.rotation.z = s * 0.18;
+        mkMesh(gOcta(0.024, 0), 0x5eeeff, s * 0.168, 0.16, 0.04, sw, 0x10a8e0, SPIRIT_GEM);
       }
-      mkMesh(gCyl(0.084, 0.072, 0.042, 10), 0xffa058, 0, -0.062, 0, sw, 0xff5a20, {
-        tex: 'none',
-        roughness: 0.12,
-        unique: true,
-      });
-      mkMesh(gTorus(0.092, 0.014, 4, 10), 0x5eeeff, 0, -0.058, 0, sw, 0x10a8e0, { tex: 'none' }).rotation.x = Math.PI / 2;
-      mkMesh(gOcta(0.042, 0), 0x5eeeff, 0, 0.08, 0.125, sw, 0x10a8e0, { tex: 'none', roughness: 0.12, unique: true });
+      mkMesh(gCyl(0.086, 0.072, 0.044, 10), nanoCol, 0, -0.062, 0, sw, nanoEm, SPIRIT_GEM);
+      mkMesh(gTorus(0.094, 0.014, 4, 10), 0x5eeeff, 0, -0.058, 0, sw, 0x10a8e0, SPIRIT_GEM).rotation.x = Math.PI / 2;
+      mkMesh(gOcta(0.046, 0), 0x5eeeff, 0, 0.08, 0.128, sw, 0x10a8e0, SPIRIT_GEM);
     },
   },
   axe_titan: {
     auraPos: [0, 0.72, 0],
     emit: { guard: [0, 0.45, 0], mid: [0, 0.7, 0.04], tip: [0, 0.96, 0], cast: [0, 0.72, 0.06], alt: [0.28, 0.7, 0], altL: [-0.28, 0.7, 0] },
-    build: ({ sw }) => {
-      // Twin-bladed Titan Volcanic Battle Axe
-      mkMesh(gCyl(0.026, 0.028, 0.86, 6), 0x2c2426, 0, 0.34, 0, sw, 0, METAL_STEEL);
-      mkMesh(gCone(0.042, 0.1, 4), 0xffc63c, 0, -0.1, 0, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI;
-      mkMesh(gCone(0.052, 0.16, 4), 0xffc63c, 0, 0.88, 0, sw, 0x664400, METAL_GOLD);
-      mkMesh(gBox(0.14, 0.18, 0.11), 0x3a3238, 0, 0.7, 0, sw, 0x181014, METAL_STEEL);
-      // Incandescent volcanic magma core at the axe socket
-      mkMesh(gOcta(0.062, 0), 0xff7030, 0, 0.7, 0.058, sw, 0xff3c10, { tex: 'none', roughness: 0.12, unique: true });
+    build: ({ sw, wc, em }) => {
+      const fireCol = wc || 0xff6b2e;
+      const fireEm = em || 0xe83810;
+      // Twin-bladed Volcanic Titan Greataxe with tapered double-crescent blades & magma core
+      mkMesh(gCyl(0.026, 0.029, 0.88, 6), 0x2a2224, 0, 0.34, 0, sw, 0, DARK_IRON);
+      mkMesh(gCone(0.044, 0.11, 4), 0xffc63c, 0, -0.11, 0, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI;
+      mkMesh(gCone(0.056, 0.18, 4), 0xffc63c, 0, 0.9, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gTaperedBox(0.14, 0.12, 0.12, 0.1, 0.2), 0x3a3238, 0, 0.7, 0, sw, 0x181014, DARK_IRON);
+      mkMesh(gOcta(0.066, 0), fireCol, 0, 0.7, 0.062, sw, fireEm, SPIRIT_GEM);
       for (const s of [-1, 1]) {
-        const cheek = mkMesh(gTaperedBox(0.18, 0.048, 0.11, 0.036, 0.34), 0x4b535e, s * 0.16, 0.7, 0, sw, 0x221818, METAL_STEEL);
+        const collar = mkMesh(gTaperedBox(0.08, 0.05, 0.16, 0.036, 0.14), 0xe6b43c, s * 0.11, 0.7, 0, sw, 0x664400, METAL_GOLD);
+        collar.rotation.z = -s * Math.PI * 0.5;
+        const cheek = mkMesh(gTaperedBox(0.22, 0.046, 0.13, 0.032, 0.32), 0x4b535e, s * 0.19, 0.7, 0, sw, 0x221818, METAL_STEEL);
         cheek.rotation.z = -s * Math.PI * 0.5;
-        const edge = mkMesh(gTaperedBox(0.36, 0.018, 0.24, 0.028, 0.08), 0xff6b2e, s * 0.28, 0.7, 0, sw, 0xe83810, {
-          tex: 'none',
-          roughness: 0.18,
-          metalness: 0.45,
-          unique: true,
-        });
+        const edge = mkMesh(gTaperedBox(0.39, 0.014, 0.25, 0.024, 0.09), fireCol, s * 0.3, 0.7, 0, sw, fireEm, SPIRIT_GEM);
         edge.rotation.z = -s * Math.PI * 0.5;
       }
     },
@@ -1062,25 +1097,22 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   halberd_sky: {
     auraPos: [0, 0.88, 0],
     emit: { guard: [0, 0.62, 0], mid: [0.08, 0.82, 0], tip: [0, 1.16, 0], cast: [0, 0.96, 0], alt: [0.17, 0.79, 0] },
-    build: ({ sw }) => {
-      // Skybreaker Dragon-Crescent Halberd with crimson silk tassel
-      mkMesh(gCyl(0.022, 0.025, 1.02, 6), 0x5c1a1e, 0, 0.38, 0, sw, 0, CLOTH_OPTS);
-      mkMesh(gCyl(0.034, 0.03, 0.08, 6), 0xffd23a, 0, -0.14, 0, sw, 0x664400, METAL_GOLD);
-      mkMesh(gCyl(0.04, 0.032, 0.1, 6), 0xffd23a, 0, 0.86, 0, sw, 0x664400, METAL_GOLD);
-      // Tall spearhead
-      mkMesh(gCone(0.056, 0.26, 4), 0xeef6ff, 0, 1.03, 0, sw, 0x3a4858, METAL_STEEL);
-      mkMesh(gOcta(0.038, 0), 0xff3b3b, 0, 0.88, 0.04, sw, 0xcc1820, { tex: 'none', unique: true });
-      // Crescent moon halberd blade on +X side & counter-spike on -X side
-      const crescent = mkMesh(gTaperedBox(0.034, 0.022, 0.11, 0.026, 0.34), 0xe6f0fa, 0.135, 0.78, 0, sw, 0x2c3c4c, METAL_STEEL);
+    build: ({ sw, wc, em }) => {
+      const bladeEm = em || 0xd81c24;
+      const edgeCol = wc || 0xff4646;
+      // Skybreaker Dragon-Crescent Halberd with dragon collar, twin-curve crescent blade & crimson tassel
+      mkMesh(gCyl(0.022, 0.026, 1.04, 6), 0x5c1a1e, 0, 0.38, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gCyl(0.035, 0.03, 0.085, 6), 0xffd23a, 0, -0.14, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gCyl(0.044, 0.033, 0.11, 8), 0xffd23a, 0, 0.86, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gCone(0.06, 0.28, 4), 0xf2f8ff, 0, 1.04, 0, sw, 0x3a4858, METAL_STEEL);
+      mkMesh(gOcta(0.042, 0), edgeCol, 0, 0.88, 0.042, sw, bladeEm, SPIRIT_GEM);
+      // Swept crescent moon blade on +X & golden counter-spike on -X
+      const crescent = mkMesh(gTaperedBox(0.036, 0.022, 0.12, 0.026, 0.36), 0xe8f2fc, 0.14, 0.78, 0, sw, 0x2c3c4c, METAL_STEEL);
       crescent.rotation.z = -0.35;
-      const crescentEdge = mkMesh(gTaperedBox(0.016, 0.012, 0.048, 0.014, 0.32), 0xff4646, 0.17, 0.79, 0, sw, 0xd81c24, {
-        tex: 'none',
-        unique: true,
-      });
+      const crescentEdge = mkMesh(gTaperedBox(0.016, 0.012, 0.052, 0.014, 0.34), edgeCol, 0.175, 0.79, 0, sw, bladeEm, SPIRIT_GEM);
       crescentEdge.rotation.z = -0.35;
-      mkMesh(gCone(0.032, 0.14, 4), 0xffd23a, -0.09, 0.85, 0, sw, 0x664400, METAL_GOLD).rotation.z = Math.PI * 0.56;
-      // Flowing crimson tassel hanging from collar
-      const tassel = mkMesh(gCone(0.034, 0.18, 6), 0xe0283c, -0.045, 0.72, 0.02, sw, 0x5a0a14, CLOTH_OPTS);
+      mkMesh(gCone(0.034, 0.15, 4), 0xffd23a, -0.095, 0.85, 0, sw, 0x664400, METAL_GOLD).rotation.z = Math.PI * 0.56;
+      const tassel = mkMesh(gCone(0.036, 0.19, 6), 0xe0283c, -0.048, 0.72, 0.02, sw, 0x5a0a14, CLOTH_OPTS);
       tassel.rotation.z = -0.15;
     },
   },
@@ -1089,93 +1121,102 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   staff_lotus: {
     auraPos: [0, 0.88, 0],
     emit: { guard: [0, 0.68, 0], mid: [0, 0.88, 0], tip: [0, 1.06, 0], cast: [0, 0.96, 0] },
-    build: ({ sw }) => {
-      mkMesh(gCyl(0.022, 0.026, 0.96, 6), 0x5a3668, 0, 0.34, 0, sw, 0, { tex: 'none', roughness: 0.55 });
-      mkMesh(gCyl(0.058, 0.034, 0.08, 6), 0xffd23a, 0, 0.82, 0, sw, 0x664400, METAL_GOLD);
+    build: ({ sw, wc, em }) => {
+      const orbCol = wc || 0x4aa8ff;
+      const orbEm = em || 0x2680ee;
+      // Sculpted Immortal Lotus Staff with 4-petal golden calyx & dual spirit halo rings
+      mkMesh(gCyl(0.022, 0.027, 0.98, 6), 0x523062, 0, 0.33, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gOcta(0.032, 0), 0xffd23a, 0, -0.16, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gCyl(0.062, 0.034, 0.09, 8), 0xffd23a, 0, 0.82, 0, sw, 0x664400, METAL_GOLD);
       for (const s of [-1, 1]) {
-        const prong = mkMesh(gTaperedBox(0.014, 0.016, 0.026, 0.024, 0.16), 0xffd23a, s * 0.068, 0.9, 0, sw, 0x664400, METAL_GOLD);
-        prong.rotation.z = -s * 0.3;
-        const prongZ = mkMesh(gTaperedBox(0.014, 0.014, 0.024, 0.022, 0.14), 0xffd23a, 0, 0.89, s * 0.06, sw, 0x664400, METAL_GOLD);
-        prongZ.rotation.x = s * 0.28;
+        const prong = mkMesh(gTaperedBox(0.016, 0.018, 0.03, 0.026, 0.17), 0xffd23a, s * 0.072, 0.91, 0, sw, 0x664400, METAL_GOLD);
+        prong.rotation.z = -s * 0.32;
+        const prongZ = mkMesh(gTaperedBox(0.016, 0.016, 0.028, 0.024, 0.15), 0xffd23a, 0, 0.9, s * 0.065, sw, 0x664400, METAL_GOLD);
+        prongZ.rotation.x = s * 0.3;
       }
-      const orb = mkMesh(gOcta(0.088, 0), 0x4aa8ff, 0, 0.96, 0, sw, 0x2680ee, {
-        tex: 'none',
-        roughness: 0.15,
-        metalness: 0.25,
-      });
+      const orb = mkMesh(gOcta(0.092, 0), orbCol, 0, 0.96, 0, sw, orbEm, SPIRIT_GEM);
       orb.castShadow = false;
-      const ring = mkMesh(gTorus(0.12, 0.012, 4, 8), 0x80e8ff, 0, 0.96, 0, sw, 0x40b8ff, { tex: 'none' });
+      const ring = mkMesh(gTorus(0.128, 0.012, 4, 12), 0x80e8ff, 0, 0.96, 0, sw, 0x40b8ff, SPIRIT_GEM);
       ring.rotation.x = Math.PI * 0.35;
-      const ring2 = mkMesh(gTorus(0.105, 0.01, 4, 8), 0xffd23a, 0, 0.96, 0, sw, 0x664400, METAL_GOLD);
+      const ring2 = mkMesh(gTorus(0.11, 0.01, 4, 12), 0xffd23a, 0, 0.96, 0, sw, 0x664400, METAL_GOLD);
       ring2.rotation.y = Math.PI * 0.35;
     },
   },
   scepter_loki: {
     auraPos: [0, 0.95, 0],
     emit: { guard: [0, 0.78, 0], mid: [0, 0.96, 0], tip: [0, 1.23, 0], cast: [0, 0.96, 0], alt: [0.115, 1.07, 0], altL: [-0.115, 1.07, 0] },
-    build: ({ sw }) => {
-      // Loki's Golden Twin-Horn Mind-Stone Scepter
-      mkMesh(gCyl(0.022, 0.024, 0.88, 6), 0xd4a428, 0, 0.32, 0, sw, 0x553d00, METAL_GOLD);
-      mkMesh(gCyl(0.048, 0.03, 0.075, 6), 0xffd23a, 0, 0.78, 0, sw, 0x664400, METAL_GOLD);
-      // Twin curved golden crescent blades framing the blue Mind Stone
+    build: ({ sw, wc, em }) => {
+      const gemCol = wc || 0x64f0ff;
+      const gemEm = em || 0x20b8ff;
+      // Twin-Horn Golden Dominion Scepter with faceted Mind-Stone core
+      mkMesh(gCyl(0.023, 0.025, 0.88, 6), 0xd4a428, 0, 0.32, 0, sw, 0x553d00, METAL_GOLD);
+      mkMesh(gOcta(0.034, 0), gemCol, 0, -0.12, 0, sw, gemEm, SPIRIT_GEM);
+      mkMesh(gCyl(0.052, 0.03, 0.08, 8), 0xffd23a, 0, 0.78, 0, sw, 0x664400, METAL_GOLD);
       for (const s of [-1, 1]) {
-        const lowerHorn = mkMesh(gTaperedBox(0.022, 0.028, 0.03, 0.032, 0.24), 0xffd23a, s * 0.09, 0.9, 0, sw, 0x664400, METAL_GOLD);
+        const lowerHorn = mkMesh(gTaperedBox(0.024, 0.028, 0.034, 0.032, 0.25), 0xffd23a, s * 0.092, 0.9, 0, sw, 0x664400, METAL_GOLD);
         lowerHorn.rotation.z = -s * 0.42;
-        const upperBlade = mkMesh(gTaperedBox(0.016, 0.024, 0.026, 0.026, 0.22), 0xffd23a, s * 0.115, 1.07, 0, sw, 0x664400, METAL_GOLD);
+        const upperBlade = mkMesh(gTaperedBox(0.016, 0.024, 0.028, 0.026, 0.23), 0xffe478, s * 0.115, 1.07, 0, sw, 0x664400, METAL_GOLD);
         upperBlade.rotation.z = s * 0.35;
       }
-      // Forward spear prong
-      mkMesh(gCone(0.03, 0.16, 4), 0xffd23a, 0, 1.15, 0, sw, 0x664400, METAL_GOLD);
-      // Glowing Cyan Mind Stone orb at heart of scepter
-      const stone = mkMesh(gOcta(0.086, 0), 0x64f0ff, 0, 0.96, 0, sw, 0x20b8ff, {
-        tex: 'none',
-        roughness: 0.1,
-        metalness: 0.2,
-        unique: true,
-      });
+      mkMesh(gCone(0.034, 0.18, 4), 0xffd23a, 0, 1.16, 0, sw, 0x664400, METAL_GOLD);
+      const stone = mkMesh(gOcta(0.088, 0), gemCol, 0, 0.96, 0, sw, gemEm, SPIRIT_GEM);
       stone.castShadow = false;
+      mkMesh(gTorus(0.115, 0.009, 4, 12), gemCol, 0, 0.96, 0, sw, gemEm, SPIRIT_GEM).rotation.x = Math.PI * 0.38;
     },
   },
   wand_elder: {
     auraPos: [0, 0.65, 0],
     emit: { guard: [0, 0.14, 0], mid: [0, 0.42, 0], tip: [0, 0.66, 0], cast: [0, 0.65, 0] },
-    build: ({ sw }) => {
-      // Elder Wand: sculpted beaded walnut wand with glowing arcane tip
-      mkMesh(gCyl(0.012, 0.026, 0.62, 6), 0x4d3420, 0, 0.28, 0, sw, 0, { tex: 'none', roughness: 0.68 });
-      mkMesh(gCyl(0.03, 0.032, 0.08, 6), 0x362314, 0, 0.02, 0, sw, 0, { tex: 'none', roughness: 0.72 });
-      // Signature Elder Wand wooden bead nodes along the shaft
+    build: ({ sw, wc, em }) => {
+      const sparkCol = wc || 0xc8fbff;
+      const sparkEm = em || 0x70e8ff;
+      // Sculpted Ancient Elderwood Wand with gold rune collar & radiant astral spark
+      mkMesh(gCyl(0.012, 0.027, 0.62, 6), 0x4d3420, 0, 0.28, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gCyl(0.032, 0.034, 0.09, 6), 0x362314, 0, 0.02, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gTorus(0.03, 0.007, 4, 8), 0xd8a842, 0, 0.08, 0, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI / 2;
       for (const [yPos, rad] of [
-        [0.14, 0.03],
-        [0.25, 0.027],
-        [0.36, 0.024],
-        [0.46, 0.02],
+        [0.14, 0.031],
+        [0.25, 0.028],
+        [0.36, 0.025],
+        [0.46, 0.021],
       ]) {
-        mkMesh(gIco(rad, 0), 0x5c3e26, 0, yPos, 0, sw, 0, { tex: 'none', roughness: 0.6 });
+        mkMesh(gIco(rad, 0), 0x5e4028, 0, yPos, 0, sw, 0, CLOTH_OPTS);
       }
-      // Lumos spell spark at tip
-      const spark = mkMesh(gOcta(0.052, 0), 0xc8fbff, 0, 0.63, 0, sw, 0x70e8ff, {
-        tex: 'none',
-        roughness: 0.1,
-        unique: true,
-      });
+      const spark = mkMesh(gOcta(0.056, 0), sparkCol, 0, 0.635, 0, sw, sparkEm, SPIRIT_GEM);
       spark.castShadow = false;
+      mkMesh(gTorus(0.082, 0.008, 4, 12), sparkCol, 0, 0.635, 0, sw, sparkEm, SPIRIT_GEM).rotation.x = Math.PI * 0.3;
     },
   },
   fan_phoenix: {
     auraPos: [0, 0.56, 0],
     emit: { guard: [0, 0.24, 0.03], mid: [0, 0.48, 0], tip: [0, 0.68, 0], cast: [0, 0.65, 0], alt: [0.26, 0.5, 0], altL: [-0.26, 0.5, 0] },
-    build: ({ sw }) => {
-      // Immortal Vermilion Phoenix Feather Fan
-      mkMesh(gCyl(0.02, 0.024, 0.24, 6), 0x662218, 0, 0.04, 0, sw, 0, CLOTH_OPTS);
-      mkMesh(gCyl(0.042, 0.028, 0.06, 6), 0xffcf48, 0, 0.19, 0, sw, 0x664400, METAL_GOLD);
-      mkMesh(gOcta(0.044, 0), 0xff8234, 0, 0.24, 0.028, sw, 0xe84a10, { tex: 'none', unique: true });
-      // 7 splayed crimson-orange-gold phoenix feather ribs
+    build: ({ sw, wc, em }) => {
+      const fireCol = wc || 0xff4c24;
+      const fireEm = em || 0x9c2008;
+      // Immortal Vermilion Phoenix Plume Fan with gilded spine ribs & blazing ember core
+      mkMesh(gCyl(0.021, 0.025, 0.24, 6), 0x662218, 0, 0.04, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gOcta(0.028, 0), 0xffd23a, 0, -0.09, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gCyl(0.045, 0.028, 0.065, 8), 0xffcf48, 0, 0.19, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gOcta(0.048, 0), fireCol, 0, 0.24, 0.03, sw, fireEm, SPIRIT_GEM);
       for (let i = -3; i <= 3; i++) {
-        const ang = i * 0.26;
-        const len = 0.42 - Math.abs(i) * 0.022;
-        const rib = mkMesh(gTaperedBox(0.072, 0.018, 0.02, 0.014, len), i % 2 === 0 ? 0xff4c24 : 0xff922e, Math.sin(ang) * (len * 0.52), 0.23 + Math.cos(ang) * (len * 0.52), i * 0.004, sw, 0x9c2008, CLOTH_OPTS);
+        const ang = i * 0.255;
+        const len = 0.44 - Math.abs(i) * 0.024;
+        const cx = Math.sin(ang) * (len * 0.52);
+        const cy = 0.23 + Math.cos(ang) * (len * 0.52);
+        const rib = mkMesh(
+          gTaperedBox(0.076, 0.018, 0.02, 0.014, len),
+          i % 2 === 0 ? fireCol : 0xff922e,
+          cx,
+          cy,
+          i * 0.004,
+          sw,
+          fireEm,
+          CLOTH_OPTS
+        );
         rib.rotation.z = -ang;
-        const tip = mkMesh(gCone(0.028, 0.08, 4), 0xffe066, Math.sin(ang) * (len + 0.02), 0.23 + Math.cos(ang) * (len + 0.02), i * 0.004, sw, 0xffaa20, METAL_GOLD);
+        const spine = mkMesh(gCyl(0.006, 0.008, len * 0.9, 4), 0xffd866, cx, cy, i * 0.004 + 0.008, sw, 0x664400, METAL_GOLD);
+        spine.rotation.z = -ang;
+        const tip = mkMesh(gCone(0.03, 0.088, 4), 0xffe478, Math.sin(ang) * (len + 0.02), 0.23 + Math.cos(ang) * (len + 0.02), i * 0.004, sw, 0xffaa20, SPIRIT_GEM);
         tip.rotation.z = -ang;
       }
     },
@@ -1183,21 +1224,23 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   trident_abyss: {
     auraPos: [0, 0.94, 0],
     emit: { guard: [0, 0.78, 0], mid: [0, 0.92, 0], tip: [0, 1.21, 0], cast: [0, 0.86, 0.03], alt: [0.16, 1.12, 0], altL: [-0.16, 1.12, 0] },
-    build: ({ sw }) => {
-      // Abyssal Sea-Dragon Trident
-      mkMesh(gCyl(0.022, 0.026, 0.88, 6), 0x1a566e, 0, 0.3, 0, sw, 0x0c2838, METAL_STEEL);
-      mkMesh(gCyl(0.044, 0.032, 0.07, 6), 0xffd23a, 0, 0.74, 0, sw, 0x664400, METAL_GOLD);
-      mkMesh(gTaperedBox(0.32, 0.048, 0.2, 0.044, 0.055), 0xffd23a, 0, 0.78, 0, sw, 0x664400, METAL_GOLD);
-      // Glowing Abyssal Aqua Pearl at center of fork
-      mkMesh(gOcta(0.068, 0), 0x4ae8ff, 0, 0.84, 0.02, sw, 0x10a8e8, { tex: 'none', roughness: 0.1, unique: true });
-      // Center tall trident spearhead
-      mkMesh(gCyl(0.018, 0.022, 0.24, 5), 0x8ef2ff, 0, 0.94, 0, sw, 0x20a0e0, METAL_STEEL);
-      mkMesh(gCone(0.042, 0.18, 4), 0xd8fbff, 0, 1.12, 0, sw, 0x40c8ff, METAL_STEEL);
-      // Twin outer barbed tines
+    build: ({ sw, wc, em }) => {
+      const seaCol = wc || 0x4ae8ff;
+      const seaEm = em || 0x10a8e8;
+      // Abyssal Sea-Dragon Trident with swept barbed outer tines & glowing sea-pearl
+      mkMesh(gCyl(0.022, 0.026, 0.88, 6), 0x18526a, 0, 0.3, 0, sw, 0x0c2838, METAL_STEEL);
+      mkMesh(gCone(0.034, 0.1, 4), 0xffd23a, 0, -0.15, 0, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI;
+      mkMesh(gCyl(0.046, 0.032, 0.075, 8), 0xffd23a, 0, 0.74, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gTaperedBox(0.34, 0.05, 0.2, 0.046, 0.058), 0xffd23a, 0, 0.78, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gOcta(0.072, 0), seaCol, 0, 0.84, 0.022, sw, seaEm, SPIRIT_GEM);
+      mkMesh(gCyl(0.019, 0.023, 0.24, 6), 0x8ef2ff, 0, 0.94, 0, sw, 0x20a0e0, METAL_STEEL);
+      mkMesh(gCone(0.046, 0.2, 4), 0xe2fcff, 0, 1.13, 0, sw, 0x40c8ff, SPIRIT_GEM);
       for (const s of [-1, 1]) {
-        const arm = mkMesh(gCyl(0.014, 0.018, 0.22, 5), 0x5cd8ff, s * 0.145, 0.9, 0, sw, 0x1888cc, METAL_STEEL);
+        const elbow = mkMesh(gCyl(0.016, 0.02, 0.1, 5), 0xffd23a, s * 0.145, 0.8, 0, sw, 0x664400, METAL_GOLD);
+        elbow.rotation.z = -s * 0.45;
+        const arm = mkMesh(gCyl(0.015, 0.019, 0.23, 5), seaCol, s * 0.152, 0.91, 0, sw, seaEm, METAL_STEEL);
         arm.rotation.z = -s * 0.08;
-        const tip = mkMesh(gCone(0.032, 0.14, 4), 0xc4f6ff, s * 0.155, 1.05, 0, sw, 0x30b8ff, METAL_STEEL);
+        const tip = mkMesh(gCone(0.034, 0.15, 4), 0xc8f8ff, s * 0.162, 1.07, 0, sw, 0x30b8ff, SPIRIT_GEM);
         tip.rotation.z = -s * 0.08;
       }
     },
@@ -1205,109 +1248,102 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   wand_life: {
     auraPos: [0, 0.42, 0.04],
     emit: { guard: [0, 0.14, 0], mid: [0.015, 0.32, 0.02], tip: [0.015, 0.49, 0.04], cast: [0.015, 0.42, 0.06] },
-    build: ({ sw }) => {
-      // Curved Living Jade-Willow Healing Branch with lotus blossoms & dangling dewdrop (distinct from arcane wand!)
-      const b1 = mkMesh(gCyl(0.018, 0.025, 0.24, 6), 0x4b351e, 0, 0.08, 0, sw, 0, { tex: 'none', roughness: 0.7 });
+    build: ({ sw, wc, em }) => {
+      const bloomCol = wc || 0x80ffbe;
+      const bloomEm = em || 0x30e088;
+      // Living Jade-Willow Healing Branch with twin jade leaves, pink lotus buds & radiant dewdrop core
+      const b1 = mkMesh(gCyl(0.018, 0.026, 0.24, 6), 0x4b351e, 0, 0.08, 0, sw, 0, CLOTH_OPTS);
       b1.rotation.z = -0.08;
-      const b2 = mkMesh(gCyl(0.014, 0.018, 0.22, 6), 0x3b6e4e, 0.025, 0.26, 0.01, sw, 0x103820, { tex: 'none', roughness: 0.55 });
+      const b2 = mkMesh(gCyl(0.014, 0.018, 0.22, 6), 0x3b6e4e, 0.025, 0.26, 0.01, sw, 0x103820, CLOTH_OPTS);
       b2.rotation.z = 0.22;
-      const b3 = mkMesh(gCyl(0.01, 0.014, 0.18, 5), 0x489a6a, -0.015, 0.41, 0.02, sw, 0x185834, { tex: 'none', roughness: 0.48 });
+      const b3 = mkMesh(gCyl(0.01, 0.014, 0.18, 5), 0x489a6a, -0.015, 0.41, 0.02, sw, 0x185834, CLOTH_OPTS);
       b3.rotation.z = -0.26;
-      // Sprouting jade leaves & pink lotus blossoms along the living branch
       for (const [lx, ly, rz, col] of [
-        [0.055, 0.24, -0.65, 0x5ae088],
-        [-0.048, 0.34, 0.72, 0x6ef29c],
-        [0.048, 0.43, -0.58, 0xff94cc],
+        [0.058, 0.24, -0.65, 0x5ae088],
+        [-0.05, 0.34, 0.72, 0x6ef29c],
+        [0.05, 0.44, -0.58, 0xff94cc],
       ] as [number, number, number, number][]) {
-        const leaf = mkMesh(gCone(0.032, 0.1, 4), col, lx, ly, 0.02, sw, dimColor(col), { tex: 'none', roughness: 0.3 });
+        const leaf = mkMesh(gCone(0.034, 0.11, 4), col, lx, ly, 0.02, sw, dimColor(col), CLOTH_OPTS);
         leaf.rotation.z = rz;
       }
-      // Radiant hanging healing dewdrop pearl + golden blossom calyx at branch tip
-      mkMesh(gTorus(0.052, 0.009, 4, 10), 0xffd23a, 0.015, 0.49, 0.025, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI * 0.4;
-      const bloom = mkMesh(gOcta(0.058, 0), 0x80ffbe, 0.015, 0.41, 0.045, sw, 0x30e088, {
-        tex: 'none',
-        roughness: 0.12,
-        unique: true,
-      });
+      mkMesh(gTorus(0.056, 0.01, 4, 10), 0xffd23a, 0.015, 0.49, 0.025, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI * 0.4;
+      const bloom = mkMesh(gOcta(0.062, 0), bloomCol, 0.015, 0.41, 0.045, sw, bloomEm, SPIRIT_GEM);
       bloom.castShadow = false;
     },
   },
   gourd_jade: {
     auraPos: [0, 0.24, 0.06],
     emit: { guard: [0, 0.16, 0.03], mid: [0, 0.3, 0.03], tip: [0, 0.47, 0.03], cast: [0, 0.45, 0.03] },
-    build: ({ sw }) => {
-      // Grand Hand-Carried Jade & Gold Elixir Gourd (no wizard pole — unmistakably an alchemist's treasure vessel!)
-      mkMesh(gGourd(1.18), 0x389c78, 0, 0.16, 0.03, sw, 0x124834, { tex: 'none', roughness: 0.28, metalness: 0.22 });
-      mkMesh(gTorus(0.11, 0.018, 5, 10), 0xffcf48, 0, 0.23, 0.03, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI / 2;
-      mkMesh(gTorus(0.145, 0.016, 5, 10), 0xffcf48, 0, 0.06, 0.03, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI / 2;
-      // Crimson silk waist cord + dangling golden tassel
+    build: ({ sw, wc, em }) => {
+      const vaporCol = wc || 0xff92d8;
+      const vaporEm = em || 0xe848a8;
+      // Celestial Jade-Gold Elixir Gourd with silk waist sash, rune bands & luminous spirit vapor pearl
+      mkMesh(gGourd(1.2), 0x389c78, 0, 0.16, 0.03, sw, 0x124834, { tex: 'none', roughness: 0.25, metalness: 0.24 });
+      mkMesh(gTorus(0.112, 0.018, 5, 12), 0xffcf48, 0, 0.23, 0.03, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI / 2;
+      mkMesh(gTorus(0.148, 0.016, 5, 12), 0xffcf48, 0, 0.06, 0.03, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI / 2;
       mkMesh(gTaperedBox(0.16, 0.034, 0.17, 0.038, 0.028), 0xd83254, 0, 0.23, 0.03, sw, 0x601020, CLOTH_OPTS);
-      mkMesh(gTaperedBox(0.024, 0.024, 0.042, 0.024, 0.16), 0xd83254, 0.095, 0.14, 0.03, sw, 0x601020, CLOTH_OPTS).rotation.z = 0.24;
-      // Carved wooden stopper + glowing lotus-pink spirit elixir gem hovering at mouth
-      mkMesh(gCyl(0.03, 0.034, 0.06, 6), 0x84542d, 0, 0.36, 0.03, sw, 0, CLOTH_OPTS);
-      const vapor = mkMesh(gOcta(0.056, 0), 0xff92d8, 0, 0.44, 0.03, sw, 0xe848a8, {
-        tex: 'none',
-        roughness: 0.12,
-        unique: true,
-      });
+      mkMesh(gTaperedBox(0.024, 0.024, 0.044, 0.024, 0.17), 0xd83254, 0.098, 0.14, 0.03, sw, 0x601020, CLOTH_OPTS).rotation.z = 0.24;
+      mkMesh(gCyl(0.032, 0.036, 0.065, 6), 0x84542d, 0, 0.36, 0.03, sw, 0, CLOTH_OPTS);
+      const vapor = mkMesh(gOcta(0.06, 0), vaporCol, 0, 0.445, 0.03, sw, vaporEm, SPIRIT_GEM);
       vapor.castShadow = false;
+      mkMesh(gTorus(0.088, 0.008, 4, 12), 0x6effc8, 0, 0.44, 0.03, sw, 0x20d088, SPIRIT_GEM).rotation.x = Math.PI * 0.35;
     },
   },
   censer_lotus: {
     auraPos: [0.14, 0.36, 0.04],
     emit: { guard: [0, 0.25, 0], mid: [0.14, 0.27, 0], tip: [0.14, 0.4, 0], cast: [0.14, 0.31, 0.02] },
-    build: ({ sw }) => {
-      // Compact Handheld Ritual Lotus Incense Censer suspended from a gilded crane-hook handle
-      mkMesh(gCyl(0.02, 0.024, 0.38, 6), 0x4c2e18, 0, 0.1, 0, sw, 0, CLOTH_OPTS);
-      mkMesh(gCyl(0.034, 0.028, 0.05, 6), 0xffd23a, 0, 0.3, 0, sw, 0x664400, METAL_GOLD);
-      const arm = mkMesh(gCyl(0.016, 0.018, 0.18, 6), 0xffd23a, 0.065, 0.39, 0, sw, 0x664400, METAL_GOLD);
+    build: ({ sw, wc, em }) => {
+      const fireCol = wc || 0x68ffbe;
+      const fireEm = em || 0x20dc88;
+      // Handheld Crane-Hook Ritual Lotus Incense Censer
+      mkMesh(gCyl(0.02, 0.025, 0.38, 6), 0x4c2e18, 0, 0.1, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gCyl(0.035, 0.028, 0.055, 6), 0xffd23a, 0, 0.3, 0, sw, 0x664400, METAL_GOLD);
+      const arm = mkMesh(gCyl(0.016, 0.018, 0.185, 6), 0xffd23a, 0.065, 0.39, 0, sw, 0x664400, METAL_GOLD);
       arm.rotation.z = -0.82;
-      mkMesh(gCyl(0.01, 0.01, 0.11, 5), 0xffd23a, 0.14, 0.38, 0, sw, 0x664400, METAL_GOLD);
-      // Lotus petal censer bowl & pierced lid
-      mkMesh(gCyl(0.11, 0.072, 0.12, 8), 0xe6b43c, 0.14, 0.25, 0, sw, 0x664400, METAL_GOLD);
-      mkMesh(gCone(0.1, 0.1, 8), 0xd8a228, 0.14, 0.35, 0, sw, 0x664400, METAL_GOLD);
-      mkMesh(gTorus(0.108, 0.014, 4, 8), 0xff8ad4, 0.14, 0.28, 0, sw, 0xd04098, { tex: 'none' }).rotation.x = Math.PI / 2;
-      const flame = mkMesh(gOcta(0.058, 0), 0x68ffbe, 0.14, 0.27, 0, sw, 0x20dc88, {
-        tex: 'none',
-        roughness: 0.12,
-        unique: true,
-      });
+      mkMesh(gCyl(0.01, 0.01, 0.115, 5), 0xffd23a, 0.14, 0.38, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gCyl(0.114, 0.072, 0.125, 8), 0xe6b43c, 0.14, 0.25, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gCone(0.104, 0.105, 8), 0xd8a228, 0.14, 0.355, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gTorus(0.112, 0.014, 4, 10), 0xff8ad4, 0.14, 0.28, 0, sw, 0xd04098, SPIRIT_GEM).rotation.x = Math.PI / 2;
+      const flame = mkMesh(gOcta(0.062, 0), fireCol, 0.14, 0.275, 0, sw, fireEm, SPIRIT_GEM);
       flame.castShadow = false;
     },
   },
   bell_spirit: {
     auraPos: [0, 0.54, 0],
     emit: { guard: [0, 0.39, 0], mid: [0, 0.56, 0], tip: [0, 0.74, 0], cast: [0, 0.44, 0] },
-    build: ({ sw }) => {
-      // Ritual bronze-gold spirit bell on a lotus rod
-      mkMesh(gCyl(0.02, 0.024, 0.46, 6), 0x52321c, 0, 0.14, 0, sw, 0, CLOTH_OPTS);
-      mkMesh(gCyl(0.038, 0.026, 0.06, 6), 0xffd23a, 0, 0.39, 0, sw, 0x664400, METAL_GOLD);
-      // Golden halo arch around the spirit bell
-      mkMesh(gTorus(0.16, 0.014, 4, 14), 0xffd23a, 0, 0.56, 0, sw, 0x664400, METAL_GOLD);
-      mkMesh(gOcta(0.036, 0), 0x7effc8, 0, 0.74, 0, sw, 0x28c880, { tex: 'none', unique: true });
-      // Flared golden-bronze spirit bell + luminous clapper pearl
-      mkMesh(gCone(0.105, 0.2, 10), 0xf0be48, 0, 0.56, 0, sw, 0x664400, METAL_GOLD);
-      mkMesh(gTorus(0.102, 0.014, 4, 12), 0xffe478, 0, 0.46, 0, sw, 0x775200, METAL_GOLD).rotation.x = Math.PI / 2;
-      mkMesh(gOcta(0.042, 0), 0xfff088, 0, 0.44, 0, sw, 0xffcc28, { tex: 'none', roughness: 0.12, unique: true });
+    build: ({ sw, wc, em }) => {
+      const bellCol = wc || 0x7effc8;
+      const bellEm = em || 0x28c880;
+      // Soul-Resonance Bronze-Gold Spirit Bell on a rune wand with dual halo rings
+      mkMesh(gCyl(0.02, 0.025, 0.46, 6), 0x52321c, 0, 0.14, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gCyl(0.04, 0.026, 0.065, 8), 0xffd23a, 0, 0.39, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gTorus(0.165, 0.014, 4, 16), 0xffd23a, 0, 0.56, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gTorus(0.195, 0.008, 4, 14), bellCol, 0, 0.56, 0, sw, bellEm, SPIRIT_GEM).rotation.y = Math.PI * 0.25;
+      mkMesh(gOcta(0.038, 0), bellCol, 0, 0.745, 0, sw, bellEm, SPIRIT_GEM);
+      mkMesh(gCone(0.108, 0.21, 10), 0xf0be48, 0, 0.56, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gTorus(0.106, 0.015, 4, 12), 0xffe478, 0, 0.46, 0, sw, 0x775200, METAL_GOLD).rotation.x = Math.PI / 2;
+      mkMesh(gOcta(0.045, 0), 0xfff088, 0, 0.44, 0, sw, 0xffcc28, SPIRIT_GEM);
     },
   },
   scroll_alchemy: {
     auraPos: [0, 0.54, 0.04],
     emit: { guard: [0, 0.28, 0], mid: [0, 0.52, 0.04], tip: [0, 0.71, 0.02], cast: [0, 0.52, 0.05] },
-    build: ({ sw }) => {
-      // Unfurled radiant jade-gold alchemy scroll mounted on an immortal handle
-      mkMesh(gCyl(0.02, 0.022, 0.34, 6), 0x2a664c, 0, 0.1, 0, sw, 0, { tex: 'none', roughness: 0.45 });
-      mkMesh(gCyl(0.034, 0.026, 0.05, 6), 0xffd23a, 0, 0.28, 0, sw, 0x664400, METAL_GOLD);
-      // Scroll parchment body
-      mkMesh(gBox(0.32, 0.38, 0.022), 0xe6f8dc, 0, 0.52, 0.01, sw, 0x20683c, CLOTH_OPTS);
-      // Upper and lower golden scroll rollers
+    build: ({ sw, wc, em }) => {
+      const sigCol = wc || 0x6aff9c;
+      const sigEm = em || 0x20e070;
+      // Unfurled Immortal Dao-Alchemy Scroll with carved jade rollers & glowing sigil core
+      mkMesh(gCyl(0.02, 0.023, 0.34, 6), 0x2a664c, 0, 0.1, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gCyl(0.035, 0.026, 0.055, 8), 0xffd23a, 0, 0.28, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gBox(0.32, 0.38, 0.022), 0xeafae0, 0, 0.52, 0.01, sw, 0x20683c, CLOTH_OPTS);
+      for (const sx of [-0.16, 0.16]) {
+        mkMesh(gBox(0.022, 0.38, 0.028), 0xd4a438, sx, 0.52, 0.012, sw, 0x664400, METAL_GOLD);
+      }
       for (const yPos of [0.33, 0.71]) {
-        const roller = mkMesh(gCyl(0.024, 0.024, 0.4, 8), 0xffcf48, 0, yPos, 0.015, sw, 0x664400, METAL_GOLD);
+        const roller = mkMesh(gCyl(0.025, 0.025, 0.42, 8), 0xffcf48, 0, yPos, 0.015, sw, 0x664400, METAL_GOLD);
         roller.rotation.z = Math.PI / 2;
       }
-      // Glowing emerald alchemy sigil seal at scroll center
-      mkMesh(gOcta(0.072, 0), 0x6aff9c, 0, 0.52, 0.036, sw, 0x20e070, { tex: 'none', roughness: 0.1, unique: true });
-      mkMesh(gTorus(0.11, 0.01, 4, 12), 0xffd23a, 0, 0.52, 0.032, sw, 0x664400, METAL_GOLD);
+      mkMesh(gOcta(0.074, 0), sigCol, 0, 0.52, 0.038, sw, sigEm, SPIRIT_GEM);
+      mkMesh(gTorus(0.115, 0.01, 4, 14), 0xffd23a, 0, 0.52, 0.034, sw, 0x664400, METAL_GOLD);
     },
   },
 
@@ -1315,209 +1351,197 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
   bow_runic: {
     auraPos: [0, 0.04, 0.04],
     emit: { guard: [0, 0, 0.04], mid: [0, 0.03, 0.14], tip: [0, 0.03, 0.36], cast: [0, 0.03, 0.36] },
-    build: ({ sw }) => {
-      // Leather-wrapped riser grip centered cleanly inside the right palm
-      mkMesh(gCyl(0.026, 0.026, 0.22, 6), 0x5a3a1a, 0, 0, 0, sw, 0, { tex: 'none' });
-      mkMesh(gTaperedBox(0.052, 0.18, 0.06, 0.2, 0.065), 0x4e2d18, 0, 0, 0.035, sw, 0, { tex: 'none' });
-      // Recurve golden bow arc: belly forward at z=+0.04, limb tips sweeping cleanly back to (0, ±0.38, -0.18)
+    build: ({ sw, wc, em }) => {
+      const arrowCol = wc || 0xffb830;
+      const arrowEm = em || 0xe08010;
+      // Sculpted Golden Recurve Spirit Bow with rune limb tips, bowstring & radiant fletched arrow
+      mkMesh(gCyl(0.026, 0.026, 0.22, 6), 0x5a3a1a, 0, 0, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gTaperedBox(0.054, 0.18, 0.062, 0.2, 0.068), 0x4e2d18, 0, 0, 0.035, sw, 0, CLOTH_OPTS);
       const bowR = 0.438;
       const bowArc = 2.101;
-      const bowFrame = mkMesh(
-        gTorus(bowR, 0.026, 4, 12, bowArc),
-        0xd99f26,
-        0,
-        0,
-        -0.398,
-        sw,
-        0x664400,
-        METAL_GOLD
-      );
+      const bowFrame = mkMesh(gTorus(bowR, 0.026, 4, 14, bowArc), 0xd99f26, 0, 0, -0.398, sw, 0x664400, METAL_GOLD);
       bowFrame.rotation.z = -bowArc * 0.5;
       bowFrame.rotation.y = -Math.PI * 0.5;
-      // Decorative rune tips at both bow ends
       for (const s of [-1, 1]) {
-        mkMesh(gOcta(0.03, 0), 0xffcf55, 0, s * 0.38, -0.18, sw, 0xaa6c10, METAL_GOLD);
+        mkMesh(gOcta(0.032, 0), 0xffcf55, 0, s * 0.38, -0.18, sw, 0xaa6c10, METAL_GOLD);
+        mkMesh(gOcta(0.02, 0), 0x60e8ff, 0, s * 0.25, -0.02, sw, 0x1090cc, SPIRIT_GEM);
       }
-      // Front arcane crystal on the bow riser
-      mkMesh(gOcta(0.038, 0), 0x60e8ff, 0, 0.06, 0.075, sw, 0x1090cc, { tex: 'none' });
-      // Glowing taut bowstring joining top and bottom tips at z=-0.18
-      mkMesh(gCyl(0.01, 0.01, 0.76, 4), 0xffcf55, 0, 0, -0.18, sw, 0xffaa00, { tex: 'none' });
-      // Nocked golden spirit arrow pointing cleanly forward along +Z
-      const bolt = mkMesh(gCyl(0.014, 0.014, 0.48, 5), 0xffb830, 0, 0.03, 0.06, sw, 0xe08010, { tex: 'none' });
+      mkMesh(gOcta(0.042, 0), 0x60e8ff, 0, 0.06, 0.078, sw, 0x1090cc, SPIRIT_GEM);
+      mkMesh(gCyl(0.01, 0.01, 0.76, 4), 0xffcf55, 0, 0, -0.18, sw, 0xffaa00, SPIRIT_GEM);
+      // Fletched glowing spirit arrow along +Z
+      const bolt = mkMesh(gCyl(0.014, 0.014, 0.48, 5), arrowCol, 0, 0.03, 0.06, sw, arrowEm, SPIRIT_GEM);
       bolt.rotation.x = Math.PI / 2;
-      mkMesh(gCone(0.04, 0.11, 4), 0xffe880, 0, 0.03, 0.34, sw, 0xffcc20, METAL_GOLD).rotation.x = Math.PI / 2;
+      mkMesh(gCone(0.042, 0.12, 4), 0xfff099, 0, 0.03, 0.34, sw, 0xffcc20, SPIRIT_GEM).rotation.x = Math.PI / 2;
+      mkMesh(gBox(0.056, 0.008, 0.07), 0x60e8ff, 0, 0.03, -0.15, sw, 0x1090cc, SPIRIT_GEM);
     },
   },
   crossbow_dragon: {
     auraPos: [0, 0.32, 0.38],
     emit: { guard: [0, 0.26, 0.16], mid: [0, 0.305, 0.38], tip: [0, 0.305, 0.6], cast: [0, 0.305, 0.6], alt: [0.34, 0.26, 0.28], altL: [-0.34, 0.26, 0.28] },
-    build: ({ sw }) => {
-      // Repeating Mechanical Dragon Crossbow (horizontal bow arms along X, barrel along +Z)
-      mkMesh(gCyl(0.023, 0.025, 0.2, 5), 0x3b2618, 0, 0.05, 0, sw, 0, CLOTH_OPTS);
-      mkMesh(gBox(0.075, 0.075, 0.54), 0x2a3442, 0, 0.26, 0.16, sw, 0x101824, METAL_STEEL);
-      // Revolving repeating bolt drum magazine on top
-      const mag = mkMesh(gCyl(0.055, 0.055, 0.14, 8), 0xd8a83c, 0, 0.35, 0.08, sw, 0x664400, METAL_GOLD);
+    build: ({ sw, wc, em }) => {
+      const boltCol = wc || 0x70f0ff;
+      const boltEm = em || 0x20c8ff;
+      // Repeating Dragon-Prodded Crossbow with rotary drum, swept limbs & energy rail
+      mkMesh(gCyl(0.023, 0.025, 0.2, 6), 0x3b2618, 0, 0.05, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gTaperedBox(0.08, 0.08, 0.07, 0.06, 0.56), 0x26303e, 0, 0.26, 0.16, sw, 0x101824, DARK_IRON).rotation.x = Math.PI / 2;
+      const mag = mkMesh(gCyl(0.058, 0.058, 0.145, 8), 0xd8a83c, 0, 0.355, 0.08, sw, 0x664400, METAL_GOLD);
       mag.rotation.x = Math.PI / 2;
-      // Swept mechanical dragon bow limbs extending left/right along X
       for (const s of [-1, 1]) {
-        const limb = mkMesh(gTaperedBox(0.032, 0.042, 0.048, 0.052, 0.34), 0xffc948, s * 0.18, 0.26, 0.36, sw, 0x664400, METAL_GOLD);
+        const limb = mkMesh(gTaperedBox(0.034, 0.044, 0.05, 0.054, 0.35), 0xffc948, s * 0.18, 0.26, 0.36, sw, 0x664400, METAL_GOLD);
         limb.rotation.z = -s * Math.PI * 0.5;
         limb.rotation.y = -s * 0.35;
-        mkMesh(gOcta(0.028, 0), 0x52e8ff, s * 0.34, 0.26, 0.28, sw, 0x10a8e0, { tex: 'none', unique: true });
+        mkMesh(gOcta(0.03, 0), boltCol, s * 0.345, 0.26, 0.28, sw, boltEm, SPIRIT_GEM);
       }
-      // Glowing cyan spirit bolt nocked on rail
-      const bolt = mkMesh(gCyl(0.015, 0.015, 0.52, 5), 0x70f0ff, 0, 0.305, 0.26, sw, 0x20c8ff, { tex: 'none', unique: true });
+      const bolt = mkMesh(gCyl(0.015, 0.015, 0.52, 5), boltCol, 0, 0.305, 0.26, sw, boltEm, SPIRIT_GEM);
       bolt.rotation.x = Math.PI / 2;
-      mkMesh(gCone(0.042, 0.12, 4), 0xd4fcff, 0, 0.305, 0.54, sw, 0x48dcff, { tex: 'none', unique: true }).rotation.x = Math.PI / 2;
+      mkMesh(gCone(0.044, 0.13, 4), 0xe6feff, 0, 0.305, 0.55, sw, boltEm, SPIRIT_GEM).rotation.x = Math.PI / 2;
     },
   },
   compass_bagua: {
     auraPos: [0, 0.52, 0.08],
     emit: { guard: [0, 0.25, 0], mid: [0, 0.52, 0.04], tip: [0, 0.74, 0.02], cast: [0, 0.52, 0.07] },
-    build: ({ sw }) => {
-      // Celestial Octagonal Bagua Array Astrolabe on ritual rod
-      mkMesh(gCyl(0.02, 0.023, 0.32, 6), 0x3b2a1c, 0, 0.08, 0, sw, 0, CLOTH_OPTS);
-      mkMesh(gCyl(0.036, 0.026, 0.05, 6), 0xffd23a, 0, 0.25, 0, sw, 0x664400, METAL_GOLD);
-      // Octagonal golden outer frame + dark jade inner compass plate
-      const plate = mkMesh(gCyl(0.24, 0.24, 0.036, 8), 0xe6b438, 0, 0.52, 0.02, sw, 0x664400, METAL_GOLD);
+    build: ({ sw, wc, em }) => {
+      const coreCol = wc || 0xffe266;
+      const coreEm = em || 0xffaa18;
+      // Celestial Octagonal Bagua Array Astrolabe with eight trigram markers & dual astral rings
+      mkMesh(gCyl(0.02, 0.024, 0.32, 6), 0x3b2a1c, 0, 0.08, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gCyl(0.038, 0.026, 0.055, 8), 0xffd23a, 0, 0.25, 0, sw, 0x664400, METAL_GOLD);
+      const plate = mkMesh(gCyl(0.245, 0.245, 0.036, 8), 0xe6b438, 0, 0.52, 0.02, sw, 0x664400, METAL_GOLD);
       plate.rotation.x = Math.PI / 2;
-      const inner = mkMesh(gCyl(0.18, 0.18, 0.044, 8), 0x162632, 0, 0.52, 0.02, sw, 0x0a1420, METAL_STEEL);
+      const inner = mkMesh(gCyl(0.185, 0.185, 0.044, 8), 0x142230, 0, 0.52, 0.02, sw, 0x0a1420, DARK_IRON);
       inner.rotation.x = Math.PI / 2;
-      // 8 trigram golden markers around rim + glowing star array core
       for (let k = 0; k < 8; k++) {
         const a = (k * Math.PI) / 4;
-        const tick = mkMesh(gBox(0.032, 0.016, 0.052), 0xffe478, Math.cos(a) * 0.205, 0.52 + Math.sin(a) * 0.205, 0.02, sw, 0x886200, METAL_GOLD);
+        const tick = mkMesh(gBox(0.034, 0.016, 0.052), 0xffe478, Math.cos(a) * 0.208, 0.52 + Math.sin(a) * 0.208, 0.02, sw, 0x886200, METAL_GOLD);
         tick.rotation.z = a;
       }
-      mkMesh(gTorus(0.125, 0.012, 4, 12), 0xffd23a, 0, 0.52, 0.048, sw, 0x664400, METAL_GOLD);
-      mkMesh(gOcta(0.068, 0), 0xffe266, 0, 0.52, 0.055, sw, 0xffaa18, { tex: 'none', roughness: 0.1, unique: true });
+      mkMesh(gTorus(0.13, 0.012, 4, 14), 0xffd23a, 0, 0.52, 0.048, sw, 0x664400, METAL_GOLD);
+      mkMesh(gTorus(0.088, 0.008, 4, 12), coreCol, 0, 0.52, 0.052, sw, coreEm, SPIRIT_GEM);
+      mkMesh(gOcta(0.068, 0), coreCol, 0, 0.52, 0.058, sw, coreEm, SPIRIT_GEM);
     },
   },
   chakram_star: {
     auraPos: [0, -0.05, 0.12],
     emit: { guard: [0, 0.14, 0], mid: [0, -0.04, 0.08], tip: [0, -0.08, 0.22], cast: [0, -0.05, 0.16], alt: [0.18, -0.04, 0.1], altL: [-0.18, -0.04, 0.1] },
-    build: ({ sw }) => {
-      // Forearm cuff (sized over sleeve) + floating Astral Starlight Bladed Chakram Ring
-      mkMesh(gCyl(0.144, 0.132, 0.26, 8), 0x3b2668, 0, 0.16, 0, sw, 0x1c1038, METAL_STEEL);
-      mkMesh(gCyl(0.152, 0.142, 0.07, 8), 0xffcf48, 0, 0.26, 0, sw, 0x664400, METAL_GOLD);
-      // Bladed Astral Chakram hovering cleanly at palm tip (-Y/+Z tilted)
-      mkMesh(gTorus(0.18, 0.022, 4, 16), 0xe6b842, 0, -0.04, 0.08, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI * 0.35;
-      mkMesh(gTorus(0.135, 0.014, 4, 14), 0xc288ff, 0, -0.04, 0.08, sw, 0x8638ff, { tex: 'none', unique: true }).rotation.x = Math.PI * 0.35;
+    build: ({ sw, wc, em }) => {
+      const starCol = wc || 0xc288ff;
+      const starEm = em || 0x8638ff;
+      // Forearm cuff + cleanly aligned Bladed Astral Starlight Chakram disc
+      mkMesh(gCyl(0.146, 0.132, 0.26, 8), 0x3b2668, 0, 0.16, 0, sw, 0x1c1038, METAL_STEEL);
+      mkMesh(gCyl(0.154, 0.142, 0.072, 8), 0xffcf48, 0, 0.26, 0, sw, 0x664400, METAL_GOLD);
+      const disc = grp();
+      disc.position.set(0, -0.04, 0.08);
+      disc.rotation.x = Math.PI * 0.35;
+      sw.add(disc);
+      mkMesh(gTorus(0.182, 0.022, 4, 16), 0xe6b842, 0, 0, 0, disc, 0x664400, METAL_GOLD);
+      mkMesh(gTorus(0.138, 0.014, 4, 14), starCol, 0, 0, 0, disc, starEm, SPIRIT_GEM);
       for (let k = 0; k < 6; k++) {
         const a = (k * Math.PI) / 3;
-        const blade = mkMesh(gCone(0.036, 0.12, 4), 0xf0f4ff, Math.cos(a) * 0.22, -0.04 + Math.sin(a) * 0.1, 0.08 + Math.sin(a) * 0.18, sw, 0x6a44b8, METAL_STEEL);
+        const blade = mkMesh(gCone(0.038, 0.13, 4), 0xf4f8ff, Math.cos(a) * 0.23, Math.sin(a) * 0.23, 0, disc, 0x6a44b8, METAL_STEEL);
         blade.rotation.z = a - Math.PI * 0.5;
+        mkMesh(gOcta(0.018, 0), starCol, Math.cos(a) * 0.182, Math.sin(a) * 0.182, 0.016, disc, starEm, SPIRIT_GEM);
       }
-      mkMesh(gOcta(0.056, 0), 0xd49eff, 0, -0.04, 0.08, sw, 0x9040ff, { tex: 'none', roughness: 0.1, unique: true });
+      mkMesh(gOcta(0.058, 0), starCol, 0, 0, 0, disc, starEm, SPIRIT_GEM);
     },
   },
   // --- Artisan / Mechanic (5): Antique Robots & Vintage Launchers ---
   launcher_rust: {
     auraPos: [0, 0.26, 0.42],
     emit: { guard: [0, 0.25, 0.12], mid: [0, 0.25, 0.3], tip: [0, 0.25, 0.49], cast: [0, 0.25, 0.49] },
-    build: ({ sw }) => {
-      // Vintage Rusted Iron & Tarnished Brass Steam Hand-Launcher (+Z barrel)
+    build: ({ sw, wc, em }) => {
+      const coalCol = wc || 0xff8c2e;
+      const coalEm = em || 0xe85a10;
+      // Vintage Rusted Iron & Brass Steam Hand-Launcher with riveted bands & furnace core (+Z barrel)
       mkMesh(gCyl(0.025, 0.028, 0.2, 6), 0x4e301a, 0, 0.04, 0, sw, 0, CLOTH_OPTS);
-      mkMesh(gBox(0.065, 0.075, 0.14), 0x6e472c, 0, 0.16, 0.01, sw, 0, METAL_STEEL);
-      // Oxidized iron boiler chamber along +Z
-      const body = mkMesh(gCyl(0.074, 0.082, 0.44, 8), 0x5c4230, 0, 0.25, 0.12, sw, 0x22140c, METAL_STEEL);
+      mkMesh(gBox(0.068, 0.075, 0.15), 0x6e472c, 0, 0.16, 0.01, sw, 0, METAL_STEEL);
+      const body = mkMesh(gCyl(0.076, 0.084, 0.44, 8), 0x5c4230, 0, 0.25, 0.12, sw, 0x22140c, METAL_STEEL);
       body.rotation.x = Math.PI / 2;
-      // Tarnished iron/brass reinforcing rings
       for (const zPos of [-0.05, 0.12, 0.29]) {
-        const ring = mkMesh(gCyl(0.088, 0.088, 0.036, 8), zPos === 0.12 ? 0xa87e38 : 0x454c54, 0, 0.25, zPos, sw, 0x3a2810, METAL_GOLD);
+        const ring = mkMesh(gCyl(0.09, 0.09, 0.038, 8), zPos === 0.12 ? 0xb88b3a : 0x454c54, 0, 0.25, zPos, sw, 0x3a2810, METAL_GOLD);
         ring.rotation.x = Math.PI / 2;
       }
-      // Flared tarnished brass bell muzzle (+Z) + glowing coal-amber core
-      const muzzle = mkMesh(gCyl(0.104, 0.072, 0.14, 8), 0xb88b3a, 0, 0.25, 0.4, sw, 0x4a320c, METAL_GOLD);
+      const muzzle = mkMesh(gCyl(0.108, 0.074, 0.15, 8), 0xc89840, 0, 0.25, 0.4, sw, 0x4a320c, METAL_GOLD);
       muzzle.rotation.x = Math.PI / 2;
-      mkMesh(gOcta(0.048, 0), 0xff8c2e, 0, 0.25, 0.45, sw, 0xe85a10, { tex: 'none', roughness: 0.15, unique: true });
-      // Crooked rear steam chimney & glowing brass pressure gauge
-      const pipe = mkMesh(gCyl(0.022, 0.026, 0.16, 6), 0x7c5334, 0, 0.36, -0.06, sw, 0, METAL_STEEL);
+      mkMesh(gOcta(0.052, 0), coalCol, 0, 0.25, 0.455, sw, coalEm, SPIRIT_GEM);
+      const pipe = mkMesh(gCyl(0.022, 0.026, 0.17, 6), 0x7c5334, 0, 0.36, -0.06, sw, 0, METAL_STEEL);
       pipe.rotation.x = -0.35;
-      mkMesh(gCyl(0.038, 0.038, 0.022, 8), 0xffb848, 0.082, 0.27, 0.06, sw, 0xe07818, { tex: 'none', unique: true }).rotation.z = Math.PI / 2;
+      mkMesh(gCyl(0.04, 0.04, 0.024, 8), 0xffb848, 0.084, 0.27, 0.06, sw, 0xe07818, SPIRIT_GEM).rotation.z = Math.PI / 2;
     },
   },
   bot_clockwork: {
     auraPos: [0, 0.44, 0.12],
     emit: { guard: [0, 0.28, 0], mid: [0, 0.29, 0.12], tip: [0.155, 0.29, 0.21], cast: [0.155, 0.29, 0.21], alt: [0.155, 0.29, 0.21], altL: [-0.155, 0.29, 0.21] },
-    build: ({ sw }) => {
-      // Antique Tarnished Bronze & Patinated Copper Wind-Up Automaton (upright +Y, facing +Z)
+    build: ({ sw, wc, em }) => {
+      const coreCol = wc || 0x5ef0d4;
+      const coreEm = em || 0x18c4a8;
+      // Brass & Verdigris Clockwork Spirit Automaton (upright +Y, facing +Z)
       mkMesh(gCyl(0.023, 0.025, 0.16, 6), 0x4e301a, 0, 0.03, 0, sw, 0, CLOTH_OPTS);
-      mkMesh(gCyl(0.115, 0.075, 0.045, 8), 0x9c7634, 0, 0.14, 0, sw, 0x44300c, METAL_GOLD);
-      // Patinated verdigris-copper riveted chassis torso
+      mkMesh(gCyl(0.118, 0.075, 0.048, 8), 0x9c7634, 0, 0.14, 0, sw, 0x44300c, METAL_GOLD);
       mkMesh(gBox(0.24, 0.22, 0.18), 0x4e7468, 0, 0.28, 0, sw, 0x162c24, METAL_STEEL);
-      mkMesh(gBox(0.255, 0.045, 0.195), 0xa87e38, 0, 0.21, 0, sw, 0x4a340e, METAL_GOLD);
-      // Exposed clockwork brass gear + glowing furnace chest core
-      const gear = mkMesh(gCyl(0.065, 0.065, 0.026, 8), 0xd8a842, 0, 0.29, 0.095, sw, 0x664400, METAL_GOLD);
+      mkMesh(gBox(0.258, 0.046, 0.198), 0xa87e38, 0, 0.21, 0, sw, 0x4a340e, METAL_GOLD);
+      const gear = mkMesh(gCyl(0.068, 0.068, 0.028, 8), 0xd8a842, 0, 0.29, 0.095, sw, 0x664400, METAL_GOLD);
       gear.rotation.x = Math.PI / 2;
-      mkMesh(gOcta(0.042, 0), 0x5ef0d4, 0, 0.29, 0.115, sw, 0x18c4a8, { tex: 'none', roughness: 0.12, unique: true });
-      // Slightly crooked vintage brass automaton head facing +Z
+      mkMesh(gOcta(0.045, 0), coreCol, 0, 0.29, 0.116, sw, coreEm, SPIRIT_GEM);
       const head = mkMesh(gBox(0.18, 0.14, 0.16), 0x9c7636, 0, 0.47, 0.01, sw, 0x3c280c, METAL_GOLD);
-      head.rotation.z = 0.05;
-      // Mismatched retro glowing lens eyes (cyan CRT + small amber dial)
-      const eyeL = mkMesh(gCyl(0.034, 0.034, 0.03, 8), 0x72f6ff, -0.044, 0.48, 0.092, sw, 0x20d0ff, { tex: 'none', unique: true });
+      head.rotation.z = 0.04;
+      const eyeL = mkMesh(gCyl(0.035, 0.035, 0.03, 8), 0x72f6ff, -0.044, 0.48, 0.092, sw, 0x20d0ff, SPIRIT_GEM);
       eyeL.rotation.x = Math.PI / 2;
-      const eyeR = mkMesh(gCyl(0.024, 0.024, 0.028, 8), 0xffb844, 0.046, 0.46, 0.092, sw, 0xe87818, { tex: 'none', unique: true });
+      const eyeR = mkMesh(gCyl(0.025, 0.025, 0.028, 8), 0xffb844, 0.046, 0.46, 0.092, sw, 0xe87818, SPIRIT_GEM);
       eyeR.rotation.x = Math.PI / 2;
-      // Bent copper antenna on head + glowing bulb
       const ant = mkMesh(gCyl(0.008, 0.012, 0.14, 5), 0x8c5234, -0.04, 0.6, -0.01, sw, 0, METAL_GOLD);
       ant.rotation.z = 0.18;
-      mkMesh(gIco(0.024, 0), 0xff8c32, -0.055, 0.67, -0.01, sw, 0xe85a10, { tex: 'none', unique: true });
-      // Brass wind-up key on its back (-Z)
+      mkMesh(gIco(0.025, 0), 0xff8c32, -0.055, 0.67, -0.01, sw, 0xe85a10, SPIRIT_GEM);
       const stem = mkMesh(gCyl(0.014, 0.014, 0.1, 6), 0xd8a842, 0, 0.29, -0.12, sw, 0x664400, METAL_GOLD);
       stem.rotation.x = Math.PI / 2;
       mkMesh(gTorus(0.04, 0.01, 4, 8), 0xe6b84c, 0, 0.33, -0.165, sw, 0x664400, METAL_GOLD).rotation.y = Math.PI / 2;
       mkMesh(gTorus(0.04, 0.01, 4, 8), 0xe6b84c, 0, 0.25, -0.165, sw, 0x664400, METAL_GOLD).rotation.y = Math.PI / 2;
-      // Twin stubby forearm cannon pods aiming +Z
       for (const s of [-1, 1]) {
         const arm = mkMesh(gCyl(0.032, 0.036, 0.18, 6), 0x6a503a, s * 0.155, 0.29, 0.07, sw, 0, METAL_STEEL);
         arm.rotation.x = Math.PI / 2;
-        const nozzle = mkMesh(gCyl(0.024, 0.03, 0.05, 6), 0xd8a842, s * 0.155, 0.29, 0.17, sw, 0x664400, METAL_GOLD);
+        const nozzle = mkMesh(gCyl(0.024, 0.032, 0.055, 6), 0xd8a842, s * 0.155, 0.29, 0.175, sw, 0x664400, METAL_GOLD);
         nozzle.rotation.x = Math.PI / 2;
+        mkMesh(gOcta(0.018, 0), coreCol, s * 0.155, 0.29, 0.205, sw, coreEm, SPIRIT_GEM);
       }
     },
   },
   bot_scrap: {
     auraPos: [0, 0.42, 0.12],
     emit: { guard: [0, 0.28, 0], mid: [-0.065, 0.29, 0.1], tip: [0.155, 0.28, 0.23], cast: [0.155, 0.28, 0.23], alt: [-0.065, 0.29, 0.1], altL: [-0.155, 0.27, 0.22] },
-    build: ({ sw }) => {
-      // Weathered Riveted Scrap-Iron Repair Robot (upright +Y, facing +Z)
+    build: ({ sw, wc, em }) => {
+      const coreCol = wc || 0x68f49c;
+      const coreEm = em || 0x20c868;
+      // Riveted Scrap-Iron Forge Sentinel Robot (upright +Y, facing +Z)
       mkMesh(gCyl(0.023, 0.025, 0.16, 6), 0x4e301a, 0, 0.03, 0, sw, 0, CLOTH_OPTS);
       mkMesh(gBox(0.16, 0.04, 0.14), 0x525860, 0, 0.14, 0, sw, 0, METAL_STEEL);
-      // Welded dark-iron scrap torso + rusted patch plate
       mkMesh(gBox(0.24, 0.22, 0.18), 0x464a50, 0, 0.28, 0, sw, 0x161a1e, METAL_STEEL);
       const patch = mkMesh(gBox(0.14, 0.12, 0.025), 0x8a4c2a, 0.04, 0.27, 0.09, sw, 0, METAL_STEEL);
       patch.rotation.z = -0.14;
-      // Exposed glowing emerald spirit-repair core cylinder on left chest
-      mkMesh(gCyl(0.032, 0.032, 0.14, 6), 0x68f49c, -0.065, 0.29, 0.095, sw, 0x20c868, { tex: 'none', unique: true });
-      // Cylindrical welded-bucket head + single large green repair-visor lens
+      mkMesh(gCyl(0.034, 0.034, 0.14, 6), coreCol, -0.065, 0.29, 0.095, sw, coreEm, SPIRIT_GEM);
       mkMesh(gCyl(0.095, 0.105, 0.15, 8), 0x5c646e, 0, 0.47, 0, sw, 0x1c2228, METAL_STEEL);
       mkMesh(gCyl(0.108, 0.108, 0.032, 8), 0x7c4828, 0, 0.54, 0, sw, 0, METAL_STEEL);
-      const visor = mkMesh(gCyl(0.045, 0.045, 0.032, 8), 0x74ffaa, 0, 0.47, 0.096, sw, 0x26d872, { tex: 'none', unique: true });
+      const visor = mkMesh(gCyl(0.046, 0.046, 0.032, 8), coreCol, 0, 0.47, 0.096, sw, coreEm, SPIRIT_GEM);
       visor.rotation.x = Math.PI / 2;
-      // Rear exhaust chimney pipe
       const exh = mkMesh(gCyl(0.02, 0.024, 0.22, 6), 0x6e4a32, -0.07, 0.41, -0.11, sw, 0, METAL_STEEL);
       exh.rotation.x = -0.32;
-      // Left wrench-claw arm + Right copper blaster arm aiming +Z
       const armL = mkMesh(gBox(0.055, 0.055, 0.2), 0x7a5638, -0.155, 0.28, 0.08, sw, 0, METAL_STEEL);
       armL.rotation.x = 0.08;
       mkMesh(gBox(0.09, 0.03, 0.07), 0xb88b3a, -0.155, 0.27, 0.2, sw, 0x4a320c, METAL_GOLD);
       const armR = mkMesh(gCyl(0.034, 0.038, 0.22, 6), 0x4f7868, 0.155, 0.28, 0.08, sw, 0, METAL_STEEL);
       armR.rotation.x = Math.PI / 2;
-      mkMesh(gOcta(0.028, 0), 0x68f49c, 0.155, 0.28, 0.21, sw, 0x1ec868, { tex: 'none', unique: true });
+      mkMesh(gOcta(0.03, 0), coreCol, 0.155, 0.28, 0.21, sw, coreEm, SPIRIT_GEM);
     },
   },
   launcher_gatling: {
     auraPos: [0, 0.26, 0.48],
     emit: { guard: [0, 0.25, 0.1], mid: [0, 0.252, 0.35], tip: [0, 0.252, 0.56], cast: [0, 0.252, 0.56], alt: [0.034, 0.285, 0.55], altL: [-0.034, 0.22, 0.55] },
-    build: ({ sw }) => {
-      // Antique Wood & Rusted-Iron 4-Barrel Clockwork Repeater (+Z)
+    build: ({ sw, wc, em }) => {
+      const muzCol = wc || 0xffb844;
+      const muzEm = em || 0xe88018;
+      // 4-Barrel Brass & Iron Clockwork Spirit Gatling (+Z)
       mkMesh(gCyl(0.024, 0.026, 0.2, 6), 0x4e301a, 0, 0.04, 0, sw, 0, CLOTH_OPTS);
       mkMesh(gBox(0.11, 0.11, 0.24), 0x5c3e26, 0, 0.24, -0.02, sw, 0, CLOTH_OPTS);
-      // Brass side gear flywheel & crank
-      const flywheel = mkMesh(gCyl(0.088, 0.088, 0.03, 10), 0xc49438, 0.08, 0.24, 0.02, sw, 0x52380c, METAL_GOLD);
+      const flywheel = mkMesh(gCyl(0.09, 0.09, 0.03, 10), 0xc49438, 0.08, 0.24, 0.02, sw, 0x52380c, METAL_GOLD);
       flywheel.rotation.z = Math.PI / 2;
-      // 4 clustered oxidized-iron rotary barrels pointing +Z
       for (const [bx, by] of [
         [-0.032, 0.285],
         [0.032, 0.285],
@@ -1527,83 +1551,78 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
         const b = mkMesh(gCyl(0.02, 0.022, 0.46, 6), 0x4b535e, bx, by, 0.3, sw, 0x161c22, METAL_STEEL);
         b.rotation.x = Math.PI / 2;
       }
-      // Riveted tarnished copper barrel clamps
       for (const zClamp of [0.18, 0.36, 0.49]) {
-        const clamp = mkMesh(gCyl(0.068, 0.068, 0.034, 8), zClamp === 0.49 ? 0xc48c36 : 0x7c4a2e, 0, 0.252, zClamp, sw, 0x3a240e, METAL_GOLD);
+        const clamp = mkMesh(gCyl(0.07, 0.07, 0.036, 8), zClamp === 0.49 ? 0xc48c36 : 0x7c4a2e, 0, 0.252, zClamp, sw, 0x3a240e, METAL_GOLD);
         clamp.rotation.x = Math.PI / 2;
       }
-      mkMesh(gOcta(0.042, 0), 0xffb844, 0, 0.252, 0.54, sw, 0xe88018, { tex: 'none', unique: true });
+      mkMesh(gOcta(0.044, 0), muzCol, 0, 0.252, 0.545, sw, muzEm, SPIRIT_GEM);
     },
   },
   launcher_mortar: {
     auraPos: [0, 0.3, 0.44],
     emit: { guard: [0, 0.28, 0.1], mid: [0, 0.28, 0.3], tip: [0, 0.28, 0.48], cast: [0, 0.28, 0.48] },
-    build: ({ sw }) => {
-      // Heavy Antique Tarnished-Bronze Siege Cannon / Bombard (+Z)
+    build: ({ sw, wc, em }) => {
+      const shellCol = wc || 0xff6e2e;
+      const shellEm = em || 0xe84210;
+      // Heavy Tarnished-Bronze Siege Bombard Cannon (+Z)
       mkMesh(gCyl(0.026, 0.028, 0.2, 6), 0x4a2c16, 0, 0.04, 0, sw, 0, CLOTH_OPTS);
       mkMesh(gBox(0.14, 0.075, 0.32), 0x583c24, 0, 0.16, 0.06, sw, 0, CLOTH_OPTS);
-      // Heavy pot-bellied copper-iron bombard barrel
       const breech = mkMesh(gCyl(0.108, 0.095, 0.26, 10), 0x6e4a34, 0, 0.28, 0.02, sw, 0x26160c, METAL_STEEL);
       breech.rotation.x = Math.PI / 2;
-      const bore = mkMesh(gCyl(0.12, 0.105, 0.28, 10), 0x8e6432, 0, 0.28, 0.27, sw, 0x38240c, METAL_GOLD);
+      const bore = mkMesh(gCyl(0.122, 0.105, 0.28, 10), 0x8e6432, 0, 0.28, 0.27, sw, 0x38240c, METAL_GOLD);
       bore.rotation.x = Math.PI / 2;
-      // Heavy rusted iron hoops & flared bronze lip
       for (const zHoop of [-0.08, 0.12, 0.36]) {
-        const hoop = mkMesh(gTorus(0.114, 0.018, 4, 10), 0x3e444c, 0, 0.28, zHoop, sw, 0x14181e, METAL_STEEL);
-        hoop.position.z = zHoop;
+        mkMesh(gTorus(0.116, 0.018, 4, 10), 0x3e444c, 0, 0.28, zHoop, sw, 0x14181e, DARK_IRON);
       }
-      const rim = mkMesh(gTorus(0.118, 0.022, 5, 12), 0xd4a23c, 0, 0.28, 0.415, sw, 0x664400, METAL_GOLD);
-      rim.position.z = 0.415;
-      // Glowing molten spirit-shell peeking at mouth + fuse spark on top
-      mkMesh(gIco(0.074, 0), 0xff6e2e, 0, 0.28, 0.43, sw, 0xe84210, { tex: 'none', roughness: 0.18, unique: true });
-      mkMesh(gOcta(0.032, 0), 0xffcc48, 0, 0.39, -0.06, sw, 0xff9220, { tex: 'none', unique: true });
+      mkMesh(gTorus(0.12, 0.022, 5, 12), 0xd4a23c, 0, 0.28, 0.415, sw, 0x664400, METAL_GOLD);
+      mkMesh(gIco(0.076, 0), shellCol, 0, 0.28, 0.43, sw, shellEm, SPIRIT_GEM);
+      mkMesh(gOcta(0.034, 0), 0xffcc48, 0, 0.39, -0.06, sw, 0xff9220, SPIRIT_GEM);
     },
   },
   // Legacy Steward hammers kept for old save compatibility
   steward_mallet: {
     auraPos: [0, 0.44, 0.04],
     emit: { guard: [0, 0.2, 0], mid: [0, 0.46, 0], tip: [0, 0.56, 0], cast: [0, 0.46, 0.09] },
-    build: ({ sw }) => {
-      // Refined Xianxia artisan mallet with hardwood haft, brass bands & jade core
+    build: ({ sw, wc, em }) => {
       mkMesh(gCyl(0.024, 0.026, 0.56, 6), 0x5f381c, 0, 0.18, 0, sw, 0, CLOTH_OPTS);
-      mkMesh(gCyl(0.032, 0.032, 0.04, 6), 0xd8a848, 0, -0.08, 0, sw, 0x664400, METAL_GOLD);
-      const head = mkMesh(gCyl(0.088, 0.088, 0.24, 8), 0xc7923c, 0, 0.46, 0, sw, 0x4a2f08, METAL_GOLD);
+      mkMesh(gCyl(0.034, 0.032, 0.045, 6), 0xd8a848, 0, -0.08, 0, sw, 0x664400, METAL_GOLD);
+      const head = mkMesh(gCyl(0.09, 0.09, 0.25, 8), 0xc7923c, 0, 0.46, 0, sw, 0x4a2f08, METAL_GOLD);
       head.rotation.z = Math.PI / 2;
       for (const s of [-1, 1]) {
-        const cap = mkMesh(gCyl(0.095, 0.082, 0.045, 8), 0x5c6674, s * 0.12, 0.46, 0, sw, 0, METAL_STEEL);
+        const cap = mkMesh(gCyl(0.098, 0.084, 0.048, 8), 0x5c6674, s * 0.125, 0.46, 0, sw, 0, METAL_STEEL);
         cap.rotation.z = Math.PI / 2;
       }
-      mkMesh(gOcta(0.038, 0), 0x62f0a8, 0, 0.46, 0.086, sw, 0x16a868, { tex: 'none', roughness: 0.15 });
+      mkMesh(gOcta(0.042, 0), wc || 0x62f0a8, 0, 0.46, 0.088, sw, em || 0x16a868, SPIRIT_GEM);
     },
   },
   hammer_earth_anvil: {
     auraPos: [0, 0.48, 0.04],
     emit: { guard: [0, 0.2, 0], mid: [0, 0.49, 0], tip: [0, 0.59, 0], cast: [0, 0.49, 0.09] },
-    build: ({ sw }) => {
-      // Heavy bronze-iron earth anvil forge hammer with glowing amber earth core
-      mkMesh(gCyl(0.026, 0.028, 0.62, 6), 0x422a1a, 0, 0.2, 0, sw, 0, METAL_STEEL);
+    build: ({ sw, wc, em }) => {
+      mkMesh(gCyl(0.026, 0.028, 0.62, 6), 0x422a1a, 0, 0.2, 0, sw, 0, DARK_IRON);
       mkMesh(gCyl(0.036, 0.034, 0.05, 6), 0xe6a83c, 0, -0.09, 0, sw, 0x664400, METAL_GOLD);
-      mkMesh(gBox(0.32, 0.17, 0.17), 0x4d545e, 0, 0.49, 0, sw, 0x1c222a, METAL_STEEL);
+      const body = mkMesh(gCyl(0.11, 0.11, 0.32, 8), 0x4d545e, 0, 0.49, 0, sw, 0x1c222a, METAL_STEEL);
+      body.rotation.z = Math.PI / 2;
       for (const s of [-1, 1]) {
-        mkMesh(gBox(0.042, 0.2, 0.19), 0xd99b38, s * 0.155, 0.49, 0, sw, 0x5c3c0a, METAL_GOLD);
+        const band = mkMesh(gCyl(0.124, 0.102, 0.055, 8), 0xd99b38, s * 0.155, 0.49, 0, sw, 0x5c3c0a, METAL_GOLD);
+        band.rotation.z = Math.PI / 2;
       }
-      mkMesh(gOcta(0.05, 0), 0xffb83c, 0, 0.49, 0.09, sw, 0xff8c1a, { tex: 'none', roughness: 0.12, unique: true });
+      mkMesh(gOcta(0.052, 0), wc || 0xffb83c, 0, 0.49, 0.098, sw, em || 0xff8c1a, SPIRIT_GEM);
     },
   },
   hammer_jade_chisel: {
     auraPos: [0, 0.48, 0.04],
     emit: { guard: [0, 0.2, 0], mid: [0, 0.49, 0], tip: [0, 0.59, 0], cast: [0, 0.49, 0.1] },
-    build: ({ sw }) => {
-      // Celestial Jade Pillar War Hammer with gold lotus collar & emerald light core
+    build: ({ sw, wc, em }) => {
       mkMesh(gCyl(0.023, 0.025, 0.6, 6), 0x2d4a3a, 0, 0.19, 0, sw, 0, CLOTH_OPTS);
-      mkMesh(gCyl(0.035, 0.028, 0.06, 6), 0xffcf54, 0, 0.36, 0, sw, 0x664400, METAL_GOLD);
-      const head = mkMesh(gCyl(0.096, 0.096, 0.28, 6), 0x2eb87c, 0, 0.49, 0, sw, 0x146e48, METAL_STEEL);
+      mkMesh(gCyl(0.036, 0.028, 0.06, 6), 0xffcf54, 0, 0.36, 0, sw, 0x664400, METAL_GOLD);
+      const head = mkMesh(gCyl(0.098, 0.098, 0.29, 8), 0x2eb87c, 0, 0.49, 0, sw, 0x146e48, METAL_STEEL);
       head.rotation.z = Math.PI / 2;
       for (const s of [-1, 1]) {
-        const cap = mkMesh(gCyl(0.108, 0.088, 0.05, 6), 0xffd258, s * 0.145, 0.49, 0, sw, 0x77520a, METAL_GOLD);
+        const cap = mkMesh(gCyl(0.11, 0.09, 0.052, 8), 0xffd258, s * 0.148, 0.49, 0, sw, 0x77520a, METAL_GOLD);
         cap.rotation.z = Math.PI / 2;
       }
-      mkMesh(gOcta(0.048, 0), 0x7bffcc, 0, 0.49, 0.096, sw, 0x26e89a, { tex: 'none', roughness: 0.1, unique: true });
+      mkMesh(gOcta(0.05, 0), wc || 0x7bffcc, 0, 0.49, 0.098, sw, em || 0x26e89a, SPIRIT_GEM);
     },
   },
   // --- Lineages 6..11 Signature Tintable Weapon Builders ---
@@ -1611,34 +1630,40 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
     auraPos: [0, 0.9, 0],
     emit: { guard: [0, 0.1, 0.03], mid: [0, 0.56, 0], tip: [0, 1.15, 0], cast: [0, 0.9, 0] },
     build: ({ sw, wc, em }) => {
-      mkMesh(gCyl(0.026, 0.028, 0.24, 6), 0x3c2214, 0, -0.04, 0, sw, 0, CLOTH_OPTS);
-      mkMesh(gOcta(0.04, 0), 0xd4a448, 0, -0.17, 0, sw, 0x553800, METAL_GOLD);
-      mkMesh(gTaperedBox(0.3, 0.068, 0.22, 0.056, 0.054), 0x565e6a, 0, 0.09, 0, sw, 0x1e242c, METAL_STEEL);
-      mkMesh(gOcta(0.044, 0), wc, 0, 0.095, 0.04, sw, em, { tex: 'none', roughness: 0.15, unique: true });
-      mkMesh(gTaperedBox(0.115, 0.03, 0.145, 0.038, 0.86), 0x303640, 0, 0.53, 0, sw, 0x12161c, METAL_STEEL);
-      mkMesh(gTaperedBox(0.034, 0.034, 0.046, 0.04, 0.76), wc, 0, 0.5, 0, sw, em, { tex: 'none', roughness: 0.18, unique: true });
-      mkMesh(gCone(0.088, 0.18, 4), 0xc4ccd8, 0, 1.04, 0, sw, 0x2e3640, METAL_STEEL);
+      // Heavy Beveled Colossus War Cleaver with bronze ridge, glowing core & steel bevel edge
+      mkMesh(gCyl(0.027, 0.029, 0.24, 6), 0x3c2214, 0, -0.04, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gOcta(0.044, 0), 0xd4a448, 0, -0.175, 0, sw, 0x553800, METAL_GOLD);
+      mkMesh(gTaperedBox(0.32, 0.072, 0.24, 0.058, 0.058), 0x565e6a, 0, 0.09, 0, sw, 0x1e242c, METAL_STEEL);
+      for (const s of [-1, 1]) {
+        mkMesh(gCone(0.028, 0.09, 4), 0xd4a448, s * 0.175, 0.125, 0, sw, 0x553800, METAL_GOLD).rotation.z = -s * 0.65;
+      }
+      mkMesh(gOcta(0.048, 0), wc, 0, 0.095, 0.042, sw, em, SPIRIT_GEM);
+      mkMesh(gTaperedBox(0.118, 0.032, 0.15, 0.04, 0.86), 0x2c323c, 0, 0.53, 0, sw, 0x12161c, DARK_IRON);
+      mkMesh(gTaperedBox(0.132, 0.014, 0.165, 0.018, 0.82), 0xc4ccd8, 0, 0.52, 0, sw, 0x242a34, METAL_STEEL);
+      mkMesh(gTaperedBox(0.034, 0.038, 0.046, 0.044, 0.76), wc, 0, 0.5, 0, sw, em, SPIRIT_GEM);
+      mkMesh(gCone(0.092, 0.19, 4), 0xd0d8e4, 0, 1.05, 0, sw, 0x2e3640, METAL_STEEL);
     },
   },
   greatsword_abyss: {
     auraPos: [0, 0.96, 0],
     emit: { guard: [0, 0.11, 0.03], mid: [0, 0.58, 0], tip: [0, 1.2, 0], cast: [0, 0.96, 0] },
     build: ({ sw, wc, em }) => {
+      // Abyssal Sovereign Greatsword with horned gold guard, obsidian blade, spirit spine & floating halo
       mkMesh(gCyl(0.027, 0.029, 0.24, 6), 0x241620, 0, -0.05, 0, sw, 0, CLOTH_OPTS);
-      mkMesh(gOcta(0.044, 0), wc, 0, -0.18, 0, sw, em, { tex: 'none', unique: true });
-      mkMesh(gTaperedBox(0.34, 0.064, 0.24, 0.054, 0.056), 0x282432, 0, 0.09, 0, sw, 0x141020, METAL_STEEL);
+      mkMesh(gOcta(0.046, 0), wc, 0, -0.18, 0, sw, em, SPIRIT_GEM);
+      mkMesh(gTaperedBox(0.35, 0.066, 0.25, 0.056, 0.058), 0x282432, 0, 0.09, 0, sw, 0x141020, DARK_IRON);
       for (const s of [-1, 1]) {
-        const horn = mkMesh(gCone(0.034, 0.14, 4), 0xffd24c, s * 0.18, 0.17, 0, sw, 0x664400, METAL_GOLD);
+        const horn = mkMesh(gCone(0.036, 0.15, 4), 0xffd24c, s * 0.185, 0.175, 0, sw, 0x664400, METAL_GOLD);
         horn.rotation.z = -s * 0.48;
       }
-      mkMesh(gOcta(0.052, 0), wc, 0, 0.1, 0.046, sw, em, { tex: 'none', roughness: 0.1, unique: true });
-      mkMesh(gTaperedBox(0.115, 0.028, 0.155, 0.036, 0.9), 0x1e222b, 0, 0.56, 0, sw, em, METAL_STEEL);
-      mkMesh(gTaperedBox(0.042, 0.036, 0.062, 0.044, 0.82), wc, 0, 0.53, 0, sw, em, { tex: 'none', roughness: 0.14, unique: true });
-      mkMesh(gCone(0.094, 0.21, 4), wc, 0, 1.09, 0, sw, em, { tex: 'none', roughness: 0.18, unique: true });
-      const halo = mkMesh(gTorus(0.135, 0.011, 4, 14), wc, 0, 0.24, 0, sw, em, {
+      mkMesh(gOcta(0.054, 0), wc, 0, 0.1, 0.048, sw, em, SPIRIT_GEM);
+      mkMesh(gTaperedBox(0.118, 0.028, 0.158, 0.036, 0.9), 0x1c202a, 0, 0.56, 0, sw, em, DARK_IRON);
+      mkMesh(gTaperedBox(0.042, 0.036, 0.062, 0.044, 0.82), wc, 0, 0.53, 0, sw, em, SPIRIT_GEM);
+      mkMesh(gCone(0.096, 0.22, 4), wc, 0, 1.1, 0, sw, em, SPIRIT_GEM);
+      const halo = mkMesh(gTorus(0.14, 0.012, 4, 14), wc, 0, 0.24, 0, sw, em, {
         tex: 'none',
         transparent: true,
-        opacity: 0.75,
+        opacity: 0.78,
         unique: true,
       });
       halo.rotation.x = Math.PI * 0.35;
@@ -1648,15 +1673,17 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
     auraPos: [0, 0.92, 0],
     emit: { guard: [0, 0.68, 0], mid: [0, 0.9, 0], tip: [0, 1.24, 0], cast: [0, 0.98, 0] },
     build: ({ sw, wc, em }) => {
-      mkMesh(gCyl(0.02, 0.023, 1.04, 6), 0x3b2416, 0, 0.38, 0, sw, 0, CLOTH_OPTS);
-      mkMesh(gCyl(0.032, 0.026, 0.07, 6), 0xffd23a, 0, -0.14, 0, sw, 0x664400, METAL_GOLD);
-      mkMesh(gCyl(0.04, 0.03, 0.11, 6), 0xffd23a, 0, 0.86, 0, sw, 0x664400, METAL_GOLD);
+      // Azure Dragon Twin-Wing Spirit Spear with luminous crystal blade & silk tassel
+      mkMesh(gCyl(0.02, 0.024, 1.04, 6), 0x3b2416, 0, 0.38, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gCyl(0.033, 0.026, 0.075, 6), 0xffd23a, 0, -0.14, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gCyl(0.042, 0.03, 0.115, 8), 0xffd23a, 0, 0.86, 0, sw, 0x664400, METAL_GOLD);
       for (const s of [-1, 1]) {
-        const wing = mkMesh(gCone(0.026, 0.13, 4), 0xffd23a, s * 0.068, 0.88, 0, sw, 0x664400, METAL_GOLD);
+        const wing = mkMesh(gCone(0.028, 0.14, 4), 0xffd23a, s * 0.07, 0.88, 0, sw, 0x664400, METAL_GOLD);
         wing.rotation.z = -s * 0.72;
       }
-      mkMesh(gCone(0.058, 0.34, 4), wc, 0, 1.07, 0, sw, em, { tex: 'none', roughness: 0.16, metalness: 0.45, unique: true });
-      mkMesh(gOcta(0.042, 0), wc, 0, 0.88, 0.038, sw, em, { tex: 'none', roughness: 0.12, unique: true });
+      mkMesh(gCone(0.06, 0.35, 4), wc, 0, 1.07, 0, sw, em, SPIRIT_GEM);
+      mkMesh(gOcta(0.044, 0), wc, 0, 0.88, 0.04, sw, em, SPIRIT_GEM);
+      mkMesh(gTorus(0.075, 0.008, 4, 12), wc, 0, 0.87, 0, sw, em, SPIRIT_GEM).rotation.x = Math.PI * 0.25;
       const tassel = mkMesh(gCone(0.038, 0.2, 6), wc, -0.045, 0.73, 0.02, sw, em, CLOTH_OPTS);
       tassel.rotation.z = -0.15;
     },
@@ -1665,49 +1692,49 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
     auraPos: [0, 0.28, 0.48],
     emit: { guard: [0, 0.24, 0.12], mid: [0, 0.27, 0.34], tip: [0, 0.27, 0.6], cast: [0, 0.27, 0.6], alt: [0.048, 0.27, 0.56], altL: [-0.048, 0.27, 0.56] },
     build: ({ sw, wc, em }) => {
+      // Twin-Rail Spirit Repeater Cannon with gold drum magazine & glowing energy rails
       mkMesh(gCyl(0.023, 0.025, 0.2, 6), 0x3b2618, 0, 0.05, 0, sw, 0, CLOTH_OPTS);
-      mkMesh(gBox(0.115, 0.1, 0.36), 0x262e3a, 0, 0.26, 0.08, sw, 0x10141c, METAL_STEEL);
-      const drum = mkMesh(gCyl(0.07, 0.07, 0.1, 8), 0xe6b438, 0, 0.35, 0.06, sw, 0x664400, METAL_GOLD);
+      mkMesh(gBox(0.118, 0.105, 0.36), 0x242c38, 0, 0.26, 0.08, sw, 0x10141c, DARK_IRON);
+      const drum = mkMesh(gCyl(0.072, 0.072, 0.1, 8), 0xe6b438, 0, 0.355, 0.06, sw, 0x664400, METAL_GOLD);
       drum.rotation.z = Math.PI / 2;
-      for (const bx of [-0.036, 0.036]) {
-        const barrel = mkMesh(gCyl(0.022, 0.025, 0.46, 6), 0x4b5563, bx, 0.27, 0.36, sw, 0x181e28, METAL_STEEL);
+      for (const bx of [-0.038, 0.038]) {
+        const barrel = mkMesh(gCyl(0.023, 0.026, 0.46, 6), 0x4b5563, bx, 0.27, 0.36, sw, 0x181e28, METAL_STEEL);
         barrel.rotation.x = Math.PI / 2;
-        const rail = mkMesh(gCyl(0.012, 0.012, 0.42, 6), wc, bx, 0.296, 0.36, sw, em, { tex: 'none', unique: true });
+        const rail = mkMesh(gCyl(0.012, 0.012, 0.42, 6), wc, bx, 0.298, 0.36, sw, em, SPIRIT_GEM);
         rail.rotation.x = Math.PI / 2;
       }
-      const ring = mkMesh(gCyl(0.076, 0.076, 0.036, 8), 0xffcf48, 0, 0.27, 0.5, sw, 0x664400, METAL_GOLD);
+      const ring = mkMesh(gCyl(0.078, 0.078, 0.038, 8), 0xffcf48, 0, 0.27, 0.5, sw, 0x664400, METAL_GOLD);
       ring.rotation.x = Math.PI / 2;
-      mkMesh(gOcta(0.048, 0), wc, 0, 0.27, 0.57, sw, em, { tex: 'none', roughness: 0.12, unique: true });
+      mkMesh(gOcta(0.05, 0), wc, 0, 0.27, 0.575, sw, em, SPIRIT_GEM);
     },
   },
   whisk_daoist: {
     auraPos: [0, 0.62, 0.03],
     emit: { guard: [0, 0.24, 0], mid: [0, 0.52, 0], tip: [0, 0.78, 0], cast: [0, 0.68, 0.04] },
     build: ({ sw, wc, em }) => {
-      mkMesh(gCyl(0.02, 0.024, 0.44, 6), 0x4e2e1a, 0, 0.12, 0, sw, 0, CLOTH_OPTS);
-      mkMesh(gCyl(0.038, 0.024, 0.07, 6), 0xffd23a, 0, 0.36, 0, sw, 0x664400, METAL_GOLD);
-      // Swept Daoist horsetail tuft tinted with wc/em
-      mkMesh(gCone(0.088, 0.36, 8), 0xf4f0ff, 0, 0.54, 0, sw, em, CLOTH_OPTS).rotation.x = Math.PI;
-      mkMesh(gCone(0.068, 0.34, 6), wc, 0, 0.62, 0, sw, em, { tex: 'none', transparent: true, opacity: 0.68, unique: true });
-      mkMesh(gTorus(0.11, 0.011, 4, 12), wc, 0, 0.42, 0, sw, em, { tex: 'none', unique: true }).rotation.x = Math.PI * 0.42;
-      mkMesh(gOcta(0.044, 0), wc, 0, 0.76, 0.02, sw, em, { tex: 'none', roughness: 0.1, unique: true });
+      // Celestial Daoist Horsetail Whisk with gilded lotus collar, flowing spirit strands & Taiji ring
+      mkMesh(gCyl(0.021, 0.025, 0.44, 6), 0x4e2e1a, 0, 0.12, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gOcta(0.028, 0), 0xffd23a, 0, -0.1, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gCyl(0.04, 0.024, 0.075, 8), 0xffd23a, 0, 0.36, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gCone(0.09, 0.36, 10), 0xf6f2ff, 0, 0.54, 0, sw, em, CLOTH_OPTS).rotation.x = Math.PI;
+      mkMesh(gCone(0.07, 0.35, 8), wc, 0, 0.63, 0, sw, em, { tex: 'none', transparent: true, opacity: 0.7, unique: true });
+      mkMesh(gTorus(0.115, 0.011, 4, 14), wc, 0, 0.42, 0, sw, em, SPIRIT_GEM).rotation.x = Math.PI * 0.42;
+      mkMesh(gOcta(0.046, 0), wc, 0, 0.77, 0.02, sw, em, SPIRIT_GEM);
     },
   },
   claw_tiger: {
     auraPos: [0, -0.06, 0.06],
     emit: { guard: [0, 0.1, 0.02], mid: [0, -0.02, 0.04], tip: [0, -0.14, 0.08], cast: [0, -0.12, 0.08] },
     build: ({ sw, wc, em }) => {
-      mkMesh(gCyl(0.15, 0.138, 0.3, 8), 0x2e2a34, 0, 0.18, 0, sw, 0x100e14, METAL_STEEL);
-      mkMesh(gCyl(0.16, 0.148, 0.08, 8), 0xf0c248, 0, 0.28, 0, sw, 0x664400, METAL_GOLD);
-      mkMesh(gBox(0.22, 0.16, 0.2), 0x3b3542, 0, 0.05, 0.02, sw, 0x181420, METAL_STEEL);
-      mkMesh(gOcta(0.052, 0), wc, 0, 0.06, 0.13, sw, em, { tex: 'none', roughness: 0.12, unique: true });
-      for (const cx of [-0.07, 0, 0.07]) {
-        const claw = mkMesh(gCone(0.024, 0.22, 4), wc, cx, -0.1, 0.05, sw, em, {
-          tex: 'none',
-          roughness: 0.14,
-          metalness: 0.4,
-          unique: true,
-        });
+      // White-Tiger Qi Gauntlet Claws with heavy plated cuff & triple energy fangs
+      mkMesh(gCyl(0.152, 0.138, 0.3, 8), 0x2a2632, 0, 0.18, 0, sw, 0x100e14, DARK_IRON);
+      mkMesh(gCyl(0.162, 0.148, 0.085, 8), 0xf0c248, 0, 0.28, 0, sw, 0x664400, METAL_GOLD);
+      mkMesh(gTaperedBox(0.22, 0.2, 0.18, 0.16, 0.16), 0x3b3542, 0, 0.05, 0.02, sw, 0x181420, METAL_STEEL);
+      mkMesh(gOcta(0.054, 0), wc, 0, 0.06, 0.132, sw, em, SPIRIT_GEM);
+      for (const cx of [-0.072, 0, 0.072]) {
+        const base = mkMesh(gCyl(0.022, 0.026, 0.045, 6), 0xf0c248, cx, -0.02, 0.04, sw, 0x664400, METAL_GOLD);
+        base.rotation.x = -0.16;
+        const claw = mkMesh(gCone(0.025, 0.23, 4), wc, cx, -0.105, 0.055, sw, em, SPIRIT_GEM);
         claw.rotation.x = Math.PI - 0.16;
       }
     },
@@ -1716,15 +1743,16 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
     auraPos: [0, 0.6, 0],
     emit: { guard: [0, 0.08, 0], mid: [0, 0.36, 0], tip: [0, 0.72, 0], cast: [0, 0.6, 0] },
     build: ({ sw, wc, em }) => {
-      mkMesh(gCyl(0.021, 0.023, 0.18, 6), 0x1c1624, 0, -0.02, 0, sw, 0, CLOTH_OPTS);
-      mkMesh(gTorus(0.044, 0.011, 4, 8), wc, 0, -0.13, 0, sw, em, { tex: 'none', unique: true });
-      mkMesh(gTaperedBox(0.18, 0.045, 0.14, 0.04, 0.04), 0x2e263c, 0, 0.08, 0, sw, 0x140e20, METAL_STEEL);
-      mkMesh(gOcta(0.036, 0), wc, 0, 0.09, 0.03, sw, em, { tex: 'none', unique: true });
-      const blade = mkMesh(gTaperedBox(0.046, 0.018, 0.07, 0.024, 0.48), 0x222630, 0.01, 0.34, 0, sw, em, METAL_STEEL);
+      // Abyssal Shadow Kris / Assassin Dagger with ring-pommel & glowing void-edge
+      mkMesh(gCyl(0.022, 0.024, 0.18, 6), 0x1a1422, 0, -0.02, 0, sw, 0, CLOTH_OPTS);
+      mkMesh(gTorus(0.046, 0.011, 4, 10), wc, 0, -0.13, 0, sw, em, SPIRIT_GEM);
+      mkMesh(gTaperedBox(0.19, 0.048, 0.15, 0.042, 0.042), 0x2e263c, 0, 0.08, 0, sw, 0x140e20, DARK_IRON);
+      mkMesh(gOcta(0.038, 0), wc, 0, 0.09, 0.032, sw, em, SPIRIT_GEM);
+      const blade = mkMesh(gTaperedBox(0.048, 0.018, 0.072, 0.024, 0.48), 0x222630, 0.01, 0.34, 0, sw, em, METAL_STEEL);
       blade.rotation.z = -0.04;
-      const edge = mkMesh(gTaperedBox(0.016, 0.012, 0.022, 0.014, 0.48), wc, -0.02, 0.34, 0, sw, em, { tex: 'none', unique: true });
+      const edge = mkMesh(gTaperedBox(0.016, 0.012, 0.024, 0.014, 0.48), wc, -0.02, 0.34, 0, sw, em, SPIRIT_GEM);
       edge.rotation.z = -0.04;
-      mkMesh(gCone(0.044, 0.18, 4), wc, 0.025, 0.64, 0, sw, em, { tex: 'none', roughness: 0.15, unique: true }).rotation.z = -0.08;
+      mkMesh(gCone(0.046, 0.19, 4), wc, 0.025, 0.64, 0, sw, em, SPIRIT_GEM).rotation.z = -0.08;
     },
   },
 };
@@ -1802,6 +1830,50 @@ export function buildWeaponPreviewGroup(opts: {
     o.castShadow = false;
   }
   return sw;
+}
+
+/**
+ * Tactician Bagua Spirit-Ballista Turret summoned by Lineage 4 (สายค่ายกล).
+ * Local firing muzzle aligns cleanly at `(0, 0.30, 0.56)` before `scale`.
+ */
+export function createTacticianTurret(scale = 1, accentCol = 0xffcf48): THREE.Group {
+  const root = grp();
+  const accentEm = dimColor(accentCol);
+
+  // Octagonal bronze & dark-iron Bagua array pedestal
+  mkMesh(gCyl(0.28, 0.34, 0.09, 8), 0x262e3c, 0, 0.045, 0, root, 0x0c1218, DARK_IRON);
+  mkMesh(gTorus(0.305, 0.018, 4, 8), 0xe6b438, 0, 0.085, 0, root, 0x664400, METAL_GOLD).rotation.x = Math.PI / 2;
+  mkMesh(gCyl(0.18, 0.24, 0.12, 8), 0xc89836, 0, 0.14, 0, root, 0x553800, METAL_GOLD);
+  mkMesh(gTorus(0.22, 0.01, 4, 12), accentCol, 0, 0.16, 0, root, accentEm, SPIRIT_GEM).rotation.x = Math.PI / 2;
+
+  // Armored Bagua turret carriage body & twin gear pods
+  mkMesh(gBox(0.22, 0.14, 0.34), 0x222a38, 0, 0.27, 0.04, root, 0x0e1420, DARK_IRON);
+  for (const s of [-1, 1]) {
+    const pod = mkMesh(gCyl(0.068, 0.068, 0.06, 8), 0xd8a83c, s * 0.14, 0.27, 0.02, root, 0x553800, METAL_GOLD);
+    pod.rotation.z = Math.PI / 2;
+    // Swept golden spirit-ballista bow arms extending along +-X
+    const limb = mkMesh(gTaperedBox(0.03, 0.04, 0.044, 0.048, 0.34), 0xffc948, s * 0.19, 0.3, 0.24, root, 0x664400, METAL_GOLD);
+    limb.rotation.z = -s * Math.PI * 0.5;
+    limb.rotation.y = -s * 0.34;
+    mkMesh(gOcta(0.032, 0), accentCol, s * 0.35, 0.3, 0.16, root, accentEm, SPIRIT_GEM);
+  }
+
+  // Twin-rail spirit barrel pointing along +Z to muzzle (0, 0.30, 0.56)
+  const rail = mkMesh(gCyl(0.038, 0.048, 0.54, 8), 0x3b4656, 0, 0.3, 0.28, root, 0x101824, METAL_STEEL);
+  rail.rotation.x = Math.PI / 2;
+  const muzzle = mkMesh(gCyl(0.056, 0.044, 0.08, 8), 0xffcf48, 0, 0.3, 0.52, root, 0x664400, METAL_GOLD);
+  muzzle.rotation.x = Math.PI / 2;
+  mkMesh(gOcta(0.044, 0), accentCol, 0, 0.3, 0.56, root, accentEm, SPIRIT_GEM);
+
+  // Dorsal Bagua crystal core & hovering compass ring
+  mkMesh(gOcta(0.064, 0), accentCol, 0, 0.4, 0.02, root, accentEm, SPIRIT_GEM);
+  const halo = mkMesh(gTorus(0.115, 0.01, 4, 12), accentCol, 0, 0.4, 0.02, root, accentEm, SPIRIT_GEM);
+  halo.rotation.x = Math.PI * 0.35;
+
+  if (scale !== 1) {
+    root.scale.setScalar(scale);
+  }
+  return root;
 }
 
 function seededRng(seed: number): () => number {

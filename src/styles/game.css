@@ -209,7 +209,7 @@ canvas {
   flex-direction: column;
   gap: 4px;
   pointer-events: none;
-  width: clamp(244px, 25vw, 276px);
+  width: clamp(256px, 26vw, 288px);
   max-width: calc(100vw - 16px);
   min-width: 0;
 }
@@ -12241,18 +12241,18 @@ canvas {
 #combatHud {
   pointer-events: auto;
   width: 100%;
-  padding: 2.5px 3px 2.5px 5px;
+  padding: 3px 5px 4px;
   border-radius: 8px;
   background: rgba(44, 27, 12, 0.9);
   border-color: rgba(199, 154, 68, 0.85);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 2.5px;
 }
 #combatHud.isCollapsed {
   width: fit-content;
   max-width: 100%;
-  padding: 2px 7px;
+  padding: 2.5px 8px;
   border-radius: 7px;
 }
 .combatHudHead {
@@ -12260,20 +12260,22 @@ canvas {
   align-items: center;
   justify-content: space-between;
   gap: 4px;
+  min-height: 16px;
 }
 .combatHudToggle {
   flex: 1;
   min-width: 0;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 0;
+  gap: 5px;
+  padding: 0 1px;
   border: 0;
   background: transparent;
   color: #ffe8a3;
   font: inherit;
-  font-size: 9.4px;
+  font-size: 9.6px;
   font-weight: 700;
+  line-height: 1.2;
   cursor: pointer;
   text-align: left;
 }
@@ -12286,9 +12288,11 @@ canvas {
   color: #b8e6c6;
   font-variant-numeric: tabular-nums;
 }
+.combatHudChev,
 .combatHudArrow {
   margin-left: auto;
   font-size: 9.2px;
+  line-height: 1;
   color: #e6c98a;
 }
 .combatHudReset {
@@ -12321,6 +12325,7 @@ canvas {
   max-height: min(195px, var(--combat-body-max-h, 130px));
   overflow-y: auto;
   overflow-x: hidden;
+  border-radius: 5px;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: rgba(199, 154, 68, 0.45) transparent;
@@ -12343,10 +12348,10 @@ canvas {
 .combatHudTable thead th {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 2;
   background: rgba(34, 20, 8, 0.96);
   padding: 0;
-  font-size: 8.2px;
+  font-size: 7.9px;
   font-weight: 700;
   color: #e8cfa0;
   border-bottom: 1px solid rgba(212, 166, 74, 0.32);
@@ -12357,7 +12362,7 @@ canvas {
   align-items: center;
   gap: 2px;
   width: 100%;
-  padding: 2px 2.5px;
+  padding: 2px 3px;
   border: none;
   background: transparent;
   color: inherit;
@@ -12380,14 +12385,14 @@ canvas {
   background: rgba(212, 166, 74, 0.18);
 }
 .chSortArrow {
-  font-size: 7.4px;
+  font-size: 7.2px;
   line-height: 1;
   color: #ffe38e;
   flex-shrink: 0;
 }
 .combatHudTable th.chColName,
 .combatHudTable td.chColName {
-  width: 33%;
+  width: 40%;
   text-align: left;
 }
 .combatHudTable th.chColName .chSortBtn {
@@ -12395,7 +12400,7 @@ canvas {
 }
 .combatHudTable th.chColIsl,
 .combatHudTable td.chColIsl {
-  width: 15%;
+  width: 21%;
   text-align: center;
 }
 .combatHudTable th.chColIsl .chSortBtn {
@@ -12407,31 +12412,33 @@ canvas {
 }
 .combatHudTable th:nth-child(3),
 .combatHudTable td:nth-child(3) {
-  width: 17%;
+  width: 14%;
 }
 .combatHudTable th:nth-child(4),
 .combatHudTable td:nth-child(4) {
-  width: 14%;
+  width: 12%;
 }
 .combatHudTable th:nth-child(5),
 .combatHudTable td:nth-child(5) {
-  width: 21%;
+  width: 13%;
 }
 .combatHudTable th.chColNum .chSortBtn {
   justify-content: flex-end;
 }
 .combatHudTable thead th:last-child .chSortBtn,
 .combatHudRow td:last-child {
-  padding-right: 10px;
+  padding-right: 4px;
 }
 .combatHudRow {
   cursor: pointer;
   transition: background 0.12s ease;
 }
 .combatHudRow td {
-  padding: 1px 2.5px;
-  font-size: 8.6px;
-  font-weight: 600;
+  height: 20px;
+  padding: 1.5px 2.5px;
+  font-size: 8.2px;
+  font-weight: 700;
+  line-height: 1.1;
   border-bottom: 1px solid rgba(212, 166, 74, 0.12);
   vertical-align: middle;
   white-space: nowrap;
@@ -12444,45 +12451,44 @@ canvas {
 }
 .combatHudRow.isFollowed {
   background: rgba(186, 126, 28, 0.36);
-  box-shadow: inset 0 0 0 1px rgba(255, 214, 102, 0.72);
+  box-shadow: inset 2px 0 0 rgba(255, 214, 102, 0.9);
 }
 .combatHudRow.isKo {
-  opacity: 0.78;
+  opacity: 0.76;
 }
 .chPersonCell {
   display: flex;
   align-items: center;
-  gap: 2.5px;
+  gap: 3px;
   min-width: 0;
 }
 .chPortrait {
   position: relative;
   width: 15px;
   height: 15px;
-  border-radius: 4px;
+  border-radius: 3.5px;
   border: 1px solid #c6a05d;
   overflow: hidden;
   flex-shrink: 0;
   background: radial-gradient(circle at 50% 38%, #fffdf8, #f2e5cb 92%);
 }
 .chPortrait .sectPortraitFallback {
-  font-size: 9px;
+  font-size: 8.5px;
 }
 .chFollowPin {
-  margin-left: auto;
   flex-shrink: 0;
-  font-size: 8px;
+  font-size: 7.5px;
   line-height: 1;
   opacity: 0.92;
 }
 .chNameWrap {
   position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 0.5px;
+  align-items: center;
   flex: 1 1 auto;
   min-width: 0;
-  padding: 1px 2.5px;
+  height: 16px;
+  padding: 0 3.5px;
   border-radius: 3.5px;
   background: rgba(14, 8, 3, 0.72);
   border: 1px solid rgba(212, 166, 74, 0.16);
@@ -12512,7 +12518,8 @@ canvas {
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 2.5px;
+  width: 100%;
   min-width: 0;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
 }
@@ -12522,104 +12529,44 @@ canvas {
   flex-shrink: 0;
 }
 .chName {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 700;
-  font-size: 8.5px;
-  line-height: 1.04;
-}
-.chMetaLine {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 7.4px;
-  line-height: 1.02;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
-}
-.chLvTag {
-  color: #a8e4ff;
-}
-.chCpTag {
-  color: #ffd87a;
-}
-.chHealTime {
-  margin-left: auto;
-  flex-shrink: 0;
-  color: #9bffc4;
-  font-size: 7.2px;
-  font-weight: 800;
+  font-size: 8.4px;
+  line-height: 1.05;
 }
 .chIslTag {
   display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 0;
-  border-radius: 0;
-  font-size: 8px;
-  font-weight: 800;
-  line-height: 1.2;
+  font-size: 7.7px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
   color: #e6d5b3;
-  background: transparent;
-  border: none;
 }
 .chIslTag.isRaid {
   color: #ffd37a;
-  background: transparent;
-  border: none;
 }
 .chIslTag.isKo {
   color: #ff9c92;
-  background: transparent;
-  border: none;
 }
 .chIslTag.isHeal {
   color: #84f2b0;
-  background: transparent;
-  border: none;
-}
-.chIslCell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5px;
-  line-height: 1.05;
-}
-.chTargetTag {
-  font-size: 6.9px;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
-.chTargetTag.isBoss {
-  color: #ffb088;
-}
-.chTargetTag.isMob {
-  color: #9be7ff;
 }
 .chBuffRow {
   display: inline-flex;
   align-items: center;
   gap: 1px;
   margin-left: auto;
-  font-size: 7.4px;
+  font-size: 7px;
   line-height: 1;
   flex-shrink: 0;
-}
-.chDmgStack {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  line-height: 1.06;
-}
-.chDpsSub {
-  font-size: 6.9px;
-  font-weight: 700;
-  color: #ffe39a;
-  opacity: 0.85;
 }
 .chColNum.isDmg {
   color: #ffd778;
@@ -12632,44 +12579,43 @@ canvas {
 }
 @media (max-width: 600px) {
   #combatHud {
-    padding: 2px 2px 2px 4px;
+    padding: 2.5px 4px 3.5px;
   }
   .combatHudBody {
     max-height: min(160px, var(--combat-body-max-h, 108px));
   }
   .combatHudTable thead th {
-    font-size: 7.8px;
-    padding: 0;
+    font-size: 7.6px;
   }
   .chSortBtn {
     padding: 1.5px 2px;
   }
   .combatHudRow td {
-    font-size: 8.2px;
+    height: 19px;
+    font-size: 7.9px;
     padding: 1px 2px;
   }
   .combatHudTable thead th:last-child .chSortBtn,
   .combatHudRow td:last-child {
-    padding-right: 10px;
+    padding-right: 4px;
   }
   .chPersonCell {
     gap: 2.5px;
   }
   .chPortrait {
-    width: 15px;
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+  }
+  .chNameWrap {
     height: 15px;
-    border-radius: 3.5px;
+    padding: 0 3px;
   }
   .chName {
-    font-size: 8.6px;
-  }
-  .chMetaLine {
-    font-size: 7.4px;
-    gap: 3px;
+    font-size: 8.2px;
   }
   .chIslTag {
-    font-size: 8px;
-    padding: 0.5px 3px;
+    font-size: 7.5px;
   }
 }
 
@@ -31106,23 +31052,25 @@ canvas {
 }
 
 .combatHudBody {
+  background: rgba(255, 252, 245, 0.62);
+  border: 1px solid rgba(186, 152, 98, 0.28);
   scrollbar-color: var(--chrome-border) transparent;
 }
 
 .combatHudTable thead th {
-  background: #f2e6cf;
+  background: #efe2c8;
   color: #4e3b27;
   border-bottom: 1px solid var(--chrome-border-soft);
 }
 
 .chSortBtn:hover {
   color: var(--chrome-ink);
-  background: #ead9b9;
+  background: #e6d3b0;
 }
 
 .chSortBtn.isActive {
   color: #8c440a;
-  background: #fcecc4;
+  background: #fae8be;
 }
 
 .chSortArrow {
@@ -31131,16 +31079,16 @@ canvas {
 
 .combatHudRow td {
   color: var(--chrome-ink);
-  border-bottom: 1px solid #efe4cf;
+  border-bottom: 1px solid rgba(196, 168, 122, 0.26);
 }
 
 .combatHudRow:hover {
-  background: rgba(255, 253, 245, 0.84);
+  background: rgba(255, 251, 238, 0.92);
 }
 
 .combatHudRow.isFollowed {
   background: #fdf0c8;
-  box-shadow: inset 0 0 0 1px #c88a24;
+  box-shadow: inset 2px 0 0 #c88a24;
 }
 
 .chPortrait {
@@ -31149,40 +31097,27 @@ canvas {
 }
 
 .chNameWrap {
-  background: rgba(255, 253, 248, 0.92);
-  border: 1px solid #dec697;
+  background: rgba(255, 253, 248, 0.94);
+  border: 1px solid #dfc89c;
 }
 
 .chHpBg {
-  background: linear-gradient(90deg, rgba(14, 118, 87, 0.18), rgba(52, 211, 153, 0.14));
-  box-shadow: inset -1px 0 0 rgba(14, 118, 87, 0.52);
+  background: linear-gradient(90deg, rgba(14, 118, 87, 0.2), rgba(52, 211, 153, 0.14));
+  box-shadow: inset -1px 0 0 rgba(14, 118, 87, 0.5);
 }
 
 .chHpBg.isMid {
-  background: linear-gradient(90deg, rgba(178, 93, 18, 0.2), rgba(245, 158, 11, 0.14));
-  box-shadow: inset -1px 0 0 rgba(178, 93, 18, 0.56);
+  background: linear-gradient(90deg, rgba(178, 93, 18, 0.22), rgba(245, 158, 11, 0.15));
+  box-shadow: inset -1px 0 0 rgba(178, 93, 18, 0.55);
 }
 
 .chHpBg.isLow {
-  background: linear-gradient(90deg, rgba(181, 50, 36, 0.2), rgba(248, 113, 113, 0.14));
-  box-shadow: inset -1px 0 0 rgba(181, 50, 36, 0.6);
+  background: linear-gradient(90deg, rgba(181, 50, 36, 0.22), rgba(248, 113, 113, 0.15));
+  box-shadow: inset -1px 0 0 rgba(181, 50, 36, 0.58);
 }
 
-.chNameLine,
-.chMetaLine {
+.chNameLine {
   text-shadow: none;
-}
-
-.chLvTag {
-  color: var(--accent-info);
-}
-
-.chCpTag {
-  color: #8c440a;
-}
-
-.chHealTime {
-  color: var(--accent-ok);
 }
 
 .chIslTag {
@@ -31199,19 +31134,6 @@ canvas {
 
 .chIslTag.isHeal {
   color: var(--accent-ok);
-}
-
-.chTargetTag.isBoss {
-  color: #b43c1a;
-}
-
-.chTargetTag.isMob {
-  color: #146c94;
-}
-
-.chDpsSub {
-  color: #6b4b22;
-  opacity: 0.86;
 }
 
 .chColNum.isDmg {

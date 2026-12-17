@@ -573,6 +573,7 @@ export interface VillagerEntity {
   zp?: { a0: number; a1: number; ln: number; az0?: number; az1?: number; ay0?: number; ay1?: number; ea0?: number; ea1?: number; toolRoll?: number; tw?: number; by?: number; sitL?: number; lz0?: number; lz1?: number } | null;
   ceremonyStill?: boolean;
   ceremonyFloatY?: number;
+  daoFloatY?: number;
   ceremonyFinish?: {
     t: number;
     du: number;
@@ -682,6 +683,8 @@ export interface VillagerEntity {
     walkPhase?: number;
     coilT?: number;
     windCd?: number;
+    startAirOffset?: number;
+    arcH?: number;
   } | null;
   towerJumpIn?: {
     t: number;

@@ -181,122 +181,130 @@ export function CombatHudTable({
               </tr>
             </thead>
             <tbody>
-              {sortedCombatRows.map((r) => (
-                <tr
-                  key={r.vsIdx}
-                  role="button"
-                  tabIndex={0}
-                  className={`combatHudRow${r.isFollowed ? ' isFollowed' : ''}${
-                    r.st === 'raid' || r.st === 'tower' ? ' isRaid' : ''
-                  }${r.ko ? ' isKo' : ''}`}
-                  title="แตะเพื่อติดตามกล้องศิษย์คนนี้"
-                  onClick={() => engine?.toggleFollowDisciple(r.vsIdx)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      engine?.toggleFollowDisciple(r.vsIdx);
-                    }
-                  }}
-                >
-                  <td className="chColName">
-                    <div className="chPersonCell">
-                      <span className="chPortrait" style={{ borderColor: toLightInk(r.color, '#94a3b8') }}>
-                        <CharacterPortrait
-                          kind="disciple"
-                          disciple={engine?.world.vs[r.vsIdx]?.sx}
-                          vsIdx={r.vsIdx}
-                          ln={r.ln}
-                          accentColor={r.color}
-                          alt={r.name}
-                        />
-                      </span>
-                      <div className="chNameWrap">
-                        <div
-                          className={`chHpBg${
-                            r.hpPct <= 30 ? ' isLow' : r.hpPct <= 60 ? ' isMid' : ''
-                          }`}
-                          style={{ width: `${r.hpPct}%` }}
-                        />
-                        <span className="chNameLine">
-                          <span className="chIcon">{r.icon}</span>
-                          <span className="chName" style={{ color: toLightInk(r.color, '#0f172a') }}>
-                            {r.name}
-                          </span>
-                          {r.isFollowed && (
-                            <span className="chFollowPin" title="กำลังติดตามกล้อง">
-                              👁️
-                            </span>
-                          )}
-                        </span>
-                        <span className="chMetaLine">
-                          <span className="chLvTag">Lv.{r.lv}</span>
-                          <span className="chCpTag">⚔️{fmtShortPower(r.cp)}</span>
-                          {(r.hasGuard || r.hasShield || r.hasAtkBuff || r.ultReady) && (
-                            <span className="chBuffRow">
-                              {r.hasGuard && <span title="กำลังตั้งท่าป้องกัน">🛡️</span>}
-                              {r.hasShield && <span title="เกราะกายาทำงาน">💠</span>}
-                              {r.hasAtkBuff && <span title="บัฟพลังโจมตีทีม">🔥</span>}
-                              {r.ultReady && <span title="ท่าไม้ตายพร้อมใช้">⚡</span>}
-                            </span>
-                          )}
-                          {r.st === 'heal' && r.healRemSec != null && r.healRemSec > 0 && (
-                            <span className="chHealTime">💚{fmtShortHealTime(r.healRemSec)}</span>
-                          )}
-                        </span>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="chColIsl" title={r.islandTitle}>
-                    <div className="chIslCell">
-                      <span
-                        className={`chIslTag${
-                          r.st === 'raid' || r.st === 'tower'
-                            ? r.ko
-                              ? ' isKo'
-                              : ' isRaid'
-                            : r.st === 'heal'
-                            ? ' isHeal'
-                            : ''
-                        }`}
-                      >
-                        {r.islandLabel}
-                      </span>
-                      {r.targetKind && (
-                        <span
-                          className={`chTargetTag${
-                            r.targetKind === 'boss' || r.targetKind === 'towerBoss' ? ' isBoss' : ' isMob'
-                          }`}
-                        >
-                          {r.targetKind === 'boss'
-                            ? '🐉 บอส'
-                            : r.targetKind === 'minion'
-                            ? '🐺 มอน'
-                            : r.targetKind === 'towerBoss'
-                            ? '👹 บอส'
-                            : '⚔️ ดวล'}
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td
-                    className="chColNum isDmg"
-                    title={`${Math.round(r.dmg).toLocaleString('en')}${
-                      r.dps > 0 ? ` (${Math.round(r.dps).toLocaleString('en')}/วิ)` : ''
-                    }`}
+              {sortedCombatRows.map((r) => {
+                const targetGlyph =
+                  r.targetKind === 'boss'
+                    ? '🐉'
+                    : r.targetKind === 'minion'
+                    ? '🐺'
+                    : r.targetKind === 'towerBoss'
+                    ? '👹'
+                    : r.targetKind === 'towerMob'
+                    ? '⚔️'
+                    : '';
+                let compactIslText = r.islandLabel;
+                if (r.st === 'raid' && r.isl >= 0) {
+                  compactIslText = `ก.${r.isl + 1}${r.ko ? '🤕' : targetGlyph}`;
+                } else if (r.st === 'tower') {
+                  if (r.islandLabel.includes('ข้าม')) compactIslText = '💨เหาะ';
+                  else if (r.islandLabel.includes('แท่น')) compactIslText = '🚶แท่น';
+                  else compactIslText = `นิรันดร์${r.ko ? '🤕' : targetGlyph}`;
+                } else if (r.st === 'heal') {
+                  compactIslText =
+                    r.healRemSec != null && r.healRemSec > 0
+                      ? `🏥${fmtShortHealTime(r.healRemSec)}`
+                      : '🏥หมอ';
+                }
+                const islToneClass =
+                  r.st === 'raid' || r.st === 'tower'
+                    ? r.ko
+                      ? ' isKo'
+                      : ' isRaid'
+                    : r.st === 'heal'
+                    ? ' isHeal'
+                    : '';
+                const rowTitle = `${r.icon} ${r.name} • Lv.${r.lv} • ⚔️${fmtShortPower(r.cp)} • HP ${r.hpPct}% (แตะเพื่อติดตามกล้อง)`;
+
+                return (
+                  <tr
+                    key={r.vsIdx}
+                    role="button"
+                    tabIndex={0}
+                    className={`combatHudRow${r.isFollowed ? ' isFollowed' : ''}${
+                      r.st === 'raid' || r.st === 'tower' ? ' isRaid' : ''
+                    }${r.ko ? ' isKo' : ''}`}
+                    title={rowTitle}
+                    onClick={() => engine?.toggleFollowDisciple(r.vsIdx)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        engine?.toggleFollowDisciple(r.vsIdx);
+                      }
+                    }}
                   >
-                    <div className="chDmgStack">
-                      <span>{fmtCombatNum(r.dmg)}</span>
-                      {r.dps > 0 && <span className="chDpsSub">{fmtCombatNum(r.dps)}/วิ</span>}
-                    </div>
-                  </td>
-                  <td className="chColNum isTaken" title={Math.round(r.taken).toLocaleString('en')}>
-                    {fmtCombatNum(r.taken)}
-                  </td>
-                  <td className="chColNum isHeal" title={Math.round(r.heal).toLocaleString('en')}>
-                    {fmtCombatNum(r.heal)}
-                  </td>
-                </tr>
-              ))}
+                    <td className="chColName">
+                      <div className="chPersonCell">
+                        <span
+                          className="chPortrait"
+                          style={{ borderColor: toLightInk(r.color, '#94a3b8') }}
+                        >
+                          <CharacterPortrait
+                            kind="disciple"
+                            disciple={engine?.world.vs[r.vsIdx]?.sx}
+                            vsIdx={r.vsIdx}
+                            ln={r.ln}
+                            accentColor={r.color}
+                            alt={r.name}
+                          />
+                        </span>
+                        <div className="chNameWrap">
+                          <div
+                            className={`chHpBg${
+                              r.hpPct <= 30 ? ' isLow' : r.hpPct <= 60 ? ' isMid' : ''
+                            }`}
+                            style={{ width: `${r.hpPct}%` }}
+                          />
+                          <span className="chNameLine">
+                            <span className="chIcon">{r.icon}</span>
+                            <span
+                              className="chName"
+                              style={{ color: toLightInk(r.color, '#0f172a') }}
+                            >
+                              {r.name}
+                            </span>
+                            {(r.hasGuard || r.hasShield || r.hasAtkBuff || r.ultReady) && (
+                              <span className="chBuffRow">
+                                {r.hasGuard && <span title="กำลังตั้งท่าป้องกัน">🛡️</span>}
+                                {r.hasShield && <span title="เกราะกายาทำงาน">💠</span>}
+                                {r.hasAtkBuff && <span title="บัฟพลังโจมตีทีม">🔥</span>}
+                                {r.ultReady && <span title="ท่าไม้ตายพร้อมใช้">⚡</span>}
+                              </span>
+                            )}
+                            {r.isFollowed && (
+                              <span className="chFollowPin" title="กำลังติดตามกล้อง">
+                                👁️
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="chColIsl" title={r.islandTitle}>
+                      <span className={`chIslTag${islToneClass}`}>{compactIslText}</span>
+                    </td>
+                    <td
+                      className="chColNum isDmg"
+                      title={`${Math.round(r.dmg).toLocaleString('en')}${
+                        r.dps > 0 ? ` (${Math.round(r.dps).toLocaleString('en')}/วิ)` : ''
+                      }`}
+                    >
+                      {fmtCombatNum(r.dmg)}
+                    </td>
+                    <td
+                      className="chColNum isTaken"
+                      title={Math.round(r.taken).toLocaleString('en')}
+                    >
+                      {fmtCombatNum(r.taken)}
+                    </td>
+                    <td
+                      className="chColNum isHeal"
+                      title={Math.round(r.heal).toLocaleString('en')}
+                    >
+                      {fmtCombatNum(r.heal)}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
