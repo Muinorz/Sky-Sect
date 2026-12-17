@@ -7343,7 +7343,9 @@ export class SectSystem {
       weaponStyle === 'halberd_sky' ||
       weaponStyle === 'spear_azure' ||
       weaponStyle === 'axe_titan' ||
+      weaponStyle === 'axe_colossus_jade' ||
       weaponStyle === 'hammer_thor' ||
+      weaponStyle === 'hammer_monolith' ||
       weaponStyle === 'steward_mallet' ||
       weaponStyle === 'hammer_earth_anvil' ||
       weaponStyle === 'hammer_jade_chisel' ||
@@ -7560,7 +7562,9 @@ export class SectSystem {
       weaponStyle === 'halberd_sky' ||
       weaponStyle === 'spear_azure' ||
       weaponStyle === 'axe_titan' ||
+      weaponStyle === 'axe_colossus_jade' ||
       weaponStyle === 'hammer_thor' ||
+      weaponStyle === 'hammer_monolith' ||
       weaponStyle === 'steward_mallet' ||
       weaponStyle === 'hammer_earth_anvil' ||
       weaponStyle === 'hammer_jade_chisel' ||
@@ -7634,6 +7638,7 @@ export class SectSystem {
     if (rig.forearm?.[0]) rig.forearm[0].rotation.set(Z[14] || 0, 0, 0);
     if (rig.forearm?.[1]) rig.forearm[1].rotation.set(Z[15] || 0, 0, 0);
     if (rig.sw) rig.sw.rotation.set(Z[4], Z[12] || 0, Z[13] || 0);
+    if (rig.swL) rig.swL.rotation.set(Z[4] || 0, -(Z[12] || 0), -(Z[13] || 0));
     if (rig.body) {
       rig.body.rotation.set(Z[6], Z[5], 0);
       rig.body.position.y = Math.max(Z[7], computeAvatarMinBodyY(Z[6], Z[0], Z[1], !!rig.master));
@@ -7859,7 +7864,9 @@ export class SectSystem {
       weaponStyle === 'halberd_sky' ||
       weaponStyle === 'spear_azure' ||
       weaponStyle === 'axe_titan' ||
+      weaponStyle === 'axe_colossus_jade' ||
       weaponStyle === 'hammer_thor' ||
+      weaponStyle === 'hammer_monolith' ||
       weaponStyle === 'steward_mallet' ||
       weaponStyle === 'hammer_earth_anvil' ||
       weaponStyle === 'hammer_jade_chisel' ||
@@ -9901,24 +9908,89 @@ export class SectSystem {
       }
     } else if (fxStyle === 'hammer_thunder') {
       const isAxe = wStyle === 'axe_titan';
+      const isColossusAxe = wStyle === 'axe_colossus_jade';
+      const isMonolith = wStyle === 'hammer_monolith';
       const isEarthAnvil = wStyle === 'hammer_earth_anvil';
       const isJadeChisel = wStyle === 'hammer_jade_chisel';
       const isMallet = wStyle === 'steward_mallet';
+      const isGammaFist = wStyle === 'gauntlet_gamma';
+      const isDragonFist = wStyle === 'knuckle_dragon_titan';
+      const isCragFist = wStyle === 'fist_jade_crag';
+      const isTitanFist = wStyle === 'fist_titan' || isCragFist || isGammaFist || isDragonFist;
       const boltCol =
         customCol ??
-        (isAxe ? 0xff6230 : isEarthAnvil ? 0xffb848 : isJadeChisel ? 0x60f4b8 : isMallet ? 0xe8b454 : 0x6ce8ff);
-      const arcR = (isAxe ? 0.96 : isEarthAnvil ? 0.9 : 0.86) * scaleR;
+        (isAxe
+          ? 0xff6230
+          : isColossusAxe
+          ? 0x52ff98
+          : isMonolith
+          ? 0x38ff88
+          : isDragonFist
+          ? 0x70ffaa
+          : isGammaFist
+          ? 0x30ff82
+          : isCragFist
+          ? 0x52ff96
+          : isTitanFist
+          ? 0x34e86a
+          : isEarthAnvil
+          ? 0xffb848
+          : isJadeChisel
+          ? 0x60f4b8
+          : isMallet
+          ? 0xe8b454
+          : 0x6ce8ff);
+      const arcR = (isColossusAxe ? 1.06 : isMonolith || isAxe ? 0.96 : isEarthAnvil ? 0.9 : 0.86) * scaleR;
+      if (isTitanFist) {
+        const fistOrig = moveId === 1 || moveId === 4 ? pts.leftHand : pts.cast;
+        this.world.fx.flash(fistOrig.x, fistOrig.y, fistOrig.z, boltCol, 0.24 * scaleR, 0.08);
+        if (isGammaFist && (moveId === 2 || moveId === 5)) {
+          this.world.fx.bolt(fistOrig.x, fistOrig.y, fistOrig.z, tx, hitY, tz, boltCol, 0.072, 19, true, { kind: 'orb' });
+        }
+      }
       if (moveId === 3) {
-        this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, boltCol, clampMeleeThrust(1.05 * scaleR), 0.082);
+        this.world.fx.thrust(pts.guard.x, pts.guard.y, pts.guard.z, yaw, boltCol, clampMeleeThrust(1.08 * scaleR), 0.085);
       } else if (moveId === 4) {
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, boltCol, 0.08, arcR * 1.12, 3.2);
+        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, boltCol, 0.08, arcR * 1.14, 3.2);
+        if (isColossusAxe || isDragonFist) {
+          this.world.fx.slash(pts.slash.x, pts.mid.y + 0.06, pts.slash.z, yaw, 0xffe484, -0.06, arcR * 0.96, 2.8);
+        }
       } else {
         const tilt = moveId === 0 ? -0.35 : moveId === 1 ? 0.35 : Math.PI * 0.5;
-        this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, boltCol, tilt, arcR * (moveId === 2 ? 1.14 : 1), isAxe ? 2.65 : 2.35);
+        this.world.fx.slash(
+          pts.slash.x,
+          pts.mid.y,
+          pts.slash.z,
+          yaw,
+          boltCol,
+          tilt,
+          arcR * (moveId === 2 ? 1.16 : 1),
+          isColossusAxe ? 2.85 : isAxe || isMonolith ? 2.65 : 2.35
+        );
+        if (isColossusAxe && moveId === 2) {
+          this.world.fx.slash(pts.slash.x, pts.mid.y, pts.slash.z, yaw, 0xd8ffe8, Math.PI * 0.5, arcR * 0.98, 2.5);
+        }
       }
       if (!sk && showMeleeHit && (moveId === 2 || moveId === 4 || moveId === 5)) {
         if (isAxe) {
           this.world.fx.wave(meleeWaveX, meleeWaveZ, 0xff8838, clampMeleeWave(1.32 * scaleR), ty + 0.08);
+        } else if (isColossusAxe) {
+          this.world.fx.wave(meleeWaveX, meleeWaveZ, boltCol, clampMeleeWave(1.38 * scaleR), ty + 0.08);
+          this.world.fx.wave(meleeWaveX, meleeWaveZ, 0xffe484, clampMeleeWave(0.96 * scaleR), ty + 0.14);
+          if (moveId === 2 || moveId === 5) this.world.fx.beam(tx, ty, tz, boltCol, 0.15, 3.1, 0.22);
+        } else if (isMonolith) {
+          this.world.fx.wave(meleeWaveX, meleeWaveZ, boltCol, clampMeleeWave(1.4 * scaleR), ty + 0.08);
+          this.world.fx.wave(meleeWaveX, meleeWaveZ, 0xc4ffdc, clampMeleeWave(0.94 * scaleR), ty + 0.15);
+          this.world.fx.beam(tx, ty, tz, boltCol, 0.14, 3.0, 0.22);
+        } else if (isDragonFist) {
+          this.world.fx.wave(meleeWaveX, meleeWaveZ, boltCol, clampMeleeWave(1.34 * scaleR), ty + 0.08);
+          this.world.fx.wave(meleeWaveX, meleeWaveZ, 0xffe484, clampMeleeWave(0.9 * scaleR), ty + 0.14);
+          if (moveId === 2 || moveId === 5) this.world.fx.beam(tx, ty, tz, boltCol, 0.14, 3.0, 0.2);
+        } else if (isGammaFist) {
+          this.world.fx.wave(meleeWaveX, meleeWaveZ, boltCol, clampMeleeWave(1.28 * scaleR), ty + 0.08);
+          this.world.fx.beam(tx, ty, tz, 0xc8ffea, 0.12, 2.8, 0.18);
+        } else if (isTitanFist) {
+          this.world.fx.wave(meleeWaveX, meleeWaveZ, boltCol, clampMeleeWave((isCragFist ? 1.32 : 1.24) * scaleR), ty + 0.08);
         } else if (isEarthAnvil) {
           this.world.fx.wave(meleeWaveX, meleeWaveZ, boltCol, clampMeleeWave(1.28 * scaleR), ty + 0.08);
         } else if (isJadeChisel) {
@@ -9929,7 +10001,8 @@ export class SectSystem {
         }
       }
       if (showMeleeHit) {
-        this.world.fx.hitImpact(tx, hitY, tz, boltCol, moveId === 2 || moveId === 4 ? hitPow * 1.12 : hitPow, yaw);
+        const titanPowMul = isColossusAxe || isMonolith || isDragonFist ? 1.2 : 1.12;
+        this.world.fx.hitImpact(tx, hitY, tz, boltCol, moveId === 2 || moveId === 4 || moveId === 5 ? hitPow * titanPowMul : hitPow, yaw);
       }
     } else if (fxStyle === 'shield_throw') {
       const shCol = customCol ?? 0x4aa8ff;
@@ -11600,6 +11673,7 @@ export class SectSystem {
     }
     if (a.bar) a.bar.visible = false;
     if (a.sw) a.sw.visible = false;
+    if (a.swL) a.swL.visible = false;
     if (a.tur) a.tur.visible = false;
     let lg: THREE.Group | null = null;
     if (this.FAR) {
@@ -17906,6 +17980,7 @@ export class SectSystem {
     const channelEnd = wc.du * 0.65;
 
     if (a.sw) a.sw.visible = false;
+    if (a.swL) a.swL.visible = false;
     if (a.carryGrp) a.carryGrp.visible = false;
     this.toolOf(a, '');
 
@@ -19482,6 +19557,7 @@ export class SectSystem {
         v.m.visible = false;
         if (a.bar) a.bar.visible = false;
         if (a.sw) a.sw.visible = false;
+        if (a.swL) a.swL.visible = false;
         if (a.tur) a.tur.visible = false;
         if (a.carryGrp) a.carryGrp.visible = false;
         this.toolOf(a, '');
@@ -19667,6 +19743,7 @@ export class SectSystem {
         v.m.visible = false;
         if (a.bar) a.bar.visible = false;
         if (a.sw) a.sw.visible = false;
+        if (a.swL) a.swL.visible = false;
         if (a.tur) a.tur.visible = false;
         if (a.carryGrp) a.carryGrp.visible = false;
         this.toolOf(a, '');
@@ -19906,6 +19983,7 @@ export class SectSystem {
         v.m.position.set(cx, baseY, cz);
         if (a.bar) a.bar.visible = false;
         if (a.sw) a.sw.visible = false;
+        if (a.swL) a.swL.visible = false;
         if (a.tur) a.tur.visible = false;
         if (a.carryGrp) a.carryGrp.visible = false;
         this.toolOf(a, '');
@@ -21353,16 +21431,19 @@ export class SectSystem {
             this.applyRigPose(a, Z);
             if (isDeliverPose) {
               if (a.sw) a.sw.visible = false;
+              if (a.swL) a.swL.visible = false;
               this.toolOf(a, '');
               this.syncAv2CarryMesh(v, a);
             } else if (isWorkToolActive) {
               if (a.sw) a.sw.visible = false;
+              if (a.swL) a.swL.visible = false;
               if (a.carryGrp) a.carryGrp.visible = false;
               this.toolOf(a, a.sectWorkTool!, qM.wr);
             } else {
               this.toolOf(a, '');
               if (a.carryGrp) a.carryGrp.visible = false;
               if (a.sw) a.sw.visible = true;
+              if (a.swL) a.swL.visible = true;
             }
             if (a.cp) {
               const tgtCp = mcSect.gliding
@@ -21393,6 +21474,7 @@ export class SectSystem {
           a.pz = undefined;
           this.toolOf(a, '');
           if (a.sw) a.sw.visible = showSectWeapon;
+          if (a.swL) a.swL.visible = showSectWeapon;
           if (a.body) a.body.rotation.y = 0;
           if (u.leg && u.arm && u.b && a.body) {
             a.leg[0].rotation.x = u.leg[0].rotation.x;
@@ -21408,13 +21490,18 @@ export class SectSystem {
           }
           this.syncAv2CarryMesh(v, a);
           if (a.sw) {
-            const baseSwY = animGroupM === 'shield' ? -Math.PI * 0.5 : 0;
-            if (mcSect.dashT > 0 || mcSect.jumpY > 0.005 || mcSect.jumpT > 0) {
-              a.sw.rotation.set(v.ps?.toolRoll ?? 1.15, baseSwY, v.ps?.hop ?? 0);
+            if (animGroupM === 'gauntlet') {
+              a.sw.rotation.set(0, 0, 0);
             } else {
-              a.sw.rotation.set(1.15, baseSwY, 0);
+              const baseSwY = animGroupM === 'shield' ? -Math.PI * 0.5 : 0;
+              if (mcSect.dashT > 0 || mcSect.jumpY > 0.005 || mcSect.jumpT > 0) {
+                a.sw.rotation.set(v.ps?.toolRoll ?? 1.15, baseSwY, v.ps?.hop ?? 0);
+              } else {
+                a.sw.rotation.set(1.15, baseSwY, 0);
+              }
             }
           }
+          if (a.swL) a.swL.rotation.set(0, 0, 0);
           if (a.cp) {
             const tgtCp = mcSect.gliding
               ? 0.72 + Math.sin(k * 6.2 + homeIdx) * 0.08
@@ -21447,6 +21534,7 @@ export class SectSystem {
           this.toolOf(a, '');
           if (a.carryGrp) a.carryGrp.visible = false;
           if (a.sw) a.sw.visible = true;
+          if (a.swL) a.swL.visible = true;
           tr.swt = Math.max(0, tr.swt - dt);
           const prevTrJump = tr.jumpT || 0;
           tr.jumpT = Math.max(0, prevTrJump - dt);
@@ -21900,6 +21988,7 @@ export class SectSystem {
           a.sw.rotation.set(1.15, 0, 0);
           a.sw.visible = false;
         }
+        if (a.swL) a.swL.visible = false;
         this.toolOf(
           a,
           v._workTool || '',
@@ -23316,6 +23405,7 @@ export class SectSystem {
         (h.guardT || 0) > 0 ||
         !!a.chargeSeq;
       if (h.sw) h.sw.visible = raidManualInCombat;
+      if (h.swL) h.swL.visible = raidManualInCombat;
       this.toolOf(h, '');
 
       if (d.ln === 4) {
@@ -25832,6 +25922,7 @@ export class SectSystem {
     const kz = 1 - Math.exp(-18 * dt);
     for (let j = 0; j < 16; j++) Z[j] += (R[j] - Z[j]) * kz;
     if (rig.sw) rig.sw.visible = showSword;
+    if (rig.swL) rig.swL.visible = showSword;
     if (rig.bar) rig.bar.visible = false;
     if (rig.tur) rig.tur.visible = false;
     if (rig.carryGrp) rig.carryGrp.visible = false;
@@ -25889,6 +25980,7 @@ export class SectSystem {
     const kz = 1 - Math.exp(-(isCoil ? 12 : 11) * dt);
     for (let j = 0; j < 16; j++) Z[j] += (R[j] - Z[j]) * kz;
     if (rig.sw) rig.sw.visible = showSword;
+    if (rig.swL) rig.swL.visible = showSword;
     if (rig.bar) rig.bar.visible = false;
     if (rig.tur) rig.tur.visible = false;
     if (rig.carryGrp) rig.carryGrp.visible = false;
@@ -26333,6 +26425,7 @@ export class SectSystem {
     if (rig.forearm?.[0]) rig.forearm[0].rotation.set(0, 0, 0);
     if (rig.forearm?.[1]) rig.forearm[1].rotation.set(0, 0, 0);
     if (rig.sw) rig.sw.visible = false;
+    if (rig.swL) rig.swL.visible = false;
     if (rig.tur) rig.tur.visible = false;
     if (rig.lod) {
       rig.lod.visible = false;
@@ -26855,6 +26948,7 @@ export class SectSystem {
         if (rig.lod) rig.lod.visible = false;
         if (rig.bar) rig.bar.visible = true;
         if (rig.sw) rig.sw.visible = true;
+        if (rig.swL) rig.swL.visible = true;
         rig.grp.visible = true;
         rig.grp.rotation.x = 0;
         rig.grp.position.set(pv.x + knockX, pv.y, pv.z + knockZ);
@@ -26892,6 +26986,7 @@ export class SectSystem {
           (pv.guardT || 0) > 0 ||
           !!pv.chargeSeq;
         if (rig.sw) rig.sw.visible = towerManualInCombat;
+        if (rig.swL) rig.swL.visible = towerManualInCombat;
         const wProf = getWeaponCombatProfile(d);
         const animGroup = getWeaponAnimGroup(d);
         const shoulderXPv = Math.abs(rig.arm[1]?.position.x || 0.26);

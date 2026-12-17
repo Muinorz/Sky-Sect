@@ -95,6 +95,7 @@ export interface SkinGalleryPanelProps {
   onSelectPreviewSkin?: (skinId: string | null) => void;
   onOpenGacha: (focusLn?: number | null) => void;
   onRefresh: () => void;
+  compact?: boolean;
 }
 
 export function SkinGalleryPanel({
@@ -104,6 +105,7 @@ export function SkinGalleryPanel({
   onSelectPreviewSkin,
   onOpenGacha,
   onRefresh,
+  compact = false,
 }: SkinGalleryPanelProps) {
   const hasLineage = lineageIdx >= 0 && lineageIdx < TOTAL_LINEAGE_COUNT;
   const [scopeFilter, setScopeFilter] = useState<'compat' | 'all' | number>(
@@ -249,7 +251,7 @@ export function SkinGalleryPanel({
     });
   }, [scopeAndRoleEntries, ownedFilter, sortBy, hasLineage, lineageIdx, shards]);
 
-  const SKIN_PAGE_SIZE = 12;
+  const SKIN_PAGE_SIZE = compact ? 6 : 12;
   const totalPages = Math.max(1, Math.ceil(visibleEntries.length / SKIN_PAGE_SIZE));
   const safePage = Math.min(skinPage, totalPages - 1);
   const pagedEntries = visibleEntries.slice(
@@ -278,9 +280,86 @@ export function SkinGalleryPanel({
   };
 
   return (
-    <div className="smCharSkinSection">
-      {/* Active Equipped Summary or Unawakened Notice */}
-      {hasLineage && lnInfo ? (
+    <div className={`smCharSkinSection${compact ? ' isCompact' : ''}`}>
+      {compact ? (
+        <div className="smSkinCompactBar">
+          <div className="smSeg smSkinCompactSeg" role="tablist" aria-label="กรองสถานะสกิน">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={ownedFilter === 'all'}
+              className={ownedFilter === 'all' ? 'on' : ''}
+              onClick={() => setOwnedFilter('all')}
+            >
+              ทั้งหมด ({scopeAndRoleEntries.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={ownedFilter === 'owned'}
+              className={ownedFilter === 'owned' ? 'on' : ''}
+              onClick={() => setOwnedFilter('owned')}
+            >
+              มี ({ownedInScopeCount})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={ownedFilter === 'locked'}
+              className={ownedFilter === 'locked' ? 'on' : ''}
+              onClick={() => setOwnedFilter('locked')}
+            >
+              ล็อค ({lockedInScopeCount})
+            </button>
+          </div>
+          {hasLineage && lnInfo && (
+            <button
+              type="button"
+              className={`smChipBtn${scopeFilter === 'all' ? ' isInfo' : ''}`}
+              title="สลับดูเฉพาะสกินที่สายนี้ใส่ได้ หรือทุกสาย"
+              onClick={() => setScopeFilter((prev) => (prev === 'compat' ? 'all' : 'compat'))}
+            >
+              {scopeFilter === 'compat' ? `${lnInfo.i} สายนี้` : `🌐 ทุกสาย`}
+            </button>
+          )}
+          <select
+            className="smSelect smSkinCompactSelect"
+            aria-label="กรองตามแนวพลัง"
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value as SkinStatFocus)}
+          >
+            <option value="any">✨ ทุกแนว</option>
+            {SKIN_FOCUS_STAT_OPTIONS.filter((opt) => opt.id !== 'any').map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.icon} {opt.label.replace('เน้น', '')}
+              </option>
+            ))}
+          </select>
+          <select
+            className="smSelect smSkinCompactSelect"
+            aria-label="เรียงลำดับสกิน"
+            value={sortBy}
+            onChange={(e) =>
+              setSortBy(e.target.value as 'smart' | 'rarity_desc' | 'rarity_asc' | 'lineage')
+            }
+          >
+            <option value="smart">เรียง: ใช้งาน</option>
+            <option value="rarity_desc">เซียน → พื้นฐาน</option>
+            <option value="rarity_asc">พื้นฐาน → เซียน</option>
+            <option value="lineage">ตามสาย</option>
+          </select>
+          <div className="smSkinCompactRight">
+            <span className="smMeta">🧩 {shards.toLocaleString('en')}</span>
+            <button
+              type="button"
+              className="smBtn isXs isPri"
+              onClick={() => onOpenGacha(hasLineage ? lineageIdx : null)}
+            >
+              🎲 สุ่ม
+            </button>
+          </div>
+        </div>
+      ) : hasLineage && lnInfo ? (
         <div className="smBox isRow">
           <div className="smListMain">
             <div className="smListTop">
@@ -450,7 +529,7 @@ export function SkinGalleryPanel({
       })()}
 
       {/* Separate Button Filters (no cramped selects) */}
-      <div className="smSkinFilters">
+      {!compact && <div className="smSkinFilters">
         <div className="smBar smSkinToolbar">
           <div className="smSeg" role="tablist" aria-label="กรองสถานะสกิน">
             <button
@@ -567,7 +646,7 @@ export function SkinGalleryPanel({
               ))}
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Skin Grid */}
       {pagedEntries.length === 0 ? (
@@ -646,7 +725,7 @@ export function SkinGalleryPanel({
                     {showLnTag ? `${entryLnInfo.i} ` : ''}
                     {statSummary}
                   </span>
-                  {entry.unlocked && (!hasLineage || entry.isCompat) && !entry.equipped ? (
+                  {!compact && entry.unlocked && (!hasLineage || entry.isCompat) && !entry.equipped ? (
                     <button
                       type="button"
                       className="smBtn isXs isOk smSkinQuickBtn"
@@ -657,7 +736,7 @@ export function SkinGalleryPanel({
                     >
                       ใส่
                     </button>
-                  ) : canQuickUnlock ? (
+                  ) : !compact && canQuickUnlock ? (
                     <button
                       type="button"
                       className="smBtn isXs isInfo smSkinQuickBtn"
@@ -678,8 +757,8 @@ export function SkinGalleryPanel({
         </div>
       )}
 
-      {totalPages > 1 && (
-        <div className="smBar">
+      {(compact || totalPages > 1) && (
+        <div className={`smBar${compact ? ' smSkinCompactPager' : ''}`}>
           <span className="smMuted">
             หน้า {safePage + 1}/{totalPages} ({visibleEntries.length} แบบ)
           </span>
@@ -959,7 +1038,11 @@ export function GachaWorkspace({
   const featuredPicks: typeof allBannerEntries = [];
   const seenKeys = new Set<string>();
   const seenStyles = new Set<string>();
-  for (let lnIdx = 0; lnIdx < LN.length; lnIdx++) {
+  const featuredOrder = [
+    LN.length - 1,
+    ...Array.from({ length: Math.max(0, LN.length - 1) }, (_, i) => i),
+  ];
+  for (const lnIdx of featuredOrder) {
     if (featuredPicks.length >= 6) break;
     const poolForLn = immortalPool.filter(
       (e) => e.ln === lnIdx && !seenKeys.has(e.key) && !seenStyles.has(e.style)
@@ -1117,11 +1200,13 @@ export function GachaWorkspace({
                 {spotlightEntry.unlocked && <span className="gachaOwnedMark">✓ มีแล้ว</span>}
               </div>
 
-              <h3 className="gachaStageWeaponName" style={{ color: spotDarkRc }}>
+              <h3 className="gachaStageWeaponName" style={{ color: spotDarkRc }} title={spotlightEntry.name}>
                 {spotlightEntry.name}
               </h3>
 
-              <p className="gachaStageDesc">{spotlightEntry.desc}</p>
+              <p className="gachaStageDesc" title={spotlightEntry.desc}>
+                {spotlightEntry.desc}
+              </p>
 
               <div className="gachaBonusGrid" aria-label="โบนัสค่าพลังอาวุธ">
                 {spotBonuses.map((b) => (
@@ -1533,7 +1618,11 @@ export function GachaWorkspace({
                   />
                   <div className="smListMain">
                     <div className="smListTop">
-                      <span className="smListTitle" style={{ color: focusedDarkRc }}>
+                      <span
+                        className="smListTitle"
+                        style={{ color: focusedDarkRc }}
+                        title={`${focusedItem.name}${focusedGroup.count > 1 ? ` ×${focusedGroup.count}` : ''}`}
+                      >
                         {focusedItem.name}
                         {focusedGroup.count > 1 ? ` ×${focusedGroup.count}` : ''}
                       </span>
@@ -1544,7 +1633,14 @@ export function GachaWorkspace({
                           : `+${focusedGroup.refundCoins}🪙`}
                       </span>
                     </div>
-                    <div className="smListSub">
+                    <div
+                      className="smListSub"
+                      title={formatSkinBonusSummary(
+                        focusedItem.kind,
+                        focusedItem.rarity,
+                        focusedItem.id
+                      )}
+                    >
                       {focusedLn ? `${focusedLn.i} ${focusedLn.n.replace('สาย', '')} · ` : ''}
                       {formatSkinBonusSummary(
                         focusedItem.kind,

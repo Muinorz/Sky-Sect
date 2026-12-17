@@ -387,6 +387,7 @@ export interface AvatarRig {
   arm: THREE.Group[];
   forearm?: THREE.Group[];
   sw?: THREE.Group;
+  swL?: THREE.Group;
   cp?: THREE.Group;
   carryGrp?: THREE.Group;
   carryKey?: string;

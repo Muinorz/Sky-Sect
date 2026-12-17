@@ -286,9 +286,12 @@ export function getTwoHandWeaponGripPoint(
     // Forward polearm brace along halberd shaft
     return [0, 0.24, 0];
   }
-  if (weaponStyle === 'axe_titan') {
-    // Wide two-handed volcanic battle-axe haft grip
+  if (weaponStyle === 'axe_titan' || weaponStyle === 'axe_colossus_jade') {
+    // Wide two-handed colossal battle-axe haft grip
     return [0, 0.22, 0];
+  }
+  if (weaponStyle === 'hammer_monolith') {
+    return [0, 0.19, 0];
   }
   if (
     weaponStyle === 'hammer_thor' ||
@@ -298,7 +301,8 @@ export function getTwoHandWeaponGripPoint(
     (animGroup === 'hammer' &&
       weaponStyle !== 'halberd_sky' &&
       weaponStyle !== 'spear_azure' &&
-      weaponStyle !== 'axe_titan')
+      weaponStyle !== 'axe_titan' &&
+      weaponStyle !== 'axe_colossus_jade')
   ) {
     // Heavy warhammer two-handed shaft grip
     return [0, 0.17, 0];
@@ -413,7 +417,9 @@ export function applyTwoHandShowcaseStance(
     solveDiscipleLeftHandOnWeapon(q, shoulderX, 0, 0.24, 0);
   } else if (
     weaponStyle === 'axe_titan' ||
+    weaponStyle === 'axe_colossus_jade' ||
     weaponStyle === 'hammer_thor' ||
+    weaponStyle === 'hammer_monolith' ||
     weaponStyle === 'steward_mallet' ||
     weaponStyle === 'hammer_earth_anvil' ||
     weaponStyle === 'hammer_jade_chisel' ||
@@ -426,7 +432,12 @@ export function applyTwoHandShowcaseStance(
     q.wr = 0.98;
     q.swy = 0.04;
     q.swz = 0.12;
-    const gripY = weaponStyle === 'axe_titan' ? 0.22 : 0.17;
+    const gripY =
+      weaponStyle === 'axe_titan' || weaponStyle === 'axe_colossus_jade'
+        ? 0.22
+        : weaponStyle === 'hammer_monolith'
+        ? 0.19
+        : 0.17;
     solveDiscipleLeftHandOnWeapon(q, shoulderX, 0, gripY, 0);
   } else {
     return false;

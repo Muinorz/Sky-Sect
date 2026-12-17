@@ -164,7 +164,9 @@ function renderLineageSkillCard(
             <span className={`smSkillBadge${variantCls}`}>{badgeText}</span>
           )}
         </div>
-        <div className="smSkillDesc">{renderSkillNumbers(sk.desc)}</div>
+        <div className="smSkillDesc" title={sk.desc}>
+          {renderSkillNumbers(sk.desc)}
+        </div>
         {(unlocked || sk.slot === 'passive') && (
           <div className="smSkillChips">
             {!isPassive && sk.mul > 0 && (
@@ -620,7 +622,7 @@ export function RosterModal({
   return (
     <div className="ov" onClick={onClose}>
       <div
-        className={`smCard isWide${tab === 'gacha' || tab === 'enhance' ? ' isGachaDark' : ''}`}
+        className={`smCard isWide isRosterCard${tab === 'gacha' || tab === 'enhance' ? ' isGachaDark' : ''}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="smHead">
@@ -2026,7 +2028,7 @@ export function RosterModal({
             if (!codexDetailOpen) {
               return (
                 <>
-                  <div className="smBody">
+                  <div className="smBody isCodexListBody">
                   {renderRosterSectionSwitch()}
 
                   <div className="lnCodexToolbar">
@@ -2091,17 +2093,15 @@ export function RosterModal({
                         />
                       </div>
                       <div className="lnNewBannerBody">
-                        <div className="lnNewBannerHead">
-                          <span className="smNewBadge">✨ สายอาชีพใหม่</span>
-                          <span className="lnNewBannerTitle">
-                            {newLnDef.i} {newLnDef.n}
-                          </span>
-                        </div>
-                        <div className="lnNewBannerDesc">
-                          {newLnDef.role} · แปลงร่างยักษ์ตัวโต 1.52× ทุบปฐพีสะเทือนปฐพีในทุกสมรภูมิ
-                        </div>
+                        <span className="smNewBadge">✨ ใหม่</span>
+                        <span className="lnNewBannerTitle">
+                          {newLnDef.i} {newLnDef.n}
+                        </span>
+                        <span className="lnNewBannerDesc">
+                          · {newLnDef.role} · แปลงร่างยักษ์ 1.52× ทุบปฐพีสะเทือนสมรภูมิ
+                        </span>
                       </div>
-                      <span className="lnNewBannerCta">ดูรายละเอียด ›</span>
+                      <span className="lnNewBannerCta">ดู ›</span>
                     </button>
                   )}
 
@@ -2149,7 +2149,7 @@ export function RosterModal({
                               <span className="lnCodexName">
                                 <span aria-hidden="true">{item.i}</span> {item.n}
                               </span>
-                              {isNewClass && <span className="smNewBadge">สายอาชีพใหม่</span>}
+                              {isNewClass && <span className="smNewBadge isCompact">ใหม่</span>}
                               {cnt > 0 && <span className="lnCodexCount">×{cnt}</span>}
                             </div>
                             <div className="lnCodexMeta">
@@ -2186,7 +2186,7 @@ export function RosterModal({
 
             return (
               <>
-                <div className="smBody">
+                <div className={`smBody isCodexDetailBody isCodex-${codexView}`}>
                   <div className="smBar">
                     <div className="smBarGroup">
                       <button
@@ -2279,228 +2279,258 @@ export function RosterModal({
                     })}
                   </div>
 
-                  {codexView === 'overview' ? (
-                    <>
-                      <div
-                        className={`lnHeroShowcase${safeLn === 12 ? ' isNewClass' : ''}`}
-                        style={{ '--sm-acc': lnHex } as CSSProperties}
-                      >
-                        <div className="smHeroMedia lnHeroMedia">
-                          <HeroPreviewCenter
-                            gender={codexGender}
-                            onToggleGender={() => setCodexGender((g) => (g === 0 ? 1 : 0))}
-                            onRotateYaw={(delta) => setHeroYaw((y) => (y + delta + 360) % 360)}
+                  {(() => {
+                    const rawDesc = LND[safeLn] ?? '';
+                    const cleanDesc = rawDesc.replace(/^[^:：]+[:：]\s*/, '') || rawDesc;
+                    const activeWpnDef = getActiveWeaponSkin(skins, safeLn);
+                    const allowedLabelText = allowedCats
+                      .map((c) => `${WEAPON_CATEGORY_META[c].icon} ${WEAPON_CATEGORY_META[c].label}`)
+                      .join(' / ');
+                    const allowedShortText = allowedCats
+                      .map((c) => WEAPON_CATEGORY_META[c].shortLabel)
+                      .join('/');
+
+                    if (codexView === 'overview') {
+                      return (
+                        <>
+                          <div
+                            className={`lnHeroShowcase${safeLn === 12 ? ' isNewClass' : ''}`}
+                            style={{ '--sm-acc': lnHex } as CSSProperties}
                           >
-                            <SkinArtwork
-                              kind="char"
-                              skinId={activeCharSkinId}
-                              ln={safeLn}
-                              partnerSkinId={activeWpnSkinId}
-                              gender={codexGender}
-                              fullBody
-                              yawDeg={heroYaw}
-                            />
-                          </HeroPreviewCenter>
-                        </div>
-                        <div className="lnHeroInfo">
-                          <div className="lnHeroKicker">
-                            <span>{lnDef.role}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{allowedCats.map((c) => WEAPON_CATEGORY_META[c].shortLabel).join('/')}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{scaling.badge}</span>
-                          </div>
-                          <h3 className="lnHeroTitle">
-                            <span aria-hidden="true">{lnDef.i}</span> {lnDef.n}
-                            {safeLn === 12 && <span className="smNewBadge">✨ สายอาชีพใหม่</span>}
-                          </h3>
-                          <div className="lnHeroDesc">{LND[safeLn]}</div>
-                          <div className="lnHeroSubMeta">
-                            <span>อาวุธตรงสาย: {allowedCats.map((c) => `${WEAPON_CATEGORY_META[c].icon} ${WEAPON_CATEGORY_META[c].label}`).join(' / ')}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>ศิษย์ในสำนัก {countByLn[safeLn] ?? 0} คน</span>
-                          </div>
-                          {lv5Rows.length > 0 && (
-                            <select
-                              className="smSelect lnHeroSelect"
-                              aria-label="เลือกศิษย์เป้าหมาย"
-                              value={assignRow?.vsIdx ?? ''}
-                              onChange={(e) => setCodexAssignVsIdx(Number(e.target.value))}
-                            >
-                              {lv5Rows.map((r) => (
-                                <option key={r.vsIdx} value={r.vsIdx}>
-                                  {r.d.name || `#${r.id}`} (Lv.{r.d.lv}·
-                                  {r.d.ln >= 0 ? LN[r.d.ln].n.replace('สาย', '') : 'ใหม่'})
-                                </option>
-                              ))}
-                            </select>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="lnGrowthPanel" style={{ '--ln-col': lnHex, '--ln-ink': lnInk } as CSSProperties}>
-                        {STAT_META.map((m, idx) => {
-                          const val = lnDef.g[idx] ?? 0;
-                          const pctBar = Math.max(12, Math.min(100, Math.round((val / CODEX_GROWTH_MAX[idx]) * 100)));
-                          const isTop = topGrowthSet.has(idx);
-                          return (
-                            <div key={m.label} className={`lnGrowthCell${isTop ? ' isTop' : ''}`}>
-                              <div className="lnGrowthHead">
-                                <span className="lnGrowthLbl">
-                                  {m.icon} {m.label}
-                                </span>
-                                <b className="lnGrowthVal">+{val}</b>
-                              </div>
-                              <div className="lnGrowthTrack" aria-hidden="true">
-                                <i className="lnGrowthFill" style={{ width: `${pctBar}%` }} />
-                              </div>
+                            <div className="smHeroMedia lnHeroMedia">
+                              <HeroPreviewCenter
+                                gender={codexGender}
+                                onToggleGender={() => setCodexGender((g) => (g === 0 ? 1 : 0))}
+                                onRotateYaw={(delta) => setHeroYaw((y) => (y + delta + 360) % 360)}
+                              >
+                                <SkinArtwork
+                                  kind="char"
+                                  skinId={activeCharSkinId}
+                                  ln={safeLn}
+                                  partnerSkinId={activeWpnSkinId}
+                                  gender={codexGender}
+                                  fullBody
+                                  yawDeg={heroYaw}
+                                />
+                              </HeroPreviewCenter>
                             </div>
-                          );
-                        })}
-                      </div>
-
-                      <div className="smNote">
-                        {assignPreview ? (
-                          <>
-                            ➡️ {assignName}: CP{' '}
-                            <span className="skNum isBuff">{fmtCompact(assignPreview.cp)}</span> · สกิล{' '}
-                            <span className="skNum isDmg">{fmtCompact(assignPreview.skillPower)}</span>
-                            {assignPreview.stashesWeapon ? ' · เปลี่ยนอาวุธตรงสาย' : ''}
-                          </>
-                        ) : (
-                          <>
-                            สูตรสกิล: {renderSkillNumbers(scaling.formulaText)} · มีศิษย์{' '}
-                            <span className="skNum isTime">{countByLn[safeLn] ?? 0}</span> คน
-                          </>
-                        )}
-                      </div>
-                    </>
-                  ) : codexView === 'skills' ? (
-                    <>
-                      <div className="smNote">
-                        อาวุธ:{' '}
-                        <b>
-                          {allowedCats
-                            .map((c) => `${WEAPON_CATEGORY_META[c].icon} ${WEAPON_CATEGORY_META[c].label}`)
-                            .join(' / ')}
-                        </b>{' '}
-                        · {renderSkillNumbers(scaling.formulaText)}
-                      </div>
-                      <SkillLegendBar />
-                      {(() => {
-                        const codexPassive = skills[0];
-                        const codexActives = skills.slice(1).filter((sk) => sk.slot !== 'ult');
-                        const codexUlt = skills.find((sk) => sk.slot === 'ult');
-                        const getCodexEstDmg = (sk: (typeof skills)[number]) =>
-                          sk.slot !== 'passive' && assignPreview
-                            ? Math.round(assignPreview.skillPower * sk.mul)
-                            : sk.slot !== 'passive' && assignRow && isSameAsCurrent && assignRowStats
-                            ? Math.round(
-                                engine.sect.getSkillPowerStat(assignRow.d, assignRowStats) * sk.mul
-                              )
-                            : null;
-                        return (
-                          <div className="smSkillSection">
-                            {codexPassive && (
-                              <div className="smSkillGroup">
-                                <div className="smSkillGroupHead">
-                                  <span className="smSkillGroupTitle">🌟 ทักษะติดตัวประจำสาย</span>
-                                  <span className="smSkillGroupHint">แสดงผลตลอดเวลา</span>
-                                </div>
-                                <div className="smSkillGrid">
-                                  {renderLineageSkillCard(codexPassive, { unlocked: true })}
-                                </div>
+                            <div className="lnHeroInfo">
+                              <div className="lnHeroKicker">
+                                <span>{lnDef.role}</span>
+                                <span aria-hidden="true">·</span>
+                                <span>{allowedShortText}</span>
+                                <span aria-hidden="true">·</span>
+                                <span>{scaling.badge}</span>
                               </div>
-                            )}
-
-                            <div className="smSkillGroup">
-                              <div className="smSkillGroupHead">
-                                <span className="smSkillGroupTitle">⚔️ ทักษะประจำสาย</span>
-                                <span className="smSkillGroupHint">สกิลใช้งานหลัก 1–3</span>
+                              <h3 className="lnHeroTitle">
+                                <span aria-hidden="true">{lnDef.i}</span>
+                                <span className="lnHeroTitleText">{lnDef.n}</span>
+                                {safeLn === 12 && <span className="smNewBadge isCompact">✨ ใหม่</span>}
+                              </h3>
+                              <div className="lnHeroDesc" title={rawDesc}>
+                                {cleanDesc}
                               </div>
-                              <div className="smSkillGrid">
-                                {codexActives.map((sk) =>
-                                  renderLineageSkillCard(sk, {
-                                    unlocked: true,
-                                    estDmg: getCodexEstDmg(sk),
-                                  })
+                              <div className="lnHeroSubRow">
+                                <div className="lnHeroSubMeta" title={`อาวุธตรงสาย: ${allowedLabelText}`}>
+                                  <span>อาวุธ: {allowedLabelText}</span>
+                                  <span aria-hidden="true">·</span>
+                                  <span>ศิษย์ {countByLn[safeLn] ?? 0} คน</span>
+                                </div>
+                                {lv5Rows.length > 0 && (
+                                  <select
+                                    className="smSelect lnHeroSelect"
+                                    aria-label="เลือกศิษย์เป้าหมาย"
+                                    value={assignRow?.vsIdx ?? ''}
+                                    onChange={(e) => setCodexAssignVsIdx(Number(e.target.value))}
+                                  >
+                                    {lv5Rows.map((r) => (
+                                      <option key={r.vsIdx} value={r.vsIdx}>
+                                        {r.d.name || `#${r.id}`} (Lv.{r.d.lv}·
+                                        {r.d.ln >= 0 ? LN[r.d.ln].n.replace('สาย', '') : 'ใหม่'})
+                                      </option>
+                                    ))}
+                                  </select>
                                 )}
                               </div>
                             </div>
+                          </div>
 
-                            {codexUlt && (
-                              <div className="smSkillGroup">
-                                <div className="smSkillGroupHead">
-                                  <span className="smSkillGroupTitle">🔥 ท่าไม้ตาย</span>
-                                  <span className="smSkillGroupHint">อันติประจำสาย</span>
+                          <div className="lnGrowthPanel" style={{ '--ln-col': lnHex, '--ln-ink': lnInk } as CSSProperties}>
+                            {STAT_META.map((m, idx) => {
+                              const val = lnDef.g[idx] ?? 0;
+                              const pctBar = Math.max(12, Math.min(100, Math.round((val / CODEX_GROWTH_MAX[idx]) * 100)));
+                              const isTop = topGrowthSet.has(idx);
+                              return (
+                                <div key={m.label} className={`lnGrowthCell${isTop ? ' isTop' : ''}`}>
+                                  <div className="lnGrowthHead">
+                                    <span className="lnGrowthLbl">
+                                      {m.icon} {m.label}
+                                    </span>
+                                    <b className="lnGrowthVal">+{val}</b>
+                                  </div>
+                                  <div className="lnGrowthTrack" aria-hidden="true">
+                                    <i className="lnGrowthFill" style={{ width: `${pctBar}%` }} />
+                                  </div>
                                 </div>
-                                <div className="smSkillGrid">
-                                  {renderLineageSkillCard(codexUlt, {
-                                    unlocked: true,
-                                    estDmg: getCodexEstDmg(codexUlt),
-                                  })}
-                                </div>
-                              </div>
+                              );
+                            })}
+                          </div>
+
+                          <div className="lnOverviewSkills" aria-label="สรุปทักษะประจำสาย">
+                            {skills.map((sk) => {
+                              const isPassive = sk.slot === 'passive';
+                              const isUlt = sk.slot === 'ult';
+                              const variantCls = isPassive ? ' isPassive' : isUlt ? ' isUlt' : '';
+                              const shortSlot = isPassive ? 'ติดตัว' : isUlt ? 'ไม้ตาย' : `สกิล ${sk.badge}`;
+                              return (
+                                <button
+                                  key={sk.slot}
+                                  type="button"
+                                  className={`lnOverviewSkillCard${variantCls}`}
+                                  onClick={() => setCodexView('skills')}
+                                  title={`${sk.name} — แตะเพื่อดูรายละเอียดทักษะทั้งหมด`}
+                                >
+                                  <div className="lnOverviewSkillTop">
+                                    <span className="lnOverviewSkillIcon" aria-hidden="true">
+                                      {sk.icon}
+                                    </span>
+                                    <span className={`smSkillBadge${variantCls}`}>{shortSlot}</span>
+                                  </div>
+                                  <div className="lnOverviewSkillName">{sk.name}</div>
+                                  <div className="lnOverviewSkillDesc">{renderSkillNumbers(sk.desc)}</div>
+                                  <div className="lnOverviewSkillMeta">
+                                    {!isPassive && sk.mul > 0 && <span>⚔️ {Math.round(sk.mul * 100)}%</span>}
+                                    {sk.cd > 0 ? <span>⏱️ {sk.cd}วิ</span> : isPassive ? <span>✦ ทำงานตลอด</span> : null}
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div className="smNote lnDetailNote">
+                            {assignPreview ? (
+                              <>
+                                ➡️ {assignName}: CP{' '}
+                                <span className="skNum isBuff">{fmtCompact(assignPreview.cp)}</span> · สกิล{' '}
+                                <span className="skNum isDmg">{fmtCompact(assignPreview.skillPower)}</span>
+                                {assignPreview.stashesWeapon ? ' · เปลี่ยนอาวุธตรงสาย' : ''}
+                              </>
+                            ) : (
+                              <>
+                                สูตรสกิล: {renderSkillNumbers(scaling.formulaText)} · มีศิษย์{' '}
+                                <span className="skNum isTime">{countByLn[safeLn] ?? 0}</span> คน
+                              </>
                             )}
                           </div>
-                        );
-                      })()}
-                    </>
-                  ) : (
-                    <>
-                      <div
-                        className={`lnHeroShowcase${safeLn === 12 ? ' isNewClass' : ''}`}
-                        style={{ '--sm-acc': lnHex } as CSSProperties}
-                      >
-                        <div className="smHeroMedia lnHeroMedia">
-                          <HeroPreviewCenter
-                            gender={codexGender}
-                            onToggleGender={() => setCodexGender((g) => (g === 0 ? 1 : 0))}
-                            onRotateYaw={(delta) => setHeroYaw((y) => (y + delta + 360) % 360)}
+                        </>
+                      );
+                    }
+
+                    if (codexView === 'skills') {
+                      const getCodexEstDmg = (sk: (typeof skills)[number]) =>
+                        sk.slot !== 'passive' && assignPreview
+                          ? Math.round(assignPreview.skillPower * sk.mul)
+                          : sk.slot !== 'passive' && assignRow && isSameAsCurrent && assignRowStats
+                          ? Math.round(
+                              engine.sect.getSkillPowerStat(assignRow.d, assignRowStats) * sk.mul
+                            )
+                          : null;
+                      return (
+                        <>
+                          <div
+                            className="lnSkillClassBar"
+                            style={{ '--ln-col': lnHex, '--ln-ink': lnInk } as CSSProperties}
                           >
-                            <SkinArtwork
-                              kind="char"
-                              skinId={activeCharSkinId}
-                              ln={safeLn}
-                              partnerSkinId={previewSkinId ?? activeWpnSkinId}
+                            <span className="lnSkillClassTitle">
+                              <span aria-hidden="true">{lnDef.i}</span> {lnDef.n}
+                              <span className="lnSkillClassRole">· {lnDef.role}</span>
+                            </span>
+                            <span className="lnSkillClassFormula">
+                              {allowedShortText} · {renderSkillNumbers(scaling.formulaText)}
+                            </span>
+                          </div>
+                          <SkillLegendBar />
+                          <div
+                            className={`lnCodexSkillGrid${skills.length > 4 ? ' hasOddTop' : ''}`}
+                          >
+                            {skills.map((sk) =>
+                              renderLineageSkillCard(sk, {
+                                unlocked: true,
+                                estDmg: getCodexEstDmg(sk),
+                              })
+                            )}
+                          </div>
+                        </>
+                      );
+                    }
+
+                    return (
+                      <>
+                        <div
+                          className={`lnHeroShowcase${safeLn === 12 ? ' isNewClass' : ''}`}
+                          style={{ '--sm-acc': lnHex } as CSSProperties}
+                        >
+                          <div className="smHeroMedia lnHeroMedia">
+                            <HeroPreviewCenter
                               gender={codexGender}
-                              fullBody
-                              yawDeg={heroYaw}
-                            />
-                          </HeroPreviewCenter>
-                        </div>
-                        <div className="lnHeroInfo">
-                          <div className="lnHeroKicker">
-                            <span>{lnDef.role}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{allowedCats.map((c) => WEAPON_CATEGORY_META[c].shortLabel).join('/')}</span>
+                              onToggleGender={() => setCodexGender((g) => (g === 0 ? 1 : 0))}
+                              onRotateYaw={(delta) => setHeroYaw((y) => (y + delta + 360) % 360)}
+                            >
+                              <SkinArtwork
+                                kind="char"
+                                skinId={activeCharSkinId}
+                                ln={safeLn}
+                                partnerSkinId={previewSkinId ?? activeWpnSkinId}
+                                gender={codexGender}
+                                fullBody
+                                yawDeg={heroYaw}
+                              />
+                            </HeroPreviewCenter>
                           </div>
-                          <h3 className="lnHeroTitle">
-                            <span aria-hidden="true">{lnDef.i}</span> {lnDef.n}
-                            {safeLn === 12 && <span className="smNewBadge">✨ สายอาชีพใหม่</span>}
-                          </h3>
-                          <div className="lnHeroDesc">
-                            สกินที่เลือกจะมีผลกับศิษย์ทั้ง{lnDef.n} ({countByLn[safeLn] ?? 0} คน)
+                          <div className="lnHeroInfo">
+                            <div className="lnHeroKicker">
+                              <span>{lnDef.role}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{allowedShortText}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>สกินอาวุธประจำสาย</span>
+                            </div>
+                            <h3 className="lnHeroTitle">
+                              <span aria-hidden="true">{lnDef.i}</span>
+                              <span className="lnHeroTitleText">{lnDef.n}</span>
+                              {safeLn === 12 && <span className="smNewBadge isCompact">✨ ใหม่</span>}
+                            </h3>
+                            <div className="lnHeroDesc">
+                              สกินที่สวมใส่จะมีผลกับศิษย์ทั้ง{lnDef.n} ({countByLn[safeLn] ?? 0} คน) · แตะการ์ดด้านล่างเพื่อลองสวมบนโมเดล 3D
+                            </div>
+                            <div className="lnHeroSubRow">
+                              <div className="lnHeroSubMeta">
+                                <span>กำลังใส่: {activeWpnDef?.name ?? 'ดั้งเดิม'}</span>
+                                <span aria-hidden="true">·</span>
+                                <span>อาวุธ: {allowedShortText}</span>
+                              </div>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                      <SkinGalleryPanel
-                        engine={engine}
-                        lineageIdx={safeLn}
-                        previewSkinId={previewSkinId}
-                        onSelectPreviewSkin={setPreviewSkinId}
-                        onOpenGacha={(ln) => {
-                          if (ln !== undefined) setSkinFocusLn(ln);
-                          setSkinResetTick((n) => n + 1);
-                          setTab('gacha');
-                        }}
-                        onRefresh={() => {
-                          setTick((t) => t + 1);
-                          onRefresh?.();
-                        }}
-                      />
-                    </>
-                  )}
+                        <SkinGalleryPanel
+                          compact
+                          engine={engine}
+                          lineageIdx={safeLn}
+                          previewSkinId={previewSkinId}
+                          onSelectPreviewSkin={setPreviewSkinId}
+                          onOpenGacha={(ln) => {
+                            if (ln !== undefined) setSkinFocusLn(ln);
+                            setSkinResetTick((n) => n + 1);
+                            setTab('gacha');
+                          }}
+                          onRefresh={() => {
+                            setTick((t) => t + 1);
+                            onRefresh?.();
+                          }}
+                        />
+                      </>
+                    );
+                  })()}
                 </div>
 
                 <div className="smFoot">

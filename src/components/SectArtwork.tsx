@@ -273,7 +273,9 @@ function FallbackGearSvg({
       }
       if (
         style === 'hammer_thor' ||
+        style === 'hammer_monolith' ||
         style === 'axe_titan' ||
+        style === 'axe_colossus_jade' ||
         style === 'halberd_sky' ||
         style === 'spear_azure' ||
         style === 'steward_mallet' ||
@@ -282,7 +284,16 @@ function FallbackGearSvg({
       ) {
         return 'hammer';
       }
-      if (style === 'gauntlet_iron' || style === 'gauntlet_nano' || style === 'claw_tiger') {
+      if (
+        style === 'gauntlet_iron' ||
+        style === 'gauntlet_nano' ||
+        style === 'fist_titan' ||
+        style === 'fist_jade_crag' ||
+        style === 'gauntlet_gamma' ||
+        style === 'knuckle_dragon_titan' ||
+        style === 'claw_tiger' ||
+        (!style && ln === 12)
+      ) {
         return 'gauntlet';
       }
       if (style === 'chakram_star') return 'bracelet';

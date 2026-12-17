@@ -26998,9 +26998,9 @@ canvas {
 .ov .smCard,
 .ov .smCard.isWide {
   position: relative;
-  width: min(720px, calc(100vw - 16px));
-  height: min(580px, calc(100dvh - 20px));
-  max-height: calc(100dvh - 16px);
+  width: min(780px, calc(100vw - 16px));
+  height: min(600px, calc(100dvh - 18px));
+  max-height: calc(100dvh - 14px);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -27014,6 +27014,13 @@ canvas {
   font-variant-numeric: tabular-nums;
   text-align: left;
   text-shadow: none;
+}
+
+.ov .smCard.isRosterCard,
+.ov .smCard.isRecruitCard {
+  width: min(940px, calc(100vw - 18px));
+  height: min(680px, calc(100dvh - 18px));
+  max-height: calc(100dvh - 16px);
 }
 
 .ov .smCard * {
@@ -28632,32 +28639,49 @@ canvas {
 }
 
 /* Martial Lineage Codex Gallery & Obsidian-Gold Hero Showcase */
+.ov .smBody.isCodexListBody,
+.ov .smBody.isCodexDetailBody {
+  padding: 8px 14px;
+  gap: 6px;
+}
+
+.ov .smNewBadge.isCompact {
+  padding: 1px 4px;
+  font-size: 8.8px;
+  line-height: 1.25;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .ov .lnCodexToolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 6px;
+  min-height: 28px;
 }
 
 .ov .lnTargetSelect {
-  max-width: 170px;
+  max-width: 190px;
 }
 
 .ov .lnNewBanner {
   display: grid;
-  grid-template-columns: 46px minmax(0, 1fr) auto;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 8px 12px;
-  border-radius: 10px;
+  min-height: 40px;
+  height: auto;
+  padding: 6px 12px;
+  border-radius: 9px;
   border: 1px solid rgba(16, 185, 129, 0.56);
   background: linear-gradient(135deg, #0b1b17 0%, #112a22 58%, #16372b 100%);
   color: #ecfdf5;
   text-align: left;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(6, 78, 59, 0.16);
+  box-shadow: 0 3px 10px rgba(6, 78, 59, 0.14);
   transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.16s ease;
 }
 
@@ -28667,9 +28691,9 @@ canvas {
 }
 
 .ov .lnNewBannerPortrait {
-  width: 46px;
-  height: 46px;
-  border-radius: 9px;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
   overflow: hidden;
   border: 1px solid rgba(52, 211, 153, 0.55);
   background: radial-gradient(circle at 50% 45%, rgba(52, 232, 106, 0.28), #07130f 82%);
@@ -28686,34 +28710,42 @@ canvas {
 .ov .lnNewBannerBody {
   min-width: 0;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  white-space: normal;
+  overflow: visible;
 }
 
 .ov .lnNewBannerHead {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-wrap: nowrap;
+  gap: 5px;
+  flex-shrink: 0;
 }
 
 .ov .lnNewBannerTitle {
-  font-size: 13px;
+  font-size: 12.2px;
   font-weight: 800;
+  line-height: 1.35;
   color: #6ee7b7;
+  flex-shrink: 0;
 }
 
 .ov .lnNewBannerDesc {
   font-size: 11px;
-  line-height: 1.35;
+  line-height: 1.38;
   color: #d1fae5;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  min-width: 0;
 }
 
 .ov .lnNewBannerCta {
-  font-size: 11px;
+  font-size: 10.8px;
   font-weight: 800;
   color: #a7f3d0;
   white-space: nowrap;
@@ -28722,18 +28754,22 @@ canvas {
 
 .ov .lnCodexGrid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(70px, auto);
+  align-content: start;
+  gap: 6px;
 }
 
 .ov .lnCodexCard {
   position: relative;
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
+  grid-template-columns: 46px minmax(0, 1fr);
   gap: 10px;
   align-items: center;
-  padding: 9px 10px;
-  border-radius: 10px;
+  height: 100%;
+  min-height: 70px;
+  padding: 7px 10px;
+  border-radius: 9px;
   border: 1px solid #dec697;
   background: linear-gradient(
     135deg,
@@ -28744,14 +28780,15 @@ canvas {
   font: inherit;
   cursor: pointer;
   min-width: 0;
-  box-shadow: 0 1px 3px rgba(74, 48, 16, 0.06);
-  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.16s ease, box-shadow 0.16s ease;
+  overflow: visible;
+  box-shadow: 0 1px 2px rgba(74, 48, 16, 0.05);
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .ov .lnCodexCard:hover {
-  transform: translateY(-2px);
+  transform: translateY(-1px);
   border-color: color-mix(in srgb, var(--ln-col, #b45309) 64%, #dec697);
-  box-shadow: 0 6px 14px rgba(44, 27, 8, 0.1);
+  box-shadow: 0 4px 10px rgba(44, 27, 8, 0.1);
 }
 
 .ov .lnCodexCard:focus-visible {
@@ -28761,7 +28798,7 @@ canvas {
 
 .ov .lnCodexCard.isCur {
   border-color: color-mix(in srgb, var(--ln-col, #b45309) 80%, #92400e);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ln-col, #b45309) 48%, transparent), 0 4px 10px rgba(44, 27, 8, 0.09);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ln-col, #b45309) 48%, transparent), 0 3px 8px rgba(44, 27, 8, 0.08);
 }
 
 .ov .lnCodexCard.isNewClass {
@@ -28770,9 +28807,9 @@ canvas {
 }
 
 .ov .lnCodexThumb {
-  width: 56px;
-  height: 56px;
-  border-radius: 9px;
+  width: 46px;
+  height: 46px;
+  border-radius: 7px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--ln-col, #d4a64a) 52%, #334155);
   background: radial-gradient(
@@ -28795,46 +28832,56 @@ canvas {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2.5px;
 }
 
 .ov .lnCodexHead {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
+  min-height: 18px;
 }
 
 .ov .lnCodexName {
-  font-size: 13px;
+  font-size: 12.2px;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.35;
+  padding-block: 1px;
   color: var(--ln-ink, #2a1d0f);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
   min-width: 0;
 }
 
 .ov .lnCodexCount {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 10.2px;
   font-weight: 800;
+  line-height: 1.3;
   color: #0d6949;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
 .ov .lnCodexMeta {
   display: flex;
   align-items: center;
-  gap: 4px;
-  font-size: 10.6px;
+  flex-wrap: wrap;
+  gap: 1px 4px;
+  font-size: 10.2px;
   font-weight: 600;
+  line-height: 1.35;
   color: #67523b;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.ov .lnCodexMeta > span {
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .ov .lnCodexFoot {
@@ -28844,22 +28891,24 @@ canvas {
   gap: 6px;
   padding-top: 2px;
   border-top: 1px solid rgba(160, 120, 56, 0.16);
-  font-size: 10.2px;
+  font-size: 10px;
+  line-height: 1.35;
+  min-height: 16px;
 }
 
 .ov .lnCodexUlt {
   color: #7c4a15;
   font-weight: 700;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
   min-width: 0;
 }
 
 .ov .lnCodexStats {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   color: #4f3d28;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -28872,16 +28921,17 @@ canvas {
   display: grid;
   grid-template-columns: repeat(13, minmax(0, 1fr));
   gap: 3px;
+  flex-shrink: 0;
 }
 
 .ov .lnQuickBtn {
   position: relative;
-  height: 29px;
+  height: 26px;
   border-radius: 7px;
   border: 1px solid #d8c298;
   background: #faf3e4;
   color: #3a2a19;
-  font-size: 13px;
+  font-size: 12.5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -28920,13 +28970,16 @@ canvas {
   pointer-events: none;
 }
 
-/* Obsidian-Gold Detail Hero Showcase */
+/* Obsidian-Gold Detail Hero Showcase (Consistent min-height across all classes & overview/skins tabs) */
 .ov .lnHeroShowcase {
   display: grid;
-  grid-template-columns: 126px minmax(0, 1fr);
+  grid-template-columns: 120px minmax(0, 1fr);
   gap: 14px;
   align-items: center;
-  padding: 12px 14px;
+  height: auto;
+  min-height: 142px;
+  max-height: none;
+  padding: 8px 14px;
   border-radius: 11px;
   background: linear-gradient(
     135deg,
@@ -28935,8 +28988,10 @@ canvas {
     color-mix(in srgb, var(--sm-acc, #d4a54a) 24%, #111827) 100%
   );
   border: 1px solid color-mix(in srgb, var(--sm-acc, #d4a54a) 48%, #334155);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 20px rgba(15, 23, 42, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 16px rgba(15, 23, 42, 0.14);
   color: #f8fafc;
+  overflow: visible;
+  flex-shrink: 0;
 }
 
 .ov .lnHeroShowcase.isNewClass {
@@ -28944,34 +28999,50 @@ canvas {
 }
 
 .ov .lnHeroMedia {
-  width: 126px;
-  min-height: 140px;
+  width: 120px;
+  height: auto;
+  min-height: 122px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ov .lnHeroMedia .rosterHeroCenter {
+  width: 100%;
+  height: 100%;
 }
 
 .ov .lnHeroShowcase .heroPreviewStage {
-  height: 130px;
-  border-radius: 9px;
+  height: 120px;
+  border-radius: 8px;
 }
 
 .ov .lnHeroShowcase .rosterHeroCenter.hasControls .heroPreviewStage {
-  height: 118px;
+  height: 96px;
 }
 
 .ov .lnHeroInfo {
   min-width: 0;
+  height: auto;
+  min-height: 122px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  justify-content: center;
+  gap: 5px;
 }
 
 .ov .lnHeroKicker {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 2px 6px;
+  line-height: 1.35;
   font-size: 11px;
   font-weight: 600;
   color: #cbd5e1;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .ov .lnHeroTitle {
@@ -28979,35 +29050,67 @@ canvas {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 7px;
-  font-size: 18px;
+  gap: 4px 7px;
+  font-size: 17px;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.3;
   color: #fef3c7;
-  text-wrap: balance;
+  min-width: 0;
+}
+
+.ov .lnHeroTitleText {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  min-width: 0;
 }
 
 .ov .lnHeroDesc {
-  font-size: 11.8px;
+  font-size: 11.4px;
   line-height: 1.48;
+  height: auto;
+  min-height: 2.96em;
+  max-height: none;
   color: #e2e8f0;
+  display: block;
+  overflow: visible;
+}
+
+.ov .lnHeroSubRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-height: 26px;
+  min-width: 0;
 }
 
 .ov .lnHeroSubMeta {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 2px 6px;
   font-size: 10.8px;
   font-weight: 600;
+  line-height: 1.35;
   color: #94a3b8;
   font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  min-width: 0;
 }
 
 .ov .lnHeroSelect {
+  height: 26px;
+  max-width: 240px;
+  padding: 0 7px;
+  font-size: 10.8px;
   background: rgba(15, 23, 42, 0.82);
   border-color: rgba(251, 191, 36, 0.45);
   color: #f8fafc;
+  flex-shrink: 0;
 }
 
 .ov .lnHeroSelect:hover:not(:disabled) {
@@ -29020,10 +29123,11 @@ canvas {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
-  padding: 9px 10px;
-  border-radius: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
   border: 1px solid #dec697;
   background: #fffdf8;
+  flex-shrink: 0;
 }
 
 .ov .lnGrowthCell {
@@ -29077,6 +29181,273 @@ canvas {
 
 .ov .lnGrowthCell.isTop .lnGrowthFill {
   background: var(--ln-col, #b45309);
+}
+
+/* Overview Compact 4-Skill Preview Strip (equal height across all classes) */
+.ov .lnOverviewSkills {
+  flex: 1 0 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 7px;
+}
+
+.ov .lnOverviewSkillCard {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid #e4cfa3;
+  border-top: 2.5px solid #9a6b2f;
+  background: #fffdf8;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  min-width: 0;
+  height: 100%;
+  overflow: visible;
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ov .lnOverviewSkillCard:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(74, 48, 16, 0.08);
+}
+
+.ov .lnOverviewSkillCard.isPassive {
+  border-color: #d7caf2;
+  border-top-color: #6941c6;
+  background: linear-gradient(180deg, rgba(124, 58, 237, 0.06) 0%, #fffdf8 55%);
+}
+
+.ov .lnOverviewSkillCard.isUlt {
+  border-color: #efbd6e;
+  border-top-color: #c2410c;
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.12) 0%, #fffaf0 60%);
+}
+
+.ov .lnOverviewSkillTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ov .lnOverviewSkillIcon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.ov .lnOverviewSkillName {
+  font-size: 11.6px;
+  font-weight: 800;
+  color: #2a1d0f;
+  line-height: 1.32;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  flex-shrink: 0;
+}
+
+.ov .lnOverviewSkillDesc {
+  font-size: 10.4px;
+  line-height: 1.42;
+  color: #5c4832;
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+.ov .lnOverviewSkillMeta {
+  margin-top: auto;
+  padding-top: 2px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  font-size: 10px;
+  line-height: 1.3;
+  font-weight: 700;
+  color: #67523b;
+  white-space: normal;
+  overflow: visible;
+}
+
+.ov .lnDetailNote {
+  height: auto;
+  min-height: 30px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid #e4cfa3;
+  background: #faf3e4;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  font-size: 10.8px;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
+/* Codex Skills Tab (Full-Text Equal 2x2 Grid) */
+.ov .lnSkillClassBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  height: auto;
+  min-height: 32px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--ln-col, #d4a54a) 45%, #334155);
+  background: linear-gradient(
+    90deg,
+    #121926 0%,
+    color-mix(in srgb, var(--ln-col, #d4a54a) 18%, #182235) 100%
+  );
+  color: #f8fafc;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.ov .lnSkillClassTitle {
+  font-size: 12.4px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: #fef3c7;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  min-width: 0;
+}
+
+.ov .lnSkillClassRole {
+  font-size: 10.6px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.ov .lnSkillClassFormula {
+  font-size: 10.6px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #e2e8f0;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  text-align: right;
+  min-width: 0;
+}
+
+.ov .lnSkillClassFormula .skNum {
+  color: #fde68a;
+}
+
+.ov .smBody.isCodex-skills .smLegend {
+  padding: 0 2px;
+  gap: 4px 10px;
+  font-size: 10px;
+  min-height: 18px;
+  flex-shrink: 0;
+}
+
+.ov .lnCodexSkillGrid {
+  flex: 1 0 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: none;
+  grid-auto-rows: 1fr;
+  gap: 8px;
+}
+
+.ov .lnCodexSkillGrid.hasOddTop {
+  grid-template-rows: auto;
+  grid-auto-rows: 1fr;
+}
+
+.ov .lnCodexSkillGrid.hasOddTop .smSkillCard.isPassive {
+  grid-column: 1 / -1;
+}
+
+.ov .lnCodexSkillGrid .smSkillCard {
+  height: 100%;
+  min-height: 0;
+  padding: 10px 12px;
+  gap: 10px;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: stretch;
+  overflow: visible;
+}
+
+.ov .lnCodexSkillGrid .smSkillIcon {
+  width: 36px;
+  height: 36px;
+  font-size: 18px;
+  border-radius: 7px;
+  align-self: start;
+}
+
+.ov .lnCodexSkillGrid .smSkillBody {
+  height: 100%;
+  min-height: 0;
+  gap: 5px;
+}
+
+.ov .lnCodexSkillGrid .smSkillHeader {
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  min-height: 20px;
+}
+
+.ov .lnCodexSkillGrid .smSkillName {
+  font-size: 12.2px;
+  line-height: 1.32;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  min-width: 0;
+}
+
+.ov .lnCodexSkillGrid .smSkillBadge {
+  font-size: 9.6px;
+  line-height: 1.25;
+  padding: 1px 6px;
+}
+
+.ov .lnCodexSkillGrid .smSkillDesc {
+  font-size: 11px;
+  line-height: 1.44;
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+.ov .lnCodexSkillGrid .smSkillChips {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 3px;
+  gap: 4px;
+  max-height: none;
+  overflow: visible;
+}
+
+.ov .lnCodexSkillGrid .smSkillChip {
+  font-size: 9.8px;
+  line-height: 1.3;
+  padding: 1.5px 6px;
 }
 
 /* Flat Stat Strip */
@@ -29355,38 +29726,43 @@ canvas {
 }
 
 .smSheet.isWide {
-  width: min(540px, calc(100vw - 16px));
+  width: min(600px, calc(100vw - 16px));
   max-width: calc(100vw - 16px);
 }
 
 /* Compact Pull Reveal Grid (deduplicated entries fit neatly without overflow) */
 .smRevealGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
   gap: 6px;
   width: 100%;
   min-width: 0;
 }
 
 .smRevealGrid.isSingle {
-  grid-template-columns: minmax(0, 180px);
+  grid-template-columns: minmax(0, 210px);
   justify-content: center;
 }
 
 .smRevealCell {
   position: relative;
-  padding: 6px 5px;
+  height: 100%;
+  min-height: 88px;
+  padding: 7px 6px;
   border-radius: 8px;
   border: 1px solid #dec697;
   background: #faf3e4;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  justify-content: center;
+  gap: 4px;
   cursor: pointer;
   min-width: 0;
   text-align: center;
   font: inherit;
+  overflow: visible;
   transition: border-color 0.12s ease, background-color 0.12s ease;
 }
 
@@ -29401,7 +29777,7 @@ canvas {
   color: #fde68a;
   font-size: 9.2px;
   font-weight: 800;
-  line-height: 1.1;
+  line-height: 1.15;
   pointer-events: none;
 }
 
@@ -29412,56 +29788,88 @@ canvas {
 }
 
 .smRevealCell .smRevealArt {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
 }
 
 .smRevealCell .smListMain {
   width: 100%;
   min-width: 0;
+  flex: 0 0 auto;
 }
 
 .smRevealCell b {
-  font-size: 10px;
-  line-height: 1.15;
+  font-size: 10.4px;
+  line-height: 1.3;
   width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  word-break: break-word;
 }
 
 .smRevealCell small {
-  font-size: 9.2px;
+  font-size: 9.4px;
+  line-height: 1.3;
   color: #67523b;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .smSpotlight {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
+  gap: 12px;
+  height: auto;
+  min-height: 68px;
+  padding: 8px 12px;
   border-radius: 9px;
   background: #faf3e4;
   border: 1px solid #dec697;
   min-width: 0;
   width: 100%;
+  overflow: visible;
+  flex-shrink: 0;
 }
 
+.smSpotlight .smListMain {
+  min-width: 0;
+}
+
+.smSheet .smSpotlight .smListTop,
 .smSpotlight .smListTop {
   flex-wrap: wrap;
-  gap: 2px 8px;
+  gap: 3px 10px;
+  height: auto;
+  line-height: 1.35;
 }
 
-.smSpotlight .smListTitle,
-.smSpotlight .smListSub {
+.smSpotlight .smListTop > span:last-child {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.smSheet .smSpotlight .smListTitle,
+.smSpotlight .smListTitle {
   white-space: normal;
   overflow: visible;
   text-overflow: clip;
+  min-width: 0;
   line-height: 1.35;
-  overflow-wrap: anywhere;
+}
+
+.smSheet .smSpotlight .smListSub,
+.smSpotlight .smListSub {
+  display: block;
+  -webkit-line-clamp: unset;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.42;
+  height: auto;
+  font-size: 11px;
 }
 
 .smSpotlight .smSpotArt {
@@ -29614,14 +30022,9 @@ canvas {
   color: #2a1d0f;
 }
 
-/* 3-Candidate Recruit Board (Zero-Scroll Layout) */
-.ov .smCard.isRecruitCard {
-  width: min(760px, calc(100vw - 16px));
-  height: min(560px, calc(100dvh - 16px));
-}
-
+/* 3-Candidate Recruit Board (Size unified with .smCard.isRosterCard above) */
 .ov .smBody.isRecruitBody {
-  padding: 9px 12px;
+  padding: 8px 14px;
   gap: 7px;
   overflow-y: auto;
   overflow-x: hidden;
@@ -29632,7 +30035,8 @@ canvas {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  padding: 8px 11px;
+  min-height: 42px;
+  padding: 7px 11px;
   border-radius: 10px;
   border: 1px solid #b88c3b;
   background: linear-gradient(135deg, #111c26 0%, #1a2a36 62%, #281f12 100%);
@@ -29811,14 +30215,15 @@ canvas {
 
 .ov .smRatesSpecRow {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: 206px minmax(0, 1fr);
   align-items: center;
   gap: 10px;
 }
 
 .ov .smRatesSpecLabel {
-  font-size: 10.5px;
+  font-size: 10.6px;
   font-weight: 700;
+  line-height: 1.35;
   color: #f4ebd8;
   white-space: nowrap;
 }
@@ -29858,8 +30263,10 @@ canvas {
 .ov .smRatesTierGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: none;
+  grid-auto-rows: 1fr;
   gap: 8px;
-  flex: 1 1 auto;
+  flex: 1 0 auto;
   min-height: 0;
 }
 
@@ -29889,7 +30296,8 @@ canvas {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
 
 .ov .smRatesTierIdentity {
@@ -29927,20 +30335,22 @@ canvas {
   font-size: 13px;
   font-weight: 800;
   color: var(--tier-ink, #2a1d0f);
-  line-height: 1.15;
+  line-height: 1.32;
 }
 
 .ov .smRatesTierSub {
-  font-size: 9.8px;
+  font-size: 10px;
   color: #6b563c;
-  line-height: 1.15;
+  line-height: 1.32;
 }
 
 .ov .smRatesTierPower {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  justify-content: center;
   gap: 1px;
+  min-height: 28px;
   text-align: right;
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
@@ -29975,14 +30385,15 @@ canvas {
 
 .ov .smRatesOddRow {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr) auto;
+  grid-template-columns: 102px minmax(0, 1fr) 68px;
   align-items: center;
   gap: 8px;
 }
 
 .ov .smRatesOddMode {
-  font-size: 10.2px;
+  font-size: 10.4px;
   font-weight: 700;
+  line-height: 1.35;
   color: #4f3b25;
   white-space: nowrap;
 }
@@ -30096,21 +30507,26 @@ canvas {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  height: auto;
+  min-height: 22px;
   min-width: 0;
   flex-shrink: 0;
 }
 
 .ov .smRecruitGradeGroup {
   display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 5px;
+  height: auto;
+  min-height: 22px;
   min-width: 0;
 }
 
 .ov .smRecruitGradeTag {
   font-size: 11.4px;
   font-weight: 800;
-  line-height: 1.15;
+  line-height: 1.35;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -30163,7 +30579,7 @@ canvas {
 .ov .smRecruitPortrait {
   position: relative;
   flex: 1 1 auto;
-  min-height: 118px;
+  min-height: 100px;
   border-radius: 9px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--rec-acc, #d4a54a) 46%, #2c3849);
@@ -30231,12 +30647,16 @@ canvas {
   align-items: baseline;
   justify-content: space-between;
   gap: 6px;
+  height: auto;
+  min-height: 20px;
   min-width: 0;
 }
 
 .ov .smRecruitName {
   font-size: 12.6px;
   font-weight: 800;
+  line-height: 1.35;
+  padding-block: 1px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -30245,6 +30665,7 @@ canvas {
 
 .ov .smRecruitCp {
   font-size: 10.8px;
+  line-height: 1.3;
   color: #67523b;
   white-space: nowrap;
   flex-shrink: 0;
@@ -30256,11 +30677,14 @@ canvas {
 }
 
 .ov .smRecruitLook {
-  font-size: 10px;
+  font-size: 10.2px;
+  line-height: 1.4;
+  height: auto;
+  min-height: 16px;
   color: #67523b;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .ov .smRecruitStats {
@@ -30398,6 +30822,26 @@ canvas {
   line-height: 1.25;
 }
 
+/* Tablet / Narrow Window Tuning (Codex & Recruit) */
+@media (max-width: 780px) {
+  .ov .lnCodexGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(68px, auto);
+  }
+
+  .ov .lnOverviewSkills {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ov .smRatesSpecRow {
+    grid-template-columns: 184px minmax(0, 1fr);
+  }
+
+  .ov .smRecruitGrid {
+    gap: 7px;
+  }
+}
+
 /* Portrait / Compact Mobile Tuning */
 @media (max-width: 560px) {
   .ov {
@@ -30408,7 +30852,13 @@ canvas {
   .ov .smCard,
   .ov .smCard.isWide {
     width: calc(100vw - 14px);
-    height: min(560px, calc(100dvh - 16px));
+    height: min(600px, calc(100dvh - 16px));
+  }
+
+  .ov .smCard.isRosterCard,
+  .ov .smCard.isRecruitCard {
+    width: calc(100vw - 12px);
+    height: min(720px, calc(100dvh - 14px));
   }
 
   .ov .smHead,
@@ -30563,12 +31013,49 @@ canvas {
     font-size: 13.8px;
   }
 
+  .ov .lnCodexToolbar {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
   .ov .lnCodexGrid {
     grid-template-columns: 1fr;
+    grid-auto-rows: auto;
+    gap: 5px;
+  }
+
+  .ov .lnCodexCard {
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 8px;
+    height: auto;
+    min-height: 58px;
+    padding: 6px 8px;
+  }
+
+  .ov .lnCodexThumb {
+    width: 40px;
+    height: 40px;
+  }
+
+  .ov .lnCodexName {
+    font-size: 11.4px;
+  }
+
+  .ov .lnCodexUlt {
+    display: block;
+    font-size: 9.8px;
   }
 
   .ov .lnNewBanner {
-    grid-template-columns: 40px minmax(0, 1fr);
+    grid-template-columns: 28px minmax(0, 1fr);
+    height: auto;
+    min-height: 36px;
+    padding: 5px 8px;
+  }
+
+  .ov .lnNewBannerPortrait {
+    width: 28px;
+    height: 28px;
   }
 
   .ov .lnNewBannerCta {
@@ -30579,32 +31066,105 @@ canvas {
     grid-template-columns: repeat(7, minmax(0, 1fr));
   }
 
+  .ov .lnQuickBtn {
+    height: 24px;
+    font-size: 11.5px;
+  }
+
   .ov .lnHeroShowcase {
-    grid-template-columns: 104px minmax(0, 1fr);
-    gap: 10px;
-    padding: 10px;
+    grid-template-columns: 94px minmax(0, 1fr);
+    gap: 9px;
+    height: auto;
+    min-height: 120px;
+    max-height: none;
+    padding: 8px 10px;
   }
 
   .ov .lnHeroMedia {
-    width: 104px;
-    min-height: 112px;
+    width: 94px;
+    height: auto;
+    min-height: 108px;
+  }
+
+  .ov .lnHeroInfo {
+    height: auto;
+    min-height: 0;
+    gap: 4px;
   }
 
   .ov .lnHeroShowcase .heroPreviewStage {
-    height: 110px;
+    height: 106px;
   }
 
   .ov .lnHeroShowcase .rosterHeroCenter.hasControls .heroPreviewStage {
-    height: 98px;
+    height: 84px;
   }
 
   .ov .lnHeroTitle {
-    font-size: 15.5px;
+    font-size: 14.8px;
+    height: auto;
+  }
+
+  .ov .lnHeroDesc {
+    font-size: 10.6px;
+    line-height: 1.44;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .ov .lnHeroSelect {
+    max-width: 100%;
   }
 
   .ov .lnGrowthPanel {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 7px 10px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+    padding: 6px 7px;
+  }
+
+  .ov .lnGrowthLbl {
+    font-size: 9px;
+  }
+
+  .ov .lnGrowthVal {
+    font-size: 10.8px;
+  }
+
+  .ov .lnOverviewSkills {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    gap: 6px;
+  }
+
+  .ov .lnOverviewSkillCard {
+    height: auto;
+    padding: 7px 9px;
+    gap: 3px;
+  }
+
+  .ov .lnOverviewSkillDesc {
+    display: block;
+    -webkit-line-clamp: unset;
+    font-size: 10.2px;
+  }
+
+  .ov .lnCodexSkillGrid {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    gap: 6px;
+  }
+
+  .ov .lnCodexSkillGrid .smSkillCard {
+    height: auto;
+    padding: 8px 10px;
+  }
+
+  .ov .lnCodexSkillGrid .smSkillDesc {
+    display: block;
+    -webkit-line-clamp: unset;
   }
 
   .ov .smSeg > button,
@@ -30666,38 +31226,45 @@ canvas {
 
   .smRevealGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: auto;
     gap: 5px;
   }
 
   .smRevealCell {
     flex-direction: row;
     text-align: left;
-    padding: 5px 7px;
+    justify-content: flex-start;
+    height: auto;
+    min-height: 48px;
+    padding: 5px 6px;
     gap: 6px;
   }
 
   .smRevealCell .smRevealArt {
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
     flex-shrink: 0;
   }
 
+  .smRevealCell .smListMain {
+    flex: 1 1 0;
+  }
+
   .smRevealCell b {
-    font-size: 10.2px;
+    font-size: 10.4px;
   }
 
   .smSpotlight {
-    padding: 7px 8px;
+    height: auto;
+    min-height: 60px;
+    padding: 7px 9px;
     gap: 8px;
+    flex-wrap: wrap;
   }
 
   .smSpotlight .smSpotArt {
     width: 38px;
     height: 38px;
-  }
-
-  .ov .smCard.isRecruitCard {
-    height: min(630px, calc(100dvh - 14px));
   }
 
   .ov .smBody.isRecruitBody {
@@ -30711,11 +31278,17 @@ canvas {
     padding: 6px 9px;
   }
 
+  .ov .smRecruitPityTop {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+
   .ov .smRecruitStatus {
-    font-size: 10.2px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font-size: 10.4px;
+    line-height: 1.35;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
   }
 
   .ov .smRatesHero {
@@ -30724,18 +31297,38 @@ canvas {
   }
 
   .ov .smRatesSpecRow {
-    grid-template-columns: max-content minmax(0, 1fr);
-    gap: 7px;
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .ov .smRatesSpecLabel {
+    font-size: 10px;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
   }
 
   .ov .smRatesTierGrid {
     grid-template-columns: 1fr;
+    grid-template-rows: none;
+    grid-auto-rows: auto;
     gap: 6px;
   }
 
   .ov .smRatesTierCard {
     padding: 7px 9px;
-    gap: 5px;
+    gap: 4px;
+  }
+
+  .ov .smRatesTierEmblem {
+    width: 24px;
+    height: 24px;
+    font-size: 13px;
+  }
+
+  .ov .smRatesOddRow {
+    grid-template-columns: 92px minmax(0, 1fr) 58px;
+    gap: 6px;
   }
 
   .ov .smRatesRules {
@@ -30746,7 +31339,8 @@ canvas {
 
   .ov .smRecruitGrid {
     grid-template-columns: 1fr;
-    grid-template-rows: repeat(3, minmax(0, 1fr));
+    grid-template-rows: none;
+    grid-auto-rows: minmax(118px, auto);
     gap: 6px;
   }
 
@@ -30762,7 +31356,7 @@ canvas {
   .ov .smRecruitPortrait {
     grid-column: 1;
     grid-row: 1 / -1;
-    min-height: 0;
+    min-height: 106px;
     height: 100%;
   }
 
@@ -34191,6 +34785,188 @@ canvas {
   gap: 8px;
 }
 
+.ov .smCharSkinSection.isCompact {
+  flex: 1 0 auto;
+  min-height: 0;
+  gap: 5px;
+}
+
+.ov .smSkinCompactBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 6px;
+  height: auto;
+  min-height: 28px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.ov .smSkinCompactSeg > button {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 10.4px;
+}
+
+.ov .smSkinCompactSelect {
+  height: 26px;
+  padding: 0 6px;
+  font-size: 10.4px;
+  max-width: 132px;
+}
+
+.ov .smSkinCompactRight {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ov .smCharSkinSection.isCompact .smSkinInspector {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  height: auto;
+  min-height: 74px;
+  max-height: none;
+  padding: 7px 11px;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.ov .smCharSkinSection.isCompact .smSkinInspectorHead {
+  flex: 1 1 320px;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.ov .smCharSkinSection.isCompact .smSkinInspectorArt {
+  width: 48px;
+  height: 48px;
+  border-radius: 7px;
+}
+
+.ov .smCharSkinSection.isCompact .smSkinInspectorDesc {
+  font-size: 10.8px;
+  line-height: 1.4;
+  height: auto;
+  min-height: 1.4em;
+  max-height: none;
+  display: block;
+  -webkit-line-clamp: unset;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.ov .smCharSkinSection.isCompact .smSkinInspectorBonusRow {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 22px;
+  margin-top: 2px;
+  overflow: visible;
+}
+
+.ov .smCharSkinSection.isCompact .smSkinInspectorActs {
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ov .smCharSkinSection.isCompact .smSkinGrid {
+  flex: 0 0 auto;
+  min-height: 0;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  align-content: start;
+  gap: 6px;
+}
+
+.ov .smCharSkinSection.isCompact .smSkinCard {
+  height: 100%;
+  min-height: 122px;
+  padding: 5px 6px;
+  gap: 3px;
+  border-radius: 8px;
+  overflow: visible;
+}
+
+.ov .smCharSkinSection.isCompact .smSkinCardTop {
+  font-size: 9.6px;
+  height: auto;
+  line-height: 1.3;
+}
+
+.ov .smCharSkinSection.isCompact .smSkinStatus {
+  font-size: 9.2px;
+}
+
+.ov .smCharSkinSection.isCompact .smSkinCardArtStage {
+  padding: 4px;
+  border-radius: 6px;
+}
+
+.ov .smCharSkinSection.isCompact .smSkinCardArt {
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+}
+
+.ov .smCharSkinSection.isCompact .smSkinCardName {
+  font-size: 10.5px;
+  line-height: 1.32;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  text-align: center;
+  min-height: 2.64em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  word-break: break-word;
+}
+
+.ov .smCharSkinSection.isCompact .smSkinCardFoot {
+  min-height: 16px;
+  height: auto;
+  justify-content: center;
+}
+
+.ov .smCharSkinSection.isCompact .smSkinCardStats {
+  font-size: 9.5px;
+  line-height: 1.3;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  text-align: center;
+}
+
+.ov .smCharSkinSection.isCompact .smEmpty {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  min-height: 122px;
+}
+
+.ov .smSkinCompactPager {
+  height: auto;
+  min-height: 24px;
+  font-size: 10.4px;
+  flex-shrink: 0;
+}
+
+.ov .smSkinCompactPager .smBtn.isSq {
+  width: 24px;
+  height: 24px;
+  font-size: 10px;
+}
+
 .ov .smSkinInspector {
   padding: 8px 10px;
   border-radius: 10px;
@@ -34216,23 +34992,30 @@ canvas {
   min-width: 0;
 }
 
+.ov .smSkinInspectorHead .smListTop {
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
 .ov .smSkinInspectorTitle {
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.35;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .ov .smSkinInspectorDesc {
   font-size: 10.8px;
-  line-height: 1.38;
-  height: 29.8px;
-  min-height: 29.8px;
-  max-height: 29.8px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  line-height: 1.4;
+  height: auto;
+  min-height: 2.8em;
+  max-height: none;
+  display: block;
+  -webkit-line-clamp: unset;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
   word-break: break-word;
 }
 
@@ -34245,13 +35028,13 @@ canvas {
 
 .ov .smSkinInspectorBonusRow {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   margin-top: 2px;
-  min-height: 21px;
-  height: 21px;
-  overflow: hidden;
+  min-height: 22px;
+  height: auto;
+  overflow: visible;
 }
 
 .ov .smSkinBonusTag {
@@ -34341,17 +35124,21 @@ canvas {
     radial-gradient(circle at 50% 18%, rgba(220, 38, 38, 0.14), transparent 52%),
     radial-gradient(circle at 50% 60%, rgba(245, 158, 11, 0.08), transparent 62%),
     linear-gradient(180deg, #0b0f18 0%, #101624 100%);
-  gap: 9px;
+  padding: 8px 12px;
+  gap: 8px;
+  justify-content: flex-start;
+  justify-content: safe center;
 }
 
 .gachaAltarPity {
-  padding: 9px 11px;
+  padding: 7px 11px;
   border-radius: 10px;
   background: linear-gradient(135deg, rgba(24, 31, 47, 0.96) 0%, rgba(15, 20, 32, 0.98) 100%);
   border: 1px solid #39465e;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .gachaAltarPity.isPityHot {
@@ -34364,28 +35151,40 @@ canvas {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-height: 24px;
 }
 
 .gachaPityTitleWrap {
   min-width: 0;
   display: flex;
-  flex-direction: column;
-  gap: 1px;
+  flex-direction: row;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  white-space: normal;
+  overflow: visible;
 }
 
 .gachaAltarEyebrow {
-  font-size: 9.6px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
+  line-height: 1.3;
   color: #f59e0b;
+  flex-shrink: 0;
 }
 
 .gachaPityHeading {
   font-size: 12.2px;
   font-weight: 700;
+  line-height: 1.35;
   color: #f8fafc;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .gachaPityRight {
@@ -34408,7 +35207,7 @@ canvas {
 
 .gachaPityTrack {
   width: 100%;
-  height: 7px;
+  height: 6px;
   border-radius: 999px;
   background: #060911;
   border: 1px solid #2b3549;
@@ -34432,9 +35231,14 @@ canvas {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 3px 12px;
+  height: auto;
+  min-height: 18px;
   font-size: 10.6px;
+  line-height: 1.4;
   color: #cbd5e1;
+  white-space: normal;
+  overflow: visible;
 }
 
 .gachaRateItem {
@@ -34487,10 +35291,13 @@ canvas {
   position: relative;
   overflow: hidden;
   display: grid;
-  grid-template-columns: 128px minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 16px;
   align-items: center;
-  padding: 11px 12px;
+  height: auto;
+  min-height: 204px;
+  max-height: none;
+  padding: 12px 16px;
   border-radius: 12px;
   border: 1.5px solid color-mix(in srgb, var(--rc, #f59e0b) 48%, #334155);
   background:
@@ -34502,14 +35309,15 @@ canvas {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
     0 10px 26px rgba(2, 6, 23, 0.48);
+  flex-shrink: 0;
 }
 
 .gachaArrayRing {
   position: absolute;
-  left: 74px;
+  left: 91px;
   top: 50%;
-  width: 170px;
-  height: 170px;
+  width: 192px;
+  height: 192px;
   color: var(--rc, #f59e0b);
   pointer-events: none;
   animation: gachaSlowSpin 28s linear infinite;
@@ -34518,17 +35326,20 @@ canvas {
 .gachaStageMedia {
   position: relative;
   z-index: 1;
-  width: 128px;
+  width: 150px;
+  height: auto;
+  min-height: 176px;
 }
 
 .gachaStageMedia .rosterHeroCenter {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
+  height: 100%;
 }
 
 .gachaStageMedia .heroPreviewStage {
-  height: 126px;
+  height: 150px;
   border-radius: 10px;
   border: 1px solid color-mix(in srgb, var(--rc, #f59e0b) 45%, #334155);
   background:
@@ -34597,19 +35408,26 @@ canvas {
   position: relative;
   z-index: 1;
   min-width: 0;
+  height: auto;
+  min-height: 176px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  justify-content: center;
+  gap: 7px;
 }
 
 .gachaStageMetaLine {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 8px;
-  font-size: 10.6px;
+  gap: 3px 10px;
+  height: auto;
+  line-height: 1.4;
+  font-size: 10.8px;
   font-weight: 700;
   color: #cbd5e1;
+  white-space: normal;
+  overflow: visible;
 }
 
 .gachaRarityBanner {
@@ -34630,31 +35448,39 @@ canvas {
 .gachaStageWeaponName {
   margin: 0;
   font-family: 'Noto Serif Thai', 'Noto Sans Thai', serif;
-  font-size: 16.5px;
+  font-size: 18px;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.3;
+  height: auto;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
 }
 
 .gachaStageDesc {
   margin: 0;
-  font-size: 11px;
-  line-height: 1.4;
-  height: 30.8px;
-  min-height: 30.8px;
+  font-size: 11.6px;
+  line-height: 1.48;
+  height: auto;
+  min-height: 2.96em;
+  max-height: none;
   color: #cbd5e1;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
 }
 
 .gachaBonusGrid {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  min-height: 24px;
+  align-items: flex-start;
+  align-content: flex-start;
+  gap: 6px;
+  height: auto;
+  min-height: 54px;
+  max-height: none;
+  overflow: visible;
 }
 
 .gachaBonusCell {
@@ -34699,16 +35525,12 @@ canvas {
 
 .gachaArmoryGrid {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(82px, 1fr);
-  gap: 6px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  padding: 2px 1px 4px;
-  scroll-snap-type: x proximity;
-  scrollbar-width: thin;
-  scrollbar-color: #475569 transparent;
-  -webkit-overflow-scrolling: touch;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 7px;
+  overflow: visible;
+  padding: 1px 0;
+  flex-shrink: 0;
 }
 
 .gachaArmoryCard {
@@ -34716,8 +35538,11 @@ canvas {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: 6px 5px;
+  justify-content: space-between;
+  height: 100%;
+  min-height: 122px;
+  gap: 5px;
+  padding: 7px 6px;
   border-radius: 9px;
   border: 1px solid #2c374c;
   background: linear-gradient(180deg, #171e2e 0%, #0e131e 100%);
@@ -34725,7 +35550,7 @@ canvas {
   cursor: pointer;
   font: inherit;
   min-width: 0;
-  scroll-snap-align: start;
+  overflow: visible;
   transition: transform 0.13s ease, border-color 0.13s ease, box-shadow 0.13s ease;
 }
 
@@ -34746,28 +35571,38 @@ canvas {
 
 .gachaArmoryCardTop {
   width: 100%;
+  height: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 9.6px;
+  font-size: 9.8px;
   font-weight: 700;
-  line-height: 1;
+  line-height: 1.3;
+  white-space: nowrap;
 }
 
 .gachaArmoryArt {
-  width: 42px;
-  height: 42px;
+  width: 50px;
+  height: 50px;
   border-radius: 8px;
+  flex-shrink: 0;
 }
 
 .gachaArmoryName {
   width: 100%;
+  height: auto;
+  min-height: 2.64em;
+  line-height: 1.32;
   text-align: center;
-  font-size: 10.4px;
+  font-size: 10.6px;
   font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  word-break: break-word;
 }
 
 /* Fierce Summon Footer Buttons */
@@ -35039,6 +35874,7 @@ canvas {
 
 /* Dark Obsidian Reveal Sheet */
 .smSheet.isGachaRevealDark {
+  width: min(680px, calc(100vw - 16px));
   background: linear-gradient(180deg, #101624 0%, #090d16 100%);
   color: #f8fafc;
   border-color: #9e6b21;
@@ -37053,24 +37889,127 @@ canvas {
   height: 40px;
 }
 
+@media (max-width: 780px) {
+  .gachaArmoryGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ov .smCharSkinSection.isCompact .smSkinGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ov .smCharSkinSection.isCompact .smSkinInspector {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ov .smCharSkinSection.isCompact .smSkinInspectorHead {
+    flex: 0 0 auto;
+  }
+}
+
 @media (max-width: 560px) {
+  .ov .smBody.isGachaAltar {
+    padding: 7px 9px;
+    gap: 6px;
+    justify-content: flex-start;
+  }
+  .gachaAltarPity {
+    padding: 6px 9px;
+  }
+  .gachaPityTitleWrap {
+    flex-direction: column;
+    gap: 1px;
+  }
+  .gachaPityHeading {
+    font-size: 11.4px;
+  }
+  .gachaPityRates {
+    gap: 3px 8px;
+    font-size: 9.8px;
+  }
   .gachaAltarStage {
-    grid-template-columns: 102px minmax(0, 1fr);
+    grid-template-columns: 100px minmax(0, 1fr);
     gap: 10px;
+    height: auto;
+    min-height: 150px;
+    max-height: none;
     padding: 9px 10px;
   }
   .gachaStageMedia {
-    width: 102px;
+    width: 100px;
+    height: auto;
+    min-height: 126px;
   }
   .gachaStageMedia .heroPreviewStage {
-    height: 102px;
+    height: 100px;
+  }
+  .gachaStageInfo {
+    height: auto;
+    min-height: 0;
+    gap: 4px;
   }
   .gachaStageWeaponName {
     font-size: 14.5px;
+    height: auto;
+  }
+  .gachaStageDesc {
+    font-size: 10.6px;
+    line-height: 1.44;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+  }
+  .gachaBonusGrid {
+    height: auto;
+    min-height: 44px;
+    max-height: none;
+    gap: 4px;
+  }
+  .gachaBonusCell {
+    padding: 2px 6px;
+    font-size: 9.6px;
+  }
+  .gachaArmoryGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+    gap: 6px;
+  }
+  .gachaArmoryCard {
+    height: 100%;
+    min-height: 102px;
+    padding: 6px 5px;
+    gap: 4px;
   }
   .gachaArmoryArt {
-    width: 34px;
-    height: 34px;
+    width: 40px;
+    height: 40px;
+  }
+  .gachaArmoryName {
+    font-size: 10px;
+  }
+  .ov .smSkinCompactBar {
+    flex-wrap: wrap;
+    height: auto;
+    gap: 4px;
+  }
+  .ov .smSkinCompactSelect {
+    max-width: 112px;
+  }
+  .ov .smCharSkinSection.isCompact .smSkinInspector {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    padding: 6px 8px;
+  }
+  .ov .smCharSkinSection.isCompact .smSkinInspectorArt {
+    width: 42px;
+    height: 42px;
+  }
+  .ov .smCharSkinSection.isCompact .smSkinGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+  }
+  .ov .smCharSkinSection.isCompact .smSkinCard {
+    height: 100%;
+    min-height: 106px;
   }
   .gachaRitualTitle {
     font-size: 17px;

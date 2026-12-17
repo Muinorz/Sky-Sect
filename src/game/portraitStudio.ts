@@ -513,7 +513,7 @@ export function resolveDisciplePortrait(
       const rimHex =
         charSkin?.haloCol ??
         (d.ln >= 0
-          ? [0x60d8ff, 0xffaa44, 0xc878ff, 0x60f0a0, 0xffe066, 0xf59e0b, 0xff7838, 0x38c8ff, 0xffb444, 0xb682ff, 0xffa040, 0xc864ff][d.ln] ?? 0xffcf70
+          ? [0x60d8ff, 0xffaa44, 0xc878ff, 0x60f0a0, 0xffe066, 0xf59e0b, 0xff7838, 0x38c8ff, 0xffb444, 0xb682ff, 0xffa040, 0xc864ff, 0x34e86a][d.ln] ?? 0xffcf70
           : [0xd8c8a8, 0x5ae07a, 0x4ab0ff, 0xc97aff, 0xffd23a][tier] ?? 0xffcf70);
 
       const isAscended = tier >= 4 || (charSkin?.rarity ?? 0) >= 3;
@@ -671,7 +671,8 @@ export function createFullBodyPreviewRig(
 
   if (!applyTwoHandShowcaseStance(rig, resolvedStyle, animGroup)) {
     if (rig.arm[0]) {
-      rig.arm[0].rotation.set(-0.08, 0, -0.18);
+      rig.arm[0].rotation.set(rig.swL ? -0.48 : -0.08, rig.swL ? 0.08 : 0, rig.swL ? -0.22 : -0.18);
+      if (rig.swL) rig.swL.rotation.set(0, 0, 0);
     }
     if (rig.arm[1]) {
       rig.arm[1].rotation.set(
@@ -683,6 +684,10 @@ export function createFullBodyPreviewRig(
         if (
           resolvedStyle === 'gauntlet_iron' ||
           resolvedStyle === 'gauntlet_nano' ||
+          resolvedStyle === 'fist_titan' ||
+          resolvedStyle === 'fist_jade_crag' ||
+          resolvedStyle === 'gauntlet_gamma' ||
+          resolvedStyle === 'knuckle_dragon_titan' ||
           resolvedStyle === 'claw_tiger' ||
           resolvedStyle === 'chakram_star'
         ) {
@@ -713,7 +718,9 @@ export function createFullBodyPreviewRig(
           rig.sw.rotation.set(0.84, 0.16, -0.46);
         } else if (
           resolvedStyle === 'hammer_thor' ||
+          resolvedStyle === 'hammer_monolith' ||
           resolvedStyle === 'axe_titan' ||
+          resolvedStyle === 'axe_colossus_jade' ||
           resolvedStyle === 'steward_mallet' ||
           resolvedStyle === 'hammer_earth_anvil' ||
           resolvedStyle === 'hammer_jade_chisel'
@@ -762,7 +769,7 @@ export function createFullBodyPreviewRig(
   const rimHex =
     charSkin?.haloCol ??
     (d.ln >= 0
-      ? [0x60d8ff, 0xffaa44, 0xc878ff, 0x60f0a0, 0xffe066, 0xf59e0b, 0xff7838, 0x38c8ff, 0xffb444, 0xb682ff, 0xffa040, 0xc864ff][d.ln] ?? 0xffcf70
+      ? [0x60d8ff, 0xffaa44, 0xc878ff, 0x60f0a0, 0xffe066, 0xf59e0b, 0xff7838, 0x38c8ff, 0xffb444, 0xb682ff, 0xffa040, 0xc864ff, 0x34e86a][d.ln] ?? 0xffcf70
       : [0xd8c8a8, 0x5ae07a, 0x4ab0ff, 0xc97aff, 0xffd23a][tier] ?? 0xffcf70);
 
   return {
@@ -1216,17 +1223,28 @@ export function resolveGearRender(opts: {
           model.rotation.set(0.24, -0.78, 0.14);
         } else if (style === 'bot_clockwork' || style === 'bot_scrap') {
           model.rotation.set(0.16, -0.44, 0.04);
-        } else if (style === 'gauntlet_iron' || style === 'gauntlet_nano' || style === 'claw_tiger') {
-          model.rotation.set(0.55, -0.45, -0.35);
+        } else if (
+          style === 'gauntlet_iron' ||
+          style === 'gauntlet_nano' ||
+          style === 'fist_titan' ||
+          style === 'fist_jade_crag' ||
+          style === 'gauntlet_gamma' ||
+          style === 'knuckle_dragon_titan' ||
+          style === 'claw_tiger' ||
+          (!style && ln === 12)
+        ) {
+          model.rotation.set(0.48, -0.46, -0.28);
         } else if (style === 'chakram_star') {
           model.rotation.set(0.38, 0.36, -0.18);
         } else if (
           style === 'hammer_thor' ||
+          style === 'hammer_monolith' ||
           style === 'axe_titan' ||
+          style === 'axe_colossus_jade' ||
           style === 'halberd_sky' ||
           style === 'spear_azure'
         ) {
-          model.rotation.set(0.18, 0.48, -0.52);
+          model.rotation.set(0.18, 0.44, -0.52);
         } else if (
           style === 'compass_bagua' ||
           style === 'fan_phoenix' ||

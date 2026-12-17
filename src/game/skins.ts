@@ -663,7 +663,7 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
   },
 ];
 
-// 62 Weapon Skins covering all 13 professions
+// 64 Weapon Skins covering all 13 professions
 export const WEAPON_SKIN_CATALOG: WeaponSkinDef[] = [
   // 0: สายกระบี่ (6)
   {
@@ -1361,7 +1361,7 @@ export const WEAPON_SKIN_CATALOG: WeaponSkinDef[] = [
     fxColor: 0xffb838,
   },
 
-  // 12: สายยักษ์มรกต (4)
+  // 12: สายยักษ์มรกต (6)
   {
     id: 'wpn_12_default',
     style: 'fist_titan',
@@ -1370,45 +1370,69 @@ export const WEAPON_SKIN_CATALOG: WeaponSkinDef[] = [
     name: 'หมัดยักษ์มรกต (ดั้งเดิม)',
     rarity: 0,
     icon: '💚',
-    desc: 'สนับมือหินมรกตทรงพลังประจำสายยักษ์มรกต',
+    desc: 'สนับมือคู่เกราะม่วง-มรกตสลักแกนปราณหยกประจำสายยักษ์มรกต',
     statRole: 'bastion',
     fxColor: 0x34e86a,
   },
   {
     id: 'wpn_12_jade',
-    style: 'fist_titan',
+    style: 'fist_jade_crag',
     ln: 12,
     category: 'brawl',
-    name: 'หมัดหยกภูผาน้อย',
+    name: 'หมัดผลึกภูผาหยก',
     rarity: 1,
     icon: '🪨',
-    desc: 'หมัดยักษ์หยกเขียวสดใส กระแทกพื้นสะเทือนอย่างน่ารัก',
+    desc: 'สนับมือคู่ศิลาบะซอลต์ประดับหนามผลึกมรกตดิบและรอยแยกปราณเรืองแสง',
     statRole: 'bastion',
-    fxColor: 0x62ff9e,
+    fxColor: 0x52ff96,
   },
   {
     id: 'wpn_12_gamma',
-    style: 'gauntlet_iron',
+    style: 'gauntlet_gamma',
     ln: 12,
     category: 'brawl',
     name: 'เกราะแขนรังสีมรกต',
     rarity: 2,
     icon: '💥',
-    desc: 'ถุงมือเกราะพลังงานมรกต ทุบคลื่นกระแทกเจาะเกราะศัตรู',
+    desc: 'เกราะแขนคู่ไทเทเนียมม่วงติดครีบระบายพลังงานและเตาปฏิกรณ์มรกต',
     statRole: 'assault',
-    fxColor: 0x30ff78,
+    fxColor: 0x30ff82,
+  },
+  {
+    id: 'wpn_12_monolith',
+    style: 'hammer_monolith',
+    ln: 12,
+    category: 'heavy',
+    name: 'ค้อนเสามรกตทลายฟ้า',
+    rarity: 2,
+    icon: '🔨',
+    desc: 'ค้อนศิลาหกเหลี่ยมยักษ์ผูกขอบทองและมงกุฎผลึกหยก ฟาดทีสะเทือนทั้งเกาะ',
+    statRole: 'bastion',
+    fxColor: 0x38ff88,
   },
   {
     id: 'wpn_12_celestial',
-    style: 'fist_titan',
+    style: 'knuckle_dragon_titan',
     ln: 12,
     category: 'brawl',
     name: 'มหาหมัดเทพยักษ์สวรรค์',
     rarity: 3,
     icon: '👑',
-    desc: 'ถุงมืออสูรมรกตทองคำ เปล่งแสงนิรันดร์เมื่อขยายร่างยักษ์',
+    desc: 'มหาหมัดคู่หัวมังกรทองคำงาช้างล้อมวงแหวนเซียน เปล่งแสงนิรันดร์เมื่อขยายร่างยักษ์',
     statRole: 'bastion',
     fxColor: 0x70ffaa,
+  },
+  {
+    id: 'wpn_12_colossus_axe',
+    style: 'axe_colossus_jade',
+    ln: 12,
+    category: 'heavy',
+    name: 'ขวานเทพยักษ์ทลายภพ',
+    rarity: 3,
+    icon: '🪓',
+    desc: 'ขวานยักษ์คมคู่จันทร์เสี้ยวนิล-ทองคำพร้อมแกนดาวมรกตและวงแหวนปราณสวรรค์',
+    statRole: 'assault',
+    fxColor: 0x52ff98,
   },
 ];
 

@@ -383,12 +383,17 @@ export const WEAPON_STYLE_CATEGORY: Record<string, WeaponCategory> = {
   steward_mallet: 'heavy',
   hammer_earth_anvil: 'heavy',
   hammer_jade_chisel: 'heavy',
+  hammer_monolith: 'heavy',
+  axe_colossus_jade: 'heavy',
 
   // 3) brawl (ยุทธภัณฑ์ประชิด)
   shield_xianxia: 'brawl',
   shield_captain: 'brawl',
   gauntlet_iron: 'brawl',
   fist_titan: 'brawl',
+  fist_jade_crag: 'brawl',
+  gauntlet_gamma: 'brawl',
+  knuckle_dragon_titan: 'brawl',
   claw_tiger: 'brawl',
 
   // 4) shooter (ศาสตรายิงและจักรบิน)
@@ -629,7 +634,18 @@ export const LINEAGE_ALLOWED_WEAPON_STYLES: Record<number, readonly string[]> = 
   9: ['whisk_daoist', 'bell_spirit', 'compass_bagua', 'scroll_alchemy', 'censer_lotus'],
   10: ['claw_tiger', 'gauntlet_iron', 'fist_titan'],
   11: ['dagger_shadow', 'katana_crimson', 'sword_lotus_twin'],
-  12: ['fist_titan', 'gauntlet_iron', 'hammer_earth_anvil', 'axe_titan', 'hammer_thor'],
+  12: [
+    'fist_titan',
+    'fist_jade_crag',
+    'gauntlet_gamma',
+    'knuckle_dragon_titan',
+    'hammer_monolith',
+    'axe_colossus_jade',
+    'gauntlet_iron',
+    'hammer_earth_anvil',
+    'axe_titan',
+    'hammer_thor',
+  ],
 };
 
 export function getAllowedWeaponCategories(ln: number): WeaponCategory[] {
