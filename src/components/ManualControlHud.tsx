@@ -1,4 +1,5 @@
 import {
+  memo,
   useEffect,
   useRef,
   useState,
@@ -24,7 +25,7 @@ interface ManualControlHudProps {
 
 const JOYSTICK_MAX_RADIUS = 44;
 
-export function ManualControlHud({
+export const ManualControlHud = memo(function ManualControlHud({
   engine,
   hud,
   isFullscreen,
@@ -276,6 +277,12 @@ export function ManualControlHud({
   const skills = fa?.skills ?? [];
   const target = manual.nearbyTarget;
   const targetPct = target ? Math.max(0, Math.min(100, Math.round((target.hp / target.maxHp) * 100))) : 0;
+  const workAct = !chargeUnleashing ? manual.workAction : null;
+  const workDeg = workAct ? `${Math.round(Math.max(0, Math.min(100, workAct.pct)) * 3.6)}deg` : '0deg';
+  const fmtWorkSec = (sec: number): string => {
+    const s = Math.max(0.1, sec);
+    return s >= 10 ? `${Math.ceil(s)}วิ` : `${s.toFixed(1)}วิ`;
+  };
 
   return (
     <div id="manualHud" className={modalOpen ? 'isPausedModal' : ''}>
@@ -335,15 +342,16 @@ export function ManualControlHud({
         </div>
 
         {target && (
-          <div className={`manualTargetCard${target.isBoss ? ' isBoss' : ''}`}>
+          <div className={`manualTargetCard${target.isBoss ? ' isBoss' : ''}${target.isProgress ? ' isWorkTarget' : ''}`}>
             <div className="manualTargetHead">
               <span className="manualTargetName">
                 {target.icon} {target.name}
                 {target.lv ? ` Lv.${target.lv}` : ''}
+                {target.subText ? ` (${target.subText})` : ''}
               </span>
               <span className="manualTargetHpNum">
                 {target.isProgress
-                  ? `${targetPct}%`
+                  ? `${targetPct}%${target.remSec && target.remSec > 0.05 ? ` · ${fmtWorkSec(target.remSec)}` : ''}`
                   : `${target.hp.toLocaleString('en')} / ${target.maxHp.toLocaleString('en')}`}
               </span>
             </div>
@@ -607,35 +615,74 @@ export function ManualControlHud({
           );
         })}
 
-        {/* Primary Attack & Full-Stack Charged Finisher Button */}
+        {/* Primary Attack / Contextual Work Tool Button */}
         <button
           type="button"
-          className={`rovAtkBtn${chargeReady ? ' isChargeReady' : ''}${
-            chargeUnleashing ? ' isChargeUnleashing' : ''
-          }${basic?.isSwinging ? ' isSwinging' : ''}${
-            burstMap.atk ? ' isPressedBurst' : ''
-          }`}
+          className={`rovAtkBtn${
+            workAct
+              ? ` isWorkMode${workAct.active ? ' isWorking' : ''}`
+              : `${chargeReady ? ' isChargeReady' : ''}${
+                  chargeUnleashing ? ' isChargeUnleashing' : ''
+                }${basic?.isSwinging ? ' isSwinging' : ''}`
+          }${burstMap.atk ? ' isPressedBurst' : ''}`}
+          style={
+            workAct
+              ? ({
+                  '--work-deg': workDeg,
+                  '--work-color': workAct.color,
+                } as CSSProperties)
+              : undefined
+          }
           onPointerDown={(e) => {
             e.stopPropagation();
             triggerBurst('atk');
             engine?.triggerManualAttack();
           }}
-          title="โจมตีปกติ / กดปล่อยท่าชาร์จเมื่อสแตกเต็ม (Space / J)"
+          title={
+            workAct
+              ? `${workAct.fullLabel} (${fmtWorkSec(workAct.remSec)}) · Space / J`
+              : 'โจมตีปกติ / กดปล่อยท่าชาร์จเมื่อสแตกเต็ม (Space / J)'
+          }
         >
-          {chargeMax > 0 && (
-            <span className={`rovAtkStackBadge${chargeReady || chargeUnleashing ? ' isFull' : ''}`}>
-              {chargeUnleashing ? '💥' : chargeReady ? '⚡เต็ม!' : `${chargeCur}/${chargeMax}`}
-            </span>
+          {workAct && (workAct.active || workAct.pct > 0) && (
+            <span className="rovWorkProgressRing" aria-hidden="true" />
           )}
-          <span className="rovAtkIcon">
-            {chargeReady && fa?.specialAttack ? fa.specialAttack.icon : basic?.icon || '⚔️'}
+          {workAct ? (
+            <span className={`rovAtkStackBadge isWorkBadge${workAct.active ? ' isActiveWork' : ''}`}>
+              {workAct.active
+                ? `${workAct.pct}% · ${fmtWorkSec(workAct.remSec)}`
+                : workAct.pct > 0
+                ? `${workAct.pct}% · ${fmtWorkSec(workAct.remSec)}`
+                : `~${fmtWorkSec(workAct.remSec)}`}
+            </span>
+          ) : (
+            chargeMax > 0 && (
+              <span className={`rovAtkStackBadge${chargeReady || chargeUnleashing ? ' isFull' : ''}`}>
+                {chargeUnleashing ? '💥' : chargeReady ? '⚡เต็ม!' : `${chargeCur}/${chargeMax}`}
+              </span>
+            )
+          )}
+          <span className={`rovAtkIcon${workAct?.active ? ' isToolSwing' : ''}`}>
+            {workAct
+              ? workAct.icon
+              : chargeReady && fa?.specialAttack
+              ? fa.specialAttack.icon
+              : basic?.icon || '⚔️'}
           </span>
           <span className="rovAtkText">
-            {chargeUnleashing ? 'ปล่อย!' : chargeReady ? '⚡ชาร์จ!' : 'โจมตี'}
+            {workAct
+              ? workAct.active
+                ? `${workAct.label}...`
+                : workAct.label
+              : chargeUnleashing
+              ? 'ปล่อย!'
+              : chargeReady
+              ? '⚡ชาร์จ!'
+              : 'โจมตี'}
           </span>
           <span className="rovKeyTag isAtkKey">Space</span>
         </button>
       </div>
     </div>
   );
-}
+});

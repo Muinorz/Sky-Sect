@@ -233,6 +233,19 @@ export interface ManualControlHudState {
     maxHp: number;
     isBoss: boolean;
     lv?: number;
+    isProgress?: boolean;
+    remSec?: number;
+    subText?: string;
+  } | null;
+  workAction: {
+    kind: 'job' | 'farm' | 'node' | 'tend' | 'proc';
+    icon: string;
+    label: string;
+    fullLabel: string;
+    color: string;
+    active: boolean;
+    pct: number;
+    remSec: number;
   } | null;
 }
 
@@ -509,6 +522,17 @@ export class SkySectEngine {
   private contextLost = false;
   private contextRestoreTimer: number | null = null;
   private hudTimer = 0;
+  private _lastShadowX = NaN;
+  private _lastShadowZ = NaN;
+  private _shadowFrameCounter = 0;
+  private _shadowDirty = true;
+  private _frameManualRangeValid = false;
+  private _frameManualRange: ReturnType<SkySectEngine['computeManualRangeStatus']> = null;
+  private _snapResetEls: HTMLDivElement[] = [];
+  private _snapResetScheduled = false;
+  private readonly _usedLabelIndices = new Set<number>();
+  private readonly _usedHpIndices = new Set<number>();
+  private readonly _activeLabelKeys = new Set<string>();
   private svT = 20;
   private noSv = false;
   private savingFlash = false;
@@ -1011,6 +1035,7 @@ export class SkySectEngine {
       onDiscipleStep: (v, p, dt) => this.sect.vstep(v, p, dt),
       inRoutine: (v) => this.sect.inRt(v),
       onDiscipleChore: (v, kind, amt, resourceType) => this.sect.onDiscipleChore(v, kind, amt, resourceType),
+      clampManualBounds: (p, vel) => this.sect.clampManualFlightBounds(p, vel),
     });
 
     this.sect = new SectSystem(this.scene, this.world, this.ld?.sx || null, this.main, {
@@ -1153,6 +1178,8 @@ export class SkySectEngine {
     this.shadowR = r;
     Object.assign(this.dirLight.shadow.camera, { left: -r, right: r, top: r, bottom: -r });
     this.dirLight.shadow.camera.updateProjectionMatrix();
+    this._lastShadowX = NaN;
+    this._shadowDirty = true;
   }
 
   private updateDirLightShadowPosition(): void {
@@ -1160,9 +1187,13 @@ export class SkySectEngine {
     const texel = (2 * this.shadowR) / 1024;
     const sx = Math.round(this.camBase.x / texel) * texel;
     const sz = Math.round(this.camBase.z / texel) * texel;
+    if (sx === this._lastShadowX && sz === this._lastShadowZ) return;
+    this._lastShadowX = sx;
+    this._lastShadowZ = sz;
     this.dirLight.target.position.set(sx, 0, sz);
     this.dirLight.target.updateMatrixWorld();
     this.dirLight.position.set(sx + 10, 16, sz + 8);
+    this._shadowDirty = true;
   }
 
   private getTargetDpr(): number {
@@ -1188,8 +1219,10 @@ export class SkySectEngine {
     const castShadows = this.getShadowsEnabled();
     this.dirLight.castShadow = castShadows;
     this.renderer.shadowMap.enabled = castShadows;
-    this.renderer.shadowMap.autoUpdate = castShadows;
+    this.renderer.shadowMap.autoUpdate = false;
     if (castShadows) {
+      this._lastShadowX = NaN;
+      this._shadowDirty = true;
       this.renderer.shadowMap.needsUpdate = true;
     }
   }
@@ -1226,6 +1259,13 @@ export class SkySectEngine {
       return;
     }
     this.updateDirLightShadowPosition();
+    if (this.dirLight.castShadow) {
+      this._shadowFrameCounter++;
+      if (this._shadowDirty || (this._shadowFrameCounter & 1) === 0) {
+        this.renderer.shadowMap.needsUpdate = true;
+        this._shadowDirty = false;
+      }
+    }
     this.renderer.render(this.scene, this.cam);
   }
 
@@ -1418,27 +1458,41 @@ export class SkySectEngine {
   private clampPan(): void {
     const v = this.sect?.v ?? 0;
     if (this.world?.manualControl?.active) {
-      const frontier = this.sect.IS.slice(0, Math.min(this.sect.IS.length, this.sect.st.un + 2));
-      const tp = this.sect?.towerPagoda?.position ?? [18.2, 0.55, -2.6];
-      const minX = Math.min(-14, ...frontier.map((z) => z.p[0] - 8));
-      const maxX = Math.max(tp[0] + 7.5, ...frontier.map((z) => z.p[0] + 8));
-      const minZ = Math.min(-42, ...frontier.map((z) => z.p[2] - 8));
+      const isList = this.sect.IS;
+      const limit = Math.min(isList.length, this.sect.st.un + 2);
+      const tp = this.sect?.towerPagoda?.position;
+      let minX = -14;
+      let maxX = (tp ? tp[0] : 18.2) + 7.5;
+      let minZ = -42;
+      for (let i = 0; i < limit; i++) {
+        const p = isList[i].p;
+        if (p[0] - 8 < minX) minX = p[0] - 8;
+        if (p[0] + 8 > maxX) maxX = p[0] + 8;
+        if (p[2] - 8 < minZ) minZ = p[2] - 8;
+      }
       this.panXT = Math.max(minX, Math.min(maxX, this.panXT));
       this.panZT = Math.max(minZ, Math.min(19.5, this.panZT));
       return;
     }
     if (v === 1) {
-      const frontier = this.sect.IS.slice(0, Math.min(this.sect.IS.length, this.sect.st.un + 2));
-      const minZ = frontier.length ? Math.min(-42, ...frontier.map((z) => z.p[2] - 8)) : -42;
-      const minX = frontier.length ? Math.min(-18, ...frontier.map((z) => z.p[0] - 8)) : -18;
-      const maxX = frontier.length ? Math.max(18, ...frontier.map((z) => z.p[0] + 8)) : 18;
+      const isList = this.sect.IS;
+      const limit = Math.min(isList.length, this.sect.st.un + 2);
+      let minZ = -42;
+      let minX = -18;
+      let maxX = 18;
+      for (let i = 0; i < limit; i++) {
+        const p = isList[i].p;
+        if (p[2] - 8 < minZ) minZ = p[2] - 8;
+        if (p[0] - 8 < minX) minX = p[0] - 8;
+        if (p[0] + 8 > maxX) maxX = p[0] + 8;
+      }
       this.panXT = Math.max(minX, Math.min(maxX, this.panXT));
       this.panZT = Math.max(minZ, Math.min(-12.5, this.panZT));
       return;
     }
     // Sect Island (left), South Training Yard (+Z), and Eternal Island (right)
-    const tp = this.sect?.towerPagoda?.position ?? [18.2, 0.55, -2.6];
-    this.panXT = Math.max(-10.5, Math.min(tp[0] + 7.2, this.panXT));
+    const tp = this.sect?.towerPagoda?.position;
+    this.panXT = Math.max(-10.5, Math.min((tp ? tp[0] : 18.2) + 7.2, this.panXT));
     this.panZT = Math.max(-10.5, Math.min(19.5, this.panZT));
   }
 
@@ -1459,7 +1513,11 @@ export class SkySectEngine {
     renderer.toneMappingExposure = 0.96;
     const castShadows = this.getShadowsEnabled();
     renderer.shadowMap.enabled = castShadows;
-    renderer.shadowMap.autoUpdate = castShadows;
+    renderer.shadowMap.autoUpdate = false;
+    if (castShadows) {
+      this._shadowDirty = true;
+      renderer.shadowMap.needsUpdate = true;
+    }
     if (!this.isSwGl) {
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     }
@@ -3392,6 +3450,7 @@ export class SkySectEngine {
     mc.reqSkillT = 0;
     mc.reqGuardT = 0;
     mc.sectSwingT = 0;
+    mc.workActive = false;
     mc.aimYaw = null;
     if (prevIdx != null) {
       this.sect.releaseDiscipleFromManualControl(prevIdx);
@@ -3475,6 +3534,7 @@ export class SkySectEngine {
     mc.reqSkillT = 0;
     mc.reqGuardT = 0;
     mc.sectSwingT = 0;
+    mc.workActive = false;
     mc.aimYaw = null;
 
     this.sect.clearDiscipleForManualControl(chosenIdx);
@@ -4344,6 +4404,7 @@ export class SkySectEngine {
   }
 
   private tickFrame(raw: number): void {
+    this._frameManualRangeValid = false;
     for (const c of this.world.clouds) {
       c.position.x += raw * 0.08;
       if (c.position.x > 28) c.position.x = -28;
@@ -4512,7 +4573,7 @@ export class SkySectEngine {
 
       this.hudTimer -= raw;
       if (this.hudTimer <= 0) {
-        this.hudTimer = this.world.manualControl.active ? 0.085 : this.followedActor ? 0.1 : 0.2;
+        this.hudTimer = this.world.manualControl.active ? 0.105 : this.followedActor ? 0.125 : 0.22;
         const q = this.quests[this.qi];
         if (q && q[1]()) {
           this.gems += q[2];
@@ -4681,7 +4742,14 @@ export class SkySectEngine {
     this.updateDamagePops(raw);
   }
 
-  private resolveManualRangeStatus(): {
+  private resolveManualRangeStatus(): ReturnType<SkySectEngine['computeManualRangeStatus']> {
+    if (this._frameManualRangeValid) return this._frameManualRange;
+    this._frameManualRange = this.computeManualRangeStatus();
+    this._frameManualRangeValid = true;
+    return this._frameManualRange;
+  }
+
+  private computeManualRangeStatus(): {
     locKind: 'sect' | 'raid' | 'tower';
     zoneIdx: number;
     hx: number;
@@ -4694,6 +4762,7 @@ export class SkySectEngine {
     inRange: boolean;
     targetIsBoss: boolean;
     nearbyTarget: ManualControlHudState['nearbyTarget'];
+    workAction: ManualControlHudState['workAction'];
   } | null {
     const mcState = this.world.manualControl;
     if (!mcState.active || mcState.vsIdx == null) return null;
@@ -4729,6 +4798,7 @@ export class SkySectEngine {
     let targetIsBoss = false;
     let inRange = false;
     let nearbyTarget: ManualControlHudState['nearbyTarget'] = null;
+    let workAction: ManualControlHudState['workAction'] = null;
 
     if (md.st === 'tower' && !mv.towerOnSect) {
       locKind = 'tower';
@@ -4823,80 +4893,37 @@ export class SkySectEngine {
       }
     } else {
       locKind = 'sect';
-      let bestDist = Infinity;
-      let bestTarget: ManualControlHudState['nearbyTarget'] = null;
-      let bestReach = (chargeReady ? rangeInfo.chargedRange : rangeInfo.effectiveRange) + 0.25;
-
-      // 1. Construction / Island Expansion job
-      const job = this.world.job;
-      if (job) {
-        const dJob = Math.hypot(job.x - hx, job.z - hz);
-        if (dJob <= 7.5 && dJob < bestDist) {
-          bestDist = dJob;
-          bestReach = 2.05;
-          const jobAct = job.t === -10 ? 'ขยายเกาะ' : job.upgrade ? 'อัปเกรด' : 'ก่อสร้าง';
-          bestTarget = {
-            name: `${jobAct}: ${job.title || 'สิ่งปลูกสร้าง'}`,
-            icon: '🔨',
-            hp: Math.max(0, Math.round((job.savedW || 0) * 10)),
-            maxHp: Math.max(10, Math.round((job.ht || 6) * 10)),
+      const stTarget = this.sect.resolveManualSectTarget(mcState.vsIdx);
+      if (stTarget) {
+        targetDist = stTarget.dist;
+        inRange = stTarget.inRange;
+        if (stTarget.kind !== 'dummy') {
+          const isWorkingNow = !!rig?.sectWorkActive && rig.sectWorkTargetKey === stTarget.targetKey;
+          const pctVal = isWorkingNow ? Math.max(0, Math.min(100, rig?.sectWorkPct ?? stTarget.pct)) : stTarget.pct;
+          const remVal = isWorkingNow ? Math.max(0, rig?.sectWorkRemSec ?? stTarget.remSec) : stTarget.remSec;
+          nearbyTarget = {
+            name: stTarget.fullLabel,
+            icon: stTarget.icon,
+            hp: pctVal,
+            maxHp: 100,
             isBoss: false,
+            isProgress: true,
+            remSec: remVal,
+            subText: stTarget.nodeHp != null ? `เหลือ ${stTarget.nodeHp}` : undefined,
           };
-        }
-      }
-
-      // 2. Resource nodes (wood, stone, water, soil) & ripe farms
-      if (!bestTarget || bestDist > 2.2) {
-        for (const n of this.world.nodes) {
-          if (n.hp <= 0 || n.re > 0) continue;
-          const dn = Math.hypot(n.x - hx, n.z - hz);
-          if (dn <= 6.5 && dn < bestDist) {
-            bestDist = dn;
-            bestReach = 1.9;
-            const resLabel =
-              n.t === 0 ? 'ตัดต้นไม้' : n.t === 1 ? 'ขุดหิน' : n.t === 4 ? 'ตักน้ำ' : 'ขุดดิน';
-            const resIcon = n.t === 0 ? '🪓' : n.t === 1 ? '⛏️' : n.t === 4 ? '💧' : '🪴';
-            bestTarget = {
-              name: resLabel,
-              icon: resIcon,
-              hp: n.hp,
-              maxHp: Math.max(4, n.hp),
-              isBoss: false,
+          if (stTarget.inRange || isWorkingNow) {
+            workAction = {
+              kind: stTarget.kind,
+              icon: stTarget.icon,
+              label: stTarget.actionLabel,
+              fullLabel: stTarget.fullLabel,
+              color: stTarget.color,
+              active: isWorkingNow,
+              pct: pctVal,
+              remSec: remVal,
             };
           }
         }
-        for (const b of this.world.bl) {
-          if ((b.t !== 35 && b.t !== 0) || b.dead || !b.node || b.node.hp <= 0) continue;
-          const df = Math.hypot(b.x - hx, b.z - hz);
-          if (df <= 6.5 && df < bestDist) {
-            bestDist = df;
-            bestReach = 1.9;
-            bestTarget = {
-              name: 'เก็บเกี่ยวแปลงผัก',
-              icon: '🌾',
-              hp: 1,
-              maxHp: 1,
-              isBoss: false,
-            };
-          }
-        }
-      }
-
-      // 3. Training dummy fallback
-      for (const b of this.world.bl) {
-        if (b.t !== 3 || b.dead) continue;
-        const dDummy = Math.hypot(b.x - hx, b.z - hz);
-        if (dDummy <= 7.5 && (!bestTarget || dDummy < bestDist)) {
-          bestDist = dDummy;
-          bestReach = (chargeReady ? rangeInfo.chargedRange : rangeInfo.effectiveRange) + 0.25;
-          bestTarget = null;
-        }
-      }
-
-      if (Number.isFinite(bestDist)) {
-        targetDist = bestDist;
-        inRange = bestDist <= bestReach;
-        if (bestTarget) nearbyTarget = bestTarget;
       }
     }
 
@@ -4913,6 +4940,7 @@ export class SkySectEngine {
       inRange,
       targetIsBoss,
       nearbyTarget,
+      workAction,
     };
   }
 
@@ -5018,8 +5046,18 @@ export class SkySectEngine {
   private snapBarWidth(el: HTMLDivElement, pct: string): void {
     el.style.transition = 'none';
     el.style.width = pct;
-    void el.offsetWidth;
-    el.style.transition = '';
+    this._snapResetEls.push(el);
+    if (!this._snapResetScheduled) {
+      this._snapResetScheduled = true;
+      requestAnimationFrame(() => {
+        this._snapResetScheduled = false;
+        const list = this._snapResetEls;
+        for (let i = 0; i < list.length; i++) {
+          list[i].style.transition = '';
+        }
+        list.length = 0;
+      });
+    }
   }
 
   private acquireLabelSlotIdx(
@@ -5465,7 +5503,9 @@ export class SkySectEngine {
       slot.active = true;
       slot.el.style.display = 'flex';
     }
-    const tf = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%) scale(${lblScale.toFixed(2)})`;
+    const qx = Math.round(sx * 2) * 0.5;
+    const qy = Math.round(sy * 2) * 0.5;
+    const tf = `translate3d(${qx}px, ${qy}px, 0) translate(-50%, -100%) scale(${lblScale.toFixed(2)})`;
     if (slot.lastTf !== tf) {
       slot.lastTf = tf;
       slot.el.style.transform = tf;
@@ -5473,8 +5513,10 @@ export class SkySectEngine {
   }
 
   private updateActorLabels(rawDt = 0.016): void {
-    const usedLabelIndices = new Set<number>();
-    const usedHpIndices = new Set<number>();
+    const usedLabelIndices = this._usedLabelIndices;
+    usedLabelIndices.clear();
+    const usedHpIndices = this._usedHpIndices;
+    usedHpIndices.clear();
     let actPopUsed = 0;
     const vw = this._fw || this.container.clientWidth || window.innerWidth;
     const vh = this._fh || this.container.clientHeight || window.innerHeight;
@@ -6448,7 +6490,8 @@ export class SkySectEngine {
         finalActorCands = combined.slice(0, maxActorLabels);
       }
 
-      const activeLabelKeys = new Set<string>();
+      const activeLabelKeys = this._activeLabelKeys;
+      activeLabelKeys.clear();
       for (let i = 0; i < finalActorCands.length; i++) {
         activeLabelKeys.add(finalActorCands[i].actorKey);
       }
@@ -6671,7 +6714,9 @@ export class SkySectEngine {
       slot.active = true;
       slot.el.style.display = 'flex';
     }
-    const tf = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(2)})`;
+    const qx = Math.round(sx * 2) * 0.5;
+    const qy = Math.round(sy * 2) * 0.5;
+    const tf = `translate3d(${qx}px, ${qy}px, 0) translate(-50%, -100%) scale(${scale.toFixed(2)})`;
     if (slot.lastTf !== tf) {
       slot.lastTf = tf;
       slot.el.style.transform = tf;
@@ -7089,8 +7134,9 @@ export class SkySectEngine {
       }
     }
 
+    const mcState = this.world.manualControl;
     const combatRows: CombatHudRow[] = [];
-    if (this.run) {
+    if (this.run && !mcState.active) {
       for (let idx = 0; idx < this.world.vs.length; idx++) {
         const v = this.world.vs[idx];
         if (v.wk || !v.sx) continue;
@@ -7201,7 +7247,6 @@ export class SkySectEngine {
     const dailyDoneCount = dailyState.quests.filter((q) => q.cur >= q.target).length;
     const villagerCount = this.world.vs.filter((v) => v.wk === 1).length;
 
-    const mcState = this.world.manualControl;
     const mcResolved = mcState.active ? this.resolveManualRangeStatus() : null;
     const mcLocKind: 'sect' | 'raid' | 'tower' = mcResolved?.locKind ?? 'sect';
     const mcZoneIdx = mcResolved?.zoneIdx ?? zoneIdx;
@@ -7222,6 +7267,7 @@ export class SkySectEngine {
       locKind: mcLocKind,
       zoneIdx: mcZoneIdx,
       nearbyTarget: mcNearbyTarget,
+      workAction: mcResolved?.workAction ?? null,
     };
 
     this.cb.onHud({

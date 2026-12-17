@@ -232,6 +232,7 @@ import type {
   RawResourceKey,
   RecruitBoardState,
   RecruitCandidate,
+  ResourceNode,
   SealTier,
   SectIndustryState,
   ShopCategoryId,
@@ -251,6 +252,32 @@ import type {
   VillagerEntity,
   WorkerSpecialtyId,
 } from '../types/game';
+
+export interface ManualSectTarget {
+  kind: 'dummy' | 'job' | 'farm' | 'node' | 'tend' | 'proc';
+  targetKey: string;
+  x: number;
+  z: number;
+  dist: number;
+  reach: number;
+  inRange: boolean;
+  tool: string;
+  icon: string;
+  actionLabel: string;
+  fullLabel: string;
+  color: string;
+  nodeType: number;
+  cur: number;
+  max: number;
+  pct: number;
+  remSec: number;
+  nodeHp?: number;
+  node?: ResourceNode;
+  farm?: BuildingEntry;
+  job?: NonNullable<WorldState['job']>;
+  warehouse?: BuildingEntry;
+  dummy?: BuildingEntry;
+}
 
 export interface BuildPlanItem {
   t: number;
@@ -631,6 +658,15 @@ export class SectSystem {
   private _zoneAllRaiders: VillagerEntity[][] = [];
   private _zoneKoDisciples: VillagerEntity[][] = [];
   private _zoneSlot: number[] = [];
+  private _zoneTeam: {
+    cx: number;
+    cz: number;
+    count: number;
+    wounded: VillagerEntity | null;
+    focusMinion: THREE.Group | null;
+    minHpRatio: number;
+    hasAtkBuff: boolean;
+  }[] = [];
 
   private LB = gCyl(0.11, 0.17, 0.36, 6);
   private LH = gLowPolyHead(0.21, 0.21, 0.21);
@@ -4085,6 +4121,13 @@ export class SectSystem {
         label: d.as.ph === 1 ? 'ประสานมือจุติ' : 'ขึ้นสู่สุสานเซียน',
         color: '#ffe08a',
       };
+    } else if (v.av2?.sectWorkActive && v.av2.sectWorkLabel) {
+      progress = {
+        pct: Math.round(Math.max(0, Math.min(100, v.av2.sectWorkPct || 0))),
+        remSec: Math.max(0, v.av2.sectWorkRemSec || 0),
+        label: v.av2.sectWorkLabel,
+        color: v.av2.sectWorkColor || '#72cf5a',
+      };
     } else if (
       (d.houseUp?.step === 'build' && d.houseUp.sub === 1) ||
       (d.houseUp?.step === 'gather' && (d.houseUp.sub === 1 || d.houseUp.sub === 4)) ||
@@ -7407,7 +7450,7 @@ export class SectSystem {
   }
 
   private poseSectManualWork(
-    kind: 'job' | 'farm' | 'node',
+    kind: 'job' | 'farm' | 'node' | 'tend' | 'proc',
     nodeType: number,
     toolKey: string,
     kPhase: number,
@@ -7427,14 +7470,22 @@ export class SectSystem {
     let ln = 0.14;
     let by = 0;
 
-    if (kind === 'job') {
-      // Heavy two-handed carpenter mallet swing
+    if (kind === 'job' || kind === 'proc') {
+      // Heavy two-handed carpenter / crafting mallet swing
       a1 = lerp(lerp(lerp(-0.72, -2.38, u_), -0.52, s_), -0.72, r_);
       ay1 = lerp(lerp(-0.26, -0.34, u_), -0.22, s_);
       gripZ = 0.11;
       tw = lerp(lerp(-0.04, -0.22, u_), lerp(0.16, -0.04, r_), s_);
       ln = lerp(lerp(0.08, -0.08, u_), lerp(0.38, 0.08, r_), s_);
       by = lerp(lerp(0, 0.015, u_), lerp(-0.052, 0, r_), s_);
+    } else if (kind === 'tend') {
+      // Deliberate two-handed hoe tilling rhythm with apex hold & planted stroke
+      a1 = lerp(lerp(lerp(-0.82, -1.82, u_), -0.46, s_), -0.82, r_);
+      ay1 = -0.24;
+      gripZ = 0.13;
+      tw = lerp(lerp(-0.06, -0.14, u_), lerp(0.1, -0.06, r_), s_);
+      ln = lerp(lerp(0.28, 0.08, u_), lerp(0.52, 0.28, r_), s_);
+      by = lerp(lerp(-0.02, 0.015, u_), lerp(-0.068, -0.02, r_), s_);
     } else if (kind === 'farm') {
       // Low grounded stance + deliberate heavy two-handed sickle sweep
       const wind = ss_(k / 0.42);
@@ -15993,6 +16044,8 @@ export class SectSystem {
       a.cd = 0;
       a.rvx = 0;
       a.rvz = 0;
+      this.clearManualSectWork(a);
+      a.sectCombatHoldT = 0;
       a.jumpT = 0;
     }
 
@@ -16026,6 +16079,326 @@ export class SectSystem {
     }
   }
 
+  private clearManualSectWork(a: AvatarRig | null | undefined): void {
+    if (a) {
+      a.sectWorkActive = false;
+      a.sectWorkKind = null;
+      a.sectWorkTool = '';
+      a.sectWorkNodeType = undefined;
+      a.sectWorkTargetKey = undefined;
+      a.sectWorkPct = 0;
+      a.sectWorkRemSec = 0;
+      a.sectWorkLabel = undefined;
+      a.sectWorkColor = undefined;
+      a.sectWorkCur = 0;
+      a.sectWorkMax = 0;
+      a.sectWorkPhase = 0;
+      a.sectWorkBeatN = 0;
+    }
+    this.world.manualControl.workActive = false;
+    this.world.manualControl.sectSwingT = 0;
+  }
+
+  public resolveManualSectTarget(vsIdx: number): ManualSectTarget | null {
+    const v = this.world.vs[vsIdx];
+    const d = v?.sx;
+    if (!v || v.wk || !d) return null;
+    const pm = v.m.position;
+    const hx = pm.x;
+    const hz = pm.z;
+    const sectSkins = this.getSkinState();
+    const rangeInfo = getDiscipleAttackRange(d, sectSkins);
+    const dummyReach = rangeInfo.effectiveRange + 0.35;
+    const workReach = Math.max(2.15, rangeInfo.effectiveRange + 0.35);
+    const jobReach = Math.max(2.35, rangeInfo.effectiveRange + 0.55);
+    const stickyKey = v.av2?.sectWorkActive ? v.av2.sectWorkTargetKey : undefined;
+
+    // 1. Training dummy within immediate combat reach keeps combat mode active
+    let nearDummy: BuildingEntry | null = null;
+    let dummyDist = Infinity;
+    for (const b of this.world.bl) {
+      if (b.t !== 3 || b.dead) continue;
+      const dd = Math.hypot(b.x - hx, b.z - hz);
+      if (dd < dummyDist) {
+        dummyDist = dd;
+        nearDummy = b;
+      }
+    }
+    if (nearDummy && dummyDist <= dummyReach && !stickyKey) {
+      return {
+        kind: 'dummy',
+        targetKey: `dummy:${nearDummy.i},${nearDummy.j}`,
+        x: nearDummy.x,
+        z: nearDummy.z,
+        dist: dummyDist,
+        reach: dummyReach,
+        inRange: true,
+        tool: '',
+        icon: '⚔️',
+        actionLabel: 'ฝึกโจมตี',
+        fullLabel: 'หุ่นฝึกยุทธ์',
+        color: '#38bdf8',
+        nodeType: -1,
+        cur: 0,
+        max: 1,
+        pct: 0,
+        remSec: 0,
+        dummy: nearDummy,
+      };
+    }
+
+    const gatherSpd = this.world.getUnitGatherSpd(v);
+    const buildSpd = this.world.getUnitBuildSpd(v);
+
+    let stickyTarget: ManualSectTarget | null = null;
+    let bestInRange: ManualSectTarget | null = null;
+    let bestInRangePri = Infinity;
+    let bestOutRange: ManualSectTarget | null = null;
+    let bestOutRangeDist = Infinity;
+
+    const consider = (cand: ManualSectTarget): void => {
+      if (stickyKey && cand.targetKey === stickyKey && cand.dist <= cand.reach + 0.42) {
+        stickyTarget = cand;
+        return;
+      }
+      if (cand.inRange) {
+        const pri = cand.kind === 'tend' ? cand.dist + 0.45 : cand.dist;
+        if (pri < bestInRangePri) {
+          bestInRangePri = pri;
+          bestInRange = cand;
+        }
+      } else if (!bestInRange && cand.dist < bestOutRangeDist) {
+        bestOutRangeDist = cand.dist;
+        bestOutRange = cand;
+      }
+    };
+
+    // 2. Active construction / upgrade / island expansion job
+    const job = this.world.job;
+    if (job) {
+      const dj = Math.hypot(job.x - hx, job.z - hz);
+      if (dj <= 7.5) {
+        const key = `job:${job.t}:${Math.round(job.x * 10)},${Math.round(job.z * 10)}`;
+        const inR = dj <= jobReach;
+        const need =
+          (stickyKey && key === stickyKey && dj <= jobReach + 0.42) ||
+          (inR ? dj < bestInRangePri : !bestInRange && dj < bestOutRangeDist);
+        if (need) {
+          const htTotal = job.ht || 6;
+          const curW = Math.max(0, job.savedW || 0);
+          const buildRate = 0.68 * (1 + (this.st.rest ? 0.5 : 0) + this.crf()) * buildSpd;
+          const pct = Math.max(0, Math.min(100, Math.round((curW / htTotal) * 100)));
+          const remSec = Math.max(0, (htTotal - curW) / Math.max(0.1, buildRate));
+          const actionLabel = job.t === -10 ? 'ขยายเกาะ' : job.upgrade ? 'อัปเกรด' : 'ก่อสร้าง';
+          consider({
+            kind: 'job',
+            targetKey: key,
+            x: job.x,
+            z: job.z,
+            dist: dj,
+            reach: jobReach,
+            inRange: inR,
+            tool: 'h',
+            icon: '🔨',
+            actionLabel,
+            fullLabel: `${actionLabel}: ${job.title || 'สิ่งปลูกสร้าง'}`,
+            color: '#f5b840',
+            nodeType: -1,
+            cur: curW,
+            max: htTotal,
+            pct,
+            remSec,
+            job,
+          });
+        }
+      }
+    }
+
+    // 3. Ripe farms (harvest with sickle) & unripe farms (tend with hoe)
+    for (let bi = 0; bi < this.world.bl.length; bi++) {
+      if (stickyTarget) break;
+      const b = this.world.bl[bi];
+      if ((b.t !== 35 && b.t !== 0) || b.dead) continue;
+      const df = Math.hypot(b.x - hx, b.z - hz);
+      if (df > 7.5) continue;
+      const inR = df <= workReach;
+      if (b.node && b.node.hp > 0) {
+        const key = `farm:${b.i},${b.j}`;
+        const need =
+          (stickyKey && key === stickyKey && df <= workReach + 0.42) ||
+          (inR ? df < bestInRangePri : !bestInRange && df < bestOutRangeDist);
+        if (!need) continue;
+        const workMax = 2.0;
+        const curW = Math.max(0, b.node.workW || 0);
+        const gatherRate = 0.72 * gatherSpd;
+        const pct = Math.max(0, Math.min(100, Math.round((curW / workMax) * 100)));
+        const remSec = Math.max(0, (workMax - curW) / Math.max(0.1, gatherRate));
+        consider({
+          kind: 'farm',
+          targetKey: key,
+          x: b.x,
+          z: b.z,
+          dist: df,
+          reach: workReach,
+          inRange: inR,
+          tool: 'k',
+          icon: '🌾',
+          actionLabel: 'เก็บเกี่ยว',
+          fullLabel: 'เก็บเกี่ยวแปลงผัก',
+          color: '#f2c94c',
+          nodeType: 2,
+          cur: curW,
+          max: workMax,
+          pct,
+          remSec,
+          farm: b,
+        });
+      } else {
+        const key = `tend:${b.i},${b.j}`;
+        const pri = df + 0.45;
+        const need =
+          (stickyKey && key === stickyKey && df <= workReach + 0.42) ||
+          (inR ? pri < bestInRangePri : !bestInRange && df < bestOutRangeDist);
+        if (!need) continue;
+        const workMax = 3.2;
+        const curW = Math.max(0, b.tendW || 0);
+        const tendRate = 1.0 * gatherSpd;
+        const pct = Math.max(0, Math.min(100, Math.round((curW / workMax) * 100)));
+        const remSec = Math.max(0, (workMax - curW) / Math.max(0.1, tendRate));
+        consider({
+          kind: 'tend',
+          targetKey: key,
+          x: b.x,
+          z: b.z,
+          dist: df,
+          reach: workReach,
+          inRange: inR,
+          tool: 'w',
+          icon: '🌿',
+          actionLabel: 'พรวนดิน',
+          fullLabel: 'ดูแลแปลงผัก',
+          color: '#7cd96e',
+          nodeType: 2,
+          cur: curW,
+          max: workMax,
+          pct,
+          remSec,
+          farm: b,
+        });
+      }
+    }
+
+    // 4. Resource nodes (wood, stone, dirt, water)
+    if (!stickyTarget) {
+      for (let ni = 0; ni < this.world.nodes.length; ni++) {
+        const n = this.world.nodes[ni];
+        if (n.hp <= 0 || n.re > 0) continue;
+        const dn = Math.hypot(n.x - hx, n.z - hz);
+        if (dn > 7.5) continue;
+        const inR = dn <= workReach;
+        const isSticky = !!stickyKey && stickyKey === `node:${ni}:${n.t}` && dn <= workReach + 0.42;
+        if (!isSticky && !(inR ? dn < bestInRangePri : !bestInRange && dn < bestOutRangeDist)) {
+          continue;
+        }
+        const workMax = this.world.tools ? 2.0 : 3.5;
+        const curW = Math.max(0, n.workW || 0);
+        const gatherRate = 0.68 * gatherSpd;
+        const pct = Math.max(0, Math.min(100, Math.round((curW / workMax) * 100)));
+        const remSec = Math.max(0, (workMax - curW) / Math.max(0.1, gatherRate));
+        const tool = n.t === 1 ? 'p' : n.t === 3 ? 's' : n.t === 4 ? 'u' : 'x';
+        const icon = n.t === 1 ? '⛏️' : n.t === 3 ? '🪴' : n.t === 4 ? '💧' : '🪓';
+        const actionLabel = n.t === 1 ? 'ขุดหิน' : n.t === 3 ? 'ขุดดิน' : n.t === 4 ? 'ตักน้ำ' : 'ตัดไม้';
+        const fullLabel = n.t === 1 ? 'ขุดหินศิลา' : n.t === 3 ? 'ขุดดิน' : n.t === 4 ? 'ตักน้ำเซียน' : 'ตัดต้นไม้';
+        const color = n.t === 1 ? '#78c8f0' : n.t === 3 ? '#c88c4e' : n.t === 4 ? '#4ad2ff' : '#72cf5a';
+        consider({
+          kind: 'node',
+          targetKey: `node:${ni}:${n.t}`,
+          x: n.x,
+          z: n.z,
+          dist: dn,
+          reach: workReach,
+          inRange: inR,
+          tool,
+          icon,
+          actionLabel,
+          fullLabel,
+          color,
+          nodeType: n.t,
+          cur: curW,
+          max: workMax,
+          pct,
+          remSec,
+          nodeHp: n.hp,
+          node: n,
+        });
+        if (stickyTarget) break;
+      }
+    }
+
+    // 5. Warehouse with active crafting/processing jobs
+    if (!stickyTarget) {
+      const activeWhJobs = this.getActiveWarehouseJobs();
+      if (activeWhJobs.length > 0) {
+        const wh = this.world.bl.find((b) => b.t === 4 && !b.dead);
+        if (wh) {
+          const dw = Math.hypot(wh.x - hx, wh.z - hz);
+          if (dw <= 7.5) {
+            const j0 = activeWhJobs[0];
+            consider({
+              kind: 'proc',
+              targetKey: `proc:${wh.i},${wh.j}`,
+              x: wh.x,
+              z: wh.z,
+              dist: dw,
+              reach: jobReach,
+              inRange: dw <= jobReach,
+              tool: 'h',
+              icon: '🔨',
+              actionLabel: 'แปรรูป',
+              fullLabel: `แปรรูป: ${j0.recipeName}`,
+              color: '#f5b840',
+              nodeType: -1,
+              cur: j0.pct,
+              max: 100,
+              pct: j0.pct,
+              remSec: j0.remSec,
+              warehouse: wh,
+            });
+          }
+        }
+      }
+    }
+
+    if (stickyTarget) return stickyTarget;
+    if (bestInRange) return bestInRange;
+    if (bestOutRange) return bestOutRange;
+
+    if (nearDummy && dummyDist <= 7.5) {
+      return {
+        kind: 'dummy',
+        targetKey: `dummy:${nearDummy.i},${nearDummy.j}`,
+        x: nearDummy.x,
+        z: nearDummy.z,
+        dist: dummyDist,
+        reach: dummyReach,
+        inRange: false,
+        tool: '',
+        icon: '⚔️',
+        actionLabel: 'ฝึกโจมตี',
+        fullLabel: 'หุ่นฝึกยุทธ์',
+        color: '#38bdf8',
+        nodeType: -1,
+        cur: 0,
+        max: 1,
+        pct: 0,
+        remSec: 0,
+        dummy: nearDummy,
+      };
+    }
+
+    return null;
+  }
+
   public releaseDiscipleFromManualControl(vsIdx: number): void {
     const v = this.world.vs[vsIdx];
     const d = v?.sx;
@@ -16054,9 +16427,8 @@ export class SectSystem {
       a.chargeStepIdx = 0;
       a.pendingCharge = false;
       a.pendingSkill = null;
-      a.sectWorkKind = null;
-      a.sectWorkTool = '';
-      a.sectWorkNodeType = undefined;
+      this.clearManualSectWork(a);
+      a.sectCombatHoldT = 0;
       a.jumpT = 0;
     }
     this.world.fx.cancelUltimateAura(`u:${vsIdx}`);
@@ -16155,9 +16527,8 @@ export class SectSystem {
       v.av2.chargeStepIdx = 0;
       v.av2.pendingCharge = false;
       v.av2.pendingSkill = null;
-      v.av2.sectWorkKind = null;
-      v.av2.sectWorkTool = '';
-      v.av2.sectWorkNodeType = undefined;
+      this.clearManualSectWork(v.av2);
+      v.av2.sectCombatHoldT = 0;
       v.av2.guardT = 0;
       v.av2.dodgeT = 0;
       v.av2.rvx = 0;
@@ -16295,6 +16666,167 @@ export class SectSystem {
     return false;
   }
 
+  private readonly _mcVelTmp = { vx: 0, vz: 0 };
+
+  public clampManualFlightBounds(
+    p: { x: number; z: number },
+    vel?: { vx?: number; vz?: number }
+  ): boolean {
+    const px = p.x;
+    const pz = p.z;
+    const edgeM = 0.14;
+
+    // 1. Fast O(1) interior check on Sect Island / Training Yard tile
+    const ti0 = Math.round(px + 3.5);
+    const tj0 = Math.round(pz + 3.5);
+    if (this.world.land[`${ti0},${tj0}`]) {
+      const cx = ti0 - 3.5;
+      const cz = tj0 - 3.5;
+      const minX = cx - (this.world.land[`${ti0 - 1},${tj0}`] ? 0.5 : 0.5 - edgeM);
+      const maxX = cx + (this.world.land[`${ti0 + 1},${tj0}`] ? 0.5 : 0.5 - edgeM);
+      const minZ = cz - (this.world.land[`${ti0},${tj0 - 1}`] ? 0.5 : 0.5 - edgeM);
+      const maxZ = cz + (this.world.land[`${ti0},${tj0 + 1}`] ? 0.5 : 0.5 - edgeM);
+      if (px >= minX && px <= maxX && pz >= minZ && pz <= maxZ) {
+        return false;
+      }
+    }
+
+    let bestD = Infinity;
+    let bestX = px;
+    let bestZ = pz;
+
+    const considerCircle = (cx: number, cz: number, r: number): boolean => {
+      const dx = px - cx;
+      const dz = pz - cz;
+      const dc = Math.hypot(dx, dz);
+      if (dc <= r) return true;
+      const d = dc - r;
+      if (d < bestD) {
+        bestD = d;
+        const inv = 1 / (dc || 1);
+        bestX = cx + dx * inv * r;
+        bestZ = cz + dz * inv * r;
+      }
+      return false;
+    };
+
+    const considerCapsule = (ax: number, az: number, bx: number, bz: number, r: number): boolean => {
+      const abx = bx - ax;
+      const abz = bz - az;
+      const abLenSq = abx * abx + abz * abz;
+      const t =
+        abLenSq > 1e-6
+          ? Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / abLenSq))
+          : 0;
+      const cx = ax + abx * t;
+      const cz = az + abz * t;
+      const dx = px - cx;
+      const dz = pz - cz;
+      const dc = Math.hypot(dx, dz);
+      if (dc <= r) return true;
+      const d = dc - r;
+      if (d < bestD) {
+        bestD = d;
+        const inv = 1 / (dc || 1);
+        bestX = cx + dx * inv * r;
+        bestZ = cz + dz * inv * r;
+      }
+      return false;
+    };
+
+    // 2. Eternal Tower Arena plateau (circle r = 4.85 matching ground clamp 4.8)
+    const tp = this.towerPagoda?.position;
+    if (tp && considerCircle(tp[0], tp[2], 4.85)) {
+      return false;
+    }
+
+    // 3. Unlocked Monster Islands (circles r = 5.6 matching ground clamp 5.55)
+    const unlockedCount = Math.min(this.st.un, this.IS.length);
+    for (let zi = 0; zi < unlockedCount; zi++) {
+      const cp = this.IS[zi].p;
+      if (considerCircle(cp[0], cp[2], 5.6)) {
+        return false;
+      }
+    }
+
+    // 4. Designated Crossing Corridors only:
+    // 4a. Sect Main Island <-> South Training Yard (Twin Cloud-Step Qinggong Seals)
+    if (considerCapsule(0, this.world.southLeapZ - 0.8, 0, this.world.arenaPadZ + 0.8, 0.95)) {
+      return false;
+    }
+
+    // 4b. Sect Main Island <-> Eternal Tower Arena (East Qinggong Pad & Broken Mossy Stepping Stones)
+    if (tp) {
+      const lx = this.world.qinggongLaunchX;
+      const lz = this.world.qinggongLaunchZ;
+      const tx = tp[0] - 4.35;
+      const tz = tp[2] + 0.22;
+      const len = Math.hypot(tx - lx, tz - lz) || 1;
+      const ax = lx - ((tx - lx) / len) * 0.5;
+      const az = lz - ((tz - lz) / len) * 0.5;
+      if (considerCapsule(ax, az, tx, tz, 1.15)) {
+        return false;
+      }
+    }
+
+    // 4c. Sect Main Island <-> Monster Island 0 (North Stepping-Stone Sky Causeway)
+    if (unlockedCount > 0 && this.IS[0]) {
+      const m0 = this.IS[0].p;
+      if (considerCapsule(0, this.world.northRimZ + 1.0, m0[0], m0[2] + 4.8, 1.18)) {
+        return false;
+      }
+    }
+
+    // 4d. Unlocked Monster Island zi-1 <-> Monster Island zi (Stepping-Stone Sky Causeways)
+    for (let zi = 1; zi < unlockedCount; zi++) {
+      const prev = this.IS[zi - 1].p;
+      const cur = this.IS[zi].p;
+      if (considerCapsule(prev[0], prev[2], cur[0], cur[2], 1.18)) {
+        return false;
+      }
+    }
+
+    // 5. Sect Island & Training Yard tiles union (exact outer cliff clamping with zero internal gaps)
+    const tl = this.world.tl;
+    for (let k = 0; k < tl.length; k++) {
+      const t = tl[k];
+      const cx = t.x;
+      const cz = t.z;
+      const minX = cx - (this.world.land[`${t.i - 1},${t.j}`] ? 0.5 : 0.5 - edgeM);
+      const maxX = cx + (this.world.land[`${t.i + 1},${t.j}`] ? 0.5 : 0.5 - edgeM);
+      const minZ = cz - (this.world.land[`${t.i},${t.j - 1}`] ? 0.5 : 0.5 - edgeM);
+      const maxZ = cz + (this.world.land[`${t.i},${t.j + 1}`] ? 0.5 : 0.5 - edgeM);
+      const qx = px < minX ? minX : px > maxX ? maxX : px;
+      const qz = pz < minZ ? minZ : pz > maxZ ? maxZ : pz;
+      const d = Math.hypot(px - qx, pz - qz);
+      if (d <= 1e-6) {
+        return false;
+      }
+      if (d < bestD) {
+        bestD = d;
+        bestX = qx;
+        bestZ = qz;
+      }
+    }
+
+    if (!Number.isFinite(bestD)) return false;
+
+    p.x = bestX;
+    p.z = bestZ;
+    if (vel && bestD > 1e-5) {
+      const nx = (px - bestX) / bestD;
+      const nz = (pz - bestZ) / bestD;
+      const vx = vel.vx ?? 0;
+      const vz = vel.vz ?? 0;
+      const vn = vx * nx + vz * nz;
+      if (vn > 0) {
+        vel.vx = vx - nx * vn;
+        vel.vz = vz - nz * vn;
+      }
+    }
+    return true;
+  }
+
   private resolveManualSurfaceAt(
     x: number,
     z: number
@@ -16395,9 +16927,8 @@ export class SectSystem {
       v.av2.chargeHold = false;
       v.av2.chargeSeq = null;
       v.av2.pendingCharge = false;
-      v.av2.sectWorkKind = null;
-      v.av2.sectWorkTool = '';
-      v.av2.sectWorkNodeType = undefined;
+      this.clearManualSectWork(v.av2);
+      v.av2.sectCombatHoldT = 0;
     }
 
     if (kind === 'sect') {
@@ -16580,15 +17111,41 @@ export class SectSystem {
     }
 
     const islandCols = this.mgHandle.colliders;
-    const zoneTeam = this.IS.map((isl, zi) => {
-      const members = zoneAllRaiders[zi] || [];
+    const zoneTeam = this._zoneTeam;
+    while (zoneTeam.length < nZones) {
+      zoneTeam.push({
+        cx: 0,
+        cz: 0,
+        count: 0,
+        wounded: null,
+        focusMinion: null,
+        minHpRatio: 1,
+        hasAtkBuff: false,
+      });
+    }
+    for (let zi = 0; zi < nZones; zi++) {
+      const isl = this.IS[zi];
+      const members = zoneAllRaiders[zi];
+      const mLen = members ? members.length : 0;
+      const entry = zoneTeam[zi];
+      if (mLen === 0) {
+        entry.cx = isl.p[0];
+        entry.cz = isl.p[2];
+        entry.count = 0;
+        entry.wounded = null;
+        entry.focusMinion = null;
+        entry.minHpRatio = 1;
+        entry.hasAtkBuff = false;
+        continue;
+      }
       let sx = 0;
       let sz = 0;
       let wounded: VillagerEntity | null = null;
       let lowestRatio = 0.86;
       let minHpRatio = 1;
       let hasAtkBuff = false;
-      for (const r of members) {
+      for (let mi = 0; mi < mLen; mi++) {
+        const r = members[mi];
         sx += r.m.position.x;
         sz += r.m.position.z;
         if ((r.teamAtkBuffT || 0) > 0) hasAtkBuff = true;
@@ -16601,19 +17158,41 @@ export class SectSystem {
           }
         }
       }
-      const cx = members.length ? sx / members.length : isl.p[0];
-      const cz = members.length ? sz / members.length : isl.p[2];
-      const focusMinion =
-        this.mnm
-          .filter((b) => b.userData.i === zi && this.MN[zi][b.userData.k].hp > 0)
-          .sort((aM, bM) => {
-            const mA = this.MN[zi][aM.userData.k];
-            const mB = this.MN[zi][bM.userData.k];
-            if (Math.abs(mA.hp - mB.hp) > 0.5) return mA.hp - mB.hp;
-            return Math.hypot(aM.position.x - cx, aM.position.z - cz) - Math.hypot(bM.position.x - cx, bM.position.z - cz);
-          })[0] || null;
-      return { cx, cz, count: members.length, wounded, focusMinion, minHpRatio, hasAtkBuff };
-    });
+      const cx = sx / mLen;
+      const cz = sz / mLen;
+      let focusMinion: THREE.Group | null = null;
+      let bestHp = Infinity;
+      let bestDist = Infinity;
+      const mnZone = this.MN[zi];
+      if (mnZone) {
+        for (let k = 0; k < this.mnm.length; k++) {
+          const b = this.mnm[k];
+          if (b.userData.i !== zi) continue;
+          const m = mnZone[b.userData.k];
+          if (!m || m.hp <= 0) continue;
+          const dist = Math.hypot(b.position.x - cx, b.position.z - cz);
+          if (!focusMinion) {
+            focusMinion = b;
+            bestHp = m.hp;
+            bestDist = dist;
+          } else {
+            const hpDiff = m.hp - bestHp;
+            if (hpDiff < -0.5 || (Math.abs(hpDiff) <= 0.5 && dist < bestDist)) {
+              focusMinion = b;
+              bestHp = m.hp;
+              bestDist = dist;
+            }
+          }
+        }
+      }
+      entry.cx = cx;
+      entry.cz = cz;
+      entry.count = mLen;
+      entry.wounded = wounded;
+      entry.focusMinion = focusMinion;
+      entry.minHpRatio = minHpRatio;
+      entry.hasAtkBuff = hasAtkBuff;
+    }
     const zoneSlot = this._zoneSlot;
     const mcStep = this.world.manualControl;
     if (mcStep.active && !pz) {
@@ -18126,19 +18705,6 @@ export class SectSystem {
         if (a.bar) a.bar.visible = false;
 
         if (isManualSect) {
-          if ((a.swt || 0) <= 0) {
-            a.sectWorkKind = null;
-            a.sectWorkTool = '';
-            a.sectWorkNodeType = undefined;
-          }
-          const isActiveSectToolSwing = (a.swt || 0) > 0 && !!a.sectWorkKind && !!a.sectWorkTool;
-          if (!isActiveSectToolSwing) {
-            this.toolOf(a, '');
-            if (a.sw) a.sw.visible = true;
-          } else {
-            if (a.sw) a.sw.visible = false;
-          }
-          if (a.carryGrp) a.carryGrp.visible = false;
           const sectSkins = this.getSkinState();
           const atkSpdM = getDiscipleAttackSpeed(d);
           const rangeInfoM = getDiscipleAttackRange(d, sectSkins);
@@ -18146,51 +18712,34 @@ export class SectSystem {
           const defProfM = this.getDiscipleDefenseProfile(d);
           const animGroupM = getWeaponAnimGroup(d);
           const shoulderXM = Math.abs(a.arm[1]?.position.x || 0.26);
+          const inAirM = mcSect.jumpY > 0.005 || mcSect.jumpT > 0;
+          const movingInputM = Math.hypot(mcSect.moveX, mcSect.moveZ) > 0.14;
+          const sectTargetM = this.resolveManualSectTarget(homeIdx);
+
           const nearDummy = this.world.bl
             .filter((b) => b.t === 3 && !b.dead)
             .sort((bA, bB) => Math.hypot(bA.x - pm.x, bA.z - pm.z) - Math.hypot(bB.x - pm.x, bB.z - pm.z))[0];
           const dummyDist = nearDummy ? Math.hypot(nearDummy.x - pm.x, nearDummy.z - pm.z) : Infinity;
-          const activeSectJob = this.world.job;
-          const sectJobDist = activeSectJob ? Math.hypot(activeSectJob.x - pm.x, activeSectJob.z - pm.z) : Infinity;
-          const nearSectNode = this.world.nodes
-            .filter((n) => n.hp > 0 && n.re <= 0)
-            .sort((nA, nB) => Math.hypot(nA.x - pm.x, nA.z - pm.z) - Math.hypot(nB.x - pm.x, nB.z - pm.z))[0];
-          const sectNodeDist = nearSectNode ? Math.hypot(nearSectNode.x - pm.x, nearSectNode.z - pm.z) : Infinity;
-          const nearRipeFarm = this.world.bl
-            .filter((b) => (b.t === 35 || b.t === 0) && !b.dead && b.node && b.node.hp > 0)
-            .sort((bA, bB) => Math.hypot(bA.x - pm.x, bA.z - pm.z) - Math.hypot(bB.x - pm.x, bB.z - pm.z))[0];
-          const ripeFarmDist = nearRipeFarm ? Math.hypot(nearRipeFarm.x - pm.x, nearRipeFarm.z - pm.z) : Infinity;
+
           const sectAimMax = rangeInfoM.chargedRange + 0.75;
           const resolveSectManualAimYaw = (): number => {
-            let bestX = 0;
-            let bestZ = 0;
-            let bestD = sectAimMax;
-            if (nearDummy && dummyDist <= bestD) {
-              bestD = dummyDist;
-              bestX = nearDummy.x;
-              bestZ = nearDummy.z;
+            if (nearDummy && dummyDist <= sectAimMax) {
+              return Math.atan2(nearDummy.x - pm.x, nearDummy.z - pm.z);
             }
-            if (activeSectJob && sectJobDist <= bestD) {
-              bestD = sectJobDist;
-              bestX = activeSectJob.x;
-              bestZ = activeSectJob.z;
+            if (sectTargetM && sectTargetM.dist <= sectAimMax) {
+              return Math.atan2(sectTargetM.x - pm.x, sectTargetM.z - pm.z);
             }
-            if (nearRipeFarm && ripeFarmDist <= bestD) {
-              bestD = ripeFarmDist;
-              bestX = nearRipeFarm.x;
-              bestZ = nearRipeFarm.z;
-            }
-            if (nearSectNode && sectNodeDist <= bestD) {
-              bestD = sectNodeDist;
-              bestX = nearSectNode.x;
-              bestZ = nearSectNode.z;
-            }
-            return bestD < sectAimMax ? Math.atan2(bestX - pm.x, bestZ - pm.z) : v.m.rotation.y;
+            return v.m.rotation.y;
           };
+
+          if (a.carryGrp) a.carryGrp.visible = false;
 
           if (!pz) {
             a.swt = Math.max(0, (a.swt || 0) - dt);
             a.cd = Math.max(0, (a.cd || 0) - dt);
+            if ((a.swt || 0) <= 0 && (a.guardT || 0) <= 0 && !a.chargeSeq) {
+              a.sectCombatHoldT = Math.max(0, (a.sectCombatHoldT || 0) - dt);
+            }
             if (renderSectRig && mcSect.dashT > 0 && Math.random() < dt * 18) {
               this.world.fx.jumpSideWind(
                 pm.x,
@@ -18202,12 +18751,15 @@ export class SectSystem {
                 0.48
               );
             }
+
+            if (a.sectWorkActive && (movingInputM || inAirM || mcSect.dashT > 0 || mcSect.reqGuardT > 0 || mcSect.reqSkillT > 0)) {
+              this.clearManualSectWork(a);
+            }
+
             if (mcSect.reqGuardT > 0 && (a.guardT || 0) <= 0 && (a.guardCd || 0) <= 0 && (a.swt || 0) <= 0 && !a.chargeSeq) {
               mcSect.reqGuardT = 0;
-              a.sectWorkKind = null;
-              a.sectWorkTool = '';
-              a.sectWorkNodeType = undefined;
-              mcSect.sectSwingT = 0;
+              this.clearManualSectWork(a);
+              a.sectCombatHoldT = 1.2;
               a.guardDur = defProfM.guardDur;
               a.guardT = defProfM.guardDur;
               a.guardCdMax = defProfM.guardCd;
@@ -18234,9 +18786,8 @@ export class SectSystem {
                 a.combo = step.moveId;
                 a.pendingSkill = null;
                 a.pendingCharge = true;
-                a.sectWorkKind = null;
-                a.sectWorkTool = '';
-                a.sectWorkNodeType = undefined;
+                this.clearManualSectWork(a);
+                a.sectCombatHoldT = 1.25;
                 a.swD = a.swt = M.d * atkSpdM.animScale * step.durMul;
                 a.cd = a.swt * 0.65;
                 a.drawn = 0;
@@ -18262,10 +18813,8 @@ export class SectSystem {
                 a.combo = sk.moveId;
                 a.pendingSkill = sk;
                 a.pendingCharge = false;
-                a.sectWorkKind = null;
-                a.sectWorkTool = '';
-                a.sectWorkNodeType = undefined;
-                mcSect.sectSwingT = 0;
+                this.clearManualSectWork(a);
+                a.sectCombatHoldT = 1.25;
                 a.swD = a.swt = M.d * atkSpdM.animScale * this.skillDurationMul(d.ln, sk);
                 a.cd = a.swt * 0.65;
                 a.drawn = 0;
@@ -18295,109 +18844,90 @@ export class SectSystem {
                   }
                 }
               }
-            } else if (mcSect.reqAtkT > 0 && (a.swt || 0) <= 0 && (a.cd || 0) <= 0 && !a.chargeSeq) {
-              mcSect.reqAtkT = 0;
-              if ((a.chg || 0) >= atkSpdM.chargeStacks) {
-                a.chg = 0;
-                mcSect.aimYaw = resolveSectManualAimYaw();
-                const spec = wProfM.specialAttack;
-                const chain = pickChargedComboChain(spec.choreo);
-                const first = chain[0];
-                const M = MV[first.moveId];
-                a.chargeSeq = chain;
-                a.chargeStepIdx = 0;
-                a.combo = first.moveId;
-                a.pendingSkill = null;
-                a.pendingCharge = true;
-                a.sectWorkKind = null;
-                a.sectWorkTool = '';
-                a.sectWorkNodeType = undefined;
-                mcSect.sectSwingT = 0;
-                a.swD = a.swt = M.d * atkSpdM.animScale * first.durMul;
-                a.cd = a.swt * 0.65;
-                a.drawn = 0;
-                v.atkMove = {
-                  name: `${spec.icon} [1/${chain.length}] ${spec.name}`,
-                  t: Math.max(a.swt + 0.25, 0.8),
-                  hv: true,
-                  isCharged: true,
-                };
-                if (renderSectRig) {
-                  const auraCol = a.wFxColor ?? getWeaponFxColor(d) ?? (d.ln >= 0 ? LN[d.ln].c : 0xffd24c);
-                  this.world.fx.ultimateAura(pm.x, pm.y, pm.z, auraCol, 'charge', mcSect.aimYaw, 1.05, `u:${homeIdx}`);
-                  this.world.fx.flash(pm.x, pm.y + 0.56, pm.z, auraCol, 0.75, 0.22);
-                  this.cb.sfx('charge_ready', pm.x, pm.z, { vol: 0.8, pitch: 1.06 });
-                  this.cb.pop(pm.x, pm.z, `⚡ คอมโบชาร์จ! ${spec.name}`);
-                }
-              } else {
-                const inAirM = mcSect.jumpY > 0.005 || mcSect.jumpT > 0;
-                const dummyStrikeReach = rangeInfoM.effectiveRange + 0.3;
-                const workStrikeReach = Math.max(1.65, dummyStrikeReach);
-                const jobStrikeReach = Math.max(1.85, dummyStrikeReach + 0.25);
-                const dummyHitNow = nearDummy && dummyDist <= dummyStrikeReach;
-                const jobHitNow = !inAirM && !dummyHitNow && activeSectJob && sectJobDist <= jobStrikeReach;
-                const farmHitNow =
-                  !inAirM &&
-                  !dummyHitNow &&
-                  !jobHitNow &&
-                  nearRipeFarm &&
-                  ripeFarmDist <= workStrikeReach &&
-                  ripeFarmDist <= sectNodeDist;
-                const nodeHitNow =
-                  !inAirM &&
-                  !dummyHitNow &&
-                  !jobHitNow &&
-                  !farmHitNow &&
-                  nearSectNode &&
-                  sectNodeDist <= workStrikeReach;
+            } else if (mcSect.reqAtkT > 0 && !a.chargeSeq) {
+              const canWorkNow =
+                !inAirM &&
+                !movingInputM &&
+                !!sectTargetM &&
+                sectTargetM.inRange &&
+                sectTargetM.kind !== 'dummy';
 
-                if (jobHitNow || farmHitNow || nodeHitNow) {
+              if (canWorkNow && sectTargetM) {
+                mcSect.reqAtkT = 0;
+                if (a.sectWorkActive && a.sectWorkTargetKey === sectTargetM.targetKey) {
+                  // Small active-tap effort bonus without restarting the work timer
+                  if (sectTargetM.kind === 'node' && sectTargetM.node) {
+                    sectTargetM.node.workW = (sectTargetM.node.workW || 0) + 0.14 * this.world.getUnitGatherSpd(v);
+                  } else if (sectTargetM.kind === 'farm' && sectTargetM.farm?.node) {
+                    sectTargetM.farm.node.workW = (sectTargetM.farm.node.workW || 0) + 0.14 * this.world.getUnitGatherSpd(v);
+                  } else if (sectTargetM.kind === 'job' && sectTargetM.job) {
+                    sectTargetM.job.savedW = (sectTargetM.job.savedW || 0) + 0.16 * this.world.getUnitBuildSpd(v);
+                  } else if (sectTargetM.kind === 'tend' && sectTargetM.farm) {
+                    sectTargetM.farm.tendW = (sectTargetM.farm.tendW || 0) + 0.18 * this.world.getUnitGatherSpd(v);
+                  }
+                } else {
+                  a.swt = 0;
+                  a.cd = 0;
                   a.pendingSkill = null;
                   a.pendingCharge = false;
-                  a.combo = 0;
-                  if (jobHitNow && activeSectJob) {
-                    a.sectWorkKind = 'job';
-                    a.sectWorkTool = 'h';
-                    a.sectWorkNodeType = undefined;
-                    mcSect.aimYaw = Math.atan2(activeSectJob.x - pm.x, activeSectJob.z - pm.z);
-                    const workDur = 0.62;
-                    a.swD = a.swt = workDur;
-                    a.cd = workDur * 0.72;
-                    mcSect.sectSwingT = workDur;
-                    a.drawn = 0;
-                    v.atkMove = { name: '🔨 ก่อสร้างสำนัก', t: workDur + 0.16, hv: false };
-                  } else if (farmHitNow && nearRipeFarm) {
-                    a.sectWorkKind = 'farm';
-                    a.sectWorkTool = 'k';
-                    a.sectWorkNodeType = 2;
-                    mcSect.aimYaw = Math.atan2(nearRipeFarm.x - pm.x, nearRipeFarm.z - pm.z);
-                    const workDur = 0.58;
-                    a.swD = a.swt = workDur;
-                    a.cd = workDur * 0.72;
-                    mcSect.sectSwingT = workDur;
-                    a.drawn = 0;
-                    v.atkMove = { name: '🌾 เกี่ยวพืชผล', t: workDur + 0.16, hv: false };
-                  } else if (nearSectNode) {
-                    const nT = nearSectNode.t;
-                    a.sectWorkKind = 'node';
-                    a.sectWorkNodeType = nT;
-                    a.sectWorkTool = nT === 1 ? 'p' : nT === 3 ? 's' : nT === 4 ? 'u' : 'x';
-                    mcSect.aimYaw = Math.atan2(nearSectNode.x - pm.x, nearSectNode.z - pm.z);
-                    const workDur = nT === 4 ? 0.68 : nT === 3 ? 0.64 : nT === 1 ? 0.62 : 0.6;
-                    a.swD = a.swt = workDur;
-                    a.cd = workDur * 0.72;
-                    mcSect.sectSwingT = workDur;
-                    a.drawn = 0;
-                    const workLabel =
-                      nT === 1 ? '⛏️ ขุดศิลา' : nT === 3 ? '⛏️ ขุดดิน' : nT === 4 ? '💧 ตักน้ำเซียน' : '🪓 ตัดไม้';
-                    v.atkMove = { name: workLabel, t: workDur + 0.16, hv: false };
+                  a.chargeSeq = null;
+                  a.sectCombatHoldT = 0;
+                  a.sectWorkActive = true;
+                  a.sectWorkKind = sectTargetM.kind as 'job' | 'farm' | 'node' | 'tend' | 'proc';
+                  a.sectWorkTool = sectTargetM.tool;
+                  a.sectWorkNodeType = sectTargetM.nodeType;
+                  a.sectWorkTargetKey = sectTargetM.targetKey;
+                  a.sectWorkLabel = sectTargetM.actionLabel;
+                  a.sectWorkColor = sectTargetM.color;
+                  a.sectWorkPct = sectTargetM.pct;
+                  a.sectWorkRemSec = sectTargetM.remSec;
+                  a.sectWorkCur = sectTargetM.cur;
+                  a.sectWorkMax = sectTargetM.max;
+                  a.sectWorkPhase = 0;
+                  a.sectWorkBeatN = 0;
+                  mcSect.workActive = true;
+                  mcSect.sectSwingT = 0.2;
+                  mcSect.aimYaw = Math.atan2(sectTargetM.x - pm.x, sectTargetM.z - pm.z);
+                  v.atkMove = {
+                    name: `${sectTargetM.icon} ${sectTargetM.actionLabel}`,
+                    t: 0.35,
+                    hv: false,
+                  };
+                }
+              } else if ((a.swt || 0) <= 0 && (a.cd || 0) <= 0) {
+                mcSect.reqAtkT = 0;
+                this.clearManualSectWork(a);
+                a.sectCombatHoldT = 1.25;
+                if ((a.chg || 0) >= atkSpdM.chargeStacks) {
+                  a.chg = 0;
+                  mcSect.aimYaw = resolveSectManualAimYaw();
+                  const spec = wProfM.specialAttack;
+                  const chain = pickChargedComboChain(spec.choreo);
+                  const first = chain[0];
+                  const M = MV[first.moveId];
+                  a.chargeSeq = chain;
+                  a.chargeStepIdx = 0;
+                  a.combo = first.moveId;
+                  a.pendingSkill = null;
+                  a.pendingCharge = true;
+                  a.swD = a.swt = M.d * atkSpdM.animScale * first.durMul;
+                  a.cd = a.swt * 0.65;
+                  a.drawn = 0;
+                  v.atkMove = {
+                    name: `${spec.icon} [1/${chain.length}] ${spec.name}`,
+                    t: Math.max(a.swt + 0.25, 0.8),
+                    hv: true,
+                    isCharged: true,
+                  };
+                  if (renderSectRig) {
+                    const auraCol = a.wFxColor ?? getWeaponFxColor(d) ?? (d.ln >= 0 ? LN[d.ln].c : 0xffd24c);
+                    this.world.fx.ultimateAura(pm.x, pm.y, pm.z, auraCol, 'charge', mcSect.aimYaw, 1.05, `u:${homeIdx}`);
+                    this.world.fx.flash(pm.x, pm.y + 0.56, pm.z, auraCol, 0.75, 0.22);
+                    this.cb.sfx('charge_ready', pm.x, pm.z, { vol: 0.8, pitch: 1.06 });
+                    this.cb.pop(pm.x, pm.z, `⚡ คอมโบชาร์จ! ${spec.name}`);
                   }
                 } else {
                   mcSect.aimYaw = resolveSectManualAimYaw();
-                  a.sectWorkKind = null;
-                  a.sectWorkTool = '';
-                  a.sectWorkNodeType = undefined;
-                  mcSect.sectSwingT = 0;
                   if (!a.ch || (a.ci || 0) >= a.ch.length) {
                     a.ch = pickWeaponCombo(d);
                     a.ci = 0;
@@ -18419,25 +18949,288 @@ export class SectSystem {
               }
             }
 
-            if ((a.swt || 0) > 0) {
+            // Continuous timed manual sect work loop
+            if (a.sectWorkActive) {
+              const wt = sectTargetM;
+              const stillValid =
+                !!wt &&
+                wt.kind !== 'dummy' &&
+                wt.dist <= wt.reach + 0.42 &&
+                wt.targetKey === a.sectWorkTargetKey;
+              if (!stillValid || !wt) {
+                this.clearManualSectWork(a);
+              } else {
+                mcSect.workActive = true;
+                mcSect.sectSwingT = 0.22;
+                mcSect.aimYaw = Math.atan2(wt.x - pm.x, wt.z - pm.z);
+                a.sectWorkKind = wt.kind as 'job' | 'farm' | 'node' | 'tend' | 'proc';
+                a.sectWorkTool = wt.tool;
+                a.sectWorkNodeType = wt.nodeType;
+                a.sectWorkLabel = wt.actionLabel;
+                a.sectWorkColor = wt.color;
+
+                const swingRate =
+                  wt.kind === 'job' || wt.kind === 'proc'
+                    ? 0.96
+                    : wt.kind === 'tend'
+                    ? 0.92
+                    : wt.kind === 'farm'
+                    ? 1.0
+                    : wt.nodeType === 4
+                    ? 0.8
+                    : wt.nodeType === 3
+                    ? 0.84
+                    : wt.nodeType === 0
+                    ? 0.96
+                    : 0.88;
+                a.sectWorkPhase = (a.sectWorkPhase || 0) + dt * swingRate;
+                const hitOffset =
+                  wt.kind === 'job' || wt.kind === 'proc'
+                    ? 0.28
+                    : wt.kind === 'tend'
+                    ? 0.28
+                    : wt.kind === 'farm'
+                    ? 0.36
+                    : wt.nodeType === 4
+                    ? 0.52
+                    : wt.nodeType === 3
+                    ? 0.62
+                    : 0.28;
+                const beatN = Math.floor(a.sectWorkPhase + hitOffset);
+                const triggeredBeat = beatN > (a.sectWorkBeatN || 0);
+                if (triggeredBeat) a.sectWorkBeatN = beatN;
+
+                if (wt.kind === 'job' && wt.job) {
+                  const hitJob = wt.job;
+                  const htTotal = hitJob.ht || 6;
+                  const buildRate =
+                    0.68 * (1 + (this.st.rest ? 0.5 : 0) + this.crf()) * this.world.getUnitBuildSpd(v);
+                  hitJob.savedW = (hitJob.savedW || 0) + dt * buildRate;
+                  const jobBuilders = this.world.vs.filter((uB) => uB.job === hitJob);
+                  for (const bWorker of jobBuilders) {
+                    bWorker.w = hitJob.savedW;
+                    if (bWorker.sc?.userData?.p) {
+                      const qBar = bWorker.sc.userData.p as { scale: { y: number }; position: { y: number } };
+                      const hProg = Math.min(1, hitJob.savedW / htTotal);
+                      qBar.scale.y = Math.max(0.01, hProg * 0.7);
+                      qBar.position.y = hProg * 0.35;
+                    }
+                  }
+                  if (triggeredBeat) {
+                    const hx = lerp(pm.x, hitJob.x, 0.45);
+                    const hz = lerp(pm.z, hitJob.z, 0.45);
+                    const hy = 0.22 + Math.min(1, hitJob.savedW / htTotal) * 0.42;
+                    if (renderSectRig) {
+                      this.world.fx.buildHammerFx(hx, hy, hz);
+                      this.cb.sfx('build_tick', hx, hz, { vol: 0.58, pitch: 0.94 });
+                      this.cb.onShake(0.016);
+                    }
+                    this.world.cb.onDiscipleChore?.(v, 'buildTick', 1);
+                  }
+                  const pctNow = Math.max(0, Math.min(100, Math.round((hitJob.savedW / htTotal) * 100)));
+                  const remNow = Math.max(0, (htTotal - hitJob.savedW) / Math.max(0.1, buildRate));
+                  a.sectWorkCur = hitJob.savedW;
+                  a.sectWorkMax = htTotal;
+                  a.sectWorkPct = pctNow;
+                  a.sectWorkRemSec = remNow;
+                  v.atkMove = { name: `${wt.icon} ${wt.actionLabel} ${pctNow}%`, t: 0.25, hv: false };
+                  if (hitJob.savedW >= htTotal) {
+                    for (const bWorker of jobBuilders) {
+                      if (bWorker.sc) {
+                        if (bWorker.sc.parent) {
+                          this.world.scene.remove(bWorker.sc);
+                          this.world.fx.disposeObjectTree(bWorker.sc);
+                        }
+                        bWorker.sc = null;
+                      }
+                      bWorker.job = null;
+                      bWorker.w = 0;
+                      bWorker.n = 0;
+                      bWorker.rest = 0;
+                      this.world.cb.onDiscipleChore?.(bWorker, 'build', 1);
+                    }
+                    this.world.cb.onDiscipleChore?.(v, 'build', 1);
+                    hitJob.fn();
+                    if (renderSectRig) {
+                      this.world.fx.buildCompleteFx(hitJob.x, hitJob.z);
+                      this.cb.pop(hitJob.x, hitJob.z, '🔨 สร้างสำเร็จ!');
+                    }
+                    this.world.job = null;
+                    this.world.pt = Math.min(this.world.pt, 1.0);
+                    this.world.cb.onBuildComplete?.(hitJob.t);
+                    this.grantDiscipleExp(v, 2);
+                    this.clearManualSectWork(a);
+                  }
+                } else if (wt.kind === 'farm' && wt.farm && wt.farm.node) {
+                  const hitFarm = wt.farm;
+                  const fn = wt.farm.node;
+                  const workMax = 2.0;
+                  const gatherRate = 0.72 * this.world.getUnitGatherSpd(v);
+                  fn.workMax = workMax;
+                  fn.workW = (fn.workW || 0) + dt * gatherRate;
+                  if (triggeredBeat) {
+                    hitFarm.hit = 0.22;
+                    const bx = lerp(hitFarm.x, pm.x, 0.3);
+                    const bz = lerp(hitFarm.z, pm.z, 0.3);
+                    if (renderSectRig) {
+                      this.world.fx.farmTendFx(bx, 0.22, bz, 'harvest', Math.atan2(hitFarm.x - pm.x, hitFarm.z - pm.z));
+                      this.cb.sfx('harvest', bx, bz, { vol: 0.54 });
+                    }
+                  }
+                  const pctNow = Math.max(0, Math.min(100, Math.round((fn.workW / workMax) * 100)));
+                  const remNow = Math.max(0, (workMax - fn.workW) / Math.max(0.1, gatherRate));
+                  a.sectWorkCur = fn.workW;
+                  a.sectWorkMax = workMax;
+                  a.sectWorkPct = pctNow;
+                  a.sectWorkRemSec = remNow;
+                  v.atkMove = { name: `${wt.icon} ${wt.actionLabel} ${pctNow}%`, t: 0.25, hv: false };
+                  if (fn.workW >= workMax) {
+                    fn.hp = 0;
+                    fn.workW = 0;
+                    fn.m.visible = false;
+                    hitFarm.ripe = 0;
+                    hitFarm.hit = 0.26;
+                    const foodGain = Math.max(2, Math.round(4 * (hitFarm.l || 1)) + this.world.getUnitYieldBonus(v));
+                    const maxCap = this.world.capR || 100;
+                    this.world.food = Math.min(maxCap, this.world.food + foodGain);
+                    if (renderSectRig) {
+                      this.cb.pop(hitFarm.x, hitFarm.z, `+${foodGain} 🌾`);
+                    }
+                    this.world.cb.onDiscipleChore?.(v, 'farm', 1, 2);
+                    this.world.cb.onDiscipleChore?.(v, 'deliver', foodGain, 2);
+                    this.grantDiscipleExp(v, 1);
+                    this.clearManualSectWork(a);
+                  }
+                } else if (wt.kind === 'node' && wt.node) {
+                  const hitNode = wt.node;
+                  const workMax = this.world.tools ? 2.0 : 3.5;
+                  const gatherRate = 0.68 * this.world.getUnitGatherSpd(v);
+                  hitNode.workMax = workMax;
+                  hitNode.workW = (hitNode.workW || 0) + dt * gatherRate;
+                  if (triggeredBeat) {
+                    hitNode.hit = 0.26;
+                    const bx = lerp(hitNode.x, pm.x, 0.26);
+                    const bz = lerp(hitNode.z, pm.z, 0.26);
+                    if (renderSectRig) {
+                      if (hitNode.t === 4) {
+                        this.world.fx.waterScoopFx(hitNode.x, 0.13, hitNode.z);
+                        this.cb.sfx('splash', hitNode.x, hitNode.z, { vol: 0.56, pitch: 0.92 });
+                      } else if (hitNode.t === 3) {
+                        const dLen = Math.hypot(pm.x - hitNode.x, pm.z - hitNode.z) || 1;
+                        this.world.fx.earthDigFx(bx, 0.15, bz, (pm.x - hitNode.x) / dLen, (pm.z - hitNode.z) / dLen);
+                        this.cb.sfx('dig', bx, bz, { vol: 0.54 });
+                      } else if (hitNode.t === 0) {
+                        this.world.fx.woodChopFx(bx, 0.34, bz, pm.x, pm.z, hitNode.x, hitNode.z);
+                        this.cb.sfx('chop', bx, bz, { vol: 0.56 });
+                        this.cb.onShake(0.014);
+                      } else {
+                        this.world.fx.stoneMineFx(bx, 0.28, bz, pm.x, pm.z);
+                        this.cb.sfx('mine', bx, bz, { vol: 0.56 });
+                        this.cb.onShake(0.018);
+                      }
+                    }
+                  }
+                  const pctNow = Math.max(0, Math.min(100, Math.round((hitNode.workW / workMax) * 100)));
+                  const remNow = Math.max(0, (workMax - hitNode.workW) / Math.max(0.1, gatherRate));
+                  a.sectWorkCur = hitNode.workW;
+                  a.sectWorkMax = workMax;
+                  a.sectWorkPct = pctNow;
+                  a.sectWorkRemSec = remNow;
+                  v.atkMove = { name: `${wt.icon} ${wt.actionLabel} ${pctNow}%`, t: 0.25, hv: false };
+                  if (hitNode.workW >= workMax) {
+                    hitNode.workW = 0;
+                    hitNode.hp = Math.max(0, hitNode.hp - 1);
+                    if (hitNode.hp <= 0) {
+                      hitNode.re = hitNode.rt = hitNode.t === 0 ? 10 : hitNode.t === 4 ? 11 : 14;
+                      const endCol = hitNode.t === 0 ? 0x3fae4a : hitNode.t === 3 ? 0x8a5c34 : hitNode.t === 4 ? 0x4ad2ff : 0x9aa0a6;
+                      if (renderSectRig) this.world.fx.burst(hitNode.x, 0.4, hitNode.z, endCol, 14, 1.6, 0.12);
+                    }
+                    const gain = (this.world.tools ? 3 : 1) + this.world.getUnitYieldBonus(v);
+                    const maxCap = this.world.capR || 100;
+                    if (hitNode.t === 1) this.world.stone = Math.min(maxCap, this.world.stone + gain);
+                    else if (hitNode.t === 3) this.world.dirt = Math.min(maxCap, this.world.dirt + gain);
+                    else if (hitNode.t === 4) this.world.water = Math.min(maxCap, this.world.water + gain);
+                    else this.world.wood = Math.min(maxCap, this.world.wood + gain);
+                    const resIcon = hitNode.t === 1 ? '🪨' : hitNode.t === 3 ? '🟫' : hitNode.t === 4 ? '💧' : '🪵';
+                    if (renderSectRig) {
+                      this.cb.pop(hitNode.x, hitNode.z, `+${gain} ${resIcon}`);
+                    }
+                    this.world.cb.onDiscipleChore?.(v, 'gather', 1, hitNode.t);
+                    this.world.cb.onDiscipleChore?.(v, 'deliver', gain, hitNode.t);
+                    this.grantDiscipleExp(v, 1);
+                    if (hitNode.hp <= 0) {
+                      this.clearManualSectWork(a);
+                    }
+                  }
+                } else if (wt.kind === 'tend' && wt.farm) {
+                  const farmB = wt.farm;
+                  const workMax = 3.2;
+                  const tendRate = 1.0 * this.world.getUnitGatherSpd(v);
+                  farmB.tendW = (farmB.tendW || 0) + dt * tendRate;
+                  farmB.ripe = (farmB.ripe || 0) + dt * 1.45;
+                  if (triggeredBeat) {
+                    const tx = lerp(pm.x, farmB.x, 0.56);
+                    const tz = lerp(pm.z, farmB.z, 0.56);
+                    if (renderSectRig) {
+                      this.world.fx.farmTendFx(tx, 0.16, tz, 'hoe');
+                      this.cb.sfx('dig', tx, tz, { vol: 0.46, pitch: 0.94 });
+                    }
+                  }
+                  const pctNow = Math.max(0, Math.min(100, Math.round((farmB.tendW / workMax) * 100)));
+                  const remNow = Math.max(0, (workMax - farmB.tendW) / Math.max(0.1, tendRate));
+                  a.sectWorkCur = farmB.tendW;
+                  a.sectWorkMax = workMax;
+                  a.sectWorkPct = pctNow;
+                  a.sectWorkRemSec = remNow;
+                  v.atkMove = { name: `${wt.icon} ${wt.actionLabel} ${pctNow}%`, t: 0.25, hv: false };
+                  if (farmB.node && farmB.node.hp > 0) {
+                    farmB.tendW = 0;
+                    if (renderSectRig) this.cb.pop(farmB.x, farmB.z, '🌾 แปลงสุกพร้อมเกี่ยว!');
+                    this.clearManualSectWork(a);
+                  } else if (farmB.tendW >= workMax) {
+                    farmB.tendW = 0;
+                    if (renderSectRig) this.cb.pop(farmB.x, farmB.z, '🌿 พรวนดินสำเร็จ!');
+                    this.world.cb.onDiscipleChore?.(v, 'farm', 1, 2);
+                    this.grantDiscipleExp(v, 1);
+                  }
+                } else if (wt.kind === 'proc' && wt.warehouse) {
+                  const ind = this.ensureIndustryState();
+                  const job0 = ind.jobs[0];
+                  if (!job0) {
+                    this.clearManualSectWork(a);
+                  } else {
+                    const procBoost = 0.95 * this.world.getUnitBuildSpd(v);
+                    job0.elapsedSec = Math.min(job0.totalSec, job0.elapsedSec + dt * procBoost);
+                    if (triggeredBeat) {
+                      const hx = lerp(pm.x, wt.warehouse.x, 0.48);
+                      const hz = lerp(pm.z, wt.warehouse.z, 0.48);
+                      if (renderSectRig) {
+                        this.world.fx.buildHammerFx(hx, 0.34, hz);
+                        this.cb.sfx('build_tick', hx, hz, { vol: 0.46, pitch: 1.05 });
+                      }
+                    }
+                    const speedNow = Math.max(0.1, this.getProcessingSpeedMult() + procBoost);
+                    const pctNow = Math.max(0, Math.min(100, Math.round((job0.elapsedSec / Math.max(1, job0.totalSec)) * 100)));
+                    const remNow = Math.max(0, (job0.totalSec - job0.elapsedSec) / speedNow);
+                    a.sectWorkCur = job0.elapsedSec;
+                    a.sectWorkMax = job0.totalSec;
+                    a.sectWorkPct = pctNow;
+                    a.sectWorkRemSec = remNow;
+                    v.atkMove = { name: `${wt.icon} ${wt.actionLabel} ${pctNow}%`, t: 0.25, hv: false };
+                  }
+                }
+              }
+            }
+
+            if ((a.swt || 0) > 0 && !a.sectWorkActive) {
               const pp = 1 - (a.swt || 0) / Math.max(0.08, a.swD || 0.4);
               const activeStep = a.pendingCharge && a.chargeSeq ? (a.chargeSeq[a.chargeStepIdx ?? 0] as ChargedComboStep | undefined) : undefined;
               const activeChoreo = activeStep ? activeStep.choreo : wProfM.specialAttack.choreo;
-              const hitAt = a.sectWorkKind
-                ? a.sectWorkKind === 'job'
-                  ? 0.7
-                  : a.sectWorkKind === 'farm'
-                  ? 0.62
-                  : a.sectWorkNodeType === 4
-                  ? 0.54
-                  : a.sectWorkNodeType === 3
-                  ? 0.36
-                  : 0.7
-                : this.hitPeakOf(a.combo || 0, animGroupM, d.ln, a.pendingSkill?.slot, !!a.pendingCharge, activeChoreo);
+              const hitAt = this.hitPeakOf(a.combo || 0, animGroupM, d.ln, a.pendingSkill?.slot, !!a.pendingCharge, activeChoreo);
               if (pp >= hitAt && !a.drawn) {
                 a.drawn = 1;
                 const isChargeFinisherM = !!(a.pendingCharge && (!a.chargeSeq || (a.chargeStepIdx ?? 0) >= a.chargeSeq.length - 1));
-                if (!a.sectWorkKind && !a.pendingCharge && !a.pendingSkill) {
+                if (!a.pendingCharge && !a.pendingSkill) {
                   a.chg = Math.min(atkSpdM.chargeStacks, (a.chg || 0) + 1);
                   if (a.chg >= atkSpdM.chargeStacks && renderSectRig) {
                     this.cb.sfx('charge_ready', pm.x, pm.z, { vol: 0.58, pitch: 1.24 });
@@ -18449,25 +19242,16 @@ export class SectSystem {
                 }
                 const yawHit = mcSect.aimYaw ?? v.m.rotation.y;
                 const sectStrikeReach =
-                  (a.pendingCharge || a.pendingSkill ? rangeInfoM.chargedRange : rangeInfoM.effectiveRange) + 0.3;
-                const jobReach = Math.max(1.85, sectStrikeReach + 0.25);
-                const workReach = Math.max(1.65, sectStrikeReach);
+                  (a.pendingCharge || a.pendingSkill ? rangeInfoM.chargedRange : rangeInfoM.effectiveRange) + 0.35;
                 const hitDummy = dummyDist <= sectStrikeReach && nearDummy ? nearDummy : null;
-                const hitJob = !hitDummy && activeSectJob && sectJobDist <= jobReach ? activeSectJob : null;
-                const hitFarm =
-                  !hitDummy && !hitJob && nearRipeFarm && ripeFarmDist <= workReach && ripeFarmDist <= sectNodeDist
-                    ? nearRipeFarm
-                    : null;
-                const hitNode = !hitDummy && !hitJob && !hitFarm && nearSectNode && sectNodeDist <= workReach ? nearSectNode : null;
                 if (hitDummy?.in?.userData) hitDummy.in.userData.hit = 0.28;
-                const fxTarget = hitDummy || hitJob || hitFarm || hitNode;
                 const sectRingR = a.pendingCharge || a.pendingSkill ? rangeInfoM.chargedRange : rangeInfoM.effectiveRange;
                 const sectMissDist = rangeInfoM.isRanged ? 1.5 : Math.max(0.45, sectRingR * 0.62);
-                const txHit = fxTarget ? fxTarget.x : pm.x + Math.sin(yawHit) * sectMissDist;
-                const tzHit = fxTarget ? fxTarget.z : pm.z + Math.cos(yawHit) * sectMissDist;
-                const isSectAirSwing = !fxTarget;
+                const txHit = hitDummy ? hitDummy.x : pm.x + Math.sin(yawHit) * sectMissDist;
+                const tzHit = hitDummy ? hitDummy.z : pm.z + Math.cos(yawHit) * sectMissDist;
+                const isSectAirSwing = !hitDummy;
                 const col = ti ? TC[ti] : d.ln >= 0 ? LN[d.ln].c : 0xffe07a;
-                if (renderSectRig && !a.sectWorkKind) {
+                if (renderSectRig) {
                   if (a.pendingCharge) {
                     this.emitChargedWeaponFx(d, a, pm.x, pm.y, pm.z, txHit, pm.y + 0.08, tzHit, yawHit, { ...wProfM.specialAttack, choreo: activeChoreo }, false, isSectAirSwing);
                     const cIdx = (a.chargeStepIdx ?? 0) + 1;
@@ -18492,120 +19276,6 @@ export class SectSystem {
                     this.cb.dmg(hitDummy.x, pm.y + 1.05, hitDummy.z, dummyTxt, a.pendingCharge || a.pendingSkill ? 'skill' : 'player');
                   }
                   this.grantDiscipleExp(v, a.pendingCharge || a.pendingSkill ? 2 : 1);
-                } else if (hitJob) {
-                  const htTotal = hitJob.ht || 6;
-                  const buildAdd =
-                    (1 + (this.st.rest ? 0.5 : 0) + this.crf()) *
-                    this.world.getUnitBuildSpd(v) *
-                    (a.pendingSkill ? 1.5 : a.pendingCharge ? 1.7 : 1.05);
-                  hitJob.savedW = (hitJob.savedW || 0) + buildAdd;
-                  const jobBuilders = this.world.vs.filter((uB) => uB.job === hitJob);
-                  for (const bWorker of jobBuilders) {
-                    bWorker.w = hitJob.savedW;
-                    if (bWorker.sc?.userData?.p) {
-                      const qBar = bWorker.sc.userData.p as { scale: { y: number }; position: { y: number } };
-                      const hProg = Math.min(1, hitJob.savedW / htTotal);
-                      qBar.scale.y = Math.max(0.01, hProg * 0.7);
-                      qBar.position.y = hProg * 0.35;
-                    }
-                  }
-                  const hx = lerp(pm.x, hitJob.x, 0.45);
-                  const hz = lerp(pm.z, hitJob.z, 0.45);
-                  const hy = 0.22 + Math.min(1, hitJob.savedW / htTotal) * 0.42;
-                  if (renderSectRig) {
-                    this.world.fx.buildHammerFx(hx, hy, hz);
-                    this.cb.sfx('build_tick', hx, hz, { vol: 0.62, pitch: 0.94 });
-                    this.cb.onShake(0.02);
-                  }
-                  this.world.cb.onDiscipleChore?.(v, 'buildTick', 1);
-                  if (hitJob.savedW > htTotal) {
-                    for (const bWorker of jobBuilders) {
-                      if (bWorker.sc) {
-                        if (bWorker.sc.parent) {
-                          this.world.scene.remove(bWorker.sc);
-                          this.world.fx.disposeObjectTree(bWorker.sc);
-                        }
-                        bWorker.sc = null;
-                      }
-                      bWorker.job = null;
-                      bWorker.w = 0;
-                      bWorker.n = 0;
-                      bWorker.rest = 0;
-                      this.world.cb.onDiscipleChore?.(bWorker, 'build', 1);
-                    }
-                    this.world.cb.onDiscipleChore?.(v, 'build', 1);
-                    hitJob.fn();
-                    if (renderSectRig) {
-                      this.world.fx.buildCompleteFx(hitJob.x, hitJob.z);
-                      this.cb.pop(hitJob.x, hitJob.z, '🔨 สร้างสำเร็จ!');
-                    }
-                    this.world.job = null;
-                    this.world.pt = Math.min(this.world.pt, 1.0);
-                    this.world.cb.onBuildComplete?.(hitJob.t);
-                  } else if (renderSectRig) {
-                    this.cb.pop(hitJob.x, hitJob.z, `🔨 ${Math.min(99, Math.round((hitJob.savedW / htTotal) * 100))}%`);
-                  }
-                  this.grantDiscipleExp(v, 1);
-                } else if (hitFarm && hitFarm.node) {
-                  const fn = hitFarm.node;
-                  fn.hp = 0;
-                  fn.m.visible = false;
-                  hitFarm.ripe = 0;
-                  hitFarm.hit = 0.24;
-                  const foodGain = Math.max(2, Math.round(4 * (hitFarm.l || 1)) + this.world.getUnitYieldBonus(v));
-                  const maxCap = this.world.capR || 100;
-                  this.world.food = Math.min(maxCap, this.world.food + foodGain);
-                  const bx = lerp(hitFarm.x, pm.x, 0.3);
-                  const bz = lerp(hitFarm.z, pm.z, 0.3);
-                  if (renderSectRig) {
-                    this.world.fx.farmTendFx(bx, 0.22, bz, 'harvest', Math.atan2(hitFarm.x - pm.x, hitFarm.z - pm.z));
-                    this.cb.sfx('harvest', bx, bz, { vol: 0.58 });
-                    this.cb.pop(hitFarm.x, hitFarm.z, `+${foodGain} 🌾`);
-                  }
-                  this.world.cb.onDiscipleChore?.(v, 'farm', 1, 2);
-                  this.world.cb.onDiscipleChore?.(v, 'deliver', foodGain, 2);
-                  this.grantDiscipleExp(v, 1);
-                } else if (hitNode) {
-                  hitNode.hit = 0.26;
-                  const bx = lerp(hitNode.x, pm.x, 0.26);
-                  const bz = lerp(hitNode.z, pm.z, 0.26);
-                  if (renderSectRig) {
-                    if (hitNode.t === 4) {
-                      this.world.fx.waterScoopFx(hitNode.x, 0.13, hitNode.z);
-                      this.cb.sfx('splash', hitNode.x, hitNode.z, { vol: 0.6, pitch: 0.92 });
-                    } else if (hitNode.t === 3) {
-                      const dLen = Math.hypot(pm.x - hitNode.x, pm.z - hitNode.z) || 1;
-                      this.world.fx.earthDigFx(bx, 0.15, bz, (pm.x - hitNode.x) / dLen, (pm.z - hitNode.z) / dLen);
-                      this.cb.sfx('dig', bx, bz, { vol: 0.58 });
-                    } else if (hitNode.t === 0) {
-                      this.world.fx.woodChopFx(bx, 0.34, bz, pm.x, pm.z, hitNode.x, hitNode.z);
-                      this.cb.sfx('chop', bx, bz, { vol: 0.6 });
-                      this.cb.onShake(0.02);
-                    } else {
-                      this.world.fx.stoneMineFx(bx, 0.28, bz, pm.x, pm.z);
-                      this.cb.sfx('mine', bx, bz, { vol: 0.6 });
-                      this.cb.onShake(0.025);
-                    }
-                  }
-                  hitNode.hp = Math.max(0, hitNode.hp - (a.pendingSkill || a.pendingCharge ? 2 : 1));
-                  if (hitNode.hp <= 0) {
-                    hitNode.re = hitNode.rt = hitNode.t === 0 ? 10 : hitNode.t === 4 ? 11 : 14;
-                    const endCol = hitNode.t === 0 ? 0x3fae4a : hitNode.t === 3 ? 0x8a5c34 : hitNode.t === 4 ? 0x4ad2ff : 0x9aa0a6;
-                    if (renderSectRig) this.world.fx.burst(hitNode.x, 0.4, hitNode.z, endCol, 14, 1.6, 0.12);
-                  }
-                  const gain = (this.world.tools ? 3 : 1) + this.world.getUnitYieldBonus(v);
-                  const maxCap = this.world.capR || 100;
-                  if (hitNode.t === 1) this.world.stone = Math.min(maxCap, this.world.stone + gain);
-                  else if (hitNode.t === 3) this.world.dirt = Math.min(maxCap, this.world.dirt + gain);
-                  else if (hitNode.t === 4) this.world.water = Math.min(maxCap, this.world.water + gain);
-                  else this.world.wood = Math.min(maxCap, this.world.wood + gain);
-                  const resIcon = hitNode.t === 1 ? '🪨' : hitNode.t === 3 ? '🟫' : hitNode.t === 4 ? '💧' : '🪵';
-                  if (renderSectRig) {
-                    this.cb.pop(hitNode.x, hitNode.z, `+${gain} ${resIcon}`);
-                  }
-                  this.world.cb.onDiscipleChore?.(v, 'gather', 1, hitNode.t);
-                  this.world.cb.onDiscipleChore?.(v, 'deliver', gain, hitNode.t);
-                  this.grantDiscipleExp(v, 1);
                 }
               }
             }
@@ -18622,8 +19292,12 @@ export class SectSystem {
             continue;
           }
 
-          const isCombatPose = (a.swt || 0) > 0 || (a.guardT || 0) > 0;
-          if (isCombatPose) {
+          const isWorkToolActive = !!a.sectWorkActive && !!a.sectWorkKind && !!a.sectWorkTool;
+          const isCombatActiveNow = !isWorkToolActive && ((a.swt || 0) > 0 || (a.guardT || 0) > 0 || !!a.chargeSeq);
+          const showSectWeapon = isCombatActiveNow || (!isWorkToolActive && (a.sectCombatHoldT || 0) > 0 && !v._mv);
+          const isAnimatedPose = isWorkToolActive || isCombatActiveNow;
+
+          if (isAnimatedPose) {
             const brM = Math.sin(k * 2.6 + homeIdx);
             const qM = {
               lx: u.leg ? u.leg[0].rotation.x : 0,
@@ -18643,14 +19317,13 @@ export class SectSystem {
               ea0: -0.28,
               ea1: -0.32,
             };
-            const isWorkToolActive = (a.swt || 0) > 0 && !!a.sectWorkKind && !!a.sectWorkTool;
             if (isWorkToolActive) {
-              const pp = 1 - (a.swt || 0) / Math.max(0.08, a.swD || 0.56);
+              const workPhase = (a.sectWorkPhase || 0) % 1;
               this.poseSectManualWork(
                 a.sectWorkKind!,
                 a.sectWorkNodeType ?? 0,
                 a.sectWorkTool!,
-                pp,
+                workPhase,
                 qM,
                 shoulderXM
               );
@@ -18689,6 +19362,8 @@ export class SectSystem {
                 ? 0.56
                 : mcSect.jumpY > 0.005 || mcSect.jumpT > 0
                 ? 0.42
+                : isWorkToolActive
+                ? 0.16
                 : 0.34;
               a.cpk = (a.cpk || 0) + (tgtCp - (a.cpk || 0)) * Math.min(1, dt * 8);
               a.cp.rotation.x = 0.1 + a.cpk + Math.sin(k * 5.2 + homeIdx) * 0.03;
@@ -18707,6 +19382,8 @@ export class SectSystem {
             continue;
           }
           a.pz = undefined;
+          this.toolOf(a, '');
+          if (a.sw) a.sw.visible = showSectWeapon;
           if (a.body) a.body.rotation.y = 0;
           if (u.leg && u.arm && u.b && a.body) {
             a.leg[0].rotation.x = u.leg[0].rotation.x;
@@ -19534,7 +20211,14 @@ export class SectSystem {
             this.world.fx.jumpSideWind(p.x, (isAirborne ? mcRaid.worldY : o[1]) + 0.08, p.z, a.rvx, a.rvz, 0x9ef6ff, 0.46);
           }
         }
-        if (!isAirborne) {
+        if (isAirborne) {
+          this._mcVelTmp.vx = a.rvx || 0;
+          this._mcVelTmp.vz = a.rvz || 0;
+          if (this.clampManualFlightBounds(p, this._mcVelTmp)) {
+            a.rvx = this._mcVelTmp.vx;
+            a.rvz = this._mcVelTmp.vz;
+          }
+        } else {
           const odxM = p.x - o[0];
           const odzM = p.z - o[2];
           const odM = Math.hypot(odxM, odzM);
@@ -20599,7 +21283,13 @@ export class SectSystem {
         continue;
       }
       if (h.bar) h.bar.visible = true;
-      if (h.sw) h.sw.visible = true;
+      const raidManualInCombat =
+        !isManualHero ||
+        !!curTarget ||
+        (h.swt || 0) > 0 ||
+        (h.guardT || 0) > 0 ||
+        !!a.chargeSeq;
+      if (h.sw) h.sw.visible = raidManualInCombat;
       this.toolOf(h, '');
 
       if (d.ln === 4) {
@@ -24053,6 +24743,14 @@ export class SectSystem {
 
         const mcTowerPose = this.world.manualControl;
         const isManualTowerPose = mcTowerPose.active && mcTowerPose.vsIdx === pv.vsIdx && !d.ko;
+        const towerHasAliveEnemies = run.enemies.some((e) => e.hp > 0);
+        const towerManualInCombat =
+          !isManualTowerPose ||
+          (run.phase === 'fighting' && towerHasAliveEnemies) ||
+          pv.swt > 0 ||
+          (pv.guardT || 0) > 0 ||
+          !!pv.chargeSeq;
+        if (rig.sw) rig.sw.visible = towerManualInCombat;
         const wProf = getWeaponCombatProfile(d);
         const animGroup = getWeaponAnimGroup(d);
         const shoulderXPv = Math.abs(rig.arm[1]?.position.x || 0.26);
@@ -25293,7 +25991,9 @@ export class SectSystem {
           pv.vz += (tgtVz - pv.vz) * kv;
           pv.x += pv.vx * dt;
           pv.z += pv.vz * dt;
-          if (!isAirborneWait) {
+          if (isAirborneWait) {
+            this.clampManualFlightBounds(pv, pv);
+          } else {
             const pWaitC = Math.hypot(pv.x - cx, pv.z - cz);
             if (pWaitC > 4.8) {
               pv.x = cx + ((pv.x - cx) / pWaitC) * 4.8;
@@ -25478,7 +26178,9 @@ export class SectSystem {
             pv.z = targetEv.z + (edz / edist) * minC;
           }
         }
-        if (!isAirborne) {
+        if (isAirborne) {
+          this.clampManualFlightBounds(pv, pv);
+        } else {
           const pFromC = Math.hypot(pv.x - cx, pv.z - cz);
           if (pFromC > 4.8) {
             pv.x = cx + ((pv.x - cx) / pFromC) * 4.8;

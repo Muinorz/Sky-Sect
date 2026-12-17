@@ -67,6 +67,7 @@ export interface BuildingEntry {
   xo?: number;
   ownerName?: string;
   houseLn?: number;
+  tendW?: number;
 }
 
 export interface ResourceNode {
@@ -424,7 +425,7 @@ export interface AvatarRig {
   dodgeDir?: number;
   dodgeLatX?: number;
   dodgeLatZ?: number;
-  sectWorkKind?: 'job' | 'farm' | 'node' | null;
+  sectWorkKind?: 'job' | 'farm' | 'node' | 'tend' | 'proc' | null;
   sectWorkTool?: string;
   sectWorkNodeType?: number;
   sectWorkActive?: boolean;
@@ -435,6 +436,11 @@ export interface AvatarRig {
   sectWorkSwingBase?: number;
   sectWorkSwingGain?: number;
   sectWorkMax?: number;
+  sectWorkCur?: number;
+  sectWorkPhase?: number;
+  sectWorkBeatN?: number;
+  sectWorkTargetKey?: string;
+  sectCombatHoldT?: number;
 }
 
 export type WorkerSpecialtyId = 'novice' | 'farm' | 'build' | 'wood' | 'mine';

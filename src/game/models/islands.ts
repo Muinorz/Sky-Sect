@@ -182,69 +182,30 @@ function addDistantPeak(
   }
 }
 
-/**
- * Sky Sect main island tile:
- * - Crisp hexagonal low-poly meadow turf cap, earth stratum, and shallow beveled rock base
- * - Non-overlapping vertical bounds ([-0.634 .. 0]) so the island rock core underneath never Z-fights
- * - Surface stepping flagstones, wildflowers, moss cushions & pebbles in a toggleable group
- */
-export function buildTileMesh(
-  scene: THREE.Scene,
-  i: number,
-  j: number,
-  up: boolean,
-  rising: THREE.Group[]
-): TileCoord {
-  const x = i - 3.5;
-  const z = j - 3.5;
-  const g = new THREE.Group();
-  g.position.set(x, up ? rnd(-6, -3) : 0, z);
-  scene.add(g);
-  if (up) rising.push(g);
-
-  const meadowPalette = [0x6e9f48, 0x77a84f, 0x679642, 0x7eb056, 0x6c9b46];
-  const grassCol = meadowPalette[Math.abs((i * 7 + j * 13) % meadowPalette.length)];
-  const stepIdx = (((i % 3) + 3) % 3) * 3 + (((j % 3) + 3) % 3);
-  // Keep every tile cap strictly below y = -0.014 so overlapping hex neighbors stay separated
-  // and never pierce through y >= -0.006 building foundations, plinths, or Sect Hall stairs.
-  const microStep = -0.062 + stepIdx * 0.0055;
-  const yaw = ((Math.abs(i * 11 + j * 5) % 6) / 6) * Math.PI * 0.5;
-
-  // Crisp hexagonal low-poly meadow turf cap
-  const topCap = mkMesh(gCyl(0.72, 0.67, 0.16, 6), grassCol, 0, -0.08 + microStep, 0, g, 0, {
-    roughness: 0.86,
-    metalness: 0.02,
-    tex: 'grass',
-    texRepeat: 1.4,
+export function freezeStaticSubtree(obj: THREE.Object3D, freezeRoot = true): void {
+  obj.updateMatrixWorld(true);
+  obj.traverse((ch) => {
+    if (ch === obj && !freezeRoot) return;
+    ch.matrixAutoUpdate = false;
+    ch.updateMatrix();
   });
-  topCap.rotation.y = yaw;
-  topCap.castShadow = false;
+}
 
-  // Rich earth stratum directly beneath turf
-  const soilCol = (i + j) & 1 ? 0x6e543b : 0x634b34;
-  const soil = mkMesh(gCyl(0.66, 0.52, 0.24, 6), soilCol, 0, -0.26 + microStep, 0, g, 0, {
-    roughness: 0.9,
-    metalness: 0.02,
-    tex: 'stone',
-  });
-  soil.rotation.y = yaw + 0.3;
-  soil.castShadow = false;
+export interface SectTileInstancerHandle {
+  group: THREE.Group;
+  addTile: (i: number, j: number, up: boolean) => TileCoord;
+  updateRising: (dt: number) => void;
+  setVisible: (vis: boolean) => void;
+}
 
-  // Clean shallow beveled rock cliff edge beneath soil (overlaps collar top -0.648 seamlessly)
-  const rockCol = (i * 3 + j) & 1 ? 0x7a654f : 0x6b5844;
-  const rockBase = mkMesh(gCyl(0.58, 0.42, 0.3, 6), rockCol, 0, -0.51 + microStep, 0, g, 0, {
-    roughness: 0.92,
-    metalness: 0.03,
-    flatShading: true,
-    tex: 'stone',
-  });
-  rockBase.rotation.y = yaw + 0.5;
-  rockBase.castShadow = false;
+const _tiPos = new THREE.Vector3();
+const _tiQuat = new THREE.Quaternion();
+const _tiScale = new THREE.Vector3(1, 1, 1);
+const _tiMat4 = new THREE.Matrix4();
+const _tiYAxis = new THREE.Vector3(0, 1, 0);
+const _tiCol = new THREE.Color();
 
-  // Faceted surface details (stepping flagstones, wildflowers, low-poly moss, flat pebbles) seated flush on this tile's topCap
-  const props = new THREE.Group();
-  props.position.y = microStep;
-  g.add(props);
+function populateTileProps(props: THREE.Group, i: number, j: number): void {
   const mi = ((i % 3) + 3) % 3;
   const mj = ((j % 3) + 3) % 3;
   const onStreet = mi === 0 || mj === 0;
@@ -289,7 +250,6 @@ export function buildTileMesh(
         st.castShadow = false;
       }
     }
-    // Occasional tiny fallen roof-tile chip at road edge
     if (roll < 0.16) {
       const chip = mkMesh(
         gBox(0.046, 0.008, 0.036),
@@ -351,7 +311,6 @@ export function buildTileMesh(
       peb.rotation.set(rnd(-0.12, 0.12), rnd(0, 3), rnd(-0.12, 0.12));
       peb.castShadow = false;
     } else {
-      // A couple of small fallen roof-tile shards resting lightly on the meadow grass
       const shardCols = [0x3b5978, 0x9c4835, 0x2f7d5c, 0x4c5864];
       for (let sIdx = 0; sIdx < 2; sIdx++) {
         const sh = mkMesh(
@@ -369,9 +328,212 @@ export function buildTileMesh(
       }
     }
   }
+}
 
+/**
+ * Batched InstancedMesh terrain renderer for Sky Sect main island tiles.
+ * Collapses ~240..840 individual hex strata draw calls down to 3 draw calls
+ * while preserving exact geometry, per-tile colors, textures, micro-steps, yaws, and rising expansion animation.
+ */
+export function createSectTileInstancer(scene: THREE.Scene): SectTileInstancerHandle {
+  const MAX_TILES = 640;
+  const group = new THREE.Group();
+  scene.add(group);
+
+  const topMat = pbrMat(0xffffff, 0, {
+    roughness: 0.86,
+    metalness: 0.02,
+    tex: 'grass',
+    texRepeat: 1.4,
+    unique: true,
+  });
+  const soilMat = pbrMat(0xffffff, 0, {
+    roughness: 0.9,
+    metalness: 0.02,
+    tex: 'stone',
+    unique: true,
+  });
+  const rockMat = pbrMat(0xffffff, 0, {
+    roughness: 0.92,
+    metalness: 0.03,
+    flatShading: true,
+    tex: 'stone',
+    unique: true,
+  });
+
+  const topInst = new THREE.InstancedMesh(gCyl(0.72, 0.67, 0.16, 6), topMat, MAX_TILES);
+  const soilInst = new THREE.InstancedMesh(gCyl(0.66, 0.52, 0.24, 6), soilMat, MAX_TILES);
+  const rockInst = new THREE.InstancedMesh(gCyl(0.58, 0.42, 0.3, 6), rockMat, MAX_TILES);
+  topInst.count = soilInst.count = rockInst.count = 0;
+  topInst.castShadow = soilInst.castShadow = rockInst.castShadow = false;
+  topInst.receiveShadow = soilInst.receiveShadow = rockInst.receiveShadow = true;
+  topInst.frustumCulled = soilInst.frustumCulled = rockInst.frustumCulled = false;
+  topInst.matrixAutoUpdate = soilInst.matrixAutoUpdate = rockInst.matrixAutoUpdate = false;
+  topInst.updateMatrix();
+  soilInst.updateMatrix();
+  rockInst.updateMatrix();
+  group.add(topInst, soilInst, rockInst);
+
+  let count = 0;
+  const meadowPalette = [0x6e9f48, 0x77a84f, 0x679642, 0x7eb056, 0x6c9b46];
+  const risingTiles: {
+    slot: number;
+    x: number;
+    z: number;
+    microStep: number;
+    yaw: number;
+    y: number;
+    props: THREE.Group;
+  }[] = [];
+
+  const writeTileMatrices = (slot: number, x: number, y: number, z: number, microStep: number, yaw: number) => {
+    _tiQuat.setFromAxisAngle(_tiYAxis, yaw);
+    _tiPos.set(x, y - 0.08 + microStep, z);
+    _tiMat4.compose(_tiPos, _tiQuat, _tiScale);
+    topInst.setMatrixAt(slot, _tiMat4);
+
+    _tiQuat.setFromAxisAngle(_tiYAxis, yaw + 0.3);
+    _tiPos.set(x, y - 0.26 + microStep, z);
+    _tiMat4.compose(_tiPos, _tiQuat, _tiScale);
+    soilInst.setMatrixAt(slot, _tiMat4);
+
+    _tiQuat.setFromAxisAngle(_tiYAxis, yaw + 0.5);
+    _tiPos.set(x, y - 0.51 + microStep, z);
+    _tiMat4.compose(_tiPos, _tiQuat, _tiScale);
+    rockInst.setMatrixAt(slot, _tiMat4);
+  };
+
+  const addTile = (i: number, j: number, up: boolean): TileCoord => {
+    const x = i - 3.5;
+    const z = j - 3.5;
+    const y0 = up ? rnd(-6, -3) : 0;
+    const grassCol = meadowPalette[Math.abs((i * 7 + j * 13) % meadowPalette.length)];
+    const soilCol = (i + j) & 1 ? 0x6e543b : 0x634b34;
+    const rockCol = (i * 3 + j) & 1 ? 0x7a654f : 0x6b5844;
+    const stepIdx = (((i % 3) + 3) % 3) * 3 + (((j % 3) + 3) % 3);
+    const microStep = -0.062 + stepIdx * 0.0055;
+    const yaw = ((Math.abs(i * 11 + j * 5) % 6) / 6) * Math.PI * 0.5;
+
+    const props = new THREE.Group();
+    props.position.set(x, y0 + microStep, z);
+    populateTileProps(props, i, j);
+    group.add(props);
+
+    if (count < MAX_TILES) {
+      const slot = count++;
+      topInst.count = soilInst.count = rockInst.count = count;
+      writeTileMatrices(slot, x, y0, z, microStep, yaw);
+      _tiCol.setHex(grassCol);
+      topInst.setColorAt(slot, _tiCol);
+      _tiCol.setHex(soilCol);
+      soilInst.setColorAt(slot, _tiCol);
+      _tiCol.setHex(rockCol);
+      rockInst.setColorAt(slot, _tiCol);
+      topInst.instanceMatrix.needsUpdate = true;
+      soilInst.instanceMatrix.needsUpdate = true;
+      rockInst.instanceMatrix.needsUpdate = true;
+      if (topInst.instanceColor) topInst.instanceColor.needsUpdate = true;
+      if (soilInst.instanceColor) soilInst.instanceColor.needsUpdate = true;
+      if (rockInst.instanceColor) rockInst.instanceColor.needsUpdate = true;
+      if (up) {
+        risingTiles.push({ slot, x, z, microStep, yaw, y: y0, props });
+      } else {
+        freezeStaticSubtree(props, true);
+      }
+    } else if (!up) {
+      freezeStaticSubtree(props, true);
+    }
+
+    return { i, j, x, z, props };
+  };
+
+  const updateRising = (dt: number) => {
+    if (risingTiles.length === 0) return;
+    for (let k = risingTiles.length - 1; k >= 0; k--) {
+      const rt = risingTiles[k];
+      rt.y = Math.min(0, rt.y + dt * (1 - rt.y * 1.5));
+      writeTileMatrices(rt.slot, rt.x, rt.y, rt.z, rt.microStep, rt.yaw);
+      rt.props.position.y = rt.y + rt.microStep;
+      if (rt.y >= 0) {
+        freezeStaticSubtree(rt.props, true);
+        risingTiles.splice(k, 1);
+      }
+    }
+    topInst.instanceMatrix.needsUpdate = true;
+    soilInst.instanceMatrix.needsUpdate = true;
+    rockInst.instanceMatrix.needsUpdate = true;
+  };
+
+  const setVisible = (vis: boolean) => {
+    group.visible = vis;
+  };
+
+  return { group, addTile, updateRising, setVisible };
+}
+
+/**
+ * Sky Sect main island tile:
+ * - Crisp hexagonal low-poly meadow turf cap, earth stratum, and shallow beveled rock base
+ * - Non-overlapping vertical bounds ([-0.634 .. 0]) so the island rock core underneath never Z-fights
+ * - Surface stepping flagstones, wildflowers, moss cushions & pebbles in a toggleable group
+ */
+export function buildTileMesh(
+  scene: THREE.Scene,
+  i: number,
+  j: number,
+  up: boolean,
+  rising: THREE.Group[]
+): TileCoord {
+  const x = i - 3.5;
+  const z = j - 3.5;
+  const g = new THREE.Group();
+  g.position.set(x, up ? rnd(-6, -3) : 0, z);
+  scene.add(g);
+  if (up) rising.push(g);
+
+  const meadowPalette = [0x6e9f48, 0x77a84f, 0x679642, 0x7eb056, 0x6c9b46];
+  const grassCol = meadowPalette[Math.abs((i * 7 + j * 13) % meadowPalette.length)];
+  const stepIdx = (((i % 3) + 3) % 3) * 3 + (((j % 3) + 3) % 3);
+  const microStep = -0.062 + stepIdx * 0.0055;
+  const yaw = ((Math.abs(i * 11 + j * 5) % 6) / 6) * Math.PI * 0.5;
+
+  const topCap = mkMesh(gCyl(0.72, 0.67, 0.16, 6), grassCol, 0, -0.08 + microStep, 0, g, 0, {
+    roughness: 0.86,
+    metalness: 0.02,
+    tex: 'grass',
+    texRepeat: 1.4,
+  });
+  topCap.rotation.y = yaw;
+  topCap.castShadow = false;
+
+  const soilCol = (i + j) & 1 ? 0x6e543b : 0x634b34;
+  const soil = mkMesh(gCyl(0.66, 0.52, 0.24, 6), soilCol, 0, -0.26 + microStep, 0, g, 0, {
+    roughness: 0.9,
+    metalness: 0.02,
+    tex: 'stone',
+  });
+  soil.rotation.y = yaw + 0.3;
+  soil.castShadow = false;
+
+  const rockCol = (i * 3 + j) & 1 ? 0x7a654f : 0x6b5844;
+  const rockBase = mkMesh(gCyl(0.58, 0.42, 0.3, 6), rockCol, 0, -0.51 + microStep, 0, g, 0, {
+    roughness: 0.92,
+    metalness: 0.03,
+    flatShading: true,
+    tex: 'stone',
+  });
+  rockBase.rotation.y = yaw + 0.5;
+  rockBase.castShadow = false;
+
+  const props = new THREE.Group();
+  props.position.y = microStep;
+  g.add(props);
+  populateTileProps(props, i, j);
+  if (!up) freezeStaticSubtree(g, true);
   return { i, j, x, z, props, root: g };
 }
+
+
 
 /**
  * Static faceted energy crystal cluster embedded inside an island's underside rock tip
@@ -2139,6 +2301,7 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
         o.receiveShadow = true;
       }
     });
+    freezeStaticSubtree(plateau, true);
 
     // Soft Billowing Mist Veil covering this plateau until unlocked
     const mist = grp(root, cx, cy, cz);

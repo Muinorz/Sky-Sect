@@ -45,12 +45,14 @@ import {
   type AbyssMistHandle,
   type FountainRiverHandle,
   type QinggongLaunchPadHandle,
+  type SectTileInstancerHandle,
   type TrainingYardHandle,
   buildFountainAndRiver,
   buildIslandCore,
   buildQinggongLaunchPad,
-  buildTileMesh,
   buildTrainingYardPlatform,
+  createSectTileInstancer,
+  freezeStaticSubtree,
 } from './models/islands';
 import type {
   BedSlotMeta,
@@ -409,6 +411,7 @@ export interface ManualControlState {
   reqSkillT: number;
   reqGuardT: number;
   sectSwingT: number;
+  workActive: boolean;
   aimYaw: number | null;
 }
 
@@ -428,6 +431,7 @@ export class WorldState {
   public isletsGroup: THREE.Group;
   public clouds: THREE.Group[];
   public abyssMist: AbyssMistHandle;
+  public tileInstancer: SectTileInstancerHandle;
   public sectIslandVisible = true;
 
   public FT: [number, number];
@@ -449,8 +453,11 @@ export class WorldState {
   private crystalRing: THREE.Mesh;
   private lastDummyTarget = 2;
   private yardStartJ = 10;
-  private southLeapZ = 4.72;
-  private arenaPadZ = 6.52;
+  public southLeapZ = 4.72;
+  public arenaPadZ = 6.52;
+  public northRimZ = -4.5;
+  public qinggongLaunchX = 4.7;
+  public qinggongLaunchZ = -0.6;
   public yardCenterZ = 8.5;
 
   public grid: Record<string, BuildingEntry | 1> = {};
@@ -571,6 +578,7 @@ export class WorldState {
     reqSkillT: 0,
     reqGuardT: 0,
     sectSwingT: 0,
+    workActive: false,
     aimYaw: null,
   };
 
@@ -604,6 +612,10 @@ export class WorldState {
     this.isletsGroup = core.isletsGroup;
     this.clouds = core.clouds;
     this.abyssMist = core.abyssMist;
+    freezeStaticSubtree(this.coneGroup, false);
+    freezeStaticSubtree(this.spire, false);
+    freezeStaticSubtree(this.isletsGroup, true);
+    this.tileInstancer = createSectTileInstancer(scene);
 
     this.SH = [
       [pick([2, 3, 4]), rnd(0.05, 0.1), rnd(0, 6.28)],
@@ -796,8 +808,7 @@ export class WorldState {
       if (idx >= 0) this.tl.splice(idx, 1);
       delete this.land[key];
     }
-    const tc = buildTileMesh(this.scene, i, j, up, this.rising);
-    if (tc.root) tc.root.visible = this.sectIslandVisible;
+    const tc = this.tileInstancer.addTile(i, j, up);
     this.tl.push(tc);
     this.land[key] = tc;
     this.obcDirty = true;
@@ -822,9 +833,7 @@ export class WorldState {
     if (this.qinggongPad) this.qinggongPad.group.visible = vis;
     if (this.trainingYard) this.trainingYard.setVisible(vis);
     if (this.TV) this.TV.g.visible = vis;
-    for (const tc of this.tl) {
-      if (tc.root) tc.root.visible = vis;
-    }
+    this.tileInstancer.setVisible(vis);
     for (const b of this.bl) {
       if (!b.dead) b.m.visible = vis;
     }
@@ -862,11 +871,20 @@ export class WorldState {
       }
     }
     let southMaxJ = 8;
+    let northMinJ = 0;
+    let foundNorth = false;
     for (const t of this.tl) {
       if (!t.isTrainZone && t.i >= 0 && t.i <= 7 && t.j > southMaxJ) {
         southMaxJ = t.j;
       }
+      if (!t.isTrainZone && t.i >= 2 && t.i <= 5) {
+        if (!foundNorth || t.j < northMinJ) {
+          northMinJ = t.j;
+          foundNorth = true;
+        }
+      }
     }
+    this.northRimZ = (foundNorth ? northMinJ : -1) - 3.5;
     const newYardStartJ = southMaxJ + 2; // Guaranteed 1 full open sky row (southMaxJ + 1) between main rim & arena
     const newYardCenterZ = newYardStartJ + 2 - 3.5;
     const newSouthLeapZ = southMaxJ - 3.5 + 0.22;
@@ -1008,6 +1026,8 @@ export class WorldState {
   public syncQinggongPad(targetX = 18.2, targetZ = -2.6): void {
     const spot = this.getQinggongLaunchSpot(targetX, targetZ);
     this.padTileKey = `${spot.tileI},${spot.tileJ}`;
+    this.qinggongLaunchX = spot.launchX;
+    this.qinggongLaunchZ = spot.launchZ;
     if (this.qinggongPad) {
       this.qinggongPad.setPose(spot.launchX, spot.launchZ, spot.yaw);
     }
@@ -4695,6 +4715,7 @@ export class WorldState {
 
   public updWorld(dt: number): void {
     this.obcAge += dt;
+    this.tileInstancer.updateRising(dt);
     for (let i = this.rising.length - 1; i >= 0; i--) {
       const g = this.rising[i];
       g.position.y = Math.min(0, g.position.y + dt * (1 - g.position.y * 1.5));
@@ -4957,12 +4978,26 @@ export class WorldState {
         const dashActive = mc.dashT > 0;
         const jumping = mc.jumpY > 0.005 || mc.jumpT > 0;
         const isGuarding = (v.guardT || 0) > 0 || (v.av2?.guardT || 0) > 0;
+        if (mc.workActive && (rawMag > 0.14 || dashActive || jumping)) {
+          mc.workActive = false;
+          mc.sectSwingT = 0;
+          if (v.av2) {
+            v.av2.sectWorkActive = false;
+            v.av2.sectWorkKind = null;
+            v.av2.sectWorkTool = '';
+            v.av2.sectWorkNodeType = undefined;
+            v.av2.sectWorkTargetKey = undefined;
+            v.av2.sectWorkPct = 0;
+            v.av2.sectWorkRemSec = 0;
+          }
+        }
         const dashU = dashActive
           ? Math.min(1, Math.max(0, 1 - mc.dashT / Math.max(0.05, mc.dashDur || MANUAL_DASH_DURATION)))
           : 0;
         const dashSpeedMul = dashActive ? evalManualDashSpeedMul(dashU) : 1;
-        const swRem = Math.max(v.av2?.swt || 0, mc.sectSwingT || 0);
-        const isGatherWorkSwinging = swRem > 0 && (!!v.av2?.sectWorkKind || mc.sectSwingT > 0);
+        const swRem = Math.max(v.av2?.swt || 0, mc.sectSwingT || 0, mc.workActive ? 0.15 : 0);
+        const isGatherWorkSwinging =
+          mc.workActive || (swRem > 0 && (!!v.av2?.sectWorkKind || mc.sectSwingT > 0));
         const isSkillSwinging =
           swRem > 0 &&
           !isGatherWorkSwinging &&
@@ -5005,8 +5040,9 @@ export class WorldState {
         v.vz = (v.vz || 0) + (tgtVz - (v.vz || 0)) * kv;
         p.x += v.vx * adt;
         p.z += v.vz * adt;
-        this.cb.clampManualBounds?.(p, v);
-        if (!jumping) {
+        if (jumping) {
+          this.cb.clampManualBounds?.(p, v);
+        } else {
           this.sepPoint(p, 0.14, false);
         }
         v.tx = p.x;

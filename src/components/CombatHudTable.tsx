@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { memo, useState, type CSSProperties } from 'react';
 import { fmtMonsterRespawn, getBossRespawnSec } from '../game/constants';
 import { computeHpTickBg, SkySectEngine, type HudSnapshot } from '../game/engine';
 import { getEternalEnemyCp } from '../game/tower';
@@ -22,7 +22,7 @@ interface CombatHudTableProps {
   onSort: (col: Exclude<CombatSortCol, 'default'>) => void;
 }
 
-export function CombatHudTable({
+export const CombatHudTable = memo(function CombatHudTable({
   engine,
   combatRows,
   combatOpen,
@@ -311,14 +311,14 @@ export function CombatHudTable({
       )}
     </div>
   );
-}
+});
 
 interface IslandCenterHudProps {
   engine: SkySectEngine | null;
   hud: HudSnapshot;
 }
 
-export function IslandCenterHud({ engine, hud }: IslandCenterHudProps) {
+export const IslandCenterHud = memo(function IslandCenterHud({ engine, hud }: IslandCenterHudProps) {
   const [towerHudOpen, setTowerHudOpen] = useState(true);
 
   if (hud.viewIsl === 2 && engine) {
@@ -560,4 +560,4 @@ export function IslandCenterHud({ engine, hud }: IslandCenterHudProps) {
   }
 
   return null;
-}
+});

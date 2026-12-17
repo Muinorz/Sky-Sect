@@ -1,4 +1,4 @@
-import type { CSSProperties, Dispatch, ReactNode, RefObject, SetStateAction } from 'react';
+import { memo, type CSSProperties, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import {
   SkySectEngine,
   computeChargeVisual,
@@ -23,7 +23,7 @@ interface FollowBarProps {
   setFollowSkillKey: Dispatch<SetStateAction<string | null>>;
 }
 
-export function FollowBar({
+export const FollowBar = memo(function FollowBar({
   engine,
   followedActor: fa,
   followBottomPx,
@@ -558,5 +558,5 @@ export function FollowBar({
         )}
     </div>
   );
-}
+});
 
