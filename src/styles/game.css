@@ -36562,6 +36562,27 @@ canvas {
   background: linear-gradient(180deg, rgba(52, 211, 153, 0.98) 0%, rgba(5, 150, 105, 0.98) 100%);
 }
 
+main.isVirtualLandscape {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  width: 100dvh;
+  height: 100dvw;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center center;
+}
+main.isVirtualLandscape .manualTopBar {
+  top: max(8px, env(safe-area-inset-right));
+  left: max(10px, env(safe-area-inset-top));
+  right: max(10px, env(safe-area-inset-bottom));
+}
+main.isVirtualLandscape .rovActionCluster {
+  right: max(12px, env(safe-area-inset-bottom));
+  bottom: max(10px, env(safe-area-inset-left));
+}
+
 #manualHud {
   position: fixed;
   inset: 0;
@@ -36598,7 +36619,7 @@ canvas {
   border: 1px solid rgba(196, 148, 66, 0.65);
   box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
   backdrop-filter: blur(8px);
-  max-width: min(330px, 42vw);
+  max-width: min(330px, 40%);
 }
 
 .manualHeroPortrait {
@@ -36719,8 +36740,8 @@ canvas {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  min-width: 170px;
-  max-width: min(290px, 32vw);
+  min-width: 160px;
+  max-width: min(290px, 30%);
   padding: 5px 9px;
   border-radius: 11px;
   background: rgba(24, 14, 12, 0.86);
@@ -36787,7 +36808,7 @@ canvas {
   background: rgba(252, 246, 232, 0.9);
   border: 1px solid rgba(196, 148, 66, 0.55);
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
-  max-width: min(360px, 44vw);
+  max-width: min(360px, 44%);
 }
 
 .manualWarpBtn {
@@ -36843,23 +36864,23 @@ canvas {
   background: linear-gradient(180deg, #f87171 0%, #dc2626 100%);
 }
 
-/* Bottom-Left RoV Virtual Joystick */
+/* Bottom-Left Floating Finger-Following RoV Virtual Joystick */
 .rovJoystickZone {
-  position: fixed;
-  left: max(14px, env(safe-area-inset-left));
-  bottom: max(14px, env(safe-area-inset-bottom));
-  width: 158px;
-  height: 158px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: min(46%, 440px);
+  height: min(68%, 380px);
+  overflow: visible;
   pointer-events: auto;
   touch-action: none;
 }
 
 .rovJoystickBase {
-  position: relative;
+  position: absolute;
+  left: max(86px, calc(env(safe-area-inset-left, 0px) + 76px));
+  bottom: max(86px, calc(env(safe-area-inset-bottom, 0px) + 76px));
+  transform: translate(-50%, 50%);
   width: 124px;
   height: 124px;
   border-radius: 50%;
@@ -36876,9 +36897,13 @@ canvas {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+  opacity: 0.44;
+  transition: opacity 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  pointer-events: none;
 }
-.rovJoystickBase.isActive {
+.rovJoystickBase.isActive,
+.rovJoystickBase.isFloating {
+  opacity: 1;
   border-color: rgba(125, 211, 252, 0.88);
   box-shadow:
     inset 0 0 22px rgba(56, 189, 248, 0.38),
@@ -36911,9 +36936,13 @@ canvas {
 }
 
 .rovJoystickHint {
-  margin-top: 4px;
+  position: absolute;
+  left: max(86px, calc(env(safe-area-inset-left, 0px) + 76px));
+  bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  white-space: nowrap;
   font: 700 10px/1 'Noto Sans Thai', sans-serif;
-  color: rgba(255, 255, 255, 0.88);
+  color: rgba(255, 255, 255, 0.82);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
   pointer-events: none;
 }
@@ -37116,14 +37145,18 @@ canvas {
     padding: 4px 7px;
   }
   .rovJoystickZone {
-    width: 132px;
-    height: 132px;
-    left: max(8px, env(safe-area-inset-left));
-    bottom: max(8px, env(safe-area-inset-bottom));
+    width: min(46%, 360px);
+    height: min(68%, 300px);
   }
   .rovJoystickBase {
     width: 108px;
     height: 108px;
+    left: max(70px, calc(env(safe-area-inset-left, 0px) + 64px));
+    bottom: max(70px, calc(env(safe-area-inset-bottom, 0px) + 64px));
+  }
+  .rovJoystickHint {
+    left: max(70px, calc(env(safe-area-inset-left, 0px) + 64px));
+    bottom: max(6px, env(safe-area-inset-bottom, 0px));
   }
   .rovJoystickKnob {
     width: 44px;

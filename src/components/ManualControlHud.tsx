@@ -10,7 +10,6 @@ import {
   enterAppFullscreen,
   exitAppFullscreen,
   toLightInk,
-  unlockScreenOrientation,
 } from '../utils/hudHelpers';
 import { CharacterPortrait } from './SectArtwork';
 
@@ -18,6 +17,7 @@ interface ManualControlHudProps {
   engine: SkySectEngine | null;
   hud: HudSnapshot;
   isFullscreen: boolean;
+  isVirtualLandscape: boolean;
   onOpenSettings: () => void;
   modalOpen: boolean;
 }
@@ -28,6 +28,7 @@ export function ManualControlHud({
   engine,
   hud,
   isFullscreen,
+  isVirtualLandscape,
   onOpenSettings,
   modalOpen,
 }: ManualControlHudProps) {
@@ -35,30 +36,35 @@ export function ManualControlHud({
   const fa = hud.followedActor;
   const [knob, setKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [joyActive, setJoyActive] = useState(false);
+  const [joyOrigin, setJoyOrigin] = useState<{ x: number; y: number } | null>(null);
 
-  const joyBaseRef = useRef<HTMLDivElement | null>(null);
+  const joyZoneRef = useRef<HTMLDivElement | null>(null);
+  const joyOriginRef = useRef<{ x: number; y: number } | null>(null);
   const joyPointerIdRef = useRef<number | null>(null);
   const heldKeysRef = useRef<Set<string>>(new Set());
 
-  const updateJoystickFromPoint = (clientX: number, clientY: number) => {
-    const base = joyBaseRef.current;
-    if (!base) return;
-    const rect = base.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    let dx = clientX - cx;
-    let dy = clientY - cy;
-    const dist = Math.hypot(dx, dy);
-    if (dist > JOYSTICK_MAX_RADIUS) {
-      dx = (dx / dist) * JOYSTICK_MAX_RADIUS;
-      dy = (dy / dist) * JOYSTICK_MAX_RADIUS;
+  const toLocalInZone = (clientX: number, clientY: number): { x: number; y: number } | null => {
+    const zone = joyZoneRef.current;
+    if (!zone) return null;
+    if (isVirtualLandscape) {
+      const stageX = clientY;
+      const stageY = (window.innerWidth || 1) - clientX;
+      return {
+        x: stageX - zone.offsetLeft,
+        y: stageY - zone.offsetTop,
+      };
     }
-    setKnob({ x: dx, y: dy });
-    engine?.setManualJoystick(dx / JOYSTICK_MAX_RADIUS, dy / JOYSTICK_MAX_RADIUS);
+    const rect = zone.getBoundingClientRect();
+    return {
+      x: clientX - rect.left,
+      y: clientY - rect.top,
+    };
   };
 
   const resetJoystick = () => {
     joyPointerIdRef.current = null;
+    joyOriginRef.current = null;
+    setJoyOrigin(null);
     setJoyActive(false);
     setKnob({ x: 0, y: 0 });
     engine?.setManualJoystick(0, 0);
@@ -67,16 +73,32 @@ export function ManualControlHud({
   const handleJoyPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (joyPointerIdRef.current !== null) return;
     e.stopPropagation();
+    const pt = toLocalInZone(e.clientX, e.clientY);
+    if (!pt) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     joyPointerIdRef.current = e.pointerId;
+    joyOriginRef.current = pt;
+    setJoyOrigin(pt);
     setJoyActive(true);
-    updateJoystickFromPoint(e.clientX, e.clientY);
+    setKnob({ x: 0, y: 0 });
+    engine?.setManualJoystick(0, 0);
   };
 
   const handleJoyPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (joyPointerIdRef.current !== e.pointerId) return;
     e.stopPropagation();
-    updateJoystickFromPoint(e.clientX, e.clientY);
+    const origin = joyOriginRef.current;
+    const pt = toLocalInZone(e.clientX, e.clientY);
+    if (!origin || !pt) return;
+    let dx = pt.x - origin.x;
+    let dy = pt.y - origin.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > JOYSTICK_MAX_RADIUS) {
+      dx = (dx / dist) * JOYSTICK_MAX_RADIUS;
+      dy = (dy / dist) * JOYSTICK_MAX_RADIUS;
+    }
+    setKnob({ x: dx, y: dy });
+    engine?.setManualJoystick(dx / JOYSTICK_MAX_RADIUS, dy / JOYSTICK_MAX_RADIUS);
   };
 
   const handleJoyPointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -182,7 +204,6 @@ export function ManualControlHud({
     window.addEventListener('blur', onBlur);
     return () => {
       heldKeysRef.current.clear();
-      unlockScreenOrientation();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
@@ -341,15 +362,28 @@ export function ManualControlHud({
         </div>
       </div>
 
-      {/* Bottom-Left RoV Virtual Joystick */}
+      {/* Bottom-Left Floating Finger-Following RoV Virtual Joystick */}
       <div
-        className="rovJoystickZone"
+        ref={joyZoneRef}
+        className={`rovJoystickZone${joyActive ? ' isActive' : ''}`}
         onPointerDown={handleJoyPointerDown}
         onPointerMove={handleJoyPointerMove}
         onPointerUp={handleJoyPointerEnd}
         onPointerCancel={handleJoyPointerEnd}
       >
-        <div ref={joyBaseRef} className={`rovJoystickBase${joyActive ? ' isActive' : ''}`}>
+        <div
+          className={`rovJoystickBase${joyActive ? ' isActive' : ''}${joyOrigin ? ' isFloating' : ''}`}
+          style={
+            joyOrigin
+              ? {
+                  left: `${joyOrigin.x}px`,
+                  top: `${joyOrigin.y}px`,
+                  bottom: 'auto',
+                  transform: 'translate(-50%, -50%)',
+                }
+              : undefined
+          }
+        >
           <span className="rovJoyArrow isUp">▲</span>
           <span className="rovJoyArrow isDown">▼</span>
           <span className="rovJoyArrow isLeft">◀</span>
@@ -361,7 +395,7 @@ export function ManualControlHud({
             }}
           />
         </div>
-        <span className="rovJoystickHint">WASD / ลากเดิน</span>
+        {!joyOrigin && <span className="rovJoystickHint">แตะลากเดิน · WASD</span>}
       </div>
 
       {/* Bottom-Right RoV Action & Skill Wheel */}

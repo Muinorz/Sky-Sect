@@ -32,7 +32,15 @@ import {
   restoreMaterialsAfterContextLoss,
   setMaxAnisotropy,
 } from './materials';
-import { GEAR_SLOTS, getDiscipleAttackSpeed, getDiscipleMoveSpeed, getWeaponCombatProfile } from './gear';
+import {
+  GEAR_SLOTS,
+  getDiscipleAttackSpeed,
+  getManualDashSpeed,
+  getWeaponCombatProfile,
+  MANUAL_DASH_DURATION,
+  MANUAL_JUMP_DURATION,
+  MANUAL_JUMP_HEIGHT,
+} from './gear';
 import { FxSystem } from './models/fx';
 import { SectSystem } from './sect';
 import { getSectDiscipleCap, getTrainingDummyCount } from './sectLevel';
@@ -207,6 +215,7 @@ export interface ManualControlHudState {
   dashCd: number;
   dashCdMax: number;
   dashActive: boolean;
+  jumpActive: boolean;
   unlockedZones: number;
   zoneCount: number;
   canSwitchCount: number;
@@ -476,6 +485,7 @@ export class SkySectEngine {
   private camBase = new THREE.Vector3(0, 0.6, 0);
   private _fw = 0;
   private _fh = 0;
+  private virtualLandscape = false;
 
   private isSwGl: boolean;
   private perfTier: 0 | 1 | 2 = 0;
@@ -1025,6 +1035,20 @@ export class SkySectEngine {
     this.spHeight = h;
   }
 
+  public setVirtualLandscape(v: boolean): void {
+    if (this.virtualLandscape !== v) {
+      this.virtualLandscape = v;
+      this.fit(true);
+    }
+  }
+
+  private toStageClientPos(clientX: number, clientY: number): [number, number] {
+    if (this.virtualLandscape) {
+      return [clientY, (window.innerWidth || 1) - clientX];
+    }
+    return [clientX, clientY];
+  }
+
   public fit(force = false): void {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
@@ -1540,7 +1564,8 @@ export class SkySectEngine {
       this.audio.unlock();
       this.audio.startMusic();
       if (!this.run || this.modalOpen) return;
-      pts.set(e.pointerId, [e.clientX, e.clientY]);
+      const [sx, sy] = this.toStageClientPos(e.clientX, e.clientY);
+      pts.set(e.pointerId, [sx, sy]);
       if (pts.size === 1) {
         const isPrimary = e.pointerType !== 'mouse' || e.button === 0;
         drId = e.pointerId;
@@ -1550,10 +1575,10 @@ export class SkySectEngine {
               ? 'pan'
               : 'orbit'
             : this.camMode;
-        drX = e.clientX;
-        drY = e.clientY;
+        drX = sx;
+        drY = sy;
         drMoved = false;
-        tapDown = isPrimary ? [e.clientX, e.clientY] : null;
+        tapDown = isPrimary ? [sx, sy] : null;
         tapPointerId = isPrimary ? e.pointerId : null;
         try {
           dom.setPointerCapture(e.pointerId);
@@ -1576,14 +1601,15 @@ export class SkySectEngine {
 
     const onMove = (e: PointerEvent) => {
       const dom = this.renderer.domElement;
+      const [sx, sy] = this.toStageClientPos(e.clientX, e.clientY);
       if (e.pointerType === 'mouse' && pts.size === 0) {
-        this.hoverX = e.clientX;
-        this.hoverY = e.clientY;
+        this.hoverX = sx;
+        this.hoverY = sy;
         const tgt = e.target as Node | null;
         this.hoverActive = tgt === dom || (!!tgt && this.labelRoot.contains(tgt));
       }
       if (!pts.has(e.pointerId)) return;
-      pts.set(e.pointerId, [e.clientX, e.clientY]);
+      pts.set(e.pointerId, [sx, sy]);
       if (pts.size === 2) {
         drId = null;
         const [a, b] = [...pts.values()];
@@ -1597,34 +1623,35 @@ export class SkySectEngine {
         midY = ny;
       } else if (pts.size === 1 && e.pointerId === drId) {
         const dragThresh = e.pointerType === 'mouse' ? 6 : 10;
-        if (!drMoved && tapDown && Math.hypot(e.clientX - tapDown[0], e.clientY - tapDown[1]) > dragThresh) {
+        if (!drMoved && tapDown && Math.hypot(sx - tapDown[0], sy - tapDown[1]) > dragThresh) {
           drMoved = true;
-          drX = e.clientX;
-          drY = e.clientY;
+          drX = sx;
+          drY = sy;
         }
         if (drMoved) {
           if (this.followedActor || drMode !== 'pan') {
-            this.azT -= (e.clientX - drX) * 0.01;
-            this.elT = Math.max(0.28, Math.min(1.18, this.elT + (e.clientY - drY) * 0.007));
+            this.azT -= (sx - drX) * 0.01;
+            this.elT = Math.max(0.28, Math.min(1.18, this.elT + (sy - drY) * 0.007));
           } else {
-            this.applyScreenPan(e.clientX - drX, e.clientY - drY);
+            this.applyScreenPan(sx - drX, sy - drY);
           }
-          drX = e.clientX;
-          drY = e.clientY;
+          drX = sx;
+          drY = sy;
         }
       }
     };
 
     const onUp = (e: PointerEvent) => {
       releaseCap(e.pointerId);
+      const [sx, sy] = this.toStageClientPos(e.clientX, e.clientY);
       const tapSlack = e.pointerType === 'mouse' ? 10 : 16;
       if (
         !drMoved &&
         tapDown &&
         e.pointerId === tapPointerId &&
-        Math.hypot(e.clientX - tapDown[0], e.clientY - tapDown[1]) <= tapSlack
+        Math.hypot(sx - tapDown[0], sy - tapDown[1]) <= tapSlack
       ) {
-        this.handleCanvasTap(e.clientX, e.clientY);
+        this.handleCanvasTap(sx, sy);
       }
       if (e.pointerId === tapPointerId) {
         tapDown = null;
@@ -2336,7 +2363,7 @@ export class SkySectEngine {
     this.camBase.set(0, 0.6, 0);
     this.fit(true);
     const sp = this.run ? this.spHeight || 72 : 0;
-    this.shS = ((sp / (window.innerHeight || 720)) * this.cam.top) / 0.62;
+    this.shS = ((sp / (this._fh || window.innerHeight || 720)) * this.cam.top) / 0.62;
     this.camTg.set(
       Math.sin(this.az) * this.shS,
       0.6,
@@ -3261,6 +3288,9 @@ export class SkySectEngine {
     mc.dashT = 0;
     mc.dashVx = 0;
     mc.dashVz = 0;
+    mc.jumpT = 0;
+    mc.jumpDur = MANUAL_JUMP_DURATION;
+    mc.jumpH = MANUAL_JUMP_HEIGHT;
     mc.reqAtkT = 0;
     mc.reqSkillT = 0;
     mc.reqGuardT = 0;
@@ -3308,16 +3338,21 @@ export class SkySectEngine {
     mc.dashT = 0;
     mc.dashVx = 0;
     mc.dashVz = 0;
+    mc.jumpT = 0;
+    mc.jumpDur = MANUAL_JUMP_DURATION;
+    mc.jumpH = MANUAL_JUMP_HEIGHT;
     mc.reqAtkT = 0;
     mc.reqSkillT = 0;
     mc.reqGuardT = 0;
     mc.sectSwingT = 0;
     mc.aimYaw = null;
 
+    this.sect.clearDiscipleForManualControl(chosenIdx);
+
     if (this.pz) this.pz = false;
     this.audio.sfx('ui');
     this.followActor({ kind: 'disciple', vsIdx: chosenIdx });
-    this.setZoom(0.22);
+    this.setZoom(0.29);
     this.toast(`🎮 ควบคุม ${v.sx.name || 'ศิษย์'} เองแล้ว!`);
     this.emitHud();
     return true;
@@ -3425,9 +3460,9 @@ export class SkySectEngine {
       ux = Math.sin(yaw);
       uz = Math.cos(yaw);
     }
-    const spd = 6.4 * Math.max(0.88, Math.min(1.35, getDiscipleMoveSpeed(v.sx).totalMul));
-    mc.dashDur = 0.24;
-    mc.dashT = 0.24;
+    const spd = getManualDashSpeed(v.sx);
+    mc.dashDur = MANUAL_DASH_DURATION;
+    mc.dashT = MANUAL_DASH_DURATION;
     mc.dashCdMax = 1.6;
     mc.dashCd = 1.6;
     mc.dashVx = ux * spd;
@@ -3438,6 +3473,26 @@ export class SkySectEngine {
       if (v.sx.st !== 'raid' && v.sx.st !== 'tower') {
         this.fx.jumpSideWind(pos.x, pos.y + 0.08, pos.z, ux, uz, 0x9ef6ff, 0.5);
       }
+    }
+  }
+
+  public triggerManualJump(): void {
+    const mc = this.world.manualControl;
+    if (!mc.active || mc.vsIdx == null) return;
+    if (mc.jumpT > 0) return;
+    const v = this.world.vs[mc.vsIdx];
+    if (!v || !v.sx) return;
+    if (v.sx.ko) {
+      this.toast('🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่');
+      return;
+    }
+    mc.jumpDur = MANUAL_JUMP_DURATION;
+    mc.jumpT = MANUAL_JUMP_DURATION;
+    mc.jumpH = MANUAL_JUMP_HEIGHT;
+    const pos = this.getActorWorldPos({ kind: 'disciple', vsIdx: mc.vsIdx });
+    if (pos) {
+      this.audio.sfx('jump', pos.x, pos.z, { vol: 0.62, pitch: 1.06 });
+      this.fx.jumpWind(pos.x, pos.y + 0.04, pos.z, 0xe4f7ff, 0.48, 'takeoff');
     }
   }
 
@@ -3465,8 +3520,9 @@ export class SkySectEngine {
       mc.dashT = 0;
       mc.dashVx = 0;
       mc.dashVz = 0;
+      mc.jumpT = 0;
       this.followActor({ kind: 'disciple', vsIdx: mc.vsIdx });
-      this.setZoom(0.22);
+      this.setZoom(0.29);
     }
     this.emitHud();
   }
@@ -4380,7 +4436,7 @@ export class SkySectEngine {
     const sp = this.run && !mcActive
       ? (this.spHeight || 72) + (this.followedActor ? this.followClearance : 0)
       : 0;
-    const sh = ((sp / (window.innerHeight || 720)) * this.cam.top) / 0.62;
+    const sh = ((sp / (this._fh || window.innerHeight || 720)) * this.cam.top) / 0.62;
     this.shS += (sh - this.shS) * (1 - Math.exp(-raw * 10));
 
     let nearIslY = 0.4;
@@ -6762,6 +6818,7 @@ export class SkySectEngine {
       dashCd: Math.max(0, mcState.dashCd),
       dashCdMax: Math.max(0.2, mcState.dashCdMax),
       dashActive: mcState.dashT > 0,
+      jumpActive: mcState.jumpT > 0,
       unlockedZones: Math.max(1, Math.min(this.sect.IS.length, this.sect.st.un || 1)),
       zoneCount: this.sect.IS.length,
       canSwitchCount: this.world.vs.filter((x) => !x.wk && !!x.sx).length,

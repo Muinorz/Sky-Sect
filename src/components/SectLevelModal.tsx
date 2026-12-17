@@ -19,7 +19,6 @@ import {
   SECT_MAX_LEVEL,
   type SectLevelDef,
 } from '../game/sectLevel';
-import type { RawResourceKey } from '../types/game';
 import { toLightInk } from '../utils/hudHelpers';
 import { CharacterPortrait } from './SectArtwork';
 
@@ -29,7 +28,7 @@ export type SectLevelsView = 'roadmap' | 'villagers';
 export type SectManageView = 'policy' | 'warehouse';
 
 type FlatSectView = 'quests' | 'levels' | 'warehouse' | 'policy' | 'story';
-type WarehouseSubTab = 'overview' | 'process' | 'merchant';
+type WarehouseSubTab = 'warehouse' | 'merchant';
 
 interface SectLevelModalProps {
   engine: SkySectEngine;
@@ -173,8 +172,7 @@ function SectWarehouseView({
   engine: SkySectEngine;
   onRefresh: () => void;
 }) {
-  const [whTab, setWhTab] = useState<WarehouseSubTab>('overview');
-  const [selectedCatId, setSelectedCatId] = useState<string>('');
+  const [whTab, setWhTab] = useState<WarehouseSubTab>('warehouse');
   const [sandboxOpen, setSandboxOpen] = useState(false);
   const [confirmCraftScrollOpen, setConfirmCraftScrollOpen] = useState(false);
   const [adjStep, setAdjStep] = useState<number>(100);
@@ -183,8 +181,6 @@ function SectWarehouseView({
   const ind = engine.getIndustryOverview();
   const cps = engine.sect.cps || 0;
   const stepLabel = adjStep >= 1000 ? `${adjStep / 1000}k` : `${adjStep}`;
-  const activeCat =
-    ind.categories.find((c) => c.id === selectedCatId) ?? ind.categories[0] ?? null;
 
   const basicRes: Array<{
     key: ResourceAdjustKey;
@@ -217,21 +213,29 @@ function SectWarehouseView({
 
   const merchantStatus = ind.merchant.active
     ? ind.merchant.phase === 'browsing'
-      ? `${ind.merchant.merchantName} เลือกซื้อ (${Math.max(1, Math.ceil(ind.merchant.phaseT))}วิ)`
+      ? `${ind.merchant.merchantName} กำลังซื้อ (${Math.max(1, Math.ceil(ind.merchant.phaseT))}วิ)`
       : ind.merchant.phase === 'leaving'
-      ? `${ind.merchant.merchantName} กำลังกลับประตูมิติขอบเกาะ`
-      : `${ind.merchant.merchantName} วาร์ปขอบเกาะกำลังเดินมาร้าน`
+      ? `${ind.merchant.merchantName} กำลังกลับประตูมิติ`
+      : `${ind.merchant.merchantName} กำลังเดินมาร้าน`
     : ind.totalStock > 0
-    ? `พ่อค้ามาในอีก ${Math.max(1, Math.ceil(ind.merchant.nextVisitInSec))} วิ`
+    ? `มาในอีก ${Math.max(1, Math.ceil(ind.merchant.nextVisitInSec))} วิ`
     : 'รอสินค้าวางแผง';
 
   const merchantBuyPct = ind.merchant.active
     ? ind.merchant.phase === 'browsing'
-      ? Math.max(4, Math.min(100, Math.round(((6 - Math.max(0, ind.merchant.phaseT)) / 6) * 100)))
+      ? Math.max(4, Math.min(100, Math.round(((4 - Math.max(0, ind.merchant.phaseT)) / 4) * 100)))
       : ind.merchant.phase === 'leaving'
       ? 100
       : 22
     : 0;
+
+  const autoIdleReason = !ind.autoProcess
+    ? 'พักระบบแปรรูปอัตโนมัติชั่วคราว'
+    : ind.totalStock >= ind.totalCap
+    ? 'แผงสินค้าเต็มแล้ว รอพ่อค้ามารับซื้อรอบถัดไป'
+    : ind.maxSlots <= 0
+    ? 'ต้องสร้างหอคลังก่อนจึงจะแปรรูปได้'
+    : `เก็บสำรองไว้สร้างอาคารอย่างละ ${ind.reservePerRes} ชิ้น (จะเริ่มแปรรูปเมื่อมีวัตถุดิบเกินสำรอง)`;
 
   return (
     <>
@@ -240,20 +244,11 @@ function SectWarehouseView({
           <button
             type="button"
             role="tab"
-            aria-selected={whTab === 'overview'}
-            className={whTab === 'overview' ? 'on' : ''}
-            onClick={() => setWhTab('overview')}
+            aria-selected={whTab === 'warehouse'}
+            className={whTab === 'warehouse' ? 'on' : ''}
+            onClick={() => setWhTab('warehouse')}
           >
-            สต็อก
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={whTab === 'process'}
-            className={whTab === 'process' ? 'on' : ''}
-            onClick={() => setWhTab('process')}
-          >
-            แปรรูป{ind.jobs.length > 0 ? ` (${ind.jobs.length})` : ''}
+            คลัง &amp; แปรรูป{ind.jobs.length > 0 ? ` (${ind.jobs.length})` : ''}
           </button>
           <button
             type="button"
@@ -262,7 +257,7 @@ function SectWarehouseView({
             className={whTab === 'merchant' ? 'on' : ''}
             onClick={() => setWhTab('merchant')}
           >
-            พ่อค้า
+            พ่อค้า{ind.totalStock > 0 ? ` (${ind.totalStock})` : ''}
           </button>
         </div>
         <button type="button" className="smBtn isXs isInfoSoft" onClick={() => setSandboxOpen(true)}>
@@ -270,8 +265,86 @@ function SectWarehouseView({
         </button>
       </div>
 
-      {whTab === 'overview' && (
+      {whTab === 'warehouse' && (
         <>
+          <div className="smStats is3">
+            <div className="smStat">
+              <span>🪙 เหรียญ</span>
+              <b>{Math.floor(engine.gems).toLocaleString('en')}</b>
+            </div>
+            <div className="smStat">
+              <span>🔮 แก่นอสูร</span>
+              <b>{Math.floor(st.es).toLocaleString('en')}</b>
+            </div>
+            <div className="smStat">
+              <span>📜 ยันต์เปลี่ยนสาย</span>
+              <div className="smBarGroup" style={{ justifyContent: 'center' }}>
+                <b>{engine.sect.getLineageScrolls().toLocaleString('en')}</b>
+                <button
+                  type="button"
+                  className="smChipBtn isOk"
+                  disabled={
+                    engine.gems < LINEAGE_SCROLL_CRAFT_COST.gems ||
+                    st.es < LINEAGE_SCROLL_CRAFT_COST.es
+                  }
+                  title={`แลก ${LINEAGE_SCROLL_CRAFT_COST.gems}🪙 + ${LINEAGE_SCROLL_CRAFT_COST.es}🔮`}
+                  onClick={() => setConfirmCraftScrollOpen(true)}
+                >
+                  +1
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="smBox">
+            <div className="smBar">
+              <span className="smListTitle">
+                ⚙️ แปรรูปอัตโนมัติ{' '}
+                <span className="smMuted">
+                  ({ind.jobs.length}/{ind.maxSlots} ช่อง · ×{ind.speedMult.toFixed(1)})
+                </span>
+              </span>
+              <button
+                type="button"
+                className={`smBtn isXs${ind.autoProcess ? ' isOk' : ''}`}
+                onClick={() => {
+                  engine.toggleIndustryAuto();
+                  onRefresh();
+                }}
+              >
+                {ind.autoProcess ? 'อัตโนมัติ: เปิด' : 'อัตโนมัติ: ปิด'}
+              </button>
+            </div>
+
+            {ind.jobs.length > 0 ? (
+              <div className="smSlotGrid">
+                {ind.jobs.map((job) => (
+                  <div key={job.slotIdx} className="smSlotCard">
+                    <div className="smListTop">
+                      <span className="smListTitle">
+                        {job.icon} {job.name}
+                      </span>
+                      <span className="smMuted">{Math.max(1, Math.ceil(job.remSec))}วิ</span>
+                    </div>
+                    <div className="smProg">
+                      <i className="isWarn" style={{ width: `${job.pct}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="smListSub">{autoIdleReason}</div>
+            )}
+
+            <div className="smRow">
+              <span className="smListSub">
+                🏪 พร้อมขาย {ind.totalStock}/{ind.totalCap} ชิ้น (≈🪙
+                {ind.stockValueCoins.toLocaleString('en')})
+              </span>
+              <span className="smMeta">🧳 {merchantStatus}</span>
+            </div>
+          </div>
+
           <div className="smTableWrap">
             <table className="smTable isTight" aria-label="สต็อกวัตถุดิบ">
               <colgroup>
@@ -319,199 +392,10 @@ function SectWarehouseView({
             </table>
           </div>
 
-          <div className="smStats is3">
-            <div className="smStat">
-              <span>🪙 เหรียญ</span>
-              <b>{Math.floor(engine.gems).toLocaleString('en')}</b>
-            </div>
-            <div className="smStat">
-              <span>🔮 แก่นอสูร</span>
-              <b>{Math.floor(st.es).toLocaleString('en')}</b>
-            </div>
-            <div className="smStat">
-              <span>📜 ยันต์เปลี่ยนสาย</span>
-              <div className="smBarGroup" style={{ justifyContent: 'center' }}>
-                <b>{engine.sect.getLineageScrolls().toLocaleString('en')}</b>
-                <button
-                  type="button"
-                  className="smChipBtn isOk"
-                  disabled={
-                    engine.gems < LINEAGE_SCROLL_CRAFT_COST.gems ||
-                    st.es < LINEAGE_SCROLL_CRAFT_COST.es
-                  }
-                  title={`แลก ${LINEAGE_SCROLL_CRAFT_COST.gems}🪙 + ${LINEAGE_SCROLL_CRAFT_COST.es}🔮`}
-                  onClick={() => setConfirmCraftScrollOpen(true)}
-                >
-                  +1
-                </button>
-              </div>
-            </div>
-          </div>
-
           <div className="smNote">
-            คลัง Lv.{ind.whLv} ({ind.maxSlots} ช่อง) · แปลงผัก +{cps.toFixed(1)}🪙/วิ · วางขาย{' '}
-            {ind.totalStock} ชิ้น (+{ind.mktBonusPct}%)
+            คลัง Lv.{ind.whLv} · ร้าน Lv.{ind.mktLv} (+{ind.mktBonusPct}%) · กันไว้สร้างอาคาร{' '}
+            {ind.reservePerRes} ชิ้น · ผัก +{cps.toFixed(1)}🪙/วิ
           </div>
-        </>
-      )}
-
-      {whTab === 'process' && (
-        <>
-          <div className="smBar">
-            <span className="smMuted">
-              ช่องงาน {ind.jobs.length}/{ind.maxSlots} · ชาวบ้าน {ind.activeWorkerCount}
-            </span>
-            <button
-              type="button"
-              className={`smBtn isXs${ind.autoProcess ? ' isOk' : ''}`}
-              onClick={() => {
-                engine.toggleIndustryAuto();
-                onRefresh();
-              }}
-            >
-              อัตโนมัติ: {ind.autoProcess ? 'เปิด' : 'ปิด'}
-            </button>
-          </div>
-
-          {ind.jobs.length > 0 && (
-            <div className="smSlotGrid">
-              {ind.jobs.map((job) => (
-                <div key={job.slotIdx} className="smSlotCard">
-                  <div className="smListTop">
-                    <span className="smListTitle">
-                      {job.icon} {job.name}
-                    </span>
-                    <button
-                      type="button"
-                      className="smChipBtn isDanger"
-                      title="ยกเลิกและคืนวัตถุดิบ"
-                      onClick={() => {
-                        engine.cancelProcessingJob(job.slotIdx);
-                        onRefresh();
-                      }}
-                    >
-                      {Math.max(1, Math.ceil(job.remSec))}วิ ✕
-                    </button>
-                  </div>
-                  <div className="smProg">
-                    <i className="isWarn" style={{ width: `${job.pct}%` }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {ind.manualQueue.length > 0 && (
-            <div className="smChipRow">
-              <span className="smMuted">คิว:</span>
-              {ind.manualQueue.map((q) => (
-                <button
-                  key={`${q.recipeId}-${q.idx}`}
-                  type="button"
-                  className="smChipBtn"
-                  onClick={() => {
-                    engine.removeManualQueueAt(q.idx);
-                    onRefresh();
-                  }}
-                >
-                  {q.icon} {q.name} ✕
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div className="smSeg isFull" role="tablist" aria-label="หมวดสินค้า 5 หมวด">
-            {ind.categories.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                role="tab"
-                title={cat.name}
-                aria-label={cat.name}
-                aria-selected={activeCat?.id === cat.id}
-                className={activeCat?.id === cat.id ? 'on' : ''}
-                onClick={() => setSelectedCatId(cat.id)}
-              >
-                {cat.icon} {cat.totalStock}
-              </button>
-            ))}
-          </div>
-
-          {activeCat && (
-            <>
-              <div className="smBar">
-                <span className="smListTitle">
-                  {activeCat.icon} {activeCat.name}{' '}
-                  <span className="smMuted">
-                    {activeCat.totalStock}/{activeCat.cap}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  className={`smBtn isXs${activeCat.enabled ? ' isOk' : ''}`}
-                  onClick={() => {
-                    engine.toggleShopCategory(activeCat.id);
-                    onRefresh();
-                  }}
-                >
-                  {activeCat.enabled ? 'เติมอัตโนมัติ' : 'พักหมวด'}
-                </button>
-              </div>
-
-              <div className="smTableWrap">
-                <table className="smTable isTight" aria-label={`สินค้าหมวด${activeCat.name}`}>
-                  <colgroup>
-                    <col style={{ width: '34%' }} />
-                    <col style={{ width: '26%' }} />
-                    <col style={{ width: '13%' }} />
-                    <col style={{ width: '10%' }} />
-                    <col style={{ width: '17%' }} />
-                  </colgroup>
-                  <thead>
-                    <tr>
-                      <th>สินค้า</th>
-                      <th>วัตถุดิบ</th>
-                      <th className="isR">ราคา</th>
-                      <th className="isC">คลัง</th>
-                      <th className="isR">ผลิต</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {activeCat.recipes.map((rec) => (
-                      <tr key={rec.id} className={rec.locked ? 'isDim' : ''}>
-                        <td className="smListTitle" title={rec.name}>
-                          {rec.icon} {rec.name}
-                        </td>
-                        <td className="smMuted">
-                          {(Object.entries(rec.inputs) as [RawResourceKey, number][])
-                            .map(([rk, amt]) => `${RAW_RESOURCE_META[rk].icon}${amt}`)
-                            .join(' ')}
-                        </td>
-                        <td className="isR smAccent">🪙{rec.unitSellPrice}</td>
-                        <td className="isC">{rec.stock}</td>
-                        <td className="isR">
-                          {rec.locked ? (
-                            <span className="smMuted">Lv.{rec.minWarehouseLv}</span>
-                          ) : (
-                            <button
-                              type="button"
-                              className="smChipBtn isInfo"
-                              onClick={() => {
-                                engine.queueProcessingRecipe(rec.id);
-                                onRefresh();
-                              }}
-                            >
-                              +ทำ
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
         </>
       )}
 
@@ -521,9 +405,13 @@ function SectWarehouseView({
             <div className="smRow">
               <span className="smListTitle">🧳 {merchantStatus}</span>
               <span className="smMeta">
-                ขาย {ind.totalSoldItems.toLocaleString('en')} · 🪙
+                ขายแล้ว {ind.totalSoldItems.toLocaleString('en')} ชิ้น · 🪙
                 {ind.totalSoldCoins.toLocaleString('en')}
               </span>
+            </div>
+            <div className="smListSub">
+              รับซื้ออัตโนมัติรอบละสูงสุด {ind.merchantBatchCap} ชิ้น · ราคาขาย +
+              {ind.mktBonusPct}% (ร้าน Lv.{ind.mktLv}) · รอบละ ~{ind.merchant.visitIntervalSec} วิ
             </div>
             {ind.merchant.active && (
               <div className="smProg isMd">
@@ -532,11 +420,29 @@ function SectWarehouseView({
             )}
           </div>
 
+          {ind.stockedItems.length > 0 && (
+            <div className="smBox">
+              <div className="smRow">
+                <span className="smListTitle">
+                  🧺 สินค้าบนแผง ({ind.totalStock}/{ind.totalCap} ชิ้น)
+                </span>
+                <span className="smAccent">≈ 🪙{ind.stockValueCoins.toLocaleString('en')}</span>
+              </div>
+              <div className="smListSub">
+                {ind.stockedItems
+                  .slice(0, 8)
+                  .map((it) => `${it.icon}${it.name}×${it.qty}`)
+                  .join(' · ')}
+                {ind.stockedItems.length > 8 ? ` +${ind.stockedItems.length - 8} อย่าง` : ''}
+              </div>
+            </div>
+          )}
+
           {ind.merchant.history.length === 0 ? (
-            <div className="smEmpty">ยังไม่มีประวัติพ่อค้ามาซื้อสินค้า</div>
+            <div className="smEmpty">พ่อค้าจะแวะมารับซื้อสินค้าให้อัตโนมัติเมื่อมีของบนแผง</div>
           ) : (
             <div className="smList">
-              {ind.merchant.history.slice(0, 5).map((rec) => (
+              {ind.merchant.history.slice(0, 6).map((rec) => (
                 <div key={rec.id} className="smListItem">
                   <div className="smListMain">
                     <div className="smListTop">

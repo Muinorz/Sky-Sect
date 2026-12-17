@@ -3230,6 +3230,25 @@ export interface MoveSpeedInfo {
   bonusPct: number;
 }
 
+export const MANUAL_BASE_WALK_SPEED = 1.62;
+export const MANUAL_DASH_DISTANCE = 1.28;
+export const MANUAL_DASH_DURATION = 0.24;
+export const MANUAL_JUMP_DURATION = 0.56;
+export const MANUAL_JUMP_HEIGHT = 0.72;
+
+export function getManualMoveFactor(d: DiscipleData): number {
+  const mul = getDiscipleMoveSpeed(d).totalMul;
+  return Math.max(0.92, Math.min(1.20, mul));
+}
+
+export function getManualWalkSpeed(d: DiscipleData): number {
+  return MANUAL_BASE_WALK_SPEED * getManualMoveFactor(d);
+}
+
+export function getManualDashSpeed(d: DiscipleData): number {
+  return (MANUAL_DASH_DISTANCE / MANUAL_DASH_DURATION) * (0.94 + (getManualMoveFactor(d) - 0.92) * 0.45);
+}
+
 export function getDiscipleMoveSpeed(d: DiscipleData): MoveSpeedInfo {
   const s = effStats(d);
   const statVal = Math.max(0, s[3] || 0);

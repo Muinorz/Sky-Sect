@@ -17,10 +17,11 @@ import type { EnhanceTarget } from './types/game';
 import {
   classifyToastTone,
   enterAppFullscreen,
+  enterManualLandscapeSession,
   exitAppFullscreen,
+  exitManualLandscapeSession,
   fmtCompactRes,
   getFullscreenElement,
-  lockLandscapeOrientation,
   toLightInk,
   type CombatSortCol,
   type CombatSortState,
@@ -105,6 +106,10 @@ export default function App() {
   const [followBottomPx, setFollowBottomPx] = useState(118);
   const [svfBottomPx, setSvfBottomPx] = useState(90);
   const [isFullscreen, setIsFullscreen] = useState(() => !!getFullscreenElement());
+  const [viewportSize, setViewportSize] = useState(() => ({
+    w: window.innerWidth,
+    h: window.innerHeight,
+  }));
   usePWAInstall();
   const [combatOpen, setCombatOpen] = useState(false);
   const [hudClean, setHudClean] = useState(() => {
@@ -173,15 +178,18 @@ export default function App() {
   };
 
   useEffect(() => {
-    const syncFs = () => {
+    const syncFsAndViewport = () => {
       const fs = !!getFullscreenElement();
       setIsFullscreen(fs);
+      setViewportSize({ w: window.innerWidth, h: window.innerHeight });
     };
-    syncFs();
+    syncFsAndViewport();
 
-    document.addEventListener('fullscreenchange', syncFs);
-    document.addEventListener('webkitfullscreenchange', syncFs);
-    document.addEventListener('mozfullscreenchange', syncFs);
+    document.addEventListener('fullscreenchange', syncFsAndViewport);
+    document.addEventListener('webkitfullscreenchange', syncFsAndViewport);
+    document.addEventListener('mozfullscreenchange', syncFsAndViewport);
+    window.addEventListener('resize', syncFsAndViewport);
+    window.addEventListener('orientationchange', syncFsAndViewport);
 
     const handleGestureAudioAndFullscreen = (ev: Event) => {
       const target = ev.target as HTMLElement | null;
@@ -199,9 +207,11 @@ export default function App() {
     window.addEventListener('click', handleGestureAudioAndFullscreen, true);
 
     return () => {
-      document.removeEventListener('fullscreenchange', syncFs);
-      document.removeEventListener('webkitfullscreenchange', syncFs);
-      document.removeEventListener('mozfullscreenchange', syncFs);
+      document.removeEventListener('fullscreenchange', syncFsAndViewport);
+      document.removeEventListener('webkitfullscreenchange', syncFsAndViewport);
+      document.removeEventListener('mozfullscreenchange', syncFsAndViewport);
+      window.removeEventListener('resize', syncFsAndViewport);
+      window.removeEventListener('orientationchange', syncFsAndViewport);
       window.removeEventListener('click', handleGestureAudioAndFullscreen, true);
     };
   }, []);
@@ -270,7 +280,25 @@ export default function App() {
 
   const isRunning = !engineError && !homeVisible && !!hud?.run;
   const isManualMode = Boolean(hud?.manualControl?.active && isRunning);
+  const isPortraitViewport = viewportSize.h > viewportSize.w;
+  const isVirtualLandscape = isManualMode && isPortraitViewport;
   const hasFollowedActorBar = Boolean(hud?.followedActor && !modal && !hudClean && !isManualMode);
+
+  const prevManualModeRef = useRef(false);
+  useEffect(() => {
+    if (prevManualModeRef.current && !isManualMode) {
+      exitManualLandscapeSession();
+    }
+    prevManualModeRef.current = isManualMode;
+  }, [isManualMode]);
+
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    eng.setVirtualLandscape(isVirtualLandscape);
+    const raf = window.requestAnimationFrame(() => eng.fit(true));
+    return () => window.cancelAnimationFrame(raf);
+  }, [isVirtualLandscape, isManualMode]);
   useEffect(() => {
     if (!isRunning || isManualMode) return;
     const syncHeights = () => {
@@ -541,7 +569,7 @@ export default function App() {
   };
 
   return (
-    <main className="fixed inset-0 overflow-hidden">
+    <main className={`fixed inset-0 overflow-hidden${isVirtualLandscape ? ' isVirtualLandscape' : ''}`}>
       {/* Dedicated WebGL Mount Container */}
       <div ref={mountRef} className="fixed inset-0" />
 
@@ -715,6 +743,7 @@ export default function App() {
           engine={engine}
           hud={hud}
           isFullscreen={isFullscreen}
+          isVirtualLandscape={isVirtualLandscape}
           onOpenSettings={() => openModal({ type: 'settings' }, true)}
           modalOpen={Boolean(modal)}
         />
@@ -1053,7 +1082,7 @@ export default function App() {
                     aria-label="เข้าไปควบคุมศิษย์เล่นเองในแนวนอน"
                     onClick={() => {
                       if (engine?.enterManualControl()) {
-                        lockLandscapeOrientation();
+                        enterManualLandscapeSession();
                         forceRefresh();
                       }
                     }}

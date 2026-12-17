@@ -112,6 +112,27 @@ export function exitAppFullscreen(): void {
   }
 }
 
+let preManualFullscreen: boolean | null = null;
+
+export function enterManualLandscapeSession(): void {
+  if (preManualFullscreen === null) {
+    preManualFullscreen = Boolean(getFullscreenElement());
+  }
+  if (!getFullscreenElement()) {
+    enterAppFullscreen('landscape');
+  }
+  lockLandscapeOrientation();
+}
+
+export function exitManualLandscapeSession(): void {
+  const wasFsBeforeManual = preManualFullscreen;
+  preManualFullscreen = null;
+  unlockScreenOrientation();
+  if (wasFsBeforeManual === false && getFullscreenElement()) {
+    exitAppFullscreen();
+  }
+}
+
 export function fmtCombatNum(n: number): string {
   const v = Math.max(0, Math.round(n));
   if (v >= 1_000_000_000) return `${(v / 1_000_000_000).toFixed(2).replace(/\.?0+$/, '')}B`;

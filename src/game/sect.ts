@@ -13021,6 +13021,20 @@ export class SectSystem {
     const t = this.world.atime;
     const adt = dt / 0.36;
     const isAirborne = ((p as GhostVector3).ghost || 0) > 0;
+    const mcV = this.world.manualControl;
+    const vsIdxV = this.world.vs.indexOf(v);
+    if (mcV.active && mcV.vsIdx === vsIdxV && !v.wk && d && !d.ko) {
+      if (v.fe?.m && v.m?.userData?.b) {
+        v.m.userData.b.remove(v.fe.m);
+        v.fe.m = null;
+      }
+      v.fe = null;
+      v.tr = null;
+      v.zt = null;
+      v.zp = null;
+      v.zc = 0;
+      return;
+    }
     const clearFertSack = (u: VillagerEntity) => {
       if (u.fe && u.fe.m && u.m?.userData?.b) {
         u.m.userData.b.remove(u.fe.m);
@@ -14820,13 +14834,15 @@ export class SectSystem {
         v.hold = 0;
         v.m.visible = true;
       }
-      if (d.st !== 'raid' && d.hp < mhp * 0.35) {
-        d.st = 'heal';
-        this.world.abortDiscipleWork(v);
-      } else if (d.st === 'heal' && d.hp > mhp * 0.98) d.st = 'home';
-
       const isManualControlled =
         this.world.manualControl.active && this.world.manualControl.vsIdx === idx;
+      if (!isManualControlled) {
+        if (d.st !== 'raid' && d.hp < mhp * 0.35) {
+          d.st = 'heal';
+          this.world.abortDiscipleWork(v);
+        } else if (d.st === 'heal' && d.hp > mhp * 0.98) d.st = 'home';
+      }
+
       const isOnboarding = this.isDiscipleOnboarding(d);
       const isHouseUpgrading = !!d.houseUp;
       const inCeremony = this.ceremonyParticipants.includes(v) || !!v.ceremonyFinish;
@@ -14848,7 +14864,7 @@ export class SectSystem {
         } else if (d.st !== 'raid') {
           d.out = 0;
           d.isl = -1;
-          if (d.st === 'heal' && d.hp > mhp * 0.98) d.st = 'home';
+          if (d.st === 'heal') d.st = 'home';
         }
       } else {
         const aiWantsRaid = aiRaidSet.has(idx);
@@ -15774,6 +15790,88 @@ export class SectSystem {
         }
         this.handleBossDefeated(i);
       }
+    }
+  }
+
+  public clearDiscipleForManualControl(vsIdx: number): void {
+    const v = this.world.vs[vsIdx];
+    const d = v?.sx;
+    if (!v || v.wk || !d) return;
+
+    this.world.abortDiscipleWork(v);
+    if (v.br) this.world.brEnd(v);
+    this.disposeKr(v);
+    if (v.fe?.m && v.m?.userData?.b) {
+      v.m.userData.b.remove(v.fe.m);
+      v.fe.m = null;
+    }
+    v.fe = null;
+    v.tr = null;
+    v.zt = null;
+    v.zp = null;
+    v.zc = 0;
+    v.towerWalk = null;
+    if (v.towerOnSect && d.st === 'tower') {
+      v.towerOnSect = false;
+      d.st = 'home';
+      v.hold = 0;
+      v.m.visible = true;
+    }
+    if (d.st === 'raid' && !v.hold && !v.raidWarp && v.m.position.z > -12) {
+      d.st = 'home';
+      d.out = 0;
+      d.isl = -1;
+    }
+    if (d.st === 'heal') {
+      d.st = 'home';
+    }
+    d.rt = null;
+    v.atkMove = null;
+    v.vx = 0;
+    v.vz = 0;
+    v._mv = false;
+
+    const a = v.av2;
+    if (a) {
+      a.lp = null;
+      a.ed = null;
+      a.ld = 0;
+      a.chargeHold = false;
+      a.chargeT = 0;
+      a.chargeDur = 0;
+      a.chargeFxCd = 0;
+      a.pendingCharge = false;
+      a.chargeSeq = null;
+      a.chargeStepIdx = 0;
+      a.pendingSkill = null;
+      a.comboPause = 0;
+      a.readyT = 0;
+      a.needReady = 0;
+      a.swt = 0;
+      a.cd = 0;
+      a.rvx = 0;
+      a.rvz = 0;
+      a.jumpT = 0;
+    }
+
+    const pv = this.towerArenaParties.find((x) => x.vsIdx === vsIdx);
+    if (pv) {
+      pv.vx = 0;
+      pv.vz = 0;
+      pv.chargeHold = false;
+      pv.chargeT = 0;
+      pv.chargeDur = 0;
+      pv.chargeFxCd = 0;
+      pv.pendingCharge = false;
+      pv.chargeSeq = null;
+      pv.chargeStepIdx = 0;
+      pv.pendingSkill = null;
+      pv.comboPause = 0;
+      pv.readyT = 0;
+      pv.needReady = 0;
+      pv.entryWaitT = 0;
+      pv.spawnWaitT = 0;
+      pv.jumpT = 0;
     }
   }
 
@@ -18254,7 +18352,7 @@ export class SectSystem {
             }
           }
         }
-      } else if (!pz && tt && !inComboBurst && a.mvg && !holdFooting) {
+      } else if (!isManualHero && !pz && tt && !inComboBurst && a.mvg && !holdFooting) {
         a.flankA += dt * 0.1 * combatMoveMul * (a.strafeDir || 1);
       }
 
@@ -21876,6 +21974,7 @@ export class SectSystem {
       if (!v || v.wk || !d) continue;
       if (d.st !== 'home' || d.ko) continue;
       if (v.hold || (v.drop || 0) > 0) continue;
+      if (this.world.manualControl.active && this.world.manualControl.vsIdx === i) continue;
       if (v.job || v.carry || v.fe || v.task || v.pk || v.br) continue;
       if (d.as || d.dao || d.houseUp || this.isDiscipleOnboarding(d)) continue;
       if (this.ceremonyParticipants.includes(v) || v.ceremonyFinish || d.ceremony) continue;
@@ -23789,14 +23888,14 @@ export class SectSystem {
       if (p.shieldT > 0) p.shieldT = Math.max(0, p.shieldT - dt);
       if (p.teamAtkBuffT > 0) p.teamAtkBuffT = Math.max(0, p.teamAtkBuffT - dt);
 
-      // Phase 1 after landing: walk forward onto the arena before any monster spawns
+      // Phase 1 after landing: walk forward onto the arena before any monster spawns (skip auto-walk if manual)
       if (pv.introPhase === 'walk') {
         pv.waitingRespawn = false;
         const destX = pv.walkToX ?? pv.tx;
         const destZ = pv.walkToZ ?? pv.tz;
         const wdx = destX - pv.x;
         const wdz = destZ - pv.z;
-        const wdd = Math.hypot(wdx, wdz);
+        const wdd = isManualTower ? 0 : Math.hypot(wdx, wdz);
         pv.y += (surfY - pv.y) * Math.min(1, dt * 10);
         v.atkMove = null;
         if (wdd > 0.14) {
@@ -23871,10 +23970,10 @@ export class SectSystem {
           pv.tz = sp.z;
           pv.yaw = Math.atan2(sp.x - pv.x, sp.z - pv.z);
           pv.flankA = Math.atan2(pv.z - sp.z, pv.x - sp.x);
-          pv.introPhase = 'spawn_wait';
-          pv.spawnWaitT = 1.25;
-          pv.entryWaitT = 1.25;
-          pv.readyT = 1.25;
+          pv.introPhase = isManualTower ? 'ready' : 'spawn_wait';
+          pv.spawnWaitT = isManualTower ? 0 : 1.25;
+          pv.entryWaitT = isManualTower ? 0 : 1.25;
+          pv.readyT = isManualTower ? 0 : 1.25;
 
           const evInit = this.towerArenaEnemies.find((x) => x.id === fresh.id && !x.despawnMode);
           if (isArenaVisible && !this.FAR) {
@@ -24023,7 +24122,13 @@ export class SectSystem {
 
       // Phase 2 after monster spawns: brief standoff pause so monster clearly appears before combat starts
       if (pv.introPhase === 'spawn_wait') {
-        pv.spawnWaitT = Math.max(0, (pv.spawnWaitT || 0) - dt * (isManualTower ? 2.2 : 1));
+        if (isManualTower) {
+          pv.introPhase = 'ready';
+          pv.spawnWaitT = 0;
+          pv.entryWaitT = 0;
+          pv.readyT = 0;
+        } else {
+        pv.spawnWaitT = Math.max(0, (pv.spawnWaitT || 0) - dt);
         pv.entryWaitT = pv.spawnWaitT;
         pv.readyT = Math.max(pv.readyT, pv.spawnWaitT);
         const brake = Math.exp(-14 * dt);
@@ -24057,6 +24162,7 @@ export class SectSystem {
         rig.chargeHold = false;
         this.syncTowerMemberToDisciple(p);
         continue;
+        }
       }
 
       if ((pv.entryWaitT || 0) > 0) {
@@ -24249,8 +24355,6 @@ export class SectSystem {
           pv.yaw = distToEnemy <= Math.max(baseRange + 1.8, 3.2) ? aimYaw : (mcTower.aimYaw ?? pv.yaw);
         } else if (Math.hypot(mcTower.moveX, mcTower.moveZ) > 0.06) {
           pv.yaw = Math.atan2(mcTower.moveX, mcTower.moveZ);
-        } else if (distToEnemy <= Math.max(baseRange + 1.6, 2.8)) {
-          pv.yaw = aimYaw;
         }
       } else {
         pv.yaw = moving && dd > 1.25 && !inStrikeReach && pv.swt <= 0 && Math.hypot(pv.vx, pv.vz) > 0.25 ? Math.atan2(pv.vx, pv.vz) : aimYaw;
@@ -25375,8 +25479,8 @@ export class SectSystem {
         boughtThisVisit: false,
         merchantName: TRAVELING_MERCHANTS[0].name,
         merchantTitle: TRAVELING_MERCHANTS[0].title,
-        nextVisitInSec: 36,
-        visitIntervalSec: 60,
+        nextVisitInSec: 18,
+        visitIntervalSec: 42,
         lastReceipt: null,
         history: [],
       },
@@ -25422,6 +25526,8 @@ export class SectSystem {
       if (!cur.merchant.merchantTitle) cur.merchant.merchantTitle = def.merchant.merchantTitle;
       if (typeof cur.merchant.nextVisitInSec !== 'number' || !Number.isFinite(cur.merchant.nextVisitInSec)) {
         cur.merchant.nextVisitInSec = def.merchant.nextVisitInSec;
+      } else if (cur.merchant.nextVisitInSec > 45) {
+        cur.merchant.nextVisitInSec = 42;
       }
       if (typeof cur.merchant.visitIntervalSec !== 'number' || !Number.isFinite(cur.merchant.visitIntervalSec)) {
         cur.merchant.visitIntervalSec = def.merchant.visitIntervalSec;
@@ -25439,12 +25545,29 @@ export class SectSystem {
   public getWarehouseSlots(): number {
     const whLv = this.BL(4);
     if (whLv <= 0) return 0;
-    return Math.min(4, 1 + Math.floor((whLv - 1) / 2));
+    return Math.min(4, 2 + Math.floor((whLv - 1) / 2));
   }
 
   public getShopCategoryCap(): number {
     const mktLv = Math.max(1, this.BL(36));
     return 8 + 4 * mktLv;
+  }
+
+  public getAutoProcessReserve(): number {
+    const capR = Math.max(60, this.world.capR || 90);
+    return Math.max(8, Math.min(28, Math.round(capR * 0.16)));
+  }
+
+  public getMerchantVisitInterval(mktLv = this.BL(36)): number {
+    return Math.max(24, 42 - Math.min(18, Math.max(0, mktLv - 1) * 3));
+  }
+
+  public getMerchantBatchCap(mktLv = this.BL(36)): number {
+    return 14 + 6 * Math.max(1, mktLv);
+  }
+
+  private getMerchantSellMultiplier(mktLv = this.BL(36)): number {
+    return 1 + 0.10 * Math.max(0, mktLv - 1);
   }
 
   private getRawStock(rk: RawResourceKey): number {
@@ -25458,6 +25581,15 @@ export class SectSystem {
   private canAffordRecipeInputs(rec: ProcessingRecipe): boolean {
     for (const [rk, amt] of Object.entries(rec.inputs) as [RawResourceKey, number][]) {
       if (this.getRawStock(rk) < amt) return false;
+    }
+    return true;
+  }
+
+  private canAffordAutoRecipeInputs(rec: ProcessingRecipe): boolean {
+    const reserve = this.getAutoProcessReserve();
+    for (const [rk, amt] of Object.entries(rec.inputs) as [RawResourceKey, number][]) {
+      const floor = rk === 'food' ? 0 : reserve;
+      if (this.getRawStock(rk) - amt < floor) return false;
     }
     return true;
   }
@@ -25521,27 +25653,47 @@ export class SectSystem {
     const eligible = PROCESSING_RECIPES.filter((rec) => {
       if (rec.minWarehouseLv && whLv < rec.minWarehouseLv) return false;
       if (!ind.enabledCategories[rec.category]) return false;
-      if (!this.canAffordRecipeInputs(rec)) return false;
+      if (!this.canAffordAutoRecipeInputs(rec)) return false;
       return this.getCategoryStockAndQueuedCount(rec.category, ind) < catCap;
     });
     if (!eligible.length) return null;
 
+    const reserve = this.getAutoProcessReserve();
+    const capR = Math.max(60, this.world.capR || 90);
     const n = PROCESSING_RECIPES.length;
     const cursor = ind.categoryCycleIdx || 0;
     let bestRec: ProcessingRecipe | null = null;
     let bestScore = 1e9;
+
     for (let offset = 0; offset < n; offset++) {
       const idx = (cursor + offset) % n;
       const rec = PROCESSING_RECIPES[idx];
       if (!eligible.includes(rec)) continue;
+
       const itemStock = (ind.stock[rec.id] || 0) + ind.jobs.filter((j) => j.recipeId === rec.id).length;
       const catStock = this.getCategoryStockAndQueuedCount(rec.category, ind);
-      const score = itemStock * 10 + catStock + offset * 0.01;
+
+      // Prefer recipes consuming the most abundant raw resources above reserve
+      let surplusRatioSum = 0;
+      let inputKinds = 0;
+      for (const [rk, amt] of Object.entries(rec.inputs) as [RawResourceKey, number][]) {
+        const floor = rk === 'food' ? 0 : reserve;
+        const denom = rk === 'food' ? 45 : Math.max(20, capR - reserve);
+        const surplus = Math.max(0, this.getRawStock(rk) - floor - amt);
+        surplusRatioSum += Math.min(1.5, surplus / denom);
+        inputKinds++;
+      }
+      const avgSurplus = inputKinds > 0 ? surplusRatioSum / inputKinds : 0;
+      const tierBonus = (rec.minWarehouseLv || 1) * 1.2 + rec.basePrice * 0.04;
+
+      // Lower score wins: balance stock across items/categories while draining abundant raw mats first
+      const score = itemStock * 10 + catStock * 1.2 - avgSurplus * 9 - tierBonus + offset * 0.01;
       if (score < bestScore) {
         bestScore = score;
         bestRec = rec;
       }
     }
+
     if (bestRec) {
       const chosenIdx = PROCESSING_RECIPES.indexOf(bestRec);
       ind.categoryCycleIdx = (chosenIdx + 1) % n;
@@ -25586,20 +25738,56 @@ export class SectSystem {
       return;
     }
 
-    // Shuffle stocked items and pick 1..4 distinct items with random quantities
-    const pool = stocked.slice().sort(() => Math.random() - 0.5);
-    const pickCount = Math.min(pool.length, 1 + Math.floor(Math.random() * Math.min(4, pool.length)));
-    const mktBonus = 1 + 0.08 * Math.max(0, this.BL(36) - 1);
+    const mktLv = this.BL(36);
+    const mktBonus = this.getMerchantSellMultiplier(mktLv);
+    const batchCap = this.getMerchantBatchCap(mktLv);
+    const totalAvail = stocked.reduce((s, r) => s + Math.max(0, ind.stock[r.id] || 0), 0);
+
+    // Sort highest-stocked items first (tie-break slightly random so visits feel lively)
+    const ordered = stocked
+      .slice()
+      .sort((a, b) => (ind.stock[b.id] || 0) - (ind.stock[a.id] || 0) + (Math.random() - 0.5) * 0.5);
+
+    const qtyById = new Map<string, number>();
+    if (totalAvail <= batchCap) {
+      // Clear entire shelf cleanly when within merchant cart capacity
+      for (const rec of ordered) {
+        qtyById.set(rec.id, Math.max(0, ind.stock[rec.id] || 0));
+      }
+    } else {
+      // Distribute batchCap fairly, clearing largest stacks evenly
+      let remaining = batchCap;
+      for (const rec of ordered) {
+        if (remaining <= 0) break;
+        const avail = Math.max(0, ind.stock[rec.id] || 0);
+        const share = Math.max(1, Math.round((avail / totalAvail) * batchCap));
+        const take = Math.min(avail, remaining, share);
+        if (take > 0) {
+          qtyById.set(rec.id, take);
+          remaining -= take;
+        }
+      }
+      // Spend any leftover cart capacity cleanly
+      for (const rec of ordered) {
+        if (remaining <= 0) break;
+        const avail = Math.max(0, ind.stock[rec.id] || 0);
+        const cur = qtyById.get(rec.id) || 0;
+        const extra = Math.min(remaining, avail - cur);
+        if (extra > 0) {
+          qtyById.set(rec.id, cur + extra);
+          remaining -= extra;
+        }
+      }
+    }
+
     const items: MerchantSaleItem[] = [];
     let totalQty = 0;
     let totalCoins = 0;
 
-    for (let i = 0; i < pickCount; i++) {
-      const rec = pool[i];
+    for (const rec of ordered) {
+      const qty = qtyById.get(rec.id) || 0;
+      if (qty <= 0) continue;
       const avail = Math.max(0, ind.stock[rec.id] || 0);
-      if (avail <= 0) continue;
-      const maxTake = Math.max(1, Math.min(avail, Math.ceil(avail * (0.45 + Math.random() * 0.45))));
-      const qty = Math.max(1, Math.min(avail, 1 + Math.floor(Math.random() * maxTake)));
       ind.stock[rec.id] = Math.max(0, avail - qty);
       const unitPrice = Math.max(1, Math.round(rec.basePrice * mktBonus));
       const itemCoins = unitPrice * qty;
@@ -25679,7 +25867,8 @@ export class SectSystem {
       }
     }
 
-    // 2. Fill free processing slots from manual queue first, then auto-process across enabled shop categories
+    // 2. Fill free processing slots from manual queue (if any) then auto-process surplus resources
+    const catCap = this.getShopCategoryCap();
     if (maxSlots > 0 && ind.jobs.length < maxSlots) {
       for (let qi = 0; qi < ind.manualQueue.length && ind.jobs.length < maxSlots; ) {
         const recId = ind.manualQueue[qi];
@@ -25696,7 +25885,6 @@ export class SectSystem {
       }
 
       if (ind.autoProcess) {
-        const catCap = this.getShopCategoryCap();
         let guard = 0;
         while (ind.jobs.length < maxSlots && guard < 8) {
           guard++;
@@ -25707,20 +25895,26 @@ export class SectSystem {
       }
     }
 
-    // 3. Visiting Merchant cycle
+    // 3. Automatic Visiting Merchant cycle
     const mktLv = this.BL(36);
-    const visitInterval = Math.max(35, 65 - Math.min(20, mktLv * 3));
+    const visitInterval = this.getMerchantVisitInterval(mktLv);
+    const totalCap = catCap * SHOP_CATEGORY_ORDER.length;
     const totalStock = PROCESSING_RECIPES.reduce((s, r) => s + Math.max(0, ind.stock[r.id] || 0), 0);
     const merch = ind.merchant;
     merch.visitIntervalSec = visitInterval;
 
     if (!merch.active) {
       merch.phase = 'idle';
+      // Accelerate merchant arrival when shelves reach 65%+ full
+      if (totalStock >= Math.max(10, Math.floor(totalCap * 0.65)) && merch.nextVisitInSec > 8) {
+        merch.nextVisitInSec = 8;
+      }
       merch.nextVisitInSec = Math.max(0, merch.nextVisitInSec - 1);
       if (merch.nextVisitInSec <= 0) {
         if (totalStock > 0 && !this.world.merchantNpc) {
           const mIdx = Math.floor(Math.random() * TRAVELING_MERCHANTS.length);
           const mDef = TRAVELING_MERCHANTS[mIdx];
+          const browseSec = 4;
           merch.active = true;
           merch.phase = 'arriving';
           merch.phaseT = 0;
@@ -25732,9 +25926,9 @@ export class SectSystem {
             () => {
               const cur = this.ensureIndustryState();
               cur.merchant.phase = 'browsing';
-              cur.merchant.phaseT = 6;
+              cur.merchant.phaseT = browseSec;
               if (this.world.merchantNpc) {
-                this.world.merchantNpc.browseDur = 6;
+                this.world.merchantNpc.browseDur = browseSec;
                 this.world.merchantNpc.browseElapsed = 0;
               }
               const b = this.Bf(36) || this.Bf(4);
@@ -25743,11 +25937,11 @@ export class SectSystem {
               }
             },
             mDef.name,
-            6
+            browseSec
           );
           this.cb.tk(`🧳 ${mDef.name} (${mDef.title}) เปิดประตูมิติการค้าแวะมาชมสินค้าที่ร้านค้าสำนัก...`, -1);
         } else {
-          merch.nextVisitInSec = 8;
+          merch.nextVisitInSec = 5;
         }
       }
     } else {
@@ -25860,12 +26054,15 @@ export class SectSystem {
     const maxSlots = this.getWarehouseSlots();
     const speedMult = this.getProcessingSpeedMult();
     const catCap = this.getShopCategoryCap();
+    const totalCap = catCap * SHOP_CATEGORY_ORDER.length;
+    const reservePerRes = this.getAutoProcessReserve();
     const procWorkers = this.world.vs.filter((v) => !!v.proc);
     const arrivedWorkers = procWorkers.filter((v) => !v._mv).length;
     const farmLv = this.BL(35);
     const whLv = this.BL(4);
     const mktLv = this.BL(36);
-    const mktBonus = 1 + 0.08 * Math.max(0, mktLv - 1);
+    const mktBonus = this.getMerchantSellMultiplier(mktLv);
+    const merchantBatchCap = this.getMerchantBatchCap(mktLv);
 
     const factories = ([
       { nt: 0, rk: 'wood' as RawResourceKey, stock: Math.floor(this.world.wood) },
@@ -25905,13 +26102,32 @@ export class SectSystem {
       };
     });
 
+    const stockedItems: Array<{
+      id: string;
+      icon: string;
+      name: string;
+      qty: number;
+      unitPrice: number;
+      subtotalCoins: number;
+    }> = [];
+
     const categories = SHOP_CATEGORY_ORDER.map((catId) => {
       const meta = SHOP_CATEGORIES[catId];
       const recipes = PROCESSING_RECIPES.filter((r) => r.category === catId).map((r) => {
         const qty = ind.stock[r.id] || 0;
         const locked = Boolean(r.minWarehouseLv && whLv < r.minWarehouseLv);
-        const canAfford = !locked && this.canAffordRecipeInputs(r);
+        const canAfford = !locked && this.canAffordAutoRecipeInputs(r);
         const unitSell = Math.max(1, Math.round(r.basePrice * mktBonus));
+        if (qty > 0) {
+          stockedItems.push({
+            id: r.id,
+            icon: r.icon,
+            name: r.name,
+            qty,
+            unitPrice: unitSell,
+            subtotalCoins: unitSell * qty,
+          });
+        }
         return {
           ...r,
           stock: qty,
@@ -25931,12 +26147,21 @@ export class SectSystem {
       };
     });
 
+    stockedItems.sort((a, b) => b.qty - a.qty);
+    const totalStock = categories.reduce((s, c) => s + c.totalStock, 0);
+    const stockValueCoins = stockedItems.reduce((s, it) => s + it.subtotalCoins, 0);
+    const hasAnySurplus =
+      this.world.food >= 2 ||
+      factories.some((f) => f.stock > reservePerRes + 3);
+
     return {
       whLv,
       farmLv,
       mktLv,
       maxSlots,
       speedMult,
+      reservePerRes,
+      hasAnySurplus,
       activeWorkerCount: procWorkers.length,
       arrivedWorkerCount: arrivedWorkers,
       autoProcess: ind.autoProcess,
@@ -25954,7 +26179,11 @@ export class SectSystem {
       farmFertilized: this.fz > 0,
       farmFertRemainSec: this.fz,
       categories,
-      totalStock: categories.reduce((s, c) => s + c.totalStock, 0),
+      stockedItems,
+      totalStock,
+      totalCap,
+      stockValueCoins,
+      merchantBatchCap,
       totalProcessed: ind.totalProcessed,
       totalSoldItems: ind.totalSoldItems,
       totalSoldCoins: ind.totalSoldCoins,

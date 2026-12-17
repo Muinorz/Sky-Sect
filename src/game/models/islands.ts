@@ -1848,9 +1848,9 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
   const zones: MonsterZoneVisual[] = [];
 
   const plateauTiles: [number, number][] = [];
-  for (let i = -5; i <= 5; i++) {
-    for (let j = -5; j <= 5; j++) {
-      if (Math.hypot(i, j) <= 5.45) plateauTiles.push([i, j]);
+  for (let i = -6; i <= 6; i++) {
+    for (let j = -6; j <= 6; j++) {
+      if (Math.hypot(i, j) <= 6.25) plateauTiles.push([i, j]);
     }
   }
 
@@ -1960,7 +1960,7 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
 
     plateauTiles.forEach(([i, j], k) => {
       const dist = Math.hypot(i, j);
-      const edgeMix = Math.max(0, Math.min(1, (dist - 3.0) / 2.5));
+      const edgeMix = Math.max(0, Math.min(1, (dist - 3.6) / 2.65));
       const toneJitter = 0.91 + ((Math.abs(i * 11 + j * 17 + zi * 5) % 7) / 6) * 0.14;
       cTmp.copy(zCol).lerp(rimTint, edgeMix * 0.55).multiplyScalar(toneJitter);
       cMidTmp.copy(cTmp).lerp(darkEarth, 0.68);
@@ -1999,10 +1999,10 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
     plateau.add(top, mid, dirt);
 
     // Clean basalt cliff collar & sculpted abyssal rock root tucked seamlessly at cy - 0.660
-    const collar = mkMesh(gCyl(5.05, 3.85, 1.25, 8), 0x624e3d, 0, cy - 1.285, 0, plateau, 0, abyssRockOpts);
+    const collar = mkMesh(gCyl(5.82, 4.45, 1.25, 8), 0x624e3d, 0, cy - 1.285, 0, plateau, 0, abyssRockOpts);
     collar.castShadow = false;
 
-    const mainRoot = mkMesh(gCone(3.6, 4.9, 6), 0x564334, 0, cy - 3.95, 0, plateau, 0, abyssRockOpts);
+    const mainRoot = mkMesh(gCone(4.15, 5.2, 6), 0x564334, 0, cy - 4.1, 0, plateau, 0, abyssRockOpts);
     mainRoot.rotation.x = Math.PI;
     mainRoot.castShadow = false;
 
@@ -2031,7 +2031,7 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
     }
 
     // Subtle carved martial arena ring on plateau floor
-    const arenaRing = mkMesh(gTorus(4.78, 0.055, 4, 16), 0x5a5146, 0, cy + 0.015, 0, plateau, zoneColor, {
+    const arenaRing = mkMesh(gTorus(5.52, 0.055, 4, 16), 0x5a5146, 0, cy + 0.015, 0, plateau, zoneColor, {
       roughness: 0.72,
       emissiveIntensity: 0.22,
       tex: 'stone',
@@ -2041,9 +2041,9 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
     arenaRing.receiveShadow = true;
 
     for (const [tx, tz, rot, col] of [
-      [-3.1, -2.4, 0.45, 0x3b5978],
-      [3.3, 2.2, -0.65, 0x4c5864],
-      [-2.8, 3.1, 0.92, 0x8a3e2d],
+      [-3.5, -2.7, 0.45, 0x3b5978],
+      [3.7, 2.5, -0.65, 0x4c5864],
+      [-3.1, 3.5, 0.92, 0x8a3e2d],
     ] as const) {
       const sh = mkMesh(gBox(0.085, 0.012, 0.062), col, tx, cy + 0.012, tz, plateau, 0, {
         roughness: 0.8,
@@ -2054,12 +2054,12 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
       sh.castShadow = false;
     }
 
-    // Zone-themed shrines & clean obelisks around the outer rim (r ~ 4.45, clear of battle arena center)
+    // Zone-themed shrines & clean obelisks around the outer rim (r ~ 5.2, clear of battle arena center)
     const themeIdx = zi % 4;
     const shrineAngles = [0.65, 2.55, -1.85];
     shrineAngles.forEach((ang, sIdx) => {
-      const ox = Math.cos(ang) * 4.45;
-      const oz = Math.sin(ang) * 4.45;
+      const ox = Math.cos(ang) * 5.2;
+      const oz = Math.sin(ang) * 5.2;
       if (sIdx === 0) {
         colliders.push({ x: cx + ox, z: cz + oz, r: 0.6 });
         const pil = grp(plateau, ox, cy, oz);
@@ -2110,8 +2110,8 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
     const dist = Math.hypot(vx, vz) || 1;
     const ux = vx / dist;
     const uz = vz / dist;
-    const startEdge = 5.4;
-    const endEdge = prevCenter ? 5.4 : 0.6;
+    const startEdge = 6.1;
+    const endEdge = prevCenter ? 6.1 : 0.6;
     const span = Math.max(2.0, dist - startEdge - endEdge);
     const steps = Math.max(3, Math.floor(span / 1.8));
     for (let s = 1; s <= steps; s++) {
@@ -2328,27 +2328,27 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
     texRepeat: 1.5,
   };
 
-  // Ancient weathered basalt & dark moss floating plateau matching Monster Islands style
-  const rimSlab = mkMesh(gBox(7.85, 0.28, 7.85), 0x45493a, 0, -0.02, 0, root, 0x10130e, mossRockOpts);
+  // Ancient weathered basalt & dark moss floating plateau matching Monster Islands scale
+  const rimSlab = mkMesh(gBox(11.0, 0.28, 11.0), 0x45493a, 0, -0.02, 0, root, 0x10130e, mossRockOpts);
   rimSlab.receiveShadow = true;
   rimSlab.castShadow = false;
   // Cracked, shifted lower stone strata with uneven erosion
-  const s1 = mkMesh(gBox(7.35, 0.3, 7.25), 0x4a433b, -0.08, -0.3, 0.06, root, 0, stoneRockOpts);
+  const s1 = mkMesh(gBox(10.3, 0.3, 10.2), 0x4a433b, -0.08, -0.3, 0.06, root, 0, stoneRockOpts);
   s1.rotation.y = 0.03;
-  const s2 = mkMesh(gBox(6.45, 0.38, 6.55), 0x3b352f, 0.1, -0.62, -0.05, root, 0, stoneRockOpts);
+  const s2 = mkMesh(gBox(9.1, 0.38, 9.2), 0x3b352f, 0.1, -0.62, -0.05, root, 0, stoneRockOpts);
   s2.rotation.y = -0.04;
-  mkMesh(gCyl(3.55, 2.05, 0.86, 7), 0x35312e, 0, -1.12, 0, root, 0, stoneRockOpts);
-  const underSpike = mkMesh(gCone(2.15, 3.25, 6), 0x2d2927, 0, -2.92, 0, root, 0x140f0c, stoneRockOpts);
+  mkMesh(gCyl(4.85, 2.8, 0.86, 7), 0x35312e, 0, -1.12, 0, root, 0, stoneRockOpts);
+  const underSpike = mkMesh(gCone(2.95, 3.6, 6), 0x2d2927, 0, -3.1, 0, root, 0x140f0c, stoneRockOpts);
   underSpike.rotation.x = Math.PI;
   underSpike.rotation.y = 0.4;
 
   // Jagged crumbling rock buttresses & hanging shards beneath the ruined island
   const flankSpecs: [number, number, number, number, number, number][] = [
-    [2.35, 1.55, 1.25, 2.35, 0x463e37, 0.12],
-    [-2.4, 1.75, 1.18, 2.65, 0x38322d, -0.1],
-    [2.15, -2.15, 1.05, 1.95, 0x423a33, 0.08],
-    [-2.25, -1.95, 1.32, 2.55, 0x332e2a, -0.14],
-    [0.15, 2.65, 0.88, 1.55, 0x3f3831, 0.06],
+    [3.3, 2.2, 1.5, 2.55, 0x463e37, 0.12],
+    [-3.35, 2.45, 1.4, 2.85, 0x38322d, -0.1],
+    [3.05, -3.05, 1.25, 2.15, 0x423a33, 0.08],
+    [-3.15, -2.75, 1.55, 2.75, 0x332e2a, -0.14],
+    [0.2, 3.7, 1.1, 1.75, 0x3f3831, 0.06],
   ];
   for (const [fx, fz, fr, fh, col, tilt] of flankSpecs) {
     const crag = mkMesh(gCone(fr, fh, 5), col, fx, -0.95 - fh * 0.42, fz, root, 0, stoneRockOpts);
@@ -2356,13 +2356,13 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
     crag.castShadow = false;
   }
 
-  // Orbiting fractured stone debris chunks floating strictly outside corners (r<=5.55), stepping stones (r<=5.91), and rune halo (r<=6.20)
+  // Orbiting fractured stone debris chunks floating strictly outside corners and rune halo
   const debrisChunks: { mesh: THREE.Mesh; ang: number; rad: number; baseY: number; spd: number }[] = [];
   for (let d = 0; d < 10; d++) {
     const ang = (d / 10) * Math.PI * 2 + 0.25;
-    const rad = 6.58 + (d % 3) * 0.35;
+    const rad = 8.95 + (d % 3) * 0.4;
     const baseY = -0.78 + (d % 4) * 0.36;
-    const size = 0.17 + (d % 3) * 0.06;
+    const size = 0.19 + (d % 3) * 0.06;
     const chunk = mkMesh(
       gDodeca(size, 0),
       d % 2 === 0 ? 0x463f38 : 0x34312d,
@@ -2379,15 +2379,15 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
     debrisChunks.push({ mesh: chunk, ang, rad, baseY, spd: 0.08 + (d % 3) * 0.03 });
   }
 
-  // Static energy crystal cluster embedded halfway inside the broken underside rock tip (y = -4.545)
-  const coreGroup = grp(root, 0, -4.12, 0);
-  const coreMats = buildEmbeddedCrystalCore(coreGroup, 0xff8c3a, 0xd44b18, 0.96, 0xffaa55, true);
+  // Static energy crystal cluster embedded halfway inside the broken underside rock tip
+  const coreGroup = grp(root, 0, -4.45, 0);
+  const coreMats = buildEmbeddedCrystalCore(coreGroup, 0xff8c3a, 0xd44b18, 1.05, 0xffaa55, true);
 
   // Broken mossy stepping stones drifting WSW toward the main island
   const bridgeSteps: [number, number, number, number, number][] = [
-    [-4.35, -0.06, 0.22, 0.54, 0.08],
-    [-4.95, -0.14, 0.4, 0.46, -0.11],
-    [-5.48, -0.22, 0.56, 0.4, 0.12],
+    [-5.95, -0.06, 0.28, 0.56, 0.08],
+    [-6.58, -0.14, 0.46, 0.48, -0.11],
+    [-7.15, -0.22, 0.64, 0.42, 0.12],
   ];
   const stepRunes: THREE.Mesh[] = [];
   for (let s = 0; s < bridgeSteps.length; s++) {
@@ -2407,13 +2407,13 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
   }
 
   // Stepped Weathered Stone Terrace (cleanly separated vertical strata to prevent Z-fighting)
-  const terrace1 = mkMesh(gBox(7.25, 0.18, 7.25), 0x544e44, 0, 0.16, 0, root, 0, stoneRockOpts);
+  const terrace1 = mkMesh(gBox(10.2, 0.18, 10.2), 0x544e44, 0, 0.16, 0, root, 0, stoneRockOpts);
   terrace1.receiveShadow = true;
-  const terrace2 = mkMesh(gBox(6.62, 0.11, 6.62), 0x464139, 0, 0.275, 0, root, 0, stoneRockOpts);
+  const terrace2 = mkMesh(gBox(9.4, 0.11, 9.4), 0x464139, 0, 0.275, 0, root, 0, stoneRockOpts);
   terrace2.receiveShadow = true;
 
-  // Recessed ancient cracked ash-slate fighting mat (5.92 x 5.92, top at 0.350)
-  const arenaFloor = mkMesh(gBox(5.92, 0.024, 5.92), 0x242220, 0, 0.338, 0, root, 0x0b0a09, {
+  // Recessed ancient cracked ash-slate fighting mat (8.6 x 8.6, top at 0.350)
+  const arenaFloor = mkMesh(gBox(8.6, 0.024, 8.6), 0x242220, 0, 0.338, 0, root, 0x0b0a09, {
     roughness: 0.92,
     metalness: 0.06,
     flatShading: true,
@@ -2426,18 +2426,18 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
   const tilePalette = [0x3d3a34, 0x35332d, 0x433f37, 0x383a31];
   for (let gx = 0; gx < 4; gx++) {
     for (let gz = 0; gz < 4; gz++) {
-      const ix = -2.1 + gx * 1.4;
-      const iz = -2.1 + gz * 1.4;
+      const ix = -3.05 + gx * 2.03;
+      const iz = -3.05 + gz * 2.03;
       const hash = (gx * 13 + gz * 7) % 11;
       const chipped = hash === 3 || hash === 8;
-      const sx = chipped ? 1.2 : 1.3;
-      const sz = hash === 5 ? 1.18 : 1.29;
+      const sx = chipped ? 1.76 : 1.9;
+      const sz = hash === 5 ? 1.72 : 1.88;
       const tile = mkMesh(
         gBox(sx, 0.012, sz),
         tilePalette[(gx + gz * 3) % tilePalette.length],
-        ix + ((hash % 3) - 1) * 0.02,
+        ix + ((hash % 3) - 1) * 0.03,
         0.358 + (hash === 2 ? -0.002 : hash === 6 ? 0.002 : 0),
-        iz + (((gx + gz) % 3) - 1) * 0.02,
+        iz + (((gx + gz) % 3) - 1) * 0.03,
         root,
         0,
         stoneRockOpts
@@ -2454,12 +2454,12 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
 
   // Moss patches & fallen rubble clumps along the outer corners (clear of combat center)
   const mossSpots: [number, number, number, number][] = [
-    [-2.72, -2.55, 0.42, 0.34],
-    [2.65, -2.62, 0.48, 0.3],
-    [-2.62, 2.68, 0.38, 0.36],
-    [2.72, 2.52, 0.44, 0.32],
-    [-2.8, 0.55, 0.28, 0.42],
-    [2.78, -0.45, 0.3, 0.4],
+    [-3.95, -3.72, 0.55, 0.44],
+    [3.88, -3.82, 0.62, 0.38],
+    [-3.85, 3.9, 0.5, 0.46],
+    [3.95, 3.68, 0.56, 0.42],
+    [-4.06, 0.75, 0.38, 0.54],
+    [4.04, -0.65, 0.4, 0.52],
   ];
   for (const [mx, mz, sx, sz] of mossSpots) {
     const patch = mkMesh(gBox(sx, 0.014, sz), 0x3b4e30, mx, 0.368, mz, root, 0, mossRockOpts);
@@ -2469,12 +2469,12 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
   }
 
   const rubbleSpots: [number, number, number][] = [
-    [-2.68, -1.92, 0.14],
-    [2.56, -2.18, 0.17],
-    [2.74, 1.88, 0.15],
-    [-2.58, 2.1, 0.13],
-    [1.82, 2.86, 0.16],
-    [-1.92, -2.84, 0.15],
+    [-3.92, -2.8, 0.16],
+    [3.75, -3.15, 0.19],
+    [4.0, 2.75, 0.17],
+    [-3.78, 3.05, 0.15],
+    [2.65, 4.15, 0.18],
+    [-2.8, -4.12, 0.17],
   ];
   for (let i = 0; i < rubbleSpots.length; i++) {
     const [rx, rz, rr] = rubbleSpots[i];
@@ -2485,17 +2485,17 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
   }
 
   // Crumbled, gap-toothed stone border rails (broken segments & leaning chunks)
-  const borderHalf = 3.0;
+  const borderHalf = 4.38;
   const railSegments: [number, number, number, number, number, number, number][] = [
     // [x, z, w, h, d, rotY, rotZ]
-    [-1.95, -borderHalf, 1.9, 0.16, 0.22, 0.02, 0.03],
-    [1.92, -borderHalf, 1.85, 0.16, 0.22, -0.04, -0.05],
-    [-1.8, borderHalf, 2.05, 0.14, 0.22, -0.03, 0.02],
-    [1.75, borderHalf, 1.65, 0.12, 0.22, 0.06, -0.06],
-    [-borderHalf, -1.7, 0.22, 0.15, 2.0, 0.03, 0],
-    [-borderHalf, 1.8, 0.22, 0.12, 1.85, -0.05, 0],
-    [borderHalf, -1.55, 0.22, 0.16, 2.2, -0.02, 0],
-    [borderHalf, 1.95, 0.22, 0.11, 1.45, 0.06, 0],
+    [-2.8, -borderHalf, 2.75, 0.16, 0.24, 0.02, 0.03],
+    [2.75, -borderHalf, 2.65, 0.16, 0.24, -0.04, -0.05],
+    [-2.62, borderHalf, 2.95, 0.14, 0.24, -0.03, 0.02],
+    [2.55, borderHalf, 2.38, 0.12, 0.24, 0.06, -0.06],
+    [-borderHalf, -2.48, 0.24, 0.15, 2.85, 0.03, 0],
+    [-borderHalf, 2.6, 0.24, 0.12, 2.65, -0.05, 0],
+    [borderHalf, -2.25, 0.24, 0.16, 3.1, -0.02, 0],
+    [borderHalf, 2.82, 0.24, 0.11, 2.15, 0.06, 0],
   ];
   for (const [rx, rz, rw, rh, rd, ry, rzz] of railSegments) {
     const seg = mkMesh(gBox(rw, rh, rd), 0x564f45, rx, 0.345 + rh * 0.5, rz, root, 0, stoneRockOpts);
@@ -2506,11 +2506,11 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
 
   // Dim ancient etched battle rune lines across the worn floor (raised cleanly above tilted flagstones)
   const crackLineOpts = { emissiveIntensity: 0.42, roughness: 0.65, metalness: 0.18, tex: 'none' as const };
-  mkMesh(gBox(4.7, 0.004, 0.042), 0x7c4a2e, 0, 0.374, 0, root, 0x9c461c, crackLineOpts);
-  mkMesh(gBox(0.042, 0.004, 4.7), 0x7c4a2e, 0, 0.377, 0, root, 0x9c461c, crackLineOpts);
+  mkMesh(gBox(6.8, 0.004, 0.046), 0x7c4a2e, 0, 0.374, 0, root, 0x9c461c, crackLineOpts);
+  mkMesh(gBox(0.046, 0.004, 6.8), 0x7c4a2e, 0, 0.377, 0, root, 0x9c461c, crackLineOpts);
 
   // Flush cracked center Martial Seal ring & fractured octagonal inner seal (top <= 0.392, below surface 0.398)
-  const centerRing = mkMesh(gTorus(1.22, 0.016, 4, 24), 0xc46b38, 0, 0.376, 0, root, 0xb84a18, {
+  const centerRing = mkMesh(gTorus(1.75, 0.02, 4, 24), 0xc46b38, 0, 0.376, 0, root, 0xb84a18, {
     emissiveIntensity: 0.52,
     roughness: 0.55,
     metalness: 0.25,
@@ -2518,7 +2518,7 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
     unique: true,
   });
   centerRing.rotation.x = Math.PI / 2;
-  const innerSqRing = mkMesh(gTorus(0.7, 0.012, 4, 8), 0x8f6b46, 0, 0.378, 0, root, 0x8a4218, {
+  const innerSqRing = mkMesh(gTorus(1.0, 0.015, 4, 8), 0x8f6b46, 0, 0.378, 0, root, 0x8a4218, {
     emissiveIntensity: 0.46,
     roughness: 0.58,
     metalness: 0.35,
@@ -2529,9 +2529,9 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
 
   // Worn cracked entrance steps on South & West sides
   for (let st = 0; st < 2; st++) {
-    const sStep = mkMesh(gBox(1.85 - st * 0.2, 0.11, 0.3), 0x524b41, 0, 0.14 + st * 0.1, 3.45 - st * 0.22, root, 0, stoneRockOpts);
+    const sStep = mkMesh(gBox(2.35 - st * 0.22, 0.11, 0.32), 0x524b41, 0, 0.14 + st * 0.1, 4.95 - st * 0.25, root, 0, stoneRockOpts);
     sStep.rotation.z = st === 0 ? -0.02 : 0.015;
-    const wStep = mkMesh(gBox(0.3, 0.11, 1.7 - st * 0.2), 0x524b41, -3.45 + st * 0.22, 0.14 + st * 0.1, 0, root, 0, stoneRockOpts);
+    const wStep = mkMesh(gBox(0.32, 0.11, 2.2 - st * 0.22), 0x524b41, -4.95 + st * 0.25, 0.14 + st * 0.1, 0, root, 0, stoneRockOpts);
     wStep.rotation.x = st === 0 ? 0.02 : -0.015;
   }
 
@@ -2540,18 +2540,18 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
   const orbBaseY: number[] = [];
   const corners: [number, number, number, number, number][] = [
     // [x, z, pillarH, tiltX, tiltZ]
-    [-3.22, -3.22, 1.18, 0.05, 0.07],
-    [3.22, -3.22, 0.96, -0.04, -0.08],
-    [-3.22, 3.22, 0.82, 0.06, -0.05],
-    [3.22, 3.22, 1.12, -0.05, 0.04],
+    [-4.65, -4.65, 1.24, 0.05, 0.07],
+    [4.65, -4.65, 1.02, -0.04, -0.08],
+    [-4.65, 4.65, 0.88, 0.06, -0.05],
+    [4.65, 4.65, 1.18, -0.05, 0.04],
   ];
   for (let i = 0; i < corners.length; i++) {
     const [cx, cz, ph, tx, tz] = corners[i];
     const pil = grp(root, cx, 0.34, cz);
-    mkMesh(gBox(0.62, 0.28, 0.62), 0x4f4940, 0, 0.12, 0, pil, 0, stoneRockOpts).castShadow = true;
+    mkMesh(gBox(0.68, 0.28, 0.68), 0x4f4940, 0, 0.12, 0, pil, 0, stoneRockOpts).castShadow = true;
     const shaft = grp(pil, 0, 0.24, 0);
     shaft.rotation.set(tx, i * 0.4, tz);
-    mkMesh(gCyl(0.17, 0.23, ph, 6), i % 2 === 0 ? 0x433e37 : 0x3b3d35, 0, ph * 0.5, 0, shaft, 0, stoneRockOpts).castShadow = true;
+    mkMesh(gCyl(0.18, 0.25, ph, 6), i % 2 === 0 ? 0x433e37 : 0x3b3d35, 0, ph * 0.5, 0, shaft, 0, stoneRockOpts).castShadow = true;
     // Iron collar & jagged brazier bowl
     mkMesh(gCyl(0.28, 0.18, 0.14, 6), 0x342f2c, 0, ph + 0.08, 0, shaft, 0, rustedIronOpts).castShadow = true;
     const bowl = mkMesh(gTorus(0.24, 0.036, 4, 6), 0x52453a, 0, ph + 0.16, 0, shaft, 0, rustedIronOpts);
@@ -2569,12 +2569,12 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
     orbBaseY.push(ph + 0.32);
   }
   // Fallen broken pillar drum resting beside SW corner ruin
-  const fallen = mkMesh(gCyl(0.16, 0.18, 0.42, 6), 0x4c463d, -2.65, 0.5, 3.22, root, 0, stoneRockOpts);
+  const fallen = mkMesh(gCyl(0.16, 0.18, 0.42, 6), 0x4c463d, -3.85, 0.5, 4.65, root, 0, stoneRockOpts);
   fallen.rotation.set(Math.PI / 2 - 0.12, 0.5, 0.25);
   fallen.castShadow = true;
 
   // Ancient Crumbled North Monster-Style Gate Archway & Fractured Rune Monolith Stele
-  const northZ = -3.44;
+  const northZ = -4.92;
   mkMesh(gBox(3.55, 0.26, 0.78), 0x443e36, 0, 0.44, northZ, root, 0, stoneRockOpts).castShadow = true;
   // Mossy base cushions on gate
   mkMesh(gBox(0.85, 0.08, 0.42), 0x3b4e30, -1.25, 0.58, northZ + 0.22, root, 0, mossRockOpts);
@@ -2627,7 +2627,7 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
   const haloMats: THREE.MeshStandardMaterial[] = [];
   for (let s = 0; s < 5; s++) {
     const arc = mkMesh(
-      gTorus(6.15, 0.045, 4, 10, Math.PI * 0.24),
+      gTorus(8.35, 0.048, 4, 10, Math.PI * 0.24),
       0xd47838,
       0,
       0,
@@ -2746,7 +2746,7 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
   return {
     group: root,
     position: pos,
-    arenaHalf: 2.68,
+    arenaHalf: 4.15,
     getSurfaceY: () => currentSurfaceY,
     update,
   };

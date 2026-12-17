@@ -6,9 +6,9 @@ import {
   type HudSnapshot,
 } from '../game/engine';
 import {
+  enterManualLandscapeSession,
   fmtCombatNum,
   fmtShortHealTime,
-  lockLandscapeOrientation,
   toLightInk,
 } from '../utils/hudHelpers';
 import { renderSkillNumbers, type SkillNumKind } from '../utils/skillFormat';
@@ -308,7 +308,7 @@ export function FollowBar({
               title="เข้าควบคุมศิษย์คนนี้เล่นเองสไตล์ RoV"
               onClick={() => {
                 if (engine?.enterManualControl(fa.vsIdx)) {
-                  lockLandscapeOrientation();
+                  enterManualLandscapeSession();
                 }
               }}
             >

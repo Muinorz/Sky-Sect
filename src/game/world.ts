@@ -14,7 +14,7 @@ import {
   SKILL_UNLOCK_LVS,
   ZN,
 } from './constants';
-import { getDiscipleMoveSpeed } from './gear';
+import { getDiscipleMoveSpeed, getManualWalkSpeed, MANUAL_JUMP_DURATION, MANUAL_JUMP_HEIGHT } from './gear';
 import { gBox, gCyl, gDodeca, gIco, gSph, grp, mkMesh, pbrMat } from './materials';
 import { buildBuildingMesh, buildResourceNode, buildResourcePileMesh, buildTavern } from './models/buildings';
 import { buildMerchantMesh, buildVillagerMesh, computeVillagerMinBodyY } from './models/characters';
@@ -175,6 +175,9 @@ export interface ManualControlState {
   dashCdMax: number;
   dashVx: number;
   dashVz: number;
+  jumpT: number;
+  jumpDur: number;
+  jumpH: number;
   reqAtkT: number;
   reqSkillIdx: number;
   reqSkillT: number;
@@ -319,6 +322,9 @@ export class WorldState {
     dashCdMax: 1.8,
     dashVx: 0,
     dashVz: 0,
+    jumpT: 0,
+    jumpDur: MANUAL_JUMP_DURATION,
+    jumpH: MANUAL_JUMP_HEIGHT,
     reqAtkT: 0,
     reqSkillIdx: -1,
     reqSkillT: 0,
@@ -1954,6 +1960,9 @@ export class WorldState {
   }
 
   public isDiscipleAvailableToGather(v: VillagerEntity): boolean {
+    if (this.manualControl.active && this.manualControl.vsIdx != null && this.vs[this.manualControl.vsIdx] === v) {
+      return false;
+    }
     if (!this.isDiscipleWorker(v)) return false;
     if (v.wk === 1) {
       if (v.carry) return true;
@@ -1972,6 +1981,9 @@ export class WorldState {
   }
 
   public isDiscipleAvailableToBuild(v: VillagerEntity): boolean {
+    if (this.manualControl.active && this.manualControl.vsIdx != null && this.vs[this.manualControl.vsIdx] === v) {
+      return false;
+    }
     if (!this.isDiscipleWorker(v)) return false;
     if (v.wk === 1) {
       if (v.tired || v.job || v.carry || v.fe) return false;
@@ -4693,16 +4705,18 @@ export class WorldState {
         }
         const rawMag = Math.hypot(mc.moveX, mc.moveZ);
         const dashActive = mc.dashT > 0;
-        const wkMv = this.getUnitMoveSpd(v);
+        const jumping = mc.jumpT > 0;
+        const jumpU = jumping ? Math.min(1, Math.max(0, 1 - mc.jumpT / Math.max(0.1, mc.jumpDur))) : 0;
+        const jumpSin = jumping ? Math.sin(Math.PI * jumpU) : 0;
         const swingSlow = !dashActive && (v.av2?.swt || 0) > 0.04 ? 0.62 : 1;
-        const walkSpd = 2.65 * wkMv * ((v.hb || 0) > 0 ? 1.35 : 1) * swingSlow;
+        const walkSpd = getManualWalkSpeed(v.sx!) * swingSlow;
         const tgtVx = dashActive ? mc.dashVx : rawMag > 0.04 ? mc.moveX * walkSpd : 0;
         const tgtVz = dashActive ? mc.dashVz : rawMag > 0.04 ? mc.moveZ * walkSpd : 0;
         const kv = 1 - Math.exp(-(dashActive ? 30 : rawMag > 0.04 ? 20 : 24) * adt);
         v.vx = (v.vx || 0) + (tgtVx - (v.vx || 0)) * kv;
         v.vz = (v.vz || 0) + (tgtVz - (v.vz || 0)) * kv;
-        p.x += v.vx * dt;
-        p.z += v.vz * dt;
+        p.x += v.vx * adt;
+        p.z += v.vz * adt;
         this.sepPoint(p, 0.14, false);
         v.tx = p.x;
         v.tz = p.z;
@@ -4720,9 +4734,13 @@ export class WorldState {
         let sw = 0;
         let ln = 0;
         let wb = 0;
-        if (mvI) {
+        if (jumping) {
+          v.wb = (v.wb || 0) * Math.exp(-10 * adt);
+          sw = (mvI ? 0.38 : 0.24) * jumpSin;
+          ln = 0.14 * jumpSin;
+        } else if (mvI) {
           v.wb = (v.wb || 0) + (Math.min(1, moveSpd / Math.max(0.4, walkSpd * 0.68)) - (v.wb || 0)) * (1 - Math.exp(-15 * adt));
-          v.wph = (v.wph == null ? v.ph : v.wph) + adt * (7.2 * Math.max(0.5, moveSpd)) * (0.55 + 0.45 * (v.wb || 0));
+          v.wph = (v.wph == null ? v.ph : v.wph) + adt * (6.8 * Math.max(0.5, moveSpd)) * (0.55 + 0.45 * (v.wb || 0));
           const ws = Math.sin(v.wph);
           sw = ws * 0.84 * (v.wb || 0);
           ln = 0.12 * (v.wb || 0);
@@ -4731,8 +4749,8 @@ export class WorldState {
           v.wb = (v.wb || 0) * Math.exp(-14 * adt);
         }
         const idleBr = Math.sin(this.atime * 2.2 + v.ph) * 0.04;
-        const a0 = mvI ? -sw : -0.14 + idleBr;
-        const a1 = mvI ? sw : -0.18 - idleBr;
+        const a0 = jumping ? -0.58 * jumpSin : mvI ? -sw : -0.14 + idleBr;
+        const a1 = jumping ? -0.46 * jumpSin : mvI ? sw : -0.18 - idleBr;
         const P_ =
           v.ps ||
           (v.ps = {
@@ -4790,7 +4808,7 @@ export class WorldState {
             computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x)
           );
         }
-        p.y = (P_.wb || 0) + this.jy(p) + (v.daoFloatY || 0);
+        p.y = (P_.wb || 0) + this.jy(p) + (v.daoFloatY || 0) + jumpSin * mc.jumpH;
         continue;
       }
       const inRtNow = this.cb.inRoutine ? this.cb.inRoutine(v) : false;
