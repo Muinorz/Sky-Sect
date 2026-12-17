@@ -17,9 +17,16 @@ import {
 import {
   getDiscipleMoveSpeed,
   getManualWalkSpeed,
+  MANUAL_AIR_SPEED_MUL,
+  MANUAL_ATTACK_WALK_MUL,
   MANUAL_DASH_DURATION,
+  MANUAL_GATHER_WALK_MUL,
+  MANUAL_GLIDE_SPEED_MUL,
+  MANUAL_GUARD_WALK_MUL,
   MANUAL_JUMP_DURATION,
   MANUAL_JUMP_HEIGHT,
+  MANUAL_SKILL_WALK_MUL,
+  evalManualDashSpeedMul,
 } from './gear';
 import { gBox, gCyl, gDodeca, gIco, gSph, grp, mkMesh, pbrMat } from './materials';
 import { buildBuildingMesh, buildResourceNode, buildResourcePileMesh, buildTavern } from './models/buildings';
@@ -97,6 +104,203 @@ export function evalQinggongJump(u: number, archPower = 1.32): QinggongSample {
   return { arc, env, prep, land, ascent: flightU, floatSway };
 }
 
+export interface ManualMotionPoseTarget {
+  lx: number;
+  rx: number;
+  lz0?: number;
+  lz1?: number;
+  a0: number;
+  a1: number;
+  az0?: number;
+  az1?: number;
+  ay0?: number;
+  ay1?: number;
+  ea0?: number;
+  ea1?: number;
+  ln: number;
+  tw?: number;
+  y: number;
+  wr?: number;
+  swz?: number;
+}
+
+const lerpPoseNum = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/**
+ * Athletic martial-arts burst lunge / sprint dash pose over normalized progress u in [0..1].
+ */
+export function evalManualDashPose(
+  u: number,
+  o: ManualMotionPoseTarget
+): { capeFlare: number; wr: number; swz: number } {
+  const t = Math.max(0, Math.min(1, u));
+  const launch = smooth01(t / 0.14);
+  const settle = smooth01((t - 0.62) / 0.38);
+  const env = launch * (1 - settle);
+  const strideDrive = launch * (1 - settle * 0.78);
+
+  const lxTgt = lerpPoseNum(-0.92, -0.34, settle);
+  const rxTgt = lerpPoseNum(0.84, -0.14, settle);
+  o.lx = lerpPoseNum(o.lx, lxTgt, strideDrive);
+  o.rx = lerpPoseNum(o.rx, rxTgt, strideDrive);
+  o.lz0 = lerpPoseNum(o.lz0 ?? 0, -0.05 * env, env);
+  o.lz1 = lerpPoseNum(o.lz1 ?? 0, 0.05 * env, env);
+
+  o.ln = lerpPoseNum(o.ln, lerpPoseNum(0.46, 0.16, settle), launch);
+  o.tw = lerpPoseNum(o.tw ?? 0, -0.38 * env, launch);
+  o.y = lerpPoseNum(o.y, -0.095 * env, launch);
+
+  // Left arm drives forward in runner guard; right weapon arm sweeps sleekly back
+  o.a0 = lerpPoseNum(o.a0, lerpPoseNum(-1.02, -0.36, settle), launch);
+  o.a1 = lerpPoseNum(o.a1, lerpPoseNum(0.62, -0.24, settle), launch);
+  o.az0 = lerpPoseNum(o.az0 ?? -0.1, lerpPoseNum(-0.22, -0.12, settle), launch);
+  o.az1 = lerpPoseNum(o.az1 ?? 0.1, lerpPoseNum(0.28, 0.14, settle), launch);
+  o.ay0 = lerpPoseNum(o.ay0 ?? 0, 0.32 * env, launch);
+  o.ay1 = lerpPoseNum(o.ay1 ?? 0, -0.22 * env, launch);
+  o.ea0 = lerpPoseNum(o.ea0 ?? 0, -0.78 * env - 0.18 * settle, launch);
+  o.ea1 = lerpPoseNum(o.ea1 ?? 0, -0.28 * env - 0.2 * settle, launch);
+
+  const wr = lerpPoseNum(o.wr ?? 1.15, lerpPoseNum(0.42, 1.05, settle), launch);
+  const swz = lerpPoseNum(o.swz ?? 0, -0.16 * env, launch);
+  o.wr = wr;
+  o.swz = swz;
+  return {
+    capeFlare: 0.2 + 0.44 * env,
+    wr,
+    swz,
+  };
+}
+
+/**
+ * Stylish Xianxia jump, double-jump 360° vault, and crane-wing sky-glide pose.
+ */
+export function evalManualAirPose(
+  opts: {
+    airTime: number;
+    jumpCount: number;
+    jumpPhaseT: number;
+    jumpVy: number;
+    gliding: boolean;
+    glideBlend: number;
+    mvI: boolean;
+    applyArms?: boolean;
+  },
+  o: ManualMotionPoseTarget
+): { capeFlare: number; wr: number; swz: number; rz: number; spinning: boolean } {
+  const { airTime, jumpCount, jumpPhaseT, jumpVy, gliding, glideBlend, mvI, applyArms = true } = opts;
+  const gB = Math.max(0, Math.min(1, glideBlend));
+  const spinDur = 0.4;
+  const isDoubleSpin = jumpCount >= 2 && jumpPhaseT < spinDur && !gliding;
+  const spinU = isDoubleSpin ? Math.max(0, Math.min(1, jumpPhaseT / spinDur)) : 1;
+  const spinSmooth = smooth01(spinU);
+
+  const takeU = Math.min(1, jumpPhaseT / 0.16);
+  const riseRatio = Math.max(-1, Math.min(1, jumpVy / 5.4));
+  const sway = Math.sin(airTime * 3.4);
+  const wingWave = Math.sin(airTime * 4.2) * 0.085;
+
+  // Base leaping pose (1st jump & post-spin descent)
+  let tLx = riseRatio > 0 ? lerpPoseNum(-0.56, -0.88, riseRatio) : lerpPoseNum(-0.56, -0.44, -riseRatio);
+  let tRx = riseRatio > 0 ? lerpPoseNum(0.32, 0.58, riseRatio) : lerpPoseNum(0.32, 0.2, -riseRatio);
+  let tLz0 = -0.04;
+  let tLz1 = 0.04;
+  let tLn = riseRatio > 0 ? 0.26 : 0.14;
+  let tTw = isDoubleSpin ? spinSmooth * Math.PI * 2 : 0;
+  let tRz = isDoubleSpin ? Math.sin(spinU * Math.PI) * 0.16 : 0;
+  let tY = riseRatio > 0 ? 0.02 * takeU : -0.015;
+  let tA0 = riseRatio > 0 ? -1.04 : -0.68;
+  let tA1 = riseRatio > 0 ? -0.34 : -0.46;
+  let tAz0 = -0.36;
+  let tAz1 = 0.36;
+  let tAy0 = 0.14;
+  let tAy1 = -0.18;
+  let tEa0 = -0.34;
+  let tEa1 = -0.26;
+  let tWr = 0.88;
+  let tSwz = -0.14;
+  let capeFlare = 0.42;
+
+  if (isDoubleSpin) {
+    const fold = Math.sin(spinU * Math.PI);
+    tLx = lerpPoseNum(tLx, -0.96, fold);
+    tRx = lerpPoseNum(tRx, 0.48, fold);
+    tLn = lerpPoseNum(tLn, 0.28, fold);
+    tA0 = lerpPoseNum(tA0, -0.86, fold);
+    tA1 = lerpPoseNum(tA1, -0.78, fold);
+    tAz0 = lerpPoseNum(tAz0, -0.72, fold);
+    tAz1 = lerpPoseNum(tAz1, 0.72, fold);
+    capeFlare = lerpPoseNum(0.42, 0.66, fold);
+  }
+
+  // Blend smoothly into stylish Xianxia Crane-Wing Sky-Glide pose
+  if (gB > 0.005) {
+    const gLx = -0.38 + sway * 0.045;
+    const gRx = 0.58 - sway * 0.045;
+    const gLz0 = -0.07;
+    const gLz1 = 0.07;
+    const gLn = (mvI ? 0.38 : 0.24) + Math.sin(airTime * 2.6) * 0.03;
+    const gRz = Math.sin(airTime * 2.4) * 0.065 + (mvI ? 0.04 : 0);
+    const gY = Math.sin(airTime * 3.8) * 0.025;
+    const gA0 = -0.36 + Math.sin(airTime * 2.8) * 0.04;
+    const gA1 = -0.32 - Math.sin(airTime * 2.8) * 0.04;
+    const gAz0 = -1.24 + wingWave;
+    const gAz1 = 1.24 - wingWave;
+    const gAy0 = 0.28;
+    const gAy1 = -0.28;
+    const gEa0 = -0.14;
+    const gEa1 = -0.14;
+    const gWr = 0.34;
+    const gSwz = -0.32;
+
+    tLx = lerpPoseNum(tLx, gLx, gB);
+    tRx = lerpPoseNum(tRx, gRx, gB);
+    tLz0 = lerpPoseNum(tLz0, gLz0, gB);
+    tLz1 = lerpPoseNum(tLz1, gLz1, gB);
+    tLn = lerpPoseNum(tLn, gLn, gB);
+    tRz = lerpPoseNum(tRz, gRz, gB);
+    tY = lerpPoseNum(tY, gY, gB);
+    tA0 = lerpPoseNum(tA0, gA0, gB);
+    tA1 = lerpPoseNum(tA1, gA1, gB);
+    tAz0 = lerpPoseNum(tAz0, gAz0, gB);
+    tAz1 = lerpPoseNum(tAz1, gAz1, gB);
+    tAy0 = lerpPoseNum(tAy0, gAy0, gB);
+    tAy1 = lerpPoseNum(tAy1, gAy1, gB);
+    tEa0 = lerpPoseNum(tEa0, gEa0, gB);
+    tEa1 = lerpPoseNum(tEa1, gEa1, gB);
+    tWr = lerpPoseNum(tWr, gWr, gB);
+    tSwz = lerpPoseNum(tSwz, gSwz, gB);
+    capeFlare = lerpPoseNum(capeFlare, 0.72 + Math.sin(airTime * 6.2) * 0.08, gB);
+  }
+
+  o.lx = tLx;
+  o.rx = tRx;
+  o.lz0 = tLz0;
+  o.lz1 = tLz1;
+  o.y = tY;
+  if (applyArms) {
+    o.ln = tLn;
+    o.tw = tTw;
+    o.a0 = tA0;
+    o.a1 = tA1;
+    o.az0 = tAz0;
+    o.az1 = tAz1;
+    o.ay0 = tAy0;
+    o.ay1 = tAy1;
+    o.ea0 = tEa0;
+    o.ea1 = tEa1;
+    o.wr = tWr;
+    o.swz = tSwz;
+  }
+
+  return {
+    capeFlare,
+    wr: tWr,
+    swz: tSwz,
+    rz: tRz,
+    spinning: isDoubleSpin,
+  };
+}
+
 /**
  * 4-beat weighted swing curve for two-handed gathering & building tools:
  * slow hoist -> apex hold -> gravity-accelerated slam -> impact stick & slow reset.
@@ -166,6 +370,7 @@ export interface WorldCallbacks {
   onDiscipleStep?: (v: VillagerEntity, p: THREE.Vector3, dt: number) => void;
   inRoutine?: (v: VillagerEntity) => boolean;
   onDiscipleChore?: (v: VillagerEntity, kind: 'gather' | 'deliver' | 'farm' | 'buildTick' | 'build', amount?: number, resourceType?: number) => void;
+  clampManualBounds?: (p: { x: number; z: number }, vel?: { vx?: number; vz?: number }) => boolean;
 }
 
 export interface ManualControlState {
@@ -184,6 +389,21 @@ export interface ManualControlState {
   jumpT: number;
   jumpDur: number;
   jumpH: number;
+  jumpY: number;
+  jumpVy: number;
+  jumpCount: number;
+  maxJumps: number;
+  jumpPhaseT: number;
+  worldY: number;
+  lastSafeX: number;
+  lastSafeY: number;
+  lastSafeZ: number;
+  lastSafeSt: 'home' | 'raid' | 'tower';
+  lastSafeIsl: number;
+  glideHeld: boolean;
+  gliding: boolean;
+  glideBlend: number;
+  glideFxCd: number;
   reqAtkT: number;
   reqSkillIdx: number;
   reqSkillT: number;
@@ -331,6 +551,21 @@ export class WorldState {
     jumpT: 0,
     jumpDur: MANUAL_JUMP_DURATION,
     jumpH: MANUAL_JUMP_HEIGHT,
+    jumpY: 0,
+    jumpVy: 0,
+    jumpCount: 0,
+    maxJumps: 2,
+    jumpPhaseT: 0,
+    worldY: 0,
+    lastSafeX: 0,
+    lastSafeY: 0,
+    lastSafeZ: 0,
+    lastSafeSt: 'home',
+    lastSafeIsl: -1,
+    glideHeld: false,
+    gliding: false,
+    glideBlend: 0,
+    glideFxCd: 0,
     reqAtkT: 0,
     reqSkillIdx: -1,
     reqSkillT: 0,
@@ -3236,6 +3471,15 @@ export class WorldState {
     for (let i = 0; i < Ls.length; i++) {
       const [a, ra, , aStill, av] = Ls[i];
       if (aStill) continue;
+      const mcAll = this.manualControl;
+      if (
+        mcAll.active &&
+        mcAll.vsIdx != null &&
+        this.vs[mcAll.vsIdx] === av &&
+        (mcAll.jumpY > 0.015 || mcAll.jumpT > 0)
+      ) {
+        continue;
+      }
       if ((a.ghost || 0) > 0) {
         // Airborne actors vault freely over buildings, trees, fountain & river; only clamp to island edge
         this.keep(a, 0.12, true);
@@ -4711,62 +4955,132 @@ export class WorldState {
         }
         const rawMag = Math.hypot(mc.moveX, mc.moveZ);
         const dashActive = mc.dashT > 0;
-        const jumping = mc.jumpT > 0;
-        const jumpU = jumping ? Math.min(1, Math.max(0, 1 - mc.jumpT / Math.max(0.1, mc.jumpDur))) : 0;
-        const qjJump = jumping ? evalQinggongJump(jumpU, 1.25) : null;
-        const jumpAirEnv = qjJump ? qjJump.env : 0;
-        const swRem = v.av2?.swt || 0;
-        const swDur = Math.max(0.1, v.av2?.swD || 0.4);
-        const swProg = swRem > 0 ? 1 - swRem / swDur : 1;
-        const isSkillCastLock =
-          !dashActive &&
-          swRem > 0.04 &&
-          (!!v.av2?.pendingSkill || (v.atkMove?.t || 0) > 0 && !!v.atkMove?.skillSlot) &&
-          swProg < 0.62;
-        const swingSlow = isSkillCastLock ? 0 : !dashActive && swRem > 0.04 ? 0.62 : 1;
-        const walkSpd = getManualWalkSpeed(v.sx!) * swingSlow;
-        const tgtVx = dashActive ? mc.dashVx : isSkillCastLock ? 0 : rawMag > 0.04 ? mc.moveX * walkSpd : 0;
-        const tgtVz = dashActive ? mc.dashVz : isSkillCastLock ? 0 : rawMag > 0.04 ? mc.moveZ * walkSpd : 0;
-        const kv = 1 - Math.exp(-(dashActive || isSkillCastLock ? 32 : rawMag > 0.04 ? 20 : 24) * adt);
+        const jumping = mc.jumpY > 0.005 || mc.jumpT > 0;
+        const isGuarding = (v.guardT || 0) > 0 || (v.av2?.guardT || 0) > 0;
+        const dashU = dashActive
+          ? Math.min(1, Math.max(0, 1 - mc.dashT / Math.max(0.05, mc.dashDur || MANUAL_DASH_DURATION)))
+          : 0;
+        const dashSpeedMul = dashActive ? evalManualDashSpeedMul(dashU) : 1;
+        const swRem = Math.max(v.av2?.swt || 0, mc.sectSwingT || 0);
+        const isGatherWorkSwinging = swRem > 0 && (!!v.av2?.sectWorkKind || mc.sectSwingT > 0);
+        const isSkillSwinging =
+          swRem > 0 &&
+          !isGatherWorkSwinging &&
+          (!!v.av2?.pendingSkill || ((v.atkMove?.t || 0) > 0 && !!v.atkMove?.skillSlot));
+        const swingSlow = dashActive
+          ? 1
+          : isSkillSwinging
+          ? MANUAL_SKILL_WALK_MUL
+          : isGatherWorkSwinging
+          ? MANUAL_GATHER_WALK_MUL
+          : swRem > 0
+          ? MANUAL_ATTACK_WALK_MUL
+          : 1;
+        const guardSlow = !dashActive && isGuarding ? MANUAL_GUARD_WALK_MUL : 1;
+        const glideSpeedMul = mc.gliding ? MANUAL_GLIDE_SPEED_MUL : jumping ? MANUAL_AIR_SPEED_MUL : 1;
+        const walkSpd = getManualWalkSpeed(v.sx!) * swingSlow * guardSlow * glideSpeedMul;
+        const tgtVx = dashActive
+          ? mc.dashVx * dashSpeedMul
+          : rawMag > 0.04
+          ? mc.moveX * walkSpd
+          : 0;
+        const tgtVz = dashActive
+          ? mc.dashVz * dashSpeedMul
+          : rawMag > 0.04
+          ? mc.moveZ * walkSpd
+          : 0;
+        const kvRate = dashActive
+          ? 32
+          : !jumping && swingSlow < 1
+          ? 34
+          : rawMag > 0.04
+          ? jumping
+            ? 14
+            : 20
+          : jumping
+          ? 10
+          : 24;
+        const kv = 1 - Math.exp(-kvRate * adt);
         v.vx = (v.vx || 0) + (tgtVx - (v.vx || 0)) * kv;
         v.vz = (v.vz || 0) + (tgtVz - (v.vz || 0)) * kv;
         p.x += v.vx * adt;
         p.z += v.vz * adt;
-        this.sepPoint(p, 0.14, false);
+        this.cb.clampManualBounds?.(p, v);
+        if (!jumping) {
+          this.sepPoint(p, 0.14, false);
+        }
         v.tx = p.x;
         v.tz = p.z;
         const moveSpd = Math.hypot(v.vx, v.vz);
-        const mvI = moveSpd > 0.08;
+        const mvI = moveSpd > 0.06;
         v._mv = mvI;
         v._arrived = !mvI;
         v.m.rotation.x = 0;
         v.m.rotation.z = 0;
-        if ((v.av2?.swt || 0) > 0.04 && mc.aimYaw != null) {
+        if (swRem > 0.01 && mc.aimYaw != null) {
           turn(v.m, mc.aimYaw, adt * 22);
-        } else if (moveSpd > 0.12 && (v.av2?.swt || 0) <= 0.04) {
+        } else if (moveSpd > 0.08 && swRem <= 0.01) {
           turn(v.m, Math.atan2(v.vx, v.vz), adt * 16);
         }
         let sw = 0;
-        let ln = 0;
         let wb = 0;
-        if (qjJump) {
+        if (jumping) {
           v.wb = (v.wb || 0) * Math.exp(-10 * adt);
-          const crouchF = Math.max(qjJump.prep * 0.85, qjJump.land * 0.9);
-          sw = (mvI ? 0.56 : 0.42) * jumpAirEnv - 0.16 * crouchF;
-          ln = 0.2 * jumpAirEnv + 0.16 * qjJump.prep + 0.14 * qjJump.land;
         } else if (mvI) {
-          v.wb = (v.wb || 0) + (Math.min(1, moveSpd / Math.max(0.4, walkSpd * 0.68)) - (v.wb || 0)) * (1 - Math.exp(-15 * adt));
-          v.wph = (v.wph == null ? v.ph : v.wph) + adt * (6.8 * Math.max(0.5, moveSpd)) * (0.55 + 0.45 * (v.wb || 0));
+          v.wb =
+            (v.wb || 0) +
+            (Math.min(1, moveSpd / Math.max(0.3, walkSpd * 0.68)) - (v.wb || 0)) *
+              (1 - Math.exp(-15 * adt));
+          v.wph =
+            (v.wph == null ? v.ph : v.wph) +
+            adt * (6.8 * Math.max(0.45, moveSpd)) * (0.55 + 0.45 * (v.wb || 0));
           const ws = Math.sin(v.wph);
-          sw = ws * 0.84 * (v.wb || 0);
-          ln = 0.12 * (v.wb || 0);
-          wb = ws * ws * 0.05 * (v.wb || 0);
+          sw = ws * (isGuarding ? 0.62 : 0.84) * (v.wb || 0);
+          wb = ws * ws * (isGuarding ? 0.025 : 0.05) * (v.wb || 0);
         } else {
           v.wb = (v.wb || 0) * Math.exp(-14 * adt);
         }
         const idleBr = Math.sin(this.atime * 2.2 + v.ph) * 0.04;
-        const a0 = qjJump ? -0.78 * jumpAirEnv - 0.22 * qjJump.prep : mvI ? -sw : -0.14 + idleBr;
-        const a1 = qjJump ? -0.56 * jumpAirEnv - 0.16 * qjJump.prep : mvI ? sw : -0.18 - idleBr;
+        const poseTgt: ManualMotionPoseTarget = {
+          lx: sw,
+          rx: -sw,
+          lz0: 0,
+          lz1: 0,
+          a0: mvI ? -sw : -0.14 + idleBr,
+          a1: mvI ? sw : -0.18 - idleBr,
+          az0: -0.08,
+          az1: 0.08,
+          ay0: 0,
+          ay1: 0,
+          ea0: -0.18,
+          ea1: -0.22,
+          ln: mvI ? 0.12 * (v.wb || 0) : 0,
+          tw: 0,
+          y: 0,
+          wr: 1.15,
+          swz: 0,
+        };
+        let targetRz = 0;
+        let spinningAir = false;
+        if (dashActive && swRem <= 0.04) {
+          evalManualDashPose(dashU, poseTgt);
+        } else if (jumping) {
+          const airRes = evalManualAirPose(
+            {
+              airTime: this.atime,
+              jumpCount: mc.jumpCount,
+              jumpPhaseT: mc.jumpPhaseT,
+              jumpVy: mc.jumpVy,
+              gliding: mc.gliding,
+              glideBlend: mc.glideBlend,
+              mvI,
+              applyArms: swRem <= 0.04,
+            },
+            poseTgt
+          );
+          targetRz = airRes.rz;
+          spinningAir = airRes.spinning;
+        }
         const P_ =
           v.ps ||
           (v.ps = {
@@ -4790,28 +5104,38 @@ export class WorldState {
             wb: 0,
             sw: 0,
           });
-        const kk = 1 - Math.exp(-20 * adt);
-        P_.sw = (P_.sw || 0) + (sw - (P_.sw || 0)) * kk;
-        P_.a0 += (a0 - P_.a0) * kk;
-        P_.a1 += (a1 - P_.a1) * kk;
-        P_.az0 += (-0.08 - (P_.az0 || 0)) * kk;
-        P_.az1 += (0.08 - (P_.az1 || 0)) * kk;
-        P_.ay0 += (0 - (P_.ay0 || 0)) * kk;
-        P_.ay1 += (0 - (P_.ay1 || 0)) * kk;
-        P_.ea0 += (-0.18 - (P_.ea0 || 0)) * kk;
-        P_.ea1 += (-0.22 - (P_.ea1 || 0)) * kk;
-        P_.tw += (0 - (P_.tw || 0)) * kk;
-        P_.ln += (ln - P_.ln) * kk;
-        P_.by += (0 - P_.by) * kk;
-        P_.rz += (0 - P_.rz) * kk;
-        P_.lz0 += (0 - (P_.lz0 || 0)) * kk;
-        P_.lz1 += (0 - (P_.lz1 || 0)) * kk;
-        P_.hop += (0 - P_.hop) * kk;
-        P_.sitL += (0 - P_.sitL) * kk;
+        const kk = 1 - Math.exp(-(dashActive ? 28 : jumping ? 22 : 20) * adt);
+        if (!spinningAir) {
+          const curTw = P_.tw || 0;
+          const tTw = poseTgt.tw || 0;
+          let wrapped = curTw;
+          while (wrapped - tTw > Math.PI) wrapped -= Math.PI * 2;
+          while (wrapped - tTw < -Math.PI) wrapped += Math.PI * 2;
+          P_.tw = wrapped;
+        }
+        P_.sw = (P_.sw || 0) + (poseTgt.lx - (P_.sw || 0)) * kk;
+        const nextRx = (P_.sitL || 0) + (poseTgt.rx - (P_.sitL || 0)) * kk;
+        P_.sitL = nextRx;
+        P_.a0 += (poseTgt.a0 - P_.a0) * kk;
+        P_.a1 += (poseTgt.a1 - P_.a1) * kk;
+        P_.az0 += ((poseTgt.az0 ?? -0.08) - (P_.az0 || 0)) * kk;
+        P_.az1 += ((poseTgt.az1 ?? 0.08) - (P_.az1 || 0)) * kk;
+        P_.ay0 += ((poseTgt.ay0 ?? 0) - (P_.ay0 || 0)) * kk;
+        P_.ay1 += ((poseTgt.ay1 ?? 0) - (P_.ay1 || 0)) * kk;
+        P_.ea0 += ((poseTgt.ea0 ?? -0.18) - (P_.ea0 || 0)) * kk;
+        P_.ea1 += ((poseTgt.ea1 ?? -0.22) - (P_.ea1 || 0)) * kk;
+        P_.toolRoll = (P_.toolRoll ?? 1.15) + ((poseTgt.wr ?? 1.15) - (P_.toolRoll ?? 1.15)) * kk;
+        P_.tw = (P_.tw || 0) + ((poseTgt.tw ?? 0) - (P_.tw || 0)) * kk;
+        P_.ln += (poseTgt.ln - P_.ln) * kk;
+        P_.by += (poseTgt.y - P_.by) * kk;
+        P_.rz += (targetRz - P_.rz) * kk;
+        P_.lz0 += ((poseTgt.lz0 ?? 0) - (P_.lz0 || 0)) * kk;
+        P_.lz1 += ((poseTgt.lz1 ?? 0) - (P_.lz1 || 0)) * kk;
+        P_.hop += ((poseTgt.swz ?? 0) - P_.hop) * kk;
         P_.wb += (wb - P_.wb) * kk;
         if (this.sectIslandVisible && u.leg && u.arm && u.b) {
           u.leg[0].rotation.x = P_.sw;
-          u.leg[1].rotation.x = -P_.sw;
+          u.leg[1].rotation.x = jumping || dashActive ? nextRx : -P_.sw;
           u.leg[0].rotation.z = P_.lz0 || 0;
           u.leg[1].rotation.z = P_.lz1 || 0;
           u.arm[0].rotation.set(P_.a0, P_.ay0 || 0, P_.az0 || 0);
@@ -4824,7 +5148,7 @@ export class WorldState {
             computeVillagerMinBodyY(u.b.rotation.x, u.leg[0].rotation.x, u.leg[1].rotation.x)
           );
         }
-        p.y = (P_.wb || 0) + this.jy(p) + (v.daoFloatY || 0) + (qjJump ? qjJump.arc * mc.jumpH : 0);
+        p.y = (P_.wb || 0) + (jumping ? mc.worldY : this.jy(p) + (v.daoFloatY || 0));
         continue;
       }
       const inRtNow = this.cb.inRoutine ? this.cb.inRoutine(v) : false;
@@ -5320,7 +5644,7 @@ export class WorldState {
           }
         }
         const wkMv = this.getUnitMoveSpd(v);
-        const baseSpd = (v.carry ? 1.6 : 1.85) * wkMv * ((v.hb || 0) > 0 ? 1.35 : 1);
+        const baseSpd = (v.carry || v.zc ? 1.32 : 1.85) * wkMv * ((v.hb || 0) > 0 ? 1.35 : 1);
         const isVaulting = (p.ghost || 0) > 0;
         const pa = p as THREE.Vector3 & { ghostVoidLeap?: number; ghostLandX?: number; ghostLandZ?: number };
         const vs_ = isVaulting ? Math.max(baseSpd, pa.ghostVoidLeap ? 3.4 : 2.65) : baseSpd;
@@ -5904,6 +6228,7 @@ export class WorldState {
             const yieldExtra = this.getUnitYieldBonus(v);
             if (n.t === 2 && n.b) {
               n.hp = 0;
+              n.workW = 0;
               n.m.visible = false;
               n.b.ripe = 0;
               const cropBasket = new THREE.Group();
@@ -5921,6 +6246,7 @@ export class WorldState {
                 m: cropBasket,
               };
             } else {
+              n.workW = 0;
               if (--n.hp <= 0) {
                 n.re = n.rt = n.t === 0 ? 10 : n.t === 4 ? 11 : 14;
                 const endCol =

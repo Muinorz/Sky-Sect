@@ -3287,14 +3287,40 @@ export interface MoveSpeedInfo {
 }
 
 export const MANUAL_BASE_WALK_SPEED = 1.48;
-export const MANUAL_DASH_DISTANCE = 1.95;
-export const MANUAL_DASH_DURATION = 0.36;
-export const MANUAL_JUMP_DURATION = 0.62;
-export const MANUAL_JUMP_HEIGHT = 0.78;
+export const MANUAL_DASH_DISTANCE = 1.08;
+export const MANUAL_DASH_DURATION = 0.32;
+export const MANUAL_JUMP_DURATION = 0.94;
+export const MANUAL_JUMP_HEIGHT = 1.42;
+export const MANUAL_JUMP_GRAVITY = 12.2;
+export const MANUAL_JUMP_VEL_1 = Math.sqrt(2 * MANUAL_JUMP_GRAVITY * MANUAL_JUMP_HEIGHT);
+export const MANUAL_JUMP_VEL_2 = 5.65;
+export const MANUAL_GLIDE_FALL_SPEED = -0.32;
+export const MANUAL_GLIDE_SPEED_MUL = 3.25;
+export const MANUAL_AIR_SPEED_MUL = 1.24;
+export const MANUAL_GUARD_WALK_MUL = 0.42;
+export const MANUAL_ATTACK_WALK_MUL = 0.34;
+export const MANUAL_SKILL_WALK_MUL = 0.24;
+export const MANUAL_GATHER_WALK_MUL = 0.26;
+
+/**
+ * Normalized velocity envelope over dash progress u in [0..1] (integral ≈ 1.0):
+ * explosive initial push-off -> rapid mid-stride -> athletic deceleration & foot plant.
+ */
+export function evalManualDashSpeedMul(u: number): number {
+  const t = Math.max(0, Math.min(1, u));
+  if (t < 0.12) {
+    return (0.7 + (t / 0.12) * 0.95) / 1.003;
+  }
+  if (t < 0.48) {
+    return (1.65 - ((t - 0.12) / 0.36) * 0.45) / 1.003;
+  }
+  const decelU = (t - 0.48) / 0.52;
+  return (1.2 * Math.pow(1 - decelU, 1.35) + 0.16) / 1.003;
+}
 
 export function getManualMoveFactor(d: DiscipleData): number {
   const mul = getDiscipleMoveSpeed(d).totalMul;
-  return Math.max(0.92, Math.min(1.20, mul));
+  return Math.max(0.92, Math.min(1.2, mul));
 }
 
 export function getManualWalkSpeed(d: DiscipleData): number {

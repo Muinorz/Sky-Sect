@@ -82,6 +82,8 @@ export interface ResourceNode {
   b?: BuildingEntry;
   xg?: THREE.Object3D;
   xo?: number;
+  workW?: number;
+  workMax?: number;
 }
 
 export type GearSlot = 'weapon' | 'helm' | 'armor' | 'boots' | 'bracelet';
@@ -422,6 +424,17 @@ export interface AvatarRig {
   dodgeDir?: number;
   dodgeLatX?: number;
   dodgeLatZ?: number;
+  sectWorkKind?: 'job' | 'farm' | 'node' | null;
+  sectWorkTool?: string;
+  sectWorkNodeType?: number;
+  sectWorkActive?: boolean;
+  sectWorkPct?: number;
+  sectWorkRemSec?: number;
+  sectWorkLabel?: string;
+  sectWorkColor?: string;
+  sectWorkSwingBase?: number;
+  sectWorkSwingGain?: number;
+  sectWorkMax?: number;
 }
 
 export type WorkerSpecialtyId = 'novice' | 'farm' | 'build' | 'wood' | 'mine';

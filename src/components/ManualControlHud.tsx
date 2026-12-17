@@ -214,6 +214,7 @@ export function ManualControlHud({
         e.preventDefault();
         triggerBurst('jump');
         engine?.triggerManualJump();
+        engine?.setManualGlideHeld(true);
       } else if (code === 'KeyF' || code === 'KeyL') {
         e.preventDefault();
         triggerBurst('guard');
@@ -225,6 +226,9 @@ export function ManualControlHud({
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'KeyC') {
+        engine?.setManualGlideHeld(false);
+      }
       if (heldKeysRef.current.delete(e.code)) {
         syncKeysToJoystick();
       }
@@ -232,14 +236,20 @@ export function ManualControlHud({
 
     const onBlur = () => {
       heldKeysRef.current.clear();
+      engine?.setManualGlideHeld(false);
       resetJoystick();
     };
+
+    if (modalOpen) {
+      engine?.setManualGlideHeld(false);
+    }
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
     return () => {
       heldKeysRef.current.clear();
+      engine?.setManualGlideHeld(false);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
@@ -266,7 +276,6 @@ export function ManualControlHud({
   const skills = fa?.skills ?? [];
   const target = manual.nearbyTarget;
   const targetPct = target ? Math.max(0, Math.min(100, Math.round((target.hp / target.maxHp) * 100))) : 0;
-  const rng = manual.attackRange;
 
   return (
     <div id="manualHud" className={modalOpen ? 'isPausedModal' : ''}>
@@ -312,31 +321,6 @@ export function ManualControlHud({
                 </span>
               </div>
             )}
-            {rng && (
-              <div className="manualRangeMeta" aria-label="ระยะโจมตี">
-                <div className="manualRangeLine">
-                  <span className={`manualRangePill is-${rng.tierKey}`}>
-                    🎯 {rng.effective.toFixed(2)}m · {rng.tierLabel}
-                  </span>
-                  {chargeReady && rng.charged > rng.effective && (
-                    <span className="manualRangeCharge">⚡{rng.charged.toFixed(2)}m</span>
-                  )}
-                  {rng.targetDist != null && (
-                    <span className={`manualRangeStatus${rng.inRange ? ' isIn' : ' isOut'}`}>
-                      {rng.inRange
-                        ? `✓ ในระยะ (${rng.targetDist.toFixed(1)}m)`
-                        : `↗ นอกระยะ (${rng.targetDist.toFixed(1)}m)`}
-                    </span>
-                  )}
-                </div>
-                <div className="manualRangeBreak">
-                  <span>
-                    {rng.source === 'skin' ? '🎨' : rng.source === 'weapon' ? '⚔️' : '🧭'}{' '}
-                    {rng.sourceLabel}: {rng.sourceName}
-                  </span>
-                </div>
-              </div>
-            )}
           </div>
           {manual.canSwitchCount > 1 && (
             <button
@@ -358,7 +342,9 @@ export function ManualControlHud({
                 {target.lv ? ` Lv.${target.lv}` : ''}
               </span>
               <span className="manualTargetHpNum">
-                {target.hp.toLocaleString('en')} / {target.maxHp.toLocaleString('en')}
+                {target.isProgress
+                  ? `${targetPct}%`
+                  : `${target.hp.toLocaleString('en')} / ${target.maxHp.toLocaleString('en')}`}
               </span>
             </div>
             <div className="manualTargetBar">
@@ -458,7 +444,7 @@ export function ManualControlHud({
             }}
           />
         </div>
-        {!joyOrigin && <span className="rovJoystickHint">แตะลากเดิน · WASD · C โดด</span>}
+        {!joyOrigin && <span className="rovJoystickHint">แตะลากเดิน · WASD · C โดด/ค้างร่อน</span>}
       </div>
 
       {/* Bottom-Right Compact RoV Action & Skill Wheel */}
@@ -493,17 +479,43 @@ export function ManualControlHud({
         <button
           type="button"
           className={`rovUtilBtn isJump${manual.jumpActive ? ' isActive' : ' isReady'}${
-            burstMap.jump ? ' isPressedBurst' : ''
-          }`}
+            manual.gliding ? ' isGliding' : ''
+          }${burstMap.jump ? ' isPressedBurst' : ''}`}
           onPointerDown={(e) => {
             e.stopPropagation();
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // ignore if capture unavailable
+            }
             triggerBurst('jump');
             engine?.triggerManualJump();
+            engine?.setManualGlideHeld(true);
           }}
-          title="กระโดด (C)"
+          onPointerUp={(e) => {
+            e.stopPropagation();
+            try {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            } catch {
+              // ignore if already released
+            }
+            engine?.setManualGlideHeld(false);
+          }}
+          onPointerCancel={(e) => {
+            e.stopPropagation();
+            try {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            } catch {
+              // ignore if already released
+            }
+            engine?.setManualGlideHeld(false);
+          }}
+          title="กระโดด 2 ชั้น / กดค้างร่อนลง (C)"
         >
           <span className="rovBtnIcon">🪽</span>
-          <span className="rovBtnLbl">{manual.jumpActive ? 'ลอย!' : 'โดด'}</span>
+          <span className="rovBtnLbl">
+            {manual.gliding ? 'ร่อน!' : manual.jumpActive ? (manual.jumpCount < 2 ? 'โดด2!' : 'ลอย!') : 'โดด'}
+          </span>
           <span className="rovKeyTag">C</span>
         </button>
 

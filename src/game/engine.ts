@@ -41,6 +41,8 @@ import {
   MANUAL_DASH_DURATION,
   MANUAL_JUMP_DURATION,
   MANUAL_JUMP_HEIGHT,
+  MANUAL_JUMP_VEL_1,
+  MANUAL_JUMP_VEL_2,
 } from './gear';
 import { FxSystem } from './models/fx';
 import { SectSystem } from './sect';
@@ -217,6 +219,8 @@ export interface ManualControlHudState {
   dashCdMax: number;
   dashActive: boolean;
   jumpActive: boolean;
+  jumpCount: number;
+  gliding: boolean;
   unlockedZones: number;
   zoneCount: number;
   canSwitchCount: number;
@@ -229,20 +233,6 @@ export interface ManualControlHudState {
     maxHp: number;
     isBoss: boolean;
     lv?: number;
-  } | null;
-  attackRange: {
-    source: 'skin' | 'weapon' | 'lineage';
-    sourceLabel: string;
-    sourceName: string;
-    effective: number;
-    charged: number;
-    bossBonus: number;
-    isRanged: boolean;
-    tierLabel: string;
-    tierKey: 'close' | 'melee' | 'mid' | 'long';
-    targetDist: number | null;
-    inRange: boolean;
-    targetIsBoss: boolean;
   } | null;
 }
 
@@ -477,9 +467,10 @@ export class SkySectEngine {
   public kills = 0;
   public qi = 0;
   public won = 0;
+  private static readonly MIN_ZOOM = 0.12;
   private static readonly INITIAL_SECT_ZOOM = 0.46;
   private static readonly INITIAL_SECT_ELEVATION = 0.58;
-  private static readonly ROV_MANUAL_ZOOM = 0.21;
+  private static readonly ROV_MANUAL_ZOOM = SkySectEngine.MIN_ZOOM;
   private static readonly ROV_MANUAL_ELEVATION = 0.76;
 
   public labelMode: SectLabelMode = 'clean';
@@ -1400,6 +1391,9 @@ export class SkySectEngine {
   }
 
   private isPointInActiveZone(x: number, z: number): boolean {
+    if (this.world?.manualControl?.active) {
+      return Math.hypot(x - this.panX, z - this.panZ) <= 18.0;
+    }
     const v = this.sect?.v ?? 0;
     if (v === 1) return z <= -10.5;
     const tp = this.sect?.towerPagoda?.position;
@@ -1423,6 +1417,16 @@ export class SkySectEngine {
 
   private clampPan(): void {
     const v = this.sect?.v ?? 0;
+    if (this.world?.manualControl?.active) {
+      const frontier = this.sect.IS.slice(0, Math.min(this.sect.IS.length, this.sect.st.un + 2));
+      const tp = this.sect?.towerPagoda?.position ?? [18.2, 0.55, -2.6];
+      const minX = Math.min(-14, ...frontier.map((z) => z.p[0] - 8));
+      const maxX = Math.max(tp[0] + 7.5, ...frontier.map((z) => z.p[0] + 8));
+      const minZ = Math.min(-42, ...frontier.map((z) => z.p[2] - 8));
+      this.panXT = Math.max(minX, Math.min(maxX, this.panXT));
+      this.panZT = Math.max(minZ, Math.min(19.5, this.panZT));
+      return;
+    }
     if (v === 1) {
       const frontier = this.sect.IS.slice(0, Math.min(this.sect.IS.length, this.sect.st.un + 2));
       const minZ = frontier.length ? Math.min(-42, ...frontier.map((z) => z.p[2] - 8)) : -42;
@@ -2015,7 +2019,7 @@ export class SkySectEngine {
       if (!isSame) {
         this.followActor(pickedActor);
       } else {
-        this.setZoom(0.18);
+        this.setZoom(SkySectEngine.MIN_ZOOM);
       }
       return;
     }
@@ -2281,6 +2285,8 @@ export class SkySectEngine {
     const prev = this.modalOpen;
     this.modalOpen = open;
     if (open) {
+      this.world.manualControl.glideHeld = false;
+      this.world.manualControl.gliding = false;
       if (this.rafId) {
         cancelAnimationFrame(this.rafId);
         this.rafId = 0;
@@ -3303,7 +3309,7 @@ export class SkySectEngine {
         this.world.setSectVisible(nextV !== 1);
         this.panXT = pos.x;
         this.panZT = pos.z;
-        this.setZoom(0.18);
+        this.setZoom(SkySectEngine.MIN_ZOOM);
         this.clampPan();
         const fv = actor.kind !== 'master' ? this.world.vs[actor.vsIdx] : null;
         const label =
@@ -3367,6 +3373,21 @@ export class SkySectEngine {
     mc.jumpT = 0;
     mc.jumpDur = MANUAL_JUMP_DURATION;
     mc.jumpH = MANUAL_JUMP_HEIGHT;
+    mc.jumpY = 0;
+    mc.jumpVy = 0;
+    mc.jumpCount = 0;
+    mc.maxJumps = 2;
+    mc.jumpPhaseT = 0;
+    mc.worldY = 0;
+    mc.lastSafeX = 0;
+    mc.lastSafeY = 0;
+    mc.lastSafeZ = 0;
+    mc.lastSafeSt = 'home';
+    mc.lastSafeIsl = -1;
+    mc.glideHeld = false;
+    mc.gliding = false;
+    mc.glideBlend = 0;
+    mc.glideFxCd = 0;
     mc.reqAtkT = 0;
     mc.reqSkillT = 0;
     mc.reqGuardT = 0;
@@ -3433,6 +3454,23 @@ export class SkySectEngine {
     mc.jumpT = 0;
     mc.jumpDur = MANUAL_JUMP_DURATION;
     mc.jumpH = MANUAL_JUMP_HEIGHT;
+    mc.jumpY = 0;
+    mc.jumpVy = 0;
+    mc.jumpCount = 0;
+    mc.maxJumps = 2;
+    mc.jumpPhaseT = 0;
+    const initPos = this.getActorWorldPos({ kind: 'disciple', vsIdx: chosenIdx });
+    const initGroundY = initPos ? this.getActorStableGroundY(initPos) : 0;
+    mc.worldY = initGroundY;
+    mc.lastSafeX = initPos ? initPos.x : v.m.position.x;
+    mc.lastSafeY = initGroundY;
+    mc.lastSafeZ = initPos ? initPos.z : v.m.position.z;
+    mc.lastSafeSt = v.sx.st === 'raid' ? 'raid' : v.sx.st === 'tower' && !v.towerOnSect ? 'tower' : 'home';
+    mc.lastSafeIsl = v.sx.isl ?? -1;
+    mc.glideHeld = false;
+    mc.gliding = false;
+    mc.glideBlend = 0;
+    mc.glideFxCd = 0;
     mc.reqAtkT = 0;
     mc.reqSkillT = 0;
     mc.reqGuardT = 0;
@@ -3570,20 +3608,62 @@ export class SkySectEngine {
   public triggerManualJump(): void {
     const mc = this.world.manualControl;
     if (!mc.active || mc.vsIdx == null) return;
-    if (mc.jumpT > 0) return;
     const v = this.world.vs[mc.vsIdx];
     if (!v || !v.sx) return;
     if (v.sx.ko) {
       this.toast('🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่');
       return;
     }
-    mc.jumpDur = MANUAL_JUMP_DURATION;
-    mc.jumpT = MANUAL_JUMP_DURATION;
-    mc.jumpH = MANUAL_JUMP_HEIGHT;
-    const pos = this.getActorWorldPos({ kind: 'disciple', vsIdx: mc.vsIdx });
-    if (pos) {
-      this.playSpatialSfx('jump', pos.x, pos.z, { vol: 0.62, pitch: 1.06 });
-      this.fx.jumpWind(pos.x, pos.y + 0.04, pos.z, 0xe4f7ff, 0.48, 'takeoff');
+    const isAirborne = mc.jumpY > 0.02 || mc.jumpT > 0;
+    if (!isAirborne) {
+      const pos = this.getActorWorldPos({ kind: 'disciple', vsIdx: mc.vsIdx });
+      const gy = pos ? this.getActorStableGroundY(pos) : mc.worldY;
+      mc.jumpCount = 1;
+      mc.jumpVy = MANUAL_JUMP_VEL_1;
+      mc.worldY = gy + 0.02;
+      mc.jumpY = 0.02;
+      mc.lastSafeX = pos ? pos.x : v.m.position.x;
+      mc.lastSafeY = gy;
+      mc.lastSafeZ = pos ? pos.z : v.m.position.z;
+      mc.lastSafeSt = v.sx.st === 'raid' ? 'raid' : v.sx.st === 'tower' && !v.towerOnSect ? 'tower' : 'home';
+      mc.lastSafeIsl = v.sx.isl ?? -1;
+      mc.jumpPhaseT = 0;
+      mc.gliding = false;
+      mc.glideBlend = 0;
+      mc.jumpDur = MANUAL_JUMP_DURATION;
+      mc.jumpH = MANUAL_JUMP_HEIGHT;
+      mc.jumpT = MANUAL_JUMP_DURATION;
+      if (pos) {
+        this.playSpatialSfx('jump', pos.x, pos.z, { vol: 0.62, pitch: 1.06 });
+        this.fx.jumpWind(pos.x, gy + 0.04, pos.z, 0xe4f7ff, 0.54, 'takeoff');
+      }
+      return;
+    }
+    if (mc.jumpCount < mc.maxJumps) {
+      mc.jumpCount = 2;
+      mc.jumpVy = Math.max(mc.jumpVy * 0.2, MANUAL_JUMP_VEL_2);
+      mc.jumpPhaseT = 0;
+      mc.gliding = false;
+      mc.glideBlend = 0;
+      mc.jumpT = Math.max(mc.jumpT, 0.72);
+      const pos = this.getActorWorldPos({ kind: 'disciple', vsIdx: mc.vsIdx });
+      if (pos) {
+        const auraCol = v.av2?.wFxColor ?? 0x9eeeff;
+        this.playSpatialSfx('jump', pos.x, pos.z, { vol: 0.68, pitch: 1.28 });
+        this.fx.jumpWind(pos.x, mc.worldY + 0.02, pos.z, auraCol, 0.64, 'takeoff');
+        this.fx.burst(pos.x, mc.worldY + 0.06, pos.z, auraCol, 8, 1.25, 0.048);
+        if (Math.hypot(v.vx || 0, v.vz || 0) > 0.1) {
+          this.fx.jumpSideWind(pos.x, mc.worldY + 0.1, pos.z, v.vx || 0, v.vz || 0, auraCol, 0.64);
+        }
+      }
+    }
+  }
+
+  public setManualGlideHeld(held: boolean): void {
+    const mc = this.world.manualControl;
+    mc.glideHeld = held;
+    if (!held) {
+      mc.gliding = false;
     }
   }
 
@@ -3612,6 +3692,21 @@ export class SkySectEngine {
       mc.dashVx = 0;
       mc.dashVz = 0;
       mc.jumpT = 0;
+      mc.jumpY = 0;
+      mc.jumpVy = 0;
+      mc.jumpCount = 0;
+      mc.jumpPhaseT = 0;
+      const wp = this.getActorWorldPos({ kind: 'disciple', vsIdx: mc.vsIdx });
+      const wg = wp ? this.getActorStableGroundY(wp) : 0;
+      mc.worldY = wg;
+      mc.lastSafeX = wp ? wp.x : 0;
+      mc.lastSafeY = wg;
+      mc.lastSafeZ = wp ? wp.z : 0;
+      mc.lastSafeSt = dest === 'raid' ? 'raid' : dest === 'tower' ? 'tower' : 'home';
+      mc.lastSafeIsl = dest === 'raid' ? (zoneIdx ?? 0) : -1;
+      mc.glideHeld = false;
+      mc.gliding = false;
+      mc.glideBlend = 0;
       this.followActor({ kind: 'disciple', vsIdx: mc.vsIdx });
       this.elT = SkySectEngine.ROV_MANUAL_ELEVATION;
       this.setZoom(SkySectEngine.ROV_MANUAL_ZOOM);
@@ -4417,7 +4512,7 @@ export class SkySectEngine {
 
       this.hudTimer -= raw;
       if (this.hudTimer <= 0) {
-        this.hudTimer = this.world.manualControl.active ? 0.055 : this.followedActor ? 0.1 : 0.2;
+        this.hudTimer = this.world.manualControl.active ? 0.085 : this.followedActor ? 0.1 : 0.2;
         const q = this.quests[this.qi];
         if (q && q[1]()) {
           this.gems += q[2];
@@ -4457,7 +4552,8 @@ export class SkySectEngine {
             const dArena = tp ? Math.hypot(fpos.x - tp[0], fpos.z - tp[2]) : 99;
             this.sect.v = dArena <= 6.2 ? 2 : 0;
           } else if (fv?.sx?.st === 'tower' && fv.hold && !fv.towerOnSect) {
-            this.sect.v = 2;
+            const dArena = tp ? Math.hypot(fpos.x - tp[0], fpos.z - tp[2]) : 99;
+            this.sect.v = dArena <= 7.0 ? 2 : 0;
           } else if (fv?.sx?.st === 'tower' && fv.towerOnSect) {
             const dArena = tp ? Math.hypot(fpos.x - tp[0], fpos.z - tp[2]) : 99;
             this.sect.v = dArena <= 6.2 ? 2 : 0;
@@ -4476,19 +4572,25 @@ export class SkySectEngine {
           } else if (fv?.sx?.st === 'raid' && fv.sx.isl >= 0) {
             this.sect.vi = fv.sx.isl;
             this.sect.v = fpos.z <= -13 ? 1 : 0;
+          } else if (fpos.z <= -13 && this.world.manualControl.active && this.world.manualControl.vsIdx === this.followedActor.vsIdx) {
+            this.sect.v = 1;
           } else if (fpos.z >= -11.5) {
-            this.sect.v = 0;
+            const dArena = tp ? Math.hypot(fpos.x - tp[0], fpos.z - tp[2]) : 99;
+            this.sect.v = dArena <= 6.2 ? 2 : 0;
           }
         } else {
           this.sect.v = 0;
         }
         if (prevFollowV !== this.sect.v || (this.sect.v === 1 && prevFollowVi !== this.sect.vi)) {
-          if ((prevFollowV === 1) !== (this.sect.v === 1) || (this.sect.v === 1 && prevFollowVi !== this.sect.vi)) {
+          if (
+            !this.world.manualControl.active &&
+            ((prevFollowV === 1) !== (this.sect.v === 1) || (this.sect.v === 1 && prevFollowVi !== this.sect.vi))
+          ) {
             this.clearZoneOverlays();
           }
           if (prevFollowV !== this.sect.v) {
             this.sect.onViewChanged(this.sect.v);
-            this.world.setSectVisible(this.sect.v !== 1);
+            this.world.setSectVisible(this.sect.v !== 1 || this.sect.isManualCrossBiomeBridge());
           }
           this.emitHud();
         }
@@ -4498,7 +4600,7 @@ export class SkySectEngine {
           this.clampPan();
         }
         const groundY = this.getActorStableGroundY(fpos);
-        followY = groundY + Math.min(0.42, Math.max(0, fpos.y - groundY) * 0.12);
+        followY = groundY + Math.min(1.65, Math.max(0, fpos.y - groundY) * 0.55);
       } else {
         this.followedActor = null;
         this.emitHud();
@@ -4571,7 +4673,7 @@ export class SkySectEngine {
     );
     this.cam.lookAt(this.camTg);
     this.updateAtmosphere(raw);
-    this.world.setSectVisible(this.run ? this.sect.v !== 1 : true);
+    this.world.setSectVisible(this.run ? this.sect.v !== 1 || this.sect.isManualCrossBiomeBridge() : true);
 
     this.updateManualRangeRing();
     this.renderScene();
@@ -7100,27 +7202,10 @@ export class SkySectEngine {
     const villagerCount = this.world.vs.filter((v) => v.wk === 1).length;
 
     const mcState = this.world.manualControl;
-    const mcResolved = this.resolveManualRangeStatus();
+    const mcResolved = mcState.active ? this.resolveManualRangeStatus() : null;
     const mcLocKind: 'sect' | 'raid' | 'tower' = mcResolved?.locKind ?? 'sect';
     const mcZoneIdx = mcResolved?.zoneIdx ?? zoneIdx;
     const mcNearbyTarget: ManualControlHudState['nearbyTarget'] = mcResolved?.nearbyTarget ?? null;
-    const mcAttackRange: ManualControlHudState['attackRange'] = mcResolved
-      ? {
-          source: mcResolved.rangeInfo.source,
-          sourceLabel: mcResolved.rangeInfo.sourceLabel,
-          sourceName: mcResolved.rangeInfo.sourceName,
-          effective: mcResolved.rangeInfo.effectiveRange,
-          charged: mcResolved.rangeInfo.chargedRange,
-          bossBonus: mcResolved.rangeInfo.bossBonus,
-          isRanged: mcResolved.rangeInfo.isRanged,
-          tierLabel: mcResolved.rangeInfo.tierLabel,
-          tierKey: mcResolved.rangeInfo.tierKey,
-          targetDist:
-            mcResolved.targetDist != null ? Number(mcResolved.targetDist.toFixed(2)) : null,
-          inRange: mcResolved.inRange,
-          targetIsBoss: mcResolved.targetIsBoss,
-        }
-      : null;
 
     const manualControlHud: ManualControlHudState = {
       active: mcState.active,
@@ -7128,14 +7213,15 @@ export class SkySectEngine {
       dashCd: Math.max(0, mcState.dashCd),
       dashCdMax: Math.max(0.2, mcState.dashCdMax),
       dashActive: mcState.dashT > 0,
-      jumpActive: mcState.jumpT > 0,
+      jumpActive: mcState.jumpY > 0.005 || mcState.jumpT > 0,
+      jumpCount: mcState.jumpCount,
+      gliding: mcState.gliding,
       unlockedZones: Math.max(1, Math.min(this.sect.IS.length, this.sect.st.un || 1)),
       zoneCount: this.sect.IS.length,
       canSwitchCount: this.world.vs.filter((x) => !x.wk && !!x.sx).length,
       locKind: mcLocKind,
       zoneIdx: mcZoneIdx,
       nearbyTarget: mcNearbyTarget,
-      attackRange: mcAttackRange,
     };
 
     this.cb.onHud({
