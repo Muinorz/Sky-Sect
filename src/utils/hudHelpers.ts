@@ -15,6 +15,19 @@ export function getFullscreenElement(): Element | null {
   );
 }
 
+export function lockLandscapeOrientation(): void {
+  try {
+    const ori = window.screen?.orientation as
+      | (ScreenOrientation & { lock?: (orientation: string) => Promise<void> })
+      | undefined;
+    if (ori?.lock) {
+      Promise.resolve(ori.lock('landscape')).catch(() => {});
+    }
+  } catch {
+    // ignore browsers without screen orientation lock support
+  }
+}
+
 export function lockPortraitOrientation(): void {
   try {
     const ori = window.screen?.orientation as
@@ -28,37 +41,49 @@ export function lockPortraitOrientation(): void {
   }
 }
 
-export function checkIsLandscapeBlocked(): boolean {
-  if (typeof window === 'undefined') return false;
-  const isLandscape = window.matchMedia('(orientation: landscape)').matches;
-  if (!isLandscape) return false;
-  const isTouch = window.matchMedia('(pointer: coarse)').matches;
-  const isShort = window.innerHeight <= 520;
-  return isTouch || isShort;
+export function unlockScreenOrientation(): void {
+  try {
+    const ori = window.screen?.orientation as
+      | (ScreenOrientation & { unlock?: () => void })
+      | undefined;
+    if (ori?.unlock) {
+      ori.unlock();
+    }
+  } catch {
+    // ignore
+  }
 }
 
-export function enterAppFullscreen(): void {
+export function checkIsLandscapeBlocked(): boolean {
+  return false;
+}
+
+export function enterAppFullscreen(preferOrientation: 'landscape' | 'portrait' | 'any' = 'any'): void {
   const el = document.documentElement as HTMLElement & {
     webkitRequestFullscreen?: () => Promise<void> | void;
     mozRequestFullScreen?: () => Promise<void> | void;
     msRequestFullscreen?: () => Promise<void> | void;
   };
+  const applyOrientation = () => {
+    if (preferOrientation === 'landscape') lockLandscapeOrientation();
+    else if (preferOrientation === 'portrait') lockPortraitOrientation();
+  };
   try {
     if (el.requestFullscreen) {
       Promise.resolve(el.requestFullscreen())
-        .then(() => lockPortraitOrientation())
+        .then(applyOrientation)
         .catch(() => {});
     } else if (el.webkitRequestFullscreen) {
       Promise.resolve(el.webkitRequestFullscreen())
-        .then(() => lockPortraitOrientation())
+        .then(applyOrientation)
         .catch(() => {});
     } else if (el.mozRequestFullScreen) {
       Promise.resolve(el.mozRequestFullScreen())
-        .then(() => lockPortraitOrientation())
+        .then(applyOrientation)
         .catch(() => {});
     } else if (el.msRequestFullscreen) {
       Promise.resolve(el.msRequestFullscreen())
-        .then(() => lockPortraitOrientation())
+        .then(applyOrientation)
         .catch(() => {});
     }
   } catch {

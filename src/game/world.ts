@@ -167,6 +167,8 @@ export interface ManualControlState {
   vsIdx: number | null;
   moveX: number;
   moveZ: number;
+  joyX: number;
+  joyY: number;
   dashT: number;
   dashDur: number;
   dashCd: number;
@@ -176,7 +178,9 @@ export interface ManualControlState {
   reqAtkT: number;
   reqSkillIdx: number;
   reqSkillT: number;
+  reqGuardT: number;
   sectSwingT: number;
+  aimYaw: number | null;
 }
 
 export class WorldState {
@@ -307,6 +311,8 @@ export class WorldState {
     vsIdx: null,
     moveX: 0,
     moveZ: 0,
+    joyX: 0,
+    joyY: 0,
     dashT: 0,
     dashDur: 0.24,
     dashCd: 0,
@@ -316,7 +322,9 @@ export class WorldState {
     reqAtkT: 0,
     reqSkillIdx: -1,
     reqSkillT: 0,
+    reqGuardT: 0,
     sectSwingT: 0,
+    aimYaw: null,
   };
 
   private static hashCell(ix: number, iz: number): number {
@@ -4686,11 +4694,11 @@ export class WorldState {
         const rawMag = Math.hypot(mc.moveX, mc.moveZ);
         const dashActive = mc.dashT > 0;
         const wkMv = this.getUnitMoveSpd(v);
-        const swingSlow = !dashActive && (v.av2?.swt || 0) > 0.04 ? 0.52 : 1;
-        const walkSpd = 2.45 * wkMv * ((v.hb || 0) > 0 ? 1.35 : 1) * swingSlow;
+        const swingSlow = !dashActive && (v.av2?.swt || 0) > 0.04 ? 0.62 : 1;
+        const walkSpd = 2.65 * wkMv * ((v.hb || 0) > 0 ? 1.35 : 1) * swingSlow;
         const tgtVx = dashActive ? mc.dashVx : rawMag > 0.04 ? mc.moveX * walkSpd : 0;
         const tgtVz = dashActive ? mc.dashVz : rawMag > 0.04 ? mc.moveZ * walkSpd : 0;
-        const kv = 1 - Math.exp(-(dashActive ? 28 : rawMag > 0.04 ? 18 : 22) * adt);
+        const kv = 1 - Math.exp(-(dashActive ? 30 : rawMag > 0.04 ? 20 : 24) * adt);
         v.vx = (v.vx || 0) + (tgtVx - (v.vx || 0)) * kv;
         v.vz = (v.vz || 0) + (tgtVz - (v.vz || 0)) * kv;
         p.x += v.vx * dt;
@@ -4704,8 +4712,10 @@ export class WorldState {
         v._arrived = !mvI;
         v.m.rotation.x = 0;
         v.m.rotation.z = 0;
-        if (moveSpd > 0.12 && (v.av2?.swt || 0) <= 0.04) {
-          turn(v.m, Math.atan2(v.vx, v.vz), adt * 15);
+        if ((v.av2?.swt || 0) > 0.04 && mc.aimYaw != null) {
+          turn(v.m, mc.aimYaw, adt * 22);
+        } else if (moveSpd > 0.12 && (v.av2?.swt || 0) <= 0.04) {
+          turn(v.m, Math.atan2(v.vx, v.vz), adt * 16);
         }
         let sw = 0;
         let ln = 0;

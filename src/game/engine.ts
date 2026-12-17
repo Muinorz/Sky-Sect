@@ -32,7 +32,7 @@ import {
   restoreMaterialsAfterContextLoss,
   setMaxAnisotropy,
 } from './materials';
-import { GEAR_SLOTS, getDiscipleAttackSpeed, getWeaponCombatProfile } from './gear';
+import { GEAR_SLOTS, getDiscipleAttackSpeed, getDiscipleMoveSpeed, getWeaponCombatProfile } from './gear';
 import { FxSystem } from './models/fx';
 import { SectSystem } from './sect';
 import { getSectDiscipleCap, getTrainingDummyCount } from './sectLevel';
@@ -198,6 +198,28 @@ export interface HudSnapshot {
   enhanceArmorLv: number;
   enhanceLuckTokens: number;
   lineageCeremonies: LineageCeremonySnapshot[];
+  manualControl: ManualControlHudState;
+}
+
+export interface ManualControlHudState {
+  active: boolean;
+  vsIdx: number | null;
+  dashCd: number;
+  dashCdMax: number;
+  dashActive: boolean;
+  unlockedZones: number;
+  zoneCount: number;
+  canSwitchCount: number;
+  locKind: 'sect' | 'raid' | 'tower';
+  zoneIdx: number;
+  nearbyTarget: {
+    name: string;
+    icon: string;
+    hp: number;
+    maxHp: number;
+    isBoss: boolean;
+    lv?: number;
+  } | null;
 }
 
 export interface CombatHudRow {
@@ -1752,7 +1774,7 @@ export class SkySectEngine {
   }
 
   private handleCanvasTap(cx: number, cy: number): void {
-    if (!this.run) return;
+    if (!this.run || this.world.manualControl.active) return;
     const rect = this.renderer.domElement.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     this.cam.updateMatrixWorld();
@@ -2294,6 +2316,7 @@ export class SkySectEngine {
 
   /* ===== Game Lifecycle Actions ===== */
   public resetCameraToSect(preserveAzimuth = false): void {
+    this.resetManualControlState();
     this.followedActor = null;
     this.sect.v = 0;
     this.panX = 0;
@@ -2322,6 +2345,7 @@ export class SkySectEngine {
   }
 
   public startNewGame(): void {
+    this.resetManualControlState();
     this.followedActor = null;
     this.audio.unlock();
     this.audio.startMusic();
@@ -2373,6 +2397,7 @@ export class SkySectEngine {
       return;
     }
     try {
+      this.resetManualControlState();
       this.followedActor = null;
       this.audio.unlock();
       this.audio.startMusic();
@@ -3053,6 +3078,7 @@ export class SkySectEngine {
     const tp = this.sect.towerPagoda?.position;
     if (!tp) return;
     const prevV = this.sect.v;
+    this.resetManualControlState();
     this.followedActor = null;
     this.sect.v = 2;
     if (prevV !== 2) this.clearZoneOverlays();
@@ -3070,6 +3096,7 @@ export class SkySectEngine {
     const active = this.sect.getActiveCeremonyState();
     const spots = active ? active : { center: this.sect.getHallFrontSpots().center };
     const prevV = this.sect.v;
+    this.resetManualControlState();
     this.followedActor = null;
     this.sect.v = 0;
     if (prevV !== 0) this.clearZoneOverlays();
@@ -3191,6 +3218,7 @@ export class SkySectEngine {
   }
 
   public stopFollowing(): void {
+    this.resetManualControlState();
     if (!this.followedActor) return;
     this.followedActor = null;
     this.emitHud();
@@ -3220,6 +3248,227 @@ export class SkySectEngine {
     if (!v || v.wk) return;
     this.audio.sfx('ui');
     this.followActor({ kind: 'disciple', vsIdx });
+  }
+
+  private resetManualControlState(): void {
+    const mc = this.world.manualControl;
+    mc.active = false;
+    mc.vsIdx = null;
+    mc.moveX = 0;
+    mc.moveZ = 0;
+    mc.joyX = 0;
+    mc.joyY = 0;
+    mc.dashT = 0;
+    mc.dashVx = 0;
+    mc.dashVz = 0;
+    mc.reqAtkT = 0;
+    mc.reqSkillT = 0;
+    mc.reqGuardT = 0;
+    mc.sectSwingT = 0;
+    mc.aimYaw = null;
+  }
+
+  public enterManualControl(vsIdx?: number): boolean {
+    if (!this.run) return false;
+    const candidates: number[] = [];
+    for (let i = 0; i < this.world.vs.length; i++) {
+      const v = this.world.vs[i];
+      if (!v.wk && v.sx) candidates.push(i);
+    }
+    if (candidates.length === 0) {
+      this.toast('ยังไม่มีศิษย์ให้ควบคุม — รับศิษย์ก่อน!');
+      return false;
+    }
+
+    let chosenIdx = -1;
+    if (vsIdx != null && candidates.includes(vsIdx)) {
+      chosenIdx = vsIdx;
+    } else if (this.followedActor?.kind === 'disciple' && candidates.includes(this.followedActor.vsIdx)) {
+      chosenIdx = this.followedActor.vsIdx;
+    } else {
+      chosenIdx =
+        candidates.find((idx) => {
+          const d = this.world.vs[idx]?.sx;
+          return d && !d.ko && (d.st === 'raid' || d.st === 'tower');
+        }) ??
+        candidates.find((idx) => !this.world.vs[idx]?.sx?.ko) ??
+        candidates[0];
+    }
+
+    const v = this.world.vs[chosenIdx];
+    if (!v || !v.sx) return false;
+
+    const mc = this.world.manualControl;
+    mc.active = true;
+    mc.vsIdx = chosenIdx;
+    mc.moveX = 0;
+    mc.moveZ = 0;
+    mc.joyX = 0;
+    mc.joyY = 0;
+    mc.dashT = 0;
+    mc.dashVx = 0;
+    mc.dashVz = 0;
+    mc.reqAtkT = 0;
+    mc.reqSkillT = 0;
+    mc.reqGuardT = 0;
+    mc.sectSwingT = 0;
+    mc.aimYaw = null;
+
+    if (this.pz) this.pz = false;
+    this.audio.sfx('ui');
+    this.followActor({ kind: 'disciple', vsIdx: chosenIdx });
+    this.setZoom(0.22);
+    this.toast(`🎮 ควบคุม ${v.sx.name || 'ศิษย์'} เองแล้ว!`);
+    this.emitHud();
+    return true;
+  }
+
+  public exitManualControl(): void {
+    if (!this.world.manualControl.active) return;
+    this.resetManualControlState();
+    this.audio.sfx('ui');
+    this.emitHud();
+  }
+
+  public cycleManualDisciple(dir: 1 | -1 = 1): void {
+    const candidates: number[] = [];
+    for (let i = 0; i < this.world.vs.length; i++) {
+      const v = this.world.vs[i];
+      if (!v.wk && v.sx) candidates.push(i);
+    }
+    if (candidates.length <= 1) return;
+    const cur = this.world.manualControl.vsIdx ?? -1;
+    const pos = candidates.indexOf(cur);
+    const nextPos = pos >= 0 ? (pos + dir + candidates.length) % candidates.length : 0;
+    this.enterManualControl(candidates[nextPos]);
+  }
+
+  public setManualJoystick(joyX: number, joyY: number): void {
+    const mc = this.world.manualControl;
+    if (!mc.active) return;
+    const len = Math.hypot(joyX, joyY);
+    if (len < 0.08) {
+      mc.joyX = 0;
+      mc.joyY = 0;
+      mc.moveX = 0;
+      mc.moveZ = 0;
+      return;
+    }
+    const jx = len > 1 ? joyX / len : joyX;
+    const jy = len > 1 ? joyY / len : joyY;
+    mc.joyX = jx;
+    mc.joyY = jy;
+    mc.moveX = jx * Math.cos(this.az) + jy * Math.sin(this.az);
+    mc.moveZ = -jx * Math.sin(this.az) + jy * Math.cos(this.az);
+  }
+
+  public triggerManualAttack(): void {
+    const mc = this.world.manualControl;
+    if (!mc.active || mc.vsIdx == null) return;
+    const v = this.world.vs[mc.vsIdx];
+    if (!v || !v.sx) return;
+    if (v.sx.ko) {
+      this.toast('🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่');
+      return;
+    }
+    mc.reqAtkT = 0.24;
+  }
+
+  public triggerManualSkill(idx: number): void {
+    const mc = this.world.manualControl;
+    if (!mc.active || mc.vsIdx == null) return;
+    const v = this.world.vs[mc.vsIdx];
+    const d = v?.sx;
+    if (!v || !d) return;
+    if (d.ko) {
+      this.toast('🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่');
+      return;
+    }
+    if (d.ln < 0) {
+      this.toast('✨ ศิษย์คนนี้ยังไม่ปลุกสายพลัง');
+      return;
+    }
+    const slotIdx = Math.max(0, Math.min(3, idx));
+    const sk = getLineageSkills(d.ln).slice(1)[slotIdx];
+    if (!sk) return;
+    if (d.lv < sk.unlockLv) {
+      this.toast(`🔒 ${sk.name} ปลดล็อกที่ Lv.${sk.unlockLv}`);
+      return;
+    }
+    if ((v.skCds?.[slotIdx] || 0) > 0.05) return;
+    mc.reqSkillIdx = slotIdx;
+    mc.reqSkillT = 0.26;
+  }
+
+  public triggerManualDash(): void {
+    const mc = this.world.manualControl;
+    if (!mc.active || mc.vsIdx == null) return;
+    if (mc.dashCd > 0 || mc.dashT > 0) return;
+    const v = this.world.vs[mc.vsIdx];
+    if (!v || !v.sx) return;
+    if (v.sx.ko) {
+      this.toast('🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่');
+      return;
+    }
+    let ux = mc.moveX;
+    let uz = mc.moveZ;
+    const mLen = Math.hypot(ux, uz);
+    if (mLen > 0.1) {
+      ux /= mLen;
+      uz /= mLen;
+    } else {
+      let yaw = v.av2?.grp.visible ? v.av2.grp.rotation.y : v.m.rotation.y;
+      if (v.sx.st === 'tower' && !v.towerOnSect) {
+        const pv = this.sect.towerArenaParties.find((x) => x.vsIdx === mc.vsIdx);
+        if (pv) yaw = pv.yaw;
+      }
+      ux = Math.sin(yaw);
+      uz = Math.cos(yaw);
+    }
+    const spd = 6.4 * Math.max(0.88, Math.min(1.35, getDiscipleMoveSpeed(v.sx).totalMul));
+    mc.dashDur = 0.24;
+    mc.dashT = 0.24;
+    mc.dashCdMax = 1.6;
+    mc.dashCd = 1.6;
+    mc.dashVx = ux * spd;
+    mc.dashVz = uz * spd;
+    const pos = this.getActorWorldPos({ kind: 'disciple', vsIdx: mc.vsIdx });
+    if (pos) {
+      this.audio.sfx('jump', { vol: 0.58, pitch: 1.18 });
+      if (v.sx.st !== 'raid' && v.sx.st !== 'tower') {
+        this.fx.jumpSideWind(pos.x, pos.y + 0.08, pos.z, ux, uz, 0x9ef6ff, 0.5);
+      }
+    }
+  }
+
+  public triggerManualGuard(): void {
+    const mc = this.world.manualControl;
+    if (!mc.active || mc.vsIdx == null) return;
+    const v = this.world.vs[mc.vsIdx];
+    if (!v || !v.sx) return;
+    if (v.sx.ko) {
+      this.toast('🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่');
+      return;
+    }
+    if ((v.guardCd || 0) > 0.05 || (v.guardT || 0) > 0) return;
+    mc.reqGuardT = 0.24;
+  }
+
+  public manualTravelTo(dest: 'sect' | 'raid' | 'tower', zoneIdx?: number): void {
+    const mc = this.world.manualControl;
+    if (!mc.active || mc.vsIdx == null) return;
+    const res = this.sect.manualWarpDisciple(mc.vsIdx, dest, zoneIdx);
+    if (res.msg) this.toast(res.msg);
+    if (res.ok) {
+      mc.moveX = 0;
+      mc.moveZ = 0;
+      mc.dashT = 0;
+      mc.dashVx = 0;
+      mc.dashVz = 0;
+      this.followActor({ kind: 'disciple', vsIdx: mc.vsIdx });
+      this.setZoom(0.22);
+    }
+    this.emitHud();
   }
 
   public claimSectLevelReward(lv: number): boolean {
@@ -3999,11 +4248,28 @@ export class SkySectEngine {
         this.saveGame(false);
       }
 
+      if (this.world.manualControl.active) {
+        const mc = this.world.manualControl;
+        const hero = mc.vsIdx != null ? this.world.vs[mc.vsIdx] : null;
+        if (!hero || hero.wk || !hero.sx) {
+          this.exitManualControl();
+        } else {
+          const jLen = Math.hypot(mc.joyX, mc.joyY);
+          if (jLen >= 0.08) {
+            mc.moveX = mc.joyX * Math.cos(this.az) + mc.joyY * Math.sin(this.az);
+            mc.moveZ = -mc.joyX * Math.sin(this.az) + mc.joyY * Math.cos(this.az);
+          } else {
+            mc.moveX = 0;
+            mc.moveZ = 0;
+          }
+        }
+      }
+
       this.world.stepVillagers(dt, adt);
 
       this.hudTimer -= raw;
       if (this.hudTimer <= 0) {
-        this.hudTimer = this.followedActor ? 0.1 : 0.2;
+        this.hudTimer = this.world.manualControl.active ? 0.055 : this.followedActor ? 0.1 : 0.2;
         const q = this.quests[this.qi];
         if (q && q[1]()) {
           this.gems += q[2];
@@ -4091,7 +4357,8 @@ export class SkySectEngine {
       }
     }
 
-    const panK = 1 - Math.exp(-raw * (this.followedActor ? 6.0 : 16));
+    const mcActive = this.world.manualControl.active;
+    const panK = 1 - Math.exp(-raw * (mcActive ? 14 : this.followedActor ? 6.0 : 16));
     this.panX += (this.panXT - this.panX) * panK;
     this.panZ += (this.panZT - this.panZ) * panK;
 
@@ -4110,7 +4377,7 @@ export class SkySectEngine {
       }
     }
 
-    const sp = this.run
+    const sp = this.run && !mcActive
       ? (this.spHeight || 72) + (this.followedActor ? this.followClearance : 0)
       : 0;
     const sh = ((sp / (window.innerHeight || 720)) * this.cam.top) / 0.62;
@@ -4134,7 +4401,7 @@ export class SkySectEngine {
     const bx = this.panX;
     const by = followY !== null ? followY + 0.6 : 0.6 + islBlend * nearIslY + arenaElev;
     const bz = this.panZ;
-    const baseK = 1 - Math.exp(-raw * (this.followedActor ? 6.5 : 15));
+    const baseK = 1 - Math.exp(-raw * (mcActive ? 14 : this.followedActor ? 6.5 : 15));
     this.camBase.x += (bx - this.camBase.x) * baseK;
     this.camBase.y += (by - this.camBase.y) * baseK;
     this.camBase.z += (bz - this.camBase.z) * baseK;
@@ -6402,6 +6669,107 @@ export class SkySectEngine {
     const dailyDoneCount = dailyState.quests.filter((q) => q.cur >= q.target).length;
     const villagerCount = this.world.vs.filter((v) => v.wk === 1).length;
 
+    const mcState = this.world.manualControl;
+    let mcLocKind: 'sect' | 'raid' | 'tower' = 'sect';
+    let mcZoneIdx = zoneIdx;
+    let mcNearbyTarget: ManualControlHudState['nearbyTarget'] = null;
+    if (mcState.active && mcState.vsIdx != null) {
+      const mv = this.world.vs[mcState.vsIdx];
+      const md = mv?.sx;
+      if (md) {
+        if (md.st === 'tower' && !mv.towerOnSect) {
+          mcLocKind = 'tower';
+          const twP = this.sect.towerRun.party.find((m) => m.vsIdx === mcState.vsIdx);
+          const foe = twP
+            ? this.sect.towerRun.enemies.find((e) => e.id === twP.duelEnemyId) ??
+              this.sect.towerRun.enemies[twP.duelSlot]
+            : null;
+          if (foe && foe.hp > 0) {
+            mcNearbyTarget = {
+              name: foe.name,
+              icon: foe.icon,
+              hp: Math.ceil(foe.hp),
+              maxHp: Math.max(1, Math.ceil(foe.maxHp)),
+              isBoss: foe.isBoss || foe.isElite,
+              lv: foe.lv,
+            };
+          }
+        } else if (md.st === 'raid' && md.isl >= 0) {
+          mcLocKind = 'raid';
+          mcZoneIdx = md.isl;
+          const ziHero = md.isl;
+          const hx = mv.av2?.grp.position.x ?? mv.m.position.x;
+          const hz = mv.av2?.grp.position.z ?? mv.m.position.z;
+          const zMul = this.sect.st.m[ziHero] || 1;
+          const zoneInfo = this.sect.IS[ziHero];
+          let bestMinion: { dist: number; hp: number; maxHp: number; isElite: boolean } | null = null;
+          for (const mnMesh of this.sect.mnm) {
+            if (!mnMesh.visible || mnMesh.userData.i !== ziHero) continue;
+            const k = mnMesh.userData.k as number;
+            const stMn = this.sect.MN[ziHero]?.[k];
+            if (!stMn || stMn.hp <= 0) continue;
+            const dist = Math.hypot(mnMesh.position.x - hx, mnMesh.position.z - hz);
+            if (!bestMinion || dist < bestMinion.dist) {
+              bestMinion = {
+                dist,
+                hp: Math.ceil(stMn.hp),
+                maxHp: Math.max(1, Math.ceil((stMn.mh || zoneInfo?.mhp || 1) * zMul)),
+                isElite: Boolean(k & 1),
+              };
+            }
+          }
+          let bestBoss: { dist: number; hp: number; maxHp: number } | null = null;
+          for (const bMesh of this.sect.bms) {
+            if (!bMesh.visible || bMesh.userData.i !== ziHero) continue;
+            const k = (bMesh.userData.k as number) ?? 0;
+            const stBoss = this.sect.bossHP[ziHero]?.[k];
+            if (!stBoss || stBoss.hp <= 0) continue;
+            const dist = Math.hypot(bMesh.position.x - hx, bMesh.position.z - hz);
+            if (!bestBoss || dist < bestBoss.dist) {
+              bestBoss = {
+                dist,
+                hp: Math.ceil(stBoss.hp),
+                maxHp: Math.max(1, Math.ceil((zoneInfo?.hp || 1) * zMul)),
+              };
+            }
+          }
+          if (bestMinion && (bestMinion.dist <= 2.6 || !bestBoss)) {
+            mcNearbyTarget = {
+              name: `${bestMinion.isElite ? 'ยอดสมุนอสูร' : 'สมุนอสูร'} (${zoneInfo?.n || `เกาะ ${ziHero + 1}`})`,
+              icon: bestMinion.isElite ? '👹' : '👾',
+              hp: bestMinion.hp,
+              maxHp: bestMinion.maxHp,
+              isBoss: bestMinion.isElite,
+            };
+          } else if (bestBoss) {
+            mcNearbyTarget = {
+              name: `จ้าวอสูร ${zoneInfo?.n || `เกาะ ${ziHero + 1}`}`,
+              icon: '🐉',
+              hp: bestBoss.hp,
+              maxHp: bestBoss.maxHp,
+              isBoss: true,
+            };
+          }
+        } else {
+          mcLocKind = 'sect';
+        }
+      }
+    }
+
+    const manualControlHud: ManualControlHudState = {
+      active: mcState.active,
+      vsIdx: mcState.vsIdx,
+      dashCd: Math.max(0, mcState.dashCd),
+      dashCdMax: Math.max(0.2, mcState.dashCdMax),
+      dashActive: mcState.dashT > 0,
+      unlockedZones: Math.max(1, Math.min(this.sect.IS.length, this.sect.st.un || 1)),
+      zoneCount: this.sect.IS.length,
+      canSwitchCount: this.world.vs.filter((x) => !x.wk && !!x.sx).length,
+      locKind: mcLocKind,
+      zoneIdx: mcZoneIdx,
+      nearbyTarget: mcNearbyTarget,
+    };
+
     this.cb.onHud({
       run: this.run,
       pz: this.pz,
@@ -6473,6 +6841,7 @@ export class SkySectEngine {
       enhanceArmorLv: this.sect.getEnhanceState().armorLv,
       enhanceLuckTokens: this.sect.getEnhanceLuckTokens(),
       lineageCeremonies: this.sect.getLineageCeremonies(),
+      manualControl: manualControlHud,
     });
   }
 

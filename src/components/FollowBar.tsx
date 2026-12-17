@@ -5,7 +5,12 @@ import {
   computeHpTickBg,
   type HudSnapshot,
 } from '../game/engine';
-import { fmtCombatNum, fmtShortHealTime, toLightInk } from '../utils/hudHelpers';
+import {
+  fmtCombatNum,
+  fmtShortHealTime,
+  lockLandscapeOrientation,
+  toLightInk,
+} from '../utils/hudHelpers';
 import { renderSkillNumbers, type SkillNumKind } from '../utils/skillFormat';
 import { CharacterPortrait } from './SectArtwork';
 
@@ -296,6 +301,20 @@ export function FollowBar({
           </div>
         </div>
         <div className="followBtns">
+          {fa.kind === 'disciple' && fa.barKind === 'hp' && fa.vsIdx != null && (
+            <button
+              type="button"
+              className="followPlayBtn"
+              title="เข้าควบคุมศิษย์คนนี้เล่นเองสไตล์ RoV"
+              onClick={() => {
+                if (engine?.enterManualControl(fa.vsIdx)) {
+                  lockLandscapeOrientation();
+                }
+              }}
+            >
+              🎮 เล่นเอง
+            </button>
+          )}
           <button
             type="button"
             className="followInfoBtn"

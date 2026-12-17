@@ -3,6 +3,7 @@ import appIconUrl from './assets/images/sky_sect_app_icon_1797142729897.jpg';
 import { CombatHudTable, IslandCenterHud } from './components/CombatHudTable';
 import type { RosterCategory, RosterModalTab } from './components/DiscipleModals';
 import { FollowBar } from './components/FollowBar';
+import { ManualControlHud } from './components/ManualControlHud';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import type {
   SectLevelTab,
@@ -14,13 +15,12 @@ import { SkySectEngine, type HudSnapshot } from './game/engine';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import type { EnhanceTarget } from './types/game';
 import {
-  checkIsLandscapeBlocked,
   classifyToastTone,
   enterAppFullscreen,
   exitAppFullscreen,
   fmtCompactRes,
   getFullscreenElement,
-  lockPortraitOrientation,
+  lockLandscapeOrientation,
   toLightInk,
   type CombatSortCol,
   type CombatSortState,
@@ -105,8 +105,7 @@ export default function App() {
   const [followBottomPx, setFollowBottomPx] = useState(118);
   const [svfBottomPx, setSvfBottomPx] = useState(90);
   const [isFullscreen, setIsFullscreen] = useState(() => !!getFullscreenElement());
-  const { isInstalled } = usePWAInstall();
-  const [isLandscapeBlocked, setIsLandscapeBlocked] = useState(() => checkIsLandscapeBlocked());
+  usePWAInstall();
   const [combatOpen, setCombatOpen] = useState(false);
   const [hudClean, setHudClean] = useState(() => {
     try {
@@ -124,7 +123,6 @@ export default function App() {
 
   const toastTimersRef = useRef<Map<number, number>>(new Map());
   const toastSeqRef = useRef(1);
-  const prevLandscapeBlockedRef = useRef(false);
 
   const dismissToast = (id: number) => {
     const timer = toastTimersRef.current.get(id);
@@ -175,24 +173,15 @@ export default function App() {
   };
 
   useEffect(() => {
-    const syncOrientation = () => {
-      setIsLandscapeBlocked(checkIsLandscapeBlocked());
-      if (isInstalled || getFullscreenElement()) {
-        lockPortraitOrientation();
-      }
-    };
     const syncFs = () => {
       const fs = !!getFullscreenElement();
       setIsFullscreen(fs);
-      if (fs) lockPortraitOrientation();
     };
-    syncOrientation();
+    syncFs();
 
     document.addEventListener('fullscreenchange', syncFs);
     document.addEventListener('webkitfullscreenchange', syncFs);
     document.addEventListener('mozfullscreenchange', syncFs);
-    window.addEventListener('resize', syncOrientation);
-    window.addEventListener('orientationchange', syncOrientation);
 
     const handleGestureAudioAndFullscreen = (ev: Event) => {
       const target = ev.target as HTMLElement | null;
@@ -205,9 +194,6 @@ export default function App() {
           eng.audio.sfx('ui', { vol: 0.75 });
         }
       }
-      if (isInstalled) {
-        lockPortraitOrientation();
-      }
     };
 
     window.addEventListener('click', handleGestureAudioAndFullscreen, true);
@@ -216,23 +202,9 @@ export default function App() {
       document.removeEventListener('fullscreenchange', syncFs);
       document.removeEventListener('webkitfullscreenchange', syncFs);
       document.removeEventListener('mozfullscreenchange', syncFs);
-      window.removeEventListener('resize', syncOrientation);
-      window.removeEventListener('orientationchange', syncOrientation);
       window.removeEventListener('click', handleGestureAudioAndFullscreen, true);
     };
-  }, [isInstalled]);
-
-  useEffect(() => {
-    const wasBlocked = prevLandscapeBlockedRef.current;
-    prevLandscapeBlockedRef.current = isLandscapeBlocked;
-    const eng = engineRef.current;
-    if (!eng) return;
-    if (isLandscapeBlocked) {
-      eng.pz = true;
-    } else if (wasBlocked && !modal && !homeVisible) {
-      eng.resumeFromModal();
-    }
-  }, [isLandscapeBlocked, modal, homeVisible]);
+  }, []);
 
   useEffect(() => {
     const el = mountRef.current;
@@ -297,9 +269,10 @@ export default function App() {
   }, [engineSession]);
 
   const isRunning = !engineError && !homeVisible && !!hud?.run;
-  const hasFollowedActorBar = Boolean(hud?.followedActor && !modal && !hudClean);
+  const isManualMode = Boolean(hud?.manualControl?.active && isRunning);
+  const hasFollowedActorBar = Boolean(hud?.followedActor && !modal && !hudClean && !isManualMode);
   useEffect(() => {
-    if (!isRunning) return;
+    if (!isRunning || isManualMode) return;
     const syncHeights = () => {
       const vh = window.innerHeight;
       const vw = window.innerWidth;
@@ -377,6 +350,7 @@ export default function App() {
     };
   }, [
     isRunning,
+    isManualMode,
     hasFollowedActorBar,
     followSkillKey,
     spHeightPx,
@@ -735,8 +709,19 @@ export default function App() {
         </div>
       )}
 
-      {/* Active HUD */}
-      {!engineError && !homeVisible && hud && hud.run && (
+      {/* Manual Control Landscape HUD (RoV Mode) */}
+      {isManualMode && hud && (
+        <ManualControlHud
+          engine={engine}
+          hud={hud}
+          isFullscreen={isFullscreen}
+          onOpenSettings={() => openModal({ type: 'settings' }, true)}
+          modalOpen={Boolean(modal)}
+        />
+      )}
+
+      {/* Active Normal Management HUD */}
+      {!engineError && !homeVisible && hud && hud.run && !isManualMode && (
         <>
           <div id="top" ref={topRef}>
             <div className="pan topUnifiedBar">
@@ -1061,6 +1046,21 @@ export default function App() {
                     <span aria-hidden="true">{hud.camMode === 'pan' ? '✋' : '🔄'}</span>
                     <span className="quickToggleTxt">{hud.camMode === 'pan' ? 'เลื่อน' : 'หมุน'}</span>
                   </button>
+                  <button
+                    type="button"
+                    className="quickHudBtn isQuickToggle isManualPlayBtn"
+                    title="เข้าไปควบคุมศิษย์เล่นเองในแนวนอน (สไตล์ RoV)"
+                    aria-label="เข้าไปควบคุมศิษย์เล่นเองในแนวนอน"
+                    onClick={() => {
+                      if (engine?.enterManualControl()) {
+                        lockLandscapeOrientation();
+                        forceRefresh();
+                      }
+                    }}
+                  >
+                    <span aria-hidden="true">🎮</span>
+                    <span className="quickToggleTxt">เล่นเอง</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -1130,26 +1130,8 @@ export default function App() {
         </>
       )}
 
-      {/* Portrait Orientation Lock Overlay for Mobile/Touch Landscape */}
-      {isLandscapeBlocked && (
-        <div
-          id="portraitLock"
-          role="dialog"
-          aria-modal="true"
-          aria-label="กรุณาหมุนเครื่องเป็นแนวตั้ง"
-        >
-          <div className="portraitLockCard">
-            <div className="portraitLockIcon" aria-hidden="true">
-              📱
-            </div>
-            <h2>กรุณาหมุนหน้าจอเป็นแนวตั้ง</h2>
-            <p>เกมสำนักเซียนลอยฟ้าล็อคการเล่นในแนวตั้งเพื่อการควบคุมที่ถนัดที่สุด</p>
-          </div>
-        </div>
-      )}
-
-      {/* Top Overlay Notification Rail (Home screen & active Modals) */}
-      {(homeVisible || Boolean(modal) || engineError) && renderNotifStack(false)}
+      {/* Top Overlay Notification Rail (Home screen, Manual Control & active Modals) */}
+      {(homeVisible || Boolean(modal) || engineError || isManualMode) && renderNotifStack(false)}
 
       {/* Lazy-Loaded Modals */}
       <Suspense fallback={null}>

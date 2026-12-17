@@ -30943,6 +30943,22 @@ canvas {
   color: #3a2a19;
 }
 
+.followPlayBtn {
+  background: linear-gradient(180deg, #10b981 0%, #047857 100%);
+  border: 1px solid #065f46;
+  color: #ffffff;
+  font: 700 10.5px/1 'Noto Sans Thai', sans-serif;
+  padding: 5px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(167, 243, 208, 0.45);
+}
+
+.followPlayBtn:hover {
+  background: linear-gradient(180deg, #34d399 0%, #059669 100%);
+}
+
 .followInfoBtn {
   background: linear-gradient(180deg, #1e7c9c 0%, #125c76 100%);
   border-color: #0c465a;
@@ -36532,3 +36548,635 @@ canvas {
     transform: none !important;
   }
 }
+
+/* ===== Manual Control (RoV Landscape Action HUD) ===== */
+.quickHudBtn.isManualPlayBtn {
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.96) 0%, rgba(5, 122, 85, 0.98) 100%);
+  border-color: #065f46;
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(209, 250, 229, 0.5),
+    0 3px 10px rgba(4, 120, 87, 0.28);
+}
+.quickHudBtn.isManualPlayBtn:hover {
+  background: linear-gradient(180deg, rgba(52, 211, 153, 0.98) 0%, rgba(5, 150, 105, 0.98) 100%);
+}
+
+#manualHud {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#manualHud.isPausedModal {
+  opacity: 0.25;
+  pointer-events: none;
+}
+
+.manualTopBar {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.manualHeroCard {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 12px;
+  background: rgba(252, 246, 232, 0.93);
+  border: 1px solid rgba(196, 148, 66, 0.65);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
+  backdrop-filter: blur(8px);
+  max-width: min(330px, 42vw);
+}
+
+.manualHeroPortrait {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  border: 2px solid #0284c7;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #f5ebd4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.manualHeroInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 112px;
+  flex: 1 1 auto;
+}
+
+.manualHeroHead {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.manualHeroName {
+  font: 700 12px/1.1 'Noto Sans Thai', sans-serif;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.manualHeroSub {
+  font: 600 10px/1 'Noto Sans Thai', sans-serif;
+  color: #6b5438;
+}
+
+.manualHeroHpWrap {
+  position: relative;
+  height: 14px;
+  border-radius: 6px;
+  background: #e5d8bd;
+  border: 1px solid rgba(140, 102, 42, 0.35);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.manualHeroHpFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #10b981 0%, #34d399 100%);
+  transition: width 0.12s linear;
+}
+
+.manualHeroHpText {
+  position: relative;
+  z-index: 1;
+  font: 700 9.5px/1 'Noto Sans Thai', sans-serif;
+  color: #0f172a;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+.manualChargePips {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 1px;
+}
+
+.manualChargePip {
+  width: 9px;
+  height: 4px;
+  border-radius: 2px;
+  background: #d8c8a6;
+  border: 1px solid rgba(120, 82, 24, 0.3);
+}
+.manualChargePip.isOn {
+  background: #f59e0b;
+  border-color: #b45309;
+}
+.manualChargePip.isFull {
+  background: #fbbf24;
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.85);
+}
+
+.manualChargeLbl {
+  font: 700 9.5px/1 'Noto Sans Thai', sans-serif;
+  color: #7c5822;
+  margin-left: 2px;
+}
+.manualChargeLbl.isFull {
+  color: #b45309;
+}
+
+.manualSwitchBtn {
+  background: linear-gradient(180deg, #ffffff 0%, #ede0c4 100%);
+  border: 1px solid rgba(164, 116, 44, 0.55);
+  color: #422b10;
+  font: 700 10.5px/1 'Noto Sans Thai', sans-serif;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.manualSwitchBtn:hover {
+  background: #fff9ec;
+}
+
+.manualTargetCard {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 170px;
+  max-width: min(290px, 32vw);
+  padding: 5px 9px;
+  border-radius: 11px;
+  background: rgba(24, 14, 12, 0.86);
+  border: 1px solid rgba(248, 113, 113, 0.65);
+  color: #fef2f2;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(8px);
+}
+.manualTargetCard.isBoss {
+  border-color: #f59e0b;
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.35);
+}
+
+.manualTargetHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 700 11px/1.1 'Noto Sans Thai', sans-serif;
+}
+.manualTargetName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.manualTargetHpNum {
+  font-size: 10px;
+  color: #fecaca;
+  flex-shrink: 0;
+}
+
+.manualTargetBar {
+  height: 8px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.manualTargetFill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #dc2626 0%, #f97316 100%);
+  transition: width 0.12s linear;
+}
+.manualTargetCard.isBoss .manualTargetFill {
+  background: linear-gradient(90deg, #b91c1c 0%, #f59e0b 100%);
+}
+
+.manualNavCluster {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.manualWarpStrip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 3px;
+  padding: 3px 4px;
+  border-radius: 10px;
+  background: rgba(252, 246, 232, 0.9);
+  border: 1px solid rgba(196, 148, 66, 0.55);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+  max-width: min(360px, 44vw);
+}
+
+.manualWarpBtn {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(180, 134, 62, 0.4);
+  color: #463218;
+  font: 700 10.5px/1 'Noto Sans Thai', sans-serif;
+  padding: 4px 7px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.manualWarpBtn:hover {
+  background: #fffbeb;
+}
+.manualWarpBtn.isHere {
+  background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 100%);
+  border-color: #075985;
+  color: #ffffff;
+}
+
+.manualTopBtns {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.manualTopActBtn {
+  background: rgba(252, 246, 232, 0.92);
+  border: 1px solid rgba(196, 148, 66, 0.6);
+  color: #3a2912;
+  font: 700 11px/1 'Noto Sans Thai', sans-serif;
+  padding: 6px 9px;
+  border-radius: 9px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16);
+}
+.manualTopActBtn:hover {
+  background: #ffffff;
+}
+
+.manualExitBtn {
+  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+  border: 1px solid #991b1b;
+  color: #ffffff;
+  font: 700 11px/1 'Noto Sans Thai', sans-serif;
+  padding: 6px 11px;
+  border-radius: 9px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(185, 28, 28, 0.32);
+}
+.manualExitBtn:hover {
+  background: linear-gradient(180deg, #f87171 0%, #dc2626 100%);
+}
+
+/* Bottom-Left RoV Virtual Joystick */
+.rovJoystickZone {
+  position: fixed;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  width: 158px;
+  height: 158px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.rovJoystickBase {
+  position: relative;
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(15, 23, 42, 0.34) 0%,
+    rgba(15, 23, 42, 0.62) 72%,
+    rgba(56, 189, 248, 0.34) 100%
+  );
+  border: 2px solid rgba(255, 255, 255, 0.38);
+  box-shadow:
+    inset 0 0 18px rgba(14, 165, 233, 0.2),
+    0 8px 24px rgba(0, 0, 0, 0.36);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.rovJoystickBase.isActive {
+  border-color: rgba(125, 211, 252, 0.88);
+  box-shadow:
+    inset 0 0 22px rgba(56, 189, 248, 0.38),
+    0 8px 26px rgba(14, 165, 233, 0.35);
+}
+
+.rovJoyArrow {
+  position: absolute;
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.42);
+  pointer-events: none;
+}
+.rovJoyArrow.isUp { top: 8px; left: 50%; transform: translateX(-50%); }
+.rovJoyArrow.isDown { bottom: 8px; left: 50%; transform: translateX(-50%); }
+.rovJoyArrow.isLeft { left: 9px; top: 50%; transform: translateY(-50%); }
+.rovJoyArrow.isRight { right: 9px; top: 50%; transform: translateY(-50%); }
+
+.rovJoystickKnob {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f8fafc 0%, #7dd3fc 42%, #0284c7 100%);
+  border: 2px solid rgba(255, 255, 255, 0.88);
+  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.55);
+  pointer-events: none;
+}
+.rovJoystickKnob.isActive {
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #6ee7b7 45%, #059669 100%);
+  box-shadow: 0 0 18px rgba(52, 211, 153, 0.78);
+}
+
+.rovJoystickHint {
+  margin-top: 4px;
+  font: 700 10px/1 'Noto Sans Thai', sans-serif;
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+}
+
+/* Bottom-Right RoV Action Cluster */
+.rovActionCluster {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  width: 246px;
+  height: 224px;
+  pointer-events: none;
+  touch-action: none;
+}
+
+.rovAtkBtn,
+.rovSkillBtn,
+.rovUtilBtn {
+  position: absolute;
+  pointer-events: auto;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  cursor: pointer;
+  touch-action: none;
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+.rovAtkBtn:active,
+.rovSkillBtn:active,
+.rovUtilBtn:active {
+  transform: scale(0.92);
+}
+
+.rovAtkBtn {
+  right: 8px;
+  bottom: 8px;
+  width: 84px;
+  height: 84px;
+  background: radial-gradient(circle at 35% 30%, #fef3c7 0%, #f59e0b 55%, #b45309 100%);
+  border: 3px solid #fde68a;
+  color: #451a03;
+  box-shadow:
+    inset 0 2px 6px rgba(255, 255, 255, 0.55),
+    0 8px 22px rgba(180, 83, 9, 0.55);
+}
+.rovAtkBtn.isChargeReady {
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #fde047 45%, #ea580c 100%);
+  border-color: #ffffff;
+  box-shadow:
+    0 0 24px rgba(250, 204, 21, 0.9),
+    0 8px 22px rgba(234, 88, 12, 0.65);
+}
+.rovAtkBtn.isSwinging {
+  transform: scale(0.95);
+}
+
+.rovAtkIcon {
+  font-size: 27px;
+  line-height: 1;
+}
+.rovAtkText {
+  font: 700 11px/1 'Noto Sans Thai', sans-serif;
+}
+
+.rovSkillBtn {
+  width: 56px;
+  height: 56px;
+  background: radial-gradient(circle at 35% 30%, #1e293b 0%, #0f172a 100%);
+  border: 2px solid #38bdf8;
+  color: #f8fafc;
+  box-shadow: 0 6px 16px rgba(2, 6, 23, 0.55);
+}
+.rovSkillBtn.isSlot0 {
+  right: 112px;
+  bottom: 12px;
+}
+.rovSkillBtn.isSlot1 {
+  right: 102px;
+  bottom: 78px;
+}
+.rovSkillBtn.isSlot2 {
+  right: 54px;
+  bottom: 126px;
+}
+.rovSkillBtn.isSlot3.isUlt {
+  right: 2px;
+  bottom: 148px;
+  width: 62px;
+  height: 62px;
+  border-color: #fbbf24;
+  border-width: 2.5px;
+  background: radial-gradient(circle at 35% 30%, #451a03 0%, #1c1917 100%);
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.48);
+}
+
+.rovSkillBtn.isLocked {
+  opacity: 0.62;
+  border-color: #64748b;
+  filter: grayscale(0.6);
+}
+.rovSkillBtn.isCooling {
+  border-color: #94a3b8;
+}
+
+.rovUtilBtn {
+  width: 48px;
+  height: 48px;
+  background: radial-gradient(circle at 35% 30%, #1e3a5f 0%, #0f172a 100%);
+  border: 2px solid #67e8f9;
+  color: #ecfeff;
+  box-shadow: 0 5px 14px rgba(2, 6, 23, 0.5);
+}
+.rovUtilBtn.isDash {
+  right: 174px;
+  bottom: 14px;
+}
+.rovUtilBtn.isGuard {
+  right: 164px;
+  bottom: 72px;
+  border-color: #fbbf24;
+}
+.rovUtilBtn.isActive {
+  box-shadow: 0 0 16px rgba(103, 232, 249, 0.85);
+}
+.rovUtilBtn.isCooling {
+  border-color: #64748b;
+}
+
+.rovBtnIcon {
+  font-size: 19px;
+  line-height: 1;
+  position: relative;
+  z-index: 2;
+}
+.rovSkillBtn.isUlt .rovBtnIcon {
+  font-size: 22px;
+}
+.rovBtnLbl {
+  font: 700 9.5px/1 'Noto Sans Thai', sans-serif;
+  position: relative;
+  z-index: 2;
+}
+
+.rovCdMask {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(rgba(2, 6, 23, 0.78) var(--cd-deg, 0deg), transparent 0deg);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.rovLockPin {
+  position: absolute;
+  top: -3px;
+  right: -2px;
+  font-size: 11px;
+  z-index: 3;
+}
+
+.rovKeyTag {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #e2e8f0;
+  font: 700 8px/1.1 'Noto Sans Thai', sans-serif;
+  z-index: 3;
+  pointer-events: none;
+}
+.rovKeyTag.isAtkKey {
+  bottom: -5px;
+}
+
+@media (pointer: coarse) {
+  .rovKeyTag,
+  .rovJoystickHint {
+    display: none;
+  }
+}
+
+@media (max-height: 500px), (max-width: 780px) {
+  .manualHeroCard {
+    padding: 4px 6px;
+    gap: 6px;
+  }
+  .manualHeroPortrait {
+    width: 30px;
+    height: 30px;
+  }
+  .manualTargetCard {
+    min-width: 136px;
+    padding: 4px 7px;
+  }
+  .rovJoystickZone {
+    width: 132px;
+    height: 132px;
+    left: max(8px, env(safe-area-inset-left));
+    bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  .rovJoystickBase {
+    width: 108px;
+    height: 108px;
+  }
+  .rovJoystickKnob {
+    width: 44px;
+    height: 44px;
+  }
+  .rovActionCluster {
+    width: 214px;
+    height: 196px;
+    right: max(8px, env(safe-area-inset-right));
+    bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  .rovAtkBtn {
+    width: 72px;
+    height: 72px;
+    right: 4px;
+    bottom: 4px;
+  }
+  .rovAtkIcon {
+    font-size: 23px;
+  }
+  .rovSkillBtn {
+    width: 48px;
+    height: 48px;
+  }
+  .rovSkillBtn.isSlot0 {
+    right: 92px;
+    bottom: 8px;
+  }
+  .rovSkillBtn.isSlot1 {
+    right: 84px;
+    bottom: 64px;
+  }
+  .rovSkillBtn.isSlot2 {
+    right: 44px;
+    bottom: 106px;
+  }
+  .rovSkillBtn.isSlot3.isUlt {
+    width: 54px;
+    height: 54px;
+    right: 2px;
+    bottom: 126px;
+  }
+  .rovUtilBtn {
+    width: 42px;
+    height: 42px;
+  }
+  .rovUtilBtn.isDash {
+    right: 148px;
+    bottom: 10px;
+  }
+  .rovUtilBtn.isGuard {
+    right: 140px;
+    bottom: 58px;
+  }
+}
+
