@@ -34,6 +34,7 @@ import {
 } from './materials';
 import {
   GEAR_SLOTS,
+  getDiscipleAttackRange,
   getDiscipleAttackSpeed,
   getManualDashSpeed,
   getWeaponCombatProfile,
@@ -228,6 +229,20 @@ export interface ManualControlHudState {
     maxHp: number;
     isBoss: boolean;
     lv?: number;
+  } | null;
+  attackRange: {
+    source: 'skin' | 'weapon' | 'lineage';
+    sourceLabel: string;
+    sourceName: string;
+    effective: number;
+    charged: number;
+    bossBonus: number;
+    isRanged: boolean;
+    tierLabel: string;
+    tierKey: 'close' | 'melee' | 'mid' | 'long';
+    targetDist: number | null;
+    inRange: boolean;
+    targetIsBoss: boolean;
   } | null;
 }
 
@@ -464,6 +479,8 @@ export class SkySectEngine {
   public won = 0;
   private static readonly INITIAL_SECT_ZOOM = 0.46;
   private static readonly INITIAL_SECT_ELEVATION = 0.58;
+  private static readonly ROV_MANUAL_ZOOM = 0.21;
+  private static readonly ROV_MANUAL_ELEVATION = 0.76;
 
   public labelMode: SectLabelMode = 'clean';
   public qualityMode: GraphicsQualityMode = 'high';
@@ -477,6 +494,7 @@ export class SkySectEngine {
   private azT = 0.25;
   private el = SkySectEngine.INITIAL_SECT_ELEVATION;
   private elT = SkySectEngine.INITIAL_SECT_ELEVATION;
+  private preManualCam: { uzT: number; elT: number } | null = null;
   private panX = 0;
   private panZ = 0;
   private panXT = 0;
@@ -704,6 +722,10 @@ export class SkySectEngine {
     kind: 'player' | 'crit' | 'enemy' | 'skill';
   }[] = [];
 
+  private manualRangeGrp!: THREE.Group;
+  private manualRangeOuter!: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  private manualRangeInner!: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  private manualRangeCharged!: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private quests: [string, () => boolean, number, number][];
 
   constructor(container: HTMLElement, cb: EngineCallbacks) {
@@ -917,6 +939,59 @@ export class SkySectEngine {
     const rim = new THREE.DirectionalLight(0x8cc8ff, 0.42);
     rim.position.set(-10, 8, -10);
     this.scene.add(rim);
+
+    // 3D ground attack range indicator ring during manual RoV control
+    this.manualRangeGrp = new THREE.Group();
+    this.manualRangeGrp.name = '__manual_attack_range__';
+    this.manualRangeGrp.visible = false;
+    const rangeOuterGeo = new THREE.RingGeometry(0.955, 1.0, 72);
+    rangeOuterGeo.rotateX(-Math.PI / 2);
+    const rangeOuterMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.44,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    });
+    this.manualRangeOuter = new THREE.Mesh(rangeOuterGeo, rangeOuterMat);
+    this.manualRangeOuter.renderOrder = 3;
+
+    const rangeInnerGeo = new THREE.RingGeometry(0.06, 0.955, 48);
+    rangeInnerGeo.rotateX(-Math.PI / 2);
+    const rangeInnerMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.05,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    });
+    this.manualRangeInner = new THREE.Mesh(rangeInnerGeo, rangeInnerMat);
+    this.manualRangeInner.renderOrder = 2;
+
+    const rangeChargedGeo = new THREE.RingGeometry(0.975, 1.0, 72);
+    rangeChargedGeo.rotateX(-Math.PI / 2);
+    const rangeChargedMat = new THREE.MeshBasicMaterial({
+      color: 0xfbbf24,
+      transparent: true,
+      opacity: 0.45,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    });
+    this.manualRangeCharged = new THREE.Mesh(rangeChargedGeo, rangeChargedMat);
+    this.manualRangeCharged.renderOrder = 4;
+    this.manualRangeCharged.visible = false;
+
+    this.manualRangeGrp.add(this.manualRangeInner, this.manualRangeOuter, this.manualRangeCharged);
+    this.scene.add(this.manualRangeGrp);
 
     // Orthographic frustum [-6 .. 92] for crisp depth precision including the Dark Mist sea below
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -6, 92);
@@ -3245,7 +3320,7 @@ export class SkySectEngine {
   }
 
   public stopFollowing(): void {
-    this.resetManualControlState();
+    this.resetManualControlState(true);
     if (!this.followedActor) return;
     this.followedActor = null;
     this.emitHud();
@@ -3277,8 +3352,9 @@ export class SkySectEngine {
     this.followActor({ kind: 'disciple', vsIdx });
   }
 
-  private resetManualControlState(): void {
+  private resetManualControlState(restoreCamera = true): void {
     const mc = this.world.manualControl;
+    const prevIdx = mc.vsIdx;
     mc.active = false;
     mc.vsIdx = null;
     mc.moveX = 0;
@@ -3296,6 +3372,14 @@ export class SkySectEngine {
     mc.reqGuardT = 0;
     mc.sectSwingT = 0;
     mc.aimYaw = null;
+    if (prevIdx != null) {
+      this.sect.releaseDiscipleFromManualControl(prevIdx);
+    }
+    if (restoreCamera && this.preManualCam) {
+      this.elT = this.preManualCam.elT;
+      this.setZoom(this.preManualCam.uzT);
+      this.preManualCam = null;
+    }
   }
 
   public enterManualControl(vsIdx?: number): boolean {
@@ -3329,6 +3413,14 @@ export class SkySectEngine {
     if (!v || !v.sx) return false;
 
     const mc = this.world.manualControl;
+    const prevIdx = mc.active ? mc.vsIdx : null;
+    if (!mc.active && !this.preManualCam) {
+      this.preManualCam = { uzT: this.uzT, elT: this.elT };
+    }
+    if (prevIdx != null && prevIdx !== chosenIdx) {
+      this.sect.releaseDiscipleFromManualControl(prevIdx);
+    }
+
     mc.active = true;
     mc.vsIdx = chosenIdx;
     mc.moveX = 0;
@@ -3352,7 +3444,8 @@ export class SkySectEngine {
     if (this.pz) this.pz = false;
     this.audio.sfx('ui');
     this.followActor({ kind: 'disciple', vsIdx: chosenIdx });
-    this.setZoom(0.29);
+    this.elT = SkySectEngine.ROV_MANUAL_ELEVATION;
+    this.setZoom(SkySectEngine.ROV_MANUAL_ZOOM);
     this.toast(`🎮 ควบคุม ${v.sx.name || 'ศิษย์'} เองแล้ว!`);
     this.emitHud();
     return true;
@@ -3360,7 +3453,7 @@ export class SkySectEngine {
 
   public exitManualControl(): void {
     if (!this.world.manualControl.active) return;
-    this.resetManualControlState();
+    this.resetManualControlState(true);
     this.audio.sfx('ui');
     this.emitHud();
   }
@@ -3463,16 +3556,14 @@ export class SkySectEngine {
     const spd = getManualDashSpeed(v.sx);
     mc.dashDur = MANUAL_DASH_DURATION;
     mc.dashT = MANUAL_DASH_DURATION;
-    mc.dashCdMax = 1.6;
-    mc.dashCd = 1.6;
+    mc.dashCdMax = 1.8;
+    mc.dashCd = 1.8;
     mc.dashVx = ux * spd;
     mc.dashVz = uz * spd;
     const pos = this.getActorWorldPos({ kind: 'disciple', vsIdx: mc.vsIdx });
     if (pos) {
-      this.audio.sfx('jump', { vol: 0.58, pitch: 1.18 });
-      if (v.sx.st !== 'raid' && v.sx.st !== 'tower') {
-        this.fx.jumpSideWind(pos.x, pos.y + 0.08, pos.z, ux, uz, 0x9ef6ff, 0.5);
-      }
+      this.playSpatialSfx('jump', pos.x, pos.z, { vol: 0.58, pitch: 1.18 });
+      this.fx.jumpSideWind(pos.x, pos.y + 0.08, pos.z, ux, uz, 0x9ef6ff, 0.56);
     }
   }
 
@@ -3491,7 +3582,7 @@ export class SkySectEngine {
     mc.jumpH = MANUAL_JUMP_HEIGHT;
     const pos = this.getActorWorldPos({ kind: 'disciple', vsIdx: mc.vsIdx });
     if (pos) {
-      this.audio.sfx('jump', pos.x, pos.z, { vol: 0.62, pitch: 1.06 });
+      this.playSpatialSfx('jump', pos.x, pos.z, { vol: 0.62, pitch: 1.06 });
       this.fx.jumpWind(pos.x, pos.y + 0.04, pos.z, 0xe4f7ff, 0.48, 'takeoff');
     }
   }
@@ -3522,7 +3613,8 @@ export class SkySectEngine {
       mc.dashVz = 0;
       mc.jumpT = 0;
       this.followActor({ kind: 'disciple', vsIdx: mc.vsIdx });
-      this.setZoom(0.29);
+      this.elT = SkySectEngine.ROV_MANUAL_ELEVATION;
+      this.setZoom(SkySectEngine.ROV_MANUAL_ZOOM);
     }
     this.emitHud();
   }
@@ -4433,8 +4525,10 @@ export class SkySectEngine {
       }
     }
 
-    const sp = this.run && !mcActive
-      ? (this.spHeight || 72) + (this.followedActor ? this.followClearance : 0)
+    const sp = this.run
+      ? mcActive
+        ? 12
+        : (this.spHeight || 72) + (this.followedActor ? this.followClearance : 0)
       : 0;
     const sh = ((sp / (this._fh || window.innerHeight || 720)) * this.cam.top) / 0.62;
     this.shS += (sh - this.shS) * (1 - Math.exp(-raw * 10));
@@ -4479,9 +4573,219 @@ export class SkySectEngine {
     this.updateAtmosphere(raw);
     this.world.setSectVisible(this.run ? this.sect.v !== 1 : true);
 
+    this.updateManualRangeRing();
     this.renderScene();
     this.updateActorLabels(raw);
     this.updateDamagePops(raw);
+  }
+
+  private resolveManualRangeStatus(): {
+    locKind: 'sect' | 'raid' | 'tower';
+    zoneIdx: number;
+    hx: number;
+    hz: number;
+    groundY: number;
+    visible3d: boolean;
+    rangeInfo: ReturnType<typeof getDiscipleAttackRange>;
+    chargeReady: boolean;
+    targetDist: number | null;
+    inRange: boolean;
+    targetIsBoss: boolean;
+    nearbyTarget: ManualControlHudState['nearbyTarget'];
+  } | null {
+    const mcState = this.world.manualControl;
+    if (!mcState.active || mcState.vsIdx == null) return null;
+    const mv = this.world.vs[mcState.vsIdx];
+    const md = mv?.sx;
+    if (!mv || !md) return null;
+
+    const skins = this.sect.getSkinState();
+    const rangeInfo = getDiscipleAttackRange(md, skins);
+    const atkSpd = getDiscipleAttackSpeed(md);
+    const rig = mv.av2;
+    const curChg =
+      md.st === 'tower' && !mv.towerOnSect
+        ? this.sect.towerRun.party.find((m) => m.vsIdx === mcState.vsIdx)?.chargeCur ?? (rig?.chg || 0)
+        : rig?.chg || 0;
+    const chargeReady = !md.ko && atkSpd.chargeStacks > 0 && curChg >= atkSpd.chargeStacks;
+
+    const fpos = this.getActorWorldPos({ kind: 'disciple', vsIdx: mcState.vsIdx });
+    const hx = fpos ? fpos.x : mv.m.position.x;
+    const hz = fpos ? fpos.z : mv.m.position.z;
+    const groundY = fpos ? this.getActorStableGroundY(fpos) : 0;
+    const inTransit = !!(mv.raidWarp || mv.retWarp || mv.riftExit || mv.towerJumpIn || mv.towerJumpRet);
+    const visible3d =
+      this.run &&
+      !md.ko &&
+      !inTransit &&
+      !!fpos &&
+      (mv.hold ? !!rig?.grp.visible || !!rig?.lod?.visible : !!mv.m.visible);
+
+    let locKind: 'sect' | 'raid' | 'tower' = 'sect';
+    let zoneIdx = Math.max(0, Math.min(this.sect.IS.length - 1, this.sect.v === 1 ? this.sect.vi : 0));
+    let targetDist: number | null = null;
+    let targetIsBoss = false;
+    let inRange = false;
+    let nearbyTarget: ManualControlHudState['nearbyTarget'] = null;
+
+    if (md.st === 'tower' && !mv.towerOnSect) {
+      locKind = 'tower';
+      const twP = this.sect.towerRun.party.find((m) => m.vsIdx === mcState.vsIdx);
+      const foe = twP
+        ? this.sect.towerRun.enemies.find((e) => e.id === twP.duelEnemyId) ??
+          this.sect.towerRun.enemies[twP.duelSlot]
+        : null;
+      if (foe && foe.hp > 0) {
+        targetIsBoss = foe.isBoss || foe.isElite;
+        nearbyTarget = {
+          name: foe.name,
+          icon: foe.icon,
+          hp: Math.ceil(foe.hp),
+          maxHp: Math.max(1, Math.ceil(foe.maxHp)),
+          isBoss: targetIsBoss,
+          lv: foe.lv,
+        };
+        const ev = this.sect.towerArenaEnemies.find((e) => e.id === foe.id);
+        if (ev) {
+          targetDist = Math.hypot(ev.x - hx, ev.z - hz);
+          const reach =
+            (chargeReady ? rangeInfo.chargedRange : rangeInfo.effectiveRange) +
+            (foe.isBoss ? rangeInfo.bossBonus : 0.12);
+          inRange = targetDist <= reach;
+        }
+      }
+    } else if (md.st === 'raid' && md.isl >= 0) {
+      locKind = 'raid';
+      zoneIdx = md.isl;
+      const ziHero = md.isl;
+      const zMul = this.sect.st.m[ziHero] || 1;
+      const zoneInfo = this.sect.IS[ziHero];
+      let bestMinion: { dist: number; hp: number; maxHp: number; isElite: boolean } | null = null;
+      for (const mnMesh of this.sect.mnm) {
+        if (!mnMesh.visible || mnMesh.userData.i !== ziHero) continue;
+        const k = mnMesh.userData.k as number;
+        const stMn = this.sect.MN[ziHero]?.[k];
+        if (!stMn || stMn.hp <= 0) continue;
+        const dist = Math.hypot(mnMesh.position.x - hx, mnMesh.position.z - hz);
+        if (!bestMinion || dist < bestMinion.dist) {
+          bestMinion = {
+            dist,
+            hp: Math.ceil(stMn.hp),
+            maxHp: Math.max(1, Math.ceil((stMn.mh || zoneInfo?.mhp || 1) * zMul)),
+            isElite: Boolean(k & 1),
+          };
+        }
+      }
+      let bestBoss: { dist: number; hp: number; maxHp: number } | null = null;
+      for (const bMesh of this.sect.bms) {
+        if (!bMesh.visible || bMesh.userData.i !== ziHero) continue;
+        const k = (bMesh.userData.k as number) ?? 0;
+        const stBoss = this.sect.bossHP[ziHero]?.[k];
+        if (!stBoss || stBoss.hp <= 0) continue;
+        const dist = Math.hypot(bMesh.position.x - hx, bMesh.position.z - hz);
+        if (!bestBoss || dist < bestBoss.dist) {
+          bestBoss = {
+            dist,
+            hp: Math.ceil(stBoss.hp),
+            maxHp: Math.max(1, Math.ceil((zoneInfo?.hp || 1) * zMul)),
+          };
+        }
+      }
+      const chooseBoss =
+        !!bestBoss && (!bestMinion || bestBoss.dist < bestMinion.dist - 0.35);
+      if (chooseBoss && bestBoss) {
+        targetIsBoss = true;
+        targetDist = bestBoss.dist;
+        const reach =
+          (chargeReady ? rangeInfo.chargedRange : rangeInfo.effectiveRange) + rangeInfo.bossBonus;
+        inRange = bestBoss.dist <= reach;
+        nearbyTarget = {
+          name: `จ้าวอสูร ${zoneInfo?.n || `เกาะ ${ziHero + 1}`}`,
+          icon: '🐉',
+          hp: bestBoss.hp,
+          maxHp: bestBoss.maxHp,
+          isBoss: true,
+        };
+      } else if (bestMinion) {
+        targetIsBoss = bestMinion.isElite;
+        targetDist = bestMinion.dist;
+        const reach = (chargeReady ? rangeInfo.chargedRange : rangeInfo.effectiveRange) + 0.12;
+        inRange = bestMinion.dist <= reach;
+        nearbyTarget = {
+          name: `${bestMinion.isElite ? 'ยอดสมุนอสูร' : 'สมุนอสูร'} (${zoneInfo?.n || `เกาะ ${ziHero + 1}`})`,
+          icon: bestMinion.isElite ? '👹' : '👾',
+          hp: bestMinion.hp,
+          maxHp: bestMinion.maxHp,
+          isBoss: bestMinion.isElite,
+        };
+      }
+    } else {
+      locKind = 'sect';
+      let nearDummyDist = Infinity;
+      for (const b of this.world.bl) {
+        if (b.t !== 3 || b.dead) continue;
+        const dDummy = Math.hypot(b.x - hx, b.z - hz);
+        if (dDummy < nearDummyDist) nearDummyDist = dDummy;
+      }
+      if (Number.isFinite(nearDummyDist) && nearDummyDist <= 7.5) {
+        targetDist = nearDummyDist;
+        const reach = (chargeReady ? rangeInfo.chargedRange : rangeInfo.effectiveRange) + 0.25;
+        inRange = nearDummyDist <= reach;
+      }
+    }
+
+    return {
+      locKind,
+      zoneIdx,
+      hx,
+      hz,
+      groundY,
+      visible3d,
+      rangeInfo,
+      chargeReady,
+      targetDist,
+      inRange,
+      targetIsBoss,
+      nearbyTarget,
+    };
+  }
+
+  private updateManualRangeRing(): void {
+    const st = this.resolveManualRangeStatus();
+    if (!st || !st.visible3d) {
+      this.manualRangeGrp.visible = false;
+      return;
+    }
+    this.manualRangeGrp.visible = true;
+    this.manualRangeGrp.position.set(st.hx, st.groundY + 0.025, st.hz);
+    const r = st.rangeInfo.effectiveRange;
+    this.manualRangeOuter.scale.set(r, 1, r);
+    this.manualRangeInner.scale.set(r, 1, r);
+
+    if (st.chargeReady && st.rangeInfo.chargedRange > r + 0.02) {
+      const cr = st.rangeInfo.chargedRange;
+      this.manualRangeCharged.visible = true;
+      this.manualRangeCharged.scale.set(cr, 1, cr);
+    } else {
+      this.manualRangeCharged.visible = false;
+    }
+
+    if (st.inRange) {
+      this.manualRangeOuter.material.color.setHex(0x22c55e);
+      this.manualRangeOuter.material.opacity = 0.62;
+      this.manualRangeInner.material.color.setHex(0x4ade80);
+      this.manualRangeInner.material.opacity = 0.085;
+    } else if (st.chargeReady) {
+      this.manualRangeOuter.material.color.setHex(0xf59e0b);
+      this.manualRangeOuter.material.opacity = 0.52;
+      this.manualRangeInner.material.color.setHex(0xfbbf24);
+      this.manualRangeInner.material.opacity = 0.065;
+    } else {
+      this.manualRangeOuter.material.color.setHex(0x38bdf8);
+      this.manualRangeOuter.material.opacity = 0.4;
+      this.manualRangeInner.material.color.setHex(0x38bdf8);
+      this.manualRangeInner.material.opacity = 0.045;
+    }
   }
 
   private fmtCompactNum(n: number): string {
@@ -6404,7 +6708,13 @@ export class SkySectEngine {
             const atkSpd = getDiscipleAttackSpeed(d);
             const wProf = getWeaponCombatProfile(d);
             const chargeMax = atkSpd.chargeStacks;
-            const srcTiming = !(v.towerJumpRet || v.towerJumpIn) && (d.st === 'raid' || (d.st === 'tower' && !v.towerOnSect)) ? v.av2 : v.tr;
+            const isManualActor =
+              this.world.manualControl.active && this.world.manualControl.vsIdx === this.followedActor.vsIdx;
+            const srcTiming =
+              !(v.towerJumpRet || v.towerJumpIn) &&
+              (isManualActor || d.st === 'raid' || (d.st === 'tower' && !v.towerOnSect))
+                ? v.av2
+                : v.tr;
             const chargeCur = Math.max(
               0,
               Math.min(chargeMax, srcTiming?.chg || 0)
@@ -6726,91 +7036,27 @@ export class SkySectEngine {
     const villagerCount = this.world.vs.filter((v) => v.wk === 1).length;
 
     const mcState = this.world.manualControl;
-    let mcLocKind: 'sect' | 'raid' | 'tower' = 'sect';
-    let mcZoneIdx = zoneIdx;
-    let mcNearbyTarget: ManualControlHudState['nearbyTarget'] = null;
-    if (mcState.active && mcState.vsIdx != null) {
-      const mv = this.world.vs[mcState.vsIdx];
-      const md = mv?.sx;
-      if (md) {
-        if (md.st === 'tower' && !mv.towerOnSect) {
-          mcLocKind = 'tower';
-          const twP = this.sect.towerRun.party.find((m) => m.vsIdx === mcState.vsIdx);
-          const foe = twP
-            ? this.sect.towerRun.enemies.find((e) => e.id === twP.duelEnemyId) ??
-              this.sect.towerRun.enemies[twP.duelSlot]
-            : null;
-          if (foe && foe.hp > 0) {
-            mcNearbyTarget = {
-              name: foe.name,
-              icon: foe.icon,
-              hp: Math.ceil(foe.hp),
-              maxHp: Math.max(1, Math.ceil(foe.maxHp)),
-              isBoss: foe.isBoss || foe.isElite,
-              lv: foe.lv,
-            };
-          }
-        } else if (md.st === 'raid' && md.isl >= 0) {
-          mcLocKind = 'raid';
-          mcZoneIdx = md.isl;
-          const ziHero = md.isl;
-          const hx = mv.av2?.grp.position.x ?? mv.m.position.x;
-          const hz = mv.av2?.grp.position.z ?? mv.m.position.z;
-          const zMul = this.sect.st.m[ziHero] || 1;
-          const zoneInfo = this.sect.IS[ziHero];
-          let bestMinion: { dist: number; hp: number; maxHp: number; isElite: boolean } | null = null;
-          for (const mnMesh of this.sect.mnm) {
-            if (!mnMesh.visible || mnMesh.userData.i !== ziHero) continue;
-            const k = mnMesh.userData.k as number;
-            const stMn = this.sect.MN[ziHero]?.[k];
-            if (!stMn || stMn.hp <= 0) continue;
-            const dist = Math.hypot(mnMesh.position.x - hx, mnMesh.position.z - hz);
-            if (!bestMinion || dist < bestMinion.dist) {
-              bestMinion = {
-                dist,
-                hp: Math.ceil(stMn.hp),
-                maxHp: Math.max(1, Math.ceil((stMn.mh || zoneInfo?.mhp || 1) * zMul)),
-                isElite: Boolean(k & 1),
-              };
-            }
-          }
-          let bestBoss: { dist: number; hp: number; maxHp: number } | null = null;
-          for (const bMesh of this.sect.bms) {
-            if (!bMesh.visible || bMesh.userData.i !== ziHero) continue;
-            const k = (bMesh.userData.k as number) ?? 0;
-            const stBoss = this.sect.bossHP[ziHero]?.[k];
-            if (!stBoss || stBoss.hp <= 0) continue;
-            const dist = Math.hypot(bMesh.position.x - hx, bMesh.position.z - hz);
-            if (!bestBoss || dist < bestBoss.dist) {
-              bestBoss = {
-                dist,
-                hp: Math.ceil(stBoss.hp),
-                maxHp: Math.max(1, Math.ceil((zoneInfo?.hp || 1) * zMul)),
-              };
-            }
-          }
-          if (bestMinion && (bestMinion.dist <= 2.6 || !bestBoss)) {
-            mcNearbyTarget = {
-              name: `${bestMinion.isElite ? 'ยอดสมุนอสูร' : 'สมุนอสูร'} (${zoneInfo?.n || `เกาะ ${ziHero + 1}`})`,
-              icon: bestMinion.isElite ? '👹' : '👾',
-              hp: bestMinion.hp,
-              maxHp: bestMinion.maxHp,
-              isBoss: bestMinion.isElite,
-            };
-          } else if (bestBoss) {
-            mcNearbyTarget = {
-              name: `จ้าวอสูร ${zoneInfo?.n || `เกาะ ${ziHero + 1}`}`,
-              icon: '🐉',
-              hp: bestBoss.hp,
-              maxHp: bestBoss.maxHp,
-              isBoss: true,
-            };
-          }
-        } else {
-          mcLocKind = 'sect';
+    const mcResolved = this.resolveManualRangeStatus();
+    const mcLocKind: 'sect' | 'raid' | 'tower' = mcResolved?.locKind ?? 'sect';
+    const mcZoneIdx = mcResolved?.zoneIdx ?? zoneIdx;
+    const mcNearbyTarget: ManualControlHudState['nearbyTarget'] = mcResolved?.nearbyTarget ?? null;
+    const mcAttackRange: ManualControlHudState['attackRange'] = mcResolved
+      ? {
+          source: mcResolved.rangeInfo.source,
+          sourceLabel: mcResolved.rangeInfo.sourceLabel,
+          sourceName: mcResolved.rangeInfo.sourceName,
+          effective: mcResolved.rangeInfo.effectiveRange,
+          charged: mcResolved.rangeInfo.chargedRange,
+          bossBonus: mcResolved.rangeInfo.bossBonus,
+          isRanged: mcResolved.rangeInfo.isRanged,
+          tierLabel: mcResolved.rangeInfo.tierLabel,
+          tierKey: mcResolved.rangeInfo.tierKey,
+          targetDist:
+            mcResolved.targetDist != null ? Number(mcResolved.targetDist.toFixed(2)) : null,
+          inRange: mcResolved.inRange,
+          targetIsBoss: mcResolved.targetIsBoss,
         }
-      }
-    }
+      : null;
 
     const manualControlHud: ManualControlHudState = {
       active: mcState.active,
@@ -6825,6 +7071,7 @@ export class SkySectEngine {
       locKind: mcLocKind,
       zoneIdx: mcZoneIdx,
       nearbyTarget: mcNearbyTarget,
+      attackRange: mcAttackRange,
     };
 
     this.cb.onHud({

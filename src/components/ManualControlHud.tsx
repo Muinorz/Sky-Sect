@@ -37,11 +37,40 @@ export function ManualControlHud({
   const [knob, setKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [joyActive, setJoyActive] = useState(false);
   const [joyOrigin, setJoyOrigin] = useState<{ x: number; y: number } | null>(null);
+  const [burstMap, setBurstMap] = useState<Record<string, boolean>>({});
 
   const joyZoneRef = useRef<HTMLDivElement | null>(null);
   const joyOriginRef = useRef<{ x: number; y: number } | null>(null);
   const joyPointerIdRef = useRef<number | null>(null);
   const heldKeysRef = useRef<Set<string>>(new Set());
+  const burstTimersRef = useRef<Record<string, number>>({});
+
+  const triggerBurst = (key: string) => {
+    const prevTimer = burstTimersRef.current[key];
+    if (prevTimer) window.clearTimeout(prevTimer);
+    setBurstMap((prev) => ({ ...prev, [key]: false }));
+    window.requestAnimationFrame(() => {
+      setBurstMap((prev) => ({ ...prev, [key]: true }));
+      burstTimersRef.current[key] = window.setTimeout(() => {
+        setBurstMap((prev) => {
+          if (!prev[key]) return prev;
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        });
+        delete burstTimersRef.current[key];
+      }, 260);
+    });
+  };
+
+  useEffect(() => {
+    const timers = burstTimersRef.current;
+    return () => {
+      for (const k in timers) {
+        window.clearTimeout(timers[k]);
+      }
+    };
+  }, []);
 
   const toLocalInZone = (clientX: number, clientY: number): { x: number; y: number } | null => {
     const zone = joyZoneRef.current;
@@ -163,24 +192,35 @@ export function ManualControlHud({
       if (e.repeat) return;
       if (code === 'Space' || code === 'KeyJ') {
         e.preventDefault();
+        triggerBurst('atk');
         engine?.triggerManualAttack();
       } else if (code === 'Digit1' || code === 'KeyQ') {
         e.preventDefault();
+        triggerBurst('s0');
         engine?.triggerManualSkill(0);
       } else if (code === 'Digit2' || code === 'KeyE') {
         e.preventDefault();
+        triggerBurst('s1');
         engine?.triggerManualSkill(1);
       } else if (code === 'Digit3' || code === 'KeyR') {
         e.preventDefault();
+        triggerBurst('s2');
         engine?.triggerManualSkill(2);
       } else if (code === 'Digit4' || code === 'KeyT') {
         e.preventDefault();
+        triggerBurst('s3');
         engine?.triggerManualSkill(3);
       } else if (code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyK') {
         e.preventDefault();
+        triggerBurst('dash');
         engine?.triggerManualDash();
+      } else if (code === 'KeyC') {
+        e.preventDefault();
+        triggerBurst('jump');
+        engine?.triggerManualJump();
       } else if (code === 'KeyF' || code === 'KeyL') {
         e.preventDefault();
+        triggerBurst('guard');
         engine?.triggerManualGuard();
       } else if (code === 'Escape') {
         e.preventDefault();
@@ -215,6 +255,7 @@ export function ManualControlHud({
   const chargeCur = fa?.chargeCur ?? 0;
   const chargeMax = fa?.chargeMax ?? 0;
   const chargeReady = chargeMax > 0 && chargeCur >= chargeMax;
+  const chargeUnleashing = !!fa?.isChargeUnleashing;
   const basic = fa?.basicAtk;
   const gs = fa?.guardSkill;
   const guardActive = (gs?.activeRem ?? 0) > 0.05;
@@ -229,6 +270,7 @@ export function ManualControlHud({
   const skills = fa?.skills ?? [];
   const target = manual.nearbyTarget;
   const targetPct = target ? Math.max(0, Math.min(100, Math.round((target.hp / target.maxHp) * 100))) : 0;
+  const rng = manual.attackRange;
 
   return (
     <div id="manualHud" className={modalOpen ? 'isPausedModal' : ''}>
@@ -272,6 +314,31 @@ export function ManualControlHud({
                 <span className={`manualChargeLbl${chargeReady ? ' isFull' : ''}`}>
                   {chargeReady ? `⚡ ${fa?.specialAttack?.icon || ''} พร้อมชาร์จ!` : `${chargeCur}/${chargeMax}`}
                 </span>
+              </div>
+            )}
+            {rng && (
+              <div className="manualRangeMeta" aria-label="ระยะโจมตี">
+                <div className="manualRangeLine">
+                  <span className={`manualRangePill is-${rng.tierKey}`}>
+                    🎯 {rng.effective.toFixed(2)}m · {rng.tierLabel}
+                  </span>
+                  {chargeReady && rng.charged > rng.effective && (
+                    <span className="manualRangeCharge">⚡{rng.charged.toFixed(2)}m</span>
+                  )}
+                  {rng.targetDist != null && (
+                    <span className={`manualRangeStatus${rng.inRange ? ' isIn' : ' isOut'}`}>
+                      {rng.inRange
+                        ? `✓ ในระยะ (${rng.targetDist.toFixed(1)}m)`
+                        : `↗ นอกระยะ (${rng.targetDist.toFixed(1)}m)`}
+                    </span>
+                  )}
+                </div>
+                <div className="manualRangeBreak">
+                  <span>
+                    {rng.source === 'skin' ? '🎨' : rng.source === 'weapon' ? '⚔️' : '🧭'}{' '}
+                    {rng.sourceLabel}: {rng.sourceName}
+                  </span>
+                </div>
               </div>
             )}
           </div>
@@ -395,83 +462,119 @@ export function ManualControlHud({
             }}
           />
         </div>
-        {!joyOrigin && <span className="rovJoystickHint">แตะลากเดิน · WASD</span>}
+        {!joyOrigin && <span className="rovJoystickHint">แตะลากเดิน · WASD · C โดด</span>}
       </div>
 
-      {/* Bottom-Right RoV Action & Skill Wheel */}
+      {/* Bottom-Right Compact RoV Action & Skill Wheel */}
       <div className="rovActionCluster">
-        {/* Guard & Dash Utility Buttons */}
-        <button
-          type="button"
-          className={`rovUtilBtn isGuard${guardActive ? ' isActive' : ''}${
-            guardCooling ? ' isCooling' : ''
-          }`}
-          style={{ '--cd-deg': guardCooling ? guardDeg : '0deg' } as CSSProperties}
-          onPointerDown={(e) => {
-            e.stopPropagation();
-            engine?.triggerManualGuard();
-          }}
-          title="ตั้งรับปราณ (F)"
-        >
-          <span className="rovBtnIcon">{gs?.icon || '🛡️'}</span>
-          <span className="rovBtnLbl">
-            {guardActive
-              ? `${Math.max(1, Math.ceil(gs?.activeRem || 0))}วิ`
-              : guardCooling
-              ? `${Math.ceil(gs?.cdRem || 0)}วิ`
-              : 'รับ'}
-          </span>
-          {guardCooling && <span className="rovCdMask" />}
-          <span className="rovKeyTag">F</span>
-        </button>
-
+        {/* Outer Utility Arc: Dash, Jump, Guard */}
         <button
           type="button"
           className={`rovUtilBtn isDash${manual.dashActive ? ' isActive' : ''}${
-            dashCooling ? ' isCooling' : ''
-          }`}
+            dashCooling ? ' isCooling' : ' isReady'
+          }${burstMap.dash ? ' isPressedBurst' : ''}`}
           style={{ '--cd-deg': dashCooling ? dashDeg : '0deg' } as CSSProperties}
           onPointerDown={(e) => {
             e.stopPropagation();
+            triggerBurst('dash');
             engine?.triggerManualDash();
           }}
           title="พุ่งหลบ (Shift / K)"
         >
           <span className="rovBtnIcon">💨</span>
-          <span className="rovBtnLbl">
-            {dashCooling ? `${manual.dashCd.toFixed(1)}` : 'พุ่ง'}
+          <span className={`rovBtnLbl${dashCooling ? ' isSpent' : ''}`}>
+            {dashCooling ? 'ใช้แล้ว' : 'พุ่ง'}
           </span>
-          {dashCooling && <span className="rovCdMask" />}
+          {dashCooling && (
+            <>
+              <span className="rovCdMask" />
+              <span className="rovCdNum">{manual.dashCd.toFixed(1)}</span>
+            </>
+          )}
           <span className="rovKeyTag">⇧</span>
         </button>
 
-        {/* Arc Skills S1, S2, S3, Ult */}
+        <button
+          type="button"
+          className={`rovUtilBtn isJump${manual.jumpActive ? ' isActive' : ' isReady'}${
+            burstMap.jump ? ' isPressedBurst' : ''
+          }`}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            triggerBurst('jump');
+            engine?.triggerManualJump();
+          }}
+          title="กระโดด (C)"
+        >
+          <span className="rovBtnIcon">🪽</span>
+          <span className="rovBtnLbl">{manual.jumpActive ? 'ลอย!' : 'โดด'}</span>
+          <span className="rovKeyTag">C</span>
+        </button>
+
+        <button
+          type="button"
+          className={`rovUtilBtn isGuard${guardActive ? ' isActive' : ''}${
+            guardCooling ? ' isCooling' : ' isReady'
+          }${burstMap.guard ? ' isPressedBurst' : ''}`}
+          style={{ '--cd-deg': guardCooling ? guardDeg : '0deg' } as CSSProperties}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            triggerBurst('guard');
+            engine?.triggerManualGuard();
+          }}
+          title="ตั้งรับปราณ (F / L)"
+        >
+          <span className="rovBtnIcon">{gs?.icon || '🛡️'}</span>
+          <span className={`rovBtnLbl${guardCooling ? ' isSpent' : ''}`}>
+            {guardActive ? 'กัน!' : guardCooling ? 'ใช้แล้ว' : 'รับ'}
+          </span>
+          {(guardCooling || guardActive) && (
+            <>
+              {guardCooling && <span className="rovCdMask" />}
+              <span className="rovCdNum">
+                {Math.max(1, Math.ceil(guardActive ? gs?.activeRem || 0 : gs?.cdRem || 0))}วิ
+              </span>
+            </>
+          )}
+          <span className="rovKeyTag">F</span>
+        </button>
+
+        {/* Inner Skill Arc: S1, S2, S3, Ult */}
         {[0, 1, 2, 3].map((slotIdx) => {
           const sk = skills[slotIdx];
           const unlocked = !!sk?.unlocked;
           const isCooling = unlocked && (sk?.cdRem ?? 0) > 0.05;
+          const isReady = unlocked && !isCooling;
           const cdDeg =
             sk && sk.cdMax > 0
               ? `${Math.round(Math.min(1, sk.cdRem / sk.cdMax) * 360)}deg`
               : '0deg';
           const isUlt = slotIdx === 3;
           const keyHint = `${slotIdx + 1}`;
+          const burstKey = `s${slotIdx}`;
+          const cdText = sk
+            ? sk.cdRem >= 10
+              ? `${Math.ceil(sk.cdRem)}`
+              : `${sk.cdRem.toFixed(1)}`
+            : '';
           return (
             <button
               key={slotIdx}
               type="button"
               className={`rovSkillBtn isSlot${slotIdx}${isUlt ? ' isUlt' : ''}${
                 !unlocked ? ' isLocked' : isCooling ? ' isCooling' : ' isReady'
-              }`}
+              }${burstMap[burstKey] ? ' isPressedBurst' : ''}`}
               style={{ '--cd-deg': isCooling ? cdDeg : '0deg' } as CSSProperties}
               onPointerDown={(e) => {
                 e.stopPropagation();
+                triggerBurst(burstKey);
                 engine?.triggerManualSkill(slotIdx);
               }}
               title={sk ? `${sk.name} (ปุ่ม ${keyHint})` : `ทักษะ ${slotIdx + 1}`}
             >
+              {isReady && <span className="rovReadyDot" aria-hidden="true" />}
               <span className="rovBtnIcon">{sk?.icon || '✨'}</span>
-              <span className="rovBtnLbl">
+              <span className={`rovBtnLbl${isCooling ? ' isSpent' : ''}`}>
                 {!sk
                   ? `S${slotIdx + 1}`
                   : !unlocked
@@ -479,34 +582,49 @@ export function ManualControlHud({
                     ? 'ปลุกสาย'
                     : `Lv${sk.unlockLv}`
                   : isCooling
-                  ? `${Math.ceil(sk.cdRem)}วิ`
+                  ? 'ใช้แล้ว'
                   : isUlt
                   ? 'อันติ'
                   : `S${sk.badge}`}
               </span>
-              {isCooling && <span className="rovCdMask" />}
+              {isCooling && (
+                <>
+                  <span className="rovCdMask" />
+                  <span className="rovCdNum">{cdText}</span>
+                </>
+              )}
               {!unlocked && <span className="rovLockPin">🔒</span>}
               <span className="rovKeyTag">{keyHint}</span>
             </button>
           );
         })}
 
-        {/* Primary Big Attack Button */}
+        {/* Primary Attack & Full-Stack Charged Finisher Button */}
         <button
           type="button"
           className={`rovAtkBtn${chargeReady ? ' isChargeReady' : ''}${
-            basic?.isSwinging ? ' isSwinging' : ''
+            chargeUnleashing ? ' isChargeUnleashing' : ''
+          }${basic?.isSwinging ? ' isSwinging' : ''}${
+            burstMap.atk ? ' isPressedBurst' : ''
           }`}
           onPointerDown={(e) => {
             e.stopPropagation();
+            triggerBurst('atk');
             engine?.triggerManualAttack();
           }}
-          title="โจมตี / ปล่อยท่าชาร์จ (Space / J)"
+          title="โจมตีปกติ / กดปล่อยท่าชาร์จเมื่อสแตกเต็ม (Space / J)"
         >
+          {chargeMax > 0 && (
+            <span className={`rovAtkStackBadge${chargeReady || chargeUnleashing ? ' isFull' : ''}`}>
+              {chargeUnleashing ? '💥' : chargeReady ? '⚡เต็ม!' : `${chargeCur}/${chargeMax}`}
+            </span>
+          )}
           <span className="rovAtkIcon">
             {chargeReady && fa?.specialAttack ? fa.specialAttack.icon : basic?.icon || '⚔️'}
           </span>
-          <span className="rovAtkText">{chargeReady ? '⚡ชาร์จ!' : 'โจมตี'}</span>
+          <span className="rovAtkText">
+            {chargeUnleashing ? 'ปล่อย!' : chargeReady ? '⚡ชาร์จ!' : 'โจมตี'}
+          </span>
           <span className="rovKeyTag isAtkKey">Space</span>
         </button>
       </div>

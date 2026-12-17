@@ -63,11 +63,15 @@ import {
   computeGearStats,
   gearSalvageValue,
   gearScore,
+  getDiscipleAttackRange,
   getDiscipleAttackSpeed,
   getDiscipleMoveSpeed,
+  getManualWalkSpeed,
   getDiscipleWeaponCategory,
   getWeaponAnimGroup,
   getWeaponCombatProfile,
+  MANUAL_JUMP_DURATION,
+  MANUAL_JUMP_HEIGHT,
   getWeaponFxColor,
   LINEAGE_ARMOR_ELEMENT,
   type MonsterDropRank,
@@ -15875,6 +15879,71 @@ export class SectSystem {
     }
   }
 
+  public releaseDiscipleFromManualControl(vsIdx: number): void {
+    const v = this.world.vs[vsIdx];
+    const d = v?.sx;
+    if (!v || v.wk || !d) return;
+
+    v.vx = 0;
+    v.vz = 0;
+    v._mv = false;
+    v.atkMove = null;
+    v.tr = null;
+    d.rt = null;
+
+    const a = v.av2;
+    if (a) {
+      a.lp = null;
+      a.ed = null;
+      a.ld = 0;
+      a.rvx = 0;
+      a.rvz = 0;
+      a.swt = 0;
+      a.cd = 0;
+      a.chargeHold = false;
+      a.chargeT = 0;
+      a.chargeDur = 0;
+      a.chargeSeq = null;
+      a.chargeStepIdx = 0;
+      a.pendingCharge = false;
+      a.pendingSkill = null;
+      a.jumpT = 0;
+    }
+    this.world.fx.cancelUltimateAura(`u:${vsIdx}`);
+
+    const pv = this.towerArenaParties.find((x) => x.vsIdx === vsIdx);
+    if (pv) {
+      pv.vx = 0;
+      pv.vz = 0;
+      pv.readyT = 0;
+      pv.waitingRespawn = false;
+      pv.chargeHold = false;
+      pv.chargeSeq = null;
+      pv.pendingCharge = false;
+      pv.pendingSkill = null;
+      pv.jumpT = 0;
+    }
+
+    if (d.st === 'raid') {
+      v.hold = 1;
+      v.m.visible = false;
+      d.out = 1;
+    } else if (d.st === 'tower') {
+      if (v.towerOnSect) {
+        v.hold = 0;
+        v.m.visible = true;
+      } else {
+        v.hold = 1;
+        v.m.visible = false;
+      }
+    } else {
+      v.hold = 0;
+      v.m.visible = true;
+      d.out = 0;
+      d.isl = -1;
+    }
+  }
+
   public manualWarpDisciple(
     vsIdx: number,
     dest: 'sect' | 'raid' | 'tower',
@@ -16177,6 +16246,27 @@ export class SectSystem {
     if (mcStep.active && !pz) {
       if (mcStep.dashT > 0) mcStep.dashT = Math.max(0, mcStep.dashT - dt);
       if (mcStep.dashCd > 0) mcStep.dashCd = Math.max(0, mcStep.dashCd - dt);
+      if (mcStep.jumpT > 0) {
+        mcStep.jumpT = Math.max(0, mcStep.jumpT - dt);
+        if (mcStep.jumpT <= 0 && mcStep.vsIdx != null) {
+          const jv = this.world.vs[mcStep.vsIdx];
+          if (jv?.av2) jv.av2.landT = 0.24;
+          const jPv = this.towerArenaParties.find((x) => x.vsIdx === mcStep.vsIdx);
+          if (jPv) jPv.landT = 0.24;
+          if (!this.FAR && jv) {
+            if (jv.sx?.st === 'tower' && !jv.towerOnSect && jPv) {
+              this.world.fx.jumpWind(jPv.x, jPv.y + 0.03, jPv.z, 0xe8f7ff, 0.48, 'land');
+            } else if (jv.sx?.st === 'raid' && jv.av2) {
+              const oIsl = this.IS[Math.max(0, Math.min(this.IS.length - 1, jv.sx.isl >= 0 ? jv.sx.isl : 0))];
+              const ly = oIsl ? oIsl.p[1] : jv.av2.grp.position.y;
+              this.world.fx.jumpWind(jv.av2.grp.position.x, ly + 0.03, jv.av2.grp.position.z, 0xe8f7ff, 0.48, 'land');
+            } else {
+              const mp = jv.m.position;
+              this.world.fx.jumpWind(mp.x, this.world.jy(mp) + 0.03, mp.z, 0xe8f7ff, 0.46, 'land');
+            }
+          }
+        }
+      }
       if (mcStep.reqAtkT > 0) mcStep.reqAtkT = Math.max(0, mcStep.reqAtkT - dt);
       if (mcStep.reqSkillT > 0) mcStep.reqSkillT = Math.max(0, mcStep.reqSkillT - dt);
       if (mcStep.reqGuardT > 0) mcStep.reqGuardT = Math.max(0, mcStep.reqGuardT - dt);
@@ -17461,26 +17551,29 @@ export class SectSystem {
         if (a.tur) a.tur.visible = false;
         const u = v.m.userData;
         const pm = v.m.position;
+        const renderSectRig = !this.FAR && v.m.visible;
         if (this.FAR) {
           a.grp.visible = false;
           const lg = this.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
           lg.visible = v.m.visible;
           lg.position.copy(pm);
           lg.rotation.y = v.m.rotation.y;
-          continue;
+        } else {
+          if (a.lod) a.lod.visible = false;
+          a.grp.visible = v.m.visible;
+          a.grp.position.copy(pm);
+          a.grp.rotation.set(0, v.m.rotation.y, 0);
         }
-        if (a.lod) a.lod.visible = false;
-        a.grp.visible = v.m.visible;
-        a.grp.position.copy(pm);
-        a.grp.rotation.set(0, v.m.rotation.y, 0);
         if (a.bar) a.bar.visible = false;
 
-        if (isManualSect && v.m.visible) {
+        if (isManualSect) {
           this.toolOf(a, '');
           if (a.carryGrp) a.carryGrp.visible = false;
           if (a.sw) a.sw.visible = true;
+          const sectSkins = this.getSkinState();
           const atkSpdM = getDiscipleAttackSpeed(d);
-          const wProfM = getWeaponCombatProfile(d);
+          const rangeInfoM = getDiscipleAttackRange(d, sectSkins);
+          const wProfM = getWeaponCombatProfile(d, sectSkins);
           const defProfM = this.getDiscipleDefenseProfile(d);
           const animGroupM = getWeaponAnimGroup(d);
           const shoulderXM = Math.abs(a.arm[1]?.position.x || 0.26);
@@ -17488,11 +17581,12 @@ export class SectSystem {
             .filter((b) => b.t === 3 && !b.dead)
             .sort((bA, bB) => Math.hypot(bA.x - pm.x, bA.z - pm.z) - Math.hypot(bB.x - pm.x, bB.z - pm.z))[0];
           const dummyDist = nearDummy ? Math.hypot(nearDummy.x - pm.x, nearDummy.z - pm.z) : Infinity;
+          const sectAimMax = rangeInfoM.chargedRange + 0.65;
 
           if (!pz) {
             a.swt = Math.max(0, (a.swt || 0) - dt);
             a.cd = Math.max(0, (a.cd || 0) - dt);
-            if (mcSect.dashT > 0 && Math.random() < dt * 18) {
+            if (renderSectRig && mcSect.dashT > 0 && Math.random() < dt * 18) {
               this.world.fx.jumpSideWind(
                 pm.x,
                 pm.y + 0.08,
@@ -17515,10 +17609,12 @@ export class SectSystem {
               v.guardCdMax = defProfM.guardCd;
               v.guardCd = defProfM.guardCd;
               v.atkMove = { name: '🛡️ ตั้งท่าป้องกัน', t: defProfM.guardDur, hv: false };
-              const gCol = d.ln === 1 ? 0xffd24c : 0x6ce8ff;
-              this.world.fx.guardBarrier(pm.x, pm.y, pm.z, gCol, v.m.rotation.y, defProfM.guardDur, `g:${homeIdx}`);
-              this.cb.sfx('guard_cast', pm.x, pm.z, { vol: 0.72, pitch: 1.05 });
-              this.cb.pop(pm.x, pm.z, '🛡️ ตั้งท่าป้องกัน!');
+              if (renderSectRig) {
+                const gCol = d.ln === 1 ? 0xffd24c : 0x6ce8ff;
+                this.world.fx.guardBarrier(pm.x, pm.y, pm.z, gCol, v.m.rotation.y, defProfM.guardDur, `g:${homeIdx}`);
+                this.cb.sfx('guard_cast', pm.x, pm.z, { vol: 0.72, pitch: 1.05 });
+                this.cb.pop(pm.x, pm.z, '🛡️ ตั้งท่าป้องกัน!');
+              }
             } else if (a.chargeSeq && (a.swt || 0) <= 0) {
               const spec = wProfM.specialAttack;
               const nextIdx = (a.chargeStepIdx ?? 0) + 1;
@@ -17557,31 +17653,35 @@ export class SectSystem {
                 a.swD = a.swt = M.d * atkSpdM.animScale * this.skillDurationMul(d.ln, sk);
                 a.cd = a.swt * 0.65;
                 a.drawn = 0;
-                mcSect.aimYaw = dummyDist <= 3.6 && nearDummy ? Math.atan2(nearDummy.x - pm.x, nearDummy.z - pm.z) : v.m.rotation.y;
+                mcSect.aimYaw = dummyDist <= sectAimMax && nearDummy ? Math.atan2(nearDummy.x - pm.x, nearDummy.z - pm.z) : v.m.rotation.y;
                 v.atkMove = {
                   name: sk.name,
                   t: Math.max(a.swt + 0.25, 0.8),
                   hv: sk.slot === 's3' || sk.slot === 'ult',
                   skillSlot: sk.slot,
                 };
-                if (sk.slot === 'ult' || sk.slot === 's3') {
-                  const auraCol = a.wFxColor ?? getWeaponFxColor(d) ?? (d.ln >= 0 ? LN[d.ln].c : 0xffe07a);
-                  this.world.fx.ultimateAura(
-                    pm.x,
-                    pm.y,
-                    pm.z,
-                    auraCol,
-                    sk.slot === 'ult' ? 'ult' : 's3',
-                    mcSect.aimYaw,
-                    Math.max(0.9, a.swt + 0.3),
-                    `u:${homeIdx}`
-                  );
-                  if (sk.slot === 'ult') this.cb.sfx('charge_ready', pm.x, pm.z, { vol: 0.72, pitch: 1.08 });
+                const auraCol = a.wFxColor ?? getWeaponFxColor(d) ?? (d.ln >= 0 ? LN[d.ln].c : 0xffe07a);
+                if (renderSectRig) {
+                  this.world.fx.flash(pm.x, pm.y + 0.52, pm.z, auraCol, sk.slot === 'ult' ? 0.85 : 0.52, 0.2);
+                  this.cb.sfx('skill_cast', pm.x, pm.z, { vol: 0.78, pitch: sk.slot === 'ult' ? 0.92 : 1.08 });
+                  if (sk.slot === 'ult' || sk.slot === 's3') {
+                    this.world.fx.ultimateAura(
+                      pm.x,
+                      pm.y,
+                      pm.z,
+                      auraCol,
+                      sk.slot === 'ult' ? 'ult' : 's3',
+                      mcSect.aimYaw,
+                      Math.max(0.9, a.swt + 0.3),
+                      `u:${homeIdx}`
+                    );
+                    if (sk.slot === 'ult') this.cb.sfx('charge_ready', pm.x, pm.z, { vol: 0.72, pitch: 1.08 });
+                  }
                 }
               }
             } else if (mcSect.reqAtkT > 0 && (a.swt || 0) <= 0 && (a.cd || 0) <= 0 && !a.chargeSeq) {
               mcSect.reqAtkT = 0;
-              mcSect.aimYaw = dummyDist <= 3.6 && nearDummy ? Math.atan2(nearDummy.x - pm.x, nearDummy.z - pm.z) : v.m.rotation.y;
+              mcSect.aimYaw = dummyDist <= sectAimMax && nearDummy ? Math.atan2(nearDummy.x - pm.x, nearDummy.z - pm.z) : v.m.rotation.y;
               if ((a.chg || 0) >= atkSpdM.chargeStacks) {
                 a.chg = 0;
                 const spec = wProfM.specialAttack;
@@ -17602,6 +17702,13 @@ export class SectSystem {
                   hv: true,
                   isCharged: true,
                 };
+                if (renderSectRig) {
+                  const auraCol = a.wFxColor ?? getWeaponFxColor(d) ?? (d.ln >= 0 ? LN[d.ln].c : 0xffd24c);
+                  this.world.fx.ultimateAura(pm.x, pm.y, pm.z, auraCol, 'charge', mcSect.aimYaw, 1.05, `u:${homeIdx}`);
+                  this.world.fx.flash(pm.x, pm.y + 0.56, pm.z, auraCol, 0.75, 0.22);
+                  this.cb.sfx('charge_ready', pm.x, pm.z, { vol: 0.8, pitch: 1.06 });
+                  this.cb.pop(pm.x, pm.z, `⚡ คอมโบชาร์จ! ${spec.name}`);
+                }
               } else {
                 if (!a.ch || (a.ci || 0) >= a.ch.length) {
                   a.ch = pickWeaponCombo(d);
@@ -17630,31 +17737,65 @@ export class SectSystem {
               const hitAt = this.hitPeakOf(a.combo || 0, animGroupM, d.ln, a.pendingSkill?.slot, !!a.pendingCharge, activeChoreo);
               if (pp >= hitAt && !a.drawn) {
                 a.drawn = 1;
+                const isChargeFinisherM = !!(a.pendingCharge && (!a.chargeSeq || (a.chargeStepIdx ?? 0) >= a.chargeSeq.length - 1));
                 if (!a.pendingCharge && !a.pendingSkill) {
                   a.chg = Math.min(atkSpdM.chargeStacks, (a.chg || 0) + 1);
+                  if (a.chg >= atkSpdM.chargeStacks && renderSectRig) {
+                    this.cb.sfx('charge_ready', pm.x, pm.z, { vol: 0.58, pitch: 1.24 });
+                    this.cb.pop(pm.x, pm.z, `🔮 สแตกครบ (${a.chg}/${atkSpdM.chargeStacks})`);
+                  }
                 } else if (a.pendingCharge && !a.chargeSeq) {
                   a.chg = 0;
                   a.pendingCharge = false;
                 }
                 const yawHit = mcSect.aimYaw ?? v.m.rotation.y;
-                const hitDummy = dummyDist <= 3.2 && nearDummy ? nearDummy : null;
+                const sectStrikeReach =
+                  (a.pendingCharge || a.pendingSkill ? rangeInfoM.chargedRange : rangeInfoM.effectiveRange) + 0.25;
+                const hitDummy = dummyDist <= sectStrikeReach && nearDummy ? nearDummy : null;
                 if (hitDummy?.in?.userData) hitDummy.in.userData.hit = 0.28;
                 const txHit = hitDummy ? hitDummy.x : pm.x + Math.sin(yawHit) * 1.5;
                 const tzHit = hitDummy ? hitDummy.z : pm.z + Math.cos(yawHit) * 1.5;
                 const col = ti ? TC[ti] : d.ln >= 0 ? LN[d.ln].c : 0xffe07a;
-                if (a.pendingCharge) {
-                  this.emitChargedWeaponFx(d, a, pm.x, pm.y, pm.z, txHit, pm.y + 0.08, tzHit, yawHit, { ...wProfM.specialAttack, choreo: activeChoreo }, false);
-                } else {
-                  this.emitCombatFx(d, a, pm.x, pm.y, pm.z, txHit, pm.y + 0.08, tzHit, yawHit, a.combo || 0, col, a.pendingSkill, false);
+                if (renderSectRig) {
+                  if (a.pendingCharge) {
+                    this.emitChargedWeaponFx(d, a, pm.x, pm.y, pm.z, txHit, pm.y + 0.08, tzHit, yawHit, { ...wProfM.specialAttack, choreo: activeChoreo }, false);
+                    const cIdx = (a.chargeStepIdx ?? 0) + 1;
+                    if (cIdx === 1) this.cb.onShake(0.06);
+                    else if (isChargeFinisherM) this.cb.onShake(0.12);
+                  } else {
+                    this.emitCombatFx(d, a, pm.x, pm.y, pm.z, txHit, pm.y + 0.08, tzHit, yawHit, a.combo || 0, col, a.pendingSkill, false);
+                    if (a.pendingSkill?.slot === 'ult') this.cb.onShake(0.14);
+                    else if (a.pendingSkill?.slot === 's3') this.cb.onShake(0.08);
+                    else if (a.pendingSkill) this.cb.onShake(0.045);
+                    else if (a.combo === 2 || a.combo === 4 || a.combo === 5) this.cb.onShake(0.032);
+                  }
+                }
+                if (hitDummy) {
+                  if (renderSectRig) {
+                    const rawDummy = Math.max(8, Math.round(effStats(d)[0] * (a.pendingSkill?.mul || (a.pendingCharge ? 2.2 : 1))));
+                    const dummyTxt = a.pendingCharge
+                      ? `💥 ${rawDummy.toLocaleString('en')}`
+                      : a.pendingSkill
+                      ? `⚡ ${rawDummy.toLocaleString('en')}`
+                      : `${rawDummy.toLocaleString('en')}`;
+                    this.cb.dmg(hitDummy.x, pm.y + 1.05, hitDummy.z, dummyTxt, a.pendingCharge || a.pendingSkill ? 'skill' : 'player');
+                  }
+                  this.grantDiscipleExp(v, a.pendingCharge || a.pendingSkill ? 2 : 1);
                 }
               }
             }
           }
 
-          if ((a.guardT || 0) > 0) {
-            this.world.fx.syncGuardBarrier(`g:${homeIdx}`, pm.x, pm.y, pm.z);
+          if (renderSectRig) {
+            if ((a.guardT || 0) > 0) {
+              this.world.fx.syncGuardBarrier(`g:${homeIdx}`, pm.x, pm.y, pm.z);
+            }
+            this.world.fx.syncUltimateAura(`u:${homeIdx}`, pm.x, pm.y, pm.z, dt);
+          } else {
+            this.world.fx.cancelUltimateAura(`u:${homeIdx}`);
+            this.world.fx.cancelGuardBarrier(`g:${homeIdx}`);
+            continue;
           }
-          this.world.fx.syncUltimateAura(`u:${homeIdx}`, pm.x, pm.y, pm.z, dt);
 
           const isCombatPose = (a.swt || 0) > 0 || (a.guardT || 0) > 0;
           if (isCombatPose) {
@@ -17701,9 +17842,10 @@ export class SectSystem {
               a.cp.rotation.x = 0.1 + a.cpk + Math.sin(k * 5.2 + homeIdx) * 0.03;
             }
             if (a.blob) {
+              const sectAirH = Math.max(0, pm.y - this.world.jy(pm));
               a.blob.visible = true;
-              a.blob.position.y = 0.014;
-              a.blob.scale.setScalar(0.84);
+              a.blob.position.y = 0.014 - sectAirH / 0.37;
+              a.blob.scale.setScalar(0.84 * Math.max(0.45, 1 - sectAirH * 0.45));
             }
             continue;
           }
@@ -17722,20 +17864,21 @@ export class SectSystem {
             a.body.position.y = Math.max(u.b.position.y, computeAvatarMinBodyY(a.body.rotation.x, a.leg[0].rotation.x, a.leg[1].rotation.x, !!a.master));
           }
           if (a.cp) {
-            const tgtCp = v._mv ? 0.28 : 0.06;
+            const tgtCp = mcSect.jumpT > 0 ? 0.38 : v._mv ? 0.28 : 0.06;
             a.cpk = (a.cpk || 0) + (tgtCp - (a.cpk || 0)) * Math.min(1, dt * 8);
             a.cp.rotation.x = 0.1 + a.cpk + Math.sin(k * (v._mv ? 5.2 : 1.6) + homeIdx) * (v._mv ? 0.04 : 0.015);
           }
           if (a.blob) {
+            const sectAirH = Math.max(0, pm.y - this.world.jy(pm));
             a.blob.visible = true;
-            a.blob.position.y = 0.014;
-            a.blob.scale.setScalar(0.84);
+            a.blob.position.y = 0.014 - sectAirH / 0.37;
+            a.blob.scale.setScalar(0.84 * Math.max(0.45, 1 - sectAirH * 0.45));
           }
           continue;
         }
 
         const tr = v.tr;
-        if (tr && tr.t > 0 && !v._mv && !pz && v.m.visible) {
+        if (tr && tr.t > 0 && !v._mv && !pz) {
           this.toolOf(a, '');
           if (a.carryGrp) a.carryGrp.visible = false;
           if (a.sw) a.sw.visible = true;
@@ -17744,7 +17887,7 @@ export class SectSystem {
           tr.jumpT = Math.max(0, prevTrJump - dt);
           if (prevTrJump > 0 && tr.jumpT <= 0) {
             tr.landT = 0.22;
-            if (!this.FAR) this.world.fx.jumpWind(a.grp.position.x, pm.y + 0.03, a.grp.position.z, 0xe8f7ff, 0.44, 'land');
+            if (renderSectRig) this.world.fx.jumpWind(a.grp.position.x, pm.y + 0.03, a.grp.position.z, 0xe8f7ff, 0.44, 'land');
           }
           tr.landT = Math.max(0, (tr.landT || 0) - dt);
           tr.hopCd = (tr.hopCd ?? rnd(4.5, 7.5)) - dt;
@@ -17792,7 +17935,7 @@ export class SectSystem {
                 tr.jumpT = tr.jumpDur;
                 tr.jumpH = nextIdx === tr.chargeSeq.length - 1 ? 0.38 : 0.28;
                 tr.hopCd = rnd(6.5, 10.5);
-                if (!this.FAR) {
+                if (renderSectRig) {
                   this.world.fx.jumpWind(a.grp.position.x, pm.y + 0.04, a.grp.position.z, 0xe4f7ff, 0.42, 'takeoff');
                   this.cb.sfx('jump', a.grp.position.x, a.grp.position.z, { vol: 0.32 });
                 }
@@ -17852,7 +17995,7 @@ export class SectSystem {
                 tr.jumpT = tr.jumpDur;
                 tr.jumpH = 0.32;
                 tr.hopCd = rnd(6.5, 10.5);
-                if (!this.FAR) {
+                if (renderSectRig) {
                   this.world.fx.jumpWind(a.grp.position.x, pm.y + 0.04, a.grp.position.z, 0xe4f7ff, 0.42, 'takeoff');
                   this.cb.sfx('jump', a.grp.position.x, a.grp.position.z, { vol: 0.34 });
                 }
@@ -17892,7 +18035,7 @@ export class SectSystem {
                 tr.jumpDur = 0.56;
                 tr.jumpT = 0.56;
                 tr.jumpH = 0.26;
-                if (!this.FAR) {
+                if (renderSectRig) {
                   this.world.fx.jumpWind(a.grp.position.x, pm.y + 0.04, a.grp.position.z, 0xe4f7ff, 0.4, 'takeoff');
                   this.cb.sfx('jump', a.grp.position.x, a.grp.position.z, { vol: 0.32 });
                 }
@@ -17925,7 +18068,7 @@ export class SectSystem {
                   tr.jumpT = tr.jumpDur;
                   tr.jumpH = sk?.slot === 'ult' ? 0.5 : 0.34;
                   tr.hopCd = rnd(6.5, 10.5);
-                  if (!this.FAR) {
+                  if (renderSectRig) {
                     this.world.fx.jumpWind(a.grp.position.x, pm.y + 0.04, a.grp.position.z, 0xe4f7ff, 0.46, 'takeoff');
                     this.cb.sfx('jump', a.grp.position.x, a.grp.position.z, { vol: 0.36 });
                   }
@@ -17979,6 +18122,10 @@ export class SectSystem {
           a.grp.position.set(pm.x + fwdX * trLunge, pm.y + trJumpY, pm.z + fwdZ * trLunge);
           turn(v.m, trTargetYaw, dt * 12);
           a.grp.rotation.set(0, v.m.rotation.y, 0);
+          if (a.lod) {
+            a.lod.position.copy(a.grp.position);
+            a.lod.rotation.y = v.m.rotation.y;
+          }
           if (a.blob) {
             a.blob.position.y = 0.014 - trJumpY / 0.37;
             a.blob.scale.setScalar(0.84 * Math.max(0.45, 1 - trJumpY * 0.42));
@@ -18104,31 +18251,32 @@ export class SectSystem {
           }
           const kz = 1 - Math.exp(-(tr.swt > 0 ? 32 : tr.chargeHold ? 20 : 16) * dt);
           for (let j = 0; j < 16; j++) Z[j] += (R[j] - Z[j]) * kz;
-          this.applyRigPose(a, Z);
-          if (showSect && !this.FAR) {
+          if (renderSectRig) {
+            this.applyRigPose(a, Z);
             this.world.fx.syncUltimateAura(`tr:${homeIdx}`, a.grp.position.x, pm.y, a.grp.position.z, dt);
+            if (trChannelP !== null) {
+              this.emitChargeChannelFx(d, a, a.grp.position.x, a.grp.position.y, a.grp.position.z, trChannelP, false);
+            }
+            if (trHitFx) {
+              if (trHitFx.charged) {
+                this.emitChargedWeaponFx(d, a, a.grp.position.x, a.grp.position.y, a.grp.position.z, trHitFx.bx, 0.08, trHitFx.bz, trHitFx.aimYaw, trHitFx.spec, false);
+              } else {
+                this.emitCombatFx(d, a, a.grp.position.x, a.grp.position.y, a.grp.position.z, trHitFx.bx, 0.08, trHitFx.bz, trHitFx.aimYaw, trHitFx.cb, trHitFx.col, trHitFx.sk, false);
+              }
+            }
+            if (a.cp) {
+              const chgCp = tr.chargeHold ? 0.24 + 0.22 * Math.min(1, (tr.chargeT || 0) / Math.max(0.1, tr.chargeDur || 1.7)) : 0;
+              const tgtCp = trAir > 0.1 ? 0.42 : tr.swt > 0 ? 0.34 : tr.chargeHold ? chgCp : 0.12;
+              a.cpk = (a.cpk || 0) + (tgtCp - (a.cpk || 0)) * Math.min(1, dt * 8);
+              a.cp.rotation.x = 0.1 + a.cpk + Math.sin(k * (tr.swt > 0 ? 5.5 : tr.chargeHold ? 7.2 : 1.8) + this.world.vs.indexOf(v)) * (tr.chargeHold ? 0.055 : 0.03);
+            }
           } else {
             this.world.fx.cancelUltimateAura(`tr:${homeIdx}`);
-          }
-          if (showSect && trChannelP !== null) {
-            this.emitChargeChannelFx(d, a, a.grp.position.x, a.grp.position.y, a.grp.position.z, trChannelP, false);
-          }
-          if (showSect && trHitFx) {
-            if (trHitFx.charged) {
-              this.emitChargedWeaponFx(d, a, a.grp.position.x, a.grp.position.y, a.grp.position.z, trHitFx.bx, 0.08, trHitFx.bz, trHitFx.aimYaw, trHitFx.spec, false);
-            } else {
-              this.emitCombatFx(d, a, a.grp.position.x, a.grp.position.y, a.grp.position.z, trHitFx.bx, 0.08, trHitFx.bz, trHitFx.aimYaw, trHitFx.cb, trHitFx.col, trHitFx.sk, false);
-            }
-          }
-          if (a.cp) {
-            const chgCp = tr.chargeHold ? 0.24 + 0.22 * Math.min(1, (tr.chargeT || 0) / Math.max(0.1, tr.chargeDur || 1.7)) : 0;
-            const tgtCp = trAir > 0.1 ? 0.42 : tr.swt > 0 ? 0.34 : tr.chargeHold ? chgCp : 0.12;
-            a.cpk = (a.cpk || 0) + (tgtCp - (a.cpk || 0)) * Math.min(1, dt * 8);
-            a.cp.rotation.x = 0.1 + a.cpk + Math.sin(k * (tr.swt > 0 ? 5.5 : tr.chargeHold ? 7.2 : 1.8) + this.world.vs.indexOf(v)) * (tr.chargeHold ? 0.055 : 0.03);
           }
           continue;
         }
         this.world.fx.cancelUltimateAura(`tr:${homeIdx}`);
+        if (!renderSectRig) continue;
         const isBedSleep = !!(v.br?.k === 'sleep' && v.br.t > 0);
         const isBedWake = !!(v.bedExit && (v.bedExit.wakeT || 0) > 0);
         const floatY = Math.max(0, (v.ceremonyFloatY || 0) + (v.daoFloatY || 0));
@@ -18296,7 +18444,9 @@ export class SectSystem {
       const distTmM = tm ? Math.hypot(tm.position.x - p.x, tm.position.z - p.z) : Infinity;
       const distTbM = tb ? Math.hypot(tb.position.x - p.x, tb.position.z - p.z) : Infinity;
       const tt = isManualHero ? (distTbM < distTmM - 0.35 && tb ? tb : tm || tb) : tm || tb;
-      const wProfCombat = getWeaponCombatProfile(d);
+      const raidSkins = this.getSkinState();
+      const rangeInfoRaid = getDiscipleAttackRange(d, raidSkins);
+      const wProfCombat = getWeaponCombatProfile(d, raidSkins);
       const isRanged = wProfCombat.isRanged;
       const combatR = tt ? (tt === tm ? wProfCombat.rangeMinion : wProfCombat.rangeBoss) : 1.3 + (slot % 3) * 0.42;
       if (a.flankA == null) a.flankA = an;
@@ -18363,7 +18513,7 @@ export class SectSystem {
           radPulse += a.jumpType === 'dodge' ? 0.2 : -0.14;
         }
       }
-      const effCombatR = tt ? Math.max(tm ? 0.68 : 1.05, Math.min(3.55, combatR + radPulse)) : combatR;
+      const effCombatR = tt ? Math.max(tm ? 0.68 : 1.05, Math.min(4.05, combatR + radPulse)) : combatR;
       const useA = tt ? a.flankA : an;
       let gx = (tt ? tt.position.x - o[0] : 0) + Math.cos(useA) * effCombatR;
       let gz = (tt ? tt.position.z - o[2] : 0) + Math.sin(useA) * effCombatR;
@@ -18475,7 +18625,7 @@ export class SectSystem {
         const jMag = Math.hypot(mcRaid.moveX, mcRaid.moveZ);
         const dashActive = mcRaid.dashT > 0;
         const swingSlow = !dashActive && (a.swt || 0) > 0.04 ? 0.62 : 1;
-        const walkSpd = 2.65 * combatMoveMul * swingSlow;
+        const walkSpd = getManualWalkSpeed(d) * swingSlow;
         const tgtVx = dashActive ? mcRaid.dashVx : jMag > 0.04 ? mcRaid.moveX * walkSpd : 0;
         const tgtVz = dashActive ? mcRaid.dashVz : jMag > 0.04 ? mcRaid.moveZ * walkSpd : 0;
         const kv = 1 - Math.exp(-(dashActive ? 30 : jMag > 0.04 ? 20 : 24) * dt);
@@ -18515,7 +18665,18 @@ export class SectSystem {
             p.z = tb.position.z + (bdz / bd) * minB;
           }
         }
-        p.y += (o[1] - p.y) * Math.min(1, dt * 12);
+        if (mcRaid.jumpT > 0) {
+          const jU = 1 - mcRaid.jumpT / Math.max(0.1, mcRaid.jumpDur || MANUAL_JUMP_DURATION);
+          const qj = evalQinggongJump(jU, 1.25);
+          p.y = o[1] + qj.arc * (mcRaid.jumpH || MANUAL_JUMP_HEIGHT);
+          a.jumpT = mcRaid.jumpT;
+          a.jumpDur = mcRaid.jumpDur || MANUAL_JUMP_DURATION;
+          a.jumpH = mcRaid.jumpH || MANUAL_JUMP_HEIGHT;
+          a.jumpType = 'leap';
+        } else {
+          a.jumpT = 0;
+          p.y += (o[1] - p.y) * Math.min(1, dt * 12);
+        }
         moveUx = a.rvx || 0;
         moveUz = a.rvz || 0;
         const mSpd = Math.hypot(moveUx, moveUz);
@@ -18898,13 +19059,13 @@ export class SectSystem {
       const tz = tt === bp && bp ? bp.position.z : tm ? tm.position.z : mt ? mt.position.z : bp ? bp.position.z : o[2];
       const manualFaceFallback = a.grp.rotation.y;
       const aimTargetYaw = isManualHero
-        ? curTarget && distToTarget <= Math.max(combatR + 1.8, 3.2)
+        ? curTarget && distToTarget <= Math.max(rangeInfoRaid.chargedRange + 0.65, 2.5)
           ? Math.atan2(tx - p.x, tz - p.z)
           : Math.hypot(mcRaid.moveX, mcRaid.moveZ) > 0.08
           ? Math.atan2(mcRaid.moveX, mcRaid.moveZ)
           : manualFaceFallback
         : Math.atan2(tx - p.x, tz - p.z);
-      const currentFacingYaw = this.FAR && a.lod ? a.lod.rotation.y : a.grp.rotation.y;
+      const currentFacingYaw = a.grp.rotation.y;
       let yawDiff = aimTargetYaw - currentFacingYaw;
       while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
       while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
@@ -19011,12 +19172,16 @@ export class SectSystem {
               a.cd = a.swt * 0.65;
               a.drawn = 0;
               mcRaid.aimYaw = aimTargetYaw;
-              if (!onSect && showMonster && !this.FAR && (sk.slot === 'ult' || sk.slot === 's3')) {
+              if (!onSect && showMonster && !this.FAR) {
                 const auraCol = a.wFxColor ?? getWeaponFxColor(d) ?? (ti ? TC[ti] : d.ln >= 0 ? LN[d.ln].c : 0xffe07a);
-                const isUltCast = sk.slot === 'ult';
-                const auraDur = isUltCast ? Math.max(1.28, a.swt + 0.55) : Math.max(0.88, a.swt + 0.3);
-                this.world.fx.ultimateAura(p.x, o[1], p.z, auraCol, isUltCast ? 'ult' : 's3', aimTargetYaw, auraDur, `u:${i}`);
-                if (isUltCast) this.cb.sfx('charge_ready', p.x, p.z, { vol: 0.78, pitch: 1.08 });
+                this.world.fx.flash(p.x, o[1] + 0.52, p.z, auraCol, sk.slot === 'ult' ? 0.85 : 0.52, 0.2);
+                this.cb.sfx('skill_cast', p.x, p.z, { vol: 0.78, pitch: sk.slot === 'ult' ? 0.92 : 1.08 });
+                if (sk.slot === 'ult' || sk.slot === 's3') {
+                  const isUltCast = sk.slot === 'ult';
+                  const auraDur = isUltCast ? Math.max(1.28, a.swt + 0.55) : Math.max(0.88, a.swt + 0.3);
+                  this.world.fx.ultimateAura(p.x, o[1], p.z, auraCol, isUltCast ? 'ult' : 's3', aimTargetYaw, auraDur, `u:${i}`);
+                  if (isUltCast) this.cb.sfx('charge_ready', p.x, p.z, { vol: 0.78, pitch: 1.08 });
+                }
               }
               v.atkMove = { name: sk.name, t: Math.max(a.swt + 0.25, 0.82), hv: sk.slot === 's3' || sk.slot === 'ult', skillSlot: sk.slot };
             }
@@ -19041,6 +19206,8 @@ export class SectSystem {
               if (showMonster && !this.FAR) {
                 const auraCol = a.wFxColor ?? getWeaponFxColor(d) ?? (ti ? TC[ti] : d.ln >= 0 ? LN[d.ln].c : 0xffd24c);
                 this.world.fx.ultimateAura(p.x, o[1], p.z, auraCol, 'charge', aimTargetYaw, 1.1, `u:${i}`);
+                this.world.fx.flash(p.x, o[1] + 0.56, p.z, auraCol, 0.78, 0.22);
+                this.cb.sfx('charge_ready', p.x, p.z, { vol: 0.8, pitch: 1.06 });
                 this.cb.pop(p.x, p.z, `⚡ คอมโบชาร์จ! ${spec.name}`);
               }
             } else {
@@ -19413,7 +19580,10 @@ export class SectSystem {
             } else if (!activeSk) {
               a.chg = Math.min(atkSpdHit.chargeStacks, (a.chg || 0) + 1);
             }
-            const strikeMaxReach = Math.max(combatR + 1.05, activeSk || chargedSpec ? 3.2 : 0) + (curTarget === tb ? 0.55 : 0);
+            const isRaidBossTarget = curTarget === tb;
+            const strikeMaxReach =
+              (activeSk || chargedSpec ? rangeInfoRaid.chargedRange : rangeInfoRaid.effectiveRange) +
+              (isRaidBossTarget ? rangeInfoRaid.bossBonus : 0.12);
             const hitInReach = !isManualHero || (!!curTarget && distToTarget <= strikeMaxReach);
             if (hitInReach) {
               this.applyDiscipleStrike(
@@ -19465,9 +19635,16 @@ export class SectSystem {
                 }
                 if (activeSk?.slot === 'ult') {
                   this.cb.onShake(0.16);
+                } else if (activeSk?.slot === 's3') {
+                  this.cb.onShake(0.085);
+                } else if (activeSk) {
+                  this.cb.onShake(0.045);
+                } else if (hv || a.combo === 5 || isFinisher) {
+                  this.cb.onShake(0.032);
                 }
                 raidHitFx = { chargedSpec: null, activeSk, combo: a.combo || 0, col, aimYaw, tx: fxTx, ty: o[1], tz: fxTz };
                 if (!activeSk && (a.chg || 0) >= atkSpdHit.chargeStacks) {
+                  this.cb.sfx('charge_ready', p.x, p.z, { vol: 0.56, pitch: 1.24 });
                   this.cb.pop(p.x, p.z, `🔮 สแตกครบ (${a.chg}/${atkSpdHit.chargeStacks})`);
                 }
               }
@@ -19504,13 +19681,14 @@ export class SectSystem {
         : !curTarget && !far
         ? waitScanYaw
         : aimTargetYaw;
+      turn(a.grp, desiredRotY, 1 - Math.exp(-(inStrikeReach && !facingTarget ? 14 : 10) * dt));
       if (this.FAR) {
         a.grp.visible = false;
         if (a.tur) a.tur.visible = false;
         const lg = this.lodOf(a, d.ln < 0 ? 0xf4e8d0 : LN[d.ln].c);
         lg.visible = !onSect ? showMonster : showSect;
         lg.position.copy(p);
-        lg.rotation.y = desiredRotY;
+        lg.rotation.y = a.grp.rotation.y;
         continue;
       }
       if (a.lod) a.lod.visible = false;
@@ -19527,7 +19705,6 @@ export class SectSystem {
       if (h.bar) h.bar.visible = true;
       if (h.sw) h.sw.visible = true;
       this.toolOf(h, '');
-      turn(h.grp, desiredRotY, 1 - Math.exp(-(inStrikeReach && !facingTarget ? 14 : 10) * dt));
 
       if (d.ln === 4) {
         if (!h.tur) {
@@ -20804,7 +20981,13 @@ export class SectSystem {
           }
           if (!nearest) {
             for (const otherM of this.mnm) {
-              if (otherM === b || otherM.userData.i !== zi || !otherM.visible) continue;
+              if (
+                otherM === b ||
+                otherM.userData.i !== zi ||
+                zi >= this.st.un ||
+                (this.MN[zi]?.[otherM.userData.k]?.hp ?? 0) <= 0
+              )
+                continue;
               const allyT = otherM.userData.lockedTarget as VillagerEntity | null | undefined;
               if (allyT && raiders.includes(allyT)) {
                 const ad = Math.hypot(allyT.m.position.x - u.px, allyT.m.position.z - u.pz);
@@ -21089,7 +21272,13 @@ export class SectSystem {
             pushAvoid(koV.m.position.x, koV.m.position.z, 0.88, 2.2);
           }
           for (const otherM of this.mnm) {
-            if (otherM === b || otherM.userData.i !== zi || !otherM.visible) continue;
+            if (
+              otherM === b ||
+              otherM.userData.i !== zi ||
+              zi >= this.st.un ||
+              (this.MN[zi]?.[otherM.userData.k]?.hp ?? 0) <= 0
+            )
+              continue;
             pushAvoid(otherM.userData.px, otherM.userData.pz, 0.58, 1.05);
           }
           for (const rv of raiders) {
@@ -23917,7 +24106,7 @@ export class SectSystem {
           uz /= ul;
           const moveMulWalk = getDiscipleMoveSpeed(d).totalMul;
           const ramp = isManualTower ? 1 : Math.min(1, Math.max(0.38, wdd / 0.45));
-          const walkSpd = (isManualTower ? 3.2 : 2.18) * Math.max(0.88, Math.min(1.42, moveMulWalk)) * ramp;
+          const walkSpd = isManualTower ? getManualWalkSpeed(d) : 2.18 * Math.max(0.88, Math.min(1.42, moveMulWalk)) * ramp;
           const kv = 1 - Math.exp(-10 * dt);
           pv.vx += (ux * walkSpd - pv.vx) * kv;
           pv.vz += (uz * walkSpd - pv.vz) * kv;
@@ -24048,8 +24237,7 @@ export class SectSystem {
         if (isManualTower) {
           const jMag = Math.hypot(mcTower.moveX, mcTower.moveZ);
           const dashActive = mcTower.dashT > 0;
-          const moveMulWait = getDiscipleMoveSpeed(d).totalMul;
-          const walkSpdWait = 2.65 * Math.max(0.85, Math.min(1.45, moveMulWait));
+          const walkSpdWait = getManualWalkSpeed(d);
           const tgtVx = dashActive ? mcTower.dashVx : jMag > 0.04 ? mcTower.moveX * walkSpdWait : 0;
           const tgtVz = dashActive ? mcTower.dashVz : jMag > 0.04 ? mcTower.moveZ * walkSpdWait : 0;
           const kv = 1 - Math.exp(-(dashActive ? 30 : jMag > 0.04 ? 20 : 24) * dt);
@@ -24067,6 +24255,18 @@ export class SectSystem {
           }
           if (jMag > 0.06 || dashActive) {
             pv.yaw = Math.atan2(pv.vx, pv.vz);
+          }
+          if (mcTower.jumpT > 0) {
+            const jU = 1 - mcTower.jumpT / Math.max(0.1, mcTower.jumpDur || MANUAL_JUMP_DURATION);
+            const qj = evalQinggongJump(jU, 1.25);
+            pv.y = surfY + qj.arc * (mcTower.jumpH || MANUAL_JUMP_HEIGHT);
+            pv.jumpT = mcTower.jumpT;
+            pv.jumpDur = mcTower.jumpDur || MANUAL_JUMP_DURATION;
+            pv.jumpH = mcTower.jumpH || MANUAL_JUMP_HEIGHT;
+            pv.jumpType = 'leap';
+          } else {
+            pv.jumpT = 0;
+            pv.y += (surfY - pv.y) * Math.min(1, dt * 12);
           }
         } else {
           const paceYaw = Math.atan2(cx - duelAnchorX, cz - duelAnchorZ);
@@ -24090,14 +24290,14 @@ export class SectSystem {
             pv.vz *= brake;
             pv.yaw = paceYaw + Math.sin(this.frTime * 1.2 + pi * 1.4) * 0.28;
           }
-        }
-        if (pv.jumpT > 0) {
-          pv.jumpT = Math.max(0, pv.jumpT - dt);
-          const jU = 1 - pv.jumpT / Math.max(0.1, pv.jumpDur || 0.96);
-          const qj = evalQinggongJump(jU, pv.jumpType === 'slam' ? 1.22 : 1.32);
-          pv.y = surfY + qj.arc * (pv.jumpH || 0.56);
-        } else {
-          pv.y += (surfY - pv.y) * Math.min(1, dt * 10);
+          if (pv.jumpT > 0) {
+            pv.jumpT = Math.max(0, pv.jumpT - dt);
+            const jU = 1 - pv.jumpT / Math.max(0.1, pv.jumpDur || 0.96);
+            const qj = evalQinggongJump(jU, pv.jumpType === 'slam' ? 1.22 : 1.32);
+            pv.y = surfY + qj.arc * (pv.jumpH || 0.56);
+          } else {
+            pv.y += (surfY - pv.y) * Math.min(1, dt * 10);
+          }
         }
         rig.guardT = pv.guardT;
         rig.guardDur = pv.guardDur;
@@ -24170,12 +24370,14 @@ export class SectSystem {
         pv.readyT = Math.max(pv.readyT, pv.entryWaitT);
       }
 
-      const wProf = getWeaponCombatProfile(d);
+      const towerSkins = this.getSkinState();
+      const rangeInfoTower = getDiscipleAttackRange(d, towerSkins);
+      const wProf = getWeaponCombatProfile(d, towerSkins);
       const animGroup = getWeaponAnimGroup(d);
       const atkSpd = getDiscipleAttackSpeed(d);
       const moveMul = getDiscipleMoveSpeed(d).totalMul;
       const isRanged = wProf.isRanged;
-      const baseRange = Math.min(1.65, primaryEnemy.isBoss ? wProf.rangeBoss : wProf.rangeMinion);
+      const baseRange = primaryEnemy.isBoss ? wProf.rangeBoss : wProf.rangeMinion;
       const inEntryStandoff = (pv.entryWaitT || 0) > 0;
       const inComboBurst =
         pv.swt > 0 || pv.readyT > 0 || pv.chargeHold || (!!pv.ch && pv.ci > 0 && pv.ci < pv.ch.length);
@@ -24183,11 +24385,10 @@ export class SectSystem {
       let dd = 0;
       let moving = false;
       if (isManualTower) {
-        pv.jumpT = 0;
         const jMag = Math.hypot(mcTower.moveX, mcTower.moveZ);
         const dashActive = mcTower.dashT > 0;
         const swingSlow = !dashActive && pv.swt > 0.04 ? 0.62 : 1;
-        const walkSpd = 2.65 * Math.max(0.85, Math.min(1.45, moveMul)) * swingSlow;
+        const walkSpd = getManualWalkSpeed(d) * swingSlow;
         const tgtVx = dashActive ? mcTower.dashVx : jMag > 0.04 ? mcTower.moveX * walkSpd : 0;
         const tgtVz = dashActive ? mcTower.dashVz : jMag > 0.04 ? mcTower.moveZ * walkSpd : 0;
         const kv = 1 - Math.exp(-(dashActive ? 30 : jMag > 0.04 ? 20 : 24) * dt);
@@ -24211,7 +24412,18 @@ export class SectSystem {
           pv.x = cx + ((pv.x - cx) / pFromC) * arenaMaxR;
           pv.z = cz + ((pv.z - cz) / pFromC) * arenaMaxR;
         }
-        pv.y += (surfY - pv.y) * Math.min(1, dt * 12);
+        if (mcTower.jumpT > 0) {
+          const jU = 1 - mcTower.jumpT / Math.max(0.1, mcTower.jumpDur || MANUAL_JUMP_DURATION);
+          const qj = evalQinggongJump(jU, 1.25);
+          pv.y = surfY + qj.arc * (mcTower.jumpH || MANUAL_JUMP_HEIGHT);
+          pv.jumpT = mcTower.jumpT;
+          pv.jumpDur = mcTower.jumpDur || MANUAL_JUMP_DURATION;
+          pv.jumpH = mcTower.jumpH || MANUAL_JUMP_HEIGHT;
+          pv.jumpType = 'leap';
+        } else {
+          pv.jumpT = 0;
+          pv.y += (surfY - pv.y) * Math.min(1, dt * 12);
+        }
         moving = Math.hypot(pv.vx, pv.vz) > 0.08;
         dd = Math.hypot(targetEv.x - pv.x, targetEv.z - pv.z);
       } else {
@@ -24247,7 +24459,7 @@ export class SectSystem {
         }
 
         const radPulse = !holdFooting ? Math.sin(this.frTime * 1.15 + pi * 1.8) * (isRanged ? 0.1 : 0.07) : 0;
-        const combatR = Math.max(primaryEnemy.isBoss ? 0.9 : 0.62, Math.min(1.55, baseRange + radPulse));
+        const combatR = Math.max(primaryEnemy.isBoss ? 0.9 : 0.62, Math.min(arenaMaxR - 0.32, baseRange + radPulse));
         let gx = targetEv.x + Math.cos(pv.flankA) * combatR;
         let gz = targetEv.z + Math.sin(pv.flankA) * combatR;
 
@@ -24345,14 +24557,16 @@ export class SectSystem {
 
       const aimYaw = Math.atan2(targetEv.x - pv.x, targetEv.z - pv.z);
       const distToEnemy = Math.hypot(targetEv.x - pv.x, targetEv.z - pv.z);
-      const inStrikeReach = isManualTower || !moving || distToEnemy <= baseRange + 0.78;
+      const towerOrbitReach = Math.min(arenaMaxR - 0.1, baseRange);
+      const inStrikeReach = isManualTower || !moving || distToEnemy <= towerOrbitReach + 0.78;
+      const towerAimAssistMax = Math.max(rangeInfoTower.chargedRange + 0.65, 2.5);
       pv.tx = targetEv.x;
       pv.tz = targetEv.z;
       if (isManualTower) {
         if (mcTower.dashT > 0 && Math.hypot(pv.vx, pv.vz) > 0.1) {
           pv.yaw = Math.atan2(pv.vx, pv.vz);
         } else if (pv.swt > 0) {
-          pv.yaw = distToEnemy <= Math.max(baseRange + 1.8, 3.2) ? aimYaw : (mcTower.aimYaw ?? pv.yaw);
+          pv.yaw = distToEnemy <= towerAimAssistMax ? aimYaw : (mcTower.aimYaw ?? pv.yaw);
         } else if (Math.hypot(mcTower.moveX, mcTower.moveZ) > 0.06) {
           pv.yaw = Math.atan2(mcTower.moveX, mcTower.moveZ);
         }
@@ -24449,19 +24663,23 @@ export class SectSystem {
             pv.swD = pv.swt = M.d * atkSpd.animScale * this.skillDurationMul(d.ln, sk);
             pv.cd = pv.swt * 0.65;
             pv.drawn = 0;
-            mcTower.aimYaw = distToEnemy <= Math.max(baseRange + 1.8, 3.2) ? aimYaw : pv.yaw;
-            if (isArenaVisible && !this.FAR && (sk.slot === 'ult' || sk.slot === 's3')) {
+            mcTower.aimYaw = distToEnemy <= towerAimAssistMax ? aimYaw : pv.yaw;
+            if (isArenaVisible && !this.FAR) {
               const auraCol = rig.wFxColor ?? getWeaponFxColor(d) ?? (d.ln >= 0 ? LN[d.ln].c : 0xffe07a);
-              const isUltCast = sk.slot === 'ult';
-              const auraDur = isUltCast ? Math.max(1.28, pv.swt + 0.55) : Math.max(0.88, pv.swt + 0.3);
-              this.world.fx.ultimateAura(pv.x, surfY, pv.z, auraCol, isUltCast ? 'ult' : 's3', mcTower.aimYaw, auraDur, `u:${pv.vsIdx}`);
-              if (isUltCast) this.cb.sfx('charge_ready', pv.x, pv.z, { vol: 0.72, pitch: 1.08 });
+              this.world.fx.flash(pv.x, surfY + 0.52, pv.z, auraCol, sk.slot === 'ult' ? 0.85 : 0.52, 0.2);
+              this.cb.sfx('skill_cast', pv.x, pv.z, { vol: 0.78, pitch: sk.slot === 'ult' ? 0.92 : 1.08 });
+              if (sk.slot === 'ult' || sk.slot === 's3') {
+                const isUltCast = sk.slot === 'ult';
+                const auraDur = isUltCast ? Math.max(1.28, pv.swt + 0.55) : Math.max(0.88, pv.swt + 0.3);
+                this.world.fx.ultimateAura(pv.x, surfY, pv.z, auraCol, isUltCast ? 'ult' : 's3', mcTower.aimYaw, auraDur, `u:${pv.vsIdx}`);
+                if (isUltCast) this.cb.sfx('charge_ready', pv.x, pv.z, { vol: 0.72, pitch: 1.08 });
+              }
             }
             v.atkMove = { name: sk.name, t: Math.max(pv.swD + 0.25, 0.72), hv: sk.slot === 's3' || sk.slot === 'ult', skillSlot: sk.slot };
           }
         } else if (mcTower.reqAtkT > 0 && pv.swt <= 0 && pv.cd <= 0 && !pv.chargeSeq) {
           mcTower.reqAtkT = 0;
-          mcTower.aimYaw = distToEnemy <= Math.max(baseRange + 1.8, 3.2) ? aimYaw : pv.yaw;
+          mcTower.aimYaw = distToEnemy <= towerAimAssistMax ? aimYaw : pv.yaw;
           if (pv.chg >= atkSpd.chargeStacks && wProf.specialAttack) {
             pv.chg = 0;
             p.chargeCur = 0;
@@ -24481,6 +24699,8 @@ export class SectSystem {
             if (isArenaVisible && !this.FAR) {
               const auraCol = rig.wFxColor ?? getWeaponFxColor(d) ?? (d.ln >= 0 ? LN[d.ln].c : 0xffd24c);
               this.world.fx.ultimateAura(pv.x, surfY, pv.z, auraCol, 'charge', mcTower.aimYaw, 1.1, `u:${pv.vsIdx}`);
+              this.world.fx.flash(pv.x, surfY + 0.56, pv.z, auraCol, 0.78, 0.22);
+              this.cb.sfx('charge_ready', pv.x, pv.z, { vol: 0.8, pitch: 1.06 });
               this.cb.pop(pv.x, pv.z, `⚡ คอมโบชาร์จ! ${spec.name}`);
             }
           } else {
@@ -24752,6 +24972,10 @@ export class SectSystem {
             }
           } else if (!activeSkill) {
             pv.chg = Math.min(atkSpd.chargeStacks, pv.chg + 1);
+            if (isManualTower && pv.chg >= atkSpd.chargeStacks && isArenaVisible && !this.FAR) {
+              this.cb.sfx('charge_ready', pv.x, pv.z, { vol: 0.56, pitch: 1.24 });
+              this.cb.pop(pv.x, pv.z, `🔮 สแตกครบ (${pv.chg}/${atkSpd.chargeStacks})`);
+            }
           }
           p.chargeCur = pv.chg;
 
@@ -24822,7 +25046,8 @@ export class SectSystem {
           const targets = [primaryEnemy];
 
           const strikeMaxReachTower =
-            Math.max(baseRange + 1.05, activeSkill || chargedSpec ? 3.2 : 0) + (primaryEnemy.isBoss ? 0.55 : 0);
+            (activeSkill || chargedSpec ? rangeInfoTower.chargedRange : rangeInfoTower.effectiveRange) +
+            (primaryEnemy.isBoss ? rangeInfoTower.bossBonus : 0.12);
           const towerHitInReach = !isManualTower || distToEnemy <= strikeMaxReachTower;
 
           const fxCol = p.ln >= 0 && LN[p.ln] ? LN[p.ln].c : 0xffdf80;
@@ -24838,6 +25063,9 @@ export class SectSystem {
             } else {
               this.emitCombatFx(d, rig, pv.x, pv.y, pv.z, fxTxTower, surfY, fxTzTower, strikeYawTower, pv.combo, fxCol, activeSkill, true);
               if (activeSkill?.slot === 'ult') this.cb.onShake(0.14);
+              else if (activeSkill?.slot === 's3') this.cb.onShake(0.08);
+              else if (activeSkill) this.cb.onShake(0.045);
+              else if (pv.combo === 2 || pv.combo === 4 || pv.combo === 5) this.cb.onShake(0.03);
             }
           }
 

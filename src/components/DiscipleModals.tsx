@@ -27,6 +27,7 @@ import {
   GEAR_SLOT_SHORT,
   ensureDiscipleGear,
   gearScore,
+  getDiscipleAttackRange,
   getDiscipleAttackSpeed,
   getDiscipleWeaponCategory,
   getGearWeaponCategory,
@@ -1164,7 +1165,8 @@ export function RosterModal({
               const scaling = getLineageSkillScaling(d.ln);
               const cdPct = Math.round((atkSpd.skillCdScale - 1) * 100);
               const cdModLabel = cdPct < 0 ? `${cdPct}%` : cdPct > 0 ? `+${cdPct}%` : 'ปกติ';
-              const weaponProfile = getWeaponCombatProfile(d);
+              const weaponProfile = getWeaponCombatProfile(d, skins);
+              const rangeInfo = getDiscipleAttackRange(d, skins);
               const equippedWeaponCat = getDiscipleWeaponCategory(d);
               const equippedWeaponCatMeta = WEAPON_CATEGORY_META[equippedWeaponCat];
               const skillPower = engine.sect.getSkillPowerStat(d, stats);
@@ -1624,6 +1626,15 @@ export function RosterModal({
                                     {renderSkillNumbers(weaponProfile.specialAttack.desc)}
                                   </div>
                                   <div className="smSkillChips">
+                                    <span className="smSkillChip isTarget">
+                                      🎯 ระยะ {rangeInfo.effectiveRange.toFixed(2)}m ({rangeInfo.tierLabel}) ·{' '}
+                                      {rangeInfo.source === 'skin'
+                                        ? '🎨'
+                                        : rangeInfo.source === 'weapon'
+                                        ? '⚔️'
+                                        : '🧭'}{' '}
+                                      {rangeInfo.sourceLabel}: {rangeInfo.sourceName}
+                                    </span>
                                     <span className="smSkillChip isDmg">
                                       💥 คอมโบชาร์จ ~{Math.round(weaponProfile.specialAttack.mul * 1.68 * 1.45 * 100)}%
                                     </span>
@@ -1631,7 +1642,7 @@ export function RosterModal({
                                     {weaponProfile.specialAttack.aoeTargets &&
                                       weaponProfile.specialAttack.aoeTargets > 1 && (
                                         <span className="smSkillChip isTarget">
-                                          🎯 สูงสุด {weaponProfile.specialAttack.aoeTargets} เป้า
+                                          👥 สูงสุด {weaponProfile.specialAttack.aoeTargets} เป้า
                                         </span>
                                       )}
                                     {weaponProfile.specialAttack.guaranteeCrit && (

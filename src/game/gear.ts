@@ -10,7 +10,7 @@ import {
   TOTAL_LINEAGE_COUNT,
   WEAPON_CATEGORY_META,
 } from './constants';
-import { getActiveSectSkins, getLineageEquippedSkinBonus } from './skins';
+import { getActiveSectSkins, getActiveWeaponSkin, getLineageEquippedSkinBonus } from './skins';
 import type {
   DiscipleData,
   ForgeElement,
@@ -947,9 +947,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 0, 2],
     ],
     isRanged: false,
-    rangeMinion: 0.8,
-    rangeBoss: 1.18,
-    comfortDist: 0.62,
+    rangeMinion: 1.66,
+    rangeBoss: 2.21,
+    comfortDist: 0.66,
     aoeTargets: 2,
     aoeRatio: 0.72,
     dmgMul: 1.03,
@@ -980,9 +980,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 4, 5],
     ],
     isRanged: false,
-    rangeMinion: 0.84,
-    rangeBoss: 1.22,
-    comfortDist: 0.64,
+    rangeMinion: 1.7,
+    rangeBoss: 2.25,
+    comfortDist: 0.68,
     aoeTargets: 2,
     aoeRatio: 0.78,
     dmgMul: 1.02,
@@ -1013,9 +1013,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 1, 5],
     ],
     isRanged: false,
-    rangeMinion: 0.78,
-    rangeBoss: 1.15,
-    comfortDist: 0.58,
+    rangeMinion: 1.52,
+    rangeBoss: 2.07,
+    comfortDist: 0.61,
     aoeTargets: 2,
     aoeRatio: 0.78,
     dmgMul: 1.06,
@@ -1048,9 +1048,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 3, 0],
     ],
     isRanged: true,
-    rangeMinion: 1.18,
-    rangeBoss: 1.46,
-    comfortDist: 0.88,
+    rangeMinion: 2.36,
+    rangeBoss: 2.91,
+    comfortDist: 1.32,
     aoeTargets: 3,
     aoeRatio: 0.76,
     dmgMul: 1.02,
@@ -1082,9 +1082,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [3, 2, 5],
     ],
     isRanged: false,
-    rangeMinion: 0.86,
-    rangeBoss: 1.24,
-    comfortDist: 0.64,
+    rangeMinion: 1.86,
+    rangeBoss: 2.41,
+    comfortDist: 0.74,
     aoeTargets: 3,
     aoeRatio: 0.78,
     dmgMul: 1.18,
@@ -1117,9 +1117,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [3, 0, 4],
     ],
     isRanged: true,
-    rangeMinion: 1.22,
-    rangeBoss: 1.56,
-    comfortDist: 0.92,
+    rangeMinion: 2.54,
+    rangeBoss: 3.09,
+    comfortDist: 1.42,
     aoeTargets: 2,
     aoeRatio: 0.78,
     dmgMul: 1.04,
@@ -1152,9 +1152,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 3, 1],
     ],
     isRanged: true,
-    rangeMinion: 1.32,
-    rangeBoss: 1.66,
-    comfortDist: 0.98,
+    rangeMinion: 2.7,
+    rangeBoss: 3.25,
+    comfortDist: 1.51,
     aoeTargets: 2,
     aoeRatio: 0.8,
     dmgMul: 1.02,
@@ -1185,9 +1185,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 2, 5],
     ],
     isRanged: true,
-    rangeMinion: 1.28,
-    rangeBoss: 1.64,
-    comfortDist: 0.96,
+    rangeMinion: 3.18,
+    rangeBoss: 3.73,
+    comfortDist: 1.78,
     aoeTargets: 3,
     aoeRatio: 0.78,
     dmgMul: 1.04,
@@ -1218,9 +1218,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [3, 2, 4],
     ],
     isRanged: true,
-    rangeMinion: 1.28,
-    rangeBoss: 1.64,
-    comfortDist: 0.96,
+    rangeMinion: 3.22,
+    rangeBoss: 3.77,
+    comfortDist: 1.8,
     aoeTargets: 3,
     aoeRatio: 0.78,
     dmgMul: 1.08,
@@ -1253,9 +1253,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 2, 3],
     ],
     isRanged: true,
-    rangeMinion: 1.34,
-    rangeBoss: 1.68,
-    comfortDist: 1.0,
+    rangeMinion: 3.36,
+    rangeBoss: 3.91,
+    comfortDist: 1.88,
     aoeTargets: 2,
     aoeRatio: 0.82,
     dmgMul: 1.0,
@@ -1286,9 +1286,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 3, 5],
     ],
     isRanged: true,
-    rangeMinion: 1.04,
-    rangeBoss: 1.38,
-    comfortDist: 0.8,
+    rangeMinion: 2.42,
+    rangeBoss: 2.97,
+    comfortDist: 1.36,
     aoeTargets: 2,
     aoeRatio: 0.76,
     dmgMul: 1.0,
@@ -1321,9 +1321,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 3, 4],
     ],
     isRanged: true,
-    rangeMinion: 1.12,
-    rangeBoss: 1.46,
-    comfortDist: 0.86,
+    rangeMinion: 2.5,
+    rangeBoss: 3.05,
+    comfortDist: 1.4,
     aoeTargets: 2,
     aoeRatio: 0.78,
     dmgMul: 0.98,
@@ -1355,9 +1355,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 4, 0],
     ],
     isRanged: true,
-    rangeMinion: 1.42,
-    rangeBoss: 1.76,
-    comfortDist: 1.05,
+    rangeMinion: 3.66,
+    rangeBoss: 4.21,
+    comfortDist: 2.05,
     aoeTargets: 2,
     aoeRatio: 0.8,
     dmgMul: 1.02,
@@ -1388,9 +1388,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 4, 3],
     ],
     isRanged: false,
-    rangeMinion: 0.84,
-    rangeBoss: 1.22,
-    comfortDist: 0.64,
+    rangeMinion: 1.74,
+    rangeBoss: 2.29,
+    comfortDist: 0.7,
     aoeTargets: 2,
     aoeRatio: 0.78,
     dmgMul: 1.04,
@@ -1425,9 +1425,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 5, 4],
     ],
     isRanged: false,
-    rangeMinion: 0.86,
-    rangeBoss: 1.24,
-    comfortDist: 0.65,
+    rangeMinion: 1.78,
+    rangeBoss: 2.33,
+    comfortDist: 0.71,
     aoeTargets: 3,
     aoeRatio: 0.76,
     dmgMul: 1.02,
@@ -1458,9 +1458,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 2, 4],
     ],
     isRanged: false,
-    rangeMinion: 0.9,
-    rangeBoss: 1.28,
-    comfortDist: 0.68,
+    rangeMinion: 1.94,
+    rangeBoss: 2.49,
+    comfortDist: 0.78,
     aoeTargets: 3,
     aoeRatio: 0.8,
     dmgMul: 1.16,
@@ -1493,9 +1493,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 3, 1, 5],
     ],
     isRanged: false,
-    rangeMinion: 0.84,
-    rangeBoss: 1.2,
-    comfortDist: 0.62,
+    rangeMinion: 1.68,
+    rangeBoss: 2.23,
+    comfortDist: 0.67,
     aoeTargets: 2,
     aoeRatio: 0.8,
     dmgMul: 0.98,
@@ -1526,9 +1526,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [2, 4, 2],
     ],
     isRanged: false,
-    rangeMinion: 0.88,
-    rangeBoss: 1.26,
-    comfortDist: 0.66,
+    rangeMinion: 1.9,
+    rangeBoss: 2.45,
+    comfortDist: 0.76,
     aoeTargets: 3,
     aoeRatio: 0.8,
     dmgMul: 1.2,
@@ -1561,9 +1561,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [3, 4, 5],
     ],
     isRanged: false,
-    rangeMinion: 0.96,
-    rangeBoss: 1.32,
-    comfortDist: 0.72,
+    rangeMinion: 2.18,
+    rangeBoss: 2.72,
+    comfortDist: 0.86,
     aoeTargets: 3,
     aoeRatio: 0.78,
     dmgMul: 1.1,
@@ -1596,9 +1596,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 4, 2],
     ],
     isRanged: true,
-    rangeMinion: 1.26,
-    rangeBoss: 1.6,
-    comfortDist: 0.94,
+    rangeMinion: 3.3,
+    rangeBoss: 3.85,
+    comfortDist: 1.85,
     aoeTargets: 4,
     aoeRatio: 0.75,
     dmgMul: 1.04,
@@ -1630,9 +1630,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [3, 4, 2],
     ],
     isRanged: true,
-    rangeMinion: 1.26,
-    rangeBoss: 1.62,
-    comfortDist: 0.95,
+    rangeMinion: 3.26,
+    rangeBoss: 3.81,
+    comfortDist: 1.83,
     aoeTargets: 3,
     aoeRatio: 0.8,
     dmgMul: 1.08,
@@ -1665,9 +1665,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 2, 4],
     ],
     isRanged: true,
-    rangeMinion: 1.06,
-    rangeBoss: 1.4,
-    comfortDist: 0.82,
+    rangeMinion: 2.46,
+    rangeBoss: 3.01,
+    comfortDist: 1.38,
     aoeTargets: 2,
     aoeRatio: 0.78,
     dmgMul: 0.98,
@@ -1700,9 +1700,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 3, 4],
     ],
     isRanged: true,
-    rangeMinion: 1.14,
-    rangeBoss: 1.48,
-    comfortDist: 0.88,
+    rangeMinion: 2.58,
+    rangeBoss: 3.13,
+    comfortDist: 1.44,
     aoeTargets: 2,
     aoeRatio: 0.78,
     dmgMul: 0.98,
@@ -1735,9 +1735,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 4, 2],
     ],
     isRanged: true,
-    rangeMinion: 1.16,
-    rangeBoss: 1.5,
-    comfortDist: 0.88,
+    rangeMinion: 2.64,
+    rangeBoss: 3.19,
+    comfortDist: 1.48,
     aoeTargets: 2,
     aoeRatio: 0.8,
     dmgMul: 1.0,
@@ -1772,9 +1772,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 0, 4],
     ],
     isRanged: true,
-    rangeMinion: 1.44,
-    rangeBoss: 1.78,
-    comfortDist: 1.06,
+    rangeMinion: 3.74,
+    rangeBoss: 4.29,
+    comfortDist: 2.09,
     aoeTargets: 3,
     aoeRatio: 0.76,
     dmgMul: 1.0,
@@ -1807,9 +1807,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 2, 4],
     ],
     isRanged: true,
-    rangeMinion: 1.32,
-    rangeBoss: 1.66,
-    comfortDist: 0.98,
+    rangeMinion: 3.6,
+    rangeBoss: 4.15,
+    comfortDist: 2.02,
     aoeTargets: 3,
     aoeRatio: 0.82,
     dmgMul: 1.06,
@@ -1841,9 +1841,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 3, 5],
     ],
     isRanged: true,
-    rangeMinion: 1.28,
-    rangeBoss: 1.6,
-    comfortDist: 0.94,
+    rangeMinion: 3.54,
+    rangeBoss: 4.09,
+    comfortDist: 1.98,
     aoeTargets: 3,
     aoeRatio: 0.78,
     dmgMul: 1.02,
@@ -1874,9 +1874,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 0, 2],
     ],
     isRanged: true,
-    rangeMinion: 1.24,
-    rangeBoss: 1.56,
-    comfortDist: 0.9,
+    rangeMinion: 2.92,
+    rangeBoss: 3.47,
+    comfortDist: 1.64,
     aoeTargets: 2,
     aoeRatio: 0.78,
     dmgMul: 1.06,
@@ -1909,9 +1909,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 2, 1],
     ],
     isRanged: true,
-    rangeMinion: 1.28,
-    rangeBoss: 1.62,
-    comfortDist: 0.94,
+    rangeMinion: 3.02,
+    rangeBoss: 3.57,
+    comfortDist: 1.69,
     aoeTargets: 2,
     aoeRatio: 0.8,
     dmgMul: 1.02,
@@ -1942,9 +1942,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 3, 5],
     ],
     isRanged: true,
-    rangeMinion: 1.22,
-    rangeBoss: 1.54,
-    comfortDist: 0.9,
+    rangeMinion: 2.82,
+    rangeBoss: 3.37,
+    comfortDist: 1.58,
     aoeTargets: 3,
     aoeRatio: 0.74,
     dmgMul: 1.0,
@@ -1977,9 +1977,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 3, 1, 4],
     ],
     isRanged: true,
-    rangeMinion: 1.36,
-    rangeBoss: 1.7,
-    comfortDist: 1.0,
+    rangeMinion: 3.4,
+    rangeBoss: 3.95,
+    comfortDist: 1.9,
     aoeTargets: 3,
     aoeRatio: 0.76,
     dmgMul: 1.0,
@@ -2010,9 +2010,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 2, 5],
     ],
     isRanged: true,
-    rangeMinion: 1.38,
-    rangeBoss: 1.72,
-    comfortDist: 1.02,
+    rangeMinion: 3.5,
+    rangeBoss: 4.05,
+    comfortDist: 1.96,
     aoeTargets: 4,
     aoeRatio: 0.78,
     dmgMul: 1.14,
@@ -2044,9 +2044,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 3, 5],
     ],
     isRanged: false,
-    rangeMinion: 0.84,
-    rangeBoss: 1.22,
-    comfortDist: 0.62,
+    rangeMinion: 1.8,
+    rangeBoss: 2.35,
+    comfortDist: 0.72,
     aoeTargets: 3,
     aoeRatio: 0.78,
     dmgMul: 1.1,
@@ -2077,9 +2077,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 2, 5],
     ],
     isRanged: false,
-    rangeMinion: 0.88,
-    rangeBoss: 1.26,
-    comfortDist: 0.65,
+    rangeMinion: 1.88,
+    rangeBoss: 2.43,
+    comfortDist: 0.75,
     aoeTargets: 3,
     aoeRatio: 0.8,
     dmgMul: 1.18,
@@ -2111,9 +2111,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 2, 5],
     ],
     isRanged: false,
-    rangeMinion: 0.86,
-    rangeBoss: 1.24,
-    comfortDist: 0.64,
+    rangeMinion: 1.82,
+    rangeBoss: 2.37,
+    comfortDist: 0.73,
     aoeTargets: 3,
     aoeRatio: 0.78,
     dmgMul: 1.06,
@@ -2147,9 +2147,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 1, 2],
     ],
     isRanged: false,
-    rangeMinion: 0.94,
-    rangeBoss: 1.32,
-    comfortDist: 0.68,
+    rangeMinion: 1.96,
+    rangeBoss: 2.51,
+    comfortDist: 0.78,
     aoeTargets: 3,
     aoeRatio: 0.82,
     dmgMul: 1.2,
@@ -2181,9 +2181,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [1, 4, 5],
     ],
     isRanged: false,
-    rangeMinion: 0.94,
-    rangeBoss: 1.32,
-    comfortDist: 0.68,
+    rangeMinion: 2.02,
+    rangeBoss: 2.57,
+    comfortDist: 0.81,
     aoeTargets: 3,
     aoeRatio: 0.82,
     dmgMul: 1.16,
@@ -2218,9 +2218,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [3, 0, 5],
     ],
     isRanged: false,
-    rangeMinion: 0.96,
-    rangeBoss: 1.34,
-    comfortDist: 0.72,
+    rangeMinion: 2.24,
+    rangeBoss: 2.79,
+    comfortDist: 0.9,
     aoeTargets: 3,
     aoeRatio: 0.82,
     dmgMul: 1.12,
@@ -2253,9 +2253,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 3, 5],
     ],
     isRanged: true,
-    rangeMinion: 1.38,
-    rangeBoss: 1.72,
-    comfortDist: 1.06,
+    rangeMinion: 3.46,
+    rangeBoss: 4.01,
+    comfortDist: 1.94,
     aoeTargets: 3,
     aoeRatio: 0.8,
     dmgMul: 1.04,
@@ -2288,9 +2288,9 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 3, 4],
     ],
     isRanged: true,
-    rangeMinion: 1.32,
-    rangeBoss: 1.66,
-    comfortDist: 0.96,
+    rangeMinion: 2.75,
+    rangeBoss: 3.3,
+    comfortDist: 1.54,
     aoeTargets: 3,
     aoeRatio: 0.82,
     dmgMul: 1.02,
@@ -2325,8 +2325,8 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [0, 3, 4],
     ],
     isRanged: false,
-    rangeMinion: 0.78,
-    rangeBoss: 1.12,
+    rangeMinion: 1.32,
+    rangeBoss: 1.87,
     comfortDist: 0.56,
     aoeTargets: 2,
     aoeRatio: 0.8,
@@ -2360,8 +2360,8 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       [3, 1, 5],
     ],
     isRanged: false,
-    rangeMinion: 0.82,
-    rangeBoss: 1.16,
+    rangeMinion: 1.44,
+    rangeBoss: 1.99,
     comfortDist: 0.58,
     aoeTargets: 2,
     aoeRatio: 0.76,
@@ -2409,9 +2409,138 @@ export function getDiscipleWeaponCategory(d?: DiscipleData | null): WeaponCatego
   return getWeaponStyleCategory(getDefaultWeaponStyle(d?.ln ?? -1), d?.ln);
 }
 
-export function getWeaponCombatProfile(d?: DiscipleData | null): WeaponCombatProfile {
-  const style = d?.eq?.weapon?.style || getDefaultWeaponStyle(d?.ln ?? -1);
-  return WEAPON_COMBAT_PROFILES[style] || WEAPON_COMBAT_PROFILES[getDefaultWeaponStyle(d?.ln ?? -1)] || WEAPON_COMBAT_PROFILES.sword_classic;
+export const LINEAGE_BASE_RANGE: Record<number, number> = {
+  [-1]: 1.4,
+  0: 1.66,
+  1: 1.52,
+  2: 3.18,
+  3: 2.42,
+  4: 3.66,
+  5: 2.92,
+  6: 1.96,
+  7: 2.24,
+  8: 3.46,
+  9: 2.75,
+  10: 1.32,
+  11: 1.44,
+};
+
+export type AttackRangeSource = 'skin' | 'weapon' | 'lineage';
+
+export interface DiscipleAttackRangeInfo {
+  source: AttackRangeSource;
+  sourceLabel: string;
+  sourceName: string;
+  effectiveRange: number;
+  chargedRange: number;
+  bossBonus: number;
+  comfortDist: number;
+  isRanged: boolean;
+  tierLabel: string;
+  tierKey: 'close' | 'melee' | 'mid' | 'long';
+}
+
+function getBaseWeaponProfileByStyle(style: string | undefined, ln: number): WeaponCombatProfile {
+  if (style && WEAPON_COMBAT_PROFILES[style]) {
+    return WEAPON_COMBAT_PROFILES[style];
+  }
+  const defStyle = getDefaultWeaponStyle(ln);
+  return WEAPON_COMBAT_PROFILES[defStyle] || WEAPON_COMBAT_PROFILES.sword_classic;
+}
+
+export function getDiscipleAttackRange(
+  d?: DiscipleData | null,
+  skins?: SectSkinState | null
+): DiscipleAttackRangeInfo {
+  const ln = d?.ln ?? -1;
+  const defaultStyle = getDefaultWeaponStyle(ln);
+  const defaultProf = getBaseWeaponProfileByStyle(defaultStyle, ln);
+  const eqWeapon = d?.eq?.weapon;
+  const resolvedSkins = skins === undefined ? getActiveSectSkins() : skins;
+  const activeWpnSkin = ln >= 0 ? getActiveWeaponSkin(resolvedSkins, ln) : undefined;
+
+  let source: AttackRangeSource = 'lineage';
+  let sourceLabel = 'ตามสาย';
+  let sourceName = ln >= 0 && LN[ln] ? LN[ln].n : 'ศิษย์ฝึกหัด';
+  let effectiveRange = LINEAGE_BASE_RANGE[ln] ?? 1.4;
+  let isRanged = defaultProf.isRanged;
+
+  // Priority 1: Equipped special weapon skin (matches the weapon visually wielded; no stacking)
+  if (activeWpnSkin && activeWpnSkin.rarity > 0) {
+    const skinProf = getBaseWeaponProfileByStyle(activeWpnSkin.style, ln);
+    source = 'skin';
+    sourceLabel = 'ตามสกิน';
+    sourceName = activeWpnSkin.name;
+    effectiveRange = skinProf.rangeMinion;
+    isRanged = skinProf.isRanged;
+  } else if (
+    // Priority 2: Equipped non-starter / custom-style weapon (no stacking with lineage)
+    eqWeapon &&
+    eqWeapon.style &&
+    (!eqWeapon.personal || eqWeapon.style !== defaultStyle)
+  ) {
+    const weaponProf = getBaseWeaponProfileByStyle(eqWeapon.style, ln);
+    source = 'weapon';
+    sourceLabel = 'ตามอาวุธ';
+    sourceName = eqWeapon.name || weaponProf.label;
+    effectiveRange = weaponProf.rangeMinion;
+    isRanged = weaponProf.isRanged;
+  }
+
+  effectiveRange = Number(Math.max(1.25, Math.min(3.9, effectiveRange)).toFixed(2));
+  const bossBonus = 0.55;
+  const chargedRange = Number(Math.min(4.2, effectiveRange + (isRanged ? 0.35 : 0.42)).toFixed(2));
+  const comfortDist = Number(
+    (isRanged
+      ? Math.max(0.95, Math.min(2.15, effectiveRange * 0.56))
+      : Math.max(0.55, Math.min(1.05, effectiveRange * 0.42))
+    ).toFixed(2)
+  );
+
+  let tierKey: DiscipleAttackRangeInfo['tierKey'] = 'melee';
+  let tierLabel = 'ระยะประชิด';
+  if (effectiveRange < 1.62) {
+    tierKey = 'close';
+    tierLabel = 'ประชิดตัว';
+  } else if (effectiveRange < 2.28) {
+    tierKey = 'melee';
+    tierLabel = 'ระยะประชิด';
+  } else if (effectiveRange < 3.05) {
+    tierKey = 'mid';
+    tierLabel = 'ระยะกลาง';
+  } else {
+    tierKey = 'long';
+    tierLabel = 'ระยะไกล';
+  }
+
+  return {
+    source,
+    sourceLabel,
+    sourceName,
+    effectiveRange,
+    chargedRange,
+    bossBonus,
+    comfortDist,
+    isRanged,
+    tierLabel,
+    tierKey,
+  };
+}
+
+export function getWeaponCombatProfile(
+  d?: DiscipleData | null,
+  skins?: SectSkinState | null
+): WeaponCombatProfile {
+  const ln = d?.ln ?? -1;
+  const base = getBaseWeaponProfileByStyle(d?.eq?.weapon?.style, ln);
+  const rInfo = getDiscipleAttackRange(d, skins);
+  return {
+    ...base,
+    isRanged: rInfo.isRanged,
+    rangeMinion: rInfo.effectiveRange,
+    rangeBoss: Number((rInfo.effectiveRange + rInfo.bossBonus).toFixed(2)),
+    comfortDist: rInfo.comfortDist,
+  };
 }
 
 export function getWeaponChargeThreshold(ln: number, category?: WeaponCategory): number {
@@ -3230,11 +3359,11 @@ export interface MoveSpeedInfo {
   bonusPct: number;
 }
 
-export const MANUAL_BASE_WALK_SPEED = 1.62;
-export const MANUAL_DASH_DISTANCE = 1.28;
-export const MANUAL_DASH_DURATION = 0.24;
-export const MANUAL_JUMP_DURATION = 0.56;
-export const MANUAL_JUMP_HEIGHT = 0.72;
+export const MANUAL_BASE_WALK_SPEED = 1.48;
+export const MANUAL_DASH_DISTANCE = 1.95;
+export const MANUAL_DASH_DURATION = 0.36;
+export const MANUAL_JUMP_DURATION = 0.62;
+export const MANUAL_JUMP_HEIGHT = 0.78;
 
 export function getManualMoveFactor(d: DiscipleData): number {
   const mul = getDiscipleMoveSpeed(d).totalMul;

@@ -36619,7 +36619,7 @@ main.isVirtualLandscape .rovActionCluster {
   border: 1px solid rgba(196, 148, 66, 0.65);
   box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
   backdrop-filter: blur(8px);
-  max-width: min(330px, 40%);
+  max-width: min(375px, 44%);
 }
 
 .manualHeroPortrait {
@@ -36719,6 +36719,92 @@ main.isVirtualLandscape .rovActionCluster {
 }
 .manualChargeLbl.isFull {
   color: #b45309;
+}
+
+.manualRangeMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 2px;
+}
+
+.manualRangeLine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.manualRangePill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font: 700 9.5px/1.25 'Noto Sans Thai', sans-serif;
+  background: rgba(14, 165, 233, 0.14);
+  border: 1px solid rgba(2, 132, 199, 0.35);
+  color: #0369a1;
+  white-space: nowrap;
+}
+.manualRangePill.is-close {
+  background: rgba(244, 63, 94, 0.12);
+  border-color: rgba(225, 29, 72, 0.32);
+  color: #9f1239;
+}
+.manualRangePill.is-melee {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(217, 119, 6, 0.34);
+  color: #92400e;
+}
+.manualRangePill.is-mid {
+  background: rgba(14, 165, 233, 0.14);
+  border-color: rgba(2, 132, 199, 0.35);
+  color: #0369a1;
+}
+.manualRangePill.is-long {
+  background: rgba(99, 102, 241, 0.14);
+  border-color: rgba(79, 70, 229, 0.36);
+  color: #3730a3;
+}
+
+.manualRangeCharge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 6px;
+  font: 700 9px/1.25 'Noto Sans Thai', sans-serif;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(180, 83, 9, 0.38);
+  color: #92400e;
+  white-space: nowrap;
+}
+
+.manualRangeStatus {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 6px;
+  font: 700 9px/1.25 'Noto Sans Thai', sans-serif;
+  white-space: nowrap;
+}
+.manualRangeStatus.isIn {
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(5, 150, 105, 0.45);
+  color: #065f46;
+}
+.manualRangeStatus.isOut {
+  background: rgba(100, 116, 139, 0.12);
+  border: 1px solid rgba(100, 116, 139, 0.32);
+  color: #475569;
+}
+
+.manualRangeBreak {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  font: 600 9px/1.15 'Noto Sans Thai', sans-serif;
+  color: #6b5438;
 }
 
 .manualSwitchBtn {
@@ -36947,13 +37033,13 @@ main.isVirtualLandscape .rovActionCluster {
   pointer-events: none;
 }
 
-/* Bottom-Right RoV Action Cluster */
+/* Bottom-Right Compact RoV Action Cluster */
 .rovActionCluster {
   position: fixed;
-  right: max(14px, env(safe-area-inset-right));
-  bottom: max(14px, env(safe-area-inset-bottom));
-  width: 246px;
-  height: 224px;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  width: 232px;
+  height: 186px;
   pointer-events: none;
   touch-action: none;
 }
@@ -36971,138 +37057,276 @@ main.isVirtualLandscape .rovActionCluster {
   gap: 1px;
   cursor: pointer;
   touch-action: none;
-  transition: transform 0.08s ease, filter 0.12s ease;
+  transition: transform 0.08s ease, filter 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
 }
 .rovAtkBtn:active,
 .rovSkillBtn:active,
 .rovUtilBtn:active {
-  transform: scale(0.92);
+  transform: scale(0.9);
+}
+
+@keyframes rovBtnBurst {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+.rovAtkBtn.isPressedBurst::after,
+.rovSkillBtn.isPressedBurst::after,
+.rovUtilBtn.isPressedBurst::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(125, 211, 252, 0.92);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.72);
+  pointer-events: none;
+  animation: rovBtnBurst 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.rovAtkBtn.isPressedBurst::after {
+  border-color: rgba(253, 224, 71, 0.96);
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.85);
+}
+.rovSkillBtn.isUlt.isPressedBurst::after {
+  border-color: rgba(251, 191, 36, 0.95);
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.8);
 }
 
 .rovAtkBtn {
-  right: 8px;
-  bottom: 8px;
-  width: 84px;
-  height: 84px;
-  background: radial-gradient(circle at 35% 30%, #fef3c7 0%, #f59e0b 55%, #b45309 100%);
+  right: 6px;
+  bottom: 6px;
+  width: 78px;
+  height: 78px;
+  background: radial-gradient(circle at 35% 28%, #fef3c7 0%, #f59e0b 58%, #b45309 100%);
   border: 3px solid #fde68a;
   color: #451a03;
   box-shadow:
     inset 0 2px 6px rgba(255, 255, 255, 0.55),
-    0 8px 22px rgba(180, 83, 9, 0.55);
+    0 8px 20px rgba(180, 83, 9, 0.52);
+}
+@keyframes rovChargeHalo {
+  0%, 100% {
+    box-shadow:
+      0 0 16px rgba(250, 204, 21, 0.85),
+      0 6px 18px rgba(234, 88, 12, 0.6);
+  }
+  50% {
+    box-shadow:
+      0 0 28px rgba(253, 224, 71, 1),
+      0 8px 24px rgba(249, 115, 22, 0.82);
+  }
 }
 .rovAtkBtn.isChargeReady {
-  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #fde047 45%, #ea580c 100%);
+  background: radial-gradient(circle at 35% 28%, #ffffff 0%, #fde047 45%, #ea580c 100%);
   border-color: #ffffff;
+  animation: rovChargeHalo 1.1s ease-in-out infinite;
+}
+.rovAtkBtn.isChargeUnleashing {
+  background: radial-gradient(circle at 50% 45%, #ffffff 0%, #fbbf24 50%, #dc2626 100%);
+  border-color: #fef08a;
+  transform: scale(0.94);
   box-shadow:
-    0 0 24px rgba(250, 204, 21, 0.9),
-    0 8px 22px rgba(234, 88, 12, 0.65);
+    0 0 30px rgba(251, 191, 36, 0.96),
+    0 6px 20px rgba(220, 38, 38, 0.72);
 }
 .rovAtkBtn.isSwinging {
-  transform: scale(0.95);
+  transform: scale(0.93);
+}
+
+.rovAtkStackBadge {
+  position: absolute;
+  top: -7px;
+  right: -2px;
+  padding: 1.5px 6px;
+  border-radius: 99px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1.5px solid rgba(253, 224, 71, 0.75);
+  color: #fde68a;
+  font: 700 9px/1.15 'Noto Sans Thai', sans-serif;
+  z-index: 4;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.rovAtkStackBadge.isFull {
+  background: linear-gradient(180deg, #fef08a 0%, #f59e0b 100%);
+  border-color: #ffffff;
+  color: #451a03;
 }
 
 .rovAtkIcon {
-  font-size: 27px;
+  font-size: 25px;
   line-height: 1;
 }
 .rovAtkText {
-  font: 700 11px/1 'Noto Sans Thai', sans-serif;
+  font: 700 10.5px/1 'Noto Sans Thai', sans-serif;
 }
 
 .rovSkillBtn {
-  width: 56px;
-  height: 56px;
-  background: radial-gradient(circle at 35% 30%, #1e293b 0%, #0f172a 100%);
-  border: 2px solid #38bdf8;
-  color: #f8fafc;
-  box-shadow: 0 6px 16px rgba(2, 6, 23, 0.55);
+  width: 48px;
+  height: 48px;
+  background: radial-gradient(circle at 35% 28%, #0e7490 0%, #0c4a6e 58%, #082f49 100%);
+  border: 2.5px solid #38bdf8;
+  color: #f0f9ff;
+  box-shadow:
+    inset 0 1px 4px rgba(186, 230, 253, 0.42),
+    0 4px 14px rgba(2, 132, 199, 0.45);
 }
 .rovSkillBtn.isSlot0 {
-  right: 112px;
-  bottom: 12px;
+  right: 123px;
+  bottom: 21px;
 }
 .rovSkillBtn.isSlot1 {
-  right: 102px;
-  bottom: 78px;
+  right: 107px;
+  bottom: 77px;
 }
 .rovSkillBtn.isSlot2 {
-  right: 54px;
-  bottom: 126px;
+  right: 62px;
+  bottom: 114px;
 }
 .rovSkillBtn.isSlot3.isUlt {
   right: 2px;
-  bottom: 148px;
-  width: 62px;
-  height: 62px;
+  bottom: 119px;
+  width: 54px;
+  height: 54px;
   border-color: #fbbf24;
   border-width: 2.5px;
-  background: radial-gradient(circle at 35% 30%, #451a03 0%, #1c1917 100%);
-  box-shadow: 0 0 18px rgba(251, 191, 36, 0.48);
+  background: radial-gradient(circle at 35% 28%, #b45309 0%, #78350f 60%, #451a03 100%);
+  box-shadow:
+    inset 0 1px 5px rgba(254, 243, 199, 0.45),
+    0 0 16px rgba(251, 191, 36, 0.52);
 }
 
 .rovSkillBtn.isLocked {
-  opacity: 0.62;
-  border-color: #64748b;
-  filter: grayscale(0.6);
+  opacity: 0.58;
+  border: 2px dashed #64748b;
+  background: rgba(15, 23, 42, 0.85);
+  box-shadow: none;
+  filter: grayscale(0.85);
 }
-.rovSkillBtn.isCooling {
-  border-color: #94a3b8;
+.rovSkillBtn.isCooling,
+.rovUtilBtn.isCooling {
+  background: #0f172a;
+  border-color: rgba(100, 116, 139, 0.72);
+  color: #94a3b8;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.65);
+}
+.rovSkillBtn.isCooling .rovBtnIcon,
+.rovUtilBtn.isCooling .rovBtnIcon {
+  filter: grayscale(0.95) brightness(0.45);
+  opacity: 0.55;
+}
+
+.rovReadyDot {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ade80;
+  border: 1px solid #052e16;
+  box-shadow: 0 0 6px rgba(74, 222, 128, 0.95);
+  z-index: 4;
+  pointer-events: none;
+}
+.rovSkillBtn.isUlt .rovReadyDot {
+  background: #fde047;
+  border-color: #451a03;
+  box-shadow: 0 0 8px rgba(253, 224, 71, 1);
 }
 
 .rovUtilBtn {
-  width: 48px;
-  height: 48px;
-  background: radial-gradient(circle at 35% 30%, #1e3a5f 0%, #0f172a 100%);
+  width: 42px;
+  height: 42px;
+  background: radial-gradient(circle at 35% 28%, #155e75 0%, #0f172a 100%);
   border: 2px solid #67e8f9;
   color: #ecfeff;
-  box-shadow: 0 5px 14px rgba(2, 6, 23, 0.5);
+  box-shadow:
+    inset 0 1px 3px rgba(165, 243, 252, 0.35),
+    0 4px 12px rgba(2, 6, 23, 0.48);
 }
 .rovUtilBtn.isDash {
-  right: 174px;
-  bottom: 14px;
+  right: 179px;
+  bottom: 11px;
+}
+.rovUtilBtn.isJump {
+  right: 167px;
+  bottom: 65px;
+  border-color: #6ee7b7;
+  background: radial-gradient(circle at 35% 28%, #047857 0%, #064e3b 65%, #022c22 100%);
+  color: #ecfdf5;
 }
 .rovUtilBtn.isGuard {
-  right: 164px;
-  bottom: 72px;
+  right: 143px;
+  bottom: 117px;
   border-color: #fbbf24;
+  background: radial-gradient(circle at 35% 28%, #92400e 0%, #451a03 100%);
+  color: #fef3c7;
 }
 .rovUtilBtn.isActive {
-  box-shadow: 0 0 16px rgba(103, 232, 249, 0.85);
+  box-shadow: 0 0 18px rgba(103, 232, 249, 0.92);
+  transform: scale(1.04);
 }
-.rovUtilBtn.isCooling {
-  border-color: #64748b;
+.rovUtilBtn.isJump.isActive {
+  box-shadow: 0 0 18px rgba(52, 211, 153, 0.95);
 }
 
 .rovBtnIcon {
-  font-size: 19px;
+  font-size: 17px;
   line-height: 1;
   position: relative;
   z-index: 2;
 }
 .rovSkillBtn.isUlt .rovBtnIcon {
-  font-size: 22px;
+  font-size: 20px;
+}
+.rovUtilBtn .rovBtnIcon {
+  font-size: 16px;
 }
 .rovBtnLbl {
-  font: 700 9.5px/1 'Noto Sans Thai', sans-serif;
+  font: 700 8.5px/1 'Noto Sans Thai', sans-serif;
   position: relative;
   z-index: 2;
+}
+.rovBtnLbl.isSpent {
+  color: #cbd5e1;
+  font-size: 8px;
+  opacity: 0.92;
 }
 
 .rovCdMask {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background: conic-gradient(rgba(2, 6, 23, 0.78) var(--cd-deg, 0deg), transparent 0deg);
+  background: conic-gradient(rgba(2, 6, 23, 0.84) var(--cd-deg, 0deg), rgba(2, 6, 23, 0.25) 0deg);
   z-index: 1;
+  pointer-events: none;
+}
+
+.rovCdNum {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 7px;
+  font: 700 13.5px/1 'Noto Sans Thai', sans-serif;
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.9);
+  z-index: 3;
   pointer-events: none;
 }
 
 .rovLockPin {
   position: absolute;
-  top: -3px;
-  right: -2px;
-  font-size: 11px;
+  top: -4px;
+  right: -3px;
+  font-size: 10px;
   z-index: 3;
 }
 
@@ -37117,7 +37341,7 @@ main.isVirtualLandscape .rovActionCluster {
   border: 1px solid rgba(255, 255, 255, 0.28);
   color: #e2e8f0;
   font: 700 8px/1.1 'Noto Sans Thai', sans-serif;
-  z-index: 3;
+  z-index: 4;
   pointer-events: none;
 }
 .rovKeyTag.isAtkKey {
@@ -37139,6 +37363,14 @@ main.isVirtualLandscape .rovActionCluster {
   .manualHeroPortrait {
     width: 30px;
     height: 30px;
+  }
+  .manualRangePill,
+  .manualRangeCharge,
+  .manualRangeStatus {
+    font-size: 8.5px;
+  }
+  .manualRangeBreak {
+    font-size: 8.2px;
   }
   .manualTargetCard {
     min-width: 136px;
@@ -37163,53 +37395,75 @@ main.isVirtualLandscape .rovActionCluster {
     height: 44px;
   }
   .rovActionCluster {
-    width: 214px;
-    height: 196px;
+    width: 198px;
+    height: 162px;
     right: max(8px, env(safe-area-inset-right));
     bottom: max(8px, env(safe-area-inset-bottom));
   }
   .rovAtkBtn {
-    width: 72px;
-    height: 72px;
-    right: 4px;
-    bottom: 4px;
+    width: 66px;
+    height: 66px;
+    right: 5px;
+    bottom: 5px;
   }
   .rovAtkIcon {
-    font-size: 23px;
+    font-size: 21px;
+  }
+  .rovAtkText {
+    font-size: 9.5px;
   }
   .rovSkillBtn {
-    width: 48px;
-    height: 48px;
-  }
-  .rovSkillBtn.isSlot0 {
-    right: 92px;
-    bottom: 8px;
-  }
-  .rovSkillBtn.isSlot1 {
-    right: 84px;
-    bottom: 64px;
-  }
-  .rovSkillBtn.isSlot2 {
-    right: 44px;
-    bottom: 106px;
-  }
-  .rovSkillBtn.isSlot3.isUlt {
-    width: 54px;
-    height: 54px;
-    right: 2px;
-    bottom: 126px;
-  }
-  .rovUtilBtn {
     width: 42px;
     height: 42px;
   }
+  .rovSkillBtn.isSlot0 {
+    right: 104px;
+    bottom: 17px;
+  }
+  .rovSkillBtn.isSlot1 {
+    right: 90px;
+    bottom: 65px;
+  }
+  .rovSkillBtn.isSlot2 {
+    right: 52px;
+    bottom: 96px;
+  }
+  .rovSkillBtn.isSlot3.isUlt {
+    width: 48px;
+    height: 48px;
+    right: 2px;
+    bottom: 100px;
+  }
+  .rovUtilBtn {
+    width: 36px;
+    height: 36px;
+  }
   .rovUtilBtn.isDash {
-    right: 148px;
-    bottom: 10px;
+    right: 154px;
+    bottom: 9px;
+  }
+  .rovUtilBtn.isJump {
+    right: 143px;
+    bottom: 55px;
   }
   .rovUtilBtn.isGuard {
-    right: 140px;
-    bottom: 58px;
+    right: 122px;
+    bottom: 99px;
+  }
+  .rovBtnIcon {
+    font-size: 15px;
+  }
+  .rovSkillBtn.isUlt .rovBtnIcon {
+    font-size: 18px;
+  }
+  .rovUtilBtn .rovBtnIcon {
+    font-size: 14px;
+  }
+  .rovBtnLbl {
+    font-size: 7.5px;
+  }
+  .rovCdNum {
+    font-size: 12px;
   }
 }
 
