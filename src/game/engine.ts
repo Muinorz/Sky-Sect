@@ -309,9 +309,50 @@ export interface FollowedSkillCd {
   scalingBadge?: string;
   scalingFormula?: string;
   estDmg?: number;
+  hits?: number;
   maxTargets?: number;
+  critBonus?: number;
   guaranteeCrit?: boolean;
   bossMul?: number;
+  soloBossBoostPct?: number;
+  armorPenPct?: number;
+  armorBreakPct?: number;
+  armorBreakSec?: number;
+  vulnPct?: number;
+  vulnSec?: number;
+  weakenPct?: number;
+  weakenSec?: number;
+  stunSec?: number;
+  dotKind?: 'burn' | 'bleed' | 'poison';
+  dotPct?: number;
+  dotSec?: number;
+  selfHealPct?: number;
+  teamHealPct?: number;
+  lifestealPct?: number;
+  regenPct?: number;
+  regenSec?: number;
+  teamRegen?: boolean;
+  shieldSec?: number;
+  teamShield?: boolean;
+  teamAtkBuffSec?: number;
+  hastePct?: number;
+  hasteSec?: number;
+  teamHaste?: boolean;
+  dodgeBonusPct?: number;
+  dodgeBonusSec?: number;
+  reflectPct?: number;
+  reflectSec?: number;
+  executeBonusPct?: number;
+  berserkScalePct?: number;
+  berserkImmuneSec?: number;
+  markKind?: 'shadow' | 'sword' | 'tact';
+  markSec?: number;
+  detonateMul?: number;
+  cdRefundOnCritPct?: number;
+  cdRefundAllPct?: number;
+  turretOverdriveSec?: number;
+  transformSec?: number;
+  transformScale?: number;
 }
 
 export interface FollowedActorGearSlot {
@@ -394,6 +435,8 @@ export interface FollowedActorHud {
   };
   skills?: FollowedSkillCd[];
   gear?: FollowedActorGear;
+  hulkFormT?: number;
+  hulkScale?: number;
 }
 
 export type SelectedActor =
@@ -7237,10 +7280,54 @@ export class SkySectEngine {
                 cdRem,
                 scalingBadge: skScaling.badge,
                 scalingFormula: skScaling.formulaText,
-                estDmg: unlocked && d.ln >= 0 ? Math.max(1, Math.round(skPower * sk.mul)) : undefined,
+                estDmg:
+                  unlocked && d.ln >= 0 && sk.mul > 0
+                    ? Math.max(1, Math.round(skPower * sk.mul))
+                    : undefined,
+                hits: sk.hits,
                 maxTargets: sk.maxTargets,
+                critBonus: sk.critBonus,
                 guaranteeCrit: sk.guaranteeCrit,
                 bossMul: sk.bossMul,
+                soloBossBoostPct: sk.soloBossBoostPct,
+                armorPenPct: sk.armorPenPct,
+                armorBreakPct: sk.armorBreakPct,
+                armorBreakSec: sk.armorBreakSec,
+                vulnPct: sk.vulnPct,
+                vulnSec: sk.vulnSec,
+                weakenPct: sk.weakenPct,
+                weakenSec: sk.weakenSec,
+                stunSec: sk.stunSec,
+                dotKind: sk.dotKind,
+                dotPct: sk.dotPct,
+                dotSec: sk.dotSec,
+                selfHealPct: sk.selfHealPct,
+                teamHealPct: sk.teamHealPct,
+                lifestealPct: sk.lifestealPct,
+                regenPct: sk.regenPct,
+                regenSec: sk.regenSec,
+                teamRegen: sk.teamRegen,
+                shieldSec: sk.shieldSec,
+                teamShield: sk.teamShield,
+                teamAtkBuffSec: sk.teamAtkBuffSec,
+                hastePct: sk.hastePct,
+                hasteSec: sk.hasteSec,
+                teamHaste: sk.teamHaste,
+                dodgeBonusPct: sk.dodgeBonusPct,
+                dodgeBonusSec: sk.dodgeBonusSec,
+                reflectPct: sk.reflectPct,
+                reflectSec: sk.reflectSec,
+                executeBonusPct: sk.executeBonusPct,
+                berserkScalePct: sk.berserkScalePct,
+                berserkImmuneSec: sk.berserkImmuneSec,
+                markKind: sk.markKind,
+                markSec: sk.markSec,
+                detonateMul: sk.detonateMul,
+                cdRefundOnCritPct: sk.cdRefundOnCritPct,
+                cdRefundAllPct: sk.cdRefundAllPct,
+                turretOverdriveSec: sk.turretOverdriveSec,
+                transformSec: sk.transformSec,
+                transformScale: sk.transformScale,
               };
             });
             const healRemSec =
@@ -7265,6 +7352,13 @@ export class SkySectEngine {
                 : '';
             const rawWpnSkin = d.ln >= 0 ? getActiveWeaponSkin(this.sect.st.skins, d.ln) : undefined;
             const activeWpnSkin = rawWpnSkin && rawWpnSkin.rarity > 0 ? rawWpnSkin : undefined;
+            const followedVsIdx = this.followedActor.vsIdx;
+            const twFollowParty =
+              d.st === 'tower'
+                ? this.sect.towerRun.party.find((m) => m.vsIdx === followedVsIdx)
+                : undefined;
+            const hulkFormT = Math.max(0, twFollowParty?.hulkFormT ?? v.hulkFormT ?? 0);
+            const hulkScale = twFollowParty?.hulkScale ?? v.hulkScale ?? 1;
             followedActorHud = {
               kind: 'disciple',
               vsIdx: this.followedActor.vsIdx,
@@ -7280,6 +7374,8 @@ export class SkySectEngine {
               barLabel: `❤️ ${curHp.toLocaleString('en')}/${maxHp.toLocaleString('en')}`,
               hpMax: maxHp,
               healRemSec,
+              hulkFormT,
+              hulkScale,
               quest:
                 d.lv < CP[d.t]
                   ? (() => {

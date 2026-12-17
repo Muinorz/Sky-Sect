@@ -40,7 +40,25 @@ export type SfxKey =
   | 'unlock'
   | 'wave'
   | 'coin'
-  | 'note';
+  | 'note'
+  | 'sk_sword'
+  | 'sk_shield'
+  | 'sk_magic'
+  | 'sk_alchemy'
+  | 'sk_bow'
+  | 'sk_mech'
+  | 'sk_heavy'
+  | 'sk_spear'
+  | 'sk_gun'
+  | 'sk_daoist'
+  | 'sk_fist'
+  | 'sk_shadow'
+  | 'sk_hulk'
+  | 'proc_dot'
+  | 'proc_debuff'
+  | 'proc_counter'
+  | 'proc_detonate'
+  | 'proc_hulk';
 
 export interface SfxOptions {
   vol?: number;
@@ -90,6 +108,24 @@ const SFX_COOLDOWN: Record<SfxKey, number> = {
   wave: 300,
   coin: 110,
   note: 180,
+  sk_sword: 110,
+  sk_shield: 120,
+  sk_magic: 115,
+  sk_alchemy: 125,
+  sk_bow: 110,
+  sk_mech: 120,
+  sk_heavy: 125,
+  sk_spear: 110,
+  sk_gun: 105,
+  sk_daoist: 120,
+  sk_fist: 105,
+  sk_shadow: 110,
+  sk_hulk: 130,
+  proc_dot: 220,
+  proc_debuff: 180,
+  proc_counter: 140,
+  proc_detonate: 130,
+  proc_hulk: 320,
 };
 
 const HIGH_PRIORITY_SFX = new Set<SfxKey>([
@@ -107,6 +143,7 @@ const HIGH_PRIORITY_SFX = new Set<SfxKey>([
   'unlock',
   'wave',
   'note',
+  'proc_hulk',
 ]);
 
 export class AudioEngine {
@@ -679,6 +716,150 @@ export class AudioEngine {
         // Sweet twin-bell notification chime
         this.bell(880, 0.12, 0.055 * gVol, 0, 0.25);
         this.bell(1175, 0.15, 0.048 * gVol, 0.055, 0.25);
+        break;
+      }
+      case 'sk_sword': {
+        // Cute wind-sword celesta trill + airy blade zip
+        const j = jitter();
+        this.noise(0.14, 'bandpass', 2400 * p(j), 4800 * p(j), 0.048 * gVol, 2.1);
+        this.bubble(740 * p(j), 1480 * p(j), 0.08, 0.048 * gVol, 0, 'triangle');
+        this.chimeSeq([1047 * p(j), 1319 * p(j), 1568 * p(j), 2093 * p(j)], 0.024, 0.15, 0.052 * gVol, 0.01, 0.3);
+        break;
+      }
+      case 'sk_shield': {
+        // Bouncy jade dome chime + warm temple guardian bell
+        const j = jitter();
+        this.bubble(320 * p(j), 640 * p(j), 0.11, 0.085 * gVol, 0, 'triangle');
+        this.immortalBell(523 * p(j), 0.28, 0.068 * gVol, 0.01);
+        this.bell(1047 * p(j), 0.2, 0.045 * gVol, 0.04, 0.25);
+        break;
+      }
+      case 'sk_magic': {
+        // Fairy stardust swirl + twinkling music-box cascade
+        const j = jitter();
+        this.noise(0.18, 'bandpass', 1500 * p(j), 4200 * p(j), 0.042 * gVol, 2.2);
+        this.chimeSeq([659 * p(j), 880 * p(j), 1175 * p(j), 1480 * p(j), 1976 * p(j)], 0.028, 0.18, 0.048 * gVol, 0, 0.32);
+        break;
+      }
+      case 'sk_alchemy': {
+        // Cute potion cauldron bloop-bloop + lotus wind-bell sparkle
+        const j = jitter();
+        this.bubble(360 * p(j), 780 * p(j), 0.08, 0.062 * gVol, 0);
+        this.bubble(520 * p(j), 1080 * p(j), 0.075, 0.054 * gVol, 0.045);
+        this.chimeSeq([784 * p(j), 1175 * p(j), 1568 * p(j)], 0.036, 0.22, 0.05 * gVol, 0.06, 0.28);
+        break;
+      }
+      case 'sk_bow': {
+        // Playful harp-string twang + triple fluttering star-arrow zips
+        const j = jitter();
+        this.bubble(560 * p(j), 310 * p(j), 0.08, 0.072 * gVol, 0, 'triangle');
+        this.noise(0.11, 'bandpass', 3400 * p(j), 1700 * p(j), 0.048 * gVol, 2.2, 0.01);
+        this.bell(1397 * p(j), 0.1, 0.042 * gVol, 0.02, 0.2);
+        this.bell(1760 * p(j), 0.11, 0.038 * gVol, 0.055, 0.2);
+        break;
+      }
+      case 'sk_mech': {
+        // Adorable clockwork gear-wind clicks + brass bell ping!
+        const j = jitter();
+        this.bubble(880 * p(j), 1240 * p(j), 0.035, 0.05 * gVol, 0, 'triangle');
+        this.bubble(980 * p(j), 1380 * p(j), 0.035, 0.05 * gVol, 0.038, 'triangle');
+        this.bubble(320 * p(j), 120 * p(j), 0.1, 0.07 * gVol, 0.07);
+        this.bell(1568 * p(j), 0.18, 0.055 * gVol, 0.075, 0.3);
+        break;
+      }
+      case 'sk_heavy': {
+        // Chunky bouncy chibi slam-thump + bronze chime ring
+        const j = jitter();
+        this.bubble(240 * p(j), 54 * p(j), 0.19, 0.13 * gVol, 0, 'sine');
+        this.bubble(380 * p(j), 110 * p(j), 0.12, 0.08 * gVol, 0, 'triangle');
+        this.noise(0.14, 'lowpass', 1200 * p(j), 210, 0.072 * gVol, 0.9);
+        this.immortalBell(392 * p(j), 0.24, 0.042 * gVol, 0.025);
+        break;
+      }
+      case 'sk_spear': {
+        // Snappy thunder-wind flutter + swift sky-lance chime
+        const j = jitter();
+        this.noise(0.13, 'bandpass', 2800 * p(j), 1200 * p(j), 0.055 * gVol, 1.9);
+        this.bubble(980 * p(j), 420 * p(j), 0.085, 0.062 * gVol, 0, 'triangle');
+        this.chimeSeq([880 * p(j), 1319 * p(j), 1760 * p(j)], 0.022, 0.14, 0.048 * gVol, 0.015, 0.24);
+        break;
+      }
+      case 'sk_gun': {
+        // Cheerful arcade pew-pew sparkle pop!
+        const j = jitter();
+        this.bubble(1480 * p(j), 440 * p(j), 0.075, 0.065 * gVol, 0);
+        this.bubble(1680 * p(j), 520 * p(j), 0.075, 0.055 * gVol, 0.048);
+        this.bell(1976 * p(j), 0.12, 0.042 * gVol, 0.06, 0.22);
+        break;
+      }
+      case 'sk_daoist': {
+        // Crisp talisman flick + ethereal Bagua jade wind-bell
+        const j = jitter();
+        this.noise(0.08, 'bandpass', 3000 * p(j), 1500 * p(j), 0.05 * gVol, 2.3);
+        this.immortalBell(659 * p(j), 0.28, 0.06 * gVol, 0.015);
+        this.immortalBell(988 * p(j), 0.26, 0.048 * gVol, 0.06);
+        break;
+      }
+      case 'sk_fist': {
+        // Snappy comic martial flurry *bop-bop-pow!*
+        const j = jitter();
+        this.bubble(340 * p(j), 120 * p(j), 0.055, 0.078 * gVol, 0, 'triangle');
+        this.bubble(420 * p(j), 140 * p(j), 0.055, 0.072 * gVol, 0.045, 'triangle');
+        this.bubble(560 * p(j), 170 * p(j), 0.085, 0.085 * gVol, 0.09);
+        this.bell(1319 * p(j), 0.13, 0.042 * gVol, 0.09, 0.25);
+        break;
+      }
+      case 'sk_shadow': {
+        // Crisp stealth blade *shing-blink!* + sly high star-wink
+        const j = jitter();
+        this.noise(0.09, 'highpass', 3600 * p(j), 1800 * p(j), 0.045 * gVol, 1.8);
+        this.bubble(1320 * p(j), 620 * p(j), 0.065, 0.048 * gVol, 0, 'triangle');
+        this.bell(1760 * p(j), 0.11, 0.045 * gVol, 0.025, 0.2);
+        this.bell(2349 * p(j), 0.13, 0.036 * gVol, 0.055, 0.18);
+        break;
+      }
+      case 'sk_hulk': {
+        // Giant cute emerald Hulk *BOING-STOMP!* + playful earth-roar chime
+        const j = jitter();
+        this.bubble(165 * p(j), 46 * p(j), 0.24, 0.15 * gVol, 0, 'sine');
+        this.bubble(260 * p(j), 88 * p(j), 0.18, 0.095 * gVol, 0.015, 'triangle');
+        this.noise(0.18, 'lowpass', 1050 * p(j), 180, 0.085 * gVol, 0.85);
+        this.chimeSeq([392 * p(j), 523 * p(j), 784 * p(j)], 0.03, 0.2, 0.045 * gVol, 0.02, 0.25);
+        break;
+      }
+      case 'proc_dot': {
+        // Tiny cute poison/fire bubble pop
+        const j = jitter();
+        this.bubble(520 * p(j), 960 * p(j), 0.055, 0.038 * gVol, 0);
+        break;
+      }
+      case 'proc_debuff': {
+        // Playful downward crystal plink
+        const j = jitter();
+        this.bubble(780 * p(j), 360 * p(j), 0.08, 0.045 * gVol, 0, 'triangle');
+        this.bell(659 * p(j), 0.09, 0.03 * gVol, 0.02, 0.18);
+        break;
+      }
+      case 'proc_counter': {
+        // Bouncy jade guard deflect *boing-ding!*
+        const j = jitter();
+        this.bubble(480 * p(j), 920 * p(j), 0.07, 0.065 * gVol, 0, 'triangle');
+        this.bell(1319 * p(j), 0.14, 0.052 * gVol, 0.015, 0.28);
+        break;
+      }
+      case 'proc_detonate': {
+        // Sparkling mark detonation *pop-twinkle!*
+        const j = jitter();
+        this.bubble(640 * p(j), 190 * p(j), 0.1, 0.08 * gVol, 0, 'triangle');
+        this.chimeSeq([1047 * p(j), 1568 * p(j), 2093 * p(j)], 0.022, 0.14, 0.055 * gVol, 0.01, 0.3);
+        break;
+      }
+      case 'proc_hulk': {
+        // Hulk-style emerald giant power-up! Warm bouncy rumble + dazzling emerald chord
+        this.bubble(110, 330, 0.32, 0.13 * gVol, 0, 'triangle');
+        this.bubble(165, 495, 0.28, 0.095 * gVol, 0.04, 'sine');
+        this.noise(0.28, 'bandpass', 480, 2600, 0.068 * gVol, 1.4, 0.02);
+        this.chimeSeq([392, 523, 659, 784, 1047, 1319], 0.04, 0.28, 0.072 * gVol, 0.06, 0.32);
         break;
       }
     }

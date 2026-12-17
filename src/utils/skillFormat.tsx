@@ -24,11 +24,12 @@ export function classifySkillNumber(
 
   if (
     /^\s*(?:วิ|วินาที|รอบ)/.test(clauseAfter) ||
-    /(?:^|[^a-zA-Z])(?:CD|คูลดาวน์)\s*$/i.test(clauseBefore)
+    /(?:^|[^a-zA-Z])(?:CD|คูลดาวน์|ลด\s*CD)\s*$/i.test(clauseBefore) ||
+    /มึนงง/.test(clauseBefore)
   ) {
     return 'isTime';
   }
-  if (/^\s*(?:เป้า(?:หมาย)?|ตัว|ครั้ง)/.test(clauseAfter)) {
+  if (/^\s*(?:เป้า(?:หมาย)?|ตัว|ครั้ง|ฮิต|ขั้น)/.test(clauseAfter)) {
     return 'isTarget';
   }
   if (
@@ -38,13 +39,17 @@ export function classifySkillNumber(
     return 'isHeal';
   }
   if (
-    /(?:ลดดาเมจ|กันดาเมจ|รับดาเมจเบาลง|รับเบา|เกราะ|ป้องกัน|หลบ|คุ้มกาย)/.test(clauseBefore) ||
+    /(?:ลดดาเมจ|กันดาเมจ|รับดาเมจเบาลง|รับเบา|เกราะ|ป้องกัน|หลบ|คุ้มกาย|สะท้อน|เร้นเงา|อมตะ|อ่อนแรง|ไม่ตาย)/.test(
+      clauseBefore
+    ) ||
     /^\s*(?:🛡️|ป้องกัน|เกราะ)/.test(clauseAfter)
   ) {
     return 'isDef';
   }
   if (
-    /(?:คริ|โอกาสคริ|บัฟ|ปราณ|ว่องไว|SPD|เร็ว|ไว|โจมตีเร็ว)/.test(clauseBefore) ||
+    /(?:คริ|โอกาสคริ|บัฟ|ปราณ|ว่องไว|SPD|เร็ว|ไว|โจมตีเร็ว|ตีไว|ตีเร็ว|ป้อม|ประทับตรา|สแต็ก|แปลงร่าง|ตัวโต|ขนาดตัว|โทสะ|ยักษ์มรกต)/.test(
+      clauseBefore
+    ) ||
     /^\s*(?:⚡|💫|ว่องไว|ปราณ)/.test(clauseAfter)
   ) {
     return 'isBuff';
@@ -54,7 +59,7 @@ export function classifySkillNumber(
     token.startsWith('×') ||
     token.endsWith('%') ||
     /^\s*(?:⚔️|โจมตี|ดาเมจ)/.test(clauseAfter) ||
-    /(?:บอส|เอลีท|แรงขึ้น|ดาเมจ|ความเสียหาย|ตี|ยิง|ฟาด|แทง|ซัด|ทุบ|เหวี่ยง|ควง|ชก|เผา|ฟัน|ถล่ม|ปลิดชีพ|ทลาย)/.test(
+    /(?:บอส|เอลีท|แรงขึ้น|ดาเมจ|ความเสียหาย|ตี|ยิง|ฟาด|แทง|ซัด|ทุบ|เหวี่ยง|ควง|ชก|เผา|ฟัน|ถล่ม|ปลิดชีพ|ทลาย|เจาะเกราะ|เกราะแตก|เปราะบาง|เลือดไหล|พิษ|ปิดฉาก|คลั่ง|ระเบิด)/.test(
       clauseBefore
     )
   ) {

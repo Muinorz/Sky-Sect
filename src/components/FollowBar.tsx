@@ -162,19 +162,113 @@ export const FollowBar = memo(function FollowBar({
       const cdVal = Math.max(1, Math.round(sk.cdMax));
       const chips: { text: string; tone?: SkillNumKind }[] = [];
       if (sk.unlocked) {
-        chips.push({ text: `⚔️ ความแรง ${Math.round(sk.mul * 100)}%`, tone: 'isDmg' });
+        if (sk.mul > 0) {
+          chips.push({ text: `⚔️ ความแรง ${Math.round(sk.mul * 100)}%`, tone: 'isDmg' });
+        }
         if (sk.estDmg != null && sk.estDmg > 0) {
           chips.push({ text: `💥 ดาเมจ ~${fmtCombatNum(sk.estDmg)}`, tone: 'isDmg' });
         }
         chips.push({ text: `⏱️ CD ${cdVal}วิ`, tone: 'isTime' });
+        if (sk.hits && sk.hits > 1) {
+          chips.push({ text: `🔁 ${sk.hits} ฮิต`, tone: 'isDmg' });
+        }
         if (sk.maxTargets && sk.maxTargets > 1) {
           chips.push({ text: `🎯 สูงสุด ${sk.maxTargets} เป้า`, tone: 'isTarget' });
         }
         if (sk.guaranteeCrit) {
           chips.push({ text: '✨ การันตีคริ', tone: 'isBuff' });
+        } else if (sk.critBonus && sk.critBonus > 0) {
+          chips.push({ text: `✨ คริ +${Math.round(sk.critBonus * 100)}%`, tone: 'isBuff' });
         }
         if (sk.bossMul && sk.bossMul > 1) {
           chips.push({ text: `👹 บอส ×${sk.bossMul}`, tone: 'isDmg' });
+        }
+        if (sk.soloBossBoostPct && sk.soloBossBoostPct > 0) {
+          chips.push({ text: `🎯 เดี่ยวบอส +${sk.soloBossBoostPct}%`, tone: 'isDmg' });
+        }
+        if (sk.armorPenPct && sk.armorPenPct > 0) {
+          chips.push({ text: `🗡️ เจาะเกราะ ${sk.armorPenPct}%`, tone: 'isDmg' });
+        }
+        if (sk.armorBreakPct && sk.armorBreakPct > 0) {
+          chips.push({ text: `💔 เกราะแตก -${sk.armorBreakPct}%`, tone: 'isDmg' });
+        }
+        if (sk.vulnPct && sk.vulnPct > 0) {
+          chips.push({ text: `⚡ เปราะบาง +${sk.vulnPct}%`, tone: 'isDmg' });
+        }
+        if (sk.weakenPct && sk.weakenPct > 0) {
+          chips.push({ text: `🥀 อ่อนแรง -${sk.weakenPct}%`, tone: 'isDef' });
+        }
+        if (sk.stunSec && sk.stunSec > 0) {
+          chips.push({ text: `💫 มึนงง ${sk.stunSec}วิ`, tone: 'isTime' });
+        }
+        if (sk.dotKind) {
+          const dotLbl =
+            sk.dotKind === 'burn' ? '🔥 เผาไหม้' : sk.dotKind === 'bleed' ? '🩸 เลือดไหล' : '☠️ พิษ';
+          chips.push({ text: `${dotLbl} ${sk.dotSec || 4}วิ`, tone: 'isDmg' });
+        }
+        if (sk.lifestealPct && sk.lifestealPct > 0) {
+          chips.push({ text: `🩸 ดูดเลือด ${sk.lifestealPct}%`, tone: 'isHeal' });
+        }
+        if (sk.teamHealPct && sk.teamHealPct > 0) {
+          chips.push({ text: `💚 ฮีลทีม ${sk.teamHealPct}%`, tone: 'isHeal' });
+        } else if (sk.selfHealPct && sk.selfHealPct > 0) {
+          chips.push({ text: `💚 ฟื้นตน ${sk.selfHealPct}%`, tone: 'isHeal' });
+        }
+        if (sk.regenPct && sk.regenPct > 0) {
+          chips.push({
+            text: `🌿 ฟื้น${sk.teamRegen ? 'ทีม' : ''} ${sk.regenPct}%/วิ`,
+            tone: 'isHeal',
+          });
+        }
+        if (sk.shieldSec && sk.shieldSec > 0) {
+          chips.push({
+            text: `🛡️ เกราะ${sk.teamShield ? 'ทีม' : ''} ${sk.shieldSec}วิ`,
+            tone: 'isDef',
+          });
+        }
+        if (sk.reflectPct && sk.reflectPct > 0) {
+          chips.push({ text: `🪞 สะท้อน ${sk.reflectPct}%`, tone: 'isDef' });
+        }
+        if (sk.dodgeBonusPct && sk.dodgeBonusPct > 0) {
+          chips.push({ text: `💨 หลบ +${sk.dodgeBonusPct}%`, tone: 'isDef' });
+        }
+        if (sk.hastePct && sk.hastePct > 0) {
+          chips.push({
+            text: `⚡ ตีไว${sk.teamHaste ? 'ทีม' : ''} +${sk.hastePct}%`,
+            tone: 'isBuff',
+          });
+        }
+        if (sk.teamAtkBuffSec && sk.teamAtkBuffSec > 0) {
+          chips.push({ text: `🔥 บัฟทีม ${sk.teamAtkBuffSec}วิ`, tone: 'isBuff' });
+        }
+        if (sk.executeBonusPct && sk.executeBonusPct > 0) {
+          chips.push({ text: `💀 ปิดฉาก +${sk.executeBonusPct}%`, tone: 'isDmg' });
+        }
+        if (sk.berserkScalePct && sk.berserkScalePct > 0) {
+          chips.push({ text: `💢 คลั่ง +${sk.berserkScalePct}%`, tone: 'isDmg' });
+        }
+        if (sk.berserkImmuneSec && sk.berserkImmuneSec > 0) {
+          chips.push({ text: `🔥 อมตะ ${sk.berserkImmuneSec}วิ`, tone: 'isDef' });
+        }
+        if (sk.markKind) {
+          chips.push({ text: '🎯 ประทับตรา', tone: 'isBuff' });
+        }
+        if (sk.detonateMul && sk.detonateMul > 1) {
+          chips.push({ text: `💥 ระเบิดตรา ×${sk.detonateMul}`, tone: 'isDmg' });
+        }
+        if (sk.cdRefundAllPct && sk.cdRefundAllPct > 0) {
+          chips.push({ text: `⏳ ลด CD ทีม ${sk.cdRefundAllPct}%`, tone: 'isTime' });
+        } else if (sk.cdRefundOnCritPct && sk.cdRefundOnCritPct > 0) {
+          chips.push({ text: `⏳ คริลด CD ${sk.cdRefundOnCritPct}%`, tone: 'isTime' });
+        }
+        if (sk.turretOverdriveSec && sk.turretOverdriveSec > 0) {
+          chips.push({ text: `⚙️ ป้อมยิงรัว ${sk.turretOverdriveSec}วิ`, tone: 'isBuff' });
+        }
+        if (sk.transformSec && sk.transformSec > 0) {
+          chips.push({
+            text: `💚 แปลงร่างยักษ์ ${sk.transformSec}วิ ×${(sk.transformScale || 1.52).toFixed(2)}`,
+            tone: 'isBuff',
+          });
         }
       }
       activeDetail = {
@@ -295,6 +389,11 @@ export const FollowBar = memo(function FollowBar({
               </span>
               {fa.sub && (
                 <span className={`followSub${fa.subMeta ? ' isFluid' : ''}`}>{fa.sub}</span>
+              )}
+              {(fa.hulkFormT ?? 0) > 0.05 && (
+                <span className="followHulkBadge" title="กำลังแปลงร่างยักษ์มรกต">
+                  💚 ยักษ์ {Math.max(1, Math.ceil(fa.hulkFormT || 0))}วิ
+                </span>
               )}
             </div>
             {fa.subMeta && <span className="followSubMeta">{fa.subMeta}</span>}

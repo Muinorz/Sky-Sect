@@ -171,9 +171,29 @@ export function LineageAwakenModal({
               {c.phase === 'walk'
                 ? 'เดินไปลานน้ำพุปราณวิญญาณให้อาจารย์ทำพิธี'
                 : isSwitch && oldInfo
-                ? `อาจารย์กำลังทำพิธี: ${oldInfo.i} → ${targetInfo.i} ${targetInfo.n}`
+                ? (
+                    <>
+                      {`อาจารย์กำลังทำพิธี: ${oldInfo.i} → ${targetInfo.i} ${targetInfo.n}`}
+                      {c.targetLn === 12 && (
+                        <>
+                          {' '}
+                          <span className="smNewBadge isInline">สายอาชีพใหม่</span>
+                        </>
+                      )}
+                    </>
+                  )
                 : isFinalLock
-                ? `ผนึกชะตาคลี่คลาย! ${targetInfo.i} ${targetInfo.n}`
+                ? (
+                    <>
+                      {`ผนึกชะตาคลี่คลาย! ${targetInfo.i} ${targetInfo.n}`}
+                      {c.targetLn === 12 && (
+                        <>
+                          {' '}
+                          <span className="smNewBadge isInline">สายอาชีพใหม่</span>
+                        </>
+                      )}
+                    </>
+                  )
                 : isSuspense
                 ? 'พลังชะตากำลังชะลอตัวลง... รอลุ้นสายพลังที่แท้จริง!'
                 : 'อาจารย์กำลังทำพิธีเลือกสายที่ลานน้ำพุปราณวิญญาณ...'}

@@ -641,9 +641,29 @@ export const CHAR_SKIN_CATALOG: CharSkinDef[] = [
       emissive: 0x220a34,
     },
   },
+
+  // 12: สายยักษ์มรกต (Emerald Titan / Hulk-style)
+  {
+    id: 'char_12_default',
+    ln: 12,
+    name: 'อาภรณ์ยักษ์มรกต (ดั้งเดิม)',
+    rarity: 0,
+    icon: '💚',
+    desc: 'ชุดนักรบจอมพลังสีเขียวมรกต-ม่วงเข้มสไตล์ฮัลค์ พร้อมเข็มขัดหยกพลังยักษ์',
+    statRole: 'bastion',
+    theme: {
+      primary: 0x289a48,
+      secondary: 0x582c86,
+      inner: 0xdfffe8,
+      sash: 0x3b1d5e,
+      trim: 0x70ff98,
+      gem: 0x34e86a,
+      emissive: 0x104a22,
+    },
+  },
 ];
 
-// 58 Weapon Skins covering all 12 professions (34 original for 0..5 + 24 new for 6..11)
+// 62 Weapon Skins covering all 13 professions
 export const WEAPON_SKIN_CATALOG: WeaponSkinDef[] = [
   // 0: สายกระบี่ (6)
   {
@@ -1339,6 +1359,56 @@ export const WEAPON_SKIN_CATALOG: WeaponSkinDef[] = [
     desc: 'ศาสตราแห่งเงาสุริยคราสสีทองม่วง ฟันซ้อนมิติไร้ร่องรอย',
     statRole: 'swift',
     fxColor: 0xffb838,
+  },
+
+  // 12: สายยักษ์มรกต (4)
+  {
+    id: 'wpn_12_default',
+    style: 'fist_titan',
+    ln: 12,
+    category: 'brawl',
+    name: 'หมัดยักษ์มรกต (ดั้งเดิม)',
+    rarity: 0,
+    icon: '💚',
+    desc: 'สนับมือหินมรกตทรงพลังประจำสายยักษ์มรกต',
+    statRole: 'bastion',
+    fxColor: 0x34e86a,
+  },
+  {
+    id: 'wpn_12_jade',
+    style: 'fist_titan',
+    ln: 12,
+    category: 'brawl',
+    name: 'หมัดหยกภูผาน้อย',
+    rarity: 1,
+    icon: '🪨',
+    desc: 'หมัดยักษ์หยกเขียวสดใส กระแทกพื้นสะเทือนอย่างน่ารัก',
+    statRole: 'bastion',
+    fxColor: 0x62ff9e,
+  },
+  {
+    id: 'wpn_12_gamma',
+    style: 'gauntlet_iron',
+    ln: 12,
+    category: 'brawl',
+    name: 'เกราะแขนรังสีมรกต',
+    rarity: 2,
+    icon: '💥',
+    desc: 'ถุงมือเกราะพลังงานมรกต ทุบคลื่นกระแทกเจาะเกราะศัตรู',
+    statRole: 'assault',
+    fxColor: 0x30ff78,
+  },
+  {
+    id: 'wpn_12_celestial',
+    style: 'fist_titan',
+    ln: 12,
+    category: 'brawl',
+    name: 'มหาหมัดเทพยักษ์สวรรค์',
+    rarity: 3,
+    icon: '👑',
+    desc: 'ถุงมืออสูรมรกตทองคำ เปล่งแสงนิรันดร์เมื่อขยายร่างยักษ์',
+    statRole: 'bastion',
+    fxColor: 0x70ffaa,
   },
 ];
 

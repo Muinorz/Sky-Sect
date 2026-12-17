@@ -3875,6 +3875,20 @@ function buildDiscipleHouseMesh(
           cushionCol: 0x483f62,
           lanternCol: 0xa876ff,
         };
+      case 12: // Emerald Titan (สายยักษ์มรกต)
+        return {
+          deckCol: 0x5e7c64,
+          isWoodDeck: false,
+          pillarCol: 0x2c7844,
+          pillarR: 0.026,
+          roofCol: 0x462a68,
+          trimWood: 0x264e32,
+          goldTrim: false,
+          bedMat: 0x389c56,
+          bedBlanket: 0x6ee88c,
+          cushionCol: 0x523478,
+          lanternCol: 0x4dff88,
+        };
       default: // -1 Novice
         return {
           deckCol: 0x9b7448,

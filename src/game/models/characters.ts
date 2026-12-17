@@ -121,7 +121,8 @@ export interface LineageOutfitTheme {
     | 'gunner'
     | 'daoist'
     | 'brawler'
-    | 'shadow';
+    | 'shadow'
+    | 'titan';
 }
 
 export const LINEAGE_OUTFIT_THEMES: Record<number, LineageOutfitTheme> = {
@@ -254,6 +255,16 @@ export const LINEAGE_OUTFIT_THEMES: Record<number, LineageOutfitTheme> = {
     gem: 0xc864ff,
     emissive: 0x220a34,
     capeStyle: 'shadow',
+  },
+  12: {
+    primary: 0x289a48, // Emerald Titan (Hulk-style green & purple pants/sash vibe)
+    secondary: 0x582c86,
+    inner: 0xdfffe8,
+    sash: 0x3b1d5e,
+    trim: 0x70ff98,
+    gem: 0x34e86a,
+    emissive: 0x104a22,
+    capeStyle: 'titan',
   },
 };
 
@@ -623,8 +634,29 @@ function buildLineageBackMount(
     }
     // Subtle Crescent Eclipse shadow arc floating behind collar
     const arc = mkMesh(gTorus(0.185, 0.012, 4, 8), tr, 0, 0.12, -0.075, pv, te, { tex: 'none', roughness: 0.2 });
+    arc.rotation.z = Math.PI * 0.25;
     arc.scale.set(1, 0.85, 0.5);
     mkMesh(gOcta(f ? 0.024 : 0.028, 0), theme.gem, 0, broochY, f ? 0.098 : 0.152, bd, dimColor(theme.gem), { tex: 'none', roughness: 0.16 });
+    bd.userData.cp = pv;
+    return pv;
+  }
+
+  if (capeStyle === 'titan') {
+    // สายยักษ์มรกต (ln=12): Emerald Titan jagged crystal shoulder plates + power core halo on back
+    const tNeck = mkMesh(gCyl(0.21, 0.28, 0.085, 6), lin, 0, 0.918, f ? fCollarZ : mCollarZ, bd, 0, CLOTH_OPTS);
+    tNeck.rotation.y = Math.PI / 6;
+    tNeck.scale.z = f ? fCollarZScale : 0.68;
+    for (const s of [-1, 1]) {
+      const shPad = mkMesh(gTaperedBox(0.12, 0.095, 0.15, 0.085, 0.09), o, s * 0.23, 0.91, -0.01, bd, te, DARK_IRON);
+      shPad.rotation.z = -s * 0.28;
+      mkMesh(gOcta(0.042, 0), theme.gem, s * 0.25, 0.945, 0.01, bd, dimColor(theme.gem), SPIRIT_GEM);
+      const tail = mkMesh(gTaperedBox(0.085, 0.02, 0.12, 0.016, 0.44), lin, s * 0.095, -0.22, -0.02, pv, 0, CLOTH_OPTS);
+      tail.rotation.z = s * 0.22;
+      tail.rotation.x = 0.14;
+    }
+    const coreRing = mkMesh(gTorus(0.14, 0.016, 4, 10), tr, 0, -0.04, -0.078, pv, te, SPIRIT_GEM);
+    coreRing.rotation.x = 0.08;
+    mkMesh(gOcta(0.068, 0), theme.gem, 0, -0.04, -0.078, pv, dimColor(theme.gem), SPIRIT_GEM);
     bd.userData.cp = pv;
     return pv;
   }
@@ -738,6 +770,7 @@ const DEFAULT_STYLE_BY_LN: Record<number, string> = {
   9: 'whisk_daoist',
   10: 'claw_tiger',
   11: 'dagger_shadow',
+  12: 'fist_titan',
 };
 
 /**
@@ -1046,6 +1079,25 @@ const WEAPON_BUILDERS: Record<string, WeaponBuilderEntry> = {
       mkMesh(gTorus(0.096, 0.014, 4, 10), 0xf5cb52, 0, -0.058, 0, sw, 0x664400, METAL_GOLD).rotation.x = Math.PI / 2;
       mkMesh(gOcta(0.05, 0), coreCol, 0, 0.08, 0.138, sw, coreEm, SPIRIT_GEM);
       mkMesh(gTorus(0.064, 0.01, 4, 8), 0xf5cb52, 0, 0.08, 0.13, sw, 0x664400, METAL_GOLD);
+    },
+  },
+  fist_titan: {
+    auraPos: [0, -0.05, 0],
+    emit: { guard: [0, 0.1, 0.03], mid: [0, -0.02, 0], tip: [0, -0.1, 0], cast: [0, -0.1, 0] },
+    build: ({ sw, wc, em }) => {
+      const jadeCol = wc || 0x34e86a;
+      const jadeEm = em || 0x129a3e;
+      // Chunky cute chibi Hulk Emerald Titan Gauntlet with big glowing jade knuckles & purple cuff
+      mkMesh(gCyl(0.175, 0.155, 0.34, 8), 0x4b2878, 0, 0.2, 0, sw, 0x1c0b34, CLOTH_OPTS);
+      mkMesh(gCyl(0.186, 0.17, 0.09, 8), 0x70ff98, 0, 0.31, 0, sw, 0x168a3c, METAL_GOLD);
+      mkMesh(gTaperedBox(0.28, 0.24, 0.26, 0.22, 0.22), 0x28b852, 0, 0.06, 0.025, sw, 0x0c5422, DARK_IRON);
+      // Giant emerald knuckle ridge & 3 chunky gem studs
+      mkMesh(gTaperedBox(0.27, 0.24, 0.23, 0.21, 0.085), jadeCol, 0, -0.04, 0.03, sw, jadeEm, SPIRIT_GEM);
+      for (const fx of [-0.082, 0, 0.082]) {
+        mkMesh(gBox(0.06, 0.072, 0.068), 0x98ffba, fx, -0.06, 0.115, sw, jadeEm, SPIRIT_GEM);
+      }
+      mkMesh(gOcta(0.064, 0), 0xa8ffca, 0, 0.075, 0.155, sw, jadeEm, SPIRIT_GEM);
+      mkMesh(gTorus(0.08, 0.012, 4, 8), 0x62ff96, 0, 0.075, 0.145, sw, 0x127834, METAL_GOLD);
     },
   },
   gauntlet_nano: {

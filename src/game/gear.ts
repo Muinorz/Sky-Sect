@@ -638,6 +638,43 @@ export const WEAPON_CATALOG: Record<number, WeaponDef[]> = {
       weight: 0.9,
     },
   ],
+
+  // 12: สายยักษ์มรกต (brawl, heavy)
+  12: [
+    {
+      style: 'fist_titan',
+      ln: 12,
+      category: 'brawl',
+      animGroup: 'gauntlet',
+      names: ['สนับมือหินมรกต', 'หมัดยักษ์ปราณหยก', 'มหาหมัดอสูรมรกต', 'ถุงมือเทวะยักษ์สวรรค์'],
+      icon: '💚',
+      weights: [14, 9, 6, 3, 1],
+      fxColor: 0x34e86a,
+      weight: 1.35,
+    },
+    {
+      style: 'gauntlet_iron',
+      ln: 12,
+      category: 'brawl',
+      animGroup: 'gauntlet',
+      names: ['ถุงมือเหล็กยักษ์', 'ถุงมือเกราะมรกต', 'ถุงมือทลายภูผา', 'ถุงมือพลังยักษ์อมตะ'],
+      icon: '🦾',
+      weights: [12, 8, 5, 4, 1],
+      fxColor: 0x48e878,
+      weight: 0.95,
+    },
+    {
+      style: 'hammer_earth_anvil',
+      ln: 12,
+      category: 'heavy',
+      animGroup: 'hammer',
+      names: ['ค้อนศิลายักษ์', 'ค้อนทั่งมรกต', 'ค้อนยักษ์สะท้านภพ', 'ค้อนเทพอสูรทลายปฐพี'],
+      icon: '🔨',
+      weights: [13, 10, 5, 1, 1],
+      fxColor: 0x5ae880,
+      weight: 0.85,
+    },
+  ],
 };
 
 const LEGACY_ARTISAN_DEFS: Record<string, WeaponDef> = {
@@ -2172,6 +2209,43 @@ export const WEAPON_COMBAT_PROFILES: Record<string, WeaponCombatProfile> = {
       choreo: 'flurry',
     },
   },
+  fist_titan: {
+    style: 'fist_titan',
+    label: 'หมัดยักษ์มรกตทุบปฐพี',
+    normalDesc: 'ทุบหมัดคลื่นมรกต 3 เป้า + เกราะคุ้มตัว + ตีบอสแรง',
+    moves: ['ทุบหมัดมรกตขวา', 'กระแทกหมัดยักษ์ซ้าย', 'ทุบพื้นสะท้านภพ', 'พุ่งชนปฐพีทลาย', 'ตบคลื่นอสูร360°', 'คำรามยักษ์ทุบฟ้า'],
+    comboPatterns: [
+      [0, 1, 2],
+      [3, 0, 2],
+      [1, 4, 5],
+    ],
+    isRanged: false,
+    rangeMinion: 1.06,
+    rangeBoss: 1.46,
+    comfortDist: 0.48,
+    aoeTargets: 3,
+    aoeRatio: 0.84,
+    dmgMul: 1.12,
+    spdMul: 0.98,
+    critBonus: 0.1,
+    bossMul: 1.1,
+    fxStyle: 'hammer_thunder',
+    specialAttack: {
+      name: 'ตบคลื่นอสูรมรกต',
+      icon: '💚',
+      desc: 'กระแทกคลื่นปฐพี 4 เป้า การันตีคริ + ฟื้น HP 14% + เกราะ 4 วิ',
+      mul: 2.55,
+      hits: 2,
+      aoeTargets: 4,
+      aoeRatio: 0.9,
+      guaranteeCrit: true,
+      bossMul: 1.18,
+      selfHealPct: 0.14,
+      shieldSec: 4,
+      fxColor: 0x34e86a,
+      choreo: 'cleave',
+    },
+  },
   dagger_shadow: {
     style: 'dagger_shadow',
     label: 'กริชเงาจันทราสังหารไวสุดขีด',
@@ -2246,6 +2320,7 @@ export const LINEAGE_BASE_RANGE: Record<number, number> = {
   9: 1.84,
   10: 0.9,
   11: 0.96,
+  12: 1.06,
 };
 
 export type AttackRangeSource = 'skin' | 'weapon' | 'lineage';
@@ -2458,6 +2533,7 @@ export const LINEAGE_ARMOR_BIAS: Record<number, number[]> = {
   9: [1.05, 0.95, 1.0, 0.95, 1.2], // สายนักพรต: ปราณ + HP
   10: [1.1, 1.15, 1.0, 1.15, 0.85], // สายหมัดปราณ: HP + ATK + ว่องไว
   11: [0.9, 1.25, 0.8, 1.25, 0.85], // สายเงา: ATK + ว่องไว
+  12: [1.3, 1.15, 1.15, 0.85, 0.7], // สายยักษ์มรกต: HP + ATK + DEF
 };
 
 export const FORGE_RARITY_RATES = {

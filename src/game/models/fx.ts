@@ -4064,7 +4064,7 @@ export class FxSystem {
       halo.position.y = 0.08;
       const tRing = mkAdd(new THREE.RingGeometry(0.75 * sc, 0.96 * sc, 8), mainCol, 0.82, 0, 0, 0, halo, 6);
       tRing.rotation.x = -Math.PI / 2;
-    } else {
+    } else if (ln === 11) {
       // ln === 11: Eclipse Crescent Halo + 6 Shadow Phantom Daggers converging to center cross-slash
       life = 0.84;
       primary.position.y = 0.86 * sc;
@@ -4087,6 +4087,44 @@ export class FxSystem {
         root.add(dag);
         subs.push({ mesh: dag, dx: -Math.sin(ang), dy: -0.18, dz: -Math.cos(ang), spin: 5, phase: ang });
       }
+    } else {
+      // ln === 12 (สายยักษ์มรกต): Giant Cute Emerald Hulk Spirit Fists slamming beside a vibrant jade ground seal
+      life = 0.92;
+      const jadeCol = 0x34e86a;
+      const mintCol = 0xa8ffbe;
+      primary.position.y = 1.95 * sc;
+      for (const s of [-1, 1]) {
+        const fist = new THREE.Group();
+        fist.position.set(s * 0.58 * sc, 0, 0.14 * sc);
+        fist.rotation.z = s * 0.14;
+        // Chunky rounded-chibi Spirit Fist cube + knuckle ridges + glowing emerald cuff
+        mkAdd(new THREE.BoxGeometry(0.46 * sc, 0.48 * sc, 0.42 * sc), jadeCol, 0.84, 0, 0, 0, fist);
+        mkAdd(new THREE.BoxGeometry(0.32 * sc, 0.32 * sc, 0.32 * sc), mintCol, 0.92, 0, -0.02 * sc, 0, fist);
+        for (let k = -1; k <= 1; k++) {
+          mkAdd(new THREE.BoxGeometry(0.12 * sc, 0.14 * sc, 0.14 * sc), goldCol, 0.9, k * 0.13 * sc, -0.25 * sc, 0.14 * sc, fist);
+        }
+        mkAdd(new THREE.TorusGeometry(0.24 * sc, 0.036 * sc, 4, 8), goldCol, 0.9, 0, 0.25 * sc, 0, fist).rotation.x = Math.PI / 2;
+        primary.add(fist);
+      }
+
+      halo.position.y = 0.08;
+      const hOuter = mkAdd(new THREE.RingGeometry(0.92 * sc, 1.18 * sc, 8), jadeCol, 0.86, 0, 0, 0, halo, 6);
+      hOuter.rotation.x = -Math.PI / 2;
+      const hInner = mkAdd(new THREE.RingGeometry(0.48 * sc, 0.64 * sc, 6), goldCol, 0.88, 0, 0.02, 0, halo, 6);
+      hInner.rotation.x = -Math.PI / 2;
+
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        const crys = mkAdd(
+          new THREE.OctahedronGeometry(0.14 * sc, 0),
+          i % 2 === 0 ? jadeCol : goldCol,
+          0.92,
+          Math.sin(ang) * 0.78 * sc,
+          0.32 * sc,
+          Math.cos(ang) * 0.78 * sc
+        );
+        subs.push({ mesh: crys, dx: Math.sin(ang), dy: 0.75, dz: Math.cos(ang), spin: 5.2, phase: ang });
+      }
     }
 
     this.fx.push({
@@ -4103,6 +4141,162 @@ export class FxSystem {
         subs,
       },
     });
+  }
+
+  /**
+   * Cute bouncy star/bubble sparkle pop for skills & buffs ("สไตล์น่ารัก").
+   */
+  public cuteStarPop(
+    x: number,
+    y: number,
+    z: number,
+    c: number,
+    scale = 1,
+    count = 6
+  ): void {
+    const sc = Math.max(0.65, Math.min(1.6, scale));
+    const cap = Math.min(count, 10);
+    for (let i = 0; i < cap && this.ps.length < this.maxParticles; i++) {
+      const ang = (i / Math.max(1, cap)) * Math.PI * 2 + rnd(-0.28, 0.28);
+      const spd = rnd(0.8, 2.0) * sc;
+      const sz = rnd(0.028, 0.048) * sc;
+      const isBubble = i % 2 === 1;
+      this.spawnParticle(
+        isBubble ? this.sphGeo : this.octGeo,
+        x + Math.sin(ang) * 0.14 * sc,
+        y + rnd(0.18, 0.55) * sc,
+        z + Math.cos(ang) * 0.14 * sc,
+        isBubble ? 0xfff8dc : c,
+        c,
+        sz,
+        isBubble ? sz : sz * 1.35,
+        sz,
+        Math.sin(ang) * spd,
+        rnd(1.4, 3.1) * sc,
+        Math.cos(ang) * spd,
+        rnd(0.28, 0.46),
+        { opacity: 0.92, grav: 2.2, drag: 3.4, spin: isBubble ? 4 : 11, floor: y + 0.02 }
+      );
+    }
+  }
+
+  /**
+   * Dedicated cute graphic VFX for status procs, debuffs, counters, mark detonation & Hulk transformation.
+   */
+  public statusProcFx(
+    kind: 'poison' | 'burn' | 'bleed' | 'armorBreak' | 'vuln' | 'weaken' | 'counter' | 'detonate' | 'hulkTransform',
+    x: number,
+    y: number,
+    z: number,
+    scale = 1
+  ): void {
+    const sc = Math.max(0.65, Math.min(1.8, scale));
+    if (kind === 'poison') {
+      if (this.fx.length < this.maxFx + 10) this.wave(x, z, 0xa866ff, 0.52 * sc, y + 0.04);
+      for (let i = 0; i < 4 && this.ps.length < this.maxParticles; i++) {
+        const ang = rnd(0, Math.PI * 2);
+        const r = rnd(0.08, 0.28) * sc;
+        const sz = rnd(0.032, 0.056) * sc;
+        this.spawnParticle(
+          this.sphGeo,
+          x + Math.sin(ang) * r,
+          y + rnd(0.18, 0.42),
+          z + Math.cos(ang) * r,
+          i % 2 === 0 ? 0xb874ff : 0x62f29c,
+          0x8c3dff,
+          sz,
+          sz,
+          sz,
+          rnd(-0.25, 0.25),
+          rnd(1.1, 1.8) * sc,
+          rnd(-0.25, 0.25),
+          rnd(0.32, 0.52),
+          { opacity: 0.88, grav: -1.4, drag: 2.2, spin: 4 }
+        );
+      }
+      return;
+    }
+    if (kind === 'burn') {
+      if (this.fx.length < this.maxFx + 10) this.wave(x, z, 0xff8a38, 0.52 * sc, y + 0.04);
+      for (let i = 0; i < 4 && this.ps.length < this.maxParticles; i++) {
+        const ang = rnd(0, Math.PI * 2);
+        const sz = rnd(0.028, 0.048) * sc;
+        this.spawnParticle(
+          this.octGeo,
+          x + Math.sin(ang) * 0.16 * sc,
+          y + rnd(0.14, 0.36),
+          z + Math.cos(ang) * 0.16 * sc,
+          i % 2 === 0 ? 0xff9a3c : 0xffe46b,
+          0xff6818,
+          sz * 0.85,
+          sz * 1.45,
+          sz * 0.85,
+          Math.sin(ang) * 0.4,
+          rnd(1.4, 2.3) * sc,
+          Math.cos(ang) * 0.4,
+          rnd(0.28, 0.46),
+          { opacity: 0.92, grav: -1.6, drag: 2.4, spin: 9 }
+        );
+      }
+      return;
+    }
+    if (kind === 'bleed') {
+      if (this.fx.length < this.maxFx + 10) this.flash(x, y + 0.38, z, 0xff4668, 0.46 * sc, 0.14);
+      for (let i = 0; i < 4 && this.ps.length < this.maxParticles; i++) {
+        const ang = rnd(0, Math.PI * 2);
+        const sz = rnd(0.026, 0.042) * sc;
+        this.spawnParticle(
+          this.octGeo,
+          x + Math.sin(ang) * 0.14 * sc,
+          y + 0.36 * sc,
+          z + Math.cos(ang) * 0.14 * sc,
+          i % 2 === 0 ? 0xff3b5c : 0xffa8b8,
+          0xd81b44,
+          sz,
+          sz * 1.25,
+          sz,
+          Math.sin(ang) * rnd(0.9, 1.6),
+          rnd(1.2, 2.0),
+          Math.cos(ang) * rnd(0.9, 1.6),
+          rnd(0.24, 0.38),
+          { opacity: 0.94, grav: 7.5, drag: 2.8, spin: 10, floor: y + 0.02 }
+        );
+      }
+      return;
+    }
+    if (kind === 'armorBreak') {
+      this.wave(x, z, 0xffcc44, 0.72 * sc, y + 0.05);
+      this.cuteStarPop(x, y + 0.25, z, 0xffd24a, 0.95 * sc, 6);
+      return;
+    }
+    if (kind === 'vuln') {
+      this.wave(x, z, 0xff62b8, 0.72 * sc, y + 0.05);
+      this.cuteStarPop(x, y + 0.35, z, 0xff78c8, 0.9 * sc, 5);
+      return;
+    }
+    if (kind === 'weaken') {
+      this.wave(x, z, 0x9e8cff, 0.68 * sc, y + 0.05);
+      this.cuteStarPop(x, y + 0.28, z, 0xb8a8ff, 0.85 * sc, 5);
+      return;
+    }
+    if (kind === 'counter') {
+      this.wave(x, z, 0x62f2ff, 0.82 * sc, y + 0.06);
+      this.guardDeflectCross(x, y + 0.42, z, 0x64f4ff, rnd(0, Math.PI));
+      this.cuteStarPop(x, y + 0.38, z, 0xffe47a, 1.05 * sc, 6);
+      return;
+    }
+    if (kind === 'detonate') {
+      this.wave(x, z, 0xff58a8, 1.05 * sc, y + 0.06);
+      this.wave(x, z, 0xb866ff, 0.74 * sc, y + 0.09);
+      this.flash(x, y + 0.42, z, 0xfff0fa, 0.88 * sc, 0.16);
+      this.cuteStarPop(x, y + 0.4, z, 0xff66ba, 1.25 * sc, 8);
+      return;
+    }
+    // 'hulkTransform': Giant cute emerald Hulk power-up burst!
+    this.wave(x, z, 0x34e86a, 1.38 * sc, y + 0.05);
+    this.wave(x, z, 0xffe066, 0.96 * sc, y + 0.08);
+    this.skillBurst(x, y, z, 0x34e86a, 1.32 * sc, 0, true);
+    this.cuteStarPop(x, y + 0.45, z, 0x52ff88, 1.45 * sc, 10);
   }
 
   /**
@@ -5600,6 +5794,13 @@ export class FxSystem {
           const dropEase = Math.pow(drop, 2.2);
           swf.primary.position.y = (2.0 - dropEase * 1.78) * sc;
           swf.primary.rotation.y += 1.4 * dt;
+        } else if (swf.ln === 12) {
+          // Twin Hulk Spirit Fists bounce-slam onto the ground seal!
+          const slamT = Math.min(1, k / 0.32);
+          const slamEase = Math.pow(slamT, 2.1);
+          const bounce = k > 0.32 ? Math.abs(Math.sin((k - 0.32) * 14)) * 0.16 * (1 - k) : 0;
+          swf.primary.position.y = (1.95 - slamEase * 1.62 + bounce) * sc;
+          swf.primary.scale.setScalar(0.88 + ease * 0.28);
         } else {
           // Eclipse shadow ring spin
           swf.primary.rotation.z += 3.8 * dt;
@@ -5624,6 +5825,11 @@ export class FxSystem {
               const r = Math.max(0.14, 0.96 * (1 - hitIn * 0.85)) * sc;
               sub.mesh.position.set(Math.sin(sub.phase) * r, (0.78 - hitIn * 0.25) * sc, Math.cos(sub.phase) * r);
               sub.mesh.rotation.z += sub.spin * dt;
+            } else if (swf.ln === 12) {
+              const ang = sub.phase + k * 3.8;
+              const rad = (0.68 + ease * 0.44) * sc;
+              sub.mesh.position.set(Math.sin(ang) * rad, (0.28 + ease * 0.95) * sc, Math.cos(ang) * rad);
+              sub.mesh.rotation.y += sub.spin * dt;
             } else if (sub.spin !== 0) {
               sub.mesh.rotation.y += sub.spin * dt;
             }
