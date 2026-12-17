@@ -33,11 +33,15 @@ import {
   getWeaponCombatProfile,
 } from '../game/gear';
 import {
+  HAIR_COLOR_LABELS,
+  SKIN_TONE_LABELS,
   ensureDiscipleLook,
+  getBuildDescriptor,
   getBustDescriptor,
   getHairStyleLabel,
 } from '../game/appearance';
 import type { SkySectEngine } from '../game/engine';
+import { resolveDiscipleGender } from '../game/portraitStudio';
 import { getIslandExpandReqSectLv } from '../game/sectLevel';
 import { getActiveCharSkin, getActiveWeaponSkin, getWeaponSkinDef } from '../game/skins';
 import type { EnhanceTarget, GearSlot, LineageSkillDef } from '../types/game';
@@ -254,6 +258,7 @@ export function RosterModal({
   }>({ col: 'cp', dir: 'desc' });
   const [dismissMode, setDismissMode] = useState(false);
   const [confirmDismissVsIdx, setConfirmDismissVsIdx] = useState<number | null>(null);
+  const [confirmCraftScrollOpen, setConfirmCraftScrollOpen] = useState(false);
   const [, setTick] = useState(0);
 
   const toggleRosterSort = (col: RosterSortCol) => {
@@ -1275,14 +1280,17 @@ export function RosterModal({
                           onRotateYaw={(delta) => setHeroYaw((y) => (y + delta + 360) % 360)}
                         >
                           {d.ln < 0 && previewWpnDef ? (
-                            <SkinArtwork
-                              kind="char"
-                              skinId=""
+                            <CharacterPortrait
+                              key={`hero-${vsIdx}-pre-${previewWpnDef.id}`}
+                              kind="disciple"
+                              disciple={{ ...d, ln: previewWpnDef.ln }}
+                              vsIdx={vsIdx}
                               ln={previewWpnDef.ln}
-                              partnerSkinId={previewWpnDef.id}
-                              gender={d.g === 1 ? 1 : 0}
+                              weaponSkinId={previewWpnDef.id}
                               fullBody
                               yawDeg={heroYaw}
+                              accentColor={tc}
+                              alt={d.name || `#${id}`}
                             />
                           ) : (
                             <CharacterPortrait
@@ -1335,25 +1343,66 @@ export function RosterModal({
                             <i className="isSky" style={{ width: `${xpPct}%` }} />
                           </div>
                         </div>
-                        <div className="smListSub">
-                          🎨 สกินอาวุธ:{' '}
-                          <b style={{ color: '#2a1d0f' }}>
-                            {activeWpnSkin ? activeWpnSkin.name : 'ยังไม่ปลุกสาย'}
-                          </b>
-                        </div>
                         {(() => {
-                          const heroLook = ensureDiscipleLook(d, id);
-                          const isFemale = Boolean(d.g);
-                          const hairLabel = getHairStyleLabel(isFemale ? 1 : 0, heroLook.hairStyle);
+                          const heroGender = resolveDiscipleGender(d, vsIdx);
+                          const heroLook = ensureDiscipleLook(d, vsIdx);
+                          const activeCharSkin =
+                            d.ln >= 0 ? getActiveCharSkin(skins, d.ln) : undefined;
+                          const shownWpnSkin =
+                            d.ln >= 0 &&
+                            activeWpnSkin &&
+                            (activeWpnSkin.rarity > 0 || !d.eq?.weapon?.style)
+                              ? activeWpnSkin
+                              : undefined;
+                          const hairLabel = getHairStyleLabel(heroGender, heroLook.hairStyle);
+                          const hairColorLabel =
+                            HAIR_COLOR_LABELS[
+                              Math.abs(heroLook.hairColorIdx | 0) % HAIR_COLOR_LABELS.length
+                            ];
+                          const skinToneLabel =
+                            SKIN_TONE_LABELS[
+                              Math.abs(heroLook.skinIdx | 0) % SKIN_TONE_LABELS.length
+                            ];
+                          const hairColorDesc =
+                            activeCharSkin?.hairCol != null
+                              ? `สีตามชุด ${activeCharSkin.name}`
+                              : hairColorLabel;
                           return (
-                            <div className="smListSub">
-                              ✨ ลักษณะ:{' '}
-                              <b style={{ color: '#2a1d0f' }}>
-                                {isFemale
-                                  ? `หญิง · ทรง${hairLabel} · ${getBustDescriptor(heroLook.bustScale)}`
-                                  : `ชาย · ทรง${hairLabel}`}
-                              </b>
-                            </div>
+                            <>
+                              <div className="smListSub">
+                                {previewWpnDef ? (
+                                  <>
+                                    🎨 ลองสกิน:{' '}
+                                    <b style={{ color: '#2a1d0f' }}>{previewWpnDef.name}</b>
+                                  </>
+                                ) : shownWpnSkin ? (
+                                  <>
+                                    🎨 สกินอาวุธ:{' '}
+                                    <b style={{ color: '#2a1d0f' }}>{shownWpnSkin.name}</b>
+                                  </>
+                                ) : d.eq?.weapon ? (
+                                  <>
+                                    ⚔️ อาวุธที่ถือ:{' '}
+                                    <b style={{ color: '#2a1d0f' }}>{d.eq.weapon.name}</b>
+                                  </>
+                                ) : (
+                                  <>
+                                    ⚔️ อาวุธ:{' '}
+                                    <b style={{ color: '#2a1d0f' }}>
+                                      {d.ln < 0 ? 'ยังไม่ปลุกสาย' : 'อาวุธประจำสาย'}
+                                    </b>
+                                  </>
+                                )}
+                              </div>
+                              <div className="smListSub">
+                                ✨ ลักษณะ:{' '}
+                                <b style={{ color: '#2a1d0f' }}>
+                                  {heroGender === 1
+                                    ? `หญิง · ผิว${skinToneLabel} · ทรง${hairLabel} (${hairColorDesc}) · ${getBustDescriptor(heroLook.bustScale)}`
+                                    : `ชาย · ผิว${skinToneLabel} · ทรง${hairLabel} (${hairColorDesc}) · ${getBuildDescriptor(heroLook.heightCm, heroLook.weightKg)}`}
+                                </b>
+                              </div>
+                            </>
                           );
                         })()}
                       </div>
@@ -2249,14 +2298,9 @@ export function RosterModal({
                       type="button"
                       className="smBtn isPri"
                       disabled={!canCraftScroll}
-                      onClick={() => {
-                        if (engine.craftLineageScroll()) {
-                          setTick((t) => t + 1);
-                          onRefresh?.();
-                        }
-                      }}
+                      onClick={() => setConfirmCraftScrollOpen(true)}
                     >
-                      📜 หลอมยันต์ ({LINEAGE_SCROLL_CRAFT_COST.gems}🪙+{LINEAGE_SCROLL_CRAFT_COST.es}🔮)
+                      📜 แลกยันต์เปลี่ยนสาย ({LINEAGE_SCROLL_CRAFT_COST.gems}🪙+{LINEAGE_SCROLL_CRAFT_COST.es}🔮)
                     </button>
                   ) : (
                     <button
@@ -2391,6 +2435,82 @@ export function RosterModal({
                     }}
                   >
                     🚪 ยืนยันปลดศิษย์
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {confirmCraftScrollOpen && (() => {
+          const curGems = Math.floor(engine.gems);
+          const curEs = Math.floor(engine.sect.st.es);
+          const curScrolls = engine.sect.getLineageScrolls();
+          const canConfirm =
+            curGems >= LINEAGE_SCROLL_CRAFT_COST.gems && curEs >= LINEAGE_SCROLL_CRAFT_COST.es;
+          return (
+            <div className="smSheetBackdrop" onClick={() => setConfirmCraftScrollOpen(false)}>
+              <div className="smSheet" onClick={(e) => e.stopPropagation()}>
+                <div className="smHead">
+                  <div className="smHeadRow">
+                    <h3 className="smTitle">📜 ยืนยันแลกยันต์เปลี่ยนสาย</h3>
+                    <button
+                      type="button"
+                      className="smClose"
+                      aria-label="ปิด"
+                      onClick={() => setConfirmCraftScrollOpen(false)}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+                <div className="smBody">
+                  <div className="smBox isReady isRow">
+                    <div className="smListMain">
+                      <div className="smListTitle">📜 ยันต์เปลี่ยนสาย ×1</div>
+                      <div className="smListSub">
+                        มีอยู่ {curScrolls.toLocaleString('en')} → {(curScrolls + 1).toLocaleString('en')} ใบ (ใช้เปลี่ยนสายศิษย์ที่เคยเลือกสายแล้ว)
+                      </div>
+                    </div>
+                  </div>
+                  <div className="smStats is2">
+                    <div className="smStat">
+                      <span>🪙 ใช้เหรียญ</span>
+                      <b className={curGems >= LINEAGE_SCROLL_CRAFT_COST.gems ? 'smOk' : 'smLack'}>
+                        {LINEAGE_SCROLL_CRAFT_COST.gems.toLocaleString('en')} (เหลือ{' '}
+                        {Math.max(0, curGems - LINEAGE_SCROLL_CRAFT_COST.gems).toLocaleString('en')})
+                      </b>
+                    </div>
+                    <div className="smStat">
+                      <span>🔮 ใช้แก่นอสูร</span>
+                      <b className={curEs >= LINEAGE_SCROLL_CRAFT_COST.es ? 'smOk' : 'smLack'}>
+                        {LINEAGE_SCROLL_CRAFT_COST.es.toLocaleString('en')} (เหลือ{' '}
+                        {Math.max(0, curEs - LINEAGE_SCROLL_CRAFT_COST.es).toLocaleString('en')})
+                      </b>
+                    </div>
+                  </div>
+                </div>
+                <div className="smFoot">
+                  <button
+                    type="button"
+                    className="smBtn"
+                    onClick={() => setConfirmCraftScrollOpen(false)}
+                  >
+                    ยกเลิก
+                  </button>
+                  <button
+                    type="button"
+                    className="smBtn isPri"
+                    disabled={!canConfirm}
+                    onClick={() => {
+                      if (engine.craftLineageScroll()) {
+                        setTick((t) => t + 1);
+                        onRefresh?.();
+                      }
+                      setConfirmCraftScrollOpen(false);
+                    }}
+                  >
+                    ✓ ยืนยันแลก
                   </button>
                 </div>
               </div>

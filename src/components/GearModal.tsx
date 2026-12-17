@@ -1349,18 +1349,74 @@ export function GachaWorkspace({
 
       {/* Fierce Dark Gacha Reveal Sheet */}
       {showResultModal && recentPull.length > 0 && (() => {
+        interface GroupedPullEntry {
+          key: string;
+          item: SkinPullResultItem;
+          count: number;
+          newCount: number;
+          refundCoins: number;
+          refundTickets: number;
+          shards: number;
+          luckTokens: number;
+          firstIdx: number;
+        }
+
+        const groupedMap = new Map<string, GroupedPullEntry>();
+        recentPull.forEach((it, idx) => {
+          const key = `${it.kind}:${it.id}`;
+          const prev = groupedMap.get(key);
+          if (!prev) {
+            groupedMap.set(key, {
+              key,
+              item: it,
+              count: 1,
+              newCount: it.isNew ? 1 : 0,
+              refundCoins: it.refundCoins || 0,
+              refundTickets: it.refundTickets || 0,
+              shards: it.grantedShards || 0,
+              luckTokens: it.bonusLuckTokens || 0,
+              firstIdx: idx,
+            });
+          } else {
+            prev.count += 1;
+            if (it.isNew) {
+              prev.newCount += 1;
+              prev.item = it;
+            }
+            prev.refundCoins += it.refundCoins || 0;
+            prev.refundTickets += it.refundTickets || 0;
+            prev.shards += it.grantedShards || 0;
+            prev.luckTokens += it.bonusLuckTokens || 0;
+          }
+        });
+
+        const groupedPull = Array.from(groupedMap.values());
         const safeIdx = Math.min(focusedResultIdx, recentPull.length - 1);
-        const focusedItem = recentPull[safeIdx] ?? recentPull[0];
+        const targetRawItem = recentPull[safeIdx] ?? recentPull[0];
+        const focusedGroup =
+          groupedPull.find((g) => g.key === `${targetRawItem.kind}:${targetRawItem.id}`) ??
+          groupedPull[0];
+        const focusedItem = focusedGroup.item;
         const focusedDarkRc = DARK_RARITY_INK[focusedItem.rarity] ?? '#ffd54f';
         const focusedLn = LN[focusedItem.ln];
+        const isSinglePull = recentPull.length === 1;
         const newCount = recentPull.filter((x) => x.isNew).length;
         const alreadyEq = skins.equippedWeaponSkinByLineage[focusedItem.ln] === focusedItem.id;
         const totalShards = recentPull.reduce((s, x) => s + (x.grantedShards || 0), 0);
         const dupCoins = recentPull.reduce((s, x) => s + (x.refundCoins || 0), 0);
+        const dupTickets = recentPull.reduce((s, x) => s + (x.refundTickets || 0), 0);
         const dropLuck = recentPull.reduce((s, x) => s + (x.bonusLuckTokens || 0), 0);
 
         const hasImmortalPull = recentPull.some((x) => x.rarity >= 3);
         const bestPullRarity = recentPull.reduce((m, x) => Math.max(m, x.rarity), 1);
+
+        const metaParts: string[] = [];
+        if (newCount > 0) metaParts.push(`ใหม่ ${newCount}`);
+        if (totalShards > 0) metaParts.push(`+${totalShards}🧩`);
+        if (dupCoins > 0) metaParts.push(`+${dupCoins}🪙`);
+        if (dupTickets > 0) metaParts.push(`+${dupTickets}🎫`);
+        if (dropLuck > 0) metaParts.push(`+${dropLuck}🧿`);
+        metaParts.push(`เหลือ ${tickets.toLocaleString('en')}🎫`);
 
         return (
           <div
@@ -1392,17 +1448,14 @@ export function GachaWorkspace({
                     <h3 className="smTitle">
                       {hasImmortalPull
                         ? '🔥 อัญเชิญระดับเซียนสำเร็จ!'
+                        : isSinglePull
+                        ? '⚔️ ผลอัญเชิญ'
                         : `⚔️ ผลอัญเชิญ (${recentPull.length})`}
                     </h3>
-                    <span className="smMeta">
-                      ใหม่ {newCount} · 🎫 {tickets.toLocaleString('en')}
-                      {totalShards > 0 ? ` · +${totalShards}🧩` : ''}
-                      {dupCoins > 0 ? ` · +${dupCoins}🪙` : ''}
-                      {dropLuck > 0 ? ` · +${dropLuck}🧿` : ''}
-                    </span>
+                    <span className="smMeta">{metaParts.join(' · ')}</span>
                   </div>
                   <div className="smHeadRight">
-                    {newCount > 0 && (
+                    {!isSinglePull && newCount > 0 && (
                       <button
                         type="button"
                         className="smBtn isXs isOk"
@@ -1424,38 +1477,48 @@ export function GachaWorkspace({
               </div>
 
               <div className="smBody">
-                <div className={`smRevealGrid${recentPull.length === 1 ? ' isSingle' : ''}`}>
-                  {recentPull.map((it, idx) => {
-                    const rc = DARK_RARITY_INK[it.rarity] ?? '#e2e8f0';
-                    const isFocused = idx === safeIdx;
-                    return (
-                      <button
-                        key={`${revealSeq}_${idx}_${it.id}`}
-                        type="button"
-                        className={`smRevealCell isRevealCard${
-                          it.isNew ? ' isNewPull' : ''
-                        }${it.rarity >= 3 ? ' isMythic' : it.rarity === 2 ? ' isRare' : ''}${
-                          isFocused ? ' on' : ''
-                        }`}
-                        style={{ '--rc': rc, '--reveal-idx': idx } as CSSProperties}
-                        onClick={() => setFocusedResultIdx(idx)}
-                      >
-                        <SkinArtwork
-                          kind={it.kind}
-                          skinId={it.id}
-                          gender={previewGender}
-                          className="smRevealArt"
-                        />
-                        <div className="smListMain">
-                          <b style={{ color: rc }}>{it.name}</b>
-                          <small className={it.isNew ? 'isNewTag' : ''}>
-                            {it.isNew ? 'NEW' : `+${it.refundCoins}🪙`}
-                          </small>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                {!isSinglePull && (
+                  <div className="smRevealGrid">
+                    {groupedPull.map((grp, idx) => {
+                      const it = grp.item;
+                      const rc = DARK_RARITY_INK[it.rarity] ?? '#e2e8f0';
+                      const isFocused = grp.key === focusedGroup.key;
+                      return (
+                        <button
+                          key={`${revealSeq}_${grp.key}`}
+                          type="button"
+                          className={`smRevealCell isRevealCard${
+                            grp.newCount > 0 ? ' isNewPull' : ''
+                          }${it.rarity >= 3 ? ' isMythic' : it.rarity === 2 ? ' isRare' : ''}${
+                            isFocused ? ' on' : ''
+                          }`}
+                          style={{ '--rc': rc, '--reveal-idx': idx } as CSSProperties}
+                          onClick={() => setFocusedResultIdx(grp.firstIdx)}
+                        >
+                          {grp.count > 1 && (
+                            <span className="smRevealCountBadge">×{grp.count}</span>
+                          )}
+                          <SkinArtwork
+                            kind={it.kind}
+                            skinId={it.id}
+                            gender={previewGender}
+                            className="smRevealArt"
+                          />
+                          <div className="smListMain">
+                            <b style={{ color: rc }}>{it.name}</b>
+                            <small className={grp.newCount > 0 ? 'isNewTag' : ''}>
+                              {grp.newCount > 0
+                                ? grp.refundCoins > 0
+                                  ? `NEW +${grp.refundCoins}🪙`
+                                  : 'NEW'
+                                : `+${grp.refundCoins}🪙`}
+                            </small>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 <div
                   key={`spot_${revealSeq}`}
@@ -1472,10 +1535,13 @@ export function GachaWorkspace({
                     <div className="smListTop">
                       <span className="smListTitle" style={{ color: focusedDarkRc }}>
                         {focusedItem.name}
+                        {focusedGroup.count > 1 ? ` ×${focusedGroup.count}` : ''}
                       </span>
-                      <span className={focusedItem.isNew ? 'gachaOwnedMark' : 'gachaDupTag'}>
+                      <span className={focusedGroup.newCount > 0 ? 'gachaOwnedMark' : 'gachaDupTag'}>
                         {SKIN_RARITY_NAME[focusedItem.rarity]} ·{' '}
-                        {focusedItem.isNew ? 'ของใหม่' : `+${focusedItem.refundCoins}🪙`}
+                        {focusedGroup.newCount > 0
+                          ? 'ของใหม่'
+                          : `+${focusedGroup.refundCoins}🪙`}
                       </span>
                     </div>
                     <div className="smListSub">
@@ -1506,14 +1572,14 @@ export function GachaWorkspace({
                   className="smBtn gachaPullBtn isSingle"
                   onClick={() => handlePull('ticket1')}
                 >
-                  ⚔️ สุ่มอีก ×1 ({SKIN_GACHA_COSTS.ticket1}🎫)
+                  ⚔️ สุ่ม ×1 ({SKIN_GACHA_COSTS.ticket1}🎫)
                 </button>
                 <button
                   type="button"
                   className="smBtn gachaPullBtn isTen"
                   onClick={() => handlePull('ticket10')}
                 >
-                  ⚡ สุ่มอีก ×10 ({SKIN_GACHA_COSTS.ticket10}🎫)
+                  ⚡ สุ่ม ×10 ({SKIN_GACHA_COSTS.ticket10}🎫)
                 </button>
               </div>
             </div>

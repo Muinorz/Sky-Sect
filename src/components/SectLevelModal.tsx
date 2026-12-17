@@ -176,6 +176,7 @@ function SectWarehouseView({
   const [whTab, setWhTab] = useState<WarehouseSubTab>('overview');
   const [selectedCatId, setSelectedCatId] = useState<string>('');
   const [sandboxOpen, setSandboxOpen] = useState(false);
+  const [confirmCraftScrollOpen, setConfirmCraftScrollOpen] = useState(false);
   const [adjStep, setAdjStep] = useState<number>(100);
 
   const st = engine.sect.st;
@@ -338,10 +339,8 @@ function SectWarehouseView({
                     engine.gems < LINEAGE_SCROLL_CRAFT_COST.gems ||
                     st.es < LINEAGE_SCROLL_CRAFT_COST.es
                   }
-                  title={`หลอม ${LINEAGE_SCROLL_CRAFT_COST.gems}🪙 + ${LINEAGE_SCROLL_CRAFT_COST.es}🔮`}
-                  onClick={() => {
-                    if (engine.craftLineageScroll()) onRefresh();
-                  }}
+                  title={`แลก ${LINEAGE_SCROLL_CRAFT_COST.gems}🪙 + ${LINEAGE_SCROLL_CRAFT_COST.es}🔮`}
+                  onClick={() => setConfirmCraftScrollOpen(true)}
                 >
                   +1
                 </button>
@@ -655,6 +654,79 @@ function SectWarehouseView({
           </div>
         </div>
       )}
+
+      {confirmCraftScrollOpen && (() => {
+        const curGems = Math.floor(engine.gems);
+        const curEs = Math.floor(st.es);
+        const curScrolls = engine.sect.getLineageScrolls();
+        const canConfirm =
+          curGems >= LINEAGE_SCROLL_CRAFT_COST.gems && curEs >= LINEAGE_SCROLL_CRAFT_COST.es;
+        return (
+          <div className="smSheetBackdrop" onClick={() => setConfirmCraftScrollOpen(false)}>
+            <div className="smSheet" onClick={(e) => e.stopPropagation()}>
+              <div className="smHead">
+                <div className="smHeadRow">
+                  <h3 className="smTitle">📜 ยืนยันแลกยันต์เปลี่ยนสาย</h3>
+                  <button
+                    type="button"
+                    className="smClose"
+                    aria-label="ปิด"
+                    onClick={() => setConfirmCraftScrollOpen(false)}
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+              <div className="smBody">
+                <div className="smBox isReady isRow">
+                  <div className="smListMain">
+                    <div className="smListTitle">📜 ยันต์เปลี่ยนสาย ×1</div>
+                    <div className="smListSub">
+                      มีอยู่ {curScrolls.toLocaleString('en')} → {(curScrolls + 1).toLocaleString('en')} ใบ (ใช้เปลี่ยนสายศิษย์ที่เคยเลือกสายแล้ว)
+                    </div>
+                  </div>
+                </div>
+                <div className="smStats is2">
+                  <div className="smStat">
+                    <span>🪙 ใช้เหรียญ</span>
+                    <b className={curGems >= LINEAGE_SCROLL_CRAFT_COST.gems ? 'smOk' : 'smLack'}>
+                      {LINEAGE_SCROLL_CRAFT_COST.gems.toLocaleString('en')} (เหลือ{' '}
+                      {Math.max(0, curGems - LINEAGE_SCROLL_CRAFT_COST.gems).toLocaleString('en')})
+                    </b>
+                  </div>
+                  <div className="smStat">
+                    <span>🔮 ใช้แก่นอสูร</span>
+                    <b className={curEs >= LINEAGE_SCROLL_CRAFT_COST.es ? 'smOk' : 'smLack'}>
+                      {LINEAGE_SCROLL_CRAFT_COST.es.toLocaleString('en')} (เหลือ{' '}
+                      {Math.max(0, curEs - LINEAGE_SCROLL_CRAFT_COST.es).toLocaleString('en')})
+                    </b>
+                  </div>
+                </div>
+              </div>
+              <div className="smFoot">
+                <button
+                  type="button"
+                  className="smBtn"
+                  onClick={() => setConfirmCraftScrollOpen(false)}
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="button"
+                  className="smBtn isPri"
+                  disabled={!canConfirm}
+                  onClick={() => {
+                    if (engine.craftLineageScroll()) onRefresh();
+                    setConfirmCraftScrollOpen(false);
+                  }}
+                >
+                  ✓ ยืนยันแลก
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </>
   );
 }
@@ -1386,7 +1458,7 @@ export function SectLevelModal({
                   <img src={appIconUrl} alt="สำนักเซียนลอยฟ้า" className="smSectArtImg" />
                   <CharacterPortrait
                     kind="master"
-                    masterSeed={0}
+                    masterSeed={engine.sect.MA?.g ?? 0}
                     accentColor={buffs.color}
                     alt="เจ้าสำนัก"
                     className="smSectMasterBadge"
@@ -1541,7 +1613,7 @@ export function SectLevelModal({
                       <img src={appIconUrl} alt={currentStoryEntry.title} className="smSectArtImg" />
                       <CharacterPortrait
                         kind="master"
-                        masterSeed={0}
+                        masterSeed={engine.sect.MA?.g ?? 0}
                         accentColor={buffs.color}
                         alt="เจ้าสำนัก"
                         className="smSectMasterBadge"

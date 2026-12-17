@@ -816,11 +816,15 @@ export function resolveDiscipleFullBody(
         ? getCharSkinDef(skinOverride.charSkinId)
         : getActiveCharSkin(activePortraitSkins, d.ln)
       : undefined;
-  const wpnSkin =
+  const rawWpnSkin =
     d.ln >= 0
       ? skinOverride?.weaponSkinId
         ? getWeaponSkinDef(skinOverride.weaponSkinId)
         : getActiveWeaponSkin(activePortraitSkins, d.ln)
+      : undefined;
+  const wpnSkin =
+    rawWpnSkin && (skinOverride?.weaponSkinId || rawWpnSkin.rarity > 0 || !d.eq?.weapon?.style)
+      ? rawWpnSkin
       : undefined;
 
   const eqSig = [

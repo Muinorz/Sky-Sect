@@ -882,15 +882,6 @@ export function BlacksmithWorkspace({
           )}
 
           <div
-            key={
-              activeForging
-                ? `ritual_${activeForging.seq}_${activeForging.phase}`
-                : activeAscending
-                ? `ascend_${activeAscending.seq}_${activeAscending.phase}`
-                : activeAnim
-                ? `wrap_${activeAnim.seq}`
-                : `wrap_idle_${target}`
-            }
             className={`forgeAnvilFrame smAnvilWrap ${stageModeClass}${
               activeForging
                 ? ` isRitual-${activeForging.phase}`
@@ -1011,10 +1002,7 @@ export function BlacksmithWorkspace({
               <span className="forgeTierTag" style={{ color: tierInk, borderColor: tierInk }}>
                 {dispTierMeta.label}
               </span>
-              <span
-                key={activeAnim?.mode === 'ascend' ? `stars_${activeAnim.seq}` : 'stars_idle'}
-                className={`forgeStarsSlot${activeAnim?.mode === 'ascend' ? ' smithyStarBurst' : ''}`}
-              >
+              <span className={`forgeStarsSlot${activeAnim?.mode === 'ascend' ? ' smithyStarBurst' : ''}`}>
                 <SmithyStars stars={dispStars} />
               </span>
               {activeAscending ? (
@@ -1045,7 +1033,6 @@ export function BlacksmithWorkspace({
                 </span>
               ) : activeAnim ? (
                 <span
-                  key={`badge_${activeAnim.seq}`}
                   className={`forgeVerdictPill is-${activeAnim.mode}${activeAnim.isPeak ? ' isPeak' : ''}`}
                 >
                   {activeAnim.label}
@@ -1116,26 +1103,26 @@ export function BlacksmithWorkspace({
                 : 'ล้มเหลวไม่ลดระดับ · แตะปุ่มตีบวกเพื่อลุ้นจังหวะหลอม'}
             </div>
 
-            {/* Suspense Tempering Gauge (only for Weapon/Armor enhance; Astral Ascension uses progress bar) */}
-            {!isAscendMode && !dispIsMax ? (
-              <div
-                className={`forgeSuspenseGauge ${target === 'armor' ? 'isArmor' : 'isWeapon'} ${heatGaugeMode}`}
-                aria-hidden="true"
-              >
-                <div className="forgeGaugeZone isSuccess" style={{ width: `${clampPct(gaugeRate)}%` }} />
-                <div className="forgeGaugeThreshold" style={{ left: `${clampPct(gaugeRate)}%` }} />
-                <span className={`forgeGaugeNeedle ${heatGaugeMode}`} />
-              </div>
-            ) : (
-              <div className="forgeCrucibleBar" aria-hidden="true">
-                <span className={`forgeCrucibleFill ${heatGaugeMode}`} />
-              </div>
-            )}
+            {/* Fixed-height gauge slot prevents layout bounce across enhance / ascend / max */}
+            <div className="forgeMeterSlot" aria-hidden="true">
+              {!isAscendMode && !dispIsMax ? (
+                <div
+                  className={`forgeSuspenseGauge ${target === 'armor' ? 'isArmor' : 'isWeapon'} ${heatGaugeMode}`}
+                >
+                  <div className="forgeGaugeZone isSuccess" style={{ width: `${clampPct(gaugeRate)}%` }} />
+                  <div className="forgeGaugeThreshold" style={{ left: `${clampPct(gaugeRate)}%` }} />
+                  <span className={`forgeGaugeNeedle ${heatGaugeMode}`} />
+                </div>
+              ) : (
+                <div className="forgeCrucibleBar">
+                  <span className={`forgeCrucibleFill ${heatGaugeMode}`} />
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
         <div
-          key={activeAnim && activeAnim.mode !== 'fail' ? `stats_${activeAnim.seq}` : 'stats_idle'}
           className={`forgeStatGrid smStats is2${
             activeAnim && activeAnim.mode !== 'fail' ? ` isStatPop is-${activeAnim.mode}` : ''
           }`}
@@ -1203,12 +1190,12 @@ export function BlacksmithWorkspace({
             </div>
             <div className="forgeCostRow">
               <span className={starStones >= ascendCost.stones ? 'isReady' : 'isShort'}>
-                🌟 ศิลาดารา {starStones.toLocaleString('en')}/{ascendCost.stones}
+                🌟 {starStones.toLocaleString('en')}/{ascendCost.stones}
               </span>
               <span className={coins >= ascendCost.coins ? 'isReady' : 'isShort'}>
                 🪙 {coins.toLocaleString('en')}/{ascendCost.coins.toLocaleString('en')}
               </span>
-              <span className="forgeMuted">หา 🌟 จากเลเวลสำนัก</span>
+              <span className="forgeMuted">หา 🌟 ที่เลเวลสำนัก</span>
             </div>
           </div>
         ) : (
@@ -1306,7 +1293,7 @@ export function BlacksmithWorkspace({
             disabled={isBusy}
             onClick={onOpenSkinGacha}
           >
-            🎲 หา 🧿 เพิ่ม
+            🎲 หา 🧿
           </button>
         )}
 
@@ -1317,10 +1304,10 @@ export function BlacksmithWorkspace({
             onClick={skipActiveRitual}
           >
             {activeAscending
-              ? '⏩ กำลังเลื่อนขั้นดารา... (แตะเพื่อเปิดผลทันที)'
+              ? '⏩ กำลังเลื่อนขั้นดารา... (เปิดผล)'
               : activeForging?.target === 'armor'
-              ? '⏩ กำลังผนึกเกราะ... (แตะเพื่อเปิดผลทันที)'
-              : '⏩ กำลังหลอม... (แตะเพื่อเปิดผลทันที)'}
+              ? '⏩ กำลังผนึกเกราะ... (เปิดผล)'
+              : '⏩ กำลังหลอม... (เปิดผล)'}
           </button>
         ) : isMax ? (
           <button type="button" className="smBtn gachaPullBtn isTen" disabled>
@@ -1334,7 +1321,7 @@ export function BlacksmithWorkspace({
             onClick={triggerAscend}
           >
             {canAffordAscend
-              ? `🌠 เลื่อนขั้นดารา ${nextStars}★ · ${ascendCost.stones}🌟 ${ascendCost.coins.toLocaleString('en')}🪙`
+              ? `🌠 เลื่อนขั้น ${nextStars}★ · ${ascendCost.stones}🌟 ${ascendCost.coins.toLocaleString('en')}🪙`
               : starStones < ascendCost.stones
               ? `🌟 ศิลาดาราไม่พอ (${starStones}/${ascendCost.stones})`
               : `🪙 เหรียญไม่พอ (${coins.toLocaleString('en')}/${ascendCost.coins.toLocaleString('en')})`}
@@ -1348,8 +1335,8 @@ export function BlacksmithWorkspace({
           >
             {canAffordEnhance
               ? target === 'armor'
-                ? `🛡️ ผนึกเกราะ +${nextLv} · ${enhanceCostCoins.toLocaleString('en')}🪙 (${rates.totalRate}%)`
-                : `🔨 หลอมตีบวก +${nextLv} · ${enhanceCostCoins.toLocaleString('en')}🪙 (${rates.totalRate}%)`
+                ? `🛡️ ผนึก +${nextLv} · ${enhanceCostCoins.toLocaleString('en')}🪙 (${rates.totalRate}%)`
+                : `🔨 ตีบวก +${nextLv} · ${enhanceCostCoins.toLocaleString('en')}🪙 (${rates.totalRate}%)`
               : `🪙 เหรียญไม่พอ (${coins.toLocaleString('en')}/${enhanceCostCoins.toLocaleString('en')})`}
           </button>
         )}

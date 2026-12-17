@@ -13,6 +13,7 @@ import {
   getBustDescriptor,
   getHairStyleLabel,
 } from '../game/appearance';
+import { resolveDiscipleGender } from '../game/portraitStudio';
 import type { SkySectEngine } from '../game/engine';
 import type { RecruitCandidate } from '../types/game';
 import { fmtCompactRes, toLightInk } from '../utils/hudHelpers';
@@ -322,9 +323,11 @@ export function RecruitModal({ engine, onRefresh, onClose }: RecruitModalProps) 
                   const bonusPct = Math.round((gm.baseMul - 1) * 100);
                   const costInfo = engine.getRecruitHireCost(cand);
                   const cp = Math.round(engine.sect.cp(cand.d));
+                  const gender = resolveDiscipleGender(cand.d);
+                  if (cand.d.g !== gender) cand.d.g = gender;
                   const look = ensureDiscipleLook(cand.d);
-                  const isFemale = Boolean(cand.d.g);
-                  const hairLabel = getHairStyleLabel(isFemale ? 1 : 0, look.hairStyle);
+                  const isFemale = gender === 1;
+                  const hairLabel = getHairStyleLabel(gender, look.hairStyle);
                   const lookDesc = isFemale
                     ? `หญิง · ${hairLabel} · ${getBustDescriptor(look.bustScale)}`
                     : `ชาย · ${hairLabel}`;

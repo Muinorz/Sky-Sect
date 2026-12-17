@@ -235,8 +235,13 @@ export function rollDiscipleLook(gender: number = 0, seed?: number): DiscipleLoo
 }
 
 export function ensureDiscipleLook(d: DiscipleData, fallbackSeed = 0): DiscipleLook {
+  const resolvedGender: 0 | 1 =
+    d.g === 1 ? 1 : d.g === 0 ? 0 : Math.abs(fallbackSeed | 0) % 2 ? 1 : 0;
   const existing = d.look;
-  const seed = hashLookSeed(`${d.name || 'disciple'}_${d.ln}_${d.g ?? 0}`, fallbackSeed + 17);
+  const seed = hashLookSeed(
+    `${d.name || 'disciple'}_${d.ln}_${resolvedGender}`,
+    fallbackSeed + 17
+  );
   if (
     existing &&
     Number.isFinite(existing.skinIdx) &&
@@ -247,13 +252,19 @@ export function ensureDiscipleLook(d: DiscipleData, fallbackSeed = 0): DiscipleL
     Number.isFinite(existing.heightScale) &&
     Number.isFinite(existing.buildScale)
   ) {
-    if (d.g && !Number.isFinite(existing.bustScale)) {
+    const hairCount = resolvedGender
+      ? FEMALE_HAIR_STYLE_LABELS.length
+      : MALE_HAIR_STYLE_LABELS.length;
+    existing.hairStyle = Math.abs(existing.hairStyle | 0) % hairCount;
+    if (resolvedGender && !Number.isFinite(existing.bustScale)) {
       const bustRng = createSeededLookRng(seed ^ 0x51a7b9d3);
       existing.bustScale = rollBustScale(bustRng);
+    } else if (!resolvedGender) {
+      existing.bustScale = 1;
     }
     return existing;
   }
-  const generated = rollDiscipleLook(d.g ?? (seed & 1), seed);
+  const generated = rollDiscipleLook(resolvedGender, seed);
   d.look = generated;
   return generated;
 }

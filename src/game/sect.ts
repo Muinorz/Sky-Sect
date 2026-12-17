@@ -963,7 +963,7 @@ export class SectSystem {
   }
 
   public fresh(): DiscipleData {
-    return { lv: 1, ex: 0, t: 0, ln: -1, s: [100, 10, 5, 5, 8], hp: 100, st: 'home', isl: -1, eq: {}, look: rollDiscipleLook(0) };
+    return { lv: 1, ex: 0, t: 0, ln: -1, g: 0, s: [100, 10, 5, 5, 8], hp: 100, st: 'home', isl: -1, eq: {}, look: rollDiscipleLook(0) };
   }
 
   private assignDiscipleName(d: DiscipleData, idx: number, extraUsed?: Set<string>): void {
@@ -1056,6 +1056,9 @@ export class SectSystem {
       house: data.house ?? null,
       onboard: data.onboard ?? { step: 'greet', sub: 0, t: 0 },
     };
+    if (d.g !== 0 && d.g !== 1) {
+      d.g = (this.world.vs.length % 2 ? 1 : 0);
+    }
     ensureDiscipleGear(d);
     ensureDiscipleLook(d, this.world.vs.length);
     ensureDiscipleQuest(d, Math.max(1, this.st?.un || 1), { hasFarm: this.hasSectFarm() });
@@ -14603,10 +14606,14 @@ export class SectSystem {
       const fromSave = i >= 0 ? this.st.dis[i] : undefined;
       v.sx = fromSave || this.createNoviceDisciple(Math.max(0, i));
       const d = v.sx;
-      this.assignDiscipleName(d, Math.max(0, i));
+      const safeSlot = Math.max(0, i);
+      if (d.g !== 0 && d.g !== 1) {
+        d.g = safeSlot % 2 ? 1 : 0;
+      }
+      this.assignDiscipleName(d, safeSlot);
       d.eq = d.eq || {};
       ensureDiscipleGear(d);
-      ensureDiscipleLook(d, Math.max(0, i));
+      ensureDiscipleLook(d, safeSlot);
       if (fromSave) {
         if (!d.house?.built && !d.onboard) {
           d.onboard = { step: 'gather', sub: 0, t: 0 };

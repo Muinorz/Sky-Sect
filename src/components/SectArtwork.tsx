@@ -4,6 +4,7 @@ import {
   enqueuePortraitTask,
   makeSkinSynthDisciple,
   resolveDiscipleFullBody,
+  resolveDiscipleGender,
   resolveDisciplePortrait,
   resolveGearRender,
   resolveMasterPortrait,
@@ -195,8 +196,9 @@ export function CharacterPortrait({
       : resolveDisciplePortrait(targetDisciple, vsIdx, skinOverride);
   }
 
+  const resolvedGender = disciple ? resolveDiscipleGender(disciple, vsIdx) : gender ? 1 : 0;
   const holdKey = fullBody
-    ? `cp|${kind}|${vsIdx}|${disciple?.name ?? ''}|${disciple?.ln ?? ln}|${charSkinId ?? ''}|${weaponSkinId ?? ''}`
+    ? `cp|${kind}|${vsIdx}|${resolvedGender}|${disciple?.t ?? 0}|${disciple?.name ?? ''}|${disciple?.ln ?? ln}|${charSkinId ?? ''}|${weaponSkinId ?? ''}`
     : null;
   const { url, isUpdating } = usePortraitTask(task, fullBody ? 10 : 2, holdKey);
   const frameStyle = accentColor
