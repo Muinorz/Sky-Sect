@@ -277,7 +277,8 @@ export const ManualControlHud = memo(function ManualControlHud({
   const skills = fa?.skills ?? [];
   const target = manual.nearbyTarget;
   const targetPct = target ? Math.max(0, Math.min(100, Math.round((target.hp / target.maxHp) * 100))) : 0;
-  const workAct = !chargeUnleashing ? manual.workAction : null;
+  const edgeAct = !chargeUnleashing ? manual.edgeJump : null;
+  const workAct = !chargeUnleashing && !edgeAct ? manual.workAction : null;
   const workDeg = workAct ? `${Math.round(Math.max(0, Math.min(100, workAct.pct)) * 3.6)}deg` : '0deg';
   const fmtWorkSec = (sec: number): string => {
     const s = Math.max(0.1, sec);
@@ -347,7 +348,6 @@ export const ManualControlHud = memo(function ManualControlHud({
               <span className="manualTargetName">
                 {target.icon} {target.name}
                 {target.lv ? ` Lv.${target.lv}` : ''}
-                {target.subText ? ` (${target.subText})` : ''}
               </span>
               <span className="manualTargetHpNum">
                 {target.isProgress
@@ -355,6 +355,7 @@ export const ManualControlHud = memo(function ManualControlHud({
                   : `${target.hp.toLocaleString('en')} / ${target.maxHp.toLocaleString('en')}`}
               </span>
             </div>
+            {target.subText && <div className="manualTargetSub">{target.subText}</div>}
             <div className="manualTargetBar">
               <i className="manualTargetFill" style={{ width: `${targetPct}%` }} />
             </div>
@@ -452,7 +453,7 @@ export const ManualControlHud = memo(function ManualControlHud({
             }}
           />
         </div>
-        {!joyOrigin && <span className="rovJoystickHint">แตะลากเดิน · WASD · C โดด/ค้างร่อน</span>}
+        {!joyOrigin && <span className="rovJoystickHint">แตะลากเดิน · WASD · Space ตี/ทำงาน/ข้ามเกาะ</span>}
       </div>
 
       {/* Bottom-Right Compact RoV Action & Skill Wheel */}
@@ -518,11 +519,17 @@ export const ManualControlHud = memo(function ManualControlHud({
             }
             engine?.setManualGlideHeld(false);
           }}
-          title="กระโดด 2 ชั้น / กดค้างร่อนลง (C)"
+          title="กระโดด 2 ชั้น / กดค้างร่อนสั้นๆ (C)"
         >
           <span className="rovBtnIcon">🪽</span>
           <span className="rovBtnLbl">
-            {manual.gliding ? 'ร่อน!' : manual.jumpActive ? (manual.jumpCount < 2 ? 'โดด2!' : 'ลอย!') : 'โดด'}
+            {manual.gliding
+              ? 'ร่อน!'
+              : manual.jumpActive
+              ? manual.jumpCount < 2
+                ? 'โดด2!'
+                : 'ลอย!'
+              : 'โดด'}
           </span>
           <span className="rovKeyTag">C</span>
         </button>
@@ -615,11 +622,13 @@ export const ManualControlHud = memo(function ManualControlHud({
           );
         })}
 
-        {/* Primary Attack / Contextual Work Tool Button */}
+        {/* Primary Attack / Contextual Work Tool / Island-Edge Cross Button */}
         <button
           type="button"
           className={`rovAtkBtn${
-            workAct
+            edgeAct
+              ? ` isEdgeCrossMode${edgeAct.locked ? ' isLocked' : edgeAct.crossing ? ' isCrossing' : ''}`
+              : workAct
               ? ` isWorkMode${workAct.active ? ' isWorking' : ''}`
               : `${chargeReady ? ' isChargeReady' : ''}${
                   chargeUnleashing ? ' isChargeUnleashing' : ''
@@ -639,7 +648,11 @@ export const ManualControlHud = memo(function ManualControlHud({
             engine?.triggerManualAttack();
           }}
           title={
-            workAct
+            edgeAct
+              ? edgeAct.locked
+                ? edgeAct.lockReason || edgeAct.label
+                : `${edgeAct.label} (Space / J)`
+              : workAct
               ? `${workAct.fullLabel} (${fmtWorkSec(workAct.remSec)}) · Space / J`
               : 'โจมตีปกติ / กดปล่อยท่าชาร์จเมื่อสแตกเต็ม (Space / J)'
           }
@@ -647,7 +660,15 @@ export const ManualControlHud = memo(function ManualControlHud({
           {workAct && (workAct.active || workAct.pct > 0) && (
             <span className="rovWorkProgressRing" aria-hidden="true" />
           )}
-          {workAct ? (
+          {edgeAct ? (
+            <span
+              className={`rovAtkStackBadge isEdgeBadge${
+                edgeAct.locked ? ' isLocked' : edgeAct.crossing ? ' isCrossing' : ''
+              }`}
+            >
+              {edgeAct.crossing ? '💨 ข้าม...' : edgeAct.locked ? '🔒 ล็อก' : 'ข้ามเกาะ'}
+            </span>
+          ) : workAct ? (
             <span className={`rovAtkStackBadge isWorkBadge${workAct.active ? ' isActiveWork' : ''}`}>
               {workAct.active
                 ? `${workAct.pct}% · ${fmtWorkSec(workAct.remSec)}`
@@ -662,15 +683,21 @@ export const ManualControlHud = memo(function ManualControlHud({
               </span>
             )
           )}
-          <span className={`rovAtkIcon${workAct?.active ? ' isToolSwing' : ''}`}>
-            {workAct
+          <span className={`rovAtkIcon${workAct?.active && workAct.kind !== 'deliver' ? ' isToolSwing' : ''}`}>
+            {edgeAct
+              ? edgeAct.icon
+              : workAct
               ? workAct.icon
               : chargeReady && fa?.specialAttack
               ? fa.specialAttack.icon
               : basic?.icon || '⚔️'}
           </span>
           <span className="rovAtkText">
-            {workAct
+            {edgeAct
+              ? edgeAct.crossing
+                ? 'ข้าม...'
+                : edgeAct.shortLabel
+              : workAct
               ? workAct.active
                 ? `${workAct.label}...`
                 : workAct.label

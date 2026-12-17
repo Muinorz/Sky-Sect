@@ -16,6 +16,7 @@ import {
   grp,
   mkMesh,
 } from '../materials';
+import { batchStaticMeshes } from '../meshBatch';
 import { getCharSkinDef } from '../skins';
 import {
   EYE_COLOR_GLOW,
@@ -31,7 +32,6 @@ import type { MonsterGroupId } from '../tower';
 import type {
   AvatarRig,
   EquippedSlotVisual,
-  ForgeElement,
   VillagerProfile,
   WorkerSpecialtyId,
 } from '../../types/game';
@@ -72,14 +72,6 @@ export function computeVillagerMinBodyY(bodyPitchX: number, lx: number, rx: numb
   return computeMinBodyYForFeet(0.229, 0.227, -0.037, 0.103, bodyPitchX, lx, rx);
 }
 
-export const ELEMENT_PRIMARY_HEX: Record<ForgeElement, number> = {
-  fire: 0xff7a3c,
-  earth: 0xdfa94c,
-  wind: 0x5cd4a6,
-  water: 0x5db8ff,
-  metal: 0xffd966,
-};
-
 export const GEAR_VISUAL_PALETTE = [
   { primary: 0x8b6742, trim: 0xb9945a, trimEm: 0 },
   { primary: 0x3b7a62, trim: 0xd8e2ec, trimEm: 0 },
@@ -93,7 +85,6 @@ export function resolveGearAccentHex(
 ): number {
   if (!vis) return fallback;
   if (vis.fxColor != null) return vis.fxColor;
-  if (vis.element && ELEMENT_PRIMARY_HEX[vis.element]) return ELEMENT_PRIMARY_HEX[vis.element];
   return GEAR_VISUAL_PALETTE[Math.max(0, Math.min(3, vis.rarity))]?.trim ?? fallback;
 }
 
@@ -3625,6 +3616,26 @@ export function dressAvatar(h: AvatarRig): void {
       m.castShadow = Boolean(mat && !mat.transparent && !mat.polygonOffset && !m.userData?.noHit);
     }
   });
+  // Batch rigid sub-parts of torso/head, limbs, cape, and weapon into ~1-2 draw calls per joint
+  if (h.body) {
+    batchStaticMeshes(h.body, {
+      skip: [...h.leg, ...h.arm, h.cp, h.sw, h.tl, h.ring, h.carryGrp],
+    });
+  }
+  for (let i = 0; i < h.leg.length; i++) batchStaticMeshes(h.leg[i]);
+  for (let i = 0; i < h.arm.length; i++) {
+    batchStaticMeshes(h.arm[i], {
+      skip: [h.forearm?.[i], h.sw, h.tl],
+    });
+  }
+  if (h.forearm) {
+    for (let i = 0; i < h.forearm.length; i++) {
+      batchStaticMeshes(h.forearm[i], { skip: [h.sw, h.tl] });
+    }
+  }
+  if (h.cp) batchStaticMeshes(h.cp);
+  if (h.sw) batchStaticMeshes(h.sw);
+
   h.blob = createBlobShadow(1.0);
   h.blob.scale.set(buildScale, 1, buildScale);
   h.grp.add(h.blob);
@@ -4230,6 +4241,30 @@ export function buildVillagerMesh(
       m.castShadow = Boolean(mat && !mat.transparent && !mat.polygonOffset && !m.userData?.noHit);
     }
   });
+  // Batch rigid villager torso/head, limbs, packs, and tools while keeping articulated joints & toggleable gear intact
+  const vPackSkip: THREE.Object3D[] = u.packs ? Object.values(u.packs) : [];
+  if (u.b) {
+    batchStaticMeshes(u.b, {
+      skip: [...(u.leg || []), ...(u.arm || []), u.backStrap, backMount, ...vPackSkip],
+    });
+  }
+  if (u.leg) {
+    for (let i = 0; i < u.leg.length; i++) batchStaticMeshes(u.leg[i]);
+  }
+  if (u.arm) {
+    for (let i = 0; i < u.arm.length; i++) {
+      batchStaticMeshes(u.arm[i], { skip: [u.forearm?.[i], u.tWrap] });
+    }
+  }
+  if (u.forearm) {
+    for (let i = 0; i < u.forearm.length; i++) {
+      batchStaticMeshes(u.forearm[i], { skip: [u.tWrap] });
+    }
+  }
+  for (const k of Object.keys(tools)) batchStaticMeshes(tools[k]);
+  for (const k of Object.keys(backTools)) batchStaticMeshes(backTools[k]);
+  for (let i = 0; i < vPackSkip.length; i++) batchStaticMeshes(vPackSkip[i]);
+
   const blob = createBlobShadow(0.52);
   blob.scale.set(vBody.buildScale, 1, vBody.buildScale);
   g.add(blob);

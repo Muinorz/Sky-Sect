@@ -57,7 +57,6 @@ import type {
   EnhanceTarget,
   EquipAwakenResult,
   ForgeAltarState,
-  ForgeElement,
   ForgeMold,
   GearItem,
   GearSlot,
@@ -238,7 +237,7 @@ export interface ManualControlHudState {
     subText?: string;
   } | null;
   workAction: {
-    kind: 'job' | 'farm' | 'node' | 'tend' | 'proc';
+    kind: 'job' | 'farm' | 'node' | 'tend' | 'proc' | 'deliver';
     icon: string;
     label: string;
     fullLabel: string;
@@ -246,6 +245,15 @@ export interface ManualControlHudState {
     active: boolean;
     pct: number;
     remSec: number;
+  } | null;
+  edgeJump: {
+    id: string;
+    label: string;
+    shortLabel: string;
+    icon: string;
+    locked: boolean;
+    lockReason?: string;
+    crossing: boolean;
   } | null;
 }
 
@@ -741,6 +749,12 @@ export class SkySectEngine {
   private manualRangeOuter!: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private manualRangeInner!: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private manualRangeCharged!: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  private manualEdgeBeacons: {
+    grp: THREE.Group;
+    ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+    pulse: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+    arrow: THREE.Mesh<THREE.ConeGeometry, THREE.MeshBasicMaterial>;
+  }[] = [];
   private quests: [string, () => boolean, number, number][];
 
   constructor(container: HTMLElement, cb: EngineCallbacks) {
@@ -1008,6 +1022,58 @@ export class SkySectEngine {
     this.manualRangeGrp.add(this.manualRangeInner, this.manualRangeOuter, this.manualRangeCharged);
     this.scene.add(this.manualRangeGrp);
 
+    // Reusable 3D glowing edge jump-point beacons shown during manual control
+    const edgeRingGeo = new THREE.RingGeometry(0.46, 0.56, 32);
+    edgeRingGeo.rotateX(-Math.PI / 2);
+    const edgePulseGeo = new THREE.RingGeometry(0.18, 0.44, 24);
+    edgePulseGeo.rotateX(-Math.PI / 2);
+    const edgeArrowGeo = new THREE.ConeGeometry(0.14, 0.3, 3);
+    edgeArrowGeo.rotateX(Math.PI / 2);
+    for (let bi = 0; bi < 4; bi++) {
+      const bGrp = new THREE.Group();
+      bGrp.name = `__manual_edge_beacon_${bi}__`;
+      bGrp.visible = false;
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0x38f2d8,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+      });
+      const ring = new THREE.Mesh(edgeRingGeo, ringMat);
+      ring.renderOrder = 3;
+
+      const pulseMat = new THREE.MeshBasicMaterial({
+        color: 0x67e8f9,
+        transparent: true,
+        opacity: 0.24,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+      });
+      const pulse = new THREE.Mesh(edgePulseGeo, pulseMat);
+      pulse.renderOrder = 2;
+
+      const arrowMat = new THREE.MeshBasicMaterial({
+        color: 0xa5f3fc,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      });
+      const arrow = new THREE.Mesh(edgeArrowGeo, arrowMat);
+      arrow.position.set(0, 0.06, 0.7);
+      arrow.renderOrder = 4;
+
+      bGrp.add(pulse, ring, arrow);
+      this.scene.add(bGrp);
+      this.manualEdgeBeacons.push({ grp: bGrp, ring, pulse, arrow });
+    }
+
     // Orthographic frustum [-6 .. 92] for crisp depth precision including the Dark Mist sea below
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -6, 92);
 
@@ -1169,12 +1235,13 @@ export class SkySectEngine {
     this.cam.top = hw / a;
     this.cam.bottom = -hw / a;
     this.cam.updateProjectionMatrix();
-    this.shadowFit();
+    this.shadowFit(force);
   }
 
-  public shadowFit(): void {
-    const zoomFactor = Math.max(0.58, Math.min(1.45, this.uz / 0.55));
-    const r = Math.max(10, Math.min(22, (8.5 + this.world.stage * 1.4) * zoomFactor));
+  public shadowFit(force = false): void {
+    const zoomFactor = Math.max(0.58, Math.min(1.25, this.uz / 0.55));
+    const r = Math.max(10, Math.min(18, (8.5 + this.world.stage * 1.3) * zoomFactor));
+    if (!force && Math.abs(r - this.shadowR) < 0.75) return;
     this.shadowR = r;
     Object.assign(this.dirLight.shadow.camera, { left: -r, right: r, top: r, bottom: -r });
     this.dirLight.shadow.camera.updateProjectionMatrix();
@@ -1184,7 +1251,8 @@ export class SkySectEngine {
 
   private updateDirLightShadowPosition(): void {
     if (!this.dirLight.castShadow) return;
-    const texel = (2 * this.shadowR) / 1024;
+    const snapMul = this.uz > 0.9 ? 4 : 1;
+    const texel = ((2 * this.shadowR) / 1024) * snapMul;
     const sx = Math.round(this.camBase.x / texel) * texel;
     const sz = Math.round(this.camBase.z / texel) * texel;
     if (sx === this._lastShadowX && sz === this._lastShadowZ) return;
@@ -1261,7 +1329,8 @@ export class SkySectEngine {
     this.updateDirLightShadowPosition();
     if (this.dirLight.castShadow) {
       this._shadowFrameCounter++;
-      if (this._shadowDirty || (this._shadowFrameCounter & 1) === 0) {
+      const shadowStride = this.uz > 1.2 ? 6 : this.uz > 0.8 || this.perfTier >= 1 ? 4 : 2;
+      if (this._shadowDirty || this._shadowFrameCounter % shadowStride === 0) {
         this.renderer.shadowMap.needsUpdate = true;
         this._shadowDirty = false;
       }
@@ -3445,6 +3514,9 @@ export class SkySectEngine {
     mc.glideHeld = false;
     mc.gliding = false;
     mc.glideBlend = 0;
+    mc.glideBank = 0;
+    mc.glideAirSpeed = 0;
+    mc.glideOpenT = 0;
     mc.glideFxCd = 0;
     mc.reqAtkT = 0;
     mc.reqSkillT = 0;
@@ -3452,6 +3524,7 @@ export class SkySectEngine {
     mc.sectSwingT = 0;
     mc.workActive = false;
     mc.aimYaw = null;
+    mc.crossLeap = null;
     if (prevIdx != null) {
       this.sect.releaseDiscipleFromManualControl(prevIdx);
     }
@@ -3529,6 +3602,9 @@ export class SkySectEngine {
     mc.glideHeld = false;
     mc.gliding = false;
     mc.glideBlend = 0;
+    mc.glideBank = 0;
+    mc.glideAirSpeed = 0;
+    mc.glideOpenT = 0;
     mc.glideFxCd = 0;
     mc.reqAtkT = 0;
     mc.reqSkillT = 0;
@@ -3536,6 +3612,7 @@ export class SkySectEngine {
     mc.sectSwingT = 0;
     mc.workActive = false;
     mc.aimYaw = null;
+    mc.crossLeap = null;
 
     this.sect.clearDiscipleForManualControl(chosenIdx);
 
@@ -3590,22 +3667,29 @@ export class SkySectEngine {
 
   public triggerManualAttack(): void {
     const mc = this.world.manualControl;
-    if (!mc.active || mc.vsIdx == null) return;
+    if (!mc.active || mc.vsIdx == null || mc.crossLeap) return;
     const v = this.world.vs[mc.vsIdx];
     if (!v || !v.sx) return;
     if (v.sx.ko) {
       this.toast('🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่');
       return;
     }
+    if (mc.jumpY <= 0.06 && mc.jumpT <= 0.06 && !mc.workActive && !v.carry) {
+      const st = this.resolveManualRangeStatus();
+      if (st?.edgeJump && !st.edgeJump.crossing && (st.locKind === 'sect' || !st.inRange)) {
+        this.triggerManualEdgeCross();
+        return;
+      }
+    }
     mc.reqAtkT = 0.24;
   }
 
   public triggerManualSkill(idx: number): void {
     const mc = this.world.manualControl;
-    if (!mc.active || mc.vsIdx == null) return;
+    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.workActive) return;
     const v = this.world.vs[mc.vsIdx];
     const d = v?.sx;
-    if (!v || !d) return;
+    if (!v || !d || v.carry) return;
     if (d.ko) {
       this.toast('🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่');
       return;
@@ -3628,10 +3712,10 @@ export class SkySectEngine {
 
   public triggerManualDash(): void {
     const mc = this.world.manualControl;
-    if (!mc.active || mc.vsIdx == null) return;
+    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.workActive) return;
     if (mc.dashCd > 0 || mc.dashT > 0) return;
     const v = this.world.vs[mc.vsIdx];
-    if (!v || !v.sx) return;
+    if (!v || !v.sx || v.carry) return;
     if (v.sx.ko) {
       this.toast('🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่');
       return;
@@ -3665,11 +3749,27 @@ export class SkySectEngine {
     }
   }
 
+  public triggerManualEdgeCross(): void {
+    const mc = this.world.manualControl;
+    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.workActive) return;
+    const v = this.world.vs[mc.vsIdx];
+    if (v?.carry) {
+      this.toast('🏭 นำทรัพยากรไปส่งที่หอคลังแปรรูปก่อน!');
+      return;
+    }
+    const res = this.sect.startManualEdgeCross(mc.vsIdx);
+    if (res.msg) this.toast(res.msg);
+    if (res.ok) {
+      this._frameManualRangeValid = false;
+      this.emitHud();
+    }
+  }
+
   public triggerManualJump(): void {
     const mc = this.world.manualControl;
-    if (!mc.active || mc.vsIdx == null) return;
+    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.workActive) return;
     const v = this.world.vs[mc.vsIdx];
-    if (!v || !v.sx) return;
+    if (!v || !v.sx || v.carry) return;
     if (v.sx.ko) {
       this.toast('🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่');
       return;
@@ -3690,6 +3790,8 @@ export class SkySectEngine {
       mc.jumpPhaseT = 0;
       mc.gliding = false;
       mc.glideBlend = 0;
+      mc.glideBank = 0;
+      mc.glideOpenT = 0;
       mc.jumpDur = MANUAL_JUMP_DURATION;
       mc.jumpH = MANUAL_JUMP_HEIGHT;
       mc.jumpT = MANUAL_JUMP_DURATION;
@@ -3705,6 +3807,8 @@ export class SkySectEngine {
       mc.jumpPhaseT = 0;
       mc.gliding = false;
       mc.glideBlend = 0;
+      mc.glideBank = 0;
+      mc.glideOpenT = 0;
       mc.jumpT = Math.max(mc.jumpT, 0.72);
       const pos = this.getActorWorldPos({ kind: 'disciple', vsIdx: mc.vsIdx });
       if (pos) {
@@ -3722,16 +3826,16 @@ export class SkySectEngine {
   public setManualGlideHeld(held: boolean): void {
     const mc = this.world.manualControl;
     mc.glideHeld = held;
-    if (!held) {
+    if (!held && !mc.crossLeap) {
       mc.gliding = false;
     }
   }
 
   public triggerManualGuard(): void {
     const mc = this.world.manualControl;
-    if (!mc.active || mc.vsIdx == null) return;
+    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.workActive) return;
     const v = this.world.vs[mc.vsIdx];
-    if (!v || !v.sx) return;
+    if (!v || !v.sx || v.carry) return;
     if (v.sx.ko) {
       this.toast('🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่');
       return;
@@ -3756,6 +3860,7 @@ export class SkySectEngine {
       mc.jumpVy = 0;
       mc.jumpCount = 0;
       mc.jumpPhaseT = 0;
+      mc.crossLeap = null;
       const wp = this.getActorWorldPos({ kind: 'disciple', vsIdx: mc.vsIdx });
       const wg = wp ? this.getActorStableGroundY(wp) : 0;
       mc.worldY = wg;
@@ -3767,6 +3872,9 @@ export class SkySectEngine {
       mc.glideHeld = false;
       mc.gliding = false;
       mc.glideBlend = 0;
+      mc.glideBank = 0;
+      mc.glideAirSpeed = 0;
+      mc.glideOpenT = 0;
       this.followActor({ kind: 'disciple', vsIdx: mc.vsIdx });
       this.elT = SkySectEngine.ROV_MANUAL_ELEVATION;
       this.setZoom(SkySectEngine.ROV_MANUAL_ZOOM);
@@ -4134,10 +4242,6 @@ export class SkySectEngine {
     this.saveGame(false);
   }
 
-  public setForgeElement(el: ForgeElement): void {
-    this.sect.setForgeElement(el);
-  }
-
   public setForgeMold(mold: ForgeMold): void {
     this.sect.setForgeMold(mold);
   }
@@ -4444,10 +4548,14 @@ export class SkySectEngine {
         ci += FN(b.t) ? b.l : 0.5;
         if (b.t === 4) this.world.STO += b.l;
 
-        const an_ = b.in && b.in.userData.an;
-        if (an_) an_(adt, this.world.atime);
-        const fn_ = b.in && b.in.userData.fan;
-        if (fn_) fn_.rotation.z += adt * 1.6;
+        const runBldAnim = this.uz <= 1.2 || (this._shadowFrameCounter & 1) === 0;
+        const bldAdt = this.uz <= 1.2 ? adt : adt * 2;
+        if (runBldAnim) {
+          const an_ = b.in && b.in.userData.an;
+          if (an_) an_(bldAdt, this.world.atime);
+          const fn_ = b.in && b.in.userData.fan;
+          if (fn_) fn_.rotation.z += bldAdt * 1.6;
+        }
         if (b.pop < 1) {
           b.pop = Math.min(1, b.pop + adt * 2);
           const q = b.pop - 1;
@@ -4763,6 +4871,9 @@ export class SkySectEngine {
     targetIsBoss: boolean;
     nearbyTarget: ManualControlHudState['nearbyTarget'];
     workAction: ManualControlHudState['workAction'];
+    edgeJump: ManualControlHudState['edgeJump'];
+    onTrainYard: boolean;
+    deliverPos: { x: number; z: number; inRange: boolean } | null;
   } | null {
     const mcState = this.world.manualControl;
     if (!mcState.active || mcState.vsIdx == null) return null;
@@ -4799,6 +4910,7 @@ export class SkySectEngine {
     let inRange = false;
     let nearbyTarget: ManualControlHudState['nearbyTarget'] = null;
     let workAction: ManualControlHudState['workAction'] = null;
+    let deliverPos: { x: number; z: number; inRange: boolean } | null = null;
 
     if (md.st === 'tower' && !mv.towerOnSect) {
       locKind = 'tower';
@@ -4901,6 +5013,9 @@ export class SkySectEngine {
           const isWorkingNow = !!rig?.sectWorkActive && rig.sectWorkTargetKey === stTarget.targetKey;
           const pctVal = isWorkingNow ? Math.max(0, Math.min(100, rig?.sectWorkPct ?? stTarget.pct)) : stTarget.pct;
           const remVal = isWorkingNow ? Math.max(0, rig?.sectWorkRemSec ?? stTarget.remSec) : stTarget.remSec;
+          if (stTarget.kind === 'deliver') {
+            deliverPos = { x: stTarget.x, z: stTarget.z, inRange: stTarget.inRange };
+          }
           nearbyTarget = {
             name: stTarget.fullLabel,
             icon: stTarget.icon,
@@ -4909,7 +5024,14 @@ export class SkySectEngine {
             isBoss: false,
             isProgress: true,
             remSec: remVal,
-            subText: stTarget.nodeHp != null ? `เหลือ ${stTarget.nodeHp}` : undefined,
+            subText:
+              stTarget.kind === 'deliver'
+                ? stTarget.inRange
+                  ? 'ถึงคลังแล้ว!'
+                  : `แบก x${stTarget.nodeHp ?? 1} · ห่าง ${stTarget.dist.toFixed(1)} ม.`
+                : stTarget.nodeHp != null
+                ? `เหลือ ${stTarget.nodeHp}`
+                : undefined,
           };
           if (stTarget.inRange || isWorkingNow) {
             workAction = {
@@ -4927,6 +5049,40 @@ export class SkySectEngine {
       }
     }
 
+    const voidMidZ = this.world.yardStartJ - 4.5;
+    const onTrainYard = locKind === 'sect' && hz >= voidMidZ;
+    let edgeJump: ManualControlHudState['edgeJump'] = null;
+    if (mcState.crossLeap) {
+      edgeJump = {
+        id: 'crossing',
+        label: mcState.crossLeap.label,
+        shortLabel: 'กำลังข้าม',
+        icon: '💨',
+        locked: false,
+        crossing: true,
+      };
+    } else if (
+      !md.ko &&
+      !mv.carry &&
+      !mcState.workActive &&
+      mcState.jumpY <= 0.06 &&
+      mcState.jumpT <= 0.06 &&
+      (locKind === 'sect' || !inRange)
+    ) {
+      const match = this.sect.resolveManualEdgeJump(hx, hz, locKind, zoneIdx, onTrainYard, 0.92);
+      if (match) {
+        edgeJump = {
+          id: match.pt.id,
+          label: match.pt.label,
+          shortLabel: match.pt.shortLabel,
+          icon: match.pt.icon,
+          locked: match.pt.locked,
+          lockReason: match.pt.lockReason,
+          crossing: false,
+        };
+      }
+    }
+
     return {
       locKind,
       zoneIdx,
@@ -4941,6 +5097,9 @@ export class SkySectEngine {
       targetIsBoss,
       nearbyTarget,
       workAction,
+      edgeJump,
+      onTrainYard,
+      deliverPos,
     };
   }
 
@@ -4948,15 +5107,31 @@ export class SkySectEngine {
     const st = this.resolveManualRangeStatus();
     if (!st || !st.visible3d) {
       this.manualRangeGrp.visible = false;
+      for (let i = 0; i < this.manualEdgeBeacons.length; i++) {
+        this.manualEdgeBeacons[i].grp.visible = false;
+      }
       return;
     }
     this.manualRangeGrp.visible = true;
     this.manualRangeGrp.position.set(st.hx, st.groundY + 0.025, st.hz);
-    const r = st.rangeInfo.effectiveRange;
+    const isCarrying = !!st.deliverPos;
+    const isCloseEdge = !isCarrying && !!st.edgeJump && !st.edgeJump.crossing;
+    const isCloseWork = !isCloseEdge && st.locKind === 'sect' && !!st.workAction;
+    const r = isCarrying
+      ? st.deliverPos!.inRange
+        ? 1.55
+        : 0.78
+      : isCloseEdge
+      ? 0.92
+      : isCloseWork
+      ? st.workAction?.kind === 'job' || st.workAction?.kind === 'proc'
+        ? 1.45
+        : 1.15
+      : st.rangeInfo.effectiveRange;
     this.manualRangeOuter.scale.set(r, 1, r);
     this.manualRangeInner.scale.set(r, 1, r);
 
-    if (st.chargeReady && st.rangeInfo.chargedRange > r + 0.02) {
+    if (!isCarrying && !isCloseEdge && !isCloseWork && st.chargeReady && st.rangeInfo.chargedRange > r + 0.02) {
       const cr = st.rangeInfo.chargedRange;
       this.manualRangeCharged.visible = true;
       this.manualRangeCharged.scale.set(cr, 1, cr);
@@ -4964,7 +5139,24 @@ export class SkySectEngine {
       this.manualRangeCharged.visible = false;
     }
 
-    if (st.inRange) {
+    if (isCarrying) {
+      this.manualRangeOuter.material.color.setHex(st.deliverPos!.inRange ? 0x22c55e : 0xfbbf24);
+      this.manualRangeOuter.material.opacity = st.deliverPos!.inRange ? 0.72 : 0.48;
+      this.manualRangeInner.material.color.setHex(st.deliverPos!.inRange ? 0x4ade80 : 0xfde047);
+      this.manualRangeInner.material.opacity = st.deliverPos!.inRange ? 0.1 : 0.06;
+    } else if (isCloseEdge) {
+      if (st.edgeJump?.locked) {
+        this.manualRangeOuter.material.color.setHex(0xf87171);
+        this.manualRangeOuter.material.opacity = 0.62;
+        this.manualRangeInner.material.color.setHex(0xef4444);
+        this.manualRangeInner.material.opacity = 0.08;
+      } else {
+        this.manualRangeOuter.material.color.setHex(0x38f2d8);
+        this.manualRangeOuter.material.opacity = 0.72;
+        this.manualRangeInner.material.color.setHex(0x67e8f9);
+        this.manualRangeInner.material.opacity = 0.1;
+      }
+    } else if (st.inRange || isCloseWork) {
       this.manualRangeOuter.material.color.setHex(0x22c55e);
       this.manualRangeOuter.material.opacity = 0.62;
       this.manualRangeInner.material.color.setHex(0x4ade80);
@@ -4979,6 +5171,73 @@ export class SkySectEngine {
       this.manualRangeOuter.material.opacity = 0.4;
       this.manualRangeInner.material.color.setHex(0x38bdf8);
       this.manualRangeInner.material.opacity = 0.045;
+    }
+
+    const tPulse = this.world.atime;
+    if (st.deliverPos && this.manualEdgeBeacons.length > 0) {
+      // Show glowing golden beacon right at the Warehouse / Factory drop-off spot
+      const b0 = this.manualEdgeBeacons[0];
+      const dp = st.deliverPos;
+      const wave = 0.5 + 0.5 * Math.sin(tPulse * 5.2);
+      b0.grp.visible = true;
+      b0.grp.position.set(dp.x, st.groundY + 0.04, dp.z);
+      b0.grp.rotation.y = Math.atan2(dp.x - st.hx, dp.z - st.hz);
+      const sc = dp.inRange ? 1.42 + wave * 0.1 : 1.25 + wave * 0.08;
+      b0.grp.scale.set(sc, 1, sc);
+      b0.ring.material.color.setHex(dp.inRange ? 0x4ade80 : 0xfbbf24);
+      b0.ring.material.opacity = 0.88;
+      b0.pulse.material.color.setHex(dp.inRange ? 0x86efac : 0xfde047);
+      b0.pulse.material.opacity = 0.22 + wave * 0.14;
+      b0.arrow.material.color.setHex(0xfef08a);
+      b0.arrow.material.opacity = 0.92;
+      b0.arrow.position.z = -0.78 - wave * 0.12;
+      for (let i = 1; i < this.manualEdgeBeacons.length; i++) {
+        this.manualEdgeBeacons[i].grp.visible = false;
+      }
+      return;
+    }
+
+    // Update 3D glowing island-edge jump-point beacons on the current island
+    const edgePts = this.world.manualControl.crossLeap
+      ? []
+      : this.sect.getManualEdgeJumpPoints(st.locKind, st.zoneIdx, st.onTrainYard);
+    for (let i = 0; i < this.manualEdgeBeacons.length; i++) {
+      const beacon = this.manualEdgeBeacons[i];
+      const pt = edgePts[i];
+      if (!pt) {
+        beacon.grp.visible = false;
+        continue;
+      }
+      beacon.grp.visible = true;
+      beacon.grp.position.set(pt.x, pt.y + 0.036, pt.z);
+      beacon.grp.rotation.y = pt.yaw;
+      const isNear = st.edgeJump?.id === pt.id && !st.edgeJump.crossing;
+      const wave = 0.5 + 0.5 * Math.sin(tPulse * (isNear ? 6.5 : 3.2) + i * 1.3);
+      const sc = isNear ? 1.12 + wave * 0.08 : 0.96 + wave * 0.04;
+      beacon.grp.scale.set(sc, 1, sc);
+      if (pt.locked) {
+        beacon.ring.material.color.setHex(0xf87171);
+        beacon.ring.material.opacity = isNear ? 0.8 : 0.45;
+        beacon.pulse.material.color.setHex(0xef4444);
+        beacon.pulse.material.opacity = 0.14 + wave * 0.08;
+        beacon.arrow.material.color.setHex(0xfca5a5);
+        beacon.arrow.material.opacity = isNear ? 0.85 : 0.45;
+      } else if (isNear) {
+        beacon.ring.material.color.setHex(0xfde047);
+        beacon.ring.material.opacity = 0.92;
+        beacon.pulse.material.color.setHex(0x67e8f9);
+        beacon.pulse.material.opacity = 0.28 + wave * 0.16;
+        beacon.arrow.material.color.setHex(0xfef08a);
+        beacon.arrow.material.opacity = 0.95;
+      } else {
+        beacon.ring.material.color.setHex(0x38f2d8);
+        beacon.ring.material.opacity = 0.65;
+        beacon.pulse.material.color.setHex(0x67e8f9);
+        beacon.pulse.material.opacity = 0.14 + wave * 0.1;
+        beacon.arrow.material.color.setHex(0xa5f3fc);
+        beacon.arrow.material.opacity = 0.72;
+      }
+      beacon.arrow.position.z = 0.68 + wave * 0.12;
     }
   }
 
@@ -7268,6 +7527,7 @@ export class SkySectEngine {
       zoneIdx: mcZoneIdx,
       nearbyTarget: mcNearbyTarget,
       workAction: mcResolved?.workAction ?? null,
+      edgeJump: mcResolved?.edgeJump ?? null,
     };
 
     this.cb.onHud({

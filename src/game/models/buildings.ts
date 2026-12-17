@@ -21,6 +21,7 @@ import {
   mkMesh,
   type MatOpts,
 } from '../materials';
+import { batchStaticMeshes, markNoBatch } from '../meshBatch';
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T,>(a: T[]): T => a[(Math.random() * a.length) | 0];
@@ -1451,6 +1452,8 @@ export function buildResourceNode(t: number): THREE.Group {
     addLowPolyRubbleCluster(mf, g, 0.24, 0, -0.24, 0.05, 3);
     const fallenShard = mkMesh(gBox(0.095, 0.01, 0.048), dimColor(weatheredShedRoof, 0.78), -0.18, 0.056, 0.26, g, 0, { roughness: 0.92, tex: shedRoofTex }, mf);
     fallenShard.rotation.set(0.05, 0.62, -0.08);
+    markNoBatch(stockGrp);
+    batchStaticMeshes(stockGrp);
     g.userData.factory = { stockGrp };
   } else if (t === 3) {
     // 🟤 โรงผลิตดินเก่า (Old Clay Pit & Brick Molding Shed)
@@ -1484,6 +1487,8 @@ export function buildResourceNode(t: number): THREE.Group {
     addLowPolyRubbleCluster(mf, g, 0.22, 0, 0.21, 0.045, 2);
     const fallenShard = mkMesh(gBox(0.09, 0.01, 0.044), 0x563e27, 0.04, 0.051, -0.23, g, 0, { roughness: 0.94, tex: 'wood' }, mf);
     fallenShard.rotation.set(-0.04, -0.54, 0.07);
+    markNoBatch(stockGrp);
+    batchStaticMeshes(stockGrp);
     g.userData.factory = { stockGrp };
   } else if (t === 4) {
     // 💧 โรงผลิตน้ำเก่า (Old Waterworks & Wooden Waterwheel Shed)
@@ -1521,6 +1526,9 @@ export function buildResourceNode(t: number): THREE.Group {
     addLowPolyMossCluster(mf, g, -0.24, 0.05, 0.21, 0.72);
     const fallenShard = mkMesh(gBox(0.072, 0.009, 0.046), 0x293b4a, -0.06, 0.056, 0.24, g, 0, { roughness: 0.88, tex: 'roof' }, mf);
     fallenShard.rotation.set(0.04, 0.48, 0.06);
+    markNoBatch(stockGrp, wheel);
+    batchStaticMeshes(stockGrp);
+    batchStaticMeshes(wheel);
     g.userData.factory = { stockGrp, wheel };
   } else {
     // 🪵 โรงผลิตไม้เก่า (Old Weathered Sawmill & Timber Shed)
@@ -1560,9 +1568,12 @@ export function buildResourceNode(t: number): THREE.Group {
     addLowPolyRubbleCluster(mf, g, 0.23, 0, -0.22, 0.04, 2);
     const fallenShard = mkMesh(gBox(0.092, 0.01, 0.046), dimColor(weatheredShedRoof, 0.78), -0.14, 0.053, 0.24, g, 0, { roughness: 0.92, tex: shedRoofTex }, mf);
     fallenShard.rotation.set(0.04, -0.66, 0.06);
+    markNoBatch(stockGrp);
+    batchStaticMeshes(stockGrp);
     g.userData.factory = { stockGrp };
   }
   markSolidCasters(g);
+  batchStaticMeshes(g);
   return g;
 }
 
@@ -2534,6 +2545,7 @@ export function buildSectHall(): THREE.Group {
     addLanternPost(mf, hall, s2 * 0.32, 0.155, 0.38, 0.28, hallWear);
   }
   markSolidCasters(hall);
+  batchStaticMeshes(hall);
   return hall;
 }
 
@@ -2597,6 +2609,8 @@ export function buildTavern(): THREE.Group {
   stove.rotation.z = -0.06;
   m(gOcta(0.028, 0), 0xff8a2a, -0.24, 0.215, -0.22, 0xcc4a10);
   addLowPolyMossCluster(mf, g, -0.3, 0.11, -0.26, 0.65);
+  markSolidCasters(g);
+  batchStaticMeshes(g);
   return g;
 }
 
@@ -2709,6 +2723,8 @@ function buildCoreSectBuilding(
       halo.rotation.x = Math.PI / 2;
       halo.castShadow = false;
     }
+    herbs.forEach(([p, q]) => markNoBatch(p, q));
+    markNoBatch(halo);
     root.userData.an = (_dt: number, tm: number) => {
       herbs.forEach(([p, q, i, h]) => {
         p.rotation.z = Math.sin(tm * 1.8 + i) * 0.08;
@@ -2800,6 +2816,7 @@ function buildCoreSectBuilding(
     }
     if (tr >= 4) {
       const ingot = m(gOcta(0.13, 0), 0xffd23a, 0, baseY + 1.12, 0, 0x775500);
+      markNoBatch(ingot);
       root.userData.an = (_dt: number, tm: number) => {
         ingot.rotation.y = tm * 1.4;
         ingot.position.y = baseY + 1.12 + Math.sin(tm * 2) * 0.05;
@@ -2851,6 +2868,8 @@ function buildCoreSectBuilding(
       daoRing.rotation.x = Math.PI / 2;
       daoRing.castShadow = false;
     }
+    bs.forEach((b) => markNoBatch(b));
+    markNoBatch(daoRing);
     root.userData.an = (_dt: number, tm: number) => {
       bs.forEach((b, i) => {
         const q = (tm * 0.55 + i / bs.length) % 1;
@@ -2994,6 +3013,8 @@ function buildCoreSectBuilding(
         }
       }
     }
+    markNoBatch(gl, swordHalo, ...sm);
+    if (swordHalo) batchStaticMeshes(swordHalo);
     root.userData.an = (_dt: number, tm: number) => {
       const mGl = gl.material as THREE.MeshStandardMaterial;
       mGl.emissive.setHex(0xe8621a);
@@ -3049,6 +3070,7 @@ function buildCoreSectBuilding(
     const orbs: THREE.Mesh[] = [];
     if (tr >= 3) {
       for (const s of [-1, 1]) orbs.push(m(gOcta(0.055, 0), 0x66ff99, s * 0.3, baseY + 0.26, 0.34, 0x1a8a4a));
+      markNoBatch(...orbs);
       root.userData.an = (_dt: number, tm: number) => {
         orbs.forEach((o, k) => {
           o.position.y = baseY + 0.26 + Math.sin(tm * 2.5 + k * 2) * 0.055;
@@ -3246,6 +3268,7 @@ function buildTownOrLegacyBuilding(
     addLanternPost(mf, body, -(w * 0.5 + 0.046), 0.004, d * 0.5 + 0.048, 0.22, dormWear);
 
     markSolidCasters(root);
+    markNoBatch(...lGlows);
     root.userData.an = (_dt: number, tm: number) => {
       lGlows.forEach((b, idx) => {
         const sc = 0.9 + Math.sin(tm * 3.6 + idx * 1.4) * 0.12;
@@ -3289,6 +3312,8 @@ function buildTownOrLegacyBuilding(
     addLowPolyRubbleCluster(mf, body, -0.17, 0.024, 0.15, 0.04, 2);
     addLowPolyMossCluster(mf, body, 0.16, 0.024, -0.14, 0.52);
 
+    markNoBatch(dg);
+    batchStaticMeshes(dg);
     root.userData.an = (dt: number, tm: number) => {
       if (root.userData.hit > 0) {
         root.userData.hit -= dt;
@@ -3346,6 +3371,7 @@ function buildTownOrLegacyBuilding(
       addAncientPillar(mf, body, Math.sin(a) * rad, bH + 0.058, Math.cos(a) * rad, ph, 0.028, 0xeae0ca, wear);
       m(gOcta(0.042, 0), c, Math.sin(a) * rad, bH + 0.06 + ph + 0.045, Math.cos(a) * rad, c);
     });
+    markNoBatch(cr, ring, ring2);
     root.userData.an = (_dt: number, tm: number) => {
       cr.rotation.y = tm * 1.4;
       cr.position.y = 0.47 + Math.sin(tm * 2.2) * 0.035;
@@ -3446,6 +3472,8 @@ function buildTownOrLegacyBuilding(
     for (const ry of [0.23, 0.32, 0.41]) {
       mkMesh(gBox(0.024, 0.012, 0.255), 0x5c391e, 0.11, ry, 0, boat, 0, { tex: 'wood' }, mf);
     }
+    markNoBatch(boat);
+    batchStaticMeshes(boat);
     root.userData.an = (_dt: number, tm: number) => {
       boat.position.y = 0.74 + Math.sin(tm * 1.6) * 0.05;
       boat.rotation.z = Math.sin(tm * 1.1) * 0.055;
@@ -3638,6 +3666,7 @@ function buildTownOrLegacyBuilding(
         for (const sz of [-1, 1]) bx(0.28, 0.055, 0.08, woodCol, 0, bH, sz * 0.34);
         const f1 = m(gCone(0.11, 0.3, 5), 0xff7a1a, 0, bH + 0.17, 0, 0xff5500);
         const f2 = m(gCone(0.06, 0.18, 5), 0xffd23a, 0, bH + 0.13, 0, 0xffaa00);
+        markNoBatch(f1, f2);
         root.userData.an = (_dt: number, tm: number) => {
           f1.scale.y = 0.85 + Math.sin(tm * 13) * 0.18;
           f2.scale.y = 0.9 + Math.sin(tm * 16 + 1) * 0.2;
@@ -4078,6 +4107,7 @@ function buildDiscipleHouseMesh(
     const brZ = pz - 0.05;
     mkMesh(gCyl(0.045, 0.034, 0.065, 6), 0x3b3532, brX, deckY + 0.032, brZ, body, 0, { roughness: 0.7 }, mf);
     const ember = mkMesh(gOcta(0.032, 0), 0xff6b22, brX, deckY + 0.078, brZ, body, 0xff4500, { roughness: 0.35 }, mf);
+    markNoBatch(ember);
     root.userData.an = (_dt: number, tm: number) => {
       ember.scale.setScalar(0.88 + Math.sin(tm * 9.5) * 0.14);
     };
@@ -4089,6 +4119,7 @@ function buildDiscipleHouseMesh(
     const crystalBaseY = deckY + 0.165;
     const crystal = mkMesh(gOcta(0.048, 0), 0x4ee6ff, cx, crystalBaseY, cz, body, 0x1694c8, { roughness: 0.25, metalness: 0.2 }, mf);
     crystal.scale.set(0.75, 1.45, 0.75);
+    markNoBatch(crystal);
     root.userData.an = (dt: number, tm: number) => {
       crystal.rotation.y += dt * 1.35;
       crystal.position.y = crystalBaseY + Math.sin(tm * 2.6) * 0.022;
@@ -4101,6 +4132,7 @@ function buildDiscipleHouseMesh(
     mkMesh(gBox(0.16, 0.016, 0.055), 0x4d301a, 0.04, deckY + 0.12, railZ + 0.035, body, 0, { tex: 'wood' }, mf);
     mkMesh(gGourd(0.22), 0x329c68, 0.0, deckY + 0.128, railZ + 0.035, body, 0x0b3a22, { roughness: 0.35 }, mf);
     mkMesh(gGourd(0.18), 0x42b87e, 0.075, deckY + 0.128, railZ + 0.035, body, 0x0b3a22, { roughness: 0.35 }, mf);
+    markNoBatch(herbFlame);
     root.userData.an = (_dt: number, tm: number) => {
       herbFlame.scale.y = 0.85 + Math.sin(tm * 8.2) * 0.2;
     };
@@ -4114,6 +4146,7 @@ function buildDiscipleHouseMesh(
     const halo = mkMesh(gTorus(0.052, 0.009, 6, 8), GOLD_TRIM, fx, ringBaseY, fz, body, 0x805e12, { roughness: 0.3, metalness: 0.65 }, mf);
     halo.rotation.x = 0.55;
     const orb = mkMesh(gOcta(0.022, 0), 0x7cb8ff, fx, ringBaseY, fz, body, 0x3478e8, { roughness: 0.25 }, mf);
+    markNoBatch(halo, orb);
     root.userData.an = (dt: number, tm: number) => {
       halo.rotation.z += dt * 1.4;
       halo.rotation.y += dt * 0.7;
@@ -4132,6 +4165,8 @@ function buildDiscipleHouseMesh(
     mkMesh(gBox(0.016, 0.098, 0.014), GOLD_TRIM, 0, 0, 0, cog, 0x3d2808, { roughness: 0.35, metalness: 0.65 }, mf);
     mkMesh(gCyl(0.018, 0.022, 0.036, 6), 0xffc45c, wx + 0.055, deckY + 0.11, wz + 0.01, body, 0xd87410, { roughness: 0.3 }, mf);
     mkMesh(gCyl(0.026, 0.032, 0.085, 6), 0x8a482c, 0.16, deckY + pH + 0.145, -0.1, body, 0, { roughness: 0.6 }, mf);
+    markNoBatch(cog);
+    batchStaticMeshes(cog);
     root.userData.an = (dt: number) => {
       cog.rotation.z += dt * 1.1;
     };
@@ -4157,6 +4192,7 @@ function buildDiscipleHouseMesh(
     const barrel = mkMesh(gCyl(0.016, 0.022, 0.14, 6), GOLD_TRIM, wx, deckY + 0.095, wz, body, 0x442c08, { metalness: 0.65 }, mf);
     barrel.rotation.x = Math.PI * 0.42;
     const gear = mkMesh(gTorus(0.036, 0.008, 4, 8), tarnishBronze, wx - 0.06, deckY + 0.11, wz, body, 0x3d2808, { metalness: 0.65 }, mf);
+    markNoBatch(gear);
     root.userData.an = (dt: number) => {
       gear.rotation.z += dt * 1.6;
     };
@@ -4166,6 +4202,7 @@ function buildDiscipleHouseMesh(
     mkMesh(gCyl(0.058, 0.068, 0.08, 8), 0x462866, tx, deckY + 0.04, tz, body, 0, { tex: 'stone' }, mf);
     const talY = deckY + 0.15;
     const charm = mkMesh(gBox(0.032, 0.075, 0.008), 0xf8e27a, tx, talY, tz, body, 0xd49622, { roughness: 0.3 }, mf);
+    markNoBatch(charm);
     root.userData.an = (dt: number, tm: number) => {
       charm.rotation.y += dt * 1.4;
       charm.position.y = talY + Math.sin(tm * 2.5) * 0.018;
@@ -4176,6 +4213,7 @@ function buildDiscipleHouseMesh(
     mkMesh(gCyl(0.048, 0.056, 0.24, 7), 0x5c391e, fx, deckY + 0.12, fz, body, 0, { tex: 'wood' }, mf);
     mkMesh(gCyl(0.054, 0.054, 0.04, 7), 0xd8a848, fx, deckY + 0.16, fz, body, 0x553008, { metalness: 0.5 }, mf);
     const orb = mkMesh(gOcta(0.03, 0), 0xff9e38, px - 0.05, deckY + 0.08, pz - 0.05, body, 0xff5410, { roughness: 0.25 }, mf);
+    markNoBatch(orb);
     root.userData.an = (_dt: number, tm: number) => {
       orb.scale.setScalar(0.88 + Math.sin(tm * 9) * 0.14);
     };
@@ -4188,6 +4226,7 @@ function buildDiscipleHouseMesh(
       dg.rotation.z = dx * 3.5;
     }
     const orb = mkMesh(gOcta(0.028, 0), 0xb87cff, sx, deckY + 0.17, sz, body, 0x7628e8, { roughness: 0.2 }, mf);
+    markNoBatch(orb);
     root.userData.an = (dt: number, tm: number) => {
       orb.rotation.y -= dt * 1.8;
       orb.position.y = deckY + 0.17 + Math.sin(tm * 3) * 0.015;
@@ -4239,6 +4278,7 @@ function buildDiscipleHouseMesh(
       { roughness: 0.2 },
       mf
     );
+    markNoBatch(apexRing, apexOrb);
     const prevAn = root.userData.an as ((dt: number, tm: number) => void) | undefined;
     root.userData.an = (dt: number, tm: number) => {
       if (prevAn) prevAn(dt, tm);
@@ -4283,6 +4323,7 @@ export function buildBuildingMesh(t: number, l: number, houseLn = -1): THREE.Gro
   if (t === 46) {
     buildDiscipleHouseMesh(houseLn, l, body, g, mf);
     markSolidCasters(g);
+    batchStaticMeshes(g);
     return g;
   }
   if (t >= 35 && t <= 39) {
@@ -4320,5 +4361,7 @@ export function buildBuildingMesh(t: number, l: number, houseLn = -1): THREE.Gro
     }
   }
 
+  markSolidCasters(g);
+  batchStaticMeshes(g);
   return g;
 }

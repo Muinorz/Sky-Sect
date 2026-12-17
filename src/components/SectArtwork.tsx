@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
-import { FORGE_ELEMENT_MAP, GEAR_RARITY_COLOR } from '../game/gear';
+import { GEAR_RARITY_COLOR } from '../game/gear';
 import {
   enqueuePortraitTask,
   makeSkinSynthDisciple,
@@ -471,17 +471,14 @@ export function GearArtwork({
   const uid = useId().replace(/:/g, '');
   const effectiveLn = item?.ln ?? ln;
   const rarityColor = item ? GEAR_RARITY_COLOR[item.rarity] : '#8b6a38';
-  const elDef = item?.element ? FORGE_ELEMENT_MAP[item.element] : undefined;
   const coreColor =
-    elDef?.primary ??
-    (item?.fxColor != null ? `#${item.fxColor.toString(16).padStart(6, '0')}` : rarityColor);
+    item?.fxColor != null ? `#${item.fxColor.toString(16).padStart(6, '0')}` : rarityColor;
 
   const task = resolveGearRender({
     slot,
     style: item?.style,
     ln: effectiveLn,
     rarity: item?.rarity ?? 0,
-    element: item?.element,
     fxColor: item?.fxColor,
   });
   const { url } = usePortraitTask(task, 3);

@@ -21,6 +21,7 @@ import {
   MANUAL_ATTACK_WALK_MUL,
   MANUAL_DASH_DURATION,
   MANUAL_GATHER_WALK_MUL,
+  MANUAL_GLIDE_MIN_SPEED_MUL,
   MANUAL_GLIDE_SPEED_MUL,
   MANUAL_GUARD_WALK_MUL,
   MANUAL_JUMP_DURATION,
@@ -174,7 +175,64 @@ export function evalManualDashPose(
 }
 
 /**
- * Stylish Xianxia jump, double-jump 360° vault, and crane-wing sky-glide pose.
+ * Aerodynamic bank-to-turn glide steering with forward momentum, sweeping turns, and wing bank calculation.
+ */
+export function stepManualGlideVelocity(
+  curVx: number,
+  curVz: number,
+  curYaw: number,
+  moveX: number,
+  moveZ: number,
+  baseWalkSpd: number,
+  glideSpeedMul: number,
+  minSpeedMul: number,
+  dt: number,
+  mc: ManualControlState,
+  out: { vx: number; vz: number; yaw: number }
+): void {
+  const jMag = Math.hypot(moveX, moveZ);
+  const curSpd = Math.hypot(curVx, curVz);
+  let heading = curSpd > 0.16 ? Math.atan2(curVx, curVz) : curYaw;
+
+  if (jMag > 0.04) {
+    const desYaw = Math.atan2(moveX, moveZ);
+    let angDiff = desYaw - heading;
+    while (angDiff > Math.PI) angDiff -= Math.PI * 2;
+    while (angDiff < -Math.PI) angDiff += Math.PI * 2;
+    const maxStep = 5.6 * dt;
+    const step = Math.max(-maxStep, Math.min(maxStep, angDiff));
+    heading += step;
+
+    const targetBank = Math.max(-1, Math.min(1, -angDiff * 1.15));
+    mc.glideBank += (targetBank - mc.glideBank) * (1 - Math.exp(-8.5 * dt));
+
+    const turnDrag = 1 - Math.abs(mc.glideBank) * 0.12;
+    const targetSpd = baseWalkSpd * glideSpeedMul * turnDrag;
+    const tgtVx = Math.sin(heading) * targetSpd;
+    const tgtVz = Math.cos(heading) * targetSpd;
+    const kv = 1 - Math.exp(-7.2 * dt);
+    out.vx = curVx + (tgtVx - curVx) * kv;
+    out.vz = curVz + (tgtVz - curVz) * kv;
+  } else {
+    // Gliders retain gentle forward cruise momentum and smoothly level their wings
+    mc.glideBank *= Math.exp(-6.5 * dt);
+    const cruiseSpd = Math.max(curSpd * 0.96, baseWalkSpd * minSpeedMul);
+    const tgtVx = Math.sin(heading) * cruiseSpd;
+    const tgtVz = Math.cos(heading) * cruiseSpd;
+    const kv = 1 - Math.exp(-3.4 * dt);
+    out.vx = curVx + (tgtVx - curVx) * kv;
+    out.vz = curVz + (tgtVz - curVz) * kv;
+  }
+
+  const nextSpd = Math.hypot(out.vx, out.vz);
+  out.yaw = nextSpd > 0.08 ? Math.atan2(out.vx, out.vz) : heading;
+  mc.glideAirSpeed = Math.min(1.4, nextSpd / Math.max(0.25, baseWalkSpd));
+}
+
+const _glideStepOut = { vx: 0, vz: 0, yaw: 0 };
+
+/**
+ * Stylish Xianxia jump, double-jump 360° vault, and aerodynamic banked crane-wing sky-glide pose.
  */
 export function evalManualAirPose(
   opts: {
@@ -186,10 +244,25 @@ export function evalManualAirPose(
     glideBlend: number;
     mvI: boolean;
     applyArms?: boolean;
+    glideBank?: number;
+    glideAirSpeed?: number;
+    glideOpenT?: number;
   },
   o: ManualMotionPoseTarget
 ): { capeFlare: number; wr: number; swz: number; rz: number; spinning: boolean } {
-  const { airTime, jumpCount, jumpPhaseT, jumpVy, gliding, glideBlend, mvI, applyArms = true } = opts;
+  const {
+    airTime,
+    jumpCount,
+    jumpPhaseT,
+    jumpVy,
+    gliding,
+    glideBlend,
+    mvI,
+    applyArms = true,
+    glideBank = 0,
+    glideAirSpeed = mvI ? 1.0 : 0.62,
+    glideOpenT = 1,
+  } = opts;
   const gB = Math.max(0, Math.min(1, glideBlend));
   const spinDur = 0.4;
   const isDoubleSpin = jumpCount >= 2 && jumpPhaseT < spinDur && !gliding;
@@ -198,8 +271,8 @@ export function evalManualAirPose(
 
   const takeU = Math.min(1, jumpPhaseT / 0.16);
   const riseRatio = Math.max(-1, Math.min(1, jumpVy / 5.4));
-  const sway = Math.sin(airTime * 3.4);
-  const wingWave = Math.sin(airTime * 4.2) * 0.085;
+  const sway = Math.sin(airTime * 3.1);
+  const wingWave = Math.sin(airTime * 3.8) * 0.065;
 
   // Base leaping pose (1st jump & post-spin descent)
   let tLx = riseRatio > 0 ? lerpPoseNum(-0.56, -0.88, riseRatio) : lerpPoseNum(-0.56, -0.44, -riseRatio);
@@ -234,23 +307,32 @@ export function evalManualAirPose(
     capeFlare = lerpPoseNum(0.42, 0.66, fold);
   }
 
-  // Blend smoothly into stylish Xianxia Crane-Wing Sky-Glide pose
+  // Blend smoothly into aerodynamic banked Xianxia Sky-Glide pose
   if (gB > 0.005) {
-    const gLx = -0.38 + sway * 0.045;
-    const gRx = 0.58 - sway * 0.045;
-    const gLz0 = -0.07;
-    const gLz1 = 0.07;
-    const gLn = (mvI ? 0.38 : 0.24) + Math.sin(airTime * 2.6) * 0.03;
-    const gRz = Math.sin(airTime * 2.4) * 0.065 + (mvI ? 0.04 : 0);
-    const gY = Math.sin(airTime * 3.8) * 0.025;
-    const gA0 = -0.36 + Math.sin(airTime * 2.8) * 0.04;
-    const gA1 = -0.32 - Math.sin(airTime * 2.8) * 0.04;
-    const gAz0 = -1.24 + wingWave;
-    const gAz1 = 1.24 - wingWave;
-    const gAy0 = 0.28;
-    const gAy1 = -0.28;
-    const gEa0 = -0.14;
-    const gEa1 = -0.14;
+    const bank = Math.max(-1, Math.min(1, glideBank));
+    const spdN = Math.max(0, Math.min(1.25, glideAirSpeed));
+    const openFlare = glideOpenT < 0.28 ? Math.sin((glideOpenT / 0.28) * Math.PI) * 0.16 : 0;
+
+    // Streamlined trailing legs in air slipstream (shifted subtly by bank angle)
+    const gLx = 0.18 + spdN * 0.24 + sway * 0.048;
+    const gRx = 0.42 + spdN * 0.26 - sway * 0.048;
+    const gLz0 = -0.06 + bank * 0.12;
+    const gLz1 = 0.06 + bank * 0.12;
+
+    // Pitch responds to forward speed + opening air-catch flare; Roll banks into turns
+    const gLn = 0.24 + spdN * 0.28 - openFlare + Math.sin(airTime * 2.5) * 0.025;
+    const gRz = bank * 0.44 + Math.sin(airTime * 2.3) * 0.032;
+    const gY = Math.sin(airTime * 3.4) * 0.024 + openFlare * 0.08;
+
+    // Wide sleeve/wing spread: inside wing dips, outside wing lifts during banked turns
+    const gA0 = -0.26 - spdN * 0.16 - bank * 0.18 + Math.sin(airTime * 2.8) * 0.032;
+    const gA1 = -0.26 - spdN * 0.16 + bank * 0.18 - Math.sin(airTime * 2.8) * 0.032;
+    const gAz0 = -1.22 - spdN * 0.1 + wingWave + bank * 0.22;
+    const gAz1 = 1.22 + spdN * 0.1 - wingWave + bank * 0.22;
+    const gAy0 = 0.26 + spdN * 0.08;
+    const gAy1 = -0.26 - spdN * 0.08;
+    const gEa0 = -0.18 - Math.max(0, -bank) * 0.14;
+    const gEa1 = -0.18 - Math.max(0, bank) * 0.14;
     const gWr = 0.34;
     const gSwz = -0.32;
 
@@ -271,7 +353,11 @@ export function evalManualAirPose(
     tEa1 = lerpPoseNum(tEa1, gEa1, gB);
     tWr = lerpPoseNum(tWr, gWr, gB);
     tSwz = lerpPoseNum(tSwz, gSwz, gB);
-    capeFlare = lerpPoseNum(capeFlare, 0.72 + Math.sin(airTime * 6.2) * 0.08, gB);
+    capeFlare = lerpPoseNum(
+      capeFlare,
+      0.58 + spdN * 0.28 + Math.sin(airTime * (5.5 + spdN * 4.5)) * (0.06 + spdN * 0.035),
+      gB
+    );
   }
 
   o.lx = tLx;
@@ -375,6 +461,24 @@ export interface WorldCallbacks {
   clampManualBounds?: (p: { x: number; z: number }, vel?: { vx?: number; vz?: number }) => boolean;
 }
 
+export interface ManualCrossLeapState {
+  t: number;
+  du: number;
+  sx: number;
+  sy: number;
+  sz: number;
+  tx: number;
+  ty: number;
+  tz: number;
+  arcH: number;
+  yaw: number;
+  destKind: 'sect' | 'tower' | 'raid';
+  destIslIdx: number;
+  crossBiome: boolean;
+  label: string;
+  windCd: number;
+}
+
 export interface ManualControlState {
   active: boolean;
   vsIdx: number | null;
@@ -405,6 +509,9 @@ export interface ManualControlState {
   glideHeld: boolean;
   gliding: boolean;
   glideBlend: number;
+  glideBank: number;
+  glideAirSpeed: number;
+  glideOpenT: number;
   glideFxCd: number;
   reqAtkT: number;
   reqSkillIdx: number;
@@ -413,6 +520,7 @@ export interface ManualControlState {
   sectSwingT: number;
   workActive: boolean;
   aimYaw: number | null;
+  crossLeap: ManualCrossLeapState | null;
 }
 
 export class WorldState {
@@ -452,7 +560,7 @@ export class WorldState {
   private crystalMesh: THREE.Mesh;
   private crystalRing: THREE.Mesh;
   private lastDummyTarget = 2;
-  private yardStartJ = 10;
+  public yardStartJ = 10;
   public southLeapZ = 4.72;
   public arenaPadZ = 6.52;
   public northRimZ = -4.5;
@@ -572,6 +680,9 @@ export class WorldState {
     glideHeld: false,
     gliding: false,
     glideBlend: 0,
+    glideBank: 0,
+    glideAirSpeed: 0,
+    glideOpenT: 0,
     glideFxCd: 0,
     reqAtkT: 0,
     reqSkillIdx: -1,
@@ -580,6 +691,7 @@ export class WorldState {
     sectSwingT: 0,
     workActive: false,
     aimYaw: null,
+    crossLeap: null,
   };
 
   private static hashCell(ix: number, iz: number): number {
@@ -1896,6 +2008,44 @@ export class WorldState {
     if (v.av2) carryMesh.traverse((o) => o.layers.set(1));
     u.b.add(carryMesh);
     v.carry = { t: kind === 'stone' ? 1 : 0, y: 1, m: carryMesh };
+  }
+
+  public attachManualCarry(v: VillagerEntity, t: number, qty: number): void {
+    this.clearPersonalCarry(v);
+    const u = v.m?.userData;
+    if (!u?.b) return;
+    const carryMesh = new THREE.Group();
+    carryMesh.position.set(0, 0.36, 0.19);
+    if (t === 2) {
+      mkMesh(gCyl(0.145, 0.11, 0.13, 8), 0x9c7036, 0, -0.02, 0, carryMesh, 0, { roughness: 0.9 });
+      mkMesh(gCyl(0.152, 0.146, 0.022, 8), 0x6b471e, 0, 0.045, 0, carryMesh, 0, { roughness: 0.9 });
+      const mound = mkMesh(gIco(0.125, 0), 0xebbf4d, 0, 0.055, 0, carryMesh, 0x5c420c, { roughness: 0.78 });
+      mound.scale.set(1.0, 0.62, 1.0);
+      mkMesh(gIco(0.068, 0), 0x56b458, 0.045, 0.088, 0.035, carryMesh, 0x164a14, { roughness: 0.82 });
+    } else if (t === 1) {
+      const rock = mkMesh(gDodeca(0.14, 0), 0x848b92, 0, 0, 0, carryMesh, 0, { roughness: 0.86, flatShading: true });
+      rock.scale.set(1.1, 0.85, 0.95);
+      mkMesh(gDodeca(0.055, 0), 0x7aeaff, 0.05, 0.07, 0.04, carryMesh, 0x1a82a6);
+    } else if (t === 3) {
+      const sack = mkMesh(gCyl(0.11, 0.14, 0.22, 6), 0xb89660, 0, 0, 0, carryMesh, 0, { roughness: 0.9 });
+      sack.rotation.z = 0.08;
+      mkMesh(gDodeca(0.09, 0), 0x8a5c34, 0, 0.1, 0, carryMesh, 0, { roughness: 0.92, flatShading: true });
+    } else if (t === 4) {
+      mkMesh(gCyl(0.13, 0.1, 0.19, 7), 0x9c6b38, 0, -0.01, 0, carryMesh, 0, { roughness: 0.82 });
+      mkMesh(gCyl(0.134, 0.134, 0.024, 7), 0x4b535c, 0, 0.032, 0, carryMesh, 0, { roughness: 0.5 });
+      mkMesh(gCyl(0.114, 0.114, 0.022, 7), 0x48d2ff, 0, 0.092, 0, carryMesh, 0x1896c8, { roughness: 0.14 });
+    } else {
+      const bark = mkMesh(gCyl(0.078, 0.082, 0.42, 6), 0x7a4c28, 0, 0, 0, carryMesh, 0, { roughness: 0.84 });
+      bark.rotation.z = Math.PI / 2;
+      const cut = mkMesh(gCyl(0.06, 0.06, 0.436, 6), 0xe6c38c, 0, 0, 0, carryMesh, 0, { roughness: 0.78 });
+      cut.rotation.z = Math.PI / 2;
+    }
+    if (v.av2) carryMesh.traverse((o) => o.layers.set(1));
+    u.b.add(carryMesh);
+    v.carry =
+      t === 2
+        ? { t: 2, q: Math.max(1, qty), m: carryMesh }
+        : { t, y: Math.max(1, qty), m: carryMesh };
   }
 
   public clearPersonalCarry(v: VillagerEntity): void {
@@ -4975,22 +5125,9 @@ export class WorldState {
           if (u.backStrap) u.backStrap.visible = false;
         }
         const rawMag = Math.hypot(mc.moveX, mc.moveZ);
-        const dashActive = mc.dashT > 0;
-        const jumping = mc.jumpY > 0.005 || mc.jumpT > 0;
-        const isGuarding = (v.guardT || 0) > 0 || (v.av2?.guardT || 0) > 0;
-        if (mc.workActive && (rawMag > 0.14 || dashActive || jumping)) {
-          mc.workActive = false;
-          mc.sectSwingT = 0;
-          if (v.av2) {
-            v.av2.sectWorkActive = false;
-            v.av2.sectWorkKind = null;
-            v.av2.sectWorkTool = '';
-            v.av2.sectWorkNodeType = undefined;
-            v.av2.sectWorkTargetKey = undefined;
-            v.av2.sectWorkPct = 0;
-            v.av2.sectWorkRemSec = 0;
-          }
-        }
+        const dashActive = !mc.workActive && !v.carry && mc.dashT > 0;
+        const jumping = !mc.workActive && !v.carry && (mc.jumpY > 0.005 || mc.jumpT > 0);
+        const isGuarding = !mc.workActive && !v.carry && ((v.guardT || 0) > 0 || (v.av2?.guardT || 0) > 0);
         const dashU = dashActive
           ? Math.min(1, Math.max(0, 1 - mc.dashT / Math.max(0.05, mc.dashDur || MANUAL_DASH_DURATION)))
           : 0;
@@ -5012,8 +5149,9 @@ export class WorldState {
           ? MANUAL_ATTACK_WALK_MUL
           : 1;
         const guardSlow = !dashActive && isGuarding ? MANUAL_GUARD_WALK_MUL : 1;
+        const carrySlow = v.carry ? 0.84 : 1;
         const glideSpeedMul = mc.gliding ? MANUAL_GLIDE_SPEED_MUL : jumping ? MANUAL_AIR_SPEED_MUL : 1;
-        const walkSpd = getManualWalkSpeed(v.sx!) * swingSlow * guardSlow * glideSpeedMul;
+        const walkSpd = getManualWalkSpeed(v.sx!) * swingSlow * guardSlow * carrySlow * glideSpeedMul;
         const tgtVx = dashActive
           ? mc.dashVx * dashSpeedMul
           : rawMag > 0.04
@@ -5035,18 +5173,51 @@ export class WorldState {
           : jumping
           ? 10
           : 24;
-        const kv = 1 - Math.exp(-kvRate * adt);
-        v.vx = (v.vx || 0) + (tgtVx - (v.vx || 0)) * kv;
-        v.vz = (v.vz || 0) + (tgtVz - (v.vz || 0)) * kv;
-        p.x += v.vx * adt;
-        p.z += v.vz * adt;
-        if (jumping) {
+        const crossLeaping = !!mc.crossLeap;
+        const workLocked = !!mc.workActive;
+        if (crossLeaping || workLocked) {
+          v.vx = 0;
+          v.vz = 0;
+          v._mv = false;
+          v._arrived = true;
+          v.wb = 0;
+        } else if (mc.gliding && !dashActive) {
+          const baseGlideSpd = getManualWalkSpeed(v.sx!) * swingSlow * guardSlow * carrySlow;
+          stepManualGlideVelocity(
+            v.vx || 0,
+            v.vz || 0,
+            v.m.rotation.y,
+            mc.moveX,
+            mc.moveZ,
+            baseGlideSpd,
+            MANUAL_GLIDE_SPEED_MUL,
+            MANUAL_GLIDE_MIN_SPEED_MUL,
+            adt,
+            mc,
+            _glideStepOut
+          );
+          v.vx = _glideStepOut.vx;
+          v.vz = _glideStepOut.vz;
+          p.x += v.vx * adt;
+          p.z += v.vz * adt;
           this.cb.clampManualBounds?.(p, v);
+          v.tx = p.x;
+          v.tz = p.z;
         } else {
-          this.sepPoint(p, 0.14, false);
+          mc.glideBank *= Math.exp(-9 * adt);
+          const kv = 1 - Math.exp(-kvRate * adt);
+          v.vx = (v.vx || 0) + (tgtVx - (v.vx || 0)) * kv;
+          v.vz = (v.vz || 0) + (tgtVz - (v.vz || 0)) * kv;
+          p.x += v.vx * adt;
+          p.z += v.vz * adt;
+          if (jumping) {
+            this.cb.clampManualBounds?.(p, v);
+          } else {
+            this.sepPoint(p, 0.14, false);
+          }
+          v.tx = p.x;
+          v.tz = p.z;
         }
-        v.tx = p.x;
-        v.tz = p.z;
         const moveSpd = Math.hypot(v.vx, v.vz);
         const mvI = moveSpd > 0.06;
         v._mv = mvI;
@@ -5056,7 +5227,7 @@ export class WorldState {
         if (swRem > 0.01 && mc.aimYaw != null) {
           turn(v.m, mc.aimYaw, adt * 22);
         } else if (moveSpd > 0.08 && swRem <= 0.01) {
-          turn(v.m, Math.atan2(v.vx, v.vz), adt * 16);
+          turn(v.m, Math.atan2(v.vx, v.vz), adt * (mc.gliding ? 7.5 : 16));
         }
         let sw = 0;
         let wb = 0;
@@ -5098,7 +5269,24 @@ export class WorldState {
         };
         let targetRz = 0;
         let spinningAir = false;
-        if (dashActive && swRem <= 0.04) {
+        if (v.carry && !workLocked) {
+          const carrySpan = v.carry.t === 0 ? 0.175 : 0.15;
+          const carryPose = computeTwoHandCarryPose(mvI ? wb * 0.35 : 0, carrySpan, 0.185);
+          poseTgt.a0 = carryPose.a0;
+          poseTgt.a1 = carryPose.a1;
+          poseTgt.az0 = carryPose.az0;
+          poseTgt.az1 = carryPose.az1;
+          poseTgt.ay0 = 0;
+          poseTgt.ay1 = 0;
+          poseTgt.ea0 = 0;
+          poseTgt.ea1 = 0;
+          poseTgt.ln = mvI ? 0.18 : 0.1;
+          if (v.carry.m) {
+            v.carry.m.position.set(0, 0.36, 0.19);
+            v.carry.m.rotation.set(0, 0, 0);
+            v.carry.m.scale.setScalar(1);
+          }
+        } else if (dashActive && swRem <= 0.04) {
           evalManualDashPose(dashU, poseTgt);
         } else if (jumping) {
           const airRes = evalManualAirPose(
@@ -5111,6 +5299,9 @@ export class WorldState {
               glideBlend: mc.glideBlend,
               mvI,
               applyArms: swRem <= 0.04,
+              glideBank: mc.glideBank,
+              glideAirSpeed: mc.glideAirSpeed,
+              glideOpenT: mc.glideOpenT,
             },
             poseTgt
           );

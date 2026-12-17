@@ -449,6 +449,7 @@ export function BlacksmithWorkspace({
   const [lastResult, setLastResult] = useState<EnhanceAttemptResult | null>(null);
   const [forging, setForging] = useState<ForgeRitualState | null>(null);
   const [ascending, setAscending] = useState<AscendRitualState | null>(null);
+  const [confirmAscend, setConfirmAscend] = useState<EnhanceTarget | null>(null);
   const [animState, setAnimState] = useState<{
     seq: number;
     target: EnhanceTarget;
@@ -476,6 +477,7 @@ export function BlacksmithWorkspace({
     clearRitualTimers();
     setForging(null);
     setAscending(null);
+    setConfirmAscend(null);
     setTarget(initialTarget);
     setAnimState(null);
   }, [initialTarget, clearRitualTimers]);
@@ -699,6 +701,7 @@ export function BlacksmithWorkspace({
 
   const triggerAscend = () => {
     if (forging || ascending || !canAscend) return;
+    setConfirmAscend(null);
     const preLv = curLv;
     const preStars = curStars;
     const res = engine.ascendSectGear(target, { silentFeedback: true });
@@ -708,6 +711,8 @@ export function BlacksmithWorkspace({
     }
     startAscendRitual(res, preLv, preStars);
   };
+
+  const showAscendConfirm = Boolean(confirmAscend === target && canAscend && canAffordAscend && !forging && !ascending);
 
   const activeForging = forging && forging.target === target ? forging : null;
   const activeAscending = ascending && ascending.target === target ? ascending : null;
@@ -764,6 +769,7 @@ export function BlacksmithWorkspace({
               className={target === 'weapon' ? 'on' : ''}
               onClick={() => {
                 setTarget('weapon');
+                setConfirmAscend(null);
                 setAnimState(null);
               }}
             >
@@ -777,6 +783,7 @@ export function BlacksmithWorkspace({
               className={target === 'armor' ? 'on isArmorTab' : ''}
               onClick={() => {
                 setTarget('armor');
+                setConfirmAscend(null);
                 setAnimState(null);
               }}
             >
@@ -1318,7 +1325,7 @@ export function BlacksmithWorkspace({
             type="button"
             className="smBtn gachaPullBtn isAscend"
             disabled={!canAffordAscend}
-            onClick={triggerAscend}
+            onClick={() => setConfirmAscend(target)}
           >
             {canAffordAscend
               ? `🌠 เลื่อนขั้น ${nextStars}★ · ${ascendCost.stones}🌟 ${ascendCost.coins.toLocaleString('en')}🪙`
@@ -1341,6 +1348,100 @@ export function BlacksmithWorkspace({
           </button>
         )}
       </div>
+
+      {showAscendConfirm && (
+        <div
+          className="forgeAscendConfirmBackdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`ยืนยันเลื่อนขั้นดารา${targetLabel}`}
+          onClick={() => setConfirmAscend(null)}
+        >
+          <div className="forgeAscendConfirmCard" onClick={(e) => e.stopPropagation()}>
+            <div className="forgeAscendConfirmHead">
+              <span className="forgeAscendConfirmTitle">
+                🌠 ยืนยันเลื่อนขั้นดารา{targetLabel}
+              </span>
+              <span className="forgeAscendConfirmBadge">
+                {curStars > 0 ? `${curStars}★ ` : ''}+{curLv} → {nextStars}★ +1
+              </span>
+            </div>
+
+            <div className="forgeAscendConfirmStats">
+              {target === 'weapon' ? (
+                <>
+                  <div className="forgeAscendConfirmStatRow">
+                    <span>⚔️ โจมตีทั้งสำนัก</span>
+                    <b>
+                      +{fmtPct(curW.atkPct)} → <em className="isUp">+{fmtPct(nextW.atkPct)}</em>
+                    </b>
+                  </div>
+                  <div className="forgeAscendConfirmStatRow">
+                    <span>💫 พลังปราณทั้งสำนัก</span>
+                    <b>
+                      +{fmtPct(curW.qiPct)} → <em className="isUp">+{fmtPct(nextW.qiPct)}</em>
+                    </b>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="forgeAscendConfirmStatRow">
+                    <span>❤️ ชีวิต &amp; ป้องกันทั้งสำนัก</span>
+                    <b>
+                      +{fmtPct(curA.hpPct)} → <em className="isUp">+{fmtPct(nextA.hpPct)}</em>
+                    </b>
+                  </div>
+                  <div className="forgeAscendConfirmStatRow">
+                    <span>⚡ ความว่องไวทั้งสำนัก</span>
+                    <b>
+                      +{fmtPct(curA.spdPct)} → <em className="isUp">+{fmtPct(nextA.spdPct)}</em>
+                    </b>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="forgeAscendConfirmCosts">
+              <div className="forgeAscendConfirmCostItem">
+                <span>🌟 ใช้ศิลาดารา</span>
+                <b>
+                  −{ascendCost.stones}{' '}
+                  <small>(เหลือ {(starStones - ascendCost.stones).toLocaleString('en')})</small>
+                </b>
+              </div>
+              <div className="forgeAscendConfirmCostItem">
+                <span>🪙 ใช้เหรียญ</span>
+                <b>
+                  −{ascendCost.coins.toLocaleString('en')}{' '}
+                  <small>(เหลือ {(coins - ascendCost.coins).toLocaleString('en')})</small>
+                </b>
+              </div>
+            </div>
+
+            <p className="forgeAscendConfirmNote">
+              สำเร็จ 100% · โบนัสเดิมทั้งหมดยังคงอยู่ และจะเริ่มตีบวกระดับ {nextStars}★ ที่ +1
+              (ศิลาดาราใช้ร่วมกันระหว่างอาวุธและชุดเกราะ)
+            </p>
+
+            <div className="forgeAscendConfirmActions">
+              <button
+                type="button"
+                className="gachaGhostBtn forgeAscendCancelBtn"
+                onClick={() => setConfirmAscend(null)}
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                className="smBtn gachaPullBtn isAscend forgeAscendOkBtn"
+                onClick={triggerAscend}
+              >
+                🌠 ยืนยันเลื่อนขั้น {nextStars}★
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

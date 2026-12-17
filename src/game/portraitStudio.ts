@@ -3,7 +3,6 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { applyTwoHandShowcaseStance } from './armPose';
 import { discipleLookKey, ensureDiscipleLook } from './appearance';
 import {
-  FORGE_ELEMENT_MAP,
   GEAR_RARITY_COLOR,
   getDefaultWeaponAnimGroup,
   getDefaultWeaponStyle,
@@ -23,7 +22,6 @@ import {
   mkMesh,
 } from './materials';
 import {
-  ELEMENT_PRIMARY_HEX,
   GEAR_VISUAL_PALETTE,
   buildVillagerMesh,
   buildWeaponPreviewGroup,
@@ -41,7 +39,6 @@ import type {
   DiscipleData,
   DiscipleLook,
   EquippedSlotVisual,
-  ForgeElement,
   GearItem,
   GearSlot,
   SectSkinState,
@@ -424,11 +421,11 @@ function hexStringToNumber(hex: string | undefined, fallback: number): number {
 }
 
 function slotVisKey(it?: GearItem | null): string {
-  return it ? `${it.rarity}:${it.element ?? ''}:${it.fxColor ?? ''}:${it.style ?? ''}` : '-';
+  return it ? `${it.rarity}:${it.fxColor ?? ''}:${it.style ?? ''}` : '-';
 }
 
 function toSlotVisual(it?: GearItem | null): EquippedSlotVisual | undefined {
-  return it ? { rarity: it.rarity, element: it.element, fxColor: it.fxColor } : undefined;
+  return it ? { rarity: it.rarity, fxColor: it.fxColor } : undefined;
 }
 
 export function resolveDisciplePortrait(
@@ -461,12 +458,7 @@ export function resolveDisciplePortrait(
     : d.eq?.weapon
     ? d.eq.weapon.rarity
     : 0;
-  const wFx = wpnSkin
-    ? wpnSkin.fxColor ??
-      d.eq?.weapon?.fxColor ??
-      (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined)
-    : d.eq?.weapon?.fxColor ??
-      (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined);
+  const wFx = wpnSkin ? wpnSkin.fxColor ?? d.eq?.weapon?.fxColor : d.eq?.weapon?.fxColor;
   const eqSig = [
     slotVisKey(d.eq?.weapon),
     slotVisKey(d.eq?.helm),
@@ -646,12 +638,7 @@ export function createFullBodyPreviewRig(
     : d.eq?.weapon
     ? d.eq.weapon.rarity
     : 0;
-  const wFx = wpnSkin
-    ? wpnSkin.fxColor ??
-      d.eq?.weapon?.fxColor ??
-      (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined)
-    : d.eq?.weapon?.fxColor ??
-      (d.eq?.weapon?.element ? ELEMENT_PRIMARY_HEX[d.eq.weapon.element] : undefined);
+  const wFx = wpnSkin ? wpnSkin.fxColor ?? d.eq?.weapon?.fxColor : d.eq?.weapon?.fxColor;
 
   const look = ensureDiscipleLook(d, vsIdx ?? 0);
   const rig: AvatarRig = {
@@ -1180,15 +1167,13 @@ export function resolveGearRender(opts: {
   style?: string;
   ln?: number;
   rarity?: number;
-  element?: ForgeElement;
   fxColor?: number;
 }): PortraitRenderTask {
   const rarity = Math.max(0, Math.min(3, opts.rarity ?? 0));
   const ln = opts.ln ?? -1;
   const style = opts.style ?? '';
-  const el = opts.element ?? '';
   const fx = opts.fxColor ?? -1;
-  const key = `g2|s=${opts.slot}|st=${style}|ln=${ln}|r=${rarity}|el=${el}|fx=${fx}`;
+  const key = `g3|s=${opts.slot}|st=${style}|ln=${ln}|r=${rarity}|fx=${fx}`;
 
   return {
     key,
@@ -1200,10 +1185,8 @@ export function resolveGearRender(opts: {
       const studio = getStudio();
       if (!studio) return null;
 
-      const elDef = opts.element ? FORGE_ELEMENT_MAP[opts.element] : undefined;
       const rarityHex = hexStringToNumber(GEAR_RARITY_COLOR[rarity], 0xffd23a);
-      const coreColorHex =
-        opts.fxColor ?? (elDef ? hexStringToNumber(elDef.primary, rarityHex) : rarityHex);
+      const coreColorHex = opts.fxColor ?? rarityHex;
 
       const pivot = new THREE.Group();
       let model: THREE.Group;
@@ -1213,7 +1196,7 @@ export function resolveGearRender(opts: {
           style: style || undefined,
           ln,
           plus: rarity,
-          fxColor: opts.fxColor ?? (elDef ? hexStringToNumber(elDef.primary, rarityHex) : undefined),
+          fxColor: opts.fxColor,
         });
 
         if (style === 'shield_xianxia' || style === 'shield_captain') {
@@ -1290,7 +1273,6 @@ export function getGearRenderUrl(opts: {
   style?: string;
   ln?: number;
   rarity?: number;
-  element?: ForgeElement;
   fxColor?: number;
 }): string | null {
   return resolveGearRender(opts).render();

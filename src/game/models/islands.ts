@@ -21,6 +21,7 @@ import {
   addLowPolyMossCluster,
   addLowPolyRubbleCluster,
 } from './buildings';
+import { batchStaticMeshes } from '../meshBatch';
 import type { TileCoord } from '../../types/game';
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -200,140 +201,32 @@ export interface SectTileInstancerHandle {
 
 const _tiPos = new THREE.Vector3();
 const _tiQuat = new THREE.Quaternion();
+const _tiEuler = new THREE.Euler();
 const _tiScale = new THREE.Vector3(1, 1, 1);
+const _tiZeroScale = new THREE.Vector3(0, 0, 0);
 const _tiMat4 = new THREE.Matrix4();
 const _tiYAxis = new THREE.Vector3(0, 1, 0);
 const _tiCol = new THREE.Color();
 
-function populateTileProps(props: THREE.Group, i: number, j: number): void {
-  const mi = ((i % 3) + 3) % 3;
-  const mj = ((j % 3) + 3) % 3;
-  const onStreet = mi === 0 || mj === 0;
-  const roll = Math.random();
-  if (onStreet) {
-    const stoneCols = [0xc4bba6, 0xb6ad98, 0xcfc6b2];
-    if (mi === 0 && mj === 0) {
-      const hub = mkMesh(gCyl(0.21, 0.225, 0.014, 8), 0xcbc2ae, 0, 0.008, 0, props, 0, {
-        roughness: 0.88,
-        tex: 'stone',
-        ...GROUND_STEP_MAT,
-      });
-      hub.castShadow = false;
-      for (const [sx, sz] of [
-        [0.34, 0],
-        [-0.34, 0],
-        [0, 0.34],
-        [0, -0.34],
-      ]) {
-        const arm = mkMesh(gBox(0.17, 0.01, 0.17), pick(stoneCols), sx, 0.006, sz, props, 0, {
-          roughness: 0.9,
-          tex: 'stone',
-          ...GROUND_STEP_MAT,
-        });
-        arm.castShadow = false;
-      }
-    } else {
-      for (let s = -1; s <= 1; s++) {
-        const px = mi === 0 ? (s & 1) * 0.04 : s * 0.31;
-        const pz = mj === 0 ? (s & 1) * 0.04 : s * 0.31;
-        const st = mkMesh(
-          gBox(mi === 0 ? 0.24 : 0.22, 0.01, mj === 0 ? 0.24 : 0.22),
-          pick(stoneCols),
-          px,
-          0.006 + (s + 1) * 0.003,
-          pz,
-          props,
-          0,
-          { roughness: 0.9, tex: 'stone', ...GROUND_STEP_MAT }
-        );
-        st.rotation.y = s * 0.08 + ((i + j) & 1 ? 0.04 : -0.04);
-        st.castShadow = false;
-      }
-    }
-    if (roll < 0.16) {
-      const chip = mkMesh(
-        gBox(0.046, 0.008, 0.036),
-        pick([0x3b5978, 0x8a3e2d, 0x2f7d5c]),
-        mi === 0 ? rnd(-0.26, 0.26) : rnd(-0.18, 0.18),
-        0.006,
-        mj === 0 ? rnd(-0.26, 0.26) : rnd(-0.18, 0.18),
-        props,
-        0,
-        { roughness: 0.78, tex: 'roof', ...GROUND_STEP_MAT }
-      );
-      chip.rotation.y = rnd(0, 3.14);
-      chip.castShadow = false;
-    }
-  } else if (roll < 0.5) {
-    const px = rnd(-0.32, 0.32);
-    const pz = rnd(-0.32, 0.32);
-    if (roll < 0.15) {
-      const stem = mkMesh(gCyl(0.008, 0.01, rnd(0.032, 0.05), 4), 0x3f9648, px, 0.018, pz, props, 0, {
-        tex: 'none',
-      });
-      stem.rotation.z = rnd(-0.18, 0.18);
-      stem.castShadow = false;
-      const pet = mkMesh(
-        gOcta(rnd(0.024, 0.036), 0),
-        pick([0xffe07a, 0xf6a8bf, 0xfaf6ec, 0xb8e6ff]),
-        px,
-        0.042,
-        pz,
-        props,
-        0x221a10,
-        { tex: 'none' }
-      );
-      pet.scale.set(rnd(0.9, 1.2), 0.55, rnd(0.9, 1.2));
-      pet.castShadow = false;
-    } else if (roll < 0.28) {
-      const r = rnd(0.055, 0.105);
-      const moss = mkMesh(
-        gIco(r, 0),
-        pick([0x5a9e48, 0x69af54, 0x4b8c3f]),
-        px,
-        r * 0.18,
-        pz,
-        props,
-        0,
-        { roughness: 0.88, tex: 'grass' }
-      );
-      moss.scale.set(rnd(1.0, 1.4), 0.3, rnd(0.9, 1.3));
-      moss.rotation.y = rnd(0, Math.PI);
-      moss.castShadow = false;
-    } else if (roll < 0.38) {
-      const r = rnd(0.036, 0.068);
-      const peb = mkMesh(gDodeca(r, 0), pick([0x8e877a, 0x7c766a]), px, r * 0.22, pz, props, 0, {
-        roughness: 0.92,
-        flatShading: true,
-        tex: 'stone',
-      });
-      peb.scale.set(rnd(0.9, 1.3), 0.32, rnd(0.8, 1.15));
-      peb.rotation.set(rnd(-0.12, 0.12), rnd(0, 3), rnd(-0.12, 0.12));
-      peb.castShadow = false;
-    } else {
-      const shardCols = [0x3b5978, 0x9c4835, 0x2f7d5c, 0x4c5864];
-      for (let sIdx = 0; sIdx < 2; sIdx++) {
-        const sh = mkMesh(
-          gBox(rnd(0.038, 0.058), 0.008, rnd(0.028, 0.044)),
-          pick(shardCols),
-          px + (sIdx === 0 ? 0 : rnd(-0.08, 0.08)),
-          0.004,
-          pz + (sIdx === 0 ? 0 : rnd(-0.08, 0.08)),
-          props,
-          0,
-          { roughness: 0.76, tex: 'roof', ...GROUND_STEP_MAT }
-        );
-        sh.rotation.set(rnd(-0.08, 0.08), rnd(0, 3.14), rnd(-0.08, 0.08));
-        sh.castShadow = false;
-      }
-    }
-  }
+interface TilePropInstanceEntry {
+  bucket: number;
+  slot: number;
+  lx: number;
+  ly: number;
+  lz: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  sx: number;
+  sy: number;
+  sz: number;
 }
 
 /**
- * Batched InstancedMesh terrain renderer for Sky Sect main island tiles.
- * Collapses ~240..840 individual hex strata draw calls down to 3 draw calls
- * while preserving exact geometry, per-tile colors, textures, micro-steps, yaws, and rising expansion animation.
+ * Batched InstancedMesh terrain + surface prop renderer for Sky Sect main island tiles.
+ * Collapses ~240..840 hex strata AND ~450..900 individual flagstone/flower/pebble props
+ * down to 10 total draw calls while preserving exact visuals, per-tile hiding under buildings,
+ * and rising expansion animation.
  */
 export function createSectTileInstancer(scene: THREE.Scene): SectTileInstancerHandle {
   const MAX_TILES = 640;
@@ -374,6 +267,133 @@ export function createSectTileInstancer(scene: THREE.Scene): SectTileInstancerHa
   rockInst.updateMatrix();
   group.add(topInst, soilInst, rockInst);
 
+  // 7 shared InstancedMeshes for all surface props across all tiles
+  const mkPropInst = (
+    geo: THREE.BufferGeometry,
+    mat: THREE.MeshStandardMaterial,
+    cap: number,
+    receiveShadow: boolean
+  ): THREE.InstancedMesh => {
+    const im = new THREE.InstancedMesh(geo, mat, cap);
+    im.count = 0;
+    im.castShadow = false;
+    im.receiveShadow = receiveShadow;
+    im.frustumCulled = false;
+    im.matrixAutoUpdate = false;
+    im.updateMatrix();
+    group.add(im);
+    return im;
+  };
+
+  const propInsts: THREE.InstancedMesh[] = [
+    // 0: street hub cylinder
+    mkPropInst(
+      gCyl(0.21, 0.225, 0.014, 8),
+      pbrMat(0xffffff, 0, { roughness: 0.88, tex: 'stone', ...GROUND_STEP_MAT, unique: true }),
+      140,
+      true
+    ),
+    // 1: street flagstones & hub arms (unit box in X/Z, height 0.01)
+    mkPropInst(
+      gBox(1, 0.01, 1),
+      pbrMat(0xffffff, 0, { roughness: 0.9, tex: 'stone', ...GROUND_STEP_MAT, unique: true }),
+      1400,
+      true
+    ),
+    // 2: glazed ceramic roof chips & shards (unit box in X/Z, height 0.008)
+    mkPropInst(
+      gBox(1, 0.008, 1),
+      pbrMat(0xffffff, 0, { roughness: 0.77, tex: 'roof', ...GROUND_STEP_MAT, unique: true }),
+      420,
+      false
+    ),
+    // 3: wildflower stems (unit height cylinder)
+    mkPropInst(
+      gCyl(0.008, 0.01, 1, 4),
+      pbrMat(0xffffff, 0, { tex: 'none', unique: true }),
+      220,
+      false
+    ),
+    // 4: wildflower petals (unit radius octahedron)
+    mkPropInst(
+      gOcta(1, 0),
+      pbrMat(0xffffff, 0x221a10, { tex: 'none', unique: true }),
+      220,
+      false
+    ),
+    // 5: meadow moss cushions (unit radius icosahedron)
+    mkPropInst(
+      gIco(1, 0),
+      pbrMat(0xffffff, 0, { roughness: 0.88, tex: 'grass', unique: true }),
+      240,
+      false
+    ),
+    // 6: smooth stone pebbles (unit radius dodecahedron)
+    mkPropInst(
+      gDodeca(1, 0),
+      pbrMat(0xffffff, 0, { roughness: 0.92, flatShading: true, tex: 'stone', unique: true }),
+      240,
+      false
+    ),
+  ];
+  const propCaps = [140, 1400, 420, 220, 220, 240, 240];
+  const propCounts = [0, 0, 0, 0, 0, 0, 0];
+
+  const writePropEntry = (
+    e: TilePropInstanceEntry,
+    tileX: number,
+    tileY: number,
+    tileZ: number,
+    microStep: number,
+    visible: boolean
+  ) => {
+    const im = propInsts[e.bucket];
+    if (!visible) {
+      _tiPos.set(tileX, -50, tileZ);
+      _tiQuat.identity();
+      _tiMat4.compose(_tiPos, _tiQuat, _tiZeroScale);
+    } else {
+      _tiPos.set(tileX + e.lx, tileY + microStep + e.ly, tileZ + e.lz);
+      _tiEuler.set(e.rx, e.ry, e.rz);
+      _tiQuat.setFromEuler(_tiEuler);
+      _tiScale.set(e.sx, e.sy, e.sz);
+      _tiMat4.compose(_tiPos, _tiQuat, _tiScale);
+    }
+    im.setMatrixAt(e.slot, _tiMat4);
+    im.instanceMatrix.needsUpdate = true;
+  };
+
+  const pushProp = (
+    entries: TilePropInstanceEntry[],
+    bucket: number,
+    colHex: number,
+    lx: number,
+    ly: number,
+    lz: number,
+    rx: number,
+    ry: number,
+    rz: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    tileX: number,
+    tileY: number,
+    tileZ: number,
+    microStep: number
+  ) => {
+    const slot = propCounts[bucket];
+    if (slot >= propCaps[bucket]) return;
+    propCounts[bucket] = slot + 1;
+    const im = propInsts[bucket];
+    im.count = propCounts[bucket];
+    _tiCol.setHex(colHex);
+    im.setColorAt(slot, _tiCol);
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    const entry: TilePropInstanceEntry = { bucket, slot, lx, ly, lz, rx, ry, rz, sx, sy, sz };
+    entries.push(entry);
+    writePropEntry(entry, tileX, tileY, tileZ, microStep, true);
+  };
+
   let count = 0;
   const meadowPalette = [0x6e9f48, 0x77a84f, 0x679642, 0x7eb056, 0x6c9b46];
   const risingTiles: {
@@ -383,10 +403,13 @@ export function createSectTileInstancer(scene: THREE.Scene): SectTileInstancerHa
     microStep: number;
     yaw: number;
     y: number;
-    props: THREE.Group;
+    entries: TilePropInstanceEntry[];
+    isVisible: () => boolean;
+    setY: (ny: number) => void;
   }[] = [];
 
   const writeTileMatrices = (slot: number, x: number, y: number, z: number, microStep: number, yaw: number) => {
+    _tiScale.set(1, 1, 1);
     _tiQuat.setFromAxisAngle(_tiYAxis, yaw);
     _tiPos.set(x, y - 0.08 + microStep, z);
     _tiMat4.compose(_tiPos, _tiQuat, _tiScale);
@@ -414,10 +437,175 @@ export function createSectTileInstancer(scene: THREE.Scene): SectTileInstancerHa
     const microStep = -0.062 + stepIdx * 0.0055;
     const yaw = ((Math.abs(i * 11 + j * 5) % 6) / 6) * Math.PI * 0.5;
 
+    const entries: TilePropInstanceEntry[] = [];
+    const mi = ((i % 3) + 3) % 3;
+    const mj = ((j % 3) + 3) % 3;
+    const onStreet = mi === 0 || mj === 0;
+    const roll = Math.random();
+    if (onStreet) {
+      const stoneCols = [0xc4bba6, 0xb6ad98, 0xcfc6b2];
+      if (mi === 0 && mj === 0) {
+        pushProp(entries, 0, 0xcbc2ae, 0, 0.008, 0, 0, 0, 0, 1, 1, 1, x, y0, z, microStep);
+        for (const [sx, sz] of [
+          [0.34, 0],
+          [-0.34, 0],
+          [0, 0.34],
+          [0, -0.34],
+        ]) {
+          pushProp(entries, 1, pick(stoneCols), sx, 0.006, sz, 0, 0, 0, 0.17, 1, 0.17, x, y0, z, microStep);
+        }
+      } else {
+        for (let s = -1; s <= 1; s++) {
+          const px = mi === 0 ? (s & 1) * 0.04 : s * 0.31;
+          const pz = mj === 0 ? (s & 1) * 0.04 : s * 0.31;
+          const ry = s * 0.08 + ((i + j) & 1 ? 0.04 : -0.04);
+          pushProp(
+            entries,
+            1,
+            pick(stoneCols),
+            px,
+            0.006 + (s + 1) * 0.003,
+            pz,
+            0,
+            ry,
+            0,
+            mi === 0 ? 0.24 : 0.22,
+            1,
+            mj === 0 ? 0.24 : 0.22,
+            x,
+            y0,
+            z,
+            microStep
+          );
+        }
+      }
+      if (roll < 0.16) {
+        pushProp(
+          entries,
+          2,
+          pick([0x3b5978, 0x8a3e2d, 0x2f7d5c]),
+          mi === 0 ? rnd(-0.26, 0.26) : rnd(-0.18, 0.18),
+          0.006,
+          mj === 0 ? rnd(-0.26, 0.26) : rnd(-0.18, 0.18),
+          0,
+          rnd(0, 3.14),
+          0,
+          0.046,
+          1,
+          0.036,
+          x,
+          y0,
+          z,
+          microStep
+        );
+      }
+    } else if (roll < 0.5) {
+      const px = rnd(-0.32, 0.32);
+      const pz = rnd(-0.32, 0.32);
+      if (roll < 0.15) {
+        const stemH = rnd(0.032, 0.05);
+        pushProp(entries, 3, 0x3f9648, px, 0.018, pz, 0, 0, rnd(-0.18, 0.18), 1, stemH, 1, x, y0, z, microStep);
+        const petR = rnd(0.024, 0.036);
+        pushProp(
+          entries,
+          4,
+          pick([0xffe07a, 0xf6a8bf, 0xfaf6ec, 0xb8e6ff]),
+          px,
+          0.042,
+          pz,
+          0,
+          0,
+          0,
+          petR * rnd(0.9, 1.2),
+          petR * 0.55,
+          petR * rnd(0.9, 1.2),
+          x,
+          y0,
+          z,
+          microStep
+        );
+      } else if (roll < 0.28) {
+        const r = rnd(0.055, 0.105);
+        pushProp(
+          entries,
+          5,
+          pick([0x5a9e48, 0x69af54, 0x4b8c3f]),
+          px,
+          r * 0.18,
+          pz,
+          0,
+          rnd(0, Math.PI),
+          0,
+          r * rnd(1.0, 1.4),
+          r * 0.3,
+          r * rnd(0.9, 1.3),
+          x,
+          y0,
+          z,
+          microStep
+        );
+      } else if (roll < 0.38) {
+        const r = rnd(0.036, 0.068);
+        pushProp(
+          entries,
+          6,
+          pick([0x8e877a, 0x7c766a]),
+          px,
+          r * 0.22,
+          pz,
+          rnd(-0.12, 0.12),
+          rnd(0, 3),
+          rnd(-0.12, 0.12),
+          r * rnd(0.9, 1.3),
+          r * 0.32,
+          r * rnd(0.8, 1.15),
+          x,
+          y0,
+          z,
+          microStep
+        );
+      } else {
+        const shardCols = [0x3b5978, 0x9c4835, 0x2f7d5c, 0x4c5864];
+        for (let sIdx = 0; sIdx < 2; sIdx++) {
+          pushProp(
+            entries,
+            2,
+            pick(shardCols),
+            px + (sIdx === 0 ? 0 : rnd(-0.08, 0.08)),
+            0.004,
+            pz + (sIdx === 0 ? 0 : rnd(-0.08, 0.08)),
+            rnd(-0.08, 0.08),
+            rnd(0, 3.14),
+            rnd(-0.08, 0.08),
+            rnd(0.038, 0.058),
+            1,
+            rnd(0.028, 0.044),
+            x,
+            y0,
+            z,
+            microStep
+          );
+        }
+      }
+    }
+
+    // Lightweight detached handle (never added to scene graph) whose .visible toggles this tile's instanced props
+    let propsVis = true;
+    let curTileY = y0;
     const props = new THREE.Group();
-    props.position.set(x, y0 + microStep, z);
-    populateTileProps(props, i, j);
-    group.add(props);
+    Object.defineProperty(props, 'visible', {
+      configurable: true,
+      enumerable: true,
+      get: () => propsVis,
+      set: (nextVis: boolean) => {
+        const nv = Boolean(nextVis);
+        if (nv === propsVis) return;
+        propsVis = nv;
+        for (let k = 0; k < entries.length; k++) {
+          writePropEntry(entries[k], x, curTileY, z, microStep, propsVis);
+        }
+      },
+    });
 
     if (count < MAX_TILES) {
       const slot = count++;
@@ -436,12 +624,20 @@ export function createSectTileInstancer(scene: THREE.Scene): SectTileInstancerHa
       if (soilInst.instanceColor) soilInst.instanceColor.needsUpdate = true;
       if (rockInst.instanceColor) rockInst.instanceColor.needsUpdate = true;
       if (up) {
-        risingTiles.push({ slot, x, z, microStep, yaw, y: y0, props });
-      } else {
-        freezeStaticSubtree(props, true);
+        risingTiles.push({
+          slot,
+          x,
+          z,
+          microStep,
+          yaw,
+          y: y0,
+          entries,
+          isVisible: () => propsVis,
+          setY: (ny: number) => {
+            curTileY = ny;
+          },
+        });
       }
-    } else if (!up) {
-      freezeStaticSubtree(props, true);
     }
 
     return { i, j, x, z, props };
@@ -452,10 +648,14 @@ export function createSectTileInstancer(scene: THREE.Scene): SectTileInstancerHa
     for (let k = risingTiles.length - 1; k >= 0; k--) {
       const rt = risingTiles[k];
       rt.y = Math.min(0, rt.y + dt * (1 - rt.y * 1.5));
+      rt.setY(rt.y);
       writeTileMatrices(rt.slot, rt.x, rt.y, rt.z, rt.microStep, rt.yaw);
-      rt.props.position.y = rt.y + rt.microStep;
+      if (rt.isVisible()) {
+        for (let ei = 0; ei < rt.entries.length; ei++) {
+          writePropEntry(rt.entries[ei], rt.x, rt.y, rt.z, rt.microStep, true);
+        }
+      }
       if (rt.y >= 0) {
-        freezeStaticSubtree(rt.props, true);
         risingTiles.splice(k, 1);
       }
     }
@@ -528,7 +728,7 @@ export function buildTileMesh(
   const props = new THREE.Group();
   props.position.y = microStep;
   g.add(props);
-  populateTileProps(props, i, j);
+  batchStaticMeshes(g, { skip: [props] });
   if (!up) freezeStaticSubtree(g, true);
   return { i, j, x, z, props, root: g };
 }
@@ -688,9 +888,15 @@ export function buildIslandCore(scene: THREE.Scene) {
     [-34, -8.6, -34, 12.8, 4.5, 0],
     [34, -8.4, -33, 13.2, 4.6, 1],
   ];
+  const peaksGroup = grp(scene, 0, 0, 0);
   for (const [px, py, pz, ph, pr, variant] of peakCoords) {
-    addDistantPeak(scene, px, py, pz, ph, pr, variant);
+    addDistantPeak(peaksGroup, px, py, pz, ph, pr, variant);
   }
+  batchStaticMeshes(peaksGroup);
+  freezeStaticSubtree(peaksGroup, true);
+  batchStaticMeshes(coneGroup);
+  batchStaticMeshes(spire);
+  batchStaticMeshes(isletsGroup);
 
   // Soft, calm low-contrast mist banks drifting gently along the outer lower rim
   const clouds: THREE.Group[] = [];
@@ -725,6 +931,7 @@ export function buildIslandCore(scene: THREE.Scene) {
     const ringAng = (i / 8) * Math.PI * 2 + 0.4;
     const ringRad = 15 + (i % 3) * 4.5;
     g.position.set(Math.cos(ringAng) * ringRad, rnd(-7.8, -5.0), Math.sin(ringAng) * ringRad - 6);
+    batchStaticMeshes(g);
     scene.add(g);
     clouds.push(g);
   }
@@ -1338,6 +1545,8 @@ export function buildQinggongLaunchPad(scene: THREE.Scene): QinggongLaunchPadHan
   windHalo.rotation.x = -Math.PI / 2;
   windHalo.position.y = 0.08;
   group.add(windHalo);
+
+  batchStaticMeshes(group, { skip: [outerRune, innerRune, windHalo, ...orbs] });
 
   let pulseT = 0;
 
@@ -1954,6 +2163,10 @@ export function buildFountainAndRiver(scene: THREE.Scene, FX: number, FZ: number
     }
   };
 
+  batchStaticMeshes(group, {
+    skip: [crystal, ring, poolRippleRing, weirFoamRoll, riverGroup, waterfallGroup],
+  });
+
   return { group, crystal, ring, setSpan, update };
 }
 
@@ -2390,6 +2603,8 @@ export function createMonsterArchipelago(scene: THREE.Scene): MonsterIslandHandl
       });
     }
 
+    batchStaticMeshes(plateau, { skip: [zoneCore, mist] });
+
     zones[zi] = {
       zi,
       center: [cx, cy, cz],
@@ -2815,6 +3030,19 @@ export function createEternalArenaIsland(scene: THREE.Scene): EternalArenaIsland
   const steleMat = steleCore.material as THREE.MeshStandardMaterial;
   const orbMats = cornerOrbs.map((o) => o.material as THREE.MeshStandardMaterial);
   const stepRuneMats = stepRunes.map((r) => r.material as THREE.MeshStandardMaterial);
+
+  batchStaticMeshes(root, {
+    skip: [
+      coreGroup,
+      centerRing,
+      innerSqRing,
+      haloGroup,
+      steleCore,
+      ...cornerOrbs,
+      ...stepRunes,
+      ...debrisChunks.map((d) => d.mesh),
+    ],
+  });
 
   let currentSurfaceY = pos[1] + 0.398;
   let lastCoreAccent = -1;
@@ -3340,6 +3568,25 @@ export function buildTrainingYardPlatform(scene: THREE.Scene): TrainingYardHandl
     gapMotes.push({ mesh: stoneChip, baseY: my, phase });
     gapMotes.push({ mesh: runeTop, baseY: my + 0.12, phase: phase + 0.6 });
   }
+
+  batchStaticMeshes(yardGroup, {
+    skip: [
+      baguaOuterGroup,
+      baguaInnerGroup,
+      coreSealRing,
+      underHalo,
+      yardLeapSeal,
+      ...floatingSwords.map((s) => s.grp),
+      ...sealRings,
+      ...sealOrbs.map((s) => s.mesh),
+    ],
+  });
+  batchStaticMeshes(mainLeapSeal, {
+    skip: [...sealRings, ...sealOrbs.map((s) => s.mesh)],
+  });
+  batchStaticMeshes(yardLeapSeal, {
+    skip: [...sealRings, ...sealOrbs.map((s) => s.mesh)],
+  });
 
   const handle: TrainingYardHandle = {
     group,

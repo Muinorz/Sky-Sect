@@ -21,7 +21,6 @@ import {
 } from '../game/constants';
 import {
   ARMOR_SLOTS,
-  FORGE_ELEMENT_MAP,
   GEAR_RARITY_COLOR,
   GEAR_RARITY_NAME,
   GEAR_SLOT_SHORT,
@@ -1183,7 +1182,6 @@ export function RosterModal({
                 : `${Math.round(xpPct)}%`;
 
               const inspectedItem = inspectSlot ? d.eq?.[inspectSlot] ?? null : null;
-              const inspectElDef = inspectedItem?.element ? FORGE_ELEMENT_MAP[inspectedItem.element] : null;
               const inspectRarInk = inspectedItem
                 ? toLightInk(GEAR_RARITY_COLOR[inspectedItem.rarity], '#111827')
                 : '#4b5563';
@@ -1803,14 +1801,6 @@ export function RosterModal({
                                 <span className="smListTitle">
                                   ⭐ คะแนน {gearScore(inspectedItem).toLocaleString('en')}
                                 </span>
-                                {inspectElDef && (
-                                  <span
-                                    className="smMuted"
-                                    style={{ color: toLightInk(inspectElDef.primary, '#0369a1') }}
-                                  >
-                                    {inspectElDef.glyph} {inspectElDef.name} ({inspectElDef.bonusText})
-                                  </span>
-                                )}
                               </div>
                               <div className="smList">
                                 {STAT_META.map((m, idx) => {

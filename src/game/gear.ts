@@ -14,7 +14,6 @@ import {
 import { getActiveSectSkins, getActiveWeaponSkin, getLineageEquippedSkinBonus } from './skins';
 import type {
   DiscipleData,
-  ForgeElement,
   ForgeMold,
   GearItem,
   GearSlot,
@@ -76,90 +75,6 @@ export const FORGE_COSTS = {
   ess1: 12,
   ess10: 108,
 } as const;
-
-export interface ForgeElementDef {
-  id: ForgeElement;
-  glyph: string;
-  name: string;
-  title: string;
-  bonusText: string;
-  primary: string;
-  core: string;
-  glow: string;
-  statIndices: number[];
-  boostPct: number;
-}
-
-export const FORGE_ELEMENTS: ForgeElementDef[] = [
-  {
-    id: 'fire',
-    glyph: '火',
-    name: 'อัคคี',
-    title: 'เพลิงสุริยัน',
-    bonusText: 'ATK +6%',
-    primary: '#ff7a3c',
-    core: '#ffe8a3',
-    glow: 'rgba(255, 118, 48, 0.45)',
-    statIndices: [1],
-    boostPct: 0.06,
-  },
-  {
-    id: 'earth',
-    glyph: '土',
-    name: 'ศิลา',
-    title: 'ศิลาบรรพกาล',
-    bonusText: 'HP/DEF +6%',
-    primary: '#dfa94c',
-    core: '#fff1bc',
-    glow: 'rgba(223, 169, 76, 0.42)',
-    statIndices: [0, 2],
-    boostPct: 0.06,
-  },
-  {
-    id: 'wind',
-    glyph: '風',
-    name: 'วายุ',
-    title: 'วายุเมฆา',
-    bonusText: 'ความว่องไว +8%',
-    primary: '#5cd4a6',
-    core: '#d8fff1',
-    glow: 'rgba(92, 212, 166, 0.40)',
-    statIndices: [3],
-    boostPct: 0.08,
-  },
-  {
-    id: 'water',
-    glyph: '水',
-    name: 'วารี',
-    title: 'ธาราเซียน',
-    bonusText: 'พลังปราณ +8%',
-    primary: '#5db8ff',
-    core: '#dbf2ff',
-    glow: 'rgba(93, 184, 255, 0.42)',
-    statIndices: [4],
-    boostPct: 0.08,
-  },
-  {
-    id: 'metal',
-    glyph: '金',
-    name: 'สุวรรณ',
-    title: 'ทองคำสวรรค์',
-    bonusText: 'ปราณ/ATK +6%',
-    primary: '#ffd966',
-    core: '#fff9da',
-    glow: 'rgba(255, 217, 102, 0.44)',
-    statIndices: [4, 1],
-    boostPct: 0.06,
-  },
-];
-
-export const FORGE_ELEMENT_MAP: Record<ForgeElement, ForgeElementDef> = {
-  fire: FORGE_ELEMENTS[0],
-  earth: FORGE_ELEMENTS[1],
-  wind: FORGE_ELEMENTS[2],
-  water: FORGE_ELEMENTS[3],
-  metal: FORGE_ELEMENTS[4],
-};
 
 export interface WeaponDef {
   style: string; // matches key in WEAPON_BUILDERS (models/characters.ts)
@@ -2454,7 +2369,7 @@ export function getWeaponCombatProfile(
 export function getWeaponChargeThreshold(ln: number, category?: WeaponCategory): number {
   const base = LINEAGE_CHARGE_STACKS[ln] ?? 5;
   const delta = category ? getWeaponCategoryPerk(category).chargeStackDelta : 0;
-  return Math.max(3, base + delta);
+  return Math.max(3, Math.min(7, base + delta));
 }
 
 export function pickWeaponCombo(d?: DiscipleData | null): number[] {
@@ -2487,13 +2402,7 @@ export function getWeaponFxColor(d?: DiscipleData | null): number | undefined {
   const w = d?.eq?.weapon;
   if (!w) return undefined;
   if (w.fxColor != null) return w.fxColor;
-  const styleCol = w.style ? getWeaponDef(w.style)?.fxColor : undefined;
-  if (styleCol != null) return styleCol;
-  if (w.element && FORGE_ELEMENT_MAP[w.element]) {
-    const parsed = Number.parseInt(FORGE_ELEMENT_MAP[w.element].primary.slice(1), 16);
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return undefined;
+  return w.style ? getWeaponDef(w.style)?.fxColor : undefined;
 }
 
 function pickWeaponDef(ln: number): WeaponDef {
@@ -2551,22 +2460,6 @@ export const LINEAGE_ARMOR_BIAS: Record<number, number[]> = {
   11: [0.9, 1.25, 0.8, 1.25, 0.85], // สายเงา: ATK + ว่องไว
 };
 
-export const LINEAGE_ARMOR_ELEMENT: Record<number, ForgeElement | undefined> = {
-  [-1]: undefined,
-  0: 'metal',
-  1: 'earth',
-  2: 'water',
-  3: 'wind',
-  4: 'fire',
-  5: 'earth',
-  6: 'fire',
-  7: 'wind',
-  8: 'metal',
-  9: 'water',
-  10: 'fire',
-  11: 'wind',
-};
-
 export const FORGE_RARITY_RATES = {
   normal: [0.35, 0.45, 0.16, 0.04] as const,
   premium: [0, 0.32, 0.48, 0.2] as const,
@@ -2575,18 +2468,30 @@ export const FORGE_RARITY_RATES = {
 let seq = 1;
 const uid = () => `g_${Date.now().toString(36)}_${(seq++).toString(36)}_${Math.floor(Math.random() * 9999)}`;
 
-function applyElementTemper(stats: number[], scale: number, element?: ForgeElement): void {
-  if (!element) return;
-  const def = FORGE_ELEMENT_MAP[element];
-  if (!def) return;
-  def.statIndices.forEach((idx, pos) => {
-    const cur = stats[idx] || 0;
-    if (cur > 0) {
-      stats[idx] = cur + Math.max(1, Math.round(cur * def.boostPct));
-    } else if (pos === 0) {
-      stats[idx] = Math.max(1, Math.round(scale * (idx === 0 ? 2.4 : 1.15)));
-    }
-  });
+const LEGACY_ELEMENT_SUFFIX_RE = /·(?:อัคคี|ศิลา|วายุ|วารี|สุวรรณ)$/;
+
+export function sanitizeLegacyGearElement(item: GearItem | null | undefined, ownerLn?: number): boolean {
+  if (!item) return false;
+  const raw = item as GearItem & { element?: unknown };
+  const hadElement = 'element' in raw && raw.element !== undefined;
+  const hadSuffix = typeof item.name === 'string' && LEGACY_ELEMENT_SUFFIX_RE.test(item.name);
+  if (!hadElement && !hadSuffix) return false;
+  if (hadElement) {
+    delete raw.element;
+  }
+  if (hadSuffix) {
+    item.name = item.name.replace(LEGACY_ELEMENT_SUFFIX_RE, '');
+  }
+  if (!item.sealed) {
+    item.stats = computeGearStats({
+      slot: item.slot,
+      lv: item.lv || 1,
+      rarity: item.rarity,
+      ln: item.ln != null && item.ln >= 0 ? item.ln : ownerLn,
+      style: item.style,
+    });
+  }
+  return true;
 }
 
 export function rarityForGearLevel(lv: number, minRarity: 0 | 1 | 2 | 3 = 0): 0 | 1 | 2 | 3 {
@@ -2607,7 +2512,6 @@ export function computeGearStats(opts: {
   rarity: 0 | 1 | 2 | 3;
   ln?: number;
   style?: string;
-  element?: ForgeElement;
 }): number[] {
   const lv = Math.max(1, opts.lv || 1);
   const rarityMul = [1.0, 1.25, 1.55, 1.9][opts.rarity];
@@ -2616,16 +2520,12 @@ export function computeGearStats(opts: {
 
   if (opts.slot === 'weapon') {
     const wDef = getWeaponDef(opts.style) || getWeaponDef(getDefaultWeaponStyle(opts.ln ?? 0))!;
-    const stats = wDef.weights.map((w) => Math.round(w * scale));
-    applyElementTemper(stats, scale, opts.element);
-    return stats;
+    return wDef.weights.map((w) => Math.round(w * scale));
   }
 
   const tpl = UNIVERSAL_TEMPLATES[opts.slot];
   const bias = LINEAGE_ARMOR_BIAS[opts.ln ?? -1] || LINEAGE_ARMOR_BIAS[-1];
-  const stats = tpl.weights.map((w, idx) => Math.round(w * (bias[idx] ?? 1) * scale));
-  applyElementTemper(stats, scale, opts.element);
-  return stats;
+  return tpl.weights.map((w, idx) => Math.round(w * (bias[idx] ?? 1) * scale));
 }
 
 export function createStarterGearItem(
@@ -2664,26 +2564,21 @@ export function createStarterGearItem(
   }
 
   const tpl = UNIVERSAL_TEMPLATES[slot];
-  const el = LINEAGE_ARMOR_ELEMENT[ln];
-  const elDef = el ? FORGE_ELEMENT_MAP[el] : undefined;
-  const lnTag = ln >= 0 && LN[ln] ? `·${LN[ln].n.replace('สาย', '')}` : '';
   const stats = computeGearStats({
     slot,
     lv,
     rarity,
     ln,
-    element: el,
   });
   return {
     id: uid(),
     slot,
-    name: `${tpl.names[rarity]}${elDef ? '' : lnTag}`,
+    name: tpl.names[rarity],
     rarity,
     ln: -1,
     lv,
     stats,
     icon: tpl.icon,
-    element: el,
     personal: true,
   };
 }
@@ -2696,55 +2591,57 @@ export function ensureDiscipleGear(d: DiscipleData, inv?: GearItem[]): boolean {
     if (!cur) {
       d.eq[slot] = createStarterGearItem(slot, d.ln, 1, 0);
       changed = true;
-    } else if (slot === 'weapon' && (!cur.style || !getWeaponDef(cur.style))) {
-      cur.style = getDefaultWeaponStyle(d.ln);
-      cur.category = getWeaponStyleCategory(cur.style, d.ln);
-      changed = true;
-    } else if (
-      slot === 'weapon' &&
-      d.ln === 5 &&
-      cur.personal &&
-      cur.style &&
-      LEGACY_ARTISAN_DEFS[cur.style]
-    ) {
-      const rar = rarityForGearLevel(cur.lv || 1, cur.rarity);
-      const nextStyle = getDefaultWeaponStyle(5);
-      const nextDef = getWeaponDef(nextStyle)!;
-      const elDef = cur.element ? FORGE_ELEMENT_MAP[cur.element] : undefined;
-      const suffix = elDef ? `·${elDef.name}` : '';
-      cur.style = nextStyle;
-      cur.category = getWeaponStyleCategory(nextStyle, 5);
-      cur.icon = nextDef.icon;
-      cur.fxColor = nextDef.fxColor;
-      cur.name = `${nextDef.names[rar]}${suffix}`;
-      cur.stats = computeGearStats({
-        slot: 'weapon',
-        lv: cur.lv || 1,
-        rarity: rar,
-        ln: 5,
-        style: nextStyle,
-        element: cur.element,
-      });
-      changed = true;
-    } else if (slot === 'weapon') {
-      const resolvedCat = getWeaponStyleCategory(cur.style, cur.ln ?? d.ln);
-      if (cur.category !== resolvedCat) {
-        cur.category = resolvedCat;
+    } else {
+      if (sanitizeLegacyGearElement(cur, d.ln)) {
         changed = true;
       }
-      if (!canLineageUseWeaponStyle(d.ln, cur.style, resolvedCat)) {
-        if (!cur.personal && inv) {
-          inv.unshift(cur);
-          d.eq.weapon = createStarterGearItem('weapon', d.ln, 1, 0);
-        } else {
-          d.eq.weapon = createStarterGearItem(
-            'weapon',
-            d.ln,
-            Math.max(1, cur.lv || 1),
-            cur.rarity
-          );
-        }
+      if (slot === 'weapon' && (!cur.style || !getWeaponDef(cur.style))) {
+        cur.style = getDefaultWeaponStyle(d.ln);
+        cur.category = getWeaponStyleCategory(cur.style, d.ln);
         changed = true;
+      } else if (
+        slot === 'weapon' &&
+        d.ln === 5 &&
+        cur.personal &&
+        cur.style &&
+        LEGACY_ARTISAN_DEFS[cur.style]
+      ) {
+        const rar = rarityForGearLevel(cur.lv || 1, cur.rarity);
+        const nextStyle = getDefaultWeaponStyle(5);
+        const nextDef = getWeaponDef(nextStyle)!;
+        cur.style = nextStyle;
+        cur.category = getWeaponStyleCategory(nextStyle, 5);
+        cur.icon = nextDef.icon;
+        cur.fxColor = nextDef.fxColor;
+        cur.name = nextDef.names[rar];
+        cur.stats = computeGearStats({
+          slot: 'weapon',
+          lv: cur.lv || 1,
+          rarity: rar,
+          ln: 5,
+          style: nextStyle,
+        });
+        changed = true;
+      } else if (slot === 'weapon') {
+        const resolvedCat = getWeaponStyleCategory(cur.style, cur.ln ?? d.ln);
+        if (cur.category !== resolvedCat) {
+          cur.category = resolvedCat;
+          changed = true;
+        }
+        if (!canLineageUseWeaponStyle(d.ln, cur.style, resolvedCat)) {
+          if (!cur.personal && inv) {
+            inv.unshift(cur);
+            d.eq.weapon = createStarterGearItem('weapon', d.ln, 1, 0);
+          } else {
+            d.eq.weapon = createStarterGearItem(
+              'weapon',
+              d.ln,
+              Math.max(1, cur.lv || 1),
+              cur.rarity
+            );
+          }
+          changed = true;
+        }
       }
     }
   }
@@ -2861,9 +2758,6 @@ export function applyGearUpgrade(item: GearItem, dLn: number): GearItem {
   const curLv = Math.max(1, item.lv || 1);
   const nextLv = curLv + 1;
   const nextRarity = rarityForGearLevel(nextLv, item.rarity);
-  const el = item.element;
-  const elDef = el ? FORGE_ELEMENT_MAP[el] : undefined;
-  const suffix = elDef ? `·${elDef.name}` : '';
 
   item.lv = nextLv;
   item.rarity = nextRarity;
@@ -2872,24 +2766,22 @@ export function applyGearUpgrade(item: GearItem, dLn: number): GearItem {
     const wDef = getWeaponDef(item.style);
     const wLn = item.ln != null && item.ln >= 0 ? item.ln : dLn;
     if (wDef && (item.ln == null || item.ln >= 0)) {
-      item.name = `${wDef.names[nextRarity]}${suffix}`;
+      item.name = wDef.names[nextRarity];
       item.stats = computeGearStats({
         slot: 'weapon',
         lv: nextLv,
         rarity: nextRarity,
         ln: wLn,
         style: item.style,
-        element: el,
       });
     } else {
-      item.name = `${['กระบี่ไม้ฝึกยุทธ', 'กระบี่เหล็กฝึกยุทธ', 'กระบี่ศิษย์เอก', 'กระบี่เซียนเริ่มต้น'][nextRarity]}${suffix}`;
+      item.name = ['กระบี่ไม้ฝึกยุทธ', 'กระบี่เหล็กฝึกยุทธ', 'กระบี่ศิษย์เอก', 'กระบี่เซียนเริ่มต้น'][nextRarity];
       item.stats = computeGearStats({
         slot: 'weapon',
         lv: nextLv,
         rarity: nextRarity,
         ln: dLn,
         style: item.style,
-        element: el,
       });
     }
     return item;
@@ -2897,16 +2789,12 @@ export function applyGearUpgrade(item: GearItem, dLn: number): GearItem {
 
   const tpl = UNIVERSAL_TEMPLATES[item.slot];
   item.ln = dLn;
-  if (!item.element && LINEAGE_ARMOR_ELEMENT[dLn]) {
-    item.element = LINEAGE_ARMOR_ELEMENT[dLn];
-  }
   item.name = tpl.names[nextRarity];
   item.stats = computeGearStats({
     slot: item.slot,
     lv: nextLv,
     rarity: nextRarity,
     ln: dLn,
-    element: item.element,
   });
   return item;
 }
@@ -2915,9 +2803,9 @@ export function awakenSealedWeapon(
   item: GearItem,
   d: DiscipleData,
   sectLevel = 1
-): { item: GearItem; resonated: boolean } {
+): { item: GearItem } {
   if (!item.sealed) {
-    return { item, resonated: false };
+    return { item };
   }
   const sealTier: SealTier = item.sealTier ?? 'normal';
   const rRoll = Math.random();
@@ -2932,19 +2820,8 @@ export function awakenSealedWeapon(
     rarity = rRoll < r1 ? 1 : rRoll < r1 + r2 ? 2 : 3;
   }
 
-  // Elemental resonance: if the disciple's lineage matches the weapon's element,
-  // the weapon feels drawn to its true master and may elevate a tier!
-  const resonated = Boolean(
-    item.element && d.ln >= 0 && LINEAGE_ARMOR_ELEMENT[d.ln] === item.element
-  );
-  if (resonated && rarity < 3 && Math.random() < 0.25) {
-    rarity = (rarity + 1) as 1 | 2 | 3;
-  }
-
   const baseLvForRarity = rarity === 3 ? 10 : rarity === 2 ? 7 : 4;
   const lv = Math.max(item.lv || 1, sectLevel, baseLvForRarity);
-  const elDef = item.element ? FORGE_ELEMENT_MAP[item.element] : undefined;
-  const suffix = elDef ? `·${elDef.name}` : '';
   const wLn = item.ln != null && item.ln >= 0 ? item.ln : d.ln;
   const wDef = getWeaponDef(item.style) || getWeaponDef(getDefaultWeaponStyle(wLn))!;
 
@@ -2952,16 +2829,15 @@ export function awakenSealedWeapon(
   delete item.sealTier;
   item.rarity = rarity;
   item.lv = lv;
-  item.name = `${wDef.names[rarity]}${suffix}`;
+  item.name = wDef.names[rarity];
   item.stats = computeGearStats({
     slot: 'weapon',
     lv,
     rarity,
     ln: wLn,
     style: wDef.style,
-    element: item.element,
   });
-  return { item, resonated };
+  return { item };
 }
 
 export function rollGearItem(opts: {
@@ -2970,7 +2846,6 @@ export function rollGearItem(opts: {
   forceSlot?: GearSlot;
   forceRarity?: 0 | 1 | 2 | 3;
   forceLv?: number;
-  element?: ForgeElement;
   focusSlot?: ForgeMold;
   focusLineage?: number | null;
   exactLineage?: number | null;
@@ -3002,8 +2877,6 @@ export function rollGearItem(opts: {
       : isSealed
       ? Math.max(1, opts.sectLevel ?? 1)
       : Math.max(baseLvForRarity, opts.sectLevel ?? 1);
-  const elDef = opts.element ? FORGE_ELEMENT_MAP[opts.element] : undefined;
-  const suffix = elDef ? `·${elDef.name}` : '';
 
   if (slot === 'weapon') {
     const hasExactLn =
@@ -3025,19 +2898,17 @@ export function rollGearItem(opts: {
           rarity,
           ln,
           style: tpl.style,
-          element: opts.element,
         });
     return {
       id: uid(),
       slot,
-      name: `${tpl.names[isSealed ? 2 : rarity]}${suffix}`,
+      name: tpl.names[isSealed ? 2 : rarity],
       rarity,
       ln,
       category,
       lv,
       stats,
       icon: tpl.icon,
-      element: opts.element,
       style: tpl.style,
       fxColor: tpl.fxColor,
       ...(isSealed ? { sealed: true, sealTier } : {}),
@@ -3050,18 +2921,16 @@ export function rollGearItem(opts: {
     lv,
     rarity,
     ln: -1,
-    element: opts.element,
   });
   return {
     id: uid(),
     slot,
-    name: `${tpl.names[rarity]}${suffix}`,
+    name: tpl.names[rarity],
     rarity,
     ln: -1,
     lv,
     stats,
     icon: tpl.icon,
-    element: opts.element,
   };
 }
 
@@ -3134,12 +3003,6 @@ export function rollMonsterDropGear(opts: MonsterWeaponDropOpts): GearItem {
   else if ((rRoll -= w2) < 0) rarity = 2;
   else rarity = 3;
 
-  const elChance = rarity === 3 ? 1 : rarity === 2 ? 0.85 : rarity === 1 ? 0.55 : 0.22;
-  const element: ForgeElement | undefined =
-    Math.random() < elChance
-      ? FORGE_ELEMENTS[Math.floor(Math.random() * FORGE_ELEMENTS.length)].id
-      : undefined;
-
   let slot: GearSlot;
   if (opts.slot) {
     slot = opts.slot;
@@ -3164,7 +3027,6 @@ export function rollMonsterDropGear(opts: MonsterWeaponDropOpts): GearItem {
     forceSlot: slot,
     forceRarity: rarity,
     forceLv: lv,
-    element,
     exactLineage: pickedLn,
     sealed: false,
   });
@@ -3184,7 +3046,6 @@ export function gearScore(item: GearItem): number {
       rarity: estRar,
       ln: item.ln,
       style: item.style,
-      element: item.element,
     });
     return Math.round(
       (estStats[0] || 0) / 4 +
@@ -3289,14 +3150,15 @@ export interface MoveSpeedInfo {
 export const MANUAL_BASE_WALK_SPEED = 1.48;
 export const MANUAL_DASH_DISTANCE = 1.08;
 export const MANUAL_DASH_DURATION = 0.32;
-export const MANUAL_JUMP_DURATION = 0.94;
-export const MANUAL_JUMP_HEIGHT = 1.42;
-export const MANUAL_JUMP_GRAVITY = 12.2;
+export const MANUAL_JUMP_DURATION = 0.62;
+export const MANUAL_JUMP_HEIGHT = 0.96;
+export const MANUAL_JUMP_GRAVITY = 14.5;
 export const MANUAL_JUMP_VEL_1 = Math.sqrt(2 * MANUAL_JUMP_GRAVITY * MANUAL_JUMP_HEIGHT);
-export const MANUAL_JUMP_VEL_2 = 5.65;
-export const MANUAL_GLIDE_FALL_SPEED = -0.32;
-export const MANUAL_GLIDE_SPEED_MUL = 3.25;
-export const MANUAL_AIR_SPEED_MUL = 1.24;
+export const MANUAL_JUMP_VEL_2 = 4.1;
+export const MANUAL_GLIDE_FALL_SPEED = -1.18;
+export const MANUAL_GLIDE_SPEED_MUL = 1.24;
+export const MANUAL_GLIDE_MIN_SPEED_MUL = 0.62;
+export const MANUAL_AIR_SPEED_MUL = 1.04;
 export const MANUAL_GUARD_WALK_MUL = 0.42;
 export const MANUAL_ATTACK_WALK_MUL = 0.34;
 export const MANUAL_SKILL_WALK_MUL = 0.24;

@@ -2116,7 +2116,8 @@ export class FxSystem {
     mvx: number,
     mvz: number,
     c = 0xe4f7ff,
-    scale = 0.72
+    scale = 0.72,
+    bank = 0
   ): void {
     const spd = Math.hypot(mvx, mvz);
     if (spd < 0.08 || this.fx.length > this.maxFx + 6) return;
@@ -2131,7 +2132,7 @@ export class FxSystem {
       if (this.fx.length > this.maxFx + 10) break;
       const lat = side * rnd(0.24, 0.38) * scale;
       const back = rnd(-0.18, 0.06) * scale;
-      const hOff = rnd(0.18, 0.56) * scale;
+      const hOff = rnd(0.22, 0.52) * scale - side * bank * 0.16 * scale;
       const wx = 0.0085 * scale;
       const wy = rnd(0.42, 0.68) * scale;
       const maxOp = rnd(0.22, 0.32);

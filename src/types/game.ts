@@ -89,12 +89,10 @@ export interface ResourceNode {
 
 export type GearSlot = 'weapon' | 'helm' | 'armor' | 'boots' | 'bracelet';
 
-export type ForgeElement = 'fire' | 'earth' | 'wind' | 'water' | 'metal';
 export type ForgeMold = 'all' | GearSlot;
 
 export interface ForgeAltarState {
   pity: number;
-  element: ForgeElement;
   mold: ForgeMold;
   lineageFocus: number | null;
 }
@@ -132,7 +130,6 @@ export interface GearItem {
   lv: number; // power tier based on sect stage / world tier when rolled
   stats: number[]; // [hp, atk, def, spd, qi]
   icon: string;
-  element?: ForgeElement;
   style?: string; // 3D model & weapon family key (e.g. 'hammer_thor', 'shield_captain')
   fxColor?: number; // optional custom combat FX hex color
   personal?: boolean; // bound Lv.1 Common starter slot (cannot be unequipped/salvaged)
@@ -144,7 +141,6 @@ export interface EquipAwakenResult {
   ok: boolean;
   wasSealed: boolean;
   sealTier?: SealTier;
-  resonated?: boolean;
   item?: GearItem;
   prevWeapon?: GearItem;
   prevScore?: number;
@@ -329,7 +325,6 @@ export interface DiscipleOnboardState {
 
 export interface EquippedSlotVisual {
   rarity: number;
-  element?: ForgeElement;
   fxColor?: number;
 }
 
@@ -425,7 +420,7 @@ export interface AvatarRig {
   dodgeDir?: number;
   dodgeLatX?: number;
   dodgeLatZ?: number;
-  sectWorkKind?: 'job' | 'farm' | 'node' | 'tend' | 'proc' | null;
+  sectWorkKind?: 'job' | 'farm' | 'node' | 'tend' | 'proc' | 'deliver' | null;
   sectWorkTool?: string;
   sectWorkNodeType?: number;
   sectWorkActive?: boolean;
@@ -440,6 +435,8 @@ export interface AvatarRig {
   sectWorkPhase?: number;
   sectWorkBeatN?: number;
   sectWorkTargetKey?: string;
+  sectWorkShiftW?: number;
+  sectDropDone?: boolean;
   sectCombatHoldT?: number;
 }
 
