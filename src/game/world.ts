@@ -28,6 +28,11 @@ import {
   MANUAL_SKILL_WALK_MUL,
   evalManualDashSpeedMul,
 } from './gear';
+import {
+  stepWeightedIsometricMovement,
+  type ManualBufferedAction,
+  type ManualCombatPhase,
+} from './manualCombatPhysics';
 import { gBox, gCyl, gDodeca, gIco, gSph, grp, mkMesh, pbrMat } from './materials';
 import { buildBuildingMesh, buildResourceNode, buildResourcePileMesh, buildTavern } from './models/buildings';
 import { buildMerchantMesh, buildVillagerMesh, computeVillagerMinBodyY } from './models/characters';
@@ -537,6 +542,14 @@ export interface ManualControlState {
   sectSwingT: number;
   workActive: boolean;
   aimYaw: number | null;
+  turnLagT: number;
+  combatPhase: ManualCombatPhase;
+  lateRecoveryCancel: boolean;
+  hitstopT: number;
+  hitstopMaxT: number;
+  bufferedAction: ManualBufferedAction | null;
+  bufferedSkillIdx: number;
+  bufferT: number;
   crossLeap: ManualCrossLeapState | null;
   warpCast: ManualWarpCastState | null;
 }
@@ -709,6 +722,14 @@ export class WorldState {
     sectSwingT: 0,
     workActive: false,
     aimYaw: null,
+    turnLagT: 0,
+    combatPhase: 'idle',
+    lateRecoveryCancel: false,
+    hitstopT: 0,
+    hitstopMaxT: 0,
+    bufferedAction: null,
+    bufferedSkillIdx: -1,
+    bufferT: 0,
     crossLeap: null,
     warpCast: null,
   };
@@ -5138,6 +5159,8 @@ export class WorldState {
           }
           if (u.backStrap) u.backStrap.visible = false;
         }
+        const inCombatHitstop = mc.hitstopT > 0 && !mc.workActive && !v.carry && (v.av2?.swt || 0) > 0.01;
+        const moveDt = inCombatHitstop ? 0 : adt;
         const rawMag = Math.hypot(mc.moveX, mc.moveZ);
         const warpCasting = !!mc.warpCast;
         const dashActive = !mc.workActive && !warpCasting && !v.carry && mc.dashT > 0;
@@ -5150,6 +5173,7 @@ export class WorldState {
         const swRem = Math.max(v.av2?.swt || 0, mc.sectSwingT || 0, mc.workActive ? 0.15 : 0);
         const isGatherWorkSwinging =
           mc.workActive || (swRem > 0 && (!!v.av2?.sectWorkKind || mc.sectSwingT > 0));
+        const isCombatSwinging = !isGatherWorkSwinging && (v.av2?.swt || 0) > 0.01;
         const isSkillSwinging =
           swRem > 0 &&
           !isGatherWorkSwinging &&
@@ -5166,37 +5190,19 @@ export class WorldState {
         const guardSlow = !dashActive && isGuarding ? MANUAL_GUARD_WALK_MUL : 1;
         const carrySlow = v.carry ? 0.84 : 1;
         const glideSpeedMul = mc.gliding ? MANUAL_GLIDE_SPEED_MUL : jumping ? MANUAL_AIR_SPEED_MUL : 1;
-        const walkSpd = getManualWalkSpeed(v.sx!) * swingSlow * guardSlow * carrySlow * glideSpeedMul;
-        const tgtVx = dashActive
-          ? mc.dashVx * dashSpeedMul
-          : rawMag > 0.04
-          ? mc.moveX * walkSpd
-          : 0;
-        const tgtVz = dashActive
-          ? mc.dashVz * dashSpeedMul
-          : rawMag > 0.04
-          ? mc.moveZ * walkSpd
-          : 0;
-        const kvRate = dashActive
-          ? 32
-          : !jumping && swingSlow < 1
-          ? 34
-          : rawMag > 0.04
-          ? jumping
-            ? 14
-            : 20
-          : jumping
-          ? 10
-          : 24;
+        const walkSpd = getManualWalkSpeed(v.sx!) * (isCombatSwinging ? 1 : swingSlow) * guardSlow * carrySlow * glideSpeedMul;
         const crossLeaping = !!mc.crossLeap;
         const workLocked = !!mc.workActive;
+        let isPivoting = false;
         if (crossLeaping || workLocked || warpCasting) {
           v.vx = 0;
           v.vz = 0;
+          mc.turnLagT = 0;
           v._mv = false;
           v._arrived = true;
           v.wb = 0;
         } else if (mc.gliding && !dashActive) {
+          mc.turnLagT = 0;
           const baseGlideSpd = getManualWalkSpeed(v.sx!) * swingSlow * guardSlow * carrySlow;
           stepManualGlideVelocity(
             v.vx || 0,
@@ -5207,24 +5213,57 @@ export class WorldState {
             baseGlideSpd,
             MANUAL_GLIDE_SPEED_MUL,
             MANUAL_GLIDE_MIN_SPEED_MUL,
-            adt,
+            moveDt,
             mc,
             _glideStepOut
           );
           v.vx = _glideStepOut.vx;
           v.vz = _glideStepOut.vz;
-          p.x += v.vx * adt;
-          p.z += v.vz * adt;
+          p.x += v.vx * moveDt;
+          p.z += v.vz * moveDt;
           this.cb.clampManualBounds?.(p, v);
           v.tx = p.x;
           v.tz = p.z;
+        } else if (dashActive) {
+          mc.turnLagT = 0;
+          mc.glideBank *= Math.exp(-9 * moveDt);
+          const kvDash = 1 - Math.exp(-34 * moveDt);
+          const tgtVx = mc.dashVx * dashSpeedMul;
+          const tgtVz = mc.dashVz * dashSpeedMul;
+          v.vx = (v.vx || 0) + (tgtVx - (v.vx || 0)) * kvDash;
+          v.vz = (v.vz || 0) + (tgtVz - (v.vz || 0)) * kvDash;
+          p.x += v.vx * moveDt;
+          p.z += v.vz * moveDt;
+          if (jumping) {
+            this.cb.clampManualBounds?.(p, v);
+          } else {
+            this.sepPoint(p, 0.14, false);
+          }
+          v.tx = p.x;
+          v.tz = p.z;
         } else {
-          mc.glideBank *= Math.exp(-9 * adt);
-          const kv = 1 - Math.exp(-kvRate * adt);
-          v.vx = (v.vx || 0) + (tgtVx - (v.vx || 0)) * kv;
-          v.vz = (v.vz || 0) + (tgtVz - (v.vz || 0)) * kv;
-          p.x += v.vx * adt;
-          p.z += v.vz * adt;
+          mc.glideBank *= Math.exp(-9 * moveDt);
+          // Combat phase lock: Startup & Recovery lock steering/turning; Active glides with lunge impulse
+          const combatPhaseNow = isCombatSwinging ? mc.combatPhase : 'idle';
+          const inActiveLunge = isCombatSwinging && combatPhaseNow === 'active';
+          const isCombatLocked = isCombatSwinging && combatPhaseNow !== 'active';
+          const moved = stepWeightedIsometricMovement({
+            vx: v.vx || 0,
+            vz: v.vz || 0,
+            inputX: inActiveLunge ? 0 : mc.moveX,
+            inputZ: inActiveLunge ? 0 : mc.moveZ,
+            maxSpeed: walkSpd,
+            isAirborne: jumping,
+            isCombatLocked,
+            turnLagT: mc.turnLagT,
+            dt: moveDt,
+          });
+          v.vx = moved.vx;
+          v.vz = moved.vz;
+          mc.turnLagT = moved.turnLagT;
+          isPivoting = moved.pivoting;
+          p.x += v.vx * moveDt;
+          p.z += v.vz * moveDt;
           if (jumping) {
             this.cb.clampManualBounds?.(p, v);
           } else {
@@ -5234,15 +5273,19 @@ export class WorldState {
           v.tz = p.z;
         }
         const moveSpd = Math.hypot(v.vx, v.vz);
-        const mvI = moveSpd > 0.06;
+        const mvI = moveSpd > 0.06 && !isCombatSwinging;
         v._mv = mvI;
         v._arrived = !mvI;
         v.m.rotation.x = 0;
         v.m.rotation.z = 0;
-        if (swRem > 0.01 && mc.aimYaw != null) {
-          turn(v.m, mc.aimYaw, adt * 22);
-        } else if (moveSpd > 0.08 && swRem <= 0.01) {
-          turn(v.m, Math.atan2(v.vx, v.vz), adt * (mc.gliding ? 7.5 : 16));
+        if (!inCombatHitstop) {
+          if (swRem > 0.01 && mc.aimYaw != null) {
+            turn(v.m, mc.aimYaw, adt * (isCombatSwinging ? 26 : 22));
+          } else if (isPivoting && rawMag > 0.04) {
+            turn(v.m, Math.atan2(mc.moveX, mc.moveZ), adt * 20);
+          } else if (moveSpd > 0.08 && swRem <= 0.01) {
+            turn(v.m, Math.atan2(v.vx, v.vz), adt * (mc.gliding ? 7.5 : 16));
+          }
         }
         let sw = 0;
         let wb = 0;

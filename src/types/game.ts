@@ -477,6 +477,14 @@ export interface AvatarRig {
   sectCombatHoldT?: number;
   hulkVisualMul?: number;
   hulkTintActive?: boolean;
+  lungeDone?: boolean;
+  phaseSpec?: {
+    hitAt: number;
+    activeEndAt: number;
+    lungeSpeed: number;
+    hitstopFrames: number;
+    shakeAmt: number;
+  } | null;
 }
 
 export type WorkerSpecialtyId = 'novice' | 'farm' | 'build' | 'wood' | 'mine';

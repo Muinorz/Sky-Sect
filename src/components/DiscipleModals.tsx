@@ -949,6 +949,8 @@ export function RosterModal({
                           ? rV.towerOnSect
                             ? '🌀 รวมพล'
                             : '🏝️ นิรันดร์'
+                          : rD.st === 'abyss'
+                          ? '🌑 คราส'
                           : rD.st === 'heal'
                           ? '💚 พัก'
                           : rD.ln === 5
@@ -1253,6 +1255,8 @@ export function RosterModal({
                 ? v.towerOnSect
                   ? 'รวมพล'
                   : 'นิรันดร์'
+                : d.st === 'abyss'
+                ? 'สุริยคราส'
                 : d.st === 'heal'
                 ? 'พักฟื้น'
                 : d.ln === 5

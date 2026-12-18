@@ -8,6 +8,7 @@ import type {
   DiscipleData,
   GearItem,
   SectState,
+  SkillSlotKey,
   VillagerEntity,
 } from '../types/game';
 import {
@@ -38,11 +39,22 @@ import {
 import type { SfxKey, SfxOptions } from './audio';
 import { getLineageSkills, LN } from './constants';
 import {
+  evalManualDashSpeedMul,
   getDiscipleAttackRange,
   getDiscipleAttackSpeed,
   getDiscipleMoveSpeed,
+  MANUAL_DASH_DURATION,
   rollGearItem,
 } from './gear';
+import {
+  COMBAT_PHYSICS_CONFIG,
+  clearManualBuffer,
+  evalCombatPhaseFromProgress,
+  resolveAttackPhaseSpec,
+  stepWeightedIsometricMovement,
+  triggerManualHitstop,
+  type AttackPhaseSpec,
+} from './manualCombatPhysics';
 import {
   animateAbyssMonster,
   buildAbyssMonsterMesh,
@@ -109,6 +121,14 @@ export interface AbyssSquadMember {
   roamT: number;
   sealCd: number;
   targetEnemyId: number | null;
+  swT?: number;
+  swD?: number;
+  swingHitDone?: boolean;
+  lungeDone?: boolean;
+  comboStep?: number;
+  pendingSkillIdx?: number;
+  pendingSkillSlot?: SkillSlotKey | null;
+  phaseSpec?: AttackPhaseSpec | null;
 }
 
 export interface AbyssInteractPrompt {
@@ -225,6 +245,36 @@ export class AbyssRuntime {
     }
     this.activeChests.clear();
     this.activeChests.add(Math.floor(Math.random() * 5));
+  }
+
+  public resetForNewGame(): void {
+    this.squad.clear();
+    this.host.st.abyss = normalizeAbyssState(null);
+    this.obeliskLit = [false, false, false];
+    this.phaseIdx = 0;
+    this.phaseElapsed = 0;
+    this.mobSpawnCd = 1.2;
+    this.chestSpawnCd = 24;
+    this.bossCooldown = 0;
+    this.lastVisible = false;
+    this.isle.group.visible = false;
+    this.enemyGroup.visible = false;
+    this.seedInitialEntities();
+  }
+
+  public resetForLoadedGame(): void {
+    this.squad.clear();
+    this.host.st.abyss = normalizeAbyssState(this.host.st.abyss);
+    this.obeliskLit = [false, false, false];
+    this.phaseIdx = 0;
+    this.phaseElapsed = 0;
+    this.mobSpawnCd = 1.2;
+    this.chestSpawnCd = 24;
+    this.bossCooldown = 0;
+    this.lastVisible = false;
+    this.isle.group.visible = false;
+    this.enemyGroup.visible = false;
+    this.seedInitialEntities();
   }
 
   private clearEnemies(): void {
@@ -459,10 +509,44 @@ export class AbyssRuntime {
     return added;
   }
 
+  public ensureManualHeroDeployed(
+    vsIdx: number,
+    prefX = this.cx,
+    prefZ = this.cz + 11.4
+  ): { ok: boolean; msg?: string } {
+    const existing = this.squad.get(vsIdx);
+    if (existing) {
+      const clamped = this.clampToIsland(prefX, prefZ);
+      existing.x = clamped.x;
+      existing.z = clamped.z;
+      existing.vx = 0;
+      existing.vz = 0;
+      return { ok: true };
+    }
+    if (this.squad.size >= ABYSS_MAX_SQUAD) {
+      // Automatically recall the last AI teammate so the manual hero always has room to enter
+      const candidates = Array.from(this.squad.keys()).filter((id) => id !== vsIdx);
+      if (candidates.length > 0) {
+        this.recallDisciple(candidates[candidates.length - 1], true);
+      }
+    }
+    return this.deployDisciple(vsIdx, prefX, prefZ, true);
+  }
+
   public getHeroPos(vsIdx: number): { x: number; y: number; z: number } | null {
     const m = this.squad.get(vsIdx);
     if (!m) return null;
     return { x: m.x, y: this.surfaceY, z: m.z };
+  }
+
+  public setSquadMemberPos(vsIdx: number, x: number, z: number): void {
+    const m = this.squad.get(vsIdx);
+    if (!m) return;
+    const clamped = this.clampToIsland(x, z);
+    m.x = clamped.x;
+    m.z = clamped.z;
+    m.vx = 0;
+    m.vz = 0;
   }
 
   public setDepth(nextDepth: number): void {
@@ -593,7 +677,7 @@ export class AbyssRuntime {
         forceLv: Math.max(1, Math.min(30, d + 2)),
       });
       const res = this.host.autoLootGear(item, preferredV ?? null);
-      gearNote = res.equippedName ? ` · สวมให้ ${res.equippedName}` : ` · ${item.nameame}`;
+      gearNote = res.equippedName ? ` · สวมให้ ${res.equippedName}` : ` · ${item.name}`;
     }
 
     if (this.host.isViewingAbyss()) {
@@ -730,7 +814,7 @@ export class AbyssRuntime {
         forceLv: Math.max(1, Math.min(32, this.state.depth + 3)),
       });
       const res = this.host.autoLootGear(item, null);
-      msg = res.equippedName ? `🗡️ ได้ ${item.n} (สวมให้ ${res.equippedName})` : `🗡️ ได้ ${item.n}`;
+      msg = res.equippedName ? `🗡️ ได้ ${item.name} (สวมให้ ${res.equippedName})` : `🗡️ ได้ ${item.name}`;
     }
     this.host.sfx('lvl', undefined, undefined, { vol: 0.48, pitch: 1.08 });
     this.host.onUiSync();
@@ -1048,6 +1132,7 @@ export class AbyssRuntime {
         if (!v || !v.sx) continue;
         const rig = this.host.ensureAvatar(v);
         const isManual = mc.active && mc.vsIdx === vsIdx;
+        if (isManual && mc.warpCast) continue;
         const jumpY = isManual ? Math.max(0, mc.jumpY || 0) : 0;
         const wy = this.surfaceY + jumpY;
         const scale = 0.37 * (v.hulkScale || 1);
@@ -1135,7 +1220,7 @@ export class AbyssRuntime {
 
     const baseMoveSpd = 3.25 * getDiscipleMoveSpeed(d).totalMul;
     const atkSpd = getDiscipleAttackSpeed(d);
-    const atkInterval = Math.max(0.42, 1 / Math.max(0.45, atkSpd.attacksPerSec));
+    const atkInterval = Math.max(0.42, 1 / Math.max(0.45, atkSpd.hitsPerSec));
     const rangeInfo = getDiscipleAttackRange(d, this.host.st.skins);
     const reach = Math.max(1.25, rangeInfo.effectiveRange + 0.35);
 
@@ -1143,36 +1228,145 @@ export class AbyssRuntime {
       if (mc.warpCast) {
         m.vx = 0;
         m.vz = 0;
+        mc.turnLagT = 0;
+        mc.combatPhase = 'idle';
+        mc.lateRecoveryCancel = false;
         return;
       }
-      let vx = 0;
-      let vz = 0;
-      if (mc.dashT > 0) {
-        vx = mc.dashVx;
-        vz = mc.dashVz;
-      } else {
-        const len = Math.hypot(mc.moveX, mc.moveZ);
-        if (len > 0.05) {
-          const clampLen = Math.min(1, len);
-          vx = (mc.moveX / len) * baseMoveSpd * clampLen;
-          vz = (mc.moveZ / len) * baseMoveSpd * clampLen;
-        }
+
+      if (mc.dashT > 0 && mc.combatPhase !== 'startup' && mc.combatPhase !== 'active' && (m.swT || 0) > 0.005) {
+        m.swT = 0;
+        m.swingT = 0;
+        m.phaseSpec = null;
+        m.lungeDone = false;
+        m.pendingSkillIdx = -1;
+        m.pendingSkillSlot = undefined;
       }
-      const next = this.clampToIsland(m.x + vx * dt, m.z + vz * dt);
-      m.vx = (next.x - m.x) / Math.max(0.001, dt);
-      m.vz = (next.z - m.z) / Math.max(0.001, dt);
-      m.x = next.x;
-      m.z = next.z;
-      const spd = Math.hypot(m.vx, m.vz);
-      if (spd > 0.15) {
-        const ty = Math.atan2(m.vx, m.vz);
-        m.yaw += clampAngleDiff(m.yaw, ty) * Math.min(1, dt * 14);
-        m.walkPhase += dt * spd * 3.1;
+      const isSwinging = (m.swT || 0) > 0.005;
+      const inHitstop = mc.hitstopT > 0 && isSwinging;
+      const heroDt = inHitstop ? 0 : dt;
+      const isAirborne = mc.jumpY > 0.005 || mc.jumpT > 0;
+      const dashActive = mc.dashT > 0 && !isSwinging;
+
+      if (isSwinging) {
+        m.swT = Math.max(0, (m.swT || 0) - heroDt);
+        const pp = 1 - (m.swT || 0) / Math.max(0.08, m.swD || 0.4);
+        const spec = m.phaseSpec;
+        const hitAt = spec?.hitAt ?? 0.4;
+        const activeEndAt = spec?.activeEndAt ?? 0.65;
+        const phaseNow = evalCombatPhaseFromProgress(pp, hitAt, activeEndAt);
+        mc.combatPhase = phaseNow;
+        mc.lateRecoveryCancel =
+          phaseNow === 'recovery' &&
+          (pp - activeEndAt) / Math.max(0.01, 1 - activeEndAt) >=
+            COMBAT_PHYSICS_CONFIG.LATE_RECOVERY_DASH_CANCEL_FRAC;
+        m.swingT =
+          phaseNow === 'startup'
+            ? Math.max(0.08, (pp / Math.max(0.05, hitAt)) * 0.28)
+            : Math.max(0, 1 - (pp - hitAt) / Math.max(0.05, 1 - hitAt));
+
+        if (phaseNow === 'active' && !m.lungeDone) {
+          m.lungeDone = true;
+          const lungeSpd = (spec?.lungeSpeed ?? 2.35) * (isAirborne ? 0.6 : 1.15);
+          m.vx = Math.sin(m.yaw) * lungeSpd;
+          m.vz = Math.cos(m.yaw) * lungeSpd;
+        }
+
+        if (pp >= hitAt && !m.swingHitDone) {
+          m.swingHitDone = true;
+          if (m.pendingSkillIdx != null && m.pendingSkillIdx >= 0) {
+            const hitCount = this.castDiscipleSkill(m, v, d, m.pendingSkillIdx, visible);
+            if (hitCount > 0) {
+              triggerManualHitstop(mc, spec?.hitstopFrames ?? COMBAT_PHYSICS_CONFIG.HITSTOP_HEAVY_FRAMES);
+            }
+            if (visible) {
+              this.host.onShake(
+                hitCount > 0 ? Math.max(0.055, spec?.shakeAmt ?? 0.08) : 0.03
+              );
+            }
+          } else {
+            const isHeavyCombo = (m.comboStep || 1) >= 3;
+            const hitCount = this.performBasicAttack(m, v, d, reach, m.swD || atkInterval, visible, true);
+            if (hitCount > 0) {
+              triggerManualHitstop(
+                mc,
+                spec?.hitstopFrames ??
+                  (isHeavyCombo
+                    ? COMBAT_PHYSICS_CONFIG.HITSTOP_HEAVY_FRAMES
+                    : COMBAT_PHYSICS_CONFIG.HITSTOP_LIGHT_FRAMES)
+              );
+            }
+            if (visible && (hitCount > 0 || isHeavyCombo)) {
+              this.host.onShake(hitCount > 0 ? (spec?.shakeAmt ?? 0.045) : 0.022);
+            }
+          }
+        }
+
+        if ((m.swT || 0) <= 0) {
+          m.swT = 0;
+          m.swingT = 0;
+          m.phaseSpec = null;
+          m.lungeDone = false;
+          m.pendingSkillIdx = -1;
+          m.pendingSkillSlot = null;
+          mc.combatPhase = 'idle';
+          mc.lateRecoveryCancel = false;
+        }
+      } else {
+        mc.combatPhase = 'idle';
+        mc.lateRecoveryCancel = false;
       }
 
-      // Guard request
-      if (mc.reqGuardT > 0 && (v.guardCd || 0) <= 0.05 && (v.guardT || 0) <= 0) {
-        mc.reqGuardT = 0;
+      if (dashActive) {
+        mc.turnLagT = 0;
+        const dashU = Math.min(
+          1,
+          Math.max(0, 1 - mc.dashT / Math.max(0.05, mc.dashDur || MANUAL_DASH_DURATION))
+        );
+        const dashMul = evalManualDashSpeedMul(dashU);
+        m.vx = mc.dashVx * dashMul;
+        m.vz = mc.dashVz * dashMul;
+      } else {
+        const stillSwinging = (m.swT || 0) > 0.005;
+        const inActiveLunge = stillSwinging && mc.combatPhase === 'active';
+        const isCombatLocked = stillSwinging && mc.combatPhase !== 'active';
+        const guardMul = (v.guardT || 0) > 0 ? 0.45 : 1;
+        const moved = stepWeightedIsometricMovement({
+          vx: m.vx,
+          vz: m.vz,
+          inputX: inActiveLunge ? 0 : mc.moveX,
+          inputZ: inActiveLunge ? 0 : mc.moveZ,
+          maxSpeed: baseMoveSpd * guardMul,
+          isAirborne,
+          isCombatLocked,
+          turnLagT: mc.turnLagT,
+          dt: heroDt,
+        });
+        m.vx = moved.vx;
+        m.vz = moved.vz;
+        mc.turnLagT = moved.turnLagT;
+      }
+
+      if (!inHitstop) {
+        const next = this.clampToIsland(m.x + m.vx * heroDt, m.z + m.vz * heroDt);
+        m.x = next.x;
+        m.z = next.z;
+        const spd = Math.hypot(m.vx, m.vz);
+        if ((m.swT || 0) > 0.005) {
+          m.yaw += clampAngleDiff(m.yaw, mc.aimYaw ?? m.yaw) * Math.min(1, dt * 24);
+        } else if (mc.turnLagT > 0 && Math.hypot(mc.moveX, mc.moveZ) > 0.04) {
+          const ty = Math.atan2(mc.moveX, mc.moveZ);
+          m.yaw += clampAngleDiff(m.yaw, ty) * Math.min(1, dt * 20);
+        } else if (spd > 0.12) {
+          const ty = Math.atan2(m.vx, m.vz);
+          m.yaw += clampAngleDiff(m.yaw, ty) * Math.min(1, dt * 15);
+          m.walkPhase += heroDt * spd * 3.1;
+        }
+      }
+
+      // Guard request (executes once not locked in swing)
+      if (mc.reqGuardT > 0 && (m.swT || 0) <= 0 && (v.guardCd || 0) <= 0.05 && (v.guardT || 0) <= 0) {
+        clearManualBuffer(mc);
         v.guardT = 1.1;
         v.guardCd = 4.2;
         if (v.av2) {
@@ -1182,19 +1376,77 @@ export class AbyssRuntime {
         if (visible) this.host.fx.wave(m.x, m.z, 0x38bdf8, 1.0, this.surfaceY + 0.1);
       }
 
-      // Skill request
-      if (mc.reqSkillT > 0 && d.ln >= 0) {
+      // Skill request (starts Startup phase)
+      if (mc.reqSkillT > 0 && (m.swT || 0) <= 0 && d.ln >= 0) {
         const sIdx = mc.reqSkillIdx;
         if ((v.skCds?.[sIdx] || 0) <= 0.05) {
-          mc.reqSkillT = 0;
-          this.castDiscipleSkill(m, v, d, sIdx, visible);
+          clearManualBuffer(mc);
+          const skills = getLineageSkills(d.ln).slice(1);
+          const sk = skills[sIdx];
+          if (sk) {
+            if (!v.skCds) v.skCds = [0, 0, 0];
+            v.skCds[sIdx] = Math.max(2.5, sk.cd);
+            const spec = resolveAttackPhaseSpec(
+              sk.moveId,
+              sk.slot,
+              false,
+              sk.slot === 'ult',
+              atkSpd.animScale
+            );
+            const nearest = this.getNearestEnemy(m.x, m.z);
+            const hasIn = Math.hypot(mc.moveX, mc.moveZ) > 0.06;
+            const aimY =
+              nearest && nearest.dist <= reach + 3.2
+                ? Math.atan2(nearest.enemy.x - m.x, nearest.enemy.z - m.z)
+                : hasIn
+                ? Math.atan2(mc.moveX, mc.moveZ)
+                : m.yaw;
+            m.yaw = aimY;
+            mc.aimYaw = aimY;
+            m.swD = m.swT = spec.totalDur;
+            m.atkCd = spec.totalDur;
+            m.swingHitDone = false;
+            m.lungeDone = false;
+            m.pendingSkillIdx = sIdx;
+            m.pendingSkillSlot = sk.slot;
+            m.phaseSpec = spec;
+            mc.combatPhase = 'startup';
+            mc.lateRecoveryCancel = false;
+          }
         }
       }
 
-      // Basic attack request
-      if (mc.reqAtkT > 0 && m.atkCd <= 0) {
-        mc.reqAtkT = 0;
-        this.performBasicAttack(m, v, d, reach, atkInterval, visible);
+      // Basic attack request (starts Startup phase)
+      if (mc.reqAtkT > 0 && (m.swT || 0) <= 0 && m.atkCd <= 0) {
+        clearManualBuffer(mc);
+        m.comboStep = ((m.comboStep || 0) % 3) + 1;
+        const isHeavyCombo = m.comboStep === 3;
+        const spec = resolveAttackPhaseSpec(
+          isHeavyCombo ? 2 : 0,
+          undefined,
+          false,
+          isHeavyCombo,
+          atkSpd.animScale * 0.92
+        );
+        const nearest = this.getNearestEnemy(m.x, m.z);
+        const hasIn = Math.hypot(mc.moveX, mc.moveZ) > 0.06;
+        const aimY =
+          nearest && nearest.dist <= reach + 2.2
+            ? Math.atan2(nearest.enemy.x - m.x, nearest.enemy.z - m.z)
+            : hasIn
+            ? Math.atan2(mc.moveX, mc.moveZ)
+            : m.yaw;
+        m.yaw = aimY;
+        mc.aimYaw = aimY;
+        m.swD = m.swT = spec.totalDur;
+        m.atkCd = spec.totalDur;
+        m.swingHitDone = false;
+        m.lungeDone = false;
+        m.pendingSkillIdx = -1;
+        m.pendingSkillSlot = null;
+        m.phaseSpec = spec;
+        mc.combatPhase = 'startup';
+        mc.lateRecoveryCancel = false;
       }
       return;
     }
@@ -1304,12 +1556,15 @@ export class AbyssRuntime {
     d: DiscipleData,
     reach: number,
     interval: number,
-    visible: boolean
-  ): void {
-    m.atkCd = interval;
-    m.swingT = 1.0;
+    visible: boolean,
+    preserveTiming = false
+  ): number {
+    if (!preserveTiming) {
+      m.atkCd = interval;
+      m.swingT = 1.0;
+    }
     const nearest = this.getNearestEnemy(m.x, m.z);
-    if (nearest && nearest.dist <= reach + 2.2) {
+    if (!preserveTiming && nearest && nearest.dist <= reach + 2.2) {
       m.yaw = Math.atan2(nearest.enemy.x - m.x, nearest.enemy.z - m.z);
     }
     const col = d.ln >= 0 && LN[d.ln] ? LN[d.ln].c : 0xe2e8f0;
@@ -1328,7 +1583,9 @@ export class AbyssRuntime {
     const atk = this.host.getCombatAtk(d);
     if (nearest && nearest.dist <= reach + (nearest.enemy.isBoss ? 1.15 : 0.45)) {
       this.damageEnemy(nearest.enemy, atk * randRange(0.92, 1.1), v, false, visible);
+      return 1;
     }
+    return 0;
   }
 
   private castDiscipleSkill(
@@ -1337,14 +1594,18 @@ export class AbyssRuntime {
     d: DiscipleData,
     slotIdx: number,
     visible: boolean
-  ): void {
+  ): number {
     const skills = getLineageSkills(d.ln).slice(1);
     const sk = skills[slotIdx];
-    if (!sk) return;
+    if (!sk) return 0;
     if (!v.skCds) v.skCds = [0, 0, 0];
-    v.skCds[slotIdx] = Math.max(2.5, sk.cd);
-    m.swingT = 1.0;
-    m.atkCd = Math.max(m.atkCd, 0.32);
+    if ((v.skCds[slotIdx] || 0) <= 0.05) {
+      v.skCds[slotIdx] = Math.max(2.5, sk.cd);
+    }
+    if ((m.swT || 0) <= 0) {
+      m.swingT = 1.0;
+      m.atkCd = Math.max(m.atkCd, 0.32);
+    }
 
     const col = LN[d.ln]?.c ?? 0x38bdf8;
     const power = this.host.getSkillPower(d) * Math.max(1.2, sk.mul || 1.6);
@@ -1371,13 +1632,14 @@ export class AbyssRuntime {
     for (const t of targets) {
       this.damageEnemy(t, power * randRange(0.95, 1.12), v, true, visible);
     }
-    // Utility: ultimates also grant a brief 12% heal to keep prolonged farming lively
+    // Utility: ultimates also grant a brief 14% heal to keep prolonged farming lively
     if (slotIdx === 2) {
       const mhp = this.host.maxHpOf(d);
       const healAmt = Math.round(mhp * 0.14);
       d.hp = Math.min(mhp, d.hp + healAmt);
       if (d.cStats) d.cStats.heal += healAmt;
     }
+    return targets.length;
   }
 
   private stepEnemy(

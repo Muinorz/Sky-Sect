@@ -44,13 +44,32 @@ import {
   MANUAL_JUMP_VEL_1,
   MANUAL_JUMP_VEL_2,
 } from './gear';
+import {
+  COMBAT_PHYSICS_CONFIG,
+  clearManualBuffer,
+  projectIsometricJoystick,
+  queueManualBuffer,
+} from './manualCombatPhysics';
 import { FxSystem } from './models/fx';
 import { getRaidMinionTierMeta, SectSystem, type RaidMinionGrade } from './sect';
 import { getSectDiscipleCap, getTrainingDummyCount } from './sectLevel';
 import { getActiveWeaponSkin, SKIN_RARITY_COLOR } from './skins';
 import { getEternalEnemyCp } from './tower';
 import { WorldState } from './world';
+import { AbyssRuntime } from './abyssRuntime';
+import {
+  ABYSS_ISLE_POS,
+  ABYSS_ISLE_SURFACE_Y,
+  ABYSS_MONSTERS,
+  ABYSS_OBELISK_LOCAL,
+  ABYSS_PHASES,
+  ABYSS_PLAYABLE_RADIUS,
+  type AbyssExchangeId,
+  type AbyssHudSnapshot,
+} from './abyss';
 import type {
+  AbyssPhaseId,
+  AbyssRelicId,
   BuildingEntry,
   DiscipleData,
   EnhanceAttemptResult,
@@ -169,7 +188,7 @@ export interface HudSnapshot {
   qualityMode: GraphicsQualityMode;
   perfTier: 0 | 1 | 2;
   camMode: 'pan' | 'orbit';
-  viewIsl: 0 | 1 | 2;
+  viewIsl: 0 | 1 | 2 | 3;
   zoneIdx: number;
   zoneLocked: boolean;
   zoneUnlockReqLv: number;
@@ -208,6 +227,7 @@ export interface HudSnapshot {
   enhanceArmorLv: number;
   enhanceLuckTokens: number;
   lineageCeremonies: LineageCeremonySnapshot[];
+  abyss: AbyssHudSnapshot | null;
   manualControl: ManualControlHudState;
 }
 
@@ -223,7 +243,7 @@ export interface ManualControlHudState {
   unlockedZones: number;
   zoneCount: number;
   canSwitchCount: number;
-  locKind: 'sect' | 'raid' | 'tower';
+  locKind: 'sect' | 'raid' | 'tower' | 'abyss';
   zoneIdx: number;
   ceremonyLocked: boolean;
   nearbyTarget: {
@@ -265,7 +285,7 @@ export interface ManualControlHudState {
     crossing: boolean;
   } | null;
   warpCast: {
-    dest: 'sect' | 'raid' | 'tower';
+    dest: 'sect' | 'raid' | 'tower' | 'abyss';
     zoneIdx: number;
     label: string;
     icon: string;
@@ -283,7 +303,7 @@ export interface CombatHudRow {
   lv: number;
   cp: number;
   ln: number;
-  st: 'home' | 'heal' | 'raid' | 'tower';
+  st: 'home' | 'heal' | 'raid' | 'tower' | 'abyss';
   ko: boolean;
   isl: number;
   islandLabel: string;
@@ -294,7 +314,7 @@ export interface CombatHudRow {
   taken: number;
   heal: number;
   dps: number;
-  targetKind?: 'boss' | 'minion' | 'towerBoss' | 'towerMob' | null;
+  targetKind?: 'boss' | 'minion' | 'towerBoss' | 'towerMob' | 'abyssBoss' | 'abyssMob' | null;
   hasGuard?: boolean;
   hasShield?: boolean;
   hasAtkBuff?: boolean;
@@ -463,6 +483,7 @@ export interface EngineCallbacks {
   onOpenSectLevel?: (tab?: 'daily' | 'missions' | 'levels' | 'story') => void;
   onOpenBlacksmith?: () => void;
   onOpenWarehouse?: () => void;
+  onOpenAbyss?: () => void;
 }
 
 export function computeChargeVisual(pct: number, unleashing = false): {
@@ -534,6 +555,7 @@ export class SkySectEngine {
   public fx: FxSystem;
   public world: WorldState;
   public sect: SectSystem;
+  public abyss: AbyssRuntime;
 
   private pmrem: THREE.PMREMGenerator;
   private envRT: THREE.WebGLRenderTarget | null = null;
@@ -624,16 +646,23 @@ export class SkySectEngine {
   private fogExp!: THREE.FogExp2;
   private atmWonMix = 0;
   private atmFlameMix = 0;
+  private atmAbyssMix = 0;
   private _colTmp = new THREE.Color();
+  private _colTmp2 = new THREE.Color();
   private _colFogDark = new THREE.Color(0xb4c9d6);
   private _colFogFlame = new THREE.Color(0xc5b2b0);
   private _colFogDawn = new THREE.Color(0xd7e2dc);
+  private _colFogAbyssDim = new THREE.Color(0x16192b);
+  private _colFogAbyssBlood = new THREE.Color(0x281020);
+  private _colFogAbyssVoid = new THREE.Color(0x1d1134);
   private _colHemiSkyDark = new THREE.Color(0xd5ecff);
   private _colHemiSkyFlame = new THREE.Color(0xdcd6e0);
   private _colHemiSkyDawn = new THREE.Color(0xe4f3ff);
+  private _colHemiSkyAbyss = new THREE.Color(0x9ca3dc);
   private _colHemiGndDark = new THREE.Color(0x4b5c70);
   private _colHemiGndFlame = new THREE.Color(0x5e4954);
   private _colHemiGndDawn = new THREE.Color(0x7890a4);
+  private _colHemiGndAbyss = new THREE.Color(0x281e3b);
   private popRoot!: HTMLDivElement;
 
   // Reusable projection vector for floating pops / tap rescue / overhead labels & picking
@@ -1205,7 +1234,7 @@ export class SkySectEngine {
         });
       },
       onShake: (v) => {
-        this.world.shake = v;
+        this.world.shake = Math.max(this.world.shake, Math.min(COMBAT_PHYSICS_CONFIG.SHAKE_MAX, v));
       },
       sfxLvl: () => this.audio.sfx('lvl'),
       sfx: (key, wx, wz, opts) => this.playSpatialSfx(key, wx, wz, opts),
@@ -1213,13 +1242,93 @@ export class SkySectEngine {
       isFollowedDisciple: (vsIdx) =>
         this.followedActor?.kind === 'disciple' && this.followedActor.vsIdx === vsIdx,
       isTowerCloseVisible: () => {
-        if (!this.sect || this.sect.v === 1) return false;
+        if (!this.sect || this.sect.v === 1 || this.sect.v === 3) return false;
         if (this.sect.v === 2) return true;
         const tp = this.sect.towerPagoda?.position;
         if (!tp) return false;
         const dArena = Math.hypot(this.panX - tp[0], this.panZ - tp[2]);
         return dArena <= 18.5;
       },
+      onDetachAbyssDisciple: (vsIdx) => {
+        this.abyss?.releaseMember(vsIdx);
+      },
+      onManualWarpToAbyss: (vsIdx) => {
+        const res = this.abyss.ensureManualHeroDeployed(vsIdx, ABYSS_ISLE_POS[0], ABYSS_ISLE_POS[2] + 11.2);
+        if (!res.ok) return res;
+        const pos = this.abyss.getHeroPos(vsIdx);
+        const lx = pos?.x ?? ABYSS_ISLE_POS[0];
+        const lz = pos?.z ?? ABYSS_ISLE_POS[2] + 11.2;
+        const mcDone = this.world.manualControl;
+        if (mcDone.active && mcDone.vsIdx === vsIdx) {
+          mcDone.worldY = ABYSS_ISLE_SURFACE_Y;
+          mcDone.lastSafeX = lx;
+          mcDone.lastSafeY = ABYSS_ISLE_SURFACE_Y;
+          mcDone.lastSafeZ = lz;
+          mcDone.lastSafeSt = 'abyss';
+          mcDone.lastSafeIsl = -1;
+        }
+        this.sect.v = 3;
+        this.sect.onViewChanged(3);
+        this.world.setSectVisible(false);
+        this.panXT = lx;
+        this.panZT = lz;
+        this.clampPan();
+        const vHero = this.world.vs[vsIdx];
+        const col = vHero?.sx && vHero.sx.ln >= 0 ? LN[vHero.sx.ln].c : 0xc084fc;
+        this.fx.dimensionalRift(lx, ABYSS_ISLE_SURFACE_Y + 0.65, lz, 0, col, 1.0, 0.72, 0.08);
+        this.playSpatialSfx('warp', lx, lz, { vol: 0.65 });
+        this.pop(lx, lz, '🌑 เกาะสุริยคราส');
+        this.emitHud();
+        return { ok: true, msg: '🌑 วาร์ปสู่เกาะสุริยคราสแล้ว' };
+      },
+    });
+
+    const selfEngine = this;
+    this.abyss = new AbyssRuntime({
+      scene: this.scene,
+      fx: this.fx,
+      get st() {
+        return selfEngine.sect.st;
+      },
+      getVillagers: () => this.world.vs,
+      getManualControl: () => this.world.manualControl,
+      isFar: () => this.uz > 1.38,
+      getSectLevel: () => this.sect.getSectLevelState().lv,
+      ensureAvatar: (v) => this.sect.ensureAvatar(v),
+      detachFromOtherActivity: (vsIdx) => this.sect.detachFromOtherActivity(vsIdx),
+      returnToSectHome: (vsIdx) => this.sect.returnDiscipleToSectHome(vsIdx),
+      isRitualLocked: (v) => this.sect.isDiscipleRitualLocked(v),
+      getEffectiveStats: (d) => this.sect.getEffectiveStats(d),
+      getCombatAtk: (d, eff) => this.sect.getCombatAtkStat(d, eff),
+      getSkillPower: (d, eff) => this.sect.getSkillPowerStat(d, eff),
+      maxHpOf: (d) => this.sect.maxHpOf(d),
+      grantExp: (v, gain) => this.sect.grantDiscipleExp(v, gain),
+      autoLootGear: (item, prefV) => this.sect.autoLootAndEquipGear(item, prefV, { silent: true }),
+      addGems: (delta) => {
+        this.gems += delta;
+      },
+      addSkinTickets: (delta) => {
+        this.sect.addSkinTickets(delta);
+      },
+      addLineageScrolls: (delta) => {
+        this.sect.addLineageScrolls(delta);
+      },
+      addStarStones: (delta) => {
+        this.sect.getEnhanceState().starStones += Math.max(0, Math.round(delta));
+      },
+      pop: (x, z, text) => this.pop(x, z, text),
+      dmg: (x, y, z, text, kind) => this.emitDamage(x, y, z, text, kind),
+      toast: (msg) => this.toast(msg),
+      sfx: (key, wx, wz, opts) => this.playSpatialSfx(key, wx, wz, opts),
+      onShake: (amt) => {
+        this.world.shake = Math.max(this.world.shake, Math.min(COMBAT_PHYSICS_CONFIG.SHAKE_MAX, amt));
+      },
+      onUiSync: () => this.emitHud(),
+      onSaveSoon: () => {
+        this.svT = Math.min(this.svT, 1.8);
+      },
+      isViewingAbyss: () => this.sect.v === 3,
+      getHeroName: (v, vsIdx) => v.sx?.name || `ศิษย์ #${vsIdx + 1}`,
     });
 
     this.quests = [
@@ -1403,7 +1512,7 @@ export class SkySectEngine {
     this.uzT = Math.max(0.12, Math.min(1.75, v));
   }
 
-  private getIdealIslandZoom(view: 0 | 1 | 2): number {
+  private getIdealIslandZoom(view: 0 | 1 | 2 | 3): number {
     const w = this._fw || this.container.clientWidth || window.innerWidth;
     const h = this._fh || this.container.clientHeight || window.innerHeight;
     if (w <= 0 || h <= 0) return SkySectEngine.INITIAL_SECT_ZOOM;
@@ -1423,6 +1532,10 @@ export class SkySectEngine {
       horizR = 5.45;
       vertR = 5.25 * sinEl + 1.75;
       extraTop = 44;
+    } else if (view === 3) {
+      horizR = 16.2;
+      vertR = 15.8 * sinEl + 2.4;
+      extraTop = 48;
     } else {
       horizR = 4.85;
       vertR = 4.55 * sinEl + 1.75;
@@ -1565,6 +1678,9 @@ export class SkySectEngine {
       return Math.hypot(x - this.panX, z - this.panZ) <= 18.0;
     }
     const v = this.sect?.v ?? 0;
+    if (v === 3) {
+      return Math.hypot(x - ABYSS_ISLE_POS[0], z - ABYSS_ISLE_POS[2]) <= 24.0;
+    }
     if (v === 1) return z <= -10.5;
     const tp = this.sect?.towerPagoda?.position;
     const maxX = tp ? tp[0] + 9.0 : 27.5;
@@ -1587,7 +1703,16 @@ export class SkySectEngine {
 
   private clampPan(): void {
     const v = this.sect?.v ?? 0;
-    if (this.world?.manualControl?.active) {
+    const mc = this.world?.manualControl;
+    const heroInAbyss =
+      mc?.active &&
+      (mc.lastSafeSt === 'abyss' || this.world.vs[mc.vsIdx ?? -1]?.sx?.st === 'abyss');
+    if (v === 3 || heroInAbyss) {
+      this.panXT = Math.max(ABYSS_ISLE_POS[0] - 18, Math.min(ABYSS_ISLE_POS[0] + 18, this.panXT));
+      this.panZT = Math.max(ABYSS_ISLE_POS[2] - 18, Math.min(ABYSS_ISLE_POS[2] + 18, this.panZT));
+      return;
+    }
+    if (mc?.active) {
       const isList = this.sect.IS;
       const limit = Math.min(isList.length, this.sect.st.un + 2);
       const tp = this.sect?.towerPagoda?.position;
@@ -2113,7 +2238,8 @@ export class SkySectEngine {
       const onSectVis = !onTowerJumpVis && (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid') || !!v.towerOnSect) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
       const onRaidVis = !onTowerJumpVis && !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
       const onTowerVis = !onTowerJumpVis && !!(v.hold && !v.towerOnSect && v.sx?.st === 'tower');
-      if (!onTowerJumpVis && !onSectVis && !onRaidVis && !onTowerVis) continue;
+      const onAbyssVis = !!(v.hold && v.sx?.st === 'abyss' && (!!v.av2?.grp.visible || !!v.av2?.lod?.visible));
+      if (!onTowerJumpVis && !onSectVis && !onRaidVis && !onTowerVis && !onAbyssVis) continue;
       const actor: SelectedActor = { kind: v.wk === 1 ? 'villager' : 'disciple', vsIdx: i };
       if (v.av2?.grp.visible) regActor(v.av2.grp, actor);
       else if (v.av2?.lod?.visible) regActor(v.av2.lod, actor);
@@ -2177,7 +2303,8 @@ export class SkySectEngine {
         const onSectVis = !onTowerJumpVis && (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid') || !!v.towerOnSect) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
         const onRaidVis = !onTowerJumpVis && !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
         const onTowerVis = !onTowerJumpVis && !!(v.hold && !v.towerOnSect && v.sx?.st === 'tower');
-        if (!onTowerJumpVis && !onSectVis && !onRaidVis && !onTowerVis) continue;
+        const onAbyssVis = !!(v.hold && v.sx?.st === 'abyss' && (!!v.av2?.grp.visible || !!v.av2?.lod?.visible));
+        if (!onTowerJumpVis && !onSectVis && !onRaidVis && !onTowerVis && !onAbyssVis) continue;
         const p = getVisPos(v);
         this._proj.set(p.x, p.y + 0.04, p.z).project(this.cam);
         this._proj2.set(p.x, p.y + 1.02, p.z).project(this.cam);
@@ -2392,6 +2519,54 @@ export class SkySectEngine {
       });
     }
 
+    if (this.sect.v === 3 && this.abyss?.isle) {
+      const isle = this.abyss.isle;
+      register(isle.altarHitMesh, {
+        key: 'abyss_altar',
+        title: '🌑 แท่นสุริยคราส',
+        sub: 'แตะเพื่อเปิดจัดการเกาะสุริยคราส',
+        x: ABYSS_ISLE_POS[0],
+        y: ABYSS_ISLE_SURFACE_Y + 2.2,
+        z: ABYSS_ISLE_POS[2],
+      });
+      for (let oi = 0; oi < isle.obelisks.length; oi++) {
+        const ob = isle.obelisks[oi];
+        const spec = ABYSS_OBELISK_LOCAL[oi];
+        register(ob.hitMesh, {
+          key: `abyss_obelisk_${oi}`,
+          title: spec?.name || `เสาผลึก ${oi + 1}`,
+          sub: 'จุดพลังเสาผลึก',
+          x: ABYSS_ISLE_POS[0] + (spec?.x || 0),
+          y: ABYSS_ISLE_SURFACE_Y + 2.4,
+          z: ABYSS_ISLE_POS[2] + (spec?.z || 0),
+        });
+      }
+      for (let ci = 0; ci < isle.chests.length; ci++) {
+        if (!this.abyss.activeChests.has(ci)) continue;
+        const ch = isle.chests[ci];
+        register(ch.hitMesh, {
+          key: `abyss_chest_${ci}`,
+          title: '🎁 หีบรอยแยกมิติ',
+          sub: 'แตะเพื่อเปิดรับรางวัล',
+          x: ABYSS_ISLE_POS[0] + ch.group.position.x,
+          y: ABYSS_ISLE_SURFACE_Y + 1.2,
+          z: ABYSS_ISLE_POS[2] + ch.group.position.z,
+        });
+      }
+      for (const en of this.abyss.enemies) {
+        if (!en.mesh.visible || en.hp <= 0) continue;
+        const def = ABYSS_MONSTERS[en.kind];
+        register(en.mesh, {
+          key: `abyss_en_${en.id}`,
+          title: `${en.icon} ${en.name}`,
+          sub: `${def.title} · Lv.${en.lv} · ⚡${this.fmtCompactNum(en.cp)} · HP ${Math.ceil(en.hp).toLocaleString('en')}`,
+          x: en.x,
+          y: ABYSS_ISLE_SURFACE_Y + (en.isBoss ? 2.4 : 1.3),
+          z: en.z,
+        });
+      }
+    }
+
     let picked: (typeof this.selectedBuilding) | null = null;
     const hits = this.raycaster.intersectObjects(targets, true);
     if (hits.length > 0) {
@@ -2457,6 +2632,26 @@ export class SkySectEngine {
       if (picked.key === 'endless_tower') {
         this.selectedBuilding = null;
         this.focusTowerIsland();
+        return;
+      }
+      if (picked.key === 'abyss_altar') {
+        this.selectedBuilding = null;
+        this.cb.onOpenAbyss?.();
+        return;
+      }
+      if (picked.key.startsWith('abyss_obelisk_')) {
+        const oid = Number(picked.key.slice('abyss_obelisk_'.length));
+        this.selectedBuilding = null;
+        this.interactAbyssObelisk(oid);
+        return;
+      }
+      if (picked.key.startsWith('abyss_chest_')) {
+        const cid = Number(picked.key.slice('abyss_chest_'.length));
+        this.selectedBuilding = null;
+        if (this.abyss.openChest(cid)) {
+          this.emitHud();
+          this.saveGame(false);
+        }
         return;
       }
       if (picked.key === 'hall') {
@@ -2659,6 +2854,7 @@ export class SkySectEngine {
     this.unreadStoryKeys.clear();
     this.clearZoneOverlays();
     this.sect.resetForNewGame();
+    this.abyss.resetForNewGame();
     this.main = Math.floor(Math.random() * 1_000_000);
     this.run = true;
     this.pz = false;
@@ -2812,6 +3008,8 @@ export class SkySectEngine {
       this.sect.syncAllDiscipleHouses();
       this.sect.migrateLegacyEqInv();
       this.sect.syncZoneUnlocks(false);
+      this.abyss.resetForLoadedGame();
+      this.abyss.restoreSavedSquad();
       if (!this.sect.st.sd.includes(0)) {
         this.sect.st.sd.unshift(0);
       }
@@ -3034,6 +3232,10 @@ export class SkySectEngine {
 
   public setViewIsland(v: number): void {
     this.followedActor = null;
+    if (v === 3) {
+      this.focusAbyssIsland();
+      return;
+    }
     if (v === 2) {
       this.focusTowerIsland();
       return;
@@ -3394,6 +3596,71 @@ export class SkySectEngine {
     this.emitHud();
   }
 
+  public focusAbyssIsland(): void {
+    const prevV = this.sect.v;
+    this.followedActor = null;
+    this.sect.v = 3;
+    if (prevV !== 3) this.clearZoneOverlays();
+    this.sect.onViewChanged(3);
+    this.panXT = ABYSS_ISLE_POS[0];
+    this.panZT = ABYSS_ISLE_POS[2];
+    this.setZoom(this.getIdealIslandZoom(3));
+    this.clampPan();
+    this.world.setSectVisible(false);
+    this.audio.sfx('ui');
+    this.emitHud();
+  }
+
+  public deployAbyssDisciple(vsIdx: number): { ok: boolean; msg?: string } {
+    const res = this.abyss.deployDisciple(vsIdx);
+    this.emitHud();
+    return res;
+  }
+
+  public recallAbyssDisciple(vsIdx: number): boolean {
+    const ok = this.abyss.recallDisciple(vsIdx);
+    if (ok) this.emitHud();
+    return ok;
+  }
+
+  public deployBestAbyss(): number {
+    return this.abyss.deployBest();
+  }
+
+  public recallAllAbyss(): void {
+    this.abyss.recallAll();
+  }
+
+  public setAbyssDepth(depth: number): void {
+    this.abyss.setDepth(depth);
+  }
+
+  public toggleAbyssAutoDepth(): void {
+    this.abyss.toggleAutoDepth();
+  }
+
+  public interactAbyssObelisk(id: number): boolean {
+    return this.abyss.interactObelisk(id);
+  }
+
+  public summonAbyssBoss(): boolean {
+    return this.abyss.summonBoss();
+  }
+
+  public upgradeAbyssRelic(id: AbyssRelicId): { ok: boolean; msg: string } {
+    const res = this.abyss.upgradeRelic(id);
+    this.toast(res.msg);
+    this.emitHud();
+    return res;
+  }
+
+  public exchangeAbyssReward(id: AbyssExchangeId): { ok: boolean; msg: string } {
+    const res = this.abyss.exchange(id);
+    this.toast(res.msg);
+    this.emitHud();
+    return res;
+  }
+
   public focusLineageCeremony(): void {
     const active = this.sect.getActiveCeremonyState();
     const spots = active ? active : { center: this.sect.getHallFrontSpots().center };
@@ -3439,7 +3706,10 @@ export class SkySectEngine {
   }
 
   private getActorStableGroundY(pos: THREE.Vector3): number {
-    if (this.sect.v !== 1 && this.sect.towerPagoda) {
+    if (Math.hypot(pos.x - ABYSS_ISLE_POS[0], pos.z - ABYSS_ISLE_POS[2]) <= ABYSS_PLAYABLE_RADIUS + 2.4) {
+      return ABYSS_ISLE_SURFACE_Y;
+    }
+    if (this.sect.v !== 1 && this.sect.v !== 3 && this.sect.towerPagoda) {
       const tp = this.sect.towerPagoda.position;
       const dArena = Math.hypot(pos.x - tp[0], pos.z - tp[2]);
       const surfY = this.sect.towerPagoda.getSurfaceY();
@@ -3480,10 +3750,12 @@ export class SkySectEngine {
       }
       const pos = this.getActorWorldPos(actor);
       if (pos) {
-        let nextV: 0 | 1 | 2 = 0;
+        let nextV: 0 | 1 | 2 | 3 = 0;
         const tp = this.sect.towerPagoda?.position;
         if (actor.kind !== 'master') {
-          if (actorV?.towerJumpRet || actorV?.towerJumpIn) {
+          if (actorV?.sx?.st === 'abyss' && actorV.hold) {
+            nextV = 3;
+          } else if (actorV?.towerJumpRet || actorV?.towerJumpIn) {
             const dArena = tp ? Math.hypot(pos.x - tp[0], pos.z - tp[2]) : 99;
             nextV = dArena <= 6.2 ? 2 : 0;
           } else if (actorV?.sx?.st === 'tower' && actorV.hold && !actorV.towerOnSect) {
@@ -3496,11 +3768,11 @@ export class SkySectEngine {
           }
         }
         this.sect.v = nextV;
-        if ((prevV === 1) !== (nextV === 1) || (nextV === 1 && prevVi !== this.sect.vi)) {
+        if ((prevV === 1) !== (nextV === 1) || (prevV === 3) !== (nextV === 3) || (nextV === 1 && prevVi !== this.sect.vi)) {
           this.clearZoneOverlays();
         }
         this.sect.onViewChanged(nextV);
-        this.world.setSectVisible(nextV !== 1);
+        this.world.setSectVisible(nextV !== 1 && nextV !== 3);
         this.panXT = pos.x;
         this.panZT = pos.z;
         this.setZoom(SkySectEngine.MIN_ZOOM);
@@ -3589,6 +3861,12 @@ export class SkySectEngine {
     mc.reqSkillT = 0;
     mc.reqGuardT = 0;
     mc.sectSwingT = 0;
+    mc.turnLagT = 0;
+    mc.combatPhase = 'idle';
+    mc.lateRecoveryCancel = false;
+    mc.hitstopT = 0;
+    mc.hitstopMaxT = 0;
+    clearManualBuffer(mc);
     mc.workActive = false;
     mc.aimYaw = null;
     mc.crossLeap = null;
@@ -3625,7 +3903,7 @@ export class SkySectEngine {
       chosenIdx =
         candidates.find((idx) => {
           const d = this.world.vs[idx]?.sx;
-          return d && !d.ko && (d.st === 'raid' || d.st === 'tower');
+          return d && !d.ko && (d.st === 'raid' || d.st === 'tower' || d.st === 'abyss');
         }) ??
         candidates.find((idx) => !this.world.vs[idx]?.sx?.ko) ??
         candidates[0];
@@ -3667,7 +3945,14 @@ export class SkySectEngine {
     mc.lastSafeX = initPos ? initPos.x : v.m.position.x;
     mc.lastSafeY = initGroundY;
     mc.lastSafeZ = initPos ? initPos.z : v.m.position.z;
-    mc.lastSafeSt = v.sx.st === 'raid' ? 'raid' : v.sx.st === 'tower' && !v.towerOnSect ? 'tower' : 'home';
+    mc.lastSafeSt =
+      v.sx.st === 'abyss'
+        ? 'abyss'
+        : v.sx.st === 'raid'
+        ? 'raid'
+        : v.sx.st === 'tower' && !v.towerOnSect
+        ? 'tower'
+        : 'home';
     mc.lastSafeIsl = v.sx.isl ?? -1;
     mc.glideHeld = false;
     mc.gliding = false;
@@ -3680,6 +3965,12 @@ export class SkySectEngine {
     mc.reqSkillT = 0;
     mc.reqGuardT = 0;
     mc.sectSwingT = 0;
+    mc.turnLagT = 0;
+    mc.combatPhase = 'idle';
+    mc.lateRecoveryCancel = false;
+    mc.hitstopT = 0;
+    mc.hitstopMaxT = 0;
+    clearManualBuffer(mc);
     mc.workActive = false;
     mc.aimYaw = null;
     mc.crossLeap = null;
@@ -3720,20 +4011,11 @@ export class SkySectEngine {
   public setManualJoystick(joyX: number, joyY: number): void {
     const mc = this.world.manualControl;
     if (!mc.active) return;
-    const len = Math.hypot(joyX, joyY);
-    if (len < 0.08) {
-      mc.joyX = 0;
-      mc.joyY = 0;
-      mc.moveX = 0;
-      mc.moveZ = 0;
-      return;
-    }
-    const jx = len > 1 ? joyX / len : joyX;
-    const jy = len > 1 ? joyY / len : joyY;
-    mc.joyX = jx;
-    mc.joyY = jy;
-    mc.moveX = jx * Math.cos(this.az) + jy * Math.sin(this.az);
-    mc.moveZ = -jx * Math.sin(this.az) + jy * Math.cos(this.az);
+    const proj = projectIsometricJoystick(joyX, joyY, this.az);
+    mc.joyX = proj.joyX;
+    mc.joyY = proj.joyY;
+    mc.moveX = proj.moveX;
+    mc.moveZ = proj.moveZ;
   }
 
   public triggerManualAttack(): void {
@@ -3749,14 +4031,21 @@ export class SkySectEngine {
       this.toast('☯️ กำลังเข้าพิธีเปลี่ยนสาย รอให้พิธีเสร็จก่อน');
       return;
     }
-    if (mc.jumpY <= 0.06 && mc.jumpT <= 0.06 && !mc.workActive && !v.carry) {
+    if (mc.combatPhase === 'idle' && mc.jumpY <= 0.06 && mc.jumpT <= 0.06 && !mc.workActive && !v.carry) {
       const st = this.resolveManualRangeStatus();
       if (st?.edgeJump && !st.edgeJump.crossing && st.locKind === 'sect') {
         this.triggerManualEdgeCross();
         return;
       }
+      if (st?.locKind === 'abyss' && !st.inRange && st.workAction) {
+        if (this.abyss.triggerNearestInteract(mc.vsIdx)) {
+          this._frameManualRangeValid = false;
+          this.emitHud();
+          return;
+        }
+      }
     }
-    mc.reqAtkT = 0.24;
+    queueManualBuffer(mc, 'attack');
   }
 
   public triggerManualSkill(idx: number): void {
@@ -3782,21 +4071,44 @@ export class SkySectEngine {
       return;
     }
     if ((v.skCds?.[slotIdx] || 0) > 0.05) return;
-    mc.reqSkillIdx = slotIdx;
-    mc.reqSkillT = 0.26;
+    queueManualBuffer(mc, 'skill', slotIdx);
   }
 
-  public triggerManualDash(): void {
+  private executeManualDash(): void {
     const mc = this.world.manualControl;
     if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.warpCast || mc.workActive) return;
     if (mc.dashCd > 0 || mc.dashT > 0) return;
     const v = this.world.vs[mc.vsIdx];
-    if (!v || !v.sx || v.carry) return;
-    if (v.sx.ko) {
-      this.toast('🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่');
-      return;
-    }
+    if (!v || !v.sx || v.carry || v.sx.ko) return;
     if (this.sect.isDiscipleRitualLocked(v)) return;
+
+    if (mc.lateRecoveryCancel || mc.combatPhase !== 'idle') {
+      mc.combatPhase = 'idle';
+      mc.lateRecoveryCancel = false;
+      if (v.av2) {
+        v.av2.swt = 0;
+        v.av2.cd = 0;
+        v.av2.phaseSpec = null;
+        v.av2.lungeDone = false;
+        v.av2.pendingSkill = null;
+        v.av2.chargeSeq = null;
+        v.av2.pendingCharge = false;
+      }
+      const towerPv = this.sect.towerArenaParties.find((x) => x.vsIdx === mc.vsIdx);
+      if (towerPv) {
+        towerPv.swt = 0;
+        towerPv.cd = 0;
+        towerPv.phaseSpec = null;
+        towerPv.lungeDone = false;
+        towerPv.pendingSkill = null;
+        towerPv.chargeSeq = null;
+        towerPv.pendingCharge = false;
+      }
+    }
+    if (mc.bufferedAction === 'dash') {
+      clearManualBuffer(mc);
+    }
+
     let ux = mc.moveX;
     let uz = mc.moveZ;
     const mLen = Math.hypot(ux, uz);
@@ -3819,11 +4131,30 @@ export class SkySectEngine {
     mc.dashCd = 1.8;
     mc.dashVx = ux * spd;
     mc.dashVz = uz * spd;
+    mc.turnLagT = 0;
     const pos = this.getActorWorldPos({ kind: 'disciple', vsIdx: mc.vsIdx });
     if (pos) {
       this.playSpatialSfx('jump', pos.x, pos.z, { vol: 0.58, pitch: 1.18 });
       this.fx.jumpSideWind(pos.x, pos.y + 0.08, pos.z, ux, uz, 0x9ef6ff, 0.56);
     }
+  }
+
+  public triggerManualDash(): void {
+    const mc = this.world.manualControl;
+    if (!mc.active || mc.vsIdx == null || mc.crossLeap || mc.warpCast || mc.workActive) return;
+    if (mc.dashCd > 0 || mc.dashT > 0) return;
+    const v = this.world.vs[mc.vsIdx];
+    if (!v || !v.sx || v.carry) return;
+    if (v.sx.ko) {
+      this.toast('🤕 ศิษย์กำลังบาดเจ็บ รอฟื้นตัวสักครู่');
+      return;
+    }
+    if (this.sect.isDiscipleRitualLocked(v)) return;
+    if (mc.combatPhase !== 'idle' && !mc.lateRecoveryCancel) {
+      queueManualBuffer(mc, 'dash');
+      return;
+    }
+    this.executeManualDash();
   }
 
   public triggerManualEdgeCross(): void {
@@ -3867,7 +4198,14 @@ export class SkySectEngine {
       mc.lastSafeX = pos ? pos.x : v.m.position.x;
       mc.lastSafeY = gy;
       mc.lastSafeZ = pos ? pos.z : v.m.position.z;
-      mc.lastSafeSt = v.sx.st === 'raid' ? 'raid' : v.sx.st === 'tower' && !v.towerOnSect ? 'tower' : 'home';
+      mc.lastSafeSt =
+        v.sx.st === 'abyss'
+          ? 'abyss'
+          : v.sx.st === 'raid'
+          ? 'raid'
+          : v.sx.st === 'tower' && !v.towerOnSect
+          ? 'tower'
+          : 'home';
       mc.lastSafeIsl = v.sx.isl ?? -1;
       mc.jumpPhaseT = 0;
       mc.gliding = false;
@@ -3925,10 +4263,10 @@ export class SkySectEngine {
     }
     if (this.sect.isDiscipleRitualLocked(v)) return;
     if ((v.guardCd || 0) > 0.05 || (v.guardT || 0) > 0) return;
-    mc.reqGuardT = 0.24;
+    queueManualBuffer(mc, 'guard');
   }
 
-  public manualTravelTo(dest: 'sect' | 'raid' | 'tower', zoneIdx?: number): void {
+  public manualTravelTo(dest: 'sect' | 'raid' | 'tower' | 'abyss', zoneIdx?: number): void {
     const mc = this.world.manualControl;
     if (!mc.active || mc.vsIdx == null) return;
     if (mc.crossLeap) {
@@ -4510,8 +4848,13 @@ export class SkySectEngine {
     this.rafId = requestAnimationFrame(this.loopStep);
   }
 
-  private paintSkyGradient(wonMix: number, flameMix: number): void {
-    const key = `${Math.round(wonMix * 16)}_${Math.round(flameMix * 16)}`;
+  private paintSkyGradient(
+    wonMix: number,
+    flameMix: number,
+    abyssMix = 0,
+    phaseId: AbyssPhaseId = 'dim'
+  ): void {
+    const key = `${Math.round(wonMix * 16)}_${Math.round(flameMix * 16)}_${Math.round(abyssMix * 16)}_${abyssMix > 0.04 ? phaseId : 'x'}`;
     if (key === this.skyGradKey) return;
     this.skyGradKey = key;
 
@@ -4520,33 +4863,45 @@ export class SkySectEngine {
       a[1] + (b[1] - a[1]) * t,
       a[2] + (b[2] - a[2]) * t,
     ];
+    const abyssTop: [number, number, number] =
+      phaseId === 'blood' ? [34, 14, 28] : phaseId === 'void' ? [22, 12, 42] : [18, 22, 42];
+    const abyssMid: [number, number, number] =
+      phaseId === 'blood' ? [56, 20, 38] : phaseId === 'void' ? [40, 22, 66] : [30, 36, 62];
+    const abyssLow: [number, number, number] =
+      phaseId === 'blood' ? [24, 10, 20] : phaseId === 'void' ? [16, 10, 30] : [12, 16, 28];
+
     const mixStop = (
       dark: [number, number, number],
       flame: [number, number, number],
-      dawn: [number, number, number]
+      dawn: [number, number, number],
+      abyssStop: [number, number, number]
     ): string => {
       const mid = lerpRgb(dark, flame, flameMix);
-      const fin = lerpRgb(mid, dawn, wonMix);
+      const base = lerpRgb(mid, dawn, wonMix);
+      const fin = abyssMix > 0.001 ? lerpRgb(base, abyssStop, abyssMix) : base;
       return `rgb(${Math.round(fin[0])},${Math.round(fin[1])},${Math.round(fin[2])})`;
     };
 
     const g = this.skyCtx.createLinearGradient(0, 0, 0, 512);
-    g.addColorStop(0.0, mixStop([98, 138, 168], [98, 122, 150], [108, 156, 188]));
-    g.addColorStop(0.28, mixStop([148, 182, 202], [148, 162, 180], [170, 204, 218]));
-    g.addColorStop(0.52, mixStop([192, 210, 218], [206, 182, 176], [220, 228, 218]));
-    g.addColorStop(0.64, mixStop([162, 182, 194], [176, 152, 152], [198, 212, 210]));
-    g.addColorStop(0.80, mixStop([72, 90, 112], [74, 62, 80], [148, 174, 188]));
-    g.addColorStop(1.0, mixStop([24, 34, 48], [28, 30, 44], [98, 126, 146]));
+    g.addColorStop(0.0, mixStop([98, 138, 168], [98, 122, 150], [108, 156, 188], abyssTop));
+    g.addColorStop(0.28, mixStop([148, 182, 202], [148, 162, 180], [170, 204, 218], abyssMid));
+    g.addColorStop(0.52, mixStop([192, 210, 218], [206, 182, 176], [220, 228, 218], abyssMid));
+    g.addColorStop(0.64, mixStop([162, 182, 194], [176, 152, 152], [198, 212, 210], abyssTop));
+    g.addColorStop(0.80, mixStop([72, 90, 112], [74, 62, 80], [148, 174, 188], abyssLow));
+    g.addColorStop(1.0, mixStop([24, 34, 48], [28, 30, 44], [98, 126, 146], abyssLow));
     this.skyCtx.fillStyle = g;
     this.skyCtx.fillRect(0, 0, 256, 512);
 
-    // Subtle soft atmospheric sun halo high in the sky
+    // Subtle soft atmospheric sun / eclipse corona high in the sky
     const halo = this.skyCtx.createRadialGradient(200, 128, 8, 200, 128, 150);
+    const haloR = Math.round(255 - abyssMix * (phaseId === 'blood' ? 10 : phaseId === 'void' ? 85 : 55));
+    const haloG = Math.round((244 - flameMix * 16) * (1 - abyssMix * 0.7));
+    const haloB = Math.round((218 - flameMix * 26) * (1 - abyssMix * 0.35));
     halo.addColorStop(
       0,
-      `rgba(${Math.round(255)},${Math.round(244 - flameMix * 16)},${Math.round(218 - flameMix * 26)},${(0.26 + wonMix * 0.14).toFixed(2)})`
+      `rgba(${haloR},${haloG},${haloB},${(0.26 + wonMix * 0.14 + abyssMix * 0.1).toFixed(2)})`
     );
-    halo.addColorStop(0.45, `rgba(255,240,214,${(0.09 + wonMix * 0.06).toFixed(2)})`);
+    halo.addColorStop(0.45, `rgba(${haloR},${haloG},${haloB},${(0.09 + wonMix * 0.06).toFixed(2)})`);
     halo.addColorStop(1, 'rgba(255,240,214,0)');
     this.skyCtx.fillStyle = halo;
     this.skyCtx.fillRect(0, 0, 256, 512);
@@ -4556,24 +4911,43 @@ export class SkySectEngine {
 
   private updateAtmosphere(raw: number): void {
     const targetWon = this.won ? 1 : 0;
-    const hasFlame = this.sect.st.un >= 3 && !this.won;
+    const targetAbyss = this.sect?.v === 3 ? 1 : 0;
+    const hasFlame = this.sect.st.un >= 3 && !this.won && targetAbyss === 0;
     const targetFlame = hasFlame ? Math.max(0, Math.min(1, (-24 - this.panZ) / 16)) : 0;
-    const k = 1 - Math.exp(-raw * 1.2);
+    const k = 1 - Math.exp(-raw * 1.4);
     this.atmWonMix += (targetWon - this.atmWonMix) * k;
     this.atmFlameMix += (targetFlame - this.atmFlameMix) * k;
+    this.atmAbyssMix += (targetAbyss - this.atmAbyssMix) * k;
 
-    this.paintSkyGradient(this.atmWonMix, this.atmFlameMix);
+    const phaseId = this.abyss?.getPhaseId() ?? 'dim';
+    this.paintSkyGradient(this.atmWonMix, this.atmFlameMix, this.atmAbyssMix, phaseId);
+
+    const abyssFogCol =
+      phaseId === 'blood'
+        ? this._colFogAbyssBlood
+        : phaseId === 'void'
+        ? this._colFogAbyssVoid
+        : this._colFogAbyssDim;
 
     this._colTmp.copy(this._colFogDark).lerp(this._colFogFlame, this.atmFlameMix);
-    this.fogExp.color.copy(this._colTmp).lerp(this._colFogDawn, this.atmWonMix);
+    this._colTmp2.copy(this._colTmp).lerp(this._colFogDawn, this.atmWonMix);
+    this.fogExp.color.copy(this._colTmp2).lerp(abyssFogCol, this.atmAbyssMix);
 
     this._colTmp.copy(this._colHemiSkyDark).lerp(this._colHemiSkyFlame, this.atmFlameMix);
-    this.hemiLight.color.copy(this._colTmp).lerp(this._colHemiSkyDawn, this.atmWonMix);
+    this._colTmp2.copy(this._colTmp).lerp(this._colHemiSkyDawn, this.atmWonMix);
+    this.hemiLight.color.copy(this._colTmp2).lerp(this._colHemiSkyAbyss, this.atmAbyssMix);
 
     this._colTmp.copy(this._colHemiGndDark).lerp(this._colHemiGndFlame, this.atmFlameMix);
-    this.hemiLight.groundColor.copy(this._colTmp).lerp(this._colHemiGndDawn, this.atmWonMix);
+    this._colTmp2.copy(this._colTmp).lerp(this._colHemiGndDawn, this.atmWonMix);
+    this.hemiLight.groundColor.copy(this._colTmp2).lerp(this._colHemiGndAbyss, this.atmAbyssMix);
 
-    this.world.abyssMist.update(this.camBase.x, this.camBase.z, this.world.atime, this.atmWonMix, this.atmFlameMix);
+    this.world.abyssMist.update(
+      this.camBase.x,
+      this.camBase.z,
+      this.world.atime,
+      this.atmWonMix,
+      Math.max(this.atmFlameMix, this.atmAbyssMix * 0.85)
+    );
   }
 
   private tickFrame(raw: number): void {
@@ -4735,10 +5109,23 @@ export class SkySectEngine {
         if (!hero || hero.wk || !hero.sx) {
           this.exitManualControl();
         } else {
-          const jLen = Math.hypot(mc.joyX, mc.joyY);
-          if (!mc.warpCast && jLen >= 0.08) {
-            mc.moveX = mc.joyX * Math.cos(this.az) + mc.joyY * Math.sin(this.az);
-            mc.moveZ = -mc.joyX * Math.sin(this.az) + mc.joyY * Math.cos(this.az);
+          if (mc.hitstopT > 0) {
+            mc.hitstopT = Math.max(0, mc.hitstopT - raw);
+            if (mc.hitstopT <= 0) mc.hitstopMaxT = 0;
+          }
+          if (
+            mc.bufferT > 0 &&
+            mc.bufferedAction === 'dash' &&
+            (mc.combatPhase === 'idle' || mc.lateRecoveryCancel) &&
+            mc.dashCd <= 0 &&
+            mc.dashT <= 0
+          ) {
+            this.executeManualDash();
+          }
+          if (!mc.warpCast) {
+            const proj = projectIsometricJoystick(mc.joyX, mc.joyY, this.az);
+            mc.moveX = proj.moveX;
+            mc.moveZ = proj.moveZ;
           } else {
             mc.moveX = 0;
             mc.moveZ = 0;
@@ -4776,6 +5163,13 @@ export class SkySectEngine {
       this.fx.update(Math.min(raw, 0.05));
     }
     this.sect.frStep(raw);
+    this.abyss.step(
+      raw,
+      this.world.atime,
+      this.run && this.sect.v === 3,
+      this.pz || this.modalOpen,
+      this.perfTier >= 2
+    );
 
     let followY: number | null = null;
     if (this.run && this.followedActor) {
@@ -4786,7 +5180,9 @@ export class SkySectEngine {
         const tp = this.sect.towerPagoda?.position;
         if (this.followedActor.kind === 'disciple') {
           const fv = this.world.vs[this.followedActor.vsIdx];
-          if (fv?.towerJumpRet || fv?.towerJumpIn) {
+          if (fv?.sx?.st === 'abyss' && fv.hold) {
+            this.sect.v = 3;
+          } else if (fv?.towerJumpRet || fv?.towerJumpIn) {
             const dArena = tp ? Math.hypot(fpos.x - tp[0], fpos.z - tp[2]) : 99;
             this.sect.v = dArena <= 6.2 ? 2 : 0;
           } else if (fv?.sx?.st === 'tower' && fv.hold && !fv.towerOnSect) {
@@ -4822,13 +5218,17 @@ export class SkySectEngine {
         if (prevFollowV !== this.sect.v || (this.sect.v === 1 && prevFollowVi !== this.sect.vi)) {
           if (
             !this.world.manualControl.active &&
-            ((prevFollowV === 1) !== (this.sect.v === 1) || (this.sect.v === 1 && prevFollowVi !== this.sect.vi))
+            ((prevFollowV === 1) !== (this.sect.v === 1) ||
+              (prevFollowV === 3) !== (this.sect.v === 3) ||
+              (this.sect.v === 1 && prevFollowVi !== this.sect.vi))
           ) {
             this.clearZoneOverlays();
           }
           if (prevFollowV !== this.sect.v) {
             this.sect.onViewChanged(this.sect.v);
-            this.world.setSectVisible(this.sect.v !== 1 || this.sect.isManualCrossBiomeBridge());
+            this.world.setSectVisible(
+              (this.sect.v !== 1 && this.sect.v !== 3) || this.sect.isManualCrossBiomeBridge()
+            );
           }
           this.emitHud();
         }
@@ -4850,7 +5250,7 @@ export class SkySectEngine {
     this.panX += (this.panXT - this.panX) * panK;
     this.panZ += (this.panZT - this.panZ) * panK;
 
-    if (this.run && !this.followedActor && this.sect.v !== 1 && this.sect.towerPagoda) {
+    if (this.run && !this.followedActor && this.sect.v !== 1 && this.sect.v !== 3 && this.sect.towerPagoda) {
       const tp = this.sect.towerPagoda.position;
       const dArena = Math.hypot(this.panX - tp[0], this.panZ - tp[2]);
       const dArenaTarget = Math.hypot(this.panXT - tp[0], this.panZT - tp[2]);
@@ -4887,19 +5287,39 @@ export class SkySectEngine {
     const dArenaCam = tpPos ? Math.hypot(this.panX - tpPos[0], this.panZ - tpPos[2]) : 99;
     const arenaBlend =
       this.sect.v !== 1 && tpPos ? Math.max(0, Math.min(1, 1 - (dArenaCam - 3.6) / 5.0)) : 0;
-    const arenaElev = tpPos ? arenaBlend * (tpPos[1] + 0.35) : 0;
+    const arenaElev = tpPos && this.sect.v !== 3 ? arenaBlend * (tpPos[1] + 0.35) : 0;
     const bx = this.panX;
-    const by = followY !== null ? followY + 0.6 : 0.6 + islBlend * nearIslY + arenaElev;
+    const by =
+      followY !== null
+        ? followY + 0.6
+        : this.sect.v === 3
+        ? ABYSS_ISLE_SURFACE_Y + 0.6
+        : 0.6 + islBlend * nearIslY + arenaElev;
     const bz = this.panZ;
     const baseK = 1 - Math.exp(-raw * (mcActive ? 14 : this.followedActor ? 6.5 : 15));
     this.camBase.x += (bx - this.camBase.x) * baseK;
     this.camBase.y += (by - this.camBase.y) * baseK;
     this.camBase.z += (bz - this.camBase.z) * baseK;
 
+    let shakeRight = 0;
+    let shakeUp = 0;
+    if (this.world.shake > 0.001) {
+      const cappedShake = Math.min(COMBAT_PHYSICS_CONFIG.SHAKE_MAX, this.world.shake);
+      const mag = cappedShake * COMBAT_PHYSICS_CONFIG.SHAKE_WORLD_OFFSET_SCALE;
+      const st = this.world.atime * 92;
+      shakeRight = (Math.sin(st * 1.13) * 0.72 + Math.cos(st * 2.31) * 0.28) * mag;
+      shakeUp = (Math.cos(st * 1.67) * 0.72 + Math.sin(st * 2.89) * 0.28) * mag * 0.65;
+      this.world.shake = Math.max(0, cappedShake - raw * COMBAT_PHYSICS_CONFIG.SHAKE_DECAY);
+    } else if (this.world.shake !== 0) {
+      this.world.shake = 0;
+    }
+    const rightX = Math.cos(this.az);
+    const rightZ = -Math.sin(this.az);
+
     this.camTg.set(
-      this.camBase.x + Math.sin(this.az) * this.shS,
-      this.camBase.y,
-      this.camBase.z + Math.cos(this.az) * this.shS
+      this.camBase.x + Math.sin(this.az) * this.shS + rightX * shakeRight,
+      this.camBase.y + shakeUp,
+      this.camBase.z + Math.cos(this.az) * this.shS + rightZ * shakeRight
     );
     const camDist = 22.8035;
     const camHoriz = Math.cos(this.el) * camDist;
@@ -4911,7 +5331,9 @@ export class SkySectEngine {
     );
     this.cam.lookAt(this.camTg);
     this.updateAtmosphere(raw);
-    this.world.setSectVisible(this.run ? this.sect.v !== 1 || this.sect.isManualCrossBiomeBridge() : true);
+    this.world.setSectVisible(
+      this.run ? (this.sect.v !== 1 && this.sect.v !== 3) || this.sect.isManualCrossBiomeBridge() : true
+    );
 
     this.updateManualRangeRing();
     this.renderScene();
@@ -4927,7 +5349,7 @@ export class SkySectEngine {
   }
 
   private computeManualRangeStatus(): {
-    locKind: 'sect' | 'raid' | 'tower';
+    locKind: 'sect' | 'raid' | 'tower' | 'abyss';
     zoneIdx: number;
     hx: number;
     hz: number;
@@ -4972,7 +5394,7 @@ export class SkySectEngine {
       !!fpos &&
       (mv.hold ? !!rig?.grp.visible || !!rig?.lod?.visible : !!mv.m.visible);
 
-    let locKind: 'sect' | 'raid' | 'tower' = 'sect';
+    let locKind: 'sect' | 'raid' | 'tower' | 'abyss' = 'sect';
     let zoneIdx = Math.max(0, Math.min(this.sect.IS.length - 1, this.sect.v === 1 ? this.sect.vi : 0));
     let targetDist: number | null = null;
     let targetIsBoss = false;
@@ -4981,7 +5403,63 @@ export class SkySectEngine {
     let workAction: ManualControlHudState['workAction'] = null;
     let deliverPos: { x: number; z: number; inRange: boolean } | null = null;
 
-    if (md.st === 'tower' && !mv.towerOnSect) {
+    if (md.st === 'abyss') {
+      locKind = 'abyss';
+      const nearestEnemy = this.abyss.getNearestEnemy(hx, hz);
+      if (nearestEnemy) {
+        const en = nearestEnemy.enemy;
+        targetDist = nearestEnemy.dist;
+        targetIsBoss = en.isBoss || en.isElite;
+        const reach =
+          (chargeReady ? rangeInfo.chargedRange : rangeInfo.effectiveRange) +
+          (en.isBoss ? rangeInfo.bossBonus : 0.2);
+        inRange = nearestEnemy.dist <= reach;
+        const rankLabel = en.isBoss
+          ? 'จ้าวสุริยคราส'
+          : en.grade === 'brutal'
+          ? 'คลั่ง'
+          : en.grade === 'fierce'
+          ? 'ดุร้าย'
+          : en.isElite
+          ? 'ยอดอสูร'
+          : 'คราส';
+        const tierTone: 'weak' | 'normal' | 'fierce' | 'brutal' | 'boss' = en.isBoss
+          ? 'boss'
+          : en.grade === 'brutal'
+          ? 'brutal'
+          : en.grade === 'fierce'
+          ? 'fierce'
+          : 'normal';
+        nearbyTarget = {
+          name: en.shieldT > 0 ? `🛡️ ${en.name}` : en.name,
+          icon: en.icon,
+          hp: Math.ceil(en.hp),
+          maxHp: Math.max(1, Math.ceil(en.maxHp)),
+          isBoss: targetIsBoss,
+          lv: en.lv,
+          rankLabel,
+          tierTone,
+          cp: en.cp,
+          atk: Math.round(en.atk),
+          def: Math.round(en.def),
+          zoneName: `เกาะสุริยคราส ชั้น ${this.abyss.getSnapshot().depth}`,
+          inRange,
+        };
+      }
+      const nearInt = this.abyss.getNearbyInteract(hx, hz);
+      if (nearInt && nearInt.dist <= 2.75 && (!inRange || nearInt.dist <= 1.85)) {
+        workAction = {
+          kind: 'job',
+          icon: nearInt.icon,
+          label: nearInt.label,
+          fullLabel: nearInt.label,
+          color: nearInt.kind === 'chest' ? '#fbbf24' : '#c084fc',
+          active: false,
+          pct: 100,
+          remSec: 0,
+        };
+      }
+    } else if (md.st === 'tower' && !mv.towerOnSect) {
       locKind = 'tower';
       const twP = this.sect.towerRun.party.find((m) => m.vsIdx === mcState.vsIdx);
       const foe = twP
@@ -5202,6 +5680,7 @@ export class SkySectEngine {
         crossing: true,
       };
     } else if (
+      locKind !== 'abyss' &&
       !mcState.warpCast &&
       !md.ko &&
       !this.sect.isDiscipleRitualLocked(mv) &&
@@ -5341,7 +5820,7 @@ export class SkySectEngine {
 
     // Update 3D glowing island-edge jump-point beacons on the current island
     const edgePts =
-      this.world.manualControl.crossLeap || this.world.manualControl.warpCast
+      st.locKind === 'abyss' || this.world.manualControl.crossLeap || this.world.manualControl.warpCast
         ? []
         : this.sect.getManualEdgeJumpPoints(st.locKind, st.zoneIdx, st.onTrainYard);
     for (let i = 0; i < this.manualEdgeBeacons.length; i++) {
@@ -5929,6 +6408,7 @@ export class SkySectEngine {
     const isViewingSect = viewIsland === 0;
     const isViewingMonster = viewIsland === 1;
     const isViewingTower = viewIsland === 2;
+    const isViewingAbyss = viewIsland === 3;
     let focusMonsterZone = -1;
     if (isViewingMonster) {
       let bestD = 9.5;
@@ -5984,7 +6464,8 @@ export class SkySectEngine {
         const onSectVis = isViewingSect && !rawTowerJumpVis && (!v.hold || !!v.raidWarp || (!!v.riftExit && v.riftExit.destSt !== 'raid') || !!v.towerOnSect) && (v.m.visible || !!v.av2?.grp.visible || !!v.av2?.lod?.visible);
         const onRaidVis = isViewingMonster && !rawTowerJumpVis && !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
         const onTowerVis = isViewingTower && !rawTowerJumpVis && !!(v.hold && !v.towerOnSect && v.sx?.st === 'tower');
-        if (!onTowerJumpVis && !onSectVis && !onRaidVis && !onTowerVis) continue;
+        const onAbyssVis = isViewingAbyss && !!(v.hold && v.sx?.st === 'abyss');
+        if (!onTowerJumpVis && !onSectVis && !onRaidVis && !onTowerVis && !onAbyssVis) continue;
         this._proj.set(p.x, p.y + 0.04, p.z).project(this.cam);
         this._proj2.set(p.x, p.y + 1.05, p.z).project(this.cam);
         if (this._proj.z < -1 || this._proj.z > 1) continue;
@@ -6401,12 +6882,13 @@ export class SkySectEngine {
         const matchMonsterPlateau = focusMonsterZone < 0 || raidIslIdx < 0 || raidIslIdx === focusMonsterZone;
         const onRaid = isViewingMonster && matchMonsterPlateau && !rawTowerJump && !!(v.hold && !v.raidWarp && !(v.riftExit && v.riftExit.destSt !== 'raid') && v.sx && (v.sx.st === 'raid' || !!v.retWarp));
         const onTower = isViewingTower && !rawTowerJump && !!(v.hold && !v.towerOnSect && v.sx?.st === 'tower');
-        if (!onTowerJump && !onSect && !onRaid && !onTower) continue;
+        const onAbyss = isViewingAbyss && !!(v.hold && v.sx?.st === 'abyss');
+        if (!onTowerJump && !onSect && !onRaid && !onTower && !onAbyss) continue;
         const actorKey = `v_${i}`;
         const isHovered = hoveredKey === actorKey;
         const isFollowed = followedKey === actorKey;
 
-        if ((onRaid || onTower || onTowerJump) && v.sx) {
+        if ((onRaid || onTower || onTowerJump || onAbyss) && v.sx) {
           if (!showActorLabels && !isHovered) continue;
           const d = v.sx;
           const hpMax = this.sect.maxHpOf(d);
@@ -6798,6 +7280,39 @@ export class SkySectEngine {
             isBoss: ev.isBoss,
             isElite: ev.isElite,
             scale: arenaMobScale,
+          });
+        }
+      }
+
+      if (
+        isViewingAbyss &&
+        mode !== 'off' &&
+        zoomR <= 1.55 &&
+        this.abyss.enemies.length > 0
+      ) {
+        const abyssMobScale = Math.max(0.72, lblScale);
+        for (const en of this.abyss.enemies) {
+          if (!en.mesh.visible || en.hp <= 0) continue;
+          const topY = ABYSS_ISLE_SURFACE_Y + (en.isBoss ? 2.45 : en.isElite ? 1.6 : 1.35);
+          this._proj.set(en.x, topY, en.z).project(this.cam);
+          const sx = (this._proj.x + 1) * 0.5 * vw;
+          const sy = (1 - this._proj.y) * 0.5 * vh;
+          if (!this.isInCameraView(sx, sy, vw, vh, 64, 56, 12)) continue;
+          const pct = `${Math.max(1, Math.min(100, (en.hp / Math.max(1, en.maxHp)) * 100)).toFixed(1)}%`;
+          const sh = en.shieldT > 0 ? '🛡️ ' : '';
+          mobBarCands.push({
+            ownerKey: `ab_${en.id}`,
+            sx,
+            sy,
+            lvText: `Lv.${en.lv}`,
+            cpText: `⚡${this.fmtCompactNum(en.cp)}`,
+            icon: en.icon,
+            name: `${sh}${en.name}`,
+            pct,
+            maxHp: en.maxHp,
+            isBoss: en.isBoss,
+            isElite: en.isElite,
+            scale: abyssMobScale,
           });
         }
       }
@@ -7340,7 +7855,7 @@ export class SkySectEngine {
               this.world.manualControl.active && this.world.manualControl.vsIdx === this.followedActor.vsIdx;
             const srcTiming =
               !(v.towerJumpRet || v.towerJumpIn) &&
-              (isManualActor || d.st === 'raid' || (d.st === 'tower' && !v.towerOnSect))
+              (isManualActor || d.st === 'raid' || d.st === 'abyss' || (d.st === 'tower' && !v.towerOnSect))
                 ? v.av2
                 : v.tr;
             const chargeCur = Math.max(
@@ -7624,6 +8139,9 @@ export class SkySectEngine {
           const zName = this.sect.IS[d.isl]?.n || `เกาะ ${d.isl + 1}`;
           islandLabel = isKo ? `ก.${d.isl + 1} 🤕` : `เกาะ ${d.isl + 1}`;
           islandTitle = `เกาะ ${d.isl + 1}: ${zName}${isKo ? ' (บาดเจ็บหนัก)' : ''}`;
+        } else if (d.st === 'abyss') {
+          islandLabel = d.hp <= 0 ? '🌑 ฟื้นพลัง' : '🌑 คราส';
+          islandTitle = `เกาะสุริยคราส ชั้น ${this.abyss.getSnapshot().depth}${d.hp <= 0 ? ' (กำลังฟื้นพลัง)' : ''}`;
         } else if (d.st === 'tower') {
           islandLabel = v.towerJumpIn
             ? '💨 ข้ามเกาะ'
@@ -7652,6 +8170,10 @@ export class SkySectEngine {
           if (d.fm && hasMn) targetKind = 'minion';
           else if (hasBoss) targetKind = 'boss';
           else if (hasMn) targetKind = 'minion';
+        } else if (d.st === 'abyss' && d.hp > 0) {
+          const hasAbBoss = this.abyss.enemies.some((e) => e.isBoss && e.hp > 0);
+          if (hasAbBoss) targetKind = 'abyssBoss';
+          else if (this.abyss.enemies.length > 0) targetKind = 'abyssMob';
         } else if (!isKo && d.st === 'tower' && twParty) {
           const foe =
             this.sect.towerRun.enemies.find((e) => e.id === twParty.duelEnemyId) ??
@@ -7670,7 +8192,7 @@ export class SkySectEngine {
             this.world.vs.some((r) => !r.wk && r.sx?.st === 'raid' && r.sx.isl === d.isl && (r.teamAtkBuffT || 0) > 0));
         const ultReady =
           !isKo &&
-          (d.st === 'raid' || d.st === 'tower') &&
+          (d.st === 'raid' || d.st === 'tower' || d.st === 'abyss') &&
           d.ln >= 0 &&
           d.lv >= SKILL_UNLOCK_LVS.ult &&
           Math.max(0, v.skCds?.[2] || 0) <= 0.1;
@@ -7704,8 +8226,8 @@ export class SkySectEngine {
         });
       }
       combatRows.sort((a, b) => {
-        const aRaid = a.st === 'raid' || a.st === 'tower' ? 0 : 1;
-        const bRaid = b.st === 'raid' || b.st === 'tower' ? 0 : 1;
+        const aRaid = a.st === 'raid' || a.st === 'tower' || a.st === 'abyss' ? 0 : 1;
+        const bRaid = b.st === 'raid' || b.st === 'tower' || b.st === 'abyss' ? 0 : 1;
         if (aRaid !== bRaid) return aRaid - bRaid;
         if (b.dmg !== a.dmg) return b.dmg - a.dmg;
         return a.vsIdx - b.vsIdx;
@@ -7718,7 +8240,7 @@ export class SkySectEngine {
     const villagerCount = this.world.vs.filter((v) => v.wk === 1).length;
 
     const mcResolved = mcState.active ? this.resolveManualRangeStatus() : null;
-    const mcLocKind: 'sect' | 'raid' | 'tower' = mcResolved?.locKind ?? 'sect';
+    const mcLocKind: 'sect' | 'raid' | 'tower' | 'abyss' = mcResolved?.locKind ?? 'sect';
     const mcZoneIdx = mcResolved?.zoneIdx ?? zoneIdx;
     const mcNearbyTarget: ManualControlHudState['nearbyTarget'] = mcResolved?.nearbyTarget ?? null;
 
@@ -7828,6 +8350,7 @@ export class SkySectEngine {
       enhanceArmorLv: this.sect.getEnhanceState().armorLv,
       enhanceLuckTokens: this.sect.getEnhanceLuckTokens(),
       lineageCeremonies: this.sect.getLineageCeremonies(),
+      abyss: this.abyss ? this.abyss.getSnapshot() : null,
       manualControl: manualControlHud,
     });
   }
@@ -7847,6 +8370,7 @@ export class SkySectEngine {
     this.cleanupDomListeners();
     this.cleanupListeners();
     this.audio.stop();
+    this.abyss?.dispose();
     this.fx.dispose();
     disposeNonSharedSubtree(this.scene);
     this.skyTex?.dispose();

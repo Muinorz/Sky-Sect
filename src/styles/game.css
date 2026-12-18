@@ -718,6 +718,16 @@ canvas {
   color: #ffbe7a;
 }
 
+.viewSwitchBtn.isAbyss.isCurrent {
+  background: linear-gradient(180deg, rgba(88, 34, 128, 0.96) 0%, rgba(44, 16, 72, 0.98) 100%);
+  color: #f6ebff;
+  box-shadow: inset 0 1px 0 rgba(216, 180, 254, 0.32);
+}
+
+.viewSwitchBtn.isAbyss.isLive:not(.isCurrent) {
+  color: #d8b4fe;
+}
+
 .viewSwitchFloor {
   position: absolute;
   top: -7px;
@@ -822,10 +832,10 @@ canvas {
     border-radius: 11px;
   }
   .viewSwitchBtn {
-    font-size: 10.2px;
-    min-width: 54px;
-    padding: 0 6px;
-    gap: 3px;
+    font-size: 10px;
+    min-width: 48px;
+    padding: 0 5.5px;
+    gap: 2.5px;
   }
 }
 
@@ -850,9 +860,9 @@ canvas {
     padding: 2px;
   }
   .viewSwitchBtn {
-    font-size: 9.8px;
-    min-width: 46px;
-    padding: 0 5px;
+    font-size: 9.4px;
+    min-width: 0;
+    padding: 0 4.5px;
   }
 }
 
@@ -12589,6 +12599,9 @@ canvas {
 }
 .chIslTag.isHeal {
   color: #84f2b0;
+}
+.chIslTag.isAbyss {
+  color: #d8b4fe;
 }
 .chBuffRow {
   display: inline-flex;
@@ -39519,4 +39532,633 @@ main.isVirtualLandscape #manualHud:not(.isCombatHud) .manualTargetCard {
     font-size: 12.5px;
   }
 }
+
+/* ===== Grand Eclipse Isle (เกาะสุริยคราส) Live HUD & Modal ===== */
+#abyssLiveHud {
+  grid-column: 2;
+  justify-self: center;
+  pointer-events: auto;
+  width: min(326px, 92vw);
+  max-width: 92vw;
+  box-sizing: border-box;
+  contain: layout style;
+  padding: 5px 7px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(16, 12, 28, 0.93) 0%, rgba(10, 7, 18, 0.96) 100%);
+  border: 1.5px solid color-mix(in srgb, var(--abyss-accent, #c084fc) 58%, transparent);
+  box-shadow: 0 6px 20px rgba(6, 2, 16, 0.58);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #f5f0ff;
+}
+#abyssLiveHud.isCollapsed {
+  width: fit-content;
+  min-width: 214px;
+}
+.alhHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  min-width: 0;
+}
+.alhToggleBtn {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.alhTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 10.6px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.alhPhaseBadge {
+  flex: 0 0 auto;
+  font-size: 9.2px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: rgba(24, 16, 40, 0.88);
+  border: 1px solid rgba(192, 132, 252, 0.34);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.alhChev {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  color: #c4b5fd;
+}
+.alhHomeBtn {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(192, 132, 252, 0.42);
+  background: rgba(38, 22, 64, 0.9);
+  color: #f5f0ff;
+  font: inherit;
+  font-size: 9.4px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.alhHomeBtn:hover {
+  border-color: #ffe28a;
+  background: rgba(58, 34, 96, 0.96);
+}
+.alhBody {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.alhMetaRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.alhDepthCtrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1.5px 4px;
+  border-radius: 6px;
+  background: rgba(28, 18, 46, 0.88);
+  border: 1px solid rgba(192, 132, 252, 0.28);
+}
+.alhMiniBtn {
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border: 1px solid rgba(192, 132, 252, 0.35);
+  border-radius: 4px;
+  background: rgba(56, 34, 92, 0.72);
+  color: #f3e8ff;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.alhMiniBtn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.alhDepthTxt {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #e9d5ff;
+  font-variant-numeric: tabular-nums;
+  padding: 0 2px;
+}
+.alhStatPill {
+  font-size: 9.4px;
+  font-weight: 700;
+  color: #e2d9f3;
+  background: rgba(24, 16, 40, 0.76);
+  border: 1px solid rgba(192, 132, 252, 0.2);
+  border-radius: 6px;
+  padding: 1.5px 5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.alhSealRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+.alhObelisks {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.alhSealChip {
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(192, 132, 252, 0.35);
+  background: rgba(30, 20, 48, 0.88);
+  color: #e9d5ff;
+  font: inherit;
+  font-size: 9.4px;
+  font-weight: 700;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.alhSealChip.isLit {
+  border-color: rgba(251, 191, 36, 0.75);
+  background: rgba(120, 53, 15, 0.85);
+  color: #fef3c7;
+  cursor: default;
+}
+.alhSummonBtn {
+  padding: 2.5px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(251, 113, 133, 0.65);
+  background: linear-gradient(180deg, #9f1239 0%, #6b0f2a 100%);
+  color: #fff1f2;
+  font: inherit;
+  font-size: 9.6px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.alhSummonBtn.isReady {
+  border-color: #fde68a;
+  box-shadow: 0 0 10px rgba(244, 63, 94, 0.45);
+}
+.alhCdTag {
+  font-size: 9.4px;
+  font-weight: 700;
+  color: #fda4af;
+  font-variant-numeric: tabular-nums;
+}
+.hb.isAbyssBoss {
+  border-color: rgba(244, 63, 94, 0.65);
+}
+.hf.isAbyssBoss {
+  background: linear-gradient(90deg, #be123c 0%, #f43f5e 60%, #fbbf24 100%);
+}
+.alhActRow {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px;
+}
+.alhActBtn {
+  padding: 3px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(192, 132, 252, 0.35);
+  background: rgba(34, 22, 56, 0.92);
+  color: #f3e8ff;
+  font: inherit;
+  font-size: 9.8px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.alhActBtn.isPri {
+  background: linear-gradient(180deg, rgba(109, 40, 217, 0.92) 0%, rgba(76, 29, 149, 0.96) 100%);
+  border-color: rgba(216, 180, 254, 0.62);
+}
+.alhActBtn.isAutoOn {
+  border-color: rgba(52, 211, 153, 0.55);
+  color: #a7f3d0;
+}
+
+.manualWarpBtn.isAbyss.isHere {
+  background: linear-gradient(180deg, #7e22ce 0%, #4c1d95 100%);
+  border-color: #c084fc;
+}
+
+/* Abyss Modal */
+.ov .smCard.isAbyssCard {
+  width: min(760px, 95vw);
+}
+.abyssMetaRow {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.abyssPhasePill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid currentColor;
+  background: rgba(255, 255, 255, 0.8);
+  font-weight: 800;
+  font-size: 10.6px;
+}
+.abyssTabular {
+  font-variant-numeric: tabular-nums;
+}
+.abyssBannerCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #d6c5a3;
+}
+.abyssBannerMain {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.abyssBannerTitle {
+  font-size: 12.6px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.abyssBannerSub {
+  font-size: 10.6px;
+  font-weight: 700;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+}
+.abyssBannerDesc {
+  font-size: 11px;
+  color: #4b5563;
+  margin-top: 2px;
+}
+.abyssDepthCtrl {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.abyssDepthRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.abyssDepthVal {
+  font-size: 11.4px;
+  font-weight: 800;
+  color: #1e293b;
+  font-variant-numeric: tabular-nums;
+  min-width: 54px;
+  text-align: center;
+}
+.abyssRitualCard {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #d6c5a3;
+}
+.abyssRitualHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.abyssSectionTitle {
+  font-size: 12.2px;
+  font-weight: 800;
+  color: #1f2937;
+}
+.abyssBossLiveTag {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #fee2e2;
+  color: #991b1b;
+  font-size: 10.8px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.abyssBossCdTag {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 10.8px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.abyssBossPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #fff5f5;
+  border: 1px solid #fecaca;
+}
+.abyssBossRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.4px;
+  color: #7f1d1d;
+}
+.abyssObeliskGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.abyssObeliskBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #1e293b;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.abyssObeliskBtn:hover:not(:disabled) {
+  border-color: #9333ea;
+  background: #faf5ff;
+}
+.abyssObeliskBtn.isLit {
+  border-color: #d97706;
+  background: #fffbeb;
+  color: #92400e;
+  cursor: default;
+}
+.abyssObeliskState {
+  font-size: 9.8px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+.abyssSquadBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.abyssSquadBtns {
+  display: inline-flex;
+  gap: 5px;
+}
+.abyssRosterGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.abyssMemberCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: #ffffff;
+  border: 1px solid #e2d5bc;
+  min-width: 0;
+}
+.abyssMemberCard.isDeployed {
+  border-color: #9333ea;
+  background: #faf5ff;
+}
+.abyssMemberTop {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.abyssAvatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1.5px solid #94a3b8;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #f1f5f9;
+}
+.abyssMemberMeta {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.abyssMemberNameRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.abyssMemberName {
+  font-size: 11.4px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.abyssMemberLv {
+  font-size: 10px;
+  font-weight: 700;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.abyssMemberSub {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.2px;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.abyssMemberAct {
+  flex-shrink: 0;
+}
+.abyssRelicGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.abyssRelicCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #dfd2b9;
+}
+.abyssRelicCard.isGlobal {
+  border-color: #c084fc;
+  background: linear-gradient(180deg, #ffffff 0%, #faf5ff 100%);
+}
+.abyssRelicHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.abyssRelicTitle {
+  font-size: 12px;
+  font-weight: 800;
+  color: #1e293b;
+}
+.abyssScopeTag {
+  font-size: 9.8px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #475569;
+  white-space: nowrap;
+}
+.abyssScopeTag.isGlobal {
+  background: #f3e8ff;
+  color: #6b21a8;
+}
+.abyssRelicLvRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: #334155;
+  font-variant-numeric: tabular-nums;
+}
+.abyssBonusTxt {
+  font-weight: 700;
+  color: #047857;
+}
+.abyssRelicNext {
+  font-size: 10.2px;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+.abyssExchangeList {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.abyssCostPill {
+  font-size: 10.8px;
+  font-weight: 800;
+  color: #6b21a8;
+  background: #f3e8ff;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.abyssBestiaryGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.abyssBeastCard {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: #ffffff;
+  border: 1px solid #e2d5bc;
+}
+.abyssBeastCard.isBoss {
+  grid-column: 1 / -1;
+  border-color: #fca5a5;
+  background: linear-gradient(180deg, #ffffff 0%, #fff5f5 100%);
+}
+.abyssBeastHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.abyssBeastName {
+  font-size: 11.8px;
+  font-weight: 800;
+}
+.abyssBeastKill {
+  font-size: 10px;
+  font-weight: 700;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+.abyssBeastTrait {
+  font-size: 10.4px;
+  color: #4b5563;
+}
+.abyssBeastStats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 10.2px;
+  font-weight: 700;
+  color: #334155;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .abyssBannerCard,
+  .abyssRitualHead,
+  .abyssSquadBar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .abyssDepthCtrl {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .abyssRosterGrid,
+  .abyssRelicGrid,
+  .abyssBestiaryGrid {
+    grid-template-columns: 1fr;
+  }
+  .abyssObeliskGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
 

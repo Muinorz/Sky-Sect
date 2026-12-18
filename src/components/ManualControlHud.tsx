@@ -298,8 +298,10 @@ export const ManualControlHud = memo(function ManualControlHud({
   const warpBusy = !!warpCast;
   const isSectHere = manual.locKind === 'sect';
   const isTowerHere = manual.locKind === 'tower';
+  const isAbyssHere = manual.locKind === 'abyss';
   const isSectWarping = warpCast?.dest === 'sect';
   const isTowerWarping = warpCast?.dest === 'tower';
+  const isAbyssWarping = warpCast?.dest === 'abyss';
   const targetToneClass = target?.tierTone
     ? ` isTone-${target.tierTone}`
     : target?.isBoss
@@ -503,6 +505,37 @@ export const ManualControlHud = memo(function ManualControlHud({
               {isTowerWarping
                 ? `🌀 นิรันดร์ ${Math.max(0.1, warpCast.remSec).toFixed(1)}วิ`
                 : '🏟️ นิรันดร์'}
+            </button>
+            <button
+              type="button"
+              className={`manualWarpBtn isAbyss${isAbyssHere ? ' isHere' : ''}${
+                isAbyssWarping ? ' isWarping' : ''
+              }${warpLocked || (warpBusy && !isAbyssWarping) ? ' isLocked' : ''}`}
+              aria-disabled={warpLocked || warpBusy || isAbyssHere}
+              style={
+                isAbyssWarping
+                  ? ({ '--warp-pct': `${warpCast.pct}%` } as CSSProperties)
+                  : undefined
+              }
+              title={
+                warpLocked
+                  ? 'กำลังเข้าพิธีเปลี่ยนสาย ไม่สามารถวาร์ปได้'
+                  : isAbyssWarping
+                  ? 'กำลังวาร์ปไปเกาะสุริยคราส (กดปุ่มยกเลิกเพื่อหยุด)'
+                  : warpBusy
+                  ? 'กำลังวาร์ปอยู่ รอให้เสร็จหรือกดยกเลิกก่อน'
+                  : isAbyssHere
+                  ? 'อยู่ที่เกาะสุริยคราสแล้ว'
+                  : 'วาร์ปไปเกาะสุริยคราส'
+              }
+              onClick={() => {
+                if (isAbyssHere && !warpBusy && !warpLocked) return;
+                engine?.manualTravelTo('abyss');
+              }}
+            >
+              {isAbyssWarping
+                ? `🌀 คราส ${Math.max(0.1, warpCast.remSec).toFixed(1)}วิ`
+                : '🌑 คราส'}
             </button>
             {Array.from({ length: manual.unlockedZones }, (_, zi) => {
               const isZoneHere = manual.locKind === 'raid' && manual.zoneIdx === zi;

@@ -44,7 +44,7 @@ export const CombatHudTable = memo(function CombatHudTable({
         >
           <span>⚔️ สถานะ</span>
           <span className="combatHudCount">
-            {combatRows.filter((r) => r.st === 'raid' || r.st === 'tower').length}/
+            {combatRows.filter((r) => r.st === 'raid' || r.st === 'tower' || r.st === 'abyss').length}/
             {combatRows.length}
           </span>
           <span className="combatHudChev" aria-hidden="true">
@@ -191,6 +191,10 @@ export const CombatHudTable = memo(function CombatHudTable({
                     ? '👹'
                     : r.targetKind === 'towerMob'
                     ? '⚔️'
+                    : r.targetKind === 'abyssBoss'
+                    ? '👑'
+                    : r.targetKind === 'abyssMob'
+                    ? '🌑'
                     : '';
                 let compactIslText = r.islandLabel;
                 if (r.st === 'raid' && r.isl >= 0) {
@@ -199,20 +203,24 @@ export const CombatHudTable = memo(function CombatHudTable({
                   if (r.islandLabel.includes('ข้าม')) compactIslText = '💨เหาะ';
                   else if (r.islandLabel.includes('แท่น')) compactIslText = '🚶แท่น';
                   else compactIslText = `นิรันดร์${r.ko ? '🤕' : targetGlyph}`;
+                } else if (r.st === 'abyss') {
+                  compactIslText = `คราส${r.ko ? '🤕' : targetGlyph}`;
                 } else if (r.st === 'heal') {
                   compactIslText =
                     r.healRemSec != null && r.healRemSec > 0
                       ? `🏥${fmtShortHealTime(r.healRemSec)}`
                       : '🏥หมอ';
                 }
-                const islToneClass =
-                  r.st === 'raid' || r.st === 'tower'
-                    ? r.ko
-                      ? ' isKo'
-                      : ' isRaid'
-                    : r.st === 'heal'
-                    ? ' isHeal'
-                    : '';
+                const isOffSectFight = r.st === 'raid' || r.st === 'tower' || r.st === 'abyss';
+                const islToneClass = isOffSectFight
+                  ? r.ko
+                    ? ' isKo'
+                    : r.st === 'abyss'
+                    ? ' isAbyss'
+                    : ' isRaid'
+                  : r.st === 'heal'
+                  ? ' isHeal'
+                  : '';
                 const rowTitle = `${r.icon} ${r.name} • Lv.${r.lv} • ⚔️${fmtShortPower(r.cp)} • HP ${r.hpPct}% (แตะเพื่อติดตามกล้อง)`;
 
                 return (
@@ -221,7 +229,7 @@ export const CombatHudTable = memo(function CombatHudTable({
                     role="button"
                     tabIndex={0}
                     className={`combatHudRow${r.isFollowed ? ' isFollowed' : ''}${
-                      r.st === 'raid' || r.st === 'tower' ? ' isRaid' : ''
+                      isOffSectFight ? ' isRaid' : ''
                     }${r.ko ? ' isKo' : ''}`}
                     title={rowTitle}
                     onClick={() => engine?.toggleFollowDisciple(r.vsIdx)}
@@ -316,10 +324,157 @@ export const CombatHudTable = memo(function CombatHudTable({
 interface IslandCenterHudProps {
   engine: SkySectEngine | null;
   hud: HudSnapshot;
+  onOpenAbyss?: () => void;
 }
 
-export const IslandCenterHud = memo(function IslandCenterHud({ engine, hud }: IslandCenterHudProps) {
+export const IslandCenterHud = memo(function IslandCenterHud({
+  engine,
+  hud,
+  onOpenAbyss,
+}: IslandCenterHudProps) {
   const [towerHudOpen, setTowerHudOpen] = useState(true);
+  const [abyssHudOpen, setAbyssHudOpen] = useState(true);
+
+  if (hud.viewIsl === 3 && engine && hud.abyss) {
+    const ab = hud.abyss;
+    const bossPct = ab.bossAlive
+      ? Math.max(0, Math.min(100, (ab.bossHp / Math.max(1, ab.bossMaxHp)) * 100))
+      : 0;
+    const allSealsReady = !ab.bossAlive && ab.bossCooldownSec <= 0.1 && ab.sealsLit >= ab.sealsTotal;
+
+    return (
+      <div
+        id="abyssLiveHud"
+        className={`pan${!abyssHudOpen ? ' isCollapsed' : ''}`}
+        style={{ '--abyss-accent': ab.phaseAccent } as CSSProperties}
+      >
+        <div className="alhHead">
+          <button
+            type="button"
+            className="alhToggleBtn"
+            title={abyssHudOpen ? 'ย่อหน้าต่างเกาะสุริยคราส' : 'ขยายหน้าต่างเกาะสุริยคราส'}
+            onClick={() => setAbyssHudOpen((v) => !v)}
+          >
+            <span className="alhTitle">
+              🌑 เกาะสุริยคราส · ชั้น {ab.depth}
+            </span>
+            <span className="alhPhaseBadge" style={{ color: ab.phaseAccent }}>
+              {ab.phaseIcon} {ab.phaseName} {Math.max(1, Math.ceil(ab.phaseRemSec))}วิ
+            </span>
+            <span className="alhChev" aria-hidden="true">
+              {abyssHudOpen ? '▾' : '▸'}
+            </span>
+          </button>
+          <button
+            type="button"
+            className="alhHomeBtn"
+            title="กลับมุมมองสำนัก"
+            onClick={() => engine.setViewIsland(0)}
+          >
+            ⛩️ สำนัก
+          </button>
+        </div>
+
+        {abyssHudOpen && (
+          <div className="alhBody">
+            <div className="alhMetaRow">
+              <div className="alhDepthCtrl">
+                <button
+                  type="button"
+                  className="alhMiniBtn"
+                  disabled={ab.depth <= 1}
+                  aria-label="ลดชั้น"
+                  onClick={() => engine.setAbyssDepth(ab.depth - 1)}
+                >
+                  ◀
+                </button>
+                <span className="alhDepthTxt" title={`ปลดล็อกสูงสุดชั้น ${ab.maxDepth}`}>
+                  ชั้น {ab.depth}/{ab.maxDepth}
+                </span>
+                <button
+                  type="button"
+                  className="alhMiniBtn"
+                  disabled={ab.depth >= ab.maxDepth}
+                  aria-label="เพิ่มชั้น"
+                  onClick={() => engine.setAbyssDepth(ab.depth + 1)}
+                >
+                  ▶
+                </button>
+              </div>
+              <span className="alhStatPill" title="ผลึกสุริยคราส">
+                💎 {ab.shards.toLocaleString('en')}
+              </span>
+              <span className="alhStatPill" title="ทีมสำรวจ / อสูร / หีบคราส">
+                🛡️{ab.squadCount}/{ab.squadMax} · 👹{ab.mobAlive} · 📦{ab.activeChests}
+              </span>
+            </div>
+
+            {ab.bossAlive ? (
+              <div
+                className="hb isAbyssBoss"
+                style={
+                  {
+                    '--hp-ticks': computeHpTickBg(ab.bossMaxHp, 16),
+                  } as CSSProperties
+                }
+              >
+                <div className="hf isAbyssBoss" style={{ width: `${bossPct}%` }} />
+                <span className="ht">
+                  👑 {ab.bossName} Lv.{ab.bossLv} · {fmtCombatNum(ab.bossHp)}/{fmtCombatNum(ab.bossMaxHp)}
+                </span>
+              </div>
+            ) : (
+              <div className="alhSealRow">
+                <div className="alhObelisks">
+                  {ab.obeliskLit.map((lit, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      className={`alhSealChip${lit ? ' isLit' : ''}`}
+                      disabled={lit || ab.bossCooldownSec > 0.1}
+                      title={lit ? `เสาผนึก ${idx + 1} ติดไฟแล้ว` : `จุดเสาผนึกที่ ${idx + 1}`}
+                      onClick={() => engine.interactAbyssObelisk(idx)}
+                    >
+                      {lit ? '🔥' : '🕯️'} {idx + 1}
+                    </button>
+                  ))}
+                </div>
+                {ab.bossCooldownSec > 0.1 ? (
+                  <span className="alhCdTag">⏳ รีบอส {Math.ceil(ab.bossCooldownSec)}วิ</span>
+                ) : (
+                  <button
+                    type="button"
+                    className={`alhSummonBtn${allSealsReady ? ' isReady' : ''}`}
+                    onClick={() => engine.summonAbyssBoss()}
+                  >
+                    {allSealsReady ? '👑 ปลุกบอส!' : '⚡ เรียกบอส'}
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="alhActRow">
+              <button
+                type="button"
+                className="alhActBtn isPri"
+                onClick={() => onOpenAbyss?.()}
+              >
+                ⚔️ ทีม · ศิลา · แลกของ
+              </button>
+              <button
+                type="button"
+                className={`alhActBtn${ab.autoDepth ? ' isAutoOn' : ''}`}
+                title="สลับการไต่ชั้นอัตโนมัติเมื่อโค่นบอส"
+                onClick={() => engine.toggleAbyssAutoDepth()}
+              >
+                {ab.autoDepth ? '🔁 ไต่ชั้น' : '⏸️ ชั้นเดิม'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (hud.viewIsl === 2 && engine) {
     const twRun = engine.sect.towerRun;

@@ -63,6 +63,9 @@ const VictoryModal = lazy(() =>
 const RecruitModal = lazy(() =>
   import('./components/RecruitModal').then((m) => ({ default: m.RecruitModal }))
 );
+const AbyssModal = lazy(() =>
+  import('./components/AbyssModal').then((m) => ({ default: m.AbyssModal }))
+);
 
 type ActiveModal =
   | null
@@ -88,7 +91,8 @@ type ActiveModal =
   | { type: 'settings' }
   | { type: 'recruit' }
   | { type: 'howToPlay' }
-  | { type: 'victory' };
+  | { type: 'victory' }
+  | { type: 'abyss' };
 
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -264,6 +268,9 @@ export default function App() {
         },
         onOpenWarehouse: () => {
           openSectHub({ tab: 'manage', manageView: 'warehouse' });
+        },
+        onOpenAbyss: () => {
+          openModal({ type: 'abyss' });
         },
       });
       engineRef.current = eng;
@@ -895,7 +902,13 @@ export default function App() {
             )}
 
             <div ref={subHudCenterRef} className="subHudCenter">
-              {!modal && <IslandCenterHud engine={engine} hud={hud} />}
+              {!modal && (
+                <IslandCenterHud
+                  engine={engine}
+                  hud={hud}
+                  onOpenAbyss={() => openModal({ type: 'abyss' })}
+                />
+              )}
               {!modal && renderNotifStack(true)}
             </div>
 
@@ -987,6 +1000,24 @@ export default function App() {
                     }}
                   >
                     🏟️ ลานสู้
+                  </button>
+                  <button
+                    type="button"
+                    className={`viewSwitchBtn isAbyss${hud.viewIsl === 3 ? ' isCurrent' : ''}${
+                      (hud.abyss?.squadCount ?? 0) > 0 || hud.abyss?.bossAlive ? ' isLive' : ''
+                    }`}
+                    title="สลับมุมมองไปที่เกาะสุริยคราส (ฟาร์มผลึกคราส · เสาผนึก · บอสบรรพกาล)"
+                    onClick={() => {
+                      engine?.focusAbyssIsland();
+                      forceRefresh();
+                    }}
+                  >
+                    <span>🌑 คราส</span>
+                    {hud.abyss && (hud.abyss.squadCount > 0 || hud.abyss.bossAlive || hud.abyss.depth > 1) && (
+                      <span className="viewSwitchFloor">
+                        {hud.abyss.bossAlive ? '👑' : `ช.${hud.abyss.depth}`}
+                      </span>
+                    )}
                   </button>
                 </div>
               </div>
@@ -1226,6 +1257,14 @@ export default function App() {
 
         {engine && modal?.type === 'demons' && (
           <DemonsModal
+            engine={engine}
+            onClose={() => closeModal(false)}
+            onRefresh={forceRefresh}
+          />
+        )}
+
+        {engine && modal?.type === 'abyss' && (
+          <AbyssModal
             engine={engine}
             onClose={() => closeModal(false)}
             onRefresh={forceRefresh}

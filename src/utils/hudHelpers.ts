@@ -180,6 +180,7 @@ export type CombatSortState = { col: CombatSortCol; dir: 'asc' | 'desc' };
 function getCombatIslandRank(row: CombatHudRow): number {
   if (row.st === 'raid' && row.isl >= 0) return row.isl * 2 + (row.ko ? 1 : 0);
   if (row.st === 'tower') return 50 + (row.ko ? 1 : 0);
+  if (row.st === 'abyss') return 60 + (row.ko ? 1 : 0);
   if (row.st === 'heal') return 100;
   return 200;
 }

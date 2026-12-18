@@ -3439,6 +3439,8 @@ export interface MoveSpeedInfo {
   bonusPct: number;
 }
 
+export { COMBAT_PHYSICS_CONFIG } from './manualCombatPhysics';
+
 export const MANUAL_BASE_WALK_SPEED = 1.48;
 export const MANUAL_DASH_DISTANCE = 1.08;
 export const MANUAL_DASH_DURATION = 0.32;
