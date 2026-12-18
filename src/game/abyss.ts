@@ -10,10 +10,30 @@ import { getEternalEnemyCp } from './tower';
 export const ABYSS_ISLE_POS: readonly [number, number, number] = [120, 0.8, 40];
 export const ABYSS_ISLE_SURFACE_Y = ABYSS_ISLE_POS[1] + 0.14;
 export const ABYSS_PLAYABLE_RADIUS = 15.6;
-export const ABYSS_ALTAR_RADIUS = 2.65;
+export const ABYSS_ALTAR_RADIUS = 3.55;
+export const ABYSS_OBELISK_RADIUS = 1.56;
+export const ABYSS_GATE_PILLAR_RADIUS = 0.86;
+export const ABYSS_CHEST_RADIUS = 0.66;
 export const ABYSS_MAX_SQUAD = 6;
 export const ABYSS_OBELISK_COUNT = 3;
 export const ABYSS_MAX_MOBS = 10;
+
+const ABYSS_GATE_ANGLES = [
+  Math.PI / 4,
+  (3 * Math.PI) / 4,
+  (-3 * Math.PI) / 4,
+  -Math.PI / 4,
+] as const;
+
+/** Local-space positions of the 8 Dragon-Fang gate pillars along the outer rim. */
+export const ABYSS_GATE_PILLARS: readonly { x: number; z: number; r: number }[] =
+  ABYSS_GATE_ANGLES.flatMap((ang) =>
+    [-1, 1].map((side) => ({
+      x: Math.cos(ang) * 15.2 + side * 1.48 * Math.sin(ang),
+      z: Math.sin(ang) * 15.2 - side * 1.48 * Math.cos(ang),
+      r: ABYSS_GATE_PILLAR_RADIUS,
+    }))
+  );
 
 export type AbyssMobGrade = 'weak' | 'normal' | 'fierce' | 'brutal';
 
@@ -113,7 +133,7 @@ export const ABYSS_MONSTERS: Record<AbyssMonsterKind, AbyssMonsterDef> = {
     hpWeight: 0.78,
     atkWeight: 1.02,
     defWeight: 0.72,
-    moveSpeed: 3.15,
+    moveSpeed: 1.78,
     atkRange: 1.05,
     atkCd: 1.18,
     baseScale: 0.86,
@@ -130,7 +150,7 @@ export const ABYSS_MONSTERS: Record<AbyssMonsterKind, AbyssMonsterDef> = {
     hpWeight: 1.48,
     atkWeight: 0.96,
     defWeight: 1.45,
-    moveSpeed: 1.75,
+    moveSpeed: 1.08,
     atkRange: 1.32,
     atkCd: 1.72,
     baseScale: 1.02,
@@ -147,7 +167,7 @@ export const ABYSS_MONSTERS: Record<AbyssMonsterKind, AbyssMonsterDef> = {
     hpWeight: 0.92,
     atkWeight: 1.18,
     defWeight: 0.86,
-    moveSpeed: 2.1,
+    moveSpeed: 1.28,
     atkRange: 3.15,
     atkCd: 1.85,
     baseScale: 0.98,
@@ -164,7 +184,7 @@ export const ABYSS_MONSTERS: Record<AbyssMonsterKind, AbyssMonsterDef> = {
     hpWeight: 1.24,
     atkWeight: 1.34,
     defWeight: 1.04,
-    moveSpeed: 2.75,
+    moveSpeed: 1.58,
     atkRange: 1.65,
     atkCd: 1.5,
     baseScale: 1.12,
@@ -181,7 +201,7 @@ export const ABYSS_MONSTERS: Record<AbyssMonsterKind, AbyssMonsterDef> = {
     hpWeight: 6.4,
     atkWeight: 1.95,
     defWeight: 1.72,
-    moveSpeed: 2.05,
+    moveSpeed: 1.32,
     atkRange: 2.25,
     atkCd: 1.85,
     baseScale: 1.78,

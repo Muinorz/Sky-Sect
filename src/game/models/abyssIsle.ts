@@ -1497,16 +1497,17 @@ export function animateAbyssMonster(
   }
 
   if (rig.kind === 'eclipse_hound') {
-    const stride = moving ? Math.sin(t * 11.5) * 0.65 : Math.sin(t * 2.2) * 0.06;
+    const legFreq = Math.max(5.5, Math.min(8.8, moveSpeed * 4.5));
+    const stride = moving ? Math.sin(t * legFreq) * 0.58 : Math.sin(t * 2.2) * 0.06;
     if (rig.legs) {
       rig.legs[0].rotation.x = stride;
       rig.legs[1].rotation.x = -stride;
       rig.legs[2].rotation.x = -stride;
       rig.legs[3].rotation.x = stride;
     }
-    rig.body.position.y = (moving ? Math.abs(Math.sin(t * 11.5)) * 0.12 : 0) + swing * 0.16;
+    rig.body.position.y = (moving ? Math.abs(Math.sin(t * legFreq)) * 0.09 : 0) + swing * 0.16;
     rig.body.rotation.x = swing * 0.28;
-    if (rig.tail) rig.tail.rotation.y = Math.sin(t * 6.5) * 0.42;
+    if (rig.tail) rig.tail.rotation.y = Math.sin(t * 5.2) * 0.36;
   } else if (rig.kind === 'runic_sentinel') {
     rig.body.position.y = Math.sin(t * 2.4) * 0.14;
     if (rig.core) rig.core.rotation.set(t * 1.2, t * 2.1, 0);
@@ -1517,18 +1518,18 @@ export function animateAbyssMonster(
     }
   } else if (rig.kind === 'lantern_wraith') {
     rig.body.position.y = Math.sin(t * 2.1) * 0.18;
-    rig.body.rotation.x = moving ? 0.12 : 0;
+    rig.body.rotation.x = moving ? 0.1 : 0;
     if (rig.lantern) rig.lantern.rotation.z = Math.sin(t * 3.1) * 0.22 - swing * 0.55;
     if (rig.orbitGroup) rig.orbitGroup.rotation.y = -t * 1.8;
   } else if (rig.kind === 'ember_wyvern') {
-    rig.body.position.y = Math.sin(t * 4.2) * 0.24;
-    rig.body.rotation.x = swing * 0.35 + (moving ? 0.14 : 0);
-    const flap = Math.sin(t * (moving ? 9.5 : 5.8)) * 0.58;
+    rig.body.position.y = Math.sin(t * 3.8) * 0.22;
+    rig.body.rotation.x = swing * 0.35 + (moving ? 0.12 : 0);
+    const flap = Math.sin(t * (moving ? 7.4 : 5.0)) * 0.54;
     if (rig.wings) {
       rig.wings[0].rotation.z = flap;
       rig.wings[1].rotation.z = -flap;
     }
-    if (rig.tail) rig.tail.rotation.y = Math.sin(t * 4.5) * 0.3;
+    if (rig.tail) rig.tail.rotation.y = Math.sin(t * 4.2) * 0.28;
   } else {
     // Eclipse Sovereign
     rig.body.position.y = Math.sin(t * 1.7) * 0.22;
