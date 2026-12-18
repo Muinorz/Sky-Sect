@@ -126,11 +126,12 @@ export const NEUTRAL_WEAPON_PERK: WeaponCategoryPerk = {
   moveMul: 1.0,
 };
 
-const UNIFORM_PERK_BADGE = 'สมดุลตามเลเวล & ระดับ';
-const UNIFORM_PERK_SUMMARY = 'พลังและค่าสเตตัสทุกอาวุธเท่ากัน ขึ้นกับเลเวลและระดับอาวุธเท่านั้น';
+const UNIFORM_PERK_BADGE = 'พลังเฉพาะตัวตามเลเวล & ระดับ';
+const UNIFORM_PERK_SUMMARY =
+  'อาวุธแต่ละชนิดมีค่าพลังและสไตล์ต่อสู้เฉพาะตัว และเติบโตสูงขึ้นตามระดับความหายากและเลเวล';
 const UNIFORM_PERK_LINES = [
   'สวมใส่ได้เฉพาะสายอาชีพที่รองรับรูปแบบอาวุธนี้',
-  'พลังและเอฟเฟกต์ต่อสู้ทุกอาวุธเท่ากัน ขึ้นกับเลเวลและระดับของอาวุธ',
+  'อาวุธแต่ละแบบมีค่าสถานะ ความแรง คริ และความสามารถเฉพาะตัวต่างกัน สูงขึ้นตามระดับและเลเวล',
 ];
 
 export const WEAPON_CATEGORY_META: Record<WeaponCategory, WeaponCategoryMetaEntry> = {

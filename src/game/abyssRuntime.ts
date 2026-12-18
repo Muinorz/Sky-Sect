@@ -43,6 +43,7 @@ import {
   getDiscipleAttackRange,
   getDiscipleAttackSpeed,
   getDiscipleMoveSpeed,
+  getWeaponCombatProfile,
   MANUAL_DASH_DURATION,
   rollGearItem,
 } from './gear';
@@ -923,11 +924,12 @@ export class AbyssRuntime {
     rawDmg: number,
     attackerV: VillagerEntity | null,
     isSkill: boolean,
-    visible: boolean
+    visible: boolean,
+    extraCritChance = 0
   ): void {
     if (en.hp <= 0) return;
     const critInfo = this.getCritBonus();
-    const isCrit = Math.random() < 0.1 + critInfo.chance;
+    const isCrit = Math.random() < Math.min(0.95, 0.1 + critInfo.chance + extraCritChance);
     const mitigation = 100 / (100 + Math.max(0, en.def * 0.72));
     const shieldMul = en.shieldT > 0 ? 0.55 : 1;
     const finalDmg = Math.max(1, Math.round(rawDmg * mitigation * shieldMul * (isCrit ? critInfo.dmgMul : 1)));
@@ -1581,7 +1583,10 @@ export class AbyssRuntime {
     if (!preserveTiming && nearest && nearest.dist <= reach + 2.2) {
       m.yaw = Math.atan2(nearest.enemy.x - m.x, nearest.enemy.z - m.z);
     }
-    const col = d.ln >= 0 && LN[d.ln] ? LN[d.ln].c : 0xe2e8f0;
+    const wProf = getWeaponCombatProfile(d, this.host.st.skins);
+    const col =
+      wProf.specialAttack.fxColor ||
+      (d.ln >= 0 && LN[d.ln] ? LN[d.ln].c : 0xe2e8f0);
     if (visible && !this.host.isFar()) {
       this.host.fx.arc(
         m.x + Math.sin(m.yaw) * 0.55,
@@ -1594,12 +1599,60 @@ export class AbyssRuntime {
       );
       this.host.sfx('hit', m.x, m.z, { vol: 0.24, pitch: randRange(0.95, 1.15) });
     }
-    const atk = this.host.getCombatAtk(d);
-    if (nearest && nearest.dist <= reach + (nearest.enemy.isBoss ? 1.15 : 0.45)) {
-      this.damageEnemy(nearest.enemy, atk * randRange(0.92, 1.1), v, false, visible);
-      return 1;
+
+    const atk = this.host.getCombatAtk(d) * (wProf.dmgMul || 1);
+    const maxTargets = Math.max(1, wProf.aoeTargets || 1);
+    const candidates = this.enemies
+      .filter((e) => e.hp > 0 && Math.hypot(e.x - m.x, e.z - m.z) <= reach + (e.isBoss ? 1.15 : 0.55))
+      .sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z))
+      .slice(0, maxTargets);
+
+    if (candidates.length === 0) return 0;
+
+    for (let idx = 0; idx < candidates.length; idx++) {
+      const target = candidates[idx];
+      const aoeMul = idx === 0 ? 1 : wProf.aoeRatio || 0.78;
+      const bossMul = target.isBoss ? wProf.bossMul || 1 : 1;
+      this.damageEnemy(
+        target,
+        atk * randRange(0.92, 1.1) * aoeMul * bossMul,
+        v,
+        false,
+        visible,
+        wProf.critBonus || 0
+      );
     }
-    return 0;
+
+    const mhp = this.host.maxHpOf(d);
+    if (wProf.selfHealPct && wProf.selfHealPct > 0) {
+      const healAmt = Math.max(1, Math.round(mhp * wProf.selfHealPct));
+      d.hp = Math.min(mhp, d.hp + healAmt);
+      if (d.cStats) d.cStats.heal += healAmt;
+    }
+    if (wProf.teamHealPct && wProf.teamHealPct > 0) {
+      const vs = this.host.getVillagers();
+      let lowMem: VillagerEntity | null = null;
+      let lowRatio = 1.01;
+      for (const mem of this.squad.values()) {
+        if (mem.downT > 0) continue;
+        const mv = vs[mem.vsIdx];
+        if (!mv?.sx) continue;
+        const mmhp = this.host.maxHpOf(mv.sx);
+        const ratio = mv.sx.hp / Math.max(1, mmhp);
+        if (ratio < lowRatio) {
+          lowRatio = ratio;
+          lowMem = mv;
+        }
+      }
+      if (lowMem?.sx) {
+        const tmhp = this.host.maxHpOf(lowMem.sx);
+        const tHeal = Math.max(1, Math.round(tmhp * wProf.teamHealPct));
+        lowMem.sx.hp = Math.min(tmhp, lowMem.sx.hp + tHeal);
+        if (d.cStats) d.cStats.heal += tHeal;
+      }
+    }
+
+    return candidates.length;
   }
 
   private castDiscipleSkill(
@@ -1621,6 +1674,7 @@ export class AbyssRuntime {
       m.atkCd = Math.max(m.atkCd, 0.32);
     }
 
+    const wProf = getWeaponCombatProfile(d, this.host.st.skins);
     const col = LN[d.ln]?.c ?? 0x38bdf8;
     const power = this.host.getSkillPower(d) * Math.max(1.2, sk.mul || 1.6);
     const aoeR = slotIdx === 2 ? 4.4 : 2.9;
@@ -1641,10 +1695,12 @@ export class AbyssRuntime {
       this.host.sfx('lvl', cx, cz, { vol: slotIdx === 2 ? 0.45 : 0.28, pitch: 1.0 + slotIdx * 0.12 });
     }
 
+    const extraCrit = sk.guaranteeCrit ? 1 : (sk.critBonus || 0) + (wProf.critBonus || 0) * 0.5;
     // Snapshot targets because damageEnemy may remove slain enemies
     const targets = this.enemies.filter((e) => e.hp > 0 && Math.hypot(e.x - cx, e.z - cz) <= aoeR + (e.isBoss ? 0.9 : 0.2));
     for (const t of targets) {
-      this.damageEnemy(t, power * randRange(0.95, 1.12), v, true, visible);
+      const bossMul = t.isBoss ? (sk.bossMul || 1) * (wProf.bossMul ? 1 + (wProf.bossMul - 1) * 0.5 : 1) : 1;
+      this.damageEnemy(t, power * randRange(0.95, 1.12) * bossMul, v, true, visible, extraCrit);
     }
     // Utility: ultimates also grant a brief 14% heal to keep prolonged farming lively
     if (slotIdx === 2) {

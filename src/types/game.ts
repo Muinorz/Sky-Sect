@@ -955,6 +955,7 @@ export interface SectState {
   v8?: number;
   v9?: number;
   v10?: number;
+  v11?: number;
   freeRecruitUsed?: boolean;
   raid?: number;
   rest?: number;

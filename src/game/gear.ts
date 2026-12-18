@@ -2622,34 +2622,86 @@ export function getWeaponCombatProfile(
   skins?: SectSkinState | null
 ): WeaponCombatProfile {
   const ln = d?.ln ?? -1;
-  const base = getBaseWeaponProfileByStyle(d?.eq?.weapon?.style, ln);
+  const weapon = d?.eq?.weapon;
+  const base = getBaseWeaponProfileByStyle(weapon?.style, ln);
   const rInfo = getDiscipleAttackRange(d, skins);
+  const wLv = Math.max(1, weapon?.lv || 1);
+  const wRar = Math.max(0, Math.min(3, weapon?.rarity ?? 0)) as 0 | 1 | 2 | 3;
+  const rarDmgBonus = [0, 0.06, 0.14, 0.24][wRar];
+  const lvDmgBonus = Math.min(0.45, Math.max(0, wLv - 1) * 0.015);
+  const combatMul = 1 + rarDmgBonus + lvDmgBonus;
+  const rarCritAdd = [0, 0.02, 0.05, 0.08][wRar];
+  const lvCritAdd = Math.min(0.08, Math.floor((wLv - 1) / 4) * 0.01);
+
+  const scaledDmgMul = Number((base.dmgMul * combatMul).toFixed(2));
+  const scaledCritBonus = Number((base.critBonus + rarCritAdd + lvCritAdd).toFixed(2));
+  const scaledBossMul =
+    base.bossMul != null ? Number((base.bossMul + rarDmgBonus * 0.25).toFixed(2)) : undefined;
+
+  const sp = base.specialAttack;
+  const scaledSpMul = Number(
+    (sp.mul * (1 + rarDmgBonus * 0.85 + lvDmgBonus * 0.8)).toFixed(2)
+  );
+  const scaledSpCritBonus =
+    sp.critBonus != null ? Number((sp.critBonus + rarCritAdd).toFixed(2)) : undefined;
+  const scaledSpBossMul =
+    sp.bossMul != null ? Number((sp.bossMul + rarDmgBonus * 0.3).toFixed(2)) : undefined;
+
+  const normalParts: string[] = [
+    `${rInfo.isRanged ? 'ระยะไกล' : 'ประชิด'} ${base.aoeTargets} เป้า`,
+    `แรง ×${scaledDmgMul.toFixed(2)}`,
+    `คริ +${Math.round(scaledCritBonus * 100)}%`,
+  ];
+  if (scaledBossMul && scaledBossMul > 1) {
+    normalParts.push(`บอส ×${scaledBossMul.toFixed(2)}`);
+  }
+  if (base.teamHealPct && base.teamHealPct > 0) {
+    normalParts.push(`ฮีลทีม +${(base.teamHealPct * 100).toFixed(1)}%`);
+  } else if (base.selfHealPct && base.selfHealPct > 0) {
+    normalParts.push(`ดูดเลือด +${(base.selfHealPct * 100).toFixed(1)}%`);
+  }
+
+  const spParts: string[] = [
+    `${sp.hits && sp.hits > 1 ? `โจมตี ${sp.hits} ครั้ง ` : ''}${sp.aoeTargets ?? base.aoeTargets} เป้า`,
+    `แรง ×${scaledSpMul.toFixed(2)}`,
+  ];
+  if (sp.guaranteeCrit) {
+    spParts.push('การันตีคริ');
+  } else if (scaledSpCritBonus && scaledSpCritBonus > 0) {
+    spParts.push(`คริ +${Math.round(scaledSpCritBonus * 100)}%`);
+  }
+  if (scaledSpBossMul && scaledSpBossMul > 1) {
+    spParts.push(`บอส ×${scaledSpBossMul.toFixed(2)}`);
+  }
+  if (sp.teamHealPct && sp.teamHealPct > 0) {
+    spParts.push(`ฮีลทีม +${Math.round(sp.teamHealPct * 100)}%`);
+  }
+  if (sp.selfHealPct && sp.selfHealPct > 0) {
+    spParts.push(`ฟื้นHP +${Math.round(sp.selfHealPct * 100)}%`);
+  }
+  if (sp.shieldSec && sp.shieldSec > 0) {
+    spParts.push(`เกราะ ${sp.shieldSec} วิ`);
+  }
+  if (sp.teamAtkBuffSec && sp.teamAtkBuffSec > 0) {
+    spParts.push(`บัฟทีม ${sp.teamAtkBuffSec} วิ`);
+  }
+
   return {
     ...base,
-    normalDesc: 'โจมตีปกติ 2 เป้า · พลังตามเลเวลและระดับอาวุธ',
+    normalDesc: normalParts.join(' · '),
     isRanged: rInfo.isRanged,
     rangeMinion: rInfo.effectiveRange,
     rangeBoss: Number((rInfo.effectiveRange + rInfo.bossBonus).toFixed(2)),
     comfortDist: rInfo.comfortDist,
-    aoeTargets: 2,
-    aoeRatio: 0.78,
-    dmgMul: 1,
-    spdMul: 1,
-    critBonus: 0,
-    bossMul: undefined,
-    selfHealPct: undefined,
-    teamHealPct: undefined,
+    dmgMul: scaledDmgMul,
+    critBonus: scaledCritBonus,
+    bossMul: scaledBossMul,
     specialAttack: {
-      name: base.specialAttack.name,
-      icon: base.specialAttack.icon,
-      desc: 'ปล่อยท่าชาร์จ 3 จังหวะใส่สูงสุด 3 เป้า · คริ +20%',
-      mul: 2.4,
-      hits: 3,
-      aoeTargets: 3,
-      aoeRatio: 0.82,
-      critBonus: 0.2,
-      fxColor: base.specialAttack.fxColor,
-      choreo: base.specialAttack.choreo,
+      ...sp,
+      desc: spParts.join(' · '),
+      mul: scaledSpMul,
+      critBonus: scaledSpCritBonus,
+      bossMul: scaledSpBossMul,
     },
   };
 }
@@ -2692,6 +2744,20 @@ export function getWeaponFxColor(d?: DiscipleData | null): number | undefined {
   return w.style ? getWeaponDef(w.style)?.fxColor : undefined;
 }
 
+function pickWeightedWeaponDef(pool: WeaponDef[]): WeaponDef {
+  if (pool.length <= 1) return pool[0];
+  let totalW = 0;
+  for (const def of pool) {
+    totalW += Math.max(0.05, def.weight ?? 1);
+  }
+  let roll = Math.random() * totalW;
+  for (const def of pool) {
+    roll -= Math.max(0.05, def.weight ?? 1);
+    if (roll <= 0) return def;
+  }
+  return pool[pool.length - 1];
+}
+
 function pickWeaponDef(ln: number): WeaponDef {
   const allowedStyles = LINEAGE_ALLOWED_WEAPON_STYLES[ln];
   if (allowedStyles && allowedStyles.length > 0) {
@@ -2699,11 +2765,11 @@ function pickWeaponDef(ln: number): WeaponDef {
       .map((style) => WEAPON_BY_STYLE[style])
       .filter((def): def is WeaponDef => Boolean(def));
     if (allowedDefs.length > 0) {
-      return allowedDefs[Math.floor(Math.random() * allowedDefs.length)];
+      return pickWeightedWeaponDef(allowedDefs);
     }
   }
   const pool = WEAPON_CATALOG[ln] || WEAPON_CATALOG[0];
-  return pool[Math.floor(Math.random() * pool.length)];
+  return pickWeightedWeaponDef(pool);
 }
 
 // Personal armor/accessory templates (tailored per disciple's lineage & upgradable with monster materials)
@@ -2798,6 +2864,83 @@ export function nextRarityLvThreshold(rarity: number): number | null {
 
 export const UNIFORM_WEAPON_WEIGHTS = [8, 10, 3, 4, 5] as const;
 
+export const WEAPON_STYLE_POWER_MUL: Record<string, number> = {
+  // Lineage 0: Swordmasters
+  sword_classic: 1.0,
+  sword_frost: 1.05,
+  lightsaber_jade: 1.1,
+  katana_crimson: 1.15,
+  sword_lotus_twin: 1.2,
+  // Lineage 1: Vanguard
+  shield_xianxia: 1.0,
+  shield_captain: 1.06,
+  gauntlet_iron: 1.11,
+  hammer_thor: 1.16,
+  axe_titan: 1.21,
+  // Lineage 2: Elementalist
+  staff_lotus: 1.0,
+  wand_elder: 1.06,
+  fan_phoenix: 1.11,
+  scepter_loki: 1.16,
+  trident_abyss: 1.21,
+  // Lineage 3: Alchemist
+  gourd_jade: 1.0,
+  wand_life: 1.05,
+  censer_lotus: 1.1,
+  bell_spirit: 1.15,
+  scroll_alchemy: 1.2,
+  // Lineage 4: Tactician
+  bow_runic: 1.0,
+  crossbow_dragon: 1.07,
+  compass_bagua: 1.13,
+  chakram_star: 1.19,
+  // Lineage 5: Artisan
+  launcher_rust: 1.0,
+  bot_clockwork: 1.06,
+  bot_scrap: 1.11,
+  launcher_gatling: 1.16,
+  launcher_mortar: 1.22,
+  // Lineage 6: Greatsword
+  greatsword_colossus: 1.08,
+  greatsword_dragon: 1.15,
+  greatsword_abyss: 1.22,
+  hammer_earth_anvil: 1.25,
+  // Lineage 7: Spear
+  spear_azure: 1.06,
+  halberd_sky: 1.17,
+  // Lineage 8: Gunner
+  cannon_repeater: 1.09,
+  gauntlet_nano: 1.23,
+  // Lineage 9: Daoist
+  whisk_daoist: 1.07,
+  // Lineage 10: Brawler
+  claw_tiger: 1.08,
+  // Lineage 11: Shadow
+  dagger_shadow: 1.12,
+  // Lineage 12: Jade Titan
+  fist_titan: 1.07,
+  fist_jade_crag: 1.12,
+  gauntlet_gamma: 1.17,
+  hammer_monolith: 1.22,
+  axe_colossus_jade: 1.26,
+  knuckle_dragon_titan: 1.3,
+  // Legacy
+  steward_mallet: 1.03,
+  hammer_jade_chisel: 1.12,
+};
+
+export function getWeaponStylePowerMul(style?: string, ln?: number): number {
+  if (ln === -1) return 0.9;
+  if (style && WEAPON_STYLE_POWER_MUL[style] != null) {
+    return WEAPON_STYLE_POWER_MUL[style];
+  }
+  const def = style ? getWeaponDef(style) : undefined;
+  if (def?.weight != null) {
+    return Number(Math.max(0.95, Math.min(1.28, 1.36 - def.weight * 0.3)).toFixed(2));
+  }
+  return 1.0;
+}
+
 export function computeGearStats(opts: {
   slot: GearSlot;
   lv: number;
@@ -2806,12 +2949,17 @@ export function computeGearStats(opts: {
   style?: string;
 }): number[] {
   const lv = Math.max(1, opts.lv || 1);
-  const rarityMul = [1.0, 1.25, 1.55, 1.9][opts.rarity];
-  const lvMul = 1 + (lv - 1) * 0.14;
+  const rarityMul = [1.0, 1.32, 1.72, 2.25][opts.rarity];
+  const lvMul = 1 + (lv - 1) * 0.16 + Math.pow(Math.max(0, lv - 1), 1.3) * 0.03;
   const scale = rarityMul * lvMul;
 
   if (opts.slot === 'weapon') {
-    return UNIFORM_WEAPON_WEIGHTS.map((w) => Math.round(w * scale));
+    const resolvedStyle =
+      opts.style || (opts.ln != null && opts.ln >= 0 ? getDefaultWeaponStyle(opts.ln) : undefined);
+    const wDef = getWeaponDef(resolvedStyle);
+    const weights = wDef?.weights ?? UNIFORM_WEAPON_WEIGHTS;
+    const powerMul = getWeaponStylePowerMul(wDef?.style ?? resolvedStyle, opts.ln);
+    return weights.map((w) => Math.max(w > 0 ? 1 : 0, Math.round(w * powerMul * scale)));
   }
 
   const tpl = UNIVERSAL_TEMPLATES[opts.slot];
@@ -3327,27 +3475,60 @@ export function rollMonsterDropWeapon(opts: MonsterWeaponDropOpts): GearItem {
   return rollMonsterDropGear({ ...opts, slot: 'weapon' });
 }
 
-export function gearScore(item: GearItem): number {
+export function gearScore(item: GearItem, ownerLn?: number): number {
+  let stats: number[];
+  let wLv = Math.max(1, item.lv || 1);
+  let wRar = Math.max(0, Math.min(3, item.rarity ?? 0)) as 0 | 1 | 2 | 3;
+
   if (item.sealed) {
     const estRar: 1 | 2 | 3 = item.sealTier === 'pity' ? 3 : item.sealTier === 'essence' ? 2 : 1;
     const estLv = Math.max(item.lv || 1, estRar === 3 ? 10 : estRar === 2 ? 7 : 4);
-    const estStats = computeGearStats({
+    wLv = estLv;
+    wRar = estRar;
+    stats = computeGearStats({
       slot: item.slot,
       lv: estLv,
       rarity: estRar,
       ln: item.ln,
       style: item.style,
     });
-    return Math.round(
-      (estStats[0] || 0) / 4 +
-        (estStats[1] || 0) * 2 +
-        (estStats[2] || 0) * 2 +
-        (estStats[3] || 0) +
-        (estStats[4] || 0)
-    );
+  } else {
+    stats = item.stats;
   }
-  const s = item.stats;
-  return Math.round((s[0] || 0) / 4 + (s[1] || 0) * 2 + (s[2] || 0) * 2 + (s[3] || 0) + (s[4] || 0) + (s[5] || 0));
+
+  const bias =
+    (ownerLn != null && ownerLn >= 0 ? LINEAGE_ARMOR_BIAS[ownerLn] : undefined) || [1, 1, 1, 1, 1];
+  const statScore =
+    ((stats[0] || 0) / 4) * (0.65 + 0.35 * bias[0]) +
+    (stats[1] || 0) * 2 * (0.65 + 0.35 * bias[1]) +
+    (stats[2] || 0) * 2 * (0.65 + 0.35 * bias[2]) +
+    (stats[3] || 0) * (0.65 + 0.35 * bias[3]) +
+    ((stats[4] || 0) + (stats[5] || 0)) * (0.65 + 0.35 * bias[4]);
+
+  if (item.slot !== 'weapon') {
+    return Math.round(statScore);
+  }
+
+  const prof = getBaseWeaponProfileByStyle(item.style, item.ln ?? ownerLn ?? -1);
+  const rarDmgBonus = [0, 0.06, 0.14, 0.24][wRar];
+  const lvDmgBonus = Math.min(0.45, Math.max(0, wLv - 1) * 0.015);
+  const rarCritAdd = [0, 0.02, 0.05, 0.08][wRar];
+  const lvCritAdd = Math.min(0.08, Math.floor((wLv - 1) / 4) * 0.01);
+
+  const scaledDmg = prof.dmgMul * (1 + rarDmgBonus + lvDmgBonus);
+  const scaledCrit = prof.critBonus + rarCritAdd + lvCritAdd;
+  const scaledBoss = prof.bossMul != null ? prof.bossMul + rarDmgBonus * 0.25 : 1;
+  const aoeBonus = 1 + Math.min(4, Math.max(0, (prof.aoeTargets || 1) - 1)) * 0.055;
+  const spdBonus = Math.pow(1 / Math.max(0.7, Math.min(1.3, prof.spdMul || 1)), 0.4);
+  const utilityBonus =
+    1 +
+    (prof.selfHealPct || 0) * 1.6 +
+    (prof.teamHealPct || 0) * 2.8 +
+    Math.max(0, scaledBoss - 1) * 0.45;
+  const weaponCombatMul =
+    0.72 + 0.28 * scaledDmg * (1 + scaledCrit * 0.65) * aoeBonus * spdBonus * utilityBonus;
+
+  return Math.round(statScore * weaponCombatMul);
 }
 
 export function gearSalvageValue(item: GearItem): number {
@@ -3509,8 +3690,16 @@ export function getDiscipleAttackSpeed(d: DiscipleData): AttackSpeedInfo {
 
   const wCat = getDiscipleWeaponCategory(d);
   const catPerk = getWeaponCategoryPerk(wCat);
+  const wProf = getWeaponCombatProfile(d);
   const linCadence = LINEAGE_CADENCE[d.ln] ?? 1.02;
-  const rawScale = linCadence * 1.08;
+  const weaponSpdFactor = 0.45 + 0.55 * (wProf.spdMul || 1);
+  const wLv = Math.max(1, d.eq?.weapon?.lv || 1);
+  const wRar = Math.max(0, Math.min(3, d.eq?.weapon?.rarity ?? 0));
+  const weaponTierSpdMul = Math.max(
+    0.9,
+    1 - wRar * 0.015 - Math.min(0.05, Math.max(0, wLv - 1) * 0.002)
+  );
+  const rawScale = linCadence * 1.08 * weaponSpdFactor * weaponTierSpdMul;
   const intervalScale = Math.max(0.55, Math.min(1.85, rawScale));
   const animScale = Math.max(0.65, Math.min(1.55, intervalScale * 0.92));
   const stewardCdMul = d.ln === 5 ? 0.9 : 1;

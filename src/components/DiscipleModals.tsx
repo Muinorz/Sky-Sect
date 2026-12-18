@@ -24,7 +24,9 @@ import {
   GEAR_RARITY_COLOR,
   GEAR_RARITY_NAME,
   GEAR_SLOT_SHORT,
+  canEquipGear,
   ensureDiscipleGear,
+  formatGearStats,
   gearScore,
   getDiscipleAttackRange,
   getDiscipleAttackSpeed,
@@ -414,8 +416,8 @@ export function RosterModal({
       const wpn = d.eq?.weapon ?? null;
       const armorCount = ARMOR_SLOTS.filter((s) => Boolean(d.eq?.[s])).length;
       const gearTotal =
-        (wpn ? gearScore(wpn) : 0) +
-        ARMOR_SLOTS.reduce((acc, s) => acc + (d.eq?.[s] ? gearScore(d.eq[s]!) : 0), 0);
+        (wpn ? gearScore(wpn, d.ln) : 0) +
+        ARMOR_SLOTS.reduce((acc, s) => acc + (d.eq?.[s] ? gearScore(d.eq[s]!, d.ln) : 0), 0);
       const dmg = Math.round(d.cStats?.dmg ?? 0);
       const taken = Math.round(d.cStats?.taken ?? 0);
       const heal = Math.round(d.cStats?.heal ?? 0);
@@ -1653,9 +1655,40 @@ export function RosterModal({
                                       {rangeInfo.sourceLabel}: {rangeInfo.sourceName}
                                     </span>
                                     <span className="smSkillChip isDmg">
-                                      💥 คอมโบชาร์จ ~{Math.round(weaponProfile.specialAttack.mul * 1.68 * 1.45 * 100)}%
+                                      ⚔️ ปกติ {Math.round(weaponProfile.dmgMul * 100)}%
                                     </span>
-                                    <span className="smSkillChip isBuff">✨ คริ +20% · พลังตามเลเวลและระดับอาวุธ</span>
+                                    <span className="smSkillChip isDmg">
+                                      💥 ชาร์จ ~{Math.round(weaponProfile.specialAttack.mul * 1.68 * 1.45 * 100)}%
+                                    </span>
+                                    {weaponProfile.specialAttack.guaranteeCrit ? (
+                                      <span className="smSkillChip isBuff">
+                                        🔥 ชาร์จการันตีคริ
+                                        {weaponProfile.critBonus > 0
+                                          ? ` · ปกติคริ +${Math.round(weaponProfile.critBonus * 100)}%`
+                                          : ''}
+                                      </span>
+                                    ) : (
+                                      <span className="smSkillChip isBuff">
+                                        ✨ คริ +{Math.round(weaponProfile.critBonus * 100)}%
+                                        {weaponProfile.specialAttack.critBonus
+                                          ? ` · ชาร์จ +${Math.round(weaponProfile.specialAttack.critBonus * 100)}%`
+                                          : ''}
+                                      </span>
+                                    )}
+                                    {weaponProfile.bossMul && weaponProfile.bossMul > 1 && (
+                                      <span className="smSkillChip isDmg">
+                                        👹 ตีบอส ×{weaponProfile.bossMul.toFixed(2)}
+                                      </span>
+                                    )}
+                                    {weaponProfile.teamHealPct && weaponProfile.teamHealPct > 0 ? (
+                                      <span className="smSkillChip isHeal">
+                                        💚 ฮีลทีม +{(weaponProfile.teamHealPct * 100).toFixed(1)}%
+                                      </span>
+                                    ) : weaponProfile.selfHealPct && weaponProfile.selfHealPct > 0 ? (
+                                      <span className="smSkillChip isHeal">
+                                        🩸 ดูดเลือด +{(weaponProfile.selfHealPct * 100).toFixed(1)}%
+                                      </span>
+                                    ) : null}
                                     {weaponProfile.specialAttack.aoeTargets &&
                                       weaponProfile.specialAttack.aoeTargets > 1 && (
                                         <span className="smSkillChip isTarget">
@@ -1798,7 +1831,7 @@ export function RosterModal({
                             <>
                               <div className="smBox isRow">
                                 <span className="smListTitle">
-                                  ⭐ คะแนน {gearScore(inspectedItem).toLocaleString('en')}
+                                  ⭐ คะแนน {gearScore(inspectedItem, d.ln).toLocaleString('en')}
                                 </span>
                               </div>
                               <div className="smList">
@@ -1817,12 +1850,100 @@ export function RosterModal({
                               </div>
                               {inspectSlot === 'weapon' && (() => {
                                 const inspCatMeta = WEAPON_CATEGORY_META[getGearWeaponCategory(inspectedItem)];
+                                const curScore = gearScore(inspectedItem, d.ln);
+                                const extras: string[] = [
+                                  `ความแรง ×${weaponProfile.dmgMul.toFixed(2)}`,
+                                  `${weaponProfile.aoeTargets} เป้า`,
+                                  `คริ +${Math.round(weaponProfile.critBonus * 100)}%`,
+                                ];
+                                if (weaponProfile.bossMul && weaponProfile.bossMul > 1) {
+                                  extras.push(`บอส ×${weaponProfile.bossMul.toFixed(2)}`);
+                                }
+                                if (weaponProfile.teamHealPct && weaponProfile.teamHealPct > 0) {
+                                  extras.push(`ฮีลทีม +${(weaponProfile.teamHealPct * 100).toFixed(1)}%`);
+                                } else if (weaponProfile.selfHealPct && weaponProfile.selfHealPct > 0) {
+                                  extras.push(`ดูดเลือด +${(weaponProfile.selfHealPct * 100).toFixed(1)}%`);
+                                }
+                                const vaultWeapons = (engine.sect.st.eqInv || [])
+                                  .filter((w) => w.slot === 'weapon' && canEquipGear(d, w).ok)
+                                  .sort((a, b) => gearScore(b, d.ln) - gearScore(a, d.ln));
                                 return (
-                                  <div className="smNote">
-                                    {inspCatMeta.icon} {inspCatMeta.label} ·{' '}
-                                    {weaponProfile.isRanged ? 'ระยะไกล' : 'ประชิด'} ·{' '}
-                                    พลังอาวุธเท่ากันทุกแบบ ขึ้นกับเลเวลและระดับอาวุธ
-                                  </div>
+                                  <>
+                                    <div className="smNote">
+                                      {inspCatMeta.icon} {inspCatMeta.label} ·{' '}
+                                      {weaponProfile.isRanged ? 'ระยะไกล' : 'ประชิด'} ·{' '}
+                                      {extras.join(' · ')} (ค่าพลังต่างกันตามแบบอาวุธ และสูงขึ้นตามระดับกับเลเวล)
+                                    </div>
+                                    <div className="smBox">
+                                      <div className="smListTop">
+                                        <span className="smListTitle">
+                                          🎒 คลังอาวุธสำรองที่ใช้ได้ ({vaultWeapons.length})
+                                        </span>
+                                      </div>
+                                      {vaultWeapons.length > 0 ? (
+                                        <div className="smList">
+                                          {vaultWeapons.map((vw) => {
+                                            const vScore = gearScore(vw, d.ln);
+                                            const diff = vScore - curScore;
+                                            const vInk = toLightInk(GEAR_RARITY_COLOR[vw.rarity], '#111827');
+                                            const sellCoins = engine.sect.getGearSellCoins(vw);
+                                            return (
+                                              <div key={vw.id} className="smListItem">
+                                                <div className="smListMain">
+                                                  <div className="smListTop">
+                                                    <span className="smListTitle" style={{ color: vInk }}>
+                                                      {vw.icon} {vw.name}
+                                                    </span>
+                                                    <span className="smMeta">
+                                                      {GEAR_RARITY_NAME[vw.rarity]} · Lv.{vw.lv || 1} · ⭐{vScore.toLocaleString('en')}
+                                                      {diff !== 0 && (
+                                                        <b className={diff > 0 ? 'smOk' : 'smWarn'}>
+                                                          {' '}({diff > 0 ? `+${diff.toLocaleString('en')}` : diff.toLocaleString('en')})
+                                                        </b>
+                                                      )}
+                                                    </span>
+                                                  </div>
+                                                  <div className="smListSub">{formatGearStats(vw.stats)}</div>
+                                                </div>
+                                                <div className="smListActs">
+                                                  <button
+                                                    type="button"
+                                                    className="smChipBtn isOk"
+                                                    onClick={() => {
+                                                      if (engine.equipGear(vsIdx, vw.id)) {
+                                                        engine.saveGame(false);
+                                                        setTick((t) => t + 1);
+                                                        onRefresh?.();
+                                                      }
+                                                    }}
+                                                  >
+                                                    สวมใส่
+                                                  </button>
+                                                  <button
+                                                    type="button"
+                                                    className="smChipBtn isDanger"
+                                                    onClick={() => {
+                                                      if (engine.salvageGear(vw.id) > 0) {
+                                                        engine.saveGame(false);
+                                                        setTick((t) => t + 1);
+                                                        onRefresh?.();
+                                                      }
+                                                    }}
+                                                  >
+                                                    ขาย +{sellCoins}🪙
+                                                  </button>
+                                                </div>
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      ) : (
+                                        <div className="smNote">
+                                          ยังไม่มีอาวุธสำรองสำหรับสายนี้ในคลัง (อาวุธสำรองหรือที่ถอดเก็บจะแสดงที่นี่)
+                                        </div>
+                                      )}
+                                    </div>
+                                  </>
                                 );
                               })()}
                             </>
@@ -1831,6 +1952,21 @@ export function RosterModal({
                           )}
                         </div>
                         <div className="smFoot">
+                          {inspectSlot === 'weapon' && inspectedItem && !inspectedItem.personal && (
+                            <button
+                              type="button"
+                              className="smBtn isInfo"
+                              onClick={() => {
+                                if (engine.unequipGear(vsIdx, 'weapon')) {
+                                  engine.saveGame(false);
+                                  setTick((t) => t + 1);
+                                  onRefresh?.();
+                                }
+                              }}
+                            >
+                              🎒 ถอดเก็บคลัง
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="smBtn isPri"
